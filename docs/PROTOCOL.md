@@ -36,7 +36,7 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 |---|---|---|
 | `hello` | `playerKey`, `name?`, `avatarId?`, `lang`, `client` (`portal`\|`browser`), `ua`, `vibration?` (bool) | on every (re)connect; nothing else is accepted before it |
 | `claim` | `playerId` | "That's me" after a portal→browser switch (target must be disconnected; the requesting phone must not be registered yet) |
-| `setName` | `name` | lobby, waiting late joiner, or before first registering |
+| `setName` | `name` | lobby, waiting late joiner, or before first registering; must fit the width budget (below) |
 | `setAvatar` | `avatarId` | same (ids starting `bot:` are reserved for bots) |
 | `ready` | `ready` (bool) | practice |
 | `in` | `sx`,`sy`,`b`,`tx`,`ty`,`f`,`seq` (= `PlayerInput`) | while a minigame runs (≤60/s; may be dropped/unreliable; an older `seq` is ignored) |
@@ -52,8 +52,8 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 ### 2.2 Server → phone
 | t | fields |
 |---|---|
-| `welcome` | `playerId`, `you` (PlayerView), `registered` (name and avatar set), `canEdit` (may rename / re-pick now), `taken` (avatarIds held by humans; bot-held ones are free to pick), `phase`, `lang`, `room`, `demo` |
-| `reject` | `reason` (`nameTaken`\|`avatarTaken`\|`kicked`\|`full`\|`locked`\|`invalid`), `detail?` (`name`\|`avatar`\|`claim`\|`playerKey`). `kicked`/`full` are followed by the connection closing. A `hello` whose name/avatar is taken still gets `welcome` (unregistered) followed by the `reject`s |
+| `welcome` | `playerId`, `you` (PlayerView), `registered` (name and avatar set), `canEdit` (may rename / re-pick now), `taken` (avatarIds held by humans; bot-held ones are free to pick), `phase`, `lang`, `room`, `demo`, `nameBudget` (8.0), `nameWidth` (width of your current name), `nameUnits` (the width table, below) |
+| `reject` | `reason` (`nameTaken`\|`avatarTaken`\|`kicked`\|`full`\|`locked`\|`invalid`\|`nameTooLong`), `detail?` (`name`\|`avatar`\|`claim`\|`playerKey`). `kicked`/`full` are followed by the connection closing. A `hello` whose name/avatar is taken still gets `welcome` (unregistered) followed by the `reject`s |
 | `state` | `phase`, `you`, `registered`, `canEdit`, `playing` (you take part in the current minigame), `players` (PlayerView[]), `minigame?` (MinigameInfo + `rulesKey` = `mg.<id>.rules`), `paused`, `pauseReason?`, `pauseReasons` ([{`reason`, `playerId?`}]), `resumeIn?` (whole seconds), `round`, `rounds`, `lastRound`, `phaseEndsIn?` (whole seconds: countdown, round results), `lastResults?` (during `roundResults`), `taken`, `room`, `demo` (every player is a bot: the game plays itself). Sent only when changed (≤ 10/s) |
 | `fb` | `state?`, `progress?`, `lives?`, `hint?` — the current minigame cue (an `fb` with none of them = clear); `haptic?`, `strength?` (0..1). Cue fields ≤ 20/s, on change. **Haptics are one-shot events**: never coalesced away, at most one per `fb`, at most one per 66 ms per phone (later ones queue), not sent to players with vibration off |
 | `we` | `view`: WhiteElephantView (whole, on change) |
@@ -64,6 +64,14 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 | `toast` | `key`, `args` (`toast.settingsChanged`, `toast.weNotAllowed`) |
 | `uplinkReq` | — the host chose this phone to provide internet: turn its hotspot on and send `uplink` |
 | `bye` | `reason` (`quit`\|`replaced` — another connection took over this player) |
+
+Name width (PLAN §3 "Name length", `NameRules.Width`, budget `NameRules.Budget` = 8.0 units): each text element of
+the cleaned name counts — Chinese / full-width (East-Asian Wide) / emoji **2.5**; space **0.5**; `ijlI.,'`!|:;`
+**0.5**; `ftr1-()[]/` **0.7**; `mwMW` **1.4**; other capitals **1.15**; other letters, digits and symbols **0.95**
+(accented letters count as their base letter). Tiers come from the Fredoka advance widths. So 3 CJK = 7.5 fits and 4
+do not; "Jennifer" 6.85, "Samantha" 8.0 fit, "Alexander" 8.05, "Mohammed" 8.95 do not; 6 capitals fit, 8 do not.
+A name over the budget is rejected with `nameTooLong` (hello and `setName`); the phone can use `nameUnits` to show
+the room left.
 
 Haptic names: minigames use `Contracts.Haptics` (`tap`, `tick`, `go`, `bump`, `hit`, `out`, `win`, `cooking`,
 `flipNow`, `land`, `dash`, `warning`; `PhoneFeedback.Vibrate` without a name is sent as `tap`). The server adds

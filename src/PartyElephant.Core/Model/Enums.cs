@@ -48,4 +48,4 @@ public enum WeTurnState
 }
 
 /// <summary>Reasons a phone request is rejected (PROTOCOL §2.2 `reject`).</summary>
-public enum RejectReason { NameTaken, AvatarTaken, Kicked, Full, Locked, Invalid }
+public enum RejectReason { NameTaken, AvatarTaken, Kicked, Full, Locked, Invalid, NameTooLong }

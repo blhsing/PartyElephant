@@ -36,7 +36,7 @@ Server (`PartyElephant.Server`):
   `SetupMaxClients = 36`), `NullNetworkControl`, file logger (`logs\server-yyyyMMdd.log`), `WsPipe`.
 - `Program.cs`: `NetworkSetupCli.TryRun` first; Kestrel on localhost:47800 (+47801 with `--dev`).
 
-Tests: 60+ Core/Server tests in `tests/PartyElephant.Tests` (all 175 tests of the project pass, incl. the minigame
+Tests: 60+ Core/Server tests in `tests/PartyElephant.Tests` (all 204 tests of the project pass, incl. the minigame
 engineer's): scoring/tie-breaks, late joiners, names/avatars, settings rules, order shuffle, white elephant (per
 owner / per gift limits, no immediate steal-back, quitters skipped, retake), save/restore, 36-bot whole game with
 `CoreFakeMinigame`, the four real minigames with 12 bots, GameHost over fake transport/display (haptics, photos,
@@ -88,6 +88,10 @@ and copies `models/` into `build\server\models` (small additive edit). Measured:
 `giftCrop` also edits history gifts (`gameId` optional) and rewrites `history/<gameId>.json`; crops finishing after the
 game ended (or after `newGame`) are written into that history record.
 Not verified: real phone photos (quality of the crops on cluttered scenes), the installer build with models.
+
+Name length (PLAN §3): `NameRules.Width` / `Budget` (8.0) replace the 16-character cap (Clean keeps a 32-element
+safety cap); reject `nameTooLong`; `welcome` carries `nameBudget`, `nameWidth`, `nameUnits`. Five English bot names
+shortened (Cogs, Ticktock, Batty, Fanfan, Powerbot). Tests `CoreNameWidthTests`.
 
 ## Not done / not verified
 

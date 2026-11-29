@@ -5,17 +5,18 @@ namespace PartyElephant.Core;
 /// <summary>Bots (PLAN §3 "Bots"): fill to a total, skills, avatars/names that humans always win, demo mode.</summary>
 public sealed partial class Session
 {
-    /// <summary>Original bot names (zh-TW, en); the session language picks the column.</summary>
+    /// <summary>Original bot names (zh-TW, en); the session language picks the column. Every name fits
+    /// NameRules.Budget (checked by a test).</summary>
     public static readonly (string Zh, string En)[] BotNames =
     [
-        ("嗶嗶", "Beepo"), ("齒輪", "Cogsworth"), ("螺絲釘", "Bolt"), ("電電", "Sparky"), ("小方", "Cubix"),
-        ("滴答", "Tick-Tock"), ("鐵罐", "Tin Can"), ("晶片", "Chip"), ("天線", "Antenna"), ("馬達", "Motor Mo"),
+        ("嗶嗶", "Beepo"), ("齒輪", "Cogs"), ("螺絲釘", "Bolt"), ("電電", "Sparky"), ("小方", "Cubix"),
+        ("滴答", "Ticktock"), ("鐵罐", "Tin Can"), ("晶片", "Chip"), ("天線", "Antenna"), ("馬達", "Motor Mo"),
         ("像素", "Pixel"), ("位元", "Bitsy"), ("雷達", "Radar"), ("轉轉", "Whirly"), ("燈泡", "Bulby"),
-        ("咕嚕機", "Gizmo"), ("彈簧", "Springy"), ("鉚釘", "Rivet"), ("電池", "Duracell Del"), ("開關", "Switch"),
+        ("咕嚕機", "Gizmo"), ("彈簧", "Springy"), ("鉚釘", "Rivet"), ("電池", "Batty"), ("開關", "Switch"),
         ("伺服", "Servo"), ("迴路", "Loopy"), ("訊號", "Signal"), ("扳手", "Wrench"), ("磁鐵", "Magnet"),
         ("雷射", "Lazer"), ("編碼", "Cody"), ("核心", "Core"), ("軸承", "Bearing"), ("渦輪", "Turbo"),
-        ("霓虹", "Neon"), ("焊點", "Solder"), ("風扇", "Fanny Fan"), ("光碟", "Disky"), ("按鈕", "Buttons"),
-        ("記憶體", "Memo"), ("充電寶", "Powerbank"), ("鏈條", "Chainy"), ("探針", "Probe"), ("活塞", "Piston"),
+        ("霓虹", "Neon"), ("焊點", "Solder"), ("風扇", "Fanfan"), ("光碟", "Disky"), ("按鈕", "Buttons"),
+        ("記憶體", "Memo"), ("充電寶", "Powerbot"), ("鏈條", "Chainy"), ("探針", "Probe"), ("活塞", "Piston"),
     ];
 
     private bool IsHumanHolding(Func<PlayerState, bool> what, int exceptPlayerId) =>

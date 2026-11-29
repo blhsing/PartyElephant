@@ -107,6 +107,7 @@ public sealed partial class Session
     {
         var clean = NameRules.Clean(name);
         if (clean.Length == 0) return RejectReason.Invalid;
+        if (!NameRules.FitsBudget(clean)) return RejectReason.NameTooLong;
         if (p.IsBot ? IsNameTaken(clean, p.Id) : IsHumanHolding(x => x.Name is not null && NameRules.Same(x.Name, clean), p.Id))
             return RejectReason.NameTaken; // humans win name clashes with bots
         if (!p.Registered && p.AvatarId is not null && p.Slot < 0 && !EnsureFreeSlot()) return RejectReason.Full;

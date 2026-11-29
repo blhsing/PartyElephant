@@ -235,7 +235,7 @@ public sealed partial class GameHost
         BindPlayer(c, res.Player.Id);
         SendWelcome(c);
         PortalMarkJoined(c);
-        foreach (var r in res.Rejects) Reject(c.ConnId, r, r == RejectReason.NameTaken ? "name" : "avatar");
+        foreach (var r in res.Rejects) Reject(c.ConnId, r, r is RejectReason.NameTaken or RejectReason.NameTooLong ? "name" : "avatar");
     }
 
     private void BindPlayer(PhoneConn c, int playerId)
@@ -256,6 +256,16 @@ public sealed partial class GameHost
         Raise(() => PlayerLinked?.Invoke(playerId, linkInfo));
     }
 
+    /// <summary>The width table of NameRules.Width, for the phone's live "room left" display.</summary>
+    private static readonly object NameUnits = new
+    {
+        wide = NameRules.WideUnits, space = NameRules.SpaceUnits,
+        narrow = NameRules.NarrowUnits, narrowChars = "ijlI.,'`!|:;",
+        semi = NameRules.SemiUnits, semiChars = "ftr1-()[]/",
+        broad = NameRules.BroadUnits, broadChars = "mwMW",
+        capital = NameRules.CapitalUnits, normal = NameRules.NormalUnits,
+    };
+
     private void SendWelcome(PhoneConn c)
     {
         if (c.PlayerId is not { } pid || Session.Player(pid) is not { } p) return;
@@ -270,6 +280,10 @@ public sealed partial class GameHost
             phase = Session.Phase,
             lang = p.Lang,
             room = Session.Settings.RoomCode,
+            // Name width budget (PLAN §3 "Name length"): the phone can show the remaining room while typing.
+            nameBudget = NameRules.Budget,
+            nameWidth = p.Name is null ? 0 : NameRules.Width(p.Name),
+            nameUnits = NameUnits,
             demo = Session.State.Demo,
         });
         c.LastStateJson = null;

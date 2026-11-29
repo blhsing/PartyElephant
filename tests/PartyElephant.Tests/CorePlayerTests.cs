@@ -9,7 +9,7 @@ public class CorePlayerTests
     [InlineData("Ben", "Ｂｅｎ")]
     [InlineData("Ben", "  BEN")]
     [InlineData("小明", " 小明　")]
-    [InlineData("ｶﾀｶﾅ", "カタカナ")]
+    [InlineData("ｶﾀｶ", "カタカ")] // 4 full-width katakana would exceed the width budget
     public void Names_clash_ignoring_case_spaces_and_width(string a, string b)
     {
         Assert.True(NameRules.Same(a, b));
@@ -26,7 +26,7 @@ public class CorePlayerTests
     public void Names_are_cleaned_and_limited()
     {
         Assert.Equal("A B", NameRules.Clean("  A   B \t"));
-        Assert.Equal(16, NameRules.Clean(new string('x', 40)).Length);
+        Assert.Equal(NameRules.MaxLength, NameRules.Clean(new string('x', 40)).Length);
         Assert.False(NameRules.IsValid("   "));
     }
 
