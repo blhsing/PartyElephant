@@ -18,6 +18,7 @@ public partial class BumperView : MgView
     private const float BallR = BumperBash.BallRadius;
     private const float WaterY = -0.75f;
     private const float IceY = 0.04f;           // just above the ice top (y 0): ground rings lie here
+    private const float PopBig = 0.3f;          // apex (m) from which a pop gets the full "whoa" (puff, trail, sound, face)
     private const float ShardStep = 0.6f;
 
     private sealed class Ball
@@ -31,6 +32,8 @@ public partial class BumperView : MgView
         public float Glow, Dash, Fade = 1;
         // charge-up dash: smoothed charge 0..1, peak since the last release, power of the last dash 0..1
         public float Charge, ChargeTarget, Peak, Power = 0.5f, FullT;
+        // pop-ups: apex of the current pop (m), landing squash spring (amplitude, time)
+        public float PopApex, SquashA, SquashT;
         public bool HasCharge, Full;
         public bool Splashed, Seen, Lost;
         public float Yaw;
@@ -251,7 +254,7 @@ public partial class BumperView : MgView
     private void Bump(Vector3 contact, float k, int seat)
     {
         var g = new Vector3(contact.X, IceY, contact.Z);
-        var h = new Vector3(contact.X, BallR, contact.Z);
+        var h = new Vector3(contact.X, Mathf.Max(BallR, contact.Y), contact.Z);
         Fx.Emit(MgParticles.Shape.GroundRing, g, Vector3.Zero, Colors.White, 0.3f + 0.15f * k, 0.8f, 2.4f + 3.6f * k, alpha: 0.9f);
         if (k > 0.45f) Fx.Emit(MgParticles.Shape.GroundRing, g, Vector3.Zero, Mg.SlotColor(seat).Lightened(0.2f), 0.45f, 0.6f, 3.0f + 4f * k, alpha: 0.75f);
         Fx.Emit(MgParticles.Shape.Sparkle, h, Vector3.Zero, Colors.White, 0.16f + 0.06f * k, 0.5f, 1.4f + 1.4f * k);
@@ -275,6 +278,39 @@ public partial class BumperView : MgView
         _pop.Show(at, I18n.T("mgScenes.bumper.bonk"), Mathf.Clamp(ballPx / MgPop.BaseWidth, 0.25f, 0.9f), k > 0.9f ? Mg.Red : Mg.Gold);
     }
 
+    /// <summary>Friction pop-up (apex in m). Pops are frequent and mostly tiny hops: every pop gets a subtle cue (a faint
+    /// dust ring on the ice); only from <see cref="PopBig"/> up a puff, a sparkle trail while airborne, a "boing" and a
+    /// surprised face. Logged from 0.3 m so test runs can find them in the screenshots.</summary>
+    private void OnPop(Ball b, float apex)
+    {
+        b.PopApex = apex;
+        var g = new Vector3(b.Pos.X, IceY, b.Pos.Z);
+        Fx.Emit(MgParticles.Shape.GroundRing, g, Vector3.Zero, Colors.White, 0.25f, 0.9f, 1.6f + 1.5f * Mathf.Min(apex, 1), alpha: 0.45f + 0.3f * Mathf.Min(apex, 1));
+        if (apex < PopBig) return;
+        Fx.Puff(new Vector3(b.Pos.X, 0.15f, b.Pos.Z), 0.6f + 0.5f * Mathf.Min(apex, 1), N > 20 ? 3 : 6, new Color("F2FBFF"));
+        Mg.Sfx("boing", N > 16 ? -8 : -4, 1.15f - 0.2f * Mathf.Min(apex, 1), 0.12);
+        b.Chibi.React(MgMood.Shock, 0.5f + 0.5f * Mathf.Min(apex, 1));
+        Log.Info("mg", $"bumper: pop player {b.Id} apex {apex:0.00} m");
+    }
+
+    /// <summary>Landing: squash-and-bounce scaled by the impact speed; a ring + snow dust when it was a real fall;
+    /// a dizzy face after a big pop.</summary>
+    private void OnLand(Ball b, float speed)
+    {
+        float k = Mathf.Clamp(speed / 6f, 0, 1);
+        b.SquashA = Mathf.Clamp(0.06f + 0.3f * k, 0.06f, 0.34f);
+        b.SquashT = 0;
+        if (speed > 2.2f)
+        {
+            var g = new Vector3(b.Pos.X, IceY, b.Pos.Z);
+            Fx.Emit(MgParticles.Shape.GroundRing, g, Vector3.Zero, Colors.White, 0.3f, 1.0f, 2.0f + 2f * k, alpha: 0.6f);
+            Fx.Puff(new Vector3(b.Pos.X, 0.12f, b.Pos.Z), 0.5f + 0.5f * k, N > 20 ? 2 : 4, new Color("F2FBFF"));
+            Mg.Sfx("bump", N > 16 ? -10 : -6, 0.8f, 0.1);
+        }
+        if (b.PopApex >= 0.6f) b.Chibi.React(MgMood.Dizzy, 0.9f);
+        b.PopApex = 0;
+    }
+
     private const string ChargeKey = "c";
     private bool _chargeLogged;
 
@@ -291,7 +327,7 @@ public partial class BumperView : MgView
                 float best = 9f;
                 foreach (var x in _order)
                 {
-                    if (x == b || x.State is not (0 or 1) || x.Lost) continue;
+                    if (x == b || x.State is not (0 or 1 or 4) || x.Lost) continue;
                     float d2 = (x.Pos - b.Pos).LengthSquared();
                     if (d2 < best) { best = d2; o = x; }
                 }
@@ -321,6 +357,14 @@ public partial class BumperView : MgView
                     Mg.Sfx("dash_whoosh", -5 + 4 * pw, 1.15f - 0.25f * pw + Fx.Rand(-0.06f, 0.06f), 0.08);
                 }
                 break;
+            case "pop":
+                if (b is null) break;
+                OnPop(b, e.V ?? 0.1f);
+                break;
+            case "land":
+                if (b is null) break;
+                OnLand(b, e.V ?? 1f);
+                break;
             case "fell":
                 if (b is null) break;
                 Mg.Sfx("elimination_fall", -2, 1f, 0.12);
@@ -345,7 +389,7 @@ public partial class BumperView : MgView
         _winners.Clear();
         foreach (var b in _order)
         {
-            if (b.State is not (0 or 1 or 2) || b.Lost) continue;
+            if (b.State is not (0 or 1 or 2 or 4) || b.Lost) continue;
             if (b.State != 2 && (winnerIds is null || winnerIds.Contains(b.Id))) { _winners.Add(b); b.Chibi.SetMood(MgMood.Victory); b.Tag.Punch(); }
             else
             {
@@ -432,6 +476,15 @@ public partial class BumperView : MgView
         var cp = new Vector3(c.X, c.Y + BallR, -c.Z);
         bool jump = (cp - pp).LengthSquared() > 9f || !b.Seen || p.S == 3;
         Vector3 pos = jump ? cp : pp.Lerp(cp, alpha);
+        if (!jump && (c.S == 4 || p.S == 4))
+        {
+            // ballistic between the two frames: a straight lerp of y would cut the top off small hops
+            float span = _cur is not null && _prev is not null ? Math.Max(1, _cur.T - _prev.T) / 60f : 1 / 30f;
+            float a = Mathf.Clamp(alpha, 0, 1);
+            pos.Y += 0.5f * BumperBash.Gravity * a * (1 - a) * span * span;
+        }
+        // never into the ice (or below a ball's resting height) unless it is really falling off
+        if (c.S is not (2 or 3) && pos.Y < BallR) pos.Y = BallR;
         Vector3 vel = new(c.Vx, 0, -c.Vz);
         if (!b.Seen || (prevState == 3 && c.S < 2))
         {
@@ -442,22 +495,37 @@ public partial class BumperView : MgView
         }
         b.Pos = pos;
         b.Vel = vel;
-        b.Root.Position = pos;
         b.Fade = Mathf.Min(1, b.Fade + fdt * 4);
-        b.Root.Scale = Vector3.One * (0.6f + 0.4f * Mg.EaseOutBack(b.Fade));
-
-        // roll the shell, turn the runner
-        float speed = vel.Length();
-        if (speed > 0.05f && c.S < 2)
+        float baseScale = 0.6f + 0.4f * Mg.EaseOutBack(b.Fade);
+        // landing squash-and-bounce: a damped spring started by "land" (amplitude from the impact speed); the ball is
+        // squashed about its bottom so it stays on the ice
+        float sq = 0;
+        if (b.SquashA > 0)
         {
-            var axis = Vector3.Up.Cross(vel).Normalized();
-            b.Shell.Basis = new Basis(axis, speed * fdt / BallR) * b.Shell.Basis;
-            if (speed > 0.6f) b.Yaw = Mathf.LerpAngle(b.Yaw, Mathf.Atan2(vel.X, vel.Z), Mg.Damp(12, dt));
+            b.SquashT += fdt;
+            sq = b.SquashA * Mathf.Exp(-7f * b.SquashT) * Mathf.Cos(20f * b.SquashT);
+            if (b.SquashT > 0.8f) b.SquashA = 0;
         }
-        else if (c.S == 2) b.Shell.Basis = new Basis(Vector3.Right, fdt * 5) * b.Shell.Basis;
+        float sy = 1 - sq, sxz = 1 + 0.5f * sq;
+        b.Root.Scale = new Vector3(sxz, sy, sxz) * baseScale;
+        b.Root.Position = pos - new Vector3(0, (1 - sy) * BallR * baseScale, 0);
+
+        // spin the shell from the sim's angular velocity (sim → Godot mirrors z: w' = (−wx, −wy, wz)), interpolated
+        float speed = vel.Length();
+        var w = new Vector3(-Mathf.Lerp(p.Wx, c.Wx, Mathf.Min(alpha, 1)), -Mathf.Lerp(p.Wy, c.Wy, Mathf.Min(alpha, 1)), Mathf.Lerp(p.Wz, c.Wz, Mathf.Min(alpha, 1)));
+        float wl = w.Length();
+        if (wl > 0.01f && c.S != 3) b.Shell.Basis = new Basis(w / wl, wl * fdt) * b.Shell.Basis;
         b.Shell.Basis = b.Shell.Basis.Orthonormalized();
+        if (speed > 0.6f && c.S is 0 or 1) b.Yaw = Mathf.LerpAngle(b.Yaw, Mathf.Atan2(vel.X, vel.Z), Mg.Damp(12, dt));
         b.Chibi.Rotation = new Vector3(0, b.Yaw, 0);
-        if (c.S == 2) b.Chibi.Base("fall");
+        if (c.S == 4)
+        {
+            b.Chibi.Base(b.PopApex >= PopBig ? "fall" : "jump");
+            // a small trail only for the big pops
+            if (b.PopApex >= PopBig && Fx.Rand(0, 1) < fdt * (N > 20 ? 10 : 20))
+                Fx.Emit(MgParticles.Shape.Sparkle, pos + Fx.RandDir() * 0.35f, Vector3.Down * 0.5f, Mg.SlotColor(b.Seat).Lightened(0.4f), 0.35f, 0.3f, 0.04f);
+        }
+        else if (c.S == 2) b.Chibi.Base("fall");
         else if (speed > 0.7f) b.Chibi.Base("run", Mathf.Clamp(speed / 3.2f, 0.6f, 2.4f));
         else b.Chibi.Base("idle");
         // charge-up: smoothed toward the sim value (rises over ~1 s, drops at once on release)
@@ -540,13 +608,18 @@ public partial class BumperView : MgView
         }
 
         // ground markers
-        bool grounded = c.S < 2 && pos.Y < BallR + 0.4f;
+        bool grounded = c.S is 0 or 1 or 4;
         if (grounded)
         {
             var g = new Vector3(pos.X, 0.03f, pos.Z);
-            _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Xf(g, 1.5f));
+            // contact shadow: shrinks and fades as the ball rises (airborne pops)
+            float h = Mathf.Max(0, pos.Y - BallR);
+            float hk = Mathf.Clamp(h / 1.2f, 0, 1);
+            _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Xf(g, 1.5f * (1 - 0.45f * hk)));
+            _shadows.Multimesh.SetInstanceColor(b.Slot, new Color(1, 1, 1, 1 - 0.6f * hk));
             float pulse = c.D >= 1 ? 1.75f + 0.06f * Mathf.Sin((float)Age * 6 + b.Slot) : 1.3f + 0.35f * c.D;
             if (b.Charge > 0.04f) pulse += b.Charge * (0.6f + 0.25f * Mathf.Sin(b.FullT));   // the slot ring swells with the charge
+            pulse *= 1 - 0.35f * hk;
             _rings.Multimesh.SetInstanceTransform(b.Slot, Mg.Xf(g + new Vector3(0, 0.01f, 0), pulse));
         }
         else
@@ -636,11 +709,11 @@ public partial class BumperView : MgView
     {
         // frame the players that are still rolling (plus a margin so the nearby rim shows), never more than the rink
         Vector3 cen = Vector3.Zero; int alive = 0;
-        foreach (var b in _order) if (b.State is 0 or 1 && !b.Lost) { cen += new Vector3(b.Pos.X, 0, b.Pos.Z); alive++; }
+        foreach (var b in _order) if (b.State is 0 or 1 or 4 && !b.Lost) { cen += new Vector3(b.Pos.X, 0, b.Pos.Z); alive++; }
         if (alive > 0) cen /= alive;
         cen *= 0.75f;
         float spread = 0;
-        foreach (var b in _order) if (b.State is 0 or 1 && !b.Lost) spread = Mathf.Max(spread, new Vector2(b.Pos.X - cen.X, b.Pos.Z - cen.Z).Length());
+        foreach (var b in _order) if (b.State is 0 or 1 or 4 && !b.Lost) spread = Mathf.Max(spread, new Vector2(b.Pos.X - cen.X, b.Pos.Z - cen.Z).Length());
         float full = Mathf.Max(_radius, 2.6f) + 0.9f;
         float targetR = alive > 0 ? Mathf.Clamp(spread + 1.9f, 3.2f, full + cen.Length()) : full;
         if (snap || Age < IntroSeconds) { targetR = full; cen = Vector3.Zero; }

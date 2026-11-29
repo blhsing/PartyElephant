@@ -186,3 +186,11 @@ minigame twice" replay should also be fixed at the source (spine `MinigameHost`)
   strongest quarter of hits (incl. charged dashes), at most 3 at once and never with more than 16 players.
 - Charge aura is alpha-blended (additive vanished on the white ice), drawn without depth test after the shells; the
   slot ring under the ball swells with the charge too.
+- **Bumper spin and pop-ups** (PLAN §4, PROTOCOL bumper `wx wy wz`, `s` = 4, events `pop` / `land` with `v`): the
+  shell turns by the sim's angular velocity (interpolated; sim → Godot w' = (−wx, −wy, wz)) instead of rolling
+  from the velocity, so skids, backspin and spin trades on landing show. Airborne balls follow a parabola between
+  frames (no flattened hops), are clamped to never sink into the ice, keep a contact shadow + slot ring on the ice
+  that shrink / fade with height, and the camera keeps framing them. Every pop gets a faint dust ring on the ice;
+  from 0.3 m apex up also a snow puff, a sparkle trail while airborne, a quiet "boing", a surprised face and the
+  `fall` clip (logged as `[mg] bumper: pop …`). `land`: squash-and-bounce about the ball's bottom (damped spring,
+  amplitude 0.06–0.34 from the impact speed), ring + dust + soft thump above 2.2 m/s, dizzy face after a ≥ 0.6 m pop.
