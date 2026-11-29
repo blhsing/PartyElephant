@@ -172,6 +172,13 @@ public sealed partial class GameHost
                 }
                 else Reject(c.ConnId, RejectReason.Invalid, "claim");
                 break;
+            case "we" when Str(m, "act") == "jump":
+            {
+                // First request received wins; everyone after gets a reason.
+                var why = Session.WeJump(pid);
+                SendPhone(c.ConnId, new { t = "weJump", ok = why is null, reason = why });
+                break;
+            }
             case "we":
             {
                 bool ok = Str(m, "act") switch

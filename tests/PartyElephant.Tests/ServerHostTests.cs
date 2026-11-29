@@ -365,3 +365,73 @@ public sealed class ServerJumpInTests : IDisposable
         Assert.Equal(host.Session.State.WhiteElephant.Current, host.Session.Players.Single(p => p.Name == "fake:b").Id);
     }
 }
+
+public sealed class ServerLinkSwitchTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pe_server_tests", Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    private GameHost NewHost(ServerFakeTransport t)
+    {
+        var data = new DataStore(_dir);
+        data.SaveSettings(CoreKit.Settings(2));
+        return new GameHost(new ServerOptions { DataDir = _dir, NoNetwork = true, Fresh = true }, data, new PhotoStore(data),
+            NullLogger.Instance, () => [t], new NullNetworkControl(), CoreKit.Options(durationTicks: 100_000));
+    }
+
+    private static JsonElement J(object o) => JsonSerializer.SerializeToElement(o, CoreJson.Options);
+
+    [Fact]
+    public void Relay_to_direct_switch_ignores_the_stale_disconnect()
+    {
+        var t = new ServerFakeTransport();
+        var host = NewHost(t);
+        host.OnConnected("fake:relay1", new PhoneLinkInfo("relay", null, null));
+        host.OnMessage("fake:relay1", J(new { t = "hello", playerKey = "k1", name = "Ann", avatarId = "cat", lang = "en" }));
+        host.Step(0);
+        host.Session.Start();
+        host.Step(1);
+        Assert.False(host.Session.Paused);
+
+        // The direct channel's hello arrives ~5 ms before the relay's disconnect.
+        host.OnConnected("fake:rtc1", new PhoneLinkInfo("webrtc", "192.168.137.9", null));
+        host.OnMessage("fake:rtc1", J(new { t = "hello", playerKey = "k1", lang = "en" }));
+        host.OnDisconnected("fake:relay1");
+        host.Step(1);
+
+        var ann = host.Session.Players.Single();
+        Assert.True(ann.Connected);
+        Assert.False(host.Session.Paused);
+        Assert.DoesNotContain(host.Session.DrainEvents(), e => e.Name is "playerDisconnected" or "paused");
+        Assert.Contains(t.To("fake:relay1", "bye"), b => b.GetProperty("reason").GetString() == "replaced");
+        // Traffic now goes to the direct connection and its input is used.
+        host.OnMessage("fake:rtc1", J(new { t = "ready", ready = true }));
+        host.Step(1);
+        Assert.True(ann.Ready || host.Session.Phase != Phase.Practice);
+        Assert.NotEmpty(t.To("fake:rtc1", "welcome"));
+
+        // A real drop of the current connection still pauses.
+        host.OnDisconnected("fake:rtc1");
+        host.Step(1);
+        Assert.False(ann.Connected);
+        Assert.True(host.Session.Paused);
+    }
+
+    [Fact]
+    public void Sink_is_safe_to_call_from_many_threads()
+    {
+        var t = new ServerFakeTransport();
+        var host = NewHost(t);
+        Parallel.For(0, 24, i =>
+        {
+            var c = $"fake:{i}";
+            host.OnConnected(c, new PhoneLinkInfo("relay", null, null));
+            host.OnMessage(c, J(new { t = "hello", playerKey = "k" + i, name = "P" + i, avatarId = "a" + i, lang = "en" }));
+            for (int s = 0; s < 50; s++) host.OnMessage(c, J(new { t = "in", sx = 0.1, sy = 0, b = 0, tx = 0, ty = 0, f = 0, seq = s }));
+            if (i % 2 == 0) host.OnDisconnected(c);
+        });
+        host.Step(1);
+        Assert.Equal(24, host.Session.Players.Count);
+        Assert.Equal(12, host.Session.Players.Count(p => p.Connected));
+    }
+}

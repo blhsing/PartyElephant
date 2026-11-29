@@ -23,8 +23,13 @@ Owner: server (core-server engineer).
 Owner: server (semantics) + transport (delivery). Transport guarantees ordered delivery per phone and tells the
 server `connected(connId)` / `disconnected(connId)`. The server hands every message to `IPhoneTransport.Send` as a
 pre-serialized `System.Text.Json.JsonElement` (already camelCase); transports write its raw text.
-Dev (`--dev`): the same messages, one JSON object per text frame, on `ws://localhost:47801/ws`; a bare test phone
-is at `http://localhost:47801/__dev`.
+Dev (`--dev`): `http://localhost:47801/` serves `web/play` at the root (`index.html`, `/js/net/connection.js`, …),
+and the page connects through the transport module's `/api/play` (same envelopes as Azure, WebRTC included, §5).
+A raw socket carrying these messages as one JSON object per text frame is at `ws://localhost:47801/ws` (used by the
+page only with `?devws`, and by the bare test phone at `http://localhost:47801/__dev`, which is also served at `/`
+until `web/play/index.html` exists).
+Connection switches (relay → direct): the new connection's `hello` takes the player over (`bye{replaced}` to the
+old one); the old connection's later disconnect is ignored (no disconnect, no pause).
 
 ### 2.1 Phone → server
 | t | fields | when |
@@ -99,7 +104,7 @@ Server → display:
 | `session` | `view`: full SessionView, on any change (coalesced 50 ms) |
 | `frame` | `game` (minigame id), `tick`, `practice`, `data` = `IMinigame.Snapshot()` (≈60 Hz during practice/countdown/playing) |
 | `event` | `name`, `data` (below) |
-| `net` | `status` (NetworkStatus), `portalProblem?` (captive portal i18n key, e.g. `net.problem.portalPort`) — on connect and on change |
+| `net` | `status` (NetworkStatus), `portalProblem?` (captive portal i18n key, e.g. `net.problem.portalPort`), `cloud?` (Azure link: {`state`: `idle`\|`connecting`\|`online`\|`offline`\|`rejected`, `room`, `error?`, `since`} — the lobby's internet/cloud warning), `phoneUrl?` (phone page address for the TV) — on connect and on any change |
 | `reply` | `cmd`, `id` (echoed), `ok`, `data?`, `error?` — answer to every `host` command |
 
 SessionView: `version`, `gameId`, `phase` (`lobby`\|`practice`\|`countdown`\|`playing`\|`roundResults`\|`podium`\|

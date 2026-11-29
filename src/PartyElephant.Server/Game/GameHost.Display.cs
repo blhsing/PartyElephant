@@ -146,6 +146,7 @@ public sealed partial class GameHost
             }
             case "retake": Reply(s.RequestRetake(Str(m, "giftId"))); break;
             case "weCancelTurn": Reply(s.WeCancelTurn()); break;
+            case "weSkipCountdown": Reply(s.WeSkipCountdown()); break;
             case "newGame": s.NewGame(); Reply(true); break;
             case "addBots":
             {
@@ -156,6 +157,20 @@ public sealed partial class GameHost
                 break;
             }
             case "removeBot": Reply(s.RemoveBot(Int(m, "playerId") ?? -1)); break;
+            case "devWe" when _options.Dev:
+            {
+                // Dev only (added by godot-spine for the game's --autoplay): a white elephant choice on behalf of a
+                // player that has no phone (bots). Same rules as the phone's `we` message.
+                int pid = Int(m, "playerId") ?? -1;
+                bool ok = Str(m, "act") switch
+                {
+                    "unwrap" => s.WeUnwrap(pid),
+                    "steal" => Str(m, "giftId") is { } g && s.WeSteal(pid, g),
+                    _ => false,
+                };
+                Reply(ok, error: ok ? null : "notAllowed");
+                break;
+            }
             case "getSession": Reply(true, s.GetView()); break;
             case "network": HandleNetworkCommand(m, Reply); break;
             default: Reply(false, error: "unknownCommand"); break;

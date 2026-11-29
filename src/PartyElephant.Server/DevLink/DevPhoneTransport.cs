@@ -91,7 +91,9 @@ public sealed class DevLinkModule : IServerModule
                     await ctx.RequestServices.GetRequiredService<DevPhoneTransport>().HandleAsync(ctx);
                     return;
                 }
-                if (ctx.Request.Path == "/__dev" || (webRoot is null && ctx.Request.Path == "/"))
+                // Root serves web/play/index.html; until the phone page exists, the built-in test phone.
+                if (ctx.Request.Path == "/__dev" ||
+                    (ctx.Request.Path == "/" && (webRoot is null || !File.Exists(Path.Combine(webRoot, "index.html")))))
                 {
                     ctx.Response.ContentType = "text/html; charset=utf-8";
                     await ctx.Response.WriteAsync(DevPage.Html);

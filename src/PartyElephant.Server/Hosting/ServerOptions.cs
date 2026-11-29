@@ -47,10 +47,14 @@ public sealed record ServerOptions
     }
 
     /// <summary>web/play folder: --web, else the first "web/play" found walking up from the app and working folders.</summary>
+    /// <summary>Folder of this source file at build time (lets a private build output find the repo's web/play).</summary>
+    private static string SourceDir([System.Runtime.CompilerServices.CallerFilePath] string path = "") =>
+        Path.GetDirectoryName(path) ?? "";
+
     public string? ResolveWebRoot()
     {
         if (WebRoot is not null) return Directory.Exists(WebRoot) ? WebRoot : null;
-        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory(), SourceDir() })
         {
             for (var d = new DirectoryInfo(start); d is not null; d = d.Parent)
             {

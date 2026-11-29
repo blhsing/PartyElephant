@@ -27,6 +27,7 @@ public static class ServerHaptics
     public const string Win = Haptics.Win;        // round winner(s)
     public const string YourTurn = "yourTurn";    // white elephant: your turn
     public const string Stolen = "stolen";        // white elephant: your gift was stolen
+    public const string YourChance = "yourChance"; // white elephant: jump-in window open and you may jump in
 }
 
 /// <summary>
@@ -94,7 +95,31 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
     }
 
     /// <summary>`net` message for displays: NetworkStatus plus the captive portal problem (e.g. port 80 busy).</summary>
-    private object NetMessage(NetworkStatus status) => new { t = "net", status, portalProblem = Captive?.Problem };
+    private object NetMessage(NetworkStatus status) => new
+    {
+        t = "net",
+        status,
+        portalProblem = Captive?.Problem,
+        cloud = _cloud?.Status,                                   // Azure link: idle/connecting/online/offline/rejected
+        phoneUrl = _cloud?.PhoneUrl(Session.Settings.RoomCode),   // address shown on the TV
+    };
+
+    private Transport.CloudHostLink? _cloud;
+
+    /// <summary>Azure host link (transport module), when registered. Set at startup by PlatformWiring:
+    /// hosts the saved room now, follows room code changes, and forwards its status to displays.</summary>
+    public Transport.CloudHostLink? Cloud
+    {
+        get => _cloud;
+        set
+        {
+            _cloud = value;
+            if (value is null) return;
+            value.SetRoom(Session.Settings.RoomCode);
+            RoomCodeChanged += value.SetRoom;
+            value.StatusChanged += _ => Post(() => BroadcastDisplays(NetMessage(Network.Status)));
+        }
+    }
 
     public INetworkControl Network { get; }
     /// <summary>The session. Loop thread only (or tests driving <see cref="Step"/>).</summary>
@@ -344,6 +369,10 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
                 break;
             case "weTurn":
                 if (IntProp(data, "playerId") is { } tid) QueueHaptic(tid, ServerHaptics.YourTurn, 1f);
+                break;
+            case "weJumpWindow":
+                if (data.TryGetProperty("eligible", out var el))
+                    foreach (var e in el.EnumerateArray()) QueueHaptic(e.GetInt32(), ServerHaptics.YourChance, 1f);
                 break;
             case "steal":
                 if (IntProp(data, "fromPlayerId") is { } from) QueueHaptic(from, ServerHaptics.Stolen, 1f);

@@ -29,7 +29,6 @@ public sealed class PlatformWiring : IServerModule
 
         var game = app.Services.GetRequiredService<GameHost>();
         game.Captive = app.Services.GetService<ICaptiveClients>();
-        var cloud = app.Services.GetService<CloudHostLink>();
-        if (cloud is not null) game.RoomCodeChanged += cloud.SetRoom;
+        game.Cloud = app.Services.GetService<CloudHostLink>(); // SetRoom(saved code) now + on every change
     }
 }
