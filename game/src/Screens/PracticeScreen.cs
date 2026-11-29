@@ -17,7 +17,7 @@ public partial class PracticeScreen : PeScreen
 {
     private RoundHeader _header = null!;
     private PanelBox _rules = null!, _readyPanel = null!, _bar = null!;
-    private Label _rulesTitle = null!, _readyTitle = null!, _goal = null!, _text = null!, _controls = null!, _other = null!, _hint = null!;
+    private Label _rulesTitle = null!, _readyTitle = null!, _goal = null!, _text = null!, _controls = null!, _hint = null!;
     private ControlsArt _art = null!;
     private ReadyList _list = null!;
     private CandyButton _force = null!;
@@ -58,8 +58,7 @@ public partial class PracticeScreen : PeScreen
         _text = Kit.Wrap("", 29, Pal.Ink);
         _art = new ControlsArt(Core.Contracts.ControlScheme.Stick, 170) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
         _controls = Kit.Wrap("", 30, Pal.Ink, true, HorizontalAlignment.Center);
-        _other = Kit.Wrap("", 24, new Color(Pal.Ink, 0.8f), false, HorizontalAlignment.Center);
-        _rules.AddChild(Kit.V(10, _goal, _text, Kit.Spacer(0, 0, true), _art, _controls, _other));
+        _rules.AddChild(Kit.V(10, _goal, _text, Kit.Spacer(0, 0, true), _art, _controls));
 
         _readyPanel = PanelBox.Night();
         _readyPanel.SetPad(22, 46, 22, 20);
@@ -110,9 +109,6 @@ public partial class PracticeScreen : PeScreen
             _text.Text = T(s.RulesKey ?? $"mg.{mg.Id}.rules");
             _art.Scheme = mg.Controls;
             _controls.Text = T($"mg.{mg.Id}.controls");
-            // the other language, smaller (DESIGN §3 bilingual layout)
-            string otherLang = I18n.IsZh ? I18n.En : I18n.ZhTw;
-            _other.Text = I18n.In($"mg.{mg.Id}.goal", otherLang) + (char)10 + I18n.In($"mg.{mg.Id}.controls", otherLang);
             AudioService.Music(mg.Id == "glide" ? "glide_1" : mg.Id);
         }
         var players = s.Players.Where(p => p.Playing && !p.Left).ToList();

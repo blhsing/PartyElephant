@@ -87,6 +87,13 @@ export function setLang(l) {
   savePrefs({ lang });
   document.documentElement.lang = lang;
   document.documentElement.dataset.lang = lang;
+  showTitle();
+}
+/** Tab title and home-screen name in the phone's language only. */
+function showTitle() {
+  document.title = t('app.title');
+  const m = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+  if (m) m.setAttribute('content', t('app.title'));
 }
 export async function loadI18n() {
   const base = new URL('../i18n/', import.meta.url);
@@ -95,6 +102,7 @@ export async function loadI18n() {
   }));
   document.documentElement.lang = lang;
   document.documentElement.dataset.lang = lang;
+  showTitle();
 }
 export function has(key) { return key in dict[lang] || key in dict.en; }
 /** t('lobby.count', {n: 3}) → text with {n} replaced. Unknown keys fall back to English, then to the key. */

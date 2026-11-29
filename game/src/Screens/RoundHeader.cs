@@ -35,12 +35,12 @@ public partial class RoundHeader : HBoxContainer
         Kit.Clear(this);
         AddChild(Widgets.Badge(mg.Id, _big ? 150 : 76));
         string name = I18n.MinigameName(mg);
-        string other = I18n.IsZh ? mg.NameEn : mg.NameZh;
         var col = Kit.V(_big ? -14 : -8);
         col.Alignment = BoxContainer.AlignmentMode.Center;
         if (_big)
         {
-            var title = new ToyTitle(name, 92) { SizeFlagsHorizontal = SizeFlags.ShrinkBegin, StampIn = Stamp };
+            // long names (either language) shrink to fit between the screen edges instead of running off
+            var title = new ToyTitle(name, 92) { SizeFlagsHorizontal = SizeFlags.ShrinkBegin, StampIn = Stamp, MaxWidth = 1150 };
             col.AddChild(title);
         }
         else
@@ -59,11 +59,6 @@ public partial class RoundHeader : HBoxContainer
             tag.SetPad(14, 0, 14, 2);
             tag.AddChild(Kit.Text(I18n.T(tagKey), _big ? 28 : 24, Pal.Ink, true));
             tags.AddChild(tag);
-        }
-        if (_big)
-        {
-            var o = Kit.Text(other, 28, new Color(1, 1, 1, 0.9f), true, 8);
-            tags.AddChild(o);
         }
         col.AddChild(tags);
         AddChild(col);

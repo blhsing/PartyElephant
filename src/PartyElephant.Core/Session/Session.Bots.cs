@@ -49,6 +49,25 @@ public sealed partial class Session
         return $"Bot {k}";
     }
 
+    /// <summary>
+    /// The TV language changed: every bot whose name comes from <see cref="BotNames"/> takes the same name in the new
+    /// language (when no one else holds it), so only one language is ever shown. "Bot N" names stay as they are.
+    /// </summary>
+    private void TranslateBotNames()
+    {
+        bool zh = State.Settings.Language != "en";
+        foreach (var bot in State.Players.Where(b => b.IsBot && b.Name is not null))
+        {
+            bot.Lang = State.Settings.Language;
+            int i = Array.FindIndex(BotNames, n => n.Zh == bot.Name || n.En == bot.Name);
+            if (i < 0) continue;
+            var name = zh ? BotNames[i].Zh : BotNames[i].En;
+            if (name == bot.Name || IsNameTaken(name, bot.Id)) continue;
+            bot.Name = name;
+            Emit("botRenamed", new { playerId = bot.Id, name = bot.Name, language = true });
+        }
+    }
+
     private static uint StableHash(int seed, string s)
     {
         uint h = 2166136261u ^ (uint)seed;

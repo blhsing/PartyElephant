@@ -57,6 +57,7 @@ public sealed partial class Session
                 foreach (var bot in st.Players.Where(p => p.IsBot).ToList()) { st.Players.Remove(bot); Emit("playerLeft", new { playerId = bot.Id, removed = true, bot = true }); }
             else SyncBots();
         }
+        if (s.Language != old.Language) TranslateBotNames();
         if (changes.Count == 0) { Touch(); return new(s, [], adjusted); }
         if (Started) st.SettingsLog.AddRange(changes);
         Emit("settingsChanged", new { changes, adjusted });

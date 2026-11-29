@@ -11,7 +11,8 @@ listed ones. Message formats are in `docs/PROTOCOL.md`.
   nullable enabled, namespace = project name (`PartyElephant.Core`, …). Godot project namespace `PartyElephant.Game`.
 - **Original content only.** Minigames follow the *mechanics* of Super Mario Party games; never use Nintendo names,
   characters, art, music, sounds, level layouts or look.
-- Every player-visible string exists in **zh-TW and en**. Phone: `web/play/i18n/{zh-TW,en}.json`; Godot:
+- Every player-visible string exists in **zh-TW and en**, but only the selected language is ever shown — never
+  both side by side (the logo artwork is the one exception). Phone: `web/play/i18n/{zh-TW,en}.json`; Godot:
   `game/i18n/{zh-TW,en}.json` (key → text). Default language = zh-TW when the OS/browser language is a Chinese
   variant (`zh*`), else en; user can switch; choice persists.
 - **File ownership is strict.** Edit only files of your module (§2). For a change in someone else's file, write it
@@ -150,7 +151,7 @@ attributes and public members. Progress and how to resume: `docs/progress/godot-
 
 Game switches (user args after `--` with the Godot executable; the exported `PartyElephant.exe` takes them directly):
 `--win`, `--mute`, `--dev`, `--bots N`, `--data DIR`, `--fresh`, `--no-network`, `--server=EXE`, `--attach`,
-`--display-port N`, `--lang=en|zh-TW` (forced for this run), `--screens=debug` (debug screens win everywhere),
+`--display-port N`, `--lang=en|zh-TW` (forced for this run; also written once to the session language so bot names match), `--screens=debug` (debug screens win everywhere),
 `--verbose`, `--ignore-focus`; harness: `--shot=PNG --shot-at=S[,S…]`, `--quit-at=S`, `--prtsc-at=S`,
 `--hostmenu-at=S`, `--blur-at=S`, `--focus-at=S`; `--autoplay` (with `--rounds N`, `--autoplay-games=a,b`,
 `--shot-dir=DIR`, `--autoplay-stay`).

@@ -28,15 +28,19 @@ public partial class App : Node
         if (!SingleInstance.Acquire())
         {
             Log.Warn("boot", "another Party Elephant is already running; quitting");
-            if (!Args.Autoplay) OS.Alert("派對大象已在執行中。\nParty Elephant is already running.", "Party Elephant");
+            // only one language on screen: --lang if given, else the OS language (the server's setting is unknown here)
+            I18n.Init();
+            if (!Args.Autoplay) OS.Alert(I18n.T("common.alreadyRunning"), I18n.T("common.appName"));
             Quitting = true;
             Callable.From(() => GetTree().Quit(3)).CallDeferred();
             return;
         }
 
-        DisplayServer.WindowSetTitle("派對大象 Party Elephant");
         ApplyWindowMode(!Args.Windowed);
         I18n.Init();
+        // window title in the current language only; follows the language setting once the server's arrives
+        DisplayServer.WindowSetTitle(I18n.T("common.appName"));
+        I18n.LanguageChanged += () => DisplayServer.WindowSetTitle(I18n.T("common.appName"));
         AddChild(new AudioService { Name = "Audio" });
         AddChild(new Screenshot { Name = "Screenshot" });
         AddChild(new HostInput { Name = "HostInput" });

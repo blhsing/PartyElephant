@@ -25,7 +25,7 @@ public static class I18n
     public const string ZhTw = "zh-TW", En = "en";
     private static readonly Dictionary<string, Dictionary<string, string>> Tables = new();
     private static readonly HashSet<string> Missing = new();
-    private static bool _loaded;
+    private static bool _loaded, _forcedPushed;
 
     /// <summary>Current language: "zh-TW" or "en".</summary>
     public static string Language { get; private set; } = DetectOsLanguage();
@@ -127,7 +127,17 @@ public static class I18n
     /// <summary>Called by the spine whenever a SessionView arrives.</summary>
     internal static void FromSettings(GameSettings s)
     {
-        if (Args.Value("lang") is not null) return; // forced for this run
+        if (Args.Value("lang") is { } forced)
+        {
+            // forced for this run: also make it the session language once, so server-side texts in the TV language
+            // (bot names) match what the TV shows
+            if (!_forcedPushed && forced is En or ZhTw && s.Language != forced && GameClient.Instance is { } c)
+            {
+                _forcedPushed = true;
+                c.ChangeSettings(x => x with { Language = forced });
+            }
+            return;
+        }
         Apply(s.Language == En ? En : ZhTw);
     }
 

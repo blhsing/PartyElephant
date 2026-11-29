@@ -61,8 +61,9 @@ designer owns that folder.
   game title, minigame names and "WINNER"-class moments.
 - TV minimum sizes at 1920×1080: body 32 px, roster names 28 px (36 players), captions 24 px, never smaller.
   Room code and hotspot password: Fredoka 700, 96 px+, letter-spaced, on a cream ticket.
-- Bilingual layout: Chinese line first and larger, English below at 60-65 % size in the same colour at 80 % opacity
-  when both are shown; UI strings otherwise show only the selected language.
+- One language at a time: every player-visible string shows only the selected language (TV: the game setting;
+  phone: the phone's language; installer: the setup language), never both side by side. The only exception is the
+  logo artwork (image with 派對大象 + PARTY ELEPHANT).
 - Phone: system UI fonts for Chinese (`"PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif`) to avoid
   shipping a 5 MB font to 36 phones; Fredoka (subset to Latin + digits, woff2, about 20 KB) for numbers, buttons'
   Latin text and the logo line.

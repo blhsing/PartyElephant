@@ -84,6 +84,26 @@ public class CoreBotTests
     }
 
     [Fact]
+    public void Bot_names_follow_the_tv_language()
+    {
+        var s = CoreKit.NewSession(settings: CoreKit.Settings() with { Language = "zh-TW", TotalPlayers = 4 });
+        var zhNames = Session.BotNames.Select(n => n.Zh).ToHashSet();
+        var enNames = Session.BotNames.Select(n => n.En).ToHashSet();
+        Assert.All(s.Players.Where(p => p.IsBot), p => Assert.Contains(p.Name!, zhNames));
+        var ids = s.Players.Where(p => p.IsBot).ToDictionary(p => p.Id, p => p.Name!);
+        s.DrainEvents();
+        s.ChangeSettings(s.Settings with { Language = "en" });
+        foreach (var bot in s.Players.Where(p => p.IsBot))
+        {
+            Assert.Contains(bot.Name!, enNames);
+            Assert.Equal(Session.BotNames.Single(n => n.Zh == ids[bot.Id]).En, bot.Name); // same bot, translated
+        }
+        Assert.Contains("botRenamed", s.DrainEvents().Select(e => e.Name));
+        s.ChangeSettings(s.Settings with { Language = "zh-TW" });
+        Assert.All(s.Players.Where(p => p.IsBot), p => Assert.Equal(ids[p.Id], p.Name));
+    }
+
+    [Fact]
     public void Bot_skill_global_and_per_bot_reach_the_minigame_and_the_view()
     {
         var games = new List<CoreFakeMinigame>();

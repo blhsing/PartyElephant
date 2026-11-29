@@ -1,15 +1,16 @@
-; 派對大象 Party Elephant 安裝程式：繁體中文訊息（覆寫 ChineseTraditional.isl 並加入自訂訊息）。
+; 派對大象安裝程式：繁體中文訊息（覆寫 ChineseTraditional.isl 並加入自訂訊息）。
 ; 鍵值請與 PartyElephant.en.isl 保持一致。UTF-8（Inno Setup 6.3 起不需要 BOM）。
 
 [Messages]
 WelcomeLabel1=歡迎安裝 [name]！
 WelcomeLabel2=本程式會在這台電腦上安裝 [name/ver]：電視端遊戲、遊戲伺服器，以及遊戲 Wi-Fi 熱點所需的一次性網路設定（登入頁面導向項目、防火牆規則、最多 36 支手機）。安裝完成後，遊戲不會再要求系統管理員權限。%n%n玩家只需要手機的瀏覽器。%n%n請先關閉派對大象再繼續。
 FinishedHeadingLabel=派對大象準備好了！
-FinishedLabel=[name] 已安裝完成。從「開始」功能表的「派對大象 Party Elephant」捷徑啟動，接上電視，派對開始！
+FinishedLabel=[name] 已安裝完成。從「開始」功能表的捷徑啟動，接上電視，派對開始！
 FinishedLabelNoIcons=[name] 已安裝完成。
 ConfirmUninstall=要從這台電腦移除 %1 嗎？%n%n移除時也會移除遊戲的網路設定，並還原你自己的行動熱點設定。之後會詢問是否保留你的設定、存檔、遊戲紀錄與禮物照片。
 
 [CustomMessages]
+AppTitle=派對大象
 AppShortcutComment=一台電視、最多 36 支手機的派對遊戲
 StubBuildNotice=%n%n測試版本：電視端遊戲只是暫代程式（尚未匯出 Godot 遊戲）。這個版本只能測試伺服器、網路設定與安裝程式本身。
 

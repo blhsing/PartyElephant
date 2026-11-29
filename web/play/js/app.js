@@ -245,7 +245,7 @@ async function boot() {
   addEventListener('pointerdown', unlockAudio, { once: true });
   $('boot').remove();
 }
-boot().catch((e) => { console.error(e); const b = $('boot'); if (b) b.textContent = 'Could not start. Please reload. 無法啟動，請重新整理。'; });
+boot().catch((e) => { console.error(e); const b = $('boot'); if (b) b.textContent = getLang() === 'zh-TW' ? '無法啟動，請重新整理。' : 'Could not start. Please reload.'; });
 void rankList;
 // test hook (dev server only): lets an automated browser inspect and poke the page
 if (env.dev) globalThis.__pe = { S, send, changed, onMessage };

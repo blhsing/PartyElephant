@@ -1,15 +1,16 @@
 ; Party Elephant installer: English messages (overrides for compiler:Default.isl + custom messages).
-; Keep the keys in sync with PartyElephant.zh-TW.isl. UTF-8, no BOM needed (Inno Setup 6.3+).
+; Keep the keys in sync with PartyElephant.zh-TW.isl; one language only (never the Chinese name here). UTF-8, no BOM needed (Inno Setup 6.3+).
 
 [Messages]
 WelcomeLabel1=Welcome to [name]!
 WelcomeLabel2=This will install [name/ver] on this computer: the TV game, its server and the one-time network setup for the game's Wi-Fi hotspot (captive-portal entries, firewall rules, room for 36 phones). After this the game never needs to ask for administrator rights again.%n%nPlayers need nothing but their phone's browser.%n%nPlease close Party Elephant before continuing.
 FinishedHeadingLabel=Party Elephant is ready!
-FinishedLabel=[name] is installed. Start it from the Start menu shortcut "派對大象 Party Elephant", plug in the TV, and let the party begin.
+FinishedLabel=[name] is installed. Start it from its Start menu shortcut, plug in the TV, and let the party begin.
 FinishedLabelNoIcons=[name] is installed.
 ConfirmUninstall=Remove %1 from this computer?%n%nThis also removes the game's network setup and puts your own Mobile Hotspot settings back. You will be asked afterwards whether to keep your settings, saves, game history and gift photos.
 
 [CustomMessages]
+AppTitle=Party Elephant
 AppShortcutComment=Party game for up to 36 phones on one TV
 StubBuildNotice=%n%nTEST BUILD: the TV game is a placeholder (the Godot export was not built). Only the server, the network setup and the installer itself can be tested with this build.
 

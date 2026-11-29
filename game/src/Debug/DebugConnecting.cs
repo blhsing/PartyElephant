@@ -15,7 +15,7 @@ public partial class DebugConnecting : DebugScreen
         var v = VBox(16);
         v.Alignment = BoxContainer.AlignmentMode.Center;
         root.AddChild(v);
-        var t = Label("派對大象 Party Elephant", 64, Accent);
+        var t = Label(T("Party Elephant", "派對大象"), 64, Accent);
         t.HorizontalAlignment = HorizontalAlignment.Center;
         v.AddChild(t);
         _status = Label("", 28, Dim);

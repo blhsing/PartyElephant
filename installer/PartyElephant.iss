@@ -1,4 +1,4 @@
-; 派對大象 Party Elephant: installer, repair and uninstaller (Inno Setup 6.7+).
+; Party Elephant (派對大象): installer, repair and uninstaller (Inno Setup 6.7+).
 ;
 ; Build it with tools\build.ps1 (publishes the server, exports the Godot game, assembles build\app and compiles this
 ; script into dist\). Compiling by hand:
@@ -36,7 +36,10 @@
 
 ; Never change the AppId: Windows and the setup use it to find an existing installation.
 #define AppIdGuid "CB83B92F-AC00-4F82-AF93-DA79CD2A5041"
-#define AppDisplay "派對大象 Party Elephant"
+; Player-visible names come from the language files (custom message AppTitle): zh-TW 派對大象, en Party Elephant.
+; Older builds used this two-language name for the shortcuts; they are removed on update ([InstallDelete]).
+#define LegacyShortcut "派對大象 Party Elephant"
+#define ShortcutKey "Software\PartyElephant\Setup"
 #define GameExe "PartyElephant.exe"
 #define ServerExe "PartyElephant.Server.exe"
 #define CachedSetup "PartyElephant-Setup.exe"
@@ -45,9 +48,9 @@
 
 [Setup]
 AppId={{{#AppIdGuid}}
-AppName={#AppDisplay}
+AppName={cm:AppTitle}
 AppVersion={#AppVer}
-AppVerName={#AppDisplay} {#AppVer}
+AppVerName={cm:AppTitle} {#AppVer}
 AppPublisher=Ben Hsing
 AppPublisherURL={#Repo}
 AppSupportURL={#Repo}/issues
@@ -74,7 +77,8 @@ OutputDir={#OutDir}
 OutputBaseFilename={#OutBase}
 SetupIconFile={#IconFile}
 UninstallDisplayIcon={app}\PartyElephant.ico
-UninstallDisplayName={#AppDisplay}
+; the name the shortcuts got at the first install (kept on repair/update in any language, see ShortcutName)
+UninstallDisplayName={code:ShortcutName}
 WizardStyle=modern dynamic
 WizardImageFile=wizard-large.bmp
 WizardSmallImageFile=wizard-small.bmp
@@ -99,7 +103,9 @@ Name: "zhtw"; MessagesFile: "lang\ChineseTraditional.isl,lang\PartyElephant.zh-T
 Name: "zhtwhans"; MessagesFile: "lang\ChineseTraditional.isl,lang\PartyElephant.zh-TW.isl,lang\PartyElephant.zh-TW-for-Hans-UI.isl"
 
 [Messages]
-BeveledLabel={#AppDisplay} {#AppVer}
+en.BeveledLabel=Party Elephant {#AppVer}
+zhtw.BeveledLabel=派對大象 {#AppVer}
+zhtwhans.BeveledLabel=派對大象 {#AppVer}
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -112,16 +118,25 @@ Type: files; Name: "{app}\PartyElephant.exe"
 Type: files; Name: "{app}\PartyElephant.console.exe"
 Type: files; Name: "{app}\PartyElephant.pck"
 Type: files; Name: "{app}\PartyElephant.ico"
+; shortcuts of builds before the one-language rule (their name showed both languages)
+Type: files; Name: "{autoprograms}\{#LegacyShortcut}.lnk"
+Type: files; Name: "{autodesktop}\{#LegacyShortcut}.lnk"
 
 [Files]
 Source: "{#AppSrc}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#AppDisplay}"; Filename: "{app}\{#GameExe}"; WorkingDir: "{app}"; IconFilename: "{app}\PartyElephant.ico"; Comment: "{cm:AppShortcutComment}"
-Name: "{autodesktop}\{#AppDisplay}"; Filename: "{app}\{#GameExe}"; WorkingDir: "{app}"; IconFilename: "{app}\PartyElephant.ico"; Comment: "{cm:AppShortcutComment}"; Tasks: desktopicon
+; One language only: the setup language of the first install (recorded below, so a repair or update in another
+; language keeps the same shortcut and the uninstaller, which logs the exact path, removes it).
+Name: "{autoprograms}\{code:ShortcutName}"; Filename: "{app}\{#GameExe}"; WorkingDir: "{app}"; IconFilename: "{app}\PartyElephant.ico"; Comment: "{cm:AppShortcutComment}"
+Name: "{autodesktop}\{code:ShortcutName}"; Filename: "{app}\{#GameExe}"; WorkingDir: "{app}"; IconFilename: "{app}\PartyElephant.ico"; Comment: "{cm:AppShortcutComment}"; Tasks: desktopicon
+
+[Registry]
+Root: HKLM; Subkey: "{#ShortcutKey}"; ValueType: string; ValueName: "ShortcutName"; ValueData: "{code:ShortcutName}"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "Software\PartyElephant"; Flags: uninsdeletekeyifempty
 
 [Run]
-Filename: "{app}\{#GameExe}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{#AppDisplay}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\{#GameExe}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,{cm:AppTitle}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\setup"
@@ -158,6 +173,7 @@ var
   NetExit: Integer;
   CloseTargets: TPidArray;     { used by the EnumWindows callback }
   ClosePosted: Integer;
+  ShortcutNameCache: String;   { see ShortcutName }
 
 { ---------------------------------------------------------------- Win32 }
 function EnumWindows(lpEnumFunc: Longword; lParam: Longint): BOOL;
@@ -451,6 +467,19 @@ begin
     IsMaint := DirExists(InstalledDir);
   end;
   Log(Format('Installed copy: maint=%d dir="%s" version="%s"', [Ord(IsMaint), InstalledDir, InstalledVer]));
+end;
+
+{ The shortcut / Installed-apps name, in one language: the one recorded by an earlier install of this build line
+  (so repair, update and uninstall always deal with the same shortcut), else this setup's language. }
+function ShortcutName(Param: String): String;
+begin
+  if ShortcutNameCache = '' then begin
+    if not RegQueryStringValue(HKLM, '{#ShortcutKey}', 'ShortcutName', ShortcutNameCache) then ShortcutNameCache := '';
+    ShortcutNameCache := Trim(ShortcutNameCache);
+    if ShortcutNameCache = '' then ShortcutNameCache := CustomMessage('AppTitle');
+    Log('Shortcut name: ' + ShortcutNameCache);
+  end;
+  Result := ShortcutNameCache;
 end;
 
 function IsSameVersion: Boolean;

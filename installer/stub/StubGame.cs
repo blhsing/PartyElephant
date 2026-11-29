@@ -35,7 +35,7 @@ internal sealed class StubForm : Form
     public StubForm()
     {
         bool zh = Thread.CurrentThread.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-        Text = zh ? "派對大象 Party Elephant（安裝程式測試用暫代程式）" : "派對大象 Party Elephant (installer test stub)";
+        Text = zh ? "派對大象（安裝程式測試用暫代程式）" : "Party Elephant (installer test stub)";
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         ClientSize = new Size(760, 460);
         StartPosition = FormStartPosition.CenterScreen;

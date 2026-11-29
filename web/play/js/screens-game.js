@@ -45,7 +45,7 @@ export function makeHeader(el) {
       } else {
         const b = quiet ? null : badge();
         el.className = 'hdr plain';
-        el.replaceChildren(h('div.hdr-who', h('div.hdr-name', h('b.brand', '派對大象'))),
+        el.replaceChildren(h('div.hdr-who', h('div.hdr-name', h('b.brand', t('app.title')))),
           btn({ icon: 'lang', label: getLang() === 'zh-TW' ? 'EN' : '中文', kind: 'cream', small: true, block: false, cls: 'langbtn', onclick: () => switchLang(getLang() === 'zh-TW' ? 'en' : 'zh-TW') }),
           ...[b, gear].filter(Boolean));
       }

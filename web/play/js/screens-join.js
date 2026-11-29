@@ -4,6 +4,9 @@ import { btn, icon, avatarTile, avatars, avatarName, sheet, toast, toyTitle, gar
 import { S, send, changed, players, slotOf, avatarTaken } from './store.js';
 import { play } from './fx.js';
 
+/** The game's name in the phone's language only (never both side by side). */
+const heroTitle = () => h('div.hero-title', toyTitle(t('app.title'), getLang() === 'zh-TW' ? '' : 'latin'));
+
 // ---------------------------------------------------------------- sign-in popup → real browser
 export function browserUrl(withHint = true, keyInQuery = false) {
   const base = env.dev ? location.origin + location.pathname : PUBLIC_URL;
@@ -104,7 +107,7 @@ export function joinScreen() {
   const claimBox = h('div.claim-box');
   const el = h('div.screen.join',
     h('div.scroll',
-      !editing && h('div.hero', garland(), pao('bob'), h('div.hero-title', toyTitle('派對大象'), h('span.hero-sub', 'PARTY ELEPHANT'))),
+      !editing && h('div.hero', garland(), pao('bob'), heroTitle()),
       editing && h('h2.title', t('join.editTitle')),
       claimBox,
       h('section.giftbox.card', h('div.tab.red', t('join.name')), h('div.name-row', input), nameMsg),
@@ -229,14 +232,14 @@ export function roomScreen() {
   });
   const enter = () => { const q = new URLSearchParams(location.search); q.set('room', code); location.search = q.toString(); };
   const go = btn({ label: t('room.go'), kind: 'green', onclick: enter, disabled: true });
-  return statusScreen('room', [pao('bob'), h('div.hero-title', toyTitle('派對大象'), h('span.hero-sub', 'PARTY ELEPHANT')),
+  return statusScreen('room', [pao('bob'), heroTitle(),
     h('section.giftbox.card', h('div.tab.gold', t('room.label')), h('p', t('room.text')), input, go)]);
 }
 export function connectScreen() {
   const msg = h('p.status-msg');
   const sub = h('p.status-sub');
   const retry = btn({ label: t('conn.retry'), kind: 'cream', small: true, block: false, onclick: () => S.conn && S.conn.reconnect() });
-  const scr = statusScreen('connect', [pao('bob'), h('div.hero-title', toyTitle('派對大象'), h('span.hero-sub', 'PARTY ELEPHANT')), h('div.dots', h('i'), h('i'), h('i')), msg, sub, retry]);
+  const scr = statusScreen('connect', [pao('bob'), heroTitle(), h('div.dots', h('i'), h('i'), h('i')), msg, sub, retry]);
   scr.update = () => {
     const off = S.link === 'offline';
     const r = S.linkDetail.reason;

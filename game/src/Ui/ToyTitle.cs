@@ -11,7 +11,8 @@ namespace PartyElephant.Game.Ui;
 public partial class ToyTitle : Control
 {
     private string _text;
-    private int _size;
+    private int _base, _size;
+    private float _maxWidth;
     private double _t;
     private double _age;
     public Color[] Colors { get; set; } = [Pal.Red, Pal.Gold, Pal.Pine, Pal.Ice];
@@ -24,7 +25,7 @@ public partial class ToyTitle : Control
     public ToyTitle(string text, int size = 96)
     {
         _text = text;
-        _size = size;
+        _base = _size = size;
         MouseFilter = MouseFilterEnum.Ignore;
         SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         SizeFlagsVertical = SizeFlags.ShrinkCenter;
@@ -35,22 +36,41 @@ public partial class ToyTitle : Control
     public string Text
     {
         get => _text;
-        set { if (_text == value) return; _text = value; _age = 0; UpdateMinimumSize(); QueueRedraw(); }
+        set { if (_text == value) return; _text = value; _age = 0; Fit(); }
     }
 
-    public int FontSize { get => _size; set { _size = value; UpdateMinimumSize(); QueueRedraw(); } }
+    public int FontSize { get => _base; set { _base = value; Fit(); } }
+
+    /// <summary>Widest the title may get (0 = no limit): a longer text (e.g. a long minigame name in either language)
+    /// is drawn at a smaller font size so it always fits.</summary>
+    public float MaxWidth { get => _maxWidth; set { _maxWidth = value; Fit(); } }
+
+    private void Fit()
+    {
+        _size = _base;
+        if (_maxWidth > 0)
+        {
+            for (int i = 0; i < 4 && Width(_size) > _maxWidth; i++)
+                _size = Math.Max(12, (int)(_size * _maxWidth / Width(_size)));
+        }
+        UpdateMinimumSize();
+        QueueRedraw();
+    }
+
+    private float Width(int size)
+    {
+        float w = 0;
+        foreach (var ch in _text.EnumerateRunes()) w += Advance(ch.ToString(), size);
+        return w + size * 0.5f;
+    }
 
     /// <summary>Replays the stamp-in animation.</summary>
     public void Restart() { _age = 0; QueueRedraw(); }
 
-    public override Vector2 _GetMinimumSize()
-    {
-        float w = 0;
-        foreach (var ch in _text.EnumerateRunes()) w += Advance(ch.ToString());
-        return new Vector2(w + _size * 0.5f, _size * 1.5f);
-    }
+    public override Vector2 _GetMinimumSize() => new(Width(_size), _size * 1.5f);
 
-    private float Advance(string ch) => ch == " " ? _size * 0.3f : Fonts.Black.GetStringSize(ch, HorizontalAlignment.Left, -1, _size).X + _size * Spacing;
+    private float Advance(string ch) => Advance(ch, _size);
+    private float Advance(string ch, int size) => ch == " " ? size * 0.3f : Fonts.Black.GetStringSize(ch, HorizontalAlignment.Left, -1, size).X + size * Spacing;
 
     public override void _Process(double delta)
     {

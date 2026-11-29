@@ -604,3 +604,17 @@ public sealed class ServerBotTests : IDisposable
         Assert.Equal(2, host.Session.Players.Count(p => p.IsBot));
     }
 }
+
+public class ServerPortalLanguageTests
+{
+    [Theory]
+    [InlineData("zh-TW,zh;q=0.9,en;q=0.8", true)]
+    [InlineData("zh-Hant-TW", true)]
+    [InlineData("en-US,en;q=0.9,zh-TW;q=0.8", false)]
+    [InlineData("en;q=0.5, zh-TW;q=0.9", true)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    [InlineData("*", false)]
+    public void Portal_fallback_picks_one_language_from_accept_language(string? header, bool zh) =>
+        Assert.Equal(zh, PartyElephant.Server.Portal.CaptivePortalHandler.PrefersChinese(header));
+}

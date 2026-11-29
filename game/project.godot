@@ -3,7 +3,11 @@ config_version=5
 
 [application]
 
-config/name="派對大象 Party Elephant"
+config/name="Party Elephant"
+config/name_localized={
+"zh": "派對大象",
+"zh_TW": "派對大象"
+}
 config/description="Party Elephant TV display and host console"
 config/version="0.1.0"
 run/main_scene="res://src/Spine/Main.tscn"

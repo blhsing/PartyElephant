@@ -37,14 +37,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 [-ServerOnly
 | App icon (shortcuts, Installed apps) | `%ProgramFiles%\PartyElephant\PartyElephant.ico` |
 | Copy of the setup (for "Modify" in Installed apps) | `%ProgramFiles%\PartyElephant\setup\PartyElephant-Setup.exe` |
 | Uninstaller | `%ProgramFiles%\PartyElephant\unins000.exe` (+ `.dat`) |
-| Start-menu shortcut (all users) | `派對大象 Party Elephant` |
-| Desktop shortcut (all users, optional, unchecked by default) | `派對大象 Party Elephant` |
-| Installed apps entry | `派對大象 Party Elephant`, publisher Ben Hsing, link https://github.com/blhsing/PartyElephant, Modify + Uninstall |
+| Start-menu shortcut (all users) | `派對大象` (Chinese setup) or `Party Elephant` (English setup) |
+| Desktop shortcut (all users, optional, unchecked by default) | same name as the Start-menu shortcut |
+| Installed apps entry | same name as the shortcuts, publisher Ben Hsing, link https://github.com/blhsing/PartyElephant, Modify + Uninstall |
 | Network setup record (written by the server's setup) | `%ProgramData%\PartyElephant\network-setup.json` |
 | User data (never written by the installer) | `%LOCALAPPDATA%\PartyElephant\` |
 
-- **Shortcut name**: always the bilingual `派對大象 Party Elephant`, on Chinese and English Windows alike (one name
-  to document, find and remove; it reads correctly for both audiences).
+- **Shortcut name**: one language only (never both): the setup language of the first install (custom message
+  `AppTitle`: zh-TW `派對大象`, en `Party Elephant`). It is recorded in `HKLM\Software\PartyElephant\Setup`
+  (`ShortcutName`, removed on uninstall), so a repair or update run in the other language keeps the same shortcut and
+  Installed-apps name, and the uninstaller removes exactly that shortcut. Updating from a build that used the old
+  two-language name `派對大象 Party Elephant` deletes those shortcuts first.
 - Per-machine install, administrator rights required (one UAC prompt when setup starts). App id
   `{CB83B92F-AC00-4F82-AF93-DA79CD2A5041}` — never change it; it is how Windows and setup find the installation.
 - The install folder can be changed on the first install only; repair and update keep it.
@@ -218,8 +221,8 @@ Use `dist\PartyElephant-<version>-Setup.exe` (or the `-ServerOnly` one; then ste
    - `reg query HKLM\SYSTEM\CurrentControlSet\Services\icssvc\Settings /v WifiMaxPeers` = 0x24 (36);
    - `C:\ProgramData\PartyElephant\network-setup.json` exists;
    - the setup log (`%TEMP%\Setup Log …`) contains "Network setup OK".
-3. **Shortcuts and icon**: Start menu "派對大象 Party Elephant" (and the desktop one) show the elephant icon; Settings
-   › Apps › Installed apps lists "派對大象 Party Elephant", version, publisher Ben Hsing, the icon, and offers
+3. **Shortcuts and icon**: Start menu "派對大象" (Chinese setup) or "Party Elephant" (English setup), and the desktop one, show the elephant icon; Settings
+   › Apps › Installed apps lists the same one-language name, version, publisher Ben Hsing, the icon, and offers
    **Modify** and **Uninstall**; the GitHub link opens.
 4. **Launch**: from the Start menu; the game runs **not elevated** (Task Manager › Details › Elevated = No for
    PartyElephant.exe and PartyElephant.Server.exe) and does not ask for UAC; its network menu shows the setup as done.

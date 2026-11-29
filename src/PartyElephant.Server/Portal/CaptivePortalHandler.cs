@@ -58,9 +58,35 @@ public sealed class CaptivePortalHandler(
         ctx.Response.Headers.Location = target;
         ctx.Response.ContentType = "text/html; charset=utf-8";
         var esc = WebUtility.HtmlEncode(target);
+        // one language only: the phone's (Accept-Language), like the game page itself
+        bool zh = PrefersChinese(ctx.Request.Headers.AcceptLanguage.ToString());
+        string name = zh ? "派對大象" : "Party Elephant";
         await ctx.Response.WriteAsync(
-            $"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url={esc}\">" +
-            $"<title>Party Elephant</title></head><body><a href=\"{esc}\">Party Elephant 派對大象</a></body></html>");
+            $"<!DOCTYPE html><html lang=\"{(zh ? "zh-TW" : "en")}\"><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url={esc}\">" +
+            $"<title>{name}</title></head><body><a href=\"{esc}\">{name}</a></body></html>");
+    }
+
+    /// <summary>True when the most preferred language in an Accept-Language header is a Chinese variant (zh*).</summary>
+    public static bool PrefersChinese(string? acceptLanguage)
+    {
+        if (string.IsNullOrWhiteSpace(acceptLanguage)) return false;
+        string? best = null;
+        double bestQ = -1;
+        foreach (var part in acceptLanguage.Split(','))
+        {
+            var bits = part.Split(';');
+            var tag = bits[0].Trim();
+            if (tag.Length == 0 || tag == "*") continue;
+            double q = 1;
+            foreach (var b in bits.Skip(1))
+            {
+                var kv = b.Trim();
+                if (kv.StartsWith("q=", StringComparison.OrdinalIgnoreCase) &&
+                    double.TryParse(kv[2..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)) q = v;
+            }
+            if (q > bestQ) { bestQ = q; best = tag; }
+        }
+        return best is not null && best.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
     }
 
     public string RedirectUrl(string room, string ip)

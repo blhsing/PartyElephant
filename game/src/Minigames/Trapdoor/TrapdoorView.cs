@@ -564,7 +564,7 @@ public partial class TrapdoorView : MgView
         if (c.W != _lastWave)
         {
             _lastWave = c.W;
-            _wave.Text = Practice ? "" : $"Go {c.W}/{c.Wn} · 第 {c.W}/{c.Wn} 回";
+            _wave.Text = Practice ? "" : I18n.T("mgScenes.trapdoor.wave", ("n", c.W), ("total", c.Wn));
             _wave.Visible = !Practice;
             _wavePunch = 1;
         }
