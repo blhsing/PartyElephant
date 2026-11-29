@@ -115,7 +115,12 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
 - **Glide Academy**: all gliders fly together down one tunnel, seen from behind. Swarms of obstacles come at the
   flock in patterns that leave gaps, with giant obstacles mixed in. Three hits and you are out. **There is no time
   limit**: speed, swarm density and gap narrowness keep rising, and the tunnel itself narrows, until a winner
-  emerges. Gliders knocked out by the same obstacle in the same instant tie. With up to 36 gliders the tunnel
+  emerges. Gliders knocked out by the same obstacle in the same instant tie. **Moving obstacles** join in stages:
+  first gaps and balls that slide horizontally or bob vertically, then circular orbits, rotating walls whose gap
+  windmills around, spirals that coil inward or outward, figure-eights, pendulums, pulsing gaps that open and
+  close, zig-zags, converging pincers, swarms that split and rejoin, and giants that weave or chase the flock's
+  centre — mixed and combined more often and faster as the run goes on. Every pattern is telegraphed (motion
+  trails, glow on the path) so it is fair, and always leaves a reachable gap. With up to 36 gliders the tunnel
   starts wide and each glider carries its player's colour and name tag; a hit glider blinks and is briefly
   invulnerable.
 - **Trapdoor Twirl**: free-for-all rather than teams. A ring floor around a central pillar, a danger sector
