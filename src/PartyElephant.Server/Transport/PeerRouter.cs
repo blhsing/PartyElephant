@@ -80,7 +80,7 @@ public static class MessageCodec
         byte[] b => b,
         ReadOnlyMemory<byte> m => m.ToArray(),
         string s => Encoding.UTF8.GetBytes(s),
-        JsonElement e => JsonSerializer.SerializeToUtf8Bytes(e, SerializerOptions),
+        JsonElement e => Encoding.UTF8.GetBytes(e.GetRawText()), // the server pre-serializes (PROTOCOL §2): raw text as is
         JsonNode n => JsonSerializer.SerializeToUtf8Bytes(n, SerializerOptions),
         _ => JsonSerializer.SerializeToUtf8Bytes(message, message.GetType(), SerializerOptions),
     };

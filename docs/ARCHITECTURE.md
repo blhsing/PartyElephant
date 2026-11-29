@@ -115,3 +115,146 @@ Points per round = number of participants with a strictly worse place (computed 
 - Minigame scenes implement `IMinigameView` (spine): `Begin(MinigameInfo, SessionView)`, `ApplyFrame(JsonElement)`,
   `End()`; registered by minigame id. Split-screen layouts use one `SubViewport` per player in a grid
   (1×1 … 6×6 = ceil(sqrt(n))) sharing one World3D.
+
+## 5. Godot spine API
+
+Owner: godot-spine (`game/project.godot`, `game/*.csproj`, `game/*.sln`, `game/export_presets.cfg`, `game/src/Spine/**`,
+`game/src/Net/**`, `game/src/Log.cs`, `game/src/Debug/**`, `tools/godot/**`). Namespace `PartyElephant.Game`
+(debug screens: `PartyElephant.Game.Debug`). Designers never edit these files: everything below is reached through
+attributes and public members. Progress and how to resume: `docs/progress/godot-spine.md`.
+
+### 5.1 Boot and processes
+
+- Autoloads, in this order: `App` (`/root/App`, `src/Spine/App.cs`), then `GameClient` (`/root/GameClient`,
+  `src/Net/GameClient.cs`). The main scene `res://src/Spine/Main.tscn` creates the `ScreenRouter`.
+- `App` boots: `Log`, single instance (named mutex; a second launch says "already running" and quits), window
+  (borderless fullscreen; `--win` = 1600×900 window; F11 toggles and is remembered in `settings.display["fullscreen"]`),
+  `I18n`, `AudioService`, `Screenshot` (PrtSc hook), `HostInput`, test `Harness`, `Autoplay` (`--autoplay`), and the
+  server child process `App.Instance.Server` (`ServerProcess`). Quit with `App.Instance.Quit()` (stops the server,
+  closes the log); closing the window does the same.
+- Server: `--server=<exe>` or env `PE_SERVER_EXE` (`none` = attach to a running server), else
+  `<game dir>\server\PartyElephant.Server.exe` (installed), else `dotnet run --project <repo>/src/PartyElephant.Server`.
+  `--attach` starts nothing; a server already answering `/health` on :47800 is attached to instead of starting a
+  second one. The child goes into a Windows Job Object with KILL_ON_JOB_CLOSE, so it dies with the game, also on a
+  crash. Pass-through switches: `--dev --bots N --data DIR --fresh --no-network`. Start failure (the process exits, or
+  no display connection within 40 s; 180 s for `dotnet run`) → screen `serverError` (Retry =
+  `App.Instance.Server.RestartAsync()`).
+- Logs: `%LOCALAPPDATA%\PartyElephant\logs\game_yyyyMMdd_HHmmss.log` (or `<--data>\logs`), newest 20 kept.
+  `Log.Info/Warn/Error/Debug(category, text)`, `Log.Guard(category, action)`. Engine log: `user://logs/engine.log`
+  (= `%APPDATA%\PartyElephant\logs`).
+
+Game switches (user args after `--` with the Godot executable; the exported `PartyElephant.exe` takes them directly):
+`--win`, `--mute`, `--dev`, `--bots N`, `--data DIR`, `--fresh`, `--no-network`, `--server=EXE`, `--attach`,
+`--display-port N`, `--lang=en|zh-TW` (forced for this run), `--screens=debug` (debug screens win everywhere),
+`--verbose`, `--ignore-focus`; harness: `--shot=PNG --shot-at=S[,S…]`, `--quit-at=S`, `--prtsc-at=S`,
+`--hostmenu-at=S`, `--blur-at=S`, `--focus-at=S`; `--autoplay` (with `--rounds N`, `--autoplay-games=a,b`,
+`--shot-dir=DIR`, `--autoplay-stay`).
+
+### 5.2 GameClient (`GameClient.Instance`)
+
+- State: `Link` (`Connecting|Connected|Disconnected`), `IsConnected`, `Hello` (`ServerHello`: dev, devUrl, dataDir,
+  photoUrl), `Session` (latest `SessionView`), `NetStatus` (JsonElement of `NetworkStatus`), `PortalProblem`,
+  `FrameGame`, `FrameTick`, `FramePractice`, `LastFrame`.
+- Events, all raised on the main thread: `SessionChanged(SessionView)`, `FrameReceived(string gameId, JsonElement
+  data)` (the latest frame per Godot frame), `Event(string name, JsonElement data)`, `NetChanged(JsonElement status,
+  string? problem)`, `LinkChanged(LinkState)`, `HelloReceived(ServerHello)`.
+- Commands: `Send(cmd, args?)` (fire and forget), `Task<HostReply> Request(cmd, args?)` (never throws: `Ok=false` with
+  `Error` = the server's error, `notConnected` or `timeout`; `reply.As<T>()` deserializes `data`). Helpers:
+  `StartGame`, `ForceStart`, `Next`, `Pause`, `Resume`, `Kick(id)`, `NewGame`, `Retake(giftId|null)`, `WeCancelTurn`,
+  `Save/Load/DeleteSave(name)`, `ListSaves` (→ `List<SaveSummary>`), `History` (→ `List<HistorySummary>`),
+  `HistoryGet(id)` (→ `HistoryRecord`), `SetSettings(s)`, `ChangeSettings(s => s with { … })`, `ResetSettings`,
+  `AddBots`, `RemoveBot`, `Network(op, extra?)`, `SetHostFocused(bool)`.
+- Gift photos: `await Photos.Get(giftId, full: false, photoVersion)` → `Texture2D?` (cached; `Photos.Url(…)`).
+- DTOs are the Core records (`SessionView`, `PlayerView`, `WhiteElephantView`, `GiftView`; frames in
+  `PartyElephant.Core.Minigames`), deserialized with `CoreJson.Options`.
+
+### 5.3 Screens (`ScreenRouter`, `ScreenRegistry`, `ScreenBase`)
+
+Register a screen with an attribute in your own file; the highest `Priority` wins (debug screens 0, default 100):
+
+```csharp
+[Screen(ScreenKeys.Lobby)]                                             // built in code
+public partial class LobbyScreen : ScreenBase { … }
+
+[Screen(ScreenKeys.Podium, Scene = "res://src/Screens/Podium.tscn")]   // from a scene whose root is this class
+public partial class PodiumScreen : ScreenBase { … }
+```
+
+- Keys (`ScreenKeys`): phase screens `lobby practice countdown playing roundResults podium whiteElephant finished`
+  (practice, countdown and playing are drawn over the running minigame: keep them transparent where the game
+  shows); system `connecting`, `serverError`; overlays `pause` (while `Paused` or `ResumeIn > 0`), `hostMenu` (Esc);
+  always-on `announcer` (toasts). Any other key can be registered and opened with
+  `ScreenRouter.Instance.PushOverlay(key)` / `PopOverlay(key)`.
+- Layers: 3D world + minigame HUD (CanvasLayer 1) < phase (10) < overlays (20: pause, hostMenu, pushed) < system (30)
+  < PrtSc flash (100). Screens are added full-rect; a screen that must not block the mouse sets
+  `MouseFilter = Ignore`.
+- `ScreenBase` callbacks: `OnEnter(SessionView?)`, `OnSession(SessionView)` (also right after enter),
+  `OnGameEvent(name, data)`, `OnLanguageChanged()`, `bool OnBack()` (Esc; return true when handled), `OnExit()`;
+  `ScreenKey` = the key it was created for. Any `Control` can be registered; only `ScreenBase` gets the callbacks.
+- Router: `ScreenRouter.Instance.SetHostMenu(bool)`, `ToggleHostMenu()`, `HostMenuOpen`, `Back()`, `Find(key)`,
+  `Rebuild(key)`, events `HostMenuChanged`, `PhaseScreenChanged`. `ScreenRouter.PauseWithHostMenu` (default true):
+  opening the host menu outside lobby/finished sends `pause`; closing it sends `resume` when only the manual pause
+  holds the game.
+- Code registration: `ScreenRegistry.Register(key, () => new X(), priority)`.
+- Toasts: `Notify.Show(text, NotifyKind.Info|Success|Warning|Error)`; the `announcer` screen shows them.
+
+### 5.4 Minigame views (`IMinigameView`, `MinigameViewBase`, `MinigameHost`, `SplitScreenGrid`)
+
+```csharp
+[MinigameView("bumper", Scene = "res://src/Minigames/Bumper/BumperView.tscn")]
+public partial class BumperView : MinigameViewBase
+{
+    protected override void OnBegin() { /* build the arena for Participants; add a current Camera3D */ }
+    protected override void OnFrame(JsonElement frame)
+    {
+        var f = Frame<BumperFrame>(frame);
+        foreach (var e in Events.Take(f.Ev)) { /* every frame event exactly once */ }
+    }
+    protected override void OnEnd() { }
+}
+```
+
+- `IMinigameView`: `Begin(MinigameInfo, SessionView)`, `ApplyFrame(JsonElement)`, `End()`, optional
+  `SessionChanged(SessionView)` and `GameEvent(name, data)`. Must be a Node. One instance per simulation run: the
+  practice sandbox gets one (`Practice == true`), the real round a fresh one (countdown → playing; it stays, frozen,
+  behind round results while `MinigameHost.KeepDuringResults`). Frames reach a view only when minigame id and
+  practice flag match. Id `"*"` renders any minigame that has no view.
+- `MinigameViewBase` (Node3D in the main 3D world): `Info`, `Practice`, `Session`, `Participants` (slot order = order
+  of the per-player lists in frames), `SlotOf(id)`, `Player(id)`, `NameOf(id)`, `Events` (`FrameEventTracker`),
+  `Hud` (full-screen Control above the 3D world, cleared after each run), `Frame<T>(json)`.
+- `SplitScreenGrid` (Control): `Setup(n)` → ceil(√n) columns, up to 6×6, partial last row centred; one `SubViewport`
+  per cell, all sharing `World`; 3D content under `WorldRoot`, cameras with `SetCamera(i, cam)`, per-cell 2D in
+  `CellOverlay(i)`; `CellRect(i)`, `Gap`, `Background`. Add it to `Hud`. Example: `src/Debug/DebugSizzleView.cs`.
+
+### 5.5 Services
+
+- `I18n`: `T(key)`, `T(key, fallback)`, `T(key, ("name", value)…)` ({name} placeholders), `Pick(en, zh)`,
+  `MinigameName(info)`, `Language`, `IsZh`, `SetLanguage(lang)` (switches now, persisted through the server
+  settings), event `LanguageChanged`. Files `res://i18n/{zh-TW,en}.json` (host-screens designer): flat or nested
+  objects (nested keys join with "."). Default zh-TW when the OS locale is `zh*`, else en; once connected,
+  `settings.language` rules. Missing key → other language → fallback → the key itself.
+- `AudioService`: `AudioService.Sfx(id, volumeDb, pitch)`, `AudioService.Music(id, fade)`,
+  `Instance.StopMusic(fade)`, `Instance.PlayLoop(id)` (returns the player; stop and free it),
+  `Instance.GetSfxStream(id)` (for `AudioStreamPlayer3D` on bus `"SFX"`), `HasSfx/HasMusic`. Ids and files come
+  from `res://assets/audio/manifest.json` (`music.{id}.file/loop/loop_offset/gain_db`, `sfx.{id}.files[]/gain_db`;
+  several files = random pick). Buses `Music` and `SFX` follow `musicOn/musicVolume/sfxOn/sfxVolume`; `--mute` mutes
+  Master. Missing ids or files are logged once and ignored.
+- `Screenshot`: PrtSc (low-level keyboard hook, swallowed while the game is in front so the Snipping Tool does not
+  open; key-state poll as fallback) copies the frame to the clipboard as CF_DIB + PNG, with a flash and the
+  `camera_shutter` sound. Hooks: `Screenshot.ShutterSfx`, `Screenshot.ShowFlash`, event `Screenshot.Taken(bool)`;
+  `Screenshot.Instance.CopyToClipboard(false)` for a menu button; `SaveTo(png)` for tests.
+- Focus: Alt-Tab / Win key / minimize → host `focus{focused:false}` (server pause reason `hostUnfocused`); focus back
+  → `focus{focused:true}`: core clears that reason and, when nothing else holds the game, runs its 3-s resume
+  countdown. Harness runs ignore real focus changes (`--autoplay`, `--shot`, `--ignore-focus`).
+
+### 5.6 Tools and export
+
+- `tools\godot\check.ps1 [-Files Screens\X.cs] [-Warnings]`: private compile check (temp obj/bin).
+- `tools\godot\import.ps1`: C# build + headless asset import (run after adding assets).
+- `tools\godot\run.ps1 -GameArgs "--win --mute --dev --bots 8 --autoplay --shot-dir=C:\tmp\shots" -Timeout 600`:
+  builds the server privately (`%TEMP%\pe_godot_server`, passed as `PE_SERVER_EXE`) and the game, runs with a temp
+  data folder and `--fresh`, kills after the timeout, checks that the server is gone, summarises the log.
+- Export: preset "Windows Desktop" → `PartyElephant.exe` + `PartyElephant.pck` + `data_PartyElephant.Game_windows_x86_64\`
+  (default path `build/game/`), icon `res://assets/branding/app.ico`:
+  `Godot_v4.7.2-stable_mono_win64_console.exe --headless --path game --export-release "Windows Desktop" <abs>\PartyElephant.exe`.
+  The installer puts the server publish in `server\` next to the exe.

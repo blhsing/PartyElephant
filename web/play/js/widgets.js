@@ -1,0 +1,225 @@
+// Party Elephant phone page: icons, candy buttons, avatar tiles, slot markers, sheets, toasts.
+import { h, t, env, prefs, getLang } from './base.js';
+
+const INK = '#3A2348';
+const S = `stroke="${INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"`;
+const svg = (body, vb = '0 0 64 64') => `<svg viewBox="${vb}" aria-hidden="true">${body}</svg>`;
+
+// Filled, rounded, two-tone icons with an ink outline (DESIGN §5). 64-unit grid.
+export const ICONS = {
+  gear: svg(`<path ${S} fill="#FFC93C" d="M32 6l5 6 8-2 2 8 8 3-3 8 5 6-6 5 1 8-8 1-4 7-7-4-7 4-4-7-8-1 1-8-6-5 5-6-3-8 8-3 2-8 8 2z"/><circle ${S} fill="#FFF6E5" cx="32" cy="33" r="9"/>`),
+  check: svg(`<path fill="none" stroke="${INK}" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M14 34l12 12 24-26"/><path fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" d="M14 34l12 12 24-26"/>`),
+  hourglass: svg(`<path ${S} fill="#EAF4FF" d="M16 8h32v8c0 8-10 12-10 16s10 8 10 16v8H16v-8c0-8 10-12 10-16S16 24 16 16z"/><path fill="#FFC93C" d="M24 50c0-5 8-7 8-12 0 5 8 7 8 12v2H24z"/><path ${S} fill="#E08A1E" d="M12 6h40v6H12zM12 52h40v6H12z"/>`),
+  wifi: svg(`<path fill="none" ${S} stroke-width="7" d="M8 26c14-13 34-13 48 0M17 36c9-8 21-8 30 0"/><circle ${S} fill="#27B36A" cx="32" cy="48" r="6"/>`),
+  cloud: svg(`<path ${S} fill="#EAF4FF" d="M18 50a12 12 0 01-2-24 16 16 0 0131-4 13 13 0 013 28z"/><path fill="none" ${S} d="M26 40l6-7 6 7M32 33v12"/>`),
+  offline: svg(`<path fill="none" ${S} stroke-width="7" d="M8 26c14-13 34-13 48 0M17 36c9-8 21-8 30 0"/><circle ${S} fill="#FF8A1F" cx="32" cy="48" r="6"/><path fill="none" stroke="${INK}" stroke-width="11" stroke-linecap="round" d="M12 54L52 10"/><path fill="none" stroke="#F2364B" stroke-width="5" stroke-linecap="round" d="M12 54L52 10"/>`),
+  lock: svg(`<path fill="none" ${S} stroke-width="7" d="M20 30V20a12 12 0 0124 0v10"/><rect ${S} fill="#FFC93C" x="12" y="28" width="40" height="30" rx="8"/><circle fill="${INK}" cx="32" cy="41" r="4"/><path stroke="${INK}" stroke-width="4" stroke-linecap="round" d="M32 42v7"/>`),
+  gift: svg(`<rect ${S} fill="#F2364B" x="10" y="26" width="44" height="32" rx="6"/><rect ${S} fill="#FF6F7F" x="6" y="18" width="52" height="12" rx="5"/><path ${S} fill="#FFC93C" d="M27 18h10v40H27z"/><path ${S} fill="#FFC93C" d="M32 18c-6-12-20-10-16-3 2 4 10 3 16 3zm0 0c6-12 20-10 16-3-2 4-10 3-16 3z"/>`),
+  giftOpen: svg(`<rect ${S} fill="#27B36A" x="10" y="32" width="44" height="26" rx="6"/><path ${S} fill="#FFC93C" d="M27 32h10v26H27z"/><path ${S} fill="#5FD694" d="M6 22l50-12 3 10-50 12z"/><path fill="#FFC93C" ${S} stroke-width="3" d="M46 28l3 6 6 1-5 4 2 6-6-3-5 4 1-7-5-4 6-1z"/>`),
+  steal: svg(`<path ${S} fill="#8A5CF6" d="M18 34V16a4 4 0 018 0v-4a4 4 0 018 0v2a4 4 0 018 0v6a4 4 0 018 0v20c0 12-8 20-18 20S12 52 8 42l-2-6c-1-4 4-7 7-3z"/><path fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" d="M26 16v14M34 14v16M42 20v12"/>`),
+  camera: svg(`<path ${S} fill="#38B6FF" d="M8 20h10l5-8h18l5 8h10a4 4 0 014 4v26a4 4 0 01-4 4H8a4 4 0 01-4-4V24a4 4 0 014-4z"/><circle ${S} fill="#FFF6E5" cx="32" cy="36" r="11"/><circle fill="${INK}" cx="32" cy="36" r="5"/>`),
+  volume: svg(`<path ${S} fill="#FF6FA3" d="M8 24h10l14-12v40L18 40H8z"/><path fill="none" ${S} stroke-width="5" d="M40 24c4 4 4 12 0 16M47 16c9 8 9 24 0 32"/>`),
+  mute: svg(`<path ${S} fill="#C9D3E6" d="M8 24h10l14-12v40L18 40H8z"/><path fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round" d="M42 24l14 16M56 24L42 40"/>`),
+  music: svg(`<path ${S} fill="#38B6FF" d="M24 10l28-6v36a8 8 0 11-6-8V16l-16 4v28a8 8 0 11-6-8z"/>`),
+  vibrate: svg(`<rect ${S} fill="#FFF6E5" x="20" y="8" width="24" height="48" rx="6"/><rect fill="#38B6FF" x="25" y="15" width="14" height="28" rx="2"/><path fill="none" ${S} stroke-width="5" d="M10 22v20M54 22v20M3 27v10M61 27v10"/>`),
+  lang: svg(`<rect ${S} fill="#38B6FF" x="4" y="8" width="34" height="34" rx="8"/><rect ${S} fill="#FFC93C" x="26" y="22" width="34" height="34" rx="8"/><path fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" d="M12 18h18M21 14v4M14 34c8-3 12-8 13-16M16 24c3 5 7 8 12 10"/><path fill="none" stroke="${INK}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" d="M35 50l8-20 8 20M38 44h10"/>`),
+  close: svg(`<path fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round" d="M16 16l32 32M48 16L16 48"/>`),
+  back: svg(`<path fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" d="M38 12L18 32l20 20"/>`),
+  star: svg(`<path ${S} fill="#FFC93C" d="M32 5l8 17 19 3-14 13 4 19-17-9-17 9 4-19L5 25l19-3z"/>`),
+  crown: svg(`<path ${S} fill="#FFC93C" d="M8 48L4 20l16 12 12-20 12 20 16-12-4 28z"/><path ${S} fill="#E08A1E" d="M8 48h48v8H8z"/>`),
+  tv: svg(`<rect ${S} fill="#4B3F8F" x="4" y="10" width="56" height="38" rx="8"/><rect fill="#8FD0FF" x="11" y="17" width="42" height="24" rx="4"/><path ${S} fill="#FFC93C" d="M20 54h24v5H20z"/>`),
+  phone: svg(`<rect ${S} fill="#FFF6E5" x="17" y="4" width="30" height="56" rx="7"/><rect fill="#38B6FF" x="22" y="11" width="20" height="36" rx="3"/><circle fill="${INK}" cx="32" cy="53" r="3"/>`),
+  door: svg(`<path ${S} fill="#C9D3E6" d="M12 6h28v52H12z"/><circle fill="${INK}" cx="33" cy="33" r="3"/><path fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M46 32h14M54 24l8 8-8 8"/>`),
+  zoom: svg(`<circle ${S} fill="#EAF4FF" cx="27" cy="27" r="18"/><path stroke="${INK}" stroke-width="9" stroke-linecap="round" d="M41 41l16 16"/><path stroke="${INK}" stroke-width="5" stroke-linecap="round" d="M19 27h16M27 19v16"/>`),
+  bolt: svg(`<path ${S} fill="#FFC93C" d="M38 4L12 36h16l-4 24 28-34H36z"/>`),
+  bot: svg(`<path stroke="${INK}" stroke-width="4" stroke-linecap="round" d="M32 6v10"/><circle ${S} fill="#F2364B" cx="32" cy="6" r="4"/><rect ${S} fill="#EAF4FF" x="10" y="16" width="44" height="36" rx="10"/><circle fill="${INK}" cx="23" cy="32" r="5"/><circle fill="${INK}" cx="41" cy="32" r="5"/><path fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round" d="M24 43h16"/><path ${S} fill="#C9D3E6" d="M4 28h6v12H4zM54 28h6v12h-6z"/>`),
+  pencil: svg(`<path ${S} fill="#FFC93C" d="M44 6l14 14-34 34-18 4 4-18z"/><path ${S} fill="#FF6FA3" d="M44 6l14 14-7 7-14-14z"/><path fill="${INK}" d="M6 58l3-10 7 7z"/>`),
+  heart: svg(`<path ${S} fill="#F2364B" d="M32 56C8 40 4 26 10 16c5-8 16-8 22 2 6-10 17-10 22-2 6 10 2 24-22 40z"/><path fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="4" stroke-linecap="round" d="M15 22c2-4 5-5 8-4"/>`),
+  heartEmpty: svg(`<path ${S} fill="#E4DCEB" d="M32 56C8 40 4 26 10 16c5-8 16-8 22 2 6-10 17-10 22-2 6 10 2 24-22 40z"/>`),
+  bell: svg(`<path ${S} fill="#FFC93C" d="M32 8c-11 0-18 8-18 20v10l-6 10h48l-6-10V28c0-12-7-20-18-20z"/><circle ${S} fill="#E08A1E" cx="32" cy="53" r="6"/>`),
+  hand: svg(`<path ${S} fill="#FFC93C" d="M22 30V12a4 4 0 018 0v-2a4 4 0 018 0v4a4 4 0 018 0v6a4 4 0 018 0v18c0 12-8 20-18 20s-16-6-20-16l-4-10c-1-4 4-7 7-3z"/>`),
+  share: svg(`<rect ${S} fill="#EAF4FF" x="12" y="24" width="40" height="34" rx="7"/><path fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M32 40V6M21 16L32 5l11 11"/>`),
+  flame: svg(`<path ${S} fill="#FF8A1F" d="M32 4c4 12 18 16 18 34a18 18 0 01-36 0c0-8 4-12 8-18 2 6 4 8 6 8 2-8-2-14 4-24z"/><path fill="#FFC93C" d="M32 34c4 6 8 8 8 14a8 8 0 01-16 0c0-6 5-8 8-14z"/>`),
+  info: svg(`<circle ${S} fill="#38B6FF" cx="32" cy="32" r="26"/><circle fill="#fff" cx="32" cy="19" r="4.5"/><path stroke="#fff" stroke-width="8" stroke-linecap="round" d="M32 30v17"/>`),
+  book: svg(`<path ${S} fill="#38B6FF" d="M6 12c10-4 18-2 26 4 8-6 16-8 26-4v38c-10-4-18-2-26 4-8-6-16-8-26-4z"/><path stroke="${INK}" stroke-width="4" stroke-linecap="round" d="M32 16v38"/><path stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8" d="M13 22c5-1 9 0 13 2M13 31c5-1 9 0 13 2M38 24c4-2 8-3 13-2M38 33c4-2 8-3 13-2"/>`),
+};
+export const icon = (name, cls = '') => h('span.ic' + (cls ? '.' + cls : ''), { html: ICONS[name] || '' });
+
+// ---------------------------------------------------------------- player slots (DESIGN §6)
+const HUES = [
+  ['#F2364B', '#FF9AA5', '#A3182B'], ['#38B6FF', '#A5DDFF', '#1378B8'], ['#FFC93C', '#FFE59A', '#B38600'],
+  ['#27B36A', '#8FE0B4', '#12754A'], ['#8A5CF6', '#C6B0FB', '#5330B0'], ['#FF8A1F', '#FFC48A', '#B85A00'],
+  ['#FF6FA3', '#FFB9D2', '#C2356E'], ['#14C8B8', '#8BE6DC', '#0B7F78'], ['#3D6BFF', '#A3B8FF', '#1F3BB3'],
+  ['#9BD53A', '#CDEB98', '#5E8F12'], ['#E24BD6', '#F2A8EC', '#9A2191'], ['#B5733C', '#DDB892', '#6E4322'],
+];
+const SHAPES = {
+  circle: '<circle cx="32" cy="32" r="26"/>',
+  triangle: '<path d="M32 6l27 48H5z"/>',
+  square: '<rect x="8" y="8" width="48" height="48" rx="8"/>',
+  diamond: '<path d="M32 4l28 28-28 28L4 32z"/>',
+  star: '<path d="M32 3l9 18 20 3-15 14 4 20-18-10-18 10 4-20L3 24l20-3z"/>',
+  heart: '<path d="M32 58C6 41 2 26 8 15c5-9 18-9 24 2 6-11 19-11 24-2 6 11 2 26-24 43z"/>',
+};
+const SHAPE_ORDER = ['circle', 'triangle', 'square', 'diamond', 'star', 'heart'];
+/** slot: 1..36 → {n, color, light, deep, tone, shape, textOn} */
+export function slotInfo(n) {
+  n = ((Math.max(1, n | 0) - 1) % 36) + 1;
+  const hue = (n - 1) % 12, tone = Math.floor((n - 1) / 12);
+  const whiteText = tone === 2 || (tone === 0 && (hue === 0 || hue === 4 || hue === 8));
+  return {
+    n, hue, tone, color: HUES[hue][tone], vivid: HUES[hue][0], light: HUES[hue][1], deep: HUES[hue][2],
+    shape: SHAPE_ORDER[((n - 1) + 2 * tone) % 6], textOn: whiteText ? '#FFFFFF' : INK,
+  };
+}
+/** Marker: shape in the slot colour carrying the slot number. */
+export function slotMarker(n, size = 28) {
+  const s = slotInfo(n);
+  const pattern = s.tone === 1
+    ? `<g fill="#fff" opacity=".8"><circle cx="20" cy="22" r="3"/><circle cx="44" cy="22" r="3"/><circle cx="20" cy="44" r="3"/><circle cx="44" cy="44" r="3"/></g>` : '';
+  const el = h('span.slot', { style: { width: size + 'px', height: size + 'px' }, title: '#' + s.n });
+  el.innerHTML = `<svg viewBox="0 0 64 64"><g fill="${s.color}" stroke="${INK}" stroke-width="5" stroke-linejoin="round">${SHAPES[s.shape]}</g>${pattern}` +
+    `<text x="32" y="${s.shape === 'triangle' ? 47 : 42}" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="${s.n > 9 ? 24 : 28}" fill="${s.textOn}">${s.n}</text></svg>`;
+  return el;
+}
+
+// ---------------------------------------------------------------- avatars
+let avatarMeta = null;
+export async function loadAvatars() {
+  if (avatarMeta) return avatarMeta;
+  try { avatarMeta = await (await fetch(new URL('../data/avatars.json', import.meta.url))).json(); } catch { avatarMeta = []; }
+  return avatarMeta;
+}
+export const avatars = () => avatarMeta || [];
+export function avatarName(id) {
+  const a = avatars().find((x) => x.id === id);
+  return a ? (getLang() === 'zh-TW' ? a.nameZh : a.nameEn) : '';
+}
+const base = new URL('../avatars/', import.meta.url);
+export const avatarUrl = (id, full) => new URL((full ? 'full/' : '') + encodeURIComponent(id) + '.webp', base).href;
+/** Rounded avatar tile. Bots ("bot:N") get a drawn robot tile. */
+export function avatarTile(id, size = 48, extra = '') {
+  const el = h('span.av' + (extra ? '.' + extra : ''), { style: { width: size + 'px', height: size + 'px' } });
+  if (!id) {
+    el.classList.add('empty');
+    el.innerHTML = '<svg viewBox="0 0 64 64"><text x="32" y="45" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="38" fill="#3A2348" opacity=".4">?</text></svg>';
+  } else if (id.startsWith('bot:')) {
+    const n = parseInt(id.slice(4), 10) || 1;
+    el.classList.add('bot');
+    el.style.background = HUES[(n * 5) % 12][1];
+    el.innerHTML = ICONS.bot;
+  } else el.append(h('img', { src: avatarUrl(id), alt: '', loading: 'lazy', decoding: 'async', draggable: false }));
+  return el;
+}
+/** Full-body sticker of an avatar (transparent). Bots get the robot icon. */
+export function avatarFull(id, cls = '') {
+  if (!id || id.startsWith('bot:')) { const e = h('span.avfull.botfull' + (cls ? '.' + cls : '')); e.innerHTML = ICONS.bot; return e; }
+  return h('img.avfull' + (cls ? '.' + cls : ''), { src: avatarUrl(id, true), alt: '', decoding: 'async', draggable: false });
+}
+
+// ---------------------------------------------------------------- buttons
+let tapHook = null; // set by fx.js: (sound) => sound + Android buzz
+export function onTap(fn) { tapHook = fn; }
+/**
+ * Candy button. opts: {label, sub, icon, kind: 'red'|'green'|'cream'|'grape'|'gold'|'berry'|'ice', small, block, cls,
+ * onclick, quiet, sound}.
+ * iOS: a transparent <input type="checkbox" switch> covers the button so the real finger tap toggles it and the
+ * system plays its light tick (script cannot trigger it since iOS 26.5).
+ */
+export function btn(opts) {
+  const o = typeof opts === 'string' ? { label: opts } : opts;
+  const cls = 'btn.' + (o.kind || 'red') + (o.small ? '.small' : '') + (o.block === false ? '' : '.block') + (o.cls ? '.' + o.cls : '');
+  const inner = [o.icon && icon(o.icon), (o.label != null || o.sub) && h('span.lbl-wrap', o.label != null && h('span.lbl', o.label), o.sub && h('span.sub', o.sub))];
+  const fire = (ev) => {
+    if (el.classList.contains('disabled')) return;
+    if (!o.quiet && tapHook) tapHook(o.sound || 'tap');
+    o.onclick && o.onclick(ev);
+  };
+  let el;
+  if (env.isIOS) {
+    const sw = h('input.hx', { type: 'checkbox', 'aria-label': o.aria || o.label || '', onchange: fire });
+    if (prefs.vibration) sw.setAttribute('switch', '');
+    el = h('label.' + cls, { role: 'button' }, sw, inner);
+  } else {
+    el = h('button.' + cls, { type: 'button', 'aria-label': o.aria || null, onclick: fire }, inner);
+  }
+  el.setDisabled = (d) => { el.classList.toggle('disabled', !!d); const i = el.querySelector('input.hx'); if (i) i.disabled = !!d; else el.disabled = !!d; return el; };
+  el.setLabel = (s) => { const l = el.querySelector('.lbl'); if (l && l.textContent !== s) l.textContent = s; return el; };
+  if (o.disabled) el.setDisabled(true);
+  return el;
+}
+/** Small round icon button (header gear, close…). */
+export function iconBtn(name, onclick, aria, cls = '') {
+  return btn({ icon: name, onclick, aria, kind: 'cream', block: false, cls: 'round' + (cls ? '.' + cls : '') });
+}
+
+// ---------------------------------------------------------------- sheets (bottom modal), confirm, toast
+const root = () => document.getElementById('sheets');
+/** Opens a bottom sheet. Returns {el, body, close()}. opts: {title, tab: ribbon colour, onClose, locked, cls} */
+export function sheet(content, opts = {}) {
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    wrap.classList.add('out');
+    setTimeout(() => wrap.remove(), 170);
+    opts.onClose && opts.onClose();
+  };
+  const body = h('div.sheet-body', content);
+  const card = h('div.sheet.giftbox' + (opts.cls ? '.' + opts.cls : ''), { role: 'dialog', 'aria-modal': 'true' },
+    opts.title && h('div.tab.' + (opts.tab || 'red'), opts.title),
+    !opts.locked && h('div.sheet-x', iconBtn('close', close, t('common.close'))),
+    body);
+  const wrap = h('div.sheet-wrap', { onclick: (e) => { if (e.target === wrap && !opts.locked) close(); } }, card);
+  root().append(wrap);
+  return { el: wrap, body, close, get closed() { return closed; } };
+}
+export function confirmSheet({ title, text, yes, no, kind = 'red', icon: ic, tab }) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; resolve(v); s.close(); };
+    const s = sheet([
+      ic && h('div.sheet-icon', icon(ic)),
+      h('p.sheet-text', text),
+      h('div.row2', btn({ label: no || t('common.cancel'), kind: 'cream', onclick: () => finish(false) }),
+        btn({ label: yes || t('common.ok'), kind, onclick: () => finish(true) })),
+    ], { title, tab, onClose: () => finish(false) });
+  });
+}
+let toastTimer = null;
+export function toast(text, kind = '') {
+  const el = document.getElementById('toast');
+  el.className = 'toast show ' + kind;
+  el.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = 'toast'; }, 3000);
+}
+
+// ---------------------------------------------------------------- decorations
+/** "Toy letters" title: each character tilts and takes the next palette colour. */
+export function toyTitle(text, cls = '') {
+  const colors = ['#F2364B', '#FFC93C', '#27B36A', '#38B6FF', '#FF6FA3', '#8A5CF6'];
+  const tilt = [-5, 4, -3, 5, -4, 3];
+  let i = 0;
+  return h('span.toy' + (cls ? '.' + cls : ''), { 'aria-label': text }, [...text].map((ch) => {
+    if (ch === ' ') return h('span.sp', ' ');
+    const k = i++;
+    return h('span', { 'aria-hidden': 'true', style: { color: colors[k % colors.length], transform: `rotate(${tilt[k % tilt.length]}deg)` } }, ch);
+  }));
+}
+/** Garland of pine + twinkling lights along the top edge. */
+export function garland() {
+  const cols = ['#F2364B', '#FFC93C', '#38B6FF', '#FF6FA3', '#27B36A', '#FFC93C', '#F2364B', '#38B6FF', '#FF6FA3'];
+  let bulbs = '';
+  for (let i = 0; i < 9; i++) {
+    const x = 22 + i * 44.5;
+    const y = 19 + Math.sin((i + 0.5) / 9 * Math.PI * 3) * 5 + (i % 2 ? 6 : 0);
+    bulbs += `<g class="bulb b${i % 3}"><rect x="${x - 3}" y="${y - 9}" width="6" height="6" rx="1.5" fill="${INK}"/><ellipse cx="${x}" cy="${y + 3}" rx="6.5" ry="8.5" fill="${cols[i]}" stroke="${INK}" stroke-width="2.5"/><ellipse cx="${x - 2}" cy="${y}" rx="1.8" ry="2.8" fill="#fff" opacity=".7"/></g>`;
+  }
+  const el = h('div.garland', { 'aria-hidden': 'true' });
+  const path = 'M-10 2C40 22 80 0 130 13s80 4 130-2 90 16 150-6';
+  el.innerHTML = `<svg viewBox="0 0 400 44" preserveAspectRatio="xMidYMin slice"><path d="${path}" fill="none" stroke="${INK}" stroke-width="16" stroke-linecap="round"/><path d="${path}" fill="none" stroke="#147A47" stroke-width="11" stroke-linecap="round"/><path d="${path}" fill="none" stroke="#27B36A" stroke-width="6" stroke-linecap="round" stroke-dasharray="3 9"/>${bulbs}</svg>`;
+  return el;
+}
+/** Luggage/gift tag with a hole. */
+export function tag(content, cls = '') { return h('span.tag' + (cls ? '.' + cls : ''), h('i.hole'), content); }
+export const pao = (cls = '') => h('img.pao' + (cls ? '.' + cls : ''), { src: new URL('../img/pao.webp', import.meta.url).href, alt: '', draggable: false });

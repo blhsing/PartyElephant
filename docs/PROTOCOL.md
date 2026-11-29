@@ -145,6 +145,7 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `weSkipCountdown` | — | end the jump-in countdown now: the next player in line starts |
 | `newGame` | — | fresh lobby with the same (non-quit) players and settings |
 | `addBots` / `removeBot` | `count` / `playerId` | dev and tests |
+| `devWe` | `playerId`, `act` (`unwrap`\|`steal`), `giftId?` | `--dev` only: white elephant choice on behalf of a player without a phone (bots); used by the game's `--autoplay` (added by godot-spine) |
 | `getSession` | — | `data`: SessionView |
 | `network` | `op`: `status` \| `startHotspot` \| `stopHotspot` \| `restartHotspot` \| `setup` \| `uninstallSetup` \| `useAuto` \| `adapters` (reply `data` = upstream candidates) \| `useAdapter{adapter, playerId?}` \| `requestUplink{playerId}` (sends `uplinkReq` to that phone) | results of slow operations arrive as `net` updates or `event networkError` |
 
@@ -159,11 +160,166 @@ full ≤ 1600 px, JPEG, EXIF orientation applied). Health: `GET /health`.
 
 ## 4. Laptop ⇄ Azure (`wss://test-officialwebsite.azurewebsites.net/PartyElephant/api/host?room=CODE`)
 
-Owner: transport. (To be specified by the transport module.)
+Owner: transport. Implemented by `PartyElephant.Cloud` (Azure) and `Server/Transport/CloudHostLink` (laptop).
 
-## 5. Phone ⇄ Azure (`wss://…/PartyElephant/api/play?room=CODE`)
+The Azure app is stateless and in memory only: rooms exist while their host socket is open. It never logs message
+contents (logs show only a masked room code `AB****` and connect/disconnect events).
 
-Owner: transport. (To be specified by the transport module.)
+**Opening a room.** The laptop opens the WebSocket with:
+- `room`: 4–12 characters `A–Z 0–9` (case-insensitive; the game uses 6, PROTOCOL §1).
+- Header `X-PE-Room-Secret`: a per-laptop random secret (kept in `%LOCALAPPDATA%\PartyElephant\transport.json`).
+  A second host for a live room is refused with HTTP **409** unless it sends the same secret, in which case it
+  replaces the old socket (closed with 4409; its phones are closed with 4410 and reconnect to the new one). This
+  lets a laptop whose connection dropped take its room back before Azure notices the old socket is dead.
+- Header `X-PE-Host-Key`: required only when the Azure app has a host key configured (`Cloud:HostKey` in its
+  `appsettings.Local.json`); wrong or missing → HTTP **401**. Laptop side: `Transport:HostKey` or env `PE_HOST_KEY`.
+  Not configured at present.
+- Other refusals before the upgrade: 400 bad room code, 503 too many rooms (500).
+
+**Frames** (UTF-8 JSON text, one object per frame, ≤ 256 KB from the laptop, ≤ 128 KB from phones; `peer` is the
+id Azure gives each phone socket, 12 base64url characters):
+
+| Azure → laptop | fields | meaning |
+|---|---|---|
+| `ready` | `room` | the laptop is now the room's host |
+| `open` | `peer`, `ip` (public address as Azure sees it), `ua` (≤ 300 chars) | a phone socket joined |
+| `close` | `peer` | that phone socket is gone |
+| `link` / `unlink` | `peer` | the phone attaches / detaches its relay path (§5.2) |
+| `msg` | `peer`, `m` (a §2.1 message object) | relayed game message |
+| `sig` | `peer`, `s` (§5.3) | WebRTC signaling from the phone |
+| `pong` | — | answer to `ping` |
+
+| laptop → Azure | fields | meaning |
+|---|---|---|
+| `msg` | `peer`, `m` (a §2.2 message object) | relay to that phone |
+| `sig` | `peer`, `s` | WebRTC signaling to that phone |
+| `kick` | `peer`, `reason` (≤ 60 chars) | Azure sends the phone `bye{reason}` and closes it with 4000 (available; the laptop's transports close a relayed connection in-band instead, §5.4) |
+| `ping` | — | keepalive; the laptop sends one every 20 s |
+
+Frames to a `peer` that is gone are dropped silently. Limits (per socket, token bucket): laptop 4000 frames/s and
+16 MB/s, phone 120 frames/s (burst 240) and 512 KB/s (burst 1 MB); over the limit the socket is closed (4429).
+Outgoing queues are bounded (phone 512 frames / 4 MB, laptop 8192 / 32 MB): a socket that cannot keep up is
+closed (4503) rather than silently losing frames. Any socket that sends nothing for 75 s is closed (4408).
+
+**Close codes** (both endpoints): 4000 closed by the game (kick: the phone must not reconnect by itself), 4400 bad
+room / request, 4401 host key, 4404 no host for this room, 4408 idle, 4409 host replaced / room taken, 4410 the
+host left (phones retry), 4413 frame too big, 4429 rate limit, 4503 overloaded / room full (64 phone sockets) /
+too many phone sockets from one IP (120; every phone on the hotspot shares the laptop's public IP).
+
+**HTTP**: `GET …/PartyElephant/api/health` → `{ok, app, version, rooms, phones}`; `GET …/api/room/{code}` →
+`{live}` (whether a laptop hosts it now; lets a page say "game not running" before connecting).
+
+**Laptop behaviour** (`CloudHostLink`): connects when a room is set (`SetRoom`), reconnects with exponential
+backoff 1 s → 30 s (±25 % jitter; 30 s after a 401/409), pings every 20 s and reconnects after 65 s without any
+frame. `Status`/`StatusChanged`: `Idle` (no room) · `Connecting` · `Online` · `Offline` (with error text) ·
+`Rejected` (401/409). When the socket drops, every relayed phone gets `OnDisconnected`; direct WebRTC channels
+already open are not affected.
+
+## 5. Phone ⇄ Azure (`wss://…/PartyElephant/api/play?room=CODE`) and `connection.js`
+
+Owner: transport. The phone page never speaks this protocol itself: it uses `web/play/js/net/connection.js`
+(§5.1), which carries the §2 messages over the best path and hides switching and reconnects.
+
+### 5.1 `connection.js` API (ES module, no build step)
+
+```js
+import { connect, send, sendInput, close, getConnection, STATES } from './js/net/connection.js';
+
+const conn = connect(room, {
+  hello: () => ({ t: 'hello', playerKey, name, avatarId, lang, client, ua }),   // required
+  onMessage: (msg) => { /* every §2.2 message */ },
+  onState: (state, detail) => { /* see below */ },
+}, { /* options, all optional */ });
+
+conn.send({ t: 'setName', name });            // reliable, ordered → true (sent or queued) / false
+conn.sendInput({ t: 'in', sx, sy, b, tx, ty, f, seq });   // unreliable, latest wins → true / false (dropped)
+conn.state;    // 'connecting' | 'direct' | 'relay' | 'offline'
+conn.rtt;      // ms, last keepalive round trip on the active path (relay: phone ⇄ Azure only), or null
+conn.close();  // stop for good (e.g. after the player quits); conn.reconnect() starts again
+```
+
+- `connect(room, handlers, options)` opens the connection and keeps it open; calling it again closes the previous
+  one. The module-level `send`, `sendInput`, `close` and `getConnection()` act on the latest connection.
+- **`handlers.hello()`** is called on **every new path** (first connect, each reconnect, each relay ⇄ direct switch)
+  and its result is sent first on that path, before anything else. Return the full `hello` (§2.1) with the
+  current name/avatar/language. The page does not send `hello` itself.
+- **`handlers.onMessage(msg)`** gets the server's messages from the active path only. The server answers each
+  `hello` with `welcome` + `state`, so after a switch or reconnect the page simply receives a fresh `welcome`
+  (treat it as idempotent). Messages from a path being left (for example the server's `bye{reason:"replaced"}` to
+  the old path) are dropped by connection.js; a `bye` that reaches `onMessage` is real.
+- **`handlers.onState(state, detail)`** fires on every change. `detail` = `{ reason, dev, rtt }`:
+  - `connecting` — no path yet or just lost one; retrying (first 8 s).
+  - `relay` — connected through Azure (a phone's inputs take an extra internet round trip).
+  - `direct` — WebRTC data channel to the laptop (normal on the game Wi-Fi).
+  - `offline` — no path for 8 s, or a reason that needs the player/host: `reason` is
+    `noHost` (the laptop is not hosting this room: wrong code or game not started; keeps retrying every 3–15 s),
+    `hostLeft` / `network` / `busy` (keeps retrying), `full` (room full), `badRoom` (bad code; stopped),
+    `closed` (the game closed this phone: kicked, room full, or this player continued on another device; or
+    `close()` was called; stopped until `reconnect()`). The server's own `reject`/`bye` usually arrives just before.
+- **`send(msg)`**: reliable and ordered on the current path. While no path is up, messages are queued (max 64,
+  dropped after 15 s; `in` is never queued) and sent right after the next `hello`. Messages sent just before a
+  path switch may arrive after messages sent on the new path; the server's `welcome`/`state` resync covers it.
+- **`sendInput(msg)`**: for `in` packets (and anything else droppable). Direct: the unordered, no-retransmit `in`
+  channel; dropped when that channel is backed up. Relay: at most 30 per second, latest wins (sent ≤ 33 ms later).
+  Not connected: dropped (returns false). Keep sending at your own rate (≤ 60/s); the server ignores older `seq`.
+- Options: `base` (URL of the app root, default: two folders above `connection.js`, i.e. `…/PartyElephant/`),
+  `direct: false` (relay only), `iceServers` (override the STUN list Azure sends), `dev: true` (raw mode for the
+  server's bare dev socket `ws://localhost:47801/ws`, messages unwrapped, no WebRTC; also `?devws` in the page URL).
+- Automatic behaviour: reconnects the Azure socket with backoff (0.2 s, then 0.5 s → 10 s; 3 s → 15 s while there
+  is no host), retries now when the page becomes visible again or the browser goes back online, keeps a 25 s
+  ping on the Azure socket and a 3 s keepalive on the data channel (no answer for 8 s → back to relay), retries the
+  direct path after a failure (5 s, 10 s, 20 s … 60 s). Phones without `RTCPeerConnection` (some captive-portal
+  mini-browsers) stay on the relay.
+- Local development: the dev server (`--dev`, port 47801) maps `/api/play` with these same envelopes
+  (`MapPhoneDevEndpoint`, room ignored), so a page served from `http://localhost:47801/` uses relay and direct
+  exactly as on Azure. Diagnostics page: `…/PartyElephant/js/net/test.html?room=CODE` (state, RTT, echo and
+  input tests; `&nodirect` = relay only; `&base=<url>` = use another Azure/Cloud base).
+
+### 5.2 Wire protocol (what connection.js does; for other clients and debugging)
+
+Phone → Azure frames: `{"t":"link","on":true|false}` attach/detach the relay path (Azure tells the laptop
+`link`/`unlink`; a `msg` also implies `link`), `{"t":"msg","m":{…}}` a §2.1 message, `{"t":"sig","s":{…}}` §5.3,
+`{"t":"ping","at":<number>}` → `{"t":"pong","at":…}`.
+
+Azure → phone frames: `{"t":"ready","peer":"…","ice":[{"urls":["stun:…"]}]}` first (the room has a live host),
+`{"t":"msg","m":{…}}` a §2.2 message, `{"t":"sig","s":{…}}`, `{"t":"pong"}`, and `{"t":"bye","reason":…}` just
+before Azure closes the socket (`noHost`, `badRoom`, `full`, `rate`, `tooBig`, `hostBusy`, or the laptop's kick
+reason). Close codes as in §4.
+
+Sequence: socket open → `ready` → `link on` → `msg{hello}` (relay path up, the laptop's server sees connection
+`relay:cloud:<peer>`) and, in parallel, the WebRTC offer. When the data channel opens: `hello` on it (connection
+`webrtc:<n>-<pc>`), and once the first message arrives on it, `link off` (the server sees the relay connection
+disconnect after the new one has its `welcome`). If the channel fails: `link on` + `hello` again on the relay.
+The Azure socket stays open while direct (signaling for a later re-attempt); if it drops, an open data channel is
+not affected and connection.js reconnects the socket in the background.
+
+### 5.3 WebRTC signaling (`s` objects)
+
+The phone offers; the laptop (SIPSorcery) answers. `pc` is a phone-chosen id (≤ 64 chars) for one attempt.
+
+| phone → laptop | laptop → phone |
+|---|---|
+| `{type:"offer", pc, sdp}` | `{type:"answer", pc, sdp}` |
+| `{type:"cand", pc, candidate, sdpMid, sdpMLineIndex}` (trickle; `candidate` starts with `candidate:`) | same |
+| `{type:"close", pc}` (attempt abandoned) | `{type:"unavailable", pc?, reason?}` (no `pc`: direct is switched off on the laptop) |
+
+Data channels, both created by the phone before the offer: `msg` (`ordered: true`, reliable) for every §2 message,
+and `in` (`ordered: false, maxRetransmits: 0`) for `sendInput` and the server's `SendUnreliable`. Both carry one
+JSON object per text message. The laptop prefers its host candidates on the hotspot subnet (`192.168.137.0/24`,
+top ICE priority) and also gathers STUN (server-reflexive) candidates so it works when the phone is on another
+network; it drops loopback, link-local and `198.18.0.0/15` (VPN/remote-access tunnel adapters) candidates.
+WebRTC uses UDP ports 47810–47909 on the laptop (one per phone), which the firewall must allow inbound.
+
+### 5.4 Transport control messages
+
+Types starting with `_` belong to the transport and never reach the server or the page:
+- `{"t":"_ping","n":…}` (phone, every 3 s on the `msg` channel) → `{"t":"_pong","n":…}` (laptop).
+- `{"t":"_bye","reason":…}` (laptop → phone, on the data channel, or on the relay inside `msg`): the server
+  called `IPhoneTransport.Close` for the connection on that path. connection.js stops (state `offline`, reason
+  `closed`, no automatic reconnect) **only if that path is its active one** (kick, room full, another device took
+  over this player). The server also closes the path a phone has just left (reason `replaced`, right after the
+  phone's `hello` on its new path); that `_bye` arrives on an inactive path and is ignored. The Azure socket is
+  not closed for this, since it may be carrying the phone's signaling for the direct path.
 
 ## Minigame frames
 

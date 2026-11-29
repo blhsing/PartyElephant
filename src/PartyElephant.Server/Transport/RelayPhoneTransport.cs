@@ -51,10 +51,15 @@ public sealed class RelayPhoneTransport(SinkAccessor sink, ILogger<RelayPhoneTra
             log.LogDebug("relay send to {ConnId} dropped", connId);
     }
 
+    /// <summary>Ends this relay connection. The phone's socket stays open (it may carry the phone's direct-path
+    /// signaling, and the server closes a superseded path with reason "replaced" right after the phone moved to
+    /// direct): the phone gets <c>{"t":"_bye","reason":…}</c> on this path and stops only if it is still its
+    /// active path (PROTOCOL §5.4).</summary>
     public void Close(string connId, string reason)
     {
         if (!_links.TryRemove(connId, out var peer)) return;
-        peer.Uplink.Kick(peer.Peer, reason);
+        peer.Uplink.SendToPeer(peer.Peer, "msg", "m",
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { t = "_bye", reason }, MessageCodec.SerializerOptions));
         sink.Sink.OnDisconnected(connId);
     }
 }

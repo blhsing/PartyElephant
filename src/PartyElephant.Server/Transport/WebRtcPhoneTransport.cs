@@ -124,7 +124,7 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
             _byPc[key] = session;
             session.Wire();
 
-            if (Environment.GetEnvironmentVariable("PE_RAW") != "1") sdp = string.Join("\r\n", sdp.Split('\n').Select(l => l.TrimEnd('\r'))
+            sdp = string.Join("\r\n", sdp.Split('\n').Select(l => l.TrimEnd('\r'))
                 .Where(l => l.Length > 0 && !(l.StartsWith("a=candidate:", StringComparison.Ordinal) && IsUnusableRemote(l)))) + "\r\n";
             var result = pc.setRemoteDescription(new RTCSessionDescriptionInit { type = RTCSdpType.offer, sdp = sdp });
             if (result != SetDescriptionResultEnum.OK)
@@ -157,7 +157,6 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
     /// link-local and excluded (tunnel) ones. Null = drop.</summary>
     internal string? AdjustCandidate(string line)
     {
-        if (Environment.GetEnvironmentVariable("PE_RAW") == "1") return line;
         var m = CandidateLine().Match(line);
         if (!m.Success) return null;
         var prefix = m.Groups[1].Value + "candidate:";
@@ -225,19 +224,25 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
         foreach (var s in _byPc.Values) s.Teardown("shutdown");
     }
 
+
     // ---------------------------------------------------------------- one phone connection
 
+    /// <summary>One phone's peer connection. SIPSorcery raises its events on its own network threads, which must
+    /// never block (a blocked SCTP thread stalls the whole connection), so everything for the server — connected,
+    /// messages, disconnected — goes through one queue and is delivered in order by a single task.</summary>
     private sealed class Session(WebRtcPhoneTransport owner, PeerInfo peer, string pcId, string key, string connId, RTCPeerConnection pc)
     {
         private readonly object _gate = new();
         private readonly Channel<(byte[] Data, bool Reliable)> _out = Channel.CreateBounded<(byte[], bool)>(
             new BoundedChannelOptions(2048) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+        private readonly Channel<Action<IPhoneLinkSink>> _deliver = Channel.CreateBounded<Action<IPhoneLinkSink>>(
+            new BoundedChannelOptions(4096) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
         private readonly TokenBucket _rate = new(240, 480);
         private RTCDataChannel? _msg, _in;
         private int _torn;
-        private int _rateDrops;
-        private bool _announced;                       // guarded by _gate
-        private List<JsonElement>? _pending = [];     // arrived before OnConnected; guarded by _gate
+        private int _drops;
+        private bool _announced;                    // guarded by _gate
+        private List<JsonElement>? _early = [];     // arrived before the "msg" channel opened; guarded by _gate
 
         public PeerInfo Peer { get; } = peer;
         public bool Connected { get; private set; }
@@ -272,31 +277,32 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
 
         private void ChannelOpen(RTCDataChannel dc)
         {
-            bool announce = false;
+            List<JsonElement>? early;
             lock (_gate)
             {
                 if (_torn != 0) return;
-                if (dc.label == "in") _in = dc;
-                else if (dc.label == "msg" && _msg is null) { _msg = dc; announce = true; }
-            }
-            if (!announce) return;
-            owner._byConn[connId] = this;
-            string? ip = null;
-            try { ip = pc.GetRtpChannel()?.NominatedEntry?.RemoteCandidate?.DestinationEndPoint?.Address?.ToString(); } catch { }
-            try { var ne = pc.GetRtpChannel()?.NominatedEntry; owner._log.LogInformation("webrtc {ConnId} open via {Local} -> {Remote}", connId, ne?.LocalCandidate?.ToShortString(), ne?.RemoteCandidate?.DestinationEndPoint); } catch { owner._log.LogInformation("webrtc {ConnId} open", connId); }
-            Connected = true;
-            owner._sink.Sink.OnConnected(connId, new PhoneLinkInfo("webrtc", ip ?? Peer.Ip, Peer.UserAgent));
-            while (true)
-            {
-                List<JsonElement> batch;
-                lock (_gate)
+                if (dc.label == "in") { _in = dc; return; }
+                if (dc.label != "msg" || _msg is not null) return;
+                _msg = dc;
+                Connected = true;
+                _announced = true;
+                early = _early;
+                _early = null;
+                string? ip = null, via = null;
+                try
                 {
-                    if (_pending is not { Count: > 0 }) { _pending = null; _announced = true; break; }
-                    batch = _pending;
-                    _pending = [];
+                    var ne = pc.GetRtpChannel()?.NominatedEntry;
+                    ip = ne?.RemoteCandidate?.DestinationEndPoint?.Address is { } a ? (a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a).ToString() : null;
+                    via = ne?.LocalCandidate?.ToShortString() + " -> " + ne?.RemoteCandidate?.DestinationEndPoint;
                 }
-                foreach (var m in batch) owner._sink.Sink.OnMessage(connId, m);
+                catch { }
+                owner._log.LogInformation("webrtc {ConnId} open via {Via}", connId, via);
+                var info = new PhoneLinkInfo("webrtc", ip ?? Peer.Ip, Peer.UserAgent);
+                _deliver.Writer.TryWrite(s => s.OnConnected(connId, info));
+                if (early is not null) foreach (var m in early) _deliver.Writer.TryWrite(s => s.OnMessage(connId, m));
             }
+            owner._byConn[connId] = this;
+            _ = Task.Run(DeliverLoopAsync);
             _ = Task.Run(SendLoopAsync);
         }
 
@@ -304,17 +310,38 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
         {
             if (data.Length > owner._opt.MaxMessageBytes || Volatile.Read(ref _torn) != 0) return;
             if (!MessageCodec.TryParse(data, out var msg)) return;
-            if (msg.GetProperty("t").GetString() is { } t && t.StartsWith('_')) return; // transport control
+            if (msg.GetProperty("t").GetString() is { } t && t.StartsWith('_'))
+            {
+                // Transport control (PROTOCOL §5.4): keepalive/RTT probe from connection.js.
+                if (t == "_ping" && _announced)
+                    Enqueue(JsonSerializer.SerializeToUtf8Bytes(new { t = "_pong", n = msg.TryGetProperty("n", out var n) ? (object)n : null }, MessageCodec.SerializerOptions), reliable: dc.label != "in");
+                return;
+            }
             lock (_gate)
             {
-                if (!_rate.Take()) { if (_rateDrops++ % 500 == 0) owner._log.LogInformation("webrtc {ConnId}: rate limited", connId); return; }
-                if (!_announced)
+                if (!_rate.Take()) { Drop("rate limited"); return; }
+                if (!_announced) { if (_early is { Count: < 64 }) _early.Add(msg); return; }
+                if (!_deliver.Writer.TryWrite(s => s.OnMessage(connId, msg)))
                 {
-                    if (_pending is { Count: < 64 }) _pending.Add(msg); // delivered right after OnConnected
-                    return;
+                    if (dc.label == "in") { Drop("server busy"); return; } // input packets may be dropped
+                    owner._log.LogWarning("webrtc {ConnId}: server not keeping up, closing", connId);
+                    ThreadPool.QueueUserWorkItem(_ => Teardown("delivery queue full"));
                 }
             }
-            owner._sink.Sink.OnMessage(connId, msg);
+        }
+
+        private void Drop(string why)
+        {
+            if (_drops++ % 500 == 0) owner._log.LogInformation("webrtc {ConnId}: dropping messages ({Why})", connId, why);
+        }
+
+        private async Task DeliverLoopAsync()
+        {
+            await foreach (var action in _deliver.Reader.ReadAllAsync())
+            {
+                try { action(owner._sink.Sink); }
+                catch (Exception ex) { owner._log.LogError(ex, "webrtc {ConnId}: sink threw", connId); }
+            }
         }
 
         public void Enqueue(byte[] data, bool reliable)
@@ -337,7 +364,6 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
                     if (!reliable && dc == _in && dc.bufferedAmount > 64 * 1024) continue; // stale input: drop
                     while (dc.bufferedAmount > 1024 * 1024 && Volatile.Read(ref _torn) == 0) await Task.Delay(10);
                     dc.send(Encoding.UTF8.GetString(data));
-                    if (owner._log.IsEnabled(LogLevel.Trace)) owner._log.LogTrace("webrtc {ConnId} sent {Bytes} B on {Label} (id {Id})", connId, data.Length, dc.label, dc.id);
                 }
             }
             catch (Exception ex) { owner._log.LogDebug(ex, "webrtc {ConnId} send failed", connId); }
@@ -349,10 +375,22 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
             if (Interlocked.Exchange(ref _torn, 1) != 0) return;
             _out.Writer.TryComplete();
             owner._byPc.TryRemove(new KeyValuePair<string, Session>(key, this));
-            var wasConnected = owner._byConn.TryRemove(new KeyValuePair<string, Session>(connId, this));
+            owner._byConn.TryRemove(new KeyValuePair<string, Session>(connId, this));
             owner._log.LogInformation("webrtc {ConnId} closed: {Why}", connId, why);
             try { pc.close(); } catch { }
-            if (wasConnected) owner._sink.Sink.OnDisconnected(connId);
+            lock (_gate)
+            {
+                // Exactly one OnDisconnected after OnConnected, after every message already queued.
+                if (Connected)
+                {
+                    var writer = _deliver.Writer;
+                    // A full queue must still end with the disconnect: wait for room off this thread.
+                    if (!writer.TryWrite(s => s.OnDisconnected(connId)))
+                        _ = Task.Run(async () => { await writer.WriteAsync(s => s.OnDisconnected(connId)); writer.TryComplete(); });
+                    else writer.TryComplete();
+                }
+                else _deliver.Writer.TryComplete();
+            }
         }
     }
 }

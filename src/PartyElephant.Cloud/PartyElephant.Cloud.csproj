@@ -8,11 +8,14 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Azure runs it behind httpPlatformHandler (see web.config); the SDK must not generate an ANCM web.config. -->
     <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
+    <!-- Shares a production App Service plan with other apps: keep the memory footprint small. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
 
-  <!-- The phone page (web/play) is served from wwwroot of the build/publish output. -->
+  <!-- The phone page (web/play) is copied to "play" in the build/publish output and served from there. Not "wwwroot":
+       that would run the static-web-assets pipeline (fingerprinting, .gz copies) over every image and sound. -->
   <ItemGroup>
-    <Content Include="..\..\web\play\**\*" Exclude="..\..\web\play\**\*.md;..\..\web\play\**\.*" LinkBase="wwwroot" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\web\play\**\*" Exclude="..\..\web\play\**\*.md;..\..\web\play\**\.*" LinkBase="play" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

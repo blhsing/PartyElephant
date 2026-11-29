@@ -1,0 +1,150 @@
+# Party Elephant: phone page + signaling/relay (src/PartyElephant.Cloud) on the Azure App Service test-officialWebSite
+# as virtual application /PartyElephant (physical path site\partyelephant-app), the same way MusicGenerator is deployed.
+#
+# SAFETY: this App Service is production for the DeskFerry relay (site root, /relay) and MusicGenerator and others.
+#   - Files go only into site\partyelephant-app (Kudu VFS/zip API). The root app and other folders are never touched.
+#   - The site is never restarted. Only this app's own process is stopped (by name) while its files are replaced.
+#   - Site config: only virtualApplications is changed, and only by appending /PartyElephant when it is missing
+#     (read first, all existing entries sent back unchanged). No site-wide app settings are written: this app's own
+#     settings go into site\partyelephant-app\appsettings.Local.json.
+#   - Afterwards /relay/health, /MusicGenerator/ and /MeetingPal/health are checked.
+#
+# Azure access: Get-AzureToken.ps1 (local Azure CLI, or the CLI signed in on the room b PC via .local\roomb.ps1).
+#
+#   powershell -NoProfile -ExecutionPolicy Bypass -File deploy\deploy-azure.ps1              # full deploy
+#   powershell -NoProfile -ExecutionPolicy Bypass -File deploy\deploy-azure.ps1 -StaticOnly  # web/play only, no restart
+#   ... -HostKey <key>   writes Cloud:HostKey (laptops must then send it: Transport:HostKey / PE_HOST_KEY)
+param(
+    [string]$ResourceGroup = "OfficialWebsite",
+    [string]$Site = "test-officialWebSite",
+    [string]$Subscription = $env:PE_AZURE_SUBSCRIPTION,   # or .local\azure.json {"subscription": "<id>"}
+    [string]$Scm = "https://test-officialwebsite.scm.azurewebsites.net",
+    [string]$PublicUrl = "https://test-officialwebsite.azurewebsites.net",
+    [switch]$StaticOnly,
+    [string]$HostKey,
+    [switch]$SkipVerify
+)
+$ErrorActionPreference = "Stop"
+$repo = (Resolve-Path "$PSScriptRoot\..").Path
+if (-not $Subscription) {
+    $localCfg = Join-Path $repo ".local\azure.json"
+    if (Test-Path -LiteralPath $localCfg) { $Subscription = (Get-Content -Raw -LiteralPath $localCfg | ConvertFrom-Json).subscription }
+}
+if (-not $Subscription) { throw "Azure subscription id missing: pass -Subscription, set PE_AZURE_SUBSCRIPTION, or create .local\azure.json" }
+$folder = "partyelephant-app"
+$virtualPath = "/PartyElephant"
+$processName = "PartyElephant.Cloud"
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+function New-Zip([string]$from, [string]$zip) {
+    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+    # .NET's ZipFile writes '/' separators (PowerShell 5.1 Compress-Archive writes '\').
+    [IO.Compression.ZipFile]::CreateFromDirectory($from, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+}
+
+function Test-Url([string]$url) {
+    try { return (Invoke-WebRequest -UseBasicParsing $url -TimeoutSec 60 -Headers @{ "Cache-Control" = "no-cache" }).StatusCode }
+    catch { if ($_.Exception.Response) { return [int]$_.Exception.Response.StatusCode } return "error: $($_.Exception.Message)" }
+}
+
+function Assert-Neighbours([string]$when) {
+    $relay = Test-Url "$PublicUrl/relay/health"
+    $mg = Test-Url "$PublicUrl/MusicGenerator/"
+    $mp = Test-Url "$PublicUrl/MeetingPal/health"   # API-only app: its root path is a 404 by design
+    Write-Host "  $when /relay/health -> $relay, /MusicGenerator/ -> $mg, /MeetingPal/health -> $mp"
+    return ($relay -eq 200 -and $mg -eq 200 -and $mp -eq 200)
+}
+
+Write-Host "== check neighbours before =="
+if (-not (Assert-Neighbours "before:")) { Write-Warning "a neighbour app is already unhealthy before this deploy" }
+
+Write-Host "== Azure token =="
+$token = & "$PSScriptRoot\Get-AzureToken.ps1"
+$auth = @{ Authorization = "Bearer $token" }
+
+$publish = Join-Path $repo "publish\partyelephant-azure"
+if ($StaticOnly) {
+    Write-Host "== stage web/play =="
+    $stage = Join-Path $repo "publish\partyelephant-static"
+    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    Copy-Item -LiteralPath (Join-Path $repo "web\play") -Destination $stage -Recurse
+    Get-ChildItem -LiteralPath $stage -Recurse -Filter *.md | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+    $zip = Join-Path $repo "publish\partyelephant-static.zip"
+    New-Zip $stage $zip
+    Write-Host "== upload play/ (app keeps running) =="
+    Invoke-RestMethod -Method Put -Uri "$Scm/api/zip/site/$folder/play/" -Headers $auth -InFile $zip -ContentType "application/zip" -TimeoutSec 600 | Out-Null
+}
+else {
+    Write-Host "== publish =="
+    if (Test-Path -LiteralPath $publish) { Remove-Item -LiteralPath $publish -Recurse -Force }
+    & dotnet publish (Join-Path $repo "src\PartyElephant.Cloud\PartyElephant.Cloud.csproj") -c Release -r win-x64 --self-contained false -o $publish --nologo | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "publish failed" }
+    if (-not (Test-Path (Join-Path $publish "web.config"))) { throw "web.config missing from the publish output" }
+    if (-not (Test-Path (Join-Path $publish "PartyElephant.Cloud.exe"))) { throw "PartyElephant.Cloud.exe missing from the publish output" }
+    Get-ChildItem -LiteralPath $publish -Recurse -Filter *.pdb | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+    if ($HostKey) {
+        @{ Cloud = @{ HostKey = $HostKey } } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $publish "appsettings.Local.json") -Encoding UTF8
+    }
+    $zip = Join-Path $repo "publish\partyelephant-azure.zip"
+    New-Zip $publish $zip
+    Write-Host ("zip: {0:N1} MB" -f ((Get-Item $zip).Length / 1MB))
+
+    Write-Host "== stop this app only =="
+    # httpPlatformHandler ignores app_offline.htm: swap in a handler-less web.config (IIS stops the child process),
+    # stop any straggler of THIS app by process name through Kudu, then extract; the zip's web.config brings it back.
+    $exists = $true
+    try { Invoke-RestMethod -Uri "$Scm/api/vfs/site/$folder/" -Headers $auth | Out-Null } catch { $exists = $false }
+    if ($exists) {
+        $offline = '<?xml version="1.0" encoding="utf-8"?><configuration><location path="." inheritInChildApplications="false"><system.webServer><handlers><remove name="aspNetCore" /></handlers></system.webServer></location></configuration>'
+        Invoke-RestMethod -Method Put -Uri "$Scm/api/vfs/site/$folder/web.config" -Headers ($auth + @{ "If-Match" = "*" }) -Body $offline -ContentType "application/xml" | Out-Null
+        Start-Sleep 5
+        foreach ($p in (Invoke-RestMethod -Uri "$Scm/api/processes" -Headers $auth)) {
+            if ($p.name -eq $processName) {
+                Write-Host "  stopping $processName (pid $($p.id))"
+                Invoke-RestMethod -Method Delete -Uri "$Scm/api/processes/$($p.id)" -Headers $auth | Out-Null
+            }
+        }
+        Start-Sleep 2
+    }
+    else {
+        Write-Host "  first deploy: creating site\$folder"
+        Invoke-RestMethod -Method Put -Uri "$Scm/api/vfs/site/$folder/" -Headers $auth | Out-Null
+    }
+
+    Write-Host "== upload =="
+    Invoke-RestMethod -Method Put -Uri "$Scm/api/zip/site/$folder/" -Headers $auth -InFile $zip -ContentType "application/zip" -TimeoutSec 600 | Out-Null
+
+    Write-Host "== virtual application $virtualPath =="
+    $configUrl = "https://management.azure.com/subscriptions/$Subscription/resourceGroups/$ResourceGroup/providers/Microsoft.Web/sites/$Site/config/web?api-version=2023-12-01"
+    $config = Invoke-RestMethod -Uri $configUrl -Headers $auth
+    $apps = @($config.properties.virtualApplications)
+    if ($apps | Where-Object { $_.virtualPath -eq $virtualPath }) {
+        Write-Host "  already present"
+    }
+    else {
+        $before = ($apps | ForEach-Object { "$($_.virtualPath)=$($_.physicalPath)" }) -join ", "
+        Write-Host "  current: $before"
+        $apps += [pscustomobject]@{ virtualPath = $virtualPath; physicalPath = "site\$folder"; preloadEnabled = $true; virtualDirectories = $null }
+        $body = @{ properties = @{ virtualApplications = $apps } } | ConvertTo-Json -Depth 6
+        Invoke-RestMethod -Method Patch -Uri $configUrl -Headers $auth -Body $body -ContentType "application/json" | Out-Null
+        $after = @((Invoke-RestMethod -Uri $configUrl -Headers $auth).properties.virtualApplications)
+        Write-Host "  now: $(($after | ForEach-Object { "$($_.virtualPath)=$($_.physicalPath)" }) -join ', ')"
+        foreach ($a in $apps) {
+            if (-not ($after | Where-Object { $_.virtualPath -eq $a.virtualPath -and $_.physicalPath -eq $a.physicalPath })) { throw "virtual application $($a.virtualPath) changed unexpectedly" }
+        }
+    }
+}
+
+if (-not $SkipVerify) {
+    Write-Host "== verify =="
+    $ok = $false
+    for ($i = 0; $i -lt 12 -and -not $ok; $i++) {
+        Start-Sleep 5
+        try { $h = Invoke-RestMethod -Uri "$PublicUrl$virtualPath/api/health" -TimeoutSec 60; $ok = $h.ok -eq $true } catch { }
+    }
+    if (-not $ok) { throw "$virtualPath/api/health does not answer" }
+    Write-Host "  $virtualPath/api/health ok (version $($h.version))"
+    Write-Host "  $virtualPath/ -> $(Test-Url "$PublicUrl$virtualPath/")"
+    Write-Host "  $virtualPath/js/net/connection.js -> $(Test-Url "$PublicUrl$virtualPath/js/net/connection.js")"
+    if (-not (Assert-Neighbours "after:")) { throw "a neighbour app does not answer after the deploy: check now" }
+}

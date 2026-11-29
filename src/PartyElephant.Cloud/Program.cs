@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using PartyElephant.Cloud;
 
-// The phone page (web/play) is copied into wwwroot of the build/publish output. When run from the source tree
+// The phone page (web/play) is copied into "play" of the build/publish output. When run from the source tree
 // (dotnet run), fall back to the repo's web/play so edits show up without a rebuild.
 static string? FindWebRoot(string contentRoot)
 {
@@ -11,9 +11,9 @@ static string? FindWebRoot(string contentRoot)
     if (!string.IsNullOrEmpty(env) && Directory.Exists(env)) return env;
     foreach (var c in new[]
              {
-                 Path.Combine(contentRoot, "wwwroot"),
-                 Path.Combine(AppContext.BaseDirectory, "wwwroot"),
-                 Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "web", "play")),
+                 Path.Combine(contentRoot, "play"),                                       // published app
+                 Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "web", "play")),  // dotnet run in the repo
+                 Path.Combine(AppContext.BaseDirectory, "play"),                          // build output
              })
         if (Directory.Exists(c)) return c;
     return null;
@@ -21,6 +21,8 @@ static string? FindWebRoot(string contentRoot)
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args });
 var webRoot = FindWebRoot(builder.Environment.ContentRootPath);
+// Deploy-time secrets (e.g. Cloud:HostKey) live next to the app, never in the repo or in site-wide app settings.
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
 
 var options = new CloudOptions();
 builder.Configuration.GetSection("Cloud").Bind(options);

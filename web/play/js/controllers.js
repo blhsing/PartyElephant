@@ -1,0 +1,248 @@
+// Party Elephant phone page: the four controllers (ControlScheme: stick, stickDash, tilt, panFlick).
+// Each returns { el, sample() → {sx,sy,b,tx,ty,f}, feedback(fb), destroy() }.
+import { h, t, clamp, env } from './base.js';
+import { icon, ICONS } from './widgets.js';
+import { motion, takeFlick, injectFlick, sensorsUsable, flickUsable, calibrate } from './sensors.js';
+import { play, vibrate } from './fx.js';
+
+const STICK_R = 62; // px of knob travel = full deflection
+
+// Desktop testing: arrows / WASD = stick or tilt, Space = dash / flick.
+const keys = new Set();
+addEventListener('keydown', (e) => { if (!e.target.closest || !e.target.closest('input,textarea')) keys.add(e.key.toLowerCase()); });
+addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+const keyAxis = () => {
+  const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
+  return { x: k('arrowright', 'd') - k('arrowleft', 'a'), y: k('arrowup', 'w') - k('arrowdown', 's') };
+};
+
+/** Floating virtual joystick inside `pad`: the touch-down point becomes the centre. */
+function makeStick(pad) {
+  const base = h('div.stick-base', h('i.ring'), h('i.arrows'));
+  const knob = h('div.stick-knob', h('i.shine'));
+  pad.append(base, knob);
+  const out = { x: 0, y: 0, active: false };
+  let pid = null, ox = 0, oy = 0;
+  const place = (el, x, y) => { el.style.transform = `translate3d(${x}px,${y}px,0)`; };
+  const home = () => {
+    const r = pad.getBoundingClientRect();
+    ox = r.width / 2; oy = r.height / 2;
+    place(base, ox, oy); place(knob, ox, oy);
+  };
+  const move = (e) => {
+    const r = pad.getBoundingClientRect();
+    let dx = e.clientX - r.left - ox, dy = e.clientY - r.top - oy;
+    const d = Math.hypot(dx, dy);
+    if (d > STICK_R) { // drag the base along so the thumb never runs out of travel
+      const over = d - STICK_R;
+      ox += dx / d * over; oy += dy / d * over;
+      dx = dx / d * STICK_R; dy = dy / d * STICK_R;
+      place(base, ox, oy);
+    }
+    place(knob, ox + dx, oy + dy);
+    out.x = dx / STICK_R; out.y = -dy / STICK_R;
+  };
+  const down = (e) => {
+    if (pid !== null) return;
+    pid = e.pointerId;
+    try { pad.setPointerCapture(pid); } catch { }
+    const r = pad.getBoundingClientRect();
+    ox = clamp(e.clientX - r.left, STICK_R, r.width - STICK_R); oy = clamp(e.clientY - r.top, STICK_R, r.height - STICK_R);
+    place(base, ox, oy);
+    out.active = true; pad.classList.add('active');
+    move(e);
+    e.preventDefault();
+  };
+  const up = (e) => {
+    if (e.pointerId !== pid) return;
+    pid = null; out.x = 0; out.y = 0; out.active = false; pad.classList.remove('active');
+    home();
+  };
+  pad.addEventListener('pointerdown', down);
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === pid) move(e); });
+  pad.addEventListener('pointerup', up);
+  pad.addEventListener('pointercancel', up);
+  const ro = new ResizeObserver(() => { if (pid === null) home(); });
+  ro.observe(pad);
+  requestAnimationFrame(home);
+  return {
+    read() {
+      const k = keyAxis();
+      if (!out.active && (k.x || k.y)) { const n = Math.hypot(k.x, k.y) || 1; return { x: k.x / n, y: k.y / n }; }
+      return out;
+    },
+    destroy() { ro.disconnect(); },
+  };
+}
+
+function hearts(n, max = 3) {
+  return Array.from({ length: max }, (_, i) => h('span.ic.heart' + (i < n ? '' : '.lost'), { html: i < n ? ICONS.heart : ICONS.heartEmpty }));
+}
+
+// ---------------------------------------------------------------- stick / stick + dash
+function stickController(withDash) {
+  const pad = h('div.pad.stickpad', h('span.pad-hint', t('ctl.stickHint')));
+  const stick = makeStick(pad);
+  let dashHeld = false, dashEl = null, ringEl = null, lastReady = true;
+  const el = h('div.ctl.' + (withDash ? 'ctl-dash' : 'ctl-stick'), pad);
+  if (withDash) {
+    ringEl = h('i.cool');
+    const sw = env.isIOS ? h('input.hx', { type: 'checkbox', switch: true, 'aria-label': t('ctl.dash') }) : null;
+    dashEl = h(env.isIOS ? 'label.dash' : 'div.dash', { role: 'button' }, sw, ringEl, h('span.dash-face', icon('bolt'), h('b', t('ctl.dash'))));
+    const down = (e) => { dashHeld = true; dashEl.classList.add('down'); if (!env.isIOS) e.preventDefault(); };
+    const up = () => { dashHeld = false; dashEl.classList.remove('down'); };
+    dashEl.addEventListener('pointerdown', down);
+    dashEl.addEventListener('pointerup', up);
+    dashEl.addEventListener('pointercancel', up);
+    dashEl.addEventListener('pointerleave', up);
+    el.append(h('div.dash-col', dashEl));
+  }
+  return {
+    el,
+    sample() {
+      const s = stick.read();
+      return { sx: s.x, sy: s.y, b: (dashHeld || keys.has(' ')) ? 1 : 0, tx: 0, ty: 0, f: 0 };
+    },
+    feedback(fb) {
+      if (!withDash) return;
+      const p = fb.progress == null ? 1 : clamp(fb.progress, 0, 1);
+      ringEl.style.setProperty('--p', String(p));
+      const ready = fb.state === 'dashReady' || p >= 1;
+      dashEl.classList.toggle('ready', ready);
+      if (ready && !lastReady) vibrate('tick', 0.4);
+      lastReady = ready;
+    },
+    destroy() { stick.destroy(); },
+  };
+}
+
+// ---------------------------------------------------------------- tilt (attitude indicator; touch-drag fallback)
+function tiltController() {
+  const glider = h('div.att-glider', { html: '<svg viewBox="0 0 64 64"><path d="M32 6l26 46-26-10L6 52z" fill="var(--slot)" stroke="#3A2348" stroke-width="4" stroke-linejoin="round"/><path d="M32 6v36" stroke="#3A2348" stroke-width="3"/><path d="M32 10l-16 34 16-5z" fill="#fff" opacity=".35"/></svg>' });
+  const dial = h('div.att-dial', h('i.att-ring.r1'), h('i.att-ring.r2'), h('i.att-cross'), glider);
+  const mode = h('div.pad-hint');
+  const recenter = h('button.mini', { type: 'button', onclick: () => { calibrate(); vibrate('tap'); play('tap', 0.6); } }, t('ctl.recenter'));
+  const lives = h('div.lives');
+  const el = h('div.ctl.ctl-tilt', h('div.ctl-top', lives, recenter), h('div.pad.tiltpad', dial, mode));
+  const touch = { x: 0, y: 0, active: false };
+  let pid = null;
+  const pad = el.querySelector('.tiltpad');
+  const setTouch = (e) => {
+    const r = dial.getBoundingClientRect();
+    const R = r.width / 2;
+    let x = (e.clientX - r.left - R) / R, y = -(e.clientY - r.top - R) / R;
+    const d = Math.hypot(x, y); if (d > 1) { x /= d; y /= d; }
+    touch.x = x * 0.7; touch.y = y * 0.7; // 0.6 already means full steering in the game
+  };
+  pad.addEventListener('pointerdown', (e) => { if (sensorsUsable() || pid !== null) return; pid = e.pointerId; try { pad.setPointerCapture(pid); } catch { } touch.active = true; setTouch(e); e.preventDefault(); });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === pid) setTouch(e); });
+  const end = (e) => { if (e.pointerId !== pid) return; pid = null; touch.active = false; touch.x = 0; touch.y = 0; };
+  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
+  let usable = null, lastLives = -1;
+  const current = () => {
+    if (sensorsUsable()) return motion.tilt;
+    const k = keyAxis();
+    if (!touch.active && (k.x || k.y)) return { x: k.x * 0.6, y: k.y * 0.6 };
+    return touch;
+  };
+  return {
+    el,
+    sample() {
+      const c = current();
+      const u = sensorsUsable();
+      if (u !== usable) { usable = u; mode.textContent = t(u ? 'ctl.tiltHint' : 'ctl.tiltTouchHint'); recenter.hidden = !u; el.classList.toggle('touchmode', !u); }
+      const R = dial.clientWidth / 2 - 30;
+      const x = clamp(c.x / 0.7, -1, 1), y = clamp(c.y / 0.7, -1, 1);
+      glider.style.transform = `translate3d(${(x * R).toFixed(1)}px,${(-y * R).toFixed(1)}px,0) rotate(${(x * 28).toFixed(1)}deg)`;
+      return { sx: 0, sy: 0, b: 0, tx: c.x, ty: c.y, f: 0 };
+    },
+    feedback(fb) {
+      if (fb.lives != null && fb.lives !== lastLives) { lastLives = fb.lives; lives.replaceChildren(...hearts(fb.lives)); }
+      el.classList.toggle('hit', fb.state === 'hit');
+    },
+    destroy() { },
+  };
+}
+
+// ---------------------------------------------------------------- pan + flick
+function panController() {
+  const cube = h('div.cube', h('i.face'), h('i.steam.s1'), h('i.steam.s2'), h('i.steam.s3'));
+  const pan = h('div.pan', h('i.pan-handle'), h('i.pan-body'), h('i.pan-inner'), cube);
+  const word = h('div.flipword', t('ctl.flip'));
+  const pips = h('div.pips', Array.from({ length: 6 }, () => h('i')));
+  const meter = h('div.power', h('i.zone'), h('i.needle'), h('span.power-l', t('ctl.powerWeak')), h('span.power-r', t('ctl.powerStrong')));
+  const mode = h('div.pad-hint');
+  const recenter = h('button.mini', { type: 'button', onclick: () => { calibrate(); vibrate('tap'); play('tap', 0.6); } }, t('ctl.recenter'));
+  const pad = h('div.pad.panpad', h('div.pan-stage', pan), word, mode);
+  const el = h('div.ctl.ctl-pan', h('div.ctl-top', pips, recenter), pad, meter);
+  let usable = null, state = '', needleTimer = null;
+
+  // Flick power shown against the game's window: below 1.1 g = a small hop, above 2.8 g = the cube flies off.
+  const showPower = (g) => {
+    const p = clamp(g / 3.6, 0, 1);
+    meter.style.setProperty('--p', String(p));
+    meter.classList.add('show');
+    meter.dataset.q = g < 1.1 ? 'weak' : g > 2.8 ? 'strong' : 'good';
+    clearTimeout(needleTimer);
+    needleTimer = setTimeout(() => meter.classList.remove('show'), 1400);
+  };
+  const prevOnFlick = motion.onFlick;
+  motion.onFlick = (g) => { showPower(g); pan.classList.remove('flick'); void pan.offsetWidth; pan.classList.add('flick'); };
+
+  // Fallback: swipe up on the pan. Speed → impulse (a brisk swipe ≈ 1.9 g, the sweet spot).
+  let sp = null;
+  pad.addEventListener('pointerdown', (e) => { sp = { id: e.pointerId, y: e.clientY, x: e.clientX, t: performance.now(), sent: false }; try { pad.setPointerCapture(e.pointerId); } catch { } });
+  pad.addEventListener('pointermove', (e) => {
+    if (!sp || sp.id !== e.pointerId || sp.sent || flickUsable()) return;
+    const dy = sp.y - e.clientY, dt = performance.now() - sp.t;
+    if (dy > 46 && dt > 8) {
+      const v = dy / dt; // px per ms
+      sp.sent = true;
+      injectFlick(clamp(0.5 + v * 1.1, 0.7, 3.4));
+    } else if (dt > 260) { sp.y = e.clientY; sp.t = performance.now(); } // slow drag: restart the measurement
+  });
+  const end = (e) => { if (sp && sp.id === e.pointerId) sp = null; };
+  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
+  let spaceWas = false;
+
+  return {
+    el,
+    sample() {
+      const u = flickUsable();
+      if (u !== usable) { usable = u; mode.textContent = t(u ? 'ctl.panHint' : 'ctl.panTouchHint'); recenter.hidden = !sensorsUsable(); el.classList.toggle('touchmode', !u); }
+      const sp2 = keys.has(' ');
+      if (sp2 && !spaceWas) injectFlick(1.9);
+      spaceWas = sp2;
+      const k = keyAxis();
+      const tilt = sensorsUsable() ? motion.tilt : { x: k.x * 0.3, y: k.y * 0.3 };
+      pan.style.setProperty('--rx', (clamp(-tilt.y, -1, 1) * 30).toFixed(1) + 'deg');
+      pan.style.setProperty('--ry', (clamp(tilt.x, -1, 1) * 30).toFixed(1) + 'deg');
+      return { sx: 0, sy: 0, b: 0, tx: tilt.x, ty: tilt.y, f: takeFlick() };
+    },
+    feedback(fb) {
+      const s = fb.state || '';
+      if (s !== state) {
+        el.dataset.state = s;
+        if (s === 'flipNow') { word.classList.remove('pop'); void word.offsetWidth; word.classList.add('pop'); }
+        state = s;
+      }
+      if (fb.progress != null) {
+        const n = Math.round(fb.progress * 6 + 0.001);
+        [...pips.children].forEach((p, i) => p.classList.toggle('on', i < Math.floor(fb.progress * 6 + 0.001)));
+        void n;
+      }
+    },
+    destroy() { motion.onFlick = prevOnFlick; clearTimeout(needleTimer); },
+  };
+}
+
+export function createController(scheme) {
+  switch (String(scheme || '').toLowerCase()) {
+    case 'stickdash': return stickController(true);
+    case 'tilt': return tiltController();
+    case 'panflick': return panController();
+    default: return stickController(false);
+  }
+}
+export const needsMotion = (scheme) => ['tilt', 'panflick'].includes(String(scheme || '').toLowerCase());

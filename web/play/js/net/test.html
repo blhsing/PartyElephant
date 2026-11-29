@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Party Elephant · connection test</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 12px; background: #111; color: #eee; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  #state { font-size: 28px; font-weight: 700; margin: 8px 0; }
+  .direct { color: #4ade80; } .relay { color: #facc15; } .connecting { color: #93c5fd; } .offline { color: #f87171; }
+  button, input { font-size: 16px; padding: 8px 12px; margin: 4px 4px 4px 0; border-radius: 6px; border: 1px solid #555; background: #222; color: #eee; }
+  #log { white-space: pre-wrap; font: 12px/1.35 ui-monospace, monospace; background: #000; padding: 8px; border-radius: 6px; max-height: 50vh; overflow: auto; }
+  .kv span { display: inline-block; min-width: 110px; color: #aaa; }
+</style>
+</head>
+<body>
+<h1>Connection test (transport diagnostics, not the game)</h1>
+<div>Room <input id="room" size="8" autocapitalize="characters"> <button id="go">Connect</button> <button id="stop">Close</button></div>
+<div id="state" class="connecting">–</div>
+<div class="kv"><span>reason</span><b id="reason">–</b></div>
+<div class="kv"><span>rtt (path)</span><b id="rtt">–</b></div>
+<div class="kv"><span>echo rtt</span><b id="echo">–</b></div>
+<div class="kv"><span>inputs acked</span><b id="acks">–</b></div>
+<div class="kv"><span>webrtc api</span><b id="api">–</b></div>
+<div>
+  <button id="sendEcho">Echo ×10</button>
+  <button id="sendInput">Input ×120 (2 s)</button>
+  <button id="big">Echo 60 KB</button>
+</div>
+<div id="log"></div>
+<script type="module">
+  import { connect } from './connection.js';
+  const $ = (id) => document.getElementById(id);
+  const log = (s) => { const d = $('log'); d.textContent = `${new Date().toISOString().slice(11, 23)} ${s}\n` + d.textContent.slice(0, 20000); };
+  const params = new URLSearchParams(location.search);
+  $('room').value = params.get('room') || '';
+  $('api').textContent = typeof RTCPeerConnection === 'function' ? 'yes' : 'no (relay only)';
+  let key = sessionStorage.getItem('pe.netTest.key');
+  if (!key) { key = crypto.getRandomValues(new Uint8Array(16)).reduce((s, b) => s + b.toString(16).padStart(2, '0'), ''); sessionStorage.setItem('pe.netTest.key', key); }
+  let conn = null, pendingEcho = new Map(), echoTimes = [], acks = 0, states = [];
+  window.__peTest = { get state() { return conn && conn.state; }, states, get echoTimes() { return echoTimes; }, get acks() { return acks; }, get rtt() { return conn && conn.rtt; } };
+
+  function start() {
+    const room = $('room').value.trim().toUpperCase();
+    if (!room) return;
+    const base = params.get('base'); // e.g. ?base=https://test-officialwebsite.azurewebsites.net/PartyElephant/ from a local copy
+    history.replaceState(null, '', '?room=' + room + (base ? '&base=' + encodeURIComponent(base) : '') + (params.has('nodirect') ? '&nodirect' : ''));
+    states.length = 0; echoTimes.length = 0;
+    conn = connect(room, {
+      hello: () => ({ t: 'hello', playerKey: 'nettest-' + key, name: 'NetTest', lang: 'en', client: 'browser', ua: navigator.userAgent }),
+      onState: (s, d) => {
+        states.push(s);
+        $('state').textContent = s; $('state').className = s;
+        $('reason').textContent = d.reason || '–';
+        log(`state ${s}${d.reason ? ' (' + d.reason + ')' : ''}`);
+      },
+      onMessage: (m) => {
+        if (m.t === 'echo' && pendingEcho.has(m.n)) {
+          const ms = performance.now() - pendingEcho.get(m.n); pendingEcho.delete(m.n);
+          echoTimes.push(ms); $('echo').textContent = `${ms.toFixed(1)} ms via ${m.via}${m.big ? ' (60 KB)' : ''}`;
+        } else if (m.t === 'inAck') { acks++; $('acks').textContent = acks; }
+        else log('← ' + JSON.stringify(m).slice(0, 200));
+      },
+    }, { base: base || undefined, direct: !params.has('nodirect') });
+  }
+  setInterval(() => { if (conn) $('rtt').textContent = conn.rtt == null ? '–' : `${conn.rtt} ms (${conn.state})`; }, 1000);
+  $('go').onclick = start;
+  $('stop').onclick = () => conn && conn.close();
+  let n = 0;
+  $('sendEcho').onclick = () => { for (let i = 0; i < 10; i++) setTimeout(() => { const k = ++n; pendingEcho.set(k, performance.now()); conn && conn.send({ t: 'echo', n: k }); }, i * 100); };
+  $('big').onclick = () => { const k = ++n; pendingEcho.set(k, performance.now()); conn && conn.send({ t: 'echo', n: k, big: 'z'.repeat(60000) }); };
+  $('sendInput').onclick = () => { acks = 0; let seq = 0; const t = setInterval(() => { conn && conn.sendInput({ t: 'in', sx: 0, sy: 0, b: 0, tx: 0, ty: 0, f: 0, seq: ++seq }); if (seq >= 120) clearInterval(t); }, 1000 / 60); };
+  if ($('room').value) start();
+</script>
+</body>
+</html>
