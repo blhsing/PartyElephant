@@ -82,6 +82,7 @@ Data: `%LOCALAPPDATA%\PartyElephant\` → `settings.json`, `saves\<name>.json`, 
 | audio | Fable | `game/assets/audio/**`, `web/play/audio/**`, `tools/audio/**`, `docs/AUDIO.md` |
 | host screens | Fable | `game/src/Screens/**`, `game/src/Ui/**`, `game/assets/ui/**`, `game/assets/fonts/**`, `game/i18n/**` |
 | minigame scenes | Fable | `game/src/Minigames/**`, `game/assets/minigames/**` |
+| avatar expressions | Fable (art director) | `game/src/Characters/**` (shared `AvatarActor` component: load avatar, set expression, play gesture), new clips/face sets under `game/assets/characters/**` |
 | phone UI | Fable | `web/play/**` except `web/play/js/net/**`, `web/play/avatars/**`, `web/play/audio/**` |
 
 `docs/PROTOCOL.md`: each module owns its own section; add, don't rewrite others'.

@@ -108,7 +108,10 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
 
 - **Sizzle Cube**: a face cooks while it rests on the pan; the phone buzzes (Android) and sizzles on screen until
   that face is done, which is the cue to flick. Flick too hard and the cube leaves the pan: new cube, start over.
-  The grid grows with the player count, 1×1 up to 6×6.
+  The grid grows with the player count, 1×1 up to 6×6. Each cell is a **first-person view**: the player looks down
+  at their own pan with the handle pointing toward them (bottom of the cell), as if holding it; no avatar holds the
+  pan. The player's avatar stands at the side of the stove, small, reacting live (trying hard while cooking,
+  cheering on a good flip, dismayed when the cube flies off, celebrating when done).
 - **Glide Academy**: all gliders fly together down one tunnel, seen from behind. Swarms of obstacles come at the
   flock in patterns that leave gaps, with giant obstacles mixed in. Three hits and you are out. **There is no time
   limit**: speed, swarm density and gap narrowness keep rising, and the tunnel itself narrows, until a winner
@@ -137,6 +140,18 @@ vibrate and use a screen flash/edge glow and sound instead. A per-phone setting 
 
 Each minigame is three pieces behind one contract: a deterministic fixed-step C# simulation (Core), a Godot scene,
 and a phone control module.
+
+**Avatar expressions and gestures**: every avatar can change facial expression and play body gestures, shared
+across avatars where the rig allows (same skeleton; face expressions as swappable eye/mouth/brow sets with optional
+extras like sweat drops, blush, tears, sparkles). At least: neutral, happy, cheering/ecstatic, laughing, effort
+(straining), focused, surprised/shocked, nervous/worried, disappointed/sad, crying (comic), pouty/angry, smug/sneaky,
+dizzy, sleepy/bored, love-struck (gift reveal). Gestures: cheer, clap, fist pump, victory dance, bow, wave,
+disappointed slump, head-in-hands, effort lean, nervous fidget, shock jump-back, sneaky rub-hands/tiptoe, pout
+arms-crossed stomp, dizzy wobble, thinking, point/taunt, idle variants. The game picks them by situation: lobby
+join (wave), ready (fist pump), minigame play (effort/focused), hit or fall (shock, dizzy), elimination
+(disappointed), round win (cheer), results and ranking (by rank change: cheer, clap, slump), podium (victory
+dance, bow, clap, cry), white elephant (excited on own turn, sneaky when stealing, pouty when robbed, love-struck
+on unwrap, nervous during the jump-in countdown), pause/waiting (sleepy, idle variants).
 
 ## 5. White elephant
 
