@@ -130,8 +130,12 @@ attributes and public members. Progress and how to resume: `docs/progress/godot-
 - `App` boots: `Log`, single instance (named mutex; a second launch says "already running" and quits), window
   (borderless fullscreen; `--win` = 1600×900 window; F11 toggles and is remembered in `settings.display["fullscreen"]`),
   `I18n`, `AudioService`, `Screenshot` (PrtSc hook), `HostInput`, test `Harness`, `Autoplay` (`--autoplay`), and the
-  server child process `App.Instance.Server` (`ServerProcess`). Quit with `App.Instance.Quit()` (stops the server,
-  closes the log); closing the window does the same.
+  server child process `App.Instance.Server` (`ServerProcess`). Quit with `App.Instance.Quit()`; closing the window
+  (WM_CLOSE, also sent by the installer/uninstaller) does the same, never with a confirmation dialog: the game closes
+  its display socket, sends Ctrl+C to the server's own console (ASP.NET Core shuts down cleanly and the network
+  module restores the user's hotspot settings), waits up to 12 s (`App.ServerStopSeconds`), kills the server only if
+  it is still running, then exits. The server is started with Ctrl+C processing re-enabled (the "ignore Ctrl+C"
+  console flag is inherited), so the installer's own Ctrl+C step also works on it.
 - Server: `--server=<exe>` or env `PE_SERVER_EXE` (`none` = attach to a running server), else
   `<game dir>\server\PartyElephant.Server.exe` (installed), else `dotnet run --project <repo>/src/PartyElephant.Server`.
   `--attach` starts nothing; a server already answering `/health` on :47800 is attached to instead of starting a
@@ -250,10 +254,15 @@ public partial class BumperView : MinigameViewBase
 ### 5.6 Tools and export
 
 - `tools\godot\check.ps1 [-Files Screens\X.cs] [-Warnings]`: private compile check (temp obj/bin).
-- `tools\godot\import.ps1`: C# build + headless asset import (run after adding assets).
+- `tools\godot\import.ps1`: C# build, then headless asset import (run after adding assets). Build C# before
+  `--import` on a clean checkout: without the assembly, Godot prints "Failed to create an autoload, script … is not
+  compiling" for `App.cs`/`GameClient.cs` during the import. That is harmless for an export (the export builds C#
+  itself) but noisy.
 - `tools\godot\run.ps1 -GameArgs "--win --mute --dev --bots 8 --autoplay --shot-dir=C:\tmp\shots" -Timeout 600`:
   builds the server privately (`%TEMP%\pe_godot_server`, passed as `PE_SERVER_EXE`) and the game, runs with a temp
   data folder and `--fresh`, kills after the timeout, checks that the server is gone, summarises the log.
+  `-Without Screens,Ui,Minigames` runs a private snapshot without those `game\src` folders (when someone's work in
+  progress there does not compile).
 - Export: preset "Windows Desktop" → `PartyElephant.exe` + `PartyElephant.pck` + `data_PartyElephant.Game_windows_x86_64\`
   (default path `build/game/`), icon `res://assets/branding/app.ico`:
   `Godot_v4.7.2-stable_mono_win64_console.exe --headless --path game --export-release "Windows Desktop" <abs>\PartyElephant.exe`.

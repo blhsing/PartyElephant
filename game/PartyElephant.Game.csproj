@@ -1,0 +1,20 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <!-- Owner: godot-spine. Godot 4.7.2 .NET project (res:// = this folder). Namespace PartyElephant.Game. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>PartyElephant.Game</RootNamespace>
+    <AssemblyName>PartyElephant.Game</AssemblyName>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <!-- Implicit usings stay off: System.Environment/Godot.Environment, System.IO.FileAccess/Godot.FileAccess and
+         System.Net.Http.HttpClient/Godot.HttpClient would clash with `using Godot;`. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\src\PartyElephant.Core\PartyElephant.Core.csproj" />
+  </ItemGroup>
+</Project>

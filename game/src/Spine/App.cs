@@ -1,0 +1,154 @@
+using System;
+using Godot;
+using PartyElephant.Core;
+
+namespace PartyElephant.Game;
+
+/// <summary>
+/// Autoload <c>/root/App</c>, the first thing that runs: log, single instance, window mode, language, audio,
+/// screenshot hook, host input, test harness, and the server child process (<see cref="Server"/>). Quit through
+/// <see cref="Quit"/> so the server is stopped and the log closed (closing the window does the same).
+/// </summary>
+public partial class App : Node
+{
+    public static App Instance { get; private set; } = null!;
+    public ServerProcess Server { get; } = new();
+    public bool Quitting { get; private set; }
+
+    private bool _displayPrefsApplied, _quitDone;
+
+    public override void _EnterTree()
+    {
+        Instance = this;
+        ProcessMode = ProcessModeEnum.Always;
+        Log.Verbose = Args.Has("verbose");
+        Log.Init(Args.Value("data") is { } d ? System.IO.Path.GetFullPath(d) : null);
+        GetTree().AutoAcceptQuit = false;
+
+        if (!SingleInstance.Acquire())
+        {
+            Log.Warn("boot", "another Party Elephant is already running; quitting");
+            if (!Args.Autoplay) OS.Alert("派對大象已在執行中。\nParty Elephant is already running.", "Party Elephant");
+            Quitting = true;
+            Callable.From(() => GetTree().Quit(3)).CallDeferred();
+            return;
+        }
+
+        DisplayServer.WindowSetTitle("派對大象 Party Elephant");
+        ApplyWindowMode(!Args.Windowed);
+        I18n.Init();
+        AddChild(new AudioService { Name = "Audio" });
+        AddChild(new Screenshot { Name = "Screenshot" });
+        AddChild(new HostInput { Name = "HostInput" });
+        AddChild(new Harness { Name = "Harness" });
+        if (Args.Autoplay) AddChild(new Autoplay { Name = "Autoplay" });
+        WinKeys.Start();
+    }
+
+    public override void _Ready()
+    {
+        if (Quitting) return;
+        // GameClient is the next autoload: it exists after this frame's tree setup.
+        Callable.From(LateInit).CallDeferred();
+        _ = Server.StartAsync();
+    }
+
+    private void LateInit()
+    {
+        var c = GameClient.Instance;
+        c.LinkChanged += l => { if (l == LinkState.Connected) Server.MarkConnected(); };
+        c.SessionChanged += OnSession;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_quitDeadline > 0)
+        {
+            if (Server.HasExited || Log.Now > _quitDeadline) FinishQuit();
+            return;
+        }
+        if (!Quitting && GameClient.Instance is { IsConnected: false }) Server.CheckTimeout();
+    }
+
+    private void OnSession(SessionView s)
+    {
+        I18n.FromSettings(s.Settings);
+        AudioService.Instance?.Apply(s.Settings);
+        if (!_displayPrefsApplied)
+        {
+            _displayPrefsApplied = true;
+            if (!Args.Windowed && s.Settings.Display.TryGetValue("fullscreen", out var fs) && fs == "false") ApplyWindowMode(false);
+        }
+    }
+
+    public override void _Notification(int what)
+    {
+        if (what == NotificationWMCloseRequest) Quit();
+    }
+
+    public bool IsFullscreen => DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen or DisplayServer.WindowMode.ExclusiveFullscreen;
+
+    /// <summary>Borderless fullscreen (default) or a 1600×900 window (<c>--win</c>, F11).</summary>
+    public void ApplyWindowMode(bool fullscreen)
+    {
+        if (fullscreen)
+        {
+            if (!IsFullscreen) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
+            return;
+        }
+        if (IsFullscreen || DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Maximized)
+        {
+            DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
+            var screen = DisplayServer.ScreenGetUsableRect();
+            var size = new Vector2I(Math.Min(1600, screen.Size.X), Math.Min(900, screen.Size.Y));
+            DisplayServer.WindowSetSize(size);
+            DisplayServer.WindowSetPosition(screen.Position + (screen.Size - size) / 2);
+        }
+    }
+
+    /// <summary>F11: toggles and remembers the choice in settings.display["fullscreen"].</summary>
+    public void ToggleFullscreen()
+    {
+        bool full = !IsFullscreen;
+        ApplyWindowMode(full);
+        Log.Info("boot", $"fullscreen={full}");
+        GameClient.Instance?.ChangeSettings(s =>
+        {
+            var d = new System.Collections.Generic.Dictionary<string, string>(s.Display) { ["fullscreen"] = full ? "true" : "false" };
+            return s with { Display = d };
+        });
+    }
+
+    /// <summary>Seconds the game waits for the server's clean exit (hotspot restore) before killing it.</summary>
+    public const double ServerStopSeconds = 12;
+    private double _quitDeadline = -1;
+    private int _exitCode;
+
+    /// <summary>
+    /// Quits without any confirmation (also on WM_CLOSE / window close, which the installer and uninstaller rely
+    /// on): asks the server to shut down cleanly (Ctrl+C on its console, so it restores the user's hotspot settings),
+    /// waits up to <see cref="ServerStopSeconds"/> while the game keeps drawing, kills it if needed, then exits.
+    /// </summary>
+    public void Quit(int code = 0)
+    {
+        if (_quitDone) return;
+        _quitDone = true;
+        Quitting = true;
+        _exitCode = code;
+        Log.Info("boot", "quitting");
+        Screenshot.Instance?.Flush();
+        GameClient.Instance?.Close();   // an open display socket would hold up the server's shutdown
+        if (Server.BeginGracefulStop()) { _quitDeadline = Log.Now + ServerStopSeconds; return; }
+        FinishQuit();
+    }
+
+    private void FinishQuit()
+    {
+        _quitDeadline = -1;
+        Server.Stop();
+        WinKeys.Stop();
+        SingleInstance.Release();
+        Log.Close();
+        GetTree().Quit(_exitCode);
+    }
+}
