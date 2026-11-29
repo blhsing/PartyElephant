@@ -364,8 +364,12 @@ public sealed partial class GameHost
             if (fb is null) continue;
             var tr = Tracker(id);
             var core = fb with { Vibrate = false, Haptic = null, HapticStrength = 1f, Progress = fb.Progress is { } pr ? MathF.Round(pr, 2) : null,
-                Level = fb.Level is { } lv ? MathF.Round(lv * 20f) / 20f : null };   // 0.05 steps: changes ≤ ~20/s
-            if (!Equals(core, tr.Current))
+                Level = fb.Level is { } lv ? MathF.Round(lv * 20f) / 20f : null,   // 0.05 steps: changes ≤ ~20/s
+                Detail = fb.Detail is { } dt ? dt.Select(v => MathF.Round(v * 10f) / 10f).ToArray() : null };
+            // records compare lists by reference: compare Detail by content so an unchanged picture isn't resent
+            bool same = tr.Current is { } cur && Equals(core with { Detail = null }, cur with { Detail = null })
+                && (core.Detail is null ? cur.Detail is null : cur.Detail is not null && core.Detail.SequenceEqual(cur.Detail));
+            if (!same)
             {
                 tr.Current = core;
                 tr.CurrentJson = null;

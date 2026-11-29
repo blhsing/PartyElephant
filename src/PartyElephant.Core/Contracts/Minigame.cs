@@ -56,8 +56,10 @@ public sealed record PhoneFeedback(
     string? Hint = null,        // i18n key of a short hint to show
     string? Haptic = null,      // named haptic this tick (see Haptics); takes precedence over Vibrate
     float HapticStrength = 1f,  // 0..1, scales duration/intensity (e.g. by collision impulse)
-    float? Level = null);       // game-specific live level for phone audio/visuals (sizzle: cook of the face on the
+    float? Level = null,        // game-specific live level for phone audio/visuals (sizzle: cook of the face on the
                                 // pan, 0 raw … 1 done … 2 burnt; null when not applicable)
+    IReadOnlyList<float>? Detail = null);  // game-specific values for the phone's picture (sizzle: cook 0..2 of the
+                                           // cube's faces as seen by the player: [down, up, front, right, back, left])
 
 /// <summary>
 /// Named haptic effects. The phone maps each to a vibration pattern (Android Vibration API) or to the strongest
