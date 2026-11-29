@@ -45,7 +45,7 @@ public sealed partial class GameHost
             catch (Exception ex)
             {
                 _log.LogWarning(ex, "host command failed");
-                client.Send(Json(new { t = "reply", cmd = Str(m, "cmd"), id = IdOf(m), ok = false, error = ex.Message }));
+                client.Send(Json(new { t = "reply", cmd = Str(m, "cmd"), id = IdOf(m), ok = false, error = ErrorKey(ex, "error.unexpected") }));
             }
         });
     }
@@ -319,7 +319,12 @@ public sealed partial class GameHost
         catch (Exception ex)
         {
             _log.LogWarning(ex, "network {Op} failed", op);
-            Post(() => BroadcastDisplays(new { t = "event", name = "networkError", data = new { op, error = ex.Message } }));
+            Post(() => BroadcastDisplays(new { t = "event", name = "networkError", data = new { op, error = ErrorKey(ex) } }));
         }
     }
+
+    /// <summary>Translatable key for the display (the exception text goes to the log only).</summary>
+    private static string ErrorKey(Exception ex, string fallback = "net.err.unexpected") =>
+        (ex as PartyElephant.Net.NetworkOperationException ?? ex.InnerException as PartyElephant.Net.NetworkOperationException)?.ProblemKey
+        ?? (ex is OperationCanceledException ? "net.err.cancelled" : fallback);
 }

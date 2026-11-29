@@ -129,7 +129,7 @@ the mid-game rules}, `whiteElephantStarted` {order}, `weTurn` {playerId, robbed?
 `unwrap` {playerId, giftId}, `steal` {playerId, giftId, fromPlayerId}, `photoRequest` {giftId?, forPlayerId,
 retake?}, `photoAdded` {giftId, retake, photoVersion}, `weJumpWindow` {nextPlayerId, eligible, seconds}, `weJumped`
 {playerId, overPlayerId}, `whiteElephantDone`, `gameFinished` {gameId}, `newGame`,
-`restored`, `networkError` {op, error}.
+`restored`, `networkError` {op, error: i18n key — `NetworkOperationException.ProblemKey` (`net.problem.*`/`net.err.*`), else `net.err.cancelled`/`net.err.unexpected`; details only in the log}. A failed host command replies `error` = such a key (`error.unexpected` for non-network failures).
 
 Display → server: `{t:"host", cmd, id?, …}`:
 | cmd | arguments | notes |
