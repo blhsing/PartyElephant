@@ -48,16 +48,13 @@ export function playerById(id) { return ((S.st && S.st.players) || []).find((p) 
 export const isMe = (id) => id != null && id === S.playerId;
 export const inMinigame = () => MG_PHASES.includes(S.phase);
 /**
- * Slot number (1-based) used for the player's colour and marker. During a minigame it is the participant index in
- * join order (what the TV uses for pans, gliders and balls); otherwise the index among all registered players.
+ * Slot number (1-based) for a player's colour, marker shape and number: the server's stable `slot` (0..35) + 1, the
+ * same seat the TV uses, kept through quits and late joins. Falls back to join order for a server without `slot`.
  */
 export function slotOf(id) {
-  let list = players();
-  if (inMinigame() || S.phase === 'roundResults') {
-    const part = list.filter((p) => p.playing);
-    if (part.some((p) => p.id === id)) list = part;
-  }
-  const i = list.findIndex((p) => p.id === id);
+  const p = playerById(id) || (isMe(id) ? S.you : null);
+  if (p && Number.isInteger(p.slot) && p.slot >= 0) return p.slot + 1;
+  const i = players().findIndex((x) => x.id === id);
   return i < 0 ? 1 : i + 1;
 }
 export function ranking() {

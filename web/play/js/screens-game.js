@@ -119,8 +119,8 @@ function rosette(rank, size = '') {
 }
 /** Ranking list. deltaOf(player) → points gained this round (number) or null. */
 export function rankList(deltaOf) {
-  return h('ol.rank', ranking().map((p, i) => h('li.rk' + (isMe(p.id) ? '.me' : '') + (p.left ? '.left' : ''), { style: { '--i': String(Math.min(i, 14)) } },
-    rosette(p.rank), avatarTile(p.avatarId, 38), h('span.rk-name', h('b.name', p.name), p.left && h('em', t('common.left')), p.late && !p.left && h('em', t('common.late'))),
+  return h('ol.rank', ranking().map((p, i) => h('li.rk' + (isMe(p.id) ? '.me' : '') + (p.left ? '.left' : ''), { style: { '--i': String(Math.min(i, 14)), '--c': slotInfo(slotOf(p.id)).color } },
+    rosette(p.rank), h('span.rost-av', avatarTile(p.avatarId, 38), slotMarker(slotOf(p.id), 20)), h('span.rk-name', h('b.name', p.name), p.left && h('em', t('common.left')), p.late && !p.left && h('em', t('common.late'))),
     deltaOf && deltaOf(p) != null && h('span.rk-delta', '+' + deltaOf(p)), h('span.rk-pts', String(p.points || 0)))));
 }
 function roundLabel() { return S.st && S.st.rounds ? t('common.round', { n: S.st.round || 1, of: S.st.rounds }) : ''; }

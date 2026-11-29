@@ -1,12 +1,19 @@
 // Party Elephant phone page: white elephant — your turn, jump-in countdown, gallery, steal picker, photo capture.
 import { h, t, getLang, clamp } from './base.js';
-import { btn, icon, avatarTile, sheet, toast, toyTitle, garland, pao } from './widgets.js';
-import { S, send, changed, playerById, isMe, setBusy } from './store.js';
+import { btn, icon, avatarTile, slotMarker, slotInfo, sheet, toast, toyTitle, garland, pao } from './widgets.js';
+import { S, send, changed, playerById, isMe, setBusy, slotOf } from './store.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 import { photoThumb, openViewer, openCapture, closeCapture, isCapturing } from './photos.js';
 
 const nameOf = (id) => { const p = playerById(id); return p ? p.name : '?'; };
-const avOf = (id, size = 40) => { const p = playerById(id); return avatarTile(p ? p.avatarId : null, size); };
+// avatar tile ringed in the player's slot colour, with the slot marker on larger tiles (same seat as on the TV)
+const avOf = (id, size = 40) => {
+  const p = playerById(id);
+  const tile = avatarTile(p ? p.avatarId : null, size);
+  if (!p) return tile;
+  const n = slotOf(id);
+  return h('span.slot-av', { style: { '--c': slotInfo(n).color } }, tile, size >= 40 && slotMarker(n, size >= 56 ? 24 : 20));
+};
 const who = (id, size = 40) => h('span.who', avOf(id, size), h('b.name', nameOf(id)));
 
 function takePhoto(textKey) {
