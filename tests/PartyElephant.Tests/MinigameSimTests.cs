@@ -316,6 +316,34 @@ public class MinigameSimTests
     }
 
     [Fact]
+    public void Sizzle_level_is_cook_of_the_face_on_the_pan()
+    {
+        var h = new Harness("sizzle", 4, 6, practice: false);
+        int idle = h.Players[3].PlayerId;
+        h.Idle.Add(idle);                           // never flips: its face burns
+        var states = new HashSet<string>();
+        h.RunToEnd(MaxTicks, _ =>
+        {
+            foreach (var p in h.Players)
+            {
+                var fb = h.Game.PhoneFeedback(p.PlayerId);
+                states.Add(fb.State!);
+                if (fb.State is "cooking" or "flipNow")
+                {
+                    Assert.NotNull(fb.Level);
+                    Assert.InRange(fb.Level!.Value, 0f, 2f);
+                    if (fb.State == "flipNow") Assert.True(fb.Level >= 1f);
+                    else Assert.True(fb.Level <= 1f);   // 0.997 rounds to 1.00
+                }
+                else Assert.Null(fb.Level);         // air, lost, done
+            }
+        });
+        Assert.Equal(2f, h.Game.PhoneFeedback(idle).Level);
+        Assert.Contains("air", states);
+        Assert.Null(h.Game.PhoneFeedback(-1).Level);
+    }
+
+    [Fact]
     public void Ranking_ties_share_place()
     {
         var players = MakePlayers(5);

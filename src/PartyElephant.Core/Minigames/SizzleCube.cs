@@ -283,7 +283,8 @@ public sealed class SizzleCube : SimBase
         };
         string hint = TickNo - p.HintTick < 90 && p.LastHint != null ? p.LastHint
             : state == "flipNow" ? "mg.sizzle.hintFlip" : state == "done" ? "mg.sizzle.hintDone" : "mg.sizzle.hintWait";
-        return Feedback(i, state, R2(prog / 6), null, hint);
+        float? level = p.St == St.Cook ? R2(MathF.Min(2f, p.Cook[p.Down] / p.Need[p.Down])) : null;   // 0 raw, 1 done, 2 burnt
+        return Feedback(i, state, R2(prog / 6), null, hint) with { Level = level };
     }
 
     public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
