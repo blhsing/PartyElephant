@@ -113,6 +113,15 @@
   "wait.text": "你會從下一個小遊戲開始加入！",
   "wait.now": "現在：{game}（{round}）",
 
+  "join.botHas": "機器人正在用，你可以直接選走",
+  "bot.label": "機器人",
+  "bot.skill.easy": "簡單",
+  "bot.skill.normal": "普通",
+  "bot.skill.hard": "困難",
+  "bot.skill.expert": "專家",
+  "wait.demoTitle": "展示進行中",
+  "wait.demoText": "現在是機器人在示範，下一關開始前你就會加入！",
+
   "settings.title": "設定",
   "settings.language": "語言",
   "settings.sfx": "音效",

@@ -57,6 +57,18 @@ export function slotOf(id) {
   const i = players().findIndex((x) => x.id === id);
   return i < 0 ? 1 : i + 1;
 }
+/** Avatar ids a human may not pick: held by another HUMAN. A bot's avatar is free — the bot moves to another one. */
+export function avatarTaken(id) {
+  if (!id || (S.you && S.you.avatarId === id)) return false;
+  const owner = ((S.st && S.st.players) || []).find((p) => p.avatarId === id && p.id !== S.playerId);
+  if (owner) return !owner.isBot;
+  return (S.taken || []).includes(id) && !!S.st; // listed but owner unknown yet: treat as taken once we have a roster
+}
+/** Demo mode as a phone sees it: a game is running and every other player is a bot. */
+export function demoRunning() {
+  const others = players().filter((p) => p.id !== S.playerId && !p.left);
+  return S.phase !== 'lobby' && others.length > 0 && others.every((p) => p.isBot);
+}
 export function ranking() {
   return players().slice().sort((a, b) => (a.rank || 999) - (b.rank || 999) || a.joinSeq - b.joinSeq);
 }

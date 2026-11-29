@@ -113,6 +113,15 @@
   "wait.text": "You will join from the next minigame!",
   "wait.now": "Now playing: {game} ({round})",
 
+  "join.botHas": "A bot has this one. You can take it",
+  "bot.label": "Bot",
+  "bot.skill.easy": "Easy",
+  "bot.skill.normal": "Normal",
+  "bot.skill.hard": "Hard",
+  "bot.skill.expert": "Expert",
+  "wait.demoTitle": "Demo running",
+  "wait.demoText": "The bots are showing how it goes. You will join at the next round break!",
+
   "settings.title": "Settings",
   "settings.language": "Language",
   "settings.sfx": "Sound effects",

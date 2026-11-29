@@ -1,7 +1,7 @@
 // Party Elephant phone page: join / edit identity, "That's me" reclaim, sign-in popup hand-off, status screens.
 import { h, t, env, prefs, savePrefs, nameKey, cleanName, getLang, PUBLIC_URL } from './base.js';
 import { btn, icon, avatarTile, avatars, avatarName, sheet, toast, toyTitle, garland, pao, tag, slotMarker } from './widgets.js';
-import { S, send, changed, players, slotOf } from './store.js';
+import { S, send, changed, players, slotOf, avatarTaken } from './store.js';
 import { play } from './fx.js';
 
 // ---------------------------------------------------------------- sign-in popup → real browser
@@ -142,7 +142,8 @@ export function joinScreen() {
     lastSig = sig;
     const list = avatars().filter((a) => (sex === 'all' || a.sex === sex) && (style === 'all' || a.style === style));
     grid.replaceChildren(...list.map((a) => {
-      const isTaken = taken.has(a.id) && a.id !== mine;
+      const isTaken = avatarTaken(a.id);
+      const botHeld = !isTaken && a.id !== mine && !!(ownerOf(a.id) || {}).isBot; // free to pick: the bot moves over
       const owner = isTaken ? ownerOf(a.id) : null;
       const cell = h('button.av-cell.' + a.style + (a.id === avatarId ? '.sel' : '') + (isTaken ? '.taken' : ''), {
         type: 'button', 'aria-pressed': a.id === avatarId ? 'true' : 'false', 'aria-label': (getLang() === 'zh-TW' ? a.nameZh : a.nameEn),
@@ -154,13 +155,13 @@ export function joinScreen() {
           renderGrid(true); refreshBar();
         },
       }, avatarTile(a.id, 0), h('span.av-name', isTaken ? (owner ? owner.name : t('join.taken')) : (getLang() === 'zh-TW' ? a.nameZh : a.nameEn)),
-        a.id === avatarId && h('i.av-check', icon('check')), isTaken && h('i.av-lock', icon('lock')));
+        a.id === avatarId && h('i.av-check', icon('check')), isTaken && h('i.av-lock', icon('lock')), botHeld && a.id !== avatarId && h('i.av-bot', { title: t('join.botHas') }, icon('bot')));
       return cell;
     }));
     if (!list.length) grid.append(h('p.none', t('join.noAvatars')));
   }
   function refreshBar() {
-    const ok = nameState() === 'ok' && !!avatarId && !(S.taken || []).includes(avatarId) || (editing && nameState() === 'ok' && !!avatarId);
+    const ok = nameState() === 'ok' && !!avatarId && !avatarTaken(avatarId) || (editing && nameState() === 'ok' && !!avatarId);
     go.setDisabled(!ok || joining);
     preview.replaceChildren(avatarTile(avatarId, 52), h('div.bar-name', h('b.name', cleanName(name) || t('join.namePh')), h('span', avatarId ? avatarName(avatarId) : t('join.pickAvatar'))));
   }
@@ -206,10 +207,10 @@ export function joinScreen() {
     el,
     update() {
       if (S.nameError || S.avatarError) joining = false;
-      if (S.avatarError && !editing) { toast(t('join.avatarTaken')); S.avatarError = false; if ((S.taken || []).includes(avatarId)) avatarId = null; }
+      if (S.avatarError && !editing) { toast(t('join.avatarTaken')); S.avatarError = false; if (avatarTaken(avatarId)) avatarId = null; }
       if (editing && S.you && document.activeElement !== input && !S.nameError && cleanName(name) !== S.you.name && sentName === S.you.name) { name = S.you.name; input.value = name; }
       if (editing && S.you) avatarId = S.you.avatarId || avatarId;
-      if (!editing && avatarId && (S.taken || []).includes(avatarId) && !(S.you && S.you.avatarId === avatarId)) avatarId = null;
+      if (!editing && avatarId && avatarTaken(avatarId)) avatarId = null;
       refreshName(); renderGrid(false); refreshBar(); refreshClaim();
     },
   };

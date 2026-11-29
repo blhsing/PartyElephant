@@ -1,8 +1,8 @@
 // Party Elephant phone page: header, settings, lobby, waiting, controller (practice / countdown / playing),
 // round results, podium, finished, internet-provider flow.
-import { h, t, env, prefs, savePrefs, getLang, setLang, clamp } from './base.js';
+import { h, t, has, env, prefs, savePrefs, getLang, setLang, clamp } from './base.js';
 import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
-import { S, send, changed, players, playerById, slotOf, ranking, isMe, setBusy } from './store.js';
+import { S, send, changed, players, playerById, slotOf, ranking, isMe, setBusy, demoRunning } from './store.js';
 import { play, vibrate, applyVolumes, audioInfo, confetti, flash } from './fx.js';
 import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './sensors.js';
 import { createController, needsMotion } from './controllers.js';
@@ -107,11 +107,17 @@ export function openSettings() {
 }
 
 // ---------------------------------------------------------------- shared pieces
+/** Tiny robot corner badge for bot players (lists, podium, gallery). */
+export const botMark = (p) => (p && p.isBot ? h('i.botmark', { title: 'Bot' }, icon('bot')) : null);
+function botLabel(p) {
+  const k = 'bot.skill.' + String(p.botSkill || '').toLowerCase();
+  return h('em.bot', icon('bot'), p.botSkill && has(k) ? t('bot.label') + ' · ' + t(k) : t('bot.label'));
+}
 function rosterChip(p) {
   const n = slotOf(p.id);
   return h('div.rost' + (isMe(p.id) ? '.me' : '') + (!p.connected ? '.away' : '') + (p.left ? '.left' : ''), { style: { '--c': slotInfo(n).color } },
-    h('span.rost-av', avatarTile(p.avatarId, 46), slotMarker(n, 24)),
-    h('span.rost-name', h('b.name', p.name), isMe(p.id) ? h('em', t('common.you')) : p.isBot ? h('em.bot', 'BOT') : !p.connected ? h('em.off', t('common.away')) : p.isProvider ? h('em.net', t('common.provider')) : null));
+    h('span.rost-av', avatarTile(p.avatarId, 46), slotMarker(n, 24), botMark(p)),
+    h('span.rost-name', h('b.name', p.name), isMe(p.id) ? h('em', t('common.you')) : p.isBot ? botLabel(p) : !p.connected ? h('em.off', t('common.away')) : p.isProvider ? h('em.net', t('common.provider')) : null));
 }
 function rosette(rank, size = '') {
   const cls = rank === 1 ? 'gold' : rank === 2 ? 'silver' : rank === 3 ? 'bronze' : 'plain';
@@ -120,7 +126,7 @@ function rosette(rank, size = '') {
 /** Ranking list. deltaOf(player) → points gained this round (number) or null. */
 export function rankList(deltaOf) {
   return h('ol.rank', ranking().map((p, i) => h('li.rk' + (isMe(p.id) ? '.me' : '') + (p.left ? '.left' : ''), { style: { '--i': String(Math.min(i, 14)), '--c': slotInfo(slotOf(p.id)).color } },
-    rosette(p.rank), h('span.rost-av', avatarTile(p.avatarId, 38), slotMarker(slotOf(p.id), 20)), h('span.rk-name', h('b.name', p.name), p.left && h('em', t('common.left')), p.late && !p.left && h('em', t('common.late'))),
+    rosette(p.rank), h('span.rost-av', avatarTile(p.avatarId, 38), slotMarker(slotOf(p.id), 20), botMark(p)), h('span.rk-name', h('b.name', p.name), p.left && h('em', t('common.left')), p.late && !p.left && h('em', t('common.late'))),
     deltaOf && deltaOf(p) != null && h('span.rk-delta', '+' + deltaOf(p)), h('span.rk-pts', String(p.points || 0)))));
 }
 function roundLabel() { return S.st && S.st.rounds ? t('common.round', { n: S.st.round || 1, of: S.st.rounds }) : ''; }
@@ -159,11 +165,13 @@ export function lobbyScreen() {
 export function waitScreen() {
   const now = h('p.sub');
   const list = h('div');
+  const tab = h('div.tab.ice');
+  const lead = h('p.lead');
   const editBtn = btn({ label: t('lobby.edit'), icon: 'pencil', kind: 'cream', onclick: () => { S.editing = true; changed(); } });
   let sig = '';
   const el = h('div.screen.wait', garland(),
     h('div.scroll',
-      h('section.giftbox.card.waitcard', h('div.tab.ice', t('wait.title')), pao('bob'), h('div', h('p.lead', t('wait.text')), now)),
+      h('section.giftbox.card.waitcard', tab, pao('bob'), h('div', lead, now)),
       h('div.sec-head', h('h3', t('common.ranking'))),
       list, h('div.bar-space')),
     h('div.bottombar', editBtn));
@@ -171,9 +179,12 @@ export function waitScreen() {
     el,
     update() {
       const mg = S.st && S.st.minigame;
-      const s = sigOf(ranking().map((p) => [p.id, p.points, p.rank, p.left, p.name, p.avatarId]), mg && mg.id, S.st && S.st.round, S.canEdit);
+      const s = sigOf(ranking().map((p) => [p.id, p.points, p.rank, p.left, p.name, p.avatarId]), mg && mg.id, S.st && S.st.round, S.canEdit, demoRunning(), S.phase);
       if (s === sig) return;
       sig = s;
+      const demo = demoRunning(); // every other player is a bot: the game is playing itself
+      tab.textContent = t(demo ? 'wait.demoTitle' : 'wait.title');
+      lead.textContent = t(demo ? 'wait.demoText' : 'wait.text');
       now.replaceChildren(icon('tv'), mg ? t('wait.now', { game: mgName(mg), round: roundLabel() }) : t('lobby.watchTv'));
       list.replaceChildren(rankList());
       editBtn.parentElement.hidden = !S.canEdit;
@@ -379,7 +390,7 @@ function podiumBlock(r, top) {
     if (!p) { el.append(h('div.pod.empty')); return; }
     el.append(h('div.pod.p' + (i + 1) + (isMe(p.id) ? '.me' : ''),
       i === 0 && h('span.crown', icon('crown')),
-      avatarFull(p.avatarId), tag(h('b.name', p.name)), h('div.step', h('b', String(i + 1)), h('span', t('common.points', { n: p.points || 0 })))));
+      avatarFull(p.avatarId), tag([p.isBot && icon('bot', 'tagbot'), h('b.name', p.name)]), h('div.step', h('b', String(i + 1)), h('span', t('common.points', { n: p.points || 0 })))));
   });
   void r;
   return el;

@@ -270,7 +270,13 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .rost-name { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; padding-left: 4px; }
 .rost-name b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 16.5px; }
 .rost-name em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--caramel); }
-.rost-name em.off { color: var(--berry); } .rost-name em.bot { color: var(--ice-d); } .rost-name em.net { color: var(--pine-d); }
+.rost-name em.off { color: var(--berry); } .rost-name em.bot { color: var(--ice-d); display: inline-flex; align-items: center; gap: 3px; }
+.rost-name em.bot .ic { width: 14px; height: 14px; }
+.botmark { position: absolute; left: -7px; top: -7px; z-index: 1; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); display: grid; place-items: center; }
+.botmark .ic { width: 15px; height: 15px; }
+.av-bot { position: absolute; top: 5px; left: 5px; width: 24px; height: 24px; border-radius: 50%; background: rgba(255, 255, 255, .92); border: 2px solid var(--ink); display: grid; place-items: center; }
+.av-bot .ic { width: 16px; height: 16px; }
+.tagbot { width: 16px; height: 16px; } .rost-name em.net { color: var(--pine-d); }
 .rank { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
 .rk { display: flex; align-items: center; gap: 9px; padding: 5px 12px 5px 6px; background: #fff; border: 2.5px solid var(--ink); border-radius: 15px; animation: slide-in 300ms var(--pop) both; animation-delay: calc(var(--i, 0) * 35ms); }
 @keyframes slide-in { from { opacity: 0; transform: translateX(-24px); } }
