@@ -14,6 +14,7 @@ using PartyElephant.Server.Contracts;
 using PartyElephant.Server.Transport;
 using SIPSorcery.Net;
 
+if (args.Length > 0 && args[0] == "candidates") return await CandidateTests.RunAsync();
 var mode = args.Length > 0 ? args[0] : "selftest";
 string Arg(string name, string? def = null) { var i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : def ?? throw new ArgumentException(name + " required"); }
 var cloud = Arg("--cloud", "https://test-officialwebsite.azurewebsites.net/PartyElephant").TrimEnd('/');
@@ -134,10 +135,17 @@ try
 {
     var p = await PhoneSocket.ConnectAsync($"{wsBase}/api/play?room={room}");
     var ready = await p.NextAsync(TimeSpan.FromSeconds(10));
+    // --phone-bind IP: the "phone" uses only that local address (e.g. the upstream Wi-Fi address, as a provider
+    // phone on its own hotspot would). --hide-host: like Chrome/Safari, the phone never reveals its host addresses
+    // (they become unresolvable *.local names), so the laptop must learn it peer-reflexively from its checks.
+    var phoneBind = Array.IndexOf(args, "--phone-bind") is var bi and >= 0 ? System.Net.IPAddress.Parse(args[bi + 1]) : null;
+    var hideHost = args.Contains("--hide-host");
+    string Mdns(string cand) => System.Text.RegularExpressions.Regex.Replace(cand, @"^((?:a=)?(?:candidate:)?\S+ \d+ \S+ \d+ )(\S+)( \d+ typ host)", m => m.Groups[1].Value + Guid.NewGuid() + ".local" + m.Groups[3].Value);
     var pc = new RTCPeerConnection(new RTCConfiguration
     {
         iceServers = args.Contains("--nostun") ? [] : [new RTCIceServer { urls = "stun:stun.l.google.com:19302" }],
-        X_ICEIncludeAllInterfaceAddresses = true,
+        X_ICEIncludeAllInterfaceAddresses = phoneBind is null,
+        X_BindAddress = phoneBind,
     });
     var pcId = "h" + Random.Shared.Next(100000, 999999);
     var msgDc = await pc.createDataChannel("msg", new RTCDataChannelInit { ordered = true });
@@ -154,11 +162,16 @@ try
     {
         if (c is null) return;
         Interlocked.Increment(ref candidatesSent);
-        _ = p.SendAsync(new { t = "sig", s = new { type = "cand", pc = pcId, candidate = c.candidate, sdpMid = c.sdpMid, sdpMLineIndex = c.sdpMLineIndex } });
+        var cs = hideHost && c.type == RTCIceCandidateType.host ? Mdns(c.candidate) : c.candidate;
+        _ = p.SendAsync(new { t = "sig", s = new { type = "cand", pc = pcId, candidate = cs, sdpMid = c.sdpMid, sdpMLineIndex = c.sdpMLineIndex } });
     };
     var offer = pc.createOffer(null);
     await pc.setLocalDescription(offer);
-    await p.SendAsync(new { t = "sig", s = new { type = "offer", pc = pcId, sdp = offer.sdp } });
+    var offerSdp = hideHost
+        ? string.Join("\r\n", offer.sdp.Split('\n').Select(l => l.TrimEnd('\r')).Select(l => l.StartsWith("a=candidate:") && l.Contains(" typ host") ? Mdns(l) : l))
+        : offer.sdp;
+    if (verbose) Console.WriteLine("phone offer candidates:\n" + string.Join("\n", offerSdp.Split('\n').Where(l => l.StartsWith("a=candidate"))));
+    await p.SendAsync(new { t = "sig", s = new { type = "offer", pc = pcId, sdp = offerSdp } });
     var answered = false; var remoteCands = 0;
     var sw0 = Stopwatch.StartNew();
     _ = Task.Run(async () =>

@@ -298,8 +298,11 @@ conn.close();  // stop for good (e.g. after the player quits); conn.reconnect() 
 - Automatic behaviour: reconnects the Azure socket with backoff (0.2 s, then 0.5 s → 10 s; 3 s → 15 s while there
   is no host), retries now when the page becomes visible again or the browser goes back online, keeps a 25 s
   ping on the Azure socket and a 3 s keepalive on the data channel (no answer for 8 s → back to relay), retries the
-  direct path after a failure (5 s, 10 s, 20 s … 60 s). Phones without `RTCPeerConnection` (some captive-portal
-  mini-browsers) stay on the relay.
+  direct path after a failure forever (3 s, 6 s, 12 s, 24 s, then every 30 s), and at once on a network change
+  (`online`, Network Information `change` on Android, or a new Azure socket). There is no "not on the game Wi-Fi ⇒
+  relay only" rule: the internet-provider phone, on mobile data with its own hotspot / USB tether serving the
+  laptop, keeps trying and normally gets a direct channel over that link (PLAN §6). Phones without
+  `RTCPeerConnection` (some captive-portal mini-browsers) stay on the relay.
 - Local development: the dev server (`--dev`, port 47801) maps `/api/play` with these same envelopes
   (`MapPhoneDevEndpoint`, room ignored), so a page served from `http://localhost:47801/` uses relay and direct
   exactly as on Azure. Diagnostics page: `…/PartyElephant/js/net/test.html?room=CODE` (state, RTT, echo and
@@ -335,10 +338,20 @@ The phone offers; the laptop (SIPSorcery) answers. `pc` is a phone-chosen id (�
 
 Data channels, both created by the phone before the offer: `msg` (`ordered: true`, reliable) for every §2 message,
 and `in` (`ordered: false, maxRetransmits: 0`) for `sendInput` and the server's `SendUnreliable`. Both carry one
-JSON object per text message. The laptop prefers its host candidates on the hotspot subnet (`192.168.137.0/24`,
-top ICE priority) and also gathers STUN (server-reflexive) candidates so it works when the phone is on another
-network; it drops loopback, link-local and `198.18.0.0/15` (VPN/remote-access tunnel adapters) candidates.
-WebRTC uses UDP ports 47810–47909 on the laptop (one per phone), which the firewall must allow inbound.
+JSON object per text message.
+
+Laptop candidates (`CandidatePolicy`): host candidates on **every interface that is up**, re-read after every
+address change (SIPSorcery's own process-wide address cache is cleared then), ordered game hotspot
+(`192.168.137.0/24`) first, then the upstream link (interfaces with a default gateway, or
+`WebRtcPhoneTransport.UpstreamAddress`: the provider phone's Wi-Fi hotspot, e.g. Android 192.168.43.x, iPhone
+172.20.10.x, or a USB/Bluetooth tether), then other addresses; plus STUN (server-reflexive) candidates. Dropped:
+loopback, link-local, `198.18.0.0/15`, and adapters that are loopback/tunnel/virtual by type or name (Hyper-V,
+vEthernet, WSL, Docker, VPNs, tun2socks/DeskFerry …; the hotspot's Wi-Fi Direct virtual adapter is kept).
+Interfaces are judged by name and type, not subnet, because the iPhone hotspot range overlaps Hyper-V's.
+Phone candidates: browsers usually hide host addresses behind `*.local` names; the laptop keeps them (SIPSorcery
+tries mDNS) and in any case learns the phone peer-reflexively from the phone's connectivity checks to the laptop's
+host candidate. WebRTC uses UDP ports 47810–47909 on the laptop (one per phone); the network module's firewall
+rule allows them inbound from `LocalSubnet` (game hotspot and upstream link) for the server exe.
 
 ### 5.4 Transport control messages
 

@@ -75,7 +75,8 @@ class Connection {
     this._pendingInput = null;
     this._pendingInputTimer = null;
     this._onVisible = () => { if (document.visibilityState === 'visible') this._nudge(); };
-    this._onOnline = () => this._nudge();
+    this._onOnline = () => this._netChanged();
+    this._onNetChange = () => this._netChanged();
   }
 
   // ------------------------------------------------------------------ public API
@@ -142,6 +143,21 @@ class Connection {
     const f = on ? 'addEventListener' : 'removeEventListener';
     document[f]('visibilitychange', this._onVisible);
     window[f]('online', this._onOnline);
+    // Network Information API (Android Chrome): Wi-Fi ⇄ mobile data switches, e.g. the internet-provider phone
+    // leaving the game Wi-Fi. Not available on iPhone; there the Azure socket reconnect does the same job.
+    if (navigator.connection && navigator.connection[f]) navigator.connection[f]('change', this._onNetChange);
+  }
+
+  /** The phone changed networks. There is no "not on the game Wi-Fi ⇒ relay only" rule: the provider phone reaches
+   *  the laptop directly over its own hotspot / USB tether (the laptop is a client there), so try direct again at
+   *  once with fresh candidates. An open channel is left alone; its keepalive notices if it died. */
+  _netChanged() {
+    if (this._stopped) return;
+    this._rtcAttempt = 0;
+    if (this.active === 'direct') return;
+    if (this._rtc && !this._rtc.open) this._closeRtc(true); // candidates from the old network
+    clearTimeout(this._rtcTimer);
+    this._nudge(true);
   }
 
   /** The page came back / the network returned: retry now instead of waiting for the backoff. */
@@ -304,6 +320,7 @@ class Connection {
         if (Array.isArray(m.ice) && m.ice.length) this._ice = this.options.iceServers || m.ice;
         this._wsReady = true;
         this._wsAttempt = 0;
+        if (this.active !== 'direct') this._rtcAttempt = 0; // a new socket often means a new network: retry soon
         if (this.active !== 'direct') this._attachRelay();
         if (!this._rtc && this.active !== 'direct' && this.directEnabled && !this._rtcDisabled) this._startDirect();
         break;
@@ -436,9 +453,10 @@ class Connection {
     this._closeRtc(true);
     this._pathDown('direct');
     if (this._stopped || this._rtcDisabled || !this.directEnabled) return;
-    // Retry later: 5 s, 10 s, 20 s … 60 s (a channel that worked retries sooner).
+    // Retry forever, whatever network the phone is on: 3 s, 6 s, 12 s, 24 s, then every 30 s (a channel that
+    // worked retries sooner). The laptop may need ~10–30 s to move onto the provider phone's hotspot.
     const n = wasOpen ? 0 : this._rtcAttempt++;
-    const delay = Math.min(60000, 5000 * Math.pow(2, n)) * (0.8 + Math.random() * 0.4);
+    const delay = Math.min(30000, 3000 * Math.pow(2, n)) * (0.8 + Math.random() * 0.4);
     clearTimeout(this._rtcTimer);
     this._rtcTimer = setTimeout(() => { if (!this._rtc && this._wsReady) this._startDirect(); }, delay);
   }

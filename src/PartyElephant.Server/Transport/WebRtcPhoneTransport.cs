@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -27,6 +28,10 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
     private readonly List<(IPAddress Net, int Bits)?> _excluded;
     private readonly PortRange? _ports;
     private long _counter;
+    private volatile CandidatePolicy? _policy;
+    private long _policyAt;          // Environment.TickCount64 of the last snapshot
+    private volatile bool _policyDirty = true;
+    private volatile IPAddress? _upstreamAddress;
 
     public WebRtcPhoneTransport(SinkAccessor sink, PhoneTransportOptions opt, ILogger<WebRtcPhoneTransport> log)
     {
@@ -36,6 +41,37 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
         _preferred = ParseSubnet(opt.PreferredSubnet);
         _excluded = opt.ExcludedSubnets.Select(ParseSubnet).Where(x => x is not null).ToList();
         if (opt.UdpPortMin > 0 && opt.UdpPortMax >= opt.UdpPortMin) _ports = new PortRange(opt.UdpPortMin, opt.UdpPortMax, true, null);
+        NetworkChange.NetworkAddressChanged += OnAddressChanged;
+    }
+
+    /// <summary>The laptop's address on its upstream link (provider phone's hotspot / tether), e.g. from
+    /// NetworkStatus.UpstreamAddress. Optional: interfaces with an IPv4 default gateway count as upstream anyway.
+    /// Its host candidate gets the second-highest priority (after the game hotspot).</summary>
+    public string? UpstreamAddress
+    {
+        get => _upstreamAddress?.ToString();
+        set { _upstreamAddress = IPAddress.TryParse(value, out var a) ? a : null; _policyDirty = true; }
+    }
+
+    private void OnAddressChanged(object? sender, EventArgs e) => _policyDirty = true;
+
+    /// <summary>Current interface policy; re-read after any address change (and at most every 10 s otherwise),
+    /// clearing SIPSorcery's own address cache at the same time so new interfaces become candidates.</summary>
+    internal CandidatePolicy CurrentPolicy()
+    {
+        var p = _policy;
+        if (p is not null && !_policyDirty && Environment.TickCount64 - Interlocked.Read(ref _policyAt) < 10_000) return p;
+        _policyDirty = false;
+        p = new CandidatePolicy(CandidatePolicy.Snapshot(), _opt.ExcludedInterfacePatterns ?? CandidatePolicy.DefaultVirtualPatterns,
+            a => _excluded.Any(x => InSubnet(a, x)), a => InSubnet(a, _preferred), _upstreamAddress);
+        if (!CandidatePolicy.ResetLibraryAddressCache()) _log.LogDebug("SIPSorcery address cache not found; new interfaces need a restart");
+        var old = _policy;
+        _policy = p;
+        Interlocked.Exchange(ref _policyAt, Environment.TickCount64);
+        if (old is null || !old.Usable.SetEquals(p.Usable))
+            _log.LogInformation("webrtc host candidates: {Usable} (upstream {Upstream})",
+                string.Join(", ", p.Usable), p.Upstream.Count == 0 ? "none" : string.Join(", ", p.Upstream));
+        return p;
     }
 
     public string Kind => "webrtc";
@@ -113,10 +149,13 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
             if (_byPc.TryRemove(key, out var previous)) previous.Teardown("replaced by a new offer");
             if (_byPc.Count >= _opt.MaxWebRtcSessions) { SendSig(peer, new { type = "unavailable", pc = pcId, reason = "full" }); return; }
 
+            CurrentPolicy(); // refreshes SIPSorcery's address list before it gathers host candidates
             var config = new RTCConfiguration
             {
                 iceServers = _opt.IceServers.Select(u => new RTCIceServer { urls = u }).ToList(),
-                X_ICEIncludeAllInterfaceAddresses = true, // the hotspot is never the default-route interface
+                // Every interface: the game hotspot is never the default-route interface, and the provider phone
+                // reaches the laptop over the upstream link (its own hotspot / tether). AdjustCandidate filters.
+                X_ICEIncludeAllInterfaceAddresses = true,
             };
             var pc = new RTCPeerConnection(config, 0, _ports, false);
             var connId = Prefix + Interlocked.Increment(ref _counter).ToString("x") + "-" + pcId[..Math.Min(8, pcId.Length)];
@@ -153,9 +192,12 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
     [GeneratedRegex(@"^(a=)?(?:candidate:)?(\S+) (\d+) (\S+) (\d+) (\S+) (\d+) typ (\S+)(.*)$")]
     private static partial Regex CandidateLine();
 
-    /// <summary>Normalizes to "candidate:…", raises hotspot host candidates to the top priority and drops loopback,
-    /// link-local and excluded (tunnel) ones. Null = drop.</summary>
-    internal string? AdjustCandidate(string line)
+    /// <summary>For the laptop's own candidates: normalizes to "candidate:…", drops loopback, link-local, excluded
+    /// subnets and addresses of virtual/tunnel adapters (<see cref="CandidatePolicy"/>), and orders host candidates:
+    /// game hotspot first, then the upstream link (provider phone), other IPv4, IPv6. Null = drop.</summary>
+    internal string? AdjustCandidate(string line) => AdjustCandidate(line, CurrentPolicy());
+
+    internal string? AdjustCandidate(string line, CandidatePolicy policy)
     {
         var m = CandidateLine().Match(line);
         if (!m.Success) return null;
@@ -164,10 +206,14 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
         if (IPAddress.TryParse(m.Groups[6].Value, out var ip)) // else an mDNS name: keep as is
         {
             if (IsUnusable(ip)) return null;
-            if (m.Groups[8].Value == "host")
+            var type = m.Groups[8].Value;
+            if (type == "host" && !policy.IsUsable(ip)) return null; // virtual / tunnel adapter
+            if (type == "host")
             {
                 var component = int.Parse(m.Groups[3].Value);
-                var localPref = InSubnet(ip, _preferred) ? 65535 : ip.AddressFamily == AddressFamily.InterNetwork ? 40000 : 30000;
+                var localPref = InSubnet(ip, _preferred) ? 65535
+                    : policy.IsUpstream(ip) ? 60000
+                    : ip.AddressFamily == AddressFamily.InterNetwork ? 40000 : 30000;
                 priority = ((126L << 24) | ((long)localPref << 8) | (long)(256 - component)).ToString();
             }
         }
@@ -221,6 +267,7 @@ public sealed partial class WebRtcPhoneTransport : IPhoneTransport, IDisposable
 
     public void Dispose()
     {
+        NetworkChange.NetworkAddressChanged -= OnAddressChanged;
         foreach (var s in _byPc.Values) s.Teardown("shutdown");
     }
 

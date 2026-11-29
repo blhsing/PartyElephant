@@ -49,6 +49,12 @@ public sealed class CloudHostLink : BackgroundService, IPeerUplink
         _room = Normalize(opt.Room);
         _roomSecret = opt.RoomSecret is { Length: > 0 } s ? s : LoadOrCreateSecret();
         _status = new CloudLinkStatus(CloudLinkState.Idle, _room, null, DateTimeOffset.UtcNow);
+        // The laptop changes upstream during a game (joins the provider phone's hotspot): retry at once instead of
+        // waiting out the backoff.
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) =>
+        {
+            if (_status.State is CloudLinkState.Offline or CloudLinkState.Connecting) _wake.Release();
+        };
     }
 
     public string Kind => "cloud";
@@ -125,6 +131,7 @@ public sealed class CloudHostLink : BackgroundService, IPeerUplink
     private async Task WaitAsync(TimeSpan delay, CancellationToken stop)
     {
         try { await _wake.WaitAsync(delay, stop); } catch (OperationCanceledException) { }
+        while (_wake.CurrentCount > 0) _wake.Wait(0); // a burst of address-change events wakes us once
     }
 
     private async Task RunOnceAsync(string room, CancellationToken stop)

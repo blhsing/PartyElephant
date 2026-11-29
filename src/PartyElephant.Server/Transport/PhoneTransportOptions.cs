@@ -37,6 +37,11 @@ public sealed class PhoneTransportOptions
     /// TUN adapters live, e.g. this laptop's DeskFerry adapter at 198.18.0.1; UDP sent there vanishes into the tunnel.</summary>
     public string[] ExcludedSubnets { get; set; } = ["198.18.0.0/15"];
 
+    /// <summary>Adapters whose name or description contains one of these are never offered (VPN, Hyper-V, WSL …).
+    /// Null = <see cref="CandidatePolicy.DefaultVirtualPatterns"/>. All other interfaces that are up are offered,
+    /// including the upstream link to the provider phone's hotspot or USB/Bluetooth tether.</summary>
+    public string[]? ExcludedInterfacePatterns { get; set; }
+
     /// <summary>UDP ports used for WebRTC (one per phone). The firewall must allow inbound UDP on them.</summary>
     public int UdpPortMin { get; set; } = 47810;
     public int UdpPortMax { get; set; } = 47909;

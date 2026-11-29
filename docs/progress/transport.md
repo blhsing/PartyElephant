@@ -35,6 +35,28 @@ Owner: transport module (`src/PartyElephant.Cloud/**`, `src/PartyElephant.Server
   4-minute requestTimeout does not cut WebSockets).
 - `src/PartyElephant.Server` builds with the Transport folder (private output, 2026-11-29).
 
+## Provider phone direct link (follow-up, 2026-11-29)
+
+- Laptop: `CandidatePolicy` (`Transport/LocalInterfaces.cs`) offers host candidates on every interface that is up
+  except loopback/tunnel/virtual adapters (by type and name; Wi-Fi Direct hotspot adapter always kept) and
+  link-local/198.18.0.0/15; priority hotspot > upstream (gateway interface or `UpstreamAddress`) > rest.
+  SIPSorcery caches local addresses for the whole process (`NetServices._localIPAddresses`): cleared by reflection
+  on every `NetworkChange.NetworkAddressChanged`, so addresses gained after joining the provider phone's hotspot
+  are offered. `CloudHostLink` retries at once on an address change.
+- Phone: direct retried forever (3 s → 30 s cap), immediately on `online` / Network Information `change` / new
+  Azure socket; no network-based relay-only assumption.
+- Verified here: `PeHarness candidates` (fake interface list: hotspot, Android Wi-Fi/USB, iPhone Wi-Fi/USB,
+  Bluetooth kept; Hyper-V/WSL, WireGuard, DeskFerry, loopback, down adapters dropped; priorities; real answer on
+  this machine drops 198.18.0.1). `selftest` variants against a local Cloud all pass: `--hide-host` (phone's host
+  addresses only as unresolvable `.local` names), `--phone-bind 192.168.43.7` (phone only on the laptop's upstream
+  Wi-Fi address, which is in the Android-hotspot range), and both plus `--nostun` (the laptop learned the phone
+  purely peer-reflexively). Chromium: a network-change event brings direct back at once.
+- Not verifiable here: a real provider phone. Open risks: (1) whether Android Chrome / iPhone Safari gather a
+  candidate on their own softAP/tether interface while their default route is mobile data; if not, the phone's
+  checks cannot reach the laptop over that link and it stays on the relay; (2) the LocalSubnet firewall rule (only
+  exercised by real off-machine traffic); (3) the cache reset on a real interface change (the reflection reset
+  itself is checked, the adapter change is not: no network config was touched).
+
 ## Not verified / known limits
 
 - Real phones (Android Chrome, iPhone Safari, captive-portal mini-browsers) on the Windows hotspot
