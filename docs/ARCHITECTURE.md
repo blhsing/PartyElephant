@@ -154,7 +154,9 @@ Game switches (user args after `--` with the Godot executable; the exported `Par
 `--display-port N`, `--lang=en|zh-TW` (forced for this run; also written once to the session language so bot names match), `--screens=debug` (debug screens win everywhere),
 `--verbose`, `--ignore-focus`; harness: `--shot=PNG --shot-at=S[,S…]`, `--quit-at=S`, `--prtsc-at=S`,
 `--hostmenu-at=S`, `--blur-at=S`, `--focus-at=S`; `--autoplay` (with `--rounds N`, `--autoplay-games=a,b`,
-`--shot-dir=DIR`, `--autoplay-stay`).
+`--shot-dir=DIR`, `--autoplay-stay`, `--autoplay-humans=N`, `--autoplay-demo`); `--lang=zh-TW|en`;
+screenshot helpers from the screen modules: `--mg-end-shot=DIR`, `--menu-tab=…`, `--history-open`, `--we-hover=N`,
+`--ui-click=…`, `--net-wifi`, `--net-wifi-demo`, `--dev-names` (TV shows worst-case player names for layout checks).
 
 ### 5.2 GameClient (`GameClient.Instance`)
 
