@@ -182,7 +182,20 @@ and a phone control module.
   shown as text on the TV. The room code keeps strangers on the internet out of the game.
 - **Azure app**: stateless. It serves the page and passes messages; names, scores and gift photos are stored only
   on the laptop.
-- **Internet sharing**: the host picks which joined phone provides internet, and can switch phones at any time.
+- **Internet source**: the network menu offers two alternatives, switchable at any time (the game pauses while
+  it switches):
+  - **A. The laptop's own connection (default when the laptop is already online)**: the Wi-Fi network the laptop
+    is on (home or venue Wi-Fi), or Ethernet. The same Wi-Fi adapter stays connected to it and runs the game
+    hotspot at the same time; Windows shares that connection to every phone. From the network menu the host can
+    also pick another nearby Wi-Fi network and enter its password (the user's saved Wi-Fi profiles are kept).
+    Limits shown in the menu: the hotspot follows that Wi-Fi's band and channel (if the Wi-Fi is 5 GHz, phones
+    without 5 GHz cannot join, and some 5 GHz radar channels prevent the hotspot from starting — the menu
+    explains and suggests a 2.4 GHz network); all phones share its speed; a Wi-Fi that needs a browser sign-in
+    must be signed in on the laptop first (the game detects it and says so); switching to a network on another
+    channel restarts the hotspot and phones reconnect by themselves.
+  - **B. A player's phone** (below).
+- **Internet sharing from a phone (alternative B)**: the host picks which joined phone provides internet, and can
+  switch phones at any time.
   - The chosen phone turns on its own hotspot. The laptop joins it as a Wi-Fi client with the same adapter that
     runs the game hotspot, and Windows shares that connection to the game hotspot. This laptop's MT7925 adapter
     reports that Windows can share a Wi-Fi connection this way (not yet tried with a phone).
@@ -196,7 +209,6 @@ and a phone control module.
     pauses while the switch happens.
   - Over Wi-Fi, moving to a different phone's hotspot can make the game hotspot restart on a new radio channel,
     briefly dropping everyone; phones reconnect on their own. USB switching does not disturb the game hotspot.
-  - Venue Wi-Fi or Ethernet can be used instead of a phone.
 - Players are recognized on reconnect by the identity stored on their phone (see §3).
 - **Phone storage caveat**: the sign-in popup keeps its own storage, separate from the phone's browser, and iPhone
   may clear it when the popup closes. So the popup and the browser each remember the player, and a player who
