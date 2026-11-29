@@ -94,3 +94,43 @@ and 36 players (practice intro, play, later stages).
 - Compile: `tools\godot\check.ps1 -Files Minigames\…`. Run one game:
   `tools\godot\run.ps1 -Without Screens,Ui -GameArgs "--win --mute --dev --bots 12 --autoplay --autoplay-games=glide --rounds 1 --shot=C:\tmp\g.png --shot-at=13,22,30 --quit-at=40"`.
 - Tuning knobs are constants at the top of each view and the `uniform`s of the shaders.
+
+## Update — readability pass, AvatarActor, stable slots, final frame (2026-11-29, later)
+- **Sizzle**: the side spectator leans back by the camera pitch, so it reads as a small upright figure facing the
+  viewer, left of the stove, inside the cell at every aspect. The n/6 pips moved to the bottom right, so nothing
+  of the cell HUD sits in the top corners (TV round card top-left, clock/feed top-right). In 17+ cells the badge is
+  a live `AvatarPortrait` (re-rendered only when the expression changes).
+- **Trapdoor**: camera lowered to 44° and closer, avatars 1.3–1.7× (by player count), low tree; the danger wedge
+  is saturated orange (sweep) / red (count) with bands running outward, a marching hazard border and a white edge,
+  and the safe floor dims to 80 % / 55 %. Tags are marker + number only above 20 players.
+- **Bumper**: the camera frames the players that are still rolling (centroid + spread + margin, never more than
+  the rink) and re-opens quickly when somebody runs for the rim; pitch 52°.
+- **Glide**: obstacles stay readable through the flock with an "x-ray" copy (`Mg.Xray`): balls and walls are drawn
+  a second time without depth test at 60 % once they are within 26 m, so a glider in front of an obstacle looks
+  see-through exactly there, without alpha-sorting 36 skinned characters; tags are 72–85 % opaque. Gaps and balls
+  are interpolated between frames (ready for moving obstacles) and anything that moves sheds a trail (sparkles off
+  the trailing rim of a gap, a bright dot ahead of it, ghost dots behind balls).
+- **Avatars**: `MgChibi` now wraps `AvatarActor` (expressions for every mood; gestures EffortLean, Fidget,
+  ShockJump, DizzyWobble, Slump, Cheer / FistPump, VictoryDance; emote stickers up to 16 players).
+- **Slots**: colour, pattern, marker and number come from `PlayerView.Slot` (`MgView.Seat(index)`); cells, arrays
+  and MultiMesh instances keep using the participant index.
+- **End of round**: the views end on the `end` event of the server's final frame (after one more draw, so the last
+  eliminations show); phase `RoundResults` remains the fallback and supplies the place-1 ids.
+- Re-verified at 4 / 12 / 36 (60 fps with vsync everywhere): screenshots in `C:\tmp\pe_mg\r3` and `r4`.
+
+- **Glide, moving obstacles** (PROTOCOL glide `m`, `g0`, `b0`, `ag`, `ta`): every gap of a moving wall and the giant
+  get a marching dotted path to where they will be when they reach the flock plus a white ghost ring there
+  (`EvalMotion` implements the 17 formulas); the first time a pattern shows up a toy-letter banner names it
+  ("Spinning walls! 旋轉牆！" …, selected language), one at a time.
+- **Trapdoor, roulette + six goes**: the wedge angle is integrated from `av` and `aa` between frames, smears into a
+  streak while fast (shader `blur`), clicks on every tile seam (24 per turn, slowing with the wheel) with a spark
+  at the leading edge, `brake` gets a cue, `freeze` the clunk + shake. Label on the pillar "Go n/6 · 第 n/6 回"
+  (punches on change). When more than half the ring is trap the safe remainder becomes a glowing green safe zone;
+  when the trap share steps up there is a fanfare (confetti from the tree, ring, toast "Two trapdoors! / Only one
+  safe quarter!").
+
+Still open: gliders themselves are not alpha-blended (the x-ray copy of the obstacles does that job); small
+scatter balls only get motion trails, no path; the banner texts live in code (`GlideView.Announce`,
+`TrapdoorView` toast), not in `game/i18n`; trapdoor assumes the trap is sent as `k` sectors of width `sw`
+(three quarters = one 270° sector) and needs a follow-up if PROTOCOL switches to explicit quarters.
+Screenshots of this pass: `C:	mppe_mg3`, `r4`, `r5`, `r6`.

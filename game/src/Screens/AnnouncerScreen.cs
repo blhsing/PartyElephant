@@ -22,6 +22,7 @@ public partial class AnnouncerScreen : PeScreen
 
     private void OnHostMenu(bool open)
     {
+        if (_demo is not null) _demo.Visible = !open; // the demo ribbon and hint step aside for the host menu
         if (open || _pendingKeys.Count == 0) return;
         Show(T("toast.settingsChanged", ("list", string.Join(I18n.IsZh ? "、" : ", ", _pendingKeys.Select(k => I18n.T("toast.setting." + k, k))))), NotifyKind.Info);
         _pendingKeys.Clear();
@@ -131,6 +132,56 @@ public partial class AnnouncerScreen : PeScreen
         tw.TweenProperty(toast, "modulate:a", 0f, 0.3);
         tw.TweenCallback(Callable.From(toast.QueueFree));
     }
+
+    // ---------------------------------------------------------------- demo mode
+
+    private Control? _demo;
+    private Label? _demoHint;
+    private string _demoSig = "";
+
+    /// <summary>
+    /// Demo mode (every player a bot, the game plays itself): a DEMO ribbon across the top-left corner and a hint
+    /// with the Wi-Fi name and password, so guests can jump in.
+    /// </summary>
+    public override void OnSession(SessionView s)
+    {
+        if (!s.Demo)
+        {
+            if (_demo is not null) { _demo.QueueFree(); _demo = null; _demoHint = null; _demoSig = ""; }
+            return;
+        }
+        string sig = $"{s.Settings.HotspotName}|{s.Settings.HotspotPassword}|{I18n.Language}";
+        if (_demo is not null && sig == _demoSig) return;
+        _demoSig = sig;
+        _demo?.QueueFree();
+        _demo = new Control { MouseFilter = MouseFilterEnum.Ignore }.Full();
+        AddChild(_demo);
+        MoveChild(_demo, 0);
+        _demo.Visible = !ScreenRouter.Instance.HostMenuOpen;
+        // corner ribbon
+        var ribbon = new PanelBox().Fill(Pal.Grape.Lighter(0.15f), Pal.Grape).Radius(6).Border(5).Ring(2, new Color(1, 1, 1, 0.5f)).Shadow(10, 6, 0.4f)
+            .Pat(Pattern.Stripes, new Color(1, 1, 1, 0.12f), 30);
+        ribbon.SetPad(120, 2, 120, 6);
+        ribbon.AddChild(Kit.Text(T("demo.ribbon"), 40, Pal.Snow, true, 10, null, HorizontalAlignment.Center));
+        ribbon.Size = new Vector2(620, 70);
+        ribbon.PivotOffset = new Vector2(310, 35);
+        ribbon.Anchor(1, 0, 1, 0, -470, 96, 150, 166);
+        ribbon.RotationDegrees = 38;
+        _demo.AddChild(ribbon);
+        // join hint, bottom left
+        var hint = new PanelBox().Fill(Pal.Snow, Pal.Cream).Radius(26).Border(5).Ring(0).Shadow(12, 7, 0.4f).Sticker(3);
+        hint.SetPad(14, 6, 26, 8);
+        _demoHint = Kit.Text(T("demo.join", ("ssid", s.Settings.HotspotName), ("password", s.Settings.HotspotPassword)), 30, Pal.Ink, true);
+        hint.AddChild(Kit.H(12, new Bubble("phone", Pal.Grape, 52), Kit.V(-6, Kit.Text(T("demo.joinTitle"), 26, Pal.Grape.Darker(0.2f), true), _demoHint)));
+        hint.Anchor(0, 1, 0, 1, 24, -124, 24, -24);
+        hint.GrowVertical = GrowDirection.Begin;
+        _demo.AddChild(hint);
+        var tw = hint.CreateTween().SetLoops();
+        tw.TweenProperty(hint, "modulate:a", 0.82f, 1.2).SetTrans(Tween.TransitionType.Sine);
+        tw.TweenProperty(hint, "modulate:a", 1f, 1.2).SetTrans(Tween.TransitionType.Sine);
+    }
+
+    public override void OnLanguageChanged() { _demoSig = ""; if (Session is { } s) OnSession(s); }
 
     // ---------------------------------------------------------------- test hook: scripted mouse clicks
 

@@ -11,8 +11,16 @@
   "lobby": {
     "join": { "title": "加入遊戲", "wifi": "連上這個 Wi-Fi", "password": "Wi-Fi 密碼", "roomCode": "房間代碼", "address": "沒有自動跳出頁面？用手機瀏覽器開啟：" },
     "waiting": "等待玩家加入…", "waitingHint": "拿起手機，連上左邊的 Wi-Fi 就能加入！",
-    "start": "開始遊戲", "players": "玩家 {n} / {max}", "rounds": "{n} 回合", "whiteElephant": "交換禮物",
+    "start": "開始遊戲", "startDemo": "開始展示", "players": "玩家 {n} / {max}", "rounds": "{n} 回合", "whiteElephant": "交換禮物",
     "cannotStart": "至少要有一位玩家才能開始"
+  },
+  "bots": {
+    "title": "機器人", "totalPlayers": "玩家總數", "skillLabel": "機器人強度", "total": "共 {n} 人・機器人 {bots}", "off": "機器人：關",
+    "skillOf": "{name} 的強度", "followGlobal": "跟隨設定（{skill}）", "skillHint": "可以替每個機器人單獨設定強度。", "badge": "機器人（{skill}）",
+    "skill": { "easy": "簡單", "normal": "普通", "hard": "困難", "expert": "專家" }
+  },
+  "demo": {
+    "ribbon": "展示模式 DEMO", "joinTitle": "現在就加入！", "join": "連上 Wi-Fi「{ssid}」　密碼 {password}", "stop": "結束展示"
   },
   "menu": {
     "title": "主持人選單", "game": "遊戲", "settings": "設定", "saves": "存檔／讀檔", "history": "歷史紀錄", "network": "網路",
@@ -109,7 +117,7 @@
     "settingsChanged": "設定已變更：{list}", "adjusted": "部分設定已依目前進度調整", "copied": "畫面已複製到剪貼簿",
     "setting": {
       "minigames": "小遊戲", "rounds": "回合數", "timeLimitMinutes": "時間限制", "timeLimitMode": "時間到的處理", "whiteElephant": "交換禮物",
-      "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "language": "語言", "musicOn": "音樂",
+      "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "totalPlayers": "總人數", "botSkill": "機器人強度", "language": "語言", "musicOn": "音樂",
       "musicVolume": "音樂音量", "sfxOn": "音效", "sfxVolume": "音效音量", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼",
       "roomCode": "房間代碼", "uplink": "網路來源", "display": "畫面"
     }

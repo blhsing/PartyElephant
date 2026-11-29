@@ -8,8 +8,10 @@ varying vec3 wn;
 varying float vz;
 varying float kind;
 varying float fade;
+varying float xr;
 
 void vertex() {
+	xr = INSTANCE_CUSTOM.y;
 	lp = VERTEX;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vz = -(MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).z;

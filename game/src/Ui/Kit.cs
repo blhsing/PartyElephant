@@ -54,22 +54,9 @@ public static class Kit
     public static Texture2D? Prop(string name) => Texture($"res://assets/ui/props/{name}.png");
     public static Texture2D? Portrait(string avatarId) => Texture($"res://assets/characters/portraits/{AvatarId(avatarId)}.webp");
 
-    private static readonly Dictionary<string, string> AvatarMap = new();
+    /// <summary>A real avatar id for any id (unknown ones map to a stable real avatar): the shared rule of the avatar component.</summary>
+    public static string AvatarId(string id) => PartyElephant.Game.Characters.AvatarFaces.Resolve(id);
 
-    /// <summary>A real avatar id for any id: unknown ones (e.g. the server's "bot:3") map to a stable pick of the 72.</summary>
-    public static string AvatarId(string id)
-    {
-        if (AvatarMap.TryGetValue(id, out var real)) return real;
-        if (ResourceLoader.Exists($"res://assets/characters/portraits/{id}.webp")) return AvatarMap[id] = id;
-        uint h = 2166136261;
-        foreach (char ch in id) h = (h ^ ch) * 16777619;
-        int digits = 0;
-        bool any = false;
-        foreach (char ch in id) if (char.IsDigit(ch)) { digits = digits * 10 + (ch - '0'); any = true; }
-        int k = any ? digits * 7 + 3 : (int)(h % 72);
-        string[] sex = ["f", "m"], style = ["cute", "cool", "evil"];
-        return AvatarMap[id] = $"{sex[k % 2]}-{style[k / 2 % 3]}-{k / 6 % 12 + 1:00}";
-    }
     public static Texture2D? Logo => Texture("res://assets/branding/logo.png");
     public static Texture2D? Mascot => Texture("res://assets/branding/logo_mark.png");
 

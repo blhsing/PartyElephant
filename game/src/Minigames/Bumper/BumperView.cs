@@ -21,7 +21,7 @@ public partial class BumperView : MgView
 
     private sealed class Ball
     {
-        public int Id, Slot, State = -1;
+        public int Id, Slot, Seat, State = -1;
         public Node3D Root = null!;
         public MeshInstance3D Shell = null!;
         public MgChibi Chibi = null!;
@@ -49,7 +49,7 @@ public partial class BumperView : MgView
     private readonly Shard[] _shards = new Shard[220];
     private float _r0, _radius, _camR, _rate, _lastStepR = -1;
     private bool _warned;
-    private Vector3 _camFocus;
+    private Vector3 _camFocus, _camCen;
     private double _confettiT;
     private readonly List<Ball> _winners = new();
 
@@ -108,10 +108,11 @@ public partial class BumperView : MgView
         for (int i = 0; i < N; i++)
         {
             var p = Participants[i];
-            var b = new Ball { Id = p.Id, Slot = i };
+            int seat = Seat(i);
+            var b = new Ball { Id = p.Id, Slot = i, Seat = seat };
             b.Root = new Node3D { Name = "Ball" + i };
             AddChild(b.Root);
-            b.Chibi = MgChibi.Create(p.AvatarId, i, N > 16 ? 1.6f : 1.3f);
+            b.Chibi = MgChibi.Create(p.AvatarId, seat, N > 16 ? 1.6f : 1.3f, emotes: N <= 16);
             b.Chibi.Scale = Vector3.One * 0.98f;
             b.Chibi.Position = new Vector3(0, -BallR + 0.07f, 0);
             b.Root.AddChild(b.Chibi);
@@ -119,11 +120,11 @@ public partial class BumperView : MgView
             b.Chibi.Play("idle");
             b.Chibi.Desync(Mg.Hash(i * 7 + 1));
             b.Shell = new MeshInstance3D { Mesh = shellMesh, MaterialOverride = shellMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            b.Shell.SetInstanceShaderParameter("color", Mg.SlotColor(i));
-            b.Shell.SetInstanceShaderParameter("color2", Mg.SlotColor2(i));
-            b.Shell.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(i));
+            b.Shell.SetInstanceShaderParameter("color", Mg.SlotColor(seat));
+            b.Shell.SetInstanceShaderParameter("color2", Mg.SlotColor2(seat));
+            b.Shell.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(seat));
             b.Root.AddChild(b.Shell);
-            b.Tag = AddTag(i, p.Id);
+            b.Tag = AddTag(seat, p.Id);
             b.Tag.Visible = false;
             // start spread on a circle until the first frame arrives
             float a = Mathf.Tau * i / Math.Max(1, N);
@@ -131,7 +132,7 @@ public partial class BumperView : MgView
             b.Root.Position = b.Pos;
             _balls[p.Id] = b;
             _order.Add(b);
-            _rings.Multimesh.SetInstanceColor(i, Mg.Lin(Mg.SlotColor(i)));
+            _rings.Multimesh.SetInstanceColor(i, Mg.Lin(Mg.SlotColor(seat)));
         }
 
         AddChild(Fx);
@@ -231,7 +232,7 @@ public partial class BumperView : MgView
             case "dash":
                 if (b is null) break;
                 b.Glow = Mathf.Max(b.Glow, 0.7f);
-                Fx.Emit(MgParticles.Shape.Ring, b.Pos, Vector3.Zero, Mg.SlotColor(b.Slot), 0.3f, 0.8f, 2.6f, alpha: 0.8f);
+                Fx.Emit(MgParticles.Shape.Ring, b.Pos, Vector3.Zero, Mg.SlotColor(b.Seat), 0.3f, 0.8f, 2.6f, alpha: 0.8f);
                 Mg.Sfx("dash_whoosh", -3, 1f + Fx.Rand(-0.1f, 0.1f), 0.08);
                 break;
             case "fell":
@@ -247,7 +248,7 @@ public partial class BumperView : MgView
                 b.Seen = false;
                 break;
             case "end":
-                GameOver(null);
+                RequestGameOver();
                 break;
         }
     }
@@ -258,9 +259,8 @@ public partial class BumperView : MgView
         _winners.Clear();
         foreach (var b in _order)
         {
-            bool alive = b.State is 0 or 1;
-            if (!alive) continue;
-            if (winnerIds is null || winnerIds.Contains(b.Id)) { _winners.Add(b); b.Chibi.SetMood(MgMood.Victory); b.Tag.Punch(); }
+            if (b.State is not (0 or 1 or 2) || b.Lost) continue;
+            if (b.State != 2 && (winnerIds is null || winnerIds.Contains(b.Id))) { _winners.Add(b); b.Chibi.SetMood(MgMood.Victory); b.Tag.Punch(); }
             else
             {
                 // knocked off in the very last tick: that frame never arrived, so finish it here
@@ -383,7 +383,7 @@ public partial class BumperView : MgView
         if (c.S == 1 && speed > 1)
         {
             var back = -vel / speed;
-            Fx.Emit(MgParticles.Shape.Sparkle, pos + back * 0.5f + Fx.RandDir() * 0.3f, back * 1.5f, Mg.SlotColor(b.Slot).Lightened(0.3f), 0.35f, 0.5f, 0.05f);
+            Fx.Emit(MgParticles.Shape.Sparkle, pos + back * 0.5f + Fx.RandDir() * 0.3f, back * 1.5f, Mg.SlotColor(b.Seat).Lightened(0.3f), 0.35f, 0.5f, 0.05f);
             if (Fx.Rand(0, 1) < 0.35f) Fx.Emit(MgParticles.Shape.Star, pos + back * 0.4f, back * 2 + Vector3.Up * 1.5f, Mg.Gold, 0.5f, 0.3f, 0.05f, 4f, 0, 6);
             b.Glow = Mathf.Max(b.Glow, 0.45f);
         }
@@ -498,23 +498,33 @@ public partial class BumperView : MgView
 
     private void UpdateCamera(double dt, bool snap)
     {
-        float targetR = Mathf.Max(_radius, 2.6f) + 0.9f;
-        _camR = snap ? targetR : Mathf.Lerp(_camR, targetR, Mg.Damp(1.6f, dt));
+        // frame the players that are still rolling (plus a margin so the nearby rim shows), never more than the rink
+        Vector3 cen = Vector3.Zero; int alive = 0;
+        foreach (var b in _order) if (b.State is 0 or 1 && !b.Lost) { cen += new Vector3(b.Pos.X, 0, b.Pos.Z); alive++; }
+        if (alive > 0) cen /= alive;
+        cen *= 0.75f;
+        float spread = 0;
+        foreach (var b in _order) if (b.State is 0 or 1 && !b.Lost) spread = Mathf.Max(spread, new Vector2(b.Pos.X - cen.X, b.Pos.Z - cen.Z).Length());
+        float full = Mathf.Max(_radius, 2.6f) + 0.9f;
+        float targetR = alive > 0 ? Mathf.Clamp(spread + 1.9f, 3.2f, full + cen.Length()) : full;
+        if (snap || Age < IntroSeconds) { targetR = full; cen = Vector3.Zero; }
+        _camR = snap ? targetR : Mathf.Lerp(_camR, targetR, Mg.Damp(targetR > _camR ? 3.5f : 1.2f, dt));
+        _camCen = snap ? cen : _camCen.Lerp(cen, Mg.Damp(1.8f, dt));
         float k = Intro;
-        float pitch = Mathf.DegToRad(Mathf.Lerp(24, 60, k));
+        float pitch = Mathf.DegToRad(Mathf.Lerp(24, 52, k));
         float yaw = Mathf.DegToRad(Mathf.Lerp(-70, 0, k));
-        float dist = (2.95f * _camR + 2.5f) * Mathf.Lerp(0.72f, 1f, k);
-        Vector3 focus = new(0, 0, _camR * 0.04f);
+        float dist = (2.55f * _camR + 2.5f) * Mathf.Lerp(0.72f, 1f, k);
+        Vector3 focus = _camCen + new Vector3(0, 0, _camR * 0.04f);
         if (Ended && _winners.Count > 0)
         {
             Vector3 c = Vector3.Zero;
             foreach (var w in _winners) c += w.Pos;
             c /= _winners.Count;
-            float spread = 2.5f;
-            foreach (var w in _winners) spread = Mathf.Max(spread, (w.Pos - c).Length() + 2f);
+            float wsp = 2.5f;
+            foreach (var w in _winners) wsp = Mathf.Max(wsp, (w.Pos - c).Length() + 2f);
             float e = Mg.Smooth((float)EndAge / 1.6f);
             focus = focus.Lerp(c, e);
-            dist = Mathf.Lerp(dist, 3.0f * spread + 4f, e);
+            dist = Mathf.Lerp(dist, 3.0f * wsp + 4f, e);
             pitch = Mathf.Lerp(pitch, Mathf.DegToRad(42), e);
             yaw += e * 0.25f * Mathf.Sin((float)EndAge * 0.5f);
         }

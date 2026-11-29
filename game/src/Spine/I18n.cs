@@ -84,6 +84,13 @@ public static class I18n
     /// <summary>Text with a fallback when the key is in neither file (e.g. while the designer has not written it yet).</summary>
     public static string T(string key, string fallback) => Lookup(key, fallback);
 
+    /// <summary>Text for a key in a given language ("zh-TW" / "en"), whatever the current one is; "" when missing. (Added by host-screens.)</summary>
+    public static string In(string key, string lang)
+    {
+        if (!_loaded) Reload();
+        return Tables.TryGetValue(lang, out var t) && t.TryGetValue(key, out var s) ? s : "";
+    }
+
     /// <summary>Text with {name} placeholders replaced.</summary>
     public static string T(string key, params (string name, object? value)[] args)
     {

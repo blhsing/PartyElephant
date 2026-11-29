@@ -112,7 +112,7 @@ public partial class PracticeScreen : PeScreen
             _controls.Text = T($"mg.{mg.Id}.controls");
             // the other language, smaller (DESIGN §3 bilingual layout)
             string otherLang = I18n.IsZh ? I18n.En : I18n.ZhTw;
-            _other.Text = OtherLanguage($"mg.{mg.Id}.goal", otherLang) + "\n" + OtherLanguage($"mg.{mg.Id}.controls", otherLang);
+            _other.Text = I18n.In($"mg.{mg.Id}.goal", otherLang) + (char)10 + I18n.In($"mg.{mg.Id}.controls", otherLang);
             AudioService.Music(mg.Id == "glide" ? "glide_1" : mg.Id);
         }
         var players = s.Players.Where(p => p.Playing && !p.Left).ToList();
@@ -132,29 +132,5 @@ public partial class PracticeScreen : PeScreen
             }
             else if (!all && _allReady is not null) { _allReady.QueueFree(); _allReady = null; }
         }
-    }
-
-    private static readonly System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, string>> OtherCache = new();
-
-    /// <summary>Text of a key in a specific language (the spine's I18n only exposes the current one).</summary>
-    private static string OtherLanguage(string key, string lang)
-    {
-        if (!OtherCache.TryGetValue(lang, out var map))
-        {
-            map = new();
-            try
-            {
-                using var doc = JsonDocument.Parse(FileAccess.GetFileAsString($"res://i18n/{lang}.json"));
-                void Walk(JsonElement e, string prefix)
-                {
-                    if (e.ValueKind == JsonValueKind.Object) foreach (var p in e.EnumerateObject()) Walk(p.Value, prefix.Length == 0 ? p.Name : prefix + "." + p.Name);
-                    else if (e.ValueKind == JsonValueKind.String) map[prefix] = e.GetString() ?? "";
-                }
-                Walk(doc.RootElement, "");
-            }
-            catch (System.Exception e) { Log.Warn("ui", "i18n " + lang + ": " + e.Message); }
-            OtherCache[lang] = map;
-        }
-        return map.GetValueOrDefault(key, "");
     }
 }

@@ -162,7 +162,7 @@ public partial class HostMenuScreen : PeScreen
     private void BuildGame(SessionView s)
     {
         string sig = $"{s.Phase}|{s.Paused}|{s.ResumeIn is > 0}|{s.WhiteElephant?.RetakeGiftId}|{I18n.Language}|" +
-                     string.Join(',', s.Players.Select(p => $"{p.Id}{p.Left}{p.Connected}{p.Name}{p.Points}"));
+                     string.Join(',', s.Players.Select(p => $"{p.Id}{p.Left}{p.Connected}{p.Name}{p.Points}{p.BotSkill}{p.BotSkillOverride}")) + s.Demo + s.Settings.BotSkill;
         if (sig == _gameSig) return;
         _gameSig = sig;
         foreach (var c in _content.GetChildren()) { _content.RemoveChild(c); c.QueueFree(); }
@@ -201,7 +201,7 @@ public partial class HostMenuScreen : PeScreen
             else Modal.Confirm(this, T("menu.newGame"), T("menu.newGameConfirm"), T("menu.newGame"), () => c2.NewGame(), Candy.Danger);
         }));
         actions.AddChild(new CandyButton(T("menu.copyScreen"), Candy.Neutral, 30, "camera", () => Screenshot.Instance.CopyToClipboard(false)));
-        if (c2.Hello?.Dev == true) actions.AddChild(new CandyButton("+1", Candy.Ghost, 26, "bot", () => c2.AddBots(1)));
+        if (s.Demo) actions.AddChild(new CandyButton(T("demo.stop"), Candy.Steal, 30, "cross", () => { c2.Request("stopDemo"); ScreenRouter.Instance.SetHostMenu(false); }));
 
         var head = Kit.H(12, Kit.Text(T("menu.players", ("n", s.Players.Count(p => !p.Left))), 32, Pal.Ink, true), Kit.Spacer(0, 0, true));
         var note = PanelBox.Chip(s.Paused ? Pal.Pine : Pal.Gold, 14, 3);
@@ -220,8 +220,14 @@ public partial class HostMenuScreen : PeScreen
             string name = p.Name;
             var row = Kit.H(8);
             row.Expand();
-            row.AddChild(Widgets.PlayerChip(p, slots.GetValueOrDefault(p.Id), 26, true, 190));
+            row.AddChild(Widgets.PlayerChip(p, slots.GetValueOrDefault(p.Id), 26, true, p.IsBot ? 120 : 190));
             if (!p.Left && !p.Connected && !p.IsBot) row.AddChild(new Bubble("wifiOff", Pal.Tangerine, 40));
+            if (p.IsBot && !p.Left)
+            {
+                var skill = new CandyButton(BotUi.SkillName(p.BotSkill ?? s.Settings.BotSkill), p.BotSkillOverride is null ? Candy.Neutral : Candy.Gold, 20, "bot", () => BotUi.PickSkill(this, id));
+                skill.TooltipText = T("bots.skillHint");
+                row.AddChild(skill);
+            }
             row.AddChild(Kit.Spacer(0, 0, true));
             if (s.Phase != Phase.Lobby) row.AddChild(Kit.Text(p.Points.ToString(), 28, Pal.InkSoft, true));
             if (!p.Left)
@@ -369,7 +375,7 @@ public partial class HostMenuScreen : PeScreen
             var row = Kit.H(6);
             row.AddChild(Kit.Center(Widgets.PlaceBadge(p.Rank, 46)).Min(56, 0));
             var pv = new PlayerView(p.Id, p.Name, p.AvatarId, p.Points, p.Rank, true, false, p.Left, false, false, p.IsBot, false, p.Kicked, false,
-                p.SquaredPoints, 0, p.RoundPoints, "", false);
+                p.SquaredPoints, 0, slotOf[p.Id], p.RoundPoints, "", false);
             var chip = Widgets.PlayerChip(pv, slotOf[p.Id], 26, true, 220);
             row.AddChild(Kit.H(0, chip, Kit.Spacer(0, 0, true)).Min(368, 0));
             for (int i = 0; i < rounds; i++)

@@ -92,6 +92,7 @@ public static class Mg
     /// <summary>A real avatar id for any id: known ids pass, anything else (bots: <c>bot:N</c>) maps deterministically.</summary>
     public static string ResolveAvatar(string? id, int salt = 0)
     {
+        try { return Characters.AvatarFaces.Resolve(id, salt); } catch { }     // the shared rule (ARCHITECTURE §6)
         var ids = AvatarIds;
         if (id is not null && Array.IndexOf(ids, id) >= 0) return id;
         uint h = 2166136261;
@@ -152,6 +153,22 @@ public static class Mg
         var m = new ShaderMaterial { Shader = Shader(shader) };
         foreach (var (n, v) in ps) m.SetShaderParameter(n, v);
         return m;
+    }
+
+    /// <summary>"X-ray" copy of an obstacle shader (glide_ball, glide_wall): the same picture drawn again without depth
+    /// test at partial alpha (uniform / varying <c>xr</c>), after the opaque pass, so the obstacle stays visible through
+    /// whatever stands in front of it. Sorting-proof alternative to making 36 skinned avatars alpha-blended.</summary>
+    public static Shader Xray(string name)
+    {
+        string key = name + "#xray";
+        if (Shaders.TryGetValue(key, out var s) && GodotObject.IsInstanceValid(s)) return s;
+        string code = Shader(name).Code;
+        int rm = code.IndexOf("render_mode unshaded", StringComparison.Ordinal);
+        if (rm >= 0) code = code.Insert(rm + "render_mode unshaded".Length, ", depth_test_disabled, depth_draw_never, blend_mix");
+        code = code.Replace("if (dither(FRAGCOORD.xy) > fade * appear) { discard; }", "");
+        int last = code.LastIndexOf("ALBEDO = col;", StringComparison.Ordinal);
+        if (last >= 0) code = code.Insert(last + "ALBEDO = col;".Length, " ALPHA = 0.6 * xr * fade * appear;");
+        return Shaders[key] = new Shader { Code = code };
     }
 
     /// <summary>Toon prop material; with <paramref name="outline"/> &gt; 0 an ink hull of that width (m) is added.</summary>

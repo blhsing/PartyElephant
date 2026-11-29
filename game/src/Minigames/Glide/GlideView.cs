@@ -20,7 +20,7 @@ public partial class GlideView : MgView
 
     private sealed class Glider
     {
-        public int Id, Slot, State = -1, Lives = 3;
+        public int Id, Slot, Seat, State = -1, Lives = 3;
         public Node3D Root = null!;
         public MeshInstance3D Plane = null!;
         public MgChibi Chibi = null!;
@@ -33,7 +33,10 @@ public partial class GlideView : MgView
     private sealed class Wall
     {
         public MeshInstance3D Node = null!;
-        public ShaderMaterial Mat = null!;
+        public ShaderMaterial Mat = null!, MatX = null!;
+        public MeshInstance3D NodeX = null!;
+        public readonly Vector3[] Gaps = new Vector3[8];
+        public int GapCount = -1;
         public int SwarmId = -1;
         public bool Whooshed;
     }
@@ -47,6 +50,12 @@ public partial class GlideView : MgView
     private ShaderMaterial _tunnelMat = null!, _cloudMat = null!, _speedMat = null!;
     private MultiMeshInstance3D _rings = null!, _bulbs = null!, _balls = null!, _depth = null!, _isles = null!;
     private readonly List<Wall> _walls = new();
+    private MultiMeshInstance3D _ballsX = null!, _pathDots = null!, _pathRings = null!;
+    private readonly HashSet<string> _seenPatterns = new();
+    private readonly HashSet<int> _seenSwarms = new();
+    private Label _banner = null!;
+    private float _bannerT;
+    private const int MaxPathDots = 480, MaxPathRings = 48, PathSteps = 9;
     private readonly HashSet<int> _passed = new();
     private AudioStreamPlayer? _wind;
     private float _radius = 6, _speed = 16, _dz, _fov = 60, _camDist = 12, _streak;
@@ -98,9 +107,35 @@ public partial class GlideView : MgView
         // obstacles
         _balls = Mg.Multi(new SphereMesh { Radius = 1, Height = 2, RadialSegments = 20, Rings = 10 }, MaxBalls, Mg.Mat("glide_ball"), "Balls", custom: true);
         AddChild(_balls);
+        // see-through copies of the obstacles, drawn over the flock (the gliders never hide what is coming)
+        _ballsX = new MultiMeshInstance3D
+        {
+            Name = "BallsXray", Multimesh = _balls.Multimesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new ShaderMaterial { Shader = Mg.Xray("glide_ball"), RenderPriority = 20 },
+            CustomAabb = _balls.CustomAabb,
+        };
+        AddChild(_ballsX);
         var depthMesh = new MgMesh().Torus(0.93f, 1.0f, Vector3.Zero, Colors.White, new Vector3(90, 0, 0), 64, 6).Build();
         _depth = Mg.Multi(depthMesh, MaxDepthRings, Mg.Mat("glide_ring", ("stripes", 48f)), "DepthRings");
         AddChild(_depth);
+
+        // telegraphs for moving obstacles: a dotted path to where a gap / giant will be when it reaches the flock,
+        // and a ghost ring at that spot
+        _pathDots = Mg.Multi(new QuadMesh { Size = Vector2.One }, MaxPathDots, Mg.Flat(null, soft: 0.5f), "PathDots");
+        _pathRings = Mg.Multi(new QuadMesh { Size = Vector2.One }, MaxPathRings, Mg.Flat(null, soft: 0.06f, ring: 0.84f), "PathRings");
+        _pathDots.Multimesh.VisibleInstanceCount = 0;
+        _pathRings.Multimesh.VisibleInstanceCount = 0;
+        AddChild(_pathDots);
+        AddChild(_pathRings);
+        _banner = new Label
+        {
+            Name = "PatternBanner", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false,
+            LabelSettings = new LabelSettings { Font = Mg.Font, FontSize = 76, FontColor = Mg.Gold, OutlineSize = 22, OutlineColor = Mg.Ink, ShadowSize = 10, ShadowColor = new Color(1, 1, 1, 0.95f), ShadowOffset = Vector2.Zero },
+        };
+        _banner.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
+        _banner.OffsetTop = 120; _banner.OffsetBottom = 240;
+        Hud2D.AddChild(_banner);
 
         // gliders
         var planeMesh = PaperPlane();
@@ -108,15 +143,16 @@ public partial class GlideView : MgView
         for (int i = 0; i < N; i++)
         {
             var p = Participants[i];
-            var g = new Glider { Id = p.Id, Slot = i };
+            int seat = Seat(i);
+            var g = new Glider { Id = p.Id, Slot = i, Seat = seat };
             g.Root = new Node3D { Name = "Glider" + i };
             AddChild(g.Root);
             g.Plane = new MeshInstance3D { Mesh = planeMesh, MaterialOverride = planeMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            g.Plane.SetInstanceShaderParameter("color", Mg.SlotColor(i));
-            g.Plane.SetInstanceShaderParameter("color2", Mg.SlotColor2(i));
-            g.Plane.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(i));
+            g.Plane.SetInstanceShaderParameter("color", Mg.SlotColor(seat));
+            g.Plane.SetInstanceShaderParameter("color2", Mg.SlotColor2(seat));
+            g.Plane.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(seat));
             g.Root.AddChild(g.Plane);
-            g.Chibi = MgChibi.Create(p.AvatarId, i, N > 16 ? 1.7f : 1.3f);
+            g.Chibi = MgChibi.Create(p.AvatarId, seat, N > 16 ? 1.7f : 1.3f, emotes: N <= 16);
             g.Chibi.Rotation = new Vector3(0, Mathf.Pi, 0);      // the model faces +Z; the flock flies toward -Z
             g.Chibi.Position = new Vector3(0, 0.06f, 0.18f);
             g.Chibi.Scale = Vector3.One * 0.95f;
@@ -124,7 +160,8 @@ public partial class GlideView : MgView
             g.Chibi.Base("glide");
             g.Chibi.Play("glide");
             g.Chibi.Desync(Mg.Hash(i * 5 + 2));
-            g.Tag = AddTag(i, p.Id, pips: true, miniAbove: 20);
+            g.Tag = AddTag(seat, p.Id, pips: true, miniAbove: 20);
+            g.Tag.Modulate = new Color(1, 1, 1, N > 12 ? 0.72f : 0.85f);     // tags must not hide what is coming either
             g.Tag.Visible = false;
             float a = Mathf.Tau * i / Math.Max(1, N);
             g.Pos = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * _radius * 0.5f;
@@ -211,7 +248,7 @@ public partial class GlideView : MgView
                 g.Tag.SetDimmed(false);
                 break;
             case "end":
-                GameOver(null);
+                RequestGameOver();
                 break;
         }
     }
@@ -222,8 +259,8 @@ public partial class GlideView : MgView
         _winners.Clear();
         foreach (var g in _order)
         {
-            if (g.State is not (0 or 1)) continue;
-            if (winnerIds is null || winnerIds.Contains(g.Id)) { _winners.Add(g); g.Chibi.SetMood(MgMood.Victory); g.Tag.Punch(); }
+            if (g.State is not (0 or 1 or 2) || g.Lost) continue;
+            if (g.State != 2 && (winnerIds is null || winnerIds.Contains(g.Id))) { _winners.Add(g); g.Chibi.SetMood(MgMood.Victory); g.Tag.Punch(); }
             else
             {
                 // knocked out in the very last tick: that frame never arrived, so finish it here
@@ -271,6 +308,9 @@ public partial class GlideView : MgView
             {
                 // the winner shot: clear the frozen obstacles out of the picture
                 _balls.Multimesh.VisibleInstanceCount = 0;
+                _ballsX.Visible = false;
+                _pathDots.Multimesh.VisibleInstanceCount = 0;
+                _pathRings.Multimesh.VisibleInstanceCount = 0;
                 _depth.Multimesh.VisibleInstanceCount = 0;
                 foreach (var w in _walls) w.Node.Visible = false;
             }
@@ -296,7 +336,18 @@ public partial class GlideView : MgView
             Fx.Emit(MgParticles.Shape.Dot, new Vector3(Mathf.Cos(a) * rr, Mathf.Sin(a) * rr, -90), new Vector3(0, 0, _speed * 1.6f), Colors.White,
                 Mathf.Min(4f, 110f / (_speed * 1.6f)), 0.12f, 0.14f, 0, 0, 0, 0.8f);
         }
-        _speedMat.SetShaderParameter("amount", Mathf.Clamp((_speed - 14f) / 30f, 0.12f, 1f) * Intro);
+        if (_bannerT > 0)
+        {
+            _bannerT -= fdt;
+            float inn = Mg.EaseOutBack(Mathf.Clamp((2.4f - _bannerT) / 0.28f, 0, 1));
+            _banner.PivotOffset = _banner.Size / 2;
+            _banner.Scale = Vector2.One * (0.6f + 0.4f * inn);
+            _banner.RotationDegrees = -3f + 1.5f * Mathf.Sin((float)Age * 5);
+            _banner.Modulate = new Color(1, 1, 1, Mathf.Clamp(_bannerT / 0.3f, 0, 1));
+            if (_bannerT <= 0 || Ended) _banner.Visible = false;
+        }
+        _speedMat.SetShaderParameter("amount",
+ Mathf.Clamp((_speed - 14f) / 30f, 0.12f, 1f) * Intro);
 
         if (Ended && _winners.Count > 0)
         {
@@ -378,7 +429,7 @@ public partial class GlideView : MgView
             {
                 g.Trail = 0;
                 var basis = g.Root.Basis;
-                var col = Mg.SlotColor(g.Slot).Lightened(0.35f);
+                var col = Mg.SlotColor(g.Seat).Lightened(0.35f);
                 Fx.Emit(MgParticles.Shape.Dot, pos + basis * new Vector3(-0.66f, 0.1f, 0.55f), new Vector3(0, 0, _speed * 0.5f), col, 0.35f, 0.11f, 0.02f, 0, 0, 0, 0.8f);
                 Fx.Emit(MgParticles.Shape.Dot, pos + basis * new Vector3(0.66f, 0.1f, 0.55f), new Vector3(0, 0, _speed * 0.5f), col, 0.35f, 0.11f, 0.02f, 0, 0, 0, 0.8f);
             }
@@ -389,15 +440,25 @@ public partial class GlideView : MgView
     {
         var balls = _balls.Multimesh;
         var depth = _depth.Multimesh;
-        int nb = 0, nd = 0;
+        int nb = 0, nd = 0, np = 0, nr = 0;
+        var pdots = _pathDots.Multimesh;
+        var prings = _pathRings.Multimesh;
         foreach (var w in _walls) w.Node.SetMeta("live", false);
         if (c.Sw is not null)
         {
             foreach (var s in c.Sw)
             {
-                float pz = _swIdx.TryGetValue(s.Id, out int pi) && _prev!.Sw is not null ? _prev.Sw[pi].Z : s.Z + _speed * (c.T - _prev!.T) / 60f;
+                int pi = -1;
+                float pz = _swIdx.TryGetValue(s.Id, out pi) && _prev!.Sw is not null ? _prev.Sw[pi].Z : s.Z + _speed * (c.T - _prev!.T) / 60f;
+                if (!_swIdx.ContainsKey(s.Id)) pi = -1;
                 float z = Mathf.Lerp(pz, s.Z, alpha);
                 float fade = Mathf.Clamp((z + 2.2f) / 2.0f, 0, 1);      // gone before it reaches the camera
+                float xray = 1 - Mathf.SmoothStep(12f, 26f, z);           // see-through copy only when it is close to the flock
+                // moving obstacles: gaps and balls are interpolated between the two frames; anything that moves leaves a trail
+                float[]? pG = pi >= 0 && _prev!.Sw is not null && pi < _prev.Sw.Length && _prev.Sw[pi].Id == s.Id ? _prev.Sw[pi].G : null;
+                float[]? pB = pi >= 0 && _prev!.Sw is not null && pi < _prev.Sw.Length && _prev.Sw[pi].Id == s.Id ? _prev.Sw[pi].B : null;
+                float a1 = Mathf.Min(alpha, 1), perSec = 60f / Math.Max(1, c.T - _prev!.T);
+                bool trails = z < 46 && z > 0 && dt > 0;
                 if (z < 0.4f && _passed.Add(s.Id)) Mg.Sfx("glider_whoosh", -7, 1f + Fx.Rand(-0.1f, 0.1f), 0.15);
                 if (nd < MaxDepthRings && fade > 0 && z > 0)
                 {
@@ -406,6 +467,42 @@ public partial class GlideView : MgView
                     depth.SetInstanceColor(nd, Mg.Lin(s.K == 0 ? Mg.Gold : s.K == 2 ? Mg.Red : Mg.Tangerine));
                     nd++;
                 }
+                if (s.M is { Length: > 0 })
+                {
+                    if (_seenSwarms.Add(s.Id)) Announce(s.M);
+                    if (z > 3 && z < 62 && s.Ta > s.Ag)
+                    {
+                        float show = Mathf.Clamp((62 - z) / 10f, 0, 1) * Mathf.Clamp((z - 3) / 4f, 0, 1);
+                        float[]? src = s.K == 0 ? s.G0 : s.B0;
+                        float[]? now = s.K == 0 ? s.G : s.B;
+                        int n = src is null || now is null ? 0 : Math.Min(src.Length, now.Length) / 3;
+                        if (s.K != 0) n = Math.Min(n, s.K == 2 ? 1 : 0);        // balls: only the giant gets a path
+                        var plin = Mg.Lin(s.K == 0 ? Mg.Gold : new Color("FFE9A8"));
+                        for (int k = 0; k < n; k++)
+                        {
+                            var b0 = new Vector3(src![k * 3], src[k * 3 + 1], src[k * 3 + 2]);
+                            Vector3 end = EvalMotion(s, b0, k, s.Ta);
+                            var here = new Vector2(now![k * 3], now[k * 3 + 1]);
+                            if ((new Vector2(end.X, end.Y) - here).LengthSquared() < 0.09f) continue;     // (almost) there already
+                            for (int i = 1; i <= PathSteps && np < MaxPathDots; i++)
+                            {
+                                float f = i / (float)(PathSteps + 1);
+                                Vector3 p = EvalMotion(s, b0, k, Mathf.Lerp(s.Ag, s.Ta, f));
+                                float march = 0.75f + 0.25f * Mathf.Sin((float)Age * 9 - i * 0.9f);
+                                pdots.SetInstanceTransform(np, Mg.Xf(new Vector3(p.X, p.Y, -z + 0.06f), (0.2f + 0.2f * f) * (s.K == 0 ? 1 : 1.6f)));
+                                pdots.SetInstanceColor(np, new Color(plin.R, plin.G, plin.B, show * march));
+                                np++;
+                            }
+                            if (nr < MaxPathRings)
+                            {
+                                float pulse = 1 + 0.05f * Mathf.Sin((float)Age * 7);
+                                prings.SetInstanceTransform(nr, Mg.Xf(new Vector3(end.X, end.Y, -z + 0.07f), 2 * end.Z * pulse));
+                                prings.SetInstanceColor(nr, new Color(1, 1, 1, show * 0.9f));
+                                nr++;
+                            }
+                        }
+                    }
+                }
                 if (s.K == 0)
                 {
                     var wall = WallFor(s.Id);
@@ -413,15 +510,40 @@ public partial class GlideView : MgView
                     wall.Node.Position = new Vector3(0, 0, -z);
                     wall.Mat.SetShaderParameter("radius", _radius);
                     wall.Mat.SetShaderParameter("fade", fade);
+                    wall.MatX.SetShaderParameter("radius", _radius);
+                    wall.MatX.SetShaderParameter("fade", fade);
+                    wall.MatX.SetShaderParameter("xr", xray);
+                    int gc = Math.Min(8, (s.G?.Length ?? 0) / 3);
+                    bool gapsSame = pG is not null && s.G is not null && pG.Length == s.G.Length;
+                    bool moved = false;
+                    var arr = wall.Gaps;
+                    for (int k = 0; k < gc; k++)
+                    {
+                        var cur = new Vector3(s.G![k * 3], s.G[k * 3 + 1], s.G[k * 3 + 2]);
+                        var g0 = gapsSame ? new Vector3(pG![k * 3], pG[k * 3 + 1], pG[k * 3 + 2]) : cur;
+                        var v = g0.Lerp(cur, a1);
+                        if (v != arr[k]) { arr[k] = v; moved = true; }
+                        Vector2 vel = new Vector2(cur.X - g0.X, cur.Y - g0.Y) * perSec;
+                        if (trails && vel.LengthSquared() > 0.36f && Fx.Rand(0, 1) < dt * 24)
+                        {
+                            // sparkles off the trailing rim + a bright one ahead: shows where the gap is heading
+                            Vector2 dir = vel.Normalized();
+                            Fx.Emit(MgParticles.Shape.Sparkle, new Vector3(v.X - dir.X * v.Z, v.Y - dir.Y * v.Z, -z), new Vector3(-vel.X * 0.3f, -vel.Y * 0.3f, 0), Mg.Gold, 0.45f, 0.38f, 0.05f);
+                            Fx.Emit(MgParticles.Shape.Dot, new Vector3(v.X + dir.X * (v.Z + 0.5f), v.Y + dir.Y * (v.Z + 0.5f), -z), new Vector3(vel.X, vel.Y, 0), Colors.White, 0.3f, 0.2f, 0.04f, 0, 0, 0, 0.9f);
+                        }
+                    }
+                    if (moved || wall.GapCount != gc)
+                    {
+                        wall.GapCount = gc;
+                        wall.Mat.SetShaderParameter("gap_count", gc);
+                        wall.Mat.SetShaderParameter("gaps", arr);
+                        wall.MatX.SetShaderParameter("gap_count", gc);
+                        wall.MatX.SetShaderParameter("gaps", arr);
+                    }
                     if (wall.SwarmId != s.Id || wall.Node.GetMeta("set", false).AsBool() == false)
                     {
                         wall.SwarmId = s.Id;
                         wall.Node.SetMeta("set", true);
-                        int gc = Math.Min(8, (s.G?.Length ?? 0) / 3);
-                        var arr = new Vector3[8];
-                        for (int k = 0; k < gc; k++) arr[k] = new Vector3(s.G![k * 3], s.G[k * 3 + 1], s.G[k * 3 + 2]);
-                        wall.Mat.SetShaderParameter("gap_count", gc);
-                        wall.Mat.SetShaderParameter("gaps", arr);
                         var (pa, pb, rb) = (s.Id % 3) switch
                         {
                             0 => (Mg.Red, Mg.Berry, Mg.Gold),
@@ -431,6 +553,9 @@ public partial class GlideView : MgView
                         wall.Mat.SetShaderParameter("paper", pa);
                         wall.Mat.SetShaderParameter("paper2", pb);
                         wall.Mat.SetShaderParameter("ribbon", rb);
+                        wall.MatX.SetShaderParameter("paper", pa);
+                        wall.MatX.SetShaderParameter("paper2", pb);
+                        wall.MatX.SetShaderParameter("ribbon", rb);
                     }
                     wall.Node.Visible = fade > 0;
                 }
@@ -441,26 +566,122 @@ public partial class GlideView : MgView
                     {
                         float bx = s.B[k * 3], by = s.B[k * 3 + 1], br = s.B[k * 3 + 2];
                         bool giant = s.K == 2 && k == 0;
+                        if (pB is not null && pB.Length == s.B.Length)
+                        {
+                            float px = pB[k * 3], py = pB[k * 3 + 1];
+                            Vector2 vel = new Vector2(bx - px, by - py) * perSec;
+                            bx = Mathf.Lerp(px, bx, a1); by = Mathf.Lerp(py, by, a1); br = Mathf.Lerp(pB[k * 3 + 2], br, a1);
+                            if (trails && vel.LengthSquared() > 0.36f && Fx.Rand(0, 1) < dt * (giant ? 30 : 12))
+                                Fx.Emit(MgParticles.Shape.Dot, new Vector3(bx, by, -z) + Fx.RandDir() * br * 0.5f, new Vector3(-vel.X * 0.2f, -vel.Y * 0.2f, 0),
+                                    (giant ? Mg.Tangerine : WarmColor(s.Id * 31 + k)).Lightened(0.4f), 0.4f, br * 0.7f, br * 0.1f, 0, 0, 0, 0.55f);
+                        }
                         float spin = (float)Age * (giant ? 0.5f : 1.2f) + k;
                         var basis = new Basis(new Vector3(0.3f, 1, 0.2f).Normalized(), spin).Scaled(new Vector3(br, br, br));
                         balls.SetInstanceTransform(nb, new Transform3D(basis, new Vector3(bx, by, -z)));
                         Color col = giant ? Mg.Tangerine : WarmColor(s.Id * 31 + k);
                         var lin = Mg.Lin(col);
                         balls.SetInstanceColor(nb, new Color(lin.R, lin.G, lin.B, fade));
-                        balls.SetInstanceCustomData(nb, new Color(giant ? 1 : 0, 0, 0, 0));
+                        balls.SetInstanceCustomData(nb, new Color(giant ? 1 : 0, xray, 0, 0));
                         nb++;
                     }
                 }
             }
         }
         balls.VisibleInstanceCount = nb;
+        pdots.VisibleInstanceCount = np;
+        prings.VisibleInstanceCount = nr;
+        _ballsX.Visible = nb > 0;
         depth.VisibleInstanceCount = nd;
         foreach (var w in _walls)
             if (!w.Node.GetMeta("live", false).AsBool()) { w.Node.Visible = false; w.SwarmId = -1; w.Node.SetMeta("set", false); }
         if (_passed.Count > 64) _passed.Clear();
     }
 
-    private static Color WarmColor(int seed) => (((seed % 5) + 5) % 5) switch
+    /// <summary>Position (x, y) and radius (z) of element <paramref name="k"/> of a swarm at swarm age <paramref name="tau"/>:
+    /// the motion formulas of PROTOCOL "Minigame frames" (glide), applied in order, then clamped into the tunnel.</summary>
+    private Vector3 EvalMotion(GlideSwarm s, Vector3 b0, int k, float tau)
+    {
+        Vector2 p = new(b0.X, b0.Y), bas = p;
+        float r = b0.Z;
+        float e = Mg.Smooth(s.Ta > 0 ? tau / s.Ta : 1);
+        bool giantBall = s.K == 2 && k == 0;
+        static Vector2 Rot(Vector2 v, float a) => new(v.X * Mathf.Cos(a) - v.Y * Mathf.Sin(a), v.X * Mathf.Sin(a) + v.Y * Mathf.Cos(a));
+        static float Tri(float a) => 2f / Mathf.Pi * Mathf.Asin(Mathf.Sin(a));
+        foreach (var m in s.M)
+        {
+            bool giantOnly = m.P is "weave" or "seek";
+            if (s.K == 2 && giantOnly != giantBall) continue;
+            float th = m.W * tau + m.Ph;
+            Vector2 dir = new(Mathf.Cos(m.D), Mathf.Sin(m.D)), c = new(m.Cx, m.Cy);
+            switch (m.P)
+            {
+                case "slideH": p.X += m.A * Mathf.Sin(th); break;
+                case "bobV": p.Y += m.A * Mathf.Sin(th); break;
+                case "diagonal": p += dir * m.A * Mathf.Sin(th); break;
+                case "zigzag": p += dir * m.A * Tri(th); break;
+                case "pulse": r *= 1 + m.A * Mathf.Sin(th); break;
+                case "orbit": p += m.A * new Vector2(Mathf.Cos(th), Mathf.Sin(th)); break;
+                case "windmill": p = c + Rot(p - c, th); break;
+                case "pendulum": p = c + Rot(p - c, m.A * Mathf.Sin(th)); break;
+                case "spiralIn": case "spiralOut": p = c + Rot(p - c, th) * (m.A + (m.B - m.A) * e); break;
+                case "figure8": p += Rot(new Vector2(Mathf.Sin(th), 0.5f * Mathf.Sin(2 * th)), m.D) * m.A; break;
+                case "swirl": p += m.A * new Vector2(Mathf.Cos(th + 1.7f * k), Mathf.Sin(th + 1.7f * k)); break;
+                case "bounce": p += new Vector2(m.A * Tri(th), m.B * Tri(1.37f * th + 1)); break;
+                case "pincers": p.X += Mathf.Sign(bas.X) * m.A * (1 - e); break;
+                case "split": p += dir * Mathf.Sign(bas.Dot(dir)) * m.A * (0.5f - 0.5f * Mathf.Cos(th)); break;
+                case "weave": p += new Vector2(m.A * Mathf.Sin(th), m.B * Mathf.Sin(0.7f * th + 1)); break;
+                case "seek":
+                {
+                    Vector2 to = c - bas;
+                    float dist = to.Length();
+                    p = dist < 1e-4f ? c : bas + to / dist * Mathf.Min(dist, m.W * tau);
+                    break;
+                }
+            }
+        }
+        float limit = s.K == 0 ? Mathf.Max(0, _radius - 0.6f * r) : _radius;
+        if (p.Length() > limit) p = p.Normalized() * limit;
+        return new Vector3(p.X, p.Y, r);
+    }
+
+    /// <summary>A playful banner the first time a motion pattern shows up in this run.</summary>
+    private void Announce(GlideMove[] moves)
+    {
+        foreach (var m in moves)
+        {
+            string key = m.P is "spiralIn" or "spiralOut" ? "spiral" : m.P ?? "";
+            if (key.Length == 0 || !_seenPatterns.Add(key)) continue;
+            string? text = key switch
+            {
+                "slideH" => I18n.Pick("Sliding!", "左右滑動！"),
+                "bobV" => I18n.Pick("Bobbing!", "上下浮動！"),
+                "diagonal" => I18n.Pick("Slanting!", "斜斜移動！"),
+                "zigzag" => I18n.Pick("Zig-zag!", "之字亂竄！"),
+                "pulse" => I18n.Pick("Pulsing gaps!", "縮放缺口！"),
+                "orbit" => I18n.Pick("Round and round!", "繞圈圈！"),
+                "windmill" => I18n.Pick("Spinning walls!", "旋轉牆！"),
+                "pendulum" => I18n.Pick("Pendulum!", "大鐘擺！"),
+                "spiral" => I18n.Pick("Spiral!", "螺旋！"),
+                "figure8" => I18n.Pick("Figure eights!", "8 字飛行！"),
+                "swirl" => I18n.Pick("Swirl!", "小旋渦！"),
+                "bounce" => I18n.Pick("Bouncing!", "彈來彈去！"),
+                "pincers" => I18n.Pick("Pincers!", "左右夾擊！"),
+                "split" => I18n.Pick("Split up!", "分開再合體！"),
+                "weave" => I18n.Pick("Wobbly giant!", "搖擺大球！"),
+                "seek" => I18n.Pick("It follows you!", "大球追過來！"),
+                _ => null,
+            };
+            if (text is null) continue;
+            _banner.Text = text;
+            _banner.Visible = true;
+            _bannerT = 2.4f;
+            Mg.Sfx("wave_start", -6, 1.15f, 1.0);
+            return;        // one banner at a time; other new patterns get theirs with a later swarm
+        }
+    }
+
+    private static Color WarmColor(int seed)
+ => (((seed % 5) + 5) % 5) switch
     {
         0 => Mg.Red,
         1 => Mg.Gold,
@@ -484,7 +705,10 @@ public partial class GlideView : MgView
         };
         node.SetMeta("set", false);
         AddChild(node);
-        var wall = new Wall { Node = node, Mat = mat, SwarmId = swarmId };
+        var matX = new ShaderMaterial { Shader = Mg.Xray("glide_wall"), RenderPriority = 19 };
+        var nodeX = new MeshInstance3D { Name = "Xray", Mesh = node.Mesh, MaterialOverride = matX, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = node.CustomAabb };
+        node.AddChild(nodeX);
+        var wall = new Wall { Node = node, Mat = mat, MatX = matX, NodeX = nodeX, SwarmId = swarmId };
         _walls.Add(wall);
         return wall;
     }

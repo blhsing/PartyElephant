@@ -23,7 +23,13 @@ public partial class RosterGrid : Control
     public float Aspect { get; set; } = 0.76f;
     public Func<PlayerView, string>? SubText { get; set; }
     public string? JoinSfx { get; set; } = "ui_join_pop";
+    /// <summary>Show avatars through the avatar component (expressions, gestures) instead of still tiles.</summary>
+    public bool LiveAvatars { get; set; }
+    /// <summary>Up to this many players the avatars animate every frame; above it they re-render only on a change.</summary>
+    public int LiveLimit { get; set; } = 12;
     public int Count => _order.Count;
+    /// <summary>A bot card was clicked (player id).</summary>
+    public event Action<int>? CardClicked;
 
     public RosterGrid()
     {
@@ -52,11 +58,13 @@ public partial class RosterGrid : Control
             if (!_cards.TryGetValue(p.Id, out var card))
             {
                 card = new PlayerCard { ShowReady = ShowReady };
+                if (CardClicked is not null) card.Clicked = id => CardClicked?.Invoke(id);
                 _cards[p.Id] = card;
                 AddChild(card);
                 added.Add(card);
             }
             card.ShowReady = ShowReady;
+            card.LiveMode = !LiveAvatars ? 0 : list.Count <= LiveLimit ? 2 : 1;
             card.Bind(p, slots.GetValueOrDefault(p.Id));
             if (SubText is not null) card.Sub = SubText(p);
         }
@@ -104,7 +112,8 @@ public partial class RosterGrid : Control
                 card.Position = pos;
                 card.Size = size;
                 if (isNew) Kit.Pop(card, _first ? Math.Min(i * 0.025, 0.6) : 0, 0.3f);
-                if (isNew && !_first) AvatarAdapter.PopEmote(this, pos + new Vector2(size.X * 0.5f, size.Y * 0.2f), Situation.LobbyJoin, Mathf.Clamp(size.X * 0.4f, 44, 84));
+                if (isNew) card.React(Situation.LobbyJoin);
+                if (isNew && !_first && !LiveAvatars) AvatarAdapter.PopEmote(this, pos + new Vector2(size.X * 0.5f, size.Y * 0.2f), Situation.LobbyJoin, Mathf.Clamp(size.X * 0.4f, 44, 84));
             }
             else if (card.Position.DistanceTo(pos) > 0.5f || card.Size.DistanceTo(size) > 0.5f)
             {

@@ -6,6 +6,7 @@ uniform float radius = 8.0;
 uniform int gap_count = 0;
 uniform vec3 gaps[8];               // x, y, r (metres)
 uniform float fade = 1.0;           // 1 solid, 0 gone (dithered)
+uniform float xr = 0.0;             // x-ray variant only: strength of the see-through copy
 uniform vec3 paper : source_color = vec3(0.95, 0.21, 0.29);
 uniform vec3 paper2 : source_color = vec3(0.72, 0.12, 0.23);
 uniform vec3 ribbon : source_color = vec3(1.0, 0.79, 0.24);

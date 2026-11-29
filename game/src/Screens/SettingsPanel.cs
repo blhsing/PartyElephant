@@ -27,7 +27,10 @@ public partial class SettingsPanel : HBoxContainer
     private CandyButton _apply = null!;
     private Label _hotspotNote = null!, _roundsNote = null!;
     private Control _stealRow = null!, _scopeRow = null!, _jumpRow = null!, _modeRow = null!;
-    private int _lastLimit = 30;
+    private int _lastLimit = 30, _lastTotal = 8;
+    private CandyToggle _botsOn = null!;
+    private Stepper _bots = null!;
+    private Action<int> _skillSel = _ => { };
     private GameSettings? _cur;
 
     private static GameClient Client => GameClient.Instance;
@@ -50,7 +53,7 @@ public partial class SettingsPanel : HBoxContainer
     private static HBoxContainer Row(string label, Control ctl, string? icon = null)
     {
         var row = Kit.H(12);
-        row.CustomMinimumSize = new Vector2(0, 66);
+        row.CustomMinimumSize = new Vector2(0, 62);
         if (icon is not null) row.AddChild(new Icon(icon, 34, Pal.InkSoft));
         var l = Kit.Text(label, 30, Pal.Ink, true);
         l.CustomMinimumSize = new Vector2(icon is null ? 236 : 190, 0);
@@ -154,6 +157,16 @@ public partial class SettingsPanel : HBoxContainer
         right.AddChild(Row(T("settings.sfx"), Kit.H(12, _sfx, _sfxVol).Expand(), "sound"));
 
         right.AddChild(Kit.Spacer(0, 4));
+        right.AddChild(Section(T("bots.title"), Pal.Gold.Darker(0.12f), "bot"));
+        _botsOn = new CandyToggle(false, on => Change(x => x with { TotalPlayers = on ? Math.Max(_lastTotal, 2) : null }));
+        _bots = new Stepper("8", 32, 110);
+        _bots.Step += d => Change(x => x with { TotalPlayers = Math.Clamp((x.TotalPlayers ?? _lastTotal) + d, 1, 36) });
+        right.AddChild(Row(T("bots.totalPlayers"), Kit.H(12, _botsOn, _bots)));
+        var skills = Enum.GetValues<BotSkill>();
+        var (skillRow, skillSel) = Widgets.Segmented(skills.Select(BotUi.SkillName).ToArray(), 1, i => Change(x => x with { BotSkill = skills[i] }), 22);
+        _skillSel = skillSel;
+        right.AddChild(Row(T("bots.skillLabel"), skillRow));
+
         right.AddChild(Section(T("settings.hotspot"), Pal.Pine, "wifi"));
         _ssid = new LineEdit { MaxLength = 32, SelectAllOnFocus = true }.Expand();
         _pass = new LineEdit { MaxLength = 63, SelectAllOnFocus = true }.Expand();
@@ -253,6 +266,12 @@ public partial class SettingsPanel : HBoxContainer
         _jump.SetLimits(st.JumpInSeconds > 0, st.JumpInSeconds < 60);
         _langSel(st.Language == I18n.En ? 1 : 0);
         _full.SetOn(App.Instance.IsFullscreen);
+        if (st.TotalPlayers is { } tp) _lastTotal = tp;
+        _botsOn.SetOn(st.TotalPlayers is not null);
+        _bots.Visible = st.TotalPlayers is not null;
+        _bots.Text = (st.TotalPlayers ?? _lastTotal).ToString();
+        _bots.SetLimits((st.TotalPlayers ?? 0) > 1, (st.TotalPlayers ?? 0) < 36);
+        _skillSel((int)st.BotSkill);
         _music.SetOn(st.MusicOn);
         _sfx.SetOn(st.SfxOn);
         if (!_musicVol.Dragging) _musicVol.Value = (float)st.MusicVolume;

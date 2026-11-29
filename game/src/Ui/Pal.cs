@@ -64,13 +64,16 @@ public static class Pal
 /// <summary>Player helpers shared by the screens.</summary>
 public static class Players
 {
-    /// <summary>0-based slot of a player: position in join order among everyone in the game.</summary>
+    /// <summary>The server's stable seat (PlayerView.Slot, 0..35); null when a view carries none (negative).</summary>
+    private static int? ServerSlot(PlayerView p) => p.Slot >= 0 ? p.Slot : null;
+
+    /// <summary>0-based slot of a player: the server's stable slot, else the position in join order.</summary>
     public static int SlotOf(SessionView s, int playerId)
     {
         int i = 0;
         foreach (var p in s.Players.OrderBy(p => p.JoinSeq))
         {
-            if (p.Id == playerId) return i;
+            if (p.Id == playerId) return ServerSlot(p) ?? i;
             i++;
         }
         return 0;
@@ -80,7 +83,7 @@ public static class Players
     {
         var d = new Dictionary<int, int>();
         int i = 0;
-        foreach (var p in s.Players.OrderBy(p => p.JoinSeq)) d[p.Id] = i++;
+        foreach (var p in s.Players.OrderBy(p => p.JoinSeq)) { d[p.Id] = ServerSlot(p) ?? i; i++; }
         return d;
     }
 

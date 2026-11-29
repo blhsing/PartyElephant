@@ -104,6 +104,7 @@ public partial class SizzleView : MgView
         for (int i = 0; i < N; i++)
         {
             var p = Participants[i];
+            int seat = Seat(i);
             var s = new Stall { Id = p.Id, Slot = i };
             s.Origin = new Vector3((i % 6) * Spacing, 0, (i / 6) * Spacing);
             s.Root = new Node3D { Name = "Stall" + i, Position = s.Origin };
@@ -112,7 +113,7 @@ public partial class SizzleView : MgView
             s.Root.AddChild(new MeshInstance3D { Mesh = floorMesh, MaterialOverride = toon });
             s.Root.AddChild(new MeshInstance3D { Mesh = stoveMesh, MaterialOverride = toon });
             var cloth = new MeshInstance3D { Mesh = clothMesh, MaterialOverride = clothMat, Position = new Vector3(0, 0.503f, -0.1f) };
-            SetSlot(cloth, i);
+            SetSlot(cloth, seat);
             s.Root.AddChild(cloth);
             if (backMesh is not null)
             {
@@ -131,7 +132,7 @@ public partial class SizzleView : MgView
             s.Pan = new Node3D { Name = "Pan", Position = new Vector3(0, PanY, 0) };
             s.Pan.AddChild(new MeshInstance3D { Mesh = panMesh, MaterialOverride = toonOutline });
             var handle = new MeshInstance3D { Mesh = handleMesh, MaterialOverride = handleMat };
-            SetSlot(handle, i);
+            SetSlot(handle, seat);
             s.Pan.AddChild(handle);
             s.Root.AddChild(s.Pan);
 
@@ -145,25 +146,25 @@ public partial class SizzleView : MgView
             // the avatar is a small spectator at the side of the stove (17+ cells: only the portrait badge reacts)
             if (_lod < 2)
             {
-                s.Chibi = MgChibi.Create(p.AvatarId, i, 1.3f);
-                s.Chibi.Scale = Vector3.One * (_narrow ? 0.74f : 0.86f);
+                s.Chibi = MgChibi.Create(p.AvatarId, seat, 1.3f);
+                s.Chibi.Scale = Vector3.One * (_narrow ? 0.7f : 0.8f);
                 float aspect = cell0.Y > 1 ? cell0.X / cell0.Y : 1.78f;
-                float ax = Mathf.Clamp(1.2f * aspect - 0.5f, 0.78f, 1.32f);     // keep the spectator inside the cell
-                s.Chibi.Position = _narrow ? new Vector3(-0.8f, 0.5f, -0.6f) : new Vector3(-ax, 0.5f, -0.4f);
+                float ax = Mathf.Clamp(1.12f * aspect - 0.52f, 0.72f, 1.3f);     // keep the spectator inside the cell
+                s.Chibi.Position = _narrow ? new Vector3(-0.78f, 0.5f, 0.42f) : new Vector3(-ax, 0.5f, 0.45f);
                 s.Chibi.Rotation = new Vector3(-0.5f, 0.5f, 0);      // leaning back to look up at the camera, turned to the pan
                 s.Root.AddChild(s.Chibi);
-                s.Chibi.Base("hold");
-                s.Chibi.SetMood(MgMood.Effort, body: false);
-                s.Chibi.Play("hold");
+                s.Chibi.Base("idle");
+                s.Chibi.SetMood(MgMood.Effort);
                 s.Chibi.Desync(Mg.Hash(i * 3 + 1));
             }
 
             s.Cam = new Camera3D { Fov = _narrow ? 40 : 32, Near = 0.3f, Far = 30 };
             _grid.SetCamera(i, s.Cam);
 
-            s.Hud = new SizzleCellHud { Slot = i, PlayerName = NameOf(p.Id) };
+            s.Hud = new SizzleCellHud { Slot = seat, PlayerName = NameOf(p.Id) };
             string portrait = $"res://assets/characters/portraits/{Mg.ResolveAvatar(p.AvatarId)}.webp";
             if (ResourceLoader.Exists(portrait)) s.Hud.Portrait = ResourceLoader.Load<Texture2D>(portrait);
+            if (_lod == 2) s.Hud.UseLiveFace(p.AvatarId);      // tiny cells: the badge is the avatar, with expressions
             _grid.CellOverlay(i).AddChild(s.Hud);
 
             _stalls[p.Id] = s;
@@ -308,7 +309,7 @@ public partial class SizzleView : MgView
 
     private void OnEvent(FrameEvent e)
     {
-        if (e.K == "end") { GameOver(null); return; }
+        if (e.K == "end") { RequestGameOver(); return; }
         if (!_stalls.TryGetValue(e.P, out var s)) return;
         Vector3 pan = s.Origin + new Vector3(0, PanY + 0.08f, 0);
         float vol = N > 16 ? -8 : N > 6 ? -5 : -2;
@@ -504,7 +505,8 @@ public partial class SizzleView : MgView
         }
         // animation states (events switch the one-shots)
         // lasting mood: trying hard while a face cooks, on edge when it is time to flip
-        if (!Ended && !s.Winner && prevState != c.S) s.Chibi?.SetMood(c.S == 1 ? MgMood.Nervous : MgMood.Effort, body: false);
+        if (!Ended && !s.Winner && prevState != c.S) s.Chibi?.SetMood(c.S == 1 ? MgMood.Nervous : MgMood.Effort);
+        if (!Ended && !s.Winner && prevState != c.S) s.Hud.SetFace(c.S == 1 ? Characters.Expression.Nervous : Characters.Expression.Effort);
     }
 
     private static Quaternion Quat(float[]? q) =>
@@ -529,6 +531,8 @@ public partial class SizzleView : MgView
         var dir = new Vector3(0, Mathf.Sin(pitch), Mathf.Cos(pitch));
         s.Cam.Position = s.Origin + look + dir * dist;
         s.Cam.LookAt(s.Origin + look, Vector3.Up);
+        // the spectator leans back by the camera pitch: on screen it stands upright and faces the viewer
+        if (s.Chibi is not null) s.Chibi.Rotation = new Vector3(-pitch, 0, 0);
         if (s.Tilt > 0) s.Cam.RotateObjectLocal(Vector3.Back, 0.06f * Mathf.Sin(s.Tilt * Mathf.Pi * 3) * s.Tilt);
     }
 

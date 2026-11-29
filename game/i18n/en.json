@@ -11,8 +11,16 @@
   "lobby": {
     "join": { "title": "Join the game", "wifi": "Join this Wi-Fi", "password": "Wi-Fi password", "roomCode": "Room code", "address": "No page popped up? Open this in your phone's browser:" },
     "waiting": "Waiting for players…", "waitingHint": "Grab your phone and join the Wi-Fi on the left!",
-    "start": "Start game", "players": "Players {n} / {max}", "rounds": "Rounds: {n}", "whiteElephant": "Gift exchange",
+    "start": "Start game", "startDemo": "Start demo", "players": "Players {n} / {max}", "rounds": "Rounds: {n}", "whiteElephant": "Gift exchange",
     "cannotStart": "At least one player is needed to start"
+  },
+  "bots": {
+    "title": "Bots", "totalPlayers": "Total players", "skillLabel": "Bot skill", "total": "{n} total · {bots} bots", "off": "Bots: off",
+    "skillOf": "{name}'s skill", "followGlobal": "Follow the setting ({skill})", "skillHint": "Each bot can have its own skill.", "badge": "Bot ({skill})",
+    "skill": { "easy": "Easy", "normal": "Normal", "hard": "Hard", "expert": "Expert" }
+  },
+  "demo": {
+    "ribbon": "DEMO", "joinTitle": "Join now!", "join": "Wi-Fi \"{ssid}\"   password {password}", "stop": "Stop the demo"
   },
   "menu": {
     "title": "Host menu", "game": "Game", "settings": "Settings", "saves": "Save / load", "history": "History", "network": "Network",
@@ -109,7 +117,7 @@
     "settingsChanged": "Settings changed: {list}", "adjusted": "Some settings were adjusted to fit the game in progress", "copied": "Screen copied to the clipboard",
     "setting": {
       "minigames": "minigames", "rounds": "rounds", "timeLimitMinutes": "time limit", "timeLimitMode": "time-up rule", "whiteElephant": "white elephant",
-      "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "language": "language", "musicOn": "music",
+      "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "musicOn": "music",
       "musicVolume": "music volume", "sfxOn": "sound", "sfxVolume": "sound volume", "hotspotName": "hotspot name", "hotspotPassword": "hotspot password",
       "roomCode": "room code", "uplink": "internet source", "display": "display"
     }

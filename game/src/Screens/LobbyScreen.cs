@@ -29,8 +29,10 @@ public partial class LobbyScreen : PeScreen
     private TextureRect _mascot = null!;
     private CandyButton _start = null!, _settings = null!, _network = null!, _menu = null!;
     private HBoxContainer _devRow = null!, _setup = null!;
+    private Label _botLabel = null!;
+    private CandyButton _botMinus = null!, _botPlus = null!;
     private string _setupSig = "";
-    private double _t;
+    private double _t, _fpsAt = 4;
 
     public override void OnEnter(SessionView? session)
     {
@@ -86,7 +88,8 @@ public partial class LobbyScreen : PeScreen
         AddChild(_rosterPanel);
         var holder = new Control { MouseFilter = MouseFilterEnum.Ignore };
         _rosterPanel.AddChild(holder);
-        _grid = new RosterGrid { MaxCardWidth = 250 }.Full();
+        _grid = new RosterGrid { MaxCardWidth = 250, LiveAvatars = !Args.Has("still-avatars") }.Full();
+        _grid.CardClicked += id => BotUi.PickSkill(this, id);
         holder.AddChild(_grid);
         _empty = new Control { MouseFilter = MouseFilterEnum.Ignore }.Full();
         holder.AddChild(_empty);
@@ -110,7 +113,7 @@ public partial class LobbyScreen : PeScreen
         _netIcon = new Icon("wifi", 32, Pal.Snow);
         _netText = Kit.Text("", 26, Pal.Snow, true, 6);
         _netChip.AddChild(Kit.H(8, _netIcon, _netText));
-        _netChip.Anchor(1, 0, 1, 0, -600, 98, -200, 146);
+        _netChip.Anchor(1, 0, 1, 0, -560, 98, -176, 146);
         _netChip.GrowHorizontal = GrowDirection.Begin;
         AddChild(_netChip);
 
@@ -122,13 +125,20 @@ public partial class LobbyScreen : PeScreen
         _network = new CandyButton("", Candy.Neutral, 32, "wifi", () => HostMenuScreen.Open(HostMenuScreen.Tab.Network));
         _menu = new CandyButton("", Candy.Neutral, 32, "history", () => HostMenuScreen.Open(HostMenuScreen.Tab.Game));
         foreach (var b in new[] { _settings, _network, _menu }) { b.SizeFlagsVertical = SizeFlags.ShrinkCenter; bar.AddChild(b); }
-        _devRow = Kit.H(10);
-        _devRow.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        _devRow.AddChild(new CandyButton("+1", Candy.Ghost, 22, "bot", () => Client.AddBots(1)));
-        _devRow.AddChild(new CandyButton("+4", Candy.Ghost, 22, "bot", () => Client.AddBots(4)));
-        _devRow.AddChild(new CandyButton("", Candy.Ghost, 22, "minus", RemoveBot));
+        // bots: total number of players (bots fill the places humans don't take), PLAN §3 "Bots"
+        _devRow = Kit.H(8);
+        _botLabel = Kit.Text("", 24, Pal.Snow, true, 6);
+        var botChip = new PanelBox().Fill(new Color(Pal.Midnight, 0.9f)).Radius(20).Border(4).Ring(0).Shadow(6, 4, 0.3f);
+        botChip.SetPad(10, 2, 16, 4);
+        botChip.AddChild(Kit.H(6, new Icon("bot", 28, Pal.Gold), _botLabel));
+        botChip.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _botMinus = new CandyButton("", Candy.Ghost, 20, "minus", () => StepBots(-1));
+        _botPlus = new CandyButton("", Candy.Ghost, 20, "plus", () => StepBots(1));
+        _devRow.AddChild(_botMinus);
+        _devRow.AddChild(botChip);
+        _devRow.AddChild(_botPlus);
         _devRow.Alignment = BoxContainer.AlignmentMode.Begin;
-        _devRow.Anchor(0, 0, 0, 0, 1040, 96, 1300, 146);
+        _devRow.Anchor(0, 0, 0, 0, 972, 96, 1330, 146);
         AddChild(_devRow);
         // set-up summary (rounds, minigames, white elephant)
         var summary = new PanelBox().Fill(new Color(Pal.Midnight, 0.86f)).Radius(26).Border(4).Ring(0).Shadow(8, 5, 0.3f);
@@ -162,20 +172,36 @@ public partial class LobbyScreen : PeScreen
         _addrCap.Text = T("lobby.join.address");
         _emptyText.Text = T("lobby.waiting");
         _hint.Text = T("lobby.waitingHint");
-        _start.Text = T("lobby.start");
+
         _settings.Text = T("menu.settings");
         _network.Text = T("menu.network");
         _menu.Text = T("menu.title");
     }
 
-    private void RemoveBot()
+    /// <summary>Changes the total number of players (humans + bots). Below the humans already here (or 1) it turns off.</summary>
+    private void StepBots(int d)
     {
-        var bot = Session?.Players.LastOrDefault(p => p.IsBot && !p.Left);
-        if (bot is not null) Client.RemoveBot(bot.Id);
+        var s = Session;
+        if (s is null) return;
+        int humans = s.Players.Count(p => !p.IsBot && !p.Left);
+        Client.ChangeSettings(x =>
+        {
+            int? cur = x.TotalPlayers;
+            int? next = cur is null ? (d > 0 ? Math.Clamp(Math.Max(humans + 1, 4), 1, 36) : null)
+                : cur + d <= Math.Max(humans, 0) || cur + d < 1 ? null : Math.Min(36, cur.Value + d);
+            return x with { TotalPlayers = next };
+        });
     }
 
     private async System.Threading.Tasks.Task StartGame()
     {
+        var s = Session;
+        if (s is not null && !Active(s).Any())
+        {
+            // nobody here at all: a demo needs bots, so fill a table of eight first
+            await Client.ChangeSettings(x => x with { TotalPlayers = x.TotalPlayers ?? 8 });
+            await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
+        }
         var r = await Client.StartGame();
         if (!r.Ok) { AudioService.Sfx("ui_error"); Notify.Show(T("lobby.cannotStart"), NotifyKind.Warning); }
     }
@@ -201,8 +227,16 @@ public partial class LobbyScreen : PeScreen
         _grid.Sync(s, players);
         _empty.Visible = players.Count == 0;
         _rosterTitle.Text = T("lobby.players", ("n", players.Count), ("max", 36));
-        _start.SetDisabled(players.Count == 0);
-        _devRow.Visible = Client.Hello?.Dev == true;
+        int humans = players.Count(p => !p.IsBot);
+        bool demo = humans == 0;
+        _start.Text = T(demo ? "lobby.startDemo" : "lobby.start");
+        _start.Kind = demo ? Candy.Steal : Candy.Primary;
+        _start.SetDisabled(false);
+        _hint.Text = T("lobby.waitingHint");
+        _botLabel.Text = st.TotalPlayers is { } total ? T("bots.total", ("n", total), ("bots", players.Count - humans)) : T("bots.off");
+        _botMinus.SetDisabled(st.TotalPlayers is null);
+        _botPlus.SetDisabled(st.TotalPlayers is >= 36);
+
 
         string sig = $"{st.Rounds}|{string.Join(',', st.Minigames)}|{st.WhiteElephant}|{st.TimeLimitMinutes}|{I18n.Language}";
         if (sig != _setupSig)
@@ -246,6 +280,7 @@ public partial class LobbyScreen : PeScreen
     public override void _Process(double delta)
     {
         _t += delta;
+        if (Args.Has("fps-log") && _t > _fpsAt) { _fpsAt = _t + 2; Log.Info("test", $"lobby fps={Engine.GetFramesPerSecond():0} players={_grid.Count}"); }
         if (_empty.Visible)
         {
             _mascot.PivotOffset = _mascot.Size / 2;

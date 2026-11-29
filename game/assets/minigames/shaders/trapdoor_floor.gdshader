@@ -11,6 +11,8 @@ uniform int sectors = 1;
 uniform float mode = 0.0;        // 0 rest, 1 sweep, 2 countdown, 3 open
 uniform float heat = 0.0;        // 0..1 during the countdown (1 = about to drop)
 uniform float show = 1.0;        // sector visibility 0..1
+uniform float safe_glow = 0.0;   // 1: most of the ring is trap, so the safe remainder glows green
+uniform float blur = 0.0;        // signed smear (rad) behind the wedge while it spins fast (roulette streaks)
 
 varying vec2 p;
 
@@ -50,24 +52,49 @@ void fragment() {
 	float st = 1.0 - smoothstep(0.10, 0.13, length(q));
 	col = mix(col, mix(vec3(1.0, 0.79, 0.24), vec3(0.95, 0.21, 0.29), mod(id, 3.0) * 0.5), st * 0.55);
 
-	// danger wedge
+	// danger wedge: saturated, striped and moving; the safe floor dims so the contrast is unmistakable
 	if (mode > 0.5 && show > 0.0) {
-		float m = (1.0 - smoothstep(-0.02, 0.02, arc)) * show;
+		float m = 1.0 - smoothstep(-0.02, 0.02, arc);
+		float sharp = 1.0 - smoothstep(0.12, 0.5, abs(blur));
+		if (abs(blur) > 0.02) {
+			// motion streak: the wedge smeared back along its path, fading out
+			float acc = m;
+			for (int i = 1; i <= 6; i++) {
+				float off = blur * float(i) / 6.0;
+				float di = abs(mod(an - angle + off + seg * 0.5, seg) - seg * 0.5);
+				acc += (1.0 - smoothstep(-0.02, 0.02, (di - width * 0.5) * r)) * (1.0 - float(i) / 7.0);
+			}
+			m = clamp(max(m, acc / 4.0), 0.0, 1.0);
+		}
+		m *= show;
+		float counting = clamp(mode - 1.0, 0.0, 1.0);
+		col *= mix(1.0, mix(0.80, 0.55, counting), (1.0 - m) * show * (1.0 - safe_glow));
+		if (safe_glow > 0.0) {
+			// glowing safe zone: pine green, soft rays and sparkles, bright rim at its edges
+			float sz = (1.0 - m) * show * safe_glow;
+			vec3 safe = mix(vec3(0.15, 0.70, 0.42), vec3(0.62, 0.95, 0.70), 0.5 + 0.5 * sin(r * 2.2 - TIME * 3.0));
+			col = mix(col, safe, sz * 0.78);
+			vec2 sg = vec2(an * r * 1.6, r * 1.6);
+			float sh = fract(sin(dot(floor(sg), vec2(127.1, 311.7))) * 43758.5453);
+			float spk = step(0.86, sh) * (1.0 - smoothstep(0.08, 0.3, length(fract(sg) - 0.5))) * (0.5 + 0.5 * sin(TIME * 5.0 + sh * 40.0));
+			col = mix(col, vec3(1.0), spk * sz);
+			col = mix(col, vec3(1.0, 1.0, 0.85), (1.0 - smoothstep(0.0, 0.35, arc)) * step(0.0, arc) * sz);
+		}
 		float pulse = 0.5 + 0.5 * sin(TIME * mix(5.0, 22.0, heat));
-		vec3 hot = mix(vec3(1.0, 0.70, 0.10), vec3(0.98, 0.16, 0.22), clamp(mode - 1.0, 0.0, 1.0) * (0.55 + 0.45 * heat));
-		float fill = mode > 1.5 ? 0.74 + 0.22 * pulse * (0.4 + 0.6 * heat) : 0.62 + 0.10 * pulse;
-		// spotlight streaks from the pillar
-		fill *= 0.86 + 0.14 * sin(d * 60.0 - TIME * 3.0);
-		col = mix(col, hot, m * fill);
-		// seams glow inside the wedge
-		col = mix(col, vec3(1.0, 0.92, 0.6), m * (1.0 - smoothstep(0.03, 0.09, seam)) * (0.5 + 0.5 * heat));
-		// the tiles in the wedge rattle (flicker per tile) harder as the countdown runs out
-		if (mode > 1.5 && mode < 2.5) { col *= 1.0 + 0.12 * heat * m * sin(TIME * 45.0 + id * 5.3); }
-		// hazard stripe border
-		float border = (1.0 - smoothstep(0.26, 0.30, abs(arc + 0.16))) * show;
-		float stripe = step(0.5, fract((r + arc * 0.0) * 1.6 + d * 0.0));
-		vec3 hz = mix(vec3(0.227, 0.137, 0.282), vec3(1.0, 0.79, 0.24), stripe);
-		col = mix(col, hz, border * step(arc, 0.14) * step(-0.46, arc));
+		vec3 hot = mix(vec3(1.0, 0.46, 0.04), vec3(0.96, 0.08, 0.16), counting);
+		vec3 hot2 = mix(vec3(1.0, 0.74, 0.16), vec3(1.0, 0.36, 0.30), counting);
+		// bands running outward from the pillar
+		float bands = step(0.5, fract(r * 0.75 - TIME * mix(1.2, 3.0, heat)));
+		vec3 fillc = mix(hot, hot2, bands * 0.55);
+		fillc = mix(fillc, vec3(1.0, 0.95, 0.75), counting * pulse * heat * 0.35);
+		if (mode > 1.5 && mode < 2.5) { fillc *= 1.0 + 0.12 * heat * sin(TIME * 45.0 + id * 5.3); }
+		col = mix(col, fillc, m * 0.94);
+		col = mix(col, vec3(1.0, 0.95, 0.7), m * (1.0 - smoothstep(0.02, 0.07, seam)) * 0.6);
+		// marching hazard border just inside both edges + white outer line
+		float border = step(arc, 0.0) * step(-0.42, arc) * show * sharp;
+		float dash = step(0.5, fract(r * 1.3 - TIME * 2.0));
+		col = mix(col, mix(vec3(0.227, 0.137, 0.282), vec3(1.0, 0.86, 0.2), dash), border);
+		col = mix(col, vec3(1.0), (1.0 - smoothstep(0.0, 0.07, abs(arc - 0.06))) * show * sharp);
 	}
 	if (mode > 2.5) {
 		// rim of the open hole

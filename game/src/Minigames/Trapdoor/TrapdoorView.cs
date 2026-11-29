@@ -17,7 +17,7 @@ public partial class TrapdoorView : MgView
 {
     private sealed class Runner
     {
-        public int Id, Slot, State = -1;
+        public int Id, Slot, Seat, State = -1;
         public MgChibi Chibi = null!;
         public MgNameTag Tag = null!;
         public Vector3 Pos;
@@ -47,7 +47,7 @@ public partial class TrapdoorView : MgView
     protected override void Build()
     {
         _ro = TrapdoorTwirl.OuterRadius(N);
-        _size = N <= 8 ? 1.45f : N <= 16 ? 1.3f : 1.15f;
+        _size = N <= 8 ? 1.7f : N <= 16 ? 1.5f : 1.3f;
         Mg.Music("trapdoor");
 
         AddChild(Mg.SkyDome(500, Mg.Mat("mg_sky", ("horizon", -0.25f), ("aurora", 0.8f))));
@@ -85,8 +85,9 @@ public partial class TrapdoorView : MgView
         for (int i = 0; i < N; i++)
         {
             var p = Participants[i];
-            var r = new Runner { Id = p.Id, Slot = i };
-            r.Chibi = MgChibi.Create(p.AvatarId, i, N > 16 ? 1.6f : 1.3f);
+            int seat = Seat(i);
+            var r = new Runner { Id = p.Id, Slot = i, Seat = seat };
+            r.Chibi = MgChibi.Create(p.AvatarId, seat, N > 16 ? 1.6f : 1.3f, emotes: N <= 16);
             r.Chibi.Scale = Vector3.One * _size;
             AddChild(r.Chibi);
             r.Chibi.Base("idle");
@@ -96,9 +97,9 @@ public partial class TrapdoorView : MgView
             r.Pos = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (_ri + _ro) * 0.5f;
             r.Chibi.Position = r.Pos;
             r.Chibi.FaceTo(r.Pos);
-            r.Tag = AddTag(i, p.Id);
+            r.Tag = AddTag(seat, p.Id, miniAbove: 20);
             r.Tag.Visible = false;
-            _rings.Multimesh.SetInstanceColor(i, Mg.Lin(Mg.SlotColor(i)));
+            _rings.Multimesh.SetInstanceColor(i, Mg.Lin(Mg.SlotColor(seat)));
             _runners[p.Id] = r;
             _order.Add(r);
         }
@@ -122,11 +123,21 @@ public partial class TrapdoorView : MgView
             Name = "Wave",
             HorizontalAlignment = HorizontalAlignment.Center,
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            LabelSettings = new LabelSettings { Font = Mg.Font, FontSize = 30, FontColor = Mg.Cream, OutlineSize = 10, OutlineColor = Mg.Ink },
-            Size = new Vector2(400, 44),
+            LabelSettings = new LabelSettings { Font = Mg.Font, FontSize = 40, FontColor = Mg.Cream, OutlineSize = 14, OutlineColor = Mg.Ink },
+            Size = new Vector2(560, 56),
             Visible = false,
         };
         Hud2D.AddChild(_wave);
+        _toast = new Label
+        {
+            Name = "GoToast", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false,
+            LabelSettings = new LabelSettings { Font = Mg.Font, FontSize = 72, FontColor = Mg.Gold, OutlineSize = 22, OutlineColor = Mg.Ink, ShadowSize = 10, ShadowColor = new Color(1, 1, 1, 0.95f), ShadowOffset = Vector2.Zero },
+        };
+        _toast.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
+        _toast.OffsetTop = 110; _toast.OffsetBottom = 230;
+        Hud2D.AddChild(_toast);
+
 
         AddChild(Fx);
         _cam = new Camera3D { Name = "Camera", Fov = 35, Near = 0.5f, Far = 1200, Current = true };
@@ -222,7 +233,7 @@ public partial class TrapdoorView : MgView
             }
         }
         _tree.AddChild(t.Instance(Mg.Toon(null, 0.035f), "TreeMesh"));
-        _treeH = Mathf.Clamp(1f + 0.09f * (_ro - 7f), 1f, 1.4f);
+        _treeH = Mathf.Clamp(0.8f + 0.06f * (_ro - 7f), 0.8f, 1.0f);   // low: the camera is flat, players behind must show
         _tree.Scale = new Vector3(1, _treeH, 1);
         _star = new Node3D { Name = "Star", Position = new Vector3(0, 4.75f * _treeH, 0) };
         _star.AddChild(new MgMesh().Star(0.62f, 0.28f, 0.2f, Vector3.Zero, Mg.Gold).Instance(Mg.Toon(null, 0.03f), "StarMesh"));
@@ -266,6 +277,11 @@ public partial class TrapdoorView : MgView
         _runners.TryGetValue(e.P, out var r);
         switch (e.K)
         {
+            case "brake":
+                // the wheel starts slowing down: it will stop exactly when the countdown reaches zero
+                Mg.Sfx("rank_move", -4, 0.8f, 0.3);
+                Shake(0.25f);
+                break;
             case "count":
                 Mg.Sfx("wave_start", -2);
                 break;
@@ -301,7 +317,7 @@ public partial class TrapdoorView : MgView
                 r.Gone = false;
                 break;
             case "end":
-                GameOver(null);
+                RequestGameOver();
                 break;
         }
     }
@@ -312,8 +328,8 @@ public partial class TrapdoorView : MgView
         _winners.Clear();
         foreach (var r in _order)
         {
-            if (r.State is not (0 or 1) || r.Gone) continue;
-            if (winnerIds is null || winnerIds.Contains(r.Id)) { _winners.Add(r); r.Chibi.SetMood(MgMood.Victory); r.Tag.Punch(); }
+            if (r.State is not (0 or 1 or 2) || r.Gone) continue;
+            if (r.State != 2 && (winnerIds is null || winnerIds.Contains(r.Id))) { _winners.Add(r); r.Chibi.SetMood(MgMood.Victory); r.Tag.Punch(); }
             else
             {
                 // dropped in the very last tick: that frame never arrived, so finish it here
@@ -343,6 +359,30 @@ public partial class TrapdoorView : MgView
         return d <= _cur.Sw / 2;
     }
 
+    /// <summary>Prize-wheel feel: a click each time the wedge passes a tile seam (24 per turn; the clicks slow down with the
+    /// wheel), smoothed speed for the streak in the floor shader.</summary>
+    private void Wheel(float ang, float av, float dt, string phase)
+    {
+        _wheelAv = Mathf.Lerp(_wheelAv, av, Mg.Damp(14, dt));
+        if (phase is not ("sweep" or "count") || Ended) { _wheelStep = int.MinValue; return; }
+        int step = Mathf.FloorToInt(ang / (Mathf.Tau / 24f));
+        if (_wheelStep != int.MinValue && step != _wheelStep && Mathf.Abs(av) > 0.05f)
+        {
+            float sp = Mathf.Abs(av);
+            Mg.Sfx("danger_tick", Mathf.Lerp(-11, -6, Mathf.Clamp(1 - sp / 8f, 0, 1)), Mathf.Clamp(0.9f + sp * 0.06f, 0.9f, 1.6f), 0.04);
+            // a little spark on the pillar rim at the leading edge
+            if (sp < 6 || Fx.Rand(0, 1) < 0.3f)
+            {
+                float lead = ang + Mathf.Sign(av) * (_cur?.Sw ?? 0) * 0.5f;
+                Fx.Emit(MgParticles.Shape.Sparkle, Dir(lead) * (_ri + 0.15f) + new Vector3(0, 0.12f, 0), new Vector3(0, 1.2f, 0), Mg.Gold, 0.3f, 0.35f, 0.05f);
+            }
+        }
+        _wheelStep = step;
+    }
+    private float _wheelAv, _safeGlow, _trapShown = -1, _toastT, _wavePunch;
+    private Label _toast = null!;
+    private int _wheelStep = int.MinValue;
+
     private static Vector3 Dir(float simAngle) => new(Mathf.Cos(simAngle), 0, -Mathf.Sin(simAngle));
 
     protected override void Draw(double dt)
@@ -356,7 +396,20 @@ public partial class TrapdoorView : MgView
         {
             var c = _cur;
             float alpha = Clock.Alpha(_prev.T, c.T);
-            float ang = c.Ph == _prev.Ph ? Mathf.LerpAngle(_prev.A, c.A, Mathf.Min(alpha, 1)) + (alpha > 1 ? c.Av * (alpha - 1) * (c.T - _prev.T) / 60f : 0) : c.A;
+            // roulette wheel: integrate the angle from the previous frame with its velocity and the deceleration between the
+            // two frames (a plain angle lerp would take the short way round when the wedge spins fast)
+            float span = Math.Max(1, c.T - _prev.T) / 60f, tt = alpha * span;
+            float ang, avNow;
+            if (c.Ph == _prev.Ph && (c.Av != 0 || _prev.Av != 0))
+            {
+                float accel = _prev.Aa != 0 ? _prev.Aa : (c.Av - _prev.Av) / span;
+                ang = _prev.A + _prev.Av * tt + 0.5f * accel * tt * tt;
+                avNow = _prev.Av + accel * Mathf.Min(tt, span);
+                // stay locked to the sim: correct toward the frame angle as the interval completes
+                ang += Mathf.AngleDifference(_prev.A + (_prev.Av + c.Av) * 0.5f * span, c.A) * Mathf.Min(alpha, 1);
+            }
+            else { ang = c.Ph == _prev.Ph ? Mathf.LerpAngle(_prev.A, c.A, Mathf.Min(alpha, 1)) : c.A; avNow = 0; }
+            Wheel(ang, avNow, fdt, c.Ph ?? "");
             if (c.K != _flapK || !Mathf.IsEqualApprox(c.Sw, _flapSw)) BuildFlaps(c.K, c.Sw);
             UpdateFloor(c, ang, fdt);
 
@@ -392,8 +445,21 @@ public partial class TrapdoorView : MgView
             _count.Scale = new Vector2(s, s);
             Vector2 w = _cam.UnprojectPosition(new Vector3(0, 0.45f, _ri)) * k;
             _wave.Position = w - new Vector2(_wave.Size.X / 2, _wave.Size.Y / 2);
+            _wavePunch = Mathf.Max(0, _wavePunch - fdt * 2.5f);
+            _wave.PivotOffset = _wave.Size / 2;
+            _wave.Scale = Vector2.One * (1 + 0.5f * _wavePunch * _wavePunch);
+
         }
-        Snowfall(dt, new Vector3(0, 7, 0), new Vector3(_ro + 4, 6, _ro + 4), 22, 0.14f, 1.5f);
+        if (_toastT > 0)
+        {
+            _toastT -= fdt;
+            _toast.PivotOffset = _toast.Size / 2;
+            _toast.Scale = Vector2.One * (0.6f + 0.4f * Mg.EaseOutBack(Mathf.Clamp((2.6f - _toastT) / 0.28f, 0, 1)));
+            _toast.Modulate = new Color(1, 1, 1, Mathf.Clamp(_toastT / 0.3f, 0, 1));
+            if (_toastT <= 0 || Ended) _toast.Visible = false;
+        }
+        Snowfall(dt, new Vector3(0, 7, 0),
+ new Vector3(_ro + 4, 6, _ro + 4), 22, 0.14f, 1.5f);
         if (Ended && _winners.Count > 0)
         {
             _confettiT -= dt;
@@ -424,6 +490,25 @@ public partial class TrapdoorView : MgView
         _flapAngle = Mathf.MoveToward(_flapAngle, ph == "drop" ? 1 : 0, dt * (ph == "drop" ? 5f : 2.2f));
         bool open = ph == "drop" || _flapAngle > 0.02f;
         _floorMat.SetShaderParameter("angle", ang);
+        // how much of the ring is trap: more than half means the SAFE part is the thing to show (glowing safe zone)
+        float trap = Math.Max(1, c.K) * c.Sw / Mathf.Tau;
+        _safeGlow = Mathf.MoveToward(_safeGlow, trap > 0.55f && ph != "rest" ? 1 : 0, dt * 2.5f);
+        _floorMat.SetShaderParameter("safe_glow", _safeGlow);
+        if (_trapShown >= 0 && trap > _trapShown + 0.1f && !Practice && !Ended)
+        {
+            // the trap count steps up: little fanfare from the tree
+            int quarters = Mathf.RoundToInt(trap * 4);
+            _toast.Text = quarters >= 3 ? I18n.Pick("Only one safe quarter!", "只剩一塊安全區！") : I18n.Pick("Two trapdoors!", "兩個陷阱！");
+            _toast.Visible = true;
+            _toastT = 2.6f;
+            Fx.Confetti(new Vector3(0, 4.8f * _treeH, 0), 46, 8f, 0.95f);
+            Fx.Emit(MgParticles.Shape.Ring, new Vector3(0, 0.3f, 0), Vector3.Zero, Mg.Gold, 0.7f, _ri * 2, _ro * 2.2f, alpha: 0.9f);
+            Mg.Sfx("drumroll_end", -3, 1, 0.5);
+            Mg.Sfx("crowd_ooh", -6, 1, 0.5);
+        }
+        _trapShown = trap;
+
+        _floorMat.SetShaderParameter("blur", open ? 0f : Mathf.Clamp(_wheelAv * 0.09f, -1.3f, 1.3f));
         _floorMat.SetShaderParameter("width", c.Sw);
         _floorMat.SetShaderParameter("sectors", Math.Max(1, c.K));
         _floorMat.SetShaderParameter("mode", open ? 3f : mode);
@@ -465,8 +550,9 @@ public partial class TrapdoorView : MgView
         if (c.W != _lastWave)
         {
             _lastWave = c.W;
-            _wave.Text = Practice ? "" : I18n.Pick($"Wave {c.W}/{c.Wn}", $"第 {c.W}/{c.Wn} 波");
+            _wave.Text = Practice ? "" : $"Go {c.W}/{c.Wn} · 第 {c.W}/{c.Wn} 回";
             _wave.Visible = !Practice;
+            _wavePunch = 1;
         }
     }
 
@@ -552,10 +638,10 @@ public partial class TrapdoorView : MgView
     {
         float k = Intro;
         float R = _ro + 1.0f;
-        float pitch = Mathf.DegToRad(Mathf.Lerp(20, 55, k));
+        float pitch = Mathf.DegToRad(Mathf.Lerp(18, 44, k));
         float yaw = Mathf.DegToRad(Mathf.Lerp(80, 0, k) + 2f * Mathf.Sin((float)Age * 0.35f));
-        float dist = (3.05f * R + 2.5f) * Mathf.Lerp(0.6f, 1f, k);
-        Vector3 focus = new(0, 0.3f, R * 0.10f);
+        float dist = (2.3f * R + 2.2f) * Mathf.Lerp(0.6f, 1f, k);
+        Vector3 focus = new(0, 0.5f, R * 0.06f);
         _zoom = Mathf.Max(0, _zoom - (float)dt * 1.4f);
         if (_zoom > 0)
         {

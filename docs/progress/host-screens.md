@@ -116,3 +116,15 @@ See the bottom of this file (updated after each run).
   `AvatarActor` (game/src/Characters, ARCHITECTURE §6) was not published when this was written; switching to it means
   editing only that file (and `Avatar3D` if the actor replaces the node).
 - More test hooks: `--net-wifi` (open the Wi-Fi chooser with the network tab), `--net-wifi-demo` (made-up scan list).
+
+## After the lead's review (ec2f17f)
+
+- Podium: the top three stand on their boxes from the first frame (the reveal makes each jump and cheer in turn);
+  everyone else is on taller risers behind / beside the boxes; only the top three get name + score labels, all others
+  a slot marker, and a marker that a big label would cover is hidden. Checked at 4, 12 and 36
+  (`C:\tmp\pe_hs\pod4|pod12|pod36\hs_podium*.png`).
+- Slots come from the server's `PlayerView.Slot` (fallback: join order when it is negative) — `Ui/Pal.cs` `Players`.
+- Spine edits (allowed by the lead): `I18n.In(key, lang)` in `game/src/Spine/I18n.cs`, used by `PracticeScreen`;
+  autoplay podium dwell 5 → 8 s in `game/src/Spine/Autoplay.cs`.
+- Still open: ARCHITECTURE §6 (AvatarActor) was not published at this point, so `AvatarAdapter` / `PodiumScreen`
+  still use `Ui.Avatar3D`.

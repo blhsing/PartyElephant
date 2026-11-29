@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using PartyElephant.Core;
+using PartyElephant.Game.Characters;
 using PartyElephant.Game.Ui;
+using Situation = PartyElephant.Game.Ui.Situation;
 
 namespace PartyElephant.Game.Screens;
 
@@ -18,7 +20,7 @@ public partial class PodiumScreen : PeScreen
     private sealed class Entry
     {
         public PlayerView P = null!;
-        public Avatar3D Avatar = null!;
+        public AvatarActor Avatar = null!;
         public Control Tag = null!;
         public float Height = 1.12f;
         public bool Shown;
@@ -42,6 +44,7 @@ public partial class PodiumScreen : PeScreen
     private readonly List<Entry> _entries = new();
     private readonly List<MeshInstance3D> _risers = new();
     private const int FrontRow = 8;
+    private const float Riser = 0.5f;
     private readonly Dictionary<int, Entry> _top = new();
     private bool _built;
     private double _t;
@@ -58,7 +61,7 @@ public partial class PodiumScreen : PeScreen
     }
 
     public override void OnExit() => StopDrum();
-    private Vector3 _camFrom = new(0, 2.7f, 9.6f), _camTo = new(0, 2.25f, 7.9f), _lookFrom = new(0, 0.95f, -0.8f), _lookTo = new(0, 1.05f, -0.4f);
+    private Vector3 _camFrom = new(0, 3.2f, 9.8f), _camTo = new(0, 2.8f, 8.1f), _lookFrom = new(0, 1.2f, -0.8f), _lookTo = new(0, 1.3f, -0.4f);
     private float _push;
 
     public override void OnEnter(SessionView? session)
@@ -136,7 +139,7 @@ public partial class PodiumScreen : PeScreen
         Add(new CylinderMesh { TopRadius = 4.9f, BottomRadius = 0.6f, Height = 3.2f, RadialSegments = 72 }, new Vector3(0, -2.1f, 0), Mat(new Color("8E7CC9"), false, 0.9f), island);
         for (int k = 0; k < 3; k++)
         {
-            var riser = Add(new BoxMesh { Size = new Vector3(12.2f, 0.34f * (k + 1), 1.0f) }, new Vector3(0, 0.17f * (k + 1), -2.2f - k * 1.0f), k % 2 == 0 ? snowShade : snow);
+            var riser = Add(new BoxMesh { Size = new Vector3(12.2f, Riser * (k + 1), 1.0f) }, new Vector3(0, Riser / 2 * (k + 1), -2.2f - k * 1.0f), k % 2 == 0 ? snowShade : snow);
             _risers.Add(riser);
         }
         // trees at the back
@@ -189,13 +192,15 @@ public partial class PodiumScreen : PeScreen
             var p = ranked[i];
             var e = new Entry { P = p };
             bool top = i < 3;
-            e.Avatar = new Avatar3D(p.AvatarId);
+            e.Avatar = AvatarAdapter.Actor(p.AvatarId);
+            e.Avatar.SetOutline(1.4f);
             AvatarAdapter.React(e.Avatar, top ? Situation.Idle : i == n - 1 && n > 3 ? Situation.PodiumLast : Situation.PodiumCrowd);
             if (top)
             {
                 e.Avatar.Position = new Vector3(stepX[i], stepH[i] + 0.06f, 0.05f);
-                e.Avatar.Scale = Vector3.One * 0.001f;
+                e.Avatar.Scale = Vector3.One * 1.12f; // on their box from the start; the reveal makes them jump and cheer
                 e.Height = 1.2f;
+                e.Shown = true;
                 _top[i + 1] = e;
             }
             else
@@ -210,7 +215,7 @@ public partial class PodiumScreen : PeScreen
                 else if (k < FrontRow)
                 {
                     // lowest riser: left and right of the podium only, so nobody hides behind the boxes
-                    e.Avatar.Position = new Vector3(side * (2.55f + (k / 2) * 0.9f), 0.34f, -2.2f);
+                    e.Avatar.Position = new Vector3(side * (2.7f + (k / 2) * 0.86f), Riser, -2.2f);
                 }
                 else
                 {
@@ -218,16 +223,19 @@ public partial class PodiumScreen : PeScreen
                     int back = rest.Count - FrontRow, firstRow = Math.Min(12, (back + 1) / 2);
                     int j = k - FrontRow, row = j < firstRow ? 1 : 2, col = row == 1 ? j : j - firstRow;
                     int inRow = row == 1 ? firstRow : back - firstRow;
-                    float spacing = Math.Min(1.05f, 11.2f / Math.Max(1, inRow));
-                    e.Avatar.Position = new Vector3((col - (inRow - 1) / 2f) * spacing, 0.34f * (row + 1), -2.2f - row * 1.0f);
+                    float spacing = Math.Min(1.0f, 9.4f / Math.Max(1, inRow));
+                    // spread over the width but never straight behind the winner: the middle of the row is pushed outwards
+                    float bx = (col - (inRow - 1) / 2f) * spacing;
+                    bx += (bx >= 0 ? 1 : -1) * 0.85f;
+                    e.Avatar.Position = new Vector3(bx, Riser * (row + 1), -2.2f - row * 1.0f);
                 }
                 e.Avatar.Scale = Vector3.One * 0.92f;
-                e.Avatar.Desync(k * 0.37f % 2f);
+                e.Avatar.Desync(k * 0.37f % 1f);
                 e.Shown = true;
             }
-            if (p.Left) e.Avatar.Rim(0.0f);
+
             _world.AddChild(e.Avatar);
-            e.Tag = MakeTag(p, slots.GetValueOrDefault(p.Id), top, rest.Count > 9);
+            e.Tag = MakeTag(p, slots.GetValueOrDefault(p.Id), top, true);
             e.Tag.Visible = false;
             _tags.AddChild(e.Tag);
             _entries.Add(e);
@@ -264,7 +272,8 @@ public partial class PodiumScreen : PeScreen
         if (!_top.TryGetValue(rank, out var e)) return;
         e.Shown = true;
         var tw = e.Avatar.CreateTween();
-        tw.TweenProperty(e.Avatar, "scale", Vector3.One * 1.12f, 0.35).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+        tw.TweenProperty(e.Avatar, "scale", new Vector3(1.0f, 1.42f, 1.0f), 0.12).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
+        tw.TweenProperty(e.Avatar, "scale", Vector3.One * 1.12f, 0.3).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
         AvatarAdapter.React(e.Avatar, rank == 1 ? Situation.PodiumFirst : rank == 2 ? Situation.PodiumSecond : Situation.PodiumThird);
         AudioService.Sfx("podium_hit_" + rank);
         var screen = _cam.UnprojectPosition(e.Avatar.GlobalPosition + new Vector3(0, 0.6f, 0)) * (Size / (Vector2)_vp.Size);
@@ -293,6 +302,7 @@ public partial class PodiumScreen : PeScreen
             _rain = Fx.Rain(this, Size.X, 110);
             MoveChild(_rain, _tags.GetIndex());
         }
+        if (_t > 0.6) TestShot("podium_start");
         if (_stage == 3 && _t > 4.75) TestShot("podium");
         if (_stage == 3 && _t > 5.0)
         {
@@ -300,6 +310,8 @@ public partial class PodiumScreen : PeScreen
             _title.Text = T("podium.congrats");
             AudioService.Sfx("vo_congratulations");
             AudioService.Sfx("applause");
+            foreach (var e in _entries)
+                if (e.P.Rank > 3 && e != _entries[^1]) AvatarAdapter.React(e.Avatar, Situation.Applaud);
             AudioService.Music("title");
             _next.CreateTween().TweenProperty(_next, "modulate:a", 1f, 0.3);
             _next.GrabFocus();
@@ -318,11 +330,26 @@ public partial class PodiumScreen : PeScreen
             if (!top) show = e.Shown;
             e.Tag.Visible = show;
             if (!show) continue;
-            var world = e.Avatar.GlobalPosition + new Vector3(0, top ? 1.4f : 1.04f, 0);
+            var world = e.Avatar.GlobalPosition + new Vector3(0, top ? 1.42f : 1.02f, 0);
             if (_cam.IsPositionBehind(world)) { e.Tag.Visible = false; continue; }
             var sp = _cam.UnprojectPosition(world) * (size / (Vector2)_vp.Size);
             var ts = e.Tag.Size;
             e.Tag.Position = new Vector2(sp.X - ts.X / 2, sp.Y - ts.Y / 2);
+        }
+        // the three big labels win: small markers they would cover step aside
+        foreach (var e in _entries)
+        {
+            if (e.P.Rank <= 3 || !e.Tag.Visible) continue;
+            var r = new Rect2(e.Tag.Position, e.Tag.Size);
+            foreach (var t in _top.Values)
+            {
+                if (t.Tag.Visible && new Rect2(t.Tag.Position, t.Tag.Size).Grow(6).Intersects(r)) { e.Tag.Visible = false; break; }
+                // … and so do markers that would float on top of one of the three stars
+                var feet = _cam.UnprojectPosition(t.Avatar.GlobalPosition) * (size / (Vector2)_vp.Size);
+                var head = _cam.UnprojectPosition(t.Avatar.GlobalPosition + new Vector3(0, 1.3f, 0)) * (size / (Vector2)_vp.Size);
+                float hw = (feet.Y - head.Y) * 0.42f;
+                if (new Rect2(head.X - hw, head.Y, hw * 2, feet.Y - head.Y).Intersects(r)) { e.Tag.Visible = false; break; }
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 using System;
 using Godot;
+using PartyElephant.Game.Characters;
+using Expression = PartyElephant.Game.Characters.Expression;
 
 namespace PartyElephant.Game.Minigames;
 
@@ -36,8 +38,27 @@ public partial class SizzleCellHud : Control
     }
 
     /// <summary>The portrait badge reacts too (it is the only "face" in tiny cells): 1 cheer (hop + star), 2 dismay (shake + drop).</summary>
-    public void React(int kind, float seconds) { _reactKind = kind; _reactT = seconds; _reactLen = seconds; _dirty = true; }
+    public void React(int kind, float seconds)
+    {
+        _reactKind = kind; _reactT = seconds; _reactLen = seconds; _dirty = true;
+        _face?.Actor.SetExpression(kind == 1 ? Expression.Happy : kind == 2 ? Expression.Surprised : Expression.Disappointed, seconds);
+    }
     private int _reactKind;
+    private AvatarPortrait? _face;
+    private Rect2 _faceRect;
+
+    /// <summary>Replaces the still portrait by a live <see cref="AvatarPortrait"/> (re-rendered only when its expression
+    /// changes) so the badge shows the avatar's facial expressions: for cells too small for a 3D spectator.</summary>
+    public void UseLiveFace(string? avatarId)
+    {
+        _face = AvatarPortrait.Create(avatarId, 96, false, live: false);
+        _face.Actor.ShowEmotes = false;
+        _face.Actor.SetExpression(Expression.Effort);
+        AddChild(_face);
+    }
+
+    /// <summary>Lasting face of the live badge (no-op without one).</summary>
+    public void SetFace(Expression e) => _face?.Actor.SetExpression(e);
     private float _reactT, _reactLen = 1;
 
     /// <summary>Round over: drop the flip cue.</summary>
@@ -51,6 +72,7 @@ public partial class SizzleCellHud : Control
         Winner = true;
         _win = 0.001f;
         _dirty = true;
+        _face?.Actor.SetExpression(Expression.Cheering);
     }
 
     public override void _Process(double delta)
@@ -66,6 +88,13 @@ public partial class SizzleCellHud : Control
         if (_win > 0) _win = Mathf.Min(1, _win + dt * 2.5f);
         if (Size != _lastSize) { _lastSize = Size; _dirty = true; }
         if (anim || _dirty) { _dirty = false; QueueRedraw(); }
+        if (_face is not null && _faceRect.Size.X > 1)
+        {
+            // the portrait control has a fixed 96 px minimum size: scale it into the badge
+            _face.Size = new Vector2(96, 96);
+            _face.Scale = _faceRect.Size / 96f;
+            _face.Position = _faceRect.Position;
+        }
     }
 
     public override void _Draw()
@@ -116,11 +145,13 @@ public partial class SizzleCellHud : Control
         if (rk == 1) pr.Position -= new Vector2(0, Mathf.Abs(Mathf.Sin((_reactLen - _reactT) * 11f)) * ps * 0.22f);
         else if (rk == 2) pr.Position += new Vector2(Mathf.Sin((float)_t * 42f) * ps * 0.05f, 0);
         else if (rk == 3) pr.Position -= new Vector2(0, Mathf.Abs(Mathf.Sin((float)_t * 5.5f)) * ps * 0.14f);
-        if (Portrait is not null)
+        _faceRect = pr;
+        if (Portrait is not null || _face is not null)
         {
             DrawRoundRect(pr.Grow(3), Mg.Ink, 0.2f * ps);
             DrawRoundRect(pr.Grow(1.5f), slot, 0.18f * ps);
-            DrawTextureRect(Portrait, pr, false);
+            if (_face is not null) DrawRoundRect(pr, slot.Lightened(0.45f), 0.16f * ps);
+            else DrawTextureRect(Portrait, pr, false);
             if (rk == 1 || rk == 3)
             {
                 var st = MgNameTag.MarkerPoints(4, pr.Position + new Vector2(ps * 0.9f, ps * 0.08f), ps * 0.2f);
@@ -137,9 +168,9 @@ public partial class SizzleCellHud : Control
                 DrawPolyline([.. drop, drop[0]], Mg.Ink, Mathf.Max(1.5f, ps * 0.03f), true);
             }
         }
-        float nx = Portrait is not null ? pr.End.X + 5 * u : pad;
+        float nx = Portrait is not null || _face is not null ? pad + ps + 5 * u : pad;
         string name = PlayerName;
-        float maxW = size.X - nx - pad;
+        float maxW = size.X * 0.56f - nx;      // the pips box sits at the bottom right
         var nsz = font.GetStringSize(name, HorizontalAlignment.Left, -1, (int)ts);
         float markW = ts * 1.3f;
         float tagW = Mathf.Min(maxW, markW + nsz.X + ts * 0.7f);
@@ -167,7 +198,7 @@ public partial class SizzleCellHud : Control
         var csz = font.GetStringSize(cnt, HorizontalAlignment.Left, -1, cfs);
         float boxH = pip + 10 * u + 6;
         float boxW = totalW + csz.X + 26 * u + 10;
-        var box = new Rect2(size.X - pad - boxW, pad, boxW, boxH);
+        var box = new Rect2(size.X - pad - boxW, size.Y - pad - boxH, boxW, boxH);   // bottom right: the top corners belong to the TV HUD
         DrawRoundRect(box.Grow(2.5f), Mg.Ink, boxH * 0.5f);
         DrawRoundRect(box, new Color(Mg.Cream, 0.96f), boxH * 0.46f);
         float px = box.Position.X + 9 * u + 4;

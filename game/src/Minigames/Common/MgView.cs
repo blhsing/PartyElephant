@@ -46,6 +46,23 @@ public abstract partial class MgView : MinigameViewBase
 
     protected virtual int ParticleCapacity => 1024;
 
+    private int[]? _seats;
+    /// <summary>Stable seat 0..35 of a participant (PlayerView.Slot: the same colour, marker and number as in the lobby and on
+    /// the phone). <paramref name="index"/> is the participant index (= order of the per-player lists in frames, split cell).
+    /// Falls back to the index when the server does not send distinct slots.</summary>
+    protected int Seat(int index)
+    {
+        if (_seats is null)
+        {
+            _seats = new int[N];
+            var seen = new HashSet<int>();
+            bool ok = true;
+            for (int i = 0; i < N; i++) { _seats[i] = Participants[i].Slot; ok &= _seats[i] is >= 0 and < 36 && seen.Add(_seats[i]); }
+            if (!ok) for (int i = 0; i < N; i++) _seats[i] = i;
+        }
+        return index >= 0 && index < _seats.Length ? _seats[index] : Math.Max(0, index);
+    }
+
     /// <summary>Build the scene (Participants are known). Add <see cref="Fx"/> to the 3D world you render.</summary>
     protected abstract void Build();
     /// <summary>Per display frame: interpolate and draw.</summary>
@@ -61,6 +78,12 @@ public abstract partial class MgView : MinigameViewBase
         catch (Exception e)
         {
             if (_fpsN % 120 == 0) Log.Error("mg", $"{Info.Id}: draw failed", e);
+        }
+        if (_overPending && !Ended)
+        {
+            // after one Draw, so the states of the final frame are applied before the winners are picked
+            _overPending = false;
+            try { GameOver(_overIds); } catch (Exception e) { Log.Error("mg", $"{Info.Id}: game over failed", e); }
         }
         EndShotStep();
         _sum += delta; _fpsN++;
@@ -132,16 +155,27 @@ public abstract partial class MgView : MinigameViewBase
 
     protected sealed override void OnSession(SessionView session)
     {
-        // The server stops sending frames in the tick the simulation finishes, so the frame that carries the "end" event
-        // (and the last elimination) never arrives: the round-results phase is the reliable signal, with the placements.
+        // The server sends the round's last frame (final: true, with "end" and the last eliminations) just before the
+        // round-results session; the views call RequestGameOver() on "end". This is the fallback when that frame was
+        // missed, and it supplies the placements (place 1) either way.
         if (!Practice && !Ended && session.Phase == Phase.RoundResults)
         {
             var ids = new HashSet<int>();
             if (session.LastResults is { } r) foreach (var p in r.Placements) if (p.Place == 1) ids.Add(p.PlayerId);
             Log.Info("mg", $"{Info.Id}: round over, first place: {string.Join(",", ids)}");
-            try { GameOver(ids.Count > 0 ? ids : null); } catch (Exception e) { Log.Error("mg", $"{Info.Id}: game over failed", e); }
+            RequestGameOver(ids.Count > 0 ? ids : null);
         }
     }
+
+    /// <summary>Ends the game after the next Draw (so the newest frame's states are on screen first).</summary>
+    protected void RequestGameOver(HashSet<int>? winnerIds = null)
+    {
+        if (Ended) return;
+        _overPending = true;
+        if (winnerIds is not null) _overIds = winnerIds;
+    }
+    private bool _overPending;
+    private HashSet<int>? _overIds;
 
     /// <summary>The game is over. <paramref name="winnerIds"/> = players on place 1 when known (from the round results),
     /// null when only the sim's <c>end</c> event was seen (then take whoever is still in the last frame). Call
