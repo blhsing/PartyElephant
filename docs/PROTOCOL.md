@@ -370,7 +370,7 @@ Owner: minigame-sims (`src/PartyElephant.Core/Minigames/**`). These are the `dat
 (`IMinigame.Snapshot()`), serialized with System.Text.Json web defaults (camelCase). C# record types live in
 `PartyElephant.Core.Minigames` (`SizzleFrame`, `GlideFrame`, `TrapdoorFrame`, `BumperFrame`) so the Godot side can
 deserialize into them directly. Units: metres, seconds, radians; floats rounded to 0.01 (angles/quaternions 0.001).
-Largest frames measured with 36 bots: sizzle ≈ 5.4 KB, glide ≈ 5.7 KB (with motion descriptors), bumper ≈ 4.8 KB, trapdoor ≈ 2.4 KB.
+Largest frames measured with 36 bots: sizzle ≈ 6.0 KB, glide ≈ 5.7 KB (with motion descriptors), bumper ≈ 4.8 KB, trapdoor ≈ 2.4 KB.
 
 **Common**
 - `t`: simulation tick (60 per second since the minigame started).
@@ -391,8 +391,8 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
 
 ### sizzle — `SizzleFrame`
 ```
-{ t, tm (s elapsed), cap (s safety limit, 0 in practice),
-  pn: [ { id, sl (slot = split cell), s, f, q:[x,y,z,w], x, z, h, c:[6 ints], nd, tx, ty } ], ev }
+{ t, tm (s elapsed), cap (s, 180; 0 in practice),
+  pn: [ { id, sl (slot = split cell), s, f, q:[x,y,z,w], x, z, h, c:[6 ints], nd, tx, ty, fp, ft } ], ev }
 ```
 - `s`: 0 cooking, 1 face done ("flip now"), 2 in the air, 3 lost (cube flying off the pan), 4 all six done, 5 quit.
 - `f`: local face index resting on the pan. Cube-local faces: 0 +X, 1 −X, 2 +Y, 3 −Y, 4 +Z, 5 −Z (a new cube
@@ -404,6 +404,14 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
 - `nd`: faces fully cooked; `tx`, `ty`: pan tilt as the phone reports it (to tilt the pan model).
 - Events: `cooked` (a face just finished; sizzle sound), `flip`, `hop` (flick too weak), `land`, `lost`,
   `newcube`, `done`.
+- **Round rule**: the round runs until **every** player still in has cooked all six faces, or 180 s. Places follow
+  the finishing order (same-tick finishes tie). At the cap, players not done rank below all finishers: by faces
+  cooked, then by the cook (to 1 %) of the face on the pan, ties allowed. Quitters rank last, a later quit ranks
+  higher. A finisher who quits keeps the finishing place. Finished pans stay `s` = 4 and take no input.
+- `fp`: finishing place (1 = first; same-tick finishers share it), 0 = not finished. `ft`: seconds into the round when
+  that player finished (0 = not yet). The TV cell shows DONE + `fp`.
+- Haptics: `win` for the first finisher(s) at the moment they finish, `go` (strength 0.6) for each later finisher;
+  no extra `win` at the end of the round. Practice: `win` on every full cube, then a new cube after 2 s.
 
 ### glide — `GlideFrame`
 ```

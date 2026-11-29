@@ -116,6 +116,8 @@ public abstract class SimBase : IMinigame
     protected virtual void OnQuit(int i) { }
     /// <summary>Called after a quit; the sim decides whether the game is over now.</summary>
     protected abstract void CheckEnd();
+    /// <summary>Whether Finish gives place-1 players the "win" haptic (games that cue it earlier turn this off).</summary>
+    protected virtual bool WinHapticOnFinish => true;
 
     // ---------- helpers for subclasses ----------
 
@@ -191,7 +193,7 @@ public abstract class SimBase : IMinigame
         _results = results.ToList();
         IsFinished = true;
         Emit("end");
-        foreach (var r in _results)
+        if (WinHapticOnFinish) foreach (var r in _results)
             if (r.Place == 1 && Index.TryGetValue(r.PlayerId, out int w) && !Gone[w]) Haptic(w, Haptics.Win);
     }
 

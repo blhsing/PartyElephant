@@ -33,6 +33,7 @@ section "Minigame frames" in `docs/PROTOCOL.md`.
   after go 6's drop.
 - **Bumper charge-up dash**: hold A to charge (ease-in, full in 1 s), release to dash 5–13 m/s; heavy window 0.2–0.5 s and cooldown 1.0–2.2 s scale with charge; 40 % acceleration/top speed while charging; held state survives repeated/unknown packets, 0.5 s silence cancels. Frame `c`, phone state `charging` (progress = charge), `tick` haptic at full. Bots charge by skill (Expert full charges on rim rivals, Easy taps).
 - **Bumper spin & pop-ups**: per-ball angular velocity; hollow balls (I = ⅔mr²); ice friction μ 0.05 (dashes skid), ball–ball Coulomb friction μ 0.5 with tangential restitution 0.7; pops above 1.0 m/s upward (physics decides), then an arcade lift curve (bounded, max 7.5 m/s) and airborne g = 9.0: typical hit ≈ 0.56 m / 0.72 s, full charge on a rival rolling in ≈ 2.3 m / 1.45 s; damped landing, landing off the rim = out; frames carry `wx,wy,wz`, `s` 4 airborne, events `pop`/`land` with `v`. Bots: Hard/Expert release charges on rivals rolling at them (pop set-up), skilled bots sidestep charging rivals, tacticians stalk rivals further out. `DebugSetBall`/`DebugBall`/`DebugEnergy` are dev/test hooks.
+- **Sizzle round rule**: the round runs until every player has cooked all six faces (cap 180 s). Places follow the finishing order; at the cap, unfinished players rank by faces, then by the face on the pan. Frame `fp` (finish place) and `ft` (finish time); `win` haptic for the first finisher(s), `go` for later ones. Easy bots wobble and fling less (otherwise they never finished).
 - Tests (all in `tests/PartyElephant.Tests/Minigame*.cs`): sims, glide motion/reachability/stages/determinism,
   bot skill ordering, trapdoor roulette (monotonic slow-down, exact stop, fairness, worst-case escape by simulation, six goes and ties). `dotnet test tests/PartyElephant.Tests --filter "FullyQualifiedName~Minigame"` → 80 passed.
 
@@ -40,8 +41,8 @@ section "Minigame frames" in `docs/PROTOCOL.md`.
 - Mixed-skill 8-bot games, average place Easy / Normal / Hard / Expert (16 seeds): sizzle 6.9/2.4/2.0/1.7,
   glide 7.3/4.8/3.1/2.7, trapdoor 6.2/4.5/2.8/1.3 (six goes), bumper 6.1/4.6/3.9/3.3 (150 seeds). Expert is sole winner in about half
   of all mixed games.
-- Lengths: sizzle 12–14 s; glide 60–135 s; trapdoor 20–68 s (six goes); bumper 26–104 s (≈ 88 s avg with 8).
-- Largest frames at 36: sizzle 5.4 KB, glide ≈ 5.7 KB (long run), bumper 4.8 KB, trapdoor 2.4 KB.
+- Lengths: sizzle (all must finish; median / p90 over 20 seeds): Hard/Expert 14–17 s at any size; Normal 15/23 s (2), 18/37 s (8), 38/65 s (36); Easy 32/62 s (2), 60/84 s (8), 82/104 s (36); mixed 16/31 s (2), 34/58 s (8), 58/138 s (36, 1 in 20 hit the cap); glide 60–135 s; trapdoor 20–68 s (six goes); bumper 26–104 s (≈ 88 s avg with 8).
+- Largest frames at 36: sizzle 6.0 KB, glide ≈ 5.7 KB (long run), bumper 4.8 KB, trapdoor 2.4 KB.
 
 ## Bumper pops in bot games (150 mixed 8-bot games)
 - ≈ 28 pops per game; apex p10/p50/p90/max 0.10/0.56/1.75/3.1 m; ≈ 16/game above 0.5 m, 3.7 above 1.5 m, 2.1 above
@@ -52,5 +53,5 @@ section "Minigame frames" in `docs/PROTOCOL.md`.
 ## Not done / open
 - No playtesting with real phones; all tuning constants (public consts at the top of each class) are first guesses.
 - Glider-to-glider bumps are soft position pushes only (no lives lost).
-- Sizzle ends at the first finisher; others rank by faces cooked (ties share).
+- Sizzle with Easy bots at 36 players: rounds take 1.5–2 min; mixed rounds occasionally reach the 180 s cap.
 - Trapdoor with 36 bots: 5–15 survive all six goes and tie for first (rounds ≈ 64–68 s); bots read a faster wheel less accurately.

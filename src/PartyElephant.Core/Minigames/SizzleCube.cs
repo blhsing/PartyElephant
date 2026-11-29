@@ -21,8 +21,11 @@ public sealed record SizzleFrame(int T, float Tm, float Cap, SizzlePan[] Pn, Fra
 /// 3 −Y, 4 +Z, 5 −Z.</param>
 /// <param name="Nd">Faces fully cooked.</param>
 /// <param name="Tx">Pan tilt as the phone reports it (−1..1).</param>
+/// <param name="Fp">Finishing place (1 = first; same-tick finishers share it), 0 = not finished yet.</param>
+/// <param name="Ft">Seconds into the round when this player finished, 0 = not finished.</param>
 public readonly record struct SizzlePan(int Id, int Sl, int S, int F, float[] Q, float X, float Z, float H, int[] C,
-    int Nd, float Tx, float Ty);
+    int Nd, float Tx, float Ty, int Fp, float Ft);
+
 
 public sealed class SizzleCube : SimBase
 {
@@ -40,7 +43,7 @@ public sealed class SizzleCube : SimBase
     public const float HopSeconds = 0.25f;
     public const float FlipBaseSeconds = 0.42f, FlipPerG = 0.12f;
     public const int LostTicks = 66;                     // flying-off animation before a new cube
-    public const float CapSeconds = 60f;
+    public const float CapSeconds = 180f;                // the round runs until everyone is done, or this
     public const int PracticeResetTicks = 120;
     public const int CookingHapticTicks = 24;            // soft "cooking" rumble every 0.4 s
 
@@ -133,7 +136,9 @@ public sealed class SizzleCube : SimBase
                         {
                             p.St = St.Done; p.StTicks = 0; p.DoneTick = TickNo;
                             Emit("done", i);
-                            Haptic(i, Practice ? Haptics.Win : Haptics.Tap);
+                            // first finisher: win; later finishers: a lighter "go" cue
+                            bool first = Practice || !_pans.Any(q => q.DoneTick >= 0 && q.DoneTick < TickNo);   // same-tick finishers tie
+                            Haptic(i, first ? Haptics.Win : Haptics.Go, first ? 1f : 0.6f);
                             break;
                         }
                         Haptic(i, Haptics.FlipNow);
@@ -247,26 +252,45 @@ public sealed class SizzleCube : SimBase
     protected override void CheckEnd()
     {
         if (Practice || IsFinished) return;
-        bool anyDone = false, anyActive = false;
+        // the round runs until everyone still playing has cooked all six faces (or the cap)
+        bool allDone = true;
+        for (int i = 0; i < N; i++)
+            if (!Gone[i] && _pans[i].St != St.Done) allDone = false;
+        if (allDone || TickNo * Dt >= CapSeconds) Finish(Ranking.FromKeys(P, RankKeys()));
+    }
+
+    /// <summary>
+    /// Higher is better: finishers by finishing tick (same tick ties; a finisher who quits later keeps the place),
+    /// then players still cooking by faces done, then by the cook (to 1 %) of the face on the pan; quitters last,
+    /// later quit ranking higher.
+    /// </summary>
+    private long[] RankKeys()
+    {
+        var keys = new long[N];
         for (int i = 0; i < N; i++)
         {
-            if (Gone[i]) continue;
-            anyActive = true;
-            if (_pans[i].St == St.Done) anyDone = true;
+            var p = _pans[i];
+            keys[i] = p.DoneTick >= 0 ? 3_000_000_000L - p.DoneTick
+                : Gone[i] ? OutSeq[i]
+                : 1_000_000L + FacesDone(p) * 1000L + PanProgressPct(p);
         }
-        if (anyDone || !anyActive || TickNo * Dt >= CapSeconds)
-        {
-            var keys = new long[N];
-            for (int i = 0; i < N; i++)
-            {
-                var p = _pans[i];
-                keys[i] = p.DoneTick >= 0 && !Gone[i] ? 3_000_000_000L - p.DoneTick
-                    : Gone[i] ? OutSeq[i]
-                    : 1_000_000L + FacesDone(p);
-            }
-            Finish(Ranking.FromKeys(P, keys));
-        }
+        return keys;
     }
+
+    private static int PanProgressPct(Pan p) =>
+        (int)MathF.Round(MathF.Min(1f, p.Cook[p.Down] / p.Need[p.Down]) * 100);
+
+    /// <summary>Finishing place among finishers so far (1 = first; same tick ties), 0 = not finished.</summary>
+    private int FinishPlace(int i)
+    {
+        int t = _pans[i].DoneTick;
+        if (t < 0 || Practice) return 0;
+        int earlier = 0;
+        foreach (var q in _pans) if (q.DoneTick >= 0 && q.DoneTick < t) earlier++;
+        return earlier + 1;
+    }
+
+    protected override bool WinHapticOnFinish => false;   // the first finisher already got it when they finished
 
     public override object Snapshot()
     {
@@ -285,7 +309,7 @@ public sealed class SizzleCube : SimBase
             for (int f = 0; f < 6; f++) c[f] = (int)MathF.Min(200, MathF.Round(p.Cook[f] / p.Need[f] * 100));
             pans[i] = new SizzlePan(P[i].PlayerId, P[i].Slot, s, p.Down,
                 [R3(p.Q.X), R3(p.Q.Y), R3(p.Q.Z), R3(p.Q.W)], R2(p.Off.X), R2(p.Off.Y), R2(p.H), c, FacesDone(p),
-                R2(p.Tx), R2(p.Ty));
+                R2(p.Tx), R2(p.Ty), FinishPlace(i), p.DoneTick >= 0 && !Practice ? R2(p.DoneTick * Dt) : 0);
         }
         return new SizzleFrame(TickNo, R2(TickNo * Dt), Practice ? 0 : CapSeconds, pans, RecentEvents());
     }
@@ -317,7 +341,7 @@ public sealed class SizzleCube : SimBase
         var p = _pans[i];
         float skill = SkillFor(i, level);
         // hand wobble: a slow random walk pulled back to level
-        float wob = 0.03f + 0.09f * (1 - skill);
+        float wob = 0.03f + 0.09f * (1 - MathF.Max(skill, 0.45f));   // a lost cube restarts all six faces: keep Easy beatable, not hopeless
         p.BotTiltX = p.BotTiltX * 0.9f + Gauss(rng) * wob;
         p.BotTiltY = p.BotTiltY * 0.9f + Gauss(rng) * wob;
         float flick = 0;
@@ -330,7 +354,7 @@ public sealed class SizzleCube : SimBase
                 float sigma = 0.15f + 0.45f * (1 - skill);
                 flick = MathF.Max(NoiseFlick, 1.9f + Gauss(rng) * sigma);
                 // Easy bots now and then fling the cube right out of the pan
-                if (level == BotSkill.Easy && rng.NextDouble() < 0.06) flick = FlipMax + 0.4f + (float)rng.NextDouble();
+                if (level == BotSkill.Easy && rng.NextDouble() < 0.03) flick = FlipMax + 0.4f + (float)rng.NextDouble();
                 p.BotFlickAt = -1;
             }
         }
