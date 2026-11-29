@@ -254,9 +254,11 @@ on unwrap, nervous during the jump-in countdown), pause/waiting (sleepy, idle va
     reports that Windows can share a Wi-Fi connection this way (not yet tried with a phone).
   - USB tethering is the second option: steadier and faster, and the cable charges the phone. Bluetooth is
     supported but too slow for many phones.
-  - The provider phone leaves the game Wi-Fi and keeps playing over its own mobile data through the Azure page
-    (relay path). It must not stay on the game hotspot: it would then share the laptop's internet back to the
-    laptop, a loop with no internet.
+  - The provider phone leaves the game Wi-Fi (it must not stay on the game hotspot: it would then share the
+    laptop's internet back to the laptop, a loop with no internet). Its controls still go **directly** to the
+    laptop: the laptop is a client on that phone's own hotspot (or USB tether) network, so the WebRTC link runs
+    over that local link while the phone's internet and the page stay on mobile data. Only if that fails does the
+    provider phone fall back to the Azure relay.
   - The game guides the switch on both phones: the outgoing phone turns its hotspot off and rejoins the game Wi-Fi,
     the incoming phone turns its hotspot on; the laptop moves over. Only the host can trigger it, and the game
     pauses while the switch happens.
