@@ -662,7 +662,7 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 /* Glide Academy: Tilt | Move (PLAN §4) */
 .ctl-seg { display: flex; gap: 0; border: 2.5px solid var(--ink); border-radius: 19px; overflow: hidden; background: #fff; box-shadow: inset 0 -3px 0 #E9DCC6; }
 .ctl-seg[hidden] { display: none; }
-.seg-b { display: inline-flex; align-items: center; gap: 3px; height: 33px; padding: 0 9px 0 5px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.seg-b { display: inline-flex; align-items: center; gap: 2px; height: 33px; padding: 0 7px 0 4px; font-weight: 700; font-size: 13.5px; white-space: nowrap; }
 .ctl-tilt .ctl-top .minibtn { white-space: nowrap; padding: 0 10px; }
 .ctl-tilt .ctl-top .lives { min-width: 0; }
 .seg-b .ic { width: 22px; height: 22px; }
@@ -673,12 +673,12 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .ctl-tilt.movemode .att-dial { background: radial-gradient(circle, #FFF6E5 0 30%, #DDF0FF 70%); }
 .glide-choice { display: flex; flex-direction: column; gap: 8px; }
 .gc-q { font-weight: 700; font-size: 16px; }
-.gc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.glide-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 8px 12px; border-radius: 18px; border: 2.5px solid var(--ink); background: #fff; box-shadow: inset 0 -4px 0 #E9DCC6; text-align: center; transition: transform 160ms var(--pop); }
+.gc-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.glide-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 5px 12px; min-width: 0; border-radius: 18px; border: 2.5px solid var(--ink); background: #fff; box-shadow: inset 0 -4px 0 #E9DCC6; text-align: center; transition: transform 160ms var(--pop); }
 .glide-card b { font-size: 18px; }
-.glide-card span { font-size: 13px; line-height: 1.25; opacity: .8; font-weight: 600; }
+.glide-card span { font-size: 12.5px; line-height: 1.25; opacity: .8; font-weight: 600; }
 .glide-card.on { background: #DFF7EA; border-color: var(--pine-d); box-shadow: 0 0 0 3px var(--pine), inset 0 -4px 0 #B8E6CB; transform: scale(1.03); }
-.gc-art { position: relative; width: 74px; height: 74px; border-radius: 50%; background: var(--frost); border: 2.5px solid var(--ink); display: grid; place-items: center; overflow: hidden; }
+.gc-art { position: relative; width: 70px; height: 70px; border-radius: 50%; background: var(--frost); border: 2.5px solid var(--ink); display: grid; place-items: center; overflow: hidden; }
 .gc-phone { width: 40px; height: 40px; }
 .gc-phone svg, .gc-arrows svg { width: 100%; height: 100%; display: block; }
 .glide-card.tilt .gc-phone { animation: p-tilt 1.8s ease-in-out infinite; transform-origin: 50% 60%; }
@@ -700,3 +700,7 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 @keyframes cal-down { 0%, 100% { transform: translateY(-14px); } 50% { transform: translateY(14px); } }
 @keyframes cal-left { 0%, 100% { transform: translateX(14px); } 50% { transform: translateX(-14px); } }
 @keyframes cal-right { 0%, 100% { transform: translateX(-14px); } 50% { transform: translateX(14px); } }
+.gc-art .picto-pad { width: 50px; height: 50px; }
+.gc-art .picto-pad i { width: 22px; height: 22px; margin: -11px; }
+/* Glide: on narrow phones the Tilt | Move | Stick toggle keeps only its icons while Re-centre is shown */
+@media (max-width: 400px) { .ctl-tilt:not(.movemode):not(.stickmode) .seg-b span { display: none; } }

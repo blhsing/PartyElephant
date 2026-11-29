@@ -201,20 +201,21 @@ function pictogram(sc) {
     : `<div class="picto-pad"><i></i></div>${kind === 'dash' ? `<div class="picto-dash">${ICONS.bolt}</div>` : ''}`;
   return el;
 }
-/** Glide Academy: Tilt | Move cards with a small looping animation of each (PLAN §4 "Glide Academy controls"). */
+/** Glide Academy: Tilt | Move | Stick cards with a small looping animation of each (PLAN §4 "Glide Academy controls"). */
 function glideChoice(onPick) {
+  const art = (m) => m === 'stick' ? h('div.gc-art', h('div.picto-pad', h('i')))
+    : h('div.gc-art', h('div.gc-phone', { html: ICONS.phone }), m === 'move' && h('i.gc-arrows', { html: ICONS.move }));
   const card = (m) => h('button.glide-card.' + m, { type: 'button', 'data-m': m, onclick: () => { if (prefs.glideCtl !== m) { savePrefs({ glideCtl: m }); play('tap', 0.6); vibrate('tap'); } onPick(m); } },
-    h('div.gc-art', h('div.gc-phone', { html: ICONS.phone }), m === 'move' && h('i.gc-arrows', { html: ICONS.move })),
-    h('b', t(m === 'move' ? 'glide.ctlMove' : 'glide.ctlTilt')), h('span', t(m === 'move' ? 'glide.ctlMoveDesc' : 'glide.ctlTiltDesc')));
-  const el = h('div.glide-choice', h('p.gc-q', t('glide.choose')), h('div.gc-row', card('tilt'), card('move')));
-  const refresh = () => el.querySelectorAll('.glide-card').forEach((c) => c.classList.toggle('on', c.dataset.m === (prefs.glideCtl === 'move' ? 'move' : 'tilt')));
+    art(m), h('b', t('glide.ctl' + m[0].toUpperCase() + m.slice(1))), h('span', t('glide.ctl' + m[0].toUpperCase() + m.slice(1) + 'Desc')));
+  const el = h('div.glide-choice', h('p.gc-q', t('glide.choose')), h('div.gc-row', card('tilt'), card('move'), card('stick')));
+  const refresh = () => el.querySelectorAll('.glide-card').forEach((c) => c.classList.toggle('on', c.dataset.m === (['move', 'stick'].includes(prefs.glideCtl) ? prefs.glideCtl : 'tilt')));
   refresh();
   return { el, refresh };
 }
 const MOVE_STEPS = ['up', 'down', 'left', 'right'];
 function openRules(mg, onDone) {
   const sc = scheme(mg);
-  const wantsMotion = needsMotion(sc);
+  const wantsMotion = () => needsMotion(sc) && !(glide && prefs.glideCtl === 'stick'); // Glide's Stick needs no sensors
   const glide = sc === 'tilt';
   const status = h('div.motion-status');
   let stage = 'read';
@@ -226,7 +227,8 @@ function openRules(mg, onDone) {
   const calBox = h('div.move-cal', { hidden: true }, calArrow, calText);
   const moveMode = () => glide && prefs.glideCtl === 'move';
   function paint() {
-    if (!wantsMotion) { primary.setLabel(t('rules.gotIt')); skip.hidden = true; status.hidden = true; return; }
+    status.hidden = false;
+    if (!wantsMotion()) { stage = 'read'; calBox.hidden = true; primary.setLabel(t('rules.gotIt')); skip.hidden = true; status.hidden = true; return; }
     const st = motion.status;
     status.className = 'motion-status ' + st;
     calBox.hidden = true;
@@ -251,11 +253,11 @@ function openRules(mg, onDone) {
       stage = 'ask';
       status.replaceChildren(icon('phone'), h('span', t('motion.need')));
       primary.setLabel(t('motion.enable'));
-      skip.setLabel(t('motion.useTouch'));
+      skip.setLabel(t(glide ? 'glide.useStick' : 'motion.useTouch'));
       skip.hidden = false;
     } else {
       stage = 'touch';
-      status.replaceChildren(icon('hand'), h('span', t(st === 'denied' ? 'motion.denied' : 'motion.none') + ' ' + t(sc === 'panflick' ? 'motion.touchPan' : 'motion.touchTilt'),
+      status.replaceChildren(icon('hand'), h('span', t(st === 'denied' ? 'motion.denied' : 'motion.none') + ' ' + t(sc === 'panflick' ? 'motion.touchPan' : glide ? 'glide.touchStick' : 'motion.touchTilt'),
         env.restricted && h('button.linkbtn', { type: 'button', onclick: () => { s.close(); openBrowserSheet(); } }, t('portal.cardBtn'))));
       primary.setLabel(t('rules.gotIt'));
       skip.hidden = true;
@@ -348,7 +350,8 @@ export function playScreen() {
     S.rulesShownFor = key;
     if (needsMotion(sc)) await probeMotion(); // Android/desktop: learn whether sensors deliver events (no prompt)
     if (destroyed || S.phase !== 'practice') return;
-    if (!prefs.seenRules[mg.id] || (needsMotion(sc) && motion.status === 'unknown')) rules = openRules(mg);
+    const motionGame = needsMotion(sc) && !(sc === 'tilt' && prefs.glideCtl === 'stick');
+    if (!prefs.seenRules[mg.id] || (motionGame && motion.status === 'unknown')) rules = openRules(mg);
   };
   let destroyed = false;
 

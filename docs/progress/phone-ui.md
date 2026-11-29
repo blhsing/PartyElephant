@@ -76,6 +76,9 @@ as the picker scrolls.
 
 ## Glide Academy: Tilt | Move (PLAN §4 "Glide Academy controls")
 
+- **Stick** (third choice, also automatic when the chosen sensor is denied / missing): the Trapdoor/Bumper floating
+  joystick, full deflection = 0.7 (past full steering 0.6), 70 ms smoothing; no permission or calibration. It replaced
+  the old drag-the-dial fallback. Headless check en + zh-TW: `C:	mppe_namesstick`.
 - Phone only, no protocol change: Move sends the same `tx`/`ty` as Tilt. Choice per phone in `prefs.glideCtl`
   (`tilt` | `move`), offered in the Glide rules sheet (two animated cards) and as a Tilt | Move toggle above the dial
   during practice; drag on the dial stays the fallback when the sensor is missing.

@@ -57,8 +57,8 @@
     },
     "glide": {
       "name": "Glide Academy", "goal": "Dodge everything — the last glider flying wins!",
-      "rules": "Everyone glides down the tunnel together. Steer through the gaps with your phone (tilt it, or move it: each player picks) — some obstacles slide, spin and swing! Three hits and you are out. No time limit: it keeps getting faster and narrower until one glider is left!",
-      "controls": "Tilt the phone, or move it up, down, left or right (pick on your phone)"
+      "rules": "Everyone glides down the tunnel together. Steer through the gaps with your phone (tilt it, move it, or use the on-screen stick: each player picks) — some obstacles slide, spin and swing! Three hits and you are out. No time limit: it keeps getting faster and narrower until one glider is left!",
+      "controls": "Tilt the phone, move it, or use the on-screen stick (pick on your phone)"
     },
     "trapdoor": {
       "name": "Trapdoor Twirl", "goal": "Don't stand on the danger zone when the countdown ends!",
