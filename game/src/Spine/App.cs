@@ -30,7 +30,9 @@ public partial class App : Node
             Log.Warn("boot", "another Party Elephant is already running; quitting");
             // only one language on screen: --lang if given, else the OS language (the server's setting is unknown here)
             I18n.Init();
-            if (!Args.Autoplay) OS.Alert(I18n.T("common.alreadyRunning"), I18n.T("common.appName"));
+            // bring the running game forward; only if it lives elsewhere (another Windows session) say so
+            if (!Args.Autoplay && !SingleInstance.ActivateOther())
+                OS.Alert(I18n.T("common.alreadyRunning"), I18n.T("common.appName"));
             Quitting = true;
             Callable.From(() => GetTree().Quit(3)).CallDeferred();
             return;

@@ -2,7 +2,7 @@
   "common": {
     "cancel": "Cancel", "ok": "OK", "back": "Back", "next": "Next", "failed": "That did not work", "close": "Close",
     "minutes": "{n} min", "seconds": "{n} s", "off": "Off", "players": "{n} players", "rounds": "{n} rounds",
-    "points": "{n} pts", "pts": "pts", "appName": "Party Elephant", "alreadyRunning": "Party Elephant is already running."
+    "points": "{n} pts", "pts": "pts", "appName": "Party Elephant", "alreadyRunning": "Party Elephant is already running.", "serverAlreadyRunning": "Another Party Elephant game server is already running on this computer (perhaps in another Windows session). Close it, then choose Retry."
   },
   "phase": {
     "lobby": "Lobby", "practice": "Practice", "countdown": "Countdown", "playing": "Playing", "roundResults": "Round results",
@@ -57,8 +57,8 @@
     },
     "glide": {
       "name": "Glide Academy", "goal": "Dodge everything — the last glider flying wins!",
-      "rules": "Everyone glides down the tunnel together. Tilt your phone to steer through the gaps — some obstacles slide, spin and swing! Three hits and you are out. No time limit: it keeps getting faster and narrower until one glider is left!",
-      "controls": "Tilt the phone left/right and forward/back to steer"
+      "rules": "Everyone glides down the tunnel together. Steer through the gaps with your phone (tilt it, or move it: each player picks) — some obstacles slide, spin and swing! Three hits and you are out. No time limit: it keeps getting faster and narrower until one glider is left!",
+      "controls": "Tilt the phone, or move it up, down, left or right (pick on your phone)"
     },
     "trapdoor": {
       "name": "Trapdoor Twirl", "goal": "Don't stand on the danger zone when the countdown ends!",

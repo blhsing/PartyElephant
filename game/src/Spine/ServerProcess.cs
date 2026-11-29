@@ -256,7 +256,7 @@ public sealed class ServerProcess
         int code = -1;
         try { code = p.ExitCode; } catch { }
         Log.Warn("server", $"server process exited (code {code})");
-        Godot.Callable.From(() => Fail($"the server stopped (exit code {code})")).CallDeferred();
+        Godot.Callable.From(() => Fail(code == 4 ? I18n.T("common.serverAlreadyRunning") : $"the server stopped (exit code {code})")).CallDeferred();
     }
 
     private void Fail(string why)

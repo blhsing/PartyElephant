@@ -15,6 +15,25 @@ using PartyElephant.Server.Persistence;
 if (PartyElephant.Net.Setup.NetworkSetupCli.TryRun(args) is int setupExit) Environment.Exit(setupExit);
 
 var options = ServerOptions.Parse(args);
+
+// One real (non-dev) server per machine: two would fight over the hotspot, port 80 and the display port.
+// Dev/test servers (--dev) are excluded; they use their own data folders and ports and never touch the hotspot.
+System.Threading.Mutex? singleServer = null;
+if (!options.Dev)
+{
+    try
+    {
+        singleServer = new System.Threading.Mutex(false, @"Global\PartyElephant.Server");
+        bool mine;
+        try { mine = singleServer.WaitOne(0); } catch (System.Threading.AbandonedMutexException) { mine = true; }
+        if (!mine)
+        {
+            Console.Error.WriteLine("Another Party Elephant server is already running on this computer.");
+            Environment.Exit(4);
+        }
+    }
+    catch (UnauthorizedAccessException) { singleServer = null; }   // cannot check: run rather than block the party
+}
 var data = new DataStore(options.DataDir);
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -58,6 +77,7 @@ if (app.Services.GetRequiredService<INetworkControl>() is NullNetworkControl)
     app.Logger.LogInformation("Network control: none (hotspot not managed)");
 
 app.Run();
+GC.KeepAlive(singleServer);   // hold the single-server mutex for the whole run
 
 /// <summary>Exposed for WebApplicationFactory-style tests.</summary>
 public partial class Program;
