@@ -45,6 +45,8 @@ public partial class GameClient : Node
     public string? FrameGame { get; private set; }
     public long FrameTick { get; private set; }
     public bool FramePractice { get; private set; }
+    /// <summary>True when the last frame was the server's final frame of a round (it carries the "end" event).</summary>
+    public bool FrameFinal { get; private set; }
     public JsonElement LastFrame { get; private set; }
     /// <summary>Times a display connection was established (1 after the first).</summary>
     public int ConnectCount { get; private set; }
@@ -256,6 +258,7 @@ public partial class GameClient : Node
                 FrameGame = r.TryGetProperty("game", out var g) ? g.GetString() : null;
                 FrameTick = r.TryGetProperty("tick", out var tk) && tk.TryGetInt64(out var tv) ? tv : 0;
                 FramePractice = r.TryGetProperty("practice", out var pr) && pr.ValueKind == JsonValueKind.True;
+                FrameFinal = r.TryGetProperty("final", out var fi) && fi.ValueKind == JsonValueKind.True;
                 LastFrame = r.TryGetProperty("data", out var d) ? d : default;
                 if (FrameGame is not null) FrameReceived?.Invoke(FrameGame, LastFrame);
                 break;

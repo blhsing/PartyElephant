@@ -69,9 +69,11 @@ public partial class MinigameHost : Node3D
         _frames = 0;
         Log.Info("minigame", $"begin {key} with {node.GetType().Name} ({ScreenRegistry.ViewSourceOf(s.Minigame.Id)})");
         Log.Guard("minigame", () => View.Begin(s.Minigame, s));
-        // the frame that arrived together with this session may already be waiting
+        // the frame that arrived together with this session may already be waiting — but never replay the previous
+        // round's final frame (same game id when a minigame repeats): it carries "end" and would end the new round
         var c = GameClient.Instance;
-        if (c.FrameGame == MinigameId && c.FramePractice == Practice && c.LastFrame.ValueKind == JsonValueKind.Object)
+        if (c.FrameGame == MinigameId && c.FramePractice == Practice && !c.FrameFinal
+            && c.LastFrame.ValueKind == JsonValueKind.Object)
             OnFrame(MinigameId!, c.LastFrame);
     }
 
