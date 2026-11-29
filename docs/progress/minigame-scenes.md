@@ -129,8 +129,34 @@ and 36 players (practice intro, play, later stages).
   when the trap share steps up there is a fanfare (confetti from the tree, ring, toast "Two trapdoors! / Only one
   safe quarter!").
 
-Still open: gliders themselves are not alpha-blended (the x-ray copy of the obstacles does that job); small
-scatter balls only get motion trails, no path; the banner texts live in code (`GlideView.Announce`,
-`TrapdoorView` toast), not in `game/i18n`; trapdoor assumes the trap is sent as `k` sectors of width `sw`
-(three quarters = one 270° sector) and needs a follow-up if PROTOCOL switches to explicit quarters.
-Screenshots of this pass: `C:	mppe_mg3`, `r4`, `r5`, `r6`.
+Screenshots of that pass: `C:\tmp\pe_mg3`, `r4`, `r5`, `r6`.
+
+## Update — verification, faster Trapdoor wheel, i18n, lighter Sizzle steam (2026-11-29, evening)
+- **Texts in i18n**: the Glide pattern banners, the Trapdoor fanfare toasts and the Sizzle stamps (FLIP / Oops /
+  DONE) come from `game/i18n/{en,zh-TW}.json`, block `mgScenes` at the end of both files (marked with an `_owner`
+  key; host-screens owns the files). Glide shows a banner only for patterns that have a key.
+- **Trapdoor at 5 → 9 rad/s** (sim: sweep 5.0 + 0.8 per go): above 5.5 rad/s the wheel clicks on every second tile
+  seam (12 per turn = 12–17 Hz, under the sfx throttle) instead of a ragged 21–34 Hz; the streak is capped at
+  0.75 rad so it never swallows the safe quarter; while braking the extrapolation never runs past the stop (no
+  backwards creep). A 270° trap opens as three quarter trapdoors (six doors) instead of two giant 135° flaps. The
+  fanfare toast sits higher (84–190 px) and above the name tags.
+- **Sizzle steam** (user feedback: too much smoke, cubes hard to see): wisps start in a ring outside the cube's
+  footprint and move outward + up (away from the cube on screen); 4.5 / s (≤ 9 cells) and 3 / s (10–16 cells),
+  none in 17+ cells (sparkles only); alpha 0.16 (0.24 when the down face is done or burning, grey when burning),
+  size 0.07 → 0.24, life 0.55–0.85 s. Landing / new-cube puffs are a faint outward ring (none in 17+ cells).
+- **Stale final frame**: `MinigameHost` replays `GameClient.LastFrame` when a view starts; when the same minigame
+  runs twice in a row (a new game after the podium) that frame is the previous run's final one with its `end`
+  event, so the new round "ended" at once. `MgView` drops a frame with an `end` event in its first 0.5 s (views
+  now implement `OnSimFrame` instead of `OnFrame`).
+- Glide banners are drawn above the name tags (36 gliders covered "Slanting!").
+- Verified (1600×900, vsync on, Radeon 8060S, real host screens except `td*`/`sz4`/`sz36`): 60 fps in every 4-second
+  window of play at 4, 12 and 36 players in all four games (only screenshot frames hitch). Screenshots:
+  `C:\tmp\pe_mg7\` — `td12`, `td36`, `td4` trapdoor; `sz4`, `sz36`, `szr4`, `szr12` sizzle; `smoke4`, `smoke36`
+  steam after the change; `gl4`, `gl12`, `gl36` glide; `bp4`, `bp12`, `bp36` bumper.
+
+Still open: gliders themselves are not alpha-blended (the x-ray copy of the obstacles does that job); small scatter
+balls only get motion trails, no path; trapdoor assumes the trap is sent as `k` sectors of width `sw` (three quarters
+= one 270° sector). In Sizzle the FLIP cue of the top-left cell touches the host's round card during the first
+~4 s (the card fades out in split-screen games). The Glide dotted paths / ghost rings were not caught in a
+screenshot this pass (bot rounds ended before many moving walls / giants; the banners were seen). The "same
+minigame twice" replay should also be fixed at the source (spine `MinigameHost`).

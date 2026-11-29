@@ -46,6 +46,30 @@ public abstract partial class MgView : MinigameViewBase
 
     protected virtual int ParticleCapacity => 1024;
 
+    protected sealed override void OnFrame(System.Text.Json.JsonElement frame)
+    {
+        // MinigameHost replays GameClient.LastFrame when a view starts. When the same minigame runs twice in a row (a new
+        // game after the podium) that is the PREVIOUS run's final frame, with its "end" event: it would end the new
+        // round before it starts. No round ends within its first half second, so such a frame is dropped.
+        if (Age < 0.5 && HasEndEvent(frame))
+        {
+            Log.Info("mg", $"{Info.Id}: dropped a stale final frame of the previous run");
+            return;
+        }
+        OnSimFrame(frame);
+    }
+
+    /// <summary>A frame of this run's sim (the <c>data</c> of a <c>frame</c> message).</summary>
+    protected abstract void OnSimFrame(System.Text.Json.JsonElement frame);
+
+    private static bool HasEndEvent(System.Text.Json.JsonElement frame)
+    {
+        if (frame.ValueKind != System.Text.Json.JsonValueKind.Object || !frame.TryGetProperty("ev", out var ev) || ev.ValueKind != System.Text.Json.JsonValueKind.Array) return false;
+        foreach (var e in ev.EnumerateArray())
+            if (e.ValueKind == System.Text.Json.JsonValueKind.Object && e.TryGetProperty("k", out var k) && k.ValueEquals("end")) return true;
+        return false;
+    }
+
     private int[]? _seats;
     /// <summary>Stable seat 0..35 of a participant (PlayerView.Slot: the same colour, marker and number as in the lobby and on
     /// the phone). <paramref name="index"/> is the participant index (= order of the per-player lists in frames, split cell).

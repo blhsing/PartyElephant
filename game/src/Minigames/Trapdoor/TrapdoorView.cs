@@ -135,7 +135,8 @@ public partial class TrapdoorView : MgView
             LabelSettings = new LabelSettings { Font = Mg.Font, FontSize = 72, FontColor = Mg.Gold, OutlineSize = 22, OutlineColor = Mg.Ink, ShadowSize = 10, ShadowColor = new Color(1, 1, 1, 0.95f), ShadowOffset = Vector2.Zero },
         };
         _toast.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
-        _toast.OffsetTop = 110; _toast.OffsetBottom = 230;
+        _toast.OffsetTop = 84; _toast.OffsetBottom = 190;
+        _toast.ZIndex = 20;       // above the name tags
         Hud2D.AddChild(_toast);
 
 
@@ -246,25 +247,33 @@ public partial class TrapdoorView : MgView
         _flaps.Clear();
         _flapK = k; _flapSw = sw;
         var mat = Mg.Toon();
-        var meshA = new MgMesh().Wedge(_ri, _ro - 0.2f, 0, sw / 2, 0.22f, new Color("FFD9A0"), 10).Build();
-        var meshB = new MgMesh().Wedge(_ri, _ro - 0.2f, -sw / 2, 0, 0.22f, new Color("FFD9A0"), 10).Build();
+        // one pair of doors per quarter: a 270° trap opens as three quarter trapdoors, not two giant 135° flaps
+        int q = Math.Max(1, Mathf.RoundToInt(sw / (Mathf.Tau / 4)));
+        float sub = sw / q;
+        var meshA = new MgMesh().Wedge(_ri, _ro - 0.2f, 0, sub / 2, 0.22f, new Color("FFD9A0"), 8).Build();
+        var meshB = new MgMesh().Wedge(_ri, _ro - 0.2f, -sub / 2, 0, 0.22f, new Color("FFD9A0"), 8).Build();
         for (int s = 0; s < k; s++)
         {
-            foreach (float sign in new[] { -1f, 1f })
+            for (int j = 0; j < q; j++)
             {
-                var pivot = new Node3D();
-                var hinge = new Node3D();
-                hinge.AddChild(new MeshInstance3D { Mesh = sign < 0 ? meshA : meshB, MaterialOverride = mat, Position = new Vector3(0, -0.01f, 0) });
-                pivot.AddChild(hinge);
-                pivot.SetMeta("sector", s);
-                pivot.SetMeta("sign", sign);
-                _flapRoot.AddChild(pivot);
-                _flaps.Add((hinge, sign));
+                foreach (float sign in new[] { -1f, 1f })
+                {
+                    var pivot = new Node3D();
+                    var hinge = new Node3D();
+                    hinge.AddChild(new MeshInstance3D { Mesh = sign < 0 ? meshA : meshB, MaterialOverride = mat, Position = new Vector3(0, -0.01f, 0) });
+                    pivot.AddChild(hinge);
+                    pivot.SetMeta("sector", s);
+                    pivot.SetMeta("sign", sign);
+                    // angle of this door's hinge relative to the sector centre
+                    pivot.SetMeta("off", (j - (q - 1) * 0.5f) * sub + sign * sub / 2);
+                    _flapRoot.AddChild(pivot);
+                    _flaps.Add((hinge, sign));
+                }
             }
         }
     }
 
-    protected override void OnFrame(JsonElement frame)
+    protected override void OnSimFrame(JsonElement frame)
     {
         var f = Frame<TrapdoorFrame>(frame);
         if (f is null || f.Pl is null) return;
@@ -366,9 +375,12 @@ public partial class TrapdoorView : MgView
         _wheelAv = Mathf.Lerp(_wheelAv, av, Mg.Damp(14, dt));
         if (phase is not ("sweep" or "count") || Ended) { _wheelStep = int.MinValue; return; }
         int step = Mathf.FloorToInt(ang / (Mathf.Tau / 24f));
-        if (_wheelStep != int.MinValue && step != _wheelStep && Mathf.Abs(av) > 0.05f)
+        float sp = Mathf.Abs(av);
+        // above ≈5.5 rad/s (goes 2–6 start at 5.8–9 rad/s) 24 clicks a turn would be 21–34 a second, faster than the sfx
+        // throttle lets through (uneven rattle): click on every second seam there, which keeps a steady 12–17 Hz
+        bool seam = sp < 5.5f ? step != _wheelStep : (step >> 1) != (_wheelStep >> 1);
+        if (_wheelStep != int.MinValue && seam && sp > 0.05f)
         {
-            float sp = Mathf.Abs(av);
             Mg.Sfx("danger_tick", Mathf.Lerp(-11, -6, Mathf.Clamp(1 - sp / 8f, 0, 1)), Mathf.Clamp(0.9f + sp * 0.06f, 0.9f, 1.6f), 0.04);
             // a little spark on the pillar rim at the leading edge
             if (sp < 6 || Fx.Rand(0, 1) < 0.3f)
@@ -403,6 +415,8 @@ public partial class TrapdoorView : MgView
             if (c.Ph == _prev.Ph && (c.Av != 0 || _prev.Av != 0))
             {
                 float accel = _prev.Aa != 0 ? _prev.Aa : (c.Av - _prev.Av) / span;
+                // while braking, never extrapolate past the stop (the wheel would creep backwards at 9 rad/s starts)
+                if (accel * _prev.Av < 0) tt = Mathf.Min(tt, Mathf.Abs(_prev.Av / accel));
                 ang = _prev.A + _prev.Av * tt + 0.5f * accel * tt * tt;
                 avNow = _prev.Av + accel * Mathf.Min(tt, span);
                 // stay locked to the sim: correct toward the frame angle as the interval completes
@@ -498,7 +512,7 @@ public partial class TrapdoorView : MgView
         {
             // the trap count steps up: little fanfare from the tree
             int quarters = Mathf.RoundToInt(trap * 4);
-            _toast.Text = quarters >= 3 ? I18n.Pick("Only one safe quarter!", "只剩一塊安全區！") : I18n.Pick("Two trapdoors!", "兩個陷阱！");
+            _toast.Text = I18n.T(quarters >= 3 ? "mgScenes.trapdoor.oneSafe" : "mgScenes.trapdoor.twoTraps");
             _toast.Visible = true;
             _toastT = 2.6f;
             Fx.Confetti(new Vector3(0, 4.8f * _treeH, 0), 46, 8f, 0.95f);
@@ -508,7 +522,7 @@ public partial class TrapdoorView : MgView
         }
         _trapShown = trap;
 
-        _floorMat.SetShaderParameter("blur", open ? 0f : Mathf.Clamp(_wheelAv * 0.09f, -1.3f, 1.3f));
+        _floorMat.SetShaderParameter("blur", open ? 0f : Mathf.Clamp(_wheelAv * 0.09f, -0.75f, 0.75f));
         _floorMat.SetShaderParameter("width", c.Sw);
         _floorMat.SetShaderParameter("sectors", Math.Max(1, c.K));
         _floorMat.SetShaderParameter("mode", open ? 3f : mode);
@@ -525,7 +539,7 @@ public partial class TrapdoorView : MgView
                 if (child is not Node3D pivot) continue;
                 int s = pivot.GetMeta("sector").AsInt32();
                 float sign = pivot.GetMeta("sign").AsSingle();
-                float a = ang + Mathf.Tau * s / Math.Max(1, c.K) + sign * c.Sw / 2;
+                float a = ang + Mathf.Tau * s / Math.Max(1, c.K) + pivot.GetMeta("off").AsSingle();
                 pivot.Rotation = new Vector3(0, a, 0);
                 if (pivot.GetChildCount() > 0 && pivot.GetChild(0) is Node3D hinge) hinge.Rotation = new Vector3(sign * swing, 0, 0);
             }

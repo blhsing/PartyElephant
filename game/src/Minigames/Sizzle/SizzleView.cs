@@ -299,12 +299,25 @@ public partial class SizzleView : MgView
         return mesh;
     }
 
-    protected override void OnFrame(JsonElement frame)
+    protected override void OnSimFrame(JsonElement frame)
     {
         var f = Frame<SizzleFrame>(frame);
         if (f is null || f.Pn is null) return;
         if (Clock.OnFrame(f.T)) { _prev = _cur ?? f; _cur = f; }
         foreach (var e in Events.Take(f.Ev)) OnEvent(e);
+    }
+
+    /// <summary>A faint ring of steam wisps that bursts OUTWARD from the cube's base (landing, new cube): never over the cube.</summary>
+    private void Wisps(Stall s, int n, float alpha, float speed)
+    {
+        var cube = s.Origin + new Vector3(s.CubePos.X, PanY + 0.03f, s.CubePos.Z);
+        for (int i = 0; i < n; i++)
+        {
+            float a = Mathf.Tau * (i + Fx.Rand(0, 0.6f)) / Math.Max(1, n);
+            var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+            Fx.Emit(MgParticles.Shape.Puff, cube + dir * 0.26f, dir * speed * Fx.Rand(0.8f, 1.3f) + new Vector3(0, 0.15f, 0), new Color("FFF4E6"),
+                Fx.Rand(0.35f, 0.5f), 0.08f, 0.22f, 0, 2.5f, 0, alpha);
+        }
     }
 
     private void OnEvent(FrameEvent e)
@@ -334,7 +347,7 @@ public partial class SizzleView : MgView
                 break;
             case "land":
                 Mg.Sfx("cube_land", vol, 1f + Fx.Rand(-0.08f, 0.08f), 0.06);
-                Fx.Puff(pan, 0.45f, _lod == 2 ? 3 : 5, new Color("FFF1DC"));
+                Wisps(s, _lod == 2 ? 0 : 6, 0.3f, 0.7f);
                 Fx.Sparks(pan, Mg.Tangerine, _lod == 2 ? 2 : 4, 1.8f, 0.1f, 0.35f);
                 if (!Ended && !s.Winner) { s.Chibi?.React(MgMood.Cheer, 0.8f); s.Hud.React(1, 0.8f); }
                 break;
@@ -346,7 +359,7 @@ public partial class SizzleView : MgView
                 break;
             case "newcube":
                 s.Pop = 0;
-                Fx.Puff(pan + new Vector3(0, 0.15f, 0), 0.5f, 4);
+                Wisps(s, _lod == 2 ? 0 : 5, 0.22f, 0.5f);
                 break;
             case "done":
                 Crown(s);
@@ -483,17 +496,27 @@ public partial class SizzleView : MgView
         // steam and sparks while a face is on the pan
         if (c.S is 0 or 1 && !s.Winner && !Ended)
         {
-            float rate = (_lod == 2 ? 3.5f : _lod == 1 ? 6 : 9) * (c.S == 1 ? 2.2f : 1f);
+            // Steam is a light cue, never a curtain: the camera looks straight down at the cube, so wisps start in a ring
+            // AROUND the cube's base (outside its footprint) and move outward + up, which on screen carries them away
+            // from the cube; they are small, faint (≤ 25 %) and short-lived. A little more while the down face is done
+            // ("flip now") or burning; none at all in the tiny cells (17+ players), only the sparkles.
+            bool burning = c.C[down] > 110;
+            bool cue = c.S == 1 || burning;
+            float rate = (_lod == 2 ? 1.5f : _lod == 1 ? 3f : 4.5f) * (cue ? 1.5f : 1f);
             s.Steam += dt * rate;
-            Vector3 pan = s.Origin + new Vector3(0, PanY + 0.08f, 0);
+            var cube = s.Origin + new Vector3(s.CubePos.X, PanY + 0.03f, s.CubePos.Z);
             while (s.Steam >= 1)
             {
                 s.Steam -= 1;
-                var off = new Vector3(Fx.Rand(-0.22f, 0.22f), 0, Fx.Rand(-0.22f, 0.22f));
-                Fx.Emit(MgParticles.Shape.Puff, pan + off, new Vector3(Fx.Rand(-0.12f, 0.12f), Fx.Rand(0.5f, 0.9f), Fx.Rand(-0.1f, 0.1f)),
-                    c.S == 1 ? new Color("FFE2B8") : Colors.White, Fx.Rand(0.7f, 1.1f), 0.12f, 0.42f, 0, 0.6f, 0, c.S == 1 ? 0.7f : 0.5f);
-                if (Fx.Rand(0, 1) < (c.S == 1 ? 0.8f : 0.35f))
-                    Fx.Emit(MgParticles.Shape.Sparkle, pan + off * 1.6f, new Vector3(Fx.Rand(-0.8f, 0.8f), Fx.Rand(1.2f, 2.2f), Fx.Rand(-0.8f, 0.8f)),
+                float a = Fx.Rand(0, Mathf.Tau);
+                var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                var at = cube + dir * Fx.Rand(0.27f, 0.36f);
+                if (_lod < 2)
+                    Fx.Emit(MgParticles.Shape.Puff, at, dir * Fx.Rand(0.25f, 0.45f) + new Vector3(0, Fx.Rand(0.3f, 0.5f), 0),
+                        burning ? new Color("D9D2CC") : c.S == 1 ? new Color("FFE9CC") : Colors.White, Fx.Rand(0.55f, 0.85f), 0.07f, 0.24f, 0, 0.8f, 0,
+                        cue ? 0.24f : 0.16f);
+                if (Fx.Rand(0, 1) < (cue ? 1f : 0.7f))
+                    Fx.Emit(MgParticles.Shape.Sparkle, at, dir * Fx.Rand(0.5f, 1.0f) + new Vector3(0, Fx.Rand(1.2f, 2.2f), 0),
                         c.S == 1 ? Mg.Gold : Mg.Tangerine, 0.35f, 0.11f, 0.02f, 6f);
             }
         }

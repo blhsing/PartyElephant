@@ -207,7 +207,7 @@ public partial class BumperView : MgView
         AddChild(bulbMm);
     }
 
-    protected override void OnFrame(JsonElement frame)
+    protected override void OnSimFrame(JsonElement frame)
     {
         var f = Frame<BumperFrame>(frame);
         if (f is null || f.B is null) return;

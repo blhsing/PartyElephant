@@ -135,6 +135,7 @@ public partial class GlideView : MgView
         };
         _banner.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
         _banner.OffsetTop = 120; _banner.OffsetBottom = 240;
+        _banner.ZIndex = 20;      // above the name tags of the flock
         Hud2D.AddChild(_banner);
 
         // gliders
@@ -205,7 +206,7 @@ public partial class GlideView : MgView
         return m.Build();
     }
 
-    protected override void OnFrame(JsonElement frame)
+    protected override void OnSimFrame(JsonElement frame)
     {
         var f = Frame<GlideFrame>(frame);
         if (f is null || f.G is null) return;
@@ -651,27 +652,10 @@ public partial class GlideView : MgView
         {
             string key = m.P is "spiralIn" or "spiralOut" ? "spiral" : m.P ?? "";
             if (key.Length == 0 || !_seenPatterns.Add(key)) continue;
-            string? text = key switch
-            {
-                "slideH" => I18n.Pick("Sliding!", "左右滑動！"),
-                "bobV" => I18n.Pick("Bobbing!", "上下浮動！"),
-                "diagonal" => I18n.Pick("Slanting!", "斜斜移動！"),
-                "zigzag" => I18n.Pick("Zig-zag!", "之字亂竄！"),
-                "pulse" => I18n.Pick("Pulsing gaps!", "縮放缺口！"),
-                "orbit" => I18n.Pick("Round and round!", "繞圈圈！"),
-                "windmill" => I18n.Pick("Spinning walls!", "旋轉牆！"),
-                "pendulum" => I18n.Pick("Pendulum!", "大鐘擺！"),
-                "spiral" => I18n.Pick("Spiral!", "螺旋！"),
-                "figure8" => I18n.Pick("Figure eights!", "8 字飛行！"),
-                "swirl" => I18n.Pick("Swirl!", "小旋渦！"),
-                "bounce" => I18n.Pick("Bouncing!", "彈來彈去！"),
-                "pincers" => I18n.Pick("Pincers!", "左右夾擊！"),
-                "split" => I18n.Pick("Split up!", "分開再合體！"),
-                "weave" => I18n.Pick("Wobbly giant!", "搖擺大球！"),
-                "seek" => I18n.Pick("It follows you!", "大球追過來！"),
-                _ => null,
-            };
-            if (text is null) continue;
+            // texts: game/i18n/*.json, block "mgScenes.glide" (one key per pattern; unknown patterns get no banner)
+            string id = "mgScenes.glide." + key;
+            if (!I18n.Has(id)) continue;
+            string text = I18n.T(id);
             _banner.Text = text;
             _banner.Visible = true;
             _bannerT = 2.4f;

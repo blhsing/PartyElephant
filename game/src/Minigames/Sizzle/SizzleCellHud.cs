@@ -221,14 +221,14 @@ public partial class SizzleCellHud : Control
         // cue text
         if (_cue > 0.01f && !Winner)
         {
-            string text = I18n.Pick("FLIP!", "翻！");
+            string text = I18n.T("mgScenes.sizzle.flip");
             float wob = 1 + 0.08f * Mathf.Sin((float)_t * 14);
             int fs = (int)(Mathf.Max(28, 104 * u) * Mg.EaseOutBack(_cue) * wob);
             DrawToy(font, text, new Vector2(size.X * 0.44f, size.Y * 0.17f + pad), fs, Mg.Gold, Mathf.Min(1, _cue * 3));
         }
         if (_lost > 0 && !Winner)
         {
-            string text = I18n.Pick("Oops!", "飛走了！");
+            string text = I18n.T("mgScenes.sizzle.oops");
             int fs = (int)Mathf.Max(26, 90 * u);
             DrawToy(font, text, new Vector2(size.X * 0.44f, size.Y * 0.17f + pad), fs, Mg.IceLight, Mathf.Min(1, _lost * 3));
         }
@@ -236,7 +236,7 @@ public partial class SizzleCellHud : Control
         {
             // gold ribbon across the top-left corner + big done text
             float k = Mg.EaseOutBack(_win);
-            string text = I18n.Pick("DONE!", "完成！");
+            string text = I18n.T("mgScenes.sizzle.done");
             int fs = (int)(Mathf.Max(28, 104 * u) * k);
             DrawToy(font, text, new Vector2(size.X * 0.5f, size.Y * 0.17f + pad), fs, Mg.Gold, 1);
             float rw = Mathf.Max(60, 190 * u) * k;
