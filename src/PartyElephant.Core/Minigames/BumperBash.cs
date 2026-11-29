@@ -8,13 +8,17 @@ namespace PartyElephant.Core.Minigames;
 /// <param name="R">Current platform radius (m).</param>
 /// <param name="Tm">Seconds since start.</param>
 /// <param name="B">Balls.</param>
-/// <param name="Ev">Recent events: "hit" (P = the harder-hit player), "dash", "fell", "spawn", "quit", "end".</param>
+/// <param name="Ev">Recent events: "hit" (P = the harder-hit player), "dash", "pop" (P popped up, V = apex height m),
+/// "land" (V = impact speed m/s), "fell", "spawn", "quit", "end".</param>
 public sealed record BumperFrame(int T, float R, float Tm, BumperBall[] B, FrameEvent[] Ev);
 
-/// <param name="S">0 rolling, 1 dashing, 2 falling, 3 out (hide).</param>
+/// <param name="Y">Height of the ball centre above its resting height: positive while airborne, negative while falling.</param>
+/// <param name="S">0 rolling, 1 dashing, 2 falling, 3 out (hide), 4 airborne (popped up).</param>
 /// <param name="D">Dash readiness 0..1 (1 = ready; cooldown 1.0–2.2 s grows with the last dash's charge).</param>
 /// <param name="C">Dash charge 0..1 while A is held (0 otherwise), for the charge glow.</param>
-public readonly record struct BumperBall(int Id, float X, float Y, float Z, float Vx, float Vz, int S, float D, float C);
+/// <param name="Wx">Angular velocity (rad/s, world axes, right-handed) so the TV can spin the ball.</param>
+public readonly record struct BumperBall(int Id, float X, float Y, float Z, float Vx, float Vz, int S, float D, float C,
+    float Wx, float Wy, float Wz);
 
 public sealed class BumperBash : SimBase
 {
@@ -45,6 +49,20 @@ public sealed class BumperBash : SimBase
     public const int FallTicks = 60;
     public const float EdgeWarnMargin = 1.0f;    // m from the rim, moving outward → "warning" haptic
     public const int EdgeWarnEveryTicks = 30;
+    // ---- spin & pop-ups (hollow rubber balls: I = 2/3·m·r²) ----
+    public const float InertiaFactor = 2f / 3f;  // hollow sphere
+    public const float Gravity = 9.8f;
+    public const float IceFriction = 0.05f;      // kinetic μ ball–ice: slow catch-up, so dashes skid
+    public const float LandFriction = 0.4f;      // μ for the landing impact (spin ↔ slide transfer)
+    public const float LandRestitution = 0.35f;  // vertical bounce on landing
+    public const float LandSettle = 1.0f;        // m/s: slower bounces just settle
+    public const float PopThreshold = 1.0f;      // m/s upward after a hit → airborne (apex ≥ 5 cm)
+    public const float AirDrag = 0.2f;           // 1/s horizontal drag in the air
+
+    /// <summary>Coulomb friction ball–ball (rubber on rubber), capped at μ·Jn.</summary>
+    public float BallFriction { get; set; } = 0.5f;
+    /// <summary>Tangential restitution of the rubber (0 = slip just stops, 1 = fully reversed, "superball").</summary>
+    public float TangentialRestitution { get; set; } = 0.7f;
 
     public static float StartRadius(int n) => 5f + 1.5f * MathF.Sqrt(Math.Max(1, n));
 
@@ -52,6 +70,8 @@ public sealed class BumperBash : SimBase
 
     private Vector2[] _pos = [], _vel = [];
     private float[] _y = [], _vy = [];
+    private Vector3[] _w = [];        // angular velocity (world axes: x, y up, z)
+    private bool[] _air = [];         // popped up, ballistic
     private St[] _st = [];
     private int[] _dashCd = [], _dashCdLen = [], _dashAct = [], _stateTicks = [];
     // charge input: A counts as held from a packet with A until a packet without A arrives (or timeout)
@@ -72,6 +92,7 @@ public sealed class BumperBash : SimBase
     protected override void OnStart()
     {
         _pos = new Vector2[N]; _vel = new Vector2[N]; _y = new float[N]; _vy = new float[N];
+        _w = new Vector3[N]; _air = new bool[N];
         _st = new St[N]; _dashCd = new int[N]; _dashAct = new int[N]; _stateTicks = new int[N];
         _botWander = new float[N];
         _dashCdLen = Enumerable.Repeat(1, N).ToArray();
@@ -136,6 +157,33 @@ public sealed class BumperBash : SimBase
         Haptic(i, Haptics.Dash, 0.4f + 0.6f * c, buzz: false);
     }
 
+    private static float R1(float v) => MathF.Round(v * 10f) / 10f;
+
+    /// <summary>Dev/test only: place a ball. <paramref name="pos"/> = (x, height, z); a height &gt; 0 makes it airborne.</summary>
+    public void DebugSetBall(int playerId, Vector3 pos, Vector3 vel, Vector3 spin)
+    {
+        int i = Index[playerId];
+        _pos[i] = new Vector2(pos.X, pos.Z); _y[i] = MathF.Max(0, pos.Y);
+        _vel[i] = new Vector2(vel.X, vel.Z); _w[i] = spin;
+        _air[i] = pos.Y > 0 || vel.Y > PopThreshold;
+        _vy[i] = _air[i] ? vel.Y : 0;
+        _st[i] = St.Roll;
+    }
+
+    /// <summary>Dev/test only: a ball's state (position = (x, height, z)).</summary>
+    public (Vector3 Pos, Vector3 Vel, Vector3 Spin, bool Airborne, bool InPlay) DebugBall(int playerId)
+    {
+        int i = Index[playerId];
+        return (P3(i), new Vector3(_vel[i].X, _air[i] || _st[i] == St.Fall ? _vy[i] : 0, _vel[i].Y), _w[i], _air[i], Active(i));
+    }
+
+    /// <summary>Kinetic energy (+ height energy) of a ball, for tests: ½mv² + ½Iω² + mgy (unit mass).</summary>
+    public float DebugEnergy(int playerId)
+    {
+        var (p, v, w, _, _) = DebugBall(playerId);
+        return 0.5f * v.LengthSquared() + 0.5f * Inertia(1) * w.LengthSquared() + Gravity * MathF.Max(0, p.Y);
+    }
+
     private float Readiness(int i) => 1f - _dashCd[i] / (float)Math.Max(1, _dashCdLen[i]);
 
     private float RadiusAt(float t)
@@ -164,14 +212,23 @@ public sealed class BumperBash : SimBase
             var inp = inputs[i];
             UpdateHeld(i, inp);
             if (!Active(i)) { _charge[i] = 0; continue; }
+            if (_air[i])
+            {
+                // popped: no steering, no charging; letting go in the air wastes the charge
+                if (!_held[i]) _charge[i] = 0;
+                continue;
+            }
             var stick = ClampLen(new Vector2(inp.StickX, inp.StickY), 1f);
             bool charging = _charge[i] > 0;
-            _vel[i] += stick * Accel * (charging ? ChargeMoveFactor : 1f) * Dt;
+            // the player rolls the ball from inside: ground contact turns it into rolling (no slip)
+            Vector2 dv = stick * Accel * (charging ? ChargeMoveFactor : 1f) * Dt;
+            _vel[i] += dv;
+            _w[i] += Vector3.Cross(Vector3.UnitY, new Vector3(dv.X, 0, dv.Y)) / BallRadius;
             if (charging)
             {
                 // top speed drops too: bleed off anything above the reduced top speed
                 float top = Accel / Drag * ChargeMoveFactor, sp = _vel[i].Length();
-                if (sp > top) _vel[i] *= MathF.Max(top / sp, MathF.Exp(-3f * Dt));
+                if (sp > top) { float k = MathF.Max(top / sp, MathF.Exp(-3f * Dt)); _vel[i] *= k; _w[i] *= k; }
             }
             if (_held[i] && _dashCd[i] == 0)
             {
@@ -189,29 +246,42 @@ public sealed class BumperBash : SimBase
         }
 
         // 2. integrate
-        float damp = MathF.Exp(-Drag * Dt);
+        float damp = MathF.Exp(-Drag * Dt), airDamp = MathF.Exp(-AirDrag * Dt);
         for (int i = 0; i < N; i++)
         {
             if (Gone[i] || _st[i] == St.Out) continue;
-            if (_st[i] == St.Roll) _vel[i] *= damp;
+            if (_st[i] == St.Roll && !_air[i])
+            {
+                _vel[i] *= damp;          // rolling resistance: slows travel and spin alike
+                _w[i] *= damp;
+                IceFriction1(i);
+            }
+            else if (_st[i] == St.Roll)
+            {
+                _vel[i] *= airDamp;
+                _vy[i] -= Gravity * Dt;
+                _y[i] += _vy[i] * Dt;
+            }
             _pos[i] += _vel[i] * Dt;
         }
 
         // 3. collisions
         Collide();
 
-        // 4. edges
+        // 4. landings and edges
         for (int i = 0; i < N; i++)
         {
             if (!Active(i)) continue;
+            if (_air[i])
+            {
+                if (_y[i] > 0 || _vy[i] >= 0) continue;
+                if (_pos[i].Length() > _radius) { FallOff(i); continue; }   // came down over the void
+                Land(i);
+                continue;
+            }
             if (_pos[i].Length() > _radius)
             {
-                _st[i] = St.Fall;
-                _stateTicks[i] = 0;
-                _vy[i] = 0;
-                MarkOut(i, 0);
-                Emit("fell", i);
-                Haptic(i, Haptics.Out);
+                FallOff(i);
             }
             else if (_radius - _pos[i].Length() < EdgeWarnMargin && TickNo - _warnTick[i] >= EdgeWarnEveryTicks
                      && Vector2.Dot(_vel[i], _pos[i]) > 0)
@@ -238,48 +308,146 @@ public sealed class BumperBash : SimBase
         if (!Practice) CheckEnd();
     }
 
+    private static float Inertia(float m) => InertiaFactor * m * BallRadius * BallRadius;
+    private Vector3 P3(int i) => new(_pos[i].X, _y[i], _pos[i].Y);
+    private Vector3 V3(int i) => new(_vel[i].X, _air[i] ? _vy[i] : 0, _vel[i].Y);
+    private float Mass(int i) => _dashAct[i] > 0 ? DashMass : 1f;
+
+    /// <summary>Kinetic friction with the ice: drives the contact-point slip toward zero (rolling without slipping).</summary>
+    private void IceFriction1(int i) => SlipImpulse(i, IceFriction * Gravity * Dt);
+
+    /// <summary>Friction impulse (per unit mass, ≤ <paramref name="maxJ"/>) at the bottom contact against the slip.</summary>
+    private void SlipImpulse(int i, float maxJ)
+    {
+        var rc = new Vector3(0, -BallRadius, 0);
+        Vector3 v = new(_vel[i].X, 0, _vel[i].Y);
+        Vector3 u = v + Vector3.Cross(_w[i], rc);
+        u.Y = 0;
+        float slip = u.Length();
+        if (slip < 1e-4f) return;
+        float k = 1 + BallRadius * BallRadius / Inertia(1);          // m = 1 for ground contact
+        float j = MathF.Min(maxJ, slip / k);
+        Vector3 imp = -u / slip * j;
+        _vel[i] += new Vector2(imp.X, imp.Z);
+        _w[i] += Vector3.Cross(rc, imp) / Inertia(1);
+    }
+
+    private void Land(int i)
+    {
+        float impact = -_vy[i];
+        _y[i] = 0;
+        // the impact's normal impulse lets friction trade slide for spin (a spinning ball kicks on landing)
+        SlipImpulse(i, LandFriction * (1 + LandRestitution) * impact);
+        float bounce = LandRestitution * impact;
+        if (bounce >= LandSettle) _vy[i] = bounce;
+        else { _vy[i] = 0; _air[i] = false; }
+        Emit("land", i, R2(impact));
+        Haptic(i, Haptics.Land, Math.Clamp(impact / 6f, 0.2f, 1f), buzz: false);
+    }
+
+    private void FallOff(int i)
+    {
+        _st[i] = St.Fall;
+        _stateTicks[i] = 0;
+        if (!_air[i]) _vy[i] = 0;
+        _air[i] = false;
+        MarkOut(i, 0);
+        Emit("fell", i);
+        Haptic(i, Haptics.Out);
+    }
+
+    /// <summary>
+    /// Rigid spheres: normal impulse with restitution (+ the minimum "bumper" kick on a fresh contact) and Coulomb
+    /// friction at the contact from the relative surface velocity, capped at μ·Jn, with rubber tangential
+    /// restitution. Both act on linear and angular velocity; an upward result on a grounded ball pops it up.
+    /// </summary>
     private void Collide()
     {
         _hash.Clear();
         for (int i = 0; i < N; i++) if (Active(i)) _hash.Insert(i, _pos[i]);
         _hash.Pairs(_pairs);
         var nowTouching = new HashSet<int>();
+        float r = BallRadius;
         foreach (var (a, b) in _pairs)
         {
-            Vector2 d = _pos[b] - _pos[a];
+            Vector3 d = P3(b) - P3(a);
             float dist = d.Length();
-            float min = BallRadius * 2;
+            float min = r * 2;
             int key = a * N + b;
             if (dist < min + 0.1f) nowTouching.Add(key);   // hysteresis: resting contact is not a new bump
             if (dist >= min) continue;
-            Vector2 n = dist > 1e-5f ? d / dist : new Vector2(1, 0);
-            float ma = _dashAct[a] > 0 ? DashMass : 1f, mb = _dashAct[b] > 0 ? DashMass : 1f;
-            // separate
+            Vector3 n = dist > 1e-5f ? d / dist : Vector3.UnitX;
+            float ma = Mass(a), mb = Mass(b), ia = Inertia(ma), ib = Inertia(mb);
+            // separate (grounded balls only sideways)
             float pen = min - dist;
-            _pos[a] -= n * pen * (mb / (ma + mb));
-            _pos[b] += n * pen * (ma / (ma + mb));
-            float vn = Vector2.Dot(_vel[b] - _vel[a], n);   // < 0 approaching
-            float j = 0;
-            if (vn < 0) j = -(1 + Restitution) * vn / (1 / ma + 1 / mb);
+            Vector3 corr = n * pen;
+            if (!_air[a] && !_air[b])
+            {
+                var h = new Vector2(n.X, n.Z);
+                h = h.LengthSquared() > 1e-6f ? Vector2.Normalize(h) : Vector2.UnitX;
+                corr = new Vector3(h.X, 0, h.Y) * pen;
+            }
+            Vector3 ca = -corr * (mb / (ma + mb)), cb = corr * (ma / (ma + mb));
+            _pos[a] += new Vector2(ca.X, ca.Z); _pos[b] += new Vector2(cb.X, cb.Z);
+            if (_air[a]) _y[a] = MathF.Max(0, _y[a] + ca.Y);
+            if (_air[b]) _y[b] = MathF.Max(0, _y[b] + cb.Y);
+
+            Vector3 va = V3(a), vb = V3(b), wa = _w[a], wb = _w[b];
+            Vector3 ra = n * r, rb = -n * r;
+            Vector3 vrel = (vb + Vector3.Cross(wb, rb)) - (va + Vector3.Cross(wa, ra));
+            float vn = Vector3.Dot(vrel, n);   // < 0 approaching
+            float jn = vn < 0 ? -(1 + Restitution) * vn / (1 / ma + 1 / mb) : 0;
             bool fresh = !_touching[key];
             if (fresh)
             {
-                float sep = vn + j * (1 / ma + 1 / mb);
-                if (sep < MinBounce) j += (MinBounce - sep) / (1 / ma + 1 / mb);
+                float sep = vn + jn * (1 / ma + 1 / mb);
+                if (sep < MinBounce) jn += (MinBounce - sep) / (1 / ma + 1 / mb);
             }
-            if (j <= 0) continue;
-            _vel[a] -= n * (j / ma);
-            _vel[b] += n * (j / mb);
+            if (jn <= 0) continue;
+            va -= n * (jn / ma);
+            vb += n * (jn / mb);
+            // friction at the contact
+            Vector3 vt = vrel - n * vn;
+            float vtl = vt.Length();
+            if (vtl > 1e-4f && BallFriction > 0)
+            {
+                Vector3 t = vt / vtl;
+                float kt = 1 / ma + 1 / mb + r * r / ia + r * r / ib;
+                float jt = MathF.Min((1 + TangentialRestitution) * vtl / kt, BallFriction * jn);
+                Vector3 jb = -t * jt;                    // on b, against its slide relative to a
+                vb += jb / mb; wb += Vector3.Cross(rb, jb) / ib;
+                va -= jb / ma; wa += Vector3.Cross(ra, -jb) / ia;
+            }
+            Apply(a, va, wa);
+            Apply(b, vb, wb);
             if (fresh)
             {
-                float strength = Math.Clamp(j / 9f, 0.2f, 1f);
-                Haptic(a, Haptics.Bump, strength, buzz: j > 5f);
-                Haptic(b, Haptics.Bump, strength, buzz: j > 5f);
-                if (j > 2.5f) Emit("hit", ma >= mb ? b : a);
+                float strength = Math.Clamp(jn / 9f, 0.2f, 1f);
+                Haptic(a, Haptics.Bump, strength, buzz: jn > 5f);
+                Haptic(b, Haptics.Bump, strength, buzz: jn > 5f);
+                if (jn > 2.5f) Emit("hit", ma >= mb ? b : a);
             }
         }
         Array.Clear(_touching);
         foreach (int k in nowTouching) _touching[k] = true;
+    }
+
+    /// <summary>Write back a collision result; the ice holds grounded balls up, a big enough upward kick pops them.</summary>
+    private void Apply(int i, Vector3 v, Vector3 w)
+    {
+        _vel[i] = new Vector2(v.X, v.Z);
+        _w[i] = w;
+        if (_air[i]) { _vy[i] = v.Y; return; }
+        if (v.Y > PopThreshold)
+        {
+            _air[i] = true;
+            _vy[i] = v.Y;
+            _y[i] = 0;
+            float apex = v.Y * v.Y / (2 * Gravity);
+            Emit("pop", i, R2(apex));
+            Haptic(i, Haptics.Bump, 1f);
+        }
+        else _vy[i] = 0;
     }
 
     private void Respawn(int i)
@@ -294,7 +462,7 @@ public sealed class BumperBash : SimBase
             for (int j = 0; j < N; j++) if (j != i && Active(j)) clear = MathF.Min(clear, Vector2.Distance(c, _pos[j]));
             if (clear > bestClear) { bestClear = clear; best = c; }
         }
-        _pos[i] = best; _vel[i] = Vector2.Zero; _y[i] = 0; _vy[i] = 0;
+        _pos[i] = best; _vel[i] = Vector2.Zero; _y[i] = 0; _vy[i] = 0; _w[i] = Vector3.Zero; _air[i] = false;
         _st[i] = St.Roll; _stateTicks[i] = 0; _dashCd[i] = 0; _charge[i] = 0; _held[i] = false; _botHold[i] = false;
         Emit("spawn", i);
     }
@@ -319,12 +487,13 @@ public sealed class BumperBash : SimBase
         {
             int s = Gone[i] && _st[i] != St.Fall ? 3 : _st[i] switch
             {
-                St.Roll => _dashAct[i] > 0 ? 1 : 0,
+                St.Roll => _air[i] ? 4 : _dashAct[i] > 0 ? 1 : 0,
                 St.Fall => 2,
                 _ => 3,
             };
             balls[i] = new BumperBall(P[i].PlayerId, R2(_pos[i].X), R2(_y[i]), R2(_pos[i].Y),
-                R2(_vel[i].X), R2(_vel[i].Y), s, R2(Readiness(i)), R2(ChargeLevel(i)));
+                R2(_vel[i].X), R2(_vel[i].Y), s, R2(Readiness(i)), R2(ChargeLevel(i)),
+                R1(_w[i].X), R1(_w[i].Y), R1(_w[i].Z));
         }
         return new BumperFrame(TickNo, R2(_radius), R2(TickNo * Dt), balls, RecentEvents());
     }
@@ -336,7 +505,7 @@ public sealed class BumperBash : SimBase
         bool won = IsFinished && Results.Any(r => r.PlayerId == playerId && r.Place == 1);
         string state = won ? "won" : _st[i] switch
         {
-            St.Roll => _charge[i] > 0 ? "charging" : _dashCd[i] == 0 ? "dashReady" : "rolling",
+            St.Roll => _air[i] ? "airborne" : _charge[i] > 0 ? "charging" : _dashCd[i] == 0 ? "dashReady" : "rolling",
             _ => Practice ? "respawn" : "out",
         };
         // Progress: charge level 0..1 while "charging", otherwise dash readiness 0..1 (cooldown ring)
@@ -347,6 +516,7 @@ public sealed class BumperBash : SimBase
     public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
     {
         if (!Index.TryGetValue(playerId, out int i) || !Active(i)) return PlayerInput.Idle;
+        if (_air[i]) return Stick(Vector2.Zero, _botHold[i] ? Buttons.A : Buttons.None);   // popped: nothing to steer
         float skill = SkillFor(i, level);
         Vector2 p = _pos[i], v = _vel[i];
         float dist = p.Length();
@@ -386,6 +556,9 @@ public sealed class BumperBash : SimBase
             }
             if (to.LengthSquared() > 1e-4f) dir += Vector2.Normalize(to) * 0.7f;
         }
+
+        // Normal bots partly notice a charging rival ahead; Easy bots ignore it
+        if (level != BotSkill.Easy && skill > 0.5f) dir += AvoidChargers(i, v) * (skill - 0.5f) * 2f;
 
         // edge safety: look ahead by velocity; good bots look further
         float look = 0.25f + 0.5f * skill;
@@ -432,6 +605,29 @@ public sealed class BumperBash : SimBase
         }
         if (dir.LengthSquared() > 1e-4f) dir = Vector2.Normalize(dir);
         return BotOut(i, dir, start, target, releaseNow);
+    }
+
+    /// <summary>
+    /// Steering correction away from rolling head-on into a charging rival (their charged hit would pop me):
+    /// sidestep and back off. Zero when nobody nearby is charging or I'm not heading at them.
+    /// </summary>
+    private Vector2 AvoidChargers(int i, Vector2 v)
+    {
+        Vector2 p = _pos[i], acc = Vector2.Zero;
+        for (int j = 0; j < N; j++)
+        {
+            if (j == i || !Active(j) || _charge[j] == 0 || ChargeLevel01(_charge[j]) < 0.15f) continue;
+            Vector2 to = _pos[j] - p;
+            float d = to.Length();
+            if (d > 4.5f || d < 1e-3f) continue;
+            to /= d;
+            float toward = Vector2.Dot(v, to);
+            if (toward < 0.8f) continue;
+            Vector2 side = new(-to.Y, to.X);
+            if (Vector2.Dot(side, -p) < 0) side = -side;   // sidestep toward the middle
+            acc += (side - to * 0.6f) * ((4.5f - d) / 4.5f) * MathF.Min(1, toward / 3f);
+        }
+        return acc;
     }
 
     /// <summary>Hold A while charging toward <paramref name="target"/>, release when reached or told to.</summary>
@@ -505,8 +701,26 @@ public sealed class BumperBash : SimBase
             Vector2 behind = op - Vector2.Normalize(op) * 0.9f;
             desV = ClampLen((behind - p) * 3f, 7.5f);
         }
-        else desV = ClampLen(-p * 1.5f, 3.5f);
+        else
+        {
+            // no one to shove yet: hold the middle, but stalk the nearest rival who is further out (from inside them)
+            desV = ClampLen(-p * 1.5f, 3.5f);
+            int prey = -1; float pd = 7f;
+            for (int j = 0; j < N; j++)
+            {
+                if (j == i || !Active(j) || _pos[j].Length() < dist + 0.5f) continue;
+                float d = Vector2.Distance(p, _pos[j]);
+                if (d < pd) { pd = d; prey = j; }
+            }
+            if (prey >= 0)
+            {
+                Vector2 op = _pos[prey];
+                Vector2 inside = op - Vector2.Normalize(op) * 2.5f;
+                desV = ClampLen((inside - p) * 1.5f, 3.5f);
+            }
+        }
         desV += threat * 2.5f * skill;
+        desV += AvoidChargers(i, v) * 4f * skill;
 
         // edge braking
         float outSpeed = MathF.Max(0, Vector2.Dot(v, outN));
@@ -527,6 +741,9 @@ public sealed class BumperBash : SimBase
             if (_dashCd[i] == 0 && bestD < 4.5f && dist < _radius - 2f && lined && rng.NextDouble() < 0.1 + 0.15 * skill)
                 start = true;
             if (_botHold[i] && bestD < 1.9f && lined) releaseNow = true;
+            // pop set-up: a rival rolling toward me gets lifted by a charged hit (best near the rim)
+            float comingAt = Vector2.Dot(_vel[victim], Vector2.Normalize(p - _pos[victim]));
+            if (_botHold[i] && level >= BotSkill.Hard && comingAt > 1.5f && bestD < 2.4f && ChargeLevel(i) > 0.3f) releaseNow = true;
         }
         else if (_botHold[i]) releaseNow = true;   // the chance went away
         // let go only when the target charge is reached *and* we are close, unless told to release now

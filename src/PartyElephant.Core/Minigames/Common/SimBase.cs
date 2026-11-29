@@ -4,7 +4,10 @@ using PartyElephant.Core.Contracts;
 namespace PartyElephant.Core.Minigames;
 
 /// <summary>A short sound/FX cue in a frame: tick it happened, kind ("hit", "fell", ...), player id (-1 = none).</summary>
-public readonly record struct FrameEvent(int T, string K, int P);
+/// <param name="V">Optional strength (e.g. pop height in m); omitted from JSON when null.</param>
+public readonly record struct FrameEvent(int T, string K, int P,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    float? V = null);
 
 /// <summary>
 /// Shared plumbing for the four simulations: participants, seeded RNG, tick counter, quit handling,
@@ -116,8 +119,8 @@ public abstract class SimBase : IMinigame
 
     // ---------- helpers for subclasses ----------
 
-    protected void Emit(string kind, int playerIndex = -1) =>
-        _events.Add(new FrameEvent(TickNo, kind, playerIndex >= 0 && playerIndex < N ? P[playerIndex].PlayerId : -1));
+    protected void Emit(string kind, int playerIndex = -1, float? value = null) =>
+        _events.Add(new FrameEvent(TickNo, kind, playerIndex >= 0 && playerIndex < N ? P[playerIndex].PlayerId : -1, value));
 
     protected FrameEvent[] RecentEvents() => _events.Count == 0 ? [] : _events.ToArray();
 

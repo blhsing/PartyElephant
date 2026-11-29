@@ -17,7 +17,7 @@ public class MinigameBotSkillTests
     [MemberData(nameof(GameIds))]
     public void Mixed_skill_games_rank_expert_hard_normal_easy(string id)
     {
-        const int n = 8, seeds = 16;
+        const int n = 8, seeds = 32;
         var placeSum = Levels.ToDictionary(l => l, _ => 0.0);
         var count = Levels.ToDictionary(l => l, _ => 0);
         int expertWins = 0;

@@ -370,13 +370,13 @@ Owner: minigame-sims (`src/PartyElephant.Core/Minigames/**`). These are the `dat
 (`IMinigame.Snapshot()`), serialized with System.Text.Json web defaults (camelCase). C# record types live in
 `PartyElephant.Core.Minigames` (`SizzleFrame`, `GlideFrame`, `TrapdoorFrame`, `BumperFrame`) so the Godot side can
 deserialize into them directly. Units: metres, seconds, radians; floats rounded to 0.01 (angles/quaternions 0.001).
-Largest frames measured with 36 bots: sizzle ≈ 5.4 KB, glide ≈ 5.7 KB (with motion descriptors), bumper ≈ 3.5 KB, trapdoor ≈ 2.4 KB.
+Largest frames measured with 36 bots: sizzle ≈ 5.4 KB, glide ≈ 5.7 KB (with motion descriptors), bumper ≈ 4.8 KB, trapdoor ≈ 2.4 KB.
 
 **Common**
 - `t`: simulation tick (60 per second since the minigame started).
 - `ev`: recent events `{t, k, p}` = tick, kind, playerId (`-1` = none). An event stays in every frame for 20 ticks
   so a 30 Hz stream never misses one; the renderer plays each event once by remembering the highest `t` it
-  handled (several events can share a `t`). Kinds common to all games: `quit` (player left), `end` (game over).
+  handled (several events can share a `t`). An optional `v` (strength) is present on some kinds (e.g. bumper `pop`, `land`) and omitted otherwise. Kinds common to all games: `quit` (player left), `end` (game over).
 - Every participant appears in the per-player list in every frame (also when out), in the order passed to `Start`.
 
 **Phone feedback** (`PhoneFeedback`, sent as `fb`): `state`, `progress`, `lives`, `vibrate`, `hint`, `haptic`,
@@ -486,11 +486,12 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
 
 ### bumper — `BumperFrame`
 ```
-{ t, r (platform radius now), tm, b: [ { id, x, y, z, vx, vz, s, d, c } ], ev }
+{ t, r (platform radius now), tm, b: [ { id, x, y, z, vx, vz, s, d, c, wx, wy, wz } ], ev }
 ```
 - Round platform in the XZ plane centred on the origin; ball radius 0.6. `x`, `z` position, `y` height (negative
   while falling), `vx`, `vz` velocity (for rolling rotation), `s` 0 rolling, 1 dashing (heavy for 0.2–0.5 s),
-  2 falling, 3 out (hide), `d` dash readiness 0..1, `c` dash charge 0..1 while the player holds A (for the glow).
+  2 falling, 3 out (hide), 4 airborne (popped; `y` > 0), `d` dash readiness 0..1, `c` dash charge 0..1 while the
+  player holds A (for the glow). `y` = height of the ball centre above resting: positive in the air, negative falling.
 - **Charge-up dash** (no input change: phones keep sending `b` with A set in every packet while it is held). A counts
   as held from the first packet that has it until a packet without it arrives. Repeated packets (same `seq`) and
   ticks with no input keep the state; 0.5 s without any new packet while holding cancels the charge (no dash).
@@ -500,7 +501,19 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
   drop to 40 %. No charging during the cooldown; a held A starts charging the moment the dash is ready.
 - Haptics: `dash` (strength 0.4–1.0 by charge), `tick` once on reaching full charge, `bump` scaled by impact,
   `warning` near the rim moving outward, `out`.
-- Events: `hit` (`p` = the player knocked harder), `dash`, `fell`, `spawn`.
+- **Spin and pop-ups.** Balls are hollow rubber spheres (I = ⅔·m·r², r = 0.6, mass 1; 2.2 while dashing). `wx`, `wy`,
+  `wz` = angular velocity (rad/s, world axes, right-handed, rounded to 0.1); rolling without slipping is ω = ŷ × v / r,
+  so the TV can spin each ball from `w` directly. Steering rolls the ball (it builds rolling spin). A dash pushes at the
+  centre, so the ball first **skids** (less spin than rolling) until ice friction (μ = 0.05) catches up. Ball–ball
+  hits are rigid-sphere impulses (restitution 0.9 + the minimum bumper kick) plus Coulomb friction at the contact from
+  the relative surface velocity (μ = 0.5, capped at μ·Jn, rubber tangential restitution 0.7), acting on both spin and
+  velocity. A ball rolling *into* a striker (its front surface moving down) is kicked **up**; a striker with topspin
+  presses the struck ball down. Upward ≥ 1.0 m/s pops a ball into the air (`s` = 4, `y` > 0): ballistic (g = 9.8),
+  no steering or dash (a charge let go mid-air is lost), still collides in 3D, lands with a 0.35 bounce
+  (settles below 1 m/s) and a friction kick (μ 0.4) that trades spin and slide. Landing beyond the rim = out.
+- Phone state `airborne` while popped.
+- Events: `hit` (`p` = the player knocked harder), `dash`, `pop` (`p` popped, `v` = apex height m), `land`
+  (`v` = impact speed m/s), `fell`, `spawn`.
 
 ## Network (owner: network module)
 

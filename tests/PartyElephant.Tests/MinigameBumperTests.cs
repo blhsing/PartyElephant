@@ -161,6 +161,162 @@ public class MinigameBumperTests
         Assert.Equal(1, ticks);
     }
 
+    // ---------- spin & pop-ups ----------
+
+    private sealed class Lab
+    {
+        public readonly BumperBash G = new();
+        public readonly int A, B, C;
+        public Lab()
+        {
+            var players = MinigameSimTests.MakePlayers(3);
+            A = players[0].PlayerId; B = players[1].PlayerId; C = players[2].PlayerId;
+            G.Start(players, 1, practice: true);
+            G.DebugSetBall(C, new System.Numerics.Vector3(0, 0, -5f), default, default);   // parked out of the way
+        }
+        public BumperFrame Step()
+        {
+            G.Tick(new Dictionary<int, PlayerInput> { [A] = PlayerInput.Idle, [B] = PlayerInput.Idle, [C] = PlayerInput.Idle });
+            return (BumperFrame)G.Snapshot();
+        }
+        /// <summary>Rolling-without-slipping spin for a ground velocity: ω = ŷ × v / r.</summary>
+        public static System.Numerics.Vector3 Rolling(System.Numerics.Vector3 v) =>
+            System.Numerics.Vector3.Cross(System.Numerics.Vector3.UnitY, v with { Y = 0 }) / BumperBash.BallRadius;
+    }
+
+    private static System.Numerics.Vector3 V(float x, float y, float z) => new(x, y, z);
+
+    [Fact]
+    public void Friction_free_head_on_matches_the_plain_bounce()
+    {
+        var lab = new Lab();
+        lab.G.BallFriction = 0;
+        lab.G.DebugSetBall(lab.A, V(-0.62f, 0, 0), V(4, 0, 0), Lab.Rolling(V(4, 0, 0)));
+        lab.G.DebugSetBall(lab.B, V(0.62f, 0, 0), V(-4, 0, 0), Lab.Rolling(V(-4, 0, 0)));
+        lab.Step();
+        var a = lab.G.DebugBall(lab.A); var b = lab.G.DebugBall(lab.B);
+        // old rule: equal masses, e = 0.9 → each comes back at 0.9× its (drag-damped) speed
+        Assert.Equal(-3.6f * Damp, a.Vel.X, 2);
+        Assert.Equal(3.6f * Damp, b.Vel.X, 2);
+        Assert.Equal(Lab.Rolling(V(4, 0, 0)).Z * Damp, a.Spin.Z, 2);   // spin untouched without friction
+        Assert.False(a.Airborne || b.Airborne);
+    }
+
+    [Fact]
+    public void Charged_hit_on_a_ball_rolling_toward_the_striker_pops_it_up()
+    {
+        var lab = new Lab();
+        float e0 = 0;
+        lab.G.DebugSetBall(lab.A, V(-0.75f, 0, 0), V(13, 0, 0), default);              // fresh dash: skidding, no spin
+        lab.G.DebugSetBall(lab.B, V(0.6f, 0, 0), V(-5, 0, 0), Lab.Rolling(V(-5, 0, 0)));
+        e0 = lab.G.DebugEnergy(lab.A) + lab.G.DebugEnergy(lab.B);
+        var f = lab.Step();
+        var b = lab.G.DebugBall(lab.B);
+        Assert.True(b.Airborne, "struck ball should pop");
+        Assert.True(b.Vel.Y > BumperBash.PopThreshold);
+        var pop = f.Ev.Single(e => e.K == "pop");
+        Assert.Equal(lab.B, pop.P);
+        Assert.False(lab.G.DebugBall(lab.A).Airborne);    // the striker is pressed into the ice
+        Assert.True(lab.G.DebugEnergy(lab.A) + lab.G.DebugEnergy(lab.B) <= e0 + 1e-3f, "collision gained energy");
+        float peak = 0;
+        for (int t = 0; t < 120; t++) { lab.Step(); peak = MathF.Max(peak, lab.G.DebugBall(lab.B).Pos.Y); }
+        _out.WriteLine($"pop: vy {b.Vel.Y:F2} m/s, reported apex {pop.V} m, peak {peak:F2} m");
+        Assert.InRange(peak, 0.05f, 2f);
+        Assert.Equal(pop.V!.Value, peak, 1);
+    }
+
+    [Fact]
+    public void Striker_topspin_pushes_the_struck_ball_down()
+    {
+        var lab = new Lab();
+        lab.G.DebugSetBall(lab.A, V(-0.65f, 0, 0), V(8, 0, 0), Lab.Rolling(V(8, 0, 0)));   // rolling = topspin
+        lab.G.DebugSetBall(lab.B, V(0.6f, 0, 0), default, default);
+        float e0 = lab.G.DebugEnergy(lab.A) + lab.G.DebugEnergy(lab.B);
+        var f = lab.Step();
+        var b = lab.G.DebugBall(lab.B);
+        Assert.False(b.Airborne);
+        Assert.True(b.Vel.Y <= 0);
+        Assert.DoesNotContain(f.Ev, e => e.K == "pop" && e.P == lab.B);
+        Assert.True(b.Vel.X > 5f);                       // still knocked away
+        Assert.True(lab.G.DebugEnergy(lab.A) + lab.G.DebugEnergy(lab.B) <= e0 + 1e-3f, "collision gained energy");
+    }
+
+    [Fact]
+    public void Airborne_ball_flies_ballistically_and_lands_with_a_damped_bounce()
+    {
+        var lab = new Lab();
+        lab.G.DebugSetBall(lab.A, V(0, 2f, 0), V(1, 0, 0), default);
+        for (int t = 1; t <= 18; t++) lab.Step();                       // 0.3 s
+        var a = lab.G.DebugBall(lab.A);
+        Assert.True(a.Airborne);
+        Assert.InRange(a.Pos.Y, 2f - 0.5f * BumperBash.Gravity * 0.09f - 0.05f, 2f - 0.5f * BumperBash.Gravity * 0.09f + 0.05f);
+        bool landed = false; int settledAt = -1;
+        for (int t = 19; t <= 150; t++)
+        {
+            var f = lab.Step();
+            landed |= f.Ev.Any(e => e.K == "land" && e.P == lab.A && e.T == f.T);
+            if (settledAt < 0 && !lab.G.DebugBall(lab.A).Airborne) settledAt = t;
+        }
+        Assert.True(landed);
+        Assert.InRange(settledAt, 38, 120);                             // first touch ≈ 0.64 s, then a smaller hop
+        a = lab.G.DebugBall(lab.A);
+        Assert.True(a.InPlay);
+        Assert.Equal(0f, a.Pos.Y);
+    }
+
+    [Fact]
+    public void Ball_landing_beyond_the_rim_is_out()
+    {
+        var lab = new Lab();
+        float r = ((BumperFrame)lab.G.Snapshot()).R;
+        lab.G.DebugSetBall(lab.A, V(r + 0.8f, 1.5f, 0), default, default);
+        bool fell = false;
+        for (int t = 0; t < 60; t++) { var f = lab.Step(); fell |= f.Ev.Any(e => e.K == "fell" && e.P == lab.A); }
+        Assert.True(fell);
+        Assert.False(lab.G.DebugBall(lab.A).InPlay);
+        // the same drop inside the rim just lands
+        var lab2 = new Lab();
+        lab2.G.DebugSetBall(lab2.A, V(r - 1.5f, 1.5f, 0), default, default);
+        for (int t = 0; t < 120; t++) lab2.Step();
+        Assert.True(lab2.G.DebugBall(lab2.A).InPlay);
+    }
+
+    [Fact]
+    public void Dash_skids_then_rolls()
+    {
+        var r = new Rig(practice: true, n: 1);
+        r.Step(true);
+        r.Step(false);                                 // tap dash from rest: no spin yet → sliding
+        var b = r.G.DebugBall(r.Me);
+        float rollSpin = Lab.Rolling(b.Vel).Length();
+        Assert.True(b.Spin.Length() < 0.2f * rollSpin, "a dash starts as a slide");
+        for (int t = 0; t < 120; t++) r.Step(false);
+        b = r.G.DebugBall(r.Me);
+        Assert.True(b.Spin.Length() > 0.3f * Lab.Rolling(b.Vel).Length(), "friction spins it up");
+    }
+
+    [Fact]
+    public void Pops_happen_in_bot_games()
+    {
+        int pops = 0, games = 0; float maxH = 0; var heights = new List<float>();
+        for (int seed = 1; seed <= 8; seed++)
+        {
+            var h = new MinigameSimTests.Harness("bumper", 8, seed, practice: false);
+            for (int k = 0; k < 8; k++) h.Levels[h.Players[k].PlayerId] = (BotSkill)((k + seed) % 4);
+            var seen = new HashSet<(int, int)>();
+            h.RunToEnd(MinigameSimTests.MaxTicksPublic, _ =>
+            {
+                foreach (var e in ((BumperFrame)h.Game.Snapshot()).Ev)
+                    if (e.K == "pop" && seen.Add((e.T, e.P))) { pops++; heights.Add(e.V ?? 0); maxH = MathF.Max(maxH, e.V ?? 0); }
+            });
+            Assert.True(h.Game.IsFinished);
+            games++;
+        }
+        heights.Sort();
+        _out.WriteLine($"pops {pops} in {games} games ({pops / (float)games:F1}/game), median {(heights.Count > 0 ? heights[heights.Count / 2] : 0)} m, max {maxH} m");
+        Assert.True(pops > 0);
+    }
+
     [Fact]
     public void Expert_bots_land_full_charges_and_easy_bots_tap()
     {
