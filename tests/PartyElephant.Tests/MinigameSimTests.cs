@@ -344,6 +344,41 @@ public class MinigameSimTests
     }
 
     [Fact]
+    public void Sizzle_detail_maps_faces_to_down_up_front_right_back_left()
+    {
+        // local faces: 0 +X, 1 −X, 2 +Y, 3 −Y, 4 +Z, 5 −Z; front = −Z (toward the player)
+        Assert.Equal([3, 2, 5, 0, 4, 1], SizzleCube.ViewFaces(System.Numerics.Quaternion.Identity));
+        var rx = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitX, MathF.PI / 2);   // +Y→+Z, +Z→−Y
+        Assert.Equal([4, 5, 3, 0, 2, 1], SizzleCube.ViewFaces(rx));
+        var rz = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitZ, MathF.PI / 2);   // +X→+Y, +Y→−X
+        Assert.Equal([1, 0, 5, 3, 4, 2], SizzleCube.ViewFaces(rz));
+        var ry = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, MathF.PI);       // half turn
+        Assert.Equal([3, 2, 4, 1, 5, 0], SizzleCube.ViewFaces(ry));
+
+        // live: an idle player's down face cooks, the rest stay raw; detail follows the frame's cook levels
+        var h = new Harness("sizzle", 2, 3, practice: true);
+        int me = h.Players[0].PlayerId;
+        h.Idle.Add(me);
+        for (int t = 0; t < 60; t++) h.Step();
+        var fb = h.Game.PhoneFeedback(me);
+        Assert.NotNull(fb.Detail);
+        Assert.Equal(6, fb.Detail!.Count);
+        Assert.Equal(fb.Level, fb.Detail[0]);
+        Assert.True(fb.Detail[0] > 0.3f);
+        Assert.All(fb.Detail.Skip(1), v => Assert.Equal(0f, v));
+        // a bot's cube mid-air still reports its faces
+        bool sawAir = false;
+        for (int t = 0; t < 1200 && !sawAir; t++)
+        {
+            h.Step();
+            var b = h.Game.PhoneFeedback(h.Players[1].PlayerId);
+            if (b.State == "air") { sawAir = true; Assert.Equal(6, b.Detail!.Count); }
+            if (b.State == "lost") Assert.Null(b.Detail);
+        }
+        Assert.True(sawAir);
+    }
+
+    [Fact]
     public void Ranking_ties_share_place()
     {
         var players = MakePlayers(5);

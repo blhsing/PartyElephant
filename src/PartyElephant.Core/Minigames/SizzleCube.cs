@@ -85,6 +85,29 @@ public sealed class SizzleCube : SimBase
         p.Off = Vector2.Zero; p.OffVel = Vector2.Zero; p.H = 0; p.HVel = 0; p.BotFlickAt = -1;
     }
 
+    /// <summary>World directions as the phone shows the cube: down (pan), up, front (toward the player / handle,
+    /// −Z), right (+X), back (+Z), left (−X).</summary>
+    private static readonly Vector3[] ViewDirs =
+        [-Vector3.UnitY, Vector3.UnitY, -Vector3.UnitZ, Vector3.UnitX, Vector3.UnitZ, -Vector3.UnitX];
+
+    /// <summary>Local face index facing each view direction [down, up, front, right, back, left] for orientation q
+    /// (the face whose rotated normal points most along that direction).</summary>
+    public static int[] ViewFaces(Quaternion q)
+    {
+        var res = new int[6];
+        for (int v = 0; v < 6; v++)
+        {
+            int best = 0; float bestDot = float.MinValue;
+            for (int f = 0; f < 6; f++)
+            {
+                float d = Vector3.Dot(Vector3.Transform(FaceNormals[f], q), ViewDirs[v]);
+                if (d > bestDot) { bestDot = d; best = f; }
+            }
+            res[v] = best;
+        }
+        return res;
+    }
+
     private static bool Cooked(Pan p, int f) => p.Cook[f] >= p.Need[f];
     private static int FacesDone(Pan p) { int n = 0; for (int f = 0; f < 6; f++) if (Cooked(p, f)) n++; return n; }
 
@@ -284,7 +307,8 @@ public sealed class SizzleCube : SimBase
         string hint = TickNo - p.HintTick < 90 && p.LastHint != null ? p.LastHint
             : state == "flipNow" ? "mg.sizzle.hintFlip" : state == "done" ? "mg.sizzle.hintDone" : "mg.sizzle.hintWait";
         float? level = p.St == St.Cook ? R2(MathF.Min(2f, p.Cook[p.Down] / p.Need[p.Down])) : null;   // 0 raw, 1 done, 2 burnt
-        return Feedback(i, state, R2(prog / 6), null, hint) with { Level = level };
+        float[]? detail = p.St is St.Cook or St.Air ? ViewFaces(p.Q).Select(f => R2(MathF.Min(2f, p.Cook[f] / p.Need[f]))).ToArray() : null;
+        return Feedback(i, state, R2(prog / 6), null, hint) with { Level = level, Detail = detail };
     }
 
     public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)

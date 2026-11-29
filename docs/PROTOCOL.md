@@ -387,7 +387,7 @@ owns the texts): `mg.common.watch`, `mg.common.respawning`, `mg.sizzle.hintWait`
 `mg.sizzle.hintTilt` (pan tilted while the cube was in the air), `mg.glide.hint`, `mg.trapdoor.hint`,
 `mg.trapdoor.hintCount`, `mg.bumper.hint`. States: sizzle `cooking|flipNow|air|lost|done|out`; glide
 `flying|hit|respawn|out|won`; trapdoor `move|countdown|respawn|out|won`; bumper `rolling|dashReady|charging|respawn|out|won` (bumper `progress` = charge 0..1 while `charging`, otherwise dash readiness 0..1 for the cooldown ring);
-any game `spectate` for an unknown player id. `level` (sizzle only): cook of the face currently on the pan, 0 raw … 1 done … 2 burnt (capped), `null` while the cube is in the air, lost, all done or the player is out; the server forwards it rounded to 0.05.
+any game `spectate` for an unknown player id. `level` (sizzle only): cook of the face currently on the pan, 0 raw … 1 done … 2 burnt (capped), `null` while the cube is in the air, lost, all done or the player is out; the server forwards it rounded to 0.05. `detail` (sizzle only): cook 0..2 of the six faces as the phone draws the cube, in the order [down (on the pan), up, front (toward the player / pan handle), right, back, left], taken from the cube's current orientation (also while it is in the air, so the phone can animate the tumble from the `flip` cue); `null` when the cube is lost, all done or the player is out. The server rounds to 0.1 and resends only on change.
 
 ### sizzle — `SizzleFrame`
 ```
