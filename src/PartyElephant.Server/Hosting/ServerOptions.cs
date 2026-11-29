@@ -60,6 +60,9 @@ public sealed record ServerOptions
     /// <summary>data/avatars.json (avatar catalog), found next to the exe or upward (repo checkout).</summary>
     public string? ResolveAvatarCatalog() => FindUpward(Path.Combine("data", "avatars.json"), directory: false);
 
+    /// <summary>models\{file} (ONNX model fetched by tools\fetch-models.ps1), next to the exe or upward (repo checkout).</summary>
+    public string? ResolveModel(string file) => FindUpward(Path.Combine("models", file), directory: false);
+
     private static string? FindUpward(string relative, bool directory)
     {
         foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory(), SourceDir() })

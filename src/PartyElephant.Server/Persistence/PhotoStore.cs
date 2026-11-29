@@ -32,19 +32,41 @@ public sealed class PhotoStore(DataStore data)
         return new PreparedPhoto(full, thumb, upright.Width, upright.Height);
     }
 
+    public string CropPath(string giftId) => Path.Combine(data.PhotosDir, giftId + ".crop.jpg");
+    public string CropThumbPath(string giftId) => Path.Combine(data.PhotosDir, giftId + ".crop.thumb.jpg");
+
+    /// <summary>Writes a new original photo (and drops any crop of the previous one).</summary>
     public void Write(string giftId, PreparedPhoto photo)
     {
         data.WriteAtomic(FullPath(giftId), photo.Full);
         data.WriteAtomic(ThumbPath(giftId), photo.Thumb);
+        foreach (var p in new[] { CropPath(giftId), CropThumbPath(giftId) }) { try { File.Delete(p); } catch (IOException) { } }
     }
 
-    /// <summary>Bytes of the photo; thumb falls back to full. Null when missing or the id is unsafe.</summary>
-    public byte[]? Read(string giftId, bool thumb)
+    /// <summary>Writes the auto-crop variant (full ≤1600 px and thumb) cut from the stored original.</summary>
+    public void WriteCrop(string giftId, SKBitmap original, PartyElephant.Core.CropRect crop)
+    {
+        using var part = new SKBitmap(crop.Width, crop.Height);
+        if (!original.ExtractSubset(part, new SKRectI(crop.X, crop.Y, crop.X + crop.Width, crop.Y + crop.Height)))
+            throw new InvalidOperationException("crop outside the image");
+        data.WriteAtomic(CropPath(giftId), Encode(part, FullMax, 85));
+        data.WriteAtomic(CropThumbPath(giftId), Encode(part, ThumbMax, 78));
+    }
+
+    /// <summary>The stored original full photo.</summary>
+    public byte[]? ReadOriginal(string giftId) =>
+        DataStore.IsSafeId(giftId) && File.Exists(FullPath(giftId)) ? File.ReadAllBytes(FullPath(giftId)) : null;
+
+    /// <summary>Bytes of the photo: the crop variant when <paramref name="cropped"/> and it exists, else the original;
+    /// thumb falls back to full. Null when missing or the id is unsafe.</summary>
+    public byte[]? Read(string giftId, bool thumb, bool cropped = false)
     {
         if (!DataStore.IsSafeId(giftId)) return null;
-        var p = thumb ? ThumbPath(giftId) : FullPath(giftId);
-        if (!File.Exists(p)) p = FullPath(giftId);
-        return File.Exists(p) ? File.ReadAllBytes(p) : null;
+        var candidates = new List<string>();
+        if (cropped) candidates.AddRange(thumb ? [CropThumbPath(giftId), CropPath(giftId)] : [CropPath(giftId)]);
+        candidates.AddRange(thumb ? [ThumbPath(giftId), FullPath(giftId)] : [FullPath(giftId)]);
+        var p = candidates.FirstOrDefault(File.Exists);
+        return p is null ? null : File.ReadAllBytes(p);
     }
 
     private static byte[] Encode(SKBitmap src, int max, int quality)

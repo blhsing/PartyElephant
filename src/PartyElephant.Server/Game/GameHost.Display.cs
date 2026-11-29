@@ -150,6 +150,14 @@ public sealed partial class GameHost
                 break;
             }
             case "retake": Reply(s.RequestRetake(Str(m, "giftId"))); break;
+            case "giftCrop":
+            {
+                // Host only: {giftId, use}: show the auto-crop (true) or the original (false).
+                var gid = Str(m, "giftId");
+                bool ok = gid is not null && s.UseGiftCrop(gid, Bool(m, "use") ?? true);
+                Reply(ok, error: ok ? null : "noCrop");
+                break;
+            }
             case "weCancelTurn": Reply(s.WeCancelTurn()); break;
             case "weSkipCountdown": Reply(s.WeSkipCountdown()); break;
             case "newGame": s.NewGame(); Reply(true); break;
@@ -231,6 +239,7 @@ public sealed partial class GameHost
         var acc = Session.AcceptPhoto(byPlayerId);
         if (acc is null) return false;
         _photos.Write(acc.GiftId, prepared);
+        Cropper?.Enqueue(acc.GiftId, acc.PhotoVersion);
         return true;
     }
 
@@ -258,6 +267,7 @@ public sealed partial class GameHost
         }
         _lastRevisionPublished = -1;
         _data.SaveSettings(next.Settings);
+        RefreshGiftCropMap();
         Raise(() => GameReset?.Invoke());
     }
 

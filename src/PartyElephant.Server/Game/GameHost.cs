@@ -138,6 +138,44 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         // Close every socket as soon as shutdown begins, so a connected client cannot hold up the exit
         // (Kestrel otherwise waits for open WebSocket requests).
         lifetime.ApplicationStopping.Register(() => CloseAllConnections("shutdown"));
+        // Gift photo auto-crop on its own worker thread (model in models\, shipped next to the server).
+        Cropper = new PartyElephant.Server.Photos.GiftCropper(photos, options.ResolveModel(PartyElephant.Server.Photos.SaliencyModel.FileName), log);
+    }
+
+    // ------------------------------------------------------------------ auto-crop
+
+    private PartyElephant.Server.Photos.IGiftCropper? _cropper;
+    private bool _cropProblemSent;
+    private readonly ConcurrentDictionary<string, bool> _giftCrop = new();
+
+    /// <summary>Auto-crop worker (null: off). Results are posted back to the loop thread.</summary>
+    public PartyElephant.Server.Photos.IGiftCropper? Cropper
+    {
+        get => _cropper;
+        set
+        {
+            _cropper = value;
+            if (value is not null) value.Completed += r => Post(() => OnCropDone(r));
+        }
+    }
+
+    /// <summary>Which photo variant the current game shows for a gift (any thread; for /photos and phones).</summary>
+    public bool GiftUsesCrop(string giftId) => _giftCrop.TryGetValue(giftId, out var c) && c;
+
+    private void OnCropDone(PartyElephant.Server.Photos.CropJobResult r)
+    {
+        if (r.Problem is not null && !_cropProblemSent)
+        {
+            _cropProblemSent = true; // tell the TV once; photos simply stay uncropped
+            BroadcastDisplays(new { t = "event", name = "photoProblem", data = new { problem = r.Problem } });
+        }
+        if (r.Crop is not null) Session.SetAutoCrop(r.GiftId, r.PhotoVersion, r.Crop);
+    }
+
+    private void RefreshGiftCropMap()
+    {
+        _giftCrop.Clear();
+        foreach (var g in Session.State.WhiteElephant?.Gifts ?? []) _giftCrop[g.Id] = g.Cropped;
     }
 
     private static Func<IReadOnlyList<string>> AvatarIdsFrom(ServerOptions options)
@@ -191,6 +229,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         Network = network;
         _sessionOptions = sessionOptions ?? new SessionOptions();
         Session = CreateInitialSession();
+        RefreshGiftCropMap();
         Network.StatusChanged += s => Post(() => BroadcastDisplays(NetMessage(s)));
     }
 
@@ -247,6 +286,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         if (!_shuttingDown) CloseAllConnections("shutdown");
+        (Cropper as IDisposable)?.Dispose();
         await base.StopAsync(cancellationToken);
         try { _data.WriteAutosave(Session.ToJson("autosave")); } catch (Exception ex) { _log.LogWarning(ex, "final autosave failed"); }
     }
@@ -393,6 +433,9 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
             case "settingsChanged":
                 try { _data.SaveSettings(Session.Settings); }
                 catch (Exception ex) { _log.LogError(ex, "settings write failed"); }
+                break;
+            case "giftCropped" or "photoAdded" or "restored":
+                RefreshGiftCropMap();
                 break;
             case "newGame":
                 Raise(() => GameReset?.Invoke());

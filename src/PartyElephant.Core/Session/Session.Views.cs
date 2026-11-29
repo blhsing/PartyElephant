@@ -76,7 +76,7 @@ public sealed partial class Session
         var we = State.WhiteElephant;
         if (we is null) return null;
         var gifts = we.Gifts.Select(g => new GiftView(
-            g.Id, g.Number, g.OwnerId, g.UnwrappedBy, g.StealCount, IsGiftLocked(g), g.PhotoVersion, g.OwnerHistory.ToArray())).ToList();
+            g.Id, g.Number, g.OwnerId, g.UnwrappedBy, g.StealCount, IsGiftLocked(g), g.PhotoVersion, g.OwnerHistory.ToArray(), g.Cropped, g.Crop)).ToList();
         string? forbidden = we.Current is { } c && we.TakenFrom.TryGetValue(c, out var f) ? f : null;
         int wrapped = we.Order.Count(id => Player(id) is { Left: false } && !HoldsGift(id));
         bool window = State.Phase == Phase.WhiteElephant && we.Turn == WeTurnState.JumpWindow;
@@ -117,7 +117,7 @@ public sealed partial class Session
                 p.Left, p.Kicked, p.IsBot, p.JoinedAt, rp);
         }).ToList();
         var gifts = (st.WhiteElephant?.Gifts ?? []).Select(g =>
-            new HistoryGift(g.Id, g.Id, g.Number, g.OwnerId, g.UnwrappedBy, g.StealCount, g.OwnerHistory.ToArray())).ToList();
+            new HistoryGift(g.Id, g.Id, g.Number, g.OwnerId, g.UnwrappedBy, g.StealCount, g.OwnerHistory.ToArray(), g.Cropped, g.Crop)).ToList();
         return new HistoryRecord(
             st.GameId, st.StartedAt ?? st.CreatedAt, st.FinishedAt ?? _opt.Clock(), st.Settings,
             st.Rounds.OrderBy(r => r.Index).Select(r => r.MinigameId).ToArray(),

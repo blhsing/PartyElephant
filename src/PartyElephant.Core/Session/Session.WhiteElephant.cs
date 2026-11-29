@@ -205,6 +205,8 @@ public sealed partial class Session
         if (we.RetakeGiftId is { } rid && we.Gifts.FirstOrDefault(g => g.Id == rid) is { } rg)
         {
             rg.PhotoVersion++;
+            rg.Crop = null;      // a new photo: auto-crop runs again
+            rg.Cropped = false;
             we.RetakeGiftId = null;
             Emit("photoAdded", new { giftId = rg.Id, retake = true, rg.PhotoVersion, fromPlayerId });
             return new PhotoAcceptance(rg.Id, true, rg.PhotoVersion);
@@ -222,6 +224,34 @@ public sealed partial class Session
         Emit("photoAdded", new { giftId = gift.Id, retake = false, gift.PhotoVersion, fromPlayerId });
         NextTurn();
         return new PhotoAcceptance(gift.Id, false, gift.PhotoVersion);
+    }
+
+    /// <summary>
+    /// Auto-crop result for a gift photo (server, off the game loop). Ignored when the photo changed since
+    /// (<paramref name="photoVersion"/> is the version the crop was computed for). Turns the crop on.
+    /// </summary>
+    public bool SetAutoCrop(string giftId, int photoVersion, CropRect crop)
+    {
+        var g = State.WhiteElephant?.Gifts.FirstOrDefault(x => x.Id == giftId);
+        if (g is null || g.PhotoVersion != photoVersion) return false;
+        g.Crop = crop;
+        g.Cropped = true;
+        g.PhotoVersion++; // the served image changed
+        Emit("giftCropped", new { giftId, cropped = true, auto = true, crop, g.PhotoVersion });
+        return true;
+    }
+
+    /// <summary>Host only: show the auto-crop or the original. Recorded in the exchange log and history.</summary>
+    public bool UseGiftCrop(string giftId, bool use)
+    {
+        var g = State.WhiteElephant?.Gifts.FirstOrDefault(x => x.Id == giftId);
+        if (g is null || (use && g.Crop is null)) return false;
+        if (g.Cropped == use) return true;
+        g.Cropped = use;
+        g.PhotoVersion++;
+        State.WhiteElephant!.Log.Add(new WeLogEntry(use ? "cropOn" : "cropOff", 0, giftId, null));
+        Emit("giftCropped", new { giftId, cropped = use, auto = false, crop = g.Crop, g.PhotoVersion });
+        return true;
     }
 
     /// <summary>Host only: the next photo from any phone replaces this gift's photo. Null cancels.</summary>

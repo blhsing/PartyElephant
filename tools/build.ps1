@@ -125,6 +125,12 @@ if ($SkipServer) {
     if ($code -ne 0) { Get-Content (Join-Path $logs 'dotnet-publish.out.log') -Tail 30; Fail "dotnet publish failed ($code)" }
     if (-not (Test-Path -LiteralPath $serverExe)) { Fail "publish did not produce $serverExe" }
 }
+# Auto-crop model (docs\MODELS.md): fetched + SHA-256 verified into models\ (git-ignored), shipped as server\models\.
+Step 'server: models (tools\fetch-models.ps1) -> build\server\models'
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\fetch-models.ps1')
+if ($LASTEXITCODE -ne 0) { Fail "tools\fetch-models.ps1 failed ($LASTEXITCODE)" }
+& robocopy (Join-Path $root 'models') (Join-Path $serverOut 'models') *.onnx /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+if ($LASTEXITCODE -ge 8) { Fail "copying models\ failed ($LASTEXITCODE)" }
 # Safety: the installer runs `--pe-net-setup install` elevated. A server that does not handle the switch first thing
 # would start the whole game server (hotspot, port 80) and the installer would wait forever. Usage = exit 2.
 Step 'server: checking that --pe-net-setup is handled before startup'

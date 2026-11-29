@@ -66,6 +66,10 @@ public sealed class GiftState
     public int StealCount { get; set; }
     public int PhotoVersion { get; set; }
     public List<int> OwnerHistory { get; set; } = [];
+    /// <summary>Auto-crop found for the current photo (null: none yet, or no clear object).</summary>
+    public CropRect? Crop { get; set; }
+    /// <summary>Show the crop (host can revert to the original).</summary>
+    public bool Cropped { get; set; }
 }
 
 public sealed record WeLogEntry(string Act, int PlayerId, string GiftId, int? FromPlayerId);
@@ -150,3 +154,6 @@ public sealed class SessionSave
     public DateTimeOffset SavedAt { get; set; }
     public SessionState State { get; set; } = new();
 }
+
+/// <summary>Auto-crop rectangle in pixels of the stored full photo (ImageWidth × ImageHeight).</summary>
+public sealed record CropRect(int X, int Y, int Width, int Height, int ImageWidth, int ImageHeight);

@@ -259,7 +259,7 @@ public sealed class ServerHostTests : IDisposable
         var st = _d.Of("session").Last().GetProperty("view");
         Assert.True(st.GetProperty("paused").GetBoolean());
         Assert.Equal("phoneDisconnected", st.GetProperty("pauseReasons")[0].GetProperty("reason").GetString());
-        StepUntil(() => File.Exists(_data.AutosavePath) && File.ReadAllText(_data.AutosavePath).Contains("\"practice\""));
+        StepUntil(() => { try { return File.Exists(_data.AutosavePath) && File.ReadAllText(_data.AutosavePath).Contains("\"practice\""); } catch (IOException) { return false; } }); // the file is replaced atomically while we read
     }
 
     [Fact]

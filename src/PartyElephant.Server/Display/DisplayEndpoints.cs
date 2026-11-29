@@ -31,11 +31,13 @@ public static class DisplayEndpoints
             finally { game.RemoveDisplay(client); }
         }).RequireHost(host);
 
-        app.MapGet("/photos/{file}", (string file, string? size, PhotoStore photos) =>
+        // ?crop=1|0 forces a variant (history browser); default = what the current game shows for that gift.
+        app.MapGet("/photos/{file}", (string file, string? size, string? crop, PhotoStore photos, GameHost game) =>
         {
             if (!file.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)) return Results.NotFound();
             var giftId = file[..^4];
-            var bytes = photos.Read(giftId, thumb: size != "full");
+            bool cropped = crop is "1" or "true" || (crop is null && game.GiftUsesCrop(giftId));
+            var bytes = photos.Read(giftId, thumb: size != "full", cropped);
             return bytes is null ? Results.NotFound() : Results.File(bytes, "image/jpeg");
         }).RequireHost(host);
 

@@ -54,7 +54,11 @@ public sealed record GiftView(
     bool Locked,
     /// <summary>Changes when the photo is retaken; append ?v= to photo URLs to bypass caches.</summary>
     int PhotoVersion,
-    IReadOnlyList<int> OwnerHistory);
+    IReadOnlyList<int> OwnerHistory,
+    /// <summary>The auto-crop is shown (photo URLs serve the cropped variant).</summary>
+    bool Cropped = false,
+    /// <summary>Auto-crop rectangle on the original (null: none / no clear object); the host can toggle when set.</summary>
+    CropRect? Crop = null);
 
 public sealed record WhiteElephantView(
     IReadOnlyList<int> Order,
@@ -124,7 +128,9 @@ public sealed record HistoryPlayer(
 
 public sealed record HistoryGift(
     string GiftId, string PhotoId, int Number, int? FinalOwnerId, int UnwrappedBy, int StealCount,
-    IReadOnlyList<int> OwnerHistory);
+    IReadOnlyList<int> OwnerHistory,
+    bool Cropped = false,
+    CropRect? Crop = null);
 
 /// <summary>One finished game (history\&lt;gameId&gt;.json).</summary>
 public sealed record HistoryRecord(

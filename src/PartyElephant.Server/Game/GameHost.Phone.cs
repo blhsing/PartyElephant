@@ -199,7 +199,7 @@ public sealed partial class GameHost
                 HandlePhotoChunk(c, pid, m);
                 break;
             case "getPhoto":
-                SendPhotoTo(c.ConnId, Str(m, "giftId"), Str(m, "size") != "full");
+                SendPhotoTo(c.ConnId, Str(m, "giftId"), Str(m, "size") != "full", Bool(m, "crop"));
                 break;
             case "uplink":
             {
@@ -455,18 +455,19 @@ public sealed partial class GameHost
         if (prepared is null) { SendPhone(connId, new { t = "photoAck", upId, ok = false, error = "notAnImage" }); return; }
         var acc = Session.AcceptPhoto(pid);
         if (acc is null) { SendPhone(connId, new { t = "photoAck", upId, ok = false, error = "notWanted" }); return; }
-        try { _photos.Write(acc.GiftId, prepared); }
+        try { _photos.Write(acc.GiftId, prepared); Cropper?.Enqueue(acc.GiftId, acc.PhotoVersion); }
         catch (Exception ex) { _log.LogError(ex, "photo write failed"); }
         SendPhone(connId, new { t = "photoAck", upId, ok = true, giftId = acc.GiftId, retake = acc.Retake });
     }
 
-    private void SendPhotoTo(string connId, string? giftId, bool thumb)
+    private void SendPhotoTo(string connId, string? giftId, bool thumb, bool? crop = null)
     {
         if (giftId is null || !DataStore.IsSafeId(giftId)) return;
         string size = thumb ? "thumb" : "full";
+        bool cropped = crop ?? GiftUsesCrop(giftId);
         Task.Run(() =>
         {
-            var bytes = _photos.Read(giftId, thumb);
+            var bytes = _photos.Read(giftId, thumb, cropped);
             if (bytes is null) { Post(() => SendPhone(connId, new { t = "photo", giftId, size, seq = 0, last = true, data = "", missing = true })); return; }
             var b64 = Convert.ToBase64String(bytes);
             var chunks = new List<string>();

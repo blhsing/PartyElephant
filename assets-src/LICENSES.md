@@ -18,3 +18,12 @@ No third-party assets. The decoration sprites in `game/assets/ui/props/` are ren
 `assets-src/ui/build_props.py`; panels, buttons, icons, badges, backgrounds, snow, garland and confetti are drawn by
 code and shaders (`game/src/Ui/**`, `game/assets/ui/shaders/**`). Fonts are the two OFL fonts listed above. No AI image
 generation and nothing downloaded.
+
+## Server: gift photo auto-crop model (core-server module)
+
+| Asset | Where | Source | Licence |
+|---|---|---|---|
+| IS-Net general-use (ONNX) | `models/isnet-general-use.onnx` (not committed; `tools/fetch-models.ps1`, SHA-256 `60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a`) | https://github.com/xuebinqin/DIS via https://github.com/danielgatis/rembg/releases/tag/v0.0.0 | Apache License 2.0 |
+| ONNX Runtime + DirectML | NuGet `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4 (server output) | https://github.com/microsoft/onnxruntime | MIT (DirectML.dll: Microsoft DirectML redistributable licence) |
+
+Details and measurements: `docs/MODELS.md`.

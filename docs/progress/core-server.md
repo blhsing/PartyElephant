@@ -36,7 +36,7 @@ Server (`PartyElephant.Server`):
   `SetupMaxClients = 36`), `NullNetworkControl`, file logger (`logs\server-yyyyMMdd.log`), `WsPipe`.
 - `Program.cs`: `NetworkSetupCli.TryRun` first; Kestrel on localhost:47800 (+47801 with `--dev`).
 
-Tests: 60+ Core/Server tests in `tests/PartyElephant.Tests` (all 160 tests of the project pass, incl. the minigame
+Tests: 60+ Core/Server tests in `tests/PartyElephant.Tests` (all 172 tests of the project pass, incl. the minigame
 engineer's): scoring/tie-breaks, late joiners, names/avatars, settings rules, order shuffle, white elephant (per
 owner / per gift limits, no immediate steal-back, quitters skipped, retake), save/restore, 36-bot whole game with
 `CoreFakeMinigame`, the four real minigames with 12 bots, GameHost over fake transport/display (haptics, photos,
@@ -76,6 +76,16 @@ elephant (needs ≥ 2 humans), demo mode (`State.Demo`, practice skipped, podium
 `SessionOptions.DemoPodiumSeconds`, loops, phone joining → lobby at the next round break, `stopDemo`, no history),
 `demo` on SessionView / `state` / `welcome`. `--bots N` → `TotalPlayers = N` (persisted in that data dir's
 settings.json). `addBots`/`removeBot` change the total. Tests `CoreBotTests`, `ServerBotTests`.
+
+Auto-crop (PLAN §5, docs/MODELS.md): IS-Net general-use ONNX (Apache-2.0) via `Microsoft.ML.OnnxRuntime.DirectML`
+1.24.4 (DirectML, CPU fallback) in `Server/Photos/` (`SaliencyModel`, `CropMath`, `GiftCropper` worker thread).
+Gift `Crop`/`Cropped` in state, views and history; `Session.SetAutoCrop` / `UseGiftCrop`; host cmd `giftCrop`;
+events `giftCropped`, `photoProblem` (once, when the model is missing/fails); `/photos?crop=`; phone `getPhoto.crop`.
+`tools/fetch-models.ps1` (pinned SHA-256) → `models/` (git-ignored); `tools/build.ps1` (installer module) calls it
+and copies `models/` into `build\server\models` (small additive edit). Measured: DirectML ≈ 0.19 s, CPU ≈ 0.42 s per
+1600×1200 photo; server log shows the model loading on DirectML in ≈ 1.2 s. Tests `ServerCropMathTests`,
+`ServerAutoCropTests` (the real-model test returns early with a note when the model file is absent).
+Not verified: real phone photos (quality of the crops on cluttered scenes), the installer build with models.
 
 ## Not done / not verified
 

@@ -8,6 +8,8 @@
   <ItemGroup>
     <!-- Gift photo thumbnails. SkiaSharp is MIT-licensed (ImageSharp 3+ uses the Six Labors Split License). -->
     <PackageReference Include="SkiaSharp" Version="3.119.4" />
+    <!-- Gift photo auto-crop (docs/MODELS.md). MIT; bundles DirectML.dll (Microsoft DirectML redistributable). -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" Version="1.24.4" />
     <!-- WebRTC data channels, used by Transport/ (transport module). -->
     <PackageReference Include="SIPSorcery" Version="10.0.17" />
   </ItemGroup>
