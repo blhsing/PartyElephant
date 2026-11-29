@@ -139,7 +139,9 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   starts wide and each glider carries its player's colour and name tag; a hit glider blinks and is briefly
   invulnerable.
 - **Trapdoor Twirl**: free-for-all rather than teams. A ring floor around a central pillar, a danger sector
-  sweeping round it, and a countdown that starts at an unpredictable moment. Whoever stands on the sector when it
+  sweeping round it, and a countdown that starts at an unpredictable moment. Like a roulette wheel, the sector
+  starts each wave spinning very fast and gradually slows down, coming to rest exactly when the countdown hits
+  zero, so players can read where it will stop and race there in time. Whoever stands on the sector when it
   freezes drops through. Each wave spins faster and covers more floor (one quarter, two opposite quarters, half)
   until one player is left or a wave cap is reached.
 - **Bumper Bash**: everyone rolls in a bumper ball on a platform that shrinks; knocked off means out.
