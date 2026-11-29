@@ -160,3 +160,29 @@ balls only get motion trails, no path; trapdoor assumes the trap is sent as `k` 
 ~4 s (the card fades out in split-screen games). The Glide dotted paths / ghost rings were not caught in a
 screenshot this pass (bot rounds ended before many moving walls / giants; the banners were seen). The "same
 minigame twice" replay should also be fixed at the source (spine `MinigameHost`).
+
+## Update — Bumper charge-up dash, Sizzle sound on phones (2026-11-29, night)
+- **Bumper charge-up dash** (PLAN §4, PROTOCOL bumper `c`): while a ball charges, a camera-facing halo in the slot
+  colour (shader `bumper_aura`, one MultiMesh for all balls, additive) grows with the charge (1.15 → 1.9 ball
+  diameters) and pulses faster as it fills (3 → 14 rad/s), the shell glows, energy motes are drawn in (≤ 20
+  players), the avatar leans in its Effort gesture; at full charge a sparkle burst + star + `dash_ready` ping. On
+  release the power (peak charge since the last dash) scales the dash shockwave (2 → 5.2 m ring, a white second
+  ring above 0.5, sparks above 0.8), the whoosh volume/pitch and the trail (life, size, speed, star rate, a second
+  sparkle above 0.6). Hits scale with the knock speed (4 → 12 m/s): bigger burst, more stars, a ground ring and
+  sparks plus stronger shake for hard hits, longer dizzy face. The charge is read from the raw frame (`c`), so
+  older sims without the field still render (medium dashes).
+- **Sizzle**: the TV no longer plays the sizzle loop (each phone plays its own pan sizzle); flip, cook ding,
+  land, fly-off, done chime, cheer and the music stay.
+- **Bumps redesigned** (user: "bumps look like the upper half of a circle" — the billboard ring at ball height was
+  cut by the ice): new particle shape `GroundRing` (flat in XZ) for shockwaves lying on the ice at the contact point
+  (between the knocked ball and the nearest other one), white + slot-colour rings growing with the strength
+  (knock speed, or the dasher's released power), a white flash + gold stars + sparks at contact height. All
+  camera-facing particle sprites are now slid toward the camera along the view ray by about their size in the
+  particle shader (same picture, depth in front of the floor), so bursts emitted next to a floor/wall are never
+  cut in half in any game. Also moved to `GroundRing`: the dash shockwaves, the Bumper splash ring, the Trapdoor
+  fanfare ring.
+- **Comic pop** (`Common/MgPop.cs`, screen space, i18n `mgScenes.bumper.bonk` "BONK!" / "砰！"): after feedback that
+  it hid avatars it is small (≈ one ball wide), 0.35 s, ≤ 80 % opaque, lifted above the two balls, only for the
+  strongest quarter of hits (incl. charged dashes), at most 3 at once and never with more than 16 players.
+- Charge aura is alpha-blended (additive vanished on the white ice), drawn without depth test after the shells; the
+  slot ring under the ball swells with the charge too.

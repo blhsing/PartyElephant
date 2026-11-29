@@ -14,10 +14,20 @@ void vertex() {
 	vec2 p = VERTEX.xy;
 	q = p * 2.0;
 	vec2 r = vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a));
-	vec3 world = center + (INV_VIEW_MATRIX[0].xyz * r.x + INV_VIEW_MATRIX[1].xyz * r.y) * s;
-	VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
-	NORMAL = vec3(0.0, 0.0, 1.0);
 	shape = INSTANCE_CUSTOM.x;
+	if (shape > 6.5) {
+		// 7: ground ring, lying flat in the XZ plane (shockwaves on a floor; no billboard, so the floor never cuts it)
+		vec3 world = center + (vec3(1.0, 0.0, 0.0) * r.x + vec3(0.0, 0.0, 1.0) * r.y) * s;
+		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
+	} else {
+		vec3 world = center + (INV_VIEW_MATRIX[0].xyz * r.x + INV_VIEW_MATRIX[1].xyz * r.y) * s;
+		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
+		// slide the sprite along the view ray toward the camera by about its size: same picture on screen, but its
+		// depth sits in front of a floor or wall it was emitted next to (a burst at ball height is never cut in half)
+		float d = -(VIEW_MATRIX * vec4(center, 1.0)).z;
+		if (d > 0.01) VERTEX *= max(d - min(s, 2.0), min(d, 0.6)) / d;
+	}
+	NORMAL = vec3(0.0, 0.0, 1.0);
 	alpha = INSTANCE_CUSTOM.z;
 }
 
@@ -50,6 +60,9 @@ void fragment() {
 		m = smoothstep(0.62, 0.72, r) * (1.0 - smoothstep(0.9, 1.0, r));
 	} else if (sh == 5) {     // hard dot
 		m = 1.0 - smoothstep(0.85, 0.98, r);
+	} else if (sh == 7) {     // ground shockwave: bright rim, faint inside
+		m = smoothstep(0.6, 0.74, r) * (1.0 - smoothstep(0.9, 1.0, r)) + 0.18 * (1.0 - smoothstep(0.3, 0.75, r)) * step(r, 1.0);
+		col = mix(col, vec3(1.0), 0.35 * smoothstep(0.7, 0.85, r) * (1.0 - smoothstep(0.85, 0.95, r)));
 	} else {                  // 6: snowflake
 		float an = atan(q.y, q.x);
 		float arm = abs(sin(an * 3.0));

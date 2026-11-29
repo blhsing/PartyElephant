@@ -516,7 +516,7 @@ public partial class TrapdoorView : MgView
             _toast.Visible = true;
             _toastT = 2.6f;
             Fx.Confetti(new Vector3(0, 4.8f * _treeH, 0), 46, 8f, 0.95f);
-            Fx.Emit(MgParticles.Shape.Ring, new Vector3(0, 0.3f, 0), Vector3.Zero, Mg.Gold, 0.7f, _ri * 2, _ro * 2.2f, alpha: 0.9f);
+            Fx.Emit(MgParticles.Shape.GroundRing, new Vector3(0, 0.05f, 0), Vector3.Zero, Mg.Gold, 0.7f, _ri * 2, _ro * 2.2f, alpha: 0.9f);   // lies on the stage
             Mg.Sfx("drumroll_end", -3, 1, 0.5);
             Mg.Sfx("crowd_ooh", -6, 1, 0.5);
         }

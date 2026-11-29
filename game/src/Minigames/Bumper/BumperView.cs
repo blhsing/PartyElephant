@@ -17,6 +17,7 @@ public partial class BumperView : MgView
 {
     private const float BallR = BumperBash.BallRadius;
     private const float WaterY = -0.75f;
+    private const float IceY = 0.04f;           // just above the ice top (y 0): ground rings lie here
     private const float ShardStep = 0.6f;
 
     private sealed class Ball
@@ -28,6 +29,9 @@ public partial class BumperView : MgView
         public MgNameTag Tag = null!;
         public Vector3 Pos, Vel;
         public float Glow, Dash, Fade = 1;
+        // charge-up dash: smoothed charge 0..1, peak since the last release, power of the last dash 0..1
+        public float Charge, ChargeTarget, Peak, Power = 0.5f, FullT;
+        public bool HasCharge, Full;
         public bool Splashed, Seen, Lost;
         public float Yaw;
     }
@@ -45,7 +49,8 @@ public partial class BumperView : MgView
     private Camera3D _cam = null!;
     private ShaderMaterial _iceMat = null!, _waterMat = null!;
     private MeshInstance3D _wall = null!;
-    private MultiMeshInstance3D _shadows = null!, _rings = null!, _posts = null!, _shardsMm = null!;
+    private MgPop _pop = null!;
+    private MultiMeshInstance3D _shadows = null!, _rings = null!, _auras = null!, _posts = null!, _shardsMm = null!;
     private readonly Shard[] _shards = new Shard[220];
     private float _r0, _radius, _camR, _rate, _lastStepR = -1;
     private bool _warned;
@@ -102,6 +107,14 @@ public partial class BumperView : MgView
         _rings = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(null, soft: 0.08f, ring: 0.72f), "Rings");
         AddChild(_shadows);
         AddChild(_rings);
+        // charge-up auras (billboard halos, one per ball)
+        var auraMat = Mg.Mat("bumper_aura");
+        auraMat.RenderPriority = 10;     // after the translucent shells (same centre, so sorting alone is a coin toss)
+        _auras = Mg.Multi(new QuadMesh { Size = Vector2.One }, N, auraMat, "Auras");
+        for (int i = 0; i < N; i++) _auras.Multimesh.SetInstanceTransform(i, Mg.Hidden);
+        AddChild(_auras);
+        _pop = new MgPop { MaxLive = 3 };
+        Hud2D.AddChild(_pop);
 
         var shellMesh = new SphereMesh { Radius = BallR, Height = BallR * 2, RadialSegments = N > 20 ? 20 : 28, Rings = N > 20 ? 10 : 14 };
         var shellMat = Mg.Mat("bumper_ball");
@@ -211,9 +224,59 @@ public partial class BumperView : MgView
     {
         var f = Frame<BumperFrame>(frame);
         if (f is null || f.B is null) return;
-        if (Clock.OnFrame(f.T)) { _prev = _cur ?? f; _cur = f; }
+        if (Clock.OnFrame(f.T)) { _prev = _cur ?? f; _cur = f; ReadCharges(frame); }
         foreach (var e in Events.Take(f.Ev)) OnEvent(e, f);
     }
+
+    /// <summary>Charge-up dash (PLAN §4): per-ball charge 0..1, read from the raw frame so the view works with and
+    /// without the field (older sims send none: then the dash looks like a medium one).</summary>
+    private void ReadCharges(JsonElement frame)
+    {
+        if (!frame.TryGetProperty("b", out var arr) || arr.ValueKind != JsonValueKind.Array) return;
+        foreach (var e in arr.EnumerateArray())
+        {
+            if (!e.TryGetProperty("id", out var idv) || !idv.TryGetInt32(out int id) || !_balls.TryGetValue(id, out var b)) continue;
+            JsonElement cv = default;
+            bool has = e.TryGetProperty(ChargeKey, out cv) || e.TryGetProperty("ch", out cv) || e.TryGetProperty("charge", out cv);
+            if (!has || cv.ValueKind != JsonValueKind.Number) continue;
+            b.HasCharge = true;
+            b.ChargeTarget = Mathf.Clamp(cv.GetSingle(), 0, 1);
+            if (b.ChargeTarget > 0 && !_chargeLogged) { _chargeLogged = true; Log.Info("mg", $"bumper: first charge seen (player {id}, {b.ChargeTarget:0.00})"); }
+            if (b.ChargeTarget > b.Peak) b.Peak = b.ChargeTarget;
+        }
+    }
+    /// <summary>A bump at <paramref name="contact"/> (between the two balls), strength 0..1: a flat shockwave lying ON
+    /// the ice (never clipped by it), a white flash + star / spark burst at contact height (sprites are pulled in
+    /// front of the floor by the particle shader) and a comic pop in screen space. Everything grows with the strength.</summary>
+    private void Bump(Vector3 contact, float k, int seat)
+    {
+        var g = new Vector3(contact.X, IceY, contact.Z);
+        var h = new Vector3(contact.X, BallR, contact.Z);
+        Fx.Emit(MgParticles.Shape.GroundRing, g, Vector3.Zero, Colors.White, 0.3f + 0.15f * k, 0.8f, 2.4f + 3.6f * k, alpha: 0.9f);
+        if (k > 0.45f) Fx.Emit(MgParticles.Shape.GroundRing, g, Vector3.Zero, Mg.SlotColor(seat).Lightened(0.2f), 0.45f, 0.6f, 3.0f + 4f * k, alpha: 0.75f);
+        Fx.Emit(MgParticles.Shape.Sparkle, h, Vector3.Zero, Colors.White, 0.16f + 0.06f * k, 0.5f, 1.4f + 1.4f * k);
+        int stars = (N > 20 ? 3 : 4) + (int)(k * 4);
+        for (int i = 0; i < stars; i++)
+        {
+            var d = Fx.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.8f + 0.25f;
+            Fx.Emit(MgParticles.Shape.Star, h, d * Fx.Rand(2.4f, 4.2f) * (1 + 0.4f * k), Mg.Gold, Fx.Rand(0.45f, 0.75f), 0.32f + 0.12f * k, 0.08f, 6f, 1.5f, Fx.Rand(-8, 8));
+        }
+        if (k > 0.3f) Fx.Sparks(h, Mg.Gold, (N > 20 ? 3 : 6) + (int)(k * 4), 3f + 4f * k, 0.15f, 0.45f);
+
+        // small comic pop, only for the strongest hits (top quarter / charged dashes) and never with more than 16
+        // players on the rink (there the ground shockwave + sparks carry it). About one ball wide, lifted well above
+        // the two balls so it does not sit on an avatar; the MgPop control caps how many show at once.
+        if (k < 0.75f || N > 16) return;
+        var at3 = new Vector3(contact.X, BallR * 4.2f, contact.Z);
+        if (_cam.IsPositionBehind(at3)) return;
+        Vector2 k2 = Hud2D.Size / _cam.GetViewport().GetVisibleRect().Size;
+        Vector2 at = _cam.UnprojectPosition(at3) * k2;
+        float ballPx = (_cam.UnprojectPosition(at3 + _cam.GlobalBasis.X * (2 * BallR)) * k2 - at).Length();
+        _pop.Show(at, I18n.T("mgScenes.bumper.bonk"), Mathf.Clamp(ballPx / MgPop.BaseWidth, 0.25f, 0.9f), k > 0.9f ? Mg.Red : Mg.Gold);
+    }
+
+    private const string ChargeKey = "c";
+    private bool _chargeLogged;
 
     private void OnEvent(FrameEvent e, BumperFrame f)
     {
@@ -223,17 +286,40 @@ public partial class BumperView : MgView
             case "hit":
                 if (b is null) break;
                 float speed = b.Vel.Length();
-                Fx.Hit(b.Pos + new Vector3(0, 0.1f, 0), 1.2f, N > 20 ? 3 : 5);
+                // the other ball: the nearest one (the event names only the player knocked harder)
+                Ball? o = null;
+                float best = 9f;
+                foreach (var x in _order)
+                {
+                    if (x == b || x.State is not (0 or 1) || x.Lost) continue;
+                    float d2 = (x.Pos - b.Pos).LengthSquared();
+                    if (d2 < best) { best = d2; o = x; }
+                }
+                // impact strength: knock speed (a full-charge dash reaches ≈ 13 m/s) or the dasher's released power
+                float hk = Mathf.Clamp((speed - 4f) / 8f, 0, 1);
+                if (o is { State: 1 }) hk = Mathf.Max(hk, o.Power);
+                Vector3 contact = o is null ? b.Pos : (b.Pos + o.Pos) * 0.5f;
+                Bump(contact, hk, o is null ? b.Seat : o.Seat);
                 b.Glow = 1;
-                b.Chibi.React(MgMood.Dizzy, 0.55f);
-                Mg.Sfx(speed > 7 ? "bump_big" : "bump", 0, 1f + Fx.Rand(-0.08f, 0.08f), 0.06);
-                if (speed > 8.5f) Shake(0.7f);
+                b.Chibi.React(MgMood.Dizzy, 0.55f + 0.5f * hk);
+                Mg.Sfx(speed > 7 ? "bump_big" : "bump", hk > 0.8f ? 2 : 0, 1f - 0.1f * hk + Fx.Rand(-0.08f, 0.08f), 0.06);
+                if (speed > 8.5f) Shake(0.5f + 0.5f * hk);
                 break;
             case "dash":
                 if (b is null) break;
-                b.Glow = Mathf.Max(b.Glow, 0.7f);
-                Fx.Emit(MgParticles.Shape.Ring, b.Pos, Vector3.Zero, Mg.SlotColor(b.Seat), 0.3f, 0.8f, 2.6f, alpha: 0.8f);
-                Mg.Sfx("dash_whoosh", -3, 1f + Fx.Rand(-0.1f, 0.1f), 0.08);
+                {
+                    // released power: the peak charge since the last dash (no charge field: a medium dash)
+                    float pw = b.HasCharge ? Mathf.Clamp(Mathf.Max(b.Peak, b.Charge), 0, 1) : 0.5f;
+                    b.Power = pw;
+                    b.Peak = 0;
+                    b.Glow = Mathf.Max(b.Glow, 0.6f + 0.4f * pw);
+                    var col = Mg.SlotColor(b.Seat);
+                    var gp = new Vector3(b.Pos.X, IceY, b.Pos.Z);
+                    Fx.Emit(MgParticles.Shape.GroundRing, gp, Vector3.Zero, col, 0.3f + 0.2f * pw, 1.2f, 2.4f + 3.2f * pw, alpha: 0.85f);
+                    if (pw > 0.5f) Fx.Emit(MgParticles.Shape.GroundRing, gp, Vector3.Zero, Colors.White, 0.4f, 0.8f, 1.8f + 3.5f * pw, alpha: 0.7f);
+                    if (pw > 0.8f) Fx.Sparks(b.Pos, col.Lightened(0.4f), N > 20 ? 4 : 8, 4f, 0.15f, 0.4f);
+                    Mg.Sfx("dash_whoosh", -5 + 4 * pw, 1.15f - 0.25f * pw + Fx.Rand(-0.06f, 0.06f), 0.08);
+                }
                 break;
             case "fell":
                 if (b is null) break;
@@ -374,18 +460,67 @@ public partial class BumperView : MgView
         if (c.S == 2) b.Chibi.Base("fall");
         else if (speed > 0.7f) b.Chibi.Base("run", Mathf.Clamp(speed / 3.2f, 0.6f, 2.4f));
         else b.Chibi.Base("idle");
+        // charge-up: smoothed toward the sim value (rises over ~1 s, drops at once on release)
+        float tgt = c.S < 2 ? b.ChargeTarget : 0;
+        b.Charge = Mathf.MoveToward(b.Charge, tgt, fdt * (tgt < b.Charge ? 12 : 5));
+        bool charging = b.Charge > 0.04f && c.S == 0;
         if (!Ended)
-            b.Chibi.SetMood(c.S == 2 ? MgMood.Shock : c.S == 1 ? MgMood.Effort
-                : new Vector2(pos.X, pos.Z).Length() > _radius - 1.2f ? MgMood.Nervous : MgMood.Neutral, body: false);
+        {
+            if (charging) b.Chibi.SetMood(MgMood.Effort);          // effort pose (lean) while building power
+            else
+                b.Chibi.SetMood(c.S == 2 ? MgMood.Shock : c.S == 1 ? MgMood.Effort
+                    : new Vector2(pos.X, pos.Z).Length() > _radius - 1.2f ? MgMood.Nervous : MgMood.Neutral, body: false);
+        }
+        if (charging)
+        {
+            float ch = b.Charge;
+            var col = Mg.SlotColor(b.Seat);
+            if (ch >= 0.97f && !b.Full)
+            {
+                // full: a small sparkle burst + ping
+                b.Full = true;
+                for (int k = 0; k < (N > 20 ? 5 : 9); k++)
+                {
+                    var d = Fx.RandDir(); d.Y = Mathf.Abs(d.Y);
+                    Fx.Emit(MgParticles.Shape.Sparkle, pos + d * BallR, d * Fx.Rand(1.5f, 3f), col.Lightened(0.5f), 0.4f, 0.35f, 0.04f);
+                }
+                Fx.Emit(MgParticles.Shape.Star, pos + Vector3.Up * (BallR + 0.3f), Vector3.Up * 1.2f, Mg.Gold, 0.5f, 0.45f, 0.1f, 0, 2, 4);
+                Mg.Sfx("dash_ready", -6, 1.3f, 0.15);
+            }
+            // the halo grows with the charge and pulses faster as it fills
+            b.FullT += fdt * (3f + 11f * ch * ch);
+            float pulse = 0.5f + 0.5f * Mathf.Sin(b.FullT);
+            float size = BallR * 2 * (1.15f + 0.75f * ch + 0.12f * pulse * (0.4f + ch));
+            float a = (0.35f + 0.55f * ch) * (0.75f + 0.25f * pulse);
+            _auras.Multimesh.SetInstanceTransform(b.Slot, Mg.Xf(pos, size));
+            _auras.Multimesh.SetInstanceColor(b.Slot, Mg.Lin(new Color(col.Lightened(0.15f), a)));
+            b.Glow = Mathf.Max(b.Glow, 0.25f + 0.5f * ch * pulse);
+            // energy motes drawn in toward the ball
+            if (N <= 20 && Fx.Rand(0, 1) < fdt * (4 + 14 * ch))
+            {
+                var d = Fx.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.6f;
+                Fx.Emit(MgParticles.Shape.Dot, pos + d * (BallR * 2.2f), -d * 2.2f, col.Lightened(0.4f), 0.35f, 0.1f, 0.03f);
+            }
+        }
+        else
+        {
+            if (b.Charge <= 0.04f) b.Full = false;
+            _auras.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+        }
 
         // dash trail
         b.Dash = c.D;
         if (c.S == 1 && speed > 1)
         {
             var back = -vel / speed;
-            Fx.Emit(MgParticles.Shape.Sparkle, pos + back * 0.5f + Fx.RandDir() * 0.3f, back * 1.5f, Mg.SlotColor(b.Seat).Lightened(0.3f), 0.35f, 0.5f, 0.05f);
-            if (Fx.Rand(0, 1) < 0.35f) Fx.Emit(MgParticles.Shape.Star, pos + back * 0.4f, back * 2 + Vector3.Up * 1.5f, Mg.Gold, 0.5f, 0.3f, 0.05f, 4f, 0, 6);
-            b.Glow = Mathf.Max(b.Glow, 0.45f);
+            // longer, brighter and starrier with the released power
+            float pw = b.Power;
+            var tcol = Mg.SlotColor(b.Seat).Lightened(0.3f);
+            int n = 1 + (pw > 0.6f && N <= 20 ? 1 : 0);
+            for (int k = 0; k < n; k++)
+                Fx.Emit(MgParticles.Shape.Sparkle, pos + back * (0.5f + 0.4f * k) + Fx.RandDir() * 0.3f, back * (1.2f + 1.5f * pw), tcol, 0.25f + 0.3f * pw, 0.35f + 0.35f * pw, 0.05f);
+            if (Fx.Rand(0, 1) < 0.2f + 0.4f * pw) Fx.Emit(MgParticles.Shape.Star, pos + back * 0.4f, back * 2 + Vector3.Up * 1.5f, Mg.Gold, 0.35f + 0.3f * pw, 0.2f + 0.2f * pw, 0.05f, 4f, 0, 6);
+            b.Glow = Mathf.Max(b.Glow, 0.3f + 0.4f * pw);
         }
         if (b.Glow > 0)
         {
@@ -399,7 +534,7 @@ public partial class BumperView : MgView
             b.Splashed = true;
             var wp = new Vector3(pos.X, WaterY + 0.1f, pos.Z);
             Fx.Puff(wp, 1.8f, 10, new Color("CFEFFF"));
-            Fx.Emit(MgParticles.Shape.Ring, wp, Vector3.Zero, Colors.White, 0.5f, 0.8f, 3.6f, alpha: 0.9f);
+            Fx.Emit(MgParticles.Shape.GroundRing, wp + new Vector3(0, 0.05f, 0), Vector3.Zero, Colors.White, 0.5f, 0.8f, 3.6f, alpha: 0.9f);
             for (int k = 0; k < 6; k++) Fx.Emit(MgParticles.Shape.Dot, wp, new Vector3(Fx.Rand(-2, 2), Fx.Rand(3, 6), Fx.Rand(-2, 2)), new Color("DFF4FF"), 0.7f, 0.22f, 0.1f, 12f);
             Mg.Sfx("player_out", -4, 1, 0.1);
         }
@@ -411,6 +546,7 @@ public partial class BumperView : MgView
             var g = new Vector3(pos.X, 0.03f, pos.Z);
             _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Xf(g, 1.5f));
             float pulse = c.D >= 1 ? 1.75f + 0.06f * Mathf.Sin((float)Age * 6 + b.Slot) : 1.3f + 0.35f * c.D;
+            if (b.Charge > 0.04f) pulse += b.Charge * (0.6f + 0.25f * Mathf.Sin(b.FullT));   // the slot ring swells with the charge
             _rings.Multimesh.SetInstanceTransform(b.Slot, Mg.Xf(g + new Vector3(0, 0.01f, 0), pulse));
         }
         else

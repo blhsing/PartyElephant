@@ -9,7 +9,7 @@ namespace PartyElephant.Game.Minigames;
 /// </summary>
 public partial class MgParticles : MultiMeshInstance3D
 {
-    public enum Shape { Puff = 0, Star = 1, Sparkle = 2, Confetti = 3, Ring = 4, Dot = 5, Flake = 6 }
+    public enum Shape { Puff = 0, Star = 1, Sparkle = 2, Confetti = 3, Ring = 4, Dot = 5, Flake = 6, GroundRing = 7 }
 
     private struct P
     {

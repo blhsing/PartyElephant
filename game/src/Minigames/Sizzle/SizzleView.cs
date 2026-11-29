@@ -40,7 +40,6 @@ public partial class SizzleView : MgView
     private readonly Dictionary<int, int> _idx = new();
     private SizzleFrame? _prev, _cur, _idxFor;
     private SplitScreenGrid _grid = null!;
-    private AudioStreamPlayer? _sizzle;
     private int _lod;          // 0 full, 1 reduced, 2 far
     private Vector3 _look;
     private float _camDist;
@@ -195,7 +194,7 @@ public partial class SizzleView : MgView
         _mainHad3D = !_main.Disable3D;
         _main.Disable3D = true;
         root.AddChild(Fx);
-        try { _sizzle = AudioService.Instance?.PlayLoop("sizzle_loop", -9); } catch { _sizzle = null; }
+        // no sizzle loop on the TV: each phone plays its own pan sizzle (TV keeps flip, land, fly-off, done and the music)
     }
 
     private static void SetSlot(GeometryInstance3D g, int slot)
@@ -407,7 +406,6 @@ public partial class SizzleView : MgView
     protected override void Draw(double dt)
     {
         float fdt = (float)dt;
-        int cooking = 0;
         if (_cur is not null && _prev is not null)
         {
             float alpha = Mathf.Min(Clock.Alpha(_prev.T, _cur.T), 1f);
@@ -422,7 +420,6 @@ public partial class SizzleView : MgView
                 if (!_stalls.TryGetValue(c.Id, out var s)) continue;
                 var p = _idx.TryGetValue(c.Id, out int pi) ? _prev.Pn[pi] : c;
                 DrawStall(s, p, c, alpha, fdt);
-                if (c.S is 0 or 1) cooking++;
             }
         }
         for (int i = 0; i < _order.Count; i++) PlaceCamera(_order[i], fdt);
@@ -433,11 +430,6 @@ public partial class SizzleView : MgView
             int cols = _grid.Columns;
             for (int i = 0; i < N; i++)
                 _grid.CellViewport(i).RenderTargetUpdateMode = ((i % cols + i / cols + _frameNo) & 1) == 0 ? SubViewport.UpdateMode.Once : SubViewport.UpdateMode.Disabled;
-        }
-        if (_sizzle is not null && IsInstanceValid(_sizzle))
-        {
-            float target = cooking > 0 && !Ended ? Mathf.Lerp(-14, -7, Mathf.Clamp(cooking / 6f, 0, 1)) : -60;
-            _sizzle.VolumeDb = Mathf.Lerp(_sizzle.VolumeDb, target, Mg.Damp(5, dt));
         }
     }
 
@@ -561,8 +553,6 @@ public partial class SizzleView : MgView
 
     protected override void Finish()
     {
-        if (_sizzle is not null && IsInstanceValid(_sizzle)) { _sizzle.Stop(); _sizzle.QueueFree(); }
-        _sizzle = null;
         if (_main is not null && IsInstanceValid(_main) && _mainHad3D) _main.Disable3D = false;
     }
 }
