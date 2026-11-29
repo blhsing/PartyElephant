@@ -165,7 +165,8 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   **Spin and pop-ups**: every ball has its own spin (rolling, sliding, backspin), and collisions apply contact
   friction as well as the normal push, so a hard hit can pop a ball into the air when the surfaces slide past each
   other vertically at the contact point (e.g. the struck ball rolling toward the striker, or a striker with
-  backspin). Airborne balls follow a ballistic arc, can't be steered, can still collide, can be knocked out
+  backspin). The lift is exaggerated for the TV (arcade multiplier and floaty gravity: hard hits ~0.5–1 m, full
+  charges on a rival rolling into them ~2–3 m). Airborne balls follow an arc, can't be steered, can still collide, can be knocked out
   over the edge, and land with a bounce. Bots know these strategies (time charged hits on rivals rolling toward
   them, avoid rolling head-on into a charger near the rim).
 
