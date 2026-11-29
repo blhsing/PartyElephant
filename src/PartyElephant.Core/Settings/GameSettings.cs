@@ -1,0 +1,94 @@
+using System.Security.Cryptography;
+using PartyElephant.Core.Contracts;
+
+namespace PartyElephant.Core;
+
+/// <summary>
+/// Every host setting (PLAN §3). Persisted as settings.json on every change and carried in saves.
+/// Plain record: serialize with <see cref="CoreJson.Options"/>.
+/// </summary>
+public sealed record GameSettings
+{
+    // ---- game ----
+    /// <summary>Minigame ids to play (subset of MinigameRegistry ids). Never empty.</summary>
+    public string[] Minigames { get; init; } = [.. MinigameRegistry.Builtin];
+    public int Rounds { get; init; } = 8;
+    /// <summary>Optional time limit in minutes of play (paused time does not count). Null = none.</summary>
+    public int? TimeLimitMinutes { get; init; }
+    public TimeLimitMode TimeLimitMode { get; init; } = TimeLimitMode.Finish;
+    public bool WhiteElephant { get; init; } = true;
+    public int StealLimit { get; init; } = 2;
+    public StealLimitScope StealLimitScope { get; init; } = StealLimitScope.PerOwner;
+
+    // ---- language / audio (TV) ----
+    /// <summary>"zh-TW" or "en".</summary>
+    public string Language { get; init; } = DefaultLanguage();
+    public bool MusicOn { get; init; } = true;
+    /// <summary>0..1</summary>
+    public double MusicVolume { get; init; } = 0.8;
+    public bool SfxOn { get; init; } = true;
+    /// <summary>0..1</summary>
+    public double SfxVolume { get; init; } = 0.8;
+
+    // ---- network ----
+    public string HotspotName { get; init; } = "PartyElephant";
+    public string HotspotPassword { get; init; } = RandomPassword();
+    /// <summary>6-character room code (A–Z without I/O, 2–9), PROTOCOL §1.</summary>
+    public string RoomCode { get; init; } = RandomRoomCode();
+    /// <summary>Last internet-sharing choice (free text owned by the network module, e.g. "usb:Ethernet 3").</summary>
+    public string? Uplink { get; init; }
+
+    /// <summary>Free-form host-shell preferences (window/display, …) owned by the Godot game. Persisted as-is.</summary>
+    public Dictionary<string, string> Display { get; init; } = new();
+
+    public const int MaxRounds = 99;
+    public const int MaxStealLimit = 99;
+
+    public static GameSettings Default() => new();
+
+    /// <summary>Clamp values into valid ranges; unknown minigames are dropped (falls back to all if empty).</summary>
+    public GameSettings Normalized(IReadOnlyCollection<string>? knownMinigames = null)
+    {
+        var known = knownMinigames is { Count: > 0 } ? knownMinigames : MinigameRegistry.Builtin;
+        var games = (Minigames ?? []).Where(known.Contains).Distinct().ToArray();
+        if (games.Length == 0) games = [.. known];
+        return this with
+        {
+            Minigames = games,
+            Rounds = Math.Clamp(Rounds, 1, MaxRounds),
+            TimeLimitMinutes = TimeLimitMinutes is { } t ? Math.Clamp(t, 1, 24 * 60) : null,
+            StealLimit = Math.Clamp(StealLimit, 0, MaxStealLimit),
+            Language = Language is "en" ? "en" : "zh-TW",
+            MusicVolume = Math.Clamp(double.IsFinite(MusicVolume) ? MusicVolume : 0.8, 0, 1),
+            SfxVolume = Math.Clamp(double.IsFinite(SfxVolume) ? SfxVolume : 0.8, 0, 1),
+            HotspotName = string.IsNullOrWhiteSpace(HotspotName) ? "PartyElephant" : HotspotName.Trim(),
+            HotspotPassword = HotspotPassword is { Length: >= 8 and <= 63 } ? HotspotPassword : RandomPassword(),
+            RoomCode = IsValidRoomCode(RoomCode) ? RoomCode : RandomRoomCode(),
+            Display = Display ?? new(),
+        };
+    }
+
+    private const string RoomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private const string PasswordAlphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+
+    public static string RandomRoomCode() => RandomFrom(RoomAlphabet, 6);
+    public static string RandomPassword() => RandomFrom(PasswordAlphabet, 8);
+
+    public static bool IsValidRoomCode(string? code) =>
+        code is { Length: 6 } && code.All(c => RoomAlphabet.Contains(c));
+
+    private static string RandomFrom(string alphabet, int n)
+    {
+        Span<char> s = stackalloc char[n];
+        for (int i = 0; i < n; i++) s[i] = alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)];
+        return new string(s);
+    }
+
+    private static string DefaultLanguage() =>
+        System.Globalization.CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
+            ? "zh-TW" : "en";
+
+    /// <summary>Value equality including the array/dictionary members.</summary>
+    public bool SameAs(GameSettings? other) =>
+        other is not null && CoreJson.Serialize(this) == CoreJson.Serialize(other);
+}

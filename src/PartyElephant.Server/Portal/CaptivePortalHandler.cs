@@ -1,0 +1,87 @@
+using System.Net;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using PartyElephant.Net;
+
+namespace PartyElephant.Server.Portal;
+
+/// <summary>
+/// Answers every HTTP request reaching the portal port from the hotspot:
+/// not-joined phone → 302 to the game page (?room=CODE) — the OS sees a captive portal and opens its sign-in
+/// popup there; joined phone (or no room) → the exact "online" answer its OS expects (see <see cref="CaptiveProbes"/>).
+/// </summary>
+public sealed class CaptivePortalHandler(
+    IOptions<CaptivePortalOptions> options,
+    CaptiveClients clients,
+    ILogger<CaptivePortalHandler> log)
+{
+    private readonly CaptivePortalOptions _o = options.Value;
+    private readonly IPAddress _hotspot = IPAddress.Parse(options.Value.HotspotAddress);
+
+    public async Task HandleAsync(HttpContext ctx)
+    {
+        var remote = ctx.Connection.RemoteIpAddress is { } r ? (r.IsIPv4MappedToIPv6 ? r.MapToIPv4() : r) : null;
+        var local = ctx.Connection.LocalIpAddress is { } l ? (l.IsIPv4MappedToIPv6 ? l.MapToIPv4() : l) : null;
+
+        if (!_o.AllowAnySource && !(Equals(local, _hotspot) || InHotspotSubnet(remote)))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        var ip = remote?.ToString() ?? "";
+        var host = ctx.Request.Host.Host;
+        var path = ctx.Request.Path.Value ?? "/";
+        NoCache(ctx.Response);
+
+        var room = clients.RoomCode;
+        var joined = clients.IsJoined(ip);
+        var isProbe = CaptiveProbes.IsProbeHost(host);
+
+        if (room is null || (joined && isProbe))
+        {
+            var ok = CaptiveProbes.SuccessFor(host, path);
+            log.LogDebug("Probe {Host}{Path} from {Ip}: online ({Status})", host, path, ip, ok.StatusCode);
+            ctx.Response.StatusCode = ok.StatusCode;
+            if (ok.Body.Length > 0)
+            {
+                ctx.Response.ContentType = ok.ContentType;
+                await ctx.Response.WriteAsync(ok.Body);
+            }
+            return;
+        }
+
+        var target = RedirectUrl(room, ip);
+        log.LogInformation("Probe {Host}{Path} from {Ip} (joined: {Joined}) → {Target}", host, path, ip, joined, target);
+        ctx.Response.StatusCode = StatusCodes.Status302Found;
+        ctx.Response.Headers.Location = target;
+        ctx.Response.ContentType = "text/html; charset=utf-8";
+        var esc = WebUtility.HtmlEncode(target);
+        await ctx.Response.WriteAsync(
+            $"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url={esc}\">" +
+            $"<title>Party Elephant</title></head><body><a href=\"{esc}\">Party Elephant 派對大象</a></body></html>");
+    }
+
+    public string RedirectUrl(string room, string ip)
+    {
+        var url = _o.PageUrl + (_o.PageUrl.Contains('?') ? "&" : "?") + "room=" + Uri.EscapeDataString(room);
+        if (_o.AppendClientToken && ip.Length > 0) url += "&cp=" + clients.TokenFor(ip);
+        return url;
+    }
+
+    private bool InHotspotSubnet(IPAddress? a)
+    {
+        if (a is null || a.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return false;
+        var x = a.GetAddressBytes();
+        var h = _hotspot.GetAddressBytes();
+        return x[0] == h[0] && x[1] == h[1] && x[2] == h[2];
+    }
+
+    private static void NoCache(HttpResponse r)
+    {
+        r.Headers.CacheControl = "no-cache, no-store, must-revalidate";
+        r.Headers.Pragma = "no-cache";
+        r.Headers.Expires = "0";
+    }
+}

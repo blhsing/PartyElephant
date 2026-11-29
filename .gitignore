@@ -7,5 +7,5 @@ obj/
 publish/
 TestResults/
 *.log
-# runtime data (saves, gift photos) lives outside the repo, but keep strays out
-/data/
+build/
+dist/

@@ -1,0 +1,256 @@
+using System.Text.Json;
+using PartyElephant.Core;
+using PartyElephant.Net.Contracts;
+using PartyElephant.Server.Contracts;
+
+using SessionOptions = PartyElephant.Core.SessionOptions;
+
+namespace PartyElephant.Server.Game;
+
+public sealed partial class GameHost
+{
+    private readonly List<IDisplayClient> _displays = [];
+
+    public void AddDisplay(IDisplayClient client) => Post(() =>
+    {
+        _displays.Add(client);
+        client.Send(Json(new
+        {
+            t = "hello",
+            server = "PartyElephant.Server",
+            protocol = 1,
+            dev = _options.Dev,
+            devUrl = _options.Dev ? $"http://localhost:{_options.DevPort}/?room={Session.Settings.RoomCode}" : null,
+            dataDir = _data.Root,
+            photoUrl = $"http://127.0.0.1:{_options.DisplayPort}/photos/{{giftId}}.jpg?size=thumb",
+        }));
+        client.Send(Json(new { t = "session", view = Session.GetView() }));
+        client.Send(Json(NetMessage(Network.Status)));
+    });
+
+    public void RemoveDisplay(IDisplayClient client) => Post(() => _displays.Remove(client));
+
+    public void OnDisplayMessage(IDisplayClient client, string json)
+    {
+        JsonElement m;
+        try { m = JsonDocument.Parse(json).RootElement.Clone(); }
+        catch (JsonException) { client.Send(Json(new { t = "reply", ok = false, error = "badJson" })); return; }
+        Post(() =>
+        {
+            try { HandleDisplay(client, m); }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "host command failed");
+                client.Send(Json(new { t = "reply", cmd = Str(m, "cmd"), id = IdOf(m), ok = false, error = ex.Message }));
+            }
+        });
+    }
+
+    private static string Json(object o) => JsonSerializer.Serialize(o, CoreJson.Options);
+
+    private void BroadcastDisplays(object message)
+    {
+        if (_displays.Count == 0) return;
+        var json = Json(message);
+        foreach (var d in _displays) d.Send(json);
+    }
+
+    private static JsonElement? IdOf(JsonElement m) => m.TryGetProperty("id", out var id) ? id.Clone() : null;
+
+    /// <summary>
+    /// Host commands (PROTOCOL §3): {t:"host", cmd, id?, …}. Every command is answered with
+    /// {t:"reply", cmd, id, ok, data?, error?}.
+    /// </summary>
+    private void HandleDisplay(IDisplayClient client, JsonElement m)
+    {
+        if (Str(m, "t") != "host") return;
+        string cmd = Str(m, "cmd") ?? "";
+        var id = IdOf(m);
+        void Reply(bool ok, object? data = null, string? error = null) =>
+            client.Send(Json(new { t = "reply", cmd, id, ok, data, error }));
+
+        var s = Session;
+        switch (cmd)
+        {
+            case "start": Reply(s.Start()); break;
+            case "forceStart": Reply(s.ForceStart()); break;
+            case "next": Reply(s.Next()); break;
+            case "pause": s.Pause(); Reply(true); break;
+            case "resume": s.Resume(); Reply(true); break;
+            case "focus": s.SetHostFocused(Bool(m, "focused") ?? true); Reply(true); break;
+            case "kick":
+            {
+                int pid = Int(m, "playerId") ?? -1;
+                bool ok = s.Kick(pid);
+                if (ok && _connByPlayer.Remove(pid, out var connId))
+                {
+                    PhoneLinkInfo? info = null;
+                    if (_conns.TryGetValue(connId, out var c)) { c.PlayerId = null; info = c.Info; }
+                    Raise(() => PlayerGone?.Invoke(pid, info));
+                    PortalMarkLeft(info);
+                    Reject(connId, RejectReason.Kicked);
+                    ClosePhone(connId, "kicked");
+                }
+                Reply(ok, error: ok ? null : "notPaused");
+                break;
+            }
+            case "settings":
+            {
+                if (!m.TryGetProperty("settings", out var se)) { Reply(false, error: "missing settings"); break; }
+                var requested = CoreJson.Deserialize<GameSettings>(se);
+                if (requested is null) { Reply(false, error: "bad settings"); break; }
+                var result = s.ChangeSettings(requested);
+                _data.SaveSettings(result.Effective);
+                // A new hotspot name/password is applied only by network{op:"restartHotspot"}, which the host
+                // UI sends after confirming (every phone has to rejoin).
+                Reply(true, new { settings = result.Effective, changes = result.Changes, adjusted = result.Adjusted });
+                break;
+            }
+            case "resetSettings":
+            {
+                var cur = s.Settings;
+                // Defaults, but keep the network identity so connected phones are not dropped.
+                var def = new GameSettings() with
+                {
+                    HotspotName = cur.HotspotName, HotspotPassword = cur.HotspotPassword, RoomCode = cur.RoomCode, Uplink = cur.Uplink,
+                };
+                var result = s.ChangeSettings(def);
+                _data.SaveSettings(result.Effective);
+                Reply(true, new { settings = result.Effective, changes = result.Changes, adjusted = result.Adjusted });
+                break;
+            }
+            case "save":
+            {
+                var name = DataStore_CleanName(Str(m, "name"));
+                if (name is null) { Reply(false, error: "badName"); break; }
+                _data.WriteSave(name, s.ToJson(name, indented: true));
+                Reply(true, new { name });
+                break;
+            }
+            case "load":
+            {
+                var json = _data.ReadSave(Str(m, "name") ?? "");
+                if (json is null) { Reply(false, error: "notFound"); break; }
+                ReplaceSession(Session.FromJson(json, _sessionOptions));
+                Reply(true);
+                break;
+            }
+            case "deleteSave": Reply(_data.DeleteSave(Str(m, "name") ?? "")); break;
+            case "listSaves": Reply(true, _data.ListSaves()); break;
+            case "history": Reply(true, _data.ListHistory()); break;
+            case "historyGet":
+            {
+                var h = _data.ReadHistory(Str(m, "gameId") ?? "");
+                Reply(h is not null, h, h is null ? "notFound" : null);
+                break;
+            }
+            case "retake": Reply(s.RequestRetake(Str(m, "giftId"))); break;
+            case "weCancelTurn": Reply(s.WeCancelTurn()); break;
+            case "newGame": s.NewGame(); Reply(true); break;
+            case "addBots":
+            {
+                int n = Math.Clamp(Int(m, "count") ?? 1, 0, 36);
+                int added = 0;
+                for (int i = 0; i < n; i++) if (s.AddBot() is not null) added++;
+                Reply(true, new { added });
+                break;
+            }
+            case "removeBot": Reply(s.RemoveBot(Int(m, "playerId") ?? -1)); break;
+            case "getSession": Reply(true, s.GetView()); break;
+            case "network": HandleNetworkCommand(m, Reply); break;
+            default: Reply(false, error: "unknownCommand"); break;
+        }
+    }
+
+    private static string? DataStore_CleanName(string? name) => Persistence.DataStore.CleanName(name);
+
+    private void ReplaceSession(Session next)
+    {
+        Session = next;
+        _fb.Clear();
+        _connByPlayer.Clear();
+        // Re-identify every connected phone in the loaded game by its key.
+        foreach (var c in _conns.Values.ToList())
+        {
+            c.PlayerId = null;
+            if (c.Key is null) continue;
+            var res = next.Hello(c.Key);
+            if (res.Player is null)
+            {
+                Reject(c.ConnId, res.Rejects.FirstOrDefault(RejectReason.Invalid));
+                ClosePhone(c.ConnId, "reload");
+                continue;
+            }
+            BindPlayer(c, res.Player.Id);
+            SendWelcome(c);
+        }
+        _lastRevisionPublished = -1;
+        _data.SaveSettings(next.Settings);
+        Raise(() => GameReset?.Invoke());
+    }
+
+    private void HandleNetworkCommand(JsonElement m, Action<bool, object?, string?> reply)
+    {
+        string op = Str(m, "op") ?? "status";
+        var st = Session.Settings;
+        switch (op)
+        {
+            case "status": reply(true, NetMessage(Network.Status), null); return;
+            case "restartHotspot":
+                // After the host confirmed a hotspot name/password change (every phone must rejoin).
+                if (Network is PartyElephant.Net.NetworkControl rc)
+                    _ = RunNetwork(op, () => rc.RestartHotspotAsync(new HotspotConfig(st.HotspotName, st.HotspotPassword)));
+                else _ = RunNetwork(op, () => Network.StartHotspotAsync(new HotspotConfig(st.HotspotName, st.HotspotPassword)));
+                break;
+            case "useAuto":
+                if (Network is not PartyElephant.Net.NetworkControl ac) { reply(false, null, "unavailable"); return; }
+                Session.SetProvider(null);
+                _ = RunNetwork(op, () => ac.UseAutomaticUplinkAsync());
+                break;
+            case "adapters":
+                if (Network is not PartyElephant.Net.NetworkControl lc) { reply(true, Array.Empty<object>(), null); return; }
+                reply(true, lc.ListUpstreamCandidates(), null);
+                return;
+            case "uninstallSetup":
+                if (Network is not PartyElephant.Net.NetworkControl uc) { reply(false, null, "unavailable"); return; }
+                _ = RunNetwork(op, () => uc.RunElevatedUninstallAsync());
+                break;
+            case "startHotspot":
+                _ = RunNetwork(op, () => Network.StartHotspotAsync(new HotspotConfig(st.HotspotName, st.HotspotPassword)));
+                break;
+            case "stopHotspot": _ = RunNetwork(op, () => Network.StopHotspotAsync()); break;
+            case "setup": _ = RunNetwork(op, () => Network.RunElevatedSetupAsync()); break;
+            case "useAdapter":
+            {
+                var adapter = Str(m, "adapter");
+                if (adapter is null) { reply(false, null, "missing adapter"); return; }
+                int? provider = Int(m, "playerId");
+                Session.SetProvider(provider);
+                if (provider is { } pp && _connByPlayer.TryGetValue(pp, out var pconn) && _conns.TryGetValue(pconn, out var pc))
+                    PortalMarkLeft(pc.Info);
+                _ = RunNetwork(op, () => Network.UseAdapterUplinkAsync(adapter, provider));
+                break;
+            }
+            case "requestUplink":
+            {
+                // Ask the chosen phone to turn on its hotspot and send `uplink{ssid,password}`.
+                if (Int(m, "playerId") is not { } pid || !_connByPlayer.ContainsKey(pid)) { reply(false, null, "notConnected"); return; }
+                SendPlayer(pid, new { t = "uplinkReq" });
+                break;
+            }
+            default: reply(false, null, "unknownOp"); return;
+        }
+        reply(true, null, null);
+    }
+
+    /// <summary>Runs a network call off the loop thread; failures are logged and announced to displays.</summary>
+    private async Task RunNetwork(string op, Func<Task> call)
+    {
+        try { await call(); }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "network {Op} failed", op);
+            Post(() => BroadcastDisplays(new { t = "event", name = "networkError", data = new { op, error = ex.Message } }));
+        }
+    }
+}

@@ -59,6 +59,12 @@ Ports: `127.0.0.1:47800` display/host API; `0.0.0.0:80` captive portal (hotspot 
 `127.0.0.1:47801` dev-only plain WebSocket phone endpoint that also serves `web/play` (for desktop browser testing
 without Azure: `http://localhost:47801/?room=DEV`).
 
+Install layout (installer module): `%ProgramFiles%\PartyElephant\PartyElephant.exe` (Godot export, +`.pck`, data
+folder), `%ProgramFiles%\PartyElephant\server\PartyElephant.Server.exe` (self-contained publish, includes
+`wwwroot` dev page if any). The game starts the server from `<game dir>\server\` when present, otherwise (editor/
+dev) from `src/PartyElephant.Server` via `dotnet run` or a path in env `PE_SERVER_EXE`. Builds go to `build/`
+(git-ignored); the installer goes to `dist/`.
+
 Data: `%LOCALAPPDATA%\PartyElephant\` → `settings.json`, `saves\<name>.json`, `autosave.json`,
 `history\<gameId>.json`, `photos\<giftId>.jpg`, `logs\`.
 

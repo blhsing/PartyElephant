@@ -49,7 +49,29 @@ public sealed record PhoneFeedback(
     float? Progress = null,     // 0..1 personal progress bar
     int? Lives = null,
     bool Vibrate = false,       // one short buzz this tick (Android; iPhone shows a visual cue instead)
-    string? Hint = null);       // i18n key of a short hint to show
+    string? Hint = null,        // i18n key of a short hint to show
+    string? Haptic = null,      // named haptic this tick (see Haptics); takes precedence over Vibrate
+    float HapticStrength = 1f); // 0..1, scales duration/intensity (e.g. by collision impulse)
+
+/// <summary>
+/// Named haptic effects. The phone maps each to a vibration pattern (Android Vibration API) or to the strongest
+/// substitute the device offers (iPhone: a light system tap where available, else a visual/sound cue).
+/// </summary>
+public static class Haptics
+{
+    public const string Tap = "tap";            // light confirmation
+    public const string Tick = "tick";          // countdown tick
+    public const string Go = "go";              // start / GO
+    public const string Bump = "bump";          // collision (scaled by strength)
+    public const string Hit = "hit";            // took damage / lost a life
+    public const string Out = "out";            // eliminated
+    public const string Win = "win";            // won / celebration
+    public const string Cooking = "cooking";    // repeating soft rumble while a face cooks (send each ~0.4 s)
+    public const string FlipNow = "flipNow";    // face is done: flip!
+    public const string Land = "land";          // cube landed
+    public const string Dash = "dash";          // own dash
+    public const string Warning = "warning";    // danger nearby / about to fall
+}
 
 /// <summary>
 /// Deterministic fixed-step minigame simulation. The server calls Tick 60 times per second while playing.

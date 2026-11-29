@@ -1,0 +1,136 @@
+namespace PartyElephant.Core;
+
+// Mutable, serializable session state. This whole object graph is the save file (SessionSave.State).
+// Logic lives in Session / WhiteElephantRules; views (read-only DTOs) are built from it.
+
+public sealed class PlayerState
+{
+    public int Id { get; set; }
+    /// <summary>Private keys that identify this player's phone(s) (portal popup + browser after a claim).</summary>
+    public List<string> Keys { get; set; } = [];
+    public string? Name { get; set; }
+    public string? AvatarId { get; set; }
+    public string Lang { get; set; } = "zh-TW";
+    /// <summary>Phone preference: vibrate on haptic cues (default on).</summary>
+    public bool Vibration { get; set; } = true;
+    public bool IsBot { get; set; }
+    /// <summary>Monotonic join sequence (ranking tie-break: earlier join ranks higher).</summary>
+    public long JoinSeq { get; set; }
+    public DateTimeOffset JoinedAt { get; set; }
+
+    public bool Left { get; set; }
+    public bool Kicked { get; set; }
+    /// <summary>Joined (or came back) after the game started; waits for the next minigame.</summary>
+    public bool Late { get; set; }
+    public bool Ready { get; set; }
+    public bool IsProvider { get; set; }
+
+    /// <summary>Points per round index (absent = did not take part in that round).</summary>
+    public Dictionary<int, int> RoundPoints { get; set; } = new();
+
+    // Not saved: transport state, reset on restore.
+    [System.Text.Json.Serialization.JsonIgnore] public bool Connected { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool Hidden { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool PauseWaived { get; set; }
+
+    public bool Registered => Name is not null && AvatarId is not null;
+    public int TotalPoints => RoundPoints.Values.Sum();
+    public long SquaredPoints => RoundPoints.Values.Sum(p => (long)p * p);
+}
+
+public sealed class RoundRecord
+{
+    public int Index { get; set; }
+    public string MinigameId { get; set; } = "";
+    public List<RoundPlacement> Placements { get; set; } = [];
+    public DateTimeOffset FinishedAt { get; set; }
+}
+
+public sealed record RoundPlacement(int PlayerId, int Place, int Points);
+
+public sealed record SettingsChange(
+    DateTimeOffset At, int Round, Phase Phase, string Key, string? OldValue, string? NewValue);
+
+public sealed class GiftState
+{
+    /// <summary>Globally unique (also the photo id: photos/{Id}.jpg).</summary>
+    public string Id { get; set; } = "";
+    public int Number { get; set; }
+    public int? OwnerId { get; set; }
+    public int UnwrappedBy { get; set; }
+    public int StealCount { get; set; }
+    public int PhotoVersion { get; set; }
+    public List<int> OwnerHistory { get; set; } = [];
+}
+
+public sealed record WeLogEntry(string Act, int PlayerId, string GiftId, int? FromPlayerId);
+
+public sealed class WhiteElephantState
+{
+    /// <summary>Turn order fixed at the start (worst-ranked first; late arrivals appended).</summary>
+    public List<int> Order { get; set; } = [];
+    /// <summary>Players still waiting for their fresh turn, in order.</summary>
+    public List<int> Queue { get; set; } = [];
+    public int? Current { get; set; }
+    public WeTurnState Turn { get; set; } = WeTurnState.Choosing;
+    /// <summary>Within the current chain: player → the gift most recently taken from them.</summary>
+    public Dictionary<int, string> TakenFrom { get; set; } = new();
+    public List<GiftState> Gifts { get; set; } = [];
+    /// <summary>Times each player has been robbed (per-owner steal limit).</summary>
+    public Dictionary<int, int> TimesRobbed { get; set; } = new();
+    /// <summary>Gift whose photo the host asked to retake; the next photo replaces it.</summary>
+    public string? RetakeGiftId { get; set; }
+    public List<WeLogEntry> Log { get; set; } = [];
+}
+
+public sealed class SessionState
+{
+    public int Version { get; set; } = 1;
+    public string GameId { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? FinishedAt { get; set; }
+    public int Seed { get; set; }
+    public int RngCounter { get; set; }
+
+    public Phase Phase { get; set; } = Phase.Lobby;
+    public GameSettings Settings { get; set; } = new();
+    public List<PlayerState> Players { get; set; } = [];
+    public int NextPlayerId { get; set; } = 1;
+    public long NextJoinSeq { get; set; } = 1;
+    public List<string> BannedKeys { get; set; } = [];
+
+    /// <summary>Minigame order, one id per round, fixed at start and kept in saves.</summary>
+    public List<string> Order { get; set; } = [];
+    /// <summary>Index in Order where the current shuffle (after the last reshuffle) began.</summary>
+    public int OrderAnchor { get; set; }
+    /// <summary>Round in progress or last finished (0-based); -1 before the first.</summary>
+    public int RoundIndex { get; set; } = -1;
+    /// <summary>Participants of the current round (fixed at practice start).</summary>
+    public List<int> Participants { get; set; } = [];
+    public int MinigameSeed { get; set; }
+    public List<RoundRecord> Rounds { get; set; } = [];
+    /// <summary>Ticks (1/60 s) of unpaused play since the game started (time limit).</summary>
+    public long PlayTicks { get; set; }
+    /// <summary>Ticks left in the current timed phase (countdown, round results).</summary>
+    public int PhaseTicks { get; set; }
+    /// <summary>Ticks since the current phase began (unpaused).</summary>
+    public int PhaseElapsed { get; set; }
+    public bool ManualPause { get; set; }
+    public bool HostUnfocused { get; set; }
+    public int ResumeTicks { get; set; }
+    /// <summary>The round in progress was aborted by the time limit.</summary>
+    public bool EndedByTimeLimit { get; set; }
+
+    public WhiteElephantState? WhiteElephant { get; set; }
+    public List<SettingsChange> SettingsLog { get; set; } = [];
+}
+
+/// <summary>The save file: whole session (PLAN §3 save/restore).</summary>
+public sealed class SessionSave
+{
+    public int Format { get; set; } = 1;
+    public string? Name { get; set; }
+    public DateTimeOffset SavedAt { get; set; }
+    public SessionState State { get; set; } = new();
+}

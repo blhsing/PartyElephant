@@ -1,0 +1,49 @@
+namespace PartyElephant.Core;
+
+/// <summary>Session phases (PLAN §3). Serialized camelCase: "lobby", "practice", …</summary>
+public enum Phase { Lobby, Practice, Countdown, Playing, RoundResults, Podium, WhiteElephant, Finished }
+
+/// <summary>Why the game is paused. Several can be active at once.</summary>
+public enum PauseReason
+{
+    /// <summary>An active player's phone connection dropped.</summary>
+    PhoneDisconnected,
+    /// <summary>An active player's page lost visibility / focus.</summary>
+    PhoneHidden,
+    /// <summary>The Godot window lost focus (Alt-Tab, Win key).</summary>
+    HostUnfocused,
+    /// <summary>The host paused (also used while the host settings menu is open).</summary>
+    Manual,
+}
+
+/// <summary>What happens when the optional time limit passes during a minigame.</summary>
+public enum TimeLimitMode
+{
+    /// <summary>The minigame in progress is aborted (not scored) and the game goes to the podium.</summary>
+    Abort,
+    /// <summary>The minigame in progress plays to its end, then the game goes to the podium.</summary>
+    Finish,
+}
+
+/// <summary>How the white elephant steal limit counts.</summary>
+public enum StealLimitScope
+{
+    /// <summary>Each player can be robbed at most N times; after that, the gift they hold is locked.</summary>
+    PerOwner,
+    /// <summary>Each gift can be stolen at most N times; after that it is locked.</summary>
+    PerGift,
+}
+
+/// <summary>State of the white elephant turn.</summary>
+public enum WeTurnState
+{
+    /// <summary>Current player chooses: unwrap or steal.</summary>
+    Choosing,
+    /// <summary>Current player chose unwrap; waiting for any phone to send the gift photo.</summary>
+    AwaitingPhoto,
+    /// <summary>Exchange complete.</summary>
+    Done,
+}
+
+/// <summary>Reasons a phone request is rejected (PROTOCOL §2.2 `reject`).</summary>
+public enum RejectReason { NameTaken, AvatarTaken, Kicked, Full, Locked, Invalid }

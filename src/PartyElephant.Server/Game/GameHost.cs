@@ -1,0 +1,360 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Text.Json;
+using PartyElephant.Core;
+using PartyElephant.Core.Contracts;
+using PartyElephant.Net.Contracts;
+using PartyElephant.Server.Contracts;
+using PartyElephant.Server.Hosting;
+using PartyElephant.Server.Persistence;
+
+using SessionOptions = PartyElephant.Core.SessionOptions;
+
+namespace PartyElephant.Server.Game;
+
+/// <summary>A connected Godot display (ws://127.0.0.1:47800/display).</summary>
+public interface IDisplayClient
+{
+    string Id { get; }
+    void Send(string json);
+}
+
+/// <summary>Non-minigame haptic names sent by the server (minigame ones are in Core.Contracts.Haptics).</summary>
+public static class ServerHaptics
+{
+    public const string Go = Haptics.Go;          // round start (countdown → playing)
+    public const string Tap = Haptics.Tap;        // ready toggle acknowledged
+    public const string Win = Haptics.Win;        // round winner(s)
+    public const string YourTurn = "yourTurn";    // white elephant: your turn
+    public const string Stolen = "stolen";        // white elephant: your gift was stolen
+}
+
+/// <summary>
+/// The authoritative game loop (60 Hz fixed step) and hub for phones (IPhoneLinkSink, multiplexing every
+/// registered IPhoneTransport) and Godot displays. All session access happens on the loop thread; everything
+/// else posts actions to it.
+/// </summary>
+public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
+{
+    private readonly ServerOptions _options;
+    private readonly DataStore _data;
+    private readonly PhotoStore _photos;
+    private readonly ILogger _log;
+    private readonly Func<IEnumerable<IPhoneTransport>> _transportSource;
+    private readonly SessionOptions _sessionOptions;
+    private IReadOnlyList<IPhoneTransport>? _transports;
+
+    private readonly ConcurrentQueue<Action> _actions = new();
+    private readonly AutoResetEvent _wake = new(false);
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+
+    private long _lastRevisionPublished = -1;
+    private long _lastDisplayPushMs = -1000, _lastPhonePushMs = -1000, _lastAutosaveMs = -1000, _lastFrameMs = -1000;
+    private Phase _lastAutosavePhase = (Phase)(-1);
+    private bool _displayDirty, _phonesDirty, _autosaveDirty;
+    private int _autosaveRunning;
+
+    // Integration hooks (raised on the loop thread; handlers must be quick and must not call back into the session).
+    /// <summary>The room code in effect (raised at startup and whenever it changes).</summary>
+    public event Action<string>? RoomCodeChanged;
+    /// <summary>A phone connection was bound to a player (hello / claim).</summary>
+    public event Action<int, PhoneLinkInfo>? PlayerLinked;
+    /// <summary>A player quit or was kicked (with the link info of their phone, when connected).</summary>
+    public event Action<int, PhoneLinkInfo?>? PlayerGone;
+    /// <summary>New game or a save was loaded.</summary>
+    public event Action? GameReset;
+    private string? _lastRoom;
+
+    private void Raise(Action a)
+    {
+        try { a(); } catch (Exception ex) { _log.LogWarning(ex, "integration hook failed"); }
+    }
+
+    /// <summary>Captive portal client list (network module), when registered. Set at startup by PlatformWiring.</summary>
+    public Portal.ICaptiveClients? Captive { get; set; }
+
+
+    private static string? HotspotIp(PhoneLinkInfo? info) =>
+        info is { Kind: "webrtc", RemoteIp: { } ip } && System.Net.IPAddress.TryParse(ip, out var a)
+            && (a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a).GetAddressBytes() is [192, 168, 137, _] ? ip : null; // hotspot 192.168.137.0/24
+
+    /// <summary>A phone that reached the game directly over the hotspot is "joined" on the captive portal
+    /// (its OS connectivity probe then gets the normal online answer). Never the internet-provider phone.</summary>
+    private void PortalMarkJoined(PhoneConn c)
+    {
+        if (Captive is null || HotspotIp(c.Info) is not { } ip) return;
+        if (c.PlayerId is { } pid && Session.Player(pid) is { IsProvider: true }) return;
+        Raise(() => Captive.MarkJoined(ip));
+    }
+
+    private void PortalMarkLeft(PhoneLinkInfo? info)
+    {
+        if (Captive is null || HotspotIp(info) is not { } ip) return;
+        Raise(() => Captive.MarkLeft(ip));
+    }
+
+    /// <summary>`net` message for displays: NetworkStatus plus the captive portal problem (e.g. port 80 busy).</summary>
+    private object NetMessage(NetworkStatus status) => new { t = "net", status, portalProblem = Captive?.Problem };
+
+    public INetworkControl Network { get; }
+    /// <summary>The session. Loop thread only (or tests driving <see cref="Step"/>).</summary>
+    public Session Session { get; private set; }
+    public DataStore Data => _data;
+    public PhotoStore Photos => _photos;
+    public ServerOptions Options => _options;
+
+    public GameHost(ServerOptions options, DataStore data, PhotoStore photos, ILogger<GameHost> log,
+        IServiceProvider services, INetworkControl network)
+        : this(options, data, photos, log, () => services.GetServices<IPhoneTransport>(), network, null) { }
+
+    /// <summary>Test/advanced constructor: explicit transports and session options.</summary>
+    public GameHost(ServerOptions options, DataStore data, PhotoStore photos, ILogger log,
+        Func<IEnumerable<IPhoneTransport>> transports, INetworkControl network, SessionOptions? sessionOptions)
+    {
+        _options = options;
+        _data = data;
+        _photos = photos;
+        _log = log;
+        _transportSource = transports;
+        Network = network;
+        _sessionOptions = sessionOptions ?? new SessionOptions();
+        Session = CreateInitialSession();
+        Network.StatusChanged += s => Post(() => BroadcastDisplays(NetMessage(s)));
+    }
+
+    private IReadOnlyList<IPhoneTransport> Transports => _transports ??= _transportSource().ToList();
+
+    // ------------------------------------------------------------------ startup
+
+    private Session CreateInitialSession()
+    {
+        var settings = _data.LoadSettings() ?? new GameSettings();
+        Session? s = null;
+        if (!_options.Fresh && _data.ReadAutosave() is { } json)
+        {
+            try
+            {
+                var restored = Session.FromJson(json, _sessionOptions);
+                if (restored.Started && restored.Phase != Phase.Finished)
+                {
+                    s = restored;
+                    _log.LogInformation("Restored autosave of game {GameId} at {Phase}", s.State.GameId, s.Phase);
+                }
+            }
+            catch (Exception ex) { _log.LogWarning(ex, "autosave.json unreadable; starting fresh"); }
+        }
+        if (s is null)
+        {
+            s = new Session(settings, _sessionOptions);
+        }
+        _data.SaveSettings(s.Settings);
+        int bots = _options.Bots - s.Players.Count(p => p.IsBot && !p.Left);
+        if (s.Phase == Phase.Lobby) for (int i = 0; i < bots; i++) s.AddBot();
+        return s;
+    }
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!_options.NoNetwork)
+        {
+            var st = Session.Settings;
+            _ = RunNetwork("startHotspot", () => Network.StartHotspotAsync(new HotspotConfig(st.HotspotName, st.HotspotPassword), stoppingToken));
+        }
+        var tcs = new TaskCompletionSource();
+        var thread = new Thread(() =>
+        {
+            try { RunLoop(stoppingToken); tcs.TrySetResult(); }
+            catch (Exception ex) { _log.LogCritical(ex, "Game loop crashed"); tcs.TrySetException(ex); }
+        })
+        { IsBackground = true, Name = "game-loop", Priority = ThreadPriority.AboveNormal };
+        thread.Start();
+        return tcs.Task;
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        try { _data.WriteAutosave(Session.ToJson("autosave")); } catch (Exception ex) { _log.LogWarning(ex, "final autosave failed"); }
+    }
+
+    // ------------------------------------------------------------------ loop
+
+    /// <summary>Queue work for the loop thread. Thread-safe.</summary>
+    public void Post(Action action)
+    {
+        _actions.Enqueue(action);
+        _wake.Set();
+    }
+
+    private void RunLoop(CancellationToken ct)
+    {
+        long period = Stopwatch.Frequency / SessionOptions.TickRate;
+        long next = Stopwatch.GetTimestamp();
+        while (!ct.IsCancellationRequested)
+        {
+            DrainActions();
+            int ticks = 0;
+            long now = Stopwatch.GetTimestamp();
+            while (now >= next && ticks < 6)
+            {
+                TickOnce();
+                next += period;
+                ticks++;
+            }
+            if (now - next > period * 30) next = now; // far behind (debugger, sleep): don't spiral
+            Publish(ticks > 0);
+            long waitMs = Math.Max(0, (next - Stopwatch.GetTimestamp()) * 1000 / Stopwatch.Frequency);
+            if (waitMs > 0) _wake.WaitOne((int)Math.Min(waitMs, 20));
+        }
+    }
+
+    /// <summary>Synchronous drive for tests: run queued actions, then <paramref name="ticks"/> fixed steps, then publish.</summary>
+    public void Step(int ticks = 1)
+    {
+        DrainActions();
+        for (int i = 0; i < ticks; i++)
+        {
+            TickOnce();
+            if (i % 6 == 5) { DrainActions(); Publish(true, force: true); }
+        }
+        DrainActions();
+        Publish(ticks > 0, force: true);
+    }
+
+    private void DrainActions()
+    {
+        while (_actions.TryDequeue(out var a))
+        {
+            try { a(); }
+            catch (Exception ex) { _log.LogError(ex, "Action failed"); }
+        }
+    }
+
+    private void TickOnce()
+    {
+        try { Session.Tick(); }
+        catch (Exception ex) { _log.LogError(ex, "Session tick failed"); }
+        CollectFeedback();
+    }
+
+    private long NowMs => _clock.ElapsedMilliseconds;
+
+    private void Publish(bool ticked, bool force = false)
+    {
+        long now = NowMs;
+        foreach (var e in Session.DrainEvents()) HandleEvent(e);
+        if (Session.Settings.RoomCode != _lastRoom)
+        {
+            _lastRoom = Session.Settings.RoomCode;
+            var room = _lastRoom;
+            Raise(() => RoomCodeChanged?.Invoke(room));
+        }
+
+        if (Session.Revision != _lastRevisionPublished)
+        {
+            _lastRevisionPublished = Session.Revision;
+            _displayDirty = _phonesDirty = _autosaveDirty = true;
+        }
+        if (_displayDirty && (force || now - _lastDisplayPushMs >= 50))
+        {
+            _displayDirty = false;
+            _lastDisplayPushMs = now;
+            if (_displays.Count > 0) BroadcastDisplays(new { t = "session", view = Session.GetView() });
+        }
+        if (_phonesDirty && (force || now - _lastPhonePushMs >= 100))
+        {
+            _phonesDirty = false;
+            _lastPhonePushMs = now;
+            PushPhoneStates();
+        }
+        if (_autosaveDirty && (force || now - _lastAutosaveMs >= 1000 || Session.Phase != _lastAutosavePhase))
+        {
+            _autosaveDirty = false;
+            _lastAutosaveMs = now;
+            _lastAutosavePhase = Session.Phase;
+            Autosave();
+        }
+        if (ticked && _displays.Count > 0 && (force || now - _lastFrameMs >= 15) && Session.CurrentFrame() is { } f)
+        {
+            _lastFrameMs = now;
+            BroadcastDisplays(new { t = "frame", game = f.MinigameId, tick = f.Tick, practice = f.Practice, data = f.Data });
+        }
+        FlushFeedback(now, force);
+    }
+
+    private void Autosave()
+    {
+        string json;
+        try { json = Session.ToJson("autosave"); }
+        catch (Exception ex) { _log.LogError(ex, "autosave serialize failed"); return; }
+        if (Interlocked.Exchange(ref _autosaveRunning, 1) == 1) { _autosaveDirty = true; return; }
+        Task.Run(() =>
+        {
+            try { _data.WriteAutosave(json); }
+            catch (Exception ex) { _log.LogWarning(ex, "autosave write failed"); }
+            finally { Volatile.Write(ref _autosaveRunning, 0); }
+        });
+    }
+
+    // ------------------------------------------------------------------ events → displays / phones
+
+    private void HandleEvent(SessionEvent e)
+    {
+        JsonElement data = e.Data is null ? default : JsonSerializer.SerializeToElement(e.Data, CoreJson.Options);
+        if (_displays.Count > 0) BroadcastDisplays(new { t = "event", name = e.Name, data = e.Data });
+        try { HandleEventForPhones(e.Name, data); }
+        catch (Exception ex) { _log.LogError(ex, "event {Name} handling failed", e.Name); }
+
+        switch (e.Name)
+        {
+            case "gameFinished":
+                try { _data.WriteHistory(Session.BuildHistory()); }
+                catch (Exception ex) { _log.LogError(ex, "history write failed"); }
+                break;
+            case "settingsChanged":
+                try { _data.SaveSettings(Session.Settings); }
+                catch (Exception ex) { _log.LogError(ex, "settings write failed"); }
+                break;
+            case "newGame":
+                Raise(() => GameReset?.Invoke());
+                break;
+        }
+    }
+
+    private static int? IntProp(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
+
+    private static string? StrProp(JsonElement el, string name) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private void HandleEventForPhones(string name, JsonElement data)
+    {
+        switch (name)
+        {
+            case "phase" when StrProp(data, "phase") == "playing":
+                foreach (var id in Session.State.Participants) QueueHaptic(id, ServerHaptics.Go, 1f);
+                break;
+            case "roundResults":
+                if (data.TryGetProperty("placements", out var pl))
+                    foreach (var p in pl.EnumerateArray())
+                        if (p.GetProperty("place").GetInt32() == 1) QueueHaptic(p.GetProperty("playerId").GetInt32(), ServerHaptics.Win, 1f);
+                break;
+            case "ready":
+                if (IntProp(data, "playerId") is { } rid) QueueHaptic(rid, ServerHaptics.Tap, 0.5f);
+                break;
+            case "weTurn":
+                if (IntProp(data, "playerId") is { } tid) QueueHaptic(tid, ServerHaptics.YourTurn, 1f);
+                break;
+            case "steal":
+                if (IntProp(data, "fromPlayerId") is { } from) QueueHaptic(from, ServerHaptics.Stolen, 1f);
+                break;
+            case "photoRequest":
+                BroadcastPhones(new { t = "photoReq", giftId = StrProp(data, "giftId"), forPlayerId = IntProp(data, "forPlayerId"),
+                    retake = data.TryGetProperty("retake", out var rt) && rt.ValueKind == JsonValueKind.True });
+                break;
+            case "settingsChanged":
+                BroadcastPhones(new { t = "toast", key = "toast.settingsChanged", args = new { } });
+                break;
+        }
+    }
+}

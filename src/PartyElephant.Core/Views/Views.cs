@@ -1,0 +1,131 @@
+using PartyElephant.Core.Contracts;
+
+namespace PartyElephant.Core;
+
+// Read-only view DTOs sent to the Godot display (and, trimmed, to phones). Plain records,
+// System.Text.Json camelCase via CoreJson.Options. Never contain playerKeys.
+
+/// <summary>PROTOCOL §2.2 PlayerView, plus extras the TV uses.</summary>
+public sealed record PlayerView(
+    int Id,
+    string Name,
+    string AvatarId,
+    int Points,
+    /// <summary>1-based position in the current ranking (unique; 0 in the lobby).</summary>
+    int Rank,
+    bool Connected,
+    bool Ready,
+    /// <summary>Quit (or kicked). Stays in the ranking.</summary>
+    bool Left,
+    /// <summary>Waits for the next minigame.</summary>
+    bool Late,
+    bool IsProvider,
+    bool IsBot,
+    bool Hidden,
+    bool Kicked,
+    /// <summary>Takes part in the current minigame (practice/countdown/playing/results).</summary>
+    bool Playing,
+    long SquaredPoints,
+    long JoinSeq,
+    /// <summary>Points for each round index; null where the player did not take part.</summary>
+    int?[] RoundPoints,
+    string Lang,
+    /// <summary>Phone preference: vibration on/off.</summary>
+    bool Vibration);
+
+public sealed record PauseInfo(PauseReason Reason, int? PlayerId = null);
+
+public sealed record RoundResultView(int Round, string MinigameId, IReadOnlyList<RoundPlacement> Placements);
+
+public sealed record GiftView(
+    string GiftId,
+    /// <summary>1-based unwrap order.</summary>
+    int Number,
+    int? OwnerId,
+    int UnwrappedBy,
+    int StealCount,
+    /// <summary>Cannot be stolen any more (steal limit reached for this gift / its owner).</summary>
+    bool Locked,
+    /// <summary>Changes when the photo is retaken; append ?v= to photo URLs to bypass caches.</summary>
+    int PhotoVersion,
+    IReadOnlyList<int> OwnerHistory);
+
+public sealed record WhiteElephantView(
+    IReadOnlyList<int> Order,
+    IReadOnlyList<int> Queue,
+    int? CurrentPlayerId,
+    WeTurnState Turn,
+    /// <summary>Gift the current player may not take back in this chain (just taken from them).</summary>
+    string? ForbiddenGiftId,
+    /// <summary>Gift ids the current player may steal right now.</summary>
+    IReadOnlyList<string> Stealable,
+    bool CanUnwrap,
+    IReadOnlyList<GiftView> Gifts,
+    int StealLimit,
+    StealLimitScope StealLimitScope,
+    IReadOnlyDictionary<int, int> TimesRobbed,
+    string? RetakeGiftId,
+    /// <summary>Gifts still wrapped (players in the exchange without a gift).</summary>
+    int Wrapped,
+    IReadOnlyList<WeLogEntry> Log);
+
+public sealed record SessionView(
+    /// <summary>Increments on every state change.</summary>
+    long Version,
+    string GameId,
+    Phase Phase,
+    bool Paused,
+    IReadOnlyList<PauseInfo> PauseReasons,
+    /// <summary>Seconds left in the 3-s resume countdown (null when not counting down).</summary>
+    double? ResumeIn,
+    /// <summary>1-based current (or last finished) round; 0 before the first.</summary>
+    int Round,
+    int Rounds,
+    int RoundsPlayed,
+    IReadOnlyList<string> MinigameOrder,
+    MinigameInfo? Minigame,
+    /// <summary>i18n key of the current minigame's rules text: "mg.{id}.rules".</summary>
+    string? RulesKey,
+    /// <summary>Seconds left in a timed phase (countdown, round results).</summary>
+    double? PhaseEndsIn,
+    /// <summary>This round is the last one (rounds reached or time limit with "finish").</summary>
+    bool LastRound,
+    double PlaySeconds,
+    double? TimeLeftSeconds,
+    IReadOnlyList<PlayerView> Players,
+    RoundResultView? LastResults,
+    WhiteElephantView? WhiteElephant,
+    GameSettings Settings,
+    IReadOnlyList<string> TakenAvatars,
+    bool EndedByTimeLimit);
+
+public sealed record HistoryPlayer(
+    int Id, string Name, string AvatarId, int Rank, int Points, long SquaredPoints,
+    bool Left, bool Kicked, bool IsBot, DateTimeOffset JoinedAt, int?[] RoundPoints);
+
+public sealed record HistoryGift(
+    string GiftId, string PhotoId, int Number, int? FinalOwnerId, int UnwrappedBy, int StealCount,
+    IReadOnlyList<int> OwnerHistory);
+
+/// <summary>One finished game (history\&lt;gameId&gt;.json).</summary>
+public sealed record HistoryRecord(
+    string GameId,
+    DateTimeOffset StartedAt,
+    DateTimeOffset FinishedAt,
+    GameSettings Settings,
+    IReadOnlyList<string> MinigameOrder,
+    IReadOnlyList<HistoryPlayer> Ranking,
+    IReadOnlyList<RoundRecord> Rounds,
+    IReadOnlyList<SettingsChange> SettingsChanges,
+    IReadOnlyList<HistoryGift> Gifts,
+    IReadOnlyList<WeLogEntry> WhiteElephantLog,
+    bool EndedByTimeLimit);
+
+/// <summary>Short listing entry for the history browser.</summary>
+public sealed record HistorySummary(string GameId, DateTimeOffset FinishedAt, int Players, int Rounds, string? Winner);
+
+/// <summary>Short listing entry for saves.</summary>
+public sealed record SaveSummary(string Name, DateTimeOffset SavedAt, Phase Phase, int Players, int Round, int Rounds);
+
+/// <summary>Something that happened, for the display `event` message (PROTOCOL §3).</summary>
+public sealed record SessionEvent(string Name, object? Data = null);

@@ -1,0 +1,30 @@
+using PartyElephant.Core.Contracts;
+
+namespace PartyElephant.Core;
+
+/// <summary>Tunables and dependencies of a <see cref="Session"/> (tests shorten timings and inject minigames).</summary>
+public sealed record SessionOptions
+{
+    public const int TickRate = 60;
+
+    public int MaxPlayers { get; init; } = 36;
+    public double CountdownSeconds { get; init; } = 3;
+    public double ResumeSeconds { get; init; } = 3;
+    /// <summary>Round results auto-advance after this long (the host can skip with `next`).</summary>
+    public double RoundResultsSeconds { get; init; } = 10;
+    /// <summary>Bots toggle Ready after this long in practice.</summary>
+    public double BotReadySeconds { get; init; } = 2;
+    /// <summary>Podium advances only on the host's `next` when null; otherwise after this many seconds.</summary>
+    public double? PodiumSeconds { get; init; }
+
+    /// <summary>Creates minigame instances by id. Default: MinigameRegistry.Create.</summary>
+    public Func<string, IMinigame> MinigameFactory { get; init; } = MinigameRegistry.Create;
+    /// <summary>Valid minigame ids for settings. Default: registered ids, or the builtin ids if none registered.</summary>
+    public Func<IReadOnlyCollection<string>> KnownMinigames { get; init; } =
+        () => MinigameRegistry.Ids.Count > 0 ? MinigameRegistry.Ids : MinigameRegistry.Builtin;
+    /// <summary>Minigame metadata by id (for views). Default: create an instance and read Info.</summary>
+    public Func<string, MinigameInfo?>? InfoLookup { get; init; }
+    public Func<DateTimeOffset> Clock { get; init; } = () => DateTimeOffset.Now;
+
+    public static int Ticks(double seconds) => (int)Math.Round(seconds * TickRate);
+}

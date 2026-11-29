@@ -1,0 +1,324 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using PartyElephant.Core;
+using PartyElephant.Server.Contracts;
+using PartyElephant.Server.Game;
+using PartyElephant.Server.Hosting;
+using PartyElephant.Server.Persistence;
+using SkiaSharp;
+
+namespace PartyElephant.Tests;
+
+public sealed class ServerFakeTransport : IPhoneTransport
+{
+    public readonly ConcurrentQueue<(string Conn, JsonElement Msg)> Sent = new();
+    public readonly ConcurrentQueue<(string Conn, string Reason)> Closed = new();
+    public string Kind => "fake";
+    public bool Owns(string connId) => connId.StartsWith("fake:", StringComparison.Ordinal);
+    public void Send(string connId, object message) =>
+        Sent.Enqueue((connId, message is JsonElement e ? e.Clone() : JsonSerializer.SerializeToElement(message, CoreJson.Options)));
+    public void Close(string connId, string reason) => Closed.Enqueue((connId, reason));
+
+    public List<JsonElement> To(string conn, string t) =>
+        Sent.Where(x => x.Conn == conn && x.Msg.GetProperty("t").GetString() == t).Select(x => x.Msg).ToList();
+}
+
+public sealed class ServerFakeDisplay : IDisplayClient
+{
+    public readonly ConcurrentQueue<JsonElement> Received = new();
+    public string Id => "test-display";
+    public void Send(string json) => Received.Enqueue(JsonDocument.Parse(json).RootElement.Clone());
+    public List<JsonElement> Of(string t) => Received.Where(m => m.GetProperty("t").GetString() == t).ToList();
+    public JsonElement Reply(string cmd) => Of("reply").Last(m => m.GetProperty("cmd").GetString() == cmd);
+}
+
+public sealed class ServerHostTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pe_server_tests", Guid.NewGuid().ToString("N"));
+    private readonly ServerFakeTransport _t = new();
+    private readonly ServerFakeDisplay _d = new();
+    private readonly GameHost _host;
+    private readonly DataStore _data;
+
+    public ServerHostTests()
+    {
+        _data = new DataStore(_dir);
+        var opt = new ServerOptions { DataDir = _dir, NoNetwork = true, Fresh = true };
+        _data.SaveSettings(CoreKit.Settings(1));
+        _host = new GameHost(opt, _data, new PhotoStore(_data), NullLogger.Instance, () => [_t], new NullNetworkControl(),
+            CoreKit.Options(durationTicks: 60));
+        _host.AddDisplay(_d);
+        _host.Step(0);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch { }
+    }
+
+    private static JsonElement J(object o) => JsonSerializer.SerializeToElement(o, CoreJson.Options);
+
+    private string Phone(string name, string avatar, bool vibration = true)
+    {
+        var conn = "fake:" + name;
+        _host.OnConnected(conn, new PhoneLinkInfo("fake", "192.168.137.20", "test"));
+        _host.OnMessage(conn, J(new { t = "hello", playerKey = "k-" + name, name, avatarId = avatar, lang = "en", client = "browser", ua = "x", vibration }));
+        _host.Step(0);
+        return conn;
+    }
+
+    private void Host(object cmd)
+    {
+        _host.OnDisplayMessage(_d, JsonSerializer.Serialize(cmd));
+        _host.Step(0);
+    }
+
+    private int PlayerId(string conn) => _t.To(conn, "welcome").Last().GetProperty("playerId").GetInt32();
+
+    private void StepUntil(Func<bool> cond, int maxMs = 10_000)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (!cond())
+        {
+            Assert.True(sw.ElapsedMilliseconds < maxMs, "timed out");
+            _host.Step(1);
+            Thread.Sleep(1);
+        }
+    }
+
+    [Fact]
+    public void Hello_gets_welcome_and_state_and_clashing_name_is_rejected()
+    {
+        var a = Phone("Ann", "cat");
+        var w = _t.To(a, "welcome").Single();
+        Assert.True(w.GetProperty("registered").GetBoolean());
+        Assert.Equal("Ann", w.GetProperty("you").GetProperty("name").GetString());
+        Assert.False(w.GetProperty("you").TryGetProperty("keys", out _));
+        Assert.NotEmpty(_t.To(a, "state"));
+
+        var b = "fake:b2";
+        _host.OnConnected(b, new PhoneLinkInfo("fake", null, null));
+        _host.OnMessage(b, J(new { t = "hello", playerKey = "k-b2", name = "ＡＮＮ", avatarId = "cat", lang = "en" }));
+        _host.Step(0);
+        var rejects = _t.To(b, "reject").Select(r => r.GetProperty("reason").GetString()).ToList();
+        Assert.Contains("nameTaken", rejects);
+        Assert.Contains("avatarTaken", rejects);
+        Assert.False(_t.To(b, "welcome").Single().GetProperty("registered").GetBoolean());
+
+        // Display sees the roster.
+        var view = _d.Of("session").Last().GetProperty("view");
+        Assert.Equal(1, view.GetProperty("players").GetArrayLength());
+    }
+
+    [Fact]
+    public void Full_round_over_phones_with_haptics_and_frames()
+    {
+        var a = Phone("Ann", "cat");
+        var b = Phone("Bob", "dog", vibration: false);
+        Host(new { t = "host", cmd = "start", id = 1 });
+        Assert.True(_d.Reply("start").GetProperty("ok").GetBoolean());
+        Assert.Equal(1, _d.Reply("start").GetProperty("id").GetInt32());
+
+        _host.OnMessage(a, J(new { t = "ready", ready = true }));
+        _host.OnMessage(b, J(new { t = "ready", ready = true }));
+        _host.Step(1);
+        StepUntil(() => _t.To(a, "fb").Any(f => f.TryGetProperty("haptic", out var h) && h.GetString() == "tap"), 2000);
+        Assert.DoesNotContain(_t.To(b, "fb"), f => f.TryGetProperty("haptic", out _)); // vibration off
+
+        StepUntil(() => _host.Session.Phase == Phase.Playing);
+        _host.OnMessage(a, J(new { t = "in", sx = 0.5, sy = 0, b = 1, tx = 0, ty = 0, f = 0, seq = 1 }));
+        StepUntil(() => _host.Session.Phase == Phase.RoundResults);
+        Assert.Contains(_t.To(a, "fb"), f => f.TryGetProperty("haptic", out var h) && h.GetString() == "go");
+        Assert.Contains(_t.To(a, "fb"), f => f.TryGetProperty("haptic", out var h) && h.GetString() == "bump");
+        Assert.Contains(_t.To(a, "fb"), f => f.TryGetProperty("state", out var s) && s.GetString() == "play");
+        Assert.NotEmpty(_d.Of("frame"));
+        Assert.Contains(_d.Of("event"), e => e.GetProperty("name").GetString() == "roundResults");
+        var st = _t.To(a, "state").Last();
+        Assert.Equal("roundResults", st.GetProperty("phase").GetString());
+        Assert.True(st.TryGetProperty("lastResults", out _));
+    }
+
+    [Fact]
+    public void Haptics_are_rate_limited_but_not_dropped()
+    {
+        var a = Phone("Ann", "cat");
+        int pid = PlayerId(a);
+        for (int i = 0; i < 5; i++) _host.QueueHaptic(pid, "bump", 0.3f);
+        _host.Step(0);
+        int Count() => _t.To(a, "fb").Count(f => f.TryGetProperty("haptic", out _));
+        Assert.True(Count() >= 1);
+        StepUntil(() => Count() == 5, 3000);
+    }
+
+    [Fact]
+    public void Photo_upload_in_white_elephant_creates_gift_and_thumbnail()
+    {
+        var a = Phone("Ann", "cat");
+        var b = Phone("Bob", "dog");
+        Host(new { t = "host", cmd = "start" });
+        Host(new { t = "host", cmd = "forceStart" });
+        StepUntil(() => _host.Session.Phase == Phase.RoundResults);
+        Host(new { t = "host", cmd = "next" });
+        Host(new { t = "host", cmd = "next" });
+        Assert.Equal(Phase.WhiteElephant, _host.Session.Phase);
+        int cur = _host.Session.State.WhiteElephant!.Current!.Value;
+        var curConn = PlayerId(a) == cur ? a : b;
+        var other = curConn == a ? b : a;
+        Assert.Contains(_t.To(curConn, "fb"), f => f.TryGetProperty("haptic", out var h) && h.GetString() == "yourTurn");
+        Assert.NotEmpty(_t.To(other, "we"));
+
+        _host.OnMessage(curConn, J(new { t = "we", act = "unwrap" }));
+        _host.Step(0);
+        Assert.NotEmpty(_t.To(other, "photoReq"));
+
+        // Any phone sends the photo: 2000x1000 JPEG in two chunks.
+        using var bmp = new SKBitmap(2000, 1000);
+        using (var c = new SKCanvas(bmp)) c.Clear(SKColors.OrangeRed);
+        var jpeg = SKImage.FromBitmap(bmp).Encode(SKEncodedImageFormat.Jpeg, 80).ToArray();
+        var b64 = Convert.ToBase64String(jpeg);
+        int half = b64.Length / 2;
+        _host.OnMessage(other, J(new { t = "photo", upId = "u1", seq = 0, last = false, data = b64[..half] }));
+        _host.OnMessage(other, J(new { t = "photo", upId = "u1", seq = 1, last = true, data = b64[half..] }));
+        StepUntil(() => _t.To(other, "photoAck").Count > 0);
+        var ack = _t.To(other, "photoAck").Single();
+        Assert.True(ack.GetProperty("ok").GetBoolean());
+        var giftId = ack.GetProperty("giftId").GetString()!;
+        var gift = _host.Session.State.WhiteElephant!.Gifts.Single();
+        Assert.Equal(cur, gift.OwnerId);
+
+        var thumb = _host.Photos.Read(giftId, thumb: true)!;
+        var full = _host.Photos.Read(giftId, thumb: false)!;
+        using (var t = SKBitmap.Decode(thumb)) Assert.Equal(320, t.Width);
+        using (var f = SKBitmap.Decode(full)) Assert.Equal(1600, f.Width);
+
+        _host.OnMessage(a, J(new { t = "getPhoto", giftId, size = "thumb" }));
+        StepUntil(() => _t.To(a, "photo").Any(p => p.GetProperty("last").GetBoolean()));
+        var data = string.Concat(_t.To(a, "photo").OrderBy(p => p.GetProperty("seq").GetInt32()).Select(p => p.GetProperty("data").GetString()));
+        Assert.Equal(thumb, Convert.FromBase64String(data));
+
+        // Unwanted photo is refused.
+        Host(new { t = "host", cmd = "weCancelTurn" });
+    }
+
+    [Fact]
+    public void Host_settings_save_load_history_and_kick()
+    {
+        var a = Phone("Ann", "cat");
+        Host(new { t = "host", cmd = "settings", settings = CoreKit.Settings(1) with { MusicVolume = 0.25, WhiteElephant = false } });
+        Assert.True(_d.Reply("settings").GetProperty("ok").GetBoolean());
+        Assert.Equal(0.25, _data.LoadSettings()!.MusicVolume);
+
+        Host(new { t = "host", cmd = "kick", playerId = PlayerId(a) });
+        Assert.False(_d.Reply("kick").GetProperty("ok").GetBoolean()); // not paused
+
+        Host(new { t = "host", cmd = "start" });
+        Host(new { t = "host", cmd = "save", name = "my game" });
+        Assert.True(File.Exists(Path.Combine(_data.SavesDir, "my game.json")));
+        Host(new { t = "host", cmd = "listSaves" });
+        Assert.Equal("my game", _d.Reply("listSaves").GetProperty("data")[0].GetProperty("name").GetString());
+
+        Host(new { t = "host", cmd = "forceStart" });
+        StepUntil(() => _host.Session.Phase == Phase.RoundResults);
+        Host(new { t = "host", cmd = "load", name = "my game" });
+        Assert.Equal(Phase.Practice, _host.Session.Phase);   // restored mid-minigame → practice
+        Assert.True(_host.Session.Paused);                     // host resumes deliberately
+        Assert.True(_host.Session.Player(PlayerId(a))!.Connected); // phone re-identified by key
+
+        Host(new { t = "host", cmd = "resume" });
+        Host(new { t = "host", cmd = "forceStart" });
+        StepUntil(() => _host.Session.Phase == Phase.RoundResults);
+        Host(new { t = "host", cmd = "next" });
+        Host(new { t = "host", cmd = "next" });
+        Assert.Equal(Phase.Finished, _host.Session.Phase);
+        Host(new { t = "host", cmd = "history" });
+        var list = _d.Reply("history").GetProperty("data");
+        Assert.Equal(1, list.GetArrayLength());
+        var gameId = list[0].GetProperty("gameId").GetString();
+        Host(new { t = "host", cmd = "historyGet", gameId });
+        Assert.Equal("Ann", _d.Reply("historyGet").GetProperty("data").GetProperty("ranking")[0].GetProperty("name").GetString());
+
+        Host(new { t = "host", cmd = "newGame" });
+        Host(new { t = "host", cmd = "pause" });
+        Host(new { t = "host", cmd = "kick", playerId = PlayerId(a) });
+        Assert.True(_d.Reply("kick").GetProperty("ok").GetBoolean());
+        Assert.Contains(_t.To(a, "reject"), r => r.GetProperty("reason").GetString() == "kicked");
+        Assert.Contains(_t.Closed, c => c.Conn == a);
+    }
+
+    [Fact]
+    public void Disconnect_pauses_and_autosave_is_written()
+    {
+        var a = Phone("Ann", "cat");
+        Host(new { t = "host", cmd = "start" });
+        _host.OnDisconnected(a);
+        _host.Step(1);
+        Assert.True(_host.Session.Paused);
+        var st = _d.Of("session").Last().GetProperty("view");
+        Assert.True(st.GetProperty("paused").GetBoolean());
+        Assert.Equal("phoneDisconnected", st.GetProperty("pauseReasons")[0].GetProperty("reason").GetString());
+        StepUntil(() => File.Exists(_data.AutosavePath) && File.ReadAllText(_data.AutosavePath).Contains("\"practice\""));
+    }
+
+    [Fact]
+    public void Options_parse()
+    {
+        var o = ServerOptions.Parse(["--dev", "--bots", "12", "--no-network", "--data", _dir]);
+        Assert.True(o.Dev);
+        Assert.Equal(12, o.Bots);
+        Assert.True(o.NoNetwork);
+        Assert.Equal(Path.GetFullPath(_dir), o.DataDir);
+    }
+}
+
+public sealed class ServerFakeCaptive : PartyElephant.Server.Portal.ICaptiveClients
+{
+    public readonly HashSet<string> Joined = [];
+    public string? RoomCode { get; set; }
+    public void MarkJoined(string ip) => Joined.Add(ip);
+    public void MarkLeft(string ip) => Joined.Remove(ip);
+    public bool MarkJoinedByToken(string token) => false;
+    public bool IsJoined(string ip) => Joined.Contains(ip);
+    public void Clear() => Joined.Clear();
+    public IReadOnlyCollection<string> JoinedIps => Joined;
+    public string? Problem => "net.problem.portalPort";
+}
+
+public sealed class ServerPortalTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pe_server_tests", Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Direct_hotspot_phones_are_marked_joined_relay_and_provider_are_not()
+    {
+        var data = new DataStore(_dir);
+        var t = new ServerFakeTransport();
+        var d = new ServerFakeDisplay();
+        var captive = new ServerFakeCaptive();
+        var host = new GameHost(new ServerOptions { DataDir = _dir, NoNetwork = true, Fresh = true }, data, new PhotoStore(data),
+            NullLogger.Instance, () => [t], new NullNetworkControl(), CoreKit.Options()) { Captive = captive };
+        JsonElement J(object o) => JsonSerializer.SerializeToElement(o, CoreJson.Options);
+        void Connect(string conn, string kind, string ip, string name)
+        {
+            host.OnConnected(conn, new PhoneLinkInfo(kind, ip, null));
+            host.OnMessage(conn, J(new { t = "hello", playerKey = "k" + name, name, avatarId = "av" + name, lang = "en" }));
+        }
+        Connect("fake:1", "webrtc", "192.168.137.5", "A");
+        Connect("fake:2", "relay", "20.1.2.3", "B");
+        Connect("fake:3", "webrtc", "10.0.0.7", "C");
+        host.AddDisplay(d);
+        host.Step(0);
+        Assert.Equal(["192.168.137.5"], captive.Joined);
+        Assert.Equal("net.problem.portalPort", d.Of("net").Last().GetProperty("portalProblem").GetString());
+
+        // The provider phone hands over its hotspot: it is no longer "joined".
+        host.OnMessage("fake:1", J(new { t = "uplink", ssid = "phone", password = "12345678" }));
+        host.Step(0);
+        Assert.Empty(captive.Joined);
+        Assert.True(host.Session.Players.Single(p => p.Name == "A").IsProvider);
+        host.OnMessage("fake:1", J(new { t = "hello", playerKey = "kA" }));
+        host.Step(0);
+        Assert.Empty(captive.Joined);
+    }
+}

@@ -1,0 +1,57 @@
+# Progress — core + server
+
+Owner files: `src/PartyElephant.Core/**` except `Minigames/**`; `src/PartyElephant.Server/**` except `Transport/**`
+and `Portal/**`; `tests/PartyElephant.Tests/Core*.cs`, `Server*.cs`; `docs/PROTOCOL.md` §1–3; this file.
+
+## Done (built and tested)
+
+Core (`PartyElephant.Core`, no ASP.NET):
+- `Session` (partial: `Session.cs`, `.Players.cs`, `.Flow.cs`, `.Settings.cs`, `.WhiteElephant.cs`, `.Views.cs`):
+  phases Lobby → Practice → Countdown → Playing → RoundResults → … → Podium → WhiteElephant → Finished, 60 Hz
+  `Tick()`, bots via `IMinigame.BotInput`, pause reasons + 3-s resume countdown, time limit (abort/finish, paused
+  time excluded), settings change rules, WE rules, save/restore, history, events (`DrainEvents`).
+- `SessionState` (the save graph), `SessionSave`, `GameSettings`, `NameRules` (NFKC + trim + case fold),
+  `Scoring` (points/ranking), `MinigameOrder` (passes, no back-to-back), `CoreJson` (shared JSON options),
+  view DTOs in `Views/Views.cs` (`SessionView`, `PlayerView`, `WhiteElephantView`, `GiftView`, `HistoryRecord`, …).
+- `SessionOptions` lets tests inject minigames and short timings.
+
+Server (`PartyElephant.Server`):
+- `Game/GameHost` (BackgroundService + `IPhoneLinkSink`): dedicated loop thread, fixed 60 Hz step, action queue;
+  phone protocol (§2), display protocol (§3), haptics (one-shot, 66 ms rate limit, vibration pref), photo upload
+  assembly + `photoAck`, photo download chunks, autosave (≤1/s and on phase change), history on finish,
+  settings.json on every change, captive-portal marking (webrtc + 192.168.137.0/24, never the provider).
+- `Display/DisplayEndpoints`: `/display` WebSocket, `/photos/{giftId}.jpg?size=`, `/health` (port 47800 only).
+- `DevLink/`: `DevPhoneTransport` ("dev", `ws://localhost:47801/ws`), static `web/play` (found upward or `--web`),
+  built-in test phone `/__dev`; only with `--dev`.
+- `Persistence/`: `DataStore` (atomic writes; settings, autosave, saves, history), `PhotoStore` (SkiaSharp, MIT:
+  full ≤1600 px, thumb ≤320 px, EXIF orientation).
+- `Hosting/`: `ServerOptions` (`--dev --bots N --data <dir> --no-network --fresh --display-port --dev-port --web`),
+  `IServerModule` discovery, `PlatformWiring` (transports, dev `/api/play`, cloud room code, captive clients,
+  `SetupMaxClients = 36`), `NullNetworkControl`, file logger (`logs\server-yyyyMMdd.log`), `WsPipe`.
+- `Program.cs`: `NetworkSetupCli.TryRun` first; Kestrel on localhost:47800 (+47801 with `--dev`).
+
+Tests: 60+ Core/Server tests in `tests/PartyElephant.Tests` (all 110 tests of the project pass, incl. the minigame
+engineer's): scoring/tie-breaks, late joiners, names/avatars, settings rules, order shuffle, white elephant (per
+owner / per gift limits, no immediate steal-back, quitters skipped, retake), save/restore, 36-bot whole game with
+`CoreFakeMinigame`, the four real minigames with 12 bots, GameHost over fake transport/display (haptics, photos,
+save/load/history/kick, autosave, portal marking).
+
+Manual: ran the private build with `--dev --bots 4 --no-network` and `--dev --bots 2` (env
+`Transport__EnableCloud=false`); a PowerShell WebSocket script drove display + dev phone through practice into a real
+`trapdoor` round (frames, fb haptics `tap`/`go`). Verified that `--dev` binds only 127.0.0.1/::1 :47800/:47801 and
+leaves the network module off.
+
+## Not done / not verified
+
+- Not tested with the Godot game, the real phone page (`web/play` did not exist yet), WebRTC/relay transports or
+  real phones.
+- `perOwner` steal limit is an interpretation ("a player robbed N times keeps what they hold"); confirm with the lead.
+- Time limit "abort" discards the round in progress (not scored). RoundResults auto-advances after 10 s; the podium
+  waits for host `next`.
+- Hotspot start at launch: `GameHost` calls `StartHotspotAsync` when not `--no-network` (null object in dev).
+
+## How to resume
+
+- Build: `dotnet build src/PartyElephant.Server -o %TEMP%\pe_core`; tests: `dotnet test tests/PartyElephant.Tests`.
+- Run: `%TEMP%\pe_core\PartyElephant.Server.exe --dev --bots 12 --no-network --data %TEMP%\pe_core_data`
+  (set `Transport__EnableCloud=false` to keep the Azure link idle), open `http://localhost:47801/__dev`.

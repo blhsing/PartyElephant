@@ -1,0 +1,89 @@
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading.Channels;
+
+namespace PartyElephant.Server.Hosting;
+
+/// <summary>
+/// A text WebSocket with an unbounded ordered outbound queue (Send never blocks) and a receive loop.
+/// Used by the display endpoint and the dev phone transport.
+/// </summary>
+public sealed class WsPipe
+{
+    public const int MaxMessageBytes = 1 << 20;
+
+    private readonly WebSocket _ws;
+    private readonly Channel<string> _out = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly CancellationTokenSource _cts = new();
+    private string? _closeReason;
+
+    public WsPipe(WebSocket ws) => _ws = ws;
+
+    public bool IsOpen => _ws.State == WebSocketState.Open && !_cts.IsCancellationRequested;
+
+    public void Send(string text) => _out.Writer.TryWrite(text);
+
+    public void Close(string reason)
+    {
+        _closeReason = reason;
+        _out.Writer.TryComplete();
+    }
+
+    /// <summary>Runs until the socket closes. onMessage is called for every complete text message.</summary>
+    public async Task RunAsync(Action<string> onMessage, CancellationToken ct)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
+        var writer = WriteLoop(linked.Token);
+        var buffer = new byte[16 * 1024];
+        var ms = new MemoryStream();
+        try
+        {
+            while (_ws.State == WebSocketState.Open && !linked.IsCancellationRequested)
+            {
+                var r = await _ws.ReceiveAsync(buffer, linked.Token);
+                if (r.MessageType == WebSocketMessageType.Close) break;
+                ms.Write(buffer, 0, r.Count);
+                if (ms.Length > MaxMessageBytes) break;
+                if (!r.EndOfMessage) continue;
+                if (r.MessageType == WebSocketMessageType.Text)
+                    onMessage(Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length));
+                ms.SetLength(0);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (WebSocketException) { }
+        finally
+        {
+            _out.Writer.TryComplete();
+            _cts.Cancel();
+            try { await writer; } catch { }
+            try
+            {
+                if (_ws.State is WebSocketState.Open or WebSocketState.CloseReceived)
+                    await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, _closeReason ?? "bye", CancellationToken.None);
+            }
+            catch { }
+        }
+    }
+
+    private async Task WriteLoop(CancellationToken ct)
+    {
+        try
+        {
+            await foreach (var text in _out.Reader.ReadAllAsync(ct))
+            {
+                if (_ws.State != WebSocketState.Open) break;
+                await _ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct);
+            }
+            // Writer completed by Close(): close the socket so the receive loop ends.
+            if (_closeReason is not null && _ws.State == WebSocketState.Open)
+            {
+                await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, _closeReason, CancellationToken.None);
+                _cts.Cancel();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (WebSocketException) { }
+        catch (ObjectDisposedException) { }
+    }
+}

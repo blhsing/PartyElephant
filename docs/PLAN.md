@@ -121,6 +121,20 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   until one player is left or a wave cap is reached.
 - **Bumper Bash**: everyone rolls in a bumper ball on a platform that shrinks; knocked off means out.
 
+**Vibration**: minigames vibrate the phone wherever it adds feel, on every device that allows it:
+- Sizzle Cube: soft pulsing rumble while a face cooks, a strong "flip now" buzz when it is done, a thud on landing,
+  a long buzz when the cube flies out.
+- Glide Academy: buzz on each hit, a warning pulse when an obstacle is about to hit you, a long buzz when out.
+- Trapdoor Twirl: a tick for each of the last countdown seconds while you stand in danger, a drop buzz when out.
+- Bumper Bash: bumps scaled by collision force, a short kick on dash, a warning pulse at the edge, out buzz.
+- Everywhere: GO, your turn (white elephant), your gift stolen, win.
+
+Android browsers (Chrome, Edge, Samsung Internet, Firefox) support vibration patterns. Every iPhone browser,
+Chrome included, is WebKit underneath and has no vibration API. iOS 18+ plays a light system tick when a
+switch control is toggled; since iOS 26.5 only a real finger tap triggers it, not script. So on iPhone, on-screen
+buttons (dash, ready, steal, menu) give a tick when pressed, but game events (hits, flip cue, countdown) cannot
+vibrate and use a screen flash/edge glow and sound instead. A per-phone setting turns vibration off.
+
 Each minigame is three pieces behind one contract: a deterministic fixed-step C# simulation (Core), a Godot scene,
 and a phone control module.
 
@@ -192,6 +206,19 @@ Hotspot, captive portal, sensors, the direct channel and tethering depend on the
 - `PrtSc` is intercepted with a low-level keyboard hook and the screen is copied to the clipboard as a bitmap,
   regardless of the Windows "PrtSc opens Snipping Tool" setting.
 - Window focus loss (Alt-Tab, Win key) pauses the game.
+
+## 7a. Installer, uninstaller, repair
+
+One `PartyElephant-<version>-Setup.exe` (Inno Setup) for the host laptop:
+- **Install**: self-contained game + server (no .NET or Godot needed), a Start-menu shortcut "派對大象 Party Elephant"
+  with the branded app icon (also on the exe, the uninstaller and "Installed apps"), an optional desktop shortcut,
+  and the one-time admin network setup (probe entries, firewall rules, 36-device hotspot limit), so the game
+  never needs a UAC prompt later.
+- **Repair**: running the setup again on an installed copy offers Repair (restore every file and re-apply the
+  network setup) or Uninstall; Repair keeps settings, saves, history and photos.
+- **Uninstall**: removes the program and exactly the network changes it made, restores the user's own hotspot
+  settings, and asks whether to keep or delete settings, saves, history and gift photos (default: keep).
+- Also listed in Windows "Installed apps" with Modify (repair) and Uninstall.
 
 ## 8. Tools to install
 

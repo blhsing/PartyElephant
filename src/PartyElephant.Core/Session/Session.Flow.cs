@@ -1,0 +1,323 @@
+using PartyElephant.Core.Contracts;
+
+namespace PartyElephant.Core;
+
+public sealed partial class Session
+{
+    // ------------------------------------------------------------------ pause
+
+    /// <summary>Players whose connection/visibility can pause the game right now.</summary>
+    private IEnumerable<PlayerState> ActivePlayers()
+    {
+        var st = State;
+        if (IsRoundPhase(st.Phase))
+            return st.Players.Where(p => !p.IsBot && !p.Left && st.Participants.Contains(p.Id));
+        if (st.Phase is Phase.Podium or Phase.WhiteElephant)
+            return st.Players.Where(p => !p.IsBot && !p.Left && p.Registered);
+        return [];
+    }
+
+    public IReadOnlyList<PauseInfo> PauseReasons()
+    {
+        var st = State;
+        var list = new List<PauseInfo>();
+        if (st.Phase == Phase.Finished) return list;
+        if (st.ManualPause) list.Add(new(PauseReason.Manual));
+        if (st.Phase == Phase.Lobby) return list;
+        if (st.HostUnfocused) list.Add(new(PauseReason.HostUnfocused));
+        foreach (var p in ActivePlayers())
+        {
+            if (p.PauseWaived) continue;
+            if (!p.Connected) list.Add(new(PauseReason.PhoneDisconnected, p.Id));
+            else if (p.Hidden) list.Add(new(PauseReason.PhoneHidden, p.Id));
+        }
+        return list;
+    }
+
+    public bool Paused => PauseReasons().Count > 0;
+    /// <summary>Paused, or counting down to resume: the game clock is stopped.</summary>
+    public bool Frozen => Paused || State.ResumeTicks > 0;
+
+    public void Pause()
+    {
+        if (State.ManualPause || State.Phase == Phase.Finished) return;
+        State.ManualPause = true;
+        Touch(); // the "paused" event is emitted by the next Tick
+    }
+
+    /// <summary>
+    /// Host resume: clears the manual pause and the host-focus flag, and waives current phone problems
+    /// (a phone that is still away will not hold the game; it pauses again on its next drop).
+    /// </summary>
+    public void Resume()
+    {
+        State.ManualPause = false;
+        State.HostUnfocused = false;
+        foreach (var p in ActivePlayers()) if (!p.Connected || p.Hidden) p.PauseWaived = true;
+        Touch();
+    }
+
+    public void SetHostFocused(bool focused)
+    {
+        if (State.HostUnfocused == !focused) return;
+        State.HostUnfocused = !focused;
+        Touch();
+    }
+
+    // ------------------------------------------------------------------ flow commands
+
+    public bool Start()
+    {
+        var st = State;
+        if (st.Phase != Phase.Lobby || !st.Players.Any(p => p.Registered && !p.Left)) return false;
+        st.StartedAt = _opt.Clock();
+        st.Settings = st.Settings.Normalized(_opt.KnownMinigames());
+        st.Order.Clear();
+        st.OrderAnchor = 0;
+        MinigameOrder.Fill(st.Order, 0, st.Settings.Minigames, st.Settings.Rounds, NextRng());
+        st.PlayTicks = 0;
+        st.ManualPause = false;
+        Emit("gameStarted", new { order = st.Order.ToArray() });
+        BeginRound(0, restart: false);
+        return true;
+    }
+
+    /// <summary>Host force start: practice → countdown without waiting for Ready.</summary>
+    public bool ForceStart()
+    {
+        if (State.Phase != Phase.Practice) return false;
+        BeginCountdown();
+        return true;
+    }
+
+    /// <summary>Host "continue": skips round results, leaves the podium.</summary>
+    public bool Next()
+    {
+        switch (State.Phase)
+        {
+            case Phase.RoundResults: AfterRoundResults(); return true;
+            case Phase.Podium: AfterPodium(); return true;
+            default: return false;
+        }
+    }
+
+    // ------------------------------------------------------------------ tick
+
+    /// <summary>Advance one fixed step (1/60 s).</summary>
+    public void Tick()
+    {
+        var st = State;
+        if (st.Phase is Phase.Lobby or Phase.Finished)
+        {
+            if (_pausedLastTick && !Paused) { _pausedLastTick = false; Emit("resumed"); }
+            else if (!_pausedLastTick && Paused) { _pausedLastTick = true; Emit("paused", new { reasons = PauseReasons() }); }
+            return;
+        }
+
+        if (Paused)
+        {
+            if (st.ResumeTicks != 0) { st.ResumeTicks = 0; Touch(); }
+            if (!_pausedLastTick) { _pausedLastTick = true; Emit("paused", new { reasons = PauseReasons() }); }
+            return;
+        }
+        if (_pausedLastTick)
+        {
+            _pausedLastTick = false;
+            st.ResumeTicks = SessionOptions.Ticks(_opt.ResumeSeconds);
+            Emit("resuming", new { seconds = _opt.ResumeSeconds });
+        }
+        if (st.ResumeTicks > 0)
+        {
+            st.ResumeTicks--;
+            if (st.ResumeTicks % SessionOptions.TickRate == 0) Touch();
+            if (st.ResumeTicks == 0) Emit("resumed");
+            return;
+        }
+
+        if (IsRoundPhase(st.Phase)) st.PlayTicks++;
+        st.PhaseElapsed++;
+
+        if (TimeUp && st.Settings.TimeLimitMode == TimeLimitMode.Abort && IsMinigamePhase(st.Phase))
+        {
+            AbortRoundForTimeLimit();
+            return;
+        }
+
+        switch (st.Phase)
+        {
+            case Phase.Practice: TickPractice(); break;
+            case Phase.Countdown:
+                if (--st.PhaseTicks <= 0) BeginPlaying();
+                else if (st.PhaseTicks % SessionOptions.TickRate == 0) Touch();
+                break;
+            case Phase.Playing: TickPlaying(); break;
+            case Phase.RoundResults:
+                if (--st.PhaseTicks <= 0) AfterRoundResults();
+                break;
+            case Phase.Podium:
+                if (_opt.PodiumSeconds is not null && --st.PhaseTicks <= 0) AfterPodium();
+                break;
+        }
+    }
+
+    private void SetPhase(Phase phase, int ticks = 0)
+    {
+        State.Phase = phase;
+        State.PhaseTicks = ticks;
+        State.PhaseElapsed = 0;
+        Emit("phase", new { phase, round = State.RoundIndex + 1 });
+    }
+
+    private List<MinigamePlayer> ParticipantList()
+    {
+        var list = new List<MinigamePlayer>();
+        int slot = 0;
+        foreach (var p in State.Players.Where(p => State.Participants.Contains(p.Id)).OrderBy(p => p.JoinSeq))
+            list.Add(new MinigamePlayer(p.Id, slot++, p.Name ?? "", p.AvatarId ?? "", p.IsBot));
+        return list;
+    }
+
+    private void BeginRound(int index, bool restart)
+    {
+        var st = State;
+        st.RoundIndex = index;
+        if (index >= st.Order.Count)
+            MinigameOrder.Fill(st.Order, st.OrderAnchor, st.Settings.Minigames, Math.Max(st.Settings.Rounds, index + 1), NextRng());
+        foreach (var p in st.Players)
+        {
+            p.Ready = false;
+            if (p.Registered && !p.Left) p.Late = false;
+        }
+        st.Participants = st.Players.Where(p => p.Registered && !p.Left).OrderBy(p => p.JoinSeq).Select(p => p.Id).ToList();
+        _inputs.Clear();
+        if (st.Participants.Count == 0) { GoPodium(); return; }
+
+        st.MinigameSeed = NextRng().Next();
+        _game = CreateGame(st.Order[index]);
+        _gameIsPractice = true;
+        _gameTicks = 0;
+        _botRng = new Random(st.MinigameSeed ^ 0x2F6B1C3);
+        _game.Start(ParticipantList(), st.MinigameSeed ^ 0x1234567, practice: true);
+        SetPhase(Phase.Practice);
+        Emit("roundStarting", new { round = index + 1, minigame = st.Order[index], restart });
+    }
+
+    private IMinigame CreateGame(string id) => _opt.MinigameFactory(id);
+
+    private void TickPractice()
+    {
+        var st = State;
+        if (_game is not null) { TickGame(); }
+        if (st.PhaseElapsed >= SessionOptions.Ticks(_opt.BotReadySeconds))
+            foreach (var p in st.Players.Where(p => p.IsBot && st.Participants.Contains(p.Id))) SetReady(p.Id, true);
+        if (st.Phase == Phase.Practice && st.Participants.All(id => Player(id) is { } p && (p.Ready || p.Left)))
+            BeginCountdown();
+    }
+
+    private void BeginCountdown()
+    {
+        var st = State;
+        _game = CreateGame(st.Order[st.RoundIndex]);
+        _gameIsPractice = false;
+        _gameTicks = 0;
+        _botRng = new Random(st.MinigameSeed ^ 0x5BD1E995);
+        _game.Start(ParticipantList(), st.MinigameSeed, practice: false);
+        SetPhase(Phase.Countdown, SessionOptions.Ticks(_opt.CountdownSeconds));
+    }
+
+    private void BeginPlaying() => SetPhase(Phase.Playing);
+
+    private void TickPlaying()
+    {
+        if (_game is null) { FinishRound([]); return; }
+        TickGame();
+        if (_game.IsFinished) FinishRound(_game.Results);
+    }
+
+    private void TickGame()
+    {
+        var game = _game!;
+        _tickInputs.Clear();
+        foreach (var id in State.Participants)
+        {
+            var p = Player(id);
+            if (p is null || p.Left) _tickInputs[id] = PlayerInput.Idle;
+            else if (p.IsBot) _tickInputs[id] = game.BotInput(id, _botRng ??= new Random(id));
+            else _tickInputs[id] = _inputs.TryGetValue(id, out var inp) ? inp : PlayerInput.Idle;
+        }
+        game.Tick(_tickInputs);
+        _gameTicks++;
+    }
+
+    private void FinishRound(IReadOnlyList<Placement> placements)
+    {
+        var st = State;
+        var points = Scoring.RoundPoints(placements, st.Participants);
+        foreach (var rp in points)
+            if (Player(rp.PlayerId) is { } p) p.RoundPoints[st.RoundIndex] = rp.Points;
+        var record = new RoundRecord
+        {
+            Index = st.RoundIndex, MinigameId = st.Order[st.RoundIndex], Placements = points, FinishedAt = _opt.Clock(),
+        };
+        st.Rounds.RemoveAll(r => r.Index == st.RoundIndex);
+        st.Rounds.Add(record);
+        _game = null;
+        SetPhase(Phase.RoundResults, SessionOptions.Ticks(_opt.RoundResultsSeconds));
+        Emit("roundResults", new RoundResultView(st.RoundIndex + 1, record.MinigameId, points));
+    }
+
+    private void AbortRoundForTimeLimit()
+    {
+        var st = State;
+        _game = null;
+        st.EndedByTimeLimit = true;
+        Emit("timeLimitAbort", new { round = st.RoundIndex + 1 });
+        GoPodium();
+    }
+
+    private void AfterRoundResults()
+    {
+        if (IsLastRound)
+        {
+            if (TimeUp && State.RoundIndex + 1 < State.Settings.Rounds) State.EndedByTimeLimit = true;
+            GoPodium();
+        }
+        else BeginRound(State.RoundIndex + 1, restart: false);
+    }
+
+    private void GoPodium()
+    {
+        _game = null;
+        foreach (var p in State.Players) p.Ready = false;
+        SetPhase(Phase.Podium, _opt.PodiumSeconds is { } s ? SessionOptions.Ticks(s) : 0);
+    }
+
+    private void AfterPodium()
+    {
+        if (State.Settings.WhiteElephant) BeginWhiteElephant();
+        else FinishGame();
+    }
+
+    private void FinishGame()
+    {
+        State.FinishedAt = _opt.Clock();
+        State.ManualPause = false;
+        SetPhase(Phase.Finished);
+        Emit("gameFinished", new { State.GameId });
+    }
+
+    // ------------------------------------------------------------------ minigame output
+
+    /// <summary>Display frame of the running minigame (practice or real); null outside minigame phases.</summary>
+    public (string MinigameId, long Tick, bool Practice, object Data)? CurrentFrame()
+    {
+        if (_game is null || !IsMinigamePhase(State.Phase)) return null;
+        return (State.Order[State.RoundIndex], _gameTicks, _gameIsPractice, _game.Snapshot());
+    }
+
+    public PhoneFeedback? Feedback(int playerId)
+    {
+        if (_game is null || !State.Participants.Contains(playerId)) return null;
+        try { return _game.PhoneFeedback(playerId); } catch { return null; }
+    }
+}

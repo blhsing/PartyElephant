@@ -4,6 +4,15 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Azure runs it behind httpPlatformHandler (see web.config); the SDK must not generate an ANCM web.config. -->
+    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
   </PropertyGroup>
+
+  <!-- The phone page (web/play) is served from wwwroot of the build/publish output. -->
+  <ItemGroup>
+    <Content Include="..\..\web\play\**\*" Exclude="..\..\web\play\**\*.md;..\..\web\play\**\.*" LinkBase="wwwroot" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 
 </Project>
