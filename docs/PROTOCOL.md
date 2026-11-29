@@ -386,7 +386,7 @@ owns the texts): `mg.common.watch`, `mg.common.respawning`, `mg.sizzle.hintWait`
 `mg.sizzle.hintDone`, `mg.sizzle.hintWeak` (flick harder), `mg.sizzle.hintStrong` (flicked too hard),
 `mg.sizzle.hintTilt` (pan tilted while the cube was in the air), `mg.glide.hint`, `mg.trapdoor.hint`,
 `mg.trapdoor.hintCount`, `mg.bumper.hint`. States: sizzle `cooking|flipNow|air|lost|done|out`; glide
-`flying|hit|respawn|out|won`; trapdoor `move|countdown|respawn|out|won`; bumper `rolling|dashReady|respawn|out|won`;
+`flying|hit|respawn|out|won`; trapdoor `move|countdown|respawn|out|won`; bumper `rolling|dashReady|charging|respawn|out|won` (bumper `progress` = charge 0..1 while `charging`, otherwise dash readiness 0..1 for the cooldown ring);
 any game `spectate` for an unknown player id.
 
 ### sizzle — `SizzleFrame`
@@ -486,11 +486,20 @@ any game `spectate` for an unknown player id.
 
 ### bumper — `BumperFrame`
 ```
-{ t, r (platform radius now), tm, b: [ { id, x, y, z, vx, vz, s, d } ], ev }
+{ t, r (platform radius now), tm, b: [ { id, x, y, z, vx, vz, s, d, c } ], ev }
 ```
 - Round platform in the XZ plane centred on the origin; ball radius 0.6. `x`, `z` position, `y` height (negative
-  while falling), `vx`, `vz` velocity (for rolling rotation), `s` 0 rolling, 1 dashing, 2 falling, 3 out (hide),
-  `d` dash readiness 0..1.
+  while falling), `vx`, `vz` velocity (for rolling rotation), `s` 0 rolling, 1 dashing (heavy for 0.2–0.5 s),
+  2 falling, 3 out (hide), `d` dash readiness 0..1, `c` dash charge 0..1 while the player holds A (for the glow).
+- **Charge-up dash** (no input change: phones keep sending `b` with A set in every packet while it is held). A counts
+  as held from the first packet that has it until a packet without it arrives. Repeated packets (same `seq`) and
+  ticks with no input keep the state; 0.5 s without any new packet while holding cancels the charge (no dash).
+  Holding charges with an ease-in (`c` = (held s / 1.0 s)², full after 1 s; a one-packet tap still dashes).
+  Release dashes along the stick (or the current heading) adding 5 m/s (tap) up to 13 m/s (full); the heavy window
+  is 0.2–0.5 s and the cooldown 1.0–2.2 s, both growing with the charge. While charging, acceleration and top speed
+  drop to 40 %. No charging during the cooldown; a held A starts charging the moment the dash is ready.
+- Haptics: `dash` (strength 0.4–1.0 by charge), `tick` once on reaching full charge, `bump` scaled by impact,
+  `warning` near the rim moving outward, `out`.
 - Events: `hit` (`p` = the player knocked harder), `dash`, `fell`, `spawn`.
 
 ## Network (owner: network module)

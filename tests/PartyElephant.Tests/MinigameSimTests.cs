@@ -12,6 +12,7 @@ public class MinigameSimTests
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private const int MaxTicks = 400 * 60;
+    internal const int MaxTicksPublic = MaxTicks;
 
     public static IEnumerable<object[]> GamesAndSizes()
     {

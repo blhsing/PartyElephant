@@ -12,8 +12,9 @@ namespace PartyElephant.Core.Minigames;
 public sealed record BumperFrame(int T, float R, float Tm, BumperBall[] B, FrameEvent[] Ev);
 
 /// <param name="S">0 rolling, 1 dashing, 2 falling, 3 out (hide).</param>
-/// <param name="D">Dash readiness 0..1 (1 = ready).</param>
-public readonly record struct BumperBall(int Id, float X, float Y, float Z, float Vx, float Vz, int S, float D);
+/// <param name="D">Dash readiness 0..1 (1 = ready; cooldown 1.0–2.2 s grows with the last dash's charge).</param>
+/// <param name="C">Dash charge 0..1 while A is held (0 otherwise), for the charge glow.</param>
+public readonly record struct BumperBall(int Id, float X, float Y, float Z, float Vx, float Vz, int S, float D, float C);
 
 public sealed class BumperBash : SimBase
 {
@@ -25,9 +26,13 @@ public sealed class BumperBash : SimBase
     public const float BallRadius = 0.6f;
     public const float Accel = 11f;              // m/s² at full stick
     public const float Drag = 1.4f;              // 1/s  (top speed ≈ Accel/Drag ≈ 7.9 m/s)
-    public const float DashImpulse = 8f;         // m/s added
-    public const int DashCooldownTicks = 90;     // 1.5 s
-    public const int DashActiveTicks = 21;       // 0.35 s heavier + "dashing" state
+    // charge-up dash: hold A to charge (ease-in to full in ChargeTicks), release to dash
+    public const int ChargeTicks = 60;           // 1.0 s to full
+    public const float DashMin = 5f, DashMax = 13f;          // m/s added: tap .. full charge
+    public const float CooldownMin = 1.0f, CooldownMax = 2.2f;   // s, scales with charge
+    public const float HeavyMin = 0.2f, HeavyMax = 0.5f;     // s of heavy "dashing" mass, scales with charge
+    public const float ChargeMoveFactor = 0.4f;  // acceleration and top speed while charging
+    public const int HoldTimeoutTicks = 30;      // no new packet for 0.5 s while holding: charge is cancelled
     public const float DashMass = 2.2f;
     public const float Restitution = 0.9f;
     public const float MinBounce = 3f;           // m/s minimum separation speed when two balls meet
@@ -48,7 +53,12 @@ public sealed class BumperBash : SimBase
     private Vector2[] _pos = [], _vel = [];
     private float[] _y = [], _vy = [];
     private St[] _st = [];
-    private int[] _dashCd = [], _dashAct = [], _stateTicks = [];
+    private int[] _dashCd = [], _dashCdLen = [], _dashAct = [], _stateTicks = [];
+    // charge input: A counts as held from a packet with A until a packet without A arrives (or timeout)
+    private bool[] _held = [];
+    private int[] _seqSeen = [], _pktTick = [], _charge = [];
+    private bool[] _botHold = [];
+    private float[] _botTarget = [];
     private float _r0, _radius;
     private readonly SpatialHash _hash = new(BallRadius * 2.2f);
     private readonly List<(int A, int B)> _pairs = new();
@@ -64,6 +74,9 @@ public sealed class BumperBash : SimBase
         _pos = new Vector2[N]; _vel = new Vector2[N]; _y = new float[N]; _vy = new float[N];
         _st = new St[N]; _dashCd = new int[N]; _dashAct = new int[N]; _stateTicks = new int[N];
         _botWander = new float[N];
+        _dashCdLen = Enumerable.Repeat(1, N).ToArray();
+        _held = new bool[N]; _seqSeen = Enumerable.Repeat(int.MinValue, N).ToArray(); _pktTick = new int[N]; _charge = new int[N];
+        _botHold = new bool[N]; _botTarget = new float[N];
         _warnTick = Enumerable.Repeat(-1000, N).ToArray();
         _touching = new bool[N * N];
         _r0 = StartRadius(N);
@@ -76,6 +89,54 @@ public sealed class BumperBash : SimBase
             _botWander[i] = (float)(Rng.NextDouble() * MathF.Tau);
         }
     }
+
+    /// <summary>Charge 0..1 (ease-in: the last part of the hold adds the most).</summary>
+    public float ChargeLevel(int i) => ChargeLevel01(_charge[i]);
+
+    /// <summary>Charge 0..1 after holding A for this many ticks.</summary>
+    public static float ChargeLevel01(int heldTicks)
+    {
+        float h = Math.Min(heldTicks, ChargeTicks) / (float)ChargeTicks;
+        return h * h;
+    }
+
+    public static float DashSpeed(float charge) => DashMin + (DashMax - DashMin) * charge;
+    public static int CooldownTicks(float charge) => (int)MathF.Round((CooldownMin + (CooldownMax - CooldownMin) * charge) * Hz);
+    public static int HeavyTicks(float charge) => (int)MathF.Round((HeavyMin + (HeavyMax - HeavyMin) * charge) * Hz);
+
+    /// <summary>
+    /// A is held from the first packet that has it until a packet without it arrives. Ticks with no new packet
+    /// (same Seq repeated, or Idle because nothing is known) keep the last state; silence for
+    /// <see cref="HoldTimeoutTicks"/> while holding cancels the charge.
+    /// </summary>
+    private void UpdateHeld(int i, in PlayerInput inp)
+    {
+        bool unknown = inp.Seq == 0 && inp.Buttons == Buttons.None && inp.StickX == 0 && inp.StickY == 0;
+        if (!unknown && inp.Seq != _seqSeen[i])
+        {
+            _seqSeen[i] = inp.Seq;
+            _pktTick[i] = TickNo;
+            _held[i] = inp.Has(Buttons.A);
+        }
+        else if (_held[i] && TickNo - _pktTick[i] > HoldTimeoutTicks)
+        {
+            _held[i] = false;
+            _charge[i] = 0;   // cancelled, no dash
+        }
+    }
+
+    private void Dash(int i, Vector2 stick, float c)
+    {
+        Vector2 dir = stick.LengthSquared() > 0.04f ? Vector2.Normalize(stick)
+            : _vel[i].LengthSquared() > 0.01f ? Vector2.Normalize(_vel[i]) : Vector2.UnitX;
+        _vel[i] += dir * DashSpeed(c);
+        _dashCd[i] = _dashCdLen[i] = CooldownTicks(c);
+        _dashAct[i] = HeavyTicks(c);
+        Emit("dash", i);
+        Haptic(i, Haptics.Dash, 0.4f + 0.6f * c, buzz: false);
+    }
+
+    private float Readiness(int i) => 1f - _dashCd[i] / (float)Math.Max(1, _dashCdLen[i]);
 
     private float RadiusAt(float t)
     {
@@ -100,19 +161,30 @@ public sealed class BumperBash : SimBase
         {
             if (_dashCd[i] > 0) _dashCd[i]--;
             if (_dashAct[i] > 0) _dashAct[i]--;
-            if (!Active(i)) continue;
             var inp = inputs[i];
+            UpdateHeld(i, inp);
+            if (!Active(i)) { _charge[i] = 0; continue; }
             var stick = ClampLen(new Vector2(inp.StickX, inp.StickY), 1f);
-            _vel[i] += stick * Accel * Dt;
-            if (Pressed(i, inp, Buttons.A) && _dashCd[i] == 0)
+            bool charging = _charge[i] > 0;
+            _vel[i] += stick * Accel * (charging ? ChargeMoveFactor : 1f) * Dt;
+            if (charging)
             {
-                Vector2 dir = stick.LengthSquared() > 0.04f ? Vector2.Normalize(stick)
-                    : _vel[i].LengthSquared() > 0.01f ? Vector2.Normalize(_vel[i]) : Vector2.UnitX;
-                _vel[i] += dir * DashImpulse;
-                _dashCd[i] = DashCooldownTicks;
-                _dashAct[i] = DashActiveTicks;
-                Emit("dash", i);
-                Haptic(i, Haptics.Dash, 0.7f, buzz: false);
+                // top speed drops too: bleed off anything above the reduced top speed
+                float top = Accel / Drag * ChargeMoveFactor, sp = _vel[i].Length();
+                if (sp > top) _vel[i] *= MathF.Max(top / sp, MathF.Exp(-3f * Dt));
+            }
+            if (_held[i] && _dashCd[i] == 0)
+            {
+                if (_charge[i] < ChargeTicks)
+                {
+                    _charge[i]++;
+                    if (_charge[i] == ChargeTicks) Haptic(i, Haptics.Tick, 0.8f, buzz: false);   // fully charged
+                }
+            }
+            else if (!_held[i] && _charge[i] > 0)
+            {
+                Dash(i, stick, ChargeLevel(i));
+                _charge[i] = 0;
             }
         }
 
@@ -223,7 +295,7 @@ public sealed class BumperBash : SimBase
             if (clear > bestClear) { bestClear = clear; best = c; }
         }
         _pos[i] = best; _vel[i] = Vector2.Zero; _y[i] = 0; _vy[i] = 0;
-        _st[i] = St.Roll; _stateTicks[i] = 0; _dashCd[i] = 0;
+        _st[i] = St.Roll; _stateTicks[i] = 0; _dashCd[i] = 0; _charge[i] = 0; _held[i] = false; _botHold[i] = false;
         Emit("spawn", i);
     }
 
@@ -252,7 +324,7 @@ public sealed class BumperBash : SimBase
                 _ => 3,
             };
             balls[i] = new BumperBall(P[i].PlayerId, R2(_pos[i].X), R2(_y[i]), R2(_pos[i].Y),
-                R2(_vel[i].X), R2(_vel[i].Y), s, R2(1f - _dashCd[i] / (float)DashCooldownTicks));
+                R2(_vel[i].X), R2(_vel[i].Y), s, R2(Readiness(i)), R2(ChargeLevel(i)));
         }
         return new BumperFrame(TickNo, R2(_radius), R2(TickNo * Dt), balls, RecentEvents());
     }
@@ -264,10 +336,11 @@ public sealed class BumperBash : SimBase
         bool won = IsFinished && Results.Any(r => r.PlayerId == playerId && r.Place == 1);
         string state = won ? "won" : _st[i] switch
         {
-            St.Roll => _dashCd[i] == 0 ? "dashReady" : "rolling",
+            St.Roll => _charge[i] > 0 ? "charging" : _dashCd[i] == 0 ? "dashReady" : "rolling",
             _ => Practice ? "respawn" : "out",
         };
-        return Feedback(i, state, R2(1f - _dashCd[i] / (float)DashCooldownTicks), null,
+        // Progress: charge level 0..1 while "charging", otherwise dash readiness 0..1 (cooldown ring)
+        return Feedback(i, state, R2(_charge[i] > 0 ? ChargeLevel(i) : Readiness(i)), null,
             _st[i] == St.Roll ? "mg.bumper.hint" : Practice ? "mg.common.respawning" : "mg.common.watch");
     }
 
@@ -331,8 +404,9 @@ public sealed class BumperBash : SimBase
             dir += toCenter * 0.3f;
         }
 
-        Buttons b = Buttons.None;
-        if (tgt >= 0 && _dashCd[i] == 0)
+        bool start = false, releaseNow = false;
+        float target = 0;
+        if (tgt >= 0)
         {
             Vector2 to = _pos[tgt] - p;
             float d = to.Length();
@@ -340,18 +414,45 @@ public sealed class BumperBash : SimBase
             Vector2 op = _pos[tgt];
             bool outward = level < BotSkill.Hard || op.LengthSquared() < 1e-4f
                 || Vector2.Dot(to / MathF.Max(d, 1e-3f), Vector2.Normalize(op)) > 0.3f;
-            if (d < 2.6f && d > 0.01f && Vector2.Dot(to / d, dir.LengthSquared() > 0 ? Vector2.Normalize(dir) : to / d) > 0.75f
-                && margin > 1f + 2f * skill && outward && rng.NextDouble() < 0.05 + 0.1 * skill)
-                b = Buttons.A;
+            bool aligned = d > 0.01f && Vector2.Dot(to / d, dir.LengthSquared() > 0 ? Vector2.Normalize(dir) : to / d) > 0.75f;
+            // start charging a bit further out; better bots charge longer
+            if (_dashCd[i] == 0 && d < 3.6f && aligned && margin > 1f + 2f * skill && outward
+                && rng.NextDouble() < 0.05 + 0.1 * skill)
+            {
+                start = true;
+                target = Math.Clamp(0.15f + 0.6f * skill * (float)rng.NextDouble() + 0.2f * skill, 0, 1);
+            }
+            releaseNow = d < 1.6f || margin < 1f;   // in contact range or getting risky: let go
         }
-        // Easy bots sometimes dash off in a random direction (occasionally straight off the edge)
-        if (level == BotSkill.Easy && _dashCd[i] == 0 && rng.NextDouble() < 0.004)
+        // Easy bots sometimes tap a dash off in a random direction (occasionally straight off the edge)
+        if (level == BotSkill.Easy && _dashCd[i] == 0 && !_botHold[i] && rng.NextDouble() < 0.004)
         {
             float a = (float)(rng.NextDouble() * MathF.Tau);
-            return Stick(new Vector2(MathF.Cos(a), MathF.Sin(a)), Buttons.A);
+            return BotOut(i, new Vector2(MathF.Cos(a), MathF.Sin(a)), true, 0, false);
         }
         if (dir.LengthSquared() > 1e-4f) dir = Vector2.Normalize(dir);
-        return Stick(dir, b);
+        return BotOut(i, dir, start, target, releaseNow);
+    }
+
+    /// <summary>Hold A while charging toward <paramref name="target"/>, release when reached or told to.</summary>
+    private PlayerInput BotOut(int i, Vector2 dir, bool start, float target, bool releaseNow)
+    {
+        if (_botHold[i])
+        {
+            if (releaseNow || ChargeLevel(i) >= _botTarget[i])
+            {
+                _botHold[i] = false;
+                return Stick(dir);
+            }
+            return Stick(dir, Buttons.A);
+        }
+        if (start && _dashCd[i] == 0)
+        {
+            _botHold[i] = true;
+            _botTarget[i] = target;
+            return Stick(dir, Buttons.A);
+        }
+        return Stick(dir);
     }
 
     /// <summary>Bots at or above this skill (Hard, Expert, the best Normal bots) play tactically.</summary>
@@ -375,7 +476,7 @@ public sealed class BumperBash : SimBase
             if (j == i || !Active(j)) continue;
             Vector2 op = _pos[j];
             float d = Vector2.Distance(p, op);
-            if (op.Length() > dist + 0.3f && op.Length() > _radius - 2.5f && d < 3f && d < bestD) { bestD = d; victim = j; }
+            if (op.Length() > dist + 0.3f && op.Length() > _radius - 2.5f && d < 4.5f && d < bestD) { bestD = d; victim = j; }
             // rivals closer to the middle and closing in can shove me out: step aside
             Vector2 rel = _vel[j] - v, away = p - op;
             if (d < 3f && d > 1e-3f && op.Length() < dist && Vector2.Dot(rel, away / d) > 1f)
@@ -385,10 +486,15 @@ public sealed class BumperBash : SimBase
         }
 
         // counter-dash into a rusher: the dashing ball is heavier and wins the exchange
-        if (rusher >= 0 && _dashCd[i] == 0 && rng.NextDouble() < 0.35 * skill)
+        if (rusher >= 0 && (_dashCd[i] == 0 || _botHold[i]) && rng.NextDouble() < 0.35 * skill)
         {
             Vector2 toR = _pos[rusher] - p;
-            if (toR.LengthSquared() > 1e-4f) return Stick(Vector2.Normalize(toR), Buttons.A);
+            if (toR.LengthSquared() > 1e-4f)
+            {
+                // release a charge into it, or tap a quick dash
+                if (_botHold[i]) { _botHold[i] = false; return Stick(Vector2.Normalize(toR)); }
+                return BotOut(i, Vector2.Normalize(toR), true, 0, false);
+            }
         }
 
         Vector2 desV;
@@ -411,15 +517,21 @@ public sealed class BumperBash : SimBase
         Vector2 stick = ClampLen((desV - v) * 0.6f, 1f);
         stick += new Vector2(Gauss(rng), Gauss(rng)) * (1 - skill) * 0.4f;
 
-        Buttons b = Buttons.None;
-        if (attack && _dashCd[i] == 0 && bestD < 2.4f && v.LengthSquared() > 1f && dist < _radius - 2.5f)
+        // charge on a rival near the rim while closing in; release when lined up and close (full charge for Expert)
+        bool start = false, releaseNow = margin < safe;
+        float target = level == BotSkill.Expert ? 1f : 0.45f + 0.5f * skill * (float)rng.NextDouble();
+        if (attack)
         {
             Vector2 toV = Vector2.Normalize(_pos[victim] - p);
-            if (Vector2.Dot(toV, Vector2.Normalize(v)) > 0.85f && Vector2.Dot(toV, Vector2.Normalize(_pos[victim])) > 0.3f
-                && rng.NextDouble() < 0.1 + 0.15 * skill)
-                b = Buttons.A;
+            bool lined = Vector2.Dot(toV, Vector2.Normalize(_pos[victim])) > 0.3f;
+            if (_dashCd[i] == 0 && bestD < 4.5f && dist < _radius - 2f && lined && rng.NextDouble() < 0.1 + 0.15 * skill)
+                start = true;
+            if (_botHold[i] && bestD < 1.9f && lined) releaseNow = true;
         }
-        _ = level;
-        return Stick(stick, b);
+        else if (_botHold[i]) releaseNow = true;   // the chance went away
+        // let go only when the target charge is reached *and* we are close, unless told to release now
+        if (_botHold[i] && !releaseNow && ChargeLevel(i) >= _botTarget[i] && attack && bestD > 2.6f)
+            return Stick(stick, Buttons.A);   // keep holding at full until in range
+        return BotOut(i, stick, start, target, releaseNow);
     }
 }
