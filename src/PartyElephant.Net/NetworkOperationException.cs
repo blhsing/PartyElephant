@@ -21,6 +21,8 @@ public static class NetProblems
     /// <summary>Setup ran, but the probe entries are gone from hosts.ics (Windows ICS regenerates that file);
     /// run the setup again.</summary>
     public const string ProbeEntriesLost = "net.problem.probeEntriesLost";
+    /// <summary>Setup is from an older version (e.g. WebRTC firewall rule without the upstream link): run it again.</summary>
+    public const string SetupOutdated = "net.problem.setupOutdated";
 
     // PLAN §6 alternative A (laptop's own connection / nearby Wi-Fi)
     /// <summary>Joining the chosen Wi-Fi network failed; the previous network was restored.</summary>

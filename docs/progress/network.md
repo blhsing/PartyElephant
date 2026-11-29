@@ -53,3 +53,15 @@ See NETWORK.md §7 (verified on this laptop) and §8 (needs real phones / UAC).
 - Scratch harness (not in repo): `%TEMP%\pe_network\harness` (`unit`, `info`, `internet`, `portal --any`, `scan`, `status`, `plan-join SSID [PASS]`, `raw`,
   `setup-dry`, `plan-phone SSID PASS`, `hotspot-test`, `crash-start`/`crash-recover`, `cli <args>`).
 - Next: hands-on list in NETWORK.md §8, first the hosts.ics survival test.
+
+## Update — provider phone direct path, setup v2 (2026-11-29 evening)
+
+- WebRTC firewall rule now `remoteip=LocalSubnet` (still program + UDP range scoped); portal rule unchanged
+  (hotspot subnet). Setup record has `FirewallScopeVersion` (now 2), `WebRtcRemote`, `PortalRemote`; older installs
+  report `SetupDone=false` + `net.problem.setupOutdated`; re-running setup replaces rules by name and the block.
+- `NetworkStatus.UpstreamAddress` (CIDR) when `Source = Phone`.
+- Found: the laptop's DNS client also reads hosts.ics. The v1 setup (run elevated by someone at 19:43, with
+  `--max-clients 36`) made `www.msftconnecttest.com` etc. resolve to 192.168.137.1 on the laptop itself, which broke
+  the game's internet check and can break Windows' own NCSI. Fixed in v2: Windows NCSI and Firefox names removed
+  from the hijack list, internet check uses non-hijacked hosts and skips locally hijacked names, portal always
+  answers "online" to the laptop itself. **The installed v1 setup should be repaired (re-run setup) soon.**

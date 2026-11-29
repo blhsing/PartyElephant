@@ -169,7 +169,7 @@
     "problem": {
       "hotspotFailed": "熱點無法啟動，請檢查 Wi-Fi 是否開啟", "noUpstream": "筆電沒有可分享的網路來源", "noWifiAdapter": "找不到 Wi-Fi 網路卡",
       "offline": "筆電目前沒有網路，手機無法載入遊戲頁面", "phoneWifiFailed": "無法連上手機的個人熱點",
-      "portalPort": "連接埠 80 被其他程式占用，手機不會自動跳出加入頁面", "probeEntriesLost": "系統設定遺失，請重新執行「一次性設定」",
+      "portalPort": "連接埠 80 被其他程式占用，手機不會自動跳出加入頁面", "setupOutdated": "網路設定是舊版的：請在「已安裝的應用程式」執行修復（或重新執行安裝程式）來更新", "probeEntriesLost": "系統設定遺失，請重新執行「一次性設定」",
       "tetheringUnavailable": "這台電腦無法分享網路連線", "band5": "遊戲熱點使用 5 GHz：不支援 5 GHz 的手機無法加入", "radarChannel": "這個 5 GHz 雷達頻道讓熱點無法啟動，請改用 2.4 GHz 的網路", "dfsChannel": "這個 5 GHz 雷達頻道讓熱點無法啟動，請改用 2.4 GHz 的網路", "wifiJoinFailed": "無法連上這個 Wi-Fi 網路", "wifiWrongPassword": "Wi-Fi 密碼不正確", "wifiNotFound": "找不到這個 Wi-Fi 網路", "needsSignIn": "這個 Wi-Fi 需要先在筆電上登入才能上網", "channelChanged": "網路頻道改變，熱點正在重新啟動", "noWifi": "筆電的 Wi-Fi 沒有開啟", "upstream5GHz": "筆電連的是 5 GHz 網路，遊戲熱點也會用 5 GHz：不支援 5 GHz 的手機無法加入。可以的話請改用 2.4 GHz 的網路。", "upstream6GHz": "筆電連的是 6 GHz 網路，遊戲熱點也會用 6 GHz：多數手機無法加入。請改用 2.4 GHz 的網路。", "hotspotRestarted": "熱點已重新啟動，手機會自動重新連線", "upstreamCaptive": "上游 Wi-Fi 需要先登入才能上網", "upstreamLost": "網路來源中斷了"
     }
   },

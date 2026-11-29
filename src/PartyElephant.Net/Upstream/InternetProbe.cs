@@ -8,20 +8,29 @@ namespace PartyElephant.Net.Upstream;
 public sealed record InternetCheckResult(bool Online, bool Captive, string Detail);
 
 /// <summary>
-/// NCSI-like reachability check, run from the laptop through a chosen upstream adapter: the Windows NCSI probe
-/// (http://www.msftconnecttest.com/connecttest.txt → "Microsoft Connect Test" plus DNS dns.msftncsi.com →
-/// 131.107.255.255), falling back to Google's generate_204. A redirect or different body means the upstream
-/// itself is behind a captive portal (e.g. venue Wi-Fi needing a sign-in).
-/// The laptop resolves with its own resolver (hosts, not hosts.ics), so the game's probe hijack does not affect it.
+/// NCSI-like reachability check, run from the laptop through a chosen upstream adapter: HTTP probes to hosts the
+/// game never puts into hosts.ics (www.gstatic.com/generate_204 → 204, Windows NCSI connecttest.txt →
+/// "Microsoft Connect Test", www.google.com/generate_204), plus the NCSI DNS check dns.msftncsi.com → 131.107.255.255.
+/// A redirect or different body means the upstream itself is behind a captive portal (venue Wi-Fi sign-in).
+/// The laptop's own DNS client ALSO reads hosts.ics (verified on this laptop), so any probe whose name resolves into
+/// the hotspot subnet (an older setup's entries) is skipped rather than reported as offline.
 /// </summary>
-public sealed class InternetProbe(ILogger? log = null)
+public sealed class InternetProbe(ILogger? log = null, string hotspotAddress = "192.168.137.1")
 {
     private readonly ILogger _log = log ?? NullLogger.Instance;
+    private readonly string _hotspotPrefix = hotspotAddress[..(hotspotAddress.LastIndexOf('.') + 1)];
+
+    private static readonly (string Url, int Status, string? Body)[] Probes =
+    [
+        ("http://www.gstatic.com/generate_204", 204, null),
+        ("http://www.msftconnecttest.com/connecttest.txt", 200, "Microsoft Connect Test"),
+        ("http://www.google.com/generate_204", 204, null),
+    ];
 
     public async Task<InternetCheckResult> CheckAsync(IPAddress? bindTo, CancellationToken ct = default)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(8));
+        cts.CancelAfter(TimeSpan.FromSeconds(10));
         using var http = CreateClient(bindTo);
 
         var dnsOk = false;
@@ -32,11 +41,22 @@ public sealed class InternetProbe(ILogger? log = null)
         }
         catch (Exception ex) { _log.LogDebug(ex, "NCSI DNS check failed"); }
 
-        var r = await TryAsync(http, "http://www.msftconnecttest.com/connecttest.txt", 200, "Microsoft Connect Test", cts.Token);
-        if (r is { Online: true }) return r with { Detail = r.Detail + (dnsOk ? ", dns ok" : ", dns mismatch") };
-        var g = await TryAsync(http, "http://connectivitycheck.gstatic.com/generate_204", 204, null, cts.Token);
-        if (g is { Online: true }) return g;
-        return r ?? g ?? new InternetCheckResult(false, false, dnsOk ? "dns ok, http failed" : "no dns, no http");
+        InternetCheckResult? firstFailure = null;
+        foreach (var (url, status, body) in Probes)
+        {
+            try
+            {
+                var host = new Uri(url).Host;
+                var addrs = await Dns.GetHostAddressesAsync(host, AddressFamily.InterNetwork, cts.Token);
+                if (addrs.Any(a => a.ToString().StartsWith(_hotspotPrefix, StringComparison.Ordinal))) continue; // hijacked locally
+            }
+            catch (Exception ex) when (!cts.IsCancellationRequested) { _log.LogDebug(ex, "Resolving {Url} failed", url); continue; }
+            catch (OperationCanceledException) { break; }
+            var r = await TryAsync(http, url, status, body, cts.Token);
+            if (r is { Online: true }) return r with { Detail = r.Detail + (dnsOk ? ", dns ok" : ", dns mismatch") };
+            firstFailure ??= r;
+        }
+        return firstFailure ?? new InternetCheckResult(false, false, dnsOk ? "dns ok, http failed" : "no dns, no http");
     }
 
     private async Task<InternetCheckResult?> TryAsync(HttpClient http, string url, int expectStatus, string? expectBody, CancellationToken ct)

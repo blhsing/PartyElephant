@@ -371,6 +371,7 @@
   "net.problem.upstreamLost": "The host lost its internet connection.",
   "net.problem.upstreamCaptive": "The host's network needs a sign-in first.",
   "net.problem.offline": "The host is offline.",
+  "net.problem.setupOutdated": "The host's network setup needs to be updated (run Repair).",
   "net.problem.probeEntriesLost": "The host's network setup needs to be run again.",
   "net.problem.portalPort": "The host could not start the sign-in page (port in use).",
   "net.err.ssidEmpty": "Enter the hotspot name.",

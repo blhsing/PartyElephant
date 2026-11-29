@@ -36,10 +36,12 @@ public sealed class CaptivePortalHandler(
         NoCache(ctx.Response);
 
         var room = clients.RoomCode;
+        // The laptop itself (its DNS client also reads hosts.ics) must always see "online", never the redirect.
+        var self = !_o.AllowAnySource && remote is not null && (IPAddress.IsLoopback(remote) || remote.Equals(_hotspot));
         var joined = clients.IsJoined(ip);
-        var isProbe = CaptiveProbes.IsProbeHost(host);
+        var isProbe = CaptiveProbes.IsProbeHost(host) || CaptiveProbes.IsProbePath(path);
 
-        if (room is null || (joined && isProbe))
+        if (room is null || self || (joined && isProbe))
         {
             var ok = CaptiveProbes.SuccessFor(host, path);
             log.LogDebug("Probe {Host}{Path} from {Ip}: online ({Status})", host, path, ip, ok.StatusCode);

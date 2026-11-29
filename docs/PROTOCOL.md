@@ -485,7 +485,8 @@ any game `spectate` for an unknown player id.
 - `net` (server → display) carries `NetworkStatus` (`src/PartyElephant.Net/Contracts/INetworkControl.cs`). `problem`
   is the most important i18n key, `notices` all active ones (list in `docs/NETWORK.md` §6); `source` = `Laptop`
   (alternative A, default when the laptop is online) | `Phone` (B) | `None`; `upstreamBand` (`2.4GHz`|`5GHz`|`6GHz`)
-  and `upstreamChannel` when the upstream is Wi-Fi; `setupDone` false ⇒ offer the one-time setup (UAC).
+  and `upstreamChannel` when the upstream is Wi-Fi; `upstreamAddress` (CIDR, laptop side of the upstream link) when
+  `source = Phone`, for the provider phone's direct channel; `setupDone` false ⇒ offer the one-time setup (UAC).
 - Display → server `host{cmd:"network", op, …}` ops (dispatch in GameHost): `status`, `startHotspot`, `stopHotspot`,
   `setup`, `useAdapter{adapter, playerId?}`, `requestUplink{playerId}` (B), and for alternative A:
   - `useLaptop` — share the laptop's own connection (leaves a phone's hotspot, returns the Wi-Fi to its previous

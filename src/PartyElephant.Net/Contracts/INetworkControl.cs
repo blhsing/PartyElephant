@@ -37,7 +37,8 @@ public sealed record NetworkStatus(
     InternetSource Source = InternetSource.None,     // A = Laptop (its own Wi-Fi/Ethernet), B = Phone
     string? UpstreamBand = null,                     // "2.4GHz" | "5GHz" | "6GHz" when the upstream is Wi-Fi
     int? UpstreamChannel = null,
-    IReadOnlyList<string>? Notices = null);          // every active net.problem.* key (Problem = the most important)
+    IReadOnlyList<string>? Notices = null,           // every active net.problem.* key (Problem = the most important)
+    string? UpstreamAddress = null);                 // laptop address on the upstream link, CIDR ("192.168.43.7/24"), when Source = Phone
 
 public interface INetworkControl
 {

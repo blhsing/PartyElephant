@@ -30,11 +30,10 @@ public static class CaptiveProbes
         ("connectivitycheck.android.com", "Android (older / some OEM builds)"),
         // Apple
         ("captive.apple.com", "iOS, iPadOS, macOS"),
-        // Microsoft
-        ("www.msftconnecttest.com", "Windows 10/11 NCSI"),
-        ("www.msftncsi.com", "Windows 7/8 NCSI"),
-        // Firefox
-        ("detectportal.firefox.com", "Firefox"),
+        // NOT listed: www.msftconnecttest.com / www.msftncsi.com (Windows NCSI) and detectportal.firefox.com.
+        // The laptop's own DNS client also reads hosts.ics (verified), so hijacking them would break the laptop's
+        // own "internet available" detection and Firefox whenever the game is not answering. Cost: Windows PCs and
+        // Firefox joining the game hotspot get no sign-in popup (phones are unaffected).
         // Chinese OEMs (their builds replace the Google probe)
         ("connect.rom.miui.com", "Xiaomi / Redmi / POCO (MIUI, HyperOS)"),
         ("connectivitycheck.mi.com", "Xiaomi (reported)"),
@@ -66,6 +65,15 @@ public static class CaptiveProbes
         if (path.EndsWith("/canonical.html")) return FirefoxCanonical;
         if (path.EndsWith("/check_network_status.txt") || host == "connectivity-check.ubuntu.com") return NetworkManagerOnline;
         return NoContent204;
+    }
+
+    /// <summary>Well-known probe paths (also from hosts no longer hijacked, e.g. an older setup's Windows entries).</summary>
+    public static bool IsProbePath(string path)
+    {
+        path = path.ToLowerInvariant();
+        string[] known = ["/generate_204", "/gen_204", "/hotspot-detect.html", "/library/test/success.html", "/connecttest.txt",
+                          "/ncsi.txt", "/success.txt", "/canonical.html", "/check_network_status.txt"];
+        return known.Any(path.EndsWith);
     }
 
     public static bool IsProbeHost(string host)

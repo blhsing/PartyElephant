@@ -16,6 +16,10 @@ public sealed class SetupState
     public string? HostsIcsBlockHash { get; set; }
 
     public List<string> FirewallRules { get; set; } = [];
+    /// <summary>Setup version (NetworkSetup.CurrentSetupVersion); 1 = first version (missing in old records).</summary>
+    public int FirewallScopeVersion { get; set; } = 1;
+    public string? WebRtcRemote { get; set; }
+    public string? PortalRemote { get; set; }
 
     public bool MaxPeersApplied { get; set; }
     public bool MaxPeersHadValue { get; set; }

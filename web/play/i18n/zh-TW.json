@@ -371,6 +371,7 @@
   "net.problem.upstreamLost": "主機的網路斷線了。",
   "net.problem.upstreamCaptive": "主機的網路需要先登入才能使用。",
   "net.problem.offline": "主機目前沒有網路。",
+  "net.problem.setupOutdated": "主機的網路設定需要更新（請執行修復）。",
   "net.problem.probeEntriesLost": "主機的網路設定需要重新執行。",
   "net.problem.portalPort": "主機的登入頁面無法啟動（連接埠被占用）。",
   "net.err.ssidEmpty": "請輸入熱點名稱。",

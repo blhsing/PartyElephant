@@ -142,6 +142,18 @@ public sealed class AdapterCatalog(NetworkOptions options)
         catch { return null; }
     }
 
+    /// <summary>First IPv4 address with prefix, e.g. "192.168.43.7/24".</summary>
+    public static string? IPv4CidrOf(NetworkInterface nic)
+    {
+        try
+        {
+            var u = nic.GetIPProperties().UnicastAddresses
+                .FirstOrDefault(x => x.Address.AddressFamily == AddressFamily.InterNetwork);
+            return u is null ? null : $"{u.Address}/{u.PrefixLength}";
+        }
+        catch { return null; }
+    }
+
     public static IPAddress? IPv4AddressOf(NetworkInterface nic) =>
         IPv4Of(nic) is { } s ? IPAddress.Parse(s) : null;
 }

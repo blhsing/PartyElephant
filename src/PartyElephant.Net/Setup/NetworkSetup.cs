@@ -43,6 +43,15 @@ public static class NetworkSetup
     public const string MaxPeersValue = "WifiMaxPeers";
     public const string FirewallRulePrefix = "PartyElephant - ";
 
+    /// <summary>WebRTC rule remote scope: the subnets of all local interfaces, i.e. the game hotspot AND the upstream
+    /// link (provider phone's hotspot, USB/Bluetooth tether), so the provider phone reaches the laptop directly.
+    /// Still limited to the server exe and the UDP range. The portal rule stays on the game hotspot subnet only.</summary>
+    public const string WebRtcRemote = "LocalSubnet";
+
+    /// <summary>Setup version: 2 = WebRTC rule on LocalSubnet and no Windows/Firefox probe names in hosts.ics
+    /// (1 = first version). A lower recorded version reports SetupDone=false and net.problem.setupOutdated.</summary>
+    public const int CurrentSetupVersion = 2;
+
     public static bool IsElevated()
     {
         using var id = WindowsIdentity.GetCurrent();
@@ -56,7 +65,8 @@ public static class NetworkSetup
         if (state is null) return false;
         var block = HostsIcsFile.ExtractBlock(HostsIcsFile.ReadOrNull());
         return block is not null && block == HostsIcsFile.BuildBlock(o.HotspotAddress) &&
-               state.HostsIcsBlockHash == HostsIcsFile.BlockHash(block);
+               state.HostsIcsBlockHash == HostsIcsFile.BlockHash(block) &&
+               state.FirewallScopeVersion >= CurrentSetupVersion;   // older install: run setup again (repair)
     }
 
     // ---------------------------------------------------------------- plan
@@ -111,8 +121,8 @@ public static class NetworkSetup
         yield return
         [
             "advfirewall", "firewall", "add", "rule", $"name={p.WebRtcRuleName}", "dir=in", "action=allow",
-            "protocol=UDP", $"localport={p.UdpFirst}-{p.UdpLast}", $"remoteip={p.Subnet}", "profile=any", "edge=no", .. program,
-            "description=Party Elephant: direct WebRTC data channels from phones on the game hotspot.",
+            "protocol=UDP", $"localport={p.UdpFirst}-{p.UdpLast}", $"remoteip={WebRtcRemote}", "profile=any", "edge=no", .. program,
+            "description=Party Elephant: direct WebRTC data channels from phones on the game hotspot and from the internet-provider phone on its own hotspot or tether (LocalSubnet).",
         ];
     }
 
@@ -153,6 +163,9 @@ public static class NetworkSetup
         foreach (var args in FirewallAddArgs(p))
             RunNetsh(args, log, ignoreFailure: false);
         state.FirewallRules = [p.PortalRuleName, p.WebRtcRuleName];
+        state.FirewallScopeVersion = CurrentSetupVersion;
+        state.WebRtcRemote = WebRtcRemote;
+        state.PortalRemote = p.Subnet;
 
         // optional: Mobile Hotspot peer limit
         if (prior is { MaxPeersApplied: true })

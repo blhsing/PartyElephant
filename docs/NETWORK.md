@@ -92,10 +92,15 @@ none to return to (and no other connection comes up), the phone's hotspot is kep
   this directly; the phone UI must tell the provider to switch, and the server should not mark the provider as
   joined on the portal.
 - **Internet check**: every 20 s and on network change, through the upstream's IPv4 (socket bound to it, so a tunnel
-  adapter cannot mask a dead upstream): `http://www.msftconnecttest.com/connecttest.txt` = `Microsoft Connect Test`
-  (+ DNS `dns.msftncsi.com` = `131.107.255.255`), fallback `http://connectivitycheck.gstatic.com/generate_204` = 204.
-  A redirect / other body ⇒ `net.problem.upstreamCaptive` (e.g. venue Wi-Fi sign-in). The laptop's own resolver
-  uses `hosts`, not `hosts.ics`, so the hijack below does not affect this check.
+  adapter cannot mask a dead upstream): `http://www.gstatic.com/generate_204` = 204, then
+  `http://www.msftconnecttest.com/connecttest.txt` = `Microsoft Connect Test`, then `http://www.google.com/generate_204`
+  (+ DNS `dns.msftncsi.com` = `131.107.255.255`). A redirect / other body ⇒ `net.problem.upstreamCaptive` (e.g. venue
+  Wi-Fi sign-in). **The laptop's own DNS client also reads `hosts.ics`** (verified: with setup v1 installed,
+  `www.msftconnecttest.com` and `connectivitycheck.gstatic.com` resolved to 192.168.137.1 on the laptop), so the
+  check uses hosts that are never hijacked and skips any probe name that resolves into the hotspot subnet.
+- **`UpstreamAddress`** (status, when `Source = Phone`): the laptop's own address on the upstream link in CIDR form,
+  e.g. `192.168.43.7/24` on an Android hotspot or `172.20.10.2/28` on an iPhone tether. The transport can prefer it
+  for the provider phone's direct WebRTC channel (that phone is on its own hotspot / tether, not the game hotspot).
 
 ## 4. Captive portal
 
@@ -123,9 +128,9 @@ Only hostnames that exist purely for probing are hijacked; general names (`www.g
 | Android (older / some builds) | `http://connectivitycheck.android.com/generate_204` | `204` | documented |
 | Android fallbacks (not hijacked) | `http://www.google.com/gen_204`, `http://play.googleapis.com/generate_204`, HTTPS `https://www.google.com/generate_204` | 204 | the HTTP primary decides "portal"; the HTTPS probe passes through ICS to the real internet |
 | iOS / iPadOS / macOS | `http://captive.apple.com/hotspot-detect.html` (also random paths on captive.apple.com) | `200` `<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>` | well documented |
-| Windows 10/11 NCSI | `http://www.msftconnecttest.com/connecttest.txt`; portal page opened at `/redirect` | `200` `Microsoft Connect Test` | well documented; DNS probe `dns.msftncsi.com → 131.107.255.255` is left alone |
-| Windows 7/8 | `http://www.msftncsi.com/ncsi.txt` | `200` `Microsoft NCSI` | documented |
-| Firefox | `http://detectportal.firefox.com/success.txt`, `/canonical.html` | `success\n`; canonical meta-refresh page | documented |
+| Windows 10/11 NCSI | `http://www.msftconnecttest.com/connecttest.txt` | `200` `Microsoft Connect Test` | **not hijacked** (the laptop itself would lose its own internet detection); Windows PCs get no popup |
+| Windows 7/8 | `http://www.msftncsi.com/ncsi.txt` | `200` `Microsoft NCSI` | **not hijacked** (same reason) |
+| Firefox | `http://detectportal.firefox.com/success.txt`, `/canonical.html` | `success\n`; canonical meta-refresh page | **not hijacked** (Firefox on the laptop) |
 | Xiaomi / Redmi / POCO (MIUI, HyperOS) | `http://connect.rom.miui.com/generate_204` (also `connectivitycheck.mi.com`) | `204` | widely reported |
 | Huawei (EMUI / HarmonyOS) | `http://connectivitycheck.platform.hicloud.com/generate_204`, `connectivitycheck.cbg-app.huawei.com` | `204` | reported |
 | Honor (MagicOS) | `http://connectivitycheck.platform.hihonor.com/generate_204` | `204` | reported |
@@ -161,20 +166,38 @@ Exit codes: 0 ok, 1 failed, 2 usage, 3 not elevated. Log: `%LOCALAPPDATA%\PartyE
 Install (each step recorded in `%ProgramData%\PartyElephant\network-setup.json`):
 1. `hosts.ics`: copy an existing file to `hosts.ics.partyelephant.bak` (once), then add one marked block
    `# BEGIN/END PartyElephant captive-portal probes` with every probe host → hotspot address. Other lines kept.
-2. Firewall inbound allow rules, hotspot subnet only (`remoteip=192.168.137.0/24`), all profiles, scoped to the
-   server exe (an app rule also stops Windows' "allow access?" prompt, whose Cancel would add *block* rules that
-   override ours):
-   `PartyElephant - captive portal (TCP 80)`, `PartyElephant - WebRTC (UDP 47810-47909)` (= transport's
-   `PhoneTransportOptions.UdpPortMin/Max`).
+2. Firewall inbound allow rules, all profiles, scoped to the server exe (an app rule also stops Windows' "allow
+   access?" prompt, whose Cancel would add *block* rules that override ours):
+   - `PartyElephant - captive portal (TCP 80)`: `remoteip=192.168.137.0/24`, the game hotspot only.
+   - `PartyElephant - WebRTC (UDP 47810-47909)` (= transport's `PhoneTransportOptions.UdpPortMin/Max`):
+     `remoteip=LocalSubnet`, i.e. the subnets of all the laptop's interfaces. That covers the game hotspot and the
+     upstream link, so the internet-provider phone (on its own hotspot, or USB/Bluetooth tether, with the laptop as
+     a client) reaches the laptop directly instead of through the Azure relay.
 3. Optional `WifiMaxPeers` (see §2).
+
+**Security trade-off of `LocalSubnet`.** It also includes any other network the laptop is on, e.g. a venue or
+home Wi-Fi or Ethernet, so other devices on that network can send UDP to the WebRTC port range of the server exe
+(TCP 80 stays hotspot-only). What protects the game there: only the server exe listens on that range; a WebRTC
+session first needs the room's signaling through the Azure app (room code) and then a DTLS handshake with the
+fingerprint exchanged in that signaling; anything else is dropped by the ICE/DTLS stack. Not covered: a flaw in the
+WebRTC library reachable by unsolicited packets. If that is unacceptable, re-scope to the hotspot subnet plus the
+phone's subnet at switch time (needs elevation each time) or keep the provider phone on the relay.
+
+**Setup version / repair.** The record carries `FirewallScopeVersion` (current setup version, now 2: WebRTC rule on
+`LocalSubnet`, and the Windows NCSI and Firefox names removed from `hosts.ics`). An install with an older record, or
+with an older probe block, reports `SetupDone = false` and `net.problem.setupOutdated`. Repair = run the setup
+again: it replaces the probe block, deletes our rules by name (recorded and current) and adds them with the new
+scope, keeps the original backup / `WifiMaxPeers` history, and rewrites the record (version, `WebRtcRemote`,
+`PortalRemote`). Uninstall deletes the rules by name, so it handles both versions.
 
 Uninstall removes exactly that: our block from `hosts.ics` (file deleted only if we created it and nothing else is
 left), the backup, the two rules by name, `WifiMaxPeers` back to its old value / deleted, the state file and the
 folder if we created it and it is empty. "Restore" deliberately means removing our block rather than copying the
 backup back, because Windows ICS keeps writing its own lines into `hosts.ics`.
 
-`SetupDone` = state file present and `hosts.ics` contains the current block. The monitor re-checks it; if ICS
-dropped the block, `Problem = net.problem.probeEntriesLost` (run setup again).
+`SetupDone` = state file present, current setup version, and `hosts.ics` contains the current block. The monitor
+re-checks it: no block at all (ICS dropped it) ⇒ `net.problem.probeEntriesLost`; an older block or version ⇒
+`net.problem.setupOutdated`. Either way: run the setup again.
 
 ## 6. Status and problem keys
 
@@ -184,7 +207,7 @@ dropped the block, `Problem = net.problem.probeEntriesLost` (run setup again).
 2. hotspot: `net.problem.dfsChannel`, `net.problem.hotspotFailed`, `net.problem.tetheringUnavailable`;
 3. upstream: `net.problem.noUpstream`, `net.problem.upstreamLost`;
 4. internet: `net.problem.upstreamCaptive`, `net.problem.offline`;
-5. setup: `net.problem.probeEntriesLost`;
+5. setup: `net.problem.probeEntriesLost`, `net.problem.setupOutdated`;
 6. notices: `net.problem.hotspotRestarted` (60 s), `net.problem.upstream5GHz`, `net.problem.upstream6GHz`.
 
 `net.disabled`: the server runs without network control (`--no-network`, or `--dev` without `--network`);
@@ -210,7 +233,7 @@ Portal: `ICaptiveClients.Problem = net.problem.portalPort` (port 80 busy). Input
 - `MaxClientCount` = 8 (Windows default).
 - ICS DNS proxy listens on `0.0.0.0:53` and answers queries at `192.168.137.1` (real answer without our entries).
 - **Windows ICS created `hosts.ics` itself** when the hotspot started (generated header "Please do not make changes",
-  DHCP-lease lines like `#192.168.137.1 <host>.mshome.net # <timestamp>`). Users can read it; writing needs admin.
+  DHCP-lease lines like `#192.168.137.1 <host>.mshome.net # <timestamp>`). Users can read it; writing needs admin. **The laptop's own DNS client reads it too** (after the v1 setup, probe names resolved to 192.168.137.1 on the laptop), hence the reduced host list in setup v2.
 - NCSI check through the bound upstream: online.
 - Upstream candidates: Wi-Fi (internet), Bluetooth PAN, USB Ethernet; filter/virtual adapters and DeskFerry hidden.
 - WLAN API (unelevated): interfaces, saved profiles and current connection readable. Phone-join path verified only

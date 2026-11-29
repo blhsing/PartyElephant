@@ -70,7 +70,7 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
         loggers ??= NullLoggerFactory.Instance;
         _log = loggers.CreateLogger<NetworkControl>();
         _catalog = new AdapterCatalog(_o);
-        _probe = new InternetProbe(_log);
+        _probe = new InternetProbe(_log, _o.HotspotAddress);
         _hotspot = new HotspotController(_log);
         if (UserHotspotBackup.Load() is { } pending)
         {
@@ -928,10 +928,14 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
     private void RefreshSetupState()
     {
         _setupDone = NetworkSetup.IsInstalled(_o);
-        _probeEntriesLost = !_setupDone && SetupState.Load(_o.SetupStateDirectory) is not null;
+        var state = SetupState.Load(_o.SetupStateDirectory);
+        var blockPresent = HostsIcsFile.ExtractBlock(HostsIcsFile.ReadOrNull()) is not null;   // any version of our block
+        _setupOutdated = !_setupDone && state is not null && blockPresent;   // old block or old firewall scope: repair
+        _probeEntriesLost = !_setupDone && state is not null && !blockPresent;
     }
 
     private bool _probeEntriesLost;
+    private bool _setupOutdated;
 
     private NetworkStatus Compose()
     {
@@ -943,6 +947,7 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
         Add(_upstreamProblem);
         if (_internetChecked && !_internetOk) Add(_upstreamCaptive ? NetProblems.UpstreamCaptive : NetProblems.Offline);
         if (_desiredOn && _probeEntriesLost) Add(NetProblems.ProbeEntriesLost);
+        if (_setupOutdated) Add(NetProblems.SetupOutdated);
         if (DateTime.UtcNow < _restartedUntilUtc) Add(NetProblems.HotspotRestarted);
         if (_upstreamBand == WlanBands.Band5) Add(NetProblems.Upstream5GHz);
         if (_upstreamBand == WlanBands.Band6) Add(NetProblems.Upstream6GHz);
@@ -961,7 +966,15 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
             Source: _source,
             UpstreamBand: _upstreamBand,
             UpstreamChannel: _upstreamChannel,
-            Notices: notices);
+            Notices: notices,
+            UpstreamAddress: _source == InternetSource.Phone ? UpstreamCidr() : null);
+    }
+
+    /// <summary>Laptop address on the upstream link (CIDR), so the transport can prefer it for the provider phone.</summary>
+    private string? UpstreamCidr()
+    {
+        var nic = _upstreamNic is { } id ? _catalog.FindNic(id) : _catalog.DefaultInternet(preferNonPhone: true)?.Nic;
+        return nic is null ? null : AdapterCatalog.IPv4CidrOf(nic);
     }
 
     private static bool SameStatus(NetworkStatus a, NetworkStatus b) =>
