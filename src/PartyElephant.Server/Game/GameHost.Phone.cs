@@ -363,7 +363,8 @@ public sealed partial class GameHost
             var fb = Session.Feedback(id);
             if (fb is null) continue;
             var tr = Tracker(id);
-            var core = fb with { Vibrate = false, Haptic = null, HapticStrength = 1f, Progress = fb.Progress is { } pr ? MathF.Round(pr, 2) : null };
+            var core = fb with { Vibrate = false, Haptic = null, HapticStrength = 1f, Progress = fb.Progress is { } pr ? MathF.Round(pr, 2) : null,
+                Level = fb.Level is { } lv ? MathF.Round(lv * 20f) / 20f : null };   // 0.05 steps: changes ≤ ~20/s
             if (!Equals(core, tr.Current))
             {
                 tr.Current = core;
