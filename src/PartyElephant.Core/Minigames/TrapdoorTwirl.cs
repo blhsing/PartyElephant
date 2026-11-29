@@ -12,12 +12,14 @@ namespace PartyElephant.Core.Minigames;
 /// <param name="Ph">"sweep" (no countdown yet), "count" (countdown running), "drop" (frozen, doors open), "rest".</param>
 /// <param name="Cd">Countdown seconds left (5..0) during "count", else 0.</param>
 /// <param name="A">Angle of the first danger sector's centre.</param>
-/// <param name="Av">Sector angular velocity (rad/s, + = counter-clockwise; 0 while frozen).</param>
+/// <param name="Av">Sector angular velocity this frame (rad/s, + = counter-clockwise; 0 once stopped).</param>
+/// <param name="Aa">Angular acceleration (rad/s²): 0 while spinning steadily, opposite to Av while slowing down.
+/// While slowing, the sector comes to rest at A + Av²/(2|Aa|)·sign(Av), exactly when the countdown hits 0.</param>
 /// <param name="K">Number of sectors, evenly spaced (1 or 2).</param>
 /// <param name="Sw">Width of each sector (rad).</param>
-/// <param name="Ev">"count", "freeze", "fell", "spawn", "quit", "end".</param>
+/// <param name="Ev">"count", "brake" (slow-down starts), "freeze", "fell", "spawn", "quit", "end".</param>
 public sealed record TrapdoorFrame(int T, float Ri, float Ro, int W, int Wn, string Ph, float Cd, float A, float Av,
-    int K, float Sw, TrapPlayer[] Pl, FrameEvent[] Ev);
+    float Aa, int K, float Sw, TrapPlayer[] Pl, FrameEvent[] Ev);
 
 /// <param name="R">Facing yaw, atan2(vz, vx).</param>
 /// <param name="S">0 standing, 1 walking, 2 falling, 3 out (hide).</param>
@@ -35,17 +37,22 @@ public sealed class TrapdoorTwirl : SimBase
     public const float MoveSpeed = 4.5f;
     public const float MoveResponse = 12f;     // 1/s velocity smoothing
     public const float PushShare = 0.5f;       // fraction of overlap resolved per tick (soft push)
-    public const int WaveCap = 8;
+    public const int WaveCap = 6;              // a round is exactly six goes
     public const float SweepMin = 2f, SweepMax = 5f;   // unpredictable wait before the countdown
     public const float CountdownSeconds = 5f;
     public const float DropSeconds = 1.5f, RestSeconds = 1.5f;
-    public const float BaseSpin = 0.7f, SpinPerWave = 0.3f;   // rad/s
+    // roulette spin: fast from the wave start; at the (random) countdown start it may coast a little longer, then
+    // brakes at a constant rate to rest exactly at 0
+    public const float SpinStart = 3.0f, SpinPerWave = 0.45f;  // rad/s at the start of go 1..6: 3.0, 3.45, ... 5.25
+    public const float CoastPerWave = 0.08f, CoastMax = 0.5f;  // fraction of the countdown spent coasting before braking
+    public const float ReactSeconds = 1.0f;     // fairness: time a player may take to read the stop
+    public const float EscapeSlack = 1.15f;     // fairness: path length / MoveSpeed safety factor (+ 0.15 s response)
     public const int FallTicks = 60;
 
     public static float OuterRadius(int n) => PillarRadius + 3f + 0.9f * MathF.Sqrt(Math.Max(1, n));
 
     public static (int K, float Width) Coverage(int wave0) =>
-        wave0 < 2 ? (1, MathF.PI / 2) : wave0 < 5 ? (2, MathF.PI / 2) : (1, MathF.PI);
+        wave0 < 2 ? (1, MathF.PI / 2) : wave0 < 4 ? (2, MathF.PI / 2) : (1, 3 * MathF.PI / 2);
 
     private enum St { Stand, Fall, Out }
     private enum Phase { Sweep, Count, Drop, Rest }
@@ -58,7 +65,9 @@ public sealed class TrapdoorTwirl : SimBase
     private int _wave;            // 0-based
     private Phase _phase;
     private int _phaseTicks, _phaseLen;
-    private float _angle, _spin;
+    private float _angle, _spin;          // _spin = signed spin speed at wave start
+    private float _countA0, _coast, _brake, _alpha;   // count phase: start angle, coast s, brake s, |decel|
+    private static readonly Dictionary<(int K, float W, float Ro), float> WorstCache = new();
     private readonly SpatialHash _hash = new(PlayerRadius * 2.5f);
     private readonly List<(int A, int B)> _pairs = new();
     // bot memory
@@ -67,6 +76,8 @@ public sealed class TrapdoorTwirl : SimBase
     private bool[] _botPredSet = [];
 
     public int Wave => _wave;
+    /// <summary>Goes 1–2: one quarter open; 3–4: two opposite quarters; 5–6: three quarters (one safe quarter, centred at a + π).</summary>
+    public static int Goes => WaveCap;
 
     protected override void OnStart()
     {
@@ -92,8 +103,94 @@ public sealed class TrapdoorTwirl : SimBase
     private void StartWave()
     {
         int w = Practice ? _wave % WaveCap : _wave;
-        _spin = (BaseSpin + SpinPerWave * w) * (Rng.Next(2) == 0 ? 1 : -1);
+        _spin = (SpinStart + SpinPerWave * w) * (Rng.Next(2) == 0 ? 1 : -1);
         SetPhase(Phase.Sweep, (int)((SweepMin + Rng.NextDouble() * (SweepMax - SweepMin)) * Hz));
+    }
+
+    /// <summary>Seconds the brake must last so the stop is reachable from anywhere after <see cref="ReactSeconds"/>.</summary>
+    public float RequiredBrakeSeconds(int k, float w) =>
+        ReactSeconds + 0.15f + WorstEscape(k, w, _ro) / MoveSpeed * EscapeSlack;
+
+    /// <summary>Coast seconds for this wave: later waves brake later and harder, but never shorter than fair.</summary>
+    public float CoastSeconds(int wave0, int k, float w) =>
+        MathF.Max(0, MathF.Min(MathF.Min(CoastPerWave * wave0, CoastMax) * CountdownSeconds,
+            CountdownSeconds - RequiredBrakeSeconds(k, w)));
+
+    /// <summary>
+    /// Longest shortest path (m) from any spot under a sector to the nearest safe spot (pillar is walked around).
+    /// Sectors: k evenly spaced, each w wide; floor from the pillar to <paramref name="ro"/>.
+    /// </summary>
+    public static float WorstEscape(int k, float w, float ro)
+    {
+        lock (WorstCache)
+            if (WorstCache.TryGetValue((k, w, ro), out float c)) return c;
+        float rc = PillarRadius + PlayerRadius, rMax = ro - PlayerRadius;
+        var safe = new List<Vector2>();
+        for (float r = rc + 0.05f; r <= rMax + 1e-3f; r += 0.25f)
+        {
+            float m = SafeAngleMargin(r);
+            float lo = w / 2 + m, hi = MathF.Tau / k - w / 2 - m;
+            for (float a = lo; a <= hi + 1e-4f; a += 0.02f)
+            {
+                safe.Add(new Vector2(MathF.Cos(a), MathF.Sin(a)) * r);
+                safe.Add(new Vector2(MathF.Cos(-a), MathF.Sin(-a)) * r);
+            }
+        }
+        float worst = 0;
+        for (float r = rc + 0.05f; r <= rMax + 1e-3f; r += 0.5f)
+            for (float a = 0; a <= w / 2 + 1e-4f; a += 0.05f)
+            {
+                var p = new Vector2(MathF.Cos(a), MathF.Sin(a)) * r;
+                float best = float.MaxValue;
+                foreach (var q in safe) best = MathF.Min(best, PathLength(p, q, rc));
+                worst = MathF.Max(worst, best);
+            }
+        lock (WorstCache) WorstCache[(k, w, ro)] = worst;
+        return worst;
+    }
+
+    /// <summary>Angle beyond a sector edge that counts as safely out (player centre decides, plus slack).</summary>
+    public static float SafeAngleMargin(float r) => 0.05f + 0.25f / MathF.Max(r, 1f);
+
+    /// <summary>Walking distance from p to q around a solid circle of radius rc at the origin.</summary>
+    public static float PathLength(Vector2 p, Vector2 q, float rc)
+    {
+        Vector2 d = q - p;
+        float l2 = d.LengthSquared();
+        if (l2 < 1e-10f) return 0;
+        float t = Math.Clamp(-Vector2.Dot(p, d) / l2, 0, 1);
+        if ((p + d * t).Length() >= rc) return MathF.Sqrt(l2);
+        float rp = MathF.Max(p.Length(), rc), rq = MathF.Max(q.Length(), rc);
+        float ang = MathF.Abs(WrapAngle(MathF.Atan2(p.Y, p.X) - MathF.Atan2(q.Y, q.X)))
+                    - MathF.Acos(rc / rp) - MathF.Acos(rc / rq);
+        return MathF.Sqrt(rp * rp - rc * rc) + MathF.Sqrt(rq * rq - rc * rc) + rc * MathF.Max(0, ang);
+    }
+
+    /// <summary>Count phase: angle travelled since the countdown started (unsigned).</summary>
+    private float CountTravel(float tau)
+    {
+        float w0 = MathF.Abs(_spin);
+        if (tau <= _coast) return w0 * tau;
+        float s = MathF.Min(tau - _coast, _brake);
+        return w0 * _coast + w0 * s - 0.5f * _alpha * s * s;
+    }
+
+    private float CountSpeed(float tau) =>
+        tau <= _coast ? MathF.Abs(_spin) : MathF.Max(0, MathF.Abs(_spin) - _alpha * (tau - _coast));
+
+    /// <summary>Where the sector will stop this wave (valid in the count phase).</summary>
+    public float StopAngle => WrapAngle(_countA0 + MathF.Sign(_spin) * CountTravel(CountdownSeconds));
+
+    private bool Braking => _phase == Phase.Count && _phaseTicks * Dt > _coast;
+
+    /// <summary>Current angular velocity (signed) and acceleration, as sent in frames.</summary>
+    public (float Av, float Aa) SpinState()
+    {
+        if (_phase == Phase.Sweep) return (_spin, 0);
+        if (_phase != Phase.Count) return (0, 0);
+        float tau = _phaseTicks * Dt;
+        float sp = CountSpeed(tau);
+        return (MathF.Sign(_spin) * sp, Braking && sp > 0 ? -MathF.Sign(_spin) * _alpha : 0);
     }
 
     private (int K, float Width) CurrentCoverage() => Coverage(Practice ? _wave % WaveCap : _wave);
@@ -113,15 +210,21 @@ public sealed class TrapdoorTwirl : SimBase
     protected override void OnTick(PlayerInput[] inputs)
     {
         // sector + phases
-        if (_phase is Phase.Sweep or Phase.Count) _angle = WrapAngle(_angle + _spin * Dt);
+        bool wasBraking = Braking;
         _phaseTicks++;
+        if (_phase == Phase.Sweep) _angle = WrapAngle(_angle + _spin * Dt);
+        else if (_phase == Phase.Count)   // analytic, so it lands exactly on StopAngle at the last tick
+            _angle = WrapAngle(_countA0 + MathF.Sign(_spin) * CountTravel(_phaseTicks * Dt));
         if (_phaseTicks >= _phaseLen) AdvancePhase();
         else if (_phase == Phase.Count)
         {
+            if (!wasBraking && Braking) Emit("brake");
             int left = _phaseLen - _phaseTicks;
+            // ticks for the last 3 s while standing where the sector will stop (once the slow-down shows it)
+            float danger = Braking ? StopAngle : _angle;
             if (left is 3 * Hz or 2 * Hz or 1 * Hz)
                 for (int i = 0; i < N; i++)
-                    if (OnFloor(i) && InSector(MathF.Atan2(_pos[i].Y, _pos[i].X), _angle))
+                    if (OnFloor(i) && InSector(MathF.Atan2(_pos[i].Y, _pos[i].X), danger))
                         Haptic(i, Haptics.Tick, 0.5f + 0.25f * (3 - left / Hz), buzz: false);
         }
 
@@ -183,10 +286,17 @@ public sealed class TrapdoorTwirl : SimBase
         switch (_phase)
         {
             case Phase.Sweep:
+            {
                 SetPhase(Phase.Count, (int)(CountdownSeconds * Hz));
+                var (k, w) = CurrentCoverage();
+                _countA0 = _angle;
+                _coast = MathF.Floor(CoastSeconds(Practice ? _wave % WaveCap : _wave, k, w) * Hz) / Hz;
+                _brake = CountdownSeconds - _coast;
+                _alpha = MathF.Abs(_spin) / _brake;
                 Emit("count");
                 for (int i = 0; i < N; i++) if (OnFloor(i)) Haptic(i, Haptics.Tap, 0.6f);
                 break;
+            }
             case Phase.Count:
                 SetPhase(Phase.Drop, (int)(DropSeconds * Hz));
                 Emit("freeze");
@@ -204,6 +314,8 @@ public sealed class TrapdoorTwirl : SimBase
                 CheckEnd();
                 break;
             case Phase.Drop:
+                // the round ends once the last go's fallers have dropped through
+                if (!Practice && _wave >= WaveCap - 1) { FinishByElimination(); return; }
                 SetPhase(Phase.Rest, (int)(RestSeconds * Hz));
                 break;
             case Phase.Rest:
@@ -249,9 +361,9 @@ public sealed class TrapdoorTwirl : SimBase
         var (k, w) = CurrentCoverage();
         float cd = _phase == Phase.Count ? R2((_phaseLen - _phaseTicks) * Dt) : 0;
         string ph = _phase switch { Phase.Sweep => "sweep", Phase.Count => "count", Phase.Drop => "drop", _ => "rest" };
-        bool moving = _phase is Phase.Sweep or Phase.Count;
+        var (av, aa) = SpinState();
         return new TrapdoorFrame(TickNo, PillarRadius, R2(_ro), _wave + 1, WaveCap, ph, cd, R3(_angle),
-            moving ? R3(_spin) : 0, k, R3(w), pl, RecentEvents());
+            R3(av), R3(aa), k, R3(w), pl, RecentEvents());
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)
@@ -303,9 +415,15 @@ public sealed class TrapdoorTwirl : SimBase
         if (remaining <= _botCommit[i] && _botPredSet[i]) predicted = _botPred[i];
         else
         {
-            float sigma = (0.2f + (1 - skill) * 0.9f) * (0.5f + 0.5f * MathF.Abs(_spin)) * (0.5f + remaining / CountdownSeconds);
+            // read the stop from what the wheel is doing: while it brakes, A + v²/(2a); while it still coasts, guess
+            // that it starts braking now (an underestimate) and judge more loosely
+            var (av, aa) = SpinState();
+            bool seen = aa != 0 && elapsed - _coast >= 0.2f + (1 - skill) * 0.8f;   // takes a moment to notice
+            float est = seen ? _angle + MathF.Sign(av) * av * av / (2 * MathF.Abs(aa))
+                             : _angle + av * remaining / 2;
+            float sigma = (0.3f + (1 - skill) * 1.2f) * (0.6f + 0.4f * remaining / CountdownSeconds) * (seen ? 1f : 1.6f);
             if (level == BotSkill.Expert) sigma *= 1.1f;   // sharp reads, but still fallible
-            predicted = _angle + _spin * remaining + _botErr[i] * sigma;
+            predicted = est + _botErr[i] * sigma;
             _botPred[i] = predicted; _botPredSet[i] = true;
         }
 

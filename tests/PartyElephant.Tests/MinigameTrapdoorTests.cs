@@ -1,0 +1,224 @@
+using System.Numerics;
+using PartyElephant.Core.Contracts;
+using PartyElephant.Core.Minigames;
+using Xunit.Abstractions;
+
+namespace PartyElephant.Tests;
+
+public class MinigameTrapdoorTests
+{
+    private readonly ITestOutputHelper _out;
+    public MinigameTrapdoorTests(ITestOutputHelper output) => _out = output;
+
+    private static float Wrap(float a)
+    {
+        a %= MathF.Tau;
+        if (a > MathF.PI) a -= MathF.Tau; else if (a < -MathF.PI) a += MathF.Tau;
+        return a;
+    }
+
+    [Theory]
+    [InlineData(8, 1)]
+    [InlineData(36, 2)]
+    public void Spin_slows_monotonically_and_stops_exactly_at_the_freeze(int n, int seed)
+    {
+        var h = new MinigameSimTests.Harness("trapdoor", n, seed, practice: false);
+        var g = (TrapdoorTwirl)h.Game;
+        TrapdoorFrame? prev = null;
+        float? predicted = null;
+        int brakeTicks = 0, waves = 0;
+        var startSpin = new List<float>(); var decel = new List<float>();
+        h.RunToEnd(300 * 60, _ =>
+        {
+            var f = (TrapdoorFrame)g.Snapshot();
+            if (f.Ph == "sweep" && prev?.Ph != "sweep") startSpin.Add(MathF.Abs(f.Av));
+            if (f.Ph == "sweep" && prev?.Ph == "sweep") Assert.Equal(MathF.Abs(prev.Av), MathF.Abs(f.Av), 3);
+            if (f.Ph == "count")
+            {
+                if (prev?.Ph == "count") Assert.True(MathF.Abs(f.Av) <= MathF.Abs(prev.Av) + 1e-3f, "spin sped up during the countdown");
+                if (f.Aa != 0)
+                {
+                    Assert.True(MathF.Sign(f.Aa) == -MathF.Sign(f.Av), "deceleration opposes the spin");
+                    brakeTicks++;
+                    float stop = f.A + MathF.Sign(f.Av) * f.Av * f.Av / (2 * MathF.Abs(f.Aa));
+                    if (predicted == null) { predicted = stop; decel.Add(MathF.Abs(f.Aa)); }
+                    else Assert.True(MathF.Abs(Wrap(stop - predicted.Value)) < 0.02f, "stop estimate drifted while braking");
+                }
+            }
+            if (f.Ph == "drop" && prev?.Ph == "count")
+            {
+                waves++;
+                Assert.Equal(0f, f.Av);
+                Assert.NotNull(predicted);
+                Assert.True(MathF.Abs(Wrap(f.A - predicted!.Value)) < 0.02f, $"stopped at {f.A}, predicted {predicted}");
+                // the brake lasted long enough to be fair
+                Assert.True(brakeTicks / 60f + 1.5f / 60 >= g.RequiredBrakeSeconds(f.K, f.Sw) - 0.02f,
+                    $"brake {brakeTicks / 60f:F2} s < required {g.RequiredBrakeSeconds(f.K, f.Sw):F2} s");
+                predicted = null; brakeTicks = 0;
+            }
+            if (f.Ph is "drop" or "rest") Assert.Equal(0f, f.Av);
+            prev = f;
+        });
+        _out.WriteLine($"waves={waves} start spins={string.Join(",", startSpin.Select(x => x.ToString("F2")))} " +
+                       $"decels={string.Join(",", decel.Select(x => x.ToString("F2")))}");
+        Assert.InRange(waves, 2, TrapdoorTwirl.WaveCap);
+        for (int k = 1; k < startSpin.Count; k++) Assert.True(startSpin[k] > startSpin[k - 1], "later waves start faster");
+        Assert.True(decel[^1] > decel[0], "later waves brake harder");
+    }
+
+    /// <summary>
+    /// One player in a 36-player arena (35 quit) plays adversarially: it heads for the middle of where the sector
+    /// will stop, stands still until 1 s after the slow-down begins, then walks to the nearest safe spot.
+    /// It must never drop.
+    /// </summary>
+    [Fact]
+    public void Stop_point_is_escapable_from_the_worst_spot_with_a_one_second_reaction()
+    {
+        var h = new MinigameSimTests.Harness("trapdoor", 36, 4, practice: true);
+        var g = (TrapdoorTwirl)h.Game;
+        for (int k = 1; k < 36; k++) g.Eliminate(h.Players[k].PlayerId);
+        int me = h.Players[0].PlayerId;
+        int brakeTick = -1, falls = 0, waves = 0, deep = 0;
+        Vector2? goal = null;
+        float rc = TrapdoorTwirl.PillarRadius + TrapdoorTwirl.PlayerRadius;
+        string lastPh = "";
+        for (int t = 1; t <= 16 * 15 * 60; t++)
+        {
+            var f = (TrapdoorFrame)g.Snapshot();
+            var meP = f.Pl[0];
+            var p = new Vector2(meP.X, meP.Z);
+            if (f.Ph == "count" && f.Aa != 0 && brakeTick < 0) brakeTick = t;
+            if (f.Ph != "count") { brakeTick = -1; goal = null; }
+            Vector2 stick = Vector2.Zero;
+            if (f.Ph == "count")
+            {
+                float stop = g.StopAngle;
+                bool react = brakeTick >= 0 && t - brakeTick >= 60;
+                if (!react && (brakeTick < 0 || t - brakeTick < 40))
+                {
+                    // walk to the worst spot: centre of the stop sector at the outer edge
+                    var bad = new Vector2(MathF.Cos(stop), MathF.Sin(stop)) * (f.Ro - 0.6f);
+                    stick = Steer(p, bad, rc);
+                }
+                else if (react)
+                {
+                    if (t - brakeTick == 60 && g.InSector(MathF.Atan2(p.Y, p.X), stop)) deep++;
+                    goal ??= NearestSafe(g, f, p, stop, rc);   // pick once, then commit
+                    stick = Steer(p, goal.Value, rc);
+                }
+            }
+            h.Game.Tick(new Dictionary<int, PlayerInput> { [me] = new(stick.X, stick.Y, Buttons.None, 0, 0, 0, t) });
+            var after = (TrapdoorFrame)g.Snapshot();
+            if (after.Ph == "drop" && lastPh == "count")
+            {
+                waves++;
+                if (after.Ev.Any(e => e.K == "fell" && e.P == me && e.T == after.T))
+                {
+                    falls++;
+                    _out.WriteLine($"fell in go {after.W} k={after.K} sw={after.Sw:F2} at ({after.Pl[0].X},{after.Pl[0].Z}) " +
+                                   $"angle {MathF.Atan2(after.Pl[0].Z, after.Pl[0].X):F2} stop {after.A:F2} goal {goal}");
+                }
+            }
+            lastPh = after.Ph;
+        }
+        _out.WriteLine($"waves={waves} started in danger={deep} falls={falls}");
+        Assert.True(waves >= 16);
+        Assert.True(deep >= waves / 2, "the test player was not put in danger often enough");
+        Assert.Equal(0, falls);
+    }
+
+    private static Vector2 NearestSafe(TrapdoorTwirl g, TrapdoorFrame f, Vector2 p, float stop, float rc)
+    {
+        Vector2 best = p; float bestLen = float.MaxValue;
+        for (float r = rc + 0.1f; r <= f.Ro - TrapdoorTwirl.PlayerRadius; r += 0.25f)
+        {
+            float m = TrapdoorTwirl.SafeAngleMargin(r) + 0.04f;
+            for (int s = 0; s < 360; s++)
+            {
+                float a = s * MathF.PI / 180;
+                if (g.InSector(a, stop) || g.InSector(a + m, stop) || g.InSector(a - m, stop)) continue;
+                var q = new Vector2(MathF.Cos(a), MathF.Sin(a)) * r;
+                float len = TrapdoorTwirl.PathLength(p, q, rc);
+                if (len < bestLen) { bestLen = len; best = q; }
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Straight at the target, or along the pillar's tangent when the pillar is in the way.</summary>
+    private static Vector2 Steer(Vector2 p, Vector2 target, float rc)
+    {
+        Vector2 d = target - p;
+        if (d.Length() < 0.05f) return Vector2.Zero;
+        float t = Math.Clamp(-Vector2.Dot(p, d) / d.LengthSquared(), 0, 1);
+        float r = rc + 0.05f;
+        if ((p + d * t).Length() < r)
+        {
+            // shortest way round: head for the pillar's tangent point on the target's side
+            float side = MathF.Sign(Wrap(MathF.Atan2(target.Y, target.X) - MathF.Atan2(p.Y, p.X)));
+            float pl = p.Length();
+            if (pl <= r + 0.05f)
+            {
+                Vector2 radial = Vector2.Normalize(p);
+                return Vector2.Normalize(new Vector2(-radial.Y, radial.X) * side + radial * 0.1f);
+            }
+            float a = MathF.Atan2(p.Y, p.X) + side * MathF.Acos(r / pl);
+            Vector2 tp = new Vector2(MathF.Cos(a), MathF.Sin(a)) * r;
+            Vector2 dt = tp - p;
+            // past the tangent point already: slide along the pillar
+            if (dt.Length() < 0.1f) { var rad = Vector2.Normalize(p); return new Vector2(-rad.Y, rad.X) * side; }
+            return Vector2.Normalize(dt);
+        }
+        return Vector2.Normalize(d);
+    }
+
+    [Fact]
+    public void Six_goes_with_growing_coverage_then_survivors_tie()
+    {
+        Assert.Equal(6, TrapdoorTwirl.WaveCap);
+        for (int w = 0; w < 2; w++) Assert.Equal((1, MathF.PI / 2), TrapdoorTwirl.Coverage(w));       // one quarter open
+        for (int w = 2; w < 4; w++) Assert.Equal((2, MathF.PI / 2), TrapdoorTwirl.Coverage(w));       // two opposite quarters
+        for (int w = 4; w < 6; w++) Assert.Equal((1, 3 * MathF.PI / 2), TrapdoorTwirl.Coverage(w));   // one safe quarter
+        foreach (int seed in new[] { 1, 2, 3, 4 })
+        {
+            var h = new MinigameSimTests.Harness("trapdoor", 36, seed, practice: false);
+            var g = (TrapdoorTwirl)h.Game;
+            var freezeTicks = new List<int>();
+            h.RunToEnd(200 * 60, _ =>
+            {
+                var f = (TrapdoorFrame)g.Snapshot();
+                Assert.Equal(6, f.Wn);
+                Assert.InRange(f.W, 1, 6);
+                freezeTicks.AddRange(f.Ev.Where(e => e.K == "freeze" && e.T == f.T).Select(e => e.T));
+            });
+            Assert.True(g.IsFinished);
+            Assert.InRange(freezeTicks.Count, 1, 6);
+            MinigameSimTests.AssertValidPlacements(h.Players, g.Results);
+            // everyone dropped in the same go ties; survivors share first: at most goes + 1 distinct places
+            int distinct = g.Results.Select(r => r.Place).Distinct().Count();
+            Assert.True(distinct <= freezeTicks.Count + 1, $"{distinct} places for {freezeTicks.Count} goes");
+            _out.WriteLine($"seed {seed}: goes={freezeTicks.Count} winners={g.Results.Count(r => r.Place == 1)} " +
+                           $"places={string.Join(",", g.Results.Select(r => r.Place).Distinct())} ended {g.TickNo / 60f:F1} s");
+        }
+    }
+
+    [Fact]
+    public void Brake_never_shorter_than_required_for_any_wave_and_size()
+    {
+        foreach (int n in new[] { 1, 8, 36 })
+        {
+            var g = (TrapdoorTwirl)MinigameRegistry.Create("trapdoor");
+            g.Start(MinigameSimTests.MakePlayers(n), 1, practice: false);
+            for (int w = 0; w < TrapdoorTwirl.WaveCap; w++)
+            {
+                var (k, width) = TrapdoorTwirl.Coverage(w);
+                float coast = g.CoastSeconds(w, k, width);
+                float brake = TrapdoorTwirl.CountdownSeconds - coast;
+                Assert.True(coast >= 0);
+                Assert.True(brake >= g.RequiredBrakeSeconds(k, width) - 1e-4f, $"n={n} wave {w}");
+                _out.WriteLine($"n={n} wave {w + 1}: coverage {k}x{width:F2} coast {coast:F2} s brake {brake:F2} s " +
+                               $"(needs {g.RequiredBrakeSeconds(k, width):F2})");
+            }
+        }
+    }
+}

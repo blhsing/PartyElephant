@@ -433,17 +433,30 @@ any game `spectate` for an unknown player id.
 
 ### trapdoor — `TrapdoorFrame`
 ```
-{ t, ri (pillar radius = inner floor edge), ro (outer floor edge), w (wave, 1-based), wn (wave cap),
-  ph, cd, a, av, k, sw, pl: [ { id, x, y, z, r, s } ], ev }
+{ t, ri (pillar radius = inner floor edge), ro (outer floor edge), w (go, 1-based), wn (goes per round = 6),
+  ph, cd, a, av, aa, k, sw, pl: [ { id, x, y, z, r, s } ], ev }
 ```
 - Ring floor in the XZ plane around the pillar at the origin; angles are `atan2(z, x)`.
-- `ph`: `sweep` (sector turning, no countdown yet), `count` (countdown running, `cd` = seconds left 5..0),
-  `drop` (frozen, trapdoors open), `rest`.
-- Danger: `k` sectors (1 or 2, evenly spaced) of width `sw` rad; the first is centred at angle `a`; `av` = angular
-  velocity (rad/s, + counter-clockwise; 0 while frozen) so the renderer can extrapolate between frames.
+- **Six goes per round.** Open trapdoors (danger): goes 1–2 one quarter (`k` 1, `sw` π/2); goes 3–4 two opposite
+  quarters (`k` 2, `sw` π/2); goes 5–6 three quarters (`k` 1, `sw` 3π/2), so only one quarter is safe, centred at
+  `a` + π. In every go, the danger is `k` sectors of width `sw`, evenly spaced, the first centred at `a`. The round ends
+  after go 6's drop, or as soon as one player is left. Survivors tie for first. Everyone who dropped in the same go
+  ties. Practice keeps cycling go 1 → 6 with respawns (`w` keeps counting up).
+- `ph`: `sweep` (wheel spinning fast at constant speed, no countdown yet; lasts a random 2–5 s), `count`
+  (countdown running, `cd` = seconds left 5..0), `drop` (stopped, trapdoors open, 1.5 s), `rest` (1.5 s).
+- **Roulette spin.** `av` is the angular velocity this frame (rad/s, + counter-clockwise, 0 once stopped) and `aa`
+  the angular acceleration. Each go starts faster (|av| = 3.0, 3.45, … 5.25 rad/s for goes 1–6). During `count`
+  the wheel may coast at full speed for a moment (later goes coast longer), then brakes at a constant rate
+  (`aa` ≠ 0, opposite to `av`) and comes to rest **exactly** at `cd` = 0. While braking, the resting angle is
+  `a + sign(av)·av²/(2|aa|)`, so the renderer can show it or extrapolate: `a(t+dt) = a + av·dt + ½·aa·dt²`.
+- Fairness: the brake always lasts at least 1 s + 0.15 s + (worst walk from any spot under the stop to a safe spot
+  around the pillar) / 4.5 m/s × 1.15. So anyone who reacts within 1 s of the slow-down becoming visible can make it,
+  even in the three-quarter goes. The worst walk is computed for the arena size.
 - Players: `x`, `z` position, `y` height (negative while falling), `r` facing yaw `atan2(vz, vx)`, `s` 0 standing,
   1 walking, 2 falling, 3 out (hide).
-- Events: `count` (countdown started), `freeze` (sector frozen, doors open), `fell`, `spawn`.
+- Events: `count` (countdown started), `brake` (slow-down starts), `freeze` (stopped, doors open), `fell`, `spawn`.
+- Haptics: `tap` at countdown start; `tick` in each of the last 3 s for players standing where the sector will stop
+  (or under it now, before the slow-down has started); `out` on the drop.
 
 ### bumper — `BumperFrame`
 ```
