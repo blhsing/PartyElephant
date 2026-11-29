@@ -14,3 +14,4 @@ assets-src/_downloads/
 assets-src/**/_build/
 tools/audio/_downloads/
 tools/audio/candidates/
+game/.godot/
