@@ -265,13 +265,8 @@ public partial class PodiumScreen : PeScreen
         chip.SetPad(6, 2, top ? 18 : 12, 4);
         var row = Kit.H(6);
         row.AddChild(top ? Widgets.PlaceBadge(p.Rank, 60) : new SlotMarker(slot, 34));
-        var name = Kit.Text(p.Name, top ? 34 : 24, p.Left ? Pal.InkSoft : Pal.Ink, true);
-        if (!top)
-        {
-            name.ClipText = true;
-            name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-            name.CustomMinimumSize = new Vector2(Math.Min(110, Fonts.Bold.GetStringSize(p.Name, HorizontalAlignment.Left, -1, 24).X + 4), 0);
-        }
+        // crowd labels: names shrink to fit (FitLabel, down to 60 %) instead of being cut off
+        Label name = top ? Kit.Text(p.Name, 34, p.Left ? Pal.InkSoft : Pal.Ink, true) : Kit.Name(p.Name, 24, p.Left ? Pal.InkSoft : Pal.Ink, 110);
         row.AddChild(name);
         if (p.IsBot) row.AddChild(Widgets.BotBadge(p, top ? 40 : 28));
         if (top) row.AddChild(Kit.Spacer(6, 0));

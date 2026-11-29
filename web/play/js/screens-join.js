@@ -1,5 +1,5 @@
 // Party Elephant phone page: join / edit identity, "That's me" reclaim, sign-in popup hand-off, status screens.
-import { h, t, env, prefs, savePrefs, nameKey, cleanName, getLang, PUBLIC_URL } from './base.js';
+import { h, t, env, prefs, savePrefs, nameKey, cleanName, getLang, PUBLIC_URL, nameWidth, nameRules, trimToBudget, graphemes } from './base.js';
 import { btn, icon, avatarTile, avatars, avatarName, sheet, toast, toyTitle, garland, pao, tag, slotMarker } from './widgets.js';
 import { S, send, changed, players, slotOf, avatarTaken } from './store.js';
 import { play } from './fx.js';
@@ -86,13 +86,53 @@ export function joinScreen() {
   let avatarId = editing ? S.you.avatarId : (S.you && S.you.avatarId) || prefs.avatarId || null;
   let sex = 'all', style = 'all', sentName = null, joining = false, hintShown = false, lastSig = '';
 
+  // Name length is a display-width budget (PLAN §3, same table as the server's NameRules.Width), not a character
+  // count: typing past it is undone at the end of the input. While an IME composes (Chinese, Japanese, Korean) the
+  // text is left alone and checked when the composition ends, so a syllable is never cut in the middle.
+  let composing = false, lastWidth = nameWidth(name);
   const input = h('input.name-input', {
-    type: 'text', maxLength: 24, value: name, placeholder: t('join.namePh'), autocomplete: 'nickname', autocapitalize: 'words',
+    type: 'text', maxLength: 64, value: name, placeholder: t('join.namePh'), autocomplete: 'nickname', autocapitalize: 'words',
     spellcheck: false, enterKeyHint: 'done', 'aria-label': t('join.name'),
-    oninput: () => { name = input.value; S.nameError = null; refreshName(); refreshBar(); },
-    onkeydown: (e) => { if (e.key === 'Enter') input.blur(); },
+    oninput: (e) => { if (!composing && !e.isComposing) enforceBudget(); name = input.value; S.nameError = null; refreshName(); refreshBar(); },
+    oncompositionstart: () => { composing = true; },
+    oncompositionend: () => { composing = false; enforceBudget(); name = input.value; refreshName(); refreshBar(); },
+    onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) input.blur(); },
     onblur: () => { if (editing) commitName(); },
   });
+  function enforceBudget() {
+    const w = nameWidth(input.value);
+    // only an edit that made the name wider is undone (a remembered over-long name can still be shortened)
+    if (w > nameRules.budget + 1e-9 && w > lastWidth) {
+      const pos = input.selectionStart;
+      input.value = trimToBudget(input.value);
+      if (pos != null) { const p = Math.min(pos, input.value.length); input.setSelectionRange(p, p); }
+      fullFlash();
+    }
+    lastWidth = nameWidth(input.value);
+  }
+  let flashTimer = 0;
+  function fullFlash() {
+    play('error', 0.4);
+    meter.classList.remove('bump'); void meter.offsetWidth; meter.classList.add('bump');
+    clearTimeout(flashTimer); flashTimer = setTimeout(() => meter.classList.remove('bump'), 600);
+  }
+  const meterFill = h('i.room-fill');
+  const meterText = h('span.room-text');
+  const meter = h('div.room-meter', { 'aria-live': 'polite' }, h('span.room-bar', meterFill), meterText);
+  function refreshMeter() {
+    const c = cleanName(name);
+    const w = nameWidth(c), b = nameRules.budget, u = nameRules.units;
+    meter.hidden = !c;
+    meterFill.style.width = Math.min(100, (w / b) * 100).toFixed(1) + '%';
+    meter.classList.toggle('full', w > b - u.narrow + 1e-9);
+    meter.classList.toggle('over', w > b + 1e-9);
+    const left = Math.max(0, b - w);
+    // count in the script being typed: Chinese characters when the name has one, letters otherwise
+    const wideName = graphemes(c).some((el) => nameWidth(el) >= u.wide);
+    const n = Math.floor((left + 1e-9) / (wideName ? u.wide : u.normal));
+    meterText.textContent = w > b + 1e-9 ? t('join.roomOver') : n <= 0 ? t('join.roomNone')
+      : t(wideName ? (n === 1 ? 'join.roomChar' : 'join.roomChars') : (n === 1 ? 'join.roomLetter' : 'join.roomLetters'), { n });
+  }
   const nameMsg = h('div.field-msg');
   const grid = h('div.av-grid');
   const chip = (group, value, label, cls = '') => h('button.chip' + (cls ? '.' + cls : ''), {
@@ -110,7 +150,7 @@ export function joinScreen() {
       !editing && h('div.hero', garland(), pao('bob'), heroTitle()),
       editing && h('h2.title', t('join.editTitle')),
       claimBox,
-      h('section.giftbox.card', h('div.tab.red', t('join.name')), h('div.name-row', input), nameMsg),
+      h('section.giftbox.card', h('div.tab.red', t('join.name')), h('div.name-row', input), meter, nameMsg),
       h('section.giftbox.card.avcard', h('div.tab.green', t('join.avatar')), chips, grid),
       h('div.bar-space')),
     h('div.bottombar', preview, go));
@@ -120,18 +160,20 @@ export function joinScreen() {
     if (!c) return 'idle';
     if (S.nameError === 'taken' && nameKey(sentName) === nameKey(c)) return 'taken';
     if (S.nameError === 'invalid' && sentName === c) return 'invalid';
+    if (nameWidth(c) > nameRules.budget + 1e-9 || (S.nameError === 'tooLong' && sentName === c)) return 'tooLong';
     const k = nameKey(c);
     return ((S.st && S.st.players) || []).some((p) => p.id !== S.playerId && p.name && nameKey(p.name) === k) ? 'taken' : 'ok';
   }
   function refreshName() {
     const st = nameState();
-    input.classList.toggle('bad', st === 'taken' || st === 'invalid');
+    input.classList.toggle('bad', st === 'taken' || st === 'invalid' || st === 'tooLong');
+    refreshMeter();
     input.classList.toggle('good', st === 'ok');
     nameMsg.className = 'field-msg ' + st;
     const k = nameKey(cleanName(name));
     const ghost = st === 'taken' && !editing ? claimCandidates().find((p) => nameKey(p.name) === k) : null;
     nameMsg.replaceChildren(...(st === 'taken' ? [icon('close'), h('span', t('join.nameTaken')), ghost && h('button.linkbtn', { type: 'button', onclick: () => claimSheet(ghost, false) }, t('claim.yes'))] : st === 'ok' ? [icon('check'), t('join.nameOk')]
-      : st === 'invalid' ? [t('join.nameInvalid')] : [t('join.nameHelp')]).filter(Boolean));
+      : st === 'invalid' ? [t('join.nameInvalid')] : st === 'tooLong' ? [icon('close'), h('span', t('join.nameTooLong'))] : [t('join.nameHelp')]).filter(Boolean));
   }
   function refreshChips() {
     chips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', (c.dataset.g === 'sex' ? sex : style) === c.dataset.v));
@@ -157,7 +199,7 @@ export function joinScreen() {
           if (editing && S.you.avatarId !== a.id) send({ t: 'setAvatar', avatarId: a.id });
           renderGrid(true); refreshBar();
         },
-      }, avatarTile(a.id, 0), h('span.av-name', isTaken ? (owner ? owner.name : t('join.taken')) : (getLang() === 'zh-TW' ? a.nameZh : a.nameEn)),
+      }, avatarTile(a.id, 0), h('span.av-name' + (isTaken && owner ? '.name' : ''), isTaken ? (owner ? owner.name : t('join.taken')) : (getLang() === 'zh-TW' ? a.nameZh : a.nameEn)),
         a.id === avatarId && h('i.av-check', icon('check')), isTaken && h('i.av-lock', icon('lock')), botHeld && a.id !== avatarId && h('i.av-bot', { title: t('join.botHas') }, icon('bot')));
       return cell;
     }));

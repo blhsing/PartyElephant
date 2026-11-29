@@ -29,24 +29,32 @@ public partial class MgNameTag : Control
 
     public static MgNameTag Create(int slot, string name, float textSize = 24, bool compact = false, bool mini = false)
     {
-        var t = new MgNameTag { Slot = slot, PlayerName = mini ? "" : Shorten(name, compact ? 6 : 10), TextSize = textSize, Compact = compact, Mini = mini };
+        var t = new MgNameTag { Slot = slot, PlayerName = mini ? "" : name, TextSize = textSize, Compact = compact, Mini = mini };
         t.MouseFilter = MouseFilterEnum.Ignore;
         t.Name = "Tag" + slot;
         t.Measure();
         return t;
     }
 
-    private static string Shorten(string s, int max)
+    /// <summary>Name font size: the full text size, except on compact tags (crowded scenes), where the widest names
+    /// the name budget allows (PLAN §3) shrink to 80 %: never cut off, never much wider than their neighbours.</summary>
+    private int _nameSize;
+
+    private static float WidestAt(int size)
     {
-        var e = new System.Globalization.StringInfo(s);
-        return e.LengthInTextElements <= max ? s : e.SubstringByTextElements(0, max - 1) + "…";
+        float w = 0;
+        foreach (var n in Ui.Kit.WidestNames) w = Mathf.Max(w, Mg.Font.GetStringSize(n, HorizontalAlignment.Left, -1, size).X);
+        return w;
     }
 
     private float MarkerSize => TextSize * 1.25f;
 
     private void Measure()
     {
-        var ts = Mg.Font.GetStringSize(PlayerName, HorizontalAlignment.Left, -1, (int)TextSize);
+        _nameSize = (int)TextSize;
+        if (Compact && PlayerName.Length > 0)
+            _nameSize = Ui.Kit.FitSize(PlayerName, (int)TextSize, WidestAt((int)Mathf.Round(TextSize * 0.8f)) + 1, Mg.Font);
+        var ts = Mg.Font.GetStringSize(PlayerName, HorizontalAlignment.Left, -1, _nameSize);
         float h = TextSize * 1.5f;
         float w = Mini ? MarkerSize + 8 : MarkerSize + 6 + ts.X + TextSize * 0.55f;
         if (Mini && Pips >= 0) w += 2;
@@ -122,8 +130,8 @@ public partial class MgNameTag : Control
         DrawString(font, mc + new Vector2(-nsz.X / 2, font.GetAscent(ns) - font.GetHeight(ns) / 2 + 0.5f), num, HorizontalAlignment.Left, -1, ns, numCol);
         // name
         float x = ms + 8;
-        float baseY = h / 2 + font.GetAscent((int)TextSize) - font.GetHeight((int)TextSize) / 2;
-        DrawString(font, new Vector2(x, baseY), PlayerName, HorizontalAlignment.Left, -1, (int)TextSize, ink);
+        float baseY = h / 2 + font.GetAscent(_nameSize) - font.GetHeight(_nameSize) / 2;
+        DrawString(font, new Vector2(x, baseY), PlayerName, HorizontalAlignment.Left, -1, _nameSize, ink);
         if (Pips >= 0)
         {
             float px = _size.X - TextSize * 0.4f - MaxPips * TextSize * 0.62f + TextSize * 0.3f;

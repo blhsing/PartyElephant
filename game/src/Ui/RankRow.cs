@@ -156,8 +156,7 @@ public partial class RankRow : Control
         }
         else right -= 8;
         float nameW = right - x;
-        int nfs = fs;
-        while (nfs > 20 && bold.GetStringSize(Player.Name, HorizontalAlignment.Left, -1, nfs).X > nameW) nfs -= 2;
+        int nfs = Kit.FitSize(Player.Name, fs, nameW, bold);   // shrink to fit (≥ 60 %), ellipsis only below that
         DrawString(bold, new Vector2(x, h / 2 + (bold.GetAscent(nfs) - bold.GetDescent(nfs)) / 2), Player.Name, HorizontalAlignment.Left, nameW, nfs,
             _grey ? Pal.InkSoft : Pal.Ink);
     }

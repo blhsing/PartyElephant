@@ -81,6 +81,48 @@ public static class Kit
         return l;
     }
 
+    /// <summary>
+    /// Widest names the name budget allows (PLAN §3 "Name length": 3 full-width characters or about 8 letters, wide
+    /// letters / capitals count more). Name slots are sized for these; any name that still does not fit its slot
+    /// shrinks (<see cref="FitSize"/>, <see cref="FitLabel"/>) down to <see cref="NameMinFrac"/> of the slot's size.
+    /// </summary>
+    public static readonly string[] WidestNames = ["微笑熊", "Samantha", "WWWWWo", "Elizabeth", "WOMBAT", "Ann 安", "MMMMMa", "Wolfgang"];
+
+    /// <summary>Names shrink to at most this fraction of their slot's font size before an ellipsis is used.</summary>
+    public const float NameMinFrac = 0.6f;
+
+    /// <summary>Width of the widest allowed name at <paramref name="size"/> (bold name font unless given).</summary>
+    public static float NameWidth(int size, Font? font = null)
+    {
+        font ??= Fonts.Bold;
+        float w = 0;
+        foreach (var n in WidestNames) w = Math.Max(w, font.GetStringSize(n, HorizontalAlignment.Left, -1, size).X);
+        return w + 2;
+    }
+
+    /// <summary>Largest font size ≤ <paramref name="size"/> (down to <paramref name="minFrac"/> of it) at which the
+    /// text's real rendered width fits <paramref name="avail"/>. For custom-drawn names; labels use <see cref="FitLabel"/>.</summary>
+    public static int FitSize(string text, int size, float avail, Font? font = null, float minFrac = NameMinFrac)
+    {
+        font ??= Fonts.Bold;
+        int min = Math.Max(1, (int)MathF.Round(size * minFrac));
+        int fs = size;
+        if (avail <= 0 || string.IsNullOrEmpty(text)) return fs;
+        while (fs > min && font.GetStringSize(text, HorizontalAlignment.Left, -1, fs).X > avail) fs--;
+        return fs;
+    }
+
+    /// <summary>A player-name label that shrinks to fit (see <see cref="FitLabel"/>); <paramref name="maxWidth"/> &gt; 0 = sized to its text up to that width.</summary>
+    public static FitLabel Name(string text, int size, Color? color = null, float maxWidth = 0, HorizontalAlignment align = HorizontalAlignment.Left, Font? font = null)
+    {
+        var l = new FitLabel { Text = text, HorizontalAlignment = align };
+        Style(l, size, color, true);
+        if (font is not null) l.AddThemeFontOverride("font", font);
+        l.BaseSize = size;
+        l.MaxWidth = maxWidth;
+        return l;
+    }
+
     public static void Style(Label l, int size, Color? color = null, bool bold = false, int outline = 0, Color? outlineColor = null)
     {
         l.AddThemeFontOverride("font", bold ? Fonts.Bold : Fonts.Body);

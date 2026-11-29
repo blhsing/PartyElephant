@@ -108,8 +108,7 @@ public partial class ReadyList : Control
             Bubble.Draw(this, new Rect2(local.End.X - bs - 4, -bs / 2, bs, bs), glyph, bc);
             float tx = local.Position.X + 6 + ms + 8;
             float tw = local.End.X - bs - 10 - tx;
-            int f = fs;
-            while (f > 22 && font.GetStringSize(r.P.Name, HorizontalAlignment.Left, -1, f).X > tw) f -= 2;
+            int f = Kit.FitSize(r.P.Name, fs, tw, font);   // shrink to fit (≥ 60 %)
             float by = (font.GetAscent(f) - font.GetDescent(f)) / 2;
             DrawString(font, new Vector2(tx, by), r.P.Name, HorizontalAlignment.Left, tw, f, Pal.Ink, TextServer.JustificationFlag.None,
                 TextServer.Direction.Auto, TextServer.Orientation.Horizontal);

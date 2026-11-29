@@ -1,7 +1,7 @@
 // Party Elephant phone page: bootstrap, message routing, screen router, input loop, visibility reporting.
 import { connect } from './net/connection.js';
-import { h, t, env, prefs, savePrefs, loadI18n, getLang, setLang } from './base.js';
-import { loadAvatars, toast } from './widgets.js';
+import { h, t, env, prefs, savePrefs, loadI18n, getLang, setLang, setNameRules } from './base.js';
+import { loadAvatars, toast, watchNames } from './widgets.js';
 import { S, send, changed, onChange, inMinigame, isMe } from './store.js';
 import { play, haptic, flash, keepAwake, stopVibration, unlockAudio } from './fx.js';
 import { initPhotos, onPhotoChunk, onPhotoAck, resetPhotoTransfers } from './photos.js';
@@ -107,16 +107,20 @@ function onMessage(m) {
   switch (m.t) {
     case 'welcome':
       S.welcomed = true; S.playerId = m.playerId; S.bye = null;
+      setNameRules(m.nameBudget, m.nameUnits);
       applyState(m);
       if (S.claiming != null) { if (m.registered) toast(t('claim.done'), 'good'); S.claiming = null; }
-      if (m.registered) { S.nameError = null; S.avatarError = false; }
+      // a setName / setAvatar reject comes right before its welcome: keep that error on screen
+      if (m.registered && Date.now() - (S.rejectAt || 0) > 1000) { S.nameError = null; S.avatarError = false; }
       break;
     case 'state':
       S.st = m;
       applyState(m);
       break;
     case 'reject':
+      S.rejectAt = Date.now();
       if (m.reason === 'nameTaken') { S.nameError = 'taken'; play('error'); }
+      else if (m.reason === 'nameTooLong') { S.nameError = 'tooLong'; play('error'); }
       else if (m.reason === 'avatarTaken') { S.avatarError = true; play('error'); }
       else if (m.reason === 'kicked' || m.reason === 'full') { S.bye = m.reason; S.conn.close(); }
       else if (m.reason === 'locked') { S.editing = false; toast(t('toast.locked')); }
@@ -232,6 +236,7 @@ async function boot() {
   header = makeHeader($('hdr'));
   overlays = makeOverlays($('pause'), $('link'));
   await Promise.all([loadI18n(), loadAvatars()]);
+  watchNames();
   if (!prefs.lang) setLang(getLang());
   document.title = t('app.title');
   onChange(render);

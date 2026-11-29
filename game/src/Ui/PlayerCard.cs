@@ -14,7 +14,7 @@ public partial class PlayerCard : Control
     private readonly PanelBox _bg = new();
     private readonly PanelBox _plate = new();
     private readonly TextureRect _pic = new();
-    private readonly Label _name;
+    private readonly FitLabel _name;
     private readonly SlotMarker _marker = new(0);
     private readonly Bubble _badge = new("check", Pal.Pine);
     private readonly Bubble _bot = new("bot", Pal.Silver);
@@ -63,9 +63,7 @@ public partial class PlayerCard : Control
         _plate.Fill(Pal.Snow, Pal.Cream).Border(4).Ring(0).Shadow(4, 3, 0.25f);
         _plate.Pad = 0;
         AddChild(_plate);
-        _name = Kit.Text("", 28, Pal.Ink, true, 0, null, HorizontalAlignment.Center);
-        _name.ClipText = true;
-        _name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        _name = Kit.Name("", 28, Pal.Ink, 0, HorizontalAlignment.Center);
         AddChild(_name);
         _sub = Kit.Text("", 24, Pal.Ink, true, 0, null, HorizontalAlignment.Center);
         _sub.Visible = false;
@@ -182,8 +180,9 @@ public partial class PlayerCard : Control
         _plate.Size = new Vector2(w - pad * 1.4f, ph);
         _plate.Radius(Math.Min(18, ph * 0.3f));
         float nameH = ph - subH;
-        _name.Position = new Vector2(pad * 0.7f + 8, py);
-        _name.Size = new Vector2(w - pad * 1.4f - 16, nameH);
+        float nm = Mathf.Clamp(w * 0.035f, 4, 8);   // small cards (36 players) give the name every pixel of the plate
+        _name.Position = new Vector2(pad * 0.7f + nm, py);
+        _name.Size = new Vector2(w - pad * 1.4f - 2 * nm, nameH);
         _sub.Position = new Vector2(pad * 0.7f + 8, py + nameH - 6);
         _sub.Size = new Vector2(w - pad * 1.4f - 16, subH);
         _nameSize = (int)Mathf.Clamp(nameH * 0.64f, 28, 40);
@@ -203,11 +202,8 @@ public partial class PlayerCard : Control
 
     private void FitName()
     {
-        // shrink long names a little before clipping; never below the 28 px roster minimum of DESIGN §3 unless tiny
-        int fs = _nameSize;
-        float avail = _name.Size.X;
-        if (avail > 0)
-            while (fs > 24 && Fonts.Bold.GetStringSize(_name.Text, HorizontalAlignment.Left, -1, fs).X > avail) fs -= 2;
-        _name.AddThemeFontSizeOverride("font_size", fs);
+        // long names shrink to fit the plate (FitLabel: down to 60 %, re-fits on resize / text change)
+        _name.BaseSize = _nameSize;
+        _name.Refit();
     }
 }

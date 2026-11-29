@@ -363,6 +363,7 @@ public partial class GameClient : Node
         {
             case "session":
                 var view = root.GetProperty("view").Deserialize<SessionView>(CoreJson.Options);
+                if (view is not null && Ui.DevNames.On) view = Ui.DevNames.Apply(view);
                 _in.Enqueue(new Incoming(t, root, view));
                 break;
             case "frame":

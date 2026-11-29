@@ -20,7 +20,7 @@ export const S = {
   taken: [],
   bye: null,                // 'quit' | 'replaced' | 'kicked' | 'full'
   editing: false,           // rename / re-pick screen open (registered players)
-  nameError: null,          // 'taken' | 'invalid'
+  nameError: null,          // 'taken' | 'invalid' | 'tooLong'
   avatarError: false,
   uplinkAsked: false,
   busyUntil: 0,             // system UI (camera, permission prompt) may cover the page: do not report "hidden"

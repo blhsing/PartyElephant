@@ -188,3 +188,19 @@ See the bottom of this file (updated after each run).
   toast (the model was present); a real phone joining during a demo; choosing a level in the skill
   dialog; 4K / fullscreen. One quick run that quit mid-demo printed the engine line "1 resources still in use at
   exit" (not in the game log, not seen in the other runs).
+
+## Name length: shrink-to-fit (PLAN §3 "Name length")
+
+- `Ui/FitLabel.cs`: a `Label` that measures its text with its own font and shrinks the font until it fits (down to
+  60 % of `BaseSize`, ellipsis only below that); re-fits on resize, theme and text changes; fill mode or
+  `MaxWidth` mode (sized to its text up to a width, for chips). `Kit.Name(...)` creates one; `Kit.FitSize(...)` is the
+  same rule for custom-drawn names; `Kit.WidestNames` / `Kit.NameWidth` = widest names the budget allows.
+- Used for every player name: lobby / roster cards (`PlayerCard`, wider name area on small cards), `PlayerChip`
+  (host menu players, history, pause, WE queue, playing feed, network provider list), podium crowd labels, gift-frame
+  owners (WE gallery, finished, history), WE turn banner; drawn names in `RankRow`, `ReadyList`, Sizzle cell HUD; the
+  minigame `MgNameTag` no longer cuts names to 6 / 10 characters (compact tags shrink the widest names to fit).
+- Test hook `--dev-names` (`Ui/DevNames.cs`, one line in `Net/GameClient.cs` + `HostMenuScreen.BuildRecord`): every
+  player is *shown* with a worst-case name ("WWWWWW", "微笑熊", "Samantha", "MMMWWW", "Elizabeth", "Ann 安", "WOMBAT",
+  "Wolfgang", "WWWWWo", "MMMMMa"); "WWWWWW"/"MMMWWW" are slightly over the server budget on purpose.
+- Checked at 12 and 36 players in en and zh-TW (`C:\tmp\pe_names\r12en`, `r12zh`, `r36en`, `r36zh`): every allowed
+  name fits every slot; only the over-budget "WWWWWW" is clipped on the 36-player lobby cards.

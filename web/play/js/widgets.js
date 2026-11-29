@@ -29,6 +29,7 @@ export const ICONS = {
   crown: svg(`<path ${S} fill="#FFC93C" d="M8 48L4 20l16 12 12-20 12 20 16-12-4 28z"/><path ${S} fill="#E08A1E" d="M8 48h48v8H8z"/>`),
   tv: svg(`<rect ${S} fill="#4B3F8F" x="4" y="10" width="56" height="38" rx="8"/><rect fill="#8FD0FF" x="11" y="17" width="42" height="24" rx="4"/><path ${S} fill="#FFC93C" d="M20 54h24v5H20z"/>`),
   phone: svg(`<rect ${S} fill="#FFF6E5" x="17" y="4" width="30" height="56" rx="7"/><rect fill="#38B6FF" x="22" y="11" width="20" height="36" rx="3"/><circle fill="${INK}" cx="32" cy="53" r="3"/>`),
+  move: svg(`<rect ${S} fill="#FFF6E5" x="22" y="16" width="20" height="32" rx="5"/><rect fill="#38B6FF" x="26" y="21" width="12" height="19" rx="2"/><path ${S} fill="#FFC93C" d="M32 2l7 8H25zM32 62l7-8H25zM2 32l8-7v14zM62 32l-8-7v14z"/>`),
   door: svg(`<path ${S} fill="#C9D3E6" d="M12 6h28v52H12z"/><circle fill="${INK}" cx="33" cy="33" r="3"/><path fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M46 32h14M54 24l8 8-8 8"/>`),
   zoom: svg(`<circle ${S} fill="#EAF4FF" cx="27" cy="27" r="18"/><path stroke="${INK}" stroke-width="9" stroke-linecap="round" d="M41 41l16 16"/><path stroke="${INK}" stroke-width="5" stroke-linecap="round" d="M19 27h16M27 19v16"/>`),
   bolt: svg(`<path ${S} fill="#FFC93C" d="M38 4L12 36h16l-4 24 28-34H36z"/>`),
@@ -228,3 +229,40 @@ export function garland() {
 /** Luggage/gift tag with a hole. */
 export function tag(content, cls = '') { return h('span.tag' + (cls ? '.' + cls : ''), h('i.hole'), content); }
 export const pao = (cls = '') => h('img.pao' + (cls ? '.' + cls : ''), { src: new URL('../img/pao.webp', import.meta.url).href, alt: '', draggable: false });
+
+// ---------------------------------------------------------------- shrink-to-fit names (PLAN §3 "Name length")
+// Every player name (`.name`) whose real rendered text is wider than its box gets a smaller font, step by step down
+// to 60 % of its normal size; only below that the CSS ellipsis cuts it. Re-runs when names are added or changed, on
+// resize and once the web fonts have loaded.
+const NAME_MIN = 0.6;
+function overflows(el) { return el.scrollWidth > el.clientWidth + 0.5; }
+export function fitText(el, minFrac = NAME_MIN) {
+  if (!el.isConnected) return;
+  const key = el.textContent + '|' + (el.parentElement ? el.parentElement.clientWidth : 0) + '|' + innerWidth;
+  if (el._fitKey === key) return;
+  el._fitKey = key;
+  if (el.style.fontSize) el.style.fontSize = '';
+  if (!el.clientWidth || !overflows(el)) return;
+  const base = parseFloat(getComputedStyle(el).fontSize) || 16;
+  const min = base * minFrac;
+  let fs = base;
+  while (fs > min && overflows(el)) { fs = Math.max(min, fs * 0.94); el.style.fontSize = fs.toFixed(2) + 'px'; }
+}
+export function fitNames(root = document, force = false) { root.querySelectorAll('.name').forEach((el) => { if (force) el._fitKey = null; fitText(el); }); }
+let fitQueued = false, fitForce = false;
+function queueFit(force) {
+  if (force === true) fitForce = true;
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => { const f = fitForce; fitQueued = fitForce = false; fitNames(document, f); });
+}
+/** Keeps every `.name` under root fitted from now on. */
+export function watchNames(root = document.body) {
+  new MutationObserver((list) => {
+    // our own font-size changes are attribute changes and are not observed, so this does not loop
+    if (list.some((m) => m.type === 'characterData' || m.addedNodes.length)) queueFit();
+  }).observe(root, { childList: true, subtree: true, characterData: true });
+  addEventListener('resize', () => queueFit(true));
+  if (document.fonts) { document.fonts.ready.then(() => queueFit(true)); document.fonts.addEventListener('loadingdone', () => queueFit(true)); }
+  queueFit();
+}

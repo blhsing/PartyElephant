@@ -171,8 +171,10 @@ public partial class SizzleCellHud : Control
         float nx = Portrait is not null || _face is not null ? pad + ps + 5 * u : pad;
         string name = PlayerName;
         float maxW = size.X * 0.56f - nx;      // the pips box sits at the bottom right
-        var nsz = font.GetStringSize(name, HorizontalAlignment.Left, -1, (int)ts);
         float markW = ts * 1.3f;
+        // budget-long names (PLAN §3) shrink to ≥ 80 % before the tag would clip them
+        int nts = Ui.Kit.FitSize(name, (int)ts, maxW - markW - ts * 0.7f, font);
+        var nsz = font.GetStringSize(name, HorizontalAlignment.Left, -1, nts);
         float tagW = Mathf.Min(maxW, markW + nsz.X + ts * 0.7f);
         var tag = new Rect2(nx, size.Y - pad - th, tagW, th);
         DrawRoundRect(tag.Grow(2.5f), Mg.Ink, th * 0.45f);
@@ -185,8 +187,8 @@ public partial class SizzleCellHud : Control
         var numSz = font.GetStringSize(num, HorizontalAlignment.Left, -1, nfs);
         DrawString(font, mc + new Vector2(-numSz.X / 2, font.GetAscent(nfs) - font.GetHeight(nfs) / 2), num, HorizontalAlignment.Left, -1, nfs,
             Mg.SlotTextWhite(Slot) ? Colors.White : Mg.Ink);
-        float baseY = tag.Position.Y + th / 2 + font.GetAscent((int)ts) - font.GetHeight((int)ts) / 2;
-        DrawString(font, new Vector2(tag.Position.X + markW + 6, baseY), name, HorizontalAlignment.Left, tagW - markW - 12, (int)ts, Mg.Ink,
+        float baseY = tag.Position.Y + th / 2 + font.GetAscent(nts) - font.GetHeight(nts) / 2;
+        DrawString(font, new Vector2(tag.Position.X + markW + 6, baseY), name, HorizontalAlignment.Left, tagW - markW - 12, nts, Mg.Ink,
             TextServer.JustificationFlag.None, TextServer.Direction.Auto, TextServer.Orientation.Horizontal);
 
         // faces done (top right): six pips + n/6

@@ -291,7 +291,7 @@ public partial class WhiteElephantScreen : PeScreen
             _bannerRow.AddChild(new SlotMarker(slots.GetValueOrDefault(p.Id), 56));
             Kit.Pop(pic);
         }
-        var l1 = Kit.Clip(line1, 44, Pal.Ink, true);
+        var l1 = Kit.Name(line1, 44, Pal.Ink);   // "{name}'s turn": shrinks to fit (≥ 60 %) before clipping
         var l2 = Kit.Clip(line2, 30, Pal.InkSoft, true);
         _bannerRow.AddChild(Kit.V(-8, l1, l2).Expand());
         if (we.Turn == WeTurnState.JumpWindow)

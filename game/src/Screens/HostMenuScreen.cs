@@ -362,8 +362,9 @@ public partial class HostMenuScreen : PeScreen
         v.AddChild(Kit.Scroll(Kit.Margin(list, 6, 6, 16, 12)));
     }
 
-    private void BuildRecord(VBoxContainer v, HistoryRecord h)
+    private void BuildRecord(VBoxContainer v, HistoryRecord h0)
     {
+        var h = DevNames.Apply(h0);
         var back = new CandyButton(T("common.back"), Candy.Neutral, 26, "back", () => { _record = null; BuildHistory(); }) { ClickSfx = "ui_back" };
         v.AddChild(Kit.H(16, back, Kit.Text($"{h.FinishedAt.LocalDateTime:yyyy-MM-dd HH:mm}", 32, Pal.Ink, true),
             Kit.Text(h.EndedByTimeLimit ? T("history.timeLimit") : "", 26, Pal.Tangerine.Darker(0.2f), true), Kit.Spacer(0, 0, true)));

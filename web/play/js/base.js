@@ -24,6 +24,8 @@ export const prefs = Object.assign({
   sfxOn: true, sfxVol: 0.8, musicOn: true, musicVol: 0.5, vibration: true,
   motionOk: false,          // motion permission was granted before on this phone
   seenRules: {},            // minigame id → true once the rules sheet was read
+  glideCtl: 'tilt',         // Glide Academy steering: 'tilt' | 'move' (PLAN §4 "Glide Academy controls")
+  moveCal: null,            // Move calibration: { sx, sy, gain, dead, kx, ky, angle }
 }, stored);
 // A link from the Wi-Fi sign-in popup carries its player key in the fragment (#k=…): adopt it so the browser
 // continues as the same player, then drop it from the address bar.
@@ -115,9 +117,59 @@ export function t(key, args) {
 export function nameKey(s) {
   return cleanName(s).normalize('NFKC').trim().toUpperCase().toLowerCase();
 }
+/** Same as the server's NameRules.Clean: NFC, control / format chars removed, spaces collapsed, ≤ 32 text elements. */
 export function cleanName(s) {
   const c = String(s || '').normalize('NFC').replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/\s+/gu, ' ').trim();
-  return [...c].slice(0, 16).join('').trim();
+  return graphemes(c).slice(0, 32).join('').trim();
+}
+const segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+/** Text elements (grapheme clusters; code points where Intl.Segmenter is missing). */
+export function graphemes(s) {
+  return segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : [...s];
+}
+
+// ---------------------------------------------------------------- name width (PLAN §3 "Name length")
+// Exact port of the server's NameRules.Width (src/PartyElephant.Core/Players/NameRules.cs); `welcome` may send the
+// table (`nameUnits`, `nameBudget`), which then replaces these defaults.
+export const nameRules = {
+  budget: 8.0,
+  units: { wide: 2.5, space: 0.5, narrow: 0.5, narrowChars: "ijlI.,'`!|:;", semi: 0.7, semiChars: 'ftr1-()[]/', broad: 1.4, broadChars: 'mwMW', capital: 1.15, normal: 0.95 },
+};
+export function setNameRules(budget, units) {
+  if (typeof budget === 'number' && budget > 0) nameRules.budget = budget;
+  if (units && typeof units === 'object') nameRules.units = { ...nameRules.units, ...units };
+}
+/** East-Asian Wide / Fullwidth characters and emoji (NameRules.IsWide). */
+function isWide(cp) {
+  return (cp >= 0x1100 && cp <= 0x115F) || (cp >= 0x2600 && cp <= 0x27BF) || (cp >= 0x2E80 && cp <= 0x303E) || (cp >= 0x3041 && cp <= 0x33FF)
+    || (cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0x4E00 && cp <= 0x9FFF) || (cp >= 0xA000 && cp <= 0xA4CF) || (cp >= 0xAC00 && cp <= 0xD7A3)
+    || (cp >= 0xF900 && cp <= 0xFAFF) || (cp >= 0xFE30 && cp <= 0xFE4F) || (cp >= 0xFF00 && cp <= 0xFF60) || (cp >= 0xFFE0 && cp <= 0xFFE6)
+    || (cp >= 0x1F000 && cp <= 0x1FAFF) || (cp >= 0x20000 && cp <= 0x3FFFD);
+}
+function elementWidth(el) {
+  const u = nameRules.units;
+  for (const ch of el) if (isWide(ch.codePointAt(0))) return u.wide;
+  const first = String.fromCodePoint(el.codePointAt(0));
+  if (/^\s$/u.test(first)) return u.space;
+  const c = first.length === 1 ? first.normalize('NFD')[0] : '\0'; // accented letters count as their base letter
+  if (u.narrowChars.includes(c)) return u.narrow;
+  if (u.semiChars.includes(c)) return u.semi;
+  if (u.broadChars.includes(c)) return u.broad;
+  if (/^\p{Lu}$/u.test(first)) return u.capital;
+  return u.normal;
+}
+/** Display width of the cleaned name in units (NameRules.Width, rounded to 2 decimals). */
+export function nameWidth(s) {
+  let w = 0;
+  for (const el of graphemes(cleanName(s))) w += elementWidth(el);
+  return Math.round(w * 100) / 100;
+}
+export const nameFits = (s) => nameWidth(s) <= nameRules.budget + 1e-9;
+/** Drops text elements from the end of the raw input until the cleaned name fits the budget. */
+export function trimToBudget(raw) {
+  let parts = graphemes(String(raw || ''));
+  while (parts.length && !nameFits(parts.join(''))) parts.pop();
+  return parts.join('');
 }
 
 // ---------------------------------------------------------------- DOM helper

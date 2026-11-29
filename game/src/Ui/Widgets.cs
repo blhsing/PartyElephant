@@ -53,14 +53,9 @@ public static class Widgets
         var row = Kit.H(8);
         if (marker) row.AddChild(new SlotMarker(slot, h));
         row.AddChild(Picture(Kit.Portrait(p.AvatarId), h, 0.2f, p.Left));
-        var name = Kit.Text(p.Name, fontSize, p.Left ? Pal.InkSoft : Pal.Ink, true);
-        if (maxNameWidth > 0)
-        {
-            name.ClipText = true;
-            name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-            float w = Fonts.Bold.GetStringSize(p.Name, HorizontalAlignment.Left, -1, fontSize).X + 4;
-            name.CustomMinimumSize = new Vector2(Math.Min(w, maxNameWidth), 0);
-        }
+        // names shrink to fit maxNameWidth (FitLabel, down to 60 %) instead of being cut off
+        Label name = maxNameWidth > 0 ? Kit.Name(p.Name, fontSize, p.Left ? Pal.InkSoft : Pal.Ink, maxNameWidth)
+            : Kit.Text(p.Name, fontSize, p.Left ? Pal.InkSoft : Pal.Ink, true);
         row.AddChild(name);
         if (p.IsBot) row.AddChild(BotBadge(p, h * 0.82f));
         chip.AddChild(row);

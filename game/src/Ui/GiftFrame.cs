@@ -15,7 +15,8 @@ public partial class GiftFrame : Control
     private readonly PanelBox _bg = new();
     private readonly TextureRect _photo = new(), _prop = new(), _owner = new();
     private readonly ShaderMaterial _photoMat = new(), _ownerMat = new();
-    private readonly Label _name, _note;
+    private readonly Label _note;
+    private readonly FitLabel _name;
     private readonly Bubble _number = new("gift", Pal.Gold);
     private readonly Bubble _lock = new("lock", Pal.Grape);
     private readonly Bubble _crop = new("crop", Pal.Ice) { Visible = false };
@@ -64,7 +65,7 @@ public partial class GiftFrame : Control
         _prop.MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_prop);
         AddChild(_camera);
-        _name = Kit.Text("", 26, Pal.Ink, true);
+        _name = Kit.Name("", 26, Pal.Ink);
         _name.ClipText = true;
         _name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         AddChild(_name);
@@ -251,8 +252,7 @@ public partial class GiftFrame : Control
         _name.Position = new Vector2(x, fy);
         _name.Size = new Vector2(w - pad - x, foot - 4);
         int fs = (int)Mathf.Clamp(foot * 0.5f, 24, 30);
-        while (fs > 22 && Fonts.Bold.GetStringSize(_name.Text, HorizontalAlignment.Left, -1, fs).X > _name.Size.X) fs -= 2;
-        _name.AddThemeFontSizeOverride("font_size", fs);
+        _name.BaseSize = fs;   // owner names shrink to fit (FitLabel, ≥ 60 %)
         float bs = Mathf.Clamp(w * 0.26f, 36, 56);
         _number.Position = new Vector2(-bs * 0.22f, -bs * 0.22f);
         _number.Size = new Vector2(bs, bs);

@@ -56,6 +56,44 @@ as the picker scrolls.
 - Internet-provider sheet on `uplinkReq` (hotspot name / password validation as in PROTOCOL, leave-the-Wi-Fi steps).
 - Connection badge, reconnect veil, pause veil with reasons and resume countdown, wake lock, `vis`.
 
+## Name length (PLAN §3, width budget)
+
+- `base.js`: `nameWidth` / `nameFits` / `trimToBudget` are an exact port of the server's `NameRules.Width` (same
+  table, grapheme elements, accented letters as their base letter, 2-decimal rounding); `welcome.nameBudget` /
+  `nameUnits` replace the defaults (`setNameRules`). `cleanName` caps at 32 text elements like `NameRules.Clean`.
+- Join / edit name field: no character limit any more (`maxLength` 64 is only a safety cap); an edit that makes the
+  name wider than the budget is undone from the end (short shake of the meter). While an IME composes nothing is
+  touched; the check runs on `compositionend`. A remembered name that is already too long is shown with the
+  "too long" message and can be shortened. Under the field: a small bar + "Room for N more letters" (or "characters"
+  once the name has a Chinese character). `reject nameTooLong` → `join.nameTooLong` (kept on screen although the
+  server's `welcome` follows right after the reject).
+- Every `.name` element shrinks its font to fit its box (`widgets.js` `fitText` / `watchNames`: MutationObserver +
+  resize + font load, down to 60 %, then the CSS ellipsis).
+- Tested (headless Edge, private server on ports 47820/47821): widths match PROTOCOL's examples, "Samantha" stops at
+  the budget, "WWWWWWW" stops at 5 W, "Christopher" pasted → "Christoph", IME "微笑熊貓" → "微笑熊" only after the
+  composition ends, server `nameTooLong` on `setName`, lobby roster / header with long names at 390 and 320 px.
+  Screenshots `C:\tmp\pe_names\phone\`.
+
+## Glide Academy: Tilt | Move (PLAN §4 "Glide Academy controls")
+
+- Phone only, no protocol change: Move sends the same `tx`/`ty` as Tilt. Choice per phone in `prefs.glideCtl`
+  (`tilt` | `move`), offered in the Glide rules sheet (two animated cards) and as a Tilt | Move toggle above the dial
+  during practice; drag on the dial stays the fallback when the sensor is missing.
+- `sensors.js` Move: `devicemotion` `acceleration` (else `accelerationIncludingGravity` minus a 0.5 s low-pass),
+  rotated into the screen frame by `screen.orientation.angle`, slow bias removal (2 s), soft dead-zone (from the
+  calibration's still noise), leaky integration to a velocity (τ 0.3 s, 0.12 s while braking); a velocity that the
+  braking pushes through 0 is clamped and the rest of that braking ignored for 220 ms (no bounce-back). Optional gyro
+  blend (`rotationRate` γ/β in the screen frame), half weight, only when calibration saw it correlate (|r| > 0.6).
+  `readMove()` → −1..1 with the learned gain.
+- Calibration (`moveCalibration()`, in the rules sheet): hold still (noise → dead-zone, bias), then up / down / left /
+  right (each waits for a clear move, one retry): learns the sensor's sign per axis, gain = 1.5 / mean peak speed
+  (full steering at ~40 % of a comfortable move), gyro factors. Saved in `prefs.moveCal`. No motion events → "Move
+  cannot work here, use Tilt". Switching to Move in practice without a calibration opens it.
+- Tested with synthetic `devicemotion` in headless Edge (`C:\tmp\pe_names\move\`): calibration completes, inverted
+  sensor sign learned, an up move gives ty up to 1 then 0 at ~0.35 s with no negative bounce, noise (±0.12 m/s²) gives
+  0 for 3 s, a step bias decays to 0 in ~1.5 s, landscape (angle 90) maps device +x to screen up. **Not tested on a
+  real phone: feel, gain, real sensor noise / bias, iOS sign conventions and the gyro blend are untested.**
+
 ## Not verified (needs real phones)
 
 - Everything sensor-related on hardware: iOS permission prompt, tilt sign / range in the hand, flick thresholds
