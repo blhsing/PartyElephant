@@ -1,0 +1,465 @@
+<p align="center">
+  <img src="docs/media/logo.png" width="820" alt="Party Elephant 派對大象 logo: the elephant mascot in a Santa hat">
+</p>
+
+<p align="center"><a href="README.md">繁體中文</a> · <b>English</b></p>
+
+<p align="center">
+  <img src="docs/media/en/hero.jpg" width="900" alt="36 gliders threading the gaps of a sliding wall in Glide Academy">
+</p>
+
+**Party Elephant** is a Christmas party game for up to **36 players**. One Windows laptop runs the game on the TV;
+everyone plays on their own phone's browser, with nothing to install. Join the laptop's Wi-Fi and the game opens on
+the phone by itself. Four minigames, a running ranking and a podium are followed by an optional **white elephant
+gift exchange**, where players unwrap and steal real gifts in reverse ranking order. Each unwrapped gift is
+photographed with a phone and cropped automatically.
+
+The game is bilingual (Traditional Chinese / English) but shows one language at a time, on the TV, on every phone
+and in the installer.
+
+> Status: playable end to end with bots and scripted test phones on the development laptop. It has **not yet been
+> tested with real phones** at a party. See [System requirements and status](#system-requirements-and-status).
+
+## Contents
+
+- [Features](#features)
+- [How to play at a party](#how-to-play-at-a-party)
+- [The host screen (TV)](#the-host-screen-tv)
+- [The phone controller](#the-phone-controller)
+- [The four minigames](#the-four-minigames)
+- [White elephant gift exchange](#white-elephant-gift-exchange)
+- [Scoring and ranking](#scoring-and-ranking)
+- [Bots and demo mode](#bots-and-demo-mode)
+- [Saving, history and settings](#saving-history-and-settings)
+- [Install, repair, uninstall](#install-repair-uninstall)
+- [System requirements and status](#system-requirements-and-status)
+- [Build from source](#build-from-source)
+- [Project layout](#project-layout)
+- [Credits and licenses](#credits-and-licenses)
+- [Architecture](#architecture)
+
+## Features
+
+- **Up to 36 players** on one TV, each on their own phone. Players who arrive late join at the next minigame.
+- **Phones as controllers**, with no app: motion controls (tilt, flick) where a game needs them, an on-screen stick
+  and buttons elsewhere, and vibration on Android.
+- **Four original minigames**: Sizzle Cube (36-way split screen), Glide Academy, Trapdoor Twirl and Bumper Bash.
+- **Practice before every round.** Each game first runs as a no-score sandbox while the rules are shown on the TV
+  and the phones. The round starts when everyone taps Ready.
+- **Points and ranking** after every round, with an animated 3D podium at the end.
+- **White elephant**: gifts are unwrapped and stolen in reverse ranking order. Higher-ranked players can take a
+  turn early during a jump-in countdown, and a steal limit decides when a gift is safe. Every gift is photographed,
+  and the photo is cropped to the gift by a local AI model.
+- **Easy joining**: connecting to the laptop's Wi-Fi opens the game in the phone's sign-in popup (captive portal).
+  Players can also type the address and the room code.
+- **72 chibi characters** with expressions and gestures that react to the game: cheering, sulking, dizzy, sneaky
+  when stealing, love-struck when unwrapping.
+- **Bots** fill empty places, at four skill levels. **Demo mode** plays the game by itself on the TV until someone
+  joins.
+- **Pause, kick, save and load at any time.** All settings are remembered. A history of every game keeps the
+  final ranking and who got which gift, with photos.
+- **Installer** with repair and a clean uninstall that undoes every system change it made.
+
+## How to play at a party
+
+**You need:** the Windows laptop with Party Elephant installed, a TV connected over HDMI, an internet connection
+for the laptop, and one phone per player.
+
+1. **Start the game** from the Start menu. It opens fullscreen on the TV and starts a Wi-Fi hotspot. The lobby
+   shows the **Wi-Fi name, the password, the address and the room code** as text.
+2. **Players join the Wi-Fi** on their phones. Most phones then show a "sign in to network" popup that opens
+   straight into the game. If no popup appears, open the browser and go to
+   `https://test-officialwebsite.azurewebsites.net/PartyElephant/`, then enter the room code from the TV.
+3. **Each player enters a name and picks a character.** Names and characters are unique in a game. The phone
+   remembers both for next time.
+4. **The host presses Start.** Every round begins with a practice of the next minigame; the round starts when
+   everyone has tapped Ready (or when the host starts it).
+5. After the last round: the **podium**, then the **white elephant** if it is on, and the final "thanks"
+   screen with the ranking and who got what.
+
+**Internet during play.** The phone page is served over HTTPS from Azure (phones only allow motion sensors and
+the camera on secure pages), so the laptop must stay online during the game. The host picks the internet source in
+the network menu and can switch at any time; the game pauses while it switches:
+
+- **A. The laptop's own connection** (the default): home or venue Wi-Fi, or Ethernet. The same Wi-Fi adapter stays
+  connected and runs the hotspot at the same time. If that Wi-Fi is on 5 GHz, phones that only support 2.4 GHz
+  cannot join; the menu explains this and suggests a 2.4 GHz network.
+- **B. A player's phone**: that phone turns on its own hotspot (or connects by USB) and the laptop shares its
+  connection. The game guides both sides. The provider phone leaves the game Wi-Fi and keeps playing over mobile
+  data.
+
+Once a phone has joined, game traffic goes straight from the phone to the laptop over the hotspot (WebRTC). Azure
+only introduces the two, and relays traffic for a phone that cannot connect directly.
+
+**TV tips:** `Esc` opens the host menu (it also pauses a game in progress), `F11` toggles fullscreen, and `PrtSc`
+copies the screen to the clipboard. Switching away from the game window (Alt-Tab) pauses the game.
+
+## The host screen (TV)
+
+The host controls everything from the laptop with mouse and keyboard; players only use their phones.
+
+**Lobby**: join instructions on the left (Wi-Fi, password, address, room code), the roster of up to 36 players on
+the right with their slot colour and number, the minigames and number of rounds at the bottom, and the Start button.
+A chip warns when the laptop is offline.
+
+![Lobby with 36 players](docs/media/en/tv-lobby.jpg)
+
+*Captured in a test run with hotspot control switched off, which is why the "no internet" warning shows at the top
+right. Every player is a bot, so the button reads "Start demo".*
+
+**Practice**: the rules and controls of the next minigame over the live game, with a list of who is ready.
+
+![Practice screen](docs/media/en/tv-practice.jpg)
+
+**Host menu** (`Esc`): pause, new game, players (kick while paused, bot skill), settings, save and load, history,
+network, copy the screen, and quit. Opening it during a game pauses the game.
+
+| Settings | Network |
+|---|---|
+| ![Host menu, settings tab](docs/media/en/tv-settings.jpg) | ![Host menu, network tab](docs/media/en/tv-network.jpg) |
+
+- **Settings** (changeable at any time, also mid-game; every change is announced on the TV and recorded):
+  minigames and number of rounds, optional time limit (abort the current game or let it finish), white elephant
+  on or off, steal limit and whether it counts per player or per gift, jump-in countdown, bots (total players and
+  skill), language, fullscreen, music and sound effects, hotspot name and password, and reset to defaults.
+- **Network**: the internet source (A or B), hotspot state, nearby Wi-Fi networks to switch to, other adapters, and
+  which player's phone provides internet. *The screenshot shows made-up scan data from a test switch (`--net-wifi-demo`).*
+
+**Pause**: shown when the host pauses, when the game window loses focus, or when a playing phone disconnects or
+leaves the page. It lists who the game is waiting for, with Kick buttons. Resuming runs a 3-2-1 countdown.
+
+![Pause screen](docs/media/en/tv-pause.jpg)
+
+**Round results and ranking**: placements, points earned, then the running total re-sorts with arrows for who
+moved up or down. Characters cheer, clap or slump.
+
+![Round results](docs/media/en/tv-results.jpg)
+
+**Podium**: a 3D snowy island with the top three on gift-box steps, revealed one by one. The winner does a
+victory dance, and the last place cries comically.
+
+![Podium](docs/media/en/tv-podium.jpg)
+
+## The phone controller
+
+The controller is a web page with nothing to install. It remembers the player (name, character, language, sound
+and vibration settings) and recognises them when they reconnect, even at the next party.
+
+<p align="center">
+  <img src="docs/media/en/phone-join.jpg" width="260" alt="Join: name and character">
+  <img src="docs/media/en/phone-lobby.jpg" width="260" alt="Lobby on the phone">
+  <img src="docs/media/en/phone-rules.jpg" width="260" alt="Rules of the next minigame">
+</p>
+
+- **Join**: type a name (the phone says at once if it is taken) and pick one of 72 characters, filtered by
+  male/female and cute/cool/evil. Characters held by another player are greyed out with the owner's name. Until the
+  game starts, you can rename yourself or pick another character.
+- **Sign-in popup**: if the popup cannot use the motion sensors or the camera (iPhone), the phone offers to continue
+  in the real browser as the same player. If that hand-off is lost, the player picks themselves from a "That's me"
+  list.
+- **Settings**: language, sound volume, vibration on/off, and quit (with a confirmation).
+
+**Controls**: each minigame uses one of four control schemes. The phone shows the rules and a Ready button during
+practice. When a game needs motion, the phone asks for motion permission and calibrates while you hold it
+comfortably.
+
+<p align="center">
+  <img src="docs/media/en/phone-pan.jpg" width="200" alt="Sizzle Cube: pan and flip cue">
+  <img src="docs/media/en/phone-tilt.jpg" width="200" alt="Glide Academy: tilt dial">
+  <img src="docs/media/en/phone-stick.jpg" width="200" alt="Trapdoor Twirl: stick">
+  <img src="docs/media/en/phone-dash.jpg" width="200" alt="Bumper Bash: stick and dash">
+</p>
+
+| Scheme | Used by | How |
+|---|---|---|
+| Pan + flick | Sizzle Cube | Hold the phone flat like a frying pan. When the face is cooked, the phone shows FLIP (and buzzes on Android); flick up to flip the cube. Without motion sensors: swipe up. |
+| Tilt | Glide Academy | Tilt left/right and forward/back to steer. Without motion sensors: drag on the screen. |
+| Stick | Trapdoor Twirl | A floating on-screen stick: touch anywhere and drag. |
+| Stick + dash | Bumper Bash | Stick to roll, a big Dash button with a cooldown ring. |
+
+**Vibration** adds feel on Android (Chrome, Edge, Samsung Internet, Firefox): a soft rumble while a face cooks, a
+strong buzz to flip, bumps scaled by collision force, a tick for each of the last seconds while you stand on a
+trapdoor, "your turn" and "your gift was stolen" in the white elephant. **iPhone browsers have no vibration API**:
+there, game events use a screen flash and sound instead, and on iOS 18+ on-screen buttons give a light system tick
+when pressed. Vibration can be turned off per phone.
+
+**White elephant on the phone**: your turn (unwrap or steal), the jump-in button with its countdown ring, a camera
+sheet to photograph the gift, a gallery of every unwrapped gift with pinch zoom, a steal picker that explains why a
+gift is locked, and a "your gift was stolen!" moment. Any phone can take the photo for the player whose turn it is.
+
+<p align="center">
+  <img src="docs/media/en/phone-we-jump.jpg" width="200" alt="Jump-in countdown on the phone">
+  <img src="docs/media/en/phone-we-turn.jpg" width="200" alt="Your turn: unwrap or steal">
+  <img src="docs/media/en/phone-camera.jpg" width="200" alt="Camera sheet">
+  <img src="docs/media/en/phone-we-pick.jpg" width="200" alt="Choosing a gift to steal">
+</p>
+<p align="center">
+  <img src="docs/media/en/phone-we-stolen.jpg" width="200" alt="Your gift was stolen">
+  <img src="docs/media/en/phone-we-gallery.jpg" width="200" alt="Gift gallery">
+  <img src="docs/media/en/phone-viewer.jpg" width="200" alt="Zoomed gift photo">
+</p>
+
+*Phone screenshots come from the real phone page in a headless browser at 390×844. The camera picture is a test
+video. Because a desktop browser has no motion sensors, the fallback controls are shown, and the connection badge
+reads "Relay".*
+
+## The four minigames
+
+Every minigame supports 1–36 players. Each one has its own music, sound, camera and character reactions, and is
+practised before it counts.
+
+### Sizzle Cube 滋滋骰子牛
+
+![Sizzle Cube with 36 players](docs/media/en/mg-sizzle.jpg)
+
+Hold your phone like a frying pan with a steak cube in it. The face resting on the pan cooks; when it is done (the
+sizzle stops and the phone buzzes), **flick up to flip** the cube onto a new face. Flick too hard and the cube flies
+out of the pan, and you start over with a new one. **The first to cook all six faces wins**; everyone else ranks by
+the number of faces cooked. The TV splits into one first-person cell per player, from 1×1 up to 6×6, each with
+your character standing beside the stove and reacting.
+
+### Glide Academy 滑翔學園
+
+![Glide Academy with 36 gliders](docs/media/en/mg-glide.jpg)
+
+All gliders fly together down one tunnel, seen from behind. **Tilt to steer** through the gaps in swarms of
+obstacles. Later in the run, moving obstacles appear: sliding and bobbing gaps, orbits, spinning walls, spirals,
+pendulums, pincers and giant ornaments that chase the flock. Every pattern is telegraphed with paths and glowing
+targets, and a reachable gap always exists. **Three hits and you are out.** There is no time limit: speed, density
+and the narrowing tunnel keep rising until one glider is left. Gliders knocked out by the same obstacle at the same
+instant tie.
+
+### Trapdoor Twirl 陷阱轉轉樂
+
+![Trapdoor Twirl at a drop](docs/media/en/mg-trapdoor.jpg)
+
+A ring-shaped floor around a Christmas tree, with a danger zone sweeping round it like a roulette wheel. It starts
+each go spinning fast, slows down and **stops exactly when the countdown reaches zero**. Read where it will stop,
+run there in time, and whoever stands on it then **drops through**. There are six goes, each spinning faster: goes
+1–2 open one quarter, goes 3–4 two opposite quarters, and goes 5–6 three quarters, leaving a single safe quarter.
+Everyone still standing after go 6 ties for first; the rest rank by the go they fell in. Control: the on-screen
+stick.
+
+### Bumper Bash 碰碰大亂鬥
+
+![Bumper Bash near the crumbling rim](docs/media/en/mg-bumper.jpg)
+
+Everyone rolls around a frozen pond inside a bumper ball. **Bump the others off and stay on yourself.** The ice
+keeps shrinking: the outer band cracks, glows and breaks off into the water. Use the stick to roll and **Dash** for
+a mighty shove, which has a cooldown. Players rank in reverse order of falling off.
+
+## White elephant gift exchange
+
+After the podium (if it is on in the settings), every human player who brought a gift takes part. Bots never do.
+There is one gift per participant, and the exchange needs at least two human players.
+
+**Rules**
+- **Turn order: worst-ranked first.** On your turn, **unwrap** a new gift or **steal** one that has already been
+  unwrapped.
+- **Unwrapping**: any phone photographs the gift; the photo makes you its owner and appears on the TV and every
+  phone. A local AI model crops the photo to the gift; the original is always kept.
+- **Stealing**: the player you robbed takes the next turn, and cannot steal back the gift just taken from them.
+  The **steal limit** (default 2) locks a gift once its holder has been robbed that many times (per player), or
+  once the gift itself has been stolen that many times (per gift).
+- **Jump-in countdown** (default 5 s, 0 = off): before each fresh turn, any player who ranks **higher** than the next
+  player and is still waiting can tap **"I'll go next!"** to take this turn instead. The first tap wins. The jumper's
+  own later turn is used up, and the skipped player stays next in line. There is no countdown when a robbed player
+  must go next.
+- **Host tools**: skip the countdown, skip a turn, ask for a new photo of any gift (**Retake**), and switch each
+  photo between the auto-crop and the original.
+
+**The jump-in countdown and an unwrap.** A gift photo has just arrived and been auto-cropped (the crop badge is in
+the corner of the frame). The next player is waiting while higher-ranked players can still jump in.
+
+![Unwrap reveal with the jump-in countdown](docs/media/en/we-jumpin.jpg)
+
+**A steal.** The gift flies from the victim to the thief, the thief looks sneaky and the victim pouts. The dots
+under a photo count its steals, and a padlock means the gift is safe.
+
+![A steal](docs/media/en/we-steal.jpg)
+
+**The gallery with hover preview.** The host points at any photo to see it large. The preview opens on whichever side
+keeps the thumbnail visible, with **Retake** and **Show original / Use auto-crop** buttons for the host. Below, the
+preview on the right is marked "auto-cropped". In the middle is the reveal card of a bonsai that was just unwrapped,
+its photo already cropped to the plant.
+
+![Gallery with hover preview](docs/media/en/we-gallery.jpg)
+
+**Who got what.** The final screen shows the ranking and each player's gift; it is saved to the history.
+
+![Final screen with ranking and gifts](docs/media/en/we-finished.jpg)
+
+*The gift photos in these screenshots are public-domain / CC0 stock photos sent through the scripted test phones
+(sources in [docs/media/CREDITS.md](docs/media/CREDITS.md)).*
+
+## Scoring and ranking
+
+- **Points for a round = the number of players you beat** in that minigame. Tied players share a place and score
+  the same. Players who joined late earn nothing for rounds they missed.
+- **Ranking**: total points, then the sum of the squared round points (one great round beats several average
+  ones), then the earlier join.
+- **Minigame order** is shuffled at the start. With more rounds than minigames, each pass is reshuffled, and the
+  same minigame never comes twice in a row.
+- **Time limit** (optional): when it runs out, either the current minigame is aborted (and not scored) or it is
+  played to the end, depending on the setting; then the podium follows. Paused time does not count.
+- **Quitting** counts as being eliminated at that moment. The player keeps their points and stays in the ranking,
+  marked as left, and can come back on the same phone before the game ends.
+
+## Bots and demo mode
+
+- **Total players** (off by default, up to 36): bots fill the places that humans don't take. In the lobby a joining
+  human replaces a bot, and a leaving human brings one back. Once the game has started, bots stay until the end, and
+  their points count.
+- **Skill**: Easy, Normal, Hard or Expert, for all bots or per bot (click a bot card in the lobby). Bots have
+  original names and a robot badge. A human can take a bot's character or name, and the bot picks another.
+- **Demo mode**: with no phones joined, Start becomes **Start demo**. The game then plays itself: practice is
+  skipped, every screen advances on its own, and it loops into a new game. A "Join now!" card shows the Wi-Fi
+  details. When a phone joins, the game returns to the lobby at the next round break. Demo games are not saved to
+  history.
+
+![Demo mode](docs/media/en/tv-demo.jpg)
+
+## Saving, history and settings
+
+- **Autosave** on every change: if the laptop or the game stops, the game continues where it was. A minigame that
+  was interrupted restarts from its practice. The host can also **save and load by name** at any time.
+- **History** keeps every finished game: final ranking, points per round, settings changes and the gifts with their
+  photos and owners. The host can also switch a gift between the auto-crop and the original there.
+- **Settings persist**: every host setting (game, audio, language, hotspot, internet source, fullscreen) is saved
+  as soon as it changes. Phones remember their own settings.
+- Everything stays **on the laptop** in `%LOCALAPPDATA%\PartyElephant` (settings, saves, history, photos, logs).
+  The Azure app stores nothing.
+
+![History](docs/media/en/tv-history.jpg)
+
+## Install, repair, uninstall
+
+Download `PartyElephant-<version>-Setup.exe` and run it (one UAC prompt; the installer is not code-signed yet, so
+SmartScreen may ask you to confirm). It installs:
+
+- the game and its server (self-contained, no .NET or Godot needed) to `C:\Program Files\PartyElephant`, with a
+  Start-menu shortcut and an optional desktop shortcut;
+- a **one-time network setup**, so the game never needs administrator rights later: captive-portal entries in
+  `hosts.ics`, two firewall rules limited to the hotspot network and the game's server, and a hotspot client limit
+  of 36.
+
+**Repair**: run the setup again, or use **Modify** in *Settings › Apps › Installed apps*. It restores every file and
+re-applies the network setup, and keeps settings, saves, history and photos.
+**Uninstall** removes the program and exactly the network changes it made, restores your own hotspot settings,
+and asks whether to keep or delete your settings, saves, history and gift photos (default: keep).
+
+Silent switches, exit codes and the manual test checklist are in [docs/INSTALL.md](docs/INSTALL.md).
+
+## System requirements and status
+
+**Host laptop**
+- Windows 11 (developed on Windows 11 Pro), 64-bit.
+- A Wi-Fi adapter that can run the Windows **Mobile Hotspot** while connected to Wi-Fi. Windows allows 8 hotspot
+  clients by default; the installer raises the limit to 36, but whether a given driver honours that is untested.
+- A GPU for Godot's Forward+ renderer (Vulkan or Direct3D 12). DirectML speeds up the photo crop; it also runs on
+  the CPU.
+- An internet connection during play (laptop Wi-Fi/Ethernet, or a player's phone).
+- A TV or projector over HDMI. The game renders at any resolution (designed for 1920×1080, vector UI for 4K).
+
+**Phones**: a current browser (Chrome, Safari, Edge, Samsung Internet, Firefox). Motion games need motion sensors
+(iPhone asks for permission once per page). The camera is used only to photograph gifts.
+
+**What has been verified** (on the development laptop: Ryzen AI Max+ 395, Radeon 8060S, MediaTek MT7925 Wi-Fi,
+Windows 11 Pro):
+- Whole games with bots and scripted test phones at 4, 12 and 36 players, including pause/kick/resume, saving,
+  podium, demo mode and a white elephant with real photo uploads, jump-ins and steals. All four minigames run at
+  60 fps with 36 players.
+- The phone page against the real server in a headless browser at phone sizes (join, all four controllers with
+  touch fallbacks, white elephant, camera with a fake video device).
+- The Azure relay and direct WebRTC from a real Chromium browser (on the same machine): direct about 15 ms and relay
+  about 150 ms round trip, with switching both ways.
+- Starting, restarting and stopping the hotspot, and restoring the user's own hotspot settings, also after a
+  simulated crash. Captive portal answers (over loopback), a Wi-Fi scan, and dry runs of joining networks.
+- Auto-crop with the real model: about 0.2 s per photo on the GPU and 0.4 s on the CPU.
+- The installer builds. It has not been run.
+
+**Not tested yet** (needs real hardware and a person):
+- **Real phones**: motion sensors and calibration, flick thresholds, vibration, the iPhone switch tick, audio,
+  the camera, the sign-in popup on iPhone and Android, and the popup → browser hand-off.
+- More than 8 phones on the hotspot, 36 real phones at once, and phones on other networks (no TURN server: such
+  phones stay on the relay).
+- Internet source B (a phone's hotspot, USB or Bluetooth tethering), switching Wi-Fi networks for real, and DFS
+  channels.
+- Running the installer: UAC, the network setup, repair, uninstall and Modify.
+- Fullscreen on a 4K TV, and the game's sound and music, which no one has listened to yet.
+
+## Build from source
+
+Prerequisites: [.NET 10 SDK](https://dotnet.microsoft.com/), Godot **4.7.2 .NET** (mono build, with export
+templates for a release build), Windows PowerShell; for the installer also Inno Setup 6.7+ (rcedit optional).
+
+```powershell
+git clone https://github.com/blhsing/PartyElephant.git
+cd PartyElephant
+powershell -ExecutionPolicy Bypass -File tools\fetch-models.ps1     # auto-crop model (179 MB, SHA-256 checked)
+dotnet test tests\PartyElephant.Tests                                # rules, simulations, server
+
+# The server alone with 12 bots, and the phone page at http://localhost:47801/?room=DEV
+$env:Transport__EnableCloud = "false"
+dotnet run --project src\PartyElephant.Server -- --dev --bots 12 --no-network
+
+# The TV game in a window with bots playing a whole game by themselves (builds the server privately)
+powershell -ExecutionPolicy Bypass -File tools\godot\run.ps1 -GameArgs "--win --dev --bots 8 --autoplay" -Timeout 900
+
+# Release: server publish + Godot export + installer -> dist\PartyElephant-<version>-Setup.exe
+powershell -ExecutionPolicy Bypass -File tools\build.ps1
+```
+
+You can also open `game/` in the Godot editor. The game starts the server from the source tree (`dotnet run`) when
+there is no installed copy. Useful game switches: `--win` (window instead of fullscreen), `--mute`, `--dev`,
+`--bots N`, `--lang=en|zh-TW`, `--autoplay`. The full list is in the
+[engineering contract](docs/ARCHITECTURE.md) §5.1. The Azure app (`src/PartyElephant.Cloud`) is deployed with
+`deploy\deploy-azure.ps1`, which needs access to the Azure App Service.
+
+## Project layout
+
+| Folder | What |
+|---|---|
+| `src/PartyElephant.Core` | rules: session, scoring, settings, white elephant, bots, the four minigame simulations (no engine dependency) |
+| `src/PartyElephant.Server` | the laptop server: game loop, phone and TV protocols, WebRTC + Azure relay, captive portal, photos and auto-crop, saves |
+| `src/PartyElephant.Net` | Windows hotspot, internet source switching, the one-time elevated network setup |
+| `src/PartyElephant.Cloud` | the Azure app: phone page, WebRTC signaling, relay (stateless) |
+| `game/` | the Godot 4 .NET game: TV screens, minigame scenes, characters, audio, host input |
+| `web/play` | the phone controller page (vanilla JavaScript, no build step) |
+| `tests/PartyElephant.Tests` | xUnit tests |
+| `installer/`, `tools/` | Inno Setup script; build, model download, Godot and audio tools |
+| `assets-src/`, `data/` | generators for characters, UI props and the logo; the avatar catalogue |
+| `deploy/` | Azure deployment and the transport test harness |
+| `docs/` | design ([PLAN](docs/PLAN.md)), [engineering contract](docs/ARCHITECTURE.md), [protocol](docs/PROTOCOL.md), [network](docs/NETWORK.md), [install](docs/INSTALL.md), [audio](docs/AUDIO.md), [models](docs/MODELS.md), [visual design](docs/DESIGN.md), progress notes |
+
+## Credits and licenses
+
+Party Elephant is by Ben Hsing. The code, characters, UI, logo and minigames are original to this project.
+Characters, props and the logo were generated with Blender and Pillow scripts (`assets-src/`), without AI image
+generation. The minigames borrow familiar party-game *mechanics* only; their names, characters, art and music are
+our own. The repository does not include a license file for the project's own code yet.
+
+Third-party material:
+
+| What | Source | License |
+|---|---|---|
+| Music (most tracks) | generated with **YuE2** (m-a-p/YuE2-3B), instrumental takes; details in [docs/AUDIO.md](docs/AUDIO.md) | **CC BY-NC 4.0 → the game as shipped may only be used non-commercially** while these tracks are included |
+| Sound effects | synthesized for this project, partly layered with **Kenney** sample packs | Kenney: CC0 1.0 |
+| Fonts | **jf open 粉圓 (Huninn) 2.1** by justfont; **Fredoka** | SIL Open Font License 1.1 |
+| Gift photo auto-crop model | **IS-Net** general-use (DIS, xuebinqin/DIS), ONNX export via the rembg model mirror | Apache License 2.0 (rembg: MIT) |
+| ONNX Runtime + DirectML | Microsoft | MIT (DirectML.dll: Microsoft DirectML redistributable license) |
+| WebRTC for .NET | **SIPSorcery** 10.0.17 | BSD 3-Clause with an additional use restriction (see the package's LICENSE.md) |
+| Image processing | **SkiaSharp** | MIT |
+| Game engine | **Godot Engine** 4.7.2 | MIT |
+| Installer | **Inno Setup**; Traditional Chinese translation by GoneTone, Anbang LI, Enfong Tsao, Samuel Lee | Inno Setup license |
+| Gift photos in the screenshots | Openverse / Wikimedia Commons / Flickr | CC0 / public domain, see [docs/media/CREDITS.md](docs/media/CREDITS.md) |
+
+Per-module details: [assets-src/LICENSES.md](assets-src/LICENSES.md), [web/play/LICENSES.md](web/play/LICENSES.md),
+[docs/AUDIO.md](docs/AUDIO.md), [docs/MODELS.md](docs/MODELS.md), [docs/INSTALL.md](docs/INSTALL.md).
+
+## Architecture
+
+How the TV game, the laptop server, the Azure app and the phones fit together, with diagrams of joining, the game
+flow, the minigame pipeline, the white elephant, the photo pipeline, persistence and the network module:
+**[ARCHITECTURE.en.md](ARCHITECTURE.en.md)**. The module-by-module interface contract is in
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

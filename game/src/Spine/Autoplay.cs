@@ -292,10 +292,13 @@ public partial class Autoplay : Node
 
     private readonly List<Human> _humans = new();
     private bool _jumped;
-    private static readonly string[] HumanNames = ["Ada 小艾", "Ben 阿斌", "Coco 可可"];
+    // One language at a time (the session language of this run), so screenshots never mix the two.
+    private static readonly string[] HumanNamesEn = ["Ada", "Ben", "Coco", "Dora", "Eli", "Fay", "Gus", "Hana"];
+    private static readonly string[] HumanNamesZh = ["小艾", "阿斌", "可可", "朵拉", "阿理", "小菲", "阿古", "花花"];
+    private static string[] HumanNames => I18n.IsZh ? HumanNamesZh : HumanNamesEn;
 
-    /// <summary>How many scripted humans join: <c>--autoplay-humans=N</c> (0..3, default 3); none in a demo run.</summary>
-    private static int HumansWanted => Args.Has("autoplay-demo") ? 0 : Math.Clamp(Args.Int("autoplay-humans") ?? 3, 0, 3);
+    /// <summary>How many scripted humans join: <c>--autoplay-humans=N</c> (0..8, default 3); none in a demo run.</summary>
+    private static int HumansWanted => Args.Has("autoplay-demo") ? 0 : Math.Clamp(Args.Int("autoplay-humans") ?? 3, 0, 8);
 
     private Human? HumanOf(int? playerId) => playerId is null ? null : _humans.FirstOrDefault(h => h.Id == playerId);
 
@@ -303,7 +306,7 @@ public partial class Autoplay : Node
     {
         int port = 47801;
         if (GameClient.Instance.Hello?.DevUrl is { } u && Uri.TryCreate(u, UriKind.Absolute, out var uri)) port = uri.Port;
-        string[] ids = ["f-cute-03", "m-cool-05", "f-evil-08"];
+        string[] ids = ["f-cute-03", "m-cool-05", "f-evil-08", "f-cool-02", "m-cute-07", "f-cute-10", "m-evil-04", "f-cool-09"];
         for (int i = 0; i < HumansWanted; i++)
         {
             var phone = new DevPhone($"ws://127.0.0.1:{port}/ws", $"autoplay-human{i}-" + Guid.NewGuid().ToString("N")[..8]);
@@ -339,9 +342,16 @@ public partial class Autoplay : Node
         _ = h.Phone.SendAsync(message);
     }
 
-    /// <summary>A recognisable fake gift photo: coloured box with ribbon, colour by gift number.</summary>
+    /// <summary>A recognisable fake gift photo: coloured box with ribbon, colour by gift number.
+    /// <c>--autoplay-photos=DIR</c>: send the JPEG files of that folder instead (sorted by name, gift n gets file n,
+    /// wrapping around), e.g. real-looking photos for the auto-crop.</summary>
     private static byte[] GiftPicture(int n)
     {
+        if (Args.Value("autoplay-photos") is { Length: > 0 } dir && Directory.Exists(dir))
+        {
+            var files = Directory.GetFiles(dir, "*.jpg").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray();
+            if (files.Length > 0) return File.ReadAllBytes(files[(n - 1) % files.Length]);
+        }
         const int w = 800, h = 600;
         var img = Image.CreateEmpty(w, h, false, Image.Format.Rgb8);
         var bg = Color.FromHsv((n * 0.13f) % 1f, 0.25f, 0.95f);

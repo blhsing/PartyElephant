@@ -280,7 +280,7 @@ Hotspot, captive portal, sensors, the direct channel and tethering depend on the
 ## 7a. Installer, uninstaller, repair
 
 One `PartyElephant-<version>-Setup.exe` (Inno Setup) for the host laptop:
-- **Install**: self-contained game + server (no .NET or Godot needed), a Start-menu shortcut "派對大象 Party Elephant"
+- **Install**: self-contained game + server (no .NET or Godot needed), a Start-menu shortcut named in the installer's language (派對大象 / Party Elephant)
   with the branded app icon (also on the exe, the uninstaller and "Installed apps"), an optional desktop shortcut,
   and the one-time admin network setup (probe entries, firewall rules, 36-device hotspot limit), so the game
   never needs a UAC prompt later.
