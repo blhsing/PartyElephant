@@ -1,0 +1,13 @@
+# Third-party assets used by the art module
+
+| Asset | Where | Source | Licence |
+|---|---|---|---|
+| jf open 粉圓 (open huninn) 2.1 | `game/assets/fonts/jf-openhuninn-2.1.ttf` | https://github.com/justfont/open-huninn-font (release v2.1) | SIL Open Font License 1.1 (`OFL-jf-openhuninn.txt`) |
+| Fredoka (variable) | `game/assets/fonts/Fredoka-Variable.ttf` | https://github.com/google/fonts/tree/main/ofl/fredoka | SIL Open Font License 1.1 (`OFL-Fredoka.txt`) |
+
+Downloaded 2026-11-29 into `assets-src/_downloads/fonts_20261129/` (kept as the untouched originals).
+
+Everything else from this module (characters, textures, portraits, mascot, logo, icon) is original and generated
+by the scripts in `assets-src/` with Blender 5.2 and Pillow. No AI image generation and no third-party meshes or
+textures are used. Review sheets label text with Microsoft JhengHei from the local Windows install (review images
+only, not shipped).

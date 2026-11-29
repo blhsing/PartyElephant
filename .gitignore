@@ -9,3 +9,8 @@ TestResults/
 *.log
 build/
 dist/
+assets-src/_review/
+assets-src/_downloads/
+assets-src/**/_build/
+tools/audio/_downloads/
+tools/audio/candidates/
