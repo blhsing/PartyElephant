@@ -28,6 +28,10 @@ public static class Fonts
     public static Font Bold => _bold ??= Make(650, 0.6f);
     /// <summary>Display / numbers (Fredoka 700 + 粉圓 heavily emboldened).</summary>
     public static Font Black => _black ??= Make(700, 1.0f);
+    /// <summary>Decorative titles (ToyTitle): Fredoka 700, but Chinese only lightly emboldened — the title's thick
+    /// outlines already add weight, and dense characters (暫, 讀, 體…) close up when emboldened further.</summary>
+    public static Font Title => _title ??= Make(700, 0.2f);
+    private static Font? _title;
     /// <summary>Fredoka 700 with extra letter spacing (codes, timers).</summary>
     public static Font Spaced(int extra) => Make(700, 1.0f, extra);
 }
