@@ -152,9 +152,15 @@ public sealed partial class GameHost
             case "retake": Reply(s.RequestRetake(Str(m, "giftId"))); break;
             case "giftCrop":
             {
-                // Host only: {giftId, use}: show the auto-crop (true) or the original (false).
+                // Host only: {giftId, use, gameId?}: show the auto-crop (true) or the original (false). Gifts of the
+                // current game change live (and its history file if already written); gifts of an earlier game
+                // (gameId, or not in the current game) are changed in their history file.
                 var gid = Str(m, "giftId");
-                bool ok = gid is not null && s.UseGiftCrop(gid, Bool(m, "use") ?? true);
+                bool use = Bool(m, "use") ?? true;
+                var gameId = Str(m, "gameId") ?? (gid is null ? null : GameIdOfGift(gid));
+                bool ok = gid is not null && (gameId == s.State.GameId && s.State.WhiteElephant?.Gifts.Any(g => g.Id == gid) == true
+                    ? s.UseGiftCrop(gid, use)
+                    : gameId is not null && UpdateHistoryGift(gameId, gid, g => g.Crop is null ? null : g with { Cropped = use }));
                 Reply(ok, error: ok ? null : "noCrop");
                 break;
             }

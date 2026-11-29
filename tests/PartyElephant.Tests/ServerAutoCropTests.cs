@@ -92,7 +92,7 @@ public sealed class ServerAutoCropTests : IDisposable
         return img.Encode(SKEncodedImageFormat.Jpeg, 90).ToArray();
     }
 
-    private (GameHost host, ServerFakeDisplay d, ServerFakeTransport t, PhotoStore photos) AtWhiteElephant(string? problem = null)
+    private (GameHost host, ServerFakeDisplay d, ServerFakeTransport t, PhotoStore photos) AtWhiteElephant(string? problem = null, IGiftCropper? cropper = null)
     {
         var data = new DataStore(_dir);
         data.SaveSettings(CoreKit.Settings(1));
@@ -100,7 +100,7 @@ public sealed class ServerAutoCropTests : IDisposable
         var t = new ServerFakeTransport();
         var host = new GameHost(new ServerOptions { DataDir = _dir, NoNetwork = true, Fresh = true }, data, photos,
             NullLogger.Instance, () => [t], new NullNetworkControl(), CoreKit.Options(durationTicks: 20));
-        host.Cropper = new FakeCropper(photos, problem);
+        host.Cropper = cropper ?? new FakeCropper(photos, problem);
         var d = new ServerFakeDisplay();
         host.AddDisplay(d);
         foreach (var n in new[] { "a", "b" })
@@ -185,6 +185,95 @@ public sealed class ServerAutoCropTests : IDisposable
         StepUntil(host, () => host.Session.State.WhiteElephant.Gifts.Count == 2);
         host.Step(2);
         Assert.Single(d.Of("event"), e => e.GetProperty("name").GetString() == "photoProblem");
+    }
+
+    /// <summary>Holds jobs until Release (a crop still running when the game ends).</summary>
+    private sealed class DelayedCropper(PhotoStore photos) : IGiftCropper
+    {
+        private readonly List<(string, int)> _jobs = [];
+        public event Action<CropJobResult>? Completed;
+        public void Enqueue(string giftId, int photoVersion) { lock (_jobs) _jobs.Add((giftId, photoVersion)); }
+        public void Release()
+        {
+            List<(string, int)> jobs;
+            lock (_jobs) { jobs = [.. _jobs]; _jobs.Clear(); }
+            foreach (var (id, v) in jobs)
+            {
+                using var img = SKBitmap.Decode(photos.ReadOriginal(id)!);
+                var crop = new CropRect(10, 10, 200, 200, img.Width, img.Height);
+                photos.WriteCrop(id, img, crop);
+                Completed?.Invoke(new CropJobResult(id, v, crop, null, 1));
+            }
+        }
+    }
+
+    private void PlayExchange(GameHost host)
+    {
+        for (int k = 0; k < 2; k++)
+        {
+            int cur = host.Session.State.WhiteElephant!.Current!.Value;
+            Assert.True(host.Session.WeUnwrap(cur));
+            Upload(host, "fake:a", Jpeg(800, 600), "u" + k);
+            StepUntil(host, () => host.Session.State.WhiteElephant.Gifts.Count == k + 1);
+        }
+        host.Step(1);
+        Assert.Equal(Phase.Finished, host.Session.Phase);
+    }
+
+    [Fact]
+    public void Late_crops_update_the_written_history_even_after_a_new_game()
+    {
+        var cropper = new DelayedCropper(new PhotoStore(new DataStore(_dir)));
+        var (host, _, _, _) = AtWhiteElephant(cropper: cropper);
+        var gameId = host.Session.State.GameId;
+        PlayExchange(host);
+        var data = new DataStore(_dir);
+        Assert.All(data.ReadHistory(gameId)!.Gifts, g => Assert.False(g.Cropped));
+
+        cropper.Release();                       // crops finish after the game ended
+        host.Step(1);
+        Assert.All(data.ReadHistory(gameId)!.Gifts, g => Assert.True(g.Cropped && g.Crop is not null));
+
+    }
+
+    [Fact]
+    public void Crop_finishing_after_newGame_goes_into_that_games_history()
+    {
+        var cropper = new DelayedCropper(new PhotoStore(new DataStore(_dir)));
+        var (host, _, _, _) = AtWhiteElephant(cropper: cropper);
+        var gameId = host.Session.State.GameId;
+        PlayExchange(host);
+        host.Session.NewGame();
+        host.Step(1);
+        cropper.Release();
+        host.Step(1);
+        Assert.All(new DataStore(_dir).ReadHistory(gameId)!.Gifts, g => Assert.True(g.Cropped));
+    }
+
+    [Fact]
+    public void Host_toggles_the_crop_of_a_gift_in_history()
+    {
+        var (host, d, _, _) = AtWhiteElephant();
+        var gameId = host.Session.State.GameId;
+        PlayExchange(host);
+        var data = new DataStore(_dir);
+        var giftId = data.ReadHistory(gameId)!.Gifts[0].GiftId;
+        // Finished game still in the session: changes live and rewrites the history file.
+        host.OnDisplayMessage(d, JsonSerializer.Serialize(new { t = "host", cmd = "giftCrop", giftId, use = false }));
+        host.Step(0);
+        Assert.True(d.Reply("giftCrop").GetProperty("ok").GetBoolean());
+        Assert.False(data.ReadHistory(gameId)!.Gifts.Single(g => g.GiftId == giftId).Cropped);
+        // After a new game: only the history file (gameId optional; derived from the gift id).
+        host.Session.NewGame();
+        host.Step(0);
+        host.OnDisplayMessage(d, JsonSerializer.Serialize(new { t = "host", cmd = "giftCrop", giftId, use = true, gameId }));
+        host.Step(0);
+        Assert.True(d.Reply("giftCrop").GetProperty("ok").GetBoolean());
+        Assert.True(data.ReadHistory(gameId)!.Gifts.Single(g => g.GiftId == giftId).Cropped);
+        host.OnDisplayMessage(d, JsonSerializer.Serialize(new { t = "host", cmd = "giftCrop", giftId, use = false }));
+        host.Step(0);
+        Assert.False(data.ReadHistory(gameId)!.Gifts.Single(g => g.GiftId == giftId).Cropped);
+        Assert.Contains(d.Of("event"), e => e.GetProperty("name").GetString() == "historyChanged");
     }
 
     [Fact]

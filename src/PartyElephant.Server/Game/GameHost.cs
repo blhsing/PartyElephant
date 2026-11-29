@@ -169,7 +169,25 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
             _cropProblemSent = true; // tell the TV once; photos simply stay uncropped
             BroadcastDisplays(new { t = "event", name = "photoProblem", data = new { problem = r.Problem } });
         }
-        if (r.Crop is not null) Session.SetAutoCrop(r.GiftId, r.PhotoVersion, r.Crop);
+        if (r.Crop is null) return;
+        if (Session.SetAutoCrop(r.GiftId, r.PhotoVersion, r.Crop)) return;
+        // The game moved on (new game / load) before this crop finished: put it into that game's history record.
+        var crop = r.Crop;
+        UpdateHistoryGift(GameIdOfGift(r.GiftId), r.GiftId, g => g.Crop is null ? g with { Crop = crop, Cropped = true } : null);
+    }
+
+    /// <summary>Gift ids are "{gameId}-{n}".</summary>
+    public static string GameIdOfGift(string giftId) => giftId.LastIndexOf('-') is var i and > 0 ? giftId[..i] : giftId;
+
+    /// <summary>Rewrite one gift of a saved history record (change returns null = refuse). False when not found.</summary>
+    private bool UpdateHistoryGift(string gameId, string giftId, Func<HistoryGift, HistoryGift?> change)
+    {
+        var h = _data.ReadHistory(gameId);
+        var gift = h?.Gifts.FirstOrDefault(g => g.GiftId == giftId);
+        if (h is null || gift is null || change(gift) is not { } updated) return false;
+        _data.WriteHistory(h with { Gifts = h.Gifts.Select(g => g.GiftId == giftId ? updated : g).ToList() });
+        BroadcastDisplays(new { t = "event", name = "historyChanged", data = new { gameId, giftId, cropped = updated.Cropped } });
+        return true;
     }
 
     private void RefreshGiftCropMap()
@@ -436,6 +454,10 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
                 break;
             case "giftCropped" or "photoAdded" or "restored":
                 RefreshGiftCropMap();
+                // History already written (late crop, or the host toggled after the end): keep it in sync.
+                if (e.Name != "restored" && Session.Phase == Phase.Finished && !Session.State.Demo)
+                    try { _data.WriteHistory(Session.BuildHistory()); }
+                    catch (Exception ex) { _log.LogError(ex, "history rewrite failed"); }
                 break;
             case "newGame":
                 Raise(() => GameReset?.Invoke());

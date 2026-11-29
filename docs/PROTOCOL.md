@@ -137,7 +137,7 @@ restart}, `roundResults` (RoundResultView), `ready` {playerId, ready}, `playerJo
 `resumed`, `timeLimitAbort` {round}, `settingsChanged` {changes: SettingsChange[], adjusted: setting keys clamped by
 the mid-game rules}, `whiteElephantStarted` {order}, `weTurn` {playerId, robbed?, cancelled?}, `weSkipped`,
 `unwrap` {playerId, giftId}, `steal` {playerId, giftId, fromPlayerId}, `photoRequest` {giftId?, forPlayerId,
-retake?}, `photoAdded` {giftId, retake, photoVersion}, `giftCropped` {giftId, cropped, auto, crop, photoVersion} (auto-crop applied, or the host toggled it), `photoProblem` {problem: `photo.crop.noModel`|`photo.crop.failed`} (once; photos stay uncropped), `weJumpWindow` {nextPlayerId, eligible, seconds}, `weJumped`
+retake?}, `photoAdded` {giftId, retake, photoVersion}, `historyChanged` {gameId, giftId, cropped} (a saved history record was updated), `giftCropped` {giftId, cropped, auto, crop, photoVersion} (auto-crop applied, or the host toggled it), `photoProblem` {problem: `photo.crop.noModel`|`photo.crop.failed`} (once; photos stay uncropped), `weJumpWindow` {nextPlayerId, eligible, seconds}, `weJumped`
 {playerId, overPlayerId}, `whiteElephantDone`, `gameFinished` {gameId}, `newGame`, `botAvatarChanged` {playerId, avatarId} (a human took the bot's avatar), `botRenamed` {playerId, name} (a human took the bot's name),
 `restored`, `networkError` {op, error: i18n key — `NetworkOperationException.ProblemKey` (`net.problem.*`/`net.err.*`), else `net.err.cancelled`/`net.err.unexpected`; details only in the log}. A failed host command replies `error` = such a key (`error.unexpected` for non-network failures).
 
@@ -156,7 +156,7 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `listSaves` | — | `data`: [{name, savedAt, phase, players, round, rounds}] |
 | `history` / `historyGet` | — / `gameId` | `data`: [HistorySummary {gameId, finishedAt, players, rounds, winner}] / HistoryRecord |
 | `retake` | `giftId` (null cancels) | the next photo from any phone replaces it |
-| `giftCrop` | `giftId`, `use` (bool) | host only: show the auto-crop (`true`) or the original (`false`); `error: "noCrop"` when the gift has no crop. Saved, logged (`cropOn`/`cropOff` in the exchange log) and in history (`gifts[].cropped`, `crop`) |
+| `giftCrop` | `giftId`, `use` (bool), `gameId?` | host only: show the auto-crop (`true`) or the original (`false`); `error: "noCrop"` when the gift has no crop. A gift of the current game changes live (and its history file, if the game has finished); a gift of an earlier game (`gameId`, or derived from the gift id `<gameId>-<n>`) is changed in `history<gameId>.json` (event `historyChanged` {gameId, giftId, cropped}). Logged (`cropOn`/`cropOff`) and in history (`gifts[].cropped`, `crop`). A crop that finishes after the game ended is written into its history record too |
 | `weCancelTurn` | — | awaiting photo → back to choosing; jump-in window → same as `weSkipCountdown`; otherwise skip the current player to the end of the queue |
 | `weSkipCountdown` | — | end the jump-in countdown now: the next player in line starts |
 | `newGame` | — | fresh lobby with the connected (non-quit) players, bots and settings; disconnected phones rejoin by `hello` |
@@ -173,7 +173,7 @@ roundPoints}]), `rounds` ([{index, minigameId, placements, finishedAt}]), `setti
 key, oldValue, newValue}], raw JSON values, password masked), `gifts` ([{giftId, photoId, number, finalOwnerId,
 unwrappedBy, stealCount, ownerHistory}]), `whiteElephantLog`, `endedByTimeLimit`.
 
-Gift photos for the display: `GET http://127.0.0.1:47800/photos/{giftId}.jpg?size=thumb|full` (thumb ≤ 320 px,
+Gift photos for the display: `GET http://127.0.0.1:47800/photos/{giftId}.jpg?size=thumb|full[&crop=1|0][&v=photoVersion]` (thumb ≤ 320 px,
 full ≤ 1600 px, JPEG, EXIF orientation applied). Health: `GET /health`.
 `&crop=1|0` forces the cropped / original variant (e.g. the history browser, using `gifts[].cropped`); without it,
 the variant the current game shows. Auto-crop (PLAN §5): every new photo (unwrap or retake) is cropped off the game

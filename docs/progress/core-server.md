@@ -36,7 +36,7 @@ Server (`PartyElephant.Server`):
   `SetupMaxClients = 36`), `NullNetworkControl`, file logger (`logs\server-yyyyMMdd.log`), `WsPipe`.
 - `Program.cs`: `NetworkSetupCli.TryRun` first; Kestrel on localhost:47800 (+47801 with `--dev`).
 
-Tests: 60+ Core/Server tests in `tests/PartyElephant.Tests` (all 172 tests of the project pass, incl. the minigame
+Tests: 60+ Core/Server tests in `tests/PartyElephant.Tests` (all 175 tests of the project pass, incl. the minigame
 engineer's): scoring/tie-breaks, late joiners, names/avatars, settings rules, order shuffle, white elephant (per
 owner / per gift limits, no immediate steal-back, quitters skipped, retake), save/restore, 36-bot whole game with
 `CoreFakeMinigame`, the four real minigames with 12 bots, GameHost over fake transport/display (haptics, photos,
@@ -85,6 +85,8 @@ events `giftCropped`, `photoProblem` (once, when the model is missing/fails); `/
 and copies `models/` into `build\server\models` (small additive edit). Measured: DirectML ≈ 0.19 s, CPU ≈ 0.42 s per
 1600×1200 photo; server log shows the model loading on DirectML in ≈ 1.2 s. Tests `ServerCropMathTests`,
 `ServerAutoCropTests` (the real-model test returns early with a note when the model file is absent).
+`giftCrop` also edits history gifts (`gameId` optional) and rewrites `history/<gameId>.json`; crops finishing after the
+game ended (or after `newGame`) are written into that history record.
 Not verified: real phone photos (quality of the crops on cluttered scenes), the installer build with models.
 
 ## Not done / not verified
