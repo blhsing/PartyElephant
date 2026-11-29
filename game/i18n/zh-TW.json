@@ -182,6 +182,6 @@
       "pincers": "左右夾擊！", "split": "分開再合體！", "weave": "搖擺大球！", "seek": "大球追過來！"
     },
     "trapdoor": { "twoTraps": "兩個陷阱！", "oneSafe": "只剩一塊安全區！", "wave": "第 {n}/{total} 回" },
-    "bumper": { "bonk": "砰！", "bump": "碰！" }
+    "bumper": { "bonk": "砰！", "bump": "碰！", "whee": "咻～！" }
   }
 }

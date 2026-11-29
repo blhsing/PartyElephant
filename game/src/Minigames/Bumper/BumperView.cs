@@ -18,7 +18,7 @@ public partial class BumperView : MgView
     private const float BallR = BumperBash.BallRadius;
     private const float WaterY = -0.75f;
     private const float IceY = 0.04f;           // just above the ice top (y 0): ground rings lie here
-    private const float PopBig = 0.3f;          // apex (m) from which a pop gets the full "whoa" (puff, trail, sound, face)
+    private const float PopBig = 0.5f;          // apex (m) from which a pop gets the full "whoa" (puff, trail, sound, face)
     private const float ShardStep = 0.6f;
 
     private sealed class Ball
@@ -34,6 +34,7 @@ public partial class BumperView : MgView
         public float Charge, ChargeTarget, Peak, Power = 0.5f, FullT;
         // pop-ups: apex of the current pop (m), landing squash spring (amplitude, time)
         public float PopApex, SquashA, SquashT;
+        public bool Whee;           // the "WHEE!" for a launch over the rim was shown for this flight
         public bool HasCharge, Full;
         public bool Splashed, Seen, Lost;
         public float Yaw;
@@ -140,7 +141,7 @@ public partial class BumperView : MgView
             b.Shell.SetInstanceShaderParameter("color2", Mg.SlotColor2(seat));
             b.Shell.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(seat));
             b.Root.AddChild(b.Shell);
-            b.Tag = AddTag(seat, p.Id);
+            b.Tag = AddTag(seat, p.Id, miniAbove: 16);    // marker + number only when crowded
             b.Tag.Visible = false;
             // start spread on a circle until the first frame arrives
             float a = Mathf.Tau * i / Math.Max(1, N);
@@ -307,9 +308,48 @@ public partial class BumperView : MgView
             Fx.Puff(new Vector3(b.Pos.X, 0.12f, b.Pos.Z), 0.5f + 0.5f * k, N > 20 ? 2 : 4, new Color("F2FBFF"));
             Mg.Sfx("bump", N > 16 ? -10 : -6, 0.8f, 0.1);
         }
-        if (b.PopApex >= 0.6f) b.Chibi.React(MgMood.Dizzy, 0.9f);
+        if (b.PopApex >= 1.5f) b.Chibi.React(MgMood.Dizzy, 0.9f + 0.3f * Mathf.Min(b.PopApex - 1.5f, 1.5f));
         b.PopApex = 0;
+        b.Whee = false;
     }
+
+    /// <summary>A ball launched over the rim: a small "WHEE!" (≈ one ball wide, above the ball, out over the water where
+    /// no avatars stand) and a cheeky whistle. At most once per flight.</summary>
+    private void Whee(Ball b, Vector3 pos)
+    {
+        Mg.Sfx("crowd_ooh", N > 16 ? -10 : -6, 1.1f, 0.4);
+        Log.Info("mg", $"bumper: whee player {b.Id}");
+        var at3 = pos + new Vector3(0, BallR * 2.2f, 0);
+        if (_cam.IsPositionBehind(at3)) return;
+        Vector2 k2 = Hud2D.Size / _cam.GetViewport().GetVisibleRect().Size;
+        Vector2 at = _cam.UnprojectPosition(at3) * k2;
+        float ballPx = (_cam.UnprojectPosition(at3 + _cam.GlobalBasis.X * (2 * BallR)) * k2 - at).Length();
+        _pop.Show(at, I18n.T("mgScenes.bumper.whee"), Mathf.Clamp(ballPx / MgPop.BaseWidth, 0.4f, 0.9f), Mg.SlotColor(b.Seat).Lightened(0.3f));
+    }
+
+    /// <summary>Name tags: with many players they pile up over the rink centre. Tags are walked nearest-first (lowest on
+    /// screen); a tag whose rectangle overlaps one already kept fades out (the colour ring under each ball still says
+    /// whose ball it is). Fades, never pops.</summary>
+    private void DeclutterTags(float dt)
+    {
+        _tagOrder.Clear();
+        foreach (var b in _order) if (b.Tag.Visible) _tagOrder.Add(b);
+        _tagOrder.Sort((x, y) => y.Tag.Position.Y.CompareTo(x.Tag.Position.Y));
+        _kept.Clear();
+        foreach (var b in _tagOrder)
+        {
+            var r = new Rect2(b.Tag.Position, b.Tag.Size).Grow(-3);
+            bool clash = false;
+            foreach (var k in _kept) if (k.Intersects(r)) { clash = true; break; }
+            if (!clash) _kept.Add(r);
+            // winners keep their tags at the end
+            float target = clash && !(Ended && _winners.Contains(b)) ? 0f : 1f;
+            float a = Mathf.MoveToward(b.Tag.Modulate.A, target, dt * 6);
+            b.Tag.Modulate = new Color(1, 1, 1, a);
+        }
+    }
+    private readonly List<Ball> _tagOrder = new();
+    private readonly List<Rect2> _kept = new();
 
     private const string ChargeKey = "c";
     private bool _chargeLogged;
@@ -374,6 +414,7 @@ public partial class BumperView : MgView
             case "spawn":
                 if (b is null) break;
                 b.Splashed = false;
+                b.Whee = false;
                 b.Tag.SetDimmed(false);
                 b.Seen = false;
                 break;
@@ -435,6 +476,7 @@ public partial class BumperView : MgView
             if (b.State == 3 || b.State < 0 || b.Lost) { b.Tag.Visible = false; continue; }
             b.Tag.Follow(_cam, b.Pos + new Vector3(0, BallR + 0.45f, 0), 4);
         }
+        DeclutterTags(fdt);
         Snowfall(dt, new Vector3(0, 6, 0), new Vector3(_r0 + 6, 5, _r0 + 6), 26, 0.14f, 1.6f);
         if (Ended && _winners.Count > 0)
         {
@@ -481,7 +523,7 @@ public partial class BumperView : MgView
             // ballistic between the two frames: a straight lerp of y would cut the top off small hops
             float span = _cur is not null && _prev is not null ? Math.Max(1, _cur.T - _prev.T) / 60f : 1 / 30f;
             float a = Mathf.Clamp(alpha, 0, 1);
-            pos.Y += 0.5f * BumperBash.Gravity * a * (1 - a) * span * span;
+            pos.Y += 0.5f * BumperBash.AirGravity * a * (1 - a) * span * span;
         }
         // never into the ice (or below a ball's resting height) unless it is really falling off
         if (c.S is not (2 or 3) && pos.Y < BallR) pos.Y = BallR;
@@ -611,12 +653,14 @@ public partial class BumperView : MgView
         bool grounded = c.S is 0 or 1 or 4;
         if (grounded)
         {
-            var g = new Vector3(pos.X, 0.03f, pos.Z);
+            bool overWater = new Vector2(pos.X, pos.Z).Length() > _radius + 0.05f;   // launched over the rim: shadow on the water
+            var g = new Vector3(pos.X, overWater ? WaterY + 0.04f : 0.03f, pos.Z);
+            if (c.S == 4 && overWater && !b.Whee) { b.Whee = true; Whee(b, pos); }
             // contact shadow: shrinks and fades as the ball rises (airborne pops)
             float h = Mathf.Max(0, pos.Y - BallR);
-            float hk = Mathf.Clamp(h / 1.2f, 0, 1);
-            _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Xf(g, 1.5f * (1 - 0.45f * hk)));
-            _shadows.Multimesh.SetInstanceColor(b.Slot, new Color(1, 1, 1, 1 - 0.6f * hk));
+            float hk = Mathf.Clamp(h / 3f, 0, 1);                // launches reach ~3 m
+            _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Xf(g, 1.5f * (1 - 0.55f * Mathf.Sqrt(hk))));
+            _shadows.Multimesh.SetInstanceColor(b.Slot, new Color(1, 1, 1, 1 - 0.7f * hk));
             float pulse = c.D >= 1 ? 1.75f + 0.06f * Mathf.Sin((float)Age * 6 + b.Slot) : 1.3f + 0.35f * c.D;
             if (b.Charge > 0.04f) pulse += b.Charge * (0.6f + 0.25f * Mathf.Sin(b.FullT));   // the slot ring swells with the charge
             pulse *= 1 - 0.35f * hk;
@@ -705,6 +749,7 @@ public partial class BumperView : MgView
         }
     }
 
+    private float _camLift;
     private void UpdateCamera(double dt, bool snap)
     {
         // frame the players that are still rolling (plus a margin so the nearby rim shows), never more than the rink
@@ -719,11 +764,17 @@ public partial class BumperView : MgView
         if (snap || Age < IntroSeconds) { targetR = full; cen = Vector3.Zero; }
         _camR = snap ? targetR : Mathf.Lerp(_camR, targetR, Mg.Damp(targetR > _camR ? 3.5f : 1.2f, dt));
         _camCen = snap ? cen : _camCen.Lerp(cen, Mg.Damp(1.8f, dt));
+        // a ball high in the air (launches reach ~3 m): open up a little and lift the focus so it stays in view
+        float high = 0;
+        foreach (var b in _order) if (b.State == 4 && !b.Lost) high = Mathf.Max(high, b.Pos.Y - BallR);
+        _camLift = Mathf.Lerp(_camLift, Mathf.Min(high, 3.5f), Mg.Damp(high > _camLift ? 4f : 1.5f, dt));
         float k = Intro;
         float pitch = Mathf.DegToRad(Mathf.Lerp(24, 52, k));
         float yaw = Mathf.DegToRad(Mathf.Lerp(-70, 0, k));
         float dist = (2.55f * _camR + 2.5f) * Mathf.Lerp(0.72f, 1f, k);
+        dist *= 1 + 0.07f * _camLift;
         Vector3 focus = _camCen + new Vector3(0, 0, _camR * 0.04f);
+        focus.Y += 0.4f * _camLift;
         if (Ended && _winners.Count > 0)
         {
             Vector3 c = Vector3.Zero;

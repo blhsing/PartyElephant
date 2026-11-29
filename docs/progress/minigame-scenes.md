@@ -194,3 +194,10 @@ minigame twice" replay should also be fixed at the source (spine `MinigameHost`)
   from 0.3 m apex up also a snow puff, a sparkle trail while airborne, a quiet "boing", a surprised face and the
   `fall` clip (logged as `[mg] bumper: pop …`). `land`: squash-and-bounce about the ball's bottom (damped spring,
   amplitude 0.06–0.34 from the impact speed), ring + dust + soft thump above 2.2 m/s, dizzy face after a ≥ 0.6 m pop.
+- **Exaggerated pop-ups** (sim: typical 0.56 m, full charge ~2.3 m / 1.45 s, max ~3 m, air gravity 9.0): the
+  between-frame arc uses `AirGravity`; the big-pop moment starts at 0.5 m (logged), dizzy landing from 1.5 m; the
+  contact shadow shrinks / fades over 0–3 m and lies on the water when the ball is out over it; the camera opens up
+  (≤ +25 % distance) and lifts its focus while a ball is high, easing back after. A ball launched over the rim
+  gets one small "WHEE!" (`mgScenes.bumper.whee`, ≈ one ball wide, above the ball over the water) + an "ooh".
+- **Name tags at 36**: marker + number only above 16 players; tags are walked nearest-first and a tag overlapping
+  one already shown fades out (the slot ring under each ball stays), winners keep theirs.

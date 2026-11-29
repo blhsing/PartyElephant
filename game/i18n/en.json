@@ -182,6 +182,6 @@
       "pincers": "Pincers!", "split": "Split up!", "weave": "Wobbly giant!", "seek": "It follows you!"
     },
     "trapdoor": { "twoTraps": "Two trapdoors!", "oneSafe": "Only one safe quarter!", "wave": "Go {n}/{total}" },
-    "bumper": { "bonk": "BONK!", "bump": "Bump!" }
+    "bumper": { "bonk": "BONK!", "bump": "Bump!", "whee": "WHEE!" }
   }
 }
