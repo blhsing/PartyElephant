@@ -109,6 +109,8 @@ public sealed partial class Session
             // The minigame state itself is not saved: restart this round from practice.
             s.BeginRound(st.RoundIndex, restart: true);
         }
+        if (st.WhiteElephant is { Turn: WeTurnState.JumpWindow } w)
+            w.JumpTicks = SessionOptions.Ticks(st.Settings.JumpInSeconds); // restart the countdown
         if (st.Phase is not (Phase.Lobby or Phase.Finished)) st.ManualPause = true;
         s.Emit("restored", new { st.GameId, phase = st.Phase });
         return s;

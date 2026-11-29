@@ -36,19 +36,96 @@ public sealed partial class Session
         we.Current = null;
         we.TakenFrom.Clear();
         we.Turn = WeTurnState.Choosing;
-        while (we.Queue.Count > 0)
-        {
-            int id = we.Queue[0];
+        we.NextInLine = null;
+        we.JumpTicks = 0;
+        we.JumpedBy = null;
+        we.JumpedOver = null;
+        // Drop queue entries that can no longer take a turn.
+        while (we.Queue.Count > 0 && (Player(we.Queue[0]) is not { Left: false } || HoldsGift(we.Queue[0])))
             we.Queue.RemoveAt(0);
-            var p = Player(id);
-            if (p is null || p.Left || HoldsGift(id)) continue;
-            we.Current = id;
-            Emit("weTurn", new { playerId = id });
+        if (we.Queue.Count == 0)
+        {
+            we.Turn = WeTurnState.Done;
+            Emit("whiteElephantDone");
+            if (State.Phase == Phase.WhiteElephant) FinishGame();
             return;
         }
-        we.Turn = WeTurnState.Done;
-        Emit("whiteElephantDone");
-        if (State.Phase == Phase.WhiteElephant) FinishGame();
+        int next = we.Queue[0];
+        int seconds = State.Settings.JumpInSeconds;
+        if (seconds > 0 && JumpEligible(next).Count > 0)
+        {
+            // Jump-in countdown: higher-ranked players who have not had their turn may take this one.
+            we.Turn = WeTurnState.JumpWindow;
+            we.NextInLine = next;
+            we.JumpTicks = SessionOptions.Ticks(seconds);
+            Emit("weJumpWindow", new { nextPlayerId = next, eligible = JumpEligible(next), seconds });
+            return;
+        }
+        StartFreshTurn(next);
+    }
+
+    private void StartFreshTurn(int playerId)
+    {
+        var we = We;
+        we.Queue.Remove(playerId);
+        we.Current = playerId;
+        we.Turn = WeTurnState.Choosing;
+        we.NextInLine = null;
+        we.JumpTicks = 0;
+        Emit("weTurn", new { playerId });
+    }
+
+    /// <summary>Players who may jump in ahead of <paramref name="next"/>: still waiting for their turn, not quit,
+    /// without a gift, and ranked higher than <paramref name="next"/>.</summary>
+    public IReadOnlyList<int> JumpEligible(int next)
+    {
+        var we = State.WhiteElephant;
+        if (we is null) return [];
+        var ranking = Ranking();
+        int nextRank = ranking.FindIndex(p => p.Id == next);
+        if (nextRank < 0) return [];
+        return we.Queue.Where(id => id != next && Player(id) is { Left: false } && !HoldsGift(id)
+                                    && ranking.FindIndex(p => p.Id == id) is var r && r >= 0 && r < nextRank).ToList();
+    }
+
+    /// <summary>Tick of the jump-in countdown (called from Tick while unpaused).</summary>
+    private void TickWhiteElephant()
+    {
+        var we = State.WhiteElephant;
+        if (we is null || we.Turn != WeTurnState.JumpWindow || we.NextInLine is not { } next) return;
+        int max = SessionOptions.Ticks(State.Settings.JumpInSeconds); // setting may change mid-window
+        if (we.JumpTicks > max) we.JumpTicks = max;
+        if (--we.JumpTicks <= 0) { StartFreshTurn(next); return; }
+        if (we.JumpTicks % SessionOptions.TickRate == 0) Touch();
+    }
+
+    /// <summary>
+    /// "I'll go next!" from a phone during the jump-in countdown. The first request wins. Returns null on success,
+    /// else the reason: "notOpen" (no countdown running), "taken" (someone else jumped first), "notEligible".
+    /// </summary>
+    public string? WeJump(int playerId)
+    {
+        var we = State.WhiteElephant;
+        if (State.Phase != Phase.WhiteElephant || we is null) return "notOpen";
+        if (we.Turn != WeTurnState.JumpWindow || we.NextInLine is not { } next)
+            return we.JumpedBy is not null && we.JumpedBy != playerId ? "taken" : "notOpen";
+        if (!JumpEligible(next).Contains(playerId)) return "notEligible";
+        StartFreshTurn(playerId);           // the jumper's own later turn is used up
+        we.JumpedBy = playerId;
+        we.JumpedOver = next;               // stays at the head of the queue
+        we.Log.Add(new WeLogEntry("jump", playerId, "", next));
+        Emit("weJumped", new { playerId, overPlayerId = next });
+        return null;
+    }
+
+    /// <summary>Host: end the jump-in countdown now (the next player in line starts).</summary>
+    public bool WeSkipCountdown()
+    {
+        var we = State.WhiteElephant;
+        if (State.Phase != Phase.WhiteElephant || we is null || we.Turn != WeTurnState.JumpWindow || we.NextInLine is not { } next)
+            return false;
+        StartFreshTurn(next);
+        return true;
     }
 
     /// <summary>Gift cannot be stolen any more under the current steal limit.</summary>
@@ -158,6 +235,7 @@ public sealed partial class Session
     public bool WeCancelTurn()
     {
         var we = State.WhiteElephant;
+        if (State.Phase == Phase.WhiteElephant && we?.Turn == WeTurnState.JumpWindow) return WeSkipCountdown();
         if (State.Phase != Phase.WhiteElephant || we is null || we.Current is not { } cur) return false;
         if (we.Turn == WeTurnState.AwaitingPhoto)
         {
@@ -177,6 +255,6 @@ public sealed partial class Session
         var we = State.WhiteElephant;
         if (we is null) return;
         we.Queue.Remove(playerId);
-        if (we.Current == playerId) NextTurn();
+        if (we.Current == playerId || (we.Turn == WeTurnState.JumpWindow && we.NextInLine == playerId)) NextTurn();
     }
 }

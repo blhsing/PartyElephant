@@ -322,3 +322,46 @@ public sealed class ServerPortalTests : IDisposable
         Assert.Empty(captive.Joined);
     }
 }
+
+public sealed class ServerJumpInTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pe_server_tests", Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Jump_requests_first_wins_with_haptic_and_replies()
+    {
+        var data = new DataStore(_dir);
+        data.SaveSettings(CoreKit.Settings(1) with { JumpInSeconds = 5 });
+        var t = new ServerFakeTransport();
+        var host = new GameHost(new ServerOptions { DataDir = _dir, NoNetwork = true, Fresh = true }, data, new PhotoStore(data),
+            NullLogger.Instance, () => [t], new NullNetworkControl(),
+            CoreKit.Options(durationTicks: 30, onCreate: g => g.FixedPlace = id => id));
+        JsonElement J(object o) => JsonSerializer.SerializeToElement(o, CoreJson.Options);
+        string[] conns = ["fake:a", "fake:b", "fake:c"];
+        foreach (var c in conns)
+        {
+            host.OnConnected(c, new PhoneLinkInfo("fake", null, null));
+            host.OnMessage(c, J(new { t = "hello", playerKey = c, name = c, avatarId = c, lang = "en" }));
+        }
+        host.Step(0);
+        host.Session.Start();
+        host.Session.ForceStart();
+        for (int i = 0; i < 2000 && host.Session.Phase != Phase.RoundResults; i++) host.Step(1);
+        host.Session.Next();
+        host.Session.Next();
+        host.Step(0);
+        Assert.Equal(WeTurnState.JumpWindow, host.Session.State.WhiteElephant!.Turn); // fake:c (worst) is next
+        for (int i = 0; i < 10; i++) host.Step(1);
+        Assert.Contains(t.To("fake:a", "fb"), f => f.TryGetProperty("haptic", out var h) && h.GetString() == "yourChance");
+        Assert.Contains(t.To("fake:b", "fb"), f => f.TryGetProperty("haptic", out var h) && h.GetString() == "yourChance");
+        Assert.DoesNotContain(t.To("fake:c", "fb"), f => f.TryGetProperty("haptic", out var h) && h.GetString() == "yourChance");
+
+        host.OnMessage("fake:b", J(new { t = "we", act = "jump" }));
+        host.OnMessage("fake:a", J(new { t = "we", act = "jump" }));
+        host.Step(0);
+        Assert.True(t.To("fake:b", "weJump").Single().GetProperty("ok").GetBoolean());
+        Assert.Equal("taken", t.To("fake:a", "weJump").Single().GetProperty("reason").GetString());
+        Assert.Equal(host.Session.State.WhiteElephant.Current, host.Session.Players.Single(p => p.Name == "fake:b").Id);
+    }
+}

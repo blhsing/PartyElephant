@@ -41,6 +41,8 @@ public enum WeTurnState
     Choosing,
     /// <summary>Current player chose unwrap; waiting for any phone to send the gift photo.</summary>
     AwaitingPhoto,
+    /// <summary>Jump-in countdown before the next player in rank order starts (no current player yet).</summary>
+    JumpWindow,
     /// <summary>Exchange complete.</summary>
     Done,
 }

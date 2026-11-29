@@ -67,7 +67,18 @@ public sealed record WhiteElephantView(
     string? RetakeGiftId,
     /// <summary>Gifts still wrapped (players in the exchange without a gift).</summary>
     int Wrapped,
-    IReadOnlyList<WeLogEntry> Log);
+    IReadOnlyList<WeLogEntry> Log,
+    /// <summary>Jump-in countdown setting (seconds, 0 = off).</summary>
+    int JumpInSeconds,
+    /// <summary>During the jump-in window (turn = jumpWindow): the player next in rank order.</summary>
+    int? NextInLineId,
+    /// <summary>Seconds left in the jump-in window.</summary>
+    double? JumpSecondsLeft,
+    /// <summary>Players who may jump in ("I'll go next!") right now.</summary>
+    IReadOnlyList<int> JumpEligible,
+    /// <summary>Who jumped in for the current turn, and over whom.</summary>
+    int? JumpedBy,
+    int? JumpedOver);
 
 public sealed record SessionView(
     /// <summary>Increments on every state change.</summary>

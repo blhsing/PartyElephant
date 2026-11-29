@@ -88,6 +88,7 @@ public static class CoreKit
         Rounds = rounds,
         Minigames = games.Length > 0 ? games : Games,
         Language = "en",
+        JumpInSeconds = 0, // most tests want turns to start at once; CoreJumpInTests turn it on
     };
 
     public static Session NewSession(int rounds = 4, SessionOptions? options = null, int seed = 42, GameSettings? settings = null) =>

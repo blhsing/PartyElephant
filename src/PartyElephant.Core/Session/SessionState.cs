@@ -80,6 +80,13 @@ public sealed class WhiteElephantState
     public Dictionary<int, int> TimesRobbed { get; set; } = new();
     /// <summary>Gift whose photo the host asked to retake; the next photo replaces it.</summary>
     public string? RetakeGiftId { get; set; }
+    /// <summary>Jump-in window: the player next in rank order (stays next if someone jumps in).</summary>
+    public int? NextInLine { get; set; }
+    /// <summary>Ticks left in the jump-in window.</summary>
+    public int JumpTicks { get; set; }
+    /// <summary>Who jumped in for the current turn, and over whom (cleared at the next hand-off).</summary>
+    public int? JumpedBy { get; set; }
+    public int? JumpedOver { get; set; }
     public List<WeLogEntry> Log { get; set; } = [];
 }
 

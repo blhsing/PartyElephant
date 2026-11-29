@@ -38,7 +38,7 @@ is at `http://localhost:47801/__dev`.
 | `vis` | `visible` (bool) | page visibility / focus change |
 | `quit` | — | player quits (after confirmation on the phone); answered with `bye{reason:"quit"}` |
 | `rejoin` | — | a player who quit comes back (also automatic on their next `hello`) |
-| `we` | `act`: `unwrap` \| `steal` + `giftId` | white elephant, own turn |
+| `we` | `act`: `unwrap` \| `steal` + `giftId` \| `jump` | white elephant: unwrap/steal on your own turn; `jump` ("I will go next!") during the jump-in countdown — answered with `weJump` |
 | `photo` | `upId`, `seq` (0,1,2… in order), `last`, `data` (base64 JPEG chunk ≤ 48 KB) | gift photo upload (any phone; ≤ 12 MB) |
 | `getPhoto` | `giftId`, `size` (`thumb`\|`full`) | view a gift photo |
 | `uplink` | `ssid`, `password` | provider phone hands its hotspot credentials to the laptop (after `uplinkReq`) |
@@ -55,6 +55,7 @@ is at `http://localhost:47801/__dev`.
 | `photo` | `giftId`, `size`, `seq`, `last`, `data` (base64 chunk ≤ 48 KB), `missing?` (true: no such photo) |
 | `photoReq` | `giftId?` (null = the gift being unwrapped), `forPlayerId`, `retake` — any phone may take this photo now |
 | `photoAck` | `upId`, `ok`, `giftId?`, `retake?`, `error?` (`sequence`\|`tooLarge`\|`notAnImage`\|`notWanted`) |
+| `weJump` | `ok`, `reason?` (`taken`: someone else jumped in first \| `notEligible`: you rank lower than the next player, already had your turn, or quit \| `notOpen`: no countdown running, e.g. a robbed player goes next) |
 | `toast` | `key`, `args` (`toast.settingsChanged`, `toast.weNotAllowed`) |
 | `uplinkReq` | — the host chose this phone to provide internet: turn its hotspot on and send `uplink` |
 | `bye` | `reason` (`quit`\|`replaced` — another connection took over this player) |
@@ -62,7 +63,8 @@ is at `http://localhost:47801/__dev`.
 Haptic names: minigames use `Contracts.Haptics` (`tap`, `tick`, `go`, `bump`, `hit`, `out`, `win`, `cooking`,
 `flipNow`, `land`, `dash`, `warning`; `PhoneFeedback.Vibrate` without a name is sent as `tap`). The server adds
 `go` (every participant, when a round starts playing), `tap` (ready toggle acknowledged), `win` (round winners),
-`yourTurn` (white elephant: your turn, also after being robbed) and `stolen` (white elephant: your gift was taken).
+`yourTurn` (white elephant: your turn, also after being robbed), `stolen` (white elephant: your gift was taken) and
+`yourChance` (white elephant: a jump-in countdown opened and you may jump in).
 
 PlayerView: `id`, `name`, `avatarId` (bots: `bot:N`), `points`, `rank` (1-based and unique; 0 in the lobby),
 `connected`, `ready`, `left` (quit or kicked; stays in the ranking), `late` (waits for the next minigame),
@@ -70,12 +72,21 @@ PlayerView: `id`, `name`, `avatarId` (bots: `bot:N`), `points`, `rank` (1-based 
 round index), `lang`, `vibration`.
 
 WhiteElephantView: `order` (turn order, worst-ranked first; quitters excluded), `queue` (still to get a fresh turn),
-`currentPlayerId?`, `turn` (`choosing`\|`awaitingPhoto`\|`done`), `forbiddenGiftId?` (just taken from the current
+`currentPlayerId?` (null during the jump-in window), `turn` (`jumpWindow`\|`choosing`\|`awaitingPhoto`\|`done`),
+`forbiddenGiftId?` (just taken from the current
 player: no immediate steal-back in this chain), `stealable` (giftIds the current player may steal), `canUnwrap`,
 `gifts` ([GiftView: `giftId`, `number`, `ownerId`, `unwrappedBy`, `stealCount`, `locked`, `photoVersion` (append
 `?v=` to photo URLs to bypass caches after a retake), `ownerHistory`]), `stealLimit`, `stealLimitScope`
 (`perOwner`: a player who has been robbed N times keeps whatever they hold now — their gift is locked;
-`perGift`: a gift stolen N times is locked), `timesRobbed` ({playerId: n}), `retakeGiftId?`, `wrapped`, `log`.
+`perGift`: a gift stolen N times is locked), `timesRobbed` ({playerId: n}), `retakeGiftId?`, `wrapped`, `log` (acts `unwrap`, `steal`, `jump`),
+`jumpInSeconds`, `nextInLineId?`, `jumpSecondsLeft?`, `jumpEligible` (playerIds), `jumpedBy?`, `jumpedOver?`.
+
+Jump-in countdown (PLAN §5): before each fresh turn (including the first) the turn state is `jumpWindow` for
+`jumpInSeconds` (paused time does not count). Eligible: players still waiting for their turn, not quit, ranked
+higher than `nextInLineId`. The first `we{act:"jump"}` the server receives wins: the jumper takes this turn and
+their own later turn is used up; `nextInLineId` stays next and the next hand-off opens a new window. No window when
+a robbed player goes next, when the setting is 0, or when nobody is eligible. A save restored mid-window restarts
+the countdown.
 
 ## 3. Godot display ⇄ server (`ws://127.0.0.1:47800/display`)
 
@@ -100,7 +111,7 @@ SessionView: `version`, `gameId`, `phase` (`lobby`\|`practice`\|`countdown`\|`pl
 `finished`), `settings` (GameSettings), `takenAvatars`, `endedByTimeLimit`.
 
 GameSettings: `minigames`, `rounds`, `timeLimitMinutes?`, `timeLimitMode` (`abort`\|`finish`), `whiteElephant`,
-`stealLimit`, `stealLimitScope`, `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`,
+`stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`,
 `sfxVolume`, `hotspotName`, `hotspotPassword`, `roomCode`, `uplink?`, `display` ({string: string}, free-form
 window/display preferences owned by the Godot game).
 
@@ -111,7 +122,8 @@ restart}, `roundResults` (RoundResultView), `ready` {playerId, ready}, `playerJo
 `resumed`, `timeLimitAbort` {round}, `settingsChanged` {changes: SettingsChange[], adjusted: setting keys clamped by
 the mid-game rules}, `whiteElephantStarted` {order}, `weTurn` {playerId, robbed?, cancelled?}, `weSkipped`,
 `unwrap` {playerId, giftId}, `steal` {playerId, giftId, fromPlayerId}, `photoRequest` {giftId?, forPlayerId,
-retake?}, `photoAdded` {giftId, retake, photoVersion}, `whiteElephantDone`, `gameFinished` {gameId}, `newGame`,
+retake?}, `photoAdded` {giftId, retake, photoVersion}, `weJumpWindow` {nextPlayerId, eligible, seconds}, `weJumped`
+{playerId, overPlayerId}, `whiteElephantDone`, `gameFinished` {gameId}, `newGame`,
 `restored`, `networkError` {op, error}.
 
 Display → server: `{t:"host", cmd, id?, …}`:
@@ -129,7 +141,8 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `listSaves` | — | `data`: [{name, savedAt, phase, players, round, rounds}] |
 | `history` / `historyGet` | — / `gameId` | `data`: [HistorySummary {gameId, finishedAt, players, rounds, winner}] / HistoryRecord |
 | `retake` | `giftId` (null cancels) | the next photo from any phone replaces it |
-| `weCancelTurn` | — | awaiting photo → back to choosing; otherwise skip the current player to the end of the queue |
+| `weCancelTurn` | — | awaiting photo → back to choosing; jump-in window → same as `weSkipCountdown`; otherwise skip the current player to the end of the queue |
+| `weSkipCountdown` | — | end the jump-in countdown now: the next player in line starts |
 | `newGame` | — | fresh lobby with the same (non-quit) players and settings |
 | `addBots` / `removeBot` | `count` / `playerId` | dev and tests |
 | `getSession` | — | `data`: SessionView |

@@ -157,6 +157,7 @@ public sealed partial class Session
             case Phase.Podium:
                 if (_opt.PodiumSeconds is not null && --st.PhaseTicks <= 0) AfterPodium();
                 break;
+            case Phase.WhiteElephant: TickWhiteElephant(); break;
         }
     }
 

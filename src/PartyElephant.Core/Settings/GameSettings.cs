@@ -19,6 +19,8 @@ public sealed record GameSettings
     public bool WhiteElephant { get; init; } = true;
     public int StealLimit { get; init; } = 2;
     public StealLimitScope StealLimitScope { get; init; } = StealLimitScope.PerOwner;
+    /// <summary>White elephant jump-in countdown before each fresh turn, in seconds (0 = off).</summary>
+    public int JumpInSeconds { get; init; } = 5;
 
     // ---- language / audio (TV) ----
     /// <summary>"zh-TW" or "en".</summary>
@@ -58,6 +60,7 @@ public sealed record GameSettings
             Rounds = Math.Clamp(Rounds, 1, MaxRounds),
             TimeLimitMinutes = TimeLimitMinutes is { } t ? Math.Clamp(t, 1, 24 * 60) : null,
             StealLimit = Math.Clamp(StealLimit, 0, MaxStealLimit),
+            JumpInSeconds = Math.Clamp(JumpInSeconds, 0, 60),
             Language = Language is "en" ? "en" : "zh-TW",
             MusicVolume = Math.Clamp(double.IsFinite(MusicVolume) ? MusicVolume : 0.8, 0, 1),
             SfxVolume = Math.Clamp(double.IsFinite(SfxVolume) ? SfxVolume : 0.8, 0, 1),

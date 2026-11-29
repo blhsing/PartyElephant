@@ -141,6 +141,11 @@ and a phone control module.
 ## 5. White elephant
 
 - Turn order: worst-ranked player first.
+- **Jump-in countdown**: before the turn passes to the next player in rank order (including the very first
+  turn), a countdown runs (setting, default 5 s; 0 turns it off). During it, any player who ranks higher and has
+  not had their turn yet can tap "I'll go next!" on their phone to take this turn instead; the first tap wins and
+  locks everyone else out. The jumper's own later turn is used up; the skipped player stays next in line, and the
+  next hand-off starts a new countdown. No countdown when a robbed player must go next (they have no gift).
 - On your turn: **unwrap** a new gift, or **steal** an unwrapped gift whose steal limit is not exhausted.
   You cannot steal back the gift just taken from you in the same chain. A robbed player takes the next turn.
 - Unwrap: any connected phone photographs the gift; the photo registers the current player as owner.

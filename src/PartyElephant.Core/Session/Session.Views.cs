@@ -77,6 +77,7 @@ public sealed partial class Session
             g.Id, g.Number, g.OwnerId, g.UnwrappedBy, g.StealCount, IsGiftLocked(g), g.PhotoVersion, g.OwnerHistory.ToArray())).ToList();
         string? forbidden = we.Current is { } c && we.TakenFrom.TryGetValue(c, out var f) ? f : null;
         int wrapped = we.Order.Count(id => Player(id) is { Left: false } && !HoldsGift(id));
+        bool window = State.Phase == Phase.WhiteElephant && we.Turn == WeTurnState.JumpWindow;
         return new WhiteElephantView(
             Order: we.Order.ToArray(),
             Queue: we.Queue.ToArray(),
@@ -91,7 +92,13 @@ public sealed partial class Session
             TimesRobbed: new Dictionary<int, int>(we.TimesRobbed),
             RetakeGiftId: we.RetakeGiftId,
             Wrapped: wrapped,
-            Log: we.Log.ToArray());
+            Log: we.Log.ToArray(),
+            JumpInSeconds: State.Settings.JumpInSeconds,
+            NextInLineId: window ? we.NextInLine : null,
+            JumpSecondsLeft: window ? we.JumpTicks / (double)SessionOptions.TickRate : null,
+            JumpEligible: window && we.NextInLine is { } nx ? JumpEligible(nx) : [],
+            JumpedBy: we.JumpedBy,
+            JumpedOver: we.JumpedOver);
     }
 
     /// <summary>History record of this game (complete once the phase is Finished).</summary>
