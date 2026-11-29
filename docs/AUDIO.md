@@ -19,7 +19,7 @@ All audio is original or CC0. Nothing is taken from Nintendo or any other existi
   `LoopOffset = loop_offset` on the loaded stream: the file plays from 0 (intro), and every pass after that restarts at
   `loop_offset`. The end of each file was cut so that this jump is continuous. `PeAudio manifest` also writes
   `loop` / `loop_offset` into the `*.ogg.import` files Godot created, so the tracks loop when loaded plainly too.
-  One-shot stings (`steal_sting`, `results_jingle`) are short WAV files in the same folder.
+  One-shot stings (`steal_sting` WAV, `results_jingle` OGG) and the vocal song `title_vocal` are in the same folder with `loop: false`.
 - **Glide Academy** has three intensity tiers of the same piece, `glide_1`, `glide_2`, `glide_3` (speed 1.00, 1.06, 1.12;
   pitch rises with it, about one and two semitones). To step up, start the next tier at
   `position_in_current / speed_next * speed_current` and cross-fade over about half a second; the `speed_up` effect
@@ -49,24 +49,26 @@ All audio is original or CC0. Nothing is taken from Nintendo or any other existi
 
 | id | file | length | loop from | BPM | what | source |
 |---|---|---|---|---|---|---|
-| `title` | `title.ogg` | 51.2 s | 20.75 s | 126 | Title / lobby: festive Christmas party pop | YuE2 take title_c1 |
+| `title` | `title.ogg` | 57.1 s | 17.08 s | 120 | Title / lobby: festive holiday big band funk | YuE2 take title_c2 |
+| `title_alt` | `title_alt.ogg` | 51.2 s | 20.75 s | 126 | Title / lobby alternative: festive Christmas party pop | YuE2 take title_c1 |
+| `title_vocal` | `title_vocal.ogg` | 94.2 s | one-shot | 128 | Vocal title song (Mandarin with English hook), plays once | YuE2 take title_vocal_c1 |
+| `practice` | `practice.ogg` | 69.2 s | 31.20 s | 101 | Practice: light bossa nova lounge | YuE2 take practice_c1b |
 | `sizzle` | `sizzle.ogg` | 68.0 s | 18.16 s | 134 | Sizzle Cube: kitchen swing big band | YuE2 take sizzle_c1 |
 | `glide_1` | `glide_1.ogg` | 86.5 s | 2.51 s | 160 | Glide Academy: soaring orchestral electronic (intensity tier 1 of 3) | YuE2 take glide_c1 |
 | `glide_2` | `glide_2.ogg` | 81.6 s | 2.36 s | 169.6 | Glide Academy: soaring orchestral electronic (intensity tier 2 of 3) | YuE2 take glide_c1 |
 | `glide_3` | `glide_3.ogg` | 77.2 s | 2.24 s | 179.2 | Glide Academy: soaring orchestral electronic (intensity tier 3 of 3) | YuE2 take glide_c1 |
 | `trapdoor` | `trapdoor.ogg` | 70.5 s | 19.93 s | 114 | Trapdoor Twirl: sneaky ticking suspense | YuE2 take trapdoor_c1 |
 | `bumper` | `bumper.ogg` | 49.2 s | 1.14 s | 150 | Bumper Bash: bouncy surf rock | YuE2 take bumper_c1 |
+| `podium` | `podium.ogg` | 42.5 s | 16.33 s | 128 | Podium celebration: victory disco funk | YuE2 take podium_c2 |
+| `elephant` | `elephant.ogg` | 82.1 s | 18.12 s | 90 | White elephant: cozy Christmas jazz | YuE2 take elephant_c1b |
+| `results_jingle` | `results_jingle.ogg` | 6.4 s | one-shot | 132 | Round results jingle: bright brass fanfare (first phrase of the take, faded on its held chord) | YuE2 take results_c1 |
 | `steal_sting` | `steal_sting.wav` | 3.1 s | one-shot |  | "Steal!" sting: tiptoe run, cheeky stab and a falling giggle of bells | synth (tools/audio) |
 | `results_jingle_synth` | `results_jingle_synth.wav` | 3.5 s | one-shot |  | synthesized round-results jingle (fallback / alternative to the YuE2 one) | synth (tools/audio) |
 | `practice_synth` | `practice_synth.ogg` | 36.9 s | 0.00 s | 104 | Practice: light marimba and glockenspiel loop (synthesized) | synth (tools/audio, Compose.cs) |
-| `practice` | `practice_synth.ogg` | 36.9 s | 0.00 s | 104 | Practice: light marimba and glockenspiel loop (synthesized stand-in until a YuE2 take is chosen) | synth (tools/audio, Compose.cs) |
 | `elephant_synth` | `elephant_synth.ogg` | 41.7 s | 0.00 s | 92 | White elephant: cozy bells, soft pad and sleigh bells (synthesized) | synth (tools/audio, Compose.cs) |
-| `elephant` | `elephant_synth.ogg` | 41.7 s | 0.00 s | 92 | White elephant: cozy bells, soft pad and sleigh bells (synthesized stand-in until a YuE2 take is chosen) | synth (tools/audio, Compose.cs) |
 | `ranking_synth` | `ranking_synth.ogg` | 32.0 s | 0.00 s | 120 | Ranking reveal: ticking suspense with timpani and a rising roll (synthesized) | synth (tools/audio, Compose.cs) |
 | `ranking` | `ranking_synth.ogg` | 32.0 s | 0.00 s | 120 | Ranking reveal: ticking suspense with timpani and a rising roll (synthesized stand-in until a YuE2 take is chosen) | synth (tools/audio, Compose.cs) |
 | `podium_synth` | `podium_synth.ogg` | 29.1 s | 0.00 s | 132 | Podium celebration: brass march with snare and cymbals (synthesized) | synth (tools/audio, Compose.cs) |
-| `podium` | `podium_synth.ogg` | 29.1 s | 0.00 s | 132 | Podium celebration: brass march with snare and cymbals (synthesized stand-in until a YuE2 take is chosen) | synth (tools/audio, Compose.cs) |
-| `results_jingle` | `results_jingle_synth.wav` | 3.5 s | one-shot |  | Round results jingle (synthesized stand-in until a YuE2 take is chosen) | synth (tools/audio) |
 
 ### Sound effects (`game/assets/audio/sfx/`, bus SFX)
 
@@ -221,24 +223,32 @@ effects are WAV. `PeAudio manifest` decodes every OGG and compares it with its m
 
 ## Known gaps
 
-State on 2026-11-29 (details and how to resume: `docs/progress/audio.md`).
+State on 2026-11-29, evening (details and how to resume: `docs/progress/audio.md`).
 
 - **Nobody has listened to any of this.** Everything was judged by measurement (loudness, peaks, spectra, loop
   similarity, codec error) and by looking at spectrograms. Sound character, and whether the effects are as fun as
-  intended, still needs ears.
-- **Only five YuE2 takes exist**, one per track: `title`, `sizzle`, `glide`, `trapdoor`, `bumper`. The planned second
-  candidates were never generated, so no best-of-several choice was made for any track.
-- **`practice`, `elephant` (white elephant), `ranking`, `podium` and `results_jingle` are synthesized stand-ins**, not
-  YuE2 music: the GPU service stopped responding during the sixth take (see the progress file). They are simple
-  toy-orchestra loops of 29–42 s.
-- **No vocal title song** (the two vocal takes were queued but never ran).
-- **Voices in the instrumentals are unchecked** for `title`, `sizzle`, `glide`, `bumper` (made without stems).
-  `trapdoor` was made with stems: its separated vocal stem holds −14 dB of the mix and is prominent in 7 % of the
-  half-second blocks, which is more likely a lead instrument than a singer, but there is no reference value yet.
-- `bumper` has the weakest loop join (spectral mismatch 0.32, the others 0.08–0.17) and a 30-bar loop; listen for a
-  bump in the phrase at the wrap.
-- The glide tiers are the same take sped up (pitch rises too); the separately prompted high-intensity take
-  (`glide_hi_c1`) was never generated.
+  intended, still needs ears. The takes can be played in the MusicGenerator studio project
+  "Party Elephant - game audio".
+- **Take choices** (16 takes exist; candidates are in `tools/audio/candidates`):
+  - `title` = `title_c2` (loop mismatch 0.07, 20 bars); the first take is kept as `title_alt`.
+  - `elephant` = `elephant_c1b` (mismatch 0.08, 24 bars, 64 s loop) over `elephant_c2` (0.14, 29 s loop).
+  - `podium` = `podium_c2` (mismatch 0.26) over `podium_c1b` (0.43). Still a weak join and a 14-bar loop: check by ear;
+    `podium_synth` is the alternative.
+  - `practice`, `sizzle`, `glide`, `trapdoor`, `bumper`: one take each, no second candidate.
+  - `results_jingle` = the first 6.4 s of a 20 s take, faded on a held chord. The cut point was chosen from the level
+    curve only; `results_jingle_synth` (3.5 s) is the alternative.
+- **`ranking` is still the synthesized stand-in.** Both YuE2 takes were rejected as loops: `ranking_c1` is 5 dB quieter
+  than everything else with a loop mismatch of 0.65, `ranking_c2` builds 9 LU from start to end (mismatch 0.82). They
+  may work as one-shot build-ups under a reveal, which was not tried.
+- **`title_vocal`** (94 s, plays once, not a loop) is one take, not checked at all: whether it sings the written
+  lyrics, in Mandarin with the English hook, is unknown (made without stems or alignment). Lyrics are in
+  `tools/audio/music/jobs.json`. The second vocal take was not generated.
+- **Voices in the instrumentals are unchecked** for every track except `trapdoor` (all others were made without
+  stems, because the service hung during stem separation). `trapdoor`: vocal stem −14 dB of the mix, prominent in 7 %
+  of half-second blocks, more likely a lead instrument than a singer.
+- `bumper` has a weak loop join too (mismatch 0.32, 30-bar loop).
+- The glide tiers are the same take sped up (pitch rises too); the separately prompted high-intensity take was not
+  generated.
 - Crowd sounds (applause, cheers, "aww") and the "uh-oh" voice are synthesized, not recorded; they are the effects
   most likely to sound artificial.
 - Not tested in Godot or on phones: loop playback in the engine, WAV loop detection on import, and phone playback on

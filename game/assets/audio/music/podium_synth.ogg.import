@@ -12,7 +12,7 @@ dest_files=["res://.godot/imported/podium_synth.ogg-f811b8e99469677cb312132fbe8e
 
 [params]
 
-loop=false
+loop=true
 loop_offset=0
 bpm=0
 beat_count=0

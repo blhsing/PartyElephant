@@ -5,13 +5,49 @@
     "title": {
       "file": "music/title.ogg",
       "loop": true,
+      "loop_offset": 17.076,
+      "gain_db": 0,
+      "duration": 57.076,
+      "lufs": -16,
+      "bpm": 120,
+      "desc": "Title / lobby: festive holiday big band funk",
+      "source": "YuE2 take title_c2",
+      "license": "CC BY-NC 4.0 (YuE2 output)"
+    },
+    "title_alt": {
+      "file": "music/title_alt.ogg",
+      "loop": true,
       "loop_offset": 20.745333,
       "gain_db": 0,
       "duration": 51.237,
       "lufs": -16,
       "bpm": 126,
-      "desc": "Title / lobby: festive Christmas party pop",
+      "desc": "Title / lobby alternative: festive Christmas party pop",
       "source": "YuE2 take title_c1",
+      "license": "CC BY-NC 4.0 (YuE2 output)"
+    },
+    "title_vocal": {
+      "file": "music/title_vocal.ogg",
+      "loop": false,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 94.225,
+      "lufs": -16,
+      "bpm": 128,
+      "desc": "Vocal title song (Mandarin with English hook), plays once",
+      "source": "YuE2 take title_vocal_c1",
+      "license": "CC BY-NC 4.0 (YuE2 output)"
+    },
+    "practice": {
+      "file": "music/practice.ogg",
+      "loop": true,
+      "loop_offset": 31.198667,
+      "gain_db": 0,
+      "duration": 69.222,
+      "lufs": -16,
+      "bpm": 101,
+      "desc": "Practice: light bossa nova lounge",
+      "source": "YuE2 take practice_c1b",
       "license": "CC BY-NC 4.0 (YuE2 output)"
     },
     "sizzle": {
@@ -95,6 +131,42 @@
       "source": "YuE2 take bumper_c1",
       "license": "CC BY-NC 4.0 (YuE2 output)"
     },
+    "podium": {
+      "file": "music/podium.ogg",
+      "loop": true,
+      "loop_offset": 16.329333,
+      "gain_db": 0,
+      "duration": 42.512,
+      "lufs": -16.1,
+      "bpm": 128,
+      "desc": "Podium celebration: victory disco funk",
+      "source": "YuE2 take podium_c2",
+      "license": "CC BY-NC 4.0 (YuE2 output)"
+    },
+    "elephant": {
+      "file": "music/elephant.ogg",
+      "loop": true,
+      "loop_offset": 18.121333,
+      "gain_db": 0,
+      "duration": 82.121,
+      "lufs": -16,
+      "bpm": 90,
+      "desc": "White elephant: cozy Christmas jazz",
+      "source": "YuE2 take elephant_c1b",
+      "license": "CC BY-NC 4.0 (YuE2 output)"
+    },
+    "results_jingle": {
+      "file": "music/results_jingle.ogg",
+      "loop": false,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 6.398,
+      "lufs": -16,
+      "bpm": 132,
+      "desc": "Round results jingle: bright brass fanfare (first phrase of the take, faded on its held chord)",
+      "source": "YuE2 take results_c1",
+      "license": "CC BY-NC 4.0 (YuE2 output)"
+    },
     "steal_sting": {
       "file": "music/steal_sting.wav",
       "loop": false,
@@ -129,19 +201,6 @@
       "source": "synth (tools/audio, Compose.cs)",
       "license": "original, project license"
     },
-    "practice": {
-      "file": "music/practice_synth.ogg",
-      "loop": true,
-      "loop_offset": 0,
-      "gain_db": 0,
-      "duration": 36.923,
-      "lufs": -16.6,
-      "bpm": 104,
-      "desc": "Practice: light marimba and glockenspiel loop (synthesized stand-in until a YuE2 take is chosen)",
-      "source": "synth (tools/audio, Compose.cs)",
-      "license": "original, project license",
-      "stand_in": true
-    },
     "elephant_synth": {
       "file": "music/elephant_synth.ogg",
       "loop": true,
@@ -153,19 +212,6 @@
       "desc": "White elephant: cozy bells, soft pad and sleigh bells (synthesized)",
       "source": "synth (tools/audio, Compose.cs)",
       "license": "original, project license"
-    },
-    "elephant": {
-      "file": "music/elephant_synth.ogg",
-      "loop": true,
-      "loop_offset": 0,
-      "gain_db": 0,
-      "duration": 41.739,
-      "lufs": -16.2,
-      "bpm": 92,
-      "desc": "White elephant: cozy bells, soft pad and sleigh bells (synthesized stand-in until a YuE2 take is chosen)",
-      "source": "synth (tools/audio, Compose.cs)",
-      "license": "original, project license",
-      "stand_in": true
     },
     "ranking_synth": {
       "file": "music/ranking_synth.ogg",
@@ -203,31 +249,6 @@
       "desc": "Podium celebration: brass march with snare and cymbals (synthesized)",
       "source": "synth (tools/audio, Compose.cs)",
       "license": "original, project license"
-    },
-    "podium": {
-      "file": "music/podium_synth.ogg",
-      "loop": true,
-      "loop_offset": 0,
-      "gain_db": 0,
-      "duration": 29.091,
-      "lufs": -16,
-      "bpm": 132,
-      "desc": "Podium celebration: brass march with snare and cymbals (synthesized stand-in until a YuE2 take is chosen)",
-      "source": "synth (tools/audio, Compose.cs)",
-      "license": "original, project license",
-      "stand_in": true
-    },
-    "results_jingle": {
-      "file": "music/results_jingle_synth.wav",
-      "loop": false,
-      "loop_offset": 0,
-      "gain_db": 0,
-      "duration": 3.468,
-      "lufs": -15,
-      "desc": "Round results jingle (synthesized stand-in until a YuE2 take is chosen)",
-      "source": "synth (tools/audio)",
-      "license": "original, project license",
-      "stand_in": true
     }
   },
   "sfx": {

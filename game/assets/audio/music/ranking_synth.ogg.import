@@ -12,7 +12,7 @@ dest_files=["res://.godot/imported/ranking_synth.ogg-78c7074fa9ca225a558c4d3526d
 
 [params]
 
-loop=false
+loop=true
 loop_offset=0
 bpm=0
 beat_count=0

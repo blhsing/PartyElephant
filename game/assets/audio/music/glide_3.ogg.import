@@ -12,8 +12,8 @@ dest_files=["res://.godot/imported/glide_3.ogg-26c7c953b6e7912e5ac9ab2184004441.
 
 [params]
 
-loop=false
-loop_offset=0
+loop=true
+loop_offset=2.236896
 bpm=0
 beat_count=0
 bar_beats=4

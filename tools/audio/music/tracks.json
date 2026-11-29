@@ -1,7 +1,13 @@
 [
- {"id":"title","source":"title_c1","loop":true,"desc":"Title / lobby: festive Christmas party pop"},
+ {"id":"title","source":"title_c2","loop":true,"desc":"Title / lobby: festive holiday big band funk"},
+ {"id":"title_alt","source":"title_c1","loop":true,"desc":"Title / lobby alternative: festive Christmas party pop"},
+ {"id":"title_vocal","source":"title_vocal_c1","loop":false,"fadeOut":1.5,"desc":"Vocal title song (Mandarin with English hook), plays once"},
+ {"id":"practice","source":"practice_c1b","loop":true,"desc":"Practice: light bossa nova lounge"},
  {"id":"sizzle","source":"sizzle_c1","loop":true,"desc":"Sizzle Cube: kitchen swing big band"},
  {"id":"glide","source":"glide_c1","loop":true,"tiers":[1.0,1.06,1.12],"desc":"Glide Academy: soaring orchestral electronic"},
  {"id":"trapdoor","source":"trapdoor_c1","loop":true,"desc":"Trapdoor Twirl: sneaky ticking suspense"},
- {"id":"bumper","source":"bumper_c1","loop":true,"desc":"Bumper Bash: bouncy surf rock"}
+ {"id":"bumper","source":"bumper_c1","loop":true,"desc":"Bumper Bash: bouncy surf rock"},
+ {"id":"podium","source":"podium_c2","loop":true,"desc":"Podium celebration: victory disco funk"},
+ {"id":"elephant","source":"elephant_c1b","loop":true,"desc":"White elephant: cozy Christmas jazz"},
+ {"id":"results_jingle","source":"results_c1","loop":false,"start":0.05,"end":6.5,"fadeOut":0.7,"desc":"Round results jingle: bright brass fanfare (first phrase of the take, faded on its held chord)"}
 ]

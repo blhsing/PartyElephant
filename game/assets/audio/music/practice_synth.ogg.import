@@ -12,7 +12,7 @@ dest_files=["res://.godot/imported/practice_synth.ogg-4deeef60c8b4bf1566565d7d67
 
 [params]
 
-loop=false
+loop=true
 loop_offset=0
 bpm=0
 beat_count=0

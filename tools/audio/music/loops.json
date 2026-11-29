@@ -1,18 +1,18 @@
 {
   "title": {
-    "source": "title_c1.flac",
-    "mismatch": 0.105,
-    "seam_corr": 0.489,
-    "loop_start_sec": 20.7453,
-    "loop_end_sec": 51.2368,
-    "bpm": 126,
+    "source": "title_c2.flac",
+    "mismatch": 0.071,
+    "seam_corr": 0.746,
+    "loop_start_sec": 17.076,
+    "loop_end_sec": 57.076,
+    "bpm": 120,
     "files": [
       {
         "file": "title.ogg",
         "speed": 1,
-        "samples": 2459364,
-        "loop_offset": 20.745333,
-        "bpm": 126
+        "samples": 2739650,
+        "loop_offset": 17.076,
+        "bpm": 120
       }
     ]
   },
@@ -95,6 +95,100 @@
         "samples": 3382136,
         "loop_offset": 19.934667,
         "bpm": 114
+      }
+    ]
+  },
+  "practice": {
+    "source": "practice_c1b.flac",
+    "mismatch": 0.132,
+    "seam_corr": 0.537,
+    "loop_start_sec": 31.1987,
+    "loop_end_sec": 69.2224,
+    "bpm": 101,
+    "files": [
+      {
+        "file": "practice.ogg",
+        "speed": 1,
+        "samples": 3322676,
+        "loop_offset": 31.198667,
+        "bpm": 101
+      }
+    ]
+  },
+  "elephant": {
+    "source": "elephant_c1b.flac",
+    "mismatch": 0.079,
+    "seam_corr": 0.792,
+    "loop_start_sec": 18.1213,
+    "loop_end_sec": 82.1211,
+    "bpm": 90,
+    "files": [
+      {
+        "file": "elephant.ogg",
+        "speed": 1,
+        "samples": 3941814,
+        "loop_offset": 18.121333,
+        "bpm": 90
+      }
+    ]
+  },
+  "results_jingle": {
+    "source": "results_c1.flac",
+    "bpm": 132,
+    "files": [
+      {
+        "file": "results_jingle.ogg",
+        "speed": 1,
+        "samples": 307097,
+        "loop_offset": 0,
+        "bpm": 132
+      }
+    ]
+  },
+  "title_alt": {
+    "source": "title_c1.flac",
+    "mismatch": 0.105,
+    "seam_corr": 0.489,
+    "loop_start_sec": 20.7453,
+    "loop_end_sec": 51.2368,
+    "bpm": 126,
+    "files": [
+      {
+        "file": "title_alt.ogg",
+        "speed": 1,
+        "samples": 2459364,
+        "loop_offset": 20.745333,
+        "bpm": 126
+      }
+    ]
+  },
+  "title_vocal": {
+    "source": "title_vocal_c1.flac",
+    "bpm": 128,
+    "files": [
+      {
+        "file": "title_vocal.ogg",
+        "speed": 1,
+        "samples": 4522803,
+        "loop_offset": 0,
+        "bpm": 128
+      }
+    ]
+  },
+  "podium": {
+    "source": "podium_c2.flac",
+    "mismatch": 0.259,
+    "seam_corr": 0.345,
+    "loop_start_sec": 16.3293,
+    "loop_end_sec": 42.5122,
+    "bpm": 128,
+    "files": [
+      {
+        "file": "podium.ogg",
+        "speed": 1,
+        "samples": 2040586,
+        "loop_offset": 16.329333,
+        "bpm": 128
       }
     ]
   }
