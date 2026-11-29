@@ -187,6 +187,15 @@ dropped the block, `Problem = net.problem.probeEntriesLost` (run setup again).
 5. setup: `net.problem.probeEntriesLost`;
 6. notices: `net.problem.hotspotRestarted` (60 s), `net.problem.upstream5GHz`, `net.problem.upstream6GHz`.
 
+`net.disabled`: the server runs without network control (`--no-network`, or `--dev` without `--network`);
+`NullNetworkControl` sends it as `Problem` and nothing else.
+
+`wifiJoin` signals: success ⇒ `Source = Laptop` and `UpstreamName` = exactly the joined SSID (kept until the next
+switch). Failure ⇒ always an `event networkError` (from the server's `RunNetwork`, `error` = exception message,
+which starts with the key) and, after the previous network is restored, `Problem = net.problem.dfsChannel` (hotspot
+refused on a radar channel) or `net.problem.wifiJoinFailed` (everything else); bad input ⇒ `networkError` with
+`error` = exactly the `net.err.*` key, `Problem` unchanged.
+
 Portal: `ICaptiveClients.Problem = net.problem.portalPort` (port 80 busy). Input errors (`ArgumentException.Message`):
 `net.err.ssidEmpty`, `net.err.ssidTooLong`, `net.err.passwordLength`, `net.err.passwordChars`,
 `net.err.passwordRequired`, `net.err.wifiEnterprise`, `net.err.adapterNotFound`, `net.err.adapterExcluded`.

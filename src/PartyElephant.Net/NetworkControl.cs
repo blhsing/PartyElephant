@@ -95,7 +95,7 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
 
     public async Task StartHotspotAsync(HotspotConfig config, CancellationToken ct = default)
     {
-        if (HotspotConfigValidator.Validate(config) is { } err) throw new ArgumentException(err, nameof(config));
+        if (HotspotConfigValidator.Validate(config) is { } err) throw new ArgumentException(err);
         await _gate.WaitAsync(ct);
         try
         {
@@ -112,7 +112,7 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
     public async Task RestartHotspotAsync(HotspotConfig? config = null, CancellationToken ct = default)
     {
         config ??= _config ?? throw new InvalidOperationException("Hotspot was never started");
-        if (HotspotConfigValidator.Validate(config) is { } err) throw new ArgumentException(err, nameof(config));
+        if (HotspotConfigValidator.Validate(config) is { } err) throw new ArgumentException(err);
         await _gate.WaitAsync(ct);
         try
         {
@@ -287,8 +287,8 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
 
     public async Task UsePhoneUplinkAsync(int providerPlayerId, string ssid, string password, CancellationToken ct = default)
     {
-        if (HotspotConfigValidator.ValidateSsid(ssid) is { } e1) throw new ArgumentException(e1, nameof(ssid));
-        if (HotspotConfigValidator.ValidatePassphrase(password, allowHexKey: true) is { } e2) throw new ArgumentException(e2, nameof(password));
+        if (HotspotConfigValidator.ValidateSsid(ssid) is { } e1) throw new ArgumentException(e1);
+        if (HotspotConfigValidator.ValidatePassphrase(password, allowHexKey: true) is { } e2) throw new ArgumentException(e2);
 
         await _gate.WaitAsync(ct);
         try
@@ -387,9 +387,9 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
     /// one (never modified); otherwise a temporary profile that is deleted when the game moves on or exits.</summary>
     public async Task JoinWifiAsync(string ssid, string? password, CancellationToken ct = default)
     {
-        if (HotspotConfigValidator.ValidateSsid(ssid) is { } e1) throw new ArgumentException(e1, nameof(ssid));
+        if (HotspotConfigValidator.ValidateSsid(ssid) is { } e1) throw new ArgumentException(e1);
         if (!string.IsNullOrEmpty(password) && HotspotConfigValidator.ValidatePassphrase(password, allowHexKey: true) is { } e2)
-            throw new ArgumentException(e2, nameof(password));
+            throw new ArgumentException(e2);
 
         await _gate.WaitAsync(ct);
         try
@@ -398,7 +398,7 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
             var (iface, nic) = WifiInterface();
             using var wlan = new WlanClient();
             var plan = PlanJoin(wlan, iface, ssid, password);
-            if (plan.Error is { } err) throw new ArgumentException(err, nameof(password));
+            if (plan.Error is { } err) throw new ArgumentException(err);
             var snap = Capture(wlan, iface);
             await StopHotspotForSwitchAsync();
 
@@ -419,6 +419,12 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
 
             SetUpstream(AdapterCatalog.NicGuid(nic), UpstreamKind.VenueWifi, ssid, null, InternetSource.Laptop, own);
             await FinishSwitchAsync(wlan, iface, nic, snap, ssid, ct);
+        }
+        catch (NetworkOperationException ex) when (ex.ProblemKey is not (NetProblems.DfsChannel or NetProblems.WifiJoinFailed))
+        {
+            // One signal for the TV: any join failure is wifiJoinFailed (previous network restored), except DFS.
+            _opProblem = NetProblems.WifiJoinFailed;
+            throw new NetworkOperationException(NetProblems.WifiJoinFailed, ex.Message);
         }
         finally { _gate.Release(); Publish(); }
     }
@@ -461,8 +467,8 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
 
     public async Task UseAdapterUplinkAsync(string adapterName, int? providerPlayerId, CancellationToken ct = default)
     {
-        var nic = _catalog.FindNic(adapterName) ?? throw new ArgumentException(NetProblems.AdapterNotFound, nameof(adapterName));
-        if (_catalog.IsExcluded(nic.Name, nic.Description)) throw new ArgumentException(NetProblems.AdapterExcluded, nameof(adapterName));
+        var nic = _catalog.FindNic(adapterName) ?? throw new ArgumentException(NetProblems.AdapterNotFound);
+        if (_catalog.IsExcluded(nic.Name, nic.Description)) throw new ArgumentException(NetProblems.AdapterExcluded);
         var kind = AdapterCatalog.Classify(nic);
         if (kind == UpstreamKind.VenueWifi && providerPlayerId is null)
         {
