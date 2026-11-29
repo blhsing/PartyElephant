@@ -1,0 +1,211 @@
+# Party Elephant — build plan
+
+A bilingual (繁體中文 / English) party game of minigames for up to 36 phones, hosted on one Windows laptop
+projected to a TV, with an optional post-game Christmas white elephant gift exchange.
+
+## 1. Decisions
+
+| Topic | Decision | Why |
+|---|---|---|
+| Engine | **Godot 4 (.NET edition, C#)** for everything on the TV: menus, lobby, 3D minigames, ranking, podium, white elephant gallery. | Requested: 2.5D/3D in Godot or Unreal. Godot scripts in C#, so the game stays .NET-based; Unreal is C++ and far heavier to install and build. |
+| Rules and simulation | Plain C# libraries (no engine dependency): session, scoring, white elephant, and a fixed-step simulation per minigame. | Testable headless with bot players at 36; Godot renders what the simulation says. |
+| Server | ASP.NET Core process on the laptop started by the game: phone connections (direct WebRTC or via Azure), captive portal, DNS responder, photos, saves. | Phones are browsers; the server is also runnable alone for development. |
+| Azure app | Small ASP.NET Core app at `/PartyElephant` on the App Service MusicGenerator uses: serves the phone page over HTTPS, introduces phones to the laptop, relays when needed. | Gives a trusted HTTPS address, which motion sensors require. |
+| Phones | Browser page (no install) served over **HTTPS** from Azure, so motion sensors work. | See §6. |
+| Controls | Motion (tilt, flick) where the game calls for it, touch (stick, buttons) elsewhere. | Requested. |
+| Minigames | Four original games with the same mechanics as the requested ones (own names, characters, art, music). | Mechanics are free to reuse; names, characters and look of existing games are not. |
+| Characters | Cel-shaded chibi 3D characters assembled from parts in Blender (hair, eyes, outfit, palette), exported to Godot; the same models are rendered to portraits for the avatar picker. Free CC0 bases are used where they fit the anime look. | One source for in-game character and avatar; no image model is available. |
+| Music | YuE2 on `dgx01` (reached through DeskFerry room b), instrumental takes. YuE2 weights are CC BY-NC. | Requested. |
+| Sound effects | CC0 packs (e.g. Kenney) plus synthesized effects. | "Fun" and license-clean. |
+
+## 2. Solution layout
+
+```
+PartyElephant.sln
+src/PartyElephant.Core      net        domain: session, players, settings, scoring, ranking,
+                                       white elephant, save model, minigame simulations
+src/PartyElephant.Server    net        laptop server: WebRTC + relay client, captive portal + DNS responder,
+                                       photo upload, persistence, game loop, bot players
+src/PartyElephant.Net       net-windows hotspot and internet-sharing switch (elevated helper)
+src/PartyElephant.Cloud     net        Azure app at /PartyElephant: phone page, signaling, relay
+game/                       Godot 4 .NET project: scenes, UI theme, minigame scenes, audio; references Core
+web/play                    phone controller page (HTML/JS, deployed with the Azure app), i18n, avatar portraits
+assets-src/                 Blender sources and generation scripts for characters and props
+tests/PartyElephant.Tests   xUnit: scoring, ranking, white elephant rules, flow, simulations
+docs/                       PLAN.md, PROTOCOL.md, DESIGN.md, NETWORK.md
+```
+
+The server runs standalone with bots (`--dev --bots 12`) so rules, simulations and the phone page can be tested
+without Godot or phones.
+
+## 3. Game flow
+
+```
+Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playing ─▶ RoundResults ] × rounds
+      ──▶ Podium ──(white elephant on)──▶ WhiteElephant ──▶ Finished (history)
+```
+
+- **Lobby**: the TV shows the hotspot name and password as text (no QR codes), the direct address, the roster and
+  host settings. Phones enter a name and pick an avatar (filter: sex, cute / cool / evil).
+  - **Names are unique** within a game. The check ignores letter case, surrounding spaces and full-/half-width
+    differences (so `Ben`, `ben ` and `Ｂｅｎ` clash); the phone says the name is taken as you type.
+  - **Avatars are exclusive**; picking another frees the old one.
+  - Players can **rename** themselves and **re-pick** their avatar any time while in the lobby; both lock when the
+    game starts. A late joiner gets the same choices while waiting for the next minigame.
+- **Player identity on the phone**: each phone remembers its player (a private ID, name, avatar, language, audio
+  settings) and pre-fills them next time, at the next party too. If the remembered name or avatar is taken by
+  someone else in this game, the phone asks for another. The phone's identity also brings a player who dropped or
+  quit back as themselves within the same game.
+- **Settings (host)**: minigames to play and number of rounds, optional time limit with *abort current game* or
+  *let it finish*, white elephant on/off, steal limit (default 2) and whether it counts per owner or per gift,
+  language, hotspot name and password.
+- **Settings can change at any time**, before or during a game, from the host menu. Opening the game settings
+  pauses the game; changes take effect on resume.
+  - **Rounds**: can be raised or lowered, but never below the rounds already played plus the one in progress.
+    Lowering it to exactly that number makes the current round the last.
+  - **Minigames**: added or removed ones apply to the rounds not yet started; the remaining order is reshuffled
+    from the new choice (same no-back-to-back rule). The round in progress is unaffected.
+  - **Time limit**: can be added, removed, lengthened or shortened, and its *abort / let it finish* choice
+    changed. If the new limit has already passed, it takes effect at once as configured.
+  - **White elephant**: can be turned on or off until the podium has been shown. The steal limit can change even
+    during the exchange; lowering it below a gift's steals already made just locks that gift.
+  - Every change is saved, recorded in the game's history, and briefly announced on the TV.
+- **Minigame order is random**: when the game starts, the chosen minigames are shuffled. If there are more rounds
+  than chosen minigames, each pass through them is shuffled again, never repeating a minigame back to back. The
+  order is fixed at the start and kept in saves, so a restored game continues the same order.
+- **All settings persist across sessions**: every host setting (game, audio, language, hotspot, internet-sharing
+  choice, window/display) is saved on the laptop as soon as it changes and restored at the next launch; a
+  "reset to defaults" button restores the defaults. Phone settings persist on each phone.
+- **Audio**: music and sound effects each have their own volume slider and on/off switch, on the TV (host menu,
+  any time) and on every phone for that phone's own sounds. Settings are remembered.
+- **Practice**: rules and controls shown on TV and phone while the minigame runs in a looping no-score sandbox.
+  This is also where each phone grants motion access and calibrates. Each phone has a Ready toggle; the round
+  starts when everyone is ready (host can force start).
+- **Scoring**: points for a round = number of players beaten (tied players beat the same number).
+  Ranking = total points ▸ sum of squared round points ▸ earlier join time.
+- **Late join**: allowed any time; the player waits for the next minigame and earns nothing for missed rounds.
+- **Quit**: a player can quit at any time from their phone (with a confirmation). In a minigame in progress they
+  count as eliminated at that moment. They keep the points earned so far and stay in the ranking, marked as
+  having left, but play no further rounds; their avatar is released only if they quit in the lobby. A player who
+  quit is skipped in the white elephant turn order. Quitting does not pause the game. If they come back on the
+  same phone before the game ends, they resume as themselves from the next minigame.
+- **Pause**: automatic when any active player's socket drops or their page loses focus/visibility, and when the
+  game window loses focus (Alt-Tab). Manual from the host. Players can be kicked only while paused.
+  Resume runs a 3-second countdown.
+- **Save / restore**: the whole session is autosaved on every state change and can be saved/loaded by name at any
+  time. A game restored mid-minigame restarts that minigame from Practice.
+- **History**: every finished game keeps its final ranking, per-round points and gift distribution (with photos),
+  reviewable from the host menu.
+
+## 4. Minigames (first build)
+
+| Working name | Follows | Screen | Control | Ranking |
+|---|---|---|---|---|
+| **Sizzle Cube 滋滋骰子牛** | Sizzling Stakes | 6×6 split (each player has a pan) | **motion**: hold the phone like a pan, flick up to flip the cube | first to cook all six faces; then faces cooked |
+| **Glide Academy 滑翔學園** | Fuzzy Flight School | **one shared screen** | **motion**: tilt to steer | reverse elimination order (survival time); last glider flying wins |
+| **Trapdoor Twirl 陷阱轉轉樂** | It's the Pits | one shared arena | touch stick | reverse elimination order; survivors tie for first |
+| **Bumper Bash 碰碰大亂鬥** | Bumper Brawl | one shared arena | touch stick + dash | reverse elimination order |
+
+- **Sizzle Cube**: a face cooks while it rests on the pan; the phone buzzes (Android) and sizzles on screen until
+  that face is done, which is the cue to flick. Flick too hard and the cube leaves the pan: new cube, start over.
+  The grid grows with the player count, 1×1 up to 6×6.
+- **Glide Academy**: all gliders fly together down one tunnel, seen from behind. Swarms of obstacles come at the
+  flock in patterns that leave gaps, with giant obstacles mixed in. Three hits and you are out. **There is no time
+  limit**: speed, swarm density and gap narrowness keep rising, and the tunnel itself narrows, until a winner
+  emerges. Gliders knocked out by the same obstacle in the same instant tie. With up to 36 gliders the tunnel
+  starts wide and each glider carries its player's colour and name tag; a hit glider blinks and is briefly
+  invulnerable.
+- **Trapdoor Twirl**: free-for-all rather than teams. A ring floor around a central pillar, a danger sector
+  sweeping round it, and a countdown that starts at an unpredictable moment. Whoever stands on the sector when it
+  freezes drops through. Each wave spins faster and covers more floor (one quarter, two opposite quarters, half)
+  until one player is left or a wave cap is reached.
+- **Bumper Bash**: everyone rolls in a bumper ball on a platform that shrinks; knocked off means out.
+
+Each minigame is three pieces behind one contract: a deterministic fixed-step C# simulation (Core), a Godot scene,
+and a phone control module.
+
+## 5. White elephant
+
+- Turn order: worst-ranked player first.
+- On your turn: **unwrap** a new gift, or **steal** an unwrapped gift whose steal limit is not exhausted.
+  You cannot steal back the gift just taken from you in the same chain. A robbed player takes the next turn.
+- Unwrap: any connected phone photographs the gift; the photo registers the current player as owner.
+- **Retake**: from the host computer only, select any gift and ask for its photo to be retaken; the next photo
+  sent from a phone replaces it. Phones have no retake control.
+- TV: grid gallery of players and gifts; hovering a thumbnail opens a large preview panel on whichever side
+  leaves the thumbnail visible and gives the bigger panel.
+- Phone: browse unwrapped gifts, zoom photos, and steal when it is your turn.
+
+## 6. Network
+
+- The laptop starts a Windows Mobile Hotspot; joining it is the only step needed to play.
+- **Hotspot name and password are configurable** in the host settings (and the network menu), remembered between
+  sessions, and applied by restarting the hotspot. Changing them while players are connected asks for
+  confirmation, because every phone has to rejoin. Defaults: `PartyElephant` and a random 8-character password.
+- **HTTPS page on Azure**: the controller page is served from the existing App Service at
+  `https://test-officialwebsite.azurewebsites.net/PartyElephant/`, deployed as its own application under that
+  path the same way MusicGenerator is, without touching the DeskFerry relay at the site root. Being a trusted
+  HTTPS page, it can use motion sensors and the camera.
+- **The laptop cannot serve that address itself** (the certificate belongs to Azure), and an HTTPS page is not
+  allowed to open a plain connection to the laptop. So the page reaches the game in one of two ways:
+  1. **Direct (preferred)**: a WebRTC data channel from the phone straight to the laptop over the hotspot. Azure
+     only introduces the two; game traffic stays local and fast.
+  2. **Relay (fallback)**: a WebSocket through the Azure app, which the laptop also connects out to. Used when a
+     phone's browser cannot open the direct channel. Adds internet round-trip delay to that phone's inputs.
+- **Internet is therefore required during play**: the laptop must be online (a player's phone, venue Wi-Fi or
+  Ethernet; see Internet sharing) and shares it to the hotspot. The lobby shows a clear warning while the laptop is offline.
+- **Captive portal**: the phone's connectivity probes are answered by the laptop with a redirect to the Azure page
+  carrying this game's room code, so the sign-in popup opens straight into this game.
+- **Sign-in popup limits**: the popup is a restricted mini-browser. On iPhone it may not offer the motion
+  permission or the camera. The popup handles name and avatar, and shows one "Open controller" step that moves
+  the player to the phone's real browser when the popup cannot provide sensors. Settled by testing on hardware.
+- **Direct address**: `https://test-officialwebsite.azurewebsites.net/PartyElephant/` plus the short room code
+  shown as text on the TV. The room code keeps strangers on the internet out of the game.
+- **Azure app**: stateless. It serves the page and passes messages; names, scores and gift photos are stored only
+  on the laptop.
+- **Internet sharing**: the host picks which joined phone provides internet, and can switch phones at any time.
+  - The chosen phone turns on its own hotspot. The laptop joins it as a Wi-Fi client with the same adapter that
+    runs the game hotspot, and Windows shares that connection to the game hotspot. This laptop's MT7925 adapter
+    reports that Windows can share a Wi-Fi connection this way (not yet tried with a phone).
+  - USB tethering is the second option: steadier and faster, and the cable charges the phone. Bluetooth is
+    supported but too slow for many phones.
+  - The provider phone leaves the game Wi-Fi and keeps playing over its own mobile data through the Azure page
+    (relay path). It must not stay on the game hotspot: it would then share the laptop's internet back to the
+    laptop, a loop with no internet.
+  - The game guides the switch on both phones: the outgoing phone turns its hotspot off and rejoins the game Wi-Fi,
+    the incoming phone turns its hotspot on; the laptop moves over. Only the host can trigger it, and the game
+    pauses while the switch happens.
+  - Over Wi-Fi, moving to a different phone's hotspot can make the game hotspot restart on a new radio channel,
+    briefly dropping everyone; phones reconnect on their own. USB switching does not disturb the game hotspot.
+  - Venue Wi-Fi or Ethernet can be used instead of a phone.
+- Players are recognized on reconnect by the identity stored on their phone (see §3).
+- **Phone storage caveat**: the sign-in popup keeps its own storage, separate from the phone's browser, and iPhone
+  may clear it when the popup closes. So the popup and the browser each remember the player, and a player who
+  switches from one to the other is matched by name and avatar with a one-tap "That's me" confirmation.
+
+Hotspot, captive portal, sensors, the direct channel and tethering depend on the Wi-Fi adapter and on real phones;
+`docs/NETWORK.md` will record what has been verified on hardware.
+
+## 7. Host shell (Godot window)
+
+- Borderless full screen; `Esc` opens the host menu (pause, kick, settings, save/load, history, network, retake).
+- `PrtSc` is intercepted with a low-level keyboard hook and the screen is copied to the clipboard as a bitmap,
+  regardless of the Windows "PrtSc opens Snipping Tool" setting.
+- Window focus loss (Alt-Tab, Win key) pauses the game.
+
+## 8. Tools to install
+
+Godot 4 .NET, Blender (character and prop generation, headless), ffmpeg (audio conversion), a WebRTC
+library for .NET (SIPSorcery).
+
+## 9. Work split
+
+Design and art (Fable 5.2, medium): visual direction, characters and avatars, Godot scenes, UI theme, phone page
+design, music, sound. Everything else (Opus 5.5, medium): core rules, server, protocol, simulations, networking, Azure app,
+Godot wiring code, tests.
+
+1. Core + Server + protocol + bots + tests ‖ visual direction + characters ‖ music ‖ hotspot, DNS, Azure app.
+2. Godot shell and host UI ‖ phone page ‖ four minigames (simulation, then scene).
+3. White elephant, history, save/load UI, audio wiring.
+4. Full playthroughs with bots at 4, 12 and 36 players; hardware checks with real phones.
+
