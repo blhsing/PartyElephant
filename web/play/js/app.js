@@ -194,10 +194,16 @@ function inputLoop(now) {
   const f = flickHold > 0 ? flickValue : 0;
   const r = (v) => Math.round(v * 1000) / 1000;
   const body = `${r(c.sx)},${r(c.sy)},${c.b},${r(c.tx)},${r(c.ty)},${f}`;
-  if (body === lastPacket && now - lastSent < 66 && flickHold <= 0) return; // idle: 15 packets/s keep-alive
+  // Only an UNCHANGED packet may be skipped (idle keep-alive, 15/s). A changed one — a stick release, a small tilt
+  // change — always goes out on this frame, and counts as sent only if the transport took it; a refused packet is
+  // offered again on the next frame instead of waiting for the keep-alive.
+  const differs = body !== lastPacket;
+  if (!differs && flickHold <= 0 && now - lastSent < 66) return;
+  const sent = S.conn.sendInput({ t: 'in', sx: r(c.sx), sy: r(c.sy), b: c.b, tx: r(c.tx), ty: r(c.ty), f, seq: ++seq });
+  if (env.dev) { const log = (globalThis.__peIn = globalThis.__peIn || []); log.push({ at: Math.round(now), sx: r(c.sx), sy: r(c.sy), b: c.b, sent: !!sent }); if (log.length > 400) log.shift(); }
+  if (!sent) return;
   if (flickHold > 0) flickHold--;
   lastPacket = body; lastSent = now;
-  S.conn.sendInput({ t: 'in', sx: r(c.sx), sy: r(c.sy), b: c.b, tx: r(c.tx), ty: r(c.ty), f, seq: ++seq });
 }
 
 // ---------------------------------------------------------------- visibility → `vis`

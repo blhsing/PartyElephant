@@ -1,0 +1,25 @@
+page q http://localhost:47821/?room=DEV&me=3&k=gUa0EleL3RBCcPcuxlVJnQ&profile=hq 390 844
+waitfor __pe.S.welcomed
+wait 600
+eval JSON.stringify({screen:document.body.dataset.screen, playerId:__pe.S.playerId, registered:__pe.S.registered, name:__pe.S.you.name, url:location.search, sheets:document.querySelectorAll('.sheet').length})
+shot 87_handoff_same_player
+host {"cmd":"start"}
+waitfor document.querySelector('.play')
+wait 600
+eval (()=>{const b=document.querySelector('.sheet .btn.green'); if(b){b.click(); return 'rules closed'} return 'no sheet'})()
+wait 500
+frame 3 s=0
+hold 150 480 215 480
+wait 400
+frame 3 s=1
+eval (()=>{window.__t0=performance.now(); return 'release next'})()
+release
+wait 150
+frame 3 s=0
+eval (()=>{const log=__peIn; const i=log.findLastIndex(p=>p.sx!==0||p.sy!==0); const moving=log[i], zero=log[i+1]; return JSON.stringify({lastMoving:moving, firstNeutral:zero, gapMs:zero.at-moving.at, neutralSent:zero.sent})})()
+hold 150 480 152 480
+wait 200
+eval JSON.stringify(__peIn.slice(-3))
+release
+wait 100
+eval JSON.stringify(__peIn.slice(-2))

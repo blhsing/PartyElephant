@@ -5,14 +5,23 @@ import { S, send, changed, players, slotOf } from './store.js';
 import { play } from './fx.js';
 
 // ---------------------------------------------------------------- sign-in popup → real browser
-export function browserUrl(withHint = true) {
+export function browserUrl(withHint = true, keyInQuery = false) {
   const base = env.dev ? location.origin + location.pathname : PUBLIC_URL;
   const q = new URLSearchParams();
   if (S.room) q.set('room', S.room);
   if (env.dev && env.qs.has('devws')) q.set('devws', '1');
   if (withHint && S.registered && S.playerId != null) q.set('me', String(S.playerId));
-  // The private key rides in the fragment (never sent to a server): the browser then simply is this player.
-  return base + '?' + q.toString() + (withHint ? '#k=' + prefs.playerKey : '');
+  // The private key lets the browser simply be this player (no "That's me"). Copied links carry it in the fragment
+  // (never sent to a server); the Android intent:// link has to use a query parameter, because its own fragment is
+  // the #Intent;…;end block. Either way the page consumes it on load and strips it from the address bar.
+  if (withHint && keyInQuery) q.set('k', prefs.playerKey);
+  return base + '?' + q.toString() + (withHint && !keyInQuery ? '#k=' + prefs.playerKey : '');
+}
+/** Android: opens the default browser from the sign-in popup; falls back to the same https address. */
+export function intentUrl() {
+  const url = browserUrl(true, true);
+  return 'intent://' + url.replace(/^https?:\/\//, '') + '#Intent;scheme=' + (url.startsWith('https') ? 'https' : 'http') +
+    ';action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
 }
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* popup browsers often block it */ }
@@ -29,9 +38,7 @@ export function openBrowserSheet() {
   const shown = url.replace(/^https?:\/\//, '');
   const os = env.isIOS ? 'ios' : env.isAndroid ? 'android' : 'other';
   const steps = [1, 2, 3].map((n) => h('li', h('b.stepno', String(n)), h('span', t(`portal.${os}.step${n}`))));
-  const intent = env.isAndroid
-    ? 'intent://' + browserUrl().replace(/^https?:\/\//, '') + '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end'
-    : null;
+  const intent = env.isAndroid ? intentUrl() : null;
   const s = sheet([
     h('p.sheet-text', t('portal.why')),
     h('ul.why', env.reasons.includes('motion') && h('li', icon('phone'), t('portal.why.motion')), env.reasons.includes('camera') && h('li', icon('camera'), t('portal.why.camera')),

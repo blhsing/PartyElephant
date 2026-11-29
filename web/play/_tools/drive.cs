@@ -142,6 +142,48 @@ try
                 Console.WriteLine("  saved " + file);
                 break;
             }
+            case "frame": // print (part of) the next minigame frame the display gets; arg = substring that must appear
+            {
+                if (display is null || display.State != WebSocketState.Open)
+                {
+                    display = new ClientWebSocket();
+                    await display.ConnectAsync(new Uri($"ws://127.0.0.1:{displayPort}/display"), CancellationToken.None);
+                }
+                var fbuf = new byte[1 << 20];
+                var stop = DateTime.UtcNow.AddSeconds(4);
+                string? found = null;
+                // drain what queued up while we were not reading, then take a fresh frame
+                var fresh = DateTime.UtcNow.AddMilliseconds(250);
+                while (DateTime.UtcNow < stop)
+                {
+                    using var ms = new MemoryStream();
+                    WebSocketReceiveResult rr;
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+                    try { do { rr = await display.ReceiveAsync(fbuf, cts.Token); ms.Write(fbuf, 0, rr.Count); } while (!rr.EndOfMessage); }
+                    catch (OperationCanceledException) { break; }
+                    if (DateTime.UtcNow < fresh) continue;
+                    var m = JsonNode.Parse(ms.ToArray());
+                    if (m?["t"]?.GetValue<string>() != "frame") continue;
+                    found = m["data"]!.ToJsonString();
+                    break;
+                }
+                if (found is null) { Console.WriteLine("  !! no frame"); exit = 1; break; }
+                if (rest.Length > 0)
+                {
+                    // rest = "<playerId> <field>=<value>": check one player's entry in the frame's per-player list
+                    var a = rest.Split(' ', 2);
+                    var node = JsonNode.Parse(found)!;
+                    var list = (node["pl"] ?? node["b"] ?? node["g"] ?? node["pn"])!.AsArray();
+                    var me = list.First(x => x!["id"]!.GetValue<int>() == int.Parse(a[0]))!;
+                    var kv = a[1].Split('=');
+                    string actual = me[kv[0]]!.ToJsonString();
+                    bool ok = actual == kv[1];
+                    Console.WriteLine($"  player {a[0]}: {me.ToJsonString()}  → {kv[0]}={actual} {(ok ? "OK" : "!! EXPECTED " + kv[1])}");
+                    if (!ok) exit = 1;
+                }
+                else Console.WriteLine("  " + (found.Length > 400 ? found[..400] : found));
+                break;
+            }
             case "host":
             {
                 if (display is null || display.State != WebSocketState.Open)

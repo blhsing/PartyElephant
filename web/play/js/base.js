@@ -27,10 +27,15 @@ export const prefs = Object.assign({
 }, stored);
 // A link from the Wi-Fi sign-in popup carries its player key in the fragment (#k=…): adopt it so the browser
 // continues as the same player, then drop it from the address bar.
-const handed = /(?:^#|&)k=([A-Za-z0-9_-]{16,128})/.exec(location.hash || '');
-if (handed) {
-  prefs.playerKey = handed[1];
-  try { history.replaceState(null, '', location.pathname + location.search); } catch { }
+// It may also arrive as the query parameter `k` (the Android intent:// link cannot carry a fragment of its own).
+const keyRe = /^[A-Za-z0-9_-]{16,128}$/;
+const fromHash = /(?:^#|&)k=([A-Za-z0-9_-]{16,128})(?:&|$)/.exec(location.hash || '');
+const handedKey = fromHash ? fromHash[1] : (keyRe.test(qs.get('k') || '') ? qs.get('k') : null);
+if (qs.has('k') || fromHash) {
+  if (handedKey) prefs.playerKey = handedKey;
+  qs.delete('k');
+  const rest = qs.toString();
+  try { history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '')); } catch { }
 }
 if (!prefs.playerKey) prefs.playerKey = newKey();
 persist();
