@@ -286,11 +286,11 @@ public sealed class SizzleCube : SimBase
         return Feedback(i, state, R2(prog / 6), null, hint);
     }
 
-    public override PlayerInput BotInput(int playerId, Random rng)
+    public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
     {
         if (!Index.TryGetValue(playerId, out int i) || Gone[i]) return PlayerInput.Idle;
         var p = _pans[i];
-        float skill = Skill(i);
+        float skill = SkillFor(i, level);
         // hand wobble: a slow random walk pulled back to level
         float wob = 0.03f + 0.09f * (1 - skill);
         p.BotTiltX = p.BotTiltX * 0.9f + Gauss(rng) * wob;
@@ -304,6 +304,8 @@ public sealed class SizzleCube : SimBase
             {
                 float sigma = 0.15f + 0.45f * (1 - skill);
                 flick = MathF.Max(NoiseFlick, 1.9f + Gauss(rng) * sigma);
+                // Easy bots now and then fling the cube right out of the pan
+                if (level == BotSkill.Easy && rng.NextDouble() < 0.06) flick = FlipMax + 0.4f + (float)rng.NextDouble();
                 p.BotFlickAt = -1;
             }
         }

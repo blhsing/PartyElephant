@@ -7,7 +7,7 @@ namespace PartyElephant.Core.Minigames;
 /// the XY cross-section (Y up); swarms approach from +Z and pass z = 0, where they hit or miss.</summary>
 /// <param name="Tm">Seconds since start.</param>
 /// <param name="R">Tunnel radius now (m).</param>
-/// <param name="V">Forward speed (m/s).</param>
+/// <param name="V">Forward speed of new swarms (m/s).</param>
 /// <param name="Dz">Distance flown (m), for scrolling the tunnel texture.</param>
 /// <param name="G">Gliders.</param>
 /// <param name="Sw">Swarms between z = -6 and the spawn distance.</param>
@@ -20,11 +20,24 @@ public sealed record GlideFrame(int T, float Tm, float R, float V, float Dz, Gli
 /// <param name="S">0 flying, 1 blinking (hit, invulnerable), 2 falling, 3 out (hide).</param>
 public readonly record struct GlideBird(int Id, float X, float Y, float Z, float Rl, float Pt, int L, int S);
 
-/// <param name="K">0 wall (everything blocked except the gaps), 1 scatter (balls), 2 giant (one huge ball + balls).</param>
+/// <param name="K">0 wall (everything blocked except the gaps), 1 scatter (balls), 2 giant (ball 0 is huge).</param>
 /// <param name="Z">Distance ahead of the flock (m); passes the flock at 0.</param>
-/// <param name="G">Gaps in a wall, flat [x, y, r, x, y, r, ...]; empty for K ≠ 0.</param>
-/// <param name="B">Balls, flat [x, y, r, ...].</param>
-public readonly record struct GlideSwarm(int Id, int K, float Z, float[] G, float[] B);
+/// <param name="Ag">Swarm age τ (s).</param>
+/// <param name="Ta">Age (s) at which it reaches the flock.</param>
+/// <param name="G">Gaps now, flat [x, y, r, ...]; empty for K ≠ 0.</param>
+/// <param name="B">Balls now, flat [x, y, r, ...].</param>
+/// <param name="M">Motions applied in order (empty = static).</param>
+/// <param name="G0">Unmoved gap positions (only when M is not empty) so the renderer can evaluate paths.</param>
+/// <param name="B0">Unmoved ball positions (only when M is not empty).</param>
+public readonly record struct GlideSwarm(int Id, int K, float Z, float Ag, float Ta, float[] G, float[] B,
+    GlideMove[] M, float[] G0, float[] B0);
+
+/// <summary>Motion descriptor; formulas in PROTOCOL "Minigame frames" (glide).</summary>
+public readonly record struct GlideMove(string P, float Ph, float W, float A, float B, float D, float Cx, float Cy);
+
+/// <summary>Per-swarm record kept for tests and tuning.</summary>
+public sealed record GlideSwarmLog(int Id, int SpawnTick, float DifficultyTime, int Kind, string[] Patterns,
+    int Attempts, bool Fallback);
 
 public sealed class GlideAcademy : SimBase
 {
@@ -50,18 +63,31 @@ public sealed class GlideAcademy : SimBase
     public const float PracticeDifficultySeconds = 40f;
     public const int FallTicks = 60;
     public const float WarnSeconds = 0.3f;        // "warning" haptic lead time
+    // reachability guarantee
+    public const float ReachLag = 0.3f;           // s lost to reaction/steering response
+    public const float ReachEfficiency = 0.85f;   // fraction of LatSpeed assumed usable
+    public const float SafeMargin = 0.15f;        // m of clearance the guaranteed spot keeps
+    public const int MaxSpawnAttempts = 5;        // attempts 3+ are static; then a fix-up guarantees a spot
 
     public static float StartTunnelRadius(int n) => 4f + 0.9f * MathF.Sqrt(Math.Max(1, n));
+
+    /// <summary>Dev/test only: gliders never lose lives (to exercise long runs of the pattern library).</summary>
+    public bool Invincible { get; set; }
+
+    public IReadOnlyList<GlideSwarmLog> SwarmLog => _log;
 
     private enum St { Fly, Fall, Out }
 
     private sealed class Swarm
     {
-        public int Id, Kind;
-        public float Z;
-        public readonly List<Vector3> Gaps = new();   // x, y, r
-        public readonly List<Vector3> Balls = new();  // x, y, r
+        public int Id, Kind, SpawnTick, ArriveAge, Age;
+        public float V, Z;
+        public readonly List<Vector3> BaseGaps = new();   // x, y, r
+        public readonly List<Vector3> BaseBalls = new();
+        public Vector3[] Gaps = [], Balls = [];           // current
+        public readonly List<GlideMotionSpec> Motions = new();
         public bool Resolved;
+
     }
 
     private Vector2[] _pos = [], _vel = [];
@@ -69,6 +95,7 @@ public sealed class GlideAcademy : SimBase
     private St[] _st = [];
     private float[] _fallY = [], _fallZ = [];
     private readonly List<Swarm> _swarms = new();
+    private readonly List<GlideSwarmLog> _log = new();
     private int _nextSwarmId = 1;
     private float _nextSwarmIn;
     private float _r0, _radius, _speed, _dist;
@@ -81,6 +108,7 @@ public sealed class GlideAcademy : SimBase
     private Vector2[] _botTarget = [];
     private int[] _botTargetTick = [];
     private int[] _warnedSwarm = [];
+    private bool[] _botDaze = [];
 
     public int AliveCount { get { int a = 0; for (int i = 0; i < N; i++) if (Flying(i)) a++; return a; } }
 
@@ -92,7 +120,9 @@ public sealed class GlideAcademy : SimBase
         _botSwarm = new int[N]; _botErr = new Vector2[N]; _botHome = new Vector2[N]; _botPick = new int[N];
         _botTarget = new Vector2[N]; _botTargetTick = new int[N];
         _warnedSwarm = new int[N];
+        _botDaze = new bool[N];
         _swarms.Clear();
+        _log.Clear();
         _nextSwarmId = 1;
         _r0 = StartTunnelRadius(N);
         _radius = _r0;
@@ -110,12 +140,13 @@ public sealed class GlideAcademy : SimBase
 
     private bool Flying(int i) => !Gone[i] && _st[i] == St.Fly;
 
-    private float DifficultyTime => Practice ? MathF.Min(TickNo * Dt, PracticeDifficultySeconds) : TickNo * Dt;
+    private float DifficultyAt(int tick) => Practice ? MathF.Min(tick * Dt, PracticeDifficultySeconds) : tick * Dt;
+    private float RadiusAtTick(int tick) => TunnelMin + (_r0 - TunnelMin) * MathF.Exp(-DifficultyAt(tick) / TunnelTau);
 
     protected override void OnTick(PlayerInput[] inputs)
     {
-        float t = DifficultyTime;
-        _radius = TunnelMin + (_r0 - TunnelMin) * MathF.Exp(-t / TunnelTau);
+        float t = DifficultyAt(TickNo);
+        _radius = RadiusAtTick(TickNo);
         _speed = SpeedStart + SpeedPerSec * t;
         _dist += _speed * Dt;
 
@@ -171,9 +202,10 @@ public sealed class GlideAcademy : SimBase
         }
         foreach (var s in _swarms)
         {
-            float before = s.Z;
-            s.Z -= _speed * Dt;
-            if (!s.Resolved && before > 0 && s.Z <= 0) { s.Resolved = true; Resolve(s); }
+            s.Age = TickNo - s.SpawnTick;
+            s.Z = SpawnZ - s.Age * s.V * Dt;
+            Eval(s, s.Age, _radius, s.Gaps, s.Balls);
+            if (!s.Resolved && s.Age >= s.ArriveAge) { s.Resolved = true; Resolve(s); }
         }
         _swarms.RemoveAll(s => s.Z < -6f);
 
@@ -199,22 +231,94 @@ public sealed class GlideAcademy : SimBase
         // "warning" haptic ~0.3 s before a swarm would hit a glider where it is now
         foreach (var s in _swarms)
         {
-            if (s.Resolved || s.Z <= 0 || s.Z / _speed > WarnSeconds) continue;
+            if (s.Resolved || (s.ArriveAge - s.Age) * Dt > WarnSeconds) continue;
+            var (ag, ab) = ArrivalElements(s);
             for (int i = 0; i < N; i++)
             {
                 if (!Flying(i) || _invuln[i] > 0 || _warnedSwarm[i] == s.Id) continue;
-                if (HitBy(s, _pos[i]) >= 0) { _warnedSwarm[i] = s.Id; Haptic(i, Haptics.Warning, 0.7f, buzz: false); }
+                if (HitBy(s, ag, ab, _pos[i]) >= 0) { _warnedSwarm[i] = s.Id; Haptic(i, Haptics.Warning, 0.7f, buzz: false); }
             }
         }
 
         if (!Practice) CheckEnd();
     }
 
+    private Vector2 Centroid()
+    {
+        Vector2 c = Vector2.Zero; int n = 0;
+        for (int i = 0; i < N; i++) if (Flying(i)) { c += _pos[i]; n++; }
+        return n > 0 ? c / n : Vector2.Zero;
+    }
+
+    // ---------- swarm positions ----------
+
+    /// <summary>Element positions at swarm age <paramref name="ageTicks"/> in a tunnel of radius R.</summary>
+    private static void Eval(Swarm s, float ageTicks, float R, Vector3[] gaps, Vector3[] balls)
+    {
+        float tau = ageTicks * Dt, arrive = s.ArriveAge * Dt;
+        for (int k = 0; k < s.BaseGaps.Count; k++)
+        {
+            var b = s.BaseGaps[k];
+            Vector2 bp = new(b.X, b.Y), p = bp; float r = b.Z;
+            foreach (var m in s.Motions)
+                if (!GlideMotion.IsGiantOnly(m.P)) p = GlideMotion.Apply(m, k, bp, p, ref r, tau, arrive);
+            p = ClampLen(p, MathF.Max(0, R - 0.6f * r));
+            gaps[k] = new Vector3(p, r);
+        }
+        for (int k = 0; k < s.BaseBalls.Count; k++)
+        {
+            var b = s.BaseBalls[k];
+            Vector2 bp = new(b.X, b.Y), p = bp; float r = b.Z;
+            bool giant = s.Kind == 2 && k == 0;
+            foreach (var m in s.Motions)
+            {
+                if (s.Kind == 2 && GlideMotion.IsGiantOnly(m.P) != giant) continue;
+
+                p = GlideMotion.Apply(m, k, bp, p, ref r, tau, arrive);
+            }
+            p = ClampLen(p, R);
+            balls[k] = new Vector3(p, r);
+        }
+    }
+
+    /// <summary>Positions at the moment the swarm reaches the flock.</summary>
+    private (Vector3[] Gaps, Vector3[] Balls) ArrivalElements(Swarm s)
+    {
+        var g = new Vector3[s.BaseGaps.Count]; var b = new Vector3[s.BaseBalls.Count];
+        Eval(s, s.ArriveAge, RadiusAtTick(s.SpawnTick + s.ArriveAge), g, b);
+        return (g, b);
+    }
+
+    // ---------- spawning ----------
+
     private void SpawnSwarm(float t)
+    {
+        Swarm s = null!;
+        List<int> failing = new();
+        int attempt;
+        for (attempt = 0; attempt < MaxSpawnAttempts; attempt++)
+        {
+            s = Generate(t, withMotion: attempt < 3);
+            if (Reachable(s, failing)) break;
+        }
+        bool fallback = attempt >= MaxSpawnAttempts;
+        if (fallback) FixUp(s, failing);
+        _nextSwarmId++;
+        s.Gaps = new Vector3[s.BaseGaps.Count];
+        s.Balls = new Vector3[s.BaseBalls.Count];
+        Eval(s, 0, _radius, s.Gaps, s.Balls);
+        _swarms.Add(s);
+        _log.Add(new GlideSwarmLog(s.Id, s.SpawnTick, t, s.Kind,
+            s.Motions.Select(m => GlideMotion.Name(m.P)).ToArray(), Math.Min(attempt + 1, MaxSpawnAttempts), fallback));
+        Emit("swarm");
+    }
+
+    private Swarm Generate(float t, bool withMotion)
     {
         float d = t / 60f;
         int alive = Math.Max(1, AliveCount);
-        var s = new Swarm { Id = _nextSwarmId++, Z = SpawnZ };
+        var s = new Swarm { Id = _nextSwarmId, SpawnTick = TickNo, V = _speed, Z = SpawnZ };
+        s.ArriveAge = (int)MathF.Ceiling(SpawnZ / (s.V * Dt));
         double roll = Rng.NextDouble();
         s.Kind = t < 6f ? 1 : roll < 0.45 ? 0 : roll < 0.8 ? 1 : 2;
         float R = _radius;
@@ -233,11 +337,11 @@ public sealed class GlideAcademy : SimBase
                     {
                         Vector2 c = RandomInDisk(MathF.Max(0, R - g));
                         float sep = float.MaxValue;
-                        foreach (var o in s.Gaps) sep = MathF.Min(sep, Vector2.Distance(c, new Vector2(o.X, o.Y)) - o.Z - g);
+                        foreach (var o in s.BaseGaps) sep = MathF.Min(sep, Vector2.Distance(c, new Vector2(o.X, o.Y)) - o.Z - g);
                         if (sep > bestSep) { bestSep = sep; best = c; }
                         if (sep > 0.3f) break;
                     }
-                    s.Gaps.Add(new Vector3(best, g));
+                    s.BaseGaps.Add(new Vector3(best, g));
                 }
                 break;
             }
@@ -248,21 +352,66 @@ public sealed class GlideAcademy : SimBase
                 for (int k = 0; k < m; k++)
                 {
                     float r = rMin + (float)Rng.NextDouble() * (rMax - rMin);
-                    s.Balls.Add(new Vector3(RandomInDisk(R), r));
+                    s.BaseBalls.Add(new Vector3(RandomInDisk(R), r));
                 }
                 break;
             }
             default:
             {
                 float gr = R * (0.45f + 0.15f * (float)Rng.NextDouble());
-                s.Balls.Add(new Vector3(RandomInDisk(MathF.Max(0, R - gr * 0.6f)), gr));
+                s.BaseBalls.Add(new Vector3(RandomInDisk(MathF.Max(0, R - gr * 0.6f)), gr));
                 int m = Math.Min(14, (int)MathF.Round(2 + 4 * d + alive * 0.08f));
-                for (int k = 0; k < m; k++) s.Balls.Add(new Vector3(RandomInDisk(R), 0.6f + 0.3f * (float)Rng.NextDouble()));
+                for (int k = 0; k < m; k++) s.BaseBalls.Add(new Vector3(RandomInDisk(R), 0.6f + 0.3f * (float)Rng.NextDouble()));
                 break;
             }
         }
-        _swarms.Add(s);
-        Emit("swarm");
+        if (withMotion && t >= GlideMotion.FirstMotionSeconds) AddMotions(s, t, R);
+
+        return s;
+    }
+
+    private void AddMotions(Swarm s, float t, float R)
+    {
+        float pMove = Math.Clamp(0.35f + (t - GlideMotion.FirstMotionSeconds) / 50f, 0, 0.95f);
+        float pCombo = t < GlideMotion.ComboSeconds ? 0 : Math.Clamp((t - GlideMotion.ComboSeconds) / 70f, 0, 0.6f);
+        float scale = 1 + Math.Clamp((t - GlideMotion.FirstMotionSeconds) / 80f, 0, 1.5f);
+        float cap = LatSpeed * GlideMotion.SpeedCapFraction;
+        var pool = (s.Kind == 0 ? GlideMotion.ForWall : GlideMotion.ForBalls).Where(p => GlideMotion.Unlock[p] <= t).ToList();
+        if (s.Kind == 2)
+        {
+            var giant = GlideMotion.GiantOnly.Where(p => GlideMotion.Unlock[p] <= t).ToList();
+            if (giant.Count > 0 && Rng.NextDouble() < pMove)
+            {
+                var gm = GlideMotion.Make(Pick(giant, t), Rng, R, scale, cap);
+                if (gm.P == GlidePattern.Seek) gm = gm with { C = Centroid() };   // chase the flock's centre (slowly)
+                s.Motions.Add(gm);
+            }
+            if (pool.Count > 0 && Rng.NextDouble() < pMove * 0.5f) s.Motions.Add(GlideMotion.Make(Pick(pool, t), Rng, R, scale, cap));
+            return;
+        }
+        if (pool.Count == 0 || Rng.NextDouble() >= pMove) return;
+        bool combo = Rng.NextDouble() < pCombo;
+        var first = Pick(pool, t);
+        s.Motions.Add(GlideMotion.Make(first, Rng, R, scale, combo ? cap * 0.6f : cap));
+        if (combo)
+        {
+            pool.Remove(first);
+            if (pool.Count > 0) s.Motions.Add(GlideMotion.Make(Pick(pool, t), Rng, R, scale, cap * 0.6f));
+        }
+    }
+
+    /// <summary>Weighted pick that favours patterns unlocked in the last 15 s (so each stage shows off its new ones).</summary>
+    private GlidePattern Pick(List<GlidePattern> pool, float t)
+    {
+        float total = 0;
+        foreach (var p in pool) total += GlideMotion.Unlock[p] >= t - 15 ? 2.5f : 1f;
+        double r = Rng.NextDouble() * total;
+        foreach (var p in pool)
+        {
+            r -= GlideMotion.Unlock[p] >= t - 15 ? 2.5f : 1f;
+            if (r <= 0) return p;
+        }
+        return pool[^1];
     }
 
     private Vector2 RandomInDisk(float r)
@@ -271,19 +420,121 @@ public sealed class GlideAcademy : SimBase
         return new Vector2(MathF.Cos(a), MathF.Sin(a)) * d;
     }
 
+    /// <summary>How far a glider can travel before the swarm arrives (lag and efficiency included).</summary>
+    public static float ReachDistance(float arriveSeconds) =>
+        LatSpeed * MathF.Max(0, arriveSeconds - ReachLag) * ReachEfficiency;
+
+    /// <summary>
+    /// True when every flying glider can reach, from where it is now and within <see cref="ReachDistance"/>, a spot
+    /// that is clear at the arrival tick (with <see cref="SafeMargin"/>). All patterns are analytic in swarm age, so
+    /// this is exact (seek giants head for the flock centroid measured at spawn).
+    /// </summary>
+    private bool Reachable(Swarm s, List<int> failing)
+    {
+        failing.Clear();
+        float rArr = RadiusAtTick(s.SpawnTick + s.ArriveAge);
+        float lim = MathF.Max(0.1f, rArr - BodyRadius);
+        float reach = ReachDistance(s.ArriveAge * Dt);
+        var gaps = new Vector3[s.BaseGaps.Count]; var balls = new Vector3[s.BaseBalls.Count];
+        Eval(s, s.ArriveAge, rArr, gaps, balls);
+
+
+
+        List<Vector2>? grid = null;
+        if (s.Kind != 0)
+        {
+            grid = new List<Vector2>();
+            const float step = 0.4f;
+            for (float x = -lim; x <= lim; x += step)
+                for (float y = -lim; y <= lim; y += step)
+                {
+                    var q = new Vector2(x, y);
+                    if (q.Length() <= lim && ClearOfBalls(balls, q)) grid.Add(q);
+                }
+        }
+        for (int i = 0; i < N; i++)
+        {
+            if (!Flying(i)) continue;
+            Vector2 p = ClampLen(_pos[i], lim);
+            bool ok = false;
+
+            if (s.Kind == 0)
+            {
+                foreach (var g in gaps)
+                {
+                    float inner = g.Z - GapForgive - SafeMargin;
+                    if (inner <= 0) continue;
+                    Vector2 c = new(g.X, g.Y);
+                    Vector2 q = c + ClampLen(p - c, inner);
+                    if (q.Length() > lim) q = ClampLen(q, lim);
+                    if (Vector2.Distance(q, c) > inner) continue;
+                    if (Vector2.Distance(q, p) <= reach) { ok = true; break; }
+                }
+            }
+            else
+            {
+                if (ClearOfBalls(balls, p)) ok = true;
+                else
+                    foreach (var q in grid!)
+                        if (Vector2.DistanceSquared(q, p) <= reach * reach) { ok = true; break; }
+            }
+            if (!ok) failing.Add(i);
+        }
+        return failing.Count == 0;
+    }
+
+    private static bool ClearOfBalls(Vector3[] balls, Vector2 q)
+    {
+        foreach (var b in balls)
+            if (Vector2.Distance(q, new Vector2(b.X, b.Y)) < b.Z + HitRadius + SafeMargin) return false;
+        return true;
+    }
+
+    /// <summary>Last resort (static swarm): open a gap at / clear the balls around every glider that had no spot.</summary>
+    private void FixUp(Swarm s, List<int> failing)
+    {
+        s.Motions.Clear();
+        float rArr = RadiusAtTick(s.SpawnTick + s.ArriveAge);
+        float lim = MathF.Max(0.1f, rArr - BodyRadius);
+        if (s.Kind == 0)
+        {
+            float g = MathF.Max(GapMin, GapForgive + SafeMargin + 0.35f);
+            foreach (int i in failing)
+                s.BaseGaps.Add(new Vector3(ClampLen(ClampLen(_pos[i], lim), MathF.Max(0, rArr - 0.6f * g)), g));
+        }
+        else
+        {
+            // judge by where the (now static) balls will be at arrival, after clamping into the narrower tunnel
+            var gaps = new Vector3[s.BaseGaps.Count]; var balls = new Vector3[s.BaseBalls.Count];
+            Eval(s, s.ArriveAge, rArr, gaps, balls);
+            var drop = new HashSet<int>();
+            foreach (int i in failing)
+            {
+                Vector2 p = ClampLen(_pos[i], lim);
+                for (int k = 0; k < balls.Length; k++)
+                    if (Vector2.Distance(p, new Vector2(balls[k].X, balls[k].Y)) < balls[k].Z + HitRadius + SafeMargin + 0.05f)
+                        drop.Add(k);
+            }
+            for (int k = s.BaseBalls.Count - 1; k >= 0; k--) if (drop.Contains(k)) s.BaseBalls.RemoveAt(k);
+        }
+        if (s.Kind == 2 && (s.BaseBalls.Count == 0 || s.BaseBalls[0].Z < 1.5f)) s.Kind = 1;   // giant was removed
+    }
+
+    // ---------- hits ----------
+
     /// <summary>Obstacle hitting a glider at this position, or -1. Ids: wall = swarm·100, ball k = swarm·100 + 1 + k.</summary>
-    private static long HitBy(Swarm s, Vector2 p)
+    private static long HitBy(Swarm s, Vector3[] gaps, Vector3[] balls, Vector2 p)
     {
         if (s.Kind == 0)
         {
             bool inGap = false;
-            foreach (var g in s.Gaps)
+            foreach (var g in gaps)
                 if (Vector2.Distance(p, new Vector2(g.X, g.Y)) <= g.Z - GapForgive) { inGap = true; break; }
             if (!inGap) return s.Id * 100L;
         }
-        for (int k = 0; k < s.Balls.Count; k++)
+        for (int k = 0; k < balls.Length; k++)
         {
-            var b = s.Balls[k];
+            var b = balls[k];
             if (Vector2.Distance(p, new Vector2(b.X, b.Y)) < b.Z + HitRadius) return s.Id * 100L + 1 + k;
         }
         return -1;
@@ -294,8 +545,9 @@ public sealed class GlideAcademy : SimBase
         for (int i = 0; i < N; i++)
         {
             if (!Flying(i) || _invuln[i] > 0) continue;
-            long ob = HitBy(s, _pos[i]);
+            long ob = HitBy(s, s.Gaps, s.Balls, _pos[i]);
             if (ob < 0) continue;
+            if (Invincible) { _invuln[i] = InvulnTicks; Emit("hit", i); continue; }
             _lives[i]--;
             if (_lives[i] <= 0)
             {
@@ -325,6 +577,8 @@ public sealed class GlideAcademy : SimBase
         if (alive == 0 || (N >= 2 && alive <= 1) || TickNo * Dt >= CapSeconds) FinishByElimination();
     }
 
+    // ---------- display / phone ----------
+
     public override object Snapshot()
     {
         var g = new GlideBird[N];
@@ -339,12 +593,16 @@ public sealed class GlideAcademy : SimBase
         for (int k = 0; k < _swarms.Count; k++)
         {
             var s = _swarms[k];
-            sw[k] = new GlideSwarm(s.Id, s.Kind, R2(s.Z), Flat(s.Gaps), Flat(s.Balls));
+            bool moving = s.Motions.Count > 0;
+            var m = s.Motions.Select(x => new GlideMove(GlideMotion.Name(x.P), R3(x.Ph), R3(x.W), R3(x.A), R3(x.B), R3(x.D),
+                R2(x.C.X), R2(x.C.Y))).ToArray();
+            sw[k] = new GlideSwarm(s.Id, s.Kind, R2(s.Z), R2(s.Age * Dt), R2(s.ArriveAge * Dt), Flat(s.Gaps), Flat(s.Balls), m,
+                moving ? Flat(s.BaseGaps) : [], moving ? Flat(s.BaseBalls) : []);
         }
         return new GlideFrame(TickNo, R2(TickNo * Dt), R2(_radius), R2(_speed), MathF.Round(_dist), g, sw, RecentEvents());
     }
 
-    private static float[] Flat(List<Vector3> l)
+    private static float[] Flat(IReadOnlyList<Vector3> l)
     {
         var a = new float[l.Count * 3];
         for (int k = 0; k < l.Count; k++) { a[k * 3] = R2(l[k].X); a[k * 3 + 1] = R2(l[k].Y); a[k * 3 + 2] = R2(l[k].Z); }
@@ -361,32 +619,42 @@ public sealed class GlideAcademy : SimBase
         return Feedback(i, state, null, Math.Max(0, _lives[i]), hint);
     }
 
-    public override PlayerInput BotInput(int playerId, Random rng)
+    // ---------- bots ----------
+
+    public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
     {
         if (!Index.TryGetValue(playerId, out int i) || !Flying(i)) return PlayerInput.Idle;
-        float skill = Skill(i);
+        float skill = SkillFor(i, level);
         Vector2 p = _pos[i];
         float react = 0.9f + 2.4f * skill;            // seconds of warning the bot uses
         Swarm? next = null;
         foreach (var s in _swarms)
-            if (!s.Resolved && s.Z > 0 && (next == null || s.Z < next.Z)) next = s;
+            if (!s.Resolved && s.Age < s.ArriveAge && (next == null || s.ArriveAge - s.Age < next.ArriveAge - next.Age)) next = s;
 
         Vector2 target = _botHome[i] * MathF.Min(1, _radius / _r0);
-        if (next != null && next.Z / _speed <= react)
+        if (next != null && (next.ArriveAge - next.Age) * Dt <= react)
         {
             if (_botSwarm[i] != next.Id)
             {
                 _botSwarm[i] = next.Id;
-                _botErr[i] = new Vector2(Gauss(rng), Gauss(rng)) * (0.08f + 0.55f * (1 - skill));
+                _botErr[i] = new Vector2(Gauss(rng), Gauss(rng)) * ((level == BotSkill.Expert ? 0.04f : 0.08f) + 0.55f * (1 - skill));
                 _botPick[i] = rng.Next(1000);
                 _botTargetTick[i] = int.MinValue / 2;
+                // Easy bots now and then simply don't notice a swarm coming
+                _botDaze[i] = level == BotSkill.Easy && rng.NextDouble() < 0.08;
             }
-            if (TickNo - _botTargetTick[i] >= 6)   // re-plan ~10x per second (keeps 36 bots cheap)
+            if (_botDaze[i]) { /* keeps cruising toward home */ }
+            else if (TickNo - _botTargetTick[i] >= (level == BotSkill.Expert ? 3 : 6))   // re-plan 10–20x per second
             {
-                _botTarget[i] = PickSpot(next, p, i);
+                // good bots read moving patterns ahead to the arrival moment; weak bots partly trust what they see now
+                float w = Math.Clamp(0.25f + skill, 0, 1);
+                float evalAge = next.Age + w * (next.ArriveAge - next.Age);
+                var gaps = new Vector3[next.BaseGaps.Count]; var balls = new Vector3[next.BaseBalls.Count];
+                Eval(next, evalAge, RadiusAtTick(next.SpawnTick + (int)evalAge), gaps, balls);
+                _botTarget[i] = PickSpot(next.Kind, gaps, balls, p, i);
                 _botTargetTick[i] = TickNo;
             }
-            target = _botTarget[i] + _botErr[i];
+            if (!_botDaze[i]) target = _botTarget[i] + _botErr[i];
         }
         Vector2 want = (target - p) / (LatSpeed * 0.18f) - _vel[i] * 0.02f;
         want = ClampLen(want, 1f) * TiltFull;
@@ -395,20 +663,20 @@ public sealed class GlideAcademy : SimBase
         return new PlayerInput(0, 0, Buttons.None, want.X, want.Y, 0, TickNo + 1);
     }
 
-    private Vector2 PickSpot(Swarm s, Vector2 p, int i)
+    private Vector2 PickSpot(int kind, Vector3[] gaps, Vector3[] balls, Vector2 p, int i)
     {
         float lim = MathF.Max(0.1f, _radius - BodyRadius);
-        if (s.Kind == 0 && s.Gaps.Count > 0)
+        if (kind == 0 && gaps.Length > 0)
         {
             // nearest gap, with a per-bot nudge so the flock spreads over gaps
             int best = 0; float bestCost = float.MaxValue;
-            for (int k = 0; k < s.Gaps.Count; k++)
+            for (int k = 0; k < gaps.Length; k++)
             {
-                var g = s.Gaps[k];
+                var g = gaps[k];
                 float cost = Vector2.Distance(p, new Vector2(g.X, g.Y)) + ((_botPick[i] + k * 7919) % 100) / 100f * 1.5f;
                 if (cost < bestCost) { bestCost = cost; best = k; }
             }
-            var gg = s.Gaps[best];
+            var gg = gaps[best];
             Vector2 c = new(gg.X, gg.Y);
             // aim a little off-centre (spread inside the gap) but stay well inside
             float spread = MathF.Max(0, gg.Z - GapForgive - HitRadius) * 0.5f;
@@ -427,7 +695,7 @@ public sealed class GlideAcademy : SimBase
                 Vector2 c = p + new Vector2(MathF.Cos(a), MathF.Sin(a)) * rr;
                 if (c.Length() > lim) continue;
                 float clear = float.MaxValue;
-                foreach (var b in s.Balls) clear = MathF.Min(clear, Vector2.Distance(c, new Vector2(b.X, b.Y)) - b.Z - HitRadius);
+                foreach (var b in balls) clear = MathF.Min(clear, Vector2.Distance(c, new Vector2(b.X, b.Y)) - b.Z - HitRadius);
                 float score = rr - MathF.Min(clear, 0.6f) * 2f + (clear < 0.15f ? 100f - clear * 10f : 0);
                 if (score < bestScore) { bestScore = score; bestP = c; }
             }

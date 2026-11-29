@@ -43,11 +43,15 @@ public class MinigameSimTests
 
         /// <summary>Players with these ids send Idle instead of bot input.</summary>
         public readonly HashSet<int> Idle = new();
+        /// <summary>Bot skill per player id; players not listed use the old overload (= Normal).</summary>
+        public readonly Dictionary<int, BotSkill> Levels = new();
 
         public void Step()
         {
             foreach (var p in Players)
-                _inputs[p.PlayerId] = Idle.Contains(p.PlayerId) ? PlayerInput.Idle : Game.BotInput(p.PlayerId, _rngs[p.PlayerId]);
+                _inputs[p.PlayerId] = Idle.Contains(p.PlayerId) ? PlayerInput.Idle
+                    : Levels.TryGetValue(p.PlayerId, out var lv) ? Game.BotInput(p.PlayerId, _rngs[p.PlayerId], lv)
+                    : Game.BotInput(p.PlayerId, _rngs[p.PlayerId]);
             Game.Tick(_inputs);
         }
 

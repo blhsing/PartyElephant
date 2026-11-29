@@ -104,7 +104,9 @@ public abstract class SimBase : IMinigame
 
     public abstract object Snapshot();
     public abstract PhoneFeedback PhoneFeedback(int playerId);
-    public abstract PlayerInput BotInput(int playerId, Random rng);
+    /// <summary>Normal-skill bot (same as <c>BotInput(id, rng, BotSkill.Normal)</c>).</summary>
+    public PlayerInput BotInput(int playerId, Random rng) => BotInput(playerId, rng, BotSkill.Normal);
+    public abstract PlayerInput BotInput(int playerId, Random rng, BotSkill skill);
 
     protected abstract void OnStart();
     protected abstract void OnTick(PlayerInput[] inputs);
@@ -204,6 +206,22 @@ public abstract class SimBase : IMinigame
         uint h = (uint)Seed * 2654435761u ^ (uint)P[i].PlayerId * 40503u + 0x9E3779B9u;
         h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u; h ^= h >> 15;
         return 0.35f + 0.65f * (h % 10000) / 10000f;
+    }
+
+    /// <summary>
+    /// Bot skill 0..1 for a level. Normal keeps the per-bot spread of <see cref="Skill"/> (0.35..1);
+    /// Easy 0.05..0.25 (games add comic blunders), Hard 0.78..0.95, Expert 1 (games add extra polish).
+    /// </summary>
+    protected float SkillFor(int i, BotSkill level)
+    {
+        float s = Skill(i), u = (s - 0.35f) / 0.65f;
+        return level switch
+        {
+            BotSkill.Easy => 0.05f + 0.2f * u,
+            BotSkill.Hard => 0.78f + 0.17f * u,
+            BotSkill.Expert => 1f,
+            _ => s,
+        };
     }
 
     protected static float R2(float v) => MathF.Round(v * 100f) / 100f;

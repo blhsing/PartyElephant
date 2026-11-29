@@ -161,11 +161,16 @@ public class CorePlayerTests
     }
 
     [Fact]
-    public void Full_game_rejects_new_phones()
+    public void Full_game_rejects_new_phones_but_a_lobby_bot_makes_room()
     {
         var s = CoreKit.NewSession();
         for (int i = 0; i < 36; i++) Assert.NotNull(s.AddBot());
         Assert.Null(s.AddBot());
+        var h = s.Join("Hum");                       // lobby: a human replaces a bot
+        Assert.Equal(35, s.Players.Count(p => p.IsBot));
+        s.Start();
+        s.AddBot();                                  // back to 36 (late bot)
         Assert.Equal(RejectReason.Full, s.Hello("new").Rejects.Single());
+        _ = h;
     }
 }

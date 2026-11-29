@@ -152,10 +152,12 @@ public class CoreSessionFlowTests
     }
 
     [Fact]
-    public void Whole_game_with_36_bots()
+    public void Whole_game_with_36_players_mostly_bots()
     {
         var s = CoreKit.NewSession(rounds: 6, settings: CoreKit.Settings(6) with { StealLimit = 2 });
-        for (int i = 0; i < 36; i++) Assert.NotNull(s.AddBot());
+        // 34 bots and 2 humans (an all-bot game is a demo; bots never join the white elephant).
+        var h1 = s.Join("H1"); var h2 = s.Join("H2");
+        for (int i = 0; i < 34; i++) Assert.NotNull(s.AddBot());
         Assert.True(s.Start());
         int roundsSeen = 0;
         var rng = new Random(7);
@@ -163,6 +165,9 @@ public class CoreSessionFlowTests
         {
             switch (s.Phase)
             {
+                case Phase.Practice:
+                    s.ReadyAll();
+                    break;
                 case Phase.RoundResults when s.State.PhaseElapsed == 0:
                     roundsSeen++;
                     break;
@@ -191,8 +196,9 @@ public class CoreSessionFlowTests
         Assert.All(s.State.Rounds, r =>
             Assert.Equal(r.Placements.Sum(p => r.Placements.Count(q => q.Place > p.Place)), r.Placements.Sum(p => p.Points)));
         var we2 = s.State.WhiteElephant!;
-        Assert.Equal(36, we2.Gifts.Count);
-        Assert.Equal(36, we2.Gifts.Select(g => g.OwnerId).Distinct().Count());
+        Assert.Equal(2, we2.Gifts.Count); // one gift per human
+        Assert.Equal([h1.Id, h2.Id], we2.Gifts.Select(g => g.OwnerId!.Value).OrderBy(x => x));
+        Assert.DoesNotContain(we2.Order, id => s.Player(id)!.IsBot);
         Assert.All(we2.Gifts, g => Assert.True(g.StealCount <= 2 * 36));
         var h = s.BuildHistory();
         Assert.Equal(36, h.Ranking.Count);
@@ -200,7 +206,7 @@ public class CoreSessionFlowTests
         var json = CoreJson.Serialize(h);
         var back = CoreJson.Deserialize<HistoryRecord>(json)!;
         Assert.Equal(h.Ranking.Select(p => p.Id), back.Ranking.Select(p => p.Id));
-        Assert.Equal(36, back.Gifts.Count);
+        Assert.Equal(2, back.Gifts.Count);
     }
 }
 

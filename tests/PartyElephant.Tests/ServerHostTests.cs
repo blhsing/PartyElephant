@@ -473,16 +473,18 @@ public sealed class ServerShutdownAndDevTests : IDisposable
     }
 
     [Fact]
-    public void DevWe_plays_bot_turns_with_stub_photos_only_in_dev()
+    public void DevWe_plays_turns_for_phoneless_players_with_stub_photos_only_in_dev()
     {
         foreach (var dev in new[] { false, true })
         {
             var host = NewHost(new ServerFakeTransport(), dev);
             var d = new ServerFakeDisplay();
             host.AddDisplay(d);
-            host.Session.AddBot();
-            host.Session.AddBot();
+            // Bots never take part in the white elephant; devWe acts for humans without a phone (autoplay).
+            host.Session.Hello("kA", "Ann", "cat");
+            host.Session.Hello("kB", "Bob", "dog");
             host.Session.Start();
+            host.Session.ForceStart();
             for (int i = 0; i < 3000 && host.Session.Phase != Phase.RoundResults; i++) host.Step(1);
             host.Session.Next();
             host.Session.Next();
@@ -496,6 +498,9 @@ public sealed class ServerShutdownAndDevTests : IDisposable
                 continue;
             }
             Assert.True(reply.GetProperty("ok").GetBoolean());
+            Assert.Empty(host.Session.State.WhiteElephant.Gifts); // a human unwrap waits for a photo…
+            host.OnDisplayMessage(d, JsonSerializer.Serialize(new { t = "host", cmd = "devWe", playerId = cur, act = "photo" }));
+            host.Step(0);                                         // …which devWe can stub
             var gift = host.Session.State.WhiteElephant.Gifts.Single();
             Assert.Equal(cur, gift.OwnerId);
             Assert.NotNull(host.Photos.Read(gift.Id, thumb: true));

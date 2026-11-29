@@ -271,16 +271,17 @@ public sealed class BumperBash : SimBase
             _st[i] == St.Roll ? "mg.bumper.hint" : Practice ? "mg.common.respawning" : "mg.common.watch");
     }
 
-    public override PlayerInput BotInput(int playerId, Random rng)
+    public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
     {
         if (!Index.TryGetValue(playerId, out int i) || !Active(i)) return PlayerInput.Idle;
-        float skill = Skill(i);
+        float skill = SkillFor(i, level);
         Vector2 p = _pos[i], v = _vel[i];
         float dist = p.Length();
         Vector2 toCenter = dist > 1e-3f ? -p / dist : Vector2.Zero;
 
         // wander (gives low-skill bots sloppy movement)
         _botWander[i] += Gauss(rng) * 0.25f;
+        if (skill >= TacticianSkill) return Tactician(i, skill, level, rng);
         Vector2 wander = new(MathF.Cos(_botWander[i]), MathF.Sin(_botWander[i]));
 
         // nearest opponent
@@ -300,7 +301,17 @@ public sealed class BumperBash : SimBase
             float od = op.Length();
             Vector2 behind = od > 1e-3f ? op - op / od * 0.8f : op;
             Vector2 to = behind - p;
-            if (to.LengthSquared() > 1e-4f) dir += Vector2.Normalize(to) * (0.5f + 0.5f * skill);
+            // skilled bots only go after rivals who are further out than they are; otherwise they hold the
+            // middle and sidestep rivals who could shove them outward
+            bool worthIt = od > dist + 0.5f || skill < 0.6f;
+            if (!worthIt)
+            {
+                to = -p * 0.3f;
+                Vector2 away = p - op;
+                float ad = away.Length();
+                if (ad < 3f && ad > 1e-3f) to += away / ad * (3f - ad) * skill;
+            }
+            if (to.LengthSquared() > 1e-4f) dir += Vector2.Normalize(to) * 0.7f;
         }
 
         // edge safety: look ahead by velocity; good bots look further
@@ -325,11 +336,90 @@ public sealed class BumperBash : SimBase
         {
             Vector2 to = _pos[tgt] - p;
             float d = to.Length();
+            // Hard/Expert only dash when the hit would push the target outward, toward the rim
+            Vector2 op = _pos[tgt];
+            bool outward = level < BotSkill.Hard || op.LengthSquared() < 1e-4f
+                || Vector2.Dot(to / MathF.Max(d, 1e-3f), Vector2.Normalize(op)) > 0.3f;
             if (d < 2.6f && d > 0.01f && Vector2.Dot(to / d, dir.LengthSquared() > 0 ? Vector2.Normalize(dir) : to / d) > 0.75f
-                && margin > 1f && rng.NextDouble() < 0.05 + 0.1 * skill)
+                && margin > 1f + 2f * skill && outward && rng.NextDouble() < 0.05 + 0.1 * skill)
                 b = Buttons.A;
+        }
+        // Easy bots sometimes dash off in a random direction (occasionally straight off the edge)
+        if (level == BotSkill.Easy && _dashCd[i] == 0 && rng.NextDouble() < 0.004)
+        {
+            float a = (float)(rng.NextDouble() * MathF.Tau);
+            return Stick(new Vector2(MathF.Cos(a), MathF.Sin(a)), Buttons.A);
         }
         if (dir.LengthSquared() > 1e-4f) dir = Vector2.Normalize(dir);
         return Stick(dir, b);
+    }
+
+    /// <summary>Bots at or above this skill (Hard, Expert, the best Normal bots) play tactically.</summary>
+    public const float TacticianSkill = 0.75f;
+
+    /// <summary>
+    /// Skilled bot: holds the middle with speed control, only attacks rivals who are further out (pushing them toward
+    /// the rim), dashes when that shove lands outward, and brakes hard near the edge.
+    /// </summary>
+    private PlayerInput Tactician(int i, float skill, BotSkill level, Random rng)
+    {
+        Vector2 p = _pos[i], v = _vel[i];
+        float dist = p.Length();
+        Vector2 outN = dist > 1e-3f ? p / dist : Vector2.UnitX;
+
+        int victim = -1; float bestD = float.MaxValue;
+        Vector2 threat = Vector2.Zero;
+        int rusher = -1; float bestClosing = 0;
+        for (int j = 0; j < N; j++)
+        {
+            if (j == i || !Active(j)) continue;
+            Vector2 op = _pos[j];
+            float d = Vector2.Distance(p, op);
+            if (op.Length() > dist + 0.3f && op.Length() > _radius - 2.5f && d < 3f && d < bestD) { bestD = d; victim = j; }
+            // rivals closer to the middle and closing in can shove me out: step aside
+            Vector2 rel = _vel[j] - v, away = p - op;
+            if (d < 3f && d > 1e-3f && op.Length() < dist && Vector2.Dot(rel, away / d) > 1f)
+                threat += new Vector2(-away.Y, away.X) / d * MathF.Sign(Vector2.Dot(new Vector2(-away.Y, away.X), -p) + 1e-3f) * (3f - d);
+            float closing = d > 1e-3f ? Vector2.Dot(rel, away / d) : 0;
+            if (d < 2.2f && closing > 2f && closing > bestClosing) { bestClosing = closing; rusher = j; }
+        }
+
+        // counter-dash into a rusher: the dashing ball is heavier and wins the exchange
+        if (rusher >= 0 && _dashCd[i] == 0 && rng.NextDouble() < 0.35 * skill)
+        {
+            Vector2 toR = _pos[rusher] - p;
+            if (toR.LengthSquared() > 1e-4f) return Stick(Vector2.Normalize(toR), Buttons.A);
+        }
+
+        Vector2 desV;
+        bool attack = victim >= 0;
+        if (attack)
+        {
+            Vector2 op = _pos[victim];
+            Vector2 behind = op - Vector2.Normalize(op) * 0.9f;
+            desV = ClampLen((behind - p) * 3f, 7.5f);
+        }
+        else desV = ClampLen(-p * 1.5f, 3.5f);
+        desV += threat * 2.5f * skill;
+
+        // edge braking
+        float outSpeed = MathF.Max(0, Vector2.Dot(v, outN));
+        float margin = _radius - dist - outSpeed * (0.3f + 0.5f * skill);
+        float safe = MathF.Max(1.0f, _radius * 0.25f);
+        if (margin < safe) desV += -outN * (8f * (safe - margin) / safe);
+
+        Vector2 stick = ClampLen((desV - v) * 0.6f, 1f);
+        stick += new Vector2(Gauss(rng), Gauss(rng)) * (1 - skill) * 0.4f;
+
+        Buttons b = Buttons.None;
+        if (attack && _dashCd[i] == 0 && bestD < 2.4f && v.LengthSquared() > 1f && dist < _radius - 2.5f)
+        {
+            Vector2 toV = Vector2.Normalize(_pos[victim] - p);
+            if (Vector2.Dot(toV, Vector2.Normalize(v)) > 0.85f && Vector2.Dot(toV, Vector2.Normalize(_pos[victim])) > 0.3f
+                && rng.NextDouble() < 0.1 + 0.15 * skill)
+                b = Buttons.A;
+        }
+        _ = level;
+        return Stick(stick, b);
     }
 }

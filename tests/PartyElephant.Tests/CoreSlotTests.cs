@@ -56,13 +56,20 @@ public class CoreSlotTests
         var s1 = Make(5);
         s1.Join("Ann", "m-cool-01");
         var bots = Enumerable.Range(0, 3).Select(_ => s1.AddBot()!).ToList();
+        var firstPicks = bots.Select(b => b.AvatarId).ToList();
         Assert.All(bots, b => Assert.Contains(b.AvatarId, catalog));
-        Assert.Equal(4, s1.TakenAvatars.Distinct().Count());
+        Assert.Equal(4, s1.Players.Select(p => p.AvatarId).Distinct().Count());
+        Assert.Equal(["m-cool-01"], s1.TakenAvatars); // phones see bot-held avatars as free
         Assert.All(bots, b => Assert.True(s1.GetPlayerView(b.Id)!.IsBot));
-        Assert.Equal(RejectReason.AvatarTaken, s1.Hello("k2", "Bob", bots[0].AvatarId).Rejects.Single());
-        Assert.StartsWith(Session.BotAvatarPrefix, s1.AddBot()!.AvatarId); // catalog exhausted
+        // A human may take a bot-held avatar: the bot switches (catalog full here, so to bot:N) and the display is told.
+        var taken = bots[0].AvatarId!;
+        var bob = s1.Hello("k2", "Bob", taken);
+        Assert.Empty(bob.Rejects);
+        Assert.Equal(taken, bob.Player!.AvatarId);
+        Assert.StartsWith(Session.BotAvatarPrefix, bots[0].AvatarId);
+        Assert.Contains(s1.DrainEvents(), e => e.Name == "botAvatarChanged");
         var s2 = Make(5);
         s2.Join("Ann", "m-cool-01");
-        Assert.Equal(bots.Select(b => b.AvatarId), Enumerable.Range(0, 3).Select(_ => s2.AddBot()!.AvatarId));
+        Assert.Equal(firstPicks, Enumerable.Range(0, 3).Select(_ => s2.AddBot()!.AvatarId)); // deterministic
     }
 }

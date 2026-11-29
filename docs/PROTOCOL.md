@@ -332,7 +332,7 @@ Owner: minigame-sims (`src/PartyElephant.Core/Minigames/**`). These are the `dat
 (`IMinigame.Snapshot()`), serialized with System.Text.Json web defaults (camelCase). C# record types live in
 `PartyElephant.Core.Minigames` (`SizzleFrame`, `GlideFrame`, `TrapdoorFrame`, `BumperFrame`) so the Godot side can
 deserialize into them directly. Units: metres, seconds, radians; floats rounded to 0.01 (angles/quaternions 0.001).
-Largest frames measured with 36 bots: sizzle ≈ 5.4 KB, glide ≈ 3.9 KB, bumper ≈ 3.5 KB, trapdoor ≈ 2.4 KB.
+Largest frames measured with 36 bots: sizzle ≈ 5.4 KB, glide ≈ 5.7 KB (with motion descriptors), bumper ≈ 3.5 KB, trapdoor ≈ 2.4 KB.
 
 **Common**
 - `t`: simulation tick (60 per second since the minigame started).
@@ -371,14 +371,51 @@ any game `spectate` for an unknown player id.
 ```
 { t, tm, r (tunnel radius), v (forward speed m/s), dz (distance flown, for scrolling),
   g: [ { id, x, y, z, rl, pt, l, s } ],
-  sw: [ { id, k, z, g:[x,y,r, ...], b:[x,y,r, ...] } ], ev }
+  sw: [ { id, k, z, ag, ta, g:[x,y,r, ...], b:[x,y,r, ...], m:[ {p, ph, w, a, b, d, cx, cy} ],
+          g0:[...], b0:[...] } ], ev }
 ```
 - Flock flies along +Z at z = 0; tunnel cross-section is the XY circle of radius `r` (Y up). Gliders: `x`, `y`
   position, `z` 0 (drifts back while falling), `rl` bank (+ = right), `pt` pitch (+ = nose up), `l` lives (0..3),
   `s` 0 flying, 1 blinking (just hit, invulnerable), 2 falling, 3 out (hide).
-- Swarms: `z` = distance ahead (spawn at 80, pass the flock at 0, dropped below −6). `k` 0 = wall: everything in
-  the tunnel is blocked except the gap circles in `g`; 1 = scatter: balls in `b`; 2 = giant: first ball in `b` is
-  the giant, then small ones. `g`/`b` are flat triplets `[x, y, radius]`.
+- Swarms: `z` = distance ahead (spawn at 80, pass the flock at 0, dropped below −6); each swarm keeps the speed it
+  spawned with. `k` 0 = wall: everything in the tunnel is blocked except the gap circles in `g`; 1 = scatter: balls
+  in `b`; 2 = giant: first ball in `b` is the giant, then small ones. `g`/`b` are flat triplets `[x, y, radius]`
+  **at this frame** (already moved; interpolate between frames). `ag` = swarm age τ (s), `ta` = age at which it
+  reaches the flock (hit test happens at the frame where `ag == ta`).
+- **Motion** (for telegraph trails / path glows): `m` lists the motions applied in order (empty = static); `g0`/`b0`
+  are the unmoved positions (present only when `m` is not empty). To draw a path, evaluate the formulas below for
+  τ from `ag` to `ta` starting from `g0`/`b0`, then clamp each centre into the tunnel (gaps: |p| ≤ R − 0.6·r;
+  balls: |p| ≤ R). With θ = `w`·τ + `ph`, dir = (cos `d`, sin `d`), e = smoothstep(clamp(τ/`ta`)), c = (`cx`,`cy`),
+  base = the element's `g0`/`b0` position, k = element index, tri(θ) = (2/π)·asin(sin θ):
+
+  | `p` | effect on position p (or radius r) |
+  |---|---|
+  | `slideH` | p += (a·sin θ, 0) |
+  | `bobV` | p += (0, a·sin θ) |
+  | `diagonal` | p += dir·a·sin θ |
+  | `zigzag` | p += dir·a·tri(θ) |
+  | `pulse` | r ×= 1 + a·sin θ (gap/ball breathes) |
+  | `orbit` | p += a·(cos θ, sin θ) |
+  | `windmill` | p = c + rotate(p − c, θ) (whole wall turns, gaps circle round) |
+  | `pendulum` | p = c + rotate(p − c, a·sin θ) (pivot c above the tunnel) |
+  | `spiralIn` / `spiralOut` | p = c + rotate(p − c, θ)·(a + (b − a)·e) (scale a → b while approaching) |
+  | `figure8` | p += rotate((sin θ, ½·sin 2θ), d)·a |
+  | `swirl` | p += a·(cos(θ + 1.7k), sin(θ + 1.7k)) (each element circles its own spot) |
+  | `bounce` | p += (a·tri θ, b·tri(1.37θ + 1)) (ricochets inside a box) |
+  | `pincers` | p.x += sign(base.x)·a·(1 − e) (two jaws close in as it arrives) |
+  | `split` | p += dir·side·a·(½ − ½cos θ), side = sign(base·dir) (halves part and rejoin) |
+  | `weave` | giant only: p += (a·sin θ, b·sin(0.7θ + 1)) |
+  | `seek` | giant only: p moves from base toward c (flock centroid at spawn) at `w` m/s and stops there |
+
+  On a giant swarm (`k` 2), `weave`/`seek` move only ball 0 and the other motions move only the small balls.
+- **Stages** (by elapsed seconds; practice stays at 40 s difficulty): static until 20; `slideH`, `bobV` from 20;
+  `diagonal`, `zigzag`, `pulse` from 35; `orbit`, `windmill`, `pendulum` from 50; `spiralIn`, `spiralOut`,
+  `figure8`, `swirl`, `bounce` from 65; `pincers`, `split`, `weave`, `seek` from 80. Two motions combined from 50 s
+  on, more often over time; motion speed grows with time but no element moves faster than 0.75 × glider steering
+  speed (0.45 × when combined).
+- Fairness: at spawn the sim checks that every flying glider can reach, from where it is, a spot that is clear at
+  the arrival frame (7 m/s × 0.85 × (ta − 0.3 s), 0.15 m clearance); otherwise it regenerates (then static), and as
+  a last resort opens a gap / removes balls at that glider.
 - Events: `hit` (lost a life), `out` (last life), `bump` (gliders bumped hard), `swarm` (spawned), `spawn`
   (practice respawn).
 

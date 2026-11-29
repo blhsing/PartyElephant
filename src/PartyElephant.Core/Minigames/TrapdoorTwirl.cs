@@ -266,10 +266,10 @@ public sealed class TrapdoorTwirl : SimBase
         return Feedback(i, state, R2(Math.Min(1f, (_wave + 1) / (float)WaveCap)), null, hint);
     }
 
-    public override PlayerInput BotInput(int playerId, Random rng)
+    public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
     {
         if (!Index.TryGetValue(playerId, out int i) || !OnFloor(i)) return PlayerInput.Idle;
-        float skill = Skill(i);
+        float skill = SkillFor(i, level);
         Vector2 p = _pos[i];
         float myA = MathF.Atan2(p.Y, p.X), myR = p.Length();
         float mid = (PillarRadius + _ro) / 2;
@@ -290,6 +290,9 @@ public sealed class TrapdoorTwirl : SimBase
             _botReact[i] = 0.15f + (1 - skill) * 0.9f + (float)rng.NextDouble() * 0.3f;
             // the bot stops re-judging this many seconds before the freeze (humans commit too)
             _botCommit[i] = 0.6f + 2.2f * (1 - skill) + (float)rng.NextDouble() * 0.8f;
+            if (level == BotSkill.Expert) _botCommit[i] = 0.5f + (float)rng.NextDouble() * 0.8f;   // reads it late
+            // Easy bots sometimes completely misread the spin and run the wrong way
+            if (level == BotSkill.Easy && rng.NextDouble() < 0.12) _botErr[i] *= 3f;
             _botPredSet[i] = false;
         }
         float elapsed = _phaseTicks * Dt;
@@ -301,6 +304,7 @@ public sealed class TrapdoorTwirl : SimBase
         else
         {
             float sigma = (0.2f + (1 - skill) * 0.9f) * (0.5f + 0.5f * MathF.Abs(_spin)) * (0.5f + remaining / CountdownSeconds);
+            if (level == BotSkill.Expert) sigma *= 1.1f;   // sharp reads, but still fallible
             predicted = _angle + _spin * remaining + _botErr[i] * sigma;
             _botPred[i] = predicted; _botPredSet[i] = true;
         }
