@@ -156,6 +156,9 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   quarter of the platform to stand on. The round ends after go 6 (or earlier if only one player is left);
   everyone still standing ties for first, and the rest rank by the go they fell in.
 - **Bumper Bash**: everyone rolls in a bumper ball on a platform that shrinks; knocked off means out.
+  **Charge-up dash**: hold the dash button to build power (ring on the phone, growing glow on the TV), release
+  to launch — a quick tap ≈ 5 m/s up to a full ~1 s charge ≈ 13 m/s. While charging the ball slows down, so a big
+  charge is a risky commitment; the cooldown grows with the power used. Bots charge too.
 
 **Vibration**: minigames vibrate the phone wherever it adds feel, on every device that allows it:
 - Sizzle Cube: soft pulsing rumble while a face cooks, a strong "flip now" buzz when it is done, a thud on landing,
