@@ -20,6 +20,12 @@ Design and verification details: `docs/NETWORK.md`.
   table, own Kestrel listener on :80 (bind failure reported, server unaffected), `MapCaptivePortal` mount mode,
   `NetworkServerModule` (auto-discovered; off with `--no-network`, and in `--dev` unless `--network`).
 - docs/NETWORK.md, PROTOCOL.md "Network" section.
+- PLAN §6 alternative A (lead request): `InternetSource` + optional `NetworkStatus` fields (`Source`,
+  `UpstreamBand`, `UpstreamChannel`, `Notices`) and default-bodied interface methods `UseLaptopConnectionAsync`,
+  `ScanWifiAsync`, `JoinWifiAsync` added to the lead's contract (additive only); Wi-Fi scan (available + BSS list);
+  join with saved profile or temporary one; unified capture/rollback for every switch; 5/6 GHz, DFS,
+  hotspot-restarted notices; GameHost ops `useLaptop`, `wifiScan`, `wifiJoin` (additive change in
+  `Game/GameHost.Display.cs`, reported to core-server). Fixed WLAN fixed-buffer string reads (garbage after NUL).
 
 ## Verified / not verified
 
@@ -44,6 +50,6 @@ See NETWORK.md §7 (verified on this laptop) and §8 (needs real phones / UAC).
 ## How to resume
 
 - Compile: `dotnet build src/PartyElephant.Net/PartyElephant.Net.csproj -o %TEMP%\pe_network\net`.
-- Scratch harness (not in repo): `%TEMP%\pe_network\harness` (`unit`, `info`, `internet`, `portal --any`,
+- Scratch harness (not in repo): `%TEMP%\pe_network\harness` (`unit`, `info`, `internet`, `portal --any`, `scan`, `status`, `plan-join SSID [PASS]`, `raw`,
   `setup-dry`, `plan-phone SSID PASS`, `hotspot-test`, `crash-start`/`crash-recover`, `cli <args>`).
 - Next: hands-on list in NETWORK.md §8, first the hosts.ics survival test.

@@ -88,19 +88,27 @@ public sealed class AdapterCatalog(NetworkOptions options)
         ConnectedProfiles().GetValueOrDefault(NicGuid(nic));
 
     /// <summary>Windows' current internet profile unless it belongs to an excluded adapter.</summary>
-    public (ConnectionProfile Profile, NetworkInterface Nic)? DefaultInternet()
+    public (ConnectionProfile Profile, NetworkInterface Nic)? DefaultInternet(bool preferNonPhone = false)
     {
+        bool IsPhone(NetworkInterface n) => Classify(n) is UpstreamKind.PhoneUsb or UpstreamKind.PhoneBluetooth;
+        (ConnectionProfile, NetworkInterface)? phoneFallback = null;
         var p = NetworkInformation.GetInternetConnectionProfile();
         if (p?.NetworkAdapter is { } a && FindNic(a.NetworkAdapterId) is { } nic && !IsExcluded(nic.Name, nic.Description))
-            return (p, nic);
-        // fall back to any non-excluded profile with internet
+        {
+            if (!preferNonPhone || !IsPhone(nic)) return (p, nic);
+            phoneFallback = (p, nic);
+        }
+        // any other non-excluded profile with internet
         foreach (var (id, prof) in ConnectedProfiles())
         {
             if (prof.GetNetworkConnectivityLevel() != NetworkConnectivityLevel.InternetAccess) continue;
             if (FindNic(id) is { } n && !IsExcluded(n.Name, n.Description) && IPv4Of(n) != options.HotspotAddress)
+            {
+                if (preferNonPhone && IsPhone(n)) { phoneFallback ??= (prof, n); continue; }
                 return (prof, n);
+            }
         }
-        return null;
+        return phoneFallback;
     }
 
     private static Dictionary<Guid, ConnectionProfile> ConnectedProfiles()

@@ -42,6 +42,35 @@ been verified on hardware.
 
 ## 3. Upstream (internet sharing)
 
+`NetworkStatus.Source` says which PLAN §6 alternative is in use: `Laptop` (A), `Phone` (B) or `None`.
+
+**Alternative A — the laptop's own connection (default).** With no explicit choice the hotspot shares Windows'
+internet connection, preferring the laptop's own Wi-Fi or Ethernet over a tethered phone, so A is what you get when
+the laptop is online at startup. `UseLaptopConnectionAsync` (op `useLaptop`) returns to it from B.
+- `ScanWifiAsync` (op `wifiScan`): `WlanScan`, wait 4 s, `WlanGetAvailableNetworkList` + `WlanGetNetworkBssList`
+  merged per SSID: signal, band/channel of the strongest access point, security (`open`/`wpa2`/`wpa3`/`owe`/
+  `enterprise`), `saved` (user has a Windows profile), `connected`, `needsSignIn` (unknown until joined; true for the
+  current network when the internet check sees a sign-in page). Does not change the connection.
+- `JoinWifiAsync(ssid, password?)` (op `wifiJoin`): if the user has a saved profile for the SSID, connect with it
+  unchanged (if that fails and a password was given, fall back to a temporary profile); otherwise a temporary
+  `PartyElephant-Uplink-<hash>` profile (WPA2 → WPA3 retry, WPA3-only, open, OWE as the scan reports). Enterprise
+  (802.1X) networks are refused (`net.err.wifiEnterprise`); a secured network without a saved profile needs a
+  password (`net.err.passwordRequired`). The temporary profile is deleted when the game switches away or exits;
+  saved profiles are never modified or deleted. `PlanWifiJoin` is the dry run.
+- Limits detected and reported: upstream on 5 GHz → notice `net.problem.upstream5GHz` (phones without 5 GHz cannot
+  join), 6 GHz → `net.problem.upstream6GHz`; hotspot fails to start while the upstream is on a 5 GHz radar channel
+  (52–144, or channel unknown) → `net.problem.dfsChannel` (suggest a 2.4 GHz network) and the switch rolls back;
+  sign-in page → `net.problem.upstreamCaptive` (sign in on the laptop first); hotspot restarted after the upstream
+  moved channel → notice `net.problem.hotspotRestarted` for 60 s.
+
+**Rollback.** Every switch (A↔B, between Wi-Fi networks, to/from an adapter) first records the current upstream and
+Wi-Fi profile. If joining, DHCP or the hotspot start on the new upstream fails, it deletes or restores our temporary
+profile, reconnects the previous Wi-Fi profile, restores the upstream and restarts the hotspot there, then throws
+`NetworkOperationException` with the problem key. Adapter switches only change anything once the new adapter has a
+connection. Leaving a phone's hotspot reconnects the network the laptop was on before the first switch; if there is
+none to return to (and no other connection comes up), the phone's hotspot is kept and the switch is refused.
+
+**Alternative B — a player's phone:**
 - **Phone Wi-Fi hotspot** (`UsePhoneUplinkAsync`): record the Wi-Fi client's current profile → stop the game hotspot
   → write a temporary WLAN profile `PartyElephant-Uplink-<hash of SSID>` (manual connect, WPA2-PSK; retried as
   WPA3-SAE) → `WlanConnect` → wait for the SSID (fails fast when the attempt drops back to disconnected) → delete the
@@ -53,7 +82,7 @@ been verified on hardware.
 - **Adapter** (`UseAdapterUplinkAsync`): USB tethering (RNDIS / NCM / Apple Mobile Device Ethernet), Bluetooth PAN,
   Ethernet, or the Wi-Fi adapter's current network (venue Wi-Fi). Leaving a phone hotspot deletes our profile and
   reconnects the user's previous Wi-Fi profile. The hotspot is only restarted if the sharing source changed.
-- `UseAutomaticUplinkAsync` (extra): back to Windows' default internet connection.
+- `UseAutomaticUplinkAsync` (extra): alias of `UseLaptopConnectionAsync`.
 - `ListUpstreamCandidates()` (extra): adapters for the network menu (filter drivers, WAN miniports, the driver's
   virtual Wi-Fi ports and excluded tunnels are hidden).
 - `PlanPhoneUplink(ssid, password)` (extra): dry run of the phone join — profile XML (key redacted), steps, the
@@ -149,12 +178,18 @@ dropped the block, `Problem = net.problem.probeEntriesLost` (run setup again).
 
 ## 6. Status and problem keys
 
-`NetworkStatus.Problem` (first that applies): `net.problem.phoneWifiFailed`, `net.problem.noWifiAdapter`,
-`net.problem.hotspotFailed`, `net.problem.tetheringUnavailable`, `net.problem.noUpstream`,
-`net.problem.upstreamLost`, `net.problem.upstreamCaptive`, `net.problem.offline`, `net.problem.probeEntriesLost`.
+`NetworkStatus.Notices` lists every active key, most important first; `Problem` is the first. Order:
+1. failed operation: `net.problem.phoneWifiFailed`, `net.problem.wifiJoinFailed`, `net.problem.noWifiAdapter`
+   (each after the previous network was restored);
+2. hotspot: `net.problem.dfsChannel`, `net.problem.hotspotFailed`, `net.problem.tetheringUnavailable`;
+3. upstream: `net.problem.noUpstream`, `net.problem.upstreamLost`;
+4. internet: `net.problem.upstreamCaptive`, `net.problem.offline`;
+5. setup: `net.problem.probeEntriesLost`;
+6. notices: `net.problem.hotspotRestarted` (60 s), `net.problem.upstream5GHz`, `net.problem.upstream6GHz`.
+
 Portal: `ICaptiveClients.Problem = net.problem.portalPort` (port 80 busy). Input errors (`ArgumentException.Message`):
 `net.err.ssidEmpty`, `net.err.ssidTooLong`, `net.err.passwordLength`, `net.err.passwordChars`,
-`net.err.adapterNotFound`, `net.err.adapterExcluded`.
+`net.err.passwordRequired`, `net.err.wifiEnterprise`, `net.err.adapterNotFound`, `net.err.adapterExcluded`.
 
 ## 7. Verified on this laptop (2026-11-29, MT7925, Windows 11 Pro 26300)
 
@@ -176,6 +211,11 @@ Portal: `ICaptiveClients.Problem = net.problem.portalPort` (port 80 busy). Input
   problem reported and the main server keeps running.
 - Elevated setup: dry run (`plan`, `uninstall --dry-run`), `status`, non-elevated `install` → exit 3; netsh
   argument quoting checked with a read-only `show rule`.
+- Alternative A: status at startup = `Source Laptop`, `VenueWifi`, 5 GHz channel 36 → notice `upstream5GHz`; the
+  hotspot started fine sharing this 5 GHz ch 36 (non-DFS) network. Wi-Fi scan listed 10 nearby networks with
+  band/channel/security/saved flags (user's saved profile correctly detected). Join dry runs: saved network → uses
+  the user's profile; WPA2 without password → `net.err.passwordRequired`; WPA3 → SAE only; open → no key; generated
+  XML parses. No join, disconnect or profile write was performed.
 
 ## 8. Needs hands-on testing (real phones, UAC)
 
@@ -193,3 +233,6 @@ Portal: `ICaptiveClients.Problem = net.problem.portalPort` (port 80 busy). Input
 7. Firewall: phones reaching :80 and the WebRTC UDP range; the "allow access" prompt not appearing with the
    program-scoped rules.
 8. `MacForIp` via tethering clients' host names.
+9. Alternative A for real: joining another network (saved and temporary profile), the hotspot moving channel,
+   rollback after a wrong password and after a DFS refusal (needs a router on channel 52–144), 2.4 GHz upstream,
+   Ethernet upstream, sign-in (captive) venue network, leaving a phone's hotspot back to the previous network.

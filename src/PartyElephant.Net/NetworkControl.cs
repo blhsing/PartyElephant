@@ -36,7 +36,11 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
     private UpstreamKind _upstreamKind;
     private string? _upstreamName;
     private int? _providerId;
-    private string? _phoneProfile;           // our temporary WLAN profile while on a phone hotspot
+    private InternetSource _source;
+    private OwnWifi? _ownWifi;               // our temporary WLAN profile in use (phone hotspot or joined network)
+    private string? _upstreamBand;
+    private int? _upstreamChannel;
+    private DateTime _restartedUntilUtc;
     private string? _userWifiProfile;        // the user's Wi-Fi profile before we joined a phone
     private bool _userWifiRecorded;
 
@@ -199,8 +203,11 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
         if (error is not null)
         {
             _hotspotOn = false;
-            _hotspotProblem = NetProblems.HotspotFailed;
-            throw new NetworkOperationException(NetProblems.HotspotFailed, error);
+            // The hotspot shares the upstream Wi-Fi's channel; on 5 GHz radar (DFS) channels Windows usually refuses.
+            RefreshUpstreamRadio();
+            _hotspotProblem = _upstreamBand == WlanBands.Band5 && (_upstreamChannel is null || WlanBands.IsDfs(_upstreamBand, _upstreamChannel))
+                ? NetProblems.DfsChannel : NetProblems.HotspotFailed;
+            throw new NetworkOperationException(_hotspotProblem, error);
         }
         _hotspotOn = true;
         _hotspotProblem = null;
@@ -248,22 +255,35 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
             if (nic is null || profile is null) { _upstreamProblem = NetProblems.UpstreamLost; return null; }
             return (profile, nic);
         }
-        if (_catalog.DefaultInternet() is { } d)
+        // Automatic = alternative A, the laptop's own connection (Wi-Fi or Ethernet). A tethered phone is only used
+        // when the host picks it, so prefer non-phone adapters.
+        if (_catalog.DefaultInternet(preferNonPhone: true) is { } d)
         {
             _upstreamKind = AdapterCatalog.Classify(d.Nic);
             _upstreamName = d.Profile.ProfileName is { Length: > 0 } pn && _upstreamKind == UpstreamKind.VenueWifi ? pn : d.Nic.Name;
+            _source = _upstreamKind is UpstreamKind.PhoneUsb or UpstreamKind.PhoneBluetooth ? InternetSource.Phone : InternetSource.Laptop;
             return d;
         }
         _upstreamKind = UpstreamKind.None;
         _upstreamName = null;
+        _source = InternetSource.None;
         _upstreamProblem = NetProblems.NoUpstream;
         return null;
     }
 
     // ================================================================ upstream
 
+    /// <summary>Our temporary WLAN profile currently in use (phone hotspot or a network joined from the game).</summary>
+    private sealed record OwnWifi(string Profile, string Ssid, string? Password, WlanAuth Auth, bool IsPhone);
+
+    /// <summary>Everything needed to put the upstream back after a failed switch.</summary>
+    private sealed record UpstreamSnapshot(Guid? Nic, UpstreamKind Kind, string? Name, int? Provider, InternetSource Source,
+        OwnWifi? Own, string? WifiProfileBefore);
+
     /// <summary>Adapters the host can choose as upstream (network menu).</summary>
     public IReadOnlyList<UpstreamCandidate> ListUpstreamCandidates() => _catalog.Candidates();
+
+    // ---------------------------------------------------------------- B: phone hotspot
 
     public async Task UsePhoneUplinkAsync(int providerPlayerId, string ssid, string password, CancellationToken ct = default)
     {
@@ -276,84 +296,213 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
             _opProblem = null;
             var (iface, nic) = WifiInterface();
             using var wlan = new WlanClient();
-            RecordUserWifi(wlan, iface);
+            var snap = Capture(wlan, iface);
+            await StopHotspotForSwitchAsync();
 
-            if (_hotspot.IsBound && _hotspotOn) { await _hotspot.StopAsync(); _hotspotOn = false; }
+            var own = await ConnectOwnAsync(wlan, iface, ssid, password, [WlanAuth.Wpa2Psk, WlanAuth.Wpa3Sae], isPhone: true, ct);
+            if (own is null)
+                await RollbackAndThrowAsync(wlan, iface, snap, ssid, NetProblems.PhoneWifiFailed, $"Could not join {ssid}", ct);
 
-            var name = WlanProfileXml.ProfileName(ssid);
-            var oldPhone = _phoneProfile;
-            var connected = false;
-            foreach (var auth in new[] { WlanAuth.Wpa2Psk, WlanAuth.Wpa3Sae })
-            {
-                var xml = WlanProfileXml.Build(name, ssid, password, auth);
-                wlan.SetProfile(iface, name, xml);
-                _log.LogInformation("Joining phone hotspot {Ssid} ({Auth}) with profile {Profile}", ssid, auth, name);
-                try { wlan.ConnectProfile(iface, name); }
-                catch (Exception ex) { _log.LogWarning(ex, "WlanConnect failed"); continue; }
-                if (await WaitWifiConnectedAsync(wlan, iface, name, ssid, _o.WifiConnectTimeout, ct)) { connected = true; break; }
-            }
-
-            if (!connected)
-            {
-                if (name != oldPhone) wlan.DeleteOwnProfile(iface, name);
-                await ReturnWifiAsync(wlan, iface, oldPhone, ct);
-                _opProblem = NetProblems.PhoneWifiFailed;
-                if (_desiredOn) await TryApplyAsync(ct);
-                throw new NetworkOperationException(NetProblems.PhoneWifiFailed, $"Could not join {ssid}");
-            }
-
-            if (oldPhone is not null && oldPhone != name) wlan.DeleteOwnProfile(iface, oldPhone);
-            _phoneProfile = name;
-            _upstreamNic = AdapterCatalog.NicGuid(nic);
-            _upstreamKind = UpstreamKind.PhoneWifi;
-            _upstreamName = ssid;
-            _providerId = providerPlayerId;
-
-            await WaitForProfileAsync(nic, TimeSpan.FromSeconds(20), ct);
-            await CheckInternetAsync(ct);
-            if (_desiredOn) await ApplyHotspotAsync(forceRestart: true, ct);
+            SetUpstream(AdapterCatalog.NicGuid(nic), UpstreamKind.PhoneWifi, ssid, providerPlayerId, InternetSource.Phone, own);
+            await FinishSwitchAsync(wlan, iface, nic, snap, ssid, ct);
         }
         finally { _gate.Release(); Publish(); }
     }
+
+    // ---------------------------------------------------------------- A: laptop's own connection
+
+    public async Task UseLaptopConnectionAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            _opProblem = null;
+            WlanClient? wlan = null;
+            Guid iface = Guid.Empty;
+            try { (iface, _) = WifiInterface(); wlan = new WlanClient(); }
+            catch (NetworkOperationException) { _opProblem = null; /* no Wi-Fi adapter: Ethernet only */ }
+            using var _w = wlan;
+            var snap = wlan is null ? Capture(null, iface) : Capture(wlan, iface);
+
+            // Leave a phone's hotspot first: back to the network the laptop was on before.
+            if (_ownWifi is { IsPhone: true } && wlan is not null)
+            {
+                await StopHotspotForSwitchAsync();
+                if (!await LeaveOwnWifiAsync(wlan, iface, keepUnlessConnected: true, ct))
+                    await RollbackAndThrowAsync(wlan, iface, snap, null, NetProblems.NoUpstream, "Previous network not reachable", ct);
+            }
+
+            SetUpstream(null, UpstreamKind.None, null, null, InternetSource.Laptop, _ownWifi);
+            if (ResolveSource() is null)
+            {
+                if (wlan is not null) await RollbackAndThrowAsync(wlan, iface, snap, null, NetProblems.NoUpstream, "Laptop is offline", ct);
+                throw new NetworkOperationException(NetProblems.NoUpstream, "Laptop is offline");
+            }
+            await CheckInternetAsync(ct);
+            await ApplyOrRollbackAsync(wlan, iface, snap, forceRestart: false, ct);
+            if (wlan is not null && snap.Own is { IsPhone: true } old) DeleteOwnIfUnused(wlan, iface, old.Profile);
+        }
+        finally { _gate.Release(); Publish(); }
+    }
+
+    /// <summary>Kept for callers of the first version; same as <see cref="UseLaptopConnectionAsync"/>.</summary>
+    public Task UseAutomaticUplinkAsync(CancellationToken ct = default) => UseLaptopConnectionAsync(ct);
+
+    public async Task<IReadOnlyList<WifiNetwork>> ScanWifiAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct);
+        try
+        {
+            var (iface, _) = WifiInterface();
+            using var wlan = new WlanClient();
+            wlan.Scan(iface);
+            await Task.Delay(TimeSpan.FromSeconds(4), ct);   // WlanScan completes within ~4 s per the API docs
+            return BuildWifiList(wlan, iface);
+        }
+        finally { _gate.Release(); }
+    }
+
+    private IReadOnlyList<WifiNetwork> BuildWifiList(WlanClient wlan, Guid iface)
+    {
+        var avail = wlan.AvailableNetworks(iface);
+        var bss = wlan.BssList(iface);
+        var list = new List<WifiNetwork>();
+        foreach (var g in avail.Where(a => a.Ssid.Length > 0).GroupBy(a => a.Ssid))
+        {
+            var best = bss.Where(b => b.Ssid == g.Key).OrderByDescending(b => b.LinkQuality).FirstOrDefault();
+            var first = g.First();
+            var (auth, joinable) = WlanBands.Auth(first.AuthAlgorithm, first.Secured);
+            var connected = g.Any(a => (a.Flags & WlanNative.AvailableNetworkConnected) != 0);
+            var saved = g.Any(a => a.ProfileName.Length > 0 && !a.ProfileName.StartsWith(WlanProfileXml.Prefix, StringComparison.Ordinal));
+            if (g.Select(a => a.AuthAlgorithm).Distinct().Count() > 1 &&
+                g.Any(a => a.AuthAlgorithm == 7) && g.Any(a => a.AuthAlgorithm == 9)) auth = "wpa2/wpa3";
+            list.Add(new WifiNetwork(g.Key, g.Max(a => a.SignalPercent), best?.Band ?? WlanBands.Band24, best?.Channel,
+                g.Any(a => a.Secured), auth, joinable, saved, connected,
+                connected && _upstreamCaptive ? true : null));
+        }
+        return list.OrderByDescending(n => n.Connected).ThenByDescending(n => n.SignalPercent).ToList();
+    }
+
+    /// <summary>Alternative A with another nearby network. Uses the user's saved profile for that SSID if there is
+    /// one (never modified); otherwise a temporary profile that is deleted when the game moves on or exits.</summary>
+    public async Task JoinWifiAsync(string ssid, string? password, CancellationToken ct = default)
+    {
+        if (HotspotConfigValidator.ValidateSsid(ssid) is { } e1) throw new ArgumentException(e1, nameof(ssid));
+        if (!string.IsNullOrEmpty(password) && HotspotConfigValidator.ValidatePassphrase(password, allowHexKey: true) is { } e2)
+            throw new ArgumentException(e2, nameof(password));
+
+        await _gate.WaitAsync(ct);
+        try
+        {
+            _opProblem = null;
+            var (iface, nic) = WifiInterface();
+            using var wlan = new WlanClient();
+            var plan = PlanJoin(wlan, iface, ssid, password);
+            if (plan.Error is { } err) throw new ArgumentException(err, nameof(password));
+            var snap = Capture(wlan, iface);
+            await StopHotspotForSwitchAsync();
+
+            OwnWifi? own = null;
+            var ok = false;
+            if (plan.SavedProfile is { } saved)
+            {
+                _log.LogInformation("Joining {Ssid} with the user's saved profile {Profile}", ssid, saved);
+                try { wlan.ConnectProfile(iface, saved); ok = await WaitWifiConnectedAsync(wlan, iface, saved, ssid, _o.WifiConnectTimeout, ct); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "WlanConnect failed"); }
+            }
+            if (!ok && (plan.SavedProfile is null || !string.IsNullOrEmpty(password)))
+            {
+                own = await ConnectOwnAsync(wlan, iface, ssid, password, plan.Auths, isPhone: false, ct);
+                ok = own is not null;
+            }
+            if (!ok) await RollbackAndThrowAsync(wlan, iface, snap, ssid, NetProblems.WifiJoinFailed, $"Could not join {ssid}", ct);
+
+            SetUpstream(AdapterCatalog.NicGuid(nic), UpstreamKind.VenueWifi, ssid, null, InternetSource.Laptop, own);
+            await FinishSwitchAsync(wlan, iface, nic, snap, ssid, ct);
+        }
+        finally { _gate.Release(); Publish(); }
+    }
+
+    /// <summary>Dry run of <see cref="JoinWifiAsync"/> (no scan, no connection change).</summary>
+    public WifiJoinPlan PlanWifiJoin(string ssid, string? password)
+    {
+        var (iface, _) = WifiInterface();
+        using var wlan = new WlanClient();
+        return PlanJoin(wlan, iface, ssid, password);
+    }
+
+    private WifiJoinPlan PlanJoin(WlanClient wlan, Guid iface, string ssid, string? password)
+    {
+        var seen = wlan.AvailableNetworks(iface).Where(a => a.Ssid == ssid).ToList();
+        var saved = seen.Select(a => a.ProfileName)
+            .FirstOrDefault(p => p.Length > 0 && !p.StartsWith(WlanProfileXml.Prefix, StringComparison.Ordinal));
+        string? error = null;
+        WlanAuth[] auths = [WlanAuth.Wpa2Psk, WlanAuth.Wpa3Sae];
+        if (seen.FirstOrDefault() is { } a)
+        {
+            var (name, joinable) = WlanBands.Auth(a.AuthAlgorithm, a.Secured);
+            if (!joinable && saved is null) error = NetProblems.WifiEnterprise;
+            auths = name switch
+            {
+                "open" => [WlanAuth.Open],
+                "owe" => [WlanAuth.Owe],
+                "wpa3" => [WlanAuth.Wpa3Sae],
+                _ => auths,
+            };
+            if (a.Secured && name != "owe" && saved is null && string.IsNullOrEmpty(password)) error ??= NetProblems.WifiPasswordRequired;
+        }
+        else if (saved is null && string.IsNullOrEmpty(password)) auths = [WlanAuth.Open];
+        var profile = WlanProfileXml.ProfileName(ssid);
+        var xml = saved is null ? WlanProfileXml.Redact(WlanProfileXml.Build(profile, ssid, password ?? "", auths[0]), password ?? "") : null;
+        return new WifiJoinPlan(error, ssid, saved, saved is null ? profile : null, auths, xml, seen.Count > 0);
+    }
+
+    // ---------------------------------------------------------------- any adapter (USB/Bluetooth phone, Ethernet, Wi-Fi)
 
     public async Task UseAdapterUplinkAsync(string adapterName, int? providerPlayerId, CancellationToken ct = default)
     {
         var nic = _catalog.FindNic(adapterName) ?? throw new ArgumentException(NetProblems.AdapterNotFound, nameof(adapterName));
         if (_catalog.IsExcluded(nic.Name, nic.Description)) throw new ArgumentException(NetProblems.AdapterExcluded, nameof(adapterName));
+        var kind = AdapterCatalog.Classify(nic);
+        if (kind == UpstreamKind.VenueWifi && providerPlayerId is null)
+        {
+            await UseLaptopConnectionAsync(ct);   // the Wi-Fi adapter's own network = alternative A
+            return;
+        }
 
         await _gate.WaitAsync(ct);
         try
         {
             _opProblem = null;
-            await ReleasePhoneWifiAsync(ct);
-            var kind = AdapterCatalog.Classify(nic);
+            WlanClient? wlan = null;
+            var iface = Guid.Empty;
+            try { (iface, _) = WifiInterface(); wlan = new WlanClient(); }
+            catch (NetworkOperationException) { _opProblem = null; }
+            using var _w = wlan;
+            var snap = Capture(wlan, iface);
+
+            // Nothing changes until the new adapter is usable, so a failure here leaves the old upstream working.
+            if (!await WaitForProfileAsync(nic, TimeSpan.FromSeconds(20), ct))
+            {
+                _opProblem = NetProblems.UpstreamLost;
+                throw new NetworkOperationException(NetProblems.UpstreamLost, $"{nic.Name} has no connection");
+            }
             if (providerPlayerId is not null && kind is UpstreamKind.Ethernet or UpstreamKind.Other) kind = UpstreamKind.PhoneUsb;
-            _upstreamNic = AdapterCatalog.NicGuid(nic);
-            _upstreamKind = kind;
-            _upstreamName = nic.Name;
-            _providerId = providerPlayerId;
-            await WaitForProfileAsync(nic, TimeSpan.FromSeconds(20), ct);
+            var source = providerPlayerId is not null || kind is UpstreamKind.PhoneUsb or UpstreamKind.PhoneBluetooth
+                ? InternetSource.Phone : InternetSource.Laptop;
+            SetUpstream(AdapterCatalog.NicGuid(nic), kind, nic.Name, providerPlayerId, source, _ownWifi);
             await CheckInternetAsync(ct);
-            if (_desiredOn) await ApplyHotspotAsync(forceRestart: false, ct);
+            await ApplyOrRollbackAsync(wlan, iface, snap, forceRestart: false, ct);
+
+            // A phone hotspot is no longer the upstream: give the Wi-Fi back to the user's network (best effort; the
+            // game hotspot may move channel and is restarted by the monitor).
+            if (wlan is not null && _ownWifi is { IsPhone: true })
+                await LeaveOwnWifiAsync(wlan, iface, keepUnlessConnected: false, ct);
         }
         finally { _gate.Release(); Publish(); }
     }
 
-    /// <summary>Back to automatic upstream (Windows' own internet connection); leaves any phone hotspot and
-    /// returns the Wi-Fi client to the user's previous network.</summary>
-    public async Task UseAutomaticUplinkAsync(CancellationToken ct = default)
-    {
-        await _gate.WaitAsync(ct);
-        try
-        {
-            _opProblem = null;
-            await ReleasePhoneWifiAsync(ct);
-            _upstreamNic = null;
-            _providerId = null;
-            if (_desiredOn) await ApplyHotspotAsync(forceRestart: false, ct);
-        }
-        finally { _gate.Release(); Publish(); }
-    }
+    // ---------------------------------------------------------------- dry run (phone)
 
     /// <summary>Dry run of <see cref="UsePhoneUplinkAsync"/>: validates and lists what would happen. Changes nothing.</summary>
     public PhoneUplinkPlan PlanPhoneUplink(string ssid, string password)
@@ -366,14 +515,14 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
         var xml = WlanProfileXml.Redact(WlanProfileXml.Build(name, ssid ?? "", password ?? "", WlanAuth.Wpa2Psk), password ?? "");
         var steps = new List<string>
         {
-            "Record the Wi-Fi client's current profile (to return to it later)",
+            "Record the current upstream and Wi-Fi profile (rollback point; the user's profile is also remembered for later)",
             "Stop the game hotspot (its sharing source is about to change)",
             $"WlanSetProfile '{name}' (manual connect, WPA2-Personal; retried as WPA3-SAE if WPA2 fails)",
             $"WlanConnect with '{name}', wait up to {_o.WifiConnectTimeout.TotalSeconds:0}s for SSID '{ssid}'",
-            _phoneProfile is { } old && old != name ? $"Delete the previous phone profile '{old}'" : "No previous phone profile to delete",
             "Wait for the Wi-Fi connection profile + DHCP address, run the internet check through it",
             "Bind the hotspot to the new connection profile and restart it (channel may change; phones rejoin)",
-            "On failure: delete the new profile, reconnect the previous network, restart the hotspot on it",
+            _ownWifi is { } old && old.Profile != name ? $"Then delete the previous temporary profile '{old.Profile}'" : "No previous temporary profile to delete",
+            "On any failure (join, DHCP, hotspot start e.g. DFS channel): delete the new profile, reconnect the previous network, restore the previous upstream, restart the hotspot on it",
         };
         var netsh = new List<string>
         {
@@ -382,6 +531,170 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
             $"netsh wlan delete profile name=\"{name}\"   (when leaving the phone)",
         };
         return new PhoneUplinkPlan(err, ifaceText, name, xml, steps, netsh);
+    }
+
+    // ---------------------------------------------------------------- switching machinery
+
+    private UpstreamSnapshot Capture(WlanClient? wlan, Guid iface)
+    {
+        string? before = null;
+        if (wlan is not null)
+        {
+            var cur = wlan.CurrentConnection(iface);
+            if (cur is { State: WlanNative.StateConnected }) before = cur.ProfileName;
+            if (!_userWifiRecorded)
+            {
+                if (before is not null && !before.StartsWith(WlanProfileXml.Prefix, StringComparison.Ordinal)) _userWifiProfile = before;
+                _userWifiRecorded = true;
+                _log.LogInformation("User's Wi-Fi profile before the first switch: {Profile}", _userWifiProfile ?? "(none)");
+            }
+        }
+        return new UpstreamSnapshot(_upstreamNic, _upstreamKind, _upstreamName, _providerId, _source, _ownWifi, before);
+    }
+
+    private void SetUpstream(Guid? nic, UpstreamKind kind, string? name, int? provider, InternetSource source, OwnWifi? own)
+    {
+        _upstreamNic = nic;
+        _upstreamKind = kind;
+        _upstreamName = name;
+        _providerId = provider;
+        _source = source;
+        _ownWifi = own;
+    }
+
+    private async Task StopHotspotForSwitchAsync()
+    {
+        if (_hotspot.IsBound && _hotspotOn) { await _hotspot.StopAsync(); _hotspotOn = false; }
+    }
+
+    /// <summary>Creates/overwrites our temporary profile for <paramref name="ssid"/> and connects with it.</summary>
+    private async Task<OwnWifi?> ConnectOwnAsync(WlanClient wlan, Guid iface, string ssid, string? password, WlanAuth[] auths,
+        bool isPhone, CancellationToken ct)
+    {
+        var name = WlanProfileXml.ProfileName(ssid);
+        foreach (var auth in auths)
+        {
+            wlan.SetProfile(iface, name, WlanProfileXml.Build(name, ssid, password ?? "", auth));
+            _log.LogInformation("Joining {Ssid} ({Auth}) with temporary profile {Profile}", ssid, auth, name);
+            try { wlan.ConnectProfile(iface, name); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "WlanConnect failed"); continue; }
+            if (await WaitWifiConnectedAsync(wlan, iface, name, ssid, _o.WifiConnectTimeout, ct))
+                return new OwnWifi(name, ssid, password, auth, isPhone);
+        }
+        return null;
+    }
+
+    /// <summary>After a successful Wi-Fi join: DHCP, internet check, hotspot on the new source; rollback if the
+    /// hotspot cannot start there (e.g. DFS channel); then drop the previous temporary profile.</summary>
+    private async Task FinishSwitchAsync(WlanClient wlan, Guid iface, NetworkInterface nic, UpstreamSnapshot snap, string ssid,
+        CancellationToken ct)
+    {
+        if (!await WaitForProfileAsync(nic, TimeSpan.FromSeconds(20), ct))
+            await RollbackAndThrowAsync(wlan, iface, snap, ssid, NetProblems.WifiJoinFailed, $"No address from {ssid}", ct);
+        RefreshUpstreamRadio(wlan, iface);
+        await CheckInternetAsync(ct);
+        await ApplyOrRollbackAsync(wlan, iface, snap, forceRestart: true, ct, newSsid: ssid);
+        if (snap.Own is { } old && old.Profile != _ownWifi?.Profile) DeleteOwnIfUnused(wlan, iface, old.Profile);
+        if (_desiredOn && _hotspotOn) MarkRestarted();
+    }
+
+    private async Task ApplyOrRollbackAsync(WlanClient? wlan, Guid iface, UpstreamSnapshot snap, bool forceRestart,
+        CancellationToken ct, string? newSsid = null)
+    {
+        if (!_desiredOn) return;
+        try
+        {
+            await ApplyHotspotAsync(forceRestart, ct);
+            if (!_hotspotOn)
+                throw new NetworkOperationException(_hotspotProblem ?? NetProblems.HotspotFailed, "Hotspot not running on the new upstream");
+        }
+        catch (NetworkOperationException ex)
+        {
+            var key = _hotspotProblem ?? ex.ProblemKey;
+            if (wlan is not null) await RollbackAndThrowAsync(wlan, iface, snap, newSsid, key, ex.Message, ct);
+            RestoreFields(snap);
+            await TryApplyAsync(ct);
+            _opProblem = key;
+            throw new NetworkOperationException(key, ex.Message);
+        }
+    }
+
+    /// <summary>Puts the previous upstream back (Wi-Fi network, our profile, fields, hotspot) and throws.</summary>
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+    private async Task RollbackAndThrowAsync(WlanClient wlan, Guid iface, UpstreamSnapshot snap, string? newSsid,
+        string problem, string detail, CancellationToken ct)
+    {
+        _log.LogWarning("Switch failed ({Problem}: {Detail}); restoring the previous upstream", problem, detail);
+        try
+        {
+            var newProfile = newSsid is null ? null : WlanProfileXml.ProfileName(newSsid);
+            if (snap.Own is { } prev && prev.Profile == newProfile)
+                wlan.SetProfile(iface, prev.Profile, WlanProfileXml.Build(prev.Profile, prev.Ssid, prev.Password ?? "", prev.Auth));
+            else if (newProfile is not null) wlan.DeleteOwnProfile(iface, newProfile);
+            if (snap.Own is { } own && !wlan.ProfileNames(iface).Contains(own.Profile))
+                wlan.SetProfile(iface, own.Profile, WlanProfileXml.Build(own.Profile, own.Ssid, own.Password ?? "", own.Auth));
+
+            var cur = wlan.CurrentConnection(iface);
+            if (snap.WifiProfileBefore is { } before && (cur is not { State: WlanNative.StateConnected } || cur.ProfileName != before))
+            {
+                wlan.ConnectProfile(iface, before);
+                await WaitWifiConnectedAsync(wlan, iface, before, null, TimeSpan.FromSeconds(20), CancellationToken.None);
+            }
+            else if (snap.WifiProfileBefore is null) wlan.Scan(iface);
+        }
+        catch (Exception ex) { _log.LogWarning(ex, "Restoring the previous Wi-Fi network failed"); }
+
+        RestoreFields(snap);
+        if (snap.Nic is { } id && _catalog.FindNic(id) is { } n) await WaitForProfileAsync(n, TimeSpan.FromSeconds(15), CancellationToken.None);
+        RefreshUpstreamRadio(wlan, iface);
+        if (_desiredOn) await TryApplyAsync(CancellationToken.None);
+        _opProblem = problem;
+        throw new NetworkOperationException(problem, detail);
+    }
+
+    private void RestoreFields(UpstreamSnapshot s) => SetUpstream(s.Nic, s.Kind, s.Name, s.Provider, s.Source, s.Own);
+
+    /// <summary>Leaves our temporary Wi-Fi profile: reconnect the user's previous network, then delete ours.
+    /// With <paramref name="keepUnlessConnected"/>, ours is kept (and reconnected) if no other network comes up.</summary>
+    private async Task<bool> LeaveOwnWifiAsync(WlanClient wlan, Guid iface, bool keepUnlessConnected, CancellationToken ct)
+    {
+        if (_ownWifi is not { } own) return true;
+        var back = false;
+        if (_userWifiProfile is { } user && wlan.ProfileNames(iface).Contains(user))
+        {
+            try
+            {
+                wlan.ConnectProfile(iface, user);
+                back = await WaitWifiConnectedAsync(wlan, iface, user, null, TimeSpan.FromSeconds(20), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _log.LogWarning(ex, "Reconnecting {Profile} failed", user); }
+        }
+        if (!back)
+        {
+            // No saved network to return to (or it is out of range): drop ours and let Windows auto-connect.
+            wlan.DeleteOwnProfile(iface, own.Profile);
+            wlan.Scan(iface);
+            await Task.Delay(TimeSpan.FromSeconds(8), ct);
+            back = _catalog.DefaultInternet() is not null;
+            if (!back && keepUnlessConnected)
+            {
+                wlan.SetProfile(iface, own.Profile, WlanProfileXml.Build(own.Profile, own.Ssid, own.Password ?? "", own.Auth));
+                wlan.ConnectProfile(iface, own.Profile);
+                await WaitWifiConnectedAsync(wlan, iface, own.Profile, own.Ssid, TimeSpan.FromSeconds(20), CancellationToken.None);
+                return false;
+            }
+        }
+        else wlan.DeleteOwnProfile(iface, own.Profile);
+        _log.LogInformation("Left {Ssid}; deleted temporary profile {Profile}", own.Ssid, own.Profile);
+        _ownWifi = null;
+        return back;
+    }
+
+    private void DeleteOwnIfUnused(WlanClient wlan, Guid iface, string profile)
+    {
+        if (profile == _ownWifi?.Profile) return;
+        try { wlan.DeleteOwnProfile(iface, profile); }
+        catch (Exception ex) { _log.LogWarning(ex, "Deleting {Profile} failed", profile); }
     }
 
     private (Guid Iface, NetworkInterface Nic) WifiInterface()
@@ -400,57 +713,6 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
         }
         _opProblem = NetProblems.NoWifiAdapter;
         throw new NetworkOperationException(NetProblems.NoWifiAdapter, "No WLAN interface found");
-    }
-
-    private void RecordUserWifi(WlanClient wlan, Guid iface)
-    {
-        if (_userWifiRecorded) return;
-        var cur = wlan.CurrentConnection(iface);
-        if (cur is { State: WlanNative.StateConnected } && !cur.ProfileName.StartsWith(WlanProfileXml.Prefix, StringComparison.Ordinal))
-            _userWifiProfile = cur.ProfileName;
-        _userWifiRecorded = true;
-        _log.LogInformation("User's Wi-Fi profile before phone uplink: {Profile}", _userWifiProfile ?? "(none)");
-    }
-
-    /// <summary>Leaves the phone hotspot (if any): deletes our profile and reconnects the user's network.</summary>
-    private async Task ReleasePhoneWifiAsync(CancellationToken ct)
-    {
-        if (_phoneProfile is null) return;
-        try
-        {
-            var (iface, _) = WifiInterface();
-            using var wlan = new WlanClient();
-            if (_hotspot.IsBound && _hotspotOn) { await _hotspot.StopAsync(); _hotspotOn = false; }
-            wlan.DeleteOwnProfile(iface, _phoneProfile);
-            _log.LogInformation("Left phone hotspot, deleted profile {Profile}", _phoneProfile);
-            _phoneProfile = null;
-            await ReturnWifiAsync(wlan, iface, null, ct);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _log.LogWarning(ex, "Releasing the phone hotspot failed");
-        }
-        if (_upstreamKind == UpstreamKind.PhoneWifi) { _upstreamNic = null; _providerId = null; }
-    }
-
-    /// <summary>Reconnect the Wi-Fi client to <paramref name="profile"/> (a previous phone) or the user's own
-    /// previous network; otherwise trigger a scan so Windows auto-connects.</summary>
-    private async Task ReturnWifiAsync(WlanClient wlan, Guid iface, string? profile, CancellationToken ct)
-    {
-        var target = profile ?? _userWifiProfile;
-        try
-        {
-            if (target is not null && wlan.ProfileNames(iface).Contains(target))
-            {
-                wlan.ConnectProfile(iface, target);
-                await WaitWifiConnectedAsync(wlan, iface, target, null, TimeSpan.FromSeconds(20), ct);
-            }
-            else wlan.Scan(iface);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _log.LogWarning(ex, "Reconnecting Wi-Fi profile {Profile} failed", target);
-        }
     }
 
     private static async Task<bool> WaitWifiConnectedAsync(WlanClient wlan, Guid iface, string profile, string? ssid,
@@ -478,7 +740,7 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
         return false;
     }
 
-    private async Task WaitForProfileAsync(NetworkInterface nic, TimeSpan timeout, CancellationToken ct)
+    private async Task<bool> WaitForProfileAsync(NetworkInterface nic, TimeSpan timeout, CancellationToken ct)
     {
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)
@@ -486,10 +748,11 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
             var fresh = _catalog.FindNic(AdapterCatalog.NicGuid(nic));
             var ip = fresh is null ? null : AdapterCatalog.IPv4Of(fresh);
             if (fresh is not null && _catalog.ProfileFor(fresh) is not null && ip is not null && !ip.StartsWith("169.254."))
-                return;
+                return true;
             await Task.Delay(500, ct);
         }
         _log.LogWarning("No connection profile / address on {Adapter} after {Timeout}", nic.Name, timeout);
+        return false;
     }
 
     private async Task TryApplyAsync(CancellationToken ct)
@@ -497,6 +760,41 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
         try { await ApplyHotspotAsync(forceRestart: true, ct); }
         catch (NetworkOperationException ex) { _log.LogWarning("Hotspot restart failed: {Error}", ex.Message); }
     }
+
+    // ---------------------------------------------------------------- upstream radio (band / channel)
+
+    /// <summary>Band and channel of the Wi-Fi upstream (the hotspot follows them).</summary>
+    private void RefreshUpstreamRadio(WlanClient? wlan, Guid iface)
+    {
+        _upstreamBand = null;
+        _upstreamChannel = null;
+        var upstreamNic = _upstreamNic is { } id ? _catalog.FindNic(id) : _catalog.DefaultInternet()?.Nic;
+        if (wlan is null || upstreamNic is null || AdapterCatalog.NicGuid(upstreamNic) != iface) return;
+        try
+        {
+            var cur = wlan.CurrentConnection(iface);
+            if (cur is not { State: WlanNative.StateConnected }) return;
+            var bss = wlan.BssList(iface).FirstOrDefault(b => b.Bssid == cur.Bssid);
+            if (bss is null) return;
+            _upstreamBand = bss.Band;
+            _upstreamChannel = bss.Channel;
+        }
+        catch (Exception ex) { _log.LogDebug(ex, "Upstream band lookup failed"); }
+    }
+
+    private void RefreshUpstreamRadio()
+    {
+        try
+        {
+            var (iface, _) = WifiInterface();
+            using var wlan = new WlanClient();
+            RefreshUpstreamRadio(wlan, iface);
+        }
+        catch (NetworkOperationException) { _opProblem = _opProblem == NetProblems.NoWifiAdapter ? null : _opProblem; }
+        catch (Exception ex) { _log.LogDebug(ex, "Upstream band lookup failed"); }
+    }
+
+    private void MarkRestarted() => _restartedUntilUtc = DateTime.UtcNow + TimeSpan.FromSeconds(60);
 
     // ================================================================ internet
 
@@ -582,6 +880,7 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
                     {
                         await ApplyHotspotAsync(forceRestart: true, ct);
                         _restartFailures = 0;
+                        MarkRestarted();   // usually a channel change after the upstream Wi-Fi moved
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
@@ -594,6 +893,7 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
             if (DateTime.UtcNow >= _nextInternetCheckUtc)
             {
                 if (_upstreamNic is null) ResolveSource(); // refresh automatic upstream name/kind
+                RefreshUpstreamRadio();
                 RefreshSetupState();
                 await CheckInternetAsync(ct);
             }
@@ -610,7 +910,7 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
             foreach (var i in wlan.Interfaces())
                 foreach (var p in wlan.ProfileNames(i.Id).Where(p => p.StartsWith(WlanProfileXml.Prefix, StringComparison.Ordinal)))
                 {
-                    if (p == _phoneProfile) continue;
+                    if (p == _ownWifi?.Profile) continue;
                     wlan.DeleteOwnProfile(i.Id, p);
                     _log.LogInformation("Deleted stale Wi-Fi profile {Profile}", p);
                 }
@@ -629,9 +929,17 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
 
     private NetworkStatus Compose()
     {
-        var problem = _opProblem ?? _hotspotProblem ?? _upstreamProblem ??
-                      (_internetChecked && !_internetOk ? (_upstreamCaptive ? NetProblems.UpstreamCaptive : NetProblems.Offline) : null) ??
-                      (_desiredOn && _probeEntriesLost ? NetProblems.ProbeEntriesLost : null);
+        // Most important first; Problem = the first, Notices = all of them.
+        var notices = new List<string>();
+        void Add(string? key) { if (key is not null && !notices.Contains(key)) notices.Add(key); }
+        Add(_opProblem);
+        Add(_hotspotProblem);
+        Add(_upstreamProblem);
+        if (_internetChecked && !_internetOk) Add(_upstreamCaptive ? NetProblems.UpstreamCaptive : NetProblems.Offline);
+        if (_desiredOn && _probeEntriesLost) Add(NetProblems.ProbeEntriesLost);
+        if (DateTime.UtcNow < _restartedUntilUtc) Add(NetProblems.HotspotRestarted);
+        if (_upstreamBand == WlanBands.Band5) Add(NetProblems.Upstream5GHz);
+        if (_upstreamBand == WlanBands.Band6) Add(NetProblems.Upstream6GHz);
         return new NetworkStatus(
             HotspotOn: _hotspotOn,
             Ssid: _config?.Ssid,
@@ -643,8 +951,16 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
             UpstreamName: _upstreamName,
             ProviderPlayerId: _providerId,
             SetupDone: _setupDone,
-            Problem: problem);
+            Problem: notices.FirstOrDefault(),
+            Source: _source,
+            UpstreamBand: _upstreamBand,
+            UpstreamChannel: _upstreamChannel,
+            Notices: notices);
     }
+
+    private static bool SameStatus(NetworkStatus a, NetworkStatus b) =>
+        a with { Notices = null } == b with { Notices = null } &&
+        (a.Notices ?? []).SequenceEqual(b.Notices ?? []);
 
     private void Publish()
     {
@@ -652,7 +968,7 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
         lock (_sync)
         {
             next = Compose();
-            if (next == _status) return;
+            if (SameStatus(next, _status)) return;
             _status = next;
         }
         try { StatusChanged?.Invoke(next); }
@@ -669,7 +985,13 @@ public sealed class NetworkControl : INetworkControl, IAsyncDisposable
         await _gate.WaitAsync();
         try
         {
-            await ReleasePhoneWifiAsync(CancellationToken.None);
+            if (_ownWifi is not null)
+            {
+                // Our temporary profile goes; the Wi-Fi returns to the user's network (or Windows auto-connects).
+                var (iface, _) = WifiInterface();
+                using var wlan = new WlanClient();
+                await LeaveOwnWifiAsync(wlan, iface, keepUnlessConnected: false, CancellationToken.None);
+            }
             if (_desiredOn || _userAp is not null)
             {
                 _desiredOn = false;

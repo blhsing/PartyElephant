@@ -5,7 +5,7 @@ using PartyElephant.Net.Hotspot;
 
 namespace PartyElephant.Net.Upstream;
 
-public enum WlanAuth { Wpa2Psk, Wpa3Sae }
+public enum WlanAuth { Wpa2Psk, Wpa3Sae, Open, Owe }
 
 /// <summary>Builds the temporary WLAN profile used to join a provider phone's hotspot.</summary>
 public static class WlanProfileXml
@@ -26,7 +26,21 @@ public static class WlanProfileXml
     {
         var ssidHex = Convert.ToHexString(Encoding.UTF8.GetBytes(ssid));
         var keyType = HotspotConfigValidator.IsHexKey(password) ? "networkKey" : "passPhrase";
-        var authName = auth == WlanAuth.Wpa3Sae ? "WPA3SAE" : "WPA2PSK";
+        var (authName, encryption) = auth switch
+        {
+            WlanAuth.Wpa3Sae => ("WPA3SAE", "AES"),
+            WlanAuth.Open => ("open", "none"),
+            WlanAuth.Owe => ("OWE", "AES"),
+            _ => ("WPA2PSK", "AES"),
+        };
+        var sharedKey = auth is WlanAuth.Open or WlanAuth.Owe ? "" : $"""
+
+                  <sharedKey>
+                    <keyType>{keyType}</keyType>
+                    <protected>false</protected>
+                    <keyMaterial>{E(password)}</keyMaterial>
+                  </sharedKey>
+            """;
         return $"""
             <?xml version="1.0"?>
             <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
@@ -45,14 +59,9 @@ public static class WlanProfileXml
                 <security>
                   <authEncryption>
                     <authentication>{authName}</authentication>
-                    <encryption>AES</encryption>
+                    <encryption>{encryption}</encryption>
                     <useOneX>false</useOneX>
-                  </authEncryption>
-                  <sharedKey>
-                    <keyType>{keyType}</keyType>
-                    <protected>false</protected>
-                    <keyMaterial>{E(password)}</keyMaterial>
-                  </sharedKey>
+                  </authEncryption>{sharedKey}
                 </security>
               </MSM>
             </WLANProfile>
@@ -65,6 +74,17 @@ public static class WlanProfileXml
 
     private static string E(string s) => SecurityElement.Escape(s) ?? "";
 }
+
+/// <summary>What <see cref="NetworkControl.JoinWifiAsync"/> would do (dry run): the user's saved profile, or our
+/// temporary profile with these authentication attempts.</summary>
+public sealed record WifiJoinPlan(
+    string? Error,
+    string Ssid,
+    string? SavedProfile,
+    string? TempProfile,
+    WlanAuth[] Auths,
+    string? ProfileXmlRedacted,
+    bool SeenInScan);
 
 /// <summary>What <see cref="NetworkControl.UsePhoneUplinkAsync"/> will do, without doing it (dry run).</summary>
 public sealed record PhoneUplinkPlan(

@@ -408,7 +408,19 @@ any game `spectate` for an unknown player id.
 ## Network (owner: network module)
 
 - `net` (server → display) carries `NetworkStatus` (`src/PartyElephant.Net/Contracts/INetworkControl.cs`). `problem`
-  is an i18n key (list in `docs/NETWORK.md` §6); `setupDone` false ⇒ offer the one-time setup (UAC).
+  is the most important i18n key, `notices` all active ones (list in `docs/NETWORK.md` §6); `source` = `Laptop`
+  (alternative A, default when the laptop is online) | `Phone` (B) | `None`; `upstreamBand` (`2.4GHz`|`5GHz`|`6GHz`)
+  and `upstreamChannel` when the upstream is Wi-Fi; `setupDone` false ⇒ offer the one-time setup (UAC).
+- Display → server `host{cmd:"network", op, …}` ops (dispatch in GameHost): `status`, `startHotspot`, `stopHotspot`,
+  `setup`, `useAdapter{adapter, playerId?}`, `requestUplink{playerId}` (B), and for alternative A:
+  - `useLaptop` — share the laptop's own connection (leaves a phone's hotspot, returns the Wi-Fi to its previous
+    network; rolls back on failure).
+  - `wifiScan` — scan nearby Wi-Fi; result arrives as `event{name:"wifiNetworks", data:{networks: WifiNetwork[]}}`
+    with `ssid`, `signalPercent`, `band`, `channel`, `secured`, `auth` (`open`|`wpa2`|`wpa3`|`wpa2/wpa3`|`owe`|
+    `enterprise`|`other`), `joinable`, `saved`, `connected`, `needsSignIn` (null = unknown).
+  - `wifiJoin{ssid, password?}` — join it with the laptop (the user's saved profile if any, else a temporary one).
+    Failure ⇒ previous network restored, `event networkError` and `problem = net.problem.wifiJoinFailed` (or
+    `net.err.*` for bad input, `net.problem.dfsChannel` when the hotspot cannot run on that network).
 - Phone `uplink{ssid,password}` → `INetworkControl.UsePhoneUplinkAsync`. Validation: SSID 1–32 UTF-8 bytes, password
   8–63 printable ASCII or 64 hex digits. The provider phone must then leave the game Wi-Fi and stay on mobile data
   (relay path), otherwise it shares the laptop's internet back to the laptop (no internet).

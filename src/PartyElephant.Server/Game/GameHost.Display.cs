@@ -278,6 +278,28 @@ public sealed partial class GameHost
                 _ = RunNetwork(op, () => Network.UseAdapterUplinkAsync(adapter, provider));
                 break;
             }
+            // --- network module (PLAN §6 alternative A), additive ---
+            case "useLaptop":
+                Session.SetProvider(null);
+                _ = RunNetwork(op, () => Network.UseLaptopConnectionAsync());
+                break;
+            case "wifiScan":
+                _ = RunNetwork(op, async () =>
+                {
+                    var networks = await Network.ScanWifiAsync();
+                    Post(() => BroadcastDisplays(new { t = "event", name = "wifiNetworks", data = new { networks } }));
+                });
+                break;
+            case "wifiJoin":
+            {
+                var ssid = Str(m, "ssid");
+                if (string.IsNullOrEmpty(ssid)) { reply(false, null, "missing ssid"); return; }
+                var password = Str(m, "password");
+                Session.SetProvider(null);
+                _ = RunNetwork(op, () => Network.JoinWifiAsync(ssid, password));
+                break;
+            }
+            // --- end network module ---
             case "requestUplink":
             {
                 // Ask the chosen phone to turn on its hotspot and send `uplink{ssid,password}`.

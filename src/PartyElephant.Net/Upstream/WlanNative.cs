@@ -45,6 +45,19 @@ internal static class WlanNative
     public static extern uint WlanQueryInterface(IntPtr hClientHandle, ref Guid pInterfaceGuid, int opCode, IntPtr pReserved,
         out uint pdwDataSize, out IntPtr ppData, out int pWlanOpcodeValueType);
 
+    public const int WLAN_AVAILABLE_NETWORK_SIZE = 628;
+    public const int WLAN_BSS_ENTRY_SIZE = 360;
+    public const uint AvailableNetworkConnected = 1;   // WLAN_AVAILABLE_NETWORK_CONNECTED
+    public const uint AvailableNetworkHasProfile = 2;  // WLAN_AVAILABLE_NETWORK_HAS_PROFILE
+
+    [DllImport("wlanapi.dll")]
+    public static extern uint WlanGetAvailableNetworkList(IntPtr hClientHandle, ref Guid pInterfaceGuid, uint dwFlags,
+        IntPtr pReserved, out IntPtr ppAvailableNetworkList);
+
+    [DllImport("wlanapi.dll")]
+    public static extern uint WlanGetNetworkBssList(IntPtr hClientHandle, ref Guid pInterfaceGuid, IntPtr pDot11Ssid,
+        int dot11BssType, bool bSecurityEnabled, IntPtr pReserved, out IntPtr ppWlanBssList);
+
     [DllImport("wlanapi.dll", CharSet = CharSet.Unicode)]
     public static extern uint WlanReasonCodeToString(uint dwReasonCode, int dwBufferSize, [Out] char[] pStringBuffer, IntPtr pReserved);
 
