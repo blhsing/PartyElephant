@@ -76,6 +76,8 @@ public partial class HostMenuScreen : PeScreen
         var sep = new ColorRect { Color = new Color(Pal.Caramel, 0.35f), CustomMinimumSize = new Vector2(4, 0), MouseFilter = MouseFilterEnum.Ignore };
         root.AddChild(sep);
         _content = new MarginContainer().Expand(true, true);
+        // a new window size can change the player grid columns
+        Resized += () => { if (_tab == Tab.Game && Session is { } rs) BuildGame(rs); };
         root.AddChild(_content);
         Kit.Pop(_panel, 0, 0.9f);
         Relabel();
@@ -162,7 +164,7 @@ public partial class HostMenuScreen : PeScreen
 
     private void BuildGame(SessionView s)
     {
-        string sig = $"{s.Phase}|{s.Paused}|{s.ResumeIn is > 0}|{s.WhiteElephant?.RetakeGiftId}|{I18n.Language}|" +
+        string sig = $"{(int)GetViewportRect().Size.X}|{s.Phase}|{s.Paused}|{s.ResumeIn is > 0}|{s.WhiteElephant?.RetakeGiftId}|{I18n.Language}|" +
                      string.Join(',', s.Players.Select(p => $"{p.Id}{p.Left}{p.Connected}{p.Name}{p.Points}{p.BotSkill}{p.BotSkillOverride}")) + s.Demo + s.Settings.BotSkill;
         if (sig == _gameSig) return;
         _gameSig = sig;
@@ -216,7 +218,12 @@ public partial class HostMenuScreen : PeScreen
         head.AddChild(note);
         v.AddChild(head);
 
-        var grid = new GridContainer { Columns = 3 };
+        // columns from the width the panel really has (any window size / aspect): 3 on wide screens, else 2; each
+        // cell stretches, names clip with an ellipsis, so nothing runs past the panel
+        float avail = GetViewportRect().Size.X - 2 * 70 - 2 * 34 - 330 - 2 * 30 - 4 - 24;
+        int cols = avail >= 1650 ? 3 : 2;
+        var grid = new GridContainer { Columns = cols };
+        grid.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         grid.AddThemeConstantOverride("h_separation", 22);
         grid.AddThemeConstantOverride("v_separation", 10);
         var slots = Players.Slots(s);
@@ -226,15 +233,17 @@ public partial class HostMenuScreen : PeScreen
             string name = p.Name;
             var row = Kit.H(8);
             row.Expand();
-            row.AddChild(Widgets.PlayerChip(p, slots.GetValueOrDefault(p.Id), 26, true, p.IsBot ? 120 : 190));
+            var chip = Widgets.PlayerChip(p, slots.GetValueOrDefault(p.Id), 26, true, 0, stretch: true);
+            chip.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            row.AddChild(chip);
             if (!p.Left && !p.Connected && !p.IsBot) row.AddChild(new Bubble("wifiOff", Pal.Tangerine, 40));
             if (p.IsBot && !p.Left)
             {
-                var skill = new CandyButton(BotUi.SkillName(p.BotSkill ?? s.Settings.BotSkill), p.BotSkillOverride is null ? Candy.Neutral : Candy.Gold, 20, "star", () => BotUi.PickSkill(this, id));
+                var skill = new CandyButton(BotUi.SkillName(p.BotSkill ?? s.Settings.BotSkill), p.BotSkillOverride is null ? Candy.Neutral : Candy.Gold, 18, null, () => BotUi.PickSkill(this, id));
+                skill.SizeFlagsVertical = SizeFlags.ShrinkCenter;
                 skill.TooltipText = T("bots.skillHint");
                 row.AddChild(skill);
             }
-            row.AddChild(Kit.Spacer(0, 0, true));
             if (s.Phase != Phase.Lobby) row.AddChild(Kit.Text(p.Points.ToString(), 28, Pal.InkSoft, true));
             if (!p.Left)
             {

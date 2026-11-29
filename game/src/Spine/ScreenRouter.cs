@@ -146,6 +146,32 @@ public partial class ScreenRouter : Node
     }
 
     /// <summary>The live screen instance for a key, if shown (phase, overlay or always-on).</summary>
+    private readonly List<CanvasItem> _captureHidden = new();
+
+    /// <summary>
+    /// Screen capture (<see cref="Screenshot"/>): hides what is not "the game" for one picture — the host menu, the
+    /// pause screen while the host menu holds the pause, and the system layer (toasts) — and restores it after.
+    /// </summary>
+    public void SetCaptureMode(bool on)
+    {
+        if (on)
+        {
+            _captureHidden.Clear();
+            void Hide(CanvasItem? n) { if (n is not null && IsInstanceValid(n) && n.Visible) { n.Visible = false; _captureHidden.Add(n); } }
+            if (HostMenuOpen)
+            {
+                Hide(Find(ScreenKeys.HostMenu));
+                if (_pausedByMenu) Hide(Find(ScreenKeys.Pause));
+            }
+            foreach (var c in _systemLayer.GetChildren()) Hide(c as CanvasItem);
+        }
+        else
+        {
+            foreach (var n in _captureHidden) if (IsInstanceValid(n)) n.Visible = true;
+            _captureHidden.Clear();
+        }
+    }
+
     public Control? Find(string key)
     {
         if (_phase?.key == key) return _phase.Value.node;

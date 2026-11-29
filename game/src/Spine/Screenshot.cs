@@ -25,6 +25,8 @@ public partial class Screenshot : Node
     private ColorRect _flash = null!;
     private readonly ConcurrentQueue<(string path, bool ok, string err)> _saved = new();
     private readonly List<Task> _tasks = new();
+    private bool _capturing;
+    private int _copyIndex;
 
     public override void _EnterTree()
     {
@@ -61,12 +63,41 @@ public partial class Screenshot : Node
     }
 
     /// <summary>Copies the current frame to the clipboard. <paramref name="prtsc"/>: written 350 ms later so it wins over Windows' own copy.</summary>
-    public void CopyToClipboard(bool prtsc)
+    /// <remarks>
+    /// The picture is the game itself: the host menu (and the pause screen it holds), toasts and the flash are hidden
+    /// for the captured frame (<see cref="ScreenRouter.SetCaptureMode"/>), then restored before the flash, the shutter
+    /// sound and the "copied" toast. Test hook <c>--copy-save=DIR</c> also saves each copied picture as PNG.
+    /// </remarks>
+    public async void CopyToClipboard(bool prtsc)
     {
+        if (_capturing) return;
+        _capturing = true;
         bool ok = false;
+        Image? img = null;
+        var router = ScreenRouter.Instance;
         try
         {
-            var img = GetViewport().GetTexture()?.GetImage();
+            router?.SetCaptureMode(true);
+            _flash.Visible = false;
+            // two drawn frames: the first may still have been drawn with the overlays
+            for (int i = 0; i < 2; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            img = GetViewport().GetTexture()?.GetImage();
+        }
+        catch (Exception e) { Log.Error("shot", "capture failed", e); }
+        finally
+        {
+            router?.SetCaptureMode(false);
+            _capturing = false;
+        }
+        try
+        {
+            if (img is not null && Args.Value("copy-save") is { } dir)
+            {
+                Directory.CreateDirectory(dir);
+                var copy = (Image)img.Duplicate();
+                string path = Path.Combine(dir, $"copy_{++_copyIndex}_{(prtsc ? "prtsc" : "button")}.png");
+                _tasks.Add(Task.Run(() => { var err = copy.SavePng(path); _saved.Enqueue((path, err == Error.Ok, err.ToString())); }));
+            }
             IntPtr owner = (IntPtr)DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.WindowHandle);
             ok = img is not null && !img.IsEmpty() && ScreenClipboard.CopyLater(img, owner, prtsc ? 350 : 0);
             if (!ok) Log.Warn("shot", "no frame for the clipboard");

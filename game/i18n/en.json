@@ -118,7 +118,7 @@
   "toast": {
     "joined": "{name} joined!", "joinedLate": "{name} joined and plays from the next round", "left": "{name} left the game", "kicked": "{name} was kicked",
     "returned": "{name} is back!", "timeUp": "Time is up!", "restored": "Game loaded", "networkError": "Network problem: {error}",
-    "settingsChanged": "Settings changed: {list}", "adjusted": "Some settings were adjusted to fit the game in progress", "copied": "Screen copied to the clipboard",
+    "settingsChanged": "Settings changed: {list}", "adjusted": "Some settings were adjusted to fit the game in progress", "copied": "Screen copied to the clipboard", "screenshotCopied": "Screen copied to the clipboard", "screenshotFailed": "Could not copy the screen",
     "setting": {
       "minigames": "minigames", "rounds": "rounds", "timeLimitMinutes": "time limit", "timeLimitMode": "time-up rule", "whiteElephant": "white elephant",
       "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "musicOn": "music",

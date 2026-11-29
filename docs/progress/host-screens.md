@@ -222,3 +222,19 @@ See the bottom of this file (updated after each run).
   view); their numbers are in the `--podium-feet` log.
 - Also: the podium's button says "Finish" instead of "Start the gift exchange" when the white elephant will be
   skipped (fewer than two humans, e.g. demos).
+
+### Host menu fit + clean screen copies (lead, user report at 3840×2160 / 125 %)
+
+- Game tab: the player grid takes its columns from the width the panel has (3 when ≥ 1650 design px, else 2;
+  the canvas is never narrower than 1920 design px with `aspect = expand`), every cell stretches and the name
+  shrinks then ellipsizes (`Widgets.PlayerChip(…, stretch: true)`), the skill pill is compact, rows scroll; it
+  rebuilds when the window is resized. Seen windowed at 1920×1080, 1600×900, 1280×720, 2400×1080, 1440×1080 with
+  8 and 36 players (`C:\tmp\pe_hs2\menu\m{8,36}_<size>.png`), in a paused demo with "Stop the demo"
+  (`C:\tmp\pe_hs2\copy2\menu_17.5s.png`).
+- Screen copy (spine edits, allowed): `ScreenRouter.SetCaptureMode(bool)` hides the host menu (and the pause screen
+  it holds) and the system layer (toasts) for the captured frame; `Screenshot.CopyToClipboard` waits two drawn
+  frames, grabs, restores, then flash + sound + one "copied" toast (the announcer's duplicate toast is gone).
+  Test hook `--copy-save=DIR`. Verified: menu button (`C:\tmp\pe_hs2\copy\copy_1_button.png`), PrtSc with the menu
+  open and a toast showing (`copy_2_prtsc.png`, and the clipboard read back after exit =
+  `clipboard_readback.png`, identical), PrtSc in a paused game with the menu open (`copy2\copy_1_prtsc.png`).
+  The DEMO ribbon (system layer) is also left out of copies.

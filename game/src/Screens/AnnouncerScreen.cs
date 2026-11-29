@@ -35,7 +35,6 @@ public partial class AnnouncerScreen : PeScreen
         _list.GrowHorizontal = GrowDirection.Begin;
         AddChild(_list);
         Notify.Posted += Show;
-        Screenshot.Taken += OnShot;
         ScreenRouter.Instance.PhaseScreenChanged += OnPhase;
         ScreenRouter.Instance.HostMenuChanged += OnHostMenu;
     }
@@ -43,13 +42,12 @@ public partial class AnnouncerScreen : PeScreen
     public override void OnExit()
     {
         Notify.Posted -= Show;
-        Screenshot.Taken -= OnShot;
         if (ScreenRouter.Instance is { } r) { r.PhaseScreenChanged -= OnPhase; r.HostMenuChanged -= OnHostMenu; }
     }
 
     private readonly HashSet<string> _photoProblems = new();
 
-    private void OnShot(bool prtsc) => Show(T("toast.copied"), NotifyKind.Success);
+    // the "copied" toast comes from Screenshot once the picture is on the clipboard (one toast, after the capture)
 
     public override void OnGameEvent(string name, JsonElement data)
     {

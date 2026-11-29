@@ -118,7 +118,7 @@
   "toast": {
     "joined": "{name} 加入了！", "joinedLate": "{name} 加入了，下一回合上場", "left": "{name} 離開了遊戲", "kicked": "{name} 被踢出遊戲",
     "returned": "{name} 回來了！", "timeUp": "時間到！", "restored": "已讀取遊戲", "networkError": "網路問題：{error}",
-    "settingsChanged": "設定已變更：{list}", "adjusted": "部分設定已依目前進度調整", "copied": "畫面已複製到剪貼簿",
+    "settingsChanged": "設定已變更：{list}", "adjusted": "部分設定已依目前進度調整", "copied": "畫面已複製到剪貼簿", "screenshotCopied": "畫面已複製到剪貼簿", "screenshotFailed": "無法複製畫面",
     "setting": {
       "minigames": "小遊戲", "rounds": "回合數", "timeLimitMinutes": "時間限制", "timeLimitMode": "時間到的處理", "whiteElephant": "交換禮物",
       "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "totalPlayers": "總人數", "botSkill": "機器人強度", "language": "語言", "musicOn": "音樂",

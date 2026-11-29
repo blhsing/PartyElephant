@@ -45,7 +45,8 @@ public static class Widgets
     }
 
     /// <summary>Compact horizontal player tag: slot marker, portrait, name (gift-tag look).</summary>
-    public static PanelBox PlayerChip(PlayerView p, int slot, int fontSize = 30, bool marker = true, float maxNameWidth = 0)
+    /// <param name="stretch">The chip fills the width it is given and the name takes the rest (shrinks, then ellipsis).</param>
+    public static PanelBox PlayerChip(PlayerView p, int slot, int fontSize = 30, bool marker = true, float maxNameWidth = 0, bool stretch = false)
     {
         float h = fontSize * 1.5f;
         var chip = new PanelBox().Fill(Pal.Snow, Pal.Cream).Radius(h * 0.45f).Border(4, p.Left ? Pal.InkSoft : Pal.Slot(slot).Darker(0.35f)).Ring(0).Shadow(6, 4, 0.25f);
@@ -54,7 +55,8 @@ public static class Widgets
         if (marker) row.AddChild(new SlotMarker(slot, h));
         row.AddChild(Picture(Kit.Portrait(p.AvatarId), h, 0.2f, p.Left));
         // names shrink to fit maxNameWidth (FitLabel, down to 60 %) instead of being cut off
-        Label name = maxNameWidth > 0 ? Kit.Name(p.Name, fontSize, p.Left ? Pal.InkSoft : Pal.Ink, maxNameWidth)
+        Label name = stretch ? Kit.Name(p.Name, fontSize, p.Left ? Pal.InkSoft : Pal.Ink).Expand()
+            : maxNameWidth > 0 ? Kit.Name(p.Name, fontSize, p.Left ? Pal.InkSoft : Pal.Ink, maxNameWidth)
             : Kit.Text(p.Name, fontSize, p.Left ? Pal.InkSoft : Pal.Ink, true);
         row.AddChild(name);
         if (p.IsBot) row.AddChild(BotBadge(p, h * 0.82f));
