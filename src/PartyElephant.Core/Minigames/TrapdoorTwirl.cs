@@ -43,7 +43,7 @@ public sealed class TrapdoorTwirl : SimBase
     public const float DropSeconds = 1.5f, RestSeconds = 1.5f;
     // roulette spin: fast from the wave start; at the (random) countdown start it may coast a little longer, then
     // brakes at a constant rate to rest exactly at 0
-    public const float SpinStart = 3.0f, SpinPerWave = 0.45f;  // rad/s at the start of go 1..6: 3.0, 3.45, ... 5.25
+    public const float SpinStart = 5.0f, SpinPerWave = 0.8f;   // rad/s at the start of go 1..6: 5.0, 5.8, ... 9.0
     public const float CoastPerWave = 0.08f, CoastMax = 0.5f;  // fraction of the countdown spent coasting before braking
     public const float ReactSeconds = 1.0f;     // fairness: time a player may take to read the stop
     public const float EscapeSlack = 1.15f;     // fairness: path length / MoveSpeed safety factor (+ 0.15 s response)
@@ -422,6 +422,7 @@ public sealed class TrapdoorTwirl : SimBase
             float est = seen ? _angle + MathF.Sign(av) * av * av / (2 * MathF.Abs(aa))
                              : _angle + av * remaining / 2;
             float sigma = (0.3f + (1 - skill) * 1.2f) * (0.6f + 0.4f * remaining / CountdownSeconds) * (seen ? 1f : 1.6f);
+            sigma *= 0.7f + 0.06f * MathF.Abs(_spin);      // a faster wheel is harder to read
             if (level == BotSkill.Expert) sigma *= 1.1f;   // sharp reads, but still fallible
             predicted = est + _botErr[i] * sigma;
             _botPred[i] = predicted; _botPredSet[i] = true;

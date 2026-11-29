@@ -26,7 +26,7 @@ section "Minigame frames" in `docs/PROTOCOL.md`.
   (12 % of waves), glide doesn't notice a swarm (8 %). Expert: tighter aim/timing (glide re-plans 20×/s with full
   prediction, trapdoor commits late, bumper tactician with counter-dash).
 - **Trapdoor roulette + six goes**: goes 1–2 one quarter, 3–4 two opposite quarters, 5–6 three quarters (one safe
-  quarter). Each go spins faster (3.0 → 5.25 rad/s). During the countdown the wheel coasts briefly (longer in later
+  quarter). Each go spins faster (5.0 → 9.0 rad/s). During the countdown the wheel coasts briefly (longer in later
   goes), then brakes at a constant rate and stops exactly at 0. Frames carry `av` and `aa`. The brake is never
   shorter than 1 s reaction + the worst walk to safety (`WorstEscape`, pillar-aware), so it is fair at every arena
   size. Bots read the stop from v²/2a once they notice the braking (skill-based delay and error). The round ends
@@ -36,7 +36,7 @@ section "Minigame frames" in `docs/PROTOCOL.md`.
 
 ## Measured (bots)
 - Mixed-skill 8-bot games, average place Easy / Normal / Hard / Expert (16 seeds): sizzle 6.9/2.4/2.0/1.7,
-  glide 7.3/4.8/3.1/2.7, trapdoor 6.3/4.1/2.8/1.1 (six goes), bumper 6.6/4.3/3.8/3.3. Expert is sole winner in about half
+  glide 7.3/4.8/3.1/2.7, trapdoor 6.2/4.5/2.8/1.3 (six goes), bumper 6.6/4.3/3.8/3.3. Expert is sole winner in about half
   of all mixed games.
 - Lengths: sizzle 12–14 s; glide 60–135 s; trapdoor 20–68 s (six goes); bumper 45–100 s.
 - Largest frames at 36: sizzle 5.4 KB, glide ≈ 5.7 KB (long run), bumper 3.5 KB, trapdoor 2.4 KB.
@@ -45,4 +45,4 @@ section "Minigame frames" in `docs/PROTOCOL.md`.
 - No playtesting with real phones; all tuning constants (public consts at the top of each class) are first guesses.
 - Glider-to-glider bumps are soft position pushes only (no lives lost).
 - Sizzle ends at the first finisher; others rank by faces cooked (ties share).
-- Trapdoor with many bots: 12–16 of 36 survive all six goes and tie for first (by design; tune spin/goes if too many).
+- Trapdoor with 36 bots: 5–15 survive all six goes and tie for first (rounds ≈ 64–68 s); bots read a faster wheel less accurately.

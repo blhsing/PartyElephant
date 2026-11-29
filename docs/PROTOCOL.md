@@ -445,7 +445,7 @@ any game `spectate` for an unknown player id.
 - `ph`: `sweep` (wheel spinning fast at constant speed, no countdown yet; lasts a random 2–5 s), `count`
   (countdown running, `cd` = seconds left 5..0), `drop` (stopped, trapdoors open, 1.5 s), `rest` (1.5 s).
 - **Roulette spin.** `av` is the angular velocity this frame (rad/s, + counter-clockwise, 0 once stopped) and `aa`
-  the angular acceleration. Each go starts faster (|av| = 3.0, 3.45, … 5.25 rad/s for goes 1–6). During `count`
+  the angular acceleration. Each go starts faster (|av| = 5.0, 5.8, … 9.0 rad/s for goes 1–6). During `count`
   the wheel may coast at full speed for a moment (later goes coast longer), then brakes at a constant rate
   (`aa` ≠ 0, opposite to `av`) and comes to rest **exactly** at `cd` = 0. While braking, the resting angle is
   `a + sign(av)·av²/(2|aa|)`, so the renderer can show it or extrapolate: `a(t+dt) = a + av·dt + ½·aa·dt²`.
