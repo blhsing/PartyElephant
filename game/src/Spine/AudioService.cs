@@ -216,6 +216,39 @@ public partial class AudioService : Node
         AudioServer.SetBusVolumeDb(i, Mathf.LinearToDb((float)Math.Clamp(volume, 0.001, 1)));
     }
 
+    private bool _suspended;
+
+    /// <summary>
+    /// Window focus lost (Alt-Tab, Win key, minimize): pause the music where it is and silence sound effects;
+    /// focus back: resume from the same spot. Independent of the settings' music/SFX switches.
+    /// </summary>
+    public void SetSuspended(bool suspended)
+    {
+        if (_suspended == suspended) return;
+        _suspended = suspended;
+        foreach (var p in new[] { _musicA, _musicB }) if (p is not null) p.StreamPaused = suspended;
+        foreach (var p in _pool) p.StreamPaused = suspended;
+        // also route both buses into a muted bus, so sounds started while unfocused (e.g. 3D minigame players) stay
+        // silent too — without touching the user's own Music/SFX mute and volume settings
+        EnsureSilence();
+        foreach (var name in new[] { MusicBus, SfxBus })
+        {
+            int i = AudioServer.GetBusIndex(name);
+            if (i >= 0) AudioServer.SetBusSend(i, suspended ? "Silence" : "Master");
+        }
+        Log.Info("audio", suspended ? "suspended (window unfocused)" : "resumed");
+    }
+
+    /// <summary>A muted bus that suspended buses send to, so the user's own bus mute/volume settings stay untouched.</summary>
+    private static void EnsureSilence()
+    {
+        if (AudioServer.GetBusIndex("Silence") >= 0) return;
+        AudioServer.AddBus();
+        int i = AudioServer.BusCount - 1;
+        AudioServer.SetBusName(i, "Silence");
+        AudioServer.SetBusMute(i, true);
+    }
+
     // ---- static shortcuts ----
     public static void Sfx(string id, float volumeDb = 0, float pitch = 1) => Instance?.PlaySfx(id, volumeDb, pitch);
     public static void Music(string id, float fadeSeconds = 0.6f) => Instance?.PlayMusic(id, fadeSeconds);

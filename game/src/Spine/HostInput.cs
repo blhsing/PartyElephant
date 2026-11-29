@@ -64,6 +64,7 @@ public partial class HostInput : Node
         if (_focused == focused) return;
         _focused = focused;
         Log.Info("input", $"host window {(focused ? "focused" : "unfocused")} ({source})");
+        AudioService.Instance?.SetSuspended(!focused);   // Alt-Tab pauses the music (and silences effects) too
         GameClient.Instance?.SetHostFocused(focused);
     }
 }
