@@ -1,0 +1,164 @@
+{
+  "common": {
+    "cancel": "Cancel", "ok": "OK", "back": "Back", "next": "Next", "failed": "That did not work", "close": "Close",
+    "minutes": "{n} min", "seconds": "{n} s", "off": "Off", "players": "{n} players", "rounds": "{n} rounds",
+    "points": "{n} pts", "pts": "pts"
+  },
+  "phase": {
+    "lobby": "Lobby", "practice": "Practice", "countdown": "Countdown", "playing": "Playing", "roundResults": "Round results",
+    "podium": "Podium", "whiteElephant": "White elephant", "finished": "Game over"
+  },
+  "lobby": {
+    "join": { "title": "Join the game", "wifi": "Join this Wi-Fi", "password": "Wi-Fi password", "roomCode": "Room code", "address": "No page popped up? Open this in your phone's browser:" },
+    "waiting": "Waiting for players…", "waitingHint": "Grab your phone and join the Wi-Fi on the left!",
+    "start": "Start game", "players": "Players {n} / {max}", "rounds": "Rounds: {n}", "whiteElephant": "Gift exchange",
+    "cannotStart": "At least one player is needed to start"
+  },
+  "menu": {
+    "title": "Host menu", "game": "Game", "settings": "Settings", "saves": "Save / load", "history": "History", "network": "Network",
+    "close": "Back to game", "quit": "Quit game", "quitConfirm": "Close Party Elephant? The game in progress is saved automatically.",
+    "pause": "Pause", "newGame": "New game", "newGameConfirm": "Abandon the current game and go back to the lobby for a new one? (Players stay.)",
+    "copyScreen": "Copy screen", "players": "Players ({n})", "kickHint": "Players can be kicked only while paused", "kickHintPaused": "Paused: players can be kicked"
+  },
+  "hud": {
+    "round": "Round {n} / {total}", "lastRound": "Final round!", "timeLeft": "Time left", "out": "{name} is out!",
+    "practice": "Practice"
+  },
+  "settings": {
+    "game": "Game", "minigames": "Minigames", "rounds": "Rounds", "roundsPlayed": "{n} played",
+    "timeLimit": "Time limit", "whenTimeUp": "When time is up", "limitAbort": "Abort the game", "limitFinish": "Let it finish",
+    "whiteElephant": "White elephant", "weOn": "Gift exchange after the game", "stealLimit": "Steal limit", "stealScope": "Limit counts",
+    "perOwner": "Per player", "perGift": "Per gift", "jumpIn": "Jump-in countdown",
+    "display": "Language & display", "language": "Language", "fullscreen": "Full screen",
+    "music": "Music", "sfx": "Sound",
+    "hotspot": "Wi-Fi hotspot", "hotspotName": "Hotspot name", "hotspotPassword": "Hotspot password", "applyHotspot": "Apply & restart hotspot",
+    "hotspotRestartNote": "The hotspot restarts when applied.", "hotspotConfirmTitle": "Restart the hotspot?",
+    "hotspotConfirm": "{n} phone(s) are connected. After changing the hotspot name or password every phone has to rejoin. Continue?",
+    "hotspotFailed": "Could not change the hotspot settings", "hotspotApplied": "Hotspot settings applied, restarting",
+    "reset": "Reset to defaults", "resetConfirm": "Reset every setting to its default? (Hotspot name, password and room code are kept.)"
+  },
+  "mg": {
+    "sizzle": {
+      "name": "Sizzle Cube", "goal": "Be the first to cook all six faces of your steak cube!",
+      "rules": "Hold your phone like a frying pan. The face resting on the pan cooks; when the sizzle stops and your phone buzzes, flick up to flip the cube. Flick too hard and it flies out of the pan — then you start over!",
+      "controls": "Hold the phone flat → flick up to flip"
+    },
+    "glide": {
+      "name": "Glide Academy", "goal": "Dodge everything — the last glider flying wins!",
+      "rules": "Everyone glides down the tunnel together. Tilt your phone to steer through the gaps between obstacles. Three hits and you are out. It keeps getting faster and narrower until one glider is left!",
+      "controls": "Tilt the phone left/right and forward/back to steer"
+    },
+    "trapdoor": {
+      "name": "Trapdoor Twirl", "goal": "Don't stand on the danger zone when the countdown ends!",
+      "rules": "A red danger zone sweeps around the stage and the countdown starts when you least expect it. Whoever stands on the zone at zero drops through! Every wave spins faster and covers more floor.",
+      "controls": "Move with the on-screen stick"
+    },
+    "bumper": {
+      "name": "Bumper Bash", "goal": "Knock everyone off and be the last one standing!",
+      "rules": "Everyone rolls around in a bumper ball. Bump the others off the platform and stay on it yourself! The platform keeps shrinking; press Dash for a mighty shove.",
+      "controls": "Stick to move + button to dash"
+    }
+  },
+  "practice": {
+    "title": "Practice time", "ready": "Ready {n} / {total}", "allReady": "Everyone is ready!", "forceStart": "Start now",
+    "howToPlay": "How to play", "controls": "Controls", "hint": "Try it on your phone, then tap Ready!", "waitingFor": "Still waiting for:"
+  },
+  "countdown": { "go": "GO!", "getReady": "Get ready…" },
+  "pause": {
+    "title": "Paused", "resume": "Resume", "menu": "Host menu", "kick": "Kick", "kickConfirm": "Kick {name} out of the game?",
+    "resumingIn": "Get ready…", "waitingFor": "Waiting for these players",
+    "reason": {
+      "phoneDisconnected": "{name}'s phone lost its connection", "phoneHidden": "{name} left the game page",
+      "hostUnfocused": "The game window is not in front", "manual": "The host paused the game"
+    },
+    "short": { "phoneDisconnected": "lost the connection", "phoneHidden": "left the game page" },
+    "hint": "The game continues when the phones are back, or when the host presses Resume."
+  },
+  "results": {
+    "title": "Round results", "ranking": "Ranking", "next": "Continue", "final": "Final ranking", "notPlayed": "sat out"
+  },
+  "podium": {
+    "title": "And the winners are…", "winner": "Winner", "toGifts": "Start the gift exchange", "finish": "Finish", "congrats": "Congratulations!"
+  },
+  "we": {
+    "title": "White elephant", "turnOf": "{name}'s turn", "choose": "Unwrap a new gift, or steal one?", "mustSteal": "No gifts left to unwrap — steal one!",
+    "awaitingPhoto": "{name} is unwrapping! Take a photo of the gift with any phone",
+    "waitingPhotoShort": "Waiting for a photo…", "jumpWindow": "Next up: {name}", "jumpHint": "Higher-ranked players can tap \"I'll go next!\" to jump in",
+    "jumped": "{name} jumped in!", "stole": "{name} stole {from}'s gift!", "unwrapped": "{name} unwrapped gift #{n}!",
+    "locked": "Locked", "wrappedLeft": "Still wrapped: {n}", "limitOwner": "A player can be robbed {n} times", "limitGift": "A gift can be stolen {n} times",
+    "limitNone": "Gifts lock as soon as they are unwrapped", "queue": "Up next", "skipTurn": "Skip this turn", "skipCountdown": "Skip countdown", "cancelUnwrap": "Cancel unwrap",
+    "cancelRetake": "Cancel retake", "retake": "Retake", "retakeWaiting": "Retaking gift #{n}: the next photo replaces it",
+    "robbed": "Robbed!", "notYet": "Waiting", "done": "Exchange complete!", "stolenTimes": "stolen {n}×", "gift": "Gift #{n}",
+    "owner": "Owner", "retakeHint": "Hover a gift to enlarge it; the camera button retakes its photo"
+  },
+  "finished": {
+    "title": "Thanks for playing!", "subtitle": "Merry Christmas", "ranking": "Final ranking", "gifts": "Who got what", "newGame": "Play again", "history": "History",
+    "timeLimit": "Time is up — game over"
+  },
+  "saves": {
+    "namePlaceholder": "Save name (optional)", "save": "Save", "saved": "Saved: {name}", "none": "No saves yet",
+    "load": "Load", "loadConfirm": "Load \"{name}\"? It replaces the current game.", "delete": "Delete", "deleteConfirm": "Delete the save \"{name}\"?",
+    "autosaveNote": "The game is saved automatically; here you can keep named saves as well."
+  },
+  "history": {
+    "none": "No finished games yet", "open": "View", "total": "Total", "gifts": "Who got what", "timeLimit": "Ended by the time limit"
+  },
+  "toast": {
+    "joined": "{name} joined!", "joinedLate": "{name} joined and plays from the next round", "left": "{name} left the game", "kicked": "{name} was kicked",
+    "returned": "{name} is back!", "timeUp": "Time is up!", "restored": "Game loaded", "networkError": "Network problem: {error}",
+    "settingsChanged": "Settings changed: {list}", "adjusted": "Some settings were adjusted to fit the game in progress", "copied": "Screen copied to the clipboard",
+    "setting": {
+      "minigames": "minigames", "rounds": "rounds", "timeLimitMinutes": "time limit", "timeLimitMode": "time-up rule", "whiteElephant": "white elephant",
+      "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "language": "language", "musicOn": "music",
+      "musicVolume": "music volume", "sfxOn": "sound", "sfxVolume": "sound volume", "hotspotName": "hotspot name", "hotspotPassword": "hotspot password",
+      "roomCode": "room code", "uplink": "internet source", "display": "display"
+    }
+  },
+  "connecting": { "starting": "Starting the game server", "connecting": "Connecting", "title": "Almost there" },
+  "serverError": {
+    "title": "The game server is not running", "hint": "Please try again. If it keeps failing, restart the computer or reinstall Party Elephant.", "retry": "Try again", "quit": "Quit",
+    "log": "Log: {path}"
+  },
+  "net": {
+    "disabled": "Networking is turned off (dev mode)", "online": "Online", "offline": "No internet", "offlineWarning": "The laptop is offline! Players cannot join", "devMode": "Dev mode",
+    "unknown": "Unknown", "status": "Status", "internet": "Internet", "source": "Internet source", "hotspot": "Game hotspot",
+    "hotspotOn": "{ssid} · {n} connected", "hotspotOff": "Off",
+    "startHotspot": "Start hotspot", "restartHotspot": "Restart", "stopHotspot": "Stop hotspot", "stopConfirm": "Stopping the hotspot disconnects every phone. Sure?",
+    "setup": "One-time setup", "setupTitle": "System setup", "setupDone": "Done", "setupMissing": "Not done (press One-time setup)",
+    "sources": "Internet sources", "auto": "Automatic", "use": "Use", "noSources": "No usable network adapter found", "noInternet": "connected, no internet", "disconnected": "not connected",
+    "providerPhone": "Use a player's phone", "providerHint": "The chosen phone turns on its own hotspot and keeps playing over mobile data.",
+    "noPhones": "No phones have joined yet", "isProvider": "Providing internet", "askPhone": "Ask this phone",
+    "askConfirm": "Ask {name}'s phone to provide the internet? The game pauses during the switch.",
+    "opFailed": "Network operation failed", "opSent": "Sent — one moment…",
+    "laptopTitle": "A. This laptop's connection", "phoneTitle": "B. A player's phone", "active": "In use",
+    "useLaptop": "Use the laptop's connection", "useLaptopConfirm": "Switch to the laptop's own connection? The phone that provides internet can turn its hotspot off and rejoin the game Wi-Fi. The game pauses during the switch.",
+    "chooseWifi": "Choose Wi-Fi network…", "adaptersMore": "Other adapters…", "adaptersTitle": "Network adapters", "band": "{b} GHz",
+    "notConnected": "The laptop is not connected to any network", "problemOther": "Network problem ({code})",
+    "warn": {
+      "band5": "This network is 5 GHz, so the game hotspot is 5 GHz too: phones without 5 GHz cannot join. A 2.4 GHz network is safer.",
+      "radar": "This 5 GHz channel is shared with weather radar: the game hotspot may not start. Use a 2.4 GHz network instead.",
+      "captive": "This Wi-Fi needs a sign-in in the laptop's browser before it gives internet.",
+      "channelChange": "Switching to a network on another channel restarts the hotspot; phones reconnect by themselves.",
+      "sharedSpeed": "All phones share this connection's speed."
+    },
+    "wifi": {
+      "title": "Choose a Wi-Fi network", "scanning": "Looking for Wi-Fi networks nearby…", "none": "No Wi-Fi networks found", "unavailable": "Cannot look for Wi-Fi networks right now",
+      "password": "Wi-Fi password", "join": "Connect", "joining": "Connecting to {ssid}…", "joined": "Connected to {ssid}", "connected": "Connected", "saved": "Saved",
+      "open": "Open network", "choose": "Choose", "rescan": "Search again", "failed": "Could not connect to this network — check the password and try again",
+      "band5Note": "5 GHz: some phones cannot join",
+      "hint": "Wi-Fi networks already saved on the laptop are kept. Switching to a network on another channel restarts the hotspot; phones reconnect by themselves."
+    },
+    "kind": { "none": "None", "phoneWifi": "Phone hotspot", "phoneUsb": "Phone USB tethering", "phoneBluetooth": "Phone Bluetooth tethering", "venueWifi": "Venue Wi-Fi", "ethernet": "Ethernet", "other": "Other" },
+    "err": {
+      "ssidEmpty": "The hotspot name cannot be empty", "ssidTooLong": "The hotspot name is too long (32 bytes at most)", "passwordLength": "The password must be 8 to 63 characters",
+      "passwordChars": "The password may only use letters, digits and common symbols", "passwordRequired": "This Wi-Fi needs a password", "wifiEnterprise": "Enterprise Wi-Fi with a user sign-in is not supported", "adapterNotFound": "That network adapter was not found", "adapterExcluded": "That network adapter cannot be used",
+      "unavailable": "Not available right now"
+    },
+    "problem": {
+      "hotspotFailed": "The hotspot could not start — is Wi-Fi turned on?", "noUpstream": "The laptop has no internet source to share", "noWifiAdapter": "No Wi-Fi adapter found",
+      "offline": "The laptop is offline: phones cannot load the game page", "phoneWifiFailed": "Could not join the phone's hotspot",
+      "portalPort": "Port 80 is used by another program: the join page will not pop up by itself", "probeEntriesLost": "System setup was lost — run One-time setup again",
+      "tetheringUnavailable": "This computer cannot share its internet connection", "band5": "The game hotspot is on 5 GHz: phones without 5 GHz cannot join", "radarChannel": "This 5 GHz radar channel keeps the hotspot from starting — use a 2.4 GHz network", "dfsChannel": "This 5 GHz radar channel keeps the hotspot from starting — use a 2.4 GHz network", "wifiJoinFailed": "Could not join this Wi-Fi network", "wifiWrongPassword": "The Wi-Fi password is wrong", "wifiNotFound": "This Wi-Fi network was not found", "needsSignIn": "This Wi-Fi needs a sign-in on the laptop first", "channelChanged": "The network channel changed: the hotspot is restarting", "noWifi": "The laptop's Wi-Fi is turned off", "upstream5GHz": "The laptop is on a 5 GHz network, so the game hotspot is 5 GHz too: phones without 5 GHz cannot join. Use a 2.4 GHz network if you can.", "upstream6GHz": "The laptop is on a 6 GHz network, so the game hotspot is 6 GHz too: most phones cannot join. Use a 2.4 GHz network.", "hotspotRestarted": "The hotspot restarted; phones reconnect by themselves", "upstreamCaptive": "The upstream Wi-Fi needs a sign-in first", "upstreamLost": "The internet source dropped"
+    }
+  }
+}

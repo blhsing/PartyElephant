@@ -1,0 +1,164 @@
+{
+  "common": {
+    "cancel": "取消", "ok": "確定", "back": "返回", "next": "下一步", "failed": "操作失敗", "close": "關閉",
+    "minutes": "{n} 分鐘", "seconds": "{n} 秒", "off": "關閉", "players": "{n} 位玩家", "rounds": "{n} 回合",
+    "points": "{n} 分", "pts": "分"
+  },
+  "phase": {
+    "lobby": "大廳", "practice": "練習", "countdown": "倒數", "playing": "遊戲中", "roundResults": "回合結果",
+    "podium": "頒獎台", "whiteElephant": "交換禮物", "finished": "遊戲結束"
+  },
+  "lobby": {
+    "join": { "title": "加入遊戲", "wifi": "連上這個 Wi-Fi", "password": "Wi-Fi 密碼", "roomCode": "房間代碼", "address": "沒有自動跳出頁面？用手機瀏覽器開啟：" },
+    "waiting": "等待玩家加入…", "waitingHint": "拿起手機，連上左邊的 Wi-Fi 就能加入！",
+    "start": "開始遊戲", "players": "玩家 {n} / {max}", "rounds": "{n} 回合", "whiteElephant": "交換禮物",
+    "cannotStart": "至少要有一位玩家才能開始"
+  },
+  "menu": {
+    "title": "主持人選單", "game": "遊戲", "settings": "設定", "saves": "存檔／讀檔", "history": "歷史紀錄", "network": "網路",
+    "close": "回到遊戲", "quit": "結束遊戲", "quitConfirm": "確定要關閉派對大象嗎？目前的進度會自動儲存。",
+    "pause": "暫停", "newGame": "新遊戲", "newGameConfirm": "確定要放棄目前的遊戲，回到大廳開新的一局嗎？（玩家會保留）",
+    "copyScreen": "複製畫面", "players": "玩家（{n}）", "kickHint": "暫停時才能踢出玩家", "kickHintPaused": "已暫停：可以踢出玩家"
+  },
+  "hud": {
+    "round": "第 {n} / {total} 回合", "lastRound": "最後一回合！", "timeLeft": "剩餘時間", "out": "{name} 出局！",
+    "practice": "練習中"
+  },
+  "settings": {
+    "game": "遊戲", "minigames": "小遊戲", "rounds": "回合數", "roundsPlayed": "已進行 {n} 回合",
+    "timeLimit": "時間限制", "whenTimeUp": "時間到時", "limitAbort": "中止目前遊戲", "limitFinish": "讓這回合玩完",
+    "whiteElephant": "交換禮物", "weOn": "遊戲後交換禮物", "stealLimit": "搶奪上限", "stealScope": "上限計算方式",
+    "perOwner": "每位玩家", "perGift": "每份禮物", "jumpIn": "插隊倒數",
+    "display": "語言與畫面", "language": "語言", "fullscreen": "全螢幕",
+    "music": "音樂", "sfx": "音效",
+    "hotspot": "Wi-Fi 熱點", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼", "applyHotspot": "套用並重啟熱點",
+    "hotspotRestartNote": "套用後熱點會重新啟動。", "hotspotConfirmTitle": "重新啟動熱點？",
+    "hotspotConfirm": "目前有 {n} 支手機連線中。變更熱點名稱或密碼後，每支手機都必須重新連線。要繼續嗎？",
+    "hotspotFailed": "無法變更熱點設定", "hotspotApplied": "熱點設定已套用，正在重新啟動",
+    "reset": "恢復預設值", "resetConfirm": "要把所有設定恢復成預設值嗎？（熱點名稱、密碼與房間代碼會保留）"
+  },
+  "mg": {
+    "sizzle": {
+      "name": "滋滋骰子牛", "goal": "最先把骰子牛的六個面都煎熟！",
+      "rules": "把手機當成平底鍋握好。貼著鍋面的那一面會慢慢煎熟，滋滋聲停下來、手機震動時，就往上甩把骰子牛翻面。甩太大力骰子牛會飛出鍋外，只能重新來過！",
+      "controls": "平握手機 → 向上輕甩翻面"
+    },
+    "glide": {
+      "name": "滑翔學園", "goal": "閃過障礙物，飛到最後的人獲勝！",
+      "rules": "所有滑翔翼一起飛過隧道。傾斜手機控制方向，從障礙物之間的空隙鑽過去。被撞到三次就出局。速度會越來越快、隧道越來越窄，撐到最後的人就是冠軍！",
+      "controls": "左右、前後傾斜手機來轉向"
+    },
+    "trapdoor": {
+      "name": "陷阱轉轉樂", "goal": "倒數結束時，千萬別站在危險區！",
+      "rules": "紅色的危險區會繞著舞台旋轉，倒數會在意想不到的時候開始。倒數歸零時還站在危險區上的人會掉下去！每一波都轉得更快、範圍更大。",
+      "controls": "用螢幕上的搖桿移動"
+    },
+    "bumper": {
+      "name": "碰碰大亂鬥", "goal": "把大家撞下平台，留到最後！",
+      "rules": "每個人都在碰碰球裡滾動。把對手撞出平台，自己別掉下去！平台會越縮越小，按衝刺鍵可以用力撞出去。",
+      "controls": "搖桿移動 ＋ 按鈕衝刺"
+    }
+  },
+  "practice": {
+    "title": "練習時間", "ready": "準備好了 {n} / {total}", "allReady": "全員準備完成！", "forceStart": "直接開始",
+    "howToPlay": "怎麼玩", "controls": "操作方式", "hint": "在手機上練習一下，準備好就按「準備」！", "waitingFor": "還在等："
+  },
+  "countdown": { "go": "開始！", "getReady": "預備…" },
+  "pause": {
+    "title": "暫停", "resume": "繼續遊戲", "menu": "主持人選單", "kick": "踢出", "kickConfirm": "確定要把 {name} 踢出遊戲嗎？",
+    "resumingIn": "準備繼續…", "waitingFor": "等待這些玩家回來",
+    "reason": {
+      "phoneDisconnected": "{name} 的手機斷線了", "phoneHidden": "{name} 離開了遊戲頁面",
+      "hostUnfocused": "遊戲視窗不在最前面", "manual": "主持人暫停了遊戲"
+    },
+    "short": { "phoneDisconnected": "手機斷線了", "phoneHidden": "離開了遊戲頁面" },
+    "hint": "手機重新連上後會自動繼續，或由主持人按「繼續遊戲」。"
+  },
+  "results": {
+    "title": "回合結果", "ranking": "目前排名", "next": "繼續", "final": "最終排名", "notPlayed": "未參加"
+  },
+  "podium": {
+    "title": "頒獎時間", "winner": "冠軍", "toGifts": "開始交換禮物", "finish": "結束遊戲", "congrats": "恭喜！"
+  },
+  "we": {
+    "title": "交換禮物", "turnOf": "輪到 {name}", "choose": "拆一份新禮物，還是搶別人的？", "mustSteal": "沒有新禮物了，搶一份吧！",
+    "awaitingPhoto": "{name} 拆禮物中！請用任何一支手機幫禮物拍張照",
+    "waitingPhotoShort": "等待照片…", "jumpWindow": "下一位：{name}", "jumpHint": "排名比較前面的玩家可以按「我先來！」插隊",
+    "jumped": "{name} 插隊搶先了！", "stole": "{name} 搶走了 {from} 的禮物！", "unwrapped": "{name} 拆開了禮物 #{n}！",
+    "locked": "已鎖定", "wrappedLeft": "未拆禮物：{n}", "limitOwner": "每位玩家最多被搶 {n} 次", "limitGift": "每份禮物最多被搶 {n} 次",
+    "limitNone": "禮物一拆開就鎖定", "queue": "接下來", "skipTurn": "略過這一輪", "skipCountdown": "跳過倒數", "cancelUnwrap": "取消拆禮物",
+    "cancelRetake": "取消重拍", "retake": "重拍", "retakeWaiting": "重拍禮物 #{n}：下一張照片會取代它",
+    "robbed": "被搶走了！", "notYet": "等待中", "done": "交換完成！", "stolenTimes": "被搶 {n} 次", "gift": "禮物 #{n}",
+    "owner": "目前主人", "retakeHint": "滑鼠移到禮物上可以放大；按相機按鈕重拍"
+  },
+  "finished": {
+    "title": "謝謝大家！", "subtitle": "聖誕快樂", "ranking": "最終排名", "gifts": "禮物去向", "newGame": "再玩一局", "history": "歷史紀錄",
+    "timeLimit": "時間到，遊戲結束"
+  },
+  "saves": {
+    "namePlaceholder": "存檔名稱（可留空）", "save": "存檔", "saved": "已存檔：{name}", "none": "還沒有存檔",
+    "load": "讀取", "loadConfirm": "讀取「{name}」？目前的遊戲會被取代。", "delete": "刪除", "deleteConfirm": "刪除存檔「{name}」？",
+    "autosaveNote": "遊戲進度會自動儲存；這裡可以另外命名存檔。"
+  },
+  "history": {
+    "none": "還沒有完成的遊戲", "open": "查看", "total": "總分", "gifts": "禮物去向", "timeLimit": "因時間限制結束"
+  },
+  "toast": {
+    "joined": "{name} 加入了！", "joinedLate": "{name} 加入了，下一回合上場", "left": "{name} 離開了遊戲", "kicked": "{name} 被踢出遊戲",
+    "returned": "{name} 回來了！", "timeUp": "時間到！", "restored": "已讀取遊戲", "networkError": "網路問題：{error}",
+    "settingsChanged": "設定已變更：{list}", "adjusted": "部分設定已依目前進度調整", "copied": "畫面已複製到剪貼簿",
+    "setting": {
+      "minigames": "小遊戲", "rounds": "回合數", "timeLimitMinutes": "時間限制", "timeLimitMode": "時間到的處理", "whiteElephant": "交換禮物",
+      "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "language": "語言", "musicOn": "音樂",
+      "musicVolume": "音樂音量", "sfxOn": "音效", "sfxVolume": "音效音量", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼",
+      "roomCode": "房間代碼", "uplink": "網路來源", "display": "畫面"
+    }
+  },
+  "connecting": { "starting": "正在啟動遊戲伺服器", "connecting": "連線中", "title": "馬上就好" },
+  "serverError": {
+    "title": "遊戲伺服器沒有啟動", "hint": "請再試一次。如果一直失敗，請重新開機或重新安裝派對大象。", "retry": "再試一次", "quit": "離開",
+    "log": "記錄檔：{path}"
+  },
+  "net": {
+    "disabled": "網路功能已停用（開發模式）", "online": "網路正常", "offline": "沒有網路", "offlineWarning": "筆電沒有網路！玩家無法加入", "devMode": "開發模式",
+    "unknown": "狀態未知", "status": "目前狀態", "internet": "網際網路", "source": "網路來源", "hotspot": "遊戲熱點",
+    "hotspotOn": "{ssid} · 已連線 {n} 台", "hotspotOff": "未開啟",
+    "startHotspot": "開啟熱點", "restartHotspot": "重新啟動", "stopHotspot": "關閉熱點", "stopConfirm": "關閉熱點後，所有手機都會斷線。確定嗎？",
+    "setup": "一次性設定", "setupTitle": "系統設定", "setupDone": "已完成", "setupMissing": "尚未完成（請按「一次性設定」）",
+    "sources": "網路來源", "auto": "自動選擇", "use": "使用", "noSources": "找不到可用的網路介面卡", "noInternet": "已連線，沒有網路", "disconnected": "未連線",
+    "providerPhone": "用玩家的手機上網", "providerHint": "被選中的手機要開啟自己的個人熱點；它會改用行動網路繼續玩。",
+    "noPhones": "還沒有手機加入", "isProvider": "提供網路中", "askPhone": "請這支手機分享網路",
+    "askConfirm": "要請 {name} 的手機提供網路嗎？切換時遊戲會暫停。",
+    "opFailed": "網路操作失敗", "opSent": "已送出，請稍候…",
+    "laptopTitle": "A. 這台筆電的網路", "phoneTitle": "B. 玩家的手機", "active": "使用中",
+    "useLaptop": "改用筆電的網路", "useLaptopConfirm": "要改用筆電自己的網路連線嗎？提供網路的手機可以關閉個人熱點並重新連上遊戲 Wi-Fi。切換時遊戲會暫停。",
+    "chooseWifi": "選擇 Wi-Fi 網路…", "adaptersMore": "其他網路介面卡…", "adaptersTitle": "網路介面卡", "band": "{b} GHz",
+    "notConnected": "筆電目前沒有連上任何網路", "problemOther": "網路問題（{code}）",
+    "warn": {
+      "band5": "這個網路是 5 GHz，遊戲熱點也會用 5 GHz：不支援 5 GHz 的手機無法加入。建議改用 2.4 GHz 的網路。",
+      "radar": "這個 5 GHz 頻道與氣象雷達共用，遊戲熱點可能無法啟動。建議改用 2.4 GHz 的網路。",
+      "captive": "這個 Wi-Fi 需要先在筆電的瀏覽器登入才能上網。",
+      "channelChange": "切換到不同頻道的網路時，熱點會重新啟動，手機會自動重新連線。",
+      "sharedSpeed": "所有手機會共用這條網路的速度。"
+    },
+    "wifi": {
+      "title": "選擇 Wi-Fi 網路", "scanning": "正在搜尋附近的 Wi-Fi…", "none": "找不到 Wi-Fi 網路", "unavailable": "目前無法搜尋 Wi-Fi 網路",
+      "password": "Wi-Fi 密碼", "join": "連線", "joining": "正在連上 {ssid}…", "joined": "已連上 {ssid}", "connected": "已連線", "saved": "已儲存",
+      "open": "開放網路", "choose": "選擇", "rescan": "重新搜尋", "failed": "無法連上這個網路，請檢查密碼後再試一次",
+      "band5Note": "5 GHz：部分手機無法加入",
+      "hint": "筆電原本儲存的 Wi-Fi 設定會保留。切換到不同頻道的網路時熱點會重新啟動，手機會自動重新連線。"
+    },
+    "kind": { "none": "無", "phoneWifi": "手機熱點", "phoneUsb": "手機 USB 網路共用", "phoneBluetooth": "手機藍牙網路共用", "venueWifi": "場地 Wi-Fi", "ethernet": "有線網路", "other": "其他" },
+    "err": {
+      "ssidEmpty": "熱點名稱不能空白", "ssidTooLong": "熱點名稱太長（最多 32 位元組）", "passwordLength": "密碼長度必須是 8 到 63 個字元",
+      "passwordChars": "密碼只能使用英數字與一般符號", "passwordRequired": "這個 Wi-Fi 需要密碼", "wifiEnterprise": "不支援需要帳號登入的企業 Wi-Fi", "adapterNotFound": "找不到這張網路卡", "adapterExcluded": "不能使用這張網路卡",
+      "unavailable": "這個功能目前無法使用"
+    },
+    "problem": {
+      "hotspotFailed": "熱點無法啟動，請檢查 Wi-Fi 是否開啟", "noUpstream": "筆電沒有可分享的網路來源", "noWifiAdapter": "找不到 Wi-Fi 網路卡",
+      "offline": "筆電目前沒有網路，手機無法載入遊戲頁面", "phoneWifiFailed": "無法連上手機的個人熱點",
+      "portalPort": "連接埠 80 被其他程式占用，手機不會自動跳出加入頁面", "probeEntriesLost": "系統設定遺失，請重新執行「一次性設定」",
+      "tetheringUnavailable": "這台電腦無法分享網路連線", "band5": "遊戲熱點使用 5 GHz：不支援 5 GHz 的手機無法加入", "radarChannel": "這個 5 GHz 雷達頻道讓熱點無法啟動，請改用 2.4 GHz 的網路", "dfsChannel": "這個 5 GHz 雷達頻道讓熱點無法啟動，請改用 2.4 GHz 的網路", "wifiJoinFailed": "無法連上這個 Wi-Fi 網路", "wifiWrongPassword": "Wi-Fi 密碼不正確", "wifiNotFound": "找不到這個 Wi-Fi 網路", "needsSignIn": "這個 Wi-Fi 需要先在筆電上登入才能上網", "channelChanged": "網路頻道改變，熱點正在重新啟動", "noWifi": "筆電的 Wi-Fi 沒有開啟", "upstream5GHz": "筆電連的是 5 GHz 網路，遊戲熱點也會用 5 GHz：不支援 5 GHz 的手機無法加入。可以的話請改用 2.4 GHz 的網路。", "upstream6GHz": "筆電連的是 6 GHz 網路，遊戲熱點也會用 6 GHz：多數手機無法加入。請改用 2.4 GHz 的網路。", "hotspotRestarted": "熱點已重新啟動，手機會自動重新連線", "upstreamCaptive": "上游 Wi-Fi 需要先登入才能上網", "upstreamLost": "網路來源中斷了"
+    }
+  }
+}

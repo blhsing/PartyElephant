@@ -11,3 +11,10 @@ Everything else from this module (characters, textures, portraits, mascot, logo,
 by the scripts in `assets-src/` with Blender 5.2 and Pillow. No AI image generation and no third-party meshes or
 textures are used. Review sheets label text with Microsoft JhengHei from the local Windows install (review images
 only, not shipped).
+
+## Host screens (UI kit)
+
+No third-party assets. The decoration sprites in `game/assets/ui/props/` are rendered in Blender 5.2 from primitives by
+`assets-src/ui/build_props.py`; panels, buttons, icons, badges, backgrounds, snow, garland and confetti are drawn by
+code and shaders (`game/src/Ui/**`, `game/assets/ui/shaders/**`). Fonts are the two OFL fonts listed above. No AI image
+generation and nothing downloaded.
