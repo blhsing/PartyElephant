@@ -308,6 +308,10 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
     private void Publish(bool ticked, bool force = false)
     {
         long now = NowMs;
+        // The last frame of a round that just ended (carries `end` and the final elimination events) goes out
+        // before the events and the session update that switch the display to round results.
+        if (Session.TakeFinalFrame() is { } ff && _displays.Count > 0)
+            BroadcastDisplays(new { t = "frame", game = ff.MinigameId, tick = ff.Tick, practice = ff.Practice, final = true, data = ff.Data });
         foreach (var e in Session.DrainEvents()) HandleEvent(e);
         if (Session.Settings.RoomCode != _lastRoom)
         {

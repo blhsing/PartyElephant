@@ -534,3 +534,34 @@ public sealed class ServerRestartTests : IDisposable
         Assert.False(host.Session.Paused);
     }
 }
+
+public sealed class ServerFinalFrameTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pe_server_tests", Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Final_frame_is_sent_before_the_round_results_session_update()
+    {
+        var data = new DataStore(_dir);
+        data.SaveSettings(CoreKit.Settings(2));
+        var host = new GameHost(new ServerOptions { DataDir = _dir, NoNetwork = true, Fresh = true }, data, new PhotoStore(data),
+            NullLogger.Instance, () => [], new NullNetworkControl(), CoreKit.Options(durationTicks: 90));
+        var d = new ServerFakeDisplay();
+        host.AddDisplay(d);
+        host.Session.AddBot();
+        host.Session.Start();
+        host.Session.ForceStart();
+        for (int i = 0; i < 1000 && host.Session.Phase != Phase.RoundResults; i++) host.Step(1);
+        host.Step(5);
+        var msgs = d.Received.ToList();
+        int fin = msgs.FindIndex(m => m.GetProperty("t").GetString() == "frame" && m.TryGetProperty("final", out _));
+        Assert.True(fin >= 0, "no final frame");
+        Assert.Equal(90, msgs[fin].GetProperty("data").GetProperty("t").GetInt32()); // the last simulated tick
+        int results = msgs.FindIndex(m => m.GetProperty("t").GetString() == "session"
+            && m.GetProperty("view").GetProperty("phase").GetString() == "roundResults");
+        Assert.True(fin < results);
+        Assert.Single(msgs, m => m.TryGetProperty("final", out _));
+        Assert.DoesNotContain(msgs.Skip(fin + 1), m => m.GetProperty("t").GetString() == "frame"); // stream stops in results
+    }
+}

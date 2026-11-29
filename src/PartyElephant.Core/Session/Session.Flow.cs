@@ -256,6 +256,9 @@ public sealed partial class Session
     private void FinishRound(IReadOnlyList<Placement> placements)
     {
         var st = State;
+        // Keep the last frame (with its end/elimination events) for the display before the minigame goes away.
+        if (_game is not null)
+            try { _finalFrame = (st.Order[st.RoundIndex], _gameTicks, false, _game.Snapshot()); } catch { _finalFrame = null; }
         var points = Scoring.RoundPoints(placements, st.Participants);
         foreach (var rp in points)
             if (Player(rp.PlayerId) is { } p) p.RoundPoints[st.RoundIndex] = rp.Points;
@@ -313,6 +316,16 @@ public sealed partial class Session
     // ------------------------------------------------------------------ minigame output
 
     /// <summary>Display frame of the running minigame (practice or real); null outside minigame phases.</summary>
+    private (string MinigameId, long Tick, bool Practice, object Data)? _finalFrame;
+
+    /// <summary>The final frame of the round that just finished (once; null otherwise). Send it before the session update.</summary>
+    public (string MinigameId, long Tick, bool Practice, object Data)? TakeFinalFrame()
+    {
+        var f = _finalFrame;
+        _finalFrame = null;
+        return f;
+    }
+
     public (string MinigameId, long Tick, bool Practice, object Data)? CurrentFrame()
     {
         if (_game is null || !IsMinigamePhase(State.Phase)) return null;

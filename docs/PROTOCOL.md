@@ -102,7 +102,7 @@ Server → display:
 |---|---|
 | `hello` | `server`, `protocol` (1), `dev`, `devUrl?`, `dataDir`, `photoUrl` (template) — first message |
 | `session` | `view`: full SessionView, on any change (coalesced 50 ms) |
-| `frame` | `game` (minigame id), `tick`, `practice`, `data` = `IMinigame.Snapshot()` (≈60 Hz during practice/countdown/playing) |
+| `frame` | `game` (minigame id), `tick`, `practice`, `final?`, `data` = `IMinigame.Snapshot()` (≈60 Hz during practice/countdown/playing). When a round ends, one last frame with `final: true` (the finishing tick, with its `end` and last elimination events) is sent before the `roundResults` event and session update |
 | `event` | `name`, `data` (below) |
 | `net` | `status` (NetworkStatus), `portalProblem?` (captive portal i18n key, e.g. `net.problem.portalPort`), `cloud?` (Azure link: {`state`: `idle`\|`connecting`\|`online`\|`offline`\|`rejected`, `room`, `error?`, `since`} — the lobby's internet/cloud warning), `phoneUrl?` (phone page address for the TV) — on connect and on any change |
 | `reply` | `cmd`, `id` (echoed), `ok`, `data?`, `error?` — answer to every `host` command |
