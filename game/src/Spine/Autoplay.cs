@@ -115,7 +115,7 @@ public partial class Autoplay : Node
             case Phase.Playing: Playing(s, t); break;
             case Phase.RoundResults: Results(s, t); break;
             case Phase.Podium:
-                if (t > 8 && Once("podium")) Do("next (leave podium)", c.Next);
+                if (t > (Args.Int("podium-dwell") ?? 8) && Once("podium")) Do("next (leave podium)", c.Next);
                 break;
             case Phase.WhiteElephant: WhiteElephant(s); break;
             case Phase.Finished:

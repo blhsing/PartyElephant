@@ -204,3 +204,21 @@ See the bottom of this file (updated after each run).
   "Wolfgang", "WWWWWo", "MMMMMa"); "WWWWWW"/"MMMWWW" are slightly over the server budget on purpose.
 - Checked at 12 and 36 players in en and zh-TW (`C:\tmp\pe_names\r12en`, `r12zh`, `r36en`, `r36zh`): every allowed
   name fits every slot; only the over-budget "WWWWWW" is clipped on the 36-player lobby cards.
+
+### Podium feet (lead: "feet half cut off by the podium")
+
+- Measured with the new hook `--podium-feet` (logs, per avatar, how far the soles go below the box / riser top over
+  the whole podium: sole = foot bone − its rest height above the bind-pose mesh bottom): the placement math was
+  right (origin = sole in the bind pose, exactly on the lid / riser top), but the shared clips dip the feet up to
+  ~1.3 cm (bow, head-in-hands, cheer) and the ink outline hull reaches below the sole, so the surface cut the shoes.
+- Fix in `PodiumScreen`: `LidTop` (0.06, the lid above the box body) and `FootLift` (0.02) on every position —
+  boxes, the small party on the snow and all three risers.
+- Test hooks: `--podium-close=DIR` (the camera cycles close-ups of the feet of 1st, 2nd, 3rd, the first and the last
+  of the crowd every 0.45 s through the reveal and saves `feet_<t>s_rank<r>_<clip>.png`), `--podium-feet`;
+  spine `--podium-dwell=S` (autoplay podium time, default 8).
+- Checked at 4, 12 and 36 (all soles stay 1.1–2.1 cm above the surface through jump, cheer, victory dance, bow, wave,
+  clap, cry, head-in-hands; 0 below): close-ups `C:\tmp\pe_hs2\feet4|feet12|feet36\feet_*.png`, normal view
+  `C:\tmp\pe_hs2\feet36n\hs_podium.png`. Back-row close-ups are partly hidden by the row in front (as in the normal
+  view); their numbers are in the `--podium-feet` log.
+- Also: the podium's button says "Finish" instead of "Start the gift exchange" when the white elephant will be
+  skipped (fewer than two humans, e.g. demos).

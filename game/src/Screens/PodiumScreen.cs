@@ -45,6 +45,14 @@ public partial class PodiumScreen : PeScreen
     private readonly List<MeshInstance3D> _risers = new();
     private const int FrontRow = 8;
     private const float Riser = 0.5f;
+    /// <summary>Top of a gift-box step above its body height (the lid: 0.16 tall, centred 0.02 below the body top).</summary>
+    private const float LidTop = 0.06f;
+    /// <summary>
+    /// Avatars stand this far above the surface: the origin is the sole in the bind pose, but the shared clips dip the
+    /// feet up to ~1.3 cm (bow, head-in-hands; measured with --podium-feet) and the ink outline hull reaches a little
+    /// below the sole, which the surface would cut off.
+    /// </summary>
+    private const float FootLift = 0.02f;
     private readonly Dictionary<int, Entry> _top = new();
     private bool _built;
     private double _t;
@@ -97,10 +105,13 @@ public partial class PodiumScreen : PeScreen
         _drum = AudioService.Instance?.PlayLoop("drumroll_loop");
     }
 
+    /// <summary>A white elephant follows: on, and at least two humans (bots never take part, PLAN §3).</summary>
+    private static bool Gifts(SessionView s) => s.Settings.WhiteElephant && s.Players.Count(p => !p.IsBot && !p.Left) >= 2;
+
     public override void OnLanguageChanged()
     {
         _title.Text = T(_stage >= 4 ? "podium.congrats" : "podium.title");
-        if (Session is { } s) _next.Text = T(s.Settings.WhiteElephant ? "podium.toGifts" : "podium.finish");
+        if (Session is { } s) _next.Text = T(Gifts(s) ? "podium.toGifts" : "podium.finish");
     }
 
     private static StandardMaterial3D Mat(Color c, bool unshaded = false, float rough = 0.6f) => new()
@@ -176,8 +187,8 @@ public partial class PodiumScreen : PeScreen
 
     public override void OnSession(SessionView s)
     {
-        _next.Text = T(s.Settings.WhiteElephant ? "podium.toGifts" : "podium.finish");
-        _next.IconGlyph = s.Settings.WhiteElephant ? "gift" : "flag";
+        _next.Text = T(Gifts(s) ? "podium.toGifts" : "podium.finish");
+        _next.IconGlyph = Gifts(s) ? "gift" : "flag";
         if (_built) return;
         _built = true;
         var slots = Players.Slots(s);
@@ -197,7 +208,7 @@ public partial class PodiumScreen : PeScreen
             AvatarAdapter.React(e.Avatar, top ? Situation.Idle : i == n - 1 && n > 3 ? Situation.PodiumLast : Situation.PodiumCrowd);
             if (top)
             {
-                e.Avatar.Position = new Vector3(stepX[i], stepH[i] + 0.06f, 0.05f);
+                e.Avatar.Position = new Vector3(stepX[i], stepH[i] + LidTop + FootLift, 0.05f);
                 e.Avatar.Scale = Vector3.One * 1.12f; // on their box from the start; the reveal makes them jump and cheer
                 e.Height = 1.2f;
                 e.Shown = true;
@@ -210,12 +221,12 @@ public partial class PodiumScreen : PeScreen
                 if (rest.Count <= 4)
                 {
                     // a small party stands on the snow beside the podium instead of on the risers
-                    e.Avatar.Position = new Vector3(side * (2.75f + (k / 2) * 0.95f), 0, 0.35f - (k / 2) * 0.12f);
+                    e.Avatar.Position = new Vector3(side * (2.75f + (k / 2) * 0.95f), FootLift, 0.35f - (k / 2) * 0.12f);
                 }
                 else if (k < FrontRow)
                 {
                     // lowest riser: left and right of the podium only, so nobody hides behind the boxes
-                    e.Avatar.Position = new Vector3(side * (2.7f + (k / 2) * 0.86f), Riser, -2.2f);
+                    e.Avatar.Position = new Vector3(side * (2.7f + (k / 2) * 0.86f), Riser + FootLift, -2.2f);
                 }
                 else
                 {
@@ -227,7 +238,7 @@ public partial class PodiumScreen : PeScreen
                     // spread over the width but never straight behind the winner: the middle of the row is pushed outwards
                     float bx = (col - (inRow - 1) / 2f) * spacing;
                     bx += (bx >= 0 ? 1 : -1) * 0.85f;
-                    e.Avatar.Position = new Vector3(bx, Riser * (row + 1), -2.2f - row * 1.0f);
+                    e.Avatar.Position = new Vector3(bx, Riser * (row + 1) + FootLift, -2.2f - row * 1.0f);
                 }
                 e.Avatar.Scale = Vector3.One * 0.92f;
                 e.Avatar.Desync(k * 0.37f % 1f);
@@ -289,9 +300,93 @@ public partial class PodiumScreen : PeScreen
         Kit.Pop(e.Tag);
     }
 
+    // ---------------------------------------------------------------- test hook: --podium-feet
+    // Logs, per avatar, how far the soles go below the surface it stands on (sole ≈ foot bone − its rest height above
+    // the mesh bottom), worst value and clip, so foot placement can be checked for every gesture.
+    private readonly Dictionary<Entry, (float restFoot, float restMin, float worst, string clip, float surface)> _feet = new();
+    private double _feetLogAt = 2;
+
+    private static float MeshMinY(Node n, Transform3D toLocal)
+    {
+        float min = float.MaxValue;
+        if (n is MeshInstance3D mi && mi.Mesh is not null)
+        {
+            var aabb = mi.GetAabb();
+            var xf = toLocal * mi.GlobalTransform;
+            for (int i = 0; i < 8; i++) min = Math.Min(min, (xf * aabb.GetEndpoint(i)).Y);
+        }
+        foreach (var c in n.GetChildren()) min = Math.Min(min, MeshMinY(c, toLocal));
+        return min;
+    }
+
+    private float FootY(Entry e)
+    {
+        var sk = e.Avatar.Skeleton;
+        if (sk is null) return float.NaN;
+        float y = float.MaxValue;
+        foreach (var name in new[] { "foot_L", "foot_R" })
+        {
+            int b = sk.FindBone(name);
+            if (b >= 0) y = Math.Min(y, (sk.GlobalTransform * sk.GetBoneGlobalPose(b)).Origin.Y);
+        }
+        return y;
+    }
+
+    private void TrackFeet()
+    {
+        foreach (var e in _entries)
+        {
+            if (!e.Avatar.Loaded) continue;
+            float foot = FootY(e);
+            if (float.IsNaN(foot)) continue;
+            if (!_feet.TryGetValue(e, out var f))
+            {
+                // first look: idle pose; surface = the top of the box / riser under the avatar
+                float surface = e.Avatar.GlobalPosition.Y - FootLift;
+                float restMin = MeshMinY(e.Avatar, Transform3D.Identity);
+                _feet[e] = (foot, restMin, float.MinValue, "", surface);
+                continue;
+            }
+            float sole = foot - (f.restFoot - f.restMin);
+            float pen = f.surface - sole;
+            if (pen > f.worst) _feet[e] = f with { worst = pen, clip = e.Avatar.Current };
+        }
+        if (_t > _feetLogAt)
+        {
+            _feetLogAt = _t + 3;
+            foreach (var (e, f) in _feet.OrderBy(k => k.Key.P.Rank))
+                Log.Info("test", $"feet rank={e.P.Rank} surface={f.surface:0.000} restSoleGap={f.restMin - f.surface:+0.000;-0.000} worstSink={f.worst:+0.000;-0.000} ({f.clip}) now={e.Avatar.Current}");
+        }
+    }
+
+    // test hook --podium-close=DIR: the camera cycles over close-ups of the feet (1st, 2nd, 3rd, first and last of
+    // the crowd), saving a PNG of each, through the whole reveal
+    private double _closeAt = 0.3;
+    private int _closeIdx = -1;
+    private string? _closePending;
+
+    private void CloseUp(string dir)
+    {
+        if (_closePending is not null) { Screenshot.Instance.SaveTo(_closePending); _closePending = null; }
+        var targets = _entries.Where(e => e.P.Rank <= 3).OrderBy(e => e.P.Rank).ToList();
+        if (_entries.Count > 3) { targets.Add(_entries[3]); targets.Add(_entries[^1]); }
+        if (targets.Count == 0) return;
+        if (_t > _closeAt)
+        {
+            _closeAt = _t + 0.45;
+            _closeIdx++;
+            var e = targets[_closeIdx % targets.Count];
+            _closePending = System.IO.Path.Combine(dir, $"feet_{_t:00.0}s_rank{e.P.Rank}_{e.Avatar.Current}.png");
+        }
+        var tgt = targets[Math.Max(0, _closeIdx) % targets.Count].Avatar.GlobalPosition;
+        _cam.Position = tgt + new Vector3(0.35f, 0.55f, 2.4f);
+        _cam.LookAt(tgt + new Vector3(0, 0.25f, 0));
+    }
+
     public override void _Process(double delta)
     {
         if (!_built) return;
+        if (Args.Has("podium-feet")) TrackFeet();
         if (Session is { Paused: false }) _t += delta;
         var px = GetWindowPixels();
         if (_vp.Size != px) _vp.Size = px;
@@ -328,6 +423,8 @@ public partial class PodiumScreen : PeScreen
         float k = Mathf.SmoothStep(0, 1, _push);
         _cam.Position = _camFrom.Lerp(_camTo, k) + new Vector3(Mathf.Sin((float)_t * 0.5f) * 0.12f, 0, 0);
         _cam.LookAt(_lookFrom.Lerp(_lookTo, k));
+
+        if (Args.Value("podium-close") is { } closeDir) CloseUp(closeDir);
 
         // name tags follow the heads; back rows show theirs once the camera has settled
         var size = Size;
