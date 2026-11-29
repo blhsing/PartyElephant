@@ -121,7 +121,7 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
 | Working name | Follows | Screen | Control | Ranking |
 |---|---|---|---|---|
 | **Sizzle Cube 滋滋骰子牛** | Sizzling Stakes | 6×6 split (each player has a pan) | **motion**: hold the phone like a pan, flick up to flip the cube | first to cook all six faces; then faces cooked |
-| **Glide Academy 滑翔學園** | Fuzzy Flight School | **one shared screen** | **motion**: tilt to steer | reverse elimination order (survival time); last glider flying wins |
+| **Glide Academy 滑翔學園** | Fuzzy Flight School | **one shared screen** | **motion**: tilt to steer, or "Move" (move the phone up/down/left/right) | reverse elimination order (survival time); last glider flying wins |
 | **Trapdoor Twirl 陷阱轉轉樂** | It's the Pits | one shared arena | touch stick | reverse elimination order; survivors tie for first |
 | **Bumper Bash 碰碰大亂鬥** | Bumper Brawl | one shared arena | touch stick + dash | reverse elimination order |
 
@@ -131,6 +131,10 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   at their own pan with the handle pointing toward them (bottom of the cell), as if holding it; no avatar holds the
   pan. The player's avatar stands at the side of the stove, small, reacting live (trying hard while cooking,
   cheering on a good flip, dismayed when the cube flies off, celebrating when done).
+- **Glide Academy controls**: each player picks on their phone (during practice, remembered) between **Tilt**
+  (tilt to steer) and **Move** (move the phone up, down, left or right and the glider follows; hold still and it
+  holds its line), with on-screen drag as a fallback. Move is computed on the phone from the motion sensors
+  (accelerometer + gyroscope) and sent as the same steering input, so the game is identical either way.
 - **Glide Academy**: all gliders fly together down one tunnel, seen from behind. Swarms of obstacles come at the
   flock in patterns that leave gaps, with giant obstacles mixed in. Three hits and you are out. **There is no time
   limit**: speed, swarm density and gap narrowness keep rising, and the tunnel itself narrows, until a winner
