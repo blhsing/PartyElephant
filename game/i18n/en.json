@@ -67,7 +67,7 @@
     },
     "bumper": {
       "name": "Bumper Bash", "goal": "Knock everyone off and be the last one standing!",
-      "rules": "Everyone rolls around in a bumper ball. Bump the others off the platform and stay on it yourself! The platform keeps shrinking; hold Dash to charge a mighty shove and let go to launch — you roll slower while charging!",
+      "rules": "Everyone rolls around in a bumper ball. Bump the others off the platform and stay on it yourself! The platform keeps shrinking; hold Dash to charge a mighty shove and let go to launch — you roll slower while charging! A hard or spinning hit can pop a ball into the air, out of control until it lands.",
       "controls": "Stick to move + hold the button to charge a dash, release to launch"
     }
   },

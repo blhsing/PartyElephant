@@ -736,3 +736,12 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .ctl-pan[data-state="cooking"] .steam-wrap .steam, .ctl-pan[data-state="flipNow"] .steam-wrap .steam { animation: steam 1s ease-out infinite; }
 .ctl-pan[data-state="flipNow"] .steam-wrap .steam { background: #9C93A6; animation-duration: 1.3s; }
 .ctl-pan .steam-wrap .steam.s2 { animation-delay: .3s; } .ctl-pan .steam-wrap .steam.s3 { animation-delay: .6s; }
+/* Bumper Bash: popped into the air — controls dimmed until it lands */
+.ctl-dash { position: relative; }
+.airborne-tag { position: absolute; left: 50%; top: 42%; z-index: 3; display: none; align-items: center; gap: 8px; padding: 8px 18px 8px 10px; border-radius: 22px; background: var(--gold); border: var(--bw) solid var(--ink); box-shadow: 0 5px 0 var(--ink); font-size: 22px; white-space: nowrap; transform: translate(-50%, -50%) rotate(-4deg); pointer-events: none; }
+.airborne-tag .ic { width: 36px; height: 36px; }
+.ctl-dash.airborne .airborne-tag { display: inline-flex; animation: air-bob 700ms ease-in-out infinite alternate; }
+.airborne-tag.pop { animation: air-pop 360ms var(--pop), air-bob 700ms 360ms ease-in-out infinite alternate !important; }
+.ctl-dash.airborne .stickpad, .ctl-dash.airborne .dash-col { opacity: .35; filter: grayscale(.7); transition: opacity 120ms; } /* still touchable: a held stick / charge is not cut off */
+@keyframes air-bob { from { transform: translate(-50%, -50%) rotate(-4deg); } to { transform: translate(-50%, -62%) rotate(3deg); } }
+@keyframes air-pop { from { transform: translate(-50%, -20%) scale(.4) rotate(-12deg); } }

@@ -341,7 +341,7 @@ function sizzleSound(fb) {
 }
 
 // ---------------------------------------------------------------- controller screen
-const HINT_STATES = { flipNow: 'gold', hit: 'red', out: 'grey', lost: 'red', won: 'gold', done: 'gold', countdown: 'orange' };
+const HINT_STATES = { airborne: 'orange', flipNow: 'gold', hit: 'red', out: 'grey', lost: 'red', won: 'gold', done: 'gold', countdown: 'orange' };
 export function playScreen() {
   const mg = S.st.minigame;
   const sc = scheme(mg);

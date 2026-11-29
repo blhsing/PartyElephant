@@ -102,8 +102,11 @@ as the picker scrolls.
 - `controllers.js` stick + dash: the dash button captures the pointer, so `b` stays 1 in every input packet while it
   is held even when the thumb slides off (before, `pointerleave` released it). The charge ring fills locally from the
   press time (full after 1 s, `DASH_FULL_MS`), a "FULL" badge pops and the phone ticks at max, the cooldown ring
-  (`fb.progress`) shows after release. Space on a keyboard holds the dash too. If `fb` gets a `charge` field
-  (0..1) it overrides the local estimate — PROTOCOL did not document the server's charge yet when this was written.
+  (`fb.progress`) shows after release. Space on a keyboard holds the dash too. While `fb` state is `charging`,
+  `progress` is the server charge (squared curve, full at 1 s); the local clock re-syncs to it when they drift.
+- `airborne` (popped by a hit): stick and dash dim, a bobbing "Airborne! / 飛起來了！" tag, a bump buzz + sound on the
+  pop; the controls stay touchable so a held stick or charge is not cut off (the server ignores them in the air).
+  Checked with an injected cue (`C:\tmp\pe_names\air\`).
 - Tested headless (`C:\tmp\pe_names\dash\`): held 1.3 s with the touch moved off the button → b=1 in all 29 packets,
   FULL at max, b=0 on release. iOS: the native switch tick fires when the switch toggles (at release), not on press.
 

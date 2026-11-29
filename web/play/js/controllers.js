@@ -91,7 +91,8 @@ function stickController(withDash) {
   const stick = makeStick(pad);
   let dashHeld = false, dashEl = null, ringEl = null, chargeEl = null, fullEl = null, lastReady = true, ready = true;
   let pressAt = 0, chargeAt = 0, dashPid = null, wasFull = false, raf = 0;
-  const el = h('div.ctl.' + (withDash ? 'ctl-dash' : 'ctl-stick'), pad);
+  const airTag = h('div.airborne-tag', icon('bumper'), h('b', t('ctl.airborne')));
+  const el = h('div.ctl.' + (withDash ? 'ctl-dash' : 'ctl-stick'), pad, withDash && airTag);
   // PROTOCOL bumper: charge = (held s / 1.0)², full at 1 s; charging starts only once the dash is ready
   const charge = () => (dashHeld && chargeAt ? clamp(((performance.now() - chargeAt) / DASH_FULL_MS) ** 2, 0, 1) : 0);
   function paintCharge() {
@@ -148,6 +149,12 @@ function stickController(withDash) {
     },
     feedback(fb) {
       if (!withDash) return;
+      // Bumper `airborne`: popped into the air by a hit — no steering or dash until it lands (PROTOCOL bumper)
+      const air = fb.state === 'airborne';
+      if (air !== el.classList.contains('airborne')) {
+        el.classList.toggle('airborne', air);
+        if (air) { vibrate('bump', 0.8); play('hit', 0.5); airTag.classList.remove('pop'); void airTag.offsetWidth; airTag.classList.add('pop'); }
+      }
       const p = fb.progress == null ? 1 : clamp(fb.progress, 0, 1);
       if (fb.state === 'charging') {
         // reconcile the local charge with the server's (only when they drift apart, so the ring does not jitter)
