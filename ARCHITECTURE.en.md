@@ -61,6 +61,9 @@ flowchart LR
     end
     Upstream["Internet source<br/>A: laptop Wi-Fi / Ethernet<br/>B: a player's phone (hotspot / USB)"]
     Hotspot -- "ICS shares" --> Upstream
+    Provider["Provider phone (B)<br/>on mobile data, laptop is<br/>a client of its hotspot / tether"]
+    Provider -. "WebRTC direct over its own<br/>hotspot / USB link (relay as fallback)" .-> Server
+    Provider --- Upstream
     Upstream --- Internet((Internet))
     Internet --- Cloud
     Phones -- "HTTPS page, wss /api/play<br/>(signaling, relay fallback)" --> Cloud
@@ -69,8 +72,8 @@ flowchart LR
 
 | Process | Code | Role |
 |---|---|---|
-| Godot game | `game/` (C#, `PartyElephant.Game`) | TV rendering, host menu (mouse/keyboard), audio, PrtSc capture, focus pause; starts and stops the server |
-| Server | `src/PartyElephant.Server` (+ `Core`, `Net`) | the game itself; display socket on `127.0.0.1:47800`; captive portal on `:80` (hotspot subnet only); WebRTC on UDP 47810–47909 |
+| Godot game | `game/` (C#, `PartyElephant.Game`) | TV rendering, host menu (mouse/keyboard), audio, PrtSc capture, focus pause, exact-size window icons; starts and stops the server |
+| Server | `src/PartyElephant.Server` (+ `Core`, `Net`) | the game itself; display socket on `127.0.0.1:47800`; captive portal on `:80` (hotspot subnet only); WebRTC on UDP 47810–47909 (local subnets) |
 | Azure app | `src/PartyElephant.Cloud` | serves `web/play` at `https://test-officialwebsite.azurewebsites.net/PartyElephant/`, WebRTC signaling, relay; stores nothing |
 | Phone page | `web/play` | join, avatar picker, the four controllers, white elephant, camera upload; `js/net/connection.js` hides the transport |
 
@@ -79,6 +82,13 @@ flowchart LR
 also on a crash) and attaches to an already running one if `/health` answers. On quit the game closes its socket,
 sends Ctrl+C to the server's console (ASP.NET Core shuts down cleanly and the network module restores the user's
 own hotspot settings), waits up to 12 s and kills it only if it is still running.
+
+**One game and one server per computer.** Two copies would fight over the hotspot, port 80 and the display port.
+The game holds a named mutex in the `Global\` namespace (`SingleInstance`), so the check covers every Windows
+session, including a Remote Desktop login. A second launch in the same session brings the running game's window to
+the front and exits; from another session it says the game is already running. A non-dev server holds
+`Global\PartyElephant.Server` and a second one exits with code 4, which the game explains. Dev/test servers
+(`--dev`) are exempt: they use their own data folders and ports and never touch the hotspot.
 
 **Why Azure at all?** A page served by the laptop could not be HTTPS with a trusted certificate, and mobile
 browsers only expose motion sensors and the camera to secure origins. An HTTPS page, in turn, may not open a plain
@@ -114,7 +124,7 @@ sequenceDiagram
     and direct path (preferred)
         P->>A: sig offer (two data channels: "msg" reliable, "in" unreliable)
         A->>S: sig offer
-        S-->>A: sig answer + ICE candidates (hotspot address first)
+        S-->>A: sig answer + ICE candidates (hotspot first, then upstream link, then others)
         A-->>P: sig answer + candidates
         P->>S: DTLS/SCTP data channel over the hotspot (UDP 47810-47909)
         P->>S: hello (on the data channel)
@@ -138,7 +148,21 @@ sequenceDiagram
 - **Switching paths.** `connection.js` sends `hello` first on every new path; the server lets the newest path
   take the player over and ignores the old path's later disconnect, so a relay → direct switch never pauses the
   game. Without `RTCPeerConnection` (some popups) the phone stays on the relay. Direct-path keepalive is 3 s; no
-  answer for 8 s falls back to the relay, and direct is retried with backoff (5 s … 60 s).
+  answer for 8 s falls back to the relay. Direct is retried **forever** (3 s, 6 s, 12 s, 24 s, then every 30 s),
+  and at once on a network change (`online`, Android's Network Information `change`, or a new Azure socket). No
+  rule says "not on the game Wi-Fi, so relay only". The internet-provider phone depends on this (§10).
+- **Laptop candidates** (`CandidatePolicy`, `Transport/LocalInterfaces.cs`): host candidates on every interface that is
+  up, ordered game hotspot (`192.168.137.0/24`) first, then the upstream link (an interface with a default gateway,
+  or the provider phone's network), then the rest, plus STUN candidates. Loopback, link-local, `198.18.0.0/15` and
+  tunnel/virtual adapters (Hyper-V, WSL, Docker, VPNs …) are dropped. Adapters are judged by name and type, not by
+  subnet, because an iPhone hotspot's range overlaps Hyper-V's. SIPSorcery caches local addresses for the whole
+  process; the server clears that cache on every address change, so addresses gained after joining a phone's hotspot
+  are offered.
+- **Name length.** Names must fit a width budget of 8.0 units (`NameRules.Width`: Chinese / full-width / emoji 2.5,
+  narrow letters 0.5–0.7, most letters 0.95, capitals 1.15, `m w M W` 1.4). That allows 3 Chinese characters, or
+  about 8 letters ("Samantha" fits, "Alexander" does not). A wider name is rejected with `nameTooLong`. `welcome`
+  sends the table, so the phone shows the room left as you type. Names also shrink to fit their box on the TV and
+  the phone.
 - **Relay cost.** On the relay a phone's inputs are limited to 30/s and take an internet round trip (measured ≈ 150 ms
   vs ≈ 15 ms direct on this laptop).
 
@@ -206,7 +230,7 @@ view (`IMinigameView`), and a phone controller (one of four control schemes).
 ```mermaid
 flowchart LR
     subgraph Phone["Phone (web/play)"]
-        Ctl["Controller<br/>Stick · StickDash · Tilt · PanFlick<br/>sensors.js: calibrated tilt, flick"]
+        Ctl["Controller<br/>Stick · StickDash · Tilt (Tilt / Move / Stick) · PanFlick<br/>sensors.js: calibrated tilt, move, flick"]
         Fb["Cues + haptics<br/>(vibrate / screen glow on iPhone)"]
     end
     subgraph Srv["Laptop server (game-loop thread, 60 Hz)"]
@@ -250,9 +274,19 @@ flowchart LR
 | id | Name | Screen | Control scheme | Placing |
 |---|---|---|---|---|
 | `sizzle` | Sizzle Cube 滋滋骰子牛 | split, one first-person cell per player | `PanFlick` (motion; swipe fallback) | first to cook all six faces; then faces cooked |
-| `glide` | Glide Academy 滑翔學園 | shared tunnel | `Tilt` (motion; touch-drag fallback) | survival time; same-instant knockouts tie |
+| `glide` | Glide Academy 滑翔學園 | shared tunnel | `Tilt`: each phone picks Tilt, Move or Stick (below) | survival time; same-instant knockouts tie |
 | `trapdoor` | Trapdoor Twirl 陷阱轉轉樂 | shared arena | `Stick` | the go you fell in; survivors of go 6 tie for first |
 | `bumper` | Bumper Bash 碰碰大亂鬥 | shared shrinking rink | `StickDash` | reverse elimination order |
+
+Glide Academy's controls are chosen on each phone (`prefs.glideCtl`, in the rules sheet or by a toggle during
+practice):
+- **Tilt**: steer by tilting.
+- **Move**: move the phone up, down, left or right. `sensors.js` integrates the accelerometer, with an optional
+  gyroscope blend, into a steering value after a short calibration.
+- **Stick**: the on-screen joystick. This is also the automatic choice when motion sensors are missing or denied.
+
+All three are converted on the phone into the same `tx`/`ty` input, so the server and the simulation don't know or
+care which one a player uses.
 
 Measured on the development laptop (Radeon 8060S, bots): 60 fps with vsync in all four games at 4, 12 and 36
 players; the largest frames at 36 players are 2.4–5.7 KB.
@@ -406,9 +440,10 @@ log: [docs/NETWORK.md](docs/NETWORK.md).
 ```mermaid
 flowchart TB
     subgraph Once["Once, elevated (installer / repair)"]
-        S1["hosts.ics block:<br/>probe hosts → 192.168.137.1"]
-        S2["firewall: TCP 80 + UDP 47810-47909<br/>hotspot subnet only, server exe only"]
+        S1["hosts.ics block:<br/>phone probe hosts → 192.168.137.1<br/>(not Windows / Firefox names)"]
+        S2["firewall, server exe only:<br/>TCP 80 from the hotspot subnet<br/>UDP 47810-47909 from LocalSubnet"]
         S3["WifiMaxPeers = 36<br/>(previous value recorded)"]
+        S4["record setup version 2<br/>(older ⇒ setupOutdated, repair upgrades)"]
     end
     subgraph Run["Every run, not elevated"]
         B["back up the user's hotspot settings"] --> St["start Mobile Hotspot<br/>(name + password from settings)"]
@@ -432,14 +467,48 @@ flowchart TB
   phones, and DFS radar channels can stop the hotspot (both detected and explained in the network menu).
 - **Internet source B**: a player's phone. The laptop joins the phone's hotspot with a temporary
   `PartyElephant-Uplink-<hash>` profile (WPA2, retried as WPA3), or uses USB / Bluetooth tethering. The provider
-  phone must leave the game Wi-Fi and play over mobile data through the relay, otherwise it would route the laptop's
-  internet back to the laptop.
+  phone must leave the game Wi-Fi, otherwise it would route the laptop's internet back to the laptop. Its page and
+  internet run over mobile data, but its **controls still go directly to the laptop**: the laptop is a client on
+  that phone's own hotspot or tether network, and the WebRTC channel runs over that local link (diagram below). The
+  Azure relay is used only if that fails. The status carries `upstreamAddress` (the laptop's side of that link, e.g.
+  `192.168.43.7/24` on an Android hotspot or `172.20.10.2/28` on an iPhone) for the transport.
+
+```mermaid
+sequenceDiagram
+    participant PP as Provider phone<br/>(mobile data + its own hotspot)
+    participant A as Azure app
+    participant L as Laptop server<br/>(Wi-Fi client of that hotspot)
+    Note over PP,L: The laptop joined the phone's hotspot (or USB tether): it got e.g. 192.168.43.7
+    L->>L: address change: clear SIPSorcery's address cache,<br/>re-read interfaces, reconnect the Azure host socket at once
+    PP->>A: signaling over mobile data (offer)
+    A->>L: offer
+    L-->>A: answer + host candidates: game hotspot, upstream link (192.168.43.7), STUN
+    A-->>PP: answer + candidates
+    PP->>L: ICE checks over the phone's own hotspot link<br/>(firewall rule: UDP 47810-47909 from LocalSubnet)
+    alt checks succeed
+        PP->>L: direct data channel (local, low latency)
+    else browser gathers no candidate on its hotspot interface
+        PP->>A: stays on the relay, retries direct every 30 s and on network changes
+    end
+```
+
+  **Not tested on real phones.** The biggest risk is whether phone browsers gather a candidate on their hotspot or
+  tether interface while their default route is mobile data. If they don't, the provider phone stays on the relay,
+  which still works, with internet latency.
 - **Safety**: only profiles with the `PartyElephant-Uplink-` prefix are ever written or deleted; the user's saved
   profiles are never modified. Every switch is rolled back on failure. Uninstall removes exactly what the setup
   recorded. Stale temporary profiles are removed at startup.
 - **Captive portal**: answers only requests to the hotspot address or from `192.168.137.0/24`; not-yet-joined
   phones get the redirect, joined phones get the exact "online" answer per OS, so the popup closes cleanly and the
-  phone does not switch to mobile data.
+  phone does not switch to mobile data. The laptop's own DNS client also reads `hosts.ics`. So since setup v2 the
+  Windows (NCSI) and Firefox probe names are **not** hijacked, and the portal always answers "online" to the laptop
+  itself. Otherwise the laptop would lose its own internet detection. The trade-off: a Windows PC or Firefox
+  joining the game hotspot gets no sign-in popup and uses the address on the TV. Phones are unaffected.
+- **Setup version and repair**: the one-time setup records its version (now 2). An older install reports
+  `SetupDone = false` with `net.problem.setupOutdated`, and so does a probe block that ICS dropped
+  (`net.problem.probeEntriesLost`). Repairing (running the setup again) replaces the block and the rules by name.
+  The internet check uses hosts that are never hijacked (`www.gstatic.com/generate_204` first) and skips any probe
+  name that resolves into the hotspot subnet.
 
 ## 11. Security and privacy
 
@@ -456,8 +525,16 @@ flowchart TB
 - **Player key**: 128-bit, random, created on the phone, never shown to other phones, the TV, views or history.
   The popup → browser hand-off puts it in the URL *fragment*, which browsers do not send to servers.
 - **Local surface**: the display socket and photo endpoint listen on `127.0.0.1` only; the dev phone port (47801)
-  exists only with `--dev` and also binds to localhost. Inbound firewall rules are scoped to the hotspot subnet and
-  the server executable.
+  exists only with `--dev` and also binds to localhost. Both inbound firewall rules allow only the server
+  executable. TCP 80 (captive portal) accepts only the hotspot subnet.
+- **WebRTC firewall scope (`LocalSubnet`)**: UDP 47810–47909 accepts traffic from the subnets of all the laptop's
+  interfaces, so the internet-provider phone can reach the laptop directly. That also includes any other network the
+  laptop is on, such as a venue or home Wi-Fi: devices there can send UDP to that port range. What protects the
+  game: only the server listens there, a session first needs the room's signaling through Azure (the room code) and
+  then a DTLS handshake with the fingerprint exchanged in that signaling, and anything else is dropped by the
+  ICE/DTLS stack. Not covered: a flaw in the WebRTC library reachable by unsolicited packets. The alternatives
+  (re-scoping the rule at every switch, which needs elevation, or keeping the provider phone on the relay) are
+  discussed in [docs/NETWORK.md](docs/NETWORK.md) §5.
 - **Photos never leave the laptop for processing**: auto-crop runs locally on ONNX Runtime; no cloud vision.
 - **System changes are reversible**: the user's own hotspot name, password, band and idle setting are backed up
   before the game changes them and restored on exit (also after a crash, on the next run or by the uninstaller).
@@ -475,9 +552,13 @@ flowchart TB
   browser: `&profile=b`; simulate the popup: `&portal=ios`.
 - `tools\godot\run.ps1 -GameArgs "--win --mute --dev --bots 8 --autoplay --shot-dir=…"` — builds the server and the
   game privately and plays a whole game with bots and scripted phone players (`--autoplay-humans=N`,
-  `--autoplay-photos=DIR`), saving screenshots. Other harness switches are listed in the engineering contract §5.1.
+  `--autoplay-photos=DIR`, `--autoplay-demo`), saving screenshots. Screen helpers include `--menu-tab=…`,
+  `--we-hover=N`, `--ui-click=…`, `--net-wifi-demo` and `--dev-names` (worst-case player names for layout checks).
+  The full list is in the engineering contract §5.1.
 - `web/play/_tools/drive.cs` — headless Edge driver for the phone page (scenario files, touch, screenshots).
-- `deploy/harness` — transport self-test against a local or the live Azure app (relay, WebRTC, limits).
+- `deploy/harness` — transport self-test against a local or the live Azure app (relay, WebRTC, limits). It also has
+  `candidates` (the interface/candidate policy on fake interface lists) and selftest variants that simulate a
+  provider phone (`--hide-host`, `--phone-bind`, `--nostun`).
 
 What has **not** been verified yet (real phones, the hotspot with more than 8 clients, UAC install, captive popups on
 real devices) is listed in the [README](README.en.md#system-requirements-and-status) and in each progress note.

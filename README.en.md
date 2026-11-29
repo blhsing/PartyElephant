@@ -4,9 +4,7 @@
 
 <p align="center"><a href="README.md">繁體中文</a> · <b>English</b></p>
 
-<p align="center">
-  <img src="docs/media/en/hero.jpg" width="900" alt="36 gliders threading the gaps of a sliding wall in Glide Academy">
-</p>
+<p align="center"><a href="LICENSE"><img src="https://img.shields.io/badge/code-MIT-blue.svg" alt="Code license: MIT"></a> <a href="NOTICE.md"><img src="https://img.shields.io/badge/music-CC%20BY--NC%204.0-orange.svg" alt="Music: CC BY-NC 4.0 (non-commercial)"></a></p>
 
 **Party Elephant** is a Christmas party game for up to **36 players**. One Windows laptop runs the game on the TV;
 everyone plays on their own phone's browser, with nothing to install. Join the laptop's Wi-Fi and the game opens on
@@ -69,8 +67,11 @@ for the laptop, and one phone per player.
    shows the **Wi-Fi name, the password, the address and the room code** as text.
 2. **Players join the Wi-Fi** on their phones. Most phones then show a "sign in to network" popup that opens
    straight into the game. If no popup appears, open the browser and go to
-   `https://test-officialwebsite.azurewebsites.net/PartyElephant/`, then enter the room code from the TV.
-3. **Each player enters a name and picks a character.** Names and characters are unique in a game. The phone
+   `https://test-officialwebsite.azurewebsites.net/PartyElephant/`, then enter the room code from the TV. Windows
+   laptops and Firefox never get the popup (so the host laptop keeps its own internet detection); they use the
+   address.
+3. **Each player enters a name and picks a character.** Names and characters are unique in a game. A name can be up
+   to about 3 Chinese characters or 8 letters, and the phone shows how much room is left as you type. The phone
    remembers both for next time.
 4. **The host presses Start.** Every round begins with a practice of the next minigame; the round starts when
    everyone has tapped Ready (or when the host starts it).
@@ -85,14 +86,17 @@ the network menu and can switch at any time; the game pauses while it switches:
   connected and runs the hotspot at the same time. If that Wi-Fi is on 5 GHz, phones that only support 2.4 GHz
   cannot join; the menu explains this and suggests a 2.4 GHz network.
 - **B. A player's phone**: that phone turns on its own hotspot (or connects by USB) and the laptop shares its
-  connection. The game guides both sides. The provider phone leaves the game Wi-Fi and keeps playing over mobile
-  data.
+  connection. The game guides both sides. The provider phone leaves the game Wi-Fi and uses mobile data for its
+  internet. Its controls still go **directly** to the laptop over its own hotspot or USB link, with the Azure relay
+  only as a fallback. (Untested with real phones; see the status section.)
 
 Once a phone has joined, game traffic goes straight from the phone to the laptop over the hotspot (WebRTC). Azure
-only introduces the two, and relays traffic for a phone that cannot connect directly.
+only introduces the two, and relays traffic for a phone that cannot connect directly. A phone on the relay keeps
+trying the direct path.
 
 **TV tips:** `Esc` opens the host menu (it also pauses a game in progress), `F11` toggles fullscreen, and `PrtSc`
-copies the screen to the clipboard. Switching away from the game window (Alt-Tab) pauses the game.
+copies the screen to the clipboard. Switching away from the game window (Alt-Tab) pauses the game. Only one copy of
+the game runs per computer: starting it again brings the running game to the front.
 
 ## The host screen (TV)
 
@@ -151,9 +155,11 @@ and vibration settings) and recognises them when they reconnect, even at the nex
   <img src="docs/media/en/phone-rules.jpg" width="260" alt="Rules of the next minigame">
 </p>
 
-- **Join**: type a name (the phone says at once if it is taken) and pick one of 72 characters, filtered by
+- **Join**: type a name and pick one of 72 characters, filtered by
   male/female and cute/cool/evil. Characters held by another player are greyed out with the owner's name. Until the
-  game starts, you can rename yourself or pick another character.
+  game starts, you can rename yourself or pick another character. The phone tells you at once if a name is taken.
+  Names are limited by width, not by a character count: about 3 Chinese characters or 8 letters. A small meter
+  under the field shows the room left ("Room for 5 more letters"). Long names shrink to fit on the TV and phones.
 - **Sign-in popup**: if the popup cannot use the motion sensors or the camera (iPhone), the phone offers to continue
   in the real browser as the same player. If that hand-off is lost, the player picks themselves from a "That's me"
   list.
@@ -165,7 +171,7 @@ comfortably.
 
 <p align="center">
   <img src="docs/media/en/phone-pan.jpg" width="200" alt="Sizzle Cube: pan and flip cue">
-  <img src="docs/media/en/phone-tilt.jpg" width="200" alt="Glide Academy: tilt dial">
+  <img src="docs/media/en/phone-tilt.jpg" width="200" alt="Glide Academy: the Tilt | Move | Stick toggle">
   <img src="docs/media/en/phone-stick.jpg" width="200" alt="Trapdoor Twirl: stick">
   <img src="docs/media/en/phone-dash.jpg" width="200" alt="Bumper Bash: stick and dash">
 </p>
@@ -173,9 +179,13 @@ comfortably.
 | Scheme | Used by | How |
 |---|---|---|
 | Pan + flick | Sizzle Cube | Hold the phone flat like a frying pan. When the face is cooked, the phone shows FLIP (and buzzes on Android); flick up to flip the cube. Without motion sensors: swipe up. |
-| Tilt | Glide Academy | Tilt left/right and forward/back to steer. Without motion sensors: drag on the screen. |
+| Tilt / Move / Stick | Glide Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, **Move** the phone up/down/left/right and the glider follows, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. All three steer the same way in the game. |
 | Stick | Trapdoor Twirl | A floating on-screen stick: touch anywhere and drag. |
 | Stick + dash | Bumper Bash | Stick to roll, a big Dash button with a cooldown ring. |
+
+<p align="center">
+  <img src="docs/media/en/phone-glide-pick.jpg" width="260" alt="Glide Academy rules: choose Tilt, Move or Stick">
+</p>
 
 **Vibration** adds feel on Android (Chrome, Edge, Samsung Internet, Firefox): a soft rumble while a face cooks, a
 strong buzz to flip, bumps scaled by collision force, a tick for each of the last seconds while you stand on a
@@ -222,8 +232,8 @@ your character standing beside the stove and reacting.
 
 ![Glide Academy with 36 gliders](docs/media/en/mg-glide.jpg)
 
-All gliders fly together down one tunnel, seen from behind. **Tilt to steer** through the gaps in swarms of
-obstacles. Later in the run, moving obstacles appear: sliding and bobbing gaps, orbits, spinning walls, spirals,
+All gliders fly together down one tunnel, seen from behind. **Steer** through the gaps in swarms of obstacles,
+using Tilt, Move or Stick, whichever each player picked on their phone. Later in the run, moving obstacles appear: sliding and bobbing gaps, orbits, spinning walls, spirals,
 pendulums, pincers and giant ornaments that chase the flock. Every pattern is telegraphed with paths and glowing
 targets, and a reachable gap always exists. **Three hits and you are out.** There is no time limit: speed, density
 and the narrowing tunnel keep rising until one glider is left. Gliders knocked out by the same obstacle at the same
@@ -338,17 +348,46 @@ Download `PartyElephant-<version>-Setup.exe` and run it (one UAC prompt; the ins
 SmartScreen may ask you to confirm). It installs:
 
 - the game and its server (self-contained, no .NET or Godot needed) to `C:\Program Files\PartyElephant`, with a
-  Start-menu shortcut and an optional desktop shortcut;
-- a **one-time network setup**, so the game never needs administrator rights later: captive-portal entries in
-  `hosts.ics`, two firewall rules limited to the hotspot network and the game's server, and a hotspot client limit
-  of 36.
+  Start-menu shortcut and an optional desktop shortcut. To install somewhere else, choose another folder on the
+  wizard's **Select Destination Location** page (first install only; repair and update keep the folder), or pass
+  `/DIR`;
+- a **one-time network setup**, so the game never needs administrator rights later:
+  - captive-portal entries in `hosts.ics` for phones;
+  - two firewall rules for the game's server only: the captive portal from the hotspot network, and WebRTC from the
+    laptop's local networks so that an internet-provider phone can connect directly;
+  - a hotspot client limit of 36.
 
-**Repair**: run the setup again, or use **Modify** in *Settings › Apps › Installed apps*. It restores every file and
-re-applies the network setup, and keeps settings, saves, history and photos.
+**Repair**: run the setup again, or use **Modify** in *Settings › Apps › Installed apps*. It restores every file,
+re-applies the network setup, and keeps settings, saves, history and photos. Repair also upgrades an older network
+setup, which the game's network menu reports as "from an older version".
 **Uninstall** removes the program and exactly the network changes it made, restores your own hotspot settings,
 and asks whether to keep or delete your settings, saves, history and gift photos (default: keep).
 
-Silent switches, exit codes and the manual test checklist are in [docs/INSTALL.md](docs/INSTALL.md).
+**Unattended / command-line install.** The setup and the uninstaller accept the standard Inno Setup switches plus
+a few of our own:
+
+| Switch | Meaning |
+|---|---|
+| `/DIR="folder"` | install folder (first install only) |
+| `/SILENT` / `/VERYSILENT` | progress window only / no windows at all (on an installed copy: repair or update) |
+| `/SUPPRESSMSGBOXES` | answer message boxes with their default |
+| `/MERGETASKS="desktopicon"` | also create the desktop shortcut |
+| `/LANG=en` / `/LANG=zhtw` | wizard language |
+| `/LOG="file"` | write a setup log there |
+| `/FORCECLOSEAPPLICATIONS` | force-close the game if it does not close by itself |
+| `/KEEPUSERDATA` / `/DELETEUSERDATA` | uninstaller: keep / delete settings, saves, history and photos without asking |
+
+```bat
+:: unattended install to another folder, with a desktop shortcut and a log
+PartyElephant-0.1.0-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR="D:\Games\PartyElephant" /MERGETASKS="desktopicon" /LOG="%TEMP%\pe_setup.log"
+:: silent repair (the same setup on an installed copy)
+PartyElephant-0.1.0-Setup.exe /VERYSILENT /SUPPRESSMSGBOXES
+:: silent uninstall, keeping settings, saves, history and photos
+"%ProgramFiles%\PartyElephant\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /KEEPUSERDATA
+```
+
+The full switch list, the exit codes (for example 21 = installed but the network setup failed, 7 = the game was
+still running) and the manual test checklist are in [docs/INSTALL.md](docs/INSTALL.md) §4–§5 and §9.
 
 ## System requirements and status
 
@@ -384,7 +423,11 @@ Windows 11 Pro):
 - More than 8 phones on the hotspot, 36 real phones at once, and phones on other networks (no TURN server: such
   phones stay on the relay).
 - Internet source B (a phone's hotspot, USB or Bluetooth tethering), switching Wi-Fi networks for real, and DFS
-  channels.
+  channels. In particular, the provider phone's direct link to the laptop over its own hotspot. The biggest open
+  question is whether phone browsers offer a connection on their hotspot interface while on mobile data; if not,
+  that phone plays over the relay. (The candidate policy and simulated provider-phone setups were tested on the
+  development laptop.)
+- Glide Academy's Move control on real sensors (tested with synthetic motion events only).
 - Running the installer: UAC, the network setup, repair, uninstall and Modify.
 - Fullscreen on a 4K TV, and the game's sound and music, which no one has listened to yet.
 
@@ -437,13 +480,18 @@ there is no installed copy. Useful game switches: `--win` (window instead of ful
 Party Elephant is by Ben Hsing. The code, characters, UI, logo and minigames are original to this project.
 Characters, props and the logo were generated with Blender and Pillow scripts (`assets-src/`), without AI image
 generation. The minigames borrow familiar party-game *mechanics* only; their names, characters, art and music are
-our own. The repository does not include a license file for the project's own code yet.
+our own.
+
+**License.** The source code is released under the **[MIT License](LICENSE)** (Copyright (c) 2026 Ben Hsing).
+Bundled third-party assets and models keep their own licenses: see [NOTICE.md](NOTICE.md) and the files it links.
+The game's music was generated with YuE2, whose weights are licensed CC BY-NC 4.0. So the music, and any released
+build that ships it, is for **non-commercial use only**.
 
 Third-party material:
 
 | What | Source | License |
 |---|---|---|
-| Music (most tracks) | generated with **YuE2** (m-a-p/YuE2-3B), instrumental takes; details in [docs/AUDIO.md](docs/AUDIO.md) | **CC BY-NC 4.0 → the game as shipped may only be used non-commercially** while these tracks are included |
+| Music (most tracks) | generated with **YuE2** (m-a-p/YuE2-3B), instrumental takes; details in [docs/AUDIO.md](docs/AUDIO.md) | **CC BY-NC 4.0 → released builds are for non-commercial use** while these tracks are included |
 | Sound effects | synthesized for this project, partly layered with **Kenney** sample packs | Kenney: CC0 1.0 |
 | Fonts | **jf open 粉圓 (Huninn) 2.1** by justfont; **Fredoka** | SIL Open Font License 1.1 |
 | Gift photo auto-crop model | **IS-Net** general-use (DIS, xuebinqin/DIS), ONNX export via the rembg model mirror | Apache License 2.0 (rembg: MIT) |
