@@ -190,6 +190,12 @@ on unwrap, nervous during the jump-in countdown), pause/waiting (sleepy, idle va
 - Unwrap: any connected phone photographs the gift; the photo registers the current player as owner.
 - **Retake**: from the host computer only, select any gift and ask for its photo to be retaken; the next photo
   sent from a phone replaces it. Phones have no retake control.
+- **Auto-crop**: every gift photo is cropped automatically to the gift (the main object) by a local
+  salient-object segmentation model running on the laptop (ONNX Runtime; DirectML on the GPU, CPU fallback; no
+  internet needed, photos never leave the laptop). The crop keeps a small margin and a pleasant aspect ratio; if
+  the model is unsure (no clear main object, or the object fills nearly the whole picture) the photo stays uncropped.
+  The original is always kept. From the host computer only, each gift has "Show original / Use auto-crop" to
+  revert or re-apply the crop; the choice is saved and shown on the TV, phones and in history.
 - TV: grid gallery of players and gifts; hovering a thumbnail opens a large preview panel on whichever side
   leaves the thumbnail visible and gives the bigger panel.
 - Phone: browse unwrapped gifts, zoom photos, and steal when it is your turn.

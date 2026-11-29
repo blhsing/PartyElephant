@@ -17,3 +17,4 @@ tools/audio/candidates/
 game/.godot/
 __pycache__/
 *.pyc
+models/
