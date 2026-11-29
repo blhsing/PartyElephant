@@ -15,7 +15,7 @@
   <!-- The phone page (web/play) is copied to "play" in the build/publish output and served from there. Not "wwwroot":
        that would run the static-web-assets pipeline (fingerprinting, .gz copies) over every image and sound. -->
   <ItemGroup>
-    <Content Include="..\..\web\play\**\*" Exclude="..\..\web\play\**\*.md;..\..\web\play\**\.*" LinkBase="play" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\web\play\**\*" Exclude="..\..\web\play\**\*.md;..\..\web\play\**\.*;..\..\web\play\_tools\**;..\..\web\play\_review\**" LinkBase="play" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

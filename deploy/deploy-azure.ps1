@@ -69,6 +69,8 @@ if ($StaticOnly) {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
     Copy-Item -LiteralPath (Join-Path $repo "web\play") -Destination $stage -Recurse
     Get-ChildItem -LiteralPath $stage -Recurse -Filter *.md | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
+    # designer-only tooling and review screenshots never go online
+    foreach ($d in "_tools", "_review", ".gitignore") { $p = Join-Path $stage $d; if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force } }
     $zip = Join-Path $repo "publish\partyelephant-static.zip"
     New-Zip $stage $zip
     Write-Host "== upload play/ (app keeps running) =="
