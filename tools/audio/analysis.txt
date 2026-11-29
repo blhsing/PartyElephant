@@ -1,0 +1,160 @@
+Party Elephant audio analysis (written by `PeAudio manifest`; music target -16 LUFS, SFX peaks <= -1 dBFS)
+
+== music
+  title                  title.ogg                    51.24s loop@ 20.75  -16.0 LUFS  peak   -1.5 dBFS  TP   -1.3  LRA  7.3  clip 0
+      vs master: 2459364 / 2459364 samples, offset 0, SNR 24.6 dB, largest sample error 0.111 at 19.87s   ok
+      seam: step 0.0147 vs largest nearby step 0.0563   ok
+  sizzle                 sizzle.ogg                   67.99s loop@ 18.16  -16.0 LUFS  peak   -1.5 dBFS  TP   -1.5  LRA  4.5  clip 0
+      vs master: 3263594 / 3263594 samples, offset 0, SNR 27.0 dB, largest sample error 0.112 at 67.03s   ok
+      seam: step 0.0136 vs largest nearby step 0.0458   ok
+  glide_1                glide_1.ogg                  86.51s loop@  2.51  -16.0 LUFS  peak   -4.8 dBFS  TP   -4.7  LRA  4.0  clip 0
+      vs master: 4152624 / 4152624 samples, offset 0, SNR 23.1 dB, largest sample error 0.104 at 63.71s   ok
+      seam: step 0.0015 vs largest nearby step 0.0070   ok
+  glide_2                glide_2.ogg                  81.62s loop@  2.36  -15.9 LUFS  peak   -4.9 dBFS  TP   -4.8  LRA  4.9  clip 0
+      vs master: 3917570 / 3917570 samples, offset 0, SNR 22.8 dB, largest sample error 0.105 at 68.94s   ok
+      seam: step 0.0015 vs largest nearby step 0.0074   ok
+  glide_3                glide_3.ogg                  77.24s loop@  2.24  -15.8 LUFS  peak   -4.9 dBFS  TP   -4.8  LRA  4.1  clip 0
+      vs master: 3707700 / 3707700 samples, offset 0, SNR 22.6 dB, largest sample error 0.110 at 55.53s   ok
+      seam: step 0.0027 vs largest nearby step 0.0077   ok
+  trapdoor               trapdoor.ogg                 70.46s loop@ 19.93  -16.0 LUFS  peak   -1.5 dBFS  TP   -1.5  LRA  7.6  clip 0
+      vs master: 3382136 / 3382136 samples, offset 0, SNR 25.0 dB, largest sample error 0.121 at 39.76s   ok
+      seam: step 0.0040 vs largest nearby step 0.0096   ok
+  bumper                 bumper.ogg                   49.17s loop@  1.14  -16.0 LUFS  peak   -1.4 dBFS  TP   -1.4  LRA  6.8  clip 0
+      vs master: 2360176 / 2360176 samples, offset 0, SNR 24.0 dB, largest sample error 0.093 at 27.22s   ok
+      seam: step 0.0011 vs largest nearby step 0.0053   ok
+  steal_sting            steal_sting.wav               3.15s one-shot    -15.1 LUFS  peak   -2.2 dBFS  TP   -1.2  LRA  0.0  clip 0
+  results_jingle_synth   results_jingle_synth.wav      3.47s one-shot    -15.0 LUFS  peak   -3.3 dBFS  TP   -3.3  LRA  0.0  clip 0
+  practice_synth         practice_synth.ogg           36.92s loop@  0.00  -16.6 LUFS  peak   -1.2 dBFS  TP   -1.0  LRA  1.3  clip 0
+      vs master: 1772308 / 1772308 samples, offset 0, SNR 27.3 dB, largest sample error 0.116 at 0.01s   ok
+      seam: step 0.0113 vs largest nearby step 0.2118   ok
+  elephant_synth         elephant_synth.ogg           41.74s loop@  0.00  -16.2 LUFS  peak   -1.3 dBFS  TP   -1.1  LRA  1.5  clip 0
+      vs master: 2003478 / 2003478 samples, offset 0, SNR 23.8 dB, largest sample error 0.129 at 9.14s   ok
+      seam: step 0.0071 vs largest nearby step 0.3228   ok
+  ranking_synth          ranking_synth.ogg            32.00s loop@  0.00  -16.0 LUFS  peak   -1.4 dBFS  TP   -1.0  LRA  7.4  clip 0
+      vs master: 1536000 / 1536000 samples, offset 0, SNR 26.5 dB, largest sample error 0.110 at 15.75s   ok
+      seam: step 0.0241 vs largest nearby step 0.1093   ok
+  podium_synth           podium_synth.ogg             29.09s loop@  0.00  -16.0 LUFS  peak   -3.2 dBFS  TP   -3.0  LRA  0.9  clip 0
+      vs master: 1396364 / 1396364 samples, offset 0, SNR 25.0 dB, largest sample error 0.091 at 0.01s   ok
+      seam: step 0.0136 vs largest nearby step 0.2365   ok
+
+== sfx
+  ui        ui_hover.wav                 0.04s      event  -27.0 LUFS  peak  -12.9 dBFS  TP  -12.9
+  ui        ui_click.wav                 0.09s      event  -18.0 LUFS  peak   -4.6 dBFS  TP   -4.5
+  ui        ui_back.wav                  0.12s      event  -20.0 LUFS  peak   -7.7 dBFS  TP   -7.6
+  ui        ui_toggle_on.wav             0.26s      event  -19.0 LUFS  peak   -5.4 dBFS  TP   -5.3
+  ui        ui_toggle_off.wav            0.26s      event  -20.0 LUFS  peak   -6.7 dBFS  TP   -6.7
+  ui        ui_ready.wav                 1.29s      event  -16.0 LUFS  peak   -5.5 dBFS  TP   -5.5
+  ui        ui_unready.wav               1.08s      event  -20.0 LUFS  peak   -8.0 dBFS  TP   -7.9
+  ui        ui_join_pop_1.wav            0.73s      event  -16.0 LUFS  peak   -4.5 dBFS  TP   -4.5
+  ui        ui_join_pop_2.wav            0.73s      event  -16.0 LUFS  peak   -3.5 dBFS  TP   -3.5
+  ui        ui_join_pop_3.wav            0.73s      event  -16.0 LUFS  peak   -3.9 dBFS  TP   -3.9
+  ui        ui_join_pop_4.wav            0.73s      event  -16.0 LUFS  peak   -4.7 dBFS  TP   -4.7
+  ui        ui_avatar_pick.wav           1.01s      event  -17.0 LUFS  peak   -6.5 dBFS  TP   -6.4
+  ui        ui_error.wav                 0.29s      event  -19.0 LUFS  peak  -14.5 dBFS  TP  -14.5
+  ui        ui_pause.wav                 0.82s      event  -19.0 LUFS  peak  -11.7 dBFS  TP  -11.7
+  ui        ui_resume.wav                1.15s      event  -19.0 LUFS  peak  -11.1 dBFS  TP  -11.1
+  ui        ui_notify.wav                1.33s      event  -20.0 LUFS  peak  -12.3 dBFS  TP  -12.3
+  ui        ui_turn.wav                  1.49s      event  -17.0 LUFS  peak   -6.8 dBFS  TP   -6.8
+  ui        score_tick.wav               0.07s      event  -21.0 LUFS  peak   -7.0 dBFS  TP   -7.0
+  ui        score_up.wav                 1.26s      event  -18.0 LUFS  peak   -9.0 dBFS  TP   -8.9
+  ui        rank_move.wav                0.22s      event  -21.0 LUFS  peak  -11.0 dBFS  TP  -11.0
+  flow      countdown_beep.wav           0.50s      event  -17.0 LUFS  peak   -9.3 dBFS  TP   -9.3
+  flow      countdown_go.wav             1.74s      event  -13.5 LUFS  peak   -1.8 dBFS  TP   -1.5
+  flow      whistle.wav                  1.00s      event  -15.0 LUFS  peak  -10.8 dBFS  TP  -10.8
+  flow      whistle_end.wav              1.93s      event  -15.0 LUFS  peak  -10.4 dBFS  TP  -10.3
+  flow      timer_warning.wav            0.20s      event  -18.0 LUFS  peak  -19.8 dBFS  TP  -18.8
+  flow      player_out.wav               1.42s      event  -17.0 LUFS  peak   -7.5 dBFS  TP   -7.5
+  flow      drumroll_loop.wav            2.00s loop event  -21.0 LUFS  peak   -8.9 dBFS  TP   -8.8
+  flow      drumroll_end.wav             1.71s      event  -14.0 LUFS  peak   -1.5 dBFS  TP   -1.1
+  crowd     applause.wav                 4.75s      event  -18.0 LUFS  peak   -8.1 dBFS  TP   -8.1
+  crowd     cheer_small_1.wav            2.45s      event  -17.0 LUFS  peak   -7.3 dBFS  TP   -7.3
+  crowd     cheer_small_2.wav            2.45s      event  -17.0 LUFS  peak   -6.7 dBFS  TP   -6.7
+  crowd     cheer_big.wav                5.59s      event  -15.0 LUFS  peak   -5.3 dBFS  TP   -5.3
+  crowd     crowd_aww.wav                2.08s      event  -18.0 LUFS  peak   -7.7 dBFS  TP   -7.7
+  crowd     crowd_ooh.wav                1.79s      event  -18.0 LUFS  peak   -8.7 dBFS  TP   -8.7
+  sizzle    sizzle_loop.wav              4.00s loop event  -23.0 LUFS  peak  -14.8 dBFS  TP  -14.1
+  sizzle    cook_ding.wav                1.51s      event  -15.0 LUFS  peak   -7.9 dBFS  TP   -7.8
+  sizzle    flip_1.wav                   0.24s      event  -18.0 LUFS  peak  -12.2 dBFS  TP  -12.2
+  sizzle    flip_2.wav                   0.24s      event  -18.0 LUFS  peak  -11.3 dBFS  TP  -11.3
+  sizzle    flip_3.wav                   0.24s      event  -18.0 LUFS  peak  -11.5 dBFS  TP  -11.5
+  sizzle    cube_land_1.wav              1.47s      event  -16.4 LUFS  peak   -1.0 dBFS  TP   -1.0
+  sizzle    cube_land_2.wav              1.15s      event  -17.7 LUFS  peak   -1.0 dBFS  TP   -1.0
+  sizzle    cube_land_3.wav              1.12s      event  -16.4 LUFS  peak   -1.0 dBFS  TP   -1.0
+  sizzle    cube_flyoff.wav              2.00s      event  -17.0 LUFS  peak   -9.5 dBFS  TP   -9.5
+  sizzle    sizzle_complete.wav          1.93s      event  -15.0 LUFS  peak   -7.1 dBFS  TP   -7.0
+  glide     wind_loop.wav                6.00s loop event  -25.0 LUFS  peak  -12.1 dBFS  TP  -12.1
+  glide     glider_whoosh_1.wav          0.55s      event  -19.0 LUFS  peak   -9.7 dBFS  TP   -9.6
+  glide     glider_whoosh_2.wav          0.55s      event  -19.0 LUFS  peak   -8.0 dBFS  TP   -7.9
+  glide     glider_whoosh_3.wav          0.55s      event  -19.0 LUFS  peak  -10.8 dBFS  TP  -10.8
+  glide     obstacle_hit_1.wav           0.95s      event  -17.5 LUFS  peak   -1.0 dBFS  TP   -1.0
+  glide     obstacle_hit_2.wav           0.90s      event  -16.8 LUFS  peak   -1.0 dBFS  TP   -1.0
+  glide     obstacle_hit_3.wav           0.97s      event  -18.4 LUFS  peak   -1.0 dBFS  TP   -1.0
+  glide     glider_out.wav               2.10s      event  -16.0 LUFS  peak  -10.0 dBFS  TP  -10.0
+  glide     near_miss.wav                0.25s      event  -21.0 LUFS  peak   -9.7 dBFS  TP   -9.5
+  glide     speed_up.wav                 1.82s      event  -17.0 LUFS  peak   -7.5 dBFS  TP   -7.4
+  trapdoor  danger_tick.wav              0.24s      event  -19.5 LUFS  peak   -1.0 dBFS  TP   -0.8
+  trapdoor  danger_tock.wav              0.24s      event  -19.6 LUFS  peak   -1.0 dBFS  TP   -1.0
+  trapdoor  danger_freeze.wav            1.50s      event  -15.0 LUFS  peak   -2.3 dBFS  TP   -2.3
+  trapdoor  trapdoor_clunk_1.wav         1.50s      event  -16.1 LUFS  peak   -1.0 dBFS  TP   -1.0
+  trapdoor  trapdoor_clunk_2.wav         1.78s      event  -16.3 LUFS  peak   -1.0 dBFS  TP   -1.0
+  trapdoor  trapdoor_reset.wav           0.91s      event  -18.0 LUFS  peak   -2.7 dBFS  TP   -2.7
+  trapdoor  elimination_fall_1.wav       2.15s      event  -16.0 LUFS  peak   -9.5 dBFS  TP   -9.5
+  trapdoor  elimination_fall_2.wav       2.00s      event  -16.0 LUFS  peak  -10.3 dBFS  TP  -10.3
+  trapdoor  wave_start.wav               0.90s      event  -19.0 LUFS  peak  -11.8 dBFS  TP  -11.8
+  bumper    boing_1.wav                  0.85s      event  -16.0 LUFS  peak   -7.5 dBFS  TP   -7.5
+  bumper    boing_2.wav                  0.85s      event  -16.0 LUFS  peak   -7.6 dBFS  TP   -7.6
+  bumper    boing_3.wav                  0.85s      event  -16.0 LUFS  peak   -7.6 dBFS  TP   -7.6
+  bumper    bump_1.wav                   0.81s      event  -16.2 LUFS  peak   -1.0 dBFS  TP   -1.0
+  bumper    bump_2.wav                   0.87s      event  -15.6 LUFS  peak   -1.0 dBFS  TP   -1.0
+  bumper    bump_3.wav                   0.87s      event  -16.7 LUFS  peak   -1.0 dBFS  TP   -1.0
+  bumper    bump_4.wav                   0.84s      event  -15.2 LUFS  peak   -1.0 dBFS  TP   -0.9
+  bumper    bump_big_1.wav               1.05s      event  -14.0 LUFS  peak   -1.6 dBFS  TP   -1.4
+  bumper    bump_big_2.wav               0.94s      event  -14.2 LUFS  peak   -1.0 dBFS  TP   -0.9
+  bumper    dash_whoosh_1.wav            0.30s      event  -18.0 LUFS  peak   -7.7 dBFS  TP   -7.6
+  bumper    dash_whoosh_2.wav            0.30s      event  -18.0 LUFS  peak   -6.2 dBFS  TP   -6.2
+  bumper    dash_ready.wav               0.13s      event  -23.0 LUFS  peak  -11.4 dBFS  TP  -11.4
+  bumper    platform_crumble_1.wav       2.50s      event  -15.0 LUFS  peak   -4.0 dBFS  TP   -3.8
+  bumper    platform_crumble_2.wav       2.50s      event  -15.0 LUFS  peak   -3.4 dBFS  TP   -3.4
+  bumper    platform_warning.wav         0.60s      event  -21.0 LUFS  peak   -8.8 dBFS  TP   -8.8
+  gift      gift_paper_rip_1.wav         1.07s      event  -16.0 LUFS  peak   -7.5 dBFS  TP   -7.5
+  gift      gift_paper_rip_2.wav         0.84s      event  -16.0 LUFS  peak   -5.0 dBFS  TP   -5.0
+  gift      gift_paper_rip_3.wav         1.09s      event  -16.0 LUFS  peak   -8.3 dBFS  TP   -7.8
+  gift      gift_ribbon.wav              1.34s      event  -19.0 LUFS  peak   -9.4 dBFS  TP   -8.8
+  gift      gift_reveal.wav              2.56s      event  -14.0 LUFS  peak   -5.3 dBFS  TP   -5.2
+  gift      steal_whoosh.wav             1.30s      event  -16.0 LUFS  peak   -6.4 dBFS  TP   -6.4
+  gift      steal_ohno_1.wav             0.99s      event  -16.0 LUFS  peak   -9.3 dBFS  TP   -9.3
+  gift      steal_ohno_2.wav             0.99s      event  -16.0 LUFS  peak   -7.2 dBFS  TP   -7.2
+  gift      camera_shutter.wav           0.30s      event  -20.4 LUFS  peak   -1.0 dBFS  TP   -0.9
+  gift      gift_locked.wav              0.91s      event  -18.0 LUFS  peak   -5.7 dBFS  TP   -5.5
+  podium    podium_hit_3.wav             1.60s      event  -16.0 LUFS  peak   -3.5 dBFS  TP   -3.5
+  podium    podium_hit_2.wav             2.01s      event  -15.0 LUFS  peak   -5.0 dBFS  TP   -4.8
+  podium    podium_hit_1.wav             3.72s      event  -13.0 LUFS  peak   -5.0 dBFS  TP   -4.6
+  podium    confetti_1.wav               2.26s      event  -16.0 LUFS  peak   -1.0 dBFS  TP   -0.9
+  podium    confetti_2.wav               2.20s      event  -16.0 LUFS  peak   -1.3 dBFS  TP   -1.3
+  voice     vo_ready.wav                 0.80s      event  -14.0 LUFS  peak   -1.6 dBFS  TP   -1.6
+  voice     vo_go.wav                    0.90s      event  -14.0 LUFS  peak   -4.7 dBFS  TP   -4.7
+  voice     vo_time_over.wav             1.55s      event  -14.0 LUFS  peak   -4.1 dBFS  TP   -4.1
+  voice     vo_final_round.wav           1.44s      event  -14.0 LUFS  peak   -4.7 dBFS  TP   -4.7
+  voice     vo_congratulations.wav       1.55s      event  -14.0 LUFS  peak   -3.0 dBFS  TP   -3.0
+
+== phone (web/play/audio)
+  tap.m4a             0.07s   1445 B   -13.6 LUFS  peak   -1.5 dBFS  TP   -1.5  LRA  0.0  clip 0
+  tap.mp3             0.06s   1611 B   -13.4 LUFS  peak   -2.1 dBFS  TP   -2.1  LRA  0.0  clip 0
+  ready.m4a           0.79s   8832 B   -14.4 LUFS  peak   -1.6 dBFS  TP   -1.6  LRA  0.0  clip 0
+  ready.mp3           0.78s  10075 B   -14.7 LUFS  peak   -1.9 dBFS  TP   -1.9  LRA  0.0  clip 0
+  your_turn.m4a       1.16s  12555 B   -12.1 LUFS  peak   -1.5 dBFS  TP   -1.3  LRA  0.0  clip 0
+  your_turn.mp3       1.14s  14463 B   -12.6 LUFS  peak   -1.8 dBFS  TP   -1.7  LRA  0.0  clip 0
+  flip_cue.m4a        0.72s   8156 B   -13.5 LUFS  peak   -1.4 dBFS  TP   -1.4  LRA  0.0  clip 0
+  flip_cue.mp3        0.70s   9134 B   -14.0 LUFS  peak   -1.8 dBFS  TP   -1.8  LRA  0.0  clip 0
+  hit.m4a             0.21s   2956 B   -17.0 LUFS  peak   -1.7 dBFS  TP   -1.7  LRA  0.0  clip 0
+  hit.mp3             0.19s   3178 B   -16.8 LUFS  peak   -2.0 dBFS  TP   -2.0  LRA  0.0  clip 0
+  out.m4a             0.77s   8918 B   -11.8 LUFS  peak   -5.7 dBFS  TP   -5.7  LRA  0.0  clip 0
+  out.mp3             0.76s  10075 B   -12.2 LUFS  peak   -6.2 dBFS  TP   -6.1  LRA  0.0  clip 0
+  steal.m4a           0.51s   6322 B   -10.6 LUFS  peak   -5.3 dBFS  TP   -5.3  LRA  0.0  clip 0
+  steal.mp3           0.50s   6940 B   -11.1 LUFS  peak   -5.7 dBFS  TP   -5.7  LRA  0.0  clip 0
+  error.m4a           0.26s   4541 B   -12.3 LUFS  peak   -4.4 dBFS  TP   -4.4  LRA  0.0  clip 0
+  error.mp3           0.24s   3805 B   -12.5 LUFS  peak   -4.8 dBFS  TP   -4.8  LRA  0.0  clip 0
+  go.m4a              0.72s   8180 B   -13.5 LUFS  peak   -1.4 dBFS  TP   -1.4  LRA  0.0  clip 0
+  go.mp3              0.70s   9134 B   -13.9 LUFS  peak   -1.9 dBFS  TP   -1.9  LRA  0.0  clip 0
+
+No problems found.

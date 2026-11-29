@@ -1,0 +1,101 @@
+{
+  "title": {
+    "source": "title_c1.flac",
+    "mismatch": 0.105,
+    "seam_corr": 0.489,
+    "loop_start_sec": 20.7453,
+    "loop_end_sec": 51.2368,
+    "bpm": 126,
+    "files": [
+      {
+        "file": "title.ogg",
+        "speed": 1,
+        "samples": 2459364,
+        "loop_offset": 20.745333,
+        "bpm": 126
+      }
+    ]
+  },
+  "sizzle": {
+    "source": "sizzle_c1.flac",
+    "mismatch": 0.166,
+    "seam_corr": 0.566,
+    "loop_start_sec": 18.164,
+    "loop_end_sec": 67.9915,
+    "bpm": 134,
+    "files": [
+      {
+        "file": "sizzle.ogg",
+        "speed": 1,
+        "samples": 3263594,
+        "loop_offset": 18.164,
+        "bpm": 134
+      }
+    ]
+  },
+  "glide": {
+    "source": "glide_c1.flac",
+    "mismatch": 0.101,
+    "seam_corr": 0.709,
+    "loop_start_sec": 2.5053,
+    "loop_end_sec": 86.513,
+    "bpm": 160,
+    "files": [
+      {
+        "file": "glide_1.ogg",
+        "speed": 1,
+        "samples": 4152624,
+        "loop_offset": 2.505333,
+        "bpm": 160
+      },
+      {
+        "file": "glide_2.ogg",
+        "speed": 1.06,
+        "samples": 3917570,
+        "loop_offset": 2.363521,
+        "bpm": 169.6
+      },
+      {
+        "file": "glide_3.ogg",
+        "speed": 1.12,
+        "samples": 3707700,
+        "loop_offset": 2.236896,
+        "bpm": 179.2
+      }
+    ]
+  },
+  "bumper": {
+    "source": "bumper_c1.flac",
+    "mismatch": 0.322,
+    "seam_corr": 0.344,
+    "loop_start_sec": 1.14,
+    "loop_end_sec": 49.1703,
+    "bpm": 150,
+    "files": [
+      {
+        "file": "bumper.ogg",
+        "speed": 1,
+        "samples": 2360176,
+        "loop_offset": 1.14,
+        "bpm": 150
+      }
+    ]
+  },
+  "trapdoor": {
+    "source": "trapdoor_c1.flac",
+    "mismatch": 0.083,
+    "seam_corr": 0.681,
+    "loop_start_sec": 19.9347,
+    "loop_end_sec": 70.4612,
+    "bpm": 114,
+    "files": [
+      {
+        "file": "trapdoor.ogg",
+        "speed": 1,
+        "samples": 3382136,
+        "loop_offset": 19.934667,
+        "bpm": 114
+      }
+    ]
+  }
+}

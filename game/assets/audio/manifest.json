@@ -1,0 +1,1125 @@
+{
+  "version": 1,
+  "notes": "Paths are relative to game/assets/audio (res://assets/audio/). music: play on the Music bus; loop=true -> set AudioStreamOggVorbis.loop = true and loop_offset (seconds) on the loaded stream; stand_in=true marks a synthesized loop filling an id until a generated take is chosen; tier/tier_of/speed mark intensity tiers of one piece. sfx: play on the SFX bus; several files = pick one at random; loop=true WAV files carry a 'smpl' loop chunk over the whole file (Godot's WAV importer detects it; or set loop_mode = Forward in code). gain_db is the default playback gain.",
+  "music": {
+    "title": {
+      "file": "music/title.ogg",
+      "loop": true,
+      "loop_offset": 20.745333,
+      "gain_db": 0,
+      "duration": 51.237,
+      "lufs": -16,
+      "bpm": 126,
+      "desc": "Title / lobby: festive Christmas party pop",
+      "source": "YuE2 take title_c1",
+      "license": "CC BY-NC 4.0 (YuE2 output)"
+    },
+    "sizzle": {
+      "file": "music/sizzle.ogg",
+      "loop": true,
+      "loop_offset": 18.164,
+      "gain_db": 0,
+      "duration": 67.992,
+      "lufs": -16,
+      "bpm": 134,
+      "desc": "Sizzle Cube: kitchen swing big band",
+      "source": "YuE2 take sizzle_c1",
+      "license": "CC BY-NC 4.0 (YuE2 output)"
+    },
+    "glide_1": {
+      "file": "music/glide_1.ogg",
+      "loop": true,
+      "loop_offset": 2.505333,
+      "gain_db": 0,
+      "duration": 86.513,
+      "lufs": -16,
+      "bpm": 160,
+      "desc": "Glide Academy: soaring orchestral electronic (intensity tier 1 of 3)",
+      "source": "YuE2 take glide_c1",
+      "license": "CC BY-NC 4.0 (YuE2 output)",
+      "tier": 1,
+      "tier_of": "glide",
+      "speed": 1
+    },
+    "glide_2": {
+      "file": "music/glide_2.ogg",
+      "loop": true,
+      "loop_offset": 2.363521,
+      "gain_db": 0,
+      "duration": 81.616,
+      "lufs": -15.9,
+      "bpm": 169.6,
+      "desc": "Glide Academy: soaring orchestral electronic (intensity tier 2 of 3)",
+      "source": "YuE2 take glide_c1",
+      "license": "CC BY-NC 4.0 (YuE2 output)",
+      "tier": 2,
+      "tier_of": "glide",
+      "speed": 1.06
+    },
+    "glide_3": {
+      "file": "music/glide_3.ogg",
+      "loop": true,
+      "loop_offset": 2.236896,
+      "gain_db": 0,
+      "duration": 77.244,
+      "lufs": -15.8,
+      "bpm": 179.2,
+      "desc": "Glide Academy: soaring orchestral electronic (intensity tier 3 of 3)",
+      "source": "YuE2 take glide_c1",
+      "license": "CC BY-NC 4.0 (YuE2 output)",
+      "tier": 3,
+      "tier_of": "glide",
+      "speed": 1.12
+    },
+    "trapdoor": {
+      "file": "music/trapdoor.ogg",
+      "loop": true,
+      "loop_offset": 19.934667,
+      "gain_db": 0,
+      "duration": 70.461,
+      "lufs": -16,
+      "bpm": 114,
+      "desc": "Trapdoor Twirl: sneaky ticking suspense",
+      "source": "YuE2 take trapdoor_c1",
+      "license": "CC BY-NC 4.0 (YuE2 output)"
+    },
+    "bumper": {
+      "file": "music/bumper.ogg",
+      "loop": true,
+      "loop_offset": 1.14,
+      "gain_db": 0,
+      "duration": 49.17,
+      "lufs": -16,
+      "bpm": 150,
+      "desc": "Bumper Bash: bouncy surf rock",
+      "source": "YuE2 take bumper_c1",
+      "license": "CC BY-NC 4.0 (YuE2 output)"
+    },
+    "steal_sting": {
+      "file": "music/steal_sting.wav",
+      "loop": false,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 3.148,
+      "lufs": -15.1,
+      "desc": "\"Steal!\" sting: tiptoe run, cheeky stab and a falling giggle of bells",
+      "source": "synth (tools/audio)",
+      "license": "original, project license"
+    },
+    "results_jingle_synth": {
+      "file": "music/results_jingle_synth.wav",
+      "loop": false,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 3.468,
+      "lufs": -15,
+      "desc": "synthesized round-results jingle (fallback / alternative to the YuE2 one)",
+      "source": "synth (tools/audio)",
+      "license": "original, project license"
+    },
+    "practice_synth": {
+      "file": "music/practice_synth.ogg",
+      "loop": true,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 36.923,
+      "lufs": -16.6,
+      "bpm": 104,
+      "desc": "Practice: light marimba and glockenspiel loop (synthesized)",
+      "source": "synth (tools/audio, Compose.cs)",
+      "license": "original, project license"
+    },
+    "practice": {
+      "file": "music/practice_synth.ogg",
+      "loop": true,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 36.923,
+      "lufs": -16.6,
+      "bpm": 104,
+      "desc": "Practice: light marimba and glockenspiel loop (synthesized stand-in until a YuE2 take is chosen)",
+      "source": "synth (tools/audio, Compose.cs)",
+      "license": "original, project license",
+      "stand_in": true
+    },
+    "elephant_synth": {
+      "file": "music/elephant_synth.ogg",
+      "loop": true,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 41.739,
+      "lufs": -16.2,
+      "bpm": 92,
+      "desc": "White elephant: cozy bells, soft pad and sleigh bells (synthesized)",
+      "source": "synth (tools/audio, Compose.cs)",
+      "license": "original, project license"
+    },
+    "elephant": {
+      "file": "music/elephant_synth.ogg",
+      "loop": true,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 41.739,
+      "lufs": -16.2,
+      "bpm": 92,
+      "desc": "White elephant: cozy bells, soft pad and sleigh bells (synthesized stand-in until a YuE2 take is chosen)",
+      "source": "synth (tools/audio, Compose.cs)",
+      "license": "original, project license",
+      "stand_in": true
+    },
+    "ranking_synth": {
+      "file": "music/ranking_synth.ogg",
+      "loop": true,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 32,
+      "lufs": -16,
+      "bpm": 120,
+      "desc": "Ranking reveal: ticking suspense with timpani and a rising roll (synthesized)",
+      "source": "synth (tools/audio, Compose.cs)",
+      "license": "original, project license"
+    },
+    "ranking": {
+      "file": "music/ranking_synth.ogg",
+      "loop": true,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 32,
+      "lufs": -16,
+      "bpm": 120,
+      "desc": "Ranking reveal: ticking suspense with timpani and a rising roll (synthesized stand-in until a YuE2 take is chosen)",
+      "source": "synth (tools/audio, Compose.cs)",
+      "license": "original, project license",
+      "stand_in": true
+    },
+    "podium_synth": {
+      "file": "music/podium_synth.ogg",
+      "loop": true,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 29.091,
+      "lufs": -16,
+      "bpm": 132,
+      "desc": "Podium celebration: brass march with snare and cymbals (synthesized)",
+      "source": "synth (tools/audio, Compose.cs)",
+      "license": "original, project license"
+    },
+    "podium": {
+      "file": "music/podium_synth.ogg",
+      "loop": true,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 29.091,
+      "lufs": -16,
+      "bpm": 132,
+      "desc": "Podium celebration: brass march with snare and cymbals (synthesized stand-in until a YuE2 take is chosen)",
+      "source": "synth (tools/audio, Compose.cs)",
+      "license": "original, project license",
+      "stand_in": true
+    },
+    "results_jingle": {
+      "file": "music/results_jingle_synth.wav",
+      "loop": false,
+      "loop_offset": 0,
+      "gain_db": 0,
+      "duration": 3.468,
+      "lufs": -15,
+      "desc": "Round results jingle (synthesized stand-in until a YuE2 take is chosen)",
+      "source": "synth (tools/audio)",
+      "license": "original, project license",
+      "stand_in": true
+    }
+  },
+  "sfx": {
+    "ui_hover": {
+      "files": [
+        "sfx/ui_hover.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 0.04,
+      "desc": "soft tick when the pointer enters a control",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_click": {
+      "files": [
+        "sfx/ui_click.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 0.09,
+      "desc": "bubbly pop for confirm / press",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_back": {
+      "files": [
+        "sfx/ui_back.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 0.12,
+      "desc": "downward blip for back / cancel",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_toggle_on": {
+      "files": [
+        "sfx/ui_toggle_on.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 0.255,
+      "desc": "switch on: two rising wood notes",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_toggle_off": {
+      "files": [
+        "sfx/ui_toggle_off.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 0.255,
+      "desc": "switch off: two falling wood notes",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_ready": {
+      "files": [
+        "sfx/ui_ready.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 1.291,
+      "desc": "player ready: bright rising chime",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_unready": {
+      "files": [
+        "sfx/ui_unready.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 1.08,
+      "desc": "player no longer ready: soft falling chime",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_join_pop": {
+      "files": [
+        "sfx/ui_join_pop_1.wav",
+        "sfx/ui_join_pop_2.wav",
+        "sfx/ui_join_pop_3.wav",
+        "sfx/ui_join_pop_4.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 0.735,
+      "desc": "a player joined the lobby: bubble pop (variants rise in pitch)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_avatar_pick": {
+      "files": [
+        "sfx/ui_avatar_pick.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 1.013,
+      "desc": "avatar chosen: little boing and ding",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_error": {
+      "files": [
+        "sfx/ui_error.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 0.29,
+      "desc": "not allowed / name taken: cartoon 'nuh-uh'",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_pause": {
+      "files": [
+        "sfx/ui_pause.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 0.82,
+      "desc": "game paused: tape-stop droop",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_resume": {
+      "files": [
+        "sfx/ui_resume.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 1.15,
+      "desc": "game resumed: spin back up",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_notify": {
+      "files": [
+        "sfx/ui_notify.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 1.328,
+      "desc": "settings change announced / gentle notice",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "ui_turn": {
+      "files": [
+        "sfx/ui_turn.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 1.494,
+      "desc": "your turn / next player: friendly two-note call",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "score_tick": {
+      "files": [
+        "sfx/score_tick.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 0.07,
+      "desc": "one point counted up (pitch it per step in game)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "score_up": {
+      "files": [
+        "sfx/score_up.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 1.264,
+      "desc": "points awarded: rising sparkle",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "rank_move": {
+      "files": [
+        "sfx/rank_move.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "ui",
+      "duration": 0.22,
+      "desc": "a row slides to a new rank",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "countdown_beep": {
+      "files": [
+        "sfx/countdown_beep.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "flow",
+      "duration": 0.5,
+      "desc": "3-2-1 beep",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "countdown_go": {
+      "files": [
+        "sfx/countdown_go.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "flow",
+      "duration": 1.735,
+      "desc": "GO! bright chord, zip and cymbal",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "whistle": {
+      "files": [
+        "sfx/whistle.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "flow",
+      "duration": 1,
+      "desc": "referee whistle: one sharp blast (round start / foul)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "whistle_end": {
+      "files": [
+        "sfx/whistle_end.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "flow",
+      "duration": 1.93,
+      "desc": "round over: short-short-long whistle",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "timer_warning": {
+      "files": [
+        "sfx/timer_warning.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "flow",
+      "duration": 0.2,
+      "desc": "time is nearly up: two urgent pips",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "player_out": {
+      "files": [
+        "sfx/player_out.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "flow",
+      "duration": 1.42,
+      "desc": "a player is eliminated: comic 'wah-wah'",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "drumroll_loop": {
+      "files": [
+        "sfx/drumroll_loop.wav"
+      ],
+      "loop": true,
+      "gain_db": 0,
+      "category": "flow",
+      "duration": 2,
+      "desc": "snare roll under the ranking reveal (loop)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "drumroll_end": {
+      "files": [
+        "sfx/drumroll_end.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "flow",
+      "duration": 1.709,
+      "desc": "hit that ends the drum roll",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "applause": {
+      "files": [
+        "sfx/applause.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "crowd",
+      "duration": 4.751,
+      "desc": "clapping crowd, about 4 s",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "cheer_small": {
+      "files": [
+        "sfx/cheer_small_1.wav",
+        "sfx/cheer_small_2.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "crowd",
+      "duration": 2.449,
+      "desc": "short happy cheer (someone scores / finishes)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "cheer_big": {
+      "files": [
+        "sfx/cheer_big.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "crowd",
+      "duration": 5.59,
+      "desc": "big cheer with applause and whistles (winner, podium)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "crowd_aww": {
+      "files": [
+        "sfx/crowd_aww.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "crowd",
+      "duration": 2.08,
+      "desc": "sympathetic 'awww' (bad luck, gift stolen)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "crowd_ooh": {
+      "files": [
+        "sfx/crowd_ooh.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "crowd",
+      "duration": 1.79,
+      "desc": "impressed 'oooh!' (close call, reveal)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "sizzle_loop": {
+      "files": [
+        "sfx/sizzle_loop.wav"
+      ],
+      "loop": true,
+      "gain_db": 0,
+      "category": "sizzle",
+      "duration": 4,
+      "desc": "cube frying on the pan (loop; fade by cook progress)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "cook_ding": {
+      "files": [
+        "sfx/cook_ding.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "sizzle",
+      "duration": 1.512,
+      "desc": "face is cooked: kitchen bell, the cue to flip",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "flip": {
+      "files": [
+        "sfx/flip_1.wav",
+        "sfx/flip_2.wav",
+        "sfx/flip_3.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "sizzle",
+      "duration": 0.24,
+      "desc": "cube tossed into the air: fwip",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "cube_land": {
+      "files": [
+        "sfx/cube_land_1.wav",
+        "sfx/cube_land_2.wav",
+        "sfx/cube_land_3.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "sizzle",
+      "duration": 1.472,
+      "desc": "cube lands back on the pan: tonk + sizzle",
+      "source": "synth + Kenney RPG Audio (metalPot)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "cube_flyoff": {
+      "files": [
+        "sfx/cube_flyoff.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "sizzle",
+      "duration": 2,
+      "desc": "flicked too hard: cube whistles away and clatters",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "sizzle_complete": {
+      "files": [
+        "sfx/sizzle_complete.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "sizzle",
+      "duration": 1.929,
+      "desc": "all six faces cooked: tasty little fanfare",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "wind_loop": {
+      "files": [
+        "sfx/wind_loop.wav"
+      ],
+      "loop": true,
+      "gain_db": 0,
+      "category": "glide",
+      "duration": 6,
+      "desc": "rushing air in the tunnel (loop; raise pitch/volume with speed)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "glider_whoosh": {
+      "files": [
+        "sfx/glider_whoosh_1.wav",
+        "sfx/glider_whoosh_2.wav",
+        "sfx/glider_whoosh_3.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "glide",
+      "duration": 0.55,
+      "desc": "obstacle rushing past (variant 1 left-to-right, 2 right-to-left, 3 centre)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "obstacle_hit": {
+      "files": [
+        "sfx/obstacle_hit_1.wav",
+        "sfx/obstacle_hit_2.wav",
+        "sfx/obstacle_hit_3.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "glide",
+      "duration": 0.969,
+      "desc": "glider bonks an obstacle",
+      "source": "synth + Kenney Impact Sounds (impactPlank)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "glider_out": {
+      "files": [
+        "sfx/glider_out.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "glide",
+      "duration": 2.1,
+      "desc": "third hit: glider spirals down and poofs",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "near_miss": {
+      "files": [
+        "sfx/near_miss.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "glide",
+      "duration": 0.25,
+      "desc": "squeaked through a gap: quick sparkle zip",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "speed_up": {
+      "files": [
+        "sfx/speed_up.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "glide",
+      "duration": 1.82,
+      "desc": "difficulty steps up: rising power sweep",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "danger_tick": {
+      "files": [
+        "sfx/danger_tick.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "trapdoor",
+      "duration": 0.24,
+      "desc": "countdown tick (alternate with danger_tock; speed up as time runs out)",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "danger_tock": {
+      "files": [
+        "sfx/danger_tock.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "trapdoor",
+      "duration": 0.24,
+      "desc": "countdown tock",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "danger_freeze": {
+      "files": [
+        "sfx/danger_freeze.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "trapdoor",
+      "duration": 1.495,
+      "desc": "the danger sector locks in place: ka-chunk and a chill",
+      "source": "synth + Kenney RPG Audio (metalLatch)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "trapdoor_clunk": {
+      "files": [
+        "sfx/trapdoor_clunk_1.wav",
+        "sfx/trapdoor_clunk_2.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "trapdoor",
+      "duration": 1.776,
+      "desc": "the floor drops away: latch, wooden clunk, creak",
+      "source": "synth + Kenney RPG Audio (doorOpen, creak)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "trapdoor_reset": {
+      "files": [
+        "sfx/trapdoor_reset.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "trapdoor",
+      "duration": 0.911,
+      "desc": "the floor swings shut again",
+      "source": "synth + Kenney RPG Audio (doorClose)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "elimination_fall": {
+      "files": [
+        "sfx/elimination_fall_1.wav",
+        "sfx/elimination_fall_2.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "trapdoor",
+      "duration": 2.15,
+      "desc": "a player drops out of sight: falling whistle and far thump",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "wave_start": {
+      "files": [
+        "sfx/wave_start.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "trapdoor",
+      "duration": 0.9,
+      "desc": "a new wave begins: the sector starts to spin",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "boing": {
+      "files": [
+        "sfx/boing_1.wav",
+        "sfx/boing_2.wav",
+        "sfx/boing_3.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "bumper",
+      "duration": 0.85,
+      "desc": "rubbery spring boing",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "bump": {
+      "files": [
+        "sfx/bump_1.wav",
+        "sfx/bump_2.wav",
+        "sfx/bump_3.wav",
+        "sfx/bump_4.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "bumper",
+      "duration": 0.872,
+      "desc": "two bumper balls collide",
+      "source": "synth + Kenney Impact Sounds (impactSoft)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "bump_big": {
+      "files": [
+        "sfx/bump_big_1.wav",
+        "sfx/bump_big_2.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "bumper",
+      "duration": 1.049,
+      "desc": "a hard dash hit that sends someone flying",
+      "source": "synth + Kenney Impact Sounds (impactPunch)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "dash_whoosh": {
+      "files": [
+        "sfx/dash_whoosh_1.wav",
+        "sfx/dash_whoosh_2.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "bumper",
+      "duration": 0.3,
+      "desc": "dash burst",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "dash_ready": {
+      "files": [
+        "sfx/dash_ready.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "bumper",
+      "duration": 0.13,
+      "desc": "dash recharged: tiny rising blip",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "platform_crumble": {
+      "files": [
+        "sfx/platform_crumble_1.wav",
+        "sfx/platform_crumble_2.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "bumper",
+      "duration": 2.5,
+      "desc": "the platform edge breaks away: crack, rumble, debris",
+      "source": "synth + Kenney Impact Sounds (impactMining)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "platform_warning": {
+      "files": [
+        "sfx/platform_warning.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "bumper",
+      "duration": 0.598,
+      "desc": "the next ring is about to fall: short tremble",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "gift_paper_rip": {
+      "files": [
+        "sfx/gift_paper_rip_1.wav",
+        "sfx/gift_paper_rip_2.wav",
+        "sfx/gift_paper_rip_3.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "gift",
+      "duration": 1.093,
+      "desc": "wrapping paper torn open",
+      "source": "synth + Kenney Casino Audio (cards-pack-open)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "gift_ribbon": {
+      "files": [
+        "sfx/gift_ribbon.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "gift",
+      "duration": 1.345,
+      "desc": "ribbon pulled loose: silky zip and twinkle",
+      "source": "synth + Kenney RPG Audio (cloth)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "gift_reveal": {
+      "files": [
+        "sfx/gift_reveal.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "gift",
+      "duration": 2.556,
+      "desc": "the gift is revealed: ta-da!",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "steal_whoosh": {
+      "files": [
+        "sfx/steal_whoosh.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "gift",
+      "duration": 1.298,
+      "desc": "a gift is snatched: sneaky swoop and 'yoink'",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "steal_ohno": {
+      "files": [
+        "sfx/steal_ohno_1.wav",
+        "sfx/steal_ohno_2.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "gift",
+      "duration": 0.99,
+      "desc": "the robbed player's cartoon 'uh-oh!'",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "camera_shutter": {
+      "files": [
+        "sfx/camera_shutter.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "gift",
+      "duration": 0.302,
+      "desc": "phone photographs the gift: shutter click",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "gift_locked": {
+      "files": [
+        "sfx/gift_locked.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "gift",
+      "duration": 0.91,
+      "desc": "a gift reached its steal limit and is locked",
+      "source": "synth + Kenney RPG Audio (metalClick)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "podium_hit_3": {
+      "files": [
+        "sfx/podium_hit_3.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "podium",
+      "duration": 1.6,
+      "desc": "third place steps up",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "podium_hit_2": {
+      "files": [
+        "sfx/podium_hit_2.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "podium",
+      "duration": 2.011,
+      "desc": "second place steps up",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "podium_hit_1": {
+      "files": [
+        "sfx/podium_hit_1.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "podium",
+      "duration": 3.722,
+      "desc": "the winner: big three-chord fanfare",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "confetti": {
+      "files": [
+        "sfx/confetti_1.wav",
+        "sfx/confetti_2.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "podium",
+      "duration": 2.264,
+      "desc": "confetti cannon: pop and sparkling shower",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "vo_ready": {
+      "files": [
+        "sfx/vo_ready.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "voice",
+      "duration": 0.797,
+      "desc": "announcer: \"Ready?\" (English only, optional)",
+      "source": "Kenney Voiceover Pack (Female)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "vo_go": {
+      "files": [
+        "sfx/vo_go.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "voice",
+      "duration": 0.897,
+      "desc": "announcer: \"Go!\" (English only, optional)",
+      "source": "Kenney Voiceover Pack (Female)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "vo_time_over": {
+      "files": [
+        "sfx/vo_time_over.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "voice",
+      "duration": 1.552,
+      "desc": "announcer: \"Time over!\" (English only, optional)",
+      "source": "Kenney Voiceover Pack (Female)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "vo_final_round": {
+      "files": [
+        "sfx/vo_final_round.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "voice",
+      "duration": 1.437,
+      "desc": "announcer: \"Final round!\" (English only, optional)",
+      "source": "Kenney Voiceover Pack (Female)",
+      "license": "CC0 (Kenney) + original"
+    },
+    "vo_congratulations": {
+      "files": [
+        "sfx/vo_congratulations.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "voice",
+      "duration": 1.552,
+      "desc": "announcer: \"Congratulations!\" (English only, optional)",
+      "source": "Kenney Voiceover Pack (Female)",
+      "license": "CC0 (Kenney) + original"
+    }
+  }
+}

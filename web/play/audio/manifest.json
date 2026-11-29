@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "notes": "Use .m4a (AAC) first, .mp3 as fallback; both play on iOS Safari and Android Chrome.",
+  "sounds": {
+    "tap": {
+      "files": [
+        "tap.m4a",
+        "tap.mp3"
+      ],
+      "desc": "button / stick tap"
+    },
+    "ready": {
+      "files": [
+        "ready.m4a",
+        "ready.mp3"
+      ],
+      "desc": "ready toggled on"
+    },
+    "your_turn": {
+      "files": [
+        "your_turn.m4a",
+        "your_turn.mp3"
+      ],
+      "desc": "it is your turn (white elephant) / attention"
+    },
+    "flip_cue": {
+      "files": [
+        "flip_cue.m4a",
+        "flip_cue.mp3"
+      ],
+      "desc": "face cooked: flick now!"
+    },
+    "hit": {
+      "files": [
+        "hit.m4a",
+        "hit.mp3"
+      ],
+      "desc": "you were hit / bumped"
+    },
+    "out": {
+      "files": [
+        "out.m4a",
+        "out.mp3"
+      ],
+      "desc": "you are out of this round"
+    },
+    "steal": {
+      "files": [
+        "steal.m4a",
+        "steal.mp3"
+      ],
+      "desc": "your gift was stolen / you may steal"
+    },
+    "error": {
+      "files": [
+        "error.m4a",
+        "error.mp3"
+      ],
+      "desc": "not allowed / name taken"
+    },
+    "go": {
+      "files": [
+        "go.m4a",
+        "go.mp3"
+      ],
+      "desc": "round starts"
+    }
+  }
+}

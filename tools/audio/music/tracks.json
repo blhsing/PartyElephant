@@ -1,0 +1,7 @@
+[
+ {"id":"title","source":"title_c1","loop":true,"desc":"Title / lobby: festive Christmas party pop"},
+ {"id":"sizzle","source":"sizzle_c1","loop":true,"desc":"Sizzle Cube: kitchen swing big band"},
+ {"id":"glide","source":"glide_c1","loop":true,"tiers":[1.0,1.06,1.12],"desc":"Glide Academy: soaring orchestral electronic"},
+ {"id":"trapdoor","source":"trapdoor_c1","loop":true,"desc":"Trapdoor Twirl: sneaky ticking suspense"},
+ {"id":"bumper","source":"bumper_c1","loop":true,"desc":"Bumper Bash: bouncy surf rock"}
+]
