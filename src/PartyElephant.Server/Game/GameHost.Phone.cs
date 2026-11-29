@@ -419,6 +419,7 @@ public sealed partial class GameHost
             {
                 t = "fb",
                 state = f?.State, progress = f?.Progress, lives = f?.Lives, hint = f?.Hint,
+                level = f?.Level, detail = f?.Detail,
                 haptic = h?.Name, strength = h?.Strength,
             });
             tr.LastJson = tr.CurrentJson;
