@@ -11,6 +11,7 @@ public static class DisplayEndpoints
     {
         public string Id { get; } = id;
         public void Send(string json) => pipe.Send(json);
+        public void Close(string reason) => pipe.Close(reason);
     }
 
     private static int _next;

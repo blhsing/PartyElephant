@@ -27,6 +27,8 @@ builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 
 var modules = ServerModules.Discover(options);
 
+// Never wait long for open requests on exit (sockets are closed at ApplicationStopping anyway).
+builder.WebHost.UseShutdownTimeout(TimeSpan.FromSeconds(3));
 builder.WebHost.ConfigureKestrel(k =>
 {
     k.ListenLocalhost(options.DisplayPort);

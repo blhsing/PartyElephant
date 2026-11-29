@@ -17,6 +17,8 @@ public interface IDisplayClient
 {
     string Id { get; }
     void Send(string json);
+    /// <summary>Close the connection now (server shutdown).</summary>
+    void Close(string reason) { }
 }
 
 /// <summary>Non-minigame haptic names sent by the server (minigame ones are in Core.Contracts.Haptics).</summary>
@@ -129,8 +131,46 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
     public ServerOptions Options => _options;
 
     public GameHost(ServerOptions options, DataStore data, PhotoStore photos, ILogger<GameHost> log,
-        IServiceProvider services, INetworkControl network)
-        : this(options, data, photos, log, () => services.GetServices<IPhoneTransport>(), network, null) { }
+        IServiceProvider services, INetworkControl network, IHostApplicationLifetime lifetime)
+        : this(options, data, photos, log, () => services.GetServices<IPhoneTransport>(), network, null)
+    {
+        // Close every socket as soon as shutdown begins, so a connected client cannot hold up the exit
+        // (Kestrel otherwise waits for open WebSocket requests).
+        lifetime.ApplicationStopping.Register(() => CloseAllConnections("shutdown"));
+    }
+
+    // ------------------------------------------------------------------ shutdown
+
+    private readonly ConcurrentDictionary<string, byte> _live = new();
+    private readonly ConcurrentDictionary<IDisplayClient, byte> _liveDisplays = new();
+    private volatile bool _shuttingDown;
+
+    private void PostDisconnect(string connId, Action a)
+    {
+        _live.TryRemove(connId, out _);
+        Post(a);
+    }
+
+    private void PostDisplay(IDisplayClient client, Action a)
+    {
+        _liveDisplays[client] = 0;
+        if (_shuttingDown) { client.Close("shutdown"); return; }
+        Post(a);
+    }
+
+    private void CloseLive(string connId, string reason)
+    {
+        try { TransportFor(connId)?.Close(connId, reason); } catch (Exception) { }
+    }
+
+    /// <summary>Closes every display and phone connection now (any thread). New ones are refused afterwards.</summary>
+    public void CloseAllConnections(string reason)
+    {
+        _shuttingDown = true;
+        foreach (var d in _liveDisplays.Keys) { try { d.Close(reason); } catch (Exception) { } }
+        foreach (var c in _live.Keys) CloseLive(c, reason);
+        _log.LogInformation("Closed {Displays} display and {Phones} phone connections ({Reason})", _liveDisplays.Count, _live.Count, reason);
+    }
 
     /// <summary>Test/advanced constructor: explicit transports and session options.</summary>
     public GameHost(ServerOptions options, DataStore data, PhotoStore photos, ILogger log,
@@ -198,6 +238,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        if (!_shuttingDown) CloseAllConnections("shutdown");
         await base.StopAsync(cancellationToken);
         try { _data.WriteAutosave(Session.ToJson("autosave")); } catch (Exception ex) { _log.LogWarning(ex, "final autosave failed"); }
     }
@@ -316,7 +357,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         Task.Run(() =>
         {
             try { _data.WriteAutosave(json); }
-            catch (Exception ex) { _log.LogWarning(ex, "autosave write failed"); }
+            catch (Exception ex) { _log.LogWarning(ex, "autosave write failed; retrying"); Post(() => _autosaveDirty = true); }
             finally { Volatile.Write(ref _autosaveRunning, 0); }
         });
     }

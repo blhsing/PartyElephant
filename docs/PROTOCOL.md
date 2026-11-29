@@ -150,7 +150,7 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `weSkipCountdown` | — | end the jump-in countdown now: the next player in line starts |
 | `newGame` | — | fresh lobby with the same (non-quit) players and settings |
 | `addBots` / `removeBot` | `count` / `playerId` | dev and tests |
-| `devWe` | `playerId`, `act` (`unwrap`\|`steal`), `giftId?` | `--dev` only: white elephant choice on behalf of a player without a phone (bots); used by the game's `--autoplay` (added by godot-spine) |
+| `devWe` | `playerId`, `act` (`unwrap`\|`steal`\|`jump`\|`photo`), `giftId?`, `stubPhoto?` | `--dev` only (else `error: "devOnly"`): white elephant choice on behalf of a player without a phone (bots); used by the game's `--autoplay` (added by godot-spine). A bot's `unwrap` gets a generated stub photo at once (unless `stubPhoto: false`); `photo` supplies a stub photo for any pending unwrap/retake; `jump` errors carry the `weJump` reason |
 | `getSession` | — | `data`: SessionView |
 | `network` | `op`: `status` \| `startHotspot` \| `stopHotspot` \| `restartHotspot` \| `setup` \| `uninstallSetup` \| `useAuto` \| `adapters` (reply `data` = upstream candidates) \| `useAdapter{adapter, playerId?}` \| `requestUplink{playerId}` (sends `uplinkReq` to that phone) | results of slow operations arrive as `net` updates or `event networkError` |
 

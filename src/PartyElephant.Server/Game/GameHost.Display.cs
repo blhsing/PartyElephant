@@ -11,7 +11,7 @@ public sealed partial class GameHost
 {
     private readonly List<IDisplayClient> _displays = [];
 
-    public void AddDisplay(IDisplayClient client) => Post(() =>
+    public void AddDisplay(IDisplayClient client) => PostDisplay(client, () =>
     {
         _displays.Add(client);
         client.Send(Json(new
@@ -28,7 +28,11 @@ public sealed partial class GameHost
         client.Send(Json(NetMessage(Network.Status)));
     });
 
-    public void RemoveDisplay(IDisplayClient client) => Post(() => _displays.Remove(client));
+    public void RemoveDisplay(IDisplayClient client)
+    {
+        _liveDisplays.TryRemove(client, out _);
+        Post(() => _displays.Remove(client));
+    }
 
     public void OnDisplayMessage(IDisplayClient client, string json)
     {
@@ -162,19 +166,47 @@ public sealed partial class GameHost
                 // Dev only (added by godot-spine for the game's --autoplay): a white elephant choice on behalf of a
                 // player that has no phone (bots). Same rules as the phone's `we` message.
                 int pid = Int(m, "playerId") ?? -1;
+                string? why = null;
                 bool ok = Str(m, "act") switch
                 {
-                    "unwrap" => s.WeUnwrap(pid),
+                    // A bot has no camera: its unwrap gets a generated stub photo at once (stubPhoto:false to wait for a phone).
+                    "unwrap" => s.WeUnwrap(pid) && (Bool(m, "stubPhoto") == false || s.Player(pid) is not { IsBot: true } || StubPhoto(pid)),
                     "steal" => Str(m, "giftId") is { } g && s.WeSteal(pid, g),
+                    "jump" => (why = s.WeJump(pid)) is null,
+                    "photo" => StubPhoto(pid),
                     _ => false,
                 };
-                Reply(ok, error: ok ? null : "notAllowed");
+                Reply(ok, error: ok ? null : why ?? "notAllowed");
                 break;
             }
+            case "devWe": Reply(false, error: "devOnly"); break;
             case "getSession": Reply(true, s.GetView()); break;
             case "network": HandleNetworkCommand(m, Reply); break;
             default: Reply(false, error: "unknownCommand"); break;
         }
+    }
+
+    /// <summary>Dev only: a generated placeholder photo for the pending unwrap (or retake), as if a phone sent it.</summary>
+    private bool StubPhoto(int byPlayerId)
+    {
+        var pending = Session.State.WhiteElephant;
+        if (pending is null || (pending.Turn != WeTurnState.AwaitingPhoto && pending.RetakeGiftId is null)) return false;
+        int n = pending.Gifts.Count + 1;
+        using var bmp = new SkiaSharp.SKBitmap(640, 480);
+        using (var c = new SkiaSharp.SKCanvas(bmp))
+        {
+            c.Clear(SkiaSharp.SKColor.FromHsl(n * 47 % 360, 60, 55));
+            using var paint = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.White };
+            using var font = new SkiaSharp.SKFont { Size = 160 };
+            c.DrawText($"#{n}", 320, 300, SkiaSharp.SKTextAlign.Center, font, paint);
+        }
+        using var img = SkiaSharp.SKImage.FromBitmap(bmp);
+        var prepared = Persistence.PhotoStore.Prepare(img.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 80).ToArray());
+        if (prepared is null) return false;
+        var acc = Session.AcceptPhoto(byPlayerId);
+        if (acc is null) return false;
+        _photos.Write(acc.GiftId, prepared);
+        return true;
     }
 
     private static string? DataStore_CleanName(string? name) => Persistence.DataStore.CleanName(name);

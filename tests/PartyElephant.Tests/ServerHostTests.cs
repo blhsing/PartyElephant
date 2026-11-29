@@ -28,6 +28,8 @@ public sealed class ServerFakeDisplay : IDisplayClient
 {
     public readonly ConcurrentQueue<JsonElement> Received = new();
     public string Id => "test-display";
+    public bool Closed;
+    public void Close(string reason) => Closed = true;
     public void Send(string json) => Received.Enqueue(JsonDocument.Parse(json).RootElement.Clone());
     public List<JsonElement> Of(string t) => Received.Where(m => m.GetProperty("t").GetString() == t).ToList();
     public JsonElement Reply(string cmd) => Of("reply").Last(m => m.GetProperty("cmd").GetString() == cmd);
@@ -433,5 +435,75 @@ public sealed class ServerLinkSwitchTests : IDisposable
         host.Step(1);
         Assert.Equal(24, host.Session.Players.Count);
         Assert.Equal(12, host.Session.Players.Count(p => p.Connected));
+    }
+}
+
+public sealed class ServerShutdownAndDevTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pe_server_tests", Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    private GameHost NewHost(ServerFakeTransport t, bool dev)
+    {
+        var data = new DataStore(_dir);
+        data.SaveSettings(CoreKit.Settings(1));
+        return new GameHost(new ServerOptions { DataDir = _dir, NoNetwork = true, Fresh = true, Dev = dev }, data, new PhotoStore(data),
+            NullLogger.Instance, () => [t], new NullNetworkControl(), CoreKit.Options(durationTicks: 30, onCreate: g => g.FixedPlace = id => id));
+    }
+
+    [Fact]
+    public void Shutdown_closes_every_socket_and_refuses_new_ones()
+    {
+        var t = new ServerFakeTransport();
+        var host = NewHost(t, dev: false);
+        var d = new ServerFakeDisplay();
+        host.AddDisplay(d);
+        host.OnConnected("fake:1", new PhoneLinkInfo("relay", null, null));
+        host.OnConnected("fake:2", new PhoneLinkInfo("webrtc", null, null));
+        host.OnDisconnected("fake:2");
+        host.Step(0);
+        host.CloseAllConnections("shutdown");
+        Assert.True(d.Closed);
+        Assert.Equal(["fake:1"], t.Closed.Select(c => c.Conn));
+        host.OnConnected("fake:3", new PhoneLinkInfo("relay", null, null));
+        var d2 = new ServerFakeDisplay();
+        host.AddDisplay(d2);
+        Assert.Contains(t.Closed, c => c.Conn == "fake:3");
+        Assert.True(d2.Closed);
+    }
+
+    [Fact]
+    public void DevWe_plays_bot_turns_with_stub_photos_only_in_dev()
+    {
+        foreach (var dev in new[] { false, true })
+        {
+            var host = NewHost(new ServerFakeTransport(), dev);
+            var d = new ServerFakeDisplay();
+            host.AddDisplay(d);
+            host.Session.AddBot();
+            host.Session.AddBot();
+            host.Session.Start();
+            for (int i = 0; i < 3000 && host.Session.Phase != Phase.RoundResults; i++) host.Step(1);
+            host.Session.Next();
+            host.Session.Next();
+            int cur = host.Session.State.WhiteElephant!.Current!.Value;
+            host.OnDisplayMessage(d, JsonSerializer.Serialize(new { t = "host", cmd = "devWe", playerId = cur, act = "unwrap" }));
+            host.Step(0);
+            var reply = d.Reply("devWe");
+            if (!dev)
+            {
+                Assert.Equal("devOnly", reply.GetProperty("error").GetString());
+                continue;
+            }
+            Assert.True(reply.GetProperty("ok").GetBoolean());
+            var gift = host.Session.State.WhiteElephant.Gifts.Single();
+            Assert.Equal(cur, gift.OwnerId);
+            Assert.NotNull(host.Photos.Read(gift.Id, thumb: true));
+            int next = host.Session.State.WhiteElephant.Current!.Value;
+            host.OnDisplayMessage(d, JsonSerializer.Serialize(new { t = "host", cmd = "devWe", playerId = next, act = "steal", giftId = gift.Id }));
+            host.Step(0);
+            Assert.True(d.Reply("devWe").GetProperty("ok").GetBoolean());
+            Assert.Equal(next, gift.OwnerId);
+        }
     }
 }

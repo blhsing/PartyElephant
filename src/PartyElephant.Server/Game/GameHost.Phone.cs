@@ -50,7 +50,12 @@ public sealed partial class GameHost
 
     // ------------------------------------------------------------------ IPhoneLinkSink (any thread)
 
-    public void OnConnected(string connId, PhoneLinkInfo info) => Post(() => _conns[connId] = new PhoneConn(connId, info));
+    public void OnConnected(string connId, PhoneLinkInfo info)
+    {
+        _live[connId] = 0;
+        if (_shuttingDown) { CloseLive(connId, "shutdown"); return; }
+        Post(() => _conns[connId] = new PhoneConn(connId, info));
+    }
 
     public void OnMessage(string connId, JsonElement message)
     {
@@ -63,7 +68,7 @@ public sealed partial class GameHost
         });
     }
 
-    public void OnDisconnected(string connId) => Post(() =>
+    public void OnDisconnected(string connId) => PostDisconnect(connId, () =>
     {
         if (!_conns.Remove(connId, out var c)) return;
         if (c.PlayerId is { } pid && _connByPlayer.TryGetValue(pid, out var cur) && cur == connId)
