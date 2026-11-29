@@ -162,6 +162,12 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   **Charge-up dash**: hold the dash button to build power (ring on the phone, growing glow on the TV), release
   to launch — a quick tap ≈ 5 m/s up to a full ~1 s charge ≈ 13 m/s. While charging the ball slows down, so a big
   charge is a risky commitment; the cooldown grows with the power used. Bots charge too.
+  **Spin and pop-ups**: every ball has its own spin (rolling, sliding, backspin), and collisions apply contact
+  friction as well as the normal push, so a hard hit can pop a ball into the air when the surfaces slide past each
+  other vertically at the contact point (e.g. the struck ball rolling toward the striker, or a striker with
+  backspin). Airborne balls follow a ballistic arc, can't be steered, can still collide, can be knocked out
+  over the edge, and land with a bounce. Bots know these strategies (time charged hits on rivals rolling toward
+  them, avoid rolling head-on into a charger near the rim).
 
 **Vibration**: minigames vibrate the phone wherever it adds feel, on every device that allows it:
 - Sizzle Cube: soft pulsing rumble while a face cooks, a strong "flip now" buzz when it is done, a thud on landing,
