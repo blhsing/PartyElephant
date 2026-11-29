@@ -142,10 +142,10 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   sweeping round it, and a countdown that starts at an unpredictable moment. Like a roulette wheel, the sector
   starts each wave spinning very fast and gradually slows down, coming to rest exactly when the countdown hits
   zero, so players can read where it will stop and race there in time. Whoever stands on the sector when it
-  freezes drops through. A round has exactly **three goes**, each spinning faster: go 1 opens one quarter
-  trapdoor, go 2 opens two quarters in opposite positions, go 3 opens three quarters, leaving only one quarter of
-  the platform to stand on. The round ends after go 3 (or earlier if only one player is left); everyone still
-  standing ties for first, and the rest rank by the go they fell in.
+  freezes drops through. A round has exactly **six goes**, each spinning faster: goes 1–2 open one quarter
+  trapdoor, goes 3–4 open two quarters in opposite positions, goes 5–6 open three quarters, leaving only one
+  quarter of the platform to stand on. The round ends after go 6 (or earlier if only one player is left);
+  everyone still standing ties for first, and the rest rank by the go they fell in.
 - **Bumper Bash**: everyone rolls in a bumper ball on a platform that shrinks; knocked off means out.
 
 **Vibration**: minigames vibrate the phone wherever it adds feel, on every device that allows it:
