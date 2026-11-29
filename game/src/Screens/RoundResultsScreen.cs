@@ -42,7 +42,7 @@ public partial class RoundResultsScreen : PeScreen
         _sub.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         head.AddChild(Kit.V(-2, _title, _sub));
 
-        _board = new RankBoard();
+        _board = new RankBoard { LiveAvatars = true };
         _board.Anchor(0, 0, 1, 1, 56, 240, -56, -128);
         AddChild(_board);
 
@@ -124,7 +124,9 @@ public partial class RoundResultsScreen : PeScreen
             if (!IsInstanceValid(this)) return;
             foreach (var (id, row) in _board.Rows)
             {
-                string? sit = row.Delta > 0 ? Situation.RankUp : row.Delta < 0 ? Situation.RankDown : _rank[id] == 1 ? Situation.RoundWin : null;
+                string sit = row.Delta > 0 ? Situation.RankUp : row.Delta < 0 ? Situation.RankDown : _rank[id] == 1 ? Situation.RoundWin : Situation.RankSame;
+                row.React(sit);
+                if (row.HasLiveAvatar) continue;
                 if (sit is not null) AvatarAdapter.PopEmote(_board, row.Position + new Vector2(row.Size.Y * 2.3f, row.Size.Y * 0.5f), sit, Mathf.Clamp(row.Size.Y * 0.95f, 40, 64));
             }
         };
@@ -149,6 +151,7 @@ public partial class RoundResultsScreen : PeScreen
                 var tw = row.CreateTween();
                 tw.TweenProperty(row, "GainK", 1f, 0.28).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out).SetDelay(Math.Min(i++ * 0.03, 0.8));
             }
+            foreach (var row in _board.Rows.Values) if (row.Badge == 1 && row.Gain is > 0) row.React(Situation.RoundWin);
             AudioService.Sfx("score_tick");
         }
         else if (_stage == 1 && _t > 2.9)

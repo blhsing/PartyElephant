@@ -31,6 +31,39 @@ public partial class RankRow : Control
 
     public RankRow() { MouseFilter = MouseFilterEnum.Ignore; }
 
+    private Characters.AvatarPortrait? _live;
+
+    /// <summary>
+    /// Shows the avatar through the shared avatar component instead of the still tile, so it can react (rank change).
+    /// <paramref name="everyFrame"/> false re-renders only on a change (big boards).
+    /// </summary>
+    public void UseLiveAvatar(bool everyFrame)
+    {
+        if (_live is not null || Player is null) return;
+        _live = AvatarAdapter.Live(Player.AvatarId, 128, everyFrame);
+        if (_grey) _live.Modulate = new Color(0.75f, 0.75f, 0.8f, 0.8f);
+        AddChild(_live);
+        Resized += PlaceLive;
+        PlaceLive();
+        QueueRedraw();
+    }
+
+    /// <summary>Expression + gesture of the live avatar (no-op with a still tile).</summary>
+    public void React(string situation) => AvatarAdapter.React(_live, situation);
+
+    public bool HasLiveAvatar => _live is not null;
+
+    private void PlaceLive()
+    {
+        if (_live is null) return;
+        float h = Size.Y;
+        float x = h * 1.04f + 2 + h * 0.7f + 4;
+        // a head-and-shoulders picture reads best a little larger than the row, overlapping its top edge
+        float ps = h * 1.12f;
+        _live.Position = new Vector2(x - (ps - (h - 10)) / 2, h - ps - 3);
+        _live.Size = new Vector2(ps, ps);
+    }
+
     /// <summary>Number in the bauble (round place or overall rank); 0 hides it.</summary>
     public int Badge { get => _badge; set { if (_badge == value) return; _badge = value; QueueRedraw(); } }
     public float Total { get => _total; set { _total = value; QueueRedraw(); } }
@@ -72,8 +105,15 @@ public partial class RankRow : Control
         SlotMarker.Draw(this, new Rect2(x, (h - ms) / 2, ms, ms), Slot);
         x += ms + 4;
         float ps = h - 10;
-        if (_portrait is not null) DrawTextureRect(_portrait, new Rect2(x, 5, ps, ps), false, _grey ? new Color(0.75f, 0.75f, 0.8f, 0.8f) : Colors.White);
+        if (_portrait is not null && _live is null) DrawTextureRect(_portrait, new Rect2(x, 5, ps, ps), false, _grey ? new Color(0.75f, 0.75f, 0.8f, 0.8f) : Colors.White);
         x += ps + 12;
+        if (Player.IsBot)
+        {
+            // robot badge before the name, in the colour of the bot's skill
+            float bb = h * 0.56f;
+            Bubble.Draw(this, new Rect2(x, (h - bb) / 2, bb, bb), "bot", _grey ? new Color("B9B2C8") : Widgets.BotSkillColor(Player.BotSkill));
+            x += bb + 6;
+        }
 
         var bold = Fonts.Bold;
         var black = Fonts.Black;

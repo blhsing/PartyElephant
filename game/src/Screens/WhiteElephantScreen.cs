@@ -24,7 +24,7 @@ public partial class WhiteElephantScreen : PeScreen
     private VBoxContainer _queue = null!, _info = null!, _actions = null!;
     private Label _queueTitle = null!, _previewCaption = null!;
     private TextureRect _previewPic = null!;
-    private CandyButton _retake = null!;
+    private CandyButton _retake = null!, _crop = null!;
     private readonly Dictionary<int, GiftFrame> _frames = new();
     private List<int> _order = new();
     private string _bannerSig = "", _sideSig = "", _layoutSig = "";
@@ -37,6 +37,7 @@ public partial class WhiteElephantScreen : PeScreen
     private Control? _jumpRing;
     private readonly List<(Vector2 from, Vector2 to, double start, Texture2D? tex)> _flights = new();
     private bool _doneShown;
+    private Characters.AvatarPortrait? _bannerFace;
 
     public override void OnEnter(SessionView? session)
     {
@@ -78,6 +79,8 @@ public partial class WhiteElephantScreen : PeScreen
         AddChild(_fx);
 
         _retake = new CandyButton(T("we.retake"), Candy.Gold, 24, "camera", OnRetake) { Visible = false };
+        _crop = new CandyButton("", Candy.Neutral, 22, "crop", OnCrop) { Visible = false };
+        AddChild(_crop);
         AddChild(_retake);
 
         _preview = new PanelBox().Fill(Pal.Snow, new Color("FBF3E4")).Radius(26).Border(6).Ring(0).Shadow(26, 12, 0.5f).Sticker(4);
@@ -100,6 +103,7 @@ public partial class WhiteElephantScreen : PeScreen
         ((ToyTitle)FindChild("Title", false, false)).Text = T("we.title");
         _queueTitle.Text = T("we.queue");
         _retake.Text = T("we.retake");
+        _crop.Text = "";
         _bannerSig = _sideSig = _layoutSig = "";
         if (Session is { } s) OnSession(s);
     }
@@ -110,8 +114,9 @@ public partial class WhiteElephantScreen : PeScreen
     {
         if (s.WhiteElephant is not { } we) return;
         // everyone who takes part, in turn order; then anyone else who holds a gift
-        var order = we.Order.ToList();
-        foreach (var g in we.Gifts) if (g.OwnerId is { } o && !order.Contains(o)) order.Add(o);
+        // humans only: bots never take part in the white elephant (PLAN §3)
+        var order = we.Order.Where(id => Players.Find(s, id) is not { IsBot: true }).ToList();
+        foreach (var g in we.Gifts) if (g.OwnerId is { } o && !order.Contains(o) && Players.Find(s, o) is not { IsBot: true }) order.Add(o);
         if (!order.SequenceEqual(_order))
         {
             _order = order;
@@ -148,6 +153,8 @@ public partial class WhiteElephantScreen : PeScreen
                 bool wasPhoto = f.GiftId == gift.GiftId;
                 f.SetGift(gift.GiftId, gift.PhotoVersion, gift.Number, name, portrait, slot, gift.StealCount, gift.Locked,
                     we.StealLimitScope == StealLimitScope.PerGift ? we.StealLimit : 0);
+                f.Cropped = GiftCrop.Using(gift);
+                f.TooltipText = f.Cropped ? T("crop.cropped") : "";
                 if (!wasPhoto && IsInsideTree() && _t > 1) Kit.Punch(f, 1.12f);
             }
             else if (current && we.Turn == WeTurnState.AwaitingPhoto)
@@ -231,6 +238,7 @@ public partial class WhiteElephantScreen : PeScreen
         Kit.Clear(_bannerRow);
         _jumpNumber = null;
         _jumpRing = null;
+        _bannerFace = null;
         var slots = Players.Slots(s);
         int? who = we.Turn == WeTurnState.JumpWindow ? we.NextInLineId : we.CurrentPlayerId;
         var p = Players.Find(s, who);
@@ -267,7 +275,18 @@ public partial class WhiteElephantScreen : PeScreen
         }
         if (p is not null)
         {
-            var pic = Widgets.Picture(Kit.Portrait(p.AvatarId), 96, 0.16f);
+            // the player in focus, live: excited on their own turn, pouty when the turn came from being robbed,
+            // nervous while the jump-in countdown might take it away, waiting for the camera otherwise
+            var last = we.Log.Count > 0 ? we.Log[^1] : null;
+            string mood = we.Turn switch
+            {
+                WeTurnState.Choosing when last is { Act: "steal" } && last.FromPlayerId == p.Id => Situation.WeRobbed,
+                WeTurnState.Choosing => Situation.WeTurn,
+                WeTurnState.JumpWindow => Situation.WeNervous,
+                WeTurnState.AwaitingPhoto => Situation.WeUnwrap,
+                _ => Situation.WeWatching,
+            };
+            var pic = Widgets.LiveFace(p.AvatarId, 100, out _bannerFace, mood);
             _bannerRow.AddChild(pic);
             _bannerRow.AddChild(new SlotMarker(slots.GetValueOrDefault(p.Id), 56));
             Kit.Pop(pic);
@@ -382,12 +401,13 @@ public partial class WhiteElephantScreen : PeScreen
                     Emote(t, Situation.WeSteal);
                     Emote(v, Situation.WeRobbed);
                 }
-                Flash(T("we.stole", ("name", Players.Name(s, thief)), ("from", Players.Name(s, victim))), Pal.Grape);
+                Flash(T("we.stole", ("name", Players.Name(s, thief)), ("from", Players.Name(s, victim))), Pal.Grape,
+                    (Players.Find(s, thief)?.AvatarId, Situation.WeSteal), (Players.Find(s, victim)?.AvatarId, Situation.WeRobbed));
                 break;
             }
             case "weJumped":
                 AudioService.Sfx("crowd_ooh");
-                Flash(T("we.jumped", ("name", Players.Name(s, Id("playerId")))), Pal.Ice);
+                Flash(T("we.jumped", ("name", Players.Name(s, Id("playerId")))), Pal.Ice, (Players.Find(s, Id("playerId"))?.AvatarId, "Taunt"));
                 break;
             case "weJumpWindow":
                 AudioService.Sfx("ui_notify");
@@ -406,14 +426,30 @@ public partial class WhiteElephantScreen : PeScreen
             AvatarAdapter.PopEmote(this, Center(f) + new Vector2(f.Size.X * 0.28f, -f.Size.Y * 0.3f), situation, Mathf.Clamp(f.Size.X * 0.36f, 44, 84));
     }
 
-    private void Flash(string text, Color color)
+    private double _revealUntil;
+
+    /// <summary>A big chip across the middle; <paramref name="faces"/>: live avatars left and right of the text (thief, victim).</summary>
+    private void Flash(string text, Color color, params (string? avatarId, string situation)[] faces)
     {
+        // never on top of the unwrap reveal card: wait until it has dropped into its frame
+        double wait = _revealUntil - Log.Now;
+        if (wait > 0.05)
+        {
+            GetTree().CreateTimer(wait).Timeout += () => { if (IsInstanceValid(this) && IsInsideTree()) Flash(text, color, faces); };
+            return;
+        }
         var chip = new PanelBox().Fill(color.Lighter(0.15f), color).Radius(40).Border(6).Ring(3, new Color(1, 1, 1, 0.6f)).Shadow(18, 10, 0.45f).Sticker(4);
         chip.SetPad(44, 10, 44, 16);
-        chip.AddChild(Kit.Text(text, 56, Pal.Snow, true, 14));
+        var line = Kit.H(22);
+        line.Alignment = BoxContainer.AlignmentMode.Center;
+        if (faces.Length > 0 && faces[0].avatarId is { } a0) line.AddChild(Widgets.LiveFace(a0, 132, out _, faces[0].situation));
+        line.AddChild(Kit.Text(text, 56, Pal.Snow, true, 14));
+        if (faces.Length > 1 && faces[1].avatarId is { } a1) line.AddChild(Widgets.LiveFace(a1, 132, out _, faces[1].situation));
+        chip.AddChild(line);
         chip.MouseFilter = MouseFilterEnum.Ignore;
         var holder = Kit.Center(chip);
         holder.Anchor(0, 0.5f, 1, 0.5f, 0, -80, 0, 80);
+        holder.ZIndex = 5; // above the emote stickers on the frames
         AddChild(holder);
         Kit.Pop(chip);
         var tw = holder.CreateTween();
@@ -427,7 +463,8 @@ public partial class WhiteElephantScreen : PeScreen
     {
         var s = Session;
         var gift = s?.WhiteElephant?.Gifts.FirstOrDefault(g => g.GiftId == giftId);
-        var tex = await Photos.Get(giftId, true, gift?.PhotoVersion ?? 0) ?? await Photos.Get(giftId, false, gift?.PhotoVersion ?? 0);
+        int key = gift?.PhotoVersion ?? 0;
+        var tex = await Photos.Get(giftId, true, key) ?? await Photos.Get(giftId, false, key);
         if (!IsInstanceValid(this) || !IsInsideTree() || tex is null) return;
         s = Session;
         gift = s?.WhiteElephant?.Gifts.FirstOrDefault(g => g.GiftId == giftId);
@@ -440,11 +477,17 @@ public partial class WhiteElephantScreen : PeScreen
         var pic = new TextureRect { Texture = tex, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, CustomMinimumSize = ps, MouseFilter = MouseFilterEnum.Ignore };
         string owner = s is null || gift is null ? "" : Players.Name(s, gift.OwnerId);
         string cap = retake ? T("we.gift", ("n", gift?.Number ?? 0)) : T("we.unwrapped", ("name", owner), ("n", gift?.Number ?? 0));
-        card.AddChild(Kit.V(8, pic, Kit.Text(cap, 40, Pal.Ink, true, 0, null, HorizontalAlignment.Center)));
+        var capRow = Kit.H(14);
+        capRow.Alignment = BoxContainer.AlignmentMode.Center;
+        if (!retake && s is not null && Players.Find(s, gift?.OwnerId) is { } who) capRow.AddChild(Widgets.LiveFace(who.AvatarId, 96, out _, Situation.WeUnwrap)); // love-struck
+        capRow.AddChild(Kit.Text(cap, 40, Pal.Ink, true, 0, null, HorizontalAlignment.Center));
+        card.AddChild(Kit.V(8, pic, capRow));
         var holder = Kit.Center(card).Full();
+        holder.ZIndex = 4; // above the emote stickers on the frames
         AddChild(holder);
         card.RotationDegrees = -2.5f;
         Kit.Pop(card);
+        _revealUntil = Log.Now + 2.9;
         if (!retake) AudioService.Sfx("cheer_small");
         Fx.Sparkle(this, Size / 2, Pal.Gold, 26);
         await ToSignal(GetTree().CreateTimer(0.9), SceneTreeTimer.SignalName.Timeout);
@@ -497,6 +540,19 @@ public partial class WhiteElephantScreen : PeScreen
 
     // ================================================================ hover preview + retake
 
+    private async void OnCrop()
+    {
+        if (_hover?.GiftId is not { } gid || Session?.WhiteElephant is not { } we) return;
+        var gift = we.Gifts.FirstOrDefault(g => g.GiftId == gid);
+        if (gift is null) return;
+        bool use = !GiftCrop.Using(gift);
+        var r = await GiftCrop.Set(gid, use);
+        Log.Info("crop", $"giftCrop {gid} use={use}: {(r.Ok ? "ok" : r.Error)}");
+        if (!IsInstanceValid(this)) return;
+        if (!r.Ok) { AudioService.Sfx("ui_error"); Notify.Show(GiftCrop.Error(r), NotifyKind.Warning); return; }
+        Notify.Show(T(use ? "crop.nowCropped" : "crop.nowOriginal", ("n", gift.Number)), NotifyKind.Info);
+    }
+
     private void OnRetake()
     {
         if (_hover?.GiftId is not { } gid || Session?.WhiteElephant is not { } we) return;
@@ -539,7 +595,7 @@ public partial class WhiteElephantScreen : PeScreen
         }
         if (!blocked)
         {
-            if (_retake.Visible && _retake.GetGlobalRect().Grow(6).HasPoint(mouse) && _hover is not null) over = _hover;
+            if (_hover is not null && ((_retake.Visible && _retake.GetGlobalRect().Grow(6).HasPoint(mouse)) || (_crop.Visible && _crop.GetGlobalRect().Grow(6).HasPoint(mouse)))) over = _hover;
             else
                 foreach (var f in _frames.Values)
                     if (f.HasPhoto && f.GetGlobalRect().HasPoint(mouse)) { over = f; break; }
@@ -554,6 +610,7 @@ public partial class WhiteElephantScreen : PeScreen
             _hover = null;
             _preview.Visible = false;
             _retake.Visible = false;
+            _crop.Visible = false;
             _previewGift = null;
             return;
         }
@@ -567,15 +624,25 @@ public partial class WhiteElephantScreen : PeScreen
         _retake.ResetSize();
         _retake.GlobalPosition = new Vector2(fr.GetCenter().X - _retake.Size.X / 2, fr.Position.Y + fr.Size.Y * 0.42f);
 
-        if (_previewGift != gift.GiftId || _previewVersion != gift.PhotoVersion)
+        // auto-crop switch under Retake (host only), when the server made a crop for this photo
+        _crop.Visible = GiftCrop.Available(gift);
+        if (_crop.Visible)
+        {
+            string ct = GiftCrop.ButtonText(gift.Cropped);
+            if (_crop.Text != ct) _crop.Text = ct;
+            _crop.ResetSize();
+            _crop.GlobalPosition = new Vector2(fr.GetCenter().X - _crop.Size.X / 2, _retake.GlobalPosition.Y + _retake.Size.Y + 8);
+        }
+        int photoKey = gift.PhotoVersion;
+        if (_previewGift != gift.GiftId || _previewVersion != photoKey)
         {
             _previewGift = gift.GiftId;
-            _previewVersion = gift.PhotoVersion;
+            _previewVersion = photoKey;
             _previewPic.Texture = _hover.Thumb;
-            LoadFull(gift.GiftId, gift.PhotoVersion);
+            LoadFull(gift.GiftId, photoKey);
             string owner = Players.Name(s, gift.OwnerId);
             _previewCaption.Text = $"{T("we.gift", ("n", gift.Number))} · {owner}" + (gift.StealCount > 0 ? $" · {T("we.stolenTimes", ("n", gift.StealCount))}" : "") +
-                                   (gift.Locked ? $" · {T("we.locked")}" : "");
+                                   (gift.Locked ? $" · {T("we.locked")}" : "") + (GiftCrop.Using(gift) ? $" · {T("crop.cropped")}" : "");
         }
         PlacePreview(fr);
     }

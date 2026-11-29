@@ -11,16 +11,20 @@
   "lobby": {
     "join": { "title": "加入遊戲", "wifi": "連上這個 Wi-Fi", "password": "Wi-Fi 密碼", "roomCode": "房間代碼", "address": "沒有自動跳出頁面？用手機瀏覽器開啟：" },
     "waiting": "等待玩家加入…", "waitingHint": "拿起手機，連上左邊的 Wi-Fi 就能加入！",
-    "start": "開始遊戲", "startDemo": "開始展示", "players": "玩家 {n} / {max}", "rounds": "{n} 回合", "whiteElephant": "交換禮物",
+    "start": "開始遊戲", "startDemo": "開始展示", "demoHint": "還沒有手機加入？按「開始展示」，看機器人玩給你看！", "players": "玩家 {n} / {max}", "rounds": "{n} 回合", "whiteElephant": "交換禮物",
     "cannotStart": "至少要有一位玩家才能開始"
   },
   "bots": {
     "title": "機器人", "totalPlayers": "玩家總數", "skillLabel": "機器人強度", "total": "共 {n} 人・機器人 {bots}", "off": "機器人：關",
     "skillOf": "{name} 的強度", "followGlobal": "跟隨設定（{skill}）", "skillHint": "可以替每個機器人單獨設定強度。", "badge": "機器人（{skill}）",
-    "skill": { "easy": "簡單", "normal": "普通", "hard": "困難", "expert": "專家" }
+    "totalHint": "機器人會補滿到這個玩家總數；有人加入就讓出位子", "skill": { "easy": "簡單", "normal": "普通", "hard": "困難", "expert": "專家" }
   },
   "demo": {
-    "ribbon": "展示模式 DEMO", "joinTitle": "現在就加入！", "join": "連上 Wi-Fi「{ssid}」　密碼 {password}", "stop": "結束展示"
+    "ribbon": "展示模式 DEMO", "joinTitle": "現在就加入！", "join": "連上 Wi-Fi「{ssid}」　密碼 {password}", "stop": "結束展示", "joinNote": "有人加入後，這一回合結束就回到大廳"
+  },
+  "photo": { "crop": { "noModel": "找不到自動裁切模型：禮物照片會保持原樣", "failed": "自動裁切失敗：禮物照片會保持原樣" } },
+  "crop": {
+    "noCrop": "這張照片沒有自動裁切", "showOriginal": "顯示原圖", "useCrop": "使用自動裁切", "cropped": "已自動裁切", "nowCropped": "禮物 #{n} 改用自動裁切", "nowOriginal": "禮物 #{n} 改顯示原圖"
   },
   "menu": {
     "title": "主持人選單", "game": "遊戲", "settings": "設定", "saves": "存檔／讀檔", "history": "歷史紀錄", "network": "網路",
@@ -168,5 +172,15 @@
       "portalPort": "連接埠 80 被其他程式占用，手機不會自動跳出加入頁面", "probeEntriesLost": "系統設定遺失，請重新執行「一次性設定」",
       "tetheringUnavailable": "這台電腦無法分享網路連線", "band5": "遊戲熱點使用 5 GHz：不支援 5 GHz 的手機無法加入", "radarChannel": "這個 5 GHz 雷達頻道讓熱點無法啟動，請改用 2.4 GHz 的網路", "dfsChannel": "這個 5 GHz 雷達頻道讓熱點無法啟動，請改用 2.4 GHz 的網路", "wifiJoinFailed": "無法連上這個 Wi-Fi 網路", "wifiWrongPassword": "Wi-Fi 密碼不正確", "wifiNotFound": "找不到這個 Wi-Fi 網路", "needsSignIn": "這個 Wi-Fi 需要先在筆電上登入才能上網", "channelChanged": "網路頻道改變，熱點正在重新啟動", "noWifi": "筆電的 Wi-Fi 沒有開啟", "upstream5GHz": "筆電連的是 5 GHz 網路，遊戲熱點也會用 5 GHz：不支援 5 GHz 的手機無法加入。可以的話請改用 2.4 GHz 的網路。", "upstream6GHz": "筆電連的是 6 GHz 網路，遊戲熱點也會用 6 GHz：多數手機無法加入。請改用 2.4 GHz 的網路。", "hotspotRestarted": "熱點已重新啟動，手機會自動重新連線", "upstreamCaptive": "上游 Wi-Fi 需要先登入才能上網", "upstreamLost": "網路來源中斷了"
     }
+  },
+  "mgScenes": {
+    "_owner": "Block owned by the minigame-scenes module (game/src/Minigames): banner, toast and stamp texts drawn in the minigame scenes",
+    "sizzle": { "flip": "翻！", "oops": "飛走了！", "done": "完成！" },
+    "glide": {
+      "slideH": "左右滑動！", "bobV": "上下浮動！", "diagonal": "斜斜移動！", "zigzag": "之字亂竄！", "pulse": "縮放缺口！", "orbit": "繞圈圈！",
+      "windmill": "旋轉牆！", "pendulum": "大鐘擺！", "spiral": "螺旋！", "figure8": "8 字飛行！", "swirl": "小旋渦！", "bounce": "彈來彈去！",
+      "pincers": "左右夾擊！", "split": "分開再合體！", "weave": "搖擺大球！", "seek": "大球追過來！"
+    },
+    "trapdoor": { "twoTraps": "兩個陷阱！", "oneSafe": "只剩一塊安全區！" }
   }
 }

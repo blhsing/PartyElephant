@@ -69,6 +69,34 @@ public static class AvatarAdapter
         _ => null,
     };
 
+    private static int _faces;
+
+    /// <summary>
+    /// Pops a small live avatar head that plays the situation's gesture, then floats away (rows drawn in code that
+    /// have no avatar of their own, e.g. the practice ready list). Falls back to the emote sticker when many are
+    /// already up at once (36 bots readying together), to keep the cost of live viewports bounded.
+    /// </summary>
+    public static void PopFace(Control layer, Vector2 position, string? avatarId, string situation, float size = 72)
+    {
+        if (!GodotObject.IsInstanceValid(layer) || !layer.IsInsideTree()) return;
+        if (_faces >= 6 || avatarId is null) { PopEmote(layer, position, situation, size * 0.8f); return; }
+        _faces++;
+        var tile = Widgets.LiveFace(avatarId, size, out _, situation);
+        tile.CustomMinimumSize = Vector2.Zero;
+        tile.Position = position - new Vector2(size, size) / 2;
+        tile.Size = new Vector2(size, size);
+        layer.AddChild(tile);
+        tile.PivotOffset = tile.Size / 2;
+        tile.Scale = new Vector2(0.2f, 0.2f);
+        var tw = tile.CreateTween();
+        tw.TweenProperty(tile, "scale", Vector2.One, 0.25).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+        tw.TweenInterval(1.5);
+        tw.TweenProperty(tile, "position:y", tile.Position.Y - 24, 0.35);
+        tw.Parallel().TweenProperty(tile, "modulate:a", 0f, 0.35);
+        tile.TreeExiting += () => _faces--;
+        tw.TweenCallback(Callable.From(tile.QueueFree));
+    }
+
     /// <summary>Pops the emote sticker of a situation at a point of <paramref name="layer"/> and lets it float away.</summary>
     public static void PopEmote(Control layer, Vector2 position, string situation, float size = 64)
     {

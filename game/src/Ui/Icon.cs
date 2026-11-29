@@ -119,6 +119,7 @@ public partial class Icon : Control
                 Box(6, 18, 52, 36, 8); Box(22, 10, 20, 12, 4); Dot(32, 36, 12, hole); Dot(32, 36, 6);
                 break;
             case "music": L(24, 46, 24, 14, 50, 9, 50, 40); Dot(17, 47, 9); Dot(43, 41, 9); break;
+            case "crop": L(18, 6, 18, 46, 58, 46); L(6, 18, 46, 18, 46, 58); break; // two crossing crop brackets
             case "sound":
                 Poly(col, 6, 24, 18, 24, 32, 12, 32, 52, 18, 40, 6, 40);
                 Arc(34, 32, 12, -45, 45, 6); Arc(34, 32, 22, -45, 45, 6);

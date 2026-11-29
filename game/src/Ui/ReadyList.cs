@@ -77,10 +77,11 @@ public partial class ReadyList : Control
             var rect = new Rect2(col * (cw + 10), rowI * (rh + gap), cw, rh);
             if (r.Emote)
             {
-                // "ready" reaction of the avatar (fist pump once avatars have gestures)
+                // "ready" reaction of the avatar: a small live head pumps its fist next to the name
                 r.Emote = false;
-                var at = rect.Position + new Vector2(rect.Size.X * 0.5f, rect.Size.Y * 0.5f);
-                Callable.From(() => AvatarAdapter.PopEmote(this, at, Situation.Ready, Mathf.Clamp(rh * 1.2f, 44, 64))).CallDeferred();
+                var at = rect.Position + new Vector2(rect.Size.X * 0.62f, rect.Size.Y * 0.5f);
+                string avatar = r.P.AvatarId;
+                Callable.From(() => AvatarAdapter.PopFace(this, at, avatar, Situation.Ready, Mathf.Clamp(rh * 1.5f, 56, 88))).CallDeferred();
             }
             float k = 1;
             if (r.Punch >= 0)

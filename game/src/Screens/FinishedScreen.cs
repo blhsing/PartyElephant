@@ -140,6 +140,7 @@ public partial class FinishedScreen : PeScreen
             var frame = new GiftFrame { CustomMinimumSize = new Vector2(w, w / 0.84f) };
             frame.SetGift(g.GiftId, g.PhotoVersion, g.Number, owner?.Name ?? "—", owner is null ? null : Kit.Portrait(owner.AvatarId),
                 owner is null ? -1 : slots.GetValueOrDefault(owner.Id), g.StealCount, false);
+            frame.Cropped = GiftCrop.Using(g);
             _gifts.AddChild(frame);
         }
     }

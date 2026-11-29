@@ -39,7 +39,14 @@ public partial class RankBoard : Control
             _rows[p.Id] = row;
             AddChild(row);
         }
+        if (LiveAvatars)
+            foreach (var row in _rows.Values) row.UseLiveAvatar(_rows.Count <= LiveLimit);
     }
+
+    /// <summary>Rows show avatars through the avatar component (they can react); set before <see cref="Build"/>.</summary>
+    public bool LiveAvatars { get; set; }
+    /// <summary>Up to this many rows the avatars animate every frame; above it they re-render only on a change.</summary>
+    public int LiveLimit { get; set; } = 12;
 
     public Rect2 Cell(int index, int n)
     {

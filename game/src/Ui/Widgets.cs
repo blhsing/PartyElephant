@@ -23,6 +23,27 @@ public static class Widgets
         };
     }
 
+    /// <summary>
+    /// A live avatar head (the shared avatar component) on a rounded tile in the avatar's own colour, the animated
+    /// counterpart of <see cref="Picture"/>. <paramref name="portrait"/> is the inner portrait: React on it.
+    /// </summary>
+    public static PanelBox LiveFace(string? avatarId, float size, out Characters.AvatarPortrait portrait, string? situation = null, bool live = true)
+    {
+        var info = Characters.AvatarFaces.Get(Characters.AvatarFaces.Resolve(avatarId));
+        var tc = info?.Color ?? Pal.Frost;
+        var tile = new PanelBox().Fill(tc.Lighter(0.45f), tc.Lighter(0.1f)).Radius(size * 0.18f).Border(4).Ring(2, new Color(1, 1, 1, 0.7f)).Shadow(6, 4, 0.3f)
+            .Pat(info?.Style == "cool" ? Pattern.Stripes : info?.Style == "evil" ? Pattern.Diamonds : Pattern.Dots, new Color(1, 1, 1, 0.22f), 22);
+        tile.SetPad(3, 3, 3, 3);
+        tile.CustomMinimumSize = new Vector2(size, size);
+        tile.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        tile.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        tile.MouseFilter = Control.MouseFilterEnum.Ignore;
+        portrait = AvatarAdapter.Live(avatarId, (int)Math.Clamp(size * 1.2f, 96, 256), live);
+        tile.AddChild(portrait);
+        if (situation is not null) AvatarAdapter.React(portrait, situation);
+        return tile;
+    }
+
     /// <summary>Compact horizontal player tag: slot marker, portrait, name (gift-tag look).</summary>
     public static PanelBox PlayerChip(PlayerView p, int slot, int fontSize = 30, bool marker = true, float maxNameWidth = 0)
     {
@@ -41,9 +62,24 @@ public static class Widgets
             name.CustomMinimumSize = new Vector2(Math.Min(w, maxNameWidth), 0);
         }
         row.AddChild(name);
+        if (p.IsBot) row.AddChild(BotBadge(p, h * 0.82f));
         chip.AddChild(row);
         return chip;
     }
+
+    /// <summary>The robot badge of a bot, in the colour of its skill, with the skill as tooltip.</summary>
+    public static Bubble BotBadge(PlayerView p, float size)
+    {
+        var skill = p.BotSkill ?? Core.Contracts.BotSkill.Normal;
+        var b = new Bubble("bot", BotSkillColor(skill), size) { TooltipText = I18n.T("bots.badge", ("skill", I18n.T("bots.skill." + skill.ToString().ToLowerInvariant()))) };
+        b.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        return b;
+    }
+
+    public static Color BotSkillColor(Core.Contracts.BotSkill? s) => s switch
+    {
+        Core.Contracts.BotSkill.Easy => Pal.Pine, Core.Contracts.BotSkill.Hard => Pal.Tangerine, Core.Contracts.BotSkill.Expert => Pal.Red, _ => Pal.Ice,
+    };
 
     /// <summary>Perforated ticket with a small caption and a big letter-spaced code (room code, password).</summary>
     public static PanelBox Ticket(string caption, string code, int codeSize = 72, Color? codeColor = null, string? icon = null)

@@ -28,6 +28,7 @@ public partial class HostMenuScreen : PeScreen
     private List<SaveSummary>? _saves;
     private List<HistorySummary>? _history;
     private HistoryRecord? _record;
+    private readonly Dictionary<string, bool> _cropLocal = new();
     private LineEdit? _saveName;
 
     /// <summary>Opens the host menu on a tab (or switches the tab when it is already open).</summary>
@@ -181,7 +182,12 @@ public partial class HostMenuScreen : PeScreen
         switch (s.Phase)
         {
             case Phase.Lobby:
-                actions.AddChild(new CandyButton(T("lobby.start"), Candy.Primary, 34, "play", () => { c2.StartGame(); ScreenRouter.Instance.SetHostMenu(false); }));
+                bool demoStart = !s.Players.Any(p => !p.Left && !p.IsBot);
+                actions.AddChild(new CandyButton(T(demoStart ? "lobby.startDemo" : "lobby.start"), demoStart ? Candy.Steal : Candy.Primary, 34, "play", () =>
+                {
+                    _ = LobbyScreen.StartOrDemo();
+                    ScreenRouter.Instance.SetHostMenu(false);
+                }));
                 break;
             case Phase.Practice:
                 actions.AddChild(new CandyButton(T("practice.forceStart"), Candy.Primary, 34, "flag", () => { c2.ForceStart(); ScreenRouter.Instance.SetHostMenu(false); }));
@@ -224,7 +230,7 @@ public partial class HostMenuScreen : PeScreen
             if (!p.Left && !p.Connected && !p.IsBot) row.AddChild(new Bubble("wifiOff", Pal.Tangerine, 40));
             if (p.IsBot && !p.Left)
             {
-                var skill = new CandyButton(BotUi.SkillName(p.BotSkill ?? s.Settings.BotSkill), p.BotSkillOverride is null ? Candy.Neutral : Candy.Gold, 20, "bot", () => BotUi.PickSkill(this, id));
+                var skill = new CandyButton(BotUi.SkillName(p.BotSkill ?? s.Settings.BotSkill), p.BotSkillOverride is null ? Candy.Neutral : Candy.Gold, 20, "star", () => BotUi.PickSkill(this, id));
                 skill.TooltipText = T("bots.skillHint");
                 row.AddChild(skill);
             }
@@ -396,10 +402,31 @@ public partial class HostMenuScreen : PeScreen
             foreach (var g in h.Gifts.OrderBy(g => g.Number))
             {
                 var owner = h.Ranking.FirstOrDefault(p => p.Id == g.FinalOwnerId);
-                var frame = new GiftFrame { CustomMinimumSize = new Vector2(230, 250) };
-                frame.SetGift(g.PhotoId, 0, g.Number, owner?.Name ?? "—", owner is null ? null : Kit.Portrait(owner.AvatarId),
+                var frame = new GiftFrame { CustomMinimumSize = new Vector2(230, 250), SizeFlagsVertical = SizeFlags.ShrinkBegin };
+                // the variant the record names (&crop=1|0): the photo URL alone serves the game in progress's choice
+                bool cropped = _cropLocal.TryGetValue(g.GiftId, out bool local) ? local : g.Cropped;
+                frame.Loader = (id, full) => GiftCrop.HistoryPhoto(id, full, cropped);
+                frame.SetGift(g.PhotoId, cropped ? 1 : 0, g.Number, owner?.Name ?? "—", owner is null ? null : Kit.Portrait(owner.AvatarId),
                     owner is null ? -1 : slotOf.GetValueOrDefault(owner.Id), g.StealCount, false);
-                flow.AddChild(frame);
+                frame.Cropped = cropped;
+                if (!GiftCrop.Available(g)) { flow.AddChild(frame); continue; }
+                // auto-crop switch under the photo (PLAN §5 Auto-crop): show the original or use the crop again
+                string giftId = g.GiftId;
+                bool use = !cropped;
+                var sw = new CandyButton(GiftCrop.ButtonText(cropped), Candy.Neutral, 20, "crop", async () =>
+                {
+                    var r = await GiftCrop.Set(giftId, use);
+                    Log.Info("crop", $"history: giftCrop {giftId} use={use}: {(r.Ok ? "ok" : r.Error)}");
+                    if (!r.Ok) { AudioService.Sfx("ui_error"); Notify.Show(T("common.failed"), NotifyKind.Warning); return; }
+                    _cropLocal[giftId] = use; // shown at once in the chosen variant, also if the record is not rewritten yet
+
+                    Notify.Show(T(use ? "crop.nowCropped" : "crop.nowOriginal", ("n", g.Number)), NotifyKind.Info);
+                    var rr = await Client.HistoryGet(h.GameId);
+                    if (!IsInstanceValid(this)) return;
+                    if (rr.As<HistoryRecord>() is { } fresh) _record = fresh;
+                    BuildHistory();
+                });
+                flow.AddChild(Kit.V(6, frame, sw));
             }
             body.AddChild(flow);
         }

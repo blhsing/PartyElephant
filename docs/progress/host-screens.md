@@ -127,4 +127,64 @@ See the bottom of this file (updated after each run).
 - Spine edits (allowed by the lead): `I18n.In(key, lang)` in `game/src/Spine/I18n.cs`, used by `PracticeScreen`;
   autoplay podium dwell 5 → 8 s in `game/src/Spine/Autoplay.cs`.
 - Still open: ARCHITECTURE §6 (AvatarActor) was not published at this point, so `AvatarAdapter` / `PodiumScreen`
-  still use `Ui.Avatar3D`.
+  still use `Ui.Avatar3D`. (Done since: see the next section.)
+
+## Avatar component, bots, demo, auto-crop (after checkpoint df8e558)
+
+- **AvatarActor switch finished** (`Ui/Avatar3D.cs` is gone). `Ui/AvatarAdapter.cs` is the one place the screens
+  create avatars and ask them to react: `Actor(id)` (3D `AvatarActor`), `Live(id, px, live)` (`AvatarPortrait`),
+  `React(actor|portrait, situation)` (situation names = `Characters.Situation` members; `Idle` = back to idle),
+  `PopFace` (a small live head that plays the gesture and floats away; falls back to the emote sticker when 6 are
+  already up, so 36 bots readying at once stay cheap) and `PopEmote` (sticker). `Kit.AvatarId` = `AvatarFaces.Resolve`.
+  `Widgets.LiveFace(id, size, out portrait, situation)`: a live head on a tile in the avatar's colour.
+- Reactions per PLAN §4: lobby roster cards are live portraits (`RosterGrid.LiveAvatars`, animated every frame up
+  to 12 players, re-rendered on change above that) and wave on join; the practice ready list pops a live head doing
+  a fist pump; round results: the round winner cheers, then the ranking rows react by rank change (up = cheer /
+  fist pump, same = clap, down = slump; rows are live portraits via `RankBoard.LiveAvatars`, `Live=false` above 12
+  rows); podium on `AvatarActor`: top three on their boxes, 1st victory dance, 2nd/3rd bow or clap, the crowd claps,
+  the last one cries (comic); white elephant: the turn banner shows the player in focus live (excited on their own
+  turn, pouty when the turn came from being robbed, nervous in the jump-in countdown), the steal flash shows the
+  thief (sneaky) and the victim (pouty), the jump-in flash the jumper (taunt), the unwrap card the owner
+  (love-struck). Gallery frames keep still pictures + emote stickers.
+- **Bots** (PLAN §3): settings section "Bots" (total players on/off + stepper ≤36, global skill Easy/Normal/Hard/
+  Expert); the lobby's bot chip (− total +) sits at the bottom right inside the roster panel (the old dev +1/+4/−
+  buttons are folded into it); robot badge in the skill's colour on bots in the lobby roster, host-menu player list,
+  results / ranking rows, podium labels and crowd markers, finished ranking, pause list chips
+  (`Widgets.BotBadge`, `PlayerCard`, `RankRow`); per-bot skill picker (`BotUi.PickSkill`: "follow the setting" +
+  the four levels → `botSkill{playerId, skill|null}`) from a click on a bot card in the lobby and the skill button in
+  the host menu. Bot joins / leaves in the lobby make no toasts (the roster shows them).
+- **Demo** (PROTOCOL §3 `demo`): with no phones the lobby's Start becomes "Start demo" (and the host menu's), with a
+  hint chip under the mascot; with bots off a table of eight is set first (`LobbyScreen.StartOrDemo`). During a demo
+  the announcer shows a DEMO corner ribbon and a "Join now! Wi-Fi … password …" card bottom left (hidden while the
+  host menu is open); the host menu has "Stop the demo" (`stopDemo`). White elephant gallery: humans only.
+- **Auto-crop** (PLAN §5, asked by the lead): `Ui/GiftCrop.cs` reads the crop state of a gift and sends
+  `giftCrop{giftId, use}`. The server fields were not published yet, so it reads them by name (`Cropped`;
+  `HasCrop`/`CropAvailable`/`Crop`/`CropRect`) and shows nothing until they exist. Host-only UI: on hover in the
+  white elephant gallery a "Show original / Use auto-crop" button under Retake, "Auto-cropped" in the preview
+  caption, a small crop badge on cropped photos (`GiftFrame.Cropped`, also on the finished screen and history), and
+  the same switch under each gift in the history detail. Not seen with real data.
+- Spine edit (allowed): `game/src/Spine/Autoplay.cs` — three scripted humans join through the dev phone transport
+  (`--autoplay-humans=N`, 0..3, default 3; hello with name + avatar), ready up in practice, make their white
+  elephant choices and send the gift photos from their own phones (`we`, `photo`), one jumps in once per game;
+  `--autoplay-demo` starts a bot-only demo and only watches (opens the host menu once), quitting when the demo has
+  looped into its second game.
+
+### Verification (2026-11-29, windowed 1600×900, `--mute --dev --no-network`)
+
+- `tools\godot\check.ps1`: BUILD OK; `assets-src\ui\check_i18n.ps1`: 380 keys in each language, none missing.
+- Whole games through `--autoplay --rounds 2` with 3 scripted humans + bots, 0 errors / 0 warnings each:
+  4 total (en, `C:\tmp\pe_hs2\a4`), 12 (zh-TW, `b12`), 36 (en, `c36`). Each covered practice (humans ready),
+  pause + kick of a bot, host menu, results/ranking reactions, podium, a white elephant with 3 human gifts
+  (unwrap + photo from the phone, a jump-in, a steal), finished. Lobby at 36 live (on-change) portraits: 60 fps.
+- Demo: `--bots 8 --autoplay --autoplay-demo` (zh-TW, `C:\tmp\pe_hs2\demo`): started with no phones, no practice,
+  results/podium advance by themselves, looped into a second demo game; DEMO ribbon + join card; host menu with
+  "Stop the demo". English: empty lobby → scripted click on "Start demo" with bots off → eight bots, demo running
+  (`C:\tmp\pe_hs2\empty`, `demo_en`).
+- Auto-crop with the real server model (`C:\tmp\pe_hs2\crop`, `crop2`): crop badges on gallery / finished / history,
+  hover "Show original" + "Auto-cropped" caption; history detail with the switch.
+- Clicked by script: the history "Show original" switch (giftCrop ok, picture + badge + label flip; `crop2`), a bot
+  card → per-bot skill dialog (`C:\tmp\pe_hs2\skill`), "Stop the demo" in the host menu → lobby (`stop`).
+- Not verified: the white elephant "Show original / Use auto-crop" button clicked (only shown); `photoProblem`
+  toast (the model was present); a real phone joining during a demo; choosing a level in the skill
+  dialog; 4K / fullscreen. One quick run that quit mid-demo printed the engine line "1 resources still in use at
+  exit" (not in the game log, not seen in the other runs).

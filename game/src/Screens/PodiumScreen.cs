@@ -248,7 +248,19 @@ public partial class PodiumScreen : PeScreen
 
     private static Control MakeTag(PlayerView p, int slot, bool top, bool compact)
     {
-        if (!top && compact) return new SlotMarker(slot, 40) { Size = new Vector2(40, 40) };
+        if (!top && compact)
+        {
+            if (!p.IsBot) return new SlotMarker(slot, 40) { Size = new Vector2(40, 40) };
+            // a bot in the crowd: slot marker with a small robot badge on its shoulder
+            var holder = new Control { Size = new Vector2(40, 40), MouseFilter = MouseFilterEnum.Ignore };
+            holder.AddChild(new SlotMarker(slot, 40) { Size = new Vector2(40, 40) });
+            var bb = Widgets.BotBadge(p, 26);
+            bb.CustomMinimumSize = Vector2.Zero;
+            bb.Position = new Vector2(24, -10);
+            bb.Size = new Vector2(26, 26);
+            holder.AddChild(bb);
+            return holder;
+        }
         var chip = new PanelBox().Fill(Pal.Snow, Pal.Cream).Radius(top ? 26 : 16).Border(top ? 5 : 3, Pal.Slot(slot).Darker(0.35f)).Ring(0).Shadow(6, 4, 0.3f);
         chip.SetPad(6, 2, top ? 18 : 12, 4);
         var row = Kit.H(6);
@@ -261,6 +273,7 @@ public partial class PodiumScreen : PeScreen
             name.CustomMinimumSize = new Vector2(Math.Min(110, Fonts.Bold.GetStringSize(p.Name, HorizontalAlignment.Left, -1, 24).X + 4), 0);
         }
         row.AddChild(name);
+        if (p.IsBot) row.AddChild(Widgets.BotBadge(p, top ? 40 : 28));
         if (top) row.AddChild(Kit.Spacer(6, 0));
         if (top) row.AddChild(Kit.Text(I18n.T("common.points", ("n", p.Points)), 28, Pal.Red, true));
         chip.AddChild(row);

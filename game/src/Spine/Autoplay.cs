@@ -10,12 +10,18 @@ namespace PartyElephant.Game;
 
 /// <summary>
 /// <c>--autoplay</c> (dev only; start with <c>--dev --bots N</c>): drives a whole game through the real host commands,
-/// as a host would. Lobby: sets rounds (<c>--rounds N</c>, default 4) and minigames (<c>--autoplay-games=a,b</c>,
-/// default all), white elephant on, start. Practice: force start after 4 s. Round 1: pause (kicks the last bot while
-/// paused, from round 2 on when there are ≥ 3 players), resume; host menu open/close during round 1 results; results and podium are
-/// skipped with <c>next</c>. White elephant: makes each bot's choice with the dev host command <c>devWe</c> and
-/// sends the gift photo from a scripted camera phone on the dev transport. Finished: quits after 6 s (unless
-/// <c>--autoplay-stay</c>). <c>--shot-dir=DIR</c> saves a PNG on every phase (and mid-minigame).
+/// as a host would. Lobby: up to three scripted human players join through the dev phone transport
+/// (<c>--autoplay-humans=N</c>, default 3; bots fill the rest of the <c>--bots</c> total), sets rounds
+/// (<c>--rounds N</c>, default 4) and minigames (<c>--autoplay-games=a,b</c>, default all), white elephant on, start.
+/// Practice: the humans ready up, force start after 4 s. Round 1: pause (kicks the last bot while paused, from round 2
+/// on when there are ≥ 3 players), resume; host menu open/close during round 1 results; results and podium are
+/// skipped with <c>next</c>. White elephant (humans only, bots never take part): each scripted human makes its
+/// choice and sends the gift photo from its own phone, and one of them jumps in during a jump-in countdown.
+/// Finished: quits after 6 s (unless <c>--autoplay-stay</c>). <c>--shot-dir=DIR</c> saves a PNG on every phase
+/// (and mid-minigame).
+/// <c>--autoplay-demo</c>: no humans; presses Start (a demo: every player a bot) and then only watches while the
+/// demo advances by itself (opens the host menu once to show "Stop the demo"); quits once the second demo game
+/// is playing (<c>--autoplay-stay</c> keeps it running).
 /// </summary>
 public partial class Autoplay : Node
 {
@@ -26,15 +32,19 @@ public partial class Autoplay : Node
     private int _shotIndex;
     private readonly string? _shotDir = Args.Value("shot-dir");
     private readonly Random _rng = new(12345);
-    private DevPhone? _camera;
     private string _weKey = "";
     private double _weSince;
     private double _pausedAt = -1;
     private readonly List<(double at, string name)> _shots = new();
+    private readonly List<string> _demoGames = new();
 
     public override void _EnterTree() => ProcessMode = ProcessModeEnum.Always;
 
-    public override void _ExitTree() => _camera?.Dispose();
+    public override void _ExitTree()
+    {
+        foreach (var h in _humans) h.Phone.Dispose();
+        _humans.Clear();
+    }
 
     private bool Once(string key) => _done.Add(key);
 
@@ -70,25 +80,36 @@ public partial class Autoplay : Node
         var s = c?.Session;
         if (c is null || s is null || !c.IsConnected) return;
         if (c.Hello is { Dev: false } && Once("nodev")) Log.Warn("autoplay", "the server is not in --dev mode: bots and devWe are unavailable");
+        PumpHumans();
+        if (s.Demo && !_demoGames.Contains(s.GameId)) { _demoGames.Add(s.GameId); Log.Info("autoplay", $"demo game #{_demoGames.Count} ({s.GameId})"); }
 
-        string key = $"{s.Phase}|{s.Round}";
+        string key = $"{s.GameId}|{s.Phase}|{s.Round}";
         if (key != _phaseKey)
         {
             _phaseKey = key;
             _since = Log.Now;
-            Log.Info("autoplay", $"phase {s.Phase} round {s.Round}/{s.Rounds}");
+            Log.Info("autoplay", $"phase {s.Phase} round {s.Round}/{s.Rounds}{(s.Demo ? " (demo)" : "")}");
             // bots ready up after ~1-2 s, so practice is short with bots only: shoot it early
-            Shot($"{s.Phase}_{s.Round}", s.Phase switch { Phase.Lobby => 3, Phase.Practice => 0.6, Phase.Countdown => 0.5, _ => 2 });
-            if (s.Phase == Phase.Playing) Shot($"{s.Phase}_{s.Round}_mid", 11);
+            string prefix = s.Demo ? $"demo{Math.Max(1, _demoGames.Count)}_" : "";
+            Shot($"{prefix}{s.Phase}_{s.Round}", s.Phase switch { Phase.Lobby => 3, Phase.Practice => 0.6, Phase.Countdown => 0.5, _ => 2 });
+            if (s.Phase == Phase.Playing) Shot($"{prefix}{s.Phase}_{s.Round}_mid", 11);
         }
         if (_busy) return;
         double t = Log.Now - _since;
+
+        if (s.Demo || Args.Has("autoplay-demo"))
+        {
+            Demo(s, t);
+            return;
+        }
 
         switch (s.Phase)
         {
             case Phase.Lobby: Lobby(s, t); break;
             case Phase.Practice:
                 if (s.Paused) break;
+                if (t > 1.5 && Once($"ready{s.Round}"))
+                    foreach (var h in _humans) Say(h, "ready", new { t = "ready", ready = true });
                 if (t > 4 && Once($"force{s.Round}")) Do("force start", c.ForceStart);
                 break;
             case Phase.Playing: Playing(s, t); break;
@@ -98,16 +119,47 @@ public partial class Autoplay : Node
                 break;
             case Phase.WhiteElephant: WhiteElephant(s); break;
             case Phase.Finished:
-                _camera?.Dispose();
-                _camera = null;
                 if (t > 6 && !Args.Has("autoplay-stay") && Once("quit")) { Log.Info("autoplay", "game finished; quitting"); App.Instance.Quit(); }
                 break;
+        }
+    }
+
+    /// <summary><c>--autoplay-demo</c>: start once, then only watch (the demo advances and loops by itself).</summary>
+    private void Demo(SessionView s, double t)
+    {
+        var c = GameClient.Instance;
+
+        if (s.Phase == Phase.Lobby && !s.Demo)
+        {
+            if (t > 1.5 && Once("settings"))
+            {
+                int rounds = Args.Int("rounds") ?? 2;
+                Do($"settings: rounds={rounds}", () => c.ChangeSettings(x => x with { Rounds = rounds, TimeLimitMinutes = null }));
+                return;
+            }
+            if (t > 5 && s.Players.Any(p => !p.Left) && Once("start")) Do("start (demo: no phones, bots only)", c.StartGame);
+            return;
+        }
+        if (!s.Demo) return;
+        // once, during the first results: the host menu with its "Stop the demo" button
+        if (s.Phase == Phase.RoundResults && _demoGames.Count == 1 && t > 1.0 && Once("demoMenu"))
+        {
+            ScreenRouter.Instance.SetHostMenu(true);
+            Shot("demo_HostMenu", 1.2);
+            return;
+        }
+        if (_done.Contains("demoMenu") && t > 3.0 && Once("demoMenuClose")) { ScreenRouter.Instance.SetHostMenu(false); return; }
+        if (_demoGames.Count >= 2 && s.Phase == Phase.Playing && t > 12 && !Args.Has("autoplay-stay") && Once("quit"))
+        {
+            Log.Info("autoplay", "demo looped into a second game; quitting");
+            App.Instance.Quit();
         }
     }
 
     private void Lobby(SessionView s, double t)
     {
         var c = GameClient.Instance;
+        if (t > 0.5 && HumansWanted > 0 && Once("humans")) { _ = ConnectHumans(); return; }
         if (t > 1.5 && Once("settings"))
         {
             int rounds = Args.Int("rounds") ?? 4;
@@ -121,7 +173,9 @@ public partial class Autoplay : Node
             }));
             return;
         }
-        if (t > 5 && s.Players.Any(p => !p.Left && !p.Hidden) && Once("start")) Do("start", c.StartGame);
+        // wait (up to 20 s) for the scripted humans to be registered
+        int humans = s.Players.Count(p => !p.IsBot && !p.Left && !p.Hidden);
+        if (t > 5 && (humans >= HumansWanted || t > 20) && s.Players.Any(p => !p.Left && !p.Hidden) && Once("start")) Do($"start ({humans} humans)", c.StartGame);
     }
 
     private void Playing(SessionView s, double t)
@@ -133,7 +187,7 @@ public partial class Autoplay : Node
         {
             double p = Log.Now - _pausedAt;
             // round 2: kick the last bot while paused (keeps ≥ 2 players)
-            if (s.Round == 2 && p > 1.2 && s.Players.Count(x => !x.Left) > 2 && Once("kick"))
+            if (s.Round == 2 && p > 1.2 && s.Players.Count(x => !x.Left) > 2 && s.Players.Any(x => !x.Left && x.IsBot) && Once("kick"))
             {
                 var victim = s.Players.Last(x => !x.Left && x.IsBot);
                 Do($"kick {victim.Name}", () => c.Kick(victim.Id));
@@ -163,16 +217,29 @@ public partial class Autoplay : Node
         var c = GameClient.Instance;
         var we = s.WhiteElephant;
         if (we is null || s.Paused) return;
-        if (_camera is null && Once("camera")) { _ = ConnectCamera(); return; }
-        string key = $"{we.CurrentPlayerId}|{we.Turn}|{we.Gifts.Count}|{we.Log.Count}";
+        string key = $"{we.CurrentPlayerId}|{we.Turn}|{we.Gifts.Count}|{we.Log.Count}|{we.NextInLineId}";
         if (key != _weKey) { _weKey = key; _weSince = Log.Now; return; }
         double t = Log.Now - _weSince;
+
+        // jump-in: once per game, a scripted human who ranks higher taps "I'll go next!" (after the first gift is out)
+        if (we.Turn == WeTurnState.JumpWindow && !_jumped && we.Gifts.Count >= 1 && t > 1.2 && we.JumpSecondsLeft is > 0.5)
+        {
+            var jumper = we.JumpEligible.Select(id => HumanOf(id)).FirstOrDefault(h => h is not null);
+            if (jumper is not null)
+            {
+                _jumped = true;
+                Say(jumper, $"jumps in over player {we.NextInLineId}", new { t = "we", act = "jump" });
+                Shot("WE_jump", 0.6);
+                return;
+            }
+        }
         if (we.CurrentPlayerId is not { } cur) return;
         var me = s.Players.FirstOrDefault(p => p.Id == cur);
+        var human = HumanOf(cur);
 
         if (we.Turn == WeTurnState.Choosing && t > 1.4 && Once("choose:" + key))
         {
-            if (me is { IsBot: false })
+            if (human is null && me is { IsBot: false })
             {
                 Log.Info("autoplay", $"{me.Name} is a phone player; waiting for their phone (cancel after 20 s)");
                 _done.Remove("choose:" + key);
@@ -183,35 +250,93 @@ public partial class Autoplay : Node
             if (steal)
             {
                 string gift = we.Stealable[_rng.Next(we.Stealable.Count)];
-                Do($"{me?.Name} steals {gift}", () => c.Request("devWe", new { playerId = cur, act = "steal", giftId = gift }));
+                if (human is not null) Say(human, $"steals {gift}", new { t = "we", act = "steal", giftId = gift });
+                else Do($"{me?.Name} steals {gift}", () => c.Request("devWe", new { playerId = cur, act = "steal", giftId = gift }));
                 Shot("WE_steal", 0.8);
             }
-            else if (we.CanUnwrap) Do($"{me?.Name} unwraps", () => c.Request("devWe", new { playerId = cur, act = "unwrap" }));
+            else if (we.CanUnwrap)
+            {
+                if (human is not null) Say(human, "unwraps", new { t = "we", act = "unwrap" });
+                else Do($"{me?.Name} unwraps", () => c.Request("devWe", new { playerId = cur, act = "unwrap" }));
+            }
             else Do("nothing to do: cancel turn", c.WeCancelTurn);
             return;
         }
         if (we.Turn == WeTurnState.AwaitingPhoto && t > 1.0 && Once("photo:" + key))
         {
-            if (_camera is not { Open: true }) { Log.Warn("autoplay", "no camera phone; cancelling the unwrap"); Do("cancel unwrap", c.WeCancelTurn); return; }
+            var camera = human ?? _humans.FirstOrDefault(h => h.Phone.Open);
+            if (camera is not { Phone.Open: true })
+            {
+                Log.Warn("autoplay", "no scripted phone; a stub photo through devWe");
+                Do("stub photo", () => c.Request("devWe", new { playerId = cur, act = "photo" }));
+                return;
+            }
             int number = we.Gifts.Count + 1;
             var jpeg = GiftPicture(number);
-            Log.Info("autoplay", $"camera phone sends the photo of gift #{number} ({jpeg.Length} bytes)");
-            _ = _camera.SendPhotoAsync(jpeg);
+            Log.Info("autoplay", $"{camera.Name}'s phone sends the photo of gift #{number} ({jpeg.Length} bytes)");
+            _ = camera.Phone.SendPhotoAsync(jpeg);
             Shot("WE_photo", 1.5);
         }
     }
 
-    private async Task ConnectCamera()
+    // ---------------------------------------------------------------- scripted human players (dev phones)
+
+    /// <summary>A scripted human on the dev phone transport: registers with a name and avatar, readies up in
+    /// practice and makes its white elephant choices and photos through the real phone protocol.</summary>
+    private sealed class Human
+    {
+        public DevPhone Phone = null!;
+        public string Name = "";
+        public int? Id;
+    }
+
+    private readonly List<Human> _humans = new();
+    private bool _jumped;
+    private static readonly string[] HumanNames = ["Ada 小艾", "Ben 阿斌", "Coco 可可"];
+
+    /// <summary>How many scripted humans join: <c>--autoplay-humans=N</c> (0..3, default 3); none in a demo run.</summary>
+    private static int HumansWanted => Args.Has("autoplay-demo") ? 0 : Math.Clamp(Args.Int("autoplay-humans") ?? 3, 0, 3);
+
+    private Human? HumanOf(int? playerId) => playerId is null ? null : _humans.FirstOrDefault(h => h.Id == playerId);
+
+    private async Task ConnectHumans()
     {
         int port = 47801;
         if (GameClient.Instance.Hello?.DevUrl is { } u && Uri.TryCreate(u, UriKind.Absolute, out var uri)) port = uri.Port;
-        var phone = new DevPhone($"ws://127.0.0.1:{port}/ws", "autoplay-camera-" + Guid.NewGuid().ToString("N")[..8]);
-        bool ok = await phone.ConnectAsync(new
+        string[] ids = ["f-cute-03", "m-cool-05", "f-evil-08"];
+        for (int i = 0; i < HumansWanted; i++)
         {
-            t = "hello", playerKey = phone.Key, lang = I18n.Language, client = "browser", ua = "PartyElephant autoplay camera",
-        });
-        Log.Info("autoplay", ok ? $"camera phone connected ({phone.Url})" : "camera phone could not connect");
-        if (ok) _camera = phone; else phone.Dispose();
+            var phone = new DevPhone($"ws://127.0.0.1:{port}/ws", $"autoplay-human{i}-" + Guid.NewGuid().ToString("N")[..8]);
+            string avatar = ids[i];
+            bool ok = await phone.ConnectAsync(new
+            {
+                t = "hello", playerKey = phone.Key, name = HumanNames[i], avatarId = avatar, lang = I18n.Language, client = "browser",
+                ua = "PartyElephant autoplay human",
+            });
+            Log.Info("autoplay", ok ? $"scripted human '{HumanNames[i]}' ({avatar}) connected" : $"scripted human {i} could not connect");
+            if (ok) _humans.Add(new Human { Phone = phone, Name = HumanNames[i] }); else phone.Dispose();
+        }
+    }
+
+    /// <summary>Reads each scripted phone's inbox (on the main thread): learns its player id from <c>welcome</c>.</summary>
+    private void PumpHumans()
+    {
+        foreach (var h in _humans)
+            while (h.Phone.Inbox.TryDequeue(out var m))
+            {
+                if (m.ValueKind != System.Text.Json.JsonValueKind.Object || !m.TryGetProperty("t", out var t)) continue;
+                if (t.GetString() == "welcome" && m.TryGetProperty("playerId", out var pid) && pid.TryGetInt32(out int id) && h.Id != id)
+                {
+                    h.Id = id;
+                    Log.Info("autoplay", $"scripted human '{h.Name}' is player {id}");
+                }
+            }
+    }
+
+    private void Say(Human h, string what, object message)
+    {
+        Log.Info("autoplay", $"{h.Name}: {what}");
+        _ = h.Phone.SendAsync(message);
     }
 
     /// <summary>A recognisable fake gift photo: coloured box with ribbon, colour by gift number.</summary>

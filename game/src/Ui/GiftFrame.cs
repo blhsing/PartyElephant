@@ -18,6 +18,7 @@ public partial class GiftFrame : Control
     private readonly Label _name, _note;
     private readonly Bubble _number = new("gift", Pal.Gold);
     private readonly Bubble _lock = new("lock", Pal.Grape);
+    private readonly Bubble _crop = new("crop", Pal.Ice) { Visible = false };
     private readonly Icon _camera = new("camera", 64, Pal.InkSoft);
     private readonly Control _pips = new();
     private readonly SlotMarker _marker = new(0);
@@ -33,6 +34,10 @@ public partial class GiftFrame : Control
     public Mode State => _mode;
     public bool HasPhoto => _mode == Mode.Photo && _photo.Texture is not null;
     public Texture2D? Thumb => _photo.Texture;
+    /// <summary>Small "auto-cropped" badge on the photo corner (PLAN §5 Auto-crop).</summary>
+    public bool Cropped { get => _crop.Visible; set => _crop.Visible = value && _mode == Mode.Photo; }
+    /// <summary>Custom photo source (gift id, full size) instead of the game photo cache, e.g. history in a fixed variant.</summary>
+    public System.Func<string, bool, System.Threading.Tasks.Task<Texture2D?>>? Loader { get; set; }
     public event Action<GiftFrame, bool>? Hovered;
     /// <summary>Rectangle of the photo in global (canvas) coordinates.</summary>
     public Rect2 PhotoRect => new(_photo.GlobalPosition, _photo.Size * _photo.GetGlobalTransform().Scale);
@@ -76,6 +81,9 @@ public partial class GiftFrame : Control
         _lock.CustomMinimumSize = Vector2.Zero;
         AddChild(_number);
         AddChild(_lock);
+        _crop.CustomMinimumSize = Vector2.Zero;
+        _crop.MouseFilter = MouseFilterEnum.Ignore;
+        AddChild(_crop);
         _lock.Visible = false;
         _camera.Visible = false;
     }
@@ -129,7 +137,7 @@ public partial class GiftFrame : Control
 
     private async void Load(string giftId, int version)
     {
-        var tex = await Photos.Get(giftId, false, version);
+        var tex = Loader is not null ? await Loader(giftId, false) : await Photos.Get(giftId, false, version);
         if (!IsInstanceValid(this) || _giftId != giftId || _version != version) return;
         if (tex is null)
         {
@@ -138,7 +146,7 @@ public partial class GiftFrame : Control
             {
                 await ToSignal(GetTree().CreateTimer(0.7), SceneTreeTimer.SignalName.Timeout);
                 if (!IsInstanceValid(this) || _giftId != giftId || _version != version) return;
-                tex = await Photos.Get(giftId, false, version);
+                tex = Loader is not null ? await Loader(giftId, false) : await Photos.Get(giftId, false, version);
             }
             if (!IsInstanceValid(this) || _giftId != giftId || _version != version) return;
         }
@@ -148,7 +156,7 @@ public partial class GiftFrame : Control
     public void SetWrapped(string prop, string note = "")
     {
         _mode = Mode.Wrapped;
-        _giftId = null; _version = -1;
+        _giftId = null; _version = -1; _crop.Visible = false;
         _photo.Visible = false; _photo.Texture = null;
         _prop.Texture = Kit.Prop(prop);
         _prop.Visible = true;
@@ -165,7 +173,7 @@ public partial class GiftFrame : Control
     public void SetAwaiting(string note)
     {
         _mode = Mode.Awaiting;
-        _giftId = null; _version = -1;
+        _giftId = null; _version = -1; _crop.Visible = false;
         _photo.Visible = false; _photo.Texture = null;
         _prop.Visible = false;
         _camera.Visible = true;
@@ -179,7 +187,7 @@ public partial class GiftFrame : Control
     public void SetEmpty(string note)
     {
         _mode = Mode.Empty;
-        _giftId = null; _version = -1;
+        _giftId = null; _version = -1; _crop.Visible = false;
         _photo.Visible = false; _photo.Texture = null;
         _prop.Visible = false;
         _camera.Visible = false;
@@ -251,6 +259,9 @@ public partial class GiftFrame : Control
         _lock.Position = new Vector2(w - bs * 0.8f, -bs * 0.22f);
         _lock.Size = new Vector2(bs, bs);
         _lock.PivotOffset = _lock.Size / 2;
+        float cb = bs * 0.66f;
+        _crop.Position = new Vector2(pr.End.X - cb - 4, pr.End.Y - 26 - cb); // above the steal pips
+        _crop.Size = new Vector2(cb, cb);
         _pips.Position = new Vector2(pr.Position.X, pr.End.Y - 26);
         _pips.Size = new Vector2(pr.Size.X, 26);
         QueueRedraw();

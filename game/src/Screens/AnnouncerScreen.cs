@@ -47,6 +47,8 @@ public partial class AnnouncerScreen : PeScreen
         if (ScreenRouter.Instance is { } r) { r.PhaseScreenChanged -= OnPhase; r.HostMenuChanged -= OnHostMenu; }
     }
 
+    private readonly HashSet<string> _photoProblems = new();
+
     private void OnShot(bool prtsc) => Show(T("toast.copied"), NotifyKind.Success);
 
     public override void OnGameEvent(string name, JsonElement data)
@@ -59,13 +61,21 @@ public partial class AnnouncerScreen : PeScreen
         switch (name)
         {
             case "playerJoined":
-                if (P() is { } j) Show(T(Flag("late") ? "toast.joinedLate" : "toast.joined", ("name", j.Name)), NotifyKind.Success, j);
+                // bots coming and going in the lobby only make room for phones (or follow the total): the roster shows it
+                if (P() is { } j && !(j.IsBot && s.Phase == Phase.Lobby)) Show(T(Flag("late") ? "toast.joinedLate" : "toast.joined", ("name", j.Name)), NotifyKind.Success, j);
                 break;
-            case "playerLeft": if (P() is { } l) Show(T("toast.left", ("name", l.Name)), NotifyKind.Warning, l); break;
+            case "playerLeft": if (P() is { } l && !(l.IsBot && s.Phase == Phase.Lobby)) Show(T("toast.left", ("name", l.Name)), NotifyKind.Warning, l); break;
             case "playerKicked": if (P() is { } k) Show(T("toast.kicked", ("name", k.Name)), NotifyKind.Warning, k); break;
             case "playerReturned": if (P() is { } r) Show(T("toast.returned", ("name", r.Name)), NotifyKind.Success, r); break;
             case "timeLimitAbort": Show(T("toast.timeUp"), NotifyKind.Warning); AudioService.Sfx("vo_time_over"); break;
             case "restored": Show(T("toast.restored"), NotifyKind.Success); break;
+            case "photoProblem":
+            {
+                // auto-crop could not run (no model / failed): photos stay uncropped; say it once per problem
+                string pk = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("problem", out var pv) && pv.ValueKind == JsonValueKind.String ? pv.GetString() ?? "" : "";
+                if (pk.Length > 0 && _photoProblems.Add(pk)) Show(I18n.Has(pk) ? T(pk) : T("photo.crop.failed"), NotifyKind.Warning);
+                break;
+            }
             case "networkError":
             {
                 string err = data.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() ?? "" : "";
@@ -170,9 +180,10 @@ public partial class AnnouncerScreen : PeScreen
         _demo.AddChild(ribbon);
         // join hint, bottom left
         var hint = new PanelBox().Fill(Pal.Snow, Pal.Cream).Radius(26).Border(5).Ring(0).Shadow(12, 7, 0.4f).Sticker(3);
-        hint.SetPad(14, 6, 26, 8);
+        hint.SetPad(14, 6, 26, 14);
         _demoHint = Kit.Text(T("demo.join", ("ssid", s.Settings.HotspotName), ("password", s.Settings.HotspotPassword)), 30, Pal.Ink, true);
-        hint.AddChild(Kit.H(12, new Bubble("phone", Pal.Grape, 52), Kit.V(-6, Kit.Text(T("demo.joinTitle"), 26, Pal.Grape.Darker(0.2f), true), _demoHint)));
+        hint.AddChild(Kit.H(12, new Bubble("phone", Pal.Grape, 52), Kit.V(-6, Kit.Text(T("demo.joinTitle"), 26, Pal.Grape.Darker(0.2f), true), _demoHint,
+            Kit.Text(T("demo.joinNote"), 22, Pal.InkSoft, true))));
         hint.Anchor(0, 1, 0, 1, 24, -124, 24, -24);
         hint.GrowVertical = GrowDirection.Begin;
         _demo.AddChild(hint);

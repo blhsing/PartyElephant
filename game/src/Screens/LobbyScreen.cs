@@ -21,7 +21,7 @@ public partial class LobbyScreen : PeScreen
     private TextureRect _logo = null!;
     private PanelBox _join = null!, _rosterPanel = null!;
     private Label _joinTitle = null!, _rosterTitle = null!, _wifiCap = null!, _passCap = null!, _codeCap = null!, _wifi = null!, _pass = null!, _code = null!,
-        _addrCap = null!, _addr = null!, _netText = null!, _emptyText = null!, _hint = null!, _setupText = null!;
+        _addrCap = null!, _addr = null!, _netText = null!, _emptyText = null!, _hint = null!, _setupText = null!, _demoHint = null!;
     private PanelBox _netChip = null!;
     private Icon _netIcon = null!;
     private RosterGrid _grid = null!;
@@ -88,7 +88,7 @@ public partial class LobbyScreen : PeScreen
         AddChild(_rosterPanel);
         var holder = new Control { MouseFilter = MouseFilterEnum.Ignore };
         _rosterPanel.AddChild(holder);
-        _grid = new RosterGrid { MaxCardWidth = 250, LiveAvatars = !Args.Has("still-avatars") }.Full();
+        _grid = new RosterGrid { MaxCardWidth = 250, LiveAvatars = !Args.Has("still-avatars") }.Anchor(0, 0, 1, 1, 0, 0, 0, -58);
         _grid.CardClicked += id => BotUi.PickSkill(this, id);
         holder.AddChild(_grid);
         _empty = new Control { MouseFilter = MouseFilterEnum.Ignore }.Full();
@@ -98,14 +98,23 @@ public partial class LobbyScreen : PeScreen
             Texture = Kit.Mascot, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
             MouseFilter = MouseFilterEnum.Ignore,
         };
-        _mascot.Anchor(0.5f, 0.42f, 0.5f, 0.42f, -190, -190, 190, 190);
+        _mascot.Anchor(0.5f, 0.37f, 0.5f, 0.37f, -190, -190, 190, 190);
         _empty.AddChild(_mascot);
         _emptyText = Kit.Text("", 44, Pal.Snow, true, 10, Pal.Ink, HorizontalAlignment.Center);
-        _emptyText.Anchor(0, 0.42f, 1, 0.42f, 0, 200, 0, 270);
+        _emptyText.Anchor(0, 0.37f, 1, 0.37f, 0, 200, 0, 270);
         _empty.AddChild(_emptyText);
         _hint = Kit.Text("", 30, new Color(1, 1, 1, 0.8f), false, 0, null, HorizontalAlignment.Center);
-        _hint.Anchor(0, 0.42f, 1, 0.42f, 0, 272, 0, 320);
+        _hint.Anchor(0, 0.37f, 1, 0.37f, 0, 272, 0, 320);
         _empty.AddChild(_hint);
+        // no phones yet: the Start button turns into "Start demo"; say so under the mascot
+        var demoChip = new PanelBox().Fill(Pal.Grape.Lighter(0.12f), Pal.Grape).Radius(28).Border(4).Ring(2, new Color(1, 1, 1, 0.4f)).Shadow(8, 5, 0.35f)
+            .Pat(Pattern.Stripes, new Color(1, 1, 1, 0.1f), 28);
+        demoChip.SetPad(16, 4, 24, 6);
+        _demoHint = Kit.Text("", 28, Pal.Snow, true, 6);
+        demoChip.AddChild(Kit.H(10, new Icon("bot", 34, Pal.Gold), _demoHint));
+        var demoRow = Kit.Center(demoChip);
+        demoRow.Anchor(0, 0.37f, 1, 0.37f, 0, 334, 0, 396);
+        _empty.AddChild(demoRow);
 
         // internet status chip on the roster panel's top edge
         _netChip = PanelBox.Chip(Pal.Pine, 20, 4);
@@ -137,9 +146,9 @@ public partial class LobbyScreen : PeScreen
         _devRow.AddChild(_botMinus);
         _devRow.AddChild(botChip);
         _devRow.AddChild(_botPlus);
-        _devRow.Alignment = BoxContainer.AlignmentMode.Begin;
-        _devRow.Anchor(0, 0, 0, 0, 972, 96, 1330, 146);
-        AddChild(_devRow);
+        _devRow.Alignment = BoxContainer.AlignmentMode.End;
+        _devRow.Anchor(0, 1, 1, 1, 0, -50, 0, 0); // bottom right inside the roster panel
+        holder.AddChild(_devRow);
         // set-up summary (rounds, minigames, white elephant)
         var summary = new PanelBox().Fill(new Color(Pal.Midnight, 0.86f)).Radius(26).Border(4).Ring(0).Shadow(8, 5, 0.3f);
         summary.SetPad(20, 6, 20, 8);
@@ -172,6 +181,8 @@ public partial class LobbyScreen : PeScreen
         _addrCap.Text = T("lobby.join.address");
         _emptyText.Text = T("lobby.waiting");
         _hint.Text = T("lobby.waitingHint");
+        _demoHint.Text = T("lobby.demoHint");
+        _botMinus.TooltipText = _botPlus.TooltipText = T("bots.totalHint");
 
         _settings.Text = T("menu.settings");
         _network.Text = T("menu.network");
@@ -193,17 +204,23 @@ public partial class LobbyScreen : PeScreen
         });
     }
 
-    private async System.Threading.Tasks.Task StartGame()
+    private System.Threading.Tasks.Task StartGame() => StartOrDemo();
+
+    /// <summary>
+    /// Start (also from the host menu). With no phones at all the game becomes a demo (every player a bot, PROTOCOL §3):
+    /// when bots are off, a table of eight is set first.
+    /// </summary>
+    public static async System.Threading.Tasks.Task StartOrDemo()
     {
-        var s = Session;
-        if (s is not null && !Active(s).Any())
+        var c = GameClient.Instance;
+        var s = c.Session;
+        if (s is not null && !s.Players.Any(p => !p.Left && !p.Hidden && !p.Kicked))
         {
-            // nobody here at all: a demo needs bots, so fill a table of eight first
-            await Client.ChangeSettings(x => x with { TotalPlayers = x.TotalPlayers ?? 8 });
-            await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
+            await c.ChangeSettings(x => x with { TotalPlayers = x.TotalPlayers ?? 8 });
+            for (int i = 0; i < 20 && c.Session?.Players.Any(p => !p.Left && p.IsBot) != true; i++) await System.Threading.Tasks.Task.Delay(100);
         }
-        var r = await Client.StartGame();
-        if (!r.Ok) { AudioService.Sfx("ui_error"); Notify.Show(T("lobby.cannotStart"), NotifyKind.Warning); }
+        var r = await c.StartGame();
+        if (!r.Ok) { AudioService.Sfx("ui_error"); Notify.Show(I18n.T("lobby.cannotStart"), NotifyKind.Warning); }
     }
 
     private static void FitCode(Label l, string text, int max, float width)
@@ -232,7 +249,7 @@ public partial class LobbyScreen : PeScreen
         _start.Text = T(demo ? "lobby.startDemo" : "lobby.start");
         _start.Kind = demo ? Candy.Steal : Candy.Primary;
         _start.SetDisabled(false);
-        _hint.Text = T("lobby.waitingHint");
+        _start.TooltipText = demo ? T("lobby.demoHint") : "";
         _botLabel.Text = st.TotalPlayers is { } total ? T("bots.total", ("n", total), ("bots", players.Count - humans)) : T("bots.off");
         _botMinus.SetDisabled(st.TotalPlayers is null);
         _botPlus.SetDisabled(st.TotalPlayers is >= 36);

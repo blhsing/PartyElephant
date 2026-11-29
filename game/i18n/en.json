@@ -11,16 +11,20 @@
   "lobby": {
     "join": { "title": "Join the game", "wifi": "Join this Wi-Fi", "password": "Wi-Fi password", "roomCode": "Room code", "address": "No page popped up? Open this in your phone's browser:" },
     "waiting": "Waiting for players…", "waitingHint": "Grab your phone and join the Wi-Fi on the left!",
-    "start": "Start game", "startDemo": "Start demo", "players": "Players {n} / {max}", "rounds": "Rounds: {n}", "whiteElephant": "Gift exchange",
+    "start": "Start game", "startDemo": "Start demo", "demoHint": "No phones yet? Press Start demo and watch the bots play!", "players": "Players {n} / {max}", "rounds": "Rounds: {n}", "whiteElephant": "Gift exchange",
     "cannotStart": "At least one player is needed to start"
   },
   "bots": {
-    "title": "Bots", "totalPlayers": "Total players", "skillLabel": "Bot skill", "total": "{n} total · {bots} bots", "off": "Bots: off",
+    "title": "Bots", "totalPlayers": "Total players", "skillLabel": "Bot skill", "total": "Total {n} · bots {bots}", "off": "Bots: off",
     "skillOf": "{name}'s skill", "followGlobal": "Follow the setting ({skill})", "skillHint": "Each bot can have its own skill.", "badge": "Bot ({skill})",
-    "skill": { "easy": "Easy", "normal": "Normal", "hard": "Hard", "expert": "Expert" }
+    "totalHint": "Bots fill the places up to this total; a joining player takes a bot's place", "skill": { "easy": "Easy", "normal": "Normal", "hard": "Hard", "expert": "Expert" }
   },
   "demo": {
-    "ribbon": "DEMO", "joinTitle": "Join now!", "join": "Wi-Fi \"{ssid}\"   password {password}", "stop": "Stop the demo"
+    "ribbon": "DEMO", "joinTitle": "Join now!", "join": "Wi-Fi \"{ssid}\"   password {password}", "stop": "Stop the demo", "joinNote": "Once someone joins, the lobby opens after this round"
+  },
+  "photo": { "crop": { "noModel": "Auto-crop model not found: gift photos stay as taken", "failed": "Auto-crop failed: gift photos stay as taken" } },
+  "crop": {
+    "noCrop": "This photo has no auto-crop", "showOriginal": "Show original", "useCrop": "Use auto-crop", "cropped": "Auto-cropped", "nowCropped": "Gift #{n} now uses the auto-crop", "nowOriginal": "Gift #{n} now shows the original"
   },
   "menu": {
     "title": "Host menu", "game": "Game", "settings": "Settings", "saves": "Save / load", "history": "History", "network": "Network",
@@ -168,5 +172,15 @@
       "portalPort": "Port 80 is used by another program: the join page will not pop up by itself", "probeEntriesLost": "System setup was lost — run One-time setup again",
       "tetheringUnavailable": "This computer cannot share its internet connection", "band5": "The game hotspot is on 5 GHz: phones without 5 GHz cannot join", "radarChannel": "This 5 GHz radar channel keeps the hotspot from starting — use a 2.4 GHz network", "dfsChannel": "This 5 GHz radar channel keeps the hotspot from starting — use a 2.4 GHz network", "wifiJoinFailed": "Could not join this Wi-Fi network", "wifiWrongPassword": "The Wi-Fi password is wrong", "wifiNotFound": "This Wi-Fi network was not found", "needsSignIn": "This Wi-Fi needs a sign-in on the laptop first", "channelChanged": "The network channel changed: the hotspot is restarting", "noWifi": "The laptop's Wi-Fi is turned off", "upstream5GHz": "The laptop is on a 5 GHz network, so the game hotspot is 5 GHz too: phones without 5 GHz cannot join. Use a 2.4 GHz network if you can.", "upstream6GHz": "The laptop is on a 6 GHz network, so the game hotspot is 6 GHz too: most phones cannot join. Use a 2.4 GHz network.", "hotspotRestarted": "The hotspot restarted; phones reconnect by themselves", "upstreamCaptive": "The upstream Wi-Fi needs a sign-in first", "upstreamLost": "The internet source dropped"
     }
+  },
+  "mgScenes": {
+    "_owner": "Block owned by the minigame-scenes module (game/src/Minigames): banner, toast and stamp texts drawn in the minigame scenes",
+    "sizzle": { "flip": "FLIP!", "oops": "Oops!", "done": "DONE!" },
+    "glide": {
+      "slideH": "Sliding!", "bobV": "Bobbing!", "diagonal": "Slanting!", "zigzag": "Zig-zag!", "pulse": "Pulsing gaps!", "orbit": "Round and round!",
+      "windmill": "Spinning walls!", "pendulum": "Pendulum!", "spiral": "Spiral!", "figure8": "Figure eights!", "swirl": "Swirl!", "bounce": "Bouncing!",
+      "pincers": "Pincers!", "split": "Split up!", "weave": "Wobbly giant!", "seek": "It follows you!"
+    },
+    "trapdoor": { "twoTraps": "Two trapdoors!", "oneSafe": "Only one safe quarter!" }
   }
 }
