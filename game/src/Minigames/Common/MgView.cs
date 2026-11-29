@@ -1,0 +1,171 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using PartyElephant.Core;
+
+namespace PartyElephant.Game.Minigames;
+
+/// <summary>
+/// Common base of the four minigame scenes: tick clock for interpolation, shared particle system, HUD layer for
+/// name tags, intro timer (short camera move under the practice/title card), end-of-game moment, camera shake and
+/// a frame-rate log line every few seconds (category "mg") used for the performance checks.
+/// </summary>
+public abstract partial class MgView : MinigameViewBase
+{
+    protected readonly MgClock Clock = new();
+    protected MgParticles Fx = null!;
+    /// <summary>Full-rect control on the minigame HUD for tags and 2D effects of this view.</summary>
+    protected Control Hud2D = null!;
+    /// <summary>Seconds since Begin.</summary>
+    protected double Age;
+    /// <summary>Length of the intro camera move (seconds).</summary>
+    protected float IntroSeconds = 2.4f;
+    /// <summary>0 → 1 over the intro (smoothstep).</summary>
+    protected float Intro => Mg.Smooth((float)(Age / IntroSeconds));
+    /// <summary>Set when the sim's <c>end</c> event arrived; seconds since then in <see cref="EndAge"/>.</summary>
+    protected bool Ended;
+    protected double EndAge;
+    protected int N => Participants.Count;
+
+    private float _shake;
+    private double _fpsT, _worst, _sum;
+    private int _fpsN;
+    private readonly RandomNumberGenerator _rng = new();
+
+    protected sealed override void OnBegin()
+    {
+        Hud2D = new Control { Name = "MgHud", MouseFilter = Control.MouseFilterEnum.Ignore };
+        Hud2D.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        Hud.AddChild(Hud2D);
+        Fx = new MgParticles(ParticleCapacity);
+        Log.Info("mg", $"{Info.Id}: building scene for {N} players (practice={Practice})");
+        double t0 = Log.Now;
+        Build();
+        Log.Info("mg", $"{Info.Id}: scene built in {(Log.Now - t0) * 1000:0} ms");
+    }
+
+    protected virtual int ParticleCapacity => 1024;
+
+    /// <summary>Build the scene (Participants are known). Add <see cref="Fx"/> to the 3D world you render.</summary>
+    protected abstract void Build();
+    /// <summary>Per display frame: interpolate and draw.</summary>
+    protected abstract void Draw(double dt);
+
+    public override void _Process(double delta)
+    {
+        if (Hud2D is null) return;
+        Age += delta;
+        if (Ended) EndAge += delta;
+        _shake = Mathf.Max(0, _shake - (float)delta * 5f);
+        try { Draw(delta); }
+        catch (Exception e)
+        {
+            if (_fpsN % 120 == 0) Log.Error("mg", $"{Info.Id}: draw failed", e);
+        }
+        EndShotStep();
+        _sum += delta; _fpsN++;
+        if (delta > _worst) _worst = delta;
+        _fpsT += delta;
+        if (_fpsT >= 4)
+        {
+            Log.Info("mg", $"{Info.Id} perf: n={N} fps={Engine.GetFramesPerSecond():0} avg={_sum / _fpsN * 1000:0.0}ms worst={_worst * 1000:0.0}ms " +
+                $"draws={Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0} prims={Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):0} fx={Fx.Alive}");
+            _fpsT = 0; _sum = 0; _fpsN = 0; _worst = 0;
+        }
+    }
+
+    // Test hook: --mg-end-shot=DIR saves "<id>_end_<n>.png" 2 s after the end event WITHOUT the phase/overlay screens
+    // (they are hidden for three frames), so the winner moment can be inspected by itself.
+    private int _endShot;
+    private readonly List<CanvasLayer> _hidden = new();
+
+    private void EndShotStep()
+    {
+        if (!Ended || _endShot < 0) return;
+        string? dir = Args.Value("mg-end-shot");
+        if (dir is null) { _endShot = -1; return; }
+        if (_endShot == 0 && EndAge < 2.0) return;
+        _endShot++;
+        if (_endShot == 1)
+        {
+            foreach (var n in ScreenRouter.Instance.GetChildren())
+                if (n is CanvasLayer { Visible: true, Layer: >= 10 } cl) { cl.Visible = false; _hidden.Add(cl); }
+        }
+        else if (_endShot == 4) Screenshot.Instance.SaveTo(System.IO.Path.Combine(dir, $"{Info.Id}_end_{N}.png"));
+        else if (_endShot == 5)
+        {
+            foreach (var cl in _hidden) if (IsInstanceValid(cl)) cl.Visible = true;
+            _hidden.Clear();
+            _endShot = -1;
+        }
+    }
+
+    /// <summary>Marks the game as over (call when the <c>end</c> event arrives); returns true the first time.</summary>
+    protected bool MarkEnded()
+    {
+        if (Ended) return false;
+        Ended = true;
+        EndAge = 0;
+        return true;
+    }
+
+    /// <summary>Small camera shake (DESIGN §8: big hits only); amount 0..1.</summary>
+    protected void Shake(float amount) => _shake = Mathf.Max(_shake, Mathf.Clamp(amount, 0, 1));
+
+    /// <summary>Shake offset in camera-local units for a camera at <paramref name="distance"/> (≈ 6 px at 1080p).</summary>
+    protected Vector3 ShakeOffset(float distance, float fovDeg)
+    {
+        if (_shake <= 0.001f) return Vector3.Zero;
+        float unitPerPx = 2f * distance * Mathf.Tan(Mathf.DegToRad(fovDeg) / 2) / 1080f;
+        float a = _shake * _shake * 7f * unitPerPx;
+        return new Vector3(_rng.RandfRange(-a, a), _rng.RandfRange(-a, a), 0);
+    }
+
+    protected MgNameTag AddTag(int slot, int playerId, bool pips = false, int miniAbove = 99)
+    {
+        float size = N <= 8 ? 26 : N <= 16 ? 24 : 22;
+        var tag = MgNameTag.Create(slot, NameOf(playerId), size, N > 12, N > miniAbove);
+        if (pips) tag.SetPips(3);
+        Hud2D.AddChild(tag);
+        return tag;
+    }
+
+    protected sealed override void OnSession(SessionView session)
+    {
+        // The server stops sending frames in the tick the simulation finishes, so the frame that carries the "end" event
+        // (and the last elimination) never arrives: the round-results phase is the reliable signal, with the placements.
+        if (!Practice && !Ended && session.Phase == Phase.RoundResults)
+        {
+            var ids = new HashSet<int>();
+            if (session.LastResults is { } r) foreach (var p in r.Placements) if (p.Place == 1) ids.Add(p.PlayerId);
+            Log.Info("mg", $"{Info.Id}: round over, first place: {string.Join(",", ids)}");
+            try { GameOver(ids.Count > 0 ? ids : null); } catch (Exception e) { Log.Error("mg", $"{Info.Id}: game over failed", e); }
+        }
+    }
+
+    /// <summary>The game is over. <paramref name="winnerIds"/> = players on place 1 when known (from the round results),
+    /// null when only the sim's <c>end</c> event was seen (then take whoever is still in the last frame). Call
+    /// <see cref="MarkEnded"/> first and return when it is false.</summary>
+    protected abstract void GameOver(HashSet<int>? winnerIds);
+
+    protected sealed override void OnEnd()
+    {
+        try { Finish(); } catch (Exception e) { Log.Error("mg", $"{Info.Id}: end failed", e); }
+    }
+
+    protected virtual void Finish() { }
+
+    /// <summary>Snow drifting through a box around <paramref name="center"/> (emits a few flakes per frame).</summary>
+    protected void Snowfall(double dt, Vector3 center, Vector3 half, float perSecond, float size = 0.12f, float fall = 1.2f)
+    {
+        _snowAcc += perSecond * (float)dt;
+        while (_snowAcc >= 1)
+        {
+            _snowAcc -= 1;
+            var p = center + new Vector3(Fx.Rand(-half.X, half.X), half.Y, Fx.Rand(-half.Z, half.Z));
+            Fx.Emit(MgParticles.Shape.Dot, p, new Vector3(Fx.Rand(-0.3f, 0.3f), -fall * Fx.Rand(0.7f, 1.3f), Fx.Rand(-0.2f, 0.2f)),
+                Colors.White, 2 * half.Y / fall, size * Fx.Rand(0.6f, 1.2f), size * 0.8f, 0, 0, 0, 0.85f);
+        }
+    }
+    private float _snowAcc;
+}

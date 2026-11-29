@@ -1,0 +1,528 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using Godot;
+using PartyElephant.Core.Minigames;
+
+namespace PartyElephant.Game.Minigames;
+
+/// <summary>
+/// Bumper Bash 碰碰大亂鬥: a frozen pond rink on a toy lake. Every player rolls inside a translucent capsule ball
+/// in the slot colour + pattern; the ice sheet shrinks (the band that breaks off next cracks and pulses, shards
+/// drop into the water), dashes leave star trails, hard hits spark, knocked-off balls splash.
+/// Sim → Godot: (x, y, z) → (x, y, −z) so that stick-up is away from the camera and stick-right is screen-right.
+/// </summary>
+[MinigameView("bumper")]
+public partial class BumperView : MgView
+{
+    private const float BallR = BumperBash.BallRadius;
+    private const float WaterY = -0.75f;
+    private const float ShardStep = 0.6f;
+
+    private sealed class Ball
+    {
+        public int Id, Slot, State = -1;
+        public Node3D Root = null!;
+        public MeshInstance3D Shell = null!;
+        public MgChibi Chibi = null!;
+        public MgNameTag Tag = null!;
+        public Vector3 Pos, Vel;
+        public float Glow, Dash, Fade = 1;
+        public bool Splashed, Seen, Lost;
+        public float Yaw;
+    }
+
+    private struct Shard
+    {
+        public Vector3 Pos, Vel, Axis;
+        public float Angle, Spin, Scale;
+        public bool Alive;
+    }
+
+    private readonly Dictionary<int, Ball> _balls = new();
+    private readonly List<Ball> _order = new();
+    private BumperFrame? _prev, _cur;
+    private Camera3D _cam = null!;
+    private ShaderMaterial _iceMat = null!, _waterMat = null!;
+    private MeshInstance3D _wall = null!;
+    private MultiMeshInstance3D _shadows = null!, _rings = null!, _posts = null!, _shardsMm = null!;
+    private readonly Shard[] _shards = new Shard[220];
+    private float _r0, _radius, _camR, _rate, _lastStepR = -1;
+    private bool _warned;
+    private Vector3 _camFocus;
+    private double _confettiT;
+    private readonly List<Ball> _winners = new();
+
+    protected override int ParticleCapacity => 1500;
+
+    protected override void Build()
+    {
+        _r0 = BumperBash.StartRadius(N);
+        _radius = _camR = _r0;
+        Mg.Music("bumper");
+
+        AddChild(Mg.SkyDome(400, Mg.Mat("mg_sky", ("horizon", -0.05f))));
+
+        // water
+        _waterMat = Mg.Mat("bumper_water", ("hole_radius", _r0));
+        AddChild(new MeshInstance3D
+        {
+            Name = "Water",
+            Mesh = new PlaneMesh { Size = new Vector2(600, 600) },
+            MaterialOverride = _waterMat,
+            Position = new Vector3(0, WaterY, 0),
+        });
+
+        // ice sheet + its side wall
+        _iceMat = Mg.Mat("bumper_ice", ("radius", _r0), ("radius_next", _r0), ("radius0", _r0));
+        var disc = new MgMesh().Cyl(_r0 + 0.05f, _r0 + 0.05f, 0.02f, new Vector3(0, -0.01f, 0), Colors.White, 96).Build();
+        AddChild(new MeshInstance3D { Name = "Ice", Mesh = disc, MaterialOverride = _iceMat });
+        var wallMesh = new MgMesh().Lathe([new Vector2(0.86f, WaterY - 0.3f), new Vector2(0.97f, WaterY + 0.1f), new Vector2(1f, -0.12f), new Vector2(1f, 0f)],
+            Vector3.Zero, Mg.IceLight, 72, [new Color("4F9BE0"), new Color("6FB8F2"), Mg.IceLight, Mg.Frost]);
+        _wall = wallMesh.Instance(Mg.Toon(), "IceWall");
+        AddChild(_wall);
+
+        BuildShore();
+
+        // edge posts (candy bumpers riding the rim)
+        var post = new MgMesh();
+        for (int k = 0; k < 4; k++) post.Cyl(0.13f, 0.13f, 0.14f, new Vector3(0, 0.07f + k * 0.14f, 0), k % 2 == 0 ? Mg.Red : Mg.Snow, 10);
+        post.Sphere(0.17f, new Vector3(0, 0.66f, 0), Mg.Gold, null, 10);
+        _posts = Mg.Multi(post.Build(), 48, Mg.Toon(null, 0.02f), "Posts");
+        AddChild(_posts);
+
+        // shards
+        var shard = new MgMesh();
+        shard.Add(new PrismMesh { Size = new Vector3(0.7f, 0.5f, 0.3f), LeftToRight = 0.3f }, new Transform3D(Basis.Identity, Vector3.Zero), Mg.Frost);
+        _shardsMm = Mg.Multi(shard.Build(), _shards.Length, Mg.Toon(new Color("BFE6FF")), "Shards");
+        AddChild(_shardsMm);
+
+        // blob shadows + slot rings
+        _shadows = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(new Color(Mg.Ink, 0.38f), soft: 0.6f), "Shadows");
+        _rings = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(null, soft: 0.08f, ring: 0.72f), "Rings");
+        AddChild(_shadows);
+        AddChild(_rings);
+
+        var shellMesh = new SphereMesh { Radius = BallR, Height = BallR * 2, RadialSegments = N > 20 ? 20 : 28, Rings = N > 20 ? 10 : 14 };
+        var shellMat = Mg.Mat("bumper_ball");
+        for (int i = 0; i < N; i++)
+        {
+            var p = Participants[i];
+            var b = new Ball { Id = p.Id, Slot = i };
+            b.Root = new Node3D { Name = "Ball" + i };
+            AddChild(b.Root);
+            b.Chibi = MgChibi.Create(p.AvatarId, i, N > 16 ? 1.6f : 1.3f);
+            b.Chibi.Scale = Vector3.One * 0.98f;
+            b.Chibi.Position = new Vector3(0, -BallR + 0.07f, 0);
+            b.Root.AddChild(b.Chibi);
+            b.Chibi.Base("idle");
+            b.Chibi.Play("idle");
+            b.Chibi.Desync(Mg.Hash(i * 7 + 1));
+            b.Shell = new MeshInstance3D { Mesh = shellMesh, MaterialOverride = shellMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            b.Shell.SetInstanceShaderParameter("color", Mg.SlotColor(i));
+            b.Shell.SetInstanceShaderParameter("color2", Mg.SlotColor2(i));
+            b.Shell.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(i));
+            b.Root.AddChild(b.Shell);
+            b.Tag = AddTag(i, p.Id);
+            b.Tag.Visible = false;
+            // start spread on a circle until the first frame arrives
+            float a = Mathf.Tau * i / Math.Max(1, N);
+            b.Pos = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * _r0 * 0.6f + new Vector3(0, BallR, 0);
+            b.Root.Position = b.Pos;
+            _balls[p.Id] = b;
+            _order.Add(b);
+            _rings.Multimesh.SetInstanceColor(i, Mg.Lin(Mg.SlotColor(i)));
+        }
+
+        AddChild(Fx);
+        _cam = new Camera3D { Name = "Camera", Fov = 35, Near = 0.5f, Far = 900, Current = true };
+        AddChild(_cam);
+        UpdateCamera(0.016, true);
+    }
+
+    private void BuildShore()
+    {
+        float rs = _r0 + 2.4f;
+        var snow = new MgMesh();
+        snow.Lathe([new Vector2(rs, WaterY - 0.5f), new Vector2(rs + 0.5f, 0.1f), new Vector2(rs + 2.2f, 0.5f), new Vector2(rs + 7f, 0.8f), new Vector2(rs + 16f, 0.4f), new Vector2(rs + 30f, -1.2f)],
+            Vector3.Zero, Mg.Frost, 64, [new Color("A9D2F2"), new Color("D6E9FB"), Mg.Frost, new Color("DCEBFA"), new Color("CFE3F8"), new Color("BBD6F1")], flip: true);
+        AddChild(snow.Instance(Mg.Toon(), "Shore"));
+
+        var deco = new MgMesh();
+        var bulbs = new List<(Vector3 pos, Color col)>();
+        int trees = 18 + N / 2;
+        for (int k = 0; k < trees; k++)
+        {
+            float a = Mathf.Tau * (k + Mg.Hash(k * 3) * 0.6f) / trees;
+            float rr = rs + 3.2f + Mg.Hash(k * 5 + 2) * 6f;
+            float h = 2.6f + Mg.Hash(k * 11 + 1) * 2.4f;
+            var pos = new Vector3(Mathf.Cos(a) * rr, 0.6f, Mathf.Sin(a) * rr);
+            deco.Pine(pos, h, h * 0.36f, k % 3 == 0 ? Mg.DeepPine : Mg.Pine);
+            for (int j = 0; j < 4; j++)
+            {
+                float ba = Mg.Hash(k * 31 + j) * Mathf.Tau, by = 0.25f + 0.18f * j;
+                float br = h * 0.36f * (1 - by) * 0.85f;
+                bulbs.Add((pos + new Vector3(Mathf.Cos(ba) * br, h * by + 0.2f, Mathf.Sin(ba) * br), Mg.Party[(k + j) % 7]));
+            }
+        }
+        int canes = 12 + N / 3;
+        for (int k = 0; k < canes; k++)
+        {
+            float a = Mathf.Tau * (k + 0.5f) / canes;
+            var pos = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (rs + 1.1f) + new Vector3(0, 0.25f, 0);
+            deco.CandyCane(pos, 1.5f, 0.11f, Mathf.RadToDeg(-a) + 90);
+            // string lights between canes
+            for (int j = 1; j < 6; j++)
+            {
+                float aj = a + Mathf.Tau / canes * j / 6f;
+                float sag = Mathf.Sin(j / 6f * Mathf.Pi) * 0.35f;
+                bulbs.Add((new Vector3(Mathf.Cos(aj), 0, Mathf.Sin(aj)) * (rs + 1.1f) + new Vector3(0, 1.75f - sag, 0), Mg.Party[(k * 5 + j) % 7]));
+            }
+        }
+        for (int k = 0; k < 10; k++)
+        {
+            float a = Mathf.Tau * (k + 0.3f) / 10 + 0.2f;
+            float rr = rs + 2.0f + Mg.Hash(k * 17) * 1.5f;
+            float s = 0.6f + Mg.Hash(k * 13 + 4) * 0.5f;
+            deco.Gift(new Vector3(Mathf.Cos(a) * rr, 0.48f, Mathf.Sin(a) * rr), new Vector3(s, s * 0.8f, s), Mg.Party[k % 6], k % 2 == 0 ? Mg.Gold : Mg.Snow, k * 37);
+        }
+        for (int k = 0; k < 3; k++)
+        {
+            float a = Mathf.Tau * k / 3 + 0.9f;
+            var p = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (rs + 2.6f) + new Vector3(0, 0.5f, 0);
+            deco.Sphere(0.55f, p + new Vector3(0, 0.45f, 0), Mg.Snow).Sphere(0.4f, p + new Vector3(0, 1.15f, 0), Mg.Snow).Sphere(0.3f, p + new Vector3(0, 1.7f, 0), Mg.Snow);
+            var toC = -new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+            deco.Cyl(0.0f, 0.07f, 0.3f, p + new Vector3(0, 1.7f, 0) + toC * 0.38f, Mg.Tangerine, 8, new Vector3(90, Mathf.RadToDeg(Mathf.Atan2(toC.X, toC.Z)), 0));
+            deco.Cyl(0.2f, 0.22f, 0.3f, p + new Vector3(0, 2.1f, 0), Mg.Red, 10).Cyl(0.32f, 0.32f, 0.05f, p + new Vector3(0, 1.96f, 0), Mg.Berry, 10);
+        }
+        AddChild(deco.Instance(Mg.Toon(null, 0.03f), "Deco"));
+
+        var bulbMm = Mg.Multi(new SphereMesh { Radius = 0.11f, Height = 0.22f, RadialSegments = 8, Rings = 4 }, bulbs.Count, Mg.Mat("mg_toon", ("twinkle", 1f), ("shade_value", 1f)), "Bulbs");
+        for (int k = 0; k < bulbs.Count; k++)
+        {
+            bulbMm.Multimesh.SetInstanceTransform(k, new Transform3D(Basis.Identity, bulbs[k].pos));
+            bulbMm.Multimesh.SetInstanceColor(k, Mg.Lin(bulbs[k].col));
+        }
+        AddChild(bulbMm);
+    }
+
+    protected override void OnFrame(JsonElement frame)
+    {
+        var f = Frame<BumperFrame>(frame);
+        if (f is null || f.B is null) return;
+        if (Clock.OnFrame(f.T)) { _prev = _cur ?? f; _cur = f; }
+        foreach (var e in Events.Take(f.Ev)) OnEvent(e, f);
+    }
+
+    private void OnEvent(FrameEvent e, BumperFrame f)
+    {
+        _balls.TryGetValue(e.P, out var b);
+        switch (e.K)
+        {
+            case "hit":
+                if (b is null) break;
+                float speed = b.Vel.Length();
+                Fx.Hit(b.Pos + new Vector3(0, 0.1f, 0), 1.2f, N > 20 ? 3 : 5);
+                b.Glow = 1;
+                b.Chibi.React(MgMood.Dizzy, 0.55f);
+                Mg.Sfx(speed > 7 ? "bump_big" : "bump", 0, 1f + Fx.Rand(-0.08f, 0.08f), 0.06);
+                if (speed > 8.5f) Shake(0.7f);
+                break;
+            case "dash":
+                if (b is null) break;
+                b.Glow = Mathf.Max(b.Glow, 0.7f);
+                Fx.Emit(MgParticles.Shape.Ring, b.Pos, Vector3.Zero, Mg.SlotColor(b.Slot), 0.3f, 0.8f, 2.6f, alpha: 0.8f);
+                Mg.Sfx("dash_whoosh", -3, 1f + Fx.Rand(-0.1f, 0.1f), 0.08);
+                break;
+            case "fell":
+                if (b is null) break;
+                Mg.Sfx("elimination_fall", -2, 1f, 0.12);
+                b.Chibi.React(MgMood.Shock, 0.8f, body: false);
+                if (!Practice) b.Tag.SetDimmed(true);
+                break;
+            case "spawn":
+                if (b is null) break;
+                b.Splashed = false;
+                b.Tag.SetDimmed(false);
+                b.Seen = false;
+                break;
+            case "end":
+                GameOver(null);
+                break;
+        }
+    }
+
+    protected override void GameOver(HashSet<int>? winnerIds)
+    {
+        if (!MarkEnded()) return;
+        _winners.Clear();
+        foreach (var b in _order)
+        {
+            bool alive = b.State is 0 or 1;
+            if (!alive) continue;
+            if (winnerIds is null || winnerIds.Contains(b.Id)) { _winners.Add(b); b.Chibi.SetMood(MgMood.Victory); b.Tag.Punch(); }
+            else
+            {
+                // knocked off in the very last tick: that frame never arrived, so finish it here
+                b.Lost = true;
+                Fx.Hit(b.Pos, 1.3f, 4);
+                Fx.Puff(b.Pos, 1.6f, 9);
+                b.Tag.SetDimmed(true);
+                b.Root.Visible = false;
+                _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+                _rings.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+            }
+        }
+        Mg.Sfx("whistle_end");
+        if (_winners.Count > 0) Mg.Sfx("cheer_big", -2);
+    }
+
+    protected override void Draw(double dt)
+    {
+        float fdt = (float)dt;
+        if (_cur is not null && _prev is not null)
+        {
+            float alpha = Clock.Alpha(_prev.T, _cur.T);
+            float r = Mathf.Lerp(_prev.R, _cur.R, Mathf.Min(alpha, 1));
+            float span = Math.Max(1, _cur.T - _prev.T) / 60f;
+            float rate = Mathf.Max(0, (_prev.R - _cur.R) / span);
+            _rate += (rate - _rate) * Mg.Damp(2, dt);
+            UpdateRadius(r, fdt);
+
+            var prevById = _prevIndex(_prev);
+            for (int i = 0; i < _cur.B.Length; i++)
+            {
+                var c = _cur.B[i];
+                if (!_balls.TryGetValue(c.Id, out var b)) continue;
+                var p = prevById.TryGetValue(c.Id, out int pi) ? _prev.B[pi] : c;
+                DrawBall(b, p, c, alpha, dt);
+            }
+        }
+        UpdateShards(fdt);
+        UpdateCamera(dt, false);
+        foreach (var b in _order)
+        {
+            if (b.State == 3 || b.State < 0 || b.Lost) { b.Tag.Visible = false; continue; }
+            b.Tag.Follow(_cam, b.Pos + new Vector3(0, BallR + 0.45f, 0), 4);
+        }
+        Snowfall(dt, new Vector3(0, 6, 0), new Vector3(_r0 + 6, 5, _r0 + 6), 26, 0.14f, 1.6f);
+        if (Ended && _winners.Count > 0)
+        {
+            _confettiT -= dt;
+            if (_confettiT <= 0 && EndAge < 5)
+            {
+                _confettiT = 0.55;
+                foreach (var w in _winners) Fx.Confetti(w.Pos + new Vector3(Fx.Rand(-1, 1), 0.2f, Fx.Rand(-1, 1)), _winners.Count > 6 ? 14 : 40, 7f);
+                Mg.Sfx("confetti", -4, 1, 0.4);
+            }
+        }
+    }
+
+    private readonly Dictionary<int, int> _idx = new();
+    private BumperFrame? _idxFor;
+    private Dictionary<int, int> _prevIndex(BumperFrame f)
+    {
+        if (ReferenceEquals(_idxFor, f)) return _idx;
+        _idx.Clear();
+        for (int i = 0; i < f.B.Length; i++) _idx[f.B[i].Id] = i;
+        _idxFor = f;
+        return _idx;
+    }
+
+    private void DrawBall(Ball b, BumperBall p, BumperBall c, float alpha, double dt)
+    {
+        if (b.Lost) return;
+        float fdt = (float)dt;
+        int prevState = b.State;
+        b.State = c.S;
+        if (c.S == 3)
+        {
+            if (b.Root.Visible) b.Root.Visible = false;
+            _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+            _rings.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+            return;
+        }
+        var pp = new Vector3(p.X, p.Y + BallR, -p.Z);
+        var cp = new Vector3(c.X, c.Y + BallR, -c.Z);
+        bool jump = (cp - pp).LengthSquared() > 9f || !b.Seen || p.S == 3;
+        Vector3 pos = jump ? cp : pp.Lerp(cp, alpha);
+        Vector3 vel = new(c.Vx, 0, -c.Vz);
+        if (!b.Seen || (prevState == 3 && c.S < 2))
+        {
+            b.Seen = true;
+            b.Root.Visible = true;
+            b.Fade = 0;
+            Fx.Puff(pos, 1.2f, 8);
+        }
+        b.Pos = pos;
+        b.Vel = vel;
+        b.Root.Position = pos;
+        b.Fade = Mathf.Min(1, b.Fade + fdt * 4);
+        b.Root.Scale = Vector3.One * (0.6f + 0.4f * Mg.EaseOutBack(b.Fade));
+
+        // roll the shell, turn the runner
+        float speed = vel.Length();
+        if (speed > 0.05f && c.S < 2)
+        {
+            var axis = Vector3.Up.Cross(vel).Normalized();
+            b.Shell.Basis = new Basis(axis, speed * fdt / BallR) * b.Shell.Basis;
+            if (speed > 0.6f) b.Yaw = Mathf.LerpAngle(b.Yaw, Mathf.Atan2(vel.X, vel.Z), Mg.Damp(12, dt));
+        }
+        else if (c.S == 2) b.Shell.Basis = new Basis(Vector3.Right, fdt * 5) * b.Shell.Basis;
+        b.Shell.Basis = b.Shell.Basis.Orthonormalized();
+        b.Chibi.Rotation = new Vector3(0, b.Yaw, 0);
+        if (c.S == 2) b.Chibi.Base("fall");
+        else if (speed > 0.7f) b.Chibi.Base("run", Mathf.Clamp(speed / 3.2f, 0.6f, 2.4f));
+        else b.Chibi.Base("idle");
+        if (!Ended)
+            b.Chibi.SetMood(c.S == 2 ? MgMood.Shock : c.S == 1 ? MgMood.Effort
+                : new Vector2(pos.X, pos.Z).Length() > _radius - 1.2f ? MgMood.Nervous : MgMood.Neutral, body: false);
+
+        // dash trail
+        b.Dash = c.D;
+        if (c.S == 1 && speed > 1)
+        {
+            var back = -vel / speed;
+            Fx.Emit(MgParticles.Shape.Sparkle, pos + back * 0.5f + Fx.RandDir() * 0.3f, back * 1.5f, Mg.SlotColor(b.Slot).Lightened(0.3f), 0.35f, 0.5f, 0.05f);
+            if (Fx.Rand(0, 1) < 0.35f) Fx.Emit(MgParticles.Shape.Star, pos + back * 0.4f, back * 2 + Vector3.Up * 1.5f, Mg.Gold, 0.5f, 0.3f, 0.05f, 4f, 0, 6);
+            b.Glow = Mathf.Max(b.Glow, 0.45f);
+        }
+        if (b.Glow > 0)
+        {
+            b.Glow = Mathf.Max(0, b.Glow - fdt * 3);
+            b.Shell.SetInstanceShaderParameter("glow", b.Glow);
+        }
+
+        // splash
+        if (c.S == 2 && !b.Splashed && pos.Y < WaterY + 0.2f)
+        {
+            b.Splashed = true;
+            var wp = new Vector3(pos.X, WaterY + 0.1f, pos.Z);
+            Fx.Puff(wp, 1.8f, 10, new Color("CFEFFF"));
+            Fx.Emit(MgParticles.Shape.Ring, wp, Vector3.Zero, Colors.White, 0.5f, 0.8f, 3.6f, alpha: 0.9f);
+            for (int k = 0; k < 6; k++) Fx.Emit(MgParticles.Shape.Dot, wp, new Vector3(Fx.Rand(-2, 2), Fx.Rand(3, 6), Fx.Rand(-2, 2)), new Color("DFF4FF"), 0.7f, 0.22f, 0.1f, 12f);
+            Mg.Sfx("player_out", -4, 1, 0.1);
+        }
+
+        // ground markers
+        bool grounded = c.S < 2 && pos.Y < BallR + 0.4f;
+        if (grounded)
+        {
+            var g = new Vector3(pos.X, 0.03f, pos.Z);
+            _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Xf(g, 1.5f));
+            float pulse = c.D >= 1 ? 1.75f + 0.06f * Mathf.Sin((float)Age * 6 + b.Slot) : 1.3f + 0.35f * c.D;
+            _rings.Multimesh.SetInstanceTransform(b.Slot, Mg.Xf(g + new Vector3(0, 0.01f, 0), pulse));
+        }
+        else
+        {
+            _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+            _rings.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+        }
+    }
+
+    private void UpdateRadius(float r, float dt)
+    {
+        _radius = r;
+        float next = Mathf.Max(0.2f, r - Mathf.Clamp(_rate * 4f, 0.4f, 1.4f));   // the ring that breaks off next
+        _iceMat.SetShaderParameter("radius", r);
+        _iceMat.SetShaderParameter("radius_next", _rate > 0.01f ? next : r + 1);
+        _waterMat.SetShaderParameter("hole_radius", r);
+        _wall.Scale = new Vector3(r, 1, r);
+
+        // rim posts
+        int show = Mathf.Clamp((int)(Mathf.Tau * r / 1.9f), 5, 48);
+        var mm = _posts.Multimesh;
+        for (int k = 0; k < 48; k++)
+        {
+            if (k >= show) { mm.SetInstanceTransform(k, Mg.Hidden); continue; }
+            float a = Mathf.Tau * k / show;
+            float wob = _rate > 0.01f ? 0.06f * Mathf.Sin((float)Age * 14 + k * 1.7f) : 0;
+            var basis = new Basis(new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a)), wob);
+            mm.SetInstanceTransform(k, new Transform3D(basis, new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (r - 0.02f)));
+        }
+
+        if (_rate > 0.01f && !_warned) { _warned = true; Mg.Sfx("platform_warning"); }
+        if (_lastStepR < 0) _lastStepR = r;
+        if (_lastStepR - r >= ShardStep)
+        {
+            SpawnShards(_lastStepR);
+            _lastStepR = r;
+            Mg.Sfx("platform_crumble", -5, 1f + Fx.Rand(-0.1f, 0.1f), 0.5);
+        }
+        else if (r > _lastStepR) _lastStepR = r;
+    }
+
+    private void SpawnShards(float r)
+    {
+        int n = Mathf.Clamp((int)(Mathf.Tau * r / 1.3f), 6, 44);
+        float off = Fx.Rand(0, Mathf.Tau);
+        int k = 0;
+        for (int i = 0; i < _shards.Length && k < n; i++)
+        {
+            if (_shards[i].Alive) continue;
+            float a = off + Mathf.Tau * k / n + Fx.Rand(-0.08f, 0.08f);
+            var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+            _shards[i] = new Shard
+            {
+                Alive = true,
+                Pos = dir * (r - 0.15f) + new Vector3(0, -0.1f, 0),
+                Vel = dir * Fx.Rand(0.6f, 1.6f) + new Vector3(0, Fx.Rand(1.2f, 3f), 0),
+                Axis = Fx.RandDir(),
+                Spin = Fx.Rand(-5, 5),
+                Scale = Fx.Rand(0.7f, 1.4f),
+            };
+            k++;
+        }
+    }
+
+    private void UpdateShards(float dt)
+    {
+        var mm = _shardsMm.Multimesh;
+        for (int i = 0; i < _shards.Length; i++)
+        {
+            ref var s = ref _shards[i];
+            if (!s.Alive) continue;
+            s.Vel.Y -= 11f * dt;
+            s.Pos += s.Vel * dt;
+            s.Angle += s.Spin * dt;
+            if (s.Pos.Y < WaterY - 0.3f)
+            {
+                s.Alive = false;
+                mm.SetInstanceTransform(i, Mg.Hidden);
+                if (Fx.Rand(0, 1) < 0.6f) Fx.Puff(new Vector3(s.Pos.X, WaterY + 0.1f, s.Pos.Z), 0.8f, 2, new Color("CFEFFF"));
+                continue;
+            }
+            mm.SetInstanceTransform(i, new Transform3D(new Basis(s.Axis, s.Angle).Scaled(Vector3.One * s.Scale), s.Pos));
+        }
+    }
+
+    private void UpdateCamera(double dt, bool snap)
+    {
+        float targetR = Mathf.Max(_radius, 2.6f) + 0.9f;
+        _camR = snap ? targetR : Mathf.Lerp(_camR, targetR, Mg.Damp(1.6f, dt));
+        float k = Intro;
+        float pitch = Mathf.DegToRad(Mathf.Lerp(24, 60, k));
+        float yaw = Mathf.DegToRad(Mathf.Lerp(-70, 0, k));
+        float dist = (2.95f * _camR + 2.5f) * Mathf.Lerp(0.72f, 1f, k);
+        Vector3 focus = new(0, 0, _camR * 0.04f);
+        if (Ended && _winners.Count > 0)
+        {
+            Vector3 c = Vector3.Zero;
+            foreach (var w in _winners) c += w.Pos;
+            c /= _winners.Count;
+            float spread = 2.5f;
+            foreach (var w in _winners) spread = Mathf.Max(spread, (w.Pos - c).Length() + 2f);
+            float e = Mg.Smooth((float)EndAge / 1.6f);
+            focus = focus.Lerp(c, e);
+            dist = Mathf.Lerp(dist, 3.0f * spread + 4f, e);
+            pitch = Mathf.Lerp(pitch, Mathf.DegToRad(42), e);
+            yaw += e * 0.25f * Mathf.Sin((float)EndAge * 0.5f);
+        }
+        _camFocus = snap ? focus : _camFocus.Lerp(focus, Mg.Damp(4, dt));
+        var dir = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), Mathf.Cos(yaw) * Mathf.Cos(pitch));
+        _cam.Position = _camFocus + dir * dist;
+        _cam.LookAt(_camFocus, Vector3.Up);
+        _cam.Position += _cam.Basis * ShakeOffset(dist, _cam.Fov);
+    }
+
+}
