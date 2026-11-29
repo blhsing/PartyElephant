@@ -128,9 +128,10 @@ function onMessage(m) {
       else if (m.reason === 'invalid' && m.detail === 'name') S.nameError = 'invalid';
       break;
     case 'fb': {
+      if (env.dev && globalThis.__peFreezeFb && !m.test) break; // dev screenshots: hold an injected cue
       const { haptic: hname, strength } = m;
-      if (m.state !== undefined || m.progress !== undefined || m.lives !== undefined || m.hint !== undefined || !hname) {
-        S.fb = { state: m.state, progress: m.progress, lives: m.lives, hint: m.hint };
+      if (m.state !== undefined || m.progress !== undefined || m.lives !== undefined || m.hint !== undefined || m.level !== undefined || m.detail !== undefined || !hname) {
+        S.fb = { state: m.state, progress: m.progress, lives: m.lives, hint: m.hint, level: m.level, detail: m.detail };
         if (cur && cur.onFb) cur.onFb(S.fb);
       }
       if (hname) onHaptic(hname, strength);

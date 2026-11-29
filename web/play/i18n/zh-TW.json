@@ -177,6 +177,7 @@
 
   "ctl.stickHint": "在這裡拖曳來移動",
   "ctl.dash": "衝刺",
+  "ctl.dashFull": "滿了",
   "ctl.recenter": "重新校正",
   "ctl.tiltHint": "傾斜手機來控制方向",
   "ctl.tiltTouchHint": "在圓盤上拖曳來控制方向",
@@ -243,7 +244,7 @@
   "mg.trapdoor.hint": "注意危險區，隨時準備跑！",
   "mg.trapdoor.hintCount": "倒數中！快離開紅色區域！",
   "mg.bumper.rules": "坐在碰碰球裡把別人撞出平台！平台會越縮越小，掉下去就出局，留到最後的人獲勝。",
-  "mg.bumper.controls": "左邊搖桿控制方向，右邊按鈕衝刺撞人。衝刺後要等光環轉滿才能再用。",
+  "mg.bumper.controls": "左邊搖桿控制方向。按住右邊的按鈕蓄力（按越久撞越大力，最多約一秒；蓄力時會滾得比較慢），放開就衝出去。衝刺後要等光環轉滿才能再用。",
   "mg.bumper.hint": "把對手撞下去，別掉出平台！",
 
   "results.yours": "你的成績",

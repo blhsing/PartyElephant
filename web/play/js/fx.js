@@ -73,14 +73,65 @@ export function play(name, vol = 1) {
     }
   } catch { /* audio is a nicety */ }
 }
+// ---------------------------------------------------------------- looping sounds (Sizzle Cube's sizzle on the phone)
+// One voice per name: buffer source looping between the manifest's `loop` [start, end] (the files hold two identical
+// periods, so the window is seamless whatever encoder delay the decoder keeps) → low-pass ("brightness") → gain →
+// the SFX bus (so the SFX volume / mute apply). `loopSound(name, vol, bright)` with vol 0 fades out and stops.
+// The wanted state is remembered: the loop starts once audio is unlocked and pauses while the page is hidden.
+const loopWant = new Map();   // name → { vol, bright }
+const loopVoice = new Map();  // name → { src, filter, gain }
+const brightHz = (b) => 900 * Math.pow(16000 / 900, clamp(b, 0, 1));
+export function loopSound(name, vol, bright = 1) {
+  if (vol > 0.001) loopWant.set(name, { vol, bright }); else loopWant.delete(name);
+  syncLoop(name);
+}
+export function stopLoops() { loopWant.clear(); [...loopVoice.keys()].forEach(syncLoop); }
+/** Loads a (lazy) sound ahead of time, e.g. when a minigame screen opens. */
+export function preloadSound(name) { if (ctx && !buffers.has(name)) loadSound(name); }
+function syncLoop(name) {
+  const want = loopWant.get(name);
+  if (want) ensureCtx(); // suspended until the first tap on iOS; unlockAudio() re-syncs the loops on resume
+  const live = want && !document.hidden && ctx && ctx.state === 'running';
+  let v = loopVoice.get(name);
+  if (!live) {
+    if (v) {
+      loopVoice.delete(name);
+      const t0 = ctx.currentTime;
+      try { v.gain.gain.cancelScheduledValues(t0); v.gain.gain.setTargetAtTime(0, t0, 0.04); v.src.stop(t0 + 0.25); } catch { }
+    }
+    return;
+  }
+  const b = buffers.get(name);
+  if (b === undefined) { loadSound(name).then(() => syncLoop(name)); return; }
+  if (b === 'missing') return;
+  const t0 = ctx.currentTime;
+  if (!v) {
+    try {
+      const src = ctx.createBufferSource(); src.buffer = b; src.loop = true;
+      const lp = (((manifest || {}).sounds || {})[name] || {}).loop;
+      if (lp && lp[1] <= b.duration) { src.loopStart = lp[0]; src.loopEnd = lp[1]; }
+      const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.Q.value = 0.5; filter.frequency.value = brightHz(want.bright);
+      const gain = ctx.createGain(); gain.gain.value = 0;
+      src.connect(filter); filter.connect(gain); gain.connect(sfxGain);
+      src.start(t0, src.loopStart || 0);
+      v = { src, filter, gain };
+      loopVoice.set(name, v);
+    } catch { return; }
+  }
+  v.gain.gain.setTargetAtTime(want.vol, t0, 0.06);
+  v.filter.frequency.setTargetAtTime(brightHz(want.bright), t0, 0.08);
+}
+document.addEventListener('visibilitychange', () => { new Set([...loopWant.keys(), ...loopVoice.keys()]).forEach(syncLoop); });
+export const loopState = () => Object.fromEntries([...loopVoice.keys()].map((n) => [n, +loopVoice.get(n).gain.gain.value.toFixed(3)])); // tests
+
 /** Call from any user gesture: unlocks audio on iOS/Android and preloads the sounds. */
 export function unlockAudio() {
   if (!ensureCtx()) return;
-  if (ctx.state !== 'running') ctx.resume().catch(() => { });
+  if (ctx.state !== 'running') ctx.resume().then(() => loopWant.forEach((_, n) => syncLoop(n))).catch(() => { });
   if (!unlockAudio.done) {
     unlockAudio.done = true;
     loadManifest().then((m) => {
-      Object.keys(m.sounds || {}).forEach((n) => loadSound(n));
+      Object.entries(m.sounds || {}).forEach(([n, e]) => { if (!e.lazy) loadSound(n); });
       const tracks = m.music ? Object.values(m.music) : [];
       if (tracks.length && tracks[0].files && tracks[0].files[0]) { // optional phone music loop, if the audio module ships one
         musicEl = new Audio(new URL(tracks[0].files[0], audioBase).href);

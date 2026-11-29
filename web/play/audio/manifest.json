@@ -64,6 +64,24 @@
         "go.mp3"
       ],
       "desc": "round starts"
+    },
+    "sizzle_loop": {
+      "files": [
+        "sizzle_loop.m4a",
+        "sizzle_loop.mp3"
+      ],
+      "desc": "Sizzle Cube: your cube frying on the pan (loop; from the TV's sizzle_loop.wav, two 4 s periods, -20 LUFS)",
+      "loop": [0.5, 4.5],
+      "lazy": true
+    },
+    "sizzle_burn": {
+      "files": [
+        "sizzle_burn.m4a",
+        "sizzle_burn.mp3"
+      ],
+      "desc": "Sizzle Cube: a face is burning, harsher sizzle with crackles (loop; two 4 s periods, -19 LUFS)",
+      "loop": [0.5, 4.5],
+      "lazy": true
     }
   }
 }

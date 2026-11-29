@@ -81,39 +81,92 @@ function hearts(n, max = 3) {
 }
 
 // ---------------------------------------------------------------- stick / stick + dash
+// Bumper Bash charge-up dash (PLAN §4): hold to charge (ring fills locally from the press time, no network delay;
+// full after DASH_FULL_MS), release to launch; `b` stays 1 in every input packet while the button is held, also when
+// the finger slides off it (pointer capture). After release the ring shows the cooldown from `fb.progress`.
+// `fb` state `charging` carries the server's charge in `progress`; the local clock is re-synced to it when they drift.
+const DASH_FULL_MS = 1000;
 function stickController(withDash) {
   const pad = h('div.pad.stickpad', h('span.pad-hint', t('ctl.stickHint')));
   const stick = makeStick(pad);
-  let dashHeld = false, dashEl = null, ringEl = null, lastReady = true;
+  let dashHeld = false, dashEl = null, ringEl = null, chargeEl = null, fullEl = null, lastReady = true, ready = true;
+  let pressAt = 0, chargeAt = 0, dashPid = null, wasFull = false, raf = 0;
   const el = h('div.ctl.' + (withDash ? 'ctl-dash' : 'ctl-stick'), pad);
+  // PROTOCOL bumper: charge = (held s / 1.0)², full at 1 s; charging starts only once the dash is ready
+  const charge = () => (dashHeld && chargeAt ? clamp(((performance.now() - chargeAt) / DASH_FULL_MS) ** 2, 0, 1) : 0);
+  function paintCharge() {
+    raf = 0;
+    if (!dashEl) return;
+    const c = charge();
+    chargeEl.style.setProperty('--c', c.toFixed(3));
+    dashEl.classList.toggle('charging', dashHeld);
+    const full = dashHeld && c >= 1;
+    if (full && !wasFull) { dashEl.classList.remove('full'); void dashEl.offsetWidth; dashEl.classList.add('full'); play('tap', 0.5); } // the server's `tick` haptic buzzes
+    if (!dashHeld) dashEl.classList.remove('full');
+    wasFull = full;
+    if (dashHeld) raf = requestAnimationFrame(paintCharge);
+  }
   if (withDash) {
     ringEl = h('i.cool');
+    chargeEl = h('i.charge');
+    fullEl = h('b.dash-full', t('ctl.dashFull'));
     const sw = env.isIOS ? h('input.hx', { type: 'checkbox', switch: true, 'aria-label': t('ctl.dash') }) : null;
-    dashEl = h(env.isIOS ? 'label.dash' : 'div.dash', { role: 'button' }, sw, ringEl, h('span.dash-face', icon('bolt'), h('b', t('ctl.dash'))));
-    const down = (e) => { dashHeld = true; dashEl.classList.add('down'); if (!env.isIOS) e.preventDefault(); };
-    const up = () => { dashHeld = false; dashEl.classList.remove('down'); };
+    dashEl = h(env.isIOS ? 'label.dash' : 'div.dash', { role: 'button' }, sw, ringEl, chargeEl, h('span.dash-face', icon('bolt'), h('b', t('ctl.dash'))), fullEl);
+    const down = (e) => {
+      if (dashPid !== null) return;
+      dashPid = e.pointerId;
+      try { dashEl.setPointerCapture(dashPid); } catch { } // keep holding when the thumb slides off the button
+      dashHeld = true; pressAt = performance.now(); chargeAt = ready ? pressAt : 0; wasFull = false;
+      dashEl.classList.add('down');
+      vibrate('tap', 0.5);
+      if (!raf) raf = requestAnimationFrame(paintCharge);
+      if (!env.isIOS) e.preventDefault(); // iOS: the label's switch gives its native tick
+    };
+    const up = (e) => {
+      if (e.pointerId !== dashPid) return;
+      dashPid = null; dashHeld = false; chargeAt = 0;
+      dashEl.classList.remove('down');
+      paintCharge();
+    };
     dashEl.addEventListener('pointerdown', down);
     dashEl.addEventListener('pointerup', up);
     dashEl.addEventListener('pointercancel', up);
-    dashEl.addEventListener('pointerleave', up);
+    dashEl.addEventListener('lostpointercapture', up);
     el.append(h('div.dash-col', dashEl));
   }
   return {
     el,
     sample() {
       const s = stick.read();
-      return { sx: s.x, sy: s.y, b: (dashHeld || keys.has(' ')) ? 1 : 0, tx: 0, ty: 0, f: 0 };
+      // keyboard (desktop tests): Space holds the dash like the button
+      const key = keys.has(' ');
+      if (withDash && key !== (dashEl.dataset.key === '1')) {
+        dashEl.dataset.key = key ? '1' : '';
+        if (dashPid === null) { dashHeld = key; if (key) { pressAt = performance.now(); chargeAt = ready ? pressAt : 0; wasFull = false; if (!raf) raf = requestAnimationFrame(paintCharge); } else paintCharge(); }
+      }
+      return { sx: s.x, sy: s.y, b: dashHeld ? 1 : 0, tx: 0, ty: 0, f: 0 };
     },
     feedback(fb) {
       if (!withDash) return;
       const p = fb.progress == null ? 1 : clamp(fb.progress, 0, 1);
+      if (fb.state === 'charging') {
+        // reconcile the local charge with the server's (only when they drift apart, so the ring does not jitter)
+        if (dashHeld) {
+          const at = performance.now() - Math.sqrt(p) * DASH_FULL_MS;
+          if (!chargeAt || Math.abs(at - chargeAt) > 150) chargeAt = at;
+        }
+        return;
+      }
       ringEl.style.setProperty('--p', String(p));
-      const ready = fb.state === 'dashReady' || p >= 1;
+      ready = fb.state === 'dashReady' || p >= 1;
+      if (ready && dashHeld && !chargeAt) chargeAt = performance.now(); // held through the cooldown: charging starts now
       dashEl.classList.toggle('ready', ready);
       if (ready && !lastReady) vibrate('tick', 0.4);
       lastReady = ready;
     },
-    destroy() { stick.destroy(); },
+    /** Local charge 0..1 (tests). */
+    get charge() { return charge(); },
+    destroy() { stick.destroy(); if (raf) cancelAnimationFrame(raf); },
   };
 }
 
@@ -202,15 +255,40 @@ function tiltController(glide = false) {
 }
 
 // ---------------------------------------------------------------- pan + flick
+// Sizzle cube in CSS 3D (PLAN §4): a real cube standing on the pan, seen from the pan's raised angle and turned so the
+// up face and two side faces show. Faces = fb.detail [down, up, front, right, back, left], cook 0 raw … 1 seared …
+// 2 charred, drawn as three stacked layers whose opacities blend between the looks. The down face shows as a glowing
+// rim on the pan while it cooks. Hop on a weak flick, tumble on a flip (state air), fly off when lost.
+const CUBE_FACES = ['down', 'up', 'front', 'right', 'back', 'left'];
+function makeCube() {
+  const faces = CUBE_FACES.map((n) => h('i.cface.cface-' + n, h('b.cl.raw'), h('b.cl.sear'), h('b.cl.char')));
+  const motionEl = h('div.cube-motion', ...faces);
+  const glow = h('i.cube-glow');
+  const cube = h('div.cube3d', glow, motionEl);
+  const setFaces = (detail) => {
+    CUBE_FACES.forEach((n, i) => {
+      const c = clamp(Array.isArray(detail) && typeof detail[i] === 'number' ? detail[i] : 0, 0, 2);
+      const f = faces[i];
+      f.style.setProperty('--raw', '1'); // opaque base; seared and charred layers cover it
+      f.style.setProperty('--sear', Math.min(1, c).toFixed(2));
+      f.style.setProperty('--char', clamp(c - 1, 0, 1).toFixed(2));
+    });
+  };
+  const anim = (cls) => { motionEl.classList.remove('hop', 'tumble', 'flyoff'); void motionEl.offsetWidth; if (cls) motionEl.classList.add(cls); };
+  setFaces(null);
+  return { el: cube, setFaces, anim, setGlow: (k) => cube.style.setProperty('--glow', clamp(k, 0, 1).toFixed(2)) };
+}
+
 function panController() {
-  const cube = h('div.cube', h('i.face'), h('i.steam.s1'), h('i.steam.s2'), h('i.steam.s3'));
-  const pan = h('div.pan', h('i.pan-handle'), h('i.pan-body'), h('i.pan-inner'), cube);
+  const cube3 = makeCube();
+  const steam = h('div.steam-wrap', h('i.steam.s1'), h('i.steam.s2'), h('i.steam.s3'));
+  const pan = h('div.pan', h('i.pan-handle'), h('i.pan-body'), h('i.pan-inner'), cube3.el);
   const word = h('div.flipword', t('ctl.flip'));
   const pips = h('div.pips', Array.from({ length: 6 }, () => h('i')));
   const meter = h('div.power', h('i.zone'), h('i.needle'), h('span.power-l', t('ctl.powerWeak')), h('span.power-r', t('ctl.powerStrong')));
   const mode = h('div.pad-hint');
   const recenter = h('button.minibtn', { type: 'button', onclick: () => { calibrate(); vibrate('tap'); play('tap', 0.6); } }, t('ctl.recenter'));
-  const pad = h('div.pad.panpad', h('div.pan-stage', pan), word, mode);
+  const pad = h('div.pad.panpad', h('div.pan-stage', pan, steam), word, mode);
   const el = h('div.ctl.ctl-pan', h('div.ctl-top', pips, recenter), pad, meter);
   let usable = null, state = '', needleTimer = null;
 
@@ -224,7 +302,7 @@ function panController() {
     needleTimer = setTimeout(() => meter.classList.remove('show'), 1400);
   };
   const prevOnFlick = motion.onFlick;
-  motion.onFlick = (g) => { showPower(g); pan.classList.remove('flick'); void pan.offsetWidth; pan.classList.add('flick'); };
+  motion.onFlick = (g) => { showPower(g); pan.classList.remove('flick'); void pan.offsetWidth; pan.classList.add('flick'); if (g < 1.1) cube3.anim('hop'); };
 
   // Fallback: swipe up on the pan. Speed (px/ms) → impulse; a brisk swipe lands in the sweet spot (1.1–2.8 g).
   let sp = null;
@@ -261,8 +339,14 @@ function panController() {
       if (s !== state) {
         el.dataset.state = s;
         if (s === 'flipNow') { word.classList.remove('pop'); void word.offsetWidth; word.classList.add('pop'); }
+        if (s === 'air') cube3.anim('tumble');
+        else if (s === 'lost') cube3.anim('flyoff');
+        else if (state === 'lost') cube3.anim(null); // a new cube: drop the fly-off pose (the tumble just finishes)
         state = s;
       }
+      // the cube's faces and the glowing rim of the face on the pan (fb.detail / fb.level, PROTOCOL phone feedback)
+      if (fb.detail !== undefined) cube3.setFaces(fb.detail ?? (s === 'done' ? [1, 1, 1, 1, 1, 1] : null));
+      cube3.setGlow(s === 'cooking' || s === 'flipNow' ? (typeof fb.level === 'number' ? 0.5 + 0.5 * Math.min(1, fb.level) : 0.8) : 0);
       if (fb.progress != null) {
         const n = Math.round(fb.progress * 6 + 0.001);
         [...pips.children].forEach((p, i) => p.classList.toggle('on', i < Math.floor(fb.progress * 6 + 0.001)));

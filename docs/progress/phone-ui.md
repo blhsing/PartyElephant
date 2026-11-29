@@ -97,6 +97,34 @@ as the picker scrolls.
   0 for 3 s, a step bias decays to 0 in ~1.5 s, landscape (angle 90) maps device +x to screen up. **Not tested on a
   real phone: feel, gain, real sensor noise / bias, iOS sign conventions and the gyro blend are untested.**
 
+## Bumper Bash charge-up dash (PLAN §4)
+
+- `controllers.js` stick + dash: the dash button captures the pointer, so `b` stays 1 in every input packet while it
+  is held even when the thumb slides off (before, `pointerleave` released it). The charge ring fills locally from the
+  press time (full after 1 s, `DASH_FULL_MS`), a "FULL" badge pops and the phone ticks at max, the cooldown ring
+  (`fb.progress`) shows after release. Space on a keyboard holds the dash too. If `fb` gets a `charge` field
+  (0..1) it overrides the local estimate — PROTOCOL did not document the server's charge yet when this was written.
+- Tested headless (`C:\tmp\pe_names\dash\`): held 1.3 s with the touch moved off the button → b=1 in all 29 packets,
+  FULL at max, b=0 on release. iOS: the native switch tick fires when the switch toggles (at release), not on press.
+
+## Sizzle Cube: phone sound and 3D cube (PLAN §4)
+
+- Sound: `audio/sizzle_loop` and `audio/sizzle_burn` (.m4a + .mp3, mono, ~45 KB each; made from the TV's
+  `sizzle_loop.wav` with CapCut's ffmpeg, MP3 via `lameenc` because that ffmpeg has no working MP3 encoder; two 4 s
+  periods each, looped between 0.5 and 4.5 s so encoder delay never shows; −20 / −19 LUFS; `lazy` in the manifest =
+  not preloaded on the first tap). `fx.js` `loopSound(name, vol, bright)`: gapless Web Audio loop → low-pass
+  (brightness) → SFX bus (volume / mute apply), remembered while audio is locked or the page hidden. Mapping in
+  `screens-game.js` `sizzleSound(fb)` from `fb.level` (cooking → loud bright sizzle easing toward done; flipNow < 1.2
+  quiet sizzle; ≥ 1.2 crackle, harsher toward 2; else fade out; paused → silent; fallback without `level`).
+  Checked headless against the real server: the loop follows cooking → flipNow → crackle → air (stops) → cooking,
+  stops while hidden. Not checked: real iOS unlock order (code re-syncs the loops when the context resumes).
+- Cube: `controllers.js` `makeCube()` + CSS `.cube3d`/`.cface-*`: six CSS 3D faces standing on the pan (turned 40° so
+  the up face and front + right show), each face three stacked looks (raw marbled → seared with grill marks →
+  charred) from `fb.detail` [down, up, front, right, back, left]; glowing rim under the cube while a face cooks
+  (`fb.level`); hop on a weak flick, tumble (rotateX −180°) on `air`, fly-off on `lost`. Dev hook
+  `globalThis.__peFreezeFb` (dev builds only) holds an injected `fb` for screenshots. Screens:
+  `C:\tmp\pe_names\cube\` (en 390 px, zh-TW 360 px: raw, cooking, flipNow, air, lost).
+
 ## Not verified (needs real phones)
 
 - Everything sensor-related on hardware: iOS permission prompt, tilt sign / range in the hand, flick thresholds

@@ -177,6 +177,7 @@
 
   "ctl.stickHint": "Drag here to move",
   "ctl.dash": "DASH",
+  "ctl.dashFull": "FULL",
   "ctl.recenter": "Re-centre",
   "ctl.tiltHint": "Tilt your phone to steer",
   "ctl.tiltTouchHint": "Drag on the dial to steer",
@@ -243,7 +244,7 @@
   "mg.trapdoor.hint": "Watch the danger zone and be ready to run!",
   "mg.trapdoor.hintCount": "Counting down! Get off the red zone!",
   "mg.bumper.rules": "Roll your bumper ball and knock the others off the platform! It keeps shrinking, and falling off means out. Last one on wins.",
-  "mg.bumper.controls": "Steer with the stick on the left and tap the button on the right to dash. After a dash, wait for the ring to fill before the next one.",
+  "mg.bumper.controls": "Steer with the stick on the left. Hold the button on the right to charge a dash (the longer you hold, up to about a second, the harder it hits; you roll slower while charging), then let go to launch. After a dash, wait for the ring to fill again.",
   "mg.bumper.hint": "Knock them off, and stay on the platform!",
 
   "results.yours": "Your result",

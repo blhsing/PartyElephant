@@ -3,7 +3,7 @@
 import { h, t, has, env, prefs, savePrefs, getLang, setLang, clamp } from './base.js';
 import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
 import { S, send, changed, players, playerById, slotOf, ranking, isMe, setBusy, demoRunning } from './store.js';
-import { play, vibrate, applyVolumes, audioInfo, confetti, flash } from './fx.js';
+import { play, vibrate, applyVolumes, audioInfo, confetti, flash, loopSound, stopLoops, preloadSound } from './fx.js';
 import { motion, requestMotion, probeMotion, calibrate, sensorsUsable, moveUsable, moveCalibration } from './sensors.js';
 import { createController, needsMotion } from './controllers.js';
 import { openBrowserSheet, portalCard } from './screens-join.js';
@@ -320,12 +320,33 @@ function openRules(mg, onDone) {
   return s;
 }
 
+// ---------------------------------------------------------------- Sizzle Cube sound (PLAN §4: from the phone, not the TV)
+// fb.level = cook of the face on the pan (0 raw … 1 done … 2 burnt; null in the air / lost / done / out).
+// cooking → sizzle, loud and bright when raw, easing down toward done; flipNow below 1.2 → quiet sizzle (flip_cue has
+// played); from 1.2 → crackle, harsher toward 2; anything else → fade out. Without `level` (older server): cooking →
+// sizzle, flipNow → crackle. Silent while the game is paused.
+const lerp = (a, b, k) => a + (b - a) * clamp(k, 0, 1);
+function sizzleSound(fb) {
+  const st = fb.state || '';
+  const lv = typeof fb.level === 'number' ? fb.level : null;
+  let sz = 0, szB = 1, bn = 0, bnB = 1;
+  if (S.st && S.st.paused) { /* silent */ }
+  else if (st === 'cooking') { const k = lv == null ? 0.3 : lv; sz = lerp(1, 0.35, k); szB = lerp(1, 0.35, k); }
+  else if (st === 'flipNow') {
+    if (lv != null && lv < 1.2) { sz = 0.25; szB = 0.3; }
+    else { const k = lv == null ? 0.3 : (lv - 1.2) / 0.8; bn = lerp(0.6, 1, k); bnB = lerp(0.6, 1, k); }
+  }
+  loopSound('sizzle_loop', sz, szB);
+  loopSound('sizzle_burn', bn, bnB);
+}
+
 // ---------------------------------------------------------------- controller screen
 const HINT_STATES = { flipNow: 'gold', hit: 'red', out: 'grey', lost: 'red', won: 'gold', done: 'gold', countdown: 'orange' };
 export function playScreen() {
   const mg = S.st.minigame;
   const sc = scheme(mg);
   const ctl = createController(sc);
+  if (mg.id === 'sizzle') { preloadSound('sizzle_loop'); preloadSound('sizzle_burn'); }
   // Glide: switching to Move in practice offers its calibration straight away (once, or when it never worked)
   if (sc === 'tilt') ctl.onChoose = (m) => { if (m === 'move' && S.phase === 'practice' && (!prefs.moveCal || !moveUsable())) { if (rules) rules.close(); rules = openRules(mg); } };
   const hint = h('div.hintline');
@@ -359,6 +380,7 @@ export function playScreen() {
     el, ctl,
     onFb(fb) {
       ctl.feedback(fb);
+      if (mg.id === 'sizzle') sizzleSound(fb);
       const st = fb.state || '';
       if (st !== lastState) {
         el.dataset.state = st;
@@ -382,6 +404,7 @@ export function playScreen() {
       }
     },
     update() {
+      if (mg.id === 'sizzle') sizzleSound(S.fb || {});
       const phase = S.phase;
       if (phase !== lastPhase) {
         el.dataset.phase = phase;
@@ -417,7 +440,7 @@ export function playScreen() {
       const part = players().filter((p) => p.playing && !p.left);
       readyCount.textContent = t('play.readyCount', { n: part.filter((p) => p.ready).length, of: part.length });
     },
-    destroy() { destroyed = true; ctl.destroy(); clearTimeout(goTimer); if (rules) rules.close(); },
+    destroy() { destroyed = true; ctl.destroy(); clearTimeout(goTimer); if (rules) rules.close(); if (mg.id === 'sizzle') stopLoops(); },
   };
 }
 

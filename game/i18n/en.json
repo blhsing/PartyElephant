@@ -67,8 +67,8 @@
     },
     "bumper": {
       "name": "Bumper Bash", "goal": "Knock everyone off and be the last one standing!",
-      "rules": "Everyone rolls around in a bumper ball. Bump the others off the platform and stay on it yourself! The platform keeps shrinking; press Dash for a mighty shove.",
-      "controls": "Stick to move + button to dash"
+      "rules": "Everyone rolls around in a bumper ball. Bump the others off the platform and stay on it yourself! The platform keeps shrinking; hold Dash to charge a mighty shove and let go to launch — you roll slower while charging!",
+      "controls": "Stick to move + hold the button to charge a dash, release to launch"
     }
   },
   "practice": {
@@ -181,6 +181,7 @@
       "windmill": "Spinning walls!", "pendulum": "Pendulum!", "spiral": "Spiral!", "figure8": "Figure eights!", "swirl": "Swirl!", "bounce": "Bouncing!",
       "pincers": "Pincers!", "split": "Split up!", "weave": "Wobbly giant!", "seek": "It follows you!"
     },
-    "trapdoor": { "twoTraps": "Two trapdoors!", "oneSafe": "Only one safe quarter!", "wave": "Go {n}/{total}" }
+    "trapdoor": { "twoTraps": "Two trapdoors!", "oneSafe": "Only one safe quarter!", "wave": "Go {n}/{total}" },
+    "bumper": { "bonk": "BONK!", "bump": "Bump!" }
   }
 }

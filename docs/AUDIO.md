@@ -160,6 +160,8 @@ All audio is original or CC0. Nothing is taken from Nintendo or any other existi
 | `steal` | `steal.m4a`, `steal.mp3` | your gift was stolen / you may steal |
 | `error` | `error.m4a`, `error.mp3` | not allowed / name taken |
 | `go` | `go.m4a`, `go.mp3` | round starts |
+| `sizzle_loop` | `sizzle_loop.m4a`, `sizzle_loop.mp3` | Sizzle Cube: your cube frying (loop between 0.5 and 4.5 s; two 4 s periods of the TV's `sizzle_loop.wav`, mono, −20 LUFS); fades as the face cooks |
+| `sizzle_burn` | `sizzle_burn.m4a`, `sizzle_burn.mp3` | Sizzle Cube: a face burning (same loop window; brighter sizzle + crackles, −19 LUFS) |
 
 <!-- END GENERATED -->
 

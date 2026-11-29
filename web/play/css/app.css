@@ -372,33 +372,24 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .lives .ic.lost { transform: scale(.82); }
 /* pan */
 .panpad { display: grid; place-items: center; }
-.pan-stage { perspective: 620px; width: min(62vw, 36vh, 270px); aspect-ratio: 1; margin-top: 2%; }
+.pan-stage { position: relative; --s: calc(min(62vw, 36vh, 270px) * 0.36); perspective: 620px; width: min(62vw, 36vh, 270px); aspect-ratio: 1; margin-top: 2%; }
 .pan { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transform: rotateX(calc(38deg + var(--rx, 0deg))) rotateY(var(--ry, 0deg)); will-change: transform; }
 .pan.flick { animation: pan-flick 300ms ease-out; }
 @keyframes pan-flick { 30% { translate: 0 -26px; } }
 .pan-body { position: absolute; inset: 0; border-radius: 50%; background: #5B4A6B; border: var(--bw) solid var(--ink); box-shadow: 0 10px 0 var(--ink); }
 .pan-inner { position: absolute; inset: 9%; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #8A7A99, #6A5A7A); border: 2.5px solid rgba(58, 35, 72, .6); }
 .pan-handle { position: absolute; left: 50%; top: 96%; width: 17%; height: 52%; margin-left: -8.5%; background: var(--slot); border: var(--bw) solid var(--ink); border-radius: 8px 8px 16px 16px; box-shadow: 0 10px 0 var(--ink); }
-.cube { position: absolute; left: 31%; top: 29%; width: 38%; height: 38%; border-radius: 16%; background: #F5A0A8; border: var(--bw) solid var(--ink); box-shadow: 0 9px 0 #C9707B, 0 9px 0 3.5px var(--ink); transform: translateZ(10px); transition: background 300ms; }
-.cube .face { position: absolute; inset: 14%; border-radius: 12%; background: repeating-linear-gradient(45deg, transparent 0 7px, rgba(58, 35, 72, .16) 7px 10px); }
 .steam { position: absolute; bottom: 100%; left: 20%; width: 10px; height: 10px; border-radius: 50%; background: #fff; opacity: 0; }
 .steam.s2 { left: 48%; } .steam.s3 { left: 74%; }
 .flipword { position: absolute; left: 0; right: 0; top: 7%; text-align: center; font-size: clamp(54px, 19vw, 92px); font-weight: 700; color: var(--gold); -webkit-text-stroke: 10px var(--ink); paint-order: stroke fill; text-shadow: 0 6px 0 var(--ink); opacity: 0; transform: scale(.5) rotate(-6deg); pointer-events: none; letter-spacing: 2px; }
 .ctl-pan[data-state="cooking"] .steam { animation: steam 1s ease-out infinite; }
 .ctl-pan[data-state="cooking"] .steam.s2 { animation-delay: .3s; } .ctl-pan[data-state="cooking"] .steam.s3 { animation-delay: .6s; }
 @keyframes steam { 0% { opacity: .9; transform: translateY(0) scale(.6); } 100% { opacity: 0; transform: translateY(-42px) scale(1.5); } }
-.ctl-pan[data-state="cooking"] .cube { animation: sizzle 180ms linear infinite; }
 @keyframes sizzle { 50% { translate: 1.5px 0; } }
-.ctl-pan[data-state="flipNow"] .cube { background: #C9773F; animation: cube-ready 420ms var(--pop) infinite alternate; }
 @keyframes cube-ready { to { scale: 1.12; } }
 .ctl-pan[data-state="flipNow"] .flipword { opacity: 1; transform: scale(1) rotate(-6deg); animation: flipword 420ms var(--pop) infinite alternate; }
 @keyframes flipword { from { transform: scale(.92) rotate(-6deg); } to { transform: scale(1.08) rotate(-3deg); } }
 .ctl-pan[data-state="flipNow"] .panpad { background-color: #FFF1C2; border-color: var(--caramel); box-shadow: inset 0 0 0 6px var(--gold); }
-.ctl-pan[data-state="air"] .cube { animation: cube-air 480ms ease-out; }
-@keyframes cube-air { 0% { translate: 0 0; rotate: 0deg; } 50% { translate: 0 -120px; rotate: 180deg; scale: 1.15; } 100% { translate: 0 0; rotate: 360deg; } }
-.ctl-pan[data-state="lost"] .cube { animation: cube-lost 700ms ease-in forwards; }
-@keyframes cube-lost { to { translate: 150px -230px; rotate: 540deg; opacity: 0; } }
-.ctl-pan[data-state="done"] .cube { background: #C9773F; }
 .pips { display: flex; gap: 6px; }
 .pips i { width: 26px; height: 26px; border-radius: 8px; border: 2.5px solid var(--ink); background: #F5A0A8; transition: background 200ms, transform 240ms var(--pop); }
 .pips i.on { background: #C9773F; transform: rotate(8deg) scale(1.1); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .35); }
@@ -704,3 +695,44 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .gc-art .picto-pad i { width: 22px; height: 22px; margin: -11px; }
 /* Glide: on narrow phones the Tilt | Move | Stick toggle keeps only its icons while Re-centre is shown */
 @media (max-width: 400px) { .ctl-tilt:not(.movemode):not(.stickmode) .seg-b span { display: none; } }
+/* Bumper Bash charge-up dash: charge ring (local, from the press time), FULL pulse */
+.dash .charge { position: absolute; inset: 0; border-radius: 50%; border: var(--bw) solid var(--ink); opacity: 0; transition: opacity 80ms;
+  background: conic-gradient(#FF6F3C calc(var(--c, 0) * 360deg), #FFE3C2 0); pointer-events: none; }
+.dash.charging .charge { opacity: 1; }
+.dash.charging .dash-face { background: #FF8A1F; }
+.dash-full { position: absolute; left: 50%; top: -14px; transform: translateX(-50%) scale(0); padding: 2px 9px; border-radius: 10px; background: var(--gold); border: 2.5px solid var(--ink); color: var(--ink); font-size: 14px; letter-spacing: 1px; pointer-events: none; }
+.dash.full .dash-full { animation: dash-full 600ms var(--pop) forwards; }
+.dash.full .charge { animation: dash-glow 500ms ease-in-out infinite alternate; }
+@keyframes dash-full { 0% { transform: translateX(-50%) scale(0); } 60% { transform: translateX(-50%) scale(1.25); } 100% { transform: translateX(-50%) scale(1); } }
+@keyframes dash-glow { to { box-shadow: 0 0 0 6px rgba(255, 201, 60, .7); } }
+/* Sizzle Cube: a CSS 3D cube on the pan (faces = fb.detail; raw → seared → charred layers) */
+.cube3d { position: absolute; left: 50%; top: 50%; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); transform-style: preserve-3d; transform: translateZ(2px); }
+.cube-motion { position: absolute; inset: 0; transform-style: preserve-3d; transform: translateZ(calc(var(--s) / 2)) rotateZ(40deg); }
+.cface { position: absolute; inset: 0; border: 2.5px solid var(--ink); border-radius: 9%; overflow: hidden; backface-visibility: hidden; }
+.cface::after { content: ''; position: absolute; inset: 0; background: rgba(58, 35, 72, var(--shade, 0)); }
+.cface-up { transform: translateZ(calc(var(--s) / 2)); }
+.cface-down { transform: rotateY(180deg) translateZ(calc(var(--s) / 2)); --shade: .45; }
+.cface-front { transform: rotateX(-90deg) translateZ(calc(var(--s) / 2)); --shade: .1; }
+.cface-back { transform: rotateX(90deg) translateZ(calc(var(--s) / 2)); --shade: .35; }
+.cface-right { transform: rotateY(90deg) translateZ(calc(var(--s) / 2)); --shade: .24; }
+.cface-left { transform: rotateY(-90deg) translateZ(calc(var(--s) / 2)); --shade: .3; }
+.cl { position: absolute; inset: 0; }
+.cl.raw { opacity: var(--raw, 1); background: radial-gradient(ellipse 30% 14% at 30% 38%, rgba(255, 238, 240, .8), transparent 70%), radial-gradient(ellipse 26% 10% at 68% 70%, rgba(255, 238, 240, .7), transparent 70%),
+  repeating-linear-gradient(118deg, transparent 0 17%, rgba(255, 228, 232, .5) 17% 20%, transparent 20% 33%), radial-gradient(circle at 35% 30%, #F8B4BB, #E37F8C); }
+.cl.sear { opacity: var(--sear, 0); background: repeating-linear-gradient(45deg, transparent 0 15%, rgba(70, 30, 12, .8) 15% 21%, transparent 21% 30%), radial-gradient(circle at 35% 30%, #D09155, #985225); }
+.cl.char { opacity: var(--char, 0); background: radial-gradient(circle at 70% 25%, rgba(255, 120, 40, .25), transparent 30%), radial-gradient(circle at 25% 65%, #5A4038 0 6%, transparent 7%), radial-gradient(circle at 40% 35%, #4A3530, #1C1210); }
+.cube-glow { position: absolute; inset: -14%; border-radius: 22%; opacity: var(--glow, 0); transform: rotateZ(40deg); transition: opacity 200ms;
+  background: radial-gradient(closest-side, rgba(255, 190, 80, .95), rgba(255, 100, 40, .55) 75%, transparent); animation: cube-glow 220ms ease-in-out infinite alternate; }
+@keyframes cube-glow { to { filter: brightness(1.25); scale: 1.03; } }
+.ctl-pan[data-state="cooking"] .cube3d { animation: sizzle 180ms linear infinite; }
+.ctl-pan[data-state="flipNow"] .cube3d { animation: cube-ready 420ms var(--pop) infinite alternate; }
+.cube-motion.hop { animation: cube-hop 380ms ease-out; }
+.cube-motion.tumble { animation: cube-tumble 480ms ease-in-out; }
+.cube-motion.flyoff { animation: cube-flyoff 700ms ease-in forwards; }
+@keyframes cube-hop { 0%, 100% { transform: translateZ(calc(var(--s) / 2)) rotateZ(40deg); } 40% { transform: translateZ(calc(var(--s) * 1.15)) rotateZ(40deg); } }
+@keyframes cube-tumble { 0% { transform: translateZ(calc(var(--s) / 2)) rotateX(0deg) rotateZ(40deg); } 50% { transform: translateZ(calc(var(--s) * 2.1)) rotateX(-90deg) rotateZ(40deg); } 100% { transform: translateZ(calc(var(--s) / 2)) rotateX(-180deg) rotateZ(40deg); } }
+@keyframes cube-flyoff { to { transform: translate3d(60%, -180%, calc(var(--s) * 5)) rotateX(-540deg) rotateZ(220deg); opacity: 0; } }
+.steam-wrap { position: absolute; left: 50%; top: 26%; width: 34%; height: 10px; transform: translateX(-50%); pointer-events: none; }
+.ctl-pan[data-state="cooking"] .steam-wrap .steam, .ctl-pan[data-state="flipNow"] .steam-wrap .steam { animation: steam 1s ease-out infinite; }
+.ctl-pan[data-state="flipNow"] .steam-wrap .steam { background: #9C93A6; animation-duration: 1.3s; }
+.ctl-pan .steam-wrap .steam.s2 { animation-delay: .3s; } .ctl-pan .steam-wrap .steam.s3 { animation-delay: .6s; }
