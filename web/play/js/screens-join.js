@@ -1,0 +1,258 @@
+// Party Elephant phone page: join / edit identity, "That's me" reclaim, sign-in popup hand-off, status screens.
+import { h, t, env, prefs, savePrefs, nameKey, cleanName, getLang, PUBLIC_URL } from './base.js';
+import { btn, icon, avatarTile, avatars, avatarName, sheet, toast, toyTitle, garland, pao, tag, slotMarker } from './widgets.js';
+import { S, send, changed, players, slotOf } from './store.js';
+import { play } from './fx.js';
+
+// ---------------------------------------------------------------- sign-in popup → real browser
+export function browserUrl(withHint = true) {
+  const base = env.dev ? location.origin + location.pathname : PUBLIC_URL;
+  const q = new URLSearchParams();
+  if (S.room) q.set('room', S.room);
+  if (env.dev && env.qs.has('devws')) q.set('devws', '1');
+  if (withHint && S.registered && S.playerId != null) q.set('me', String(S.playerId));
+  // The private key rides in the fragment (never sent to a server): the browser then simply is this player.
+  return base + '?' + q.toString() + (withHint ? '#k=' + prefs.playerKey : '');
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* popup browsers often block it */ }
+  try {
+    const ta = h('textarea', { value: text, style: { position: 'fixed', opacity: '0' } });
+    document.body.append(ta); ta.select();
+    const ok = document.execCommand('copy'); ta.remove();
+    return ok;
+  } catch { return false; }
+}
+/** Explains how to move from the Wi-Fi sign-in popup to the phone's real browser, per OS. */
+export function openBrowserSheet() {
+  const url = browserUrl(false);
+  const shown = url.replace(/^https?:\/\//, '');
+  const os = env.isIOS ? 'ios' : env.isAndroid ? 'android' : 'other';
+  const steps = [1, 2, 3].map((n) => h('li', h('b.stepno', String(n)), h('span', t(`portal.${os}.step${n}`))));
+  const intent = env.isAndroid
+    ? 'intent://' + browserUrl().replace(/^https?:\/\//, '') + '#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end'
+    : null;
+  const s = sheet([
+    h('p.sheet-text', t('portal.why')),
+    h('ul.why', env.reasons.includes('motion') && h('li', icon('phone'), t('portal.why.motion')), env.reasons.includes('camera') && h('li', icon('camera'), t('portal.why.camera')),
+      env.reasons.includes('storage') && h('li', icon('lock'), t('portal.why.storage'))),
+    h('ol.steps', steps),
+    h('div.ticket.url', h('span.ticket-l', t('portal.address')), h('b.sel', shown), S.room && h('span.ticket-room', t('common.room'), ' ', h('b', S.room))),
+    intent && h('a.btn.green.block', { href: intent, onclick: () => setTimeout(handoff, 400) }, icon('share'), h('span.lbl-wrap', h('span.lbl', t('portal.openNow')))),
+    btn({ label: t('portal.copy'), icon: 'share', kind: 'cream', small: !!intent, onclick: async () => { toast((await copyText(browserUrl())) ? t('portal.copied') : t('portal.copyFailed')); } }),
+    btn({ label: t('portal.switching'), kind: intent ? 'cream' : 'green', small: !!intent, onclick: () => { s.close(); handoff(); } }),
+    h('p.fine', t('portal.keep')),
+  ], { title: t('portal.title'), tab: 'ice' });
+}
+function handoff() {
+  S.handoff = true;
+  if (S.conn) S.conn.close(); // the browser page can only claim this player once this popup has let go
+  changed();
+}
+export function portalCard() {
+  return h('div.card.notice', icon('info'), h('div', h('b', t('portal.cardTitle')), h('p', t('portal.cardText'))),
+    btn({ label: t('portal.cardBtn'), kind: 'ice', small: true, block: false, onclick: openBrowserSheet }));
+}
+
+// ---------------------------------------------------------------- "That's me"
+function claimCandidates() {
+  return players().filter((p) => !p.connected && !p.isBot && !p.kicked && p.id !== S.playerId);
+}
+function claimSheet(p, hinted) {
+  const s = sheet([
+    h('div.claim-who', avatarTile(p.avatarId, 96), h('b.name', p.name)),
+    h('p.sheet-text', t(hinted ? 'claim.textHint' : 'claim.text')),
+    h('div.row2',
+      btn({ label: t('claim.no'), kind: 'cream', onclick: () => { S.claimDismissed = true; s.close(); } }),
+      btn({ label: t('claim.yes'), kind: 'green', icon: 'check', onclick: () => { S.claiming = p.id; send({ t: 'claim', playerId: p.id }); s.close(); } })),
+  ], { title: t('claim.title'), tab: 'gold' });
+  return s;
+}
+
+// ---------------------------------------------------------------- join / edit
+export function joinScreen() {
+  const editing = S.registered;
+  let name = editing ? S.you.name : (S.you && S.you.name) || prefs.name || '';
+  let avatarId = editing ? S.you.avatarId : (S.you && S.you.avatarId) || prefs.avatarId || null;
+  let sex = 'all', style = 'all', sentName = null, joining = false, hintShown = false, lastSig = '';
+
+  const input = h('input.name-input', {
+    type: 'text', maxLength: 24, value: name, placeholder: t('join.namePh'), autocomplete: 'nickname', autocapitalize: 'words',
+    spellcheck: false, enterKeyHint: 'done', 'aria-label': t('join.name'),
+    oninput: () => { name = input.value; S.nameError = null; refreshName(); refreshBar(); },
+    onkeydown: (e) => { if (e.key === 'Enter') input.blur(); },
+    onblur: () => { if (editing) commitName(); },
+  });
+  const nameMsg = h('div.field-msg');
+  const grid = h('div.av-grid');
+  const chip = (group, value, label, cls = '') => h('button.chip' + (cls ? '.' + cls : ''), {
+    type: 'button', 'data-g': group, 'data-v': value,
+    onclick: () => { if (group === 'sex') sex = value; else style = value; play('tap', 0.5); refreshChips(); renderGrid(true); },
+  }, label);
+  const chips = h('div.chips',
+    h('div.chip-row', chip('sex', 'all', t('join.all')), chip('sex', 'f', t('join.female')), chip('sex', 'm', t('join.male'))),
+    h('div.chip-row', chip('style', 'all', t('join.all')), chip('style', 'cute', t('join.cute'), 'cute'), chip('style', 'cool', t('join.cool'), 'cool'), chip('style', 'evil', t('join.evil'), 'evil')));
+  const preview = h('div.bar-who');
+  const go = btn({ label: t(editing ? 'join.done' : 'join.go'), kind: 'green', icon: 'check', sound: 'ready', onclick: submit });
+  const claimBox = h('div.claim-box');
+  const el = h('div.screen.join',
+    h('div.scroll',
+      !editing && h('div.hero', garland(), pao('bob'), h('div.hero-title', toyTitle('派對大象'), h('span.hero-sub', 'PARTY ELEPHANT'))),
+      editing && h('h2.title', t('join.editTitle')),
+      claimBox,
+      h('section.giftbox.card', h('div.tab.red', t('join.name')), h('div.name-row', input), nameMsg),
+      h('section.giftbox.card.avcard', h('div.tab.green', t('join.avatar')), chips, grid),
+      h('div.bar-space')),
+    h('div.bottombar', preview, go));
+
+  function nameState() {
+    const c = cleanName(name);
+    if (!c) return 'idle';
+    if (S.nameError === 'taken' && nameKey(sentName) === nameKey(c)) return 'taken';
+    if (S.nameError === 'invalid' && sentName === c) return 'invalid';
+    const k = nameKey(c);
+    return ((S.st && S.st.players) || []).some((p) => p.id !== S.playerId && p.name && nameKey(p.name) === k) ? 'taken' : 'ok';
+  }
+  function refreshName() {
+    const st = nameState();
+    input.classList.toggle('bad', st === 'taken' || st === 'invalid');
+    input.classList.toggle('good', st === 'ok');
+    nameMsg.className = 'field-msg ' + st;
+    const k = nameKey(cleanName(name));
+    const ghost = st === 'taken' && !editing ? claimCandidates().find((p) => nameKey(p.name) === k) : null;
+    nameMsg.replaceChildren(...(st === 'taken' ? [icon('close'), h('span', t('join.nameTaken')), ghost && h('button.linkbtn', { type: 'button', onclick: () => claimSheet(ghost, false) }, t('claim.yes'))] : st === 'ok' ? [icon('check'), t('join.nameOk')]
+      : st === 'invalid' ? [t('join.nameInvalid')] : [t('join.nameHelp')]).filter(Boolean));
+  }
+  function refreshChips() {
+    chips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', (c.dataset.g === 'sex' ? sex : style) === c.dataset.v));
+  }
+  const ownerOf = (id) => ((S.st && S.st.players) || []).find((p) => p.avatarId === id && p.id !== S.playerId);
+  function renderGrid(force) {
+    const taken = new Set(S.taken || []);
+    const mine = S.you && S.you.avatarId;
+    const sig = [sex, style, avatarId, mine, getLang(), [...taken].join(','), ((S.st && S.st.players) || []).map((p) => p.avatarId + ':' + p.name).join('|')].join('#');
+    if (!force && sig === lastSig) return;
+    lastSig = sig;
+    const list = avatars().filter((a) => (sex === 'all' || a.sex === sex) && (style === 'all' || a.style === style));
+    grid.replaceChildren(...list.map((a) => {
+      const isTaken = taken.has(a.id) && a.id !== mine;
+      const owner = isTaken ? ownerOf(a.id) : null;
+      const cell = h('button.av-cell.' + a.style + (a.id === avatarId ? '.sel' : '') + (isTaken ? '.taken' : ''), {
+        type: 'button', 'aria-pressed': a.id === avatarId ? 'true' : 'false', 'aria-label': (getLang() === 'zh-TW' ? a.nameZh : a.nameEn),
+        onclick: () => {
+          if (isTaken) { play('error', 0.6); toast(t('join.avatarTakenBy', { name: owner ? owner.name : '?' })); return; }
+          avatarId = a.id; S.avatarError = false;
+          play('tap', 0.7);
+          if (editing && S.you.avatarId !== a.id) send({ t: 'setAvatar', avatarId: a.id });
+          renderGrid(true); refreshBar();
+        },
+      }, avatarTile(a.id, 0), h('span.av-name', isTaken ? (owner ? owner.name : t('join.taken')) : (getLang() === 'zh-TW' ? a.nameZh : a.nameEn)),
+        a.id === avatarId && h('i.av-check', icon('check')), isTaken && h('i.av-lock', icon('lock')));
+      return cell;
+    }));
+    if (!list.length) grid.append(h('p.none', t('join.noAvatars')));
+  }
+  function refreshBar() {
+    const ok = nameState() === 'ok' && !!avatarId && !(S.taken || []).includes(avatarId) || (editing && nameState() === 'ok' && !!avatarId);
+    go.setDisabled(!ok || joining);
+    preview.replaceChildren(avatarTile(avatarId, 52), h('div.bar-name', h('b.name', cleanName(name) || t('join.namePh')), h('span', avatarId ? avatarName(avatarId) : t('join.pickAvatar'))));
+  }
+  function commitName() {
+    const c = cleanName(name);
+    if (!c || nameState() !== 'ok' || (S.you && S.you.name === c)) return;
+    sentName = c;
+    send({ t: 'setName', name: c });
+  }
+  function submit() {
+    if (editing) { commitName(); S.editing = false; changed(); return; }
+    const c = cleanName(name);
+    if (!c || !avatarId) return;
+    joining = true; sentName = c; S.nameError = null; S.avatarError = false;
+    savePrefs({ name: c, avatarId });
+    if (!S.you || S.you.name !== c) send({ t: 'setName', name: c });
+    send({ t: 'setAvatar', avatarId });
+    refreshBar();
+    setTimeout(() => { if (joining) { joining = false; refreshBar(); } }, 2500);
+  }
+  function refreshClaim() {
+    if (editing) { claimBox.replaceChildren(); return; }
+    const cands = claimCandidates();
+    const sig = cands.map((p) => p.id + p.name + p.avatarId).join(',') + getLang();
+    if (claimBox.dataset.sig !== sig) {
+      claimBox.dataset.sig = sig;
+      const openList = () => {
+        const s = sheet([h('p.sheet-text', t('claim.listText')),
+          h('div.claim-list', cands.map((p) => h('button.claim-chip', { type: 'button', onclick: () => { s.close(); claimSheet(p, false); } }, avatarTile(p.avatarId, 44), h('span.name', p.name))))],
+        { title: t('claim.listTitle'), tab: 'gold' });
+      };
+      claimBox.replaceChildren(...(cands.length ? [h('button.claim-link', { type: 'button', onclick: () => { play('tap', 0.6); openList(); } }, icon('swap'), h('span', t('claim.listTitle')), h('b', t('claim.listGo')))] : []));
+    }
+    // A hint from the popup's link (?me=ID) or the remembered name + avatar: offer it straight away, once.
+    if (!hintShown && !S.claimDismissed && cands.length) {
+      const me = parseInt(env.qs.get('me') || '', 10);
+      const hit = cands.find((p) => p.id === me) || cands.find((p) => prefs.name && nameKey(p.name) === nameKey(prefs.name) && p.avatarId === prefs.avatarId);
+      if (hit) { hintShown = true; claimSheet(hit, true); }
+    }
+  }
+  refreshChips();
+  return {
+    el,
+    update() {
+      if (S.nameError || S.avatarError) joining = false;
+      if (S.avatarError && !editing) { toast(t('join.avatarTaken')); S.avatarError = false; if ((S.taken || []).includes(avatarId)) avatarId = null; }
+      if (editing && S.you && document.activeElement !== input && !S.nameError && cleanName(name) !== S.you.name && sentName === S.you.name) { name = S.you.name; input.value = name; }
+      if (editing && S.you) avatarId = S.you.avatarId || avatarId;
+      if (!editing && avatarId && (S.taken || []).includes(avatarId) && !(S.you && S.you.avatarId === avatarId)) avatarId = null;
+      refreshName(); renderGrid(false); refreshBar(); refreshClaim();
+    },
+  };
+}
+
+// ---------------------------------------------------------------- status screens
+function statusScreen(cls, parts) {
+  return { el: h('div.screen.status.' + cls, garland(), h('div.status-in', parts)), update() { } };
+}
+export function roomScreen() {
+  let code = '';
+  const input = h('input.code-input', {
+    type: 'text', maxLength: 6, autocapitalize: 'characters', autocomplete: 'off', spellcheck: false, placeholder: 'ABC234', 'aria-label': t('room.label'),
+    oninput: () => { code = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); input.value = code; go.setDisabled(code.length < 3); },
+    onkeydown: (e) => { if (e.key === 'Enter' && code.length >= 3) enter(); },
+  });
+  const enter = () => { const q = new URLSearchParams(location.search); q.set('room', code); location.search = q.toString(); };
+  const go = btn({ label: t('room.go'), kind: 'green', onclick: enter, disabled: true });
+  return statusScreen('room', [pao('bob'), h('div.hero-title', toyTitle('派對大象'), h('span.hero-sub', 'PARTY ELEPHANT')),
+    h('section.giftbox.card', h('div.tab.gold', t('room.label')), h('p', t('room.text')), input, go)]);
+}
+export function connectScreen() {
+  const msg = h('p.status-msg');
+  const sub = h('p.status-sub');
+  const retry = btn({ label: t('conn.retry'), kind: 'cream', small: true, block: false, onclick: () => S.conn && S.conn.reconnect() });
+  const scr = statusScreen('connect', [pao('bob'), h('div.hero-title', toyTitle('派對大象'), h('span.hero-sub', 'PARTY ELEPHANT')), h('div.dots', h('i'), h('i'), h('i')), msg, sub, retry]);
+  scr.update = () => {
+    const off = S.link === 'offline';
+    const r = S.linkDetail.reason;
+    msg.textContent = off ? t('conn.offline.' + (['noHost', 'badRoom', 'full', 'hostLeft', 'busy'].includes(r) ? r : 'network')) : t('conn.connecting');
+    sub.textContent = S.room ? t('common.room') + ' ' + S.room : '';
+    retry.hidden = !off || r === 'badRoom';
+    scr.el.classList.toggle('off', off);
+  };
+  return scr;
+}
+export function handoffScreen() {
+  return statusScreen('handoff', [pao('bob'), h('h2.title', t('portal.handoffTitle')), h('p.status-msg', t('portal.handoffText')),
+    h('div.ticket.url', h('b.sel', browserUrl(false).replace(/^https?:\/\//, ''))),
+    btn({ label: t('portal.stay'), kind: 'cream', onclick: () => { S.handoff = false; S.conn && S.conn.reconnect(); changed(); } })]);
+}
+export function byeScreen() {
+  const why = S.bye || (S.you && S.you.kicked ? 'kicked' : 'quit');
+  const over = S.phase === 'finished';
+  const again = () => { S.bye = null; S.welcomed = false; if (S.conn) S.conn.reconnect(); changed(); };
+  const parts = [pao(why === 'kicked' || why === 'full' ? 'sad' : 'bob'), h('h2.title', t('bye.' + why + '.title')), h('p.status-msg', t('bye.' + why + '.text'))];
+  if (S.you && S.you.name && why === 'quit') parts.push(h('div.bye-who', avatarTile(S.you.avatarId, 64), tag(h('b.name', S.you.name)), h('span.pts', t('common.points', { n: S.you.points || 0 }))));
+  if (why === 'quit' && !over) parts.push(btn({ label: t('bye.rejoin'), kind: 'green', onclick: again }));
+  if (why === 'replaced') parts.push(btn({ label: t('bye.useHere'), kind: 'green', onclick: again }));
+  if (why === 'full') parts.push(btn({ label: t('conn.retry'), kind: 'cream', onclick: again }));
+  return statusScreen('bye.' + why, parts);
+}
+export { slotMarker, slotOf };

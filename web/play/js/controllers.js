@@ -19,7 +19,7 @@ const keyAxis = () => {
 
 /** Floating virtual joystick inside `pad`: the touch-down point becomes the centre. */
 function makeStick(pad) {
-  const base = h('div.stick-base', h('i.ring'), h('i.arrows'));
+  const base = h('div.stick-base', { html: '<svg viewBox="0 0 172 172"><g fill="none" stroke="#3A2348" stroke-opacity=".28" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M74 24l12-11 12 11M74 148l12 11 12-11M24 74L13 86l11 12M148 74l11 12-11 12"/></g></svg>' });
   const knob = h('div.stick-knob', h('i.shine'));
   pad.append(base, knob);
   const out = { x: 0, y: 0, active: false };
@@ -122,7 +122,7 @@ function tiltController() {
   const glider = h('div.att-glider', { html: '<svg viewBox="0 0 64 64"><path d="M32 6l26 46-26-10L6 52z" fill="var(--slot)" stroke="#3A2348" stroke-width="4" stroke-linejoin="round"/><path d="M32 6v36" stroke="#3A2348" stroke-width="3"/><path d="M32 10l-16 34 16-5z" fill="#fff" opacity=".35"/></svg>' });
   const dial = h('div.att-dial', h('i.att-ring.r1'), h('i.att-ring.r2'), h('i.att-cross'), glider);
   const mode = h('div.pad-hint');
-  const recenter = h('button.mini', { type: 'button', onclick: () => { calibrate(); vibrate('tap'); play('tap', 0.6); } }, t('ctl.recenter'));
+  const recenter = h('button.minibtn', { type: 'button', onclick: () => { calibrate(); vibrate('tap'); play('tap', 0.6); } }, t('ctl.recenter'));
   const lives = h('div.lives');
   const el = h('div.ctl.ctl-tilt', h('div.ctl-top', lives, recenter), h('div.pad.tiltpad', dial, mode));
   const touch = { x: 0, y: 0, active: false };
@@ -173,7 +173,7 @@ function panController() {
   const pips = h('div.pips', Array.from({ length: 6 }, () => h('i')));
   const meter = h('div.power', h('i.zone'), h('i.needle'), h('span.power-l', t('ctl.powerWeak')), h('span.power-r', t('ctl.powerStrong')));
   const mode = h('div.pad-hint');
-  const recenter = h('button.mini', { type: 'button', onclick: () => { calibrate(); vibrate('tap'); play('tap', 0.6); } }, t('ctl.recenter'));
+  const recenter = h('button.minibtn', { type: 'button', onclick: () => { calibrate(); vibrate('tap'); play('tap', 0.6); } }, t('ctl.recenter'));
   const pad = h('div.pad.panpad', h('div.pan-stage', pan), word, mode);
   const el = h('div.ctl.ctl-pan', h('div.ctl-top', pips, recenter), pad, meter);
   let usable = null, state = '', needleTimer = null;
@@ -190,7 +190,7 @@ function panController() {
   const prevOnFlick = motion.onFlick;
   motion.onFlick = (g) => { showPower(g); pan.classList.remove('flick'); void pan.offsetWidth; pan.classList.add('flick'); };
 
-  // Fallback: swipe up on the pan. Speed → impulse (a brisk swipe ≈ 1.9 g, the sweet spot).
+  // Fallback: swipe up on the pan. Speed (px/ms) → impulse; a brisk swipe lands in the sweet spot (1.1–2.8 g).
   let sp = null;
   pad.addEventListener('pointerdown', (e) => { sp = { id: e.pointerId, y: e.clientY, x: e.clientX, t: performance.now(), sent: false }; try { pad.setPointerCapture(e.pointerId); } catch { } });
   pad.addEventListener('pointermove', (e) => {
@@ -199,7 +199,7 @@ function panController() {
     if (dy > 46 && dt > 8) {
       const v = dy / dt; // px per ms
       sp.sent = true;
-      injectFlick(clamp(0.5 + v * 1.1, 0.7, 3.4));
+      injectFlick(clamp(0.9 + v * 0.9, 0.8, 2.6)); // forgiving: a swipe can be too soft but never flings the cube
     } else if (dt > 260) { sp.y = e.clientY; sp.t = performance.now(); } // slow drag: restart the measurement
   });
   const end = (e) => { if (sp && sp.id === e.pointerId) sp = null; };

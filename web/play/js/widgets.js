@@ -41,6 +41,11 @@ export const ICONS = {
   share: svg(`<rect ${S} fill="#EAF4FF" x="12" y="24" width="40" height="34" rx="7"/><path fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M32 40V6M21 16L32 5l11 11"/>`),
   flame: svg(`<path ${S} fill="#FF8A1F" d="M32 4c4 12 18 16 18 34a18 18 0 01-36 0c0-8 4-12 8-18 2 6 4 8 6 8 2-8-2-14 4-24z"/><path fill="#FFC93C" d="M32 34c4 6 8 8 8 14a8 8 0 01-16 0c0-6 5-8 8-14z"/>`),
   info: svg(`<circle ${S} fill="#38B6FF" cx="32" cy="32" r="26"/><circle fill="#fff" cx="32" cy="19" r="4.5"/><path stroke="#fff" stroke-width="8" stroke-linecap="round" d="M32 30v17"/>`),
+  glider: svg(`<path ${S} fill="#fff" d="M4 30L60 6 44 56 30 38z"/><path ${S} fill="#38B6FF" d="M30 38L60 6 28 50z"/><path fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 7" d="M6 48c6 4 10 6 16 8"/>`),
+  trapdoor: svg(`<circle ${S} fill="#FFC93C" cx="32" cy="32" r="26"/><path ${S} fill="#F2364B" d="M32 32L52 15a26 26 0 016 17z"/><circle ${S} fill="#27B36A" cx="32" cy="32" r="9"/>`),
+  bumper: svg(`<circle ${S} fill="#38B6FF" cx="21" cy="38" r="16"/><circle ${S} fill="#F2364B" cx="45" cy="38" r="14"/><path fill="#FFC93C" ${S} stroke-width="3" d="M34 4l3 8 8 1-6 6 2 8-7-4-7 4 2-8-6-6 8-1z"/>`),
+  puff: svg(`<path ${S} fill="#fff" d="M14 50a12 12 0 01-1-24 14 14 0 0126-6 12 12 0 0116 12 9 9 0 01-3 18z"/><path fill="none" stroke="${INK}" stroke-opacity=".3" stroke-width="3" stroke-linecap="round" d="M22 40c4 2 8 2 12 0M38 32c3 1 6 1 8-1"/>`, '0 0 64 60'),
+  swap: svg(`<path fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M10 22h40M40 10l12 12-12 12M54 44H14M24 32L12 44l12 12"/>`),
   book: svg(`<path ${S} fill="#38B6FF" d="M6 12c10-4 18-2 26 4 8-6 16-8 26-4v38c-10-4-18-2-26 4-8-6-16-8-26-4z"/><path stroke="${INK}" stroke-width="4" stroke-linecap="round" d="M32 16v38"/><path stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8" d="M13 22c5-1 9 0 13 2M13 31c5-1 9 0 13 2M38 24c4-2 8-3 13-2M38 33c4-2 8-3 13-2"/>`),
 };
 export const icon = (name, cls = '') => h('span.ic' + (cls ? '.' + cls : ''), { html: ICONS[name] || '' });
@@ -98,7 +103,7 @@ const base = new URL('../avatars/', import.meta.url);
 export const avatarUrl = (id, full) => new URL((full ? 'full/' : '') + encodeURIComponent(id) + '.webp', base).href;
 /** Rounded avatar tile. Bots ("bot:N") get a drawn robot tile. */
 export function avatarTile(id, size = 48, extra = '') {
-  const el = h('span.av' + (extra ? '.' + extra : ''), { style: { width: size + 'px', height: size + 'px' } });
+  const el = h('span.av' + (extra ? '.' + extra : ''), size ? { style: { width: size + 'px', height: size + 'px' } } : {});
   if (!id) {
     el.classList.add('empty');
     el.innerHTML = '<svg viewBox="0 0 64 64"><text x="32" y="45" text-anchor="middle" font-family="Fredoka" font-weight="700" font-size="38" fill="#3A2348" opacity=".4">?</text></svg>';

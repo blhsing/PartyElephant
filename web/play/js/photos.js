@@ -186,7 +186,8 @@ export function openCapture(opts = {}) {
     if (finished) { stop(); return; }
     video.srcObject = stream;
     await video.play().catch(() => { });
-  })().catch(() => {
+  })().catch((e) => {
+    if (e && e.message !== 'nocam') console.warn('camera unavailable:', e.name || e);
     // No in-page camera (sign-in popup, permission denied, desktop): the system camera / picker still works.
     stage.classList.add('nocam');
     stage.replaceChildren(h('div.cam-none', icon('camera'), h('span', t('photo.noLive'))));

@@ -1,0 +1,480 @@
+// Party Elephant phone page: header, settings, lobby, waiting, controller (practice / countdown / playing),
+// round results, podium, finished, internet-provider flow.
+import { h, t, env, prefs, savePrefs, getLang, setLang, clamp } from './base.js';
+import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
+import { S, send, changed, players, playerById, slotOf, ranking, isMe, setBusy } from './store.js';
+import { play, vibrate, applyVolumes, audioInfo, confetti, flash } from './fx.js';
+import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './sensors.js';
+import { createController, needsMotion } from './controllers.js';
+import { openBrowserSheet, portalCard } from './screens-join.js';
+
+export const mgName = (mg) => (mg ? (getLang() === 'zh-TW' ? mg.nameZh : mg.nameEn) : '');
+const scheme = (mg) => String((mg && mg.controls) || 'stick').toLowerCase();
+
+// ---------------------------------------------------------------- header
+export function makeHeader(el) {
+  let sig = '';
+  const badge = () => {
+    const k = S.link === 'direct' ? 'wifi' : S.link === 'relay' ? 'cloud' : S.link === 'offline' ? 'offline' : 'hourglass';
+    return h('button.badge.' + S.link, {
+      type: 'button', 'aria-label': t('conn.' + S.link),
+      onclick: () => toast(t('conn.' + S.link + '.tip') + (S.conn && S.conn.rtt != null && S.link !== 'offline' ? ` (${S.conn.rtt} ms)` : '')),
+    }, icon(k), h('span', t('conn.' + S.link)));
+  };
+  return {
+    update() {
+      const me = S.registered && S.you && !S.bye;
+      const n = me ? slotOf(S.playerId) : 0;
+      const quiet = !!S.bye || !!S.handoff || (!S.room && !env.dev); // not trying to connect: no connection badge
+      const s = [me, n, me && S.you.name, me && S.you.avatarId, me && S.you.points, me && S.you.rank, S.link, S.phase, getLang(), me && S.you.isProvider, quiet].join('|');
+      if (s === sig) return;
+      sig = s;
+      const gear = iconBtn('gear', openSettings, t('settings.title'), 'gear');
+      if (me) {
+        const si = slotInfo(n);
+        el.className = 'hdr me';
+        el.style.setProperty('--slot', si.color);
+        el.style.setProperty('--slot-text', si.textOn);
+        document.documentElement.style.setProperty('--slot', si.color);
+        document.documentElement.style.setProperty('--slot-deep', si.deep);
+        document.documentElement.style.setProperty('--slot-light', si.light);
+        el.replaceChildren(
+          h('div.hdr-who', slotMarker(n, 34), avatarTile(S.you.avatarId, 46), h('div.hdr-name', h('b.name', S.you.name),
+            h('span.hdr-sub', S.phase === 'lobby' ? t('hdr.lobby') : t('hdr.score', { pts: S.you.points || 0, rank: S.you.rank || '–' })))),
+          badge(), gear);
+      } else {
+        const b = quiet ? null : badge();
+        el.className = 'hdr plain';
+        el.replaceChildren(h('div.hdr-who', h('div.hdr-name', h('b.brand', '派對大象'))),
+          btn({ icon: 'lang', label: getLang() === 'zh-TW' ? 'EN' : '中文', kind: 'cream', small: true, block: false, cls: 'langbtn', onclick: () => switchLang(getLang() === 'zh-TW' ? 'en' : 'zh-TW') }),
+          ...[b, gear].filter(Boolean));
+      }
+    },
+  };
+}
+export function switchLang(l) {
+  setLang(l);
+  send({ t: 'prefs', lang: l });
+  S.langRev = (S.langRev || 0) + 1;
+  changed();
+}
+
+// ---------------------------------------------------------------- settings sheet
+function toggle(on, onchange, label) {
+  const input = h('input', { type: 'checkbox', checked: !!on, 'aria-label': label, onchange: () => { play('tap', 0.6); vibrate('tap'); onchange(input.checked); } });
+  if (env.isIOS) input.setAttribute('switch', '');
+  return h('label.tgl', input, h('i'));
+}
+function slider(value, oninput, label) {
+  const r = h('input.range', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(value * 100), 'aria-label': label, oninput: () => { setFill(); oninput(r.value / 100); } });
+  const setFill = () => r.style.setProperty('--v', r.value + '%');
+  setFill();
+  return r;
+}
+let settingsOpen = null;
+export function openSettings() {
+  if (settingsOpen && !settingsOpen.closed) return;
+  const seg = (l, label) => h('button.seg' + (getLang() === l ? '.on' : ''), { type: 'button', onclick: () => { play('tap', 0.6); settingsOpen.close(); switchLang(l); setTimeout(openSettings, 200); } }, label);
+  const row = (ic, label, control, extra) => h('div.set-row', icon(ic), h('div.set-main', h('div.set-top', h('b', label), control), extra));
+  const rows = [
+    row('lang', t('settings.language'), h('div.segs', seg('zh-TW', '繁體中文'), seg('en', 'English'))),
+    row('volume', t('settings.sfx'), toggle(prefs.sfxOn, (v) => { savePrefs({ sfxOn: v }); applyVolumes(); if (v) play('ready'); }, t('settings.sfx')),
+      slider(prefs.sfxVol, (v) => { savePrefs({ sfxVol: v }); applyVolumes(); }, t('settings.sfxVol'))),
+    audioInfo.hasMusic && row('music', t('settings.music'), toggle(prefs.musicOn, (v) => { savePrefs({ musicOn: v }); applyVolumes(); }, t('settings.music')),
+      slider(prefs.musicVol, (v) => { savePrefs({ musicVol: v }); applyVolumes(); }, t('settings.musicVol'))),
+    row('vibrate', t('settings.vibration'), toggle(prefs.vibration, (v) => {
+      savePrefs({ vibration: v }); send({ t: 'prefs', vibration: v });
+      if (v) { vibrate('go'); flash('#FFC93C', 0.8); }
+      document.querySelectorAll('input.hx').forEach((x) => (v ? x.setAttribute('switch', '') : x.removeAttribute('switch')));
+    }, t('settings.vibration')), h('p.fine', t(env.isIOS ? 'settings.vibrationIOS' : env.canVibrate ? 'settings.vibrationAndroid' : 'settings.vibrationNone'))),
+  ];
+  const info = h('div.set-info',
+    S.room && h('span.ticket.mini', t('common.room'), ' ', h('b', S.room)),
+    h('span.conn-line.' + S.link, icon(S.link === 'direct' ? 'wifi' : S.link === 'relay' ? 'cloud' : 'offline'), t('conn.' + S.link + '.tip')));
+  const canQuit = S.registered && S.you && !S.you.left && !S.bye;
+  settingsOpen = sheet([
+    rows, info,
+    env.restricted && btn({ label: t('portal.cardBtn'), icon: 'share', kind: 'ice', small: true, onclick: () => { settingsOpen.close(); openBrowserSheet(); } }),
+    S.registered && S.canEdit && !S.bye && btn({ label: t('lobby.edit'), icon: 'pencil', kind: 'cream', small: true, onclick: () => { settingsOpen.close(); S.editing = true; changed(); } }),
+    canQuit && btn({
+      label: t('settings.quit'), icon: 'door', kind: 'berry', small: true, onclick: async () => {
+        settingsOpen.close();
+        const lobby = S.phase === 'lobby';
+        if (await confirmSheet({ title: t('quit.title'), text: t(lobby ? 'quit.textLobby' : 'quit.text'), yes: t('quit.yes'), no: t('quit.no'), kind: 'berry', icon: 'door', tab: 'red' })) send({ t: 'quit' });
+      },
+    }),
+  ], { title: t('settings.title'), tab: 'gold', cls: 'settings' });
+}
+
+// ---------------------------------------------------------------- shared pieces
+function rosterChip(p) {
+  const n = slotOf(p.id);
+  return h('div.rost' + (isMe(p.id) ? '.me' : '') + (!p.connected ? '.away' : '') + (p.left ? '.left' : ''), { style: { '--c': slotInfo(n).color } },
+    h('span.rost-av', avatarTile(p.avatarId, 46), slotMarker(n, 24)),
+    h('span.rost-name', h('b.name', p.name), isMe(p.id) ? h('em', t('common.you')) : p.isBot ? h('em.bot', 'BOT') : !p.connected ? h('em.off', t('common.away')) : p.isProvider ? h('em.net', t('common.provider')) : null));
+}
+function rosette(rank, size = '') {
+  const cls = rank === 1 ? 'gold' : rank === 2 ? 'silver' : rank === 3 ? 'bronze' : 'plain';
+  return h('span.rosette.' + cls + (size ? '.' + size : ''), rank > 0 ? String(rank) : '–');
+}
+/** Ranking list. deltaOf(player) → points gained this round (number) or null. */
+export function rankList(deltaOf) {
+  return h('ol.rank', ranking().map((p, i) => h('li.rk' + (isMe(p.id) ? '.me' : '') + (p.left ? '.left' : ''), { style: { '--i': String(Math.min(i, 14)) } },
+    rosette(p.rank), avatarTile(p.avatarId, 38), h('span.rk-name', h('b.name', p.name), p.left && h('em', t('common.left')), p.late && !p.left && h('em', t('common.late'))),
+    deltaOf && deltaOf(p) != null && h('span.rk-delta', '+' + deltaOf(p)), h('span.rk-pts', String(p.points || 0)))));
+}
+function roundLabel() { return S.st && S.st.rounds ? t('common.round', { n: S.st.round || 1, of: S.st.rounds }) : ''; }
+const sigOf = (...a) => JSON.stringify(a);
+
+// ---------------------------------------------------------------- lobby
+export function lobbyScreen() {
+  const count = h('span.count');
+  const roster = h('div.roster');
+  const provider = h('div');
+  let sig = '';
+  const el = h('div.screen.lobby', garland(),
+    h('div.scroll',
+      h('section.giftbox.card.waitcard', h('div.tab.gold', t('lobby.title')), pao('bob'), h('div', h('p.lead', t('lobby.text')), h('p.sub', icon('tv'), t('lobby.watchTv')))),
+      provider,
+      env.restricted && portalCard(),
+      h('div.sec-head', h('h3', t('lobby.players')), count),
+      roster,
+      h('div.bar-space')),
+    h('div.bottombar', btn({ label: t('lobby.edit'), icon: 'pencil', kind: 'cream', onclick: () => { S.editing = true; changed(); } })));
+  return {
+    el,
+    update() {
+      const list = players().filter((p) => !p.left || p.connected);
+      const s = sigOf(list.map((p) => [p.id, p.name, p.avatarId, p.connected, p.isProvider]), S.playerId, getLang());
+      if (s === sig) return;
+      sig = s;
+      count.textContent = t('lobby.count', { n: list.length });
+      roster.replaceChildren(...list.map(rosterChip));
+      provider.replaceChildren(...(S.you && S.you.isProvider ? [h('div.card.notice.net', icon('cloud'), h('div', h('b', t('uplink.youAre')), h('p', t('uplink.youAreText'))))] : []));
+    },
+  };
+}
+
+// ---------------------------------------------------------------- waiting (late joiner, or sitting this minigame out)
+export function waitScreen() {
+  const now = h('p.sub');
+  const list = h('div');
+  const editBtn = btn({ label: t('lobby.edit'), icon: 'pencil', kind: 'cream', onclick: () => { S.editing = true; changed(); } });
+  let sig = '';
+  const el = h('div.screen.wait', garland(),
+    h('div.scroll',
+      h('section.giftbox.card.waitcard', h('div.tab.ice', t('wait.title')), pao('bob'), h('div', h('p.lead', t('wait.text')), now)),
+      h('div.sec-head', h('h3', t('common.ranking'))),
+      list, h('div.bar-space')),
+    h('div.bottombar', editBtn));
+  return {
+    el,
+    update() {
+      const mg = S.st && S.st.minigame;
+      const s = sigOf(ranking().map((p) => [p.id, p.points, p.rank, p.left, p.name, p.avatarId]), mg && mg.id, S.st && S.st.round, S.canEdit);
+      if (s === sig) return;
+      sig = s;
+      now.replaceChildren(icon('tv'), mg ? t('wait.now', { game: mgName(mg), round: roundLabel() }) : t('lobby.watchTv'));
+      list.replaceChildren(rankList());
+      editBtn.parentElement.hidden = !S.canEdit;
+    },
+  };
+}
+
+// ---------------------------------------------------------------- rules / motion sheet (practice)
+function pictogram(sc) {
+  const kind = sc === 'panflick' ? 'pan' : sc === 'tilt' ? 'tilt' : sc === 'stickdash' ? 'dash' : 'stick';
+  const el = h('div.picto.' + kind);
+  el.innerHTML = kind === 'pan' || kind === 'tilt'
+    ? `<div class="picto-phone">${ICONS.phone}</div><i class="picto-arrow a1"></i><i class="picto-arrow a2"></i>`
+    : `<div class="picto-pad"><i></i></div>${kind === 'dash' ? `<div class="picto-dash">${ICONS.bolt}</div>` : ''}`;
+  return el;
+}
+function openRules(mg, onDone) {
+  const sc = scheme(mg);
+  const wantsMotion = needsMotion(sc);
+  const status = h('div.motion-status');
+  let stage = 'read';
+  const primary = btn({ label: '', kind: 'green', onclick: step });
+  const skip = btn({ label: t('motion.useTouch'), kind: 'cream', small: true, onclick: () => { stage = 'done'; s.close(); } });
+  function paint() {
+    if (!wantsMotion) { primary.setLabel(t('rules.gotIt')); skip.hidden = true; status.hidden = true; return; }
+    const st = motion.status;
+    status.className = 'motion-status ' + st;
+    if (st === 'granted' && sensorsUsable()) {
+      stage = 'calibrate';
+      status.replaceChildren(icon('check'), h('span', t('motion.on') + ' ' + t(sc === 'panflick' ? 'motion.holdPan' : 'motion.holdFlat')));
+      primary.setLabel(t('motion.calibrate'));
+      skip.hidden = true;
+    } else if (st === 'unknown') {
+      stage = 'ask';
+      status.replaceChildren(icon('phone'), h('span', t('motion.need')));
+      primary.setLabel(t('motion.enable'));
+      skip.hidden = false;
+    } else {
+      stage = 'touch';
+      status.replaceChildren(icon('hand'), h('span', t(st === 'denied' ? 'motion.denied' : 'motion.none') + ' ' + t(sc === 'panflick' ? 'motion.touchPan' : 'motion.touchTilt'),
+        env.restricted && h('button.linkbtn', { type: 'button', onclick: () => { s.close(); openBrowserSheet(); } }, t('portal.cardBtn'))));
+      primary.setLabel(t('rules.gotIt'));
+      skip.hidden = true;
+    }
+  }
+  async function step() {
+    if (stage === 'ask') {
+      primary.setDisabled(true);
+      setBusy(true, 15000); // the iOS permission prompt covers the page for a moment
+      await requestMotion();
+      setBusy(false);
+      primary.setDisabled(false);
+      if (motion.status === 'granted') calibrate();
+      paint();
+      return;
+    }
+    if (stage === 'calibrate') { calibrate(); play('ready', 0.8); }
+    stage = 'done';
+    s.close();
+  }
+  const s = sheet([
+    h('div.rules-head', toyTitle(mgName(mg)), pictogram(sc)),
+    h('p.rules-text', t(mg.rulesKey || `mg.${mg.id}.rules`)),
+    h('div.howto', h('b', t('rules.controls')), h('p', t(`mg.${mg.id}.controls`))),
+    status, primary, skip,
+  ], { title: t('rules.title'), tab: 'green', cls: 'rules', onClose: () => { savePrefs({ seenRules: { ...prefs.seenRules, [mg.id]: true } }); onDone && onDone(); } });
+  paint();
+  return s;
+}
+
+// ---------------------------------------------------------------- controller screen
+const HINT_STATES = { flipNow: 'gold', hit: 'red', out: 'grey', lost: 'red', won: 'gold', done: 'gold', countdown: 'orange' };
+export function playScreen() {
+  const mg = S.st.minigame;
+  const sc = scheme(mg);
+  const ctl = createController(sc);
+  const hint = h('div.hintline');
+  const phaseTag = h('span.phase-tag');
+  const readyCount = h('span.ready-count');
+  const count = h('div.countdown');
+  const over = h('div.overlay-state');
+  const readyBtn = btn({ label: '', kind: 'cream', cls: 'ready', quiet: true, onclick: () => { const r = !(S.you && S.you.ready); send({ t: 'ready', ready: r }); play(r ? 'ready' : 'tap', 0.8); vibrate('tap'); } });
+  const rulesBtn = btn({ icon: 'book', label: t('rules.short'), kind: 'cream', small: true, block: false, onclick: () => { rules = openRules(mg); } });
+  const bottom = h('div.play-bottom', rulesBtn, h('div.ready-wrap', readyBtn, readyCount));
+  const el = h('div.screen.play', { 'data-scheme': sc },
+    h('div.play-top', h('span.mg-badge.' + mg.id, icon({ sizzle: 'flame', glide: 'glider', trapdoor: 'trapdoor', bumper: 'bumper' }[mg.id] || 'star')),
+      h('div.mg-title', h('b', mgName(mg)), h('span', roundLabel())), phaseTag),
+    hint, ctl.el, bottom, count, over);
+  let rules = null, lastPhase = '', lastCount = null, lastState = '', lastHint = '', goTimer = null, lastReady = null;
+
+  // Rules sheet: once per minigame id; motion games also whenever the sensors still need the player's tap (iOS asks
+  // on every page load) so the permission request always happens inside a tap handler.
+  const autoRules = async () => {
+    const key = mg.id + ':' + S.st.round;
+    if (S.rulesShownFor === key) return;
+    S.rulesShownFor = key;
+    if (needsMotion(sc)) await probeMotion(); // Android/desktop: learn whether sensors deliver events (no prompt)
+    if (destroyed || S.phase !== 'practice') return;
+    if (!prefs.seenRules[mg.id] || (needsMotion(sc) && motion.status === 'unknown')) rules = openRules(mg);
+  };
+  let destroyed = false;
+
+  return {
+    el, ctl,
+    onFb(fb) {
+      ctl.feedback(fb);
+      const st = fb.state || '';
+      if (st !== lastState) {
+        el.dataset.state = st;
+        const playing = S.phase === 'playing';
+        if (st === 'flipNow') { play('flip_cue'); flash('#FFC93C', 1); }
+        else if (st === 'hit') { play('hit'); flash('#F2364B', 1); }
+        else if (st === 'lost') { play('error', 0.8); flash('#F2364B', 0.8); }
+        else if ((st === 'out' || st === 'respawn') && lastState && lastState !== 'spectate') { play('out'); flash('#F2364B', 1); }
+        else if (st === 'won' || st === 'done') { play('ready'); flash('#FFC93C', 1); if (playing) confetti(30); }
+        lastState = st;
+        const big = playing && (st === 'out' || st === 'spectate') ? 'out' : playing && (st === 'won' || st === 'done') ? 'won' : '';
+        over.className = 'overlay-state ' + big;
+        over.replaceChildren(...(big === 'out' ? [icon('puff', 'puffic'), h('b', t('play.out')), h('span', icon('tv'), t('play.watchTv'))]
+          : big === 'won' ? [icon('star'), h('b', t(st === 'done' ? 'play.done' : 'play.won')), h('span', icon('tv'), t('play.watchTv'))] : []));
+      }
+      const key = fb.hint || '';
+      if (key !== lastHint || st !== hint.dataset.st) {
+        lastHint = key; hint.dataset.st = st;
+        hint.textContent = key ? t(key) : '';
+        hint.className = 'hintline ' + (HINT_STATES[st] || '');
+      }
+    },
+    update() {
+      const phase = S.phase;
+      if (phase !== lastPhase) {
+        el.dataset.phase = phase;
+        phaseTag.textContent = t('play.phase.' + phase);
+        phaseTag.className = 'phase-tag ' + phase;
+        bottom.hidden = phase !== 'practice';
+        if (phase === 'practice') autoRules();
+        if (phase !== 'practice' && rules) { rules.close(); rules = null; }
+        if (phase === 'playing' && lastPhase === 'countdown') {
+          count.className = 'countdown go show'; count.textContent = t('play.go');
+          play('go'); flash('#27B36A', 1);
+          clearTimeout(goTimer); goTimer = setTimeout(() => { count.className = 'countdown'; }, 900);
+        }
+        lastPhase = phase;
+        this.onFb(S.fb || {});
+      }
+      if (phase === 'countdown') {
+        const n = S.st.phaseEndsIn;
+        if (n !== lastCount && n != null) {
+          lastCount = n;
+          count.className = 'countdown show'; count.textContent = String(Math.max(1, n));
+          void count.offsetWidth; count.classList.add('punch');
+          play('tap', 0.9);
+        }
+      } else if (phase === 'practice') { lastCount = null; if (!count.classList.contains('go')) count.className = 'countdown'; }
+      const ready = !!(S.you && S.you.ready);
+      if (ready !== lastReady || !readyBtn.dataset.l || readyBtn.dataset.l !== getLang()) {
+        lastReady = ready; readyBtn.dataset.l = getLang();
+        readyBtn.classList.toggle('green', ready); readyBtn.classList.toggle('cream', !ready);
+        readyBtn.replaceChildren(...[readyBtn.querySelector('input.hx'), icon(ready ? 'check' : 'hourglass'),
+          h('span.lbl-wrap', h('span.lbl', t(ready ? 'play.ready' : 'play.notReady')), h('span.sub', t(ready ? 'play.readySub' : 'play.notReadySub')))].filter(Boolean));
+      }
+      const part = players().filter((p) => p.playing && !p.left);
+      readyCount.textContent = t('play.readyCount', { n: part.filter((p) => p.ready).length, of: part.length });
+    },
+    destroy() { destroyed = true; ctl.destroy(); clearTimeout(goTimer); if (rules) rules.close(); },
+  };
+}
+
+// ---------------------------------------------------------------- round results
+export function resultsScreen() {
+  const res = S.st.lastResults || { placements: [] };
+  const mine = res.placements.find((p) => isMe(p.playerId));
+  const deltas = new Map(res.placements.map((p) => [p.playerId, p.points]));
+  const next = h('p.next');
+  const list = h('div');
+  const mgInfo = S.st.minigame;
+  const top = mine
+    ? h('section.giftbox.card.resultcard' + (mine.place === 1 ? '.win' : ''), h('div.tab.' + (mine.place === 1 ? 'gold' : 'red'), t('results.yours')),
+      rosette(mine.place, 'big'), h('div.result-main', h('b.plus', '+' + mine.points), h('span', t('results.points', { n: mine.points })),
+        h('span.sub', t(mine.place === 1 ? 'results.first' : 'results.place', { n: mine.place }))))
+    : h('section.giftbox.card.resultcard', h('div.tab.ice', t('results.yours')), icon('hourglass', 'bigic'), h('div.result-main', h('span', t('results.satOut'))));
+  const el = h('div.screen.results', garland(),
+    h('div.scroll', h('div.sec-head.center', h('h2.title', roundLabel()), mgInfo && h('span.count', mgName(mgInfo))), top,
+      h('div.sec-head', h('h3', t('common.ranking'))), list, next, h('div.bar-space')));
+  if (mine && mine.place === 1) { confetti(40); play('ready'); }
+  let sig = '';
+  return {
+    el,
+    update() {
+      const n = S.st.phaseEndsIn;
+      next.textContent = S.st.lastRound ? t('results.final') : n != null ? t('results.next', { n }) : '';
+      const s = sigOf(ranking().map((p) => [p.id, p.points, p.rank, p.left]));
+      if (s !== sig) { sig = s; list.replaceChildren(rankList((p) => (deltas.has(p.id) ? deltas.get(p.id) : null))); }
+    },
+  };
+}
+
+// ---------------------------------------------------------------- podium
+function podiumBlock(r, top) {
+  const el = h('div.podium');
+  [1, 0, 2].forEach((i) => {
+    const p = top[i];
+    if (!p) { el.append(h('div.pod.empty')); return; }
+    el.append(h('div.pod.p' + (i + 1) + (isMe(p.id) ? '.me' : ''),
+      i === 0 && h('span.crown', icon('crown')),
+      avatarFull(p.avatarId), tag(h('b.name', p.name)), h('div.step', h('b', String(i + 1)), h('span', t('common.points', { n: p.points || 0 })))));
+  });
+  void r;
+  return el;
+}
+export function podiumScreen(finished) {
+  const r = ranking();
+  const top = r.filter((p) => p.rank >= 1).slice(0, 3);
+  const me = S.you;
+  const mineTop = me && me.rank >= 1 && me.rank <= 3;
+  const extra = h('div');
+  const el = h('div.screen.podiumscreen' + (finished ? '.finished' : ''), garland(),
+    h('div.scroll',
+      h('div.sec-head.center', h('h2.title.big', toyTitle(t(finished ? 'final.title' : 'podium.title')))),
+      podiumBlock(r, top),
+      me && h('section.card.yourrank' + (mineTop ? '.top' : ''), rosette(me.rank, 'big'), h('div', h('b', t(mineTop ? 'podium.youTop' : 'podium.you', { n: me.rank })), h('span', t('common.points', { n: me.points || 0 })))),
+      extra,
+      h('div.sec-head', h('h3', t('common.ranking'))), rankList(),
+      h('p.next', icon('tv'), t(finished ? 'final.thanks' : 'podium.watchTv')), h('div.bar-space')));
+  confetti(mineTop ? 60 : 30);
+  if (mineTop) { play('ready'); vibrate('win'); flash('#FFC93C', 1); }
+  return { el, extra, update() { } };
+}
+
+// ---------------------------------------------------------------- internet provider (hotspot credentials)
+let uplinkSheet = null;
+export function openUplink() {
+  if (uplinkSheet && !uplinkSheet.closed) return;
+  const os = env.isIOS ? 'ios' : 'android';
+  const ssid = h('input.text-input', { type: 'text', value: prefs.hotspotSsid || '', placeholder: t('uplink.ssidPh'), autocomplete: 'off', autocapitalize: 'off', spellcheck: false, 'aria-label': t('uplink.ssid') });
+  const pw = h('input.text-input', { type: 'text', placeholder: t('uplink.passwordPh'), autocomplete: 'off', autocapitalize: 'off', spellcheck: false, 'aria-label': t('uplink.password') });
+  const err = h('p.field-msg.taken');
+  const steps = (prefix, n) => h('ol.steps', Array.from({ length: n }, (_, i) => h('li', h('b.stepno', String(i + 1)), h('span', t(`${prefix}.step${i + 1}`)))));
+  const sendBtn = btn({
+    label: t('uplink.send'), kind: 'green', onclick: () => {
+      const s = ssid.value.trim(), p = pw.value;
+      const bytes = new TextEncoder().encode(s).length;
+      const pwOk = /^[\x20-\x7E]{8,63}$/.test(p) || /^[0-9a-fA-F]{64}$/.test(p);
+      const e = !s ? 'net.err.ssidEmpty' : bytes > 32 ? 'net.err.ssidTooLong' : (p.length < 8 || p.length > 64) ? 'net.err.passwordLength' : !pwOk ? 'net.err.passwordChars' : null;
+      if (e) { err.textContent = t(e); play('error', 0.7); return; }
+      savePrefs({ hotspotSsid: s });
+      send({ t: 'uplink', ssid: s, password: p });
+      S.uplinkAsked = false;
+      body.replaceChildren(h('div.sheet-icon', icon('cloud')), h('p.sheet-text', t('uplink.sentText')), steps('uplink.leave', 3),
+        h('p.fine', t('uplink.sentFine')), btn({ label: t('common.ok'), kind: 'green', onclick: () => uplinkSheet.close() }));
+    },
+  });
+  uplinkSheet = sheet([
+    h('p.sheet-text', t('uplink.text')),
+    steps('uplink.' + os, 3),
+    h('label.field', h('span', t('uplink.ssid')), ssid),
+    h('label.field', h('span', t('uplink.password')), pw),
+    err, sendBtn, h('p.fine', t('uplink.fine')),
+  ], { title: t('uplink.title'), tab: 'ice', cls: 'uplink' });
+  const body = uplinkSheet.body;
+  play('your_turn'); vibrate('yourTurn');
+}
+
+// ---------------------------------------------------------------- overlays: pause, reconnecting
+export function makeOverlays(pauseEl, linkEl) {
+  let sig = '', lsig = '';
+  return {
+    update() {
+      const st = S.st;
+      const paused = !!(st && st.paused) && S.registered && !S.bye && S.welcomed;
+      const s = sigOf(paused, st && st.pauseReasons, st && st.resumeIn, getLang());
+      if (s !== sig) {
+        sig = s;
+        pauseEl.hidden = !paused;
+        if (paused) {
+          const resume = st.resumeIn;
+          const reasons = (st.pauseReasons || []).slice(0, 3).map((r) => {
+            const p = r.playerId != null ? playerById(r.playerId) : null;
+            return h('li', icon(r.reason === 'phoneDisconnected' ? 'offline' : r.reason === 'phoneHidden' ? 'phone' : r.reason === 'hostUnfocused' ? 'tv' : 'hourglass'),
+              t('pause.' + r.reason, { name: p ? p.name : '' }).replace(/\s+/g, ' ').trim());
+          });
+          pauseEl.replaceChildren(h('div.pause-card', pao('bob'),
+            resume != null ? [h('b.pause-count', String(resume)), h('span.pause-title', t('pause.resuming'))]
+              : [h('span.pause-title', toyTitle(t('pause.title'))), h('ul.pause-why', reasons), h('p.fine', t('pause.wait'))]));
+          if (resume != null) play('tap', 0.8);
+        }
+      }
+      const down = S.welcomed && !S.bye && !S.handoff && S.link !== 'direct' && S.link !== 'relay';
+      const l = sigOf(down, S.link, S.linkDetail.reason, getLang());
+      if (l !== lsig) {
+        lsig = l;
+        linkEl.hidden = !down;
+        if (down) {
+          const r = S.linkDetail.reason;
+          linkEl.replaceChildren(h('div.link-card', h('div.dots', h('i'), h('i'), h('i')),
+            h('b', t(S.link === 'offline' ? 'conn.lost' : 'conn.reconnecting')),
+            h('span', S.link === 'offline' ? t('conn.offline.' + (['noHost', 'hostLeft', 'busy', 'full', 'badRoom'].includes(r) ? r : 'network')) : t('conn.reconnectingText')),
+            btn({ label: t('conn.retry'), kind: 'cream', small: true, block: false, onclick: () => S.conn && S.conn.reconnect() })));
+        }
+      }
+    },
+  };
+}
+export { clamp };

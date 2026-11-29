@@ -25,7 +25,15 @@ export const prefs = Object.assign({
   motionOk: false,          // motion permission was granted before on this phone
   seenRules: {},            // minigame id → true once the rules sheet was read
 }, stored);
-if (!prefs.playerKey) { prefs.playerKey = newKey(); persist(); }
+// A link from the Wi-Fi sign-in popup carries its player key in the fragment (#k=…): adopt it so the browser
+// continues as the same player, then drop it from the address bar.
+const handed = /(?:^#|&)k=([A-Za-z0-9_-]{16,128})/.exec(location.hash || '');
+if (handed) {
+  prefs.playerKey = handed[1];
+  try { history.replaceState(null, '', location.pathname + location.search); } catch { }
+}
+if (!prefs.playerKey) prefs.playerKey = newKey();
+persist();
 
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { storageWorks = false; } }
 export function savePrefs(patch) { Object.assign(prefs, patch); persist(); }
@@ -60,7 +68,8 @@ export const env = {
   client: popup ? 'portal' : 'browser',
   canVibrate: typeof navigator.vibrate === 'function',
   reducedMotion: !!(globalThis.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches),
-  dev: location.port !== '' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1'),
+  // served by the laptop's dev transport (plain WebSocket, no room); ?nodev exercises the real protocol against it
+  dev: location.port !== '' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1') && !qs.has('nodev'),
 };
 export const PUBLIC_URL = 'https://test-officialwebsite.azurewebsites.net/PartyElephant/';
 

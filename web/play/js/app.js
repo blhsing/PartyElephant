@@ -1,0 +1,245 @@
+// Party Elephant phone page: bootstrap, message routing, screen router, input loop, visibility reporting.
+import { connect } from './net/connection.js';
+import { h, t, env, prefs, savePrefs, loadI18n, getLang, setLang } from './base.js';
+import { loadAvatars, toast } from './widgets.js';
+import { S, send, changed, onChange, inMinigame, isMe } from './store.js';
+import { play, haptic, flash, keepAwake, stopVibration, unlockAudio } from './fx.js';
+import { initPhotos, onPhotoChunk, onPhotoAck, resetPhotoTransfers } from './photos.js';
+import { joinScreen, roomScreen, connectScreen, handoffScreen, byeScreen } from './screens-join.js';
+import { makeHeader, makeOverlays, lobbyScreen, waitScreen, playScreen, resultsScreen, podiumScreen, openUplink, rankList } from './screens-game.js';
+import { weScreen, giftGrid } from './screens-we.js';
+
+const $ = (id) => document.getElementById(id);
+let header, overlays, cur = null, curKey = '';
+
+// ---------------------------------------------------------------- screens
+function finishedScreen() {
+  const scr = podiumScreen(true);
+  let sig = '';
+  scr.update = () => {
+    const w = S.we;
+    const s = w ? JSON.stringify((w.gifts || []).map((g) => [g.giftId, g.ownerId, g.photoVersion])) : '';
+    if (s === sig) return;
+    sig = s;
+    scr.extra.replaceChildren(...(w && (w.gifts || []).length ? [h('div.sec-head', h('h3', t('we.gallery'))), giftGrid(w, false)] : []));
+  };
+  return scr;
+}
+const SCREENS = {
+  room: roomScreen, connect: connectScreen, handoff: handoffScreen, bye: byeScreen, join: joinScreen, lobby: lobbyScreen,
+  wait: waitScreen, play: playScreen, results: resultsScreen, podium: () => podiumScreen(false), we: weScreen, finished: finishedScreen,
+};
+function pickScreen() {
+  if (!S.room && !env.dev) return 'room';
+  if (S.handoff) return 'handoff';
+  if (S.bye) return 'bye';
+  if (!S.welcomed) return 'connect';
+  if (!S.registered || (S.editing && S.canEdit)) return 'join:' + (S.registered ? 'edit' : 'new');
+  if (S.you && S.you.left && S.phase !== 'finished') return 'bye';
+  switch (S.phase) {
+    case 'lobby': return 'lobby';
+    case 'practice': case 'countdown': case 'playing':
+      return S.st && S.st.playing && S.st.minigame ? 'play:' + S.st.minigame.id + ':' + S.st.round : 'wait';
+    case 'roundResults': return S.st && S.st.lastResults ? 'results:' + S.st.round : 'wait';
+    case 'podium': return 'podium';
+    case 'whiteElephant': return 'we';
+    case 'finished': return 'finished';
+    default: return 'lobby';
+  }
+}
+function render() {
+  if (S.editing && !S.canEdit) S.editing = false;
+  const key = pickScreen() + '|' + getLang() + '|' + (S.langRev || 0);
+  if (key !== curKey) {
+    if (cur && cur.destroy) { try { cur.destroy(); } catch (e) { console.error(e); } }
+    curKey = key;
+    const name = key.split(/[:|]/)[0];
+    cur = SCREENS[name]();
+    cur.name = name;
+    const host = $('screen');
+    host.replaceChildren(cur.el);
+    host.dataset.screen = name;
+    document.body.dataset.screen = name;
+    if (name !== 'play') stopVibration();
+  }
+  try { cur.update(); } catch (e) { console.error(e); }
+  header.update();
+  overlays.update();
+  keepAwake(S.registered && !S.bye && (inMinigame() || (S.phase === 'whiteElephant' && S.we && S.we.turn !== 'done')));
+}
+
+// ---------------------------------------------------------------- messages
+function applyState(m) {
+  const prevPhase = S.phase;
+  if (m.you) S.you = m.you;
+  if (typeof m.registered === 'boolean') S.registered = m.registered;
+  if (typeof m.canEdit === 'boolean') S.canEdit = m.canEdit;
+  if (m.taken) S.taken = m.taken;
+  if (m.phase) S.phase = m.phase;
+  if (m.room && !S.room) S.room = m.room;
+  if (S.registered && S.you && S.you.name && S.you.avatarId && (prefs.name !== S.you.name || prefs.avatarId !== S.you.avatarId)) savePrefs({ name: S.you.name, avatarId: S.you.avatarId });
+  if (S.phase !== prevPhase) {
+    if (!inMinigame()) S.fb = {};
+    if (S.phase !== 'whiteElephant' && S.phase !== 'finished') S.we = null;
+    if (S.phase === 'lobby') S.rulesShownFor = null;
+  }
+}
+function onWe(view) {
+  const prev = S.we;
+  S.we = view;
+  if (!prev || S.playerId == null) return;
+  // my gift changed hands → the "stolen from you" moment
+  for (const g of prev.gifts || []) {
+    if (!isMe(g.ownerId)) continue;
+    const now = (view.gifts || []).find((x) => x.giftId === g.giftId);
+    if (now && now.ownerId !== g.ownerId) {
+      S.stolenMoment = { by: now.ownerId, number: g.number };
+      play('steal'); flash('#8A5CF6', 1);
+    }
+  }
+  const mineNow = isMe(view.currentPlayerId) && view.turn === 'choosing';
+  const mineBefore = isMe(prev.currentPlayerId) && prev.turn === 'choosing';
+  if (mineNow && !mineBefore) { play('your_turn'); flash('#FFC93C', 1); }
+  if (view.turn === 'jumpWindow' && prev.turn !== 'jumpWindow' && (view.jumpEligible || []).includes(S.playerId)) play('your_turn', 0.7);
+  if (view.turn === 'done' && prev.turn !== 'done') play('ready');
+}
+function onMessage(m) {
+  switch (m.t) {
+    case 'welcome':
+      S.welcomed = true; S.playerId = m.playerId; S.bye = null;
+      applyState(m);
+      if (S.claiming != null) { if (m.registered) toast(t('claim.done'), 'good'); S.claiming = null; }
+      if (m.registered) { S.nameError = null; S.avatarError = false; }
+      break;
+    case 'state':
+      S.st = m;
+      applyState(m);
+      break;
+    case 'reject':
+      if (m.reason === 'nameTaken') { S.nameError = 'taken'; play('error'); }
+      else if (m.reason === 'avatarTaken') { S.avatarError = true; play('error'); }
+      else if (m.reason === 'kicked' || m.reason === 'full') { S.bye = m.reason; S.conn.close(); }
+      else if (m.reason === 'locked') { S.editing = false; toast(t('toast.locked')); }
+      else if (m.reason === 'invalid' && m.detail === 'claim') { S.claiming = null; toast(t('claim.failed')); play('error'); }
+      else if (m.reason === 'invalid' && m.detail === 'name') S.nameError = 'invalid';
+      break;
+    case 'fb': {
+      const { haptic: hname, strength } = m;
+      if (m.state !== undefined || m.progress !== undefined || m.lives !== undefined || m.hint !== undefined || !hname) {
+        S.fb = { state: m.state, progress: m.progress, lives: m.lives, hint: m.hint };
+        if (cur && cur.onFb) cur.onFb(S.fb);
+      }
+      if (hname) onHaptic(hname, strength);
+      return; // no re-render: cues go straight to the controller
+    }
+    case 'we': onWe(m.view); break;
+    case 'photo': onPhotoChunk(m); return;
+    case 'photoAck': onPhotoAck(m); return;
+    case 'photoReq': S.photoReq = { ...m, at: Date.now() }; if (!isMe(m.forPlayerId) || m.retake) toast(t(m.retake ? 'we.retakeToast' : 'we.photoToast')); break;
+    case 'weJump':
+      S.jumpResult = { ok: !!m.ok, reason: m.reason };
+      if (m.ok) { play('ready'); flash('#FFC93C', 1); } else { play('error'); toast(t('we.jump.' + (m.reason || 'taken'))); }
+      break;
+    case 'toast': toast(t(m.key, m.args || {})); break;
+    case 'uplinkReq': S.uplinkAsked = true; openUplink(); break;
+    case 'bye':
+      // Stop here: reconnecting would say hello again, which rejoins a quitter / steals the player back from the other tab.
+      S.bye = m.reason || 'quit'; S.editing = false; S.conn.close();
+      break;
+    default: return;
+  }
+  changed();
+}
+function onHaptic(name, strength) {
+  // `cooking` repeats every 0.4 s: buzz only (no glow); everything else also glows (the iPhone substitute).
+  haptic(name, strength);
+  if (name === 'yourTurn' || name === 'yourChance') play('your_turn', 0.9);
+  else if (name === 'win') play('ready');
+  else if (name === 'bump' && (strength ?? 1) > 0.5) play('hit', 0.5);
+  else if (name === 'tick') play('tap', 0.8);
+}
+
+// ---------------------------------------------------------------- connection
+function hello() {
+  const m = { t: 'hello', playerKey: prefs.playerKey, lang: getLang(), client: env.client, ua: env.ua.slice(0, 300), vibration: !!prefs.vibration };
+  const cp = env.qs.get('cp');
+  if (cp) m.cp = cp;
+  return m;
+}
+function start() {
+  S.conn = connect(S.room || 'DEV', {
+    hello,
+    onMessage,
+    onState: (state, detail) => {
+      const was = S.link;
+      S.link = state; S.linkDetail = detail || {};
+      if ((state === 'direct' || state === 'relay') && was !== state) { visSent = null; reportVisibility(); }
+      if (state === 'offline' || state === 'connecting') resetPhotoTransfers();
+      changed();
+    },
+  }, env.dev ? { dev: true } : {});
+  initPhotos(send);
+}
+
+// ---------------------------------------------------------------- input loop (≤ 60 packets/s while a minigame runs)
+let seq = 0, lastSent = 0, lastPacket = '', flickHold = 0, flickValue = 0;
+function inputLoop(now) {
+  requestAnimationFrame(inputLoop);
+  if (!cur || cur.name !== 'play' || !cur.ctl) return;
+  if (now - lastSent < 15.5) return;
+  const c = cur.ctl.sample(); // also animates the controller (pan tilt, glider marker)
+  if (S.st && S.st.paused) return;
+  if (S.link !== 'direct' && S.link !== 'relay') return;
+  if (c.f > 0) { flickValue = c.f; flickHold = 4; } // repeat a flick over a few packets: input packets may be dropped
+  const f = flickHold > 0 ? flickValue : 0;
+  const r = (v) => Math.round(v * 1000) / 1000;
+  const body = `${r(c.sx)},${r(c.sy)},${c.b},${r(c.tx)},${r(c.ty)},${f}`;
+  if (body === lastPacket && now - lastSent < 66 && flickHold <= 0) return; // idle: 15 packets/s keep-alive
+  if (flickHold > 0) flickHold--;
+  lastPacket = body; lastSent = now;
+  S.conn.sendInput({ t: 'in', sx: r(c.sx), sy: r(c.sy), b: c.b, tx: r(c.tx), ty: r(c.ty), f, seq: ++seq });
+}
+
+// ---------------------------------------------------------------- visibility → `vis`
+let visSent = null, blurTimer = null;
+function reportVisibility() {
+  const visible = document.visibilityState === 'visible';
+  if (!visible && Date.now() < S.busyUntil) return; // system camera / permission prompt: not "away"
+  if (visible === visSent || !S.welcomed) return;
+  visSent = visible;
+  send({ t: 'vis', visible });
+}
+document.addEventListener('visibilitychange', () => { clearTimeout(blurTimer); reportVisibility(); });
+addEventListener('pagehide', () => { if (S.welcomed && visSent !== false && Date.now() >= S.busyUntil) { visSent = false; send({ t: 'vis', visible: false }); } });
+addEventListener('pageshow', reportVisibility);
+// Focus loss without hiding (notification shade, app switcher peek): report only if it lasts.
+addEventListener('blur', () => {
+  clearTimeout(blurTimer);
+  blurTimer = setTimeout(() => {
+    if (!document.hasFocus() && Date.now() >= S.busyUntil && S.welcomed && visSent !== false && !env.dev) { visSent = false; send({ t: 'vis', visible: false }); }
+  }, 2500);
+});
+addEventListener('focus', () => { clearTimeout(blurTimer); S.busyUntil = 0; reportVisibility(); });
+
+// ---------------------------------------------------------------- boot
+async function boot() {
+  header = makeHeader($('hdr'));
+  overlays = makeOverlays($('pause'), $('link'));
+  await Promise.all([loadI18n(), loadAvatars()]);
+  if (!prefs.lang) setLang(getLang());
+  document.title = t('app.title');
+  onChange(render);
+  render();
+  if (S.room || env.dev) start();
+  requestAnimationFrame(inputLoop);
+  // iOS: stop double-tap zoom and rubber-band scrolling while a controller is on screen
+  document.addEventListener('touchmove', (e) => { if (document.body.dataset.screen === 'play' && !e.target.closest('.sheet')) e.preventDefault(); }, { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input,textarea,.sel')) e.preventDefault(); });
+  addEventListener('pointerdown', unlockAudio, { once: true });
+  $('boot').remove();
+}
+boot().catch((e) => { console.error(e); const b = $('boot'); if (b) b.textContent = 'Could not start. Please reload. 無法啟動，請重新整理。'; });
+void rankList;
+// test hook (dev server only): lets an automated browser inspect and poke the page
+if (env.dev) globalThis.__pe = { S, send, changed, onMessage };
