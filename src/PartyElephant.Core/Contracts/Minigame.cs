@@ -1,0 +1,98 @@
+// Lead-owned contract. Do not rename or remove members; additive changes go through the lead.
+namespace PartyElephant.Core.Contracts;
+
+/// <summary>Buttons on the phone controller (bit flags).</summary>
+[Flags]
+public enum Buttons : uint
+{
+    None = 0,
+    A = 1,      // primary action: dash (bumper), flap/boost (glide), drop/serve (sizzle)
+    B = 2,      // secondary action
+}
+
+/// <summary>
+/// One phone's latest controls, sampled by the phone and sent up to 60 times per second.
+/// Stick: -1..1 (x right, y up). Tilt: calibrated device tilt -1..1 (x = roll right, y = pitch nose-up),
+/// 0,0 is the pose captured at calibration. Flick: strongest upward flick impulse since the previous packet,
+/// in g above rest (0 when none). Seq increases by one per packet.
+/// </summary>
+public readonly record struct PlayerInput(
+    float StickX, float StickY, Buttons Buttons, float TiltX, float TiltY, float Flick, int Seq)
+{
+    public static readonly PlayerInput Idle = default;
+    public bool Has(Buttons b) => (Buttons & b) == b;
+}
+
+public enum ScreenLayout { Split, Shared }
+
+public enum ControlScheme { Stick, StickDash, Tilt, PanFlick }
+
+public sealed record MinigameInfo(
+    string Id,
+    string NameZh,
+    string NameEn,
+    ScreenLayout Layout,
+    ControlScheme Controls,
+    bool NeedsMotion,
+    int MinPlayers,
+    int MaxPlayers);
+
+/// <summary>Place 1 is best. Players who tie share the same place.</summary>
+public readonly record struct Placement(int PlayerId, int Place);
+
+/// <summary>A participant handed to a minigame. Slot is 0..n-1 in join order (used for colours and split cells).</summary>
+public sealed record MinigamePlayer(int PlayerId, int Slot, string Name, string AvatarId, bool IsBot);
+
+/// <summary>Per-phone cue produced by a minigame each tick (null fields mean "no change").</summary>
+public sealed record PhoneFeedback(
+    string? State = null,       // short machine state for the phone UI, e.g. "cooking", "flipNow", "out", "spectate"
+    float? Progress = null,     // 0..1 personal progress bar
+    int? Lives = null,
+    bool Vibrate = false,       // one short buzz this tick (Android; iPhone shows a visual cue instead)
+    string? Hint = null);       // i18n key of a short hint to show
+
+/// <summary>
+/// Deterministic fixed-step minigame simulation. The server calls Tick 60 times per second while playing.
+/// Practice: when practice is true the game never finishes on its own; eliminated players respawn
+/// after a short delay and nothing is scored.
+/// </summary>
+public interface IMinigame
+{
+    MinigameInfo Info { get; }
+
+    void Start(IReadOnlyList<MinigamePlayer> players, int seed, bool practice);
+
+    /// <summary>Advance one fixed step (1/60 s). Inputs contains every participant (Idle when unknown).</summary>
+    void Tick(IReadOnlyDictionary<int, PlayerInput> inputs);
+
+    /// <summary>Remove a player at once (quit or kick). They rank as eliminated at this moment.</summary>
+    void Eliminate(int playerId);
+
+    bool IsFinished { get; }
+
+    /// <summary>Valid once IsFinished: one entry per participant, place 1 best, ties share a place.</summary>
+    IReadOnlyList<Placement> Results { get; }
+
+    /// <summary>Display frame for the TV (serialized with System.Text.Json, camelCase). Small: sent at 30–60 Hz.</summary>
+    object Snapshot();
+
+    PhoneFeedback PhoneFeedback(int playerId);
+
+    /// <summary>Input a reasonable bot would send this tick (used by --bots and tests). Must be deterministic per rng.</summary>
+    PlayerInput BotInput(int playerId, Random rng);
+}
+
+public static class MinigameRegistry
+{
+    private static readonly Dictionary<string, Func<IMinigame>> Factories = new();
+
+    public static void Register(string id, Func<IMinigame> factory) => Factories[id] = factory;
+
+    public static IMinigame Create(string id) =>
+        Factories.TryGetValue(id, out var f) ? f() : throw new KeyNotFoundException($"Unknown minigame '{id}'");
+
+    public static IReadOnlyCollection<string> Ids => Factories.Keys;
+
+    /// <summary>Ids of the first build, in menu order.</summary>
+    public static readonly string[] Builtin = ["sizzle", "glide", "trapdoor", "bumper"];
+}
