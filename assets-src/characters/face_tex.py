@@ -60,7 +60,7 @@ class Canvas:
     """RGBA layer canvas in supersampled pixels; coordinates given in face degrees (az right+, el up+)."""
 
     def __init__(self, bg):
-        self.img = Image.new('RGBA', (W * SS, FACE_H * SS), bg + (255,))
+        self.img = Image.new('RGBA', (W * SS, FACE_H * SS), (bg + (255,)) if bg else (0, 0, 0, 0))
 
     xf = None
 
@@ -145,7 +145,20 @@ LINE = (52, 34, 44)
 
 def draw_eye(cv, side, cx, cy, spec, f):
     e = EYES[spec]
+    st = f.get('_st') or {}      # expression state (face_expr.py): lid, lid_in, low, iris, scale, shift, sparkle, teary
+    if st:
+        e = dict(e)
+        c0, c3 = e['up'][0][1], e['up'][3][1]
+
+        def LID(p, k, t):
+            base = c0 + (c3 - c0) * t
+            return (p[0], base + (p[1] - base) * k)
+        lid, lid_in, low = st.get('lid', 1.0), st.get('lid_in', 1.0), st.get('low', 1.0)
+        e['up'] = [e['up'][0], LID(e['up'][1], lid * lid_in, .3), LID(e['up'][2], lid, .7), e['up'][3]]
+        e['lo'] = [e['lo'][0], LID(e['lo'][1], low, .3), LID(e['lo'][2], low, .7), e['lo'][3]]
+        e['ir'] = (e['ir'][0] * st.get('iris', 1.0), e['ir'][1] * st.get('iris', 1.0))
     w, h = e['w'] * f.get('eye_scale', 1.0) * 1.24, e['h'] * f.get('eye_scale', 1.0) * 1.24
+    w, h = w * st.get('scale', 1.0), h * st.get('scale', 1.0)
 
     def T(p):
         return (cx + side * p[0] * w, cy + p[1] * h)
@@ -160,11 +173,12 @@ def draw_eye(cv, side, cx, cy, spec, f):
     cv.poly(outline, (255, 255, 255, 255))
     # sclera top shadow
     sh = [(p[0], p[1] - h * 0.42) for p in up]
-    cv.poly(up + sh[::-1], (196, 204, 232, 255), mask=m)
+    if not st.get('noshade'):
+        cv.poly(up + sh[::-1], (196, 204, 232, 255), mask=m)
     # iris
     top, bot = hx(f['iris'][0]), hx(f['iris'][1])
     irx, iry = e['ir'][0] * w, e['ir'][1] * h
-    icx, icy = cx + side * 0.02 * w, cy + e['iy'] * h
+    icx, icy = cx + side * 0.02 * w + st.get('shift', 0.0) * w, cy + (e['iy'] + st.get('dy', 0.0)) * h
     L = cv.layer()
     d = ImageDraw.Draw(L)
     x0, y0 = cv.P(icx - irx, icy + iry)
@@ -216,6 +230,24 @@ def draw_eye(cv, side, cx, cy, spec, f):
     cv.ellipse((icx + irx * .42, icy - iry * .42), irx * .16, iry * .12, (255, 255, 255, 235), mask=m)
     if f.get('sparkle'):
         cv.ellipse((icx + irx * .05, icy - iry * .62), irx * .10, iry * .07, (255, 255, 255, 220), mask=m)
+    if st.get('sparkle'):       # excited: bigger catch-lights and a four-point star
+        cv.ellipse((icx - irx * .30, icy + iry * .36), irx * .46, iry * .36, (255, 255, 255, 255), mask=m, rot=-20)
+        sx_, sy_, sr = icx + irx * .36, icy - iry * .28, iry * .40
+        pts = []
+        for i in range(8):
+            a = i * math.pi / 4
+            r = sr if i % 2 == 0 else sr * .28
+            pts.append((sx_ + r * math.cos(a) * irx / iry * 1.2, sy_ + r * math.sin(a)))
+        cv.poly(pts, (255, 255, 255, 255), mask=m)
+        cv.ellipse((icx - irx * .5, icy - iry * .5), irx * .10, iry * .08, (255, 255, 255, 235), mask=m)
+    if st.get('teary'):         # watery: light pool at the bottom of the iris, wobbly lights, a bead on the lower lid
+        cv.ellipse((icx, icy - iry * .74), irx * .85, iry * .24, light(bot, .78) + (215,), mask=pm, blur=0.35)
+        cv.ellipse((icx + irx * .26, icy + iry * .12), irx * .22, iry * .17, (255, 255, 255, 255), mask=m)
+        cv.ellipse((icx - irx * .46, icy - iry * .30), irx * .14, iry * .11, (255, 255, 255, 240), mask=m)
+        bx, by = lo[int(len(lo) * .74)]
+        cv.ellipse((bx, by - 1.2), 2.9, 3.3, (120, 190, 240, 255))
+        cv.ellipse((bx, by - 1.2), 2.2, 2.6, (190, 232, 255, 255))
+        cv.ellipse((bx - .7, by - .4), .8, .9, (255, 255, 255, 255))
     # eyeshadow
     if f.get('shadow'):
         sc = hx(f['shadow'])
@@ -343,17 +375,20 @@ def draw_mouth(cv, kind, y, f):
         cv.stroke([(2.0, y - 1.5), (3.0, y - 3.6), (3.9, y - .8)], .45, .45, line + (255,))
 
 
-def draw_face(f, skin):
-    """f: face spec dict. returns RGBA 512x384."""
+OVER_EXTRAS = ('scar', 'eyepatch', 'glasses', 'roundglasses')     # drawn above the eyes (own layer for expressions)
+
+
+def draw_face(f, skin, parts=('base', 'eyes', 'brows', 'mouth', 'over'), transparent=False):
+    """f: face spec dict. returns RGBA 512x384. parts selects layers (face_expr.py builds the expression sheets)."""
     skin = hx(skin) if isinstance(skin, str) else skin
     f = dict(f)
     f['_skin'] = skin
-    cv = Canvas(skin)
+    cv = Canvas(None if transparent else skin)
     ey = f.get('eye_y', -12.5)
     ex = f.get('eye_x', 27.5)
     # soft face shading: warm tone toward chin / cheeks
     # blush
-    b = f.get('blush', 1)
+    b = f.get('blush', 1) if 'base' in parts else 0
     bc = hx(f.get('blush_col', '#FF7A8A'))
     if b:
         for s in (-1, 1):
@@ -364,28 +399,32 @@ def draw_face(f, skin):
                     cv.stroke([(x + .9, ey - 19.6), (x - .9, ey - 23.4)], .5, .5, mix(bc, (220, 60, 80), .5) + (220,))
     # eyes
     kind = f.get('eye', 'round')
-    for s in (-1, 1):
+    for s in ((-1, 1) if 'eyes' in parts else ()):
         k = kind
         if f.get('wink') and s == f.get('wink'):
             draw_closed_eye(cv, s, s * ex, ey, f, happy=True)
         elif kind == 'happy':
-            draw_closed_eye(cv, s, s * ex, ey, f, happy=True)
+            draw_closed_eye(cv, s, s * ex, ey, f, happy=not f.get('_down'))
         else:
             draw_eye(cv, s, s * ex, ey, k, f)
     # brows
     bcol = hx(f['brow_col']) if 'brow_col' in f else LINE
     e = EYES.get(kind, EYES['round'])
     by = ey + e['h'] * f.get('eye_scale', 1.0) * 1.24 + f.get('brow_dy', 4.5)
-    for s in (-1, 1):
+    for s in ((-1, 1) if 'brows' in parts else ()):
         draw_brow(cv, s, s * (ex + .5), by, f.get('brow', 'soft'), bcol, f.get('brow_thick', 1.0))
     # nose: tiny soft mark
-    cv.ellipse((0.6, ey - 20.5), .8, .55, sat_shadow(skin, .45) + (200,))
+    if 'base' in parts:
+        cv.ellipse((0.6, ey - 20.5), .8, .55, sat_shadow(skin, .45) + (200,))
     # mouth
-    cv.xf = (f.get('mouth_scale', 1.6), f.get('mouth_y', -44.0))
-    draw_mouth(cv, f.get('mouth', 'smile'), f.get('mouth_y', -44.0), f)
-    cv.xf = None
+    if 'mouth' in parts:
+        cv.xf = (f.get('mouth_scale', 1.6), f.get('mouth_y', -44.0))
+        draw_mouth(cv, f.get('mouth', 'smile'), f.get('mouth_y', -44.0), f)
+        cv.xf = None
     # extras
     for x in f.get('extras', ()):
+        if ('over' if x in OVER_EXTRAS else 'base') not in parts:
+            continue
         if x == 'freckles':
             for s in (-1, 1):
                 for dx, dy in ((0, 0), (3, 1.2), (-3, 1.0), (1.5, -1.6), (-1.6, -1.4)):
@@ -399,7 +438,7 @@ def draw_face(f, skin):
             cv.poly([(cx_ + x_ * cr - y_ * sr, cy_ + x_ * sr + y_ * cr) for x_, y_ in pts], (250, 226, 190, 255))
             cv.ellipse((cx_, cy_), 1.5, 1.4, (232, 196, 150, 255))
         elif x == 'scar':
-            cv.stroke([(ex - 3, ey + 24), (ex + 1.5, ey - 25)], .5, .5, sat_shadow(skin, .5) + (255,), wmid=2.0)
+            cv.stroke([(ex - 3, ey + 24), (ex + 1.2, ey - 21)], .5, .5, sat_shadow(skin, .5) + (255,), wmid=2.0)
         elif x == 'whiskers':
             for s in (-1, 1):
                 for k in (-1, 0, 1):

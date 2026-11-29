@@ -25,6 +25,7 @@ def _load(name):
 
 face_tex = _load('face_tex')
 defs = _load('chibi_defs')
+gest = _load('gestures')
 
 TEX = 512.0
 PPD = face_tex.PPD
@@ -1638,11 +1639,15 @@ ANIMS = {
 }
 
 
-def make_animations(arm):
+ALL_ANIMS = dict(ANIMS)
+ALL_ANIMS.update(gest.GESTURES)       # base clips + shared gestures = anim_lib.glb
+
+
+def make_animations(arm, anims=None):
     rest = _rest(arm)
     arm.animation_data_create()
     ad = arm.animation_data
-    for name, (length, loop, keys) in ANIMS.items():
+    for name, (length, loop, keys) in (anims or ANIMS).items():
         act = bpy.data.actions.new(name)
         ad.action = act
         if loop:
@@ -1840,7 +1845,7 @@ def build_avatar(av, opts):
     ob.parent = arm
     mod = ob.modifiers.new('Armature', 'ARMATURE')
     mod.object = arm
-    rest = make_animations(arm)
+    rest = make_animations(arm, ALL_ANIMS if opts.get('gest') else ANIMS)
     stats = dict(verts=len(ob.data.vertices), faces=len(ob.data.polygons))
     if not opts['no_glb']:
         out = os.path.join(opts['glbdir'], av['id'] + '.glb')
@@ -1872,7 +1877,7 @@ def build_avatar(av, opts):
             os.makedirs(os.path.join(bdir, 'anim'), exist_ok=True)
             sc.render.resolution_x = sc.render.resolution_y = 300
             aim(cam, (0, 0, 0.52), 28, 8, 5.4, 105)
-            for name, (length, loop, keys) in ANIMS.items():
+            for name, (length, loop, keys) in (gest.GESTURES if opts.get('gest') else ANIMS).items():
                 arm.animation_data.action = bpy.data.actions[name]
                 for k in range(4):
                     sc.frame_set(int(round(length * k / 4)) if loop else int(round(length * k / 3)))
@@ -1895,6 +1900,32 @@ def build_avatar(av, opts):
     return stats
 
 
+def build_lib(opts):
+    """game/assets/characters/anim_lib.glb: the skeleton, a one-triangle skinned mesh (so Godot imports a Skeleton3D
+    with the same node path as the avatars: Chibi/Skeleton3D) and every clip of ALL_ANIMS."""
+    clear_scene()
+    bpy.context.scene.render.fps = 30
+    me = bpy.data.meshes.new('lib')
+    me.from_pydata([(0, 0, 0), (0.001, 0, 0), (0, 0, 0.001)], [], [(0, 1, 2)])
+    ob = bpy.data.objects.new('body', me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.vertex_groups.new(name='root').add([0, 1, 2], 1.0, 'REPLACE')
+    arm = make_armature()
+    ob.parent = arm
+    ob.modifiers.new('Armature', 'ARMATURE').object = arm
+    make_animations(arm, ALL_ANIMS)
+    out = os.path.join(opts['glbdir'], 'anim_lib.glb')
+    for o in bpy.context.scene.objects:
+        o.select_set(o in (ob, arm))
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', use_selection=True, export_animations=True,
+                              export_animation_mode='NLA_TRACKS', export_yup=True, export_apply=False, export_skins=True,
+                              export_materials='NONE', export_optimize_animation_size=True, export_force_sampling=True,
+                              export_frame_step=2, export_cameras=False, export_lights=False, export_morph=False,
+                              export_tangents=False, export_attributes=False, export_extras=False)
+    print('LIB', out, os.path.getsize(out), len(ALL_ANIMS))
+
+
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     opts = dict(no_glb='--no-glb' in argv, no_render='--no-render' in argv, no_full='--no-full' in argv, size=512,
@@ -1907,6 +1938,11 @@ def main():
             opts['size'] = int(argv[i + 1])
         if a == '--outdir':
             opts['glbdir'] = argv[i + 1]
+    opts['gest'] = '--gest' in argv
+    if '--lib' in argv:
+        os.makedirs(opts['glbdir'], exist_ok=True)
+        build_lib(opts)
+        return
     avs = [a for a in defs.AVATARS if ids is None or a['id'] in ids]
     os.makedirs(opts['glbdir'], exist_ok=True)
     for av in avs:

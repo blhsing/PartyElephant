@@ -6,6 +6,8 @@
 | `face_tex.py` | draws the 512×512 atlas per avatar with Pillow: anime face (eyes, brows, mouth, blush, marks) on top, colour strips and cells below |
 | `build_chibi.py` | Blender: builds the single skinned mesh + 17-bone rig + 10 animations, exports the glb, renders portrait / full body / animation frames |
 | `build.ps1` | runs `build_chibi.py` through `tools\run_blender.ps1` (options without dashes: `ids=a,b no-glb no-render no-full anims size=512 outdir=...`) |
+| `face_expr.py` | Pillow: expression sheets `game/assets/characters/faces/` (per-avatar eyes, shared mouths / brows / overlays / emotes, `faces.json`) and 2D previews |
+| `gestures.py` | the shared gesture clips as pose data; `build.ps1 lib` exports `anim_lib.glb`; `build.ps1 ids=<id> no-glb no-full anims gest` renders frames for `animsheet.py <id> out.png gest` |
 | `post.py` | Pillow: portrait tiles (webp), full-body stickers, `data/avatars.json`, contact sheets in `assets-src/_review` |
 | `animsheet.py`, `sheet.py`, `glbinfo.py` | review helpers |
 

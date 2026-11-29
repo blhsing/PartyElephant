@@ -164,6 +164,37 @@ themselves. Text on a slot colour: ink on vivid and light tones except Blue/Viol
   `glide` = prone, arms spread (Glide Academy); `hold` = both hands forward (pan handle in Sizzle Cube);
   `wave` for lobby/podium. Bones for attachments: `hand_L`, `hand_R`, `head`, `chest`.
   Root has squash-and-stretch scale keys in `jump`, `win`, `hit`.
+- Expressions and gestures: use `AvatarActor` (`docs/ARCHITECTURE.md` §6), not the raw glb. Faces are layered
+  sheets (the avatar's own eyes in 9 states; shared brows, mouths, overlays), bodies use the shared 32-clip library.
+  Anime shorthand is welcome: emote stickers pop above the head (sparkles, sweat drop, anger mark, hearts, zzz, !).
+  Expression changes are instant (no cross-fade), like a manga panel change; pair them with a gesture.
+
+  | Situation (`React`) | Face | Body |
+  |---|---|---|
+  | LobbyJoin | happy / cheering | wave, then idle |
+  | Ready | happy / cheering | fist pump |
+  | Waiting | neutral | idle (+ look around, stretch) |
+  | Paused | sleepy / neutral | sleepy nod, look around |
+  | Countdown | focused / nervous / happy | idle, fidget, one cheer |
+  | Playing | focused | (minigame clip: run, glide, hold) |
+  | PlayingHard | effort for 1.2 s | effort lean when idle |
+  | Hit | surprised / dizzy, brief | hit |
+  | Fall | surprised / crying | fall |
+  | Stunned | dizzy | dizzy wobble |
+  | Eliminated | disappointed / crying | slump → lose, cry, head in hands |
+  | RoundWin | cheering / laughing | cheer, victory dance, win jump |
+  | RoundGood / RoundBad | happy / disappointed, pouty | clap, fist pump / slump, pout |
+  | RankUp / RankSame / RankDown | cheering / neutral / disappointed | fist pump, cheer / clap / slump, shock |
+  | PodiumFirst | cheering / laughing | victory dance, cheer |
+  | PodiumRunnerUp | happy | bow → wave, clap |
+  | PodiumOther / PodiumLast | happy / crying, disappointed | clap / cry, head in hands |
+  | WeMyTurn | cheering / happy | fist pump, cheer |
+  | WeStealing | smug | rub hands, tiptoe sneak |
+  | WeRobbed | pouty | arms crossed + stomp, shock jump |
+  | WeUnwrap | love-struck / cheering | hands on cheeks, cheer |
+  | WeJumpInCountdown | nervous / focused | fidget, thinking |
+  | WeWatching | neutral / happy | idle, look around |
+  | Taunt / Thinking / Applaud / Bow | smug, laughing / focused / happy / happy | taunt, point / think / clap / bow |
 - Style identity: **cute** — pastel, round or droopy eyes, blush, bows/animal ears, dots; **cool** — sharper
   eyes, sporty or sleek outfits, headphones/caps/scarves, stripes; **evil** — mischievous little villains (horns,
   capes, bat wings, fangs, slit pupils) in grape/berry/lime on dark-but-not-black clothes, diamonds.

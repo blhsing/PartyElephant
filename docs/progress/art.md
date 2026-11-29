@@ -20,3 +20,24 @@
 ## Resume
 See `assets-src/characters/README.md`. Edit `chibi_defs.py`, run `build.ps1 ids=<id> no-glb` and `sheet.py` to
 preview, then the full build + `post.py`. Branding: `build_mark.py` (Blender) then `compose.py`.
+
+## Avatar expressions and gestures (added 2026-11-29)
+
+Done
+- Expression sheets: `game/assets/characters/faces/` (72 per-avatar sheets, `_shared.webp`, `faces.json`; 7.6 MB),
+  generator `assets-src/characters/face_expr.py` (about 8 minutes for all; `face_expr.py <ids>` for a few).
+- Gesture library: `game/assets/characters/anim_lib.glb` (32 clips, 378 KB), data in `gestures.py`,
+  `build.ps1 lib`. The 72 avatar glbs were NOT re-exported (they still contain the 10 base clips and the baked face).
+- Godot: `chibi_toon.gdshader` (face layers), `game/src/Characters/` (`AvatarActor`, `AvatarPortrait`, `AvatarFaces`,
+  enums, `AvatarTest` review scene). API: `docs/ARCHITECTURE.md` §6.
+- Verified in a real Godot window (run.ps1 -Without Screens,Ui,Minigames, AvatarTest scene): toon shader + outline,
+  15 expressions on 6 avatars through `AvatarPortrait`, all 32 clips in 3D, 36 avatars reacting. Screenshots:
+  `assets-src/_review/godot_*.png`; 2D previews `expressions_2d_*.png`; Blender gesture frames
+  `gestures_f-cute-01.png` (rendered before the last pose tweaks).
+
+Not done / notes
+- Arms are short next to the big head: "hands on head / eyes / cheeks" poses read as hands beside the face.
+- No lip-sync or eye tracking. Expression change is an instant swap.
+- `MgChibi` (minigames) and `Avatar3D` / `Kit.AvatarId` (UI) still exist; their owners switch to `AvatarActor`.
+- The run.ps1 snapshot (`-Without ...`) keeps its own import cache: after adding assets copy
+  `game\.godot\imported\*` into `%TEMP%\pe_godot_snap\game\.godot\imported`, or the new files fail to load.

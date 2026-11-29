@@ -268,3 +268,73 @@ public partial class BumperView : MinigameViewBase
   (default path `build/game/`), icon `res://assets/branding/app.ico`:
   `Godot_v4.7.2-stable_mono_win64_console.exe --headless --path game --export-release "Windows Desktop" <abs>\PartyElephant.exe`.
   The installer puts the server publish in `server\` next to the exe.
+
+## 6. Avatar API
+
+Owner: art direction (`game/src/Characters/**`, `game/assets/characters/**`). Namespace
+`PartyElephant.Game.Characters`. One component for every place that shows a player in 3D or as a live 2D tile.
+The API below is stable: members and enum values are only added.
+
+### 6.1 `AvatarActor` (Node3D)
+
+```csharp
+var a = AvatarActor.Create(player.AvatarId);     // or: new AvatarActor(); a.Load(id);
+AddChild(a);                                      // faces +Z, ~1 unit tall, origin between the feet
+a.React(Situation.RoundWin);                      // expression + gesture for a game situation
+a.SetExpression(Expression.Surprised, 0.8f);      // 0.8 s, then back to the last lasting expression
+a.SetExpression(Expression.Focused);              // until changed
+a.PlayGesture(Gesture.Run, loop: true);           // looping: becomes the ambient clip
+a.PlayGesture(Gesture.FistPump);                  // once, then back to the ambient clip
+```
+
+- `static AvatarActor Create(string? avatarId, int salt = 0)`, `void Load(string? avatarId, int salt = 0)` (can be
+  called again to swap the model), `static string Resolve(string? id, int salt = 0)`: known ids pass, anything else
+  (`null`, `"bot:3"`) maps to a stable real avatar (same rule as `Mg.ResolveAvatar`; bots spread over sexes and
+  styles). Missing model → grey placeholder, never an exception.
+- `void SetExpression(Expression e, float holdSeconds = 0)` — `Expression`: `Neutral Happy Cheering Laughing Effort
+  Focused Surprised Nervous Disappointed Crying Pouty Smug Dizzy Sleepy LoveStruck`. Some pop an emote sticker
+  above the head (`ShowEmotes`, default true).
+- `void PlayGesture(Gesture g, bool loop = false)` — `Gesture`: base `Idle Run Jump Fall Hit Glide Hold Win Lose
+  Wave`, gestures `Cheer Clap FistPump VictoryDance Bow Slump HeadInHands EffortLean Fidget ShockJump Sneak RubHands
+  Pout DizzyWobble Think Point Taunt IdleLook IdleStretch Sleepy Love Cry`. `loop: true` sets `Ambient`;
+  `loop: false` plays once (looping clips about 1.6 s) and returns to `Ambient`.
+  `Play(string clip, float speed = 1, float blend = 0.15f, bool restart = false)` exists for code ported from
+  `MgChibi` / `Avatar3D` (clip names: `idle run jump fall hit glide hold win lose wave cheer clap fist_pump dance bow
+  slump head_in_hands effort fidget shock sneak rub_hands pout dizzy think point taunt idle2 idle3 sleepy love cry`).
+- `void React(Situation s)` — picks one of 1-3 expression + gesture variants per situation and starts after a
+  0-0.28 s random delay, so 36 avatars do not move in sync. `Situation`: `LobbyJoin Ready Waiting Paused Countdown
+  Playing PlayingHard Hit Fall Stunned Eliminated RoundWin RoundGood RoundBad RankUp RankSame RankDown PodiumFirst
+  PodiumRunnerUp PodiumOther PodiumLast WeMyTurn WeStealing WeRobbed WeUnwrap WeJumpInCountdown WeWatching Taunt
+  Thinking Applaud Bow` (table: `docs/DESIGN.md` §7). `Playing` and `PlayingHard` only change the face, so a
+  minigame keeps driving `Run`/`Glide`/`Hold` itself.
+- `void ShowEmote(Emote e, float seconds = 1.6f)` — `Anger Sweat Sparkle Heart Zzz Exclaim Question Dizzy Note Tear
+  Bulb Gloom Fire Star Dots Steam`.
+- Built in: blinking (`AutoBlink`), idle variety (`IdleVariety`: now and then `IdleLook` / `IdleStretch` while the
+  ambient clip is `Idle`), per-avatar speed variation of ±6 % and a random start phase (`Desync(phase01)` sets it).
+- State: `AvatarId`, `Loaded`, `Info` (names, sex, style, colour), `Expression`, `Ambient`, `CurrentGesture`,
+  `Current` (clip name), `IsPlaying`, `SpeedScale`, `Player` (AnimationPlayer), `Skeleton`.
+- Rendering: `SetRim(float)`, `SetTint(Color, float amount)`, `SetOutline(float minPixels, float width = 0.0065f)`,
+  `SetOutlineColor(Color)`, `FaceTo(Vector3 dir, float lerp = 1)`, `Node3D? Attachment(string bone)` (a
+  `BoneAttachment3D` on `hand_L`, `hand_R`, `head`, `chest`, …; survives `Load`).
+
+### 6.2 `AvatarPortrait` (Control): live 2D tiles
+
+`AvatarPortrait.Create(avatarId, pixels = 192, fullBody = false, live = true)`: a transparent picture of the avatar
+rendered in its own `SubViewport` (head and shoulders, or the whole figure at 3:4). `portrait.Actor` is an
+`AvatarActor`, so `SetExpression` / `PlayGesture` / `React` work the same. `Live = false` re-renders only when the
+expression or clip changes (use it for large rosters); `Load(id)` swaps the avatar; `Refresh()` forces a picture.
+Plain stills stay available as `res://assets/characters/portraits/<id>.webp`.
+
+### 6.3 `AvatarFaces` (static) and assets
+
+- `AvatarFaces.Ids` (72), `Get(id)` → `Info(Id, Sex, Style, NameZh, NameEn, Color, …)`, `Resolve(id, salt)`,
+  `EmoteTexture(Emote)` (256 px sticker for 2D use), `Available`.
+- Assets (all generated, see `assets-src/characters/README.md`): `anim_lib.glb` (the 32 clips, shared by all
+  avatars: `AvatarActor` swaps it into each avatar's `AnimationPlayer`), `faces/<id>.webp` (the avatar's faceless
+  base, 9 eye states and its glasses / eye-patch layer), `faces/_shared.webp` (mouths, brows, special eyes, face
+  overlays, emote stickers), `faces/faces.json` (sheet layout, expression table, per-avatar data; included in the
+  export by the `*.json` filter). The `faces/*.webp.import` files are part of the asset (mipmaps + BPTC).
+- `chibi_toon.gdshader` composes the face from those sheets when `face_on` is set (by `AvatarActor`); with the
+  default `face_on = false` it shows the baked neutral face, so `MgChibi` and `Avatar3D` keep working unchanged.
+- Review scene: `tools\godot\run.ps1 -EngineArgs "res://src/Characters/AvatarTest.tscn" -GameArgs "--win --mute
+  --attach --avatar-test=expr|gest|react --shot=… --shot-at=… --quit-at=…"`.

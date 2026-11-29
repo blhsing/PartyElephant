@@ -1,0 +1,1213 @@
+{
+ "faceSize": [
+  1024,
+  1296
+ ],
+ "sharedSize": [
+  2048,
+  2048
+ ],
+ "eyeCell": [
+  512,
+  216
+ ],
+ "eyeDstY": 60,
+ "eyes": {
+  "open": [
+   512,
+   0
+  ],
+  "half": [
+   512,
+   216
+  ],
+  "wide": [
+   512,
+   432
+  ],
+  "side": [
+   512,
+   648
+  ],
+  "sparkle": [
+   512,
+   864
+  ],
+  "teary": [
+   512,
+   1080
+  ],
+  "narrow": [
+   0,
+   432
+  ],
+  "happy": [
+   0,
+   648
+  ],
+  "closed": [
+   0,
+   864
+  ],
+  "over": [
+   0,
+   1080
+  ]
+ },
+ "sharedEyes": {
+  "squeeze": [
+   0,
+   1152
+  ],
+  "dizzy": [
+   512,
+   1152
+  ],
+  "hearts": [
+   1024,
+   1152
+  ],
+  "dot": [
+   1536,
+   1152
+  ]
+ },
+ "browCell": [
+  512,
+  80
+ ],
+ "brows": {
+  "soft": [
+   0,
+   1368
+  ],
+  "flat": [
+   512,
+   1368
+  ],
+  "angry": [
+   1024,
+   1368
+  ],
+  "worried": [
+   1536,
+   1368
+  ],
+  "arch": [
+   0,
+   1448
+  ],
+  "smug": [
+   512,
+   1448
+  ],
+  "one_up": [
+   1024,
+   1448
+  ]
+ },
+ "mouthCell": [
+  256,
+  128
+ ],
+ "mouthDst": [
+  128,
+  252
+ ],
+ "mouths": {
+  "smile": [
+   0,
+   768
+  ],
+  "bigsmile": [
+   256,
+   768
+  ],
+  "flat": [
+   512,
+   768
+  ],
+  "pout": [
+   768,
+   768
+  ],
+  "o": [
+   1024,
+   768
+  ],
+  "cat": [
+   1280,
+   768
+  ],
+  "open": [
+   1536,
+   768
+  ],
+  "fang": [
+   1792,
+   768
+  ],
+  "tongue": [
+   0,
+   896
+  ],
+  "laugh": [
+   256,
+   896
+  ],
+  "smirk": [
+   512,
+   896
+  ],
+  "grin": [
+   768,
+   896
+  ],
+  "wavy": [
+   1024,
+   896
+  ],
+  "tooth": [
+   1280,
+   896
+  ],
+  "frown": [
+   1536,
+   896
+  ],
+  "wail": [
+   1792,
+   896
+  ],
+  "grit": [
+   0,
+   1024
+  ],
+  "gasp": [
+   256,
+   1024
+  ],
+  "hmph": [
+   512,
+   1024
+  ]
+ },
+ "fx": {
+  "tears": [
+   0,
+   0
+  ],
+  "cry": [
+   512,
+   0
+  ],
+  "blush": [
+   1024,
+   0
+  ],
+  "gloom": [
+   1536,
+   0
+  ],
+  "sweat": [
+   0,
+   384
+  ],
+  "shade": [
+   512,
+   384
+  ],
+  "effort": [
+   1024,
+   384
+  ],
+  "sparkle": [
+   1536,
+   384
+  ]
+ },
+ "emoteCell": 256,
+ "emotes": {
+  "anger": [
+   0,
+   1536
+  ],
+  "sweat": [
+   256,
+   1536
+  ],
+  "sparkle": [
+   512,
+   1536
+  ],
+  "heart": [
+   768,
+   1536
+  ],
+  "zzz": [
+   1024,
+   1536
+  ],
+  "exclaim": [
+   1280,
+   1536
+  ],
+  "question": [
+   1536,
+   1536
+  ],
+  "dizzy": [
+   1792,
+   1536
+  ],
+  "note": [
+   0,
+   1792
+  ],
+  "tear": [
+   256,
+   1792
+  ],
+  "bulb": [
+   512,
+   1792
+  ],
+  "gloom": [
+   768,
+   1792
+  ],
+  "fire": [
+   1024,
+   1792
+  ],
+  "star": [
+   1280,
+   1792
+  ],
+  "dots": [
+   1536,
+   1792
+  ],
+  "steam": [
+   1792,
+   1792
+  ]
+ },
+ "pxPerDegree": 4.266666666666667,
+ "expressions": {
+  "neutral": {
+   "eyes": "open",
+   "brows": null,
+   "browDy": 0,
+   "mouth": null,
+   "fx": null,
+   "emote": null
+  },
+  "happy": {
+   "eyes": "open",
+   "brows": "soft",
+   "browDy": 1,
+   "mouth": "open",
+   "fx": null,
+   "emote": null
+  },
+  "cheering": {
+   "eyes": "sparkle",
+   "brows": "arch",
+   "browDy": 2,
+   "mouth": "laugh",
+   "fx": "sparkle",
+   "emote": "sparkle"
+  },
+  "laughing": {
+   "eyes": "happy",
+   "brows": "arch",
+   "browDy": 1,
+   "mouth": "laugh",
+   "fx": null,
+   "emote": "note"
+  },
+  "effort": {
+   "eyes": "squeeze",
+   "brows": "angry",
+   "browDy": -2,
+   "mouth": "grit",
+   "fx": "effort",
+   "emote": null
+  },
+  "focused": {
+   "eyes": "narrow",
+   "brows": "angry",
+   "browDy": -3,
+   "mouth": "flat",
+   "fx": null,
+   "emote": "fire"
+  },
+  "surprised": {
+   "eyes": "wide",
+   "brows": "arch",
+   "browDy": 4,
+   "mouth": "gasp",
+   "fx": null,
+   "emote": "exclaim"
+  },
+  "nervous": {
+   "eyes": "open",
+   "brows": "worried",
+   "browDy": 1,
+   "mouth": "wavy",
+   "fx": "sweat",
+   "emote": null
+  },
+  "disappointed": {
+   "eyes": "half",
+   "brows": "worried",
+   "browDy": -1,
+   "mouth": "frown",
+   "fx": "gloom",
+   "emote": "gloom"
+  },
+  "crying": {
+   "eyes": "teary",
+   "brows": "worried",
+   "browDy": 0,
+   "mouth": "wail",
+   "fx": "cry",
+   "emote": "tear"
+  },
+  "pouty": {
+   "eyes": "narrow",
+   "brows": "angry",
+   "browDy": -3,
+   "mouth": "hmph",
+   "fx": "blush",
+   "emote": "anger"
+  },
+  "smug": {
+   "eyes": "half",
+   "brows": "one_up",
+   "browDy": 0,
+   "mouth": "smirk",
+   "fx": null,
+   "emote": null
+  },
+  "dizzy": {
+   "eyes": "dizzy",
+   "brows": "worried",
+   "browDy": 1,
+   "mouth": "wavy",
+   "fx": null,
+   "emote": "dizzy"
+  },
+  "sleepy": {
+   "eyes": "closed",
+   "brows": "soft",
+   "browDy": -1,
+   "mouth": "o",
+   "fx": null,
+   "emote": "zzz"
+  },
+  "lovestruck": {
+   "eyes": "hearts",
+   "brows": "arch",
+   "browDy": 2,
+   "mouth": "cat",
+   "fx": "blush",
+   "emote": "heart"
+  }
+ },
+ "avatars": {
+  "f-cute-01": {
+   "brow": "soft",
+   "mouth": "open",
+   "browTop": 31.86,
+   "over": false,
+   "nameZh": "莓莓",
+   "nameEn": "Berry",
+   "color": "#FF6FA3",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cute-02": {
+   "brow": "soft",
+   "mouth": "cat",
+   "browTop": 42.44,
+   "over": false,
+   "nameZh": "雪糰",
+   "nameEn": "Mochi",
+   "color": "#8FD8FF",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cute-03": {
+   "brow": "soft",
+   "mouth": "bigsmile",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "可可",
+   "nameEn": "Coco",
+   "color": "#C98A5A",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cute-04": {
+   "brow": "arch",
+   "mouth": "open",
+   "browTop": 31.86,
+   "over": false,
+   "nameZh": "星糖",
+   "nameEn": "Twinkle",
+   "color": "#FFD23F",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cute-05": {
+   "brow": "soft",
+   "mouth": "tongue",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "小鈴",
+   "nameEn": "Suzu",
+   "color": "#FF5A4F",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cute-06": {
+   "brow": "worried",
+   "mouth": "smile",
+   "browTop": 42.44,
+   "over": false,
+   "nameZh": "芽芽",
+   "nameEn": "Mint",
+   "color": "#5FD6A8",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cute-07": {
+   "brow": "soft",
+   "mouth": "cat",
+   "browTop": 31.86,
+   "over": false,
+   "nameZh": "喵菈",
+   "nameEn": "Nyara",
+   "color": "#FFA24C",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cute-08": {
+   "brow": "soft",
+   "mouth": "open",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "棉花",
+   "nameEn": "Cotton",
+   "color": "#C9A7FF",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cute-09": {
+   "brow": "worried",
+   "mouth": "pout",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "小熊",
+   "nameEn": "Kuma",
+   "color": "#B9814F",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cute-10": {
+   "brow": "soft",
+   "mouth": "smile",
+   "browTop": 42.44,
+   "over": false,
+   "nameZh": "櫻子",
+   "nameEn": "Sakurako",
+   "color": "#FF9EC4",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cute-11": {
+   "brow": "arch",
+   "mouth": "laugh",
+   "browTop": 31.86,
+   "over": false,
+   "nameZh": "泡芙",
+   "nameEn": "Puff",
+   "color": "#7FD3F7",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cute-12": {
+   "brow": "soft",
+   "mouth": "smile",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "鹿鹿",
+   "nameEn": "Lulu",
+   "color": "#D98E5F",
+   "sex": "f",
+   "style": "cute"
+  },
+  "f-cool-01": {
+   "brow": "flat",
+   "mouth": "smirk",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "嵐",
+   "nameEn": "Arashi",
+   "color": "#38B6FF",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-cool-02": {
+   "brow": "flat",
+   "mouth": "smile",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "緋",
+   "nameEn": "Akane",
+   "color": "#FF4D4D",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-cool-03": {
+   "brow": "flat",
+   "mouth": "flat",
+   "browTop": 63.6,
+   "over": false,
+   "nameZh": "月",
+   "nameEn": "Luna",
+   "color": "#B8C4FF",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-cool-04": {
+   "brow": "smug",
+   "mouth": "smirk",
+   "browTop": 66.25,
+   "over": false,
+   "nameZh": "颯",
+   "nameEn": "Hayate",
+   "color": "#3DDC97",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-cool-05": {
+   "brow": "flat",
+   "mouth": "flat",
+   "browTop": 55.67,
+   "over": true,
+   "nameZh": "琉璃",
+   "nameEn": "Ruri",
+   "color": "#4F7CFF",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-cool-06": {
+   "brow": "smug",
+   "mouth": "tooth",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "燦",
+   "nameEn": "Blaze",
+   "color": "#FF8A00",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-cool-07": {
+   "brow": "flat",
+   "mouth": "flat",
+   "browTop": 63.6,
+   "over": false,
+   "nameZh": "霜",
+   "nameEn": "Frost",
+   "color": "#9FE8FF",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-cool-08": {
+   "brow": "arch",
+   "mouth": "bigsmile",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "節拍",
+   "nameEn": "Beat",
+   "color": "#FF4FD8",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-cool-09": {
+   "brow": "soft",
+   "mouth": "smile",
+   "browTop": 63.6,
+   "over": true,
+   "nameZh": "翠",
+   "nameEn": "Midori",
+   "color": "#2EBD7F",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-cool-10": {
+   "brow": "flat",
+   "mouth": "flat",
+   "browTop": 66.25,
+   "over": true,
+   "nameZh": "銀",
+   "nameEn": "Gin",
+   "color": "#C8CDD9",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-cool-11": {
+   "brow": "arch",
+   "mouth": "bigsmile",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "晴",
+   "nameEn": "Haru",
+   "color": "#FFC93C",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-cool-12": {
+   "brow": "flat",
+   "mouth": "smirk",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "夜",
+   "nameEn": "Yoru",
+   "color": "#6C5CE7",
+   "sex": "f",
+   "style": "cool"
+  },
+  "f-evil-01": {
+   "brow": "smug",
+   "mouth": "tooth",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "莉莉絲",
+   "nameEn": "Lilith",
+   "color": "#B04DFF",
+   "sex": "f",
+   "style": "evil"
+  },
+  "f-evil-02": {
+   "brow": "angry",
+   "mouth": "grin",
+   "browTop": 66.25,
+   "over": false,
+   "nameZh": "薇諾",
+   "nameEn": "Venom",
+   "color": "#7DDB3A",
+   "sex": "f",
+   "style": "evil"
+  },
+  "f-evil-03": {
+   "brow": "smug",
+   "mouth": "smirk",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "緋紅女王",
+   "nameEn": "Scarlet",
+   "color": "#E0264B",
+   "sex": "f",
+   "style": "evil"
+  },
+  "f-evil-04": {
+   "brow": "angry",
+   "mouth": "fang",
+   "browTop": 31.86,
+   "over": false,
+   "nameZh": "小惡",
+   "nameEn": "Imp",
+   "color": "#FF6B3D",
+   "sex": "f",
+   "style": "evil"
+  },
+  "f-evil-05": {
+   "brow": "worried",
+   "mouth": "wavy",
+   "browTop": 63.6,
+   "over": false,
+   "nameZh": "幽幽",
+   "nameEn": "Yuyu",
+   "color": "#9AA7FF",
+   "sex": "f",
+   "style": "evil"
+  },
+  "f-evil-06": {
+   "brow": "smug",
+   "mouth": "smirk",
+   "browTop": 66.25,
+   "over": false,
+   "nameZh": "狐火",
+   "nameEn": "Kitsune",
+   "color": "#FF9D2E",
+   "sex": "f",
+   "style": "evil"
+  },
+  "f-evil-07": {
+   "brow": "arch",
+   "mouth": "fang",
+   "browTop": 31.86,
+   "over": false,
+   "nameZh": "蝙蝠糖",
+   "nameEn": "Batty",
+   "color": "#E05CFF",
+   "sex": "f",
+   "style": "evil"
+  },
+  "f-evil-08": {
+   "brow": "angry",
+   "mouth": "smirk",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "荊棘",
+   "nameEn": "Thorn",
+   "color": "#C2185B",
+   "sex": "f",
+   "style": "evil"
+  },
+  "f-evil-09": {
+   "brow": "flat",
+   "mouth": "flat",
+   "browTop": 63.6,
+   "over": true,
+   "nameZh": "墨",
+   "nameEn": "Ink",
+   "color": "#4A5A7A",
+   "sex": "f",
+   "style": "evil"
+  },
+  "f-evil-10": {
+   "brow": "smug",
+   "mouth": "tongue",
+   "browTop": 42.44,
+   "over": false,
+   "nameZh": "毒莓",
+   "nameEn": "Belladonna",
+   "color": "#8E44AD",
+   "sex": "f",
+   "style": "evil"
+  },
+  "f-evil-11": {
+   "brow": "angry",
+   "mouth": "laugh",
+   "browTop": 66.25,
+   "over": false,
+   "nameZh": "雷姬",
+   "nameEn": "Volta",
+   "color": "#FFE600",
+   "sex": "f",
+   "style": "evil"
+  },
+  "f-evil-12": {
+   "brow": "smug",
+   "mouth": "smirk",
+   "browTop": 63.6,
+   "over": false,
+   "nameZh": "夢魘",
+   "nameEn": "Nightmare",
+   "color": "#5E60CE",
+   "sex": "f",
+   "style": "evil"
+  },
+  "m-cute-01": {
+   "brow": "soft",
+   "mouth": "bigsmile",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "小麥",
+   "nameEn": "Mugi",
+   "color": "#FFB02E",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cute-02": {
+   "brow": "soft",
+   "mouth": "open",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "阿栗",
+   "nameEn": "Chestnut",
+   "color": "#3FA66B",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cute-03": {
+   "brow": "arch",
+   "mouth": "cat",
+   "browTop": 31.86,
+   "over": false,
+   "nameZh": "波波",
+   "nameEn": "Bobo",
+   "color": "#5BB8F5",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cute-04": {
+   "brow": "soft",
+   "mouth": "smile",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "小雪人",
+   "nameEn": "Snowby",
+   "color": "#DFF3FF",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cute-05": {
+   "brow": "worried",
+   "mouth": "tongue",
+   "browTop": 42.44,
+   "over": false,
+   "nameZh": "汪太",
+   "nameEn": "Wanta",
+   "color": "#E8B87A",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cute-06": {
+   "brow": "arch",
+   "mouth": "laugh",
+   "browTop": 31.86,
+   "over": false,
+   "nameZh": "星太",
+   "nameEn": "Sora",
+   "color": "#7C6CF2",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cute-07": {
+   "brow": "soft",
+   "mouth": "bigsmile",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "小蘑",
+   "nameEn": "Shroom",
+   "color": "#E0453A",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cute-08": {
+   "brow": "soft",
+   "mouth": "pout",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "企企",
+   "nameEn": "Pengu",
+   "color": "#2F4B7C",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cute-09": {
+   "brow": "arch",
+   "mouth": "smile",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "阿薑",
+   "nameEn": "Ginger",
+   "color": "#C97B3A",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cute-10": {
+   "brow": "arch",
+   "mouth": "laugh",
+   "browTop": 31.86,
+   "over": false,
+   "nameZh": "太陽",
+   "nameEn": "Sunny",
+   "color": "#FFD23F",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cute-11": {
+   "brow": "soft",
+   "mouth": "tooth",
+   "browTop": 42.44,
+   "over": false,
+   "nameZh": "小狼",
+   "nameEn": "Fang",
+   "color": "#8E97B3",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cute-12": {
+   "brow": "worried",
+   "mouth": "o",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "可頌",
+   "nameEn": "Crois",
+   "color": "#F2C078",
+   "sex": "m",
+   "style": "cute"
+  },
+  "m-cool-01": {
+   "brow": "flat",
+   "mouth": "flat",
+   "browTop": 66.25,
+   "over": false,
+   "nameZh": "凜",
+   "nameEn": "Rin",
+   "color": "#00C2A8",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-cool-02": {
+   "brow": "angry",
+   "mouth": "tooth",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "焰",
+   "nameEn": "Homura",
+   "color": "#FF5A2E",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-cool-03": {
+   "brow": "flat",
+   "mouth": "smile",
+   "browTop": 63.6,
+   "over": true,
+   "nameZh": "蒼",
+   "nameEn": "Sou",
+   "color": "#2F6FE0",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-cool-04": {
+   "brow": "smug",
+   "mouth": "smirk",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "疾風",
+   "nameEn": "Gale",
+   "color": "#9CE5FF",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-cool-05": {
+   "brow": "flat",
+   "mouth": "flat",
+   "browTop": 63.6,
+   "over": false,
+   "nameZh": "弦",
+   "nameEn": "Gen",
+   "color": "#B04DFF",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-cool-06": {
+   "brow": "angry",
+   "mouth": "flat",
+   "browTop": 66.25,
+   "over": true,
+   "nameZh": "武藏丸",
+   "nameEn": "Musashi",
+   "color": "#5E7FA6",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-cool-07": {
+   "brow": "soft",
+   "mouth": "smile",
+   "browTop": 42.44,
+   "over": false,
+   "nameZh": "極光",
+   "nameEn": "Aurora",
+   "color": "#64DFDF",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-cool-08": {
+   "brow": "flat",
+   "mouth": "flat",
+   "browTop": 63.6,
+   "over": false,
+   "nameZh": "零",
+   "nameEn": "Zero",
+   "color": "#A0A8B8",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-cool-09": {
+   "brow": "arch",
+   "mouth": "bigsmile",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "陽翔",
+   "nameEn": "Haruto",
+   "color": "#FF8A00",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-cool-10": {
+   "brow": "smug",
+   "mouth": "smirk",
+   "browTop": 63.6,
+   "over": false,
+   "nameZh": "司",
+   "nameEn": "Tsukasa",
+   "color": "#C9963A",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-cool-11": {
+   "brow": "flat",
+   "mouth": "bigsmile",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "海",
+   "nameEn": "Kai",
+   "color": "#1FA2C4",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-cool-12": {
+   "brow": "flat",
+   "mouth": "flat",
+   "browTop": 66.25,
+   "over": false,
+   "nameZh": "雪斗",
+   "nameEn": "Yukito",
+   "color": "#7FA6FF",
+   "sex": "m",
+   "style": "cool"
+  },
+  "m-evil-01": {
+   "brow": "angry",
+   "mouth": "grin",
+   "browTop": 66.25,
+   "over": true,
+   "nameZh": "夜鴉",
+   "nameEn": "Crow",
+   "color": "#FF3B5C",
+   "sex": "m",
+   "style": "evil"
+  },
+  "m-evil-02": {
+   "brow": "arch",
+   "mouth": "grin",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "骨骨",
+   "nameEn": "Bones",
+   "color": "#E8E8F0",
+   "sex": "m",
+   "style": "evil"
+  },
+  "m-evil-03": {
+   "brow": "angry",
+   "mouth": "fang",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "魔王仔",
+   "nameEn": "Maou",
+   "color": "#8E24AA",
+   "sex": "m",
+   "style": "evil"
+  },
+  "m-evil-04": {
+   "brow": "smug",
+   "mouth": "smirk",
+   "browTop": 66.25,
+   "over": false,
+   "nameZh": "毒牙",
+   "nameEn": "Viper",
+   "color": "#7DDB3A",
+   "sex": "m",
+   "style": "evil"
+  },
+  "m-evil-05": {
+   "brow": "angry",
+   "mouth": "flat",
+   "browTop": 66.25,
+   "over": false,
+   "nameZh": "影丸",
+   "nameEn": "Kage",
+   "color": "#4A5A7A",
+   "sex": "m",
+   "style": "evil"
+  },
+  "m-evil-06": {
+   "brow": "smug",
+   "mouth": "grin",
+   "browTop": 39.79,
+   "over": false,
+   "nameZh": "南瓜王",
+   "nameEn": "Jack",
+   "color": "#FF8A00",
+   "sex": "m",
+   "style": "evil"
+  },
+  "m-evil-07": {
+   "brow": "angry",
+   "mouth": "tooth",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "冰牙",
+   "nameEn": "Fenrir",
+   "color": "#9FB4FF",
+   "sex": "m",
+   "style": "evil"
+  },
+  "m-evil-08": {
+   "brow": "arch",
+   "mouth": "grin",
+   "browTop": 63.6,
+   "over": false,
+   "nameZh": "小丑",
+   "nameEn": "Joker",
+   "color": "#E0264B",
+   "sex": "m",
+   "style": "evil"
+  },
+  "m-evil-09": {
+   "brow": "angry",
+   "mouth": "flat",
+   "browTop": 66.25,
+   "over": true,
+   "nameZh": "鐵心",
+   "nameEn": "Tetsu",
+   "color": "#8D99AE",
+   "sex": "m",
+   "style": "evil"
+  },
+  "m-evil-10": {
+   "brow": "smug",
+   "mouth": "tooth",
+   "browTop": 63.6,
+   "over": false,
+   "nameZh": "伯爵",
+   "nameEn": "Count",
+   "color": "#B71C1C",
+   "sex": "m",
+   "style": "evil"
+  },
+  "m-evil-11": {
+   "brow": "smug",
+   "mouth": "smirk",
+   "browTop": 55.67,
+   "over": false,
+   "nameZh": "闇月",
+   "nameEn": "Eclipse",
+   "color": "#5E60CE",
+   "sex": "m",
+   "style": "evil"
+  },
+  "m-evil-12": {
+   "brow": "angry",
+   "mouth": "laugh",
+   "browTop": 31.86,
+   "over": false,
+   "nameZh": "搗蛋鬼",
+   "nameEn": "Gremlin",
+   "color": "#3FB98A",
+   "sex": "m",
+   "style": "evil"
+  }
+ }
+}
