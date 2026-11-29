@@ -108,11 +108,29 @@ def flat_icon(n):
             c.ellipse(cx + s * .03, .615, .095, .135, PINK)
     # head
     shape(lambda col, g: c.ellipse(.5, .615, .275, .27, col, g), BLUE)
-    if rich:   # blush
-        for s in (-1, 1):
-            c.ellipse(.5 + s * .175, .715, .05, .028, PINK)
-    # trunk: from between the eyes down, curling up to the right
-    trunk = catmull([(.5, .66), (.49, .80), (.53, .905), (.625, .91), (.68, .85)], 8)
+    # eyes: a playful wink - open glossy eye on the viewer's left, closed happy "^" wink on the right
+    ey, erx, ery = (.615, .058, .076) if n >= 40 else (.60, (.058 if n >= 32 else .065), (.078 if n >= 32 else .085))
+    lw = max(.03, 1.0 / n) if n < 40 else max(.026, 1.0 / n)      # line width of wink / brows / smile
+    ex = .36
+    c.ellipse(ex, ey, erx, ery, INK)
+    if rich:   # cheek pushes up under the open eye
+        c.ellipse(ex, ey + ery * 1.5, erx * 1.6, ery * .8, BLUE)
+    if detail:
+        c.ellipse(ex - .012, ey - .028, .026, .028, WHITE)
+    wx = .64
+    wy = ey + (.01 if n >= 40 else .02)
+    c.stroke(catmull([(wx - .06, wy + .02), (wx, wy - .03), (wx + .06, wy + .02)], 6), lw * (1.15 if n < 32 else 1.0), INK)
+    if rich:   # lashes at the outer end of the wink, brows (winking side a touch lower)
+        c.stroke([(wx + .06, wy + .015), (wx + .095, wy - .005)], lw * .8, INK)
+        c.stroke([(wx + .058, wy + .03), (wx + .1, wy + .035)], lw * .8, INK)
+        c.stroke(catmull([(ex - .055, .536), (ex - .02, .512), (ex + .02, .512), (ex + .055, .536)], 6), lw * .9, INK)
+        c.stroke(catmull([(wx - .05, .548), (wx - .015, .524), (wx + .025, .526), (wx + .06, .552)], 6), lw * .9, INK)
+    if rich:   # soft blush under both eyes
+        c.ellipse(.28, .672, .042, .023, PINK)
+        c.ellipse(.705, .69, .048, .026, PINK)
+    # no mouth (v4): the trunk covers the mouth area
+    # trunk: from between the eyes down, curling up to the right 
+    trunk = catmull([(.5, .66), (.49, .80), (.53, .90), (.62, .905), (.672, .868)], 8)   # v4: shorter tip, no V-notch that could read as a mouth
     tw = .13 if n >= 32 else .15
     # inner trunk line: softer and thinner at the smallest sizes so it does not merge with the eyes
     shape(lambda col, g: c.stroke(trunk, tw, col, g), BLUE)
@@ -122,37 +140,33 @@ def flat_icon(n):
         c.stroke(up, tw, BLUE)
         c.stroke(trunk, tw, BLUE)
     c.ellipse(.5, .64, tw / 2 + ink / n * 1.2, tw / 2, BLUE)   # no outline cap where the trunk meets the face
+    if n >= 32:   # hide the trunk rim between the eyes (it read as a frown)
+        c.ellipse(.5, .605, .085, .055, BLUE)
     if rich:   # trunk ridges
         for t in (.80, .86):
             c.stroke([(.445, t), (.54, t + .015)], .012, BLUE_D)
-    # eyes
-    ey, erx, ery = .6, (.058 if n >= 32 else .065), (.078 if n >= 32 else .085)
-    for s in (-1, 1):
-        ex = .5 + s * .14
-        c.ellipse(ex, ey, erx, ery, INK)
-        if detail:
-            c.ellipse(ex + .018, ey - .028, .024, .026, WHITE)
+    HU = .03          # hat sits a bit higher than v1: room for the raised brows
     # hat cone, tip flopping to the left
-    cone = catmull([(.255, .425), (.29, .25), (.41, .115), (.56, .085), (.69, .17), (.755, .30), (.765, .425)], 8)
-    cone += [(.51, .44)]
+    cone = catmull([(.255, .425 - HU), (.29, .25 - HU), (.41, .115 - HU), (.56, .085 - HU), (.69, .17 - HU), (.755, .30 - HU), (.765, .425 - HU)], 8)
+    cone += [(.51, .44 - HU)]
     shape(lambda col, g: c.poly(cone, col, g), RED)
-    flop = catmull([(.40, .15), (.27, .19), (.175, .265)], 8)
+    flop = catmull([(.40, .15 - HU), (.27, .19 - HU), (.175, .265 - HU)], 8)
     shape(lambda col, g: c.stroke(flop, .10, col, g), RED)
     c.poly(cone, RED)                          # cover the flop's inner outline
     if rich:   # shade on the right of the cone
-        sh = catmull([(.62, .14), (.71, .22), (.75, .33), (.755, .41), (.68, .41), (.66, .26)], 8)
+        sh = catmull([(.62, .14 - HU), (.71, .22 - HU), (.75, .33 - HU), (.755, .41 - HU), (.68, .41 - HU), (.66, .26 - HU)], 8)
         c.poly(sh, RED_D)
     # brim
-    brim = [(.235, .43), (.5, .405), (.765, .43)]
+    brim = [(.235, .43 - HU), (.5, .405 - HU), (.765, .43 - HU)]
     brim = catmull(brim, 8)
     shape(lambda col, g: c.stroke(brim, .115, col, g), WHITE)
     if rich:
-        c.stroke(catmull([(.27, .465), (.5, .44), (.73, .465)], 8), .03, SNOW)
+        c.stroke(catmull([(.27, .465 - HU), (.5, .44 - HU), (.73, .465 - HU)], 8), .03, SNOW)
     # pompom
-    shape(lambda col, g: c.ellipse(.165, .265, .085, .085, col, g), WHITE)
+    shape(lambda col, g: c.ellipse(.165, .265 - HU, .085, .085, col, g), WHITE)
     if rich:
-        c.ellipse(.175, .29, .05, .04, SNOW)
-        c.ellipse(.15, .245, .04, .035, WHITE)
+        c.ellipse(.175, .29 - HU, .05, .04, SNOW)
+        c.ellipse(.15, .245 - HU, .04, .035, WHITE)
     return hint(c.result(), n)
 
 

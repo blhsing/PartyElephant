@@ -162,10 +162,14 @@ def icon_base(S=1024):
     return bg, m
 
 
-def icon(mark, S=1024, zoom=1.0):
+def icon(mark, S=1024, zoom=1.0, fit=False):
+    """fit=True: the whole mascot (both ears, sticker edge) stays inside the tile's white frame."""
     bg, m = icon_base(S)
     mk = trim(mark)
     w = int(S * 0.90 * zoom)
+    if fit:
+        room = S - 2 * 62 - 2 * 14
+        w = int(min(room, room * mk.width / mk.height))
     mk = mk.resize((w, int(mk.height * w / mk.width)), Image.LANCZOS)
     mk = sticker(mk, 14, shadow=True)
     layer = Image.new('RGBA', (S, S), (0, 0, 0, 0))
@@ -206,7 +210,7 @@ def main():
     star(d, mk2.width + 40, H - 50, 28, PINK + (255,))
     logo.save(os.path.join(OUT, 'logo.png'))
     # icons: big sizes show the whole mascot; small sizes zoom on the face
-    big = icon(mark, 1024, 1.08)
+    big = icon(mark, 1024, fit=True)
     small = icon(mark, 1024, 1.5)
     big.resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, 'app_icon_256.png'))
     big.save(os.path.join(HERE, '_build', 'app_icon_1024.png'))

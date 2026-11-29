@@ -13,6 +13,19 @@
   art (256 PNG-compressed, others 32-bit BMP with alpha). `compose.py` calls it. Sheet `assets-src/_review/icon_sizes.png`.
   The game window sets its icons itself (`game/src/Spine/WinIcon.cs`): Godot's `windows_native_icon` stretches the
   16 px entry to the small-icon size. This laptop is 3840x2160 at 125 % (title bar 20 px, big icon 40 px, taskbar 30 px).
+- Mascot v4 (2026-11-30, current): v3 without any mouth at every size (the trunk covers the mouth area; the wink,
+  sparkly eye, raised brows and blush carry the smile). Small icons: trunk tip a little shorter so the curl leaves no
+  V-notch that could read as a mouth. v3 files kept in `assets-src/_review/_v3/`.
+- Mascot v3 (2026-11-30): playful wink - open glossy eye with sparkle on the viewer's left, closed "^" wink with two
+  lashes on the right, small closed "‿" smile left of the trunk base (v2's big open grin was too much), raised brows
+  (winking side a touch lower), soft blush. Small icons: open eye dot + wink dash + smile curve at every size, brows
+  and lashes from 40 px. v2 files kept in `assets-src/_review/_v2/`.
+- Mascot v2 (2026-11-29): merrier face (raised arched brows, smiling eyes with big shines, open upturned grin with
+  tongue left of the trunk, trunk rim between the eyes hidden because it read as a frown) and wider camera framing
+  so both ears are whole inside the sticker edge (render 1280 px, file still `mark_1024.png`). The app icon tile now
+  fits the whole head inside its frame; `icon_small.py` got the same face (brows + smiling eyes from 40 px, grin
+  from 16 px). Re-derived `docs/media/logo.png` (1400 px, 256-colour palette) and `web/play/img/{pao.webp,icon-192.png}`.
+  Sheet `assets-src/_review/mascot_before_after.png`; v1 files kept in `assets-src/_review/_before/`.
 - Review sheets: `assets-src/_review/`.
 - Godot check (headless, scratch project): glbs import, 10 clips, loop flags correct, 17 bones, 1 surface.
 
