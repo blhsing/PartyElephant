@@ -56,7 +56,29 @@ public sealed class BumperBash : SimBase
     public const float LandFriction = 0.4f;      // μ for the landing impact (spin ↔ slide transfer)
     public const float LandRestitution = 0.35f;  // vertical bounce on landing
     public const float LandSettle = 1.0f;        // m/s: slower bounces just settle
-    public const float PopThreshold = 1.0f;      // m/s upward after a hit → airborne (apex ≥ 5 cm)
+    public const float PopThreshold = 1.0f;      // m/s upward after a hit → airborne
+    public const float AirGravity = 9.0f;        // a touch floaty while popped
+    /// <summary>
+    /// Arcade lift: physical launch speed (m/s, from contact friction) → game launch speed. Piecewise linear through
+    /// these points, flat above the last (bounded). Below <see cref="PopThreshold"/> nothing changes.
+    /// </summary>
+    public static readonly (float Phys, float Game)[] LiftCurve =
+        [(1.0f, 1.0f), (1.25f, 3.0f), (1.6f, 4.2f), (2.3f, 6.6f), (3.5f, 7.5f)];
+
+    public static float GameLift(float vy)
+    {
+        if (vy <= LiftCurve[0].Phys) return vy;
+        for (int k = 1; k < LiftCurve.Length; k++)
+            if (vy <= LiftCurve[k].Phys)
+            {
+                var (p0, g0) = LiftCurve[k - 1]; var (p1, g1) = LiftCurve[k];
+                return g0 + (g1 - g0) * (vy - p0) / (p1 - p0);
+            }
+        return LiftCurve[^1].Game;
+    }
+
+    /// <summary>Highest launch speed the lift can give (bounds the energy it adds per pop).</summary>
+    public static float MaxLift => LiftCurve[^1].Game;
     public const float AirDrag = 0.2f;           // 1/s horizontal drag in the air
 
     /// <summary>Coulomb friction ball–ball (rubber on rubber), capped at μ·Jn.</summary>
@@ -160,12 +182,13 @@ public sealed class BumperBash : SimBase
     private static float R1(float v) => MathF.Round(v * 10f) / 10f;
 
     /// <summary>Dev/test only: place a ball. <paramref name="pos"/> = (x, height, z); a height &gt; 0 makes it airborne.</summary>
-    public void DebugSetBall(int playerId, Vector3 pos, Vector3 vel, Vector3 spin)
+    public void DebugSetBall(int playerId, Vector3 pos, Vector3 vel, Vector3 spin, int heavyTicks = 0)
     {
         int i = Index[playerId];
         _pos[i] = new Vector2(pos.X, pos.Z); _y[i] = MathF.Max(0, pos.Y);
         _vel[i] = new Vector2(vel.X, vel.Z); _w[i] = spin;
         _air[i] = pos.Y > 0 || vel.Y > PopThreshold;
+        _dashAct[i] = heavyTicks;
         _vy[i] = _air[i] ? vel.Y : 0;
         _st[i] = St.Roll;
     }
@@ -177,11 +200,12 @@ public sealed class BumperBash : SimBase
         return (P3(i), new Vector3(_vel[i].X, _air[i] || _st[i] == St.Fall ? _vy[i] : 0, _vel[i].Y), _w[i], _air[i], Active(i));
     }
 
-    /// <summary>Kinetic energy (+ height energy) of a ball, for tests: ½mv² + ½Iω² + mgy (unit mass).</summary>
+    /// <summary>Energy of a ball, for tests: ½mv² + ½Iω² + mgy (m = current mass, heavy while dashing).</summary>
     public float DebugEnergy(int playerId)
     {
         var (p, v, w, _, _) = DebugBall(playerId);
-        return 0.5f * v.LengthSquared() + 0.5f * Inertia(1) * w.LengthSquared() + Gravity * MathF.Max(0, p.Y);
+        float m = Mass(Index[playerId]);   // heavy while dashing
+        return 0.5f * m * v.LengthSquared() + 0.5f * Inertia(m) * w.LengthSquared() + m * AirGravity * MathF.Max(0, p.Y);
     }
 
     private float Readiness(int i) => 1f - _dashCd[i] / (float)Math.Max(1, _dashCdLen[i]);
@@ -259,7 +283,7 @@ public sealed class BumperBash : SimBase
             else if (_st[i] == St.Roll)
             {
                 _vel[i] *= airDamp;
-                _vy[i] -= Gravity * Dt;
+                _vy[i] -= AirGravity * Dt;
                 _y[i] += _vy[i] * Dt;
             }
             _pos[i] += _vel[i] * Dt;
@@ -441,9 +465,9 @@ public sealed class BumperBash : SimBase
         if (v.Y > PopThreshold)
         {
             _air[i] = true;
-            _vy[i] = v.Y;
+            _vy[i] = GameLift(v.Y);   // physics decides that it pops; the arcade lift decides how high
             _y[i] = 0;
-            float apex = v.Y * v.Y / (2 * Gravity);
+            float apex = _vy[i] * _vy[i] / (2 * AirGravity);
             Emit("pop", i, R2(apex));
             Haptic(i, Haptics.Bump, 1f);
         }

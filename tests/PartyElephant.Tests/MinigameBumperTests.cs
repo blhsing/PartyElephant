@@ -202,27 +202,68 @@ public class MinigameBumperTests
         Assert.False(a.Airborne || b.Airborne);
     }
 
-    [Fact]
-    public void Charged_hit_on_a_ball_rolling_toward_the_striker_pops_it_up()
+    /// <summary>Striker at −x hits a ball at +x that rolls toward it; returns (popped, apex m, airtime s, energy gain J).</summary>
+    private static (bool Popped, float Apex, float Air, float Gain, Lab Lab) PopShot(float strikerSpeed, int heavy, float rivalSpeed)
     {
         var lab = new Lab();
-        float e0 = 0;
-        lab.G.DebugSetBall(lab.A, V(-0.75f, 0, 0), V(13, 0, 0), default);              // fresh dash: skidding, no spin
-        lab.G.DebugSetBall(lab.B, V(0.6f, 0, 0), V(-5, 0, 0), Lab.Rolling(V(-5, 0, 0)));
-        e0 = lab.G.DebugEnergy(lab.A) + lab.G.DebugEnergy(lab.B);
+        lab.G.DebugSetBall(lab.A, V(-0.75f, 0, 0), V(strikerSpeed, 0, 0), default, heavy);   // dash: skidding, no spin
+        lab.G.DebugSetBall(lab.B, V(0.6f, 0, 0), V(-rivalSpeed, 0, 0), Lab.Rolling(V(-rivalSpeed, 0, 0)));
+        float e0 = lab.G.DebugEnergy(lab.A) + lab.G.DebugEnergy(lab.B);
         var f = lab.Step();
-        var b = lab.G.DebugBall(lab.B);
-        Assert.True(b.Airborne, "struck ball should pop");
-        Assert.True(b.Vel.Y > BumperBash.PopThreshold);
-        var pop = f.Ev.Single(e => e.K == "pop");
-        Assert.Equal(lab.B, pop.P);
-        Assert.False(lab.G.DebugBall(lab.A).Airborne);    // the striker is pressed into the ice
-        Assert.True(lab.G.DebugEnergy(lab.A) + lab.G.DebugEnergy(lab.B) <= e0 + 1e-3f, "collision gained energy");
-        float peak = 0;
-        for (int t = 0; t < 120; t++) { lab.Step(); peak = MathF.Max(peak, lab.G.DebugBall(lab.B).Pos.Y); }
-        _out.WriteLine($"pop: vy {b.Vel.Y:F2} m/s, reported apex {pop.V} m, peak {peak:F2} m");
-        Assert.InRange(peak, 0.05f, 2f);
-        Assert.Equal(pop.V!.Value, peak, 1);
+        float gain = lab.G.DebugEnergy(lab.A) + lab.G.DebugEnergy(lab.B) - e0;
+        if (!lab.G.DebugBall(lab.B).Airborne) return (false, 0, 0, gain, lab);
+        Assert.Equal(lab.B, f.Ev.Single(e => e.K == "pop").P);
+        Assert.False(lab.G.DebugBall(lab.A).Airborne);        // the striker is pressed into the ice
+        float peak = 0; int air = 1;
+        while (lab.G.DebugBall(lab.B).Airborne && air < 300)
+        {
+            var g = lab.Step();
+            if (g.Ev.Any(e => e.K == "land" && e.P == lab.B && e.T == g.T)) break;
+            peak = MathF.Max(peak, lab.G.DebugBall(lab.B).Pos.Y);
+            air++;
+        }
+        return (true, peak, air / 60f, gain, lab);
+    }
+
+    [Fact]
+    public void Typical_hard_hit_gives_a_clearly_visible_hop()
+    {
+        var r = PopShot(8f, 0, 4f);
+        _out.WriteLine($"typical: apex {r.Apex:F2} m, airtime {r.Air:F2} s");
+        Assert.True(r.Popped);
+        Assert.InRange(r.Apex, 0.5f, 1.0f);
+        Assert.InRange(r.Air, 0.6f, 0.9f);
+    }
+
+    [Fact]
+    public void Full_charge_on_a_rival_rolling_into_it_is_a_dramatic_launch()
+    {
+        var r = PopShot(BumperBash.DashMax, BumperBash.HeavyTicks(1f), 5f);
+        _out.WriteLine($"full charge: apex {r.Apex:F2} m, airtime {r.Air:F2} s, energy added {r.Gain:F1} J");
+        Assert.True(r.Popped);
+        Assert.InRange(r.Apex, 2f, 3f);
+        Assert.InRange(r.Air, 1.3f, 1.6f);
+        // the lift adds energy by design, but never more than the cap allows
+        Assert.True(r.Gain <= 0.5f * BumperBash.MaxLift * BumperBash.MaxLift, $"gain {r.Gain}");
+    }
+
+    [Fact]
+    public void Lift_is_bounded_monotonic_and_leaves_sub_threshold_alone()
+    {
+        Assert.Equal(0.9f, BumperBash.GameLift(0.9f));
+        Assert.Equal(BumperBash.PopThreshold, BumperBash.GameLift(BumperBash.PopThreshold));
+        float prev = 0;
+        for (float v = 0; v <= 10; v += 0.05f)
+        {
+            float g = BumperBash.GameLift(v);
+            Assert.True(g >= prev - 1e-5f);
+            Assert.True(g <= BumperBash.MaxLift);
+            prev = g;
+        }
+        // a gentle nudge on a slowly rolling ball stays on the ice
+        var r = PopShot(3f, 0, 1f);
+        Assert.False(r.Popped);
+        Assert.True(r.Gain <= 1e-3f, "no pop, so no energy may be added");
     }
 
     [Fact]
@@ -238,7 +279,9 @@ public class MinigameBumperTests
         Assert.True(b.Vel.Y <= 0);
         Assert.DoesNotContain(f.Ev, e => e.K == "pop" && e.P == lab.B);
         Assert.True(b.Vel.X > 5f);                       // still knocked away
-        Assert.True(lab.G.DebugEnergy(lab.A) + lab.G.DebugEnergy(lab.B) <= e0 + 1e-3f, "collision gained energy");
+        // only a pop may add energy (the arcade lift, bounded); here the topspin striker itself may hop
+        float allowed = f.Ev.Any(e => e.K == "pop") ? 0.5f * BumperBash.MaxLift * BumperBash.MaxLift : 0f;
+        Assert.True(lab.G.DebugEnergy(lab.A) + lab.G.DebugEnergy(lab.B) <= e0 + allowed + 1e-3f, "collision gained energy");
     }
 
     [Fact]
@@ -249,7 +292,7 @@ public class MinigameBumperTests
         for (int t = 1; t <= 18; t++) lab.Step();                       // 0.3 s
         var a = lab.G.DebugBall(lab.A);
         Assert.True(a.Airborne);
-        Assert.InRange(a.Pos.Y, 2f - 0.5f * BumperBash.Gravity * 0.09f - 0.05f, 2f - 0.5f * BumperBash.Gravity * 0.09f + 0.05f);
+        Assert.InRange(a.Pos.Y, 2f - 0.5f * BumperBash.AirGravity * 0.09f - 0.05f, 2f - 0.5f * BumperBash.AirGravity * 0.09f + 0.05f);
         bool landed = false; int settledAt = -1;
         for (int t = 19; t <= 150; t++)
         {

@@ -32,16 +32,22 @@ section "Minigame frames" in `docs/PROTOCOL.md`.
   size. Bots read the stop from v²/2a once they notice the braking (skill-based delay and error). The round ends
   after go 6's drop.
 - **Bumper charge-up dash**: hold A to charge (ease-in, full in 1 s), release to dash 5–13 m/s; heavy window 0.2–0.5 s and cooldown 1.0–2.2 s scale with charge; 40 % acceleration/top speed while charging; held state survives repeated/unknown packets, 0.5 s silence cancels. Frame `c`, phone state `charging` (progress = charge), `tick` haptic at full. Bots charge by skill (Expert full charges on rim rivals, Easy taps).
-- **Bumper spin & pop-ups**: per-ball angular velocity; hollow balls (I = ⅔mr²); ice friction μ 0.05 (dashes skid), ball–ball Coulomb friction μ 0.5 with tangential restitution 0.7; pops above 1.0 m/s upward, ballistic flight, damped landing, landing off the rim = out; frames carry `wx,wy,wz`, `s` 4 airborne, events `pop`/`land` with `v`. Bots: Hard/Expert release charges on rivals rolling at them (pop set-up), skilled bots sidestep charging rivals, tacticians stalk rivals further out. `DebugSetBall`/`DebugBall`/`DebugEnergy` are dev/test hooks.
+- **Bumper spin & pop-ups**: per-ball angular velocity; hollow balls (I = ⅔mr²); ice friction μ 0.05 (dashes skid), ball–ball Coulomb friction μ 0.5 with tangential restitution 0.7; pops above 1.0 m/s upward (physics decides), then an arcade lift curve (bounded, max 7.5 m/s) and airborne g = 9.0: typical hit ≈ 0.56 m / 0.72 s, full charge on a rival rolling in ≈ 2.3 m / 1.45 s; damped landing, landing off the rim = out; frames carry `wx,wy,wz`, `s` 4 airborne, events `pop`/`land` with `v`. Bots: Hard/Expert release charges on rivals rolling at them (pop set-up), skilled bots sidestep charging rivals, tacticians stalk rivals further out. `DebugSetBall`/`DebugBall`/`DebugEnergy` are dev/test hooks.
 - Tests (all in `tests/PartyElephant.Tests/Minigame*.cs`): sims, glide motion/reachability/stages/determinism,
   bot skill ordering, trapdoor roulette (monotonic slow-down, exact stop, fairness, worst-case escape by simulation, six goes and ties). `dotnet test tests/PartyElephant.Tests --filter "FullyQualifiedName~Minigame"` → 80 passed.
 
 ## Measured (bots)
 - Mixed-skill 8-bot games, average place Easy / Normal / Hard / Expert (16 seeds): sizzle 6.9/2.4/2.0/1.7,
-  glide 7.3/4.8/3.1/2.7, trapdoor 6.2/4.5/2.8/1.3 (six goes), bumper 6.4/4.6/3.8/3.1 (150 seeds). Expert is sole winner in about half
+  glide 7.3/4.8/3.1/2.7, trapdoor 6.2/4.5/2.8/1.3 (six goes), bumper 6.1/4.6/3.9/3.3 (150 seeds). Expert is sole winner in about half
   of all mixed games.
 - Lengths: sizzle 12–14 s; glide 60–135 s; trapdoor 20–68 s (six goes); bumper 26–104 s (≈ 88 s avg with 8).
 - Largest frames at 36: sizzle 5.4 KB, glide ≈ 5.7 KB (long run), bumper 4.8 KB, trapdoor 2.4 KB.
+
+## Bumper pops in bot games (150 mixed 8-bot games)
+- ≈ 28 pops per game; apex p10/p50/p90/max 0.10/0.56/1.75/3.1 m; ≈ 16/game above 0.5 m, 3.7 above 1.5 m, 2.1 above
+  2 m; airtime p10/p50/p90 0.28/0.70/1.32 s. About half of all knock-outs (3.3 of ≈ 6.8 per game) happen in the air
+  (popped over the rim), many of them balls that were being shoved off anyway. Skill order Easy 6.09 / Normal 4.61 /
+  Hard 3.88 / Expert 3.33.
 
 ## Not done / open
 - No playtesting with real phones; all tuning constants (public consts at the top of each class) are first guesses.

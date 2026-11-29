@@ -508,7 +508,12 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
   hits are rigid-sphere impulses (restitution 0.9 + the minimum bumper kick) plus Coulomb friction at the contact from
   the relative surface velocity (μ = 0.5, capped at μ·Jn, rubber tangential restitution 0.7), acting on both spin and
   velocity. A ball rolling *into* a striker (its front surface moving down) is kicked **up**; a striker with topspin
-  presses the struck ball down. Upward ≥ 1.0 m/s pops a ball into the air (`s` = 4, `y` > 0): ballistic (g = 9.8),
+  presses the struck ball down. Upward ≥ 1.0 m/s pops a ball into the air (`s` = 4, `y` > 0). **Arcade lift**: the
+  physics decides *whether* and *which way* a ball pops; the launch speed is then mapped through a bounded lift curve
+  (physical → game m/s: 1.0→1.0, 1.25→3.0, 1.6→4.2, 2.3→6.6, 3.5+→7.5) and the ball flies with g = 9.0 (a touch
+  floaty). A typical hard hit gives ≈ 0.5–1 m / 0.6–0.9 s, a full-charge hit on a rival rolling into it ≈ 2–3 m /
+  1.3–1.6 s, often carrying it over the rim. The lift adds energy by design (≤ ½·7.5² J per pop); otherwise
+  collisions never gain energy apart from the minimum bumper kick. Ballistic flight,
   no steering or dash (a charge let go mid-air is lost), still collides in 3D, lands with a 0.35 bounce
   (settles below 1 m/s) and a friction kick (μ 0.4) that trades spin and slide. Landing beyond the rim = out.
 - Phone state `airborne` while popped.
