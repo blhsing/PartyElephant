@@ -106,7 +106,15 @@ public interface IMinigame
 
     /// <summary>Input a reasonable bot would send this tick (used by --bots and tests). Must be deterministic per rng.</summary>
     PlayerInput BotInput(int playerId, Random rng);
+
+    /// <summary>
+    /// Input for a bot of the given skill. Implementations should vary reaction time, aim error, mistakes and
+    /// risk-taking by skill so Easy bots lose to casual players and Expert bots win often. Default: Normal behaviour.
+    /// </summary>
+    PlayerInput BotInput(int playerId, Random rng, BotSkill skill) => BotInput(playerId, rng);
 }
+
+public enum BotSkill { Easy, Normal, Hard, Expert }
 
 public static class MinigameRegistry
 {

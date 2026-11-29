@@ -83,6 +83,21 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   starts when everyone is ready (host can force start).
 - **Scoring**: points for a round = number of players beaten (tied players beat the same number).
   Ranking = total points ▸ sum of squared round points ▸ earlier join time.
+- **Bots**: the host can optionally set a total number of players (off by default, up to 36); bots fill the
+  places humans don't take.
+  - In the lobby the bot count follows live: a joining human replaces a bot, a leaving human brings one back.
+  - Once the game has started, bots stay until the game ends (their points count in the ranking), so a late human
+    joiner adds to the total. Raising the total mid-game adds bots as late joiners; lowering it removes bots at
+    the next round break (marked as left).
+  - Bot skill: Easy, Normal, Hard or Expert, set globally (default Normal) and overridable per bot from the
+    roster/host menu.
+  - Bots take only avatars no human uses. A human may pick an avatar a bot holds; the bot switches to another
+    free one. Bots get original names and a robot badge on the TV and phones.
+  - Bots never take part in the white elephant: no turns, no gifts; the exchange has one gift per human
+    participant. With fewer than two humans the white elephant is skipped.
+  - **Demo mode**: when every player is a bot, the game plays itself: the host can start with no phones,
+    practice is skipped, every screen advances on its own, and it loops to a new game after the podium until a
+    phone joins or the host intervenes. Nothing from a demo is added to history.
 - **Late join**: allowed any time; the player waits for the next minigame and earns nothing for missed rounds.
 - **Quit**: a player can quit at any time from their phone (with a confirmation). In a minigame in progress they
   count as eliminated at that moment. They keep the points earned so far and stay in the ranking, marked as
