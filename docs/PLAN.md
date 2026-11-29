@@ -127,6 +127,9 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
 
 - **Sizzle Cube**: a face cooks while it rests on the pan; the phone buzzes (Android) and sizzles on screen until
   that face is done, which is the cue to flick. Flick too hard and the cube leaves the pan: new cube, start over.
+  **Sizzle sound comes from each player's phone, not the TV**: a looping sizzle while a raw face cooks (fading
+  as it nears done, silent while the cube is airborne, a harsher crackle when a face burns), following the
+  phone's own sound volume/mute. The TV plays no sizzle (it keeps its other sounds and the music).
   The grid grows with the player count, 1×1 up to 6×6. Each cell is a **first-person view**: the player looks down
   at their own pan with the handle pointing toward them (bottom of the cell), as if holding it; no avatar holds the
   pan. The player's avatar stands at the side of the stove, small, reacting live (trying hard while cooking,
