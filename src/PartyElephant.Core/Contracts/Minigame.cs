@@ -40,7 +40,11 @@ public sealed record MinigameInfo(
 /// <summary>Place 1 is best. Players who tie share the same place.</summary>
 public readonly record struct Placement(int PlayerId, int Place);
 
-/// <summary>A participant handed to a minigame. Slot is 0..n-1 in join order (used for colours and split cells).</summary>
+/// <summary>
+/// A participant handed to a minigame. Slot is the player's stable session slot 0..35 (PlayerView.Slot): it picks
+/// the player's colour, pattern and number everywhere. Slots can have gaps (quits, late joiners), so split-screen
+/// cell positions must use the participant's index in the list, not the slot.
+/// </summary>
 public sealed record MinigamePlayer(int PlayerId, int Slot, string Name, string AvatarId, bool IsBot);
 
 /// <summary>Per-phone cue produced by a minigame each tick (null fields mean "no change").</summary>

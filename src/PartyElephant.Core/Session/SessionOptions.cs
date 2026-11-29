@@ -25,6 +25,8 @@ public sealed record SessionOptions
     /// <summary>Minigame metadata by id (for views). Default: create an instance and read Info.</summary>
     public Func<string, MinigameInfo?>? InfoLookup { get; init; }
     public Func<DateTimeOffset> Clock { get; init; } = () => DateTimeOffset.Now;
+    /// <summary>Real avatar ids (data/avatars.json) bots pick from. Empty: bots get "bot:N".</summary>
+    public Func<IReadOnlyList<string>> AvatarIds { get; init; } = () => [];
 
     public static int Ticks(double seconds) => (int)Math.Round(seconds * TickRate);
 }

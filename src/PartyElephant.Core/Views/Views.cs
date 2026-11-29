@@ -27,6 +27,8 @@ public sealed record PlayerView(
     bool Playing,
     long SquaredPoints,
     long JoinSeq,
+    /// <summary>Stable 0..35 seat (colours, numbers, split cells); same as MinigamePlayer.Slot.</summary>
+    int Slot,
     /// <summary>Points for each round index; null where the player did not take part.</summary>
     int?[] RoundPoints,
     string Lang,

@@ -18,6 +18,7 @@ public sealed class CoreFakeMinigame(string id = "fake", int durationTicks = 120
 
     public MinigameInfo Info { get; } = new(id, "假遊戲", "Fake " + id, ScreenLayout.Shared, ControlScheme.Stick, false, 1, 36);
     public IReadOnlyList<int> Players => _players;
+    public IReadOnlyList<MinigamePlayer> Roster { get; private set; } = [];
     public bool Practice => _practice;
     /// <summary>Optional fixed placement (playerId → place) used instead of random places.</summary>
     public Func<int, int>? FixedPlace { get; set; }
@@ -27,6 +28,7 @@ public sealed class CoreFakeMinigame(string id = "fake", int durationTicks = 120
         Interlocked.Increment(ref Created);
         _players.Clear();
         _players.AddRange(players.Select(p => p.PlayerId));
+        Roster = players.ToList();
         _practice = practice;
         _rng = new Random(seed);
         _ticks = 0;

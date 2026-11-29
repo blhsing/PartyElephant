@@ -173,10 +173,10 @@ public sealed partial class Session
 
     private List<MinigamePlayer> ParticipantList()
     {
+        // Slot = the player's stable game slot (0..35; may have gaps after quits), the same number the TV and phones use.
         var list = new List<MinigamePlayer>();
-        int slot = 0;
         foreach (var p in State.Players.Where(p => State.Participants.Contains(p.Id)).OrderBy(p => p.JoinSeq))
-            list.Add(new MinigamePlayer(p.Id, slot++, p.Name ?? "", p.AvatarId ?? "", p.IsBot));
+            list.Add(new MinigamePlayer(p.Id, p.Slot, p.Name ?? "", p.AvatarId ?? "", p.IsBot));
         return list;
     }
 

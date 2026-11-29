@@ -132,11 +132,18 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
 
     public GameHost(ServerOptions options, DataStore data, PhotoStore photos, ILogger<GameHost> log,
         IServiceProvider services, INetworkControl network, IHostApplicationLifetime lifetime)
-        : this(options, data, photos, log, () => services.GetServices<IPhoneTransport>(), network, null)
+        : this(options, data, photos, log, () => services.GetServices<IPhoneTransport>(), network,
+            new SessionOptions { AvatarIds = AvatarIdsFrom(options) })
     {
         // Close every socket as soon as shutdown begins, so a connected client cannot hold up the exit
         // (Kestrel otherwise waits for open WebSocket requests).
         lifetime.ApplicationStopping.Register(() => CloseAllConnections("shutdown"));
+    }
+
+    private static Func<IReadOnlyList<string>> AvatarIdsFrom(ServerOptions options)
+    {
+        var ids = AvatarCatalog.LoadIds(options.ResolveAvatarCatalog()); // bots pick real avatars from this
+        return () => ids;
     }
 
     // ------------------------------------------------------------------ shutdown

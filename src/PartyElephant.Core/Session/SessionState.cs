@@ -14,6 +14,9 @@ public sealed class PlayerState
     /// <summary>Phone preference: vibrate on haptic cues (default on).</summary>
     public bool Vibration { get; set; } = true;
     public bool IsBot { get; set; }
+    /// <summary>Stable 0..35 seat for colours/numbers, assigned at registration (lowest free), kept for the whole
+    /// game (also while away or after quitting); freed by leaving in the lobby; re-packed by newGame. -1 = none.</summary>
+    public int Slot { get; set; } = -1;
     /// <summary>Monotonic join sequence (ranking tie-break: earlier join ranks higher).</summary>
     public long JoinSeq { get; set; }
     public DateTimeOffset JoinedAt { get; set; }

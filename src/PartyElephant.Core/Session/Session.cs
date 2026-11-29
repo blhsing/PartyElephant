@@ -103,6 +103,7 @@ public sealed partial class Session
         st.Settings = (st.Settings ?? new GameSettings()).Normalized(s._opt.KnownMinigames());
         foreach (var p in st.Players) { p.Connected = p.IsBot; p.Hidden = false; p.PauseWaived = false; }
         st.Players.RemoveAll(p => !p.Registered);
+        foreach (var p in st.Players.Where(p => p.Slot < 0).OrderBy(p => p.JoinSeq).ToList()) p.Slot = s.LowestFreeSlot(); // older saves
         st.ResumeTicks = 0;
         if (IsMinigamePhase(st.Phase))
         {
@@ -128,9 +129,11 @@ public sealed partial class Session
         // A new game is a fresh lobby: keep connected players and bots; a disconnected phone that comes back later
         // rejoins normally by its playerKey (name/avatar if still free).
         st.Players.RemoveAll(p => p.Left || !p.Registered || (!p.IsBot && !p.Connected));
-        foreach (var p in st.Players)
+        int slot = 0;
+        foreach (var p in st.Players.OrderBy(p => p.JoinSeq))
         {
             p.RoundPoints.Clear(); p.Late = false; p.Ready = false; p.PauseWaived = false;
+            p.Slot = slot++; // re-pack by join order
         }
         st.GameId = NewGameId(now);
         st.CreatedAt = now;

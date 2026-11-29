@@ -71,9 +71,9 @@ Haptic names: minigames use `Contracts.Haptics` (`tap`, `tick`, `go`, `bump`, `h
 `yourTurn` (white elephant: your turn, also after being robbed), `stolen` (white elephant: your gift was taken) and
 `yourChance` (white elephant: a jump-in countdown opened and you may jump in).
 
-PlayerView: `id`, `name`, `avatarId` (bots: `bot:N`), `points`, `rank` (1-based and unique; 0 in the lobby),
+PlayerView: `id`, `name`, `avatarId` (bots get a real, exclusive avatar from `data/avatars.json`, chosen deterministically; `bot:N` only if none is free), `points`, `rank` (1-based and unique; 0 in the lobby),
 `connected`, `ready`, `left` (quit or kicked; stays in the ranking), `late` (waits for the next minigame),
-`isProvider`, `isBot`, `hidden`, `kicked`, `playing`, `squaredPoints`, `joinSeq`, `roundPoints` (int or null per
+`isProvider`, `isBot`, `hidden`, `kicked`, `playing`, `squaredPoints`, `joinSeq`, `slot` (stable 0..35 seat for colours / numbers / split cells: lowest free at registration, kept for the whole game — also while away or after quitting — freed only by leaving in the lobby, re-packed by join order on `newGame`; equals `MinigamePlayer.Slot`, which may therefore have gaps), `roundPoints` (int or null per
 round index), `lang`, `vibration`.
 
 WhiteElephantView: `order` (turn order, worst-ranked first; quitters excluded), `queue` (still to get a fresh turn),

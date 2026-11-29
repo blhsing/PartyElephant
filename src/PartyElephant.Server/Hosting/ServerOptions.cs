@@ -54,12 +54,20 @@ public sealed record ServerOptions
     public string? ResolveWebRoot()
     {
         if (WebRoot is not null) return Directory.Exists(WebRoot) ? WebRoot : null;
+        return FindUpward(Path.Combine("web", "play"), directory: true);
+    }
+
+    /// <summary>data/avatars.json (avatar catalog), found next to the exe or upward (repo checkout).</summary>
+    public string? ResolveAvatarCatalog() => FindUpward(Path.Combine("data", "avatars.json"), directory: false);
+
+    private static string? FindUpward(string relative, bool directory)
+    {
         foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory(), SourceDir() })
         {
             for (var d = new DirectoryInfo(start); d is not null; d = d.Parent)
             {
-                var candidate = Path.Combine(d.FullName, "web", "play");
-                if (Directory.Exists(candidate)) return candidate;
+                var candidate = Path.Combine(d.FullName, relative);
+                if (directory ? Directory.Exists(candidate) : File.Exists(candidate)) return candidate;
             }
         }
         return null;
