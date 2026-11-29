@@ -21,8 +21,9 @@ public sealed partial class Session
     }
 
     /// <summary>Avatar ids held by anyone in this game.</summary>
+    /// <summary>Avatar ids held by humans (bots yield theirs when a human picks one).</summary>
     public IReadOnlyList<string> TakenAvatars =>
-        State.Players.Where(p => p.AvatarId is not null).Select(p => p.AvatarId!).ToList();
+        State.Players.Where(p => p.AvatarId is not null && !p.IsBot).Select(p => p.AvatarId!).ToList(); // bot-held avatars stay pickable
 
     public bool IsNameTaken(string name, int exceptPlayerId = 0)
     {
@@ -51,7 +52,9 @@ public sealed partial class Session
         bool returned = false;
         if (p is null)
         {
-            if (ActiveCount >= _opt.MaxPlayers) return new(null, [RejectReason.Full]);
+            // In the lobby a joining human replaces a bot, so only humans count there.
+            int holders = State.Phase == Phase.Lobby ? State.Players.Count(x => x.Registered && !x.IsBot) : ActiveCount;
+            if (holders >= _opt.MaxPlayers) return new(null, [RejectReason.Full]);
             p = new PlayerState { Id = State.NextPlayerId++, Keys = [playerKey], JoinedAt = _opt.Clock() };
             State.Players.Add(p);
         }
@@ -104,8 +107,9 @@ public sealed partial class Session
     {
         var clean = NameRules.Clean(name);
         if (clean.Length == 0) return RejectReason.Invalid;
-        if (IsNameTaken(clean, p.Id)) return RejectReason.NameTaken;
-        if (!p.Registered && p.AvatarId is not null && p.Slot < 0 && LowestFreeSlot() < 0) return RejectReason.Full;
+        if (p.IsBot ? IsNameTaken(clean, p.Id) : IsHumanHolding(x => x.Name is not null && NameRules.Same(x.Name, clean), p.Id))
+            return RejectReason.NameTaken; // humans win name clashes with bots
+        if (!p.Registered && p.AvatarId is not null && p.Slot < 0 && !EnsureFreeSlot()) return RejectReason.Full;
         bool wasRegistered = p.Registered;
         if (p.Name == clean) return null;
         p.Name = clean;
@@ -117,8 +121,9 @@ public sealed partial class Session
     {
         if (string.IsNullOrWhiteSpace(avatarId) || avatarId.Length > MaxAvatarIdLength) return RejectReason.Invalid;
         if (!p.IsBot && avatarId.StartsWith(BotAvatarPrefix, StringComparison.Ordinal)) return RejectReason.Invalid;
-        if (IsAvatarTaken(avatarId, p.Id)) return RejectReason.AvatarTaken;
-        if (!p.Registered && p.Name is not null && p.Slot < 0 && LowestFreeSlot() < 0) return RejectReason.Full;
+        if (p.IsBot ? IsAvatarTaken(avatarId, p.Id) : IsHumanHolding(x => x.AvatarId == avatarId, p.Id))
+            return RejectReason.AvatarTaken; // a bot-held avatar may be taken: the bot switches
+        if (!p.Registered && p.Name is not null && p.Slot < 0 && !EnsureFreeSlot()) return RejectReason.Full;
         bool wasRegistered = p.Registered;
         if (p.AvatarId == avatarId) return null;
         p.AvatarId = avatarId; // picking another frees the old one
@@ -128,6 +133,7 @@ public sealed partial class Session
 
     private void AfterIdentityChange(PlayerState p, bool wasRegistered)
     {
+        BotsYieldTo(p);
         if (!wasRegistered && p.Registered) OnRegistered(p);
         else Emit("playerUpdated", new { playerId = p.Id });
     }
@@ -138,8 +144,21 @@ public sealed partial class Session
         if (p.Slot < 0) p.Slot = LowestFreeSlot();
         p.JoinedAt = _opt.Clock();
         if (State.Phase != Phase.Lobby) p.Late = true;
-        if (State.Phase == Phase.WhiteElephant) AddToWhiteElephant(p);
-        Emit("playerJoined", new { playerId = p.Id, late = p.Late });
+        if (State.Phase == Phase.WhiteElephant && !p.IsBot) AddToWhiteElephant(p);
+        Emit("playerJoined", new { playerId = p.Id, late = p.Late, bot = p.IsBot });
+        if (!p.IsBot && State.Phase == Phase.Lobby) SyncBots(); // a joining human replaces a bot
+    }
+
+    /// <summary>A slot for a registering human; in the lobby the newest bot makes room if needed.</summary>
+    private bool EnsureFreeSlot()
+    {
+        if (LowestFreeSlot() >= 0) return true;
+        if (State.Phase != Phase.Lobby) return false;
+        var bot = State.Players.Where(x => x.IsBot).OrderByDescending(x => x.JoinSeq).FirstOrDefault();
+        if (bot is null) return false;
+        State.Players.Remove(bot);
+        Emit("playerLeft", new { playerId = bot.Id, removed = true, bot = true });
+        return LowestFreeSlot() >= 0;
     }
 
     /// <summary>"That's me": a phone with a fresh identity takes over a disconnected player (portal → browser switch).</summary>
@@ -222,6 +241,7 @@ public sealed partial class Session
             State.Players.Remove(p);
             _inputs.Remove(p.Id);
             Emit("playerLeft", new { playerId, removed = true });
+            if (State.Phase == Phase.Lobby && !p.IsBot) SyncBots(); // a leaving human brings a bot back
             return true;
         }
         p.Left = true;
@@ -249,6 +269,7 @@ public sealed partial class Session
         }
         _inputs.Remove(p.Id);
         Emit("playerKicked", new { playerId });
+        if (State.Phase == Phase.Lobby) SyncBots();
         return true;
     }
 
@@ -292,48 +313,6 @@ public sealed partial class Session
         if (p is null || !p.Left || p.Kicked || State.Phase == Phase.Finished) return false;
         Rejoin(p);
         return true;
-    }
-
-    /// <summary>Add a bot player (name "Bot N", avatar "bot:N"). Bots are always connected and ready.</summary>
-    public PlayerState? AddBot()
-    {
-        if (ActiveCount >= _opt.MaxPlayers || LowestFreeSlot() < 0) return null;
-        int n = 1;
-        while (IsNameTaken($"Bot {n}")) n++;
-        // A real avatar (exclusive like a human's), picked in a deterministic per-session order; "bot:N" only
-        // when no catalog is configured or every avatar is taken.
-        var catalog = _opt.AvatarIds();
-        string? avatar = catalog.OrderBy(id => StableHash(State.Seed, id)).ThenBy(id => id, StringComparer.Ordinal)
-                                .FirstOrDefault(id => !IsAvatarTaken(id));
-        if (avatar is null)
-        {
-            int k = n;
-            while (IsAvatarTaken($"{BotAvatarPrefix}{k}")) k++;
-            avatar = $"{BotAvatarPrefix}{k}";
-        }
-        var p = new PlayerState
-        {
-            Id = State.NextPlayerId++, Keys = [$"bot-{Guid.NewGuid():N}"], IsBot = true, Connected = true,
-            Name = $"Bot {n}", AvatarId = avatar, Lang = State.Settings.Language,
-        };
-        State.Players.Add(p);
-        OnRegistered(p);
-        return p;
-    }
-
-    private static uint StableHash(int seed, string s)
-    {
-        uint h = 2166136261u ^ (uint)seed;
-        foreach (var ch in s) { h ^= ch; h *= 16777619u; }
-        return h;
-    }
-
-    public bool RemoveBot(int playerId)
-    {
-        var p = Player(playerId);
-        if (p is null || !p.IsBot) return false;
-        if (State.Phase == Phase.Lobby) { State.Players.Remove(p); Emit("playerLeft", new { playerId, removed = true }); return true; }
-        return Quit(playerId);
     }
 
     /// <summary>Current ranking (registered players incl. those who left), best first.</summary>

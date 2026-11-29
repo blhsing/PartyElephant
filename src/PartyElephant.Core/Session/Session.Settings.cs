@@ -49,6 +49,14 @@ public sealed partial class Session
 
         var changes = Diff(old, s);
         st.Settings = s;
+        if (s.TotalPlayers != old.TotalPlayers)
+        {
+            // Lobby: follow live (off = no bots). Started: raising adds late bots now; lowering waits for a round break.
+            st.TrimBotsToZero = st.Phase != Phase.Lobby && s.TotalPlayers is null;
+            if (st.Phase == Phase.Lobby && s.TotalPlayers is null)
+                foreach (var bot in st.Players.Where(p => p.IsBot).ToList()) { st.Players.Remove(bot); Emit("playerLeft", new { playerId = bot.Id, removed = true, bot = true }); }
+            else SyncBots();
+        }
         if (changes.Count == 0) { Touch(); return new(s, [], adjusted); }
         if (Started) st.SettingsLog.AddRange(changes);
         Emit("settingsChanged", new { changes, adjusted });

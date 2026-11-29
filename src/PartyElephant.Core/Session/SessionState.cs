@@ -17,6 +17,8 @@ public sealed class PlayerState
     /// <summary>Stable 0..35 seat for colours/numbers, assigned at registration (lowest free), kept for the whole
     /// game (also while away or after quitting); freed by leaving in the lobby; re-packed by newGame. -1 = none.</summary>
     public int Slot { get; set; } = -1;
+    /// <summary>Bots only: per-bot skill override (null = the global setting).</summary>
+    public PartyElephant.Core.Contracts.BotSkill? BotSkillOverride { get; set; }
     /// <summary>Monotonic join sequence (ranking tie-break: earlier join ranks higher).</summary>
     public long JoinSeq { get; set; }
     public DateTimeOffset JoinedAt { get; set; }
@@ -131,6 +133,10 @@ public sealed class SessionState
     public int ResumeTicks { get; set; }
     /// <summary>The round in progress was aborted by the time limit.</summary>
     public bool EndedByTimeLimit { get; set; }
+    /// <summary>Demo game: every player was a bot at the start (plays itself, loops, never goes to history).</summary>
+    public bool Demo { get; set; }
+    /// <summary>The player total was turned off during the game: remove all bots at the next round break.</summary>
+    public bool TrimBotsToZero { get; set; }
 
     public WhiteElephantState? WhiteElephant { get; set; }
     public List<SettingsChange> SettingsLog { get; set; } = [];

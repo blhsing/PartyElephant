@@ -36,7 +36,7 @@ Server (`PartyElephant.Server`):
   `SetupMaxClients = 36`), `NullNetworkControl`, file logger (`logs\server-yyyyMMdd.log`), `WsPipe`.
 - `Program.cs`: `NetworkSetupCli.TryRun` first; Kestrel on localhost:47800 (+47801 with `--dev`).
 
-Tests: 60+ Core/Server tests in `tests/PartyElephant.Tests` (all 131 tests of the project pass, incl. the minigame
+Tests: 60+ Core/Server tests in `tests/PartyElephant.Tests` (all 160 tests of the project pass, incl. the minigame
 engineer's): scoring/tie-breaks, late joiners, names/avatars, settings rules, order shuffle, white elephant (per
 owner / per gift limits, no immediate steal-back, quitters skipped, retake), save/restore, 36-bot whole game with
 `CoreFakeMinigame`, the four real minigames with 12 bots, GameHost over fake transport/display (haptics, photos,
@@ -67,6 +67,15 @@ Away phones (rule): pause rules apply only once a game runs, and only to players
   they stay late while away, join the next round once back, and join the white elephant if they return during it.
 - Server restart: an autosave in the lobby is not restored (fresh lobby; phones rejoin by hello); only a started,
   unfinished game is restored. Tests `CoreAwayPlayerTests`, `ServerRestartTests`.
+
+Bots (PLAN §3 "Bots", `Session.Bots.cs`): `GameSettings.TotalPlayers` / `BotSkill`; lobby fill/unfill
+(`SyncBots`), mid-game raise (late bots) / lower or off (`TrimBotsAtRoundBreak`, `TrimBotsToZero`), per-bot
+`BotSkillOverride` (`botSkill` host cmd), `IMinigame.BotInput(id, rng, skill)`, humans win avatar/name clashes
+(`botAvatarChanged`/`botRenamed`), original bilingual bot names (`Session.BotNames`), bots excluded from the white
+elephant (needs ≥ 2 humans), demo mode (`State.Demo`, practice skipped, podium auto after
+`SessionOptions.DemoPodiumSeconds`, loops, phone joining → lobby at the next round break, `stopDemo`, no history),
+`demo` on SessionView / `state` / `welcome`. `--bots N` → `TotalPlayers = N` (persisted in that data dir's
+settings.json). `addBots`/`removeBot` change the total. Tests `CoreBotTests`, `ServerBotTests`.
 
 ## Not done / not verified
 

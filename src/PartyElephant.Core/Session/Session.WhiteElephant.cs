@@ -10,14 +10,21 @@ public sealed partial class Session
     private void BeginWhiteElephant()
     {
         var st = State;
-        // Phones that are away and never got into the game (late, disconnected) join the exchange if they come back.
-        bool Away(PlayerState p) => p.Late && !p.IsBot && !p.Connected;
-        var order = Scoring.Rank(st.Players.Where(p => p.Registered)).Where(p => !p.Left && !Away(p)).Select(p => p.Id).Reverse().ToList();
+        var order = WhiteElephantHumans();
         foreach (var p in st.Players) if (order.Contains(p.Id)) p.Late = false;
         st.WhiteElephant = new WhiteElephantState { Order = order, Queue = [.. order] };
         SetPhase(Phase.WhiteElephant);
         Emit("whiteElephantStarted", new { order });
         NextTurn();
+    }
+
+    /// <summary>White elephant turn order: humans only (bots never take part), not quit, worst-ranked first.
+    /// Phones that are away and never got into the game (late, disconnected) join if they come back.</summary>
+    private List<int> WhiteElephantHumans()
+    {
+        bool Away(PlayerState p) => p.Late && !p.Connected;
+        return Scoring.Rank(State.Players.Where(p => p.Registered)).Where(p => !p.IsBot && !p.Left && !Away(p))
+            .Select(p => p.Id).Reverse().ToList();
     }
 
     private bool HoldsGift(int playerId) => State.WhiteElephant?.Gifts.Any(g => g.OwnerId == playerId) == true;

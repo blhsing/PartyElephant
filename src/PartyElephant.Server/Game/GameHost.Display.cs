@@ -1,5 +1,6 @@
 using System.Text.Json;
 using PartyElephant.Core;
+using PartyElephant.Core.Contracts;
 using PartyElephant.Net.Contracts;
 using PartyElephant.Server.Contracts;
 
@@ -154,13 +155,37 @@ public sealed partial class GameHost
             case "newGame": s.NewGame(); Reply(true); break;
             case "addBots":
             {
+                // Raises the player total by `count` (bots fill it; PLAN §3 "Bots").
                 int n = Math.Clamp(Int(m, "count") ?? 1, 0, 36);
-                int added = 0;
-                for (int i = 0; i < n; i++) if (s.AddBot() is not null) added++;
-                Reply(true, new { added });
+                int before = s.Players.Count(p => p.IsBot && !p.Left);
+                int active = s.Players.Count(p => p.Registered && !p.Left);
+                s.ChangeSettings(s.Settings with { TotalPlayers = Math.Clamp(active + n, 1, 36) });
+                Reply(true, new { added = s.Players.Count(p => p.IsBot && !p.Left) - before, totalPlayers = s.Settings.TotalPlayers });
                 break;
             }
-            case "removeBot": Reply(s.RemoveBot(Int(m, "playerId") ?? -1)); break;
+            case "removeBot":
+            {
+                // Lowers the player total by one and removes this bot (lobby: at once; in a game: marked left).
+                int pid = Int(m, "playerId") ?? -1;
+                bool isBot = s.Player(pid) is { IsBot: true, Left: false };
+                if (isBot && s.Settings.TotalPlayers is { } tp)
+                {
+                    bool ok = s.RemoveBot(pid);
+                    s.ChangeSettings(s.Settings with { TotalPlayers = tp > 1 ? tp - 1 : null });
+                    Reply(ok);
+                }
+                else Reply(isBot && s.RemoveBot(pid));
+                break;
+            }
+            case "botSkill":
+            {
+                // {playerId, skill: "easy"|"normal"|"hard"|"expert"|null}
+                BotSkill? skill = m.TryGetProperty("skill", out var sk) && sk.ValueKind == JsonValueKind.String
+                    && Enum.TryParse<BotSkill>(sk.GetString(), ignoreCase: true, out var parsed) ? parsed : null;
+                Reply(s.SetBotSkill(Int(m, "playerId") ?? -1, skill));
+                break;
+            }
+            case "stopDemo": Reply(s.StopDemo()); break;
             case "devWe" when _options.Dev:
             {
                 // Dev only (added by godot-spine for the game's --autoplay): a white elephant choice on behalf of a

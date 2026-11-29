@@ -61,6 +61,12 @@ public sealed class CoreFakeMinigame(string id = "fake", int durationTicks = 120
     public object Snapshot() => new { t = _ticks, n = _players.Count };
     public PhoneFeedback PhoneFeedback(int playerId) =>
         new(State: "play", Progress: _ticks % 100 / 100f, Haptic: _ticks % 30 == 0 ? Haptics.Bump : null, HapticStrength: 0.5f);
+    public readonly List<(int PlayerId, BotSkill Skill)> SkillsSeen = [];
+    public PlayerInput BotInput(int playerId, Random rng, BotSkill skill)
+    {
+        if (SkillsSeen.Count < 10_000) SkillsSeen.Add((playerId, skill));
+        return BotInput(playerId, rng);
+    }
     public PlayerInput BotInput(int playerId, Random rng) =>
         new((float)(rng.NextDouble() * 2 - 1), 0, Buttons.None, 0, 0, 0, _ticks);
 }

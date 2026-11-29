@@ -44,7 +44,8 @@ public sealed partial class Session
             WhiteElephant: GetWhiteElephantView(),
             Settings: st.Settings,
             TakenAvatars: TakenAvatars,
-            EndedByTimeLimit: st.EndedByTimeLimit);
+            EndedByTimeLimit: st.EndedByTimeLimit,
+            Demo: st.Demo);
     }
 
     public PlayerView? GetPlayerView(int playerId)
@@ -66,7 +67,8 @@ public sealed partial class Session
             Id: p.Id, Name: p.Name ?? "", AvatarId: p.AvatarId ?? "", Points: p.TotalPoints, Rank: rank,
             Connected: p.Connected, Ready: p.Ready, Left: p.Left, Late: p.Late, IsProvider: p.IsProvider,
             IsBot: p.IsBot, Hidden: p.Hidden, Kicked: p.Kicked, Playing: playing,
-            SquaredPoints: p.SquaredPoints, JoinSeq: p.JoinSeq, Slot: p.Slot, RoundPoints: rp, Lang: p.Lang, Vibration: p.Vibration);
+            SquaredPoints: p.SquaredPoints, JoinSeq: p.JoinSeq, Slot: p.Slot, RoundPoints: rp, Lang: p.Lang, Vibration: p.Vibration,
+            BotSkill: p.IsBot ? EffectiveSkill(p) : null, BotSkillOverride: p.IsBot ? p.BotSkillOverride : null);
     }
 
     public WhiteElephantView? GetWhiteElephantView()

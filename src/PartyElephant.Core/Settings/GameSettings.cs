@@ -21,6 +21,10 @@ public sealed record GameSettings
     public StealLimitScope StealLimitScope { get; init; } = StealLimitScope.PerOwner;
     /// <summary>White elephant jump-in countdown before each fresh turn, in seconds (0 = off).</summary>
     public int JumpInSeconds { get; init; } = 5;
+    /// <summary>Total number of players bots fill up to (off when null; at most 36). PLAN §3 "Bots".</summary>
+    public int? TotalPlayers { get; init; }
+    /// <summary>Global bot skill (each bot may override it).</summary>
+    public BotSkill BotSkill { get; init; } = BotSkill.Normal;
 
     // ---- language / audio (TV) ----
     /// <summary>"zh-TW" or "en".</summary>
@@ -61,6 +65,8 @@ public sealed record GameSettings
             TimeLimitMinutes = TimeLimitMinutes is { } t ? Math.Clamp(t, 1, 24 * 60) : null,
             StealLimit = Math.Clamp(StealLimit, 0, MaxStealLimit),
             JumpInSeconds = Math.Clamp(JumpInSeconds, 0, 60),
+            TotalPlayers = TotalPlayers is { } tp ? Math.Clamp(tp, 1, 36) : null,
+            BotSkill = Enum.IsDefined(BotSkill) ? BotSkill : BotSkill.Normal,
             Language = Language is "en" ? "en" : "zh-TW",
             MusicVolume = Math.Clamp(double.IsFinite(MusicVolume) ? MusicVolume : 0.8, 0, 1),
             SfxVolume = Math.Clamp(double.IsFinite(SfxVolume) ? SfxVolume : 0.8, 0, 1),

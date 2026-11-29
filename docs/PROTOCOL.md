@@ -52,9 +52,9 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 ### 2.2 Server → phone
 | t | fields |
 |---|---|
-| `welcome` | `playerId`, `you` (PlayerView), `registered` (name and avatar set), `canEdit` (may rename / re-pick now), `taken` (avatarIds), `phase`, `lang`, `room` |
+| `welcome` | `playerId`, `you` (PlayerView), `registered` (name and avatar set), `canEdit` (may rename / re-pick now), `taken` (avatarIds held by humans; bot-held ones are free to pick), `phase`, `lang`, `room`, `demo` |
 | `reject` | `reason` (`nameTaken`\|`avatarTaken`\|`kicked`\|`full`\|`locked`\|`invalid`), `detail?` (`name`\|`avatar`\|`claim`\|`playerKey`). `kicked`/`full` are followed by the connection closing. A `hello` whose name/avatar is taken still gets `welcome` (unregistered) followed by the `reject`s |
-| `state` | `phase`, `you`, `registered`, `canEdit`, `playing` (you take part in the current minigame), `players` (PlayerView[]), `minigame?` (MinigameInfo + `rulesKey` = `mg.<id>.rules`), `paused`, `pauseReason?`, `pauseReasons` ([{`reason`, `playerId?`}]), `resumeIn?` (whole seconds), `round`, `rounds`, `lastRound`, `phaseEndsIn?` (whole seconds: countdown, round results), `lastResults?` (during `roundResults`), `taken`, `room`. Sent only when changed (≤ 10/s) |
+| `state` | `phase`, `you`, `registered`, `canEdit`, `playing` (you take part in the current minigame), `players` (PlayerView[]), `minigame?` (MinigameInfo + `rulesKey` = `mg.<id>.rules`), `paused`, `pauseReason?`, `pauseReasons` ([{`reason`, `playerId?`}]), `resumeIn?` (whole seconds), `round`, `rounds`, `lastRound`, `phaseEndsIn?` (whole seconds: countdown, round results), `lastResults?` (during `roundResults`), `taken`, `room`, `demo` (every player is a bot: the game plays itself). Sent only when changed (≤ 10/s) |
 | `fb` | `state?`, `progress?`, `lives?`, `hint?` — the current minigame cue (an `fb` with none of them = clear); `haptic?`, `strength?` (0..1). Cue fields ≤ 20/s, on change. **Haptics are one-shot events**: never coalesced away, at most one per `fb`, at most one per 66 ms per phone (later ones queue), not sent to players with vibration off |
 | `we` | `view`: WhiteElephantView (whole, on change) |
 | `photo` | `giftId`, `size`, `seq`, `last`, `data` (base64 chunk ≤ 48 KB), `missing?` (true: no such photo) |
@@ -74,7 +74,7 @@ Haptic names: minigames use `Contracts.Haptics` (`tap`, `tick`, `go`, `bump`, `h
 PlayerView: `id`, `name`, `avatarId` (bots get a real, exclusive avatar from `data/avatars.json`, chosen deterministically; `bot:N` only if none is free), `points`, `rank` (1-based and unique; 0 in the lobby),
 `connected`, `ready`, `left` (quit or kicked; stays in the ranking), `late` (waits for the next minigame),
 `isProvider`, `isBot`, `hidden`, `kicked`, `playing`, `squaredPoints`, `joinSeq`, `slot` (stable 0..35 seat for colours / numbers / split cells: lowest free at registration, kept for the whole game — also while away or after quitting — freed only by leaving in the lobby, re-packed by join order on `newGame`; equals `MinigamePlayer.Slot`, which may therefore have gaps), `roundPoints` (int or null per
-round index), `lang`, `vibration`.
+round index), `lang`, `vibration`, `botSkill?` (bots: effective skill `easy`|`normal`|`hard`|`expert`), `botSkillOverride?` (bots: per-bot override, null = global).
 
 WhiteElephantView: `order` (turn order, worst-ranked first; quitters excluded), `queue` (still to get a fresh turn),
 `currentPlayerId?` (null during the jump-in window), `turn` (`jumpWindow`\|`choosing`\|`awaitingPhoto`\|`done`),
@@ -92,6 +92,16 @@ higher than `nextInLineId`. The first `we{act:"jump"}` the server receives wins:
 their own later turn is used up; `nextInLineId` stays next and the next hand-off opens a new window. No window when
 a robbed player goes next, when the setting is 0, or when nobody is eligible. A save restored mid-window restarts
 the countdown.
+
+Bots (PLAN §3): `totalPlayers` set ⇒ in the lobby bots = total − humans, live (a joining human replaces a bot,
+a leaving one brings it back; off ⇒ no bots). Once started, bots stay to the end; raising the total adds bots as
+late joiners at once; lowering (or turning it off) removes bots — newest first, marked `left`, points kept — at the
+next round break; a late human adds to the total. Bots only hold avatars and names no human uses: a human may pick
+either and the bot switches (`botAvatarChanged` / `botRenamed`). Bots never take part in the white elephant (one
+gift per human; skipped with fewer than two humans). **Demo** (`demo: true`): every player was a bot at `start` —
+practice skipped, every phase advances on its own (podium after 8 s), then a new demo game starts; a phone that
+joins makes it return to the lobby at the next round break (`stopDemo` does it at once); nothing goes to history.
+`--bots N` sets `totalPlayers = N`.
 
 ## 3. Godot display ⇄ server (`ws://127.0.0.1:47800/display`)
 
@@ -113,10 +123,10 @@ SessionView: `version`, `gameId`, `phase` (`lobby`\|`practice`\|`countdown`\|`pl
 (1-based), `rounds`, `roundsPlayed`, `minigameOrder`, `minigame?` (MinigameInfo), `rulesKey?`, `phaseEndsIn?`,
 `lastRound`, `playSeconds`, `timeLeftSeconds?`, `players` (PlayerView[], join order), `lastResults?` ({`round`,
 `minigameId`, `placements`: [{`playerId`, `place`, `points`}]}), `whiteElephant?` (WhiteElephantView, kept in
-`finished`), `settings` (GameSettings), `takenAvatars`, `endedByTimeLimit`.
+`finished`), `settings` (GameSettings), `takenAvatars` (human-held), `endedByTimeLimit`, `demo`.
 
 GameSettings: `minigames`, `rounds`, `timeLimitMinutes?`, `timeLimitMode` (`abort`\|`finish`), `whiteElephant`,
-`stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`,
+`stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `totalPlayers?` (1..36; null = off: bots fill the places humans do not take, PLAN §3 "Bots"), `botSkill` (`easy`|`normal`|`hard`|`expert`, default `normal`), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`,
 `sfxVolume`, `hotspotName`, `hotspotPassword`, `roomCode`, `uplink?`, `display` ({string: string}, free-form
 window/display preferences owned by the Godot game).
 
@@ -128,7 +138,7 @@ restart}, `roundResults` (RoundResultView), `ready` {playerId, ready}, `playerJo
 the mid-game rules}, `whiteElephantStarted` {order}, `weTurn` {playerId, robbed?, cancelled?}, `weSkipped`,
 `unwrap` {playerId, giftId}, `steal` {playerId, giftId, fromPlayerId}, `photoRequest` {giftId?, forPlayerId,
 retake?}, `photoAdded` {giftId, retake, photoVersion}, `weJumpWindow` {nextPlayerId, eligible, seconds}, `weJumped`
-{playerId, overPlayerId}, `whiteElephantDone`, `gameFinished` {gameId}, `newGame`,
+{playerId, overPlayerId}, `whiteElephantDone`, `gameFinished` {gameId}, `newGame`, `botAvatarChanged` {playerId, avatarId} (a human took the bot's avatar), `botRenamed` {playerId, name} (a human took the bot's name),
 `restored`, `networkError` {op, error: i18n key — `NetworkOperationException.ProblemKey` (`net.problem.*`/`net.err.*`), else `net.err.cancelled`/`net.err.unexpected`; details only in the log}. A failed host command replies `error` = such a key (`error.unexpected` for non-network failures).
 
 Display → server: `{t:"host", cmd, id?, …}`:
@@ -149,8 +159,10 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `weCancelTurn` | — | awaiting photo → back to choosing; jump-in window → same as `weSkipCountdown`; otherwise skip the current player to the end of the queue |
 | `weSkipCountdown` | — | end the jump-in countdown now: the next player in line starts |
 | `newGame` | — | fresh lobby with the connected (non-quit) players, bots and settings; disconnected phones rejoin by `hello` |
-| `addBots` / `removeBot` | `count` / `playerId` | dev and tests |
-| `devWe` | `playerId`, `act` (`unwrap`\|`steal`\|`jump`\|`photo`), `giftId?`, `stubPhoto?` | `--dev` only (else `error: "devOnly"`): white elephant choice on behalf of a player without a phone (bots); used by the game's `--autoplay` (added by godot-spine). A bot's `unwrap` gets a generated stub photo at once (unless `stubPhoto: false`); `photo` supplies a stub photo for any pending unwrap/retake; `jump` errors carry the `weJump` reason |
+| `addBots` / `removeBot` | `count` / `playerId` | raise the player total by `count` (bots fill it) / lower it by one and remove that bot (lobby: at once; in a game: marked left) |
+| `botSkill` | `playerId`, `skill` (`easy`\|`normal`\|`hard`\|`expert`\|null = follow the global setting) | per-bot skill override |
+| `stopDemo` | — | demo running: back to the lobby now |
+| `devWe` | `playerId`, `act` (`unwrap`\|`steal`\|`jump`\|`photo`), `giftId?`, `stubPhoto?` | `--dev` only (else `error: "devOnly"`): white elephant choice on behalf of a human player without a phone (bots never take part in the white elephant); used by the game's `--autoplay` (added by godot-spine). A bot's `unwrap` gets a generated stub photo at once (unless `stubPhoto: false`); `photo` supplies a stub photo for any pending unwrap/retake; `jump` errors carry the `weJump` reason |
 | `getSession` | — | `data`: SessionView |
 | `network` | `op`: `status` \| `startHotspot` \| `stopHotspot` \| `restartHotspot` \| `setup` \| `uninstallSetup` \| `useAuto` \| `adapters` (reply `data` = upstream candidates) \| `useAdapter{adapter, playerId?}` \| `requestUplink{playerId}` (sends `uplinkReq` to that phone) | results of slow operations arrive as `net` updates or `event networkError` |
 

@@ -270,6 +270,7 @@ public sealed partial class GameHost
             phase = Session.Phase,
             lang = p.Lang,
             room = Session.Settings.RoomCode,
+            demo = Session.State.Demo,
         });
         c.LastStateJson = null;
         _phonesDirty = true;
@@ -314,6 +315,7 @@ public sealed partial class GameHost
                 lastResults = view.Phase == Phase.RoundResults ? view.LastResults : null,
                 taken = view.TakenAvatars,
                 room = view.Settings.RoomCode,
+                demo = view.Demo,
             };
             var el = JsonSerializer.SerializeToElement(state, CoreJson.Options);
             var json = el.GetRawText();

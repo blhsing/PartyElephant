@@ -220,8 +220,9 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
             s = new Session(settings, _sessionOptions);
         }
         _data.SaveSettings(s.Settings);
-        int bots = _options.Bots - s.Players.Count(p => p.IsBot && !p.Left);
-        if (s.Phase == Phase.Lobby) for (int i = 0; i < bots; i++) s.AddBot();
+        // --bots N = a player total of N, bots filling the places humans do not take (PLAN §3 "Bots").
+        if (_options.Bots > 0 && s.Phase == Phase.Lobby && s.Settings.TotalPlayers != _options.Bots)
+            s.ChangeSettings(s.Settings with { TotalPlayers = _options.Bots });
         return s;
     }
 
@@ -385,7 +386,8 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         switch (e.Name)
         {
             case "gameFinished":
-                try { _data.WriteHistory(Session.BuildHistory()); }
+                if (!Session.State.Demo) // nothing from a demo goes to history
+                    try { _data.WriteHistory(Session.BuildHistory()); }
                 catch (Exception ex) { _log.LogError(ex, "history write failed"); }
                 break;
             case "settingsChanged":

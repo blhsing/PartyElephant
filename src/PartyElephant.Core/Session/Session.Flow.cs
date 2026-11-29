@@ -71,6 +71,7 @@ public sealed partial class Session
         var st = State;
         if (st.Phase != Phase.Lobby || !st.Players.Any(p => p.Registered && !p.Left)) return false;
         st.StartedAt = _opt.Clock();
+        st.Demo = AllBots; // every player is a bot: the game plays itself and never goes to history
         st.Settings = st.Settings.Normalized(_opt.KnownMinigames());
         st.Order.Clear();
         st.OrderAnchor = 0;
@@ -157,7 +158,8 @@ public sealed partial class Session
                 if (--st.PhaseTicks <= 0) AfterRoundResults();
                 break;
             case Phase.Podium:
-                if (_opt.PodiumSeconds is not null && --st.PhaseTicks <= 0) AfterPodium();
+                if (st.Demo ? st.PhaseElapsed >= SessionOptions.Ticks(_opt.DemoPodiumSeconds)
+                            : _opt.PodiumSeconds is not null && --st.PhaseTicks <= 0) AfterPodium();
                 break;
             case Phase.WhiteElephant: TickWhiteElephant(); break;
         }
@@ -204,6 +206,7 @@ public sealed partial class Session
         _game.Start(ParticipantList(), st.MinigameSeed ^ 0x1234567, practice: true);
         SetPhase(Phase.Practice);
         Emit("roundStarting", new { round = index + 1, minigame = st.Order[index], restart });
+        if (st.Demo) BeginCountdown(); // demo: practice is skipped
     }
 
     private IMinigame CreateGame(string id) => _opt.MinigameFactory(id);
@@ -246,7 +249,7 @@ public sealed partial class Session
         {
             var p = Player(id);
             if (p is null || p.Left) _tickInputs[id] = PlayerInput.Idle;
-            else if (p.IsBot) _tickInputs[id] = game.BotInput(id, _botRng ??= new Random(id));
+            else if (p.IsBot) _tickInputs[id] = game.BotInput(id, _botRng ??= new Random(id), EffectiveSkill(p));
             else _tickInputs[id] = _inputs.TryGetValue(id, out var inp) ? inp : PlayerInput.Idle;
         }
         game.Tick(_tickInputs);
@@ -284,6 +287,9 @@ public sealed partial class Session
 
     private void AfterRoundResults()
     {
+        // Round break. A phone joined a demo: stop the demo and go back to the lobby.
+        if (State.Demo && HumansActive > 0) { NewGame(); return; }
+        TrimBotsAtRoundBreak(); // a lowered player total removes bots now (marked left, points kept)
         if (IsLastRound)
         {
             if (TimeUp && State.RoundIndex + 1 < State.Settings.Rounds) State.EndedByTimeLimit = true;
@@ -301,7 +307,9 @@ public sealed partial class Session
 
     private void AfterPodium()
     {
-        if (State.Settings.WhiteElephant) BeginWhiteElephant();
+        if (State.Demo) { AfterDemoPodium(); return; }
+        // Bots never take part in the white elephant; it needs at least two humans.
+        if (State.Settings.WhiteElephant && HumansActive >= 2) BeginWhiteElephant();
         else FinishGame();
     }
 

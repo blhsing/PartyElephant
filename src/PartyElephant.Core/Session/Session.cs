@@ -32,6 +32,7 @@ public sealed partial class Session
         State.CreatedAt = now;
         State.Seed = seed ?? Random.Shared.Next();
         State.Settings = (settings ?? new GameSettings()).Normalized(_opt.KnownMinigames());
+        SyncBots(); // a saved player total fills the lobby with bots
     }
 
     private Session(SessionState state, SessionOptions? options)
@@ -113,6 +114,7 @@ public sealed partial class Session
         if (st.WhiteElephant is { Turn: WeTurnState.JumpWindow } w)
             w.JumpTicks = SessionOptions.Ticks(st.Settings.JumpInSeconds); // restart the countdown
         if (st.Phase is not (Phase.Lobby or Phase.Finished)) st.ManualPause = true;
+        if (st.Phase == Phase.Lobby) s.SyncBots();
         s.Emit("restored", new { st.GameId, phase = st.Phase });
         return s;
     }
@@ -142,8 +144,9 @@ public sealed partial class Session
         st.Order.Clear(); st.OrderAnchor = 0; st.RoundIndex = -1;
         st.Participants.Clear(); st.Rounds.Clear();
         st.PlayTicks = 0; st.PhaseTicks = 0; st.PhaseElapsed = 0; st.ResumeTicks = 0;
-        st.ManualPause = false; st.EndedByTimeLimit = false;
+        st.ManualPause = false; st.EndedByTimeLimit = false; st.Demo = false; st.TrimBotsToZero = false;
         st.WhiteElephant = null; st.SettingsLog.Clear();
         Emit("newGame", new { st.GameId });
+        SyncBots(); // the lobby bot count follows the player total again
     }
 }

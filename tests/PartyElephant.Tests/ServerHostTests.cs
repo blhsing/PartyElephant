@@ -570,3 +570,37 @@ public sealed class ServerFinalFrameTests : IDisposable
         Assert.DoesNotContain(msgs.Skip(fin + 1), m => m.GetProperty("t").GetString() == "frame"); // stream stops in results
     }
 }
+
+public sealed class ServerBotTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pe_server_tests", Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Bots_switch_sets_the_total_and_a_demo_never_writes_history()
+    {
+        var data = new DataStore(_dir);
+        data.SaveSettings(CoreKit.Settings(1));
+        var t = new ServerFakeTransport();
+        var host = new GameHost(new ServerOptions { DataDir = _dir, NoNetwork = true, Fresh = true, Bots = 3 }, data, new PhotoStore(data),
+            NullLogger.Instance, () => [t], new NullNetworkControl(),
+            CoreKit.Options(durationTicks: 20) with { DemoPodiumSeconds = 0.1 });
+        Assert.Equal(3, host.Session.Settings.TotalPlayers);
+        Assert.Equal(3, host.Session.Players.Count(p => p.IsBot));
+        Assert.True(host.Session.Start());
+        var first = host.Session.State.GameId;
+        for (int i = 0; i < 3000 && host.Session.State.GameId == first; i++) host.Step(1);
+        Assert.NotEqual(first, host.Session.State.GameId); // looped into a new demo game
+        Assert.Empty(Directory.GetFiles(data.HistoryDir));
+
+        // A phone sees the demo flag; joining ends the demo at the next round break.
+        host.OnConnected("fake:1", new PhoneLinkInfo("relay", null, null));
+        host.OnMessage("fake:1", JsonSerializer.SerializeToElement(new { t = "hello", playerKey = "k", name = "Ann", avatarId = "cat", lang = "en" }));
+        host.Step(0);
+        Assert.True(t.To("fake:1", "welcome").Last().GetProperty("demo").GetBoolean());
+        for (int i = 0; i < 3000 && host.Session.Phase != Phase.Lobby; i++) host.Step(1);
+        Assert.Equal(Phase.Lobby, host.Session.Phase);
+        Assert.False(t.To("fake:1", "state").Last().GetProperty("demo").GetBoolean());
+        Assert.Equal(2, host.Session.Players.Count(p => p.IsBot));
+    }
+}

@@ -33,7 +33,11 @@ public sealed record PlayerView(
     int?[] RoundPoints,
     string Lang,
     /// <summary>Phone preference: vibration on/off.</summary>
-    bool Vibration);
+    bool Vibration,
+    /// <summary>Bots: effective skill (global setting or the override); null for humans.</summary>
+    PartyElephant.Core.Contracts.BotSkill? BotSkill = null,
+    /// <summary>Bots: per-bot override, null when following the global setting.</summary>
+    PartyElephant.Core.Contracts.BotSkill? BotSkillOverride = null);
 
 public sealed record PauseInfo(PauseReason Reason, int? PlayerId = null);
 
@@ -110,7 +114,9 @@ public sealed record SessionView(
     WhiteElephantView? WhiteElephant,
     GameSettings Settings,
     IReadOnlyList<string> TakenAvatars,
-    bool EndedByTimeLimit);
+    bool EndedByTimeLimit,
+    /// <summary>Demo game (every player a bot): plays itself and loops; nothing goes to history.</summary>
+    bool Demo);
 
 public sealed record HistoryPlayer(
     int Id, string Name, string AvatarId, int Rank, int Points, long SquaredPoints,

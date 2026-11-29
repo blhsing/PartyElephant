@@ -16,6 +16,8 @@ public sealed record SessionOptions
     public double BotReadySeconds { get; init; } = 2;
     /// <summary>Podium advances only on the host's `next` when null; otherwise after this many seconds.</summary>
     public double? PodiumSeconds { get; init; }
+    /// <summary>Demo mode: the podium advances on its own after this long.</summary>
+    public double DemoPodiumSeconds { get; init; } = 8;
 
     /// <summary>Creates minigame instances by id. Default: MinigameRegistry.Create.</summary>
     public Func<string, IMinigame> MinigameFactory { get; init; } = MinigameRegistry.Create;
