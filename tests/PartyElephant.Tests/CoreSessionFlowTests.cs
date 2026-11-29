@@ -225,3 +225,96 @@ public class CoreRealMinigameTests
         Assert.All(s.State.Rounds, r => Assert.Equal(12, r.Placements.Count));
     }
 }
+
+public class CoreAwayPlayerTests
+{
+    [Fact]
+    public void New_game_keeps_only_connected_players_and_bots()
+    {
+        var s = CoreKit.NewSession(settings: CoreKit.Settings(1) with { WhiteElephant = false });
+        var a = s.Join("Ann", "cat");
+        var b = s.Join("Bob", "dog");
+        var bot = s.AddBot()!;
+        s.Start();
+        s.PlayRound();
+        s.SetConnected(b.Id, false);
+        s.Resume();
+        s.Next(); s.Next();
+        Assert.Equal(Phase.Finished, s.Phase);
+        s.NewGame();
+        Assert.Equal([a.Id, bot.Id], s.Players.Select(p => p.Id).OrderBy(x => x));
+        Assert.False(s.Paused);
+        // Bob's phone comes back: rejoins the new lobby normally with his remembered name and avatar.
+        var r = s.Hello("key-Bob", "Bob", "dog");
+        Assert.Empty(r.Rejects);
+        Assert.True(r.Player!.Registered);
+        Assert.False(r.Player.Late);
+        Assert.True(s.Start());
+        Assert.False(s.Paused);
+    }
+
+    [Fact]
+    public void Away_phone_in_lobby_never_pauses_and_waits_for_the_next_minigame()
+    {
+        var s = CoreKit.NewSession(rounds: 2);
+        var a = s.Join("Ann");
+        var b = s.Join("Bob");
+        s.SetConnected(b.Id, false);
+        Assert.False(s.Paused); // lobby
+        Assert.True(s.Start());
+        Assert.False(s.Paused);
+        Assert.True(b.Late);
+        Assert.DoesNotContain(b.Id, s.State.Participants);
+        s.SetReady(a.Id, true);
+        s.RunUntil(x => x.Phase == Phase.RoundResults);
+        s.Next();
+        s.RunUntil(x => x.Phase == Phase.Practice);
+        Assert.DoesNotContain(b.Id, s.State.Participants); // still away: still waiting, still no pause
+        Assert.False(s.Paused);
+        s.ReadyAll();
+        s.RunUntil(x => x.Phase == Phase.RoundResults);
+        s.Next();
+        Assert.Equal(Phase.Podium, s.Phase);
+        Assert.False(s.Paused);
+        s.Next();
+        Assert.Equal(Phase.WhiteElephant, s.Phase);
+        Assert.DoesNotContain(b.Id, s.State.WhiteElephant!.Order);
+        Assert.False(s.Paused);
+        // Bob comes back during the exchange and joins it.
+        s.Hello("key-Bob");
+        Assert.Contains(b.Id, s.State.WhiteElephant.Queue);
+    }
+
+    [Fact]
+    public void Returning_late_player_joins_the_next_round()
+    {
+        var s = CoreKit.NewSession(rounds: 3);
+        var a = s.Join("Ann");
+        var b = s.Join("Bob");
+        s.SetConnected(b.Id, false);
+        s.Start();
+        s.Hello("key-Bob");
+        Assert.True(b.Late);
+        s.ReadyAll();
+        s.RunUntil(x => x.Phase == Phase.RoundResults);
+        s.Next();
+        s.RunUntil(x => x.Phase == Phase.Practice);
+        Assert.Contains(b.Id, s.State.Participants);
+        _ = a;
+    }
+
+    [Fact]
+    public void Lobby_save_loaded_with_phones_away_does_not_pause_the_start()
+    {
+        var s = CoreKit.NewSession();
+        s.Join("Ann");
+        s.Join("Bob");
+        var r = Session.FromJson(s.ToJson(), CoreKit.Options());
+        Assert.Equal(Phase.Lobby, r.Phase);
+        Assert.False(r.Paused);
+        r.Hello("key-Ann");
+        Assert.True(r.Start());
+        Assert.False(r.Paused);
+        Assert.Single(r.State.Participants);
+    }
+}

@@ -13,7 +13,7 @@ public sealed partial class Session
         if (IsRoundPhase(st.Phase))
             return st.Players.Where(p => !p.IsBot && !p.Left && st.Participants.Contains(p.Id));
         if (st.Phase is Phase.Podium or Phase.WhiteElephant)
-            return st.Players.Where(p => !p.IsBot && !p.Left && p.Registered);
+            return st.Players.Where(p => !p.IsBot && !p.Left && p.Registered && !p.Late);
         return [];
     }
 
@@ -77,6 +77,8 @@ public sealed partial class Session
         MinigameOrder.Fill(st.Order, 0, st.Settings.Minigames, st.Settings.Rounds, NextRng());
         st.PlayTicks = 0;
         st.ManualPause = false;
+        // Phones that are away when the game starts never hold it up: they wait for the next minigame (late).
+        foreach (var p in st.Players) if (p.Registered && !p.IsBot && !p.Left && !p.Connected) p.Late = true;
         Emit("gameStarted", new { order = st.Order.ToArray() });
         BeginRound(0, restart: false);
         return true;
@@ -187,9 +189,10 @@ public sealed partial class Session
         foreach (var p in st.Players)
         {
             p.Ready = false;
-            if (p.Registered && !p.Left) p.Late = false;
+            // A late joiner who is not connected keeps waiting (restored rounds take everyone back).
+            if (p.Registered && !p.Left && (restart || p.IsBot || p.Connected || !p.Late)) p.Late = false;
         }
-        st.Participants = st.Players.Where(p => p.Registered && !p.Left).OrderBy(p => p.JoinSeq).Select(p => p.Id).ToList();
+        st.Participants = st.Players.Where(p => p.Registered && !p.Left && !p.Late).OrderBy(p => p.JoinSeq).Select(p => p.Id).ToList();
         _inputs.Clear();
         if (st.Participants.Count == 0) { GoPodium(); return; }
 

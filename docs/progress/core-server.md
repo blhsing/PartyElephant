@@ -36,7 +36,7 @@ Server (`PartyElephant.Server`):
   `SetupMaxClients = 36`), `NullNetworkControl`, file logger (`logs\server-yyyyMMdd.log`), `WsPipe`.
 - `Program.cs`: `NetworkSetupCli.TryRun` first; Kestrel on localhost:47800 (+47801 with `--dev`).
 
-Tests: 60+ Core/Server tests in `tests/PartyElephant.Tests` (all 122 tests of the project pass, incl. the minigame
+Tests: 60+ Core/Server tests in `tests/PartyElephant.Tests` (all 127 tests of the project pass, incl. the minigame
 engineer's): scoring/tie-breaks, late joiners, names/avatars, settings rules, order shuffle, white elephant (per
 owner / per gift limits, no immediate steal-back, quitters skipped, retake), save/restore, 36-bot whole game with
 `CoreFakeMinigame`, the four real minigames with 12 bots, GameHost over fake transport/display (haptics, photos,
@@ -59,6 +59,14 @@ ones are refused (`CloseAllConnections`); Kestrel shutdown timeout capped at 3 s
 `ServerShutdownAndDevTests` (unit level; exit time with a live client not measured end-to-end).
 `devWe` (godot-spine's dev-only host command) kept and extended: stub photos for bot unwraps, `jump`, `photo`;
 outside `--dev` it answers `devOnly`. Failed autosave writes are retried.
+
+Away phones (rule): pause rules apply only once a game runs, and only to players actually in it.
+- `newGame` keeps connected players and bots only; a disconnected phone that comes back rejoins the new lobby by
+  its playerKey with its name/avatar if still free.
+- At `start`, registered phones that are not connected become late (wait for the next minigame) and never pause;
+  they stay late while away, join the next round once back, and join the white elephant if they return during it.
+- Server restart: an autosave in the lobby is not restored (fresh lobby; phones rejoin by hello); only a started,
+  unfinished game is restored. Tests `CoreAwayPlayerTests`, `ServerRestartTests`.
 
 ## Not done / not verified
 

@@ -10,8 +10,10 @@ public sealed partial class Session
     private void BeginWhiteElephant()
     {
         var st = State;
-        var order = Scoring.Rank(st.Players.Where(p => p.Registered)).Where(p => !p.Left).Select(p => p.Id).Reverse().ToList();
-        foreach (var p in st.Players) p.Late = false;
+        // Phones that are away and never got into the game (late, disconnected) join the exchange if they come back.
+        bool Away(PlayerState p) => p.Late && !p.IsBot && !p.Connected;
+        var order = Scoring.Rank(st.Players.Where(p => p.Registered)).Where(p => !p.Left && !Away(p)).Select(p => p.Id).Reverse().ToList();
+        foreach (var p in st.Players) if (order.Contains(p.Id)) p.Late = false;
         st.WhiteElephant = new WhiteElephantState { Order = order, Queue = [.. order] };
         SetPhase(Phase.WhiteElephant);
         Emit("whiteElephantStarted", new { order });

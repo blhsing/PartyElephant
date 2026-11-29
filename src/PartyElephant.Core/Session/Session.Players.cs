@@ -70,6 +70,8 @@ public sealed partial class Session
         p.Connected = true;
         p.Hidden = false;
         p.PauseWaived = false;
+        // A late player who was away when the exchange started joins it now.
+        if (State.Phase == Phase.WhiteElephant && p.Registered && p.Late && !p.Left) AddToWhiteElephant(p);
         Touch();
         return new(p, rejects, returned);
     }

@@ -125,7 +125,9 @@ public sealed partial class Session
         var st = State;
         var now = _opt.Clock();
         _game = null;
-        st.Players.RemoveAll(p => p.Left || !p.Registered);
+        // A new game is a fresh lobby: keep connected players and bots; a disconnected phone that comes back later
+        // rejoins normally by its playerKey (name/avatar if still free).
+        st.Players.RemoveAll(p => p.Left || !p.Registered || (!p.IsBot && !p.Connected));
         foreach (var p in st.Players)
         {
             p.RoundPoints.Clear(); p.Late = false; p.Ready = false; p.PauseWaived = false;

@@ -134,7 +134,7 @@ retake?}, `photoAdded` {giftId, retake, photoVersion}, `weJumpWindow` {nextPlaye
 Display → server: `{t:"host", cmd, id?, …}`:
 | cmd | arguments | notes |
 |---|---|---|
-| `start` | — | lobby → first practice (needs ≥ 1 player) |
+| `start` | — | lobby → first practice (needs ≥ 1 player). Registered phones that are not connected become `late` (join at the next minigame once back; they never pause the game) |
 | `forceStart` | — | practice → countdown without waiting for Ready |
 | `next` | — | skip round results; leave the podium (→ white elephant or finished) |
 | `pause` / `resume` | — | resume also waives phones that are still away (they pause the game again on their next drop) |
@@ -148,7 +148,7 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `retake` | `giftId` (null cancels) | the next photo from any phone replaces it |
 | `weCancelTurn` | — | awaiting photo → back to choosing; jump-in window → same as `weSkipCountdown`; otherwise skip the current player to the end of the queue |
 | `weSkipCountdown` | — | end the jump-in countdown now: the next player in line starts |
-| `newGame` | — | fresh lobby with the same (non-quit) players and settings |
+| `newGame` | — | fresh lobby with the connected (non-quit) players, bots and settings; disconnected phones rejoin by `hello` |
 | `addBots` / `removeBot` | `count` / `playerId` | dev and tests |
 | `devWe` | `playerId`, `act` (`unwrap`\|`steal`\|`jump`\|`photo`), `giftId?`, `stubPhoto?` | `--dev` only (else `error: "devOnly"`): white elephant choice on behalf of a player without a phone (bots); used by the game's `--autoplay` (added by godot-spine). A bot's `unwrap` gets a generated stub photo at once (unless `stubPhoto: false`); `photo` supplies a stub photo for any pending unwrap/retake; `jump` errors carry the `weJump` reason |
 | `getSession` | — | `data`: SessionView |

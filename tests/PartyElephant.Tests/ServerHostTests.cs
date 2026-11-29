@@ -507,3 +507,30 @@ public sealed class ServerShutdownAndDevTests : IDisposable
         }
     }
 }
+
+public sealed class ServerRestartTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pe_server_tests", Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    [Fact]
+    public void Restart_with_a_lobby_autosave_starts_an_empty_lobby_and_phones_rejoin()
+    {
+        var data = new DataStore(_dir);
+        var lobby = CoreKit.NewSession();
+        lobby.Join("Ann", "cat");
+        data.WriteAutosave(lobby.ToJson());
+        var t = new ServerFakeTransport();
+        var host = new GameHost(new ServerOptions { DataDir = _dir, NoNetwork = true }, data, new PhotoStore(data),
+            NullLogger.Instance, () => [t], new NullNetworkControl(), CoreKit.Options());
+        Assert.Equal(Phase.Lobby, host.Session.Phase);
+        Assert.Empty(host.Session.Players);
+        host.OnConnected("fake:1", new PhoneLinkInfo("relay", null, null));
+        host.OnMessage("fake:1", JsonSerializer.SerializeToElement(new { t = "hello", playerKey = "key-Ann", name = "Ann", avatarId = "cat", lang = "en" }));
+        host.Step(1);
+        Assert.True(host.Session.Players.Single().Registered);
+        Assert.True(host.Session.Start());
+        host.Step(1);
+        Assert.False(host.Session.Paused);
+    }
+}
