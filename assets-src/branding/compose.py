@@ -1,7 +1,7 @@
 # Party Elephant - logo, wordmark and app icon from the Blender mascot render (Pillow only).
 #   <blender python> -I assets-src/branding/compose.py
 # Outputs (game/assets/branding): logo.png (2400 wide, transparent), logo_mark.png (1024), app_icon_256.png,
-#   app.ico (16,24,32,48,64,128,256) + assets-src/_review/branding.png
+#   app.ico (via icon_small.py: 16-256) + assets-src/_review/branding.png
 import sys, os, math
 sys.path.append(r'C:\Users\blhsi\AppData\Local\AshenAbyssTools\pylibs')
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
@@ -218,8 +218,10 @@ def main():
         if s <= 32:
             f = f.filter(ImageFilter.UnsharpMask(radius=0.6, percent=90, threshold=0))
         frames.append(f)
-    frames[-1].save(os.path.join(OUT, 'app.ico'), format='ICO', sizes=[(s, s) for s in sizes],
-                    append_images=frames[:-1])
+    # app.ico: pixel-hinted flat redraw for 16-96, this detailed art for 128/256 (see icon_small.py)
+    sys.path.insert(0, HERE)
+    import icon_small
+    icon_small.main()
     # review sheet
     rev = Image.new('RGB', (2500, 1500), (46, 38, 86))
     rev.paste((244, 247, 252), (0, 750, 2500, 1500))

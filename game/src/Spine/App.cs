@@ -37,6 +37,7 @@ public partial class App : Node
         }
 
         ApplyWindowMode(!Args.Windowed);
+        WinIcon.Apply();   // sharp title-bar / taskbar icon at the window's DPI (Godot stretches the 16 px one)
         I18n.Init();
         // window title in the current language only; follows the language setting once the server's arrives
         DisplayServer.WindowSetTitle(I18n.T("common.appName"));
@@ -66,6 +67,7 @@ public partial class App : Node
 
     public override void _Process(double delta)
     {
+        WinIcon.Tick(delta);
         if (_quitDeadline > 0)
         {
             if (Server.HasExited || Log.Now > _quitDeadline) FinishQuit();

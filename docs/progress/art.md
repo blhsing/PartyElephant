@@ -8,6 +8,11 @@
 - Characters: 72 avatars built; `game/assets/characters/<id>.glb`, `chibi_toon.gdshader`, `chibi_outline.gdshader`,
   `portraits/<id>.webp`; `web/play/avatars/<id>.webp` + `full/<id>.webp`; `data/avatars.json`.
 - Branding: `game/assets/branding/{app.ico,app_icon_256.png,logo.png,logo_mark.png}`, sources `assets-src/branding`.
+- App icon (2026-11-29): app.ico has 16,20,24,30,32,36,40,48,64,72,80,96 as a flat pixel-hinted redraw of the mascot
+  head (`icon_small.py`, Pillow, 8x supersample + box filter, hard edges at 16-20) and 128/256 as the detailed tile
+  art (256 PNG-compressed, others 32-bit BMP with alpha). `compose.py` calls it. Sheet `assets-src/_review/icon_sizes.png`.
+  The game window sets its icons itself (`game/src/Spine/WinIcon.cs`): Godot's `windows_native_icon` stretches the
+  16 px entry to the small-icon size. This laptop is 3840x2160 at 125 % (title bar 20 px, big icon 40 px, taskbar 30 px).
 - Review sheets: `assets-src/_review/`.
 - Godot check (headless, scratch project): glbs import, 10 clips, loop flags correct, 17 bones, 1 surface.
 
