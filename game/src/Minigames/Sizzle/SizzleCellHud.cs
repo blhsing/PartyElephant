@@ -181,24 +181,18 @@ public partial class SizzleCellHud : Control
         float nx = Portrait is not null || _face is not null ? pad + ps + 5 * u : pad;
         string name = PlayerName;
         float maxW = size.X * 0.56f - nx;      // the pips box sits at the bottom right
-        float markW = ts * 1.3f;
-        // budget-long names (PLAN §3) shrink to ≥ 80 % before the tag would clip them
-        int nts = Ui.Kit.FitSize(name, (int)ts, maxW - markW - ts * 0.7f, font);
+        // the name alone in its slot-coloured border (no slot icon: the room goes to the name); budget-long names
+        // (PLAN §3) shrink to ≥ 80 % before the tag would clip them
+        float inset = ts * 0.5f;
+        int nts = Ui.Kit.FitSize(name, (int)ts, maxW - 2 * inset, font);
         var nsz = font.GetStringSize(name, HorizontalAlignment.Left, -1, nts);
-        float tagW = Mathf.Min(maxW, markW + nsz.X + ts * 0.7f);
+        float tagW = Mathf.Min(maxW, nsz.X + 2 * inset);
         var tag = new Rect2(nx, size.Y - pad - th, tagW, th);
         DrawRoundRect(tag.Grow(2.5f), Mg.Ink, th * 0.45f);
         DrawRoundRect(tag, slot, th * 0.42f);
         DrawRoundRect(tag.Grow(-2.5f), Mg.Cream, th * 0.38f);
-        var mc = new Vector2(tag.Position.X + markW / 2 + 3, tag.Position.Y + th / 2);
-        MgNameTag.DrawMarker(this, Mg.SlotMarker(Slot), mc, markW * 0.36f, slot, Mg.Ink, 0);
-        string num = (Slot + 1).ToString();
-        int nfs = (int)(ts * (num.Length > 1 ? 0.56f : 0.68f));
-        var numSz = font.GetStringSize(num, HorizontalAlignment.Left, -1, nfs);
-        DrawString(font, mc + new Vector2(-numSz.X / 2, font.GetAscent(nfs) - font.GetHeight(nfs) / 2), num, HorizontalAlignment.Left, -1, nfs,
-            Mg.SlotTextWhite(Slot) ? Colors.White : Mg.Ink);
         float baseY = tag.Position.Y + th / 2 + font.GetAscent(nts) - font.GetHeight(nts) / 2;
-        DrawString(font, new Vector2(tag.Position.X + markW + 6, baseY), name, HorizontalAlignment.Left, tagW - markW - 12, nts, Mg.Ink,
+        DrawString(font, new Vector2(tag.Position.X + inset, baseY), name, HorizontalAlignment.Left, tagW - 2 * inset + 2, nts, Mg.Ink,
             TextServer.JustificationFlag.None, TextServer.Direction.Auto, TextServer.Orientation.Horizontal);
 
         // faces done (top right): six pips + n/6
