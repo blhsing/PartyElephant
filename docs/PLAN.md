@@ -87,6 +87,8 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   starts when everyone is ready (host can force start).
 - **Scoring**: points for a round = number of players beaten (tied players beat the same number).
   Ranking = total points ▸ sum of squared round points ▸ earlier join time.
+- **Round finale**: when a minigame ends, the TV keeps it on screen for 4 s (winners cheer or taunt to the camera,
+  losers nearby grieve) before the ranking board; round results last 4 + 10 s in all (the host can skip).
 - **Bots**: the host can optionally set a total number of players (off by default, up to 36); bots fill the
   places humans don't take.
   - In the lobby the bot count follows live: a joining human replaces a bot, a leaving human brings one back.

@@ -178,7 +178,7 @@ stateDiagram-v2
     Practice --> Countdown: everyone Ready<br/>or host forceStart
     Countdown --> Playing: 3 s
     Playing --> RoundResults: simulation finished<br/>(points = players beaten)
-    RoundResults --> Practice: next round<br/>(10 s or host "next")
+    RoundResults --> Practice: next round<br/>(4 s finale + 10 s board, or host "next")
     RoundResults --> Podium: last round<br/>or time limit reached
     Practice --> Podium: time limit, abort mode
     Countdown --> Podium: time limit, abort mode

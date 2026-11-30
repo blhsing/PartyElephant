@@ -397,7 +397,7 @@ public partial class TrapdoorView : MgView
         foreach (var r in _order)
         {
             if (r.State is not (0 or 1 or 2) || r.Gone) continue;
-            if (r.State != 2 && (winnerIds is null || winnerIds.Contains(r.Id))) { _winners.Add(r); r.Chibi.SetMood(MgMood.Victory); r.Tag.Punch(); }
+            if (r.State != 2 && (winnerIds is null || winnerIds.Contains(r.Id))) { _winners.Add(r); r.Chibi.Celebrate(Scorns(r.Id)); r.Tag.Punch(); }
             else
             {
                 // dropped in the very last tick: that frame never arrived, so finish it here

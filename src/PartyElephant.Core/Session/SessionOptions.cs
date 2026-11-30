@@ -10,8 +10,13 @@ public sealed record SessionOptions
     public int MaxPlayers { get; init; } = 36;
     public double CountdownSeconds { get; init; } = 3;
     public double ResumeSeconds { get; init; } = 3;
-    /// <summary>Round results auto-advance after this long (the host can skip with `next`).</summary>
-    public double RoundResultsSeconds { get; init; } = 10;
+    /// <summary>Finale at the start of round results: the TV keeps the finished minigame on screen this long (winners
+    /// celebrate, nearby losers grieve) before the ranking board appears.</summary>
+    public const double RoundFinaleSeconds = 4;
+    /// <summary>How long the ranking board itself stays up after the finale.</summary>
+    public const double RoundBoardSeconds = 10;
+    /// <summary>Round results auto-advance after this long (the host can skip with `next`): finale + board.</summary>
+    public double RoundResultsSeconds { get; init; } = RoundFinaleSeconds + RoundBoardSeconds;
     /// <summary>Bots toggle Ready after this long in practice.</summary>
     public double BotReadySeconds { get; init; } = 2;
     /// <summary>Podium advances only on the host's `next` when null; otherwise after this many seconds.</summary>

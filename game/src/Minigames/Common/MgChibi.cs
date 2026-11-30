@@ -91,6 +91,27 @@ public partial class MgChibi : Node3D
         _busy = Mathf.Max(seconds, 0.9f);
     }
 
+    /// <summary>Round finale for a winner: victory dance; a scorner (<paramref name="scorn"/>) first taunts with a smug face.</summary>
+    public void Celebrate(bool scorn)
+    {
+        SetMood(MgMood.Victory);
+        if (!scorn) return;
+        _actor.SetExpression(Expression.Smug, 2.2f);
+        _actor.SpeedScale = 1;
+        _actor.PlayGesture(Gesture.Taunt);
+        _busy = 2.0f;
+    }
+
+    /// <summary>Round finale for a loser near the winners: cries or holds their head, then slumps in sorrow.</summary>
+    public void Grieve(bool cry)
+    {
+        SetMood(MgMood.Sad);
+        _actor.SetExpression(cry ? Expression.Crying : Expression.Disappointed, 2.6f);
+        _actor.SpeedScale = 1;
+        _actor.PlayGesture(cry ? Gesture.Cry : Gesture.HeadInHands);
+        _busy = 2.2f;
+    }
+
     private static Expression Face(MgMood m) => m switch
     {
         MgMood.Effort => Expression.Effort,

@@ -276,7 +276,7 @@ public partial class GlideView : MgView
         foreach (var g in _order)
         {
             if (g.State is not (0 or 1 or 2) || g.Lost) continue;
-            if (g.State != 2 && (winnerIds is null || winnerIds.Contains(g.Id))) { _winners.Add(g); g.Chibi.SetMood(MgMood.Victory); g.Tag.Punch(); }
+            if (g.State != 2 && (winnerIds is null || winnerIds.Contains(g.Id))) { _winners.Add(g); g.Chibi.Celebrate(Scorns(g.Id)); g.Tag.Punch(); }
             else
             {
                 // knocked out in the very last tick: that frame never arrived, so finish it here
@@ -1026,7 +1026,8 @@ public partial class GlideView : MgView
             wc /= _winners.Count;
             float e = Mg.Smooth((float)EndAge / 1.8f);
             focus = focus.Lerp(wc, e);
-            yaw = Mathf.Lerp(yaw, Mathf.DegToRad(150), e);
+            // finale: swing round to the front of the winners (who keep facing the way they fly) as they cheer
+            yaw = Mathf.Lerp(yaw, Mathf.DegToRad(165), e);
             d = Mathf.Lerp(d, 2.6f + _winners.Count * 0.7f, e);
             lookAhead *= 1 - e;
             lift = Mathf.Lerp(lift, 0.2f, e);

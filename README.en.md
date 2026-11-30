@@ -138,7 +138,8 @@ other screens carry on at once.
 
 ![Pause screen](docs/media/en/tv-pause.jpg)
 
-**Round results and ranking**: placements, points earned, then the running total re-sorts with arrows for who
+**Round results and ranking**: when a minigame ends, the TV stays on it for about 4 s while the winners cheer (or
+taunt) to the camera and the losers nearby grieve. Then the board shows placements, points earned, then the running total re-sorts with arrows for who
 moved up or down. Characters cheer, clap or slump. After the last round the screen is titled "Final ranking" and
 its button reads "To the podium".
 

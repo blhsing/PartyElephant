@@ -51,8 +51,24 @@ public partial class RoundResultsScreen : PeScreen
         _next.GrowHorizontal = GrowDirection.Begin;
         AddChild(_next);
         _nextText = T("results.next");
+        Visible = false;   // shown after the round finale (see Reveal)
+    }
+
+    // Finale: for its first RoundFinaleSeconds the results phase leaves the finished minigame on screen (winners
+    // celebrate, nearby losers grieve); the board then fades in and starts its animations.
+    private double _revealAt = -1;
+    private Action? _start;
+    private bool _revealed;
+
+    private void Reveal()
+    {
+        _revealed = true;
+        Visible = true;
+        Modulate = new Color(1, 1, 1, 0);
+        CreateTween().TweenProperty(this, "modulate:a", 1f, 0.35);
         AudioService.Music("results_jingle_synth");
-        _next.Ready += () => _next.GrabFocus();
+        _next.GrabFocus();
+        _start?.Invoke();
     }
 
     public override void OnSession(SessionView s)
@@ -101,7 +117,11 @@ public partial class RoundResultsScreen : PeScreen
             if (!hasRound) ShowRanking(false);
             _t = 0;
         }
-        Callable.From(Start).CallDeferred();
+        _start = Start;
+        // the finale's time left, from the phase's time left (also right after a reconnect or a pause)
+        double hold = hasRound && s.PhaseEndsIn is { } endsIn ? endsIn - SessionOptions.RoundBoardSeconds : 0;
+        if (hold > 0.05) _revealAt = Log.Now + Math.Min(hold, SessionOptions.RoundFinaleSeconds);
+        else Callable.From(Reveal).CallDeferred();
     }
 
     private void ShowRanking(bool animate)
@@ -138,6 +158,11 @@ public partial class RoundResultsScreen : PeScreen
     public override void _Process(double delta)
     {
         if (Session is { Paused: true }) return;
+        if (!_revealed)
+        {
+            if (_revealAt >= 0 && Log.Now >= _revealAt) Reveal();
+            return;
+        }
         _t += delta;
         if (_endsAt >= 0)
         {

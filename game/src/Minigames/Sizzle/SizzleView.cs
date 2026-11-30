@@ -395,10 +395,12 @@ public partial class SizzleView : MgView
         foreach (var st in _order)
         {
             st.Hud.Freeze();
-            if (!st.Winner && st.State != 5)
+            // finale (each cell is its own scene): the winner celebrates, far-behind cooks grieve beside their pan
+            if (st.Winner) st.Chibi?.Celebrate(Scorns(st.Id));
+            else if (st.State != 5)
             {
                 if (st.Done >= 3) { st.Chibi?.Base("wave"); st.Chibi?.SetMood(MgMood.Neutral); }
-                else st.Chibi?.SetMood(MgMood.Sad);
+                else st.Chibi?.Grieve(Cries(st.Id));
             }
         }
     }

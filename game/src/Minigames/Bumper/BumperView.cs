@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Text.Json;
 using Godot;
@@ -439,7 +440,7 @@ public partial class BumperView : MgView
         foreach (var b in _order)
         {
             if (b.State is not (0 or 1 or 2 or 4) || b.Lost) continue;
-            if (b.State != 2 && (winnerIds is null || winnerIds.Contains(b.Id))) { _winners.Add(b); b.Chibi.SetMood(MgMood.Victory); b.Tag.Punch(); }
+            if (b.State != 2 && (winnerIds is null || winnerIds.Contains(b.Id))) { _winners.Add(b); b.Chibi.Celebrate(Scorns(b.Id)); b.Tag.Punch(); }
             else
             {
                 // knocked off in the very last tick: that frame never arrived, so finish it here
@@ -451,6 +452,13 @@ public partial class BumperView : MgView
                 _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
                 _rings.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
             }
+        }
+        // finale: knocked-out players still floating near a winner cry or hold their heads
+        foreach (var b in _order)
+        {
+            if (!b.Floating || !b.Root.Visible || _winners.Contains(b)) continue;
+            var at = new Vector3(b.FloatXZ.X, 0, b.FloatXZ.Z);
+            if (_winners.Any(w => new Vector3(w.Pos.X, 0, w.Pos.Z).DistanceTo(at) < 9f)) b.Chibi.Grieve(Cries(b.Id));
         }
         Mg.Sfx("whistle_end");
         if (_winners.Count > 0) Mg.Sfx("cheer_big", -2);
@@ -586,7 +594,9 @@ public partial class BumperView : MgView
         float wl = w.Length();
         if (wl > 0.01f && c.S != 3) b.Shell.Basis = new Basis(w / wl, wl * fdt) * b.Shell.Basis;
         b.Shell.Basis = b.Shell.Basis.Orthonormalized();
-        if (speed > 0.6f && c.S is 0 or 1) b.Yaw = Mathf.LerpAngle(b.Yaw, Mathf.Atan2(vel.X, vel.Z), Mg.Damp(12, dt));
+        if (Ended && _winners.Contains(b))
+            b.Yaw = Mathf.LerpAngle(b.Yaw, Mathf.Atan2(_cam.Position.X - pos.X, _cam.Position.Z - pos.Z), Mg.Damp(6, dt));   // finale: cheer to the camera
+        else if (speed > 0.6f && c.S is 0 or 1) b.Yaw = Mathf.LerpAngle(b.Yaw, Mathf.Atan2(vel.X, vel.Z), Mg.Damp(12, dt));
         b.Chibi.Rotation = new Vector3(0, b.Yaw, 0);
         if (c.S == 4)
         {

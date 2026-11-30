@@ -167,7 +167,7 @@ stateDiagram-v2
     Practice --> Countdown: 全員準備<br/>或主持人直接開始
     Countdown --> Playing: 3 秒
     Playing --> RoundResults: 模擬結束<br/>（得分＝贏過的人數）
-    RoundResults --> Practice: 下一回合<br/>（10 秒或主持人按繼續）
+    RoundResults --> Practice: 下一回合<br/>（4 秒勝利時刻＋10 秒排名，或主持人按繼續）
     RoundResults --> Podium: 最後一回合<br/>或時間限制到了
     Practice --> Podium: 時間到，中止模式
     Countdown --> Podium: 時間到，中止模式
