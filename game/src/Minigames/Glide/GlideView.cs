@@ -57,6 +57,10 @@ public partial class GlideView : MgView
     private float _bannerT;
     private const int MaxPathDots = 480, MaxPathRings = 48, PathSteps = 9;
     private readonly HashSet<int> _passed = new();
+    private const float FadeSpan = 4f;          // m behind the flock over which a passed obstacle fades out
+    private readonly HashSet<int> _curIds = new();
+    private readonly Dictionary<int, (GlideSwarm s, float z)> _lastSw = new();
+    private readonly List<(GlideSwarm s, float z)> _ghosts = new();
     private AudioStreamPlayer? _wind;
     private float _radius = 6, _speed = 16, _dz, _fov = 60, _camDist = 12, _streak;
     private Vector3 _camCenter, _camPos;
@@ -340,12 +344,12 @@ public partial class GlideView : MgView
         if (_bannerT > 0)
         {
             _bannerT -= fdt;
-            float inn = Mg.EaseOutBack(Mathf.Clamp((2.4f - _bannerT) / 0.28f, 0, 1));
+            float inn = Mg.EaseOutBack(Mathf.Clamp((_bannerLen - _bannerT) / 0.28f, 0, 1));
             _banner.PivotOffset = _banner.Size / 2;
             _banner.Scale = Vector2.One * (0.6f + 0.4f * inn);
             _banner.RotationDegrees = -3f + 1.5f * Mathf.Sin((float)Age * 5);
             _banner.Modulate = new Color(1, 1, 1, Mathf.Clamp(_bannerT / 0.3f, 0, 1));
-            if (_bannerT <= 0 || Ended) _banner.Visible = false;
+            if (_bannerT <= 0 || Ended) { _banner.Visible = false; NextBanner(); }
         }
         _speedMat.SetShaderParameter("amount",
  Mathf.Clamp((_speed - 14f) / 30f, 0.12f, 1f) * Intro);
@@ -445,15 +449,38 @@ public partial class GlideView : MgView
         var pdots = _pathDots.Multimesh;
         var prings = _pathRings.Multimesh;
         foreach (var w in _walls) w.Node.SetMeta("live", false);
+        // swarms that left the frame while still fading: ghosts finish the fade at their last motion
+        _curIds.Clear();
+        if (c.Sw is not null) foreach (var s in c.Sw) _curIds.Add(s.Id);
+        foreach (var kv in _lastSw)
+            if (!_curIds.Contains(kv.Key) && kv.Value.z > -FadeSpan) _ghosts.Add(kv.Value);
+        _lastSw.Clear();
+        for (int gi = _ghosts.Count - 1; gi >= 0; gi--)
+        {
+            var gh = _ghosts[gi];
+            gh.z -= _speed * dt;
+            if (gh.z <= -FadeSpan || Ended) { _ghosts.RemoveAt(gi); continue; }
+            _ghosts[gi] = gh;
+            One(gh.s, gh.z, -1);
+        }
         if (c.Sw is not null)
         {
-            foreach (var s in c.Sw)
+            foreach (var s0 in c.Sw)
             {
-                int pi = -1;
-                float pz = _swIdx.TryGetValue(s.Id, out pi) && _prev!.Sw is not null ? _prev.Sw[pi].Z : s.Z + _speed * (c.T - _prev!.T) / 60f;
-                if (!_swIdx.ContainsKey(s.Id)) pi = -1;
-                float z = Mathf.Lerp(pz, s.Z, alpha);
-                float fade = Mathf.Clamp((z + 2.2f) / 2.0f, 0, 1);      // gone before it reaches the camera
+                int pi0 = _swIdx.TryGetValue(s0.Id, out int ix) ? ix : -1;
+                float pz = pi0 >= 0 && _prev!.Sw is not null ? _prev.Sw[pi0].Z : s0.Z + _speed * (c.T - _prev!.T) / 60f;
+                float z0 = Mathf.Lerp(pz, s0.Z, alpha);
+                _lastSw[s0.Id] = (s0, z0);
+                One(s0, z0, pi0);
+            }
+        }
+        void One(GlideSwarm s, float z, int pi)
+        {
+            {
+                // fades out quickly once it has passed the flock (z 0 → −FadeSpan, ≈ 0.25 s at 16 m/s), never pops;
+                // dithered per-instance / per-wall uniform, so 36 players cost nothing extra
+                float fade = z >= 0 ? 1f : Mathf.Clamp(1 + z / FadeSpan, 0, 1);
+                fade = fade * fade * (3 - 2 * fade);
                 float xray = 1 - Mathf.SmoothStep(12f, 26f, z);           // see-through copy only when it is close to the flock
                 // moving obstacles: gaps and balls are interpolated between the two frames; anything that moves leaves a trail
                 float[]? pG = pi >= 0 && _prev!.Sw is not null && pi < _prev.Sw.Length && _prev.Sw[pi].Id == s.Id ? _prev.Sw[pi].G : null;
@@ -646,6 +673,12 @@ public partial class GlideView : MgView
     }
 
     /// <summary>A playful banner the first time a motion pattern shows up in this run.</summary>
+    private readonly Queue<string> _bannerQueue = new();
+
+    /// <summary>
+    /// Every new motion pattern gets its own banner the first time it appears in a round. Banners never replace
+    /// each other: new ones wait in a queue and play one after another (shorter while others are waiting).
+    /// </summary>
     private void Announce(GlideMove[] moves)
     {
         foreach (var m in moves)
@@ -654,15 +687,22 @@ public partial class GlideView : MgView
             if (key.Length == 0 || !_seenPatterns.Add(key)) continue;
             // texts: game/i18n/*.json, block "mgScenes.glide" (one key per pattern; unknown patterns get no banner)
             string id = "mgScenes.glide." + key;
-            if (!I18n.Has(id)) continue;
-            string text = I18n.T(id);
-            _banner.Text = text;
-            _banner.Visible = true;
-            _bannerT = 2.4f;
-            Mg.Sfx("wave_start", -6, 1.15f, 1.0);
-            return;        // one banner at a time; other new patterns get theirs with a later swarm
+            if (I18n.Has(id)) _bannerQueue.Enqueue(I18n.T(id));
         }
+        NextBanner();
     }
+
+    private void NextBanner()
+    {
+        if (_bannerT > 0 || Ended || _bannerQueue.Count == 0) return;
+        _banner.Text = _bannerQueue.Dequeue();
+        _banner.Visible = true;
+        _bannerT = _bannerQueue.Count > 0 ? 1.7f : 2.4f;
+        _bannerLen = _bannerT;
+        Mg.Sfx("wave_start", -6, 1.15f, 1.0);
+    }
+
+    private float _bannerLen = 2.4f;
 
     private static Color WarmColor(int seed)
  => (((seed % 5) + 5) % 5) switch
