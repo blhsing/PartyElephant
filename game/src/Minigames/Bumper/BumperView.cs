@@ -1249,12 +1249,13 @@ public partial class BumperView : MgView
             Vector3 c = Vector3.Zero;
             foreach (var w in _winners) c += w.Pos;
             c /= _winners.Count;
-            float wsp = 2.5f;
-            foreach (var w in _winners) wsp = Mathf.Max(wsp, (w.Pos - c).Length() + 2f);
+            // finale: zoom in and come down to the winners' level, framing them face-on (they turn to the camera)
+            float wsp = 1.3f;
+            foreach (var w in _winners) wsp = Mathf.Max(wsp, (w.Pos - c).Length() + 1.2f);
             float e = Mg.Smooth((float)EndAge / 1.6f);
-            focus = focus.Lerp(c, e);
-            dist = Mathf.Lerp(dist, 3.0f * wsp + 4f, e);
-            pitch = Mathf.Lerp(pitch, Mathf.DegToRad(42), e);
+            focus = focus.Lerp(c + new Vector3(0, 0.45f, 0), e);
+            dist = Mathf.Lerp(dist, 2.2f * wsp + 1.8f, e);
+            pitch = Mathf.Lerp(pitch, Mathf.DegToRad(14), e);
             yaw += e * 0.25f * Mathf.Sin((float)EndAge * 0.5f);
         }
         _camFocus = snap ? focus : _camFocus.Lerp(focus, Mg.Damp(4, dt));
