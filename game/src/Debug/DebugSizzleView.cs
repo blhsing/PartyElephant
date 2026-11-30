@@ -78,9 +78,15 @@ public partial class DebugSizzleView : MinigameViewBase
         foreach (var p in f.Pn)
         {
             if (!_pans.TryGetValue(p.Id, out var pan)) continue;
-            pan.PanMesh.Rotation = new Vector3(p.Ty * 0.35f, 0, -p.Tx * 0.35f);
+            const float k = 0.8f / SizzlePhysics.Cube / 1000f;      // debug cube is 0.8 m; frame values are milli-units
+            if (p.Pa is { Length: 5 })
+            {
+                var a = new Vector3(p.Pa[0], 0, p.Pa[1]) / 1000f;
+                pan.PanMesh.Basis = a.Length() > 1e-6f ? new Basis(a.Normalized(), a.Length()) : Basis.Identity;
+                pan.PanMesh.Position = new Vector3(p.Pa[2], p.Pa[3], p.Pa[4]) * k;
+            }
             if (p.Q is { Length: 4 }) pan.Cube.Quaternion = new Quaternion(p.Q[0], p.Q[1], p.Q[2], p.Q[3]).Normalized();
-            pan.Cube.Position = new Vector3(p.X, 0.06f + 0.4f + p.H, p.Z);
+            if (p.P is { Length: 3 }) pan.Cube.Position = new Vector3(p.P[0], p.P[1], p.P[2]) * k + new Vector3(0, 0.06f, 0);
             for (int i = 0; i < 6 && i < p.C.Length; i++) pan.Faces[i].AlbedoColor = Cook(p.C[i]);
             string state = p.S switch { 0 => "cooking", 1 => "FLIP!", 2 => "air", 3 => "lost", 4 => "DONE", _ => "quit" };
             pan.Info.Text = $"{NameOf(p.Id)}  {p.Nd}/6  {state}";

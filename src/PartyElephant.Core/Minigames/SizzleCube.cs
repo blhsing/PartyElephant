@@ -7,24 +7,32 @@ namespace PartyElephant.Core.Minigames;
 /// <param name="Tm">Seconds since start.</param>
 /// <param name="Cap">Safety time limit in seconds (0 in practice).</param>
 /// <param name="Pn">Pans, in slot order.</param>
-/// <param name="Ev">"cooked" (a face just finished: sizzle cue), "flip", "hop", "land", "lost" (cube flew out),
-/// "newcube", "done" (all six faces), "quit", "end".</param>
-public sealed record SizzleFrame(int T, float Tm, float Cap, SizzlePan[] Pn, FrameEvent[] Ev);
+/// <param name="Ev">"flip" (a toss started; V = flick in g), "hop" (a weak toss), "hit" (the cube struck the pan;
+/// V = impact speed in units/s), "land" (the cube settled on a face after a toss; V = impact speed), "cooked" (a face
+/// just finished: sizzle cue), "lost" (the cube left the pan), "newcube" (a fresh cube drops in), "done" (all six
+/// faces), "quit", "end".</param>
+/// <param name="Geo">Pan and cube geometry (constant): [cube edge, floor radius, wall fillet radius, wall angle in
+/// degrees, rim radius, rim height above the floor], in units (1 ≈ 30 cm). See <see cref="SizzlePhysics"/>.</param>
+public sealed record SizzleFrame(int T, float Tm, float Cap, SizzlePan[] Pn, FrameEvent[] Ev, float[] Geo);
 
+/// <summary>One player's pan. Space: the stall frame (units ≈ 30 cm), origin = centre of the pan floor when the pan
+/// rests on the hob, Y up, +Z toward the player (the handle), +X to the player's right.</summary>
 /// <param name="Sl">Slot (grid cell).</param>
-/// <param name="S">0 cooking, 1 face done ("flip now"), 2 in the air, 3 lost (flying off), 4 all done, 5 quit.</param>
-/// <param name="F">Face resting on the pan (local face index, see C).</param>
-/// <param name="Q">Cube orientation quaternion [x, y, z, w], cube-local to world (Y up, +Z away from camera).</param>
-/// <param name="X">Cube offset from pan centre (m, pan radius ≈ 0.5), non-zero while flying off.</param>
-/// <param name="H">Cube height above pan (m).</param>
+/// <param name="S">0 cooking, 1 face done ("flip now"), 2 moving / in the air (no face flat on the pan), 3 lost (flying
+/// off), 4 all done, 5 quit.</param>
+/// <param name="F">Face facing the pan floor (local face index, see C).</param>
+/// <param name="Q">Cube orientation quaternion [x, y, z, w] × 1000 (integers), cube-local to stall frame.</param>
+/// <param name="P">Cube centre [x, y, z] in milli-units (integers; resting flat on a level pan: y = half the cube edge).</param>
+/// <param name="Pa">Pan pose [ax, az, x, y, z] × 1000 (integers): rotation vector (ax, 0, az) in radians (axis·angle; pan tilt plus
+/// the toss snap) about the floor centre, then the floor centre's position (x, z: sideways toss motion, y: lift).</param>
 /// <param name="C">Cook level per local face in % (100 = cooked, up to 200 = burnt). Faces: 0 +X, 1 −X, 2 +Y,
 /// 3 −Y, 4 +Z, 5 −Z.</param>
 /// <param name="Nd">Faces fully cooked.</param>
-/// <param name="Tx">Pan tilt as the phone reports it (−1..1).</param>
+/// <param name="Oi">Oil agitation 0..1 (impacts, tosses; decays in about half a second).</param>
 /// <param name="Fp">Finishing place (1 = first; same-tick finishers share it), 0 = not finished yet.</param>
 /// <param name="Ft">Seconds into the round when this player finished, 0 = not finished.</param>
-public readonly record struct SizzlePan(int Id, int Sl, int S, int F, float[] Q, float X, float Z, float H, int[] C,
-    int Nd, float Tx, float Ty, int Fp, float Ft);
+public readonly record struct SizzlePan(int Id, int Sl, int S, int F, int[] Q, int[] P, int[] Pa, int[] C,
+    int Nd, float Oi, int Fp, float Ft);
 
 
 public sealed class SizzleCube : SimBase
@@ -36,41 +44,47 @@ public sealed class SizzleCube : SimBase
     // ---- tuning ----
     public const float CookMin = 1.2f, CookMax = 1.8f;   // seconds per face
     public const float NoiseFlick = 0.6f;                // g; below: ignored
-    public const float FlipMin = 1.1f;                   // g; below: small hop, no flip
-    public const float FlipMax = 2.8f;                   // g; above: cube flies out
-    public const float TiltOut = 0.6f;                   // |tilt| while airborne above this: cube flies out
-    public const float TiltBias = 2.0f;                  // how much tilt steers the landing face
-    public const float HopSeconds = 0.25f;
-    public const float FlipBaseSeconds = 0.42f, FlipPerG = 0.12f;
+    public const float FlipMin = 1.2f;                   // g; below: reported as a "hop" (rarely turns the cube)
+    public const float GoodFlick = 1.9f;                 // g; a deliberate flick: about a quarter turn
+    public const float TiltOut = 0.6f;                   // |tilt| at a toss above this: a loss is blamed on the tilt
     public const int LostTicks = 66;                     // flying-off animation before a new cube
     public const float CapSeconds = 180f;                // the round runs until everyone is done, or this
     public const int PracticeResetTicks = 120;
     public const int CookingHapticTicks = 24;            // soft "cooking" rumble every 0.4 s
+    public const float FlatDot = 0.94f;                  // a face is "on the pan" within ~20° of the floor
+    public const float RestSpeed = 0.35f, RestSpin = 2.5f;
+    public const float HitSpeed = 1.2f;                  // impacts above this are reported ("hit"), at most every 10 ticks
+    public const float DropHeight = 0.3f;                // a new cube drops in from this high
 
     private static readonly Vector3[] FaceNormals =
         [Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ];
 
-    private enum St { Cook, Air, Lost, Done }
+    private static readonly float[] Geometry =
+        [SizzlePhysics.Cube, SizzlePhysics.FloorR, SizzlePhysics.ArcR, SizzlePhysics.WallDeg, R3(SizzlePhysics.RimR), SizzlePhysics.Depth];
+
+    private enum St { Play, Lost, Done }
 
     private sealed class Pan
     {
+        public SizzlePhysics Ph = new();
         public float[] Cook = new float[6];
         public float[] Need = new float[6];
         public int Down = 3;
-        public Quaternion Q = Quaternion.Identity, From, To;
+        public bool Resting;
         public St St;
-        public int StTicks, AirLen, Target;
-        public bool Hop;
-        public float Peak;
-        public Vector2 Off, OffVel;
-        public float H, HVel;
+        public int StTicks, RestTicks, CookTicks;
+        public bool Airborne, Dropping;            // left the pan since the last rest; the new cube's drop
+        public int TossDown = -1;                  // face down when the last toss began
+        public bool TossTilted;
+        public float LandImpact, Oil;
+        public int HitTick = -1000;
         public int DoneTick = -1;
         public float Tx, Ty;
         public string? LastHint;
         public int HintTick = -1000;
         // bot
-        public int BotFlickAt = -1;
-        public float BotTiltX, BotTiltY;
+        public int BotFlickAt = -1, BotStuck;
+        public float BotTiltX, BotTiltY, BotAimX, BotAimY, BotFlick;
     }
 
     private Pan[] _pans = [];
@@ -78,14 +92,22 @@ public sealed class SizzleCube : SimBase
     protected override void OnStart()
     {
         _pans = new Pan[N];
-        for (int i = 0; i < N; i++) { _pans[i] = new Pan(); NewCube(_pans[i]); }
+        for (int i = 0; i < N; i++) { _pans[i] = new Pan(); NewCube(_pans[i], drop: false); }
     }
 
-    private void NewCube(Pan p)
+    private void NewCube(Pan p, bool drop)
     {
         for (int f = 0; f < 6; f++) { p.Cook[f] = 0; p.Need[f] = CookMin + (float)Rng.NextDouble() * (CookMax - CookMin); }
-        p.Down = 3; p.Q = Quaternion.Identity; p.St = St.Cook; p.StTicks = 0;
-        p.Off = Vector2.Zero; p.OffVel = Vector2.Zero; p.H = 0; p.HVel = 0; p.BotFlickAt = -1;
+        p.Ph.Reset();
+        if (drop)
+        {
+            // a fresh cube drops into the pan, a little turned
+            p.Ph.Q = Quaternion.CreateFromAxisAngle(Vector3.UnitY, (float)(Rng.NextDouble() - 0.5) * 0.8f);
+            p.Ph.X += new Vector3(0, DropHeight, 0);
+            p.Ph.Touching = 0;
+        }
+        p.Down = 3; p.St = St.Play; p.StTicks = 0; p.RestTicks = 0; p.Resting = !drop;
+        p.Airborne = false; p.Dropping = drop; p.TossDown = -1; p.BotFlickAt = -1; p.BotStuck = 0;
     }
 
     /// <summary>World directions as the phone shows the cube: down (pan), up, front (toward the player / handle,
@@ -98,17 +120,20 @@ public sealed class SizzleCube : SimBase
     public static int[] ViewFaces(Quaternion q)
     {
         var res = new int[6];
-        for (int v = 0; v < 6; v++)
-        {
-            int best = 0; float bestDot = float.MinValue;
-            for (int f = 0; f < 6; f++)
-            {
-                float d = Vector3.Dot(Vector3.Transform(FaceNormals[f], q), ViewDirs[v]);
-                if (d > bestDot) { bestDot = d; best = f; }
-            }
-            res[v] = best;
-        }
+        for (int v = 0; v < 6; v++) res[v] = FaceToward(q, ViewDirs[v], out _);
         return res;
+    }
+
+    /// <summary>The local face whose normal points most along <paramref name="dir"/>, and that dot product.</summary>
+    public static int FaceToward(Quaternion q, Vector3 dir, out float dot)
+    {
+        int best = 0; dot = float.MinValue;
+        for (int f = 0; f < 6; f++)
+        {
+            float d = Vector3.Dot(Vector3.Transform(FaceNormals[f], q), dir);
+            if (d > dot) { dot = d; best = f; }
+        }
+        return best;
     }
 
     private static bool Cooked(Pan p, int f) => p.Cook[f] >= p.Need[f];
@@ -121,128 +146,101 @@ public sealed class SizzleCube : SimBase
             if (Gone[i]) continue;
             var p = _pans[i];
             var inp = inputs[i];
-            p.Tx = Math.Clamp(inp.TiltX, -1, 1); p.Ty = Math.Clamp(inp.TiltY, -1, 1);
+            p.Tx = Math.Clamp(float.IsFinite(inp.TiltX) ? inp.TiltX : 0, -1, 1);
+            p.Ty = Math.Clamp(float.IsFinite(inp.TiltY) ? inp.TiltY : 0, -1, 1);
             p.StTicks++;
+            var ph = p.Ph;
+            ph.SetTilt(p.Tx, p.Ty);
+            if (p.St == St.Play && IsNewPacket(i, inp) && float.IsFinite(inp.Flick) && inp.Flick >= NoiseFlick
+                && ph.Toss(inp.Flick, p.Tx, p.Ty))
+            {
+                bool weak = inp.Flick < FlipMin;
+                Emit(weak ? "hop" : "flip", i, R2(MathF.Min(inp.Flick, SizzlePhysics.FlickMax)));
+                if (p.Resting) p.TossDown = p.Down;
+                p.TossTilted = MathF.Sqrt(p.Tx * p.Tx + p.Ty * p.Ty) > TiltOut;
+                p.Oil = MathF.Min(1, p.Oil + 0.25f);
+                p.BotFlickAt = -1;
+            }
+            ph.Impact = 0;
+            ph.Step(Dt);
+            p.Oil = MathF.Max(0, p.Oil - 2f * Dt);
+            if (p.St != St.Lost && ph.Impact > HitSpeed)
+            {
+                p.Oil = MathF.Min(1, p.Oil + ph.Impact / 4f);
+                p.LandImpact = MathF.Max(p.LandImpact, ph.Impact);
+                if (TickNo - p.HitTick >= 10) { p.HitTick = TickNo; Emit("hit", i, R2(ph.Impact)); }
+            }
             switch (p.St)
             {
-                case St.Cook:
-                {
-                    bool was = Cooked(p, p.Down);
-                    p.Cook[p.Down] = MathF.Min(p.Cook[p.Down] + Dt, p.Need[p.Down] * 2);
-                    if (!was && Cooked(p, p.Down))
-                    {
-                        Emit("cooked", i);
-                        if (FacesDone(p) == 6)
-                        {
-                            p.St = St.Done; p.StTicks = 0; p.DoneTick = TickNo;
-                            Emit("done", i);
-                            // first finisher: win; later finishers: a lighter "go" cue
-                            bool first = Practice || !_pans.Any(q => q.DoneTick >= 0 && q.DoneTick < TickNo);   // same-tick finishers tie
-                            Haptic(i, first ? Haptics.Win : Haptics.Go, first ? 1f : 0.6f);
-                            break;
-                        }
-                        Haptic(i, Haptics.FlipNow);
-                    }
-                    else if (!was && p.StTicks % CookingHapticTicks == 1)
-                        Haptic(i, Haptics.Cooking, 0.4f, buzz: false);
-                    if (IsNewPacket(i, inp) && inp.Flick >= NoiseFlick) Launch(i, p, inp.Flick);
+                case St.Play:
+                    if (ph.Lost) { Lose(i, p); break; }
+                    UpdateRest(i, p);
+                    if (p.Resting) Cook(i, p);
                     break;
-                }
-                case St.Air:
-                {
-                    float s = Math.Min(1f, p.StTicks / (float)p.AirLen);
-                    float e = s * s * (3 - 2 * s);
-                    p.Q = Quaternion.Normalize(Quaternion.Slerp(p.From, p.To, e));
-                    p.H = 4 * p.Peak * s * (1 - s);
-                    if (MathF.Sqrt(p.Tx * p.Tx + p.Ty * p.Ty) > TiltOut)
-                    {
-                        Lose(i, p, new Vector2(p.Tx, -p.Ty), "mg.sizzle.hintTilt");
-                        break;
-                    }
-                    if (s >= 1f)
-                    {
-                        p.Q = p.To; p.H = 0; p.Down = p.Target; p.St = St.Cook; p.StTicks = 0;
-                        Emit("land", i);
-                        Haptic(i, Haptics.Land, p.Hop ? 0.3f : 0.7f, buzz: false);
-                    }
-                    break;
-                }
                 case St.Lost:
-                    p.HVel -= 9f * Dt; p.H = MathF.Max(-3f, p.H + p.HVel * Dt);
-                    p.Off += p.OffVel * Dt;
-                    p.Q = Quaternion.Normalize(Quaternion.Concatenate(p.Q, Quaternion.CreateFromAxisAngle(Vector3.UnitX, 9f * Dt)));
-                    if (p.StTicks >= LostTicks) { NewCube(p); Emit("newcube", i); }
+                    if (p.StTicks >= LostTicks) { NewCube(p, drop: true); Emit("newcube", i); }
                     break;
                 case St.Done:
-                    if (Practice && p.StTicks >= PracticeResetTicks) { NewCube(p); Emit("newcube", i); }
+                    if (Practice && p.StTicks >= PracticeResetTicks) { NewCube(p, drop: true); Emit("newcube", i); }
                     break;
             }
         }
         if (!Practice) CheckEnd();
     }
 
-    private void Launch(int i, Pan p, float flick)
+    /// <summary>Which face is on the pan, and is the cube resting flat on it (only then does that face cook).</summary>
+    private void UpdateRest(int i, Pan p)
     {
-        if (flick > FlipMax)
+        var ph = p.Ph;
+        p.Down = FaceToward(ph.Q, -ph.PanUp, out float dot);
+        if (ph.AirSubSteps >= 8) p.Airborne = true;
+        bool rest = dot >= FlatDot && ph.AirSubSteps < 8 && ph.Touching >= 2 && ph.RelSpeed < RestSpeed && ph.RelSpin < RestSpin;
+        p.RestTicks = rest ? p.RestTicks + 1 : 0;
+        bool was = p.Resting;
+        p.Resting = rest && (was || p.RestTicks >= 3);
+        if (p.Resting && !was && p.Airborne)
         {
-            var dir = new Vector2(p.Tx, -p.Ty);
-            if (dir.LengthSquared() < 0.01f) { float a = (float)(Rng.NextDouble() * MathF.Tau); dir = new Vector2(MathF.Cos(a), MathF.Sin(a)); }
-            Lose(i, p, dir, "mg.sizzle.hintStrong");
-            return;
+            p.Airborne = false;
+            if (p.Dropping) p.Dropping = false;
+            else
+            {
+                Emit("land", i, R2(p.LandImpact));
+                Haptic(i, Haptics.Land, Math.Clamp(0.3f + p.LandImpact / 6f, 0.3f, 1f), buzz: false);
+                if (p.TossDown == p.Down) SetHint(p, "mg.sizzle.hintWeak");
+            }
+            p.TossDown = -1;
+            p.LandImpact = 0;
         }
-        p.From = p.Q;
-        p.StTicks = 0;
-        p.St = St.Air;
-        p.BotFlickAt = -1;
-        if (flick < FlipMin)
-        {
-            p.Hop = true; p.Target = p.Down; p.To = p.Q;
-            p.AirLen = (int)(HopSeconds * Hz); p.Peak = 0.08f;
-            SetHint(p, "mg.sizzle.hintWeak");
-            Emit("hop", i);
-            return;
-        }
-        p.Hop = false;
-        p.AirLen = (int)((FlipBaseSeconds + FlipPerG * (flick - FlipMin)) * Hz);
-        p.Peak = 0.25f + 0.2f * (flick - FlipMin);
-        // choose the landing face: prefer uncooked faces, a little randomness, pan tilt nudges it
-        var tilt = new Vector3(p.Tx, 0, -p.Ty);
-        Span<float> w = stackalloc float[6];
-        float total = 0;
-        for (int f = 0; f < 6; f++)
-        {
-            if (f == p.Down) { w[f] = 0; continue; }
-            Vector3 nw = Vector3.Transform(FaceNormals[f], p.Q);
-            float wt = Cooked(p, f) ? 0.5f : 3f;
-            if (nw.Y > 0.7f) wt *= 0.6f;                  // the top face: a full half-turn is less likely
-            wt *= 1 + TiltBias * MathF.Max(0, Vector3.Dot(nw, tilt));
-            w[f] = wt; total += wt;
-        }
-        double r = Rng.NextDouble() * total;
-        int target = 0;
-        for (int f = 0; f < 6; f++) { if (w[f] <= 0) continue; target = f; r -= w[f]; if (r <= 0) break; }
-        p.Target = target;
-        Vector3 n = Vector3.Normalize(Vector3.Transform(FaceNormals[target], p.Q));
-        Quaternion turn;
-        float dot = Vector3.Dot(n, -Vector3.UnitY);
-        if (dot < -0.999f) turn = Quaternion.CreateFromAxisAngle(Rng.Next(2) == 0 ? Vector3.UnitX : Vector3.UnitZ, MathF.PI);
-        else
-        {
-            Vector3 axis = Vector3.Cross(n, -Vector3.UnitY);
-            turn = axis.LengthSquared() < 1e-6f ? Quaternion.Identity
-                : Quaternion.CreateFromAxisAngle(Vector3.Normalize(axis), MathF.Acos(Math.Clamp(dot, -1, 1)));
-        }
-        var yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, Rng.Next(4) * MathF.PI / 2);
-        p.To = Quaternion.Normalize(Quaternion.Concatenate(Quaternion.Concatenate(p.Q, turn), yaw));
-        Emit("flip", i);
+        if (p.Resting && p.Dropping) p.Dropping = false;
     }
 
-    private void Lose(int i, Pan p, Vector2 dir, string hint)
+    private void Cook(int i, Pan p)
     {
-        p.St = St.Lost; p.StTicks = 0;
-        p.OffVel = Vector2.Normalize(dir) * 2.2f;
-        p.HVel = 3.5f;
-        SetHint(p, hint);
+        bool was = Cooked(p, p.Down);
+        p.Cook[p.Down] = MathF.Min(p.Cook[p.Down] + Dt, p.Need[p.Down] * 2);
+        p.CookTicks++;
+        if (!was && Cooked(p, p.Down))
+        {
+            Emit("cooked", i);
+            if (FacesDone(p) == 6)
+            {
+                p.St = St.Done; p.StTicks = 0; p.DoneTick = TickNo;
+                Emit("done", i);
+                // first finisher: win; later finishers: a lighter "go" cue
+                bool first = Practice || !_pans.Any(q => q.DoneTick >= 0 && q.DoneTick < TickNo);   // same-tick finishers tie
+                Haptic(i, first ? Haptics.Win : Haptics.Go, first ? 1f : 0.6f);
+                return;
+            }
+            Haptic(i, Haptics.FlipNow);
+        }
+        else if (!was && p.CookTicks % CookingHapticTicks == 1)
+            Haptic(i, Haptics.Cooking, 0.4f, buzz: false);
+    }
+
+    private void Lose(int i, Pan p)
+    {
+        p.St = St.Lost; p.StTicks = 0; p.Resting = false;
+        SetHint(p, p.TossTilted ? "mg.sizzle.hintTilt" : "mg.sizzle.hintStrong");
         Emit("lost", i);
         Haptic(i, Haptics.Out);
     }
@@ -292,27 +290,33 @@ public sealed class SizzleCube : SimBase
 
     protected override bool WinHapticOnFinish => false;   // the first finisher already got it when they finished
 
+    private static string StateOf(Pan p) => p.St switch
+    {
+        St.Play => !p.Resting ? "air" : Cooked(p, p.Down) ? "flipNow" : "cooking",
+        St.Lost => "lost",
+        _ => "done",
+    };
+
     public override object Snapshot()
     {
         var pans = new SizzlePan[N];
         for (int i = 0; i < N; i++)
         {
             var p = _pans[i];
-            int s = Gone[i] ? 5 : p.St switch
-            {
-                St.Cook => Cooked(p, p.Down) ? 1 : 0,
-                St.Air => 2,
-                St.Lost => 3,
-                _ => 4,
-            };
+            var ph = p.Ph;
+            int s = Gone[i] ? 5 : StateOf(p) switch { "cooking" => 0, "flipNow" => 1, "air" => 2, "lost" => 3, _ => 4 };
             var c = new int[6];
             for (int f = 0; f < 6; f++) c[f] = (int)MathF.Min(200, MathF.Round(p.Cook[f] / p.Need[f] * 100));
+            var a = ph.Tilt + ph.Snap;
             pans[i] = new SizzlePan(P[i].PlayerId, P[i].Slot, s, p.Down,
-                [R3(p.Q.X), R3(p.Q.Y), R3(p.Q.Z), R3(p.Q.W)], R2(p.Off.X), R2(p.Off.Y), R2(p.H), c, FacesDone(p),
-                R2(p.Tx), R2(p.Ty), FinishPlace(i), p.DoneTick >= 0 && !Practice ? R2(p.DoneTick * Dt) : 0);
+                [M(ph.Q.X), M(ph.Q.Y), M(ph.Q.Z), M(ph.Q.W)], [M(ph.X.X), M(ph.X.Y), M(ph.X.Z)],
+                [M(a.X), M(a.Y), M(ph.PanPos.X), M(ph.PanPos.Y), M(ph.PanPos.Z)], c, FacesDone(p),
+                R2(p.Oil), FinishPlace(i), p.DoneTick >= 0 && !Practice ? R2(p.DoneTick * Dt) : 0);
         }
-        return new SizzleFrame(TickNo, R2(TickNo * Dt), Practice ? 0 : CapSeconds, pans, RecentEvents());
+        return new SizzleFrame(TickNo, R2(TickNo * Dt), Practice ? 0 : CapSeconds, pans, RecentEvents(), Geometry);
     }
+
+    private static int M(float v) => (int)MathF.Round(v * 1000f);
 
     public override PhoneFeedback PhoneFeedback(int playerId)
     {
@@ -321,19 +325,20 @@ public sealed class SizzleCube : SimBase
         var p = _pans[i];
         float prog = 0;
         for (int f = 0; f < 6; f++) prog += MathF.Min(1, p.Cook[f] / p.Need[f]);
-        string state = p.St switch
-        {
-            St.Cook => Cooked(p, p.Down) ? "flipNow" : "cooking",
-            St.Air => "air",
-            St.Lost => "lost",
-            _ => "done",
-        };
+        string state = StateOf(p);
         string hint = TickNo - p.HintTick < 90 && p.LastHint != null ? p.LastHint
             : state == "flipNow" ? "mg.sizzle.hintFlip" : state == "done" ? "mg.sizzle.hintDone" : "mg.sizzle.hintWait";
-        float? level = p.St == St.Cook ? R2(MathF.Min(2f, p.Cook[p.Down] / p.Need[p.Down])) : null;   // 0 raw, 1 done, 2 burnt
-        float[]? detail = p.St is St.Cook or St.Air ? ViewFaces(p.Q).Select(f => R2(MathF.Min(2f, p.Cook[f] / p.Need[f]))).ToArray() : null;
+        float? level = state is "cooking" or "flipNow" ? R2(MathF.Min(2f, p.Cook[p.Down] / p.Need[p.Down])) : null;   // 0 raw, 1 done, 2 burnt
+        float[]? detail = p.St == St.Play ? ViewFaces(p.Ph.Q).Select(f => R2(MathF.Min(2f, p.Cook[f] / p.Need[f]))).ToArray() : null;
         return Feedback(i, state, R2(prog / 6), null, hint) with { Level = level, Detail = detail };
     }
+
+    // ---- bots ----
+    // A bot holds the pan nearly level (hand wobble by skill). When the face on the pan is done it picks the side face
+    // to roll onto (uncooked first, toward the middle of the pan), tilts the pan slightly so the far side of the cube is
+    // the lifted edge (SizzlePhysics.LiftedEdge: the cube rolls away from it), waits a reaction time and flicks about
+    // GoodFlick (≈ a quarter turn), with a strength error by skill; Easy bots sometimes fling it right out.
+    public const float BotTilt = 0.3f;              // phone tilt used to aim (pan ≈ 5°, below the slide angle)
 
     public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
     {
@@ -341,23 +346,56 @@ public sealed class SizzleCube : SimBase
         var p = _pans[i];
         float skill = SkillFor(i, level);
         // hand wobble: a slow random walk pulled back to level
-        float wob = 0.03f + 0.09f * (1 - MathF.Max(skill, 0.45f));   // a lost cube restarts all six faces: keep Easy beatable, not hopeless
+        float wob = 0.02f + 0.06f * (1 - MathF.Max(skill, 0.45f));   // a lost cube restarts all six faces: keep Easy beatable
         p.BotTiltX = p.BotTiltX * 0.9f + Gauss(rng) * wob;
         p.BotTiltY = p.BotTiltY * 0.9f + Gauss(rng) * wob;
         float flick = 0;
-        if (p.St == St.Cook && Cooked(p, p.Down))
+        var ph = p.Ph;
+        bool stuck = p.St == St.Play && !p.Resting && !ph.Tossing && ph.RelSpeed < 0.2f && ph.RelSpin < 1f;
+        p.BotStuck = stuck ? p.BotStuck + 1 : 0;
+        bool wantFlip = p.St == St.Play && !ph.Tossing && (p.Resting && Cooked(p, p.Down) || p.BotStuck > 40);
+        if (!wantFlip) { p.BotFlickAt = -1; p.BotAimX = p.BotAimY = 0; }
+        else if (p.BotFlickAt < 0)
         {
-            if (p.BotFlickAt < 0)
-                p.BotFlickAt = TickNo + (int)((0.12f + (1 - skill) * 0.45f + rng.NextDouble() * 0.25f) * Hz);
-            else if (TickNo >= p.BotFlickAt)
-            {
-                float sigma = 0.15f + 0.45f * (1 - skill);
-                flick = MathF.Max(NoiseFlick, 1.9f + Gauss(rng) * sigma);
-                // Easy bots now and then fling the cube right out of the pan
-                if (level == BotSkill.Easy && rng.NextDouble() < 0.03) flick = FlipMax + 0.4f + (float)rng.NextDouble();
-                p.BotFlickAt = -1;
-            }
+            // aim: roll toward the best side face; a cube stuck leaning is nudged back toward the middle
+            var pos = ph.LocalPos;
+            Vector2 roll;
+            if (!p.Resting) roll = new Vector2(pos.X, pos.Z).LengthSquared() > 1e-4f ? -Vector2.Normalize(new Vector2(pos.X, pos.Z)) : new Vector2(0, 1);
+            else roll = BestRoll(p, new Vector2(pos.X, pos.Z), rng, skill);
+            // lifted edge k = −roll; LiftedEdge(tx, ty) ∝ (tx, ty − FarBias)
+            p.BotAimX = -roll.X * BotTilt;
+            p.BotAimY = -roll.Y * BotTilt + SizzlePhysics.FarBias;
+            float sigma = 0.12f + 0.4f * (1 - skill);
+            p.BotFlick = Math.Clamp(GoodFlick + Gauss(rng) * sigma, NoiseFlick, SizzlePhysics.FlickMax);
+            if (!p.Resting) p.BotFlick = 1.6f;
+            // Easy bots now and then fling the cube right out of the pan
+            if (level == BotSkill.Easy && rng.NextDouble() < 0.03) p.BotFlick = 3.2f + (float)rng.NextDouble();
+            p.BotFlickAt = TickNo + (int)((0.2f + (1 - skill) * 0.45f + rng.NextDouble() * 0.25f) * Hz);
         }
-        return new PlayerInput(0, 0, Buttons.None, p.BotTiltX, p.BotTiltY, flick, TickNo + 1);
+        else if (TickNo >= p.BotFlickAt)
+        {
+            flick = p.BotFlick;
+            p.BotFlickAt = -1;
+            p.BotStuck = 0;
+        }
+        return new PlayerInput(0, 0, Buttons.None, p.BotTiltX + p.BotAimX, p.BotTiltY + p.BotAimY, flick, TickNo + 1);
+    }
+
+    /// <summary>Horizontal direction to roll the cube: toward the side face that is least cooked (ties: toward the
+    /// middle of the pan, then random).</summary>
+    private static Vector2 BestRoll(Pan p, Vector2 pos, Random rng, float skill)
+    {
+        Vector2 best = new(0, 1);
+        float bestScore = float.MinValue;
+        for (int f = 0; f < 6; f++)
+        {
+            var n = Vector3.Transform(FaceNormals[f], p.Ph.Q);
+            if (MathF.Abs(n.Y) > 0.5f) continue;              // top / bottom
+            var u = Vector2.Normalize(new Vector2(n.X, n.Z));
+            float score = (Cooked(p, f) ? 0 : 2) + (1 - MathF.Min(1, p.Cook[f] / p.Need[f]))
+                - 2.5f * MathF.Max(0, Vector2.Dot(u, pos)) + (float)rng.NextDouble() * (0.3f + (1 - skill));
+            if (score > bestScore) { bestScore = score; best = u; }
+        }
+        return best;
     }
 }
