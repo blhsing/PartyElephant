@@ -79,9 +79,12 @@ if (webRoot is not null)
 }
 
 app.MapPartyElephantApi();
-app.MapGet("/", () => Results.Content(
-    "<!doctype html><meta charset=utf-8><title>Party Elephant</title><p>Party Elephant: the phone page is not deployed yet.",
-    "text/html; charset=utf-8"));
+// Placeholder only while there is no phone page: routing runs before the static files, so an endpoint for "/" would
+// shadow index.html (UseDefaultFiles' rewrite comes too late once an endpoint has been picked).
+if (webRoot is null || !File.Exists(Path.Combine(webRoot, "index.html")))
+    app.MapGet("/", () => Results.Content(
+        "<!doctype html><meta charset=utf-8><title>Party Elephant</title><p>Party Elephant: the phone page is not deployed yet.",
+        "text/html; charset=utf-8"));
 
 app.Logger.LogInformation("web root: {WebRoot}", webRoot ?? "(none)");
 app.Run();

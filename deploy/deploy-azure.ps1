@@ -146,7 +146,15 @@ if (-not $SkipVerify) {
     }
     if (-not $ok) { throw "$virtualPath/api/health does not answer" }
     Write-Host "  $virtualPath/api/health ok (version $($h.version))"
-    Write-Host "  $virtualPath/ -> $(Test-Url "$PublicUrl$virtualPath/")"
+    # the phone page itself (a 200 alone is not enough: the "not deployed yet" placeholder also answers 200)
+    $root = $null
+    for ($i = 0; $i -lt 6; $i++) {
+        try { $root = (Invoke-WebRequest -UseBasicParsing "$PublicUrl$virtualPath/" -TimeoutSec 60 -Headers @{ "Cache-Control" = "no-cache" }).Content } catch { }
+        if ($root -match 'id="boot"') { break }
+        Start-Sleep 5
+    }
+    if ($root -notmatch 'id="boot"') { throw "$virtualPath/ does not serve the phone page (got: $("$root".Substring(0, [Math]::Min(120, "$root".Length))))" }
+    Write-Host "  $virtualPath/ serves the phone page"
     Write-Host "  $virtualPath/js/net/connection.js -> $(Test-Url "$PublicUrl$virtualPath/js/net/connection.js")"
     if (-not (Assert-Neighbours "after:")) { throw "a neighbour app does not answer after the deploy: check now" }
 }
