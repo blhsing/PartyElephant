@@ -152,13 +152,13 @@ public partial class ScreenRouter : Node
     /// Screen capture (<see cref="Screenshot"/>): hides what is not "the game" for one picture — the host menu, the
     /// pause screen while the host menu holds the pause, and the system layer (toasts) — and restores it after.
     /// </summary>
-    public void SetCaptureMode(bool on)
+    public void SetCaptureMode(bool on, bool hideMenu = true)
     {
         if (on)
         {
             _captureHidden.Clear();
             void Hide(CanvasItem? n) { if (n is not null && IsInstanceValid(n) && n.Visible) { n.Visible = false; _captureHidden.Add(n); } }
-            if (HostMenuOpen)
+            if (hideMenu && HostMenuOpen)
             {
                 Hide(Find(ScreenKeys.HostMenu));
                 if (_pausedByMenu) Hide(Find(ScreenKeys.Pause));

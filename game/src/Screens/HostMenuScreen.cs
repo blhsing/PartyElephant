@@ -218,14 +218,21 @@ public partial class HostMenuScreen : PeScreen
         head.AddChild(note);
         v.AddChild(head);
 
-        // columns from the width the panel really has (any window size / aspect): 3 on wide screens, else 2; each
-        // cell stretches, names clip with an ellipsis, so nothing runs past the panel
-        float avail = GetViewportRect().Size.X - 2 * 70 - 2 * 34 - 330 - 2 * 30 - 4 - 24;
-        int cols = avail >= 1650 ? 3 : 2;
+        // columns from the room the panel really has (any window size / aspect): 3 whenever 2 would need more rows
+        // than fit (so a full party never scrolls), else 2; with 3 on a narrower panel the rows go compact. Each cell
+        // stretches and names clip with an ellipsis, so nothing runs past the panel.
+        var view = GetViewportRect().Size;
+        float avail = view.X - 2 * 70 - 2 * 34 - 330 - 2 * 30 - 4 - 24;
+        float availH = view.Y - 2 * 70 - 2 * 34 - 200;   // below the action buttons and the players heading
+        int n = s.Players.Count(p => !p.Left) + (s.Players.Any(p => p.Left) ? s.Players.Count(p => p.Left) : 0);
+        int rowsFit2 = Math.Max(1, (int)(availH / 64));
+        int cols = avail >= 1650 || (n + 1) / 2 > rowsFit2 ? 3 : 2;
+        bool compact = cols == 3 && avail < 1650;
+        int chipFont = compact ? 22 : 26;
         var grid = new GridContainer { Columns = cols };
         grid.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        grid.AddThemeConstantOverride("h_separation", 22);
-        grid.AddThemeConstantOverride("v_separation", 10);
+        grid.AddThemeConstantOverride("h_separation", compact ? 14 : 22);
+        grid.AddThemeConstantOverride("v_separation", compact ? 6 : 10);
         var slots = Players.Slots(s);
         foreach (var p in s.Players.OrderBy(p => p.Left).ThenBy(p => p.JoinSeq))
         {
@@ -233,13 +240,13 @@ public partial class HostMenuScreen : PeScreen
             string name = p.Name;
             var row = Kit.H(8);
             row.Expand();
-            var chip = Widgets.PlayerChip(p, slots.GetValueOrDefault(p.Id), 26, true, 0, stretch: true);
+            var chip = Widgets.PlayerChip(p, slots.GetValueOrDefault(p.Id), chipFont, true, 0, stretch: true);
             chip.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             row.AddChild(chip);
             if (!p.Left && !p.Connected && !p.IsBot) row.AddChild(new Bubble("wifiOff", Pal.Tangerine, 40));
             if (p.IsBot && !p.Left)
             {
-                var skill = new CandyButton(BotUi.SkillName(p.BotSkill ?? s.Settings.BotSkill), p.BotSkillOverride is null ? Candy.Neutral : Candy.Gold, 18, null, () => BotUi.PickSkill(this, id));
+                var skill = new CandyButton(BotUi.SkillName(p.BotSkill ?? s.Settings.BotSkill), p.BotSkillOverride is null ? Candy.Neutral : Candy.Gold, compact ? 16 : 18, null, () => BotUi.PickSkill(this, id));
                 skill.SizeFlagsVertical = SizeFlags.ShrinkCenter;
                 skill.TooltipText = T("bots.skillHint");
                 row.AddChild(skill);
@@ -247,7 +254,7 @@ public partial class HostMenuScreen : PeScreen
             if (s.Phase != Phase.Lobby) row.AddChild(Kit.Text(p.Points.ToString(), 28, Pal.InkSoft, true));
             if (!p.Left)
             {
-                var kick = new CandyButton("", Candy.Danger, 22, "door", () =>
+                var kick = new CandyButton("", Candy.Danger, compact ? 18 : 22, "door", () =>
                     Modal.Confirm(this, T("pause.kick"), T("pause.kickConfirm", ("name", name)), T("pause.kick"), async () =>
                     {
                         var r = p.IsBot && s.Phase == Phase.Lobby ? await c2.RemoveBot(id) : await c2.Kick(id);

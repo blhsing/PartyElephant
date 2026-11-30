@@ -64,9 +64,9 @@ public partial class Screenshot : Node
 
     /// <summary>Copies the current frame to the clipboard. <paramref name="prtsc"/>: written 350 ms later so it wins over Windows' own copy.</summary>
     /// <remarks>
-    /// The picture is the game itself: the host menu (and the pause screen it holds), toasts and the flash are hidden
+    /// The menu's Copy button pictures the game itself: the host menu (and the pause screen it holds), toasts and the flash are hidden
     /// for the captured frame (<see cref="ScreenRouter.SetCaptureMode"/>), then restored before the flash, the shutter
-    /// sound and the "copied" toast. Test hook <c>--copy-save=DIR</c> also saves each copied picture as PNG.
+    /// sound and the "copied" toast. PrtSc pictures what is on screen (only toasts and the flash are hidden). Test hook <c>--copy-save=DIR</c> also saves each copied picture as PNG.
     /// </remarks>
     public async void CopyToClipboard(bool prtsc)
     {
@@ -77,7 +77,7 @@ public partial class Screenshot : Node
         var router = ScreenRouter.Instance;
         try
         {
-            router?.SetCaptureMode(true);
+            router?.SetCaptureMode(true, hideMenu: !prtsc);   // PrtSc: what is on screen; the menu's Copy button: the game behind it
             _flash.Visible = false;
             // two drawn frames: the first may still have been drawn with the overlays
             for (int i = 0; i < 2; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
