@@ -780,14 +780,12 @@ public partial class BumperView : MgView
             Fx.Emit(MgParticles.Shape.Drop, w + d * (0.25f + 0.3f * k), d * outV + Vector3.Up * up, water,
                 2 * up / 13f, 0.17f + 0.1f * k, 0.11f, 13f, 0.3f, 0, 0.92f);
         }
-        // big hits: a jet straight up from the middle that falls back
+        // the crown sheet rising from a ring round the impact (its rim sheds the drops above)
+        StartCrown(w, k);
+        // big hits: when the air cavity behind the ball collapses, a Worthington jet shoots up from the middle
         if (k > 0.4f)
-            for (int i = 0; i < (crowd ? 3 : 6); i++)
-            {
-                var d = Fx.RandDir(); d.Y = 0;
-                float up = Fx.Rand(4.5f, 6.5f) * k + 2f;
-                Fx.Emit(MgParticles.Shape.Drop, w + d * 0.1f, d * 0.5f + Vector3.Up * up, water, 2 * up / 13f, 0.16f + 0.06f * k, 0.1f, 13f, 0.2f, 0, 0.9f);
-            }
+            for (int j = 0; j < _jets.Length; j++)
+                if (_jets[j].W <= 0) { _jets[j] = new Vector4(w.X, w.Z, (float)Age + 0.22f + 0.12f * k, k); break; }
         // the impact ring on the surface
         Fx.Emit(MgParticles.Shape.GroundRing, w + Vector3.Up * 0.02f, Vector3.Zero, new Color("F2FBFF"), 0.5f + 0.3f * k, 0.5f, 1.8f + 1.8f * k, 0, 0, 0, 0.7f);
         int drops = (crowd ? 5 : 8) + (int)(k * (crowd ? 6 : 12));
@@ -819,8 +817,76 @@ public partial class BumperView : MgView
         }
     }
 
+    // ---- splash crowns (a pooled open cylinder each, bumper_splash_crown shader) and delayed Worthington jets
+    private const int MaxCrowns = 10;
+    private MeshInstance3D[]? _crowns;
+    private readonly Vector4[] _crownData = new Vector4[MaxCrowns];   // x, z, start (Age), k; k <= 0 → free
+    private int _crownNext;
+    private readonly Vector4[] _jets = new Vector4[8];                // x, z, due (Age), k; k <= 0 → free
+
+    private void StartCrown(Vector3 w, float k)
+    {
+        if (_crowns is null)
+        {
+            var mesh = new CylinderMesh { TopRadius = 1, BottomRadius = 1, Height = 1, CapTop = false, CapBottom = false, RadialSegments = 40, Rings = 3 };
+            var mat = Mg.Mat("bumper_splash_crown");
+            _crowns = new MeshInstance3D[MaxCrowns];
+            for (int i = 0; i < MaxCrowns; i++)
+            {
+                _crowns[i] = new MeshInstance3D { Name = $"Crown{i}", Mesh = mesh, MaterialOverride = mat, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                AddChild(_crowns[i]);
+            }
+        }
+        int n = _crownNext;
+        _crownNext = (_crownNext + 1) % MaxCrowns;
+        _crownData[n] = new Vector4(w.X, w.Z, (float)Age, Mathf.Max(k, 0.05f));
+        _crowns[n].SetInstanceShaderParameter("seed", Fx.Rand(0, 100));
+        UpdateCrown(n);
+    }
+
+    private void UpdateCrown(int n)
+    {
+        var c = _crownData[n];
+        var mi = _crowns![n];
+        if (c.W <= 0) { mi.Visible = false; return; }
+        float k = c.W, life = 0.45f + 0.35f * k;
+        float t = ((float)Age - c.Z) / life;
+        if (t >= 1) { _crownData[n].W = 0; mi.Visible = false; return; }
+        t = Mathf.Max(t, 0);
+        // the ring opens fast then slows; the sheet climbs to its peak at ~40 % of its life and falls back
+        float r = BallR * (0.9f + 0.3f * k) * (1 + 0.8f * (1 - (1 - t) * (1 - t)));
+        float hgt = Mathf.Max(0.002f, (0.2f + 0.65f * k) * Mathf.Sin(Mathf.Pi * Mathf.Pow(t, 0.75f)));
+        mi.Visible = true;
+        mi.Position = new Vector3(c.X, WaterTop - 0.03f + hgt * 0.5f, c.Y);
+        mi.Scale = new Vector3(r, hgt, r);
+        mi.SetInstanceShaderParameter("t", t);
+    }
+
+    private void Jet(Vector3 at, float k)
+    {
+        // a column of drops, fastest on top, that rises straight up and falls back with a small plop
+        bool crowd = N > 20;
+        int n = crowd ? 4 : 7;
+        var water = new Color("A8DDF6");
+        for (int i = 0; i < n; i++)
+        {
+            float up = (2.6f + 4.2f * k) * (0.55f + 0.45f * i / (n - 1f));
+            var side = Fx.RandDir() with { Y = 0 } * 0.15f;
+            Fx.Emit(MgParticles.Shape.Drop, at + Vector3.Up * 0.05f, side + Vector3.Up * up, water, 2 * up / 13f,
+                (0.2f + 0.08f * k) * (1 - 0.35f * i / n), 0.1f, 13f, 0.1f, 0, 0.92f);
+        }
+        AddRipple(at, 0.2f + 0.3f * k);
+    }
+
     private void UpdateWater()
     {
+        if (_crowns is not null) for (int i = 0; i < MaxCrowns; i++) if (_crownData[i].W > 0) UpdateCrown(i);
+        for (int j = 0; j < _jets.Length; j++)
+            if (_jets[j].W > 0 && Age >= _jets[j].Z)
+            {
+                Jet(new Vector3(_jets[j].X, WaterTop, _jets[j].Y), _jets[j].W);
+                _jets[j].W = 0;
+            }
         for (int j = 0; j < MaxDrops; j++)
         {
             var d = _drops[j];
