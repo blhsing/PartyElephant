@@ -54,13 +54,15 @@ public sealed class TrapdoorTwirl : SimBase
     public const float FlapControl = 0.35f;      // how much the stick still works on a slope
     public const float LiftFling = 2.5f;         // m/s upward surface speed under a player that throws them into a hop
     public const float FlingMax = 5f;            // the hop is capped (wide outer wedges would throw people sky-high)
-    // shove (button A): short lunge; whoever it hits is knocked back ≈ 1 m (weaker than Bumper's dash)
+    // shove (button A): short lunge; whoever it hits staggers (little control) and is knocked back ≈ 1.9 m
     public const float LungeSpeed = 3f;          // m/s extra while lunging
     public const int LungeTicks = 12;            // 0.2 s
     public const int ShoveCooldownTicks = 120;   // 2 s
-    public const float ShoveKnock = 3.6f;        // m/s knockback for a square hit (scaled by alignment)
+    public const float ShoveKnock = 6.0f;        // m/s knockback for a square hit (scaled by alignment)
+    public const int StaggerTicks = 24;          // 0.4 s of weak control after being shoved, so the victim cannot just walk it off
+    public const float StaggerControl = 0.2f;
     public const float ShoveRecoil = 0.8f;       // m/s back onto the shover
-    public const float KnockFriction = 3.5f;     // 1/s decay: a 3.6 m/s knock carries ≈ 1.0 m
+    public const float KnockFriction = 3.2f;     // 1/s decay: a 6 m/s knock carries ≈ 1.9 m
     public const float Gravity = 9.8f;
     // roulette spin: fast from the wave start; at the (random) countdown start it may coast a little longer, then
     // brakes at a constant rate to rest exactly at 0
@@ -84,7 +86,7 @@ public sealed class TrapdoorTwirl : SimBase
     private int[] _stTicks = [];
     // shove: lunge timer/direction, cooldown, decaying knockback velocity
     private Vector2[] _kb = [], _lungeDir = [];
-    private int[] _lunge = [], _shoveCd = [];
+    private int[] _lunge = [], _shoveCd = [], _stagger = [];
     private bool[] _lungeHit = [];
     private float _ro;
     private int _wave;            // 0-based
@@ -112,7 +114,7 @@ public sealed class TrapdoorTwirl : SimBase
     {
         _pos = new Vector2[N]; _vel = new Vector2[N]; _yaw = new float[N]; _y = new float[N]; _vy = new float[N];
         _st = new St[N]; _stTicks = new int[N];
-        _kb = new Vector2[N]; _lungeDir = new Vector2[N]; _lunge = new int[N]; _shoveCd = new int[N]; _lungeHit = new bool[N];
+        _kb = new Vector2[N]; _lungeDir = new Vector2[N]; _lunge = new int[N]; _shoveCd = new int[N]; _stagger = new int[N]; _lungeHit = new bool[N];
         _botWave = Enumerable.Repeat(-1, N).ToArray(); _botErr = new float[N]; _botReact = new float[N]; _botHome = new float[N];
         _botCommit = new float[N]; _botPred = new float[N]; _botPredSet = new bool[N];
         _botMode = new int[N]; _botModeTicks = new int[N]; _botDir = new int[N]; _botLateSide = new int[N];
@@ -279,7 +281,8 @@ public sealed class TrapdoorTwirl : SimBase
                 _lunge[i] = LungeTicks; _lungeHit[i] = false; _shoveCd[i] = ShoveCooldownTicks;
                 Emit("shove", i);
             }
-            float grip = onSlope ? FlapControl : 1f;   // weak footing on a slope
+            float grip = (onSlope ? FlapControl : 1f) * (_stagger[i] > 0 ? StaggerControl : 1f);   // weak footing on a slope, or staggering
+            if (_stagger[i] > 0) _stagger[i]--;
             _vel[i] += (stick * MoveSpeed - _vel[i]) * k * grip;
             _pos[i] += (_vel[i] + _kb[i]) * Dt;
             if (_lunge[i] > 0) { _lunge[i]--; _pos[i] += _lungeDir[i] * LungeSpeed * Dt; }
@@ -511,6 +514,8 @@ public sealed class TrapdoorTwirl : SimBase
         if (square < 0.2f) return;
         float strength = ShoveKnock * square;
         _kb[victim] += n * strength;
+        _stagger[victim] = (int)(StaggerTicks * square);
+        _vel[victim] *= 0.3f;   // the hit stops whatever they were doing
         _kb[shover] -= n * ShoveRecoil * square;
         _lungeHit[shover] = true;
         _lunge[shover] = 0;

@@ -267,7 +267,7 @@ tilting door slides toward the seam and falls, and doors closing again can fling
 six goes, each spinning faster: goes 1–2 open one quarter, goes 3–4 two opposite quarters, and goes 5–6 three
 quarters, leaving a single safe quarter. Everyone still standing after go 6 ties for first; the rest rank by the go
 they fell in (everyone who drops in the same go ties). Controls: the on-screen stick, plus a **Shove** button that
-pushes a neighbour about a metre, enough to bump them onto the stopping zone or an open door. It has a 2 s
+makes a neighbour stagger and knocks them about two metres, enough to bump them onto the stopping zone or an open door. It has a 2 s
 cooldown, and the bots use it too.
 
 ### Bumper Bash 碰碰大亂鬥

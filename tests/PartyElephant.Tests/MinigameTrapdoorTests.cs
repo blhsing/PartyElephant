@@ -427,7 +427,7 @@ public class MinigameTrapdoorTests
     }
 
     [Fact]
-    public void A_shove_knocks_the_target_about_a_metre()
+    public void A_shove_knocks_the_target_about_two_metres()
     {
         var rig = new ShoveRig();
         var f = rig.Until(x => x.Ph == "sweep");
@@ -440,7 +440,7 @@ public class MinigameTrapdoorTests
         float moved = Vector2.Distance(b0, ShoveRig.Pos(g, 1));
         _out.WriteLine($"shoved {moved:F2} m");
         Assert.True(hit);
-        Assert.InRange(moved, 0.8f, 1.3f);
+        Assert.InRange(moved, 1.5f, 2.4f);
         Assert.True(rig.G.PhoneFeedback(rig.A).Progress < 1f, "cooldown ring shows the shove recharging");
     }
 
