@@ -175,7 +175,7 @@
   },
   "mgScenes": {
     "_owner": "Block owned by the minigame-scenes module (game/src/Minigames): banner, toast and stamp texts drawn in the minigame scenes",
-    "sizzle": { "flip": "FLIP!", "oops": "Oops!", "done": "DONE!" },
+    "sizzle": { "flip": "FLIP!", "oops": "Oops!", "done": "DONE!", "place": "{n}{ord}" },
     "glide": {
       "slideH": "Sliding!", "bobV": "Bobbing!", "diagonal": "Slanting!", "zigzag": "Zig-zag!", "pulse": "Pulsing gaps!", "orbit": "Round and round!",
       "windmill": "Spinning walls!", "pendulum": "Pendulum!", "spiral": "Spiral!", "figure8": "Figure eights!", "swirl": "Swirl!", "bounce": "Bouncing!",

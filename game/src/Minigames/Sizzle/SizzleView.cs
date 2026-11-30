@@ -437,6 +437,7 @@ public partial class SizzleView : MgView
     {
         int prevState = s.State;
         s.State = c.S;
+        if (c.Fp > 0) s.Hud.SetPlace(c.Fp);
         if (s.Winner) s.Hud.SetState(4, 6);
         else { s.Done = c.Nd; s.Hud.SetState(Ended && c.S == 1 ? 0 : c.S, c.Nd); }
         if (c.S == 5)

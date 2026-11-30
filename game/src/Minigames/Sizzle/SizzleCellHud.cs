@@ -66,6 +66,16 @@ public partial class SizzleCellHud : Control
 
     public void FlashLost() { _lost = 1.4f; _dirty = true; }
 
+    /// <summary>Finishing place (1 = first), shown under DONE; 0 = not finished.</summary>
+    public int Place { get; private set; }
+
+    public void SetPlace(int place)
+    {
+        if (place == Place) return;
+        Place = place;
+        _dirty = true;
+    }
+
     public void SetWinner()
     {
         if (Winner) return;
@@ -241,6 +251,16 @@ public partial class SizzleCellHud : Control
             string text = I18n.T("mgScenes.sizzle.done");
             int fs = (int)(Mathf.Max(28, 104 * u) * k);
             DrawToy(font, text, new Vector2(size.X * 0.5f, size.Y * 0.17f + pad), fs, Mg.Gold, 1);
+            if (Place > 0)
+            {
+                // finishing place under DONE (everyone can finish now, so the place is what matters)
+                string ord = Place % 100 is >= 11 and <= 13 ? "th"
+                    : (Place % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
+                string place = I18n.T("mgScenes.sizzle.place").Replace("{n}", Place.ToString()).Replace("{ord}", ord);
+                int pfs = (int)(Mathf.Max(20, 60 * u) * k);
+                var pc = Place switch { 1 => Mg.Gold, 2 => new Color("C9D3E6"), 3 => new Color("E0935A"), _ => Colors.White };
+                DrawToy(font, place, new Vector2(size.X * 0.5f, size.Y * 0.17f + pad + fs * 0.85f), pfs, pc, 1);
+            }
             float rw = Mathf.Max(60, 190 * u) * k;
             var a = new Vector2(0, rw); var b = new Vector2(rw, 0);
             float w = rw * 0.3f;

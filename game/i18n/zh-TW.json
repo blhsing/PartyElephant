@@ -175,7 +175,7 @@
   },
   "mgScenes": {
     "_owner": "Block owned by the minigame-scenes module (game/src/Minigames): banner, toast and stamp texts drawn in the minigame scenes",
-    "sizzle": { "flip": "翻！", "oops": "飛走了！", "done": "完成！" },
+    "sizzle": { "flip": "翻！", "oops": "飛走了！", "done": "完成！", "place": "第 {n} 名" },
     "glide": {
       "slideH": "左右滑動！", "bobV": "上下浮動！", "diagonal": "斜斜移動！", "zigzag": "之字亂竄！", "pulse": "縮放缺口！", "orbit": "繞圈圈！",
       "windmill": "旋轉牆！", "pendulum": "大鐘擺！", "spiral": "螺旋！", "figure8": "8 字飛行！", "swirl": "小旋渦！", "bounce": "彈來彈去！",
