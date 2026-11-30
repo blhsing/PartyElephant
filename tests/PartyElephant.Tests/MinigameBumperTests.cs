@@ -398,6 +398,47 @@ public class MinigameBumperTests
         Assert.True(worstClumpS < 6, $"a still clump lasted {worstClumpS:F1} s");
     }
 
+    [Theory]
+    [InlineData(BotSkill.Expert)]
+    [InlineData(BotSkill.Hard)]
+    public void Skilled_duels_produce_a_winner_before_the_cap(BotSkill level)
+    {
+        var lengths = new List<float>();
+        for (int seed = 1; seed <= 30; seed++)
+        {
+            var h = new MinigameSimTests.Harness("bumper", 2, seed, practice: false);
+            foreach (var p in h.Players) h.Levels[p.PlayerId] = level;
+            int ticks = h.RunToEnd();
+            Assert.True(h.Game.IsFinished);
+            Assert.True(ticks < BumperBash.CapSeconds * 60, $"seed {seed} reached the cap");
+            Assert.Single(h.Game.Results, r => r.Place == 1);
+            lengths.Add(ticks / 60f);
+        }
+        lengths.Sort();
+        _out.WriteLine($"{level} duels: median {lengths[lengths.Count / 2]:F0} s, max {lengths[^1]:F0} s");
+    }
+
+    [Fact]
+    public void The_last_ice_cracks_away_before_the_cap()
+    {
+        var g = new BumperBash();
+        g.Start(MinigameSimTests.MakePlayers(2), 1, practice: false);
+        var idle = new Dictionary<int, PlayerInput>();
+        float rAt95 = 0;
+        // two idle balls placed at the centre ±0.65 m would stand forever on a 0.7 m platform; not any more
+        g.DebugSetBall(100, new System.Numerics.Vector3(-0.65f, 0, 0), default, default);
+        g.DebugSetBall(103, new System.Numerics.Vector3(0.65f, 0, 0), default, default);
+        int t = 0;
+        for (; !g.IsFinished && t < BumperBash.CapSeconds * 60; t++)
+        {
+            g.Tick(idle);
+            if (t == 95 * 60) rAt95 = g.Radius;
+        }
+        Assert.True(g.IsFinished);
+        Assert.True(t / 60f <= BumperBash.VanishSeconds + 0.1f, $"ended at {t / 60f:F1} s");
+        Assert.Equal(BumperBash.FinalRadius, rAt95, 1);
+    }
+
     [Fact]
     public void Expert_bots_land_full_charges_and_easy_bots_tap()
     {

@@ -45,6 +45,7 @@ public sealed class BumperBash : SimBase
     public const float MidRadius = 2.4f;
     public const float FinalSeconds = 95f;       // reaches FinalRadius
     public const float FinalRadius = 0.7f;
+    public const float VanishSeconds = 110f;     // platform gone: the cap is only reached by a genuine tie
     public const float CapSeconds = 120f;        // survivors tie
     public const int FallTicks = 60;
     public const float EdgeWarnMargin = 1.0f;    // m from the rim, moving outward → "warning" haptic
@@ -217,7 +218,9 @@ public sealed class BumperBash : SimBase
         if (t <= GraceSeconds) return _r0;
         if (t <= ShrinkEndSeconds) return Lerp(_r0, MidRadius, (t - GraceSeconds) / (ShrinkEndSeconds - GraceSeconds));
         if (t <= FinalSeconds) return Lerp(MidRadius, FinalRadius, (t - ShrinkEndSeconds) / (FinalSeconds - ShrinkEndSeconds));
-        return FinalRadius;
+        // sudden death: the last ice cracks away to nothing, so a standoff can't reach the cap
+        if (t <= VanishSeconds) return Lerp(FinalRadius, 0f, (t - FinalSeconds) / (VanishSeconds - FinalSeconds));
+        return 0f;
     }
 
     private static float Lerp(float a, float b, float t) => a + (b - a) * Math.Clamp(t, 0, 1);
@@ -726,6 +729,18 @@ public sealed class BumperBash : SimBase
             if (d < 2.2f && closing > 2f && closing > bestClosing) { bestClosing = closing; rusher = j; }
         }
 
+        // endgame: with few left (or little ice) nobody waits — go after the nearest rival, wherever they are
+        int aliveN = 0;
+        for (int j = 0; j < N; j++) if (Active(j)) aliveN++;
+        bool endgame = aliveN <= 3 || _radius < 3f;
+        if (endgame && victim < 0)
+            for (int j = 0; j < N; j++)
+            {
+                if (j == i || !Active(j)) continue;
+                float d = Vector2.Distance(p, _pos[j]);
+                if (d < bestD) { bestD = d; victim = j; }
+            }
+
         // counter-dash into a rusher: the dashing ball is heavier and wins the exchange
         if (rusher >= 0 && (_dashCd[i] == 0 || _botHold[i]) && rng.NextDouble() < 0.35 * skill)
         {
@@ -762,8 +777,20 @@ public sealed class BumperBash : SimBase
         if (attack)
         {
             Vector2 op = _pos[victim];
-            Vector2 behind = op - Vector2.Normalize(op) * 0.9f;
+            Vector2 behind = op.LengthSquared() > 1e-4f ? op - Vector2.Normalize(op) * 0.9f : op;
             desV = ClampLen((behind - p) * 3f, 7.5f);
+            if (endgame)
+            {
+                // duel: hold ~3 m off and circle the rival (inside the ice) while winding up, then strike at range
+                Vector2 to = (op - p) / MathF.Max(bestD, 1e-3f);
+                float keep = MathF.Min(3.2f, MathF.Max(1.4f, _radius * 0.9f));
+                float turn = Trait(i, 31) < 0.5f ? 0.5f : -0.5f;
+                Vector2 fromV = -to, around = new(fromV.X * MathF.Cos(turn) - fromV.Y * MathF.Sin(turn),
+                                                   fromV.X * MathF.Sin(turn) + fromV.Y * MathF.Cos(turn));
+                Vector2 spot = ClampLen(op + around * keep, MathF.Max(0, _radius - 1.2f));
+                desV = ClampLen((spot - p) * 2.5f, 5f);
+            }
+
         }
         else
         {
@@ -819,10 +846,31 @@ public sealed class BumperBash : SimBase
         // charge on a rival near the rim while closing in; release when lined up and close (full charge for Expert)
         bool start = false, releaseNow = margin < safe;
         float target = level == BotSkill.Expert ? 0.7f : 0.45f + 0.5f * skill * (float)rng.NextDouble();   // Expert: strong but quick
-        if (attack)
+        if (attack && endgame)
+        {
+            // duel: wind up whenever ready, strike straight at the rival once charged and within range
+            Vector2 toV = (_pos[victim] - p) / MathF.Max(bestD, 1e-3f);
+            float duelTarget = level == BotSkill.Expert ? 0.85f : 0.45f + 0.4f * skill;
+            if (_dashCd[i] == 0 && !_botHold[i] && rng.NextDouble() < 0.15 + 0.2 * skill) { start = true; target = duelTarget; }
+            bool inRange = bestD < MathF.Min(4.2f, MathF.Max(2.0f, _radius * 1.3f));
+            if (_botHold[i] && ((ChargeLevel(i) >= _botTarget[i] && inRange) || bestD < 1.8f))
+            {
+                _botHold[i] = false;
+                return Stick(toV);   // let go aimed at them
+            }
+            float comingAt = Vector2.Dot(_vel[victim], -toV);
+            if (_botHold[i] && level >= BotSkill.Hard && comingAt > 1.5f && bestD < 2.6f && ChargeLevel(i) > 0.3f)
+            {
+                _botHold[i] = false;
+                return Stick(toV);   // pop set-up: they roll into my charged hit
+            }
+            if (_botHold[i] && !releaseNow) return Stick(stick, Buttons.A);
+        }
+        else if (attack)
         {
             Vector2 toV = Vector2.Normalize(_pos[victim] - p);
-            bool lined = Vector2.Dot(toV, Vector2.Normalize(_pos[victim])) > 0.3f;
+            Vector2 vr = _pos[victim];
+            bool lined = vr.LengthSquared() > 1e-4f && Vector2.Dot(toV, Vector2.Normalize(vr)) > 0.3f;
             if (_dashCd[i] == 0 && bestD < 4.5f && dist < _radius - 2f && lined && rng.NextDouble() < 0.1 + 0.15 * skill)
                 start = true;
             if (_botHold[i] && bestD < 1.9f && lined) releaseNow = true;

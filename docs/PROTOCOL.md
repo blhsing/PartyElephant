@@ -510,6 +510,8 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
 ```
 { t, r (platform radius now), tm, b: [ { id, x, y, z, vx, vz, s, d, c, wx, wy, wz } ], ev }
 ```
+- Platform radius `r`: full until 5 s, shrinks to 2.4 m at 65 s and 0.7 m at 95 s, then the last ice cracks away to
+  nothing at 110 s (sudden death), so only a genuine simultaneous fall can reach the 120 s cap (survivors tie).
 - Round platform in the XZ plane centred on the origin; ball radius 0.6. `x`, `z` position, `y` height (negative
   while falling), `vx`, `vz` velocity (for rolling rotation), `s` 0 rolling, 1 dashing (heavy for 0.2–0.5 s),
   2 falling, 3 out (hide), 4 airborne (popped; `y` > 0), `d` dash readiness 0..1, `c` dash charge 0..1 while the
