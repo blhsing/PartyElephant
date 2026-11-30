@@ -58,8 +58,8 @@ public partial class SizzleView : MgView
     protected override void Build()
     {
         _lod = N <= 9 ? 0 : N <= 16 ? 1 : 2;
-        _look = new Vector3(0, PanY + 0.05f, 0.2f);
-        _camDist = _lod == 2 ? 2.2f : 2.4f;
+        _look = new Vector3(0, PanY + 0.05f, 0.14f);
+        _camDist = _lod == 2 ? 2.7f : 2.75f;
         IntroSeconds = 2.0f;
         Mg.Music("sizzle");
 
@@ -154,7 +154,7 @@ public partial class SizzleView : MgView
                 s.Chibi.Scale = Vector3.One * (_narrow ? 0.6f : 0.68f);
                 float aspect = cell0.Y > 1 ? cell0.X / cell0.Y : 1.78f;
                 float ax = Mathf.Clamp(0.6f * aspect - 0.05f, 0.78f, 1.02f);     // keep the spectator inside the cell
-                s.Chibi.Position = _narrow ? new Vector3(-0.72f, 0.5f, 0.5f) : new Vector3(-ax, 0.5f, 0.5f);
+                s.Chibi.Position = _narrow ? new Vector3(-0.6f, 0.5f, 0.8f) : new Vector3(-ax, 0.5f, 0.5f);
                 s.Chibi.Rotation = new Vector3(-0.5f, 0.5f, 0);      // leaning back to look up at the camera, turned to the pan
                 s.Root.AddChild(s.Chibi);
                 s.Chibi.Base("idle");

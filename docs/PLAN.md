@@ -127,15 +127,25 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
 | **Trapdoor Twirl 陷阱轉轉樂** | It's the Pits | one shared arena | touch stick + shove button (short push on nearby players, cooldown) | reverse elimination order; survivors tie for first |
 | **Bumper Bash 碰碰大亂鬥** | Bumper Brawl | one shared arena | touch stick + dash | reverse elimination order |
 
-- **Sizzle Cube**: a face cooks while it rests on the pan; the phone buzzes (Android) and sizzles on screen until
-  that face is done, which is the cue to flick. Flick too hard and the cube leaves the pan: new cube, start over.
+- **Sizzle Cube**: a face cooks while it rests flat on the pan; the phone buzzes (Android) and sizzles on screen until
+  that face is done, which is the cue to flick. The cube is a **real rigid body** in a frying pan with depth (flat
+  floor, curved wall, rim; the cube's edge is about a quarter of the rim diameter, like a big seared steak cube in a
+  real pan): gravity, oily low friction, a little bounce, spin. The phone's tilt tilts the pan (the cube slides in
+  the oil when it is tipped more than a few degrees) and a flick tosses it: the pan jerks up and snaps its low side
+  (the far side when level) upward, so the cube tumbles away from that side and lands on whatever face physics
+  dictates — a deliberate flick gives about a quarter or half turn, tilting picks the direction. Flick too hard (or
+  hard with the pan held well tipped) and the cube leaves the pan: new cube, start over.
   **Sizzle sound comes from each player's phone, not the TV**: a looping sizzle while a raw face cooks (fading
   as it nears done, silent while the cube is airborne, a harsher crackle when a face burns), following the
   phone's own sound volume/mute. The TV plays no sizzle (it keeps its other sounds and the music).
   The grid grows with the player count, 1×1 up to 6×6. Each cell is a **first-person view**: the player looks down
   at their own pan with the handle pointing toward them (bottom of the cell), as if holding it; no avatar holds the
   pan. The player's avatar stands at the side of the stove, small, reacting live (trying hard while cooking,
-  cheering on a good flip, dismayed when the cube flies off, celebrating when done).
+  cheering on a good flip, dismayed when the cube flies off, celebrating when done). The pan and cube are drawn
+  realistically (the rest of the stall keeps the toy style): spun-brushed stainless steel with a darker seasoned floor,
+  a curved wall and rolled rim, a film of hot oil that glistens, bubbles and spits (most around a raw face searing,
+  rippling when the cube lands), and a marbled steak cube whose faces sear from raw red to a golden-brown crust and,
+  overcooked, to char.
 - **Glide Academy controls**: each player picks on their phone (during practice, remembered) between **Tilt**
   (tilt to steer) and **Stick** (on-screen touch joystick; also the automatic choice when motion sensors are
   unavailable). Stick is converted on the phone into the same steering input as Tilt, so the game is identical

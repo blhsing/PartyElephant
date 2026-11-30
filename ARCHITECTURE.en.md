@@ -290,10 +290,12 @@ Both are converted on the phone into the same `tx`/`ty` input, so the server and
 care which one a player uses.
 
 Measured on the development laptop (Radeon 8060S, bots): 60 fps with vsync in all four games at 4, 12 and 36
-players; the largest frames at 36 players are 2.4–6.0 KB.
+players; the largest frames at 36 players are 2.4–6.6 KB.
 
 Recent simulation features that the frames carry (details in [PROTOCOL](docs/PROTOCOL.md) "Minigame frames"):
-- **Sizzle:** `fp` / `ft` (finishing place and time; each TV cell shows DONE + place). The phone gets `fb.level` (cook
+- **Sizzle:** the cube is a rigid body (`SizzlePhysics`: a pan with depth, oily low friction, bounce, spin); frames
+  carry the cube pose `q` / `p`, the pan pose `pa` (integers ×1000), oil agitation `oi`, the pan geometry `geo`, and
+  `hit` / `land` impact events. `fp` / `ft` (finishing place and time; each TV cell shows DONE + place). The phone gets `fb.level` (cook
   of the face on the pan, which drives the phone's sizzle and crackle sound; the TV plays no sizzle) and `fb.detail`
   (cook of all six faces, for the phone's CSS 3D cube).
 - **Bumper:** per-ball angular velocity `wx wy wz` and state 4 = airborne. Hollow-ball physics with contact friction

@@ -70,8 +70,8 @@ void fragment() {
 	float edge = max(e.x, e.y);
 	float local = cook + (fbm(uv * 6.0 + fo) - 0.5) * 0.35 + edge * 0.12;
 	vec3 grey = vec3(0.30, 0.15, 0.12);
-	vec3 golden = mix(vec3(0.42, 0.19, 0.055), vec3(0.56, 0.29, 0.09), noise(uv * 6.0 + fo));
-	vec3 crust = mix(vec3(0.33, 0.145, 0.04), vec3(0.19, 0.075, 0.02), smoothstep(0.3, 0.7, fbm(uv * 5.0 + fo)));
+	vec3 golden = mix(vec3(0.45, 0.17, 0.035), vec3(0.60, 0.27, 0.065), noise(uv * 6.0 + fo));
+	vec3 crust = mix(vec3(0.33, 0.12, 0.028), vec3(0.18, 0.06, 0.014), smoothstep(0.3, 0.7, fbm(uv * 5.0 + fo)));
 	float speck = smoothstep(0.72, 0.84, noise(uv * 38.0 + fo * 5.0)) * 0.5;
 	crust = mix(crust, vec3(0.07, 0.03, 0.012), speck * 0.6);
 	vec3 col = raw;

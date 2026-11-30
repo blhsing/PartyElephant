@@ -370,7 +370,7 @@ Owner: minigame-sims (`src/PartyElephant.Core/Minigames/**`). These are the `dat
 (`IMinigame.Snapshot()`), serialized with System.Text.Json web defaults (camelCase). C# record types live in
 `PartyElephant.Core.Minigames` (`SizzleFrame`, `GlideFrame`, `TrapdoorFrame`, `BumperFrame`) so the Godot side can
 deserialize into them directly. Units: metres, seconds, radians; floats rounded to 0.01 (angles/quaternions 0.001).
-Largest frames measured with 36 bots: sizzle ≈ 6.0 KB, glide ≈ 5.7 KB (with motion descriptors), bumper ≈ 4.8 KB, trapdoor ≈ 2.4 KB.
+Largest frames measured with 36 bots: sizzle ≈ 6.6 KB, glide ≈ 5.7 KB (with motion descriptors), bumper ≈ 4.8 KB, trapdoor ≈ 2.4 KB.
 
 **Common**
 - `t`: simulation tick (60 per second since the minigame started).
@@ -384,7 +384,7 @@ Largest frames measured with 36 bots: sizzle ≈ 6.0 KB, glide ≈ 5.7 KB (with 
 after a key moment as the generic fallback, so a 20 Hz on-change sender sees it once. Hint keys (i18n, phone UI
 owns the texts): `mg.common.watch`, `mg.common.respawning`, `mg.sizzle.hintWait`, `mg.sizzle.hintFlip`,
 `mg.sizzle.hintDone`, `mg.sizzle.hintWeak` (flick harder), `mg.sizzle.hintStrong` (flicked too hard),
-`mg.sizzle.hintTilt` (pan tilted while the cube was in the air), `mg.glide.hint`, `mg.trapdoor.hint`,
+`mg.sizzle.hintTilt` (the cube was lost from a toss with the pan held well tipped), `mg.glide.hint`, `mg.trapdoor.hint`,
 `mg.trapdoor.hintCount`, `mg.bumper.hint`. States: sizzle `cooking|flipNow|air|lost|done|out`; glide
 `flying|hit|respawn|out|won`; trapdoor `move|countdown|respawn|out|won` (trapdoor `progress` = shove readiness 0..1 for the cooldown ring; `bump` haptic when shoved); bumper `rolling|dashReady|charging|respawn|out|won` (bumper `progress` = charge 0..1 while `charging`, otherwise dash readiness 0..1 for the cooldown ring);
 any game `spectate` for an unknown player id. `level` (sizzle only): cook of the face currently on the pan, 0 raw … 1 done … 2 burnt (capped), `null` while the cube is in the air, lost, all done or the player is out; the server forwards it rounded to 0.05. `detail` (sizzle only): cook 0..2 of the six faces as the phone draws the cube, in the order [down (on the pan), up, front (toward the player / pan handle), right, back, left], taken from the cube's current orientation (also while it is in the air, so the phone can animate the tumble from the `flip` cue); `null` when the cube is lost, all done or the player is out. The server rounds to 0.1 and resends only on change.
@@ -392,18 +392,41 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
 ### sizzle — `SizzleFrame`
 ```
 { t, tm (s elapsed), cap (s, 180; 0 in practice),
-  pn: [ { id, sl (slot = split cell), s, f, q:[x,y,z,w], x, z, h, c:[6 ints], nd, tx, ty, fp, ft } ], ev }
+  geo: [cube, floorR, arcR, wallDeg, rimR, depth],
+  pn: [ { id, sl (slot = split cell), s, f, q:[4 ints], p:[3 ints], pa:[5 ints], c:[6 ints], nd, oi, fp, ft } ], ev }
 ```
-- `s`: 0 cooking, 1 face done ("flip now"), 2 in the air, 3 lost (cube flying off the pan), 4 all six done, 5 quit.
-- `f`: local face index resting on the pan. Cube-local faces: 0 +X, 1 −X, 2 +Y, 3 −Y, 4 +Z, 5 −Z (a new cube
-  starts with face 3 down and `q` = identity).
-- `q`: cube orientation quaternion, cube-local → world (Y up, +Z away from the camera); slerped by the sim while
-  airborne, so the renderer can apply it directly.
-- `x`, `z`: cube offset from the pan centre (non-zero only while flying off, `s` = 3); `h`: height above the pan.
+The cube is a rigid body in a pan with depth, simulated by `SizzlePhysics` (Core, deterministic, 4 sub-steps per
+tick). **Space** (per pan, the "stall frame"): units of ≈ 30 cm, origin = centre of the pan floor when the pan rests on
+the hob, Y up, **+Z toward the player / the handle** (the TV camera and the phone's "front"), +X to the player's right.
+Positions and angles in `q`, `p`, `pa` are **integers = value × 1000** (milli-units, milli-radians) to keep the 36-pan
+frame small (≈ 6.6 KB).
+- `geo` (constant): cube edge 0.30; pan floor radius 0.44 (flat); fillet radius 0.10 joining a straight wall at 65°;
+  rim radius ≈ 0.616 at height 0.24 above the floor. Inner surface height at radius r: 0 for r ≤ floorR, then
+  `arcR − sqrt(arcR² − (r − floorR)²)` up to `floorR + arcR·sin(wallDeg)`, then a straight line at `tan(wallDeg)` to
+  the rim. The TV draws exactly this profile; the oil film sits 0.012 above the floor.
+- `s`: 0 cooking (a face rests flat on the floor), 1 that face is done ("flip now"), 2 moving / in the air (no face
+  flat on the pan: nothing cooks), 3 lost (the cube left the pan and is falling onto the hob), 4 all six done, 5 quit.
+- `f`: local face index facing the pan floor. Cube-local faces: 0 +X, 1 −X, 2 +Y, 3 −Y, 4 +Z, 5 −Z (a new cube
+  starts with face 3 down, `q` ≈ identity, dropped in from 0.3 above).
+- `q`: cube orientation quaternion `[x, y, z, w] × 1000`, cube-local → stall frame. Interpolate with slerp.
+- `p`: cube centre `[x, y, z] × 1000` (resting flat on a level pan: y = 150). During `s` = 3 it keeps flying/tumbling
+  until the new cube.
+- `pa`: pan pose `[ax, az, x, y, z] × 1000`: the pan's rotation is the rotation vector `(ax, 0, az)` (axis·angle,
+  radians, about the floor centre: tilt from the phone plus the toss snap), then the floor centre moves to `(x, y, z)`
+  (y: toss lift, plus the rise of a tilted pan pivoting on the edge of its base; x, z: the sideways toss motion).
+  A pan-local point `l` is at `pos + R(ax, az)·l` in the stall frame.
 - `c`: cook level per local face in percent: 0 raw, 100 cooked, up to 200 = burnt look (overcooking is harmless).
-- `nd`: faces fully cooked; `tx`, `ty`: pan tilt as the phone reports it (to tilt the pan model).
-- Events: `cooked` (a face just finished; sizzle sound), `flip`, `hop` (flick too weak), `land`, `lost`,
-  `newcube`, `done`.
+- `nd`: faces fully cooked. `oi`: oil agitation 0..1 (impacts and tosses; decays in ≈ 0.5 s) for ripples/spits.
+- Events: `flip` (a toss started; `v` = flick in g), `hop` (a weak toss, < 1.2 g), `hit` (the cube struck the pan
+  hard; `v` = impact speed in units/s; at most every 10 ticks per pan), `land` (settled on a face after a toss; `v` =
+  hardest impact of that landing), `cooked` (a face just finished; sizzle cue), `lost`, `newcube`, `done`.
+- **Controls → pan**: the phone tilt (`tx`, `ty` −1..1) tilts the pan up to 0.32 rad (low-passed, ≤ 3.5 rad/s); oil
+  lets the cube slide above ≈ 7°. A flick (`f`, g above rest, clamped to 4.5) starts a toss: the pan is jerked up
+  (1.95 units/s per g) and snapped about its centre (2.9 rad/s per g) so that the **low side** (where the tilt points;
+  the far side when the pan is level) rises fastest, pulled back away from it, then follows the cube sideways and
+  settles. The cube rolls away from the lifted side: a level flick of ≈ 1.5–2.6 g gives a quarter or half turn
+  toward the player; tilting picks the direction; ≳ 3 g, or a strong flick with the pan held well tipped, throws it
+  out. A new toss can start 0.38 s after the previous one.
 - **Round rule**: the round runs until **every** player still in has cooked all six faces, or 180 s. Places follow
   the finishing order (same-tick finishes tie). At the cap, players not done rank below all finishers: by faces
   cooked, then by the cook (to 1 %) of the face on the pan, ties allowed. Quitters rank last, a later quit ranks

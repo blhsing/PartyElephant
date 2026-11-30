@@ -53,7 +53,7 @@ vec3 env(vec3 r) {
 	float a = atan(r.x, r.z);
 	vec3 c = mix(vec3(0.05, 0.045, 0.05), vec3(0.24, 0.23, 0.25), smoothstep(-0.4, 0.3, up));
 	c = mix(c, vec3(0.42, 0.40, 0.40), smoothstep(0.65, 0.98, up));
-	c += vec3(1.1, 1.06, 1.0) * smoothstep(0.5, 0.15, abs(a + 1.0)) * smoothstep(0.05, 0.35, up) * smoothstep(0.95, 0.65, up);
+	c += vec3(0.8, 0.77, 0.72) * smoothstep(0.5, 0.15, abs(a + 1.0)) * smoothstep(0.05, 0.35, up) * smoothstep(0.95, 0.65, up);
 	c += vec3(0.5, 0.46, 0.40) * smoothstep(0.22, 0.12, abs(a - 2.75)) * smoothstep(0.55, 0.68, up) * smoothstep(0.93, 0.82, up);
 	c += vec3(0.20, 0.11, 0.06) * smoothstep(0.0, -0.4, up);
 	return c;
@@ -95,8 +95,8 @@ void fragment() {
 	// bubbles: sparse fine ones all over (hot oil), a dense boiling rim around the cube while it sears
 	vec2 bz = vec2(0.0);
 	if (detail > 0.5) bz = bubbles(p, 40.0, 0.02 + 0.2 * agitation, 0.9) * 0.6;
-	vec2 bn = bubbles(p + vec2(3.7, 1.3), 85.0, 0.8, 1.6 + 2.0 * sizzle);
 	float ring_zone = smoothstep(0.06, 0.01, dbox) * step(0.005, dbox) * (0.25 + 0.75 * sizzle) * (cube.z < 0.03 ? 1.0 : 0.0);
+	vec2 bn = ring_zone > 0.001 ? bubbles(p + vec2(3.7, 1.3), 85.0, 0.8, 1.6 + 2.0 * sizzle) : vec2(0.0);
 	float bub = max(bz.x, bn.x * ring_zone);
 	float bubDark = max(bz.y * 0.5, bn.y * ring_zone);
 	// contact shadow of the cube

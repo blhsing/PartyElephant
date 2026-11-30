@@ -43,7 +43,7 @@ vec3 env(vec3 r) {
 	float a = atan(r.x, r.z);
 	vec3 c = mix(vec3(0.05, 0.045, 0.05), vec3(0.24, 0.23, 0.25), smoothstep(-0.4, 0.3, up));
 	c = mix(c, vec3(0.42, 0.40, 0.40), smoothstep(0.65, 0.98, up));
-	c += vec3(1.1, 1.06, 1.0) * smoothstep(0.5, 0.15, abs(a + 1.0)) * smoothstep(0.05, 0.35, up) * smoothstep(0.95, 0.65, up);
+	c += vec3(0.8, 0.77, 0.72) * smoothstep(0.5, 0.15, abs(a + 1.0)) * smoothstep(0.05, 0.35, up) * smoothstep(0.95, 0.65, up);
 	c += vec3(0.5, 0.46, 0.40) * smoothstep(0.22, 0.12, abs(a - 2.75)) * smoothstep(0.55, 0.68, up) * smoothstep(0.93, 0.82, up);
 	c += vec3(0.20, 0.11, 0.06) * smoothstep(0.0, -0.4, up);
 	return c;
@@ -61,7 +61,8 @@ void fragment() {
 	bool inside = part < 0.1;
 	bool outside = part > 0.6;
 	// circular spin-brushing: fine concentric streaks
-	float brush = mix(0.5, noise(vec2(r * 700.0, ang * 3.0)) * 0.6 + noise(vec2(r * 190.0, ang * 1.5)) * 0.4, detail);
+	float brush = 0.5;
+	if (detail > 0.5) brush = noise(vec2(r * 700.0, ang * 3.0)) * 0.6 + noise(vec2(r * 190.0, ang * 1.5)) * 0.4;
 	vec3 steel = vec3(0.60, 0.61, 0.63) * (0.9 + 0.2 * brush);
 	// the cooking surface: seasoned centre (browned patina), a golden-blue heat tint ring toward the wall
 	if (inside) {

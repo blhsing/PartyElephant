@@ -235,8 +235,11 @@ practised before it counts.
 ![Sizzle Cube with 36 players](docs/media/en/mg-sizzle.jpg)
 
 Hold your phone like a frying pan with a steak cube in it. The face resting on the pan cooks; when it is done (the
-sizzle from your phone dies down and it buzzes), **flick up to flip** the cube onto a new face. Flick too hard and
-the cube flies out of the pan, and you start over with a new one. The round runs **until everyone has cooked all six
+sizzle from your phone dies down and it buzzes), **flick up to flip** the cube onto a new face. The cube is a real
+tumbling physics block: tilt the phone and the pan tilts with it (the cube slides in the oil); a flick throws the cube
+over away from the side you tipped down (toward you when the pan is level), and it lands on whatever face physics
+decides. Flick too hard (or hard with the pan well tipped) and the cube flies out of the pan, and you start over
+with a new one. The round runs **until everyone has cooked all six
 faces** (or 3 minutes pass), and players **rank in the order they finish**. Anyone unfinished at the 3-minute mark
 ranks below every finisher, by faces cooked. The TV splits into one first-person cell per player, from 1×1 up to
 6×6, each with your character standing beside the stove and reacting. A finished cell shows **DONE** and your
@@ -455,6 +458,8 @@ Windows 11 Pro):
   question is whether phone browsers offer a connection on their hotspot interface while on mobile data; if not,
   that phone plays over the relay. (The candidate policy and simulated provider-phone setups were tested on the
   development laptop.)
+- How Sizzle Cube's new pan-toss physics feels on real phones (flick strength, tilt direction; tuned with bots and
+  simulation only).
 - The phone's sizzle sound on iPhone, and how the new Bumper pop-ups, charge-up dash and Trapdoor shove feel with
   real players (tuned with bots).
 - Running the installer: UAC, the network setup, repair, uninstall and Modify.
