@@ -9,7 +9,9 @@ namespace PartyElephant.Server.Portal;
 /// <summary>
 /// Answers every HTTP request reaching the portal port from the hotspot:
 /// not-joined phone → 302 to the game page (?room=CODE) — the OS sees a captive portal and opens its sign-in
-/// popup there; joined phone (or no room) → the exact "online" answer its OS expects (see <see cref="CaptiveProbes"/>).
+/// popup there; joined phone (or no room) → the exact "online" answer its OS expects (see <see cref="CaptiveProbes"/>),
+/// except a phone whose controller runs in the sign-in popup: its non-Apple probes keep getting the redirect so
+/// Android does not close the popup (<see cref="CaptivePortalOptions.KeepPopupPhonesCaptive"/>).
 /// </summary>
 public sealed class CaptivePortalHandler(
     IOptions<CaptivePortalOptions> options,
@@ -40,8 +42,12 @@ public sealed class CaptivePortalHandler(
         var self = !_o.AllowAnySource && remote is not null && (IPAddress.IsLoopback(remote) || remote.Equals(_hotspot));
         var joined = clients.IsJoined(ip);
         var isProbe = CaptiveProbes.IsProbeHost(host) || CaptiveProbes.IsProbePath(path);
+        // A controller running in Android's sign-in popup must keep its network "captive": the popup closes itself
+        // (and the game page with it) as soon as any probe answers online. Apple's sheet only turns "Cancel" into
+        // "Done", and iPhones hand over to Safari, which needs the network to be usable.
+        var keepCaptive = joined && _o.KeepPopupPhonesCaptive && clients.IsJoinedInPopup(ip) && !CaptiveProbes.IsAppleProbe(host, path);
 
-        if (room is null || self || (joined && isProbe))
+        if (room is null || self || (joined && isProbe && !keepCaptive))
         {
             var ok = CaptiveProbes.SuccessFor(host, path);
             log.LogDebug("Probe {Host}{Path} from {Ip}: online ({Status})", host, path, ip, ok.StatusCode);
@@ -55,7 +61,9 @@ public sealed class CaptivePortalHandler(
         }
 
         var target = RedirectUrl(room, ip);
-        log.LogInformation("Probe {Host}{Path} from {Ip} (joined: {Joined}) → {Target}", host, path, ip, joined, target);
+        // Popup phones re-probe on every page load of the popup: keep those at debug level.
+        log.Log(keepCaptive ? LogLevel.Debug : LogLevel.Information, "Probe {Host}{Path} from {Ip} (joined: {Joined}, popup kept captive: {Keep}) → {Target}",
+            host, path, ip, joined, keepCaptive, target);
         ctx.Response.StatusCode = StatusCodes.Status302Found;
         ctx.Response.Headers.Location = target;
         ctx.Response.ContentType = "text/html; charset=utf-8";

@@ -81,13 +81,34 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         info is { Kind: "webrtc", RemoteIp: { } ip } && System.Net.IPAddress.TryParse(ip, out var a)
             && (a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a).GetAddressBytes() is [192, 168, 137, _] ? ip : null; // hotspot 192.168.137.0/24
 
-    /// <summary>A phone that reached the game directly over the hotspot is "joined" on the captive portal
-    /// (its OS connectivity probe then gets the normal online answer). Never the internet-provider phone.</summary>
+    /// <summary>A phone that reached the game directly over the hotspot is "joined" on the captive portal. Never the
+    /// internet-provider phone. Joined from the real browser ⇒ its OS probes get the normal online answer; joined
+    /// only from the sign-in popup ⇒ the portal keeps that phone captive, so Android does not close the popup.</summary>
     private void PortalMarkJoined(PhoneConn c)
     {
         if (Captive is null || HotspotIp(c.Info) is not { } ip) return;
         if (c.PlayerId is { } pid && Session.Player(pid) is { IsProvider: true }) return;
-        Raise(() => Captive.MarkJoined(ip));
+        PortalRefresh(ip);
+    }
+
+    /// <summary>A direct connection closed (sign-in popup dismissed, browser tab closed, phone left the Wi-Fi). When
+    /// it was the phone's last one, the portal forgets the phone, so the next OS probe (Wi-Fi rejoin, revalidation)
+    /// redirects again and the sign-in popup reopens on the game.</summary>
+    private void PortalMarkGoneIfLast(PhoneConn gone)
+    {
+        if (Captive is null || HotspotIp(gone.Info) is not { } ip) return;
+        PortalRefresh(ip);
+    }
+
+    /// <summary>Portal state of one hotspot IP from its live player connections: none ⇒ left; any real browser ⇒
+    /// joined (online); only sign-in popups ⇒ joined in the popup (kept captive).</summary>
+    private void PortalRefresh(string ip)
+    {
+        var live = _conns.Values.Where(o => o.PlayerId is { } p && HotspotIp(o.Info) == ip
+                                            && Session.Player(p) is not { IsProvider: true }).ToList();
+        if (live.Count == 0) { Raise(() => Captive!.MarkLeft(ip)); return; }
+        bool popup = live.All(o => o.Popup);
+        Raise(() => Captive!.MarkJoined(ip, popup));
     }
 
     private void PortalMarkLeft(PhoneLinkInfo? info)

@@ -24,6 +24,14 @@ public sealed class CaptivePortalOptions
     /// <c>?room=CODE</c>).</summary>
     public bool AppendClientToken { get; set; }
 
+    /// <summary>True (default): a phone whose controller runs in the OS sign-in popup (hello <c>client = portal</c>)
+    /// keeps getting the redirect from its non-Apple probes, i.e. its network stays "captive". Android's sign-in
+    /// popup (CaptivePortalLogin) closes itself as soon as a probe answers "online", which killed the controller
+    /// page and its WebRTC channel after a few tens of seconds, and a validated network never shows the popup
+    /// again. Apple probes and phones playing in a real browser still get the online answer once joined.
+    /// False: the old behaviour (online answer for every joined phone).</summary>
+    public bool KeepPopupPhonesCaptive { get; set; } = true;
+
     /// <summary>Development/testing only: answer requests from any address, not just the hotspot subnet.</summary>
     public bool AllowAnySource { get; set; }
 }

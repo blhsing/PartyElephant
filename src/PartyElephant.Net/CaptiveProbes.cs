@@ -67,6 +67,15 @@ public static class CaptiveProbes
         return NoContent204;
     }
 
+    /// <summary>Apple's probe (iOS / iPadOS / macOS Captive Network Assistant). Its sign-in sheet is not closed by
+    /// a successful probe (the button turns into "Done"), unlike Android's sign-in popup.</summary>
+    public static bool IsAppleProbe(string host, string path)
+    {
+        path = path.ToLowerInvariant();
+        return string.Equals(host, "captive.apple.com", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith("/hotspot-detect.html") || path.EndsWith("/library/test/success.html");
+    }
+
     /// <summary>Well-known probe paths (also from hosts no longer hijacked, e.g. an older setup's Windows entries).</summary>
     public static bool IsProbePath(string path)
     {

@@ -8,7 +8,8 @@ namespace PartyElephant.Server.Portal;
 /// different MAC (address reused by DHCP) counts as not joined.</summary>
 public sealed class CaptiveClients(Func<string, string?>? macLookup = null) : ICaptiveClients
 {
-    private readonly ConcurrentDictionary<string, string?> _joined = new();   // ip → mac at join time
+    private readonly record struct Join(string? Mac, bool Popup);
+    private readonly ConcurrentDictionary<string, Join> _joined = new();   // ip → mac at join time, popup client
     private readonly ConcurrentDictionary<string, string> _tokenToIp = new();
     private readonly ConcurrentDictionary<string, string> _ipToToken = new();
 
@@ -30,10 +31,10 @@ public sealed class CaptiveClients(Func<string, string?>? macLookup = null) : IC
     }
     public string? Problem { get; internal set; }
 
-    public void MarkJoined(string ip)
+    public void MarkJoined(string ip, bool popup = false)
     {
         ip = Normalize(ip);
-        _joined[ip] = Lookup(ip);
+        _joined[ip] = new Join(Lookup(ip), popup);
     }
 
     public void MarkLeft(string ip) => _joined.TryRemove(Normalize(ip), out _);
@@ -45,16 +46,20 @@ public sealed class CaptiveClients(Func<string, string?>? macLookup = null) : IC
         return true;
     }
 
-    public bool IsJoined(string ip)
+    public bool IsJoined(string ip) => Current(ip) is not null;
+
+    public bool IsJoinedInPopup(string ip) => Current(ip) is { Popup: true };
+
+    private Join? Current(string ip)
     {
         ip = Normalize(ip);
-        if (!_joined.TryGetValue(ip, out var mac)) return false;
-        if (mac is not null && Lookup(ip) is { } now && now != mac)
+        if (!_joined.TryGetValue(ip, out var j)) return null;
+        if (j.Mac is not null && Lookup(ip) is { } now && now != j.Mac)
         {
             _joined.TryRemove(ip, out _);
-            return false;
+            return null;
         }
-        return true;
+        return j;
     }
 
     public void Clear()

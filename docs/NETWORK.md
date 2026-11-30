@@ -110,10 +110,26 @@ Probe hostnames resolve to `192.168.137.1` for hotspot clients through `hosts.ic
 - room code set and phone **not joined** → `302 Location: https://test-officialwebsite.azurewebsites.net/PartyElephant/?room=CODE`
   (+ tiny HTML with a meta refresh). Every OS treats that as a captive portal and opens its sign-in popup on the
   game page. Also for `http://192.168.137.1/` typed by hand.
-- phone **joined** (server called `ICaptiveClients.MarkJoined(ip)`) → the exact online answer below, so the OS marks
-  the network as working (no "no internet" warning, no auto-switch to mobile data, iOS "Done" button).
+- phone **joined from its real browser** (server called `ICaptiveClients.MarkJoined(ip, popup: false)`: a direct
+  WebRTC `hello` with `client = browser` from that hotspot IP) → the exact online answer below, so the OS marks the
+  network as working (no "no internet" warning, no auto-switch to mobile data).
+- phone **joined only from the sign-in popup** (`hello` `client = portal`, `MarkJoined(ip, popup: true)`) → its
+  Android-style probes (every host except Apple's) **keep getting the redirect for as long as the popup plays**
+  (`CaptivePortalOptions.KeepPopupPhonesCaptive`, default on). Reason (bug seen on a real Android phone, 2026-11-30):
+  Android's sign-in popup (CaptivePortalLogin) re-probes on its page loads and listens for the network becoming
+  "validated"; the first `204` closes the popup by itself, which killed the game page and its WebRTC channel a few
+  tens of seconds after joining, and a validated network never shows the popup again (the IP stayed "joined", so
+  even a Wi-Fi rejoin got `204`). A captive network keeps the popup open (it binds its process to the hotspot, so the
+  page's direct channel and its internet via ICS still work) and keeps the "Sign in to Wi-Fi network" notification,
+  which reopens it after the player backs out. Cost: while captive, Android routes *other* apps over mobile data and
+  shows the network as "no internet". Apple probes still get `Success` for a joined popup phone: the iOS sheet only
+  turns Cancel into Done, and iPhones hand over to Safari, which needs a usable network.
+- the phone's **last** direct connection closes (popup dismissed, tab closed, phone left) → forgotten
+  (`MarkLeft`), so the next probe (Wi-Fi rejoin, Android revalidation) redirects and the popup reopens on the game.
+  Several connections from one IP: any real browser ⇒ online, only popups ⇒ captive.
 - no room code → online answer for everyone.
 - `Cache-Control: no-store` on all answers. A joined IP whose MAC changed (DHCP reuse) counts as not joined.
+- Way back in without the popup: the address and room code on the TV in any browser (mobile data ⇒ relay path).
 - Optional `AppendClientToken`: redirect gets `&cp=TOKEN`; the page can hand it back and the server calls
   `MarkJoinedByToken` (for phones whose hotspot IP the server cannot see, i.e. relay connections). Off by default.
 
@@ -257,8 +273,12 @@ Portal: `ICaptiveClients.Problem = net.problem.portalPort` (port 80 busy). Input
    responder bound to `192.168.137.1:53` (ICS binds the wildcard; untested whether a specific bind wins) or
    disabling the ICS DNS proxy. `net.problem.probeEntriesLost` flags the situation.
 2. Whether the ICS DNS proxy re-reads `hosts.ics` on hotspot start or needs the sharing toggled.
-3. Popup on Android (Pixel/Samsung/Xiaomi), iPhone, Windows; the "joined → online" flip (iOS "Done", Android
-   "connected, no internet" warning gone).
+3. Popup on Android (Pixel/Samsung/Xiaomi), iPhone, Windows. Android: the popup stays open for an hour with the
+   network kept captive (with mobile data on and off), the direct channel stays up, the "Sign in" notification
+   reopens it after Back/Home, no OEM drops the "no internet" Wi-Fi by itself (Samsung "switch to mobile data",
+   Xiaomi), the player's key survives a reopened popup (WebView storage), Wi-Fi off/on reopens it; popup → Chrome
+   hand-off flips the network to online. iPhone: whether the sheet stays (Done) or closes once joined, and the
+   Safari hand-off.
 4. Phone hotspot uplink: join, WPA3 fallback, hotspot channel move and auto-restart, return to the previous network.
 5. USB and Bluetooth tethering as upstream.
 6. More than 8 clients with `WifiMaxPeers` raised.

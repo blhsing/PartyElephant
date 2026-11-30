@@ -15,6 +15,8 @@ public sealed partial class GameHost
         public string ConnId { get; } = connId;
         public PhoneLinkInfo Info { get; } = info;
         public string? Key;
+        /// <summary>hello `client` is not "browser": the page runs in the OS Wi-Fi sign-in popup (or did not say).</summary>
+        public bool Popup;
         public int? PlayerId;
         public int LastSeq = int.MinValue;
         public string? LastStateJson;
@@ -76,6 +78,7 @@ public sealed partial class GameHost
             _connByPlayer.Remove(pid);
             Session.SetConnected(pid, false);
         }
+        PortalMarkGoneIfLast(c);
     });
 
     // ------------------------------------------------------------------ sending
@@ -224,6 +227,7 @@ public sealed partial class GameHost
         if (string.IsNullOrWhiteSpace(key) || key.Length > 128) { Reject(c.ConnId, RejectReason.Invalid, "playerKey"); return; }
         if (c.PlayerId is { } old && _connByPlayer.TryGetValue(old, out var oc) && oc == c.ConnId) _connByPlayer.Remove(old);
         c.Key = key;
+        c.Popup = Str(m, "client") != "browser";
         var res = Session.Hello(key, Str(m, "name"), Str(m, "avatarId"), Str(m, "lang"));
         if (res.Player is null)
         {

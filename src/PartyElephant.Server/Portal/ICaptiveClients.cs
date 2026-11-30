@@ -13,7 +13,14 @@ public interface ICaptiveClients
     /// "online".</summary>
     string? RoomCode { get; set; }
 
-    void MarkJoined(string ip);
+    /// <summary>The phone at <paramref name="ip"/> runs a controller. <paramref name="popup"/> = it runs in the OS
+    /// sign-in popup (hello <c>client = portal</c>): such a phone keeps getting the redirect from its Android-style
+    /// probes (see <c>CaptivePortalOptions.KeepPopupPhonesCaptive</c>), because an "online" answer makes Android
+    /// close the popup and with it the game page.</summary>
+    void MarkJoined(string ip, bool popup = false);
+
+    /// <summary>The phone's controller left (quit, kicked, provider, or its last connection from that IP closed):
+    /// its next probe is redirected again, so the sign-in popup reopens on the game when the OS re-checks.</summary>
     void MarkLeft(string ip);
 
     /// <summary>Marks the phone that was handed <paramref name="token"/> in its redirect (<c>&amp;cp=TOKEN</c>,
@@ -22,6 +29,9 @@ public interface ICaptiveClients
     bool MarkJoinedByToken(string token);
 
     bool IsJoined(string ip);
+
+    /// <summary>Joined, and the controller runs in the sign-in popup.</summary>
+    bool IsJoinedInPopup(string ip);
 
     /// <summary>Forget every joined phone (new game).</summary>
     void Clear();

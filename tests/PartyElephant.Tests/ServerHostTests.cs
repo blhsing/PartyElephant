@@ -276,12 +276,18 @@ public sealed class ServerHostTests : IDisposable
 public sealed class ServerFakeCaptive : PartyElephant.Server.Portal.ICaptiveClients
 {
     public readonly HashSet<string> Joined = [];
+    public readonly HashSet<string> Popup = [];
     public string? RoomCode { get; set; }
-    public void MarkJoined(string ip) => Joined.Add(ip);
-    public void MarkLeft(string ip) => Joined.Remove(ip);
+    public void MarkJoined(string ip, bool popup = false)
+    {
+        Joined.Add(ip);
+        if (popup) Popup.Add(ip); else Popup.Remove(ip);
+    }
+    public void MarkLeft(string ip) { Joined.Remove(ip); Popup.Remove(ip); }
     public bool MarkJoinedByToken(string token) => false;
     public bool IsJoined(string ip) => Joined.Contains(ip);
-    public void Clear() => Joined.Clear();
+    public bool IsJoinedInPopup(string ip) => Popup.Contains(ip);
+    public void Clear() { Joined.Clear(); Popup.Clear(); }
     public IReadOnlyCollection<string> JoinedIps => Joined;
     public string? Problem => "net.problem.portalPort";
 }
@@ -322,6 +328,130 @@ public sealed class ServerPortalTests : IDisposable
         host.OnMessage("fake:1", J(new { t = "hello", playerKey = "kA" }));
         host.Step(0);
         Assert.Empty(captive.Joined);
+    }
+
+    [Fact]
+    public void Popup_phones_stay_captive_until_a_real_browser_joins_and_closed_phones_are_forgotten()
+    {
+        var data = new DataStore(_dir);
+        var t = new ServerFakeTransport();
+        var captive = new ServerFakeCaptive();
+        var host = new GameHost(new ServerOptions { DataDir = _dir, NoNetwork = true, Fresh = true }, data, new PhotoStore(data),
+            NullLogger.Instance, () => [t], new NullNetworkControl(), CoreKit.Options()) { Captive = captive };
+        JsonElement J(object o) => JsonSerializer.SerializeToElement(o, CoreJson.Options);
+        void Hello(string conn, string ip, string client, string key)
+        {
+            host.OnConnected(conn, new PhoneLinkInfo("webrtc", ip, null));
+            host.OnMessage(conn, J(new { t = "hello", playerKey = key, name = key, avatarId = "av" + key, lang = "en", client }));
+        }
+        const string ip = "192.168.137.20";
+
+        // Android sign-in popup: joined, but kept captive (an "online" probe answer would close the popup).
+        Hello("fake:p", ip, "portal", "kP");
+        host.Step(0);
+        Assert.True(captive.IsJoined(ip));
+        Assert.True(captive.IsJoinedInPopup(ip));
+
+        // Same phone also plays in its real browser: now the network may be validated.
+        Hello("fake:b", ip, "browser", "kB");
+        host.Step(0);
+        Assert.True(captive.IsJoined(ip));
+        Assert.False(captive.IsJoinedInPopup(ip));
+
+        // Browser gone, popup still there: captive again.
+        host.OnDisconnected("fake:b");
+        host.Step(0);
+        Assert.True(captive.IsJoinedInPopup(ip));
+
+        // Last connection gone (popup dismissed / phone left): forgotten, so the next probe reopens the popup.
+        host.OnDisconnected("fake:p");
+        host.Step(0);
+        Assert.False(captive.IsJoined(ip));
+    }
+}
+
+public sealed class ServerCaptivePortalHandlerTests
+{
+    private const string Phone = "192.168.137.42";
+
+    private static (PartyElephant.Server.Portal.CaptivePortalHandler H, PartyElephant.Server.Portal.CaptiveClients C) Make(bool keep = true)
+    {
+        var clients = new PartyElephant.Server.Portal.CaptiveClients { RoomCode = "ABC234" };
+        var o = Microsoft.Extensions.Options.Options.Create(new PartyElephant.Server.Portal.CaptivePortalOptions { KeepPopupPhonesCaptive = keep });
+        return (new PartyElephant.Server.Portal.CaptivePortalHandler(o, clients,
+            NullLogger<PartyElephant.Server.Portal.CaptivePortalHandler>.Instance), clients);
+    }
+
+    private static async Task<(int Status, string? Location, string Body)> Probe(
+        PartyElephant.Server.Portal.CaptivePortalHandler h, string host, string path)
+    {
+        var ctx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        ctx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse(Phone);
+        ctx.Connection.LocalIpAddress = System.Net.IPAddress.Parse("192.168.137.1");
+        ctx.Request.Host = new Microsoft.AspNetCore.Http.HostString(host);
+        ctx.Request.Path = path;
+        var body = new MemoryStream();
+        ctx.Response.Body = body;
+        await h.HandleAsync(ctx);
+        return (ctx.Response.StatusCode, ctx.Response.Headers.Location.ToString() is { Length: > 0 } l ? l : null,
+            System.Text.Encoding.UTF8.GetString(body.ToArray()));
+    }
+
+    private const string Android = "connectivitycheck.gstatic.com";
+    private const string Apple = "captive.apple.com";
+
+    [Fact]
+    public async Task Not_joined_phones_are_redirected_to_the_game()
+    {
+        var (h, _) = Make();
+        var r = await Probe(h, Android, "/generate_204");
+        Assert.Equal(302, r.Status);
+        Assert.Equal("https://test-officialwebsite.azurewebsites.net/PartyElephant/?room=ABC234", r.Location);
+        Assert.Equal(302, (await Probe(h, Apple, "/hotspot-detect.html")).Status);
+    }
+
+    [Theory]
+    [InlineData(Android, "/generate_204")]
+    [InlineData("connectivitycheck.android.com", "/generate_204")]
+    [InlineData("connect.rom.miui.com", "/generate_204")]
+    [InlineData("captive.samsung.com", "/whatever")]
+    public async Task Popup_controller_keeps_android_style_probes_captive_for_the_whole_party(string host, string path)
+    {
+        var (h, c) = Make();
+        c.MarkJoined(Phone, popup: true);
+        for (int i = 0; i < 3; i++) // every re-probe (each popup page load, NetworkMonitor re-checks) stays captive
+            Assert.Equal(302, (await Probe(h, host, path)).Status);
+    }
+
+    [Fact]
+    public async Task Popup_controller_on_apple_still_gets_success_so_safari_can_take_over()
+    {
+        var (h, c) = Make();
+        c.MarkJoined(Phone, popup: true);
+        var r = await Probe(h, Apple, "/hotspot-detect.html");
+        Assert.Equal(200, r.Status);
+        Assert.Contains("Success", r.Body);
+    }
+
+    [Fact]
+    public async Task Browser_controller_gets_the_online_answer()
+    {
+        var (h, c) = Make();
+        c.MarkJoined(Phone, popup: false);
+        Assert.Equal(204, (await Probe(h, Android, "/generate_204")).Status);
+        Assert.Equal(200, (await Probe(h, Apple, "/hotspot-detect.html")).Status);
+        // a page request typed by hand still goes to the game
+        Assert.Equal(302, (await Probe(h, "192.168.137.1", "/")).Status);
+    }
+
+    [Fact]
+    public async Task Old_behaviour_is_available_as_an_option_and_a_left_phone_is_redirected_again()
+    {
+        var (h, c) = Make(keep: false);
+        c.MarkJoined(Phone, popup: true);
+        Assert.Equal(204, (await Probe(h, Android, "/generate_204")).Status);
+        c.MarkLeft(Phone);
+        Assert.Equal(302, (await Probe(h, Android, "/generate_204")).Status);
     }
 }
 

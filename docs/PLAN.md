@@ -243,7 +243,11 @@ on unwrap, nervous during the jump-in countdown), pause/waiting (sleepy, idle va
 - **Internet is therefore required during play**: the laptop must be online (a player's phone, venue Wi-Fi or
   Ethernet; see Internet sharing) and shares it to the hotspot. The lobby shows a clear warning while the laptop is offline.
 - **Captive portal**: the phone's connectivity probes are answered by the laptop with a redirect to the Azure page
-  carrying this game's room code, so the sign-in popup opens straight into this game.
+  carrying this game's room code, so the sign-in popup opens straight into this game. While a phone plays in the
+  popup, the laptop keeps that phone's network "not signed in yet" (Android closes the popup, and the game with it,
+  as soon as the network counts as online); once the phone plays in its real browser, or on iPhone, it is answered
+  as online. When a phone's game connection closes, the popup opens again the next time the phone checks the
+  network (e.g. Wi-Fi off and on); the TV address always works too.
 - **Sign-in popup limits**: the popup is a restricted mini-browser. On iPhone it may not offer the motion
   permission or the camera. The popup handles name and avatar, and shows one "Open controller" step that moves
   the player to the phone's real browser when the popup cannot provide sensors. Settled by testing on hardware.

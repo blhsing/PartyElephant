@@ -578,3 +578,6 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
   `https://test-officialwebsite.azurewebsites.net/PartyElephant/?room=CODE`, optionally `&cp=TOKEN` when the server
   enables `CaptivePortalOptions.AppendClientToken`; a page that receives `cp` may send it in `hello` (`cp` field,
   proposal) so the server can call `ICaptiveClients.MarkJoinedByToken(cp)`.
+- `hello.client` drives the portal (direct WebRTC from the hotspot only): `browser` ⇒ that phone's probes get the
+  online answer; `portal` (or missing) ⇒ its non-Apple probes keep the redirect while it plays, so Android does not
+  close the sign-in popup; its last connection closing ⇒ redirected again (NETWORK §4).
