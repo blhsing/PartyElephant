@@ -24,7 +24,7 @@ public partial class RoundResultsScreen : PeScreen
     private bool _built;
     private List<int> _rankOrder = new();
     private readonly Dictionary<int, int> _prevRank = new(), _gain = new(), _newTotal = new(), _rank = new();
-    private string _nextText = "";
+    private string _nextText = "", _nextKey = "results.next";
 
     public override void OnEnter(SessionView? session)
     {
@@ -58,6 +58,9 @@ public partial class RoundResultsScreen : PeScreen
     public override void OnSession(SessionView s)
     {
         if (s.PhaseEndsIn is { } left && !s.Paused) _endsAt = Log.Now + left; else _endsAt = -1;
+        // After the last round the board is the final ranking and the button leads to the podium.
+        string key = s.LastRound ? "results.toPodium" : "results.next";
+        if (key != _nextKey) { _nextKey = key; _nextText = T(key); _next.Text = _nextText; }
         if (_built) return;
         _built = true;
         var mg = s.LastResults?.MinigameId ?? s.Minigame?.Id;
@@ -103,7 +106,7 @@ public partial class RoundResultsScreen : PeScreen
 
     private void ShowRanking(bool animate)
     {
-        _title.Text = T("results.ranking");
+        _title.Text = T(Session?.LastRound == true ? "results.final" : "results.ranking");
         foreach (var (id, row) in _board.Rows)
         {
             row.Badge = _rank[id];
@@ -139,7 +142,7 @@ public partial class RoundResultsScreen : PeScreen
         if (_endsAt >= 0)
         {
             int left = (int)Math.Ceiling(Math.Max(0, _endsAt - Log.Now));
-            string text = $"{T("results.next")} ({left})";
+            string text = $"{T(_nextKey)} ({left})";
             if (text != _nextText) { _nextText = text; _next.Text = text; }
         }
         if (_stage == 0 && _t > 1.5)

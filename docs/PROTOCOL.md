@@ -127,7 +127,7 @@ Server → display:
 
 SessionView: `version`, `gameId`, `phase` (`lobby`\|`practice`\|`countdown`\|`playing`\|`roundResults`\|`podium`\|
 `whiteElephant`\|`finished`), `paused`, `pauseReasons` ([{`reason`: `phoneDisconnected`\|`phoneHidden`\|
-`hostUnfocused`\|`manual`, `playerId?`}]), `resumeIn?` (seconds left of the 3-s resume countdown), `round`
+`hostUnfocused`\|`manual`, `playerId?`}]), `resumeIn?` (seconds left of the 3-s resume countdown; only in minigame phases), `round`
 (1-based), `rounds`, `roundsPlayed`, `minigameOrder`, `minigame?` (MinigameInfo), `rulesKey?`, `phaseEndsIn?`,
 `lastRound`, `playSeconds`, `timeLeftSeconds?`, `players` (PlayerView[], join order), `lastResults?` ({`round`,
 `minigameId`, `placements`: [{`playerId`, `place`, `points`}]}), `whiteElephant?` (WhiteElephantView, kept in

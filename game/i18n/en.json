@@ -87,7 +87,7 @@
     "hint": "The game continues when the phones are back, or when the host presses Resume."
   },
   "results": {
-    "title": "Round results", "ranking": "Ranking", "next": "Continue", "final": "Final ranking", "notPlayed": "sat out"
+    "title": "Round results", "ranking": "Ranking", "next": "Continue", "final": "Final ranking", "toPodium": "To the podium", "notPlayed": "sat out"
   },
   "podium": {
     "title": "And the winners are…", "winner": "Winner", "toGifts": "Start the gift exchange", "finish": "Finish", "congrats": "Congratulations!"

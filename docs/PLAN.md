@@ -110,7 +110,7 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   same phone before the game ends, they resume as themselves from the next minigame.
 - **Pause**: automatic when any active player's socket drops or their page loses focus/visibility, and when the
   game window loses focus (Alt-Tab). Manual from the host. Players can be kicked only while paused.
-  Resume runs a 3-second countdown.
+  Resume runs a 3-second countdown during a minigame (practice, countdown, play); other screens carry on at once.
 - **Save / restore**: the whole session is autosaved on every state change and can be saved/loaded by name at any
   time. A game restored mid-minigame restarts that minigame from Practice.
 - **History**: every finished game keeps its final ranking, per-round points and gift distribution (with photos),

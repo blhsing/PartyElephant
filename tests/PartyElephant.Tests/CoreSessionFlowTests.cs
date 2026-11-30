@@ -47,6 +47,24 @@ public class CoreSessionFlowTests
     }
 
     [Fact]
+    public void Resume_outside_a_minigame_has_no_countdown()
+    {
+        var s = CoreKit.NewSession();
+        s.Join("A");
+        s.Join("B");
+        s.Start();
+        Assert.True(s.ForceStart());
+        s.RunUntil(x => x.Phase == Phase.RoundResults);
+        s.SetHostFocused(false);
+        s.Tick();
+        Assert.True(s.Paused);
+        s.SetHostFocused(true);
+        s.Tick();
+        Assert.Null(s.GetView().ResumeIn);
+        Assert.False(s.Frozen);
+    }
+
+    [Fact]
     public void Hidden_page_and_host_focus_pause_but_not_in_lobby_and_not_for_late_joiners()
     {
         var s = CoreKit.NewSession();

@@ -126,8 +126,13 @@ public sealed partial class Session
         if (_pausedLastTick)
         {
             _pausedLastTick = false;
-            st.ResumeTicks = SessionOptions.Ticks(_opt.ResumeSeconds);
-            Emit("resuming", new { seconds = _opt.ResumeSeconds });
+            // The 3-2-1 only matters while a minigame runs; results, podium and white elephant carry on at once.
+            if (IsMinigamePhase(st.Phase))
+            {
+                st.ResumeTicks = SessionOptions.Ticks(_opt.ResumeSeconds);
+                Emit("resuming", new { seconds = _opt.ResumeSeconds });
+            }
+            else { Emit("resumed"); Touch(); }
         }
         if (st.ResumeTicks > 0)
         {

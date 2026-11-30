@@ -87,7 +87,7 @@
     "hint": "手機重新連上後會自動繼續，或由主持人按「繼續遊戲」。"
   },
   "results": {
-    "title": "回合結果", "ranking": "目前排名", "next": "繼續", "final": "最終排名", "notPlayed": "未參加"
+    "title": "回合結果", "ranking": "目前排名", "next": "繼續", "final": "最終排名", "toPodium": "前往頒獎台", "notPlayed": "未參加"
   },
   "podium": {
     "title": "頒獎時間", "winner": "冠軍", "toGifts": "開始交換禮物", "finish": "結束遊戲", "congrats": "恭喜！"
