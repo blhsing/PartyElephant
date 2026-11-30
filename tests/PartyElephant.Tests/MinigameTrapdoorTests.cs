@@ -251,6 +251,120 @@ public class MinigameTrapdoorTests
         Assert.Equal(Run(), Run());
     }
 
+    // ---------- hinged flaps ----------
+
+    /// <summary>One controllable player in a 36-player arena (35 quit), practice so it respawns.</summary>
+    private sealed class FlapRig
+    {
+        public readonly TrapdoorTwirl G;
+        public readonly int Me;
+        private int _seq;
+        public FlapRig(int seed = 3)
+        {
+            var h = new MinigameSimTests.Harness("trapdoor", 36, seed, practice: true);
+            G = (TrapdoorTwirl)h.Game;
+            for (int k = 1; k < 36; k++) G.Eliminate(h.Players[k].PlayerId);
+            Me = h.Players[0].PlayerId;
+        }
+        public TrapdoorFrame Step(float sx = 0, float sy = 0)
+        {
+            G.Tick(new Dictionary<int, PlayerInput> { [Me] = new(sx, sy, Buttons.None, 0, 0, 0, ++_seq) });
+            return (TrapdoorFrame)G.Snapshot();
+        }
+        public TrapdoorFrame Frame => (TrapdoorFrame)G.Snapshot();
+        /// <summary>Idle until the predicate holds (parking the player on safe floor away from the sector first).</summary>
+        public TrapdoorFrame Until(Func<TrapdoorFrame, bool> ok)
+        {
+            for (int t = 0; t < 60 * 60; t++)
+            {
+                var f = Step();
+                if (ok(f)) return f;
+            }
+            throw new Xunit.Sdk.XunitException("condition never reached");
+        }
+        public void Place(TrapdoorFrame f, float angleFromCentre, float r, Vector2 vel = default) =>
+            G.DebugSetPlayer(Me, new Vector2(MathF.Cos(f.A + angleFromCentre), MathF.Sin(f.A + angleFromCentre)) * r, vel);
+        public TrapPlayer P(TrapdoorFrame f) => f.Pl[0];
+        public bool Fell(TrapdoorFrame f) => f.Ev.Any(e => e.K == "fell" && e.P == Me && e.T == f.T);
+    }
+
+    [Fact]
+    public void Walking_onto_an_open_flap_falls_but_the_floor_beside_it_is_safe()
+    {
+        var rig = new FlapRig();
+        var f = rig.Until(x => x.Ph == "drop" && x.Fa >= MathF.PI / 2 - 1e-3f && x.K == 1);
+        float r = (f.Ri + f.Ro) / 2 + 2f;
+        rig.Place(f, f.Sw / 2 + 0.3f, r);                       // safe floor just past the open quarter's edge
+        bool fell = false;
+        for (int t = 0; t < 20; t++) fell |= rig.Fell(rig.Step());
+        Assert.False(fell, "standing next to the open door must be safe");
+        Assert.True(rig.P(rig.Frame).S <= 1);
+        // walk along the ring into the open quarter
+        var p = new Vector2(rig.P(rig.Frame).X, rig.P(rig.Frame).Z);
+        Vector2 tan = Vector2.Normalize(new Vector2(-p.Y, p.X));
+        float side = -MathF.Sign(Wrap(MathF.Atan2(p.Y, p.X) - f.A));
+        for (int t = 0; t < 40 && !fell; t++) { var g = rig.Step(tan.X * side, tan.Y * side); fell |= rig.Fell(g); Assert.Equal("drop", g.Ph); }
+        Assert.True(fell, "walking onto an open flap should drop you");
+    }
+
+    [Fact]
+    public void Opening_flap_tilts_then_drops_you_and_closing_flap_tilts_toward_the_gap()
+    {
+        var rig = new FlapRig();
+        // just after the freeze: flap barely open; stand on the inner flap near its hinge
+        var f = rig.Until(x => x.Ph == "drop" && x.Fa > 0 && x.Fa < 0.2f && x.K == 1);
+        rig.Place(f, 0, f.Ri + TrapdoorTwirl.PlayerRadius + 0.1f);
+        bool sawSlide = false, fell = false; int t = 0;
+        for (; t < 30 && !fell; t++) { var g = rig.Step(); sawSlide |= rig.P(g).S == 4 && rig.P(g).Y < 0; fell |= rig.Fell(g); }
+        Assert.True(sawSlide, "should stand on the tilting flap first");
+        Assert.True(fell, "should drop once the flap passes 70°");
+        Assert.InRange(t / 60f, 0.05f, TrapdoorTwirl.FlapOpenSeconds + 0.05f);
+
+        // while closing at ≈ 60°: on the inner flap you slide outward (toward the gap)
+        f = rig.Until(x => x.Ph == "rest" && x.Fa > 0.95f && x.Fa < 1.1f && x.K == 1);
+        float r0 = f.Ri + 1.0f;
+        rig.Place(f, 0, r0);
+        var g2 = rig.Step(); g2 = rig.Step(); g2 = rig.Step();
+        var me = rig.P(g2);
+        float r1 = MathF.Sqrt(me.X * me.X + me.Z * me.Z);
+        Assert.True(me.S is 4 or 5, $"state {me.S}");
+        Assert.True(r1 > r0, "slides toward the gap (outward on the inner flap)");
+    }
+
+    [Fact]
+    public void A_fast_closing_flap_flings_you_into_a_hop_and_you_land_safely()
+    {
+        var rig = new FlapRig();
+        var f = rig.Until(x => x.Ph == "rest" && x.Fa > 0.35f && x.Fa < 0.45f && x.K == 1);
+        rig.Place(f, 0, f.Ri + 3.0f);                            // far out along the inner flap
+        bool flung = false, landed = false, fell = false; float peak = 0; int air = 0;
+        for (int t = 0; t < 180; t++)
+        {
+            var g = rig.Step();
+            flung |= g.Ev.Any(e => e.K == "flung" && e.P == rig.Me && e.T == g.T);
+            landed |= flung && g.Ev.Any(e => e.K == "land" && e.P == rig.Me && e.T == g.T);
+            fell |= rig.Fell(g);
+            if (rig.P(g).S == 5) { air++; peak = MathF.Max(peak, rig.P(g).Y); }
+        }
+        _out.WriteLine($"flung: peak {peak:F2} m, airtime {air / 60f:F2} s");
+        Assert.True(flung);
+        Assert.True(peak > 0.3f);
+        Assert.True(landed && !fell, "lands back on the (now closed) floor");
+        Assert.True(rig.P(rig.Frame).S <= 1);
+    }
+
+    [Fact]
+    public void Once_the_flaps_are_shut_the_area_is_safe()
+    {
+        var rig = new FlapRig();
+        var f = rig.Until(x => x.Ph == "rest" && x.Fa == 0 && x.K == 1);
+        Assert.Equal(0f, f.Do);
+        rig.Place(f, 0, (f.Ri + f.Ro) / 2);
+        bool fell = false;
+        for (int t = 0; t < 30; t++) { var g = rig.Step(); if (g.Ph != "rest") break; fell |= rig.Fell(g); Assert.Equal(0, rig.P(g).S <= 1 ? 0 : 1); }
+        Assert.False(fell);
+    }
+
     [Fact]
     public void Brake_never_shorter_than_required_for_any_wave_and_size()
     {

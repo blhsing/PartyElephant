@@ -17,12 +17,17 @@ namespace PartyElephant.Core.Minigames;
 /// While slowing, the sector comes to rest at A + Av²/(2|Aa|)·sign(Av), exactly when the countdown hits 0.</param>
 /// <param name="K">Number of sectors, evenly spaced (1 or 2).</param>
 /// <param name="Sw">Width of each sector (rad).</param>
-/// <param name="Ev">"count", "brake" (slow-down starts), "freeze", "fell", "spawn", "quit", "end".</param>
+/// <param name="Do">Doors open 0..1 (1 wide open, 0 shut). The open quarters are holes while Do is above 0: from the freeze
+/// to the end of the drop phase; the doors swing shut over its last 0.3 s and are shut exactly when "rest" begins.</param>
+/// <param name="Fa">Flap open angle (rad): 0 shut … π/2 hanging down. See PROTOCOL for the flap geometry.</param>
+/// <param name="Ev">"count", "brake" (slow-down starts), "freeze" (flaps start opening), "fell", "flung" (thrown up by a
+/// closing flap), "land", "spawn", "quit", "end".</param>
 public sealed record TrapdoorFrame(int T, float Ri, float Ro, int W, int Wn, string Ph, float Cd, float A, float Av,
-    float Aa, int K, float Sw, TrapPlayer[] Pl, FrameEvent[] Ev);
+    float Aa, int K, float Sw, float Do, float Fa, TrapPlayer[] Pl, FrameEvent[] Ev);
 
 /// <param name="R">Facing yaw, atan2(vz, vx).</param>
-/// <param name="S">0 standing, 1 walking, 2 falling, 3 out (hide).</param>
+/// <param name="S">0 standing, 1 walking, 2 falling, 3 out (hide), 4 on a tilted flap (sliding; Y below 0),
+/// 5 airborne (flung by a closing flap; Y above 0).</param>
 public readonly record struct TrapPlayer(int Id, float X, float Y, float Z, float R, int S);
 
 public sealed class TrapdoorTwirl : SimBase
@@ -40,7 +45,15 @@ public sealed class TrapdoorTwirl : SimBase
     public const int WaveCap = 6;              // a round is exactly six goes
     public const float SweepMin = 2f, SweepMax = 5f;   // unpredictable wait before the countdown
     public const float CountdownSeconds = 5f;
-    public const float DropSeconds = 1.5f, RestSeconds = 1.5f;
+    public const float DropSeconds = 1.5f, RestSeconds = 1.5f;   // doors open (holes) for the whole drop phase
+    // hinged flaps: each open quarter = two flaps, hinged at the inner and outer edge, meeting at mid-radius,
+    // opening downward. Open fast at the freeze, stay open through "drop", close more slowly at the start of "rest".
+    public const float FlapOpenSeconds = 0.25f, FlapCloseSeconds = 0.7f;
+    public const float FlapFallAngle = 70f * MathF.PI / 180f;   // steeper than this: nobody can stay on
+    public const float FlapFriction = 0.35f;     // slides once the slope beats it (≈ 19°)
+    public const float FlapControl = 0.35f;      // how much the stick still works on a slope
+    public const float LiftFling = 2.5f;         // m/s upward surface speed under a player that throws them into a hop
+    public const float Gravity = 9.8f;
     // roulette spin: fast from the wave start; at the (random) countdown start it may coast a little longer, then
     // brakes at a constant rate to rest exactly at 0
     public const float SpinStart = 5.0f, SpinPerWave = 0.8f;   // rad/s at the start of go 1..6: 5.0, 5.8, ... 9.0
@@ -54,7 +67,7 @@ public sealed class TrapdoorTwirl : SimBase
     public static (int K, float Width) Coverage(int wave0) =>
         wave0 < 2 ? (1, MathF.PI / 2) : wave0 < 4 ? (2, MathF.PI / 2) : (1, 3 * MathF.PI / 2);
 
-    private enum St { Stand, Fall, Out }
+    private enum St { Stand, Fall, Out, Air }
     private enum Phase { Sweep, Count, Drop, Rest }
 
     private Vector2[] _pos = [], _vel = [];
@@ -76,6 +89,8 @@ public sealed class TrapdoorTwirl : SimBase
     private bool[] _botPredSet = [];
     private int[] _botMode = [], _botModeTicks = [], _botDir = [], _botLateSide = [];
     private float[] _botRad = [], _botLateAt = [];
+    private int[] _botHoleWave = [];
+    private bool[] _botBlunder = [];
 
     public int Wave => _wave;
     /// <summary>Goes 1–2: one quarter open; 3–4: two opposite quarters; 5–6: three quarters (one safe quarter, centred at a + π).</summary>
@@ -89,6 +104,7 @@ public sealed class TrapdoorTwirl : SimBase
         _botCommit = new float[N]; _botPred = new float[N]; _botPredSet = new bool[N];
         _botMode = new int[N]; _botModeTicks = new int[N]; _botDir = new int[N]; _botLateSide = new int[N];
         _botRad = new float[N]; _botLateAt = Enumerable.Repeat(-1f, N).ToArray();
+        _botHoleWave = Enumerable.Repeat(-1, N).ToArray(); _botBlunder = new bool[N];
         for (int i = 0; i < N; i++) _botDir[i] = Trait(i, 2) < 0.5f ? 1 : -1;   // each bot's usual jogging direction
         _ro = OuterRadius(N);
         float mid = (PillarRadius + _ro) / 2;
@@ -239,7 +255,8 @@ public sealed class TrapdoorTwirl : SimBase
         {
             if (!OnFloor(i)) continue;
             var stick = ClampLen(new Vector2(inputs[i].StickX, inputs[i].StickY), 1f);
-            _vel[i] += (stick * MoveSpeed - _vel[i]) * k;
+            float grip = OnTiltedFlap(i) ? FlapControl : 1f;   // weak footing on a slope
+            _vel[i] += (stick * MoveSpeed - _vel[i]) * k * grip;
             _pos[i] += _vel[i] * Dt;
             if (_vel[i].LengthSquared() > 0.25f) _yaw[i] = MathF.Atan2(_vel[i].Y, _vel[i].X);
         }
@@ -272,10 +289,13 @@ public sealed class TrapdoorTwirl : SimBase
             else if (r > rMax) _pos[i] = _pos[i] / r * rMax;
         }
 
+        // hinged flaps: sliding, falling through, being lifted or flung; and players in a hop
+        if (!IsFinished) FlapPhysics();
+
         // falling / respawn
         for (int i = 0; i < N; i++)
         {
-            if (Gone[i] || _st[i] == St.Stand) continue;
+            if (Gone[i] || _st[i] is St.Stand or St.Air) continue;
             _stTicks[i]++;
             if (_st[i] == St.Fall)
             {
@@ -304,19 +324,7 @@ public sealed class TrapdoorTwirl : SimBase
             }
             case Phase.Count:
                 SetPhase(Phase.Drop, (int)(DropSeconds * Hz));
-                Emit("freeze");
-                for (int i = 0; i < N; i++)
-                {
-                    if (!OnFloor(i)) continue;
-                    if (InSector(MathF.Atan2(_pos[i].Y, _pos[i].X), _angle))
-                    {
-                        _st[i] = St.Fall; _stTicks[i] = 0; _vy[i] = 0; _vel[i] = Vector2.Zero;
-                        MarkOut(i, _wave);
-                        Emit("fell", i);
-                        Haptic(i, Haptics.Out);
-                    }
-                }
-                CheckEnd();
+                Emit("freeze");   // the flaps start to swing open now (see FlapPhysics)
                 break;
             case Phase.Drop:
                 // the round ends once the last go's fallers have dropped through
@@ -329,6 +337,131 @@ public sealed class TrapdoorTwirl : SimBase
                 StartWave();
                 break;
         }
+    }
+
+    /// <summary>
+    /// Open angle of every flap (rad, 0 shut … π/2 hanging straight down). Opens linearly over
+    /// <see cref="FlapOpenSeconds"/> from the freeze, stays open through "drop", closes linearly over
+    /// <see cref="FlapCloseSeconds"/> from the start of "rest"; shut otherwise.
+    /// </summary>
+    public float FlapAngle
+    {
+        get
+        {
+            float t = _phaseTicks * Dt;
+            if (_phase == Phase.Drop) return MathF.PI / 2 * MathF.Min(1, t / FlapOpenSeconds);
+            if (_phase == Phase.Rest) return MathF.PI / 2 * MathF.Max(0, 1 - t / FlapCloseSeconds);
+            return 0;
+        }
+    }
+
+    /// <summary>dθ/dt of the flaps (rad/s): + opening, − closing.</summary>
+    private float FlapRate
+    {
+        get
+        {
+            float t = _phaseTicks * Dt;
+            if (_phase == Phase.Drop && t < FlapOpenSeconds) return MathF.PI / 2 / FlapOpenSeconds;
+            if (_phase == Phase.Rest && t < FlapCloseSeconds) return -MathF.PI / 2 / FlapCloseSeconds;
+            return 0;
+        }
+    }
+
+    /// <summary>Doors open 0..1 (= flap angle / 90°). The open quarters are live (tilting or gaping) while above 0.</summary>
+    public float DoorsOpen => FlapAngle / (MathF.PI / 2);
+
+    private float MidRadius => (PillarRadius + _ro) / 2;
+
+    /// <summary>Dev/test only: put a player (back) on its feet at a floor position with a velocity.</summary>
+    public void DebugSetPlayer(int playerId, Vector2 pos, Vector2 vel)
+    {
+        int i = Index[playerId];
+        _pos[i] = pos; _vel[i] = vel; _y[i] = 0; _vy[i] = 0; _st[i] = St.Stand; _stTicks[i] = 0;
+    }
+
+    /// <summary>For a point over an open quarter: the flap's hinge radius, its length and the horizontal distance
+    /// from the hinge; false when the point is not over an open quarter.</summary>
+    private bool OverFlap(Vector2 p, out float hinge, out float len, out float fromHinge, out Vector2 towardGap)
+    {
+        float r = p.Length();
+        hinge = len = fromHinge = 0; towardGap = Vector2.Zero;
+        if (r < 1e-4f || !InSector(MathF.Atan2(p.Y, p.X), _angle)) return false;
+        bool inner = r < MidRadius;
+        hinge = inner ? PillarRadius : _ro;
+        len = MathF.Abs(MidRadius - hinge);
+        fromHinge = MathF.Abs(r - hinge);
+        towardGap = p / r * (inner ? 1 : -1);
+        return true;
+    }
+
+    private bool OnTiltedFlap(int i) => FlapAngle > 0 && OverFlap(_pos[i], out _, out _, out _, out _);
+
+    /// <summary>
+    /// Players over an open quarter stand on a tilted flap: they slide toward the gap (gravity along the slope minus
+    /// friction), are carried by a closing flap, and fall once past the flap's free edge or when it passes
+    /// <see cref="FlapFallAngle"/>; a closing flap that rises fast under them throws them into a ballistic hop.
+    /// Airborne players fly (no steering) and land on the floor, back on a flap, or fall through a gap.
+    /// Everyone who drops in the same go ties.
+    /// </summary>
+    private void FlapPhysics()
+    {
+        float th = FlapAngle, rate = FlapRate;
+        for (int i = 0; i < N; i++)
+        {
+            if (Gone[i]) continue;
+            if (_st[i] == St.Air)
+            {
+                _vy[i] -= Gravity * Dt;
+                _y[i] += _vy[i] * Dt;
+                _pos[i] += _vel[i] * Dt;
+                float r = _pos[i].Length(), rMax = _ro - PlayerRadius, rMin = PillarRadius + PlayerRadius;
+                if (r > rMax) _pos[i] *= rMax / r; else if (r < rMin && r > 1e-4f) _pos[i] *= rMin / r;
+                if (_vy[i] >= 0) continue;
+                if (th > 0 && OverFlap(_pos[i], out _, out float l, out float h, out _))
+                {
+                    if (h > l * MathF.Cos(th)) { Drop(i); continue; }           // came down over the gap
+                    float surf = -h * MathF.Tan(MathF.Min(th, 1.4f));
+                    if (_y[i] <= surf) { _st[i] = St.Stand; _y[i] = surf; _vy[i] = 0; Emit("land", i); }
+                }
+                else if (_y[i] <= 0) { _st[i] = St.Stand; _y[i] = 0; _vy[i] = 0; Emit("land", i); }
+                continue;
+            }
+            if (_st[i] != St.Stand) continue;
+            if (th <= 0 || !OverFlap(_pos[i], out _, out float len, out float fromHinge, out Vector2 gap))
+            {
+                _y[i] = 0;
+                continue;
+            }
+            if (th >= FlapFallAngle || fromHinge > len * MathF.Cos(th)) { Drop(i); continue; }
+            // on the slope: slide toward the gap once gravity beats friction
+            float slide = Gravity * (MathF.Sin(th) - FlapFriction * MathF.Cos(th));
+            if (slide > 0) _vel[i] += gap * slide * Dt;
+            _y[i] = -fromHinge * MathF.Tan(th);
+            if (rate < 0)
+            {
+                // closing: the surface under me rises (and moves toward the gap); fast enough → I'm thrown up
+                float up = fromHinge * -rate, along = fromHinge * -rate * MathF.Tan(th);
+                if (up > LiftFling)
+                {
+                    _st[i] = St.Air;
+                    _vy[i] = up;
+                    _vel[i] += gap * along;
+                    Emit("flung", i);
+                    Haptic(i, Haptics.Bump, Math.Clamp(up / 6f, 0.3f, 1f));
+                }
+                else _pos[i] += gap * along * Dt;   // carried along by the rising flap
+            }
+        }
+    }
+
+    private void Drop(int i)
+    {
+        _st[i] = St.Fall; _stTicks[i] = 0;
+        if (_vy[i] > 0) _vy[i] = 0;
+        MarkOutGroup(i, _wave);   // everyone who drops in this go ties
+        Emit("fell", i);
+        Haptic(i, Haptics.Out);
+        CheckEnd();
     }
 
     private void Respawn(int i)
@@ -351,7 +484,7 @@ public sealed class TrapdoorTwirl : SimBase
     {
         if (Practice) return;
         int alive = 0;
-        for (int i = 0; i < N; i++) if (OnFloor(i)) alive++;
+        for (int i = 0; i < N; i++) if (!Gone[i] && _st[i] is St.Stand or St.Air) alive++;
         if (alive == 0 || (N >= 2 && alive <= 1)) FinishByElimination();
     }
 
@@ -360,7 +493,8 @@ public sealed class TrapdoorTwirl : SimBase
         var pl = new TrapPlayer[N];
         for (int i = 0; i < N; i++)
         {
-            int s = _st[i] == St.Fall ? 2 : Gone[i] || _st[i] == St.Out ? 3 : _vel[i].LengthSquared() > 0.25f ? 1 : 0;
+            int s = _st[i] == St.Fall ? 2 : Gone[i] || _st[i] == St.Out ? 3 : _st[i] == St.Air ? 5
+                : OnTiltedFlap(i) ? 4 : _vel[i].LengthSquared() > 0.25f ? 1 : 0;
             pl[i] = new TrapPlayer(P[i].PlayerId, R2(_pos[i].X), R2(_y[i]), R2(_pos[i].Y), R2(_yaw[i]), s);
         }
         var (k, w) = CurrentCoverage();
@@ -368,7 +502,7 @@ public sealed class TrapdoorTwirl : SimBase
         string ph = _phase switch { Phase.Sweep => "sweep", Phase.Count => "count", Phase.Drop => "drop", _ => "rest" };
         var (av, aa) = SpinState();
         return new TrapdoorFrame(TickNo, PillarRadius, R2(_ro), _wave + 1, WaveCap, ph, cd, R3(_angle),
-            R3(av), R3(aa), k, R3(w), pl, RecentEvents());
+            R3(av), R3(aa), k, R3(w), R2(DoorsOpen), R3(FlapAngle), pl, RecentEvents());
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)
@@ -391,7 +525,12 @@ public sealed class TrapdoorTwirl : SimBase
         float myA = MathF.Atan2(p.Y, p.X), myR = p.Length();
         float mid = (PillarRadius + _ro) / 2;
 
-        if (_phase != Phase.Count) return Stick(Wander(i, level, rng));
+        if (_phase != Phase.Count)
+        {
+            Vector2 wdir = Wander(i, level, rng);
+            if (FlapAngle > 0) wdir = AvoidHoles(i, wdir, skill, level, rng);
+            return Stick(wdir);
+        }
 
         if (_botWave[i] != _wave)
         {
@@ -474,6 +613,40 @@ public sealed class TrapdoorTwirl : SimBase
             dir = dir * 0.3f + tan * wob * amp + rad * Gauss(rng) * 0.1f * restless;
         }
         return Stick(dir);
+    }
+
+    /// <summary>
+    /// While the doors are open, don't walk into a hole: look ahead (further with skill) and turn away from the open
+    /// quarter. Easy bots sometimes don't look (a blunder for that whole drop), Normal ones rarely.
+    /// </summary>
+    private Vector2 AvoidHoles(int i, Vector2 want, float skill, BotSkill level, Random rng)
+    {
+        if (_botHoleWave[i] != _wave)
+        {
+            _botHoleWave[i] = _wave;
+            _botBlunder[i] = rng.NextDouble() < level switch { BotSkill.Easy => 0.15, BotSkill.Normal => 0.03, _ => 0 };
+        }
+        if (_botBlunder[i]) return want;
+        Vector2 p = _pos[i];
+        // already on a tilting flap: scramble uphill toward its hinge (better bots react at once)
+        if (OverFlap(p, out _, out _, out _, out Vector2 gapDir) && rng.NextDouble() < 0.3 + 0.7 * skill)
+            return -gapDir;
+        float look = 0.25f + 0.45f * skill;
+        Vector2 future = p + ClampLen(want, 1f) * MoveSpeed * look + _vel[i] * 0.15f;
+        float r = MathF.Max(future.Length(), 1f);
+        float a = MathF.Atan2(future.Y, future.X), m = 0.12f + PlayerRadius / r;
+        var (k, w) = CurrentCoverage();
+        for (int s = 0; s < k; s++)
+        {
+            float d = WrapAngle(a - _angle - s * MathF.Tau / k);
+            if (MathF.Abs(d) > w / 2 + m) continue;
+            // heading into this hole: back off along the ring, away from its middle
+            float myR = MathF.Max(p.Length(), 1e-3f);
+            Vector2 rad = p / myR, tan = new(-rad.Y, rad.X);
+            float away = MathF.Sign(WrapAngle(MathF.Atan2(p.Y, p.X) - _angle - s * MathF.Tau / k) + 1e-4f);
+            return tan * away * 0.6f;
+        }
+        return want;
     }
 
     /// <summary>How fidgety a bot is (deterministic per bot): Easy bots more, Experts calmer.</summary>

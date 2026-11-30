@@ -468,7 +468,7 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
 ### trapdoor — `TrapdoorFrame`
 ```
 { t, ri (pillar radius = inner floor edge), ro (outer floor edge), w (go, 1-based), wn (goes per round = 6),
-  ph, cd, a, av, aa, k, sw, pl: [ { id, x, y, z, r, s } ], ev }
+  ph, cd, a, av, aa, k, sw, do, fa, pl: [ { id, x, y, z, r, s } ], ev }
 ```
 - Ring floor in the XZ plane around the pillar at the origin; angles are `atan2(z, x)`.
 - **Six goes per round.** Open trapdoors (danger): goes 1–2 one quarter (`k` 1, `sw` π/2); goes 3–4 two opposite
@@ -477,7 +477,8 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
   after go 6's drop, or as soon as one player is left. Survivors tie for first. Everyone who dropped in the same go
   ties. Practice keeps cycling go 1 → 6 with respawns (`w` keeps counting up).
 - `ph`: `sweep` (wheel spinning fast at constant speed, no countdown yet; lasts a random 2–5 s), `count`
-  (countdown running, `cd` = seconds left 5..0), `drop` (stopped, trapdoors open, 1.5 s), `rest` (1.5 s).
+  (countdown running, `cd` = seconds left 5..0), `drop` (stopped, flaps open, 1.5 s), `rest` (1.5 s: flaps close in
+  the first 0.7 s).
 - **Roulette spin.** `av` is the angular velocity this frame (rad/s, + counter-clockwise, 0 once stopped) and `aa`
   the angular acceleration. Each go starts faster (|av| = 5.0, 5.8, … 9.0 rad/s for goes 1–6). During `count`
   the wheel may coast at full speed for a moment (later goes coast longer), then brakes at a constant rate
@@ -486,9 +487,22 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
 - Fairness: the brake always lasts at least 1 s + 0.15 s + (worst walk from any spot under the stop to a safe spot
   around the pillar) / 4.5 m/s × 1.15. So anyone who reacts within 1 s of the slow-down becoming visible can make it,
   even in the three-quarter goes. The worst walk is computed for the arena size.
-- Players: `x`, `z` position, `y` height (negative while falling), `r` facing yaw `atan2(vz, vx)`, `s` 0 standing,
-  1 walking, 2 falling, 3 out (hide).
-- Events: `count` (countdown started), `brake` (slow-down starts), `freeze` (stopped, doors open), `fell`, `spawn`.
+- **Hinged flaps.** Each open quarter is two flaps that open **downward**: an inner flap hinged at `ri` and an outer
+  flap hinged at `ro`, meeting at mid-radius rm = (`ri` + `ro`)/2 (the gap opens in the middle). A three-quarter go
+  has three quarter-sized doors, i.e. six flaps. `fa` = flap open angle (rad, 0 shut … π/2 hanging down), the same
+  for every flap; `do` = `fa`/(π/2). Timeline: at the freeze the flaps swing open over 0.25 s and stay open through
+  `drop` (1.5 s); at the start of `rest` they close over 0.7 s, and they are shut exactly when `fa` reaches 0 (0.7 s
+  into `rest`). The open quarters are live while `fa` > 0. Someone on a flap stands on a slope: they slide toward the
+  gap once it beats friction (μ 0.35, about 19°), their stick only works at 35 %, and they drop once past the flap's
+  free edge (horizontal reach from the hinge = flap length·cos `fa`) or when `fa` passes 70°. Walking or being pushed
+  onto open doors drops you too. While closing, the flap lifts and carries you toward the gap; if it rises faster
+  than 2.5 m/s under you, you are flung into a ballistic hop (g 9.8, no steering). You land on the floor, back on a
+  flap, or drop through a gap. **Everyone who drops in the same go ties**, whenever in that go they drop.
+- Players: `x`, `z` position, `y` height (negative while falling or standing on a tilted flap, positive in a hop),
+  `r` facing yaw `atan2(vz, vx)`, `s` 0 standing, 1 walking, 2 falling, 3 out (hide), 4 on a tilted flap (sliding),
+  5 airborne (flung).
+- Events: `count` (countdown started), `brake` (slow-down starts), `freeze` (stopped, flaps start opening), `fell`,
+  `flung` (thrown up by a closing flap), `land`, `spawn`.
 - Haptics: `tap` at countdown start; `tick` in each of the last 3 s for players standing where the sector will stop
   (or under it now, before the slow-down has started); `out` on the drop.
 

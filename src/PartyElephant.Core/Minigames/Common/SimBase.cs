@@ -176,6 +176,16 @@ public abstract class SimBase : IMinigame
         MarkOutCore(i, cause);
     }
 
+    /// <summary>Record an elimination that ties with every other one in the same <paramref name="group"/>, whatever the
+    /// tick (e.g. everyone who drops through the trapdoors in the same go).</summary>
+    protected void MarkOutGroup(int i, long group)
+    {
+        if (Practice || OutSeq[i] != 0) return;
+        var key = (int.MinValue, group);
+        if (!_batches.TryGetValue(key, out int seq)) { seq = ++_outCounter; _batches[key] = seq; }
+        OutSeq[i] = seq;
+    }
+
     private void MarkOutCore(int i, long cause)
     {
         var key = (TickNo, cause);
