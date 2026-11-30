@@ -79,7 +79,9 @@ public partial class SplitScreenGrid : Control
                 Msaa3D = Viewport.Msaa.Disabled,
                 ScreenSpaceAA = Viewport.ScreenSpaceAAEnum.Fxaa,
             };
-            var c = new SubViewportContainer { Stretch = true, MouseFilter = MouseFilterEnum.Ignore };
+            // not stretched: the viewport renders at the screen's real pixel size and the container is scaled down to the
+            // cell (with a 1920×1080 canvas on a bigger screen a stretched cell was rendered small and blown up: blurry)
+            var c = new SubViewportContainer { Stretch = false, MouseFilter = MouseFilterEnum.Ignore };
             c.AddChild(vp);
             var overlay = new Control { MouseFilter = MouseFilterEnum.Ignore };
             AddChild(c);
@@ -94,6 +96,7 @@ public partial class SplitScreenGrid : Control
             _containers[i].Visible = on;
             _overlays[i].Visible = on;
             _viewports[i].RenderTargetUpdateMode = on ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
+            _viewports[i].Msaa3D = n <= 9 ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Disabled;   // few, big cells: smooth edges
         }
         Layout();
     }
@@ -131,15 +134,32 @@ public partial class SplitScreenGrid : Control
         if (what == NotificationResized) Layout();
     }
 
+    /// <summary>Screen pixels per canvas unit (the window may be bigger than the 1920×1080 design canvas).</summary>
+    private float PixelScale()
+    {
+        var vis = GetViewportRect().Size;
+        return vis.X > 1 ? Mathf.Clamp(GetWindow().Size.X / vis.X, 1f, 2f) : 1f;
+    }
+
+    private float _pixelScale = 1;
+
+    public override void _Process(double delta)
+    {
+        if (Count > 0 && !Mathf.IsEqualApprox(PixelScale(), _pixelScale)) Layout();
+    }
+
     private void Layout()
     {
         if (Count == 0) return;
+        _pixelScale = PixelScale();
         for (int i = 0; i < Count; i++)
         {
             var r = CellRect(i);
+            var px = new Vector2I(Mathf.Max(2, Mathf.RoundToInt(r.Size.X * _pixelScale)), Mathf.Max(2, Mathf.RoundToInt(r.Size.Y * _pixelScale)));
+            _viewports[i].Size = px;
             _containers[i].Position = r.Position;
-            _containers[i].Size = r.Size;
-            _containers[i].StretchShrink = 1;
+            _containers[i].Size = px;
+            _containers[i].Scale = Vector2.One / _pixelScale;
             _overlays[i].Position = r.Position;
             _overlays[i].Size = r.Size;
         }
