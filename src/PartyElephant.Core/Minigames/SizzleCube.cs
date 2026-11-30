@@ -34,6 +34,16 @@ public sealed record SizzleFrame(int T, float Tm, float Cap, SizzlePan[] Pn, Fra
 public readonly record struct SizzlePan(int Id, int Sl, int S, int F, int[] Q, int[] P, int[] Pa, int[] C,
     int Nd, float Oi, int Fp, float Ft);
 
+/// <summary>Phone view of ONE player's own pan (PROTOCOL "Phone views", sent as <c>sz</c> to that phone only). Same
+/// fields and units as <see cref="SizzlePan"/>, except <paramref name="Oi"/> in percent (integer).</summary>
+/// <param name="Ev">This player's recent events (each stays 20 ticks, like the TV frame's), null when none.</param>
+/// <param name="Geo">The constant geometry (<see cref="SizzleFrame.Geo"/>), only in a "full" view.</param>
+public sealed record SizzleView(int S, int F, int[] Q, int[] P, int[] Pa, int[] C, int Nd, int Oi,
+    SizzleViewEvent[]? Ev, float[]? Geo);
+
+/// <summary>A frame event of one player: tick, kind, optional strength.</summary>
+public readonly record struct SizzleViewEvent(int T, string K, float? V);
+
 
 public sealed class SizzleCube : SimBase
 {
@@ -300,23 +310,42 @@ public sealed class SizzleCube : SimBase
     public override object Snapshot()
     {
         var pans = new SizzlePan[N];
-        for (int i = 0; i < N; i++)
-        {
-            var p = _pans[i];
-            var ph = p.Ph;
-            int s = Gone[i] ? 5 : StateOf(p) switch { "cooking" => 0, "flipNow" => 1, "air" => 2, "lost" => 3, _ => 4 };
-            var c = new int[6];
-            for (int f = 0; f < 6; f++) c[f] = (int)MathF.Min(200, MathF.Round(p.Cook[f] / p.Need[f] * 100));
-            var a = ph.Tilt + ph.Snap;
-            pans[i] = new SizzlePan(P[i].PlayerId, P[i].Slot, s, p.Down,
-                [M(ph.Q.X), M(ph.Q.Y), M(ph.Q.Z), M(ph.Q.W)], [M(ph.X.X), M(ph.X.Y), M(ph.X.Z)],
-                [M(a.X), M(a.Y), M(ph.PanPos.X), M(ph.PanPos.Y), M(ph.PanPos.Z)], c, FacesDone(p),
-                R2(p.Oil), FinishPlace(i), p.DoneTick >= 0 && !Practice ? R2(p.DoneTick * Dt) : 0);
-        }
+        for (int i = 0; i < N; i++) pans[i] = PanSnapshot(i);
         return new SizzleFrame(TickNo, R2(TickNo * Dt), Practice ? 0 : CapSeconds, pans, RecentEvents(), Geometry);
     }
 
+    private SizzlePan PanSnapshot(int i)
+    {
+        var p = _pans[i];
+        var ph = p.Ph;
+        int s = Gone[i] ? 5 : StateOf(p) switch { "cooking" => 0, "flipNow" => 1, "air" => 2, "lost" => 3, _ => 4 };
+        var c = new int[6];
+        for (int f = 0; f < 6; f++) c[f] = (int)MathF.Min(200, MathF.Round(p.Cook[f] / p.Need[f] * 100));
+        var a = ph.Tilt + ph.Snap;
+        return new SizzlePan(P[i].PlayerId, P[i].Slot, s, p.Down,
+            [M(ph.Q.X), M(ph.Q.Y), M(ph.Q.Z), M(ph.Q.W)], [M(ph.X.X), M(ph.X.Y), M(ph.X.Z)],
+            [M(a.X), M(a.Y), M(ph.PanPos.X), M(ph.PanPos.Y), M(ph.PanPos.Z)], c, FacesDone(p),
+            R2(p.Oil), FinishPlace(i), p.DoneTick >= 0 && !Practice ? R2(p.DoneTick * Dt) : 0);
+    }
+
     private static int M(float v) => (int)MathF.Round(v * 1000f);
+
+    /// <summary>The player's own pan for their phone's 3D view: the pan of <see cref="Snapshot"/> plus that player's
+    /// recent events (null for an unknown player).</summary>
+    public override object? PhoneView(int playerId, bool full)
+    {
+        if (!Index.TryGetValue(playerId, out int i)) return null;
+        var pan = PanSnapshot(i);
+        SizzleViewEvent[]? ev = null;
+        var all = RecentEvents();
+        if (all.Length > 0)
+        {
+            var mine = all.Where(e => e.P == playerId).Select(e => new SizzleViewEvent(e.T, e.K, e.V)).ToArray();
+            if (mine.Length > 0) ev = mine;
+        }
+        return new SizzleView(pan.S, pan.F, pan.Q, pan.P, pan.Pa, pan.C, pan.Nd, (int)MathF.Round(pan.Oi * 100), ev,
+            full ? Geometry : null);
+    }
 
     public override PhoneFeedback PhoneFeedback(int playerId)
     {

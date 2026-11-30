@@ -352,4 +352,14 @@ public sealed partial class Session
         if (_game is null || !State.Participants.Contains(playerId)) return null;
         try { return _game.PhoneFeedback(playerId); } catch { return null; }
     }
+
+    /// <summary>The running minigame's live view for one participant's phone (IMinigame.PhoneView), with the minigame
+    /// id, practice flag and tick; null when there is none.</summary>
+    public (string MinigameId, bool Practice, long Tick, object View)? PhoneView(int playerId, bool full)
+    {
+        if (_game is null || !IsMinigamePhase(State.Phase) || !State.Participants.Contains(playerId)) return null;
+        object? v;
+        try { v = _game.PhoneView(playerId, full); } catch { v = null; }
+        return v is null ? null : (State.Order[State.RoundIndex], _gameIsPractice, _gameTicks, v);
+    }
 }

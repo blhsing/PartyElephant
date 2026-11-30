@@ -56,6 +56,7 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 | `reject` | `reason` (`nameTaken`\|`avatarTaken`\|`kicked`\|`full`\|`locked`\|`invalid`\|`nameTooLong`), `detail?` (`name`\|`avatar`\|`claim`\|`playerKey`). `kicked`/`full` are followed by the connection closing. A `hello` whose name/avatar is taken still gets `welcome` (unregistered) followed by the `reject`s |
 | `state` | `phase`, `you`, `registered`, `canEdit`, `playing` (you take part in the current minigame), `players` (PlayerView[]), `minigame?` (MinigameInfo + `rulesKey` = `mg.<id>.rules`), `paused`, `pauseReason?`, `pauseReasons` ([{`reason`, `playerId?`}]), `resumeIn?` (whole seconds), `round`, `rounds`, `lastRound`, `phaseEndsIn?` (whole seconds: countdown, round results), `lastResults?` (during `roundResults`), `taken`, `room`, `demo` (every player is a bot: the game plays itself). Sent only when changed (≤ 10/s) |
 | `fb` | `state?`, `progress?`, `lives?`, `hint?` — the current minigame cue (an `fb` with none of them = clear); `haptic?`, `strength?` (0..1). Cue fields ≤ 20/s, on change. **Haptics are one-shot events**: never coalesced away, at most one per `fb`, at most one per 66 ms per phone (later ones queue), not sent to players with vibration off |
+| `sz` | Sizzle Cube live view of **your own pan only** (see "Phone views" under Minigame frames): `k` (tick), `s`, `f`, `q`, `p`, `pa`, `c`, `nd`, `oi` (%), `ev?`, `geo?`. ~30/s on the direct channel (unreliable `in` channel: drop stale `k`), ~20/s on the relay; the first one per connection and minigame carries `geo` and is sent reliably |
 | `we` | `view`: WhiteElephantView (whole, on change) |
 | `photo` | `giftId`, `size`, `seq`, `last`, `data` (base64 chunk ≤ 48 KB), `missing?` (true: no such photo) |
 | `photoReq` | `giftId?` (null = the gift being unwrapped), `forPlayerId`, `retake` — any phone may take this photo now |
@@ -388,6 +389,24 @@ owns the texts): `mg.common.watch`, `mg.common.respawning`, `mg.sizzle.hintWait`
 `mg.trapdoor.hintCount`, `mg.bumper.hint`. States: sizzle `cooking|flipNow|air|lost|done|out`; glide
 `flying|hit|respawn|out|won`; trapdoor `move|countdown|respawn|out|won` (trapdoor `progress` = shove readiness 0..1 for the cooldown ring; `bump` haptic when shoved); bumper `rolling|dashReady|charging|respawn|out|won` (bumper `progress` = charge 0..1 while `charging`, otherwise dash readiness 0..1 for the cooldown ring);
 any game `spectate` for an unknown player id. `level` (sizzle only): cook of the face currently on the pan, 0 raw … 1 done … 2 burnt (capped), `null` while the cube is in the air, lost, all done or the player is out; the server forwards it rounded to 0.05. `detail` (sizzle only): cook 0..2 of the six faces as the phone draws the cube, in the order [down (on the pan), up, front (toward the player / pan handle), right, back, left], taken from the cube's current orientation (also while it is in the air, so the phone can animate the tumble from the `flip` cue); `null` when the cube is lost, all done or the player is out. The server rounds to 0.1 and resends only on change.
+
+**Phone views** (`IMinigame.PhoneView(playerId, full)`, Sizzle Cube only for now): a live picture of the player's
+own part of the scene, sent only to that player's phone so it can draw it in 3D (the phone shows its own pan, cube
+and avatar like its TV cell). Message `sz` = `{ t:"sz", k, …view }`, `k` = the minigame tick (60/s; it restarts at 0
+for the real round after practice: a phone resets its buffer when `k` goes back). Rate: every 33 ms on the WebRTC
+data channel (sent unreliably on the `in` channel, so a late or out-of-order packet is simply superseded: drop any
+`k` ≤ the newest one seen), every 50 ms on the Azure relay and the dev socket (reliable). The first message per
+connection and minigame is "full": it adds the constant data (`geo`) and is sent reliably; a reconnecting phone (a
+new connection, e.g. relay → direct) gets a full one again. An unchanged view (cube resting with its face cooked to
+the 200 % cap, game paused) is resent only every 0.5 s: a phone that sees a jump in `k` should hold the previous
+state until just before the new sample instead of interpolating across the gap. Typical size 110–150 bytes
+(≈ 4 KB/s per phone at 30/s; 36 phones ≈ 150 KB/s on the game Wi-Fi). The `fb` cue stream (state, hint, sound
+level, haptics) is unchanged and still drives sound, haptics and hints.
+
+`sz` fields (a `SizzleView`, same units as the TV frame's pan below): `s`, `f`, `q`, `p`, `pa`, `c`, `nd` as in
+`SizzlePan`; `oi` = oil agitation in **percent** (integer 0..100); `ev?` = this player's recent events
+`[{t, k, v?}]` (tick, kind, strength; each stays in every message for 20 ticks like the TV frame's, so dedupe by
+`t` + `k`); `geo?` = the `geo` array of `SizzleFrame` (full messages only).
 
 ### sizzle — `SizzleFrame`
 ```

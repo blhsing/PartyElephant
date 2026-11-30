@@ -108,6 +108,13 @@ public interface IMinigame
 
     PhoneFeedback PhoneFeedback(int playerId);
 
+    /// <summary>
+    /// Optional live picture of one player's own part of the scene for that player's phone (PROTOCOL "Phone views"),
+    /// sent at 20–30 Hz to that phone only. Null = this game has none. <paramref name="full"/>: the first message to a
+    /// phone (after it connected or the game started) also carries the constant data (e.g. geometry).
+    /// </summary>
+    object? PhoneView(int playerId, bool full) => null;
+
     /// <summary>Input a reasonable bot would send this tick (used by --bots and tests). Must be deterministic per rng.</summary>
     PlayerInput BotInput(int playerId, Random rng);
 

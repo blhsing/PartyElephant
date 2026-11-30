@@ -437,6 +437,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
             BroadcastDisplays(new { t = "frame", game = f.MinigameId, tick = f.Tick, practice = f.Practice, data = f.Data });
         }
         FlushFeedback(now, force);
+        FlushViews(now, force);
     }
 
     private void Autosave()

@@ -107,6 +107,8 @@ public abstract class SimBase : IMinigame
 
     public abstract object Snapshot();
     public abstract PhoneFeedback PhoneFeedback(int playerId);
+    /// <summary>See <see cref="IMinigame.PhoneView"/>; null = no phone view.</summary>
+    public virtual object? PhoneView(int playerId, bool full) => null;
     /// <summary>Normal-skill bot (same as <c>BotInput(id, rng, BotSkill.Normal)</c>).</summary>
     public PlayerInput BotInput(int playerId, Random rng) => BotInput(playerId, rng, BotSkill.Normal);
     public abstract PlayerInput BotInput(int playerId, Random rng, BotSkill skill);

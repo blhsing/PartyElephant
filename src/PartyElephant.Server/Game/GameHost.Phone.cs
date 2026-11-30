@@ -41,6 +41,23 @@ public sealed partial class GameHost
         public readonly Queue<(string Name, float Strength)> Haptics = new();
     }
 
+    /// <summary>Live phone view of a minigame (Sizzle: the player's own pan, PROTOCOL "Phone views").</summary>
+    private sealed class ViewTracker
+    {
+        public string? LastBody;
+        public long LastSentMs = -1000;
+        public long LastTick = -1;
+        /// <summary>conn | minigame | practice that last got the "full" message (constant data, sent reliably).</summary>
+        public string? FullFor;
+    }
+
+    /// <summary>Phone view rate: direct data channel ~30/s (unreliable, latest wins), relay / dev socket ~20/s.</summary>
+    public const int ViewDirectMs = 33, ViewRelayMs = 50;
+    /// <summary>An unchanged view (cube at rest, game paused) is resent only this often.</summary>
+    public const int ViewKeepMs = 500;
+
+    private readonly Dictionary<int, ViewTracker> _views = new();
+
     /// <summary>At most one haptic per this many ms per phone (~15/s).</summary>
     public const int HapticIntervalMs = 66;
     private const int MaxQueuedHaptics = 8;
@@ -276,6 +293,7 @@ public sealed partial class GameHost
         // a (re)connected phone has no minigame feedback yet: make the next feedback pass resend the current one
         // (cooldown rings, progress, state) instead of waiting for it to change
         if (_fb.TryGetValue(pid, out var fbTr)) fbTr.LastJson = null;
+        _views.Remove(pid);   // and the live view starts over with a full (geometry) message
         SendPhone(c.ConnId, new
         {
             t = "welcome",
@@ -432,6 +450,48 @@ public sealed partial class GameHost
             tr.LastJson = tr.CurrentJson;
             tr.LastSentMs = now;
             if (h is not null) tr.LastHapticMs = now;
+        }
+    }
+
+    /// <summary>
+    /// Per-player live views (`sz` for Sizzle Cube): each participant's phone gets only its own part of the scene,
+    /// ~30/s on the direct data channel (unreliable: a late packet is simply superseded) and ~20/s on the relay or
+    /// the dev socket. The first message for a connection and minigame is "full" (adds the constant data) and goes
+    /// reliably. An unchanged view is resent only every <see cref="ViewKeepMs"/>.
+    /// </summary>
+    private void FlushViews(long now, bool force)
+    {
+        if (Session.CurrentMinigame is null) { _views.Clear(); return; }
+        foreach (var id in Session.State.Participants)
+        {
+            if (!_connByPlayer.TryGetValue(id, out var connId) || !_conns.TryGetValue(connId, out var c)) continue;
+            if (!_views.TryGetValue(id, out var tr)) _views[id] = tr = new ViewTracker();
+            bool direct = c.Info.Kind == "webrtc";
+            if (!force && now - tr.LastSentMs < (direct ? ViewDirectMs : ViewRelayMs)) continue;
+            var probe = Session.PhoneView(id, false);
+            if (probe is not { } v) continue;
+            string key = connId + "|" + v.MinigameId + "|" + v.Practice;
+            bool full = tr.FullFor != key || v.Tick < tr.LastTick;   // new connection, new game, or the sim restarted
+            if (full && Session.PhoneView(id, true) is { } fv) v = fv;
+            string body;
+            try { body = JsonSerializer.Serialize(v.View, v.View.GetType(), CoreJson.Options); }
+            catch (Exception ex) { _log.LogWarning(ex, "phone view serialize failed"); continue; }
+            if (!full && body == tr.LastBody && now - tr.LastSentMs < ViewKeepMs) continue;
+            if (body.Length < 2 || body[0] != '{') continue;
+            string t = v.MinigameId == "sizzle" ? "sz" : "view";
+            var msg = JsonDocument.Parse($"{{\"t\":\"{t}\",\"k\":{v.Tick}{(body.Length > 2 ? "," : "")}{body[1..]}").RootElement.Clone();
+            var transport = TransportFor(connId);
+            if (transport is null) continue;
+            try
+            {
+                if (full) transport.Send(connId, msg);
+                else transport.SendUnreliable(connId, msg);
+            }
+            catch (Exception ex) { _log.LogWarning(ex, "view to {Conn} failed", connId); continue; }
+            tr.LastBody = body;
+            tr.LastSentMs = now;
+            tr.LastTick = v.Tick;
+            if (full) tr.FullFor = key;
         }
     }
 
