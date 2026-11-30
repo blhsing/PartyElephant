@@ -16,6 +16,8 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; }
+/* Android sign-in popup: a 2px root scroll range, kept at 1px by app.js pinRootScroll (stops the popup's pull-to-refresh) */
+html.pin-root { height: calc(100% + 2px); }
 body {
   font: 500 17px/1.4 var(--font); color: var(--ink); background-color: var(--cream);
   background-image: radial-gradient(circle, rgba(242, 54, 75, .08) 2.2px, transparent 2.8px), radial-gradient(circle, rgba(255, 201, 60, .16) 2.2px, transparent 2.8px);

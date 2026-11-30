@@ -235,6 +235,31 @@ addEventListener('blur', () => {
 });
 addEventListener('focus', () => { clearTimeout(blurTimer); S.busyUntil = 0; reportVisibility(); });
 
+// ---------------------------------------------------------------- root scroll pin (Android sign-in popup)
+// Android's Wi-Fi sign-in popup (CaptivePortalLogin) puts its WebView inside a native SwipeRefreshLayout, which takes
+// over ANY downward finger drag whenever the WebView says its page is scrolled to the top (canScrollVertically(-1)).
+// This page never scrolls its root (lists scroll inside `.scroll`), so the WebView always looks "at the top": the
+// popup ate every drag-down (an avatar list scrolled down could not be scrolled back up) and cancelled every touch
+// that drifted downward (pointercancel: the stick snapped back to the centre while still held). Fix: the root is 2px
+// taller than the viewport (css `html.pin-root`), stays `overflow: hidden` (the user cannot scroll it) and is kept
+// scrolled to 1px, so the WebView always reports "can scroll up" and the refresh layout never intercepts. Harmless
+// in a normal browser; iOS is left alone.
+function pinRootScroll() {
+  if (env.isIOS) return;
+  document.documentElement.classList.add('pin-root');
+  const typing = () => { const a = document.activeElement; return !!a && a.matches('input,textarea'); };
+  const pin = () => {
+    // never 0 (the popup would take drags again); otherwise exactly 1, except while the keyboard may have shifted the page
+    if (scrollY < 0.5 || (!typing() && Math.abs(scrollY - 1) > 0.5)) scrollTo(0, 1);
+  };
+  pin();
+  addEventListener('scroll', pin, { passive: true });
+  addEventListener('resize', pin);
+  if (globalThis.visualViewport) visualViewport.addEventListener('resize', pin);
+  document.addEventListener('focusout', () => setTimeout(pin, 50));
+  addEventListener('pageshow', pin);
+}
+
 // ---------------------------------------------------------------- boot
 async function boot() {
   header = makeHeader($('hdr'));
@@ -253,6 +278,7 @@ async function boot() {
   document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input,textarea,.sel')) e.preventDefault(); });
   addEventListener('pointerdown', unlockAudio, { once: true });
   $('boot').remove();
+  pinRootScroll();
 }
 boot().catch((e) => { console.error(e); const b = $('boot'); if (b) b.textContent = getLang() === 'zh-TW' ? '無法啟動，請重新整理。' : 'Could not start. Please reload.'; });
 void rankList;
