@@ -33,6 +33,7 @@ public partial class TrapdoorView : MgView
     private readonly Dictionary<int, int> _idx = new();
     private TrapdoorFrame? _prev, _cur, _idxFor;
     private Camera3D _cam = null!;
+    protected override Camera3D? SharedCamera => _cam;
     private ShaderMaterial _floorMat = null!;
     private Node3D _tree = null!, _star = null!, _flapRoot = null!;
     private readonly List<(Node3D hinge, float sign)> _flaps = new();

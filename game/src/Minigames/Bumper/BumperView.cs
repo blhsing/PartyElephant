@@ -58,6 +58,7 @@ public partial class BumperView : MgView
     private readonly List<Ball> _order = new();
     private BumperFrame? _prev, _cur;
     private Camera3D _cam = null!;
+    protected override Camera3D? SharedCamera => _cam;
     private ShaderMaterial _iceMat = null!, _waterMat = null!;
     private MeshInstance3D _wall = null!;
     private MgPop _pop = null!;

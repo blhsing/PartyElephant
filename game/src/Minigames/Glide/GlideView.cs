@@ -52,6 +52,7 @@ public partial class GlideView : MgView
     private readonly Dictionary<int, int> _idx = new(), _swIdx = new();
     private GlideFrame? _prev, _cur, _idxFor;
     private Camera3D _cam = null!;
+    protected override Camera3D? SharedCamera => _cam;
     private MeshInstance3D _sky = null!, _tunnel = null!, _clouds = null!;
     private ShaderMaterial _tunnelMat = null!, _cloudMat = null!, _speedMat = null!;
     private MultiMeshInstance3D _rings = null!, _bulbs = null!, _balls = null!, _depth = null!, _isles = null!;

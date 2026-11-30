@@ -31,8 +31,26 @@ public partial class PracticeScreen : PeScreen
     private double _shownFor;
     private bool _folded;
 
+    public override void OnExit() => MinigameHost.PracticeRect = null;
+
+    /// <summary>The free space between the panels (below the title card, above the hint bar), with the screen's
+    /// aspect: the minigame view fits itself there, so the panels never hide any of it.</summary>
+    private void PublishPracticeRect()
+    {
+        var screen = GetViewportRect().Size;
+        if (screen.X < 1 || screen.Y < 1) return;
+        float l = _rules.GetGlobalRect().End.X + 18, r = _readyPanel.GetGlobalRect().Position.X - 18;
+        float t = _header.GetGlobalRect().Position.Y + 170, b = _bar.GetGlobalRect().Position.Y - 12;
+        if (r - l < 100 || b - t < 60) { MinigameHost.PracticeRect = null; return; }
+        float aspect = screen.X / screen.Y;
+        float w = Mathf.Min(r - l, (b - t) * aspect), h = w / aspect;
+        var rect = new Rect2(Mathf.Round(l + (r - l - w) / 2), Mathf.Round(t + (b - t - h) / 2), Mathf.Round(w), Mathf.Round(h));
+        if (MinigameHost.PracticeRect != rect) MinigameHost.PracticeRect = rect;
+    }
+
     public override void _Process(double delta)
     {
+        PublishPracticeRect();
         if (_folded || _mg.Length == 0) return;
         _shownFor += delta;
         if (_shownFor < FoldRulesAfter) return;

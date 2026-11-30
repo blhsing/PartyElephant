@@ -18,6 +18,10 @@ public partial class MinigameHost : Node3D
     /// <summary>Keep the finished round's view (frozen on its last frame) behind the round-results screen.</summary>
     public static bool KeepDuringResults { get; set; } = true;
 
+    /// <summary>Set by the practice screen: the free space between its panels (same aspect as the screen), where the
+    /// minigame views fit themselves while practising. Null: full screen.</summary>
+    public static Rect2? PracticeRect { get; set; }
+
     /// <summary>Full-screen Control above the 3D world, below every router layer (CanvasLayer 1). Cleared per run.</summary>
     public Control Hud { get; private set; } = null!;
 

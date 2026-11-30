@@ -92,9 +92,74 @@ public abstract partial class MgView : MinigameViewBase
     /// <summary>Per display frame: interpolate and draw.</summary>
     protected abstract void Draw(double dt);
 
+    // ---- practice window: while the practice screen's panels are up, the whole view (3D + its 2D HUD) is fitted into
+    // the free space between them (MinigameHost.PracticeRect, same aspect as the screen), so nothing is hidden.
+    // Split-screen views live in Hud2D (their grid shrinks with it); shared-screen views name the camera that films
+    // the arena (SharedCamera), which is mirrored into a SubViewport placed at that rect, over an opaque backdrop.
+
+    /// <summary>Shared-screen views: the camera filming the arena (mirrored into the practice window). Null: split screen.</summary>
+    protected virtual Camera3D? SharedCamera => null;
+
+    private Rect2? _viewRect;
+    private SubViewportContainer? _pvBox;
+    private Camera3D? _pvCam;
+    private ColorRect? _pvBack;
+
+    private void UpdateViewRect()
+    {
+        Rect2? want = Practice ? MinigameHost.PracticeRect : null;
+        if (want != _viewRect)
+        {
+            _viewRect = want;
+            LayoutViewRect();
+        }
+        if (_pvCam is not null && SharedCamera is { } c && IsInstanceValid(c))
+        {
+            _pvCam.GlobalTransform = c.GlobalTransform;
+            _pvCam.Fov = c.Fov; _pvCam.Near = c.Near; _pvCam.Far = c.Far;
+            _pvCam.Environment = c.Environment; _pvCam.Attributes = c.Attributes;
+        }
+    }
+
+    private void LayoutViewRect()
+    {
+        var hud = (Control)Hud2D.GetParent();
+        if (_viewRect is not { } r)
+        {
+            Hud2D.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            _pvBox?.QueueFree(); _pvBox = null; _pvCam = null;
+            _pvBack?.QueueFree(); _pvBack = null;
+            if (SharedCamera is { } c0 && IsInstanceValid(c0)) c0.CullMask = 0xFFFFF;
+            return;
+        }
+        Hud2D.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
+        Hud2D.Position = r.Position;
+        Hud2D.Size = r.Size;
+        if (SharedCamera is not { } c) return;
+        if (_pvBox is null)
+        {
+            _pvBack = new ColorRect { Name = "PracticeBack", Color = new Color("2A1F3D"), MouseFilter = Control.MouseFilterEnum.Ignore };
+            _pvBack.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            hud.AddChild(_pvBack);
+            hud.MoveChild(_pvBack, 0);
+            _pvBox = new SubViewportContainer { Name = "PracticeWindow", Stretch = true, MouseFilter = Control.MouseFilterEnum.Ignore };
+            var vp = new SubViewport { Msaa3D = GetViewport().Msaa3D, ScreenSpaceAA = GetViewport().ScreenSpaceAA };   // shares the main 3D world
+            _pvCam = new Camera3D { Name = "PracticeCam", Current = true };
+            vp.AddChild(_pvCam);
+            _pvBox.AddChild(vp);
+            hud.AddChild(_pvBox);
+            hud.MoveChild(_pvBox, 1);
+            c.CullMask = 0;   // the full-screen render is hidden behind the backdrop anyway
+        }
+        _pvBox.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
+        _pvBox.Position = r.Position;
+        _pvBox.Size = r.Size;
+    }
+
     public override void _Process(double delta)
     {
         if (Hud2D is null) return;
+        UpdateViewRect();
         Age += delta;
         if (Ended) EndAge += delta;
         _shake = Mathf.Max(0, _shake - (float)delta * 5f);

@@ -148,7 +148,9 @@ public partial class SizzleView : MgView
             s.CubePos = new Vector3(0, PanY + Cube / 2, 0);
             s.Cube.Position = s.CubePos;
 
-            // the avatar stands full-bodied and animated at the side of the pan, in every cell (the corner keeps just the name)
+            // the avatar stands full-bodied and animated at the side of the pan, in every cell (the corner keeps just the name);
+            // not in practice, where the view is shrunk between the practice panels and every pixel goes to the pan
+            if (!Practice)
             {
                 s.Chibi = MgChibi.Create(p.AvatarId, seat, 1.3f);
                 s.Chibi.Scale = Vector3.One * (_narrow ? 0.6f : 0.68f);
