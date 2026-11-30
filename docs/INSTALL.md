@@ -28,6 +28,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 [-ServerOnly
   script started, by PID).
 - `build\` and `dist\` are git-ignored.
 
+### Quick update of an installed game (everyday changes)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\quick-update.ps1 [-SkipServer] [-Wait] [-InstallDir <dir>]
+```
+
+Builds `build\app` without the installer (`build.ps1 -NoInstaller`; the server is rebuilt only when `src\` changed)
+and copies the changed files into the installation with one elevated `robocopy` (about 20 s instead of a ~3-minute
+installer build + install). It never runs the network setup and never touches the uninstaller or `setup\`, so use the
+full installer for releases, first installs and any change to the network setup (`src\PartyElephant.Net`,
+`installer\`). The installed game must be closed (`-Wait` waits for it). The install folder comes from the
+uninstall registry key (fixed AppId), else `%ProgramFiles%\PartyElephant`.
+
 ## 2. What gets installed
 
 | Item | Where |
