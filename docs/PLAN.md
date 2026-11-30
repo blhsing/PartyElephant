@@ -111,7 +111,7 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   quit is skipped in the white elephant turn order. Quitting does not pause the game. If they come back on the
   same phone before the game ends, they resume as themselves from the next minigame.
 - **Pause**: automatic when any active player's socket drops or their page loses focus/visibility, and when the
-  game window loses focus (Alt-Tab). Manual from the host. Players can be kicked only while paused.
+  game window loses focus (Alt-Tab). Manual from the host. Players can be kicked only while paused; the host menu lists kicked players, and the host can unblock them one by one (they may join again; kicked mid-game, they come back as themselves with their points).
   Resume runs a 3-second countdown while a minigame is being played; everywhere else (practice, the start countdown, results, podium, white elephant) the game carries on at once.
 - **Save / restore**: the whole session is autosaved on every state change and can be saved/loaded by name at any
   time. A game restored mid-minigame restarts that minigame from Practice.

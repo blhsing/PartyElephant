@@ -30,7 +30,7 @@
     "title": "Host menu", "game": "Game", "settings": "Settings", "saves": "Save / load", "history": "History", "network": "Network",
     "close": "Back to game", "quit": "Quit game", "quitConfirm": "Close Party Elephant? The game in progress is saved automatically.",
     "pause": "Pause", "newGame": "New game", "newGameConfirm": "Abandon the current game and go back to the lobby for a new one? (Players stay.)",
-    "copyScreen": "Copy screen", "players": "Players ({n})", "kickHint": "Players can be kicked only while paused", "kickHintPaused": "Paused: players can be kicked"
+    "copyScreen": "Copy screen", "players": "Players ({n})", "kickHint": "Players can be kicked only while paused", "kicked": "Kicked ({n})", "unblock": "Unblock", "kickHintPaused": "Paused: players can be kicked"
   },
   "hud": {
     "round": "Round {n} / {total}", "lastRound": "Final round!", "timeLeft": "Time left", "out": "{name} is out!",

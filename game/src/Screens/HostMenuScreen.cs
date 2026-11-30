@@ -165,7 +165,7 @@ public partial class HostMenuScreen : PeScreen
     private void BuildGame(SessionView s)
     {
         string sig = $"{(int)GetViewportRect().Size.X}|{s.Phase}|{s.Paused}|{s.ResumeIn is > 0}|{s.WhiteElephant?.RetakeGiftId}|{I18n.Language}|" +
-                     string.Join(',', s.Players.Select(p => $"{p.Id}{p.Left}{p.Connected}{p.Name}{p.Points}{p.BotSkill}{p.BotSkillOverride}")) + s.Demo + s.Settings.BotSkill;
+                     string.Join(',', s.Players.Select(p => $"{p.Id}{p.Left}{p.Connected}{p.Name}{p.Points}{p.BotSkill}{p.BotSkillOverride}")) + s.Demo + s.Settings.BotSkill + "|k" + string.Join(',', (s.Kicked ?? []).Select(k => k.Id));
         if (sig == _gameSig) return;
         _gameSig = sig;
         foreach (var c in _content.GetChildren()) { _content.RemoveChild(c); c.QueueFree(); }
@@ -266,7 +266,39 @@ public partial class HostMenuScreen : PeScreen
             }
             grid.AddChild(row);
         }
-        v.AddChild(Kit.Scroll(grid));
+        // kicked players: each can be unblocked (their phone may join again)
+        var body = Kit.V(16, grid);
+        if (s.Kicked is { Count: > 0 } kicked)
+        {
+            body.AddChild(Kit.Text(T("menu.kicked", ("n", kicked.Count)), 28, Pal.Ink, true));
+            var kgrid = new GridContainer { Columns = cols };
+            kgrid.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            kgrid.AddThemeConstantOverride("h_separation", compact ? 14 : 22);
+            kgrid.AddThemeConstantOverride("v_separation", compact ? 6 : 10);
+            foreach (var k in kicked)
+            {
+                int kid = k.Id;
+                var row = Kit.H(8);
+                row.Expand();
+                var face = Characters.AvatarPortrait.Create(k.AvatarId, compact ? 36 : 44, false, live: false);
+                face.Modulate = new Color(1, 1, 1, 0.6f);
+                row.AddChild(face);
+                var name = Kit.Clip(k.Name.Length > 0 ? k.Name : "?", chipFont, Pal.InkSoft);
+                name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                name.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                row.AddChild(name);
+                var unblock = new CandyButton(T("menu.unblock"), Candy.Confirm, compact ? 18 : 20, "check", async () =>
+                {
+                    var r = await c2.Unkick(kid);
+                    if (!r.Ok) Notify.Show(T("common.failed"), NotifyKind.Warning);
+                });
+                unblock.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                row.AddChild(unblock);
+                kgrid.AddChild(row);
+            }
+            body.AddChild(kgrid);
+        }
+        v.AddChild(Kit.Scroll(body));
     }
 
     // ================================================================ saves

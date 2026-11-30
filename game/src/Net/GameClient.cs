@@ -150,6 +150,7 @@ public partial class GameClient : Node
     public Task<HostReply> Pause() => Request("pause");
     public Task<HostReply> Resume() => Request("resume");
     public Task<HostReply> Kick(int playerId) => Request("kick", new { playerId });
+    public Task<HostReply> Unkick(int kickId) => Request("unkick", new { kickId });
     public Task<HostReply> NewGame() => Request("newGame");
     public Task<HostReply> Retake(string? giftId) => Request("retake", new { giftId });
     public Task<HostReply> WeCancelTurn() => Request("weCancelTurn");

@@ -83,6 +83,7 @@ public sealed partial class GameHost
             case "pause": s.Pause(); Reply(true); break;
             case "resume": s.Resume(); Reply(true); break;
             case "focus": s.SetHostFocused(Bool(m, "focused") ?? true); Reply(true); break;
+            case "unkick": Reply(s.Unkick(Int(m, "kickId") ?? -1)); break;
             case "kick":
             {
                 int pid = Int(m, "playerId") ?? -1;

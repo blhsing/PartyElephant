@@ -45,7 +45,8 @@ public sealed partial class Session
             Settings: st.Settings,
             TakenAvatars: TakenAvatars,
             EndedByTimeLimit: st.EndedByTimeLimit,
-            Demo: st.Demo);
+            Demo: st.Demo,
+            Kicked: st.KickedList.Select(r => new KickedView(r.Id, r.Name, r.AvatarId)).ToArray());
     }
 
     public PlayerView? GetPlayerView(int playerId)

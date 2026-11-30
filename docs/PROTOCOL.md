@@ -158,7 +158,8 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `next` | — | skip round results; leave the podium (→ white elephant or finished) |
 | `pause` / `resume` | — | resume also waives phones that are still away (they pause the game again on their next drop) |
 | `focus` | `focused` | Godot window focus (unfocused → auto pause) |
-| `kick` | `playerId` | only while paused (`error: "notPaused"`) |
+| `kick` | `playerId` | only while paused (`error: "notPaused"`); the phone is banned until the host unblocks it |
+| `unkick` | `kickId` | unblock a kicked player (any time; `kickId` from SessionView `kicked[]`): a player kicked mid-game rejoins as themselves on their next hello, one kicked in the lobby joins as new |
 | `settings` | `settings` (GameSettings) | reply `data`: {settings (effective), changes, adjusted}; saved to settings.json. Hotspot name/password take effect only with `network{op:"restartHotspot"}` after the host confirms |
 | `resetSettings` | — | defaults, keeping hotspot name/password, room code and uplink |
 | `save` / `load` / `deleteSave` | `name` | `load` restarts a mid-minigame round from practice, manually paused |

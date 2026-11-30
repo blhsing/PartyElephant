@@ -30,7 +30,7 @@
     "title": "主持人選單", "game": "遊戲", "settings": "設定", "saves": "存檔／讀檔", "history": "歷史紀錄", "network": "網路",
     "close": "回到遊戲", "quit": "結束遊戲", "quitConfirm": "確定要關閉派對大象嗎？目前的進度會自動儲存。",
     "pause": "暫停", "newGame": "新遊戲", "newGameConfirm": "確定要放棄目前的遊戲，回到大廳開新的一局嗎？（玩家會保留）",
-    "copyScreen": "複製畫面", "players": "玩家（{n}）", "kickHint": "暫停時才能踢出玩家", "kickHintPaused": "已暫停：可以踢出玩家"
+    "copyScreen": "複製畫面", "players": "玩家（{n}）", "kickHint": "暫停時才能踢出玩家", "kicked": "已踢出（{n}）", "unblock": "解除封鎖", "kickHintPaused": "已暫停：可以踢出玩家"
   },
   "hud": {
     "round": "第 {n} / {total} 回合", "lastRound": "最後一回合！", "timeLeft": "剩餘時間", "out": "{name} 出局！",

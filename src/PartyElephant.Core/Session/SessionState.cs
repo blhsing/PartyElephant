@@ -115,6 +115,9 @@ public sealed class SessionState
     public int NextPlayerId { get; set; } = 1;
     public long NextJoinSeq { get; set; } = 1;
     public List<string> BannedKeys { get; set; } = [];
+    /// <summary>Who was kicked (shown to the host, who can unblock them one by one).</summary>
+    public List<KickedRecord> KickedList { get; set; } = [];
+    public int NextKickId { get; set; } = 1;
 
     /// <summary>Minigame order, one id per round, fixed at start and kept in saves.</summary>
     public List<string> Order { get; set; } = [];
@@ -157,3 +160,15 @@ public sealed class SessionSave
 
 /// <summary>Auto-crop rectangle in pixels of the stored full photo (ImageWidth × ImageHeight).</summary>
 public sealed record CropRect(int X, int Y, int Width, int Height, int ImageWidth, int ImageHeight);
+
+/// <summary>A kicked player, kept so the host can unblock them: their phone keys are banned until then.</summary>
+public sealed class KickedRecord
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string AvatarId { get; set; } = "";
+    public List<string> Keys { get; set; } = [];
+    /// <summary>The player record kept in the game (kicked mid-game, keeps their points); null when removed (lobby).</summary>
+    public int? PlayerId { get; set; }
+    public DateTimeOffset At { get; set; }
+}

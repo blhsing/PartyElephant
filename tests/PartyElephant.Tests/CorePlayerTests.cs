@@ -145,6 +145,44 @@ public class CorePlayerTests
     }
 
     [Fact]
+    public void A_kicked_lobby_player_can_be_unblocked_and_join_again()
+    {
+        var s = CoreKit.NewSession();
+        s.Join("Ann");
+        var b = s.Join("Bob");
+        s.Pause();
+        Assert.True(s.Kick(b.Id));
+        var k = Assert.Single(s.GetView().Kicked!);
+        Assert.Equal("Bob", k.Name);
+        Assert.True(s.Unkick(k.Id));
+        Assert.Empty(s.GetView().Kicked!);
+        Assert.False(s.Unkick(k.Id));
+        var r = s.Hello("key-Bob", "Bob", "x");
+        Assert.NotNull(r.Player);
+        Assert.DoesNotContain(RejectReason.Kicked, r.Rejects);
+    }
+
+    [Fact]
+    public void A_player_kicked_mid_game_comes_back_as_themselves_when_unblocked()
+    {
+        var s = CoreKit.NewSession();
+        s.Join("Ann");
+        var b = s.Join("Bob");
+        s.Start();
+        s.PlayRound();
+        int points = b.TotalPoints;
+        s.Pause();
+        Assert.True(s.Kick(b.Id));
+        Assert.Equal(RejectReason.Kicked, s.Hello("key-Bob").Rejects.Single());
+        Assert.True(s.Unkick(s.GetView().Kicked!.Single().Id));
+        var r = s.Hello("key-Bob");
+        Assert.Equal(b.Id, r.Player!.Id);
+        Assert.False(r.Player.Left);
+        Assert.False(r.Player.Kicked);
+        Assert.Equal(points, r.Player.TotalPoints);
+    }
+
+    [Fact]
     public void Claim_moves_a_fresh_phone_onto_a_disconnected_player()
     {
         var s = CoreKit.NewSession();

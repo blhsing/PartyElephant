@@ -96,7 +96,7 @@ only introduces the two, and relays traffic for a phone that cannot connect dire
 trying the direct path.
 
 **TV tips:** `Esc` opens the host menu (it also pauses a game in progress), `F11` toggles fullscreen, and `PrtSc`
-copies the game screen to the clipboard (without the host menu or messages on top). Switching away from the game
+copies what is on screen (host menu included) to the clipboard; the menu's Copy screen button copies just the game behind it. Switching away from the game
 window (Alt-Tab) pauses the game and its music. Only one copy of the game runs per computer: starting it again
 brings the running game to the front.
 
@@ -117,7 +117,7 @@ right. Every player is a bot, so the button reads "Start demo".*
 
 ![Practice screen](docs/media/en/tv-practice.jpg)
 
-**Host menu** (`Esc`): pause, new game, players (kick while paused, bot skill), settings, save and load, history,
+**Host menu** (`Esc`): pause, new game, players (kick while paused, unblock kicked players, bot skill), settings, save and load, history,
 network, copy the screen, and quit. Opening it during a game pauses the game. The menu fits any window size, and
 "Copy screen" captures the game itself without the menu.
 

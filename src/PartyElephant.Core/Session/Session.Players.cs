@@ -259,7 +259,14 @@ public sealed partial class Session
         var p = Player(playerId);
         if (p is null) return false;
         foreach (var k in p.Keys) if (!State.BannedKeys.Contains(k)) State.BannedKeys.Add(k);
-        if (State.Phase == Phase.Lobby || !p.Registered)
+        bool removed = State.Phase == Phase.Lobby || !p.Registered;
+        if (!p.IsBot)   // a bot has no phone to unblock
+        State.KickedList.Add(new KickedRecord
+        {
+            Id = State.NextKickId++, Name = p.Name ?? "", AvatarId = p.AvatarId ?? "", Keys = [.. p.Keys],
+            PlayerId = removed ? null : p.Id, At = _opt.Clock(),
+        });
+        if (removed)
         {
             State.Players.Remove(p);
         }
@@ -271,6 +278,19 @@ public sealed partial class Session
         _inputs.Remove(p.Id);
         Emit("playerKicked", new { playerId });
         if (State.Phase == Phase.Lobby) SyncBots();
+        return true;
+    }
+
+    /// <summary>Host: unblock a kicked player (any time). Their phone may join again: a player kicked mid-game comes
+    /// back as themselves (points kept, waiting for the next minigame); one kicked in the lobby joins as new.</summary>
+    public bool Unkick(int kickId)
+    {
+        var rec = State.KickedList.Find(r => r.Id == kickId);
+        if (rec is null) return false;
+        foreach (var k in rec.Keys) State.BannedKeys.Remove(k);
+        if (rec.PlayerId is { } id && Player(id) is { } p) p.Kicked = false;   // still "left": their next hello rejoins
+        State.KickedList.Remove(rec);
+        Emit("playerUnkicked", new { kickId, playerId = rec.PlayerId });
         return true;
     }
 

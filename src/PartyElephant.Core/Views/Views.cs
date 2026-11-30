@@ -120,7 +120,12 @@ public sealed record SessionView(
     IReadOnlyList<string> TakenAvatars,
     bool EndedByTimeLimit,
     /// <summary>Demo game (every player a bot): plays itself and loops; nothing goes to history.</summary>
-    bool Demo);
+    bool Demo,
+    /// <summary>Kicked players the host can unblock (KickedRecord ids).</summary>
+    IReadOnlyList<KickedView>? Kicked = null);
+
+/// <summary>A kicked player in the host menu: unblock with the display command <c>unkick { kickId }</c>.</summary>
+public sealed record KickedView(int Id, string Name, string AvatarId);
 
 public sealed record HistoryPlayer(
     int Id, string Name, string AvatarId, int Rank, int Points, long SquaredPoints,
