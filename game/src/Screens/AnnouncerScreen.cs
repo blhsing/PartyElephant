@@ -155,11 +155,11 @@ public partial class AnnouncerScreen : PeScreen
     {
         if (!s.Demo)
         {
-            if (_demo is not null) { _demo.QueueFree(); _demo = null; _demoHint = null; _demoSig = ""; }
+            if (_demo is not null) { _demo.QueueFree(); _demo = null; _demoHint = null; _demoJoin = null; _demoRibbon = null; _demoSig = ""; }
             return;
         }
         string sig = $"{s.Settings.HotspotName}|{s.Settings.HotspotPassword}|{I18n.Language}";
-        if (_demo is not null && sig == _demoSig) return;
+        if (_demo is not null && sig == _demoSig) { ApplyDemoPhase(s); return; }
         _demoSig = sig;
         _demo?.QueueFree();
         _demo = new Control { MouseFilter = MouseFilterEnum.Ignore }.Full();
@@ -188,6 +188,22 @@ public partial class AnnouncerScreen : PeScreen
         var tw = hint.CreateTween().SetLoops();
         tw.TweenProperty(hint, "modulate:a", 0.82f, 1.2).SetTrans(Tween.TransitionType.Sine);
         tw.TweenProperty(hint, "modulate:a", 1f, 1.2).SetTrans(Tween.TransitionType.Sine);
+        _demoJoin = hint;
+        _demoRibbon = ribbon;
+        ApplyDemoPhase(s);
+    }
+
+    private Control? _demoJoin, _demoRibbon;
+
+    /// <summary>
+    /// While a minigame is on screen (practice, countdown, playing) the join card would cover players' views, so it
+    /// is hidden then, and so is the DEMO ribbon; both return between rounds (results, podium, lobby…).
+    /// </summary>
+    private void ApplyDemoPhase(SessionView s)
+    {
+        bool inGame = s.Phase is Phase.Practice or Phase.Countdown or Phase.Playing;
+        if (_demoJoin is not null) _demoJoin.Visible = !inGame;
+        if (_demoRibbon is not null) _demoRibbon.Visible = !inGame;
     }
 
     public override void OnLanguageChanged() { _demoSig = ""; if (Session is { } s) OnSession(s); }
