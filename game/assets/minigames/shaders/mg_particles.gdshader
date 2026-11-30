@@ -1,6 +1,6 @@
 // CPU particle sprites (MgParticles): camera-facing quads, toy shapes drawn procedurally.
-// Instance transform: origin = position, uniform scale = size (basis column 0); for drops (9) basis column 1 holds the
-// world velocity instead. INSTANCE_CUSTOM: x shape, y rotation, z alpha.
+// Instance transform: origin = position, uniform scale = size. INSTANCE_CUSTOM: x shape, y rotation (drops: angle of
+// the on-screen direction of flight), z alpha, w drops: on-screen speed.
 shader_type spatial;
 render_mode unshaded, depth_draw_never, cull_disabled, blend_mix, skip_vertex_transform, fog_disabled;
 
@@ -20,12 +20,11 @@ void vertex() {
 	vec2 r = vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a));
 	shape = INSTANCE_CUSTOM.x;
 	if (shape > 8.5) {
-		// 9: water drop, camera-facing but stretched along its on-screen velocity (basis column 1 = world velocity)
-		vec2 vv = (VIEW_MATRIX * vec4(MODEL_MATRIX[1].xyz, 0.0)).xy;
-		float len = length(vv);
-		vec2 along = len > 1e-4 ? vv / len : vec2(0.0, 1.0);
+		// 9: water drop, camera-facing but stretched along its on-screen velocity (worked out on the CPU:
+		// INSTANCE_CUSTOM.y = its angle on screen, .w = its on-screen speed)
+		vec2 along = vec2(cos(a), sin(a));
 		vec2 side = vec2(along.y, -along.x);
-		float st = 1.0 + clamp(len * 0.09, 0.0, 2.2);
+		float st = 1.0 + clamp(INSTANCE_CUSTOM.w * 0.09, 0.0, 2.2);
 		vec2 v2 = side * p.x * s + along * p.y * s * st;
 		vec3 world = center + INV_VIEW_MATRIX[0].xyz * v2.x + INV_VIEW_MATRIX[1].xyz * v2.y;
 		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;

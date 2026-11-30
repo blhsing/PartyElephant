@@ -829,18 +829,18 @@ public partial class BumperView : MgView
         if (_crowns is null)
         {
             var mesh = new CylinderMesh { TopRadius = 1, BottomRadius = 1, Height = 1, CapTop = false, CapBottom = false, RadialSegments = 40, Rings = 3 };
-            var mat = Mg.Mat("bumper_splash_crown");
+            // one material per crown (plain uniforms, no per-instance shader parameters)
             _crowns = new MeshInstance3D[MaxCrowns];
             for (int i = 0; i < MaxCrowns; i++)
             {
-                _crowns[i] = new MeshInstance3D { Name = $"Crown{i}", Mesh = mesh, MaterialOverride = mat, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                _crowns[i] = new MeshInstance3D { Name = $"Crown{i}", Mesh = mesh, MaterialOverride = Mg.Mat("bumper_splash_crown"), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                 AddChild(_crowns[i]);
             }
         }
         int n = _crownNext;
         _crownNext = (_crownNext + 1) % MaxCrowns;
         _crownData[n] = new Vector4(w.X, w.Z, (float)Age, Mathf.Max(k, 0.05f));
-        _crowns[n].SetInstanceShaderParameter("seed", Fx.Rand(0, 100));
+        ((ShaderMaterial)_crowns[n].MaterialOverride).SetShaderParameter("seed", Fx.Rand(0, 100));
         UpdateCrown(n);
     }
 
@@ -855,11 +855,13 @@ public partial class BumperView : MgView
         t = Mathf.Max(t, 0);
         // the ring opens fast then slows; the sheet climbs to its peak at ~40 % of its life and falls back
         float r = BallR * (0.9f + 0.3f * k) * (1 + 0.8f * (1 - (1 - t) * (1 - t)));
-        float hgt = Mathf.Max(0.002f, (0.2f + 0.65f * k) * Mathf.Sin(Mathf.Pi * Mathf.Pow(t, 0.75f)));
+        float hgt = (0.2f + 0.65f * k) * Mathf.Sin(Mathf.Pi * Mathf.Pow(t, 0.75f));
+        // too flat to see (start and end), or a bad value: hide rather than draw a degenerate sheet
+        if (hgt < 0.03f || !float.IsFinite(r + hgt + c.X + c.Y)) { mi.Visible = false; return; }
         mi.Visible = true;
         mi.Position = new Vector3(c.X, WaterTop - 0.03f + hgt * 0.5f, c.Y);
         mi.Scale = new Vector3(r, hgt, r);
-        mi.SetInstanceShaderParameter("t", t);
+        ((ShaderMaterial)mi.MaterialOverride).SetShaderParameter("t", t);
     }
 
     private void Jet(Vector3 at, float k)

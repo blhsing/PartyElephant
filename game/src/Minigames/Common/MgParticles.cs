@@ -114,6 +114,10 @@ public partial class MgParticles : MultiMeshInstance3D
     {
         float dt = (float)delta;
         int w = 0;
+        // drops are stretched along their on-screen velocity: project it on the camera's right/up axes here, so every
+        // instance keeps a plain uniform-scale transform (a degenerate basis upset a GPU driver once)
+        var cam = GetViewport()?.GetCamera3D();
+        Vector3 right = cam?.GlobalBasis.X ?? Vector3.Right, up = cam?.GlobalBasis.Y ?? Vector3.Up;
         for (int i = 0; i < _count; i++)
         {
             ref var p = ref _p[i];
@@ -123,17 +127,23 @@ public partial class MgParticles : MultiMeshInstance3D
             if (p.Drag > 0) p.Vel *= Mathf.Max(0, 1 - p.Drag * dt);
             p.Pos += p.Vel * dt;
             p.Rot += p.RotVel * dt;
+            if (!float.IsFinite(p.Pos.X + p.Pos.Y + p.Pos.Z + p.Vel.X + p.Vel.Y + p.Vel.Z)) continue;   // never send NaN/Inf to the GPU
             float t = p.Life / p.Max;
             float size = Mathf.Lerp(p.Size0, p.Size1, 1 - (1 - t) * (1 - t));
             float a = p.Alpha * Mathf.Min(1f, (1 - t) * 3.5f);
+            float rot = p.Rot, stretch = 0;
+            if (p.Shape == (int)Shape.Drop)
+            {
+                float sx = p.Vel.Dot(right), sy = p.Vel.Dot(up);
+                stretch = Mathf.Sqrt(sx * sx + sy * sy);
+                rot = stretch > 1e-3f ? Mathf.Atan2(sy, sx) : Mathf.Pi / 2;   // angle of the on-screen direction of flight
+            }
             int o = w * 20;
-            // drops carry their world velocity in basis column 1 (the shader stretches them along it)
-            bool drop = p.Shape == (int)Shape.Drop;
-            _buf[o] = size; _buf[o + 1] = drop ? p.Vel.X : 0; _buf[o + 2] = 0; _buf[o + 3] = p.Pos.X;
-            _buf[o + 4] = 0; _buf[o + 5] = drop ? p.Vel.Y : size; _buf[o + 6] = 0; _buf[o + 7] = p.Pos.Y;
-            _buf[o + 8] = 0; _buf[o + 9] = drop ? p.Vel.Z : 0; _buf[o + 10] = size; _buf[o + 11] = p.Pos.Z;
+            _buf[o] = size; _buf[o + 1] = 0; _buf[o + 2] = 0; _buf[o + 3] = p.Pos.X;
+            _buf[o + 4] = 0; _buf[o + 5] = size; _buf[o + 6] = 0; _buf[o + 7] = p.Pos.Y;
+            _buf[o + 8] = 0; _buf[o + 9] = 0; _buf[o + 10] = size; _buf[o + 11] = p.Pos.Z;
             _buf[o + 12] = p.Col.R; _buf[o + 13] = p.Col.G; _buf[o + 14] = p.Col.B; _buf[o + 15] = p.Col.A;
-            _buf[o + 16] = p.Shape; _buf[o + 17] = p.Rot; _buf[o + 18] = a; _buf[o + 19] = 0;
+            _buf[o + 16] = p.Shape; _buf[o + 17] = rot; _buf[o + 18] = a; _buf[o + 19] = stretch;
             if (w != i) _p[w] = p;
             w++;
         }
