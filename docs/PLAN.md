@@ -138,6 +138,13 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   **Sizzle sound comes from each player's phone, not the TV**: a looping sizzle while a raw face cooks (fading
   as it nears done, silent while the cube is airborne, a harsher crackle when a face burns), following the
   phone's own sound volume/mute. The TV plays no sizzle (it keeps its other sounds and the music).
+  **The phone shows the player's own TV cell live in 3D** (`web/play/js/sizzle3d.js`, plain WebGL): the same steel
+  pan with the simulation's profile, oil film, searing cube, hob gauge and slot-coloured counter, and the player's
+  own avatar beside the stove with the TV's moods and gestures (effort, nervous at "flip now", cheer on a landing,
+  shock on a weak toss, sad when the cube is lost, victory dance when done). The server streams only that player's
+  pan (`sz`, PROTOCOL "Phone views": ~30/s on the direct channel, ~20/s on the relay); the phone plays it back
+  ~0.1 s late, interpolated. Assets: `web/play/sizzle3d/` (built by `_tools/build_sizzle3d.py`; ≈ 105 KB for the
+  player's avatar + 30 KB shared). No WebGL, a failed download or a lost GPU context: the simple CSS cube.
   The grid grows with the player count, 1×1 up to 6×6. Each cell is a **first-person view**: the player looks down
   at their own pan with the handle pointing toward them (bottom of the cell), as if holding it; no avatar holds the
   pan. The player's avatar stands at the side of the stove, small, reacting live (trying hard while cooking,

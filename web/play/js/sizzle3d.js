@@ -861,7 +861,7 @@ function slotColors(n) {
  * (x ≈ −1.0, off the hob's ±1.0, so it is never cut by it). On the phone's portrait pad: a little wider so the
  * avatar fits beside the pan, the extra height shows the counter behind. */
 const LAYOUT = {
-  a: { pitch: 56, fovy: 38, halfW: 1.22, minDist: 2.6, look: [-0.2, 0.02, 0.12], av: [-1.05, 0.5, 0.45], avScale: 0.68, avYaw: 0.35 },
+  a: { pitch: 56, fovy: 38, halfW: 1.12, minDist: 2.5, look: [-0.17, 0.02, 0.16], av: [-1.0, 0.625, 0.45], avScale: 0.68, avYaw: 0 },
   b: { pitch: 56, fovy: 40, halfW: 1.05, minDist: 2.6, look: [-0.1, 0.12, -0.12], av: [-0.6, 0.5, -1.12], avScale: 0.72, avYaw: 0.3 },
 };
 

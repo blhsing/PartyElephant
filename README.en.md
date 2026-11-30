@@ -180,7 +180,7 @@ practice. When a game needs motion, the phone asks for motion permission and cal
 comfortably.
 
 <p align="center">
-  <img src="docs/media/en/phone-pan.jpg" width="200" alt="Sizzle Cube: the 3D steak cube on the pan with the FLIP cue">
+  <img src="docs/media/en/phone-pan.jpg" width="200" alt="Sizzle Cube: the phone's live 3D pan, cube and avatar with the FLIP cue">
   <img src="docs/media/en/phone-tilt.jpg" width="200" alt="Glide Academy: the Tilt | Stick toggle">
   <img src="docs/media/en/phone-stick.jpg" width="200" alt="Trapdoor Twirl: stick and the Shove button cooling down">
   <img src="docs/media/en/phone-dash.jpg" width="200" alt="Bumper Bash: stick and a half-charged dash">
@@ -188,7 +188,7 @@ comfortably.
 
 | Scheme | Used by | How |
 |---|---|---|
-| Pan + flick | Sizzle Cube | Hold the phone flat like a frying pan. The phone shows your steak cube in 3D, with each face going from raw to seared to charred, and **plays the sizzle itself**: a sizzle while a face cooks and a crackle when it burns. When the face is done the phone shows FLIP (and buzzes on Android); flick up to flip the cube. Without motion sensors: swipe up. |
+| Pan + flick | Sizzle Cube | Hold the phone flat like a frying pan. The phone shows **your own TV cell live in 3D**: the same steel pan, hot oil, steak cube and your character, the pan tilting and the cube tumbling in step with the TV, each face going from raw to a golden crust to charred, and your character cheering, fretting or sulking. It also **plays the sizzle itself**: a sizzle while a face cooks and a crackle when it burns. When the face is done the phone shows FLIP (and buzzes on Android); flick up to flip the cube. Without motion sensors: swipe up. Phones without 3D (WebGL) show a simple cube instead. |
 | Tilt / Stick | Glide Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. Both steer the same way in the game. |
 | Stick + shove | Trapdoor Twirl | A floating on-screen stick (touch anywhere and drag) and a **Shove** button: a quick push on the nearest player, with a 2 s cooldown ring. |
 | Stick + charge dash | Bumper Bash | Stick to roll. **Hold** Dash to charge (the ring fills, FULL after 1 s; you roll slower meanwhile) and **release** to launch; a bigger charge hits harder and cools down longer. When a hit pops your ball into the air, the phone shows **Airborne!** and the controls rest until you land. |
@@ -243,7 +243,8 @@ with a new one. The round runs **until everyone has cooked all six
 faces** (or 3 minutes pass), and players **rank in the order they finish**. Anyone unfinished at the 3-minute mark
 ranks below every finisher, by faces cooked. The TV splits into one first-person cell per player, from 1×1 up to
 6×6, each with your character standing beside the stove and reacting. A finished cell shows **DONE** and your
-finishing place. The sizzle sound comes from the phones, not the TV.
+finishing place. Your phone draws the same cell live (pan, cube and your character). The sizzle sound comes from the
+phones, not the TV.
 
 ### Glide Academy 滑翔學園
 
@@ -460,6 +461,8 @@ Windows 11 Pro):
   development laptop.)
 - How Sizzle Cube's new pan-toss physics feels on real phones (flick strength, tilt direction; tuned with bots and
   simulation only).
+- Sizzle Cube's live 3D phone view on real phones: smoothness, battery and heat (tested only in headless Edge on a
+  laptop so far), and the lag over the Azure relay.
 - The phone's sizzle sound on iPhone, and how the new Bumper pop-ups, charge-up dash and Trapdoor shove feel with
   real players (tuned with bots).
 - Running the installer: UAC, the network setup, repair, uninstall and Modify.
