@@ -32,6 +32,8 @@ public class CoreSessionFlowTests
         var a = s.Join("A");
         s.Join("B");
         s.Start();
+        Assert.True(s.ForceStart());
+        s.RunUntil(x => x.Phase == Phase.Playing);
         s.SetConnected(a.Id, false);
         Assert.True(s.Paused);
         Assert.Equal(PauseReason.PhoneDisconnected, s.PauseReasons().Single().Reason);
@@ -44,6 +46,26 @@ public class CoreSessionFlowTests
         Assert.True(s.Frozen);
         for (int i = 0; i < 180; i++) s.Tick();
         Assert.False(s.Frozen);
+    }
+
+    [Fact]
+    public void Restored_demo_in_its_start_countdown_counts_down_once()
+    {
+        // A demo skips practice, so a restore lands in the start countdown, paused. Resuming must not add the
+        // 3-2-1 resume countdown in front of the start countdown.
+        var s = CoreKit.NewSession();
+        s.AddBot();
+        s.AddBot();
+        s.Start();
+        var r = Session.FromJson(s.ToJson(), CoreKit.Options());
+        Assert.Equal(Phase.Countdown, r.Phase);
+        Assert.True(r.Paused);
+        r.Tick();
+        r.Resume();
+        r.Tick();
+        Assert.Null(r.GetView().ResumeIn);
+        Assert.False(r.Frozen);
+        r.RunUntil(x => x.Phase == Phase.Playing);
     }
 
     [Fact]

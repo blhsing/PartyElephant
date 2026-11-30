@@ -252,7 +252,7 @@ public partial class BumperView : MinigameViewBase
   `camera_shutter` sound. Hooks: `Screenshot.ShutterSfx`, `Screenshot.ShowFlash`, event `Screenshot.Taken(bool)`;
   `Screenshot.Instance.CopyToClipboard(false)` for a menu button; `SaveTo(png)` for tests.
 - Focus: Alt-Tab / Win key / minimize → host `focus{focused:false}` (server pause reason `hostUnfocused`); focus back
-  → `focus{focused:true}`: core clears that reason and, when nothing else holds the game, runs its 3-s resume (minigame phases only)
+  → `focus{focused:true}`: core clears that reason and, when nothing else holds the game, runs its 3-s resume (phase Playing only)
   countdown. Harness runs ignore real focus changes (`--autoplay`, `--shot`, `--ignore-focus`).
 
 ### 5.6 Tools and export

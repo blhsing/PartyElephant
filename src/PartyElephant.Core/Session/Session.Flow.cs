@@ -126,8 +126,10 @@ public sealed partial class Session
         if (_pausedLastTick)
         {
             _pausedLastTick = false;
-            // The 3-2-1 only matters while a minigame runs; results, podium and white elephant carry on at once.
-            if (IsMinigamePhase(st.Phase))
+            // The 3-2-1 only matters while a minigame is played for real. Elsewhere the game carries on at once:
+            // the start countdown is a 3-2-1 itself (two in a row after a restore), practice is not scored, and
+            // results, podium and white elephant are not real-time.
+            if (st.Phase == Phase.Playing)
             {
                 st.ResumeTicks = SessionOptions.Ticks(_opt.ResumeSeconds);
                 Emit("resuming", new { seconds = _opt.ResumeSeconds });

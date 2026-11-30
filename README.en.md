@@ -133,7 +133,7 @@ network, copy the screen, and quit. Opening it during a game pauses the game. Th
   which player's phone provides internet. *The screenshot shows made-up scan data from a test switch (`--net-wifi-demo`).*
 
 **Pause**: shown when the host pauses, when the game window loses focus, or when a playing phone disconnects or
-leaves the page. It lists who the game is waiting for, with Kick buttons. During a minigame, resuming runs a 3-2-1 countdown;
+leaves the page. It lists who the game is waiting for, with Kick buttons. While a minigame is being played, resuming runs a 3-2-1 countdown;
 other screens carry on at once.
 
 ![Pause screen](docs/media/en/tv-pause.jpg)

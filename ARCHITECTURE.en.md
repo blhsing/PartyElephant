@@ -200,8 +200,8 @@ stateDiagram-v2
 pause, the game window losing focus (`hostUnfocused`, Alt-Tab), and, for players who are actually in the current
 minigame (or in podium / white elephant), a dropped socket (`phoneDisconnected`) or a hidden page
 (`phoneHidden`, from the phone's `vis` message). While any reason holds, the session is frozen; when the last one
-clears, a **3-second resume countdown** runs before ticks continue during a minigame (practice, countdown,
-playing); round results, podium and white elephant resume at once. The host's Resume waives phones that are still
+clears, a **3-second resume countdown** runs before ticks continue while a minigame is being played;
+practice, the start countdown, round results, podium and white elephant resume at once. The host's Resume waives phones that are still
 away until their next drop. Players can be kicked only while paused. Quitting never pauses. While the game window is
 unfocused, the TV also pauses its music and silences effects (`AudioService`), resuming on focus.
 
@@ -209,7 +209,7 @@ unfocused, the TV also pauses its music and silences effects (`AudioService`), r
 stateDiagram-v2
     direction LR
     Running --> Paused: manual pause / window unfocused /<br/>active phone dropped or hidden
-    Paused --> Resuming: no reason left, in a minigame<br/>(or host Resume)
+    Paused --> Resuming: no reason left, minigame in play<br/>(or host Resume)
     Paused --> Running: other phases: at once
     Resuming --> Running: 3 s countdown
     Resuming --> Paused: a new reason appears
