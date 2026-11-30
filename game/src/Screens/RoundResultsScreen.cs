@@ -145,6 +145,7 @@ public partial class RoundResultsScreen : PeScreen
             string text = $"{T(_nextKey)} ({left})";
             if (text != _nextText) { _nextText = text; _next.Text = text; }
         }
+        if (_stage == 3 && _t > 5.6) TestShot($"results_ranking{(Session?.Demo == true ? "_demo" : "")}");
         if (_stage == 0 && _t > 1.5)
         {
             _stage = 1;
