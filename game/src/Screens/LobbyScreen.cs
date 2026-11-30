@@ -239,7 +239,8 @@ public partial class LobbyScreen : PeScreen
         if (_pass.Text != st.HotspotPassword) FitCode(_pass, st.HotspotPassword, 66, 500);
         if (_code.Text != st.RoomCode) FitCode(_code, st.RoomCode, 84, 500);
 
-        var players = Active(s).ToList();
+        // human players first, then the bots (each in join order)
+        var players = Active(s).OrderBy(p => p.IsBot).ToList();
         _grid.Gap = players.Count > 24 ? 12 : players.Count > 12 ? 16 : 24;
         _grid.Sync(s, players);
         _empty.Visible = players.Count == 0;
