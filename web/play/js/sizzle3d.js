@@ -1224,7 +1224,8 @@ export async function createSizzle3D(opts = {}) {
     if (avatar && s.s !== prevState && view3.have) {
       if (s.s === 4) avatar.setMood('victory');
       else if (s.s === 5) avatar.setMood('sad');
-      else if (!fx.winner) avatar.setMood(s.s === 1 ? 'nervous' : 'effort');
+      // only cooking ⇄ flip-now switch it (SizzleView: "moving" blips while the cube slides in the oil keep the mood)
+      else if (!fx.winner && (s.s === 0 || s.s === 1)) avatar.setMood(s.s === 1 ? 'nervous' : 'effort');
     }
     prevState = view3.have ? s.s : prevState;
     // spits and steam while a face sears
@@ -1329,7 +1330,7 @@ export async function createSizzle3D(opts = {}) {
     // avatar: beside the stove, leaning back by the camera pitch so it stands upright on screen and faces the player
     if (avatar) {
       const pos = L.av, sc = L.avScale;
-      const jit = avatar.mood === 'nervous' && !(avatar.reactLeft > 0) ? Math.sin(avatar.t * 47) * 0.014 : 0;
+      const jit = avatar.mood === 'nervous' && !(avatar.reactLeft > 0) ? Math.sin(avatar.t * 21) * 0.005 : 0;   // MgChibi's small nervous shiver
       const rq = qMul(qAxis(1, 0, 0, -pitch), qAxis(0, 1, 0, L.avYaw));
       mTRS(model, v3.add(pos, qRot(rq, [jit * sc, 0, 0])), rq, sc);
       gl.useProgram(P.skin.p);
