@@ -483,11 +483,11 @@ public partial class SizzleView : MgView
         {
             st.Hud.Freeze();
             // finale (each cell is its own scene): the winner celebrates, far-behind cooks grieve beside their pan
-            if (st.Winner) st.Chibi?.Celebrate(Scorns(st.Id));
+            if (st.Winner) st.Chibi?.Celebrate();
             else if (st.State != 5)
             {
                 if (st.Done >= 3) { st.Chibi?.Base("wave"); st.Chibi?.SetMood(MgMood.Neutral); }
-                else st.Chibi?.Grieve(Cries(st.Id));
+                else st.Chibi?.Grieve();
             }
         }
     }

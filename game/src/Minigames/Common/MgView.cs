@@ -226,12 +226,6 @@ public abstract partial class MgView : MinigameViewBase
         }
     }
 
-    /// <summary>Round finale: about a third of the winners taunt (smug) before their victory dance, the rest just cheer.</summary>
-    protected static bool Scorns(int playerId) => playerId % 3 == 1;
-
-    /// <summary>Round finale: losers grieving near a winner alternate between crying and holding their head.</summary>
-    protected static bool Cries(int playerId) => playerId % 2 == 0;
-
     /// <summary>Marks the game as over (call when the <c>end</c> event arrives); returns true the first time.</summary>
     protected bool MarkEnded()
     {

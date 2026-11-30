@@ -47,6 +47,13 @@ public static class AvatarFaces
 
     public static Info? Get(string id) { Ensure(); return Avatars.GetValueOrDefault(id); }
 
+    /// <summary>The personality of an avatar id (its <c>style</c>, else the middle part of the id; unknown = cute).</summary>
+    public static AvatarStyle StyleOf(string? id)
+    {
+        string style = (id is not null ? Get(id)?.Style : null) ?? (id?.Split('-') is { Length: > 1 } p ? p[1] : "");
+        return style switch { "cool" => AvatarStyle.Cool, "evil" => AvatarStyle.Evil, _ => AvatarStyle.Cute };
+    }
+
     /// <summary>A real avatar id for any id: known ids pass; anything else (null, "bot:3", …) maps to a stable pick of
     /// the 72 (same rule as the minigame scenes: bots "…:N" spread over sexes and styles). <paramref name="salt"/>
     /// shifts the pick, e.g. to avoid two bots sharing an avatar.</summary>

@@ -170,32 +170,55 @@ themselves. Text on a slot colour: ink on vivid and light tones except Blue/Viol
   Anime shorthand is welcome: emote stickers pop above the head (sparkles, sweat drop, anger mark, hearts, zzz, !).
   Expression changes are instant (no cross-fade), like a manga panel change; pair them with a gesture.
 
-  | Situation (`React`) | Face | Body |
-  |---|---|---|
-  | LobbyJoin | happy / cheering | wave, then idle |
-  | Ready | happy / cheering | fist pump |
-  | Waiting | neutral | idle (+ look around, stretch) |
-  | Paused | sleepy / neutral | sleepy nod, look around |
-  | Countdown | focused / nervous / happy | idle, fidget, one cheer |
-  | Playing | focused | (minigame clip: run, glide, hold) |
-  | PlayingHard | effort for 1.2 s | effort lean when idle |
-  | Hit | surprised / dizzy, brief | hit |
-  | Fall | surprised / crying | fall |
-  | Stunned | dizzy | dizzy wobble |
-  | Eliminated | disappointed / crying | slump → lose, cry, head in hands |
-  | RoundWin | cheering / laughing | cheer, victory dance, win jump |
-  | RoundGood / RoundBad | happy / disappointed, pouty | clap, fist pump / slump, pout |
-  | RankUp / RankSame / RankDown | cheering / neutral / disappointed | fist pump, cheer / clap / slump, shock |
-  | PodiumFirst | cheering / laughing | victory dance, cheer |
-  | PodiumRunnerUp | happy | bow → wave, clap |
-  | PodiumOther / PodiumLast | happy / crying, disappointed | clap / cry, head in hands |
-  | WeMyTurn | cheering / happy | fist pump, cheer |
-  | WeStealing | smug | rub hands, tiptoe sneak |
-  | WeRobbed | pouty | arms crossed + stomp, shock jump |
-  | WeUnwrap | love-struck / cheering | hands on cheeks, cheer |
-  | WeJumpInCountdown | nervous / focused | fidget, thinking |
-  | WeWatching | neutral / happy | idle, look around |
-  | Taunt / Thinking / Applaud / Bow | smug, laughing / focused / happy / happy | taunt, point / think / clap / bow |
+- Personality per style (`AvatarPersonality.cs`; the style comes from the id, `f-cool-01` → cool, read once per
+  actor). Each avatar picks among its style's variants (own random stream, small random start delay), so 36 avatars
+  of one style still do not move in sync. Gameplay signals stay the same for every style so a crowded scene reads at a
+  glance: Waiting (neutral idle), Playing (focused), PlayingHard (effort + effort lean), Hit / Fall (surprised, hit /
+  fall), Stunned (dizzy wobble). An emote in brackets replaces the expression's own sticker.
+  - **cute**: sweet and bouncy: cheers, claps, bows, hands on cheeks; cries and pouts. Faces happy, cheering,
+    love-struck, crying, pouty; stickers sparkle, heart, star, tear. Idle extras: look around, stretch.
+  - **cool**: composed and confident: fist pumps, points, thinks, looks away; smug or focused rather than big cheers;
+    slumps and holds its head instead of crying. Stickers fire (focused), star. Idle extras: look around, think.
+  - **evil**: mischievous and theatrical: rubs hands, sneaks, taunts, villain laughs; gloats when winning, seethes
+    (anger, steam) or pouts when losing. Idle extras: look around, rub hands, stretch.
+
+  | Situation (`React`) | cute | cool | evil |
+  |---|---|---|---|
+  | LobbyJoin | happy / cheering wave, love-struck hands on cheeks | smug wave, happy point | smug rub hands, laughing wave |
+  | Ready | cheering cheer, happy clap | focused fist pump, smug point | smug rub hands, laughing fist pump |
+  | Paused | sleepy nod, look around | look around, sleepy, think | sleepy nod, look around, smug rub hands |
+  | Countdown | happy cheer / clap, nervous fidget | focused idle, smug look around, focused point | smug rub hands, focused idle |
+  | Eliminated | crying cry, slump → lose, pouty pout (tear) | slump → lose, look away → lose, head in hands | pouty pout (steam), stomp → pout, slump |
+  | RoundWin | cheering cheer / victory dance, laughing clap (heart) | smug fist pump / point → win (star), cheering win | laughing taunt / victory dance, smug rub hands |
+  | RoundGood | happy clap, cheer | smug fist pump, happy point | smug rub hands, laughing taunt |
+  | RoundBad | crying cry, pouty pout (tear) | slump → lose, look away → lose | pouty pout (steam), stomp → pout |
+  | RankUp | cheering cheer, happy clap (star), love-struck | smug fist pump (star), smug point | laughing rub hands, smug taunt |
+  | RankSame | happy clap, look around | look around, focused think | smug rub hands, look around |
+  | RankDown | crying cry → lose, shock jump → lose (tear) | slump → lose, look away → lose | stomp → pout, pouty pout (steam) |
+  | PodiumFirst | cheering victory dance / cheer, love-struck | smug win (star), fist pump / point → win | laughing taunt / victory dance, smug rub hands |
+  | PodiumRunnerUp | happy bow → wave, clap (heart) | neutral bow → wave, smug slow clap | pouty pout, smug rub hands |
+  | PodiumOther | happy / cheering clap, cheer | neutral / happy clap, look around → clap | pouty pout, smug clap, rub hands |
+  | PodiumLast | crying cry, crying head in hands | head in hands, slump → lose | stomp → pout (steam), head in hands |
+  | WeMyTurn | cheering cheer, happy clap | focused fist pump, smug point | smug rub hands, laughing taunt |
+  | WeStealing | nervous / happy tiptoe sneak (note) | smug point, smug sneak | smug rub hands, laughing sneak / taunt |
+  | WeRobbed | crying cry, pouty pout (tear) | slump → lose, shock jump (dots) | stomp → pout, pouty pout (steam) |
+  | WeUnwrap | love-struck hands on cheeks, cheering cheer | smug fist pump (star), happy think | laughing rub hands, smug taunt |
+  | WeJumpInCountdown | nervous fidget / think | focused think, smug idle | smug rub hands, focused sneak |
+  | WeWatching | neutral idle, happy look around | neutral idle, look around | neutral idle, smug rub hands |
+  | Taunt | laughing point → clap, happy taunt | smug point, smug taunt | smug taunt, laughing point → taunt |
+  | Thinking / Applaud / Bow | think / clap / happy bow | focused think / neutral clap / neutral bow | smug think, rub hands / smug clap / smug bow |
+
+  Minigames (`MgChibi`): Effort, Nervous, Shock and Dizzy look the same for every style; Cheer, Sad, Victory and the
+  round finale follow the style. The phone's Sizzle Cube avatar (`web/play/js/sizzle3d.js`) mirrors the same table
+  (its baked faces and clips include smug, laughing, pouty and clap, win, point, taunt, rub hands, pout).
+
+  | Mood | cute | cool | evil |
+  |---|---|---|---|
+  | Cheer (react) | happy, cheer / clap | smug, fist pump / point | laughing, rub hands / taunt |
+  | Sad (react / lasting) | crying, cry / cry loop | disappointed, slump / slump | pouty, pout / pout (anger, steam) |
+  | Victory (react / lasting) | cheering, cheer / dance or cheer | smug, fist pump / win jump | laughing, taunt / taunt or dance |
+  | `Celebrate` (winner) | cheering clap or cheer (heart) | smug fist pump or point (star) | laughing taunt or rub hands |
+  | `Grieve` (loser near a winner) | crying, cry | disappointed, head in hands or look away | pouty, stomp (anger) or pout (steam) |
 - Style identity: **cute** — pastel, round or droopy eyes, blush, bows/animal ears, dots; **cool** — sharper
   eyes, sporty or sleek outfits, headphones/caps/scarves, stripes; **evil** — mischievous little villains (horns,
   capes, bat wings, fangs, slit pupils) in grape/berry/lime on dark-but-not-black clothes, diamonds.

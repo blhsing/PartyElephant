@@ -18,7 +18,6 @@ namespace PartyElephant.Game.Characters;
 /// </summary>
 public partial class AvatarActor : Node3D
 {
-    private sealed record Choice(Expression Face, Gesture? Body, bool Loop = true, Gesture? After = null, float Hold = 0);
 
     private static readonly Dictionary<string, PackedScene?> Scenes = new();
     private static Shader? _toon, _outline;
@@ -36,41 +35,6 @@ public partial class AvatarActor : Node3D
         [Gesture.Pout] = "pout", [Gesture.DizzyWobble] = "dizzy", [Gesture.Think] = "think", [Gesture.Point] = "point",
         [Gesture.Taunt] = "taunt", [Gesture.IdleLook] = "idle2", [Gesture.IdleStretch] = "idle3", [Gesture.Sleepy] = "sleepy",
         [Gesture.Love] = "love", [Gesture.Cry] = "cry",
-    };
-
-    private static readonly Dictionary<Situation, Choice[]> Reactions = new()
-    {
-        [Situation.LobbyJoin] = [new(Expression.Happy, Gesture.Wave, false, Gesture.Idle, 2.6f), new(Expression.Cheering, Gesture.Wave, false, Gesture.Idle, 2.2f)],
-        [Situation.Ready] = [new(Expression.Happy, Gesture.FistPump, false, Gesture.Idle, 2.0f), new(Expression.Cheering, Gesture.FistPump, false, Gesture.Idle, 1.6f)],
-        [Situation.Waiting] = [new(Expression.Neutral, Gesture.Idle)],
-        [Situation.Paused] = [new(Expression.Sleepy, Gesture.Sleepy), new(Expression.Neutral, Gesture.IdleLook), new(Expression.Sleepy, Gesture.Idle)],
-        [Situation.Countdown] = [new(Expression.Focused, Gesture.Idle), new(Expression.Nervous, Gesture.Fidget), new(Expression.Happy, Gesture.Cheer, false, Gesture.Idle)],
-        [Situation.Playing] = [new(Expression.Focused, null)],
-        [Situation.PlayingHard] = [new(Expression.Effort, null, Hold: 1.2f)],
-        [Situation.Hit] = [new(Expression.Surprised, Gesture.Hit, false, Hold: 0.9f), new(Expression.Dizzy, Gesture.Hit, false, Hold: 1.2f)],
-        [Situation.Fall] = [new(Expression.Surprised, Gesture.Fall), new(Expression.Crying, Gesture.Fall)],
-        [Situation.Stunned] = [new(Expression.Dizzy, Gesture.DizzyWobble)],
-        [Situation.Eliminated] = [new(Expression.Disappointed, Gesture.Slump, false, Gesture.Lose), new(Expression.Crying, Gesture.Cry), new(Expression.Disappointed, Gesture.HeadInHands)],
-        [Situation.RoundWin] = [new(Expression.Cheering, Gesture.Cheer), new(Expression.Laughing, Gesture.VictoryDance), new(Expression.Cheering, Gesture.Win)],
-        [Situation.RoundGood] = [new(Expression.Happy, Gesture.Clap), new(Expression.Happy, Gesture.FistPump, false, Gesture.Idle)],
-        [Situation.RoundBad] = [new(Expression.Disappointed, Gesture.Slump, false, Gesture.Lose), new(Expression.Pouty, Gesture.Pout)],
-        [Situation.RankUp] = [new(Expression.Cheering, Gesture.FistPump, false, Gesture.Idle, 2.4f), new(Expression.Happy, Gesture.Cheer, false, Gesture.Idle, 2.4f)],
-        [Situation.RankSame] = [new(Expression.Neutral, Gesture.Clap, false, Gesture.Idle), new(Expression.Happy, Gesture.IdleLook, false, Gesture.Idle)],
-        [Situation.RankDown] = [new(Expression.Disappointed, Gesture.Slump, false, Gesture.Lose), new(Expression.Disappointed, Gesture.ShockJump, false, Gesture.Lose)],
-        [Situation.PodiumFirst] = [new(Expression.Cheering, Gesture.VictoryDance), new(Expression.Laughing, Gesture.Cheer)],
-        [Situation.PodiumRunnerUp] = [new(Expression.Happy, Gesture.Bow, false, Gesture.Wave), new(Expression.Happy, Gesture.Clap)],
-        [Situation.PodiumOther] = [new(Expression.Happy, Gesture.Clap), new(Expression.Neutral, Gesture.Clap)],
-        [Situation.PodiumLast] = [new(Expression.Crying, Gesture.Cry), new(Expression.Disappointed, Gesture.HeadInHands)],
-        [Situation.WeMyTurn] = [new(Expression.Cheering, Gesture.FistPump, false, Gesture.Idle, 2.4f), new(Expression.Happy, Gesture.Cheer, false, Gesture.Idle, 2.4f)],
-        [Situation.WeStealing] = [new(Expression.Smug, Gesture.RubHands), new(Expression.Smug, Gesture.Sneak)],
-        [Situation.WeRobbed] = [new(Expression.Pouty, Gesture.Pout), new(Expression.Pouty, Gesture.ShockJump, false, Gesture.Pout)],
-        [Situation.WeUnwrap] = [new(Expression.LoveStruck, Gesture.Love), new(Expression.Cheering, Gesture.Cheer)],
-        [Situation.WeJumpInCountdown] = [new(Expression.Nervous, Gesture.Fidget), new(Expression.Focused, Gesture.Think)],
-        [Situation.WeWatching] = [new(Expression.Neutral, Gesture.Idle), new(Expression.Happy, Gesture.IdleLook, false, Gesture.Idle, 3f)],
-        [Situation.Taunt] = [new(Expression.Smug, Gesture.Taunt), new(Expression.Laughing, Gesture.Point, false, Gesture.Taunt)],
-        [Situation.Thinking] = [new(Expression.Focused, Gesture.Think), new(Expression.Neutral, Gesture.Think)],
-        [Situation.Applaud] = [new(Expression.Happy, Gesture.Clap)],
-        [Situation.Bow] = [new(Expression.Happy, Gesture.Bow, false, Gesture.Idle, 1.6f)],
     };
 
     // ---- public state ----
@@ -96,6 +60,8 @@ public partial class AvatarActor : Node3D
     public AnimationPlayer? Player => _anim;
     public Skeleton3D? Skeleton => _skel;
     public AvatarFaces.Info? Info { get; private set; }
+    /// <summary>Personality (from the avatar id): picks this avatar's set of reactions (AvatarPersonality).</summary>
+    public AvatarStyle Style { get; private set; }
     public bool IsPlaying => _anim?.IsPlaying() ?? false;
 
     private Node3D? _model;
@@ -134,6 +100,7 @@ public partial class AvatarActor : Node3D
         if (id == AvatarId && _model is not null) return;
         AvatarId = id;
         Info = AvatarFaces.Get(id);
+        Style = AvatarFaces.StyleOf(id);
         Name = "Avatar_" + id + "_" + (++_serial);
         int seed = id.GetHashCode(StringComparison.Ordinal) * 31 + _serial * 7919;
         _rng = new Random(seed);
@@ -379,11 +346,13 @@ public partial class AvatarActor : Node3D
 
     // ---------------------------------------------------------------------------------------------- reactions
 
-    /// <summary>Reacts to a game situation with a fitting expression and gesture. Each avatar picks among a few
-    /// variants and starts after a tiny random delay, so a crowd does not move in sync.</summary>
+    /// <summary>Reacts to a game situation with an expression and gesture that fit both the situation and the avatar's
+    /// <see cref="Style"/> (cute / cool / evil). Each avatar picks among a few variants and starts after a tiny random
+    /// delay, so a crowd does not move in sync.</summary>
     public void React(Situation s)
     {
-        if (!Reactions.TryGetValue(s, out var list) || list.Length == 0) return;
+        var list = AvatarPersonality.For(Style, s);
+        if (list.Length == 0) return;
         _pending = list[_rng.Next(list.Length)];
         _reactIn = s is Situation.Hit or Situation.Fall or Situation.Playing or Situation.PlayingHard ? 0 : _rng.NextDouble() * 0.28;
         if (_reactIn <= 0) RunPending();
@@ -395,9 +364,14 @@ public partial class AvatarActor : Node3D
         _pending = null; _reactIn = -1;
         if (c is null) return;
         SetExpression(c.Face, c.Hold);
+        if (c.Pop is { } pop && ShowEmotes) ShowEmote(pop);
         if (c.Body is { } g) PlayGesture(g, c.Loop, c.After);
         else if (c.Face == Expression.Effort && Ambient == Gesture.Idle) PlayGesture(Gesture.EffortLean, false, null);
     }
+
+    /// <summary>A random variant index 0..n-1 from this avatar's own random stream (stable per avatar, different
+    /// between avatars): for adapters that choose among style variants themselves.</summary>
+    public int Roll(int n) => n <= 1 ? 0 : _rng.Next(n);
 
     // ---------------------------------------------------------------------------------------------- rendering knobs
 
@@ -472,7 +446,8 @@ public partial class AvatarActor : Node3D
         if (IdleVariety && Ambient == Gesture.Idle && _oneShotLeft <= 0 && (_idleIn -= delta) <= 0)
         {
             _idleIn = 7 + _rng.NextDouble() * 10;
-            PlayGesture(_rng.Next(3) == 0 ? Gesture.IdleStretch : Gesture.IdleLook, false, null);
+            var idles = AvatarPersonality.IdleGestures(Style);
+            PlayGesture(idles[_rng.Next(idles.Length)], false, null);
         }
         if (_emote is not null && _emote.Visible)
         {

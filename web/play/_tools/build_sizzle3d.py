@@ -32,13 +32,16 @@ OUT = os.path.join(PLAY, 'sizzle3d')
 os.makedirs(os.path.join(OUT, 'av'), exist_ok=True)
 
 FPS = 30
-# Clips the phone's avatar uses (Sizzle's moods, MgChibi / AvatarActor names)
-CLIPS = ['idle', 'effort', 'fidget', 'shock', 'cheer', 'fist_pump', 'slump', 'dance', 'wave', 'cry', 'head_in_hands']
-# Expressions (AvatarFaces names) and whether a blink frame is made (eyes that can blink: AvatarFaces.CanBlink)
-EXPRESSIONS = ['neutral', 'effort', 'nervous', 'happy', 'surprised', 'disappointed', 'cheering', 'crying']
+# Clips the phone's avatar uses (Sizzle's moods in every avatar style, MgChibi / AvatarActor names)
+CLIPS = ['idle', 'effort', 'fidget', 'shock', 'cheer', 'fist_pump', 'slump', 'dance', 'wave', 'cry', 'head_in_hands',
+         'clap', 'win', 'point', 'taunt', 'rub_hands', 'pout']
+# Expressions (AvatarFaces names) and whether a blink frame is made (eyes that can blink: AvatarFaces.CanBlink).
+# smug / laughing / pouty are the cool / evil styles' cheer, victory and sad faces. 18 cells: 11 open + 7 blinks.
+EXPRESSIONS = ['neutral', 'effort', 'nervous', 'happy', 'surprised', 'disappointed', 'cheering', 'crying', 'smug',
+               'laughing', 'pouty']
 BLINKABLE = {'open', 'half', 'wide', 'side', 'sparkle', 'teary', 'narrow'}
-NO_BLINK = {'crying'}
-EMOTES = ['sparkle', 'exclaim', 'gloom', 'tear']
+NO_BLINK = {'crying', 'pouty'}
+EMOTES = ['sparkle', 'exclaim', 'gloom', 'tear', 'anger', 'note', 'steam']
 TEX = 1024
 CELL_W, CELL_H = 256, 192            # an expression frame: the 512x384 face area at half size
 STRIP_Y = 892                        # atlas rows 380..511 (body) at y = row + 512

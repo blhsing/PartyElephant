@@ -14,8 +14,10 @@ public enum MgMood { Neutral, Effort, Nervous, Cheer, Shock, Dizzy, Sad, Victory
 /// stickers). The views call <see cref="Base"/> (looping locomotion: idle, run, glide, fall, hold, wave),
 /// <see cref="SetMood"/> (lasting state) and <see cref="React"/> (short reaction driven by a frame event):
 /// a mood always sets the face; with <c>body: true</c> it also plays a gesture (effort lean, shock jump, dizzy
-/// wobble, slump, cheer, victory dance …). The node itself is a plain Node3D the views move, turn and scale; the
-/// model faces +Z.
+/// wobble, slump, cheer, victory dance …). Cheer, Sad, Victory and the round finale (<see cref="Celebrate"/>,
+/// <see cref="Grieve"/>) follow the avatar's style (cute / cool / evil, docs/DESIGN.md §7); the gameplay signals
+/// (effort, nervous, shock, dizzy) look the same for every style. The node itself is a plain Node3D the views move,
+/// turn and scale; the model faces +Z.
 /// </summary>
 public partial class MgChibi : Node3D
 {
@@ -33,6 +35,8 @@ public partial class MgChibi : Node3D
     private bool _moodBody = true, _dirty = true, _started;
     private Gesture? _shown;
     private double _t;
+    private AvatarStyle _style;
+    private int _variant;           // this chibi's pick among its style's variants (stable, so a crowd differs)
 
     /// <param name="emotes">Emote stickers above the head (switch off when 20+ avatars share one screen).</param>
     public static MgChibi Create(string? avatarId, int slot, float outlineMinPixels = 1.2f, int salt = 0, bool emotes = true)
@@ -42,6 +46,8 @@ public partial class MgChibi : Node3D
         c._actor.SetOutline(outlineMinPixels);
         c._actor.ShowEmotes = emotes;
         c._actor.IdleVariety = false;       // the minigame decides what the body does
+        c._style = c._actor.Style;
+        c._variant = c._actor.Roll(2);
         c.Name = "Chibi_" + c._actor.AvatarId;
         c.AddChild(c._actor);
         _ = slot;
@@ -66,6 +72,7 @@ public partial class MgChibi : Node3D
         if (mood == _mood && body == _moodBody) return;
         _mood = mood; _moodBody = body; _dirty = true; _started = true;
         _actor.SetExpression(Face(mood));
+        if (mood == MgMood.Sad && _style == AvatarStyle.Evil) Pop(Emote.Steam);
     }
 
     /// <summary>Short reaction (frame event): face for <paramref name="seconds"/>; with <paramref name="body"/> a one-shot gesture.</summary>
@@ -76,53 +83,90 @@ public partial class MgChibi : Node3D
         if (!body) return;
         Gesture g = mood switch
         {
-            MgMood.Cheer => (GetInstanceId() & 1) == 0 ? Gesture.Cheer : Gesture.FistPump,
-            MgMood.Victory => Gesture.FistPump,
+            MgMood.Cheer => _style switch
+            {
+                AvatarStyle.Cool => _variant == 0 ? Gesture.FistPump : Gesture.Point,
+                AvatarStyle.Evil => _variant == 0 ? Gesture.RubHands : Gesture.Taunt,
+                _ => _variant == 0 ? Gesture.Cheer : Gesture.Clap,
+            },
+            MgMood.Victory => _style switch { AvatarStyle.Cool => Gesture.FistPump, AvatarStyle.Evil => Gesture.Taunt, _ => Gesture.Cheer },
             MgMood.Shock => Gesture.ShockJump,
             MgMood.Dizzy => Gesture.DizzyWobble,
-            MgMood.Sad => Gesture.Slump,
+            MgMood.Sad => _style switch { AvatarStyle.Cool => Gesture.Slump, AvatarStyle.Evil => Gesture.Pout, _ => Gesture.Cry },
             MgMood.Effort => Gesture.EffortLean,
             MgMood.Nervous => Gesture.Fidget,
             _ => Gesture.Idle,
         };
+        if (mood == MgMood.Sad && _style == AvatarStyle.Evil) Pop(Emote.Anger);
         if (g == Gesture.Idle) return;
         _actor.SpeedScale = 1;
         _actor.PlayGesture(g);          // once, then the actor returns to its ambient clip
         _busy = Mathf.Max(seconds, 0.9f);
     }
 
-    /// <summary>Round finale for a winner: victory dance; a scorner (<paramref name="scorn"/>) first taunts with a smug face.</summary>
-    public void Celebrate(bool scorn)
+    /// <summary>Round finale for a winner, in the avatar's style: cute cheers or claps (heart), cool fist-pumps or
+    /// points (star), evil taunts or rubs its hands with a villain's laugh; then the style's victory loop.</summary>
+    public void Celebrate()
     {
         SetMood(MgMood.Victory);
-        if (!scorn) return;
-        _actor.SetExpression(Expression.Smug, 2.2f);
+        var (face, g, pop) = _style switch
+        {
+            AvatarStyle.Cool => (Expression.Smug, _variant == 0 ? Gesture.FistPump : Gesture.Point, Emote.Star),
+            AvatarStyle.Evil => (Expression.Laughing, _variant == 0 ? Gesture.Taunt : Gesture.RubHands, (Emote?)null),
+            _ => (Expression.Cheering, _variant == 0 ? Gesture.Clap : Gesture.Cheer, Emote.Heart),
+        };
+        _actor.SetExpression(face, 2.2f);
+        if (pop is { } p) Pop(p);
         _actor.SpeedScale = 1;
-        _actor.PlayGesture(Gesture.Taunt);
+        _actor.PlayGesture(g);
         _busy = 2.0f;
     }
 
-    /// <summary>Round finale for a loser near the winners: cries or holds their head, then slumps in sorrow.</summary>
-    public void Grieve(bool cry)
+    /// <summary>Round finale for a loser near the winners, in the avatar's style: cute cries, cool holds its head or
+    /// looks away, evil seethes (anger / steam) or pouts; then the style's sad loop.</summary>
+    public void Grieve()
     {
         SetMood(MgMood.Sad);
-        _actor.SetExpression(cry ? Expression.Crying : Expression.Disappointed, 2.6f);
+        var (face, g, pop) = _style switch
+        {
+            AvatarStyle.Cool => (Expression.Disappointed, _variant == 0 ? Gesture.HeadInHands : Gesture.IdleLook, (Emote?)null),
+            AvatarStyle.Evil => (Expression.Pouty, _variant == 0 ? Gesture.ShockJump : Gesture.Pout, (Emote?)(_variant == 0 ? Emote.Anger : Emote.Steam)),
+            _ => (Expression.Crying, Gesture.Cry, (Emote?)null),
+        };
+        _actor.SetExpression(face, 2.6f);
+        if (pop is { } p) Pop(p);
         _actor.SpeedScale = 1;
-        _actor.PlayGesture(cry ? Gesture.Cry : Gesture.HeadInHands);
+        _actor.PlayGesture(g);
         _busy = 2.2f;
     }
 
-    private static Expression Face(MgMood m) => m switch
+    private void Pop(Emote e)
+    {
+        if (_actor.ShowEmotes) _actor.ShowEmote(e);
+    }
+
+    private Expression Face(MgMood m) => m switch
     {
         MgMood.Effort => Expression.Effort,
         MgMood.Nervous => Expression.Nervous,
-        MgMood.Cheer => Expression.Happy,
+        MgMood.Cheer => _style switch { AvatarStyle.Cool => Expression.Smug, AvatarStyle.Evil => Expression.Laughing, _ => Expression.Happy },
         MgMood.Shock => Expression.Surprised,
         MgMood.Dizzy => Expression.Dizzy,
-        MgMood.Sad => Expression.Disappointed,
-        MgMood.Victory => Expression.Cheering,
+        MgMood.Sad => _style switch { AvatarStyle.Cool => Expression.Disappointed, AvatarStyle.Evil => Expression.Pouty, _ => Expression.Crying },
+        MgMood.Victory => _style switch { AvatarStyle.Cool => Expression.Smug, AvatarStyle.Evil => Expression.Laughing, _ => Expression.Cheering },
         _ => Expression.Neutral,
     };
+
+    /// <summary>The style's lasting victory loop (cute: dance or cheer, cool: win jump, evil: taunt or dance).</summary>
+    private Gesture VictoryLoop() => _style switch
+    {
+        AvatarStyle.Cool => Gesture.Win,
+        AvatarStyle.Evil => _variant == 0 ? Gesture.Taunt : Gesture.VictoryDance,
+        _ => _variant == 0 ? Gesture.VictoryDance : Gesture.Cheer,
+    };
+
+    /// <summary>The style's lasting sad loop (cute: cry, cool: slump, evil: arms-crossed pout).</summary>
+    private Gesture SadLoop() => _style switch { AvatarStyle.Cool => Gesture.Slump, AvatarStyle.Evil => Gesture.Pout, _ => Gesture.Cry };
 
     private static Gesture ClipGesture(string clip) => clip switch
     {
@@ -143,8 +187,8 @@ public partial class MgChibi : Node3D
         if (_moodBody)
             switch (_mood)
             {
-                case MgMood.Victory: want = Gesture.VictoryDance; speed = 1; break;
-                case MgMood.Sad: want = Gesture.Slump; speed = 1; break;
+                case MgMood.Victory: want = VictoryLoop(); speed = 1; break;
+                case MgMood.Sad: want = SadLoop(); speed = 1; break;
                 case MgMood.Effort: want = Gesture.EffortLean; speed = 1; break;
                 case MgMood.Nervous: want = Gesture.Fidget; speed = 1.2f; break;
             }

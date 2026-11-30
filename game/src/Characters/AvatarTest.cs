@@ -11,7 +11,7 @@ namespace PartyElephant.Game.Characters;
 ///     -GameArgs "--win --mute --attach --avatar-test=expr --shot=C:\tmp\expr.png --shot-at=3,7,11 --quit-at=12"
 /// </code>
 /// <c>--avatar-test=expr</c>: pages of 2 avatars × 15 expressions (AvatarPortrait tiles, a new page every 4 s);
-/// <c>gest</c>: all 32 clips side by side in 3D; <c>react</c>: 36 avatars reacting to a new situation every 3 s.
+/// <c>gest</c>: all 32 clips side by side in 3D; <c>react</c>: 36 avatars (rows: cute, cool, evil) reacting to a new situation every 2.5 s.
 /// <c>--avatar-ids=a,b,…</c> picks the avatars.
 /// </summary>
 public partial class AvatarTest : Node
@@ -57,7 +57,7 @@ public partial class AvatarTest : Node
             {
                 _situation = s;
                 foreach (var a in _crowd) a.React((Situation)s);
-                if (_caption is not null) _caption.Text = ((Situation)s).ToString();
+                if (_caption is not null) _caption.Text = ((Situation)s) + "   (front: cute, middle: cool, back: evil)";
             }
         }
     }
@@ -153,12 +153,16 @@ public partial class AvatarTest : Node
         var world = new Node3D();
         AddChild(world);
         world.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color("2E2656") } });
-        var cam = new Camera3D { Fov = 30, Current = true, Position = new Vector3(0, 3.4f, 11.5f), RotationDegrees = new Vector3(-12, 0, 0) };
+        var cam = new Camera3D { Fov = 30, Current = true, Position = new Vector3(0, 6.2f, 12.5f), RotationDegrees = new Vector3(-24, 0, 0) };
         world.AddChild(cam);
+        // one row per style (front: cute, middle: cool, back: evil), 6 f + 6 m each, to compare the personalities
+        var ids = new List<string>();
+        foreach (var style in new[] { "cute", "cool", "evil" })
+            for (int k = 0; k < 12; k++) ids.Add($"{(k % 2 == 0 ? "f" : "m")}-{style}-{k / 2 + 1:00}");
         for (int i = 0; i < 36; i++)
         {
-            var a = AvatarActor.Create("bot:" + (i + 1));
-            a.Position = new Vector3((i % 9 - 4) * 1.05f, 0, -(i / 9) * 1.5f);
+            var a = AvatarActor.Create(ids[i]);
+            a.Position = new Vector3((i % 12 - 5.5f) * 0.95f, 0, -(i / 12) * 1.6f);
             a.Scale = Vector3.One * 1.1f;
             world.AddChild(a);
             _crowd.Add(a);

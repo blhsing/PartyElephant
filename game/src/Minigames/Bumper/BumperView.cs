@@ -443,7 +443,7 @@ public partial class BumperView : MgView
         foreach (var b in _order)
         {
             if (b.State is not (0 or 1 or 2 or 4) || b.Lost) continue;
-            if (b.State != 2 && (winnerIds is null || winnerIds.Contains(b.Id))) { _winners.Add(b); b.Chibi.Celebrate(Scorns(b.Id)); b.Tag.Punch(); }
+            if (b.State != 2 && (winnerIds is null || winnerIds.Contains(b.Id))) { _winners.Add(b); b.Chibi.Celebrate(); b.Tag.Punch(); }
             else
             {
                 // knocked off in the very last tick: that frame never arrived, so finish it here
@@ -461,7 +461,7 @@ public partial class BumperView : MgView
         {
             if (!b.Floating || !b.Root.Visible || _winners.Contains(b)) continue;
             var at = new Vector3(b.FloatXZ.X, 0, b.FloatXZ.Z);
-            if (_winners.Any(w => new Vector3(w.Pos.X, 0, w.Pos.Z).DistanceTo(at) < 9f)) b.Chibi.Grieve(Cries(b.Id));
+            if (_winners.Any(w => new Vector3(w.Pos.X, 0, w.Pos.Z).DistanceTo(at) < 9f)) b.Chibi.Grieve();
         }
         Mg.Sfx("whistle_end");
         if (_winners.Count > 0) Mg.Sfx("cheer_big", -2);

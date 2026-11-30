@@ -279,7 +279,7 @@ public partial class GlideView : MgView
         foreach (var g in _order)
         {
             if (g.State is not (0 or 1 or 2) || g.Lost) continue;
-            if (g.State != 2 && (winnerIds is null || winnerIds.Contains(g.Id))) { _winners.Add(g); g.Chibi.Celebrate(Scorns(g.Id)); g.Tag.Punch(); }
+            if (g.State != 2 && (winnerIds is null || winnerIds.Contains(g.Id))) { _winners.Add(g); g.Chibi.Celebrate(); g.Tag.Punch(); }
             else
             {
                 // knocked out in the very last tick: that frame never arrived, so finish it here

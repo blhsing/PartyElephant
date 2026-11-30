@@ -27,6 +27,10 @@ public enum Emote
     Anger, Sweat, Sparkle, Heart, Zzz, Exclaim, Question, Dizzy, Note, Tear, Bulb, Gloom, Fire, Star, Dots, Steam,
 }
 
+/// <summary>An avatar's personality, from its id (<c>f-cute-01</c>, <c>m-evil-12</c>): each style reacts with its own
+/// set of expressions, gestures and emotes (AvatarPersonality, docs/DESIGN.md §7).</summary>
+public enum AvatarStyle { Cute, Cool, Evil }
+
 /// <summary>Game situations for <c>AvatarActor.React</c>; each maps to a few expression + gesture choices.</summary>
 public enum Situation
 {

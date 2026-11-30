@@ -714,11 +714,31 @@ function parseClips(a) {
 }
 
 // ================================================================ avatar (skeleton, clips, moods: MgChibi + AvatarActor)
+// Per-style personality (MgChibi + AvatarPersonality, docs/DESIGN.md §7): cheer, sad and victory differ between cute,
+// cool and evil avatars; the gameplay signals (effort, nervous, shock) are the same for every style. `v` = this
+// avatar's variant (0/1), picked once so it matches the TV's "a crowd does not move in sync".
 const MOOD_FACE = { neutral: 'neutral', effort: 'effort', nervous: 'nervous', cheer: 'happy', shock: 'surprised', sad: 'disappointed', victory: 'cheering', cry: 'crying' };
+const STYLE_FACE = {
+  cute: { cheer: 'happy', sad: 'crying', victory: 'cheering' },
+  cool: { cheer: 'smug', sad: 'disappointed', victory: 'smug' },
+  evil: { cheer: 'laughing', sad: 'pouty', victory: 'laughing' },
+};
 const MOOD_LOOP = { effort: ['effort', 1], nervous: ['fidget', 1.2], sad: ['slump', 1], victory: ['dance', 1], neutral: ['idle', 1], wave: ['wave', 1] };
+const STYLE_LOOP = {
+  cute: { sad: () => 'cry', victory: (v) => (v ? 'cheer' : 'dance') },
+  cool: { sad: () => 'slump', victory: () => 'win' },
+  evil: { sad: () => 'pout', victory: (v) => (v ? 'dance' : 'taunt') },
+};
+const STYLE_REACT = {
+  cute: { cheer: (v) => (v ? 'clap' : 'cheer'), victory: () => 'cheer', sad: () => 'cry' },
+  cool: { cheer: (v) => (v ? 'point' : 'fist_pump'), victory: () => 'fist_pump', sad: () => 'slump' },
+  evil: { cheer: (v) => (v ? 'taunt' : 'rub_hands'), victory: () => 'taunt', sad: () => 'pout' },
+};
+/** The style part of an avatar id (f-cool-01 → cool); unknown = cute (AvatarFaces.StyleOf). */
+export function styleOf(id) { const st = String(id || '').split('-')[1]; return st === 'cool' || st === 'evil' ? st : 'cute'; }
 
 class Avatar {
-  constructor(gl, data, sh, seed) {
+  constructor(gl, data, sh, seed, style = 'cute') {
     const { meta, blob } = data.mesh;
     this.meta = meta;
     const n = meta.verts;
@@ -749,6 +769,8 @@ class Avatar {
     this.bones = new Float32Array(this.joints.length * 16);
     this.rng = seed;
     this.jitter = 0.94 + this.rand() * 0.12;
+    this.style = STYLE_FACE[style] ? style : 'cute';
+    this.variant = this.rand() < 0.5 ? 0 : 1;
     // animation state: current clip (+ time) blending in over the previous one
     this.cur = null; this.prev = null; this.blend = 1; this.blendDur = 0.15;
     this.ambient = 'idle'; this.ambientSpeed = 1; this.oneShotLeft = 0;
@@ -766,24 +788,40 @@ class Avatar {
     this.prev = this.cur; this.blend = blend > 0 && this.prev ? 0 : 1; this.blendDur = blend || 0.15;
     this.cur = { name, time: 0, speed, loop };
   }
+  /** The face of a mood in this avatar's style (MgChibi.Face). */
+  moodFace(m) { return STYLE_FACE[this.style][m] || MOOD_FACE[m] || 'neutral'; }
+  /** The looping clip of a mood in this avatar's style (MgChibi.VictoryLoop / SadLoop). */
+  moodLoop(m) {
+    const [c, sp] = MOOD_LOOP[m] || MOOD_LOOP.neutral;
+    const own = STYLE_LOOP[this.style][m];
+    return [own ? own(this.variant) : c, sp];
+  }
   /** Lasting mood (MgChibi.SetMood): face + looping body clip. */
   setMood(m) {
     if (m === this.mood) return;
     this.mood = m;
-    this.setFace(MOOD_FACE[m] || 'neutral', 0);
-    if (this.busy <= 0) { const [c, sp] = MOOD_LOOP[m] || MOOD_LOOP.neutral; this.play(c, 0.18, true, sp); }
+    this.setFace(this.moodFace(m), 0);
+    if (m === 'sad' && this.style === 'evil') this.pop('steam');
+    if (this.busy <= 0) { const [c, sp] = this.moodLoop(m); this.play(c, 0.18, true, sp); }
   }
   /** Short reaction (MgChibi.React): face for `sec`, plus a one-shot gesture. */
   reactTo(m, sec) {
     this.react = m; this.reactLeft = sec;
-    this.setFace(MOOD_FACE[m] || 'neutral', Math.max(0.3, sec));
-    const g = { cheer: this.rand() < 0.5 ? 'cheer' : 'fist_pump', victory: 'fist_pump', shock: 'shock', sad: 'slump', effort: 'effort', nervous: 'fidget' }[m];
+    this.setFace(this.moodFace(m), Math.max(0.3, sec));
+    const own = STYLE_REACT[this.style][m];
+    const g = own ? own(this.variant) : { shock: 'shock', effort: 'effort', nervous: 'fidget' }[m];
+    if (m === 'sad' && this.style === 'evil') this.pop('anger');
     if (!g || !this.clips[g]) return;
     const c = this.clips[g];
     const total = c.loop ? c.len * Math.ceil(1.6 / c.len) : c.len;
     this.play(g, 0.12, false);
     this.cur.time = 0;
     this.busy = Math.max(0.3, total / this.jitter - 0.12);   // AvatarActor: the one-shot, then back to the lasting clip
+  }
+  /** Pops an emote sticker (one the bake included) instead of the expression's own. */
+  pop(name) {
+    const k = this.sh.index.emotes.indexOf(name);
+    if (k >= 0) { this.emote = k; this.emoteT = 0; }
   }
   setFace(f, hold) {
     if (hold > 0) { this.faceHold = hold; } else { this.baseFace = f; this.faceHold = 0; }
@@ -799,9 +837,9 @@ class Avatar {
   }
   update(dt) {
     this.t += dt;
-    if (this.faceHold > 0 && (this.faceHold -= dt) <= 0) this.face = this.baseFace || MOOD_FACE[this.mood];
+    if (this.faceHold > 0 && (this.faceHold -= dt) <= 0) this.face = this.baseFace || this.moodFace(this.mood);
     if (this.reactLeft > 0) this.reactLeft -= dt;
-    if (this.busy > 0 && (this.busy -= dt) <= 0) { const [c, sp] = MOOD_LOOP[this.mood] || MOOD_LOOP.neutral; this.play(c, 0.2, true, sp); }
+    if (this.busy > 0 && (this.busy -= dt) <= 0) { const [c, sp] = this.moodLoop(this.mood); this.play(c, 0.2, true, sp); }
     // blinking (AvatarActor): every 2.2–5.8 s, now and then a double blink
     if (this.blinkLeft > 0) { if ((this.blinkLeft -= dt) <= 0) this.blink = false; }
     else if ((this.blinkIn -= dt) <= 0) { this.blinkIn = this.rand() < 0.18 ? 0.22 : 2.2 + this.rand() * 3.6; this.blink = true; this.blinkLeft = 0.11; }
@@ -881,8 +919,9 @@ export async function createSizzle3D(opts = {}) {
   if (!gl) throw new Error('no WebGL');
   const sh = await loadShared();
   let avatarData = null;
+  const avatarId = resolveAvatar(opts.avatarId);
   if (opts.avatar !== false) {
-    try { avatarData = await loadAvatar(resolveAvatar(opts.avatarId)); }
+    try { avatarData = await loadAvatar(avatarId); }
     catch (e) { console.warn('sizzle3d: avatar unavailable, drawing without it', e); }
   }
   if (gl.isContextLost()) throw new Error('context lost');
@@ -989,7 +1028,7 @@ export async function createSizzle3D(opts = {}) {
   let oilR = 0.49;
   build();
 
-  const avatar = avatarData ? new Avatar(gl, avatarData, sh, (Math.random() * 4294967296) >>> 0) : null;
+  const avatar = avatarData ? new Avatar(gl, avatarData, sh, (Math.random() * 4294967296) >>> 0, styleOf(avatarId)) : null;
   const emoteTex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, emoteTex);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
