@@ -383,6 +383,22 @@ public partial class PodiumScreen : PeScreen
         _cam.LookAt(tgt + new Vector3(0, 0.25f, 0));
     }
 
+    /// <summary>
+    /// The crowd turns to whoever is in the spotlight: the place revealed last (3rd, then 2nd, then the winner, who
+    /// keeps it). Before the first reveal they face the camera.
+    /// </summary>
+    private void TurnCrowdToSpotlight(float dt)
+    {
+        Entry? spot = null;
+        for (int r = Math.Min(_stage, 3); r >= 1 && spot is null; r--)
+            _top.TryGetValue(4 - r, out spot); // stage 1 → 3rd, 2 → 2nd, 3+ → 1st (falls back when a place is empty)
+        if (spot is null) return;
+        float k = 1 - Mathf.Exp(-5f * dt);
+        var at = spot.Avatar.GlobalPosition;
+        foreach (var e in _entries)
+            if (e.P.Rank > 3) e.Avatar.FaceTo(at - e.Avatar.GlobalPosition, k);
+    }
+
     public override void _Process(double delta)
     {
         if (!_built) return;
@@ -406,6 +422,8 @@ public partial class PodiumScreen : PeScreen
             MoveChild(_rain, _tags.GetIndex());
         }
         if (_t > 0.6) TestShot("podium_start");
+        if (_stage == 1 && _t > 2.1) TestShot("podium_third");
+        if (_stage == 2 && _t > 3.7) TestShot("podium_second");
         if (_stage == 3 && _t > 4.75) TestShot("podium");
         if (_stage == 3 && _t > 5.0)
         {
@@ -419,6 +437,7 @@ public partial class PodiumScreen : PeScreen
             _next.CreateTween().TweenProperty(_next, "modulate:a", 1f, 0.3);
             _next.GrabFocus();
         }
+        TurnCrowdToSpotlight((float)delta);
         if (_stage >= 3) _push = Mathf.MoveToward(_push, 1, (float)delta * 0.45f);
         float k = Mathf.SmoothStep(0, 1, _push);
         _cam.Position = _camFrom.Lerp(_camTo, k) + new Vector3(Mathf.Sin((float)_t * 0.5f) * 0.12f, 0, 0);
