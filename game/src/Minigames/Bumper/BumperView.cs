@@ -759,14 +759,27 @@ public partial class BumperView : MgView
         k = Mathf.Clamp(k, 0, 1);
         var w = new Vector3(at.X, WaterTop, at.Z);
         bool crowd = N > 20;
-        int crown = (crowd ? 6 : 9) + (int)(k * (crowd ? 6 : 10));
+        // crown: a ring of water drops thrown up and out (stretched along their flight by the particle shader)
+        var water = new Color("9ED8F5");
+        int crown = (crowd ? 12 : 18) + (int)(k * (crowd ? 10 : 18));
         for (int i = 0; i < crown; i++)
         {
-            float a = Mathf.Tau * (i + Fx.Rand(0, 0.5f)) / crown;
+            float a = Mathf.Tau * (i + Fx.Rand(0, 0.6f)) / crown;
             var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-            Fx.Emit(MgParticles.Shape.Puff, w + d * (0.2f + 0.3f * k), d * (1.2f + 2.2f * k) + Vector3.Up * (2.2f + 3.2f * k), new Color("EAF8FF"),
-                0.45f + 0.25f * k, 0.18f + 0.15f * k, 0.38f + 0.3f * k, 9f, 1.2f, 0, 0.85f);
+            float up = Fx.Rand(2.4f, 3.4f) + 3.4f * k, outV = Fx.Rand(1.0f, 1.8f) + 1.8f * k;
+            Fx.Emit(MgParticles.Shape.Drop, w + d * (0.25f + 0.3f * k), d * outV + Vector3.Up * up, water,
+                2 * up / 13f, 0.17f + 0.1f * k, 0.11f, 13f, 0.3f, 0, 0.92f);
         }
+        // big hits: a jet straight up from the middle that falls back
+        if (k > 0.4f)
+            for (int i = 0; i < (crowd ? 3 : 6); i++)
+            {
+                var d = Fx.RandDir(); d.Y = 0;
+                float up = Fx.Rand(4.5f, 6.5f) * k + 2f;
+                Fx.Emit(MgParticles.Shape.Drop, w + d * 0.1f, d * 0.5f + Vector3.Up * up, water, 2 * up / 13f, 0.16f + 0.06f * k, 0.1f, 13f, 0.2f, 0, 0.9f);
+            }
+        // the impact ring on the surface
+        Fx.Emit(MgParticles.Shape.GroundRing, w + Vector3.Up * 0.02f, Vector3.Zero, new Color("F2FBFF"), 0.5f + 0.3f * k, 0.5f, 1.8f + 1.8f * k, 0, 0, 0, 0.7f);
         int drops = (crowd ? 5 : 8) + (int)(k * (crowd ? 6 : 12));
         const float g = 12f;
         for (int i = 0; i < drops; i++)
@@ -774,7 +787,7 @@ public partial class BumperView : MgView
             var d = Fx.RandDir(); d.Y = 0; d = d.Normalized();
             float vy = Fx.Rand(2.5f, 4.5f + 3f * k), vh = Fx.Rand(0.8f, 2.4f + 1.5f * k);
             float tFly = 2 * vy / g;                       // back down to the surface
-            Fx.Emit(MgParticles.Shape.Dot, w + Vector3.Up * 0.1f, d * vh + Vector3.Up * vy, new Color("DDF3FF"), tFly, 0.12f + 0.06f * k, 0.08f, g, 0, 0, 0.95f);
+            Fx.Emit(MgParticles.Shape.Drop, w + Vector3.Up * 0.1f, d * vh + Vector3.Up * vy, new Color("B4E3F8"), tFly, 0.1f + 0.05f * k, 0.08f, g, 0, 0, 0.95f);
             if (i < 4)
             {
                 // a few droplets come back down with a tiny splash where they land
@@ -783,10 +796,11 @@ public partial class BumperView : MgView
             }
         }
         // foam patch that spreads and fades
-        Fx.Emit(MgParticles.Shape.Foam, w + Vector3.Up * 0.01f, Vector3.Zero, Colors.White, 1.6f + 1.2f * k, 0.8f + 0.8f * k, 1.8f + 2.2f * k, 0, 0, Fx.Rand(-0.3f, 0.3f), 0.8f);
+        Fx.Emit(MgParticles.Shape.Foam, w + Vector3.Up * 0.01f, Vector3.Zero, new Color("EEF9FF"), 1.4f + 1.0f * k, 0.7f + 0.7f * k, 1.6f + 1.8f * k, 0, 0, Fx.Rand(-0.3f, 0.3f), 0.6f);
+        // faint spray haze for big hits (kept thin: thick white puffs read as snow)
         if (k > 0.55f)
-            for (int i = 0; i < (crowd ? 3 : 6); i++)
-                Fx.Emit(MgParticles.Shape.Puff, w + Fx.RandDir() * 0.4f + Vector3.Up * 0.5f, Fx.RandDir() * 0.6f + Vector3.Up * 0.8f, new Color("F4FBFF"), 1.2f, 0.6f, 1.6f, -0.2f, 0.8f, 0, 0.3f);
+            for (int i = 0; i < (crowd ? 2 : 4); i++)
+                Fx.Emit(MgParticles.Shape.Puff, w + Fx.RandDir() * 0.3f + Vector3.Up * 0.6f, Fx.RandDir() * 0.5f + Vector3.Up * 0.9f, new Color("DDF2FF"), 0.8f, 0.4f, 1.1f, -0.2f, 1.0f, 0, 0.14f);
         AddRipple(w, 0.35f + 0.9f * k);
         if (sound)
         {
@@ -806,7 +820,7 @@ public partial class BumperView : MgView
             for (int i = 0; i < 3; i++)
             {
                 var dir = Fx.RandDir(); dir.Y = Mathf.Abs(dir.Y) + 0.6f;
-                Fx.Emit(MgParticles.Shape.Dot, at, dir * 1.4f, new Color("E6F7FF"), 0.22f, d.W * 0.8f, 0.03f, 10f);
+                Fx.Emit(MgParticles.Shape.Drop, at, dir * 1.4f, new Color("B4E3F8"), 0.22f, d.W * 0.8f, 0.03f, 10f);
             }
             if (d.W > 0.18f) AddRipple(at, 0.12f);
         }

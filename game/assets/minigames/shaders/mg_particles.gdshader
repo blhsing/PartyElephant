@@ -1,5 +1,6 @@
 // CPU particle sprites (MgParticles): camera-facing quads, toy shapes drawn procedurally.
-// Instance transform: origin = position, uniform scale = size. INSTANCE_CUSTOM: x shape, y rotation, z alpha.
+// Instance transform: origin = position, uniform scale = size (basis column 0); for drops (9) basis column 1 holds the
+// world velocity instead. INSTANCE_CUSTOM: x shape, y rotation, z alpha.
 shader_type spatial;
 render_mode unshaded, depth_draw_never, cull_disabled, blend_mix, skip_vertex_transform, fog_disabled;
 
@@ -18,7 +19,19 @@ void vertex() {
 	q = p * 2.0;
 	vec2 r = vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a));
 	shape = INSTANCE_CUSTOM.x;
-	if (shape > 6.5) {
+	if (shape > 8.5) {
+		// 9: water drop, camera-facing but stretched along its on-screen velocity (basis column 1 = world velocity)
+		vec2 vv = (VIEW_MATRIX * vec4(MODEL_MATRIX[1].xyz, 0.0)).xy;
+		float len = length(vv);
+		vec2 along = len > 1e-4 ? vv / len : vec2(0.0, 1.0);
+		vec2 side = vec2(along.y, -along.x);
+		float st = 1.0 + clamp(len * 0.09, 0.0, 2.2);
+		vec2 v2 = side * p.x * s + along * p.y * s * st;
+		vec3 world = center + INV_VIEW_MATRIX[0].xyz * v2.x + INV_VIEW_MATRIX[1].xyz * v2.y;
+		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
+		float d = -(VIEW_MATRIX * vec4(center, 1.0)).z;
+		if (d > 0.01) VERTEX *= max(d - min(s * st, 2.0), min(d, 0.6)) / d;
+	} else if (shape > 6.5) {
 		// 7: ground ring, 8: foam patch; lying flat in the XZ plane (shockwaves on a floor; no billboard, so the floor never cuts it)
 		vec3 world = center + (vec3(1.0, 0.0, 0.0) * r.x + vec3(0.0, 0.0, 1.0) * r.y) * s;
 		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
@@ -66,6 +79,15 @@ void fragment() {
 	} else if (sh == 7) {     // ground shockwave: bright rim, faint inside
 		m = smoothstep(0.6, 0.74, r) * (1.0 - smoothstep(0.9, 1.0, r)) + 0.18 * (1.0 - smoothstep(0.3, 0.75, r)) * step(r, 1.0);
 		col = mix(col, vec3(1.0), 0.35 * smoothstep(0.7, 0.85, r) * (1.0 - smoothstep(0.85, 0.95, r)));
+	} else if (sh == 9) {     // water drop: round head leading (+y), tapering tail; darker blue rim, white glint
+		vec2 h = q - vec2(0.0, 0.38);
+		float head = length(h) / 0.6;
+		float hw = 0.6 * clamp((q.y + 1.0) / 1.38, 0.0, 1.0);
+		float tail = q.y < 0.38 ? abs(q.x) / max(hw, 1e-3) : 2.0;
+		float dd = min(head, tail);
+		m = 1.0 - smoothstep(0.82, 1.0, dd);
+		col = mix(col, col * vec3(0.5, 0.72, 0.95), smoothstep(0.45, 0.95, dd));
+		col = mix(col, vec3(1.0), 0.9 * (1.0 - smoothstep(0.0, 0.22, length(h - vec2(-0.2, 0.18)))));
 	} else if (sh == 8) {     // foam patch on water: soft blotchy white disc
 		float blot = 0.6 + 0.4 * sin(q.x * 9.0 + q.y * 3.0) * sin(q.y * 8.0 - q.x * 2.0);
 		m = (1.0 - smoothstep(0.45, 1.0, r)) * blot;

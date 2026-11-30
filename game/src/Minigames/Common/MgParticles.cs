@@ -9,7 +9,7 @@ namespace PartyElephant.Game.Minigames;
 /// </summary>
 public partial class MgParticles : MultiMeshInstance3D
 {
-    public enum Shape { Puff = 0, Star = 1, Sparkle = 2, Confetti = 3, Ring = 4, Dot = 5, Flake = 6, GroundRing = 7, Foam = 8 }
+    public enum Shape { Puff = 0, Star = 1, Sparkle = 2, Confetti = 3, Ring = 4, Dot = 5, Flake = 6, GroundRing = 7, Foam = 8, Drop = 9 }
 
     private struct P
     {
@@ -127,9 +127,11 @@ public partial class MgParticles : MultiMeshInstance3D
             float size = Mathf.Lerp(p.Size0, p.Size1, 1 - (1 - t) * (1 - t));
             float a = p.Alpha * Mathf.Min(1f, (1 - t) * 3.5f);
             int o = w * 20;
-            _buf[o] = size; _buf[o + 1] = 0; _buf[o + 2] = 0; _buf[o + 3] = p.Pos.X;
-            _buf[o + 4] = 0; _buf[o + 5] = size; _buf[o + 6] = 0; _buf[o + 7] = p.Pos.Y;
-            _buf[o + 8] = 0; _buf[o + 9] = 0; _buf[o + 10] = size; _buf[o + 11] = p.Pos.Z;
+            // drops carry their world velocity in basis column 1 (the shader stretches them along it)
+            bool drop = p.Shape == (int)Shape.Drop;
+            _buf[o] = size; _buf[o + 1] = drop ? p.Vel.X : 0; _buf[o + 2] = 0; _buf[o + 3] = p.Pos.X;
+            _buf[o + 4] = 0; _buf[o + 5] = drop ? p.Vel.Y : size; _buf[o + 6] = 0; _buf[o + 7] = p.Pos.Y;
+            _buf[o + 8] = 0; _buf[o + 9] = drop ? p.Vel.Z : 0; _buf[o + 10] = size; _buf[o + 11] = p.Pos.Z;
             _buf[o + 12] = p.Col.R; _buf[o + 13] = p.Col.G; _buf[o + 14] = p.Col.B; _buf[o + 15] = p.Col.A;
             _buf[o + 16] = p.Shape; _buf[o + 17] = p.Rot; _buf[o + 18] = a; _buf[o + 19] = 0;
             if (w != i) _p[w] = p;
