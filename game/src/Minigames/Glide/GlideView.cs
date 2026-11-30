@@ -21,7 +21,6 @@ public partial class GlideView : MgView
     private sealed class Glider
     {
         public int Id, Slot, Seat, State = -1, Lives = 3;
-        public MgLives Life = null!;
         public Node3D Root = null!;
         public MeshInstance3D Plane = null!;
         public MgChibi Chibi = null!;
@@ -173,11 +172,8 @@ public partial class GlideView : MgView
             g.Chibi.Play("glide");
             g.Chibi.Desync(Mg.Hash(i * 5 + 2));
             g.Tag = AddTag(seat, p.Id);
-            // lives: a small row of hearts under the glider (the space above it is for the name)
-            g.Life = MgLives.Create(3, N <= 8 ? 10 : N <= 20 ? 8 : 7);
-            g.Life.Modulate = new Color(1, 1, 1, N > 12 ? 0.72f : 0.85f);   // like the tag
-            g.Life.Visible = false;
-            Hud2D.AddChild(g.Life);
+            g.Tag.LifeFill = true;   // lives = the tag's fill: each life lost turns a third of it white
+            g.Tag.SetPips(3);
             g.Tag.Modulate = new Color(1, 1, 1, N > 12 ? 0.72f : 0.85f);     // tags must not hide what is coming either
             g.Tag.Visible = false;
             float a = Mathf.Tau * i / Math.Max(1, N);
@@ -289,7 +285,7 @@ public partial class GlideView : MgView
                 g.Lost = true;
                 Fx.Hit(g.Pos, 1.5f, 6);
                 Fx.Puff(g.Pos, 1.6f, 9);
-                g.Life.SetLives(0);
+                g.Tag.SetPips(0);
                 g.Tag.SetDimmed(true);
                 g.Root.Visible = false;
                 g.State = 3;
@@ -345,8 +341,7 @@ public partial class GlideView : MgView
         UpdateCamera(dt, false);
         foreach (var g in _order)
         {
-            if (g.State == 3 || g.State < 0 || g.Ko) { g.Tag.Visible = false; g.Life.Visible = false; continue; }
-            g.Life.Follow(_cam, g.Pos - new Vector3(0, 0.25f, 0), 2, dt, 6);
+            if (g.State == 3 || g.State < 0 || g.Ko) { g.Tag.Visible = false; continue; }
             g.Tag.Follow(_cam, g.Pos + new Vector3(0, Ended && _winners.Contains(g) ? 1.25f : 0.6f, 0), 6);
         }
 
@@ -573,7 +568,7 @@ public partial class GlideView : MgView
         float fdt = (float)dt;
         int prevState = g.State;
         g.State = c.S;
-        if (c.L != g.Lives) { g.Lives = c.L; g.Life.SetLives(c.L); }
+        if (c.L != g.Lives) { g.Lives = c.L; g.Tag.SetPips(c.L); }
         if (g.Ko)
         {
             if (c.S is 0 or 1 && prevState is 3) { EndKo(g); }          // respawned (practice)

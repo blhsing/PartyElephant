@@ -18,6 +18,9 @@ public partial class MgNameTag : Control
     public int Pips { get; private set; } = -1;
     public int MaxPips { get; set; } = 3;
     public bool Dimmed { get; private set; }
+    /// <summary>Lives shown by the tag's own background instead of pips: the slot-tinted fill covers Pips / MaxPips of
+    /// the tag from the left, and each life lost turns another third white (Glide Academy).</summary>
+    public bool LifeFill { get; set; }
     public bool Compact { get; private set; }
     /// <summary>Marker + number (+ pips) only: for 20+ players on one shared screen, where names would bury the scene.</summary>
     public bool Mini { get; private set; }
@@ -60,8 +63,8 @@ public partial class MgNameTag : Control
         var ts = Mg.Font.GetStringSize(PlayerName, HorizontalAlignment.Left, -1, _nameSize);
         float h = TextSize * 1.5f;
         float w = Mini ? MarkerSize + 8 : Marker ? MarkerSize + 6 + ts.X + TextSize * 0.55f : ts.X + TextSize * 1.1f;
-        if (Mini && Pips >= 0) w += 2;
-        if (Pips >= 0) w += MaxPips * TextSize * 0.62f + 4;
+        if (Mini && Pips >= 0 && !LifeFill) w += 2;
+        if (Pips >= 0 && !LifeFill) w += MaxPips * TextSize * 0.62f + 4;
         _size = new Vector2(w, h);
         Size = _size;
         PivotOffset = new Vector2(_size.X / 2, _size.Y);
@@ -121,7 +124,15 @@ public partial class MgNameTag : Control
         var rect = new Rect2(Vector2.Zero, _size);
         DrawStyle(rect.Grow(2.5f), new Color(Mg.Ink, 0.9f), r + 2.5f);
         DrawStyle(rect, slot, r);
-        DrawStyle(rect.Grow(-2.5f), bg, r - 2.5f);
+        var inner = rect.Grow(-2.5f);
+        if (LifeFill && Pips >= 0)
+        {
+            // lives: tinted fill for what is left, white for what is lost (from the right)
+            DrawStyle(inner, Colors.White, r - 2.5f);
+            float k = Mathf.Clamp(Pips / (float)Mathf.Max(1, MaxPips), 0, 1);
+            if (k > 0) DrawFill(new Rect2(inner.Position, new Vector2(inner.Size.X * k, inner.Size.Y)), Dimmed ? bg : slot.Lerp(Colors.White, 0.55f), r - 2.5f, k >= 0.999f);
+        }
+        else DrawStyle(inner, bg, r - 2.5f);
         float ms = MarkerSize;
         // marker (left out on name-only tags)
         if (Marker) {
@@ -137,7 +148,7 @@ public partial class MgNameTag : Control
         float x = Marker ? ms + 8 : TextSize * 0.55f;
         float baseY = h / 2 + font.GetAscent(_nameSize) - font.GetHeight(_nameSize) / 2;
         DrawString(font, new Vector2(x, baseY), PlayerName, HorizontalAlignment.Left, -1, _nameSize, ink);
-        if (Pips >= 0)
+        if (Pips >= 0 && !LifeFill)
         {
             float px = _size.X - TextSize * 0.4f - MaxPips * TextSize * 0.62f + TextSize * 0.3f;
             for (int i = 0; i < MaxPips; i++)
@@ -146,6 +157,14 @@ public partial class MgNameTag : Control
                 DrawMarker(this, 5, c, TextSize * 0.3f, i < Pips ? Mg.Red : new Color("D9D2DD"), i < Pips ? Mg.Ink : new Color("A79DB0"), 0);
             }
         }
+    }
+
+    /// <summary>A fill from the left edge: rounded on the left; also on the right only when it reaches the end.</summary>
+    private void DrawFill(Rect2 rect, Color col, float radius, bool full)
+    {
+        int r = (int)Mathf.Max(1, radius);
+        var sb = new StyleBoxFlat { BgColor = col, CornerRadiusTopLeft = r, CornerRadiusBottomLeft = r, CornerRadiusTopRight = full ? r : 0, CornerRadiusBottomRight = full ? r : 0, AntiAliasing = true };
+        DrawStyleBox(sb, rect);
     }
 
     private void DrawStyle(Rect2 rect, Color col, float radius)
