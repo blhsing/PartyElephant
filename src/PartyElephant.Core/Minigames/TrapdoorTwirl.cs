@@ -34,7 +34,7 @@ public sealed class TrapdoorTwirl : SimBase
 {
     public const string Id = "trapdoor";
     public override MinigameInfo Info { get; } =
-        new(Id, "陷阱轉轉樂", "Trapdoor Twirl", ScreenLayout.Shared, ControlScheme.Stick, false, 1, 36);
+        new(Id, "陷阱轉轉樂", "Trapdoor Twirl", ScreenLayout.Shared, ControlScheme.StickDash, false, 1, 36);
 
     // ---- tuning ----
     public const float PillarRadius = 2.2f;
@@ -54,6 +54,13 @@ public sealed class TrapdoorTwirl : SimBase
     public const float FlapControl = 0.35f;      // how much the stick still works on a slope
     public const float LiftFling = 2.5f;         // m/s upward surface speed under a player that throws them into a hop
     public const float FlingMax = 5f;            // the hop is capped (wide outer wedges would throw people sky-high)
+    // shove (button A): short lunge; whoever it hits is knocked back ≈ 1 m (weaker than Bumper's dash)
+    public const float LungeSpeed = 3f;          // m/s extra while lunging
+    public const int LungeTicks = 12;            // 0.2 s
+    public const int ShoveCooldownTicks = 120;   // 2 s
+    public const float ShoveKnock = 3.6f;        // m/s knockback for a square hit (scaled by alignment)
+    public const float ShoveRecoil = 0.8f;       // m/s back onto the shover
+    public const float KnockFriction = 3.5f;     // 1/s decay: a 3.6 m/s knock carries ≈ 1.0 m
     public const float Gravity = 9.8f;
     // roulette spin: fast from the wave start; at the (random) countdown start it may coast a little longer, then
     // brakes at a constant rate to rest exactly at 0
@@ -75,6 +82,10 @@ public sealed class TrapdoorTwirl : SimBase
     private float[] _yaw = [], _y = [], _vy = [];
     private St[] _st = [];
     private int[] _stTicks = [];
+    // shove: lunge timer/direction, cooldown, decaying knockback velocity
+    private Vector2[] _kb = [], _lungeDir = [];
+    private int[] _lunge = [], _shoveCd = [];
+    private bool[] _lungeHit = [];
     private float _ro;
     private int _wave;            // 0-based
     private Phase _phase;
@@ -101,6 +112,7 @@ public sealed class TrapdoorTwirl : SimBase
     {
         _pos = new Vector2[N]; _vel = new Vector2[N]; _yaw = new float[N]; _y = new float[N]; _vy = new float[N];
         _st = new St[N]; _stTicks = new int[N];
+        _kb = new Vector2[N]; _lungeDir = new Vector2[N]; _lunge = new int[N]; _shoveCd = new int[N]; _lungeHit = new bool[N];
         _botWave = Enumerable.Repeat(-1, N).ToArray(); _botErr = new float[N]; _botReact = new float[N]; _botHome = new float[N];
         _botCommit = new float[N]; _botPred = new float[N]; _botPredSet = new bool[N];
         _botMode = new int[N]; _botModeTicks = new int[N]; _botDir = new int[N]; _botLateSide = new int[N];
@@ -256,9 +268,21 @@ public sealed class TrapdoorTwirl : SimBase
         {
             if (!OnFloor(i)) continue;
             var stick = ClampLen(new Vector2(inputs[i].StickX, inputs[i].StickY), 1f);
-            float grip = OnTiltedFlap(i) ? FlapControl : 1f;   // weak footing on a slope
+            bool onSlope = OnTiltedFlap(i);
+            if (_shoveCd[i] > 0) _shoveCd[i]--;
+            _kb[i] *= MathF.Exp(-KnockFriction * Dt);
+            if (Pressed(i, inputs[i], Buttons.A) && _shoveCd[i] == 0 && !onSlope)
+            {
+                // shove: lunge along the stick (or where I'm facing)
+                _lungeDir[i] = stick.LengthSquared() > 0.04f ? Vector2.Normalize(stick)
+                    : new Vector2(MathF.Cos(_yaw[i]), MathF.Sin(_yaw[i]));
+                _lunge[i] = LungeTicks; _lungeHit[i] = false; _shoveCd[i] = ShoveCooldownTicks;
+                Emit("shove", i);
+            }
+            float grip = onSlope ? FlapControl : 1f;   // weak footing on a slope
             _vel[i] += (stick * MoveSpeed - _vel[i]) * k * grip;
-            _pos[i] += _vel[i] * Dt;
+            _pos[i] += (_vel[i] + _kb[i]) * Dt;
+            if (_lunge[i] > 0) { _lunge[i]--; _pos[i] += _lungeDir[i] * LungeSpeed * Dt; }
             if (_vel[i].LengthSquared() > 0.25f) _yaw[i] = MathF.Atan2(_vel[i].Y, _vel[i].X);
         }
 
@@ -270,6 +294,12 @@ public sealed class TrapdoorTwirl : SimBase
         {
             Vector2 d = _pos[b] - _pos[a];
             float dist = d.Length(), min = PlayerRadius * 2;
+            if (dist < min + 0.08f)
+            {
+                Vector2 nn = dist > 1e-5f ? d / dist : Vector2.UnitX;
+                ShoveHit(a, b, nn);
+                ShoveHit(b, a, -nn);
+            }
             if (dist >= min) continue;
             Vector2 n = dist > 1e-5f ? d / dist : Vector2.UnitX;
             Vector2 push = n * (min - dist) * PushShare;
@@ -375,7 +405,7 @@ public sealed class TrapdoorTwirl : SimBase
     public void DebugSetPlayer(int playerId, Vector2 pos, Vector2 vel)
     {
         int i = Index[playerId];
-        _pos[i] = pos; _vel[i] = vel; _y[i] = 0; _vy[i] = 0; _st[i] = St.Stand; _stTicks[i] = 0;
+        _pos[i] = pos; _vel[i] = vel; _y[i] = 0; _vy[i] = 0; _st[i] = St.Stand; _stTicks[i] = 0; _kb[i] = Vector2.Zero; _lunge[i] = 0;
     }
 
     /// <summary>
@@ -472,6 +502,25 @@ public sealed class TrapdoorTwirl : SimBase
         }
     }
 
+    /// <summary>A lunging player touching another knocks them back along the contact normal (less for glancing hits);
+    /// one hit per lunge, slight recoil for the shover.</summary>
+    private void ShoveHit(int shover, int victim, Vector2 n)
+    {
+        if (_lunge[shover] <= 0 || _lungeHit[shover]) return;
+        float square = Vector2.Dot(n, _lungeDir[shover]);
+        if (square < 0.2f) return;
+        float strength = ShoveKnock * square;
+        _kb[victim] += n * strength;
+        _kb[shover] -= n * ShoveRecoil * square;
+        _lungeHit[shover] = true;
+        _lunge[shover] = 0;
+        Emit("shoved", victim, R2(strength));
+        Haptic(victim, Haptics.Bump, Math.Clamp(strength / ShoveKnock, 0.3f, 1f));
+    }
+
+    /// <summary>Shove readiness 0..1 (1 = ready).</summary>
+    public float ShoveReadiness(int i) => 1f - _shoveCd[i] / (float)ShoveCooldownTicks;
+
     private void Drop(int i)
     {
         _st[i] = St.Fall; _stTicks[i] = 0;
@@ -489,7 +538,7 @@ public sealed class TrapdoorTwirl : SimBase
         for (int tries = 0; tries < 8 && InSector(a, _angle); tries++) a = (float)(Rng.NextDouble() * MathF.Tau);
         _pos[i] = new Vector2(MathF.Cos(a), MathF.Sin(a)) * mid;
         _vel[i] = Vector2.Zero; _y[i] = 0; _vy[i] = 0;
-        _st[i] = St.Stand; _stTicks[i] = 0;
+        _st[i] = St.Stand; _stTicks[i] = 0; _kb[i] = Vector2.Zero; _lunge[i] = 0;
         Emit("spawn", i);
     }
 
@@ -532,7 +581,8 @@ public sealed class TrapdoorTwirl : SimBase
             : _phase == Phase.Count ? "countdown" : "move";
         string hint = _st[i] != St.Stand ? (Practice ? "mg.common.respawning" : "mg.common.watch")
             : _phase == Phase.Count ? "mg.trapdoor.hintCount" : "mg.trapdoor.hint";
-        return Feedback(i, state, R2(Math.Min(1f, (_wave + 1) / (float)WaveCap)), null, hint);
+        // progress = shove readiness 0..1 (the phone's cooldown ring around the action button)
+        return Feedback(i, state, R2(ShoveReadiness(i)), null, hint);
     }
 
     public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
@@ -546,7 +596,11 @@ public sealed class TrapdoorTwirl : SimBase
         if (_phase != Phase.Count)
         {
             Vector2 wdir = Wander(i, level, rng);
-            if (FlapAngle > 0) wdir = AvoidHoles(i, wdir, skill, level, rng);
+            if (FlapAngle > 0)
+            {
+                wdir = AvoidHoles(i, wdir, skill, level, rng);
+                if (TryShove(i, skill, level, rng, _angle) is Vector2 sv) return Stick(sv, Buttons.A);   // onto an open door
+            }
             return Stick(wdir);
         }
 
@@ -629,7 +683,18 @@ public sealed class TrapdoorTwirl : SimBase
             float amp = (0.15f + 0.35f * restless) * (level == BotSkill.Expert ? 0.5f : 1f) * (1.3f - remaining / CountdownSeconds);
             float wob = MathF.Sin(TickNo * Dt * (4f + 3f * Trait(i, 7)) + Trait(i, 8) * MathF.Tau);
             dir = dir * 0.3f + tan * wob * amp + rad * Gauss(rng) * 0.1f * restless;
+            // don't loiter right next to a rival at the edge of safety (they could shove me in)
+            for (int j = 0; j < N; j++)
+            {
+                if (j == i || !OnFloor(j)) continue;
+                Vector2 away = p - _pos[j];
+                float dj = away.Length();
+                if (dj < 1.3f && dj > 1e-3f) dir += away / dj * (1.3f - dj) * skill;
+            }
         }
+        // late in the countdown: shove a neighbour into where it will stop (or randomly, for Easy bots)
+        if (remaining < 1.3f || level == BotSkill.Easy)
+            if (TryShove(i, skill, level, rng, predicted) is Vector2 sv) return Stick(sv, Buttons.A);
         return Stick(dir);
     }
 
@@ -665,6 +730,30 @@ public sealed class TrapdoorTwirl : SimBase
             return tan * away * 0.6f;
         }
         return want;
+    }
+
+    /// <summary>
+    /// Tactical shove: knock a neighbour (≈ 1 m) toward where the sector will stop (late in the countdown) or onto an
+    /// open door. Better bots look for it more often; Easy bots also shove at random. Returns the lunge direction.
+    /// </summary>
+    private Vector2? TryShove(int i, float skill, BotSkill level, Random rng, float dangerAngle)
+    {
+        if (_shoveCd[i] > 0 || !OnFloor(i) || OnTiltedFlap(i)) return null;
+        Vector2 p = _pos[i];
+        for (int j = 0; j < N; j++)
+        {
+            if (j == i || !OnFloor(j)) continue;
+            Vector2 to = _pos[j] - p;
+            float d = to.Length();
+            if (d > 1.4f || d < 1e-3f) continue;
+            Vector2 n = to / d;
+            if (level == BotSkill.Easy && rng.NextDouble() < 0.004) return n;   // just because
+            Vector2 lands = _pos[j] + n * 1.0f;
+            bool nowSafe = !InSector(MathF.Atan2(_pos[j].Y, _pos[j].X), dangerAngle);
+            bool thenOut = InSector(MathF.Atan2(lands.Y, lands.X), dangerAngle);
+            if (nowSafe && thenOut && rng.NextDouble() < 0.04 + 0.16 * skill) return n;
+        }
+        return null;
     }
 
     /// <summary>How fidgety a bot is (deterministic per bot): Easy bots more, Experts calmer.</summary>

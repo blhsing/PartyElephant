@@ -386,7 +386,7 @@ owns the texts): `mg.common.watch`, `mg.common.respawning`, `mg.sizzle.hintWait`
 `mg.sizzle.hintDone`, `mg.sizzle.hintWeak` (flick harder), `mg.sizzle.hintStrong` (flicked too hard),
 `mg.sizzle.hintTilt` (pan tilted while the cube was in the air), `mg.glide.hint`, `mg.trapdoor.hint`,
 `mg.trapdoor.hintCount`, `mg.bumper.hint`. States: sizzle `cooking|flipNow|air|lost|done|out`; glide
-`flying|hit|respawn|out|won`; trapdoor `move|countdown|respawn|out|won`; bumper `rolling|dashReady|charging|respawn|out|won` (bumper `progress` = charge 0..1 while `charging`, otherwise dash readiness 0..1 for the cooldown ring);
+`flying|hit|respawn|out|won`; trapdoor `move|countdown|respawn|out|won` (trapdoor `progress` = shove readiness 0..1 for the cooldown ring; `bump` haptic when shoved); bumper `rolling|dashReady|charging|respawn|out|won` (bumper `progress` = charge 0..1 while `charging`, otherwise dash readiness 0..1 for the cooldown ring);
 any game `spectate` for an unknown player id. `level` (sizzle only): cook of the face currently on the pan, 0 raw … 1 done … 2 burnt (capped), `null` while the cube is in the air, lost, all done or the player is out; the server forwards it rounded to 0.05. `detail` (sizzle only): cook 0..2 of the six faces as the phone draws the cube, in the order [down (on the pan), up, front (toward the player / pan handle), right, back, left], taken from the cube's current orientation (also while it is in the air, so the phone can animate the tumble from the `flip` cue); `null` when the cube is lost, all done or the player is out. The server rounds to 0.1 and resends only on change.
 
 ### sizzle — `SizzleFrame`
@@ -505,7 +505,13 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
 - Players: `x`, `z` position, `y` height (negative while falling or standing on a tilted flap, positive in a hop),
   `r` facing yaw `atan2(vz, vx)`, `s` 0 standing, 1 walking, 2 falling, 3 out (hide), 4 on a tilted flap (sliding),
   5 airborne (flung).
-- Events: `count` (countdown started), `brake` (slow-down starts), `freeze` (stopped, flaps start opening), `fell`,
+- **Shove** (controls `StickDash`: big action button = A). Pressing A lunges 0.2 s along the stick (or the facing
+  direction) at +3 m/s. The first player it touches is knocked back along the contact normal at 3.6 m/s × alignment
+  (glancing hits push less), decaying quickly (≈ 1.0 m carried), and the shover recoils slightly (0.8 m/s). It's
+  enough to push someone into the stopping sector or onto an open door, not across the ring. Cooldown 2 s. There is
+  no shove while on a tilted flap or airborne. It's weaker than Bumper's dash.
+- Events: `count` (countdown started), `brake` (slow-down starts), `freeze` (stopped, flaps start opening), `shove`
+  (`p` = shover), `shoved` (`p` = victim, `v` = knock m/s), `fell`,
   `flung` (thrown up by a closing flap), `land`, `spawn`.
 - Haptics: `tap` at countdown start; `tick` in each of the last 3 s for players standing where the sector will stop
   (or under it now, before the slow-down has started); `out` on the drop.

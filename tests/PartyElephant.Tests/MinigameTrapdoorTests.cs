@@ -384,6 +384,109 @@ public class MinigameTrapdoorTests
         Assert.False(fell);
     }
 
+    // ---------- shove ----------
+
+    /// <summary>Two controllable players (A shoves, B is the target) in a 36-player arena, practice.</summary>
+    private sealed class ShoveRig
+    {
+        public readonly TrapdoorTwirl G;
+        public readonly int A, B;
+        private int _seq;
+        public ShoveRig()
+        {
+            var h = new MinigameSimTests.Harness("trapdoor", 36, 5, practice: true);
+            G = (TrapdoorTwirl)h.Game;
+            A = h.Players[0].PlayerId; B = h.Players[1].PlayerId;
+            for (int k = 2; k < 36; k++) G.Eliminate(h.Players[k].PlayerId);
+        }
+        public TrapdoorFrame Step(Vector2 stickA = default, bool shove = false)
+        {
+            _seq++;
+            G.Tick(new Dictionary<int, PlayerInput>
+            {
+                [A] = new(stickA.X, stickA.Y, shove ? Buttons.A : Buttons.None, 0, 0, 0, _seq),
+                [B] = new(0, 0, Buttons.None, 0, 0, 0, _seq),
+            });
+            return (TrapdoorFrame)G.Snapshot();
+        }
+        public TrapdoorFrame Until(Func<TrapdoorFrame, bool> ok)
+        {
+            for (int t = 0; t < 60 * 60; t++) { var f = Step(); if (ok(f)) return f; }
+            throw new Xunit.Sdk.XunitException("condition never reached");
+        }
+        public static Vector2 At(float angle, float r) => new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * r;
+        /// <summary>A at angle a, B one shove-reach further along the ring (counter-clockwise); returns A→B unit.</summary>
+        public Vector2 Pair(float a, float r, float gap = 0.95f)
+        {
+            Vector2 pa = At(a, r), tan = Vector2.Normalize(new Vector2(-pa.Y, pa.X));
+            G.DebugSetPlayer(A, pa, default);
+            G.DebugSetPlayer(B, pa + tan * gap, default);
+            return tan;
+        }
+        public static Vector2 Pos(TrapdoorFrame f, int k) => new(f.Pl[k].X, f.Pl[k].Z);
+    }
+
+    [Fact]
+    public void A_shove_knocks_the_target_about_a_metre()
+    {
+        var rig = new ShoveRig();
+        var f = rig.Until(x => x.Ph == "sweep");
+        Vector2 dir = rig.Pair(f.A + MathF.PI, 7f);              // far from the danger sector, which is spinning
+        Vector2 b0 = ShoveRig.Pos(rig.G.Snapshot() as TrapdoorFrame ?? f, 1);
+        var g = rig.Step(dir, shove: true);
+        Assert.Contains(g.Ev, e => e.K == "shove" && e.P == rig.A);
+        bool hit = false;
+        for (int t = 0; t < 90; t++) { g = rig.Step(); hit |= g.Ev.Any(e => e.K == "shoved" && e.P == rig.B); }
+        float moved = Vector2.Distance(b0, ShoveRig.Pos(g, 1));
+        _out.WriteLine($"shoved {moved:F2} m");
+        Assert.True(hit);
+        Assert.InRange(moved, 0.8f, 1.3f);
+        Assert.True(rig.G.PhoneFeedback(rig.A).Progress < 1f, "cooldown ring shows the shove recharging");
+    }
+
+    [Fact]
+    public void Shove_has_a_two_second_cooldown()
+    {
+        var rig = new ShoveRig();
+        rig.Until(x => x.Ph == "sweep");
+        int shoves = 0, second = -1;
+        for (int t = 0; t < 200; t++)
+        {
+            var g = rig.Step(Vector2.UnitX, shove: t % 2 == 0);    // mash the button
+            if (g.Ev.Any(e => e.K == "shove" && e.P == rig.A && e.T == g.T)) { shoves++; if (shoves == 2) second = t; }
+        }
+        Assert.True(shoves >= 2);
+        Assert.InRange(second, TrapdoorTwirl.ShoveCooldownTicks - 1, TrapdoorTwirl.ShoveCooldownTicks + 2);
+    }
+
+    [Fact]
+    public void Shoving_someone_onto_an_open_door_drops_them()
+    {
+        var rig = new ShoveRig();
+        var f = rig.Until(x => x.Ph == "drop" && x.Fa >= MathF.PI / 2 - 1e-3f && x.K == 1);
+        // B on safe floor just clockwise of the open quarter's edge, A further clockwise pushing it in
+        float r = 7f, edge = f.A - f.Sw / 2 - 0.08f;
+        Vector2 pb = ShoveRig.At(edge, r), tanIn = Vector2.Normalize(new Vector2(-pb.Y, pb.X));   // counter-clockwise = into the door
+        rig.G.DebugSetPlayer(rig.B, pb, default);
+        rig.G.DebugSetPlayer(rig.A, pb - tanIn * 0.95f, default);
+        bool fell = false;
+        var g = rig.Step(tanIn, shove: true);
+        for (int t = 0; t < 40 && g.Ph == "drop"; t++) { g = rig.Step(); fell |= g.Ev.Any(e => e.K == "fell" && e.P == rig.B); }
+        Assert.True(fell, "the victim should be knocked onto the open door and drop");
+    }
+
+    [Fact]
+    public void No_shove_while_standing_on_a_tilted_flap()
+    {
+        var rig = new ShoveRig();
+        var f = rig.Until(x => x.Ph == "rest" && x.Fa > 0.6f && x.Fa < 0.8f && x.K == 1);
+        // A on the flap right by its hinge (tilted, not falling or flung)
+        rig.G.DebugSetPlayer(rig.A, ShoveRig.At(f.A + f.Sw / 2 - 0.03f, 5f), default);
+        var g = rig.Step(Vector2.UnitX, shove: true);
+        Assert.Equal(4, g.Pl[0].S);
+        Assert.DoesNotContain(g.Ev, e => e.K == "shove" && e.P == rig.A);
+    }
+
     [Fact]
     public void Brake_never_shorter_than_required_for_any_wave_and_size()
     {
