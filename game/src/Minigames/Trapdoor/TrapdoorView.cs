@@ -511,14 +511,15 @@ public partial class TrapdoorView : MgView
         // countdown numerals stick to the tree
         if (_count.Visible || _wave.Visible)
         {
-            Vector2 vp = _cam.GetViewport().GetVisibleRect().Size;
+            var sc = ScreenCam;
+            Vector2 vp = sc.GetViewport().GetVisibleRect().Size;
             Vector2 k = Hud2D.Size / vp;
-            Vector2 p = _cam.UnprojectPosition(new Vector3(0, 2.7f * _treeH, 0)) * k;
+            Vector2 p = sc.UnprojectPosition(new Vector3(0, 2.7f * _treeH, 0)) * k;
             _count.Position = p - _count.Size / 2;
             _countPunch = Mathf.Max(0, _countPunch - fdt * 3.2f);
             float s = 1 + 0.6f * _countPunch * _countPunch;
             _count.Scale = new Vector2(s, s);
-            Vector2 w = _cam.UnprojectPosition(new Vector3(0, 0.45f, _ri)) * k;
+            Vector2 w = sc.UnprojectPosition(new Vector3(0, 0.45f, _ri)) * k;
             _wave.Position = w - new Vector2(_wave.Size.X / 2, _wave.Size.Y / 2);
             _wavePunch = Mathf.Max(0, _wavePunch - fdt * 2.5f);
             _wave.PivotOffset = _wave.Size / 2;

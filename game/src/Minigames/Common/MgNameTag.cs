@@ -92,6 +92,9 @@ public partial class MgNameTag : Control
     /// <summary>Puts the tag's bottom centre above the projected 3D point; hides it behind the camera.</summary>
     public void Follow(Camera3D cam, Vector3 world, float lift = 0, double dt = 0.016, float smooth = 0)
     {
+        // in the practice window the arena is filmed by a mirror camera (MgView): project through that one
+        if (cam.HasMeta("practice_mirror") && cam.GetMeta("practice_mirror").AsGodotObject() is Camera3D mirror && IsInstanceValid(mirror))
+            cam = mirror;
         if (cam.IsPositionBehind(world)) { Visible = false; return; }
         Vector2 vp = cam.GetViewport().GetVisibleRect().Size;
         Vector2 p = cam.UnprojectPosition(world);

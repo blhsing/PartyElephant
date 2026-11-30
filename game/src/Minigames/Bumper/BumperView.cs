@@ -281,9 +281,10 @@ public partial class BumperView : MgView
         if (k < 0.75f || N > 16) return;
         var at3 = new Vector3(contact.X, BallR * 4.2f, contact.Z);
         if (_cam.IsPositionBehind(at3)) return;
-        Vector2 k2 = Hud2D.Size / _cam.GetViewport().GetVisibleRect().Size;
-        Vector2 at = _cam.UnprojectPosition(at3) * k2;
-        float ballPx = (_cam.UnprojectPosition(at3 + _cam.GlobalBasis.X * (2 * BallR)) * k2 - at).Length();
+        var sc = ScreenCam;
+        Vector2 k2 = Hud2D.Size / sc.GetViewport().GetVisibleRect().Size;
+        Vector2 at = sc.UnprojectPosition(at3) * k2;
+        float ballPx = (sc.UnprojectPosition(at3 + sc.GlobalBasis.X * (2 * BallR)) * k2 - at).Length();
         _pop.Show(at, I18n.T("mgScenes.bumper.bonk"), Mathf.Clamp(ballPx / MgPop.BaseWidth, 0.25f, 0.9f), k > 0.9f ? Mg.Red : Mg.Gold);
     }
 
@@ -329,9 +330,10 @@ public partial class BumperView : MgView
         Log.Info("mg", $"bumper: whee player {b.Id}");
         var at3 = pos + new Vector3(0, BallR * 2.2f, 0);
         if (_cam.IsPositionBehind(at3)) return;
-        Vector2 k2 = Hud2D.Size / _cam.GetViewport().GetVisibleRect().Size;
-        Vector2 at = _cam.UnprojectPosition(at3) * k2;
-        float ballPx = (_cam.UnprojectPosition(at3 + _cam.GlobalBasis.X * (2 * BallR)) * k2 - at).Length();
+        var sc = ScreenCam;
+        Vector2 k2 = Hud2D.Size / sc.GetViewport().GetVisibleRect().Size;
+        Vector2 at = sc.UnprojectPosition(at3) * k2;
+        float ballPx = (sc.UnprojectPosition(at3 + sc.GlobalBasis.X * (2 * BallR)) * k2 - at).Length();
         _pop.Show(at, I18n.T("mgScenes.bumper.whee"), Mathf.Clamp(ballPx / MgPop.BaseWidth, 0.4f, 0.9f), Mg.SlotColor(b.Seat).Lightened(0.3f));
     }
 

@@ -27,30 +27,43 @@ public partial class PracticeScreen : PeScreen
     private string _mg = "";
     private int _readyCount = -1;
     private const int MaxRows = 8;
-    private const double FoldRulesAfter = 12;   // seconds after the minigame appears
+    private const double FoldRulesAfter = 8;    // seconds after the minigame appears
     private double _shownFor;
     private bool _folded;
 
     public override void OnExit() => MinigameHost.PracticeRect = null;
 
-    /// <summary>The free space between the panels (below the title card, above the hint bar), with the screen's
-    /// aspect: the minigame view fits itself there, so the panels never hide any of it.</summary>
+    /// <summary>The free space right of the panel column and below the title card: the minigame view fills it
+    /// (any shape), so the panels never hide any of it.</summary>
     private void PublishPracticeRect()
     {
         var screen = GetViewportRect().Size;
         if (screen.X < 1 || screen.Y < 1) return;
-        float l = _rules.GetGlobalRect().End.X + 18, r = _readyPanel.GetGlobalRect().Position.X - 18;
-        float t = _header.GetGlobalRect().Position.Y + 170, b = _bar.GetGlobalRect().Position.Y - 12;
+        float l = _rules.GetGlobalRect().End.X + 20, r = screen.X - 24;
+        float t = _header.GetGlobalRect().Position.Y + 172, b = screen.Y - 24;
         if (r - l < 100 || b - t < 60) { MinigameHost.PracticeRect = null; return; }
-        float aspect = screen.X / screen.Y;
-        float w = Mathf.Min(r - l, (b - t) * aspect), h = w / aspect;
-        var rect = new Rect2(Mathf.Round(l + (r - l - w) / 2), Mathf.Round(t + (b - t - h) / 2), Mathf.Round(w), Mathf.Round(h));
+        var rect = new Rect2(Mathf.Round(l), Mathf.Round(t), Mathf.Round(r - l), Mathf.Round(b - t));
         if (MinigameHost.PracticeRect != rect) MinigameHost.PracticeRect = rect;
+    }
+
+    /// <summary>The column: rules on top, the ready list right under them, the hint and start button at the bottom.</summary>
+    private void LayoutColumn()
+    {
+        float y = _rules.GetGlobalRect().End.Y + 22;
+        if (!Mathf.IsEqualApprox(_readyPanel.Position.Y, y)) _readyPanel.Position = new Vector2(_readyPanel.Position.X, y);
+    }
+
+    /// <summary>Rows of the ready list that fit between the rules and the hint bar.</summary>
+    private int RowsFit()
+    {
+        float room = _bar.GetGlobalRect().Position.Y - 22 - (_rules.GetGlobalRect().End.Y + 22) - 110;
+        return Math.Clamp((int)(room / 46), 0, MaxRows);   // 0: no room yet (long rules): just the count and "+N more"
     }
 
     public override void _Process(double delta)
     {
         PublishPracticeRect();
+        LayoutColumn();
         if (_folded || _mg.Length == 0) return;
         _shownFor += delta;
         if (_shownFor < FoldRulesAfter) return;
@@ -64,20 +77,7 @@ public partial class PracticeScreen : PeScreen
 
     public override void OnEnter(SessionView? session)
     {
-        // soft shades behind the side panels so they read on any 3D scene
-        foreach (bool left in new[] { true, false })
-        {
-            var g = new Gradient();
-            g.SetColor(0, new Color(Pal.Night3, left ? 0.72f : 0f));
-            g.SetColor(1, new Color(Pal.Night3, left ? 0f : 0.72f));
-            var shade = new TextureRect
-            {
-                Texture = new GradientTexture2D { Gradient = g, Width = 64, Height = 4 }, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore,
-            };
-            if (left) shade.Anchor(0, 0, 0, 1, 0, 0, 560, 0); else shade.Anchor(1, 0, 1, 1, -460, 0, 0, 0);
-            AddChild(shade);
-        }
+        // all the practice panels sit in one column on the left (the minigame gets the rest of the screen)
         var top = new Garland { Baubles = false, Sag = 30 };
         AddChild(top);
 
@@ -85,7 +85,7 @@ public partial class PracticeScreen : PeScreen
         _header.Anchor(0, 0, 1, 0, 0, 96, 0, 260);
         AddChild(_header);
 
-        // Both side panels stay narrow and only as tall as their content, so the practice sandbox stays visible:
+        // The panels stay narrow and only as tall as their content, in one column, so the practice view gets the rest:
         // the rules fold down to the goal and the controls line after a while, and the ready panel lists only the
         // players still to get ready (it shrinks as they do).
         _rules = PanelBox.Cream(Pattern.Dots);
@@ -103,9 +103,8 @@ public partial class PracticeScreen : PeScreen
 
         _readyPanel = PanelBox.Night();
         _readyPanel.SetPad(20, 44, 20, 16);
-        _readyPanel.Anchor(1, 0, 1, 0, -420, 280, -36, 280);
-        _readyPanel.CustomMinimumSize = new Vector2(384, 0);
-        _readyPanel.GrowHorizontal = GrowDirection.Begin;
+        _readyPanel.Anchor(0, 0, 0, 0, 36, 600, 500, 600);   // placed under the rules every frame
+        _readyPanel.CustomMinimumSize = new Vector2(464, 0);
         _readyTitle = _readyPanel.Title("", Pal.Pine, 30, 34);
         _readyPanel.Corner("bell", 1, 88, new Vector2(-18, 8), 12);
         AddChild(_readyPanel);
@@ -115,14 +114,16 @@ public partial class PracticeScreen : PeScreen
         _readyPanel.AddChild(Kit.V(6, _list, _more));
 
         _bar = PanelBox.Night(Pattern.None, 0.9f);
-        _bar.SetPad(26, 10, 14, 16);
-        _bar.Anchor(0, 1, 1, 1, 624, -132, -584, -30);
+        _bar.SetPad(20, 12, 20, 14);
+        _bar.Anchor(0, 1, 0, 1, 36, -24, 500, -24);
+        _bar.GrowVertical = GrowDirection.Begin;
+        _bar.CustomMinimumSize = new Vector2(464, 0);
         AddChild(_bar);
-        _hint = Kit.Wrap("", 30, Pal.Snow, true);
+        _hint = Kit.Wrap("", 26, Pal.Snow, true);
         _hint.VerticalAlignment = VerticalAlignment.Center;
-        _force = new CandyButton("", Candy.Primary, 34, "flag", () => Client.ForceStart());
-        _force.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        _bar.AddChild(Kit.H(16, new Icon("phone", 48, Pal.Gold), _hint, _force));
+        _force = new CandyButton("", Candy.Primary, 32, "flag", () => Client.ForceStart());
+        _force.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        _bar.AddChild(Kit.V(10, Kit.H(12, new Icon("phone", 40, Pal.Gold), _hint), _force));
         Relabel();
         _force.Ready += () => _force.GrabFocus();
     }
@@ -163,12 +164,12 @@ public partial class PracticeScreen : PeScreen
         int ready = players.Count(p => p.Ready);
         // a small party sees everyone with their ticks; a big one only those still to get ready (8 rows at most)
         var shown = players.Count <= 6 ? players : players.Where(p => !p.Ready).ToList();
-        int rows = Math.Min(shown.Count, MaxRows);
+        int rows = Math.Min(shown.Count, RowsFit());
         _list.Sync(s, shown.Take(rows));
         _list.CustomMinimumSize = new Vector2(0, rows * 46);
         _list.Visible = rows > 0;
         _more.Text = shown.Count > rows ? T("practice.more", ("n", shown.Count - rows)) : "";
-        _more.Visible = shown.Count > rows;
+        _more.Visible = shown.Count > rows && rows > 0;   // no room at all: just the count in the title
         _readyPanel.ResetSize();
         _readyTitle.Text = T("practice.ready", ("n", ready), ("total", players.Count));
         bool all = players.Count > 0 && ready == players.Count;

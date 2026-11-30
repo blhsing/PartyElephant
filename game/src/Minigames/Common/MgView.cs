@@ -100,6 +100,9 @@ public abstract partial class MgView : MinigameViewBase
     /// <summary>Shared-screen views: the camera filming the arena (mirrored into the practice window). Null: split screen.</summary>
     protected virtual Camera3D? SharedCamera => null;
 
+    /// <summary>The camera to project 3D points onto the HUD with: the practice mirror while it films, else SharedCamera.</summary>
+    protected Camera3D ScreenCam => _pvCam is { } m && IsInstanceValid(m) ? m : SharedCamera!;
+
     private Rect2? _viewRect;
     private SubViewportContainer? _pvBox;
     private Camera3D? _pvCam;
@@ -116,7 +119,17 @@ public abstract partial class MgView : MinigameViewBase
         if (_pvCam is not null && SharedCamera is { } c && IsInstanceValid(c))
         {
             _pvCam.GlobalTransform = c.GlobalTransform;
-            _pvCam.Fov = c.Fov; _pvCam.Near = c.Near; _pvCam.Far = c.Far;
+            _pvCam.Near = c.Near; _pvCam.Far = c.Far;
+            // same horizontal view as the full screen when the window is narrower (the arena keeps its sides), else the
+            // same vertical view: nothing the full-screen camera frames is cut off
+            var full = GetViewport().GetVisibleRect().Size;
+            float screenAspect = full.Y > 0 ? full.X / full.Y : 16f / 9f, winAspect = _viewRect is { } vr && vr.Size.Y > 0 ? vr.Size.X / vr.Size.Y : screenAspect;
+            if (winAspect < screenAspect)
+            {
+                _pvCam.KeepAspect = Camera3D.KeepAspectEnum.Width;
+                _pvCam.Fov = Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(c.Fov) / 2) * screenAspect));
+            }
+            else { _pvCam.KeepAspect = Camera3D.KeepAspectEnum.Height; _pvCam.Fov = c.Fov; }
             _pvCam.Environment = c.Environment; _pvCam.Attributes = c.Attributes;
         }
     }
@@ -129,7 +142,7 @@ public abstract partial class MgView : MinigameViewBase
             Hud2D.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
             _pvBox?.QueueFree(); _pvBox = null; _pvCam = null;
             _pvBack?.QueueFree(); _pvBack = null;
-            if (SharedCamera is { } c0 && IsInstanceValid(c0)) c0.CullMask = 0xFFFFF;
+            if (SharedCamera is { } c0 && IsInstanceValid(c0)) { c0.CullMask = 0xFFFFF; if (c0.HasMeta("practice_mirror")) c0.RemoveMeta("practice_mirror"); }
             return;
         }
         Hud2D.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
@@ -150,6 +163,7 @@ public abstract partial class MgView : MinigameViewBase
             hud.AddChild(_pvBox);
             hud.MoveChild(_pvBox, 1);
             c.CullMask = 0;   // the full-screen render is hidden behind the backdrop anyway
+            c.SetMeta("practice_mirror", _pvCam);   // name tags project through the mirror (MgNameTag.Follow)
         }
         _pvBox.SetAnchorsPreset(Control.LayoutPreset.TopLeft);
         _pvBox.Position = r.Position;
