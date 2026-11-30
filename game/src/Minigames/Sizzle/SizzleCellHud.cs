@@ -180,7 +180,11 @@ public partial class SizzleCellHud : Control
         }
         float nx = Portrait is not null || _face is not null ? pad + ps + 5 * u : pad;
         string name = PlayerName;
-        float maxW = size.X * 0.56f - nx;      // the pips box sits at the bottom right
+        // the pips box sits at the bottom right: the name may use everything left of it
+        float pip = Mathf.Max(11, 24 * u);
+        float gapx = pip * 0.28f;
+        float totalW = 6 * pip + 5 * gapx;
+        float maxW = size.X - pad - (totalW + 18 * u + 8) - 10 * u - nx;
         // the name alone in its slot-coloured border (no slot icon: the room goes to the name); budget-long names
         // (PLAN §3) shrink to ≥ 80 % before the tag would clip them
         float inset = ts * 0.5f;
@@ -195,15 +199,9 @@ public partial class SizzleCellHud : Control
         DrawString(font, new Vector2(tag.Position.X + inset, baseY), name, HorizontalAlignment.Left, tagW - 2 * inset + 2, nts, Mg.Ink,
             TextServer.JustificationFlag.None, TextServer.Direction.Auto, TextServer.Orientation.Horizontal);
 
-        // faces done (top right): six pips + n/6
-        float pip = Mathf.Max(11, 24 * u);
-        float gapx = pip * 0.28f;
-        float totalW = 6 * pip + 5 * gapx;
-        string cnt = $"{Done}/6";
-        int cfs = (int)Mathf.Max(20, 40 * u * (1 + 0.4f * _donePunch));
-        var csz = font.GetStringSize(cnt, HorizontalAlignment.Left, -1, cfs);
+        // faces done (bottom right): six pips, no "n/6" (the room goes to the name)
         float boxH = pip + 10 * u + 6;
-        float boxW = totalW + csz.X + 26 * u + 10;
+        float boxW = totalW + 18 * u + 8;
         var box = new Rect2(size.X - pad - boxW, size.Y - pad - boxH, boxW, boxH);   // bottom right: the top corners belong to the TV HUD
         DrawRoundRect(box.Grow(2.5f), Mg.Ink, boxH * 0.5f);
         DrawRoundRect(box, new Color(Mg.Cream, 0.96f), boxH * 0.46f);
@@ -222,7 +220,6 @@ public partial class SizzleCellHud : Control
                 DrawLine(c + new Vector2(-rr * 0.08f, rr * 0.34f), c + new Vector2(rr * 0.45f, -rr * 0.36f), Colors.White, Mathf.Max(1.5f, rr * 0.26f), true);
             }
         }
-        DrawString(font, new Vector2(box.End.X - csz.X - 9 * u - 3, pyc + font.GetAscent(cfs) - font.GetHeight(cfs) / 2), cnt, HorizontalAlignment.Left, -1, cfs, Mg.Ink);
 
         // cue text
         if (_cue > 0.01f && !Winner)

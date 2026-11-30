@@ -60,10 +60,14 @@ public partial class PracticeScreen : PeScreen
         return Math.Clamp((int)(room / 46), 0, MaxRows);   // 0: no room yet (long rules): just the count and "+N more"
     }
 
+    private double _relistIn;
+
     public override void _Process(double delta)
     {
         PublishPracticeRect();
         LayoutColumn();
+        // the ready list's room changes when the rules fold (no session update comes then): re-fit it twice a second
+        if ((_relistIn -= delta) <= 0 && Session is { } rs && _mg.Length > 0) { _relistIn = 0.5; OnSession(rs); }
         if (_folded || _mg.Length == 0) return;
         _shownFor += delta;
         if (_shownFor < FoldRulesAfter) return;
