@@ -135,7 +135,7 @@ export function graphemes(s) {
 // Exact port of the server's NameRules.Width (src/PartyElephant.Core/Players/NameRules.cs); `welcome` may send the
 // table (`nameUnits`, `nameBudget`), which then replaces these defaults.
 export const nameRules = {
-  budget: 8.0,
+  budget: 10.0,
   units: { wide: 2.5, space: 0.5, narrow: 0.5, narrowChars: "ijlI.,'`!|:;", semi: 0.7, semiChars: 'ftr1-()[]/', broad: 1.4, broadChars: 'mwMW', capital: 1.15, normal: 0.95 },
 };
 export function setNameRules(budget, units) {

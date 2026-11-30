@@ -5,8 +5,8 @@ namespace PartyElephant.Core;
 
 /// <summary>
 /// Player-name rules (PLAN §3): unique ignoring case, surrounding spaces and full-/half-width; length limited by
-/// display width (<see cref="Width"/> ≤ <see cref="Budget"/>): up to 3 Chinese/full-width characters, or about
-/// 8 typical English letters (~6 in all caps).
+/// display width (<see cref="Width"/> ≤ <see cref="Budget"/>): up to 4 Chinese/full-width characters, or about
+/// 10 typical English letters (~8 in all caps).
 /// </summary>
 public static class NameRules
 {
@@ -14,7 +14,7 @@ public static class NameRules
     public const int MaxLength = 32;
 
     /// <summary>Width budget in units (one typical lowercase letter ≈ 0.95).</summary>
-    public const double Budget = 8.0;
+    public const double Budget = 10.0;
 
     /// <summary>Chinese / full-width / emoji text element.</summary>
     public const double WideUnits = 2.5;

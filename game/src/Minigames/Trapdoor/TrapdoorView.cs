@@ -100,7 +100,7 @@ public partial class TrapdoorView : MgView
             r.Pos = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (_ri + _ro) * 0.5f;
             r.Chibi.Position = r.Pos;
             r.Chibi.FaceTo(r.Pos);
-            r.Tag = AddTag(seat, p.Id, miniAbove: 20);
+            r.Tag = AddTag(seat, p.Id);
             r.Tag.Visible = false;
             _rings.Multimesh.SetInstanceColor(i, Mg.Lin(Mg.SlotColor(seat)));
             _runners[p.Id] = r;

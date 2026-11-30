@@ -72,7 +72,7 @@ for the laptop, and one phone per player.
    laptops and Firefox never get the popup (so the host laptop keeps its own internet detection); they use the
    address.
 3. **Each player enters a name and picks a character.** Names and characters are unique in a game. A name can be up
-   to about 3 Chinese characters or 8 letters, and the phone shows how much room is left as you type. The phone
+   to about 4 Chinese characters or 10 letters, and the phone shows how much room is left as you type. The phone
    remembers both for next time.
 4. **The host presses Start.** Every round begins with a practice of the next minigame; the round starts when
    everyone has tapped Ready (or when the host starts it).
@@ -168,7 +168,7 @@ and vibration settings) and recognises them when they reconnect, even at the nex
 - **Join**: type a name and pick one of 72 characters, filtered by
   male/female and cute/cool/evil. Characters held by another player are greyed out with the owner's name. Until the
   game starts, you can rename yourself or pick another character. The phone tells you at once if a name is taken.
-  Names are limited by width, not by a character count: about 3 Chinese characters or 8 letters. A small meter
+  Names are limited by width, not by a character count: about 4 Chinese characters or 10 letters. A small meter
   under the field shows the room left ("Room for 5 more letters"). Long names shrink to fit on the TV and phones.
 - **Sign-in popup**: if the popup cannot use the motion sensors or the camera (iPhone), the phone offers to continue
   in the real browser as the same player. If that hand-off is lost, the player picks themselves from a "That's me"

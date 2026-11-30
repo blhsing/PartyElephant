@@ -27,9 +27,12 @@ public partial class MgNameTag : Control
     private Vector2 _pos;
     private bool _placed;
 
-    public static MgNameTag Create(int slot, string name, float textSize = 24, bool compact = false, bool mini = false)
+    /// <summary>Slot marker (shape + number) left of the name; off = the name alone in its slot-colour border.</summary>
+    public bool Marker { get; private set; } = true;
+
+    public static MgNameTag Create(int slot, string name, float textSize = 24, bool compact = false, bool mini = false, bool marker = true)
     {
-        var t = new MgNameTag { Slot = slot, PlayerName = mini ? "" : name, TextSize = textSize, Compact = compact, Mini = mini };
+        var t = new MgNameTag { Slot = slot, PlayerName = mini ? "" : name, TextSize = textSize, Compact = compact, Mini = mini, Marker = marker || mini };
         t.MouseFilter = MouseFilterEnum.Ignore;
         t.Name = "Tag" + slot;
         t.Measure();
@@ -47,7 +50,7 @@ public partial class MgNameTag : Control
         return w;
     }
 
-    private float MarkerSize => TextSize * 1.25f;
+    private float MarkerSize => Marker ? TextSize * 1.25f : 0;
 
     private void Measure()
     {
@@ -56,7 +59,7 @@ public partial class MgNameTag : Control
             _nameSize = Ui.Kit.FitSize(PlayerName, (int)TextSize, WidestAt((int)Mathf.Round(TextSize * 0.8f)) + 1, Mg.Font);
         var ts = Mg.Font.GetStringSize(PlayerName, HorizontalAlignment.Left, -1, _nameSize);
         float h = TextSize * 1.5f;
-        float w = Mini ? MarkerSize + 8 : MarkerSize + 6 + ts.X + TextSize * 0.55f;
+        float w = Mini ? MarkerSize + 8 : Marker ? MarkerSize + 6 + ts.X + TextSize * 0.55f : ts.X + TextSize * 1.1f;
         if (Mini && Pips >= 0) w += 2;
         if (Pips >= 0) w += MaxPips * TextSize * 0.62f + 4;
         _size = new Vector2(w, h);
@@ -119,8 +122,9 @@ public partial class MgNameTag : Control
         DrawStyle(rect.Grow(2.5f), new Color(Mg.Ink, 0.9f), r + 2.5f);
         DrawStyle(rect, slot, r);
         DrawStyle(rect.Grow(-2.5f), bg, r - 2.5f);
-        // marker
         float ms = MarkerSize;
+        // marker (left out on name-only tags)
+        if (Marker) {
         var mc = new Vector2(ms / 2 + 4, h / 2);
         DrawMarker(this, Mg.SlotMarker(Slot), mc, ms * 0.46f, slot, ink, Mg.SlotTone(Slot));
         string num = (Slot + 1).ToString();
@@ -128,8 +132,9 @@ public partial class MgNameTag : Control
         var nsz = font.GetStringSize(num, HorizontalAlignment.Left, -1, ns);
         Color numCol = Dimmed ? Colors.White : Mg.SlotTextWhite(Slot) ? Colors.White : Mg.Ink;
         DrawString(font, mc + new Vector2(-nsz.X / 2, font.GetAscent(ns) - font.GetHeight(ns) / 2 + 0.5f), num, HorizontalAlignment.Left, -1, ns, numCol);
+        }
         // name
-        float x = ms + 8;
+        float x = Marker ? ms + 8 : TextSize * 0.55f;
         float baseY = h / 2 + font.GetAscent(_nameSize) - font.GetHeight(_nameSize) / 2;
         DrawString(font, new Vector2(x, baseY), PlayerName, HorizontalAlignment.Left, -1, _nameSize, ink);
         if (Pips >= 0)

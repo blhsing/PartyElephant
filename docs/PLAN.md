@@ -48,8 +48,8 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
 - **Lobby**: the TV shows the hotspot name and password as text (no QR codes), the direct address, the roster and
   host settings. Phones enter a name and pick an avatar (filter: sex, cute / cool / evil).
   - **Name length** is limited by display width, so every name fits every name slot on the TV and phones:
-    up to 3 Chinese (full-width) characters, or about 8 English letters (wide letters and capitals count more, so
-    ~6 in all caps); mixed names share the same budget. Name slots shrink their text slightly near the limit
+    up to 4 Chinese (full-width) characters, or about 10 English letters (wide letters and capitals count more, so
+    ~8 in all caps); mixed names share the same budget. Name slots shrink their text slightly near the limit
     rather than cutting names off. The phone shows the remaining room while typing.
   - **Names are unique** within a game. The check ignores letter case, surrounding spaces and full-/half-width
     differences (so `Ben`, `ben ` and `Ｂｅｎ` clash); the phone says the name is taken as you type.

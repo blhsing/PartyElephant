@@ -90,7 +90,7 @@ public static class Kit
     /// letters / capitals count more). Name slots are sized for these; any name that still does not fit its slot
     /// shrinks (<see cref="FitSize"/>, <see cref="FitLabel"/>) down to <see cref="NameMinFrac"/> of the slot's size.
     /// </summary>
-    public static readonly string[] WidestNames = ["微笑熊", "Samantha", "WWWWWo", "Elizabeth", "WOMBAT", "Ann 安", "MMMMMa", "Wolfgang"];
+    public static readonly string[] WidestNames = ["微笑小熊", "Christopher", "WWWWWWo", "Alexandra M", "WOMBATTO", "Ann 安安", "MMMMMMa", "Wolfgang W"];
 
     /// <summary>Names shrink to at most this fraction of their slot's font size before an ellipsis is used.</summary>
     public const float NameMinFrac = 0.6f;

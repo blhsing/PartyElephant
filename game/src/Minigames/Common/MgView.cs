@@ -174,10 +174,12 @@ public abstract partial class MgView : MinigameViewBase
         return new Vector3(_rng.RandfRange(-a, a), _rng.RandfRange(-a, a), 0);
     }
 
-    protected MgNameTag AddTag(int slot, int playerId, bool pips = false, int miniAbove = 99)
+    /// <summary>The name tag above a player (always the name: no marker-only mode, even for 36 players; crowded scenes
+    /// get smaller, compact tags).</summary>
+    protected MgNameTag AddTag(int slot, int playerId, bool pips = false)
     {
-        float size = N <= 8 ? 26 : N <= 16 ? 24 : 22;
-        var tag = MgNameTag.Create(slot, NameOf(playerId), size, N > 12, N > miniAbove);
+        float size = N <= 8 ? 26 : N <= 16 ? 24 : N <= 24 ? 22 : 20;
+        var tag = MgNameTag.Create(slot, NameOf(playerId), size, N > 12, marker: false);   // the name alone (slot colour on the border)
         if (pips) tag.SetPips(3);
         Hud2D.AddChild(tag);
         return tag;

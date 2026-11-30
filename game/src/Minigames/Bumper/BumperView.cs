@@ -148,7 +148,7 @@ public partial class BumperView : MgView
             b.Shell.SetInstanceShaderParameter("color2", Mg.SlotColor2(seat));
             b.Shell.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(seat));
             b.Root.AddChild(b.Shell);
-            b.Tag = AddTag(seat, p.Id, miniAbove: 16);    // marker + number only when crowded
+            b.Tag = AddTag(seat, p.Id);
             b.Tag.Visible = false;
             // start spread on a circle until the first frame arrives
             float a = Mathf.Tau * i / Math.Max(1, N);
