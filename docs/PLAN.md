@@ -123,7 +123,7 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
 | Working name | Follows | Screen | Control | Ranking |
 |---|---|---|---|---|
 | **Sizzle Cube 滋滋骰子牛** | Sizzling Stakes | 6×6 split (each player has a pan) | **motion**: hold the phone like a pan, flick up to flip the cube | order of finishing all six faces (the round runs until everyone finishes or 3 minutes pass); unfinished players by faces cooked, then progress on the current face |
-| **Glide Academy 滑翔學園** | Fuzzy Flight School | **one shared screen** | **motion**: tilt to steer, or "Move" (move the phone up/down/left/right) | reverse elimination order (survival time); last glider flying wins |
+| **Glide Academy 滑翔學園** | Fuzzy Flight School | **one shared screen** | **motion**: tilt to steer, or an on-screen stick | reverse elimination order (survival time); last glider flying wins |
 | **Trapdoor Twirl 陷阱轉轉樂** | It's the Pits | one shared arena | touch stick + shove button (short push on nearby players, cooldown) | reverse elimination order; survivors tie for first |
 | **Bumper Bash 碰碰大亂鬥** | Bumper Brawl | one shared arena | touch stick + dash | reverse elimination order |
 
@@ -137,10 +137,9 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
   pan. The player's avatar stands at the side of the stove, small, reacting live (trying hard while cooking,
   cheering on a good flip, dismayed when the cube flies off, celebrating when done).
 - **Glide Academy controls**: each player picks on their phone (during practice, remembered) between **Tilt**
-  (tilt to steer), **Move** (move the phone up, down, left or right and the glider follows; hold still and it
-  holds its line) and **Stick** (on-screen touch joystick; also the automatic choice when motion sensors are
-  unavailable). Move and Stick are converted on the phone into the same steering input as Tilt, so the game is
-  identical whichever a player uses.
+  (tilt to steer) and **Stick** (on-screen touch joystick; also the automatic choice when motion sensors are
+  unavailable). Stick is converted on the phone into the same steering input as Tilt, so the game is identical
+  whichever a player uses.
 - **Glide Academy**: all gliders fly together down one tunnel, seen from behind. Swarms of obstacles come at the
   flock in patterns that leave gaps, with giant obstacles mixed in. Three hits and you are out. **There is no time
   limit**: speed, swarm density and gap narrowness keep rising, and the tunnel itself narrows, until a winner

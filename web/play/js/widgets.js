@@ -29,7 +29,6 @@ export const ICONS = {
   crown: svg(`<path ${S} fill="#FFC93C" d="M8 48L4 20l16 12 12-20 12 20 16-12-4 28z"/><path ${S} fill="#E08A1E" d="M8 48h48v8H8z"/>`),
   tv: svg(`<rect ${S} fill="#4B3F8F" x="4" y="10" width="56" height="38" rx="8"/><rect fill="#8FD0FF" x="11" y="17" width="42" height="24" rx="4"/><path ${S} fill="#FFC93C" d="M20 54h24v5H20z"/>`),
   phone: svg(`<rect ${S} fill="#FFF6E5" x="17" y="4" width="30" height="56" rx="7"/><rect fill="#38B6FF" x="22" y="11" width="20" height="36" rx="3"/><circle fill="${INK}" cx="32" cy="53" r="3"/>`),
-  move: svg(`<rect ${S} fill="#FFF6E5" x="22" y="16" width="20" height="32" rx="5"/><rect fill="#38B6FF" x="26" y="21" width="12" height="19" rx="2"/><path ${S} fill="#FFC93C" d="M32 2l7 8H25zM32 62l7-8H25zM2 32l8-7v14zM62 32l-8-7v14z"/>`),
   stick: svg(`<circle ${S} fill="#FFF6E5" cx="32" cy="34" r="25"/><circle ${S} fill="#F2364B" cx="39" cy="28" r="11"/><path fill="none" stroke="${INK}" stroke-opacity=".3" stroke-width="3" stroke-linecap="round" d="M20 34h-6M50 34h-4M32 14v-4M32 56v-4"/>`),
   door: svg(`<path ${S} fill="#C9D3E6" d="M12 6h28v52H12z"/><circle fill="${INK}" cx="33" cy="33" r="3"/><path fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M46 32h14M54 24l8 8-8 8"/>`),
   zoom: svg(`<circle ${S} fill="#EAF4FF" cx="27" cy="27" r="18"/><path stroke="${INK}" stroke-width="9" stroke-linecap="round" d="M41 41l16 16"/><path stroke="${INK}" stroke-width="5" stroke-linecap="round" d="M19 27h16M27 19v16"/>`),

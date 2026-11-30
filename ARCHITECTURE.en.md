@@ -233,7 +233,7 @@ view (`IMinigameView`), and a phone controller (one of four control schemes).
 ```mermaid
 flowchart LR
     subgraph Phone["Phone (web/play)"]
-        Ctl["Controller<br/>Stick · StickDash · Tilt (Tilt / Move / Stick) · PanFlick<br/>sensors.js: calibrated tilt, move, flick"]
+        Ctl["Controller<br/>Stick · StickDash · Tilt (Tilt / Stick) · PanFlick<br/>sensors.js: calibrated tilt, flick"]
         Fb["Cues + haptics<br/>(vibrate / screen glow on iPhone)"]
     end
     subgraph Srv["Laptop server (game-loop thread, 60 Hz)"]
@@ -277,18 +277,16 @@ flowchart LR
 | id | Name | Screen | Control scheme | Placing |
 |---|---|---|---|---|
 | `sizzle` | Sizzle Cube 滋滋骰子牛 | split, one first-person cell per player | `PanFlick` (motion; swipe fallback) | finishing order (the round runs until everyone has cooked all six faces, cap 180 s); unfinished at the cap: faces cooked, then the face on the pan |
-| `glide` | Glide Academy 滑翔學園 | shared tunnel | `Tilt`: each phone picks Tilt, Move or Stick (below) | survival time; same-instant knockouts tie |
+| `glide` | Glide Academy 滑翔學園 | shared tunnel | `Tilt`: each phone picks Tilt or Stick (below) | survival time; same-instant knockouts tie |
 | `trapdoor` | Trapdoor Twirl 陷阱轉轉樂 | shared arena, hinged double-door traps | `StickDash` (stick + a plain **shove**, 2 s cooldown) | the go you fell in (same go = tie); survivors of go 6 tie for first |
 | `bumper` | Bumper Bash 碰碰大亂鬥 | shared shrinking rink (gone at 110 s) | `StickDash` (stick + **charge-up dash**: hold A, release) | reverse elimination order |
 
 Glide Academy's controls are chosen on each phone (`prefs.glideCtl`, in the rules sheet or by a toggle during
 practice):
 - **Tilt**: steer by tilting.
-- **Move**: move the phone up, down, left or right. `sensors.js` integrates the accelerometer, with an optional
-  gyroscope blend, into a steering value after a short calibration.
 - **Stick**: the on-screen joystick. This is also the automatic choice when motion sensors are missing or denied.
 
-All three are converted on the phone into the same `tx`/`ty` input, so the server and the simulation don't know or
+Both are converted on the phone into the same `tx`/`ty` input, so the server and the simulation don't know or
 care which one a player uses.
 
 Measured on the development laptop (Radeon 8060S, bots): 60 fps with vsync in all four games at 4, 12 and 36

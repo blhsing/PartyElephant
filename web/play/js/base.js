@@ -24,9 +24,12 @@ export const prefs = Object.assign({
   sfxOn: true, sfxVol: 0.8, musicOn: true, musicVol: 0.5, vibration: true,
   motionOk: false,          // motion permission was granted before on this phone
   seenRules: {},            // minigame id → true once the rules sheet was read
-  glideCtl: 'tilt',         // Glide Academy steering: 'tilt' | 'move' (PLAN §4 "Glide Academy controls")
-  moveCal: null,            // Move calibration: { sx, sy, gain, dead, kx, ky, angle }
+  glideCtl: 'tilt',         // Glide Academy steering: 'tilt' | 'stick' (PLAN §4 "Glide Academy controls")
 }, stored);
+// Glide's former Move option (and its calibration) is gone: an older visit's choice becomes Tilt where the browser has
+// motion sensors, else Stick (Tilt also falls back to the stick by itself when no sensor events arrive).
+if (prefs.glideCtl !== 'tilt' && prefs.glideCtl !== 'stick') prefs.glideCtl = typeof DeviceOrientationEvent !== 'undefined' || typeof DeviceMotionEvent !== 'undefined' ? 'tilt' : 'stick';
+delete prefs.moveCal;
 // A link from the Wi-Fi sign-in popup carries its player key in the fragment (#k=…): adopt it so the browser
 // continues as the same player, then drop it from the address bar.
 // It may also arrive as the query parameter `k` (the Android intent:// link cannot carry a fragment of its own).

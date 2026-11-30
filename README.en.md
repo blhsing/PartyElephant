@@ -181,7 +181,7 @@ comfortably.
 
 <p align="center">
   <img src="docs/media/en/phone-pan.jpg" width="200" alt="Sizzle Cube: the 3D steak cube on the pan with the FLIP cue">
-  <img src="docs/media/en/phone-tilt.jpg" width="200" alt="Glide Academy: the Tilt | Move | Stick toggle">
+  <img src="docs/media/en/phone-tilt.jpg" width="200" alt="Glide Academy: the Tilt | Stick toggle">
   <img src="docs/media/en/phone-stick.jpg" width="200" alt="Trapdoor Twirl: stick and the Shove button cooling down">
   <img src="docs/media/en/phone-dash.jpg" width="200" alt="Bumper Bash: stick and a half-charged dash">
 </p>
@@ -189,12 +189,12 @@ comfortably.
 | Scheme | Used by | How |
 |---|---|---|
 | Pan + flick | Sizzle Cube | Hold the phone flat like a frying pan. The phone shows your steak cube in 3D, with each face going from raw to seared to charred, and **plays the sizzle itself**: a sizzle while a face cooks and a crackle when it burns. When the face is done the phone shows FLIP (and buzzes on Android); flick up to flip the cube. Without motion sensors: swipe up. |
-| Tilt / Move / Stick | Glide Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, **Move** the phone up/down/left/right and the glider follows, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. All three steer the same way in the game. |
+| Tilt / Stick | Glide Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. Both steer the same way in the game. |
 | Stick + shove | Trapdoor Twirl | A floating on-screen stick (touch anywhere and drag) and a **Shove** button: a quick push on the nearest player, with a 2 s cooldown ring. |
 | Stick + charge dash | Bumper Bash | Stick to roll. **Hold** Dash to charge (the ring fills, FULL after 1 s; you roll slower meanwhile) and **release** to launch; a bigger charge hits harder and cools down longer. When a hit pops your ball into the air, the phone shows **Airborne!** and the controls rest until you land. |
 
 <p align="center">
-  <img src="docs/media/en/phone-glide-pick.jpg" width="240" alt="Glide Academy rules: choose Tilt, Move or Stick">
+  <img src="docs/media/en/phone-glide-pick.jpg" width="240" alt="Glide Academy rules: choose Tilt or Stick">
   <img src="docs/media/en/phone-airborne.jpg" width="240" alt="Bumper Bash: Airborne! after a pop-up">
 </p>
 
@@ -247,7 +247,7 @@ finishing place. The sizzle sound comes from the phones, not the TV.
 ![Glide Academy with 36 gliders](docs/media/en/mg-glide.jpg)
 
 All gliders fly together down one tunnel, seen from behind. **Steer** through the gaps in swarms of obstacles,
-using Tilt, Move or Stick, whichever each player picked on their phone. Later in the run, moving obstacles appear: sliding and bobbing gaps, orbits, spinning walls, spirals,
+using Tilt or Stick, whichever each player picked on their phone. Later in the run, moving obstacles appear: sliding and bobbing gaps, orbits, spinning walls, spirals,
 pendulums, pincers and giant ornaments that chase the flock. Every pattern is telegraphed with paths and glowing
 targets, and a reachable gap always exists. **Three hits and you are out.** There is no time limit: speed, density
 and the narrowing tunnel keep rising until one glider is left. Gliders knocked out by the same obstacle at the same
@@ -455,8 +455,8 @@ Windows 11 Pro):
   question is whether phone browsers offer a connection on their hotspot interface while on mobile data; if not,
   that phone plays over the relay. (The candidate policy and simulated provider-phone setups were tested on the
   development laptop.)
-- Glide Academy's Move control on real sensors (tested with synthetic motion events only), the phone's sizzle sound
-  on iPhone, and how the new Bumper pop-ups, charge-up dash and Trapdoor shove feel with real players (tuned with bots).
+- The phone's sizzle sound on iPhone, and how the new Bumper pop-ups, charge-up dash and Trapdoor shove feel with
+  real players (tuned with bots).
 - Running the installer: UAC, the network setup, repair, uninstall and Modify.
 - Fullscreen on a 4K TV, and the game's sound and music, which no one has listened to yet.
 

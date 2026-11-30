@@ -4,7 +4,7 @@ import { h, t, has, env, prefs, savePrefs, getLang, setLang, clamp } from './bas
 import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
 import { S, send, changed, players, playerById, slotOf, ranking, isMe, setBusy, demoRunning } from './store.js';
 import { play, vibrate, applyVolumes, audioInfo, confetti, flash, loopSound, stopLoops, preloadSound } from './fx.js';
-import { motion, requestMotion, probeMotion, calibrate, sensorsUsable, moveUsable, moveCalibration } from './sensors.js';
+import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './sensors.js';
 import { createController, needsMotion } from './controllers.js';
 import { openBrowserSheet, portalCard } from './screens-join.js';
 
@@ -201,18 +201,17 @@ function pictogram(sc) {
     : `<div class="picto-pad"><i></i></div>${kind === 'dash' ? `<div class="picto-dash">${ICONS.bolt}</div>` : ''}`;
   return el;
 }
-/** Glide Academy: Tilt | Move | Stick cards with a small looping animation of each (PLAN §4 "Glide Academy controls"). */
+/** Glide Academy: Tilt | Stick cards with a small looping animation of each (PLAN §4 "Glide Academy controls"). */
 function glideChoice(onPick) {
   const art = (m) => m === 'stick' ? h('div.gc-art', h('div.picto-pad', h('i')))
-    : h('div.gc-art', h('div.gc-phone', { html: ICONS.phone }), m === 'move' && h('i.gc-arrows', { html: ICONS.move }));
+    : h('div.gc-art', h('div.gc-phone', { html: ICONS.phone }));
   const card = (m) => h('button.glide-card.' + m, { type: 'button', 'data-m': m, onclick: () => { if (prefs.glideCtl !== m) { savePrefs({ glideCtl: m }); play('tap', 0.6); vibrate('tap'); } onPick(m); } },
     art(m), h('b', t('glide.ctl' + m[0].toUpperCase() + m.slice(1))), h('span', t('glide.ctl' + m[0].toUpperCase() + m.slice(1) + 'Desc')));
-  const el = h('div.glide-choice', h('p.gc-q', t('glide.choose')), h('div.gc-row', card('tilt'), card('move'), card('stick')));
-  const refresh = () => el.querySelectorAll('.glide-card').forEach((c) => c.classList.toggle('on', c.dataset.m === (['move', 'stick'].includes(prefs.glideCtl) ? prefs.glideCtl : 'tilt')));
+  const el = h('div.glide-choice', h('p.gc-q', t('glide.choose')), h('div.gc-row', card('tilt'), card('stick')));
+  const refresh = () => el.querySelectorAll('.glide-card').forEach((c) => c.classList.toggle('on', c.dataset.m === (prefs.glideCtl === 'stick' ? 'stick' : 'tilt')));
   refresh();
   return { el, refresh };
 }
-const MOVE_STEPS = ['up', 'down', 'left', 'right'];
 function openRules(mg, onDone) {
   const sc = scheme(mg);
   const wantsMotion = () => needsMotion(sc) && !(glide && prefs.glideCtl === 'stick'); // Glide's Stick needs no sensors
@@ -221,30 +220,13 @@ function openRules(mg, onDone) {
   let stage = 'read';
   const primary = btn({ label: '', kind: 'green', onclick: step });
   const skip = btn({ label: t('motion.useTouch'), kind: 'cream', small: true, onclick: () => { stage = 'done'; s.close(); } });
-  const choice = glide ? glideChoice(() => { if (stage !== 'moving') { choice.refresh(); paint(); } }) : null;
-  const calArrow = h('i.cal-arrow', { html: ICONS.move });
-  const calText = h('b.cal-text');
-  const calBox = h('div.move-cal', { hidden: true }, calArrow, calText);
-  const moveMode = () => glide && prefs.glideCtl === 'move';
+  const choice = glide ? glideChoice(() => { choice.refresh(); paint(); }) : null;
   function paint() {
     status.hidden = false;
-    if (!wantsMotion()) { stage = 'read'; calBox.hidden = true; primary.setLabel(t('rules.gotIt')); skip.hidden = true; status.hidden = true; return; }
+    if (!wantsMotion()) { stage = 'read'; primary.setLabel(t('rules.gotIt')); skip.hidden = true; status.hidden = true; return; }
     const st = motion.status;
     status.className = 'motion-status ' + st;
-    calBox.hidden = true;
-    if (moveMode() && st === 'granted' && !moveUsable()) {
-      stage = 'toTilt';
-      status.className = 'motion-status denied';
-      status.replaceChildren(icon('hand'), h('span', t('move.noSensor')));
-      primary.setLabel(t('move.useTilt'));
-      skip.hidden = true;
-    } else if (moveMode() && st === 'granted') {
-      stage = 'moveCal';
-      status.replaceChildren(icon('check'), h('span', t('motion.on') + ' ' + t(prefs.moveCal ? 'move.calAgain' : 'move.calIntro')));
-      primary.setLabel(t('move.calibrate'));
-      skip.hidden = !prefs.moveCal;
-      skip.setLabel(t('move.keep'));
-    } else if (st === 'granted' && sensorsUsable()) {
+    if (st === 'granted' && sensorsUsable()) {
       stage = 'calibrate';
       status.replaceChildren(icon('check'), h('span', t('motion.on') + ' ' + t(sc === 'panflick' ? 'motion.holdPan' : 'motion.holdFlat')));
       primary.setLabel(t('motion.calibrate'));
@@ -263,35 +245,6 @@ function openRules(mg, onDone) {
       skip.hidden = true;
     }
   }
-  // Move calibration: hold still, then up, down, left, right (each step waits for a clear move, one retry)
-  async function runMoveCal() {
-    stage = 'moving';
-    primary.setDisabled(true); skip.hidden = true;
-    status.hidden = true; calBox.hidden = false;
-    calBox.scrollIntoView({ block: 'center', behavior: 'smooth' }); // the player holds the phone up: keep the prompt in view
-    const cal = moveCalibration();
-    const show = (key, dir) => { calText.textContent = t(key); calBox.dataset.dir = dir || 'still'; calArrow.classList.remove('go'); void calArrow.offsetWidth; calArrow.classList.add('go'); };
-    show('move.still');
-    const ok = await cal.still(1300);
-    if (!ok) { status.hidden = false; primary.setDisabled(false); stage = 'toTilt'; calBox.hidden = true; status.className = 'motion-status denied'; status.replaceChildren(icon('hand'), h('span', t('move.noSensor'))); primary.setLabel(t('move.useTilt')); return; }
-    let missed = 0;
-    for (const dir of MOVE_STEPS) {
-      if (stage === 'closed') return;
-      show('move.' + dir, dir);
-      let peak = await cal.direction(dir);
-      if (!peak) { missed++; show('move.retry', dir); peak = await cal.direction(dir); }
-      if (peak) { play('tap', 0.7); vibrate('tap'); }
-    }
-    const res = cal.finish();
-    S.moveCalResult = res; // dev / tests
-    calBox.dataset.dir = 'done';
-    calText.textContent = t(missed >= MOVE_STEPS.length ? 'move.weak' : 'move.done');
-    play('ready', 0.8);
-    stage = 'calDone';
-    primary.setDisabled(false);
-    primary.setLabel(t('rules.gotIt'));
-    skip.hidden = true;
-  }
   async function step() {
     if (stage === 'ask') {
       primary.setDisabled(true);
@@ -303,8 +256,6 @@ function openRules(mg, onDone) {
       paint();
       return;
     }
-    if (stage === 'moveCal') { runMoveCal(); return; }
-    if (stage === 'toTilt') { savePrefs({ glideCtl: 'tilt' }); if (choice) choice.refresh(); paint(); return; }
     if (stage === 'calibrate') { calibrate(); play('ready', 0.8); }
     stage = 'done';
     s.close();
@@ -314,7 +265,7 @@ function openRules(mg, onDone) {
     h('p.rules-text', t(mg.rulesKey || `mg.${mg.id}.rules`)),
     h('div.howto', h('b', t('rules.controls')), h('p', t(`mg.${mg.id}.controls`))),
     choice && choice.el,
-    status, calBox, primary, skip,
+    status, primary, skip,
   ].filter(Boolean), { title: t('rules.title'), tab: 'green', cls: 'rules', onClose: () => { stage = 'closed'; savePrefs({ seenRules: { ...prefs.seenRules, [mg.id]: true } }); onDone && onDone(); } });
   paint();
   return s;
@@ -347,8 +298,6 @@ export function playScreen() {
   const sc = scheme(mg);
   const ctl = createController(sc, mg.id);
   if (mg.id === 'sizzle') { preloadSound('sizzle_loop'); preloadSound('sizzle_burn'); }
-  // Glide: switching to Move in practice offers its calibration straight away (once, or when it never worked)
-  if (sc === 'tilt') ctl.onChoose = (m) => { if (m === 'move' && S.phase === 'practice' && (!prefs.moveCal || !moveUsable())) { if (rules) rules.close(); rules = openRules(mg); } };
   const hint = h('div.hintline');
   const phaseTag = h('span.phase-tag');
   const readyCount = h('span.ready-count');

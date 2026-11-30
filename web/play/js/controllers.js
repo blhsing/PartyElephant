@@ -2,7 +2,7 @@
 // Each returns { el, sample() → {sx,sy,b,tx,ty,f}, feedback(fb), destroy() }.
 import { h, t, clamp, env, prefs, savePrefs, getLang } from './base.js';
 import { icon, ICONS } from './widgets.js';
-import { motion, takeFlick, injectFlick, sensorsUsable, flickUsable, calibrate, readMove, moveUsable, resetMove } from './sensors.js';
+import { motion, takeFlick, injectFlick, sensorsUsable, flickUsable, calibrate } from './sensors.js';
 import { play, vibrate } from './fx.js';
 
 const STICK_R = 62; // px of knob travel = full deflection
@@ -180,20 +180,18 @@ function stickController(withDash, shove = false) {
   };
 }
 
-// ---------------------------------------------------------------- tilt / Glide (Tilt | Move | Stick, PLAN §4)
-const GLIDE_MODES = ['tilt', 'move', 'stick'];
+// ---------------------------------------------------------------- tilt / Glide (Tilt | Stick, PLAN §4)
+const GLIDE_MODES = ['tilt', 'stick'];
 const STICK_FULL = 0.7;       // full stick = a little past full steering (the game reads 0.6 as full), like a full tilt
 const STICK_SMOOTH_S = 0.07;  // light smoothing so the stick is no twitchier than tilting
 function tiltController(glide = false) {
   const glider = h('div.att-glider', { html: '<svg viewBox="0 0 64 64"><path d="M32 6l26 46-26-10L6 52z" fill="var(--slot)" stroke="#3A2348" stroke-width="4" stroke-linejoin="round"/><path d="M32 6v36" stroke="#3A2348" stroke-width="3"/><path d="M32 10l-16 34 16-5z" fill="#fff" opacity=".35"/></svg>' });
-  // Move: an arrow from the centre shows the direction and strength of the hand's movement
-  const arrow = h('i.move-arrow', { html: '<svg viewBox="0 0 100 40"><path d="M4 20h70" stroke="#3A2348" stroke-width="12" stroke-linecap="round"/><path d="M4 20h70" stroke="var(--slot)" stroke-width="6" stroke-linecap="round"/><path d="M64 6l30 14-30 14z" fill="var(--slot)" stroke="#3A2348" stroke-width="4" stroke-linejoin="round"/></svg>' });
-  const dial = h('div.att-dial', h('i.att-ring.r1'), h('i.att-ring.r2'), h('i.att-cross'), arrow, glider);
+  const dial = h('div.att-dial', h('i.att-ring.r1'), h('i.att-ring.r2'), h('i.att-cross'), glider);
   const mode = h('div.pad-hint');
-  const recenter = h('button.minibtn', { type: 'button', onclick: () => { if (eff() === 'move') resetMove(); else calibrate(); vibrate('tap'); play('tap', 0.6); } }, t('ctl.recenter'));
+  const recenter = h('button.minibtn', { type: 'button', onclick: () => { calibrate(); vibrate('tap'); play('tap', 0.6); } }, t('ctl.recenter'));
   const lives = h('div.lives');
-  // Glide Academy: Tilt | Move | Stick, remembered on this phone; changeable during practice
-  const seg = h('div.ctl-seg', GLIDE_MODES.map((m) => h('button.seg-b', { type: 'button', 'data-m': m, onclick: () => { if (prefs.glideCtl !== m) { savePrefs({ glideCtl: m }); resetMove(); play('tap', 0.6); vibrate('tap'); if (onChoose) onChoose(m); } } },
+  // Glide Academy: Tilt | Stick, remembered on this phone; changeable during practice
+  const seg = h('div.ctl-seg', GLIDE_MODES.map((m) => h('button.seg-b', { type: 'button', 'data-m': m, onclick: () => { if (prefs.glideCtl !== m) { savePrefs({ glideCtl: m }); play('tap', 0.6); vibrate('tap'); } } },
     icon(m === 'tilt' ? 'phone' : m), h('span', t('glide.ctl' + m[0].toUpperCase() + m.slice(1))))));
   const tiltpad = h('div.pad.tiltpad', dial, mode);
   // Stick: the same floating joystick as Trapdoor / Bumper (also the automatic choice without motion sensors)
@@ -202,17 +200,15 @@ function tiltController(glide = false) {
   const stick = makeStick(stickpad);
   const el = h('div.ctl.ctl-tilt', h('div.ctl-top', lives, seg, recenter), tiltpad, stickpad);
   const sm = { x: 0, y: 0 };
-  let lastT = 0, usable = null, lastLives = -1, onChoose = null;
+  let lastT = 0, usable = null, lastLives = -1;
   const pref = () => (GLIDE_MODES.includes(prefs.glideCtl) ? prefs.glideCtl : 'tilt');
-  /** The control in use: the chosen one, or the stick when the chosen sensor does not work here. */
+  /** The control in use: the chosen one, or the stick when tilting does not work here. */
   const eff = () => {
     const p = glide ? pref() : 'tilt';
-    if (p === 'move') return moveUsable() ? 'move' : 'stick';
     if (p === 'tilt') return sensorsUsable() ? 'tilt' : 'stick';
     return 'stick';
   };
   const current = (m) => {
-    if (m === 'move') return readMove();
     if (m === 'tilt') return motion.tilt;
     const s = stick.read();
     const now = performance.now();
@@ -227,20 +223,18 @@ function tiltController(glide = false) {
   seg.hidden = !glide;
   return {
     el,
-    /** Called with 'tilt' | 'move' | 'stick' when the player switches (the play screen offers the Move calibration). */
-    set onChoose(f) { onChoose = f; },
     sample() {
       const m = eff();
       const c = current(m);
       const key = m + ':' + pref() + ':' + getLang();
       if (key !== usable) {
         usable = key;
-        mode.textContent = t(m === 'move' ? 'move.ctlHint' : 'ctl.tiltHint');
-        // chose a motion control the phone cannot do: say why the stick is shown
+        mode.textContent = t('ctl.tiltHint');
+        // chose Tilt but the phone cannot do it: say why the stick is shown
         stickHint.textContent = t(glide && pref() !== 'stick' ? 'glide.stickAuto' : 'ctl.stickHint');
-        recenter.hidden = m !== 'tilt'; // Move and the stick need no re-centring
+        recenter.hidden = m !== 'tilt'; // the stick needs no re-centring
         tiltpad.hidden = m === 'stick'; stickpad.hidden = m !== 'stick';
-        el.classList.toggle('movemode', m === 'move'); el.classList.toggle('stickmode', m === 'stick');
+        el.classList.toggle('stickmode', m === 'stick');
         seg.querySelectorAll('.seg-b').forEach((b) => b.classList.toggle('on', b.dataset.m === pref()));
         if (m !== 'stick') { sm.x = sm.y = 0; }
       }
@@ -248,11 +242,6 @@ function tiltController(glide = false) {
         const R = dial.clientWidth / 2 - 30;
         const x = clamp(c.x / 0.7, -1, 1), y = clamp(c.y / 0.7, -1, 1);
         glider.style.transform = `translate3d(${(x * R).toFixed(1)}px,${(-y * R).toFixed(1)}px,0) rotate(${(x * 28).toFixed(1)}deg)`;
-      }
-      if (m === 'move') {
-        const a = Math.min(1, Math.hypot(c.x, c.y) / 0.6);
-        arrow.style.opacity = a > 0.02 ? '1' : '0';
-        arrow.style.transform = `rotate(${(-Math.atan2(c.y, c.x) * 180 / Math.PI).toFixed(1)}deg) scaleX(${(0.25 + 0.75 * a).toFixed(3)})`;
       }
       return { sx: 0, sy: 0, b: 0, tx: c.x, ty: c.y, f: 0 };
     },
@@ -370,7 +359,7 @@ function panController() {
 export function createController(scheme, mgId = '') {
   switch (String(scheme || '').toLowerCase()) {
     case 'stickdash': return stickController(true, mgId === 'trapdoor'); // Trapdoor's A is a plain shove, Bumper's a charge-up dash
-    case 'tilt': return tiltController(true); // only Glide Academy uses tilt: it offers Tilt | Move
+    case 'tilt': return tiltController(true); // only Glide Academy uses tilt: it offers Tilt | Stick
     case 'panflick': return panController();
     default: return stickController(false);
   }

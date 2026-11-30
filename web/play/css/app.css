@@ -652,7 +652,7 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
-/* Glide Academy: Tilt | Move (PLAN §4) */
+/* Glide Academy: Tilt | Stick (PLAN §4) */
 .ctl-seg { display: flex; gap: 0; border: 2.5px solid var(--ink); border-radius: 19px; overflow: hidden; background: #fff; box-shadow: inset 0 -3px 0 #E9DCC6; }
 .ctl-seg[hidden] { display: none; }
 .seg-b { display: inline-flex; align-items: center; gap: 2px; height: 33px; padding: 0 7px 0 4px; font-weight: 700; font-size: 13.5px; white-space: nowrap; }
@@ -661,42 +661,21 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .seg-b .ic { width: 22px; height: 22px; }
 .seg-b.on { background: var(--ink); color: #fff; }
 .screen.play:not([data-phase=practice]) .ctl-seg { display: none; }
-.move-arrow { position: absolute; left: 50%; top: 50%; width: 46%; height: 18.4%; margin-top: -9.2%; transform-origin: 0 50%; opacity: 0; transition: opacity .15s; pointer-events: none; }
-.move-arrow svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.ctl-tilt.movemode .att-dial { background: radial-gradient(circle, #FFF6E5 0 30%, #DDF0FF 70%); }
 .glide-choice { display: flex; flex-direction: column; gap: 8px; }
 .gc-q { font-weight: 700; font-size: 16px; }
-.gc-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gc-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .glide-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 5px 12px; min-width: 0; border-radius: 18px; border: 2.5px solid var(--ink); background: #fff; box-shadow: inset 0 -4px 0 #E9DCC6; text-align: center; transition: transform 160ms var(--pop); }
 .glide-card b { font-size: 18px; }
 .glide-card span { font-size: 12.5px; line-height: 1.25; opacity: .8; font-weight: 600; }
 .glide-card.on { background: #DFF7EA; border-color: var(--pine-d); box-shadow: 0 0 0 3px var(--pine), inset 0 -4px 0 #B8E6CB; transform: scale(1.03); }
 .gc-art { position: relative; width: 70px; height: 70px; border-radius: 50%; background: var(--frost); border: 2.5px solid var(--ink); display: grid; place-items: center; overflow: hidden; }
 .gc-phone { width: 40px; height: 40px; }
-.gc-phone svg, .gc-arrows svg { width: 100%; height: 100%; display: block; }
+.gc-phone svg { width: 100%; height: 100%; display: block; }
 .glide-card.tilt .gc-phone { animation: p-tilt 1.8s ease-in-out infinite; transform-origin: 50% 60%; }
-.glide-card.move .gc-phone { animation: gc-move 2.4s ease-in-out infinite; }
-.gc-arrows { position: absolute; inset: 6px; opacity: .45; }
-@keyframes gc-move { 0%, 100% { transform: translate(0, 0); } 15% { transform: translate(0, -12px); } 35% { transform: translate(0, 10px); } 55% { transform: translate(-12px, 0); } 75% { transform: translate(12px, 0); } 90% { transform: translate(0, 0); } }
-.move-cal { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 10px; border-radius: 16px; background: #FFF4CF; border: 2.5px dashed var(--ink); }
-.move-cal[hidden] { display: none; }
-.cal-arrow { width: 84px; height: 84px; }
-.cal-arrow svg { width: 100%; height: 100%; display: block; }
-.cal-text { font-size: 19px; text-align: center; }
-.move-cal[data-dir=still] .cal-arrow.go { animation: pulse 1s ease-in-out infinite; }
-.move-cal[data-dir=up] .cal-arrow.go { animation: cal-up 1s ease-in-out infinite; }
-.move-cal[data-dir=down] .cal-arrow.go { animation: cal-down 1s ease-in-out infinite; }
-.move-cal[data-dir=left] .cal-arrow.go { animation: cal-left 1s ease-in-out infinite; }
-.move-cal[data-dir=right] .cal-arrow.go { animation: cal-right 1s ease-in-out infinite; }
-.move-cal[data-dir=done] { background: #DFF7EA; border-style: solid; }
-@keyframes cal-up { 0%, 100% { transform: translateY(14px); } 50% { transform: translateY(-14px); } }
-@keyframes cal-down { 0%, 100% { transform: translateY(-14px); } 50% { transform: translateY(14px); } }
-@keyframes cal-left { 0%, 100% { transform: translateX(14px); } 50% { transform: translateX(-14px); } }
-@keyframes cal-right { 0%, 100% { transform: translateX(-14px); } 50% { transform: translateX(14px); } }
 .gc-art .picto-pad { width: 50px; height: 50px; }
 .gc-art .picto-pad i { width: 22px; height: 22px; margin: -11px; }
-/* Glide: on narrow phones the Tilt | Move | Stick toggle keeps only its icons while Re-centre is shown */
-@media (max-width: 400px) { .ctl-tilt:not(.movemode):not(.stickmode) .seg-b span { display: none; } }
+/* Glide: on narrow phones the Tilt | Stick toggle keeps only its icons while Re-centre is shown */
+@media (max-width: 400px) { .ctl-tilt:not(.stickmode) .seg-b span { display: none; } }
 /* Bumper Bash charge-up dash: charge ring (local, from the press time), FULL pulse */
 .dash .charge { position: absolute; inset: 0; border-radius: 50%; border: var(--bw) solid var(--ink); opacity: 0; transition: opacity 80ms;
   background: conic-gradient(#FF6F3C calc(var(--c, 0) * 360deg), #FFE3C2 0); pointer-events: none; }

@@ -74,8 +74,12 @@ as the picker scrolls.
   composition ends, server `nameTooLong` on `setName`, lobby roster / header with long names at 390 and 320 px.
   Screenshots `C:\tmp\pe_names\phone\`.
 
-## Glide Academy: Tilt | Move (PLAN §4 "Glide Academy controls")
+## Glide Academy: Tilt | Stick (PLAN §4 "Glide Academy controls")
 
+- **Move removed (2026-11-30)**: Glide now offers only Tilt and Stick (two cards in the rules sheet, a Tilt | Stick
+  toggle in practice). The Move code (`readMove`, `moveCalibration`, `prefs.moveCal`, its strings, icon and CSS) is
+  gone; a saved `glideCtl: 'move'` becomes `tilt` on load (`stick` when the browser has no motion APIs at all) and
+  `moveCal` is dropped. The Move notes below are history.
 - **Stick** (third choice, also automatic when the chosen sensor is denied / missing): the Trapdoor/Bumper floating
   joystick, full deflection = 0.7 (past full steering 0.6), 70 ms smoothing; no permission or calibration. It replaced
   the old drag-the-dial fallback. Headless check en + zh-TW: `C:	mppe_namesstick`.
