@@ -269,6 +269,9 @@ public sealed partial class GameHost
     private void SendWelcome(PhoneConn c)
     {
         if (c.PlayerId is not { } pid || Session.Player(pid) is not { } p) return;
+        // a (re)connected phone has no minigame feedback yet: make the next feedback pass resend the current one
+        // (cooldown rings, progress, state) instead of waiting for it to change
+        if (_fb.TryGetValue(pid, out var fbTr)) fbTr.LastJson = null;
         SendPhone(c.ConnId, new
         {
             t = "welcome",
