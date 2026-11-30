@@ -147,14 +147,14 @@ public partial class SizzleView : MgView
             s.CubePos = new Vector3(0, PanY + Cube / 2, 0);
             s.Cube.Position = s.CubePos;
 
-            // the avatar is a small spectator at the side of the stove (17+ cells: only the portrait badge reacts)
-            if (_lod < 2)
+            // the avatar stands full-bodied and animated at the side of the pan, in every cell (the corner keeps just the name)
             {
                 s.Chibi = MgChibi.Create(p.AvatarId, seat, 1.3f);
                 s.Chibi.Scale = Vector3.One * (_narrow ? 0.6f : 0.68f);
                 float aspect = cell0.Y > 1 ? cell0.X / cell0.Y : 1.78f;
                 float ax = Mathf.Clamp(0.6f * aspect - 0.05f, 0.78f, 1.02f);     // keep the spectator inside the cell
-                s.Chibi.Position = _narrow ? new Vector3(-0.6f, 0.5f, 0.8f) : new Vector3(-ax, 0.5f, 0.5f);
+                // stands on the stove top (it reaches x ±1.0): at counter height one leg sank into the stove
+                s.Chibi.Position = _narrow ? new Vector3(-0.6f, StoveTop - 0.015f, 0.8f) : new Vector3(-ax, StoveTop - 0.015f, 0.5f);
                 s.Chibi.Rotation = new Vector3(-0.5f, 0.5f, 0);      // leaning back to look up at the camera, turned to the pan
                 s.Root.AddChild(s.Chibi);
                 s.Chibi.Base("idle");
@@ -165,10 +165,7 @@ public partial class SizzleView : MgView
             s.Cam = new Camera3D { Fov = _narrow ? 40 : 32, Near = 0.3f, Far = 30 };
             _grid.SetCamera(i, s.Cam);
 
-            s.Hud = new SizzleCellHud { Slot = seat, PlayerName = NameOf(p.Id) };
-            string portrait = $"res://assets/characters/portraits/{Mg.ResolveAvatar(p.AvatarId)}.webp";
-            if (ResourceLoader.Exists(portrait)) s.Hud.Portrait = ResourceLoader.Load<Texture2D>(portrait);
-            if (_lod == 2) s.Hud.UseLiveFace(p.AvatarId);      // tiny cells: the badge is the avatar, with expressions
+            s.Hud = new SizzleCellHud { Slot = seat, PlayerName = NameOf(p.Id) };   // name tag only (no portrait square)
             _grid.CellOverlay(i).AddChild(s.Hud);
 
             _stalls[p.Id] = s;
