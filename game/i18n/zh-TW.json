@@ -73,7 +73,7 @@
   },
   "practice": {
     "title": "練習時間", "ready": "準備好了 {n} / {total}", "allReady": "全員準備完成！", "forceStart": "直接開始",
-    "howToPlay": "怎麼玩", "controls": "操作方式", "hint": "在手機上練習一下，準備好就按「準備」！", "waitingFor": "還在等："
+    "howToPlay": "怎麼玩", "controls": "操作方式", "hint": "在手機上練習一下，準備好就按「準備」！", "waitingFor": "還在等：", "more": "還有 {n} 位"
   },
   "countdown": { "go": "開始！", "getReady": "預備…" },
   "pause": {

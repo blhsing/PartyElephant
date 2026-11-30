@@ -73,7 +73,7 @@
   },
   "practice": {
     "title": "Practice time", "ready": "Ready {n} / {total}", "allReady": "Everyone is ready!", "forceStart": "Start now",
-    "howToPlay": "How to play", "controls": "Controls", "hint": "Try it on your phone, then tap Ready!", "waitingFor": "Still waiting for:"
+    "howToPlay": "How to play", "controls": "Controls", "hint": "Try it on your phone, then tap Ready!", "waitingFor": "Still waiting for:", "more": "+{n} more"
   },
   "countdown": { "go": "GO!", "getReady": "Get ready…" },
   "pause": {

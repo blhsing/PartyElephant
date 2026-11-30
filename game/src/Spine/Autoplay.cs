@@ -108,9 +108,11 @@ public partial class Autoplay : Node
             case Phase.Lobby: Lobby(s, t); break;
             case Phase.Practice:
                 if (s.Paused) break;
-                if (t > 1.5 && Once($"ready{s.Round}"))
+                // --practice-hold=S keeps practice going S seconds longer (to look at the practice screen)
+                double hold = Args.Seconds("practice-hold") ?? 0;
+                if (t > 1.5 + hold && Once($"ready{s.Round}"))
                     foreach (var h in _humans) Say(h, "ready", new { t = "ready", ready = true });
-                if (t > 4 && Once($"force{s.Round}")) Do("force start", c.ForceStart);
+                if (t > 4 + hold && Once($"force{s.Round}")) Do("force start", c.ForceStart);
                 break;
             case Phase.Playing: Playing(s, t); break;
             case Phase.RoundResults: Results(s, t); break;

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
@@ -22,8 +23,26 @@ public partial class PracticeScreen : PeScreen
     private ReadyList _list = null!;
     private CandyButton _force = null!;
     private ToyTitle? _allReady;
+    private Label _more = null!;
     private string _mg = "";
     private int _readyCount = -1;
+    private const int MaxRows = 8;
+    private const double FoldRulesAfter = 12;   // seconds after the minigame appears
+    private double _shownFor;
+    private bool _folded;
+
+    public override void _Process(double delta)
+    {
+        if (_folded || _mg.Length == 0) return;
+        _shownFor += delta;
+        if (_shownFor < FoldRulesAfter) return;
+        // fold the rules down to the goal and the controls line
+        _folded = true;
+        _text.Visible = false;
+        _art.Visible = false;
+        _rules.ResetSize();
+        Callable.From(_rules.ResetSize).CallDeferred();
+    }
 
     public override void OnEnter(SessionView? session)
     {
@@ -38,7 +57,7 @@ public partial class PracticeScreen : PeScreen
                 Texture = new GradientTexture2D { Gradient = g, Width = 64, Height = 4 }, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                 StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = MouseFilterEnum.Ignore,
             };
-            if (left) shade.Anchor(0, 0, 0, 1, 0, 0, 760, 0); else shade.Anchor(1, 0, 1, 1, -700, 0, 0, 0);
+            if (left) shade.Anchor(0, 0, 0, 1, 0, 0, 560, 0); else shade.Anchor(1, 0, 1, 1, -460, 0, 0, 0);
             AddChild(shade);
         }
         var top = new Garland { Baubles = false, Sag = 30 };
@@ -48,26 +67,34 @@ public partial class PracticeScreen : PeScreen
         _header.Anchor(0, 0, 1, 0, 0, 96, 0, 260);
         AddChild(_header);
 
+        // Both side panels stay narrow and only as tall as their content, so the practice sandbox stays visible:
+        // the rules fold down to the goal and the controls line after a while, and the ready panel lists only the
+        // players still to get ready (it shrinks as they do).
         _rules = PanelBox.Cream(Pattern.Dots);
-        _rules.SetPad(28, 48, 28, 24);
-        _rules.Anchor(0, 0, 0, 1, 40, 290, 600, -150);
-        _rulesTitle = _rules.Title("", Pal.Red, 34, 36);
-        _rules.Corner("star", 1, 96, new Vector2(-20, 14), 14);
+        _rules.SetPad(24, 44, 24, 20);
+        _rules.Anchor(0, 0, 0, 0, 36, 280, 500, 280);
+        _rules.CustomMinimumSize = new Vector2(464, 0);   // fixed width: ResetSize() would shrink wrapped text to nothing
+        _rulesTitle = _rules.Title("", Pal.Red, 30, 34);
+        _rules.Corner("star", 1, 84, new Vector2(-18, 12), 14);
         AddChild(_rules);
-        _goal = Kit.Wrap("", 34, Pal.Red.Darker(0.12f), true);
-        _text = Kit.Wrap("", 29, Pal.Ink);
-        _art = new ControlsArt(Core.Contracts.ControlScheme.Stick, 170) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
-        _controls = Kit.Wrap("", 30, Pal.Ink, true, HorizontalAlignment.Center);
-        _rules.AddChild(Kit.V(10, _goal, _text, Kit.Spacer(0, 0, true), _art, _controls));
+        _goal = Kit.Wrap("", 30, Pal.Red.Darker(0.12f), true);
+        _text = Kit.Wrap("", 25, Pal.Ink);
+        _art = new ControlsArt(Core.Contracts.ControlScheme.Stick, 130) { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
+        _controls = Kit.Wrap("", 26, Pal.Ink, true, HorizontalAlignment.Center);
+        _rules.AddChild(Kit.V(8, _goal, _text, _art, _controls));
 
         _readyPanel = PanelBox.Night();
-        _readyPanel.SetPad(22, 46, 22, 20);
-        _readyPanel.Anchor(1, 0, 1, 1, -560, 290, -40, -34);
-        _readyTitle = _readyPanel.Title("", Pal.Pine, 34, 36);
-        _readyPanel.Corner("bell", 1, 104, new Vector2(-22, 10), 12);
+        _readyPanel.SetPad(20, 44, 20, 16);
+        _readyPanel.Anchor(1, 0, 1, 0, -420, 280, -36, 280);
+        _readyPanel.CustomMinimumSize = new Vector2(384, 0);
+        _readyPanel.GrowHorizontal = GrowDirection.Begin;
+        _readyTitle = _readyPanel.Title("", Pal.Pine, 30, 34);
+        _readyPanel.Corner("bell", 1, 88, new Vector2(-18, 8), 12);
         AddChild(_readyPanel);
-        _list = new ReadyList();
-        _readyPanel.AddChild(_list);
+        _list = new ReadyList { ReadySfx = null };   // only the waiting players are listed: the ready sound is played here
+        _more = Kit.Text("", 24, Pal.Snow.Darker(0.15f), true);
+        _more.HorizontalAlignment = HorizontalAlignment.Center;
+        _readyPanel.AddChild(Kit.V(6, _list, _more));
 
         _bar = PanelBox.Night(Pattern.None, 0.9f);
         _bar.SetPad(26, 10, 14, 16);
@@ -109,15 +136,27 @@ public partial class PracticeScreen : PeScreen
             _text.Text = T(s.RulesKey ?? $"mg.{mg.Id}.rules");
             _art.Scheme = mg.Controls;
             _controls.Text = T($"mg.{mg.Id}.controls");
+            _shownFor = 0; _folded = false; _text.Visible = true; _art.Visible = true;
+            _rules.ResetSize();
+            Callable.From(_rules.ResetSize).CallDeferred();   // again once the wrapped text has measured itself
             AudioService.Music(mg.Id == "glide" ? "glide_1" : mg.Id);
         }
         var players = s.Players.Where(p => p.Playing && !p.Left).ToList();
-        _list.Sync(s, players);
         int ready = players.Count(p => p.Ready);
+        // a small party sees everyone with their ticks; a big one only those still to get ready (8 rows at most)
+        var shown = players.Count <= 6 ? players : players.Where(p => !p.Ready).ToList();
+        int rows = Math.Min(shown.Count, MaxRows);
+        _list.Sync(s, shown.Take(rows));
+        _list.CustomMinimumSize = new Vector2(0, rows * 46);
+        _list.Visible = rows > 0;
+        _more.Text = shown.Count > rows ? T("practice.more", ("n", shown.Count - rows)) : "";
+        _more.Visible = shown.Count > rows;
+        _readyPanel.ResetSize();
         _readyTitle.Text = T("practice.ready", ("n", ready), ("total", players.Count));
         bool all = players.Count > 0 && ready == players.Count;
         if (ready != _readyCount)
         {
+            if (_readyCount >= 0 && ready > _readyCount) AudioService.Sfx("ui_ready");
             _readyCount = ready;
             if (all && _allReady is null)
             {
