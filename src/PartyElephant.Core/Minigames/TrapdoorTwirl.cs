@@ -53,6 +53,7 @@ public sealed class TrapdoorTwirl : SimBase
     public const float FlapFriction = 0.35f;     // slides once the slope beats it (≈ 19°)
     public const float FlapControl = 0.35f;      // how much the stick still works on a slope
     public const float LiftFling = 2.5f;         // m/s upward surface speed under a player that throws them into a hop
+    public const float FlingMax = 5f;            // the hop is capped (wide outer wedges would throw people sky-high)
     public const float Gravity = 9.8f;
     // roulette spin: fast from the wave start; at the (random) countdown start it may coast a little longer, then
     // brakes at a constant rate to rest exactly at 0
@@ -370,8 +371,6 @@ public sealed class TrapdoorTwirl : SimBase
     /// <summary>Doors open 0..1 (= flap angle / 90°). The open quarters are live (tilting or gaping) while above 0.</summary>
     public float DoorsOpen => FlapAngle / (MathF.PI / 2);
 
-    private float MidRadius => (PillarRadius + _ro) / 2;
-
     /// <summary>Dev/test only: put a player (back) on its feet at a floor position with a velocity.</summary>
     public void DebugSetPlayer(int playerId, Vector2 pos, Vector2 vel)
     {
@@ -379,19 +378,38 @@ public sealed class TrapdoorTwirl : SimBase
         _pos[i] = pos; _vel[i] = vel; _y[i] = 0; _vy[i] = 0; _st[i] = St.Stand; _stTicks[i] = 0;
     }
 
-    /// <summary>For a point over an open quarter: the flap's hinge radius, its length and the horizontal distance
-    /// from the hinge; false when the point is not over an open quarter.</summary>
+    /// <summary>
+    /// Double doors: every open quarter is two wedge flaps, each half the quarter wide, hinged along the quarter's two
+    /// radial side edges and swinging down to meet at the quarter's centre seam (a 270° trap = three quarter-doors =
+    /// six flaps). For a point over an open quarter returns the flap's hinge angle, its width at this radius (hinge →
+    /// seam, arc length), the arc distance from the hinge, and the tangential direction toward the seam.
+    /// </summary>
     private bool OverFlap(Vector2 p, out float hinge, out float len, out float fromHinge, out Vector2 towardGap)
     {
         float r = p.Length();
         hinge = len = fromHinge = 0; towardGap = Vector2.Zero;
-        if (r < 1e-4f || !InSector(MathF.Atan2(p.Y, p.X), _angle)) return false;
-        bool inner = r < MidRadius;
-        hinge = inner ? PillarRadius : _ro;
-        len = MathF.Abs(MidRadius - hinge);
-        fromHinge = MathF.Abs(r - hinge);
-        towardGap = p / r * (inner ? 1 : -1);
-        return true;
+        if (r < 1e-4f) return false;
+        float a = MathF.Atan2(p.Y, p.X);
+        var (k, w) = CurrentCoverage();
+        int q = Math.Max(1, (int)MathF.Round(w / (MathF.PI / 2)));
+        float sub = w / q;
+        for (int s = 0; s < k; s++)
+        {
+            float centre = _angle + s * MathF.Tau / k;
+            float rel = WrapAngle(a - centre);
+            if (MathF.Abs(rel) > w / 2) continue;
+            int j = Math.Clamp((int)MathF.Floor((rel + w / 2) / sub), 0, q - 1);
+            float seam = -w / 2 + (j + 0.5f) * sub;          // this quarter's centre line (relative angle)
+            float d = rel - seam;                             // −sub/2 … +sub/2
+            float side = d >= 0 ? 1 : -1;                     // which of the pair
+            hinge = centre + seam + side * sub / 2;
+            len = sub / 2 * r;
+            fromHinge = (sub / 2 - MathF.Abs(d)) * r;
+            Vector2 tan = new Vector2(-p.Y, p.X) / r;         // counter-clockwise tangent
+            towardGap = tan * -side;
+            return true;
+        }
+        return false;
     }
 
     private bool OnTiltedFlap(int i) => FlapAngle > 0 && OverFlap(_pos[i], out _, out _, out _, out _);
@@ -444,8 +462,8 @@ public sealed class TrapdoorTwirl : SimBase
                 if (up > LiftFling)
                 {
                     _st[i] = St.Air;
-                    _vy[i] = up;
-                    _vel[i] += gap * along;
+                    _vy[i] = MathF.Min(up, FlingMax);
+                    _vel[i] += gap * MathF.Min(along, FlingMax * 0.8f);
                     Emit("flung", i);
                     Haptic(i, Haptics.Bump, Math.Clamp(up / 6f, 0.3f, 1f));
                 }

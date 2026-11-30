@@ -307,28 +307,47 @@ public class MinigameTrapdoorTests
         Assert.True(fell, "walking onto an open flap should drop you");
     }
 
+    // Go 1 (k = 1, one quarter): the pair of doors is hinged on the quarter's radial edges (centre ± π/4) and meets
+    // at the centre seam (relative angle 0). The "+" flap covers relative angles 0 … π/4.
+
+    private static float Rel(TrapPlayer me, TrapdoorFrame f) => Wrap(MathF.Atan2(me.Z, me.X) - f.A);
+
     [Fact]
-    public void Opening_flap_tilts_then_drops_you_and_closing_flap_tilts_toward_the_gap()
+    public void Opening_flap_tilts_under_you_then_drops_you()
     {
         var rig = new FlapRig();
-        // just after the freeze: flap barely open; stand on the inner flap near its hinge
         var f = rig.Until(x => x.Ph == "drop" && x.Fa > 0 && x.Fa < 0.2f && x.K == 1);
-        rig.Place(f, 0, f.Ri + TrapdoorTwirl.PlayerRadius + 0.1f);
+        rig.Place(f, MathF.PI / 4 - 0.06f, (f.Ri + f.Ro) / 2);  // just inside the hinge edge
         bool sawSlide = false, fell = false; int t = 0;
         for (; t < 30 && !fell; t++) { var g = rig.Step(); sawSlide |= rig.P(g).S == 4 && rig.P(g).Y < 0; fell |= rig.Fell(g); }
         Assert.True(sawSlide, "should stand on the tilting flap first");
         Assert.True(fell, "should drop once the flap passes 70°");
         Assert.InRange(t / 60f, 0.05f, TrapdoorTwirl.FlapOpenSeconds + 0.05f);
+    }
 
-        // while closing at ≈ 60°: on the inner flap you slide outward (toward the gap)
-        f = rig.Until(x => x.Ph == "rest" && x.Fa > 0.95f && x.Fa < 1.1f && x.K == 1);
-        float r0 = f.Ri + 1.0f;
-        rig.Place(f, 0, r0);
-        var g2 = rig.Step(); g2 = rig.Step(); g2 = rig.Step();
-        var me = rig.P(g2);
-        float r1 = MathF.Sqrt(me.X * me.X + me.Z * me.Z);
-        Assert.True(me.S is 4 or 5, $"state {me.S}");
-        Assert.True(r1 > r0, "slides toward the gap (outward on the inner flap)");
+    [Fact]
+    public void On_a_closing_flap_you_slide_sideways_toward_the_seam()
+    {
+        var rig = new FlapRig();
+        var f = rig.Until(x => x.Ph == "rest" && x.Fa > 0.95f && x.Fa < 1.1f && x.K == 1);
+        float rel0 = MathF.PI / 4 - 0.2f, r0 = 4f;
+        rig.Place(f, rel0, r0);
+        TrapdoorFrame g = f;
+        for (int t = 0; t < 4; t++) g = rig.Step();
+        var me = rig.P(g);
+        float r1 = MathF.Sqrt(me.X * me.X + me.Z * me.Z), rel1 = Rel(me, g);
+        Assert.True(me.S == 4 && me.Y < 0, $"state {me.S}, y {me.Y}");
+        Assert.True(rel1 < rel0 - 0.005f, $"slides toward the seam: {rel0:F3} → {rel1:F3}");
+        Assert.True(MathF.Abs(r1 - r0) < 0.1f, "the slide runs along the ring, not in or out");
+    }
+
+    [Fact]
+    public void Standing_at_the_seam_of_a_tilted_flap_drops_you()
+    {
+        var rig = new FlapRig();
+        var f = rig.Until(x => x.Ph == "rest" && x.Fa > 0.95f && x.Fa < 1.1f && x.K == 1);
+        rig.Place(f, 0.03f, (f.Ri + f.Ro) / 2);                 // right by the seam: over the gap
+        Assert.True(rig.Fell(rig.Step()));
     }
 
     [Fact]
@@ -336,7 +355,7 @@ public class MinigameTrapdoorTests
     {
         var rig = new FlapRig();
         var f = rig.Until(x => x.Ph == "rest" && x.Fa > 0.35f && x.Fa < 0.45f && x.K == 1);
-        rig.Place(f, 0, f.Ri + 3.0f);                            // far out along the inner flap
+        rig.Place(f, MathF.PI / 4 - 0.4f, 6f);                   // well out from the hinge
         bool flung = false, landed = false, fell = false; float peak = 0; int air = 0;
         for (int t = 0; t < 180; t++)
         {
@@ -348,7 +367,7 @@ public class MinigameTrapdoorTests
         }
         _out.WriteLine($"flung: peak {peak:F2} m, airtime {air / 60f:F2} s");
         Assert.True(flung);
-        Assert.True(peak > 0.3f);
+        Assert.True(peak > 0.1f, $"peak {peak:F2} m above the floor");   // flung from a flap ~1 m below floor level
         Assert.True(landed && !fell, "lands back on the (now closed) floor");
         Assert.True(rig.P(rig.Frame).S <= 1);
     }

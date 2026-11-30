@@ -487,17 +487,21 @@ any game `spectate` for an unknown player id. `level` (sizzle only): cook of the
 - Fairness: the brake always lasts at least 1 s + 0.15 s + (worst walk from any spot under the stop to a safe spot
   around the pillar) / 4.5 m/s × 1.15. So anyone who reacts within 1 s of the slow-down becoming visible can make it,
   even in the three-quarter goes. The worst walk is computed for the arena size.
-- **Hinged flaps.** Each open quarter is two flaps that open **downward**: an inner flap hinged at `ri` and an outer
-  flap hinged at `ro`, meeting at mid-radius rm = (`ri` + `ro`)/2 (the gap opens in the middle). A three-quarter go
-  has three quarter-sized doors, i.e. six flaps. `fa` = flap open angle (rad, 0 shut … π/2 hanging down), the same
-  for every flap; `do` = `fa`/(π/2). Timeline: at the freeze the flaps swing open over 0.25 s and stay open through
-  `drop` (1.5 s); at the start of `rest` they close over 0.7 s, and they are shut exactly when `fa` reaches 0 (0.7 s
-  into `rest`). The open quarters are live while `fa` > 0. Someone on a flap stands on a slope: they slide toward the
-  gap once it beats friction (μ 0.35, about 19°), their stick only works at 35 %, and they drop once past the flap's
-  free edge (horizontal reach from the hinge = flap length·cos `fa`) or when `fa` passes 70°. Walking or being pushed
-  onto open doors drops you too. While closing, the flap lifts and carries you toward the gap; if it rises faster
-  than 2.5 m/s under you, you are flung into a ballistic hop (g 9.8, no steering). You land on the floor, back on a
-  flap, or drop through a gap. **Everyone who drops in the same go ties**, whenever in that go they drop.
+- **Double doors.** Each open quarter is a pair of wedge-shaped flaps, each half the quarter wide. They are hinged
+  along the quarter's two radial side edges (from `ri` to `ro`) and swing **down** to meet along the quarter's centre
+  line (the seam). A trap of width `sw` holds q = round(`sw` / 90°) quarter-doors; a 270° trap is three quarter-doors =
+  six flaps. For sector s, quarter j and side ±1, the hinge sits at angle `a` + s·2π/`k` + (j − (q−1)/2)·sub ± sub/2,
+  with sub = `sw`/q. `fa` = open angle of every flap (rad, 0 shut … π/2 hanging down) and `do` = `fa`/(π/2).
+  Timeline: the flaps swing open over 0.25 s from the freeze and stay open through `drop` (1.5 s). They close over
+  0.7 s at the start of `rest` and are shut exactly when `fa` reaches 0 (0.7 s into `rest`). The open quarters are
+  live while `fa` > 0.
+- On a flap you stand on a slope. You slide **sideways along the ring toward the seam** once the slope beats friction
+  (μ 0.35, about 19°), and your stick only works at 35 %. You drop once you are nearer the seam than the flap's free
+  edge (its reach from the hinge = flap width·cos `fa`), or when `fa` passes 70°. Walking or being pushed onto open
+  doors drops you too. While closing, a flap lifts you and carries you toward the seam. If it rises faster than
+  2.5 m/s under you, you are flung into a short ballistic hop (launch capped at 5 m/s, g 9.8, no steering). You land
+  on the floor, back on a flap, or drop through a gap. **Everyone who drops in the same go ties**, whenever in that
+  go they drop.
 - Players: `x`, `z` position, `y` height (negative while falling or standing on a tilted flap, positive in a hop),
   `r` facing yaw `atan2(vz, vx)`, `s` 0 standing, 1 walking, 2 falling, 3 out (hide), 4 on a tilted flap (sliding),
   5 airborne (flung).
