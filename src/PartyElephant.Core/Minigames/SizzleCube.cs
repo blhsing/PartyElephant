@@ -59,6 +59,7 @@ public sealed class SizzleCube : SimBase
     public const float TiltOut = 0.6f;                   // |tilt| at a toss above this: a loss is blamed on the tilt
     public const int LostTicks = 66;                     // flying-off animation before a new cube
     public const float CapSeconds = 180f;                // the round runs until everyone is done, or this
+    public const float LastCookSeconds = 10f;            // once only one cook is left (last place either way): this long at most
     public const int PracticeResetTicks = 120;
     public const int CookingHapticTicks = 24;            // soft "cooking" rumble every 0.4 s
     public const float FlatDot = 0.94f;                  // a face is "on the pan" within ~20° of the floor
@@ -261,11 +262,21 @@ public sealed class SizzleCube : SimBase
     {
         if (Practice || IsFinished) return;
         // the round runs until everyone still playing has cooked all six faces (or the cap)
-        bool allDone = true;
+        int cooking = 0, others = 0;
         for (int i = 0; i < N; i++)
-            if (!Gone[i] && _pans[i].St != St.Done) allDone = false;
-        if (allDone || TickNo * Dt >= CapSeconds) Finish(Ranking.FromKeys(P, RankKeys()));
+        {
+            if (Gone[i]) continue;
+            if (_pans[i].St != St.Done) cooking++; else others++;
+        }
+        // the very last cook gets the same place (and points) whether they finish or not: give them LastCookSeconds
+        // at most, then end the round
+        if (cooking == 1 && others > 0) { if (_lastCookTick < 0) _lastCookTick = TickNo; }
+        else _lastCookTick = -1;
+        bool lastTimeUp = _lastCookTick >= 0 && (TickNo - _lastCookTick) * Dt >= LastCookSeconds;
+        if (cooking == 0 || lastTimeUp || TickNo * Dt >= CapSeconds) Finish(Ranking.FromKeys(P, RankKeys()));
     }
+
+    private int _lastCookTick = -1;
 
     /// <summary>
     /// Higher is better: finishers by finishing tick (same tick ties; a finisher who quits later keeps the place),

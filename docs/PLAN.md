@@ -122,7 +122,7 @@ Lobby ──start──▶ [ Practice ─all ready─▶ Countdown ─▶ Playin
 
 | Working name | Follows | Screen | Control | Ranking |
 |---|---|---|---|---|
-| **Sizzle Cube 滋滋骰子牛** | Sizzling Stakes | 6×6 split (each player has a pan) | **motion**: hold the phone like a pan, flick up to flip the cube | order of finishing all six faces (the round runs until everyone finishes or 3 minutes pass); unfinished players by faces cooked, then progress on the current face |
+| **Sizzle Cube 滋滋骰子牛** | Sizzling Stakes | 6×6 split (each player has a pan) | **motion**: hold the phone like a pan, flick up to flip the cube | order of finishing all six faces (the round runs until everyone finishes or 3 minutes pass; once only one cook is left, at most 10 s more, since last place scores the same either way); unfinished players by faces cooked, then progress on the current face |
 | **Glide Academy 滑翔學園** | Fuzzy Flight School | **one shared screen** | **motion**: tilt to steer, or an on-screen stick | reverse elimination order (survival time); last glider flying wins |
 | **Trapdoor Twirl 陷阱轉轉樂** | It's the Pits | one shared arena | touch stick + shove button (short push on nearby players, cooldown) | reverse elimination order; survivors tie for first |
 | **Bumper Bash 碰碰大亂鬥** | Bumper Brawl | one shared arena | touch stick + dash | reverse elimination order |

@@ -150,7 +150,8 @@ export function lobbyScreen() {
   return {
     el,
     update() {
-      const list = players().filter((p) => !p.left || p.connected);
+      // human players first, then the bots (each in join order), like the TV lobby
+      const list = players().filter((p) => !p.left || p.connected).sort((a, b) => (a.isBot ? 1 : 0) - (b.isBot ? 1 : 0));
       const s = sigOf(list.map((p) => [p.id, p.name, p.avatarId, p.connected, p.isProvider]), S.playerId, getLang());
       if (s === sig) return;
       sig = s;

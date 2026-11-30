@@ -69,7 +69,7 @@ public partial class GlideView : MgView
     private readonly Dictionary<int, (GlideSwarm s, float z)> _lastSw = new();
     private readonly List<(GlideSwarm s, float z)> _ghosts = new();
     private AudioStreamPlayer? _wind;
-    private float _radius = 6, _speed = 16, _dz, _fov = 60, _camDist = 12, _streak;
+    private float _radius = 6, _speed = 16, _dz, _fov = 60, _camDist = 12, _streak, _endDz;
     private Vector3 _camCenter, _camPos;
     private bool _camInit;
     private int _musicTier = 1, _speedStep;
@@ -306,7 +306,10 @@ public partial class GlideView : MgView
             float a1 = Mathf.Min(alpha, 1);
             _radius = Mathf.Lerp(_prev.R, c.R, a1);
             _speed = Mathf.Lerp(_prev.V, c.V, a1);
-            _dz = Mathf.Lerp(_prev.Dz, c.Dz, alpha);
+            _dz = Ended ? Mathf.Lerp(_prev.Dz, c.Dz, Mathf.Min(alpha, 1)) : Mathf.Lerp(_prev.Dz, c.Dz, alpha);
+            // finale: the frames stop, but the winners keep flying forward while they cheer (the tunnel keeps
+            // streaming past at the last speed)
+            if (Ended) { _endDz += _speed * fdt; _dz += _endDz; }
 
             if (!ReferenceEquals(_idxFor, _prev))
             {

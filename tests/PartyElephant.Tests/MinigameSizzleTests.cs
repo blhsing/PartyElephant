@@ -52,6 +52,25 @@ public class MinigameSizzleTests
     }
 
     [Fact]
+    public void The_very_last_cook_gets_at_most_ten_more_seconds()
+    {
+        var h = Game(4, 5);
+        int idle = h.Players[2].PlayerId;
+        h.Idle.Add(idle);                          // never flips: the only one left cooking once the others finish
+        float lastFinish = 0;
+        int ticks = h.RunToEnd(MinigameSimTests.MaxTicksPublic, _ =>
+        {
+            var f = (SizzleFrame)h.Game.Snapshot();
+            lastFinish = f.Pn.Where(p => p.Id != idle).Max(p => p.Ft);
+        });
+        Assert.True(h.Game.IsFinished);
+        Assert.True(ticks < SizzleCube.CapSeconds * 60, "should not wait for the cap");
+        Assert.Equal(lastFinish + SizzleCube.LastCookSeconds, ticks / 60f, 1);
+        Assert.Equal(4, Place(h, idle));           // last place, as it would be anyway
+        MinigameSimTests.AssertValidPlacements(h.Players, h.Game.Results);
+    }
+
+    [Fact]
     public void Unfinished_rank_by_faces_then_by_the_face_on_the_pan()
     {
         // one bot plays Easy, one idles: at the cap whoever cooked more faces ranks higher

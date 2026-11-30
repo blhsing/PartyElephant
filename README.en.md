@@ -240,7 +240,7 @@ tumbling physics block: tilt the phone and the pan tilts with it (the cube slide
 over away from the side you tipped down (toward you when the pan is level), and it lands on whatever face physics
 decides. Flick too hard (or hard with the pan well tipped) and the cube flies out of the pan, and you start over
 with a new one. The round runs **until everyone has cooked all six
-faces** (or 3 minutes pass), and players **rank in the order they finish**. Anyone unfinished at the 3-minute mark
+faces** (or 3 minutes pass; once only one cook is left, at most 10 seconds more), and players **rank in the order they finish**. Anyone unfinished at the 3-minute mark
 ranks below every finisher, by faces cooked. The TV splits into one first-person cell per player, from 1×1 up to
 6×6, each with your character standing beside the stove and reacting. A finished cell shows **DONE** and your
 finishing place. Your phone draws the same cell live (pan, cube and your character). The sizzle sound comes from the
