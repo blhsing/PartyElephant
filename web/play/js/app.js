@@ -127,6 +127,9 @@ function onMessage(m) {
       else if (m.reason === 'invalid' && m.detail === 'claim') { S.claiming = null; toast(t('claim.failed')); play('error'); }
       else if (m.reason === 'invalid' && m.detail === 'name') S.nameError = 'invalid';
       break;
+    case 'sz': // Sizzle Cube: this player's own pan, ~20–30/s, straight to the 3D view (no re-render)
+      if (cur && cur.ctl && cur.ctl.view) cur.ctl.view(m);
+      return;
     case 'fb': {
       if (env.dev && globalThis.__peFreezeFb && !m.test) break; // dev screenshots: hold an injected cue
       const { haptic: hname, strength } = m;

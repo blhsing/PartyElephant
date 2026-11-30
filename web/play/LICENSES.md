@@ -1,7 +1,9 @@
 # Phone page — third-party material
 
 The phone page (`web/play`) uses no JavaScript or CSS libraries: everything under `js/` and `css/` is written for
-this project (`js/net/` belongs to the transport module). Icons and decorations are inline SVG drawn for the page.
+this project (`js/net/` belongs to the transport module). The Sizzle Cube 3D view (`js/sizzle3d.js`) is plain
+WebGL; `js/inflate.js` is a small zlib decoder written for the page after the algorithm of Mark Adler's `puff.c`
+(no code copied; used only where the browser lacks `DecompressionStream`). Icons and decorations are inline SVG drawn for the page.
 
 | File | Source | Licence |
 |---|---|---|
@@ -9,6 +11,7 @@ this project (`js/net/` belongs to the transport module). Icons and decorations 
 | `fonts/huninn-ui.woff2` | jf open 粉圓 2.1 (justfont), from `game/assets/fonts/jf-openhuninn-2.1.ttf`; subset to the characters in `i18n/zh-TW.json` and the avatar names | SIL Open Font License 1.1 (`fonts/OFL-jf-openhuninn.txt`) |
 | `img/pao.webp`, `img/icon-192.png` | the project's own mascot (`game/assets/branding/logo_mark.png`), resized | project asset |
 | `data/avatars.json` | copy of `data/avatars.json` (art module) | project asset |
+| `sizzle3d/**` | the avatars (meshes, skeleton, atlas body strip), their expression sheets and the animation clips of `game/assets/characters/`, converted by `_tools/build_sizzle3d.py` (meshes quantised, two skin influences, zlib; clips resampled at 30 fps; faces pre-composed per expression) | project assets (art module) |
 | `avatars/**`, `audio/**` | owned by the art and audio modules; see `assets-src/LICENSES.md` and `docs/AUDIO.md` | — |
 
 Both fonts are modified (subset) versions; under the OFL they keep their licence and are not sold on their own.

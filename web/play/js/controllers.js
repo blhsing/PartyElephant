@@ -4,6 +4,7 @@ import { h, t, clamp, env, prefs, savePrefs, getLang } from './base.js';
 import { icon, ICONS } from './widgets.js';
 import { motion, takeFlick, injectFlick, sensorsUsable, flickUsable, calibrate } from './sensors.js';
 import { play, vibrate } from './fx.js';
+import { S, slotOf } from './store.js';
 
 const STICK_R = 62; // px of knob travel = full deflection
 
@@ -278,6 +279,45 @@ function makeCube() {
   return { el: cube, setFaces, anim, setGlow: (k) => cube.style.setProperty('--glow', clamp(k, 0, 1).toFixed(2)) };
 }
 
+// The live 3D view (sizzle3d.js) replaces the CSS pan + cube when WebGL and its assets work: the player's own pan,
+// cube and avatar as on their TV cell, fed by the server's `sz` stream. Anything failing (no WebGL, a shader, a
+// download, a lost context) keeps or brings back the CSS view below. `?no3d` in the page URL forces the CSS view.
+const webglAvailable = () => {
+  try {
+    const g = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
+    const x = g && g.getExtension('WEBGL_lose_context');
+    if (x) x.loseContext(); // only a probe: give the context back at once
+    return !!g;
+  } catch { return false; }
+};
+function attach3D(pad, el) {
+  const st = { view: null, dead: false, pending: [] };
+  if (env.qs.has('no3d') || !webglAvailable()) return st;
+  const me = S.you || {};
+  import('./sizzle3d.js')
+    .then((m) => m.createSizzle3D({ avatarId: me.avatarId, slot: slotOf(S.playerId) || 1, onLost: () => drop('context lost') }))
+    .then((v) => {
+      if (st.dead) { v.destroy(); return; }
+      st.view = v;
+      if (env.dev) globalThis.__peSz3d = v; // dev: stats / screenshots
+      v.setLink(S.link);
+      pad.prepend(v.el);
+      pad.classList.add('has3d');
+      el.classList.add('view3d');
+      for (const m of st.pending.splice(0)) v.feed(m);
+    })
+    .catch((e) => { console.warn('sizzle3d unavailable, keeping the 2D pan', e); st.dead = true; });
+  function drop(why) {
+    console.warn('sizzle3d dropped:', why);
+    if (st.view) st.view.destroy();
+    st.view = null; st.dead = true;
+    pad.classList.remove('has3d'); el.classList.remove('view3d');
+  }
+  st.feed = (m) => { if (st.view) st.view.feed(m); else if (!st.dead && st.pending.length < 60) st.pending.push(m); };
+  st.destroy = () => { st.dead = true; if (st.view) st.view.destroy(); st.view = null; };
+  return st;
+}
+
 function panController() {
   const cube3 = makeCube();
   const steam = h('div.steam-wrap', h('i.steam.s1'), h('i.steam.s2'), h('i.steam.s3'));
@@ -289,7 +329,8 @@ function panController() {
   const recenter = h('button.minibtn', { type: 'button', onclick: () => { calibrate(); vibrate('tap'); play('tap', 0.6); } }, t('ctl.recenter'));
   const pad = h('div.pad.panpad', h('div.pan-stage', pan, steam), word, mode);
   const el = h('div.ctl.ctl-pan', h('div.ctl-top', pips, recenter), pad, meter);
-  let usable = null, state = '', needleTimer = null;
+  let usable = null, state = '', needleTimer = null, link = '';
+  const v3d = attach3D(pad, el);
 
   // Flick power shown against the game's window: below 1.1 g = a small hop, above 2.8 g = the cube flies off.
   const showPower = (g) => {
@@ -329,6 +370,7 @@ function panController() {
       spaceWas = sp2;
       const k = keyAxis();
       const tilt = sensorsUsable() ? motion.tilt : { x: k.x * 0.3, y: k.y * 0.3 };
+      if (v3d.view && S.link !== link) { link = S.link; v3d.view.setLink(link); }
       pan.style.setProperty('--rx', (clamp(-tilt.y, -1, 1) * 30).toFixed(1) + 'deg');
       pan.style.setProperty('--ry', (clamp(tilt.x, -1, 1) * 30).toFixed(1) + 'deg');
       return { sx: 0, sy: 0, b: 0, tx: tilt.x, ty: tilt.y, f: takeFlick() };
@@ -352,7 +394,11 @@ function panController() {
         void n;
       }
     },
-    destroy() { motion.onFlick = prevOnFlick; clearTimeout(needleTimer); },
+    /** Sizzle's live view of this player's pan (`sz`, PROTOCOL "Phone views"). */
+    view(m) { v3d.feed && v3d.feed(m); },
+    /** The 3D view when it runs (tests, screenshots). */
+    get view3d() { return v3d.view; },
+    destroy() { motion.onFlick = prevOnFlick; clearTimeout(needleTimer); v3d.destroy && v3d.destroy(); },
   };
 }
 

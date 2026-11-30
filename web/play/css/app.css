@@ -392,6 +392,13 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .ctl-pan[data-state="flipNow"] .flipword { opacity: 1; transform: scale(1) rotate(-6deg); animation: flipword 420ms var(--pop) infinite alternate; }
 @keyframes flipword { from { transform: scale(.92) rotate(-6deg); } to { transform: scale(1.08) rotate(-3deg); } }
 .ctl-pan[data-state="flipNow"] .panpad { background-color: #FFF1C2; border-color: var(--caramel); box-shadow: inset 0 0 0 6px var(--gold); }
+/* Sizzle 3D view (sizzle3d.js): the canvas fills the pad and replaces the CSS pan; the flip cue frames it on top */
+.panpad.has3d { background: #3B2F6B; }
+.panpad.has3d .pan-stage { display: none; }
+.sz3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+.panpad.has3d .flipword { z-index: 2; }
+.panpad.has3d::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2; transition: box-shadow 150ms; }
+.ctl-pan[data-state="flipNow"] .panpad.has3d::after { box-shadow: inset 0 0 0 6px var(--gold); }
 .pips { display: flex; gap: 6px; }
 .pips i { width: 26px; height: 26px; border-radius: 8px; border: 2.5px solid var(--ink); background: #F5A0A8; transition: background 200ms, transform 240ms var(--pop); }
 .pips i.on { background: #C9773F; transform: rotate(8deg) scale(1.1); box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .35); }
