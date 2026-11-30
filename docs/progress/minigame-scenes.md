@@ -201,3 +201,17 @@ minigame twice" replay should also be fixed at the source (spine `MinigameHost`)
   gets one small "WHEE!" (`mgScenes.bumper.whee`, ≈ one ball wide, above the ball over the water) + an "ooh".
 - **Name tags at 36**: marker + number only above 16 players; tags are walked nearest-first and a tag overlapping
   one already shown fades out (the slot ring under each ball stays), winners keep theirs.
+- **Trapdoor doors from the sim** (PROTOCOL trapdoor `fa` / `do`, double doors): each open quarter is a pair of doors
+  hinged on its radial side edges, meeting on the centre line (three-quarter go = three doors, six flaps), swung by
+  exactly the sim's `fa` (interpolated between frames); the floor hole is cut exactly while `fa` > 0. Doors are
+  double-sided unshaded wood with an ink outline (the toon material culled the top face at hanging angles). The
+  music box and pit are deeper (≈ 0.72·ro) so fully hanging doors stay inside, with a warmer pit gradient.
+  Players: state 4 (sliding on a tilted door, y from the sim so they stay on its surface) flail (`fall` clip,
+  shocked face, wood dust at the feet), state 5 (flung by a closing door) `jump` clip, shocked; shadows ride the
+  door while sliding, sit on the floor below a hop (smaller with height), none over an open hole; `flung` / `land`
+  get a puff + sound; falls through a door use the same `fell` effects. (An inner/outer-arc flap version was
+  built first and replaced at the user's request.)
+- **Glide obstacle fade**: walls, balls and giants (and their x-ray copies; trails / paths are only drawn ahead of
+  the flock) fade out over 4 m behind the flock (≈ 0.25 s at 16 m/s, smoothstep, dithered by the existing
+  per-wall uniform / per-instance alpha); a swarm that leaves the frame before it has faded keeps a ghost that
+  finishes the fade at the current speed.

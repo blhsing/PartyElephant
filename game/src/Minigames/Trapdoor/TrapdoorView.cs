@@ -35,7 +35,7 @@ public partial class TrapdoorView : MgView
     private readonly List<(Node3D hinge, float sign)> _flaps = new();
     private MultiMeshInstance3D _shadows = null!, _rings = null!;
     private Label _count = null!, _wave = null!;
-    private float _ri = TrapdoorTwirl.PillarRadius, _ro, _flapAngle, _flapSw = -1, _show, _zoom;
+    private float _ri = TrapdoorTwirl.PillarRadius, _ro, _flapSw = -1, _show, _zoom;
     private int _flapK = -1, _lastCd = -1, _lastWave = -1;
     private string _phase = "";
     private float _countPunch;
@@ -151,10 +151,12 @@ public partial class TrapdoorView : MgView
         // the music box under the floor
         var box = new MgMesh();
         float ro = _ro;
-        box.Lathe([new Vector2(ro + 0.02f, 0.0f), new Vector2(ro + 0.42f, -0.02f), new Vector2(ro + 0.42f, -0.5f), new Vector2(ro + 0.1f, -0.75f), new Vector2(ro * 0.92f, -1.7f),
-                new Vector2(ro * 0.9f, -2.1f), new Vector2(ro * 0.6f, -3.6f), new Vector2(ro * 0.56f, -4.0f), new Vector2(ro * 0.2f, -5.6f), new Vector2(0.05f, -7.2f)],
+        // the doors hang straight down from their radial hinges (up to L deep), so the box keeps a straight wall that deep before it tapers
+        float L = _ro * 0.72f;      // a quarter door hanging from its radial edge reaches ≈ ro·sin 45° down
+        box.Lathe([new Vector2(ro + 0.02f, 0.0f), new Vector2(ro + 0.42f, -0.02f), new Vector2(ro + 0.42f, -0.5f), new Vector2(ro + 0.36f, -0.75f), new Vector2(ro + 0.36f, -L - 0.4f),
+                new Vector2(ro * 0.92f, -L - 1.3f), new Vector2(ro * 0.9f, -L - 1.7f), new Vector2(ro * 0.6f, -L - 3.2f), new Vector2(ro * 0.56f, -L - 3.6f), new Vector2(ro * 0.2f, -L - 5.2f), new Vector2(0.05f, -L - 6.8f)],
             Vector3.Zero, Mg.Red, 72,
-            [Mg.Gold, Mg.Gold, Mg.Red, Mg.Berry, Mg.Red, Mg.Gold, Mg.Twilight, Mg.Gold, Mg.Twilight, Mg.Midnight], flip: true);
+            [Mg.Gold, Mg.Gold, Mg.Red, Mg.Berry, Mg.Red, Mg.Red, Mg.Gold, Mg.Twilight, Mg.Gold, Mg.Twilight, Mg.Midnight], flip: true);
         // candy posts on the rim
         int posts = Mathf.Clamp((int)(Mathf.Tau * ro / 2.4f), 8, 28);
         for (int k = 0; k < posts; k++)
@@ -179,10 +181,10 @@ public partial class TrapdoorView : MgView
 
         // the pit seen through open trapdoors
         var pit = new MgMesh();
-        pit.Lathe([new Vector2(0.05f, -3.4f), new Vector2(ro * 0.55f, -3.2f), new Vector2(ro * 0.93f, -1.6f), new Vector2(ro + 0.01f, -0.02f)],
-            Vector3.Zero, Mg.Ink, 48, [new Color("FF8A1F"), new Color("B81F3A"), new Color("5A2A5E"), new Color("3A2348")], flip: true);
+        pit.Lathe([new Vector2(0.05f, -L - 1.6f), new Vector2(ro * 0.55f, -L - 1.4f), new Vector2(ro * 0.93f, -L - 0.6f), new Vector2(ro + 0.3f, -L - 0.2f), new Vector2(ro + 0.3f, -0.3f), new Vector2(ro + 0.01f, -0.02f)],
+            Vector3.Zero, Mg.Ink, 48, [new Color("FF8A1F"), new Color("D9452E"), new Color("B81F3A"), new Color("8A2552"), new Color("5A2A5E"), new Color("3A2348")], flip: true);
         // pillar shaft below the floor
-        pit.Cyl(_ri - 0.06f, _ri - 0.3f, 3.4f, new Vector3(0, -1.7f, 0), new Color("6E4322"), 32);
+        pit.Cyl(_ri - 0.06f, _ri - 0.3f, L + 1.6f, new Vector3(0, -(L + 1.6f) / 2, 0), new Color("6E4322"), 32);
         AddChild(pit.Instance(new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -246,12 +248,18 @@ public partial class TrapdoorView : MgView
         foreach (var c in _flapRoot.GetChildren()) c.QueueFree();
         _flaps.Clear();
         _flapK = k; _flapSw = sw;
-        var mat = Mg.Toon();
-        // one pair of doors per quarter: a 270° trap opens as three quarter trapdoors, not two giant 135° flaps
+        // PROTOCOL trapdoor: every open quarter is a pair of doors hinged on the quarter's two radial side edges, meeting
+        // at its centre line (a three-quarter go = three quarter doors, six flaps). Both swing down by the sim's `fa`.
+        // double-sided (a hanging or tilting door shows both faces; the toon material culled the top face from this camera)
+        var mat = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled, NextPass = Mg.Outline(0.03f),
+        };
         int q = Math.Max(1, Mathf.RoundToInt(sw / (Mathf.Tau / 4)));
-        float sub = sw / q;
-        var meshA = new MgMesh().Wedge(_ri, _ro - 0.2f, 0, sub / 2, 0.22f, new Color("FFD9A0"), 8).Build();
-        var meshB = new MgMesh().Wedge(_ri, _ro - 0.2f, -sub / 2, 0, 0.22f, new Color("FFD9A0"), 8).Build();
+        float sub = sw / q, e = 0.006f;
+        var meshA = new MgMesh().Wedge(_ri + 0.01f, _ro, e, sub / 2 - e, 0.2f, new Color("FFD9A0"), 10).Build();
+        var meshB = new MgMesh().Wedge(_ri + 0.01f, _ro, -sub / 2 + e, -e, 0.2f, new Color("FFD9A0"), 10).Build();
         for (int s = 0; s < k; s++)
         {
             for (int j = 0; j < q; j++)
@@ -260,11 +268,11 @@ public partial class TrapdoorView : MgView
                 {
                     var pivot = new Node3D();
                     var hinge = new Node3D();
-                    hinge.AddChild(new MeshInstance3D { Mesh = sign < 0 ? meshA : meshB, MaterialOverride = mat, Position = new Vector3(0, -0.01f, 0) });
+                    hinge.AddChild(new MeshInstance3D { Mesh = sign < 0 ? meshA : meshB, MaterialOverride = mat, Position = new Vector3(0, -0.005f, 0) });
                     pivot.AddChild(hinge);
                     pivot.SetMeta("sector", s);
                     pivot.SetMeta("sign", sign);
-                    // angle of this door's hinge relative to the sector centre
+                    // hinge line: this door's radial side edge, relative to the sector centre
                     pivot.SetMeta("off", (j - (q - 1) * 0.5f) * sub + sign * sub / 2);
                     _flapRoot.AddChild(pivot);
                     _flaps.Add((hinge, sign));
@@ -272,6 +280,7 @@ public partial class TrapdoorView : MgView
             }
         }
     }
+    private float _faNow;
 
     protected override void OnSimFrame(JsonElement frame)
     {
@@ -318,6 +327,17 @@ public partial class TrapdoorView : MgView
                 Mg.Sfx("elimination_fall", -3, 1f + Fx.Rand(-0.1f, 0.1f), 0.1);
                 Fx.Hit(r.Pos + new Vector3(0, 0.6f, 0), 0.9f, 2);
                 if (!Practice) r.Tag.SetDimmed(true);
+                break;
+            case "flung":
+                if (r is null) break;
+                r.Chibi.React(MgMood.Shock, 0.8f);
+                Fx.Puff(r.Pos + new Vector3(0, 0.15f, 0), 0.7f, 5, new Color("F1D2A6"));
+                Mg.Sfx("boing", -5, 1.1f, 0.1);
+                break;
+            case "land":
+                if (r is null) break;
+                Fx.Puff(r.Pos + new Vector3(0, 0.1f, 0), 0.6f, 4, new Color("FFE2C2"));
+                Mg.Sfx("cube_land", -8, 0.9f, 0.1);
                 break;
             case "spawn":
                 if (r is null) break;
@@ -424,6 +444,7 @@ public partial class TrapdoorView : MgView
             }
             else { ang = c.Ph == _prev.Ph ? Mathf.LerpAngle(_prev.A, c.A, Mathf.Min(alpha, 1)) : c.A; avNow = 0; }
             Wheel(ang, avNow, fdt, c.Ph ?? "");
+            _faNow = c.Ph == _prev.Ph || c.Fa > 0 ? Mathf.Lerp(_prev.Fa, c.Fa, Mathf.Min(alpha, 1)) : c.Fa;
             if (c.K != _flapK || !Mathf.IsEqualApprox(c.Sw, _flapSw)) BuildFlaps(c.K, c.Sw);
             UpdateFloor(c, ang, fdt);
 
@@ -500,9 +521,8 @@ public partial class TrapdoorView : MgView
         float showTarget = ph == "rest" ? 0 : 1;
         _show = Mathf.MoveToward(_show, showTarget, dt * 3);
         float heat = ph == "count" ? Mathf.Clamp(1 - c.Cd / TrapdoorTwirl.CountdownSeconds, 0, 1) : ph == "drop" ? 1 : 0;
-        // while the flaps are still closing after a drop, keep the hole cut
-        _flapAngle = Mathf.MoveToward(_flapAngle, ph == "drop" ? 1 : 0, dt * (ph == "drop" ? 5f : 2.2f));
-        bool open = ph == "drop" || _flapAngle > 0.02f;
+        // the open quarters are holes exactly while the sim's flap angle is above 0 (open 0.25 s, drop, close 0.7 s)
+        bool open = _faNow > 0.0005f || c.Fa > 0;
         _floorMat.SetShaderParameter("angle", ang);
         // how much of the ring is trap: more than half means the SAFE part is the thing to show (glowing safe zone)
         float trap = Math.Max(1, c.K) * c.Sw / Mathf.Tau;
@@ -533,15 +553,14 @@ public partial class TrapdoorView : MgView
         _flapRoot.Visible = open;
         if (open)
         {
-            float swing = Mg.EaseOutBack(_flapAngle) * Mathf.DegToRad(64);
             foreach (var child in _flapRoot.GetChildren())
             {
                 if (child is not Node3D pivot) continue;
                 int s = pivot.GetMeta("sector").AsInt32();
-                float sign = pivot.GetMeta("sign").AsSingle();
                 float a = ang + Mathf.Tau * s / Math.Max(1, c.K) + pivot.GetMeta("off").AsSingle();
                 pivot.Rotation = new Vector3(0, a, 0);
-                if (pivot.GetChildCount() > 0 && pivot.GetChild(0) is Node3D hinge) hinge.Rotation = new Vector3(sign * swing, 0, 0);
+                // swing about the radial hinge line by exactly the sim's angle (sign: both doors go down)
+                if (pivot.GetChildCount() > 0 && pivot.GetChild(0) is Node3D hinge) hinge.Rotation = new Vector3(pivot.GetMeta("sign").AsSingle() * _faNow, 0, 0);
             }
         }
 
@@ -632,10 +651,21 @@ public partial class TrapdoorView : MgView
         {
             r.Yaw = Mathf.LerpAngle(r.Yaw, Mathf.Atan2(Mathf.Cos(c.R), -Mathf.Sin(c.R)), Mg.Damp(14, dt));
             r.Chibi.Rotation = new Vector3(0, r.Yaw, 0);
-            if (c.S == 1) r.Chibi.Base("run", 1.5f);
-            else r.Chibi.Base("idle");
-            // nervous while standing on the danger wedge during the countdown
-            r.Chibi.SetMood(_phase == "count" && InDanger(pos) ? MgMood.Nervous : MgMood.Neutral, body: false);
+            if (c.S == 4)
+            {
+                // sliding down a tilted flap: flailing (fall clip), shocked face, slipping feet kick up wood dust
+                r.Chibi.Base("fall", 0.8f);
+                r.Chibi.SetMood(MgMood.Shock, body: false);
+                if (Fx.Rand(0, 1) < fdt * 10) Fx.Emit(MgParticles.Shape.Puff, pos + new Vector3(Fx.Rand(-0.15f, 0.15f), 0.05f, Fx.Rand(-0.15f, 0.15f)), Vector3.Up * 0.4f, new Color("F1D2A6"), 0.4f, 0.12f, 0.3f, 0, 1, 0, 0.6f);
+            }
+            else if (c.S == 5) { r.Chibi.Base("jump"); r.Chibi.SetMood(MgMood.Shock, body: false); }   // flung by a closing flap
+            else
+            {
+                if (c.S == 1) r.Chibi.Base("run", 1.5f);
+                else r.Chibi.Base("idle");
+                // nervous while standing on the danger wedge during the countdown
+                r.Chibi.SetMood(_phase == "count" && InDanger(pos) ? MgMood.Nervous : MgMood.Neutral, body: false);
+            }
         }
         else
         {
@@ -643,9 +673,20 @@ public partial class TrapdoorView : MgView
             r.Yaw = Mathf.LerpAngle(r.Yaw, Mathf.Atan2(_cam.Position.X - pos.X, _cam.Position.Z - pos.Z), Mg.Damp(6, dt));
             r.Chibi.Rotation = new Vector3(0, r.Yaw, 0);
         }
-        var g = new Vector3(pos.X, 0.03f, pos.Z);
-        _shadows.Multimesh.SetInstanceTransform(r.Slot, Mg.Xf(g, 0.95f * _size));
-        _rings.Multimesh.SetInstanceTransform(r.Slot, Mg.Xf(g + new Vector3(0, 0.01f, 0), 1.15f * _size));
+        // shadow + slot ring: on the flap surface while sliding (pos.Y is the sim's height on the flap), on the floor
+        // below a hop (smaller and fainter with height), none over an open hole
+        bool overHole = c.S == 5 && _faNow > 0.001f && InDanger(pos);
+        if (overHole)
+        {
+            _shadows.Multimesh.SetInstanceTransform(r.Slot, Mg.Hidden);
+            _rings.Multimesh.SetInstanceTransform(r.Slot, Mg.Hidden);
+            return;
+        }
+        float gy = c.S == 4 ? pos.Y + 0.03f : 0.03f;
+        float hk = c.S == 5 ? Mathf.Clamp(pos.Y / 1.5f, 0, 1) : 0;
+        var g = new Vector3(pos.X, gy, pos.Z);
+        _shadows.Multimesh.SetInstanceTransform(r.Slot, Mg.Xf(g, 0.95f * _size * (1 - 0.5f * hk)));
+        _rings.Multimesh.SetInstanceTransform(r.Slot, Mg.Xf(g + new Vector3(0, 0.01f, 0), 1.15f * _size * (1 - 0.3f * hk)));
     }
 
     private void UpdateCamera(double dt)
