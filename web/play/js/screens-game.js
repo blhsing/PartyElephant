@@ -345,7 +345,7 @@ const HINT_STATES = { airborne: 'orange', flipNow: 'gold', hit: 'red', out: 'gre
 export function playScreen() {
   const mg = S.st.minigame;
   const sc = scheme(mg);
-  const ctl = createController(sc);
+  const ctl = createController(sc, mg.id);
   if (mg.id === 'sizzle') { preloadSound('sizzle_loop'); preloadSound('sizzle_burn'); }
   // Glide: switching to Move in practice offers its calibration straight away (once, or when it never worked)
   if (sc === 'tilt') ctl.onChoose = (m) => { if (m === 'move' && S.phase === 'practice' && (!prefs.moveCal || !moveUsable())) { if (rules) rules.close(); rules = openRules(mg); } };

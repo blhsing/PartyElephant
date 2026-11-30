@@ -109,6 +109,10 @@ as the picker scrolls.
   Checked with an injected cue (`C:\tmp\pe_names\air\`).
 - Tested headless (`C:\tmp\pe_names\dash\`): held 1.3 s with the touch moved off the button → b=1 in all 29 packets,
   FULL at max, b=0 on release. iOS: the native switch tick fires when the switch toggles (at release), not on press.
+- Trapdoor Twirl shove (StickDash in that game): the same button as a plain tap ("SHOVE / 推！", hand icon), cooldown
+  ring from `fb.progress` (2 s), no charge (`createController(scheme, mgId)`). The victim's `bump` haptic shakes the
+  controller (`app.js` onHaptic; a `shoved` haptic/state would too). Checked on the real server: tap → progress 0.32
+  → ready again ~2 s later; screenshots `C:\tmp\pe_names\shove\`.
 
 ## Sizzle Cube: phone sound and 3D cube (PLAN §4)
 

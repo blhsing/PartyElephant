@@ -62,8 +62,8 @@
     },
     "trapdoor": {
       "name": "Trapdoor Twirl", "goal": "Don't stand on the danger zone when the countdown ends!",
-      "rules": "Like a roulette wheel, the red danger zone spins fast, then slower and slower, and stops just as the countdown ends. Whoever stands on it then drops through! Six goes: goes 1–2 open one trapdoor, goes 3–4 two opposite ones, goes 5–6 three, leaving one safe quarter.",
-      "controls": "Move with the on-screen stick"
+      "rules": "Like a roulette wheel, the red danger zone spins fast, then slower and slower, and stops just as the countdown ends. Whoever stands on it then drops through! Six goes: goes 1–2 open one trapdoor, goes 3–4 two opposite ones, goes 5–6 three, leaving one safe quarter. Shove your neighbours off the safe spots — and watch out for theirs!",
+      "controls": "Move with the on-screen stick + tap Shove to push a neighbour"
     },
     "bumper": {
       "name": "Bumper Bash", "goal": "Knock everyone off and be the last one standing!",

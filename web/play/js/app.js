@@ -162,6 +162,9 @@ function onHaptic(name, strength) {
   else if (name === 'win') play('ready');
   else if (name === 'bump' && (strength ?? 1) > 0.5) play('hit', 0.5);
   else if (name === 'tick') play('tap', 0.8);
+  else if (name === 'shoved') play('hit', 0.6);
+  // Trapdoor Twirl: the shove victim gets `bump` — shake the controller
+  if (name === 'shoved' || (name === 'bump' && S.st && S.st.minigame && S.st.minigame.id === 'trapdoor')) { const c = document.querySelector('.ctl'); if (c) { c.classList.remove('shoved'); void c.offsetWidth; c.classList.add('shoved'); setTimeout(() => c.classList.remove('shoved'), 450); } }
 }
 
 // ---------------------------------------------------------------- connection

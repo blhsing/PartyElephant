@@ -148,7 +148,7 @@ loadManifest();
 // Named haptics (PROTOCOL §2.2) → Vibration API patterns in ms. Scaled by strength 0..1.
 const PATTERNS = {
   tap: [12], tick: [22], go: [40, 40, 140], bump: [70], hit: [70, 30, 70], out: [320], win: [40, 60, 40, 60, 220],
-  cooking: [26], flipNow: [90, 40, 90], land: [32], dash: [38], warning: [30, 50, 30],
+  cooking: [26], flipNow: [90, 40, 90], land: [32], dash: [38], warning: [30, 50, 30], shove: [30], shoved: [60, 30, 90],
   yourTurn: [80, 60, 80, 60, 220], stolen: [220, 80, 220], yourChance: [50, 50, 50, 50, 120],
 };
 // Visual partner for every haptic (the only cue on iPhone): [css colour, intensity 0..1]

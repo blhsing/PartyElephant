@@ -86,7 +86,8 @@ function hearts(n, max = 3) {
 // the finger slides off it (pointer capture). After release the ring shows the cooldown from `fb.progress`.
 // `fb` state `charging` carries the server's charge in `progress`; the local clock is re-synced to it when they drift.
 const DASH_FULL_MS = 1000;
-function stickController(withDash) {
+function stickController(withDash, shove = false) {
+  // shove (Trapdoor Twirl): the same button as a plain tap with a cooldown ring — no charge, no FULL
   const pad = h('div.pad.stickpad', h('span.pad-hint', t('ctl.stickHint')));
   const stick = makeStick(pad);
   let dashHeld = false, dashEl = null, ringEl = null, chargeEl = null, fullEl = null, lastReady = true, ready = true;
@@ -94,13 +95,13 @@ function stickController(withDash) {
   const airTag = h('div.airborne-tag', icon('bumper'), h('b', t('ctl.airborne')));
   const el = h('div.ctl.' + (withDash ? 'ctl-dash' : 'ctl-stick'), pad, withDash && airTag);
   // PROTOCOL bumper: charge = (held s / 1.0)², full at 1 s; charging starts only once the dash is ready
-  const charge = () => (dashHeld && chargeAt ? clamp(((performance.now() - chargeAt) / DASH_FULL_MS) ** 2, 0, 1) : 0);
+  const charge = () => (!shove && dashHeld && chargeAt ? clamp(((performance.now() - chargeAt) / DASH_FULL_MS) ** 2, 0, 1) : 0);
   function paintCharge() {
     raf = 0;
     if (!dashEl) return;
     const c = charge();
     chargeEl.style.setProperty('--c', c.toFixed(3));
-    dashEl.classList.toggle('charging', dashHeld);
+    dashEl.classList.toggle('charging', dashHeld && !shove);
     const full = dashHeld && c >= 1;
     if (full && !wasFull) { dashEl.classList.remove('full'); void dashEl.offsetWidth; dashEl.classList.add('full'); play('tap', 0.5); } // the server's `tick` haptic buzzes
     if (!dashHeld) dashEl.classList.remove('full');
@@ -112,7 +113,7 @@ function stickController(withDash) {
     chargeEl = h('i.charge');
     fullEl = h('b.dash-full', t('ctl.dashFull'));
     const sw = env.isIOS ? h('input.hx', { type: 'checkbox', switch: true, 'aria-label': t('ctl.dash') }) : null;
-    dashEl = h(env.isIOS ? 'label.dash' : 'div.dash', { role: 'button' }, sw, ringEl, chargeEl, h('span.dash-face', icon('bolt'), h('b', t('ctl.dash'))), fullEl);
+    dashEl = h((env.isIOS ? 'label.dash' : 'div.dash') + (shove ? '.shove' : ''), { role: 'button' }, sw, ringEl, !shove && chargeEl, h('span.dash-face', icon(shove ? 'hand' : 'bolt'), h('b', t(shove ? 'ctl.shove' : 'ctl.dash'))), !shove && fullEl);
     const down = (e) => {
       if (dashPid !== null) return;
       dashPid = e.pointerId;
@@ -148,6 +149,8 @@ function stickController(withDash) {
       return { sx: s.x, sy: s.y, b: dashHeld ? 1 : 0, tx: 0, ty: 0, f: 0 };
     },
     feedback(fb) {
+      // got shoved (Trapdoor Twirl): the victim's `bump` haptic shakes the controller (app.js onHaptic); a `shoved` state too
+      if (fb.state === 'shoved' && !el.classList.contains('shoved')) { el.classList.add('shoved'); setTimeout(() => el.classList.remove('shoved'), 450); }
       if (!withDash) return;
       // Bumper `airborne`: popped into the air by a hit — no steering or dash until it lands (PROTOCOL bumper)
       const air = fb.state === 'airborne';
@@ -364,9 +367,9 @@ function panController() {
   };
 }
 
-export function createController(scheme) {
+export function createController(scheme, mgId = '') {
   switch (String(scheme || '').toLowerCase()) {
-    case 'stickdash': return stickController(true);
+    case 'stickdash': return stickController(true, mgId === 'trapdoor'); // Trapdoor's A is a plain shove, Bumper's a charge-up dash
     case 'tilt': return tiltController(true); // only Glide Academy uses tilt: it offers Tilt | Move
     case 'panflick': return panController();
     default: return stickController(false);
