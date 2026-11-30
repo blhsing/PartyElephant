@@ -33,6 +33,7 @@ public partial class SizzleView : MgView
         public Node3D Root = null!, Pan = null!, Cube = null!;
         public MeshInstance3D CubeMesh = null!, Gauge = null!, PanBody = null!, Oil = null!;
         public MgChibi? Chibi;
+        public int MoodState = -1;   // last cooking (0) / flip-now (1) state the mood was set for
         public Camera3D Cam = null!;
         public SizzleCellHud Hud = null!;
         public float Punch, Tilt, Pop = 1, Steam, Spit, WinT = -1, Flash, Oi;
@@ -625,8 +626,14 @@ public partial class SizzleView : MgView
         }
         // animation states (events switch the one-shots)
         // lasting mood: trying hard while a face cooks, on edge when it is time to flip
-        if (!Ended && !s.Winner && prevState != c.S) s.Chibi?.SetMood(c.S == 1 ? MgMood.Nervous : MgMood.Effort);
-        if (!Ended && !s.Winner && prevState != c.S) s.Hud.SetFace(c.S == 1 ? Characters.Expression.Nervous : Characters.Expression.Effort);
+        // (only cooking ⇄ flip-now switch it: the cube is "moving" (2) whenever it so much as slides in the oil, and
+        // switching on every such blip restarted the gesture over and over: the avatar shook)
+        if (!Ended && !s.Winner && c.S is 0 or 1 && c.S != s.MoodState)
+        {
+            s.MoodState = c.S;
+            s.Chibi?.SetMood(c.S == 1 ? MgMood.Nervous : MgMood.Effort);
+            s.Hud.SetFace(c.S == 1 ? Characters.Expression.Nervous : Characters.Expression.Effort);
+        }
     }
 
     private static Quaternion Quat(int[]? q) =>

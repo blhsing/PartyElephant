@@ -158,7 +158,7 @@ public partial class MgChibi : Node3D
         }
         if (!Mathf.IsEqualApprox(_actor.SpeedScale, speed)) _actor.SpeedScale = speed;
         // a small shiver for "nervous" that also reads when the avatar is tiny
-        _actor.Position = Showing == MgMood.Nervous ? new Vector3(Mathf.Sin((float)_t * 47f) * 0.014f, 0, 0) : Vector3.Zero;
+        _actor.Position = Showing == MgMood.Nervous ? new Vector3(Mathf.Sin((float)_t * 21f) * 0.005f, 0, 0) : Vector3.Zero;
     }
 
     /// <summary>Direct clip access (set-up poses); prefer <see cref="Base"/>.</summary>
