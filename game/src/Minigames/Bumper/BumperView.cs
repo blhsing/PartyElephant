@@ -35,6 +35,12 @@ public partial class BumperView : MgView
         // pop-ups: apex of the current pop (m), landing squash spring (amplitude, time)
         public float PopApex, SquashA, SquashT;
         public bool Whee;           // the "WHEE!" for a launch over the rim was shown for this flight
+        // floating in the lake after a knock-out (view-side buoyancy)
+        public bool Floating;
+        public bool OnShore;
+        public float LastY;
+        public float FloatT, FloatY, FloatVy, FloatSpin, FloatWake;
+        public Vector3 FloatXZ, FloatVel;
         public bool HasCharge, Full;
         public bool Splashed, Seen, Lost;
         public float Yaw;
@@ -43,8 +49,8 @@ public partial class BumperView : MgView
     private struct Shard
     {
         public Vector3 Pos, Vel, Axis;
-        public float Angle, Spin, Scale;
-        public bool Alive;
+        public float Angle, Spin, Scale, FloatT;
+        public bool Alive, Float, OnSnow;
     }
 
     private readonly Dictionary<int, Ball> _balls = new();
@@ -413,6 +419,8 @@ public partial class BumperView : MgView
                 break;
             case "spawn":
                 if (b is null) break;
+                b.Floating = false;
+                b.OnShore = false;
                 b.Splashed = false;
                 b.Whee = false;
                 b.Tag.SetDimmed(false);
@@ -470,6 +478,7 @@ public partial class BumperView : MgView
             }
         }
         UpdateShards(fdt);
+        UpdateWater();
         UpdateCamera(dt, false);
         foreach (var b in _order)
         {
@@ -507,8 +516,27 @@ public partial class BumperView : MgView
         float fdt = (float)dt;
         int prevState = b.State;
         b.State = c.S;
+        if (b.Floating)
+        {
+            if (c.S is 0 or 1 or 4) b.Floating = false;      // respawned (practice): back to the sim
+            else { UpdateFloat(b, fdt); return; }
+        }
         if (c.S == 3)
         {
+            if (!b.Splashed && prevState == 2 && b.Seen)
+            {
+                // went out before the splash frame was drawn: splash and float from the last seen spot
+                b.Splashed = true;
+                if (OverShore(b.Pos)) StartShore(b, new Vector3(b.Pos.X, ShoreH(new Vector2(b.Pos.X, b.Pos.Z).Length()) + BallR, b.Pos.Z), 5f, b.Vel);
+                else
+                {
+                    Splash(new Vector3(b.Pos.X, WaterTop, b.Pos.Z), 0.6f);
+                    StartFloat(b, new Vector3(b.Pos.X, WaterTop, b.Pos.Z), 5f);
+                }
+                _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+                _rings.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+                return;
+            }
             if (b.Root.Visible) b.Root.Visible = false;
             _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
             _rings.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
@@ -639,15 +667,28 @@ public partial class BumperView : MgView
         }
 
         // splash
-        if (c.S == 2 && !b.Splashed && pos.Y < WaterY + 0.2f)
+        if (c.S == 2 && !b.Splashed && OverShore(pos) && pos.Y <= ShoreH(new Vector2(pos.X, pos.Z).Length()) + BallR)
+        {
+            // came down on the snowy shore, not in the lake
+            b.Splashed = true;
+            float vys = fdt > 0 ? Mathf.Max(0, (b.LastY - pos.Y) / fdt) : 5f;
+            StartShore(b, new Vector3(pos.X, ShoreH(new Vector2(pos.X, pos.Z).Length()) + BallR, pos.Z), vys, vel);
+            _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+            _rings.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+            return;
+        }
+        if (c.S == 2 && !b.Splashed && !OverShore(pos) && pos.Y < WaterY + 0.2f)
         {
             b.Splashed = true;
-            var wp = new Vector3(pos.X, WaterY + 0.1f, pos.Z);
-            Fx.Puff(wp, 1.8f, 10, new Color("CFEFFF"));
-            Fx.Emit(MgParticles.Shape.GroundRing, wp + new Vector3(0, 0.05f, 0), Vector3.Zero, Colors.White, 0.5f, 0.8f, 3.6f, alpha: 0.9f);
-            for (int k = 0; k < 6; k++) Fx.Emit(MgParticles.Shape.Dot, wp, new Vector3(Fx.Rand(-2, 2), Fx.Rand(3, 6), Fx.Rand(-2, 2)), new Color("DFF4FF"), 0.7f, 0.22f, 0.1f, 12f);
-            Mg.Sfx("player_out", -4, 1, 0.1);
+            // entry speed from the last two draws (falling off the rim ≈ 4–6 m/s, a high launch up to ≈ 9)
+            float vy = fdt > 0 ? Mathf.Max(0, (b.LastY - pos.Y) / fdt) : 5f;
+            Splash(pos, Mathf.Clamp((vy - 2.5f) / 6f, 0.3f, 1f));
+            StartFloat(b, pos, vy);
+            _shadows.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+            _rings.Multimesh.SetInstanceTransform(b.Slot, Mg.Hidden);
+            return;
         }
+        b.LastY = pos.Y;
 
         // ground markers
         bool grounded = c.S is 0 or 1 or 4;
@@ -682,17 +723,7 @@ public partial class BumperView : MgView
         _waterMat.SetShaderParameter("hole_radius", r);
         _wall.Scale = new Vector3(r, 1, r);
 
-        // rim posts
-        int show = Mathf.Clamp((int)(Mathf.Tau * r / 1.9f), 5, 48);
-        var mm = _posts.Multimesh;
-        for (int k = 0; k < 48; k++)
-        {
-            if (k >= show) { mm.SetInstanceTransform(k, Mg.Hidden); continue; }
-            float a = Mathf.Tau * k / show;
-            float wob = _rate > 0.01f ? 0.06f * Mathf.Sin((float)Age * 14 + k * 1.7f) : 0;
-            var basis = new Basis(new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a)), wob);
-            mm.SetInstanceTransform(k, new Transform3D(basis, new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (r - 0.02f)));
-        }
+        UpdatePosts(r, dt);
 
         if (_rate > 0.01f && !_warned) { _warned = true; Mg.Sfx("platform_warning"); }
         if (_lastStepR < 0) _lastStepR = r;
@@ -705,8 +736,333 @@ public partial class BumperView : MgView
         else if (r > _lastStepR) _lastStepR = r;
     }
 
+    // ---- water: splashes, ripples (16 sources in the water shader, oldest replaced), delayed droplet re-entries.
+    private const int MaxRipples = 16, MaxDrops = 24;
+    private readonly Vector4[] _rip = new Vector4[MaxRipples];
+    private int _ripNext;
+    private bool _ripDirty;
+    private readonly Vector4[] _drops = new Vector4[MaxDrops];   // x, z, due time (Age), size; w = 0 → free
+    private float WaterTop => WaterY + 0.05f;
+
+    private void AddRipple(Vector3 at, float amp)
+    {
+        _rip[_ripNext] = new Vector4(at.X, at.Z, (float)Age, amp);
+        _ripNext = (_ripNext + 1) % MaxRipples;
+        _ripDirty = true;
+    }
+
+    /// <summary>Something enters the water at <paramref name="at"/> with strength k 0..1 (impact speed × mass): a crown
+    /// sheet, ballistic droplets (some re-enter with small secondary splashes), a fading foam patch, mist for big hits,
+    /// a ripple source and a splash sound by size.</summary>
+    private void Splash(Vector3 at, float k, bool sound = true)
+    {
+        k = Mathf.Clamp(k, 0, 1);
+        var w = new Vector3(at.X, WaterTop, at.Z);
+        bool crowd = N > 20;
+        int crown = (crowd ? 6 : 9) + (int)(k * (crowd ? 6 : 10));
+        for (int i = 0; i < crown; i++)
+        {
+            float a = Mathf.Tau * (i + Fx.Rand(0, 0.5f)) / crown;
+            var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+            Fx.Emit(MgParticles.Shape.Puff, w + d * (0.2f + 0.3f * k), d * (1.2f + 2.2f * k) + Vector3.Up * (2.2f + 3.2f * k), new Color("EAF8FF"),
+                0.45f + 0.25f * k, 0.18f + 0.15f * k, 0.38f + 0.3f * k, 9f, 1.2f, 0, 0.85f);
+        }
+        int drops = (crowd ? 5 : 8) + (int)(k * (crowd ? 6 : 12));
+        const float g = 12f;
+        for (int i = 0; i < drops; i++)
+        {
+            var d = Fx.RandDir(); d.Y = 0; d = d.Normalized();
+            float vy = Fx.Rand(2.5f, 4.5f + 3f * k), vh = Fx.Rand(0.8f, 2.4f + 1.5f * k);
+            float tFly = 2 * vy / g;                       // back down to the surface
+            Fx.Emit(MgParticles.Shape.Dot, w + Vector3.Up * 0.1f, d * vh + Vector3.Up * vy, new Color("DDF3FF"), tFly, 0.12f + 0.06f * k, 0.08f, g, 0, 0, 0.95f);
+            if (i < 4)
+            {
+                // a few droplets come back down with a tiny splash where they land
+                for (int j = 0; j < MaxDrops; j++)
+                    if (_drops[j].W <= 0) { var land = w + d * vh * tFly; _drops[j] = new Vector4(land.X, land.Z, (float)Age + tFly, 0.12f + 0.1f * k); break; }
+            }
+        }
+        // foam patch that spreads and fades
+        Fx.Emit(MgParticles.Shape.Foam, w + Vector3.Up * 0.01f, Vector3.Zero, Colors.White, 1.6f + 1.2f * k, 0.8f + 0.8f * k, 1.8f + 2.2f * k, 0, 0, Fx.Rand(-0.3f, 0.3f), 0.8f);
+        if (k > 0.55f)
+            for (int i = 0; i < (crowd ? 3 : 6); i++)
+                Fx.Emit(MgParticles.Shape.Puff, w + Fx.RandDir() * 0.4f + Vector3.Up * 0.5f, Fx.RandDir() * 0.6f + Vector3.Up * 0.8f, new Color("F4FBFF"), 1.2f, 0.6f, 1.6f, -0.2f, 0.8f, 0, 0.3f);
+        AddRipple(w, 0.35f + 0.9f * k);
+        if (sound)
+        {
+            if (k > 0.5f) Mg.Sfx("player_out", -6 + 4 * k, 1.05f - 0.2f * k, 0.12);
+            else Mg.Sfx("cube_land", -12 + 6 * k, 1.5f - 0.4f * k, 0.08);
+        }
+    }
+
+    private void UpdateWater()
+    {
+        for (int j = 0; j < MaxDrops; j++)
+        {
+            var d = _drops[j];
+            if (d.W <= 0 || Age < d.Z) continue;
+            _drops[j].W = 0;
+            var at = new Vector3(d.X, WaterTop, d.Y);
+            for (int i = 0; i < 3; i++)
+            {
+                var dir = Fx.RandDir(); dir.Y = Mathf.Abs(dir.Y) + 0.6f;
+                Fx.Emit(MgParticles.Shape.Dot, at, dir * 1.4f, new Color("E6F7FF"), 0.22f, d.W * 0.8f, 0.03f, 10f);
+            }
+            if (d.W > 0.18f) AddRipple(at, 0.12f);
+        }
+        _waterMat.SetShaderParameter("now", (float)Age);
+        if (_ripDirty) { _ripDirty = false; _waterMat.SetShaderParameter("rip", _rip); }
+    }
+
+    /// <summary>A knocked-out ball floats: it plunges in (capped depth), bobs back with a damped spring, then drifts away
+    /// from the rink spinning slowly with a sad / dizzy avatar, leaving a small ripple wake, and fades out after a while.
+    /// View-side only: the sim already counts the player out.</summary>
+    private void StartFloat(Ball b, Vector3 pos, float fallSpeed)
+    {
+        b.OnShore = false;
+        b.Floating = true;
+        b.FloatT = 0;
+        b.FloatY = pos.Y;
+        b.FloatVy = -Mathf.Clamp(fallSpeed, 2f, 9f) * 0.6f;
+        var outDir = new Vector3(pos.X, 0, pos.Z);
+        outDir = outDir.LengthSquared() > 1e-4f ? outDir.Normalized() : Vector3.Right;
+        b.FloatXZ = new Vector3(pos.X, 0, pos.Z);
+        b.FloatVel = outDir * Fx.Rand(0.35f, 0.6f) + new Vector3(b.Vel.X, 0, b.Vel.Z) * 0.15f;
+        b.FloatSpin = Fx.Rand(-0.6f, 0.6f);
+        Log.Info("mg", $"bumper: player {b.Id} splashes in at {fallSpeed:0.0} m/s");
+        b.Root.Visible = true;
+        b.Chibi.SetMood(MgMood.Sad, body: false);
+        b.Chibi.React(MgMood.Dizzy, 1.6f);
+        b.Chibi.Base("idle");
+    }
+
+    /// <summary>Outer radius of the lake (where the snowy shore starts) and the shore's surface height at horizontal
+    /// distance <paramref name="d"/> from the centre (same profile as the shore lathe in BuildShore).</summary>
+    private float LakeR => _r0 + 2.4f;
+    private float ShoreH(float d)
+    {
+        float rs = LakeR;
+        if (d < rs + 0.5f) return Mathf.Lerp(WaterY - 0.5f, 0.1f, Mathf.Clamp((d - rs) / 0.5f, 0, 1));
+        if (d < rs + 2.2f) return Mathf.Lerp(0.1f, 0.5f, (d - rs - 0.5f) / 1.7f);
+        if (d < rs + 7f) return Mathf.Lerp(0.5f, 0.8f, (d - rs - 2.2f) / 4.8f);
+        return Mathf.Lerp(0.8f, 0.4f, Mathf.Clamp((d - rs - 7f) / 9f, 0, 1));
+    }
+    private bool OverShore(Vector3 p) => new Vector2(p.X, p.Z).Length() > LakeR + 0.2f;
+
+    /// <summary>Snow impact: puff + flying clumps by speed, a dent / skid mark, a thud.</summary>
+    private void SnowHit(Vector3 at, float k, bool sound = true)
+    {
+        k = Mathf.Clamp(k, 0, 1);
+        float d = new Vector2(at.X, at.Z).Length();
+        var g = new Vector3(at.X, ShoreH(d) + 0.02f, at.Z);
+        Fx.Puff(g + Vector3.Up * 0.15f, 0.8f + 0.9f * k, (N > 20 ? 4 : 7) + (int)(k * 6), Colors.White);
+        for (int i = 0; i < (N > 20 ? 4 : 7) + (int)(k * 8); i++)
+        {
+            var dir = Fx.RandDir(); dir.Y = Mathf.Abs(dir.Y) + 0.5f;
+            Fx.Emit(MgParticles.Shape.Puff, g, dir * Fx.Rand(1.5f, 2.5f + 2.5f * k), new Color("F4F9FF"), Fx.Rand(0.5f, 0.9f), 0.16f + 0.1f * k, 0.1f, 11f, 0.6f, 0, 0.95f);
+        }
+        // dent: a soft blue-grey patch pressed into the snow, fading slowly
+        Fx.Emit(MgParticles.Shape.Foam, g + Vector3.Up * 0.02f, Vector3.Zero, new Color("A8C6E6"), 6f, 0.9f + 0.6f * k, 1.2f + 0.8f * k, 0, 0, 0, 0.55f);
+        if (sound) Mg.Sfx("cube_land", -6 + 4 * k, 0.75f - 0.15f * k, 0.1);
+    }
+
+    /// <summary>A ball comes down on the shore: snow impact, a small bounce, then it rolls to rest on the slope (back into
+    /// the lake if the slope takes it there), dizzy avatar; out of the game, fades after a while.</summary>
+    private void StartShore(Ball b, Vector3 pos, float fallSpeed, Vector3 vel)
+    {
+        SnowHit(pos, Mathf.Clamp((fallSpeed - 2f) / 7f, 0.2f, 1f));
+        b.Floating = true;
+        b.OnShore = true;
+        b.FloatT = 0;
+        b.FloatY = pos.Y;
+        b.FloatVy = Mathf.Clamp(fallSpeed, 1f, 9f) * 0.35f;              // first bounce
+        b.FloatXZ = new Vector3(pos.X, 0, pos.Z);
+        var h = new Vector3(vel.X, 0, vel.Z);
+        b.FloatVel = h.LimitLength(3f) * 0.5f;
+        b.FloatSpin = Fx.Rand(-0.4f, 0.4f);
+        b.Root.Visible = true;
+        b.Chibi.SetMood(MgMood.Sad, body: false);
+        b.Chibi.React(MgMood.Dizzy, 2f);
+        b.Chibi.Base("idle");
+        Log.Info("mg", $"bumper: player {b.Id} lands on the shore at {fallSpeed:0.0} m/s");
+    }
+
+    private void UpdateShore(Ball b, float dt)
+    {
+        b.FloatT += dt;
+        float d = new Vector2(b.FloatXZ.X, b.FloatXZ.Z).Length();
+        float ground = ShoreH(d) + BallR;
+        // slope pulls it along the surface (down the bank), snow friction slows it
+        float dd = 0.1f, slope = (ShoreH(d + dd) - ShoreH(d - dd)) / (2 * dd);
+        var outDir = d > 1e-3f ? new Vector3(b.FloatXZ.X / d, 0, b.FloatXZ.Z / d) : Vector3.Right;
+        bool grounded = b.FloatY <= ground + 0.02f;
+        if (grounded) b.FloatVel += -outDir * slope * 4.5f * dt;
+        b.FloatVel *= 1 - (grounded ? 1.6f : 0.2f) * dt;
+        b.FloatXZ += b.FloatVel * dt;
+        b.FloatVy -= 9.8f * dt;
+        b.FloatY += b.FloatVy * dt;
+        if (b.FloatY < ground)
+        {
+            b.FloatY = ground;
+            if (b.FloatVy < -1.2f) { b.FloatVy = -b.FloatVy * 0.35f; SnowHit(new Vector3(b.FloatXZ.X, 0, b.FloatXZ.Z), 0.1f, false); b.SquashA = 0.15f; b.SquashT = 0; }
+            else b.FloatVy = 0;
+        }
+        var pos = new Vector3(b.FloatXZ.X, b.FloatY, b.FloatXZ.Z);
+        // rolled back into the lake: splash and float from here
+        if (d < LakeR + 0.15f)
+        {
+            b.OnShore = false;
+            Splash(pos, 0.35f);
+            StartFloat(b, new Vector3(pos.X, WaterTop, pos.Z), 2f);
+            return;
+        }
+        b.Pos = pos;
+        float sp = b.FloatVel.Length();
+        if (sp > 0.02f) b.Shell.Basis = (new Basis(Vector3.Up.Cross(b.FloatVel).Normalized(), sp * dt / BallR) * b.Shell.Basis).Orthonormalized();
+        float fade = Mathf.Clamp((8f - b.FloatT) / 1.2f, 0, 1);
+        b.Root.Position = pos;
+        b.Root.Scale = Vector3.One * Mathf.Max(0.001f, fade);
+        if (fade <= 0) { b.Floating = false; b.OnShore = false; b.Root.Visible = false; }
+    }
+
+    private void UpdateFloat(Ball b, float dt)
+    {
+        if (b.OnShore) { UpdateShore(b, dt); return; }
+        b.FloatT += dt;
+        float rest = WaterY + BallR * 0.45f;
+        b.FloatVy += (-38f * (b.FloatY - rest) - 4.2f * b.FloatVy) * dt;
+        b.FloatY += b.FloatVy * dt;
+        b.FloatY = Mathf.Max(b.FloatY, WaterY - BallR * 0.85f);        // plunge depth capped
+        b.FloatXZ += b.FloatVel * dt;
+        b.FloatVel *= 1 - 0.12f * dt;
+        var pos = new Vector3(b.FloatXZ.X, b.FloatY + 0.04f * Mathf.Sin(b.FloatT * 2.3f), b.FloatXZ.Z);
+        b.Pos = pos;
+        b.Shell.Basis = (new Basis(Vector3.Up, b.FloatSpin * dt) * new Basis(new Vector3(1, 0, 0.3f).Normalized(), 0.3f * dt * Mathf.Sin(b.FloatT * 1.7f)) * b.Shell.Basis).Orthonormalized();
+        b.Yaw += b.FloatSpin * dt * 0.5f;
+        b.Chibi.Rotation = new Vector3(0, b.Yaw, 0);
+        float fade = Mathf.Clamp((7.5f - b.FloatT) / 1.2f, 0, 1);       // sinks out of sight after ≈ 7 s
+        b.Root.Position = pos;
+        b.Root.Scale = Vector3.One * Mathf.Max(0.001f, fade);
+        if ((b.FloatWake -= dt) <= 0 && b.FloatT < 6)
+        {
+            b.FloatWake = 0.7f + Fx.Rand(0, 0.3f);
+            AddRipple(new Vector3(pos.X, WaterTop, pos.Z), b.FloatT < 1.2f ? 0.3f : 0.14f);
+        }
+        if (fade <= 0) { b.Floating = false; b.Root.Visible = false; }
+    }
+
+    // ---- rim posts: one fixed set, never rebuilt. Standing posts ride the rim inward (and glide along it to stay evenly
+    // spaced); when they get closer than PostSpacing one topples at a time, staggered and spread around the ring
+    // (bit-reversed order), outward off the edge into the water with ice chips, a splash and its bulb flickering out.
+    // Toppling is released by the crumble steps (a post on the band that breaks away goes with it).
+    private const int MaxPosts = 48;
+    private const float PostSpacing = 1.9f, ToppleTime = 0.75f, PostFloat = 4.5f;
+    private readonly float[] _postA = new float[MaxPosts], _postT = new float[MaxPosts];   // angle; topple time (−1 standing, ≥ 0 falling, 9 gone)
+    private readonly float[] _postR = new float[MaxPosts];
+    private readonly int[] _postOrder = new int[MaxPosts];
+    private int _postCount, _postStanding, _postNextOrder, _postsReleased;
+    private float _postCooldown;
+
+    private void InitPosts()
+    {
+        _postCount = Mathf.Clamp((int)(Mathf.Tau * _r0 / PostSpacing), 5, MaxPosts);
+        for (int k = 0; k < MaxPosts; k++)
+        {
+            _postA[k] = Mathf.Tau * k / Math.Max(1, _postCount);
+            _postT[k] = k < _postCount ? -1 : 9;
+            _postR[k] = _r0;
+        }
+        _postStanding = _postCount;
+        // removal order: bit-reversed indices, so consecutive removals are far apart on the ring
+        int bits = 0; while ((1 << bits) < _postCount) bits++;
+        int n = 0;
+        for (int i = 0; i < (1 << bits) && n < _postCount; i++)
+        {
+            int rev = 0; for (int b = 0; b < bits; b++) if ((i & (1 << b)) != 0) rev |= 1 << (bits - 1 - b);
+            if (rev < _postCount) _postOrder[n++] = rev;
+        }
+        _postNextOrder = 0;
+    }
+
+    private void UpdatePosts(float r, float dt)
+    {
+        if (_postCount == 0) InitPosts();
+        var mm = _posts.Multimesh;
+        // how many may stand on this rim; extra ones are released by crumble steps (or slowly if the ice is not crumbling)
+        int target = Mathf.Clamp((int)(Mathf.Tau * r / PostSpacing), 3, _postCount);
+        _postCooldown -= dt;
+        if (_postStanding > target && _postCooldown <= 0 && (_postsReleased > 0 || _rate < 0.01f))
+        {
+            while (_postNextOrder < _postCount && _postT[_postOrder[_postNextOrder]] >= 0) _postNextOrder++;
+            if (_postNextOrder < _postCount)
+            {
+                int k = _postOrder[_postNextOrder++];
+                _postT[k] = 0;
+                _postStanding--;
+                if (_postsReleased > 0) _postsReleased--;
+                _postCooldown = 0.14f;
+                var at = new Vector3(Mathf.Cos(_postA[k]), 0, Mathf.Sin(_postA[k])) * _postR[k];
+                for (int i = 0; i < 4; i++)
+                    Fx.Emit(MgParticles.Shape.Dot, at + new Vector3(0, 0.05f, 0), new Vector3(Mathf.Cos(_postA[k]) * Fx.Rand(1, 2), Fx.Rand(1.5f, 3), Mathf.Sin(_postA[k]) * Fx.Rand(1, 2)), new Color("DFF4FF"), 0.5f, 0.14f, 0.05f, 10f);
+                Mg.Sfx("trapdoor_clunk", -12, 1.4f, 0.12);
+                Log.Info("mg", $"bumper: rim post {k} topples ({_postStanding} left)");
+            }
+        }
+        // standing posts glide toward even spacing among themselves (a removal never leaves a hole for long)
+        int idx = 0;
+        float step = Mathf.Tau / Math.Max(1, _postStanding);
+        for (int k = 0; k < _postCount; k++)
+        {
+            if (_postT[k] >= 0) continue;
+            float goal = _postBase + step * idx++;
+            _postA[k] = Mathf.LerpAngle(_postA[k], goal, Mg.Damp(1.5f, dt));
+        }
+        for (int k = 0; k < MaxPosts; k++)
+        {
+            float t = _postT[k];
+            if (k >= _postCount || t >= 9) { mm.SetInstanceTransform(k, Mg.Hidden); continue; }
+            float a = _postA[k];
+            var outDir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+            var tangent = new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a));
+            if (t < 0)
+            {
+                // ride the rim: interpolated with the radius, a nervous wobble while the ice is crumbling
+                _postR[k] = r - 0.02f;
+                float wob = _rate > 0.01f ? 0.06f * Mathf.Sin((float)Age * 14 + k * 1.7f) : 0;
+                mm.SetInstanceTransform(k, new Transform3D(new Basis(tangent, wob), outDir * _postR[k]));
+                continue;
+            }
+            // toppling outward off the edge, dropping into the water
+            t += dt;
+            _postT[k] = t;
+            if (t > ToppleTime)
+            {
+                // floating on its side: bobs, drifts away from the rink, then sinks (shrinks) out of sight
+                float ft = t - ToppleTime;
+                if (t - dt <= ToppleTime) Splash(outDir * (_postR[k] + 0.95f) + new Vector3(0, WaterY, 0), 0.3f, N <= 20);
+                float sink = Mathf.Clamp((PostFloat - ft) / 1.0f, 0, 1);
+                var fp = outDir * (_postR[k] + 0.95f + 0.3f * ft) + new Vector3(0, WaterY + 0.08f + 0.05f * Mathf.Sin(ft * 2.6f + k), 0);
+                var fb = new Basis(tangent, -Mathf.Pi / 2) * new Basis(Vector3.Up, 0.1f * Mathf.Sin(ft * 1.9f + k));
+                mm.SetInstanceTransform(k, new Transform3D(fb.Scaled(Vector3.One * Mathf.Max(0.001f, sink)), fp));
+                if (ft > PostFloat) { _postT[k] = 9; mm.SetInstanceTransform(k, Mg.Hidden); }
+                continue;
+            }
+            float u = Mathf.Clamp(t / ToppleTime, 0, 1);
+            float tip = Mathf.Min(1, u * 1.6f) * 1.75f;                         // rotation outward (≈ 100°)
+            float drop = u * u * (0.4f - WaterY + 0.6f);
+            var pos = outDir * (_postR[k] + 0.55f * Mathf.Min(1, u * 1.6f) + 0.4f * u) + new Vector3(0, -drop, 0);
+            mm.SetInstanceTransform(k, new Transform3D(new Basis(tangent, -tip), pos));
+            // the bulb flickers out: a few fading sparkles on the cap in the first half
+            if (u < 0.5f && Fx.Rand(0, 1) < dt * 14)
+                Fx.Emit(MgParticles.Shape.Sparkle, pos + new Basis(tangent, -tip) * new Vector3(0, 0.66f, 0), Vector3.Zero, Mg.Gold, 0.12f, 0.35f * (1 - u * 2), 0.05f);
+        }
+    }
+    private float _postBase;
+
     private void SpawnShards(float r)
     {
+        // a band broke away: the posts standing on it (the surplus for the new rim) may now go, one at a time
+        _postsReleased = Math.Max(_postsReleased, _postStanding - Mathf.Clamp((int)(Mathf.Tau * _radius / PostSpacing), 3, Math.Max(3, _postCount)));
         int n = Mathf.Clamp((int)(Mathf.Tau * r / 1.3f), 6, 44);
         float off = Fx.Rand(0, Mathf.Tau);
         int k = 0;
@@ -735,14 +1091,37 @@ public partial class BumperView : MgView
         {
             ref var s = ref _shards[i];
             if (!s.Alive) continue;
+            if (s.Float)
+            {
+                // a chunk of ice bobbing in the lake, drifting away and melting
+                s.FloatT += dt;
+                s.Pos += new Vector3(s.Vel.X, 0, s.Vel.Z) * dt;
+                float melt = Mathf.Clamp(1 - s.FloatT / 3.2f, 0, 1);
+                var fp = s.OnSnow ? new Vector3(s.Pos.X, ShoreH(new Vector2(s.Pos.X, s.Pos.Z).Length()) + 0.05f, s.Pos.Z)
+                    : new Vector3(s.Pos.X, WaterY + 0.04f + 0.04f * Mathf.Sin(s.FloatT * 3f + i), s.Pos.Z);
+                if (melt <= 0) { s.Alive = false; mm.SetInstanceTransform(i, Mg.Hidden); continue; }
+                mm.SetInstanceTransform(i, new Transform3D(new Basis(s.Axis, s.Angle * 0.2f).Scaled(new Vector3(1, 0.5f, 1) * s.Scale * melt), fp));
+                continue;
+            }
             s.Vel.Y -= 11f * dt;
             s.Pos += s.Vel * dt;
             s.Angle += s.Spin * dt;
-            if (s.Pos.Y < WaterY - 0.3f)
+            if (OverShore(s.Pos) && s.Pos.Y < ShoreH(new Vector2(s.Pos.X, s.Pos.Z).Length()))
             {
-                s.Alive = false;
-                mm.SetInstanceTransform(i, Mg.Hidden);
-                if (Fx.Rand(0, 1) < 0.6f) Fx.Puff(new Vector3(s.Pos.X, WaterY + 0.1f, s.Pos.Z), 0.8f, 2, new Color("CFEFFF"));
+                // thud on the snow (no splash), then it lies there melting
+                s.Float = true; s.OnSnow = true; s.FloatT = 0; s.Vel = Vector3.Zero;
+                SnowHit(s.Pos, 0.05f, Fx.Rand(0, 1) < 0.2f);
+                continue;
+            }
+            if (s.Pos.Y < WaterY)
+            {
+                // plop: a small splash (sound only now and then, ripples via Splash), then it floats and melts
+                s.Float = true;
+                s.FloatT = 0;
+                var outDir = new Vector3(s.Pos.X, 0, s.Pos.Z).Normalized();
+                s.Vel = outDir * Fx.Rand(0.15f, 0.35f);
+                if (i % 4 == 0) Splash(s.Pos, 0.12f, Fx.Rand(0, 1) < 0.3f);   // every 4th: a real splash (particles, ripple)
+                else for (int q = 0; q < 2; q++) Fx.Emit(MgParticles.Shape.Dot, new Vector3(s.Pos.X, WaterTop, s.Pos.Z), new Vector3(Fx.Rand(-0.8f, 0.8f), Fx.Rand(1.5f, 2.5f), Fx.Rand(-0.8f, 0.8f)), new Color("DDF3FF"), 0.35f, 0.1f, 0.05f, 12f);
                 continue;
             }
             mm.SetInstanceTransform(i, new Transform3D(new Basis(s.Axis, s.Angle).Scaled(Vector3.One * s.Scale), s.Pos));

@@ -3,6 +3,9 @@
 shader_type spatial;
 render_mode unshaded, depth_draw_never, cull_disabled, blend_mix, skip_vertex_transform, fog_disabled;
 
+uniform float near_fade = 0.0;     // 1: sprites closer than near_full turn see-through (≈ 35 %), and vanish before the near plane
+uniform float near_full = 9.0;
+
 varying float shape;
 varying float alpha;
 varying vec2 q;
@@ -16,7 +19,7 @@ void vertex() {
 	vec2 r = vec2(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a));
 	shape = INSTANCE_CUSTOM.x;
 	if (shape > 6.5) {
-		// 7: ground ring, lying flat in the XZ plane (shockwaves on a floor; no billboard, so the floor never cuts it)
+		// 7: ground ring, 8: foam patch; lying flat in the XZ plane (shockwaves on a floor; no billboard, so the floor never cuts it)
 		vec3 world = center + (vec3(1.0, 0.0, 0.0) * r.x + vec3(0.0, 0.0, 1.0) * r.y) * s;
 		VERTEX = (VIEW_MATRIX * vec4(world, 1.0)).xyz;
 	} else {
@@ -63,6 +66,9 @@ void fragment() {
 	} else if (sh == 7) {     // ground shockwave: bright rim, faint inside
 		m = smoothstep(0.6, 0.74, r) * (1.0 - smoothstep(0.9, 1.0, r)) + 0.18 * (1.0 - smoothstep(0.3, 0.75, r)) * step(r, 1.0);
 		col = mix(col, vec3(1.0), 0.35 * smoothstep(0.7, 0.85, r) * (1.0 - smoothstep(0.85, 0.95, r)));
+	} else if (sh == 8) {     // foam patch on water: soft blotchy white disc
+		float blot = 0.6 + 0.4 * sin(q.x * 9.0 + q.y * 3.0) * sin(q.y * 8.0 - q.x * 2.0);
+		m = (1.0 - smoothstep(0.45, 1.0, r)) * blot;
 	} else {                  // 6: snowflake
 		float an = atan(q.y, q.x);
 		float arm = abs(sin(an * 3.0));
@@ -70,5 +76,11 @@ void fragment() {
 		m = max(m, 1.0 - smoothstep(0.15, 0.25, r));
 	}
 	ALBEDO = col;
-	ALPHA = m * alpha * COLOR.a;
+	float nf = 1.0;
+	if (near_fade > 0.0) {
+		float dpt = -VERTEX.z;
+		nf = 0.35 * smoothstep(0.8, 2.5, dpt) + 0.65 * smoothstep(near_full - 2.0, near_full, dpt);
+		nf = mix(1.0, nf, near_fade);
+	}
+	ALPHA = m * alpha * COLOR.a * nf;
 }

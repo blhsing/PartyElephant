@@ -3,6 +3,8 @@ shader_type spatial;
 render_mode unshaded;
 
 uniform float hole_radius = 8.0;   // foam ring around the ice sheet
+uniform float now = 0.0;            // view clock (s) for the ripple sources
+uniform vec4 rip[16];              // ripple sources: x, z, start time (same clock as `now`), amplitude (0 = unused)
 varying vec2 p;
 
 void vertex() { p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz; }
@@ -28,6 +30,24 @@ void fragment() {
 	fl *= step(0.74, h);
 	col = mix(col, vec3(0.92, 0.97, 1.0), fl);
 	col = mix(col, vec3(0.55, 0.80, 0.98), fl * smoothstep(0.0, 0.2, (f - off).y + 0.05) * 0.5);
+	// ripples from every splash: expanding, decaying wave packets (a few rings each) that add up where they overlap;
+	// shown as a bright crest + slightly darker trough, like light on a moving surface
+	float crest = 0.0;
+	for (int i = 0; i < 16; i++) {
+		vec4 s = rip[i];
+		if (s.w <= 0.0) continue;
+		float age = now - s.z;
+		if (age < 0.0 || age > 4.0) continue;
+		float d = length(p - s.xy);
+		float x = d - age * 2.4;
+		float env = s.w * exp(-age * 1.0) * exp(-x * x * 1.3) / (1.0 + d * 0.35);
+		crest += env * cos(x * 6.5);
+	}
+	// gentle lap against the ice edge
+	float lap = exp(-pow(r - hole_radius - 0.35, 2.0) * 4.0) * sin(r * 10.0 - TIME * 2.6 + atan(p.y, p.x) * 3.0) * 0.35;
+	crest += lap;
+	col = mix(col, vec3(0.86, 0.97, 1.0), clamp(crest, 0.0, 1.0) * 0.6);
+	col *= 1.0 - clamp(-crest, 0.0, 1.0) * 0.22;
 	// foam ring at the ice edge
 	float foam = (1.0 - smoothstep(0.0, 0.5, abs(r - hole_radius - 0.2))) * (0.6 + 0.4 * sin(atan(p.y, p.x) * 24.0 + TIME * 2.0));
 	col = mix(col, vec3(1.0), clamp(foam, 0.0, 1.0) * 0.6);

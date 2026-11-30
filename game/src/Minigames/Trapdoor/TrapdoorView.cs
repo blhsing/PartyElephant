@@ -22,6 +22,9 @@ public partial class TrapdoorView : MgView
         public MgNameTag Tag = null!;
         public Vector3 Pos;
         public float Yaw, Pop;
+        // shove: the shover's lunge, the victim's stumble (seconds since, < 0 = none) and push direction / strength
+        public float LungeT = -1, StumbleT = -1, StumbleK;
+        public Vector3 StumbleDir;
         public bool Seen, Gone, Lost;
     }
 
@@ -327,6 +330,42 @@ public partial class TrapdoorView : MgView
                 Mg.Sfx("elimination_fall", -3, 1f + Fx.Rand(-0.1f, 0.1f), 0.1);
                 Fx.Hit(r.Pos + new Vector3(0, 0.6f, 0), 0.9f, 2);
                 if (!Practice) r.Tag.SetDimmed(true);
+                break;
+            case "shove":
+                if (r is null) break;
+                r.LungeT = 0;
+                r.Chibi.React(MgMood.Effort, 0.4f);           // effort lean = the push pose
+                {
+                    // a small whoosh arc in front of the shover
+                    var fwd = new Vector3(Mathf.Sin(r.Yaw), 0, Mathf.Cos(r.Yaw));
+                    var side = new Vector3(fwd.Z, 0, -fwd.X);
+                    for (int i = 0; i < (N > 20 ? 4 : 7); i++)
+                    {
+                        float u = i / (N > 20 ? 3f : 6f) - 0.5f;
+                        var at = r.Pos + fwd * (0.55f * _size - Mathf.Abs(u) * 0.25f) + side * u * 0.9f * _size + Vector3.Up * 0.55f * _size;
+                        Fx.Emit(MgParticles.Shape.Dot, at, fwd * 2.2f, Colors.White, 0.22f, 0.12f, 0.03f, 0, 2, 0, 0.9f);
+                    }
+                }
+                Mg.Sfx("dash_whoosh", N > 16 ? -10 : -6, 1.25f, 0.06);
+                break;
+            case "shoved":
+                if (r is null) break;
+                {
+                    float k = Mathf.Clamp((e.V ?? 2.5f) / 5f, 0.2f, 1f);
+                    r.StumbleT = 0;
+                    r.StumbleK = k;
+                    Log.Info("mg", $"trapdoor: player {r.Id} shoved ({e.V ?? 0:0.0} m/s)");
+                    // pushed away from the nearest shover (whoever lunged most recently close by)
+                    Runner? by = null; float bd = 9f;
+                    foreach (var o in _order) if (o != r && o.LungeT is >= 0 and < 0.3f) { float d2 = (o.Pos - r.Pos).LengthSquared(); if (d2 < bd) { bd = d2; by = o; } }
+                    var away = by is null ? new Vector3(-Mathf.Sin(r.Yaw), 0, -Mathf.Cos(r.Yaw)) : (r.Pos - by.Pos) with { Y = 0 };
+                    r.StumbleDir = away.LengthSquared() > 1e-4f ? away.Normalized() : Vector3.Back;
+                    r.Chibi.React(MgMood.Shock, 0.5f + 0.4f * k);
+                    for (int i = 0; i < 3 + (int)(k * 4); i++)
+                        Fx.Emit(MgParticles.Shape.Puff, r.Pos + new Vector3(Fx.Rand(-0.2f, 0.2f), 0.06f, Fx.Rand(-0.2f, 0.2f)), r.StumbleDir * Fx.Rand(0.4f, 1.2f) + Vector3.Up * 0.3f, new Color("F1D2A6"), 0.45f, 0.14f, 0.38f, 0, 1.5f, 0, 0.7f);
+                    if (k > 0.5f) Fx.Hit(r.Pos + Vector3.Up * 0.9f * _size, 0.5f + 0.4f * k, 2 + (int)(k * 3));
+                    Mg.Sfx("bump", (N > 16 ? -10 : -5) + 3 * k, 1.15f - 0.15f * k, 0.06);
+                }
                 break;
             case "flung":
                 if (r is null) break;
@@ -651,6 +690,24 @@ public partial class TrapdoorView : MgView
         {
             r.Yaw = Mathf.LerpAngle(r.Yaw, Mathf.Atan2(Mathf.Cos(c.R), -Mathf.Sin(c.R)), Mg.Damp(14, dt));
             r.Chibi.Rotation = new Vector3(0, r.Yaw, 0);
+            // shove: a quick lunge forward (view offset, back within 0.3 s); the victim leans back and stumbles
+            if (r.LungeT >= 0)
+            {
+                r.LungeT += fdt;
+                float l = Mathf.Sin(Mathf.Clamp(r.LungeT / 0.3f, 0, 1) * Mathf.Pi);
+                r.Chibi.Position = pos + new Vector3(Mathf.Sin(r.Yaw), 0, Mathf.Cos(r.Yaw)) * 0.28f * _size * l;
+                r.Chibi.Rotation = new Vector3(0.3f * l, r.Yaw, 0);
+                if (r.LungeT > 0.3f) r.LungeT = -1;
+            }
+            if (r.StumbleT >= 0)
+            {
+                r.StumbleT += fdt;
+                float s = Mathf.Exp(-5f * r.StumbleT) * Mathf.Sin(Mathf.Min(r.StumbleT / 0.12f, 1) * Mathf.Pi * 0.5f);
+                var tiltAxis = new Vector3(r.StumbleDir.Z, 0, -r.StumbleDir.X);
+                r.Chibi.Basis = (new Basis(tiltAxis, -0.5f * r.StumbleK * s) * Basis.FromEuler(new Vector3(0, r.Yaw, 0))).Scaled(Vector3.One * scale);
+                r.Chibi.Position += Vector3.Up * 0.12f * r.StumbleK * Mathf.Abs(Mathf.Sin(r.StumbleT * 14f)) * Mathf.Exp(-6f * r.StumbleT);
+                if (r.StumbleT > 0.8f) r.StumbleT = -1;
+            }
             if (c.S == 4)
             {
                 // sliding down a tilted flap: flailing (fall clip), shocked face, slipping feet kick up wood dust

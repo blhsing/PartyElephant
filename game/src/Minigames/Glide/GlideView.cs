@@ -28,6 +28,12 @@ public partial class GlideView : MgView
         public Vector3 Pos;
         public float Blink, Trail, Spin;
         public bool Seen, Lost;
+        // view-side knock-out physics (the sim already counts the player out) and non-fatal hit wobble
+        public bool Ko, Flung;
+        public float KoT, Alpha = 1, Wob, WobT;
+        public Vector3 KoPos, KoVel, KoAng, ChibiPos, ChibiVel, ChibiAng, WobDir;
+        public Basis KoRot = Basis.Identity, ChibiRot = Basis.Identity;
+        public readonly List<GeometryInstance3D> Meshes = new();
     }
 
     private sealed class Wall
@@ -176,6 +182,8 @@ public partial class GlideView : MgView
         }
 
         AddChild(Fx);
+        // debris / confetti flying at the camera turns see-through and vanishes before the near plane
+        if (Fx.MaterialOverride is ShaderMaterial fxm) { fxm.SetShaderParameter("near_fade", 1f); fxm.SetShaderParameter("near_full", _camDist * 0.8f); }
         _cam = new Camera3D { Name = "Camera", Fov = 60, Near = 0.3f, Far = 2500, Current = true };
         AddChild(_cam);
 
@@ -225,6 +233,7 @@ public partial class GlideView : MgView
         {
             case "hit":
                 if (g is null) break;
+                StartWobble(g, f);
                 Fx.Hit(g.Pos, 1.1f, N > 20 ? 3 : 5);
                 Fx.Puff(g.Pos, 0.9f, 4);
                 g.Blink = 1.5f;
@@ -234,6 +243,7 @@ public partial class GlideView : MgView
                 break;
             case "out":
                 if (g is null) break;
+                StartKo(g, f);
                 Fx.Hit(g.Pos, 1.5f, 6);
                 Fx.Puff(g.Pos, 1.6f, 9);
                 Mg.Sfx("glider_out", -1, 1, 0.1);
@@ -249,6 +259,7 @@ public partial class GlideView : MgView
                 break;
             case "spawn":
                 if (g is null) break;
+                EndKo(g);
                 g.Seen = false;
                 g.Tag.SetDimmed(false);
                 break;
@@ -328,7 +339,7 @@ public partial class GlideView : MgView
         UpdateCamera(dt, false);
         foreach (var g in _order)
         {
-            if (g.State == 3 || g.State < 0) { g.Tag.Visible = false; continue; }
+            if (g.State == 3 || g.State < 0 || g.Ko) { g.Tag.Visible = false; continue; }
             g.Tag.Follow(_cam, g.Pos + new Vector3(0, Ended && _winners.Contains(g) ? 1.25f : 0.6f, 0), 6);
         }
 
@@ -366,6 +377,189 @@ public partial class GlideView : MgView
         }
     }
 
+    // ---------------------------------------------------------------- knock-out physics (view-side)
+
+    /// <summary>The obstacle a glider just met, from the newest frame: contact normal (pointing from the obstacle to the
+    /// glider, view space), closing speed (flock speed + the obstacle's own lateral speed), and whether it was a giant.</summary>
+    private (Vector3 n, float closing, bool hard) Contact(Glider g, GlideFrame f)
+    {
+        Vector3 best = new(0, 0, 1);
+        float bestD = float.MaxValue, lateral = 0;
+        bool giant = false;
+        if (f.Sw is not null)
+        {
+            foreach (var s in f.Sw)
+            {
+                if (Mathf.Abs(s.Z) > 4f) continue;
+                if (s.K == 0 && s.G is not null)
+                {
+                    // a wall: pushed back off the paper, and sideways away from the gap edge it clipped
+                    for (int k = 0; k + 2 < s.G.Length; k += 3)
+                    {
+                        var gc = new Vector2(s.G[k], s.G[k + 1]);
+                        var off = new Vector2(g.Pos.X, g.Pos.Y) - gc;
+                        float d = Mathf.Abs(off.Length() - s.G[k + 2]);
+                        if (d < bestD) { bestD = d; var o = off.LengthSquared() > 1e-4f ? off.Normalized() : Vector2.Up; best = new Vector3(o.X * 0.45f, o.Y * 0.45f, 1f); giant = false; }
+                    }
+                }
+                else if (s.B is not null)
+                {
+                    for (int k = 0; k + 2 < s.B.Length; k += 3)
+                    {
+                        var off = new Vector2(g.Pos.X - s.B[k], g.Pos.Y - s.B[k + 1]);
+                        float d = off.Length() - s.B[k + 2];
+                        if (d < bestD)
+                        {
+                            bestD = d;
+                            var o = off.LengthSquared() > 1e-4f ? off.Normalized() : Vector2.Up;
+                            best = new Vector3(o.X, o.Y, 0.55f);
+                            giant = s.K == 2 && k == 0;
+                        }
+                    }
+                }
+                if (s.M is { Length: > 0 }) lateral = Mathf.Max(lateral, 2.5f);     // moving obstacles hit harder
+            }
+        }
+        float closing = _speed + lateral;
+        return (best.Normalized(), closing, giant || closing > 22f);
+    }
+
+    private List<GeometryInstance3D> MeshesOf(Glider g)
+    {
+        if (g.Meshes.Count == 0)
+        {
+            var stack = new Stack<Node>();
+            stack.Push(g.Root);
+            while (stack.Count > 0)
+            {
+                var n = stack.Pop();
+                if (n is GeometryInstance3D gi) g.Meshes.Add(gi);
+                foreach (var ch in n.GetChildren()) stack.Push(ch);
+            }
+        }
+        return g.Meshes;
+    }
+
+    /// <summary>Opacity of a glider (plane, avatar, outline): anything coming at the camera turns see-through so it never
+    /// blocks the view of the others, and is gone before the near plane.</summary>
+    private void SetAlpha(Glider g, float a)
+    {
+        if (Mathf.IsEqualApprox(a, g.Alpha)) return;
+        g.Alpha = a;
+        foreach (var m in MeshesOf(g)) if (IsInstanceValid(m)) m.Transparency = 1 - a;
+    }
+
+    private float CameraFade(Vector3 pos)
+    {
+        float toCam = _cam.GlobalPosition.DistanceTo(pos);
+        float behind = pos.Z > 0.8f ? 0.3f : 1f;                     // closer to the camera than the flock plane
+        return Mathf.Min(behind, Mathf.Clamp((toCam - 1.2f) / 2.5f, 0, 1));
+    }
+
+    private void StartWobble(Glider g, GlideFrame f)
+    {
+        if (g.Ko) return;
+        var (n, closing, _) = Contact(g, f);
+        g.Wob = 1;
+        g.WobT = 0;
+        g.WobDir = n * Mathf.Clamp(closing / 16f, 0.6f, 1.4f);
+    }
+
+    private void StartKo(Glider g, GlideFrame f)
+    {
+        if (g.Ko) return;
+        var (n, closing, hard) = Contact(g, f);
+        g.Ko = true;
+        g.KoT = 0;
+        Log.Info("mg", $"glide: knock-out player {g.Id} (closing {closing:0} m/s, hard={hard})");
+        g.KoPos = g.Pos;
+        // impulse along the contact normal by closing speed, a little pop up; then it falls behind the flock
+        g.KoVel = n * (2f + 0.22f * closing) + new Vector3(0, 1.2f, 0);
+        // off-centre hit: a wing-tip hit (sideways normal) rolls / yaws it, a nose hit (along z) pitches it over
+        float side = new Vector2(n.X, n.Y).Length();
+        g.KoAng = new Vector3(n.Z * (5f + 0.2f * closing) * (Fx.Rand(0, 1) < 0.5f ? 1 : -1), n.X * 3f, -Mathf.Sign(n.X == 0 ? 1 : n.X) * side * (7f + 0.25f * closing))
+            + new Vector3(Fx.Rand(-1, 1), Fx.Rand(-1, 1), Fx.Rand(-1, 1));
+        g.KoRot = g.Root.Basis.Orthonormalized();
+        // the paper crumples on a hard impact; scraps and confetti burst off at the contact point
+        g.Plane.Scale = hard ? new Vector3(0.6f, 1.25f, 0.8f) : new Vector3(0.86f, 1.05f, 0.95f);
+        g.Plane.Rotation = hard ? new Vector3(0.25f, 0.2f, 0.35f) : new Vector3(0.08f, 0, 0.12f);
+        var contact = g.Pos - n * 0.5f;
+        var col = Mg.SlotColor(g.Seat);
+        for (int i = 0; i < (N > 20 ? 5 : 9); i++)
+            Fx.Emit(MgParticles.Shape.Confetti, contact, (n + Fx.RandDir() * 0.8f) * Fx.Rand(2, 5), i % 2 == 0 ? col : Colors.White, Fx.Rand(0.8f, 1.4f), 0.22f, 0.16f, 6f, 1.5f, Fx.Rand(-12, 12));
+        Fx.Confetti(contact, N > 20 ? 10 : 20, 4f, 0.8f, 0.8f);
+        g.Chibi.React(MgMood.Shock, 0.45f);
+        g.Chibi.SetMood(MgMood.Dizzy, body: false);
+        if (hard)
+        {
+            // flung off: the avatar flies its own short arc
+            g.Flung = true;
+            g.ChibiPos = g.Chibi.GlobalPosition;
+            g.ChibiRot = g.Chibi.GlobalBasis.Orthonormalized();
+            g.Chibi.TopLevel = true;
+            g.Chibi.GlobalPosition = g.ChibiPos;
+            g.ChibiVel = g.KoVel * 1.3f + new Vector3(0, 3f, 0);
+            g.ChibiAng = new Vector3(Fx.Rand(-6, 6), Fx.Rand(-3, 3), Fx.Rand(-6, 6));
+            g.Chibi.Base("fall");
+        }
+        g.Wob = 0;
+    }
+
+    private void EndKo(Glider g)
+    {
+        if (!g.Ko && !g.Flung && g.Alpha >= 1) return;
+        g.Ko = false;
+        if (g.Flung)
+        {
+            g.Flung = false;
+            g.Chibi.TopLevel = false;
+            g.Chibi.Position = new Vector3(0, 0.06f, 0.18f);
+            g.Chibi.Rotation = new Vector3(0, Mathf.Pi, 0);
+            g.Chibi.Scale = Vector3.One * 0.95f;
+        }
+        g.Plane.Scale = Vector3.One;
+        g.Plane.Rotation = Vector3.Zero;
+        SetAlpha(g, 1);
+    }
+
+    /// <summary>Paper plane without lift: gravity against strong air drag (light paper, low terminal speed), it drops behind
+    /// and below the flock, the hit spin decays into a falling-leaf flutter; gone once out of the tunnel or past the camera.</summary>
+    private void UpdateKo(Glider g, float dt)
+    {
+        g.KoT += dt;
+        g.KoVel += new Vector3(0, -9.8f, 0) * dt;
+        g.KoVel -= g.KoVel * Mathf.Min(1, 1.9f * dt);                            // terminal ≈ 5 m/s
+        g.KoVel.Z += (0.75f * _speed - g.KoVel.Z) * Mathf.Min(1, 0.9f * dt);      // no thrust: the flock flies on
+        float leaf = Mathf.Clamp(g.KoT - 0.35f, 0, 1);
+        g.KoPos += g.KoVel * dt + new Vector3(Mathf.Cos(g.KoT * 4.6f) * 1.6f * leaf, 0, 0) * dt;
+        g.KoAng *= 1 - Mathf.Min(1, 1.6f * dt);
+        float w = g.KoAng.Length();
+        if (w > 1e-3f) g.KoRot = (new Basis(g.KoAng / w, w * dt) * g.KoRot).Orthonormalized();
+        var flutter = new Basis(Vector3.Back, 0.7f * leaf * Mathf.Sin(g.KoT * 4.6f)) * new Basis(Vector3.Right, -0.5f * leaf);
+        g.Root.Basis = g.KoRot * flutter;
+        g.Root.Position = g.KoPos;
+        g.Pos = g.KoPos;
+        if (g.Flung)
+        {
+            g.ChibiVel += new Vector3(0, -9.8f, 0) * dt;
+            g.ChibiVel -= g.ChibiVel * Mathf.Min(1, 0.6f * dt);
+            g.ChibiVel.Z += (0.75f * _speed - g.ChibiVel.Z) * Mathf.Min(1, 0.6f * dt);
+            g.ChibiPos += g.ChibiVel * dt;
+            float cw = g.ChibiAng.Length();
+            if (cw > 1e-3f) g.ChibiRot = (new Basis(g.ChibiAng / cw, cw * dt) * g.ChibiRot).Orthonormalized();
+            g.Chibi.GlobalTransform = new Transform3D(g.ChibiRot.Scaled(Vector3.One * 0.95f), g.ChibiPos);
+        }
+        // see-through toward the camera; fade out after the fall
+        float a = CameraFade(g.KoPos);
+        if (g.Flung) a = Mathf.Min(a, CameraFade(g.ChibiPos));
+        a *= Mathf.Clamp((3.2f - g.KoT) / 0.5f, 0, 1);
+        SetAlpha(g, Mathf.MoveToward(g.Alpha, a, dt / 0.15f));
+        if (Fx.Rand(0, 1) < dt * 10 && g.Alpha > 0.3f)
+            Fx.Emit(MgParticles.Shape.Puff, g.KoPos, Fx.RandDir() * 0.4f, new Color("DAD3EA"), 0.5f, 0.25f, 0.6f, 0, 1, 0, 0.5f * g.Alpha);
+        bool gone = g.KoT > 3.5f || g.KoPos.Y < -_radius - 4f || g.Alpha <= 0.001f && g.KoT > 0.5f;
+        if (gone) g.Root.Visible = false;
+    }
+
     private void DrawGlider(Glider g, GlideBird p, GlideBird c, float alpha, double dt)
     {
         if (g.Lost) return;
@@ -373,6 +567,11 @@ public partial class GlideView : MgView
         int prevState = g.State;
         g.State = c.S;
         if (c.L != g.Lives) { g.Lives = c.L; g.Tag.SetPips(c.L); }
+        if (g.Ko)
+        {
+            if (c.S is 0 or 1 && prevState is 3) { EndKo(g); }          // respawned (practice)
+            else { UpdateKo(g, fdt); return; }
+        }
         if (c.S == 3)
         {
             if (g.Root.Visible) g.Root.Visible = false;
@@ -404,6 +603,16 @@ public partial class GlideView : MgView
         else
         {
             g.Root.Rotation = new Vector3(pitch + bob, 0, -roll);
+            if (g.Wob > 0)
+            {
+                // non-fatal hit: knocked back along the contact normal, a wobble and a short spin, blended back to the
+                // sim position within ≈ 0.3 s
+                g.WobT += fdt;
+                float back = Mathf.Exp(-10f * g.WobT), wob = Mathf.Exp(-5f * g.WobT);
+                g.Root.Position = pos + g.WobDir * 0.9f * back;
+                g.Root.Rotation += new Vector3(0.25f * wob * Mathf.Sin(g.WobT * 15f), 2.2f * wob * g.WobT, 0.55f * wob * Mathf.Sin(g.WobT * 18f));
+                if (g.WobT > 0.9f) g.Wob = 0;
+            }
             g.Chibi.Base("glide");
             if (!Ended && prevState == 3) g.Chibi.SetMood(MgMood.Neutral);
         }

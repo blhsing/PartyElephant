@@ -215,3 +215,26 @@ minigame twice" replay should also be fixed at the source (spine `MinigameHost`)
   the flock) fade out over 4 m behind the flock (≈ 0.25 s at 16 m/s, smoothstep, dithered by the existing
   per-wall uniform / per-instance alpha); a swarm that leaves the frame before it has faded keeps a ghost that
   finishes the fade at the current speed.
+- **Bumper rim posts** never rebuild: one fixed set rides the rim inward, gliding to even spacing; when they are
+  closer than 1.9 m the surplus is released by the crumble steps and topples one at a time (bit-reversed order, so
+  never neighbours together, 0.14 s apart), outward off the edge with ice chips, a flickering cap and a splash,
+  then floats on its side, drifting away, and sinks after 4.5 s (logged `[mg] bumper: rim post … topples`).
+- **Bumper water**: `Splash(at, k)` — crown sheet, ballistic droplets (a few re-enter with mini splashes), a foam
+  patch (particle shape `Foam`, flat), mist for big ones, a ripple source and a sound by size. The water shader
+  takes 16 ripple sources (`rip[]`, ring buffer, `now` clock): expanding decaying wave packets that add up where
+  they overlap, plus a lap against the ice edge. Knocked-out balls float (view-side): plunge (depth capped), damped
+  bobbing, drift away spinning slowly with a sad / dizzy avatar, ripple wake, sink out after ≈ 7 s. Shards plop
+  (every 4th a real splash), float and melt. **Surface-aware**: beyond the lake (`LakeR` = r0 + 2.4, shore height
+  profile = the shore lathe) a ball lands on the snow instead — snow puff + clumps, a dent, a bounce, rolls to rest
+  along the slope (back into the lake → splash and float), fades after 8 s; shards thud and melt on the snow.
+- **Glide knock-out**: view-side rigid-body fall on `out` — impulse along the contact normal (nearest ball, or the
+  wall away from the gap edge it clipped) by closing speed, spin from the off-centre hit decaying into a
+  falling-leaf flutter, strong air drag (paper), drifts behind and below the flock; the plane crumples, paper scraps
+  + confetti burst; the avatar clings on (shocked → dizzy) or, on hard hits (giant / fast moving obstacles), is
+  flung off on its own arc (`TopLevel`). Anything coming at the camera turns see-through (≈ 30 % within 0.15 s past
+  the flock plane, 0 near the camera) via `GeometryInstance3D.Transparency`; particles in Glide fade the same way
+  (`near_fade` in `mg_particles`). Non-fatal `hit`: knock-back offset blended back to the sim in ≈ 0.3 s, wobble
+  and a short spin.
+- **Trapdoor shove** (`shove` / `shoved` with `v`): the shover lunges (effort lean, 0.3 s view offset) with a
+  small whoosh arc and sound; the victim leans back from the shover and stumbles (tilt + small hops), surprised,
+  dust puffs and stars by strength, a soft bump.
