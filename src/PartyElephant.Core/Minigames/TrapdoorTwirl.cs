@@ -74,6 +74,8 @@ public sealed class TrapdoorTwirl : SimBase
     private int[] _botWave = [];
     private float[] _botErr = [], _botReact = [], _botHome = [], _botCommit = [], _botPred = [];
     private bool[] _botPredSet = [];
+    private int[] _botMode = [], _botModeTicks = [], _botDir = [], _botLateSide = [];
+    private float[] _botRad = [], _botLateAt = [];
 
     public int Wave => _wave;
     /// <summary>Goes 1–2: one quarter open; 3–4: two opposite quarters; 5–6: three quarters (one safe quarter, centred at a + π).</summary>
@@ -85,6 +87,9 @@ public sealed class TrapdoorTwirl : SimBase
         _st = new St[N]; _stTicks = new int[N];
         _botWave = Enumerable.Repeat(-1, N).ToArray(); _botErr = new float[N]; _botReact = new float[N]; _botHome = new float[N];
         _botCommit = new float[N]; _botPred = new float[N]; _botPredSet = new bool[N];
+        _botMode = new int[N]; _botModeTicks = new int[N]; _botDir = new int[N]; _botLateSide = new int[N];
+        _botRad = new float[N]; _botLateAt = Enumerable.Repeat(-1f, N).ToArray();
+        for (int i = 0; i < N; i++) _botDir[i] = Trait(i, 2) < 0.5f ? 1 : -1;   // each bot's usual jogging direction
         _ro = OuterRadius(N);
         float mid = (PillarRadius + _ro) / 2;
         for (int i = 0; i < N; i++)
@@ -386,14 +391,7 @@ public sealed class TrapdoorTwirl : SimBase
         float myA = MathF.Atan2(p.Y, p.X), myR = p.Length();
         float mid = (PillarRadius + _ro) / 2;
 
-        if (_phase != Phase.Count)
-        {
-            // idle: drift toward a home radius, small random shuffle
-            float dr = _botHome[i] - myR;
-            Vector2 radial = myR > 1e-3f ? p / myR : Vector2.UnitX;
-            Vector2 tang = new(-radial.Y, radial.X);
-            return Stick(radial * Math.Clamp(dr, -1, 1) * 0.6f + tang * Gauss(rng) * 0.3f);
-        }
+        if (_phase != Phase.Count) return Stick(Wander(i, level, rng));
 
         if (_botWave[i] != _wave)
         {
@@ -406,9 +404,13 @@ public sealed class TrapdoorTwirl : SimBase
             // Easy bots sometimes completely misread the spin and run the wrong way
             if (level == BotSkill.Easy && rng.NextDouble() < 0.12) _botErr[i] *= 3f;
             _botPredSet[i] = false;
+            // some bots make a late dash to another safe spot near the end (Easy most, Expert never)
+            float lateP = level switch { BotSkill.Easy => 0.25f, BotSkill.Normal => 0.12f, BotSkill.Hard => 0.06f, _ => 0f };
+            _botLateAt[i] = rng.NextDouble() < lateP ? 0.8f + (float)rng.NextDouble() * 0.7f : -1f;
+            _botLateSide[i] = rng.Next(2) == 0 ? 1 : -1;
         }
         float elapsed = _phaseTicks * Dt;
-        if (elapsed < _botReact[i]) return Stick(Vector2.Zero);
+        if (elapsed < _botReact[i]) return Stick(Wander(i, level, rng));   // keep milling about until it reacts
 
         float remaining = (_phaseLen - _phaseTicks) * Dt;
         float predicted;
@@ -430,6 +432,10 @@ public sealed class TrapdoorTwirl : SimBase
 
         var (k, w) = CurrentCoverage();
         float margin = 0.12f + 0.25f * skill + PlayerRadius / MathF.Max(myR, 1f);
+        float spinDir = MathF.Sign(_spin);
+        float trail = Trait(i, 3);   // how much this bot likes "trailing the zone" (standing just behind it)
+        bool lateNow = _botLateAt[i] > 0 && remaining <= _botLateAt[i];
+        float reachA = remaining * MoveSpeed * 0.8f / MathF.Max(myR, 1f);
         // pick the closest angle that is at least `margin` outside every predicted sector
         float bestA = myA, bestCost = float.MaxValue;
         for (int s = 0; s < 72; s++)
@@ -439,15 +445,93 @@ public sealed class TrapdoorTwirl : SimBase
             for (int m = 0; m < k; m++)
                 clear = MathF.Min(clear, MathF.Abs(WrapAngle(a - predicted - m * MathF.Tau / k)) - w / 2);
             if (clear < margin) continue;
-            float cost = MathF.Abs(WrapAngle(a - myA)) - 0.05f * MathF.Min(clear, 0.6f);
+            float d = WrapAngle(a - myA);
+            float cost = MathF.Abs(d) - 0.05f * MathF.Min(clear, 0.6f);
+            // just behind the trailing edge of the stop (the wheel turns away from there)
+            float behind = WrapAngle(a - (predicted - spinDir * w / 2));
+            if (behind * spinDir < 0 && behind * spinDir > -0.7f) cost -= 0.12f * trail;
+            if (lateNow)
+            {
+                // late dash: head for a safe spot off to one side, if it can still be reached
+                if (d * _botLateSide[i] < 0.25f || MathF.Abs(d) > reachA) continue;
+                cost = MathF.Abs(d - _botLateSide[i] * 0.5f);
+            }
             if (cost < bestCost) { bestCost = cost; bestA = a; }
         }
+        if (lateNow && bestCost == float.MaxValue) { _botLateAt[i] = -1; return BotInput(playerId, rng, level); }
         float da = WrapAngle(bestA - myA);
         Vector2 rad = myR > 1e-3f ? p / myR : Vector2.UnitX;
         Vector2 tan = new(-rad.Y, rad.X);
         float arc = da * myR;
-        Vector2 dir = tan * Math.Clamp(arc * 1.5f, -1, 1) + rad * Math.Clamp((mid + 0.6f - myR) * 0.8f, -1, 1) * 0.5f;
-        if (MathF.Abs(arc) < 0.15f && MathF.Abs(mid - myR) < 1.5f) dir *= 0.3f;
+        float wantR = mid + 0.6f + (Trait(i, 5) - 0.5f) * 1.6f;   // not everyone at the same radius
+        Vector2 dir = tan * Math.Clamp(arc * 1.5f, -1, 1) + rad * Math.Clamp((wantR - myR) * 0.8f, -1, 1) * 0.5f;
+        if (MathF.Abs(arc) < 0.15f && MathF.Abs(wantR - myR) < 1.5f)
+        {
+            // there: nervous shuffling, more as the countdown runs out (calm Experts barely)
+            float restless = Restless(i, level);
+            float amp = (0.15f + 0.35f * restless) * (level == BotSkill.Expert ? 0.5f : 1f) * (1.3f - remaining / CountdownSeconds);
+            float wob = MathF.Sin(TickNo * Dt * (4f + 3f * Trait(i, 7)) + Trait(i, 8) * MathF.Tau);
+            dir = dir * 0.3f + tan * wob * amp + rad * Gauss(rng) * 0.1f * restless;
+        }
         return Stick(dir);
+    }
+
+    /// <summary>How fidgety a bot is (deterministic per bot): Easy bots more, Experts calmer.</summary>
+    private float Restless(int i, BotSkill level)
+    {
+        float r = Trait(i, 1);
+        return level switch { BotSkill.Easy => 0.5f + 0.5f * r, BotSkill.Expert => 0.6f * r, _ => r };
+    }
+
+    /// <summary>
+    /// Life-like milling about while nothing needs doing (wheel sweeping, or before the bot reacts to the countdown):
+    /// jogs in loops round the ring, pauses, changes direction, tags along behind a neighbour; Easy bots now and then
+    /// sprint the wrong way. Modes and their timing come from the bot's rng, so nobody moves in sync.
+    /// </summary>
+    private Vector2 Wander(int i, BotSkill level, Random rng)
+    {
+        Vector2 p = _pos[i];
+        float r = MathF.Max(p.Length(), 1e-3f);
+        Vector2 rad = p / r, tan = new(-rad.Y, rad.X);
+        float restless = Restless(i, level);
+        float rIn = PillarRadius + PlayerRadius + 0.4f, rOut = _ro - PlayerRadius - 0.4f;
+        if (--_botModeTicks[i] <= 0)
+        {
+            double roll = rng.NextDouble();
+            double pPause = 0.12 + 0.3 * (1 - restless), pFollow = 0.2, pWrong = level == BotSkill.Easy ? 0.12 : 0;
+            _botMode[i] = roll < pPause ? 1 : roll < pPause + pFollow ? 2 : roll < pPause + pFollow + pWrong ? 3 : 0;
+            _botModeTicks[i] = (int)((0.6 + rng.NextDouble() * (2.5 - 1.2 * restless)) * Hz);
+            if (rng.NextDouble() < 0.35) _botDir[i] = -_botDir[i];
+            _botRad[i] = rIn + (float)rng.NextDouble() * (rOut - rIn);
+        }
+        float speed = 0.35f + 0.45f * restless;
+        // loops: the target radius swings in and out while jogging
+        float loopR = _botRad[i] + MathF.Sin(TickNo * Dt * (1.2f + Trait(i, 9)) + Trait(i, 10) * MathF.Tau) * 0.9f;
+        loopR = Math.Clamp(loopR, rIn, rOut);
+        Vector2 radial = rad * Math.Clamp((loopR - r) * 0.8f, -1, 1);
+        switch (_botMode[i])
+        {
+            case 1:   // hesitate: shuffle on the spot
+                return rad * Gauss(rng) * 0.08f + tan * Gauss(rng) * 0.12f * (0.5f + restless);
+            case 2:   // tag along a little behind the nearest player
+            {
+                int near = -1; float best = 5f;
+                for (int j = 0; j < N; j++)
+                {
+                    if (j == i || !OnFloor(j)) continue;
+                    float d = Vector2.Distance(p, _pos[j]);
+                    if (d < best) { best = d; near = j; }
+                }
+                if (near < 0) goto default;
+                Vector2 behind = _pos[near] - _vel[near] * 0.25f;
+                Vector2 to = behind - p;
+                if (to.Length() < 0.9f) return tan * _botDir[i] * 0.2f + radial * 0.3f;
+                return ClampLen(to, 1f) * speed + radial * 0.2f;
+            }
+            case 3:   // Easy: sudden wrong-way sprint
+                return tan * -_botDir[i] * 0.95f + radial * 0.3f;
+            default:  // jog round the ring
+                return tan * _botDir[i] * speed + radial * 0.5f + tan * Gauss(rng) * 0.05f;
+        }
     }
 }

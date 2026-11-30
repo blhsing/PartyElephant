@@ -202,6 +202,55 @@ public class MinigameTrapdoorTests
         }
     }
 
+    /// <summary>Bots mill about while the wheel sweeps, stay on the ring, and don't all run the same way.</summary>
+    [Theory]
+    [InlineData(8, 1)]
+    [InlineData(36, 2)]
+    public void Bots_move_like_people_while_the_wheel_sweeps(int n, int seed)
+    {
+        var h = new MinigameSimTests.Harness("trapdoor", n, seed, practice: false);
+        for (int k = 0; k < n; k++) h.Levels[h.Players[k].PlayerId] = (BotSkill)(k % 4);
+        var g = (TrapdoorTwirl)h.Game;
+        TrapdoorFrame? prev = null;
+        double speed = 0; long samples = 0, still = 0, cw = 0, moving = 0;
+        float rMin = TrapdoorTwirl.PillarRadius + TrapdoorTwirl.PlayerRadius - 0.01f, rMax = 0;
+        h.RunToEnd(200 * 60, t =>
+        {
+            var f = (TrapdoorFrame)g.Snapshot();
+            rMax = f.Ro - TrapdoorTwirl.PlayerRadius + 0.01f;
+            if (prev != null && prev.Ph == "sweep" && f.Ph == "sweep")
+                for (int k = 0; k < n; k++)
+                {
+                    var a = prev.Pl[k]; var b = f.Pl[k];
+                    if (a.S > 1 || b.S > 1) continue;
+                    float r = MathF.Sqrt(b.X * b.X + b.Z * b.Z);
+                    Assert.InRange(r, rMin, rMax);
+                    float dx = b.X - a.X, dz = b.Z - a.Z, sp = MathF.Sqrt(dx * dx + dz * dz) * 60;
+                    speed += sp; samples++;
+                    if (sp < 0.3f) still++;
+                    if (sp > 0.5f && t % 30 == 0) { moving++; if (b.X * dz - b.Z * dx < 0) cw++; }
+                }
+            prev = f;
+        });
+        double mean = speed / samples, stillFrac = still / (double)samples, cwFrac = cw / (double)Math.Max(1, moving);
+        _out.WriteLine($"n={n}: sweep speed {mean:F2} m/s, standing {stillFrac:P0}, clockwise share {cwFrac:P0}");
+        Assert.True(mean > 1.0, $"bots too static: {mean:F2} m/s");
+        Assert.True(stillFrac < 0.3, $"standing still {stillFrac:P0}");
+        Assert.InRange(cwFrac, 0.2, 0.8);   // not everyone jogging the same way
+    }
+
+    [Fact]
+    public void Lively_bots_are_deterministic()
+    {
+        string Run()
+        {
+            var h = new MinigameSimTests.Harness("trapdoor", 12, 9, practice: true);
+            for (int t = 0; t < 40 * 60; t++) h.Step();
+            return System.Text.Json.JsonSerializer.Serialize(h.Game.Snapshot());
+        }
+        Assert.Equal(Run(), Run());
+    }
+
     [Fact]
     public void Brake_never_shorter_than_required_for_any_wave_and_size()
     {

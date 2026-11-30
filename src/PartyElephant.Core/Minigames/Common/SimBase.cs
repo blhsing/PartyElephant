@@ -213,6 +213,14 @@ public abstract class SimBase : IMinigame
         return 0.35f + 0.65f * (h % 10000) / 10000f;
     }
 
+    /// <summary>Deterministic per-player personality value 0..1 (seed + player + salt), independent of skill.</summary>
+    protected float Trait(int i, uint salt)
+    {
+        uint h = (uint)Seed * 0x9E3779B1u ^ (uint)P[i].PlayerId * 0x85EBCA77u ^ salt * 0xC2B2AE3Du;
+        h ^= h >> 16; h *= 0x7FEB352Du; h ^= h >> 15; h *= 0x846CA68Bu; h ^= h >> 16;
+        return (h % 10000) / 10000f;
+    }
+
     /// <summary>
     /// Bot skill 0..1 for a level. Normal keeps the per-bot spread of <see cref="Skill"/> (0.35..1);
     /// Easy 0.05..0.25 (games add comic blunders), Hard 0.78..0.95, Expert 1 (games add extra polish).

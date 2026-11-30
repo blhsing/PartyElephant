@@ -360,6 +360,44 @@ public class MinigameBumperTests
         Assert.True(pops > 0);
     }
 
+    /// <summary>Bots of every skill keep moving and spread out in the first 30 s; no long still clump.</summary>
+    [Theory]
+    [InlineData(BotSkill.Normal)]
+    [InlineData(BotSkill.Hard)]
+    [InlineData(BotSkill.Expert)]
+    public void Bots_stay_lively_and_do_not_park_in_a_clump(BotSkill level)
+    {
+        double speed = 0, pair = 0; long sp = 0, pp = 0; int clumpRun = 0, worstRun = 0;
+        for (int seed = 1; seed <= 6; seed++)
+        {
+            var h = new MinigameSimTests.Harness("bumper", 8, seed, practice: false);
+            foreach (var p in h.Players) h.Levels[p.PlayerId] = level;
+            clumpRun = 0;
+            h.RunToEnd(30 * 60, t =>
+            {
+                if (t % 6 != 0) return;
+                var f = (BumperFrame)h.Game.Snapshot();
+                var act = f.B.Where(b => b.S is 0 or 1 or 4).ToList();
+                foreach (var b in act) { speed += MathF.Sqrt(b.Vx * b.Vx + b.Vz * b.Vz); sp++; }
+                for (int a = 0; a < act.Count; a++)
+                    for (int c = a + 1; c < act.Count; c++)
+                    { pair += MathF.Sqrt(MathF.Pow(act[a].X - act[c].X, 2) + MathF.Pow(act[a].Z - act[c].Z, 2)); pp++; }
+                bool clump = act.Any(b =>
+                {
+                    var grp = act.Where(o => MathF.Sqrt(MathF.Pow(o.X - b.X, 2) + MathF.Pow(o.Z - b.Z, 2)) < 2f).ToList();
+                    return grp.Count >= 4 && grp.Average(o => MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz)) < 1f;
+                });
+                clumpRun = clump ? clumpRun + 1 : 0;
+                worstRun = Math.Max(worstRun, clumpRun);
+            });
+        }
+        double meanSpeed = speed / sp, meanPair = pair / pp, worstClumpS = worstRun * 0.1;
+        _out.WriteLine($"{level}: speed {meanSpeed:F2} m/s, pairwise {meanPair:F2} m, longest still clump {worstClumpS:F1} s");
+        Assert.True(meanSpeed > 1.6, $"mean speed {meanSpeed:F2}");
+        Assert.True(meanPair > 2.8, $"mean spacing {meanPair:F2}");
+        Assert.True(worstClumpS < 6, $"a still clump lasted {worstClumpS:F1} s");
+    }
+
     [Fact]
     public void Expert_bots_land_full_charges_and_easy_bots_tap()
     {

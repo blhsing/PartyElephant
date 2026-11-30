@@ -34,6 +34,7 @@ section "Minigame frames" in `docs/PROTOCOL.md`.
 - **Bumper charge-up dash**: hold A to charge (ease-in, full in 1 s), release to dash 5–13 m/s; heavy window 0.2–0.5 s and cooldown 1.0–2.2 s scale with charge; 40 % acceleration/top speed while charging; held state survives repeated/unknown packets, 0.5 s silence cancels. Frame `c`, phone state `charging` (progress = charge), `tick` haptic at full. Bots charge by skill (Expert full charges on rim rivals, Easy taps).
 - **Bumper spin & pop-ups**: per-ball angular velocity; hollow balls (I = ⅔mr²); ice friction μ 0.05 (dashes skid), ball–ball Coulomb friction μ 0.5 with tangential restitution 0.7; pops above 1.0 m/s upward (physics decides), then an arcade lift curve (bounded, max 7.5 m/s) and airborne g = 9.0: typical hit ≈ 0.56 m / 0.72 s, full charge on a rival rolling in ≈ 2.3 m / 1.45 s; damped landing, landing off the rim = out; frames carry `wx,wy,wz`, `s` 4 airborne, events `pop`/`land` with `v`. Bots: Hard/Expert release charges on rivals rolling at them (pop set-up), skilled bots sidestep charging rivals, tacticians stalk rivals further out. `DebugSetBall`/`DebugBall`/`DebugEnergy` are dev/test hooks.
 - **Sizzle round rule**: the round runs until every player has cooked all six faces (cap 180 s). Places follow the finishing order; at the cap, unfinished players rank by faces, then by the face on the pan. Frame `fp` (finish place) and `ft` (finish time); `win` haptic for the first finisher(s), `go` for later ones. Easy bots wobble and fling less (otherwise they never finished).
+- **Lively bots**: Trapdoor bots jog in loops, hesitate, tag along behind neighbours, trail the zone, shuffle nervously near their spot, sometimes dash late (Easy run the wrong way; Experts calmer), with per-bot personalities from the seed (`SimBase.Trait`). Bumper skilled bots patrol their own orbit (Experts closer in), keep spacing, hunt rivals further out with feints and charged dashes from ~3–5 m, and burst out of clumps.
 - Tests (all in `tests/PartyElephant.Tests/Minigame*.cs`): sims, glide motion/reachability/stages/determinism,
   bot skill ordering, trapdoor roulette (monotonic slow-down, exact stop, fairness, worst-case escape by simulation, six goes and ties). `dotnet test tests/PartyElephant.Tests --filter "FullyQualifiedName~Minigame"` → 80 passed.
 
@@ -49,6 +50,10 @@ section "Minigame frames" in `docs/PROTOCOL.md`.
   2 m; airtime p10/p50/p90 0.28/0.70/1.32 s. About half of all knock-outs (3.3 of ≈ 6.8 per game) happen in the air
   (popped over the rim), many of them balls that were being shoved off anyway. Skill order Easy 6.09 / Normal 4.61 /
   Hard 3.88 / Expert 3.33.
+
+## Liveliness (before → after)
+- Trapdoor (8 mixed bots): sweep-phase speed 0.37 → 1.8 m/s, standing still 46 % → 17 %; places E/N/H/X 6.24/4.33/2.90/1.46 → 6.07/4.23/3.04/1.50; 36 Normal bots survivors mean 10.6 → 9.9 (range 3–19 → 4–18).
+- Bumper (8 bots, first 30 s): Hard speed 1.31 → 2.06 m/s, spacing 2.70 → 3.45 m, still clump 61 % → 11 % of the time; Expert 1.39 → 2.01 m/s, 2.72 → 3.18 m, 58 % → 13 %; Normal 2.66 → 2.82 m/s. Places (150 seeds) 6.41/4.58/3.78/3.13 → 6.42/4.65/3.72/3.21, Expert wins 65 %; games ≈ 58–63 s (were 69–95 s).
 
 ## Not done / open
 - No playtesting with real phones; all tuning constants (public consts at the top of each class) are first guesses.

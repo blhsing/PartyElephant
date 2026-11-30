@@ -101,6 +101,7 @@ public sealed class BumperBash : SimBase
     private int[] _seqSeen = [], _pktTick = [], _charge = [];
     private bool[] _botHold = [];
     private float[] _botTarget = [];
+    private int[] _botFeint = [], _botFeintSide = [];
     private float _r0, _radius;
     private readonly SpatialHash _hash = new(BallRadius * 2.2f);
     private readonly List<(int A, int B)> _pairs = new();
@@ -119,7 +120,7 @@ public sealed class BumperBash : SimBase
         _botWander = new float[N];
         _dashCdLen = Enumerable.Repeat(1, N).ToArray();
         _held = new bool[N]; _seqSeen = Enumerable.Repeat(int.MinValue, N).ToArray(); _pktTick = new int[N]; _charge = new int[N];
-        _botHold = new bool[N]; _botTarget = new float[N];
+        _botHold = new bool[N]; _botTarget = new float[N]; _botFeint = new int[N]; _botFeintSide = new int[N];
         _warnTick = Enumerable.Repeat(-1000, N).ToArray();
         _touching = new bool[N * N];
         _r0 = StartRadius(N);
@@ -675,6 +676,26 @@ public sealed class BumperBash : SimBase
         return Stick(dir);
     }
 
+    /// <summary>
+    /// Each skilled bot's own patrol orbit (personality from the seed): a circle of radius 20–55 % of the platform,
+    /// turning one way or the other at its own pace. Keeps them moving and spread out instead of parked in the middle.
+    /// </summary>
+    private Vector2 PatrolPoint(int i, BotSkill level)
+    {
+        float rho = _radius * (level == BotSkill.Expert ? 0.12f + 0.2f * Trait(i, 24)   // calm Experts circle close in
+                             : level == BotSkill.Hard ? 0.2f + 0.3f * Trait(i, 24) : 0.2f + 0.35f * Trait(i, 24));
+        float th = Trait(i, 21) * MathF.Tau + PatrolOmega(i) * TickNo * Dt;
+        return new Vector2(MathF.Cos(th), MathF.Sin(th)) * rho;
+    }
+
+    private float PatrolOmega(int i) => (0.35f + 0.5f * Trait(i, 22)) * (Trait(i, 23) < 0.5f ? 1 : -1);
+
+    private Vector2 PatrolVelocity(int i, BotSkill level)
+    {
+        Vector2 t = PatrolPoint(i, level);
+        return new Vector2(-t.Y, t.X) * PatrolOmega(i);
+    }
+
     /// <summary>Bots at or above this skill (Hard, Expert, the best Normal bots) play tactically.</summary>
     public const float TacticianSkill = 0.75f;
 
@@ -717,8 +738,27 @@ public sealed class BumperBash : SimBase
             }
         }
 
+        // break up a clump: crowded and slow → burst out with a quick dash (or at least shove off)
+        Vector2 crowd = Vector2.Zero; int crowdN = 0;
+        for (int j = 0; j < N; j++)
+        {
+            if (j == i || !Active(j)) continue;
+            float d = Vector2.Distance(p, _pos[j]);
+            if (d < 1.8f) { crowd += _pos[j]; crowdN++; }
+        }
+        Vector2 patrol = PatrolPoint(i, level);
+        if (crowdN >= 2 && v.Length() < 1.5f && !_botHold[i])
+        {
+            Vector2 outOf = p - crowd / crowdN;
+            Vector2 go = outOf.LengthSquared() > 1e-4f ? Vector2.Normalize(outOf) : Vector2.Normalize(patrol - p + new Vector2(1e-3f, 0));
+            if (dist > _radius * 0.6f) go = Vector2.Normalize(go - outN);   // near the rim: burst back inward
+            if (_dashCd[i] == 0 && rng.NextDouble() < 0.15 + 0.2 * skill) return BotOut(i, go, true, 0.1f, false);
+            return Stick(go);
+        }
+
         Vector2 desV;
         bool attack = victim >= 0;
+        int prey = -1; float pd = 3.5f + 4f * Trait(i, 25);   // aggressive bots hunt from further away
         if (attack)
         {
             Vector2 op = _pos[victim];
@@ -727,21 +767,42 @@ public sealed class BumperBash : SimBase
         }
         else
         {
-            // no one to shove yet: hold the middle, but stalk the nearest rival who is further out (from inside them)
-            desV = ClampLen(-p * 1.5f, 3.5f);
-            int prey = -1; float pd = 7f;
+            // patrol my own orbit (not the exact centre) and hunt rivals who are further out than me
+            desV = ClampLen((patrol - p) * 1.5f, 4f) + PatrolVelocity(i, level);
             for (int j = 0; j < N; j++)
             {
-                if (j == i || !Active(j) || _pos[j].Length() < dist + 0.5f) continue;
+                float lead = level == BotSkill.Expert ? 1.2f : 0.5f;   // Experts only hunt rivals clearly further out
+                if (j == i || !Active(j) || _pos[j].Length() < dist + lead) continue;
+                if (level == BotSkill.Expert && dist > _radius - 2.5f) continue;   // and never from near the rim
                 float d = Vector2.Distance(p, _pos[j]);
                 if (d < pd) { pd = d; prey = j; }
             }
             if (prey >= 0)
             {
                 Vector2 op = _pos[prey];
-                Vector2 inside = op - Vector2.Normalize(op) * 2.5f;
-                desV = ClampLen((inside - p) * 1.5f, 3.5f);
+                Vector2 inside = op - Vector2.Normalize(op) * 2.5f;   // line up a run from the inside
+                desV = ClampLen((inside - p) * 1.8f, 5f);
             }
+        }
+        // feints: a short sidestep while lining up, so the run is harder to read
+        if ((attack || prey >= 0) && _botFeint[i] <= 0 && rng.NextDouble() < 0.006 + 0.01 * skill)
+        {
+            _botFeint[i] = 12 + rng.Next(14);
+            _botFeintSide[i] = rng.Next(2) == 0 ? 1 : -1;
+        }
+        if (_botFeint[i] > 0)
+        {
+            _botFeint[i]--;
+            Vector2 toT = attack ? _pos[victim] - p : prey >= 0 ? _pos[prey] - p : Vector2.UnitX;
+            if (toT.LengthSquared() > 1e-4f) { toT = Vector2.Normalize(toT); desV += new Vector2(-toT.Y, toT.X) * _botFeintSide[i] * 3f; }
+        }
+        // keep some spacing from everyone I'm not going after
+        for (int j = 0; j < N; j++)
+        {
+            if (j == i || j == victim || j == prey || !Active(j)) continue;
+            Vector2 away = p - _pos[j];
+            float d = away.Length();
+            if (d < 2.4f && d > 1e-3f) desV += away / d * (2.4f - d) * 1.6f;
         }
         desV += threat * 2.5f * skill;
         desV += AvoidChargers(i, v) * 4f * skill;
@@ -757,7 +818,7 @@ public sealed class BumperBash : SimBase
 
         // charge on a rival near the rim while closing in; release when lined up and close (full charge for Expert)
         bool start = false, releaseNow = margin < safe;
-        float target = level == BotSkill.Expert ? 1f : 0.45f + 0.5f * skill * (float)rng.NextDouble();
+        float target = level == BotSkill.Expert ? 0.7f : 0.45f + 0.5f * skill * (float)rng.NextDouble();   // Expert: strong but quick
         if (attack)
         {
             Vector2 toV = Vector2.Normalize(_pos[victim] - p);
@@ -768,6 +829,17 @@ public sealed class BumperBash : SimBase
             // pop set-up: a rival rolling toward me gets lifted by a charged hit (best near the rim)
             float comingAt = Vector2.Dot(_vel[victim], Vector2.Normalize(p - _pos[victim]));
             if (_botHold[i] && level >= BotSkill.Hard && comingAt > 1.5f && bestD < 2.4f && ChargeLevel(i) > 0.3f) releaseNow = true;
+        }
+        else if (prey >= 0)
+        {
+            // charged dash from a distance at a rival further out: wind up while closing, let fly at ~3 m
+            Vector2 toP = _pos[prey] - p;
+            float d = toP.Length();
+            bool lined = d > 1e-3f && v.LengthSquared() > 0.25f && Vector2.Dot(toP / d, Vector2.Normalize(v)) > 0.8f;
+            if (_dashCd[i] == 0 && !_botHold[i] && d < 5.5f && dist < _radius - 1.5f && rng.NextDouble() < 0.05 + 0.08 * skill)
+                start = true;
+            if (_botHold[i] && d < 3.2f && lined) releaseNow = true;
+            if (_botHold[i] && d > 6f) releaseNow = true;
         }
         else if (_botHold[i]) releaseNow = true;   // the chance went away
         // let go only when the target charge is reached *and* we are close, unless told to release now
