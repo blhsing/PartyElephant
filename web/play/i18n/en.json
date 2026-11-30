@@ -230,7 +230,7 @@
 
   "mg.common.watch": "You're out. Watch the TV and cheer!",
   "mg.common.respawning": "Back in a moment…",
-  "mg.sizzle.rules": "Sear all six faces of your steak cube! The first to cook all six wins; everyone else ranks by faces cooked.",
+  "mg.sizzle.rules": "Sear all six faces of your steak cube! You place in the order you finish; after 3 minutes, anyone still cooking ranks by faces cooked.",
   "mg.sizzle.controls": "Hold your phone flat like a frying pan. When a face is done the phone tells you: flick up to flip the cube. Too soft and it will not turn; too hard and it flies off the pan and you start over!",
   "mg.sizzle.hintWait": "Sizzle… wait for this face to cook",
   "mg.sizzle.hintFlip": "Done! Flick up to flip!",

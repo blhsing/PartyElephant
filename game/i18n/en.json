@@ -51,7 +51,7 @@
   },
   "mg": {
     "sizzle": {
-      "name": "Sizzle Cube", "goal": "Be the first to cook all six faces of your steak cube!",
+      "name": "Sizzle Cube", "goal": "Cook all six faces of your steak cube — the sooner you finish, the higher you place!",
       "rules": "Hold your phone like a frying pan. The face resting on the pan cooks; when the sizzling stops and your phone gives the signal, flick up to flip the cube. Flick too hard and it flies out of the pan — then you start over!",
       "controls": "Hold the phone flat → flick up to flip"
     },

@@ -72,7 +72,7 @@ flowchart LR
 
 | Process | Code | Role |
 |---|---|---|
-| Godot game | `game/` (C#, `PartyElephant.Game`) | TV rendering, host menu (mouse/keyboard), audio, PrtSc capture, focus pause, exact-size window icons; starts and stops the server |
+| Godot game | `game/` (C#, `PartyElephant.Game`) | TV rendering, host menu (mouse/keyboard), audio (music paused while unfocused), PrtSc / Copy screen capturing the game without menus or toasts, focus pause, exact-size window icons; starts and stops the server |
 | Server | `src/PartyElephant.Server` (+ `Core`, `Net`) | the game itself; display socket on `127.0.0.1:47800`; captive portal on `:80` (hotspot subnet only); WebRTC on UDP 47810–47909 (local subnets) |
 | Azure app | `src/PartyElephant.Cloud` | serves `web/play` at `https://test-officialwebsite.azurewebsites.net/PartyElephant/`, WebRTC signaling, relay; stores nothing |
 | Phone page | `web/play` | join, avatar picker, the four controllers, white elephant, camera upload; `js/net/connection.js` hides the transport |
@@ -200,14 +200,17 @@ stateDiagram-v2
 pause, the game window losing focus (`hostUnfocused`, Alt-Tab), and, for players who are actually in the current
 minigame (or in podium / white elephant), a dropped socket (`phoneDisconnected`) or a hidden page
 (`phoneHidden`, from the phone's `vis` message). While any reason holds, the session is frozen; when the last one
-clears, a **3-second resume countdown** runs before ticks continue. The host's Resume waives phones that are still
-away until their next drop. Players can be kicked only while paused. Quitting never pauses.
+clears, a **3-second resume countdown** runs before ticks continue during a minigame (practice, countdown,
+playing); round results, podium and white elephant resume at once. The host's Resume waives phones that are still
+away until their next drop. Players can be kicked only while paused. Quitting never pauses. While the game window is
+unfocused, the TV also pauses its music and silences effects (`AudioService`), resuming on focus.
 
 ```mermaid
 stateDiagram-v2
     direction LR
     Running --> Paused: manual pause / window unfocused /<br/>active phone dropped or hidden
-    Paused --> Resuming: no reason left<br/>(or host Resume)
+    Paused --> Resuming: no reason left, in a minigame<br/>(or host Resume)
+    Paused --> Running: other phases: at once
     Resuming --> Running: 3 s countdown
     Resuming --> Paused: a new reason appears
 ```
@@ -238,7 +241,7 @@ flowchart LR
         Bots["BotInput(id, rng, skill)"]
         Sim["IMinigame.Tick(inputs)<br/>deterministic, seeded"]
         Snap["Snapshot() → frame<br/>compact per-player arrays + events"]
-        PF["PhoneFeedback(id)<br/>state, progress, lives, hint, haptic"]
+        PF["PhoneFeedback(id)<br/>state, progress, lives, hint, haptic,<br/>level + detail (Sizzle: cook per face)"]
     end
     subgraph TV["Godot game"]
         GC["GameClient<br/>FrameReceived (latest per frame)"]
@@ -273,10 +276,10 @@ flowchart LR
 
 | id | Name | Screen | Control scheme | Placing |
 |---|---|---|---|---|
-| `sizzle` | Sizzle Cube 滋滋骰子牛 | split, one first-person cell per player | `PanFlick` (motion; swipe fallback) | first to cook all six faces; then faces cooked |
+| `sizzle` | Sizzle Cube 滋滋骰子牛 | split, one first-person cell per player | `PanFlick` (motion; swipe fallback) | finishing order (the round runs until everyone has cooked all six faces, cap 180 s); unfinished at the cap: faces cooked, then the face on the pan |
 | `glide` | Glide Academy 滑翔學園 | shared tunnel | `Tilt`: each phone picks Tilt, Move or Stick (below) | survival time; same-instant knockouts tie |
-| `trapdoor` | Trapdoor Twirl 陷阱轉轉樂 | shared arena | `Stick` | the go you fell in; survivors of go 6 tie for first |
-| `bumper` | Bumper Bash 碰碰大亂鬥 | shared shrinking rink | `StickDash` | reverse elimination order |
+| `trapdoor` | Trapdoor Twirl 陷阱轉轉樂 | shared arena, hinged double-door traps | `StickDash` (stick + a plain **shove**, 2 s cooldown) | the go you fell in (same go = tie); survivors of go 6 tie for first |
+| `bumper` | Bumper Bash 碰碰大亂鬥 | shared shrinking rink (gone at 110 s) | `StickDash` (stick + **charge-up dash**: hold A, release) | reverse elimination order |
 
 Glide Academy's controls are chosen on each phone (`prefs.glideCtl`, in the rules sheet or by a toggle during
 practice):
@@ -289,7 +292,23 @@ All three are converted on the phone into the same `tx`/`ty` input, so the serve
 care which one a player uses.
 
 Measured on the development laptop (Radeon 8060S, bots): 60 fps with vsync in all four games at 4, 12 and 36
-players; the largest frames at 36 players are 2.4–5.7 KB.
+players; the largest frames at 36 players are 2.4–6.0 KB.
+
+Recent simulation features that the frames carry (details in [PROTOCOL](docs/PROTOCOL.md) "Minigame frames"):
+- **Sizzle:** `fp` / `ft` (finishing place and time; each TV cell shows DONE + place). The phone gets `fb.level` (cook
+  of the face on the pan, which drives the phone's sizzle and crackle sound; the TV plays no sizzle) and `fb.detail`
+  (cook of all six faces, for the phone's CSS 3D cube).
+- **Bumper:** per-ball angular velocity `wx wy wz` and state 4 = airborne. Hollow-ball physics with contact friction
+  decides whether a hit pops a ball up, and a bounded arcade lift curve decides how high (typical ≈ 0.5 m, full charge
+  on a rival rolling in ≈ 2–3 m). Charge `c` while A is held, `pop`/`land` events, phone state `airborne`. The TV
+  adds rim posts that topple one by one, splashes and ripples, floating knocked-out balls and snow landings, all
+  view-side.
+- **Trapdoor:** flap angle `fa` of the double doors (open in 0.25 s at the freeze, close over 0.7 s). A player on a
+  tilted flap slides toward the seam (state 4), and a fast-closing flap flings them (state 5). Shove events
+  `shove`/`shoved`.
+- **Glide:** the pattern banners queue and obstacles fade after passing (TV only). Knock-outs are a view-side
+  rigid-body flutter that turns see-through near the camera.
+- **Reconnects:** a phone that (re)connects mid-round gets its current `fb` at once, not only on the next change.
 
 ## 6. White elephant turn flow
 

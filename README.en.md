@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/logo.png" width="820" alt="Party Elephant 派對大象 logo: the elephant mascot in a Santa hat">
+  <img src="docs/media/logo.png" width="820" alt="Party Elephant 派對大象 logo: the winking elephant mascot in a Santa hat">
 </p>
 
 <p align="center"><a href="README.md">繁體中文</a> · <b>English</b></p>
@@ -41,7 +41,8 @@ and in the installer.
 - **Up to 36 players** on one TV, each on their own phone. Players who arrive late join at the next minigame.
 - **Phones as controllers**, with no app: motion controls (tilt, flick) where a game needs them, an on-screen stick
   and buttons elsewhere, and vibration on Android.
-- **Four original minigames**: Sizzle Cube (36-way split screen), Glide Academy, Trapdoor Twirl and Bumper Bash.
+- **Four original minigames**: Sizzle Cube (36-way split screen), Glide Academy, Trapdoor Twirl and Bumper Bash,
+  with lively bots, physics pop-ups, trapdoors that really open, and splashes.
 - **Practice before every round.** Each game first runs as a no-score sandbox while the rules are shown on the TV
   and the phones. The round starts when everyone taps Ready.
 - **Points and ranking** after every round, with an animated 3D podium at the end.
@@ -95,8 +96,9 @@ only introduces the two, and relays traffic for a phone that cannot connect dire
 trying the direct path.
 
 **TV tips:** `Esc` opens the host menu (it also pauses a game in progress), `F11` toggles fullscreen, and `PrtSc`
-copies the screen to the clipboard. Switching away from the game window (Alt-Tab) pauses the game. Only one copy of
-the game runs per computer: starting it again brings the running game to the front.
+copies the game screen to the clipboard (without the host menu or messages on top). Switching away from the game
+window (Alt-Tab) pauses the game and its music. Only one copy of the game runs per computer: starting it again
+brings the running game to the front.
 
 ## The host screen (TV)
 
@@ -116,7 +118,8 @@ right. Every player is a bot, so the button reads "Start demo".*
 ![Practice screen](docs/media/en/tv-practice.jpg)
 
 **Host menu** (`Esc`): pause, new game, players (kick while paused, bot skill), settings, save and load, history,
-network, copy the screen, and quit. Opening it during a game pauses the game.
+network, copy the screen, and quit. Opening it during a game pauses the game. The menu fits any window size, and
+"Copy screen" captures the game itself without the menu.
 
 | Settings | Network |
 |---|---|
@@ -130,12 +133,14 @@ network, copy the screen, and quit. Opening it during a game pauses the game.
   which player's phone provides internet. *The screenshot shows made-up scan data from a test switch (`--net-wifi-demo`).*
 
 **Pause**: shown when the host pauses, when the game window loses focus, or when a playing phone disconnects or
-leaves the page. It lists who the game is waiting for, with Kick buttons. Resuming runs a 3-2-1 countdown.
+leaves the page. It lists who the game is waiting for, with Kick buttons. During a minigame, resuming runs a 3-2-1 countdown;
+other screens carry on at once.
 
 ![Pause screen](docs/media/en/tv-pause.jpg)
 
 **Round results and ranking**: placements, points earned, then the running total re-sorts with arrows for who
-moved up or down. Characters cheer, clap or slump.
+moved up or down. Characters cheer, clap or slump. After the last round the screen is titled "Final ranking" and
+its button reads "To the podium".
 
 ![Round results](docs/media/en/tv-results.jpg)
 
@@ -170,26 +175,28 @@ practice. When a game needs motion, the phone asks for motion permission and cal
 comfortably.
 
 <p align="center">
-  <img src="docs/media/en/phone-pan.jpg" width="200" alt="Sizzle Cube: pan and flip cue">
+  <img src="docs/media/en/phone-pan.jpg" width="200" alt="Sizzle Cube: the 3D steak cube on the pan with the FLIP cue">
   <img src="docs/media/en/phone-tilt.jpg" width="200" alt="Glide Academy: the Tilt | Move | Stick toggle">
-  <img src="docs/media/en/phone-stick.jpg" width="200" alt="Trapdoor Twirl: stick">
-  <img src="docs/media/en/phone-dash.jpg" width="200" alt="Bumper Bash: stick and dash">
+  <img src="docs/media/en/phone-stick.jpg" width="200" alt="Trapdoor Twirl: stick and the Shove button cooling down">
+  <img src="docs/media/en/phone-dash.jpg" width="200" alt="Bumper Bash: stick and a half-charged dash">
 </p>
 
 | Scheme | Used by | How |
 |---|---|---|
-| Pan + flick | Sizzle Cube | Hold the phone flat like a frying pan. When the face is cooked, the phone shows FLIP (and buzzes on Android); flick up to flip the cube. Without motion sensors: swipe up. |
+| Pan + flick | Sizzle Cube | Hold the phone flat like a frying pan. The phone shows your steak cube in 3D, with each face going from raw to seared to charred, and **plays the sizzle itself**: a sizzle while a face cooks and a crackle when it burns. When the face is done the phone shows FLIP (and buzzes on Android); flick up to flip the cube. Without motion sensors: swipe up. |
 | Tilt / Move / Stick | Glide Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, **Move** the phone up/down/left/right and the glider follows, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. All three steer the same way in the game. |
-| Stick | Trapdoor Twirl | A floating on-screen stick: touch anywhere and drag. |
-| Stick + dash | Bumper Bash | Stick to roll, a big Dash button with a cooldown ring. |
+| Stick + shove | Trapdoor Twirl | A floating on-screen stick (touch anywhere and drag) and a **Shove** button: a quick push on the nearest player, with a 2 s cooldown ring. |
+| Stick + charge dash | Bumper Bash | Stick to roll. **Hold** Dash to charge (the ring fills, FULL after 1 s; you roll slower meanwhile) and **release** to launch; a bigger charge hits harder and cools down longer. When a hit pops your ball into the air, the phone shows **Airborne!** and the controls rest until you land. |
 
 <p align="center">
-  <img src="docs/media/en/phone-glide-pick.jpg" width="260" alt="Glide Academy rules: choose Tilt, Move or Stick">
+  <img src="docs/media/en/phone-glide-pick.jpg" width="240" alt="Glide Academy rules: choose Tilt, Move or Stick">
+  <img src="docs/media/en/phone-airborne.jpg" width="240" alt="Bumper Bash: Airborne! after a pop-up">
 </p>
 
 **Vibration** adds feel on Android (Chrome, Edge, Samsung Internet, Firefox): a soft rumble while a face cooks, a
-strong buzz to flip, bumps scaled by collision force, a tick for each of the last seconds while you stand on a
-trapdoor, "your turn" and "your gift was stolen" in the white elephant. **iPhone browsers have no vibration API**:
+strong buzz to flip, a tick when a dash is fully charged and a kick scaled by its power, bumps scaled by collision
+force, a jolt when you get shoved, a tick for each of the last seconds while you stand on a trapdoor, and "your turn"
+and "your gift was stolen" in the white elephant. **iPhone browsers have no vibration API**:
 there, game events use a screen flash and sound instead, and on iOS 18+ on-screen buttons give a light system tick
 when pressed. Vibration can be turned off per phone.
 
@@ -223,10 +230,12 @@ practised before it counts.
 ![Sizzle Cube with 36 players](docs/media/en/mg-sizzle.jpg)
 
 Hold your phone like a frying pan with a steak cube in it. The face resting on the pan cooks; when it is done (the
-sizzle stops and the phone buzzes), **flick up to flip** the cube onto a new face. Flick too hard and the cube flies
-out of the pan, and you start over with a new one. **The first to cook all six faces wins**; everyone else ranks by
-the number of faces cooked. The TV splits into one first-person cell per player, from 1×1 up to 6×6, each with
-your character standing beside the stove and reacting.
+sizzle from your phone dies down and it buzzes), **flick up to flip** the cube onto a new face. Flick too hard and
+the cube flies out of the pan, and you start over with a new one. The round runs **until everyone has cooked all six
+faces** (or 3 minutes pass), and players **rank in the order they finish**. Anyone unfinished at the 3-minute mark
+ranks below every finisher, by faces cooked. The TV splits into one first-person cell per player, from 1×1 up to
+6×6, each with your character standing beside the stove and reacting. A finished cell shows **DONE** and your
+finishing place. The sizzle sound comes from the phones, not the TV.
 
 ### Glide Academy 滑翔學園
 
@@ -237,26 +246,40 @@ using Tilt, Move or Stick, whichever each player picked on their phone. Later in
 pendulums, pincers and giant ornaments that chase the flock. Every pattern is telegraphed with paths and glowing
 targets, and a reachable gap always exists. **Three hits and you are out.** There is no time limit: speed, density
 and the narrowing tunnel keep rising until one glider is left. Gliders knocked out by the same obstacle at the same
-instant tie.
+instant tie. Each new obstacle pattern is announced with a banner (they queue up, so none is missed), and
+obstacles fade away once they have passed the flock. A glider that is knocked out tumbles away like a crumpled
+paper plane, sometimes flinging its pilot off, and turns see-through as it falls toward the camera.
 
 ### Trapdoor Twirl 陷阱轉轉樂
 
 ![Trapdoor Twirl at a drop](docs/media/en/mg-trapdoor.jpg)
 
 A ring-shaped floor around a Christmas tree, with a danger zone sweeping round it like a roulette wheel. It starts
-each go spinning fast, slows down and **stops exactly when the countdown reaches zero**. Read where it will stop,
-run there in time, and whoever stands on it then **drops through**. There are six goes, each spinning faster: goes
-1–2 open one quarter, goes 3–4 two opposite quarters, and goes 5–6 three quarters, leaving a single safe quarter.
-Everyone still standing after go 6 ties for first; the rest rank by the go they fell in. Control: the on-screen
-stick.
+each go spinning fast, slows down and **stops exactly when the countdown reaches zero**. Read where it will stop
+and get clear in time: whoever stands on it then **drops through**. Each trapped quarter opens as a pair of
+**hinged double doors** that swing down to meet at the centre seam. Open doors are real holes. Anyone caught on a
+tilting door slides toward the seam and falls, and doors closing again can fling a player into the air. There are
+six goes, each spinning faster: goes 1–2 open one quarter, goes 3–4 two opposite quarters, and goes 5–6 three
+quarters, leaving a single safe quarter. Everyone still standing after go 6 ties for first; the rest rank by the go
+they fell in (everyone who drops in the same go ties). Controls: the on-screen stick, plus a **Shove** button that
+pushes a neighbour about a metre, enough to bump them onto the stopping zone or an open door. It has a 2 s
+cooldown, and the bots use it too.
 
 ### Bumper Bash 碰碰大亂鬥
 
-![Bumper Bash near the crumbling rim](docs/media/en/mg-bumper.jpg)
+![Bumper Bash: a ball popped into the air while another splashes into the water](docs/media/en/mg-bumper.jpg)
 
-Everyone rolls around a frozen pond inside a bumper ball. **Bump the others off and stay on yourself.** The ice
-keeps shrinking: the outer band cracks, glows and breaks off into the water. Use the stick to roll and **Dash** for
-a mighty shove, which has a cooldown. Players rank in reverse order of falling off.
+Everyone rolls around a frozen pond inside a bumper ball. **Bump the others off and stay on yourself.**
+- **Charge-up dash:** hold Dash to build power (a growing glow on the TV, a ring on the phone) and release to
+  launch. A quick tap is a small nudge; a full one-second charge is a big hit, but you roll slower while charging.
+- **Pop-ups:** the balls really spin, and contact friction can **pop a ball into the air** on a hard hit, especially
+  one rolling into a charged striker. An airborne ball flies in an arc it can't steer, often over the rim with a
+  "WHEE!", and lands with a bounce.
+- **Shrinking ice:** the outer band cracks, glows and breaks off, and the candy rim posts topple into the lake one by
+  one. Knocked-out balls splash into the water and float away, or land in the snow on the shore. By 110 s the ice
+  has run out completely, so the endgame duels always produce a winner.
+
+Players rank in reverse order of falling off.
 
 ## White elephant gift exchange
 
@@ -323,8 +346,8 @@ its photo already cropped to the plant.
 - **Skill**: Easy, Normal, Hard or Expert, for all bots or per bot (click a bot card in the lobby). Bots have
   original names and a robot badge. A human can take a bot's character or name, and the bot picks another.
 - **Demo mode**: with no phones joined, Start becomes **Start demo**. The game then plays itself: practice is
-  skipped, every screen advances on its own, and it loops into a new game. A "Join now!" card shows the Wi-Fi
-  details. When a phone joins, the game returns to the lobby at the next round break. Demo games are not saved to
+  skipped, every screen advances on its own, and it loops into a new game. Between minigames a DEMO ribbon and a
+  "Join now!" card with the Wi-Fi details show; both hide while a minigame is on screen. When a phone joins, the game returns to the lobby at the next round break. Demo games are not saved to
   history.
 
 ![Demo mode](docs/media/en/tv-demo.jpg)
@@ -427,7 +450,8 @@ Windows 11 Pro):
   question is whether phone browsers offer a connection on their hotspot interface while on mobile data; if not,
   that phone plays over the relay. (The candidate policy and simulated provider-phone setups were tested on the
   development laptop.)
-- Glide Academy's Move control on real sensors (tested with synthetic motion events only).
+- Glide Academy's Move control on real sensors (tested with synthetic motion events only), the phone's sizzle sound
+  on iPhone, and how the new Bumper pop-ups, charge-up dash and Trapdoor shove feel with real players (tuned with bots).
 - Running the installer: UAC, the network setup, repair, uninstall and Modify.
 - Fullscreen on a 4K TV, and the game's sound and music, which no one has listened to yet.
 
