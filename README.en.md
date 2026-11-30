@@ -138,8 +138,12 @@ other screens carry on at once.
 
 ![Pause screen](docs/media/en/tv-pause.jpg)
 
-**Round results and ranking**: when a minigame ends, the TV stays on it for about 4 s while the winners cheer (or
-taunt) to the camera and the losers nearby grieve. Then the board shows placements, points earned, then the running total re-sorts with arrows for who
+**Victory moment**: when a minigame ends, the TV stays on it for about 4 s while the winners cheer (or taunt) to
+the camera and the losers nearby grieve. In Glide Academy the camera swings round to the front of the winners.
+
+![Victory moment: Rivet wins Glide Academy and cheers to the camera from her paper plane](docs/media/tv-finale.jpg)
+
+**Round results and ranking**: placements and points earned, then the running total re-sorts with arrows for who
 moved up or down. Characters cheer, clap or slump. After the last round the screen is titled "Final ranking" and
 its button reads "To the podium".
 
