@@ -113,7 +113,7 @@ A chip warns when the laptop is offline.
 *Captured in a test run with hotspot control switched off, which is why the "no internet" warning shows at the top
 right. Every player is a bot, so the button reads "Start demo".*
 
-**Practice**: the rules and controls of the next minigame over the live game, with a list of who is ready.
+**Practice**: one column on the left shows the rules and controls of the next minigame (the rules fold away after 8 s), who is not ready yet and the Start now button; the live minigame fills the rest.
 
 ![Practice screen](docs/media/en/tv-practice.jpg)
 
@@ -141,7 +141,7 @@ other screens carry on at once.
 **Victory moment**: when a minigame ends, the TV stays on it for about 4 s while the winners cheer (or taunt) to
 the camera and the losers nearby grieve. In Glide Academy the camera swings round to the front of the winners.
 
-![Victory moment: Rivet wins Glide Academy and cheers to the camera from her paper plane](docs/media/tv-finale.jpg)
+![Victory moment: Rivet wins Glide Academy and cheers to the camera from the paper plane](docs/media/tv-finale.jpg)
 
 **Round results and ranking**: placements and points earned, then the running total re-sorts with arrows for who
 moved up or down. Characters cheer, clap or slump. After the last round the screen is titled "Final ranking" and
