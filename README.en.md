@@ -186,12 +186,12 @@ comfortably.
   <img src="docs/media/en/phone-dash.jpg" width="200" alt="Bumper Bash: stick and a half-charged dash">
 </p>
 
-| Scheme | Used by | How |
+| Scheme | Used&nbsp;by | How |
 |---|---|---|
-| Pan + flick | Sizzle Cube | Hold the phone flat like a frying pan. The phone shows **your own TV cell live in 3D**: the same steel pan, hot oil, steak cube and your character, the pan tilting and the cube tumbling in step with the TV, each face going from raw to a golden crust to charred, and your character cheering, fretting or sulking. It also **plays the sizzle itself**: a sizzle while a face cooks and a crackle when it burns. When the face is done the phone shows FLIP (and buzzes on Android); flick up to flip the cube. Without motion sensors: swipe up. Phones without 3D (WebGL) show a simple cube instead. |
-| Tilt / Stick | Glide Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. Both steer the same way in the game. |
-| Stick + shove | Trapdoor Twirl | A floating on-screen stick (touch anywhere and drag) and a **Shove** button: a quick push on the nearest player, with a 2 s cooldown ring. |
-| Stick + charge dash | Bumper Bash | Stick to roll. **Hold** Dash to charge (the ring fills, FULL after 1 s; you roll slower meanwhile) and **release** to launch; a bigger charge hits harder and cools down longer. When a hit pops your ball into the air, the phone shows **Airborne!** and the controls rest until you land. |
+| Pan&nbsp;+&nbsp;flick | Sizzle&nbsp;Cube | Hold the phone flat like a frying pan. The phone shows **your own TV cell live in 3D**: the same steel pan, hot oil, steak cube and your character, the pan tilting and the cube tumbling in step with the TV, each face going from raw to a golden crust to charred, and your character cheering, fretting or sulking. It also **plays the sizzle itself**: a sizzle while a face cooks and a crackle when it burns. When the face is done the phone shows FLIP (and buzzes on Android); flick up to flip the cube. Without motion sensors: swipe up. Phones without 3D (WebGL) show a simple cube instead. |
+| Tilt&nbsp;/&nbsp;Stick | Glide&nbsp;Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. Both steer the same way in the game. |
+| Stick&nbsp;+&nbsp;shove | Trapdoor&nbsp;Twirl | A floating on-screen stick (touch anywhere and drag) and a **Shove** button: a quick push on the nearest player, with a 2 s cooldown ring. |
+| Stick&nbsp;+&nbsp;charge&nbsp;dash | Bumper&nbsp;Bash | Stick to roll. **Hold** Dash to charge (the ring fills, FULL after 1 s; you roll slower meanwhile) and **release** to launch; a bigger charge hits harder and cools down longer. When a hit pops your ball into the air, the phone shows **Airborne!** and the controls rest until you land. |
 
 <p align="center">
   <img src="docs/media/en/phone-glide-pick.jpg" width="240" alt="Glide Academy rules: choose Tilt or Stick">
