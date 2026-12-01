@@ -328,7 +328,7 @@ public partial class BumperView : MgView
     {
         Mg.Sfx("crowd_ooh", N > 16 ? -10 : -6, 1.1f, 0.4);
         Log.Info("mg", $"bumper: whee player {b.Id}");
-        var at3 = pos + new Vector3(0, BallR * 2.2f, 0);
+        var at3 = pos + new Vector3(0, BallR * 3.8f, 0);   // above the name tag (BallR + 0.45), not on it
         if (_cam.IsPositionBehind(at3)) return;
         var sc = ScreenCam;
         Vector2 k2 = Hud2D.Size / sc.GetViewport().GetVisibleRect().Size;

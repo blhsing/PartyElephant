@@ -49,15 +49,28 @@ public partial class PracticeScreen : PeScreen
     /// <summary>The column: rules on top, the ready list right under them, the hint and start button at the bottom.</summary>
     private void LayoutColumn()
     {
+        float barTop = _bar.GetGlobalRect().Position.Y;
+        // long rules on a short screen (before they fold): drop the pictogram, then the long text, rather than run under
+        // the hint box; the ready panel needs ~90 px for its title
+        if (!_folded && _rules.GetGlobalRect().End.Y + 22 + 90 > barTop - 12)
+        {
+            if (_art.Visible) _art.Visible = false;
+            else if (_text.Visible) _text.Visible = false;
+            _rules.ResetSize();
+        }
         float y = _rules.GetGlobalRect().End.Y + 22;
         if (!Mathf.IsEqualApprox(_readyPanel.Position.Y, y)) _readyPanel.Position = new Vector2(_readyPanel.Position.X, y);
+        _readyPanel.Visible = y + 90 <= barTop - 12;   // never under the hint box
     }
 
     /// <summary>Rows of the ready list that fit between the rules and the hint bar.</summary>
-    private int RowsFit()
+    private int RowsFit(int wanted)
     {
-        float room = _bar.GetGlobalRect().Position.Y - 22 - (_rules.GetGlobalRect().End.Y + 22) - 110;
-        return Math.Clamp((int)(room / 46), 0, MaxRows);   // 0: no room yet (long rules): just the count and "+N more"
+        // room inside the ready panel: from under its title (top padding 44) to above the hint box, less its bottom padding
+        float room = _bar.GetGlobalRect().Position.Y - 22 - (_rules.GetGlobalRect().End.Y + 22) - 44 - 16;
+        int rows = (int)(room / 46);
+        if (rows < wanted) rows = (int)((room - 40) / 46);   // keep a line for "+N more"
+        return Math.Clamp(rows, 0, MaxRows);                 // 0: no room yet (long rules): just the count
     }
 
     private double _relistIn;
@@ -168,7 +181,7 @@ public partial class PracticeScreen : PeScreen
         int ready = players.Count(p => p.Ready);
         // a small party sees everyone with their ticks; a big one only those still to get ready (8 rows at most)
         var shown = players.Count <= 6 ? players : players.Where(p => !p.Ready).ToList();
-        int rows = Math.Min(shown.Count, RowsFit());
+        int rows = Math.Min(shown.Count, RowsFit(shown.Count));
         _list.Sync(s, shown.Take(rows));
         _list.CustomMinimumSize = new Vector2(0, rows * 46);
         _list.Visible = rows > 0;
