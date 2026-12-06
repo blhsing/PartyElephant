@@ -267,3 +267,9 @@ Subtitles on the TV. No speech model runs during play (the GPU belongs to render
   joiners are queued the same way; a late joiner or rename after racing started just uses generic lines until
   their lines are ready. Rendering during play should be on the CPU (limited threads, low priority) unless the GPU
   proves safe next to the game; every clip is checked by an ASR round-trip, a bad one falls back to a generic line.
+
+## 16. Companion mode
+
+A balloon-battle minigame with the same karts, cars, talents, controls and phone view is planned in
+[BATTLE_PLAN.md](BATTLE_PLAN.md) (Pop Derby 氣球爭霸戰): three balloons per kart in a closed arena, last kart standing,
+knocked-out players return as wind-up gremlins.
