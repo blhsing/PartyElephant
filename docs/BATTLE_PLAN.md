@@ -1,10 +1,10 @@
-# Pop Derby 氣球爭霸戰 — plan for a balloon-battle minigame
+# Jingle Pop 叮噹爆爆樂 — plan for a balloon-battle minigame
 
-Status: **proposal, not built**. It builds on the racing minigame ([RACING_PLAN.md](RACING_PLAN.md)): same karts,
+Status: **plan approved (all recommendations), not built**. It builds on the racing minigame ([RACING_PLAN.md](RACING_PLAN.md)): same karts,
 cars, driver talents, tilt controls, phone chase camera and physics. It is a separate minigame in the list, playable
 once the racing core exists.
 
-Working name **Pop Derby 氣球爭霸戰** (alternatives: Balloon Brawl 氣球亂鬥, Jingle Pop 叮噹爆爆樂). Mechanics only:
+Name: **Jingle Pop 叮噹爆爆樂** (decided; pairs with Jingle Rally 叮噹飆車). Mechanics only:
 our own name, arena, items and art.
 
 ## 1. What the original mode does (study notes)
@@ -160,13 +160,14 @@ middle ring, 21–36 the full globe; during the match the rings close from the o
 
 Like the race track, the arena is one data file from which the server's collision and both renderers are built.
 
-## 9. Open decisions
+## 9. Decisions (all taken)
 
-1. **Rules**: last kart standing with gremlins (recommended), or timed points with respawns (lose all balloons →
-   back with 3 and half your points, as in the newer originals)?
-2. **Steals**: on (recommended: makes ramming and hopping matter), or pops only?
-3. **Teams**: free-for-all only for the first version (recommended), with the team setting later?
-4. **Name**: Pop Derby 氣球爭霸戰, or one of the alternatives?
+1. **Rules**: last kart standing with gremlins.
+2. **Steals**: on (boosted rams and hops steal a balloon).
+3. **Teams**: free-for-all only in the first version; the team setting comes later.
+4. **Name**: Jingle Pop 叮噹爆爆樂.
+5. **Theme**: Christmas throughout, like the rest of Party Elephant: a snow globe on a mantelpiece, gingerbread fort,
+   gift-box maze, toy train, toy factory, drum trampolines, a Christmas-tree carousel, hot-cocoa floods, baubles.
 
 ## 10. Build order (after the racing core: plan steps 1–4)
 

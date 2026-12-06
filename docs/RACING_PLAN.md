@@ -1,10 +1,10 @@
 # Jingle Rally 叮噹飆車 — plan for a fifth minigame
 
-Status: **proposal, not built**. Nothing here is implemented until the plan is approved.
+Status: **plan approved (all recommendations), not built**.
 
 A kart-racing minigame for 1–36 players in the style of arcade beach-buggy racers: mechanics only, with our own
 name, track, cars, talents, items and art (Christmas toy-world theme, same look as the rest of Party Elephant).
-Working name **Jingle Rally 叮噹飆車** (alternatives: Tinsel Turbo 金蔥狂飆, Present Prix 禮物大獎賽).
+Name: **Jingle Rally 叮噹飆車** (decided).
 
 ## 1. The idea in one paragraph
 
@@ -235,13 +235,14 @@ feel right, we adjust the control model before building the rest.
   tap") in the garage.
 - **Scale of the work**: this is much larger than any existing minigame (comparable to all four together).
 
-Decisions wanted before building:
+Decisions (all taken, recommendations accepted):
 
-1. **TV view**: broadcast director (recommended) or split screen only?
-2. **Talents**: free choice in the garage with a default from the avatar's style (recommended), or fixed by style?
-3. **One track with mirrored/night variants** for the first release (recommended), or two different tracks?
-4. **Name**: Jingle Rally 叮噹飆車, or one of the alternatives?
-
+1. **TV view**: broadcast director (split screen automatically for 1-4 players, setting available).
+2. **Talents**: free choice in the garage, default from the avatar's style.
+3. **Track**: one track with mirrored and night variants for the first release.
+4. **Name**: Jingle Rally 叮噹飆車.
+5. **Commentator**: lobby language only; the racing minigame is postponed until its lines are ready or it is the only
+   one left (§15).
 ## 15. Live commentator (idea, voice test in progress)
 
 A dramatic race commentator on the TV: speech models render a large bank of lines **ahead of time**; the game picks
@@ -271,5 +272,5 @@ Subtitles on the TV. No speech model runs during play (the GPU belongs to render
 ## 16. Companion mode
 
 A balloon-battle minigame with the same karts, cars, talents, controls and phone view is planned in
-[BATTLE_PLAN.md](BATTLE_PLAN.md) (Pop Derby 氣球爭霸戰): three balloons per kart in a closed arena, last kart standing,
+[BATTLE_PLAN.md](BATTLE_PLAN.md) (Jingle Pop 叮噹爆爆樂): three balloons per kart in a closed arena, last kart standing,
 knocked-out players return as wind-up gremlins.
