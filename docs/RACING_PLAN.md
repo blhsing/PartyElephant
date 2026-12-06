@@ -259,9 +259,11 @@ Subtitles on the TV. No speech model runs during play (the GPU belongs to render
   VoxCPM2): about 24 lines in three intensities, name lines and one two-voice exchange, with speed, ASR round-trip
   accuracy and licence notes. The same commentator could later call Bumper Bash and Trapdoor Twirl moments.
 - **When name lines are rendered** (decision pending the voice test's speed numbers): rendering starts as soon as
-  names are set (lobby, then through the first minigames) as a low-priority background job. If the racing minigame
-  comes up in the random order before the lines are ready, it is **swapped with the next minigame** in the order (the
-  order stays random; racing just waits), and it is only played early if nothing else is left (a one-round game, or
-  racing as the only chosen minigame), with generic lines only. Renames and late joiners are queued the same way.
-  Rendering during play should be on the CPU (limited threads, low priority) unless the GPU proves safe next to the
-  game; verified by an ASR round-trip check on every clip.
+  names are set (lobby, then through the first minigames) as a low-priority background job. **Rule (decided)**: the
+  racing minigame is **postponed until all its lines are ready, or until it is the only minigame yet to be played**.
+  In practice: when racing comes up in the (random) order and the lines are not all ready, it is swapped with the
+  next non-racing round; if no other minigame remains (a one-round game, racing as the only chosen minigame, or the
+  last round), it plays right then with the generic lines only. The order stays random otherwise. Renames and late
+  joiners are queued the same way; a late joiner or rename after racing started just uses generic lines until
+  their lines are ready. Rendering during play should be on the CPU (limited threads, low priority) unless the GPU
+  proves safe next to the game; every clip is checked by an ASR round-trip, a bad one falls back to a generic line.
