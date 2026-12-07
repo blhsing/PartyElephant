@@ -2,7 +2,7 @@
 
 Status: **plan, nothing built**. This file merges the three earlier plans (racing, balloon battle, broadcast).
 The racing and battle parts are **approved** (all recommendations accepted). The broadcast part is **proposed**: its
-model choices are settled by an evaluation of banter and research models is still running.
+final model choices wait for the banter and research evaluation, which is still running.
 
 | Part | What it covers |
 |---|---|
@@ -673,7 +673,7 @@ together.
 
 ### 5.4 Decisions
 
-**Taken** (the first fourteen; see below for 15 to 22)
+**Taken**
 
 | # | Area | Decision |
 |---|---|---|
@@ -692,7 +692,7 @@ together.
 | 13 | Broadcast | Hosted model endpoints (Claude, ChatGPT) are configured in Party Elephant's own settings; Rushiamy is only a one-time import source |
 | 14 | Broadcast | Sending player names to a hosted model is accepted; banter and research writers are chosen on quality, latency and cost |
 
-Decisions 15 to 21 were open until the recommendations were accepted:
+Decisions 15 to 22 (open recommendations accepted, plus the host voice):
 
 | # | Area | Decision |
 |---|---|---|
