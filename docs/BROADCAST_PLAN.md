@@ -164,6 +164,26 @@ Runs on the laptop in Godot. No model, no server; it works even in fallback mode
 - The server's GPU is shared with other teams' services. A party would hold roughly 7 to 14 GB for speech plus the
   text models for hours; that needs their owners' agreement before it is relied on.
 
+### Model endpoints (own settings, independent of Rushiamy)
+
+Banter and research may use hosted models (Claude Haiku 5.5 and gpt-6-luna are being evaluated) as well as the local
+GPU server. Party Elephant keeps **its own** configuration for each, in its own settings file; it never reads
+another program's settings while running.
+
+- **Three endpoint slots**, each with its own address (HTTPS, or local HTTP), model name, reasoning setting and API key:
+  an Anthropic Messages endpoint, an OpenAI Responses endpoint, and the GPU server (text and speech). Each slot has
+  a Test button and its own on/off switch, and the host menu chooses which slot writes banter and which does research.
+- **Keys** are stored encrypted for the current Windows user (DPAPI), shown only as set/not set, never logged,
+  never written into the installer, the repository or any report.
+- **Seeding only**: a one-time **Import from Rushiamy** button in the host menu copies the endpoints, model names and
+  keys that Rushiamy has configured (`%APPDATA%\Rushiamy\openai-model.json`) into Party Elephant's own settings,
+  re-encrypting the keys. After the import the two programs are independent: editing either one changes nothing in
+  the other, and Party Elephant works the same if Rushiamy is not installed. Nothing is imported unless the host
+  presses the button.
+- **What is sent**: banter requests carry the facts sheet (player names are needed there, so a hosted slot sends
+  names to that provider; the host menu says so next to the switch and the default is the local GPU server);
+  research requests carry only the place, the date and the topic, never a name.
+
 ## 12. Changes to existing plans and code
 
 - [RACING_PLAN.md](RACING_PLAN.md) §15: in Full mode there are no lobby-rendered name lines, so the "postpone racing
@@ -211,3 +231,7 @@ Runs on the laptop in Godot. No model, no server; it works even in fallback mode
 6. **Location for research**: set by the host in the menu (recommended), not detected.
 7. **Without the server**: Fallback mode with pre-rendered lines and the crowd (recommended), so the installer still
    ships a complete game.
+8. **Hosted model endpoints**: configured separately in Party Elephant's own settings (address, model, key per slot),
+   with a one-time import from Rushiamy for seeding only (recommended); banter defaults to the local GPU server, and
+   a hosted slot is opt-in because it sends player names to that provider; research may use a hosted slot by default
+   because it sends no names.
