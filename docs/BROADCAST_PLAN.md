@@ -181,7 +181,7 @@ another program's settings while running.
   the other, and Party Elephant works the same if Rushiamy is not installed. Nothing is imported unless the host
   presses the button.
 - **What is sent**: banter requests carry the facts sheet (player names are needed there, so a hosted slot sends
-  names to that provider; the host menu says so next to the switch and the default is the local GPU server);
+  names to that provider; the host is fine with this, so a hosted slot is used if the evaluation shows it is the best choice);
   research requests carry only the place, the date and the topic, never a name.
 
 ## 12. Changes to existing plans and code
@@ -232,6 +232,6 @@ another program's settings while running.
 7. **Without the server**: Fallback mode with pre-rendered lines and the crowd (recommended), so the installer still
    ships a complete game.
 8. **Hosted model endpoints**: configured separately in Party Elephant's own settings (address, model, key per slot),
-   with a one-time import from Rushiamy for seeding only (recommended); banter defaults to the local GPU server, and
-   a hosted slot is opt-in because it sends player names to that provider; research may use a hosted slot by default
-   because it sends no names.
+   with a one-time import from Rushiamy for seeding only (recommended). Sending player names to a hosted model is
+   accepted (decided), so the banter and research writers are chosen on quality, latency and cost from the
+   evaluation, local or hosted.
