@@ -749,6 +749,7 @@ Decisions 15 to 22 (open recommendations accepted, plus the host voice):
 | 20 | Broadcast | Research location set by the host in the menu, not detected |
 | 21 | Broadcast | Without the server: Fallback mode with pre-rendered lines and the crowd, so the installer still ships a complete game |
 | 22 | Broadcast | Host voice: casual and internet-savvy with slang encouraged; Taiwanese slang for zh-TW, but no Hokkien-only slang and no English mixed into Chinese except terms and names (§4.3) |
+| 23 | Broadcast | All four current minigames (Sizzle Cube, Glide Academy, Trapdoor Twirl, Bumper Bash) and the gift mode must be covered by the hosts before the broadcast counts as done; the order is flexible. Each needs an event feed, a rules summary, validator vocabulary, template lines and story-so-far facts (§5.2); a play-by-play test with 10 to 15 realistic events per game comes before each is built |
 
 **Still open**:
 
