@@ -470,7 +470,7 @@ before anything is read on air.
 - **The evaluation's own slang list broke the rule**: of 240 test exchanges, 38 broke one of the two rules (34 Hokkien
   spellings, 5 with Latin letters, 1 with digits; Qwen3-4B 18, gemma4:31b 6, Haiku 12, gpt-6-luna 2). All 34 Hokkien
   hits came from the +slang prompt, whose list held 凍未條, 母湯 and 好家在. The production slang list must be
-  rewritten without Hokkien-sound words before any more tests (母湯 and 好家在 are blocked unless the user allows them).
+  rewritten without Hokkien-sound words before any more tests (母湯 and 好家在 are widely read as plain Mandarin slang and are allowed, decided; the list rewritten for the second test drops 凍未條 and the "台語味" wording).
 
 ### 4.4 Three layers of talk
 
@@ -766,6 +766,10 @@ Decisions 15 to 22 (open recommendations accepted, plus the host voice):
 | 21 | Broadcast | Without the server: Fallback mode with pre-rendered lines and the crowd, so the installer still ships a complete game |
 | 22 | Broadcast | Host voice: casual and internet-savvy with slang encouraged; Taiwanese slang for zh-TW, but no Hokkien-only slang and no English mixed into Chinese except terms and names (§4.3) |
 | 23 | Broadcast | All four current minigames (Sizzle Cube, Glide Academy, Trapdoor Twirl, Bumper Bash) and the gift mode must be covered by the hosts before the broadcast counts as done; the order is flexible. Each needs an event feed, a rules summary, validator vocabulary, template lines and story-so-far facts (§5.2); a play-by-play test with 10 to 15 realistic events per game comes before each is built |
+| 24 | Broadcast | Writer model: gpt-6-luna at low reasoning for banter (benchmark winner); the user reviews its lines directly instead of blind multi-model ratings |
+| 25 | Broadcast | Dates: the hosts never recite the exact date (no month, day or weekday); the number of days before Christmas is encouraged; the date is left out of the facts sheet |
+| 26 | Broadcast | Hokkien-origin slang that reads as plain Mandarin (母湯, 好家在) is allowed; only Hokkien-sound spellings that need Hokkien pronunciation (凍未條) are blocked |
+| 27 | Broadcast | The other team's gemma4:31b may be unloaded from a GPU as needed to give speech the best latency (recorded and restored each time) |
 
 **Still open**:
 
