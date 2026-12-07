@@ -73,8 +73,6 @@ function applyState(m) {
   const prevPhase = S.phase;
   if (m.you) S.you = m.you;
   if (typeof m.registered === 'boolean') S.registered = m.registered;
-  // iPhone sign-in sheet: offer the move to Safari once, as soon as the player is in (iOS cannot open Safari by itself)
-  if (S.registered && env.popup && env.isIOS && !S.sheetAuto && !S.handoff) { S.sheetAuto = true; setTimeout(openBrowserSheet, 600); }
   if (typeof m.canEdit === 'boolean') S.canEdit = m.canEdit;
   if (m.taken) S.taken = m.taken;
   if (m.phase) S.phase = m.phase;
@@ -283,6 +281,8 @@ async function boot() {
   document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input,textarea,.sel')) e.preventDefault(); });
   addEventListener('pointerdown', unlockAudio, { once: true });
   $('boot').remove();
+  // iPhone sign-in sheet cannot hold a WebSocket ("can't connect to the Wi-Fi network"): offer the move to Safari right away
+  if (env.popup && env.isIOS && !env.dev) setTimeout(() => { if (!S.handoff) openBrowserSheet(); }, 900);
   pinRootScroll();
 }
 boot().catch((e) => { console.error(e); const b = $('boot'); if (b) b.textContent = getLang() === 'zh-TW' ? '無法啟動，請重新整理。' : 'Could not start. Please reload.'; });
