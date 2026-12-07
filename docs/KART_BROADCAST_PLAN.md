@@ -589,7 +589,8 @@ Runs on the laptop in Godot. No model, no server; it works even in fallback mode
 - **Mix**: the crowd ducks under speech and swells in the gaps; a limiter keeps the TV comfortable. A volume slider
   and an off switch in the host menu: the settings `commentaryOn` (default on) and `commentaryVolume` (0 to 1, default
   0.8) already exist, with a "Live commentary" row in the TV settings panel and an audio bus `Commentary` that all host
-  speech and crowd noise must be played on. Switched off, nothing is generated or sent (no model calls, no research).
+  speech must be played on. The crowd has its own volume (`crowdVolume`, default 0.8, 0 = no crowd) and bus `Crowd`;
+  the `commentaryOn` switch silences both. Switched off, nothing is generated or sent (no model calls, no research).
 - **Samples**: recorded crowd sounds under a licence that allows redistribution, listed in [AUDIO.md](AUDIO.md).
 
 ### 4.11 Where it runs

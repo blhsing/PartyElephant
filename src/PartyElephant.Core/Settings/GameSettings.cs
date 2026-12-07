@@ -38,7 +38,10 @@ public sealed record GameSettings
     /// <summary>Live commentary (hosts speaking, crowd noise) on/off. The commentary itself is built later; the switch exists first.</summary>
     public bool CommentaryOn { get; init; } = true;
     /// <summary>0..1</summary>
+    /// <summary>Hosts' voices, 0..1</summary>
     public double CommentaryVolume { get; init; } = 0.8;
+    /// <summary>Crowd noise (cheers, boos, laughs) of the live commentary, 0..1; 0 = no crowd. Muted too when <see cref="CommentaryOn"/> is off.</summary>
+    public double CrowdVolume { get; init; } = 0.8;
 
     // ---- network ----
     public string HotspotName { get; init; } = "PartyElephant";
@@ -75,6 +78,7 @@ public sealed record GameSettings
             MusicVolume = Math.Clamp(double.IsFinite(MusicVolume) ? MusicVolume : 0.8, 0, 1),
             SfxVolume = Math.Clamp(double.IsFinite(SfxVolume) ? SfxVolume : 0.8, 0, 1),
             CommentaryVolume = Math.Clamp(double.IsFinite(CommentaryVolume) ? CommentaryVolume : 0.8, 0, 1),
+            CrowdVolume = Math.Clamp(double.IsFinite(CrowdVolume) ? CrowdVolume : 0.8, 0, 1),
             HotspotName = string.IsNullOrWhiteSpace(HotspotName) ? "PartyElephant" : HotspotName.Trim(),
             HotspotPassword = HotspotPassword is { Length: >= 8 and <= 63 } ? HotspotPassword : RandomPassword(),
             RoomCode = IsValidRoomCode(RoomCode) ? RoomCode : RandomRoomCode(),

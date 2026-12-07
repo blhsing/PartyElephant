@@ -207,6 +207,8 @@ public class CoreOrderTests
         var d = GameSettings.Default();
         Assert.True(d.CommentaryOn);
         Assert.Equal(0.8, d.CommentaryVolume);
+        Assert.Equal(0.8, d.CrowdVolume);
+        Assert.Equal(0.0, (d with { CrowdVolume = -3 }).Normalized().CrowdVolume);
         Assert.Equal(1.0, (d with { CommentaryVolume = 7 }).Normalized().CommentaryVolume);
         Assert.Equal(0.0, (d with { CommentaryVolume = -1 }).Normalized().CommentaryVolume);
         Assert.Equal(0.8, (d with { CommentaryVolume = double.NaN }).Normalized().CommentaryVolume);

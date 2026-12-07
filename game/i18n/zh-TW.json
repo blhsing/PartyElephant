@@ -42,7 +42,7 @@
     "whiteElephant": "交換禮物", "weOn": "遊戲後交換禮物", "stealLimit": "搶奪上限", "stealScope": "上限計算方式",
     "perOwner": "每位玩家", "perGift": "每份禮物", "jumpIn": "插隊倒數",
     "display": "語言與畫面", "language": "語言", "fullscreen": "全螢幕",
-    "music": "音樂", "sfx": "音效", "commentary": "現場轉播",
+    "music": "音樂", "sfx": "音效", "commentary": "現場轉播", "crowd": "觀眾聲",
     "hotspot": "Wi-Fi 熱點", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼", "applyHotspot": "套用並重啟熱點",
     "hotspotRestartNote": "套用後熱點會重新啟動。", "hotspotConfirmTitle": "重新啟動熱點？",
     "hotspotConfirm": "目前有 {n} 支手機連線中。變更熱點名稱或密碼後，每支手機都必須重新連線。要繼續嗎？",
@@ -122,7 +122,7 @@
     "setting": {
       "minigames": "小遊戲", "rounds": "回合數", "timeLimitMinutes": "時間限制", "timeLimitMode": "時間到的處理", "whiteElephant": "交換禮物",
       "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "totalPlayers": "總人數", "botSkill": "機器人強度", "language": "語言", "musicOn": "音樂",
-      "musicVolume": "音樂音量", "sfxOn": "音效", "sfxVolume": "音效音量", "commentaryOn": "現場轉播", "commentaryVolume": "現場轉播音量", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼",
+      "musicVolume": "音樂音量", "sfxOn": "音效", "sfxVolume": "音效音量", "commentaryOn": "現場轉播", "commentaryVolume": "現場轉播音量", "crowdVolume": "觀眾聲音量", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼",
       "roomCode": "房間代碼", "uplink": "網路來源", "display": "畫面"
     }
   },

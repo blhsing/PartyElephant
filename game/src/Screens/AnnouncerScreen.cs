@@ -86,7 +86,7 @@ public partial class AnnouncerScreen : PeScreen
                 if (data.TryGetProperty("changes", out var ch) && ch.ValueKind == JsonValueKind.Array)
                     foreach (var c in ch.EnumerateArray())
                         if (c.TryGetProperty("key", out var kv) && kv.GetString() is { } key && !keys.Contains(key)) keys.Add(key);
-                keys.RemoveAll(k => k is "display" or "musicVolume" or "sfxVolume" or "commentaryVolume" or "language");
+                keys.RemoveAll(k => k is "display" or "musicVolume" or "sfxVolume" or "commentaryVolume" or "crowdVolume" or "language");
                 if (keys.Count > 0 && ScreenRouter.Instance.HostMenuOpen)
                 {
                     // the host is still editing: announce everything once when the menu closes
