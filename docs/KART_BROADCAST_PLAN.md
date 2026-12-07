@@ -527,6 +527,7 @@ A small state machine in the TV game decides what is said and when. No model dec
    - Web search for a handful of light seasonal topics for that place and date; a summariser turns the results into
      6 to 10 short, sourced facts. **Player names are never sent to a search engine or any outside service.**
    - A tone filter drops anything about deaths, disasters, crime, politics or illness. With no internet the sheet
+$line
 6. **Party setup** (asked before live commentary starts): a short host-menu step, shown the first time the broadcast
    is switched on and editable at any time in the lobby settings. It is remembered between parties.
    - **City** (for example 新竹): used by the greeting, the weather and seasonal chat, and the research search. It is
@@ -539,7 +540,6 @@ A small state machine in the TV game decides what is said and when. No model dec
      name is not sent to any search. Spelling for the speech model: a hint field for a name that is read wrongly.
    - **Tone**: a group name gets the same gentle-only rule as player names (§4.8): no jokes about what the
      company does, its size or its people.
-     holds only the date, the season and evergreen trivia shipped with the game.
 
 ### 4.8 Writing and checking lines
 
