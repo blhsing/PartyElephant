@@ -467,6 +467,10 @@ before anything is read on air.
   product or game term, a proper name); no casual English words or letter slang (no "again", "cool", "GG"). The
   validator's allowed list of Latin letters (§4.8) is limited to those terms and names; English games stay in English.
 - Family-friendly at all times; the tone is warm. The hosts tease, they never mock.
+- **The evaluation's own slang list broke the rule**: of 240 test exchanges, 38 broke one of the two rules (34 Hokkien
+  spellings, 5 with Latin letters, 1 with digits; Qwen3-4B 18, gemma4:31b 6, Haiku 12, gpt-6-luna 2). All 34 Hokkien
+  hits came from the +slang prompt, whose list held 凍未條, 母湯 and 好家在. The production slang list must be
+  rewritten without Hokkien-sound words before any more tests (母湯 and 好家在 are blocked unless the user allows them).
 
 ### 4.4 Three layers of talk
 
