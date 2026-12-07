@@ -144,6 +144,8 @@ Only hostnames that exist purely for probing are hijacked; general names (`www.g
 | Android (older / some builds) | `http://connectivitycheck.android.com/generate_204` | `204` | documented |
 | Android fallbacks (not hijacked) | `http://www.google.com/gen_204`, `http://play.googleapis.com/generate_204`, HTTPS `https://www.google.com/generate_204` | 204 | the HTTP primary decides "portal"; the HTTPS probe passes through ICS to the real internet |
 | iOS / iPadOS / macOS | `http://captive.apple.com/hotspot-detect.html` (also random paths on captive.apple.com) | `200` `<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>` | well documented |
+
+iOS first asks DNS for the HTTPS record of `captive.apple.com`; the answer is a CNAME to `captive.g.aaplimg.com`, and the sign-in sheet then fetched the probe from that name's real address, i.e. Apple's own `Success` page, never touching the game (packet capture, 2026-12-07). `captive.g.aaplimg.com` is therefore hijacked too (needs the network setup to be re-run: full installer or `--pe-net-setup install`).
 | Windows 10/11 NCSI | `http://www.msftconnecttest.com/connecttest.txt` | `200` `Microsoft Connect Test` | **not hijacked** (the laptop itself would lose its own internet detection); Windows PCs get no popup |
 | Windows 7/8 | `http://www.msftncsi.com/ncsi.txt` | `200` `Microsoft NCSI` | **not hijacked** (same reason) |
 | Firefox | `http://detectportal.firefox.com/success.txt`, `/canonical.html` | `success\n`; canonical meta-refresh page | **not hijacked** (Firefox on the laptop) |

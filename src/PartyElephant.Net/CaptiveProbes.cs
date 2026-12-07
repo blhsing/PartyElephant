@@ -30,6 +30,9 @@ public static class CaptiveProbes
         ("connectivitycheck.android.com", "Android (older / some OEM builds)"),
         // Apple
         ("captive.apple.com", "iOS, iPadOS, macOS"),
+        // iOS asks for the HTTPS record first; the DNS answer is a CNAME to this name, and the sheet then fetches the probe
+        // from the REAL address of the alias target (seen with a packet capture, 2026-12-07): Apple's own "Success".
+        ("captive.g.aaplimg.com", "iOS, iPadOS (alias target of captive.apple.com)"),
         // NOT listed: www.msftconnecttest.com / www.msftncsi.com (Windows NCSI) and detectportal.firefox.com.
         // The laptop's own DNS client also reads hosts.ics (verified), so hijacking them would break the laptop's
         // own "internet available" detection and Firefox whenever the game is not answering. Cost: Windows PCs and
@@ -57,7 +60,7 @@ public static class CaptiveProbes
     {
         host = host.ToLowerInvariant();
         path = path.ToLowerInvariant();
-        if (path.EndsWith("/hotspot-detect.html") || path.EndsWith("/library/test/success.html") || host == "captive.apple.com")
+        if (path.EndsWith("/hotspot-detect.html") || path.EndsWith("/library/test/success.html") || host is "captive.apple.com" or "captive.g.aaplimg.com")
             return AppleSuccess;
         if (path.EndsWith("/connecttest.txt")) return MicrosoftConnectTest;
         if (path.EndsWith("/ncsi.txt")) return MicrosoftNcsi;
@@ -72,7 +75,7 @@ public static class CaptiveProbes
     public static bool IsAppleProbe(string host, string path)
     {
         path = path.ToLowerInvariant();
-        return string.Equals(host, "captive.apple.com", StringComparison.OrdinalIgnoreCase)
+        return string.Equals(host, "captive.apple.com", StringComparison.OrdinalIgnoreCase) || string.Equals(host, "captive.g.aaplimg.com", StringComparison.OrdinalIgnoreCase)
             || path.EndsWith("/hotspot-detect.html") || path.EndsWith("/library/test/success.html");
     }
 
