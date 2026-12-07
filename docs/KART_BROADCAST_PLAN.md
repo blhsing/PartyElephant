@@ -2,7 +2,7 @@
 
 Status: **plan, nothing built**. This file merges the three earlier plans (racing, balloon battle, broadcast).
 The racing and battle parts are **approved** (all recommendations accepted). The broadcast part is **proposed**: its
-open decisions are listed in Part 5, and an evaluation of banter and research models is still running.
+model choices are settled by an evaluation of banter and research models is still running.
 
 | Part | What it covers |
 |---|---|
@@ -410,6 +410,18 @@ mispronounced short shouted name lines (18% toneless error) in the earlier test.
   system prompt, in both languages. **One language per game**, decided by the lobby language, for lines and names alike.
 - Voices: two synthetic reference voices (no real person is cloned). Subtitles on the TV for every spoken line, with
   the speaker's name, so a mispronounced name is still readable.
+- **Voice of the hosts (decided)**: casual, internet-savvy and playful, like friends commentating a game night. Slang
+  and internet speak are encouraged. For zh-TW the audience is Taiwanese, so the hosts use **Taiwanese slang and
+  Taiwan internet culture** (PTT and Dcard style, Taiwanese Mandarin phrasing with a little Taiwanese Hokkien flavour)
+  and not mainland or Hong Kong wording; English games use casual internet English. The persona prompts carry a
+  small, curated slang list per language (maintained by hand, with examples of use), and the writer is told to use
+  slang naturally and sparingly, not in every line.
+- **Slang and the speech model**: slang has to be speakable. The writer is told to write slang in the characters the
+  speech model reads correctly (for example 讚 or 超猛, not "666" or "XD"), and any slang the voice mispronounces
+  goes onto a respell list (a written form that sounds right, shown in the subtitle in its normal form). The
+  listening test checks a sample of slang lines before the list is frozen.
+- **Slang and kindness**: slang is for energy, not for insults. The gentle-only rule (§4.8) still applies, and the
+  blocklist covers slurs, vulgar words and mocking terms, including their slang spellings.
 - Family-friendly at all times; the tone is warm. The hosts tease, they never mock.
 
 ### 4.4 Three layers of talk
@@ -479,7 +491,7 @@ A small state machine in the TV game decides what is said and when. No model dec
   budget (layer A: 8 to 15 words; layer B: up to about 25 words per line).
 - **Validator** (code, on the laptop, before anything is spoken):
   - names only from the roster, written exactly;
-  - no Latin letters or digits in zh-TW lines (and the reverse rule in English);
+  - no Latin letters or digits in zh-TW lines, except a short allowed list the voice reads well (and the reverse rule in English);
   - length in budget; no pronoun where the actor is unclear;
   - claim words (crash, win, steal, drift, finish, ...) must be backed by an event; items and places only from the
     facts; actor and target not swapped;
@@ -661,7 +673,7 @@ together.
 
 ### 5.4 Decisions
 
-**Taken**
+**Taken** (the first fourteen; see below for 15 to 22)
 
 | # | Area | Decision |
 |---|---|---|
@@ -680,15 +692,18 @@ together.
 | 13 | Broadcast | Hosted model endpoints (Claude, ChatGPT) are configured in Party Elephant's own settings; Rushiamy is only a one-time import source |
 | 14 | Broadcast | Sending player names to a hosted model is accepted; banter and research writers are chosen on quality, latency and cost |
 
-**Open (recommendation first)**
+Decisions 15 to 21 were open until the recommendations were accepted:
 
-1. **Banter and research writers**: decide after the running evaluation (a larger local model, Claude Haiku 5.5 or
-   gpt-6-luna, with no or low reasoning).
-2. **Text and speech on separate GPUs** of the server: decide after the same evaluation measures the gain.
-3. **Name and avatar jokes**: on by default with gentle-only rules and a host switch (recommended), or off by
-   default.
-4. **Player history**: kept on the laptop by exact name with a clear button (recommended), or no history.
-5. **Boos**: villain moments only (recommended).
-6. **Location for research**: set by the host in the menu (recommended), not detected.
-7. **Without the server**: Fallback mode with pre-rendered lines and the crowd (recommended), so the installer still
-   ships a complete game.
+| # | Area | Decision |
+|---|---|---|
+| 15 | Broadcast | Banter and research writers: chosen from the running evaluation (a larger local model, Claude Haiku 5.5 or gpt-6-luna with no or low reasoning) on quality, latency and cost |
+| 16 | Broadcast | Text and speech on separate GPUs of the server if the evaluation shows a gain |
+| 17 | Broadcast | Name and avatar jokes on by default with gentle-only rules and a host switch |
+| 18 | Broadcast | Player history kept on the laptop by exact name, with a clear button |
+| 19 | Broadcast | Boos for villain moments only |
+| 20 | Broadcast | Research location set by the host in the menu, not detected |
+| 21 | Broadcast | Without the server: Fallback mode with pre-rendered lines and the crowd, so the installer still ships a complete game |
+| 22 | Broadcast | Host voice: casual and internet-savvy with slang encouraged; Taiwanese slang for zh-TW (§4.3) |
+
+**Still open**: only the model choices that wait for the evaluation report (decisions 15 and 16 are decided in
+principle, with the final model picked from the numbers).
