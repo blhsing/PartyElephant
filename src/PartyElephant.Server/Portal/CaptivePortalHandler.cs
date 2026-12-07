@@ -52,7 +52,7 @@ public sealed class CaptivePortalHandler(
         if (room is null || self || (joined && isProbe && !keepCaptive))
         {
             var ok = CaptiveProbes.SuccessFor(host, path);
-            log.LogDebug("Probe {Host}{Path} from {Ip}: online ({Status})", host, path, ip, ok.StatusCode);
+            log.LogInformation("Probe {Host}{Path} from {Ip}: online ({Status}), joined={Joined}, popup={Popup}, room={Room}, ua={Ua}", host, path, ip, ok.StatusCode, joined, clients.IsJoinedInPopup(ip), room, ctx.Request.Headers.UserAgent.ToString());
             ctx.Response.StatusCode = ok.StatusCode;
             if (ok.Body.Length > 0)
             {
@@ -64,8 +64,8 @@ public sealed class CaptivePortalHandler(
 
         var target = RedirectUrl(room, ip);
         // Popup phones re-probe on every page load of the popup: keep those at debug level.
-        log.Log(keepCaptive ? LogLevel.Debug : LogLevel.Information, "Probe {Host}{Path} from {Ip} (joined: {Joined}, popup kept captive: {Keep}) → {Target}",
-            host, path, ip, joined, keepCaptive, target);
+        log.Log(LogLevel.Information, "Probe {Host}{Path} from {Ip} (joined: {Joined}, popup kept captive: {Keep}, ua: {Ua}) → {Target}",
+            host, path, ip, joined, keepCaptive, ctx.Request.Headers.UserAgent.ToString(), target);
         ctx.Response.StatusCode = StatusCodes.Status302Found;
         ctx.Response.Headers.Location = target;
         ctx.Response.ContentType = "text/html; charset=utf-8";
