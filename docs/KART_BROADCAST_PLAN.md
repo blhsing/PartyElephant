@@ -2,7 +2,7 @@
 
 Status: **plan, nothing built**. This file merges the three earlier plans (racing, balloon battle, broadcast).
 The racing and battle parts are **approved** (all recommendations accepted). The broadcast part is **proposed**: its
-final model choices wait for the banter and research evaluation, which is still running.
+the banter and research evaluation is done (§4.2); what is left is a listening test and a few open items.
 
 | Part | What it covers |
 |---|---|
@@ -398,9 +398,44 @@ pre-rendered lines and keeps the crowd, so the party never depends on it.
 | Text: gemma4:31b | 2.2 s per line, fluent, facts 83% (12 lines) | aiml03, another team's service |
 | Either model on the game laptop | 2.8 to 4.1 s per line, speech RTF 2.1 to 2.3 | Radeon 8060S; **not usable live** |
 
-Not yet tested: a streaming text server (vLLM or llama.cpp), a larger writer model for banter, long banter lines in
+Not yet tested: vLLM, long banter lines in
 VoxCPM2, two alternating voices in one stream, ASR on live-chain audio, any listening. VoxCPM2 rushed and
 mispronounced short shouted name lines (18% toneless error) in the earlier test.
+
+**Two-GPU split (aiml03, Qwen3-4B text then VoxCPM2 speech, 12 events x 2 reps, median / p95 event to first audio):**
+
+| Layout | Concurrency 1 | Concurrency 3 |
+|---|---|---|
+| Both on GPU0, beside zonos2 | 1.46 s / 1.88 s | not run (memory) |
+| Text on GPU1, speech on GPU0 | 1.54 s / 2.33 s | not run |
+| **Text on GPU0, speech on GPU1** | **0.45 s / 0.74 s** | 1.07 s / 2.35 s |
+
+The gain comes from keeping speech off zonos2's GPU (speech first chunk 1.0 s there, 0.135 s elsewhere), not from
+where the text model sits. A streaming ollama (llama.cpp) text server was no better than plain HF transformers (and
+stalled for 10 s at concurrency 3). Three speech workers need about 20 GB, so they did not fit beside gemma4:31b on
+GPU1. Another process reloaded gemma about a minute after it was unloaded (not the test; requester unknown), so a
+party cannot count on keeping the other team's model off a GPU.
+
+**Banter writers (20 synthetic situations, Taiwanese-slang prompt, LLM judge Opus 5.5 at low effort; rule pass /
+rules and judge pass / invented facts of 20):**
+
+| Model | TTFT / first line / total (s) | Pass | Invented | Cost per party |
+|---|---|---|---|---|
+| gpt-6-luna, effort low | 1.9 / 2.4 / 3.9 | 100% / 90% | 3 | not available through the access |
+| gpt-6-luna, none | 2.1 / 2.6 / 3.9 | 100% / 75% | 2 | not available |
+| Haiku 5.5, effort low | 2.2 / 2.4 / 2.8 | 85% / 35% | 14 | about $0.15 |
+| Haiku 5.5, thinking off | 2.2 / 2.4 / 3.1 | 70% / 40% | 16 | about $0.10 |
+| gemma4:31b (local) | 1.6 / 2.2 / 3.6 | 75% / 45% | 9 | free |
+| Qwen3-4B (local) | 0.06 / 0.7 / 2.6 | 10% / 0% | 17 | free (breaks under the slang prompt) |
+
+Humor scored only 2.1 to 2.6 of 5 for every model, so jokes need seeds or templates. The cloud latencies include
+the loopback gateway. The slang prompt raised Taiwanese-ness for every model.
+
+**Research with built-in web search (Taipei, 2026-12-07):** Haiku 5.5 thinking off with web search took 12 to 14 s
+for about $0.05 per run, with verified URLs and a clean tone filter. gpt-6-luna low took 45 to 56 s. Haiku at low
+effort with the newer search tool failed twice, and luna with no reasoning once looped for 842 s and 65 searches, so
+those two are out. The judge still flagged 4 to 7 items per run as stale or doubtful: a verification pass is needed
+before anything is read on air.
 
 ### 4.3 The hosts
 
@@ -429,8 +464,8 @@ mispronounced short shouted name lines (18% toneless error) in the earlier test.
 | Layer | Examples | Deadline | Model |
 |---|---|---|---|
 | **A. Play-by-play** | overtake, crash, balloon pop, trapdoor drop, last-second save | first audio within about 0.5 s of the event | Qwen3-4B (tested) |
-| **B. Banter** | greetings, welcome a player, strategy tips, misfortune recaps, jokes, hand-offs between hosts | written 3 to 10 s ahead and queued | a larger writer model (to be tested) |
-| **C. Research** | local Christmas news, weather, the date, this group's history | minutes, before and during the lobby | web search plus a summariser |
+| **B. Banter** | greetings, welcome a player, strategy tips, misfortune recaps, jokes, hand-offs between hosts | written 3 to 10 s ahead and queued | gpt-6-luna at low effort (§4.2); gemma4:31b offline |
+| **C. Research** | local Christmas news, weather, the date, this group's history | minutes, before and during the lobby | Haiku 5.5 with web search, plus a verification pass (§4.2) |
 
 Layer B is the bulk of the airtime and is not latency-critical: the director asks for the next exchange while the
 current one is still being spoken. Layer A interrupts it.
@@ -536,7 +571,8 @@ Runs on the laptop in Godot. No model, no server; it works even in fallback mode
 |---|---|
 | Director, validator, event feeds, history, research, crowd, mixing, subtitles | the game laptop |
 | Layer-A text model (Qwen3-4B) and VoxCPM2 | a GPU server on the LAN (tested: aiml03) |
-| Banter writer | the same server if it fits; to be decided by the banter test (Part 5, build order) |
+| Banter writer | a hosted model (gpt-6-luna) through the endpoint slots; gemma4:31b on the server as the offline option |
+| Speech | a **separate GPU from zonos2** (§4.2); about 20 GB for three streams |
 
 - A small **broadcast service** on the server exposes two calls: write lines (streams text) and speak (streams
   audio). The game finds it through a configured address; nothing else on the server is touched.
@@ -696,8 +732,8 @@ Decisions 15 to 22 (open recommendations accepted, plus the host voice):
 
 | # | Area | Decision |
 |---|---|---|
-| 15 | Broadcast | Banter and research writers: chosen from the running evaluation (a larger local model, Claude Haiku 5.5 or gpt-6-luna with no or low reasoning) on quality, latency and cost |
-| 16 | Broadcast | Text and speech on separate GPUs of the server if the evaluation shows a gain |
+| 15 | Broadcast | Banter writer: gpt-6-luna at low effort with the slang prompt (best grounding and pass rate in the evaluation); research: Haiku 5.5 with web search plus a verification pass; Qwen3-4B stays for the instant first clause only |
+| 16 | Broadcast | Speech on its own GPU, away from zonos2 (median event to first audio 0.45 s instead of 1.46 s); text model placement does not matter |
 | 17 | Broadcast | Name and avatar jokes on by default with gentle-only rules and a host switch |
 | 18 | Broadcast | Player history kept on the laptop by exact name, with a clear button |
 | 19 | Broadcast | Boos for villain moments only |
@@ -705,5 +741,11 @@ Decisions 15 to 22 (open recommendations accepted, plus the host voice):
 | 21 | Broadcast | Without the server: Fallback mode with pre-rendered lines and the crowd, so the installer still ships a complete game |
 | 22 | Broadcast | Host voice: casual and internet-savvy with slang encouraged; Taiwanese slang for zh-TW (§4.3) |
 
-**Still open**: only the model choices that wait for the evaluation report (decisions 15 and 16 are decided in
-principle, with the final model picked from the numbers).
+**Still open**:
+
+1. **gpt-6-luna price**: not available through the access; the party cost has to be read from the provider before the
+   spending-cap setting is sized.
+2. **Humor**: weak for every model; decide between joke seeds, templates and a stronger banter model after a
+   listening session.
+3. **Where gemma4:31b and speech share GPU1**: three speech workers do not fit beside it; fewer workers or an
+   agreement with its owners is needed.
