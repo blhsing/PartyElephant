@@ -766,7 +766,7 @@ Decisions 15 to 22 (open recommendations accepted, plus the host voice):
 | 21 | Broadcast | Without the server: Fallback mode with pre-rendered lines and the crowd, so the installer still ships a complete game |
 | 22 | Broadcast | Host voice: casual and internet-savvy with slang encouraged; Taiwanese slang for zh-TW, but no Hokkien-only slang and no English mixed into Chinese except terms and names (§4.3) |
 | 23 | Broadcast | All four current minigames (Sizzle Cube, Glide Academy, Trapdoor Twirl, Bumper Bash) and the gift mode must be covered by the hosts before the broadcast counts as done; the order is flexible. Each needs an event feed, a rules summary, validator vocabulary, template lines and story-so-far facts (§5.2); a play-by-play test with 10 to 15 realistic events per game comes before each is built |
-| 24 | Broadcast | Writer model: gpt-6-luna at low reasoning for banter (benchmark winner); the user reviews its lines directly instead of blind multi-model ratings |
+| 24 | Broadcast | Writer model: gpt-6-luna at low reasoning for banter (benchmark winner; gpt-6.1-terra at low was about equal, fewer invented facts but no funnier, so luna stays); the user reviews its lines directly instead of blind multi-model ratings |
 | 25 | Broadcast | Dates: the hosts never recite the exact date (no month, day or weekday); the number of days before Christmas is encouraged; the date is left out of the facts sheet |
 | 26 | Broadcast | Hokkien-origin slang that reads as plain Mandarin (母湯, 好家在) is allowed; only Hokkien-sound spellings that need Hokkien pronunciation (凍未條) are blocked |
 | 27 | Broadcast | The other team's gemma4:31b may be unloaded from a GPU as needed to give speech the best latency (recorded and restored each time) |
