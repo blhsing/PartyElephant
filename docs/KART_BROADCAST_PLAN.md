@@ -523,10 +523,22 @@ A small state machine in the TV game decides what is said and when. No model dec
 4. **Player history store** on the laptop (new): per player name, games played, wins, podiums, best results,
    favourite avatar, last seen. Local file only. Names match exactly; a host-menu button clears the history.
 5. **Research sheet** (layer C): built on the laptop, which has the internet link (the GPU server has none).
-   - Location: a city set once by the host in the menu (default from the OS region; no GPS, no IP lookup needed).
+   - Location: see "Party setup" below (a city the host sets; no GPS and no IP lookup needed).
    - Web search for a handful of light seasonal topics for that place and date; a summariser turns the results into
      6 to 10 short, sourced facts. **Player names are never sent to a search engine or any outside service.**
    - A tone filter drops anything about deaths, disasters, crime, politics or illness. With no internet the sheet
+6. **Party setup** (asked before live commentary starts): a short host-menu step, shown the first time the broadcast
+   is switched on and editable at any time in the lobby settings. It is remembered between parties.
+   - **City** (for example 新竹): used by the greeting, the weather and seasonal chat, and the research search. It is
+     never defaulted to a place: a default taken from the OS region is only offered as a suggestion, because a wrong
+     city read out on air is worse than none. Left empty, the hosts simply do not mention a place.
+   - **Group or company name** (optional, for example a company, a school or "the family"): the hosts greet the group
+     by it ("歡迎來到某某公司的聖誕派對") and can use it in the sign-off. Left empty, they say "大家".
+   - **Both** go into the facts the writer is given (so every line that mentions a place or group takes it from
+     there and nowhere else), into the validator's allowed words, and, for the city only, into research. The group
+     name is not sent to any search. Spelling for the speech model: a hint field for a name that is read wrongly.
+   - **Tone**: a group name gets the same gentle-only rule as player names (§4.8): no jokes about what the
+     company does, its size or its people.
      holds only the date, the season and evergreen trivia shipped with the game.
 
 ### 4.8 Writing and checking lines
@@ -746,7 +758,7 @@ Decisions 15 to 22 (open recommendations accepted, plus the host voice):
 | 17 | Broadcast | Name and avatar jokes on by default with gentle-only rules and a host switch |
 | 18 | Broadcast | Player history kept on the laptop by exact name, with a clear button |
 | 19 | Broadcast | Boos for villain moments only |
-| 20 | Broadcast | Research location set by the host in the menu, not detected |
+| 20 | Broadcast | City and optional group or company name set by the host in a party-setup step before live commentary starts (§4.7); never detected or defaulted; the test data's 台北 was a placeholder |
 | 21 | Broadcast | Without the server: Fallback mode with pre-rendered lines and the crowd, so the installer still ships a complete game |
 | 22 | Broadcast | Host voice: casual and internet-savvy with slang encouraged; Taiwanese slang for zh-TW, but no Hokkien-only slang and no English mixed into Chinese except terms and names (§4.3) |
 | 23 | Broadcast | All four current minigames (Sizzle Cube, Glide Academy, Trapdoor Twirl, Bumper Bash) and the gift mode must be covered by the hosts before the broadcast counts as done; the order is flexible. Each needs an event feed, a rules summary, validator vocabulary, template lines and story-so-far facts (§5.2); a play-by-play test with 10 to 15 realistic events per game comes before each is built |
