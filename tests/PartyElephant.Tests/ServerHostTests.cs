@@ -424,13 +424,21 @@ public sealed class ServerCaptivePortalHandlerTests
     }
 
     [Fact]
-    public async Task Popup_controller_on_apple_still_gets_success_so_safari_can_take_over()
+    public async Task Popup_controller_on_apple_stays_captive_so_the_sheet_keeps_showing_the_game()
     {
         var (h, c) = Make();
         c.MarkJoined(Phone, popup: true);
-        var r = await Probe(h, Apple, "/hotspot-detect.html");
-        Assert.Equal(200, r.Status);
-        Assert.Contains("Success", r.Body);
+        for (int i = 0; i < 3; i++)
+        {
+            var r = await Probe(h, Apple, "/hotspot-detect.html");
+            Assert.Equal(302, r.Status);
+            Assert.DoesNotContain("Success", r.Body);
+        }
+        // once only the real browser is connected, Apple gets Success again
+        c.MarkJoined(Phone, popup: false);
+        var ok = await Probe(h, Apple, "/hotspot-detect.html");
+        Assert.Equal(200, ok.Status);
+        Assert.Contains("Success", ok.Body);
     }
 
     [Fact]

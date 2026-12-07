@@ -42,10 +42,12 @@ public sealed class CaptivePortalHandler(
         var self = !_o.AllowAnySource && remote is not null && (IPAddress.IsLoopback(remote) || remote.Equals(_hotspot));
         var joined = clients.IsJoined(ip);
         var isProbe = CaptiveProbes.IsProbeHost(host) || CaptiveProbes.IsProbePath(path);
-        // A controller running in Android's sign-in popup must keep its network "captive": the popup closes itself
-        // (and the game page with it) as soon as any probe answers online. Apple's sheet only turns "Cancel" into
-        // "Done", and iPhones hand over to Safari, which needs the network to be usable.
-        var keepCaptive = joined && _o.KeepPopupPhonesCaptive && clients.IsJoinedInPopup(ip) && !CaptiveProbes.IsAppleProbe(host, path);
+        // A controller running in a sign-in popup must keep its network "captive": Android closes the popup (and the
+        // game page with it) as soon as any probe answers online, and an iPhone's sheet re-probes while the page
+        // loads and then shows Apple's white "Success" page instead of the game. Once the phone moves to its real
+        // browser the popup connection is gone, so the next probe gets the normal online answer.
+        var keepCaptive = joined && _o.KeepPopupPhonesCaptive && clients.IsJoinedInPopup(ip)
+                          && (_o.KeepApplePopupCaptive || !CaptiveProbes.IsAppleProbe(host, path));
 
         if (room is null || self || (joined && isProbe && !keepCaptive))
         {

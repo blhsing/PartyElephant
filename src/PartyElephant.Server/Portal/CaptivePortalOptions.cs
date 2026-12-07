@@ -32,6 +32,12 @@ public sealed class CaptivePortalOptions
     /// False: the old behaviour (online answer for every joined phone).</summary>
     public bool KeepPopupPhonesCaptive { get; set; } = true;
 
+    /// <summary>True (default): <see cref="KeepPopupPhonesCaptive"/> covers Apple's probe too. Otherwise a joined
+    /// iPhone sheet re-probes while the game page loads, gets Apple's "Success" page and shows it instead of the
+    /// game (seen on a real iPhone, 2026-12-07). The phone's real browser (no popup connection) still gets Success.
+    /// False: Apple probes always get Success once joined.</summary>
+    public bool KeepApplePopupCaptive { get; set; } = true;
+
     /// <summary>Development/testing only: answer requests from any address, not just the hotspot subnet.</summary>
     public bool AllowAnySource { get; set; }
 }

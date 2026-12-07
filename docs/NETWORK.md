@@ -122,8 +122,8 @@ Probe hostnames resolve to `192.168.137.1` for hotspot clients through `hosts.ic
   even a Wi-Fi rejoin got `204`). A captive network keeps the popup open (it binds its process to the hotspot, so the
   page's direct channel and its internet via ICS still work) and keeps the "Sign in to Wi-Fi network" notification,
   which reopens it after the player backs out. Cost: while captive, Android routes *other* apps over mobile data and
-  shows the network as "no internet". Apple probes still get `Success` for a joined popup phone: the iOS sheet only
-  turns Cancel into Done, and iPhones hand over to Safari, which needs a usable network.
+  shows the network as "no internet". Apple probes are kept captive too (`KeepApplePopupCaptive`, default on, 2026-12-07):
+  an iPhone sheet re-probes while the game page loads, and a `Success` answer made it show Apple's white "Success" page instead of the game. Once only the real browser is connected, Apple gets `Success` again.
 - the phone's **last** direct connection closes (popup dismissed, tab closed, phone left) → forgotten
   (`MarkLeft`), so the next probe (Wi-Fi rejoin, Android revalidation) redirects and the popup reopens on the game.
   Several connections from one IP: any real browser ⇒ online, only popups ⇒ captive.
