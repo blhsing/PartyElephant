@@ -587,7 +587,9 @@ Runs on the laptop in Godot. No model, no server; it works even in fallback mode
   from the hosts (a laugh after a joke line, on a tag the writer adds).
 - **Boos** are for villain moments (a sneaky item, a gift steal), not for a player who is losing.
 - **Mix**: the crowd ducks under speech and swells in the gaps; a limiter keeps the TV comfortable. A volume slider
-  and an off switch in the host menu.
+  and an off switch in the host menu: the settings `commentaryOn` (default on) and `commentaryVolume` (0 to 1, default
+  0.8) already exist, with a "Live commentary" row in the TV settings panel and an audio bus `Commentary` that all host
+  speech and crowd noise must be played on. Switched off, nothing is generated or sent (no model calls, no research).
 - **Samples**: recorded crowd sounds under a licence that allows redistribution, listed in [AUDIO.md](AUDIO.md).
 
 ### 4.11 Where it runs

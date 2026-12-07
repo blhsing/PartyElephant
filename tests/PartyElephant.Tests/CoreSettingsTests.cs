@@ -200,4 +200,21 @@ public class CoreOrderTests
         var restored = Session.FromJson(s.ToJson(), CoreKit.Options());
         Assert.Equal(order, restored.State.Order);
     }
+
+    [Fact]
+    public void Commentary_switch_and_volume_default_on_and_are_clamped()
+    {
+        var d = GameSettings.Default();
+        Assert.True(d.CommentaryOn);
+        Assert.Equal(0.8, d.CommentaryVolume);
+        Assert.Equal(1.0, (d with { CommentaryVolume = 7 }).Normalized().CommentaryVolume);
+        Assert.Equal(0.0, (d with { CommentaryVolume = -1 }).Normalized().CommentaryVolume);
+        Assert.Equal(0.8, (d with { CommentaryVolume = double.NaN }).Normalized().CommentaryVolume);
+        var s = CoreKit.NewSession();
+        s.Join("A");
+        s.Start();
+        s.ChangeSettings(s.Settings with { CommentaryOn = false, CommentaryVolume = 0.3 });
+        Assert.Contains(s.State.SettingsLog, c => c.Key == "commentaryOn");
+        Assert.Contains(s.State.SettingsLog, c => c.Key == "commentaryVolume" && c.NewValue == "0.3");
+    }
 }

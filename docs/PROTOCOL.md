@@ -135,7 +135,7 @@ SessionView: `version`, `gameId`, `phase` (`lobby`\|`practice`\|`countdown`\|`pl
 `finished`), `settings` (GameSettings), `takenAvatars` (human-held), `endedByTimeLimit`, `demo`.
 
 GameSettings: `minigames`, `rounds`, `timeLimitMinutes?`, `timeLimitMode` (`abort`\|`finish`), `whiteElephant`,
-`stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `totalPlayers?` (1..36; null = off: bots fill the places humans do not take, PLAN §3 "Bots"), `botSkill` (`easy`|`normal`|`hard`|`expert`, default `normal`), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`,
+`stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `totalPlayers?` (1..36; null = off: bots fill the places humans do not take, PLAN §3 "Bots"), `botSkill` (`easy`|`normal`|`hard`|`expert`, default `normal`), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`, `commentaryOn` (default true), `commentaryVolume` (0..1, default 0.8; the live commentary of KART_BROADCAST_PLAN),
 `sfxVolume`, `hotspotName`, `hotspotPassword`, `roomCode`, `uplink?`, `display` ({string: string}, free-form
 window/display preferences owned by the Godot game).
 

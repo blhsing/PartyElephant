@@ -22,7 +22,7 @@ namespace PartyElephant.Game;
 public partial class AudioService : Node
 {
     public static AudioService Instance { get; private set; } = null!;
-    public const string MusicBus = "Music", SfxBus = "SFX";
+    public const string MusicBus = "Music", SfxBus = "SFX", CommentaryBus = "Commentary";
     private const string Root = "res://assets/audio/";
 
     private sealed record Entry(string[] Files, bool Loop, float LoopOffset, float GainDb);
@@ -42,6 +42,7 @@ public partial class AudioService : Node
         ProcessMode = ProcessModeEnum.Always;
         EnsureBus(MusicBus);
         EnsureBus(SfxBus);
+        EnsureBus(CommentaryBus);
         if (Args.Mute) AudioServer.SetBusMute(0, true);
         _musicA = NewPlayer(MusicBus);
         _musicB = NewPlayer(MusicBus);
@@ -206,6 +207,7 @@ public partial class AudioService : Node
     {
         SetBus(MusicBus, s.MusicOn, s.MusicVolume);
         SetBus(SfxBus, s.SfxOn, s.SfxVolume);
+        SetBus(CommentaryBus, s.CommentaryOn, s.CommentaryVolume);
     }
 
     private static void SetBus(string name, bool on, double volume)
@@ -231,7 +233,7 @@ public partial class AudioService : Node
         // also route both buses into a muted bus, so sounds started while unfocused (e.g. 3D minigame players) stay
         // silent too — without touching the user's own Music/SFX mute and volume settings
         EnsureSilence();
-        foreach (var name in new[] { MusicBus, SfxBus })
+        foreach (var name in new[] { MusicBus, SfxBus, CommentaryBus })
         {
             int i = AudioServer.GetBusIndex(name);
             if (i >= 0) AudioServer.SetBusSend(i, suspended ? "Silence" : "Master");

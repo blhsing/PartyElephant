@@ -20,8 +20,8 @@ public partial class SettingsPanel : HBoxContainer
     private readonly Node _modalHost;
     private readonly Dictionary<string, CandyButton> _games = new();
     private Stepper _rounds = null!, _limit = null!, _steal = null!, _jump = null!;
-    private CandyToggle _limitOn = null!, _we = null!, _music = null!, _sfx = null!, _full = null!;
-    private CandySlider _musicVol = null!, _sfxVol = null!;
+    private CandyToggle _limitOn = null!, _we = null!, _music = null!, _sfx = null!, _comm = null!, _full = null!;
+    private CandySlider _musicVol = null!, _sfxVol = null!, _commVol = null!;
     private Action<int> _modeSel = _ => { }, _scopeSel = _ => { }, _langSel = _ => { };
     private LineEdit _ssid = null!, _pass = null!;
     private CandyButton _apply = null!;
@@ -155,6 +155,12 @@ public partial class SettingsPanel : HBoxContainer
         _sfxVol.Changing += v => SetBus(AudioService.SfxBus, v);
         _sfxVol.Committed += v => { Change(x => x with { SfxVolume = Math.Round(v, 2) }); AudioService.Sfx("score_up"); };
         right.AddChild(Row(T("settings.sfx"), Kit.H(12, _sfx, _sfxVol).Expand(), "sound"));
+        _comm = new CandyToggle(true, on => Change(x => x with { CommentaryOn = on }));
+        _commVol = new CandySlider(0.8f) { Fill = Pal.Ice };
+        _commVol.Expand();
+        _commVol.Changing += v => SetBus(AudioService.CommentaryBus, v);
+        _commVol.Committed += v => Change(x => x with { CommentaryVolume = Math.Round(v, 2) });
+        right.AddChild(Row(T("settings.commentary"), Kit.H(12, _comm, _commVol).Expand(), "sound"));
 
         right.AddChild(Kit.Spacer(0, 4));
         right.AddChild(Section(T("bots.title"), Pal.Gold.Darker(0.12f), "bot"));
@@ -274,8 +280,10 @@ public partial class SettingsPanel : HBoxContainer
         _skillSel((int)st.BotSkill);
         _music.SetOn(st.MusicOn);
         _sfx.SetOn(st.SfxOn);
+        _comm.SetOn(st.CommentaryOn);
         if (!_musicVol.Dragging) _musicVol.Value = (float)st.MusicVolume;
         if (!_sfxVol.Dragging) _sfxVol.Value = (float)st.SfxVolume;
+        if (!_commVol.Dragging) _commVol.Value = (float)st.CommentaryVolume;
         if (first || (!_ssid.HasFocus() && !_pass.HasFocus() && !_apply.Visible))
         {
             _ssid.Text = st.HotspotName;

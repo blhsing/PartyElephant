@@ -245,7 +245,7 @@ public partial class BumperView : MinigameViewBase
   `Instance.StopMusic(fade)`, `Instance.PlayLoop(id)` (returns the player; stop and free it),
   `Instance.GetSfxStream(id)` (for `AudioStreamPlayer3D` on bus `"SFX"`), `HasSfx/HasMusic`. Ids and files come
   from `res://assets/audio/manifest.json` (`music.{id}.file/loop/loop_offset/gain_db`, `sfx.{id}.files[]/gain_db`;
-  several files = random pick). Buses `Music` and `SFX` follow `musicOn/musicVolume/sfxOn/sfxVolume`; `--mute` mutes
+  several files = random pick). Buses `Music`, `SFX` and `Commentary` follow `musicOn/musicVolume/sfxOn/sfxVolume/commentaryOn/commentaryVolume`; `--mute` mutes
   Master. Missing ids or files are logged once and ignored.
 - `Screenshot`: PrtSc (low-level keyboard hook, swallowed while the game is in front so the Snipping Tool does not
   open; key-state poll as fallback) copies the frame to the clipboard as CF_DIB + PNG, with a flash and the
