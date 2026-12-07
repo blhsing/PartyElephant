@@ -274,3 +274,8 @@ Subtitles on the TV. No speech model runs during play (the GPU belongs to render
 A balloon-battle minigame with the same karts, cars, talents, controls and phone view is planned in
 [BATTLE_PLAN.md](BATTLE_PLAN.md) (Jingle Pop 叮噹爆爆樂): three balloons per kart in a closed arena, last kart standing,
 knocked-out players return as wind-up gremlins.
+
+## 17. Whole-game broadcast
+
+The commentator idea is extended to the whole game (two live hosts, banter, a reacting crowd, live-written and
+live-spoken lines on a GPU server with this section as the fallback) in [BROADCAST_PLAN.md](BROADCAST_PLAN.md).
