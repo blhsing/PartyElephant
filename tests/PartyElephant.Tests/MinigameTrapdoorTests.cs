@@ -289,6 +289,18 @@ public class MinigameTrapdoorTests
     }
 
     [Fact]
+    public void A_body_hanging_over_the_edge_of_an_open_quarter_falls()
+    {
+        var rig = new FlapRig();
+        var f = rig.Until(x => x.Ph == "drop" && x.Fa >= MathF.PI / 2 - 1e-3f && x.K == 1);
+        float r = (f.Ri + f.Ro) / 2 + 2f;
+        rig.Place(f, f.Sw / 2 + 0.3f * TrapdoorTwirl.PlayerRadius / r, r);   // centre just past the edge, body overlaps
+        bool fell = false;
+        for (int t = 0; t < 10; t++) fell |= rig.Fell(rig.Step());
+        Assert.True(fell, "a body overlapping the open quarter must fall");
+    }
+
+    [Fact]
     public void Walking_onto_an_open_flap_falls_but_the_floor_beside_it_is_safe()
     {
         var rig = new FlapRig();

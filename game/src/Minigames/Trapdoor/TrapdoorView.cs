@@ -328,6 +328,7 @@ public partial class TrapdoorView : MgView
                 break;
             case "fell":
                 if (r is null) break;
+                Log.Info("mg", $"trapdoor: player {r.Id} fell at ({r.Pos.X:0.00}, {r.Pos.Z:0.00}) r={Mathf.Sqrt(r.Pos.X * r.Pos.X + r.Pos.Z * r.Pos.Z):0.00}");
                 Mg.Sfx("elimination_fall", -3, 1f + Fx.Rand(-0.1f, 0.1f), 0.1);
                 Fx.Hit(r.Pos + new Vector3(0, 0.6f, 0), 0.9f, 2);
                 if (!Practice) r.Tag.SetDimmed(true);

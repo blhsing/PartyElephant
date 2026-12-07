@@ -445,6 +445,25 @@ public sealed class TrapdoorTwirl : SimBase
         return false;
     }
 
+    /// <summary>Fraction of the body radius that must hang past an open quarter's edge to fall.</summary>
+    public const float EdgeOverhang = 0.5f;
+
+    /// <summary>True when the body (centre ± <see cref="EdgeOverhang"/> × radius) reaches into an open quarter.</summary>
+    private bool BodyOverOpenSector(Vector2 p)
+    {
+        float r = p.Length();
+        if (r < 1e-4f) return false;
+        float a = MathF.Atan2(p.Y, p.X);
+        var (k, w) = CurrentCoverage();
+        float reach = w / 2 + EdgeOverhang * PlayerRadius / MathF.Max(r, 1f);   // sector half-width + overhang
+        for (int s = 0; s < k; s++)
+        {
+            float centre = _angle + s * MathF.Tau / k;
+            if (MathF.Abs(WrapAngle(a - centre)) <= reach) return true;
+        }
+        return false;
+    }
+
     private bool OnTiltedFlap(int i) => FlapAngle > 0 && OverFlap(_pos[i], out _, out _, out _, out _);
 
     /// <summary>
@@ -480,6 +499,9 @@ public sealed class TrapdoorTwirl : SimBase
             if (_st[i] != St.Stand) continue;
             if (th <= 0 || !OverFlap(_pos[i], out _, out float len, out float fromHinge, out Vector2 gap))
             {
+                // Doors fully open: a body hanging over the edge of the hole falls too (centre point alone let a
+                // player stand on the exact boundary between two open doors and win).
+                if (th >= FlapFallAngle && BodyOverOpenSector(_pos[i])) { Drop(i); continue; }
                 _y[i] = 0;
                 continue;
             }
