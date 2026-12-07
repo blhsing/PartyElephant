@@ -290,9 +290,14 @@ const webglAvailable = () => {
     return !!g;
   } catch { return false; }
 };
+// Diagnostics for devices where the 3D view silently falls back (shown under the pad, small): the reason text
+function why3D(pad, text) {
+  try { pad.append(h('div', { style: { position: 'absolute', left: '6px', right: '6px', bottom: '2px', font: '10px/1.2 sans-serif', color: '#8a7a66', textAlign: 'center', pointerEvents: 'none', zIndex: 5 } }, '2D view: ' + String(text).slice(0, 160))); } catch { /* cosmetic */ }
+}
 function attach3D(pad, el) {
   const st = { view: null, dead: false, pending: [] };
-  if (env.qs.has('no3d') || !webglAvailable()) return st;
+  if (env.qs.has('no3d')) return st;
+  if (!webglAvailable()) { why3D(pad, 'WebGL unavailable'); return st; }
   const me = S.you || {};
   import('./sizzle3d.js')
     .then((m) => m.createSizzle3D({ avatarId: me.avatarId, slot: slotOf(S.playerId) || 1, onLost: () => drop('context lost') }))
@@ -306,9 +311,9 @@ function attach3D(pad, el) {
       el.classList.add('view3d');
       for (const m of st.pending.splice(0)) v.feed(m);
     })
-    .catch((e) => { console.warn('sizzle3d unavailable, keeping the 2D pan', e); st.dead = true; });
+    .catch((e) => { console.warn('sizzle3d unavailable, keeping the 2D pan', e); st.dead = true; why3D(pad, (e && e.message) || e); });
   function drop(why) {
-    console.warn('sizzle3d dropped:', why);
+    console.warn('sizzle3d dropped:', why); why3D(pad, 'dropped: ' + why);
     if (st.view) st.view.destroy();
     st.view = null; st.dead = true;
     pad.classList.remove('has3d'); el.classList.remove('view3d');
