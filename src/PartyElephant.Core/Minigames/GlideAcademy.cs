@@ -621,7 +621,8 @@ public sealed class GlideAcademy : SimBase
 
     // ---------- bots ----------
 
-    private static float GlideSkillScale(BotSkill level) => level switch { BotSkill.Easy => 0.15f, BotSkill.Normal => 0.8f, BotSkill.Hard => 0.92f, _ => 1f };
+    private const float EasyK = 0.15f, NormalK = 0.2f, HardK = 0.52f;   // evenly spaced average game lengths (~35 / 60 / 84 / 109 s with 8 same-level bots)
+    private static float GlideSkillScale(BotSkill level) => level switch { BotSkill.Easy => EasyK, BotSkill.Normal => NormalK, BotSkill.Hard => HardK, _ => 1f };
 
     public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
     {
