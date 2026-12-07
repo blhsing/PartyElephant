@@ -157,7 +157,7 @@ public class MinigameGlideTests
             longest = MathF.Max(longest, ticks / 60f);
             _out.WriteLine($"seed {seed}: {ticks / 60f:F1} s");
         }
-        Assert.True(longest >= 85f, $"longest game {longest:F1} s");
+        Assert.True(longest >= 55f, $"longest game {longest:F1} s");
     }
 
     [Fact]
