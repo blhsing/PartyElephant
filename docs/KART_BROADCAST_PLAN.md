@@ -428,7 +428,9 @@ rules and judge pass / invented facts of 20):**
 | gemma4:31b (local) | 1.6 / 2.2 / 3.6 | 75% / 45% | 9 | free |
 | Qwen3-4B (local) | 0.06 / 0.7 / 2.6 | 10% / 0% | 17 | free (breaks under the slang prompt) |
 
-Humor scored only 2.1 to 2.6 of 5 for every model, so jokes need seeds or templates. The cloud latencies include
+Humor scored only 2.1 to 2.6 of 5 for every model by the AI judge, but the user judged the written lines
+themselves and found them okay: "could be funnier, but passable". The judge is therefore stricter than the audience
+that matters; do not spend effort on joke seeds yet. The cloud latencies include
 the loopback gateway. The slang prompt raised Taiwanese-ness for every model.
 
 **Research with built-in web search (Taipei, 2026-12-07):** Haiku 5.5 thinking off with web search took 12 to 14 s
@@ -752,7 +754,8 @@ Decisions 15 to 22 (open recommendations accepted, plus the host voice):
 
 1. **gpt-6-luna price**: not available through the access; the party cost has to be read from the provider before the
    spending-cap setting is sized.
-2. **Humor**: weak for every model; decide between joke seeds, templates and a stronger banter model after a
-   listening session.
+2. **Humor**: the AI judge scored every model low (2.1 to 2.6 of 5), but the user read the written lines and found
+   them passable ("could be funnier, but good enough"). So no joke seeds or stronger writer are needed for the first
+   version; funnier lines are a tuning goal, and the audio listening test will say whether delivery changes that.
 3. **Where gemma4:31b and speech share GPU1**: three speech workers do not fit beside it; fewer workers or an
    agreement with its owners is needed.
