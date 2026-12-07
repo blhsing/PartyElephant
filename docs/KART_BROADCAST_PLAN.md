@@ -447,7 +447,7 @@ before anything is read on air.
   the speaker's name, so a mispronounced name is still readable.
 - **Voice of the hosts (decided)**: casual, internet-savvy and playful, like friends commentating a game night. Slang
   and internet speak are encouraged. For zh-TW the audience is Taiwanese, so the hosts use **Taiwanese slang and
-  Taiwan internet culture** (PTT and Dcard style, Taiwanese Mandarin phrasing with a little Taiwanese Hokkien flavour)
+  Taiwan internet culture** (PTT and Dcard style, Taiwanese Mandarin phrasing, but all in Mandarin that reads naturally aloud)
   and not mainland or Hong Kong wording; English games use casual internet English. The persona prompts carry a
   small, curated slang list per language (maintained by hand, with examples of use), and the writer is told to use
   slang naturally and sparingly, not in every line.
@@ -457,6 +457,13 @@ before anything is read on air.
   listening test checks a sample of slang lines before the list is frozen.
 - **Slang and kindness**: slang is for energy, not for insults. The gentle-only rule (§4.8) still applies, and the
   blocklist covers slurs, vulgar words and mocking terms, including their slang spellings.
+- **No Hokkien-only slang (decided)**: the writer avoids slang that only makes sense when pronounced in Taiwanese
+  Hokkien (for example 凍未條, written as Mandarin characters for a Hokkien sound), because the speech model cannot be
+  expected to mix Hokkien with Mandarin. Only slang that a Mandarin reader says correctly is allowed. The validator
+  carries a blocklist of Hokkien-sound spellings (starting with 凍未條, and extended from the listening test).
+- **No English mixed into Chinese (decided)**: zh-TW lines stay in Chinese, except for terminology and names (a
+  product or game term, a proper name); no casual English words or letter slang (no "again", "cool", "GG"). The
+  validator's allowed list of Latin letters (§4.8) is limited to those terms and names; English games stay in English.
 - Family-friendly at all times; the tone is warm. The hosts tease, they never mock.
 
 ### 4.4 Three layers of talk
@@ -739,7 +746,7 @@ Decisions 15 to 22 (open recommendations accepted, plus the host voice):
 | 19 | Broadcast | Boos for villain moments only |
 | 20 | Broadcast | Research location set by the host in the menu, not detected |
 | 21 | Broadcast | Without the server: Fallback mode with pre-rendered lines and the crowd, so the installer still ships a complete game |
-| 22 | Broadcast | Host voice: casual and internet-savvy with slang encouraged; Taiwanese slang for zh-TW (§4.3) |
+| 22 | Broadcast | Host voice: casual and internet-savvy with slang encouraged; Taiwanese slang for zh-TW, but no Hokkien-only slang and no English mixed into Chinese except terms and names (§4.3) |
 
 **Still open**:
 
