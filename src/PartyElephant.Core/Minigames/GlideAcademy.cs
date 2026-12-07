@@ -621,12 +621,15 @@ public sealed class GlideAcademy : SimBase
 
     // ---------- bots ----------
 
+    private static float GlideSkillScale(BotSkill level) => level switch { BotSkill.Easy => 0.15f, BotSkill.Normal => 0.8f, BotSkill.Hard => 0.92f, _ => 1f };
+
     public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
     {
         if (!Index.TryGetValue(playerId, out int i) || !Flying(i)) return PlayerInput.Idle;
-        float skill = SkillFor(i, level);
+        // Glide bots fly too well at the lower levels: scale their skill down (Expert unchanged)
+        float skill = SkillFor(i, level) * GlideSkillScale(level);
         Vector2 p = _pos[i];
-        float react = 0.9f + 2.4f * skill;            // seconds of warning the bot uses
+        float react = (level == BotSkill.Easy ? 0.5f : 0.9f) + 2.4f * skill;            // seconds of warning the bot uses
         Swarm? next = null;
         foreach (var s in _swarms)
             if (!s.Resolved && s.Age < s.ArriveAge && (next == null || s.ArriveAge - s.Age < next.ArriveAge - next.Age)) next = s;
@@ -637,11 +640,11 @@ public sealed class GlideAcademy : SimBase
             if (_botSwarm[i] != next.Id)
             {
                 _botSwarm[i] = next.Id;
-                _botErr[i] = new Vector2(Gauss(rng), Gauss(rng)) * ((level == BotSkill.Expert ? 0.04f : 0.08f) + 0.55f * (1 - skill));
+                _botErr[i] = new Vector2(Gauss(rng), Gauss(rng)) * ((level == BotSkill.Expert ? 0.04f : 0.08f) + 0.55f * (1 - skill)) * (level == BotSkill.Easy ? 1.6f : 1f);
                 _botPick[i] = rng.Next(1000);
                 _botTargetTick[i] = int.MinValue / 2;
                 // Easy bots now and then simply don't notice a swarm coming
-                _botDaze[i] = level == BotSkill.Easy && rng.NextDouble() < 0.08;
+                _botDaze[i] = level == BotSkill.Easy && rng.NextDouble() < 0.3;
             }
             if (_botDaze[i]) { /* keeps cruising toward home */ }
             else if (TickNo - _botTargetTick[i] >= (level == BotSkill.Expert ? 3 : 6))   // re-plan 10–20x per second
