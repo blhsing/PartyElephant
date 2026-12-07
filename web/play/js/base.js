@@ -58,7 +58,7 @@ const needsMotionTap = hasMotion && typeof DeviceMotionEvent.requestPermission =
 const hasCamera = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 // Sign-in popup ("captive network assistant") detection. iOS: the popup's WebKit has no "Safari/" token and no
 // motion permission API; Android: the portal app is a WebView ("; wv)"). Feature gaps count too.
-const iosPopupUa = isIOS && !/Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+const iosPopupUa = isIOS && !/CriOS|FxiOS|EdgiOS/.test(ua) && (!/Safari\//.test(ua) || !hasCamera || (hasMotion && !needsMotionTap));
 const androidPopupUa = isAndroid && /; wv\)/.test(ua);
 const reasons = [];
 if (isIOS && hasMotion && !needsMotionTap) reasons.push('motion');

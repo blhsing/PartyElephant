@@ -5,7 +5,7 @@ import { loadAvatars, toast, watchNames } from './widgets.js';
 import { S, send, changed, onChange, inMinigame, isMe } from './store.js';
 import { play, haptic, flash, keepAwake, stopVibration, unlockAudio } from './fx.js';
 import { initPhotos, onPhotoChunk, onPhotoAck, resetPhotoTransfers } from './photos.js';
-import { joinScreen, roomScreen, connectScreen, handoffScreen, byeScreen } from './screens-join.js';
+import { joinScreen, roomScreen, connectScreen, handoffScreen, byeScreen, openBrowserSheet } from './screens-join.js';
 import { makeHeader, makeOverlays, lobbyScreen, waitScreen, playScreen, resultsScreen, podiumScreen, openUplink, rankList } from './screens-game.js';
 import { weScreen, giftGrid } from './screens-we.js';
 
@@ -73,6 +73,8 @@ function applyState(m) {
   const prevPhase = S.phase;
   if (m.you) S.you = m.you;
   if (typeof m.registered === 'boolean') S.registered = m.registered;
+  // iPhone sign-in sheet: offer the move to Safari once, as soon as the player is in (iOS cannot open Safari by itself)
+  if (S.registered && env.popup && env.isIOS && !S.sheetAuto && !S.handoff) { S.sheetAuto = true; setTimeout(openBrowserSheet, 600); }
   if (typeof m.canEdit === 'boolean') S.canEdit = m.canEdit;
   if (m.taken) S.taken = m.taken;
   if (m.phase) S.phase = m.phase;
