@@ -307,10 +307,13 @@ export function playScreen() {
   const readyBtn = btn({ label: '', kind: 'cream', cls: 'ready', quiet: true, onclick: () => { const r = !(S.you && S.you.ready); send({ t: 'ready', ready: r }); play(r ? 'ready' : 'tap', 0.8); vibrate('tap'); } });
   const rulesBtn = btn({ icon: 'book', label: t('rules.short'), kind: 'cream', small: true, block: false, onclick: () => { rules = openRules(mg); } });
   const bottom = h('div.play-bottom', rulesBtn, h('div.ready-wrap', readyBtn, readyCount));
+  // iOS only grants motion access inside a tap: when the rules sheet never asked (joined mid-game, sheet dismissed), offer the tap here
+  const motionBtn = btn({ icon: 'phone', label: t('motion.enable'), kind: 'gold', small: true, block: false, onclick: async () => { await requestMotion(); if (motion.status === 'granted') calibrate(); changed(); } });
+  motionBtn.hidden = true;
   const el = h('div.screen.play', { 'data-scheme': sc },
     h('div.play-top', h('span.mg-badge.' + mg.id, icon({ sizzle: 'flame', glide: 'glider', trapdoor: 'trapdoor', bumper: 'bumper' }[mg.id] || 'star')),
       h('div.mg-title', h('b', mgName(mg)), h('span', roundLabel())), phaseTag),
-    hint, ctl.el, bottom, count, over);
+    hint, motionBtn, ctl.el, bottom, count, over);
   let rules = null, lastPhase = '', lastCount = null, lastState = '', lastHint = '', goTimer = null, lastReady = null;
 
   // Rules sheet: once per minigame id; motion games also whenever the sensors still need the player's tap (iOS asks
@@ -354,6 +357,7 @@ export function playScreen() {
       }
     },
     update() {
+      motionBtn.hidden = !(env.needsMotionTap && needsMotion(sc) && !(sc === 'tilt' && prefs.glideCtl === 'stick') && motion.status === 'unknown');
       if (mg.id === 'sizzle') sizzleSound(S.fb || {});
       const phase = S.phase;
       if (phase !== lastPhase) {
