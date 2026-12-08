@@ -391,16 +391,35 @@ pre-rendered lines and keeps the crowd, so the party never depends on it.
 
 | Piece | Result | Where |
 |---|---|---|
-| Speech: VoxCPM2, streaming | first audio 130 ms after text, RTF 0.77, about 3 streams per GPU, 6.6 GB | aiml03 (RTX 6000 Ada) |
+| Speech: **Qwen3-TTS 1.7B VoiceDesign, streaming (chosen)** | first audio 26 ms, RTF 0.13 / 0.16 / 0.19 with 1 / 4 / 8 simultaneous streams, about 8.3 GB; toneless CER 4.8% (name lines 10.4%) | aiml03 (RTX 6000 Ada), vLLM-Omni 0.34 |
+| Speech: VoxCPM2 (replaced, see the bake-off below) | first audio 130 ms, RTF 0.77 (1.53 with 8 streams), about 3 streams per GPU, 6.6 GB | aiml03 |
 | Text: Qwen3-4B | first clause 0.31 s, full line 0.75 s; facts correct on 70% of lines, 49% pass every check | aiml03 |
 | Event to first audio (Qwen3-4B, then VoxCPM2) | median 0.45 s, p95 0.55 s | aiml03, beside its other services |
 | Text: diffusiongemma | 1.15 s per line, no streaming, facts 95%, often garbled | dgx02 |
 | Text: gemma4:31b | 2.2 s per line, fluent, facts 83% (12 lines) | aiml03, another team's service |
 | Either model on the game laptop | 2.8 to 4.1 s per line, speech RTF 2.1 to 2.3 | Radeon 8060S; **not usable live** |
 
-Not yet tested: vLLM, long banter lines in
-VoxCPM2, two alternating voices in one stream, ASR on live-chain audio, any listening. VoxCPM2 rushed and
-mispronounced short shouted name lines (18% toneless error) in the earlier test.
+Not yet tested: long banter lines and two alternating voices with Qwen3-TTS, whether one designed voice stays the same
+voice from line to line (§4.9), ASR on live-chain audio. The user listened to the bake-off and found Qwen3-TTS 1.7B
+the best and most emotional; the Qwen3-4B text numbers above were measured with VoxCPM2 as the speech stage and
+will be re-measured with Qwen3-TTS. VoxCPM2 rushed and mispronounced short shouted name lines (18% toneless
+error) in the earlier test.
+
+**Speech bake-off (aiml03, one RTX 6000 Ada, ASR read-back and pitch measurements, then listened to by the user):**
+
+| Model | First audio | RTF with 1 / 4 / 8 streams | Toneless CER | Emotion control | Verdict |
+|---|---|---|---|---|---|
+| **Qwen3-TTS 1.7B VoiceDesign** | 26 ms | 0.13 / 0.16 / 0.19 | 4.8% | voice and delivery described in text | **chosen** (best by ear) |
+| Qwen3-TTS 0.6B CustomVoice | 22 ms | 0.10 / 0.12 / 0.15 | 5.7% | barely changes (preset voices) | no |
+| VoxCPM2 | 130 ms | 0.77 / 1.22 / 1.53 | 8.1% | style string in parentheses | replaced |
+| CosyVoice3-0.5B | 472 ms (over 1 s at 4 streams) | 0.28 / 0.52 / 0.58 | 2.7% | none that works on this stack | no |
+| IndexTTS-2 | 1.26 s, no streaming | 0.47 / 0.71 / 1.03 | 1.2% | works (`emo_text`), 3 to 4 s per line | possible for pre-rendered lines |
+| MOSS-TTS-Realtime | 1.17 s | 0.97 / 3.47 / 7.06 | 1.8% | reference clip only | no |
+| Fish S2-Pro | did not run on this stack | | | | unranked |
+
+Files: `.local/voice_test/bakeoff/bakeoff.html` and `.local/voice_test/broadcast_eval/excited/excited.html`. The
+VoxCPM2 excitement recipes (style string plus 哇！ or 來了來了！ prefix, cfg 2 to 3) stay on record as the fallback
+if Qwen3-TTS does not hold up in the live-chain test.
 
 **Two-GPU split (aiml03, Qwen3-4B text then VoxCPM2 speech, 12 events x 2 reps, median / p95 event to first audio):**
 
@@ -445,7 +464,9 @@ before anything is read on air.
 - **Colour host** (second voice): reacts, explains, jokes, remembers. Longer, calmer lines.
 - Fixed personas with names, a catchphrase or two each, and a relationship (friendly teasing). Written once in the
   system prompt, in both languages. **One language per game**, decided by the lobby language, for lines and names alike.
-- Voices: two synthetic reference voices (no real person is cloned). Subtitles on the TV for every spoken line, with
+- Voices: synthetic voices only (no real person is cloned), **picked per host in the host menu from a catalogue**
+  (§4.9). Defaults: the play-by-play host is a young, energetic male; the colour host is a **mature, warm, confident
+  woman** (about 35 to 45, lower and fuller than the earlier default, which sounded too young). Subtitles on the TV for every spoken line, with
   the speaker's name, so a mispronounced name is still readable.
 - **Voice of the hosts (decided)**: casual, internet-savvy and playful, like friends commentating a game night. Slang
   and internet speak are encouraged. For zh-TW the audience is Taiwanese, so the hosts use **Taiwanese slang and
@@ -567,8 +588,37 @@ A small state machine in the TV game decides what is said and when. No model dec
 
 ### 4.9 Speech
 
-- VoxCPM2 streaming on the GPU server: each host is one voice; lines are sent clause by clause so audio starts while
-  the rest is still being written. Budget: at most 2 streams in normal use, 3 at a peak.
+- **Qwen3-TTS 1.7B VoiceDesign** streaming on the GPU server (decided, replacing VoxCPM2): each host is one voice;
+  lines are sent clause by clause so audio starts while the rest is still being written. First audio is about 26 ms
+  and 8 simultaneous streams still run at RTF 0.19, so the old limit of 2 to 3 streams no longer applies; the
+  budget is the two hosts plus the sample button (below), about 8 GB.
+- **A voice is a text description** (VoiceDesign): who the speaker is, age, pitch, pace and manner, in the speech
+  model's own language. **Excitement is part of the same description**: the director's excitement level (§4.5)
+  picks one of a few delivery phrases per host (calm, lively, shouting, dramatic) that are appended to the voice
+  description, so the same voice gets louder and higher without changing who it is. The user judged the Qwen3-TTS
+  excited clips the most emotional of all models tried; the phrases are tuned by ear.
+- **Same voice every line (to test first)**: a designed voice may drift between requests. The test is to render 20
+  lines with one description and compare them by ear and by pitch. If they drift, the fix is to render one reference
+  clip per host from the description and use Qwen3-TTS's clone mode with it for every line (still a synthetic voice).
+- **Voice catalogue (host menu)**: about 8 voices per host seat, each a name, a one-line label in both languages and a
+  voice description, shipped as data (`voices.json`). Suggested set, to be tuned by ear:
+  - *Play-by-play seat*: 熱血少年 (young, bright), 球場老將 (gravelly, veteran), 活潑大哥 (friendly, upbeat),
+    戲劇旁白 (deep, theatrical), 少年音 (light, fast), 電視主播 (clear, polished), 冷面笑匠 (dry, deadpan), 大聲公 (loud, booming).
+  - *Colour seat*: 成熟姐姐 (mature, warm, confident, the default), 優雅女王 (low, elegant), 知性主持 (calm, intelligent),
+    爽朗大姐 (laughing, down to earth), 甜美少女 (young, sweet), 沉穩大叔 (steady, wise, male), 毒舌老師 (sharp, teasing), 溫柔奶奶 (soft, gentle).
+  - Any voice may be picked for either seat, and the two seats may not hold the same voice at once.
+- **Voice picker with a random sample line**: in the host menu (and the TV settings panel) each seat has a list of
+  voices. Picking one, or pressing a Sample button, speaks **a fresh, short, catchy line in that voice** at once, so the
+  host hears the voice, not a label. The line is chosen randomly and **stays within the game's theme** (Christmas toys
+  and the four minigames): a shipped bank of about 40 short lines per language with filled slots (a minigame name,
+  a toy, a prop, a cheer) is combined at random, never the same line twice in a row, 8 to 14 Chinese characters or
+  about 8 words. If the writer endpoint is reachable it may instead write a new line from the same theme prompt; the
+  validator (§4.8) checks it either way. The sample is spoken at the seat's current excitement style, is cancelled by
+  the next pick, plays on the Commentary bus, and shows the line as a subtitle. The sample needs the server (Full
+  mode); without it the picker shows the choice but cannot preview it, and Fallback mode keeps the default voices
+  (the shipped bank is rendered with them).
+- The chosen voices are saved in the settings (`hostVoiceA`, `hostVoiceB`), and a voice that is later removed from
+  the catalogue falls back to that seat's default.
 - The laptop plays the stream, shows the subtitle and mixes it over game audio (music and crowd duck under speech).
 - **Pre-rendered set** (ships with the game, both languages): interruption phrases, laughs and reactions for each
   host, the template lines, and the full fallback bank (§4.12). These also cover the first seconds
@@ -598,9 +648,9 @@ Runs on the laptop in Godot. No model, no server; it works even in fallback mode
 | Part | Host |
 |---|---|
 | Director, validator, event feeds, history, research, crowd, mixing, subtitles | the game laptop |
-| Layer-A text model (Qwen3-4B) and VoxCPM2 | a GPU server on the LAN (tested: aiml03) |
+| Layer-A text model (Qwen3-4B) and Qwen3-TTS 1.7B VoiceDesign | a GPU server on the LAN (tested: aiml03) |
 | Banter writer | a hosted model (gpt-6-luna) through the endpoint slots; gemma4:31b on the server as the offline option |
-| Speech | a **separate GPU from zonos2** (§4.2); about 20 GB for three streams |
+| Speech | a **separate GPU from zonos2** (§4.2); about 8 GB, enough for all streams of a party |
 
 - A small **broadcast service** on the server exposes two calls: write lines (streams text) and speak (streams
   audio). The game finds it through a configured address; nothing else on the server is touched.
@@ -643,7 +693,7 @@ event feed. No model runs on the laptop's GPU during play (it belongs to renderi
   language is used per game.
 - **Name lines** (about 6 templates per player) need the players' names, so they are rendered after names are set,
   in the lobby language only, and cached. In Fallback mode that is a low-priority background job on the laptop CPU
-  (the laptop is slow: VoxCPM2 ran at about twice real time on its GPU), checked by an ASR round trip; a bad clip
+  (the laptop is slow: VoxCPM2 ran at about twice real time on its GPU; Qwen3-TTS is not yet measured there), checked by an ASR round trip; a bad clip
   falls back to a generic line.
 - **Rule (decided)**: in Fallback mode the racing minigame is **postponed until all its name lines are ready, or
   until it is the only minigame yet to be played**. When racing comes up in the random order and the lines are not
@@ -653,7 +703,10 @@ event feed. No model runs on the laptop's GPU during play (it belongs to renderi
 - **Voices for the shipped bank** (measured by ASR, not listened to): Fish Audio Drama 3 had the lowest error rate
   (7 to 10%) but needs 35 to 43 GB of GPU memory and has licence limits (commercial licence above about US$500k
   revenue, no hosted service, attribution); Qwen3-TTS and Ming 0.5B were next (about 8%); VoxCPM2 is the preferred
-  voice by ear so far (14 to 17%). The bank is rendered offline once, so speed does not matter there.
+  voice by ear in the first round (14 to 17%). **Superseded**: in the later bake-off the user preferred Qwen3-TTS 1.7B
+  VoiceDesign, so the bank is rendered with it, in the default voices (the shipped bank cannot follow a host's voice
+  choice, so a voice other than the default is used for live lines only). The bank is rendered offline once, so speed
+  does not matter there.
 
 ## Part 5: Building it
 
@@ -677,7 +730,9 @@ event feed. No model runs on the laptop's GPU during play (it belongs to renderi
 
 - `PartyElephant.Core`: an event feed interface for sims; the four current sims emit events, the two kart sims are
   built with it from the start.
-- `game/`: director, broadcast client, subtitle strip, crowd mixer, host-menu settings (endpoints, switches).
+- `game/`: director, broadcast client, subtitle strip, crowd mixer, host-menu settings (endpoints, switches), and
+  the host voice picker (`voices.json` catalogue, `hostVoiceA` and `hostVoiceB` settings, the sample-line bank and its
+  Sample button, §4.9).
 - `PartyElephant.Server`: player history store, research job, settings.
 - New: the broadcast service for the GPU server (outside the game installer).
 
@@ -728,6 +783,7 @@ together.
 |---|---|
 | A wrong or unkind line is spoken to a room of guests | validator, gentle-only rules, templates for key moments, switches in the host menu |
 | The voice sounds rushed or wrong, especially on names | listening test first; subtitles; name check in the lobby; host can correct a reading |
+| A designed voice drifts from line to line, or a catalogue voice sounds bad | 20-line drift test before building; clone mode from one rendered reference clip per host; every catalogue voice is listened to before it ships |
 | Server, LAN or internet link fails mid-party | automatic drop to Fallback mode; the game never waits for speech |
 | Talk becomes tiring or repetitive over a long party | talk budget, memory list, silence allowed, volume and off switches |
 | Shared GPU is busy with other teams' work | agreement beforehand; mode check at start; Fallback |
@@ -752,7 +808,7 @@ together.
 | 9 | Pop | Christmas theme throughout: a snow globe on a mantelpiece, gingerbread fort, gift-box maze, toy train, toy factory, drum trampolines, a Christmas-tree carousel, hot-cocoa floods, baubles |
 | 10 | Broadcast | One language per game: the lobby language |
 | 11 | Broadcast | Fallback mode postpones racing until its name lines are ready or it is the only minigame left (§4.12) |
-| 12 | Broadcast | Live play-by-play: Qwen3-4B for text and VoxCPM2 for speech on the GPU server; other models may be unloaded from its GPUs for the length of a party |
+| 12 | Broadcast | Live play-by-play: Qwen3-4B for text and Qwen3-TTS 1.7B VoiceDesign for speech (replaced VoxCPM2 after the bake-off) on the GPU server; other models may be unloaded from its GPUs for the length of a party |
 | 13 | Broadcast | Hosted model endpoints (Claude, ChatGPT) are configured in Party Elephant's own settings; Rushiamy is only a one-time import source |
 | 14 | Broadcast | Sending player names to a hosted model is accepted; banter and research writers are chosen on quality, latency and cost |
 
@@ -773,6 +829,15 @@ Decisions 15 to 22 (open recommendations accepted, plus the host voice):
 | 25 | Broadcast | Dates: the hosts never recite the exact date (no month, day or weekday); the number of days before Christmas is encouraged; the date is left out of the facts sheet |
 | 26 | Broadcast | Hokkien-origin slang that reads as plain Mandarin (母湯, 好家在) is allowed; only Hokkien-sound spellings that need Hokkien pronunciation (凍未條) are blocked |
 | 27 | Broadcast | The other team's gemma4:31b may be unloaded from a GPU as needed to give speech the best latency (recorded and restored each time) |
+
+Decisions 28 to 31 (speech model and host voices):
+
+| # | Area | Decision |
+|---|---|---|
+| 28 | Broadcast | Speech model: Qwen3-TTS 1.7B VoiceDesign replaces VoxCPM2 (best by ear and fastest in the bake-off, §4.2) |
+| 29 | Broadcast | Default colour-host voice is a mature, warm, confident woman (not the earlier young-sounding voice) |
+| 30 | Broadcast | Host menu offers about 8 voices per seat, from a shipped `voices.json` catalogue; the choice is saved per seat (§4.9) |
+| 31 | Broadcast | Picking a voice speaks a random, short, catchy sample line within the Christmas and minigame theme, built from a shipped bank (or the writer when reachable) and checked by the validator |
 
 **Still open**:
 
