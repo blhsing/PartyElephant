@@ -398,3 +398,12 @@ Plain stills stay available as `res://assets/characters/portraits/<id>.webp`.
   default `face_on = false` it shows the baked neutral face, so `MgChibi` and `Avatar3D` keep working unchanged.
 - Review scene: `tools\godot\run.ps1 -EngineArgs "res://src/Characters/AvatarTest.tscn" -GameArgs "--win --mute
   --attach --avatar-test=expr|gest|react --shot=… --shot-at=… --quit-at=…"`.
+
+### 5.7 Broadcast highlight layer (test hooks)
+
+Event-driven shots, instant replay, lower thirds and the moments reel for the racing views. Design and the plug-in list for
+Jingle Pop: `docs/BROADCAST_HIGHLIGHTS.md`. Test hooks (times are seconds of view age, i.e. since the race started on the TV):
+`--hl-force=kind@S,...` fires a highlight event (kinds: `crash bighit jump overtake leadchange lastlaplead fall itemhit itemuse pickup shortcut boostchain finish photo pop elim steal`),
+`--hl-reel-at=S` starts the "top moments" reel, `--hl-shots=name@S,...` with `--hl-shot-dir=DIR` saves screenshots `name_<lang>.png`,
+`--hl-rshots=name@offset,...` the same, but the offset is seconds after the first replay started, `--hl-stats` logs every highlight event with priority and whether it was shot or replayed,
+`--hl-off` switches the layer off (baseline for frame time measurements).
