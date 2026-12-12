@@ -3,7 +3,7 @@
 //   - input: gravity-vector steering with a calibration tap (rallydrive.js), gas / brake touch zones, item and talent
 //     buttons (hooks only: the server ignores them until the item step), auto-accelerate, touch-steer fallback, keyboard
 //   - view: the server's `view` stream -> own-kart prediction + interpolated rivals -> chase camera (rally3d.js) or the
-//     2D fallback (rally2d.js), HUD (place, lap, speed / boost meter, drift sparks, wrong way, respawn), minimap
+//     2D fallback (rally2d.js), HUD (place, lap, speed / boost meter, drift sparks, wrong way, respawn)
 // makeDrive(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
 import { icon, sheet, btn, slotInfo, slotMarker } from './widgets.js';
@@ -371,26 +371,7 @@ export function makeDrive(mg, helpers = {}) {
     itemBtn.classList.toggle('dim', true); talentBtn.classList.toggle('dim', true);   // items and talents come in a later step
   }
 
-  // ------------------------------------------------------------ overlay: kart tags, minimap, speed lines
-  let miniBase = null, miniBox = null;
-  function buildMini() {
-    const m = st.model, d = 118 * 2;
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (let i = 0; i < m.count; i++) { x0 = Math.min(x0, m.X[i]); x1 = Math.max(x1, m.X[i]); z0 = Math.min(z0, m.Z[i]); z1 = Math.max(z1, m.Z[i]); }
-    const pad2 = 12, sc = (d - 2 * pad2) / Math.max(x1 - x0, z1 - z0);
-    miniBox = { x0, z0, sc, ox: pad2 + ((d - 2 * pad2) - (x1 - x0) * sc) / 2, oz: pad2 + ((d - 2 * pad2) - (z1 - z0) * sc) / 2, d };
-    const c = document.createElement('canvas'); c.width = c.height = d;
-    const g = c.getContext('2d');
-    g.fillStyle = 'rgba(46,38,86,.72)'; g.beginPath(); g.roundRect ? g.roundRect(0, 0, d, d, 22) : g.rect(0, 0, d, d); g.fill();
-    g.lineJoin = 'round'; g.lineCap = 'round';
-    const path = () => { g.beginPath(); for (let i = 0; i <= m.count; i += 2) { const k = i % m.count; const [px, pz] = mp(k === 0 && i ? m.X[0] : m.X[k], m.Z[k]); i === 0 ? g.moveTo(px, pz) : g.lineTo(px, pz); } g.closePath(); };
-    g.strokeStyle = '#3A2348'; g.lineWidth = 11; path(); g.stroke();
-    g.strokeStyle = '#FFF6E5'; g.lineWidth = 6.5; path(); g.stroke();
-    const [sx, sz] = mp(m.X[Math.round(m.startS / (m.length / m.count)) % m.count], m.Z[Math.round(m.startS / (m.length / m.count)) % m.count]);
-    g.fillStyle = '#F2364B'; g.fillRect(sx - 7, sz - 2, 14, 4);
-    miniBase = c;
-  }
-  const mp = (x, z) => [miniBox.ox + (x - miniBox.x0) * miniBox.sc, miniBox.oz + (z - miniBox.z0) * miniBox.sc];
+  // ------------------------------------------------------------ overlay: kart tags, speed lines (no minimap on the phone: the TV has it)
   function drawOverlay(now, others) {
     const W = over.width, H = over.height;
     if (!W) return;
@@ -418,23 +399,6 @@ export function makeDrive(mg, helpers = {}) {
         const a = ((i * 137.5 + now * 0.35) % 360) * Math.PI / 180, r0 = (0.34 + ((i * 0.37 + now * 0.002) % 0.3)) * H, r1 = r0 + (0.1 + 0.05 * (i % 3)) * H;
         octx.beginPath(); octx.moveTo(W / 2 + Math.cos(a) * r0 * 1.7, H / 2 + Math.sin(a) * r0 * 0.9); octx.lineTo(W / 2 + Math.cos(a) * r1 * 1.7, H / 2 + Math.sin(a) * r1 * 0.9); octx.stroke();
       }
-    }
-    // minimap: every racer, slot colour + shape + number
-    if (st.model) {
-      if (!miniBase) buildMini();
-      const ms = 118 * dpr, mx = W - ms - 8 * dpr, my = 8 * dpr;
-      octx.drawImage(miniBase, mx, my, ms, ms);
-      const f = ms / miniBox.d;
-      const mark = (slot, x, z, size, ring) => {
-        const [px, pz] = mp(x, z); const im = markerImg(slot); if (!im.complete || !im.naturalWidth) return;
-        const cx = mx + px * f, cy = my + pz * f, s = size * dpr;
-        if (ring) { octx.fillStyle = '#FFC93C'; octx.beginPath(); octx.arc(cx, cy, s * 0.66, 0, 7); octx.fill(); }
-        octx.drawImage(im, cx - s / 2, cy - s / 2, s, s);
-      };
-      const seen = new Set();
-      for (const [id, o] of st.others.far) { seen.add(id); mark(slotOf(id), o.x, o.z, 11); }
-      for (const [id, o] of others) { seen.add(id); mark(slotOf(id), o.x, o.z, 14); }
-      if (k) mark(slotOf(S.playerId), k.x, k.z, 19, true);
     }
   }
 

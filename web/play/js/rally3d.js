@@ -2,7 +2,7 @@
 // sizzle3d.js). Draws the track from the model baked from the track JSON (rallytrack.js: the same samples the server's
 // physics uses), the player's own kart and the nearest rivals as low-poly karts built in code (the Blender glb cars are
 // not wired yet), item boxes, a stable horizon (the camera rolls against the phone's wheel angle) and a few effects.
-// The other racers exist only on the minimap (drawn by rallyscreen.js).
+// Only the nearest rivals are drawn (no minimap on the phone; the TV broadcast has one).
 //
 //   const v = createRally3D({ model, night, onLost });   // throws when WebGL or a shader fails (caller falls back to 2D)
 //   host.append(v.el);  v.render(state, dtSec);  v.tags  // projected kart tags of the last frame

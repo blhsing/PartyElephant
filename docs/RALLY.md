@@ -115,6 +115,10 @@ Track geometry: the `view` message carries only a track id, so the phone loads `
 mirrored on the phone when `mir` is set). Regenerate it and the parity vectors with
 `cd tools/rally-phone && dotnet run -- ../..` after any track change.
 
+There is no minimap on the phone drive screen (decision): the HUD is place, lap, speed/boost meter, drift sparks, wrong-way
+and respawn messages and the item/talent buttons; the other racers show only as the nearest 12 in the 3D view (kart tags with
+slot colour, shape and number). The TV broadcast keeps its minimap.
+
 Try it (desktop browser, real sim, bots):
 `dotnet run --project src/PartyElephant.Server -- --dev --no-network --fresh --data <dir> --dev-port 47811 --display-port 47810 --web web/play`,
 open `http://localhost:47811/?room=DEV&hud`, join, then
