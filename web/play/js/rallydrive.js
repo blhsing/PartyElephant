@@ -88,7 +88,7 @@ export function parseView(m) {
   return {
     k: m.k,
     me: { x: n(me.x), y: n(me.y), z: n(me.z), h: n(me.h), vx: n(me.vx), vy: n(me.vy), vz: n(me.vz), om: n(me.om), gr: n(me.gr), dr: n(me.dr), bo: n(me.bo), sf: n(me.sf),
-      s: n(me.s), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr), gh: n(me.gh) },
+      s: n(me.s), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr), gh: n(me.gh), rt: n(me.rt), ce: n(me.ce) },
     near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh) })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z) })) : null,
     full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir } : null,
@@ -183,6 +183,7 @@ export class Predictor {
     this.serverOwned = false;             // the server decides this kart now (fell, elf carry, finished, gone)
     this.stats = { n: 0, sum: 0, max: 0, snaps: 0, errs: [] };
     this.events = [];
+    this.clockOff = 0;                    // server tick = local tick + clockOff (the track elements move with the server clock)
     this.model = model; this.probe = null; this.contactMargin = 0.1; this.minClosing = 8; this.resyncDist = 0.35;
     this.rivals = null;                   // OthersStream: kart-to-kart contact is predicted against the interpolated rivals
   }
@@ -205,6 +206,7 @@ export class Predictor {
       this.ticks++;
       this._contact(nowMs);
       if (this.serverOwned || this.ticks < this.followUntil) continue;
+      this.shadow.clock = this.ticks - 1 + this.clockOff; this.kart.clock = this.shadow.clock + this.oneWayTicks;
       this.kart.tick(p.steer, p.accel, p.brake);
       if (this.kart.events.length) { this.events.push(...this.kart.events); this.kart.events.length = 0; }
       const d = this.hist[Math.max(0, this.hist.length - 1 - this.oneWayTicks)];
@@ -242,17 +244,17 @@ export class Predictor {
     this.excessMs = Math.max(0, at - this._base);
   }
 
-  _own(me) { const k = this.kart; k.load(me); this.serverOwned = true; this.have = true; this.hist.length = 0; this.ring.length = 0; }
+  _own(me, tick = null) { const k = this.kart; k.load(me, tick); if (tick != null) this.clockOff = tick - this.ticks; this.serverOwned = true; this.have = true; this.hist.length = 0; this.ring.length = 0; }
 
   /** The server's own-kart view `me` (tick `serverTick` of the server) arrived at `nowMs`. */
   onServer(me, serverTick = null, nowMs = 0) {
     this._sync(serverTick, nowMs);
     const k = this.kart;
-    if (me.s >= 3) { this._own(me); return; }          // falling, carried, finished, gone: the server owns the kart
+    if (me.s >= 3) { this._own(me, serverTick); return; }          // falling, carried, finished, gone: the server owns the kart
     if (!this.have || this.serverOwned) {
-      k.load(me); this.shadow.load(me); this.have = true; this.serverOwned = false; this.hist.length = 0; this.ring.length = 0; this.acc = 0; return;
+      k.load(me, serverTick); this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.have = true; this.serverOwned = false; this.hist.length = 0; this.ring.length = 0; this.acc = 0; return;
     }
-    if (this.ticks < this.followUntil) { if (this.ticks >= this.followMin && Math.hypot(me.vx, me.vz) > 3) this.followUntil = 0; k.load(me); this.shadow.load(me); this.ring.length = 0; this.stats.follow = (this.stats.follow || 0) + 1; return; }
+    if (this.ticks < this.followUntil) { if (this.ticks >= this.followMin && Math.hypot(me.vx, me.vz) > 3) this.followUntil = 0; k.load(me, serverTick); this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.ring.length = 0; this.stats.follow = (this.stats.follow || 0) + 1; return; }
     const down = this.oneWayTicks + Math.round(this.excessMs / (1000 / HZ));
     const want = this.ticks - down;
     // The trip times are only estimates and one tick is 0.4 m at 25 m/s: look a few ticks either side of the estimate for
@@ -269,14 +271,15 @@ export class Predictor {
     const med = offs.length ? offs.slice().sort((x, y) => x - y)[offs.length >> 1] : 0;
     let s0 = at(want + med) || best;
     if (!s0) { if (!this.ring.length) return; s0 = this.ring[0]; }
+    if (serverTick != null) this.clockOff = serverTick - s0.tick;
     const dx = me.x - s0.x, dz = me.z - s0.z, dy = me.y - s0.y;
     const err = Math.hypot(dx, dz) + Math.abs(dy) * 0.5;
     const st = this.stats; st.n++; st.sum += err; if (err > st.max) st.max = err;
     st.errs.push(err); if (st.errs.length > 600) st.errs.shift();
     if (err > this.snapDist) {                          // lost it: take the server's kart and replay what was sent since
-      k.load(me);
+      k.load(me, serverTick);
       for (let i = this.hist.length - down; i < this.hist.length; i++) if (i >= 0) { const h = this.hist[i]; k.tick(h[0], h[1], h[2]); }
-      k.events.length = 0; this.shadow.load(me); this.ring.length = 0; st.snaps++;
+      k.events.length = 0; this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.ring.length = 0; st.snaps++;
       const sn = this.snapTicks; sn.push(this.ticks); while (sn.length && sn[0] < this.ticks - 90) sn.shift();
       if (sn.length >= 3) { this.followMin = this.ticks + 30; this.followUntil = this.ticks + 60 * 20; sn.length = 0; }   // until the server's kart is moving freely again
       return;
