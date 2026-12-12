@@ -77,8 +77,8 @@ def setup(width=960, height=720, samples=SAMPLES, outline=False):
     sc.render.image_settings.color_mode = 'RGB'
     sc.display_settings.display_device = 'sRGB'
     try:
-        sc.view_settings.view_transform = 'AgX'
-        sc.view_settings.look = 'AgX - Punchy'
+        sc.view_settings.view_transform = 'Khronos PBR Neutral'
+        sc.view_settings.look = 'None'
     except Exception:
         try:
             sc.view_settings.view_transform = 'Filmic'
@@ -102,7 +102,7 @@ def setup(width=960, height=720, samples=SAMPLES, outline=False):
     nt.links.new(sep.outputs['Z'], mp.inputs['Value'])
     nt.links.new(mp.outputs['Result'], mix.inputs['Factor'])
     nt.links.new(mix.outputs['Result'], bg.inputs['Color'])
-    bg.inputs['Strength'].default_value = 0.85
+    bg.inputs['Strength'].default_value = 0.6
     nt.links.new(bg.outputs['Background'], out.inputs['Surface'])
     sc.world = w
     # floor
@@ -132,10 +132,10 @@ def setup(width=960, height=720, samples=SAMPLES, outline=False):
         lo.rotation_euler = (ctr - lo.location).to_track_quat('-Z', 'Y').to_euler()
         return lo
     k = rad * rad
-    area('Key', (-3.0, -3.6, 4.2), rad * 3.2, 900 * k, (1.0, 0.95, 0.88), size_y=rad * 2.0)
-    area('Rim', (3.4, 3.6, 2.4), rad * 1.4, 1100 * k, (0.75, 0.88, 1.0), size_y=rad * 2.6)
-    area('Fill', (3.6, -3.0, 1.2), rad * 3.0, 160 * k, (1.0, 0.86, 0.80))
-    area('Top', (0.0, 0.2, 5.5), rad * 2.5, 260 * k, (1.0, 1.0, 1.0))
+    area('Key', (-3.0, -3.6, 4.2), rad * 3.2, 620 * k, (1.0, 0.95, 0.88), size_y=rad * 2.0)
+    area('Rim', (3.4, 3.6, 2.4), rad * 1.4, 800 * k, (0.75, 0.88, 1.0), size_y=rad * 2.6)
+    area('Fill', (3.6, -3.0, 1.2), rad * 3.0, 110 * k, (1.0, 0.86, 0.80))
+    area('Top', (0.0, 0.2, 5.5), rad * 2.5, 170 * k, (1.0, 1.0, 1.0))
     for o in bpy.context.scene.objects:
         if o.name.endswith('_Outline'):
             o.hide_render = not outline

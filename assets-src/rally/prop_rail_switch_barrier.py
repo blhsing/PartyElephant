@@ -1,40 +1,73 @@
-"""Six-metre crossing arm. Closed along +X, positive Z rotation opens towards +Y."""
+"""Crossing signal. Rotate Arm about Z from +X towards +Y to clear the road."""
 import rally_common as c
+from rally_props_kit import Mesh
 
 ASSET = "prop_rail_switch_barrier"
-BUDGET = 560
+BUDGET = 1400
 PIVOT = (0, 0, 1.19)
 REACH = 6.0
-STRIPES = 9
-PAINT = ("Red", "Snow")
+STRIPES = 11
+PAINT = ("SignalPaint", "Snow")
+LAMPS = (1.194, 3.482, 5.766)
+
+
+def gearbox(root):
+    m = Mesh()
+    m.box((0, 0, .115), (1.246, 1.246, .23), "Gunmetal", .052, .164)
+    m.box((0, 0, .538), (.813, .805, .696), "SignalPaint", .067)
+    m.box((0, -.408, .538), (.631, .074, .48), "Steel", .026)
+    for i in range(4):
+        m.box((0, -.45, .43+i*.071), (.35, .037, .034), "Gunmetal", 0)
+    for s in (-1, 1):
+        for t in (-1, 1):
+            m.rod((s*.489, t*.489, .201), (s*.489, t*.489, .292), .081, "Silver")
+            m.bead((s*.251, -.453, .538+t*.181), .033, "Brass")
+    m.profile((0, 0, 0), [(.798, .386), (.862, .483), (.917, .483),
+              (.937, .329), (1.123, .264)], ["Gunmetal", "Brass", "Brass", "Steel"], 14)
+    m.emit("Trim_Pedestal", root)
+
+
+def signal(parent):
+    m = Mesh()
+    # The crossbuck is part of the rotating cap, clear of the swept tail.
+    m.profile((0, 0, 0), [(.176, .313), (.25, .381), (.333, .381), (.38, .243),
+              (.436, .212), (.482, .212)], ["Gunmetal", "Brass", "Brass",
+              "Gunmetal", "GoldMetal"], 12)
+    m.rod((0, 0, .449), (0, 0, 1.453), .088, "Steel", 8)
+    for s in (-1, 1):
+        for w, h, d, key in ((.695, .117, .059, "SignalPaint"), (.584, .067, .072, "Snow")):
+            m.prism([(x*.819-s*z*.574, 1.052+s*x*.574+z*.819)
+                     for x, z in c.rounded(2*w, 2*h, 0)], s*.061-d, s*.061+d, key)
+    m.profile((0, 0, 0), [(1.395, .163), (1.472, .168), (1.621, .137),
+              (1.666, .078)], ["Gunmetal", "Honey", "Honey"], 10)
+    for x in LAMPS:
+        # Back-to-back glass lenses set into a blackened metal bezel.
+        m.profile((x, 0, 0), [(-.314, .087), (-.283, .151), (-.247, .194),
+                  (.247, .194), (.283, .151), (.314, .087)],
+                  ["SignalRed", "Brass", "Gunmetal", "Brass", "SignalRed"], 10, 'Y')
+    m.emit("Trim_Hinge", parent)
 
 
 def build():
     root = c.new_root(ASSET)
-    base = c.Mesh()
-    base.box((0, 0, .19), (1.202, 1.202, .38), "Midnight", .091, .212)
-    base.box((0, 0, .629), (.806, .806, .633), "Red", .08, .154)
-    base.profile((0, 0, 0), [(.859, .351), (.902, .495), (.968, .495),
-                 (1.003, .29), (1.438, .188)], ["Gold", "Gold", "Midnight", "Midnight"], 10)
-    base.emit("Trim_Pedestal", root)
-    arm = c.Mesh()
+    c.define("SignalPaint", "D51226", rough=.28, metal=.29, coat=.9)
+    gearbox(root)
+    m = Mesh()
     rows = []
     for i in range(STRIPES+1):
-        row = []
-        for y, z in c.rounded(.369, .431, .075):
-            pitch = .631*z if 0 < i < STRIPES else 0
-            x = -.655+(REACH+.655)*i/STRIPES
-            row.append((x+pitch, y, z))
-        rows.append(row)
-    arm.stack(rows, [PAINT[i % 2] for i in range(STRIPES)])
-    arm.box((-.676, 0, 0), (.378, .56, .445), "Midnight", 0, .069)
-    pivot = arm.emit("Arm", root, .017, PIVOT)
-    fittings = c.Mesh()
-    fittings.profile((0, 0, 0), [(.186, .317), (.26, .369), (.328, .369),
-                     (.38, .288), (.448, .207), (.481, .207)],
-                     ["Gold", "Gold", "Gold", "Plum", "Gold"], 8)
+        x = -.566+(REACH+.566)*i/STRIPES
+        rows.append([(x+(.75*z if 0 < i < STRIPES else 0), y, z)
+                     for y, z in c.rounded(.349, .423, .048)])
+    m.stack(rows, [PAINT[i % 2] for i in range(STRIPES)])
+    m.box((-.856, 0, .067), (.784, .583, .566), "Gunmetal", .068)
+    for x in (-1.082, -.654):
+        m.box((x, 0, .067), (.089, .609, .582), "Brass", 0, .037)
     for s in (-1, 1):
-        fittings.profile((5.657, s*.179, 0), [(s*d, r) for d, r in
-                         ((-.023, .202), (.045, .212), (.074, .157), (.089, .132))],
-                         ["Midnight", "Gold", "Lamp"], 6, 'Y')
-    fittings.emit("Trim_Hinge", pivot)
+        m.box((2.974, 0, s*.213), (6.073, .235, .044), "Silver", 0, .022)
+        m.profile((0, s*.144, 0), [(s*d, r) for d, r in
+                  ((0, .239), (.089, .234), (.127, .154), (.164, .107))],
+                  ["Gunmetal", "Steel", "Brass"], 10, 'Y')
+        for x in (.45, 1.84, 2.88, 4.2, 5.266):
+            m.bead((x, s*.176, .127), .035, "Steel")
+    pivot = m.emit("Arm", root, pos=PIVOT)
+    signal(pivot)

@@ -1,38 +1,68 @@
-"""One 15-degree sector centred on +Y. All 24 roots coincide at the globe centre."""
+"""Low glass rim centred on +Y. Rotate 24 coincident roots around globe Z."""
 import math
 import rally_common as c
+import rally_globe_kit as g
 
 ASSET = "globe_dome_segment"
-BUDGET = 500
+BUDGET = 1000
 SECTORS = 24
-STEPS = 7
+STEPS = 8
 OUTER = 40
-# The last stations face the playing area. Project the brass towards
-# the centre so it remains visible below the snow shelf from kart height.
-CROSS = [(36, 0, "Plum"), (39.76, 0, "Plum"), (OUTER, .178, "Caramel"),
-         (OUTER, .514, "Gold"), (39.81, .654, "Caramel"), (39.81, 1.21, "Gold"),
-         (OUTER, 1.304, "Gold"), (OUTER, 1.579, "Frost"), (39.702, 1.922, "Frost"),
-         (39.332, 2, "Frost"), (37.734, 2, "Frost"), (36.302, 1.848, "Snow"),
-         (36.008, 1.567, "Caramel"), (36.131, 1.457, "Caramel"),
-         (36.131, 1.261, "Gold"), (36, 1.195, "Gold"), (36, .876, "Gold"),
-         (36.128, .788, "Caramel"), (36.128, .309, "Plum"), (36, .209, "Plum")]
-GLASS = [(38.318, 1.946, "Ice"), (38.726, 1.946, "Glass"),
-         (38.635, 3.368, "Frost"), (38.516, 3.5, "Frost"), (38.313, 3.5, "Glass"),
-         (38.213, 3.399, "Glass"), (38.24, 3.111, "Snow"),
-         (38.247, 3.034, "Glass"), (38.302, 2.182, "Ice")]
+# Each finish belongs to the edge from its station to the next one.
+BASE = [(36, 0, "GlobeMarine"), (39.77, 0, "GlobeMarine"), (OUTER, .17, "Brass"),
+        (OUTER, .38, "GoldMetal"), (39.84, .476, "GlobeHollyRed"),
+        (39.84, 1.225, "Brass"), (OUTER, 1.33, "GoldMetal"),
+        (OUTER, 1.58, "GlobeSnowShade"), (39.81, 1.91, "Powder"),
+        (39.467, 2, "Powder"), (36.81, 2, "Powder"), (36.205, 1.858, "Powder"),
+        (36, 1.627, "Brass"), (36, 1.458, "GoldMetal"),
+        (36.14, 1.39, "GlobeSpruce"), (36.14, .489, "GoldMetal"),
+        (36, .395, "Brass"), (36, .198, "GlobeMarine")]
+PANE = [(38.317, 1.97), (38.69, 1.97), (38.719, 2.243),
+        (38.69, 2.841), (38.602, 3.429), (38.32, 3.429),
+        (38.398, 2.827), (38.413, 2.231)]
+
+
+def point(angle, r, z):
+    return math.sin(angle)*r, math.cos(angle)*r, z
+
+
+def sector(m, profile, mat):
+    angles = [(j/STEPS-.5)*c.TAU/SECTORS for j in range(STEPS+1)]
+    m.stack([[point(a, r, z) for r, z in profile] for a in angles], mat, caps=False)
 
 
 def build():
     root = c.new_root(ASSET)
-    for name, profile in (("Base", CROSS), ("GlassLip", GLASS)):
-        rim = c.Mesh()
-        rows = []
-        for j in range(STEPS+1):
-            angle = (j/STEPS-.5)*c.TAU/SECTORS
-            rows.append([(math.sin(angle)*r, math.cos(angle)*r, z) for r, z, _ in profile])
-        rim.stack(rows, profile[0][2], caps=False)
-        rim.colors[:-2] = [mat for _, _, mat in profile]*STEPS
-        rim.emit("Trim_"+name, root)
-    badge = c.Mesh()
-    badge.star((0, 35.973, 1.029), .395, .116, "Cream")
-    badge.emit("Trim_Inlay", root)
+    base = c.Mesh()
+    sector(base, [(r, z) for r, z, _ in BASE], "Brass")
+    base.colors[:-2] = [mat for _, _, mat in BASE]*STEPS
+    base.emit("Trim_Base", root)
+    pane = c.Mesh()
+    sector(pane, PANE, "GlassClear")
+    pane.emit("Trim_GlassLip", root)
+
+    frame = c.Mesh()
+    for radius, z, w, h in ((38.49, 2.074, .631, .216), (38.462, 3.413, .526, .174)):
+        sector(frame, [(radius+u, z+v) for u, v in c.rounded(w, h, .057)], "GoldMetal")
+    for s in (-1, 1):
+        angle = s*c.PI/SECTORS
+        frame.stack([[point(angle-s*t/38.5, r+u, z)
+                      for t, u in ((0, -.266), (.101, -.266), (.101, .266), (0, .266))]
+                     for r, z in ((38.51, 2.11), (38.566, 2.817), (38.46, 3.43))], "Brass")
+    frame.emit("Trim_Frame", root)
+
+    inlay = c.Mesh()
+    # Two swags follow the inner radius. Snow crystals are etched into the glass.
+    for s in (-1, 1):
+        path = [point(s*(.64+i*.757)/36, 36.024, 1.482-.64*math.sin(c.PI*i/5))
+                for i in range(6)]
+        g.festoon(inlay, path, .097, n=5)
+        g.holly(inlay, s*.749, 35.961, 1.484, -1, .269)
+        for a, z, r in ((.034, 2.711, .168), (.07, 2.947, .241), (.104, 2.522, .139)):
+            start = len(inlay.verts)
+            g.star(inlay, (38.516, 0, z), r, "Frost", 'X', -1)
+            g.polar(inlay, start, c.PI/2+s*a)
+    inlay.profile((0, 0, .963), [(35.952, .559), (36.178, .615)], "GoldMetal", 14, 'Y')
+    inlay.profile((0, 0, .963), [(35.933, .48), (35.966, .5)], "GlobeHollyRed", 14, 'Y')
+    inlay.star((0, 35.899, .969), .432, .103, "Lamp")
+    inlay.emit("Trim_Inlay", root)

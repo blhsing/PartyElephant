@@ -1,25 +1,37 @@
-"""A four-metre gingerbread battlement. End half-merlons meet at tile seams."""
+"""Four-metre toy battlement. Half merlons meet at the end seams."""
 import rally_common as c
+import rally_globe_kit as g
 
 ASSET = "globe_fort_wall"
-BUDGET = 350
+BUDGET = 700
 WIDTH = 4
-BISCUIT = "Caramel"
 CAPS = [(-1.723, .554), (0, 1.108), (1.723, .554)]
 
 
 def build():
     root = c.new_root(ASSET)
-    wall = c.Mesh()
-    wall.box((0, 0, .977), (WIDTH, .883, 1.954), BISCUIT, .056)
-    wall.box((0, 0, 1.924), (WIDTH, .995, .152), "Snow", .055)
-    wall.box((0, 0, .176), (WIDTH, 1, .288), "Red", 0, .063)
+    wall, marks = c.Mesh(), c.Mesh()
+    wall.box((0, 0, .913), (WIDTH, .715, 1.826), "GlobeGranite", 0, .046)
+    for i in range(3):
+        joints = (-2, -1, 0, 1, 2) if i % 2 else (-2, -1.5, -.5, .5, 1.5, 2)
+        for j, (lo, hi) in enumerate(zip(joints, joints[1:])):
+            mat = ("GlobeAshlar", "GlobeLimestone", "GlobeAshlar", "GlobeSnowShade")[(i+j) % 4]
+            wall.prism([(u+(lo+hi)/2, v+.465+i*.463)
+                        for u, v in c.rounded(hi-lo-.028, .435, 0)], -.406, .406, mat)
+    wall.box((0, 0, .145), (WIDTH, .965, .29), "GlobeSpruce", 0, .058)
+    wall.box((0, 0, 1.757), (WIDTH, .875, .274), "GlobeHollyRed", 0, .038)
+    g.snow_cap(wall, 0, 0, 2, WIDTH, 1, .197)
     for x, w in CAPS:
-        wall.box((x, 0, 2.418), (w, .871, .936), BISCUIT, .068)
-        wall.box((x, 0, 2.899), (w, .997, .202), "Snow", .062)
+        wall.box((x, 0, 2.392), (w, .794, .855), "GlobeSpruce", 0, .046)
+        wall.box((x, 0, 2.758), (w, .859, .159), "GlobeCandy", 0, .034)
+        g.snow_cap(wall, x, 0, 3, w, .997, .247)
+        for s in (-1, 1):
+            g.star(marks, (x, s*.402, 2.359), min(w*.39, .31), "GoldMetal", 'Y', s, 5)
     wall.emit("Trim_Battlement", root)
-    marks = c.Mesh()
-    for x in (-1.071, 0, 1.071):
-        marks.prism([(x-.24, 1.104), (x, 1.432), (x+.24, 1.104), (x, .776)],
-                    -.493, .493, "Gold" if x == 0 else "Cream")
-    marks.emit("Trim_Sugar", root, .006)
+    for s in (-1, 1):
+        for i in range(10):
+            g.decal(marks, (i*.4-1.8, s*.443, 1.755), [(-.175, -.093),
+                    (-.011, -.093), (.175, .093), (.011, .093)], "Cream", 'Y', s)
+        g.festoon(marks, [(i*.918, s*.442, 1.65-.554*(1-(i/2)**2))
+                          for i in range(-2, 3)], .047, n=4)
+    marks.emit("Trim_Sugar", root)

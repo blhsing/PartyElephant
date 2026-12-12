@@ -1,64 +1,74 @@
-"""Wind-Up | a pressed oval tin with a butterfly key and brass clock dial."""
+"""Wind-Up | riveted, checkerboard tin racer with a butterfly clock key."""
 import math
 import rally_common as c
+import rally_cars_kit as k
 
 ASSET = "car_windup"
 BUDGET = 2500
-FRONT = (-.528, .578, .257, .196)
-REAR = (.52, .602, .295, .212)
-HIP = (.012, .639)
-KEY_PIVOT = (0, .80, .813)
-BRASS = "Gold"
-KEY_RADIUS = .207
-KEY_RAKE = math.radians(30)
-KEY_TURN = math.radians(43)
-SEGMENTS = 20
+PAINT = "FFBD0F"
+FRONT = (-.612, .597, .248, .182)
+REAR = (.608, .607, .278, .203)
+HIP = (.055, .46)
+KEY_PIVOT = (0, .815, .69)
+KEY_RADIUS = .187
+HOOD = [(-.946, .488, .426, .451, .089), (-.865, .527, .526, .548, .113),
+        (-.594, .536, .642, .61, .153), (-.355, .487, .867, .55, .126)]
+TAIL = [(.383, .498, .881, .569, .158), (.488, .524, .91, .612, .169),
+        (.692, .505, .768, .554, .148), (.868, .458, .534, .445, .118),
+        (1.026, .409, .216, .253, .067)]
+
+
+def winding_key(root, trim):
+    trim.profile(KEY_PIVOT, [(-.075, .123), (.05, .126), (.083, .08)], "Steel", 10)
+    key = k.Mesh()
+    for s in k.SIDES:
+        key.ring((s*.209, 0, 0), KEY_RADIUS, .057, "GoldMetal", n=12, sides=5)
+    # Rake the handle, leaving the spindle and local animation axis vertical.
+    key.verts = [(x, .94*y+.341*z, .594+.94*z-.341*y) for x, y, z in key.verts]
+    key.profile((0, 0, 0), [(0, .062), (.524, .062), (.603, .094),
+                            (.665, .052)], "GoldMetal", 8)
+    key.emit("Key", root, pos=KEY_PIVOT)
 
 
 def build():
+    k.paint(PAINT)
     root = c.new_root(ASSET)
-    c.wheels(root, FRONT, REAR, "Caramel")
-    c.cockpit(root, HIP, (1.014, .406), BRASS, .299, .22)
-    case = c.Mesh()
-    case.stack([c.well(w, d, 0, z, SEGMENTS, .78) for w, d, z in (
-        (.816, 1.68, .264), (.928, 1.864, .325), (.944, 1.895, .437),
-        (.972, 1.92, .48), (.993, 1.914, .516))],
-        ["Midnight", "Midnight", BRASS, BRASS])
-    case.cyl((0, .929, .406), .092, .17, "Plum", 'Y', 8)
-    case.emit("Trim_Baseplate", root, .021)
-
-    # One deep-drawn shell with an uninterrupted oval shoulder and rolled lip.
-    body = c.Mesh()
-    body.stack([c.well(w, d, y, z, SEGMENTS, p) for w, d, y, z, p in (
-        (1.015, 1.865, 0, .484, .78), (1.098, 1.971, 0, .607, .81),
-        (1.091, 1.945, 0, .699, .83), (1.044, 1.831, 0, .812, .86),
-        (.948, 1.665, 0, .88, .89), (.868, 1.474, 0, .913, .91),
-        (.739, .782, HIP[0], .901, .47), (.692, .676, HIP[0], .847, .38),
-        (.686, .678, HIP[0], .485, .38))], "Slot", loop=True)
-    body.emit("Body", root, c.CAR_INK)
-
-    clock = c.Mesh()
-    clock.cyl((0, -.595, .902), .212, .112, BRASS, n=12, rim=.022)
-    clock.cyl((0, -.595, .958), .166, .013, "Midnight", n=12)
-    for s, length in ((-1, .105), (1, .14)):
-        clock.stack([[(s*(t*.86-v*.50), -.595-(t*.50+v*.86), .973+z)
-                      for v, z in c.rounded(.038, .021, 0)] for t in (0, length)],
-                    "Cream")
-    clock.cyl((0, -.595, .987), .034, .025, "Red", n=6)
-    for s in (-1, 1):
-        clock.ball((s*.216, -.886, .669), (.095, .089, .095), "Lamp", 8, 3)
-    clock.cyl((0, KEY_PIVOT[1], .866), .129, .144, "Caramel", n=10, rim=.021)
-    clock.emit("Trim_Clock", root)
-
-    # Park partway through a turn for a readable double loop from either axis.
-    # Only the mesh is turned. The animation object retains identity rotation.
-    key = c.Mesh()
-    for s in (-1, 1):
-        key.ring((s*.241, 0, 0), KEY_RADIUS, .059, BRASS, n=12, sides=6)
-    ca, sa = math.cos(KEY_TURN), math.sin(KEY_TURN)
-    cr, sr = math.cos(KEY_RAKE), math.sin(KEY_RAKE)
-    key.verts = [(ca*x-sa*(y*cr+z*sr), sa*x+ca*(y*cr+z*sr), .582+z*cr-y*sr)
-                 for x, y, z in key.verts]
-    key.cyl((0, 0, .294), .066, .588, BRASS, n=8)
-    key.ball((0, 0, .577), (.098, .091, .099), "Caramel", 8, 3)
-    key.emit("Key", root, .021, KEY_PIVOT)
+    k.wheels(root, FRONT, REAR, "brass")
+    k.cockpit(root, HIP, "Claret", "Marine", "Enamel", "FirSilk")
+    body, trim = k.Mesh(), k.Mesh()
+    body.loft(HOOD, "Slot", 2)
+    body.loft(TAIL, "Slot", 2)
+    k.sills(body, trim, [(-.375, .446, .75), (-.202, .465, .713),
+                         (.18, .465, .691), (.408, .451, .767)], .225, "Chrome")
+    for axle in (FRONT, REAR):
+        k.arches(body, axle, depth=.124, sweep=1.87, steps=10, lip=.066)
+    k.screen(trim, -.411, .752, .919, .323, frame="GoldMetal")
+    k.grille(trim, -.957, .49, .439, .512, "GoldMetal", 6)
+    trim.block((0, -.875, .461), (1.228, .114, .083), "Steel")
+    trim.block((0, -.984, .228), (1.032, .077, .079), "Chrome")
+    trim.block((0, .965, .389), (.463, .069, .148), "Steel")
+    trim.block((0, 1.008, .312), (.63, .076, .057), "Chrome")
+    for s in k.SIDES:
+        trim.block((s*.487, .008, .221), (.236, .732, .099), "Steel")
+        # Two staggered enamel rows over the pressed metal skirt.
+        for row in range(2):
+            trim.strip([[(s*.47, -.298+i*.085, .294+(row+j)*.082)
+                         for j in (0, 1)] for i in range(8)],
+                       ["Tread" if (i+row) % 2 else "Cream" for i in range(7)],
+                       reverse=s > 0)
+        for i in range(4):
+            trim.ball((s*.465, -.191+i*.127, .654), (.017, .02, .02), "Silver", 4, 1)
+        # Stamp a toothed brass escutcheon around each race badge.
+        trim.panel([(s*.472, y*.143*r, .52+z*.143*r)
+                    for i, (y, z) in enumerate(c.circle(36))
+                    for r in [1 if i % 4 in (1, 2) else .812]], "GoldMetal", s < 0)
+        trim.badge((s*.473, 0, .52), .097, "GoldMetal", field="Marine")
+    k.stripe(trim, [(y, z+h/2) for y, z, w, h, r in HOOD], .095, .04, "Tread")
+    trim.badge((0, -.72, .828), .112, "Cream", 'Z', .146, "Marine")
+    # Two ruby jewel bearings on the key pedestal.
+    for s in k.SIDES:
+        trim.ball((s*.113, .815, .724), (.038, .038, .038), "Berry", 6, 2)
+    winding_key(root, trim)
+    k.lamps(trim, (.352, -.954, .5), (.151, 1.01, .389))
+    k.pipe(root, trim, 1.055, .239)
+    k.finish(root, body, trim)

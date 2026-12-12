@@ -1,9 +1,10 @@
-"""Biscuit hillside with two cut-stone portals and an open, recessed bore."""
+"""Two snowbound stone portals, lanterns and a dark open bore. 8 x 4 m."""
 import math
 import rally_common as c
+import rally_globe_kit as g
 
 ASSET = "globe_train_tunnel"
-BUDGET = 650
+BUDGET = 1300
 SPRING = 2.752
 RADIUS = 2.46
 ARCH = 11
@@ -14,45 +15,70 @@ def arc(t, r):
     return -r*math.cos(t), SPRING+r*math.sin(t)
 
 
+def lantern(m, x, s):
+    y = s*1.715
+    m.prism([(x+u, 2.636+v) for u, v in c.rounded(.527, .864, 0)],
+            s*1.405, s*1.558, "GlobeHollyRed")
+    m.profile((x, y, 0), [(2.143, .135), (2.241, .269), (2.321, .204),
+              (2.92, .247), (2.944, .285), (3.154, .083)],
+              ["GlobeGunmetal", "Brass", "Window", "Brass", "GlobeSpruce"], 6)
+    m.ball((x, y, 3.103), (.171, .17, .109), "Powder", 5, 1)
+    for d in (-1, 1):
+        m.prism([(x+d*u, z) for u, z in ((.13, 2.28), (.17, 2.28),
+                 (.204, 2.94), (.161, 2.94))], s*1.815, s*1.884, "Brass")
+
+
 def build():
     root = c.new_root(ASSET)
     hill = c.Mesh()
     path = [(-RADIUS, 0)]+[arc(i*c.PI/ARCH, RADIUS) for i in range(ARCH+1)]+[(RADIUS, 0)]
     ridge = SHOULDER+[(-x, z) for x, z in SHOULDER[::-1]]
     face = path+[(3.977, 0)]+ridge+[(-3.977, 0)]
-    # Split the flat masonry faces from the dark interior of the arch.
     hill.stack([[(x, y, z) for x, z in face] for y in (-1.403, 1.403)],
-               "Caramel", caps=False)
-    hill.colors[:len(path)-1] = ["Midnight"]*(len(path)-1)
-    hill.emit("Trim_Hillside", root, c.PROP_INK, floor=0)
-
-    trim = c.Mesh()
-    snow = [(x, z+.22) for x, z in ridge]+[(x, z-.068) for x, z in ridge[::-1]]
-    trim.stack([[(x, y, z) for x, z in snow] for y in (-1.551, 1.551)], "Snow", caps=False)
-    # A single continuous lining carries the projecting brass lips on both faces.
+               "GlobeGranite", caps=False)
+    hill.colors[:len(path)-1] = ["GlobeGunmetal"]*(len(path)-1)
+    hill.emit("Trim_Hillside", root)
     liner = c.Mesh()
     section = [(-.249, -1.955), (.048, -1.955), (.048, -1.802),
                (.048, 1.802), (.048, 1.955), (-.249, 1.955)]
-    liner.sweep([(x, 0, z) for x, z in path], section, "Gold")
+    liner.sweep([(x, 0, z) for x, z in path], section, "Brass")
     for i in range(len(path)-1):
-        liner.colors[6*i+2] = "Midnight"
-        liner.colors[6*i+5] = "Midnight"
+        liner.colors[6*i+2] = "GlobeMarine"
+        liner.colors[6*i+5] = "GlobeGunmetal"
     liner.emit("Trim_Lining", root)
 
-    # Through-stones form matching arches with shadow gaps at both ends.
+    trim = c.Mesh()
     for i in range(ARCH):
         key = i == ARCH//2
-        a, b = i*c.PI/ARCH+.01, (i+1)*c.PI/ARCH-.01
-        inner, outer = (2.323, 3.213) if key else (2.69, 3.092)
-        block = [arc(a, inner), arc(b, inner), arc(b, outer), arc(a, outer)]
-        depth = 2 if key else 1.797+.054*(i % 2)
-        trim.stack([[(x, y, z) for x, z in block] for y in (-depth, depth)],
-                   "Gold" if key else "Cream", caps=False)
+        a, b = i*c.PI/ARCH+.008, (i+1)*c.PI/ARCH-.008
+        inner, outer = (2.323, 3.213) if key else (2.688, 3.092)
+        depth = 1.996 if key else 1.797+.054*(i % 2)
+        # Projecting dressed voussoirs with chamfers around both mouths.
+        trim.stack([[(x, y, z) for x, z in (arc(a+k, inner+k*3), arc(b-k, inner+k*3),
+                     arc(b-k, outer-k*3), arc(a+k, outer-k*3))]
+                    for k, y in ((.016, -depth), (0, .07-depth),
+                                 (0, depth-.07), (.016, depth))],
+                   "GlobeHollyRed" if key else ("GlobeAshlar" if i % 2 else "GlobeLimestone"), caps=False)
     for s in (-1, 1):
         for j in range(3):
-            x = s*2.911
-            z = SPRING*(j+.5)/3
-            trim.prism([(x+u, z+v) for u, v in c.rounded(.456, SPRING/3-.041, 0)],
-                       -1.837, 1.837, "Cream")
-        trim.box((s*3.27, 0, .331), (1.46, 3.794, .662), "Plum", 0, .088)
+            x, z = s*2.911, SPRING*(j+.5)/3
+            trim.prism([(x+u, z+v) for u, v in c.rounded(.456, SPRING/3-.041, .044)],
+                       -1.837, 1.837, "GlobeLimestone" if j % 2 else "GlobeAshlar")
+        trim.box((s*3.27, 0, .331), (1.46, 3.794, .662), "GlobeMarine", 0, .088)
+        for j in range(4):
+            trim.prism([(s*3.584+u, 1.015+j*.693+v) for u, v in c.rounded(.794, .662, 0)],
+                       -1.429, 1.429, "GlobeGranite" if j % 2 else "GlobeAshlar")
     trim.emit("Trim_Masonry", root)
+    snow = c.Mesh()
+    snow.stack([[(x, y, z+dz) for y, dz in ((-1.61, -.106), (-1.676, .032),
+                 (-1.52, .22), (1.52, .22), (1.676, .032), (1.61, -.106))]
+                for x, z in ridge], "Powder")
+    for s in (-1, 1):
+        for d in (-1, 1):
+            lantern(snow, d*3.543, s)
+            for i in range(5):
+                x, z = arc((i+.5)*c.PI/ARCH, 2.867)
+                y = s*(1.805+.054*(i % 2))
+                snow.ball((x*d, y, z), (.091, .08, .102), g.LIGHTS[i % 4], 5, 1)
+        g.star(snow, (0, s*2, 5.509), .229, "Glow", 'Y', s, 5)
+    snow.emit("Trim_Lanterns", root)

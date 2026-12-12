@@ -1,36 +1,56 @@
-"""Swinging holiday ornament. The mesh origin is the top of its hanging eye."""
+"""Silvered blown glass, dipped enamel and a scalloped glitter girdle."""
 import math
 import rally_common as c
+from rally_props_kit import Mesh
 
 ASSET = "prop_bauble"
-BUDGET = 460
+BUDGET = 1150
 RADIUS = 1.0
-EYE = .212
-WIRE = .046
 CENTRE = -1.528
-SEGMENTS = 16
-CAP_SIDES = 10
-STRIPES = ["Red", "Red", "Red", "Gold", "Cream", "Cream", "Gold", "Red", "Red", "Red"]
+SEGMENTS = 24
+RINGS = 13
+BANDS = (["RubyMirror"]*4 + ["Chrome", "GoldMetal", "ClaretTin", "ClaretTin",
+                             "GoldMetal", "Chrome"] + ["RubyMirror"]*4)
 
 
 def build():
     root = c.new_root(ASSET)
-    ball = c.Mesh()
-    ball.ball((0, 0, CENTRE), (RADIUS,)*3, STRIPES, SEGMENTS, 9)
-    # Scalloped gilding framing a zigzag cream sash, cut into the same surface.
-    for i in range(1, len(ball.verts)-1):
-        row, col = divmod(i-1, SEGMENTS)
-        if 2 <= row <= 6:
-            angle = c.PI*(row+1)/10 + (-1 if col % 2 else 1)*.097
-            t = c.TAU*col/SEGMENTS
-            r = RADIUS*math.sin(angle)
-            ball.verts[i] = (r*math.cos(t), r*math.sin(t), CENTRE-RADIUS*math.cos(angle))
-    swing = ball.emit("Swing", root, c.PROP_INK)
-    cap = c.Mesh()
-    cap.stack([[(x*r, y*r, z+(.056 if i % 2 and j == 0 else 0))
-                for i, (x, y) in enumerate(c.circle(CAP_SIDES))]
-               for j, (z, r) in enumerate(((-.653, .34),
-                                            (-.421, .267), (-.383, .172)))],
-              "Gold")
-    cap.ring((0, 0, -EYE-WIRE), EYE, WIRE, "Gold", n=12, sides=4)
+    c.define("RubyMirror", "BE0C35", rough=.106, metal=.83, coat=1)
+    m = Mesh()
+    # Both skins use the same latitudes so the silvering stays inside even
+    # at grazing angles. Deform the stripe boundaries without changing radius.
+    for radius, finish in ((RADIUS-.012, BANDS), (RADIUS, "GlassClear")):
+        start = len(m.verts)
+        m.ball((0, 0, CENTRE), (radius,)*3, finish, SEGMENTS, RINGS)
+        for i in range(1, SEGMENTS*RINGS+1):
+            row, col = divmod(i-1, SEGMENTS)
+            if 3 <= row <= 9:
+                angle = c.PI*(row+1)/(RINGS+1)+.078*math.cos(col*c.PI/2)
+                t = c.TAU*col/SEGMENTS
+                r = radius*math.sin(angle)
+                m.verts[start+i] = r*math.cos(t), r*math.sin(t), CENTRE-radius*math.cos(angle)
+    swing = m.emit("Swing", root)
+
+    glitter = Mesh()
+    for i, (x, y) in enumerate(c.circle(16)):
+        # Radial pressed diamonds follow the curvature of the painted sash.
+        z = CENTRE+.064*math.cos(3*c.PI*i/4)
+        size = .155 if i % 2 == 0 else .072
+        start = len(glitter.verts)
+        glitter.glint((0, -RADIUS, z), size, "Tinsel" if i % 2 == 0 else "Sparkle")
+        for j in range(start, len(glitter.verts)):
+            u, v, h = glitter.verts[j]
+            glitter.verts[j] = -v*x-u*y, -v*y+u*x, h
+    glitter.emit("Trim_Glitter", swing)
+
+    cap = Mesh()
+    cap.stack([[(x*r, y*r, z+(.069 if i % 2 and j == 0 else 0))
+                for i, (x, y) in enumerate(c.circle(20))]
+               for j, (z, r) in enumerate(((-.675, .36), (-.55, .306),
+                                           (-.456, .305), (-.421, .249)))], "GoldMetal")
+    cap.ring((0, 0, -.483), .304, .019, "Brass", 'Z', 16, 4)
+    # Flat ribbon threaded through a pinched ferrule. Top tangent at local zero.
+    cap.sweep([(x*.198, 0, -.25+z*.221) for x, z in c.circle(12)],
+              c.rounded(.058, .132, 0), "RubySilk", loop=True)
+    cap.box((0, 0, -.419), (.269, .183, .127), "GiltSilk", 0, .042)
     cap.emit("Trim_Hanger", swing)
