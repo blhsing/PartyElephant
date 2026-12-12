@@ -14,8 +14,10 @@ public sealed record RallyOptions
     public float GhostSeconds { get; init; } = 5f;
     /// <summary>Hard time limit of a race in seconds.</summary>
     public float RaceCapSeconds { get; init; } = 900f;
-    /// <summary>The track; null = the Toyland Circuit.</summary>
+    /// <summary>The track; null = <see cref="TrackId"/>, or the Toyland Circuit (grey box) when that is null too.</summary>
     public RallyTrack? Track { get; init; }
+    /// <summary>Id of a built-in track (<see cref="RallyTracks"/>); the session sets it from the setting <c>rallyTrack</c>.</summary>
+    public string? TrackId { get; init; }
     /// <summary>Mirror the track left to right.</summary>
     public bool Mirrored { get; init; }
     /// <summary>Night variant (a flag in the frame for the renderers; no effect on physics).</summary>
@@ -32,7 +34,7 @@ public sealed record RallyOptions
 public readonly record struct RallyKartInfo(
     int PlayerId, float X, float Y, float Z, float Heading, float Vx, float Vz, float Vy, float Speed, float Forward, float Lateral,
     float S, float D, float Progress, int LapsDone, int Place, bool Grounded, bool Drifting, int DriftTier, bool Boosting,
-    bool Ghost, bool Finished, float FinishSeconds, string State, string Car, RallySurface Surface);
+    bool Ghost, bool Finished, float FinishSeconds, string State, string Car, RallySurface Surface, string Route = "");
 
 /// <summary>TV frame of Jingle Rally. World: X right, Z down (top view, north = -Z), Y up.</summary>
 /// <param name="T">Tick.</param><param name="Tm">Seconds.</param><param name="Laps">Race laps.</param>
@@ -41,15 +43,18 @@ public readonly record struct RallyKartInfo(
 /// <param name="K">Karts, in the order given to Start.</param>
 /// <param name="Ev">Recent events: "lap" (V = laps done), "lastLap", "finish" (V = place), "overtake" (V = new place),
 /// "crash" (wall, V = impact m/s), "bump" (V = closing m/s), "boost" (V = drift tier 1..3, 0 = pad or landing),
-/// "fell", "respawn", "jump" (V = air time s, on landing), "landHard" (V = impact m/s), "lastCall" (V = seconds), "quit", "end".</param>
+/// "fell", "respawn", "jump" (V = air time s, on landing), "landHard" (V = impact m/s), "lastCall" (V = seconds), "quit", "end",
+/// "hit" (V = element kind code: a blade, arm, snowball or icicle spun the kart out), "pad" (a launch pad), "ring" (a boost ring), "trick" (V = trick seconds, landed with a trick),
+/// "gift" (V = 1 boost, 2 spin, 3 sticky: a gift box opened), "roof" (a jump bumped the tunnel ceiling), "route" (V = route index 1.. entered, 0 = back on the main road).</param>
 public sealed record RallyFrame(int T, float Tm, int Laps, string Trk, bool Night, bool Mir, float Fc, RallyKart[] K, FrameEvent[] Ev);
 
 /// <param name="H">Heading in radians (0 = north/-Z, + clockwise); Pt pitch; Sp speed; Sl slip (heading minus travel direction).</param>
 /// <param name="S">0 racing, 1 drifting, 2 airborne, 3 falling, 4 carried back, 5 finished, 6 gone.</param>
 /// <param name="Dt">Drift tier 0..3, negative when drifting left. Bo: 1 while boosting. Lp: current lap (1-based, capped).</param>
-/// <param name="Pl">Place now. Ft: finish time in seconds (0 = not finished). Car: index into RallyCars.All. Gh: 1 = ghost (passes through karts).</param>
+/// <param name="Pl">Place now. Ft: finish time in seconds (0 = not finished). Car: index into RallyCars.All. Gh: 1 = ghost (passes through karts).
+/// Rt: the road piece the kart is on (0 = main loop, 1.. = the shortcuts in file order). Tk: trick charge 0..1 while airborne.</param>
 public readonly record struct RallyKart(int Id, float X, float Y, float Z, float H, float Pt, float Sp, float Sl, int S, int Dt, int Bo,
-    int Lp, int Pl, float Ft, int Car, int Gh);
+    int Lp, int Pl, float Ft, int Car, int Gh, int Rt = 0, float Tk = 0f);
 
 /// <summary>Phone view (PROTOCOL "Phone views"): own kart in full, the 12 nearest at the call rate, the rest at 1/12 of it.</summary>
 public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, string? Trk, int? Laps, bool? Night, bool? Mir);
@@ -57,7 +62,7 @@ public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, s
 /// <param name="Vx">World velocity; Om yaw rate; Gr 1 on the ground; Dr signed drift tier (0 none; the sign is the direction);
 /// Bo boost seconds left; Sf surface (0 road, 1 snow, 2 deepSnow, 3 ice, 4 icing, 5 boost); D lateral offset from the centreline; Hf half road width.</param>
 public readonly record struct RallyOwn(float X, float Y, float Z, float H, float Vx, float Vy, float Vz, float Om, int Gr, int Dr, float Bo,
-    int Sf, int S, int Lp, int Pl, float S_, float D, float Hf, int Car, int Wr, int Gh = 0);
+    int Sf, int S, int Lp, int Pl, float S_, float D, float Hf, int Car, int Wr, int Gh = 0, int Rt = 0, float Ce = 0f);
 /// <param name="Car">Car index (RallyCars.All); Gh 1 while the kart is a ghost (no kart-against-kart contact).</param>
 public readonly record struct RallyNear(int Id, float X, float Y, float Z, float H, float Sp, int S, int Car = 0, int Gh = 0);
 public readonly record struct RallyFar(int Id, float X, float Z);
@@ -90,6 +95,13 @@ public partial class JingleRally : SimBase
     public const int CarryTicks = 100;            // 2.5 s in total
     public const int RespawnGhostTicks = 90;
     public const float BumpRestitution = 0.35f;
+    /// <summary>Share of gravity that pulls a kart along the road slope (uphill slows, downhill speeds up). Measured in RallySlopeTests.</summary>
+    public const float SlopePull = 0.6f;
+    /// <summary>Banked bend: extra lateral grip share per unit of tan(bank) when turning into the raised outside (a little; "banks matter a bit").</summary>
+    public const float BankGrip = 1.1f;
+    /// <summary>Seconds of "trick" (brake held in the air) that earn the landing boost, and the trick boost.</summary>
+    public const float TrickMinSeconds = 0.35f;
+    public const int HazardCooldownTicks = 75;
 
     public RallyOptions Options { get; set; } = new();
 
@@ -123,13 +135,25 @@ public partial class JingleRally : SimBase
         public int StuckTicks; public float StuckRef;
         public int WrongWay;
         public RallySurface Surface;
+        /// <summary>The road piece the kart is on (the main loop or a shortcut); <see cref="Seg"/>, <see cref="Tp"/> and <see cref="PrevS"/> belong to it.</summary>
+        public RallyTrackModel M = null!, ToM = null!;
+        public int HazardCd, StickyTicks, PadCd, RingCd, GiftCount;
+        public float TrickCharge;
+        public bool RoofBumped;
+        public float LastCpRel;
         // bots
         public int BotMode, BotStuck, BotLapse, BotDriftCd; public bool BotDrifting;
         public float BotNoise;
         public int[] BumpCd = [];
+        public sbyte[] BotChoice = [];      // per shortcut: 0 undecided, 1 take it, -1 skip it (decided once per pass)
+        public int[] BotChoiceLap = [];
+        public int BotWait;
     }
 
     private RallyTrackModel _m = null!;
+    private RallyTrackModel[] _pieces = [];
+    private int[] _giftReady = [];
+    private float _t;
     private Kart[] _k = [];
     private int[] _order = [];
     private int _laps;
@@ -157,7 +181,10 @@ public partial class JingleRally : SimBase
         bool mir = o.Mirrored, night = o.Night;
         if (o.RandomVariant) { var vr = new Random(Seed ^ 0x5DEECE6); mir = vr.Next(2) == 1; night = vr.Next(2) == 1; }
         _mirrored = mir; _night = night;
-        _m = o.Track is { } t ? new RallyTrackModel(mir ? t.Mirrored() : t) : mir ? DefaultMirror.Value : DefaultModel.Value;
+        var chosen = o.Track ?? (o.TrackId is { } tid ? RallyTracks.Get(tid) : null);
+        _m = chosen is { } t ? RallyTracks.Model(t, mir) : mir ? DefaultMirror.Value : DefaultModel.Value;
+        _pieces = _m.Pieces;
+        _giftReady = new int[_m.Data.Elements.Length];
         _capTick = (int)(o.RaceCapSeconds * Hz);
         _endTick = -1; _finishCount = 0;
         _cpRel = _m.CheckpointRel;
@@ -173,7 +200,8 @@ public partial class JingleRally : SimBase
         {
             var car = o.Cars != null && o.Cars.TryGetValue(P[i].PlayerId, out var cid) ? RallyCars.Get(cid)
                 : P[i].IsBot ? RallyCars.All[(int)(Trait(i, 0xCA2) * RallyCars.All.Count) % RallyCars.All.Count] : RallyCars.Dasher;
-            var k = new Kart { Car = car, CarIndex = IndexOf(car), GridSlot = order.IndexOf(i), BumpCd = new int[N] };
+            var k = new Kart { Car = car, CarIndex = IndexOf(car), GridSlot = order.IndexOf(i), BumpCd = new int[N], M = _m,
+                BotChoice = new sbyte[_pieces.Length], BotChoiceLap = new int[_pieces.Length] };
             var (gs, gd) = _m.GridSlot(k.GridSlot);
             var pl = _m.PositionAt(gs, gd);
             k.X = pl.X; k.Z = pl.Z; k.Y = pl.Y;
@@ -192,7 +220,7 @@ public partial class JingleRally : SimBase
     }
 
     /// <summary>Surface code on the phone wire (RallyOwn.Sf): the verge is reported as deep snow (2) so older phone views keep working.</summary>
-    private static int SurfaceCode(RallySurface s) => s == RallySurface.Verge ? (int)RallySurface.DeepSnow : (int)s;
+    private static int SurfaceCode(RallySurface s) => s == RallySurface.Verge ? (int)RallySurface.DeepSnow : (int)s;   // 0 road, 1 snow, 2 deepSnow, 3 ice, 4 icing, 5 boost, 7 mud, 8 slush, 9 oil, 10 jelly
 
     private static int IndexOf(RallyCar c) { for (int i = 0; i < RallyCars.All.Count; i++) if (RallyCars.All[i].Id == c.Id) return i; return 0; }
 
@@ -205,8 +233,40 @@ public partial class JingleRally : SimBase
         float fwd = k.Vx * fx + k.Vz * fz, lat = k.Vx * -fz + k.Vz * fx;
         bool fin = k.FinishMs >= 0;
         return new RallyKartInfo(playerId, k.X, k.Y, k.Z, k.Psi, k.Vx, k.Vz, k.Vy, MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz), fwd, lat,
-            k.Tp.S, k.Tp.D, k.Tot, k.LapsDone, k.Place, k.Grounded, k.Drifting, k.DriftTier, k.BoostTicks > 0, k.GhostTicks > 0, fin,
-            fin ? k.FinishMs / 1000f : 0f, StateName(k), k.Car.Id, k.Surface);
+            k.M.MasterS(k.Tp.S), k.Tp.D, k.Tot, k.LapsDone, k.Place, k.Grounded, k.Drifting, k.DriftTier, k.BoostTicks > 0, k.GhostTicks > 0, fin,
+            fin ? k.FinishMs / 1000f : 0f, StateName(k), k.Car.Id, k.Surface, k.M.RouteId);
+    }
+
+    /// <summary>Test only: the pieces of the road (index 0 = main loop).</summary>
+    public IReadOnlyList<RallyTrackModel> Pieces => _pieces;
+
+    /// <summary>Current simulation clock of the elements (seconds).</summary>
+    public float ElementClock => _t;
+
+    /// <summary>Dev/test only: put a kart on shortcut <paramref name="routeId"/> at arc length <paramref name="s"/> (on that road), <paramref name="d"/> m right of its centre.</summary>
+    public void DebugPlaceOnRoute(int playerId, string routeId, float s, float d, float speed)
+    {
+        int i = Index[playerId]; var k = _k[i];
+        var m = _pieces.First(p => p.RouteId == routeId);
+        var pl = m.PositionAt(s, d);
+        k.M = m;
+        k.X = pl.X; k.Z = pl.Z; k.Y = pl.Y;
+        k.Psi = MathF.Atan2(pl.Tx, -pl.Tz);
+        k.Vx = MathF.Sin(k.Psi) * speed; k.Vz = -MathF.Cos(k.Psi) * speed; k.Vy = 0; k.Om = 0;
+        k.Grounded = true; k.VyG = 0; k.State = KS.Racing; k.Drifting = false;
+        k.Tp = m.Project(k.X, k.Z, -1, k.Y); k.Seg = k.Tp.Seg; k.PrevS = m.MasterS(k.Tp.S);
+        float rel = m.MasterRel(k.Tp.S);
+        k.Tot = k.LapsDone * _m.Length + rel;
+        k.NextCp = 0; while (k.NextCp < _cpRel.Length && _cpRel[k.NextCp] <= rel) k.NextCp++;
+        k.StuckRef = k.Tot; k.StuckTicks = 0;
+    }
+
+    /// <summary>Dev/test only: put a kart airborne at a position (it falls or lands by the normal rules).</summary>
+    public void DebugLaunch(int playerId, float x, float y, float z, float vx, float vy, float vz)
+    {
+        int i = Index[playerId]; var k = _k[i];
+        k.X = x; k.Y = y; k.Z = z; k.Vx = vx; k.Vz = vz; k.Vy = vy; k.Grounded = false; k.State = KS.Racing; k.AirTicks = 0;
+        k.Psi = MathF.Atan2(vx, -vz);
     }
 
     /// <summary>Hook for items and boosts (step 4): boost the kart for <paramref name="seconds"/> at strength 0..1.</summary>
@@ -239,8 +299,8 @@ public partial class JingleRally : SimBase
         k.X = pl.X; k.Z = pl.Z; k.Y = pl.Y;
         k.Psi = MathF.Atan2(pl.Tx, -pl.Tz) + headingOffset;
         k.Vx = MathF.Sin(k.Psi) * speed; k.Vz = -MathF.Cos(k.Psi) * speed; k.Vy = 0; k.Om = 0;
-        k.Grounded = true; k.VyG = 0; k.State = KS.Racing; k.Drifting = false;
-        k.Tp = _m.Project(k.X, k.Z, -1); k.Seg = k.Tp.Seg; k.PrevS = k.Tp.S;
+        k.Grounded = true; k.VyG = 0; k.State = KS.Racing; k.Drifting = false; k.M = _m;
+        k.Tp = _m.Project(k.X, k.Z, -1, k.Y); k.Seg = k.Tp.Seg; k.PrevS = k.Tp.S;
         float lapBase = k.LapsDone * _m.Length;
         k.Tot = lapBase + rel;
         k.NextCp = 0; while (markCheckpoints && k.NextCp < _cpRel.Length && _cpRel[k.NextCp] <= rel) k.NextCp++;
@@ -260,6 +320,7 @@ public partial class JingleRally : SimBase
 
     protected override void OnTick(PlayerInput[] inputs)
     {
+        _t = TickNo * Dt;
         for (int i = 0; i < N; i++) ReadInput(i, inputs[i]);
 
         const int sub = 2;
@@ -292,16 +353,20 @@ public partial class JingleRally : SimBase
         for (int j = 0; j < N; j++) if (k.BumpCd[j] > 0) k.BumpCd[j]--;
         if (k.BoostTicks > 0) { k.BoostTicks--; if (k.BoostTicks == 0) k.BoostStr = 0; }
         if (k.SpinTicks > 0) k.SpinTicks--;
+        if (k.HazardCd > 0) k.HazardCd--;
+        if (k.PadCd > 0) k.PadCd--;
+        if (k.RingCd > 0) k.RingCd--;
+        if (k.StickyTicks > 0) k.StickyTicks--;
 
         if (k.State == KS.Finished)
         {
             // autopilot after the flag: follow the racing line, ease off, coast to a stop
-            var (tx, tz) = _m.LinePoint(k.Tp.S + 14f);
+            var (tx, tz) = AimOnPlan(k, 14f);
             float err = RallyTrackModel.Wrap(MathF.Atan2(tx - k.X, -(tz - k.Z)) - k.Psi);
             k.Steer = Math.Clamp(err * 1.8f, -1f, 1f);
             float v = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
             k.Accel = v < 14f; k.Brake = false;
-            if (k.StateTicks > 360) { k.Accel = false; k.Brake = true; }
+            if (k.StateTicks > 360) { k.Accel = false; k.Brake = k.Vx * MathF.Sin(k.Psi) - k.Vz * MathF.Cos(k.Psi) > 0.3f; }     // coast to a stop, never into reverse
             k.StateTicks++;
             return;
         }
@@ -382,21 +447,24 @@ public partial class JingleRally : SimBase
     private void StepDriving(int i, Kart k, float dt)
     {
         var car = k.Car;
-        var tp = _m.Project(k.X, k.Z, k.Seg);
+        var m = k.M;
+        var tp = m.Project(k.X, k.Z, k.Seg);
         k.Seg = tp.Seg; k.Tp = tp;
 
         float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi), rx = -fz, rz = fx;
         float vf = k.Vx * fx + k.Vz * fz, vl = k.Vx * rx + k.Vz * rz;
         float speed = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
 
-        var surf = k.Grounded ? _m.SurfaceAt(tp) : k.Surface;
+        var surf = k.Grounded ? m.SurfaceAt(tp) : k.Surface;
         k.Surface = surf;
         float ignore = car.Ignore;
         float capMul = RallyTrackModel.SurfaceCap(surf);
         float gripS = RallyTrackModel.SurfaceGrip(surf);
         if (surf is RallySurface.Snow or RallySurface.DeepSnow) { capMul = 1f - (1f - capMul) * (1f - ignore); gripS = 1f - (1f - gripS) * (1f - 0.5f * ignore); }
         if (surf == RallySurface.Verge) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
-        if (surf is RallySurface.Ice or RallySurface.Icing) gripS *= car.IceGrip;
+        if (surf is RallySurface.Mud or RallySurface.Slush or RallySurface.Jelly) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
+        if (surf is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil) gripS *= car.IceGrip;
+        if (k.StickyTicks > 0) capMul *= 0.55f;
         if (surf == RallySurface.Boost && k.Grounded && k.BoostTicks < 20)
         {
             if (k.BoostTicks == 0 && k.State == KS.Racing) { Emit("boost", i, 0); Haptic(i, Haptics.Boost, 0.5f); }
@@ -406,12 +474,14 @@ public partial class JingleRally : SimBase
         bool boosting = k.BoostTicks > 0;
         float topNow = car.Top * capMul * (boosting ? 1f + BoostTopFactor * k.BoostStr : 1f);
         bool acc = k.Accel, br = k.Brake;
+        float slope = k.Grounded ? m.RoadSlope(tp) : 0f;
+        float pull = Gravity * SlopePull * slope;
 
         if (k.Grounded)
         {
             if (k.Drifting)
             {
-                DriftStep(k, car, dt, gripS, topNow, acc, boosting);
+                DriftStep(k, car, dt, gripS, topNow, acc, boosting, pull);
             }
             else
             {
@@ -432,11 +502,13 @@ public partial class JingleRally : SimBase
                     float c = (1.8f + 0.0025f * vf * vf) * dt;
                     vf = MathF.Abs(vf) <= c ? 0f : vf - MathF.Sign(vf) * c;
                 }
-                if (vf > topNow) vf -= (vf - topNow) * MathF.Min(1f, 2.4f * dt);
+                // gravity along the road: uphill slows, downhill speeds up (a kart at rest does not roll away)
+                if (pull != 0f) vf -= pull * dt * Math.Clamp(MathF.Abs(vf) / 2f + (acc ? 1f : 0f), 0f, 1f);
+                if (vf > topNow) vf -= (vf - topNow) * MathF.Min(1f, (slope < -0.03f ? 1.3f : 2.4f) * dt);
 
                 // yaw
                 float ramp = Math.Clamp(MathF.Abs(vf) / 5f, 0f, 1f);
-                float aGrip = gripS * TyreGrip * car.Grip;
+                float aGrip = gripS * TyreGrip * car.Grip * BankFactor(k, tp);
                 float yawMax = MathF.Min(car.Yaw * ramp, 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 5f));
                 yawMax = MathF.Max(yawMax, 0.3f * car.Yaw * ramp);
                 float target = k.SpinTicks > 0 ? k.SpinRate : k.Steer * yawMax * (vf < -0.5f ? -1f : 1f);
@@ -456,27 +528,29 @@ public partial class JingleRally : SimBase
             // little drag on rough ground
             if (surf == RallySurface.DeepSnow) { float dr = 1f - 0.4f * dt; k.Vx *= dr; k.Vz *= dr; }
             else if (surf == RallySurface.Verge) { float dr = 1f - RallyVerge.Drag * (1f - 0.5f * ignore) * dt; k.Vx *= dr; k.Vz *= dr; }
+            else if (RallyTrackModel.SurfaceDrag(surf) is var sd and > 0f) { float dr = 1f - sd * (1f - 0.5f * ignore) * dt; k.Vx *= dr; k.Vz *= dr; }
         }
         else
         {
-            // in the air: a little steering, no grip, the nose pitches with the flight
+            // in the air: a little steering, no grip, the nose pitches with the flight; holding the brake is a trick
             float target = k.Steer * 0.55f * car.Yaw;
             k.Om += (target - k.Om) * MathF.Min(1f, 3f * dt);
             k.Psi += k.Om * dt;
             float ad = 1f - 0.08f * dt; k.Vx *= ad; k.Vz *= ad;
+            if (br && k.AirTicks > 6) k.TrickCharge = MathF.Min(1.5f, k.TrickCharge + dt);
         }
 
         // move
         k.X += k.Vx * dt; k.Z += k.Vz * dt;
 
         // walls
-        var tp2 = _m.Project(k.X, k.Z, k.Seg);
+        var tp2 = m.Project(k.X, k.Z, k.Seg);
         k.Seg = tp2.Seg;
-        if (k.Grounded || k.Y < _m.GroundHeight(tp2) + 1.5f) WallCollide(i, k, ref tp2);
+        if (k.Grounded || k.Y < m.GroundHeight(tp2) + 1.5f) WallCollide(i, k, m, ref tp2);
 
         // ground, take-off, landing, falling
-        bool hasG = _m.HasGround(tp2);
-        float gy = hasG ? _m.GroundHeight(tp2) : float.NegativeInfinity;
+        bool hasG = m.HasGroundAt(tp2, _t);
+        float gy = hasG ? m.GroundHeight(tp2) : float.NegativeInfinity;
         if (k.Grounded)
         {
             if (hasG)
@@ -484,36 +558,102 @@ public partial class JingleRally : SimBase
                 float predicted = k.Y + k.VyG * dt - 0.5f * Gravity * dt * dt;
                 if (gy < predicted - 0.04f && gy < k.Y - 0.02f)
                 {
-                    k.Grounded = false; k.Vy = k.VyG * (car.JumpLift); k.Y = predicted; k.AirTicks = 0;
+                    k.Grounded = false; k.Vy = k.VyG * (car.JumpLift); k.Y = predicted; k.AirTicks = 0; k.TrickCharge = 0;
                     if (k.Drifting) EndDrift(i, false);
                 }
                 else { k.VyG = (gy - k.Y) / dt; k.Y = gy; }
             }
             else
             {
-                k.Grounded = false; k.Vy = k.VyG * car.JumpLift; k.AirTicks = 0;
+                k.Grounded = false; k.Vy = k.VyG * car.JumpLift; k.AirTicks = 0; k.TrickCharge = 0;
                 if (k.Drifting) EndDrift(i, false);
             }
         }
         if (!k.Grounded)
         {
             k.Vy -= Gravity * dt; k.Y += k.Vy * dt; k.AirTicks++;
+            bool landed = false, groundBelow = false;
             if (hasG && k.Y <= gy && k.Vy <= 0.5f)
             {
-                if (k.Y >= gy - 1.2f) Land(i, k, tp2, gy);
-                else { StartFall(i, k, tp2); return; }
+                if (k.Y >= gy - 1.2f) { Land(i, k, m, tp2, gy); landed = true; }
+                else if (!(groundBelow = AnotherPieceBelow(k, m))) { StartFall(i, k, tp2); return; }
             }
-            else if (k.Y < _m.BaseHeight(tp2) - 5f || k.AirTicks > 6 * Hz) { StartFall(i, k, tp2); return; }
+            if (!landed && k.Vy <= 0.5f && TryLandOnOtherPiece(i, k, ref m, ref tp2, out float gy2, out groundBelow)) { Land(i, k, m, tp2, gy2); gy = gy2; hasG = true; landed = true; }
+            if (!landed)
+            {
+                if (k.Y < m.BaseHeight(tp2) - 5f && !groundBelow && !AnotherPieceBelow(k, m) || k.AirTicks > 6 * Hz) { StartFall(i, k, tp2); return; }
+            }
+            // tunnel roof: a jump under a ceiling bumps the roof
+            float roof = m.CeilingAt(tp2);
+            if (roof > 0f && !landed)
+            {
+                float baseY = hasG ? gy : m.BaseHeight(tp2);
+                float lim = baseY + roof - 1.3f;
+                if (k.Y > lim) { k.Y = lim; if (k.Vy > 0f) { k.Vy = -0.25f * k.Vy; if (!k.RoofBumped) { k.RoofBumped = true; Emit("roof", i); Haptic(i, Haptics.Bump, 0.5f); } } }
+            }
         }
         k.Tp = tp2;
+        ApplyElements(i, k, m, tp2, dt);
     }
 
-    private void Land(int i, Kart k, in TrackPos tp, float gy)
+    /// <summary>Banked bends matter a little: turning into a road that rises on the outside gives more lateral grip, turning the other way less.</summary>
+    private static float BankFactor(Kart k, in TrackPos tp)
+    {
+        if (MathF.Abs(k.Steer) < 0.1f && MathF.Abs(k.Om) < 0.2f) return 1f;
+        float turn = MathF.Abs(k.Steer) >= 0.1f ? MathF.Sign(k.Steer) : MathF.Sign(k.Om);
+        return 1f + Math.Clamp(-turn * tp.Bank * BankGrip, -0.2f, 0.25f);
+    }
+
+    /// <summary>True when some other road piece has ground under the kart (so a drop below the road it left is no fall yet).</summary>
+    private bool AnotherPieceBelow(Kart k, RallyTrackModel cur)
+    {
+        if (_pieces.Length < 2) return false;
+        foreach (var p in _pieces)
+        {
+            if (p == cur) continue;
+            var tp = p.Project(k.X, k.Z, -1, k.Y);
+            if (tp.Dist > p.MaxVerge + 2f || !p.HasGroundAt(tp, _t)) continue;
+            if (p.GroundHeight(tp) < k.Y) return true;
+        }
+        return false;
+    }
+
+    /// <summary>A kart in the air may come down on another piece of the road: a shortcut, the main road, the road below. Karts stay on the piece they were on unless they jump or fall.</summary>
+    private bool TryLandOnOtherPiece(int i, Kart k, ref RallyTrackModel m, ref TrackPos tp, out float gy, out bool groundBelow)
+    {
+        gy = 0; groundBelow = false;
+        if (_pieces.Length < 2) return false;
+        foreach (var p in _pieces)
+        {
+            if (p == m) continue;
+            var tpo = p.Project(k.X, k.Z, -1, k.Y);
+            if (tpo.Dist > p.MaxVerge + 2f || !p.HasGroundAt(tpo, _t)) continue;
+            float g = p.GroundHeight(tpo);
+            if (g < k.Y) groundBelow = true;
+            if (k.Y <= g && k.Y >= g - 1.2f && k.Vy <= 0.5f)
+            {
+                SwitchPiece(i, k, p, tpo, false);
+                m = p; tp = tpo; gy = g;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Moves the kart onto another road piece: its projection, segment hint and progress anchor now belong to the new piece.</summary>
+    private void SwitchPiece(int i, Kart k, RallyTrackModel to, in TrackPos tp, bool keepAnchor)
+    {
+        k.M = to; k.Seg = tp.Seg; k.Tp = tp;
+        k.PrevS = to.MasterS(tp.S);
+        if (k.State == KS.Racing) Emit("route", i, to.PieceIndex);
+    }
+
+    private void Land(int i, Kart k, RallyTrackModel m, in TrackPos tp, float gy)
     {
         float impact = -k.Vy;
         float airS = k.AirTicks * Dt / 2f;       // AirTicks counts substeps
         k.Y = gy; k.Grounded = true;
-        float slope = _m.Slope(tp);
+        float slope = m.Slope(tp);
         float v = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
         k.VyG = slope * v;
         k.Vy = 0;
@@ -522,7 +662,14 @@ public partial class JingleRally : SimBase
             Emit("jump", i, R2(airS));
             float flightAngle = MathF.Atan2(-impact, MathF.Max(v, 1f));
             bool flat = MathF.Abs(MathF.Atan(slope) - flightAngle) < 0.3f && impact < 12f;
-            if (flat && airS > 0.45f)
+            if (flat && airS > 0.45f && k.TrickCharge >= TrickMinSeconds)
+            {
+                Boost(k, 1.1f, 0.85f);
+                Emit("trick", i, R2(k.TrickCharge));
+                Emit("boost", i, 0);
+                Haptic(i, Haptics.Boost, 0.7f);
+            }
+            else if (flat && airS > 0.45f)
             {
                 Boost(k, 0.7f, 0.5f);
                 Emit("boost", i, 0);
@@ -536,14 +683,14 @@ public partial class JingleRally : SimBase
                 k.Vx *= 1f - lose; k.Vz *= 1f - lose;
             }
         }
-        k.AirTicks = 0;
+        k.AirTicks = 0; k.TrickCharge = 0; k.RoofBumped = false;
     }
 
     private void StartFall(int i, Kart k, in TrackPos tp)
     {
         k.State = KS.Falling; k.StateTicks = 0;
         k.Drifting = false; k.DriftCharge = 0; k.DriftTier = 0;
-        k.Grounded = false; k.BoostTicks = 0; k.BoostStr = 0; k.SpinTicks = 0;
+        k.Grounded = false; k.BoostTicks = 0; k.BoostStr = 0; k.SpinTicks = 0; k.TrickCharge = 0;
         k.FromX = k.X; k.FromY = k.Y; k.FromZ = k.Z;
         Emit("fell", i);
         Haptic(i, Haptics.Hit, 0.6f);
@@ -554,6 +701,7 @@ public partial class JingleRally : SimBase
     {
         float L = _m.Length, newTot;
         float s, d;
+        var target = _m;
         if (k.Tot < 0)
         {
             (s, d) = _m.GridSlot(k.GridSlot);
@@ -562,12 +710,23 @@ public partial class JingleRally : SimBase
         else
         {
             float relLap = MathF.Max(0f, k.Tot - k.LapsDone * L);
-            (s, d) = _m.RespawnFor(relLap);
-            newTot = k.LapsDone * L + _m.RespawnRelFor(relLap);
+            if (k.M != _m && k.M.RespawnOrNull(relLap) is { } own)
+            {
+                target = k.M; (s, d) = own;
+                newTot = k.LapsDone * L + k.M.RespawnRelFor(relLap);
+            }
+            else
+            {
+                // a shortcut kart that fell before the first respawn of its road goes back to the last one before the fork
+                float lim = k.M != _m ? MathF.Min(relLap, k.M.FromRel - 0.01f) : relLap;
+                (s, d) = _m.RespawnFor(lim);
+                newTot = k.LapsDone * L + _m.RespawnRelFor(lim);
+            }
         }
-        var pl = _m.PositionAt(s, d);
+        var pl = target.PositionAt(s, d);
+        k.ToM = target;
         k.ToX = pl.X; k.ToZ = pl.Z; k.ToY = pl.Y; k.ToPsi = MathF.Atan2(pl.Tx, -pl.Tz);
-        k.Tot = newTot; k.PrevS = s;
+        k.Tot = newTot; k.PrevS = target.MasterS(s);
         k.State = KS.Carried; k.StateTicks = 0;
         k.Vx = k.Vz = k.Vy = 0; k.Om = 0;
     }
@@ -577,14 +736,15 @@ public partial class JingleRally : SimBase
         k.State = KS.Racing; k.StateTicks = 0;
         k.X = k.ToX; k.Z = k.ToZ; k.Y = k.ToY; k.Psi = k.ToPsi;
         k.Vx = k.Vz = k.Vy = 0; k.Om = 0; k.Grounded = true; k.VyG = 0; k.AirTicks = 0;
-        k.Tp = _m.Project(k.X, k.Z, -1); k.Seg = k.Tp.Seg; k.PrevS = k.Tp.S;
+        k.M = k.ToM ?? _m;
+        k.Tp = k.M.Project(k.X, k.Z, -1, k.Y); k.Seg = k.Tp.Seg; k.PrevS = k.M.MasterS(k.Tp.S);
         k.GhostTicks = Math.Max(k.GhostTicks, RespawnGhostTicks);
-        k.StuckTicks = 0; k.StuckRef = k.Tot;
+        k.StuckTicks = 0; k.StuckRef = k.Tot; k.HazardCd = 0; k.StickyTicks = 0;
         Emit("respawn", i);
         Haptic(i, Haptics.Tap, 0.5f);
     }
 
-    private void DriftStep(Kart k, RallyCar car, float dt, float gripS, float topNow, bool acc, bool boosting)
+    private void DriftStep(Kart k, RallyCar car, float dt, float gripS, float topNow, bool acc, bool boosting, float pull)
     {
         float vx = k.Vx, vz = k.Vz;
         float v = MathF.Sqrt(vx * vx + vz * vz);
@@ -607,15 +767,15 @@ public partial class JingleRally : SimBase
             float r = Math.Clamp(v / topD, 0f, 1f);
             v += MathF.Max(0f, (car.Acc + (boosting ? BoostAccel * k.BoostStr : 0f)) * 0.8f * (1f - r * r)) * dt;
         }
-        v -= 1.2f * dt;
+        v -= 1.2f * dt + pull * dt;
         if (v > topD) v -= (v - topD) * MathF.Min(1f, 2.4f * dt);
         v = MathF.Max(v, 0f);
         k.Vx = MathF.Sin(psiV) * v; k.Vz = -MathF.Cos(psiV) * v;
     }
 
-    private void WallCollide(int i, Kart k, ref TrackPos tp)
+    private void WallCollide(int i, Kart k, RallyTrackModel m, ref TrackPos tp)
     {
-        var (lo, hi) = _m.WallLimits(tp);
+        var (lo, hi) = m.WallLimits(tp);
         float r = KartRadius;
         float pen = 0, nx = 0, nz = 0;
         if (tp.D > hi - r) { pen = tp.D - (hi - r); nx = -tp.Nx; nz = -tp.Nz; }          // pushed back to the left
@@ -731,16 +891,18 @@ public partial class JingleRally : SimBase
                 break;
         }
 
-        var tp = _m.Project(k.X, k.Z, k.Seg);
+        UpdatePiece(i, k);
+        var tp = k.M.Project(k.X, k.Z, k.Seg);
         k.Seg = tp.Seg; k.Tp = tp;
         float L = _m.Length;
-        float ds = tp.S - k.PrevS;
+        float sMaster = k.M.MasterS(tp.S);
+        float ds = sMaster - k.PrevS;
         if (ds > L * 0.5f) ds -= L; else if (ds < -L * 0.5f) ds += L;
         // ground truth for progress: the projection may never jump along the track (a kart cannot hop to another stretch of road across a verge)
         float maxStep = 3f * MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz) * Dt + 3f;
         if (MathF.Abs(ds) > maxStep) ds = 0f;
         float prevTot = k.Tot;
-        k.Tot += ds; k.PrevS = tp.S;
+        k.Tot += ds; k.PrevS = sMaster;
 
         float vx = k.Vx, vz = k.Vz, sp = MathF.Sqrt(vx * vx + vz * vz);
         if (sp > 4f && vx * tp.Tx + vz * tp.Tz < -0.3f * sp && k.State == KS.Racing) k.WrongWay++; else k.WrongWay = Math.Max(0, k.WrongWay - 2);
@@ -874,7 +1036,7 @@ public partial class JingleRally : SimBase
     {
         float v = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
         if (!k.Grounded) return MathF.Atan2(k.Vy, MathF.Max(v, 1f));
-        return MathF.Atan(_m.Slope(k.Tp));
+        return MathF.Atan(k.M.Slope(k.Tp));
     }
 
     private int StateCode(Kart k) => k.State switch
@@ -893,7 +1055,7 @@ public partial class JingleRally : SimBase
             float slip = sp > 2f ? RallyTrackModel.Wrap(k.Psi - MathF.Atan2(k.Vx, -k.Vz)) : 0f;
             ks[i] = new RallyKart(P[i].PlayerId, R2(k.X), R2(k.Y), R2(k.Z), R3(k.Psi), R2(Pitch(k)), R2(sp), R2(slip), StateCode(k),
                 k.Drifting ? k.DriftTier * k.DriftDir : 0, k.BoostTicks > 0 ? 1 : 0, Math.Min(k.LapsDone + 1, _laps), k.Place,
-                k.FinishMs >= 0 ? R3(k.FinishMs / 1000f) : 0f, k.CarIndex, k.GhostTicks > 0 ? 1 : 0);
+                k.FinishMs >= 0 ? R3(k.FinishMs / 1000f) : 0f, k.CarIndex, k.GhostTicks > 0 ? 1 : 0, k.M.PieceIndex, R2(k.Grounded ? 0f : k.TrickCharge));
         }
         float fc = _endTick >= 0 && !IsFinished ? R2(MathF.Max(0, (_endTick - TickNo) * Dt)) : -1f;
         return new RallyFrame(TickNo, R2(TickNo * Dt), _laps, _m.Data.Id, _night, _mirrored, fc, ks, RecentEvents());
@@ -905,7 +1067,7 @@ public partial class JingleRally : SimBase
         var k = _k[i];
         var me = new RallyOwn(R2(k.X), R2(k.Y), R2(k.Z), R3(k.Psi), R2(k.Vx), R2(k.Vy), R2(k.Vz), R2(k.Om), k.Grounded ? 1 : 0,
             k.Drifting ? k.DriftTier * k.DriftDir : 0, R2(k.BoostTicks * Dt), SurfaceCode(k.Surface), StateCode(k), Math.Min(k.LapsDone + 1, _laps),
-            k.Place, R2(k.Tp.S), R2(k.Tp.D), R2(k.Tp.Half), k.CarIndex, k.WrongWay > 45 ? 1 : 0, k.GhostTicks > 0 ? 1 : 0);
+            k.Place, R2(k.M.MasterS(k.Tp.S)), R2(k.Tp.D), R2(k.Tp.Half), k.CarIndex, k.WrongWay > 45 ? 1 : 0, k.GhostTicks > 0 ? 1 : 0, k.M.PieceIndex, R2(k.M.Data.Sections[k.Tp.Section].Ceiling));
         // 12 nearest
         var cand = new List<(float D, int J)>(N);
         for (int j = 0; j < N; j++)

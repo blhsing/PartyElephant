@@ -8,7 +8,7 @@ public struct TrackPos
     /// <summary>Sample segment index (hint for the next query).</summary>
     public int Seg;
     public float T;
-    /// <summary>Arc length along the centreline (0..Length).</summary>
+    /// <summary>Arc length along the centreline (0..Length) of the piece the position was projected on.</summary>
     public float S;
     public float U;
     /// <summary>Signed lateral offset in metres, positive = right of the direction of travel.</summary>
@@ -34,20 +34,45 @@ public struct TrackPlace
 /// A <see cref="RallyTrack"/> baked into a dense sample table (every ~2 m) with the queries the simulation needs:
 /// projection, lateral offset, off-track test, surfaces, walls, ground height, ramps and gaps, grid and respawn
 /// placement, plus the racing line and speed profiles used by the bots. Built once; read-only afterwards (thread safe).
+/// <para>The main loop is piece 0 (a closed loop). Every shortcut of <see cref="RallyTrack.Routes"/> is a child model of its own
+/// (<see cref="Routes"/>, an open spline: <see cref="IsOpen"/>) with a map from its own arc length onto the span of the main loop it replaces
+/// (<see cref="MasterS"/>), so progress, checkpoints and ranking stay fair on every road.</para>
 /// </summary>
 public sealed class RallyTrackModel
 {
     public const float SampleSpacing = 2f;
     private const int Fine = 24;
+    /// <summary>Length (m) of the stretch after a fork and before a rejoin where a kart may change from one road to the other.</summary>
+    public const float MouthLength = 46f;
 
     public RallyTrack Data { get; }
     public int Count { get; }
+    /// <summary>Length of the centreline: the lap for the main loop, the route length for a shortcut.</summary>
     public float Length { get; }
-    /// <summary>Arc length of the start line.</summary>
+    /// <summary>Arc length of the start line (0 for a shortcut).</summary>
     public float StartS { get; }
     public float GridLength { get; }
     /// <summary>The widest verge limit (m from the centreline) anywhere on the track.</summary>
     public float MaxVerge { get; }
+
+    /// <summary>True for a shortcut: an open spline from its first to its last point.</summary>
+    public bool IsOpen { get; }
+    public RallyTrackModel? Parent { get; }
+    public RallyRoute? Route { get; }
+    /// <summary>0 = the main loop, 1.. = the shortcuts in file order.</summary>
+    public int PieceIndex { get; }
+    /// <summary>All pieces (shared by the main model and its shortcuts); index 0 is the main loop.</summary>
+    public RallyTrackModel[] Pieces { get; private set; }
+    public IEnumerable<RallyTrackModel> Routes => Pieces.Skip(1);
+    public string RouteId => Route?.Id ?? "";
+    /// <summary>Shortcut: main-loop arc length where it leaves and where it rejoins, and the metres past the start line of the fork.</summary>
+    public float FromS { get; }
+    public float ToS { get; }
+    public float FromRel { get; }
+    /// <summary>The elements on this piece.</summary>
+    public RallyElementRt[] Elements { get; }
+    private readonly RallyElementRt[] _timed;
+    private readonly float _ds;
 
     // sample table
     public readonly float[] X, Y, Z, Tx, Tz, Half, Bank, S, U;
@@ -57,7 +82,7 @@ public sealed class RallyTrackModel
     private readonly int[] _section;
     private readonly float[] _curv;      // centreline curvature, + = turning right
 
-    // checkpoints and respawns, as arc length ahead of the start line
+    // checkpoints and respawns, as arc length ahead of the start line (for a shortcut: the equivalent progress on the main loop)
     public readonly float[] CheckpointRel;
     public readonly float[] RespawnRel, RespawnLat;
     public readonly float[] RespawnS;
@@ -66,28 +91,34 @@ public sealed class RallyTrackModel
     private float[]? _lineD, _lineCurv, _lineLock;
     private readonly Dictionary<(int, int, int, int), float[]> _profiles = new();
 
-    public RallyTrackModel(RallyTrack track)
+    public RallyTrackModel(RallyTrack track) : this(track, null, null, 0) { }
+
+    private RallyTrackModel(RallyTrack track, RallyTrackModel? parent, RallyRoute? route, int pieceIndex)
     {
-        Data = track;
+        Data = track; Parent = parent; Route = route; PieceIndex = pieceIndex;
+        Pieces = [this];
         var pts = track.Points;
         int n = pts.Length;
+        bool open = track.Open;
+        IsOpen = open;
+        int nseg = open ? n - 1 : n;
 
         // fine centreline: chord-scaled Hermite (cardinal) for x/z, gap-aware Hermite for y
         var gapSeg = new bool[n];
         foreach (var g in track.Gaps)
             for (int i = (int)MathF.Round(g.U0); i < (int)MathF.Round(g.U1); i++) gapSeg[i % n] = true;
-        int F = n * Fine;
+        int F = nseg * Fine;
         var fx = new float[F + 1]; var fz = new float[F + 1]; var fy = new float[F + 1];
         var fw = new float[F + 1]; var fb = new float[F + 1]; var fu = new float[F + 1]; var fs = new float[F + 1];
-        for (int i = 0; i < n; i++)
+        for (int i = 0; i < nseg; i++)
         {
-            int i0 = (i - 1 + n) % n, i1 = i, i2 = (i + 1) % n, i3 = (i + 2) % n;
+            int i0 = open ? Math.Max(i - 1, 0) : (i - 1 + n) % n, i1 = i, i2 = open ? i + 1 : (i + 1) % n, i3 = open ? Math.Min(i + 2, n - 1) : (i + 2) % n;
             var p0 = pts[i0]; var p1 = pts[i1]; var p2 = pts[i2]; var p3 = pts[i3];
             float c = Dist(p1, p2);
             var d1 = Dir(p0, p2); var d2 = Dir(p1, p3);
-            // vertical tangents (per unit u); one-sided next to a gap so the road does not overshoot into it
-            float m1 = gapSeg[i1] ? 0f : gapSeg[i0] ? p2.Y - p1.Y : (p2.Y - p0.Y) * 0.5f;
-            float m2 = gapSeg[i1] ? 0f : gapSeg[i2] ? p2.Y - p1.Y : (p3.Y - p1.Y) * 0.5f;
+            // vertical tangents (per unit u); one-sided next to a gap (and at the ends of an open road) so the road does not overshoot
+            float m1 = gapSeg[i1] ? 0f : (gapSeg[i0] || i0 == i1) ? p2.Y - p1.Y : (p2.Y - p0.Y) * 0.5f;
+            float m2 = gapSeg[i1] ? 0f : (gapSeg[i2] || i3 == i2) ? p2.Y - p1.Y : (p3.Y - p1.Y) * 0.5f;
             for (int k = 0; k < Fine; k++)
             {
                 float t = k / (float)Fine;
@@ -102,22 +133,29 @@ public sealed class RallyTrackModel
                 fu[q] = i + t;
             }
         }
-        fx[F] = fx[0]; fz[F] = fz[0]; fy[F] = fy[0]; fw[F] = fw[0]; fb[F] = fb[0]; fu[F] = n;
+        if (open)
+        {
+            var pl = pts[n - 1];
+            fx[F] = pl.X; fz[F] = pl.Z; fy[F] = pl.Y; fw[F] = pl.W; fb[F] = pl.Bank; fu[F] = n - 1;
+        }
+        else { fx[F] = fx[0]; fz[F] = fz[0]; fy[F] = fy[0]; fw[F] = fw[0]; fb[F] = fb[0]; fu[F] = n; }
         for (int q = 1; q <= F; q++)
             fs[q] = fs[q - 1] + MathF.Sqrt((fx[q] - fx[q - 1]) * (fx[q] - fx[q - 1]) + (fz[q] - fz[q - 1]) * (fz[q] - fz[q - 1]));
         float L = fs[F];
         int M = Math.Max(8, (int)MathF.Round(L / SampleSpacing));
         float ds = L / M;
-        Count = M; Length = L;
-        X = new float[M]; Y = new float[M]; Z = new float[M]; Tx = new float[M]; Tz = new float[M];
-        Half = new float[M]; Bank = new float[M]; S = new float[M]; U = new float[M];
+        _ds = ds;
+        int C = open ? M + 1 : M;
+        Count = C; Length = L;
+        X = new float[C]; Y = new float[C]; Z = new float[C]; Tx = new float[C]; Tz = new float[C];
+        Half = new float[C]; Bank = new float[C]; S = new float[C]; U = new float[C];
         int fi = 0;
-        for (int k = 0; k < M; k++)
+        for (int k = 0; k < C; k++)
         {
             float s = k * ds;
             while (fi < F - 1 && fs[fi + 1] < s) fi++;
             float span = fs[fi + 1] - fs[fi];
-            float t = span > 1e-6f ? (s - fs[fi]) / span : 0f;
+            float t = span > 1e-6f ? Math.Clamp((s - fs[fi]) / span, 0f, 1f) : 0f;
             X[k] = fx[fi] + (fx[fi + 1] - fx[fi]) * t; Z[k] = fz[fi] + (fz[fi + 1] - fz[fi]) * t;
             Y[k] = fy[fi] + (fy[fi + 1] - fy[fi]) * t;
             Half[k] = (fw[fi] + (fw[fi + 1] - fw[fi]) * t) * 0.5f;
@@ -125,24 +163,25 @@ public sealed class RallyTrackModel
             U[k] = fu[fi] + (fu[fi + 1] - fu[fi]) * t;
             S[k] = s;
         }
-        for (int k = 0; k < M; k++)
+        for (int k = 0; k < C; k++)
         {
-            int a = (k - 1 + M) % M, b = (k + 1) % M;
+            int a = Pv(k), b = Nx(k);
             float dx = X[b] - X[a], dz = Z[b] - Z[a];
             float l = MathF.Sqrt(dx * dx + dz * dz);
             Tx[k] = dx / l; Tz[k] = dz / l;
         }
-        _curv = new float[M];
-        for (int k = 0; k < M; k++)
+        _curv = new float[C];
+        for (int k = 0; k < C; k++)
         {
-            int a = (k - 2 + M) % M, b = (k + 2) % M;
+            int a = open ? Math.Max(k - 2, 0) : (k - 2 + C) % C, b = open ? Math.Min(k + 2, C - 1) : (k + 2) % C;
             float h0 = MathF.Atan2(Tx[a], -Tz[a]), h1 = MathF.Atan2(Tx[b], -Tz[b]);
-            _curv[k] = Wrap(h1 - h0) / (4 * ds);
+            float span = open ? MathF.Max(b - a, 1) * ds : 4 * ds;
+            _curv[k] = Wrap(h1 - h0) / span;
         }
 
         // sections, ramps, gaps
-        _section = new int[M]; _ramp = new float[M]; _noGround = new bool[M];
-        for (int k = 0; k < M; k++)
+        _section = new int[C]; _ramp = new float[C]; _noGround = new bool[C];
+        for (int k = 0; k < C; k++)
         {
             int si = track.Sections.Length - 1;
             for (int j = 0; j < track.Sections.Length; j++) if (U[k] < track.Sections[j].U1) { si = j; break; }
@@ -152,7 +191,7 @@ public sealed class RallyTrackModel
         foreach (var r in track.Ramps)
         {
             float sr0 = SAtU(r.U0), tanP = MathF.Tan(r.Pitch);
-            for (int k = 0; k < M; k++)
+            for (int k = 0; k < C; k++)
                 if (U[k] >= r.U0 && U[k] <= r.U1) _ramp[k] = tanP * (S[k] - sr0);
         }
         _rampS0 = track.Ramps.Select(r => SAtU(r.U0)).ToArray(); _rampTan = track.Ramps.Select(r => MathF.Tan(r.Pitch)).ToArray();
@@ -161,10 +200,56 @@ public sealed class RallyTrackModel
         StartS = SAtU(track.StartU);
         int rows = (36 + track.Grid.Columns - 1) / track.Grid.Columns;
         GridLength = track.Grid.FirstRowGap + rows * track.Grid.RowSpacing;
-        CheckpointRel = track.Checkpoints.Select(c => RelToStart(SAtU(c.U))).OrderBy(x => x).ToArray();
-        var rs = track.Respawns.Select(r => (Rel: RelToStart(SAtU(r.U)), r.Lateral, S: SAtU(r.U))).OrderBy(x => x.Rel).ToArray();
-        RespawnRel = rs.Select(x => x.Rel).ToArray(); RespawnLat = rs.Select(x => x.Lateral).ToArray(); RespawnS = rs.Select(x => x.S).ToArray();
+
+        if (parent is null)
+        {
+            CheckpointRel = track.Checkpoints.Select(c => RelToStart(SAtU(c.U))).OrderBy(x => x).ToArray();
+            var rs = track.Respawns.Select(r => (Rel: RelToStart(SAtU(r.U)), r.Lateral, S: SAtU(r.U))).OrderBy(x => x.Rel).ToArray();
+            RespawnRel = rs.Select(x => x.Rel).ToArray(); RespawnLat = rs.Select(x => x.Lateral).ToArray(); RespawnS = rs.Select(x => x.S).ToArray();
+        }
+        else
+        {
+            FromS = parent.SAtU(route!.FromU); ToS = parent.SAtU(route.ToU);
+            FromRel = parent.RelToStart(FromS);
+            CheckpointRel = track.Checkpoints.Select(c => MasterRel(SAtU(c.U))).OrderBy(x => x).ToArray();
+            var rs = track.Respawns.Select(r => (Rel: MasterRel(SAtU(r.U)), r.Lateral, S: SAtU(r.U))).OrderBy(x => x.Rel).ToArray();
+            RespawnRel = rs.Select(x => x.Rel).ToArray(); RespawnLat = rs.Select(x => x.Lateral).ToArray(); RespawnS = rs.Select(x => x.S).ToArray();
+        }
+
+        // elements of this piece
+        var elems = new List<RallyElementRt>();
+        for (int i = 0; i < track.Elements.Length; i++)
+        {
+            var e = track.Elements[i];
+            if (e.Route != RouteId || !RallyElementKinds.ByName.ContainsKey(e.Kind)) continue;
+            elems.Add(RallyElementRt.Build(this, e, i));
+        }
+        Elements = elems.ToArray();
+        _timed = Elements.Where(e => RallyElementKinds.IsTimedGround(e.Kind)).ToArray();
+
+        // shortcuts are children of the main model
+        if (parent is null && track.Routes.Length > 0)
+        {
+            var list = new RallyTrackModel[track.Routes.Length + 1];
+            list[0] = this;
+            for (int i = 0; i < track.Routes.Length; i++)
+            {
+                var r = track.Routes[i];
+                var synth = new RallyTrack
+                {
+                    Id = track.Id + "/" + r.Id, Open = true, Points = r.Points, Sections = r.Sections, SurfaceZones = r.SurfaceZones, Ramps = r.Ramps, Gaps = r.Gaps,
+                    Checkpoints = r.Checkpoints, Respawns = r.Respawns, ItemBoxes = r.ItemBoxes, Elements = track.Elements, Grid = track.Grid,
+                    VergeMaxDistance = track.VergeMaxDistance,
+                };
+                list[i + 1] = new RallyTrackModel(synth, this, r, i + 1);
+            }
+            foreach (var p in list) p.Pieces = list;
+        }
     }
+
+    private int Nx(int k) => IsOpen ? Math.Min(k + 1, Count - 1) : (k + 1) % Count;
+    private int Pv(int k) => IsOpen ? Math.Max(k - 1, 0) : (k - 1 + Count) % Count;
+    private int Ix(int k) => IsOpen ? Math.Clamp(k, 0, Count - 1) : ((k % Count) + Count) % Count;
 
     private static (float X, float Y) Dir(RallyPoint a, RallyPoint b)
     {
@@ -183,18 +268,31 @@ public sealed class RallyTrackModel
 
     // ---------------- arc length helpers ----------------
 
-    public float WrapS(float s) { s %= Length; return s < 0 ? s + Length : s; }
+    public float WrapS(float s)
+    {
+        if (IsOpen) return Math.Clamp(s, 0f, Length);
+        s %= Length; return s < 0 ? s + Length : s;
+    }
 
     /// <summary>Arc length ahead of the start line (0..Length).</summary>
     public float RelToStart(float s) => WrapS(s - StartS);
 
+    /// <summary>Shortcut: arc length on this road to the equivalent arc length on the main loop (the span it replaces, stretched evenly). Main loop: identity.</summary>
+    public float MasterS(float s) => Parent is null ? s : FromS + Math.Clamp(s / Length, 0f, 1f) * (ToS - FromS);
+
+    /// <summary>Inverse of <see cref="MasterS"/> (clamped to this road).</summary>
+    public float LocalS(float masterS) => Parent is null ? masterS : Math.Clamp((masterS - FromS) / MathF.Max(ToS - FromS, 1e-3f), 0f, 1f) * Length;
+
+    /// <summary>Metres past the start line on the main loop that correspond to arc length <paramref name="s"/> of this road.</summary>
+    public float MasterRel(float s) => Parent is null ? RelToStart(s) : FromRel + Math.Clamp(s / Length, 0f, 1f) * (ToS - FromS);
+
     /// <summary>Arc length at control-point position u.</summary>
     public float SAtU(float u)
     {
-        u = Math.Clamp(u, 0, Data.Points.Length);
+        u = Math.Clamp(u, 0, IsOpen ? Data.Points.Length - 1 : Data.Points.Length);
         if (u >= U[^1])
         {
-            float span = Data.Points.Length - U[^1];
+            float span = (IsOpen ? Data.Points.Length - 1 : Data.Points.Length) - U[^1];
             return span <= 1e-6f ? S[^1] : S[^1] + (Length - S[^1]) * ((u - U[^1]) / span);
         }
         int lo = 0, hi = Count - 1;
@@ -211,8 +309,9 @@ public sealed class RallyTrackModel
 
     // ---------------- projection and queries ----------------
 
-    /// <summary>Nearest point on the centreline. <paramref name="hint"/> = previous Seg (fast local search), or -1.</summary>
-    public TrackPos Project(float x, float z, int hint = -1)
+    /// <summary>Nearest point on the centreline. <paramref name="hint"/> = previous Seg (fast local search), or -1. <paramref name="y"/>: when
+    /// finite and there is no usable hint, stretches of road more than 3.5 m above or below it are avoided (roads crossing at different heights).</summary>
+    public TrackPos Project(float x, float z, int hint = -1, float y = float.NaN)
     {
         TrackPos best = default;
         if (hint >= 0)
@@ -221,10 +320,12 @@ public sealed class RallyTrackModel
             if (best.Dist <= MathF.Max(best.Half + 14f, MaxVerge + 2f)) return best;
         }
         // global search on a coarse grid, then refine
+        bool useY = float.IsFinite(y);
         int bestK = 0; float bd = float.MaxValue;
         for (int k = 0; k < Count; k += 3)
         {
             float dx = X[k] - x, dz = Z[k] - z, d = dx * dx + dz * dz;
+            if (useY) { float dy = MathF.Abs(Y[k] - y); if (dy > 3.5f) d += 4000f + dy * dy; }
             if (d < bd) { bd = d; bestK = k; }
         }
         return Search(x, z, bestK - 6, 14);
@@ -235,14 +336,14 @@ public sealed class RallyTrackModel
         float bd = float.MaxValue; int bk = 0; float bt = 0;
         for (int c = 0; c < count; c++)
         {
-            int k = ((from + c) % Count + Count) % Count, k2 = (k + 1) % Count;
+            int k = IsOpen ? Math.Clamp(from + c, 0, Count - 2) : ((from + c) % Count + Count) % Count, k2 = Nx(k);
             float ax = X[k], az = Z[k], bx = X[k2] - ax, bz = Z[k2] - az;
             float l2 = bx * bx + bz * bz;
             float t = l2 > 1e-9f ? Math.Clamp(((x - ax) * bx + (z - az) * bz) / l2, 0f, 1f) : 0f;
             float px = ax + bx * t - x, pz = az + bz * t - z, d = px * px + pz * pz;
             if (d < bd) { bd = d; bk = k; bt = t; }
         }
-        int k1 = (bk + 1) % Count;
+        int k1 = Nx(bk);
         var p = new TrackPos { Seg = bk, T = bt };
         float sx = X[k1] - X[bk], sz = Z[k1] - Z[bk], sl = MathF.Sqrt(sx * sx + sz * sz);
         sx /= sl; sz /= sl;
@@ -316,7 +417,7 @@ public sealed class RallyTrackModel
         return (V(s.LeftEdge, -1f), V(s.RightEdge, 1f));
     }
 
-    /// <summary>Whether there is ground at the position (not in a gap, not beyond an open edge, not past the end of a verge).</summary>
+    /// <summary>Whether there is ground at the position (not in a gap, not beyond an open edge, not past the end of a verge). Static ground only; see <see cref="HasGroundAt"/> for the timed elements.</summary>
     public bool HasGround(in TrackPos p)
     {
         foreach (var g in Data.Gaps) if (p.U > g.U0 && p.U < g.U1) return false;
@@ -328,6 +429,43 @@ public sealed class RallyTrackModel
         return true;
     }
 
+    /// <summary>Ground at time <paramref name="t"/> (seconds): the static ground, plus a lowered drawbridge or a moving platform inside its gap, minus an open trapdoor.</summary>
+    public bool HasGroundAt(in TrackPos p, float t)
+    {
+        bool g = HasGround(p);
+        if (_timed.Length == 0) return g;
+        foreach (var e in _timed)
+        {
+            if (p.S < e.S0 - 0.01f || p.S > e.S1 + 0.01f) continue;
+            float lat = p.D / MathF.Max(p.Half, 0.01f);
+            switch (e.Kind)
+            {
+                case RallyElementKind.Drawbridge:
+                    if (!g && MathF.Abs(p.D) <= p.Half && e.DeckDown(t)) g = true;
+                    break;
+                case RallyElementKind.MovingPlatform:
+                    if (!g && MathF.Abs(p.D) <= p.Half && MathF.Abs(p.S - e.PlatformCentre(t)) <= e.Length * 0.5f) g = true;
+                    break;
+                case RallyElementKind.Trapdoor:
+                    if (g && lat >= e.LatMin && lat <= e.LatMax && e.TrapOpen(t)) g = false;
+                    break;
+            }
+        }
+        return g;
+    }
+
+    /// <summary>Velocity (m/s, along the road) of the moving platform under the position, 0 when there is none.</summary>
+    public float PlatformVelocityAt(in TrackPos p, float t)
+    {
+        foreach (var e in _timed)
+            if (e.Kind == RallyElementKind.MovingPlatform && p.S >= e.S0 - 0.01f && p.S <= e.S1 + 0.01f && MathF.Abs(p.S - e.PlatformCentre(t)) <= e.Length * 0.5f)
+                return e.PlatformVelocity(t);
+        return 0f;
+    }
+
+    /// <summary>Height of the roof above the road (m) at the position, 0 = open sky.</summary>
+    public float CeilingAt(in TrackPos p) => Data.Sections[p.Section].Ceiling;
+
     /// <summary>Centreline curvature (1/m, + = turning right) of sample k.</summary>
     public float CurvatureAt(int k) => _curv[k];
 
@@ -336,7 +474,7 @@ public sealed class RallyTrackModel
     /// <summary>Ground height under the position (valid when <see cref="HasGround"/>).</summary>
     public float GroundHeight(in TrackPos p)
     {
-        int a = p.Seg, b = (a + 1) % Count;
+        int a = p.Seg, b = Nx(a);
         float y = Y[a] + (Y[b] - Y[a]) * p.T;
         float bank = Bank[a] + (Bank[b] - Bank[a]) * p.T;
         float ramp = RampAt(p.U, p.S, out _);
@@ -356,23 +494,30 @@ public sealed class RallyTrackModel
     /// <summary>Height of the centreline (no ramp) at arc length <paramref name="s"/>, used as the reference for "fell".</summary>
     public float BaseHeight(in TrackPos p)
     {
-        int a = p.Seg, b = (a + 1) % Count;
+        int a = p.Seg, b = Nx(a);
         return Y[a] + (Y[b] - Y[a]) * p.T;
     }
 
-    /// <summary>Slope of the ground along the direction of travel (rise over run).</summary>
+    /// <summary>Slope of the ground along the direction of travel (rise over run), including the ramps.</summary>
     public float Slope(in TrackPos p)
     {
-        int a = p.Seg, b = (a + 1) % Count;
+        int a = p.Seg, b = Nx(a);
         RampAt(p.U, p.S, out float rs);
-        return (Y[b] - Y[a]) / (Length / Count) + rs;
+        return (Y[b] - Y[a]) / _ds + rs;
+    }
+
+    /// <summary>Slope of the road itself (rise over run) without the jump ramps: the part that pulls on a kart (uphill slows, downhill speeds up).</summary>
+    public float RoadSlope(in TrackPos p)
+    {
+        int a = p.Seg, b = Nx(a);
+        return (Y[b] - Y[a]) / _ds;
     }
 
     /// <summary>Centre line position, height, tangent and edges at arc length s plus lateral offset d (m, + right).</summary>
     public TrackPlace PositionAt(float s, float d)
     {
         s = WrapS(s);
-        int a = Math.Min(Count - 1, (int)(s / (Length / Count))), b = (a + 1) % Count;
+        int a = Math.Min(IsOpen ? Count - 2 : Count - 1, (int)(s / _ds)), b = Nx(a);
         float sb = b == 0 ? Length : S[b];
         float t = Math.Clamp((s - S[a]) / (sb - S[a]), 0f, 1f);
         float cx = X[a] + (X[b] - X[a]) * t, cz = Z[a] + (Z[b] - Z[a]) * t;
@@ -406,15 +551,18 @@ public sealed class RallyTrackModel
         return (WrapS(StartS - back), lat);
     }
 
-    /// <summary>Respawn position (arc length and lateral m) for a kart whose progress is <paramref name="rel"/> metres past the start line.</summary>
-    public (float S, float D) RespawnFor(float rel)
+    /// <summary>Respawn position (arc length and lateral m, on this road) for a kart whose progress is <paramref name="rel"/> metres past the start line;
+    /// null when no respawn of this road lies at or before it.</summary>
+    public (float S, float D)? RespawnOrNull(float rel)
     {
         int best = -1;
         for (int i = 0; i < RespawnRel.Length; i++) if (RespawnRel[i] <= rel) best = i;
-        if (best < 0) return (StartS, 0f);
+        if (best < 0) return null;
         var p = PositionAt(RespawnS[best], 0);
         return (RespawnS[best], RespawnLat[best] * p.Half);
     }
+
+    public (float S, float D) RespawnFor(float rel) => RespawnOrNull(rel) ?? (StartS, 0f);
 
     public float RespawnRelFor(float rel)
     {
@@ -424,6 +572,14 @@ public sealed class RallyTrackModel
     }
 
     // ---------------- racing line and speed profiles (bots) ----------------
+
+    private void Interp(float s, out int a, out int b, out float t)
+    {
+        float f = WrapS(s) / _ds;
+        int a0 = (int)f;
+        if (IsOpen) { a = Math.Min(a0, Count - 2); b = a + 1; t = Math.Clamp(f - a, 0f, 1f); }
+        else { a = a0 % Count; b = (a + 1) % Count; t = f - MathF.Floor(f); }
+    }
 
     private void EnsureLine()
     {
@@ -441,15 +597,26 @@ public sealed class RallyTrackModel
         var jump = new bool[M];
         for (int k = 0; k < M; k++)
             if (_ramp[k] > 0 || _noGround[k])
-                for (int j = -6; j <= 8; j++) jump[(k + j + M) % M] = true;
+                for (int j = -6; j <= 8; j++) jump[Ix(k + j)] = true;
         for (int k = 0; k < M; k++) if (jump[k]) { lo[k] = 0; hi[k] = 0; }
+        // pads, rings and timed ground: aim through the middle of the element
+        foreach (var e in Elements)
+        {
+            bool aim = e.Kind is RallyElementKind.LaunchPad or RallyElementKind.BoostRing;
+            bool straight = e.Kind is RallyElementKind.MovingPlatform or RallyElementKind.Drawbridge or RallyElementKind.Trapdoor;
+            if (!aim && !straight) continue;
+            for (int k = 0; k < M; k++)
+                if (S[k] >= e.S0 - 14f && S[k] <= e.S1 + 10f)
+                    lo[k] = hi[k] = aim ? Math.Clamp(e.LatMid * Half[k], -(Half[k] - 1.5f), Half[k] - 1.5f) : 0f;
+        }
+        if (IsOpen) for (int k = 0; k < M; k++) if (k < 5 || k > M - 6) { lo[k] = 0; hi[k] = 0; }
         var d = new float[M];
         var px = new float[M]; var pz = new float[M];
         for (int it = 0; it < 4000; it++)
         {
             for (int k = 0; k < M; k++)
             {
-                int a = (k - 1 + M) % M, b = (k + 1) % M;
+                int a = Pv(k), b = Nx(k);
                 float ax = X[a] - Tz[a] * d[a], az = Z[a] + Tx[a] * d[a];
                 float bx = X[b] - Tz[b] * d[b], bz = Z[b] + Tx[b] * d[b];
                 float mx = (ax + bx) * 0.5f - X[k], mz = (az + bz) * 0.5f - Z[k];
@@ -462,15 +629,14 @@ public sealed class RallyTrackModel
         var curv = new float[M];
         for (int k = 0; k < M; k++)
         {
-            int a = (k - 2 + M) % M, b = (k + 2) % M, c = (k - 1 + M) % M, e = (k + 1) % M;
+            int a = Ix(k - 2), b = Ix(k + 2);
             float h0 = MathF.Atan2(px[k] - px[a], -(pz[k] - pz[a])), h1 = MathF.Atan2(px[b] - px[k], -(pz[b] - pz[k]));
             float len = (Dist2(px[a], pz[a], px[k], pz[k]) + Dist2(px[k], pz[k], px[b], pz[b])) * 0.5f;
             curv[k] = Wrap(h1 - h0) / MathF.Max(len, 0.5f);
-            _ = c; _ = e;
         }
         // smooth a little
         var sm = new float[M];
-        for (int k = 0; k < M; k++) { float acc = 0; for (int j = -2; j <= 2; j++) acc += curv[(k + j + M) % M]; sm[k] = acc / 5f; }
+        for (int k = 0; k < M; k++) { float acc = 0; for (int j = -2; j <= 2; j++) acc += curv[Ix(k + j)]; sm[k] = acc / 5f; }
         _lineD = d; _lineCurv = sm; _lineLock = lck;
     }
 
@@ -480,8 +646,7 @@ public sealed class RallyTrackModel
     public float LineOffset(float s)
     {
         EnsureLine();
-        float f = WrapS(s) / (Length / Count);
-        int a = (int)f % Count, b = (a + 1) % Count; float t = f - MathF.Floor(f);
+        Interp(s, out int a, out int b, out float t);
         return _lineD![a] + (_lineD[b] - _lineD[a]) * t;
     }
 
@@ -489,8 +654,7 @@ public sealed class RallyTrackModel
     public float LineCurvature(float s)
     {
         EnsureLine();
-        float f = WrapS(s) / (Length / Count);
-        int a = (int)f % Count, b = (a + 1) % Count; float t = f - MathF.Floor(f);
+        Interp(s, out int a, out int b, out float t);
         return _lineCurv![a] + (_lineCurv[b] - _lineCurv[a]) * t;
     }
 
@@ -503,7 +667,7 @@ public sealed class RallyTrackModel
 
     /// <summary>
     /// Target speed (m/s) along the racing line for every sample: corner speed from the line's curvature and the
-    /// surface grip, limited by braking and acceleration reach. aLat = usable lateral acceleration (m/s²).
+    /// surface grip, limited by braking and acceleration reach (hills pull on both). aLat = usable lateral acceleration (m/s²).
     /// </summary>
     public float[] SpeedProfile(float aLat, float vTop, float aBrake = 16f, float aAccel = 7f)
     {
@@ -512,8 +676,9 @@ public sealed class RallyTrackModel
         {
             if (_profiles.TryGetValue(key, out var cached)) return cached;
             EnsureLine();
-            int M = Count; float ds = Length / M;
+            int M = Count; float ds = _ds;
             var v = new float[M];
+            var slope = new float[M];
             for (int k = 0; k < M; k++)
             {
                 var tp = Project(X[k] - Tz[k] * _lineD![k], Z[k] + Tx[k] * _lineD[k], k);
@@ -523,18 +688,35 @@ public sealed class RallyTrackModel
                 var sec = Data.Sections[_section[k]];
                 if (sec.RightEdge == RallyEdge.Open || sec.LeftEdge == RallyEdge.Open) vc *= 0.9f;
                 v[k] = MathF.Min(vTop * SurfaceCap(SurfaceAt(tp)), vc);
+                int kb = Nx(k), ka = Pv(k);
+                slope[k] = _noGround[k] || _ramp[k] > 0 ? 0f : (Y[kb] - Y[ka]) / MathF.Max((kb - ka) * ds + (kb == ka ? 1f : 0f), 1f);
+                slope[k] = Math.Clamp(slope[k], -0.45f, 0.45f);
             }
-            for (int round = 0; round < 3; round++)
+            float pull = JingleRally.Gravity * JingleRally.SlopePull;
+            float AccelAt(int k) => Math.Clamp(aAccel - pull * slope[k], 2f, aAccel * 2f);
+            float BrakeAt(int k) => Math.Clamp(aBrake + pull * slope[k], 6f, aBrake * 1.6f);
+            if (IsOpen)
             {
-                for (int k = M * 2; k >= 0; k--)
+                for (int round = 0; round < 3; round++)
                 {
-                    int i = k % M, j = (k + 1) % M;
-                    v[i] = MathF.Min(v[i], MathF.Sqrt(v[j] * v[j] + 2 * aBrake * ds));
+                    for (int k = M - 2; k >= 0; k--) v[k] = MathF.Min(v[k], MathF.Sqrt(v[k + 1] * v[k + 1] + 2 * BrakeAt(k) * ds));
+                    for (int k = 0; k < M - 1; k++) v[k + 1] = MathF.Min(v[k + 1], MathF.Sqrt(v[k] * v[k] + 2 * AccelAt(k) * ds));
                 }
-                for (int k = 0; k < M * 2; k++)
+            }
+            else
+            {
+                for (int round = 0; round < 3; round++)
                 {
-                    int i = k % M, j = (k + 1) % M;
-                    v[j] = MathF.Min(v[j], MathF.Sqrt(v[i] * v[i] + 2 * aAccel * ds));
+                    for (int k = M * 2; k >= 0; k--)
+                    {
+                        int i = k % M, j = (k + 1) % M;
+                        v[i] = MathF.Min(v[i], MathF.Sqrt(v[j] * v[j] + 2 * BrakeAt(i) * ds));
+                    }
+                    for (int k = 0; k < M * 2; k++)
+                    {
+                        int i = k % M, j = (k + 1) % M;
+                        v[j] = MathF.Min(v[j], MathF.Sqrt(v[i] * v[i] + 2 * AccelAt(i) * ds));
+                    }
                 }
             }
             _profiles[key] = v;
@@ -544,8 +726,7 @@ public sealed class RallyTrackModel
 
     public float ProfileAt(float[] profile, float s)
     {
-        float f = WrapS(s) / (Length / Count);
-        int a = (int)f % Count, b = (a + 1) % Count; float t = f - MathF.Floor(f);
+        Interp(s, out int a, out int b, out float t);
         return profile[a] + (profile[b] - profile[a]) * t;
     }
 
@@ -553,12 +734,20 @@ public sealed class RallyTrackModel
     public static float SurfaceGrip(RallySurface s) => s switch
     {
         RallySurface.Road => 1f, RallySurface.Snow => 0.72f, RallySurface.DeepSnow => 0.62f,
-        RallySurface.Ice => 0.28f, RallySurface.Icing => 0.4f, RallySurface.Boost => 1f, RallySurface.Verge => RallyVerge.Grip, _ => 1f,
+        RallySurface.Ice => 0.28f, RallySurface.Icing => 0.4f, RallySurface.Boost => 1f, RallySurface.Verge => RallyVerge.Grip,
+        RallySurface.Mud => 0.55f, RallySurface.Slush => 0.5f, RallySurface.Oil => 0.18f, RallySurface.Jelly => 0.45f, _ => 1f,
     };
 
     public static float SurfaceCap(RallySurface s) => s switch
     {
-        RallySurface.Snow => 0.8f, RallySurface.DeepSnow => 0.5f, RallySurface.Icing => 0.95f, RallySurface.Verge => RallyVerge.SpeedCap, _ => 1f,
+        RallySurface.Snow => 0.8f, RallySurface.DeepSnow => 0.5f, RallySurface.Icing => 0.95f, RallySurface.Verge => RallyVerge.SpeedCap,
+        RallySurface.Mud => 0.58f, RallySurface.Slush => 0.72f, RallySurface.Jelly => 0.5f, _ => 1f,
+    };
+
+    /// <summary>Extra drag (1/s, velocity is multiplied by 1 - drag * dt) of the soft surfaces; the verge and deep snow keep their own in the simulation.</summary>
+    public static float SurfaceDrag(RallySurface s) => s switch
+    {
+        RallySurface.Mud => 0.55f, RallySurface.Slush => 0.3f, RallySurface.Jelly => 0.9f, _ => 0f,
     };
 
     public Vector2 CentrePoint(float s)

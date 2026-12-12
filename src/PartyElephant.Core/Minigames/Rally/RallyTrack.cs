@@ -12,7 +12,7 @@ namespace PartyElephant.Core.Minigames;
 
 /// <summary><c>Verge</c> is the soft snow or grass beside the road (see <see cref="RallyEdge.Verge"/>); it is only ever the surface of ground
 /// beyond the road edge, never a section or zone surface.</summary>
-public enum RallySurface { Road, Snow, DeepSnow, Ice, Icing, Boost, Verge }
+public enum RallySurface { Road, Snow, DeepSnow, Ice, Icing, Boost, Verge, Mud, Slush, Oil, Jelly }
 
 /// <summary>What lies at the side of the road. <b>Verge</b> (the default): no wall at all; beyond the road edge the kart drives on a soft
 /// verge (strong drag, little grip, low speed cap) up to <see cref="RallyTrack.VergeMaxDistance"/> (or the section's <c>vergeLimit</c>) from the
@@ -69,6 +69,10 @@ public sealed record RallySection
     public string VergeGround { get; init; } = "snow";
     /// <summary>Optional scenery hints for the TV art step (the sim ignores them). See <see cref="RallyDressing"/>.</summary>
     public RallyDressing[] Dressing { get; init; } = [];
+    /// <summary>Tunnel: height of the roof above the road (m); 0 = open sky. The kart is kept under it (a jump bumps the roof); the TV builds a tunnel and the phone may render darker.</summary>
+    public float Ceiling { get; init; }
+    /// <summary>Tunnel lighting hint for the renderers: "" (none), "warm", "cool", "strobe", "dark".</summary>
+    public string Lights { get; init; } = "";
 }
 
 /// <summary>A scenery hint for one stretch of a section: what the art step should put on the verge and beyond. Pure data.
@@ -160,6 +164,79 @@ public sealed record RallyFeature
     public Dictionary<string, float> Values { get; init; } = new();
 }
 
+/// <summary>
+/// An element the simulation acts on (docs/RALLY_TRACK.md "Elements"): launch pads, boost rings, conveyors, rotating discs, moving platforms,
+/// drawbridges, trapdoors, spinning blades, swinging arms, snowball cannons, falling icicles and gift boxes. It sits on the main loop
+/// (<c>Route</c> empty) or on a shortcut route (<c>Route</c> = the route id). <c>U0</c>/<c>U1</c> are control-point units on that road
+/// (a point element uses <c>U0</c>), <c>LatMin</c>/<c>LatMax</c> the lateral range (fractions of the half width). All timing is
+/// deterministic: a function of the tick number, never of a random number.
+/// </summary>
+public sealed record RallyElement
+{
+    public string Kind { get; init; } = "";
+    public string Id { get; init; } = "";
+    /// <summary>"" = main loop, otherwise the id of a <see cref="RallyRoute"/>.</summary>
+    public string Route { get; init; } = "";
+    public float U0 { get; init; }
+    public float U1 { get; init; }
+    public float LatMin { get; init; } = -1f;
+    public float LatMax { get; init; } = 1f;
+    public string Note { get; init; } = "";
+    /// <summary>The numbers of the kind (see the table in the docs): period, phase, speed, length, omega ...</summary>
+    public Dictionary<string, float> Values { get; init; } = new();
+
+    public float V(string key, float fallback) => Values.TryGetValue(key, out var v) ? v : fallback;
+}
+
+/// <summary>
+/// A shortcut: an optional, narrower and riskier road that leaves the main loop at <c>FromU</c> and rejoins it at <c>ToU</c> (both
+/// main-loop control-point positions). It is an open spline of its own with its own sections, surface zones, ramps, gaps,
+/// checkpoints, respawns, item boxes and elements. Progress along it is mapped onto the span of the main loop it replaces, so
+/// no route can skip distance or checkpoints. The first point lies on the main road at the fork, the last on the main road at the rejoin.
+/// </summary>
+public sealed record RallyRoute
+{
+    public string Id { get; init; } = "";
+    public string NameZh { get; init; } = "";
+    public string NameEn { get; init; } = "";
+    /// <summary>Main-loop position where the shortcut leaves and where it rejoins (<c>FromU &lt; ToU</c>, not across the start line).</summary>
+    public float FromU { get; init; }
+    public float ToU { get; init; }
+    /// <summary>Design rating 0..1: how much skill the shortcut asks for (bots of a lower skill rarely take it).</summary>
+    public float Risk { get; init; } = 0.5f;
+    /// <summary>Free text for the art step and the bots' notes: "jump", "tunnel", "mud", "narrow", "factory", "lake", "alley", ...</summary>
+    public string Kind { get; init; } = "";
+    /// <summary>What the sign at the fork says (the TV draws it before <c>FromU</c>).</summary>
+    public string Sign { get; init; } = "";
+    /// <summary>The time a skilled driver should save on this shortcut, in seconds ([min, max]); the validator estimates the saving and checks it lies in this band (and in the global 0.8..6 s band).</summary>
+    public float GainMin { get; init; } = 1f;
+    public float GainMax { get; init; } = 4f;
+    public RallyPoint[] Points { get; init; } = [];
+    public RallySection[] Sections { get; init; } = [];
+    public RallySurfaceZone[] SurfaceZones { get; init; } = [];
+    public RallyCheckpoint[] Checkpoints { get; init; } = [];
+    public RallyRespawn[] Respawns { get; init; } = [];
+    public RallyItemBox[] ItemBoxes { get; init; } = [];
+    public RallyRamp[] Ramps { get; init; } = [];
+    public RallyGap[] Gaps { get; init; } = [];
+}
+
+/// <summary>A giant landmark for the TV art step (a huge Santa, a nutcracker bridge ...): placement only, the road itself is data. The sim ignores it.</summary>
+public sealed record RallyLandmark
+{
+    public string Id { get; init; } = "";
+    public string Kind { get; init; } = "";
+    public float X { get; init; }
+    public float Y { get; init; }
+    public float Z { get; init; }
+    /// <summary>Heading in radians (0 = faces north / -Z, clockwise), the way the front of the figure looks.</summary>
+    public float Heading { get; init; }
+    /// <summary>Height of the figure in metres.</summary>
+    public float Height { get; init; } = 30f;
+    public string Note { get; init; } = "";
+    public Dictionary<string, float> Values { get; init; } = new();
+}
+
 public sealed record RallyGrid
 {
     /// <summary>Karts per row (1..4).</summary>
@@ -191,21 +268,43 @@ public sealed record RallyTrack
     public RallyGap[] Gaps { get; init; } = [];
     /// <summary>Hazards, shortcuts and other design data the sim ignores for now (see <see cref="RallyFeature"/>).</summary>
     public RallyFeature[] Features { get; init; } = [];
+    /// <summary>Shortcuts that leave and rejoin the main loop (see <see cref="RallyRoute"/>).</summary>
+    public RallyRoute[] Routes { get; init; } = [];
+    /// <summary>Simulated elements on the main loop and on the routes (see <see cref="RallyElement"/>).</summary>
+    public RallyElement[] Elements { get; init; } = [];
+    /// <summary>Giant landmarks for the art step (placement only).</summary>
+    public RallyLandmark[] Landmarks { get; init; } = [];
+    /// <summary>Internal: the model of a shortcut is built from a synthetic track with <c>Open = true</c> (an open spline, not a loop). Leave it out in files.</summary>
+    public bool Open { get; init; }
+
+    private static readonly string[] MirroredValueKeys = ["side", "baseAngle", "omega", "cross", "swing0"];
 
     /// <summary>The same track mirrored left to right (x negated; left and right swap everywhere).</summary>
     public RallyTrack Mirrored()
     {
         static RallyEdge Same(RallyEdge e) => e;
         static string SwapSide(string side) => side == "left" ? "right" : side == "right" ? "left" : side;
+        RallySection[] Secs(RallySection[] a) => a.Select(s => s with { LeftEdge = Same(s.RightEdge), RightEdge = Same(s.LeftEdge), Dressing = s.Dressing.Select(d => d with { Side = SwapSide(d.Side) }).ToArray() }).ToArray();
+        RallyPoint[] Pts(RallyPoint[] a) => a.Select(p => p with { X = -p.X, Bank = -p.Bank }).ToArray();
+        RallySurfaceZone[] Zs(RallySurfaceZone[] a) => a.Select(z => z with { LatMin = -z.LatMax, LatMax = -z.LatMin }).ToArray();
+        RallyRespawn[] Rs(RallyRespawn[] a) => a.Select(r => r with { Lateral = -r.Lateral }).ToArray();
+        RallyItemBox[] Bs(RallyItemBox[] a) => a.Select(b => b with { Lateral = -b.Lateral }).ToArray();
         return this with
         {
             Id = Id + "-mirror",
-            Points = Points.Select(p => p with { X = -p.X, Bank = -p.Bank }).ToArray(),
-            Sections = Sections.Select(s => s with { LeftEdge = Same(s.RightEdge), RightEdge = Same(s.LeftEdge), Dressing = s.Dressing.Select(d => d with { Side = SwapSide(d.Side) }).ToArray() }).ToArray(),
-            SurfaceZones = SurfaceZones.Select(z => z with { LatMin = -z.LatMax, LatMax = -z.LatMin }).ToArray(),
-            Respawns = Respawns.Select(r => r with { Lateral = -r.Lateral }).ToArray(),
-            ItemBoxes = ItemBoxes.Select(b => b with { Lateral = -b.Lateral }).ToArray(),
+            Points = Pts(Points),
+            Sections = Secs(Sections),
+            SurfaceZones = Zs(SurfaceZones),
+            Respawns = Rs(Respawns),
+            ItemBoxes = Bs(ItemBoxes),
             Features = Features.Select(f => f with { LatMin = -f.LatMax, LatMax = -f.LatMin }).ToArray(),
+            Routes = Routes.Select(r => r with { Points = Pts(r.Points), Sections = Secs(r.Sections), SurfaceZones = Zs(r.SurfaceZones), Respawns = Rs(r.Respawns), ItemBoxes = Bs(r.ItemBoxes) }).ToArray(),
+            Elements = Elements.Select(e => e with
+            {
+                LatMin = -e.LatMax, LatMax = -e.LatMin,
+                Values = e.Values.ToDictionary(kv => kv.Key, kv => MirroredValueKeys.Contains(kv.Key) ? -kv.Value : kv.Value),
+            }).ToArray(),
+            Landmarks = Landmarks.Select(l => l with { X = -l.X, Heading = -l.Heading }).ToArray(),
         };
     }
 }
@@ -260,7 +359,7 @@ public static class RallyTrackLoader
 }
 
 /// <summary>Every rule a track must satisfy (see docs/RALLY_TRACK.md "Validator rules"). Returns the list of problems; empty = valid.</summary>
-public static class RallyTrackValidator
+public static partial class RallyTrackValidator
 {
     public const int MinPoints = 8, MaxPoints = 400;
     public const float MinWidth = 6f, MaxWidth = 40f, MaxBank = 0.6f;
@@ -271,6 +370,7 @@ public static class RallyTrackValidator
     public const float MaxLap = 4000f, MinLap = 300f;
     public const float MaxGapLength = 80f;
     public const int MaxGridColumns = 4;
+    public const float MinCeiling = 3.5f;
 
     public static IReadOnlyList<string> Validate(RallyTrack t)
     {
@@ -322,6 +422,7 @@ public static class RallyTrackValidator
             if (!(s.U1 > s.U0)) Err($"sections[{i}].u1: must be greater than u0");
             if (s.U1 > fn + 1e-4f) Err($"sections[{i}].u1: {s.U1} beyond the end of the loop ({n})");
             if (s.ShoulderWidth < 0 || s.ShoulderWidth > 30) Err($"sections[{i}].shoulderWidth: 0..30 m");
+            if (!(Fin(s.Ceiling) && (s.Ceiling == 0f || (s.Ceiling >= MinCeiling && s.Ceiling <= 30f)))) Err($"sections[{i}].ceiling: 0 (open sky) or {MinCeiling}..30 m (a kart is 1.3 m tall)");
             if (s.VergeLimit is { } vl && !(Fin(vl) && vl >= RallyVerge.MinMaxDistance && vl <= RallyVerge.MaxMaxDistance))
                 Err($"sections[{i}].vergeLimit: {RallyVerge.MinMaxDistance}..{RallyVerge.MaxMaxDistance} m from the centreline");
             if (string.IsNullOrWhiteSpace(s.VergeGround)) Err($"sections[{i}].vergeGround: required (snow, grass, frozen, rock)");
@@ -392,6 +493,7 @@ public static class RallyTrackValidator
             if (!(f.LatMin >= -1 && f.LatMax <= 1 && f.LatMin <= f.LatMax)) Err($"features[{i}]: need -1 <= latMin <= latMax <= 1");
             if (f.Values.Values.Any(v => !Fin(v))) Err($"features[{i}].values: numbers must be finite");
         }
+        ValidateRoutesStructure(t, Err);
         if (e.Count > 0) return e;   // the baked checks need structurally valid data
 
         RallyTrackModel m;
@@ -491,6 +593,7 @@ public static class RallyTrackValidator
         }
 
         ValidateVerge(t, m, Err);
+        ValidateRoutesBaked(t, m, Err);
         return e;
     }
 

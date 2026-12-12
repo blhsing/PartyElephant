@@ -221,7 +221,7 @@ public sealed partial class Session
         var game = _opt.MinigameFactory(id);
         // Jingle Rally takes its lap count from the settings (and picks a mirrored/night variant from the seed)
         if (game is PartyElephant.Core.Minigames.JingleRally rally)
-            rally.Options = rally.Options with { Laps = State.Settings.RallyLaps, RandomVariant = true, GridOrder = RallyGridOrder(), Cars = RallyGarage.Count == 0 ? null : RallyGarage };
+            rally.Options = rally.Options with { Laps = State.Settings.RallyLaps, TrackId = State.Settings.RallyTrack, RandomVariant = true, GridOrder = RallyGridOrder(), Cars = RallyGarage.Count == 0 ? null : RallyGarage };
         return game;
     }
 

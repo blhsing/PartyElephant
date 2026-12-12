@@ -255,7 +255,7 @@ public class MinigameRallyTests
         string json = RallyTrackLoader.ToJson(ToylandCircuit.Create()).Replace("\"startU\"", "\"startUU\"");
         Assert.False(RallyTrackLoader.TryLoad(json, out _, out var e3));
         Assert.Contains("startUU", e3[0]);
-        string typoEnum = RallyTrackLoader.ToJson(ToylandCircuit.Create()).Replace("\"ice\"", "\"slush\"");
+        string typoEnum = RallyTrackLoader.ToJson(ToylandCircuit.Create()).Replace("\"ice\"", "\"fudge\"");
         Assert.False(RallyTrackLoader.TryLoad(typoEnum, out _, out _));
     }
 

@@ -135,9 +135,8 @@ public partial class RallyView : MgView
     {
         if (_scene is not null) return;
         double t0 = Log.Now;
-        var track = ToylandCircuit.Create();
-        if (f.Mir) track = track.Mirrored();
-        _model = new RallyTrackModel(track);
+        var track = RallyTracks.ForFrame(f.Trk, f.Mir);
+        _model = RallyTracks.Model(track, false);
         _scene = new RallyTrackScene(_model, f.Night, N);
         _world.AddChild(_scene.Root);
         Log.Info("rally", $"track '{f.Trk}' mirrored={f.Mir} night={f.Night}: model + mesh in {(Log.Now - t0) * 1000:0} ms");
