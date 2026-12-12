@@ -449,6 +449,14 @@ public partial class RallyView
             new SNum.Vector3(_scene.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z), new SNum.Vector3(sf.X, sf.Y, sf.Z), _scene.StartHalf, _scene.GroundY);
         var pose = _repRigs.Compute(rin, dt);
         var pos2 = new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, _scene.GroundY + 1.2f), pose.Pos.Z);
+        // never sit inside (or right behind) another kart: lift the camera out of any kart within 4 m
+        foreach (var ks in _repState)
+        {
+            if (ks.Id == actor) continue;
+            var kp = new Vector3(ks.X, ks.Y, ks.Z);
+            var dxz = new Vector3(pos2.X - kp.X, 0, pos2.Z - kp.Z);
+            if (dxz.Length() < 4f && pos2.Y < kp.Y + 3.2f) pos2.Y = kp.Y + 3.2f;
+        }
         var look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = pose.Fov; _rcPlaced = true; }
         else
