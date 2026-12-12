@@ -117,6 +117,19 @@ public partial class JingleRally
                 case RallyElementKind.Icicle:
                     if (k.HazardCd == 0 && e.IcicleState(_t, out _) == 2 && above < 3f && e.InCircle(k.X, k.Z, e.Radius + 0.4f)) Hit(i, k, e);
                     break;
+                case RallyElementKind.BoostStrip:
+                case RallyElementKind.SlowStrip:
+                    if (k.Grounded && e.InZone(tp.S, tp.D, tp.Half) && SpeedStrips.DirectionMatches(e.Dir, k.Vx, k.Vz, tp.Tx, tp.Tz))
+                    {
+                        if (k.Strip.Touch(e.Mult))
+                        {
+                            k.Strip.MarkEvent();
+                            bool up = e.Mult > 1f;
+                            Emit("strip", i, up ? SpeedStrips.CodeBoost : SpeedStrips.CodeSlow);
+                            if (up) Haptic(i, Haptics.Boost, 0.4f); else Haptic(i, Haptics.Bump, 0.3f);
+                        }
+                    }
+                    break;
                 case RallyElementKind.GiftBox:
                     if (_giftReady[e.Index] <= TickNo && above < 1.8f && e.InCircle(k.X, k.Z, e.Radius + KartRadius * 0.6f)) OpenGift(i, k, e);
                     break;
