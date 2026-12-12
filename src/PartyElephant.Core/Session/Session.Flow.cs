@@ -216,7 +216,14 @@ public sealed partial class Session
         if (st.Demo) BeginCountdown(); // demo: practice is skipped
     }
 
-    private IMinigame CreateGame(string id) => _opt.MinigameFactory(id);
+    private IMinigame CreateGame(string id)
+    {
+        var game = _opt.MinigameFactory(id);
+        // Jingle Rally takes its lap count from the settings (and picks a mirrored/night variant from the seed)
+        if (game is PartyElephant.Core.Minigames.JingleRally rally)
+            rally.Options = rally.Options with { Laps = State.Settings.RallyLaps, RandomVariant = true };
+        return game;
+    }
 
     private void TickPractice()
     {
