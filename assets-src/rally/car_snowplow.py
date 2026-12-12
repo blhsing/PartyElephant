@@ -1,4 +1,5 @@
 """Snowplow | cab-over municipal truck with a rolled V mouldboard."""
+import math
 import rally_common as c
 import rally_cars_kit as k
 
@@ -34,32 +35,56 @@ def mouldboard(m):
                     "Gold", reverse=s < 0)
         # Hinge and telescoping lift ram stay behind the mouldboard.
         m.block((s*.385, -.815, .39), (.114, .364, .136), "Rotor")
-        m.tube([(s*.418, -.709, .429), (s*.555, -.857, .586)], .069, "Gold", n=4)
-        m.tube([(s*.526, -.821, .551), (s*.679, -.97, .726)], .038, "Chrome", n=4)
+        m.tube([(s*.418, -.709, .429), (s*.555, -.857, .586)], .069, "Gold", n=3)
+        m.tube([(s*.526, -.821, .551), (s*.679, -.97, .726)], .038, "Chrome", n=3)
         m.profile((s*.672, -.948, .714), [(-.079, .059), (.079, .059)], "Steel", 4, 'X')
-        m.tube([(s*.945, -1.04, .785), (s*.945, -1.04, 1.084)], .021, "Berry")
+        m.tube([(s*.945, -1.04, .785), (s*.945, -1.04, 1.084)], .021, "Berry", n=3)
         m.ball((s*.945, -1.04, 1.101), (.045, .044, .053), "Amber", 6, 1)
 
 
 def snowbank(m):
     # The powder curls over the cutting edge, below the hazard markings.
     rows = []
-    for i in range(-6, 7):
-        x = i*.153
+    for i in range(-5, 6):
+        x = i*.1836
         y = -1.194-VEE*(1-abs(x)/BLADE_HALF)
-        h = (.385, .307, .328, .227, .258, .178, .118)[abs(i)]
+        h = (.385, .307, .328, .216, .23, .118)[abs(i)]
         rows.append([(x, y+d, z) for d, z in ((-.042, .095), (-.064, .49*h+.056),
                                                (.036, h), (.179, h*.78))])
     m.stack(rows, "Powder")
 
 
 def flag(m):
-    m.tube([(0, .707, 1.78), (0, .707, 2.15)], .019, "Steel")
-    # Three red and white stripes on a single trailing pennant.
-    for i, mat in enumerate(("Berry", "Snow", "Berry")):
-        m.strip([[(0, y, z+(i-1.5+j)*w) for j in (0, 1)]
-                 for y, z, w in ((.707, 2.053, .057), (.854, 2.073, .054),
-                                 (1.066, 2.042, .042))], mat)
+    m.tube([(0, .707, 1.78), (0, .707, 2.15)], .019, "Steel", n=3)
+    # Diagonal candy bands converge to the point of a tapering pennant.
+    lower, upper = (0, .707, 1.948), (0, .707, 2.15)
+    for t, mat in ((.17, "Berry"), (.37, "Snow"), (.55, "Berry"), (.75, "Snow")):
+        a = (0, .707+.418*t, 1.948+.092*t)
+        b = (0, .707+.418*(t+.145), 2.15-.11*(t+.145))
+        m.panel([lower, a, b, upper], mat)
+        lower, upper = a, b
+    m.panel([lower, (0, 1.125, 2.04), upper], "Berry")
+
+
+def fenders(body, trim, axle):
+    """Rolled steel wings sit proud of the chains, with a short trailing flap."""
+    y, track, r, width = axle
+    for s in k.SIDES:
+        start = len(body.verts)
+        for i in range(9):
+            angle = math.radians(-73+i*19.5)
+            for x, dr in ((.46, .036), (track+.39*width, .059), (track+.57*width, .017)):
+                body.verts.append((s*x, y+(r+dr)*math.sin(angle), r+(r+dr)*math.cos(angle)))
+            if i:
+                for j in (0, 1):
+                    a = start+3*(i-1)+j
+                    f = (a, a+1, a+4, a+3)
+                    body.faces.append(f if s > 0 else f[::-1])
+                    body.colors.append("Slot")
+                    body.smooth.append(True)
+        trim.panel([(s*(track+x), y+r+.029+.13*(.045-h), r+h)
+                    for x, h in ((-.139, .063), (.139, .063), (.127, -.134), (-.127, -.134))],
+                   "Rubber", s < 0)
 
 
 def build():
@@ -80,7 +105,7 @@ def build():
     k.screen(trim, -.239, 1.059, 1.755, .52, .129)
     # Short roof with open sun hatch forward of the beacon rail.
     body.box((0, .507, 1.75), (1.179, .599, .116), "Slot", .049)
-    trim.block((0, .647, 1.658), (.96, .161, .102), "Cream")
+    trim.panel([(u, .564, 1.658+v) for u, v in c.rounded(.96, .102, 0)], "Cream")
     trim.block((0, .472, 1.842), (.946, .154, .076), "Chrome")
     trim.block((0, .195, 1.771), (1.038, .116, .133), "Rotor")
     for i in range(-2, 3):
@@ -93,22 +118,20 @@ def build():
                      "Amber", 8)
         trim.block((s*.603, .22, .36), (.286, .488, .071), "Silver")
         trim.panel([(s*.655+u, .227+v, .402) for u, v in c.rounded(.169, .431, 0)], "Tread")
-        trim.block((s*.442, -.469, .732), (.298, .628, .052), "Cream")
-        trim.block((s*.432, .942, .76), (.314, .64, .052), "Cream")
-        for y, z in ((-.006, .493), (1.235, .548)):
-            trim.block((s*.664, y, z), (.313, .043, .514), "Rubber")
         trim.profile((s*.507, .859, 1.029), [(-.119, .083), (.214, .083),
-                     (.25, .054), (.685, .054), (.685, .036), (.582, .036)], "Steel", 6)
+                     (.25, .054), (.685, .054), (.685, .036)], "Steel", 6)
         trim.panel([(s*.506, .211+u, .542+v) for u, v in c.rounded(.556, .082, 0)],
                    "Cream", s < 0)
         trim.badge((s*.507, .214, .778), .163, "Tread", field="Gold")
     trim.badge((0, -.528, 1.098), .144, "Tread", 'Z', .063, "Gold")
     # A string of lights hangs from the visor rail.
     trim.tube([(-.468, -.073, 1.737), (0, -.149, 1.67), (.468, -.073, 1.737)],
-              .032, "FirSilk", 'Z')
+              .032, "FirSilk", 'Z', 3)
     for i in range(-2, 3):
         trim.ball((i*.193, -.168+.031*abs(i), 1.662+.027*abs(i)),
                   (.038, .033, .038), "BulbRed" if i % 2 else "BulbGreen", 6, 1)
+    for axle in (FRONT, REAR):
+        fenders(body, trim, axle)
     mouldboard(trim)
     snowbank(trim)
     flag(trim)

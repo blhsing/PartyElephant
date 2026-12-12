@@ -15,14 +15,34 @@ RUNNER = [(-1.022, .615), (-1.038, .698), (-1.118, .741),
           (-1.206, .721), (-1.256, .636), (-1.237, .467),
           (-1.141, .301), (-1.04, .168), (-.896, .094),
           (-.701, .064), (.816, .064), (1.061, .108), (1.181, .186)]
-ENGINE = [(.4, .217), (.622, .319), (.908, .32), (1.101, .202),
-          (1.29, .286), (1.372, .286), (1.375, .234), (1.209, .124)]
+ENGINE = [(.4, .217), (.622, .319), (.908, .32), (1.074, .191),
+          (1.318, .303), (1.388, .303), (1.391, .257), (1.193, .141)]
+
+
+def nozzle(m):
+    # Long, dark throat between the turned chrome lip and the hot turbine.
+    m.profile((0, 0, .489), ENGINE,
+              ["Marine", "Marine", "Marine", "Rotor", "Chrome", "Chrome", "ExhaustLiner"],
+              16, 'Y')
+    # Heat-stained longitudinal ribs on the inner cone make its depth visible.
+    for a, b in c.circle(12):
+        m.panel([(a*r-b*w, y, .489+b*r+a*w) for r, y, w in
+                 ((.141, 1.208, 0), (.238, 1.373, .016), (.238, 1.373, -.016))],
+                "HeatShield")
+    # Recess the amber flame behind the rim. Six white-hot tongues break
+    # up the circular boundary of the core.
+    m.dome([(.128*a, 1.205, .489+.128*b) for a, b in c.circle(16)],
+           (0, 1.299, .489), "Jet", True)
+    m.dome([(a*r, 1.304-.73*r, .489+b*r) for i, (a, b) in enumerate(c.circle(12))
+            for r in [.096 if i % 2 == 0 else .046]], (0, 1.314, .489), "Ignition", True)
 
 
 def build():
     k.paint(PAINT)
     c.define("Walnut", "84371A", .39, coat=.62)
-    c.define("Jet", "FF5005", .19, .32, coat=.61, glow=2.2)
+    c.define("ExhaustLiner", "171A23", .45, .54, coat=.04)
+    c.define("HeatShield", "775331", .36, .8, coat=.1)
+    c.define("Jet", "FF9405", .25, coat=.08, glow=1.35)
     c.define("Ignition", "FFF1AE", .13, glow=6)
     root = c.new_root(ASSET)
     k.wheels(root, FRONT, REAR, "runner")
@@ -74,17 +94,8 @@ def build():
                         ((.579, .669), (.996, .922), (.974, .968))], "GoldMetal", s < 0)
         trim.tube([(s*.055, .694, .895), (s*.055, 1.174, 1.35),
                    (s*.055, 1.272, 1.373)], .017, "GoldMetal", n=3)
-    # A deep, open throat surrounded by a turned chrome bell. The hot
-    # centre projects partway out of the cone so it shows at chase angles.
-    trim.profile((0, 0, .489), ENGINE,
-                 ["Marine", "Marine", "Marine", "Rotor", "Chrome", "Chrome", "Rotor"],
-                 16, 'Y')
-    trim.profile((0, 0, .489), [(1.213, .121), (1.304, .174)], "Jet", 16, 'Y')
-    trim.dome([(.091*a, 1.306, .489+.091*b) for a, b in c.circle(16)],
-              (0, 1.324, .489), "Ignition", True)
-    trim.strip([[(r*a, y, .489+r*b) for y, r in ((1.306, .169), (1.351, .212))]
-                for a, b in c.circle(16)], "Jet", True, True)
-    c.empty("Exhaust", root, (0, 1.385, .489))
+    nozzle(trim)
+    c.empty("Exhaust", root, (0, 1.399, .489))
     trim.block((0, 1.329, .171), (.203, .023, .133), "Rotor")
     k.plate(trim, 1.342, .161, "11")
     trim.block((0, .934, .763), (.394, .062, .063), "Chrome")

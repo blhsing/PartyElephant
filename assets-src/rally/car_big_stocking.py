@@ -42,20 +42,23 @@ def suspension(m):
 
 
 def fleece(m):
-    # Evenly spaced scallops over a rounded rectangle. The back climbs behind
-    # the seat. Sweep along the actual outward normal to round the corners.
-    centres = []
-    for a, b in c.circle(32):
-        size = (a**4+b**4)**.25
-        centres.append((.502*a/size, .097+.436*b/size))
+    """Six soft rolls along one continuous collar, dipping below the screen."""
     rows = []
-    for i, (x, y) in enumerate(centres):
-        u, v = centres[i-1]
-        p, q = centres[(i+1) % len(centres)]
-        scale = (.157 if i % 2 else .128)/math.hypot(q-v, p-u)
-        z = 1.431+.123*((y+.342)/.883)**2
-        rows.append([(x+(q-v)*scale*a, y-(p-u)*scale*a,
-                      z+(.157 if i % 2 else .122)*b) for a, b in c.circle(6, math.pi/6)])
+    for a, b in c.circle(36):
+        t = math.atan2(b, a)
+        # A near-ellipse avoids flat sides. Sweep along its outward normal.
+        size = (abs(a)**2.45+abs(b)**2.45)**(1/2.45)
+        x, y = .521*a/size, .104+.452*b/size
+        nx = a*abs(a)**.45/.521
+        ny = b*abs(b)**.45/.452
+        length = math.hypot(nx, ny)
+        puff = .5-.5*math.cos(6*t)
+        r = .127+.034*puff
+        z = 1.316+.103*(1+b)+.016*puff
+        # The underside sinks into the stocking. Spend the samples across
+        # the two shoulders and crown of the fleece.
+        rows.append([(x+r*u*nx/length, y+r*u*ny/length, z+r*v)
+                     for u, v in c.circle(8, -math.pi/4)[:7]])
     m.stack(rows, "Fleece", loop=True)
 
 
@@ -90,7 +93,7 @@ def build():
     path = [(-.449, .56, 1.317), (-.449, .56, 1.836), (-.358, .56, 1.933),
             (.358, .56, 1.933), (.449, .56, 1.836), (.449, .56, 1.317)]
     trim.tube(path, .073, "Berry", 'Y', 4)
-    for x in (-.28, 0, .28):
+    for x in (-.15, .15):
         trim.profile((x, .56, 1.933), [(-.059, .072), (.059, .072)], "Cream", 4, 'X')
     # Gathered sack with an open, flared neck and a parcel peeking out.
     trim.stack([[(rx*a, y+ry*b, z) for a, b in c.circle(8)]
@@ -101,7 +104,8 @@ def build():
     trim.block((0, .928, 1.772), (.242, .176, .163), "Gold")
     trim.block((0, .928, 1.776), (.051, .187, .174), "FirSilk")
     for s in k.SIDES:
-        trim.profile((s*.449, .56, 1.689), [(-.072, .073), (.072, .073)], "Cream", 4)
+        trim.panel([(s*.449+u, .507, 1.78+v+.36*s*u)
+                    for u, v in c.rounded(.101, .109, 0)], "Cream")
     k.bells(trim, .29, -1.261, 1.382, .098)
     k.bells(trim, .304, .529, 1.982, .104)
     k.lamps(trim, (.302, -1.363, 1.14), (.263, 1.326, .984), .116)

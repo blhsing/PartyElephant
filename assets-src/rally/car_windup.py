@@ -58,14 +58,18 @@ def clockworks(m, s):
 
 
 def deck_springs(m):
-    # Exposed matching clock springs let the butterfly rotate freely on Z.
+    # Incline the spring drums forward on the rear shoulders, below the
+    # butterfly's swept volume. The outer faces point toward the front wheels.
     for s in k.SIDES:
-        def point(x, y, d):
-            return s*(.151+x), .586+y, .825-.236*y+d
+        def point(u, v, d):
+            return (s*(.328+.707*u-.4*v+.583*d), .694+.707*u+.4*v-.583*d,
+                    .786+.825*v+.566*d)
 
-        m.panel([point(.128*a, .128*b, 0) for a, b in c.circle(12)], "Marine", s < 0)
-        m.strip([[point(r*math.cos(t), r*math.sin(t), .012) for r in (.012+i*.005, .035+i*.005)]
-                 for i in range(16) for t in [i*math.pi/4]], "GoldMetal", reverse=s < 0)
+        m.stack([[point(r*a, r*b, depth) for a, b in c.circle(12)]
+                 for depth, r in ((-.111, .129), (0, .166))], "Marine")
+        m.strip([[point(r*math.cos(t), r*math.sin(t), .009)
+                  for r in (.012+i*.0065, .044+i*.0065)]
+                 for i in range(18) for t in [i*math.pi/4]], "GoldMetal", reverse=s < 0)
 
 
 def build():
@@ -79,7 +83,7 @@ def build():
     k.sills(body, trim, [(-.375, .446, .75), (-.202, .465, .713),
                          (.18, .465, .691), (.408, .451, .767)], .225, "Chrome")
     for axle in (FRONT, REAR):
-        k.arches(body, axle, depth=.106, sweep=1.87, steps=10, lip=.062, pontoon=True)
+        k.arches(body, axle, depth=.106, sweep=1.87, steps=10, lip=.062, style="pontoon")
     k.screen(trim, -.411, .752, .919, .323, frame="GoldMetal")
     k.grille(trim, -.957, .49, .439, .512, "GoldMetal", 6)
     trim.block((0, -.875, .461), (1.228, .114, .083), "Steel")
@@ -89,12 +93,11 @@ def build():
     for s in k.SIDES:
         clockworks(trim, s)
         trim.block((s*.487, .008, .221), (.236, .732, .099), "Steel")
-        # Two staggered enamel rows over the pressed metal skirt.
-        for row in range(2):
-            trim.strip([[(s*.47, -.319+i*.128, .269+(row+j)*.115)
-                         for j in (0, 1)] for i in range(6)],
-                       ["Marine" if (i+row) % 2 else "Snow" for i in range(5)],
-                       reverse=s > 0)
+        # A single navy backing keeps the staggered checks on one continuous panel.
+        trim.panel([(s*.47, y, .384+z) for y, z in c.rounded(.64, .23, 0)], "Marine", s < 0)
+        for i in range(5):
+            trim.panel([(s*.471, (i-2)*.128+y, .3265+(i % 2)*.115+z)
+                        for y, z in c.rounded(.128, .115, 0)], "Snow", s < 0)
         for i in range(4):
             trim.panel([(s*.473, -.207+i*.138+.014*a, .65+.014*b)
                         for a, b in c.circle(4)], "Chrome", s < 0)

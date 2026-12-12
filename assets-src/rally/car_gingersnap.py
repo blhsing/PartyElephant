@@ -36,17 +36,23 @@ def wing(m):
     m.tube(path, .044, "Berry", 'Y', 5)
     for s in k.SIDES:
         m.profile((s*.296, .438, .705), [(-.036, .047), (.036, .047)], "Sugar", 4)
-        m.block((s*.439, .95, .632), (.063, .106, .147), "Chrome")
-        m.ball((s*.722, .957, .736), (.084, .079, .084), "JellyMint", 10, 3)
+        m.prism([(.943, .448), (1.018, .415), (1.268, .475), (1.136, .478)],
+                s*.394, s*.461, "Chrome", 'X')
+        m.ball((s*.542, 1.261, .517), (.067, .064, .069), "JellyMint", 10, 3)
     for x in (-.16, 0, .16):
         m.profile((x, .469, .829), [(-.034, .047), (.034, .047)], "Sugar", 4, 'X')
-    m.stack([[(x, .957+u, .715+v) for u, v in c.rounded(.227, .075, .017)]
-             for x in (-.805, .805)], "Tan")
-    m.block((0, .957, .712), (1.614, .236, .022), "Sugar")
+    # Sweep the tips aft, keeping the wafer below the shoulder line.
+    def wing_point(x, u, v):
+        return x, 1.122+.263*abs(x)+u, .49+.008*abs(x)+v
+
+    for w, d, h, bevel, color in ((.593, .148, .059, .013, "Tan"),
+                                  (.595, .152, .018, 0, "Sugar")):
+        m.stack([[wing_point(x, u, v) for u, v in c.rounded(d, h, bevel)]
+                 for x in (-w, 0, w)], color)
     for s in k.SIDES:
         for i in range(-4, 5):
-            m.panel([(.153*i+s*v*.73+u, .957+v, .754)
-                     for u, v in c.rounded(.017, .19, 0)], "Caramel")
+            m.panel([wing_point(.117*i+s*v*.74+u, v, .032)
+                     for u, v in c.rounded(.016, .113, 0)], "Caramel")
 
 
 def build():
@@ -61,9 +67,8 @@ def build():
     for deck in (BONNET, DECK):
         body.loft(deck, "Slot", 2)
     for axle in (FRONT, REAR):
-        # The inboard edge flows down into the bonnet, the outboard edge
-        # wraps below the wheel centre and meets the sill and splitter.
-        k.arches(body, axle, .061, 1.848, 12, .032, tucked=True)
+        # Blend the inner edge into the bonnet and return the lip at the sill.
+        k.arches(body, axle, .046, 1.848, 12, .012, style="tucked")
     k.sills(body, trim, [(-.407, .565, .585), (-.305, .62, .541),
                          (.295, .62, .535), (.39, .565, .62)], .149, "Chrome")
     k.screen(trim, -.447, .578, .852, .426, .192, "Sugar")

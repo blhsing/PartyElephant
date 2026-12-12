@@ -5,7 +5,7 @@ import rally_common as c
 ASSET = "car_dasher"
 BUDGET = 2500
 PAINT = "D30421"
-FRONT = (-.785, .625, .303, .185)
+FRONT = (-.785, .606, .303, .17)
 REAR = (.801, .642, .331, .204)
 HIP = (.296, .514)
 HOOD = [(-1.162, .501, .492, .484, .072), (-1.091, .515, .588, .54, .106),
@@ -43,9 +43,9 @@ def build():
                          (.333, .476, .639), (.482, .485, .715),
                          (.644, .478, .792)], .265)
     for axle in (FRONT, REAR):
-        k.arches(body, axle, depth=.043, sweep=1.46, steps=10)
+        k.arches(body, axle, depth=.031, sweep=1.44, steps=10, lip=.002)
     k.screen(trim, -.181, .792, 1.006, rake=.097)
-    k.grille(trim, -1.169, .507, .462, .511, bars=11)
+    k.grille(trim, -1.169, .506, .469, .55, bars=11)
     # Centre hinge and raised bonnet spine, between the cream racing stripes.
     spine = HOOD[:3] + [(-.64, .5496, .707, .576, .125)]
     body.stack([[(u, y, z+h/2+v) for u, v in
@@ -60,7 +60,7 @@ def build():
     trim.block((0, -1.204, .736), (.085, .074, .059), "GoldMetal")
     trim.strip([[(x, y, z) for z in (.817, .842)]
                 for x, y in ((-.367, -.118), (0, -.175), (.367, -.118))], "Chrome", reverse=True)
-    trim.block((0, -1.089, .584), (1.205, .056, .061), "Chrome")
+    trim.block((0, -1.089, .584), (.971, .056, .061), "Chrome")
     for s in k.SIDES:
         # Coach line, louvred engine doors and a step between the wings.
         trim.tube([(s*(w/2+.002), y, z+.085) for y, z, w, h, r in HOOD],
@@ -70,7 +70,7 @@ def build():
             trim.panel([(s*(.338+.176*(y+.76+u)), y+u, .521+v+.26*u)
                         for u, v in c.rounded(.024, .164, 0)], "Rotor", s < 0)
         for y, x, r, width in (FRONT, REAR):
-            trim.tube([(s*.263, y, r+.045), (s*(x-.05), y, 2*r+.045)],
+            trim.tube([(s*.263, y, r+.045), (s*(x-.033), y, 2*r+.049)],
                       .033, "Chrome", n=3)
         trim.tube([(s*.356, -.472, .478), (s*.492, -.423, .451),
                    (s*.556, -.311, .332), (s*.558, .298, .332),

@@ -110,7 +110,7 @@ def wheel(style, s, r, w):
     m = Mesh()
     monster = style == "block"
     chain = style == "chain"
-    rim = {"block": .467, "chain": .54, "runner": .59, "slick": .7}.get(style, .62)
+    rim = {"chain": .54, "runner": .59, "slick": .7}.get(style, .62)
 
     def point(d, scale, t):
         return s*d*w, r*scale*math.cos(t), r*scale*math.sin(t)
@@ -134,17 +134,31 @@ def wheel(style, s, r, w):
                 m.faces.append((a, b, centre))
                 m.colors.append("Rubber")
                 m.smooth.append(True)
-        m.strip([[point(d, k, TAU*i/28) for d, k in ((.51, .665), (.5, .701))]
-                 for i in range(28)], "Cream", True, s < 0)
-    else:
-        n = 28
-        crown = .975 if chain else 1
-        # The inboard cap shares the inner tread edge. No hidden shoulder.
-        m.stack([[point(d-cut*(i % 2), h, TAU*i/n) for i in range(n)]
-                 for d, h, cut in ((-.403, crown, 0), (.333, crown, .023), (.5, .838, 0))],
-                "Rubber")
-        if style == "wire":
-            m.panel([point(.507, .8, TAU*i/n) for i in range(n)], "Cream", s < 0)
+        # Deep stamped chrome dish. Its inner face sits behind a rolled lip,
+        # with dark vents in the web between the four raised wheel nuts.
+        m.stack([[point(d, k, TAU*i/24) for i in range(24)]
+                 for d, k in ((.477, .608), (.635, .571), (.507, .411))], "Chrome")
+        for i in range(4):
+            angle = TAU*i/4
+            m.panel([point(.516, scale, angle+u) for scale, u in
+                     ((.301, -.246), (.389, -.33), (.389, .33), (.301, .246))],
+                    "Rotor", s < 0)
+            t = angle+PI/4
+            m.dome([point(.518, scale, t+u) for scale, u in
+                    ((.219, 0), (.263, -.158), (.304, 0), (.263, .158))],
+                   point(.583, .263, t), "GoldMetal", s < 0)
+        m.dome([point(.516, .192, TAU*i/12) for i in range(12)],
+               (s*.689*w, 0, 0), "GoldMetal", s < 0)
+        return m
+
+    n = 28
+    crown = .975 if chain else 1
+    # The inboard cap shares the inner tread edge. No hidden shoulder.
+    m.stack([[point(d-cut*(i % 2), h, TAU*i/n) for i in range(n)]
+             for d, h, cut in ((-.403, crown, 0), (.333, crown, .023), (.5, .838, 0))],
+            "Rubber")
+    if style == "wire":
+        m.panel([point(.507, .8, TAU*i/n) for i in range(n)], "Cream", s < 0)
     if chain:
         # Cross chains close on a continuous zigzag of linked side straps.
         for i in range(6):
@@ -157,19 +171,17 @@ def wheel(style, s, r, w):
                   for j in (-.029, .029)] for i in range(12)], "Silver", True, s < 0)
 
     metal = "GoldMetal" if style in ("brass", "runner") else "Silver"
-    # The lip falls into the well. Recess the wheel centre on the monster.
-    depth = .145 if monster else .033
     if style == "wire":
         # Nest the drum and hub into the whitewall, with no duplicate rim back.
         for d, radius, color in ((.515, rim, "Chrome"), (.522, rim-.065, "Rotor")):
             m.panel([point(d, radius, TAU*i/24) for i in range(24)], color, s < 0)
     else:
-        m.strip([[point(d, k, TAU*i/24) for d, k in ((.494, rim-.067), (.52+depth, rim))]
+        m.strip([[point(d, k, TAU*i/24) for d, k in ((.494, rim-.067), (.553, rim))]
                  for i in range(24)], metal, True, s < 0)
     count = 8 if style == "wire" else 5
     half = .047 if style == "wire" else .146
     # Reuse the wheel well as the dark backing behind the cast spokes.
-    m.panel([point(.529 if scale < .1 else (.544 if monster else .524), scale, TAU*i/count+angle)
+    m.panel([point(.529 if scale < .1 else .524, scale, TAU*i/count+angle)
              for i in range(count) for scale, angle in
              ((.097, -PI/count), (rim-.05, -half), (rim-.05, half))], metal, s < 0)
     m.dome([point(.531, .149, TAU*i/10) for i in range(10)],
@@ -193,22 +205,34 @@ def wheels(root, front, rear, style):
     frame.emit("Trim_Axles", root)
 
 
-def arches(body, axle, depth=.06, sweep=1.51, steps=10, lip=.035, pontoon=False, tucked=False):
-    """Open wing skin. Fold back the outboard lip and taper the wing ends."""
+def arches(body, axle, depth=.06, sweep=1.51, steps=10, lip=.035, style="cycle"):
+    """Open skins with a tapered leading edge. Keep the crown clear of the tread."""
     y, x, r, width = axle
     for s in SIDES:
         span = width/2+lip
         for i in range(steps+1):
             u = 2*i/steps-1
             t = sweep*u
-            a = span*(1-(.26 if pontoon else .095)*u**4)
-            h = depth*(1-(.77 if pontoon else .5)*u**4)
-            profile = ((-span, .32*h), (-a*.56, .92*h), (a*.48, h),
-                       (a, .52*h), (a*.91, .02*h)) if pontoon else (
-                       (-span, .55*h), (a*.84, h), (a, h*.8), (a, 0))
-            if tucked:
-                profile = ((-span-.101, -.033), (-span*.57, h*.89),
-                           (span*.71, h), (span, h*.48), (span-.008, -.008))
+            h = depth*(1-.5*u**4)
+            if style == "pontoon":
+                a = span*(1-.26*u**4)
+                h = depth*(1-.77*u**4)
+                profile = ((-span, .32*h), (-a*.56, .92*h), (a*.48, h),
+                           (a, .52*h), (a*.91, .02*h))
+            elif style == "tucked":
+                # Narrow the leading shoulder into the nose. The outer edge
+                # doubles back toward the tyre to form the cut arch lip.
+                lead = max(0, -u)**2 if y < 0 else 0
+                t += .59*lead
+                a = span*(1-.37*lead-.06*u**4)
+                profile = ((-span-.078, -.031), (-a*.38, .8*h), (a*.57, h),
+                           (a, .32*h), (a-.008, -.006))
+            else:
+                # Slim, crowned cycle wings with the tread visible in front.
+                a = span*(1-.39*u**4)
+                profile = ((-a, .06*h), (-.09*a, h), (.93*a, .54*h), (a, 0))
+            if style == "cycle" and y < 0:
+                t += .36*(1-u)
             for j, (dx, dz) in enumerate(profile):
                 radius = r+.021+dz
                 body.verts.append((s*(x+dx), y+math.sin(t)*radius, r+math.cos(t)*radius))
@@ -283,9 +307,11 @@ def pilot(root, hip, jacket, style, scarf):
         m.ball((s*.147, -.288, .30), (.073, .082, .091),
                "Gold" if style == "foreman" else "Linen", 6, 1)
     m.profile((0, 0, .413), [(-.049, .15), (.045, .146)], scarf, 6)
-    m.strip([[(-w, y, h), (w, y, h)] for y, h, w in (
-        (.072, .431, .069), (.247, .51, .074), (.399, .461, .076), (.546, .547, .046))],
-        scarf)
+    # Keep the elf's scarf in front of the hoop, clear of the wafer tips.
+    tail = ((.301, .479, .06), (.34, .44, .044)) if style == "elf" else (
+        (.399, .461, .076), (.546, .547, .046))
+    m.strip([[(-w, y, h), (w, y, h)]
+             for y, h, w in ((.072, .431, .069), (.247, .51, .074), *tail)], scarf)
     head(m, style)
     m.emit("Trim_Driver", root, pos=(0, *hip))
 
