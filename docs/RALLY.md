@@ -166,3 +166,12 @@ portal sign-in popup, performance and heat with 36 racers on a real phone, hapti
 - Split screen: `rallySplitScreen` (default on) and 1 to 4 humans give each human a chase camera in a `SplitScreenGrid` with their own HUD; 5+ humans, bots and the setting off give the director cut.
 - Rules: `rallyLaps` stepper and split-screen toggle in the settings panel; rally is opt-in (`MinigameRegistry.OptIn`): the settings list shows it only on a dev server (or when already selected) because the phone cannot drive yet. `Session.RallyGarage` (player id to car id) is the hook for the later car choice: it feeds `RallyOptions.Cars`; empty means the default car.
 - Events reach the broadcast feed (`EventFeed`, `TemplateLines` kinds `overtake crash boost lap lastLap finish lastCall fell`, zh-TW and en).
+
+## TV highlight layer (broadcast)
+
+On top of the broadcast cut the TV has a live highlight layer (`RallyView.Highlights.cs`, `game/src/Broadcast/HighlightOverlay.cs`, Godot-free logic in `game/src/Broadcast/Logic/Highlight*.cs` and `ReplayLogic.cs`, tests `GameHighlightTests`, `CoreReplayCommentaryTests`). Full description: `docs/BROADCAST_HIGHLIGHTS.md`.
+
+- Sim events that drive it (`RallyFrame.ev`): `overtake` (leader change becomes a lower third, last lap lead change gets its own call), `crash`, `bump` (big hit when v >= 9), `jump` (on landing; the view also detects take-off to cut to a long lens), `fell`, `respawn`, `boost` (3 in 8 s is a boost chain), `finish` (photo finish when the gap is small). Forward compatible kinds the sim does not send yet: `pickup item itemHit shortcut pop elim steal`.
+- The race never waits for a replay. Replays are played from a 20 s ring buffer of kart poses, with kart copies on their own 3D layer, while the live race continues in a corner inset.
+- Split screen (1 to 4 humans): no highlight shots, replays, inset or reel; the players need their own view.
+- `IMinigame.ExtraFinaleSeconds` (JingleRally: 11 s when not practice) lengthens the finale so the reel plays before the results.

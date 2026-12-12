@@ -113,6 +113,17 @@ public static class PrefetchPlanner
             foreach (var (t, v) in TemplateVariants(lang, game, "winner", name))
                 add(HostSeat.PlayByPlay, Delivery.Dramatic, t, 7.0 - v * 0.1 - i * 0.0001, game + ".winner", true);
 
+        // instant replays (highlight layer): the replay call and the colour host's review after it, no names so the set stays small
+        if (game is "rally")
+        {
+            foreach (var level in new[] { Delivery.Shouting, Delivery.Lively })
+                foreach (var (t, v) in TemplateVariants(lang, game, "replay"))
+                    add(HostSeat.PlayByPlay, level, t, 3.0 - v * 0.05 - (level == Delivery.Shouting ? 0 : 0.5), game + ".replay", true);
+            foreach (string rk in Director.ReviewKinds)
+                foreach (var (t, v) in TemplateVariants(lang, game, "review." + rk))
+                    add(HostSeat.Colour, Delivery.Lively, t, 2.5 - v * 0.05, game + ".review." + rk, false);
+        }
+
         // play-by-play calls with a name: every kind the feed scores high enough to reach the director
         foreach (string kind in EventFeed.Kinds(game).Distinct())
         {

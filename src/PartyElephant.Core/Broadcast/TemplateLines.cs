@@ -57,6 +57,17 @@ public static class TemplateLines
 
         ["*.winner"] = ["恭喜{name}拿下這一局！太猛了！", "{name}奪冠！掌聲在哪裡！", "第一名是{name}！太精彩了！"],
         ["*.react"] = ["哈哈，這也太精彩了吧！", "哇，我看得都緊張了！", "好可惜喔，但是好好看！", "這波真的太扯了！"],
+        // instant replays (highlight layer): the call that starts one, and the colour host's short review right after it
+        ["*.replay"] = ["來，我們看一下重播！", "別走開，馬上重播！", "這一幕太精彩了，看重播！", "慢動作重播來了！"],
+        ["*.review.overtake"] = ["這個切入角度抓得真準，晚一點就過不去了。", "出彎的速度比對手快一截，這就是差別。", "看，煞車點晚了一點點，位置就換了。"],
+        ["*.review.crash"] = ["衝太快了，這個彎真的很難。", "撞上去的角度太直，難怪停得這麼突然。", "慢動作看就知道，方向盤晚了半拍。"],
+        ["*.review.jump"] = ["起跳的時機剛剛好，飛得又遠又穩。", "落地很漂亮，一點速度都沒掉。", "這一跳至少省下好幾秒。"],
+        ["*.review.fell"] = ["太貼邊了，一腳油門就衝出去了。", "只差一點點，可惜了。", "掉下去很可惜，但小精靈很快就接回來。"],
+        ["*.review.item"] = ["這個道具用得真是時候。", "對準之後再放，命中率就不一樣。", "好時機，對手完全沒有反應。"],
+        ["*.review.boost"] = ["漂移放開的時機抓得很準。", "連續漂移，火花一路噴到底。", "這樣的加速一出，後面的人只能看車尾燈。"],
+        ["*.review.steal"] = ["這一搶來得又快又準。", "下手很俐落，對手根本來不及反應。"],
+        ["*.review.pop"] = ["氣球一個接一個，真的是防不勝防。", "這個爆破的位置抓得太好了。"],
+        ["*.review.finish"] = ["這個衝線真的是差一點點。", "最後的直線全力衝刺，值得掌聲。"],
         ["*.interrupt"] = ["等等！", "哇！", "快看！"],
         ["*.idle"] = ["各位加油喔，好戲還在後面！", "大家玩得開心嗎？"],
     };
@@ -109,6 +120,16 @@ public static class TemplateLines
 
         ["*.winner"] = ["Congratulations {name} for winning this round! Superb!", "{name} takes the crown! Where is the applause!", "First place goes to {name}! What a show!"],
         ["*.react"] = ["Ha, that was amazing!", "Wow, I'm on the edge of my seat!", "What a pity, but so good to watch!", "That one was wild!"],
+        ["*.replay"] = ["Let's take a look at that again!", "Stay with us, here comes the replay!", "What a moment, let's see it again!", "Slow motion replay, coming up!"],
+        ["*.review.overtake"] = ["Great line there, a bit later and the gap would have closed.", "Faster out of the corner, and that is the whole difference.", "See the late braking? That is how the place changed hands."],
+        ["*.review.crash"] = ["Too much speed for that corner, it is a tricky one.", "A straight-on angle, no wonder it stopped so suddenly.", "In slow motion you can see the wheel was half a beat late."],
+        ["*.review.jump"] = ["The take-off timing was just right, long and steady.", "A lovely landing, and no speed lost at all.", "That jump saved a few good seconds."],
+        ["*.review.fell"] = ["Too close to the edge, one touch of the throttle too many.", "So close to staying on, what a shame.", "A pity, but the elves will have them back soon."],
+        ["*.review.item"] = ["That item came at just the right time.", "Aim first, then fire, and the hit rate is different.", "Great timing, no chance to react."],
+        ["*.review.boost"] = ["The release of that drift was perfectly timed.", "Drift after drift, sparks all the way round.", "With a boost like that, the rest only see tail lights."],
+        ["*.review.steal"] = ["A quick and clean steal.", "Neat work, and nobody had time to react."],
+        ["*.review.pop"] = ["Balloon after balloon, hard to defend against.", "Great position for that pop."],
+        ["*.review.finish"] = ["That finish really was close.", "A full-on sprint to the line, well worth the applause."],
         ["*.interrupt"] = ["Hold on!", "Wow!", "Look!"],
         ["*.idle"] = ["Keep going everyone, the best is yet to come!", "Everyone having fun?"],
     };

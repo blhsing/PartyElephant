@@ -1,6 +1,6 @@
 # Jingle Rally, Jingle Pop and the Live Broadcast: one plan
 
-Status: **plan, nothing built**. This file merges the three earlier plans (racing, balloon battle, broadcast).
+Status: **plan; kart steps 1 to 3 built; broadcast highlight layer (live shots, instant replay, reel, review lines) built for Rally, see docs/BROADCAST_HIGHLIGHTS.md**. This file merges the three earlier plans (racing, balloon battle, broadcast).
 The racing and battle parts are **approved** (all recommendations accepted). The broadcast part is **proposed**: its
 the banter and research evaluation is done (§4.2); what is left is a listening test and a few open items.
 

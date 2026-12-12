@@ -68,6 +68,9 @@ public partial class JingleRally : SimBase
     public override MinigameInfo Info { get; } =
         new(Id, "叮噹飆車", "Jingle Rally", ScreenLayout.Shared, ControlScheme.Drive, true, 1, 36);
 
+    /// <summary>The TV plays the "top moments" slow-motion reel after the winner moment (docs/BROADCAST_HIGHLIGHTS.md); the ranking board waits for it.</summary>
+    public double ExtraFinaleSeconds => Practice ? 0 : 11;
+
     // ---------------- tuning ----------------
     public const float Gravity = 22f;
     public const float TyreGrip = 18f;            // m/s² lateral on road for a grip-1 car

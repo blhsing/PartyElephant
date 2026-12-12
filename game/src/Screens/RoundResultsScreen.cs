@@ -120,7 +120,7 @@ public partial class RoundResultsScreen : PeScreen
         _start = Start;
         // the finale's time left, from the phase's time left (also right after a reconnect or a pause)
         double hold = hasRound && s.PhaseEndsIn is { } endsIn ? endsIn - SessionOptions.RoundBoardSeconds : 0;
-        if (hold > 0.05) _revealAt = Log.Now + Math.Min(hold, SessionOptions.RoundFinaleSeconds);
+        if (hold > 0.05) _revealAt = Log.Now + Math.Min(hold, SessionOptions.RoundFinaleSeconds + 15);   // 15: a game may extend its finale (IMinigame.ExtraFinaleSeconds)
         else Callable.From(Reveal).CallDeferred();
     }
 

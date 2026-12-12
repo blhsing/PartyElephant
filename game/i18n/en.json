@@ -237,6 +237,13 @@
     },
     "trapdoor": { "twoTraps": "Two trapdoors!", "oneSafe": "Only one safe quarter!", "wave": "Go {n}/{total}" },
     "bumper": { "bonk": "BONK!", "bump": "Bump!", "whee": "WHEE!" },
+    "hl": {
+      "_note": "TV broadcast highlight layer (game/src/Broadcast/HighlightOverlay.cs): stamps, bug, lower thirds, camera names; shared by Jingle Rally and Jingle Pop",
+      "replay": "REPLAY", "reel": "TOP MOMENTS", "live": "LIVE", "reelTop": "TOP MOMENT #{n}",
+      "leadChange": "LEAD CHANGE: {a}", "lastLapLead": "LAST LAP LEAD: {a}", "wins": "{a} WINS!", "firstHome": "First over the line", "photo": "PHOTO FINISH", "photoSub": "{a} edges {b} by {t} s", "out": "{a} IS OUT", "steal": "{a} STEALS",
+      "kind": { "Overtake": "OVERTAKE", "LeadChange": "LEAD CHANGE", "Crash": "CRASH", "BigHit": "BIG HIT", "Jump": "BIG AIR", "Shortcut": "SHORTCUT", "ItemPickup": "ITEM", "ItemUse": "ITEM LAUNCH", "ItemHit": "DIRECT HIT", "Fall": "FALL", "Respawn": "BACK ON", "BoostChain": "BOOST CHAIN", "LastLapLead": "LAST LAP LEAD", "Finish": "FINISH", "PhotoFinish": "PHOTO FINISH", "BalloonPop": "BALLOON POP", "Elimination": "ELIMINATED", "Steal": "STEAL" },
+      "cam": { "Chase": "Chase cam", "Battle": "Side by side", "Orbit": "Orbit", "Heli": "Helicopter", "Rail": "Trackside", "Onboard": "Onboard", "Crane": "Crane", "LongLens": "Long lens", "LowTight": "Impact cam", "ItemLaunch": "Item cam", "Finish": "Finish line" }
+    },
     "rally": {
       "lap": "Lap {n}/{total}", "finishIn": "Race ends in {s}", "finished": "Finished {time}", "fell": "Fell off!", "wrongWay": "Wrong way!",
       "crash": "{a} crashes!", "fellOff": "{a} falls in the ravine!", "lapStart": "{a} starts lap {n}", "lastLap": "Last lap!",

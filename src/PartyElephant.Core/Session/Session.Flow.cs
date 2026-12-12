@@ -300,8 +300,9 @@ public sealed partial class Session
         };
         st.Rounds.RemoveAll(r => r.Index == st.RoundIndex);
         st.Rounds.Add(record);
+        double extraFinale = _game is { } fg && _opt.RoundResultsSeconds >= SessionOptions.RoundFinaleSeconds + SessionOptions.RoundBoardSeconds ? Math.Max(0, fg.ExtraFinaleSeconds) : 0;
         _game = null;
-        SetPhase(Phase.RoundResults, SessionOptions.Ticks(_opt.RoundResultsSeconds));
+        SetPhase(Phase.RoundResults, SessionOptions.Ticks(_opt.RoundResultsSeconds + extraFinale));
         Emit("roundResults", new RoundResultView(st.RoundIndex + 1, record.MinigameId, points));
     }
 
