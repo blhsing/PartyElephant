@@ -49,7 +49,7 @@ public static class HlTable
         [HlKind.Crash] = new(HlKind.Crash, 62, 3, 3.2, [CamRig.LowTight, CamRig.Rail, CamRig.Crane], 62, 2.4, 1.6, "crash"),
         [HlKind.BigHit] = new(HlKind.BigHit, 66, 3, 3.2, [CamRig.LowTight, CamRig.Rail], 64, 2.4, 1.6, "crash"),
         [HlKind.Overtake] = new(HlKind.Overtake, 50, 3, 3.8, [CamRig.Chase, CamRig.Battle, CamRig.Rail], 66, 2.6, 1.4, "overtake"),
-        [HlKind.Jump] = new(HlKind.Jump, 48, 4, 3.4, [CamRig.LongLens, CamRig.Rail, CamRig.Chase], 60, 2.0, 1.6, "jump"),
+        [HlKind.Jump] = new(HlKind.Jump, 38, 4, 3.4, [CamRig.LongLens, CamRig.Rail, CamRig.Chase], 60, 2.0, 1.6, "jump"),
         [HlKind.Shortcut] = new(HlKind.Shortcut, 52, 6, 3.6, [CamRig.Crane, CamRig.Heli], 999, 2.0, 1.5, "jump"),
         [HlKind.ItemPickup] = new(HlKind.ItemPickup, 34, 5, 2.2, [CamRig.Chase], 999, 1.5, 1.0, "item"),
         [HlKind.ItemUse] = new(HlKind.ItemUse, 50, 3, 2.6, [CamRig.ItemLaunch, CamRig.Chase], 999, 1.5, 1.2, "item"),
@@ -150,6 +150,26 @@ public sealed class CamRigs
 
     private static Vector3 Right(Vector3 f) => new(-f.Z, 0, f.X);
     private static Vector3 Fwd(float yaw) => new(MathF.Sin(yaw), 0, -MathF.Cos(yaw));
+    /// <summary>Keeps a fixed camera from sitting inside or on top of the kart it films: at least <paramref name="min"/> metres away on the ground plane.</summary>
+    /// <summary>The other way round: a fixed camera whose kart has rolled on beyond <paramref name="max"/> metres backs off with it, so it is never filming a speck.</summary>
+    private static Vector3 Leash(Vector3 p, Vector3 subject, float max)
+    {
+        var d = new Vector3(p.X - subject.X, 0, p.Z - subject.Z);
+        float l = d.Length();
+        if (l <= max || l < 0.01f) return p;
+        d /= l;
+        return new Vector3(subject.X + d.X * max, p.Y, subject.Z + d.Z * max);
+    }
+
+    private static Vector3 KeepOff(Vector3 p, Vector3 subject, float min)
+    {
+        var d = new Vector3(p.X - subject.X, 0, p.Z - subject.Z);
+        float l = d.Length();
+        if (l >= min) return p;
+        d = l < 0.01f ? new Vector3(0, 0, 1) : d / l;
+        return new Vector3(subject.X + d.X * min, p.Y, subject.Z + d.Z * min);
+    }
+
     private static float Damp(float rate, double dt) => 1f - MathF.Exp(-rate * (float)dt);
 
     public static float LerpAngle(float a, float b, float t)
@@ -177,7 +197,7 @@ public sealed class CamRigs
                     var mid = (s.Pos + o.Pos) / 2;
                     float gap = (s.Pos - o.Pos).Length();
                     float d = 9f + s.Speed * 0.1f + Math.Min(gap, 14f) * 0.5f;
-                    return new CamPose(mid - fw * d + Right(fw) * side * (2.2f + gap * 0.15f) + up * (4.4f + gap * 0.1f), mid + fw * 6 + up * 0.8f, 58, 6f, 9f);
+                    return new CamPose(mid - fw * d + Right(fw) * side * (0.8f + gap * 0.08f) + up * (4.8f + gap * 0.1f), mid + fw * 6 + up * 0.8f, 58, 6f, 9f);
                 }
                 float dd = 8.5f + s.Speed * 0.1f;
                 return new CamPose(s.Pos - fw * dd + up * (4.0f + s.Speed * 0.02f), s.Pos + fw * 8 + up * 0.8f, 58, 7f, 9f);
@@ -222,21 +242,22 @@ public sealed class CamRigs
                 float t = (float)Math.Min(r.Age, 6);
                 var f0 = r.Fwd0;
                 var p = r.Anchor - f0 * (11 - t * 1.2f) + Right(f0) * side * (8 + t * 0.8f) + up * (2.6f + t * 2.6f);
-                return new CamPose(p, s.Pos + up * 0.6f, 52, 0, 8f);
+                return new CamPose(Leash(KeepOff(p, s.Pos, 7f), s.Pos, 26f), s.Pos + up * 0.6f, 52, 0, 8f);
             }
             case CamRig.LongLens:
             {
                 // far to the side, zoomed in: a kart in the air stays in frame for its whole hang time
                 var f0 = r.Fwd0;
-                var p = r.Anchor + Right(f0) * side * 58 - f0 * 18 + up * 7;
+                var p = r.Anchor + Right(f0) * side * 44 - f0 * 14 + up * 6;
                 float dist = (s.Pos - p).Length();
-                float fov = Math.Clamp(2f * MathF.Atan(9f / Math.Max(dist, 10f)) * 180f / MathF.PI, 14f, 36f);
-                return new CamPose(p, s.Pos + up * 0.7f, fov, 0, 12f);
+                float fov = Math.Clamp(2f * MathF.Atan(7f / Math.Max(dist, 10f)) * 180f / MathF.PI, 14f, 40f);
+                return new CamPose(Leash(p, s.Pos, 90f), s.Pos + up * 0.7f, fov, 0, 12f);
             }
             case CamRig.LowTight:
             {
                 var f0 = r.Fwd0;
-                var p = r.Anchor + f0 * 13 + Right(f0) * side * 4.5f + up * 1.2f;
+                var p = r.Anchor + f0 * 13 + Right(f0) * side * 3.2f + up * 1.7f;
+                                p = Leash(KeepOff(p, s.Pos, 6f), s.Pos, 22f);
                 return new CamPose(p, s.Pos + up * 0.9f, 44, 0, 10f);
             }
             case CamRig.ItemLaunch:
@@ -249,7 +270,7 @@ public sealed class CamRigs
             case CamRig.Finish:
             {
                 var sf = r.FinishFwd; var sr = Right(sf);
-                var p = r.FinishPos + sf * 24 + sr * (r.FinishHalf + 11f) + up * 5.2f;
+                var p = r.FinishPos + sf * 24 + sr * (r.FinishHalf + 11f) + up * 7.5f;
                 var look = (s.Pos - r.FinishPos).Length() < 110 ? s.Pos + up * 0.7f : r.FinishPos - sf * 22;
                 return new CamPose(p, look, 46, 0, 5f);
             }

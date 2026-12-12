@@ -119,6 +119,7 @@ public partial class RallyView : MgView
             _world.AddChild(_cam);
             Hud2D.AddChild(_hud);
         }
+        HlBuild();
         _wipe = new ColorRect { Color = new Color(1, 1, 1, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         _wipe.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         Hud2D.AddChild(_wipe);
@@ -202,6 +203,7 @@ public partial class RallyView : MgView
         _hud.Laps = f.Laps;
 
         if (_split) BuildCells(f);
+        HlSceneReady();
         Log.Info("rally", $"scene ready in {(Log.Now - t0) * 1000:0} ms: {_scene.Root.GetChildCount()} track nodes, {N} karts");
     }
 
@@ -230,6 +232,7 @@ public partial class RallyView : MgView
         {
             _prev = _cur ?? f;
             _cur = f;
+            HlRecord(f);
             _placeOwner.Clear();
             foreach (var k in _list) _placeOwner[k.Place] = k.Id;       // the standings before this frame
             foreach (var rk in f.K)
@@ -248,6 +251,7 @@ public partial class RallyView : MgView
 
     private void OnEvent(FrameEvent e, RallyFrame f)
     {
+        HlOnEvent(e, f);
         var k = Find(e.P);
         var up = Vector3.Up;
         float v = e.V ?? 0;
@@ -261,7 +265,7 @@ public partial class RallyView : MgView
                 Fx.Hit(k.Pos + up * 0.8f, 0.9f + Math.Min(v, 20) / 25f, 5);
                 if (Near(k.Pos, 70)) Mg.Sfx("bump", -4, 0.9f, 0.1);
                 if (Near(k.Pos, 40)) Shake(Math.Clamp(v / 24f, 0.1f, 0.5f));
-                _dir.Incident(k.Id, new System.Numerics.Vector3(k.Pos.X, k.Pos.Y, k.Pos.Z));
+                if (v >= 14) HlFlare(k.Pos + up, 0.7f);
                 if (v >= 14 && (k.Place <= 5 || N <= 12)) Callout(I18n.T("mgScenes.rally.crash", ("a", k.Name)), Mg.Red, k.Seat);
                 break;
             case "bump":
@@ -276,7 +280,6 @@ public partial class RallyView : MgView
             case "fell":
                 if (k is null) break;
                 Fx.Puff(k.Pos, 1.4f, 8, Mg.IceLight);
-                _dir.Incident(k.Id, new System.Numerics.Vector3(k.Pos.X, k.Pos.Y, k.Pos.Z));
                 if (k.Place <= 5 || N <= 12) Callout(I18n.T("mgScenes.rally.fellOff", ("a", k.Name)), Mg.Tangerine, k.Seat);
                 break;
             case "respawn":
@@ -344,7 +347,14 @@ public partial class RallyView : MgView
         var order = _list.OrderBy(k => k.Place).ToList();
 
         if (_split) SplitCameras(dt);
-        else BroadcastCamera(dt, started, BuildDirKarts(), f);
+        else
+        {
+            HlUpdate(dt, f, started);
+            BroadcastCamera(dt, started, BuildDirKarts(), f);
+            HlReplayCamera(dt);
+            HlPipCamera(dt);
+            HlSide();
+        }
 
         UpdateEffects();
         UpdateHud(f, order, started);
@@ -461,6 +471,11 @@ public partial class RallyView : MgView
         var sf = _scene.StartDir.Normalized(); var sr = Right(sf);
         float half = _scene.StartHalf;
         string label = "";
+        bool hlNow = HlLivePose(dt, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
+        if (_hlWas && !hlNow && _dir.Target != _hlLastSubject) cut = true;
+        if (cut && !_dir.Cut) { _cutFlash = 1; _camYaw = float.NaN; }
+        _hlWas = hlNow; if (hlNow && _hl.Current is { } hs) _hlLastSubject = hs.Subject;
+        if (!hlNow)
         switch (_dir.Kind)
         {
             case ShotKind.Grid:
@@ -555,7 +570,7 @@ public partial class RallyView : MgView
         {
             _cPos = posRate <= 0 ? _cPos : posRate >= 40 ? pos : _cPos.Lerp(pos, Mg.Damp(posRate, dt));
             if (posRate <= 0 && _dir.Kind == ShotKind.FinishLine) _cPos = pos;
-            _cLook = posRate >= 40 ? look : _cLook.Lerp(look, Mg.Damp(lookRate, dt));
+            _cLook = posRate >= 40 && lookRate >= 40 ? look : _cLook.Lerp(look, Mg.Damp(lookRate, dt));
             _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(3, dt));
         }
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
@@ -664,6 +679,8 @@ public partial class RallyView : MgView
 
     private void UpdateTags(double dt)
     {
+        if (ReplayShown && _bcastTags is not null) { foreach (var t in _bcastTags.Tags.Values) t.Visible = false; return; }
+        if (_repTags is not null) foreach (var t in _repTags.Tags.Values) t.Visible = false;
         if (_split) { foreach (var c in _cells) DriveTags(c.Tags, 52, dt); }
         else DriveTags(_bcastTags!, 78, dt);
     }

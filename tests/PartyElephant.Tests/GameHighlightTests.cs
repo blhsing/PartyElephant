@@ -172,6 +172,51 @@ public class GameHighlightTests
         Assert.False(d.Push(E(HlKind.Crash, 9, 1, value: 20), f));
     }
 
+    [Fact]
+    public void A_busy_stretch_raises_the_bar_so_not_every_event_gets_a_shot_but_a_big_one_always_does()
+    {
+        var d = new HighlightDirector();
+        var f = Field(K(1, 0, 0, 5), K(2, 0, 20, 6), K(3, 0, 40, 4), K(4, 0, 60, 7), K(5, 0, 80, 3));
+        int shots = 0;
+        for (int i = 1; i <= 5; i++)
+        {
+            if (d.Push(E(HlKind.Overtake, i, i, place: 5, value: 5), f)) shots++;
+            Step(d, 4.0, f);
+        }
+        Assert.InRange(shots, 2, 4);                              // the first few get through, then the bar rises
+        Assert.True(d.Push(E(HlKind.Finish, 30, 5, place: 1), f)); // a very big one always does
+    }
+
+    [Fact]
+    public void An_event_that_outranks_the_shot_on_air_waits_for_the_minimum_length_instead_of_going_to_the_inset()
+    {
+        var d = new HighlightDirector();
+        var f = Field(K(1, 0, 0, 5), K(2, 0, 30, 1));
+        d.Push(E(HlKind.Overtake, 1, 1, place: 5, value: 4), f);
+        d.Update(1 / 30.0, f);
+        d.Push(E(HlKind.LeadChange, 1, 2, place: 1), f);
+        Step(d, 0.3, f);
+        Assert.Null(d.Pip);
+        Assert.Equal(1, d.Current!.Subject);
+        Step(d, 1.5, f);
+        Assert.Equal(2, d.Current!.Subject);
+    }
+
+    [Fact]
+    public void A_fixed_camera_backs_off_with_a_kart_that_rolls_on_and_never_sits_inside_it()
+    {
+        var rigs = new CamRigs();
+        var far = K(1, 0, -80);
+        foreach (var rig in new[] { CamRig.LowTight, CamRig.Crane })
+        {
+            var p = rigs.Compute(new RigIn(rig, 1, far, null, Vector3.Zero, new Vector3(0, 0, -1), 1, null, default, default, 6, 0), 0.016);
+            Assert.True(new Vector2(p.Pos.X - far.Pos.X, p.Pos.Z - far.Pos.Z).Length() <= 26.5f, rig.ToString());
+        }
+        var onTop = K(1, 0, -13);
+        var q = rigs.Compute(new RigIn(CamRig.LowTight, 0, onTop, null, Vector3.Zero, new Vector3(0, 0, -1), 1, null, default, default, 6, 0), 0.016);
+        Assert.True(new Vector2(q.Pos.X - onTop.Pos.X, q.Pos.Z - onTop.Pos.Z).Length() >= 5.9f);
+    }
+
     // ---------------------------------------------------------------- rails and rigs
 
     [Fact]
@@ -199,7 +244,7 @@ public class GameHighlightTests
     public void Fixed_cameras_are_functions_of_the_anchor_so_a_replay_of_the_shot_looks_the_same()
     {
         var rigs1 = new CamRigs(); var rigs2 = new CamRigs();
-        var s1 = K(1, 0, 0); var s2 = K(1, 5, -30);
+        var s1 = K(1, 0, 0); var s2 = K(1, 1, -5);       // while the kart is near, a fixed camera does not move with it
         foreach (var rig in new[] { CamRig.LowTight, CamRig.LongLens, CamRig.Crane })
         {
             var a = rigs1.Compute(new RigIn(rig, 0.5, s1, null, new Vector3(0, 0, 0), new Vector3(0, 0, -1), 1, null, default, default, 6, 0), 1 / 60.0);
@@ -207,7 +252,7 @@ public class GameHighlightTests
             Assert.Equal(a.Pos, b.Pos);
         }
         var ll = rigs1.Compute(new RigIn(CamRig.LongLens, 0, s1, null, Vector3.Zero, new Vector3(0, 0, -1), 1, null, default, default, 6, 0), 0.016);
-        Assert.InRange(ll.Fov, 14, 36);
+        Assert.InRange(ll.Fov, 14, 40);
     }
 
     [Fact]

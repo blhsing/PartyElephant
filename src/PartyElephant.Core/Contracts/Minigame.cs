@@ -129,6 +129,12 @@ public interface IMinigame
     /// risk-taking by skill so Easy bots lose to casual players and Expert bots win often. Default: Normal behaviour.
     /// </summary>
     PlayerInput BotInput(int playerId, Random rng, BotSkill skill) => BotInput(playerId, rng);
+
+    /// <summary>
+    /// Extra seconds the TV keeps this game on screen after it ended, before the ranking board shows (the finale; the round-results phase is as
+    /// much longer). Jingle Rally uses it for the "top moments" slow-motion reel. Only applied with the default round-results timing.
+    /// </summary>
+    double ExtraFinaleSeconds => 0;
 }
 
 public enum BotSkill { Easy, Normal, Hard, Expert }

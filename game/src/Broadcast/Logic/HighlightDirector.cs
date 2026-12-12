@@ -30,7 +30,7 @@ public sealed record HlPip(CamRig Rig, HlEvent Cause, int Subject, int Other, Ve
 /// </summary>
 public sealed class HighlightDirector
 {
-    public const double MinShot = 1.5, UrgentMinShot = 0.8, CandidateLife = 1.0, PipSeconds = 3.6;
+    public const double MinShot = 1.5, UrgentMinShot = 0.8, CandidateLife = 2.0, PipSeconds = 3.6;
     public const int MinPriority = 36, PreemptMargin = 12, PipMinPriority = 46;
 
     private readonly List<(HlEvent E, int P, double At)> _cands = new();
@@ -38,6 +38,7 @@ public sealed class HighlightDirector
     private readonly Dictionary<HlKind, int> _rot = new();
     private int _lastRail = -1;
     private HlShot? _prev;
+    private readonly List<double> _starts = new();
 
     public double Now { get; private set; }
     public RailSet? Rails { get; set; }
@@ -66,7 +67,10 @@ public sealed class HighlightDirector
         if (!Enabled) return false;
         if (!field.TryGetValue(e.Actor, out var a) || a.State == 6) return false;
         int p = HlTable.Priority(e);
-        if (p < MinPriority) { Dropped++; return false; }
+        // a busy stretch raises the bar so the picture is not all highlights: each shot of the last 15 s adds 7, the very big ones always get through
+        _starts.RemoveAll(x => Now - x > 15);
+        int bar = Math.Min(MinPriority + 7 * _starts.Count, 68);
+        if (p < bar && p < 80) { Dropped++; return false; }
         var prof = HlTable.Of(e.Kind);
         if (_lastKindActor.TryGetValue((e.Kind, e.Actor), out double last) && Now - last < prof.Cooldown) { Dropped++; return false; }
         _lastKindActor[(e.Kind, e.Actor)] = Now;
@@ -97,8 +101,12 @@ public sealed class HighlightDirector
             return;
         }
         double age = Now - Current.Start;
-        bool preempt = best.P >= Current.Priority + PreemptMargin && age >= (best.P >= 95 ? UrgentMinShot : MinShot);
-        if (preempt && Start(best.E, best.P, field)) { _cands.RemoveAt(bi); return; }
+        if (best.P >= Current.Priority + PreemptMargin)
+        {
+            // it outranks the shot on air: it gets the main picture, but only once that shot has had its minimum length (no jarring double cut)
+            if (age >= (best.P >= 95 ? UrgentMinShot : MinShot) && Start(best.E, best.P, field)) _cands.RemoveAt(bi);
+            return;
+        }
         if (best.P >= PipMinPriority && Pip is null && best.E.Actor != Current.Subject && best.E.Actor != Current.Other
             && best.E.Kind is not (HlKind.Finish or HlKind.PhotoFinish) && StartPip(best.E, field)) _cands.RemoveAt(bi);
     }
@@ -135,6 +143,7 @@ public sealed class HighlightDirector
         bool blend = chaseLike && _prev is { } pv && Now - pv.End < 0.6 && pv.Subject == e.Actor
                      && pv.Rig is CamRig.Chase or CamRig.Battle or CamRig.ItemLaunch or CamRig.Onboard or CamRig.Orbit && Current is null;
         if (rail is { } r) _lastRail = r.Index;
+        _starts.Add(Now);
         ShotNo++;
         Current = new HlShot(ShotNo, rig, e, priority, e.Actor, other, e.Pos, a.Fwd, LastCamSide >= 0 ? 1 : -1, Now, Now + prof.ShotSeconds, rail, blend);
         Cut = !blend;

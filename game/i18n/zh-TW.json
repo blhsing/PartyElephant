@@ -237,6 +237,13 @@
     },
     "trapdoor": { "twoTraps": "兩個陷阱！", "oneSafe": "只剩一塊安全區！", "wave": "第 {n}/{total} 回" },
     "bumper": { "bonk": "砰！", "bump": "碰！", "whee": "咻～！" },
+    "hl": {
+      "_note": "TV 轉播精彩畫面層 (game/src/Broadcast/HighlightOverlay.cs)：重播章、事件標、字幕條、鏡頭名稱；叮噹飆車與叮噹爆爆樂共用",
+      "replay": "重播", "reel": "精彩時刻", "live": "直播", "reelTop": "精彩時刻 第 {n} 名",
+      "leadChange": "領先易主：{a}", "lastLapLead": "最後一圈搶下領先：{a}", "wins": "{a} 奪冠！", "firstHome": "第一個衝過終點", "photo": "差一點！", "photoSub": "{a} 以 {t} 秒險勝 {b}", "out": "{a} 出局", "steal": "{a} 出手搶奪",
+      "kind": { "Overtake": "超車", "LeadChange": "領先易主", "Crash": "撞車", "BigHit": "重擊", "Jump": "騰空飛躍", "Shortcut": "抄捷徑", "ItemPickup": "拿到道具", "ItemUse": "道具發射", "ItemHit": "道具命中", "Fall": "墜落", "Respawn": "重返賽道", "BoostChain": "連續加速", "LastLapLead": "最後一圈領先", "Finish": "衝線", "PhotoFinish": "差一點", "BalloonPop": "氣球爆了", "Elimination": "淘汰", "Steal": "搶奪" },
+      "cam": { "Chase": "追車鏡頭", "Battle": "並排鏡頭", "Orbit": "環繞", "Heli": "空拍", "Rail": "賽道旁", "Onboard": "車內視角", "Crane": "搖臂", "LongLens": "長焦", "LowTight": "撞擊鏡頭", "ItemLaunch": "道具鏡頭", "Finish": "終點線" }
+    },
     "rally": {
       "lap": "第 {n}/{total} 圈", "finishIn": "{s} 秒後比賽結束", "finished": "完賽 {time}", "fell": "掉下去了！", "wrongWay": "跑反了！",
       "crash": "{a} 撞車了！", "fellOff": "{a} 掉進深谷！", "lapStart": "{a} 進入第 {n} 圈", "lastLap": "最後一圈！",

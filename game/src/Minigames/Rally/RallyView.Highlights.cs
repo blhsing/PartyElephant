@@ -1,0 +1,643 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using PartyElephant.Core;
+using PartyElephant.Core.Minigames;
+using PartyElephant.Game.Commentary;
+using PartyElephant.Game.Highlights;
+using SNum = System.Numerics;
+
+namespace PartyElephant.Game.Minigames;
+
+/// <summary>
+/// Jingle Rally's side of the TV highlight layer (docs/BROADCAST_HIGHLIGHTS.md): it turns sim events into <see cref="HlEvent"/>s, films them with the
+/// event director's rigs (<see cref="HighlightDirector"/>) over the normal shot director, records the kart states into the replay buffer, plays instant
+/// replays and the end-of-race reel with their own kart copies, and drives the overlay graphics, the inset and the hosts' replay calls.
+/// Rendering trick: live karts sit on 3D layer 2 and the replay copies on layer 4, the world on layer 1. The main camera sees layers 1+2 (live) or 1+4
+/// (replay); the inset camera always sees 1+2, so the live race keeps running in the corner while a replay fills the screen.
+/// Split screen: the cells are the players' own cameras, so there are no highlight shots, replays or inset there (decision, see the doc).
+/// </summary>
+public partial class RallyView
+{
+    private const uint LiveLayer = 2, ReplayLayer = 4, WorldLayer = 1;
+
+    private readonly HighlightDirector _hl = new();
+    private readonly ReplayDirector _rd = new(20);
+    private readonly CamRigs _pipRigs = new(), _repRigs = new(), _hlRigs = new();
+    private HighlightOverlay? _ov;
+    private SubViewport? _pipVp;
+    private Camera3D? _pipCam;
+    private RailSet? _rails;
+    private readonly Dictionary<int, HlKart> _hlField = new();
+    private HlKartState[] _frameBuf = [], _repState = [];
+    private readonly Dictionary<int, HlKartState> _lastStates = new();
+    private sealed class RK { public Node3D Root = null!, Balloon = null!; public MeshInstance3D Body = null!; }
+    private readonly Dictionary<int, RK> _rk = new();
+    private MultiMeshInstance3D? _rShadows;
+    private MgParticles? _fxR;
+    private TagLayer? _repTags;
+    private bool _hlOn, _hlSceneReady, _reelStarted, _reelNoClips, _repPeakFx;
+    private int _seenShot, _seenSeg = -1, _seenPip, _pipShotNo;
+    private double _simNow;
+    private Vector3 _rcPos, _rcLook, _repFwd0;
+    private float _rcFov = 55;
+    private bool _rcPlaced;
+    private readonly Dictionary<int, double> _hot = new();
+    private readonly Dictionary<int, List<double>> _boosts = new();
+    private double _firstFinishAt = -1, _firstFinishTime;
+    private int _firstFinishId = -1;
+    private int _hlForcedIdx;
+    private bool _hlWas;
+    private int _hlLastSubject = -2;
+    private readonly List<(double At, string Kind)> _forced = new();
+    private double _reelAt = -1;
+    private readonly List<(double At, string Name)> _shotsAt = new();
+    private readonly List<(double At, string Name)> _relShots = new();
+    private bool _hlStats;
+    private int _statShots, _statReplays, _statPips;
+
+    // ------------------------------------------------------------------ build
+
+    private void HlBuild()
+    {
+        if (_split || Args.Has("hl-off")) return;
+        _ov = new HighlightOverlay();
+        _ov.ZIndex = 30;
+        Hud2D.AddChild(_ov);
+        _pipVp = new SubViewport
+        {
+            Name = "PipViewport", Size = new Vector2I(448, 252), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, Msaa3D = Viewport.Msaa.Disabled,
+            AudioListenerEnable3D = false, HandleInputLocally = false, GuiDisableInput = true,
+        };
+        _pipCam = new Camera3D { Name = "PipCam", Fov = 55, Near = 0.4f, Far = 3200, CullMask = WorldLayer | LiveLayer, Current = true };
+        _pipVp.AddChild(_pipCam);
+        AddChild(_pipVp);
+        _ov.PipView = _pipVp;
+        _repTags = new TagLayer { Parent = Hud2D, Cam = _cam };
+        foreach (var part in (Args.Value("hl-force") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = part.Split('@');
+            if (kv.Length == 2 && double.TryParse(kv[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double at)) _forced.Add((at, kv[0].ToLowerInvariant()));
+        }
+        if (Args.Seconds("hl-reel-at") is { } ra) _reelAt = ra;
+        foreach (var part in (Args.Value("hl-shots") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = part.Split('@');
+            if (kv.Length == 2 && double.TryParse(kv[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double at)) _shotsAt.Add((at, kv[0]));
+        }
+        _hlStats = Args.Has("hl-stats");
+        foreach (var part in (Args.Value("hl-rshots") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var kv = part.Split('@');
+            if (kv.Length == 2 && double.TryParse(kv[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double at)) _relShots.Add((at, kv[0]));
+        }
+        _rd.Started += OnReplayStarted;
+        _rd.Peak += OnReplayPeak;
+        _rd.Ended += OnReplayEnded;
+        Log.Info("rally", "highlight layer on (event director, replay buffer 20 s, inset, reel)");
+    }
+
+    /// <summary>Called when the scene exists: layers, the trackside cameras, the replay copies of the karts.</summary>
+    private void HlSceneReady()
+    {
+        if (_hlSceneReady || _ov is null || _model is null) return;
+        _hlSceneReady = true;
+        foreach (var k in _list) SetLayers(k.Root, LiveLayer);
+        _shadows.Layers = LiveLayer;
+        Fx.Layers = LiveLayer;
+        _cam.CullMask = WorldLayer | LiveLayer;
+        var m = _model;
+        _rails = new RailSet(m.Length, (s, lat) => { var p = m.PositionAt(s, lat); return (new SNum.Vector3(p.X, p.Y, p.Z), p.Tx, p.Tz, p.Half); });
+        _hl.Rails = _rails;
+        _frameBuf = new HlKartState[_list.Count];
+        _repState = new HlKartState[_list.Count];
+        Log.Info("rally", $"highlights: {_rails.Rails.Count} trackside rails, buffer {_list.Count} karts");
+    }
+
+    private static void SetLayers(Node n, uint layers)
+    {
+        if (n is VisualInstance3D v) v.Layers = layers;
+        foreach (var c in n.GetChildren()) SetLayers(c, layers);
+    }
+
+    /// <summary>The replay copies of the karts and their shadows and particles, built on the first replay (36 karts: 72 nodes, hidden when unused).</summary>
+    private void HlBuildReplayKarts()
+    {
+        if (_rk.Count > 0 || _scene is null) return;
+        var slotMat = Mg.Mat("mg_slot");
+        var hullMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("3A2348") };
+        var stringMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.Cream };
+        var balloonMesh = new SphereMesh { Radius = 1.1f, Height = 1.5f, RadialSegments = 16, Rings = 8 };
+        var stringMesh = new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.03f, Height = 3.1f, RadialSegments = 4 };
+        foreach (var k in _list)
+        {
+            var rk = new RK { Root = new Node3D { Name = "ReplayKart" + k.Index, Visible = false } };
+            rk.Body = new MeshInstance3D { Name = "Body", Mesh = k.Model.Body, MaterialOverride = slotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer };
+            rk.Body.SetInstanceShaderParameter("color", Mg.SlotColor(k.Seat));
+            rk.Body.SetInstanceShaderParameter("color2", Mg.SlotColor2(k.Seat));
+            rk.Body.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(k.Seat));
+            rk.Root.AddChild(rk.Body);
+            if (k.Model.Outline is not null)
+                rk.Body.AddChild(new MeshInstance3D { Name = "Hull", Mesh = k.Model.Outline, MaterialOverride = hullMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer });
+            rk.Balloon = new Node3D { Name = "Balloon", Visible = false };
+            var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Seat) };
+            rk.Balloon.AddChild(new MeshInstance3D { Mesh = balloonMesh, MaterialOverride = bm, Position = new Vector3(0, 4.6f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer });
+            rk.Balloon.AddChild(new MeshInstance3D { Mesh = stringMesh, MaterialOverride = stringMat, Position = new Vector3(0, 2.4f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer });
+            rk.Root.AddChild(rk.Balloon);
+            _world.AddChild(rk.Root);
+            _rk[k.Id] = rk;
+        }
+        _rShadows = Mg.Multi(Mg.GroundQuad(), _list.Count, Mg.Flat(new Color(Mg.Ink, 0.34f), soft: 0.6f), "ReplayShadows");
+        _rShadows.Layers = ReplayLayer;
+        _world.AddChild(_rShadows);
+        _fxR = new MgParticles(700) { Layers = ReplayLayer };
+        _world.AddChild(_fxR);
+        Log.Info("rally", $"replay karts built ({_rk.Count})");
+    }
+
+    // ------------------------------------------------------------------ recording and events
+
+    /// <summary>Every accepted sim frame: into the ring buffer, and the take-off detector (a jump is filmed from its start, the sim reports it on landing).</summary>
+    private void HlRecord(RallyFrame f)
+    {
+        if (_ov is null || !_hlSceneReady || f.K.Length != _frameBuf.Length) return;
+        _simNow = f.T / 60.0;
+        for (int i = 0; i < f.K.Length; i++)
+        {
+            var r = f.K[i];
+            var s = new HlKartState { Id = r.Id, X = r.X, Y = r.Y, Z = r.Z, H = r.H, Pt = r.Pt, Sp = r.Sp, Sl = r.Sl, S = r.S, Dt = r.Dt, Bo = r.Bo, Car = r.Car, Gh = r.Gh, Pl = r.Pl };
+            _frameBuf[i] = s;
+            if (_lastStates.TryGetValue(r.Id, out var prev) && s.S == 2 && prev.S != 2 && s.Sp >= 15 && Math.Abs(s.Pt) > 0.1f && s.Y > prev.Y + 0.02f && _hlOn)
+            {
+                var pos = new SNum.Vector3(r.X, r.Y, r.Z);
+                HlPush(new HlEvent(HlKind.Jump, _simNow, r.Id, -1, pos, 1.1f, Math.Max(1, r.Pl)), live: true, replay: false);
+            }
+            _lastStates[r.Id] = s;
+        }
+        _rd.Record(_simNow, _frameBuf);
+    }
+
+    private void HlPush(HlEvent ev, bool live, bool replay)
+    {
+        if (!_hlOn || _ov is null) return;
+        int p = HlTable.Priority(ev);
+        bool a = live && _hl.Push(ev, _hlField);
+        bool b = replay && _rd.Offer(ev, p);
+        if (_hlStats && (a || b)) Log.Info("rally", $"hl event {ev.Kind} actor={ev.Actor} other={ev.Other} prio={p} live={a} replay={b} t={ev.Time:0.00}");
+        if (a || b) { _hot[ev.Actor] = Age + 3.2; if (ev.Other >= 0) _hot[ev.Other] = Age + 3.2; }
+    }
+
+    /// <summary>Maps one sim event onto the highlight vocabulary. The sim does not send items, balloons or shortcuts yet: those kinds
+    /// (<c>itemPickup</c>, <c>item</c>, <c>itemHit</c>, <c>shortcut</c>, <c>pop</c>, <c>elim</c>, <c>steal</c>) are accepted already (docs/BROADCAST_HIGHLIGHTS.md).</summary>
+    private void HlOnEvent(FrameEvent e, RallyFrame f)
+    {
+        if (_ov is null || !_hlOn) return;
+        var k = Find(e.P);
+        if (k is null) return;
+        float v = e.V ?? 0;
+        var pos = new SNum.Vector3(k.Pos.X, k.Pos.Y, k.Pos.Z);
+        double t = _simNow;
+        int place = Math.Max(1, k.Place);
+        switch (e.K)
+        {
+            case "overtake":
+            {
+                _placeOwner.TryGetValue((int)v, out int victim);
+                int other = Find(victim) is { } o && o.Id != k.Id ? o.Id : -1;
+                bool lastLap = k.Lap >= f.Laps;
+                var kind = (int)v == 1 ? (lastLap ? HlKind.LastLapLead : HlKind.LeadChange) : HlKind.Overtake;
+                HlPush(new HlEvent(kind, t, k.Id, other, pos, v, (int)v), true, true);
+                break;
+            }
+            case "crash": HlPush(new HlEvent(HlKind.Crash, t, k.Id, -1, pos, v, place), true, true); break;
+            case "bump": if (v >= 9) HlPush(new HlEvent(HlKind.BigHit, t, k.Id, -1, pos, v, place), true, true); break;
+            case "jump": if (v >= 0.9f) HlPush(new HlEvent(HlKind.Jump, t, k.Id, -1, pos, v, place), false, true); break;
+            case "fell": HlPush(new HlEvent(HlKind.Fall, t, k.Id, -1, pos, 0, place), true, true); break;
+            case "respawn": HlPush(new HlEvent(HlKind.Respawn, t, k.Id, -1, pos, 0, place), true, false); break;
+            case "boost":
+                if (v >= 1)
+                {
+                    if (!_boosts.TryGetValue(k.Id, out var list)) _boosts[k.Id] = list = new List<double>();
+                    list.Add(_simNow); list.RemoveAll(x => _simNow - x > 8);
+                    if (list.Count >= 3) { list.Clear(); HlPush(new HlEvent(HlKind.BoostChain, t, k.Id, -1, pos, v, place), true, false); }
+                }
+                break;
+            case "finish":
+                if ((int)v == 1)
+                {
+                    _firstFinishId = k.Id; _firstFinishAt = _simNow; _firstFinishTime = k.FinishTime;
+                    HlPush(new HlEvent(HlKind.Finish, t, k.Id, -1, pos, 1, 1), true, true);
+                }
+                else if ((int)v == 2 && _firstFinishId >= 0 && _simNow - _firstFinishAt < 1.2 && Find(_firstFinishId) is { } w)
+                    HlPush(new HlEvent(HlKind.PhotoFinish, t, w.Id, k.Id, new SNum.Vector3(w.Pos.X, w.Pos.Y, w.Pos.Z), (float)(_simNow - _firstFinishAt), 1), true, true);
+                break;
+            // not in the sim yet: the item and battle layers will send these
+            case "pickup": HlPush(new HlEvent(HlKind.ItemPickup, t, k.Id, -1, pos, v, place), true, false); break;
+            case "item": HlPush(new HlEvent(HlKind.ItemUse, t, k.Id, Find((int)v) is { } tgt ? tgt.Id : -1, pos, v, place), true, false); break;
+            case "itemHit": HlPush(new HlEvent(HlKind.ItemHit, t, k.Id, -1, pos, Math.Max(v, 12), place), true, true); break;
+            case "shortcut": HlPush(new HlEvent(HlKind.Shortcut, t, k.Id, -1, pos, v, place), true, true); break;
+            case "pop": HlPush(new HlEvent(HlKind.BalloonPop, t, k.Id, -1, pos, v, place), true, true); break;
+            case "elim": HlPush(new HlEvent(HlKind.Elimination, t, k.Id, -1, pos, v, place), true, true); break;
+            case "steal": HlPush(new HlEvent(HlKind.Steal, t, k.Id, Find((int)v) is { } vic ? vic.Id : -1, pos, v, place), true, true); break;
+        }
+    }
+
+    /// <summary>Test hook: <c>--hl-force=crash@20,leadchange@26</c> fires an event at that many seconds into the view (docs/ARCHITECTURE.md).</summary>
+    private void HlForced()
+    {
+        while (_forced.Count > 0 && Age >= _forced[0].At)
+        {
+            var (_, kind) = _forced[0];
+            _forced.RemoveAt(0);
+            var order = _list.Where(x => x.Has && x.State != 6).OrderBy(x => x.Place).ToList();
+            if (order.Count < 2) continue;
+            K At(int place) => order[Math.Clamp(place - 1, 0, order.Count - 1)];
+            var a = At(kind is "leadchange" or "finish" or "photo" or "lastlaplead" ? 1 : kind is "overtake" ? 3 : 2);
+            var b = At(kind is "leadchange" or "finish" or "photo" or "lastlaplead" ? 2 : kind is "overtake" ? 4 : 3);
+            if (b.Id == a.Id) b = At(a.Place + 1);
+            var pos = new SNum.Vector3(a.Pos.X, a.Pos.Y, a.Pos.Z);
+            double t = _simNow;
+            HlKind? hk = kind switch
+            {
+                "crash" => HlKind.Crash, "bighit" => HlKind.BigHit, "jump" => HlKind.Jump, "overtake" => HlKind.Overtake, "leadchange" => HlKind.LeadChange,
+                "lastlaplead" => HlKind.LastLapLead, "fall" => HlKind.Fall, "itemhit" => HlKind.ItemHit, "itemuse" => HlKind.ItemUse, "pickup" => HlKind.ItemPickup,
+                "shortcut" => HlKind.Shortcut, "boostchain" => HlKind.BoostChain, "finish" => HlKind.Finish, "photo" => HlKind.PhotoFinish,
+                "pop" => HlKind.BalloonPop, "elim" => HlKind.Elimination, "steal" => HlKind.Steal, _ => null,
+            };
+            if (hk is null) { Log.Warn("rally", $"--hl-force: unknown kind '{kind}'"); continue; }
+            float val = hk switch { HlKind.Crash => 19, HlKind.BigHit => 14, HlKind.Jump => 1.8f, HlKind.ItemHit => 16, HlKind.LeadChange or HlKind.LastLapLead => 1, HlKind.PhotoFinish => 0.12f, _ => 8 };
+            bool needsOther = hk is HlKind.Overtake or HlKind.LeadChange or HlKind.LastLapLead or HlKind.Steal or HlKind.PhotoFinish or HlKind.ItemHit or HlKind.ItemUse;
+            const bool replayToo = true;
+            Log.Info("test", $"--hl-force: {kind} at {Age:0.0}s, {a.Name} (place {a.Place})");
+            HlPush(new HlEvent(hk.Value, t, a.Id, needsOther ? b.Id : -1, pos, val, a.Place), true, replayToo);
+        }
+        while (_shotsAt.Count > 0 && Age >= _shotsAt[0].At)
+        {
+            string dir = Args.Value("hl-shot-dir") ?? System.IO.Path.GetTempPath();
+            System.IO.Directory.CreateDirectory(dir);
+            string path = System.IO.Path.Combine(dir, _shotsAt[0].Name + "_" + (I18n.Language == I18n.En ? "en" : "zh") + ".png");
+            _shotsAt.RemoveAt(0);
+            Log.Info("test", "--hl-shots: " + path);
+            Screenshot.Instance.SaveTo(path);
+        }
+        if (_reelAt >= 0 && Age >= _reelAt)
+        {
+            _reelAt = -1;
+            Log.Info("test", "--hl-reel-at: starting the reel");
+            HlStartReel(force: true);
+        }
+    }
+
+    // ------------------------------------------------------------------ every frame
+
+    private static HlKart ToHl(K k) => new(k.Id, new SNum.Vector3(k.Pos.X, k.Pos.Y, k.Pos.Z), k.Yaw, k.Speed, k.State, k.Place);
+
+    /// <summary>Before the cameras: decides what is on air (live highlight shot, replay, inset) and updates the overlay.</summary>
+    private void HlUpdate(double dt, RallyFrame f, bool started)
+    {
+        if (_ov is null || !_hlSceneReady) return;
+        _hlOn = !Practice && !_split && started && !Ended && f.Tm > 4f && !Args.Has("hl-off");
+        _hl.Enabled = _hlOn; _rd.Enabled = _hlOn;
+        foreach (var k in _list) if (k.Has) _hlField[k.Id] = ToHl(k);
+        HlForced();
+
+        _hl.Update(dt, _hlField);
+        bool shotLive = _hl.Current is { } cs && cs.Priority >= 70;
+        _rd.Update(dt, _simNow, _hlOn && !shotLive);
+        _hl.Hold = false;
+
+        // a new shot: the event bug, the lower third, the tower highlight
+        if (_hl.Current is { } cur && cur.No != _seenShot) { _seenShot = cur.No; _statShots++; HlAnnounce(cur.Cause, bug: true, lowerThird: true); }
+        if (_hl.Pip is { } pip && _pipShotNo != (int)(pip.Start * 100) + 1) { _pipShotNo = (int)(pip.Start * 100) + 1; _statPips++; _ov.ShowBug(HlLabel(pip.Cause.Kind), HlColor(pip.Cause.Kind), Find(pip.Subject)?.Seat ?? -1, 2.6); }
+
+        HlReel();
+        HlOverlay(dt);
+    }
+
+    private string HlLabel(HlKind k) => I18n.T("mgScenes.hl.kind." + k);
+
+    private static Color HlColor(HlKind k) => k switch
+    {
+        HlKind.Crash or HlKind.BigHit or HlKind.Fall or HlKind.ItemHit or HlKind.Elimination => Mg.Red,
+        HlKind.LeadChange or HlKind.LastLapLead or HlKind.Finish or HlKind.PhotoFinish => Mg.Gold,
+        HlKind.Jump or HlKind.Shortcut or HlKind.BoostChain => Mg.Tangerine,
+        HlKind.ItemPickup or HlKind.ItemUse or HlKind.Steal => Mg.Grape,
+        _ => Mg.Ice,
+    };
+
+    private void HlAnnounce(HlEvent ev, bool bug, bool lowerThird)
+    {
+        var a = Find(ev.Actor); var b = Find(ev.Other);
+        if (a is null || _ov is null) return;
+        var col = HlColor(ev.Kind);
+        if (bug) _ov.ShowBug(HlLabel(ev.Kind), col, a.Seat);
+        if (!lowerThird) return;
+        string? title = null, sub = null;
+        switch (ev.Kind)
+        {
+            case HlKind.LeadChange: title = I18n.T("mgScenes.hl.leadChange", ("a", a.Name)); sub = b is null ? null : I18n.T("mgScenes.rally.passes", ("a", a.Name), ("b", b.Name)); break;
+            case HlKind.LastLapLead: title = I18n.T("mgScenes.hl.lastLapLead", ("a", a.Name)); sub = b is null ? null : I18n.T("mgScenes.rally.passes", ("a", a.Name), ("b", b.Name)); break;
+            case HlKind.Finish: title = I18n.T("mgScenes.hl.wins", ("a", a.Name)); sub = I18n.T("mgScenes.hl.firstHome"); break;
+            case HlKind.PhotoFinish: title = I18n.T("mgScenes.hl.photo"); sub = b is null ? null : I18n.T("mgScenes.hl.photoSub", ("a", a.Name), ("b", b.Name), ("t", ev.Value.ToString("0.00"))); break;
+            case HlKind.Elimination: title = I18n.T("mgScenes.hl.out", ("a", a.Name)); break;
+            case HlKind.Steal: title = I18n.T("mgScenes.hl.steal", ("a", a.Name)); sub = b is null ? null : b.Name; break;
+        }
+        if (title is not null) _ov.ShowLowerThird(title, sub ?? "", col, a.Seat);
+    }
+
+    // ------------------------------------------------------------------ the replay on screen
+
+    private string ReviewOf(HlKind k) => HlTable.Of(k).Review;
+
+    private void OnReplayStarted(ReplayInfo info)
+    {
+        _statReplays++;
+        foreach (var (at, name) in _relShots) { _shotsAt.Add((Age + at, name)); }
+        _relShots.Clear();
+        _shotsAt.Sort((a, b) => a.At.CompareTo(b.At));
+        _seenSeg = -1;
+        HlBuildReplayKarts();
+        string? review = info.Reel ? null : ReviewOf(info.Event.Kind);
+        BroadcastController.Instance?.ReplayStarted(review, info.Event.Actor);
+        Log.Info("rally", $"replay {(info.Reel ? "reel" : "start")}: {info.Event.Kind} actor={info.Event.Actor} prio={info.Priority} two angles={info.TwoAngles}");
+    }
+
+    private void OnReplayPeak(ReplayInfo info)
+    {
+        float sig = Math.Clamp(HlTable.Priority(info.Event) / 100f, 0.3f, 1f);
+        BroadcastController.Instance?.ReplayPeak(sig);
+        if (_fxR is not null && info.Event.Kind is HlKind.Crash or HlKind.BigHit or HlKind.ItemHit or HlKind.Fall)
+        {
+            var p = info.Event.Pos;
+            _fxR.Hit(new Vector3(p.X, p.Y + 0.8f, p.Z), 1.1f, 5);
+        }
+    }
+
+    private void OnReplayEnded(ReplayInfo info)
+    {
+        BroadcastController.Instance?.ReplayEnded();
+        HideReplayKarts();
+    }
+
+    private void HideReplayKarts()
+    {
+        foreach (var rk in _rk.Values) rk.Root.Visible = false;
+        if (_rShadows is not null) _rShadows.Visible = false;
+        if (_repTags is not null) foreach (var t in _repTags.Tags.Values) t.Visible = false;
+    }
+
+    private bool ReplayShown => _ov is not null && _rd.ShowingReplay && _rd.Segment is not null;
+
+    /// <summary>Poses the replay karts at the clip time of the segment on screen and the main camera behind them.</summary>
+    private void HlReplayCamera(double dt)
+    {
+        var seg = _rd.Segment;
+        if (_ov is null || seg is null || !ReplayShown || _scene is null)
+        {
+            if (_ov is not null) _cam.CullMask = WorldLayer | LiveLayer;
+            return;
+        }
+        _cam.CullMask = WorldLayer | ReplayLayer;
+        var clip = seg.Clip;
+        if (_repState.Length != clip.Frames[0].K.Length) _repState = new HlKartState[clip.Frames[0].K.Length];
+        double ct = _rd.ClipTime;
+        clip.Sample(ct, _repState);
+        var up = Vector3.Up;
+        var mm = _rShadows?.Multimesh;
+        int si = 0;
+        foreach (var s in _repState)
+        {
+            if (!_rk.TryGetValue(s.Id, out var rk)) continue;
+            var pos = new Vector3(s.X, s.Y, s.Z);
+            var basis = new Basis(up, -s.H) * new Basis(Vector3.Right, s.Pt);
+            rk.Root.Transform = new Transform3D(basis, pos);
+            rk.Root.Visible = s.S != 6;
+            rk.Balloon.Visible = s.S == 4;
+            rk.Body.Rotation = new Vector3(0, 0, s.S == 3 ? Mathf.Sin((float)(ct * 5)) * 0.6f : 0);
+            if (mm is not null && si < mm.InstanceCount)
+            {
+                float air = Mathf.Clamp(s.Y - (_scene.GroundY + 0.2f), 0, 6);
+                float size = 3.2f * (1 - Math.Min(air, 4f) * 0.05f);
+                mm.SetInstanceTransform(si++, s.S == 6 ? Mg.Hidden : new Transform3D(new Basis(Vector3.Up, -s.H).Scaled(new Vector3(size * 0.62f, 1, size)), new Vector3(s.X, Math.Max(GroundBelow(s), _scene.GroundY) + 0.07f, s.Z)));
+            }
+        }
+        if (_rShadows is not null) _rShadows.Visible = true;
+
+        // the camera of this angle
+        var ev = clip.Event;
+        int actor = ev.Actor;
+        HlKartState? sa = null, so = null;
+        foreach (var s in _repState) { if (s.Id == actor) sa = s; if (s.Id == ev.Other) so = s; }
+        if (sa is null) return;
+        if (_rd.SegmentIndex != _seenSeg || _repFwd0 == Vector3.Zero)
+        {
+            _seenSeg = _rd.SegmentIndex;
+            _repPeakFx = false;
+            _repRigs.Reset();
+            _rcPlaced = false;
+            var tmp = new HlKartState[_repState.Length];
+            clip.Sample(ev.Time, tmp);
+            foreach (var s in tmp) if (s.Id == actor) _repFwd0 = new Vector3(Mathf.Sin(s.H), 0, -Mathf.Cos(s.H));
+            if (_ov is not null && _rd.Info is { Reel: true } ri) HlReelCard(ri, _rd.SegmentIndex);
+            if (_seenSeg > 0) _cutFlash = 1;
+        }
+        var sub = ToHlKart(sa.Value);
+        HlKart? other = so is { } os ? ToHlKart(os) : null;
+        var sf = _scene.StartDir.Normalized();
+        var rin = new RigIn(seg.Rig, _rd.SegmentReal, sub, other, ev.Pos, new SNum.Vector3(_repFwd0.X, _repFwd0.Y, _repFwd0.Z), seg.Side, null,
+            new SNum.Vector3(_scene.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z), new SNum.Vector3(sf.X, sf.Y, sf.Z), _scene.StartHalf, _scene.GroundY);
+        var pose = _repRigs.Compute(rin, dt);
+        var pos2 = new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, _scene.GroundY + 1.2f), pose.Pos.Z);
+        var look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
+        if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = pose.Fov; _rcPlaced = true; }
+        else
+        {
+            _rcPos = pose.PosRate <= 0 || pose.PosRate >= 40 ? pos2 : _rcPos.Lerp(pos2, Mg.Damp(pose.PosRate, dt));
+            _rcLook = _rcLook.Lerp(look, Mg.Damp(Math.Max(pose.LookRate, 3), dt));
+            _rcFov = Mathf.Lerp(_rcFov, pose.Fov, Mg.Damp(4, dt));
+        }
+        _cam.Fov = _rcFov;
+        _cam.LookAtFromPosition(_rcPos, _rcLook, up);
+        _hud.CamLabel = I18n.T("mgScenes.hl.cam." + seg.Rig);
+        _sky.GlobalPosition = _cam.GlobalPosition;
+        HlReplayTags(dt, ev);
+    }
+
+    private static HlKart ToHlKart(HlKartState s) => new(s.Id, new SNum.Vector3(s.X, s.Y, s.Z), s.H, s.Sp, s.S, s.Pl);
+
+    private float GroundBelow(HlKartState s)
+    {
+        if (_model is null || s.S != 2) return s.Y;
+        var tp = _model.Project(s.X, s.Z);
+        return _model.HasGround(tp) ? _model.GroundHeight(tp) : s.Y;
+    }
+
+    private void HlReplayTags(double dt, HlEvent ev)
+    {
+        if (_repTags is null) return;
+        foreach (int id in new[] { ev.Actor, ev.Other })
+        {
+            if (id < 0 || !_byId.TryGetValue(id, out var k)) continue;
+            HlKartState? st = null;
+            foreach (var s in _repState) if (s.Id == id) st = s;
+            if (st is null) continue;
+            if (!_repTags.Tags.TryGetValue(id, out var tag))
+            {
+                tag = MgNameTag.Create(k.Seat, k.Name, N <= 12 ? 30 : 26, N > 12);
+                _repTags.Parent.AddChild(tag);
+                _repTags.Tags[id] = tag;
+            }
+            tag.Visible = true;
+            tag.Follow(_cam, new Vector3(st.Value.X, st.Value.Y + 2.3f, st.Value.Z), 0, dt, 0);
+        }
+    }
+
+    // ------------------------------------------------------------------ the reel before the results
+
+    private void HlStartReel(bool force = false)
+    {
+        if (_ov is null || (!force && (_reelStarted || _reelNoClips))) return;
+        if (_rd.Busy) _rd.Skip();
+        var reel = _rd.PickReel(3);
+        if (reel.Count == 0) { _reelNoClips = true; Log.Info("rally", "reel: no moments to show"); return; }
+        HlBuildReplayKarts();
+        _rd.Enabled = true;
+        _hl.Enabled = false; _hl.Clear();
+        _reelStarted = _rd.PlayReel(reel, 3.2);
+        Log.Info("rally", $"reel: {string.Join(", ", reel.Select(c => c.Event.Kind + "@" + c.Event.Time.ToString("0.0")))}");
+    }
+
+    private void HlReel()
+    {
+        if (_ov is null || !Ended || _split) return;
+        if (!_reelStarted && !_reelNoClips && EndAge > 1.4 && !_rd.Busy) HlStartReel();
+    }
+
+    private void HlReelCard(ReplayInfo info, int segIndex)
+    {
+        if (_ov is null || _rd.Segment is not { } seg) return;
+        var ev = seg.Clip.Event;
+        var a = Find(ev.Actor);
+        int rank = info.ReelCount - segIndex;
+        string kindLabel = HlLabel(ev.Kind);
+        _ov.ShowCard(I18n.T("mgScenes.hl.reelTop", ("n", rank)), a?.Name ?? "", kindLabel, HlColor(ev.Kind), a?.Seat ?? -1, 3.0);
+    }
+
+    // ------------------------------------------------------------------ overlay, inset, tower
+
+    private void HlOverlay(double dt)
+    {
+        if (_ov is null) return;
+        var seg = _rd.Segment;
+        bool shown = ReplayShown;
+        _ov.Coverage = _rd.Coverage;
+        _ov.ReplayOn = shown;
+        _ov.ReelMode = _rd.Info is { Reel: true };
+        if (shown && seg is not null)
+        {
+            var ev = seg.Clip.Event;
+            _ov.ReplayLabel = _ov.ReelMode ? I18n.T("mgScenes.hl.reel") : I18n.T("mgScenes.hl.replay");
+            var a = Find(ev.Actor);
+            _ov.ReplayDetail = HlLabel(ev.Kind) + (a is null ? "" : " - " + a.Name);
+            _ov.ReplaySpeed = (float)seg.Speed.At(_rd.ClipTime, ev.Time);
+            _ov.ReplayProgress = _rd.Progress;
+            _ov.SpeedLines = 0;
+            if (_rd.Info is { Reel: false }) { _hot[ev.Actor] = Age + 0.5; if (ev.Other >= 0) _hot[ev.Other] = Age + 0.5; }
+        }
+
+        // inset: the live race while a replay plays, or a second action while the leader's shot is on
+        bool replayPip = _rd.Busy && _rd.Info is { Reel: false };
+        _ov.PipOn = replayPip || (_hl.Pip is not null && !_rd.Busy);
+        if (replayPip) { _ov.PipLabel = I18n.T("mgScenes.hl.live"); _ov.PipColor = Mg.Red; }
+        else if (_hl.Pip is { } pp) { _ov.PipLabel = HlLabel(pp.Cause.Kind); _ov.PipColor = HlColor(pp.Cause.Kind); }
+        if (_pipVp is not null) _pipVp.RenderTargetUpdateMode = _ov.PipOn || _ov.PipVisible ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
+        _ov.PipPos = new Vector2(1920 - 24 - _ov.PipSize.X, _hud.ShowMap ? 466 : 140);
+
+        // speed lines and the lens flare on the subject of the shot
+        if (!shown && !_split)
+        {
+            var t = Find(_dirTargetForFx());
+            float sl = t is null ? 0 : Mathf.Clamp((t.Speed - 25f) / 9f, 0, 1) * (t.Boost ? 1f : 0.55f);
+            if (_hl.Current is { Rig: CamRig.Rail or CamRig.LongLens or CamRig.LowTight or CamRig.Finish }) sl = 0;
+            _ov.SpeedLines = Mathf.Lerp(_ov.SpeedLines, sl, Mg.Damp(4, dt));
+        }
+
+        // standings tower
+        _hud.Hot.Clear();
+        foreach (var (id, until) in _hot) if (until > Age) _hud.Hot.Add(id);
+        foreach (int id in _hl.Involved()) _hud.Hot.Add(id);
+    }
+
+    private int _dirTargetForFx() => _hl.Current?.Subject ?? _dir.Target;
+
+    // ------------------------------------------------------------------ live camera of the highlight shot
+
+    /// <summary>The main picture's camera for the highlight shot on air; false = nothing to film, the normal director decides.</summary>
+    private bool HlLivePose(double dt, ref Vector3 pos, ref Vector3 look, ref float fov, ref float posRate, ref float lookRate, ref string label, ref bool cut)
+    {
+        if (_ov is null || _hl.Current is not { } s || !_hlField.TryGetValue(s.Subject, out var sub)) { _hlRigs.Reset(); return false; }
+        HlKart? other = s.Other >= 0 && _hlField.TryGetValue(s.Other, out var o) ? o : null;
+        var rin = HlRigIn(s, sub, other, _hl.Now - s.Start);
+        var pose = _hlRigs.Compute(rin, dt);
+        pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z);
+        look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
+        fov = pose.Fov;
+        posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;
+        lookRate = pose.LookRate;
+        label = I18n.T("mgScenes.hl.cam." + s.Rig);
+        if (_hl.Cut && s.No == _hl.ShotNo) { cut = true; _hlRigs.Reset(); }
+        return true;
+    }
+
+    private RigIn HlRigIn(HlShot s, HlKart sub, HlKart? other, double age) =>
+        new(s.Rig, age, sub, other, s.Anchor, s.Fwd0, s.Side, s.Rail?.Pos,
+            new SNum.Vector3(_scene!.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z), new SNum.Vector3(_scene.StartDir.Normalized().X, 0, _scene.StartDir.Normalized().Z), _scene.StartHalf, _scene.GroundY);
+
+    /// <summary>The inset camera: the live broadcast camera while a replay fills the screen, or the second action's own rig.</summary>
+    private void HlPipCamera(double dt)
+    {
+        if (_ov is null || _pipCam is null || !_ov.PipOn) return;
+        var up = Vector3.Up;
+        if (_rd.Busy && _rd.Info is { Reel: false })
+        {
+            // the live picture as the broadcast would show it (kept up to date in _cPos/_cLook/_cFov by BroadcastCamera)
+            _pipCam.Fov = _cFov;
+            _pipCam.LookAtFromPosition(_cPos, _cLook, up);
+        }
+        else if (_hl.Pip is { } p && _hlField.TryGetValue(p.Subject, out var sub))
+        {
+            HlKart? other = p.Other >= 0 && _hlField.TryGetValue(p.Other, out var o) ? o : null;
+            var rin = new RigIn(p.Rig, _hl.Now - p.Start, sub, other, p.Anchor, p.Fwd0, p.Side, p.Rail?.Pos, SNum.Vector3.Zero, SNum.Vector3.UnitZ, 8, _scene?.GroundY ?? 0);
+            var pose = _pipRigs.Compute(rin, dt);
+            _pipCam.Fov = pose.Fov;
+            _pipCam.LookAtFromPosition(new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, (_scene?.GroundY ?? 0) + 1.2f), pose.Pos.Z), new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), up);
+        }
+    }
+
+    /// <summary>Which side of the action the live camera is on (+1 right of the travel direction), so the next shot keeps it (no jump across the action).</summary>
+    private void HlSide()
+    {
+        var t = Find(_hl.Current?.Subject ?? _dir.Target);
+        if (t is null || !_camPlaced) return;
+        float side = (_cPos - t.Pos).Dot(Right(t.Fwd));
+        if (Mathf.Abs(side) > 1.5f) _hl.LastCamSide = side >= 0 ? 1 : -1;
+    }
+
+    /// <summary>A short flare at the event point: only when the camera is looking at it.</summary>
+    private void HlFlare(Vector3 world, float strength)
+    {
+        if (_ov is null || _split || ReplayShown) return;
+        if (_cam.IsPositionBehind(world)) return;
+        var sp = _cam.UnprojectPosition(world);
+        var size = Hud2D.Size;
+        if (sp.X < 0 || sp.Y < 0 || sp.X > size.X || sp.Y > size.Y) return;
+        _ov.Flare(sp, strength);
+    }
+
+    private void HlLogStats()
+    {
+        if (!_hlStats) return;
+        Log.Info("rally", $"hl stats: shots={_statShots} pips={_statPips} replays={_statReplays} skipped={_rd.Skipped} dropped={_rd.Dropped}+{_hl.Dropped} clips={_rd.Clips.Count} buffer={_rd.Buffer.Count} frames ({_rd.Buffer.Newest - _rd.Buffer.Oldest:0.0}s)");
+    }
+}

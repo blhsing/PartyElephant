@@ -173,7 +173,7 @@ public sealed record ReplayInfo(HlEvent Event, int Priority, bool TwoAngles, boo
 /// </summary>
 public sealed class ReplayDirector
 {
-    public const double MinGap = 3.5, MinGapUrgent = 1.0, MaxWait = 12, DuplicateWindow = 4.0, CoverSeconds = 0.42, SlowFactor = 0.35;
+    public const double MinGap = 8.0, MinGapUrgent = 1.0, MaxWait = 12, DuplicateWindow = 4.0, CoverSeconds = 0.42, SlowFactor = 0.35;
     public const int MaxQueued = 3, SkipMargin = 20, TwoAngleMin = 80, ReelMin = 55, MaxClips = 8;
     public const double SlowHalf = 0.55, SlowRamp = 0.35;
 
@@ -300,9 +300,9 @@ public sealed class ReplayDirector
     {
         var rigs = HlTable.Of(c.Event.Kind).Rigs;
         CamRig first = CamRig.Chase;
-        foreach (var g in rigs) if (g is not (CamRig.Rail or CamRig.Finish)) { first = g; break; }
+        foreach (var g in rigs) if (g != CamRig.Rail) { first = g; break; }
         if (angle == 0) return first;
-        foreach (var g in rigs) if (g is not (CamRig.Rail or CamRig.Finish) && g != first) return g;
+        foreach (var g in rigs) if (g != CamRig.Rail && g != first) return g;
         return first == CamRig.Orbit ? CamRig.Chase : CamRig.Orbit;
     }
 

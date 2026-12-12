@@ -43,6 +43,8 @@ public partial class RallyHud : Control
     public bool Ended, Started;
     public double RaceTime;
     public bool ShowMap = true;
+    /// <summary>Karts the picture is about (highlight layer): their standings rows pulse.</summary>
+    public readonly HashSet<int> Hot = new();
     /// <summary>Split screen: the cells carry place and lap, so the pill and the standings tower are left out (the finish countdown stays).</summary>
     public bool Compact;
 
@@ -112,11 +114,11 @@ public partial class RallyHud : Control
             string lap = I18n.T("mgScenes.rally.lap", ("n", Math.Min(Lap, Laps)), ("total", Laps));
             var font = Mg.Font;
             float tw = font.GetStringSize(lap, HorizontalAlignment.Left, -1, 46).X;
-            var pill = new Rect2(w / 2 - (tw + 60) / 2, 18, tw + 60, 70);
+            var pill = new Rect2(w / 2 - (tw + 80) / 2, 18, tw + 80, 70);
             if (!Compact)
             {
                 Box(pill, Panel, 35, 4, Rim.Darkened(0.0f));
-                Text(lap, new Vector2(pill.Position.X + 30, pill.Position.Y + 52), 46, Mg.Cream, outline: 6);
+                Text(lap, new Vector2(pill.Position.X + 40, pill.Position.Y + 52), 46, Mg.Cream, outline: 6);
             }
             if (FinishCountdown >= 0 && !Ended)
             {
@@ -145,6 +147,7 @@ public partial class RallyHud : Control
                 float y = py + 10 + i * rh;
                 var row = new Rect2(px + 8, y, pw - 16, rh - 4);
                 if (r.Place == 1) Box(row, new Color(Mg.Gold, 0.28f), 12, 0, Colors.Transparent);
+                if (Hot.Contains(r.Id)) Box(row, new Color(Mg.Ice, 0.26f + 0.12f * Mathf.Sin((float)Time.GetTicksMsec() / 160f)), 12, 3, Mg.Ice);
                 Text(r.Place.ToString(), new Vector2(px + 14, y + rh * 0.72f), fs, r.Place <= 3 ? Mg.Gold : Mg.Cream, HorizontalAlignment.Left, 34, 4);
                 var slot = Mg.SlotColor(r.Seat);
                 MgNameTag.DrawMarker(this, Mg.SlotMarker(r.Seat), new Vector2(px + 68, y + (rh - 4) / 2f), (rh - 12) * 0.5f, slot, Mg.Ink, Mg.SlotTone(r.Seat));
