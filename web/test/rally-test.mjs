@@ -1,0 +1,149 @@
+// Unit tests for the Jingle Rally phone logic (no browser needed):
+//   node web/test/rally-test.mjs          (portable node: .local/tools/node-v26.15.0-win-x64/node.exe)
+// Covers steering from the gravity vector, button packing, view parsing, the interpolated stream, the C# parity of the
+// kart port, and the predictor's correction error under simulated latency, jitter and loss.
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import { TrackModel, mirrorTrack, wrapAngle } from '../play/js/rallytrack.js';
+import { KartSim } from '../play/js/rallykart.js';
+import { Steering, TouchSteer, steerFromDegrees, planeFromOrientation, packButtons, BTN, parseView, OthersStream, Predictor } from '../play/js/rallydrive.js';
+import { modelProbeError, runScenarios } from './parity.mjs';
+
+let passed = 0, failed = 0;
+const test = (name, fn) => { try { fn(); passed++; console.log('  ok  ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + e.message); } };
+const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg || ''} ${a} vs ${b} (eps ${eps})`);
+const DEG = Math.PI / 180;
+
+console.log('steering');
+test('dead zone, linear, full lock', () => {
+  assert.equal(steerFromDegrees(1.9), 0);
+  assert.equal(steerFromDegrees(-2), 0);
+  near(steerFromDegrees(18.5, 1), 0.5, 1e-9);
+  assert.equal(steerFromDegrees(35, 1), 1);
+  assert.equal(steerFromDegrees(-80, 1), -1);
+  assert.ok(steerFromDegrees(20, 2) > steerFromDegrees(20, 1) && steerFromDegrees(20, 1) > steerFromDegrees(20, 0));
+});
+test('clockwise phone turn steers right, any starting pose', () => {
+  for (const start of [0, 25, 90, 170]) for (const sign of [1, -1]) {   // sign: Android (+) or iOS (-) gravity convention
+    const s = new Steering();
+    const pose = (deg) => { const a = (start + deg) * DEG; return [sign * Math.cos(a), sign * Math.sin(a)]; };
+    s.feed(...pose(0)); s.calibrate();
+    s.feed(...pose(20)); near(s.degrees(), 20, 1e-6, 'start ' + start);
+    s.feed(...pose(-15)); near(s.degrees(), -15, 1e-6);
+  }
+});
+test('deviceorientation: turning the phone like a wheel gives the same sign as the gravity vector', () => {
+  // phone upright (beta 90): gamma stays ~0 and the vector is (0, 1). Roll it clockwise by 20 deg about the screen normal:
+  // up vector in device coords becomes (-sin 20, cos 20).
+  const [x, y] = planeFromOrientation(90, 0); near(x, 0, 1e-9); near(y, 1, 1e-9);
+  const s = new Steering(); s.feed(0, 1); s.calibrate(); s.feed(-Math.sin(20 * DEG), Math.cos(20 * DEG));
+  near(s.degrees(), 20, 1e-6);
+});
+test('flat phone keeps the last angle (no jitter near flat)', () => {
+  const s = new Steering(); s.feed(0, 1); s.calibrate(); s.feed(-0.3, 0.9); const d = s.degrees(); s.feed(0.01, 0.02);
+  near(s.degrees(), d, 1e-9);
+});
+test('smoothing reaches the target within about 100 ms', () => {
+  const s = new Steering(); s.feed(0, 1); s.calibrate(); s.feed(-Math.sin(35 * DEG), Math.cos(35 * DEG));
+  let t = 0, v = 0; for (let i = 0; i < 6; i++) { t += 16.7; v = s.read(t); }
+  assert.ok(v > 0.9, 'v=' + v);
+});
+test('touch steering: slide right of the touch-down point', () => {
+  const t = new TouchSteer(72); t.down(100); t.move(102); assert.equal(t.out, 0); t.move(172); assert.equal(t.out, 1); t.move(0); assert.equal(t.out, -1); t.up(); assert.equal(t.out, 0);
+});
+test('buttons: auto-accelerate drops A while braking', () => {
+  assert.equal(packButtons({ accel: true }), BTN.A);
+  assert.equal(packButtons({ accel: true, brake: true }), BTN.A | BTN.B);
+  assert.equal(packButtons({ auto: true }), BTN.A);
+  assert.equal(packButtons({ auto: true, brake: true }), BTN.B);
+  assert.equal(packButtons({ item: true, talent: true }), BTN.C | BTN.D);
+});
+
+console.log('view stream');
+const mkView = (k, near = [], extra = {}) => ({ t: 'view', k, me: { x: 1, y: 0, z: 2, h: 0.5, vx: 0, vy: 0, vz: -5, om: 0, gr: 1, dr: 0, bo: 0, sf: 0, s: 0, lp: 1, pl: 3, s_: 12, d: 0.5, hf: 6, car: 0, wr: 0 }, near, ...extra });
+test('parseView', () => {
+  assert.equal(parseView({ t: 'view' }), null);
+  const v = parseView(mkView(5, [{ id: 7, x: 1, y: 0, z: 1, h: 0, sp: 3, s: 0 }], { trk: 'toyland', laps: 3, night: true, mir: false }));
+  assert.equal(v.near[0].id, 7); assert.equal(v.full.laps, 3); assert.equal(v.full.night, true); assert.equal(v.far, null);
+  assert.equal(parseView(mkView(6)).full, null);
+});
+test('others are interpolated and a late packet is ignored', () => {
+  const o = new OthersStream();
+  const at = (k) => (k * 1000) / 60;
+  assert.ok(o.feed(parseView(mkView(60, [{ id: 7, x: 0, y: 0, z: 0, h: 0, sp: 10, s: 0 }])), at(60)));
+  assert.ok(o.feed(parseView(mkView(66, [{ id: 7, x: 6, y: 0, z: 0, h: 0, sp: 10, s: 0 }])), at(66)));
+  assert.ok(!o.feed(parseView(mkView(63, [{ id: 7, x: 3, y: 0, z: 0, h: 0, sp: 10, s: 0 }])), at(66)));
+  const m = o.sample(at(66) + 100 - (3 * 1000) / 60, 100);       // render tick 63
+  near(m.get(7).x, 3, 0.01);
+});
+
+console.log('track model and kart port against the C# sim');
+test('model probes match (project, surface, ground)', () => {
+  const r = modelProbeError();
+  assert.equal(r.bad, 0); assert.ok(r.dd < 0.01 && r.dg < 0.05 && r.lengthErr < 0.01, JSON.stringify(r));
+});
+const par = runScenarios();
+for (const r of par) test('parity ' + r.name + ' (max ' + r.maxErr.toFixed(3) + ' m)', () => {
+  const lim = { ice_comet: 2.0, open_edge: 1.5 }[r.name] ?? 0.3;     // chaotic ice / the edge fall: float32 vs float64
+  assert.ok(r.maxErr < lim, `max error ${r.maxErr}`);
+});
+test('mirrored track bakes with the same length', () => {
+  const t = JSON.parse(fs.readFileSync(new URL('../play/data/rally/toyland.json', import.meta.url), 'utf8'));
+  near(new TrackModel(mirrorTrack(t)).length, new TrackModel(t).length, 0.05);
+});
+
+console.log('prediction under latency');
+const V = JSON.parse(fs.readFileSync(new URL('rally-vectors.json', import.meta.url), 'utf8'));
+const track = JSON.parse(fs.readFileSync(new URL('../play/data/rally/toyland.json', import.meta.url), 'utf8'));
+const model = new TrackModel(track);
+const CAR = ['dasher', 'gingersnap', 'snowplow', 'cometsled', 'windup', 'bigstocking'];
+const F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'om', 'gr', 'dr', 'bo', 'sf', 's', 'd'];
+const r2 = (v) => Math.round(v * 100) / 100;
+
+/** Phone predictor vs an ideal zero-latency kart, with a simulated server: inputs arrive `up` ticks late, the view goes out
+ *  every `every` ticks and arrives `down` ticks (+ jitter) later, a share is lost. Returns miss statistics in metres. */
+export function simulate(scName, { up, down, every = 2, jitter = 0, loss = 0, seed = 1 }) {
+  const sc = V.scenarios.find((s) => s.name === scName);
+  const row0 = Object.fromEntries(F.map((k, i) => [k, sc.rows[0][i]]));
+  const ci = CAR.indexOf(sc.car);
+  const inputs = []; for (const [n, st, b] of sc.runs) for (let i = 0; i < n; i++) inputs.push([st, b & 1, b & 2]);
+  const mkKart = () => { const k = new KartSim(model, ci); k.load({ ...row0, car: ci, s: 0 }); return k; };
+  const ideal = mkKart(), server = mkKart();
+  const pred = new Predictor(model);
+  pred.rttMs = (up + down) * (1000 / 60);
+  pred.onServer({ ...row0, car: ci, s: 0 });
+  let rnd = seed; const rand = () => (rnd = (rnd * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const inflight = []; const errs = []; let lastK = -1;
+  for (let t = 0; t < inputs.length; t++) {
+    const now = (t + 1) * (1000 / 60);
+    const inp = inputs[t];
+    ideal.tick(...inp);
+    const sIn = inputs[Math.max(0, t - up)];
+    server.tick(...sIn);
+    if (t % every === 0 && rand() >= loss) {
+      const v = server.view();
+      inflight.push({ k: t + 1, at: t + down + Math.floor(rand() * (jitter + 1)), me: { x: r2(v.x), y: r2(v.y), z: r2(v.z), h: Math.round(v.h * 1000) / 1000, vx: r2(v.vx), vy: r2(v.vy), vz: r2(v.vz), om: r2(v.om), gr: v.gr, dr: v.dr, bo: r2(v.bo), sf: v.sf, s: v.s, car: ci } });
+    }
+    pred.advance(now, () => ({ steer: inp[0], accel: inp[1], brake: inp[2] }));
+    inflight.sort((a, b) => a.at - b.at || a.k - b.k);
+    while (inflight.length && inflight[0].at <= t) { const pk = inflight.shift(); if (pk.k <= lastK) continue; lastK = pk.k; pred.onServer(pk.me, pk.k, now); }
+    errs.push(Math.hypot(pred.kart.x - ideal.x, pred.kart.z - ideal.z));
+  }
+  errs.sort((a, b) => a - b);
+  return { mean: errs.reduce((a, b) => a + b, 0) / errs.length, p95: errs[Math.floor(errs.length * 0.95)], max: errs[errs.length - 1], miss: pred.errorStats(), n: errs.length };
+}
+const net = { 'direct hotspot (rtt 24 ms)': { up: 1, down: 1 }, 'relay (rtt 120 ms, jitter, 5% loss)': { up: 4, down: 3, jitter: 3, loss: 0.05 }, 'bad relay (rtt 250 ms, 10% loss)': { up: 8, down: 7, jitter: 4, loss: 0.1 } };
+const report = [];
+for (const [label, cfg] of Object.entries(net)) {
+  for (const sc of ['slalom', 'drift', 'jump']) {
+    const r = simulate(sc, { every: 2, ...cfg });
+    report.push([label, sc, r]);
+    test(`${label} ${sc}: shown vs ideal mean ${r.mean.toFixed(3)} p95 ${r.p95.toFixed(3)} max ${r.max.toFixed(3)} m, snaps ${r.miss.snaps}`, () => {
+      assert.ok(r.p95 < 1.0, 'p95 ' + r.p95); assert.ok(r.max < 2.0, 'max ' + r.max);
+    });
+  }
+}
+if (process.argv.includes('--report')) for (const [l, s, r] of report) console.log(JSON.stringify({ net: l, scenario: s, shownVsIdeal: { mean: +r.mean.toFixed(3), p95: +r.p95.toFixed(3), max: +r.max.toFixed(3) }, replayMiss: r.miss }));
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

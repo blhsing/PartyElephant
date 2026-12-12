@@ -1,0 +1,269 @@
+// Party Elephant phone page: Jingle Rally drive input logic and view stream handling (no DOM: runs under node).
+//   - Steering from the gravity vector in the screen plane (KART_BROADCAST_PLAN 1.1): works at any pitch, one
+//     calibration tap, dead zone 2 deg, full lock 35 deg (3 sensitivity steps).
+//   - Touch steering fallback, auto-accelerate, the packed button bits of PROTOCOL `in`.
+//   - Parsing of the server's `view` message and the interpolated stream of the other karts.
+//   - The own-kart predictor: runs the JS kart port (rallykart.js) on the player's own inputs and reconciles with the
+//     server's own-kart view by replaying the inputs sent since (KART_BROADCAST_PLAN 1.6).
+import { KartSim, HZ } from './rallykart.js';
+import { wrapAngle } from './rallytrack.js';
+
+const DEG = Math.PI / 180;
+
+// ---------------------------------------------------------------- steering from gravity
+export const STEER_DEAD_DEG = 2;
+/** Full lock angle (degrees) for the three sensitivity steps 0 (relaxed) .. 2 (twitchy). */
+export const STEER_FULL_DEG = [45, 35, 28];
+/** Below this much gravity in the screen plane (units of g) the phone lies flat: the angle means nothing, keep the last. */
+export const FLAT_G = 0.2;
+export const G = 9.80665;
+
+/**
+ * Up vector in the device's x/y (screen plane) from deviceorientation beta/gamma degrees: (-cos b sin g, sin b).
+ * Android sign convention (the reaction to gravity points up); differences of angles do not care about the sign.
+ */
+export function planeFromOrientation(beta, gamma) {
+  const b = beta * DEG, g = gamma * DEG;
+  return [-Math.cos(b) * Math.sin(g), Math.sin(b)];
+}
+
+/** Maps an angle difference in degrees to -1..1: dead zone, then linear up to full lock. */
+export function steerFromDegrees(deg, sens = 1) {
+  const full = STEER_FULL_DEG[Math.min(2, Math.max(0, sens | 0))];
+  const a = Math.abs(deg);
+  if (a <= STEER_DEAD_DEG) return 0;
+  return Math.sign(deg) * Math.min(1, (a - STEER_DEAD_DEG) / (full - STEER_DEAD_DEG));
+}
+
+export class Steering {
+  constructor() { this.ref = null; this.angle = null; this.mag = 0; this.sens = 1; this.out = 0; this.deg = 0; this.have = false; this.smoothMs = 28; this._last = 0; }
+  /** A gravity sample in the screen plane (units of g, any sign convention, consistent). */
+  feed(gx, gy) {
+    const mag = Math.hypot(gx, gy);
+    this.mag = mag; this.have = true;
+    if (mag < FLAT_G) return;                       // flat: hold the last angle
+    this.angle = Math.atan2(gy, gx);
+    if (this.ref == null) this.ref = this.angle;    // never calibrated: the pose of the first sample
+  }
+  /** "Hold the phone level, tap": the current pose is straight ahead. */
+  calibrate() { if (this.angle != null) this.ref = this.angle; this.out = 0; this.deg = 0; }
+  get calibrated() { return this.ref != null; }
+  /** Degrees the phone is turned clockwise from the calibrated pose (-180..180); also drives the stable horizon. */
+  degrees() { return this.angle == null || this.ref == null ? 0 : wrapAngle(this.angle - this.ref) / DEG; }
+  /** Steer -1..1 (right positive), lightly smoothed; `nowMs` for the smoothing clock. */
+  read(nowMs) {
+    const dt = this._last ? Math.min(100, nowMs - this._last) : 16;
+    this._last = nowMs;
+    this.deg = this.degrees();
+    const target = steerFromDegrees(this.deg, this.sens);
+    const k = 1 - Math.exp(-dt / this.smoothMs);
+    this.out += (target - this.out) * k;
+    if (Math.abs(this.out) < 0.004) this.out = 0;
+    return this.out;
+  }
+}
+
+/** Touch steering fallback: slide the thumb left/right of where it went down. */
+export class TouchSteer {
+  constructor(range = 72) { this.range = range; this.x0 = null; this.out = 0; }
+  down(x) { this.x0 = x; this.out = 0; }
+  move(x) { if (this.x0 == null) return; const d = x - this.x0; this.out = Math.abs(d) < 5 ? 0 : Math.max(-1, Math.min(1, (d - Math.sign(d) * 5) / (this.range - 5))); }
+  up() { this.x0 = null; this.out = 0; }
+}
+
+export const BTN = { A: 1, B: 2, C: 4, D: 8 };
+/** Buttons bits of PROTOCOL `in`: A accelerate (also automatic), B brake, C item, D talent. */
+export function packButtons({ accel, brake, item, talent, auto }) {
+  // auto-accelerate (small children): the brake simply brakes, so A is dropped while it is held (no drift in this mode)
+  const a = auto ? !brake : accel;
+  return (a ? BTN.A : 0) | (brake ? BTN.B : 0) | (item ? BTN.C : 0) | (talent ? BTN.D : 0);
+}
+
+// ---------------------------------------------------------------- the view message
+/** Normalises a `view` message; returns null for anything that is not one. */
+export function parseView(m) {
+  if (!m || typeof m.k !== 'number' || !m.me || typeof m.me.x !== 'number') return null;
+  const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  const me = m.me;
+  return {
+    k: m.k,
+    me: { x: n(me.x), y: n(me.y), z: n(me.z), h: n(me.h), vx: n(me.vx), vy: n(me.vy), vz: n(me.vz), om: n(me.om), gr: n(me.gr), dr: n(me.dr), bo: n(me.bo), sf: n(me.sf),
+      s: n(me.s), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr) },
+    near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s) })),
+    far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z) })) : null,
+    full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir } : null,
+  };
+}
+
+/** The other karts, played back `delayMs` behind the newest data, interpolated (the stream clock as in sizzle3d.js). */
+export class OthersStream {
+  constructor() { this.reset(); }
+  reset() { this.buf = []; this.base = null; this.recent = []; this.lastK = -1; this.far = new Map(); this.farAt = 0; }
+  feed(v, nowMs) {
+    if (v.k < this.lastK - 30) this.reset();
+    if (v.k <= this.lastK) return false;
+    const at = nowMs - (v.k * 1000) / HZ;
+    this.recent.push(at); if (this.recent.length > 12) this.recent.shift();
+    if (this.base == null || at < this.base) this.base = at;
+    else if (at > this.base + 300) { this.base = at; this.recent = [at]; }
+    else if (this.recent.length >= 12) { const lo = Math.min(...this.recent); if (lo > this.base + 25) this.base = lo; }
+    const near = new Map(); for (const o of v.near) near.set(o.id, o);
+    this.buf.push({ k: v.k, near });
+    while (this.buf.length > 30) this.buf.shift();
+    this.lastK = v.k;
+    if (v.far) { for (const o of v.far) this.far.set(o.id, o); this.farAt = nowMs; }
+    return true;
+  }
+  /** Karts at playback time: Map id -> {x,y,z,h,sp,s}. */
+  sample(nowMs, delayMs = 100) {
+    const out = new Map();
+    if (!this.buf.length) return out;
+    const rk = ((nowMs - this.base - delayMs) * HZ) / 1000;
+    let i = 0;
+    while (i + 1 < this.buf.length && this.buf[i + 1].k <= rk) i++;
+    const a = this.buf[i], b = this.buf[Math.min(i + 1, this.buf.length - 1)];
+    let f = b.k > a.k ? Math.min(1, Math.max(0, (rk - a.k) / (b.k - a.k))) : 0;
+    if (rk > this.buf[this.buf.length - 1].k + 20) f = 1;
+    if (b.k - a.k > 30) f = rk >= b.k ? 1 : 0;
+    for (const [id, p] of b.near) {
+      const q = a.near.get(id);
+      if (!q || f >= 1) { out.set(id, p); continue; }
+      out.set(id, { x: q.x + (p.x - q.x) * f, y: q.y + (p.y - q.y) * f, z: q.z + (p.z - q.z) * f, h: q.h + wrapAngle(p.h - q.h) * f, sp: q.sp + (p.sp - q.sp) * f, s: f < 0.5 ? q.s : p.s });
+    }
+    return out;
+  }
+}
+
+// ---------------------------------------------------------------- prediction
+// The server's own-kart sample is old by the trip down and was made from inputs that were old by the trip up. So the
+// phone runs a second, "shadow" kart on the same inputs delayed by the up trip: what the server should report if
+// nothing but our own driving happened. The sample is compared with the shadow's state at its own time (now minus the
+// down trip); that difference is the real disagreement (a bump, a wall, a hit, a model slip) and only that is blended
+// into the shown kart, so steering changes are never pulled back by the server's lag.
+const INPUT_HISTORY = 90;
+const RING = 90;
+const snapOf = (k, tick) => ({ tick, x: k.x, y: k.y, z: k.z, psi: k.psi, vx: k.vx, vy: k.vy, vz: k.vz, om: k.om, gr: k.grounded ? 1 : 0, dr: k.drifting ? k.driftTier * k.driftDir : 0, df: k.drifting ? 1 : 0, bo: k.boostTicks > 0 ? 1 : 0 });
+export class Predictor {
+  /** @param model TrackModel */
+  constructor(model) {
+    this.m = model; this.kart = new KartSim(model); this.shadow = new KartSim(model); this.scratch = new KartSim(model);
+    this.have = false; this.acc = 0; this.lastNow = 0; this.hist = []; this.ring = []; this.ticks = 0;
+    this.rttMs = 40;                      // round trip phone -> laptop -> phone; set from the link
+    this.snapDist = 4;                    // a miss larger than this (m) snaps instead of blending
+    this.followUntil = 0; this.followMin = 0; this.snapTicks = [];  // pinned in a pile of karts: follow the server for a second instead of fighting it
+    this.serverOwned = false;             // the server decides this kart now (fell, elf carry, finished, gone)
+    this.stats = { n: 0, sum: 0, max: 0, snaps: 0, errs: [] };
+    this.events = [];
+  }
+  reset() { this.followUntil = 0; this.snapTicks = []; this.have = false; this.hist.length = 0; this.ring.length = 0; this.serverOwned = false; this.acc = 0; this.lastNow = 0; }
+  get oneWayTicks() { return Math.max(0, Math.round(this.rttMs * 0.5 / (1000 / HZ))); }
+
+  /** Runs the 60 Hz ticks that are due at `nowMs`; `pad()` returns {steer, accel, brake} for each tick. */
+  advance(nowMs, pad) {
+    if (!this.have) { this.lastNow = nowMs; return 0; }
+    let dt = nowMs - this.lastNow; this.lastNow = nowMs;
+    if (dt > 250) dt = 250; if (dt < 0) dt = 0;
+    this.acc += dt;
+    const step = 1000 / HZ;
+    let n = 0;
+    while (this.acc >= step - 1e-6 && n < 15) {
+      this.acc -= step; n++;
+      const p = pad();
+      this.hist.push([p.steer, p.accel ? 1 : 0, p.brake ? 1 : 0]);
+      if (this.hist.length > INPUT_HISTORY) this.hist.shift();
+      this.ticks++;
+      if (this.serverOwned || this.ticks < this.followUntil) continue;
+      this.kart.tick(p.steer, p.accel, p.brake);
+      if (this.kart.events.length) { this.events.push(...this.kart.events); this.kart.events.length = 0; }
+      const d = this.hist[Math.max(0, this.hist.length - 1 - this.oneWayTicks)];
+      this.shadow.tick(d[0], d[1], d[2]); this.shadow.events.length = 0;
+      this.ring.push(snapOf(this.shadow, this.ticks)); if (this.ring.length > RING) this.ring.shift();
+    }
+    return n;
+  }
+
+  /** Stream clock as in OthersStream: the least delayed recent arrival sets the base; the excess is this packet's jitter. */
+  _sync(k, nowMs) {
+    this.excessMs = 0;
+    if (k == null) return;
+    const at = nowMs - (k * 1000) / HZ;
+    const r = this._recent || (this._recent = []);
+    if (k < (this._lastK ?? -1) - 30) { r.length = 0; this._base = null; }
+    this._lastK = Math.max(this._lastK ?? -1, k);
+    r.push(at); if (r.length > 30) r.shift();
+    if (this._base == null || at < this._base) this._base = at;
+    else if (at > this._base + 400) { this._base = at; r.length = 0; r.push(at); }
+    else if (r.length >= 30) { const lo = Math.min(...r); if (lo > this._base + 25) this._base = lo; }
+    this.excessMs = Math.max(0, at - this._base);
+  }
+
+  _own(me) { const k = this.kart; k.load(me); this.serverOwned = true; this.have = true; this.hist.length = 0; this.ring.length = 0; }
+
+  /** The server's own-kart view `me` (tick `serverTick` of the server) arrived at `nowMs`. */
+  onServer(me, serverTick = null, nowMs = 0) {
+    this._sync(serverTick, nowMs);
+    const k = this.kart;
+    if (me.s >= 3) { this._own(me); return; }          // falling, carried, finished, gone: the server owns the kart
+    if (!this.have || this.serverOwned) {
+      k.load(me); this.shadow.load(me); this.have = true; this.serverOwned = false; this.hist.length = 0; this.ring.length = 0; this.acc = 0; return;
+    }
+    if (this.ticks < this.followUntil) { if (this.ticks >= this.followMin && Math.hypot(me.vx, me.vz) > 3) this.followUntil = 0; k.load(me); this.shadow.load(me); this.ring.length = 0; this.stats.follow = (this.stats.follow || 0) + 1; return; }
+    const down = this.oneWayTicks + Math.round(this.excessMs / (1000 / HZ));
+    const want = this.ticks - down;
+    // The trip times are only estimates and one tick is 0.4 m at 25 m/s: look a few ticks either side of the estimate for
+    // the shadow state that matches the sample best (position and velocity), and keep the median of those offsets.
+    const at = (tick) => { for (let i = this.ring.length - 1; i >= 0; i--) if (this.ring[i].tick <= tick) return this.ring[i]; return null; };
+    let best = null, bestE = Infinity, bestD = 0;
+    for (let d = -3; d <= 3; d++) {
+      const r = at(want + d); if (!r) continue;
+      const e = Math.hypot(me.x - r.x, me.z - r.z) + 0.3 * Math.hypot(me.vx - r.vx, me.vz - r.vz);
+      if (e < bestE - 1e-9 || (Math.abs(e - bestE) < 1e-9 && Math.abs(d) < Math.abs(bestD))) { bestE = e; best = r; bestD = d; }
+    }
+    const offs = this._offs || (this._offs = []);
+    if (best) { offs.push(bestD); if (offs.length > 15) offs.shift(); }
+    const med = offs.length ? offs.slice().sort((x, y) => x - y)[offs.length >> 1] : 0;
+    let s0 = at(want + med) || best;
+    if (!s0) { if (!this.ring.length) return; s0 = this.ring[0]; }
+    const dx = me.x - s0.x, dz = me.z - s0.z, dy = me.y - s0.y;
+    const err = Math.hypot(dx, dz) + Math.abs(dy) * 0.5;
+    const st = this.stats; st.n++; st.sum += err; if (err > st.max) st.max = err;
+    st.errs.push(err); if (st.errs.length > 600) st.errs.shift();
+    if (err > this.snapDist) {                          // lost it: take the server's kart and replay what was sent since
+      k.load(me);
+      for (let i = this.hist.length - down; i < this.hist.length; i++) if (i >= 0) { const h = this.hist[i]; k.tick(h[0], h[1], h[2]); }
+      k.events.length = 0; this.shadow.load(me); this.ring.length = 0; st.snaps++;
+      const sn = this.snapTicks; sn.push(this.ticks); while (sn.length && sn[0] < this.ticks - 90) sn.shift();
+      if (sn.length >= 3) { this.followMin = this.ticks + 30; this.followUntil = this.ticks + 60 * 20; sn.length = 0; }   // until the server's kart is moving freely again
+      return;
+    }
+    const a = offs.length < 8 ? 0 : 0.3;      // learn the time alignment first, correct after
+    const dpsi = wrapAngle(me.h - s0.psi), dvx = me.vx - s0.vx, dvz = me.vz - s0.vz, dvy = me.vy - s0.vy, dom = me.om - s0.om;
+    const apply = (t, f) => { t.x += dx * f; t.z += dz * f; t.psi += dpsi * f; t.vx += dvx * f; t.vz += dvz * f; t.om += dom * f; if (me.gr === 0 && !t.grounded) { t.y += dy * f; t.vy += dvy * f; } else if (t.grounded) t.y += dy * f * 0.5; };
+    apply(k, a); apply(this.shadow, a);
+    for (const r of this.ring) { r.x += dx * a; r.z += dz * a; r.psi += dpsi * a; r.vx += dvx * a; r.vz += dvz * a; }
+    // discrete state the server decides (drift, boost, air): follow it when it disagrees with the shadow twice in a row
+    // (one sample can differ by a tick of timing; a lasting difference is a bump, a wall or a landing the shadow missed)
+    const mis = this._mis || (this._mis = { dr: 0, bo: 0, gr: 0 });
+    const meDr = me.dr, meBo = me.bo > 0 ? 1 : 0, meGr = me.gr ? 1 : 0;
+    const srvDrift = meDr !== 0 || me.s === 1;
+    mis.dr = (s0.df === 1) !== srvDrift || (s0.df === 1 && meDr !== 0 && s0.dr !== 0 && Math.sign(s0.dr) !== Math.sign(meDr)) ? mis.dr + 1 : 0;
+    mis.bo = s0.bo !== meBo ? mis.bo + 1 : 0;
+    mis.gr = s0.gr !== meGr ? mis.gr + 1 : 0;
+    for (const t of [k, this.shadow]) {
+      if (mis.dr >= 2) {
+        if (srvDrift) { t.drifting = true; t.driftDir = meDr > 0 ? 1 : meDr < 0 ? -1 : (t.steer < 0 ? -1 : 1); t.driftTier = Math.abs(meDr); t.driftCharge = [0, 0.8, 1.6, 2.6][t.driftTier]; }
+        else { t.drifting = false; t.driftCharge = 0; t.driftTier = 0; }
+      } else if (meDr !== 0 && t.drifting && Math.abs(meDr) > t.driftTier) { t.driftTier = Math.abs(meDr); t.driftCharge = Math.max(t.driftCharge, [0, 0.8, 1.6, 2.6][t.driftTier]); }
+      if (mis.bo >= 2) { t.boostTicks = Math.max(0, Math.floor((me.bo - down / HZ) * HZ)); if (t.boostTicks > 0 && t.boostStr === 0) t.boostStr = 0.85; if (!t.boostTicks) t.boostStr = 0; }
+      if (mis.gr >= 2 && t.grounded !== !!meGr) { t.grounded = !!meGr; t.y = me.y; t.vy = me.vy; if (meGr) t.vyG = 0; t.airTicks = 0; }
+    }
+    if (mis.dr >= 2) mis.dr = 0; if (mis.bo >= 2) mis.bo = 0; if (mis.gr >= 2) mis.gr = 0;
+    k.surface = me.sf;
+  }
+
+  /** Mean / 95th percentile / max / snaps of the miss (m) between the shadow kart and the server's sample. */
+  errorStats() {
+    const e = this.stats.errs.slice().sort((a, b) => a - b);
+    return { n: this.stats.n, mean: this.stats.n ? this.stats.sum / this.stats.n : 0, p95: e.length ? e[Math.floor(e.length * 0.95)] : 0, max: this.stats.max, snaps: this.stats.snaps };
+  }
+}

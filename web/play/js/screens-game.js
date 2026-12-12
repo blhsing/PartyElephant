@@ -7,6 +7,7 @@ import { play, vibrate, applyVolumes, audioInfo, confetti, flash, loopSound, sto
 import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './sensors.js';
 import { createController, needsMotion } from './controllers.js';
 import { openBrowserSheet, portalCard } from './screens-join.js';
+import { makeDrive } from './rallyscreen.js';
 
 export const mgName = (mg) => (mg ? (getLang() === 'zh-TW' ? mg.nameZh : mg.nameEn) : '');
 const scheme = (mg) => String((mg && mg.controls) || 'stick').toLowerCase();
@@ -195,7 +196,7 @@ export function waitScreen() {
 
 // ---------------------------------------------------------------- rules / motion sheet (practice)
 function pictogram(sc) {
-  const kind = sc === 'panflick' ? 'pan' : sc === 'tilt' ? 'tilt' : sc === 'stickdash' ? 'dash' : 'stick';
+  const kind = sc === 'panflick' ? 'pan' : sc === 'tilt' || sc === 'drive' ? 'tilt' : sc === 'stickdash' ? 'dash' : 'stick';
   const el = h('div.picto.' + kind);
   el.innerHTML = kind === 'pan' || kind === 'tilt'
     ? `<div class="picto-phone">${ICONS.phone}</div><i class="picto-arrow a1"></i><i class="picto-arrow a2"></i>`
@@ -213,7 +214,7 @@ function glideChoice(onPick) {
   refresh();
   return { el, refresh };
 }
-function openRules(mg, onDone) {
+export function openRules(mg, onDone) {
   const sc = scheme(mg);
   const wantsMotion = () => needsMotion(sc) && !(glide && prefs.glideCtl === 'stick'); // Glide's Stick needs no sensors
   const glide = sc === 'tilt';
@@ -229,7 +230,7 @@ function openRules(mg, onDone) {
     status.className = 'motion-status ' + st;
     if (st === 'granted' && sensorsUsable()) {
       stage = 'calibrate';
-      status.replaceChildren(icon('check'), h('span', t('motion.on') + ' ' + t(sc === 'panflick' ? 'motion.holdPan' : 'motion.holdFlat')));
+      status.replaceChildren(icon('check'), h('span', t('motion.on') + ' ' + t(sc === 'panflick' ? 'motion.holdPan' : sc === 'drive' ? 'motion.holdSteer' : 'motion.holdFlat')));
       primary.setLabel(t('motion.calibrate'));
       skip.hidden = true;
     } else if (st === 'unknown') {
@@ -240,7 +241,7 @@ function openRules(mg, onDone) {
       skip.hidden = false;
     } else {
       stage = 'touch';
-      status.replaceChildren(icon('hand'), h('span', t(st === 'denied' ? 'motion.denied' : 'motion.none') + ' ' + t(sc === 'panflick' ? 'motion.touchPan' : glide ? 'glide.touchStick' : 'motion.touchTilt'),
+      status.replaceChildren(icon('hand'), h('span', t(st === 'denied' ? 'motion.denied' : 'motion.none') + ' ' + t(sc === 'panflick' ? 'motion.touchPan' : sc === 'drive' ? 'rally.calibrate.touch' : glide ? 'glide.touchStick' : 'motion.touchTilt'),
         env.restricted && h('button.linkbtn', { type: 'button', onclick: () => { s.close(); openBrowserSheet(); } }, t('portal.cardBtn'))));
       primary.setLabel(t('rules.gotIt'));
       skip.hidden = true;
@@ -297,6 +298,7 @@ const HINT_STATES = { airborne: 'orange', flipNow: 'gold', hit: 'red', out: 'gre
 export function playScreen() {
   const mg = S.st.minigame;
   const sc = scheme(mg);
+  if (sc === 'drive') return makeDrive(mg, { openRules });   // Jingle Rally: its own landscape screen
   const ctl = createController(sc, mg.id);
   if (mg.id === 'sizzle') { preloadSound('sizzle_loop'); preloadSound('sizzle_burn'); }
   const hint = h('div.hintline');

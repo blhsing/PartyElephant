@@ -150,12 +150,15 @@ const PATTERNS = {
   tap: [12], tick: [22], go: [40, 40, 140], bump: [70], hit: [70, 30, 70], out: [320], win: [40, 60, 40, 60, 220],
   cooking: [26], flipNow: [90, 40, 90], land: [32], dash: [38], warning: [30, 50, 30], shove: [30], shoved: [60, 30, 90],
   yourTurn: [80, 60, 80, 60, 220], stolen: [220, 80, 220], yourChance: [50, 50, 50, 50, 120],
+  // Jingle Rally (PROTOCOL rally): a boost starts, a drift tier was reached, the last-lap bell / the flag
+  boost: [16, 24, 46], drift: [14], bell: [60, 50, 60, 50, 150],
 };
 // Visual partner for every haptic (the only cue on iPhone): [css colour, intensity 0..1]
 const GLOW = {
   tick: ['#FF8A1F', 0.5], go: ['#27B36A', 1], bump: ['#FFFFFF', 0.6], hit: ['#F2364B', 1], out: ['#F2364B', 1], win: ['#FFC93C', 1],
   flipNow: ['#FFC93C', 1], land: ['#FFFFFF', 0.35], dash: ['#38B6FF', 0.6], warning: ['#FF8A1F', 0.9],
   yourTurn: ['#FFC93C', 1], stolen: ['#8A5CF6', 1], yourChance: ['#FFC93C', 1],
+  boost: ['#38B6FF', 0.7], drift: ['#FFC93C', 0.3], bell: ['#FFC93C', 0.9],
 };
 export function vibrate(name, strength = 1) {
   if (!prefs.vibration || !env.canVibrate) return false;
