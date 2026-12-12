@@ -32,6 +32,9 @@ public partial class SettingsPanel : ScrollContainer
     private int _lastLimit = 30, _lastTotal = 8;
     private CandyToggle _botsOn = null!;
     private Stepper _bots = null!;
+    private Stepper _laps = null!;
+    private CandyToggle _rallySplit = null!;
+    private bool OptInSelected() => Client.Session?.Settings.Minigames.Any(MinigameRegistry.OptIn.Contains) == true;
     private Action<int> _skillSel = _ => { };
     private GameSettings? _cur;
 
@@ -42,7 +45,7 @@ public partial class SettingsPanel : ScrollContainer
     // ---- live hosts (Hosts section)
     private readonly HBoxContainer _cols = new();
     private CandyButton _pbpPick = null!, _colPick = null!, _pbpSample = null!, _colSample = null!, _urlTest = null!;
-    private Label _pbpBlurb = null!, _colBlurb = null!, _urlNote = null!, _hostNote = null!;
+    private Label _pbpBlurb = null!, _colBlurb = null!, _urlNote = null!, _hostNote = null!, _prefetchNote = null!;
     private Control _pbpStar = null!, _colStar = null!;
     private LineEdit _url = null!;
     private SubtitleBox _sub = null!;
@@ -67,11 +70,13 @@ public partial class SettingsPanel : ScrollContainer
     public override void _EnterTree()
     {
         if (BroadcastController.Instance is { } c) c.Client.StateChanged += OnServerState;
+        if (BroadcastController.Instance is { } p) p.Prefetch.Changed += ShowPrefetch;
     }
 
     public override void _ExitTree()
     {
         if (BroadcastController.Instance is { } c) c.Client.StateChanged -= OnServerState;
+        if (BroadcastController.Instance is { } p) p.Prefetch.Changed -= ShowPrefetch;
         BroadcastController.Instance?.CancelSample();     // closing the settings ends a running sample
     }
 
@@ -114,7 +119,8 @@ public partial class SettingsPanel : ScrollContainer
         var games = new GridContainer { Columns = 2 };
         games.AddThemeConstantOverride("h_separation", 12);
         games.AddThemeConstantOverride("v_separation", 8);
-        foreach (var id in MinigameRegistry.Builtin)
+        bool devServer = Client.Hello?.Dev == true;
+        foreach (var id in MinigameRegistry.Menu(devServer || OptInSelected()))
         {
             string gid = id;
             var b = new CandyButton(T($"mg.{id}.name"), Candy.Neutral, 26, "check") { ToggleMode = false };
@@ -124,7 +130,7 @@ public partial class SettingsPanel : ScrollContainer
                 var set = x.Minigames.ToList();
                 if (set.Contains(gid)) { if (set.Count > 1) set.Remove(gid); else AudioService.Sfx("ui_error"); }
                 else set.Add(gid);
-                return x with { Minigames = MinigameRegistry.Builtin.Where(set.Contains).ToArray() };
+                return x with { Minigames = MinigameRegistry.Menu(true).Where(set.Contains).ToArray() };
             });
             _games[id] = b;
             games.AddChild(b);
@@ -163,6 +169,14 @@ public partial class SettingsPanel : ScrollContainer
         _jump.Step += d => Change(x => x with { JumpInSeconds = Math.Clamp(x.JumpInSeconds + d, 0, 60) });
         _jumpRow = Row(T("settings.jumpIn"), _jump);
         left.AddChild(_jumpRow);
+
+        left.AddChild(Kit.Spacer(0, 4));
+        left.AddChild(Section(T("settings.rally"), Pal.Tangerine, "star"));
+        _laps = new Stepper("3");
+        _laps.Step += d => Change(x => x with { RallyLaps = Math.Clamp(x.RallyLaps + d, 2, 5) });
+        left.AddChild(Row(T("settings.rallyLaps"), _laps));
+        _rallySplit = new CandyToggle(true, on => Change(x => x with { RallySplitScreen = on }));
+        left.AddChild(Row(T("settings.rallySplit"), _rallySplit));
 
         BuildHosts(left);
         BuildParty(left);
@@ -285,6 +299,9 @@ public partial class SettingsPanel : ScrollContainer
         left.AddChild(Row(T("settings.hosts.server"), Kit.H(10, _url, _urlTest).Expand()));
         _urlNote = Kit.Wrap("", 24, Pal.InkSoft);
         left.AddChild(_urlNote);
+        _prefetchNote = Kit.Wrap("", 24, Pal.InkSoft);
+        _prefetchNote.Visible = false;
+        left.AddChild(_prefetchNote);
         var endpoints = new CandyButton(T("endpoints.open"), Candy.Neutral, 26, "gear", () => { if (_modalHost is not null) EndpointsDialog.Open(_modalHost); });
         endpoints.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         left.AddChild(Kit.H(14, endpoints, Kit.Wrap(T("endpoints.openNote"), 24, Pal.InkSoft).Expand()));
@@ -339,6 +356,20 @@ public partial class SettingsPanel : ScrollContainer
         }
         if (!_url.HasFocus()) _url.Text = st.BroadcastUrl ?? "";
         ShowServerState();
+        ShowPrefetch();
+    }
+
+    /// <summary>The speech clip prefetch (plan 4.9): "N of M clips ready" while the lines of the party are rendered ahead, then "M clips ready".</summary>
+    private void ShowPrefetch()
+    {
+        if (!IsInsideTree() || _prefetchNote is null) return;
+        var pf = BroadcastController.Instance?.Prefetch;
+        if (pf is null || !pf.HasPlan) { _prefetchNote.Visible = false; return; }
+        _prefetchNote.Visible = true;
+        _prefetchNote.Text = pf.Prefetching
+            ? T("settings.hosts.prefetch", ("n", pf.Ready), ("m", pf.Total))
+            : T("settings.hosts.prefetchDone", ("m", pf.Total));
+        _prefetchNote.AddThemeColorOverride("font_color", pf.Prefetching ? Pal.InkSoft : Pal.DeepPine);
     }
 
     private void OnServerState(SpeechServerState s) { if (!_testing) ShowServerState(); }
@@ -559,6 +590,9 @@ public partial class SettingsPanel : ScrollContainer
             b.Selected = on;
             b.IconGlyph = on ? "check" : "plus";
         }
+        _laps.Text = st.RallyLaps.ToString();
+        _laps.SetLimits(st.RallyLaps > 2, st.RallyLaps < 5);
+        _rallySplit.SetOn(st.RallySplitScreen);
         bool inRound = s.Phase is Phase.Practice or Phase.Countdown or Phase.Playing;
         int minRounds = Math.Max(1, s.RoundsPlayed + (inRound ? 1 : 0));
         _rounds.Text = st.Rounds.ToString();

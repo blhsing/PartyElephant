@@ -46,6 +46,8 @@ public sealed class RallyTrackModel
     /// <summary>Arc length of the start line.</summary>
     public float StartS { get; }
     public float GridLength { get; }
+    /// <summary>The widest verge limit (m from the centreline) anywhere on the track.</summary>
+    public float MaxVerge { get; }
 
     // sample table
     public readonly float[] X, Y, Z, Tx, Tz, Half, Bank, S, U;
@@ -155,6 +157,7 @@ public sealed class RallyTrackModel
         }
         _rampS0 = track.Ramps.Select(r => SAtU(r.U0)).ToArray(); _rampTan = track.Ramps.Select(r => MathF.Tan(r.Pitch)).ToArray();
 
+        MaxVerge = track.Sections.Select(s => s.VergeLimit ?? track.VergeMaxDistance).Append(track.VergeMaxDistance).Max();
         StartS = SAtU(track.StartU);
         int rows = (36 + track.Grid.Columns - 1) / track.Grid.Columns;
         GridLength = track.Grid.FirstRowGap + rows * track.Grid.RowSpacing;
@@ -215,7 +218,7 @@ public sealed class RallyTrackModel
         if (hint >= 0)
         {
             best = Search(x, z, hint - 3, 14);
-            if (best.Dist <= best.Half + 14f) return best;
+            if (best.Dist <= MathF.Max(best.Half + 14f, MaxVerge + 2f)) return best;
         }
         // global search on a coarse grid, then refine
         int bestK = 0; float bd = float.MaxValue;
@@ -272,7 +275,7 @@ public sealed class RallyTrackModel
     public RallySurface SurfaceAt(in TrackPos p)
     {
         float a = MathF.Abs(p.D);
-        if (a > p.Half) return RallySurface.DeepSnow;
+        if (a > p.Half) return EdgeAt(p, p.D > 0) == RallyEdge.Verge ? RallySurface.Verge : RallySurface.DeepSnow;
         float lat = p.D / p.Half;
         var zones = Data.SurfaceZones;
         for (int i = zones.Length - 1; i >= 0; i--)
@@ -292,15 +295,43 @@ public sealed class RallyTrackModel
         return (l, r);
     }
 
-    /// <summary>Whether there is ground at the position (not in a gap, not beyond an open edge).</summary>
+    /// <summary>Distance from the centreline (m) where the verge of section <paramref name="section"/> ends, at a road half width of
+    /// <paramref name="half"/>: the section's <c>vergeLimit</c> or the track's <c>vergeMaxDistance</c>, and never less than the road edge plus <see cref="RallyVerge.MinWidth"/>.</summary>
+    public float VergeLimit(int section, float half) =>
+        MathF.Max(Data.Sections[section].VergeLimit ?? Data.VergeMaxDistance, half + RallyVerge.MinWidth);
+
+    /// <summary>Lateral extent (m from the centreline, left negative) of the drivable ground on both sides: the road edge for a wall, the
+    /// verge limit for a verge, -/+infinity for an open edge. Meant for the renderers.</summary>
+    public (float Left, float Right) GroundExtent(in TrackPos p)
+    {
+        var s = Data.Sections[p.Section];
+        int sectionIx = p.Section; float half = p.Half;
+        float V(RallyEdge e, float sign) => e switch
+        {
+            RallyEdge.Verge => sign * VergeLimit(sectionIx, half),
+            RallyEdge.Wall => sign * half,
+            RallyEdge.Shoulder => sign * (half + s.ShoulderWidth),
+            _ => sign * float.PositiveInfinity,
+        };
+        return (V(s.LeftEdge, -1f), V(s.RightEdge, 1f));
+    }
+
+    /// <summary>Whether there is ground at the position (not in a gap, not beyond an open edge, not past the end of a verge).</summary>
     public bool HasGround(in TrackPos p)
     {
         foreach (var g in Data.Gaps) if (p.U > g.U0 && p.U < g.U1) return false;
         var s = Data.Sections[p.Section];
         if (p.D > p.Half + 0.8f && s.RightEdge == RallyEdge.Open) return false;
         if (p.D < -(p.Half + 0.8f) && s.LeftEdge == RallyEdge.Open) return false;
+        if (p.D > p.Half && s.RightEdge == RallyEdge.Verge && p.D > VergeLimit(p.Section, p.Half)) return false;
+        if (p.D < -p.Half && s.LeftEdge == RallyEdge.Verge && -p.D > VergeLimit(p.Section, p.Half)) return false;
         return true;
     }
+
+    /// <summary>Centreline curvature (1/m, + = turning right) of sample k.</summary>
+    public float CurvatureAt(int k) => _curv[k];
+
+    public int SectionAt(int k) => _section[k];
 
     /// <summary>Ground height under the position (valid when <see cref="HasGround"/>).</summary>
     public float GroundHeight(in TrackPos p)
@@ -522,12 +553,12 @@ public sealed class RallyTrackModel
     public static float SurfaceGrip(RallySurface s) => s switch
     {
         RallySurface.Road => 1f, RallySurface.Snow => 0.72f, RallySurface.DeepSnow => 0.62f,
-        RallySurface.Ice => 0.28f, RallySurface.Icing => 0.4f, RallySurface.Boost => 1f, _ => 1f,
+        RallySurface.Ice => 0.28f, RallySurface.Icing => 0.4f, RallySurface.Boost => 1f, RallySurface.Verge => RallyVerge.Grip, _ => 1f,
     };
 
     public static float SurfaceCap(RallySurface s) => s switch
     {
-        RallySurface.Snow => 0.8f, RallySurface.DeepSnow => 0.5f, RallySurface.Icing => 0.95f, _ => 1f,
+        RallySurface.Snow => 0.8f, RallySurface.DeepSnow => 0.5f, RallySurface.Icing => 0.95f, RallySurface.Verge => RallyVerge.SpeedCap, _ => 1f,
     };
 
     public Vector2 CentrePoint(float s)

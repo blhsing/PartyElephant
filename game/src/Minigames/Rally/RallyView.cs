@@ -1,0 +1,704 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+using PartyElephant.Core;
+using PartyElephant.Core.Minigames;
+using PartyElephant.Game.Rally;
+
+namespace PartyElephant.Game.Minigames;
+
+/// <summary>
+/// Jingle Rally 叮噹飆車 on the TV (KART_BROADCAST_PLAN 2.2): the race as a broadcast. The track is built from the track data the sim
+/// drives on (<see cref="RallyTrackScene"/>), the karts are the six Blender cars (or primitives) in the player's slot colour with the
+/// shared name tag, and an automatic director (<see cref="RallyShotDirector"/>) cuts between the leader, the closest fight, a helicopter
+/// view, crashes and the finish line, with the standings tower, the live map, the lap pill and a ticker of calls. With 1 to 4 humans
+/// (setting <c>rallySplitScreen</c>) the TV shows their chase cameras in a <see cref="SplitScreenGrid"/> instead.
+/// Sim to Godot: x, y, z are used as they are (X right, Z down on the map, Y up); heading 0 = north (-Z), clockwise positive.
+/// </summary>
+[MinigameView("rally")]
+public partial class RallyView : MgView
+{
+    // ---- one kart on screen
+    private sealed class K
+    {
+        public int Id, Index, Seat;
+        public string Name = "";
+        public bool Human;
+        public Node3D Root = null!, Balloon = null!;
+        public MeshInstance3D Body = null!;
+        public RallyKart A, B;           // the two newest frames
+        public bool Has;
+        public Vector3 Pos, Fwd = new(0, 0, -1), Exhaust;
+        public float Yaw, Pitch, Speed, Progress, Tumble;
+        public int State, Place = 1, Lap = 1, Tier, Car;
+        public bool Boost, Ghost;
+        public int Seg = -1;
+        public float RelS;
+        public double DustAt, SparkAt, FlameAt;
+        public RallyKartModel Model = null!;
+        public float FinishTime;
+        public bool WrongWay;
+    }
+
+    private sealed class Cell
+    {
+        public K Kart = null!;
+        public Camera3D Cam = null!;
+        public RallyCellHud Hud = null!;
+        public Vector3 Pos, Look;
+        public float Yaw;
+        public bool Placed;
+        public TagLayer Tags = null!;
+    }
+
+    private sealed class TagLayer
+    {
+        public Control Parent = null!;
+        public Camera3D Cam = null!;
+        public readonly Dictionary<int, MgNameTag> Tags = new();
+    }
+
+    // ---- scene
+    private readonly List<K> _list = new();
+    private readonly Dictionary<int, K> _byId = new();
+    private Node3D _world = null!;
+    private SplitScreenGrid? _grid;
+    private bool _split;
+    private Camera3D _cam = null!;
+    private RallyHud _hud = null!;
+    private RallyTrackScene? _scene;
+    private RallyTrackModel? _model;
+    private MultiMeshInstance3D _shadows = null!;
+    private MeshInstance3D _sky = null!;
+    private readonly List<Cell> _cells = new();
+    private TagLayer? _bcastTags;
+    private ColorRect _wipe = null!;
+    private StandardMaterial3D[] _lamps = [];
+    private RallyFrame? _prev, _cur;
+    private float _alpha;
+
+    // ---- broadcast camera
+    private readonly RallyShotDirector _dir = new();
+    private Vector3 _cPos, _cLook;
+    private float _cFov = 55, _cutFlash, _camYaw = float.NaN;
+    private bool _camPlaced;
+    private bool _lastLapShown, _lastCallShown;
+    private readonly Dictionary<int, int> _placeOwner = new();
+    private double _confettiAt;
+
+    protected override int ParticleCapacity => 2600;
+    protected override Camera3D? SharedCamera => _split ? null : _cam;
+
+    // ------------------------------------------------------------------ build
+
+    protected override void Build()
+    {
+        Mg.Music("rally");
+        int humans = Participants.Count(p => !p.IsBot);
+        _split = Session.Settings.RallySplitScreen && humans is >= 1 and <= 4;
+        _world = new Node3D { Name = "RallyWorld" };
+        _sky = Mg.SkyDome(1400, Mg.Mat("mg_sky", ("horizon", -0.08f), ("aurora", 1.2f)));
+        _world.AddChild(_sky);
+        _cam = new Camera3D { Name = "Camera", Fov = 55, Near = 0.4f, Far = 3200, Current = !_split };
+        _hud = new RallyHud { ShowMap = true, TotalKarts = N };
+
+        if (_split)
+        {
+            _grid = new SplitScreenGrid { Name = "RallyGrid", Gap = 6, Background = Mg.Ink };
+            Hud2D.AddChild(_grid);
+            _grid.Setup(humans);
+            _grid.WorldRoot.AddChild(_world);
+            Hud2D.AddChild(_hud);
+            _hud.ShowMap = false; _hud.Compact = true;   // the cells carry place and lap
+        }
+        else
+        {
+            AddChild(_world);
+            _world.AddChild(_cam);
+            Hud2D.AddChild(_hud);
+        }
+        _wipe = new ColorRect { Color = new Color(1, 1, 1, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _wipe.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        Hud2D.AddChild(_wipe);
+        _bcastTags = new TagLayer { Parent = Hud2D, Cam = _cam };
+        _world.AddChild(Fx);
+        _cPos = new Vector3(0, 40, 60);
+        _cLook = Vector3.Zero;
+        Log.Info("rally", $"view: {N} karts, {(_split ? $"split screen ({humans} humans)" : "broadcast director")}, practice={Practice}");
+    }
+
+    /// <summary>Builds the track and the karts from the first frame (it names the track and the variant).</summary>
+    private void EnsureScene(RallyFrame f)
+    {
+        if (_scene is not null) return;
+        double t0 = Log.Now;
+        var track = ToylandCircuit.Create();
+        if (f.Mir) track = track.Mirrored();
+        _model = new RallyTrackModel(track);
+        _scene = new RallyTrackScene(_model, f.Night, N);
+        _world.AddChild(_scene.Root);
+        Log.Info("rally", $"track '{f.Trk}' mirrored={f.Mir} night={f.Night}: model + mesh in {(Log.Now - t0) * 1000:0} ms");
+
+        _shadows = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(new Color(Mg.Ink, 0.34f), soft: 0.6f), "Shadows");
+        _world.AddChild(_shadows);
+
+        // start lights on the gantry
+        _lamps = new StandardMaterial3D[3];
+        for (int i = 0; i < 3; i++)
+        {
+            var p = _model.PositionAt(_model.StartS, (i - 1) * 2.6f);
+            _lamps[i] = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("2A2140") };
+            _world.AddChild(new MeshInstance3D
+            {
+                Name = "Lamp" + i, Mesh = new SphereMesh { Radius = 0.7f, Height = 1.4f, RadialSegments = 14, Rings = 8 }, MaterialOverride = _lamps[i],
+                Position = new Vector3(p.X, p.Y + 5.2f, p.Z), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+        }
+
+        // karts
+        var slotMat = Mg.Mat("mg_slot");
+        var hullMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("3A2348") };
+        var stringMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.Cream };
+        var balloonMesh = new SphereMesh { Radius = 1.1f, Height = 1.5f, RadialSegments = 16, Rings = 8 };
+        var stringMesh = new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.03f, Height = 3.1f, RadialSegments = 4 };
+        for (int i = 0; i < N; i++)
+        {
+            var p = Participants[i];
+            var rk = f.K.FirstOrDefault(x => x.Id == p.Id);
+            int car = rk.Id == p.Id ? rk.Car : 0;
+            var model = RallyKartModels.Get(car);
+            var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car, Model = model };
+            k.Root = new Node3D { Name = "Kart" + i };
+            k.Body = new MeshInstance3D { Name = "Body", Mesh = model.Body, MaterialOverride = slotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            k.Body.SetInstanceShaderParameter("color", Mg.SlotColor(k.Seat));
+            k.Body.SetInstanceShaderParameter("color2", Mg.SlotColor2(k.Seat));
+            k.Body.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(k.Seat));
+            k.Root.AddChild(k.Body);
+            if (model.Outline is not null)
+                k.Body.AddChild(new MeshInstance3D { Name = "Hull", Mesh = model.Outline, MaterialOverride = hullMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            // the balloon of the elf that carries a fallen kart back
+            k.Balloon = new Node3D { Name = "Balloon", Visible = false };
+            var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Seat) };
+            k.Balloon.AddChild(new MeshInstance3D { Mesh = balloonMesh, MaterialOverride = bm, Position = new Vector3(0, 4.6f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            k.Balloon.AddChild(new MeshInstance3D { Mesh = stringMesh, MaterialOverride = stringMat, Position = new Vector3(0, 2.4f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            k.Root.AddChild(k.Balloon);
+            _world.AddChild(k.Root);
+            // on the grid until the first real position arrives
+            var (gs, gd) = _model.GridSlot(i);
+            var gp = _model.PositionAt(gs, gd);
+            k.Pos = new Vector3(gp.X, gp.Y, gp.Z);
+            k.Yaw = Mathf.Atan2(gp.Tx, -gp.Tz);
+            _list.Add(k);
+            _byId[k.Id] = k;
+        }
+
+        // minimap data
+        var pts = new List<Vector2>();
+        for (int i = 0; i < _model.Count; i += 3) pts.Add(new Vector2(_model.X[i], _model.Z[i]));
+        _hud.Track = pts.ToArray();
+        _hud.BoundsMin = _scene.Min; _hud.BoundsMax = _scene.Max;
+        _hud.Laps = f.Laps;
+
+        if (_split) BuildCells(f);
+        Log.Info("rally", $"scene ready in {(Log.Now - t0) * 1000:0} ms: {_scene.Root.GetChildCount()} track nodes, {N} karts");
+    }
+
+    private void BuildCells(RallyFrame f)
+    {
+        var humans = _list.Where(k => k.Human).Take(4).ToList();
+        for (int i = 0; i < humans.Count; i++)
+        {
+            var cam = new Camera3D { Name = "Cam" + i, Fov = 62, Near = 0.4f, Far = 3200 };
+            _grid!.SetCamera(i, cam);
+            var hud = new RallyCellHud { PlayerName = humans[i].Name, Seat = humans[i].Seat, Laps = f.Laps };
+            _grid.CellOverlay(i).AddChild(hud);
+            var layer = new TagLayer { Parent = _grid.CellOverlay(i), Cam = cam };
+            _cells.Add(new Cell { Kart = humans[i], Cam = cam, Hud = hud, Tags = layer });
+        }
+    }
+
+    // ------------------------------------------------------------------ frames
+
+    protected override void OnSimFrame(JsonElement frame)
+    {
+        var f = Frame<RallyFrame>(frame);
+        if (f is null || f.K is null || f.K.Length == 0) return;
+        EnsureScene(f);
+        if (Clock.OnFrame(f.T))
+        {
+            _prev = _cur ?? f;
+            _cur = f;
+            _placeOwner.Clear();
+            foreach (var k in _list) _placeOwner[k.Place] = k.Id;       // the standings before this frame
+            foreach (var rk in f.K)
+            {
+                if (!_byId.TryGetValue(rk.Id, out var k)) continue;
+                if (!k.Has) { k.A = rk; k.Has = true; } else k.A = k.B;
+                k.B = rk;
+                k.Place = Math.Max(1, rk.Pl); k.Lap = Math.Max(1, rk.Lp); k.State = rk.S; k.Tier = rk.Dt; k.Boost = rk.Bo != 0; k.Car = rk.Car;
+                k.Ghost = rk.Gh != 0; k.FinishTime = rk.Ft;
+            }
+        }
+        foreach (var e in Events.Take(f.Ev)) OnEvent(e, f);
+    }
+
+    private K? Find(int id) => id >= 0 && _byId.TryGetValue(id, out var k) ? k : null;
+
+    private void OnEvent(FrameEvent e, RallyFrame f)
+    {
+        var k = Find(e.P);
+        var up = Vector3.Up;
+        float v = e.V ?? 0;
+        switch (e.K)
+        {
+            case "end":
+                if (MarkEnded()) { Log.Info("rally", "race over"); RequestGameOver(); }
+                break;
+            case "crash":
+                if (k is null) break;
+                Fx.Hit(k.Pos + up * 0.8f, 0.9f + Math.Min(v, 20) / 25f, 5);
+                if (Near(k.Pos, 70)) Mg.Sfx("bump", -4, 0.9f, 0.1);
+                if (Near(k.Pos, 40)) Shake(Math.Clamp(v / 24f, 0.1f, 0.5f));
+                _dir.Incident(k.Id, new System.Numerics.Vector3(k.Pos.X, k.Pos.Y, k.Pos.Z));
+                if (v >= 14 && (k.Place <= 5 || N <= 12)) Callout(I18n.T("mgScenes.rally.crash", ("a", k.Name)), Mg.Red, k.Seat);
+                break;
+            case "bump":
+                if (k is not null && v >= 6 && Near(k.Pos, 50)) { Fx.Sparks(k.Pos + up * 0.8f, Mg.Gold, 3, 3f, 0.14f, 0.3f); Mg.Sfx("bump", -9, 1.2f, 0.12); }
+                break;
+            case "boost":
+                if (k is not null && v >= 1 && Near(k.Pos, 80)) { Fx.Sparks(k.Pos + up * 0.6f, TierColor((int)v), 8 + 4 * (int)v, 5f, 0.2f, 0.5f); Mg.Sfx("dash_whoosh", -9, 1f + 0.1f * v, 0.15); }
+                break;
+            case "landHard":
+                if (k is not null && Near(k.Pos, 80)) { Fx.Puff(k.Pos + up * 0.2f, 0.9f, 6, new Color("F2FBFF")); Mg.Sfx("boing", -9, 0.8f, 0.15); }
+                break;
+            case "fell":
+                if (k is null) break;
+                Fx.Puff(k.Pos, 1.4f, 8, Mg.IceLight);
+                _dir.Incident(k.Id, new System.Numerics.Vector3(k.Pos.X, k.Pos.Y, k.Pos.Z));
+                if (k.Place <= 5 || N <= 12) Callout(I18n.T("mgScenes.rally.fellOff", ("a", k.Name)), Mg.Tangerine, k.Seat);
+                break;
+            case "respawn":
+                if (k is not null) Fx.Sparks(k.Pos + up * 0.6f, Mg.Gold, 8, 3f, 0.2f, 0.6f);
+                break;
+            case "lap":
+                if (k is not null && (k.Place == 1 || N <= 6) && v >= 1 && v < f.Laps) Callout(I18n.T("mgScenes.rally.lapStart", ("a", k.Name), ("n", (int)v + 1)), Mg.Ice, k.Seat);
+                break;
+            case "lastLap":
+                if (!_lastLapShown) { _lastLapShown = true; Callout(I18n.T("mgScenes.rally.lastLap"), Mg.Gold); Mg.Sfx("timer_warning", -4, 1f, 1.0); }
+                break;
+            case "overtake":
+                if (k is not null && (v <= 5 || N <= 12))
+                {
+                    _placeOwner.TryGetValue((int)v, out int victim);
+                    var other = Find(victim);
+                    if (other is not null && other.Id != k.Id)
+                        Callout(I18n.T("mgScenes.rally.passes", ("a", k.Name), ("b", other.Name)), v == 1 ? Mg.Gold : Mg.Cream, k.Seat);
+                }
+                break;
+            case "finish":
+                if (k is null) break;
+                if (v <= 3 || N <= 8)
+                {
+                    Callout(I18n.T("mgScenes.rally.finishPlace", ("a", k.Name), ("n", (int)v)), v == 1 ? Mg.Gold : Mg.Pine, k.Seat);
+                    if (_scene is not null) Fx.Confetti(_scene.StartPos + new Vector3(0, 4, 0), v == 1 ? 80 : 30, 7f, 0.7f);
+                    Mg.Sfx(v == 1 ? "cheer_big" : "cheer_small", -4, 1f, 0.5);
+                }
+                break;
+            case "lastCall":
+                if (!_lastCallShown && k is not null)
+                {
+                    _lastCallShown = true;
+                    Callout(I18n.T("mgScenes.rally.lastCall", ("a", k.Name)), Mg.Red, k.Seat);
+                    Mg.Sfx("timer_warning", -2, 1f, 1.0);
+                }
+                break;
+        }
+    }
+
+    private void Callout(string text, Color c, int seat = -1) { if (!Practice) _hud.Call(text, c, seat); }
+
+    private static Color TierColor(int tier) => tier switch { 1 => Mg.Ice, 2 => Mg.Gold, _ => Mg.Red.Lightened(0.1f) };
+
+    /// <summary>True when the point is within <paramref name="range"/> of a camera that is looking (the broadcast camera or a split cell).</summary>
+    private bool Near(Vector3 p, float range)
+    {
+        if (_split) { foreach (var c in _cells) if ((c.Cam.GlobalPosition - p).Length() < range) return true; return false; }
+        return (_cam.GlobalPosition - p).Length() < range;
+    }
+
+    // ------------------------------------------------------------------ per display frame
+
+    protected override void Draw(double dt)
+    {
+        if (_scene is null || _model is null || _cur is null) return;
+        var f = _cur;
+        _alpha = Mathf.Clamp(Clock.Alpha(_prev!.T, f.T), 0, 1.15f);
+        bool started = f.Tm > 0.03f;
+
+        Interpolate(dt);
+        UpdateShadows();
+        _scene.AnimateBoxes(Age);
+        UpdateLamps(f);
+        var order = _list.OrderBy(k => k.Place).ToList();
+
+        if (_split) SplitCameras(dt);
+        else BroadcastCamera(dt, started, BuildDirKarts(), f);
+
+        UpdateEffects();
+        UpdateHud(f, order, started);
+        UpdateTags(dt);
+        // the sky follows whichever camera looks (it is huge: only the horizon matters)
+        _sky.GlobalPosition = _split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition;
+        if (_cutFlash > 0)
+        {
+            _cutFlash = Math.Max(0, _cutFlash - (float)dt * 6f);
+            _wipe.Color = new Color(1, 1, 1, _cutFlash * 0.3f);
+        }
+        if (Ended && _confettiAt < Age - 0.45 && EndAge < 6)
+        {
+            _confettiAt = Age;
+            var w = order.FirstOrDefault();
+            if (w is not null) Fx.Confetti(w.Pos + new Vector3(0, 2.4f, 0), 36, 6.5f, 0.6f);
+        }
+    }
+
+    private void Interpolate(double dt)
+    {
+        var up = Vector3.Up;
+        foreach (var k in _list)
+        {
+            if (!k.Has) continue;
+            var a = k.A; var b = k.B;
+            var pa = new Vector3(a.X, a.Y, a.Z); var pb = new Vector3(b.X, b.Y, b.Z);
+            Vector3 pos = (pb - pa).Length() > 22f ? pb : pa.Lerp(pb, _alpha);       // a respawn is a jump: no sliding across the track
+            float yaw = Mathf.LerpAngle(a.H, b.H, _alpha);
+            float pitch = Mathf.Lerp(a.Pt, b.Pt, _alpha);
+            k.Pos = pos; k.Yaw = yaw; k.Pitch = pitch;
+            k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
+            k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
+            if (k.State == 3) k.Tumble += (float)dt * 5f; else k.Tumble = Mathf.Lerp(k.Tumble, 0, Mg.Damp(10, dt));
+            var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, pitch);
+            k.Root.Transform = new Transform3D(basis, pos);
+            k.Body.Rotation = new Vector3(0, 0, Mathf.Sin(k.Tumble) * 0.6f);
+            k.Body.Visible = k.State != 6;
+            k.Balloon.Visible = k.State == 4;
+            k.Exhaust = k.Root.ToGlobal(k.Model.Exhaust);
+            // body blink while it passes through other karts after a respawn (not at the start: everyone is a ghost then)
+            float blink = k.Ghost && _cur!.Tm > 6f && k.State != 5 ? (Mathf.Sin((float)Age * 22f) > 0 ? 0.35f : 0f) : 0f;
+            k.Body.SetInstanceShaderParameter("flash", blink);
+            // progress along the race (for the standings gap and the director)
+            var tp = _model!.Project(pos.X, pos.Z, k.Seg);
+            k.Seg = tp.Seg;
+            float rel = _model.RelToStart(tp.S);
+            if (k.B.Lp <= 1 && rel > _model.Length * 0.75f) rel -= _model.Length;        // still on the grid behind the line
+            float prog = (k.Lap - 1) * _model.Length + rel;
+            if (k.State == 5) prog = Math.Max(prog, _cur!.Laps * _model.Length);
+            if (prog < k.Progress - _model.Length / 2) prog += _model.Length;
+            else if (prog > k.Progress + _model.Length / 2) prog -= _model.Length;
+            k.Progress = prog;
+            k.RelS = rel;
+            // wrong way: heading against the track direction
+            k.WrongWay = k.State is 0 or 1 && k.Speed > 4 && (tp.Tx * k.Fwd.X + tp.Tz * k.Fwd.Z) < -0.5f;
+        }
+    }
+
+    private void UpdateShadows()
+    {
+        var mm = _shadows.Multimesh;
+        for (int i = 0; i < _list.Count; i++)
+        {
+            var k = _list[i];
+            if (!k.Has || k.State == 6) { mm.SetInstanceTransform(i, Mg.Hidden); continue; }
+            float gy = k.Pos.Y;
+            if (k.State == 2 && _model is not null)
+            {
+                var tp = _model.Project(k.Pos.X, k.Pos.Z, k.Seg);
+                if (_model.HasGround(tp)) gy = _model.GroundHeight(tp);
+            }
+            float air = Mathf.Clamp(k.Pos.Y - gy, 0, 6);
+            float size = 3.2f * (1 - air * 0.08f);
+            mm.SetInstanceTransform(i, new Transform3D(new Basis(Vector3.Up, -k.Yaw).Scaled(new Vector3(size * 0.62f, 1, size)), new Vector3(k.Pos.X, gy + 0.07f, k.Pos.Z)));
+        }
+    }
+
+    private void UpdateLamps(RallyFrame f)
+    {
+        if (_lamps.Length == 0) return;
+        int lit = 0; bool green = false;
+        if (Session.Phase == Phase.Countdown && Session.PhaseEndsIn is { } left) lit = Math.Clamp(4 - Mathf.CeilToInt((float)left), 0, 3);
+        else if (Session.Phase == Phase.Playing && f.Tm < 3.5f) green = true;
+        for (int i = 0; i < 3; i++)
+            _lamps[i].AlbedoColor = green ? Mg.Pine.Lightened(0.15f) : i < lit ? Mg.Red : new Color("2A2140");
+    }
+
+    private List<DirKart> BuildDirKarts()
+    {
+        var list = new List<DirKart>(_list.Count);
+        foreach (var k in _list)
+        {
+            if (!k.Has) continue;
+            list.Add(new DirKart(k.Id, new System.Numerics.Vector3(k.Pos.X, k.Pos.Y, k.Pos.Z), k.Yaw, k.Speed, k.Place, k.State, k.Progress, k.State == 5));
+        }
+        return list;
+    }
+
+    // ------------------------------------------------------------------ broadcast camera
+
+    private static Vector3 Right(Vector3 fwd) => new(-fwd.Z, 0, fwd.X);
+
+    private void BroadcastCamera(double dt, bool started, List<DirKart> dk, RallyFrame f)
+    {
+        var track = new DirTrack(_model!.Length, f.Laps, new System.Numerics.Vector3(_scene!.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z));
+        _dir.Update(dt, f.Tm, started, Ended, dk, track);
+        bool cut = _dir.Cut;
+        if (cut) { _cutFlash = 1; _camYaw = float.NaN; }
+        var up = Vector3.Up;
+        Vector3 pos = _cPos, look = _cLook;
+        float fov = 55, posRate = 4, lookRate = 6;
+        var t1 = Find(_dir.Target); var t2 = Find(_dir.Target2);
+        var sf = _scene.StartDir.Normalized(); var sr = Right(sf);
+        float half = _scene.StartHalf;
+        string label = "";
+        switch (_dir.Kind)
+        {
+            case ShotKind.Grid:
+            {
+                float depth = Mathf.Clamp(6 + Mathf.Ceil(N / 3f) * 7.5f, 24, 130);
+                float u = Practice ? Mg.Smooth((float)(Age % 12 / 12)) : Mg.Smooth((float)(Age / 3.0));
+                var p0 = _scene.StartPos - sf * (depth + 14) + sr * (half + 8) + up * 20;
+                var l0 = _scene.StartPos - sf * (depth * 0.45f);
+                var p1 = _scene.StartPos + sf * 15 + sr * (half + 2) + up * 4.6f;
+                var l1 = _scene.StartPos - sf * 12;
+                pos = p0.Lerp(p1, u); look = l0.Lerp(l1, u); fov = 58; posRate = 40; lookRate = 40;
+                label = I18n.T("mgScenes.rally.cam.grid");
+                break;
+            }
+            case ShotKind.Leader when t1 is not null:
+            {
+                _camYaw = float.IsNaN(_camYaw) ? t1.Yaw : Mathf.LerpAngle(_camYaw, t1.Yaw, Mg.Damp(3.2f, dt));
+                var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
+                float d = 8.5f + t1.Speed * 0.1f;
+                pos = t1.Pos - fw * d + up * (4.0f + t1.Speed * 0.02f);
+                look = t1.Pos + fw * 8 + up * 0.8f;
+                fov = 58; posRate = 7; lookRate = 9;
+                label = I18n.T("mgScenes.rally.cam.leader");
+                break;
+            }
+            case ShotKind.Battle when t1 is not null && t2 is not null:
+            {
+                var lead = t1.Progress >= t2.Progress ? t1 : t2;
+                _camYaw = float.IsNaN(_camYaw) ? lead.Yaw : Mathf.LerpAngle(_camYaw, lead.Yaw, Mg.Damp(2.5f, dt));
+                var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
+                var mid = (t1.Pos + t2.Pos) / 2;
+                float gap = (t1.Pos - t2.Pos).Length();
+                float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
+                pos = mid - fw * (13 + gap * 0.5f) + Right(fw) * side * (7f + gap * 0.3f) + up * 4.6f;
+                look = mid + fw * 2 + up * 0.7f;
+                fov = 54; posRate = 4.5f; lookRate = 7;
+                label = I18n.T("mgScenes.rally.cam.battle");
+                break;
+            }
+            case ShotKind.Crash when t1 is not null:
+            {
+                var a = new Vector3(_dir.Anchor.X, _dir.Anchor.Y, _dir.Anchor.Z);
+                var fw = t1.Fwd;
+                if (cut) { pos = a + fw * 15 + Right(fw) * 6 + up * 3.4f; _cPos = pos; }
+                else pos = _cPos;
+                look = t1.Pos + up * 0.8f;
+                fov = 50; posRate = 0; lookRate = 8;
+                label = I18n.T("mgScenes.rally.cam.crash");
+                break;
+            }
+            case ShotKind.FinishLine:
+            {
+                pos = _scene.StartPos + sf * 24 + sr * (half + 11f) + up * 5.2f;
+                look = t1 is not null && (t1.Pos - _scene.StartPos).Length() < 110 ? t1.Pos + up * 0.7f : _scene.StartPos - sf * 22;
+                fov = 46; posRate = 0; lookRate = 5;
+                label = I18n.T("mgScenes.rally.cam.finish");
+                break;
+            }
+            case ShotKind.Winner when t1 is not null:
+            {
+                float ang = (float)EndAge * 0.55f + 0.6f;
+                pos = t1.Pos + new Vector3(Mathf.Sin(ang) * 9.5f, 3.4f, Mathf.Cos(ang) * 9.5f);
+                look = t1.Pos + up * 1.0f;
+                fov = 50; posRate = 3.5f; lookRate = 7;
+                label = I18n.T("mgScenes.rally.cam.winner");
+                break;
+            }
+            default: // overview, or a shot whose karts are not there
+            {
+                var top = _list.Where(k => k.Has && k.State != 6 && k.Place <= 12).ToList();
+                if (top.Count == 0) top = _list;
+                var c = Vector3.Zero;
+                foreach (var k in top) c += k.Pos;
+                c /= Math.Max(1, top.Count);
+                var lead = t1 ?? top[0];
+                float spread = 0;
+                foreach (var k in top) spread = Math.Max(spread, (k.Pos - c).Length());
+                float height = Mathf.Clamp(22 + spread * 0.5f, 22, 70);
+                _camYaw = float.IsNaN(_camYaw) ? lead.Yaw : Mathf.LerpAngle(_camYaw, lead.Yaw, Mg.Damp(1.2f, dt));
+                var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
+                var focus = c.Lerp(lead.Pos, 0.25f);
+                pos = focus - fw * (height * 0.5f) + up * height;
+                look = focus + fw * 6;
+                fov = 54; posRate = 2.2f; lookRate = 3.0f;
+                label = I18n.T("mgScenes.rally.cam.heli");
+                break;
+            }
+        }
+        pos.Y = Math.Max(pos.Y, _scene.GroundY + 1.4f);
+        if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; }
+        else
+        {
+            _cPos = posRate <= 0 ? _cPos : posRate >= 40 ? pos : _cPos.Lerp(pos, Mg.Damp(posRate, dt));
+            if (posRate <= 0 && _dir.Kind == ShotKind.FinishLine) _cPos = pos;
+            _cLook = posRate >= 40 ? look : _cLook.Lerp(look, Mg.Damp(lookRate, dt));
+            _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(3, dt));
+        }
+        var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
+        _cam.Fov = _cFov;
+        _cam.LookAtFromPosition(_cPos, _cLook, up);
+        if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
+        _hud.CamLabel = Ended ? I18n.T("mgScenes.rally.cam.winner") : label;
+    }
+
+    // ------------------------------------------------------------------ split-screen chase cameras
+
+    private void SplitCameras(double dt)
+    {
+        var up = Vector3.Up;
+        foreach (var c in _cells)
+        {
+            var k = c.Kart;
+            if (!k.Has) continue;
+            c.Yaw = !c.Placed ? k.Yaw : Mathf.LerpAngle(c.Yaw, k.Yaw, Mg.Damp(4.2f, dt));
+            var fw = new Vector3(Mathf.Sin(c.Yaw), 0, -Mathf.Cos(c.Yaw));
+            float d = 7.6f + k.Speed * 0.06f;
+            var wantPos = k.Pos - fw * d + up * (3.5f + k.Speed * 0.012f);
+            var wantLook = k.Pos + fw * 6.5f + up * 1.1f;
+            bool fall = k.State is 3 or 4;
+            if (fall) { wantPos = c.Placed ? c.Pos : wantPos; wantLook = k.Pos + up * 0.6f; }      // a fall: stay put and watch it
+            if (!c.Placed) { c.Pos = wantPos; c.Look = wantLook; c.Placed = true; }
+            else { c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(fall ? 1.5f : 9f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(10, dt)); }
+            var p = c.Pos; p.Y = Math.Max(p.Y, (_scene?.GroundY ?? 0) + 1.2f);
+            c.Cam.Fov = 62 + Mathf.Clamp(k.Speed - 18, 0, 14) * 0.6f + (k.Boost ? 6 : 0);
+            c.Cam.LookAtFromPosition(p, c.Look, up);
+            var h = c.Hud;
+            h.Place = k.Place; h.Total = _list.Count(x => x.State != 6); h.Lap = k.Lap; h.Laps = _cur?.Laps ?? 3; h.State = k.State; h.Speed = k.Speed;
+            h.FinishTime = k.FinishTime; h.WrongWay = k.WrongWay; h.FinishCountdown = _cur?.Fc ?? -1;
+        }
+    }
+
+    // ------------------------------------------------------------------ effects
+
+    private void UpdateEffects()
+    {
+        double now = Age;
+        var up = Vector3.Up;
+        foreach (var k in _list)
+        {
+            if (!k.Has || k.State is 3 or 4 or 6) continue;
+            if (!Near(k.Pos, 75)) continue;
+            bool onGround = k.State != 2;
+            // snow dust at the rear wheels: more of it at speed and while sliding
+            float rate = onGround ? Mathf.Clamp((k.Speed - 5) / 20f, 0, 1) * (k.State == 1 ? 2.2f : 1f) : 0;
+            if (rate > 0.05f && now - k.DustAt > 0.07 / rate)
+            {
+                k.DustAt = now;
+                var back = -k.Fwd;
+                var side = Right(k.Fwd) * Fx.Rand(-0.7f, 0.7f);
+                Fx.Emit(MgParticles.Shape.Puff, k.Pos + back * 1.1f + side + up * 0.15f, back * 1.2f + up * Fx.Rand(0.3f, 1.0f) + side, new Color("F2FBFF"),
+                    Fx.Rand(0.35f, 0.6f), 0.28f, 0.95f, -0.3f, 2.2f, 0, 0.5f);
+            }
+            // drift sparks in the colour of the tier
+            if (k.State == 1 && k.Tier != 0 && now - k.SparkAt > 0.05)
+            {
+                k.SparkAt = now;
+                int tier = Math.Abs(k.Tier);
+                var back = -k.Fwd; var rs = Right(k.Fwd);
+                foreach (float sd in new[] { -0.8f, 0.8f })
+                    Fx.Emit(MgParticles.Shape.Sparkle, k.Pos + back * 1.0f + rs * sd + up * 0.2f, back * 2f + rs * sd * 2f + up * Fx.Rand(1f, 3f), TierColor(tier),
+                        Fx.Rand(0.25f, 0.45f), 0.26f + 0.06f * tier, 0.05f, 7f, 1f, Fx.Rand(-6, 6));
+            }
+            // boost flame
+            if (k.Boost && now - k.FlameAt > 0.03)
+            {
+                k.FlameAt = now;
+                var back = -k.Fwd;
+                Fx.Emit(MgParticles.Shape.Puff, k.Exhaust + up * 0.1f, back * Fx.Rand(3f, 6f) + up * Fx.Rand(0, 0.6f), Mg.Tangerine.Lerp(Mg.Gold, Fx.Rand(0, 1)),
+                    Fx.Rand(0.18f, 0.3f), 0.42f, 0.1f, 0, 1.5f, 0, 0.9f);
+            }
+            // the engines rev on the grid
+            if (_cur!.Tm < 0.03f && now - k.DustAt > 0.2 && Session.Phase == Phase.Countdown)
+            {
+                k.DustAt = now;
+                Fx.Emit(MgParticles.Shape.Puff, k.Exhaust, -k.Fwd * 0.8f + up * 0.5f, new Color("DCEBFA"), 0.5f, 0.2f, 0.6f, -0.2f, 2f, 0, 0.5f);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ HUD and tags
+
+    private void UpdateHud(RallyFrame f, List<K> order, bool started)
+    {
+        _hud.Started = started || Ended; _hud.Ended = Ended; _hud.RaceTime = f.Tm; _hud.FinishCountdown = f.Fc;
+        _hud.Laps = f.Laps; _hud.TotalKarts = N;
+        var leader = order.FirstOrDefault();
+        _hud.Lap = leader?.Lap ?? 1;
+        while (_hud.Rows.Count > order.Count) _hud.Rows.RemoveAt(_hud.Rows.Count - 1);
+        for (int i = 0; i < order.Count; i++)
+        {
+            var k = order[i];
+            if (_hud.Rows.Count <= i) _hud.Rows.Add(new RallyRow());
+            var r = _hud.Rows[i];
+            r.Id = k.Id; r.Seat = k.Seat; r.Place = k.Place; r.Lap = k.Lap; r.State = k.State; r.Name = k.Name;
+            r.Finished = k.FinishTime > 0; r.FinishTime = k.FinishTime;
+            r.GapSeconds = leader is null ? 0 : Math.Max(0, (leader.Progress - k.Progress) / Math.Max(14f, k.Speed));
+            r.Map = new Vector2(k.Pos.X, k.Pos.Z);
+        }
+        if (_split) _hud.CamLabel = "";
+    }
+
+    private void UpdateTags(double dt)
+    {
+        if (_split) { foreach (var c in _cells) DriveTags(c.Tags, 52, dt); }
+        else DriveTags(_bcastTags!, 78, dt);
+    }
+
+    private void DriveTags(TagLayer layer, float range, double dt)
+    {
+        var cam = layer.Cam;
+        if (!cam.IsInsideTree()) return;
+        var camPos = cam.GlobalPosition;
+        foreach (var k in _list)
+        {
+            bool show = k.Has && k.State != 6 && (k.Pos - camPos).Length() < range;
+            if (!layer.Tags.TryGetValue(k.Id, out var tag))
+            {
+                if (!show) continue;
+                float size = N <= 12 ? 30 : 26;
+                tag = MgNameTag.Create(k.Seat, k.Name, size, N > 12);
+                layer.Parent.AddChild(tag);
+                layer.Tags[k.Id] = tag;
+            }
+            if (!show) { tag.Visible = false; continue; }
+            tag.Follow(cam, k.Pos + new Vector3(0, 2.3f, 0), 0, dt, 0);
+            tag.SetDimmed(k.State == 5);
+        }
+        DeclutterTags(layer.Tags.Values, t => t.Slot == (Find(_dir.Target)?.Seat ?? -1) || (_list.FirstOrDefault(x => x.Seat == t.Slot)?.Place ?? 99) == 1);
+    }
+
+    // ------------------------------------------------------------------ end of the race
+
+    protected override void GameOver(HashSet<int>? winnerIds)
+    {
+        if (!MarkEnded()) return;
+        Mg.Sfx("cheer_big", -2, 1f, 1.0);
+        var w = _list.FirstOrDefault(k => winnerIds?.Contains(k.Id) == true) ?? _list.OrderBy(k => k.Place).FirstOrDefault();
+        if (w is not null && _scene is not null) Fx.Confetti(w.Pos + new Vector3(0, 2.5f, 0), 70, 7f, 0.65f);
+        Log.Info("rally", $"game over, winner {(w is null ? "-" : w.Name)}");
+    }
+}

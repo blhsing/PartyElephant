@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Minigames\Rally\Data\toyland_circuit.json" LogicalName="PartyElephant.Core.Rally.toyland_circuit.json" Condition="Exists('Minigames\Rally\Data\toyland_circuit.json')" />
+  </ItemGroup>
+
 </Project>

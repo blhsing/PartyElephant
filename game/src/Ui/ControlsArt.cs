@@ -106,6 +106,22 @@ public partial class ControlsArt : Control
                 Arrow(new Vector2(128, -72) * u, new Vector2(142, -44) * u, Pal.Gold, 8 * u);
                 break;
             }
+            case ControlScheme.Drive:
+            {
+                // phone held sideways like a steering wheel, tilting; a kart on the screen, gas on the right, brake on the left
+                float a = Mathf.Sin(t * 1.6f) * 0.35f;
+                Phone(c + new Vector2(0, 4 * u), 240 * u, 118 * u, a, Vector2.One);
+                DrawColoredPolygon([new Vector2(-30, 6) * u, new Vector2(26, 6) * u, new Vector2(34, 18) * u, new Vector2(-30, 18) * u], Pal.Red);
+                DrawColoredPolygon([new Vector2(-16, -8) * u, new Vector2(10, -8) * u, new Vector2(22, 6) * u, new Vector2(-22, 6) * u], Pal.Ice);
+                DrawCircle(new Vector2(-18, 22) * u, 8 * u, Pal.Ink, true, -1, true);
+                DrawCircle(new Vector2(18, 22) * u, 8 * u, Pal.Ink, true, -1, true);
+                DrawSetTransform(c, 0, Vector2.One);
+                DrawArc(new Vector2(0, 6 * u), 150 * u, Mathf.DegToRad(-150), Mathf.DegToRad(-118), 12, Pal.Gold, 9 * u, true);
+                DrawArc(new Vector2(0, 6 * u), 150 * u, Mathf.DegToRad(-62), Mathf.DegToRad(-30), 12, Pal.Gold, 9 * u, true);
+                Arrow(new Vector2(150, 50) * u, new Vector2(150, -10) * u, Pal.Pine, 9 * u);
+                Arrow(new Vector2(-150, -10) * u, new Vector2(-150, 50) * u, Pal.Red, 9 * u);
+                break;
+            }
             default: // PanFlick: phone seen from the side, flat, flicking up with a cube above
             {
                 float ph = Mathf.PosMod(t, 1.6f) / 1.6f;

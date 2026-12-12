@@ -28,7 +28,7 @@ public partial class DebugSettingsPanel : VBoxContainer
 
         var games = HBox(6);
         games.AddChild(Label(T("Minigames:", "小遊戲：")));
-        foreach (var id in MinigameRegistry.Builtin)
+        foreach (var id in MinigameRegistry.Menu(true))
         {
             bool on = st.Minigames.Contains(id);
             string gid = id;

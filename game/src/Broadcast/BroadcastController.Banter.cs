@@ -68,6 +68,8 @@ public partial class BroadcastController
             _queue.Clear();
             _epoch++;
             _historyKey = "";
+            _picker.Reset();
+            _researchBanterCount = 0;
         }
         if (s.Settings.CommentaryOn && !s.Demo && EndpointService.Store.Config.BanterWriter() is not null)
             RefreshHistory(s);
@@ -109,7 +111,7 @@ public partial class BroadcastController
     {
         if (_validator is null || !_validator.Check(line.Text, playByPlay: false).Ok) { Log.Info("broadcast", "a queued line failed the check and was skipped"); return; }
         _director?.Remember(line.Text);
-        Say(new SpeechRequest(line.Seat, line.Text, line.Delivery ?? Delivery.Lively, false) { CreatedAt = _clock.Now });
+        Say(new SpeechRequest(line.Seat, line.Text, line.Delivery ?? Delivery.Lively, false) { CreatedAt = _clock.Now, Laugh = line.Laugh });
     }
 
     // ------------------------------------------------------------------ banter (layer B)
@@ -144,7 +146,7 @@ public partial class BroadcastController
             Phase.RoundResults => en ? "the break between rounds: the standings and who is chasing whom" : "兩局之間的休息：聊排名和誰在追誰",
             _ => en ? "a strategy tip one player could use now, a recap of someone's recent bad luck, or a running joke" : "給某位玩家一個現在能用的策略、回顧誰最近運氣不好，或延續之前的玩笑",
         };
-        var input = BuildFacts(s, moment, new Dictionary<string, object?> { [en ? "note" : "說明"] = note });
+        var input = BuildFacts(s, moment, new Dictionary<string, object?> { [en ? "note" : "說明"] = note }, null, BanterNotes(s));
         RunBanterAsync(writer, input, s.Players.Where(p => !p.Left && !p.Hidden).Select(p => p.Name).ToList(), PartySetup.From(s.Settings));
     }
 
@@ -171,12 +173,17 @@ public partial class BroadcastController
     {
         if (m.Kind == MomentKind.GiftSteal && m.Other is not null) _story.Stolen(m.Who, m.Other);
         var setup = PartySetup.From(s.Settings);
-        var plan = MomentPlans.Plan(m, Lang, setup, FactsSheet.DaysToChristmas(DateTimeOffset.Now), _rng);
+        // the greeting mentions one local or seasonal fact of the research sheet (never a date)
+        var greetingNotes = m.Kind == MomentKind.LobbyGreeting
+            ? ResearchNotes(1, ResearchTopics.Christmas, ResearchTopics.Local, ResearchTopics.Weather)
+            : [];
+        var plan = MomentPlans.Plan(m, Lang, setup, FactsSheet.DaysToChristmas(DateTimeOffset.Now), _rng, greetingNotes.Count > 0 ? greetingNotes[0].Text : null);
         MakeWriterFor(plan, out var writer);
+        if (CrowdOn(s)) Crowd.Moment(m.Kind);
         int token = _queue.AddMoment(plan, Log.Now, writer is not null);
         Log.Info("broadcast", $"moment {m.Kind}{(writer is not null ? " (writer)" : "")}");
         if (writer is null || token == 0) return;
-        var input = BuildFacts(s, plan.FactsName, plan.Facts, m);
+        var input = BuildFacts(s, plan.FactsName, plan.Facts, m, greetingNotes.Count > 0 ? greetingNotes.Select(n => n.Text).ToList() : null);
         RunMomentAsync(writer, input, token, s.Players.Where(p => !p.Left && !p.Hidden).Select(p => p.Name).ToList(), setup, plan.WaitSeconds, _epoch);
     }
 
@@ -197,7 +204,7 @@ public partial class BroadcastController
 
     // ------------------------------------------------------------------ facts
 
-    private FactsInput BuildFacts(SessionView s, string momentName, IReadOnlyDictionary<string, object?>? extra, Moment? m = null)
+    private FactsInput BuildFacts(SessionView s, string momentName, IReadOnlyDictionary<string, object?>? extra, Moment? m = null, IReadOnlyList<string>? research = null)
     {
         string lang = Lang;
         bool en = lang == "en";
@@ -217,6 +224,6 @@ public partial class BroadcastController
         string? gameName = gameId is null ? null : GameName(gameId);
         string? rules = gameId is null ? null : I18n.T($"mg.{gameId}.goal");
         return new FactsInput(lang, DateTimeOffset.Now, PartySetup.From(s.Settings), players, momentName, gameName, rules,
-            Math.Max(0, s.Round), s.Rounds, facts, evidence, []);
+            Math.Max(0, s.Round), s.Rounds, facts, evidence, [], null, research);
     }
 }

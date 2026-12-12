@@ -159,8 +159,13 @@ screenshot helpers from the screen modules: `--mg-end-shot=DIR`, `--menu-tab=…
 `--ui-click=…`, `--net-wifi`, `--net-wifi-demo`, `--dev-names` (TV shows worst-case player names for layout checks).
 Live broadcast (docs/KART_BROADCAST_PLAN.md 4.5, 4.9; code in `game/src/Broadcast`): `--broadcast-url=URL` (overrides the settings address for this run),
 `--broadcast-sample-at=S[,S…]` (speaks a voice sample), `--broadcast-cancel-at=S` (cancels it), `--broadcast-caption-at=S` (shows a long caption),
+the crowd: `--crowd-event-at=S[,S…]` (fires the next of eight feed events through the crowd: overtake, crash, fell, steal, done, hit, steal, winner), `--crowd-voice-at=S[,S…]` (plays a spoken sample on the Commentary bus, so the ducking reacts to its real level),
 `--settings-scroll=PX` (host menu settings, 9999 = bottom), `--settings-sample-at=S[,S…]` (presses the Sample buttons), `--settings-pick=pbp|col` (opens a voice picker);
 the speech service key, if it needs one, is read from the environment variable `PE_BROADCAST_KEY` (never stored or logged).
+Speech clip cache and prefetch (plan 4.9; `SpeechClipCache`, `ClipKey`, `PrefetchPlanner`, `PrefetchScheduler` in Core, `SpeechCacheService`, `BroadcastClient.Cache.cs`, `PrefetchService` in `game/src/Broadcast`):
+clips are PCM files in `<data>\speech_cache` (cap 512 MB, `PE_SPEECH_CACHE_MB` overrides; least recently used go first), keyed by sha256 of voice, level, language, exact text and the voice description version;
+`BroadcastClient.Speak` plays a hit from disk without a request and caches every completed live stream; the prefetch renders the planned clips two at a time and stops while a live line uses the server.
+Test hooks (they speak on the sample slot): `--prefetch-say-at=S[,S…]` (a planned clip: a hit once it is cached), `--prefetch-live-at=S[,S…]` (an unplanned line, the same one for each pair of times: miss, then hit), `--prefetch-clear-at=S` (empties the cache and replans), `--prefetch-log-at=S[,S…]` (logs counters).
 
 ### 5.2 GameClient (`GameClient.Instance`)
 
@@ -237,6 +242,7 @@ public partial class BumperView : MinigameViewBase
 - `SplitScreenGrid` (Control): `Setup(n)` → ceil(√n) columns, up to 6×6, partial last row centred; one `SubViewport`
   per cell, all sharing `World`; 3D content under `WorldRoot`, cameras with `SetCamera(i, cam)`, per-cell 2D in
   `CellOverlay(i)`; `CellRect(i)`, `Gap`, `Background`. Add it to `Hud`. Example: `src/Debug/DebugSizzleView.cs`.
+- `RallyView` (Jingle Rally, `src/Minigames/Rally`, see `docs/RALLY.md` "TV side"): the director camera in `Logic/RallyShotLogic.cs`, or per-human chase cameras in a `SplitScreenGrid` (setting `rallySplitScreen`). Extra switch: `--rally-primitive-karts` (primitive karts instead of the glb cars).
 
 ### 5.5 Services
 
@@ -267,6 +273,37 @@ public partial class BumperView : MinigameViewBase
   `BanterWriter` (up to 3 attempts, every line through `LineValidator.CheckBanter`, silent fallback to templates), `StoryTracker`, `Moments`,
   `LineQueue` (play-by-play interrupts banter) and `ResearchGuard` (player names never leave in a query). Game side: `BroadcastController.Banter.cs`,
   `Logic/MomentTracker`, `EndpointService`, `EndpointsDialog`, `PartySetupForm`. Test flags: `--settings-setup`, `--settings-endpoints`, `--settings-endpoints-test`.
+  Research sheet, layer C (built): `ResearchWriter` (one web-search request for the host's city, the date and five light topics, answer parsed into
+  facts), `ToneFilter` (deaths, disasters, crime, politics, illness, war, hearsay, exact dates, "today"/"tomorrow", Latin letters in zh-TW, ended
+  events, sources that are not real https pages or not among the pages the search returned), `ResearchVerifier` (second request that checks every
+  fact against its source; no explicit "keep" means dropped; nothing is published when it cannot run), `ResearchService` (background run, single flight,
+  `research.json` cache in the data folder with an eight-hour expiry, ten-minute pause after a failure), `EvergreenBank` (`game/data/evergreen.json`, 40 facts
+  per language, used when there is no internet, endpoint, city or research slot), `ResearchPicker` (no repeats). The request carries only the city, the
+  date and the topics (`ResearchGuard`); the search tool is `web_search_20250305` with thinking off, switching to `web_search_20260209` when it
+  is refused or returns no pages. The sheet feeds `FactsSheet` (season, days to Christmas, `local_and_seasonal_notes`), the lobby greeting and
+  every other banter; `ResearchRow` (host menu, party setup and model endpoints) has the "Refresh research" button and the "last updated" line.
+
+- **Crowd** (KART_BROADCAST_PLAN 4.10; `game/src/Broadcast/CrowdMixer.cs` + `Logic/CrowdLogic.cs`, samples in `game/assets/audio/crowd/`
+  listed by `crowd.json`, sources in AUDIO.md). Runs on the laptop with no model and no speech server: `BroadcastController` owns a
+  `CrowdMixer` child and drives it every frame (`DriveCrowd`), also in Fallback and crowd-only mode.
+  - *Gate*: `CrowdGate.Enabled(commentaryOn, crowdVolume)` (and not the attract demo). Off means nothing is loaded and no player exists
+    (the mixer frees its players and drops the streams; log line `crowd off`); on starts a threaded load of the 3 beds and 37 takes.
+    The Crowd bus (`AudioService`) has a hard limiter at -1 dB, volume `crowdVolume`, muted by `commentaryOn = false`.
+  - *Beds* (`BedBlender`): murmur, lively and roaring play together as looped WAVs, their levels follow `Director.Excitement(now)`
+    (smooth-stepped crossfade, rise 0.7 s, fall 2 s, the murmur never goes below 0.4). Bed phases: countdown, playing, results,
+    podium, white elephant (`CrowdGate.BedPhase`); results and podium use fixed levels. The director also gets the feed when the
+    hosts are silent (`Director.Observe`: excitement only, no speech request), so the beds follow the action without a server.
+  - *One-shots* (`CrowdBrain`): `CrowdMap` maps a feed event kind and significance, a moment kind (`MomentKind`: podium steps,
+    round result, gift picker/steal, welcome, sign-off), the countdown phase and the writer's laugh tag to cues (kind, delay, level,
+    probability). `TakePicker` never plays the same take of a kind twice in a row. `CrowdRules`: 0.35 s between any two, per-kind
+    cooldowns, at most 4 overlapping, at most 5 small reactions per 10 s (roar, applause and chant are exempt, and so are big events of significance 0.8 or more and the moments); a cue more than 1.5 s
+    late is dropped. Boos come only from villain kinds (`steal`, the trapdoor `shoved`, the gift steal moment), never from `fell`, `out`, `lost`.
+  - *Ducking* (`CrowdDucker`): the peak of the Commentary bus (above -48 dB, held 0.35 s) ducks beds by 9 dB (one-shots by 4.5 dB),
+    attack 0.12 s, release 0.6 s; after 0.8 s of silence the crowd swells by 2.5 dB for 4 s. Real speech level, no flag from the speech code.
+  - *Laugh tag*: the banter writer may add `"laugh": true` to a line (`BanterLine.Laugh`, `SpeechRequest.Laugh`); when that line has been
+    spoken to the end the crowd laughs. Template and moment lines carry no tag.
+  - *Cost*: a frame touches 3 bed players and a few counters, independent of the number of players (36 players only mean more feed
+    events, which the budget above thins out); files are loaded on a worker thread, a take that is not ready yet is skipped.
 - `Screenshot`: PrtSc (low-level keyboard hook, swallowed while the game is in front so the Snipping Tool does not
   open; key-state poll as fallback) copies the frame to the clipboard as CF_DIB + PNG, with a flash and the
   `camera_shutter` sound. Hooks: `Screenshot.ShutterSfx`, `Screenshot.ShowFlash`, event `Screenshot.Taken(bool)`;

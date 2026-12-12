@@ -20,7 +20,18 @@ public static class EventFeed
         [("trapdoor", "shove")] = 0.2f, [("trapdoor", "land")] = 0.1f,
         [("bumper", "fell")] = 0.85f, [("bumper", "pop")] = 0.5f, [("bumper", "hit")] = 0.4f,
         [("bumper", "dash")] = 0.15f, [("bumper", "land")] = 0.1f,
+        // Jingle Rally (docs/RALLY.md "Events for the director"); the value-dependent kinds are refined in RallySignificance()
+        [("rally", "lastCall")] = 0.9f, [("rally", "finish")] = 0.3f, [("rally", "lastLap")] = 0.55f, [("rally", "lap")] = 0.2f,
+        [("rally", "overtake")] = 0.3f, [("rally", "crash")] = 0.45f, [("rally", "boost")] = 0.15f, [("rally", "fell")] = 0.6f,
+        [("rally", "bump")] = 0.1f, [("rally", "jump")] = 0.1f, [("rally", "landHard")] = 0.15f, [("rally", "respawn")] = 0.1f,
     };
+
+    /// <summary>The event kinds of a minigame that the feed scores (for the prefetch planner).</summary>
+    public static IEnumerable<string> Kinds(string gameId) => Table.Keys.Where(k => k.Game == gameId).Select(k => k.Kind);
+
+    /// <summary>The highest significance a kind can reach (a strong hit counts for more, see <see cref="From"/>); null when unscored.</summary>
+    public static float? MaxSignificance(string gameId, string kind) =>
+        Table.TryGetValue((gameId, kind), out float s) ? (kind is "hit" or "shoved" or "pop" ? Math.Min(1f, s + 0.2f) : s) : null;
 
     /// <summary>Events below this never reach the director's play-by-play.</summary>
     public const float MinSignificance = 0.25f;
@@ -32,7 +43,23 @@ public static class EventFeed
         if (e.K == "land" && (e.V ?? 0) < 6f) return null;
         // a strong hit counts for more
         if (e.K is "hit" or "shoved" or "pop" && e.V is { } v) sig = Math.Clamp(sig + Math.Min(v / 20f, 0.2f), 0, 1);
+        if (gameId == "rally") sig = RallySignificance(e, sig);
         return new BroadcastEvent(gameId, e.K, e.T, e.P, e.P >= 0 ? nameOf(e.P) : null, null, sig);
+    }
+
+    /// <summary>Rally: the value says how big it was (finishing place, the place taken, impact speed, drift tier). The feed does
+    /// not know a kart's place when it falls or laps, so those stay at a middling score.</summary>
+    private static float RallySignificance(FrameEvent e, float sig)
+    {
+        int v = (int)MathF.Round(e.V ?? 0f);
+        switch (e.K)
+        {
+            case "finish": return v == 1 ? 0.95f : v is 2 or 3 ? 0.8f : 0.2f;
+            case "overtake": return v == 1 ? 0.8f : v <= 3 ? 0.6f : v <= 10 ? 0.3f : 0.2f;
+            case "crash": return (e.V ?? 0f) >= 14f ? 0.8f : 0.45f;
+            case "boost": return v >= 3 ? 0.35f : v >= 1 ? 0.15f : 0.1f;
+            default: return sig;
+        }
     }
 
     /// <summary>The winner call at the end of a round (always big, delivered dramatically).</summary>

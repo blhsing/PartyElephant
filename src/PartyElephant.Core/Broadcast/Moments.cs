@@ -45,8 +45,11 @@ public static class MomentPlans
 
     public static bool UsesWriter(MomentKind k) => k is not MomentKind.GiftPicker;
 
-    /// <summary>The plan for one moment. <paramref name="daysToChristmas"/> comes from <see cref="FactsSheet.DaysToChristmas"/>.</summary>
-    public static MomentPlan Plan(Moment m, string lang, PartySetup setup, int? daysToChristmas, Random rng)
+    /// <summary>
+    /// The plan for one moment. <paramref name="daysToChristmas"/> comes from <see cref="FactsSheet.DaysToChristmas"/>; <paramref name="seasonalFact"/>
+    /// is a fact of the research sheet (never a date) that the lobby greeting mentions, in the writer's exchange and in the template fallback.
+    /// </summary>
+    public static MomentPlan Plan(Moment m, string lang, PartySetup setup, int? daysToChristmas, Random rng, string? seasonalFact = null)
     {
         bool en = lang == "en";
         string who = m.Who, names = Join(m.Names, en);
@@ -66,8 +69,15 @@ public static class MomentPlans
                 string join = en ? "Scan the code on the screen with your phone to join in!" : "拿出手機，掃描螢幕上的條碼加入吧！";
                 if (daysToChristmas is { } d and > 0)
                     join = en ? $"Only {d} days to Christmas. {join}" : $"離聖誕節只剩{ChineseNumber.From(d)}天，{join}";
-                return new(m.Kind, [], [P(greet, Delivery.Lively), C(join, Delivery.Lively)], true, 6, 40, "lobby greeting",
-                    F((K("說明", "note"), K("電視剛打開，還沒有人加入；打招呼，說明用手機掃條碼加入", "the TV just opened, nobody has joined; greet the room and say players join by scanning the code with their phone"))));
+                var greeting = new List<BanterLine> { P(greet, Delivery.Lively) };
+                if (!string.IsNullOrWhiteSpace(seasonalFact))
+                {
+                    greeting.Add(C(en ? "Fun fact to start the night: " + seasonalFact.Trim() : "先送大家一個小知識：" + seasonalFact.Trim(), Delivery.Lively));
+                    greeting.Add(P(join, Delivery.Lively));
+                }
+                else greeting.Add(C(join, Delivery.Lively));
+                return new(m.Kind, [], greeting, true, 6, 40, "lobby greeting",
+                    F((K("說明", "note"), K("電視剛打開，還沒有人加入；打招呼、提一則在地或季節小資料，並說明用手機掃條碼加入", "the TV just opened, nobody has joined; greet the room, mention one local or seasonal note, and say players join by scanning the code with their phone"))));
             }
             case MomentKind.Welcome:
             {

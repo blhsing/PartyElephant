@@ -163,6 +163,7 @@ public class CoreBroadcastTests
             ["glide"] = ["out", "hit", "bump", "start", "idle"],
             ["trapdoor"] = ["fell", "flung", "shoved", "freeze", "count", "brake", "shove", "land", "start", "idle"],
             ["bumper"] = ["fell", "pop", "hit", "dash", "land", "start", "idle"],
+            ["rally"] = ["overtake", "crash", "boost", "lap", "lastLap", "finish", "lastCall", "fell", "start", "idle"],
         })
             foreach (var kind in kinds)
                 foreach (var lang in new[] { "zh-TW", "en" })
@@ -172,6 +173,28 @@ public class CoreBroadcastTests
     }
 
     // ---- event feed ----
+
+    [Fact]
+    public void Feed_scores_rally_events_by_their_value()
+    {
+        string? Name(int id) => "Ada";
+        float S(string kind, float v) => EventFeed.From("rally", new FrameEvent(10, kind, 3, v), Name)?.Significance ?? -1f;
+        Assert.True(S("finish", 1) >= BroadcastEvent.BigAt);
+        Assert.True(S("finish", 3) >= BroadcastEvent.BigAt);
+        Assert.True(S("finish", 9) < EventFeed.MinSignificance);
+        Assert.True(S("overtake", 1) >= BroadcastEvent.BigAt);
+        Assert.InRange(S("overtake", 6), EventFeed.MinSignificance, 0.5f);
+        Assert.True(S("overtake", 20) < EventFeed.MinSignificance);
+        Assert.True(S("crash", 15) >= BroadcastEvent.BigAt);
+        Assert.InRange(S("crash", 10), EventFeed.MinSignificance, 0.7f);
+        Assert.True(S("boost", 3) >= EventFeed.MinSignificance);
+        Assert.True(S("boost", 1) < EventFeed.MinSignificance);
+        Assert.True(S("lastCall", 0) >= BroadcastEvent.BigAt);
+        Assert.True(S("fell", 0) >= EventFeed.MinSignificance);
+        Assert.True(S("lap", 1) < EventFeed.MinSignificance);
+        Assert.Null(EventFeed.From("rally", new FrameEvent(10, "end", -1), Name));
+        Assert.Equal("Ada", EventFeed.From("rally", new FrameEvent(10, "crash", 3, 12f), Name)!.Name);
+    }
 
     [Fact]
     public void Feed_scores_events_and_skips_bookkeeping_and_soft_landings()

@@ -126,7 +126,7 @@ public static class Widgets
 
     public static Color MinigameColor(string id) => id switch
     {
-        "sizzle" => Pal.Tangerine, "glide" => Pal.Ice, "trapdoor" => Pal.Grape, "bumper" => Pal.Gold, _ => Pal.Pink,
+        "sizzle" => Pal.Tangerine, "glide" => Pal.Ice, "trapdoor" => Pal.Grape, "bumper" => Pal.Gold, "rally" => Pal.Tangerine, _ => Pal.Pink,
     };
 
     /// <summary>A key cap hint such as [Esc] or [Enter].</summary>

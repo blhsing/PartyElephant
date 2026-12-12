@@ -165,6 +165,82 @@ All audio is original or CC0. Nothing is taken from Nintendo or any other existi
 
 <!-- END GENERATED -->
 
+## Crowd (live broadcast, `game/assets/audio/crowd/`, bus Crowd)
+
+The crowd of the live broadcast (KART_BROADCAST_PLAN 4.10, ARCHITECTURE "Crowd") has its own list,
+`game/assets/audio/crowd/crowd.json` (not `manifest.json`, which `PeAudio manifest` rewrites): three looping beds and the
+takes of nine one-shot kinds. Paths are relative to `res://assets/audio/`. A unit test checks that every file named there
+exists and that every file name appears in the table below.
+
+- **Source**: real recordings from Freesound, **all CC0 1.0** (public domain dedication, no attribution needed, commercial use
+  allowed). Nothing is CC BY, NC, ND or "free for personal use"; the licence of every sound page was read and is quoted with
+  the retrieval date in `tools/audio/licenses/freesound_crowd_cc0.txt` (the same folder holds the Kenney licences). The
+  authors are credited in the table below as a courtesy.
+- **Fetched as the site's preview MP3** (the original WAV/FLAC files need a login), so the crowd went through one lossy
+  generation before it was cut. The crowd is a noisy sound, but this is the first thing to redo if it sounds dull:
+  download the originals and run the script again.
+- **Format**: mono, 44.1 kHz, 16-bit WAV (like the effects). Beds are `-23 LUFS` integrated and 18 to 20 s long; each is
+  a window of a longer recording (the flattest in level), with the head cross-faded (equal power, 2 to 2.5 s) from the
+  continuation of the tail, so the end of the file runs straight into its start. The game loops them as a WAV loop over
+  the whole file. One-shots are levelled by kind (cheer -19, roar -17, applause -21, others -20 to -21 LUFS) and
+  peak-limited to -1.5 dBFS with a look-ahead limiter; fades are 8 to 120 ms in, 120 to 600 ms out.
+- **Regenerate**: `python -I tools/audio/crowd/fetch_crowd.py <new empty dir> user:id ...` (reads each sound page, saves
+  the preview and `_meta.json`), then `python -I tools/audio/crowd/make_crowd.py <dir> [<dir> ...]` (writes the WAVs,
+  `crowd.json` and `tools/audio/crowd/report.md`). Cut points are picked from the audio, so the result is deterministic.
+  The downloads are untrusted data: they are only decoded by ffmpeg and never executed.
+- **Nobody has listened to it.** Levels, loops and cuts were checked by measurement (loudness, peaks, seam continuity, the
+  loudness curve of every source); whether a take sounds right (a word in a chant, a laugh that is too rude, a stadium
+  announcer in the roaring bed) needs ears.
+
+| file | what | Freesound id | author | licence | cut | LUFS | peak dBFS | length |
+|---|---|---|---|---|---|---|---|---|
+| `bed_murmur.wav` | bed murmur | [870659](https://freesound.org/people/CHallSmith/sounds/870659/) | CHallSmith | CC0 1.0 | window from 20.0 s, loop 20.0 s with 2.0 s seam fade | -23.0 | -7.8 | 20.0 s |
+| `bed_lively.wav` | bed lively | [870658](https://freesound.org/people/CHallSmith/sounds/870658/) | CHallSmith | CC0 1.0 | window from 159.5 s, loop 20.0 s with 2.0 s seam fade | -23.0 | -8.0 | 20.0 s |
+| `bed_roaring.wav` | bed roaring | [649156](https://freesound.org/people/tylermyers1992/sounds/649156/) | tylermyers1992 | CC0 1.0 | window from 5.0 s, loop 18.0 s with 2.5 s seam fade | -23.0 | -9.4 | 18.0 s |
+| `cheer_1.wav` | cheer | [870655](https://freesound.org/people/CHallSmith/sounds/870655/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -19.0 | -6.4 | 2.4 s |
+| `cheer_2.wav` | cheer | [870656](https://freesound.org/people/CHallSmith/sounds/870656/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -19.0 | -6.6 | 3.0 s |
+| `cheer_3.wav` | cheer | [267248](https://freesound.org/people/BerlinGameScene/sounds/267248/) | BerlinGameScene | CC0 1.0 | whole file, silence trimmed | -19.0 | -4.6 | 4.5 s |
+| `cheer_4.wav` | cheer | [651646](https://freesound.org/people/Krizin/sounds/651646/) | Krizin | CC0 1.0 | 0.0 to 4.5 s, silence trimmed | -19.2 | -1.4 | 4.5 s |
+| `cheer_5.wav` | cheer | [870624](https://freesound.org/people/CHallSmith/sounds/870624/) | CHallSmith | CC0 1.0 | 0.0 to 3.5 s, silence trimmed | -19.0 | -7.0 | 3.5 s |
+| `roar_1.wav` | roar | [730908](https://freesound.org/people/SoundBiterSFX/sounds/730908/) | SoundBiterSFX | CC0 1.0 | loudest window #1 of 4.5 s (from 6.7 s) | -17.0 | -3.2 | 4.5 s |
+| `roar_2.wav` | roar | [730908](https://freesound.org/people/SoundBiterSFX/sounds/730908/) | SoundBiterSFX | CC0 1.0 | loudest window #2 of 4.5 s (from 18.4 s) | -17.0 | -4.5 | 4.5 s |
+| `roar_3.wav` | roar | [649156](https://freesound.org/people/tylermyers1992/sounds/649156/) | tylermyers1992 | CC0 1.0 | loudest window #1 of 4.5 s (from 10.3 s) | -17.0 | -4.3 | 4.5 s |
+| `roar_4.wav` | roar | [130568](https://freesound.org/people/benfree/sounds/130568/) | benfree | CC0 1.0 | loudest window #1 of 4.5 s (from 14.6 s) | -17.0 | -4.8 | 4.5 s |
+| `gasp_1.wav` | gasp | [870626](https://freesound.org/people/CHallSmith/sounds/870626/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -5.1 | 3.3 s |
+| `gasp_2.wav` | gasp | [870627](https://freesound.org/people/CHallSmith/sounds/870627/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -6.6 | 2.9 s |
+| `gasp_3.wav` | gasp | [870628](https://freesound.org/people/CHallSmith/sounds/870628/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -5.8 | 1.7 s |
+| `gasp_4.wav` | gasp | [870629](https://freesound.org/people/CHallSmith/sounds/870629/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -7.7 | 1.5 s |
+| `ooh_1.wav` | ooh | [870650](https://freesound.org/people/CHallSmith/sounds/870650/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -7.2 | 2.8 s |
+| `ooh_2.wav` | ooh | [870651](https://freesound.org/people/CHallSmith/sounds/870651/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -6.2 | 2.9 s |
+| `ooh_3.wav` | ooh | [870652](https://freesound.org/people/CHallSmith/sounds/870652/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -6.6 | 6.3 s |
+| `ooh_4.wav` | ooh | [870653](https://freesound.org/people/CHallSmith/sounds/870653/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -8.5 | 2.7 s |
+| `ooh_5.wav` | ooh | [870654](https://freesound.org/people/CHallSmith/sounds/870654/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -7.5 | 2.6 s |
+| `laugh_1.wav` | laugh | [870635](https://freesound.org/people/CHallSmith/sounds/870635/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -6.0 | 2.1 s |
+| `laugh_2.wav` | laugh | [870637](https://freesound.org/people/CHallSmith/sounds/870637/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -5.5 | 3.2 s |
+| `laugh_3.wav` | laugh | [870639](https://freesound.org/people/CHallSmith/sounds/870639/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -6.8 | 3.7 s |
+| `laugh_4.wav` | laugh | [870640](https://freesound.org/people/CHallSmith/sounds/870640/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -7.4 | 4.6 s |
+| `laugh_5.wav` | laugh | [870642](https://freesound.org/people/CHallSmith/sounds/870642/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -5.6 | 5.6 s |
+| `groan_1.wav` | groan | [870630](https://freesound.org/people/CHallSmith/sounds/870630/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -7.5 | 3.1 s |
+| `groan_2.wav` | groan | [870631](https://freesound.org/people/CHallSmith/sounds/870631/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -5.3 | 3.1 s |
+| `groan_3.wav` | groan | [870634](https://freesound.org/people/CHallSmith/sounds/870634/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -21.0 | -4.5 | 2.3 s |
+| `boo_1.wav` | boo | [870620](https://freesound.org/people/CHallSmith/sounds/870620/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -20.0 | -5.7 | 2.8 s |
+| `boo_2.wav` | boo | [870621](https://freesound.org/people/CHallSmith/sounds/870621/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -20.0 | -5.8 | 2.8 s |
+| `boo_3.wav` | boo | [870622](https://freesound.org/people/CHallSmith/sounds/870622/) | CHallSmith | CC0 1.0 | whole file, silence trimmed | -20.0 | -6.1 | 2.7 s |
+| `applause_1.wav` | applause | [583130](https://freesound.org/people/AudioSea/sounds/583130/) | AudioSea | CC0 1.0 | loudest window #1 of 5.0 s (from 0.4 s) | -21.0 | -1.5 | 5.0 s |
+| `applause_2.wav` | applause | [858309](https://freesound.org/people/miuziqa/sounds/858309/) | miuziqa | CC0 1.0 | whole file, silence trimmed | -21.7 | -1.4 | 5.7 s |
+| `applause_3.wav` | applause | [884133](https://freesound.org/people/CAT-FOX_ALEX/sounds/884133/) | CAT-FOX_ALEX | CC0 1.0 | whole file, silence trimmed | -21.0 | -1.7 | 3.8 s |
+| `applause_4.wav` | applause | [138111](https://freesound.org/people/snakebarney/sounds/138111/) | snakebarney | CC0 1.0 | loudest window #1 of 5.0 s (from 0.5 s) | -21.2 | -1.4 | 5.0 s |
+| `applause_5.wav` | applause | [859009](https://freesound.org/people/ElevatorFan2020/sounds/859009/) | ElevatorFan2020 | CC0 1.0 | whole file, silence trimmed | -21.0 | -1.5 | 6.0 s |
+| `chant_1.wav` | chant | [819342](https://freesound.org/people/wordwiz1/sounds/819342/) | wordwiz1 | CC0 1.0 | whole file, silence trimmed | -22.0 | -5.3 | 4.9 s |
+| `chant_2.wav` | chant | [438434](https://freesound.org/people/craigsmith/sounds/438434/) | craigsmith | CC0 1.0 | loudest window #1 of 3.0 s (from 0.0 s) | -22.0 | -8.1 | 3.0 s |
+| `chant_3.wav` | chant | [438434](https://freesound.org/people/craigsmith/sounds/438434/) | craigsmith | CC0 1.0 | loudest window #2 of 3.0 s (from 12.8 s) | -22.0 | -10.2 | 3.0 s |
+
+Takes per kind: cheer 5, roar 4, gasp 4, ooh 5, laugh 5, groan 3, boo 3, applause 5, chant 3. The `chant` kind is the weak
+spot: under a safe licence there is **one real chant** ("Thank you" shouted by a crowd, `chant_1`) and two cuts of a
+bullfight crowd shouting "Ole" (`chant_2`, `chant_3`); no clean "3, 2, 1" countdown crowd was found (the New Year
+countdown recordings are distorted and long, and could not be cut without listening). The games use it as the countdown
+cheer. A recorded counting crowd is the missing sample; a synthesized one was not made.
+
 ## Sources and licenses
 
 | What | Source | License |
@@ -174,6 +250,7 @@ All audio is original or CC0. Nothing is taken from Nintendo or any other existi
 | Sound effects marked "synth" | Synthesized by `tools/audio` (`Sfx.cs`, `Inst.cs`) | Original, project license |
 | Sound effects marked "synth + Kenney …" and the `vo_*` announcer | Synthesis layered with samples from Kenney packs: RPG Audio, Impact Sounds, Casino Audio, Voiceover Pack (kenney.nl) | Kenney assets are CC0 1.0 (public domain); no attribution required |
 | Phone sounds | Synthesized by `tools/audio` (`Extra.cs`) | Original, project license |
+| Crowd beds and reactions (`crowd/*.wav`) | 37 recordings on freesound.org (CHallSmith, tylermyers1992, benfree, SoundBiterSFX, AudioSea, ...), see the Crowd section and `tools/audio/licenses/freesound_crowd_cc0.txt` | **CC0 1.0** (public domain); no attribution required |
 
 Libraries used by the tool only (nothing is shipped): NVorbis (MIT), OggVorbisEncoder (MIT). ffmpeg is used as an
 external program for decoding and for AAC / MP3 / Vorbis encoding.
@@ -251,7 +328,7 @@ State on 2026-11-29, evening (details and how to resume: `docs/progress/audio.md
 - `bumper` has a weak loop join too (mismatch 0.32, 30-bar loop).
 - The glide tiers are the same take sped up (pitch rises too); the separately prompted high-intensity take was not
   generated.
-- Crowd sounds (applause, cheers, "aww") and the "uh-oh" voice are synthesized, not recorded; they are the effects
-  most likely to sound artificial.
+- The sound effects `applause`, `cheer_*`, `crowd_aww` and `crowd_ooh` and the "uh-oh" voice are synthesized, not recorded; they are the effects
+  most likely to sound artificial. The live broadcast's crowd (above) uses recordings instead.
 - Not tested in Godot or on phones: loop playback in the engine, WAV loop detection on import, and phone playback on
   real iOS / Android devices.

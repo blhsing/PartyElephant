@@ -18,7 +18,8 @@ public static class ToylandCircuit
     private static Seg Ar(int sec, float r, float deg, float w0, float w1, float y0 = 0, float y1 = 0, float b0 = 0, float b1 = 0, int free = 0) =>
         new(true, sec, MathF.Abs(deg) * MathF.PI / 180f * r, r, deg, w0, w1, y0, y1, b0, b1, free, "", 0);
 
-    public static RallyTrack Create()
+    /// <param name="walled">true = the original edges (walls, shoulders, one open edge); false (default) = verges everywhere except the open drop in Avalanche Pass.</param>
+    public static RallyTrack Create(bool walled = false)
     {
         // The lap is a stadium: the west leg runs north (sections 1 to 3), the top hairpin is the Frozen Lake (4), the east
         // leg runs south (5 to 7) and the bottom turn is the banked spiral around the Great Tree (8), whose last stretch is
@@ -108,14 +109,14 @@ public static class ToylandCircuit
         float sec(int i) => starts[i];
         var sections = new RallySection[]
         {
-            Sec("giftWrap", "禮物包裝直道", "Gift Wrap Straight", sec(0), sec(1), RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall),
-            Sec("gingerbread", "薑餅村", "Gingerbread Village", sec(1), sec(2), RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall),
-            Sec("candyCane", "拐杖糖森林", "Candy Cane Forest", sec(2), sec(3), RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall),
-            Sec("frozenLake", "冰凍湖", "Frozen Lake", sec(3), sec(4), RallySurface.Ice, RallyEdge.Shoulder, RallyEdge.Shoulder),
-            Sec("toyTrain", "玩具火車平交道", "Toy Train Crossing", sec(4), sec(5), RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall),
-            Sec("skiJump", "跳台滑雪峽谷", "Ski Jump Ravine", sec(5), sec(6), RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall),
-            Sec("avalanche", "雪崩山道", "Avalanche Pass", sec(6), sec(7), RallySurface.Road, RallyEdge.Wall, RallyEdge.Open),
-            Sec("greatTree", "聖誕大樹", "The Great Tree", sec(7), N, RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall),
+            Sec("giftWrap", "禮物包裝直道", "Gift Wrap Straight", sec(0), sec(1), RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall, walled, null),
+            Sec("gingerbread", "薑餅村", "Gingerbread Village", sec(1), sec(2), RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall, walled, null),
+            Sec("candyCane", "拐杖糖森林", "Candy Cane Forest", sec(2), sec(3), RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall, walled, null),
+            Sec("frozenLake", "冰凍湖", "Frozen Lake", sec(3), sec(4), RallySurface.Ice, RallyEdge.Shoulder, RallyEdge.Shoulder, walled, 24f),
+            Sec("toyTrain", "玩具火車平交道", "Toy Train Crossing", sec(4), sec(5), RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall, walled, null),
+            Sec("skiJump", "跳台滑雪峽谷", "Ski Jump Ravine", sec(5), sec(6), RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall, walled, 14f),
+            Sec("avalanche", "雪崩山道", "Avalanche Pass", sec(6), sec(7), RallySurface.Road, RallyEdge.Wall, RallyEdge.Open, walled, 14f),
+            Sec("greatTree", "聖誕大樹", "The Great Tree", sec(7), N, RallySurface.Road, RallyEdge.Wall, RallyEdge.Wall, walled, 14f),
         };
 
         // start line 100 m into the Gift Wrap Straight (the grid, 96 m long, lies behind it)
@@ -170,8 +171,11 @@ public static class ToylandCircuit
         };
     }
 
-    private static RallySection Sec(string id, string zh, string en, float u0, float u1, RallySurface surf, RallyEdge left, RallyEdge right) =>
-        new() { Id = id, NameZh = zh, NameEn = en, U0 = u0, U1 = u1, Surface = surf, LeftEdge = left, RightEdge = right, ShoulderWidth = 7f };
+    // walled = the old edges as given; otherwise every wall or shoulder becomes a verge (an open edge stays a drop)
+    private static RallySection Sec(string id, string zh, string en, float u0, float u1, RallySurface surf, RallyEdge left, RallyEdge right, bool walled, float? vergeLimit) =>
+        new() { Id = id, NameZh = zh, NameEn = en, U0 = u0, U1 = u1, Surface = surf, ShoulderWidth = 7f,
+            LeftEdge = walled || left == RallyEdge.Open ? left : RallyEdge.Verge, RightEdge = walled || right == RallyEdge.Open ? right : RallyEdge.Verge,
+            VergeLimit = walled ? null : vergeLimit };
 
     // End position of the turtle for a given length of the free straight and radius of the free arc.
     private static (float X, float Z) End(List<Seg> segs, float b, float rb)

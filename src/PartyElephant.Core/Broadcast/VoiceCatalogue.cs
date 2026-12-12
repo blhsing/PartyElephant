@@ -29,6 +29,8 @@ public sealed class VoiceCatalogue
     public IReadOnlyList<HostVoice> Voices { get; }
     public string DefaultPlayByPlay { get; }
     public string DefaultColour { get; }
+    /// <summary>The "version" of voices.json (bumped when descriptions change; part of every cached clip key).</summary>
+    public int Version { get; private init; }
 
     private VoiceCatalogue(List<HostVoice> voices, string pbp, string colour)
     {
@@ -60,7 +62,7 @@ public sealed class VoiceCatalogue
         string col = defaults.GetProperty("colour").GetString()!;
         if (list.All(x => x.Id != pbp)) throw new FormatException($"default voice '{pbp}' is not in the catalogue");
         if (list.All(x => x.Id != col)) throw new FormatException($"default voice '{col}' is not in the catalogue");
-        return new VoiceCatalogue(list, pbp, col);
+        return new VoiceCatalogue(list, pbp, col) { Version = root.TryGetProperty("version", out var ver) && ver.ValueKind == JsonValueKind.Number ? ver.GetInt32() : 0 };
     }
 
     public static VoiceCatalogue Load(string path) => Parse(File.ReadAllText(path));

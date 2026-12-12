@@ -264,7 +264,7 @@ public class MinigameRallyTests
     [Fact]
     public void Projection_gives_lateral_offset_offtrack_surface_and_wall_limits()
     {
-        var m = new RallyTrackModel(ToylandCircuit.Create());
+        var m = new RallyTrackModel(ToylandCircuit.Create(walled: true));
         int hint = -1;
         for (float s = 5; s < m.Length; s += 13.7f)
         {
@@ -697,11 +697,13 @@ public class MinigameRallyTests
         var fast = Release(70, "windup"); var slow = Release(80, "snowplow");
         Assert.True(fast.V > (slow.V ?? 0f), $"Wind-Up tier {fast.V} vs Snowplow {slow.V}");
     }
+    private static readonly RallyOptions WalledTrack = new() { Track = ToylandCircuit.Create(walled: true) };
+
 
     [Fact]
     public void Walls_scrape_scrub_speed_and_keep_the_kart_on_the_road()
     {
-        var rig = new Rig();
+        var rig = new Rig(1, WalledTrack);
         var m = rig.M;
         rig.Place(0, m.StartS - 80f, 0, 22f, 0.5f);   // heading 29 degrees off, towards the right wall
         float half = m.PositionAt(m.StartS - 80f, 0).Half;
@@ -713,14 +715,14 @@ public class MinigameRallyTests
         // a head-on hit costs far more speed than a glancing one
         float Speed(float angle)
         {
-            var r = new Rig();
+            var r = new Rig(1, WalledTrack);
             r.Place(0, m.StartS - 80f, 0, 22f, angle);
             r.Drive(60, _ => (Buttons.A, 0f));
             return r.K().Speed;
         }
         Assert.True(Speed(0.2f) > Speed(0.7f) + 1f, "glancing hits keep more speed");
         // the phone gets a hit haptic
-        var r2 = new Rig();
+        var r2 = new Rig(1, WalledTrack);
         r2.Place(0, m.StartS - 80f, 0, 22f, 0.6f);
         bool hit = false;
         for (int t = 0; t < 90; t++) { r2.Set(0, Buttons.A, 0); r2.Step(); hit |= r2.G.PhoneFeedback(r2.Id()).Haptic is Haptics.Hit or Haptics.Bump; }
@@ -1109,5 +1111,57 @@ public class MinigameRallyTests
         double snapMs = snap.Elapsed.TotalMilliseconds / 300;
         _out.WriteLine($"36 karts: Tick {ms:F3} ms average over {n} ticks ({ms / 16.67 * 100:F1} % of a 60 Hz frame); bot inputs {botMs:F3} ms; snapshot + JSON {snapMs:F3} ms");
         Assert.True(ms < 1.0, $"Tick took {ms:F3} ms on average (budget 1 ms)");
+    }
+}
+
+/// <summary>Kart step 3: the session hands the race its grid (reverse of the overall ranking) and the lap setting.</summary>
+public class RallySessionWiringTests
+{
+    private static (Session S, List<JingleRally> Games) Run(int rounds, int laps)
+    {
+        PartyElephant.Core.Minigames.Minigames.RegisterAll();
+        var games = new List<JingleRally>();
+        var s = new Session(new GameSettings { Rounds = rounds, Minigames = ["rally"], WhiteElephant = false, RallyLaps = laps, Language = "en" }, new SessionOptions
+        {
+            CountdownSeconds = 0.1, RoundResultsSeconds = 0.1, BotReadySeconds = 0.1,
+            MinigameFactory = id => { var g = MinigameRegistry.Create(id); if (g is JingleRally r) games.Add(r); return g; },
+            KnownMinigames = () => [.. MinigameRegistry.Builtin, "rally"],
+        }, seed: 5);
+        for (int i = 0; i < 5; i++) s.AddBot();
+        s.Start();
+        return (s, games);
+    }
+
+    [Fact]
+    public void The_first_race_has_a_seeded_grid_and_the_next_one_starts_in_reverse_ranking_order()
+    {
+        var (s, games) = Run(rounds: 2, laps: 2);
+        Assert.NotEmpty(games);
+        Assert.All(games, g => Assert.Null(g.Options.GridOrder));        // nothing scored yet: random grid
+        Assert.All(games, g => Assert.Equal(2, g.Options.Laps));          // the lap setting reaches the race
+        s.RunUntil(x => { if (x.Phase == Phase.Practice) x.ReadyAll(); return x.Phase == Phase.RoundResults; }, maxTicks: 60 * 60 * 15);
+        s.Next();
+        Assert.Equal(1, s.State.RoundIndex);
+        var ranking = s.Ranking().Select(p => p.Id).ToList();
+        var grid = games[^1].Options.GridOrder;
+        Assert.NotNull(grid);
+        Assert.Equal(Enumerable.Reverse(ranking).ToList(), grid!.ToList());     // last place on pole, the leader at the back
+        Assert.Equal(grid![0], ranking[^1]);
+        // and the sim really parks them like that: pole position is the first in the list
+        var pole = games[^1].GetKart(grid[0]);
+        var back = games[^1].GetKart(grid[^1]);
+        Assert.True(pole.S > back.S || pole.Progress > back.Progress, "pole position must be ahead of the back of the grid");
+    }
+
+    [Fact]
+    public void Rally_is_opt_in_not_in_the_default_set_and_the_split_screen_setting_defaults_on()
+    {
+        Assert.DoesNotContain("rally", GameSettings.Default().Minigames);
+        Assert.Contains("rally", MinigameRegistry.Menu(true));
+        Assert.DoesNotContain("rally", MinigameRegistry.Menu(false));
+        Assert.True(GameSettings.Default().RallySplitScreen);
+        var off = CoreJson.Deserialize<GameSettings>("{\"rallySplitScreen\":false}")!;
+        Assert.False(off.RallySplitScreen);
+        Assert.True(CoreJson.Deserialize<GameSettings>("{\"rounds\":3}")!.RallySplitScreen);    // old settings files
     }
 }

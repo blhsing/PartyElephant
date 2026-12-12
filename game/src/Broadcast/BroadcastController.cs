@@ -29,6 +29,11 @@ public partial class BroadcastController : Node
     public static BroadcastController? Instance { get; private set; }
 
     public BroadcastClient Client { get; private set; } = null!;
+    /// <summary>The crowd (plan 4.10): beds and reactions on the Crowd bus. Needs no speech server.</summary>
+    public CrowdMixer Crowd { get; private set; } = null!;
+    private Phase _lastPhase = Phase.Lobby;
+    /// <summary>Renders the likely lines ahead into the speech clip cache (plan 4.9).</summary>
+    public PrefetchService Prefetch { get; private set; } = null!;
     public VoiceCatalogue? Catalogue => BroadcastData.Voices;
     public SampleLines? Samples => BroadcastData.Samples;
     /// <summary>The caption of a line in games that share the screen: a pill above the bottom edge.</summary>
@@ -71,6 +76,11 @@ public partial class BroadcastController : Node
         ProcessMode = ProcessModeEnum.Always;
         Client = new BroadcastClient { Name = "BroadcastClient" };
         AddChild(Client);
+        Crowd = new CrowdMixer { Name = "CrowdMixer" };
+        AddChild(Crowd);
+        Prefetch = new PrefetchService { Name = "Prefetch" };
+        AddChild(Prefetch);
+        Prefetch.Init(Client);
         Client.StateChanged += OnServerState;
         var layer = new CanvasLayer { Layer = 25, Name = "SubtitleLayer" };
         AddChild(layer);
@@ -144,6 +154,7 @@ public partial class BroadcastController : Node
         var names = s.Players.Where(p => !p.Left && !p.Hidden).Select(p => p.Name).ToList();
         EnsureDirector(names, PartySetup.From(st));
         BanterOnSession(s);
+        Prefetch.OnSession(s, _pbp, _col, Lang, _setup);
         UpdateBand(s);
 
         bool playing = s.Phase == Phase.Playing && s.Minigame is not null;
@@ -198,6 +209,7 @@ public partial class BroadcastController : Node
         CancelCommentary();
         if (_director is null) return;
         _director.ResetGame(gameId, _clock.Now);
+        Crowd.NewRound();
         if (Allowed()) _director.Push(EventFeed.Start(gameId, 0), _clock.Now);
         Log.Info("broadcast", $"run {key} ({Lang}); hosts {_pbp?.Id}/{_col?.Id}; server {Client.State}");
     }
@@ -218,8 +230,16 @@ public partial class BroadcastController : Node
         _story.RoundDone(lr.Round, lr.MinigameId, lr.Placements.Select(p => (p.PlayerId, s.Players.FirstOrDefault(x => x.Id == p.PlayerId)?.Name, p.Place)), lr.Placements.Count);
         var first = lr.Placements.Where(p => p.Place == 1).Select(p => (int?)p.PlayerId).FirstOrDefault();
         if (first is not { } id) return;
-        if (!Allowed()) return;
         string? name = s.Players.FirstOrDefault(p => p.Id == id)?.Name;
+        if (!Allowed())
+        {
+            // no hosts (crowd only / fallback): the crowd still reacts to the winner
+            var win = EventFeed.Winner(_runGame, (int)GameClient.Instance.FrameTick, id, name);
+            _director.Observe(win, _clock.Now);
+            if (CrowdOn(s)) Crowd.Event(win);
+            return;
+        }
+        if (CrowdOn(s)) Crowd.Event(EventFeed.Winner(_runGame, (int)GameClient.Instance.FrameTick, id, name));
         _director.Push(EventFeed.Winner(_runGame, (int)GameClient.Instance.FrameTick, id, name), _clock.Now);
     }
 
@@ -231,7 +251,14 @@ public partial class BroadcastController : Node
         var events = _feed.Take(gameId, frame, id => s.Players.FirstOrDefault(p => p.Id == id)?.Name);
         if (events.Count == 0 || !s.Settings.CommentaryOn) return;
         foreach (var e in events) _story.Push(e);
-        if (!Allowed()) return;
+        bool crowd = CrowdOn(s);
+        if (crowd) foreach (var e in events) Crowd.Event(e);
+        if (!Allowed())
+        {
+            // the hosts are not talking, but the crowd's excitement still follows the action
+            if (crowd) foreach (var e in events) _director.Observe(e, _clock.Now);
+            return;
+        }
         foreach (var e in events) _director.Push(e, _clock.Now);
     }
 
@@ -243,6 +270,7 @@ public partial class BroadcastController : Node
         if (_s is not { } s) return;
         var st = s.Settings;
         _clock.Advance(delta, _runKey is not null && !s.Paused);
+        DriveCrowd(s, delta);
 
         // /health: only while commentary is on and an address is set
         if (st.CommentaryOn && Client.BaseUri is not null && Catalogue is not null && _health.Due(Log.Now))
@@ -250,6 +278,8 @@ public partial class BroadcastController : Node
             _health.Checked(Log.Now, Client.State == SpeechServerState.Connected);   // re-armed now, answered below
             _ = Client.CheckHealthAsync();
         }
+
+        ResearchTick(s);
 
         if (!AllowedShow())
         {
@@ -267,6 +297,20 @@ public partial class BroadcastController : Node
             if (req is not null) { if (req.IsPlayByPlay) _queue.Interrupted(); Say(req); return; }
         }
         BanterTick(s, speaking);
+    }
+
+    private bool CrowdOn(SessionView s) => !s.Demo && CrowdGate.Enabled(s.Settings.CommentaryOn, s.Settings.CrowdVolume);
+
+    /// <summary>Every frame: the crowd follows the settings, the phase and the director's excitement (also with no speech server).</summary>
+    private void DriveCrowd(SessionView s, double delta)
+    {
+        bool on = CrowdOn(s);
+        if (on && s.Phase != _lastPhase && s.Phase == Phase.Countdown) { Crowd.NewRound(); Crowd.Countdown(); }
+        _lastPhase = s.Phase;
+        double ex = _director?.Excitement(_clock.Now) ?? 0;
+        ex = s.Phase switch { Phase.Podium => 0.75, Phase.WhiteElephant => 0.4, Phase.RoundResults => Math.Min(ex, 0.45), Phase.Countdown => 0.2, _ => ex };
+        bool suspended = AudioService.Instance?.IsSuspended ?? false;
+        Crowd.Drive(on, suspended, s.Paused, CrowdGate.BedPhase(s.Phase), ex, delta);
     }
 
     private void Say(SpeechRequest req)
@@ -303,6 +347,7 @@ public partial class BroadcastController : Node
                 }
                 if (t.WasHeard) _director?.Spoken(t.StartedAt, t.Duration);
             }
+            if (l.Status == LineStatus.Finished && req.Laugh && _s is { } cs && CrowdOn(cs)) Crowd.JokeTag();      // the writer tagged this line as a joke
             if (_current == l) { _current = null; _speakingBanter = false; _lastLineEnd = Log.Now; CapEnded(); }
         };
         Log.Debug("broadcast", $"say [{req.Seat}/{req.Delivery}{(req.Interrupt ? "/interrupt" : "")}] {text}");
