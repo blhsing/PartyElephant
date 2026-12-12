@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace PartyElephant.Core.Broadcast;
 
 /// <summary>One line of an exchange: who says it and what. <paramref name="Delivery"/> null = the director's choice (lively).</summary>
-public sealed record BanterLine(HostSeat Seat, string Text, Delivery? Delivery = null);
+public sealed record BanterLine(HostSeat Seat, string Text, Delivery? Delivery = null, bool Laugh = false);
 
 public sealed record BanterResult(IReadOnlyList<BanterLine> Lines, ModelFailure Failure, int Attempts, IReadOnlyList<string> Rejected)
 {
@@ -88,7 +88,8 @@ public sealed class BanterWriter(ITextModel model, string lang)
                         string? who = el.TryGetProperty("who", out var w) && w.ValueKind == JsonValueKind.String ? w.GetString() : null;
                         string? t = el.TryGetProperty("text", out var tx) && tx.ValueKind == JsonValueKind.String ? tx.GetString() : null;
                         if (string.IsNullOrWhiteSpace(t)) continue;
-                        result.Add(new BanterLine(SeatOf(who), t.Trim()));
+                        bool laugh = el.TryGetProperty("laugh", out var lf) && lf.ValueKind == JsonValueKind.True;
+                        result.Add(new BanterLine(SeatOf(who), t.Trim(), null, laugh));
                     }
                 if (result.Count > 0) return result;
             }
