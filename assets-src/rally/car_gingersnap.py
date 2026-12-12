@@ -30,26 +30,23 @@ def cookie(m):
 
 
 def wing(m):
-    path = [(-.397, .377, .594), (-.397, .414, 1.077), (-.337, .422, 1.172),
-            (-.237, .422, 1.203), (.237, .422, 1.203), (.337, .422, 1.172),
-            (.397, .414, 1.077), (.397, .377, .594)]
-    m.tube(path, .057, "Berry", 'Y', 6)
+    # Shoulder-height hoop with a clear gap to the tail plane.
+    path = [(-.296, .42, .59), (-.296, .453, .754), (-.225, .469, .829),
+            (.225, .469, .829), (.296, .453, .754), (.296, .42, .59)]
+    m.tube(path, .044, "Berry", 'Y', 5)
     for s in k.SIDES:
-        for h in (.726, .885, 1.044):
-            m.stack([[(s*.397+.059*a, .377+(h-.594)*.076+.059*b, h+d+.026*b)
-                      for a, b in c.circle(6)] for d in (-.039, .039)], "Sugar")
-        m.tube([(s*x, .376, z) for x, z in ((.391, 1.091), (.323, 1.16),
-                (.241, 1.128), (.159, 1.165), (.086, 1.13), (0, 1.165))], .023, "Sugar", 'Y')
-        m.block((s*.412, .84, .774), (.066, .131, .347), "Chrome")
-    for x in (-.18, 0, .18):
-        m.profile((x, .422, 1.203), [(-.041, .06), (.041, .06)], "Sugar", 6, 'X')
-    m.stack([[(x, .855+u, .951+v) for u, v in c.rounded(.282, .104, .026)]
-             for x in (-.798, .798)], "Tan")
-    m.block((0, .855, .947), (1.603, .293, .036), "Sugar")
+        m.profile((s*.296, .438, .705), [(-.036, .047), (.036, .047)], "Sugar", 4)
+        m.block((s*.439, .95, .632), (.063, .106, .147), "Chrome")
+        m.ball((s*.722, .957, .736), (.084, .079, .084), "JellyMint", 10, 3)
+    for x in (-.16, 0, .16):
+        m.profile((x, .469, .829), [(-.034, .047), (.034, .047)], "Sugar", 4, 'X')
+    m.stack([[(x, .957+u, .715+v) for u, v in c.rounded(.227, .075, .017)]
+             for x in (-.805, .805)], "Tan")
+    m.block((0, .957, .712), (1.614, .236, .022), "Sugar")
     for s in k.SIDES:
-        for i in range(-5, 6):
-            m.panel([(.133*i+s*v*.53+u, .855+v, 1.005)
-                     for u, v in c.rounded(.019, .231, 0)], "Caramel")
+        for i in range(-4, 5):
+            m.panel([(.153*i+s*v*.73+u, .957+v, .754)
+                     for u, v in c.rounded(.017, .19, 0)], "Caramel")
 
 
 def build():
@@ -64,7 +61,9 @@ def build():
     for deck in (BONNET, DECK):
         body.loft(deck, "Slot", 2)
     for axle in (FRONT, REAR):
-        k.arches(body, axle, .062, 1.65, 11, .057)
+        # The inboard edge flows down into the bonnet, the outboard edge
+        # wraps below the wheel centre and meets the sill and splitter.
+        k.arches(body, axle, .061, 1.848, 12, .032, tucked=True)
     k.sills(body, trim, [(-.407, .565, .585), (-.305, .62, .541),
                          (.295, .62, .535), (.39, .565, .62)], .149, "Chrome")
     k.screen(trim, -.447, .578, .852, .426, .192, "Sugar")
@@ -83,9 +82,9 @@ def build():
         trim.tube([(s*.628, -.332+i*.0415, (.358, .296, .282, .296)[i % 4])
                    for i in range(17)], .029, "Sugar", n=4)
         trim.badge((s*.624, 0, .420), .091, "FirSilk", field="Sugar")
-        for y, z, color in ((-.818, .528, "JellyRed"), (.698, .668, "JellyMint")):
-            trim.ball((s*.355, y, z), (.09, .09, .102), color, 10, 3)
+        trim.ball((s*.355, -.818, .528), (.09, .09, .102), "JellyRed", 10, 3)
     trim.block((0, 1.017, .238), (1.085, .083, .072), "Chrome")
     k.lamps(trim, (.414, -1.053, .351), (.395, 1.021, .382), .093)
-    k.pipe(root, trim, 1.105, .182)
+    k.plate(trim, 1.05, .333, "101")
+    k.pipe(root, trim, 1.139, .159)
     k.finish(root, body, trim)

@@ -21,10 +21,10 @@ def spare(m):
     def point(x, y, z):
         return x, .986+.8849*y+.465*z, .789-.465*y+.8849*z
 
-    m.stack([[point(r*round(a, 8), r*b, z) for a, b in c.circle(24)]
-             for z, r in ((-.058, .213), (.031, .223), (.063, .193))], "Rubber")
-    for r, z, color in ((.169, .066, "Cream"), (.134, .07, "Chrome"), (.11, .074, "Rotor")):
-        m.panel([point(r*a, r*b, z) for a, b in c.circle(16)], color)
+    m.stack([[point(r*round(a, 8), r*b, z) for a, b in c.circle(28)]
+             for z, r in ((-.069, .22), (.063, .204))], "Rubber")
+    m.panel([point(.179*a, .179*b, .068) for a, b in c.circle(28)], "Cream")
+    m.panel([point(.125*a, .125*b, .073) for a, b in c.circle(24)], "Rotor")
     m.panel([point(a*r, b*r, .078) for i, (a, b) in enumerate(c.circle(16))
              for r in [.118 if i % 2 else .024]], "Silver")
     m.dome([point(.045*a, .045*b, .079) for a, b in c.circle(8)], point(0, 0, .114), "GoldMetal")
@@ -43,9 +43,9 @@ def build():
                          (.333, .476, .639), (.482, .485, .715),
                          (.644, .478, .792)], .265)
     for axle in (FRONT, REAR):
-        k.arches(body, axle, depth=.043, sweep=1.46, steps=11)
+        k.arches(body, axle, depth=.043, sweep=1.46, steps=10)
     k.screen(trim, -.181, .792, 1.006, rake=.097)
-    k.grille(trim, -1.169, .507, .462, .511, bars=12)
+    k.grille(trim, -1.169, .507, .462, .511, bars=11)
     # Centre hinge and raised bonnet spine, between the cream racing stripes.
     spine = HOOD[:3] + [(-.64, .5496, .707, .576, .125)]
     body.stack([[(u, y, z+h/2+v) for u, v in
@@ -54,8 +54,12 @@ def build():
     trim.strip([[(-.009, y, z+h/2+.033), (.009, y, z+h/2+.033)]
                 for y, z, w, h, r in spine], "Chrome")
     spare(trim)
-    trim.star((0, -1.146, .831), .09, .038, "GoldMetal")
-    trim.profile((0, -1.143, .762), [(-.043, .047), (.043, .024)], "GoldMetal", 8)
+    # Faceted mascot stands proud of the top rail, facing the front camera.
+    trim.dome([(r*a, -1.236, .764+r*b) for i, (a, b) in enumerate(c.circle(10, k.PI/2))
+               for r in [.052 if i % 2 else .118]], (0, -1.267, .766), "GoldMetal")
+    trim.block((0, -1.204, .736), (.085, .074, .059), "GoldMetal")
+    trim.strip([[(x, y, z) for z in (.817, .842)]
+                for x, y in ((-.367, -.118), (0, -.175), (.367, -.118))], "Chrome", reverse=True)
     trim.block((0, -1.089, .584), (1.205, .056, .061), "Chrome")
     for s in k.SIDES:
         # Coach line, louvred engine doors and a step between the wings.
@@ -68,7 +72,7 @@ def build():
         for y, x, r, width in (FRONT, REAR):
             trim.tube([(s*.263, y, r+.045), (s*(x-.05), y, 2*r+.045)],
                       .033, "Chrome", n=3)
-        trim.tube([(s*.352, -.472, .478), (s*.492, -.423, .451),
+        trim.tube([(s*.356, -.472, .478), (s*.492, -.423, .451),
                    (s*.556, -.311, .332), (s*.558, .298, .332),
                    (s*.601, .395, .356)], .043, "Chrome", 'Z', 4)
         trim.tube([(s*.37, -.357, .47), (s*.513, -.309, .432),
@@ -86,6 +90,7 @@ def build():
     trim.block((0, 1.144, .319), (.911, .085, .079), "Chrome")
     trim.profile((0, .688, .826), [(-.025, .05), (.018, .044)], "Chrome", 8)
     trim.badge((0, -.528, .844), .115, "GoldMetal", 'Z', .055, "Claret")
-    k.lamps(trim, (.406, -1.139, .628), (.182, 1.187, .461), .116)
-    k.pipe(root, trim, 1.293, .244)
+    k.lamps(trim, (.406, -1.139, .628), (.193, 1.195, .469), .116)
+    k.plate(trim, 1.213, .424, "1")
+    k.pipe(root, trim, 1.328, .212)
     k.finish(root, body, trim)

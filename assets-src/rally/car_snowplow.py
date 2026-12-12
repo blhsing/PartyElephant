@@ -34,11 +34,32 @@ def mouldboard(m):
                     "Gold", reverse=s < 0)
         # Hinge and telescoping lift ram stay behind the mouldboard.
         m.block((s*.385, -.815, .39), (.114, .364, .136), "Rotor")
-        m.tube([(s*.418, -.709, .429), (s*.555, -.857, .586)], .069, "Gold", n=6)
-        m.tube([(s*.526, -.821, .551), (s*.679, -.97, .726)], .038, "Chrome", n=6)
-        m.profile((s*.672, -.948, .714), [(-.079, .059), (.079, .059)], "Steel", 6, 'X')
+        m.tube([(s*.418, -.709, .429), (s*.555, -.857, .586)], .069, "Gold", n=4)
+        m.tube([(s*.526, -.821, .551), (s*.679, -.97, .726)], .038, "Chrome", n=4)
+        m.profile((s*.672, -.948, .714), [(-.079, .059), (.079, .059)], "Steel", 4, 'X')
         m.tube([(s*.945, -1.04, .785), (s*.945, -1.04, 1.084)], .021, "Berry")
         m.ball((s*.945, -1.04, 1.101), (.045, .044, .053), "Amber", 6, 1)
+
+
+def snowbank(m):
+    # The powder curls over the cutting edge, below the hazard markings.
+    rows = []
+    for i in range(-6, 7):
+        x = i*.153
+        y = -1.194-VEE*(1-abs(x)/BLADE_HALF)
+        h = (.385, .307, .328, .227, .258, .178, .118)[abs(i)]
+        rows.append([(x, y+d, z) for d, z in ((-.042, .095), (-.064, .49*h+.056),
+                                               (.036, h), (.179, h*.78))])
+    m.stack(rows, "Powder")
+
+
+def flag(m):
+    m.tube([(0, .707, 1.78), (0, .707, 2.15)], .019, "Steel")
+    # Three red and white stripes on a single trailing pennant.
+    for i, mat in enumerate(("Berry", "Snow", "Berry")):
+        m.strip([[(0, y, z+(i-1.5+j)*w) for j in (0, 1)]
+                 for y, z, w in ((.707, 2.053, .057), (.854, 2.073, .054),
+                                 (1.066, 2.042, .042))], mat)
 
 
 def build():
@@ -49,7 +70,7 @@ def build():
     body, trim = k.Mesh(), k.Mesh()
     body.loft([(-.817, .865, 1.083, .333, .061), (-.758, .889, 1.263, .38, .073),
                (-.27, .919, 1.25, .382, .067), (-.181, .914, 1.133, .357, .046)], "Slot")
-    body.box((0, .944, .895), (1.287, .692, .296), "Slot", .059)
+    body.box((0, .944, .895), (1.287, .692, .296), "Slot", 0, .078)
     body.box((0, .673, 1.25), (1.071, .199, .816), "Slot", 0, .057)
     k.sills(body, trim, [(-.217, .49, 1.068), (-.048, .503, 1.002),
                          (.51, .503, 1.002), (.623, .492, 1.1)], .39, "Chrome")
@@ -71,14 +92,15 @@ def build():
         trim.profile((s*.342, .472, 1.882), [(0, .111), (.116, .105), (.135, .074)],
                      "Amber", 8)
         trim.block((s*.603, .22, .36), (.286, .488, .071), "Silver")
-        trim.block((s*.655, .227, .39), (.169, .431, .022), "Tread")
+        trim.panel([(s*.655+u, .227+v, .402) for u, v in c.rounded(.169, .431, 0)], "Tread")
         trim.block((s*.442, -.469, .732), (.298, .628, .052), "Cream")
         trim.block((s*.432, .942, .76), (.314, .64, .052), "Cream")
         for y, z in ((-.006, .493), (1.235, .548)):
             trim.block((s*.664, y, z), (.313, .043, .514), "Rubber")
         trim.profile((s*.507, .859, 1.029), [(-.119, .083), (.214, .083),
                      (.25, .054), (.685, .054), (.685, .036), (.582, .036)], "Steel", 6)
-        trim.block((s*.505, .211, .542), (.015, .556, .082), "Cream")
+        trim.panel([(s*.506, .211+u, .542+v) for u, v in c.rounded(.556, .082, 0)],
+                   "Cream", s < 0)
         trim.badge((s*.507, .214, .778), .163, "Tread", field="Gold")
     trim.badge((0, -.528, 1.098), .144, "Tread", 'Z', .063, "Gold")
     # A string of lights hangs from the visor rail.
@@ -88,6 +110,9 @@ def build():
         trim.ball((i*.193, -.168+.031*abs(i), 1.662+.027*abs(i)),
                   (.038, .033, .038), "BulbRed" if i % 2 else "BulbGreen", 6, 1)
     mouldboard(trim)
+    snowbank(trim)
+    flag(trim)
     k.lamps(trim, (.462, -.818, .965), (.423, 1.295, .91), .115)
-    k.pipe(root, trim, 1.351, .577)
+    k.plate(trim, 1.328, .852, "8")
+    k.pipe(root, trim, 1.391, .562)
     k.finish(root, body, trim)
