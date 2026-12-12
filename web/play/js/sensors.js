@@ -11,10 +11,14 @@ export const motion = {
   status: 'unknown',
   tilt: { x: 0, y: 0 },        // calibrated, −1..1: x = roll right, y = pitch nose-up (top edge raised)
   raw: { beta: 0, gamma: 0 },
+  acc: null,                   // last accelerationIncludingGravity [x, y, z] in m/s² (device axes), or null
+  accAt: 0,                    // performance.now() of that sample
+  rawAt: 0,                    // performance.now() of the last deviceorientation sample
   calibrated: false,
   lastFlick: 0,
   onFlick: null,               // (g) => void
   onChange: null,              // status changed
+  onCalibrate: null,           // calibrate() was called (a drive screen re-zeroes its steering)
 };
 
 let listening = false, gotOrientation = false, gotMotion = false;
@@ -30,7 +34,7 @@ function screenAngle() {
 function onOrientation(e) {
   if (e.beta == null || e.gamma == null) return;
   gotOrientation = true;
-  motion.raw.beta = e.beta; motion.raw.gamma = e.gamma;
+  motion.raw.beta = e.beta; motion.raw.gamma = e.gamma; motion.rawAt = performance.now();
   if (!motion.calibrated) { zero = { beta: e.beta, gamma: e.gamma }; motion.calibrated = true; }
   let dx = wrap(e.gamma - zero.gamma), dy = wrap(e.beta - zero.beta);
   // gamma flips sign when the phone passes vertical; near-flat poses (pan, steering) stay well inside ±90°.
@@ -47,6 +51,7 @@ function onMotion(e) {
   const a = e.accelerationIncludingGravity;
   if (!a || a.x == null) return;
   gotMotion = true;
+  motion.acc = [a.x, a.y, a.z]; motion.accAt = performance.now();
   // Gravity estimate = slow low-pass of the raw reading. Its direction is "up" for the phone whatever the sign
   // convention (Android reports +g at rest, iOS −g): accelerating upward always grows the reading along it.
   if (!grav) grav = [a.x, a.y, a.z];
@@ -119,6 +124,7 @@ export async function probeMotion() {
 }
 /** The current pose becomes 0,0 ("hold the phone like a pan" / "hold flat"). */
 export function calibrate() {
+  try { motion.onCalibrate && motion.onCalibrate(); } catch (err) { console.error(err); }   // Jingle Rally re-zeroes its own wheel angle
   zero = { beta: motion.raw.beta, gamma: motion.raw.gamma };
   motion.calibrated = true;
   motion.tilt.x = 0; motion.tilt.y = 0;

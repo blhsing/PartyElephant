@@ -5,6 +5,7 @@ import { icon, ICONS } from './widgets.js';
 import { motion, takeFlick, injectFlick, sensorsUsable, flickUsable, calibrate } from './sensors.js';
 import { play, vibrate } from './fx.js';
 import { S, slotOf } from './store.js';
+import { createDriveController } from './rallyscreen.js';
 
 const STICK_R = 62; // px of knob travel = full deflection
 
@@ -412,7 +413,8 @@ export function createController(scheme, mgId = '') {
     case 'stickdash': return stickController(true, mgId === 'trapdoor'); // Trapdoor's A is a plain shove, Bumper's a charge-up dash
     case 'tilt': return tiltController(true); // only Glide Academy uses tilt: it offers Tilt | Stick
     case 'panflick': return panController();
+    case 'drive': return createDriveController({ id: mgId || 'rally' }); // Jingle Rally: the whole landscape screen (rallyscreen.js)
     default: return stickController(false);
   }
 }
-export const needsMotion = (scheme) => ['tilt', 'panflick'].includes(String(scheme || '').toLowerCase());
+export const needsMotion = (scheme) => ['tilt', 'panflick', 'drive'].includes(String(scheme || '').toLowerCase());

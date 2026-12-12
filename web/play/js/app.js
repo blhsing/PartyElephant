@@ -130,6 +130,9 @@ function onMessage(m) {
     case 'sz': // Sizzle Cube: this player's own pan, ~20–30/s, straight to the 3D view (no re-render)
       if (cur && cur.ctl && cur.ctl.view) cur.ctl.view(m);
       return;
+    case 'view': // Jingle Rally: this player's own kart and the nearest karts, 20-30/s, straight to the drive view
+      if (cur && cur.ctl && cur.ctl.driveView) cur.ctl.driveView(m);
+      return;
     case 'fb': {
       if (env.dev && globalThis.__peFreezeFb && !m.test) break; // dev screenshots: hold an injected cue
       const { haptic: hname, strength } = m;

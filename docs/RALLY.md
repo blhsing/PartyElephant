@@ -101,3 +101,30 @@ these kinds wired in and the significance above is a suggestion.
 - Grid order is an option (`RallyOptions.GridOrder`, pole first); the session does not yet pass the reverse overall ranking.
 - `Session.CreateGame` sets `Laps = settings.RallyLaps` and `RandomVariant = true` (mirrored and night variants chosen from the seed).
 - Auto-accelerate and touch-steer fallbacks belong to the phone and are not in the sim.
+
+## Phone side (Jingle Rally drive screen)
+
+Files: `web/play/js/rallyscreen.js` (screen, HUD, input), `rallydrive.js` (steering, buttons, `view` parsing, predictor),
+`rallykart.js` + `rallytrack.js` (JS port of the kart sim and track queries), `rally3d.js` (WebGL chase camera on the
+shared `gl3d.js`, extracted from `sizzle3d.js`), `rally2d.js` (2D top-down fallback, diag line `rally.view2d`).
+
+Track geometry: the `view` message carries only a track id, so the phone loads `data/rally/<id>.json` (a static file,
+mirrored on the phone when `mir` is set). Regenerate it and the parity vectors with
+`cd tools/rally-phone && dotnet run -- ../..` after any track change.
+
+Try it (desktop browser, real sim, bots):
+`dotnet run --project src/PartyElephant.Server -- --dev --no-network --fresh --data <dir> --dev-port 47811 --display-port 47810 --web web/play`,
+open `http://localhost:47811/?room=DEV&hud`, join, then
+`node web/test/drive-host.mjs 47810 newgame rally bots35 start force` (portable Node in `.local/tools`). Keys: arrows or WASD
+steer/gas/brake, Shift drift, Z item, X talent. `?no3d` forces the 2D fallback. Tests: `node web/test/rally-test.mjs`.
+
+Prediction (choice): the phone runs the JS kart sim on its own inputs at 60 Hz, plus a shadow kart fed the same inputs
+delayed by the up-trip. Each server sample is compared with the shadow state at its own time (tick alignment search,
+jitter excess from a min-arrival stream clock) and only the real difference is blended in (alpha 0.3); a miss over 4 m
+snaps. Kart-vs-kart bumps are not predicted, so the server's result arrives as a correction; three snaps inside 1.5 s
+(pinned in a pile) switch the phone to following the server until the kart moves freely again.
+Measured: JS vs C# sim 0.007 to 0.15 m per scenario (two chaotic cases 1.2 and 1.7 m); shown vs ideal mean 0.1 m direct,
+0.5 to 0.75 m on a 120 ms lossy relay; live against 36 racers 0.1 to 0.4 m mean while free-driving.
+
+Untested on hardware: tilt feel and axis signs on real iOS and Android, the iOS motion permission flow, the captive
+portal sign-in popup, performance and heat with 36 racers on a real phone, haptic feel.
