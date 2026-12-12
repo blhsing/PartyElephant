@@ -140,4 +140,40 @@ public class MinigameRallyRoutesTests
         _out.WriteLine($"36 karts: {ms:F3} ms/tick");
         Assert.True(ms < 2.0, $"{ms:F3} ms/tick is far over the 0.25 ms target (loose bound for debug builds)");
     }
+
+    // ---------------- the flagship track ----------------
+
+    [Fact]
+    public void Santa_workshop_run_is_the_default_track_and_valid_with_its_mirror()
+    {
+        Assert.Equal(RallyTracks.DefaultId, new GameSettings().RallyTrack);
+        var t = RallyTracks.Get(RallyTracks.DefaultId);
+        Assert.Empty(RallyTrackValidator.Validate(t));
+        Assert.Empty(RallyTrackValidator.Validate(RallyTracks.ForFrame(RallyTracks.DefaultId, true)));
+        var m = RallyTracks.Model(t, false);
+        Assert.InRange(m.Routes.Count(), 3, 5);
+        Assert.InRange(t.Sections.Length, 8, 10);
+        Assert.Contains(t.Landmarks, l => l.Kind.Contains("santa", StringComparison.OrdinalIgnoreCase));
+        Assert.InRange(m.Length, 1400f, 2300f);
+        Assert.Empty(RallyTrackValidator.Validate(RallyTracks.Get(RallyTracks.ToylandId)));
+        Assert.Equal(RallyTracks.DefaultId, new GameSettings { RallyTrack = "nonsense" }.Normalized().RallyTrack);
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(12, false)]
+    [InlineData(12, true)]
+    public void Bots_finish_a_lap_of_santa_workshop_run_on_every_route(int n, bool mirrored)
+    {
+        var t = RallyTracks.ForFrame(RallyTracks.DefaultId, mirrored);
+        var m = RallyTracks.Model(t, false);
+        foreach (var route in new[] { "" }.Concat(m.Routes.Select(r => r.RouteId)))
+        {
+            var g = Start(n, 40 + n, t, laps: 1);
+            g.DebugForceRoutes = route == "" ? new HashSet<string>() : new HashSet<string> { route };
+            var (ticks, done) = RunBots(g, BotSkill.Expert, 60 * 200);
+            _out.WriteLine($"n={n} mirrored={mirrored} route='{route}': finished={done} {ticks / 60.0:F1} s");
+            Assert.True(done, $"no finish on route '{route}'");
+        }
+    }
 }

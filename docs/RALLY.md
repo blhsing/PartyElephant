@@ -139,3 +139,35 @@ portal sign-in popup, performance and heat with 36 racers on a real phone, hapti
 - Split screen: `rallySplitScreen` (default on) and 1 to 4 humans give each human a chase camera in a `SplitScreenGrid` with their own HUD; 5+ humans, bots and the setting off give the director cut.
 - Rules: `rallyLaps` stepper and split-screen toggle in the settings panel; rally is opt-in (`MinigameRegistry.OptIn`): the settings list shows it only on a dev server (or when already selected) because the phone cannot drive yet. `Session.RallyGarage` (player id to car id) is the hook for the later car choice: it feeds `RallyOptions.Cars`; empty means the default car.
 - Events reach the broadcast feed (`EventFeed`, `TemplateLines` kinds `overtake crash boost lap lastLap finish lastCall fell`, zh-TW and en).
+
+## Port notes (shortcuts, heights, elements: what `web/play` must port)
+
+The sim now drives on a set of road pieces (the main loop plus one open road per shortcut). The phone JS (`rallykart.js`, `rallytrack.js`)
+and its parity vectors (`tools/rally-phone`) still model the old single flat loop, so a phone cannot drive the new default track until
+this is ported. Nothing under `web/play` was touched. In porting order:
+
+1. **Track data**: the loader must accept the new JSON fields (`routes[]`, `elements[]`, `landmarks[]`, `open`, section `ceiling` and `lights`)
+   and the surfaces `mud`, `slush`, `oil`, `jelly`. Surface codes in the phone view: 0 road, 1 snow, 2 deep snow (also the verge), 3 ice,
+   4 icing, 5 boost, 7 mud, 8 slush, 9 oil, 10 jelly. Track ids: `santa-workshop-run` (default) and `toyland-circuit`, both with a `-mirror` form.
+   Regenerate `data/rally/<id>.json` with `tools/rally-phone` (or `rally_check json <id> out.json`).
+2. **Pieces**: `RallyTrackModel` bakes the main loop plus one open child per route (`Pieces`, `Routes`). A kart has a current piece `M`.
+   `Project(x, z, hint, y)` is height aware: of the candidate road points it takes the one whose road height is closest to the kart's y
+   (multi-story roads cross). Progress on a route maps onto the main span it replaces: `MasterS = FromS + local / Length * (ToS - FromS)`;
+   `Kart.PrevS` and every public `S` are in master S. The phone view gains `rt` (route id, "" = main) and `ce` (ceiling above the kart, 0 = none).
+3. **Switching pieces** (`JingleRallyElements.UpdatePiece/Consider`): only inside the fork and rejoin mouths (46 m), normalised lateral hysteresis (switch
+   when the kart is off the current road, or the other road is closer by 0.25 of its half width, and the heights agree within 1.6 m).
+   Landing from the air picks the road below (`TryLandOnOtherPiece`).
+4. **Physics**: slope gravity `pull = Gravity * 0.6 * RoadSlope` along the heading (downhill overspeed decays slower: 1.3 against 2.4), bank
+   factor on lateral grip (clamped -0.2 .. +0.25, `BankGrip` 1.1), tunnel ceiling clamp (the kart's top meets `Ceiling`, event `roof`), air trick (hold brake
+   in the air: `TrickCharge`; a flat landing with at least 0.35 s boosts 1.1 s at 0.85, event `trick`), surface grip/cap/drag for the four new surfaces
+   (`SurfaceGrip/Cap/Drag`), hazard hit = spin 0.9 s, speed x 0.55, 75 tick cooldown (event `hit`).
+5. **Elements**: `RallyElementRt` has pure functions of the clock `t = tick * Dt`; port them verbatim (`DeckDown`, `TrapOpen`, `PlatformCentre`,
+   `ArmAngle/ArmEnd/ArmHits`, `Muzzle/Ball`, `IcicleState`, `DiscVelocity`, `InZone`, launch pad, boost ring, conveyor). The phone needs `ElementClock` (= tick time), which
+   it already has from the frame tick. Gift boxes use `Trait` hashes (40 % boost, 30 % spin, 30 % sticky) and must stay deterministic.
+6. **Events** new to the feed: `hit`, `pad`, `ring`, `trick`, `gift`, `roof`, `route`.
+7. **Vectors**: add scenarios on `demo-oval` (a small track with one shortcut, jump and boost zone) for parity: main road, shortcut entry, the jump, landing.
+   `rally_check` (`tools/rally_check`) prints lap times and can dump the track JSON.
+
+TV side (done): `RallyView` builds the scene from `RallyTracks.ForFrame(f.Trk, f.Mir)`; `RallyTrackExtras.cs` draws the shortcut ribbons, tunnel roofs and walls
+and placeholder boxes per element type (static; the real props are listed in `docs/RALLY_PROPS.md`).
+Track choice: setting `rallyTrack` (`santa-workshop-run` default, `toyland-circuit`), no settings-screen control yet.
