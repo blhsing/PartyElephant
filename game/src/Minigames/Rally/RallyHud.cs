@@ -43,6 +43,8 @@ public partial class RallyHud : Control
     public bool Ended, Started;
     public double RaceTime;
     public bool ShowMap = true;
+    /// <summary>Split screen: the cells carry place and lap, so the pill and the standings tower are left out (the finish countdown stays).</summary>
+    public bool Compact;
 
     private const float W = 1920, H = 1080;
     private static readonly Color Panel = new(0.17f, 0.12f, 0.28f, 0.82f), Rim = new(1, 1, 1, 0.9f);
@@ -111,8 +113,11 @@ public partial class RallyHud : Control
             var font = Mg.Font;
             float tw = font.GetStringSize(lap, HorizontalAlignment.Left, -1, 46).X;
             var pill = new Rect2(w / 2 - (tw + 60) / 2, 18, tw + 60, 70);
-            Box(pill, Panel, 35, 4, Rim.Darkened(0.0f));
-            Text(lap, new Vector2(pill.Position.X + 30, pill.Position.Y + 52), 46, Mg.Cream, outline: 6);
+            if (!Compact)
+            {
+                Box(pill, Panel, 35, 4, Rim.Darkened(0.0f));
+                Text(lap, new Vector2(pill.Position.X + 30, pill.Position.Y + 52), 46, Mg.Cream, outline: 6);
+            }
             if (FinishCountdown >= 0 && !Ended)
             {
                 int s = Mathf.CeilToInt(FinishCountdown);
@@ -120,14 +125,14 @@ public partial class RallyHud : Control
                 float pulse = urgent ? 0.5f + 0.5f * Mathf.Sin((float)Time.GetTicksMsec() / 120f) : 0;
                 string fin = I18n.T("mgScenes.rally.finishIn", ("s", s));
                 float fw = font.GetStringSize(fin, HorizontalAlignment.Left, -1, 40).X;
-                var r2 = new Rect2(w / 2 - (fw + 56) / 2, 98, fw + 56, 60);
+                var r2 = new Rect2(w / 2 - (fw + 56) / 2, Compact ? 18 : 98, fw + 56, 60);
                 Box(r2, Mg.Berry.Lerp(Mg.Red, pulse), 30, 4, Rim);
                 Text(fin, new Vector2(r2.Position.X + 28, r2.Position.Y + 44), 40, Colors.White, outline: 5);
             }
         }
 
         // ---- standings tower (left)
-        int rows = Math.Min(Rows.Count, TotalKarts > 12 ? 10 : 12);
+        int rows = Compact ? 0 : Math.Min(Rows.Count, TotalKarts > 12 ? 10 : 12);
         if (rows > 0)
         {
             int rh = TotalKarts > 12 ? 40 : 46;

@@ -111,7 +111,7 @@ public partial class RallyView : MgView
             _grid.Setup(humans);
             _grid.WorldRoot.AddChild(_world);
             Hud2D.AddChild(_hud);
-            _hud.ShowMap = false;           // the cells have their own picture; the standings tower stays
+            _hud.ShowMap = false; _hud.Compact = true;   // the cells carry place and lap
         }
         else
         {
