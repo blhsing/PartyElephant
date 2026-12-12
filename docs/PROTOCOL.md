@@ -136,7 +136,7 @@ SessionView: `version`, `gameId`, `phase` (`lobby`\|`practice`\|`countdown`\|`pl
 
 GameSettings: `minigames`, `rounds`, `timeLimitMinutes?`, `timeLimitMode` (`abort`\|`finish`), `whiteElephant`,
 `stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `totalPlayers?` (1..36; null = off: bots fill the places humans do not take, PLAN §3 "Bots"), `botSkill` (`easy`|`normal`|`hard`|`expert`, default `normal`), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`, `commentaryOn` (default true), `commentaryVolume` (0..1, default 0.8; the hosts' voices of KART_BROADCAST_PLAN), `crowdVolume` (0..1, default 0.8; crowd noise, separate from the hosts), `hostVoicePlayByPlay` (default `pbp_hotblood`) and `hostVoiceColour` (default `col_cheery`): voice ids of `game/data/voices.json`, an unknown id falls back to the seat's default, `broadcastUrl?` (address of the broadcast speech service; empty/null = none),
-`sfxVolume`, `hotspotName`, `hotspotPassword`, `roomCode`, `uplink?`, `display` ({string: string}, free-form
+`partyCity?`, `partyGroup?`, `partyGroupSpelling?` (free text, at most 40 characters, one line; city and group are never defaulted, the spelling is what the speech model says instead of the group name), `nameJokes` (default true: gentle name jokes by the hosts), `partySetupDone` (the first-time party-setup step was answered), `sfxVolume`, `hotspotName`, `hotspotPassword`, `roomCode`, `uplink?`, `display` ({string: string}, free-form
 window/display preferences owned by the Godot game).
 
 Events (`event.name` → `data`): `phase` {phase, round}, `gameStarted` {order}, `roundStarting` {round, minigame,
@@ -161,7 +161,7 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `kick` | `playerId` | only while paused (`error: "notPaused"`); the phone is banned until the host unblocks it |
 | `unkick` | `kickId` | unblock a kicked player (any time; `kickId` from SessionView `kicked[]`): a player kicked mid-game rejoins as themselves on their next hello, one kicked in the lobby joins as new |
 | `settings` | `settings` (GameSettings) | reply `data`: {settings (effective), changes, adjusted}; saved to settings.json. Hotspot name/password take effect only with `network{op:"restartHotspot"}` after the host confirms |
-| `resetSettings` | — | defaults, keeping hotspot name/password, room code and uplink |
+| `resetSettings` | — | defaults, keeping hotspot name/password, room code and uplink and the party setup |
 | `save` / `load` / `deleteSave` | `name` | `load` restarts a mid-minigame round from practice, manually paused |
 | `listSaves` | — | `data`: [{name, savedAt, phase, players, round, rounds}] |
 | `history` / `historyGet` | — / `gameId` | `data`: [HistorySummary {gameId, finishedAt, players, rounds, winner}] / HistoryRecord |

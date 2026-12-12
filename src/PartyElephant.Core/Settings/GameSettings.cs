@@ -49,6 +49,18 @@ public sealed record GameSettings
     /// <summary>Address of the broadcast speech service on the LAN (for example "http://aiml03:8700"); empty = none, so the hosts use the shipped lines.</summary>
     public string? BroadcastUrl { get; init; }
 
+    // ---- party setup (plan 4.7 item 6): remembered between parties, edited in the host menu ----
+    /// <summary>City the hosts may name in greetings and seasonal chat, and the research search place. Never defaulted: empty = the hosts do not mention a place.</summary>
+    public string? PartyCity { get; init; }
+    /// <summary>Group, company, school or family name the hosts greet by (optional; empty = "everyone").</summary>
+    public string? PartyGroup { get; init; }
+    /// <summary>How the speech model should read the group name when the written form is misread (spoken instead of the name; the caption keeps the name).</summary>
+    public string? PartyGroupSpelling { get; init; }
+    /// <summary>Hosts may make gentle jokes about names (puns, rhymes, compliments, playful predictions); off = none.</summary>
+    public bool NameJokes { get; init; } = true;
+    /// <summary>The first-time party-setup step was answered (or skipped); it is not shown again unprompted.</summary>
+    public bool PartySetupDone { get; init; }
+
     // ---- network ----
     public string HotspotName { get; init; } = "PartyElephant";
     public string HotspotPassword { get; init; } = RandomPassword();
@@ -88,11 +100,30 @@ public sealed record GameSettings
             HostVoicePlayByPlay = string.IsNullOrWhiteSpace(HostVoicePlayByPlay) ? "pbp_hotblood" : HostVoicePlayByPlay.Trim(),
             HostVoiceColour = string.IsNullOrWhiteSpace(HostVoiceColour) ? "col_cheery" : HostVoiceColour.Trim(),
             BroadcastUrl = string.IsNullOrWhiteSpace(BroadcastUrl) ? null : BroadcastUrl.Trim(),
+            PartyCity = CleanText(PartyCity),
+            PartyGroup = CleanText(PartyGroup),
+            PartyGroupSpelling = CleanText(PartyGroupSpelling),
             HotspotName = string.IsNullOrWhiteSpace(HotspotName) ? "PartyElephant" : HotspotName.Trim(),
             HotspotPassword = HotspotPassword is { Length: >= 8 and <= 63 } ? HotspotPassword : RandomPassword(),
             RoomCode = IsValidRoomCode(RoomCode) ? RoomCode : RandomRoomCode(),
             Display = Display ?? new(),
         };
+    }
+
+    public const int MaxPartyText = 40;
+
+    /// <summary>Free text of the party setup: trimmed, one line, no control characters, braces or angle brackets, at most <see cref="MaxPartyText"/> characters; null when empty.</summary>
+    public static string? CleanText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in text)
+        {
+            if (char.IsControl(ch) || ch is '{' or '}' or '<' or '>') sb.Append(' '); else sb.Append(ch);
+        }
+        var s = System.Text.RegularExpressions.Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
+        if (s.Length > MaxPartyText) s = s[..MaxPartyText].Trim();
+        return s.Length == 0 ? null : s;
     }
 
     private const string RoomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

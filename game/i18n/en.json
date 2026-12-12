@@ -59,6 +59,16 @@
       "empty": "Leave the address empty to play without live hosts."
     }
   },
+  "setup": {
+    "title": "Party setup", "intro": "Before the hosts start talking: where is this party, and who is it for? Every answer is optional, and you can change it here at any time.",
+    "city": "City", "cityHint": "for example Hsinchu", "group": "Group or company", "groupHint": "for example a company, school or family",
+    "spelling": "Say the group as", "spellingHint": "only if it is read wrongly aloud",
+    "nameJokes": "Hosts joke about names",
+    "note": "Left empty, the hosts name no place and greet everyone. Jokes about names stay gentle: puns, rhymes and compliments only. The city is used for local seasonal news; players' names are never sent to a search.",
+    "skip": "Not now", "done": "Save and continue",
+    "clearHistory": "Clear player history", "clearHistoryConfirm": "Forget every player's record (games, wins, podiums)? The hosts will then treat everyone as new.",
+    "historyCleared": "Player history cleared", "historyNote": "What the hosts remember about each player's past games, kept only on this computer."
+  },
   "mg": {
     "sizzle": {
       "name": "Sizzle Cube", "goal": "Cook all six faces of your steak cube — the sooner you finish, the higher you place!",

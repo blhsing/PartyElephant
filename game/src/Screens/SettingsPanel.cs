@@ -165,6 +165,7 @@ public partial class SettingsPanel : ScrollContainer
         left.AddChild(_jumpRow);
 
         BuildHosts(left);
+        BuildParty(left);
 
         // ---------------- display & sound
         right.AddChild(Section(T("settings.display"), Pal.Ice, "lang"));
@@ -186,7 +187,11 @@ public partial class SettingsPanel : ScrollContainer
         _sfxVol.Changing += v => SetBus(AudioService.SfxBus, v);
         _sfxVol.Committed += v => { Change(x => x with { SfxVolume = Math.Round(v, 2) }); AudioService.Sfx("score_up"); };
         right.AddChild(Row(T("settings.sfx"), Kit.H(12, _sfx, _sfxVol).Expand(), "sound"));
-        _comm = new CandyToggle(true, on => Change(x => x with { CommentaryOn = on }));
+        _comm = new CandyToggle(true, on =>
+        {
+            Change(x => x with { CommentaryOn = on });
+            if (on && _cur is { } c && PartySetupModal.Due(c with { CommentaryOn = true }, SpeechConfigured(c))) PartySetupModal.Open(_modalHost, c);
+        });
         _commVol = new CandySlider(0.8f) { Fill = Pal.Ice };
         _commVol.Expand();
         _commVol.Changing += v => SetBus(AudioService.CommentaryBus, v);
@@ -227,6 +232,33 @@ public partial class SettingsPanel : ScrollContainer
             Modal.Confirm(_modalHost, T("settings.reset"), T("settings.resetConfirm"), T("settings.reset"), () => Client.ResetSettings(), Candy.Danger));
         reset.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
         right.AddChild(reset);
+    }
+
+    // ------------------------------------------------------------------ party setup
+
+    private readonly PartySetupForm _party = new();
+
+    /// <summary>Something that can speak is set up (a speech server address), so the first-time party-setup step makes sense.</summary>
+    internal static bool SpeechConfigured(GameSettings st) => !string.IsNullOrWhiteSpace(st.BroadcastUrl);
+
+    private void OpenPartySetup()
+    {
+        if (_cur is { } c && IsInsideTree()) PartySetupModal.Open(_modalHost, c);
+    }
+
+    private void BuildParty(Control left)
+    {
+        left.AddChild(Kit.Spacer(0, 4));
+        left.AddChild(Section(T("setup.title"), Pal.Pine, "star"));
+        left.AddChild(_party);
+        var clear = new CandyButton(T("setup.clearHistory"), Candy.Neutral, 26, "refresh", () =>
+            Modal.Confirm(_modalHost, T("setup.clearHistory"), T("setup.clearHistoryConfirm"), T("setup.clearHistory"), async () =>
+            {
+                var r = await Client.ClearPlayerHistory();
+                Notify.Show(r.Ok ? T("setup.historyCleared") : T("common.failed"), r.Ok ? NotifyKind.Success : NotifyKind.Error);
+            }, Candy.Danger));
+        clear.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        left.AddChild(Kit.H(14, clear, Kit.Wrap(T("setup.historyNote"), 24, Pal.InkSoft).Expand()));
     }
 
     // ------------------------------------------------------------------ live hosts
@@ -436,6 +468,8 @@ public partial class SettingsPanel : ScrollContainer
 
     private int? _testScroll;
     private string? _testPick = Args.Value("settings-pick");   // --settings-pick=pbp|col opens that seat's picker
+    private bool _testSetup = Args.Has("settings-setup");   // --settings-setup opens the party-setup step
+    private bool _testEndpoints = Args.Has("settings-endpoints");   // --settings-endpoints opens the model endpoints dialog
 
     public override void _Process(double delta)
     {
@@ -449,6 +483,7 @@ public partial class SettingsPanel : ScrollContainer
             _testPick = null;
             OpenPicker(which == "col" ? HostSeat.Colour : HostSeat.PlayByPlay);
         }
+        if (_testSetup && IsVisibleInTree() && Size.Y > 0 && Log.Now > 3.8 && _cur is not null) { _testSetup = false; OpenPartySetup(); }
         if (_testSampleAt.Count > 0 && Log.Now >= _testSampleAt[0] && IsVisibleInTree())
         {
             _testSampleAt.RemoveAt(0);
@@ -561,6 +596,8 @@ public partial class SettingsPanel : ScrollContainer
             _pass.Text = st.HotspotPassword;
         }
         RefreshHosts(st);
+        _party.Refresh(st);
+        if (first && _modalHost is not null && PartySetupModal.Due(st, SpeechConfigured(st))) CallDeferred(nameof(OpenPartySetup));
         if (first && Args.Value("settings-scroll") is { } sc && int.TryParse(sc, out int px)) _testScroll = px;   // test hook
         HotspotDirty();
     }

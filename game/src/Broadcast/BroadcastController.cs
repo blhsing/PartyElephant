@@ -45,6 +45,7 @@ public partial class BroadcastController : Node
     private Director? _director;
     private LineValidator? _validator;
     private string _directorLang = "";
+    private PartySetup _setup = PartySetup.None;
     private SessionView? _s;
     private string? _runKey, _runGame;
     private bool _winnerPushed;
@@ -132,7 +133,7 @@ public partial class BroadcastController : Node
         }
 
         var names = s.Players.Where(p => p.Playing).Select(p => p.Name).ToList();
-        EnsureDirector(names);
+        EnsureDirector(names, PartySetup.From(st));
         UpdateBand(s);
 
         bool playing = s.Phase == Phase.Playing && s.Minigame is not null;
@@ -145,7 +146,7 @@ public partial class BroadcastController : Node
     }
 
 
-    private void EnsureDirector(List<string> names)
+    private void EnsureDirector(List<string> names, PartySetup setup)
     {
         string lang = Lang;
         if (_director is null || _directorLang != lang)
@@ -155,7 +156,8 @@ public partial class BroadcastController : Node
             _directorLang = lang;
             if (_runGame is not null) _director.ResetGame(_runGame, _clock.Now);
         }
-        _validator!.SetRoster(names);
+        _validator!.SetRoster(names, setup.AllowedTerms());
+        _setup = setup;
     }
 
     private bool Allowed()
@@ -248,14 +250,14 @@ public partial class BroadcastController : Node
         var tracker = new LineTracker(req, _clock.Now);
         double? deadline = req.IsPlayByPlay ? Log.Now + tracker.SecondsUntilLate(_clock.Now) : null;
         var slot = req.Seat == HostSeat.PlayByPlay ? SpeechSlot.PlayByPlay : SpeechSlot.Colour;
-        var line = Client.Speak(slot, voice.Id, BroadcastUrl.ServiceLang(lang), req.Delivery, text, startDeadline: deadline);
+        var line = Client.Speak(slot, voice.Id, BroadcastUrl.ServiceLang(lang), req.Delivery, _setup.ForSpeech(text), startDeadline: deadline);
         line.Tag = tracker;
         _current = line;
         string who = voice.Label(BroadcastUrl.LabelLang(lang));
         line.Started += l =>
         {
             if (l.Tag is LineTracker t && !t.Start(_clock.Now)) { l.Cancel(); return; }
-            if (_current == l) CapShow(who, l.Text);
+            if (_current == l) CapShow(who, text);
         };
         line.Ended += l =>
         {

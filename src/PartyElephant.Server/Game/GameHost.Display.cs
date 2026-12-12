@@ -119,6 +119,8 @@ public sealed partial class GameHost
                 var def = new GameSettings() with
                 {
                     HotspotName = cur.HotspotName, HotspotPassword = cur.HotspotPassword, RoomCode = cur.RoomCode, Uplink = cur.Uplink,
+                    // the party setup is remembered between parties (plan 4.7 item 6)
+                    PartyCity = cur.PartyCity, PartyGroup = cur.PartyGroup, PartyGroupSpelling = cur.PartyGroupSpelling, NameJokes = cur.NameJokes, PartySetupDone = cur.PartySetupDone,
                 };
                 var result = s.ChangeSettings(def);
                 _data.SaveSettings(result.Effective);
