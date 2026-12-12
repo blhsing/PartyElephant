@@ -4,15 +4,40 @@ Server side of the live commentary voices (plan [§4.9 and §4.11](../../docs/KA
 service in front of two vLLM-Omni servers that run Qwen3-TTS 1.7B (VoiceDesign and Base/clone). The game asks it to
 speak a line in a catalogue voice at an excitement level and plays the PCM stream as it arrives.
 
-Status: written and tested against a **fake model server** (`python test_service.py --selftest`, all checks pass).
-**Not yet run against real models on aiml03**: GPU0 had 4.9 GB free (see "Memory"), so the live test was not possible
-within the rules for that machine. Nobody has listened to any output of this service.
+Status: tested against a fake model server (`python test_service.py --selftest`, all checks pass) **and live on aiml03**
+(2026-12-12) against MeetingPal's two existing Qwen3-TTS servers (8091 Base, 8092 VoiceDesign, `enforce_eager`, shared with
+their owners' use; the user agreed to sharing them). Nobody has listened to any output of this service.
+
+### Measured on aiml03 (service on 127.0.0.1:8190, `PE_VD_CONC=2`, at most 2 simultaneous requests except one burst of 8)
+
+| | result |
+|---|---|
+| warm first byte (reference cached), 1 stream | 94 ms (max 97) |
+| RTF, 1 stream, clone mode | 0.63 (audio 2 to 3 s per line) |
+| cold first byte (the request that renders the reference) | 4.1 s median (3.6 to 4.8 s; the reference itself 3.5 to 4.7 s) |
+| `/warm` of all 16 references (2 voices x zh/en x 4 levels), 2 at a time | 61.6 s wall (about 3.9 s each) |
+| 2 simultaneous streams | first byte median 0.97 s, RTF 0.96 (max 1.27); audio per wall second 1.59 |
+| 8 simultaneous streams (one burst) | first byte median 5.8 s (max 11.8 s), RTF median 2.5 (max 4.75), wall 13.6 s |
+| speaker consistency, 20 lines, lively, clone | mean pairwise cosine 0.83 (hotblood) and 0.85 (cheery); min 0.75 |
+| same, design mode (redesigned every line) | 0.54 and 0.63 (min 0.28 and 0.23) |
+| ASR read-back (Paraformer-zh), 88 clone clips | toneless CER 0.6 %, plain CER 2.4 % |
+
+The shared servers do **not** scale across streams: one stream is 1.6 s of audio per second and two or eight streams share
+that same throughput, so 8 simultaneous lines are not real time there (the earlier 8 streams at RTF 0.2 came from a different
+setup, probably CUDA graphs instead of `enforce_eager`). The two numbers that matter for the game: 94 ms to first audio, and
+about 1.5 real-time streams of capacity on that pair. Level references keep the approved voices' character mostly in F0, not in
+loudness or speed (six lines each, clone mode): hotblood median F0 280 / 217 / 356 / 282 Hz and pace 5.1 / 4.7 / 5.3 / 4.8 syl/s for
+calm / lively / shouting / dramatic, loudness within 1.3 dB across the levels; cheery 381 / 399 / 438 / 378 Hz, 4.4 / 4.5 / 4.6 / 4.7 syl/s.
+So "shouting" is a higher, slightly faster voice, not a louder one (the model output is level-normalised); "calm" is barely
+calmer than "lively" (hotblood calm is even faster). The shouting reference of hotblood sits 0.75 cosine from its lively one
+(speaker embedding), so level changes timbre noticeably.
 
 ## Files
 
 | File | What |
 |---|---|
-| `service.py` | the service. Needs **aiohttp** (already in a vLLM venv); `opencc` (e.g. `opencc-python-reimplemented`) is optional but wanted: spoken Chinese lines are converted traditional to simplified, as in the earlier tests. Everything else is the standard library. |
+| `service.py` | the service. Needs **aiohttp** (already in a vLLM venv); `opencc` (e.g. `opencc-python-reimplemented`) is optional but wanted: spoken Chinese lines are converted traditional to simplified, as in the earlier tests. Without it the service uses the single-character table `t2s_map.json` beside it if present (a small table made for the test lines only: regenerate it with opencc for other text, or install opencc). Everything else is the standard library. |
+| `t2s_map.json` | character fallback for traditional to simplified when opencc is missing (the aiml03 test used it; MeetingPal's venv has no opencc) |
 | `test_service.py` | live test (health, voices, errors, clone mode for every approved voice and level, sample flag, optional design mode, optional `/warm` timing, 8 simultaneous calls), ASR read-back, and `--selftest` against a fake model server. Client side is standard library only. |
 
 ## API
@@ -104,10 +129,10 @@ Delete `cache/` first if you want the cold (reference render) path measured; oth
 One model server is about 7 to 8 GB of GPU memory (aiml03 today: MeetingPal Base 8.1 GB, VoiceDesign 7.1 GB as listed by
 `nvidia-smi`, i.e. about 15 GB for the pair, the plan's "about 8 GB" per server). The pair plus zonos2 (22.7 GB) and the two
 nemotron workers (5.5 GB) fit on GPU0 only with nothing else; at the time of writing GPU0 shows 43.5 of 49.1 GB used and GPU1
-44.4 GB (gemma), leaving 4.9 GB and 4.1 GB. **A second pair does not fit on either GPU beside zonos2, gemma and the existing
-MeetingPal pair**, which is why this was not run live. Options: share the MeetingPal pair (same models; needs their owners'
-agreement and their API key, `PE_UPSTREAM_KEY`), or stop something, or use another machine (a 48 GB card holds the pair with
-room for zonos2).
+44.4 GB (gemma), leaving 4.9 GB and 4.1 GB. **A second pair does not fit on either GPU beside zonos2, gemma and the existing MeetingPal pair**, so the live test shared MeetingPal's
+servers (`PE_UPSTREAM_KEY` taken from their process at start, only inside the test script; the service process was stopped afterwards).
+Other options for a standing setup: stop something, or use a machine with a free 48 GB card (the pair fits with room for zonos2).
+In that shared run the pair stayed at the same memory (GPU0 43541 to 43543 MiB) and the host load did not move.
 
 ## Security
 

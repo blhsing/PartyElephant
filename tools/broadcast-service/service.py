@@ -64,6 +64,15 @@ try:  # optional
     _t2s = OpenCC("t2s").convert
 except Exception:  # pragma: no cover
     _t2s = None
+    # fallback without opencc: a character table (t2s_map.json beside the service or PE_T2S_MAP), single characters only
+    _map_path = os.environ.get("PE_T2S_MAP") or os.path.join(HERE, "t2s_map.json")
+    if os.path.exists(_map_path):
+        try:
+            with open(_map_path, encoding="utf-8") as _f:
+                _tbl = str.maketrans(json.load(_f))
+            _t2s = lambda s: s.translate(_tbl)  # noqa: E731
+        except Exception:
+            pass
 
 
 def to_simplified(text):
