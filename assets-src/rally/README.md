@@ -1,6 +1,6 @@
 # Jingle Rally / Jingle Pop Blender kit
 
-Six karts, 18 Toyland Circuit props and 14 Snow Globe kit pieces, each one a parametric, deterministic Blender Python
+Six karts, 12 Toyland Circuit props, 15 trackside deco pieces and 14 Snow Globe kit pieces, each one a parametric, deterministic Blender Python
 script (primitives, hand-built meshes, flat Principled materials, no textures, no AI imagery). The scripts were written by
 gpt-6.3-astra through the Codex driver (`tools\codex-driver`) from the brief in `.local\astra\moodboard.md` and plan sections
 1.2 and 3.8; this README and the runner are ours. Nothing here is copied into `game\assets` yet.
@@ -49,3 +49,41 @@ Review helper: `rally_lineup.py` (phone-size silhouette line-up of the six cars,
 Evaluated vertices are the budget from the brief; the glb count is what the GPU gets (flat-shaded faces split on
 export). All 32 assets pass both; see the RESULT lines. Cars are about 1850 to 2130 evaluated and 2010 to 2260 glb
 (budget 2500).
+
+## Polish pass (2026-12-13): realistic, decorated, glossy
+
+The first pass was flat grey toy plastic. The user asked for **highly realistic with lots of pretty decorations**, so every asset
+was redone (by gpt-6.3-astra through the Codex driver, steered over four to five render-critique rounds) with PBR materials, real
+detail and Christmas decoration. Details that matter for the game:
+
+- **Livery and team colour.** The `Body` object carries `SLOT_BODY` (glossy clear-coated metallic paint). Its default colour is the
+  car's signature colour (`rally_common.set_slot`): Dasher candy red, Gingersnap caramel, Snowplow orange, Comet Sled cyan, Wind-Up
+  yellow, Big Stocking pine green. The game replaces that one material colour with the player slot colour (36 colours, DESIGN.md
+  section 6). All fixed livery (stripes, icing, hazard chevrons, checker band, chrome, brass, number roundels, knit band) is separate
+  `TRIM_*` materials in `Trim_*` objects, in white, cream, gold, chrome, charcoal and one fixed accent per car, so it reads on any hue.
+  `sheet_cars_pack.png` (six cars in six slot colours) is the check.
+- **Materials that survive glTF**: base colour, roughness, metallic, emissive, alpha (BLEND) and clear coat (`KHR_materials_clearcoat`).
+  No textures and no shader nodes. Vertex colours are not exported (livery is per-face material and thin geometry). New keys can be
+  defined with `rally_common.define(key, hex, rough, metal, coat, glow, alpha)`. Emissive keys: `Lamp`, `Glow`, `Bulb*`, `Flame`, `Sparkle`,
+  `EMIT_WINDOW`. Glass, ice and the ice-blue slabs use alpha.
+- **Characters in the cars**: `Trim_Driver` (about 200 vertices, removable) with a different festive hat per car; `Seat`, `Exhaust`,
+  `Wheel_*`, `Steer_*`, `Key` as before.
+- **No guard rails.** The track has open edges. `prop_rail_switch_barrier` is a moving crossing arm (a hazard on the road), not an
+  edge wall. The `globe_*` walls belong to the Snow Globe minigame arena, not to the rally road.
+- **Trackside decoration kit** `deco_*.py` (15 assets): three firs (small/medium/large), lamp post, big wreath, light garland, lit
+  cottage, present pile, two snowbanks (long, 90 degree corner), frozen pond, banner pole with bunting, candle cluster, ice sculpture, snow rock.
+
+### Render, review and validation tools
+- `rally_render.py`: Cycles (CPU, 40-48 samples, OIDN denoise) studio: soft key softbox front-left, cool rim behind, warm fill, top
+  light, neutral floor that fades out, Khronos PBR Neutral view transform (colours as they will look in Godot). Views `hero` (front-left
+  three-quarter), `rear`, `side`, `front`, `top`. Outline hulls are hidden unless `-Outline`.
+- `build.ps1` switches: `-Previews DIR -Views hero,rear -Samples N -Res 960x720 -Tint RRGGBB -Suffix s -Tints a,b,c -Outline -NoRender`.
+  Beauty renders default to `hero,rear,side,front` for cars and `hero,rear` for everything else.
+- `sheets.ps1 [previewsDir] [outDir]`: contact sheets `sheet_cars`, `sheet_cars_views`, `sheet_cars_pack`, `sheet_props`, `sheet_deco`,
+  `sheet_globe`, `sheet_all` (Pillow inside Blender's Python).
+- The runner now also reports `glb_ok`, `missing_materials` and `valid` per asset (evaluated and glb vertices under budget, every face has a material).
+- **Budgets were raised on purpose** from the draft numbers (props up to 2.5x, globe pieces up to 2.5x, cars unchanged at 2500, deco
+  1500 to 3500+) to pay for the realistic detail; the table of measured counts is in the final report of the polish pass.
+- **Getting the assets into the game** is NOT done by the pipeline (it still stops at `_build\*.glb`). The step is a later, deliberate
+  one: copy `assets-src\rally\_build\*.glb` to `game\assets\rally\` once approved, and let Godot import them (the importer reads the
+  clear coat and emissive factors; set the `SLOT_BODY` material colour at runtime per player).

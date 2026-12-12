@@ -101,3 +101,10 @@ these kinds wired in and the significance above is a suggestion.
 - Grid order is an option (`RallyOptions.GridOrder`, pole first); the session does not yet pass the reverse overall ranking.
 - `Session.CreateGame` sets `Laps = settings.RallyLaps` and `RandomVariant = true` (mirrored and night variants chosen from the seed).
 - Auto-accelerate and touch-steer fallbacks belong to the phone and are not in the sim.
+
+## Art assets
+
+The kart, prop, trackside-decoration and Snow Globe models are Blender scripts under `assets-src/rally/` (see its README): six realistic
+festive cars with a tintable `SLOT_BODY` paint and fixed livery, 12 Toyland props, 15 `deco_*` roadside pieces, 14 Snow Globe pieces.
+The track has no guard rails or walls; its edges are open and are dressed with snowbanks, firs, lamp posts, garlands and the other deco pieces.
+Cars stay under 2500 vertices; other budgets are set per script. The models are not yet in `game\assets`.

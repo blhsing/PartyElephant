@@ -123,14 +123,16 @@ def star(m, p, r, mat="StarGold", glow=True, angle=.27):
     turned(m, start, p, angle)
 
 
-def cone(m, p, r):
+def cone(m, p, r, compact=False):
     """Overlapping woody scales with offset tips."""
     x, y, z = p
+    scales = ((-1.53, .25), (-.64, .89), (-.46, .65), (.27, 1),
+              (.41, .73), (1, .78), (1.33, .39))
+    if compact:
+        scales = (scales[0], scales[1], scales[2], scales[3], scales[-1])
     m.stack([[(x+u*r*w, y+v*r*w, z+h*r+(.14*r if j % 2 else 0))
-              for j, (u, v) in enumerate(c.circle(6, .23*i))]
-             for i, (h, w) in enumerate(((-1.53, .25), (-.64, .89), (-.46, .65),
-                                          (.27, 1), (.41, .73), (1, .78), (1.33, .39)))],
-            "ConeScale")
+              for j, (u, v) in enumerate(c.circle(4 if compact else 6, .23*i))]
+             for i, (h, w) in enumerate(scales)], "ConeScale")
 
 
 def cane(m, p, r, height, angle=0, sides=5):
@@ -353,8 +355,7 @@ def fir(name, height, spread, counts, style):
     f, trim = c.Mesh(), c.Mesh()
     crown = height*(1 if style == "bow" else .882)
     dz = (crown-.175*height)/(len(counts)+.65)
-    ornaments = {"bow": (2, 2, 1, 1), "tinsel": (4, 3, 3, 2, 1),
-                 "lights": (6, 5, 5, 4, 3, 3, 2)}[style]
+    ornaments = {"tinsel": (4, 3, 3, 2, 1), "lights": (6, 5, 5, 4, 3, 3, 2)}
     if style != "lights":
         # One recessed canopy connects all levels without horizontal shelf edges.
         f.stack([[radial(a, spread*w, .175*height+h*dz) for a in
@@ -370,7 +371,12 @@ def fir(name, height, spread, counts, style):
                   for i in range(count)], (0, 0, z+1.53*dz), "FirDark")
         else:
             phase += .27*sin(9.34*j+height)
-        hangers = [round(k*count/ornaments[j]) for k in range(ornaments[j])]
+        if style == "bow":
+            # Put a bauble beside the bow and keep the centre knot clear.
+            hangers = ((0, 3, 6, 9, 11), (0, 3, 6, 9), (2, 6, 10), (9,))[j]
+        else:
+            number = ornaments[style][j]
+            hangers = [round(k*count/number) for k in range(number)]
         for i in range(count):
             seed = j*19+i
             if style == "lights":
@@ -384,21 +390,28 @@ def fir(name, height, spread, counts, style):
                 r = radius*(1+.093*cos(seed*4.173)+.033*sin(3*a))
                 h = z+dz*(.145*sin(seed*13.74)+.048*cos(3*a))
                 _fir_fan(f, a, r, h, radius*3.89/count, dz, seed, j/(len(counts)-1))
-                has_cone = i == count-1 or (i == count-3 and j == 0)
+                if style == "bow":
+                    has_cone = i in ((1, 7, 10), (5, 11), (4,), (7,))[j]
+                else:
+                    has_cone = i == count-1 or (i == count-3 and j == 0)
             if has_cone:
                 if style == "lights":
                     cone(trim, radial(a, r*.886, h-.025*height), height*.022)
                 else:
-                    cone(trim, radial(a, r*.974, h-.231*dz), height*.024)
+                    cone(trim, radial(a, r*.974, h-.231*dz), height*.024, compact=style == "bow")
             elif i in hangers:
-                size = height*{"bow": .036, "tinsel": .039, "lights": .027}[style]
+                size = height*{"bow": .039, "tinsel": .039, "lights": .027}[style]
                 color = "RubyGlass"
-                if style == "tinsel" and (hangers.index(i)+j) % 2:
+                if style != "lights" and (hangers.index(i)+j) % 2:
                     color = "GoldMetal"
                 if style == "lights":
                     color = JEWELS[(j+i*2) % 5]
-                bauble(trim, radial(a, r*.987, h-.13*dz-.83*size), size, color,
-                       6 if style == "lights" else 7, style != "tinsel")
+                if style == "bow":
+                    trim.ball(radial(a, r*1.016, h-.12*dz-.78*size),
+                              (size, size, 1.05*size), color, 6, 3)
+                else:
+                    bauble(trim, radial(a, r*.987, h-.13*dz-.83*size), size, color,
+                           6 if style == "lights" else 7, style == "lights")
     f.profile((0, 0, 0), [(crown-dz*1.25, .206*spread), (crown, .015*spread)], "Fir", 7)
     f.profile((0, 0, 0), [(crown-dz*.65, .119*spread), (crown-dz*.36, .105*spread),
               (crown, .024*spread)], "Powder", 6)
@@ -461,96 +474,106 @@ def boulder(m, p, dims, seed, sides=9, extra_snow=0):
     m.stack(rows[4:], "Powder")
 
 
-c.define("WindCrust", "ACCDE9", rough=.75, coat=.08)
-c.define("WindSnow", "D7EAFB", rough=.9, coat=.02)
+c.define("WindCrust", "A3C6E5", rough=.77, coat=.08)
+c.define("WindSnow", "D3E7F9", rough=.9, coat=.02)
+c.define("WindHollow", "74BCE6", rough=.29, coat=.48, alpha=.83)
 
 
-def drift(name, length=6.0, corner=False, inner_radius=5.0):
-    """Cross sections are radial on the turn, with tangent run-outs at both ends."""
+def _snow_pillow(m, centre, radii, face):
+    """Sweep two tapered wind marks over the exposed shoulder of a snow mound."""
+    start = len(m.verts)
+    m.ball(centre, radii, "Powder", 12, 5)
+    # Use the actual latitude rings so the streaks follow the snow surface.
+    for k in range(2):
+        track = []
+        for j in range(-2, 3):
+            longitude = (face+j) % 12
+            low = start+1+12*(2+k)+longitude
+            a, b = m.verts[low], m.verts[low+12]
+            t = .46+.113*j+.11*cos(j*1.86+k)
+            w = (.176, .123, .012)[abs(j)]
+            track.append([tuple(u+(v-u)*(t+s*w)+(.013 if axis == 2 else 0)
+                                for axis, (u, v) in enumerate(zip(a, b)))
+                          for s in (-1, 1)])
+        strip(m, track, "WindCrust")
+
+
+def drift(name, length=6.0, corner=False, inner_radius=5.0, width=2.2, peak=1.0):
+    """Build in metre coordinates along the bank, then bend the entire drift."""
     m = c.Mesh()
-    half = .932
-    centre = inner_radius+half
+    half = width/2
+    radius = inner_radius+half
+    span = radius*pi/2 if corner else length
     stations = 36 if corner else 32
-    def place(t, lateral, z):
-        if corner:
-            a = t*pi/2
-            return ((centre+lateral)*cos(a), (centre+lateral)*sin(a), z)
-        return ((t-.5)*length, lateral, z)
 
     def shape(t):
-        fade = min(1, (.043+min(t, 1-t)*7)**.56)
-        h = .654+.115*sin(15*t)+.062*cos(26*t)+.038*sin(41*t)
-        w = half+.083*sin(21*t)+.046*sin(50*t)
-        return .087*sin(11*t), w*fade, h*fade
+        fade = min(1, (.034+min(t, 1-t)*8)**.54)
+        w = half*(.969+.031*cos(10*pi*(t-.5)))
+        h = peak*(.726+.048*sin(15*t)+.031*cos(26*t)+.017*sin(41*t))
+        return w*fade, h*fade
 
-    section = ((-.84, 0), (-1, .15), (-.92, .419), (-.57, .748),
-               (-.21, .934), (.058, 1), (.287, .965), (.58, .807),
-               (.881, .477), (1, .149), (.94, 0))
-    # Scoop the bank in three places. Put a lens of clear blue ice over
-    # recessed powder, keeping the continuous snow mesh behind the lens.
-    hollows = ((.27, 8 if corner else 2), (.423, 2), (.739, 2))
+    section = ((-.84, 0), (-1, .168), (-.919, .488), (-.692, .764),
+               (-.378, .933), (.028, 1), (.344, .962), (.704, .797),
+               (.916, .523), (1, .166), (.94, 0))
+    # Scoop out the saddles between pillows. The blue lenses curl into the scoops.
+    hollows = ((.225, 8 if corner else 2), (.409, 2), (.602, 8 if corner else 2),
+               (.788, 2))
     rows = []
     for i in range(stations+1):
         t = i/stations
-        shift, width, high = shape(t)
+        w, h = shape(t)
         row = []
         for j, (x, z) in enumerate(section):
-            hollow = sum(max(0, 1-((t-u)/.082)**2)*max(0, 1-abs(j-band)/2)
+            hollow = sum(max(0, 1-((t-u)/.084)**2)*max(0, 1-abs(j-band)/2)
                          for u, band in hollows)
-            row.append(place(t, shift+x*width*(1-.118*hollow), z*high*(1-.186*hollow)))
+            lean = .135*sin(11*t)*z*z*(1-x*x)
+            row.append((t*span, w*(x*(1-.108*hollow)+lean), z*h*(1-.173*hollow)))
         rows.append(row)
     m.stack(rows, "WindSnow")
     for t, band in hollows:
         lens = []
         for k in range(-2, 3):
             row = rows[round(stations*t)+k]
-            w = (.468, .324, .017)[abs(k)]
+            w = (.71, .557, .035)[abs(k)]
             seam = row[band]
-            lens.append([tuple(a+(b-a)*w+(.013 if j == 2 else 0)
+            lens.append([tuple(a+(b-a)*w+(.014 if j == 2 else 0)
                                for j, (a, b) in enumerate(zip(seam, row[band+s])))
                          for s in (-1, 0, 1)])
         for edge in (0, 1):
-            strip(m, [row[edge:edge+2] for row in lens], "IceGlass")
+            strip(m, [row[edge:edge+2] for row in lens], "WindHollow")
 
-    # Three rounded crests, plus smaller spills of snow around the toes.
-    crests = ((.183, .325, .827, .718, .635), (.528, -.426, .9, .823, .728),
-              (.823, .275, .756, .652, .618))
-    for t, lean, peak, rx, ry in crests:
-        shift, width, _ = shape(t)
-        p = place(t, shift+lean*width, peak*.536)
-        m.ball(p, (rx, ry, peak*.464), "Powder", 10, 4)
-    for i in range(12):
-        t = .114+.758*i/11
-        shift, width, _ = shape(t)
-        r = .334+.113*cos(i*7.03)
-        z = .181+.059*sin(i*5)
-        p = place(t, shift+(-1)**i*width*.783, z)
-        m.ball(p, (r, r*(.956+.298*sin(i*2.4)), z), "Powder", 7, 3)
+    # Alternating loads roll over the crest and run down opposite shoulders.
+    crests = ((.128, -.19, .906, .121, .742), (.306, .196, .951, .149, .774),
+              (.506, -.263, 1, .161, .729), (.698, .18, .894, .148, .791),
+              (.866, -.148, .946, .128, .743))
+    for i, (t, lean, height, rx, ry) in enumerate(crests):
+        z = peak*height*.5
+        facing = 3 if corner and i < 2 else 9
+        _snow_pillow(m, (t*span, lean*half, z), (rx*span, ry*half, z), facing)
+    for i in range(6):
+        t = .127+.742*i/5
+        z = .174+.052*sin(i*5)
+        m.ball((t*span, (-1)**i*.733*half, z), (.418, .261*half, z), "Powder", 6, 2)
 
-    # Raised, tapered flutes on the leeward face, following the underlying mesh.
-    for start, band in ((4, 3), (6, 4), (12, 7), (16, 7), (21, 3), (23, 4)):
-        pairs = []
-        for k in range(6):
-            row = rows[start+k]
-            u = .176+.114*k
-            w = .015+.116*sin(pi*k/5)
-            pairs.append([tuple(a+(b-a)*(u+s*w)+(.009 if j == 2 else 0)
-                          for j, (a, b) in enumerate(zip(row[band], row[band+1])))
-                          for s in (-1, 1)])
-        strip(m, pairs, "WindCrust")
-    for i, t in enumerate((.165, .447, .792)):
-        shift, width, _ = shape(t)
-        sprig(m, place(t, shift-.708*width, .246), .455+.068*i, -.8+1.8*i)
+    for i, t in enumerate((.166, .459, .826)):
+        sprig(m, (t*span, -.71*half, .326), .455+.068*i, -.8+1.8*i)
         for k in range(3):
-            u = t+.024*k
-            x, w, _ = shape(u)
-            crystal(m, place(u, x-.888*w, .176), .387+.102*cos(k*4+i), (k-1)*.39, faceted=k == 1)
+            crystal(m, ((t+.021*k)*span, -.854*half, .234),
+                    .399+.102*cos(k*4+i), (k-1)*.39, faceted=False)
     for i in range(20):
         t = .107+i*.041
-        x, w, h = shape(t)
-        side = (-1)**i
-        glint(m, place(t, x+side*.59*w, h*(.749 if side < 0 else .812)),
-              .08+.023*cos(i*2))
+        w, h = shape(t)
+        y = (-1)**i*.579*w
+        high = h*.814
+        for u, lean, height, rx, ry in crests:
+            f = 1-((t-u)/rx)**2-((y/half-lean)/ry)**2
+            if f > 0:
+                high = max(high, peak*height*.5*(1+f**.5))
+        glint(m, (t*span, y, min(high, peak-.104)), .08+.023*cos(i*2))
+
+    if corner:
+        m.verts = [((radius+y)*cos(x/radius), (radius+y)*sin(x/radius), z)
+                   for x, y, z in m.verts]
     dx, dy = [(max(a)+min(a))/2 for a in list(zip(*m.verts))[:2]]
     m.emit("WindDrift", c.new_root(name), pos=(-dx, -dy, 0))
 
