@@ -251,6 +251,8 @@ public partial class BroadcastController : Node
             _ = Client.CheckHealthAsync();
         }
 
+        ResearchTick(s);
+
         if (!AllowedShow())
         {
             if (_current is { Active: true } || CapVisible) CancelCommentary();

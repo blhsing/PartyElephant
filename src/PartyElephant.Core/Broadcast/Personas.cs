@@ -50,6 +50,7 @@ public static class Personas
         if (hasGroup) sb.Append("團體名稱只可以用來打招呼或道別，不可以拿團體的業務、規模或成員開玩笑。");
         sb.Append('\n');
         sb.Append("11. 只講「這一刻」欄位指定的情境；事實裡的「紀錄」是玩家過去的成績，只能照實說，不可誇大。\n");
+        sb.Append("12. 事實裡若有「在地與季節小資料」，最多挑其中一則，用自己的話輕鬆地講，不要照念、不要念出日期，也不要加上資料裡沒有的細節。\n");
         return sb.ToString();
     }
 
@@ -74,6 +75,7 @@ public static class Personas
         if (hasGroup) sb.Append(" The group name is for greeting and farewell only: no jokes about what the group does, its size or its people.");
         sb.Append('\n');
         sb.Append("11. Talk only about the situation named in the \"moment\" field; the \"record\" of a player is their past results, to be told as they are, never exaggerated.\n");
+        sb.Append("12. If the facts hold \"local_and_seasonal_notes\", pick at most one of them and say it in your own words, lightly: do not read it out, do not say any date, and add no detail the note does not have.\n");
         return sb.ToString();
     }
 }

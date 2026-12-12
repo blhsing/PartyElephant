@@ -76,6 +76,10 @@ public static class ToneFilter
 
     private static readonly Regex HearsayEn = new(@"\b(rumou?rs?|rumou?red|allegedly|reportedly|unconfirmed|supposedly|might be|may be)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Latin = new(@"[A-Za-z]", RegexOptions.Compiled);
+    /// <summary>A month, a day of the month or a weekday: the hosts never recite dates (decision 25), and the validator would reject the line.</summary>
+    private static readonly Regex ExactDate = new(
+        @"[0-9一二三四五六七八九十]+月|[0-9一二三四五六七八九十]+[日號号]|星期[一二三四五六日天]|禮拜[一二三四五六日天]|週[一二三四五六日]|\b(january|february|march|april|may \d|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>True when the text is about something the hosts must not bring up (death, disaster, crime, politics, illness, war, scandal).</summary>
     public static bool IsHeavy(string text, string lang)
@@ -108,6 +112,7 @@ public static class ToneFilter
         if (IsHeavy(t, lang) || IsHeavy(f.SourceDate ?? "", lang)) return "tone";
         if (IsHearsay(t, lang)) return "unverifiable";
         if (!en && Latin.IsMatch(t)) return "latin letters";
+        if (ExactDate.IsMatch(t)) return "exact date";
         if (StaleDate.IsStale(f.SourceDate, now)) return "stale";
         return null;
     }
