@@ -755,6 +755,8 @@ for the karts; the kart sims are written against the event feed once it exists.
 | 8 | **Art and sound** for both: Blender models for cars, scenery, arena and items; shaders; effects; engine and item sounds; music | Event feeds and hosts for **Jingle Rally and Jingle Pop** |
 | 9 | **Polish and balance**: car and item balance by simulation, 4 / 12 / 36 bots, 36-player performance on TV and phones, both languages, docs and screenshots, release | Tuning of the talk budget with real players |
 
+**Built (broadcast step 5, banter and moments):** player history store (server, `playerhistory.json`), party setup (city, group, spelling, name jokes, first-time step), endpoint slots (`endpoints.json` in the TV data folder, DPAPI keys, one-time Rushiamy import, banter/research slot choice, Test), the banter writer (facts sheet, personas, OpenAI Responses and Anthropic Messages clients, extended validator, line queue, template fallback) and the moments (greeting, welcome, before a game, round result, gift mode, podium, sign-off). Not built: research sheet, crowd, per-player tease mute. Details in ARCHITECTURE.md.
+
 Each kart step ends with something playable. Kart step 2 is the go/no-go point: if tilt driving on real phones does
 not feel right, the control model is adjusted before the rest is built. Jingle Pop is estimated at about a third of
 the racing minigame's work on top of it; the racing minigame alone is comparable to all four existing minigames

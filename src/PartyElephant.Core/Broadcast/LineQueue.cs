@@ -1,0 +1,96 @@
+namespace PartyElephant.Core.Broadcast;
+
+/// <summary>
+/// What waits to be spoken beside the play-by-play (plan 4.5 and 4.6): banter exchanges and moments. Pure logic on the
+/// caller's clock. An item holds lines in speaking order; a moment item may wait for the writer for a while and then falls
+/// back to its template lines. Banter is dropped by play-by-play and when stale; moments keep their place until they expire.
+/// </summary>
+public sealed class LineQueue
+{
+    public enum ItemKind { Banter, Moment }
+
+    private sealed class Item
+    {
+        public ItemKind Kind;
+        public List<BanterLine> Lines = [];
+        public bool Pending;                      // waiting for the writer
+        public double Deadline;                   // while pending: when the fallback is used
+        public IReadOnlyList<BanterLine> Fallback = [];
+        public double ExpiresAt;
+        public int Token;
+    }
+
+    public const double LineGap = 0.25;
+    private readonly List<Item> _items = [];
+    private double _notBefore;
+    private int _next = 1;
+
+    public int BanterWaiting => _items.Count(i => i.Kind == ItemKind.Banter);
+    public int Count => _items.Count;
+    public bool MomentWaiting => _items.Any(i => i.Kind == ItemKind.Moment);
+
+    /// <summary>Queues a banter exchange written for now; it goes stale after <paramref name="expiresIn"/> seconds.</summary>
+    public void AddBanter(IReadOnlyList<BanterLine> lines, double now, double expiresIn = 45)
+    {
+        if (lines.Count > 0) _items.Add(new Item { Kind = ItemKind.Banter, Lines = [.. lines], ExpiresAt = now + expiresIn });
+    }
+
+    /// <summary>Queues the key lines of a moment (ready now). Returns a token for <see cref="Settle"/> when a writer exchange or fallback follows.</summary>
+    public int AddMoment(MomentPlan plan, double now, bool writerAvailable)
+    {
+        double expires = now + plan.ExpiresIn;
+        if (plan.Key.Count > 0) _items.Add(new Item { Kind = ItemKind.Moment, Lines = [.. plan.Key], ExpiresAt = expires });
+        var tail = new Item { Kind = ItemKind.Moment, ExpiresAt = expires, Token = _next++ };
+        if (plan.Writer && writerAvailable)
+        {
+            tail.Pending = true;
+            tail.Deadline = now + plan.WaitSeconds;
+            tail.Fallback = plan.Fallback;
+            _items.Add(tail);
+            return tail.Token;
+        }
+        tail.Lines = [.. plan.Fallback];
+        if (tail.Lines.Count > 0) _items.Add(tail);
+        return 0;
+    }
+
+    /// <summary>The writer's exchange for a moment arrived (or failed: null/empty keeps the fallback).</summary>
+    public void Settle(int token, IReadOnlyList<BanterLine>? writer)
+    {
+        if (token == 0) return;
+        var it = _items.FirstOrDefault(i => i.Token == token);
+        if (it is null || !it.Pending) return;
+        it.Pending = false;
+        it.Lines = writer is { Count: > 0 } ? [.. writer] : [.. it.Fallback];
+        if (it.Lines.Count == 0) _items.Remove(it);
+    }
+
+    /// <summary>
+    /// The next line to speak, or null. <paramref name="banterAllowed"/>: the director says it is quiet enough for
+    /// banter (moments do not wait for that). Nothing is returned while a line is being spoken or in the gap after one.
+    /// </summary>
+    public BanterLine? Next(double now, bool speaking, bool banterAllowed)
+    {
+        _items.RemoveAll(i => now > i.ExpiresAt);
+        foreach (var i in _items.Where(i => i.Pending && now >= i.Deadline)) { i.Pending = false; i.Lines = [.. i.Fallback]; }
+        _items.RemoveAll(i => !i.Pending && i.Lines.Count == 0);
+        if (speaking || now < _notBefore) return null;
+        // a moment goes first and blocks what comes after it only while it is still waiting for its writer
+        foreach (var it in _items.OrderBy(i => i.Kind == ItemKind.Moment ? 0 : 1))
+        {
+            if (it.Pending) { if (it.Kind == ItemKind.Moment) return null; continue; }
+            if (it.Kind == ItemKind.Banter && !banterAllowed) continue;
+            var line = it.Lines[0];
+            it.Lines.RemoveAt(0);
+            if (it.Lines.Count == 0) _items.Remove(it);
+            _notBefore = now + LineGap;
+            return line;
+        }
+        return null;
+    }
+
+    /// <summary>Play-by-play cut in: the banter waiting is dropped (moments stay).</summary>
+    public void Interrupted() => _items.RemoveAll(i => i.Kind == ItemKind.Banter);
+
+    public void Clear() { _items.Clear(); _notBefore = 0; }
+}

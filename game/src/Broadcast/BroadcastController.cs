@@ -106,6 +106,7 @@ public partial class BroadcastController : Node
 
     private void OnLanguage()
     {
+        _queue.Clear(); _epoch++;
         if (_current is { Active: true }) _current.Cancel();
         CapClear();
     }
@@ -140,8 +141,9 @@ public partial class BroadcastController : Node
             _col = cat.Resolve(HostSeat.Colour, st.HostVoiceColour, _pbp.Id);
         }
 
-        var names = s.Players.Where(p => p.Playing).Select(p => p.Name).ToList();
+        var names = s.Players.Where(p => !p.Left && !p.Hidden).Select(p => p.Name).ToList();
         EnsureDirector(names, PartySetup.From(st));
+        BanterOnSession(s);
         UpdateBand(s);
 
         bool playing = s.Phase == Phase.Playing && s.Minigame is not null;
@@ -176,12 +178,23 @@ public partial class BroadcastController : Node
             _runKey is not null, s.Paused, suspended);
     }
 
+    /// <summary>The hosts may talk in any phase of the party (greeting, moments, banter), not only while a round is played.</summary>
+    private bool AllowedShow()
+    {
+        if (_s is not { } s) return false;
+        bool suspended = AudioService.Instance?.IsSuspended ?? false;
+        return BroadcastGate.Allowed(s.Settings.CommentaryOn, Catalogue is not null, Client.State == SpeechServerState.Connected,
+            true, s.Paused, suspended) && !s.Demo;
+    }
+
     private void StartRun(string key, string gameId)
     {
         _runKey = key;
         _runGame = gameId;
         _winnerPushed = false;
         _feed.Reset();
+        _story.StartRound(_s?.Round ?? 0, gameId);
+        _queue.Interrupted(); _epoch++;       // banter written for the lobby is stale now
         CancelCommentary();
         if (_director is null) return;
         _director.ResetGame(gameId, _clock.Now);
@@ -202,6 +215,7 @@ public partial class BroadcastController : Node
         if (_winnerPushed || _director is null || _runGame is null) return;
         if (s.LastResults is not { } lr || lr.MinigameId != _runGame) return;
         _winnerPushed = true;
+        _story.RoundDone(lr.Round, lr.MinigameId, lr.Placements.Select(p => (p.PlayerId, s.Players.FirstOrDefault(x => x.Id == p.PlayerId)?.Name, p.Place)), lr.Placements.Count);
         var first = lr.Placements.Where(p => p.Place == 1).Select(p => (int?)p.PlayerId).FirstOrDefault();
         if (first is not { } id) return;
         if (!Allowed()) return;
@@ -215,7 +229,9 @@ public partial class BroadcastController : Node
     {
         if (_runKey is null || _director is null || gameId != _runGame || GameClient.Instance.FramePractice || _s is not { } s) return;
         var events = _feed.Take(gameId, frame, id => s.Players.FirstOrDefault(p => p.Id == id)?.Name);
-        if (events.Count == 0 || !Allowed()) return;
+        if (events.Count == 0 || !s.Settings.CommentaryOn) return;
+        foreach (var e in events) _story.Push(e);
+        if (!Allowed()) return;
         foreach (var e in events) _director.Push(e, _clock.Now);
     }
 
@@ -235,15 +251,22 @@ public partial class BroadcastController : Node
             _ = Client.CheckHealthAsync();
         }
 
-        if (!Allowed())
+        if (!AllowedShow())
         {
             if (_current is { Active: true } || CapVisible) CancelCommentary();
+            if (_queue.Count > 0) _queue.Clear();
+            if (_banterInFlight) { _epoch++; _banterInFlight = false; }
             return;
         }
         if (_director is null || _pbp is null || _col is null) return;
         bool speaking = _current is { Active: true };
-        var req = _director.Poll(_clock.Now, speaking, speaking && _current!.Slot == SpeechSlot.Colour);
-        if (req is not null) Say(req);
+        if (_runKey is not null)
+        {
+            _director.UseWriter = WriterUsable();
+            var req = _director.Poll(_clock.Now, speaking, speaking && _speakingBanter);
+            if (req is not null) { if (req.IsPlayByPlay) _queue.Interrupted(); Say(req); return; }
+        }
+        BanterTick(s, speaking);
     }
 
     private void Say(SpeechRequest req)
@@ -255,6 +278,7 @@ public partial class BroadcastController : Node
             text = req.InterruptPhrase + (lang == "en" ? " " : "") + text;
         if (_current is { Active: true } old) old.Cancel();   // the cut banter is reported to the director by its Ended handler
 
+        _speakingBanter = !req.IsPlayByPlay;
         var tracker = new LineTracker(req, _clock.Now);
         double? deadline = req.IsPlayByPlay ? Log.Now + tracker.SecondsUntilLate(_clock.Now) : null;
         var slot = req.Seat == HostSeat.PlayByPlay ? SpeechSlot.PlayByPlay : SpeechSlot.Colour;
@@ -279,7 +303,7 @@ public partial class BroadcastController : Node
                 }
                 if (t.WasHeard) _director?.Spoken(t.StartedAt, t.Duration);
             }
-            if (_current == l) { _current = null; CapEnded(); }
+            if (_current == l) { _current = null; _speakingBanter = false; _lastLineEnd = Log.Now; CapEnded(); }
         };
         Log.Debug("broadcast", $"say [{req.Seat}/{req.Delivery}{(req.Interrupt ? "/interrupt" : "")}] {text}");
     }

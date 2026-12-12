@@ -260,6 +260,13 @@ public partial class BumperView : MinigameViewBase
   delivery, dead air, talk budget, repeat memory; time is the caller's clock). The TV game plays the speech, the
   speech comes from `tools/broadcast-service/` (a small HTTP service next to Qwen3-TTS on a GPU server; outside the
   installer). Nothing is generated or sent while `commentaryOn` is false or no `broadcastUrl` is set.
+  Banter and moments (built): server `PlayerHistoryStore` (`playerhistory.json`, updated on game end, host commands `playerHistory`/`clearPlayerHistory`);
+  `PartySetup` (settings `partyCity`, `partyGroup`, `partyGroupSpelling`, `nameJokes`; feeds allowed terms and the spoken text);
+  `EndpointConfig`/`EndpointStore` (`endpoints.json` in the TV data folder, three slots, keys via DPAPI `KeyProtector`, one-time import from
+  `%APPDATA%\Rushiamy\openai-model.json`), `TextModels` (OpenAI Responses, Anthropic Messages, `EndpointTester`), `FactsSheet`, `Personas`,
+  `BanterWriter` (up to 3 attempts, every line through `LineValidator.CheckBanter`, silent fallback to templates), `StoryTracker`, `Moments`,
+  `LineQueue` (play-by-play interrupts banter) and `ResearchGuard` (player names never leave in a query). Game side: `BroadcastController.Banter.cs`,
+  `Logic/MomentTracker`, `EndpointService`, `EndpointsDialog`, `PartySetupForm`. Test flags: `--settings-setup`, `--settings-endpoints`, `--settings-endpoints-test`.
 - `Screenshot`: PrtSc (low-level keyboard hook, swallowed while the game is in front so the Snipping Tool does not
   open; key-state poll as fallback) copies the frame to the clipboard as CF_DIB + PNG, with a flash and the
   `camera_shutter` sound. Hooks: `Screenshot.ShutterSfx`, `Screenshot.ShowFlash`, event `Screenshot.Taken(bool)`;
