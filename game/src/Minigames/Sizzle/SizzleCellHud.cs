@@ -85,6 +85,15 @@ public partial class SizzleCellHud : Control
         _face?.Actor.SetExpression(Expression.Cheering);
     }
 
+    private MgNameTag? _tag;
+
+    public override void _Ready()
+    {
+        _tag = MgNameTag.Create(Slot, PlayerName, 28);
+        AddChild(_tag);
+        _tag.Visible = true;
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;
@@ -179,62 +188,37 @@ public partial class SizzleCellHud : Control
             }
         }
         float nx = Portrait is not null || _face is not null ? pad + ps + 5 * u : pad;
-        string name = PlayerName;
-        // the pips box sits at the bottom right: the name may use everything left of it
-        float pip = Mathf.Max(11, 24 * u);
-        float gapx = pip * 0.28f;
-        float totalW = 6 * pip + 5 * gapx;
-        float maxW = size.X - pad - (totalW + 18 * u + 8) - 10 * u - nx;
-        // the name alone in its slot-coloured border (no slot icon: the room goes to the name); budget-long names
-        // (PLAN §3) shrink to ≥ 80 % before the tag would clip them
-        float inset = ts * 0.5f;
-        int nts = Ui.Kit.FitSize(name, (int)ts, maxW - 2 * inset, font);
-        var nsz = font.GetStringSize(name, HorizontalAlignment.Left, -1, nts);
-        float tagW = Mathf.Min(maxW, nsz.X + 2 * inset);
-        var tag = new Rect2(nx, size.Y - pad - th, tagW, th);
-        DrawRoundRect(tag.Grow(2.5f), Mg.Ink, th * 0.45f);
-        DrawRoundRect(tag, slot, th * 0.42f);
-        DrawRoundRect(tag.Grow(-2.5f), Mg.Cream, th * 0.38f);
-        float baseY = tag.Position.Y + th / 2 + font.GetAscent(nts) - font.GetHeight(nts) / 2;
-        DrawString(font, new Vector2(tag.Position.X + inset, baseY), name, HorizontalAlignment.Left, tagW - 2 * inset + 2, nts, Mg.Ink,
-            TextServer.JustificationFlag.None, TextServer.Direction.Auto, TextServer.Orientation.Horizontal);
 
-        // faces done (bottom right): six pips, no "n/6" (the room goes to the name)
-        float boxH = pip + 10 * u + 6;
-        float boxW = totalW + 18 * u + 8;
-        var box = new Rect2(size.X - pad - boxW, size.Y - pad - boxH, boxW, boxH);   // bottom right: the top corners belong to the TV HUD
-        DrawRoundRect(box.Grow(2.5f), Mg.Ink, boxH * 0.5f);
-        DrawRoundRect(box, new Color(Mg.Cream, 0.96f), boxH * 0.46f);
-        float px = box.Position.X + 9 * u + 4;
-        float pyc = box.Position.Y + boxH / 2;
-        for (int i = 0; i < 6; i++)
+        // Layout in 1080p design px (art review item 2): a 6x6 cell is about 320 x 180, so the sizes below are the
+        // review's numbers there; bigger cells (fewer players) scale them up to 1.8x.
+        float s = Mathf.Clamp(Mathf.Min(size.X / 320f, size.Y / 180f), 0.85f, 1.8f);
+
+        // progress (bottom right): "4/6" on a plum pill (replaces the six little boxes, unreadable from the sofa)
+        float pillW = 76 * s, pillH = 44 * s;
+        var pill = new Rect2(size.X - pad - pillW, size.Y - pad - pillH, pillW, pillH);
+        float punch = 1 + 0.22f * Mathf.Sin(_donePunch * Mathf.Pi);
+        var pcen = pill.GetCenter();
+        var pr2 = new Rect2(pcen - pill.Size * punch / 2, pill.Size * punch);
+        DrawRoundRect(pr2.Grow(2.5f), new Color(1, 1, 1, 0.92f), pr2.Size.Y * 0.5f + 2.5f);
+        DrawRoundRect(pr2, Mg.Ink, pr2.Size.Y * 0.5f);
+        string frac = $"{Done}/6";
+        int ffs = (int)Mathf.Round(32 * s * punch);
+        var fsz = font.GetStringSize(frac, HorizontalAlignment.Left, -1, ffs);
+        DrawString(font, new Vector2(pcen.X - fsz.X / 2, pcen.Y + font.GetAscent(ffs) - font.GetHeight(ffs) / 2), frac, HorizontalAlignment.Left, -1, ffs,
+            Done >= 6 ? Mg.Gold : Mg.Cream);
+
+        // identity (bottom left): the shared player tag (numbered badge + name), shrinking the name before it would touch the pill
+        if (_tag is not null)
         {
-            var c = new Vector2(px + pip / 2 + i * (pip + gapx), pyc);
-            bool on = i < Done;
-            float rr = pip / 2 * (on && i == Done - 1 ? 1 + 0.5f * _donePunch : 1);
-            DrawRoundRect(new Rect2(c - new Vector2(rr, rr), new Vector2(rr, rr) * 2), Mg.Ink, rr * 0.5f);
-            DrawRoundRect(new Rect2(c - new Vector2(rr, rr) * 0.8f, new Vector2(rr, rr) * 1.6f), on ? new Color("C9692E") : new Color("F6A3AC"), rr * 0.4f);
-            if (on)
-            {
-                DrawLine(c + new Vector2(-rr * 0.4f, 0), c + new Vector2(-rr * 0.08f, rr * 0.34f), Colors.White, Mathf.Max(1.5f, rr * 0.26f), true);
-                DrawLine(c + new Vector2(-rr * 0.08f, rr * 0.34f), c + new Vector2(rr * 0.45f, -rr * 0.36f), Colors.White, Mathf.Max(1.5f, rr * 0.26f), true);
-            }
+            _tag.Configure(28 * s, pill.Position.X - 8 * s - nx - 3 * s);
+            _tag.Position = new Vector2(nx + 3 * s, size.Y - pad - 2 * s - _tag.Size.Y);
         }
 
-        // cue text
+        // cue: an opaque gold sticker at the top centre, kept until the player responds
         if (_cue > 0.01f && !Winner)
-        {
-            string text = I18n.T("mgScenes.sizzle.flip");
-            float wob = 1 + 0.08f * Mathf.Sin((float)_t * 14);
-            int fs = (int)(Mathf.Max(28, 104 * u) * Mg.EaseOutBack(_cue) * wob);
-            DrawToy(font, text, new Vector2(size.X * 0.44f, size.Y * 0.17f + pad), fs, Mg.Gold, Mathf.Min(1, _cue * 3));
-        }
+            DrawSticker(I18n.T("mgScenes.sizzle.flip"), size, pad, Mg.Gold, Mg.EaseOutBack(_cue) * (1 + 0.04f * Mathf.Sin((float)_t * 14)));
         if (_lost > 0 && !Winner)
-        {
-            string text = I18n.T("mgScenes.sizzle.oops");
-            int fs = (int)Mathf.Max(26, 90 * u);
-            DrawToy(font, text, new Vector2(size.X * 0.44f, size.Y * 0.17f + pad), fs, Mg.IceLight, Mathf.Min(1, _lost * 3));
-        }
+            DrawSticker(I18n.T("mgScenes.sizzle.oops"), size, pad, Mg.IceLight, Mg.EaseOutBack(Mathf.Min(1, _lost * 3)));
         if (Winner)
         {
             // gold ribbon across the top-left corner + big done text
@@ -261,6 +245,23 @@ public partial class SizzleCellHud : Control
             var star = MgNameTag.MarkerPoints(4, new Vector2(rw * 0.42f, rw * 0.42f) + new Vector2(w, w) * 0.25f, w * 0.34f);
             DrawColoredPolygon(star, Colors.White);
         }
+    }
+
+    /// <summary>Opaque sticker with a bold plum word at the top centre of the cell: 116 x 46 px with 36 px lettering in a
+    /// 6x6 cell, growing with the cell up to 2.2x.</summary>
+    private void DrawSticker(string text, Vector2 size, float pad, Color fill, float k)
+    {
+        if (k <= 0.02f) return;
+        float cs = Mathf.Clamp(size.Y / 180f, 1f, 2.2f);
+        int fs = Math.Max(8, (int)Mathf.Round(36 * cs * k));
+        var font = Mg.Font;
+        var tsz = font.GetStringSize(text, HorizontalAlignment.Left, -1, fs);
+        float w = Mathf.Max(116 * cs * k, tsz.X + 34 * cs * k), h = 46 * cs * k;
+        var r = new Rect2(size.X / 2 - w / 2, pad + 5 * cs, w, h);
+        DrawRoundRect(r.Grow(5), Colors.White, h * 0.5f + 5);        // die-cut sticker edge
+        DrawRoundRect(r.Grow(2.5f), Mg.Ink, h * 0.5f + 2.5f);
+        DrawRoundRect(r, fill, h * 0.5f);
+        DrawString(font, new Vector2(r.GetCenter().X - tsz.X / 2, r.GetCenter().Y + font.GetAscent(fs) - font.GetHeight(fs) / 2), text, HorizontalAlignment.Left, -1, fs, Mg.Ink);
     }
 
     private void DrawRoundRect(Rect2 r, Color c, float radius)
