@@ -27,6 +27,9 @@ public static class BroadcastUrl
     /// <summary>The language code the speech service wants: "zh" for zh-TW, "en" for en.</summary>
     public static string ServiceLang(string gameLanguage) => gameLanguage == "en" ? "en" : "zh";
 
+    /// <summary>Which catalogue label ("zh" or "en") names a host in captions: always the language of the lines.</summary>
+    public static string LabelLang(string gameLanguage) => gameLanguage == "en" ? "en" : "zh";
+
     /// <summary>The level name of the speech service ("calm", "lively", "shouting", "dramatic").</summary>
     public static string ServiceLevel(Delivery d) => d.ToString().ToLowerInvariant();
 }

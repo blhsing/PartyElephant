@@ -34,6 +34,22 @@ public class GameBroadcastLogicTests
         Assert.Equal("dramatic", BroadcastUrl.ServiceLevel(Delivery.Dramatic));
     }
 
+    [Fact]
+    public void Caption_host_name_follows_the_language_of_the_lines()
+    {
+        var c = VoiceCatalogue.Parse(File.ReadAllText(FindData("voices.json")));
+        var v = c.Find("pbp_hotblood")!;
+        Assert.Equal("熱血少年", v.Label(BroadcastUrl.LabelLang("zh-TW")));
+        Assert.Equal("Hot-blooded Rookie", v.Label(BroadcastUrl.LabelLang("en")));
+    }
+
+    private static string FindData(string name)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "game", "data", name))) dir = dir.Parent;
+        return Path.Combine(dir!.FullName, "game", "data", name);
+    }
+
     // ---- PCM ----
 
     [Fact]

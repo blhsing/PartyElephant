@@ -251,7 +251,7 @@ public partial class BroadcastController : Node
         var line = Client.Speak(slot, voice.Id, BroadcastUrl.ServiceLang(lang), req.Delivery, text, startDeadline: deadline);
         line.Tag = tracker;
         _current = line;
-        string who = voice.Label(lang == "en" ? "en" : "zh");
+        string who = voice.Label(BroadcastUrl.LabelLang(lang));
         line.Started += l =>
         {
             if (l.Tag is LineTracker t && !t.Start(_clock.Now)) { l.Cancel(); return; }
@@ -383,7 +383,7 @@ public partial class BroadcastController : Node
                 ? "Hold on everybody, this might be the closest finish of the whole party, and the toy shop is going wild right now!"
                 : "各位觀眾請注意！這是今晚最精彩的一場對決，玩具工廠的大家都瘋狂了！";
             Log.Info("test", "--broadcast-caption-at: long caption");
-            CapShow("Hot-blooded Rookie", text);
+            CapShow((_pbp ?? Catalogue?.Resolve(HostSeat.PlayByPlay, null, null))?.Label(BroadcastUrl.LabelLang(Lang)) ?? "", text);
         }
         if (_testCancelAt is { } c && now >= c)
         {
