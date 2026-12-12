@@ -4,7 +4,7 @@ import rally_common as c
 
 ASSET = "car_dasher"
 BUDGET = 2500
-PAINT = "C8102E"
+PAINT = "D30421"
 FRONT = (-.785, .625, .303, .185)
 REAR = (.801, .642, .331, .204)
 HIP = (.296, .514)
@@ -16,11 +16,25 @@ TAIL = [(.622, .534, .945, .568, .119), (.734, .537, .968, .58, .126),
         (1.19, .437, .454, .285, .062)]
 
 
+def spare(m):
+    """Clamp the spare to the sloping boot just behind the filler cap."""
+    def point(x, y, z):
+        return x, .986+.8849*y+.465*z, .789-.465*y+.8849*z
+
+    m.stack([[point(r*round(a, 8), r*b, z) for a, b in c.circle(24)]
+             for z, r in ((-.058, .213), (.031, .223), (.063, .193))], "Rubber")
+    for r, z, color in ((.169, .066, "Cream"), (.134, .07, "Chrome"), (.11, .074, "Rotor")):
+        m.panel([point(r*a, r*b, z) for a, b in c.circle(16)], color)
+    m.panel([point(a*r, b*r, .078) for i, (a, b) in enumerate(c.circle(16))
+             for r in [.118 if i % 2 else .024]], "Silver")
+    m.dome([point(.045*a, .045*b, .079) for a, b in c.circle(8)], point(0, 0, .114), "GoldMetal")
+
+
 def build():
     k.paint(PAINT)
     root = c.new_root(ASSET)
     k.wheels(root, FRONT, REAR, "wire")
-    k.cockpit(root, HIP, "Marine", "Cream", "FirSilk", "Hide")
+    k.cockpit(root, HIP, "Marine", "racer", "FirSilk", "Hide")
     body, trim = k.Mesh(), k.Mesh()
     for deck in (HOOD, TAIL):
         body.loft(deck, "Slot", 2)
@@ -29,23 +43,36 @@ def build():
                          (.333, .476, .639), (.482, .485, .715),
                          (.644, .478, .792)], .265)
     for axle in (FRONT, REAR):
-        k.arches(body, axle, depth=.052, sweep=1.46, steps=9)
+        k.arches(body, axle, depth=.043, sweep=1.46, steps=11)
     k.screen(trim, -.181, .792, 1.006, rake=.097)
-    k.grille(trim, -1.169, .507, .439, .488, bars=7)
+    k.grille(trim, -1.169, .507, .462, .511, bars=12)
+    # Centre hinge and raised bonnet spine, between the cream racing stripes.
+    spine = HOOD[:3] + [(-.64, .5496, .707, .576, .125)]
+    body.stack([[(u, y, z+h/2+v) for u, v in
+                 ((-.039, -.005), (0, .036), (.039, -.005))]
+                for y, z, w, h, r in spine], "Slot")
+    trim.strip([[(-.009, y, z+h/2+.033), (.009, y, z+h/2+.033)]
+                for y, z, w, h, r in spine], "Chrome")
+    spare(trim)
     trim.star((0, -1.146, .831), .09, .038, "GoldMetal")
     trim.profile((0, -1.143, .762), [(-.043, .047), (.043, .024)], "GoldMetal", 8)
     trim.block((0, -1.089, .584), (1.205, .056, .061), "Chrome")
     for s in k.SIDES:
         # Coach line, louvred engine doors and a step between the wings.
         trim.tube([(s*(w/2+.002), y, z+.085) for y, z, w, h, r in HOOD],
-                  .013, "GoldMetal")
-        for i in range(5):
-            y = -.701+i*.065
-            trim.panel([(s*(.338+.176*(y+.76+u)), y+u, .498+v)
+                  .013, "GoldMetal", n=3)
+        for i in range(7):
+            y = -.715+i*.054
+            trim.panel([(s*(.338+.176*(y+.76+u)), y+u, .521+v+.26*u)
                         for u, v in c.rounded(.024, .164, 0)], "Rotor", s < 0)
         for y, x, r, width in (FRONT, REAR):
             trim.tube([(s*.263, y, r+.045), (s*(x-.05), y, 2*r+.045)],
-                      .033, "Chrome")
+                      .033, "Chrome", n=3)
+        trim.tube([(s*.352, -.472, .478), (s*.492, -.423, .451),
+                   (s*.556, -.311, .332), (s*.558, .298, .332),
+                   (s*.601, .395, .356)], .043, "Chrome", 'Z', 4)
+        trim.tube([(s*.37, -.357, .47), (s*.513, -.309, .432),
+                   (s*.558, -.211, .33)], .032, "Silver", 'Z')
         trim.block((s*.52, -.006, .27), (.245, .89, .067), "Chrome")
         trim.badge((s*.478, .109, .466), .135)
     trim.tube([(-.604, -1.103, .286), (-.412, -1.235, .286),
@@ -55,9 +82,9 @@ def build():
         trim.panel([(s*x, -1.222, z) for x, z in
                     ((0, .565), (.048, .643), (.079, .631), (.151, .673),
                      (.123, .59), (.088, .597), (.087, .554))], "FirSilk", s > 0)
-    trim.ball((0, -1.232, .582), (.048, .034, .047), "Berry", 6, 2)
+    trim.ball((0, -1.232, .582), (.048, .034, .047), "Berry", 6, 1)
     trim.block((0, 1.144, .319), (.911, .085, .079), "Chrome")
-    trim.profile((0, .747, .826), [(-.025, .071), (.018, .066)], "Chrome", 10)
+    trim.profile((0, .688, .826), [(-.025, .05), (.018, .044)], "Chrome", 8)
     trim.badge((0, -.528, .844), .115, "GoldMetal", 'Z', .055, "Claret")
     k.lamps(trim, (.406, -1.139, .628), (.182, 1.187, .461), .116)
     k.pipe(root, trim, 1.293, .244)

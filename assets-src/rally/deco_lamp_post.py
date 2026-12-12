@@ -6,6 +6,7 @@ ASSET = "deco_lamp_post"
 BUDGET = 1500
 SHOE = 3.14
 IRON = "CastIron"
+c.define("GaslightGlass", "FFCF70", rough=.08, coat=1, glow=2.9, alpha=.33)
 
 
 def build():
@@ -30,6 +31,6 @@ def build():
     d.tube(m, [(-.62, 0, 2.80), (.62, 0, 2.80)], .036, "Brass", 6)
     m.emit("FlutedStandard", root)
     top = c.Mesh()
-    d.lantern(top, (0, 0, SHOE), 1.06)
+    d.lantern(top, (0, 0, SHOE), 1.06, "GaslightGlass")
     d.wreath(top, (0, -.17, 2.34), .422, 16)
     top.emit("CoachLight", root)

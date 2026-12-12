@@ -64,3 +64,25 @@ def main():
 
 
 main()
+
+
+def pack():
+    """6 cars x the player colours as small tiles: checks that the livery reads on any slot colour (36 colours = 12 hues x 3 tones)."""
+    rows = []
+    for c in sorted(glob.glob(os.path.join(prev, 'car_*_hero.png'))):
+        base = c[:-len('_hero.png')]
+        ts = sorted(glob.glob(base + '_hero_tint*.png'))
+        if ts:
+            rows.append(ts)
+    if not rows:
+        return
+    cols = max(len(r) for r in rows)
+    cell = (230, 172)
+    sheet = Image.new('RGB', (cols * cell[0], len(rows) * cell[1]), BG)
+    for y, r in enumerate(rows):
+        for x, f in enumerate(r):
+            sheet.paste(Image.open(f).convert('RGB').resize(cell, Image.LANCZOS), (x * cell[0], y * cell[1]))
+    sheet.save(os.path.join(out, 'sheet_cars_pack.png'))
+
+
+pack()

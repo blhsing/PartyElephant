@@ -13,7 +13,7 @@ HINGE = (-.565, -HALF_Y-.10, .19)
 c.define("Cedar", "99512D", rough=.76, coat=.11)
 c.define("Larch", "B66938", rough=.72, coat=.12)
 c.define("PineShutter", "104E49", rough=.52, coat=.22)
-c.define("Hearth", "FFB13D", rough=.39, glow=2.25)
+c.define("Hearth", "FFB13D", rough=.39, glow=4.25)
 c.define("FlueSmoke", "C7CCDA", rough=1, coat=0, alpha=.28)
 c.define("Fieldstone", "85766E", rough=.94, coat=0)
 
@@ -55,7 +55,7 @@ def facade(m, p, angle, width, windows, gable=False):
                 h = RIDGE-EAVE-SLOPE*abs(x)
                 m.box((x, -.05, EAVE+h/2), (.105, .124, h), "Bark", 0, .015)
         m.profile((0, 0, 3.55), [(-.16, .43), (-.12, .52), (.05, .52)], "Larch", 14, "Y")
-        m.cyl((0, -.173, 3.55), .396, .048, "Window", "Y", 14)
+        m.cyl((0, -.173, 3.55), .396, .048, "Hearth", "Y", 14)
         for a in (0, c.PI/2):
             d.tube(m, [(s*.424*cos(a), -.21, 3.55+s*.424*sin(a)) for s in (-1, 1)],
                    .033, "Bark", 5)

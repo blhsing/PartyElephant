@@ -4,7 +4,7 @@ import rally_common as c
 import rally_globe_kit as g
 
 ASSET = "globe_dome_segment"
-BUDGET = 1000
+BUDGET = 1250
 SECTORS = 24
 STEPS = 8
 OUTER = 40
@@ -29,6 +29,21 @@ def point(angle, r, z):
 def sector(m, profile, mat):
     angles = [(j/STEPS-.5)*c.TAU/SECTORS for j in range(STEPS+1)]
     m.stack([[point(a, r, z) for r, z in profile] for a in angles], mat, caps=False)
+
+
+def snowflake(m, angle, z, size):
+    # Six forked cuts on the arena-facing glass. Match its axial profile.
+    for co, si in c.circle(6, c.PI/2):
+        arm = []
+        for u, v in ((.05, -.057), (.494, -.057), (.73, -.319), (.832, -.273),
+                     (.646, -.052), (.985, -.046), (1.05, 0), (.985, .046),
+                     (.646, .052), (.832, .273), (.73, .319), (.494, .057), (.05, .057)):
+            dx, dz = (co*u-si*v)*size, (si*u+co*v)*size
+            h = z+dz
+            slope = .015/.596 if h < 2.827 else .078/.602
+            radius = 38.398-(h-2.827)*slope-.014
+            arm.append(point(angle+dx/radius, radius, h))
+        g.sheet(m, arm, "Frost", 'Y', -1)
 
 
 def build():
@@ -58,10 +73,8 @@ def build():
                 for i in range(6)]
         g.festoon(inlay, path, .097, n=5)
         g.holly(inlay, s*.749, 35.961, 1.484, -1, .269)
-        for a, z, r in ((.034, 2.711, .168), (.07, 2.947, .241), (.104, 2.522, .139)):
-            start = len(inlay.verts)
-            g.star(inlay, (38.516, 0, z), r, "Frost", 'X', -1)
-            g.polar(inlay, start, c.PI/2+s*a)
+        snowflake(inlay, s*.079, 2.749, .394)
+    snowflake(inlay, 0, 2.765, .462)
     inlay.profile((0, 0, .963), [(35.952, .559), (36.178, .615)], "GoldMetal", 14, 'Y')
     inlay.profile((0, 0, .963), [(35.933, .48), (35.966, .5)], "GlobeHollyRed", 14, 'Y')
     inlay.star((0, 35.899, .969), .432, .103, "Lamp")

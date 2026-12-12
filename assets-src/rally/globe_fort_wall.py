@@ -3,7 +3,7 @@ import rally_common as c
 import rally_globe_kit as g
 
 ASSET = "globe_fort_wall"
-BUDGET = 700
+BUDGET = 825
 WIDTH = 4
 CAPS = [(-1.723, .554), (0, 1.108), (1.723, .554)]
 
@@ -34,4 +34,17 @@ def build():
                     (-.011, -.093), (.175, .093), (.011, .093)], "Cream", 'Y', s)
         g.festoon(marks, [(i*.918, s*.442, 1.65-.554*(1-(i/2)**2))
                           for i in range(-2, 3)], .047, n=4)
+    # A swallowtail standard on the centre merlon stays inside the tile in plan.
+    marks.profile((-.285, 0, 0), [(2.96, .101), (3.14, .055), (3.91, .055)], "Brass", 8)
+    marks.ball((-.285, 0, 3.914), (.086, .086, .086), "GoldMetal", 8, 2)
+    g.strip(marks, [((x, y, z), (x, y, z+h)) for x, y, z, h in (
+            (-.263, 0, 3.284, .519), (.301, .082, 3.209, .519),
+            (.689, -.068, 3.271, .514))], "Satin")
+    for s in (-1, 1):
+        g.sheet(marks, [(.689, -.068, 3.528), (.689, -.068, 3.528+s*.257),
+                        (1.118, .071, 3.48+s*.269)], "Satin", 'Y', s)
+        start = len(marks.verts)
+        g.star(marks, (0, 0, 3.509), .218, "Tinsel", 'Y', s, 5)
+        marks.verts[start:] = [(x, (x+.263)*.082/.564+s*.005, z-.133*x)
+                               for x, y, z in marks.verts[start:]]
     marks.emit("Trim_Sugar", root)

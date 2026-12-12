@@ -28,7 +28,7 @@ def parse_args():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     o = {'render': True, 'outdir': os.path.join(HERE, '_build'),
          'previews': os.path.abspath(os.path.join(HERE, '..', '..', '.local', 'astra', 'rally_previews')), 'scripts': [],
-         'views': None, 'res': (960, 720), 'samples': 48, 'outline': False, 'tint': None, 'suffix': ''}
+         'views': None, 'res': (960, 720), 'samples': 48, 'outline': False, 'tint': None, 'suffix': '', 'tints': []}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -44,6 +44,8 @@ def parse_args():
             i += 1; o['samples'] = int(argv[i])
         elif a == '--outline':
             o['outline'] = True
+        elif a == '--tints':
+            i += 1; o['tints'] = argv[i].split(',')
         elif a == '--tint':
             i += 1; o['tint'] = argv[i]
         elif a == '--suffix':
@@ -256,6 +258,9 @@ def process(path, o):
                 rally_render.tint_slot(o['tint'])
             views = o['views'] or (['hero', 'rear', 'side', 'front'] if name.startswith('car_') else ['hero', 'rear'])
             res['previews'] = rally_render.render(name, o['previews'], views, o['suffix'])
+            for t in o['tints']:
+                rally_render.tint_slot(t)
+                rally_render.render(name, o['previews'], ['hero'], '_tint' + t)
         res['ok'] = True
     except Exception as e:
         res['error'] = f'{type(e).__name__}: {e}'

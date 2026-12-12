@@ -13,7 +13,29 @@ c.define("Honey", "FFAF25", rough=.16, coat=.9, glow=3.4)
 LIGHTS = ("Bulb", "BulbRed", "Bulb", "BulbGreen", "BulbBlue")
 
 
+c.define("CaneRed", "CA001D", rough=.19, coat=1)
+c.define("CaneIvory", "FFF8DE", rough=.21, coat=.86)
+
+
 class Mesh(c.Mesh):
+    def peppermint(self, path, radius, angle=0, sides=5):
+        """Sweep a solid sugar stick in a radial plane with bias-cut stripes."""
+        rows = []
+        a, b = math.cos(angle), math.sin(angle)
+        for i, (x, z) in enumerate(path):
+            p, q = path[max(0, i-1)], path[min(i+1, len(path)-1)]
+            dx, dz = [(v-u)/math.dist(p, q) for u, v in zip(p, q)]
+            row = []
+            for u, v in c.circle(sides):
+                # Slant the colour seams along the tangent, keeping the round
+                # section fixed through the bend so every stripe wraps around.
+                bias = .49*v if 0 < i < len(path)-1 else 0
+                d = x+radius*(bias*dx-u*dz)
+                h = z+radius*(bias*dz+u*dx)
+                row.append((a*d-b*radius*v, b*d+a*radius*v, h))
+            rows.append(row)
+        self.stack(rows, [("CaneRed", "CaneIvory")[i % 2] for i in range(len(path)-1)])
+
     def rod(self, a, b, r, color, n=6, end=None):
         """Turn a tapered shaft between two points, including axial rods."""
         length = math.dist(a, b)

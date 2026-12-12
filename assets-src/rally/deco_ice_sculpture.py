@@ -16,8 +16,8 @@ c.define("FrostCut", "A3EAFF", rough=.22, coat=.94, alpha=.77)
 def build():
     root = c.new_root(ASSET)
     m = c.Mesh()
-    m.profile((0, 0, 0), [(0, .858), (.058, .936), (.13, .943), (.16, .886),
-              (.231, .882), (.276, .906), (.317, .769)],
+    m.profile((0, 0, 0), [(0, .858), (.058, .936), (.091, .943), (.118, .931),
+              (.261, .927), (.285, .937), (.317, .769)],
               ["CastIron", "CastIron", "Silver", "IceLantern", "Silver", "CastIron"], 16)
     m.profile((0, 0, 0), [(.302, .72), (.338, .734), (.415, .62)], "IceLantern", 12)
     m.stack([[(u*r, v*r, z) for u, v in c.circle(12)]

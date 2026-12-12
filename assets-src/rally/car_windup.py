@@ -5,7 +5,7 @@ import rally_cars_kit as k
 
 ASSET = "car_windup"
 BUDGET = 2500
-PAINT = "FFBD0F"
+PAINT = "FFC400"
 FRONT = (-.612, .597, .248, .182)
 REAR = (.608, .607, .278, .203)
 HIP = (.055, .46)
@@ -30,18 +30,46 @@ def winding_key(root, trim):
     key.emit("Key", root, pos=KEY_PIVOT)
 
 
+def clockworks(m, s):
+    # A glass porthole inside the toothed race plate reveals the mainspring.
+    m.panel([(s*.476, a*.103, .525+b*.103) for a, b in c.circle(16)], "Marine", s < 0)
+    m.strip([[(s*.48, math.cos(t)*r, .525+math.sin(t)*r)
+              for r in (.009+i*.005, .025+i*.005)]
+             for i in range(15) for t in [i*math.pi/4]], "Tinsel", reverse=s < 0)
+    m.panel([(s*.483, .101*a, .525+.101*b) for a, b in c.circle(10)], "Screen", s < 0)
+    m.panel([(s*.485, r*a, .525+r*b) for i, (a, b) in enumerate(c.circle(10, math.pi/2))
+             for r in [.024 if i % 2 else .044]], "Cream", s < 0)
+
+    def point(y, z, relief):
+        # Match the two pitches of the bonnet panels.
+        slope = .471 if y > -.594 else .214
+        return s*(.321+(y+.594)*slope+relief), y, z
+
+    m.strip([[point(y, z, .006) for z in (.501, .681)]
+             for y in (-.858, -.594, -.379)], "Marine", reverse=s > 0)
+    m.panel([point(-.49+a*r, .633+b*r, .016)
+             for i, (a, b) in enumerate(c.circle(28))
+             for r in [.093 if i % 4 in (1, 2) else .073]], "GoldMetal", s < 0)
+    m.panel([point(-.49+.041*a, .633+.041*b, .022)
+             for a, b in c.circle(8)], "Rotor", s < 0)
+    for i in range(5):
+        y = -.814+i*.056
+        m.panel([point(y+a*.016, .658+b*.016, .013)
+                 for a, b in c.circle(4)], "Chrome", s < 0)
+
+
 def build():
     k.paint(PAINT)
     root = c.new_root(ASSET)
     k.wheels(root, FRONT, REAR, "brass")
-    k.cockpit(root, HIP, "Claret", "Marine", "Enamel", "FirSilk")
+    k.cockpit(root, HIP, "Claret", "santa", "Enamel", "FirSilk")
     body, trim = k.Mesh(), k.Mesh()
     body.loft(HOOD, "Slot", 2)
     body.loft(TAIL, "Slot", 2)
     k.sills(body, trim, [(-.375, .446, .75), (-.202, .465, .713),
                          (.18, .465, .691), (.408, .451, .767)], .225, "Chrome")
     for axle in (FRONT, REAR):
-        k.arches(body, axle, depth=.124, sweep=1.87, steps=10, lip=.066)
+        k.arches(body, axle, depth=.106, sweep=1.87, steps=11, lip=.062, pontoon=True)
     k.screen(trim, -.411, .752, .919, .323, frame="GoldMetal")
     k.grille(trim, -.957, .49, .439, .512, "GoldMetal", 6)
     trim.block((0, -.875, .461), (1.228, .114, .083), "Steel")
@@ -49,25 +77,26 @@ def build():
     trim.block((0, .965, .389), (.463, .069, .148), "Steel")
     trim.block((0, 1.008, .312), (.63, .076, .057), "Chrome")
     for s in k.SIDES:
+        clockworks(trim, s)
         trim.block((s*.487, .008, .221), (.236, .732, .099), "Steel")
         # Two staggered enamel rows over the pressed metal skirt.
         for row in range(2):
-            trim.strip([[(s*.47, -.298+i*.085, .294+(row+j)*.082)
-                         for j in (0, 1)] for i in range(8)],
-                       ["Tread" if (i+row) % 2 else "Cream" for i in range(7)],
+            trim.strip([[(s*.47, -.298+i*.119, .294+(row+j)*.082)
+                         for j in (0, 1)] for i in range(6)],
+                       ["Tread" if (i+row) % 2 else "Cream" for i in range(5)],
                        reverse=s > 0)
-        for i in range(4):
-            trim.ball((s*.465, -.191+i*.127, .654), (.017, .02, .02), "Silver", 4, 1)
+        for i in range(6):
+            trim.panel([(s*.473, -.214+i*.085+.014*a, .65+.014*b)
+                        for a, b in c.circle(4)], "Chrome", s < 0)
         # Stamp a toothed brass escutcheon around each race badge.
-        trim.panel([(s*.472, y*.143*r, .52+z*.143*r)
-                    for i, (y, z) in enumerate(c.circle(36))
+        trim.panel([(s*.472, y*.14*r, .525+z*.14*r)
+                    for i, (y, z) in enumerate(c.circle(28))
                     for r in [1 if i % 4 in (1, 2) else .812]], "GoldMetal", s < 0)
-        trim.badge((s*.473, 0, .52), .097, "GoldMetal", field="Marine")
-    k.stripe(trim, [(y, z+h/2) for y, z, w, h, r in HOOD], .095, .04, "Tread")
+    k.stripe(trim, [(y, z+h/2) for y, z, w, h, r in HOOD], .102, .068, "Marine")
     trim.badge((0, -.72, .828), .112, "Cream", 'Z', .146, "Marine")
     # Two ruby jewel bearings on the key pedestal.
     for s in k.SIDES:
-        trim.ball((s*.113, .815, .724), (.038, .038, .038), "Berry", 6, 2)
+        trim.ball((s*.113, .815, .724), (.038, .038, .038), "Berry", 6, 1)
     winding_key(root, trim)
     k.lamps(trim, (.352, -.954, .5), (.151, 1.01, .389))
     k.pipe(root, trim, 1.055, .239)

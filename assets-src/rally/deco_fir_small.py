@@ -2,10 +2,10 @@
 from rally_deco_kit import fir
 
 ASSET = "deco_fir_small"
-BUDGET = 1500
+BUDGET = 2200
 HEIGHT = 2.5
-RADIUS = 0.91
-TIERS = (9, 8, 7, 5)
+RADIUS = 1.03
+TIERS = (11, 10, 10, 10)
 
 
 def build():

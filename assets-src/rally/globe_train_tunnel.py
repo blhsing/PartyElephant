@@ -4,7 +4,7 @@ import rally_common as c
 import rally_globe_kit as g
 
 ASSET = "globe_train_tunnel"
-BUDGET = 1300
+BUDGET = 1500
 SPRING = 2.752
 RADIUS = 2.46
 ARCH = 11
@@ -52,7 +52,7 @@ def build():
         key = i == ARCH//2
         a, b = i*c.PI/ARCH+.008, (i+1)*c.PI/ARCH-.008
         inner, outer = (2.323, 3.213) if key else (2.688, 3.092)
-        depth = 1.996 if key else 1.797+.054*(i % 2)
+        depth = 1.937 if key else 1.797+.054*(i % 2)
         # Projecting dressed voussoirs with chamfers around both mouths.
         trim.stack([[(x, y, z) for x, z in (arc(a+k, inner+k*3), arc(b-k, inner+k*3),
                      arc(b-k, outer-k*3), arc(a+k, outer-k*3))]
@@ -80,5 +80,15 @@ def build():
                 x, z = arc((i+.5)*c.PI/ARCH, 2.867)
                 y = s*(1.805+.054*(i % 2))
                 snow.ball((x*d, y, z), (.091, .08, .102), g.LIGHTS[i % 4], 5, 1)
-        g.star(snow, (0, s*2, 5.509), .229, "Glow", 'Y', s, 5)
+        snow.star((0, s*1.958, 5.495), .302, .074, "GoldMetal")
+        g.star(snow, (0, s*2, 5.495), .198, "Glow", 'Y', s, 5)
+        # A recessed marker on each reveal remains visible from the opposite portal.
+        for depth, w, h, key in ((2.405, .706, .414, "Brass"), (2.401, .565, .298, "Lamp")):
+            g.decal(snow, (s*depth, 0, 2.188), c.rounded(w, h, .069), key, 'X', -s)
+        # Flush caged light at the crown, above the lowest point of the keystone.
+        snow.box((0, s*.814, 5.176), (.648, .836, .137), "Brass", 0, .091)
+        snow.box((0, s*.814, 5.093), (.544, .722, .064), "Bulb", 0, .068)
+        for t in (-1, 1):
+            snow.prism([(x, s*.814+t*.18+y) for x, y in c.rounded(.592, .048, 0)],
+                       5.057, 5.12, "GlobeGunmetal", 'Z')
     snow.emit("Trim_Lanterns", root)

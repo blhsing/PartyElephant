@@ -160,12 +160,12 @@ def flame(m, p, h):
             ["HotCore", "HotCore", "Flame", "Flame"])
 
 
-def lantern(m, p, scale):
+def lantern(m, p, scale, glass="GlassClear"):
     """Tapered six pane coach lantern. Pivot at lower brass shoe."""
     start = len(m.verts)
     m.profile((0, 0, 0), [(0, .17), (.09, .29), (.14, .27), (.16, .23)], "CastIron", 8)
     m.profile((0, 0, 0), [(.13, .21), (.20, .22)], "Brass", 8)
-    m.profile((0, 0, 0), [(.18, .235), (.84, .34)], "GlassClear", 6)
+    m.profile((0, 0, 0), [(.18, .235), (.84, .34)], glass, 6)
     for u, v in c.circle(6):
         m.stack([[(u*r+.026*a, v*r+.026*b, z) for a, b in c.circle(4)]
                  for z, r in ((.13, .23), (.86, .35))], "CastIron")
@@ -209,26 +209,75 @@ def sprig(m, p, length, angle=0):
     turned(m, start, p, angle)
 
 
-def _bough(m, a, radius, z, width, rise, seed, dense):
-    """A pitched, forked spray. Its centre rib holds snow above the bare tips."""
+BRIGHTS = ("FairyIvory", "FairyScarlet", "FairyGreen", "FairyBlue")
+for key, rgb in zip(BRIGHTS, ("FFE09A", "FF1429", "0AF955", "2481FF")):
+    c.define(key, rgb, rough=.16, coat=.95, glow=4.4)
+
+
+def plume(m, base, shoulder, nose, tip, color):
+    """Loft two offset oval sections between poles, with smooth shared normals."""
+    n = len(shoulder)
+    verts = shoulder+nose+[base, tip]
+    faces = []
+    for i in range(n):
+        j = (i+1) % n
+        faces.extend(((2*n, j, i), (i, j, j+n, i+n), (i+n, j+n, 2*n+1)))
+    m.solid(verts, faces, [color]*len(faces), [True]*len(faces))
+
+
+def _bough(m, a, radius, z, width, rise, seed, extra):
+    """A broad evergreen spray bends under snow, turning down at its outer bud."""
     def v(d, w, h):
         return (radius*d*cos(a)-width*w*sin(a), radius*d*sin(a)+width*w*cos(a),
                 z+rise*h)
-    lean = .15*sin(seed*7)
-    rim = [v(.08, 0, 1.28), v(.52, -.90, .40), v(.89, -.83, -.04),
-           v(.81, -.29, .08), v(1.04, lean, -.14), v(.79, .37, .08),
-           v(.94, .81, -.04), v(.51, .94, .42)]
-    jewel(m, v(.59, 0, .026), rim, v(.54, 0, .80),
-          ("Fir", "FirDark", "PineTips", "Fir", "FirDark")[seed % 5])
-    if dense:
-        for s in (-1, 1):
-            jewel(m, v(.35, s*.42, .58),
-                  [v(.66, s*.82+u*.38, .32+b*.24) for u, b in c.circle(4)],
-                  v(.93, s*1.24, -.17+lean), "Fir" if s == 1 else "PineTips")
-    depth = .78+.096*cos(17*seed)
-    jewel(m, v(.58, 0, .34), [v(.14, 0, 1.27), v(.53, -.68, .65),
-          v(depth, -.47, .32), v(depth+.08, lean, .18), v(depth-.06, .52, .36),
-          v(.50, .72, .67)], v(.53, 0, .97), "Powder")
+
+    def oval(d, w, h, span, depth, pitch, n):
+        # Tip the section forwards as the spine bends downwards.
+        return [v(d+pitch*b, w+span*u, h+depth*b) for u, b in c.circle(n)]
+
+    lean = .17*sin(seed*7)
+    plume(m, v(.02, 0, 1.15), oval(.52, 0, .59, 1.16, .404, .074, 6),
+          oval(.905, lean, .074, .65, .248, .084, 6), v(1.025, lean, -.176),
+          "FirDark" if seed % 4 == 0 else "Fir")
+    for s in ((-1, 1) if extra else (1,)):
+        plume(m, v(.328, s*.28, .667),
+              oval(.669, s*.68, .287, .656, .311, .067, 4),
+              oval(.878, s*.866, -.032+lean, .391, .158, .051, 4),
+              v(.979, s*.993, -.154+lean),
+              "PineTips" if (seed+s) % 3 else "Fir")
+
+    # Vary the load and let the lower half of the outer lip slump over the needles.
+    end = .795+.075*cos(17*seed)
+    sag = .105+.115*sin(9.7*seed)
+    plume(m, v(.104, 0, 1.256),
+          oval(.48, -.081, .952, 1.007, .263, .102, 6),
+          [v(end+.058*b, lean+.732*u, .493+.227*b-sag*max(0, -b*u*2))
+           for u, b in c.circle(6)],
+          v(end+.095, lean+.092, .286-sag*.57), "Powder")
+
+
+def _light_spiral(trim, height, spread, dz, tiers):
+    # Uniform pitch and angular steps keep each turn clear of the next.
+    turns = 4.25
+    path = []
+    for i in range(77):
+        t = i/76
+        a = tau*turns*t-1.28
+        z = .169*height+t*dz*(tiers-.34)
+        r = spread*(1.048-.862*t)
+        p = radial(a, r, z)
+        path.append(p)
+        trim.ball(p, (.014*height, .014*height, .016*height), BRIGHTS[i % 4], 6, 1)
+    wire(trim, path, height*.003, "Brass")
+    for a in (-1.1, 1.16, 3.15):
+        rows = []
+        for i in range(18):
+            t = i/17
+            b = a+.42*sin(8*t)
+            r = spread*(.094+.934*t)
+            z = height*(.878-t*.747)
+            rows.append([radial(b+s*.066*spread/r, r, z+s*.032*sin(i)) for s in (-1, 1)])
+        strip(trim, rows, "VermilionSilk")
 
 
 def fir(name, height, spread, counts, style):
@@ -239,75 +288,66 @@ def fir(name, height, spread, counts, style):
               ((0, 1.3), (.035, 1), (.064, .96), (.072, 1.07), (.08, .95),
                (.124, .92), (.134, 1), (.142, .89), (.51, .56), (.90, .15))],
               ["Bark", "Bark", "ConeScale", "Bark", "Bark", "ConeScale",
-               "Bark", "Bark", "Bark"], 8)
+               "Bark", "Bark", "Bark"], 7)
     m.profile((0, 0, 0), [(0, trunk*2), (.019*height, trunk*1.69),
               (.029*height, trunk*.98)], "Powder", 9)
+    m.ball((.52*trunk, -.78*trunk, .058*height), (.601*trunk, .489*trunk, trunk),
+           "Powder", 6, 2)
     m.emit("WinterTrunk", root)
     f, trim = c.Mesh(), c.Mesh()
     crown = height*(1 if style == "bow" else .882)
     dz = (crown-.175*height)/(len(counts)+.65)
+    ornaments = {"bow": (2, 2, 1, 1), "tinsel": (4, 3, 3, 2, 1),
+                 "lights": (6, 5, 5, 4, 3, 3, 2)}[style]
     for j, count in enumerate(counts):
         z = .175*height+dz*j
-        radius = spread*(1-.86*j/len(counts))
+        radius = spread*(1-.87*j/len(counts))*(1+.035*sin(4*j))
         phase = j*2.41+.21
-        # A shadowed interior keeps gaps between the outer sprays dark.
-        jewel(f, (0, 0, z+.05*dz), [radial(phase+i*tau/count, radius*.74, z+.29*dz)
-              for i in range(count)], (0, 0, z+1.54*dz), "FirDark")
+        jewel(f, (0, 0, z-.034*dz), [radial(phase+i*tau/count, radius*.82, z+.28*dz)
+              for i in range(count)], (0, 0, z+1.53*dz), "FirDark")
+        hangers = [round(k*count/ornaments[j]) for k in range(ornaments[j])]
         for i in range(count):
             seed = j*19+i
-            a = phase+tau*i/count
-            r = radius*(1+.058*sin(seed*5.7))
-            h = z+.09*dz*sin(seed*13.8)
-            _bough(f, a, r, h, radius*3.1/count, dz, seed,
-                   style == "bow" or (style == "lights" and seed % 3 != 0))
-            if (i == count-1 and j in (0, 2)) or (style == "lights" and j == 4 and i == 2):
-                cone(trim, radial(a, r*.88, h-.022*height), height*.022)
-            elif (i+j) % (4 if style == "bow" else 3 if style == "tinsel" else 2) == 0:
-                size = height*(.036 if style == "bow" else .027)
-                drop = .117*dz+size*(.68 if style == "tinsel" else .86)
-                bauble(trim, radial(a, r*.995, h-drop), size,
-                       "RubyGlass" if style == "bow" else JEWELS[(j+i*2) % 5],
-                       7 if style == "bow" else 6, style != "tinsel")
-    f.profile((0, 0, 0), [(crown-dz*1.2, .18*spread), (crown, .012*spread)], "Fir", 7)
-    f.profile((0, 0, 0), [(crown-dz*.57, .113*spread), (crown, .022*spread)], "Powder", 6)
+            a = phase+tau*(i+.075*sin(seed*2.7))/count
+            r = radius*(1+.067*sin(seed*5.7))
+            h = z+.116*dz*sin(seed*13.8)
+            extra = (style == "lights" and seed % 2 == 0) or (style == "tinsel" and seed % 3 == 0)
+            _bough(f, a, r, h, radius*3.67/count, dz, seed, extra)
+            if i == count-1 and j in (0, 2, 4):
+                cone(trim, radial(a, r*.886, h-.025*height), height*.022)
+            elif i in hangers:
+                size = height*{"bow": .036, "tinsel": .039, "lights": .027}[style]
+                color = "RubyGlass"
+                if style == "tinsel" and (hangers.index(i)+j) % 2:
+                    color = "GoldMetal"
+                if style == "lights":
+                    color = JEWELS[(j+i*2) % 5]
+                bauble(trim, radial(a, r*.987, h-.13*dz-.83*size), size, color,
+                       6 if style == "lights" else 7, style != "tinsel")
+    f.profile((0, 0, 0), [(crown-dz*1.25, .206*spread), (crown, .015*spread)], "Fir", 7)
+    f.profile((0, 0, 0), [(crown-dz*.65, .119*spread), (crown-dz*.36, .105*spread),
+              (crown, .024*spread)], "Powder", 6)
     f.emit("SnowLadenBoughs", root)
     if style == "bow":
-        bow(trim, radial(-1.22, .59*spread, .58*height), height*.114, angle=.35)
+        bow(trim, radial(-1.22, .633*spread, .58*height), height*.114, angle=.35)
     else:
         star(trim, (0, 0, height*.918), height*.082)
         trim.profile((0, 0, .84*height), [(0, .018*height), (.06*height, .012*height)], "Brass", 6)
         if style == "tinsel":
             for j in (0, 2):
-                path = [radial(a, spread*(.932-.86*j/len(counts))*(1-.065*cos(5*a)),
-                               .175*height+dz*(j+.48+.32*cos(5*a))) for a in
+                path = [radial(a, spread*(.957-.87*j/len(counts))*(1-.065*cos(5*a)),
+                               .175*height+dz*(j+.46+.32*cos(5*a))) for a in
                         (tau*i/30 for i in range(30))]
                 wire(trim, path, height*.009, "Tinsel", loop=True)
         else:
-            path = []
-            for i in range(73):
-                t = i/72
-                a = tau*4.25*t-1.28
-                z = .182*height+t*dz*(len(counts)-.54)+.13*dz*cos(a*4)
-                p = radial(a, spread*(1-.81*t), z)
-                path.append(p)
-                bead(trim, p, height*.012, LIGHTS[i % 4], 5)
-            wire(trim, path, height*.0028)
-            for a in (-1.1, 1.16, 3.15):
-                rows = []
-                for i in range(18):
-                    t = i/17
-                    b = a+.42*sin(8*t)
-                    r = spread*(.105+.9*t)
-                    z = height*.878-t*height*.747
-                    rows.append([radial(b+s*.092*spread/r, r, z+s*.032*sin(i)) for s in (-1, 1)])
-                strip(trim, rows, "VermilionSilk")
+            _light_spiral(trim, height, spread, dz, len(counts))
     trim.emit("FestiveTrim", root)
 
 
-def crystal(m, p, h, lean, mat="IceGlass"):
+def crystal(m, p, h, lean, mat="IceGlass", faceted=True):
     x, y, z = p
     jewel(m, (x, y, z), [(x+h*(.67*lean+.17*u), y+h*.17*v, z+h*.72)
-          for u, v in c.circle(5)], (x+h*lean, y, z+h), mat, False)
+          for u, v in c.circle(5)], (x+h*lean, y, z+h), mat, not faceted)
 
 
 def rushes(m, p, size, seed, count=8):
@@ -343,50 +383,76 @@ def boulder(m, p, dims, seed, sides=9):
     m.stack(rows[4:], "Powder")
 
 
-def drift(name, length, corner):
-    """Sweep a skewed wind lip over the verge, thinning at both ends."""
+c.define("WindCrust", "D9EBFD", rough=.75, coat=.08)
+
+
+def drift(name, length=6.0, corner=False, inner_radius=5.0):
+    """Cross sections are radial on the turn, with tangent run-outs at both ends."""
     m = c.Mesh()
-    def place(t, lateral=0, z=0):
+    half = .81
+    centre = inner_radius+half
+    stations = 38 if corner else 32
+    def place(t, lateral, z):
         if corner:
             a = t*pi/2
-            r = length*2/pi
-            return ((r+lateral)*sin(a)-r/2, r/2-(r+lateral)*cos(a), z)
+            return ((centre+lateral)*cos(a), (centre+lateral)*sin(a), z)
         return ((t-.5)*length, lateral, z)
 
-    def crest(t):
-        return .604+.105*sin(16*t)+.065*cos(27*t)+.042*sin(43*t)
+    def shape(t):
+        fade = min(1, (.043+min(t, 1-t)*7)**.56)
+        h = .584+.096*sin(15*t)+.061*cos(26*t)+.041*sin(41*t)
+        w = half+.083*sin(21*t)+.046*sin(50*t)
+        return .087*sin(11*t), w*fade, h*fade
 
+    section = ((-.84, 0), (-1, .15), (-.92, .419), (-.57, .748),
+               (-.21, .934), (.058, 1), (.287, .965), (.58, .807),
+               (.881, .477), (1, .149), (.94, 0))
     rows = []
-    for i in range(31):
-        t = i/30
-        w = .77+.135*sin(21*t)+.046*sin(50*t)
-        h = crest(t)
-        shift = .135*sin(11*t)
-        k = min(1, (.007+min(t, 1-t)*7)**.51)
-        rows.append([place(t, shift+x*w*k, k*h*z) for x, z in
-                     ((-.79, 0), (-1, .107), (-.91, .38), (-.55, .735),
-                      (-.14, .95), (.16, 1), (.52, .852), (.86, .54),
-                      (1, .176), (.96, 0))])
+    for i in range(stations+1):
+        t = i/stations
+        shift, width, high = shape(t)
+        rows.append([place(t, shift+x*width, z*high) for x, z in section])
     m.stack(rows, "Powder")
-    for i in range(15):
-        t = .06+.88*i/14
-        w = .275+.121*cos(i*7)
-        side = (-1)**i
-        p = place(t, side*(.547+.125*sin(21*t)), .143+.06*sin(i*5))
-        m.ball(p, (w, .86*w, p[2]), "Powder", 8, 3)
-    for i, t in enumerate((.15, .47, .82)):
-        p = place(t, -.372, .226)
-        sprig(m, p, .44+.12*i, -.8+1.8*i)
+
+    # Asymmetric pillows overlap the toes and roll over the crest.
+    for i in range(18):
+        t = .093+.81*i/17
+        shift, width, high = shape(t)
+        r = .261+.122*cos(i*7.03)
+        if i % 4 == 1:
+            z = high*.758
+            p = place(t, shift+.21*width, z)
+            dims = (.99*r, .89*r, high*.32)
+        else:
+            z = .163+.078*sin(i*5)
+            p = place(t, shift+(-1)**i*width*.796, z)
+            dims = (r, r*(.956+.298*sin(i*2.4)), z)
+        m.ball(p, dims, "Powder", 7, 3)
+
+    # Raised, tapered flutes on the leeward face, following the underlying mesh.
+    for start, band in ((4, 3), (6, 4), (12, 7), (16, 7), (21, 3), (23, 4)):
+        pairs = []
+        for k in range(6):
+            row = rows[start+k]
+            u = .176+.114*k
+            w = .015+.116*sin(pi*k/5)
+            pairs.append([tuple(a+(b-a)*(u+s*w)+(.009 if j == 2 else 0)
+                          for j, (a, b) in enumerate(zip(row[band], row[band+1])))
+                          for s in (-1, 1)])
+        strip(m, pairs, "WindCrust")
+    for i, t in enumerate((.165, .447, .792)):
+        shift, width, _ = shape(t)
+        sprig(m, place(t, shift-.68*width, .17), .455+.068*i, -.8+1.8*i)
         for k in range(3):
-            crystal(m, place(t+.047*k, -.62, .13), .38+.102*cos(k*4+i), (k-1)*.39)
-    for i in range(8):
-        t = .16+i*.092
-        glint(m, place(t, .135*sin(11*t), crest(t)+.034), .059+.023*cos(i*2))
-    if corner:
-        # Centre the bounding footprint of the outside powder, including the toes.
-        x, y = [(max(a)+min(a))*.5 for a in list(zip(*m.verts))[:2]]
-        m.verts = [(u-x, v-y, h) for u, v, h in m.verts]
-    m.emit("WindDrift", c.new_root(name))
+            u = t+.024*k
+            x, w, _ = shape(u)
+            crystal(m, place(u, x-.873*w, .078), .387+.102*cos(k*4+i), (k-1)*.39, faceted=k == 1)
+    for i in range(14):
+        t = .124+i*.057
+        x, w, h = shape(t)
+        glint(m, place(t, x+.185*w*sin(i*4), h+.011), .048+.012*cos(i*2))
+    dx, dy = [(max(a)+min(a))/2 for a in list(zip(*m.verts))[:2]]
+    m.emit("WindDrift", c.new_root(name), pos=(-dx, -dy, 0))
 
 
 def post(m, x, h, r):
@@ -397,3 +463,11 @@ def post(m, x, h, r):
         m.profile((x, 0, z), [(0, r*1.42), (.078, r*1.41)], "Brass", 8)
     m.profile((x, 0, 0), [(0, r*2.6), (.078, r*2.45), (.137, r*1.4)], "Powder", 9)
     bead(m, (x, 0, h+.076), r*1.44, "GoldMetal", 8)
+
+
+def timber_foot(m, x, h, r):
+    """Timber support under a wreath or lantern, with a snowy boot."""
+    origin = (x, 0, 0)
+    m.profile(origin, [(0, 1.43*r), (.215, 1.43*r), (.287, r), (h, .87*r)], "Bark", 7)
+    m.profile(origin, [(.19, 1.49*r), (.269, 1.36*r)], "Brass", 7)
+    m.profile(origin, [(0, 2*r), (.083, 1.96*r), (.154, 1.36*r)], "Powder", 7)

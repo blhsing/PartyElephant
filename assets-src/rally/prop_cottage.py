@@ -36,7 +36,7 @@ def walls(root):
     for s in (-1, 1):
         for t in (-1, 1):
             house.profile((s*2.632, t*1.897, 0), [(i*.283, .129) for i in range(11)],
-                          ["Icing", "Berry"]*5, 6)
+                          ["Icing", "Berry"]*5, 5)
     house.emit("Trim_Bakehouse", root)
 
 
@@ -54,14 +54,16 @@ def roof(root):
     lights = Mesh()
     for s in (-1, 1):
         hem = [(-2.362, 3.108), (2.362, 3.108)]
-        for i in range(4*SCALLOPS, -1, -1):
-            drop = (0, .166, .231, .166)[i % 4]
-            hem.append((-2.362+4.724*i/(4*SCALLOPS), 2.952-drop))
+        for i in range(6*SCALLOPS, -1, -1):
+            drop = .238*math.sin(c.PI*(i % 6)/6)
+            hem.append((-2.362+4.724*i/(6*SCALLOPS), 2.952-drop))
         icing.prism(hem, s*3.066, s*3.203, "Icing", 'X')
         icing.smooth[-1] = False
+        icing.rod((s*3.119, -2.367, 3.058), (s*3.119, 2.367, 3.058),
+                  .104, "Powder", 10)
         # Piped front and back gables, with licorice cords just below.
         pipe = [(x, s*2.35, 5.041-abs(x)*SLOPE) for x in (-3.12, -1.55, 0, 1.55, 3.12)]
-        icing.sweep(pipe, [(u*.127, v*.123) for u, v in c.circle(8)], "Icing")
+        icing.sweep(pipe, [(u*.151, v*.142) for u, v in c.circle(8)], "Icing")
         wire = []
         for i in range(17):
             x = (i-8)*.379
@@ -84,7 +86,7 @@ def entrance(root):
                 y-.062, y+.062, color)
         m.smooth[-2:] = [False, False]
     for z in (.404, 1.491):
-        m.box((.254, -.151, z), (.456, .054, .072), "Brass", 0)
+        m.box((.254, -.151, z), (.456, .054, .072), "Brass", 0, .018)
     m.ball((1.183, -.166, .902), (.099, .114, .101), "GoldMetal", 8, 3)
     m.ring((.74, -.188, 1.56), .339, .102, "Fir", n=16, sides=6)
     for i, (x, z) in enumerate(c.circle(12)):
@@ -94,6 +96,10 @@ def entrance(root):
 
 
 def windows(root):
+    # Preserve the EMIT_WINDOW material name for the game's lighting control.
+    window = c.material("Window")
+    bsdf = next(n for n in window.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    bsdf.inputs["Emission Strength"].default_value = 3.85
     m = Mesh()
     for axis, span, offset in (('Y', -FRONT, 1.746), ('X', 2.71, .901)):
         for s in (-1, 1):

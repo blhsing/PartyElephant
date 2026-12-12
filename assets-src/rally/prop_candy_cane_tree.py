@@ -1,66 +1,52 @@
-"""A spiral of hooked peppermint boughs around a tapered evergreen spindle."""
+"""Five evenly spaced peppermint skirts on a brass pole in a glazed planter."""
 import math
 import rally_common as c
 from rally_props_kit import Mesh
 
 ASSET = "prop_candy_cane_tree"
-BUDGET = 1300
-# Height at the trunk, reach to the bend, sugar radius, number of canes.
-TIERS = ((2.68, 2.88, .358, 6), (3.94, 2.41, .339, 5),
-         (5.12, 1.97, .303, 5), (6.19, 1.51, .261, 4), (7.12, 1.05, .216, 3))
-SIDES = 5
-HOOK = ((.04, .04), (.45, -.144), (.82, -.22), (1, -.36),
-        (.98, -.59), (.78, -.69))
-TWIST = .81
-
-
-def cane(m, phase, height, reach, radius):
-    # Wind two red facets around the bent stick. Sharing successive sections
-    # keeps the spiral continuous from the trunk all the way to the hook.
-    a, b = math.cos(phase), math.sin(phase)
-    rows = []
-    for i, (x, z) in enumerate(HOOK):
-        p, q = HOOK[max(i-1, 0)], HOOK[min(i+1, len(HOOK)-1)]
-        angle = math.atan2(q[1]-p[1], q[0]-p[0])
-        r = radius*(.78 if i == len(HOOK)-1 else 1)
-        row = []
-        for u, v in c.circle(SIDES, TWIST*i):
-            d = reach*x-r*u*math.sin(angle)
-            row.append((a*d-b*r*v, b*d+a*r*v, height+reach*z+r*u*math.cos(angle)))
-        rows.append(row)
-    start = len(m.faces)
-    m.stack(rows, "SugarWhite")
-    for i in range(start, len(m.faces)-2, SIDES):
-        m.colors[i:i+2] = ["Peppermint"]*2
+BUDGET = 3000
+CANES = 10
+# Shoulder elevation, maximum reach, vertical drop, stick radius.
+TIERS = ((2.85, 2.94, 1.52, .385), (4.19, 2.45, 1.43, .345),
+         (5.44, 1.99, 1.31, .298), (6.51, 1.50, 1.17, .246),
+         (7.43, 1.01, 1.04, .186))
+HOOK = ((.29, 0), (.528, .219), (.769, .363), (.948, .536),
+        (1, .799), (.881, 1))
 
 
 def build():
-    c.define("Peppermint", "E00625", rough=.17, coat=1)
-    c.define("SugarWhite", "FFFAEE", rough=.19, coat=1)
     root = c.new_root(ASSET)
-    tree = Mesh()
-    tree.profile((0, 0, 0), [(.06, .369), (2.12, .36), (7.69, .105)], "Brass", 8)
-    tree.profile((0, 0, 0), [(1.15, 1.65), (1.38, 1.81), (7.57, .081)], "FirDark", 9)
-    tree.profile((0, 0, 0), [(0, 1.56), (.24, 1.35), (.464, .51)], "Powder", 10)
-    tree.glint((0, 0, 8.03), .863, "GoldMetal", points=5, height=.52)
-    tree.glint((0, -.39, 8.03), .24, "Glow", points=5)
-    tree.emit("Trim_SnowBoot", root)
+    stand = Mesh()
+    stand.profile((0, 0, 0), [(.3, .266), (7.94, .127)], "Brass", 8)
+    stand.profile((0, 0, 0), [(0, .76), (.684, .956), (.717, 1.018), (.867, 1.018)],
+                  ["ClaretTin", "GoldMetal", "GoldMetal"], 10)
+    stand.profile((0, 0, 0), [(0, 1.434), (.157, 1.278), (.343, .821)], "Powder", 10)
+    stand.glint((0, 0, 8.111), .955, "GoldMetal", points=5, height=.45)
+    stand.glint((0, -.374, 8.111), .306, "Honey", points=5)
+    stand.emit("Trim_SnowBoot", root)
 
-    branches = Mesh()
+    hooks = Mesh()
     sweets = Mesh()
-    for tier, (z, reach, r, count) in enumerate(TIERS):
-        phase = -c.PI/2+.59*tier
-        for j in range(count):
-            t = phase+c.TAU*j/count
-            cane(branches, t, z, reach, r)
-            if j % 2 == 0 and tier < 4:
-                d = .73*reach
-                sweets.ball((d*math.cos(t), d*math.sin(t), z-.224*reach-r),
-                            (.9*r,)*3, ("GoldMetal", "Bottle", "ClaretTin")[(tier+j) % 3], 6, 1)
-    branches.emit("Trim_Hooks", root)
-    for s, x, z in ((1, 2.44, 3.56), (-1, 1.97, 4.75)):
-        sweets.rod((s*(x-.89), -.83, z-1.29), (s*x, -.83, z), .065, "SugarWhite", 5)
-        sweets.profile((s*x, -.83, z), [(-.157, .395), (.116, .355)],
-                       "Peppermint", 8, 'Y')
-        sweets.glint((s*x, -1, z), .285, "SugarWhite")
+    core = Mesh()
+    for i, (top, reach, drop, r) in enumerate(TIERS):
+        # Separate flared green skirts fill the gaps between the candy ribs.
+        core.profile((0, 0, 0), [(top-drop+.023, reach*.788),
+                     (top+.24, reach*.245)], "Fir", CANES)
+        path = [(x*reach, top-h*drop) for x, h in HOOK]
+        for j in range(CANES):
+            t = -math.pi/2+c.TAU*(j+.5*(i % 2))/CANES
+            hooks.peppermint(path, r, t)
+            # Mirror the ornaments about the front even on half-step tiers.
+            pair = min(j, CANES-1-j) if i % 2 else min(j, CANES-j)
+            if i < 4 and pair % 2 == 0:
+                x, z = path[-1]
+                sweets.bead((x*math.cos(t), x*math.sin(t), z-.67*r), .785*r,
+                            ("GoldMetal", "Bottle", "GoldMetal", "ClaretTin")[i])
+    for s in (-1, 1):
+        sweets.rod((s*1.73, -.9, 2.139), (s*2.584, -.9, 3.581), .061, "CaneIvory", 4)
+        sweets.profile((s*2.584, -.9, 3.581), [(-.139, .371), (.132, .359)],
+                       "CaneRed", 8, 'Y')
+        sweets.glint((s*2.584, -1.05, 3.581), .262, "CaneIvory", points=5)
+    core.emit("Trim_Fir", root)
+    hooks.emit("Trim_Hooks", root)
     sweets.emit("Trim_Sweets", root)

@@ -127,3 +127,11 @@ def build():
     engine(root)
     pilot(root)
     cab(root)
+    # A drifting plume with its origin at the exhaust socket.
+    c.define("ExpressSteam", "F7FBFF", rough=.98, coat=0, alpha=.64)
+    plume = Mesh()
+    for x, y, z, r in ((0, 0, .137, .206), (.037, .087, .413, .257),
+                       (-.122, .195, .674, .286), (.149, .277, .729, .217),
+                       (.021, .543, .942, .368), (-.093, .931, 1.092, .324)):
+        plume.ball((x, y, z), (r, r*1.12, r), "ExpressSteam", 8, 3)
+    plume.emit("Smoke", root, pos=(0, STACK_Y, 3.214))

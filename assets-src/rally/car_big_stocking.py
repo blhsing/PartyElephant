@@ -1,77 +1,90 @@
-"""Big Stocking | knitted monster truck on a high twin-rail ladder frame."""
+"""Big Stocking | a turned-up toe and reinforced heel on a lifted ladder frame."""
 import math
 import rally_common as c
 import rally_cars_kit as k
 
 ASSET = "car_big_stocking"
 BUDGET = 2500
-PAINT = "007343"
-FRONT = (-.765, .772, .465, .367)
-REAR = (.756, .788, .501, .391)
-HIP = (.121, 1.008)
-TOE = [(-1.279, .915, .603, .283, .114), (-1.222, .938, .924, .492, .18),
-       (-1.063, .956, 1.067, .624, .212), (-.893, .933, 1.078, .537, .167),
-       (-.769, .904, 1.063, .461, .13)]
-FOOT = [(-.811, .903, 1.056, .456, .131), (-.646, .892, 1.062, .407, .111),
-        (-.492, .938, 1.07, .484, .132), (-.306, 1.005, 1.084, .577, .126)]
-HEEL = [(.447, 1.005, 1.105, .582, .137), (.672, .977, 1.073, .528, .135),
-        (1.081, .905, 1.084, .414, .119), (1.217, .881, .875, .31, .104)]
+PAINT = "00783E"
+FRONT = (-.769, .842, .501, .427)
+REAR = (.785, .859, .543, .447)
+HIP = (.128, 1.142)
+# (y, centre height, width, depth, corner, fore/aft shear per metre of height).
+# The red and green fabric share exactly the same end profiles.
+ANKLE = (-.313, 1.123, 1.142, .595, .157, 0)
+SEAM = (-.902, .985, 1.025, .433, .194, .25)
+HEEL = (.837, 1.054, 1.111, .525, .189, -.36)
+TOE = [(-1.354, 1.292, .457, .141, .065, .47),
+       (-1.303, 1.201, .864, .357, .175, .47),
+       (-1.163, 1.063, 1.04, .496, .213, .32), SEAM]
+FOOT = [SEAM, (-.729, .979, 1.053, .422, .168, 0),
+        (-.541, 1.045, 1.095, .481, .162, 0), ANKLE]
+
+
+def knit(m, stations, color):
+    m.stack([[(a, y+b*shear, z+b) for a, b in c.rounded(w, h, corner, 2)]
+             for y, z, w, h, corner, shear in stations], color)
 
 
 def suspension(m):
     for s in k.SIDES:
-        m.block((s*.381, -.004, .655), (.156, 2.258, .159), "Rotor")
+        m.block((s*.386, -.004, .721), (.176, 2.394, .184), "Rotor")
         for y, x, r, w in (FRONT, REAR):
-            m.tube([(s*.514, y, r), (s*.514, y, .795)], .047, "Chrome", n=6)
-            # Two turns, ending at the same phase on the mirrored shock.
-            m.tube([(s*(.514+.066*math.cos(i*math.pi/3)), y+.066*math.sin(i*math.pi/3),
-                     r+.04+(.709-r)*i/12) for i in range(13)], .019, "Enamel", n=3)
-            m.tube([(s*.426, y*.198, .668), (s*.547, y, r)], .051, "Silver")
-    m.block((0, -1.123, .664), (1.179, .137, .126), "Chrome")
-    m.block((0, 1.151, .67), (1.135, .107, .087), "Chrome")
+            m.tube([(s*.535, y, r), (s*.535, y, .858)], .054, "Chrome")
+            m.strip([[(s*(.535+.066*math.cos(i*math.pi/2)), y+.066*math.sin(i*math.pi/2),
+                       r+.041+(.754-r)*i/8+v) for v in (-.018, .018)]
+                     for i in range(9)], "Enamel", reverse=s > 0)
+            m.tube([(s*.425, y*.19, .71), (s*.556, y, r)], .044, "Silver", n=3)
+    for y in (-1.191, 1.21):
+        m.block((0, y, .774), (1.182, .116, .107), "Chrome")
 
 
 def build():
     k.paint(PAINT)
-    c.define("CableKnit", "CC1433", .81, coat=.08)
+    c.define("CableKnit", "CC0326", .72, coat=.135)
     root = c.new_root(ASSET)
     k.wheels(root, FRONT, REAR, "block")
-    k.cockpit(root, HIP, "Enamel", "Gold", "Marine", "Claret")
+    k.cockpit(root, HIP, "Enamel", "knit", "Marine", "Claret")
     body, trim = k.Mesh(), k.Mesh()
     suspension(trim)
-    trim.loft(TOE, "CableKnit", 2)
-    body.loft(FOOT, "Slot", 2)
-    body.loft(HEEL, "Slot", 2)
-    k.sills(body, trim, [(-.323, .544, 1.277), (-.19, .558, 1.236),
-                         (.351, .558, 1.236), (.504, .554, 1.279)], .704)
-    k.screen(trim, -.346, 1.25, 1.483, .373, .147)
-    # Continuous scalloped fur roll around the opening.
-    cuff = c.well(.959, .863, .092, 0, 28, .425)
-    trim.stack([[(x*(1+a*r/.48), .092+(y-.092)*(1+a*r/.432), 1.287+b*r)
+    knit(trim, TOE, "CableKnit")
+    knit(body, FOOT, "Slot")
+    knit(body, [(.456, 1.125, 1.154, .615, .141, 0), HEEL], "Slot")
+    knit(trim, [HEEL, (1.105, 1.025, 1.084, .518, .205, -.18),
+                (1.285, .989, .836, .358, .156, 0)], "CableKnit")
+    k.sills(body, trim, [(-.321, .565, 1.397), (-.219, .589, 1.381),
+                         (.421, .589, 1.381), (.502, .566, 1.397)], .814)
+    k.screen(trim, -.346, 1.378, 1.634, .373, .147)
+    cuff = c.well(.996, .871, .092, 0, 24, .425)
+    trim.stack([[(x*(1+a*r/.498), .092+(y-.092)*(1+a*r/.436), 1.43+b*r)
                  for a, b in c.circle(5)]
-                for (x, y, _), r in zip(cuff, [.123, .087]*14)],
-               "Powder", loop=True)
+                for (x, y, _), r in zip(cuff, [.132, .091]*12)], "Linen", loop=True)
     for s in k.SIDES:
-        trim.block((s*.557, .087, .93), (.019, .747, .241), "CableKnit")
-        trim.strip([[(s*.568, -.281+i*.074, .922+.083*(i % 2)+v)
-                     for v in (-.058, .007)] for i in range(11)], "Cream", reverse=s > 0)
-        trim.badge((s*.572, .091, 1.004), .127, "Berry")
-    trim.badge((0, -.491, 1.191), .125, "GoldMetal", 'Z', .592, "Claret")
-    # Striped hoop, cinched velvet sack and a pair of collar bells.
-    path = [(-.439, .53, 1.263), (-.439, .53, 1.648), (-.358, .53, 1.744),
-            (.358, .53, 1.744), (.439, .53, 1.648), (.439, .53, 1.263)]
-    trim.tube(path, .064, "Berry", 'Y', 6)
+        for i in (-2, -1, 0, 1, 2):
+            y = .089+i*.144
+            trim.panel([(s*.594, y+u, 1.092+v) for u, v in
+                        ((0, -.107), (.071, 0), (0, .107), (-.071, 0))], "Cream", s < 0)
+        trim.badge((s*.596, .089, 1.092), .127, "Cream", field="Berry")
+        for z in (.952, 1.231):
+            trim.panel([(s*.594, .083+u, z+v) for u, v in c.rounded(.621, .027, 0)],
+                       "Cream", s < 0)
+    trim.badge((0, -.468, 1.338), .114, "GoldMetal", 'Z', .611, "Claret")
+    path = [(-.449, .56, 1.317), (-.449, .56, 1.836), (-.358, .56, 1.933),
+            (.358, .56, 1.933), (.449, .56, 1.836), (.449, .56, 1.317)]
+    trim.tube(path, .068, "Berry", 'Y', 6)
     for x in (-.28, 0, .28):
-        trim.profile((x, .53, 1.744), [(-.065, .067), (.065, .067)], "Cream", 6, 'X')
-    trim.stack([[(rx*a, y+ry*b, z) for a, b in c.circle(10)]
-                for y, z, rx, ry in ((.888, 1.071, .285, .18), (.901, 1.207, .405, .287),
-                                     (.908, 1.398, .326, .233), (.945, 1.544, .09, .073),
-                                     (.945, 1.651, .219, .141))], "Fabric")
-    trim.profile((0, .945, 1.539), [(-.026, .139), (.028, .119)], "GoldMetal", 8)
+        trim.profile((x, .56, 1.933), [(-.059, .072), (.059, .072)], "Cream", 4, 'X')
+    # Gathered sack with an open, flared neck and a parcel peeking out.
+    trim.stack([[(rx*a, y+ry*b, z) for a, b in c.circle(8)]
+                for y, z, rx, ry in ((.927, 1.192, .315, .176), (.954, 1.361, .416, .293),
+                                     (.97, 1.501, .334, .235), (.926, 1.637, .099, .089),
+                                     (.923, 1.738, .253, .17))], "Fabric")
+    trim.profile((0, .926, 1.63), [(-.027, .158), (.026, .135)], "GoldMetal", 6)
+    trim.block((0, .928, 1.772), (.242, .176, .163), "Gold")
+    trim.block((0, .928, 1.776), (.051, .187, .174), "FirSilk")
     for s in k.SIDES:
-        trim.profile((s*.439, .53, 1.5), [(-.072, .067), (.072, .067)], "Cream", 6)
-        trim.tube([(s*.447, -.447, 1.113), (s*.391, -.339, 1.27)], .031, "GoldMetal")
-    k.bells(trim, .374, -.344, 1.283, .081)
-    k.lamps(trim, (.329, -1.237, .952), (.297, 1.212, .886), .127)
-    k.pipe(root, trim, 1.291, .554)
+        trim.profile((s*.449, .56, 1.689), [(-.072, .073), (.072, .073)], "Cream", 4)
+    k.bells(trim, .29, -1.261, 1.382, .075)
+    k.lamps(trim, (.302, -1.363, 1.14), (.289, 1.284, .98), .116)
+    k.pipe(root, trim, 1.392, .671)
     k.finish(root, body, trim)

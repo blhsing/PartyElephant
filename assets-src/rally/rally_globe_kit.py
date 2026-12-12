@@ -106,3 +106,25 @@ def polar(mesh, start, angle, radius=0):
     co, si = math.cos(angle), math.sin(angle)
     mesh.verts[start:] = [((radius+x)*co-y*si, (radius+x)*si+y*co, z)
                           for x, y, z in mesh.verts[start:]]
+
+
+def brace(mesh, a, b, width, start, stop, mat, axis='X'):
+    """Rectangular timber between two points in a side or end elevation."""
+    u, v = a
+    x, y = b
+    scale = width*.5/math.hypot(x-u, y-v)
+    du, dv = (v-y)*scale, (x-u)*scale
+    mesh.prism([(u+du, v+dv), (x+du, y+dv), (x-du, y-dv), (u-du, v-dv)],
+               start, stop, mat, axis)
+
+
+def pennants(mesh, s, length, top, count):
+    """Swallowtail satin flags tied to a brass cord under the bridge lip."""
+    decal(mesh, (s*1.988, 0, top), c.rounded(length, .052, 0), "Brass", 'X', s)
+    pitch = length/count
+    for i in range(count):
+        y = (i+.5)*pitch-length/2
+        decal(mesh, (s*1.992, y, top-.014),
+                [(u*pitch, z) for u, z in ((-.39, 0), (.39, 0), (.36, -.359),
+                                           (0, -.226), (-.36, -.359))],
+                ("Satin", "Tinsel", "GlobeSpruce")[i % 3], 'X', s)
