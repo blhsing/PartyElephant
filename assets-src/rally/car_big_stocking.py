@@ -1,61 +1,114 @@
-"""Big Stocking | high-clearance monster with rolled cuff and sewn-on toe."""
+"""Big Stocking | a turned-up toe and reinforced heel on a lifted ladder frame."""
+import math
 import rally_common as c
+import rally_cars_kit as k
 
 ASSET = "car_big_stocking"
 BUDGET = 2500
-FRONT = (-.75, .751, .482, .364)
-REAR = (.728, .756, .513, .383)
-HIP = (.175, .962)
-WOOL = "Red"
-CUFF = "Snow"
+PAINT = "00783E"
+FRONT = (-.769, .842, .501, .427)
+REAR = (.785, .859, .543, .447)
+HIP = (.128, 1.142)
+# (y, centre height, width, depth, corner, fore/aft shear per metre of height).
+# The red and green fabric share exactly the same end profiles.
+ANKLE = (-.313, 1.123, 1.142, .595, .157, 0)
+SEAM = (-.902, .985, 1.025, .433, .194, .25)
+HEEL = (.744, 1.067, 1.119, .596, .188, -.32)
+TOE = [(-1.354, 1.292, .457, .141, .065, .47),
+       (-1.303, 1.201, .864, .357, .175, .47),
+       (-1.163, 1.063, 1.04, .496, .213, .32), SEAM]
+FOOT = [SEAM, (-.729, .979, 1.053, .422, .168, 0),
+        (-.541, 1.045, 1.095, .481, .162, 0), ANKLE]
+
+
+def knit(m, stations, color, steps=1):
+    m.stack([[(a, y+b*shear, z+b) for a, b in c.rounded(w, h, corner, steps)]
+             for y, z, w, h, corner, shear in stations], color)
+
+
+def suspension(m):
+    for s in k.SIDES:
+        m.block((s*.386, -.004, .721), (.176, 2.394, .184), "Rotor")
+        for y, x, r, w in (FRONT, REAR):
+            m.tube([(s*.535, y, r), (s*.535, y, .858)], .054, "Chrome", n=3)
+            # Only the outward half of each coil is exposed past the rail.
+            for h in (r+.081, r+.172):
+                m.panel([(s*.578, y+u, h+v+.28*u)
+                         for u, v in c.rounded(.143, .036, 0)], "Enamel", s < 0)
+            m.strip([[(s*.422, y*.19, .71+d), (s*.656, y, r+d)]
+                     for d in (-.041, .041)], "Silver", reverse=s*y < 0)
+    for y in (-1.191, 1.21):
+        m.block((0, y, .774), (1.182, .116, .107), "Chrome")
+
+
+def fleece(m):
+    """Six soft rolls along one continuous collar, dipping below the screen."""
+    rows = []
+    for a, b in c.circle(36):
+        t = math.atan2(b, a)
+        # A near-ellipse avoids flat sides. Sweep along its outward normal.
+        size = (abs(a)**2.45+abs(b)**2.45)**(1/2.45)
+        x, y = .521*a/size, .104+.452*b/size
+        nx = a*abs(a)**.45/.521
+        ny = b*abs(b)**.45/.452
+        length = math.hypot(nx, ny)
+        puff = .5-.5*math.cos(6*t)
+        r = .127+.034*puff
+        z = 1.316+.103*(1+b)+.016*puff
+        # The underside sinks into the stocking. Spend the samples across
+        # the two shoulders and crown of the fleece.
+        rows.append([(x+r*u*nx/length, y+r*u*ny/length, z+r*v)
+                     for u, v in c.circle(8, -math.pi/4)[:7]])
+    m.stack(rows, "Fleece", loop=True)
 
 
 def build():
+    k.paint(PAINT)
+    c.define("Fleece", "FFFBEF", .94, coat=0)
+    c.define("CableKnit", "CC0326", .72, coat=.135)
     root = c.new_root(ASSET)
-    c.wheels(root, FRONT, REAR, "Gold", chunky=True)
-    c.cockpit(root, HIP, (1.232, .647), WOOL, .436)
-    frame = c.Mesh()
-    frame.box((0, 0, .574), (1.016, 2.205, .255), "Midnight", .07, .186)
-    frame.cyl((0, 1.121, .647), .132, .221, "Plum", 'Y')
-    frame.emit("Trim_Chassis", root)
-
-    # Red slipper below the paintable knitted panel. Toe kicks up at the nose.
-    sock = c.Mesh()
-    sock.loft([(-1.262, .926, .537, .262, .108), (-1.195, .916, .87, .513, .196),
-               (-1.025, .893, 1.09, .636, .238), (-.934, .853, 1.077, .526, .23),
-               (-.844, .777, 1.01, .321, .14)], WOOL, 2)
-    sock.box((0, .018, .71), (1.043, 1.967, .247), WOOL, .092, .154)
-    sock.loft([(.62, .991, 1.035, .699, .141), (.861, .976, 1.101, .678, .168),
-               (1.08, .886, 1.056, .536, .225), (1.166, .855, .748, .322, .141)],
-              WOOL, 2)
-    sock.emit("Trim_Stocking", root, c.CAR_INK)
-
-    knit = c.Mesh()
-    knit.loft([(-1.054, .942, 1.047, .551, .164), (-.807, .929, 1.09, .498, .159),
-               (-.319, .953, 1.079, .449, .132), (-.183, 1.037, 1.042, .55, .108)],
-              "Slot", 2)
-    for s in (-1, 1):
-        knit.box((s*.441, .243, 1.014), (.239, .973, .563), "Slot", .066)
-    knit.loft([(.607, 1.20, 1.076, .326, .107), (.827, 1.18, 1.102, .326, .103),
-               (1.049, 1.082, 1.04, .246, .087)], "Slot")
-    knit.emit("Body", root, c.CAR_INK)
-
-    wool = c.Mesh()
-    # Wrapped band, open all the way to the seat cushion.
-    wool.stack([[(x, y+.183, z) for x, y in c.rounded(w, d, r, 2)]
-                for w, d, r, z in (
-                    (1.043, .882, .163, 1.227), (1.167, .979, .168, 1.296),
-                    (1.157, .972, .165, 1.434), (1.059, .899, .147, 1.494),
-                    (.762, .746, .128, 1.494), (.711, .69, .095, 1.424),
-                    (.747, .742, .117, 1.227))], CUFF, loop=True)
-    wool.emit("Trim_Cuff", root, .021)
-    trim = c.Mesh()
-    for s in (-1, 1):
-        trim.ball((s*.296, -1.224, .955), (.119, .092, .118), "Lamp", 8, 3)
-        # Duplicate stitches form three chunky Vs down each side.
-        for y in (-.021, .224, .469):
-            for direction in (-1, 1):
-                trim.stack([[(s*(.563+u), y+direction*(.01+t*.075)+v, .976+t*.103)
-                             for u, v in c.rounded(.041, .059, 0)] for t in (0, 1)],
-                           CUFF)
-    trim.emit("Trim_Stitches", root)
+    k.wheels(root, FRONT, REAR, "block")
+    k.cockpit(root, HIP, "Enamel", "knit", "Marine", "Claret")
+    body, trim = k.Mesh(), k.Mesh()
+    suspension(trim)
+    knit(trim, TOE, "CableKnit")
+    knit(body, FOOT, "Slot")
+    knit(body, [(.456, 1.125, 1.154, .615, .141, 0), HEEL], "Slot")
+    knit(trim, [HEEL, (1.035, 1.047, 1.172, .645, .262, -.112),
+                (1.232, 1.016, 1.074, .526, .238, -.04), (1.325, .986, .786, .33, .151, 0)], "CableKnit", 2)
+    k.sills(body, trim, [(-.321, .565, 1.397), (-.219, .589, 1.381),
+                         (.421, .589, 1.381), (.502, .566, 1.397)], .814)
+    k.screen(trim, -.346, 1.378, 1.634, .373, .147)
+    fleece(trim)
+    for s in k.SIDES:
+        for i in (-2, -1, 1, 2):
+            y = .089+i*.144
+            trim.panel([(s*.594, y+u, 1.092+v) for u, v in
+                        ((0, -.107), (.071, 0), (0, .107), (-.071, 0))], "Cream", s < 0)
+        trim.badge((s*.596, .089, 1.092), .127, "Cream", field="Berry")
+        for z in (.952, 1.231):
+            trim.panel([(s*.594, .083+u, z+v) for u, v in c.rounded(.621, .027, 0)],
+                       "Cream", s < 0)
+    trim.badge((0, -.468, 1.338), .114, "GoldMetal", 'Z', .611, "Claret")
+    path = [(-.449, .56, 1.317), (-.449, .56, 1.836), (-.358, .56, 1.933),
+            (.358, .56, 1.933), (.449, .56, 1.836), (.449, .56, 1.317)]
+    trim.tube(path, .073, "Berry", 'Y', 4)
+    for x in (-.15, .15):
+        trim.profile((x, .56, 1.933), [(-.059, .072), (.059, .072)], "Cream", 4, 'X')
+    # Gathered sack with an open, flared neck and a parcel peeking out.
+    trim.stack([[(rx*a, y+ry*b, z) for a, b in c.circle(8)]
+                for y, z, rx, ry in ((.927, 1.192, .315, .176), (.954, 1.361, .416, .293),
+                                     (.97, 1.501, .334, .235), (.926, 1.637, .099, .089),
+                                     (.923, 1.738, .253, .17))], "Fabric")
+    trim.profile((0, .926, 1.63), [(-.027, .158), (.026, .135)], "GoldMetal", 4)
+    trim.block((0, .928, 1.772), (.242, .176, .163), "Gold")
+    trim.block((0, .928, 1.776), (.051, .187, .174), "FirSilk")
+    for s in k.SIDES:
+        trim.panel([(s*.449+u, .507, 1.78+v+.36*s*u)
+                    for u, v in c.rounded(.101, .109, 0)], "Cream")
+    k.bells(trim, .29, -1.261, 1.382, .098)
+    k.bells(trim, .304, .529, 1.982, .104)
+    k.lamps(trim, (.302, -1.363, 1.14), (.263, 1.326, .984), .116)
+    k.plate(trim, 1.352, .923, "111")
+    k.pipe(root, trim, 1.425, .652)
+    k.finish(root, body, trim)

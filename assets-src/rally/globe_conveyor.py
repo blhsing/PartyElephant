@@ -1,31 +1,63 @@
-"""A -Y conveyor. Gold arrowheads move with Belt between fixed red guards."""
+"""Eight-metre conveyor. Belt carries the -Y tread and markings at a 2 m pitch."""
 import rally_common as c
+import rally_globe_kit as g
 
 ASSET = "globe_conveyor"
-BUDGET = 450
+BUDGET = 1125
 PITCH = 2
 LENGTH = 8
-BELT = "Midnight"
+BELT = "Rubber"
+ROLLER = .273
+AXLE_Y = LENGTH/2-ROLLER
+AXLE_Z = 1-ROLLER
+
+
+def roller(frame, y):
+    # Only the span between the two bearing housings is exposed.
+    profile = [(-1.604, .217), (-1.532, ROLLER), (-1.306, ROLLER), (-1.268, .265)]
+    profile += [(-x, r) for x, r in reversed(profile)]
+    frame.profile((0, y, AXLE_Z), profile, ["Brass", "Rubber", "Rubber", "Silver",
+                  "Rubber", "Rubber", "Brass"], 12, 'X')
 
 
 def build():
     root = c.new_root(ASSET)
     frame = c.Mesh()
-    frame.box((0, 0, .339), (3.946, LENGTH, .678), "Plum", .093)
+    g.board(frame, (0, 0, .285), (3.93, LENGTH-.927, .57), "GlobeGunmetal", 'Y', .1)
     for s in (-1, 1):
-        frame.box((s*1.801, 0, .849), (.398, LENGTH, .698), "Red", .057)
-        frame.box((s*1.805, 0, 1.202), (.363, LENGTH, .093), "Gold", 0, .052)
-        for y in (-3.158, 0, 3.158):
-            frame.profile((0, y, .648), [(s*1.943, .212), (s*2, .193)], "Gold", 8, 'X')
+        g.board(frame, (s*1.785, 0, .805), (.396, LENGTH, .757), "GlobeHollyRed", 'Y', .084)
+        g.board(frame, (s*1.801, 0, 1.18), (.344, LENGTH, .13), "Brass", 'Y')
+        for j, y in enumerate((-AXLE_Y, -1.84, 0, 1.84, AXLE_Y)):
+            # Recessed bearing plates with a keyed shaft end.
+            frame.profile((0, y, AXLE_Z), [(s*1.955, .254), (s*1.997, .218)], "Steel", 8, 'X')
+            g.decal(frame, (s*2, y, AXLE_Z), [(u*.125, v*.125) for u, v in c.circle(6)],
+                    "GlobeGunmetal", 'X', s)
+            g.decal(frame, (s*1.801, y*.926, 1.247), c.rounded(.178, .74, .065),
+                    "BulbRed" if j in (0, 4) else "Glow")
+        for y in (-2.52, -.84, .84, 2.52):
+            for k in (-1, 0, 1):
+                g.decal(frame, (s*1.998, y+k*.208, .757),
+                        [(-.15, .195), (-.045, .195), (.15, -.195), (.045, -.195)],
+                        "Cream", 'X', s)
+    for s in (-1, 1):
+        roller(frame, s*AXLE_Y)
     frame.emit("Trim_Rails", root)
+
     belt = c.Mesh()
-    belt.prism([(y, z-.5) for y, z in ((-4, .72), (-3.91, .573), (3.91, .573),
-                (4, .72), (4, .91), (3.98, 1), (-3.98, 1), (-4, .91))], -1.641, 1.641, BELT, 'X')
+    # Terminate the moving run on the inboard shoulders of the rollers.
+    end = AXLE_Y-.128
+    belt.prism([(-end+.17, .069), (end-.17, .069), (end, .404), (end, .495),
+                (-end, .495), (-end, .404)], -1.61, 1.61, BELT, 'X')
+    belt.smooth[3] = False
     for j in range(4):
-        centre = (j-1.5)*PITCH
-        arrow = [(-1.146, .218), (0, -.587), (1.146, .218), (1.146, .662),
-                 (0, -.115), (-1.146, .662)]
-        belt.prism([(x, centre+y) for x, y in arrow], .461, .505, "Gold", 'Z')
+        y = (j-1.5)*PITCH
+        for t in range(-3, 4):
+            if abs(y+t*.25) < end-.033:
+                g.decal(belt, (0, y+t*.25, .496), c.rounded(3.125, .055, 0), "Charcoal")
+        for shift, depth, mat in ((-.55, .385, "GlobeSignal"), (-.084, .123, "Lamp")):
+            g.decal(belt, (0, y+shift, .500), [(-1.14, .53), (0, 0), (1.14, .53),
+                    (1.14, .53+depth), (0, depth), (-1.14, .53+depth)], mat)
+        lo, hi = max(-end+.025, y-.865), min(end-.025, y+.865)
         for s in (-1, 1):
-            belt.box((s*1.432, centre, .477), (.067, 1.721, .05), "Ice", 0, .024)
+            g.decal(belt, (s*1.42, (lo+hi)/2, .499), c.rounded(.095, hi-lo, .04), "GlobeSignal")
     belt.emit("Belt", root, pos=(0, 0, .5))

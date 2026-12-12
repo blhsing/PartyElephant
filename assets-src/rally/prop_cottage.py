@@ -1,16 +1,19 @@
-"""The Star Bakery. Door swings out towards -Y with negative local Z rotation."""
+"""The Star Bakery. The left-hinged door swings out with negative Z rotation."""
 import math
 import rally_common as c
+from rally_props_kit import Mesh, LIGHTS
 
 ASSET = "prop_cottage"
-BUDGET = 1400
-WALL = "Caramel"
+BUDGET = 3500
 FRONT = -1.96
 EAVES = 2.99
 RIDGE = 4.82
 LEAF = 1.48
 HINGE = (-LEAF/2, FRONT-.069, .026)
-SCALLOPS = 5
+SLOPE = .65
+WALL = "Ginger"
+CRUST = "Molasses"
+SCALLOPS = 6
 
 
 def arch(radius, spring, bottom):
@@ -19,86 +22,126 @@ def arch(radius, spring, bottom):
         for i in range(11)]
 
 
-def build():
-    root = c.new_root(ASSET)
-    house = c.Mesh()
-    # A recessed opening in the front wall. Each jamb runs the full depth.
+def walls(root):
+    house = Mesh()
     for s in (-1, 1):
-        house.box((s*1.745, 0, 1.49), (1.93, 3.92, 2.98), WALL, .08, .12)
-    house.box((0, 1.812, 1.482), (1.788, .28, 2.964), WALL, .048)
+        house.box((s*1.745, 0, 1.49), (1.93, 3.92, 2.98), WALL, .058, .11)
+    house.box((0, 1.812, 1.482), (1.788, .28, 2.964), WALL, .042)
     lintel = arch(.78, 1.72, 0)[2:] + [(-.78, EAVES), (.78, EAVES)]
     house.prism(lintel, FRONT, 1.92, WALL)
     house.smooth[-2:] = [False, False]
     house.prism([(-2.71, 2.88), (2.71, 2.88), (0, RIDGE)], FRONT+.01, 1.95, WALL)
     house.smooth[-2:] = [False, False]
+    house.prism(arch(.845, 1.72, .012), -1.538, -1.476, "Midnight")
+    for s in (-1, 1):
+        for t in (-1, 1):
+            house.profile((s*2.632, t*1.897, 0), [(i*.283, .129) for i in range(11)],
+                          ["Icing", "Berry"]*5, 5)
     house.emit("Trim_Bakehouse", root)
 
-    # Caramel biscuit under a separate piped layer of sugar. Keep the
-    # broad roof planes flat so studio light cannot round them into a dome.
-    roof = c.Mesh()
-    roof.stack([[(x, y, z) for x, z in ((-3.14, 2.631), (0, 4.67), (3.14, 2.631),
-                (3.14, 3.017), (0, 5.056), (-3.14, 3.017))]
-                for y in (-2.31, 2.31)], WALL, smooth=False)
-    roof.emit("Trim_SugarRoof", root, c.PROP_INK)
-    frosting = c.Mesh()
-    for s in (-1, 1):
-        # Shared front and rear piping with rounded lobes hanging over the crust.
-        hem = [(0, 5.154), (s*3.1, 3.14)]
-        for i in range(4*SCALLOPS, -1, -1):
-            x = 3.1*i/(4*SCALLOPS)
-            drop = (0, .183, .239, .183)[i % 4]
-            hem.append((s*x, 4.949-.65*x-drop))
-        first = len(frosting.faces)
-        frosting.stack([[(x, y, z) for x, z in hem] for y in (-2.373, 2.373)],
-                       "Snow", caps=False)
-        frosting.smooth[first] = False
-        # A continuous cap on the eave. The drop sits outside the thick crust.
-        edge = [(-2.282, 3.141), (2.282, 3.141)]
-        for i in range(24, -1, -1):
-            drop = (0, .184, .255, .184)[i % 4]
-            edge.append((-2.282+4.564*i/24, 2.968-drop))
-        frosting.prism(edge, s*3.008, s*3.191, "Snow", 'X')
-        frosting.smooth[-1] = False
-        for x, y, candy in ((.776, -1.156, "Pine"), (.776, .415, "Red"),
-                            (2.168, -1.591, "Red"), (2.168, -.187, "Gold"),
-                            (2.168, 1.483, "Pine")):
-            frosting.ball((s*x, y, 5.20-.65*x), (.21, .222, .218), candy, 7, 2)
-    frosting.emit("Trim_Icing", root)
 
-    door = c.Mesh()
-    # Both layers and hardware share the left jamb origin.
-    for r, y, color in ((LEAF/2, .008, "Gold"), (.512, -.071, "Pine")):
-        door.prism([(x+LEAF/2, z) for x, z in arch(r, 1.69, .235 if y < 0 else 0)],
-                   y-.062, y+.062, color)
-        door.smooth[-2] = False
-    door.star((.74, -.134, 1.803), .337, .066)
-    door.ball((1.067, -.136, .924), (.105, .119, .105), "Gold", 8, 3)
-    door.emit("Door", root, pos=HINGE)
+def roof(root):
+    m = Mesh()
+    for top, depth, span, run, key in ((4.997, .321, 3.132, 2.31, CRUST),
+                                       (5.183, .224, 3.184, 2.367, "Powder")):
+        edge = top-span*SLOPE
+        m.stack([[(x, y, z) for x, z in ((-span, edge-depth), (0, top-depth),
+                 (span, edge-depth), (span, edge), (0, top), (-span, edge))]
+                 for y in (-run, run)], key, smooth=False)
+    m.emit("Trim_SugarRoof", root)
 
-    trim = c.Mesh()
-    trim.prism(arch(.845, 1.72, .012), -1.538, -1.476, "Midnight")
-    # Luminous lozenges divided by stout icing mullions.
+    icing = Mesh()
+    lights = Mesh()
     for s in (-1, 1):
-        x = s*1.748
-        for y, w, h, mat in ((-1.992, 1.305, 1.496, "Cream"),
-                              (-2.06, 1.089, 1.262, "Window")):
-            trim.prism([(x+u, 1.502+v) for u, v in c.rounded(w, h, .206, 1)],
-                       y-.059, y+.059, mat)
-        trim.box((x, -2.134, 1.50), (1.144, .091, .099), "Snow", 0, .027)
-        trim.box((x, -2.129, 1.50), (.096, .094, 1.335), "Snow", 0, .025)
-        trim.box((x, -2.036, .735), (1.47, .338, .16), "Cream", .06)
-    # Paired divided lights on each long wall. The rear of the recessed
-    # doorway hides the through-pieces from the open door.
-    for y in (-.714, .924):
-        for d, w, h, mat in ((2.763, 1.192, 1.409, "Cream"), (2.802, .993, 1.203, "Window"),
-                             (2.835, .084, 1.241, "Snow"), (2.842, 1.024, .088, "Snow")):
-            trim.prism([(y+u, 1.506+v) for u, v in c.rounded(w, h, .159 if w > .9 and h > .9 else 0)],
-                       -d, d, mat, 'X')
-    trim.profile((0, -1.961, 3.436), [(-.136, .309), (-.109, .428), (.05, .428)],
-                 ["Pine", "Gold"], 16, 'Y')
-    trim.star((0, -2.123, 3.436), .28, .093)
-    trim.emit("Trim_Bakery", root)
-    stack = c.Mesh()
-    stack.box((1.753, 1.014, 4.418), (.673, .699, 1.341), "Caramel", .08)
-    stack.box((1.753, 1.014, 5.11), (.814, .832, .208), "Snow", .079)
-    stack.emit("Trim_Chimney", root)
+        hem = [(-2.362, 3.108), (2.362, 3.108)]
+        for i in range(6*SCALLOPS, -1, -1):
+            drop = .238*math.sin(c.PI*(i % 6)/6)
+            hem.append((-2.362+4.724*i/(6*SCALLOPS), 2.952-drop))
+        icing.prism(hem, s*3.066, s*3.203, "Icing", 'X')
+        icing.smooth[-1] = False
+        icing.rod((s*3.119, -2.367, 3.058), (s*3.119, 2.367, 3.058),
+                  .104, "Powder", 10)
+        # Piped front and back gables, with licorice cords just below.
+        pipe = [(x, s*2.35, 5.041-abs(x)*SLOPE) for x in (-3.12, -1.55, 0, 1.55, 3.12)]
+        icing.sweep(pipe, [(u*.151, v*.142) for u, v in c.circle(8)], "Icing")
+        wire = []
+        for i in range(17):
+            x = (i-8)*.379
+            z = 4.864-abs(x)*SLOPE-.117*math.sin(c.PI*(i % 4)/4)
+            wire.append((x, s*2.384, z))
+            lights.ball((x, s*2.413, z-.079), (.093, .093, .124), LIGHTS[i % 5], 6, 2)
+        lights.sweep(wire, c.rounded(.042, .045, 0), "FirDark")
+        for i in range(5):
+            x = s*(.827+1.26*(i % 2))
+            icing.ball((x, (i-2)*.882, 5.206-.65*abs(x)), (.18, .189, .188),
+                       ("ClaretTin", "GoldMetal", "Bottle")[i % 3], 7, 2)
+    icing.emit("Trim_Icing", root)
+    lights.emit("Trim_EaveLights", root)
+
+
+def entrance(root):
+    m = Mesh()
+    for r, y, color in ((LEAF/2, .008, CRUST), (.634, -.071, "Bottle")):
+        m.prism([(x+LEAF/2, z) for x, z in arch(r, 1.69, .106 if y < 0 else 0)],
+                y-.062, y+.062, color)
+        m.smooth[-2:] = [False, False]
+    for z in (.404, 1.491):
+        m.box((.254, -.151, z), (.456, .054, .072), "Brass", 0, .018)
+    m.ball((1.183, -.166, .902), (.099, .114, .101), "GoldMetal", 8, 3)
+    m.ring((.74, -.188, 1.56), .339, .102, "Fir", n=16, sides=6)
+    for i, (x, z) in enumerate(c.circle(12)):
+        m.bead((.74+.34*x, -.277, 1.56+.34*z), .056, "GoldMetal" if i % 3 else "Berry")
+    m.bow((.74, -.294, 1.286), .249)
+    m.emit("Door", root, pos=HINGE)
+
+
+def windows(root):
+    # Preserve the EMIT_WINDOW material name for the game's lighting control.
+    window = c.material("Window")
+    bsdf = next(n for n in window.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    bsdf.inputs["Emission Strength"].default_value = 3.85
+    m = Mesh()
+    for axis, span, offset in (('Y', -FRONT, 1.746), ('X', 2.71, .901)):
+        for s in (-1, 1):
+            for u in (-offset, offset):
+                for d, w, h, depth, key in ((.027, 1.279, 1.501, .117, "Icing"),
+                        (.099, 1.081, 1.287, .076, "Window"),
+                        (.151, .092, 1.317, .064, "ClaretTin"),
+                        (.155, 1.123, .094, .062, "ClaretTin")):
+                    r = .189 if min(w, h) > .9 else 0
+                    m.prism([(u+x, 1.521+z) for x, z in c.rounded(w, h, r)],
+                            s*(span+d-depth/2), s*(span+d+depth/2), key, axis)
+                m.prism([(u+x, .752+z) for x, z in c.rounded(1.425, .156, .053)],
+                        s*(span-.023), s*(span+.253), "Powder", axis)
+    for s in (-1, 1):
+        m.profile((0, s*1.923, 3.515), [(s*t, r) for t, r in
+                  ((0, .537), (.117, .53), (.164, .402), (.181, .362))],
+                  ["Bottle", "Icing", "Window"], 16, 'Y')
+        m.glint((0, s*2.134, 3.515), .352, "GoldMetal", points=5)
+    m.emit("Trim_Bakery", root)
+
+
+def build():
+    c.define(CRUST, "70341F", rough=.76, coat=.06)
+    c.define("Steam", "E4E8FF", rough=.97, alpha=.31, coat=0)
+    root = c.new_root(ASSET)
+    walls(root)
+    roof(root)
+    entrance(root)
+    windows(root)
+    m = Mesh()
+    m.box((1.753, 1.014, 4.418), (.673, .699, 1.341), CRUST, .061)
+    m.box((1.753, 1.014, 5.11), (.831, .85, .217), "Powder", .081)
+    m.box((1.753, 1.014, 5.218), (.52, .524, .017), "Bark", 0, .064)
+    for i, (dx, z, r) in enumerate(((0, 5.36, .181), (.084, 5.634, .215),
+                                    (.323, 5.903, .237), (.627, 6.216, .267))):
+        m.ball((1.753+dx, 1.014+.117*i, z), (r, r, 1.14*r), "Steam", 8, 3)
+    m.emit("Trim_Chimney", root)
+    gum = Mesh()
+    for s in (-1, 1):
+        for i, (x, y, r) in enumerate(((1.45, -2.14, .282), (2.083, -2.202, .405),
+                                       (2.632, -2.155, .322), (2.924, -1.705, .336),
+                                       (2.94, 1.749, .392), (2.411, 2.027, .336))):
+            gum.profile((s*x, y, 0), [(0, r), (.887*r, .918*r), (1.34*r, .566*r)],
+                        ("Bottle", "Enamel", "Forest")[i % 3], 8)
+    gum.emit("Trim_Gumdrops", root)

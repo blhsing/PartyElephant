@@ -207,3 +207,10 @@ this is ported. Nothing under `web/play` was touched. In porting order:
 TV side (done): `RallyView` builds the scene from `RallyTracks.ForFrame(f.Trk, f.Mir)`; `RallyTrackExtras.cs` draws the shortcut ribbons, tunnel roofs and walls
 and placeholder boxes per element type (static; the real props are listed in `docs/RALLY_PROPS.md`).
 Track choice: setting `rallyTrack` (`santa-workshop-run` default, `toyland-circuit`), no settings-screen control yet.
+
+## Art assets
+
+The kart, prop, trackside-decoration and Snow Globe models are Blender scripts under `assets-src/rally/` (see its README): six realistic
+festive cars with a tintable `SLOT_BODY` paint and fixed livery, 12 Toyland props, 15 `deco_*` roadside pieces, 14 Snow Globe pieces.
+The track has no guard rails or walls; its edges are open and are dressed with snowbanks, firs, lamp posts, garlands and the other deco pieces.
+Cars stay under 2500 vertices; other budgets are set per script. The models are not yet in `game\assets`.
