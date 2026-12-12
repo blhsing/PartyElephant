@@ -1,0 +1,16 @@
+{
+  "name": "codex-driver",
+  "version": "1.0.0",
+  "description": "",
+  "main": "driver.mjs",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@openai/codex-sdk": "^0.177.3"
+  }
+}

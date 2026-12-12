@@ -18,3 +18,4 @@ game/.godot/
 __pycache__/
 *.pyc
 models/
+node_modules/
