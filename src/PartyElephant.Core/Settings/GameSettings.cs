@@ -18,6 +18,8 @@ public sealed record GameSettings
     public TimeLimitMode TimeLimitMode { get; init; } = TimeLimitMode.Finish;
     /// <summary>Jingle Rally (id "rally"): laps of the race, 2..5. Takes effect once the minigame is in <see cref="Minigames"/>.</summary>
     public int RallyLaps { get; init; } = 3;
+    /// <summary>Jingle Rally track id (RallyTracks.Ids): "santa-workshop-run" (default) or "toyland-circuit". Unknown ids fall back to the default.</summary>
+    public string RallyTrack { get; init; } = "toyland-circuit";
     /// <summary>Jingle Rally on the TV: with 1 to 4 human players show their chase cameras in a split screen (true, default); false = always the
     /// broadcast director camera. Bots are never split. More than 4 humans always get the broadcast.</summary>
     public bool RallySplitScreen { get; init; } = true;
@@ -93,6 +95,7 @@ public sealed record GameSettings
             Minigames = games,
             Rounds = Math.Clamp(Rounds, 1, MaxRounds),
             RallyLaps = Math.Clamp(RallyLaps, 2, 5),
+            RallyTrack = PartyElephant.Core.Minigames.RallyTracks.IsKnown(RallyTrack) ? RallyTrack : "toyland-circuit",
             TimeLimitMinutes = TimeLimitMinutes is { } t ? Math.Clamp(t, 1, 24 * 60) : null,
             StealLimit = Math.Clamp(StealLimit, 0, MaxStealLimit),
             JumpInSeconds = Math.Clamp(JumpInSeconds, 0, 60),

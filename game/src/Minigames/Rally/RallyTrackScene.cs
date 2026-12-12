@@ -13,7 +13,7 @@ namespace PartyElephant.Game.Minigames;
 /// item boxes and some scenery. Everything is a few vertex-coloured meshes with the shared toon shader (docs/DESIGN.md §2 palette):
 /// about a dozen draw calls for the whole circuit. Blender props are a later step; this is the primitive stand-in.
 /// </summary>
-public sealed class RallyTrackScene
+public sealed partial class RallyTrackScene
 {
     public Node3D Root { get; } = new() { Name = "Track" };
     public RallyTrackModel Model { get; }
@@ -60,6 +60,7 @@ public sealed class RallyTrackScene
         BuildStartAndGates(playerCount);
         BuildScenery();
         BuildItemBoxes();
+        BuildExtras();
 
         var toon = Mg.Toon();
         if (night) toon.SetShaderParameter("tint", new Color(0.62f, 0.66f, 1.0f));
@@ -108,6 +109,10 @@ public sealed class RallyTrackScene
         RallySurface.Ice => (k / 2) % 2 == 0 ? IceA : IceB,
         RallySurface.Icing => ((int)(s0 / 5)) % 2 == 0 ? IcingA : IcingB,
         RallySurface.Boost => ((int)(s0 / 3)) % 2 == 0 ? BoostA : BoostB,
+        RallySurface.Mud => MudC,
+        RallySurface.Slush => SlushC,
+        RallySurface.Oil => k % 2 == 0 ? OilA : OilB,
+        RallySurface.Jelly => k % 2 == 0 ? JellyA : JellyB,
         _ => (k % 2 == 0) ? RoadA : RoadB,
     };
 
