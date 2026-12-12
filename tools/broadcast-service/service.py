@@ -2,32 +2,38 @@
 # -*- coding: utf-8 -*-
 """Party Elephant broadcast speech service (plan section 4.9 / 4.11).
 
-A small HTTP front for two vLLM-Omni servers that run Qwen3-TTS 1.7B (the VoiceDesign model and the Base/clone model).
+A small HTTP front for vLLM-Omni running Qwen3-TTS 1.7B. At runtime only the **Base (clone) model server** is needed: every
+line is a clone of a reference clip that ships with the repo (refs/, rendered once with the VoiceDesign model, synthetic voices).
+A VoiceDesign server is optional: it is only used for mode=design, to render a missing/changed reference, and by `render-refs`.
 Dependencies: aiohttp (already present in a vLLM venv) and, optionally, opencc (traditional -> simplified for spoken
-lines; without it the text is sent unchanged and /health says "t2s": false). Everything else is the standard library.
+lines; without it a character table t2s_map.json is used if present, else the text is sent unchanged: /health says "t2s").
 
-  GET  /health   JSON: models ready, voices, version, warm-up state                      (open, no key)
+  GET  /health   JSON: models ready, voices, references, version, warm-up state          (open, no key)
   GET  /voices   JSON: the approved entries of voices.json
   POST /speak    {voice, lang: zh|en, level: calm|lively|shouting|dramatic, text, seed?, sample?, mode?}
                  -> streams raw PCM s16le mono (chunked). Headers: X-Sample-Rate, X-Voice, X-Mode, X-Seed, X-Ref-Source, X-Ref-Ms
-                 ?mode=clone (default) | design.  sample:true uses a fresh random seed (a different take every time).
-  POST /warm     pre-render the reference clips (body optional: {voices, langs, levels, wait, force}); GET /warm = progress
+                 ?mode=clone (default) | design (needs a VoiceDesign server).  sample:true uses a fresh random seed.
+  POST /warm     load every reference and run dummy requests through the Base model so the first real line is not cold
+                 (body optional: {wait, render}; render:true also renders missing references through VoiceDesign); GET /warm = state
 
-Clone mode: the first line for a (voice, lang, level) renders a short reference clip with VoiceDesign (voice description +
-delivery phrase of that level, from voices.json), caches it on disk, and then every line is a Base-model clone of that
-reference, so the voice stays the same from line to line. Design mode sends description + delivery to VoiceDesign for every line.
+References: refs/manifest.json lists one entry per (voice, lang, level): file, ref_text, sha256 of the instruction text
+(description + delivery phrase from voices.json) it was rendered from. They are loaded at start. A reference whose catalogue text
+changed since is "stale": still used (and reported in /health) unless a VoiceDesign server is configured, which re-renders it into the
+cache. A missing reference is rendered only if a VoiceDesign server is configured, otherwise /speak answers 503 with the fix.
+Make or extend references with:   python service.py render-refs [--out refs] [--voices id,id | --all-voices] [--force]
 
 Config (environment, each can be overridden on the command line, see --help):
   PE_VOICES        path of voices.json                        (default: ./voices.json, else ../../game/data/voices.json)
-  PE_CACHE         reference clip cache directory             (default: ./cache)
-  PE_VD_URL        VoiceDesign vLLM-Omni server               (default http://127.0.0.1:8191)
+  PE_REFS          shipped reference clips                    (default: ./refs)
+  PE_CACHE         clips rendered at runtime                  (default: ./cache)
   PE_BASE_URL      Base (clone) vLLM-Omni server              (default http://127.0.0.1:8192)
-  PE_UPSTREAM_KEY  bearer key of the two model servers, if they were started with --api-key
+  PE_VD_URL        VoiceDesign vLLM-Omni server, optional     (default: none)
+  PE_UPSTREAM_KEY  bearer key of the model servers, if they were started with --api-key
   PE_KEY           shared secret; if set, every call except /health needs the header X-PE-Key: <secret>
   PE_HOST/PE_PORT  listen address                             (default 127.0.0.1:8190; use 0.0.0.0 only together with PE_KEY)
-  PE_WARM=1        render all missing references at startup (waits for the VoiceDesign server first)
+  PE_WARM=1        run the warm-up at startup (waits for the Base server first)
   PE_MAX_TEXT      longest accepted text in characters        (default 400)
-  PE_VD_CONC       simultaneous reference renders              (default 4)
+  PE_VD_CONC       simultaneous reference renders              (default 2)
 """
 import argparse
 import asyncio
@@ -46,7 +52,7 @@ import wave
 import aiohttp
 from aiohttp import web
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 SAMPLE_RATE = 24000
 LEVELS = ("calm", "lively", "shouting", "dramatic")
 LANG_NAME = {"zh": "Chinese", "en": "English"}
@@ -173,11 +179,17 @@ class Upstream:
     def url(self, kind):
         return self.cfg.vd_url if kind == "design" else self.cfg.base_url
 
+    @property
+    def has_vd(self):
+        return bool(self.cfg.vd_url)
+
     def post(self, kind, payload):
         return self.session.post(self.url(kind) + "/v1/audio/speech", json=payload, headers=self._headers())
 
     async def ready(self, kind):
-        """True if the model server answers (cached for 2 s)."""
+        """True if the model server answers (cached for 2 s); None if that server is not configured."""
+        if kind == "design" and not self.has_vd:
+            return None
         now = time.monotonic()
         hit = self._ready.get(kind)
         if hit and now - hit[0] < 2:
@@ -196,6 +208,8 @@ class Upstream:
 
     async def render_all(self, payload):
         """Collect a whole VoiceDesign render. Returns (pcm bytes, sample rate)."""
+        if not self.has_vd:
+            raise HttpError(501, "no VoiceDesign server configured (PE_VD_URL)")
         async with self.vd_sem:
             async with self.post("design", payload) as r:
                 if r.status != 200:
@@ -204,144 +218,238 @@ class Upstream:
                 return await r.read(), sr
 
 
-# ------------------------------------------------------------------ reference clips (cache on disk + in memory)
+# ------------------------------------------------------------------ reference clips (shipped refs/ + runtime cache)
+def sha256_text(t):
+    return hashlib.sha256(t.encode("utf-8")).hexdigest()
+
+
+def wav_info(wav):
+    with wave.open(io.BytesIO(wav)) as w:
+        return w.getnframes() / w.getframerate(), w.getframerate()
+
+
 class References:
     def __init__(self, cfg, up):
-        self.dir, self.up = cfg.cache, up
-        os.makedirs(self.dir, exist_ok=True)
-        self.mem = {}        # (voice, lang, level) -> dict(hash, data_url, seconds, ms)
-        self.inflight = {}   # (voice, lang, level) -> Future of the render
+        self.cfg, self.up = cfg, up
+        self.refs_dir, self.cache_dir = cfg.refs, cfg.cache
+        self.manifest = {}    # (voice, lang, level) -> manifest entry
+        self.mem = {}         # (voice, lang, level) -> dict(sha, data_url, ref_text, seconds, source)
+        self.inflight = {}
+        self.load_manifest()
 
-    @staticmethod
-    def key_hash(instr, ref_text, lang):
-        return hashlib.sha1(f"{lang}|{REF_SEED}|{instr}|{ref_text}".encode("utf-8")).hexdigest()[:10]
+    def load_manifest(self):
+        mp = os.path.join(self.refs_dir, "manifest.json")
+        self.manifest = {}
+        if not os.path.exists(mp):
+            log.warning("no %s: references must be rendered (render-refs) or come from a VoiceDesign server", mp)
+            return
+        with open(mp, encoding="utf-8") as f:
+            for e in json.load(f)["refs"]:
+                self.manifest[(e["voice"], e["lang"], e["level"])] = e
+        log.info("reference manifest: %d clips in %s", len(self.manifest), self.refs_dir)
 
-    def path_for(self, voice, lang, level, h):
-        return os.path.join(self.dir, f"{voice['id']}__{lang}__{level}__{h}.wav")
+    def _read(self, path, ref_text, sha, source):
+        with open(path, "rb") as f:
+            wav = f.read()
+        secs, _ = wav_info(wav)
+        return dict(sha=sha, ref_text=ref_text, seconds=secs, source=source, data_url="data:audio/wav;base64," + base64.b64encode(wav).decode())
 
-    def is_cached(self, voice, lang, level):
-        h = self.key_hash(instructions_for(voice, lang, level), ref_text_for(voice, lang), lang)
-        k = (voice["id"], lang, level)
-        return (k in self.mem and self.mem[k]["hash"] == h) or os.path.exists(self.path_for(voice, lang, level, h))
+    def cache_path(self, voice_id, lang, level, sha):
+        return os.path.join(self.cache_dir, f"{voice_id}__{lang}__{level}__{sha[:10]}.wav")
+
+    def status(self, catalogue):
+        """counts for /health: shipped, stale (shipped but catalogue text changed), missing (approved voice without reference)"""
+        shipped = stale = missing = 0
+        for vid, v in catalogue.items():
+            for lang in LANG_NAME:
+                for level in LEVELS:
+                    if lang not in v.get("description", {}) or level not in v.get("delivery", {}).get(lang, {}):
+                        continue
+                    m = self.manifest.get((vid, lang, level))
+                    if not m:
+                        if not os.path.exists(self.cache_path(vid, lang, level, sha256_text(instructions_for(v, lang, level)))):
+                            missing += 1
+                    else:
+                        shipped += 1
+                        if m["description_sha256"] != sha256_text(instructions_for(v, lang, level)):
+                            stale += 1
+        return dict(shipped=shipped, stale=stale, missing=missing, in_memory=len(self.mem))
 
     async def get(self, voice, lang, level, force=False):
-        """-> (data_url, ref_text, source 'memory'|'disk'|'rendered', ms spent on the reference)."""
+        """-> (data_url, ref_text, source 'memory'|'shipped'|'shipped-stale'|'cache'|'rendered'|'shared', ms spent on the reference)."""
         t0 = time.perf_counter()
-        instr = instructions_for(voice, lang, level)
-        rtext = ref_text_for(voice, lang)
-        h = self.key_hash(instr, rtext, lang)
         k = (voice["id"], lang, level)
+        instr = instructions_for(voice, lang, level)
+        sha = sha256_text(instr)
         m = self.mem.get(k)
-        if m and m["hash"] == h and not force:
-            return m["data_url"], rtext, "memory", 0
-        if k in self.inflight:                       # several first requests share one render
-            fut = self.inflight[k]
-            await asyncio.shield(fut)
-            return self.mem[k]["data_url"], rtext, "shared", round((time.perf_counter() - t0) * 1000)
+        if m and not force and (m["sha"] == sha or m["source"] == "shipped-stale" and not self.up.has_vd):
+            return m["data_url"], m["ref_text"], "memory", 0
+        if k in self.inflight:
+            await asyncio.shield(self.inflight[k])
+            m = self.mem[k]
+            return m["data_url"], m["ref_text"], "shared", round((time.perf_counter() - t0) * 1000)
         fut = asyncio.get_running_loop().create_future()
         self.inflight[k] = fut
         try:
-            path = self.path_for(voice, lang, level, h)
-            source = "disk"
-            if force or not os.path.exists(path):
-                source = "rendered"
-                await self._render(voice, lang, level, instr, rtext, h, path)
-            with open(path, "rb") as f:
-                wav = f.read()
-            with wave.open(io.BytesIO(wav)) as w:
-                secs = w.getnframes() / w.getframerate()
-            self.mem[k] = dict(hash=h, data_url="data:audio/wav;base64," + base64.b64encode(wav).decode(), seconds=secs)
+            ent = self.manifest.get(k)
+            source = None
+            if ent and not force and ent["description_sha256"] == sha:
+                m, source = self._read(os.path.join(self.refs_dir, ent["file"]), ent["ref_text"], sha, "shipped"), "shipped"
+            else:
+                cp = self.cache_path(voice["id"], lang, level, sha)
+                if not force and os.path.exists(cp):
+                    m, source = self._read(cp, ref_text_for(voice, lang), sha, "cache"), "cache"
+                elif self.up.has_vd:
+                    rtext = ref_text_for(voice, lang)
+                    await render_ref(self.up, voice, lang, level, instr, rtext, cp)
+                    m, source = self._read(cp, rtext, sha, "rendered"), "rendered"
+                elif ent:   # catalogue text changed since the shipped clip was rendered and nothing can re-render it
+                    log.warning("reference %s/%s/%s is stale (catalogue text changed); using the shipped clip", *k)
+                    m, source = self._read(os.path.join(self.refs_dir, ent["file"]), ent["ref_text"], ent["description_sha256"], "shipped-stale"), "shipped-stale"
+                else:
+                    raise HttpError(503, "no reference clip for this voice/lang/level and no VoiceDesign server configured",
+                                    voice=voice["id"], lang=lang, level=level, fix="python service.py render-refs --voices " + voice["id"])
+            self.mem[k] = m
             fut.set_result(True)
             ms = round((time.perf_counter() - t0) * 1000)
             if source == "rendered":
-                log.info("reference rendered: %s %s %s %.1f s in %d ms", voice["id"], lang, level, secs, ms)
-            return self.mem[k]["data_url"], rtext, source, ms
+                log.info("reference rendered: %s %s %s %.1f s in %d ms", voice["id"], lang, level, m["seconds"], ms)
+            return m["data_url"], m["ref_text"], source, ms
         except BaseException as e:
             fut.set_exception(e if isinstance(e, Exception) else RuntimeError("cancelled"))
-            fut.exception()  # mark retrieved (no 'never retrieved' warning)
+            fut.exception()
             raise
         finally:
             self.inflight.pop(k, None)
 
-    async def _render(self, voice, lang, level, instr, rtext, h, path):
-        last = None
-        for attempt in range(2):                      # a runaway or empty reference would spoil every clone: try twice
-            payload = dict(input=rtext, task_type="VoiceDesign", instructions=instr, language=LANG_NAME[lang],
-                           stream=True, stream_format="audio", response_format="pcm", seed=REF_SEED + attempt)
-            pcm, sr = await self.up.render_all(payload)
-            secs = len(pcm) / 2 / sr
-            if 0.8 <= secs <= 15:
-                for old in os.listdir(self.dir):      # drop stale references of this voice/lang/level
-                    if old.startswith(f"{voice['id']}__{lang}__{level}__") and old != os.path.basename(path):
-                        try:
-                            os.remove(os.path.join(self.dir, old))
-                        except OSError:
-                            pass
-                tmp = path + f".tmp{os.getpid()}"
-                with open(tmp, "wb") as f:
-                    f.write(pcm_to_wav(pcm[: len(pcm) // 2 * 2], sr))
-                os.replace(tmp, path)
-                return
-            last = secs
-            log.warning("reference for %s/%s/%s has %.1f s, retrying", voice["id"], lang, level, secs)
-        raise HttpError(502, "reference render gave an unusable clip", seconds=round(last or 0, 2))
+
+async def render_ref(up, voice, lang, level, instr, rtext, path):
+    """VoiceDesign render of one reference clip into `path` (wav, 24 kHz mono)."""
+    last = None
+    for attempt in range(2):                      # a runaway or empty reference would spoil every clone: try twice
+        payload = dict(input=rtext, task_type="VoiceDesign", instructions=instr, language=LANG_NAME[lang],
+                       stream=True, stream_format="audio", response_format="pcm", seed=REF_SEED + attempt)
+        pcm, sr = await up.render_all(payload)
+        secs = len(pcm) / 2 / sr
+        if 0.8 <= secs <= 15:
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            tmp = path + f".tmp{os.getpid()}"
+            with open(tmp, "wb") as f:
+                f.write(pcm_to_wav(pcm[: len(pcm) // 2 * 2], sr))
+            os.replace(tmp, path)
+            return secs
+        last = secs
+        log.warning("reference for %s/%s/%s has %.1f s, retrying", voice["id"], lang, level, secs)
+    raise HttpError(502, "reference render gave an unusable clip", seconds=round(last or 0, 2))
+
+
+async def render_refs_cli(cfg, voice_ids, all_voices, force):
+    """python service.py render-refs: renders refs/<voice>__<lang>__<level>.wav + manifest.json for the chosen voices."""
+    up = Upstream(cfg)
+    await up.start()
+    cat = Catalogue(cfg.voices)
+    pool = {v["id"]: v for v in cat.data.get("voices", [])} if (voice_ids or all_voices) else dict(cat.voices)
+    chosen = [pool[i] for i in voice_ids] if voice_ids else list(pool.values())
+    os.makedirs(cfg.refs, exist_ok=True)
+    mp = os.path.join(cfg.refs, "manifest.json")
+    man = json.load(open(mp, encoding="utf-8")) if os.path.exists(mp) else dict(version=1, sample_rate=SAMPLE_RATE, refs=[])
+    have = {(e["voice"], e["lang"], e["level"]): e for e in man["refs"]}
+    todo = []
+    for v in chosen:
+        for lang in LANG_NAME:
+            for level in LEVELS:
+                instr = instructions_for(v, lang, level)
+                e = have.get((v["id"], lang, level))
+                if force or not e or e["description_sha256"] != sha256_text(instr):
+                    todo.append((v, lang, level, instr))
+
+    async def one(v, lang, level, instr):
+        rtext = ref_text_for(v, lang)
+        fn = f"{v['id']}__{lang}__{level}.wav"
+        t0 = time.perf_counter()
+        secs = await render_ref(up, v, lang, level, instr, rtext, os.path.join(cfg.refs, fn))
+        have[(v["id"], lang, level)] = dict(voice=v["id"], lang=lang, level=level, file=fn, ref_text=rtext, seconds=round(secs, 2), seed=REF_SEED,
+                                            description_sha256=sha256_text(instr), instruction_text=instr, rendered_with=cat.data.get("model"))
+        print(f"rendered {fn} {secs:.1f} s in {time.perf_counter() - t0:.1f} s", flush=True)
+    try:
+        await asyncio.gather(*[one(*t) for t in todo])
+    finally:
+        await up.close()
+    man["refs"] = [have[k] for k in sorted(have)]
+    man["note"] = "Synthetic voices rendered with Qwen3-TTS VoiceDesign from the catalogue text (no real person). sha256 is of instruction_text."
+    with open(mp, "w", encoding="utf-8") as f:
+        json.dump(man, f, ensure_ascii=False, indent=1)
+    print(f"{len(todo)} rendered, manifest has {len(man['refs'])} references: {mp}")
 
 
 # ------------------------------------------------------------------ warm-up
 class Warmer:
+    """Loads every reference of the approved voices into memory and sends dummy requests through the Base model
+    (so lazy initialisation and any first-request cost is paid before a real line). render=True also renders missing references."""
     def __init__(self, app):
         self.app = app
-        self.state = dict(running=False, total=0, done=0, errors=0, started=None, finished=None, items=[])
+        self.state = dict(running=False, refs_loaded=0, refs_total=0, errors=0, dummy_requests=0, dummy_ms=[], started=None, finished=None, seconds=None, items=[])
         self.task = None
 
-    def targets(self, voices=None, langs=None, levels=None):
-        cat = self.app["cat"]
-        out = []
-        for vid, v in sorted(cat.refresh().items()):
-            if voices and vid not in voices:
-                continue
-            for lang in (langs or LANG_NAME):
-                for level in (levels or LEVELS):
-                    if lang in v.get("description", {}) and level in v.get("delivery", {}).get(lang, {}):
-                        out.append((v, lang, level))
-        return out
-
-    def start(self, voices=None, langs=None, levels=None, force=False):
+    def start(self, render=False):
         if self.task and not self.task.done():
             return self.task
-        targets = self.targets(voices, langs, levels)
-        self.state = dict(running=True, total=len(targets), done=0, errors=0, started=time.time(), finished=None, items=[])
-        self.task = asyncio.create_task(self._run(targets, force))
+        self.state = dict(running=True, refs_loaded=0, refs_total=0, errors=0, dummy_requests=0, dummy_ms=[], started=time.time(), finished=None, seconds=None, items=[])
+        self.task = asyncio.create_task(self._run(render))
         return self.task
 
-    async def _run(self, targets, force):
-        refs = self.app["refs"]
+    async def _run(self, render):
+        app = self.app
+        refs, up = app["refs"], app["up"]
         t0 = time.perf_counter()
-
-        async def one(v, lang, level):
-            try:
-                _, _, source, ms = await refs.get(v, lang, level, force=force)
-                item = dict(voice=v["id"], lang=lang, level=level, source=source, ms=ms)
-            except Exception as e:
-                self.state["errors"] += 1
-                item = dict(voice=v["id"], lang=lang, level=level, error=str(e)[:200])
-            self.state["items"].append(item)
-            self.state["done"] += 1
         try:
-            await asyncio.gather(*[one(*t) for t in targets])
+            targets = [(v, lang, level) for v in app["cat"].refresh().values() for lang in LANG_NAME for level in LEVELS
+                       if lang in v.get("description", {}) and level in v.get("delivery", {}).get(lang, {})]
+            self.state["refs_total"] = len(targets)
+            for v, lang, level in targets:
+                try:
+                    k = (v["id"], lang, level)
+                    if k not in refs.manifest and not render and not os.path.exists(refs.cache_path(v["id"], lang, level, sha256_text(instructions_for(v, lang, level)))):
+                        raise HttpError(503, "no reference clip")
+                    _, _, source, ms = await refs.get(v, lang, level)
+                    self.state["refs_loaded"] += 1
+                    self.state["items"].append(dict(voice=v["id"], lang=lang, level=level, source=source, ms=ms))
+                except Exception as e:
+                    self.state["errors"] += 1
+                    self.state["items"].append(dict(voice=v["id"], lang=lang, level=level, error=getattr(e, "message", str(e))[:120]))
+            # dummy clone requests (short lines, one per language and level of the first voice with references): paid by the warm-up, not a player
+            for v, lang, level in targets[:: max(1, len(targets) // 4)]:
+                if (v["id"], lang, level) not in refs.mem:
+                    continue
+                data_url, rtext, _, _ = await refs.get(v, lang, level)
+                text = to_simplified("好") if lang == "zh" else "Ok."
+                payload = dict(input=text, language=LANG_NAME[lang], stream=True, stream_format="audio", response_format="pcm", seed=1,
+                               task_type="Base", ref_audio=data_url, ref_text=rtext)
+                t1 = time.perf_counter()
+                try:
+                    async with up.post("base", payload) as r:
+                        body = await r.read()
+                        if r.status != 200 or len(body) < 2000:
+                            raise RuntimeError(f"HTTP {r.status}, {len(body)} bytes: {body[:120]!r}")
+                    self.state["dummy_requests"] += 1
+                    self.state["dummy_ms"].append(round((time.perf_counter() - t1) * 1000))
+                except Exception as e:
+                    self.state["errors"] += 1
+                    log.warning("warm-up dummy request failed: %s", e)
         finally:
             self.state.update(running=False, finished=time.time(), seconds=round(time.perf_counter() - t0, 2))
-            log.info("warm-up finished: %d refs, %d errors, %.1f s", self.state["done"], self.state["errors"], self.state["seconds"])
+            log.info("warm-up finished: %d/%d references, %d dummy requests %s ms, %d errors, %.1f s", self.state["refs_loaded"], self.state["refs_total"],
+                     self.state["dummy_requests"], self.state["dummy_ms"], self.state["errors"], self.state["seconds"])
 
 
 async def startup_warm(app):
     up = app["up"]
-    for _ in range(300):                              # wait up to 10 min for the VoiceDesign server
-        if await up.ready("design"):
+    for _ in range(600):                              # wait up to 20 min for the Base server (graph capture on first start is slow)
+        if await up.ready("base"):
             break
         await asyncio.sleep(2)
     else:
-        log.error("startup warm-up: VoiceDesign server never became ready")
+        log.error("startup warm-up: Base server never became ready")
         return
     app["warmer"].start()
 
@@ -365,11 +473,13 @@ async def health(request):
     voices = cat.refresh()
     d, b = await asyncio.gather(up.ready("design"), up.ready("base"))
     w = app["warmer"].state
+    refs = app["refs"].status(voices)
     return web.json_response(dict(
-        status="ok" if (d and b) else "degraded", version=VERSION, models=dict(design=d, base=b), models_ready=bool(d and b),
-        voices=sorted(voices), voices_version=cat.data.get("version"), t2s=_t2s is not None, levels=list(LEVELS),
-        refs_cached=len(app["refs"].mem), active_streams=app["active"][0],
-        warm=dict(running=w["running"], done=w["done"], total=w["total"], errors=w["errors"]), auth=bool(app["cfg"].key)))
+        status="ok" if (b and refs["missing"] == 0 and d is not False) else "degraded", version=VERSION,
+        models=dict(base=b, design=d), models_ready=bool(b), voices=sorted(voices), voices_version=cat.data.get("version"),
+        t2s=_t2s is not None, levels=list(LEVELS), references=refs, active_streams=app["active"][0],
+        warm=dict(running=w["running"], refs_loaded=w["refs_loaded"], refs_total=w["refs_total"], dummy_requests=w["dummy_requests"], errors=w["errors"]),
+        auth=bool(app["cfg"].key)))
 
 
 async def voices(request):
@@ -388,7 +498,7 @@ async def warm(request):
     except Exception:
         raise HttpError(400, "body must be JSON")
     body = body or {}
-    task = w.start(voices=body.get("voices"), langs=body.get("langs"), levels=body.get("levels"), force=bool(body.get("force")))
+    task = w.start(render=bool(body.get("render")))
     if body.get("wait") or request.query.get("wait") == "1":
         await asyncio.shield(task)
         return web.json_response(w.state)
@@ -414,6 +524,8 @@ async def speak(request):
         raise HttpError(400, "level must be one of " + ", ".join(LEVELS))
     if mode not in ("clone", "design"):
         raise HttpError(400, "mode must be clone or design")
+    if mode == "design" and not up.has_vd:
+        raise HttpError(501, "mode=design needs a VoiceDesign server (PE_VD_URL); this instance runs clone mode only")
     if not text or len(text) > cfg.max_text:
         raise HttpError(400, f"text must be 1 to {cfg.max_text} characters")
     if body.get("sample"):
@@ -522,17 +634,22 @@ def make_app(cfg):
 def parse_args(argv=None):
     e = os.environ.get
     ap = argparse.ArgumentParser(description="Party Elephant broadcast speech service")
+    ap.add_argument("command", nargs="?", choices=["serve", "render-refs"], default="serve")
     ap.add_argument("--host", default=e("PE_HOST", "127.0.0.1"))
     ap.add_argument("--port", type=int, default=int(e("PE_PORT", "8190")))
-    ap.add_argument("--voices", default=e("PE_VOICES") or default_voices_path())
+    ap.add_argument("--voices", default=e("PE_VOICES") or default_voices_path(), help="path of voices.json (for render-refs: use --only to choose voice ids)")
+    ap.add_argument("--refs", default=e("PE_REFS") or os.path.join(HERE, "refs"))
     ap.add_argument("--cache", default=e("PE_CACHE") or os.path.join(HERE, "cache"))
-    ap.add_argument("--vd-url", default=e("PE_VD_URL", "http://127.0.0.1:8191"))
     ap.add_argument("--base-url", default=e("PE_BASE_URL", "http://127.0.0.1:8192"))
+    ap.add_argument("--vd-url", default=e("PE_VD_URL", ""), help="optional VoiceDesign server")
     ap.add_argument("--upstream-key", default=e("PE_UPSTREAM_KEY", ""))
     ap.add_argument("--key", default=e("PE_KEY", ""), help="shared secret for X-PE-Key (prefer the PE_KEY environment variable)")
     ap.add_argument("--warm", action="store_true", default=e("PE_WARM", "") == "1")
     ap.add_argument("--max-text", type=int, default=int(e("PE_MAX_TEXT", "400")))
-    ap.add_argument("--vd-conc", type=int, default=int(e("PE_VD_CONC", "4")))
+    ap.add_argument("--vd-conc", type=int, default=int(e("PE_VD_CONC", "2")))
+    ap.add_argument("--only", default="", help="render-refs: comma separated voice ids (also unapproved ones); default: the approved voices")
+    ap.add_argument("--all-voices", action="store_true", help="render-refs: every voice of the catalogue")
+    ap.add_argument("--force", action="store_true", help="render-refs: re-render even if the manifest is up to date")
     cfg = ap.parse_args(argv)
     cfg.vd_url, cfg.base_url = cfg.vd_url.rstrip("/"), cfg.base_url.rstrip("/")
     return cfg
@@ -541,10 +658,15 @@ def parse_args(argv=None):
 def main():
     cfg = parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if cfg.command == "render-refs":
+        if not cfg.vd_url:
+            sys.exit("render-refs needs --vd-url (PE_VD_URL), a VoiceDesign server")
+        asyncio.run(render_refs_cli(cfg, [x for x in cfg.only.split(",") if x], cfg.all_voices, cfg.force))
+        return
     if cfg.host not in ("127.0.0.1", "localhost", "::1") and not cfg.key:
         log.warning("listening on %s without PE_KEY: anyone on the network can use the GPU", cfg.host)
     if _t2s is None:
-        log.warning("opencc not installed: Chinese lines are sent as written (install opencc-python-reimplemented)")
+        log.warning("opencc not installed and no t2s_map.json: Chinese lines are sent as written")
     web.run_app(make_app(cfg), host=cfg.host, port=cfg.port, access_log=log if os.environ.get("PE_ACCESS_LOG") == "1" else None, print=lambda *_: None)
 
 

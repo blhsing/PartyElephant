@@ -1,146 +1,170 @@
 # Party Elephant broadcast speech service
 
 Server side of the live commentary voices (plan [§4.9 and §4.11](../../docs/KART_BROADCAST_PLAN.md)). One small HTTP
-service in front of two vLLM-Omni servers that run Qwen3-TTS 1.7B (VoiceDesign and Base/clone). The game asks it to
-speak a line in a catalogue voice at an excitement level and plays the PCM stream as it arrives.
+service in front of **one** vLLM-Omni server that runs Qwen3-TTS 1.7B Base (voice clone). The game asks it to speak a line
+in a catalogue voice at an excitement level and plays the PCM stream as it arrives.
 
-Status: tested against a fake model server (`python test_service.py --selftest`, all checks pass) **and live on aiml03**
-(2026-12-12) against MeetingPal's two existing Qwen3-TTS servers (8091 Base, 8092 VoiceDesign, `enforce_eager`, shared with
-their owners' use; the user agreed to sharing them). Nobody has listened to any output of this service.
+Version 0.2.0 (Base only at runtime). The 16 reference clips (2 approved voices x zh/en x 4 levels) are shipped in
+`refs/` and loaded at start, so there is no VoiceDesign server, no reference render and no 4 s cold start. Nobody has
+listened to any output of this service.
 
-### Measured on aiml03 (service on 127.0.0.1:8190, `PE_VD_CONC=2`, at most 2 simultaneous requests except one burst of 8)
+Running now on **aiml03**: `http://172.16.6.62:8190` (LAN, checked from room b), header `X-PE-Key: <secret>`. The secret is
+in `/homeTMC/m902216/pe_broadcast/service.env` (mode 0600, line `PE_KEY=...`, owner m902216); it is not in this repo.
 
-| | result |
-|---|---|
-| warm first byte (reference cached), 1 stream | 94 ms (max 97) |
-| RTF, 1 stream, clone mode | 0.63 (audio 2 to 3 s per line) |
-| cold first byte (the request that renders the reference) | 4.1 s median (3.6 to 4.8 s; the reference itself 3.5 to 4.7 s) |
-| `/warm` of all 16 references (2 voices x zh/en x 4 levels), 2 at a time | 61.6 s wall (about 3.9 s each) |
-| 2 simultaneous streams | first byte median 0.97 s, RTF 0.96 (max 1.27); audio per wall second 1.59 |
-| 8 simultaneous streams (one burst) | first byte median 5.8 s (max 11.8 s), RTF median 2.5 (max 4.75), wall 13.6 s |
-| speaker consistency, 20 lines, lively, clone | mean pairwise cosine 0.83 (hotblood) and 0.85 (cheery); min 0.75 |
-| same, design mode (redesigned every line) | 0.54 and 0.63 (min 0.28 and 0.23) |
-| ASR read-back (Paraformer-zh), 88 clone clips | toneless CER 0.6 %, plain CER 2.4 % |
+## Measured on aiml03 (final persistent deployment, 2026-12-13, service on 127.0.0.1:8190, `test_service.py --streams 1,2,4,8 --time-warm`, 0 failures)
 
-The shared servers do **not** scale across streams: one stream is 1.6 s of audio per second and two or eight streams share
-that same throughput, so 8 simultaneous lines are not real time there (the earlier 8 streams at RTF 0.2 came from a different
-setup, probably CUDA graphs instead of `enforce_eager`). The two numbers that matter for the game: 94 ms to first audio, and
-about 1.5 real-time streams of capacity on that pair. Level references keep the approved voices' character mostly in F0, not in
-loudness or speed (six lines each, clone mode): hotblood median F0 280 / 217 / 356 / 282 Hz and pace 5.1 / 4.7 / 5.3 / 4.8 syl/s for
-calm / lively / shouting / dramatic, loudness within 1.3 dB across the levels; cheery 381 / 399 / 438 / 378 Hz, 4.4 / 4.5 / 4.6 / 4.7 syl/s.
-So "shouting" is a higher, slightly faster voice, not a louder one (the model output is level-normalised); "calm" is barely
-calmer than "lively" (hotblood calm is even faster). The shouting reference of hotblood sits 0.75 cosine from its lively one
-(speaker embedding), so level changes timbre noticeably.
+| streams | first byte median / max | RTF median / max | audio s per wall s |
+|---|---|---|---|
+| 1 | 48 / 48 ms | 0.12 / 0.12 | 8.0 |
+| 2 | 58 / 64 ms | 0.20 / 0.21 | 9.8 |
+| 4 | 79 / 795 ms | 0.28 / 0.44 | 10.2 |
+| 8 | 772 / 1719 ms | 0.55 / 0.80 | 10.7 |
+
+(lines of 2 to 3 s of audio, mixed voices and levels, 3 waves each). Cold vs warm: the first request of each voice/level
+after the start takes 82 ms median (the 8 cold requests, max 347 ms for the very first request after a restart, which
+also wakes the replicas); warm requests 77 ms median (47 to 88 ms), RTF 0.13. `/warm` of all 16 references plus 4 dummy
+Base requests: 0.59 s wall. Earlier, before the redesign (MeetingPal's `enforce_eager` servers): first byte 94 ms warm,
+4.1 s cold, 2 streams 0.97 s, 8 streams RTF 2.5.
+
+Targets: first audio under 150 ms with 2 streams (58 ms, met), RTF under 1 with 8 streams (0.55 median, 0.80 worst, met,
+but 8 streams still queue: the first byte of the slowest is 1.7 s), no cold start (met).
+
+What decides the numbers (found by trying):
+- CUDA graphs on (not `enforce_eager`) is the main gain: single stream RTF 0.63 to 0.13.
+- Throughput does not scale with streams in one engine: the talker engine core serialises concurrent requests (about 8
+  audio seconds per wall second per engine process). The deploy config `pe_hc.yaml` therefore runs **3 talker replicas and
+  2 code2wav replicas on the same GPU** with `--api-server-count 2`, and **MPS** (`cuda_mps: true`, vLLM-Omni starts a
+  private MPS daemon for its own processes only). Without MPS the replicas time-slice the GPU and give no gain (8 streams
+  RTF max 1.05); with MPS the aggregate goes from 8 to 10.7 audio s per wall s.
+- Plain `qwen3_tts.yaml` (defaults of the package, `max_num_seqs` 16, 0.2 + 0.12): first byte 52 ms, 2 streams 225 ms,
+  8 streams RTF max 1.0, about 11 GB. Use it if memory is tighter than speed (see Memory).
+- Startup of the replicated server takes about 12 to 15 minutes (it loads and captures graphs replica by replica), plus a few
+  minutes if the compile cache is cold. Plan restarts accordingly; the service answers `/health` with `degraded` meanwhile.
 
 ## Files
 
 | File | What |
 |---|---|
-| `service.py` | the service. Needs **aiohttp** (already in a vLLM venv); `opencc` (e.g. `opencc-python-reimplemented`) is optional but wanted: spoken Chinese lines are converted traditional to simplified, as in the earlier tests. Without it the service uses the single-character table `t2s_map.json` beside it if present (a small table made for the test lines only: regenerate it with opencc for other text, or install opencc). Everything else is the standard library. |
-| `t2s_map.json` | character fallback for traditional to simplified when opencc is missing (the aiml03 test used it; MeetingPal's venv has no opencc) |
-| `test_service.py` | live test (health, voices, errors, clone mode for every approved voice and level, sample flag, optional design mode, optional `/warm` timing, 8 simultaneous calls), ASR read-back, and `--selftest` against a fake model server. Client side is standard library only. |
+| `service.py` | the service. Needs **aiohttp** (in the vLLM venv); `opencc` is optional (traditional to simplified conversion of spoken Chinese; without it the service uses `t2s_map.json`). Everything else is the standard library. Also a CLI: `python service.py render-refs ...`. |
+| `refs/` | `manifest.json` and 16 reference clips `<voice>__<lang>__<level>.wav`. The manifest records per clip: voice, language, level, `ref_text`, `description_sha256` (hash of the instruction text used), seconds, seed, how it was rendered. |
+| `t2s_map.json` | character fallback for traditional to simplified when opencc is missing |
+| `test_service.py` | live test (health, errors, clone mode for every voice and level, sample/seed, `/warm`, 1/2/4/8 simultaneous streams), ASR read-back, and `--selftest` against a fake model server (needs aiohttp). Client side is standard library only. |
 
 ## API
 
 | Call | Result |
 |---|---|
-| `GET /health` | JSON: `models` (design/base ready), `models_ready`, `voices` (approved ids), `voices_version`, `version`, `t2s`, `refs_cached`, `active_streams`, `warm` progress, `auth`. Needs no key. |
-| `GET /voices` | JSON: the approved entries of `voices.json` (`approved=true` only). The file is re-read when its mtime changes, so approving a voice needs no restart. |
-| `POST /speak` | body `{voice, lang: "zh"\|"en", level: "calm"\|"lively"\|"shouting"\|"dramatic", text, seed?, sample?, mode?}`. Streams raw PCM s16le mono 24 kHz, chunked; the first audio is written as soon as the model gives it. Headers: `X-Sample-Rate`, `X-Voice`, plus `X-Audio-Format`, `X-Mode`, `X-Seed`, `X-Ref-Source` (`memory`, `disk`, `rendered`, `shared`) and `X-Ref-Ms` (time this request spent on the reference clip, 0 when cached). Errors are JSON with 400 (bad input), 401 (key), 404 (unknown or unapproved voice), 502 (model server problem). |
-| `POST /warm` | pre-render every reference clip of every approved voice (zh and en, 4 levels each). Body optional: `{voices, langs, levels, force, wait}`. Returns 202 with progress, or 200 with the final report when `wait` is true (also `?wait=1`). `GET /warm` shows progress. |
+| `GET /health` | JSON: `status` (`ok`/`degraded`), `models{base, design}` (`design` is null without a VoiceDesign upstream), `models_ready`, `voices`, `voices_version`, `version`, `t2s`, `references{shipped, stale, missing, in_memory}`, `active_streams`, `warm`, `auth`. Needs no key. |
+| `GET /voices` | JSON: the approved entries of `voices.json` (re-read when its mtime changes). |
+| `POST /speak` | body `{voice, lang: "zh"\|"en", level: "calm"\|"lively"\|"shouting"\|"dramatic", text, seed?, sample?, mode?}`. Streams raw PCM s16le mono 24 kHz, chunked. Headers: `X-Sample-Rate`, `X-Voice`, `X-Audio-Format`, `X-Mode`, `X-Seed`, `X-Ref-Source` (`memory`, `shipped`, `shipped-stale`, `cache`, `rendered`, `shared`), `X-Ref-Ms`. Errors are JSON: 400 bad input, 401 key, 404 unknown or unapproved voice, 501 `mode=design` without VoiceDesign, 502 model server problem, 503 reference missing (the body says how to fix it). |
+| `POST /warm` | loads every reference into memory and sends dummy requests to the Base model (so graphs, caches and replicas are hot). Body optional `{wait, render}`; 202 with progress, or 200 with the report when `wait` is true. `GET /warm` shows progress. |
 
-`mode=clone` (default, also `?mode=clone`): the first line for a (voice, language, level) renders a short reference clip
-with VoiceDesign (voice description + delivery phrase of that level, taken from `voices.json`; Chinese in Simplified as
-stored; fixed seed 7), stores it as `cache/<voice>__<lang>__<level>__<hash>.wav` and keeps it in memory. Every line after
-that is a Base-model clone of that clip, so the voice stays the same (speaker similarity 0.79 to 0.86 in the earlier test,
-against 0.55 when the voice was redesigned for every line). The hash covers description, delivery phrase, reference
-sentence and language: edit a description in `voices.json` and the reference is re-rendered on next use (old file
-removed). Several simultaneous first requests share one render. A reference outside 0.8 to 15 s is rejected and retried
-once with another seed.
-`mode=design` (`?mode=design`): description + delivery go to VoiceDesign for every line (the voice can drift).
-Seed: explicit `seed` wins; `sample:true` draws a fresh random seed (a different take each time, for the voice picker
-sample button); otherwise the seed is derived from voice, level and text (the same line renders the same way).
+References: `mode=clone` (default) clones the shipped clip with the Base model (`ref_audio` + `ref_text`). A reference
+whose description in `voices.json` changed after it was rendered is still used and reported as `shipped-stale`
+(`/health` `references.stale`). Render or refresh clips with a VoiceDesign server (not needed at runtime):
+
+```bash
+python service.py render-refs --vd-url http://<voicedesign>:<port> [--vd-key K] [--only pbp_hotblood] [--all-voices] [--force]
+```
+
+It writes `refs/*.wav` and updates `manifest.json`. If a clip is missing and `PE_VD_URL` points to a VoiceDesign server,
+the service renders it on demand (cache dir `PE_CACHE`); otherwise the request fails with 503 and names the fix. Seed:
+explicit `seed` wins; `sample:true` draws a random one; otherwise it is derived from voice, level and text.
 Limits: text 1 to 400 characters (`PE_MAX_TEXT`).
 
-### First-use latency and warm-up
+Environment of the service: `PE_VOICES, PE_REFS, PE_CACHE, PE_BASE_URL` (default `http://127.0.0.1:8192`), `PE_VD_URL`
+(default none), `PE_UPSTREAM_KEY`, `PE_KEY`, `PE_HOST`/`PE_PORT` (8190), `PE_WARM` (1 = warm at start, waiting for the Base
+server), `PE_MAX_TEXT`, `PE_VD_CONC`, `PE_T2S_MAP`, `PE_ACCESS_LOG`.
 
-The first line per (voice, language, level) pays for the reference render before any audio: one VoiceDesign call for a
-4 to 5 s clip. That is roughly one second at the RTF measured earlier (about 0.2 to 0.3 for one to a few streams), but
-**this was not measured on real models yet**; `X-Ref-Ms` and the "cold" rows of `test_service.py` give the real number.
-With the 2 approved voices there are 16 references (2 voices x 2 languages x 4 levels), so `/warm` is a few seconds
-(references render 4 at a time, `PE_VD_CONC`). Use either:
-- `PE_WARM=1` (or `--warm`): at start the service waits for the VoiceDesign server and renders all missing references in
-  the background. With the disk cache this is instant on later starts (the files are only read).
-- `POST /warm` from the game when the lobby opens (idempotent; `wait:true` to block).
-A line requested while the warm-up is still running just joins the render in flight.
+## Deployment on aiml03 (as built, 2026-12-13)
 
-## Install on the GPU server (reconstructed, not re-run)
+Everything lives in `/homeTMC/m902216/pe_broadcast/` (user m902216, no root needed apart from stopping zonos2) and runs as two
+**systemd user services**; lingering is on for the account, so they start at boot and survive logout.
 
-The recipe of the earlier test (`~/pe_voices` on aiml03) is not recorded in the repo beyond `freeze.txt` (in
-`.local/voice_test/voices/renders/`), so this is a reconstruction. Pinned versions that were used:
-`vllm==0.34.0`, `vllm-omni==0.34.0`, `torch==2.14.0`, `torchaudio==2.11.0`, `torchvision==0.29.0`, `transformers==5.22.2`,
-`flashinfer-python==0.7.3`, `triton==3.8.0`, `aiohttp==3.14.5`, `numpy==2.3.5`, `soundfile==0.14.0`.
+| What | Where |
+|---|---|
+| venv | `venv/` = copy of MeetingPal's `/opt/meetingpal-tts/venv` (vLLM 0.34.0, vLLM-Omni 0.34.0, torch 2.14.0+cu130; 9.9 GB; the original was only read) |
+| weights | `models/Qwen3-TTS-12Hz-1.7B-Base` (4.3 GB, copied from `/opt/meetingpal-tts/models/`) |
+| service files | `service.py`, `t2s_map.json`, `voices.json`, `refs/`, `test_service.py` |
+| key | `service.env` (0600), `PE_KEY=...`, generated on the box, never printed |
+| deploy overlay | `pe_hc.yaml` (also in `venv/lib/python3.12/site-packages/vllm_omni/deploy/pe_hc.yaml`, which is the copy the unit reads because `base_config` resolves beside the overlay) |
+| units | `~/.config/systemd/user/pe-broadcast-base.service` (Base server, 127.0.0.1:8192, GPU0) and `pe-broadcast.service` (the service, 0.0.0.0:8190, `EnvironmentFile=service.env`, `PE_WARM=1`) |
+| logs | `base.log`, `service.log` |
 
-1. A fresh Python 3.12 venv (aiml03 has 3.12.3): `python3 -m venv ~/pe_voices/venv`, then `pip install vllm==0.34.0 vllm-omni==0.34.0`
-   (the exact pins above come with them; `opencc-python-reimplemented` for the service).
-2. aiml03 has no direct internet. The earlier method: on the work PC (room b) run `.local/voice_test/voices/_work/fwdproxy.py <port> <log>`
-   (a CONNECT-only relay for port 443 chaining to the corporate proxy) plus a firewall rule for aiml03's address, and give
-   **only the pip/huggingface command** the proxy through its own environment: `https_proxy=http://<room b>:<port> pip install ...`.
-   `share_srv.py` (static GET/PUT) was used to stage files. Remove relay, rule and staging folder afterwards.
-3. Weights: `Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign` and `Qwen/Qwen3-TTS-12Hz-1.7B-Base` from Hugging Face into
-   `~/pe_voices/models/<name>` (about 4.5 GB each).
-4. Copy `service.py` and `game/data/voices.json` next to each other (the service finds `./voices.json`, else `../../game/data/voices.json`).
+`pe_hc.yaml`:
 
-## Start (two model servers, then the service)
-
-Flags that mattered: `VLLM_USE_FLASHINFER_SAMPLER=0`, `CUDA_VISIBLE_DEVICES=0` (GPU0 only), `setsid nohup` so the server
-survives the SSH session (and can be found and stopped by its process group), `--omni`, `--trust-remote-code`, the
-`qwen3_tts.yaml` deploy config shipped in `vllm_omni/deploy/`, `enforce_eager` and per-stage `gpu_memory_utilization`
-(fractions of the 48 GB card). The values below are the ones the MeetingPal deployment on aiml03 uses; the earlier
-test's own values (first audio 26 ms, 8 streams at RTF 0.19) were not recorded, so tune these and measure.
-
-```bash
-cd ~/pe_voices; V=venv/lib/python3.12/site-packages/vllm_omni/deploy/qwen3_tts.yaml
-export VLLM_USE_FLASHINFER_SAMPLER=0 CUDA_VISIBLE_DEVICES=0
-setsid nohup venv/bin/vllm serve models/Qwen3-TTS-12Hz-1.7B-VoiceDesign --served-model-name Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign \
-  --deploy-config $V --omni --trust-remote-code --host 127.0.0.1 --port 8191 \
-  --stage-overrides '{"0":{"enforce_eager":true,"gpu_memory_utilization":0.115,"max_num_seqs":4},"1":{"enforce_eager":true,"gpu_memory_utilization":0.06,"max_num_seqs":4}}' > vd.log 2>&1 &
-setsid nohup venv/bin/vllm serve models/Qwen3-TTS-12Hz-1.7B-Base --served-model-name Qwen/Qwen3-TTS-12Hz-1.7B-Base \
-  --deploy-config $V --omni --trust-remote-code --host 127.0.0.1 --port 8192 \
-  --stage-overrides '{"0":{"enforce_eager":true,"gpu_memory_utilization":0.12,"max_num_seqs":16},"1":{"enforce_eager":true,"gpu_memory_utilization":0.08,"max_num_seqs":16}}' > base.log 2>&1 &
-# the service (reads the environment; PE_KEY from a file, not the command line)
-PE_WARM=1 PE_HOST=0.0.0.0 PE_PORT=8190 PE_KEY="$(cat ~/pe_voices/key)" setsid nohup venv/bin/python service.py > svc.log 2>&1 &
+```yaml
+base_config: qwen3_tts_high_concurrency_mrv2_single_gpu.yaml
+cuda_mps: true
+stages:
+  - {stage_id: 0, num_replicas: 3, devices: "0,0,0", max_num_seqs: 8,  gpu_memory_utilization: 0.12}
+  - {stage_id: 1, num_replicas: 2, devices: "0,0",   max_num_seqs: 16, gpu_memory_utilization: 0.06}
 ```
 
-Ports used by this service: **8190** service, **8191** VoiceDesign, **8192** Base. 8091 and 8092 are taken on aiml03 by
-the MeetingPal voice servers, so the old test ports cannot be used. The model servers listen on 127.0.0.1 only; only the
-service is reachable from the LAN. Environment variables of the service are listed at the top of `service.py`.
+(`devices: "0,0,0"` is needed to put replicas on one GPU; without it replica 1 is given GPU 1 and fails with an NVML
+"Invalid Argument".) The Base unit runs `python -m vllm.entrypoints.cli.main serve .../Qwen3-TTS-12Hz-1.7B-Base
+--served-model-name Qwen/Qwen3-TTS-12Hz-1.7B-Base --deploy-config .../deploy/pe_hc.yaml --omni --trust-remote-code
+--host 127.0.0.1 --port 8192 --api-server-count 2 --stage-init-timeout 1800 --init-timeout 2400` with
+`HF_HUB_OFFLINE=1 CUDA_VISIBLE_DEVICES=0 VLLM_USE_FLASHINFER_SAMPLER=0`, `Restart=always`.
 
-Test (on the server, against the running instance, then ASR read-back on the laptop from the saved clips):
+Ports: **8190** service (LAN; reachable from room b without any firewall change), **8192** Base (loopback). 8091/8092 belong to
+MeetingPal. No iptables rule was added.
+
+Operate (as m902216 on aiml03):
 
 ```bash
-venv/bin/python test_service.py --url http://127.0.0.1:8190 --key "$PE_KEY" --design --time-warm --out out
-# laptop: ...\voice_pe\venv_an\Scripts\python.exe -I test_service.py --asr-dir <copy of out>   (Paraformer-zh, CER and toneless CER)
+systemctl --user status pe-broadcast-base pe-broadcast
+systemctl --user restart pe-broadcast          # service only, seconds
+systemctl --user restart pe-broadcast-base     # model server: 12 to 15 min until ready; also restart the service afterwards (it re-warms)
+journalctl --user -u pe-broadcast -n 50 ; tail -f ~/pe_broadcast/base.log
+curl -s http://127.0.0.1:8190/health
+cd ~/pe_broadcast && set -a && . ./service.env && set +a && venv/bin/python test_service.py --url http://127.0.0.1:8190 --streams 1,2,4,8 --time-warm --out out
 ```
-Delete `cache/` first if you want the cold (reference render) path measured; otherwise the "cold" rows say `disk`.
 
-## Memory (what was seen)
+Updating the service: copy the new `service.py` (and `refs/`, `voices.json`) into `~/pe_broadcast/`, then
+`systemctl --user restart pe-broadcast`. Rotating the key: write a new `PE_KEY=` line in `service.env` (keep mode 0600), restart the
+service, give the game the new value.
 
-One model server is about 7 to 8 GB of GPU memory (aiml03 today: MeetingPal Base 8.1 GB, VoiceDesign 7.1 GB as listed by
-`nvidia-smi`, i.e. about 15 GB for the pair, the plan's "about 8 GB" per server). The pair plus zonos2 (22.7 GB) and the two
-nemotron workers (5.5 GB) fit on GPU0 only with nothing else; at the time of writing GPU0 shows 43.5 of 49.1 GB used and GPU1
-44.4 GB (gemma), leaving 4.9 GB and 4.1 GB. **A second pair does not fit on either GPU beside zonos2, gemma and the existing MeetingPal pair**, so the live test shared MeetingPal's
-servers (`PE_UPSTREAM_KEY` taken from their process at start, only inside the test script; the service process was stopped afterwards).
-Other options for a standing setup: stop something, or use a machine with a free 48 GB card (the pair fits with room for zonos2).
-In that shared run the pair stayed at the same memory (GPU0 43541 to 43543 MiB) and the host load did not move.
+Undo (everything):
+
+```bash
+systemctl --user disable --now pe-broadcast pe-broadcast-base
+rm ~/.config/systemd/user/pe-broadcast.service ~/.config/systemd/user/pe-broadcast-base.service
+systemctl --user daemon-reload
+rm -rf ~/pe_broadcast                      # 14 GB: venv, weights, refs, key
+# zonos2 was stopped for this (it needs about 23 GB on GPU0, so stop the units first):
+sudo systemctl start training-zonos2-active.service
+```
+
+## Memory and neighbours
+
+GPU0 (RTX 6000 Ada, 49 140 MiB): 47 868 MiB used with everything running. My server is about 27 GB of that (three talker
+replicas about 6.3 GB each, two code2wav replicas 4 GB each; each replica is a separate process with its own CUDA context),
+MeetingPal's Base and VoiceDesign pair about 15 GB, two nemotron workers 2.8 GB each. About 1.3 GB is free, so **nothing else
+fits on GPU0 now, and zonos2 (about 23 GB) cannot run beside this**. The smaller `qwen3_tts.yaml` setup (about 11 GB) would
+leave room for neither zonos2 either. GPU1 holds gemma4:31b (41.8 GB) and nemotron, untouched. MeetingPal's units and gemma
+were not changed (units active, process ids and memory as before); GPU utilisation stayed 0 % outside the tests. zonos2 was
+stopped on purpose (see the changes log); `training-zonos2-active.service` is enabled with `Restart=always`, so a **reboot
+would start it again and it would race this service for GPU0**; disable it if the user wants to keep the speech service up
+across reboots.
+
+## Install from scratch (what was done)
+
+1. On the box: `mkdir ~/pe_broadcast; cp -a /opt/meetingpal-tts/venv ~/pe_broadcast/venv` (the venv's shebangs are
+   rewritten only if you call `venv/bin/python`, which is what the units do), copy the Base model folder to `models/`.
+   aiml03 has no internet, so nothing was installed with pip.
+2. Upload `service.py`, `t2s_map.json`, `voices.json`, `refs/`, `test_service.py`; write `pe_hc.yaml` into the venv's
+   `vllm_omni/deploy/` and copy it to `~/pe_broadcast/pe_hc.yaml`.
+3. Generate `service.env` (`umask 077; echo PE_KEY=$(python -c 'import secrets;print(secrets.token_urlsafe(32))') > service.env`).
+4. Write the two unit files, `systemctl --user daemon-reload; systemctl --user enable --now pe-broadcast-base pe-broadcast`;
+   `loginctl enable-linger $USER` (already on).
+5. Wait for `/health` to say `models_ready: true`, then run the test.
 
 ## Security
 
-- Bind to `127.0.0.1` unless the game must reach it from the LAN; if you bind `0.0.0.0`, set `PE_KEY` (the service warns when
-  you do not). Clients send `X-PE-Key: <secret>`; compared in constant time. `/health` stays open (liveness; it lists voice ids only).
-- Pass secrets through the environment or a file, never on a command line (`ps` shows command lines; a vLLM `--api-key` on the
-  command line is visible to every user on the box). If the model servers use `--api-key`, give it to the service as `PE_UPSTREAM_KEY`.
-- Plain HTTP: put it on a trusted LAN only. The service logs voice, level, timing and no key; the spoken text is not logged
-  (only lengths of audio and timings).
-- A standing deployment on a shared GPU server needs the server owners' agreement (plan §4.11). The test run must not leave
-  processes, caches, relays or firewall rules behind.
+- The service binds 0.0.0.0; `X-PE-Key` is required for everything except `/health` (constant-time compare). The key sits
+  only in `service.env` (0600). Plain HTTP: trusted LAN only. Spoken text is not logged.
+- Pass secrets through the environment or a file, never on a command line. If a model server uses `--api-key`, give it to the
+  service as `PE_UPSTREAM_KEY`.
+- A standing deployment on a shared GPU server needs the server owner's agreement (plan §4.11); the user owns aiml03 and
+  approved it.
