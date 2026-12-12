@@ -12,7 +12,7 @@ public sealed record ValidationResult(bool Ok, string? Reason = null)
 /// lines (the voice misreads them) except roster names and allowed terms, a length budget, and a blocklist of unkind
 /// words and Hokkien-sound spellings. The hosts tease, they never mock.
 /// </summary>
-public sealed class LineValidator
+public sealed partial class LineValidator
 {
     public const int MaxZhPlayByPlay = 32, MaxZhBanter = 70, MaxWordsPlayByPlay = 20, MaxWordsBanter = 40;
 

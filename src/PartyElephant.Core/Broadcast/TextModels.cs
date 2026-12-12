@@ -29,6 +29,7 @@ public abstract class HttpTextModel(HttpClient http, Uri baseUri, string model, 
 {
     protected string Model { get; } = model;
     protected string Reasoning { get; } = reasoning;
+    static readonly JsonSerializerOptions RequestJson = new(CoreJson.Options) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     public abstract string SlotId { get; }
     protected abstract string Path { get; }
     protected abstract object Body(string system, string user, int maxOutputTokens);
@@ -44,7 +45,7 @@ public abstract class HttpTextModel(HttpClient http, Uri baseUri, string model, 
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, Path))
             {
-                Content = new StringContent(JsonSerializer.Serialize(Body(system, user, maxOutputTokens), CoreJson.Options), Encoding.UTF8, "application/json"),
+                Content = new StringContent(JsonSerializer.Serialize(Body(system, user, maxOutputTokens), RequestJson), Encoding.UTF8, "application/json"),
             };
             AddHeaders(req, key);
             using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token).ConfigureAwait(false);
