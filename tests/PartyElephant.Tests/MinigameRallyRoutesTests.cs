@@ -176,4 +176,28 @@ public class MinigameRallyRoutesTests
             Assert.True(done, $"no finish on route '{route}'");
         }
     }
+
+    /// <summary>Measured effect of the road slope: a Dasher with the gas held, same start speed, on the west straight of the demo oval tilted by a grade.</summary>
+    [Fact]
+    public void Slopes_pull_on_the_kart_uphill_slows_and_downhill_speeds_up()
+    {
+        float Run(float grade)
+        {
+            var d = RallyDemoTrack.Create();
+            var pts = d.Points.Select((p, i) => i <= 7 ? p with { Y = grade * 32.5f * i } : p with { Y = grade * 32.5f * 7 }).ToArray();
+            var t = d with { Points = pts, Routes = [] };
+            var g = Start(1, 4, t, practice: true);
+            int id = Pl(g)[0].PlayerId;
+            g.DebugGhost(id, 0);
+            var m = g.Model;
+            g.DebugPlace(id, m.RelToStart(m.SAtU(1f)), 0f, 18f);
+            var inp = new Dictionary<int, PlayerInput> { [id] = new PlayerInput(0, 0, Buttons.A, 0, 0, 0, 1) };
+            for (int i = 0; i < 240; i++) g.Tick(inp);
+            return g.GetKart(id).Speed;
+        }
+        float flat = Run(0f), up10 = Run(0.10f), down10 = Run(-0.10f);
+        _out.WriteLine($"speed after 4 s from 18 m/s, gas held: 10 % uphill {up10:F1}, flat {flat:F1}, 10 % downhill {down10:F1} m/s");
+        Assert.True(up10 < flat - 0.3f, $"uphill {up10} should be slower than flat {flat}");
+        Assert.True(down10 > flat + 0.3f, $"downhill {down10} should be faster than flat {flat}");
+    }
 }

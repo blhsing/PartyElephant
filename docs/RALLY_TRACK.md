@@ -184,7 +184,7 @@ bots of lower skill rarely take it), `gainMin`, `gainMax` (seconds a skilled dri
 
 - Roads may cross above and below each other (`points[].y`): the main road crosses itself or a route with at least **6 m** of height between the decks (bridge, workshop floors, spiral). The sim keeps a kart on the road piece it was on (so a kart under a bridge is never "on the bridge") and
   projects a kart that has just been put back (respawn, landing) onto the road at its own height. A kart that flies lands on whatever road it comes down on, a shortcut or the main road or the road below.
-- **Slopes pull on the kart.** Along the road the kart gets `22 x 0.6 x slope` m/s^2 of gravity: 10 % uphill is -1.3 m/s^2 (a Dasher holds about 93 % of its top speed on a 10 % climb), a downhill lets it run 1.3 s^-1 over its top speed (about 4 % at 10 %) and
+- **Slopes pull on the kart.** Along the road the kart gets `22 x 0.6 x slope` m/s^2 of gravity: 10 % uphill is -1.3 m/s^2 (measured by test `Slopes_pull_on_the_kart_...`: after 4 s with the gas held a Dasher reaches 24.5 m/s on a 10 % climb against 25.9 m/s flat, i.e. about 95 %), a downhill lets it run 1.3 s^-1 over its top speed (26.9 m/s, +4 %, at 10 % downhill) and
   coasting is faster (bots brake for corners at the bottom). Ramps do not count as slope. Keep sustained grades within +-15 %; steeper than 25 % is rejected.
 - **Banks matter a little.** `points[].bank` (positive raises the right edge): turning into a road that rises on the outside gives up to +25 % lateral grip, the other way up to -20 %.
 
