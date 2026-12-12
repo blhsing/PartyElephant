@@ -16,6 +16,8 @@ public sealed record GameSettings
     /// <summary>Optional time limit in minutes of play (paused time does not count). Null = none.</summary>
     public int? TimeLimitMinutes { get; init; }
     public TimeLimitMode TimeLimitMode { get; init; } = TimeLimitMode.Finish;
+    /// <summary>Jingle Rally (id "rally"): laps of the race, 2..5. Takes effect once the minigame is in <see cref="Minigames"/>.</summary>
+    public int RallyLaps { get; init; } = 3;
     public bool WhiteElephant { get; init; } = true;
     public int StealLimit { get; init; } = 2;
     public StealLimitScope StealLimitScope { get; init; } = StealLimitScope.PerOwner;
@@ -75,6 +77,7 @@ public sealed record GameSettings
         {
             Minigames = games,
             Rounds = Math.Clamp(Rounds, 1, MaxRounds),
+            RallyLaps = Math.Clamp(RallyLaps, 2, 5),
             TimeLimitMinutes = TimeLimitMinutes is { } t ? Math.Clamp(t, 1, 24 * 60) : null,
             StealLimit = Math.Clamp(StealLimit, 0, MaxStealLimit),
             JumpInSeconds = Math.Clamp(JumpInSeconds, 0, 60),

@@ -151,7 +151,7 @@ public abstract class SimBase : IMinigame
     private static int HapticPriority(string h) => h switch
     {
         Haptics.Win => 9, Haptics.Out => 8, Haptics.Hit => 7, Haptics.FlipNow => 6, Haptics.Bump => 5,
-        Haptics.Dash => 4, Haptics.Warning => 4, Haptics.Tick => 3, Haptics.Land => 2, Haptics.Tap => 1, _ => 0,
+        Haptics.Dash => 4, Haptics.Warning => 4, Haptics.Bell => 4, Haptics.Boost => 4, Haptics.Tick => 3, Haptics.Drift => 3, Haptics.Land => 2, Haptics.Tap => 1, _ => 0,
     };
 
     /// <summary>Builds the phone cue, adding this tick's haptic and the Vibrate fallback.</summary>

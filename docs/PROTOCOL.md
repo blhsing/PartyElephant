@@ -39,7 +39,7 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 | `setName` | `name` | lobby, waiting late joiner, or before first registering; must fit the width budget (below) |
 | `setAvatar` | `avatarId` | same (ids starting `bot:` are reserved for bots) |
 | `ready` | `ready` (bool) | practice |
-| `in` | `sx`,`sy`,`b`,`tx`,`ty`,`f`,`seq` (= `PlayerInput`) | while a minigame runs (≤60/s; may be dropped/unreliable; an older `seq` is ignored) |
+| `in` | `sx`,`sy`,`b`,`tx`,`ty`,`f`,`seq` (= `PlayerInput`; `b` bits: 1 = A, 2 = B, 4 = C item, 8 = D talent; Drive scheme: tilt `tx` steers, A accelerate, B brake, A+B while steering = drift) | while a minigame runs (≤60/s; may be dropped/unreliable; an older `seq` is ignored) |
 | `vis` | `visible` (bool) | page visibility / focus change |
 | `quit` | — | player quits (after confirmation on the phone); answered with `bye{reason:"quit"}` |
 | `rejoin` | — | a player who quit comes back (also automatic on their next `hello`) |
@@ -75,7 +75,8 @@ A name over the budget is rejected with `nameTooLong` (hello and `setName`); the
 the room left.
 
 Haptic names: minigames use `Contracts.Haptics` (`tap`, `tick`, `go`, `bump`, `hit`, `out`, `win`, `cooking`,
-`flipNow`, `land`, `dash`, `warning`; `PhoneFeedback.Vibrate` without a name is sent as `tap`). The server adds
+`flipNow`, `land`, `dash`, `warning`, and for Jingle Rally `boost`, `drift` (a drift tier was reached) and `bell` (last lap and the flag; also for
+the item and talent steps); `PhoneFeedback.Vibrate` without a name is sent as `tap`). The server adds
 `go` (every participant, when a round starts playing), `tap` (ready toggle acknowledged), `win` (round winners),
 `yourTurn` (white elephant: your turn, also after being robbed), `stolen` (white elephant: your gift was taken) and
 `yourChance` (white elephant: a jump-in countdown opened and you may jump in).
@@ -135,7 +136,7 @@ SessionView: `version`, `gameId`, `phase` (`lobby`\|`practice`\|`countdown`\|`pl
 `finished`), `settings` (GameSettings), `takenAvatars` (human-held), `endedByTimeLimit`, `demo`.
 
 GameSettings: `minigames`, `rounds`, `timeLimitMinutes?`, `timeLimitMode` (`abort`\|`finish`), `whiteElephant`,
-`stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `totalPlayers?` (1..36; null = off: bots fill the places humans do not take, PLAN §3 "Bots"), `botSkill` (`easy`|`normal`|`hard`|`expert`, default `normal`), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`, `commentaryOn` (default true), `commentaryVolume` (0..1, default 0.8; the hosts' voices of KART_BROADCAST_PLAN), `crowdVolume` (0..1, default 0.8; crowd noise, separate from the hosts), `hostVoicePlayByPlay` (default `pbp_hotblood`) and `hostVoiceColour` (default `col_cheery`): voice ids of `game/data/voices.json`, an unknown id falls back to the seat's default, `broadcastUrl?` (address of the broadcast speech service; empty/null = none),
+`rallyLaps` (2..5, default 3: laps of a Jingle Rally race), `stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `totalPlayers?` (1..36; null = off: bots fill the places humans do not take, PLAN §3 "Bots"), `botSkill` (`easy`|`normal`|`hard`|`expert`, default `normal`), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`, `commentaryOn` (default true), `commentaryVolume` (0..1, default 0.8; the hosts' voices of KART_BROADCAST_PLAN), `crowdVolume` (0..1, default 0.8; crowd noise, separate from the hosts), `hostVoicePlayByPlay` (default `pbp_hotblood`) and `hostVoiceColour` (default `col_cheery`): voice ids of `game/data/voices.json`, an unknown id falls back to the seat's default, `broadcastUrl?` (address of the broadcast speech service; empty/null = none),
 `sfxVolume`, `hotspotName`, `hotspotPassword`, `roomCode`, `uplink?`, `display` ({string: string}, free-form
 window/display preferences owned by the Godot game).
 
@@ -391,7 +392,7 @@ owns the texts): `mg.common.watch`, `mg.common.respawning`, `mg.sizzle.hintWait`
 `flying|hit|respawn|out|won`; trapdoor `move|countdown|respawn|out|won` (trapdoor `progress` = shove readiness 0..1 for the cooldown ring; `bump` haptic when shoved); bumper `rolling|dashReady|charging|respawn|out|won` (bumper `progress` = charge 0..1 while `charging`, otherwise dash readiness 0..1 for the cooldown ring);
 any game `spectate` for an unknown player id. `level` (sizzle only): cook of the face currently on the pan, 0 raw … 1 done … 2 burnt (capped), `null` while the cube is in the air, lost, all done or the player is out; the server forwards it rounded to 0.05. `detail` (sizzle only): cook 0..2 of the six faces as the phone draws the cube, in the order [down (on the pan), up, front (toward the player / pan handle), right, back, left], taken from the cube's current orientation (also while it is in the air, so the phone can animate the tumble from the `flip` cue); `null` when the cube is lost, all done or the player is out. The server rounds to 0.1 and resends only on change.
 
-**Phone views** (`IMinigame.PhoneView(playerId, full)`, Sizzle Cube only for now): a live picture of the player's
+**Phone views** (`IMinigame.PhoneView(playerId, full)`, Sizzle Cube as `sz`, Jingle Rally as `view`): a live picture of the player's
 own part of the scene, sent only to that player's phone so it can draw it in 3D (the phone shows its own pan, cube
 and avatar like its TV cell). Message `sz` = `{ t:"sz", k, …view }`, `k` = the minigame tick (60/s; it restarts at 0
 for the real round after practice: a phone resets its buffer when `k` goes back). Rate: every 33 ms on the WebRTC
@@ -596,6 +597,36 @@ frame small (≈ 6.6 KB).
 - Phone state `airborne` while popped.
 - Events: `hit` (`p` = the player knocked harder), `dash`, `pop` (`p` popped, `v` = apex height m), `land`
   (`v` = impact speed m/s), `fell`, `spawn`.
+
+### rally — `RallyFrame` (Jingle Rally, 叮噹飆車; registered, not in the menu yet)
+```
+{ t, tm, laps, trk, night, mir, fc, k: [ { id, x, y, z, h, pt, sp, sl, s, dt, bo, lp, pl, ft, car, gh } ], ev }
+```
+- World as elsewhere: X right, Z down on the map (north = −Z), Y up. `h` heading in radians (0 = north, clockwise
+  positive), `pt` pitch (nose up positive), `sp` speed m/s, `sl` slip = heading minus travel direction.
+- `trk` = track id (the TV builds the road from the track JSON, see `RALLY_TRACK.md`; `mir` mirrors it left-right,
+  `night` is a lighting variant), `laps` = race length, `fc` = seconds left of the finish countdown (−1 while nobody has
+  finished). Karts are in player order, not race order: `pl` is the place now (1 = leading).
+- `s` kart state: 0 racing, 1 drifting, 2 airborne, 3 falling, 4 carried back by an elf, 5 finished, 6 gone (quit).
+  `dt` drift tier 0..3, negative when drifting left. `bo` 1 while boosting. `lp` current lap (1-based, capped at
+  `laps`). `ft` finish time in seconds (0 = not finished). `car` index into the six cars (dasher, gingersnap,
+  snowplow, cometsled, windup, bigstocking). `gh` 1 = ghost (passes through karts: the first 5 s, and 1.5 s after a respawn).
+- Events (`ev`, `t` tick, `k` kind, `p` player, `v` value; kept in the frame for 20 ticks): `lap` (`v` laps done),
+  `lastLap` (final lap begins), `finish` (`v` = finishing place), `lastCall` (first finisher; the countdown starts),
+  `overtake` (`v` = the new place; only when held for 0.75 s, 3 s cooldown per kart), `crash` (wall hit, `v` impact m/s,
+  only ≥ 9), `bump` (kart–kart, `v` closing speed ≥ 3.5, `p` the lighter kart), `boost` (`v` drift tier 1..3, 0 = pad or
+  landing), `jump` (`v` air seconds), `landHard` (`v` impact), `fell`, `respawn`, `quit`, `end`.
+- Haptics: `boost` on a drift release, `drift` at each tier, `hit` on a wall, `bump` on a kart, `land` on a hard landing, `tap` on a respawn, `bell` when the final lap begins and at the flag,
+  `win` for the winner. Phone feedback states: `drive`, `drift`, `air`, `fell`, `respawn`, `finished`, `won`, `out`,
+  `spectate`; `progress` = race progress 0..1, `level` = speed / top speed, `detail` = [place, lap, laps, signed drift
+  tier, boosting 0/1, wrongWay 0/1]. Hint keys: `mg.rally.hint`, `mg.rally.wrongWay`, `mg.common.respawning`,
+  `mg.common.watch`.
+- **Phone view** (message `view` = `{ t:"view", k, me, near, far?, trk?, laps?, night?, mir? }`): `me` = your own kart in
+  full (`x y z h vx vy vz om gr dr bo sf s lp pl s_ d hf car wr`: world velocity, yaw rate, grounded, signed drift tier,
+  boost seconds left, surface 0 road 1 snow 2 deepSnow 3 ice 4 icing 5 boost, state as `s` above, lap, place, `s_`
+  distance along the track, `d` lateral offset, `hf` half road width, car, wrong-way 0/1); `near` = the 12 nearest karts
+  (`id x y z h sp s`) at the full view rate; `far` = everyone else (`id x z`), sent about every 12th message; `trk laps night mir`
+  only in the first (full) message of a connection.
 
 ## Network (owner: network module)
 

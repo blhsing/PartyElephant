@@ -8,6 +8,8 @@ public enum Buttons : uint
     None = 0,
     A = 1,      // primary action: dash (bumper), flap/boost (glide), drop/serve (sizzle)
     B = 2,      // secondary action
+    C = 4,      // drive: item button (rally)
+    D = 8,      // drive: talent button (rally)
 }
 
 /// <summary>
@@ -25,7 +27,8 @@ public readonly record struct PlayerInput(
 
 public enum ScreenLayout { Split, Shared }
 
-public enum ControlScheme { Stick, StickDash, Tilt, PanFlick }
+/// <summary>Drive (additive): landscape phone, tilt steers, A = accelerate, B = brake, A+B while steering = drift, C = item, D = talent.</summary>
+public enum ControlScheme { Stick, StickDash, Tilt, PanFlick, Drive }
 
 public sealed record MinigameInfo(
     string Id,
@@ -79,6 +82,9 @@ public static class Haptics
     public const string Land = "land";          // cube landed
     public const string Dash = "dash";          // own dash
     public const string Warning = "warning";    // danger nearby / about to fall
+    public const string Boost = "boost";        // kart boost started (strength = tier/size)
+    public const string Drift = "drift";        // kart drift charge reached a new tier (strength rises with the tier)
+    public const string Bell = "bell";          // final-lap bell
 }
 
 /// <summary>

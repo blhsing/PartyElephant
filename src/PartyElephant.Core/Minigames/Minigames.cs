@@ -4,7 +4,7 @@ using PartyElephant.Core.Contracts;
 namespace PartyElephant.Core.Minigames;
 
 /// <summary>
-/// Registers the four built-in simulations with <see cref="MinigameRegistry"/>.
+/// Registers the four built-in simulations (and Jingle Rally, which is not in the menu order yet) with <see cref="MinigameRegistry"/>.
 /// From code inside a PartyElephant.Core.* namespace the name "Minigames" resolves to the namespace, so call it as
 /// <c>PartyElephant.Core.Minigames.Minigames.RegisterAll()</c> there; elsewhere <c>Minigames.RegisterAll()</c> with
 /// <c>using PartyElephant.Core.Minigames;</c>. It also runs automatically when the Core assembly loads.
@@ -17,6 +17,7 @@ public static class Minigames
         MinigameRegistry.Register(GlideAcademy.Id, () => new GlideAcademy());
         MinigameRegistry.Register(TrapdoorTwirl.Id, () => new TrapdoorTwirl());
         MinigameRegistry.Register(BumperBash.Id, () => new BumperBash());
+        MinigameRegistry.Register(JingleRally.Id, () => new JingleRally());
     }
 
 #pragma warning disable CA2255 // intentional: registry must be populated before anyone calls MinigameRegistry.Create
