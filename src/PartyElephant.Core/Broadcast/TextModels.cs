@@ -44,8 +44,13 @@ public abstract class HttpTextModel(HttpClient http, Uri baseUri, string model, 
     protected abstract object Body(string system, string user, int maxOutputTokens, SearchSpec? search);
     /// <summary>The pages a search returned and how many searches ran (zero for a plain call).</summary>
     protected virtual (IReadOnlyList<string> urls, int searches) SearchInfo(JsonElement root) => ([], 0);
-    /// <summary>The Anthropic search tool version to use; the research falls back to the older one when the newer is refused.</summary>
-    public string SearchTool { get; set; } = "web_search_20260209";
+    /// <summary>
+    /// The Anthropic search tool version. The plain 2025-03-05 tool is the default: through the real gateway on 2026-12-12 the newer
+    /// 2026-02-09 tool answered 200 with every search an "invalid_tool_input" error (the model tried to call it from code). The research
+    /// switches to the other version when one is refused or returns no pages.
+    /// </summary>
+    public string SearchTool { get; set; } = SearchToolPlain;
+    public const string SearchToolPlain = "web_search_20250305", SearchToolNewer = "web_search_20260209";
     protected sealed record SearchSpec(int MaxUses, string? City);
     protected abstract void AddHeaders(HttpRequestMessage req, string? key);
     protected abstract (string? text, int? inTok, int? outTok) Parse(JsonElement root);

@@ -125,13 +125,7 @@ public sealed class ResearchWriter(ISearchModel model, string lang)
         // assertion of 4.7 item 5: nothing in the request can name a player or the group
         if (!ResearchGuard.IsSafe(user, playerNames, setup.Group)) return ResearchStep.Fail(ResearchFailure.Unsafe);
 
-        var reply = await model.SearchAsync(ResearchPrompts.System(_lang), user, MaxTokens, MaxSearches, city, ct).ConfigureAwait(false);
-        // the newer search tool version is refused by some providers or models: try the older one once
-        if (reply is { Failure: ModelFailure.Server, Detail: "400" } && model is HttpTextModel { SearchTool: "web_search_20260209" } h)
-        {
-            h.SearchTool = "web_search_20250305";
-            reply = await model.SearchAsync(ResearchPrompts.System(_lang), user, MaxTokens, MaxSearches, city, ct).ConfigureAwait(false);
-        }
+        var reply = await SearchCall.RunAsync(model, ResearchPrompts.System(_lang), user, MaxTokens, MaxSearches, city, ct).ConfigureAwait(false);
         if (!reply.Ok) return ResearchStep.Fail(reply.Failure == ModelFailure.BadReply ? ResearchFailure.BadReply : ResearchFailure.Model, reply.Failure, reply.Millis);
         var urls = reply.ResultUrls ?? [];
         var (facts, dropped, reasons) = ParseFacts(reply.Text!, _lang, now, urls);
@@ -169,5 +163,27 @@ public sealed class ResearchWriter(ISearchModel model, string lang)
         string host = u.Host.ToLowerInvariant();
         if (host.StartsWith("www.")) host = host[4..];
         return host + u.AbsolutePath.TrimEnd('/') + u.Query;
+    }
+}
+
+/// <summary>One search request that switches the Anthropic search tool version once when the first is refused (400) or gives back no pages at all.</summary>
+public static class SearchCall
+{
+    public static async Task<ModelReply> RunAsync(ISearchModel model, string system, string user, int maxTokens, int maxSearches, string? city, CancellationToken ct)
+    {
+        var reply = await model.SearchAsync(system, user, maxTokens, maxSearches, city, ct).ConfigureAwait(false);
+        bool refused = reply is { Failure: ModelFailure.Server, Detail: "400" };
+        bool noPages = reply.Ok && (reply.ResultUrls?.Count ?? 0) == 0;
+        if ((refused || noPages) && model is HttpTextModel h && model.SlotId == SlotIds.Anthropic)
+        {
+            string was = h.SearchTool;
+            h.SearchTool = was == HttpTextModel.SearchToolPlain ? HttpTextModel.SearchToolNewer : HttpTextModel.SearchToolPlain;
+            var second = await model.SearchAsync(system, user, maxTokens, maxSearches, city, ct).ConfigureAwait(false);
+            // keep the better of the two: the second only when it worked and found pages
+            if (second.Ok && (second.ResultUrls?.Count ?? 0) > 0) return second;
+            h.SearchTool = was;
+            return refused ? second : reply;
+        }
+        return reply;
     }
 }

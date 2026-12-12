@@ -69,6 +69,15 @@
     "clearHistory": "Clear player history", "clearHistoryConfirm": "Forget every player's record (games, wins, podiums)? The hosts will then treat everyone as new.",
     "historyCleared": "Player history cleared", "historyNote": "What the hosts remember about each player's past games, kept only on this computer."
   },
+  "research": {
+    "refresh": "Refresh research", "running": "Looking up local news and checking it…",
+    "updated": "Last updated {time} ({ago}): {n} checked facts.", "cached": "Kept from earlier.", "justNow": "just now", "minAgo": "{n} min ago",
+    "never": "No local news fetched yet: it is looked up in the lobby, a few minutes before the hosts need it.",
+    "failed": "The last lookup gave nothing ({why}).", "useTrivia": "The hosts use the shipped season and trivia facts meanwhile.",
+    "off": { "commentary": "Live commentary is off, so nothing is looked up.", "slot": "No research endpoint is switched on (Model endpoints).", "city": "Enter a city above to get local news.", "hosts": "No speech server is set, so the hosts do not talk." },
+    "f": { "tooFew": "too few facts could be confirmed", "notVerified": "the check did not confirm anything", "unsafe": "the request was held back", "badReply": "unexpected answer" },
+    "note": "Only the city, the date and a few topics are sent, never a player's name or the group. Every fact is checked against its source before the hosts may use it."
+  },
   "endpoints": {
     "title": "Model endpoints", "open": "Model endpoints", "openNote": "Where the hosts' lines are written: hosted models and the GPU server. Everything is off until you switch it on.",
     "intro": "Each slot has its own switch. Keys are stored encrypted for this Windows user and shown only as set or not set.", "privacy": "A hosted banter writer receives the players' names; research requests never carry a name.",

@@ -62,12 +62,9 @@ public sealed class ResearchVerifier(ISearchModel model, string lang)
         if (candidates.Count == 0) return new ResearchVerification([], ResearchFailure.TooFew, ModelFailure.None, 0, 0, 0, 0);
         string user = UserMessage(candidates, setup, now, _lang, out var sent, playerNames);
         if (sent.Count == 0) return new ResearchVerification([], ResearchFailure.Unsafe, ModelFailure.None, candidates.Count, 0, 0, 0);
-        var reply = await model.SearchAsync(_lang == "en" ? SystemEn : SystemZh, user, MaxTokens, MaxSearches, setup.City, ct).ConfigureAwait(false);
-        if (reply is { Failure: ModelFailure.Server, Detail: "400" } && model is HttpTextModel { SearchTool: "web_search_20260209" } h)
-        {
-            h.SearchTool = "web_search_20250305";
-            reply = await model.SearchAsync(_lang == "en" ? SystemEn : SystemZh, user, MaxTokens, MaxSearches, setup.City, ct).ConfigureAwait(false);
-        }
+        var reply = await SearchCall.RunAsync(model, _lang == "en" ? SystemEn : SystemZh, user, MaxTokens, MaxSearches, setup.City, ct).ConfigureAwait(false);
+        // a checker that found no page at all has nothing to check against: no fact is confirmed
+        if (reply.Ok && (reply.ResultUrls?.Count ?? 0) == 0) return new ResearchVerification([], ResearchFailure.NotVerified, ModelFailure.None, candidates.Count, reply.Millis, reply.Searches, ResearchCost.Usd(reply));
         if (!reply.Ok) return new ResearchVerification([], reply.Failure == ModelFailure.BadReply ? ResearchFailure.NotVerified : ResearchFailure.Model, reply.Failure, candidates.Count, reply.Millis, reply.Searches, ResearchCost.Usd(reply));
         var keep = Verdicts(reply.Text!);
         double cost = ResearchCost.Usd(reply);

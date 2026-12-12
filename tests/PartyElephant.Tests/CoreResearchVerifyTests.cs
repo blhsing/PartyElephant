@@ -119,7 +119,7 @@ public sealed class CoreResearchVerifyTests : IDisposable
     public async Task A_fact_that_names_a_player_is_not_sent_to_the_checker()
     {
         using var srv = new FakeModelServer();
-        srv.Handler = r => Verdict("{\"verdicts\":[{\"i\":0,\"keep\":true},{\"i\":1,\"keep\":true}]}", []);
+        srv.Handler = r => Verdict("{\"verdicts\":[{\"i\":0,\"keep\":true},{\"i\":1,\"keep\":true}]}", [Url(0), Url(1)]);
         var facts = new[]
         {
             new ResearchFact("小美公園的聖誕燈飾每晚亮到十點", Url(0), "local", Now),
@@ -153,4 +153,17 @@ public sealed class CoreResearchVerifyTests : IDisposable
 
     [Fact]
     public void Verdicts_without_the_key_is_null() => Assert.Null(ResearchVerifier.Verdicts("{\"facts\":[]}"));
+
+    [Fact]
+    public async Task A_checker_that_found_no_pages_confirms_nothing()
+    {
+        using var srv = new FakeModelServer();
+        var urls = Enumerable.Range(0, 6).Select(Url).ToArray();
+        srv.Handler = r => IsVerify(r)
+            ? Verdict("{\"verdicts\":[{\"i\":0,\"keep\":true},{\"i\":1,\"keep\":true},{\"i\":2,\"keep\":true}]}", [])
+            : Verdict(ResearchAnswer(), urls);
+        var run = await ResearchPipeline.RunAsync(Model(srv), "zh-TW", Hsinchu, Now, Players, default);
+        Assert.Null(run.Sheet);
+        Assert.Equal(ResearchFailure.NotVerified, run.Failure);
+    }
 }

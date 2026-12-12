@@ -105,7 +105,7 @@ public sealed class CoreResearchTests : IDisposable
         var root = body.RootElement;
         Assert.Equal("disabled", root.GetProperty("thinking").GetProperty("type").GetString());
         var tool = root.GetProperty("tools")[0];
-        Assert.Equal("web_search_20260209", tool.GetProperty("type").GetString());
+        Assert.Equal("web_search_20250305", tool.GetProperty("type").GetString());
         Assert.Equal("web_search", tool.GetProperty("name").GetString());
         Assert.Equal(5, tool.GetProperty("max_uses").GetInt32());
         Assert.Equal("新竹", tool.GetProperty("user_location").GetProperty("city").GetString());
@@ -205,17 +205,38 @@ public sealed class CoreResearchTests : IDisposable
     }
 
     [Fact]
-    public async Task A_refused_newer_search_tool_is_retried_with_the_older_one()
+    public async Task A_refused_search_tool_is_retried_with_the_other_version()
     {
         using var srv = new FakeModelServer();
         string url = "https://news.example.com/christmas";
-        srv.Handler = r => r.Body.Contains("web_search_20260209")
+        srv.Handler = r => r.Body.Contains("web_search_20250305")
             ? new FakeModelServer.Reply(400, "{\"error\":{\"message\":\"sk-secret-should-not-be-copied\"}}")
             : new FakeModelServer.Reply(200, FakeModelServer.SearchMessagesJson(Answer(Fact("新竹的聖誕市集到年底每天開放，有熱可可和手作", url)), [url]));
         var step = await new ResearchWriter(Model(srv), "zh-TW").ResearchAsync(Hsinchu, Now, Players, default);
         Assert.True(step.Ok);
         Assert.Equal(2, srv.Seen_().Length);
-        Assert.Contains("web_search_20250305", srv.Seen_()[1].Body);
+        Assert.Contains("web_search_20260209", srv.Seen_()[1].Body);
+    }
+
+    [Fact]
+    public async Task A_search_that_found_no_pages_is_retried_with_the_other_tool_and_a_second_failure_gives_nothing()
+    {
+        // what the real gateway did on 2026-12-12 with the newer tool: HTTP 200, every search an error, no pages
+        using var srv = new FakeModelServer();
+        string url = "https://news.example.com/christmas";
+        string good = FakeModelServer.SearchMessagesJson(Answer(Fact("新竹的聖誕市集到年底每天開放，有熱可可和手作", url)), [url]);
+        string errors = FakeModelServer.SearchMessagesJson("The searches failed.", []);
+        srv.Handler = r => new FakeModelServer.Reply(200, r.Body.Contains("web_search_20250305") ? errors : good);
+        var step = await new ResearchWriter(Model(srv), "zh-TW").ResearchAsync(Hsinchu, Now, Players, default);
+        Assert.True(step.Ok);
+        Assert.Equal(2, srv.Seen_().Length);
+
+        srv.Requests.Clear();
+        srv.Handler = r => new FakeModelServer.Reply(200, errors);
+        var none = await new ResearchWriter(Model(srv), "zh-TW").ResearchAsync(Hsinchu, Now, Players, default);
+        Assert.False(none.Ok);
+        Assert.Equal(ResearchFailure.BadReply, none.Failure);
+        Assert.Equal(2, srv.Seen_().Length);        // one try with each tool, no more
     }
 
     [Theory]
