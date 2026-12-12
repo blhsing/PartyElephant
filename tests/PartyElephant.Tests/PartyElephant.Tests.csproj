@@ -21,6 +21,8 @@
   <ItemGroup>
     <!-- the plain (Godot-free) logic of the TV's live broadcast is compiled here too, so it can be unit tested -->
     <Compile Include="..\..\game\src\Broadcast\Logic\*.cs" LinkBase="GameBroadcastLogic" />
+    <!-- ... and so is the Jingle Rally director camera logic -->
+    <Compile Include="..\..\game\src\Minigames\Rally\Logic\*.cs" LinkBase="GameRallyLogic" />
   </ItemGroup>
 
   <ItemGroup>
