@@ -56,18 +56,26 @@ def build():
                 row.append((r*u, y+r*v, height*(1+.004*math.sin(4*i-j))))
             rows.append(row)
         snow.stack(rows, "Powder")
-    snow.profile((0, 0, 0), [(0, 1.138), (.09, 1.03), (.165, .642)], "Powder", 13)
-    for x, y in ((.823, -.459), (-.534, -.803), (.684, .687)):
-        snow.glint((x, y, .114), .089, "Sparkle", 'Z')
-    c.define("SnowPrint", "C1D6F0", rough=1, coat=0)
-    for x, y in ((-.39, -.847), (-.18, -.947)):
-        # Paired oval toe and heel impressions follow the bank's shallow fall.
-        for d, length in ((.048, .076), (-.058, .034)):
+    # A wide snow bank gives the prints clear space in front of the belly.
+    sides = 16
+    snow.profile((0, 0, 0), [(0, 1.453), (.149, 1.328), (.345, .686)], "Powder", sides)
+
+    def surface(x, y):
+        # Height on the sloping polygonal bank, including the flat facets.
+        a = (math.floor(math.atan2(y, x)*sides/c.TAU)+.5)*c.TAU/sides
+        r = (x*math.cos(a)+y*math.sin(a))/math.cos(math.pi/sides)
+        return .149+.196*(1.328-r)/.642
+
+    for x, y in ((1.047, -.422), (-.74, -.816), (.91, .687)):
+        snow.glint((x, y, surface(x, y)+.016), .114, "Sparkle", 'Z')
+    c.define("SnowPrint", "83A6D4", rough=1, coat=0)
+    for x, y in ((-.108, -1.147), (.308, -1.067), (.651, -.91)):
+        for d, width, length in ((.073, .095, .123), (-.109, .074, .047)):
             start = len(snow.verts)
-            snow.ball((x, y+d, 0), (.052, length, .012), "SnowPrint", 6, 2)
+            snow.ball((x-.47*d, y+.883*d, 0), (width, length, .019), "SnowPrint", 5, 2)
             for i in range(start, len(snow.verts)):
                 u, v, h = snow.verts[i]
-                snow.verts[i] = u, v, h+.09+.193*(1.03-math.hypot(u, v))
+                snow.verts[i] = u, v, h+surface(u, v)+.004
     snow.emit("Trim_Snow", root)
     scarf(root)
 
@@ -84,13 +92,15 @@ def build():
         face.ball((s*.254, -.467, 2.225), (.075, .036, .057), "RoseDust", 6, 2)
         face.bead((s*.172-.013, -.55, 2.388), .017, "Snow", 4)
     face.stack([[(u*r, y, z+v*r) for u, v in c.circle(8)]
-                for y, r, z in ((-.981, .017, 2.267), (-.79, .062, 2.232),
-                                (-.607, .103, 2.229), (-.49, .111, 2.229))], "Orange")
+                for y, r, z in ((-.96, .017, 2.307), (-.79, .062, 2.264),
+                                (-.607, .094, 2.253), (-.49, .097, 2.251))], "Orange")
     for z, y, key in ((1.644, -.603, "ClaretTin"), (1.35, -.618, "GoldMetal"),
                       (.925, -.841, "Bottle")):
         face.ball((0, y, z), (.102, .094, .103), key, 7, 2)
-    for i in range(-2, 3):
-        face.bead((.088*i, -.525+.005*i*i, 2.104+.017*i*i), .038, COAL, 6)
+    for i in range(-3, 4):
+        x, z = .076*i, 2.081+.0098*i*i
+        y = -.041-.51*math.sqrt(1-(x/.51)**2-((z-2.254)/.473)**2)
+        face.bead((x, y-.007, z), .044, COAL, 5, 'Y', .052)
     face.emit("Trim_Coal", root)
 
     arms = Mesh()

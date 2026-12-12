@@ -47,18 +47,19 @@ def dress_rim(m, a, b):
     # Low ridges of windblown powder with small flecks beyond the drift.
     rows = []
     for t, w, h in ((.087, .021, .011), (.23, .069, .037),
-                    (.52, .091, .052), (.683, .027, .021), (.945, .026, .012)):
-        rows.append([point(t, .096+1.24*w*u, h*v-.003) for u, v in c.circle(5)])
+                    (.52, .091, .052), (.945, .026, .012)):
+        rows.append([point(t, .112+.985*w*u, h*v-.003) for u, v in c.circle(4)])
     m.stack(rows, "Powder")
-    m.glint(point(.81, .156, .035), .127, "IceFlash", 'Z')
-    m.glint(point(.271, .21, .016), .079, "IceFlash", 'Z')
+    for t, inset, r in ((.232, .248, .158), (.505, .177, .132), (.756, .247, .193)):
+        m.glint(point(t, inset, .245*r), r, "IceFlash", 'Z', height=.48)
 
 
 def build():
     c.define("DeepIce", "0050AC", rough=.14, metal=.19, coat=1, alpha=.93)
     c.define("LakeIce", "139EFA", rough=.085, coat=1, alpha=.72)
     c.define("Rime", "BCF6FF", rough=.18, coat=1, glow=.52, alpha=.92)
-    c.define("IceFlash", "E1FFFF", rough=.12, glow=5)
+    c.define("IceFlash", "E1FFFF", rough=.12, glow=7)
+    c.define("IceUnderlight", "0088FF", rough=.17, glow=3.6, coat=.32)
     root = c.new_root(ASSET)
     for i, edge in enumerate(CRACKS):
         boundary = edge[::-1]+CORNERS[i]+CRACKS[(i+1) % 4][:-1]
@@ -71,6 +72,8 @@ def build():
         shard.stack(rows, ["DeepIce", "LakeIce", "Rime"], caps=False)
         shard.colors[-2:] = ["DeepIce", "LakeIce"]
         for j in range(3, 4+len(CORNERS[i])):
+            # Illuminate the outward lower bevel only, keeping cracks dark.
+            shard.colors[j] = "IceUnderlight"
             dress_rim(shard, boundary[j], boundary[j+1])
         vein = VEINS[i]
         for j, (a, b) in enumerate(zip(vein, vein[1:])):

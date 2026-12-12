@@ -1,71 +1,60 @@
-"""Sunburst jump gate. Flight origin at the centre, forward along -Y."""
+"""Twin-faced luminous gate. Flight origin at the centre, forward along -Y."""
 import rally_common as c
 from rally_props_kit import Mesh
 
 ASSET = "prop_boost_ring"
 BUDGET = 1900
-RADIUS = 2.776
-TUBE = .558
-BULBS = 12
-SIDES = 36
-# Axial and radial offsets in tube radii. The light rails flare onto both faces.
+BULBS = 10
+SIDES = 4*BULBS
+BORE = 2.218
+FACE = .515
+# Axial position, radius and finish to next station. Each side has a flat
+# 0.81 m luminous annulus so all three rails face the approaching driver.
 SECTION = (
-    (-.884, .462, "GoldMetal"), (-.524, .874, "GoldMetal"),
-    (0, 1, "GoldMetal"), (.524, .874, "GoldMetal"),
-    (.884, .462, "GoldMetal"), (.942, .12, "BoostTrail"),
-    (.795, -.441, "BoostLead"), (.436, -.852, "BoostWhite"),
-    (.205, -1, "BoostWhite"), (-.205, -1, "BoostWhite"),
-    (-.436, -.852, "BoostTrail"), (-.795, -.441, "BoostLead"),
-    (-.942, .12, "GoldMetal"))
+    (-FACE, 3.066, "GoldMetal"), (-.497, 3.271, "GoldMetal"),
+    (-.301, 3.409, "GoldMetal"), (.301, 3.409, "GoldMetal"),
+    (.497, 3.271, "GoldMetal"), (FACE, 3.066, "BoostLead"),
+    (FACE, 2.704, "BoostTrail"), (FACE, 2.392, "BoostWhite"),
+    (FACE, 2.256, "BoostWhite"), (.448, BORE, "BoostTrail"),
+    (-.448, BORE, "BoostWhite"), (-FACE, 2.256, "BoostWhite"),
+    (-FACE, 2.392, "BoostTrail"), (-FACE, 2.704, "BoostLead"))
 
 
 def build():
     root = c.new_root(ASSET)
-    c.define("BoostLead", "FFAD07", rough=.16, coat=.8, glow=3.1)
-    c.define("BoostTrail", "FF4600", rough=.16, coat=.8, glow=2.8)
-    c.define("BoostWhite", "FFF9D9", rough=.1, coat=1, glow=6.4)
-    c.define("SunRays", "FFAB15", rough=.22, metal=.74, coat=.57, glow=.83)
+    c.define("BoostLead", "FFAE00", rough=.4, coat=0, glow=2.7)
+    c.define("BoostTrail", "FF4100", rough=.46, coat=0, glow=2.4)
+    c.define("BoostWhite", "FFFBE5", rough=.33, coat=.1, glow=4.5)
+    c.define("BoostPearl", "FFF5C2", rough=.105, coat=1, glow=10)
+    c.define("BoostHalo", "FFB82C", rough=.31, coat=.2, glow=3.6)
     hoop = Mesh()
-    hoop.profile((0, 0, 0), [(y*TUBE, RADIUS+r*TUBE) for y, r, key in SECTION],
+    hoop.profile((0, 0, 0), [(y, r) for y, r, key in SECTION],
                  [key for y, r, key in SECTION], SIDES, 'Y', loop=True)
     hoop.emit("Trim_Hoop", root)
 
     halo = Mesh()
-    # Fluted gilt sun disc behind the casing, alternating long and short rays.
-    rows = []
-    for i, (x, z) in enumerate(c.circle(4*BULBS)):
-        tip = RADIUS+(.993 if i % 4 == 0 else .816 if i % 2 == 0 else .554)
-        if z < -.84:
-            tip = min(tip, -3.405/z)
-        rows.append([(x*r, y, z*r) for r, y in ((RADIUS+.26, .263), (tip, .392),
-                     (tip-.055, .479), (RADIUS+.26, .448))])
-    halo.stack(rows, "SunRays", loop=True)
-    halo.emit("Trim_Sunburst", root)
+    halo.ring((0, 0, 0), 3.445, .107, "BoostHalo", 'Y', SIDES, 6)
+    halo.emit("Trim_Halo", root)
 
     arrows = Mesh()
-    for x, z in c.circle(BULBS, c.PI/BULBS):
-        # Arrowheads wrap the inside wall and point along the direction of travel.
-        # The dark enamel contrasts with the three luminous bands behind them.
+    # Follow the same facets as the bore. Only a fine white inlay projects
+    # into the opening, with the leading point of each V towards -Y.
+    circle = c.circle(SIDES)
+    for i in range(BULBS):
         rows = []
-        for t in (-.321, 0, .321):
-            y = -.326 if t == 0 else .102
-            rows.append([(x*r-z*t, y+d, z*r+x*t)
-                         for d, r in ((0, 2.175), (.19, 2.175), (.19, 2.385), (0, 2.385))])
-        arrows.stack(rows, "Gunmetal")
-        # A second set on the lips stays legible in a head-on approach.
-        sign = 1 if x > 0 else -1
-        for s in (-1, 1):
-            chevron = [(x*(RADIUS+r)-z*t*sign, z*(RADIUS+r)+x*t*sign)
-                       for r, t in ((.019, -.31), (.178, -.052), (.337, -.31),
-                                    (.337, -.016), (.178, .281), (.019, -.016))]
-            arrows.prism(chevron, s*.42, s*.553, "BoostWhite")
+        for k in (-1, 0, 1):
+            x, z = circle[4*i+k]
+            y = -.351 if k == 0 else .086
+            rows.append([(x*(BORE+offset), y+d, z*(BORE+offset))
+                         for d, offset in ((0, -.009), (.227, -.009),
+                                           (.227, .016), (0, .016))])
+        arrows.stack(rows, "BoostWhite")
     arrows.emit("Trim_Arrows", root)
 
     lamps = Mesh()
-    for x, z in c.circle(BULBS):
+    for x, z in c.circle(BULBS, c.PI/BULBS):
         for s in (-1, 1):
-            lamps.ball((x*(RADIUS+.322), s*.404, z*(RADIUS+.322)),
-                       (.162, .147, .162), "BoostWhite", 7, 2)
+            lamps.ball((x*3.195, s*.507, z*3.195), (.146, .158, .146), "BoostPearl", 7, 3)
     lamps.emit("Trim_Pearls", root)
 
     feet = Mesh()

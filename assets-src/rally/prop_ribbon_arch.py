@@ -1,7 +1,7 @@
 """Processional satin arch, wired fir swags and gift plinths."""
 import math
 import rally_common as c
-from rally_props_kit import Mesh, LIGHTS
+from rally_props_kit import Mesh
 
 ASSET = "prop_ribbon_arch"
 BUDGET = 1800
@@ -16,7 +16,8 @@ BOW = 3.252
 
 def build():
     root = c.new_root(ASSET)
-    c.define("FestivalBulb", "FFCA52", rough=.13, glow=5.5, coat=1)
+    c.define("FestivalBulb", "FFCB4B", rough=.13, glow=8, coat=1)
+    c.define("FestivalPearl", "FFF2C5", rough=.13, glow=6, coat=1)
     half = SPAN/2
     path = [(-half, 0, 1.4)]
     path += [(-half*math.cos(c.PI*i/STEPS), 0, APEX-RISE+RISE*math.sin(c.PI*i/STEPS))
@@ -50,11 +51,18 @@ def build():
             for k in (-1, 1):
                 pine.rod(a, (x+.92*dx+k*.506*dz, y-.19, z+.92*dz-k*.506*dx),
                          .303, "Fir" if (i+k) % 3 else "Forest", 4, .028)
-            pine.ball((x+.49*dx, -.815, z+.49*dz), (.201,)*3,
-                      "FestivalBulb" if i % 2 else LIGHTS[i % 5], 6, 1)
+            pine.ball((x+.49*dx, -.815, z+.49*dz), (.226,)*3,
+                      "FestivalBulb" if i % 2 else "FestivalPearl", 6, 1)
+            # Offset the ornaments across the wire so vertical runs leave
+            # the alternating lights visible as the garland turns down.
+            scale = (.364 if i % 3 == 0 else .226)/math.hypot(dx, dz)
+            bauble = (x+s*dz*scale, -.727, z-s*dx*scale)
+            if i % 3 == 0 and i:
+                pine.ball(bauble, (.298, .298, .339),
+                          "ClaretTin" if i == 6 else "GoldMetal", 6, 2)
             if i % 3:
-                pine.ball((x, -.714, z-.213), (.312,)*3,
-                          "GoldMetal" if i % 3 == 1 else "Enamel", 7, 2)
+                pine.ball(bauble, (.334,)*3,
+                          "GoldMetal" if i % 3 == 1 else "Enamel", 6, 2)
             else:
                 for offset in (-.127, .127):
                     pine.bead((x+offset, -.764, z), .15, "Berry", 5)

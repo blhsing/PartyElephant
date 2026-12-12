@@ -225,6 +225,62 @@ def plume(m, base, shoulder, nose, tip, color):
     m.solid(verts, faces, [color]*len(faces), [True]*len(faces))
 
 
+def rounded_spray(m, section, color):
+    """A bent clump with broad, rolled ends. Stagger the rings by half a segment."""
+    verts = []
+    for i, phase in enumerate((pi/4, 0, pi/4)):
+        verts.extend(section(i, u, v) for u, v in c.circle(4, phase))
+    faces = [(3, 2, 1, 0), (8, 9, 10, 11)]
+    for i in range(4):
+        j = (i+1) % 4
+        faces.extend(((i, j, 4+j), (i, 4+j, 4+i),
+                      (4+i, 4+j, 8+i), (4+j, 8+j, 8+i)))
+    m.solid(verts, faces, [color]*len(faces), [True]*len(faces))
+
+
+def _fir_fan(m, angle, radius, z, width, rise, seed, tier):
+    """A pendulous dark underside, a spreading upper spray and a brighter side shoot."""
+    ca, sa = cos(angle), sin(angle)
+    def local(d, w, h):
+        return (radius*d*ca-width*w*sa, radius*d*sa+width*w*ca, z+rise*h)
+
+    bend = .16*sin(seed*1.83)
+    side = -1 if seed % 2 else 1
+    # Stations give distance from the stem, sideways lean, height, breadth,
+    # depth and forward tilt of the cross section. The buds curl downwards.
+    sprays = (
+        ("FirDark", ((.19, 0, .804, .72, .412, .072),
+                     (.655, -.29*side, .274, 1.01, .451, .098),
+                     (.947, -.53*side, -.155+bend, .466, .205, .083))),
+        ("Fir", ((.213, 0, .944, .847, .377, .081),
+                 (.704, 0, .471, 1.021, .428, .102),
+                 (1.003, bend, -.086, .471, .218, .073))),
+        ("PineTips", ((.452, .23*side, .643, .554, .249, .051),
+                      (.782, .631*side, .295, .674, .33, .078),
+                      (.951+bend*.31, .869*side, -.125-bend, .329, .192, .061))))
+    for color, stations in sprays:
+        def section(i, u, v):
+            d, w, h, span, depth, tilt = stations[i]
+            return local(d+tilt*v, w+span*u, h+depth*v)
+        rounded_spray(m, section, color)
+
+    # Separate domes sit in the upper needles. The rim curls under the load
+    # instead of tracing a continuous white band around the whole tree.
+    reach = .631+.079*sin(5.36*seed)
+    lateral = .213*cos(seed*2.53)
+    load = .238+.152*tier+.042*cos(3.71*seed)
+    rows = []
+    for i, (scale, lift) in enumerate(((.73, -.86), (1, .015), (.613, .869))):
+        row = []
+        for u, v in c.circle(5, seed*.74):
+            x = .254*scale*u
+            y = (.717+.125*tier)*scale*v
+            row.append(local(reach+x, lateral+y, .897-1.26*(reach-.63)-1.33*x
+                             +load*lift-.062*v*v+.038*sin(seed+i)*v))
+        rows.append(row)
+    m.stack(rows, "Powder")
+
+
 def _bough(m, a, radius, z, width, rise, seed, extra):
     """A broad evergreen spray bends under snow, turning down at its outer bud."""
     def v(d, w, h):
@@ -299,22 +355,41 @@ def fir(name, height, spread, counts, style):
     dz = (crown-.175*height)/(len(counts)+.65)
     ornaments = {"bow": (2, 2, 1, 1), "tinsel": (4, 3, 3, 2, 1),
                  "lights": (6, 5, 5, 4, 3, 3, 2)}[style]
+    if style != "lights":
+        # One recessed canopy connects all levels without horizontal shelf edges.
+        f.stack([[radial(a, spread*w, .175*height+h*dz) for a in
+                  (tau*i/8 for i in range(8))]
+                 for h, w in ((.015, .32), (.42, .638), (len(counts)-1, .248),
+                              (len(counts)+.41, .053))], "FirDark")
     for j, count in enumerate(counts):
         z = .175*height+dz*j
         radius = spread*(1-.87*j/len(counts))*(1+.035*sin(4*j))
         phase = j*2.41+.21
-        jewel(f, (0, 0, z-.034*dz), [radial(phase+i*tau/count, radius*.82, z+.28*dz)
-              for i in range(count)], (0, 0, z+1.53*dz), "FirDark")
+        if style == "lights":
+            jewel(f, (0, 0, z-.034*dz), [radial(phase+i*tau/count, radius*.82, z+.28*dz)
+                  for i in range(count)], (0, 0, z+1.53*dz), "FirDark")
+        else:
+            phase += .27*sin(9.34*j+height)
         hangers = [round(k*count/ornaments[j]) for k in range(ornaments[j])]
         for i in range(count):
             seed = j*19+i
-            a = phase+tau*(i+.075*sin(seed*2.7))/count
-            r = radius*(1+.067*sin(seed*5.7))
-            h = z+.116*dz*sin(seed*13.8)
-            extra = (style == "lights" and seed % 2 == 0) or (style == "tinsel" and seed % 3 == 0)
-            _bough(f, a, r, h, radius*3.67/count, dz, seed, extra)
-            if i == count-1 and j in (0, 2, 4):
-                cone(trim, radial(a, r*.886, h-.025*height), height*.022)
+            if style == "lights":
+                a = phase+tau*(i+.075*sin(seed*2.7))/count
+                r = radius*(1+.067*sin(seed*5.7))
+                h = z+.116*dz*sin(seed*13.8)
+                _bough(f, a, r, h, radius*3.67/count, dz, seed, seed % 2 == 0)
+                has_cone = i == count-1 and j in (0, 2, 4)
+            else:
+                a = phase+tau*(i+.131*sin(seed*2.77+height))/count
+                r = radius*(1+.093*cos(seed*4.173)+.033*sin(3*a))
+                h = z+dz*(.145*sin(seed*13.74)+.048*cos(3*a))
+                _fir_fan(f, a, r, h, radius*3.89/count, dz, seed, j/(len(counts)-1))
+                has_cone = i == count-1 or (i == count-3 and j == 0)
+            if has_cone:
+                if style == "lights":
+                    cone(trim, radial(a, r*.886, h-.025*height), height*.022)
+                else:
+                    cone(trim, radial(a, r*.974, h-.231*dz), height*.024)
             elif i in hangers:
                 size = height*{"bow": .036, "tinsel": .039, "lights": .027}[style]
                 color = "RubyGlass"
@@ -366,7 +441,7 @@ def rushes(m, p, size, seed, count=8):
         patch(m, d+[(x+u*w, y+v*w, z+h)], "Frost")
 
 
-def boulder(m, p, dims, seed, sides=9):
+def boulder(m, p, dims, seed, sides=9, extra_snow=0):
     """Weathered planes with a snow cap following the same broken shoulder."""
     x, y, z = p
     rx, ry, h = dims
@@ -374,6 +449,9 @@ def boulder(m, p, dims, seed, sides=9):
     for i, (height, r) in enumerate(((0, .86), (.28, 1), (.72, .874),
                                      (.92, .62), (.77, .90), (.94, .846), (1.08, .54))):
         row = []
+        if i >= 4:
+            height += extra_snow*(0, .57, 1)[i-4]
+            r += extra_snow*(.22, .38, .46)[i-4]
         for j, (u, v) in enumerate(c.circle(sides, seed)):
             k = r*(1+.13*sin(j*4.19+seed)+.037*cos(i*3+j*13))
             dz = .085*sin(seed+j*2.7) if i else 0
@@ -383,15 +461,16 @@ def boulder(m, p, dims, seed, sides=9):
     m.stack(rows[4:], "Powder")
 
 
-c.define("WindCrust", "D9EBFD", rough=.75, coat=.08)
+c.define("WindCrust", "ACCDE9", rough=.75, coat=.08)
+c.define("WindSnow", "D7EAFB", rough=.9, coat=.02)
 
 
 def drift(name, length=6.0, corner=False, inner_radius=5.0):
     """Cross sections are radial on the turn, with tangent run-outs at both ends."""
     m = c.Mesh()
-    half = .81
+    half = .932
     centre = inner_radius+half
-    stations = 38 if corner else 32
+    stations = 36 if corner else 32
     def place(t, lateral, z):
         if corner:
             a = t*pi/2
@@ -400,34 +479,53 @@ def drift(name, length=6.0, corner=False, inner_radius=5.0):
 
     def shape(t):
         fade = min(1, (.043+min(t, 1-t)*7)**.56)
-        h = .584+.096*sin(15*t)+.061*cos(26*t)+.041*sin(41*t)
+        h = .654+.115*sin(15*t)+.062*cos(26*t)+.038*sin(41*t)
         w = half+.083*sin(21*t)+.046*sin(50*t)
         return .087*sin(11*t), w*fade, h*fade
 
     section = ((-.84, 0), (-1, .15), (-.92, .419), (-.57, .748),
                (-.21, .934), (.058, 1), (.287, .965), (.58, .807),
                (.881, .477), (1, .149), (.94, 0))
+    # Scoop the bank in three places. Put a lens of clear blue ice over
+    # recessed powder, keeping the continuous snow mesh behind the lens.
+    hollows = ((.27, 8 if corner else 2), (.423, 2), (.739, 2))
     rows = []
     for i in range(stations+1):
         t = i/stations
         shift, width, high = shape(t)
-        rows.append([place(t, shift+x*width, z*high) for x, z in section])
-    m.stack(rows, "Powder")
+        row = []
+        for j, (x, z) in enumerate(section):
+            hollow = sum(max(0, 1-((t-u)/.082)**2)*max(0, 1-abs(j-band)/2)
+                         for u, band in hollows)
+            row.append(place(t, shift+x*width*(1-.118*hollow), z*high*(1-.186*hollow)))
+        rows.append(row)
+    m.stack(rows, "WindSnow")
+    for t, band in hollows:
+        lens = []
+        for k in range(-2, 3):
+            row = rows[round(stations*t)+k]
+            w = (.468, .324, .017)[abs(k)]
+            seam = row[band]
+            lens.append([tuple(a+(b-a)*w+(.013 if j == 2 else 0)
+                               for j, (a, b) in enumerate(zip(seam, row[band+s])))
+                         for s in (-1, 0, 1)])
+        for edge in (0, 1):
+            strip(m, [row[edge:edge+2] for row in lens], "IceGlass")
 
-    # Asymmetric pillows overlap the toes and roll over the crest.
-    for i in range(18):
-        t = .093+.81*i/17
-        shift, width, high = shape(t)
-        r = .261+.122*cos(i*7.03)
-        if i % 4 == 1:
-            z = high*.758
-            p = place(t, shift+.21*width, z)
-            dims = (.99*r, .89*r, high*.32)
-        else:
-            z = .163+.078*sin(i*5)
-            p = place(t, shift+(-1)**i*width*.796, z)
-            dims = (r, r*(.956+.298*sin(i*2.4)), z)
-        m.ball(p, dims, "Powder", 7, 3)
+    # Three rounded crests, plus smaller spills of snow around the toes.
+    crests = ((.183, .325, .827, .718, .635), (.528, -.426, .9, .823, .728),
+              (.823, .275, .756, .652, .618))
+    for t, lean, peak, rx, ry in crests:
+        shift, width, _ = shape(t)
+        p = place(t, shift+lean*width, peak*.536)
+        m.ball(p, (rx, ry, peak*.464), "Powder", 10, 4)
+    for i in range(12):
+        t = .114+.758*i/11
+        shift, width, _ = shape(t)
+        r = .334+.113*cos(i*7.03)
+        z = .181+.059*sin(i*5)
+        p = place(t, shift+(-1)**i*width*.783, z)
+        m.ball(p, (r, r*(.956+.298*sin(i*2.4)), z), "Powder", 7, 3)
 
     # Raised, tapered flutes on the leeward face, following the underlying mesh.
     for start, band in ((4, 3), (6, 4), (12, 7), (16, 7), (21, 3), (23, 4)):
@@ -442,15 +540,17 @@ def drift(name, length=6.0, corner=False, inner_radius=5.0):
         strip(m, pairs, "WindCrust")
     for i, t in enumerate((.165, .447, .792)):
         shift, width, _ = shape(t)
-        sprig(m, place(t, shift-.68*width, .17), .455+.068*i, -.8+1.8*i)
+        sprig(m, place(t, shift-.708*width, .246), .455+.068*i, -.8+1.8*i)
         for k in range(3):
             u = t+.024*k
             x, w, _ = shape(u)
-            crystal(m, place(u, x-.873*w, .078), .387+.102*cos(k*4+i), (k-1)*.39, faceted=k == 1)
-    for i in range(14):
-        t = .124+i*.057
+            crystal(m, place(u, x-.888*w, .176), .387+.102*cos(k*4+i), (k-1)*.39, faceted=k == 1)
+    for i in range(20):
+        t = .107+i*.041
         x, w, h = shape(t)
-        glint(m, place(t, x+.185*w*sin(i*4), h+.011), .048+.012*cos(i*2))
+        side = (-1)**i
+        glint(m, place(t, x+side*.59*w, h*(.749 if side < 0 else .812)),
+              .08+.023*cos(i*2))
     dx, dy = [(max(a)+min(a))/2 for a in list(zip(*m.verts))[:2]]
     m.emit("WindDrift", c.new_root(name), pos=(-dx, -dy, 0))
 
