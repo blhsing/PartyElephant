@@ -1,0 +1,407 @@
+{
+ "_comment": "Sample-line bank for the voice picker (plan 4.9): short, catchy, family-friendly, theme = Christmas toys and the four minigames. zh-TW lines have 8 to 14 Chinese characters, no Latin letters or digits, no Hokkien-sound slang; English lines are about 8 words. 'theme' is sizzle | glide | trapdoor | bumper | toys. Pick at random, never the same line twice in a row.",
+ "zh_TW": [
+  {
+   "id": "zh01",
+   "theme": "sizzle",
+   "text": "骰子牛滋滋作響，快翻面！"
+  },
+  {
+   "id": "zh02",
+   "theme": "sizzle",
+   "text": "六面都煎熟，這塊牛排太香了！"
+  },
+  {
+   "id": "zh03",
+   "theme": "sizzle",
+   "text": "翻得漂亮，牛排香氣飄滿屋！"
+  },
+  {
+   "id": "zh04",
+   "theme": "sizzle",
+   "text": "別讓骰子牛飛出鍋子外！"
+  },
+  {
+   "id": "zh05",
+   "theme": "sizzle",
+   "text": "滋滋滋，聖誕大餐快煎好了！"
+  },
+  {
+   "id": "zh06",
+   "theme": "sizzle",
+   "text": "小心燒焦，趕快翻一翻！"
+  },
+  {
+   "id": "zh07",
+   "theme": "sizzle",
+   "text": "第一個煎完的人就是主廚！"
+  },
+  {
+   "id": "zh08",
+   "theme": "sizzle",
+   "text": "聖誕煎牛排比賽開始啦！"
+  },
+  {
+   "id": "zh09",
+   "theme": "sizzle",
+   "text": "火候剛剛好，真是大廚手藝！"
+  },
+  {
+   "id": "zh10",
+   "theme": "sizzle",
+   "text": "牛排一面接一面，手速要快！"
+  },
+  {
+   "id": "zh11",
+   "theme": "glide",
+   "text": "滑翔學園今天開課，請準時起飛！"
+  },
+  {
+   "id": "zh12",
+   "theme": "glide",
+   "text": "閃過每個障礙，穩穩往前飛！"
+  },
+  {
+   "id": "zh13",
+   "theme": "glide",
+   "text": "聖誕玩具也能在天上滑翔！"
+  },
+  {
+   "id": "zh14",
+   "theme": "glide",
+   "text": "風向不錯，滑翔機飛得好高！"
+  },
+  {
+   "id": "zh15",
+   "theme": "glide",
+   "text": "撐到最後的滑翔員贏得禮物！"
+  },
+  {
+   "id": "zh16",
+   "theme": "glide",
+   "text": "千萬別撞到雪人，快轉彎！"
+  },
+  {
+   "id": "zh17",
+   "theme": "glide",
+   "text": "小木馬展翅，飛越聖誕樹梢！"
+  },
+  {
+   "id": "zh18",
+   "theme": "glide",
+   "text": "最後一架滑翔機還在天上！"
+  },
+  {
+   "id": "zh19",
+   "theme": "trapdoor",
+   "text": "轉轉轉，危險區停在哪裡？"
+  },
+  {
+   "id": "zh20",
+   "theme": "trapdoor",
+   "text": "倒數結束，快離開紅色區域！"
+  },
+  {
+   "id": "zh21",
+   "theme": "trapdoor",
+   "text": "腳下的地板突然掉下去了！"
+  },
+  {
+   "id": "zh22",
+   "theme": "trapdoor",
+   "text": "安全區只剩一塊，快搶位置！"
+  },
+  {
+   "id": "zh23",
+   "theme": "trapdoor",
+   "text": "陷阱轉轉樂，心跳加速時間到！"
+  },
+  {
+   "id": "zh24",
+   "theme": "trapdoor",
+   "text": "別怕，聖誕老公公會接住你！"
+  },
+  {
+   "id": "zh25",
+   "theme": "trapdoor",
+   "text": "輪盤越轉越慢，大家別眨眼！"
+  },
+  {
+   "id": "zh26",
+   "theme": "trapdoor",
+   "text": "穩穩站好，這回你躲過了！"
+  },
+  {
+   "id": "zh27",
+   "theme": "bumper",
+   "text": "碰碰大亂鬥，把對手撞下台！"
+  },
+  {
+   "id": "zh28",
+   "theme": "bumper",
+   "text": "蓄力衝撞，砰一聲飛出去！"
+  },
+  {
+   "id": "zh29",
+   "theme": "bumper",
+   "text": "平台越縮越小，小心掉下去！"
+  },
+  {
+   "id": "zh30",
+   "theme": "bumper",
+   "text": "圓滾滾的球球撞成一團啦！"
+  },
+  {
+   "id": "zh31",
+   "theme": "bumper",
+   "text": "最後留在台上的就是冠軍！"
+  },
+  {
+   "id": "zh32",
+   "theme": "bumper",
+   "text": "大力一撞，對手飛上天了！"
+  },
+  {
+   "id": "zh33",
+   "theme": "toys",
+   "text": "聖誕襪裡的玩具都跑出來啦！"
+  },
+  {
+   "id": "zh34",
+   "theme": "toys",
+   "text": "鐵皮機器人也加入這場派對！"
+  },
+  {
+   "id": "zh35",
+   "theme": "toys",
+   "text": "小熊玩偶替你加油打氣喔！"
+  },
+  {
+   "id": "zh36",
+   "theme": "toys",
+   "text": "麋鹿叮叮噹噹，派對開始了！"
+  },
+  {
+   "id": "zh37",
+   "theme": "toys",
+   "text": "積木城堡裡的玩具笑翻啦！"
+  },
+  {
+   "id": "zh38",
+   "theme": "toys",
+   "text": "雪人拍手，今天人人都有獎！"
+  },
+  {
+   "id": "zh39",
+   "theme": "toys",
+   "text": "禮物拆開來，驚喜是什麼呢？"
+  },
+  {
+   "id": "zh40",
+   "theme": "toys",
+   "text": "叮噹派對，歡樂的聖誕夜開始！"
+  }
+ ],
+ "en": [
+  {
+   "id": "en01",
+   "theme": "sizzle",
+   "text": "Flip that steak cube before it burns!"
+  },
+  {
+   "id": "en02",
+   "theme": "sizzle",
+   "text": "Sizzle Cube is smoking hot tonight!"
+  },
+  {
+   "id": "en03",
+   "theme": "sizzle",
+   "text": "All six sides cooked, what a chef!"
+  },
+  {
+   "id": "en04",
+   "theme": "sizzle",
+   "text": "Careful, the cube is about to fly away!"
+  },
+  {
+   "id": "en05",
+   "theme": "sizzle",
+   "text": "Sizzle, sizzle, the Christmas feast is ready!"
+  },
+  {
+   "id": "en06",
+   "theme": "sizzle",
+   "text": "Nice flip, the whole room smells amazing!"
+  },
+  {
+   "id": "en07",
+   "theme": "sizzle",
+   "text": "First cube finished wins the chef hat!"
+  },
+  {
+   "id": "en08",
+   "theme": "sizzle",
+   "text": "Steak night starts right now, let's cook!"
+  },
+  {
+   "id": "en09",
+   "theme": "glide",
+   "text": "Glide Academy is open, please take off!"
+  },
+  {
+   "id": "en10",
+   "theme": "glide",
+   "text": "Dodge everything and keep that glider up!"
+  },
+  {
+   "id": "en11",
+   "theme": "glide",
+   "text": "Even the toy horse can fly tonight!"
+  },
+  {
+   "id": "en12",
+   "theme": "glide",
+   "text": "Nice wind, that glider is soaring high!"
+  },
+  {
+   "id": "en13",
+   "theme": "glide",
+   "text": "Last glider in the sky takes the prize!"
+  },
+  {
+   "id": "en14",
+   "theme": "glide",
+   "text": "Watch out for the snowman, turn now!"
+  },
+  {
+   "id": "en15",
+   "theme": "glide",
+   "text": "Swooping past the Christmas tree like a pro!"
+  },
+  {
+   "id": "en16",
+   "theme": "glide",
+   "text": "One glider left and it's still flying!"
+  },
+  {
+   "id": "en17",
+   "theme": "trapdoor",
+   "text": "Round and round, where will it stop?"
+  },
+  {
+   "id": "en18",
+   "theme": "trapdoor",
+   "text": "Countdown's over, get off the red zone!"
+  },
+  {
+   "id": "en19",
+   "theme": "trapdoor",
+   "text": "Whoa, the floor just dropped away!"
+  },
+  {
+   "id": "en20",
+   "theme": "trapdoor",
+   "text": "Only one safe square left, grab it!"
+  },
+  {
+   "id": "en21",
+   "theme": "trapdoor",
+   "text": "Trapdoor Twirl will make your heart race!"
+  },
+  {
+   "id": "en22",
+   "theme": "trapdoor",
+   "text": "Don't worry, Santa will catch you!"
+  },
+  {
+   "id": "en23",
+   "theme": "trapdoor",
+   "text": "The wheel is slowing down, nobody blink!"
+  },
+  {
+   "id": "en24",
+   "theme": "trapdoor",
+   "text": "Stand tall, you dodged it this time!"
+  },
+  {
+   "id": "en25",
+   "theme": "bumper",
+   "text": "Bumper Bash time, knock them off the stage!"
+  },
+  {
+   "id": "en26",
+   "theme": "bumper",
+   "text": "Charge it up and send them flying!"
+  },
+  {
+   "id": "en27",
+   "theme": "bumper",
+   "text": "The platform keeps shrinking, hang on tight!"
+  },
+  {
+   "id": "en28",
+   "theme": "bumper",
+   "text": "Round little balls are bonking everywhere tonight!"
+  },
+  {
+   "id": "en29",
+   "theme": "bumper",
+   "text": "Last one standing on the platform wins!"
+  },
+  {
+   "id": "en30",
+   "theme": "bumper",
+   "text": "One big bump and they're in orbit!"
+  },
+  {
+   "id": "en31",
+   "theme": "toys",
+   "text": "The stocking toys are all out to play!"
+  },
+  {
+   "id": "en32",
+   "theme": "toys",
+   "text": "The tin robot joined our Christmas party!"
+  },
+  {
+   "id": "en33",
+   "theme": "toys",
+   "text": "Teddy bear is cheering for you, go go go!"
+  },
+  {
+   "id": "en34",
+   "theme": "toys",
+   "text": "Jingle, jingle, the reindeer are ready!"
+  },
+  {
+   "id": "en35",
+   "theme": "toys",
+   "text": "The block castle toys are laughing so hard!"
+  },
+  {
+   "id": "en36",
+   "theme": "toys",
+   "text": "The snowman claps, everyone gets a prize!"
+  },
+  {
+   "id": "en37",
+   "theme": "toys",
+   "text": "Open the present, what could it be?"
+  },
+  {
+   "id": "en38",
+   "theme": "toys",
+   "text": "Welcome to Party Elephant, merry Christmas!"
+  },
+  {
+   "id": "en39",
+   "theme": "toys",
+   "text": "Wind up the toy train and let's race!"
+  },
+  {
+   "id": "en40",
+   "theme": "toys",
+   "text": "Sparkly lights and silly games, here we go!"
+  }
+ ]
+}

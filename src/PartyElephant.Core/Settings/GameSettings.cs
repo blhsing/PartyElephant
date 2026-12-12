@@ -42,6 +42,12 @@ public sealed record GameSettings
     public double CommentaryVolume { get; init; } = 0.8;
     /// <summary>Crowd noise (cheers, boos, laughs) of the live commentary, 0..1; 0 = no crowd. Muted too when <see cref="CommentaryOn"/> is off.</summary>
     public double CrowdVolume { get; init; } = 0.8;
+    /// <summary>Voice of the play-by-play host: an id from game/data/voices.json (an unknown id falls back to the seat's default).</summary>
+    public string HostVoicePlayByPlay { get; init; } = "pbp_hotblood";
+    /// <summary>Voice of the colour host (the second voice).</summary>
+    public string HostVoiceColour { get; init; } = "col_cheery";
+    /// <summary>Address of the broadcast speech service on the LAN (for example "http://aiml03:8700"); empty = none, so the hosts use the shipped lines.</summary>
+    public string? BroadcastUrl { get; init; }
 
     // ---- network ----
     public string HotspotName { get; init; } = "PartyElephant";
@@ -79,6 +85,9 @@ public sealed record GameSettings
             SfxVolume = Math.Clamp(double.IsFinite(SfxVolume) ? SfxVolume : 0.8, 0, 1),
             CommentaryVolume = Math.Clamp(double.IsFinite(CommentaryVolume) ? CommentaryVolume : 0.8, 0, 1),
             CrowdVolume = Math.Clamp(double.IsFinite(CrowdVolume) ? CrowdVolume : 0.8, 0, 1),
+            HostVoicePlayByPlay = string.IsNullOrWhiteSpace(HostVoicePlayByPlay) ? "pbp_hotblood" : HostVoicePlayByPlay.Trim(),
+            HostVoiceColour = string.IsNullOrWhiteSpace(HostVoiceColour) ? "col_cheery" : HostVoiceColour.Trim(),
+            BroadcastUrl = string.IsNullOrWhiteSpace(BroadcastUrl) ? null : BroadcastUrl.Trim(),
             HotspotName = string.IsNullOrWhiteSpace(HotspotName) ? "PartyElephant" : HotspotName.Trim(),
             HotspotPassword = HotspotPassword is { Length: >= 8 and <= 63 } ? HotspotPassword : RandomPassword(),
             RoomCode = IsValidRoomCode(RoomCode) ? RoomCode : RandomRoomCode(),

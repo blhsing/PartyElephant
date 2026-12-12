@@ -1,0 +1,545 @@
+{
+ "_comment": "Host voice catalogue (plan 4.9) for Qwen3-TTS 1.7B VoiceDesign. The text sent to the model for a voice is description.<lang> + a comma + delivery.<lang>[level]. The Chinese strings are written in Simplified Chinese, which is what the model is sent (spoken lines are converted to Simplified too, as in the bake-off). Levels: calm, lively, shouting, dramatic. Tuned by measurement only; not yet listened to. Any voice may be picked for either seat; the two seats may not hold the same voice. v2: after listening, only pbp_hotblood (with the Taiwan-accent wording b2) and col_cheery are approved; the other voices were judged too slow or laid back for a party, so they now carry a fast-pace phrase and a brisk calm level, and stay unapproved (approved=false) until they are auditioned again. col_mature is no longer the colour default.",
+ "version": 2,
+ "model": "Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
+ "delivery_levels": [
+  "calm",
+  "lively",
+  "shouting",
+  "dramatic"
+ ],
+ "defaults": {
+  "playByPlay": "pbp_hotblood",
+  "colour": "col_cheery"
+ },
+ "voices": [
+  {
+   "id": "pbp_hotblood",
+   "seat": "playByPlay",
+   "default": true,
+   "gender": "male",
+   "label": {
+    "zh": "熱血少年",
+    "en": "Hot-blooded Rookie"
+   },
+   "blurb": {
+    "zh": "年輕、明亮、衝勁十足",
+    "en": "Young, bright, full of drive"
+   },
+   "description": {
+    "zh": "二十八岁左右的男性赛事解说员，嗓音年轻而有磁性，明亮有冲劲，音调中低，气息充沛，激情四射，道地的台湾腔国语，说话不卷舌，翘舌音念得像平舌音，语调柔和，尾音轻软，节奏明快，语速快、节奏紧凑、精力充沛",
+    "en": "A male sports commentator around twenty-eight, a young, magnetic, bright and driving voice, medium-low pitch, full of breath and passion, clear pronunciation, brisk pace"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳放松，语速适中，音量不大。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Speaking calmly and steadily at a moderate pace, not loud.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": true
+  },
+  {
+   "id": "pbp_veteran",
+   "seat": "playByPlay",
+   "default": false,
+   "gender": "male",
+   "label": {
+    "zh": "球場老將",
+    "en": "Stadium Veteran"
+   },
+   "blurb": {
+    "zh": "沙啞、老練、見多識廣",
+    "en": "Gravelly, seasoned, seen it all"
+   },
+   "description": {
+    "zh": "五十多岁的资深男性球场解说员，嗓音沙哑粗粝，音调偏低，老练沉稳，带着岁月的质感，台湾国语口音，咬字清楚，节奏明快，语速快、节奏紧凑、精力充沛",
+    "en": "A veteran male stadium commentator in his fifties, gravelly rough voice, lower pitch, seasoned and steady, clear pronunciation, brisk pace, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "pbp_buddy",
+   "seat": "playByPlay",
+   "default": false,
+   "gender": "male",
+   "label": {
+    "zh": "活潑大哥",
+    "en": "Friendly Big Bro"
+   },
+   "blurb": {
+    "zh": "親切、輕鬆、笑口常開",
+    "en": "Friendly, upbeat, always smiling"
+   },
+   "description": {
+    "zh": "三十岁左右开朗亲切的男性解说员，像热情的大哥，语气轻松友善，音调中等，笑口常开，台湾国语口音，咬字清楚，节奏明快，语速快、节奏紧凑、精力充沛",
+    "en": "A friendly male commentator around thirty, like a warm big brother, relaxed and upbeat, medium pitch, always smiling, clear pronunciation, brisk pace, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "pbp_drama",
+   "seat": "playByPlay",
+   "default": false,
+   "gender": "male",
+   "label": {
+    "zh": "戲劇旁白",
+    "en": "Dramatic Narrator"
+   },
+   "blurb": {
+    "zh": "低沉、渾厚、舞台感",
+    "en": "Deep, rich, theatrical"
+   },
+   "description": {
+    "zh": "四十多岁嗓音低沉浑厚的男性旁白，富有磁性和戏剧张力，像舞台剧和电影预告片的配音，音调很低，台湾国语口音，咬字清楚，语速快、节奏紧凑、精力充沛",
+    "en": "A male narrator in his forties with a deep, rich, magnetic voice, theatrical like a stage play or movie trailer, very low pitch, clear pronunciation, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气极度夸张戏剧化，像电影预告片，拉长重点字，充满悬念。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Extremely theatrical like a movie trailer, drawing out key words, full of suspense."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "pbp_teen",
+   "seat": "playByPlay",
+   "default": false,
+   "gender": "male",
+   "label": {
+    "zh": "少年音",
+    "en": "Teen Voice"
+   },
+   "blurb": {
+    "zh": "輕盈、清亮、語速快",
+    "en": "Light, crisp, fast"
+   },
+   "description": {
+    "zh": "十几岁的少年，声音轻盈清亮，偏高音调，语速偏快，天真活泼，台湾国语口音，咬字清楚，语速快、节奏紧凑、精力充沛",
+    "en": "A teenage boy with a light, crisp voice, higher pitch, a little fast, innocent and lively, clear pronunciation, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "pbp_anchor",
+   "seat": "playByPlay",
+   "default": false,
+   "gender": "male",
+   "label": {
+    "zh": "電視主播",
+    "en": "TV Anchor"
+   },
+   "blurb": {
+    "zh": "清晰、標準、專業",
+    "en": "Clear, polished, professional"
+   },
+   "description": {
+    "zh": "三十多岁的男性电视新闻主播，声音清晰标准、字正腔圆，圆润专业，音调中低，台湾国语口音，咬字清楚，节奏稳健明快，语速快、节奏紧凑、精力充沛",
+    "en": "A male TV news anchor in his thirties, clear and standard diction, round and professional, medium-low pitch, clear pronunciation, steady brisk pace, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "pbp_deadpan",
+   "seat": "playByPlay",
+   "default": false,
+   "gender": "male",
+   "label": {
+    "zh": "冷面笑匠",
+    "en": "Deadpan Comic"
+   },
+   "blurb": {
+    "zh": "平淡、乾燥、一本正經",
+    "en": "Dry, flat, straight-faced"
+   },
+   "description": {
+    "zh": "三十多岁的男性，面无表情的冷幽默语气，声音平淡干燥，音调中低，说话一本正经，台湾国语口音，咬字清楚，语速快、节奏紧凑、精力充沛",
+    "en": "A male in his thirties with a deadpan, dry, flat delivery, medium-low pitch, completely straight-faced, clear pronunciation, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "语气依然冷静平淡，语速稍快，冷幽默。",
+     "shouting": "大声喊出来，但语气仍然一本正经、冷淡，声音洪亮。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Still cool and flat, slightly faster, dry humour.",
+     "shouting": "Shouting loudly, yet still straight-faced and dry, loud and clear.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "pbp_booming",
+   "seat": "playByPlay",
+   "default": false,
+   "gender": "male",
+   "label": {
+    "zh": "大聲公",
+    "en": "Big Voice"
+   },
+   "blurb": {
+    "zh": "洪亮、中氣十足、嗓門大",
+    "en": "Booming, powerful, loud"
+   },
+   "description": {
+    "zh": "四十岁左右的男性，嗓门极大，声音洪亮如大喇叭，中气十足，像在广场上大声吆喝，台湾国语口音，咬字清楚，语速快、节奏紧凑、精力充沛",
+    "en": "A male around forty with an extremely loud, booming voice like a megaphone, powerful lungs, calling out across a square, clear pronunciation, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "col_mature",
+   "seat": "colour",
+   "default": false,
+   "gender": "female",
+   "label": {
+    "zh": "成熟姐姐",
+    "en": "Warm Veteran Sister"
+   },
+   "blurb": {
+    "zh": "成熟、溫暖、自信",
+    "en": "Mature, warm, confident"
+   },
+   "description": {
+    "zh": "音调很低的成熟女性声音，女低音，浑厚饱满，略带烟嗓，四十岁左右，温暖笃定，语速偏慢，台湾国语口音，咬字清楚，节奏从容，语速快、节奏紧凑、精力充沛",
+    "en": "A mature woman in her early forties with a deep alto voice, very low pitch, rich chest resonance, warm and slightly husky, confident and unhurried, clear pronunciation, unhurried pace, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "心情愉快、笑意盈盈，语速适中，语调自然起伏，嗓音依然低沉饱满。",
+     "shouting": "兴奋地大声喊出来，音量很大，但嗓音依然低沉饱满，保持成熟女声，不要变尖。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and smiling, medium pace, natural intonation, the voice still low and full.",
+     "shouting": "Excitedly shouting loudly, but the voice stays low and full, a mature woman's voice, never shrill.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "col_queen",
+   "seat": "colour",
+   "default": false,
+   "gender": "female",
+   "label": {
+    "zh": "優雅女王",
+    "en": "Elegant Queen"
+   },
+   "blurb": {
+    "zh": "低沉、優雅、從容",
+    "en": "Low, elegant, poised"
+   },
+   "description": {
+    "zh": "四十岁左右气质优雅的女性，嗓音低沉柔滑，音调偏低，高贵从容，语速偏慢，台湾国语口音，咬字清楚，语速快、节奏紧凑、精力充沛",
+    "en": "An elegant woman around forty, a low smooth voice, lower pitch, noble and poised, a slower pace, clear pronunciation, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "col_intellect",
+   "seat": "colour",
+   "default": false,
+   "gender": "female",
+   "label": {
+    "zh": "知性主持",
+    "en": "Thoughtful Host"
+   },
+   "blurb": {
+    "zh": "平穩、清晰、有條理",
+    "en": "Calm, clear, articulate"
+   },
+   "description": {
+    "zh": "三十五岁左右知性的女主持人，声音平稳清晰，音调适中偏低，理性温和，条理清楚，台湾国语口音，咬字清楚，语速快、节奏紧凑、精力充沛",
+    "en": "A thoughtful female host around thirty-five, steady and clear voice, medium-low pitch, rational and gentle, well organised, clear pronunciation, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "col_cheery",
+   "seat": "colour",
+   "default": true,
+   "gender": "female",
+   "label": {
+    "zh": "爽朗大姐",
+    "en": "Hearty Auntie"
+   },
+   "blurb": {
+    "zh": "爽快、接地氣、愛笑",
+    "en": "Hearty, down to earth, loves to laugh"
+   },
+   "description": {
+    "zh": "四十岁左右爽朗的大姐，笑声爽快，嗓门大，音调中等，接地气，热情豪爽，台湾国语口音，咬字清楚",
+    "en": "A hearty woman around forty, quick to laugh, loud, medium pitch, down to earth, warm and outgoing, clear pronunciation"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳放松，语速适中，音量不大。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Speaking calmly and steadily at a moderate pace, not loud.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": true
+  },
+  {
+   "id": "col_sweet",
+   "seat": "colour",
+   "default": false,
+   "gender": "female",
+   "label": {
+    "zh": "甜美少女",
+    "en": "Sweet Girl"
+   },
+   "blurb": {
+    "zh": "年輕、甜美、清脆",
+    "en": "Young, sweet, crisp"
+   },
+   "description": {
+    "zh": "十八九岁的年轻女孩，声音甜美清脆，偏高音调，活泼可爱，台湾国语口音，咬字清楚，语速快、节奏紧凑、精力充沛",
+    "en": "A young girl of eighteen or nineteen, a sweet and crisp voice, higher pitch, lively and cute, clear pronunciation, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "col_uncle",
+   "seat": "colour",
+   "default": false,
+   "gender": "male",
+   "label": {
+    "zh": "沉穩大叔",
+    "en": "Steady Uncle"
+   },
+   "blurb": {
+    "zh": "沉穩、睿智、慢條斯理",
+    "en": "Steady, wise, unhurried"
+   },
+   "description": {
+    "zh": "五十岁左右的男性，声音低沉沉稳，睿智从容，语速偏慢，台湾国语口音，咬字清楚，语速快、节奏紧凑、精力充沛",
+    "en": "A man around fifty, a deep steady voice, wise and calm, a slower pace, clear pronunciation, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "col_sharp",
+   "seat": "colour",
+   "default": false,
+   "gender": "female",
+   "label": {
+    "zh": "毒舌老師",
+    "en": "Sharp-tongued Teacher"
+   },
+   "blurb": {
+    "zh": "犀利、愛調侃、不傷人",
+    "en": "Sharp, teasing, never mean"
+   },
+   "description": {
+    "zh": "三十多岁的女老师，语气犀利带点调侃，说话干脆利落，音调中等偏高，爱开玩笑但不伤人，台湾国语口音，咬字清楚，语速快、节奏紧凑、精力充沛",
+    "en": "A female teacher in her thirties, sharp and teasing, crisp and snappy, medium-high pitch, loves jokes but is never mean, clear pronunciation, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  },
+  {
+   "id": "col_grandma",
+   "seat": "colour",
+   "default": false,
+   "gender": "female",
+   "label": {
+    "zh": "溫柔奶奶",
+    "en": "Gentle Grandma"
+   },
+   "blurb": {
+    "zh": "輕柔、溫暖、慈祥",
+    "en": "Soft, warm, kindly"
+   },
+   "description": {
+    "zh": "七十岁左右的奶奶，声音轻柔温暖，略带沙哑，语速缓慢，慈祥亲切，台湾国语口音，咬字清楚，语速快、节奏紧凑、精力充沛",
+    "en": "A grandmother around seventy, a soft warm voice with slight huskiness, slow pace, kindly and affectionate, clear pronunciation, fast-paced, punchy, high energy"
+   },
+   "delivery": {
+    "zh": {
+     "calm": "语气平稳，但语速不慢，节奏轻快，音量适中。",
+     "lively": "情绪愉快活跃，语速偏快，语调起伏明显，充满活力。",
+     "shouting": "极度兴奋、大声呐喊，语速很快，声音洪亮，用力喊出来。",
+     "dramatic": "语气夸张戏剧化，抑扬顿挫，拉长重点字，充满悬念和惊叹。"
+    },
+    "en": {
+     "calm": "Steady but not slow, light brisk rhythm, moderate volume.",
+     "lively": "Cheerful and lively, a little faster, with clear ups and downs in intonation.",
+     "shouting": "Extremely excited, shouting at the top of the voice, very fast, loud and powerful.",
+     "dramatic": "Dramatic and theatrical, stretching the key words, full of suspense and wonder."
+    }
+   },
+   "approved": false
+  }
+ ]
+}

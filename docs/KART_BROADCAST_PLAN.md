@@ -465,8 +465,10 @@ before anything is read on air.
 - Fixed personas with names, a catchphrase or two each, and a relationship (friendly teasing). Written once in the
   system prompt, in both languages. **One language per game**, decided by the lobby language, for lines and names alike.
 - Voices: synthetic voices only (no real person is cloned), **picked per host in the host menu from a catalogue**
-  (§4.9). Defaults: the play-by-play host is a young, energetic male; the colour host is a **mature, warm, confident
-  woman** (about 35 to 45, lower and fuller than the earlier default, which sounded too young). Subtitles on the TV for every spoken line, with
+  (§4.9). Defaults, **picked by listening**: the play-by-play host is 熱血少年 with the Taiwan-accent wording b2
+  (a young, energetic male: 道地的台灣腔國語、不捲舌、語調柔和、尾音輕軟, plus a fast-pace phrase); the colour host is
+  **爽朗大姐** (a hearty, quick-to-laugh woman around forty). The mature-sounding 成熟姐姐 was dropped as the default:
+  it, and most other catalogue voices, spoke too slowly or sounded too laid back for a party. Subtitles on the TV for every spoken line, with
   the speaker's name, so a mispronounced name is still readable.
 - **Voice of the hosts (decided)**: casual, internet-savvy and playful, like friends commentating a game night. Slang
   and internet speak are encouraged. For zh-TW the audience is Taiwanese, so the hosts use **Taiwanese slang and
@@ -604,7 +606,7 @@ A small state machine in the TV game decides what is said and when. No model dec
   voice description, shipped as data (`voices.json`). Suggested set, to be tuned by ear:
   - *Play-by-play seat*: 熱血少年 (young, bright), 球場老將 (gravelly, veteran), 活潑大哥 (friendly, upbeat),
     戲劇旁白 (deep, theatrical), 少年音 (light, fast), 電視主播 (clear, polished), 冷面笑匠 (dry, deadpan), 大聲公 (loud, booming).
-  - *Colour seat*: 成熟姐姐 (mature, warm, confident, the default), 優雅女王 (low, elegant), 知性主持 (calm, intelligent),
+  - *Colour seat*: 爽朗大姐 (hearty, loves to laugh, the default), 成熟姐姐 (mature, warm, confident), 優雅女王 (low, elegant), 知性主持 (calm, intelligent),
     爽朗大姐 (laughing, down to earth), 甜美少女 (young, sweet), 沉穩大叔 (steady, wise, male), 毒舌老師 (sharp, teasing), 溫柔奶奶 (soft, gentle).
   - Any voice may be picked for either seat, and the two seats may not hold the same voice at once.
 - **Voice picker with a random sample line**: in the host menu (and the TV settings panel) each seat has a list of
@@ -830,14 +832,16 @@ Decisions 15 to 22 (open recommendations accepted, plus the host voice):
 | 26 | Broadcast | Hokkien-origin slang that reads as plain Mandarin (母湯, 好家在) is allowed; only Hokkien-sound spellings that need Hokkien pronunciation (凍未條) are blocked |
 | 27 | Broadcast | The other team's gemma4:31b may be unloaded from a GPU as needed to give speech the best latency (recorded and restored each time) |
 
-Decisions 28 to 31 (speech model and host voices):
+Decisions 28 to 33 (speech model and host voices):
 
 | # | Area | Decision |
 |---|---|---|
 | 28 | Broadcast | Speech model: Qwen3-TTS 1.7B VoiceDesign replaces VoxCPM2 (best by ear and fastest in the bake-off, §4.2) |
-| 29 | Broadcast | Default colour-host voice is a mature, warm, confident woman (not the earlier young-sounding voice) |
+| 29 | Broadcast | Default voices, chosen by ear: play-by-play 熱血少年 (Taiwan-accent wording b2), colour 爽朗大姐; the mature 成熟姐姐 is no longer the default |
 | 30 | Broadcast | Host menu offers about 8 voices per seat, from a shipped `voices.json` catalogue; the choice is saved per seat (§4.9) |
 | 31 | Broadcast | Picking a voice speaks a random, short, catchy sample line within the Christmas and minigame theme, built from a shipped bank (or the writer when reachable) and checked by the validator |
+| 32 | Broadcast | Only voices marked `approved` in `voices.json` are vetted. The other 14 were judged too slow or laid back for the party vibe: they now carry a fast-pace phrase and a brisk calm level, stay unapproved until auditioned again, and sort below the approved ones in the picker |
+| 33 | Broadcast | Pace is a party requirement: every voice description carries a fast, high-energy phrase, and the director never uses the calm delivery (lively is the floor) |
 
 **Still open**:
 

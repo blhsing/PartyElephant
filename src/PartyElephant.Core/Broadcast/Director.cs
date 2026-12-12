@@ -1,0 +1,179 @@
+namespace PartyElephant.Core.Broadcast;
+
+/// <summary>
+/// The live broadcast's state machine (plan 4.5). No model decides timing: events come in, speech requests come out.
+/// Time is seconds on any steady clock the caller keeps (game time, so a pause stops it).
+/// <list type="bullet">
+/// <item>Play-by-play beats banter: a significant event may cut a banter line at once (with a short interruption phrase).</item>
+/// <item>A play-by-play line that would start more than <see cref="StaleSeconds"/> after its event is dropped; play-by-play lines are never queued behind each other.</item>
+/// <item>The excitement level (0..1, decays) picks the delivery: lively, shouting, or dramatic for a winner call.</item>
+/// <item>Dead air: after <see cref="QuietSeconds"/> of silence the colour host says a tip (or the writer is asked for banter).</item>
+/// <item>Talk budget: speech never fills more than <see cref="BudgetMax"/> of the last minute for banter.</item>
+/// <item>Memory: a line said recently is not said again; a validator rejects bad lines and the next candidate is used.</item>
+/// </list>
+/// </summary>
+public sealed class Director
+{
+    public const double StaleSeconds = 1.5;
+    public const double MinGapSeconds = 0.7;
+    public const double SameEventCooldown = 2.5;
+    public const double QuietSeconds = 4.0;
+    public const double BudgetWindow = 60.0, BudgetMax = 0.65;
+    public const double ExcitementHalfLife = 4.0;
+    public const double ReactDelay = 1.4, ReactPatience = 1.5;
+    private const int MemorySize = 12;
+
+    private readonly string _lang;
+    private readonly Random _rng;
+    private readonly LineValidator _validator;
+    private readonly List<(BroadcastEvent E, double At)> _pending = [];
+    private readonly List<(double At, float Sig)> _recent = [];
+    private readonly List<string> _memory = [];
+    private readonly List<(double Start, double Duration)> _spoken = [];
+    private readonly Dictionary<(string Kind, int Player), double> _lastCall = [];
+    private double _lastSpeechEnd = double.NegativeInfinity;
+    private double _lastCallStart = double.NegativeInfinity;
+    private double _reactAt = -1;
+
+    public Director(string lang, Random rng, LineValidator validator)
+    {
+        _lang = lang == "en" ? "en" : "zh-TW";
+        _rng = rng;
+        _validator = validator;
+    }
+
+    /// <summary>The minigame being called (picks its templates and tips).</summary>
+    public string GameId { get; set; } = "";
+
+    /// <summary>True when a live writer supplies banter: then dead air returns nothing here and <see cref="WantsBanter"/> says when to ask.</summary>
+    public bool UseWriter { get; set; }
+
+    public IReadOnlyList<string> Memory => _memory;
+
+    /// <summary>Forget everything about the last game (the memory of used lines stays across games).</summary>
+    public void ResetGame(string gameId, double now)
+    {
+        GameId = gameId;
+        _pending.Clear(); _recent.Clear(); _lastCall.Clear();
+        _reactAt = -1;
+        _lastSpeechEnd = now;       // the first banter waits for a quiet spell, not for the game start
+    }
+
+    public void Push(BroadcastEvent e, double now)
+    {
+        _recent.Add((now, e.Significance));
+        if (_recent.Count > 64) _recent.RemoveRange(0, _recent.Count - 64);
+        if (e.Significance >= EventFeed.MinSignificance || e.Kind is "start" or "winner") _pending.Add((e, now));
+    }
+
+    /// <summary>0..1, recent significance summed with an exponential fade.</summary>
+    public double Excitement(double now)
+    {
+        double sum = 0;
+        foreach (var (at, sig) in _recent) sum += sig * Math.Pow(0.5, Math.Max(0, now - at) / ExcitementHalfLife);
+        return Math.Clamp(sum / 1.5, 0, 1);
+    }
+
+    public Delivery DeliveryFor(BroadcastEvent? e, double now)
+    {
+        if (e?.Kind == "winner") return Delivery.Dramatic;
+        double ex = Excitement(now);
+        if (ex >= 0.85) return Delivery.Dramatic;
+        return ex >= 0.4 || (e?.Big ?? false) ? Delivery.Shouting : Delivery.Lively;
+    }
+
+    /// <summary>Report that a line was spoken (start time and length in seconds), for the talk budget and dead-air timer.</summary>
+    public void Spoken(double start, double duration)
+    {
+        _spoken.Add((start, duration));
+        _spoken.RemoveAll(s => s.Start + s.Duration < start - BudgetWindow);
+        _lastSpeechEnd = Math.Max(_lastSpeechEnd, start + duration);
+    }
+
+    /// <summary>Fraction of the last minute that speech filled.</summary>
+    public double TalkShare(double now)
+    {
+        double lo = now - BudgetWindow, used = 0;
+        foreach (var (s, d) in _spoken) used += Math.Max(0, Math.Min(s + d, now) - Math.Max(s, lo));
+        return used / BudgetWindow;
+    }
+
+    /// <summary>The writer should be asked for banter now: quiet long enough, calm, and under the talk budget.</summary>
+    public bool WantsBanter(double now, bool speaking) =>
+        UseWriter && !speaking && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
+        && Excitement(now) < 0.6 && TalkShare(now) < BudgetMax;
+
+    /// <summary>
+    /// Ask what to say now. <paramref name="speaking"/>: a line is being spoken; <paramref name="speakingBanter"/>: it is
+    /// banter (so play-by-play may cut it). Returns null when there is nothing to say yet.
+    /// </summary>
+    public SpeechRequest? Poll(double now, bool speaking, bool speakingBanter)
+    {
+        if (double.IsNegativeInfinity(_lastSpeechEnd)) _lastSpeechEnd = now;      // the quiet timer starts at the first poll
+        _pending.RemoveAll(p => now - p.At > StaleSeconds);
+
+        if (_pending.Count > 0 && !(speaking && !speakingBanter) && now - _lastCallStart >= MinGapSeconds)
+        {
+            foreach (var p in _pending.OrderByDescending(p => p.E.Significance).ThenByDescending(p => p.At).ToList())
+            {
+                var e = p.E;
+                if (speaking && !(e.Big || e.Significance >= 0.5f)) continue;          // a small call waits for the banter to end
+                if (_lastCall.TryGetValue((e.Kind, e.PlayerId), out double last) && now - last < SameEventCooldown
+                    && e.Kind is not ("start" or "winner")) { _pending.Remove(p); continue; }
+                string? text = null;
+                for (int attempt = 0; attempt < 3 && text is null; attempt++)
+                {
+                    var t = TemplateLines.Pick(_lang, e.GameId, e.Kind, e.Name, _rng, _memory);
+                    if (t is not null && _validator.Check(t, playByPlay: true).Ok) text = t;
+                }
+                _pending.Remove(p);
+                if (text is null) continue;
+                var delivery = DeliveryFor(e, now);
+                Remember(text);
+                _lastCall[(e.Kind, e.PlayerId)] = now;
+                _lastCallStart = now;
+                _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
+                if (e.Big && _rng.NextDouble() < 0.5) _reactAt = now + ReactDelay;
+                string? phrase = speaking ? TemplateLines.Pick(_lang, e.GameId, "interrupt", null, _rng) : null;
+                return new SpeechRequest(HostSeat.PlayByPlay, text, delivery, true, speaking, phrase) { CreatedAt = p.At };
+            }
+        }
+
+        if (speaking) return null;
+
+        if (_reactAt >= 0)
+        {
+            if (now > _reactAt + ReactPatience) _reactAt = -1;
+            else if (now >= _reactAt)
+            {
+                _reactAt = -1;
+                var t = TemplateLines.Pick(_lang, GameId, "react", null, _rng, _memory);
+                if (t is not null && _validator.Check(t, playByPlay: false).Ok)
+                {
+                    Remember(t);
+                    return new SpeechRequest(HostSeat.Colour, t, DeliveryFor(null, now), false) { CreatedAt = now };
+                }
+            }
+        }
+
+        if (!UseWriter && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
+            && Excitement(now) < 0.6 && TalkShare(now) < BudgetMax)
+        {
+            var t = TemplateLines.Pick(_lang, GameId, "idle", null, _rng, _memory);
+            if (t is not null && _validator.Check(t, playByPlay: false).Ok)
+            {
+                Remember(t);
+                _lastSpeechEnd = now;       // a tip counts as speech from now, so the next one waits too
+                return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now };
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Record a line (also one written by the live writer) so it is not repeated soon.</summary>
+    public void Remember(string text)
+    {
+        _memory.Add(text);
+        if (_memory.Count > MemorySize) _memory.RemoveAt(0);
+    }
+}

@@ -247,6 +247,15 @@ public partial class BumperView : MinigameViewBase
   from `res://assets/audio/manifest.json` (`music.{id}.file/loop/loop_offset/gain_db`, `sfx.{id}.files[]/gain_db`;
   several files = random pick). Buses `Music`, `SFX`, `Commentary` (hosts) and `Crowd` follow `musicOn/musicVolume/sfxOn/sfxVolume/commentaryOn/commentaryVolume/crowdVolume`; `--mute` mutes
   Master. Missing ids or files are logged once and ignored.
+- **Live broadcast** (KART_BROADCAST_PLAN part 4; first slice built): `PartyElephant.Core/Broadcast/` holds the pure
+  logic with tests: `VoiceCatalogue` (`game/data/voices.json`: 16 voices, 8 per seat, approved flag, defaults
+  `pbp_hotblood` and `col_cheery`), `SampleLines` (`sample_lines.json`, the random line a picked voice speaks),
+  `EventFeed` (minigame `FrameEvent` → `BroadcastEvent` with a significance score), `TemplateLines` (checked zh-TW and
+  English lines per game and event kind), `LineValidator` (no Latin letters or digits in zh-TW lines except roster
+  names, length budgets, unkind-word and Hokkien-spelling blocklist) and `Director` (priority, staleness, excitement →
+  delivery, dead air, talk budget, repeat memory; time is the caller's clock). The TV game plays the speech, the
+  speech comes from `tools/broadcast-service/` (a small HTTP service next to Qwen3-TTS on a GPU server; outside the
+  installer). Nothing is generated or sent while `commentaryOn` is false or no `broadcastUrl` is set.
 - `Screenshot`: PrtSc (low-level keyboard hook, swallowed while the game is in front so the Snipping Tool does not
   open; key-state poll as fallback) copies the frame to the clipboard as CF_DIB + PNG, with a flash and the
   `camera_shutter` sound. Hooks: `Screenshot.ShutterSfx`, `Screenshot.ShowFlash`, event `Screenshot.Taken(bool)`;

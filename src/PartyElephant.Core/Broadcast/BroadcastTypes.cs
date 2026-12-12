@@ -1,0 +1,27 @@
+namespace PartyElephant.Core.Broadcast;
+
+/// <summary>The two host seats of the live broadcast (plan 4.3).</summary>
+public enum HostSeat { PlayByPlay, Colour }
+
+/// <summary>How a line is delivered; the voice catalogue holds one phrase per level (plan 4.9).</summary>
+public enum Delivery { Calm, Lively, Shouting, Dramatic }
+
+/// <summary>
+/// A moment in a minigame, in the lobby language's terms (names resolved by the caller).
+/// <paramref name="Significance"/> 0..1 lets the director filter; at 0.8 or more it counts as a big moment.
+/// </summary>
+public sealed record BroadcastEvent(
+    string GameId, string Kind, int Tick, int PlayerId, string? Name, string? OtherName, float Significance)
+{
+    public const float BigAt = 0.8f;
+    public bool Big => Significance >= BigAt;
+}
+
+/// <summary>One thing for the speech client to say.</summary>
+/// <param name="Interrupt">Cut the banter being spoken now (say <paramref name="InterruptPhrase"/> first).</param>
+public sealed record SpeechRequest(
+    HostSeat Seat, string Text, Delivery Delivery, bool IsPlayByPlay, bool Interrupt = false, string? InterruptPhrase = null)
+{
+    /// <summary>Game time in seconds the line was created for; the client drops play-by-play that starts too late.</summary>
+    public double CreatedAt { get; init; }
+}

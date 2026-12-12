@@ -1,0 +1,124 @@
+namespace PartyElephant.Core.Broadcast;
+
+/// <summary>
+/// Checked template lines (plan 4.8): the start, finish and every play-by-play call are too important to leave to a
+/// model, so they use these with the name filled in. Also the fallback bank when no server is reachable.
+/// Keys are <c>game.kind</c> or <c>*.kind</c>. Chinese lines hold no Latin letters or digits; {name} is the player.
+/// Kinds used by the director besides event kinds: start, winner, idle (a tip in quiet moments), react (the colour
+/// host's one-clause answer to a big moment) and interrupt (said when play-by-play cuts banter).
+/// </summary>
+public static class TemplateLines
+{
+    private static readonly Dictionary<string, string[]> Zh = new()
+    {
+        ["sizzle.start"] = ["骰子牛排開煎！看誰先六面全熟！", "鍋子燒熱了！大家準備翻面！"],
+        ["sizzle.done"] = ["{name}六面全熟，這塊牛排完美收工！", "太強了！{name}的骰子牛出爐啦！", "{name}煎好了！香到我都餓了！"],
+        ["sizzle.lost"] = ["哎呀！{name}的骰子牛飛出去了！", "{name}翻車啦！牛排掉出鍋外！"],
+        ["sizzle.cooked"] = ["{name}又熟一面，繼續翻！", "漂亮！{name}這一面剛剛好！"],
+        ["sizzle.hit"] = ["{name}落得有點重喔！", "咚！{name}的骰子牛用力一摔！"],
+        ["sizzle.land"] = ["{name}穩穩落地！", "咚的一聲，{name}翻好了！"],
+        ["sizzle.idle"] = ["小提醒：骰子牛要翻面，每一面都熟才算數喔！", "翻太用力會飛出鍋子，輕輕甩就好！"],
+
+        ["glide.start"] = ["滑翔學院起飛！躲開障礙，別撞啊！", "起飛囉！看誰飛得最久！"],
+        ["glide.out"] = ["{name}撞上了！退場啦！", "啊！{name}飛不下去了，太可惜了！"],
+        ["glide.hit"] = ["{name}被擦到了！還撐得住嗎？", "危險！{name}差一點就完蛋！"],
+        ["glide.bump"] = ["{name}撞到旁邊的人了！", "小心！{name}擠到別人了！"],
+        ["glide.idle"] = ["小提醒：穿過縫隙最安全，別貼著邊邊飛！", "撞到三次就掉下去，保命要緊！"],
+
+        ["trapdoor.start"] = ["活板門轉盤開轉！站穩別掉下去！", "轉盤開始轉了！誰是最後站著的人？"],
+        ["trapdoor.fell"] = ["{name}掉下去了！好慘！", "活板門打開，{name}直接墜落！"],
+        ["trapdoor.flung"] = ["{name}被彈飛啦！飛得好高！", "哇！{name}飛起來了！"],
+        ["trapdoor.shoved"] = ["{name}被推了一把！站穩啊！", "{name}被撞得晃了一下！"],
+        ["trapdoor.freeze"] = ["停！活板門開了，大家站穩！", "轉盤停住，地板要打開了！"],
+        ["trapdoor.count"] = ["倒數開始，轉盤要停了！", "準備！轉盤快停了！"],
+        ["trapdoor.brake"] = ["轉盤在減速了，準備！", "慢下來了，快找安全的位置！"],
+        ["trapdoor.shove"] = ["有人出手推人了！", "推推推！這招好狠！"],
+        ["trapdoor.land"] = ["{name}落地了！", "{name}站穩了！"],
+        ["trapdoor.idle"] = ["小提醒：轉盤停下前，找一塊沒開的地板站好！", "想贏就推人，不過小心被反推喔！"],
+
+        ["bumper.start"] = ["撞撞大賽開始！把對手撞出場外！", "擂台開打！誰是最後的撞王？"],
+        ["bumper.fell"] = ["{name}被撞出場外！", "再見啦{name}！飛出擂台了！"],
+        ["bumper.pop"] = ["{name}被撞上天了！飛好高！", "哇！{name}騰空飛起來！"],
+        ["bumper.hit"] = ["{name}被狠狠撞了一下！", "好大力！{name}挨了一記！"],
+        ["bumper.dash"] = ["{name}衝出去啦！", "{name}猛力一衝！"],
+        ["bumper.land"] = ["{name}穩穩著地！", "{name}落地了，繼續撞！"],
+        ["bumper.idle"] = ["小提醒：衝撞有冷卻時間，別一直亂衝喔！", "站在邊邊最危險，往中間靠一點！"],
+
+        ["*.winner"] = ["恭喜{name}拿下這一局！太猛了！", "{name}奪冠！掌聲在哪裡！", "第一名是{name}！太精彩了！"],
+        ["*.react"] = ["哈哈，這也太精彩了吧！", "哇，我看得都緊張了！", "好可惜喔，但是好好看！", "這波真的太扯了！"],
+        ["*.interrupt"] = ["等等！", "哇！", "快看！"],
+        ["*.idle"] = ["各位加油喔，好戲還在後面！", "大家玩得開心嗎？"],
+    };
+
+    private static readonly Dictionary<string, string[]> En = new()
+    {
+        ["sizzle.start"] = ["Sizzle Cube is on! First to cook all six sides wins!", "The pan is hot! Get ready to flip!"],
+        ["sizzle.done"] = ["{name} cooked all six sides, perfect steak!", "Incredible! {name}'s cube is done!", "{name} is finished! I'm getting hungry!"],
+        ["sizzle.lost"] = ["Oh no! {name}'s cube flew out of the pan!", "{name} flipped too hard! The steak is gone!"],
+        ["sizzle.cooked"] = ["Another side done for {name}, keep flipping!", "Nice! That side is just right, {name}!"],
+        ["sizzle.hit"] = ["{name} landed that one hard!", "Thud! {name}'s cube takes a bump!"],
+        ["sizzle.land"] = ["{name} lands it safely!", "Thump! {name} has flipped!"],
+        ["sizzle.idle"] = ["Tip: flip the cube so every side gets cooked!", "Flip too hard and it flies out of the pan, so go gently!"],
+
+        ["glide.start"] = ["Glide Academy takes off! Dodge everything, don't crash!", "And we're off! Who flies the longest?"],
+        ["glide.out"] = ["{name} is hit! They're out!", "Oh! {name} can't stay up, what a shame!"],
+        ["glide.hit"] = ["{name} got clipped! Can they hang on?", "Danger! {name} nearly went down!"],
+        ["glide.bump"] = ["{name} bumps into a neighbour!", "Careful! {name} is crowding someone!"],
+        ["glide.idle"] = ["Tip: the gaps are the safest, don't hug the edges!", "Three hits and you fall, so stay safe!"],
+
+        ["trapdoor.start"] = ["Trapdoor Twirl is spinning! Stay on your feet!", "The wheel is turning! Who is the last one standing?"],
+        ["trapdoor.fell"] = ["{name} falls through! Ouch!", "The trapdoor opens and {name} drops!"],
+        ["trapdoor.flung"] = ["{name} gets flung! So high!", "Wow! {name} is flying!"],
+        ["trapdoor.shoved"] = ["{name} takes a shove! Hold on!", "{name} gets knocked about!"],
+        ["trapdoor.freeze"] = ["Stop! The trapdoors open, hold steady!", "The wheel stops, the floor is about to go!"],
+        ["trapdoor.count"] = ["The countdown starts, the wheel is slowing!", "Get ready! The wheel stops soon!"],
+        ["trapdoor.brake"] = ["The wheel is slowing, find a spot!", "Slowing down! Find safe ground!"],
+        ["trapdoor.shove"] = ["Somebody is pushing!", "Shove, shove! That's a mean move!"],
+        ["trapdoor.land"] = ["{name} lands!", "{name} stands firm!"],
+        ["trapdoor.idle"] = ["Tip: before the wheel stops, find a flap that is still shut!", "Want to win? Push people, but watch for a push back!"],
+
+        ["bumper.start"] = ["Bumper Bash is on! Knock them off the ring!", "The ring is open! Who is the last bumper standing?"],
+        ["bumper.fell"] = ["{name} is knocked off the ring!", "Bye bye {name}! Out of the arena!"],
+        ["bumper.pop"] = ["{name} gets popped into the air!", "Wow! {name} is airborne!"],
+        ["bumper.hit"] = ["{name} takes a huge hit!", "That was a big one on {name}!"],
+        ["bumper.dash"] = ["{name} charges!", "{name} dashes in hard!"],
+        ["bumper.land"] = ["{name} sticks the landing!", "{name} is down, back to bashing!"],
+        ["bumper.idle"] = ["Tip: dashing has a cooldown, so don't spam it!", "The edges are the most dangerous spot, move toward the middle!"],
+
+        ["*.winner"] = ["Congratulations {name} for winning this round! Superb!", "{name} takes the crown! Where is the applause!", "First place goes to {name}! What a show!"],
+        ["*.react"] = ["Ha, that was amazing!", "Wow, I'm on the edge of my seat!", "What a pity, but so good to watch!", "That one was wild!"],
+        ["*.interrupt"] = ["Hold on!", "Wow!", "Look!"],
+        ["*.idle"] = ["Keep going everyone, the best is yet to come!", "Everyone having fun?"],
+    };
+
+    private static Dictionary<string, string[]> Bank(string lang) => lang == "en" ? En : Zh;
+
+    public static string[] Candidates(string lang, string gameId, string kind)
+    {
+        var b = Bank(lang);
+        if (b.TryGetValue($"{gameId}.{kind}", out var own)) return own;
+        return b.TryGetValue($"*.{kind}", out var any) ? any : [];
+    }
+
+    /// <summary>
+    /// A line for an event kind with the name filled in; lines in <paramref name="avoid"/> are skipped when another
+    /// choice exists. Null when there is no template for this game and kind.
+    /// </summary>
+    public static string? Pick(string lang, string gameId, string kind, string? name, Random rng, ICollection<string>? avoid = null)
+    {
+        var pool = Candidates(lang, gameId, kind);
+        if (pool.Length == 0) return null;
+        string who = string.IsNullOrWhiteSpace(name) ? (lang == "en" ? "a player" : "某位玩家") : name;
+        var texts = pool.Select(t => t.Replace("{name}", who)).ToArray();
+        var fresh = avoid is null ? texts : texts.Where(t => !avoid.Contains(t)).ToArray();
+        if (fresh.Length == 0) fresh = texts;
+        return fresh[rng.Next(fresh.Length)];
+    }
+
+    /// <summary>Every template, for the validator test.</summary>
+    public static IEnumerable<(string Lang, string Key, string Text)> All()
+    {
+        foreach (var (k, v) in Zh) foreach (var t in v) yield return ("zh-TW", k, t);
+        foreach (var (k, v) in En) foreach (var t in v) yield return ("en", k, t);
+    }
+}
