@@ -11,7 +11,8 @@ public enum ModelFailure { None, NotConfigured, Unauthorized, NotFound, RateLimi
 /// Result of one model call. <see cref="Detail"/> is at most a status code or a short fixed word: a provider's error text
 /// (which can quote part of a key) is never copied here, so nothing in it can reach a log or a screen.
 /// </summary>
-public sealed record ModelReply(string? Text, ModelFailure Failure, string? Detail, long Millis, int? InputTokens = null, int? OutputTokens = null)
+public sealed record ModelReply(string? Text, ModelFailure Failure, string? Detail, long Millis, int? InputTokens = null, int? OutputTokens = null,
+    IReadOnlyList<string>? ResultUrls = null, int Searches = 0)
 {
     public bool Ok => Failure == ModelFailure.None && !string.IsNullOrWhiteSpace(Text);
     public static ModelReply Fail(ModelFailure f, string? detail = null, long ms = 0) => new(null, f, detail, ms);
@@ -24,19 +25,37 @@ public interface ITextModel
     Task<ModelReply> CompleteAsync(string system, string user, int maxOutputTokens, CancellationToken ct);
 }
 
+/// <summary>A text model that can also search the web by itself (the provider's built-in search tool): the research of layer C.</summary>
+public interface ISearchModel : ITextModel
+{
+    /// <summary>One request with the built-in web search allowed up to <paramref name="maxSearches"/> times; <see cref="ModelReply.ResultUrls"/> lists the pages the search returned.</summary>
+    Task<ModelReply> SearchAsync(string system, string user, int maxOutputTokens, int maxSearches, string? city, CancellationToken ct);
+}
+
 /// <summary>Shared HTTP plumbing for the two hosted APIs: one POST, a time-out, status mapped to <see cref="ModelFailure"/>.</summary>
-public abstract class HttpTextModel(HttpClient http, Uri baseUri, string model, string reasoning, string? key, TimeSpan timeout) : ITextModel
+public abstract class HttpTextModel(HttpClient http, Uri baseUri, string model, string reasoning, string? key, TimeSpan timeout) : ISearchModel
 {
     protected string Model { get; } = model;
     protected string Reasoning { get; } = reasoning;
     static readonly JsonSerializerOptions RequestJson = new(CoreJson.Options) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     public abstract string SlotId { get; }
     protected abstract string Path { get; }
-    protected abstract object Body(string system, string user, int maxOutputTokens);
+    /// <summary>The request body; <paramref name="search"/> (null for a plain call) adds the provider's web search tool.</summary>
+    protected abstract object Body(string system, string user, int maxOutputTokens, SearchSpec? search);
+    /// <summary>The pages a search returned and how many searches ran (zero for a plain call).</summary>
+    protected virtual (IReadOnlyList<string> urls, int searches) SearchInfo(JsonElement root) => ([], 0);
+    /// <summary>The Anthropic search tool version to use; the research falls back to the older one when the newer is refused.</summary>
+    public string SearchTool { get; set; } = "web_search_20260209";
+    protected sealed record SearchSpec(int MaxUses, string? City);
     protected abstract void AddHeaders(HttpRequestMessage req, string? key);
     protected abstract (string? text, int? inTok, int? outTok) Parse(JsonElement root);
 
-    public async Task<ModelReply> CompleteAsync(string system, string user, int maxOutputTokens, CancellationToken ct)
+    public Task<ModelReply> CompleteAsync(string system, string user, int maxOutputTokens, CancellationToken ct) => SendAsync(system, user, maxOutputTokens, null, ct);
+
+    public Task<ModelReply> SearchAsync(string system, string user, int maxOutputTokens, int maxSearches, string? city, CancellationToken ct) =>
+        SendAsync(system, user, maxOutputTokens, new SearchSpec(Math.Max(1, maxSearches), string.IsNullOrWhiteSpace(city) ? null : city.Trim()), ct);
+
+    private async Task<ModelReply> SendAsync(string system, string user, int maxOutputTokens, SearchSpec? search, CancellationToken ct)
     {
         var sw = Stopwatch.StartNew();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -45,7 +64,7 @@ public abstract class HttpTextModel(HttpClient http, Uri baseUri, string model, 
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, Path))
             {
-                Content = new StringContent(JsonSerializer.Serialize(Body(system, user, maxOutputTokens), RequestJson), Encoding.UTF8, "application/json"),
+                Content = new StringContent(JsonSerializer.Serialize(Body(system, user, maxOutputTokens, search), RequestJson), Encoding.UTF8, "application/json"),
             };
             AddHeaders(req, key);
             using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token).ConfigureAwait(false);
@@ -53,9 +72,10 @@ public abstract class HttpTextModel(HttpClient http, Uri baseUri, string model, 
             string json = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);
             var (text, i, o) = Parse(doc.RootElement);
+            (IReadOnlyList<string> urls, int searches) si = search is null ? ([], 0) : SearchInfo(doc.RootElement);
             return string.IsNullOrWhiteSpace(text)
                 ? ModelReply.Fail(ModelFailure.BadReply, "empty", sw.ElapsedMilliseconds)
-                : new ModelReply(text.Trim(), ModelFailure.None, null, sw.ElapsedMilliseconds, i, o);
+                : new ModelReply(text.Trim(), ModelFailure.None, null, sw.ElapsedMilliseconds, i, o, search is null ? null : si.urls, si.searches);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return ModelReply.Fail(ModelFailure.Timeout, null, sw.ElapsedMilliseconds); }
         catch (OperationCanceledException) { return ModelReply.Fail(ModelFailure.Network, "cancelled", sw.ElapsedMilliseconds); }
@@ -88,7 +108,7 @@ public sealed class OpenAiResponsesModel(HttpClient http, Uri baseUri, string mo
     public override string SlotId => SlotIds.OpenAi;
     protected override string Path => "responses";
 
-    protected override object Body(string system, string user, int maxOutputTokens)
+    protected override object Body(string system, string user, int maxOutputTokens, SearchSpec? search)
     {
         var body = new Dictionary<string, object?>
         {
@@ -96,6 +116,13 @@ public sealed class OpenAiResponsesModel(HttpClient http, Uri baseUri, string mo
             ["input"] = new object[] { new { role = "user", content = new object[] { new { type = "input_text", text = user } } } },
             ["reasoning"] = new { effort = Reasoning == "off" ? "none" : Reasoning },
         };
+        if (search is not null)
+        {
+            var loc = new Dictionary<string, object?> { ["type"] = "approximate" };
+            if (search.City is not null) loc["city"] = search.City;
+            body["tools"] = new object[] { new Dictionary<string, object?> { ["type"] = "web_search", ["user_location"] = loc } };
+            body["include"] = new[] { "web_search_call.action.sources" };
+        }
         return body;
     }
 
@@ -119,6 +146,27 @@ public sealed class OpenAiResponsesModel(HttpClient http, Uri baseUri, string mo
         if (sb.Length == 0 && root.TryGetProperty("output_text", out var ot) && ot.ValueKind == JsonValueKind.String) sb.Append(ot.GetString());
         return (sb.ToString(), IntOf(root, "usage", "input_tokens"), IntOf(root, "usage", "output_tokens"));
     }
+
+    protected override (IReadOnlyList<string>, int) SearchInfo(JsonElement root)
+    {
+        var urls = new List<string>(); int searches = 0;
+        if (root.TryGetProperty("output", out var output) && output.ValueKind == JsonValueKind.Array)
+            foreach (var item in output.EnumerateArray())
+            {
+                string? type = item.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+                if (type == "web_search_call")
+                {
+                    searches++;
+                    if (item.TryGetProperty("action", out var a) && a.ValueKind == JsonValueKind.Object && a.TryGetProperty("sources", out var src) && src.ValueKind == JsonValueKind.Array)
+                        foreach (var s in src.EnumerateArray()) if (s.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String) urls.Add(u.GetString()!);
+                }
+                else if (type == "message" && item.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
+                    foreach (var part in content.EnumerateArray())
+                        if (part.TryGetProperty("annotations", out var an) && an.ValueKind == JsonValueKind.Array)
+                            foreach (var x in an.EnumerateArray()) if (x.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String) urls.Add(u.GetString()!);
+            }
+        return (urls.Distinct().ToList(), searches);
+    }
 }
 
 /// <summary>Anthropic Messages API (<c>POST {base}/messages</c>); reasoning "off" turns thinking off, anything else sets the effort.</summary>
@@ -128,13 +176,19 @@ public sealed class AnthropicMessagesModel(HttpClient http, Uri baseUri, string 
     public override string SlotId => SlotIds.Anthropic;
     protected override string Path => "messages";
 
-    protected override object Body(string system, string user, int maxOutputTokens)
+    protected override object Body(string system, string user, int maxOutputTokens, SearchSpec? search)
     {
         var body = new Dictionary<string, object?>
         {
             ["model"] = Model, ["max_tokens"] = maxOutputTokens, ["system"] = system,
             ["messages"] = new object[] { new { role = "user", content = user } },
         };
+        if (search is not null)
+        {
+            var loc = new Dictionary<string, object?> { ["type"] = "approximate" };
+            if (search.City is not null) loc["city"] = search.City;
+            body["tools"] = new object[] { new Dictionary<string, object?> { ["type"] = SearchTool, ["name"] = "web_search", ["max_uses"] = search.MaxUses, ["user_location"] = loc } };
+        }
         if (Reasoning == "off") body["thinking"] = new { type = "disabled" };
         else body["output_config"] = new { effort = Reasoning };
         return body;
@@ -155,11 +209,45 @@ public sealed class AnthropicMessagesModel(HttpClient http, Uri baseUri, string 
                     sb.Append(tx.GetString());
         return (sb.ToString(), IntOf(root, "usage", "input_tokens"), IntOf(root, "usage", "output_tokens"));
     }
+
+    protected override (IReadOnlyList<string>, int) SearchInfo(JsonElement root)
+    {
+        var urls = new List<string>(); int searches = 0;
+        if (root.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
+            foreach (var b in content.EnumerateArray())
+            {
+                string? type = b.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+                if (type == "server_tool_use") searches++;
+                else if (type == "web_search_tool_result" && b.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.Array)
+                    foreach (var r in c.EnumerateArray()) if (r.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String) urls.Add(u.GetString()!);
+            }
+        return (urls.Distinct().ToList(), searches);
+    }
 }
 
 public static class TextModels
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(25);
+
+    /// <summary>Longer time-out of a search request (the evaluation measured 12 to 14 s for Haiku, 45 to 56 s for luna).</summary>
+    public static readonly TimeSpan SearchTimeout = TimeSpan.FromSeconds(90);
+
+    /// <summary>
+    /// The model of the research slot with its built-in web search, or null when the slot is off or incomplete. Thinking is forced off
+    /// for Anthropic (Haiku at low effort with the newer search tool failed in the evaluation) and low for OpenAI (none looped for 842 s).
+    /// </summary>
+    public static ISearchModel? CreateSearch(EndpointStore store, string slotId, HttpClient http, TimeSpan? timeout = null)
+    {
+        if (!SlotIds.IsText(slotId)) return null;
+        var s = store.Config.Slot(slotId);
+        if (!s.Enabled || string.IsNullOrWhiteSpace(s.Model)) return null;
+        var uri = EndpointAddress.Normalize(s.Address);
+        if (uri is null) return null;
+        string? key = store.GetKey(slotId);
+        return slotId == SlotIds.OpenAi
+            ? new OpenAiResponsesModel(http, uri, s.Model!, "low", key, timeout ?? SearchTimeout)
+            : new AnthropicMessagesModel(http, uri, s.Model!, "off", key, timeout ?? SearchTimeout);
+    }
 
     /// <summary>The model object of a text slot, or null when the slot is off, has no valid address or no model name.</summary>
     public static ITextModel? Create(EndpointStore store, string slotId, HttpClient http, TimeSpan? timeout = null)
