@@ -22,6 +22,13 @@ public static class EventFeed
         [("bumper", "dash")] = 0.15f, [("bumper", "land")] = 0.1f,
     };
 
+    /// <summary>The event kinds of a minigame that the feed scores (for the prefetch planner).</summary>
+    public static IEnumerable<string> Kinds(string gameId) => Table.Keys.Where(k => k.Game == gameId).Select(k => k.Kind);
+
+    /// <summary>The highest significance a kind can reach (a strong hit counts for more, see <see cref="From"/>); null when unscored.</summary>
+    public static float? MaxSignificance(string gameId, string kind) =>
+        Table.TryGetValue((gameId, kind), out float s) ? (kind is "hit" or "shoved" or "pop" ? Math.Min(1f, s + 0.2f) : s) : null;
+
     /// <summary>Events below this never reach the director's play-by-play.</summary>
     public const float MinSignificance = 0.25f;
 
