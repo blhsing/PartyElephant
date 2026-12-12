@@ -49,7 +49,7 @@ void fragment() {
 	float flake = (1.0 - smoothstep(0.10, 0.14, arm * rr)) * (1.0 - smoothstep(0.9, 1.0, rr));
 	flake = max(flake, (1.0 - smoothstep(0.03, 0.06, abs(rr - 1.05))) );
 	flake = max(flake, (1.0 - smoothstep(0.05, 0.08, abs(fract(rr * 2.5 + 0.5) - 0.5) + arm * 0.6)) * step(rr, 0.9) * step(0.25, rr));
-	col = mix(col, vec3(0.30, 0.62, 0.98), flake * 0.55);
+	col = mix(col, vec3(0.30, 0.62, 0.98), flake * 0.08);      // art review: the spokes under the ice at 8 %
 	// glossy sparkles
 	vec2 sg = p * 3.0;
 	float sp = step(0.985, hash(floor(sg))) * (0.5 + 0.5 * sin(TIME * 3.0 + hash(floor(sg)) * 30.0));

@@ -26,9 +26,19 @@ public partial class MgNameTag : Control
     public bool Mini { get; private set; }
 
     private Vector2 _size;
+    private float _fullW, _badgeW, _k, _kTarget;
     private float _punch;
     private Vector2 _pos;
     private bool _placed;
+
+    /// <summary>Bottom centre of the tag as last placed by <see cref="Follow"/> (parent coordinates).</summary>
+    public Vector2 Anchor { get; private set; }
+    /// <summary>The tag's rectangle with its name showing, whatever its collapse state: what the overlap test works with.</summary>
+    public Rect2 FullRect => new(Anchor - new Vector2(_fullW / 2, _size.Y), new Vector2(_fullW, _size.Y));
+    /// <summary>The numbered badge alone (what a collapsed tag shrinks to).</summary>
+    public Rect2 BadgeRect => new(Anchor - new Vector2(_badgeW / 2, _size.Y), new Vector2(_badgeW, _size.Y));
+    /// <summary>True while the tag is (or is shrinking to) the numbered badge.</summary>
+    public bool Collapsed => _kTarget > 0.5f;
 
     /// <summary>Slot marker (shape + number) left of the name; off = the name alone in its slot-colour border.</summary>
     public bool Marker { get; private set; } = true;
@@ -37,6 +47,8 @@ public partial class MgNameTag : Control
     {
         var t = new MgNameTag { Slot = slot, PlayerName = mini ? "" : name, TextSize = textSize, Compact = compact, Mini = mini, Marker = marker || mini };
         t.MouseFilter = MouseFilterEnum.Ignore;
+        t.ZIndex = 20;               // above comic pops and every other HUD effect (art review: names stay on top)
+        t.ClipContents = true;      // the name must not spill out of the frame while it shrinks to the badge
         t.Name = "Tag" + slot;
         t.Measure();
         return t;
@@ -49,26 +61,50 @@ public partial class MgNameTag : Control
     private static float WidestAt(int size)
     {
         float w = 0;
-        foreach (var n in Ui.Kit.WidestNames) w = Mathf.Max(w, Mg.Font.GetStringSize(n, HorizontalAlignment.Left, -1, size).X);
+        foreach (var n in Ui.Kit.WidestNames) w = Mathf.Max(w, Mg.NameFont.GetStringSize(n, HorizontalAlignment.Left, -1, size).X);
         return w;
     }
 
-    private float MarkerSize => Marker ? TextSize * 1.25f : 0;
+    /// <summary>Widest the whole tag may be (0 = no limit); a longer name shrinks (down to 70 %) to fit.</summary>
+    public float MaxWidth { get; private set; }
+
+    /// <summary>Changes the text size and width limit (HUD tags that follow their cell's size); re-measures only on change.</summary>
+    public void Configure(float textSize, float maxWidth)
+    {
+        textSize = Mathf.Round(textSize);
+        if (Mathf.IsEqualApprox(textSize, TextSize) && Mathf.IsEqualApprox(maxWidth, MaxWidth)) return;
+        TextSize = textSize;
+        MaxWidth = maxWidth;
+        Measure();
+    }
+
+    /// <summary>Badge diameter: 40 design px or more (the art review's TV-distance minimum), a quarter more than the name.</summary>
+    private float MarkerSize => Marker ? Mathf.Max(40, TextSize * 1.25f) : 0;
+    private const float Frame = 7;      // 3 px plum outline + 4 px slot-colour border
 
     private void Measure()
     {
-        _nameSize = (int)TextSize;
+        _nameSize = (int)TextSize;      // (a text-size change re-fits from the full size)
         if (Compact && PlayerName.Length > 0)
-            _nameSize = Ui.Kit.FitSize(PlayerName, (int)TextSize, WidestAt((int)Mathf.Round(TextSize * 0.8f)) + 1, Mg.Font);
-        var ts = Mg.Font.GetStringSize(PlayerName, HorizontalAlignment.Left, -1, _nameSize);
-        float h = TextSize * 1.5f;
-        float w = Mini ? MarkerSize + 8 : Marker ? MarkerSize + 6 + ts.X + TextSize * 0.55f : ts.X + TextSize * 1.1f;
-        if (Mini && Pips >= 0 && !LifeFill) w += 2;
-        if (Pips >= 0 && !LifeFill) w += MaxPips * TextSize * 0.62f + 4;
-        _size = new Vector2(w, h);
+            _nameSize = Ui.Kit.FitSize(PlayerName, (int)TextSize, WidestAt((int)Mathf.Round(TextSize * 0.8f)) + 1, Mg.NameFont);
+        if (MaxWidth > 0 && PlayerName.Length > 0 && Marker)
+            _nameSize = Ui.Kit.FitSize(PlayerName, _nameSize, MaxWidth - (MarkerSize + 10 + TextSize * 0.55f), Mg.NameFont, 0.7f);
+        var ts = Mg.NameFont.GetStringSize(PlayerName, HorizontalAlignment.Left, -1, _nameSize);
+        float h = Marker ? MarkerSize + 8 : TextSize * 1.5f;
+        _badgeW = h + 4;
+        _fullW = Mini ? _badgeW : Marker ? MarkerSize + 10 + ts.X + TextSize * 0.55f : ts.X + TextSize * 1.1f;
+        if (Pips >= 0 && !LifeFill) _fullW += MaxPips * TextSize * 0.62f + 4;
+        _size = new Vector2(Mathf.Lerp(_fullW, _badgeW, _k), h);
         Size = _size;
         PivotOffset = new Vector2(_size.X / 2, _size.Y);
         QueueRedraw();
+    }
+
+    /// <summary>Collapses the tag to its numbered badge (true) or shows the whole tag (false); animated.</summary>
+    public void SetCollapsed(bool c)
+    {
+        if (!Marker || Mini) return;
+        _kTarget = c ? 1 : 0;
     }
 
     public void SetPips(int n)
@@ -102,9 +138,12 @@ public partial class MgNameTag : Control
         p.Y -= lift;
         if (!_placed || smooth <= 0) { _pos = p; _placed = true; }
         else _pos = _pos.Lerp(p, Mg.Damp(smooth, dt));
-        Position = new Vector2(Mathf.Round(_pos.X - _size.X / 2), Mathf.Round(_pos.Y - _size.Y));
+        Anchor = _pos;
+        Place();
         if (!Visible) Visible = true;
     }
+
+    private void Place() => Position = new Vector2(Mathf.Round(Anchor.X - _size.X / 2), Mathf.Round(Anchor.Y - _size.Y));
 
     public override void _Process(double delta)
     {
@@ -114,44 +153,64 @@ public partial class MgNameTag : Control
             float s = 1 + 0.35f * Mathf.Sin(_punch * Mathf.Pi);
             Scale = new Vector2(s, s);
         }
+        if (!Mathf.IsEqualApprox(_k, _kTarget))
+        {
+            _k = Mathf.MoveToward(_k, _kTarget, (float)delta * 7f);
+            _size = new Vector2(Mathf.Lerp(_fullW, _badgeW, Mathf.SmoothStep(0, 1, _k)), _size.Y);
+            Size = _size;
+            PivotOffset = new Vector2(_size.X / 2, _size.Y);
+            if (_placed) Place();
+            QueueRedraw();
+        }
     }
 
     public override void _Draw()
     {
-        var font = Mg.Font;
+        var font = Mg.NameFont;
         Color slot = Mg.SlotColor(Slot);
         Color bg = Dimmed ? new Color("C9C6D2") : Mg.Cream;
         Color ink = Dimmed ? new Color("7A6F86") : Mg.Ink;
         if (Dimmed) slot = slot.Lerp(new Color("9A94A6"), 0.7f);
-        float h = _size.Y, r = h * 0.42f;
+        float h = _size.Y, r = h * 0.5f;
         var rect = new Rect2(Vector2.Zero, _size);
-        DrawStyle(rect.Grow(2.5f), new Color(Mg.Ink, 0.9f), r + 2.5f);
-        DrawStyle(rect, slot, r);
-        var inner = rect.Grow(-2.5f);
+        // plum outline, slot-colour border, opaque cream (art review: 3 px + 4 px)
+        DrawStyle(rect, new Color(Mg.Ink, 0.95f), r);
+        DrawStyle(rect.Grow(-3), slot, r - 3);
+        var inner = rect.Grow(-Frame);
         if (LifeFill && Pips >= 0)
         {
             // lives: tinted fill for what is left, white for what is lost (from the right)
-            DrawStyle(inner, Colors.White, r - 2.5f);
+            DrawStyle(inner, Colors.White, r - Frame);
             float k = Mathf.Clamp(Pips / (float)Mathf.Max(1, MaxPips), 0, 1);
-            if (k > 0) DrawFill(new Rect2(inner.Position, new Vector2(inner.Size.X * k, inner.Size.Y)), Dimmed ? bg : slot.Lerp(Colors.White, 0.55f), r - 2.5f, k >= 0.999f);
+            if (k > 0) DrawFill(new Rect2(inner.Position, new Vector2(inner.Size.X * k, inner.Size.Y)), Dimmed ? bg : slot.Lerp(Colors.White, 0.55f), r - Frame, k >= 0.999f);
         }
-        else DrawStyle(inner, bg, r - 2.5f);
+        else DrawStyle(inner, bg, r - Frame);
         float ms = MarkerSize;
-        // marker (left out on name-only tags)
-        if (Marker) {
-        var mc = new Vector2(ms / 2 + 4, h / 2);
-        DrawMarker(this, Mg.SlotMarker(Slot), mc, ms * 0.46f, slot, ink, Mg.SlotTone(Slot));
-        string num = (Slot + 1).ToString();
-        int ns = (int)(TextSize * (num.Length > 1 ? 0.62f : 0.72f));
-        var nsz = font.GetStringSize(num, HorizontalAlignment.Left, -1, ns);
-        Color numCol = Dimmed ? Colors.White : Mg.SlotTextWhite(Slot) ? Colors.White : Mg.Ink;
-        DrawString(font, mc + new Vector2(-nsz.X / 2, font.GetAscent(ns) - font.GetHeight(ns) / 2 + 0.5f), num, HorizontalAlignment.Left, -1, ns, numCol);
+        // numbered badge, pinned over the left end of the tag (left out on name-only tags)
+        if (Marker)
+        {
+            var mc = new Vector2(h / 2, h / 2);
+            int shape = Mg.SlotMarker(Slot);
+            DrawMarker(this, shape, mc, ms * 0.5f, slot, ink, Mg.SlotTone(Slot));
+            string num = (Slot + 1).ToString();
+            int ns = (int)Mathf.Round(ms * (num.Length > 1 ? 0.55f : 0.65f));      // 26 px in the 40 px badge
+            var nsz = Mg.Font.GetStringSize(num, HorizontalAlignment.Left, -1, ns);
+            bool white = Dimmed || Mg.SlotTextWhite(Slot);
+            Color numCol = white ? Colors.White : Mg.Ink;
+            Vector2 off = shape == 1 ? new Vector2(0, ms * 0.1f) : shape == 5 ? new Vector2(0, -ms * 0.03f) : Vector2.Zero;
+            var np = mc + off + new Vector2(-nsz.X / 2, Mg.Font.GetAscent(ns) - Mg.Font.GetHeight(ns) / 2 + 0.5f);
+            if (white) DrawStringOutline(Mg.Font, np, num, HorizontalAlignment.Left, -1, ns, Mathf.Max(3, ns / 7), new Color(Mg.Ink, 0.85f));
+            DrawString(Mg.Font, np, num, HorizontalAlignment.Left, -1, ns, numCol);
         }
-        // name
-        float x = Marker ? ms + 8 : TextSize * 0.55f;
-        float baseY = h / 2 + font.GetAscent(_nameSize) - font.GetHeight(_nameSize) / 2;
-        DrawString(font, new Vector2(x, baseY), PlayerName, HorizontalAlignment.Left, -1, _nameSize, ink);
-        if (Pips >= 0 && !LifeFill)
+        // name (fades out while the tag shrinks to its badge)
+        float fade = 1 - Mathf.Clamp(_k * 2.2f, 0, 1);
+        if (fade > 0.01f && PlayerName.Length > 0)
+        {
+            float x = Marker ? ms + 10 : TextSize * 0.55f;
+            float baseY = h / 2 + font.GetAscent(_nameSize) - font.GetHeight(_nameSize) / 2;
+            DrawString(font, new Vector2(x, baseY), PlayerName, HorizontalAlignment.Left, -1, _nameSize, new Color(ink, fade));
+        }
+        if (Pips >= 0 && !LifeFill && fade > 0.01f)
         {
             float px = _size.X - TextSize * 0.4f - MaxPips * TextSize * 0.62f + TextSize * 0.3f;
             for (int i = 0; i < MaxPips; i++)

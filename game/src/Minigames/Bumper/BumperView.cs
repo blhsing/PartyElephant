@@ -69,6 +69,7 @@ public partial class BumperView : MgView
     private Vector3 _camFocus, _camCen;
     private double _confettiT;
     private readonly List<Ball> _winners = new();
+    private readonly List<MgNameTag> _tagList = new();
 
     protected override int ParticleCapacity => 1500;
 
@@ -115,8 +116,8 @@ public partial class BumperView : MgView
         AddChild(_shardsMm);
 
         // blob shadows + slot rings
-        _shadows = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(new Color(Mg.Ink, 0.38f), soft: 0.6f), "Shadows");
-        _rings = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(null, soft: 0.08f, ring: 0.72f), "Rings");
+        _shadows = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(new Color(Mg.Ink, 0.30f), soft: 0.6f), "Shadows");
+        _rings = Mg.Multi(Mg.GroundQuad(), N, Mg.Mat("bumper_ring"), "Rings");      // 6 px slot-colour band, 3 px plum keyline
         AddChild(_shadows);
         AddChild(_rings);
         // charge-up auras (billboard halos, one per ball)
@@ -125,7 +126,7 @@ public partial class BumperView : MgView
         _auras = Mg.Multi(new QuadMesh { Size = Vector2.One }, N, auraMat, "Auras");
         for (int i = 0; i < N; i++) _auras.Multimesh.SetInstanceTransform(i, Mg.Hidden);
         AddChild(_auras);
-        _pop = new MgPop { MaxLive = 3 };
+        _pop = new MgPop { MaxLive = 3, Exclusions = TagRects };
         Hud2D.AddChild(_pop);
 
         var shellMesh = new SphereMesh { Radius = BallR, Height = BallR * 2, RadialSegments = N > 20 ? 20 : 28, Rings = N > 20 ? 10 : 14 };
@@ -150,6 +151,7 @@ public partial class BumperView : MgView
             b.Shell.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(seat));
             b.Root.AddChild(b.Shell);
             b.Tag = AddTag(seat, p.Id);
+            _tagList.Add(b.Tag);
             b.Tag.Visible = false;
             // start spread on a circle until the first frame arrives
             float a = Mathf.Tau * i / Math.Max(1, N);
@@ -337,29 +339,12 @@ public partial class BumperView : MgView
         _pop.Show(at, I18n.T("mgScenes.bumper.whee"), Mathf.Clamp(ballPx / MgPop.BaseWidth, 0.4f, 0.9f), Mg.SlotColor(b.Seat).Lightened(0.3f));
     }
 
-    /// <summary>Name tags: with many players they pile up over the rink centre. Tags are walked nearest-first (lowest on
-    /// screen); a tag whose rectangle overlaps one already kept fades out (the colour ring under each ball still says
-    /// whose ball it is). Fades, never pops.</summary>
-    private void DeclutterTags(float dt)
+
+    /// <summary>Where the name tags are right now: comic pops keep 12 px clear of these (art review item 4).</summary>
+    private IEnumerable<Rect2> TagRects()
     {
-        _tagOrder.Clear();
-        foreach (var b in _order) if (b.Tag.Visible) _tagOrder.Add(b);
-        _tagOrder.Sort((x, y) => y.Tag.Position.Y.CompareTo(x.Tag.Position.Y));
-        _kept.Clear();
-        foreach (var b in _tagOrder)
-        {
-            var r = new Rect2(b.Tag.Position, b.Tag.Size).Grow(-3);
-            bool clash = false;
-            foreach (var k in _kept) if (k.Intersects(r)) { clash = true; break; }
-            if (!clash) _kept.Add(r);
-            // winners keep their tags at the end
-            float target = clash && !(Ended && _winners.Contains(b)) ? 0f : 1f;
-            float a = Mathf.MoveToward(b.Tag.Modulate.A, target, dt * 6);
-            b.Tag.Modulate = new Color(1, 1, 1, a);
-        }
+        foreach (var t in _tagList) if (t.Visible && t.Modulate.A > 0.2f) yield return new Rect2(t.Position, t.Size);
     }
-    private readonly List<Ball> _tagOrder = new();
-    private readonly List<Rect2> _kept = new();
 
     private const string ChargeKey = "c";
     private bool _chargeLogged;
@@ -496,10 +481,11 @@ public partial class BumperView : MgView
             if (b.State == 3 || b.State < 0 || b.Lost) { b.Tag.Visible = false; continue; }
             b.Tag.Follow(_cam, b.Pos + new Vector3(0, BallR + 0.45f, 0), 4);
         }
-        DeclutterTags(fdt);
+        DeclutterTags(_tagList, t => Ended && _winners.Exists(w => w.Tag == t));
         Snowfall(dt, new Vector3(0, 6, 0), new Vector3(_r0 + 6, 5, _r0 + 6), 26, 0.14f, 1.6f);
         if (Ended && _winners.Count > 0)
         {
+            KeepClear(_cam, _winners.ConvertAll(w => w.Pos + new Vector3(0, BallR, 0)));
             _confettiT -= dt;
             if (_confettiT <= 0 && EndAge < 5)
             {
