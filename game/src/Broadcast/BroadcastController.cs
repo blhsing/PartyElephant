@@ -29,6 +29,8 @@ public partial class BroadcastController : Node
     public static BroadcastController? Instance { get; private set; }
 
     public BroadcastClient Client { get; private set; } = null!;
+    /// <summary>Renders the likely lines ahead into the speech clip cache (plan 4.9).</summary>
+    public PrefetchService Prefetch { get; private set; } = null!;
     public VoiceCatalogue? Catalogue => BroadcastData.Voices;
     public SampleLines? Samples => BroadcastData.Samples;
     /// <summary>The caption of a line in games that share the screen: a pill above the bottom edge.</summary>
@@ -71,6 +73,9 @@ public partial class BroadcastController : Node
         ProcessMode = ProcessModeEnum.Always;
         Client = new BroadcastClient { Name = "BroadcastClient" };
         AddChild(Client);
+        Prefetch = new PrefetchService { Name = "Prefetch" };
+        AddChild(Prefetch);
+        Prefetch.Init(Client);
         Client.StateChanged += OnServerState;
         var layer = new CanvasLayer { Layer = 25, Name = "SubtitleLayer" };
         AddChild(layer);
@@ -144,6 +149,7 @@ public partial class BroadcastController : Node
         var names = s.Players.Where(p => !p.Left && !p.Hidden).Select(p => p.Name).ToList();
         EnsureDirector(names, PartySetup.From(st));
         BanterOnSession(s);
+        Prefetch.OnSession(s, _pbp, _col, Lang, _setup);
         UpdateBand(s);
 
         bool playing = s.Phase == Phase.Playing && s.Minigame is not null;

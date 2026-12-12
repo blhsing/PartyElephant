@@ -194,7 +194,41 @@ public class CorePrefetchTests(ITestOutputHelper output)
         Assert.True(PrefetchPlanner.Plan(Input(36)).EstimatedBytes < 100L * 1048576);
     }
 
+    [Fact]
+    public void Later_games_come_after_the_selected_games_best_clips_and_share_the_cap()
+    {
+        var one = PrefetchPlanner.Plan(Input(4, "sizzle", max: 100_000));
+        var all = PrefetchPlanner.Plan(Input(4, "sizzle", max: 100_000) with { LaterGames = ["glide", "trapdoor", "sizzle"] });
+        Assert.True(all.Items.Count > one.Items.Count + 100);
+        Assert.Equal(one.Items.Count, all.Items.Count(i => one.Items.Any(o => o.Key == i.Key)));
+        double bestLater = all.Items.Where(i => !i.Source.StartsWith("sizzle.") && !i.Source.StartsWith("moment.")).Max(i => i.Priority);
+        Assert.True(bestLater <= 10 * PrefetchPlanner.LaterGameShare + 1e-9);
+        // the first done-calls of the selected game outrank every clip of the later games
+        Assert.True(all.Items.Take(40).All(i => i.Source.StartsWith("sizzle.") || i.Source.StartsWith("moment.")));
+        var capped = PrefetchPlanner.Plan(Input(36, "sizzle", max: 600) with { LaterGames = ["glide", "trapdoor", "bumper"] });
+        Assert.Equal(600, capped.Items.Count);
+        Assert.DoesNotContain(capped.Items, i => i.Source.StartsWith("glide.") && i.Text.Contains("玩家"));      // 36 players already fill the cap: only the later games' generic lines fit
+    }
+
     // ------------------------------------------------------------------ scheduler
+
+    [Fact]
+    public void Scheduler_budget_limits_starts_but_a_cancelled_request_is_refunded()
+    {
+        var s = new PrefetchScheduler();
+        s.SetPlan(SmallPlan(10), _ => false);
+        s.SetBudget(3);
+        double t = 0;
+        var a = s.Next(t += 1)!; s.Completed(a.Key, true, false, t);
+        var b = s.Next(t += 1)!;
+        s.Completed(b.Key, false, true, t);                      // aborted for live speech: refunded
+        Assert.Equal(2, s.BudgetLeft);
+        var b2 = s.Next(t += 1)!; s.Completed(b2.Key, true, false, t);
+        var c = s.Next(t += 1)!; s.Completed(c.Key, true, false, t);
+        Assert.Null(s.Next(t += 1));
+        Assert.True(s.Finished);                                  // budget used up: nothing more to wait for
+        Assert.Equal(3, s.Ready);
+    }
 
     private static PrefetchPlan SmallPlan(int n) =>
         new(Enumerable.Range(0, n).Select(i => new PrefetchItem(ClipKey.Compute("v", Delivery.Lively, "zh", "t" + i, "1"), HostSeat.PlayByPlay, "v", Delivery.Lively, "zh", "t" + i, 100 - i, "t")).ToList(), 0, n);

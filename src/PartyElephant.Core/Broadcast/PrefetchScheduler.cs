@@ -10,6 +10,8 @@ namespace PartyElephant.Core.Broadcast;
 /// after the last live request ended (the next live line usually follows within a second or two).</item>
 /// <item><b>Resumable</b>: a new plan keeps what is already ready (cached) and what is in flight; items cancelled by us go
 /// back in the queue; a cancelled-and-restarted prefetch never re-renders a ready clip.</item>
+/// <item><b>Budget</b>: <see cref="SetBudget"/> bounds how many renders may start (the party's share, plan 4.9); when it is used up
+/// the scheduler counts as finished.</item>
 /// <item><b>Failures</b>: an item that fails twice is skipped for this plan; every failure delays the next start (2, 4 ... 30 s).</item>
 /// </list>
 /// </summary>
@@ -26,6 +28,12 @@ public sealed class PrefetchScheduler
     private double _lastStart = double.NegativeInfinity, _liveFreeAt = double.NegativeInfinity, _backoffUntil = double.NegativeInfinity;
     private int _consecutiveFailures;
     private bool _live;
+    private int _budget = int.MaxValue;
+
+    /// <summary>How many renders may still start (int.MaxValue = no limit).</summary>
+    public int BudgetLeft => _budget;
+    /// <summary>Sets how many more renders may start; call when a party begins.</summary>
+    public void SetBudget(int starts) => _budget = starts;
 
     /// <summary>Clips in the plan.</summary>
     public int Total => _plan.Count;
@@ -35,7 +43,7 @@ public sealed class PrefetchScheduler
     /// <summary>Items skipped because they failed <see cref="MaxAttempts"/> times.</summary>
     public int Skipped => _plan.Count(i => !_ready.Contains(i.Key) && _attempts.GetValueOrDefault(i.Key) >= MaxAttempts);
     /// <summary>Nothing left to render (everything is ready or skipped) and nothing in flight.</summary>
-    public bool Finished => _inFlight.Count == 0 && _plan.All(i => _ready.Contains(i.Key) || _attempts.GetValueOrDefault(i.Key) >= MaxAttempts);
+    public bool Finished => _inFlight.Count == 0 && (_budget <= 0 || _plan.All(i => _ready.Contains(i.Key) || _attempts.GetValueOrDefault(i.Key) >= MaxAttempts));
     public IReadOnlyCollection<string> InFlightKeys => _inFlight;
 
     /// <summary>
@@ -81,12 +89,14 @@ public sealed class PrefetchScheduler
     /// <summary>The next item to render now, or null (nothing left, at the concurrency cap, throttled, yielding or backing off). The item counts as in flight.</summary>
     public PrefetchItem? Next(double now)
     {
+        if (_budget <= 0) return null;
         if (_inFlight.Count >= MaxConcurrent || Yielding(now) || now < _backoffUntil || now - _lastStart < MinStartGap) return null;
         foreach (var i in _plan)
         {
             if (_ready.Contains(i.Key) || _inFlight.Contains(i.Key) || _attempts.GetValueOrDefault(i.Key) >= MaxAttempts) continue;
             _inFlight.Add(i.Key);
             _lastStart = now;
+            if (_budget != int.MaxValue) _budget--;
             return i;
         }
         return null;
@@ -100,7 +110,7 @@ public sealed class PrefetchScheduler
     {
         if (!_inFlight.Remove(key)) return;
         if (ok) { _ready.Add(key); _consecutiveFailures = 0; return; }
-        if (aborted) return;
+        if (aborted) { if (_budget != int.MaxValue) _budget++; return; }       // we cancelled it: it does not count against the budget
         _attempts[key] = _attempts.GetValueOrDefault(key) + 1;
         _consecutiveFailures++;
         _backoffUntil = now + Math.Min(MaxBackoff, 2 * Math.Pow(2, Math.Min(_consecutiveFailures, 5) - 1));

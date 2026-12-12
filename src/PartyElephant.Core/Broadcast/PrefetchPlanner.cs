@@ -37,9 +37,10 @@ public static class SpeechCacheMath
 /// <param name="Names">The players' names exactly as on the roster (duplicates and blanks are ignored).</param>
 /// <param name="DaysToChristmas">For the greeting line; null as in <see cref="FactsSheet.DaysToChristmas"/>.</param>
 /// <param name="PartyMoments">Also plan the lines of the party moments (greeting, gift picker, podium, sign-off).</param>
+/// <param name="LaterGames">Minigames that may follow (the rest of the party's order, or the chosen set in the lobby): planned after everything of the selected game, at a third of the priority.</param>
 public sealed record PrefetchInput(
     VoiceCatalogue Catalogue, HostVoice PlayByPlay, HostVoice Colour, string Lang, string? GameId, string? GameName,
-    IReadOnlyList<string> Names, PartySetup Setup, int? DaysToChristmas, bool PartyMoments = true, int MaxClips = PrefetchPlanner.DefaultMaxClips);
+    IReadOnlyList<string> Names, PartySetup Setup, int? DaysToChristmas, bool PartyMoments = true, int MaxClips = PrefetchPlanner.DefaultMaxClips, IReadOnlyList<string>? LaterGames = null);
 
 /// <summary>
 /// Works out which (host voice, level, text) clips the live path is likely to ask for, so they can be rendered ahead
@@ -57,6 +58,8 @@ public static class PrefetchPlanner
 {
     public const int DefaultMaxClips = 600;
     private const int Variants = 12;
+    /// <summary>Priority share of a game that is not the selected one (its clips come after the selected game's best ones).</summary>
+    public const double LaterGameShare = 0.35;
 
     private const double PartyGreeting = 9.4, PartyKey = 4.5, PartyPicker = 3.5, PartyFallback = 1.6;
 
@@ -81,6 +84,8 @@ public static class PrefetchPlanner
         }
 
         if (input.GameId is { } game) PlanGame(input, game, names, Add);
+        foreach (string later in (input.LaterGames ?? []).Where(g => g != input.GameId).Distinct())
+            PlanGame(input, later, names, (seat, level, text, pri, src, pbp) => Add(seat, level, text, Math.Min(pri, 10) * LaterGameShare, src, pbp));
         if (input.PartyMoments) PlanMoments(input, names, Add);
 
         var ordered = found.Values.OrderByDescending(i => i.Priority).ThenBy(i => i.Source, StringComparer.Ordinal).ThenBy(i => i.Text, StringComparer.Ordinal).ToList();
