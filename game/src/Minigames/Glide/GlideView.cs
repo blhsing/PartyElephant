@@ -74,6 +74,7 @@ public partial class GlideView : MgView
     private bool _camInit;
     private int _musicTier = 1, _speedStep;
     private readonly List<Glider> _winners = new();
+    private readonly List<MgNameTag> _tagList = new();
     private double _confettiT;
     private float[] _isleSeed = [];
 
@@ -173,9 +174,10 @@ public partial class GlideView : MgView
             g.Chibi.Play("glide");
             g.Chibi.Desync(Mg.Hash(i * 5 + 2));
             g.Tag = AddTag(seat, p.Id);
+            _tagList.Add(g.Tag);
             g.Tag.LifeFill = true;   // lives = the tag's fill: each life lost turns a third of it white
             g.Tag.SetPips(3);
-            g.Tag.Modulate = new Color(1, 1, 1, N > 12 ? 0.72f : 0.85f);     // tags must not hide what is coming either
+            g.Tag.Modulate = new Color(1, 1, 1, N > 12 ? 0.85f : 0.92f);     // tags must not hide what is coming either
             g.Tag.Visible = false;
             float a = Mathf.Tau * i / Math.Max(1, N);
             g.Pos = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * _radius * 0.5f;
@@ -348,6 +350,7 @@ public partial class GlideView : MgView
             if (g.State == 3 || g.State < 0 || g.Ko) { g.Tag.Visible = false; continue; }
             g.Tag.Follow(_cam, g.Pos + new Vector3(0, Ended && _winners.Contains(g) ? 1.25f : 0.6f, 0), 6);
         }
+        DeclutterTags(_tagList, t => Ended && _winners.Exists(w => w.Tag == t));
 
         // snow streaks rushing past
         _streak += fdt * (18 + _speed * 1.2f);

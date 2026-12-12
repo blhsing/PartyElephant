@@ -110,17 +110,33 @@ public static class Mg
         get
         {
             if (_font is not null) return _font;
-            var zh = FontZh;
+            var zh = (Font)new FontVariation { BaseFont = FontZh, VariationEmbolden = 0.8f };      // bold-ish Chinese next to Fredoka 700
             var fredoka = LoadFont("res://assets/fonts/Fredoka-Variable.ttf");
             if (fredoka is null) return _font = zh;
             var fv = new FontVariation { BaseFont = fredoka };
-            fv.VariationOpentype = new Godot.Collections.Dictionary { { "wght", 700 } };
+            fv.VariationOpentype = new Godot.Collections.Dictionary { [TextServerManager.GetPrimaryInterface().NameToTag("wght")] = 700 };
             fv.Fallbacks = [zh];
             return _font = fv;
         }
     }
 
-    public static Font FontZh => _fontZh ??= LoadFont("res://assets/fonts/jf-openhuninn-2.1.ttf") ?? ThemeDB.FallbackFont;
+    private static Font? _nameFont;
+    /// <summary>Player names (art review): Fredoka 600 for Latin, 粉圓 emboldened 0.8 for Traditional Chinese.</summary>
+    public static Font NameFont
+    {
+        get
+        {
+            if (_nameFont is not null) return _nameFont;
+            var fredoka = LoadFont("res://assets/fonts/Fredoka-Variable.ttf");
+            if (fredoka is null) return _nameFont = FontZh;
+            var zh = new FontVariation { BaseFont = FontZh, VariationEmbolden = 0.8f };
+            var fv = new FontVariation { BaseFont = fredoka, VariationOpentype = new Godot.Collections.Dictionary { [TextServerManager.GetPrimaryInterface().NameToTag("wght")] = 600 } };
+            fv.Fallbacks = [zh];
+            return _nameFont = fv;
+        }
+    }
+
+    public static Font FontZh =>_fontZh ??= LoadFont("res://assets/fonts/jf-openhuninn-2.1.ttf") ?? ThemeDB.FallbackFont;
 
     private static Font? LoadFont(string path)
     {

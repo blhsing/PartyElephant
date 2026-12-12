@@ -46,6 +46,7 @@ public partial class TrapdoorView : MgView
     private Vector3 _zoomDir;
     private float _size = 1.12f, _treeH = 1;
     private readonly List<Runner> _winners = new();
+    private readonly List<MgNameTag> _tagList = new();
     private double _confettiT;
 
     protected override void Build()
@@ -102,6 +103,7 @@ public partial class TrapdoorView : MgView
             r.Chibi.Position = r.Pos;
             r.Chibi.FaceTo(r.Pos);
             r.Tag = AddTag(seat, p.Id);
+            _tagList.Add(r.Tag);
             r.Tag.Visible = false;
             _rings.Multimesh.SetInstanceColor(i, Mg.Lin(Mg.SlotColor(seat)));
             _runners[p.Id] = r;
@@ -509,6 +511,7 @@ public partial class TrapdoorView : MgView
             if (r.State == 3 || r.State < 0 || r.Gone) { r.Tag.Visible = false; continue; }
             r.Tag.Follow(_cam, r.Pos + new Vector3(0, _size * 1.08f, 0), 3);
         }
+        DeclutterTags(_tagList, t => Ended && _winners.Exists(w => w.Tag == t));
         // countdown numerals stick to the tree
         if (_count.Visible || _wave.Visible)
         {

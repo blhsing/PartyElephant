@@ -142,7 +142,7 @@ orange) and confusable pairs (red/green, blue/violet, pink/orange) differ in mar
 Pattern: vivid = solid fill; light = solid with a ring of white dots; deep = diagonal lighter stripes. Use the
 pattern on larger surfaces (bumper ball shell, glider wings, pan handle, floor ring under the feet, roster chip).
 
-In 3D every player gets: a name tag (cream gift tag, name in ink, slot marker on the left, 2 px slot-colour border),
+In 3D every player gets: a name tag (opaque cream gift tag, name in plum ink, a 40 px numbered slot badge pinned on the left, 3 px plum outline + 4 px slot-colour border; names 32 px in shared-camera games, 28 px with more than 12 players; Fredoka 600, 粉圓 emboldened 0.8; when tags overlap the tag collapses to its numbered badge, the number is never hidden),
 a ground ring or shell in slot colour + pattern, and the same marker on the phone header so players find
 themselves. Text on a slot colour: ink on vivid and light tones except Blue/Violet/Red vivid (white); white on deep.
 

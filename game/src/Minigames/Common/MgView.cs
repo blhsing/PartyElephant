@@ -247,16 +247,42 @@ public abstract partial class MgView : MinigameViewBase
         return new Vector3(_rng.RandfRange(-a, a), _rng.RandfRange(-a, a), 0);
     }
 
-    /// <summary>The name tag above a player (always the name: no marker-only mode, even for 36 players; crowded scenes
-    /// get smaller, compact tags).</summary>
+    /// <summary>The name tag above a player (numbered badge + name, even for 36 players; crowded scenes
+    /// get compact tags; <see cref="DeclutterTags"/> folds overlapping ones to the numbered badge).</summary>
     protected MgNameTag AddTag(int slot, int playerId, bool pips = false)
     {
-        float size = N <= 8 ? 26 : N <= 16 ? 24 : N <= 24 ? 22 : 20;
-        var tag = MgNameTag.Create(slot, NameOf(playerId), size, N > 12, marker: false);   // the name alone (slot colour on the border)
+        float size = N <= 12 ? 32 : 28;      // art review: 32 px names in shared-camera games, 28 px with a crowd
+        var tag = MgNameTag.Create(slot, NameOf(playerId), size, N > 12);   // numbered badge + name; the badge alone when tags overlap (DeclutterTags)
         if (pips) tag.SetPips(3);
         Hud2D.AddChild(tag);
         return tag;
     }
+
+    /// <summary>
+    /// Name tags of a shared-camera scene overlap when players bunch up. Tags are walked nearest first (lowest on
+    /// screen): one whose full rectangle comes within the exclusion margin (12 px) of a rectangle already kept
+    /// collapses to its numbered badge (the number is never hidden); it grows back when the room is free again.
+    /// Players for whom <paramref name="keepFull"/> is true (winners) are never collapsed.
+    /// </summary>
+    protected void DeclutterTags(IEnumerable<MgNameTag> tags, Func<MgNameTag, bool>? keepFull = null)
+    {
+        _declutter.Clear();
+        foreach (var t in tags) if (t.Visible) _declutter.Add(t);
+        _declutter.Sort((x, y) => y.Anchor.Y.CompareTo(x.Anchor.Y));
+        _declutterKept.Clear();
+        const float Margin = 6;
+        foreach (var t in _declutter)
+        {
+            var full = t.FullRect.Grow(Margin);
+            bool clash = false;
+            foreach (var k in _declutterKept) if (k.Intersects(full)) { clash = true; break; }
+            bool collapse = clash && !(keepFull?.Invoke(t) ?? false);
+            t.SetCollapsed(collapse);
+            _declutterKept.Add(collapse ? t.BadgeRect.Grow(Margin) : full);
+        }
+    }
+    private readonly List<MgNameTag> _declutter = new();
+    private readonly List<Rect2> _declutterKept = new();
 
     protected sealed override void OnSession(SessionView session)
     {

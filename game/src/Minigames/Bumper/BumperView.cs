@@ -69,6 +69,7 @@ public partial class BumperView : MgView
     private Vector3 _camFocus, _camCen;
     private double _confettiT;
     private readonly List<Ball> _winners = new();
+    private readonly List<MgNameTag> _tagList = new();
 
     protected override int ParticleCapacity => 1500;
 
@@ -150,6 +151,7 @@ public partial class BumperView : MgView
             b.Shell.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(seat));
             b.Root.AddChild(b.Shell);
             b.Tag = AddTag(seat, p.Id);
+            _tagList.Add(b.Tag);
             b.Tag.Visible = false;
             // start spread on a circle until the first frame arrives
             float a = Mathf.Tau * i / Math.Max(1, N);
@@ -337,29 +339,6 @@ public partial class BumperView : MgView
         _pop.Show(at, I18n.T("mgScenes.bumper.whee"), Mathf.Clamp(ballPx / MgPop.BaseWidth, 0.4f, 0.9f), Mg.SlotColor(b.Seat).Lightened(0.3f));
     }
 
-    /// <summary>Name tags: with many players they pile up over the rink centre. Tags are walked nearest-first (lowest on
-    /// screen); a tag whose rectangle overlaps one already kept fades out (the colour ring under each ball still says
-    /// whose ball it is). Fades, never pops.</summary>
-    private void DeclutterTags(float dt)
-    {
-        _tagOrder.Clear();
-        foreach (var b in _order) if (b.Tag.Visible) _tagOrder.Add(b);
-        _tagOrder.Sort((x, y) => y.Tag.Position.Y.CompareTo(x.Tag.Position.Y));
-        _kept.Clear();
-        foreach (var b in _tagOrder)
-        {
-            var r = new Rect2(b.Tag.Position, b.Tag.Size).Grow(-3);
-            bool clash = false;
-            foreach (var k in _kept) if (k.Intersects(r)) { clash = true; break; }
-            if (!clash) _kept.Add(r);
-            // winners keep their tags at the end
-            float target = clash && !(Ended && _winners.Contains(b)) ? 0f : 1f;
-            float a = Mathf.MoveToward(b.Tag.Modulate.A, target, dt * 6);
-            b.Tag.Modulate = new Color(1, 1, 1, a);
-        }
-    }
-    private readonly List<Ball> _tagOrder = new();
-    private readonly List<Rect2> _kept = new();
 
     private const string ChargeKey = "c";
     private bool _chargeLogged;
@@ -496,7 +475,7 @@ public partial class BumperView : MgView
             if (b.State == 3 || b.State < 0 || b.Lost) { b.Tag.Visible = false; continue; }
             b.Tag.Follow(_cam, b.Pos + new Vector3(0, BallR + 0.45f, 0), 4);
         }
-        DeclutterTags(fdt);
+        DeclutterTags(_tagList, t => Ended && _winners.Exists(w => w.Tag == t));
         Snowfall(dt, new Vector3(0, 6, 0), new Vector3(_r0 + 6, 5, _r0 + 6), 26, 0.14f, 1.6f);
         if (Ended && _winners.Count > 0)
         {
