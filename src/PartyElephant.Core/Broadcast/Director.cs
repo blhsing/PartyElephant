@@ -21,6 +21,7 @@ public sealed class Director
     public const double BudgetWindow = 60.0, BudgetMax = 0.65;
     public const double ExcitementHalfLife = 4.0;
     public const double ReactDelay = 1.4, ReactPatience = 1.5;
+    public const double ReviewPatience = 6.0;
     private const int MemorySize = 12;
 
     private readonly string _lang;
@@ -34,6 +35,9 @@ public sealed class Director
     private double _lastSpeechEnd = double.NegativeInfinity;
     private double _lastCallStart = double.NegativeInfinity;
     private double _reactAt = -1;
+    private bool _replayActive;
+    private string? _reviewKind;
+    private double _reviewAt = -1, _reviewExpires = -1;
 
     public Director(string lang, Random rng, LineValidator validator)
     {
@@ -50,11 +54,18 @@ public sealed class Director
 
     public IReadOnlyList<string> Memory => _memory;
 
+    /// <summary>True while an instant replay is on screen: live calls that are not big are dropped (the inset shows them and the replay call comes first), banter is not asked for.</summary>
+    public bool ReplayActive => _replayActive;
+
+    /// <summary>Review kinds with a template (<c>*.review.kind</c>).</summary>
+    public static readonly string[] ReviewKinds = ["overtake", "crash", "jump", "fell", "item", "boost", "steal", "pop", "finish"];
+
     /// <summary>Forget everything about the last game (the memory of used lines stays across games).</summary>
     public void ResetGame(string gameId, double now)
     {
         GameId = gameId;
         _pending.Clear(); _recent.Clear(); _lastCall.Clear();
+        _replayActive = false; _reviewKind = null; _reviewAt = -1;
         _reactAt = -1;
         _lastSpeechEnd = now;       // the first banter waits for a quiet spell, not for the game start
     }
@@ -67,6 +78,26 @@ public sealed class Director
     {
         _recent.Add((now, e.Significance));
         if (_recent.Count > 64) _recent.RemoveRange(0, _recent.Count - 64);
+    }
+
+    /// <summary>
+    /// An instant replay starts (highlight layer): the play-by-play host calls it ("and here is the replay"), and while it runs live calls that are
+    /// not big are dropped. <paramref name="reviewKind"/> (one of <see cref="ReviewKinds"/>, or null for none) is what the colour host reviews after it.
+    /// </summary>
+    public void ReplayStarted(string? reviewKind, int playerId, string? name, double now)
+    {
+        _replayActive = true;
+        _reviewKind = reviewKind is not null && Array.IndexOf(ReviewKinds, reviewKind) >= 0 ? reviewKind : null;
+        _reviewAt = -1;
+        _pending.RemoveAll(p => !p.E.Big && p.E.Kind != "replay");
+        _pending.Add((new BroadcastEvent(GameId, "replay", 0, playerId, name, null, 0.6f), now));
+    }
+
+    /// <summary>The replay is over: the colour host reviews it (a short analysis) once the line before it has ended, if the talk budget allows.</summary>
+    public void ReplayEnded(double now)
+    {
+        _replayActive = false;
+        if (_reviewKind is not null) { _reviewAt = now + 0.4; _reviewExpires = now + ReviewPatience; }
     }
 
     public void Push(BroadcastEvent e, double now)
@@ -109,7 +140,7 @@ public sealed class Director
 
     /// <summary>The writer should be asked for banter now: quiet long enough, calm, and under the talk budget.</summary>
     public bool WantsBanter(double now, bool speaking) =>
-        UseWriter && !speaking && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
+        UseWriter && !speaking && !_replayActive && _reviewKind is null && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
         && Excitement(now) < 0.6 && TalkShare(now) < BudgetMax;
 
     /// <summary>
@@ -120,6 +151,7 @@ public sealed class Director
     {
         if (double.IsNegativeInfinity(_lastSpeechEnd)) _lastSpeechEnd = now;      // the quiet timer starts at the first poll
         _pending.RemoveAll(p => now - p.At > StaleSeconds);
+        if (_replayActive) _pending.RemoveAll(p => !p.E.Big && p.E.Kind != "replay");     // a live call would talk over the replay
 
         if (_pending.Count > 0 && !(speaking && !speakingBanter) && now - _lastCallStart >= MinGapSeconds)
         {
@@ -150,6 +182,26 @@ public sealed class Director
 
         if (speaking) return null;
 
+        if (_reviewKind is not null && !_replayActive)
+        {
+            if (_reviewAt < 0 || now > _reviewExpires) { if (now > _reviewExpires) _reviewKind = null; }
+            else if (now >= _reviewAt && _pending.Count == 0)
+            {
+                string kind = _reviewKind;
+                _reviewKind = null;
+                if (TalkShare(now) < BudgetMax)
+                {
+                    var t = TemplateLines.Pick(_lang, GameId, "review." + kind, null, _rng, _memory);
+                    if (t is not null && _validator.Check(t, playByPlay: false).Ok)
+                    {
+                        Remember(t);
+                        _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
+                        return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now };
+                    }
+                }
+            }
+        }
+
         if (_reactAt >= 0)
         {
             if (now > _reactAt + ReactPatience) _reactAt = -1;
@@ -165,7 +217,7 @@ public sealed class Director
             }
         }
 
-        if (!UseWriter && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
+        if (!UseWriter && !_replayActive && _reviewKind is null && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
             && Excitement(now) < 0.6 && TalkShare(now) < BudgetMax)
         {
             var t = TemplateLines.Pick(_lang, GameId, "idle", null, _rng, _memory);

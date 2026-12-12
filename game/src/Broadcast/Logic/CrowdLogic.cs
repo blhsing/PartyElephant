@@ -99,6 +99,10 @@ public static class CrowdMap
         new("finish", 0.0f, [C(CrowdKind.Cheer), C(CrowdKind.Applause, 0.8, 0.8f, 0.6)]),
         new("photofinish", 0.0f, [C(CrowdKind.Gasp), C(CrowdKind.Roar, 0.9)]),
         new("steal", 0.0f, [C(CrowdKind.Ooh, 0, 0.8f), C(CrowdKind.Boo, 0.5, 0.9f, 0.7)]),
+        // instant replays (highlight layer): a hum as it starts, an ooh or a gasp on the slow-motion peak
+        new("replay", 0.0f, [C(CrowdKind.Ooh, 0.3, 0.55f, 0.6)]),
+        new("replaypeak", 0.6f, [C(CrowdKind.Gasp, 0, 0.9f), C(CrowdKind.Ooh, 0.35, 0.7f, 0.5)]),
+        new("replaypeak", 0.0f, [C(CrowdKind.Ooh, 0, 0.9f, 0.85)]),
         // the four minigames
         new("done", 0.0f, [C(CrowdKind.Cheer), C(CrowdKind.Applause, 0.7, 0.7f, 0.5)]),
         new("cooked", 0.3f, [C(CrowdKind.Cheer, 0, 0.6f, 0.35)]),
