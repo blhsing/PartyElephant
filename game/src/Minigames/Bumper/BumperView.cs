@@ -116,8 +116,8 @@ public partial class BumperView : MgView
         AddChild(_shardsMm);
 
         // blob shadows + slot rings
-        _shadows = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(new Color(Mg.Ink, 0.38f), soft: 0.6f), "Shadows");
-        _rings = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(null, soft: 0.08f, ring: 0.72f), "Rings");
+        _shadows = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(new Color(Mg.Ink, 0.30f), soft: 0.6f), "Shadows");
+        _rings = Mg.Multi(Mg.GroundQuad(), N, Mg.Mat("bumper_ring"), "Rings");      // 6 px slot-colour band, 3 px plum keyline
         AddChild(_shadows);
         AddChild(_rings);
         // charge-up auras (billboard halos, one per ball)
