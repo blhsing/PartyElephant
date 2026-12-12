@@ -34,6 +34,28 @@ public static class BroadcastData
         }
     }
 
+    public const string EvergreenPath = "res://data/evergreen.json";
+    private static EvergreenBank? _evergreen;
+    private static bool _triedEvergreen;
+
+    /// <summary>The shipped evergreen trivia (<c>res://data/evergreen.json</c>); an empty bank when the file is missing, so the hosts simply have less to say.</summary>
+    public static EvergreenBank Evergreen
+    {
+        get
+        {
+            if (_triedEvergreen) return _evergreen ?? EvergreenBank.Empty;
+            _triedEvergreen = true;
+            try
+            {
+                if (!Godot.FileAccess.FileExists(EvergreenPath)) throw new System.IO.FileNotFoundException(EvergreenPath);
+                _evergreen = EvergreenBank.Parse(Godot.FileAccess.GetFileAsString(EvergreenPath));
+                Log.Info("broadcast", $"evergreen trivia: {_evergreen.Count("zh-TW")} zh-TW, {_evergreen.Count("en")} en");
+            }
+            catch (Exception e) { Log.Warn("broadcast", "evergreen trivia not loaded: " + e.Message); _evergreen = null; }
+            return _evergreen ?? EvergreenBank.Empty;
+        }
+    }
+
     public static SampleLines? Samples
     {
         get

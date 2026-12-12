@@ -15,6 +15,7 @@ public partial class PartySetupForm : VBoxContainer
     private readonly LineEdit _city, _group, _spell;
     private readonly CandyToggle _jokes;
     private readonly Label _note;
+    private readonly ResearchRow _research = new();
     private GameSettings? _cur;
 
     private static GameClient Client => GameClient.Instance;
@@ -33,6 +34,8 @@ public partial class PartySetupForm : VBoxContainer
         AddChild(Row(T("setup.nameJokes"), _jokes));
         _note = Kit.Wrap(T("setup.note"), 24, Pal.InkSoft);
         AddChild(_note);
+        AddChild(_research);
+        AddChild(Kit.Wrap(T("research.note"), 22, Pal.InkSoft));
     }
 
     private LineEdit Field(string hint)
@@ -73,6 +76,7 @@ public partial class PartySetupForm : VBoxContainer
         if (!_group.HasFocus()) _group.Text = st.PartyGroup ?? "";
         if (!_spell.HasFocus()) _spell.Text = st.PartyGroupSpelling ?? "";
         _jokes.SetOn(st.NameJokes);
+        _research.Refresh(st);
     }
 
     public void FocusFirst() => _city.GrabFocus();

@@ -21,11 +21,12 @@ public sealed record FactsInput(
     IReadOnlyDictionary<string, object?>? MomentFacts,
     IReadOnlyCollection<string> Evidence,
     IReadOnlyList<string> UsedJokes,
-    string? Task = null);
+    string? Task = null,
+    IReadOnlyList<string>? Research = null);
 
 /// <summary>
 /// The compact JSON of facts sent to the writer: roster, standings, story so far, history, the party setup, the current game
-/// and its rules, and the number of days to Christmas (never the date, decision 25). Also the plain text of its values and the
+/// and its rules, the season and the number of days to Christmas (never the date, decision 25), and a few research-sheet notes. Also the plain text of its values and the
 /// evidence categories, which the validator uses to decide which claims are backed. Keys are in the game's language.
 /// </summary>
 public sealed record FactsSheet(string Json, string ValuesText, IReadOnlyList<string> Names, IReadOnlySet<string> Evidence)
@@ -87,6 +88,7 @@ public sealed record FactsSheet(string Json, string ValuesText, IReadOnlyList<st
             if (days == 0) party[K("今天", "today")] = K("就是聖誕節", "is Christmas");
             else party[K("離聖誕節還有幾天", "days_to_christmas")] = days;
         }
+        party[K("季節", "season")] = ResearchSheet.SeasonName(f.Now, f.Lang);
         party[K("名字玩笑", "name_jokes")] = f.Setup.NameJokes ? K("可以（溫和）", "allowed, gently") : K("不可以", "not allowed");
 
         var root = new Dictionary<string, object?>
@@ -103,6 +105,8 @@ public sealed record FactsSheet(string Json, string ValuesText, IReadOnlyList<st
             root[K("目前遊戲", "current_game")] = g;
         }
         if (f.MomentFacts is { Count: > 0 }) root[K("這一刻", "this_moment")] = f.MomentFacts;
+        // the research sheet (layer C): a few short verified or evergreen facts, never a date; the writer may use at most one
+        if (f.Research is { Count: > 0 }) root[K("在地與季節小資料", "local_and_seasonal_notes")] = f.Research;
         root[K("用過的笑話", "jokes_used")] = f.UsedJokes;
         root[K("要求", "task")] = f.Task ?? K("寫兩到四行主播與球評的對話", "write two to four lines of dialogue between the two hosts");
 

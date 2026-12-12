@@ -59,6 +59,16 @@ public sealed class FakeModelServer : IDisposable
         usage = new { input_tokens = 100, output_tokens = 30 },
     });
 
+    /// <summary>An Anthropic answer with a web search: a preamble text, the search calls, their results (the given URLs) and the final text.</summary>
+    public static string SearchMessagesJson(string finalText, IEnumerable<string> resultUrls, int searches = 2, int inTok = 40000, int outTok = 2000)
+    {
+        var blocks = new List<object> { new { type = "text", text = "I'll search now." } };
+        for (int i = 0; i < searches; i++) blocks.Add(new { type = "server_tool_use", id = "srvtoolu_" + i, name = "web_search", input = new { query = "q" + i } });
+        blocks.Add(new { type = "web_search_tool_result", tool_use_id = "srvtoolu_0", content = resultUrls.Select(u => new { type = "web_search_result", url = u, title = "t", page_age = "1 day" }).ToArray() });
+        blocks.Add(new { type = "text", text = finalText });
+        return System.Text.Json.JsonSerializer.Serialize(new { id = "msg_s", type = "message", role = "assistant", content = blocks, usage = new { input_tokens = inTok, output_tokens = outTok } });
+    }
+
     private async Task Loop()
     {
         while (!_stop.IsCancellationRequested)

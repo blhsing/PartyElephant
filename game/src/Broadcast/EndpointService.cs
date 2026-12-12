@@ -16,6 +16,27 @@ public static class EndpointService
     private static EndpointStore? _store;
     private static string? _dir;
 
+    private static ResearchService? _research;
+    private static string? _researchDir;
+
+    /// <summary>
+    /// The research sheet of layer C (plan 4.7 item 5): its cache <c>research.json</c> sits in the data folder beside
+    /// <c>endpoints.json</c>. Nothing in it names a player or the group.
+    /// </summary>
+    public static ResearchService Research
+    {
+        get
+        {
+            string dir = System.IO.Path.GetDirectoryName(Store.Path)!;
+            if (_research is null || _researchDir != dir)
+            {
+                _researchDir = dir;
+                _research = new ResearchService(Path.Combine(dir, "research.json"));
+            }
+            return _research;
+        }
+    }
+
     /// <summary>One HttpClient for every model call (time-outs are per call).</summary>
     public static readonly HttpClient Http = new() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
 

@@ -32,6 +32,7 @@ public sealed partial class EndpointsDialog : Control
     private readonly Dictionary<string, Card> _cards = new();
     private Action<int> _banterSel = _ => { }, _researchSel = _ => { };
     private Label _importNote = null!, _routeNote = null!;
+    private ResearchRow _research = null!;
     private static string T(string k) => I18n.T(k);
     private static EndpointStore Store => EndpointService.Store;
     private readonly Modal _modal;
@@ -76,7 +77,9 @@ public sealed partial class EndpointsDialog : Control
         _banterSel = bSel; _researchSel = rSel;
         m.Body.AddChild(Kit.H(16, Kit.Text(T("endpoints.banterBy"), 28, Pal.Ink, true), bRow, Kit.Spacer(24, 0), Kit.Text(T("endpoints.researchBy"), 28, Pal.Ink, true), rRow));
         _routeNote = Kit.Wrap("", 24, Pal.InkSoft);
+        _research = new ResearchRow();
         m.Body.AddChild(_routeNote);
+        m.Body.AddChild(_research);
 
         var import = new CandyButton(T("endpoints.import"), Candy.Ice, 26, "refresh", Import);
         _importNote = Kit.Wrap(T("endpoints.importNote"), 24, Pal.InkSoft);
@@ -239,5 +242,6 @@ public sealed partial class EndpointsDialog : Control
         _banterSel(cfg.BanterSlot == SlotIds.OpenAi ? 0 : 1);
         _researchSel(cfg.ResearchSlot == SlotIds.OpenAi ? 0 : 1);
         _routeNote.Text = cfg.BanterWriter() is null ? T("endpoints.banterNone") : T("endpoints.privacy");
+        if (GameClient.Instance.Session?.Settings is { } st) _research.Refresh(st);
     }
 }
