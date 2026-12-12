@@ -29,19 +29,66 @@ PALETTE = {
     "Frost": "EAF4FF", "Cream": "FFF6E5", "Red": "F2364B",
     "Pine": "27B36A", "Gold": "FFC93C", "Caramel": "E08A1E",
     "Ice": "38B6FF",
+    # Polish pass: more saturated toy colours (names are free to use in any script).
+    "Orange": "FF7A1A", "Pink": "FF5FA2", "Teal": "12C2B0", "Purple": "8B4DFF",
+    "Lime": "9BE02B", "Sky": "6EC8FF", "Navy": "1F3FA8", "Brown": "7A4524",
+    "Tan": "D9A066", "Charcoal": "2B2B36", "Blush": "FFB3C7", "Mint": "9FF0CF",
+    "DeepRed": "B3162C", "Forest": "13803F", "Lemon": "FFE45C",
+    "Fir": "1E5B34", "FirDark": "123D24", "Bark": "4A3020", "Wax": "FFF1D6", "Berry": "C8102E",
+    "Ginger": "A8602A", "Icing": "FFFAF0", "Brass": "C99A3C", "Burgundy": "7A1022", "Steel": "8A93A3",
 }
-# Material name, hex, roughness, emission strength
+# Finish of every palette key: (roughness, metallic, clearcoat weight). Fixed trim is glossy painted plastic.
+FINISH_DEFAULT = (.34, 0, .55)
+FINISH = {
+    "Plum": (.5, 0, .2), "Midnight": (.42, 0, .3), "Snow": (.4, 0, .5), "Frost": (.35, 0, .6),
+    "Cream": (.4, 0, .5), "Charcoal": (.5, 0, .3),
+    "Fir": (.88, 0, 0), "FirDark": (.9, 0, 0), "Bark": (.92, 0, 0), "Wax": (.55, 0, 0), "Berry": (.25, 0, .8),
+    "Ginger": (.78, 0, 0), "Icing": (.5, 0, .2), "Brass": (.32, .9, 0), "Steel": (.35, .9, 0),
+}
+# Material name, hex, roughness, emission strength, metallic, clearcoat
 SPECIAL = {
-    "Slot": ("SLOT_BODY", "F4F4F4", .60, 0),
-    "Ink": ("OUTLINE", PALETTE["Plum"], .75, 0),
-    "Lamp": ("TRIM_Lamp", PALETTE["Cream"], .48, .45),
-    "Glow": ("TRIM_Glow", PALETTE["Gold"], .50, 2.0),
-    "Satin": ("TRIM_Satin", PALETTE["Red"], .44, 0),
-    "Window": ("EMIT_WINDOW", PALETTE["Gold"], .54, 1.35),
-    "Enamel": ("TRIM_Enamel", PALETTE["Red"], .36, 0),
-    "Glass": ("TRIM_Glass", "8FD0FF", .39, 0),
-    "Paper": ("PAPER", PALETTE["Pine"], .78, 0),
+    "Slot": ("SLOT_BODY", "F2364B", .26, 0, 0, 1.0),
+    "Ink": ("OUTLINE", PALETTE["Plum"], .75, 0, 0, 0),
+    "Lamp": ("TRIM_Lamp", "FFF3C4", .12, .9, 0, 1.0),
+    "Glow": ("TRIM_Glow", PALETTE["Gold"], .50, 2.0, 0, 0),
+    "Satin": ("TRIM_Satin", PALETTE["Red"], .30, 0, 0, .8),
+    "Window": ("EMIT_WINDOW", PALETTE["Gold"], .54, 1.35, 0, 0),
+    "Enamel": ("TRIM_Enamel", PALETTE["Red"], .22, 0, 0, 1.0),
+    "Glass": ("TRIM_Glass", "8FD0FF", .08, 0, 0, 1.0),
+    "Paper": ("PAPER", PALETTE["Pine"], .70, 0, 0, 0),
+    # Metals and tyres. Metallic and clear coat survive glTF (metallicFactor, KHR_materials_clearcoat).
+    "Chrome": ("TRIM_Chrome", "E6EAF2", .12, 0, 1.0, 0),
+    "Silver": ("TRIM_Silver", "C9CED8", .22, 0, 1.0, 0),
+    "GoldMetal": ("TRIM_GoldMetal", "FFC93C", .20, 0, 1.0, 0),
+    "Rubber": ("TRIM_Rubber", "26262E", .78, 0, 0, 0),
+    "Tinsel": ("TRIM_Tinsel", "FFD86B", .16, .0, 1.0, 0),
+    "Sparkle": ("TRIM_Sparkle", "FFFFFF", .30, 1.2, 0, 0),
+    "Candle": ("TRIM_Candle", "FFF6E5", .55, 0, 0, 0),
+    # Realistic set (PBR factors only, no textures). Alpha materials export as glTF BLEND.
+    "Powder": ("TRIM_Powder", "F4F8FF", .92, 0, 0, 0),
+    "IceGlass": ("TRIM_IceGlass", "8FD2FF", .05, 0, 0, 1.0, .55),
+    "GlassClear": ("TRIM_GlassClear", "BFE3FF", .03, 0, 0, 1.0, .35),
+    "Bulb": ("TRIM_Bulb", "FFE9B0", .10, 2.2, 0, 0),
+    "BulbRed": ("TRIM_BulbRed", "FF3040", .10, 2.0, 0, 0),
+    "BulbGreen": ("TRIM_BulbGreen", "30FF70", .10, 2.0, 0, 0),
+    "BulbBlue": ("TRIM_BulbBlue", "4090FF", .10, 2.0, 0, 0),
+    "Fabric": ("TRIM_Fabric", "B3162C", 1.0, 0, 0, 0),
+    "Flame": ("TRIM_Flame", "FFB347", .5, 3.0, 0, 0),
 }
+CUSTOM = {}
+
+
+def define(key, hex_rgb, rough=.34, metal=0, coat=.55, glow=0, alpha=1.0):
+    """Register a new fixed-trim material TRIM_<key> (or reuse a palette key name for a recolour)."""
+    CUSTOM[key] = ("TRIM_" + key, hex_rgb, rough, glow, metal, coat, alpha)
+
+
+def set_slot(hex_rgb):
+    """Default colour of SLOT_BODY (the game overrides it with the player's slot colour). Call before emitting Body."""
+    SPECIAL["Slot"] = SPECIAL["Slot"][:1] + (hex_rgb,) + SPECIAL["Slot"][2:]
+    mat = bpy.data.materials.get("SLOT_BODY")
+    if mat:
+        _paint(mat, hex_rgb, *SPECIAL["Slot"][2:])
 
 
 def linear(hex_rgb):
@@ -52,23 +99,39 @@ def linear(hex_rgb):
     return tuple(channel(h[i:i+2]) for i in (0, 2, 4)) + (1.0,)
 
 
+def _paint(mat, color, rough, glow, metal, coat, alpha=1.0):
+    mat.diffuse_color = linear(color)
+    mat.roughness = rough
+    mat.metallic = metal
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    bsdf.inputs['Base Color'].default_value = linear(color)
+    bsdf.inputs['Roughness'].default_value = rough
+    bsdf.inputs['Metallic'].default_value = metal
+    for name, val in (('Coat Weight', coat), ('Coat Roughness', .06)):
+        if name in bsdf.inputs:
+            bsdf.inputs[name].default_value = val
+    if alpha < 1:
+        bsdf.inputs['Alpha'].default_value = alpha
+        mat.surface_render_method = 'BLENDED'
+    if glow:
+        bsdf.inputs['Emission Color'].default_value = linear(color)
+        bsdf.inputs['Emission Strength'].default_value = glow
+
+
 def material(key):
-    if key in SPECIAL:
-        name, color, rough, glow = SPECIAL[key]
+    if key in CUSTOM:
+        name, color, rough, glow, metal, coat, alpha = (CUSTOM[key] + (1.0,))[:7]
+    elif key in SPECIAL:
+        name, color, rough, glow, metal, coat, alpha = (SPECIAL[key] + (1.0,))[:7]
     else:
-        name, color, rough, glow = "TRIM_" + key, PALETTE[key], .60, 0
+        r, m, ct = FINISH.get(key, FINISH_DEFAULT)
+        name, color, rough, glow, metal, coat, alpha = "TRIM_" + key, PALETTE[key], r, 0, m, ct, 1.0
     # Factory reset invalidates RNA references between assets.
     mat = bpy.data.materials.get(name)
     if mat is None:
         mat = bpy.data.materials.new(name)
         mat.use_nodes = True
-        mat.diffuse_color = linear(color)
-        bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-        bsdf.inputs['Base Color'].default_value = linear(color)
-        bsdf.inputs['Roughness'].default_value = rough
-        if glow:
-            bsdf.inputs['Emission Color'].default_value = linear(color)
-            bsdf.inputs['Emission Strength'].default_value = glow
+        _paint(mat, color, rough, glow, metal, coat, alpha)
         if key == "Ink":
             mat.use_backface_culling = True
     return mat
@@ -281,7 +344,7 @@ def wheels(root, front, rear, hub="Gold", chunky=False, sides=16):
     """Axle specs are (Y, half track, tyre radius, tyre width)."""
     axle_mesh = Mesh()
     for end, (y, track, r, w) in zip("FR", (front, rear)):
-        axle_mesh.cyl((0, y, r), r*.28, 2*track, "Plum", 'X', 8)
+        axle_mesh.cyl((0, y, r), r*.28, 2*track, "Charcoal", 'X', 8)
         for s, side in ((1, "L"), (-1, "R")):
             tag = end + side
             pos = (s*track, y, r)
@@ -299,7 +362,7 @@ def wheels(root, front, rear, hub="Gold", chunky=False, sides=16):
                     radius = r*scale*(.90 if chunky and i % 3 == 1 else 1)
                     row.append((d*w, radius*a, radius*b))
                 rows.append(row)
-            tire.stack(rows, "Midnight")
+            tire.stack(rows, "Rubber")
             wheel = tire.emit("Wheel_" + tag, parent, min(.021, .085*r), pos, -r)
             # Stamp the button into one hub profile. A single tyre material
             # avoids a pair of export splits around the shoulders.

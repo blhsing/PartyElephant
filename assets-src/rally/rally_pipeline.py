@@ -27,7 +27,8 @@ if os.path.isdir(PYLIBS):
 def parse_args():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     o = {'render': True, 'outdir': os.path.join(HERE, '_build'),
-         'previews': os.path.abspath(os.path.join(HERE, '..', '..', '.local', 'astra', 'rally_previews')), 'scripts': []}
+         'previews': os.path.abspath(os.path.join(HERE, '..', '..', '.local', 'astra', 'rally_previews')), 'scripts': [],
+         'views': None, 'res': (960, 720), 'samples': 48, 'outline': False, 'tint': None, 'suffix': ''}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -35,6 +36,18 @@ def parse_args():
             o['render'] = False
         elif a == '--outdir':
             i += 1; o['outdir'] = os.path.abspath(argv[i])
+        elif a == '--views':
+            i += 1; o['views'] = argv[i].split(',')
+        elif a == '--res':
+            i += 1; o['res'] = tuple(int(t) for t in argv[i].split('x'))
+        elif a == '--samples':
+            i += 1; o['samples'] = int(argv[i])
+        elif a == '--outline':
+            o['outline'] = True
+        elif a == '--tint':
+            i += 1; o['tint'] = argv[i]
+        elif a == '--suffix':
+            i += 1; o['suffix'] = argv[i]
         elif a == '--previews':
             i += 1; o['previews'] = os.path.abspath(argv[i])
         else:
@@ -232,11 +245,17 @@ def process(path, o):
         res['objects'] = sorted(x.name for x in bpy.context.scene.objects)
         res['materials'] = sorted(m.name for m in bpy.data.materials)
         res['budget_ok'] = total <= budget
+        missing = [o.name for o in mesh_objects() if not o.data.materials or any(s.material is None for s in o.material_slots)]
+        res['missing_materials'] = missing
+        res['glb_ok'] = res['glb_verts'] <= res['budget']
+        res['valid'] = bool(res['budget_ok'] and res['glb_ok'] and not missing)
         if o['render']:
-            setup_render(640, 480)
-            files, sheet = render_views(name, o['previews'])
-            res['previews'] = files
-            res['sheet'] = sheet
+            import rally_render
+            rally_render.setup(o['res'][0], o['res'][1], o['samples'], o['outline'])
+            if o['tint']:
+                rally_render.tint_slot(o['tint'])
+            views = o['views'] or (['hero', 'rear', 'side', 'front'] if name.startswith('car_') else ['hero', 'rear'])
+            res['previews'] = rally_render.render(name, o['previews'], views, o['suffix'])
         res['ok'] = True
     except Exception as e:
         res['error'] = f'{type(e).__name__}: {e}'
