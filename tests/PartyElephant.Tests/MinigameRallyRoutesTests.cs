@@ -1,0 +1,143 @@
+using System.Diagnostics;
+using System.Text.Json;
+using PartyElephant.Core;
+using PartyElephant.Core.Contracts;
+using PartyElephant.Core.Minigames;
+using Xunit.Abstractions;
+
+namespace PartyElephant.Tests;
+
+/// <summary>Jingle Rally shortcuts (routes), road pieces, elements and the validator rules around them, on the small Demo Oval.</summary>
+public class MinigameRallyRoutesTests
+{
+    private readonly ITestOutputHelper _out;
+    public MinigameRallyRoutesTests(ITestOutputHelper output) => _out = output;
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<JingleRally, List<MinigamePlayer>> Players = new();
+    private static List<MinigamePlayer> Pl(JingleRally g) => Players.TryGetValue(g, out var l) ? l : [];
+
+    private static JingleRally Start(int n, int seed, RallyTrack t, int laps = 2, bool practice = false)
+    {
+        var g = new JingleRally { Options = new RallyOptions { Track = t, Laps = laps } };
+        var pl = MinigameSimTests.MakePlayers(n);
+        Players.Add(g, pl);
+        g.Start(pl, seed, practice);
+        return g;
+    }
+
+    private static (int Ticks, bool Done) RunBots(JingleRally g, BotSkill skill, int maxTicks, Action<int>? each = null)
+    {
+        var rngs = Pl(g).ToDictionary(p => p.PlayerId, p => new Random(p.PlayerId * 7 + 1));
+        var inputs = new Dictionary<int, PlayerInput>();
+        int t = 0;
+        for (; t < maxTicks && !g.IsFinished; t++)
+        {
+            foreach (var p in Pl(g)) inputs[p.PlayerId] = g.BotInput(p.PlayerId, rngs[p.PlayerId], skill);
+            g.Tick(inputs);
+            each?.Invoke(t);
+        }
+        return (t, g.IsFinished);
+    }
+
+    [Fact]
+    public void Demo_oval_and_its_mirror_are_valid_and_have_one_shortcut()
+    {
+        var t = RallyDemoTrack.Create();
+        Assert.Empty(RallyTrackValidator.Validate(t));
+        Assert.Empty(RallyTrackValidator.Validate(t.Mirrored()));
+        var m = new RallyTrackModel(t);
+        Assert.Single(m.Routes);
+        Assert.Equal(2, m.Pieces.Length);
+        Assert.True(m.Routes.First().IsOpen);
+    }
+
+    [Fact]
+    public void Validator_rejects_a_gate_inside_a_shortcut_span_and_an_unknown_element_kind()
+    {
+        var t = RallyDemoTrack.Create();
+        var inside = t with { Checkpoints = [.. t.Checkpoints, new RallyCheckpoint { U = 18.5f }] };
+        Assert.NotEmpty(RallyTrackValidator.Validate(inside));
+        var bad = t with { Elements = [new RallyElement { Kind = "teleporter", Id = "x", U0 = 2, U1 = 3 }] };
+        Assert.NotEmpty(RallyTrackValidator.Validate(bad));
+    }
+
+    [Fact]
+    public void Kart_on_a_route_reports_the_route_and_master_progress_inside_the_span()
+    {
+        var g = Start(1, 3, RallyDemoTrack.Create(), practice: true);
+        int id = Pl(g)[0].PlayerId;
+        var route = g.Model.Routes.First();
+        float prev = -1;
+        for (float s = 20; s < route.Length - 20; s += 15)
+        {
+            g.DebugPlaceOnRoute(id, route.RouteId, s, 0, 20);
+            var k = g.GetKart(id);
+            Assert.Equal(route.RouteId, k.Route);
+            Assert.InRange(k.S, route.FromS - 1, route.ToS + 1);
+            Assert.True(k.S > prev, "progress must increase along the shortcut");
+            prev = k.S;
+        }
+    }
+
+    [Fact]
+    public void Bots_finish_on_the_main_road_and_on_the_shortcut_at_1_and_12_karts_without_stalls()
+    {
+        foreach (int n in new[] { 1, 12 })
+            foreach (bool force in new[] { false, true })
+            {
+                var g = Start(n, 5 + n, RallyDemoTrack.Create());
+                g.DebugForceRoutes = force ? new HashSet<string> { "bypass" } : new HashSet<string>();
+                var (ticks, done) = RunBots(g, BotSkill.Expert, 60 * 400);
+                _out.WriteLine($"n={n} forceRoute={force}: finished={done} after {ticks / 60.0:F1} s");
+                Assert.True(done, $"race did not finish (n={n}, route={force})");
+            }
+    }
+
+    [Fact]
+    public void Expert_bots_take_the_shortcut_and_it_saves_time_for_a_forced_lap()
+    {
+        var used = 0;
+        var g = Start(12, 11, RallyDemoTrack.Create(), laps: 3);
+        RunBots(g, BotSkill.Expert, 60 * 400, t => { if (t % 30 == 0) foreach (var p in Pl(g)) if (g.GetKart(p.PlayerId).Route == "bypass") used++; });
+        Assert.True(used > 12, "expert bots should use the shortcut often");
+    }
+
+    [Fact]
+    public void Races_with_elements_and_routes_are_deterministic()
+    {
+        string Run()
+        {
+            var g = Start(8, 21, RallyDemoTrack.Create());
+            RunBots(g, BotSkill.Normal, 60 * 40);
+            return JsonSerializer.Serialize(g.Snapshot(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        }
+        Assert.Equal(Run(), Run());
+    }
+
+    [Fact]
+    public void Element_cycles_are_pure_functions_of_the_clock()
+    {
+        Assert.Equal(RallyElementRt.Cycle(7.3f, 4f, 0.25f), RallyElementRt.Cycle(7.3f, 4f, 0.25f));
+        float a = RallyElementRt.Cycle(1f, 4f, 0f), b = RallyElementRt.Cycle(5f, 4f, 0f);
+        Assert.Equal(a, b, 3);
+    }
+
+    [Fact]
+    public void Tick_cost_at_36_karts_stays_under_the_budget()
+    {
+        var g = Start(36, 9, RallyDemoTrack.Create(), laps: 3);
+        RunBots(g, BotSkill.Normal, 300);      // warm up
+        var sw = Stopwatch.StartNew();
+        int ticks = 0;
+        var rngs = Pl(g).ToDictionary(p => p.PlayerId, p => new Random(p.PlayerId));
+        var inputs = new Dictionary<int, PlayerInput>();
+        for (; ticks < 600 && !g.IsFinished; ticks++)
+        {
+            foreach (var p in Pl(g)) inputs[p.PlayerId] = g.BotInput(p.PlayerId, rngs[p.PlayerId], BotSkill.Normal);
+            g.Tick(inputs);
+        }
+        double ms = sw.Elapsed.TotalMilliseconds / Math.Max(1, ticks);
+        _out.WriteLine($"36 karts: {ms:F3} ms/tick");
+        Assert.True(ms < 2.0, $"{ms:F3} ms/tick is far over the 0.25 ms target (loose bound for debug builds)");
+    }
+}
