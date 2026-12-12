@@ -362,7 +362,7 @@ public partial class JingleRally : SimBase
             k.Steer = Math.Clamp(err * 1.8f, -1f, 1f);
             float v = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
             k.Accel = v < 14f; k.Brake = false;
-            if (k.StateTicks > 360) { k.Accel = false; k.Brake = true; }
+            if (k.StateTicks > 360) { k.Accel = false; k.Brake = k.Vx * MathF.Sin(k.Psi) - k.Vz * MathF.Cos(k.Psi) > 0.3f; }     // coast to a stop, never into reverse
             k.StateTicks++;
             return;
         }

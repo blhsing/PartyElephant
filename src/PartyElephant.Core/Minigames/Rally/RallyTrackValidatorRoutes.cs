@@ -100,6 +100,7 @@ public static class RallyTiming
 public static partial class RallyTrackValidator
 {
     public const float MinRouteWidth = 5f;
+    public const float MaxGrade = 0.25f;
     public const float MinSaving = 0.8f, MaxSaving = 6f;
     public const float MinBridgeClearance = 5f;     // height between two roads that cross (kart 1.3 m + deck + margin)
     public const float MinRouteRatio = 0.45f, MaxRouteRatio = 2.6f;
@@ -354,6 +355,25 @@ public static partial class RallyTrackValidator
             for (int b = 0; b < a; b++)
                 CheckPieceSeparation(t, m, pieces[a], pieces[b], err);
 
+        // slopes: no grade steeper than 25 % over 8 m (jumps and ramps excluded)
+        for (int pi = 0; pi < pieces.Length; pi++)
+        {
+            var p = pieces[pi];
+            int step = 4;
+            for (int k = 0; k + step < p.Count; k += 2)
+            {
+                float ds = p.S[k + step] - p.S[k];
+                if (ds < 1f) continue;
+                float grade = (p.Y[k + step] - p.Y[k]) / ds;
+                bool jump = p.Data.Gaps.Any(g => p.U[k] > g.U0 - 1.5f && p.U[k + step] < g.U1 + 1.5f) || p.Data.Ramps.Any(r => p.U[k + step] > r.U0 && p.U[k] < r.U1);
+                if (!jump && MathF.Abs(grade) > MaxGrade)
+                {
+                    err($"{(pi == 0 ? "main road" : $"route '{p.RouteId}'")}: the grade near u={p.U[k]:F1} is {grade * 100:F0} % (at most {MaxGrade * 100:F0} %); lengthen the climb or lower the height difference");
+                    break;
+                }
+            }
+        }
+
         // jumps: every gap, every launch pad
         for (int pi = 0; pi < pieces.Length; pi++) ValidateJumps(t, pieces[pi], pi == 0 ? "main road" : $"route '{pieces[pi].RouteId}'", err);
 
@@ -402,7 +422,7 @@ public static partial class RallyTrackValidator
         for (int i = 0; i < a.Count; i += 2)
         {
             float sa = a.S[i];
-            bool aMouth = a.IsOpen && (sa < mouth || sa > a.Length - mouth);
+            bool aMouth = a.IsOpen && (sa < mouth + 40f || sa > a.Length - mouth - 40f);
             for (int j = 0; j < b.Count; j += 2)
             {
                 float dx = a.X[i] - b.X[j], dz = a.Z[i] - b.Z[j];
@@ -415,7 +435,7 @@ public static partial class RallyTrackValidator
                 if (aMouth && b == main && a.IsOpen)
                 {
                     float ms = b.S[j];
-                    bMouth = sa < mouth ? (ms >= a.FromS - 14f && ms <= a.FromS + mouth + 14f) : (ms >= a.ToS - mouth - 14f && ms <= a.ToS + 14f);
+                    bMouth = sa < mouth + 40f ? (ms >= a.FromS - 40f && ms <= a.FromS + mouth + 80f) : (ms >= a.ToS - mouth - 80f && ms <= a.ToS + 40f);
                 }
                 else if (aMouth && b.IsOpen && b != a)
                 {
