@@ -144,7 +144,7 @@ public partial class JingleRally : SimBase
         public bool RoofBumped;
         public float LastCpRel;
         // bots
-        public int BotMode, BotStuck, BotLapse, BotDriftCd; public bool BotDrifting;
+        public int BotMode, BotStuck, BotLapse, BotDriftCd, BotStripMem; public bool BotDrifting, BotAware;
         public float BotNoise;
         public int[] BumpCd = [];
         public sbyte[] BotChoice = [];      // per shortcut: 0 undecided, 1 take it, -1 skip it (decided once per pass)
