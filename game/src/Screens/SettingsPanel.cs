@@ -42,7 +42,7 @@ public partial class SettingsPanel : ScrollContainer
     // ---- live hosts (Hosts section)
     private readonly HBoxContainer _cols = new();
     private CandyButton _pbpPick = null!, _colPick = null!, _pbpSample = null!, _colSample = null!, _urlTest = null!;
-    private Label _pbpBlurb = null!, _colBlurb = null!, _urlNote = null!, _hostNote = null!;
+    private Label _pbpBlurb = null!, _colBlurb = null!, _urlNote = null!, _hostNote = null!, _prefetchNote = null!;
     private Control _pbpStar = null!, _colStar = null!;
     private LineEdit _url = null!;
     private SubtitleBox _sub = null!;
@@ -67,11 +67,13 @@ public partial class SettingsPanel : ScrollContainer
     public override void _EnterTree()
     {
         if (BroadcastController.Instance is { } c) c.Client.StateChanged += OnServerState;
+        if (BroadcastController.Instance is { } p) p.Prefetch.Changed += ShowPrefetch;
     }
 
     public override void _ExitTree()
     {
         if (BroadcastController.Instance is { } c) c.Client.StateChanged -= OnServerState;
+        if (BroadcastController.Instance is { } p) p.Prefetch.Changed -= ShowPrefetch;
         BroadcastController.Instance?.CancelSample();     // closing the settings ends a running sample
     }
 
@@ -285,6 +287,9 @@ public partial class SettingsPanel : ScrollContainer
         left.AddChild(Row(T("settings.hosts.server"), Kit.H(10, _url, _urlTest).Expand()));
         _urlNote = Kit.Wrap("", 24, Pal.InkSoft);
         left.AddChild(_urlNote);
+        _prefetchNote = Kit.Wrap("", 24, Pal.InkSoft);
+        _prefetchNote.Visible = false;
+        left.AddChild(_prefetchNote);
         var endpoints = new CandyButton(T("endpoints.open"), Candy.Neutral, 26, "gear", () => { if (_modalHost is not null) EndpointsDialog.Open(_modalHost); });
         endpoints.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
         left.AddChild(Kit.H(14, endpoints, Kit.Wrap(T("endpoints.openNote"), 24, Pal.InkSoft).Expand()));
@@ -339,6 +344,20 @@ public partial class SettingsPanel : ScrollContainer
         }
         if (!_url.HasFocus()) _url.Text = st.BroadcastUrl ?? "";
         ShowServerState();
+        ShowPrefetch();
+    }
+
+    /// <summary>The speech clip prefetch (plan 4.9): "N of M clips ready" while the lines of the party are rendered ahead, then "M clips ready".</summary>
+    private void ShowPrefetch()
+    {
+        if (!IsInsideTree() || _prefetchNote is null) return;
+        var pf = BroadcastController.Instance?.Prefetch;
+        if (pf is null || !pf.HasPlan) { _prefetchNote.Visible = false; return; }
+        _prefetchNote.Visible = true;
+        _prefetchNote.Text = pf.Prefetching
+            ? T("settings.hosts.prefetch", ("n", pf.Ready), ("m", pf.Total))
+            : T("settings.hosts.prefetchDone", ("m", pf.Total));
+        _prefetchNote.AddThemeColorOverride("font_color", pf.Prefetching ? Pal.InkSoft : Pal.DeepPine);
     }
 
     private void OnServerState(SpeechServerState s) { if (!_testing) ShowServerState(); }

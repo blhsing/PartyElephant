@@ -43,7 +43,9 @@ public partial class PrefetchService : Node
     private int _lastReady = -1, _lastTotal = -1;
     private bool _lastPaused;
 
-    // test hooks: --prefetch-say-at=S[,S] speaks a planned clip, --prefetch-live-at=S[,S] speaks a line that is never cached,
+    // test hooks (all speak on the sample slot, so the director's own lines do not cut them): --prefetch-say-at=S[,S] speaks a planned clip
+    // that is cached (a hit), else the first planned one; --prefetch-live-at=S[,S] speaks an unplanned line, the same one for each pair of times
+    // (the first time is a miss that gets cached, the second a hit);
     // --prefetch-clear-at=S empties the cache, --prefetch-log-at=S logs the counters
     private readonly List<double> _sayAt = new(Args.SecondsList("prefetch-say-at"));
     private readonly List<double> _liveAt = new(Args.SecondsList("prefetch-live-at"));
@@ -121,7 +123,14 @@ public partial class PrefetchService : Node
         }
         if (_wanted is not null && (_planKey != _wantedKey) && now >= _replanAt) Replan();
 
-        // yield: any live request that started since the last frame, or is still running
+        Pump(now);
+    }
+
+    /// <summary>Starts what may start now. Called every frame and whenever a render ends, so the pace does not depend on the frame rate.</summary>
+    private void Pump(double now)
+    {
+        if (_sched.Total == 0 || !_enabled || _client.State != SpeechServerState.Connected) return;
+        // yield: any live request that started since the last look, or is still running
         long starts = _client.LiveNetStarts;
         bool live = _client.LiveNetActive > 0 || starts != _liveStartsSeen;
         _liveStartsSeen = starts;
@@ -167,6 +176,7 @@ public partial class PrefetchService : Node
             _consecutiveFailures = 0;
             _ = _client.CheckHealthAsync();       // the server may be gone: the state change cancels the whole prefetch
         }
+        Pump(Log.Now);
         Report();
     }
 
@@ -220,7 +230,8 @@ public partial class PrefetchService : Node
             _liveAt.RemoveAt(0);
             var item = _plan.Items.FirstOrDefault();
             string voice = item?.VoiceId ?? BroadcastData.Voices?.DefaultPlayByPlay ?? "";
-            SpeakForTest(HostSeat.PlayByPlay, voice, item?.Lang ?? "zh", Delivery.Lively, $"測試用的新句子，第{++_liveSeq}句！", "live line, not planned");
+            int n = _liveSeq++;
+            SpeakForTest(HostSeat.PlayByPlay, voice, item?.Lang ?? "zh", Delivery.Lively, $"測試用的新句子，第{n / 2 + 1}句！", n % 2 == 0 ? "unplanned line, miss expected" : "the same unplanned line again, hit expected");
         }
         if (_clearAt.Count > 0 && now >= _clearAt[0])
         {
@@ -242,7 +253,7 @@ public partial class PrefetchService : Node
 
     private void SpeakForTest(HostSeat seat, string voice, string lang, Delivery level, string text, string what)
     {
-        var line = _client.Speak(seat == HostSeat.PlayByPlay ? SpeechSlot.PlayByPlay : SpeechSlot.Colour, voice, lang, level, text);
+        var line = _client.Speak(SpeechSlot.Sample, voice, lang, level, text);
         double t0 = Log.Now;
         Log.Info("test", $"speak ({what}): {text}");
         line.Started += l => Log.Info("test", $"  started after {(Log.Now - t0) * 1000:0} ms, fromCache={l.FromCache}");

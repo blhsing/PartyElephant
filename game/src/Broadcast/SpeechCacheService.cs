@@ -17,6 +17,7 @@ public static class SpeechCacheService
     /// <summary>A live stream longer than this is not cached (a runaway line).</summary>
     public const int MaxClipBytes = 24000 * 2 * 40;
 
+    private static readonly object Gate = new();
     private static SpeechClipCache? _cache;
     private static string? _dir;
 
@@ -39,6 +40,8 @@ public static class SpeechCacheService
     {
         get
         {
+            lock (Gate)
+            {
             string dir = Folder;
             if (_cache is not null && _dir == dir) return _cache;
             long mb = long.TryParse(System.Environment.GetEnvironmentVariable("PE_SPEECH_CACHE_MB"), out var m) && m > 0 ? m : DefaultMaxMegabytes;
@@ -46,6 +49,7 @@ public static class SpeechCacheService
             _cache = new SpeechClipCache(dir, mb * 1024 * 1024);
             Log.Info("broadcast", $"speech cache {dir}: {_cache.Count} clips, {_cache.TotalBytes / 1048576.0:0.0} of {mb} MB");
             return _cache;
+            }
         }
     }
 
