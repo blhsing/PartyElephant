@@ -1,0 +1,51 @@
+Crowd samples (game/assets/audio/crowd/) - sources and licence proof
+
+Every recording below is published on freesound.org under Creative Commons Zero 1.0 Universal (CC0 1.0, public domain
+dedication): http://creativecommons.org/publicdomain/zero/1.0/ . Each sound page carries the licence link above as its
+licence text; the pages were read on the retrieval date given. The deed says: "The person who associated a work with this
+deed has dedicated the work to the public domain by waiving all of his or her rights to the work worldwide under copyright
+law, including all related and neighboring rights, to the extent allowed by law. You can copy, modify, distribute and
+perform the work, even for commercial purposes, all without asking permission."
+No attribution is required; the authors are listed here and in docs/AUDIO.md as a courtesy.
+The files were fetched as the site's public preview MP3 (the original files need a login), decoded, cut, levelled and
+stored as WAV by tools/audio/crowd/make_crowd.py. The crowd is mono 44.1 kHz.
+
+id | author | title | page | licence | retrieved
+----------------------------------------------------------------------------------------------------
+130568 | benfree | RoaringCrowd.wav | https://freesound.org/people/benfree/sounds/130568/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+138111 | snakebarney | Small Crowd Applause 3 | https://freesound.org/people/snakebarney/sounds/138111/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+267248 | BerlinGameScene | BerlinGameScene.com Crowd Cheer 2 | https://freesound.org/people/BerlinGameScene/sounds/267248/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+438434 | craigsmith | G30-74-Bullfight Crowd Ole.wav | https://freesound.org/people/craigsmith/sounds/438434/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+583130 | AudioSea | Medium Crowd Applause 01.wav | https://freesound.org/people/AudioSea/sounds/583130/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+649156 | tylermyers1992 | MLB Crowd Cheer - 09032022.wav | https://freesound.org/people/tylermyers1992/sounds/649156/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+651646 | Krizin | Crowd Cheer 5 | https://freesound.org/people/Krizin/sounds/651646/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+730908 | SoundBiterSFX | Crowd Cheering | https://freesound.org/people/SoundBiterSFX/sounds/730908/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+819342 | wordwiz1 | Thank you Crowd Chant | https://freesound.org/people/wordwiz1/sounds/819342/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+858309 | miuziqa | Small Crowd Applause | https://freesound.org/people/miuziqa/sounds/858309/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+859009 | ElevatorFan2020 | Small Auditorium Crowd Applause and Cheering | https://freesound.org/people/ElevatorFan2020/sounds/859009/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870620 | CHallSmith | Group Boo 1 | https://freesound.org/people/CHallSmith/sounds/870620/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870621 | CHallSmith | Group Boo 2 | https://freesound.org/people/CHallSmith/sounds/870621/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870622 | CHallSmith | Group Boo 3 | https://freesound.org/people/CHallSmith/sounds/870622/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870624 | CHallSmith | Group Cheering | https://freesound.org/people/CHallSmith/sounds/870624/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870626 | CHallSmith | Group Gasp 1 | https://freesound.org/people/CHallSmith/sounds/870626/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870627 | CHallSmith | Group Gasp 2 | https://freesound.org/people/CHallSmith/sounds/870627/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870628 | CHallSmith | Group Gasp 3 | https://freesound.org/people/CHallSmith/sounds/870628/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870629 | CHallSmith | Group Gasp 4 | https://freesound.org/people/CHallSmith/sounds/870629/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870630 | CHallSmith | Group Groan 1 | https://freesound.org/people/CHallSmith/sounds/870630/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870631 | CHallSmith | Group Groan 2 | https://freesound.org/people/CHallSmith/sounds/870631/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870634 | CHallSmith | Group Hiss & Sigh | https://freesound.org/people/CHallSmith/sounds/870634/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870635 | CHallSmith | Group Laugh 1 | https://freesound.org/people/CHallSmith/sounds/870635/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870637 | CHallSmith | Group Laugh 3 | https://freesound.org/people/CHallSmith/sounds/870637/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870639 | CHallSmith | Group Laugh, Big 1 | https://freesound.org/people/CHallSmith/sounds/870639/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870640 | CHallSmith | Group Laugh, Big 2 | https://freesound.org/people/CHallSmith/sounds/870640/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870642 | CHallSmith | Group Laugh, Giggle 1 | https://freesound.org/people/CHallSmith/sounds/870642/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870650 | CHallSmith | Group Ooh 1 | https://freesound.org/people/CHallSmith/sounds/870650/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870651 | CHallSmith | Group Ooh 2 | https://freesound.org/people/CHallSmith/sounds/870651/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870652 | CHallSmith | Group Ooh Aah | https://freesound.org/people/CHallSmith/sounds/870652/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870653 | CHallSmith | Group Wow 1 | https://freesound.org/people/CHallSmith/sounds/870653/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870654 | CHallSmith | Group Wow 2 | https://freesound.org/people/CHallSmith/sounds/870654/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870655 | CHallSmith | Group Yay 1 | https://freesound.org/people/CHallSmith/sounds/870655/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870656 | CHallSmith | Group Yay 2 | https://freesound.org/people/CHallSmith/sounds/870656/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870658 | CHallSmith | USC Busy Reception Hall Walla | https://freesound.org/people/CHallSmith/sounds/870658/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+870659 | CHallSmith | USC Busy Reception Hall, Distant Walla | https://freesound.org/people/CHallSmith/sounds/870659/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
+884133 | CAT-FOX_ALEX | Crowd Applause 9 | https://freesound.org/people/CAT-FOX_ALEX/sounds/884133/ | http://creativecommons.org/publicdomain/zero/1.0/ | 2026-12-13
