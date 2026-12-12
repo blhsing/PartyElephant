@@ -149,32 +149,42 @@ public sealed class CrowdRules
 {
     public const double GlobalGap = 0.35;
     public const int MaxOverlap = 4;
+    /// <summary>Small reactions (everything but roar, applause and chant) start at most <see cref="BudgetCount"/> times per <see cref="BudgetSeconds"/>: a busy game must not turn the crowd into a machine gun.</summary>
+    public const int BudgetCount = 5;
+    public const double BudgetSeconds = 10;
+    private readonly List<double> _small = new();
     private readonly Dictionary<CrowdKind, double> _lastStart = new();
     private readonly List<double> _ends = new();
     private double _lastAny = double.NegativeInfinity;
 
     public static double Cooldown(CrowdKind k) => k switch
     {
-        CrowdKind.Cheer => 1.5, CrowdKind.Roar => 5, CrowdKind.Gasp => 1.2, CrowdKind.Ooh => 1.2, CrowdKind.Laugh => 2.5,
-        CrowdKind.Groan => 2.5, CrowdKind.Boo => 4, CrowdKind.Applause => 4, CrowdKind.Chant => 3, _ => 1,
+        CrowdKind.Cheer => 2.5, CrowdKind.Roar => 5, CrowdKind.Gasp => 2.0, CrowdKind.Ooh => 2.5, CrowdKind.Laugh => 3,
+        CrowdKind.Groan => 3, CrowdKind.Boo => 4, CrowdKind.Applause => 4, CrowdKind.Chant => 3, _ => 1,
     };
 
-    public bool Allow(CrowdKind k, double now)
+    /// <param name="bigMoment">a big event or a moment: it may go past the budget of small reactions (never past the cooldown or the overlap cap)</param>
+    public bool Allow(CrowdKind k, double now, bool bigMoment = false)
     {
         if (now - _lastAny < GlobalGap) return false;
         if (_lastStart.TryGetValue(k, out double t) && now - t < Cooldown(k)) return false;
         _ends.RemoveAll(e => e <= now);
-        return _ends.Count < MaxOverlap;
+        if (_ends.Count >= MaxOverlap) return false;
+        if (IsSmall(k) && !bigMoment) { _small.RemoveAll(t0 => now - t0 >= BudgetSeconds); if (_small.Count >= BudgetCount) return false; }
+        return true;
     }
+
+    private static bool IsSmall(CrowdKind k) => k is not (CrowdKind.Roar or CrowdKind.Applause or CrowdKind.Chant);
 
     public void Started(CrowdKind k, double now, double length)
     {
         _lastAny = now;
         _lastStart[k] = now;
         _ends.Add(now + Math.Max(0.1, length));
+        if (IsSmall(k)) _small.Add(now);
     }
 
-    public void Reset() { _lastStart.Clear(); _ends.Clear(); _lastAny = double.NegativeInfinity; }
+    public void Reset() { _lastStart.Clear(); _ends.Clear(); _small.Clear(); _lastAny = double.NegativeInfinity; }
 }
 
 /// <summary>A one-shot to play now: which kind, which take, how loud relative to its file.</summary>
@@ -192,7 +202,7 @@ public sealed class CrowdBrain
     private readonly Random _rng;
     private readonly TakePicker _picker;
     private readonly CrowdRules _rules = new();
-    private readonly List<(CrowdCue Cue, double At, string Why)> _queue = new();
+    private readonly List<(CrowdCue Cue, double At, string Why, bool Big)> _queue = new();
     private readonly Func<CrowdKind, int> _takes;
     private readonly Func<CrowdKind, int, double> _length;
 
@@ -208,18 +218,18 @@ public sealed class CrowdBrain
 
     public int Waiting => _queue.Count;
 
-    public void Event(string kind, float significance, double now) => Add(CrowdMap.ForEvent(kind, significance), now, "event " + kind);
-    public void Moment(MomentKind kind, double now) => Add(CrowdMap.ForMoment(kind), now, "moment " + kind);
-    public void Countdown(double now) => Add(CrowdMap.Countdown(), now, "countdown");
-    public void JokeTag(double now) => Add(CrowdMap.AfterJoke(), now, "joke");
+    public void Event(string kind, float significance, double now) => Add(CrowdMap.ForEvent(kind, significance), now, "event " + kind, significance >= BroadcastEvent.BigAt);
+    public void Moment(MomentKind kind, double now) => Add(CrowdMap.ForMoment(kind), now, "moment " + kind, true);
+    public void Countdown(double now) => Add(CrowdMap.Countdown(), now, "countdown", true);
+    public void JokeTag(double now) => Add(CrowdMap.AfterJoke(), now, "joke", true);
 
-    private void Add(IReadOnlyList<CrowdCue> cues, double now, string why)
+    private void Add(IReadOnlyList<CrowdCue> cues, double now, string why, bool big)
     {
         foreach (var c in cues)
         {
             if (c.Probability < 1 && _rng.NextDouble() >= c.Probability) continue;
             if (_queue.Count >= MaxQueue) _queue.RemoveAt(0);
-            _queue.Add((c, now + c.Delay, why));
+            _queue.Add((c, now + c.Delay, why, big));
         }
     }
 
@@ -229,12 +239,12 @@ public sealed class CrowdBrain
         var result = new List<CrowdPlay>();
         for (int i = 0; i < _queue.Count;)
         {
-            var (cue, at, why) = _queue[i];
+            var (cue, at, why, big) = _queue[i];
             if (now - at > StaleSeconds) { _queue.RemoveAt(i); continue; }
             if (now < at) { i++; continue; }
             int n = _takes(cue.Kind);
             if (n <= 0) { _queue.RemoveAt(i); continue; }
-            if (!_rules.Allow(cue.Kind, now)) { if (now - at > 0.6) _queue.RemoveAt(i); else i++; continue; }     // a short wait, then dropped
+            if (!_rules.Allow(cue.Kind, now, big)) { if (now - at > 0.6) _queue.RemoveAt(i); else i++; continue; }     // a short wait, then dropped
             int take = _picker.Next(cue.Kind, n);
             _rules.Started(cue.Kind, now, _length(cue.Kind, take));
             result.Add(new CrowdPlay(cue.Kind, take, cue.Level, why));

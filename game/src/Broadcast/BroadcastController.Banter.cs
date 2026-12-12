@@ -109,7 +109,7 @@ public partial class BroadcastController
     {
         if (_validator is null || !_validator.Check(line.Text, playByPlay: false).Ok) { Log.Info("broadcast", "a queued line failed the check and was skipped"); return; }
         _director?.Remember(line.Text);
-        Say(new SpeechRequest(line.Seat, line.Text, line.Delivery ?? Delivery.Lively, false) { CreatedAt = _clock.Now });
+        Say(new SpeechRequest(line.Seat, line.Text, line.Delivery ?? Delivery.Lively, false) { CreatedAt = _clock.Now, Laugh = line.Laugh });
     }
 
     // ------------------------------------------------------------------ banter (layer B)
@@ -173,6 +173,7 @@ public partial class BroadcastController
         var setup = PartySetup.From(s.Settings);
         var plan = MomentPlans.Plan(m, Lang, setup, FactsSheet.DaysToChristmas(DateTimeOffset.Now), _rng);
         MakeWriterFor(plan, out var writer);
+        if (CrowdOn(s)) Crowd.Moment(m.Kind);
         int token = _queue.AddMoment(plan, Log.Now, writer is not null);
         Log.Info("broadcast", $"moment {m.Kind}{(writer is not null ? " (writer)" : "")}");
         if (writer is null || token == 0) return;

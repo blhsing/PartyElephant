@@ -225,6 +225,37 @@ public class GameCrowdTests
     }
 
     [Fact]
+    public void Small_reactions_have_a_budget_but_big_ones_do_not()
+    {
+        var rules = new CrowdRules();
+        var kinds = new[] { CrowdKind.Cheer, CrowdKind.Gasp, CrowdKind.Ooh, CrowdKind.Laugh, CrowdKind.Groan, CrowdKind.Boo };
+        double t = 0;
+        int started = 0;
+        foreach (var k in kinds)
+        {
+            if (rules.Allow(k, t)) { rules.Started(k, t, 0.5); started++; }
+            t += 1.0;
+        }
+        Assert.Equal(CrowdRules.BudgetCount, started);               // the sixth small one in 10 s is held back
+        Assert.True(rules.Allow(CrowdKind.Roar, t));                 // a roar always may
+        rules.Started(CrowdKind.Roar, t, 1);
+        Assert.True(rules.Allow(CrowdKind.Cheer, t + 6));            // the old starts have left the 10 s window
+    }
+
+    [Fact]
+    public void A_big_event_goes_past_the_budget_of_small_reactions()
+    {
+        var b = new CrowdBrain(new Random(5), _ => 3, (_, _) => 0.5);
+        double t = 0;
+        // five small ooh/cheer/gasp... fill the budget
+        foreach (var k in new[] { "bump", "hit", "pop", "overtake", "freeze", "hit" }) { b.Event(k, 0.5f, t); b.Tick(t); t += 1.1; }
+        b.Event("fell", 0.85f, t);       // a big moment: gasp
+        var plays = b.Tick(t);
+        plays.AddRange(b.Tick(t + 0.5));
+        Assert.Contains(plays, p => p.Kind == CrowdKind.Gasp);
+    }
+
+    [Fact]
     public void Playing_the_same_kind_again_never_repeats_the_take()
     {
         var b = Brain(seed: 11);
