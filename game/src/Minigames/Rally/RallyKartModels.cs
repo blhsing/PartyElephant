@@ -1,10 +1,9 @@
 using System;
-using System.Collections.Generic;
 using Godot;
 
 namespace PartyElephant.Game.Minigames;
 
-/// <summary>A kart model ready for the TV: one body mesh (slot colour + trim in vertex colours, shader mg_slot) and an optional outline hull.</summary>
+/// <summary>A kart model ready for the TV: one body mesh (slot colour + trim in vertex colours; shader rally_kart for the glb cars, mg_slot for the primitives) and an optional outline hull.</summary>
 public sealed class RallyKartModel
 {
     public Mesh Body = null!;
@@ -12,13 +11,16 @@ public sealed class RallyKartModel
     public Vector3 Seat = new(0, 0.6f, 0.1f), Exhaust = new(0, 0.4f, 1.2f);
     public float HalfWidth = 0.8f, HalfLength = 1.25f;
     public bool FromGlb;
+    /// <summary>How far the model reaches below its origin (wheels): the kart is lifted by this much so the tyres rest on the road.</summary>
+    public float Lift;
 }
 
 /// <summary>
 /// The six cars of docs/KART_BROADCAST_PLAN 1.2 for the TV. When <c>res://assets/minigames/rally/car_*.glb</c> (made in Blender,
-/// <c>assets-src/rally</c>) imports, each is flattened ONCE into a single mesh: the part called Body (material SLOT_BODY) takes the
-/// player's slot colour and pattern (shader mg_slot), the Trim_* parts keep their colours, the inverted-hull outline becomes a
-/// second surface; wheels are baked in (they do not spin on the TV). 36 karts are then 72 draw calls, not 1500.
+/// <c>assets-src/rally</c>) imports, each is merged ONCE by <see cref="RallyGlb"/> into a single surface that keeps the PBR values of every
+/// Blender material per vertex (paint with clear coat, chrome, emissive lamps, dark glass, fixed livery); the part called Body (material
+/// SLOT_BODY) takes the player's slot colour and pattern (shader rally_kart), the inverted-hull outline is a second mesh, wheels are baked in
+/// (they do not spin on the TV). 36 karts are then 72 draw calls, not 1500 (23 to 29 materials per car).
 /// A model that is missing or does not load falls back to a primitive kart of the same size.
 /// Kart space: forward is -Z, the origin is on the ground at the centre.
 /// </summary>
@@ -48,98 +50,16 @@ public static class RallyKartModels
 
     private static RallyKartModel? FromGlb(int car)
     {
-        string path = $"res://assets/minigames/rally/{Files[car]}.glb";
-        if (!ResourceLoader.Exists(path)) return null;
-        var scene = ResourceLoader.Load<PackedScene>(path);
-        if (scene is null) return null;
-        var root = scene.Instantiate<Node3D>();
-        var body = new Builder();
-        var outline = new Builder();
-        Vector3? seat = null, exhaust = null;
-        Walk(root, Transform3D.Identity, body, outline, ref seat, ref exhaust);
-        root.Free();
-        if (body.Count == 0) return null;
-        // the glb's front is +Z; ours is -Z. The exhaust sits at the back: if it is on the -Z side the model has to turn round.
-        bool turn = exhaust is { Z: < 0 };
-        var model = new RallyKartModel
-        {
-            Body = body.Build(turn),
-            Outline = outline.Count > 0 ? outline.Build(turn) : null,
-            FromGlb = true,
-        };
-        if (seat is { } st) model.Seat = turn ? new Vector3(-st.X, st.Y, -st.Z) : st;
-        if (exhaust is { } ex) model.Exhaust = turn ? new Vector3(-ex.X, ex.Y, -ex.Z) : ex;
-        var aabb = model.Body.GetAabb();
+        var flat = RallyGlb.Load(Files[car], kart: true);
+        if (flat is null) return null;
+        var model = new RallyKartModel { Body = flat.Body, Outline = flat.Outline, FromGlb = true };
+        if (flat.Seat is { } st) model.Seat = st;
+        if (flat.Exhaust is { } ex) model.Exhaust = ex;
+        var aabb = flat.Bounds;
         model.HalfWidth = aabb.Size.X / 2; model.HalfLength = aabb.Size.Z / 2;
-        Log.Info("rally", $"car {Files[car]}: {body.Count} vertices, size {aabb.Size.X:0.0} x {aabb.Size.Y:0.0} x {aabb.Size.Z:0.0}, turned={turn}, outline={(model.Outline is null ? 0 : outline.Count)}");
+        model.Lift = Math.Max(0f, -aabb.Position.Y - 0.05f);
+        Log.Info("rally", $"car {Files[car]}: {flat.Vertices} vertices in one surface, size {aabb.Size.X:0.0} x {aabb.Size.Y:0.0} x {aabb.Size.Z:0.0}, min y {aabb.Position.Y:0.00}, outline={(flat.Outline is null ? 0 : flat.Outline.GetSurfaceCount())}");
         return model;
-    }
-
-    private static void Walk(Node n, Transform3D parent, Builder body, Builder outline, ref Vector3? seat, ref Vector3? exhaust)
-    {
-        var t = parent;
-        if (n is Node3D n3) t = parent * n3.Transform;
-        if (n.Name == "Seat" && n is Node3D) seat = t.Origin;
-        if (n.Name == "Exhaust" && n is Node3D) exhaust = t.Origin;
-        if (n is MeshInstance3D mi && mi.Mesh is { } mesh)
-        {
-            for (int s = 0; s < mesh.GetSurfaceCount(); s++)
-            {
-                var mat = mi.GetActiveMaterial(s) as BaseMaterial3D ?? mesh.SurfaceGetMaterial(s) as BaseMaterial3D;
-                string name = mat?.ResourceName ?? "";
-                Color albedo = mat?.AlbedoColor ?? Colors.Gray;
-                bool isOutline = name == "OUTLINE" || mi.Name.ToString().EndsWith("_Outline");
-                bool isBody = name == "SLOT_BODY";
-                (isOutline ? outline : body).AddSurface(mesh.SurfaceGetArrays(s), t, isBody ? new Color(1, 1, 1, 1) : new Color(albedo.SrgbToLinear(), 0f), raw: true);
-            }
-        }
-        foreach (var c in n.GetChildren()) Walk(c, t, body, outline, ref seat, ref exhaust);
-    }
-
-    private sealed class Builder
-    {
-        private readonly List<Vector3> _v = new(), _n = new();
-        private readonly List<Color> _c = new();
-        private readonly List<int> _i = new();
-        public int Count => _v.Count;
-
-        /// <summary>Appends a surface; <paramref name="col"/> is stored as given (already linear) when <paramref name="raw"/>.</summary>
-        public void AddSurface(Godot.Collections.Array arr, Transform3D t, Color col, bool raw)
-        {
-            var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-            var norms = arr[(int)Mesh.ArrayType.Normal].VariantType == Variant.Type.PackedVector3Array ? arr[(int)Mesh.ArrayType.Normal].AsVector3Array() : null;
-            var idx = arr[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.PackedInt32Array ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
-            int start = _v.Count;
-            var nb = t.Basis.Inverse().Transposed();
-            for (int k = 0; k < verts.Length; k++)
-            {
-                _v.Add(t * verts[k]);
-                _n.Add(norms is not null ? (nb * norms[k]).Normalized() : Vector3.Up);
-                _c.Add(col);
-            }
-            if (idx is not null) foreach (int k in idx) _i.Add(start + k);
-            else for (int k = 0; k < verts.Length; k++) _i.Add(start + k);
-        }
-
-        public ArrayMesh Build(bool turn)
-        {
-            var v = _v.ToArray(); var n = _n.ToArray();
-            var ids = _i.ToArray();
-            if (turn)
-            {
-                // a half turn about Y: (x, y, z) -> (-x, y, -z); the winding is kept (it is a rotation)
-                for (int k = 0; k < v.Length; k++) { v[k] = new Vector3(-v[k].X, v[k].Y, -v[k].Z); n[k] = new Vector3(-n[k].X, n[k].Y, -n[k].Z); }
-            }
-            var a = new Godot.Collections.Array();
-            a.Resize((int)Mesh.ArrayType.Max);
-            a[(int)Mesh.ArrayType.Vertex] = v;
-            a[(int)Mesh.ArrayType.Normal] = n;
-            a[(int)Mesh.ArrayType.Color] = _c.ToArray();
-            a[(int)Mesh.ArrayType.Index] = ids;
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
-            return mesh;
-        }
     }
 
     // ------------------------------------------------------------------ primitives
