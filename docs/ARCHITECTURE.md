@@ -267,6 +267,15 @@ public partial class BumperView : MinigameViewBase
   `BanterWriter` (up to 3 attempts, every line through `LineValidator.CheckBanter`, silent fallback to templates), `StoryTracker`, `Moments`,
   `LineQueue` (play-by-play interrupts banter) and `ResearchGuard` (player names never leave in a query). Game side: `BroadcastController.Banter.cs`,
   `Logic/MomentTracker`, `EndpointService`, `EndpointsDialog`, `PartySetupForm`. Test flags: `--settings-setup`, `--settings-endpoints`, `--settings-endpoints-test`.
+  Research sheet, layer C (built): `ResearchWriter` (one web-search request for the host's city, the date and five light topics, answer parsed into
+  facts), `ToneFilter` (deaths, disasters, crime, politics, illness, war, hearsay, exact dates, "today"/"tomorrow", Latin letters in zh-TW, ended
+  events, sources that are not real https pages or not among the pages the search returned), `ResearchVerifier` (second request that checks every
+  fact against its source; no explicit "keep" means dropped; nothing is published when it cannot run), `ResearchService` (background run, single flight,
+  `research.json` cache in the data folder with an eight-hour expiry, ten-minute pause after a failure), `EvergreenBank` (`game/data/evergreen.json`, 40 facts
+  per language, used when there is no internet, endpoint, city or research slot), `ResearchPicker` (no repeats). The request carries only the city, the
+  date and the topics (`ResearchGuard`); the search tool is `web_search_20250305` with thinking off, switching to `web_search_20260209` when it
+  is refused or returns no pages. The sheet feeds `FactsSheet` (season, days to Christmas, `local_and_seasonal_notes`), the lobby greeting and
+  every other banter; `ResearchRow` (host menu, party setup and model endpoints) has the "Refresh research" button and the "last updated" line.
 - `Screenshot`: PrtSc (low-level keyboard hook, swallowed while the game is in front so the Snipping Tool does not
   open; key-state poll as fallback) copies the frame to the clipboard as CF_DIB + PNG, with a flash and the
   `camera_shutter` sound. Hooks: `Screenshot.ShutterSfx`, `Screenshot.ShowFlash`, event `Screenshot.Taken(bool)`;

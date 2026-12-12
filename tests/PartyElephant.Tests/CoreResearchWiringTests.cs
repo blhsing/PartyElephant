@@ -115,6 +115,10 @@ public sealed class CoreResearchWiringTests : IDisposable
         Assert.Equal("exact date", ToneFilter.Reject(F("The market opens on December 24 with hot cocoa for everyone"), "en", Dec12));
         Assert.Null(ToneFilter.Reject(F("新竹聖誕市集到年底天天開放，有熱可可"), "zh-TW", Dec12));
         Assert.Null(ToneFilter.Reject(F("新竹聖誕市集這個週末有燈光秀登場"), "zh-TW", Dec12));
+        // "today" is wrong a few hours later, and the sheet is cached for eight hours
+        Assert.Equal("relative day", ToneFilter.Reject(F("新竹今天白天多雲，溫度大約二十度"), "zh-TW", Dec12));
+        Assert.Equal("relative day", ToneFilter.Reject(F("Tomorrow the market stays open until late in the evening"), "en", Dec12));
+        Assert.Null(ToneFilter.Reject(F("新竹這幾天天氣涼爽，出門帶件外套"), "zh-TW", Dec12));
     }
 
     [Fact]

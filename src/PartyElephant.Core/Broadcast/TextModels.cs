@@ -45,7 +45,7 @@ public abstract class HttpTextModel(HttpClient http, Uri baseUri, string model, 
     /// <summary>The pages a search returned and how many searches ran (zero for a plain call).</summary>
     protected virtual (IReadOnlyList<string> urls, int searches) SearchInfo(JsonElement root) => ([], 0);
     /// <summary>
-    /// The Anthropic search tool version. The plain 2025-03-05 tool is the default: through the real gateway on 2026-12-12 the newer
+    /// The Anthropic search tool version. The plain 2025-03-05 tool is the default: through the real gateway on 2026-12-13 the newer
     /// 2026-02-09 tool answered 200 with every search an "invalid_tool_input" error (the model tried to call it from code). The research
     /// switches to the other version when one is refused or returns no pages.
     /// </summary>

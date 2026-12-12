@@ -51,7 +51,7 @@ public static class ResearchPrompts
         "必須使用網路搜尋取得最新資料，不要憑記憶回答。內容必須輕鬆、正面、適合全家人在派對上聽：聖誕節與冬季氣氛、當地的節慶活動、季節與天氣小常識、有趣的小趣聞。\n" +
         "嚴格排除：死亡、災難、事故、犯罪、詐騙、政治與選舉、疾病與疫情、戰爭、爭議、悲傷或令人不安的消息。若搜尋結果有這類內容，直接略過。只寫有明確來源、而且現在仍然有效的事；已經結束的活動不要寫。\n" +
         "輸出只有一個 JSON 物件，不要其他文字：\n" +
-        "{\"facts\":[{\"text\":\"一句不超過四十字的事實，不要網址、不要英文字母，數字用中文字，不要寫幾月幾號（改說「這個月」「到年底」「這個週末」）\",\"topic\":\"christmas|season|local|weather|trivia 其中之一\",\"source_title\":\"來源標題\",\"source_url\":\"來源網址（必須是搜尋結果裡的真實網址）\",\"date\":\"來源給的日期或活動期間，格式 2026/12/3 或 2026/12/3~2027/1/1，沒有就寫 unknown\"}]}\n" +
+        "{\"facts\":[{\"text\":\"一句不超過四十字的事實，不要網址、不要英文字母，數字用中文字，不要寫幾月幾號，也不要寫今天、明天、昨天（改說「這個月」「到年底」「這幾天」）；天氣只寫大致的趨勢\",\"topic\":\"christmas|season|local|weather|trivia 其中之一\",\"source_title\":\"來源標題\",\"source_url\":\"來源網址（必須是搜尋結果裡的真實網址）\",\"date\":\"來源給的日期或活動期間，格式 2026/12/3 或 2026/12/3~2027/1/1，沒有就寫 unknown\"}]}\n" +
         "facts 需要六到十則，每則都要有真實來源，來源盡量涵蓋不同網站。";
 
     public const string SystemEn =
@@ -59,7 +59,7 @@ public static class ResearchPrompts
         "You must use web search for current information, never answer from memory. Keep it light, positive and family friendly: Christmas and winter mood, local festive events, seasonal and weather trivia, fun little facts.\n" +
         "Strictly exclude: death, disasters, accidents, crime, scams, politics and elections, illness and epidemics, war, controversy, anything sad or unsettling. Skip such search results. Only write things with a clear source that are still valid now; do not write about events that have ended.\n" +
         "Answer with one JSON object and nothing else:\n" +
-        "{\"facts\":[{\"text\":\"one sentence of at most 25 words, no URL, no exact calendar date (say \\\"this month\\\", \\\"until New Year\\\", \\\"this weekend\\\")\",\"topic\":\"one of christmas|season|local|weather|trivia\",\"source_title\":\"title of the source\",\"source_url\":\"a real URL from the search results\",\"date\":\"the date or event period the source gives, like 2026/12/3 or 2026/12/3~2027/1/1, or unknown\"}]}\n" +
+        "{\"facts\":[{\"text\":\"one sentence of at most 25 words, no URL, no exact calendar date (say \\\"this month\\\", \\\"until New Year\\\", \\\"these days\\\"), no today, tomorrow or yesterday, and for weather only the general outlook\",\"topic\":\"one of christmas|season|local|weather|trivia\",\"source_title\":\"title of the source\",\"source_url\":\"a real URL from the search results\",\"date\":\"the date or event period the source gives, like 2026/12/3 or 2026/12/3~2027/1/1, or unknown\"}]}\n" +
         "Give six to ten facts, each with a real source, from as many different sites as possible.";
 
     public static string System(string lang) => lang == "en" ? SystemEn : SystemZh;

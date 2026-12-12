@@ -458,6 +458,12 @@ effort with the newer search tool failed twice, and luna with no reasoning once 
 those two are out. The judge still flagged 4 to 7 items per run as stale or doubtful: a verification pass is needed
 before anything is read on air.
 
+**Research built and run for real (2026-12-13, Hsinchu, through the configured Anthropic slot, Haiku 5.5, thinking off):** the newer
+`web_search_20260209` tool answered HTTP 200 with every search an `invalid_tool_input` error (the model tried to call it from code), so the plain
+`web_search_20250305` tool is the default and the other is the fallback. One full run (search, then verification) took 19 s for about $0.12 at list
+price (two requests with 5 and 4 searches): 10 candidates, 2 dropped by the code (an exact date, an event that had ended), 8 sent to the checker,
+4 confirmed. The checker dropped the weather items (no source could confirm them) and a market whose hours and dates disagreed with the official page.
+
 ### 4.3 The hosts
 
 - **Play-by-play host** (lead voice): calls what is happening now. Fast, short lines, rising intensity.

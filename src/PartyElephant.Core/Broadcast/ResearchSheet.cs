@@ -18,6 +18,7 @@ public static class ResearchTopics
 /// </summary>
 public sealed record ResearchFact(string Text, string? SourceUrl, string Topic, DateTimeOffset Fetched, string? SourceDate = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
     public bool IsLive => SourceUrl is not null;
 }
 
@@ -76,6 +77,8 @@ public static class ToneFilter
 
     private static readonly Regex HearsayEn = new(@"\b(rumou?rs?|rumou?red|allegedly|reportedly|unconfirmed|supposedly|might be|may be)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Latin = new(@"[A-Za-z]", RegexOptions.Compiled);
+    /// <summary>"Today", "tomorrow", "tonight": true when the sheet was fetched, wrong a few hours later (the sheet is cached for eight hours).</summary>
+    private static readonly Regex RelativeDay = new(@"今天|明天|昨天|今晚|明晚|昨晚|今日|明日|\b(today|tomorrow|yesterday|tonight)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     /// <summary>A month, a day of the month or a weekday: the hosts never recite dates (decision 25), and the validator would reject the line.</summary>
     private static readonly Regex ExactDate = new(
         @"[0-9一二三四五六七八九十]+月|[0-9一二三四五六七八九十]+[日號号]|星期[一二三四五六日天]|禮拜[一二三四五六日天]|週[一二三四五六日]|\b(january|february|march|april|may \d|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
@@ -113,6 +116,7 @@ public static class ToneFilter
         if (IsHearsay(t, lang)) return "unverifiable";
         if (!en && Latin.IsMatch(t)) return "latin letters";
         if (ExactDate.IsMatch(t)) return "exact date";
+        if (RelativeDay.IsMatch(t)) return "relative day";
         if (StaleDate.IsStale(f.SourceDate, now)) return "stale";
         return null;
     }

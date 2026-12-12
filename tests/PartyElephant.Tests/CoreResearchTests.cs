@@ -221,7 +221,7 @@ public sealed class CoreResearchTests : IDisposable
     [Fact]
     public async Task A_search_that_found_no_pages_is_retried_with_the_other_tool_and_a_second_failure_gives_nothing()
     {
-        // what the real gateway did on 2026-12-12 with the newer tool: HTTP 200, every search an error, no pages
+        // what the real gateway did on 2026-12-13 with the newer tool: HTTP 200, every search an error, no pages
         using var srv = new FakeModelServer();
         string url = "https://news.example.com/christmas";
         string good = FakeModelServer.SearchMessagesJson(Answer(Fact("新竹的聖誕市集到年底每天開放，有熱可可和手作", url)), [url]);
