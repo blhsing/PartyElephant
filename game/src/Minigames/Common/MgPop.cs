@@ -21,6 +21,11 @@ public partial class MgPop : Control
     private readonly List<Item> _items = new();
     private int _seed;
     public int MaxLive = 3;
+    /// <summary>Rectangles a pop must stay clear of by <see cref="Margin"/> px (name tags and badges, HUD coordinates).</summary>
+    public System.Func<IEnumerable<Rect2>>? Exclusions;
+    public const float Margin = 12f;
+    /// <summary>Opaque pops (cream fill) instead of the old semi-transparent ones.</summary>
+    public bool Opaque = true;
     /// <summary>Width of the starburst at scale 1 (HUD px): pass scale = wanted width / BaseWidth.</summary>
     public const float BaseWidth = 185f;
 
@@ -45,6 +50,40 @@ public partial class MgPop : Control
         QueueRedraw();
     }
 
+    // pop half extent at scale 1 (the burst's widest spikes, with the pop-in overshoot)
+    private static Vector2 Half(float scale) => new Vector2(74f * 1.25f * 1.15f, 74f * 1.15f) * scale;
+
+    /// <summary>Moves <paramref name="pos"/> to the nearest spot where the burst keeps <see cref="Margin"/> clear of every
+    /// exclusion rectangle (and inside the HUD), searching outwards; false when there is none within reach.</summary>
+    private bool Clear(ref Vector2 pos, float scale)
+    {
+        var half = Half(scale) * 0.8f;      // the visible mass: spikes are thin
+        var ex = new List<Rect2>(Exclusions!());
+        var area = new Rect2(Vector2.Zero, GetParent() is Control pc ? pc.Size : Size).Grow(-4);
+        bool Free(Vector2 p)
+        {
+            var r = new Rect2(p - half, half * 2);
+            if (!area.Encloses(r)) return false;
+            r = r.Grow(Margin);
+            foreach (var e in ex) if (e.Intersects(r)) return false;
+            return true;
+        }
+        if (Free(pos)) return true;
+        for (int ring = 1; ring <= 4; ring++)
+        {
+            float d = ring * Mathf.Max(half.X, half.Y) * 0.55f;
+            Vector2 best = pos; float bestD = float.MaxValue;
+            for (int a = 0; a < 16; a++)
+            {
+                float ang = Mathf.Tau * a / 16;
+                var q = pos + new Vector2(Mathf.Cos(ang) * d * 1.3f, Mathf.Sin(ang) * d);
+                if (Free(q) && (q - pos).LengthSquared() < bestD) { best = q; bestD = (q - pos).LengthSquared(); }
+            }
+            if (bestD < float.MaxValue) { pos = best; return true; }
+        }
+        return false;
+    }
+
     public override void _Process(double delta)
     {
         if (_items.Count == 0) return;
@@ -65,7 +104,7 @@ public partial class MgPop : Control
         {
             float k = it.T / it.Max;
             float s = it.Scale * Mg.EaseOutBack(Mathf.Min(1, it.T / 0.08f)) * (1 + 0.1f * k);
-            float a = 0.8f * Mathf.Clamp((1 - k) / 0.5f, 0, 1);      // semi-transparent, fades over its second half
+            float a = (Opaque ? 1f : 0.8f) * Mathf.Clamp((1 - k) / 0.5f, 0, 1);      // semi-transparent, fades over its second half
             if (s <= 0.01f) continue;
             DrawSetTransform(it.Pos + new Vector2(0, -18 * k * it.Scale), it.Tilt, Vector2.One * s);
             // starburst: 12 spikes, jittered per pop
@@ -78,11 +117,12 @@ public partial class MgPop : Control
                 float r = (j % 2 == 0 ? 74f : 46f) * jit;
                 pts[j] = new Vector2(Mathf.Cos(ang) * r * 1.25f, Mathf.Sin(ang) * r);
             }
-            DrawColoredPolygon(pts, new Color(it.Col, a));
+            DrawColoredPolygon(pts, Opaque ? new Color(Mg.Cream, a) : new Color(it.Col, a));
             var outline = new Vector2[pts.Length + 1];
             pts.CopyTo(outline, 0);
             outline[^1] = pts[0];
             DrawPolyline(outline, new Color(Mg.Ink, a), 5f, true);
+            if (Opaque) DrawPolyline(outline, new Color(it.Col, a), 2f, true);      // the pop's own colour as an inner keyline
             if (it.Text.Length > 0)
             {
                 int fs = 44;

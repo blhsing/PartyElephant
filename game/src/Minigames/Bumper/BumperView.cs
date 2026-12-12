@@ -126,7 +126,7 @@ public partial class BumperView : MgView
         _auras = Mg.Multi(new QuadMesh { Size = Vector2.One }, N, auraMat, "Auras");
         for (int i = 0; i < N; i++) _auras.Multimesh.SetInstanceTransform(i, Mg.Hidden);
         AddChild(_auras);
-        _pop = new MgPop { MaxLive = 3 };
+        _pop = new MgPop { MaxLive = 3, Exclusions = TagRects };
         Hud2D.AddChild(_pop);
 
         var shellMesh = new SphereMesh { Radius = BallR, Height = BallR * 2, RadialSegments = N > 20 ? 20 : 28, Rings = N > 20 ? 10 : 14 };
@@ -340,6 +340,12 @@ public partial class BumperView : MgView
     }
 
 
+    /// <summary>Where the name tags are right now: comic pops keep 12 px clear of these (art review item 4).</summary>
+    private IEnumerable<Rect2> TagRects()
+    {
+        foreach (var t in _tagList) if (t.Visible && t.Modulate.A > 0.2f) yield return new Rect2(t.Position, t.Size);
+    }
+
     private const string ChargeKey = "c";
     private bool _chargeLogged;
 
@@ -479,6 +485,7 @@ public partial class BumperView : MgView
         Snowfall(dt, new Vector3(0, 6, 0), new Vector3(_r0 + 6, 5, _r0 + 6), 26, 0.14f, 1.6f);
         if (Ended && _winners.Count > 0)
         {
+            KeepClear(_cam, _winners.ConvertAll(w => w.Pos + new Vector3(0, BallR, 0)));
             _confettiT -= dt;
             if (_confettiT <= 0 && EndAge < 5)
             {

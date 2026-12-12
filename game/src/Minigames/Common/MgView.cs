@@ -284,6 +284,21 @@ public abstract partial class MgView : MinigameViewBase
     private readonly List<MgNameTag> _declutter = new();
     private readonly List<Rect2> _declutterKept = new();
 
+    /// <summary>Winner reveal: confetti and sparkles stay out of a 240 x 240 px square (<paramref name="halfPx"/> = 120 design px
+    /// each way) centred on every winner, seen through <paramref name="cam"/> (art review item 4).</summary>
+    protected void KeepClear(Camera3D cam, IEnumerable<Vector3> centres, float halfPx = 120)
+    {
+        int n = 0;
+        foreach (var c in centres)
+        {
+            if (n >= Fx.Clear.Length) break;
+            float dist = (c - cam.GlobalPosition).Length();
+            float r = halfPx * 2 * dist * Mathf.Tan(Mathf.DegToRad(cam.Fov) / 2) / 1080f;
+            Fx.Clear[n++] = new Vector4(c.X, c.Y, c.Z, r);
+        }
+        Fx.ClearCount = n;
+    }
+
     protected sealed override void OnSession(SessionView session)
     {
         // The server sends the round's last frame (final: true, with "end" and the last eliminations) just before the

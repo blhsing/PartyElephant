@@ -542,6 +542,7 @@ public partial class TrapdoorView : MgView
  new Vector3(_ro + 4, 6, _ro + 4), 22, 0.14f, 1.5f);
         if (Ended && _winners.Count > 0)
         {
+            KeepClear(_cam, _winners.ConvertAll(w => w.Pos + new Vector3(0, _size * 0.5f, 0)));
             _confettiT -= dt;
             if (_confettiT <= 0 && EndAge < 5)
             {

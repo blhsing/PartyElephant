@@ -25,6 +25,11 @@ public partial class MgParticles : MultiMeshInstance3D
     private readonly RandomNumberGenerator _rng = new();
     public int Alive => _count;
 
+    /// <summary>Spheres (xyz = centre, w = radius) that confetti and sparkles may not enter: the winner reveal keeps its
+    /// 240 x 240 px square clear (art review item 4). Set every frame by the view; <see cref="ClearCount"/> 0 = none.</summary>
+    public readonly Vector4[] Clear = new Vector4[4];
+    public int ClearCount;
+
     public MgParticles() : this(1024) { }
 
     public MgParticles(int capacity)
@@ -127,6 +132,18 @@ public partial class MgParticles : MultiMeshInstance3D
             if (p.Drag > 0) p.Vel *= Mathf.Max(0, 1 - p.Drag * dt);
             p.Pos += p.Vel * dt;
             p.Rot += p.RotVel * dt;
+            if (ClearCount > 0 && (p.Shape == (int)Shape.Confetti || p.Shape == (int)Shape.Sparkle))
+                for (int z = 0; z < ClearCount; z++)
+                {
+                    var c = new Vector3(Clear[z].X, Clear[z].Y, Clear[z].Z);
+                    var d = p.Pos - c;
+                    float r = Clear[z].W, l2 = d.LengthSquared();
+                    if (l2 >= r * r) continue;
+                    var nrm = l2 > 1e-6f ? d / Mathf.Sqrt(l2) : Vector3.Up;
+                    p.Pos = c + nrm * r;                                   // slide along the edge of the keep-clear sphere
+                    float vn = p.Vel.Dot(nrm);
+                    if (vn < 0) p.Vel -= nrm * vn;
+                }
             if (!float.IsFinite(p.Pos.X + p.Pos.Y + p.Pos.Z + p.Vel.X + p.Vel.Y + p.Vel.Z)) continue;   // never send NaN/Inf to the GPU
             float t = p.Life / p.Max;
             float size = Mathf.Lerp(p.Size0, p.Size1, 1 - (1 - t) * (1 - t));

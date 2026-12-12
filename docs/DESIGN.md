@@ -234,7 +234,7 @@ themselves. Text on a slot colour: ink on vivid and light tones except Blue/Viol
   motion amplitude is small so 36 names stay readable.
 - **Particles** are flat toy shapes with ink-free solid colours: stars, hearts, snowflakes, confetti rectangles,
   ribbon curls, sparkles (4-point). Hit = white 4-point burst + 3-5 gold stars; elimination = puff of snow +
-  the name tag flips to grey; win = confetti cannon in the palette + gold sparkles; steal = grape swirl.
+  the name tag flips to grey; win = confetti cannon in the palette + gold sparkles; steal = grape swirl. Effects never cover names: comic pops (opaque cream, plum outline, 350 ms) keep 12 px clear of every name tag and badge (nudged to free space, dropped when there is none), confetti and sparkles keep a 240 x 240 px square clear around a winner, and tags are drawn above every effect.
 - **Countdown** 3-2-1-GO: Fredoka 700 numerals 320 px as toy letters, each stamps in with a scale punch and a ring
   shockwave; GO in pine with confetti.
 - **Transitions between screens**: gift-wrap wipe — a wrapping-paper sheet with a ribbon sweeps across

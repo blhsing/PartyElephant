@@ -376,6 +376,7 @@ public partial class GlideView : MgView
 
         if (Ended && _winners.Count > 0)
         {
+            KeepClear(_cam, _winners.ConvertAll(w => w.Pos));
             _confettiT -= dt;
             if (_confettiT <= 0 && EndAge < 5)
             {
