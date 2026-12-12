@@ -191,7 +191,7 @@ export function makeDrive(mg, helpers = {}) {
   function loadTrack(full) {
     if (st.model || st.loading) return;
     st.loading = true;
-    const id = String(full.trk).replace(/-mirror$/, '');
+    const id = String(full.trk).replace(/[-_]mirror$/, '').replace(/_/g, '-');
     fetch(DATA(id)).then((r) => { if (!r.ok) throw new Error('track ' + r.status); return r.json(); })
       .then((json) => {
         if (st.destroyed) return;
@@ -431,16 +431,17 @@ export function makeDrive(mg, helpers = {}) {
     } else st.shown = null;
     const sh = st.shown;
     const sp = Math.hypot(k.vx, k.vz);
-    const pitchT = k.grounded ? (k.tp ? Math.atan(st.model.slope(k.tp)) : 0) : Math.atan2(k.vy, Math.max(sp, 1));
+    const pitchT = k.grounded ? (k.tp ? Math.atan(k.m.slope(k.tp)) : 0) : Math.atan2(k.vy, Math.max(sp, 1));
     st.pitch += (pitchT - st.pitch) * 0.25;
     const sCode = pr.serverOwned && st.serverMe ? st.serverMe.s : !k.grounded ? 2 : k.drifting ? 1 : 0;
-    const me = { x: sh ? sh.x : k.x, y: sh ? sh.y : k.y, z: sh ? sh.z : k.z, psi: sh ? sh.psi : k.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode };
+    const me = { x: sh ? sh.x : k.x, y: sh ? sh.y : k.y, z: sh ? sh.z : k.z, psi: sh ? sh.psi : k.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode,
+      ce: pr.serverOwned && st.serverMe ? st.serverMe.ce || 0 : (k.tp ? k.m.ceilingAt(k.tp) : 0) };
     const om = st.others.sample(now, 100);
     const list = [];
     for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot: slotOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
     list.sort((a, b) => a.d - b.d);
     const roll = (steering.deg || 0) * Math.PI / 180;
-    st.renderer.render({ me, others: list, myslot: slotOf(S.playerId), roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, steer: pad.steer }, dt);
+    st.renderer.render({ me, others: list, myslot: slotOf(S.playerId), roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer }, dt);
     drawOverlay(now, om);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

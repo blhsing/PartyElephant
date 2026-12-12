@@ -188,6 +188,8 @@ export class Predictor {
     this.rivals = null;                   // OthersStream: kart-to-kart contact is predicted against the interpolated rivals
   }
   reset() { this.followUntil = 0; this.snapTicks = []; this.have = false; this.hist.length = 0; this.ring.length = 0; this.serverOwned = false; this.acc = 0; this.lastNow = 0; }
+  /** Seconds on the server's element clock of the shown kart (the clock its inputs are applied at): for drawing the moving parts of the track. */
+  elementClock() { return Math.max(0, this.ticks + this.clockOff + this.oneWayTicks) / HZ; }
   get oneWayTicks() { return Math.max(0, Math.round(this.rttMs * 0.5 / (1000 / HZ))); }
 
   /** Runs the 60 Hz ticks that are due at `nowMs`; `pad()` returns {steer, accel, brake} for each tick. */

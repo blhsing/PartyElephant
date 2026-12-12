@@ -6,8 +6,8 @@ import { TrackModel } from '../play/js/rallytrack.js';
 import { Predictor, OthersStream, parseView } from '../play/js/rallydrive.js';
 
 const root = new URL('.', import.meta.url);
-const model = new TrackModel(JSON.parse(fs.readFileSync(new URL('../play/data/rally/toyland.json', root), 'utf8')));
-const MEF = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'om', 'gr', 'dr', 'bo', 'sf', 's', 'd', 'car', 'gh'];
+const model = new TrackModel(JSON.parse(fs.readFileSync(new URL('../play/data/rally/santa-workshop-run.json', root), 'utf8')));
+const MEF = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'om', 'gr', 'dr', 'bo', 'sf', 's', 'd', 'car', 'gh', 'rt'];
 const mkView = (f) => ({ k: f.t, me: Object.fromEntries(MEF.map((k, i) => [k, f.me[i]])), near: f.near.map((a) => ({ id: a[0], x: a[1], y: a[2], z: a[3], h: a[4], sp: a[5], s: a[6], car: a[7], gh: a[8] })) });
 
 export function havePileup(up, v = '') { return fs.existsSync(new URL(`rally-pileup-u${up}${v}.json`, root)); }
