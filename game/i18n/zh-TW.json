@@ -37,7 +37,7 @@
     "practice": "練習中"
   },
   "settings": {
-    "game": "遊戲", "minigames": "小遊戲", "rounds": "回合數", "roundsPlayed": "已進行 {n} 回合",
+    "rally": "叮噹飆車", "rallyLaps": "圈數", "rallySplit": "1至4位玩家時分割畫面", "game": "遊戲", "minigames": "小遊戲", "rounds": "回合數", "roundsPlayed": "已進行 {n} 回合",
     "timeLimit": "時間限制", "whenTimeUp": "時間到時", "limitAbort": "中止目前遊戲", "limitFinish": "讓這回合玩完",
     "whiteElephant": "交換禮物", "weOn": "遊戲後交換禮物", "stealLimit": "搶奪上限", "stealScope": "上限計算方式",
     "perOwner": "每位玩家", "perGift": "每份禮物", "jumpIn": "插隊倒數",
@@ -108,6 +108,11 @@
       "name": "碰碰大亂鬥", "goal": "把大家撞下平台，留到最後！",
       "rules": "每個人都在碰碰球裡滾動。把對手撞出平台，自己別掉下去！平台會越縮越小，按住衝刺鍵蓄力、放開就用力撞出去，蓄力時會滾得比較慢！被大力或旋轉的球撞到可能會飛起來，落地前都無法控制。",
       "controls": "搖桿移動 ＋ 按住按鈕蓄力、放開衝刺"
+    },
+    "rally": {
+      "name": "叮噹飆車", "goal": "駕著雪橇小車衝過玩具賽道，跑完圈數第一個過線就贏！",
+      "rules": "傾斜手機轉向，右邊油門、左邊煞車。轉彎時按住可以甩尾，火花會由藍變金再變紅，放開就加速。撿禮物盒得道具，小心別掉進結冰的深谷，第一台過線後比賽很快結束。",
+      "controls": "傾斜手機轉向，右油門、左煞車，轉彎按住甩尾"
     }
   },
   "practice": {
@@ -160,7 +165,7 @@
     "settingsChanged": "設定已變更：{list}", "adjusted": "部分設定已依目前進度調整", "copied": "畫面已複製到剪貼簿", "screenshotCopied": "畫面已複製到剪貼簿", "screenshotFailed": "無法複製畫面",
     "setting": {
       "minigames": "小遊戲", "rounds": "回合數", "timeLimitMinutes": "時間限制", "timeLimitMode": "時間到的處理", "whiteElephant": "交換禮物",
-      "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "totalPlayers": "總人數", "botSkill": "機器人強度", "language": "語言", "musicOn": "音樂",
+      "rallyLaps": "飆車圈數", "rallySplitScreen": "飆車分割畫面", "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "totalPlayers": "總人數", "botSkill": "機器人強度", "language": "語言", "musicOn": "音樂",
       "musicVolume": "音樂音量", "sfxOn": "音效", "sfxVolume": "音效音量", "commentaryOn": "現場轉播", "commentaryVolume": "現場轉播音量", "crowdVolume": "觀眾聲音量", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼",
       "roomCode": "房間代碼", "uplink": "網路來源", "display": "畫面"
     }
@@ -221,6 +226,12 @@
       "pincers": "左右夾擊！", "split": "分開再合體！", "weave": "搖擺大球！", "seek": "大球追過來！"
     },
     "trapdoor": { "twoTraps": "兩個陷阱！", "oneSafe": "只剩一塊安全區！", "wave": "第 {n}/{total} 回" },
-    "bumper": { "bonk": "砰！", "bump": "碰！", "whee": "咻～！" }
+    "bumper": { "bonk": "砰！", "bump": "碰！", "whee": "咻～！" },
+    "rally": {
+      "lap": "第 {n}/{total} 圈", "finishIn": "{s} 秒後比賽結束", "finished": "完賽 {time}", "fell": "掉下去了！", "wrongWay": "跑反了！",
+      "crash": "{a} 撞車了！", "fellOff": "{a} 掉進深谷！", "lapStart": "{a} 進入第 {n} 圈", "lastLap": "最後一圈！",
+      "passes": "{a} 超過 {b}", "finishPlace": "{a} 第 {n} 名過線", "lastCall": "{a} 已到終點，最後機會！",
+      "cam": { "grid": "起跑線", "leader": "領先者", "battle": "貼身肉搏", "crash": "撞車", "finish": "終點線", "winner": "冠軍", "heli": "空拍" }
+    }
   }
 }

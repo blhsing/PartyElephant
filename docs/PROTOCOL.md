@@ -136,7 +136,7 @@ SessionView: `version`, `gameId`, `phase` (`lobby`\|`practice`\|`countdown`\|`pl
 `finished`), `settings` (GameSettings), `takenAvatars` (human-held), `endedByTimeLimit`, `demo`.
 
 GameSettings: `minigames`, `rounds`, `timeLimitMinutes?`, `timeLimitMode` (`abort`\|`finish`), `whiteElephant`,
-`rallyLaps` (2..5, default 3: laps of a Jingle Rally race), `stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `totalPlayers?` (1..36; null = off: bots fill the places humans do not take, PLAN §3 "Bots"), `botSkill` (`easy`|`normal`|`hard`|`expert`, default `normal`), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`, `commentaryOn` (default true), `commentaryVolume` (0..1, default 0.8; the hosts' voices of KART_BROADCAST_PLAN), `crowdVolume` (0..1, default 0.8; crowd noise, separate from the hosts), `hostVoicePlayByPlay` (default `pbp_hotblood`) and `hostVoiceColour` (default `col_cheery`): voice ids of `game/data/voices.json`, an unknown id falls back to the seat's default, `broadcastUrl?` (address of the broadcast speech service; empty/null = none),
+`rallyLaps` (2..5, default 3: laps of a Jingle Rally race), `rallySplitScreen` (default true: with 1 to 4 humans the TV shows their chase cameras in a split screen instead of the director cut; bots never split), `stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `totalPlayers?` (1..36; null = off: bots fill the places humans do not take, PLAN §3 "Bots"), `botSkill` (`easy`|`normal`|`hard`|`expert`, default `normal`), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`, `commentaryOn` (default true), `commentaryVolume` (0..1, default 0.8; the hosts' voices of KART_BROADCAST_PLAN), `crowdVolume` (0..1, default 0.8; crowd noise, separate from the hosts), `hostVoicePlayByPlay` (default `pbp_hotblood`) and `hostVoiceColour` (default `col_cheery`): voice ids of `game/data/voices.json`, an unknown id falls back to the seat's default, `broadcastUrl?` (address of the broadcast speech service; empty/null = none),
 `partyCity?`, `partyGroup?`, `partyGroupSpelling?` (free text, at most 40 characters, one line; city and group are never defaulted, the spelling is what the speech model says instead of the group name), `nameJokes` (default true: gentle name jokes by the hosts), `partySetupDone` (the first-time party-setup step was answered), `sfxVolume`, `hotspotName`, `hotspotPassword`, `roomCode`, `uplink?`, `display` ({string: string}, free-form
 window/display preferences owned by the Godot game).
 
@@ -600,7 +600,7 @@ frame small (≈ 6.6 KB).
 - Events: `hit` (`p` = the player knocked harder), `dash`, `pop` (`p` popped, `v` = apex height m), `land`
   (`v` = impact speed m/s), `fell`, `spawn`.
 
-### rally — `RallyFrame` (Jingle Rally, 叮噹飆車; registered, not in the menu yet)
+### rally — `RallyFrame` (Jingle Rally, 叮噹飆車; registered and opt-in: not in `MinigameRegistry.Builtin`, so off by default; the settings list offers it only on a dev server or when already selected, `MinigameRegistry.OptIn` and `Menu`)
 ```
 { t, tm, laps, trk, night, mir, fc, k: [ { id, x, y, z, h, pt, sp, sl, s, dt, bo, lp, pl, ft, car, gh } ], ev }
 ```

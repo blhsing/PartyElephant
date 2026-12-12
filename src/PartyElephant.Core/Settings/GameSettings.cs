@@ -18,6 +18,9 @@ public sealed record GameSettings
     public TimeLimitMode TimeLimitMode { get; init; } = TimeLimitMode.Finish;
     /// <summary>Jingle Rally (id "rally"): laps of the race, 2..5. Takes effect once the minigame is in <see cref="Minigames"/>.</summary>
     public int RallyLaps { get; init; } = 3;
+    /// <summary>Jingle Rally on the TV: with 1 to 4 human players show their chase cameras in a split screen (true, default); false = always the
+    /// broadcast director camera. Bots are never split. More than 4 humans always get the broadcast.</summary>
+    public bool RallySplitScreen { get; init; } = true;
     public bool WhiteElephant { get; init; } = true;
     public int StealLimit { get; init; } = 2;
     public StealLimitScope StealLimitScope { get; init; } = StealLimitScope.PerOwner;

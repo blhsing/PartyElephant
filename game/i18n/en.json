@@ -37,7 +37,7 @@
     "practice": "Practice"
   },
   "settings": {
-    "game": "Game", "minigames": "Minigames", "rounds": "Rounds", "roundsPlayed": "{n} played",
+    "game": "Game", "rally": "Jingle Rally", "rallyLaps": "Laps", "rallySplit": "Split screen for 1-4 players", "minigames": "Minigames", "rounds": "Rounds", "roundsPlayed": "{n} played",
     "timeLimit": "Time limit", "whenTimeUp": "When time is up", "limitAbort": "Abort the game", "limitFinish": "Let it finish",
     "whiteElephant": "White elephant", "weOn": "Gift exchange after the game", "stealLimit": "Steal limit", "stealScope": "Limit counts",
     "perOwner": "Per player", "perGift": "Per gift", "jumpIn": "Jump-in countdown",
@@ -108,6 +108,11 @@
       "name": "Bumper Bash", "goal": "Knock everyone off and be the last one standing!",
       "rules": "Everyone rolls around in a bumper ball. Bump the others off the platform and stay on it yourself! The platform keeps shrinking; hold Dash to charge a mighty shove and let go to launch — you roll slower while charging! A hard or spinning hit can pop a ball into the air, out of control until it lands.",
       "controls": "Stick to move + hold the button to charge a dash, release to launch"
+    },
+    "rally": {
+      "name": "Jingle Rally", "goal": "Race the sleigh karts round the toy circuit - first over the line after the laps wins!",
+      "rules": "Tilt your phone to steer, right side gas and left side brake. Hold a turn to drift: sparks turn blue, gold, then red, and letting go gives a boost. Grab gift boxes for power-ups, keep off the icy ravines, and the race ends shortly after the first kart finishes.",
+      "controls": "Tilt the phone to steer, right gas, left brake, hold a turn to drift"
     }
   },
   "practice": {
@@ -160,7 +165,7 @@
     "settingsChanged": "Settings changed: {list}", "adjusted": "Some settings were adjusted to fit the game in progress", "copied": "Screen copied to the clipboard", "screenshotCopied": "Screen copied to the clipboard", "screenshotFailed": "Could not copy the screen",
     "setting": {
       "minigames": "minigames", "rounds": "rounds", "timeLimitMinutes": "time limit", "timeLimitMode": "time-up rule", "whiteElephant": "white elephant",
-      "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "musicOn": "music",
+      "rallyLaps": "rally laps", "rallySplitScreen": "rally split screen", "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "musicOn": "music",
       "musicVolume": "music volume", "sfxOn": "sound", "sfxVolume": "sound volume", "commentaryOn": "live commentary", "commentaryVolume": "live commentary volume", "crowdVolume": "crowd noise volume", "hotspotName": "hotspot name", "hotspotPassword": "hotspot password",
       "roomCode": "room code", "uplink": "internet source", "display": "display"
     }
@@ -221,6 +226,12 @@
       "pincers": "Pincers!", "split": "Split up!", "weave": "Wobbly giant!", "seek": "It follows you!"
     },
     "trapdoor": { "twoTraps": "Two trapdoors!", "oneSafe": "Only one safe quarter!", "wave": "Go {n}/{total}" },
-    "bumper": { "bonk": "BONK!", "bump": "Bump!", "whee": "WHEE!" }
+    "bumper": { "bonk": "BONK!", "bump": "Bump!", "whee": "WHEE!" },
+    "rally": {
+      "lap": "Lap {n}/{total}", "finishIn": "Race ends in {s}", "finished": "Finished {time}", "fell": "Fell off!", "wrongWay": "Wrong way!",
+      "crash": "{a} crashes!", "fellOff": "{a} falls in the ravine!", "lapStart": "{a} starts lap {n}", "lastLap": "Last lap!",
+      "passes": "{a} passes {b}", "finishPlace": "{a} finishes {n}", "lastCall": "{a} is home - last chance!",
+      "cam": { "grid": "Starting grid", "leader": "Leader", "battle": "Close fight", "crash": "Crash", "finish": "Finish line", "winner": "Winner", "heli": "Overview" }
+    }
   }
 }

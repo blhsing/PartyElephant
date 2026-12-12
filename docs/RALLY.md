@@ -1,6 +1,6 @@
 # Jingle Rally (叮噹飆車) - driving core
 
-Kart step 1 of `KART_BROADCAST_PLAN.md`: the sim, the track format and the bots. Core only; there is no TV or phone code yet.
+Kart step 1 of `KART_BROADCAST_PLAN.md`: the sim, the track format and the bots. Step 3 added the TV side (see "TV side" at the end); the phone side is still missing.
 Minigame id `rally`, `ControlScheme.Drive`, 1 to 36 players, shared screen. It is **registered** (`MinigameRegistry.Create("rally")`
 works) but **not** in `MinigameRegistry.Builtin`, so it is not in the menu until the later steps are ready.
 
@@ -98,6 +98,14 @@ these kinds wired in and the significance above is a suggestion.
 
 - The lap is about 1057 m (plan 900); the Great Tree is a 180 degree spiral (not 270) rising 4 m with a 7 m star-jump drop; the circuit is a stadium shape.
 - Banking is visual only.
-- Grid order is an option (`RallyOptions.GridOrder`, pole first); the session does not yet pass the reverse overall ranking.
+- Grid order is an option (`RallyOptions.GridOrder`, pole first). `Session.CreateGame` passes the reverse of the overall ranking (last place on pole; the first race keeps the seeded order); test `RallySessionWiringTests`.
 - `Session.CreateGame` sets `Laps = settings.RallyLaps` and `RandomVariant = true` (mirrored and night variants chosen from the seed).
 - Auto-accelerate and touch-steer fallbacks belong to the phone and are not in the sim.
+
+## TV side (kart step 3)
+
+- `game/src/Minigames/Rally/`: `RallyView` (`[MinigameView("rally")]`), `RallyTrackScene` (road ribbon, walls, ravines, gantry, scenery and item boxes built from the same `RallyTrackModel` the sim drives on; the ground is `rally_ground.gdshader`, which cuts the ravine holes), `RallyKartModels` (the six Blender cars from `game/assets/minigames/rally/car_*.glb`, flattened once into one body mesh with vertex colours plus one outline hull, so a kart costs 2 draws; falls back to primitive karts, force it with `--rally-primitive-karts`), `RallyHud` (lap pill, standings tower, minimap, ticker, per-cell HUD) and `Logic/RallyShotLogic.cs` (the Godot-free shot director, tested in `GameRallyShotTests`).
+- Broadcast cut: grid sweep, leader chase, closest battle, helicopter overview, crash (static camera), finish line, winner orbit; a shot lasts at least 3.5 s unless a crash or the finish line is urgent.
+- Split screen: `rallySplitScreen` (default on) and 1 to 4 humans give each human a chase camera in a `SplitScreenGrid` with their own HUD; 5+ humans, bots and the setting off give the director cut.
+- Rules: `rallyLaps` stepper and split-screen toggle in the settings panel; rally is opt-in (`MinigameRegistry.OptIn`): the settings list shows it only on a dev server (or when already selected) because the phone cannot drive yet. `Session.RallyGarage` (player id to car id) is the hook for the later car choice: it feeds `RallyOptions.Cars`; empty means the default car.
+- Events reach the broadcast feed (`EventFeed`, `TemplateLines` kinds `overtake crash boost lap lastLap finish lastCall fell`, zh-TW and en).
