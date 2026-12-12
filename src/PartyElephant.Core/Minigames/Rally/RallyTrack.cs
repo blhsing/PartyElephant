@@ -359,7 +359,7 @@ public static class RallyTrackLoader
 }
 
 /// <summary>Every rule a track must satisfy (see docs/RALLY_TRACK.md "Validator rules"). Returns the list of problems; empty = valid.</summary>
-public static class RallyTrackValidator
+public static partial class RallyTrackValidator
 {
     public const int MinPoints = 8, MaxPoints = 400;
     public const float MinWidth = 6f, MaxWidth = 40f, MaxBank = 0.6f;
@@ -370,6 +370,7 @@ public static class RallyTrackValidator
     public const float MaxLap = 4000f, MinLap = 300f;
     public const float MaxGapLength = 80f;
     public const int MaxGridColumns = 4;
+    public const float MinCeiling = 3.5f;
 
     public static IReadOnlyList<string> Validate(RallyTrack t)
     {
@@ -421,6 +422,7 @@ public static class RallyTrackValidator
             if (!(s.U1 > s.U0)) Err($"sections[{i}].u1: must be greater than u0");
             if (s.U1 > fn + 1e-4f) Err($"sections[{i}].u1: {s.U1} beyond the end of the loop ({n})");
             if (s.ShoulderWidth < 0 || s.ShoulderWidth > 30) Err($"sections[{i}].shoulderWidth: 0..30 m");
+            if (!(Fin(s.Ceiling) && (s.Ceiling == 0f || (s.Ceiling >= MinCeiling && s.Ceiling <= 30f)))) Err($"sections[{i}].ceiling: 0 (open sky) or {MinCeiling}..30 m (a kart is 1.3 m tall)");
             if (s.VergeLimit is { } vl && !(Fin(vl) && vl >= RallyVerge.MinMaxDistance && vl <= RallyVerge.MaxMaxDistance))
                 Err($"sections[{i}].vergeLimit: {RallyVerge.MinMaxDistance}..{RallyVerge.MaxMaxDistance} m from the centreline");
             if (string.IsNullOrWhiteSpace(s.VergeGround)) Err($"sections[{i}].vergeGround: required (snow, grass, frozen, rock)");
@@ -491,6 +493,7 @@ public static class RallyTrackValidator
             if (!(f.LatMin >= -1 && f.LatMax <= 1 && f.LatMin <= f.LatMax)) Err($"features[{i}]: need -1 <= latMin <= latMax <= 1");
             if (f.Values.Values.Any(v => !Fin(v))) Err($"features[{i}].values: numbers must be finite");
         }
+        ValidateRoutesStructure(t, Err);
         if (e.Count > 0) return e;   // the baked checks need structurally valid data
 
         RallyTrackModel m;
@@ -590,6 +593,7 @@ public static class RallyTrackValidator
         }
 
         ValidateVerge(t, m, Err);
+        ValidateRoutesBaked(t, m, Err);
         return e;
     }
 
