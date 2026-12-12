@@ -4,10 +4,31 @@ import rally_common as c
 import rally_globe_kit as g
 
 ASSET = "globe_fort_tower"
-BUDGET = 1400
+BUDGET = 1700
 SIDES = 16
 CROWN = 5.443
 STRIPES = ("Cream", "GlobeCandy")
+
+
+def entrance(m):
+    # The front arch bridges the projecting stone courses and the timber drum.
+    for w, depth, mat in ((.711, 1.963, "GoldMetal"), (.608, 1.976, "GlobeHollyRed")):
+        arch = [(-w, .035), (w, .035)]+[(w*math.cos(t*c.PI/10), 1.622+w*math.sin(t*c.PI/10))
+                                        for t in range(11)]
+        m.stack([[(x, y, z) for x, z in arch] for y in (-1.41, -depth)], mat, caps=False)
+    for x in (-.351, -.117, .117, .351):
+        g.decal(m, (x, -1.979, .985), c.rounded(.026, 1.869, 0), "Burgundy", 'Y', -1)
+    for z in (.414, 1.42):
+        g.decal(m, (-.376, -1.984, z), c.rounded(.436, .094, .039), "GlobeGunmetal", 'Y', -1)
+    m.ball((.361, -1.978, .978), (.087, .022, .092), "GoldMetal", 8, 2)
+
+    # A warm hexagonal porch lantern tucked beneath a brass rain hood.
+    m.box((0, -1.676, 2.755), (.392, .178, .789), "GlobeGunmetal", 0, .035)
+    m.profile((0, -1.775, 0), [(2.354, .071), (2.442, .241), (2.503, .199),
+              (2.951, .216), (2.974, .258), (3.141, .072)],
+              ["Brass", "GlobeGunmetal", "Window", "GlobeGunmetal", "Brass"], 6)
+    for s in (-1, 1):
+        m.profile((s*.111, -1.95, 0), [(2.462, .021), (2.985, .025)], "Brass", 5)
 
 
 def foundation(m):
@@ -56,7 +77,12 @@ def build():
         tower.ball((1.891, 0, 5.15), (.096, .104, .119), g.LIGHTS[j % 4], 6, 1)
         g.polar(tower, start, a)
     tower.emit("Trim_Tower", root)
+    # Keep EMIT_WINDOW addressable by the game. The runner resets materials per asset.
+    glass = c.material("Window")
+    shader = next(n for n in glass.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    shader.inputs['Emission Strength'].default_value = 5.5
     lights = c.Mesh()
+    entrance(lights)
     for j in range(4):
         window(lights, j*c.PI/2)
     lights.emit("Trim_Lancets", root)

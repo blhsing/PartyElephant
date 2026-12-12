@@ -5,7 +5,8 @@ from rally_props_kit import Mesh
 
 ASSET = "prop_ice_plate"
 BUDGET = 700
-THICKNESS = .18
+THICKNESS = .20
+SPARKLE_SCALE = 1.30
 GAP = .011
 # Every crack is shared by its neighbours in reverse order.
 CORE = (.17, -.128)
@@ -50,8 +51,8 @@ def dress_rim(m, a, b):
                     (.52, .091, .052), (.945, .026, .012)):
         rows.append([point(t, .112+.985*w*u, h*v-.003) for u, v in c.circle(4)])
     m.stack(rows, "Powder")
-    for t, inset, r in ((.232, .248, .158), (.505, .177, .132), (.756, .247, .193)):
-        m.glint(point(t, inset, .245*r), r, "IceFlash", 'Z', height=.48)
+    for t, inset, r in ((.252, .251, .158), (.505, .202, .132), (.726, .284, .193)):
+        m.glint(point(t, inset, .245*r), r*SPARKLE_SCALE, "IceFlash", 'Z', height=.48/SPARKLE_SCALE)
 
 
 def build():

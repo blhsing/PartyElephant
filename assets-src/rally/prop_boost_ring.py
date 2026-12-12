@@ -22,9 +22,9 @@ SECTION = (
 
 def build():
     root = c.new_root(ASSET)
-    c.define("BoostLead", "FFAE00", rough=.4, coat=0, glow=2.7)
-    c.define("BoostTrail", "FF4100", rough=.46, coat=0, glow=2.4)
-    c.define("BoostWhite", "FFFBE5", rough=.33, coat=.1, glow=4.5)
+    c.define("BoostLead", "FFB000", rough=.4, coat=0, glow=3.6)
+    c.define("BoostTrail", "FF8A00", rough=.46, coat=0, glow=3.3)
+    c.define("BoostWhite", "FFFFFF", rough=.33, coat=.1, glow=5.5)
     c.define("BoostPearl", "FFF5C2", rough=.105, coat=1, glow=10)
     c.define("BoostHalo", "FFB82C", rough=.31, coat=.2, glow=3.6)
     hoop = Mesh()

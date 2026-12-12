@@ -7,7 +7,7 @@ ASSET = "deco_wreath_big"
 BUDGET = 1500
 Z = 1.67
 RADIUS = 1.085
-BUNDLES = 17
+BUNDLES = 10
 SATIN = "VermilionSilk"
 c.define("WreathGold", "FFBD32", rough=.127, metal=.83, coat=1)
 
@@ -38,27 +38,32 @@ def tie(m):
     m.ball((0, -.56, z), (.163, .182, .146), SATIN, 8, 3)
 
 
+def clump(m, a, radius, depth, tilt, size, color, segments):
+    """Ellipsoid with the long axis swept along the wreath circumference."""
+    start = len(m.verts)
+    m.ball((0, 0, 0), size, color, segments, 3)
+    x, y, z = point(a, radius, depth)
+    for index in range(start, len(m.verts)):
+        across, along, out = m.verts[index]
+        m.verts[index] = (x+across*cos(a+tilt)-along*sin(a+tilt), y-out,
+                          z+across*sin(a+tilt)+along*cos(a+tilt))
+
+
 def build():
     m = c.Mesh()
     for s in (-1, 1):
         d.timber_foot(m, .72*s, .975, .127)
-    # A continuous overlapping chain of dark bundles carries two staggered
-    # rows of lighter sprays. Vary the curl on the inside and outside edges.
+    # Sink the two rows of tilted shoots into an overlapping dark green core.
     for i in range(BUNDLES):
-        a = (i+.063*sin(i*3.89))*c.TAU/BUNDLES
-        def core(j, u, v):
-            half = (.309, .377, .287)[j]
-            return point(a+(-.35, -.003, .315)[j], RADIUS+u*half, .038+v*half)
-        d.rounded_spray(m, core, "FirDark")
-        for s in (-1, 1):
-            offset = .058*sin(i*3.21+s)
-            def tuft(j, u, v):
-                t = (-.286, .041, .329)[j]+s*.082+v*.042
-                r = (.061, .177, .269+offset)[j]
-                w = (.193, .258, .126)[j]
-                y = (-.059, -.174, -.229)[j]+offset*.63
-                return point(a+t, RADIUS+s*r+w*u, y+w*v)
-            d.rounded_spray(m, tuft, "PineTips" if (i+s) % 3 == 0 else "Fir")
+        a = i*c.TAU/BUNDLES
+        clump(m, a, RADIUS, .012, 0, (.393, .628, .374), "FirDark", 6)
+        for side in (-1, 1):
+            angle = a+side*.141+.035*sin(i*3.89)
+            r = RADIUS+side*(.167+.029*cos(i*3.1+side))
+            length = (.478 if side == -1 else .545)+.038*sin(4*i+side)
+            hue = "PineTips" if (i+side) % 3 == 0 else "Fir"
+            clump(m, angle, r, -.177+.028*sin(5*i), -side*.332,
+                  (.236, length, .253), hue, 7 if side > 0 else 6)
     for i, a in enumerate((-.145, .948, 2.626, 3.762, 5.481)):
         d.bauble(m, point(a, 1.013+.048*sin(i), -.432), .189, "WreathGold", 8, False)
     for a in (.625, 4.305):

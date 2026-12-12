@@ -7,8 +7,10 @@ ASSET = "globe_pond_tile"
 BUDGET = 300
 SIZE = 4
 TOP = .20
-c.define("GlobePondDeep", "001278", rough=.23, coat=.68)
-c.define("GlobeBlueIce", "004DF2", rough=.14, coat=.94, alpha=.67)
+c.define("GlobePondDeep", "227CB8", rough=.36, coat=.21)
+c.define("GlobeBlueIce", "7FCBFF", rough=.14, coat=.82, alpha=.47)
+c.define("GlobeFrostedIce", "A8DCFF", rough=.32, coat=.48, alpha=.54)
+c.define("GlobeRime", "F6FDFF", rough=.65, coat=.1, alpha=.32)
 c.define("GlobeHoarfrost", "C7FFFF", rough=.47, coat=.36, glow=.39)
 c.define("GlobePearl", "9FF9FF", rough=.13, coat=.91, alpha=.74, glow=.27)
 FISSURES = [
@@ -44,11 +46,16 @@ def fern(m, x, y, angle, length):
 def build():
     root = c.new_root(ASSET)
     ice = c.Mesh()
-    # Deep blue bed and a single translucent volume. Leave the sides exposed.
-    ice.prism(c.rounded(SIZE-.056, SIZE-.056, 0), 0, .032, "GlobePondDeep", 'Z')
+    # Only the deep bed is opaque. Separate the frosted face from the clear bevel.
     ice.stack([[(x, y, z) for x, y in c.rounded(w, w, 0)]
-               for z, w in ((.023, SIZE-.04), (.061, SIZE), (.084, SIZE),
-                            (.16, SIZE-.161))], "GlobeBlueIce", caps=False)
+               for z, w in ((0, SIZE-.056), (.084, SIZE), (.16, SIZE-.161))],
+              "GlobeBlueIce", caps=False)
+    ice.colors[-2:] = ["GlobePondDeep", "GlobeFrostedIce"]
+    # A thin milky band under the scalloped snow edge leaves the centre clear.
+    ice.stack([[(x, y, z) for x, y in c.rounded(w, w, r)]
+               for w, r, z in ((3.802, .249, .1605), (2.946, .512, .161))], "GlobeRime")
+    for data in (ice.faces, ice.colors, ice.smooth):
+        del data[-2:]
     # Rolled banks with thick corners, soft hummocks and low saddles.
     # The outer edge and highest packed snow stay on the grid planes.
     border = [(2, 2), (1.1, 2), (.38, 2), (-.58, 2), (-1.34, 2),
