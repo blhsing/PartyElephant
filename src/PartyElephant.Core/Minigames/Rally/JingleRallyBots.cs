@@ -35,7 +35,9 @@ public partial class JingleRally
 
         // aim at a point on the racing line
         float ld = Math.Clamp(5f + 0.38f * MathF.Max(vf, 0f), 6f, 28f) * (level == BotSkill.Easy ? 0.75f : 1f);
-        var (tx, tz) = _m.LinePoint(s + ld);
+        bool onVerge = MathF.Abs(k.Tp.D) > k.Tp.Half - 0.5f;     // on or at the edge of the soft verge: look closer to get back onto the road line
+        if (onVerge && DebugAimOffset is null) ld = MathF.Min(ld, 4f + 0.45f * MathF.Max(vf, 0f) * 0.6f);
+        var (tx, tz) = AimPoint(s + ld);
         float refPsi = k.Drifting && speed > 1f ? MathF.Atan2(k.Vx, -k.Vz) : k.Psi;     // in a drift the nose points off the path
         float err = RallyTrackModel.Wrap(MathF.Atan2(tx - k.X, -(tz - k.Z)) - refPsi);
 
@@ -114,6 +116,16 @@ public partial class JingleRally
 
 public partial class JingleRally
 {
+    /// <summary>Test only: where the bots aim, as a lateral offset (m, + right) by arc length; null = the planned racing line. Used to drive a deliberate corner cut.</summary>
+    public Func<float, float>? DebugAimOffset { get; set; }
+
+    private (float X, float Z) AimPoint(float s)
+    {
+        if (DebugAimOffset is null) return _m.LinePoint(s);
+        var p = _m.PositionAt(s, DebugAimOffset(_m.WrapS(s)));
+        return (p.X, p.Z);
+    }
+
     private float[]? _jumpS;
 
     /// <summary>Where the bots must carry speed: the start of each ramp, and of each gap that has no ramp in front of it.</summary>

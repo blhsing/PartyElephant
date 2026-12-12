@@ -10,12 +10,13 @@ works) but **not** in `MinigameRegistry.Builtin`, so it is not in the menu until
 |---|---|
 | `RallyTrack.cs` | track records, JSON loader, validator (`docs/RALLY_TRACK.md`) |
 | `RallyTrackModel.cs` | baked track: projection, off-track test, surfaces, ground height, grid slots, racing line, speed profile |
-| `ToylandCircuit.cs` | the deterministic grey-box track, 8 sections, lap about 1057 m |
+| `ToylandCircuit.cs` | the deterministic grey-box track, 8 sections, lap about 1057 m; verges everywhere (`Create(walled: true)` = the old walls, for tests) |
+| `ToylandCircuitData.cs`, `Data/toyland_circuit.json` | the hand-authored Toyland Circuit (docs/TOYLAND_CIRCUIT.md) |
 | `RallyCars.cs` | the six cars as stats 1..5 plus the tables that turn stats into physics numbers |
 | `JingleRally.cs` | the sim (`SimBase`): physics, laps, positions, events, snapshot, phone view, feedback |
 | `JingleRallyBots.cs` | `BotInput` for all four `BotSkill` levels |
 
-Tests: `tests/PartyElephant.Tests/MinigameRallyTests.cs`.
+Tests: `tests/PartyElephant.Tests/MinigameRallyTests.cs`, `RallyToylandCircuitTests.cs`, `RallyVergeTests.cs` (verge physics, corner-cut margin, respawn distance, bots); `RallyHarness.cs` is the opt-in bot race report.
 
 Contract additions: `ControlScheme.Drive`, `Buttons.C` (item, 4) and `Buttons.D` (talent, 8), `Haptics.Boost/Drift/Bell`,
 `GameSettings.RallyLaps` (2..5, default 3). The wire shapes are in `PROTOCOL.md` ("rally - RallyFrame").
@@ -35,7 +36,8 @@ direction = steering side). Releasing either button ends the drift and pays the 
   the rest by distance covered, quitters last (`JingleRally.ResultKey`). Finished karts drive on by autopilot and become ghosts.
 - **Practice** never finishes and never ends: laps count, falls respawn, nothing is scored or called (no overtakes, no finish, no ghost start).
 - **Ghost.** Karts pass through each other for the first 5 s of a race (`GhostSeconds`) and for 1.5 s after a respawn.
-- **Falls.** Off an open edge or into a ravine: 0.83 s of falling, then the elf carries the kart to the last respawn point (2.5 s in total).
+- **No guard rails (verge).** Nothing at the side of the road is solid. Beyond the road edge the kart drives on a soft verge: grip x0.55, top speed x0.62 (the car's off-road stat gives back half of the loss), drag 0.6 per second, so a Dasher that leaves the road settles at about 12 m/s (road 26) and is never stopped. Cutting a corner over the verge loses time (measured 1.3 to 7.8 s per corner against the road line, `RallyVergeTests`). The verge ends `vergeLimit` metres (default 18) from the centreline: past that the ground ends, the kart falls and is carried back (below), no crash. Ravines and the open edge in Avalanche Pass are the only other drops. Kart against kart collisions stay. Progress is the projection onto the centreline, so a corner cut earns no extra distance, and a projection that jumps along the lap (a verge reaching another stretch of road) is ignored (`PostKart`); the validator forbids such tracks. The old `wall` and `shoulder` edges still exist for other tracks and tests.
+- **Falls.** Off an open edge, past the end of a verge or into a ravine: 0.83 s of falling, then the elf carries the kart to the last respawn point (2.5 s in total).
   A kart that makes no progress for 12 s is rescued the same way (bots only).
 - **Positions** follow `Tot`, finishers first (by time), quitters last. An overtake is reported only when the new place is held for 0.75 s
   (3 s cooldown per kart).
@@ -67,7 +69,7 @@ Wind-Up 2/4/5/2/5/2, Big Stocking 3/3/2/4/3/4 with +15 % jump lift). People get 
   `JumpFloor` (23.5 m/s or 97 % of the top speed) on the approach, whatever their skill.
 - **Bots.** `BotSkill` changes the share of top speed (Easy 78-88 %, Normal 86-98 %, Hard 97 %, Expert 100 %), the grip share they dare to
   use in corners, steering noise, lapses of attention (Easy, Normal) and whether they drift (not Easy). They follow a smoothed racing line
-  planned from the track model, brake for corners using a speed profile, reverse out when wedged, and get a mild catch-up (+-2 %) by place.
+  planned from the track model, brake for corners using a speed profile, reverse out when wedged, and get a mild catch-up (+-2 %) by place. They keep 2.6 m inside the road edge and never use the verge on purpose; a bot that ends up on it (a bump, a spin) looks closer ahead (about 11 m instead of 15 m at 26 m/s), steers back onto the line and is not slowed further by its own braking logic. Scenery (`dressing`) is never a collider and the bots do not know about it.
 - **Tests.** `Thirty_six_karts_tick_in_well_under_a_millisecond_each_on_average` prints the measured tick time.
 
 ## Events for the director (`RallyFrame.ev`)
@@ -98,6 +100,7 @@ these kinds wired in and the significance above is a suggestion.
 
 - The lap is about 1057 m (plan 900); the Great Tree is a 180 degree spiral (not 270) rising 4 m with a 7 m star-jump drop; the circuit is a stadium shape.
 - Banking is visual only.
+- The brief said "do not confine the track with guardrails": all walls and shoulders are gone from the circuit (verge edges), the `crash` event no longer happens there. The phone view reports the verge as surface 2 (deepSnow).
 - Grid order is an option (`RallyOptions.GridOrder`, pole first); the session does not yet pass the reverse overall ranking.
 - `Session.CreateGame` sets `Laps = settings.RallyLaps` and `RandomVariant = true` (mirrored and night variants chosen from the seed).
 - Auto-accelerate and touch-steer fallbacks belong to the phone and are not in the sim.
