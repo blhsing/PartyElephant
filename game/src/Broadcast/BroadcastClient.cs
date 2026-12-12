@@ -42,6 +42,8 @@ public sealed class SpeechLine
     public double? StartDeadline { get; init; }
     /// <summary>Free for the caller (the controller keeps its LineTracker here).</summary>
     public object? Tag { get; set; }
+    /// <summary>True when the audio comes from the clip cache: no network call was made for this line.</summary>
+    public bool FromCache { get; internal set; }
 
     public LineStatus Status { get; internal set; } = LineStatus.Pending;
     /// <summary><see cref="Log.Now"/> when the first audio started.</summary>
@@ -61,6 +63,9 @@ public sealed class SpeechLine
     internal long QueuedSamples;
     internal volatile bool NetDone;
     internal volatile string? NetError;
+    /// <summary>The stream so far, kept to write the finished line to the clip cache (null when the line is not cacheable).</summary>
+    internal MemoryStream? Capture;
+    internal string? CacheKey;
     internal int Rate = 24000;
     internal volatile bool RateKnown;
 
@@ -214,7 +219,7 @@ public partial class BroadcastClient : Node
             s.Line = line;
             s.Pending = null; s.PendingPos = 0; s.Pushed = 0; s.Playback = null;
             var uri = new Uri(_base, "speak");
-            _ = Task.Run(() => FetchAsync(uri, line));
+            _ = Task.Run(() => FetchOrCacheAsync(uri, line));
         }
         catch (Exception e)
         {
@@ -263,8 +268,10 @@ public partial class BroadcastClient : Node
                     Interlocked.Add(ref line.QueuedSamples, samples.Length);
                     line.Queue.Enqueue(samples);
                 }
+                CaptureChunk(line, buf, n);
                 timeout.CancelAfter(TimeSpan.FromSeconds(StallTimeout));
             }
+            StoreCapture(line);        // the stream ended by itself: keep it for the next time
         }
         catch (OperationCanceledException)
         {
@@ -333,7 +340,7 @@ public partial class BroadcastClient : Node
             s.Pushed = 0;
             line.Status = LineStatus.Playing;
             line.StartedAt = Log.Now;
-            MarkReachability(true);
+            if (!line.FromCache) MarkReachability(true);       // a clip from the cache says nothing about the server
             line.RaiseStarted();
         }
 
