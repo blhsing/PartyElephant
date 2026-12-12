@@ -157,6 +157,10 @@ Game switches (user args after `--` with the Godot executable; the exported `Par
 `--shot-dir=DIR`, `--autoplay-stay`, `--autoplay-humans=N`, `--autoplay-demo`); `--lang=zh-TW|en`;
 screenshot helpers from the screen modules: `--mg-end-shot=DIR`, `--menu-tab=…`, `--history-open`, `--we-hover=N`,
 `--ui-click=…`, `--net-wifi`, `--net-wifi-demo`, `--dev-names` (TV shows worst-case player names for layout checks).
+Live broadcast (docs/KART_BROADCAST_PLAN.md 4.5, 4.9; code in `game/src/Broadcast`): `--broadcast-url=URL` (overrides the settings address for this run),
+`--broadcast-sample-at=S[,S…]` (speaks a voice sample), `--broadcast-cancel-at=S` (cancels it), `--broadcast-caption-at=S` (shows a long caption),
+`--settings-scroll=PX` (host menu settings, 9999 = bottom), `--settings-sample-at=S[,S…]` (presses the Sample buttons), `--settings-pick=pbp|col` (opens a voice picker);
+the speech service key, if it needs one, is read from the environment variable `PE_BROADCAST_KEY` (never stored or logged).
 
 ### 5.2 GameClient (`GameClient.Instance`)
 

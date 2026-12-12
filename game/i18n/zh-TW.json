@@ -47,7 +47,17 @@
     "hotspotRestartNote": "套用後熱點會重新啟動。", "hotspotConfirmTitle": "重新啟動熱點？",
     "hotspotConfirm": "目前有 {n} 支手機連線中。變更熱點名稱或密碼後，每支手機都必須重新連線。要繼續嗎？",
     "hotspotFailed": "無法變更熱點設定", "hotspotApplied": "熱點設定已套用，正在重新啟動",
-    "reset": "恢復預設值", "resetConfirm": "要把所有設定恢復成預設值嗎？（熱點名稱、密碼與房間代碼會保留）"
+    "reset": "恢復預設值", "resetConfirm": "要把所有設定恢復成預設值嗎？（熱點名稱、密碼與房間代碼會保留）",
+    "hosts": {
+      "title": "現場主播", "playByPlay": "實況播報員", "colour": "評論員", "sample": "試聽",
+      "recommended": "推薦", "pickTitle": "選擇聲音", "pickColour": "選擇評論員的聲音",
+      "pickPlayByPlay": "選擇實況播報員的聲音", "picked": "目前使用",
+      "server": "語音伺服器", "serverHint": "http://主機:8700", "test": "測試",
+      "checking": "測試中…", "connected": "已連線", "notConnected": "未連線",
+      "noServer": "伺服器未連線，無法試聽", "commentaryOff": "現場轉播已關閉，開啟後才能試聽",
+      "sampleFailed": "無法播放試聽", "noCatalogue": "無法載入主播聲音。",
+      "empty": "地址留空就不使用現場主播。"
+    }
   },
   "mg": {
     "sizzle": {

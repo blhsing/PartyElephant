@@ -4,7 +4,9 @@ using System.Linq;
 using System.Text.Json;
 using Godot;
 using PartyElephant.Core;
+using PartyElephant.Core.Broadcast;
 using PartyElephant.Core.Contracts;
+using PartyElephant.Game.Commentary;
 using PartyElephant.Game.Ui;
 
 namespace PartyElephant.Game.Screens;
@@ -15,7 +17,7 @@ namespace PartyElephant.Game.Screens;
 /// mute, fullscreen, hotspot name / password (confirmation when phones are connected), reset to defaults.
 /// Widgets are created once and refreshed from each SessionView, so sliders and text fields keep their state.
 /// </summary>
-public partial class SettingsPanel : HBoxContainer
+public partial class SettingsPanel : ScrollContainer
 {
     private readonly Node _modalHost;
     private readonly Dictionary<string, CandyButton> _games = new();
@@ -37,13 +39,40 @@ public partial class SettingsPanel : HBoxContainer
     private static string T(string k) => I18n.T(k);
     private static string T(string k, params (string, object?)[] a) => I18n.T(k, a);
 
+    // ---- live hosts (Hosts section)
+    private readonly HBoxContainer _cols = new();
+    private CandyButton _pbpPick = null!, _colPick = null!, _pbpSample = null!, _colSample = null!, _urlTest = null!;
+    private Label _pbpBlurb = null!, _colBlurb = null!, _urlNote = null!, _hostNote = null!;
+    private Control _pbpStar = null!, _colStar = null!;
+    private LineEdit _url = null!;
+    private SubtitleBox _sub = null!;
+    private HostVoice? _pbpVoice, _colVoice;
+    private bool _testing;
+
     public SettingsPanel(Node modalHost)
     {
         _modalHost = modalHost;
-        AddThemeConstantOverride("separation", 36);
+        // the panel scrolls (mouse wheel, or the keyboard / gamepad focus moving down) when it does not fit the window
+        HorizontalScrollMode = ScrollMode.Disabled;
+        FollowFocus = true;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
+        _cols.AddThemeConstantOverride("separation", 36);
+        _cols.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _cols.SizeFlagsVertical = SizeFlags.ExpandFill;
+        AddChild(_cols);
         Build();
+    }
+
+    public override void _EnterTree()
+    {
+        if (BroadcastController.Instance is { } c) c.Client.StateChanged += OnServerState;
+    }
+
+    public override void _ExitTree()
+    {
+        if (BroadcastController.Instance is { } c) c.Client.StateChanged -= OnServerState;
+        BroadcastController.Instance?.CancelSample();     // closing the settings ends a running sample
     }
 
     public SettingsPanel() : this(null!) { }
@@ -77,8 +106,8 @@ public partial class SettingsPanel : HBoxContainer
     {
         var left = Kit.V(6).Expand();
         var right = Kit.V(6).Expand();
-        AddChild(left);
-        AddChild(right);
+        _cols.AddChild(left);
+        _cols.AddChild(right);
 
         // ---------------- game
         left.AddChild(Section(T("settings.game"), Pal.Red, "star"));
@@ -134,6 +163,8 @@ public partial class SettingsPanel : HBoxContainer
         _jump.Step += d => Change(x => x with { JumpInSeconds = Math.Clamp(x.JumpInSeconds + d, 0, 60) });
         _jumpRow = Row(T("settings.jumpIn"), _jump);
         left.AddChild(_jumpRow);
+
+        BuildHosts(left);
 
         // ---------------- display & sound
         right.AddChild(Section(T("settings.display"), Pal.Ice, "lang"));
@@ -196,6 +227,240 @@ public partial class SettingsPanel : HBoxContainer
             Modal.Confirm(_modalHost, T("settings.reset"), T("settings.resetConfirm"), T("settings.reset"), () => Client.ResetSettings(), Candy.Danger));
         reset.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
         right.AddChild(reset);
+    }
+
+    // ------------------------------------------------------------------ live hosts
+
+    private static string VoiceLang => I18n.IsZh ? "zh" : "en";
+
+    private void BuildHosts(Control left)
+    {
+        left.AddChild(Kit.Spacer(0, 4));
+        left.AddChild(Section(T("settings.hosts.title"), Pal.Tangerine.Darker(0.08f), "sound"));
+
+        left.AddChild(HostRow(HostSeat.PlayByPlay, T("settings.hosts.playByPlay"), out _pbpPick, out _pbpSample, out _pbpBlurb, out _pbpStar));
+        left.AddChild(HostRow(HostSeat.Colour, T("settings.hosts.colour"), out _colPick, out _colSample, out _colBlurb, out _colStar));
+
+        _sub = new SubtitleBox(28, true) { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 76) };
+        left.AddChild(_sub);
+        _hostNote = Kit.Wrap("", 24, Pal.Berry);
+        _hostNote.Visible = false;
+        left.AddChild(_hostNote);
+        _url = new LineEdit { MaxLength = 200, SelectAllOnFocus = true, PlaceholderText = T("settings.hosts.serverHint") }.Expand();
+        _url.AddThemeFontSizeOverride("font_size", 26);
+        _url.TextSubmitted += _ => RunTest();
+        _urlTest = new CandyButton(T("settings.hosts.test"), Candy.Ice, 26, "refresh", RunTest);
+        left.AddChild(Row(T("settings.hosts.server"), Kit.H(10, _url, _urlTest).Expand()));
+        _urlNote = Kit.Wrap("", 24, Pal.InkSoft);
+        left.AddChild(_urlNote);
+
+    }
+
+    private Control HostRow(HostSeat seat, string label, out CandyButton pick, out CandyButton sample, out Label blurb, out Control star)
+    {
+        var l = Kit.Text(label, 28, Pal.Ink, true);
+        l.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        l.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        var p = new CandyButton("", Candy.Neutral, 26, "star") { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClickSfx = "ui_click" };
+        p.Pressed += () => OpenPicker(seat);
+        var smp = new CandyButton(T("settings.hosts.sample"), Candy.Ice, 24, "play", () => SampleCurrent(seat));
+        smp.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        var top = Kit.H(12, l, smp);
+
+        var rec = PanelBox.Chip(Pal.Gold, 14, 3);
+        rec.SetPad(10, 0, 12, 2);
+        rec.AddChild(Kit.H(6, new Icon("star", 22, Pal.Ink), Kit.Text(T("settings.hosts.recommended"), 22, Pal.Ink, true)));
+        rec.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        var b = Kit.Wrap("", 24, Pal.InkSoft);
+        var under = Kit.H(10, rec, b);
+
+        pick = p; sample = smp; blurb = b; star = rec;
+        var col = Kit.V(2, top, p, under);
+        col.AddThemeConstantOverride("separation", 2);
+        return col;
+    }
+
+    private HostVoice? Current(HostSeat seat) => seat == HostSeat.PlayByPlay ? _pbpVoice : _colVoice;
+
+    private void RefreshHosts(GameSettings st)
+    {
+        var cat = BroadcastData.Voices;
+        bool have = cat is not null;
+        foreach (var c in new Control[] { _pbpPick, _colPick, _pbpSample, _colSample }) c.Visible = have;
+        if (cat is null)
+        {
+            _pbpBlurb.Text = _colBlurb.Text = T("settings.hosts.noCatalogue");
+            _pbpStar.Visible = _colStar.Visible = false;
+            return;
+        }
+        _pbpVoice = cat.Resolve(HostSeat.PlayByPlay, st.HostVoicePlayByPlay, st.HostVoiceColour);
+        _colVoice = cat.Resolve(HostSeat.Colour, st.HostVoiceColour, _pbpVoice.Id);
+        foreach (var (v, pick, blurb, star) in new[] { (_pbpVoice, _pbpPick, _pbpBlurb, _pbpStar), (_colVoice, _colPick, _colBlurb, _colStar) })
+        {
+            pick.Text = v.Label(VoiceLang);
+            pick.IconGlyph = v.Approved ? "star" : null;
+            blurb.Text = v.Blurb(VoiceLang);
+            star.Visible = v.Approved;
+        }
+        if (!_url.HasFocus()) _url.Text = st.BroadcastUrl ?? "";
+        ShowServerState();
+    }
+
+    private void OnServerState(SpeechServerState s) { if (!_testing) ShowServerState(); }
+
+    private void ShowServerState()
+    {
+        if (!IsInsideTree() || _urlNote is null) return;
+        var state = BroadcastController.Instance?.Client.State ?? SpeechServerState.None;
+        (_urlNote.Text, var color) = state switch
+        {
+            SpeechServerState.Connected => (T("settings.hosts.connected"), Pal.DeepPine),
+            SpeechServerState.NotReachable => (T("settings.hosts.notConnected"), Pal.Berry),
+            SpeechServerState.Unknown => (T("settings.hosts.checking"), Pal.InkSoft),
+            _ => (T("settings.hosts.empty"), Pal.InkSoft),
+        };
+        _urlNote.AddThemeColorOverride("font_color", color);
+    }
+
+    /// <summary>Saves the address and asks the server's /health (a short timeout; the game never waits for it).</summary>
+    private async void RunTest()
+    {
+        if (BroadcastController.Instance is not { } ctl || _cur is null) return;
+        string text = _url.Text.Trim();
+        string? url = text.Length == 0 ? null : text;
+        if (url != _cur.BroadcastUrl) _ = Client.ChangeSettings(x => x with { BroadcastUrl = url });
+        ctl.Client.Configure(url);
+        if (url is null) { ShowServerState(); return; }
+        _testing = true;
+        _urlNote.Text = T("settings.hosts.checking");
+        _urlNote.AddThemeColorOverride("font_color", Pal.InkSoft);
+        bool ok = await ctl.Client.CheckHealthAsync();
+        _testing = false;
+        if (!IsInsideTree()) return;
+        ShowServerState();
+        AudioService.Sfx(ok ? "ui_click" : "ui_error");
+    }
+
+    private void OpenPicker(HostSeat seat)
+    {
+        if (BroadcastData.Voices is not { } cat || _modalHost is null) return;
+        var other = Current(seat == HostSeat.PlayByPlay ? HostSeat.Colour : HostSeat.PlayByPlay);
+        var mine = Current(seat);
+        var list = cat.PickerFor(seat, other?.Id);
+        var m = Modal.Show(_modalHost, T(seat == HostSeat.PlayByPlay ? "settings.hosts.pickPlayByPlay" : "settings.hosts.pickColour"), Pal.Tangerine.Darker(0.08f), 1240);
+        var box = Kit.V(8);
+        box.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true, CustomMinimumSize = new Vector2(0, 600) };
+        scroll.AddChild(box);
+        m.Body.AddChild(scroll);
+        CandyButton? focus = null;
+        foreach (var v in list)
+        {
+            var voice = v;
+            bool isCurrent = mine?.Id == v.Id;
+            var b = new CandyButton(v.Label(VoiceLang), Candy.Neutral, 28, isCurrent ? "check" : v.Approved ? "star" : null, () => { m.Close(); Pick(seat, voice); })
+            { Selected = isCurrent };
+            b.CustomMinimumSize = new Vector2(360, 0);
+            b.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            var blurb = Kit.Wrap(v.Blurb(VoiceLang), 26, Pal.InkSoft);
+            blurb.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            var row = Kit.H(14, b, blurb);
+            if (v.Approved)
+            {
+                var rec = PanelBox.Chip(Pal.Gold, 14, 3);
+                rec.SetPad(10, 0, 12, 2);
+                rec.AddChild(Kit.H(6, new Icon("star", 22, Pal.Ink), Kit.Text(T("settings.hosts.recommended"), 22, Pal.Ink, true)));
+                rec.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                row.AddChild(rec);
+            }
+            box.AddChild(row);
+            if (isCurrent || focus is null) focus = isCurrent ? b : focus ?? b;
+        }
+        var cancel = new CandyButton(T("common.cancel"), Candy.Neutral, 30, "back", m.Close) { ClickSfx = "ui_back" };
+        m.Buttons.AddChild(cancel);
+        var f = focus;
+        m.Ready += () => f?.GrabFocus();
+    }
+
+    private void Pick(HostSeat seat, HostVoice voice)
+    {
+        Change(x => seat == HostSeat.PlayByPlay ? x with { HostVoicePlayByPlay = voice.Id } : x with { HostVoiceColour = voice.Id });
+        // show the choice now; the server's session view confirms it a moment later
+        if (seat == HostSeat.PlayByPlay) { _pbpVoice = voice; _pbpPick.Text = voice.Label(VoiceLang); _pbpPick.IconGlyph = voice.Approved ? "star" : null; _pbpBlurb.Text = voice.Blurb(VoiceLang); _pbpStar.Visible = voice.Approved; }
+        else { _colVoice = voice; _colPick.Text = voice.Label(VoiceLang); _colPick.IconGlyph = voice.Approved ? "star" : null; _colBlurb.Text = voice.Blurb(VoiceLang); _colStar.Visible = voice.Approved; }
+        RunSample(voice);
+    }
+
+    private void SampleCurrent(HostSeat seat)
+    {
+        if (Current(seat) is { } v) RunSample(v);
+    }
+
+    private void ShowNote() => EnsureControlVisible(_hostNote);
+
+    private void Note(string? text)
+    {
+        _hostNote.Text = text ?? "";
+        _hostNote.Visible = !string.IsNullOrEmpty(text);
+        if (_hostNote.Visible) CallDeferred(nameof(ShowNote));
+    }
+
+    /// <summary>Speaks a random sample line in this voice (lively) and shows it as a subtitle; picking again cancels it.</summary>
+    private async void RunSample(HostVoice voice)
+    {
+        if (BroadcastController.Instance is not { } ctl) { Note(T("settings.hosts.noServer")); return; }
+        _sub.Clear();
+        Note(null);
+        var (result, line, _) = await ctl.PlaySampleAsync(voice);
+        if (!IsInsideTree()) return;
+        switch (result)
+        {
+            case BroadcastController.SampleResult.Superseded: return;
+            case BroadcastController.SampleResult.NoServer: Note(T("settings.hosts.noServer")); AudioService.Sfx("ui_error"); return;
+            case BroadcastController.SampleResult.CommentaryOff: Note(T("settings.hosts.commentaryOff")); return;
+            case BroadcastController.SampleResult.NoData: Note(T("settings.hosts.noCatalogue")); return;
+        }
+        string who = voice.Label(VoiceLang);
+        line!.Started += l => { if (IsInsideTree()) { _sub.Show(who, l.Text); EnsureControlVisible(_sub); } };
+        line.Ended += l =>
+        {
+            if (!IsInsideTree()) return;
+            _sub.Ended();
+            if (l.Status == LineStatus.Failed) Note(T("settings.hosts.sampleFailed"));
+        };
+    }
+
+    // test hooks (docs/ARCHITECTURE.md section 5): --settings-scroll=PX (9999 = bottom), --settings-sample-at=S[,S] (alternates the hosts)
+    private readonly List<double> _testSampleAt = new(Args.SecondsList("settings-sample-at"));
+    private int _testSampleSeat;
+
+    private int? _testScroll;
+    private string? _testPick = Args.Value("settings-pick");   // --settings-pick=pbp|col opens that seat's picker
+
+    public override void _Process(double delta)
+    {
+        if (_testScroll is { } px && IsVisibleInTree() && Size.Y > 0)
+        {
+            _testScroll = null;
+            CallDeferred(nameof(TestScroll), px);
+        }
+        if (_testPick is { } which && IsVisibleInTree() && Size.Y > 0 && Log.Now > 3.8 && Current(HostSeat.PlayByPlay) is not null)
+        {
+            _testPick = null;
+            OpenPicker(which == "col" ? HostSeat.Colour : HostSeat.PlayByPlay);
+        }
+        if (_testSampleAt.Count > 0 && Log.Now >= _testSampleAt[0] && IsVisibleInTree())
+        {
+            _testSampleAt.RemoveAt(0);
+            SampleCurrent(_testSampleSeat++ % 2 == 0 ? HostSeat.PlayByPlay : HostSeat.Colour);
+        }
+    }
+
+    private async void TestScroll(int px)
+    {
+        await ToSignal(GetTree().CreateTimer(0.4), SceneTreeTimer.SignalName.Timeout);
+        ScrollVertical = px;
+        Log.Info("test", $"settings panel size={Size} cols min={_cols.GetCombinedMinimumSize()} left={_cols.GetChild<Control>(0).GetCombinedMinimumSize()} right={_cols.GetChild<Control>(1).GetCombinedMinimumSize()} vbar={GetVScrollBar().Size}");
     }
 
     private static void SetBus(string bus, float v)
@@ -295,6 +560,8 @@ public partial class SettingsPanel : HBoxContainer
             _ssid.Text = st.HotspotName;
             _pass.Text = st.HotspotPassword;
         }
+        RefreshHosts(st);
+        if (first && Args.Value("settings-scroll") is { } sc && int.TryParse(sc, out int px)) _testScroll = px;   // test hook
         HotspotDirty();
     }
 }

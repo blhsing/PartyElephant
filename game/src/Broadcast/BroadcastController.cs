@@ -1,0 +1,404 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Godot;
+using PartyElephant.Core;
+using PartyElephant.Core.Broadcast;
+using PartyElephant.Game.Ui;
+
+namespace PartyElephant.Game.Commentary;
+
+/// <summary>
+/// The live hosts of a game (plan 4.5 and 4.9). One instance lives under the <see cref="ScreenRouter"/>; it works by
+/// itself from the session and the minigame frames, so no screen has to call it:
+/// <list type="bullet">
+/// <item>a minigame starts playing (phase Playing, not practice): a fresh <see cref="Director"/> run and the "start" call;</item>
+/// <item>every minigame frame: new frame events -> <see cref="EventFeed.From"/> -> <see cref="Director.Push"/>;</item>
+/// <item>the round results show up: the place-1 player is pushed as the "winner" call;</item>
+/// <item>every frame: <see cref="Director.Poll"/>; a request is spoken with its seat's voice and delivery through the
+/// <see cref="BroadcastClient"/>, and what was really heard goes back through <see cref="Director.Spoken"/>.</item>
+/// </list>
+/// The director's clock is game time and stops while the game is paused; pause, a window that lost focus, the Commentary
+/// switch turned off or an unreachable server silence the hosts at once. Switched off or without a server, nothing is
+/// generated and nothing is sent (the /health check only runs when commentary is on and an address is set).
+/// </summary>
+public partial class BroadcastController : Node
+{
+    public static BroadcastController? Instance { get; private set; }
+
+    public BroadcastClient Client { get; private set; } = null!;
+    public VoiceCatalogue? Catalogue => BroadcastData.Voices;
+    public SampleLines? Samples => BroadcastData.Samples;
+    /// <summary>The caption of a line in games that share the screen: a pill above the bottom edge.</summary>
+    public SubtitleBox Strip { get; private set; } = null!;
+    /// <summary>The caption in split-screen games: a band under the grid, which gives up its space while the band is reserved.</summary>
+    public CaptionBand Band { get; private set; } = null!;
+    private bool _bandOn, _layoutSplit, _results;
+    private CenterContainer _stripHolder = null!;
+
+    private readonly Random _rng = new();
+    private readonly GameClock _clock = new();
+    private readonly FrameFeed _feed = new();
+    private readonly HealthSchedule _health = new();
+    private Director? _director;
+    private LineValidator? _validator;
+    private string _directorLang = "";
+    private SessionView? _s;
+    private string? _runKey, _runGame;
+    private bool _winnerPushed;
+    private SpeechLine? _current;
+    private HostVoice? _pbp, _col;
+    private int _sampleSeq;
+    private SpeechLine? _sample;
+
+    // test hooks (docs/ARCHITECTURE.md section 5): --broadcast-url, --broadcast-sample-at=S[,S], --broadcast-cancel-at=S
+    private readonly List<double> _testSampleAt = new();
+    private double? _testCancelAt;
+    private readonly List<double> _testCaptionAt = new(Args.SecondsList("broadcast-caption-at"));
+
+    public HostVoice? PlayByPlayVoice => _pbp;
+    public HostVoice? ColourVoice => _col;
+    public bool RunActive => _runKey is not null;
+
+    public override void _EnterTree()
+    {
+        Instance = this;
+        ProcessMode = ProcessModeEnum.Always;
+        Client = new BroadcastClient { Name = "BroadcastClient" };
+        AddChild(Client);
+        Client.StateChanged += OnServerState;
+        var layer = new CanvasLayer { Layer = 25, Name = "SubtitleLayer" };
+        AddChild(layer);
+        Strip = new SubtitleBox(40, false, 1500) { Theme = PeTheme.Get() };
+        // centred above the bottom edge; the pill grows upward with its text
+        var holder = _stripHolder = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore, GrowVertical = Control.GrowDirection.Begin };
+        holder.Anchor(0, 1, 1, 1, 0, -30, 0, -30);
+        holder.AddChild(Strip);
+        layer.AddChild(holder);
+        Band = new CaptionBand { Theme = PeTheme.Get() };
+        layer.AddChild(Band);
+        _testSampleAt.AddRange(Args.SecondsList("broadcast-sample-at"));
+        _testCancelAt = Args.Seconds("broadcast-cancel-at");
+    }
+
+    public override void _Ready()
+    {
+        var c = GameClient.Instance;
+        c.SessionChanged += OnSession;
+        c.FrameReceived += OnFrame;
+        I18n.LanguageChanged += OnLanguage;
+        if (c.Session is { } s) OnSession(s);
+    }
+
+    public override void _ExitTree()
+    {
+        if (GameClient.Instance is { } c) { c.SessionChanged -= OnSession; c.FrameReceived -= OnFrame; }
+        I18n.LanguageChanged -= OnLanguage;
+        if (Instance == this) Instance = null;
+    }
+
+    private static string Lang => I18n.Language == I18n.En ? "en" : "zh-TW";
+
+    private void OnLanguage()
+    {
+        if (_current is { Active: true }) _current.Cancel();
+        CapClear();
+    }
+
+    private void OnServerState(SpeechServerState st)
+    {
+        if (st == SpeechServerState.Connected) _health.Checked(Log.Now, true);
+        else if (st == SpeechServerState.NotReachable) _health.Checked(Log.Now, false);
+        if (st != SpeechServerState.Connected) CancelCommentary();
+        if (_s is { } cur) UpdateBand(cur);
+    }
+
+    // ------------------------------------------------------------------ session
+
+    private void OnSession(SessionView s)
+    {
+        _s = s;
+        var st = s.Settings;
+        string? url = Args.Value("broadcast-url") is { Length: > 0 } forced ? forced : st.BroadcastUrl;
+        bool changed = Client.Configure(url);
+        if (changed && Client.State == SpeechServerState.Unknown) _health.Restart();
+
+        if (Catalogue is { } cat)
+        {
+            _pbp = cat.Resolve(HostSeat.PlayByPlay, st.HostVoicePlayByPlay, st.HostVoiceColour);
+            _col = cat.Resolve(HostSeat.Colour, st.HostVoiceColour, _pbp.Id);
+        }
+
+        var names = s.Players.Where(p => p.Playing).Select(p => p.Name).ToList();
+        EnsureDirector(names);
+        UpdateBand(s);
+
+        bool playing = s.Phase == Phase.Playing && s.Minigame is not null;
+        bool results = s.Phase == Phase.RoundResults && s.LastResults is not null;
+        string key = $"{s.GameId}|{s.Round}|{(results ? s.LastResults!.MinigameId : s.Minigame?.Id)}";
+        if (playing && key != _runKey) StartRun(key, s.Minigame!.Id);
+        else if (s.Phase == Phase.RoundResults && _runKey == key) PushWinner(s);
+        else if (s.Phase is not (Phase.Playing or Phase.RoundResults)) EndRun();
+        else if (_runKey is not null && _runKey != key) EndRun();
+    }
+
+
+    private void EnsureDirector(List<string> names)
+    {
+        string lang = Lang;
+        if (_director is null || _directorLang != lang)
+        {
+            _validator = new LineValidator(lang);
+            _director = new Director(lang, new Random(_rng.Next()), _validator);
+            _directorLang = lang;
+            if (_runGame is not null) _director.ResetGame(_runGame, _clock.Now);
+        }
+        _validator!.SetRoster(names);
+    }
+
+    private bool Allowed()
+    {
+        if (_s is not { } s) return false;
+        bool suspended = AudioService.Instance?.IsSuspended ?? false;
+        return BroadcastGate.Allowed(s.Settings.CommentaryOn, Catalogue is not null, Client.State == SpeechServerState.Connected,
+            _runKey is not null, s.Paused, suspended);
+    }
+
+    private void StartRun(string key, string gameId)
+    {
+        _runKey = key;
+        _runGame = gameId;
+        _winnerPushed = false;
+        _feed.Reset();
+        CancelCommentary();
+        if (_director is null) return;
+        _director.ResetGame(gameId, _clock.Now);
+        if (Allowed()) _director.Push(EventFeed.Start(gameId, 0), _clock.Now);
+        Log.Info("broadcast", $"run {key} ({Lang}); hosts {_pbp?.Id}/{_col?.Id}; server {Client.State}");
+    }
+
+    private void EndRun()
+    {
+        if (_runKey is null) return;
+        Log.Info("broadcast", $"run {_runKey} over");
+        _runKey = null; _runGame = null;
+        CancelCommentary();
+    }
+
+    private void PushWinner(SessionView s)
+    {
+        if (_winnerPushed || _director is null || _runGame is null) return;
+        if (s.LastResults is not { } lr || lr.MinigameId != _runGame) return;
+        _winnerPushed = true;
+        var first = lr.Placements.Where(p => p.Place == 1).Select(p => (int?)p.PlayerId).FirstOrDefault();
+        if (first is not { } id) return;
+        if (!Allowed()) return;
+        string? name = s.Players.FirstOrDefault(p => p.Id == id)?.Name;
+        _director.Push(EventFeed.Winner(_runGame, (int)GameClient.Instance.FrameTick, id, name), _clock.Now);
+    }
+
+    // ------------------------------------------------------------------ frames
+
+    private void OnFrame(string gameId, JsonElement frame)
+    {
+        if (_runKey is null || _director is null || gameId != _runGame || GameClient.Instance.FramePractice || _s is not { } s) return;
+        var events = _feed.Take(gameId, frame, id => s.Players.FirstOrDefault(p => p.Id == id)?.Name);
+        if (events.Count == 0 || !Allowed()) return;
+        foreach (var e in events) _director.Push(e, _clock.Now);
+    }
+
+    // ------------------------------------------------------------------ every frame
+
+    public override void _Process(double delta)
+    {
+        TestHooks();
+        if (_s is not { } s) return;
+        var st = s.Settings;
+        _clock.Advance(delta, _runKey is not null && !s.Paused);
+
+        // /health: only while commentary is on and an address is set
+        if (st.CommentaryOn && Client.BaseUri is not null && Catalogue is not null && _health.Due(Log.Now))
+        {
+            _health.Checked(Log.Now, Client.State == SpeechServerState.Connected);   // re-armed now, answered below
+            _ = Client.CheckHealthAsync();
+        }
+
+        if (!Allowed())
+        {
+            if (_current is { Active: true } || CapVisible) CancelCommentary();
+            return;
+        }
+        if (_director is null || _pbp is null || _col is null) return;
+        bool speaking = _current is { Active: true };
+        var req = _director.Poll(_clock.Now, speaking, speaking && _current!.Slot == SpeechSlot.Colour);
+        if (req is not null) Say(req);
+    }
+
+    private void Say(SpeechRequest req)
+    {
+        var voice = req.Seat == HostSeat.PlayByPlay ? _pbp! : _col!;
+        string lang = Lang;
+        string text = req.Text;
+        if (req.Interrupt && !string.IsNullOrEmpty(req.InterruptPhrase))
+            text = req.InterruptPhrase + (lang == "en" ? " " : "") + text;
+        if (_current is { Active: true } old) old.Cancel();   // the cut banter is reported to the director by its Ended handler
+
+        var tracker = new LineTracker(req, _clock.Now);
+        double? deadline = req.IsPlayByPlay ? Log.Now + tracker.SecondsUntilLate(_clock.Now) : null;
+        var slot = req.Seat == HostSeat.PlayByPlay ? SpeechSlot.PlayByPlay : SpeechSlot.Colour;
+        var line = Client.Speak(slot, voice.Id, BroadcastUrl.ServiceLang(lang), req.Delivery, text, startDeadline: deadline);
+        line.Tag = tracker;
+        _current = line;
+        string who = voice.Label(lang == "en" ? "en" : "zh");
+        line.Started += l =>
+        {
+            if (l.Tag is LineTracker t && !t.Start(_clock.Now)) { l.Cancel(); return; }
+            if (_current == l) CapShow(who, l.Text);
+        };
+        line.Ended += l =>
+        {
+            if (l.Tag is LineTracker t)
+            {
+                switch (l.Status)
+                {
+                    case LineStatus.Finished: t.Finish(l.AudioSeconds); break;
+                    case LineStatus.Cancelled: t.Cancel(l.AudioSeconds); break;
+                    default: t.Fail(); break;
+                }
+                if (t.WasHeard) _director?.Spoken(t.StartedAt, t.Duration);
+            }
+            if (_current == l) { _current = null; CapEnded(); }
+        };
+        Log.Debug("broadcast", $"say [{req.Seat}/{req.Delivery}{(req.Interrupt ? "/interrupt" : "")}] {text}");
+    }
+
+    private void CancelCommentary()
+    {
+        Client.Cancel(SpeechSlot.PlayByPlay);
+        Client.Cancel(SpeechSlot.Colour);
+        _current = null;
+        CapClear();
+    }
+
+    // ------------------------------------------------------------------ captions
+
+    /// <summary>The band is used only while the round is played: the results screen has its own buttons along the bottom edge.</summary>
+    private bool UseBand => _bandOn && !_results;
+    private bool CapVisible => UseBand ? Band.Visible : Strip.Visible;
+    private string _capWho = "", _capText = "";
+
+    private void CapShow(string who, string text)
+    {
+        _capWho = who; _capText = text;
+        if (UseBand) Band.Show(who, text); else Strip.Show(who, text);
+    }
+
+    private void CapEnded()
+    {
+        if (UseBand) Band.Ended(); else Strip.Ended();
+    }
+
+    private void CapClear()
+    {
+        Band.Clear();
+        Strip.Clear();
+    }
+
+    /// <summary>
+    /// Split-screen games fill the screen with cells (up to 6 x 6), so the caption must not sit on them: while commentary
+    /// is on and the server is connected, the bottom <see cref="CaptionBand.Height"/> of the minigame HUD (and with it the
+    /// grid) is given to the caption band. It stays reserved for the whole round so the grid is laid out once; with
+    /// commentary off or no server nothing changes. On the round results screen the caption is the pill again, kept left
+    /// of the Next button.
+    /// </summary>
+    private void UpdateBand(SessionView s)
+    {
+        if (s.Minigame is { } mg) _layoutSplit = mg.Layout == Core.Contracts.ScreenLayout.Split;
+        bool inRound = s.Phase is Phase.Countdown or Phase.Playing or Phase.RoundResults;
+        bool want = _layoutSplit && inRound && s.Settings.CommentaryOn && Catalogue is not null && Client.State == SpeechServerState.Connected;
+        bool results = s.Phase == Phase.RoundResults;
+        bool modeChanged = want != _bandOn || results != _results;
+        _results = results;
+        _stripHolder.OffsetRight = results ? -440 : 0;      // the Next button of the results screen sits bottom right
+        Strip.FitWidth = results ? 1250 : 1500;
+        if (!modeChanged) return;
+        bool reserveChanged = want != _bandOn;
+        _bandOn = want;
+        Band.Visible = UseBand;
+        if (reserveChanged && MinigameHost.Instance?.Hud is { } hud) hud.OffsetBottom = want ? -CaptionBand.Height : 0;
+        CapClear();
+        if (_current is { Active: true, Status: LineStatus.Playing }) CapShow(_capWho, _capText);     // the line still sounds: keep its caption
+        if (reserveChanged) Log.Info("broadcast", want ? "caption band reserved under the split-screen grid" : "caption band released");
+    }
+
+    // ------------------------------------------------------------------ voice sample (settings)
+
+    public enum SampleResult { Playing, NoServer, CommentaryOff, NoData, Superseded }
+
+    /// <summary>
+    /// The picker's sample (plan 4.9): a random short line in this voice at lively delivery, on the Commentary bus; the
+    /// next call cancels it. Needs the server and the commentary switch; <paramref name="line"/> (when Playing) reports
+    /// Started and Ended so the caller can show the subtitle.
+    /// </summary>
+    public async Task<(SampleResult result, SpeechLine? line, string text)> PlaySampleAsync(HostVoice voice)
+    {
+        int seq = ++_sampleSeq;
+        CancelSample();
+        var cat = Catalogue; var bank = Samples;
+        if (cat is null || bank is null) return (SampleResult.NoData, null, "");
+        if (_s is { } s && !s.Settings.CommentaryOn) return (SampleResult.CommentaryOff, null, "");
+        if (Client.BaseUri is null) return (SampleResult.NoServer, null, "");
+        if (Client.State != SpeechServerState.Connected && !await Client.CheckHealthAsync()) return (SampleResult.NoServer, null, "");
+        if (seq != _sampleSeq) return (SampleResult.Superseded, null, "");
+        string? text = bank.Next(Lang, _rng);
+        if (text is null) return (SampleResult.NoData, null, "");
+        _sample = Client.Speak(SpeechSlot.Sample, voice.Id, BroadcastUrl.ServiceLang(Lang), Delivery.Lively, text, sample: true);
+        return (SampleResult.Playing, _sample, text);
+    }
+
+    public void CancelSample()
+    {
+        if (_sample is { Active: true } l) l.Cancel();
+        _sample = null;
+    }
+
+    // ------------------------------------------------------------------ test hooks
+
+    private void TestHooks()
+    {
+        double now = Log.Now;
+        if (_testSampleAt.Count > 0 && now >= _testSampleAt[0] && Catalogue is { } cat)
+        {
+            _testSampleAt.RemoveAt(0);
+            var voice = _pbp ?? cat.Resolve(HostSeat.PlayByPlay, null, null);
+            Log.Info("test", "--broadcast-sample-at: sample in " + voice.Id);
+            _ = RunTestSample(voice);
+        }
+        if (_testCaptionAt.Count > 0 && now >= _testCaptionAt[0])
+        {
+            _testCaptionAt.RemoveAt(0);
+            string text = Lang == "en"
+                ? "Hold on everybody, this might be the closest finish of the whole party, and the toy shop is going wild right now!"
+                : "各位觀眾請注意！這是今晚最精彩的一場對決，玩具工廠的大家都瘋狂了！";
+            Log.Info("test", "--broadcast-caption-at: long caption");
+            CapShow("Hot-blooded Rookie", text);
+        }
+        if (_testCancelAt is { } c && now >= c)
+        {
+            _testCancelAt = null;
+            Log.Info("test", "--broadcast-cancel-at: cancelling the sample");
+            CancelSample();
+        }
+    }
+
+    private async Task RunTestSample(HostVoice voice)
+    {
+        var (r, line, text) = await PlaySampleAsync(voice);
+        Log.Info("test", $"sample result {r}: {text}");
+        if (line is null) return;
+        line.Started += l => { Log.Info("test", $"sample started {l.StartedAt:0.000}"); };
+        line.Ended += l => { Log.Info("test", $"sample ended {l.Status} audio={l.AudioSeconds:0.00}s"); };
+    }
+}

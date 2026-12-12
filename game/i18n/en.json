@@ -47,7 +47,17 @@
     "hotspotRestartNote": "The hotspot restarts when applied.", "hotspotConfirmTitle": "Restart the hotspot?",
     "hotspotConfirm": "{n} phone(s) are connected. After changing the hotspot name or password every phone has to rejoin. Continue?",
     "hotspotFailed": "Could not change the hotspot settings", "hotspotApplied": "Hotspot settings applied, restarting",
-    "reset": "Reset to defaults", "resetConfirm": "Reset every setting to its default? (Hotspot name, password and room code are kept.)"
+    "reset": "Reset to defaults", "resetConfirm": "Reset every setting to its default? (Hotspot name, password and room code are kept.)",
+    "hosts": {
+      "title": "Live hosts", "playByPlay": "Play-by-play host", "colour": "Colour host", "sample": "Sample",
+      "recommended": "Recommended", "pickTitle": "Choose a voice", "pickColour": "Choose the colour host's voice",
+      "pickPlayByPlay": "Choose the play-by-play host's voice", "picked": "Picked",
+      "server": "Speech server", "serverHint": "http://host:8700", "test": "Test",
+      "checking": "Checking…", "connected": "Connected", "notConnected": "Not connected",
+      "noServer": "Server not connected: cannot preview", "commentaryOff": "Live commentary is off: turn it on to hear the voices",
+      "sampleFailed": "Could not play the sample", "noCatalogue": "The host voices could not be loaded.",
+      "empty": "Leave the address empty to play without live hosts."
+    }
   },
   "mg": {
     "sizzle": {

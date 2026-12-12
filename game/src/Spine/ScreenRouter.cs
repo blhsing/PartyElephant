@@ -50,6 +50,7 @@ public partial class ScreenRouter : Node
         _overlayLayer = new CanvasLayer { Layer = 20, Name = "OverlayLayer" };
         _systemLayer = new CanvasLayer { Layer = 30, Name = "SystemLayer" };
         AddChild(new MinigameHost { Name = "MinigameHost" });
+        AddChild(new Commentary.BroadcastController { Name = "Broadcast" });   // the live hosts: drives itself from the session and the frames
         AddChild(_phaseLayer);
         AddChild(_overlayLayer);
         AddChild(_systemLayer);

@@ -222,6 +222,9 @@ public partial class AudioService : Node
 
     private bool _suspended;
 
+    /// <summary>The window lost focus: every bus is routed to Silence (the live commentary stops talking while this is true).</summary>
+    public bool IsSuspended => _suspended;
+
     /// <summary>
     /// Window focus lost (Alt-Tab, Win key, minimize): pause the music where it is and silence sound effects;
     /// focus back: resume from the same spot. Independent of the settings' music/SFX switches.
