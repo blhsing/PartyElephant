@@ -2,7 +2,8 @@
 // player's kart. Same interface as rally3d.js; the screen says "2D view" on it (like the Sizzle 3D diagnostic line).
 import { slotInfo } from './widgets.js';
 
-const SURF = ['#6B6784', '#EEF6FF', '#CFE3F4', '#8FD8FF', '#FF9FC4', '#FFC93C'];
+const SURF = ['#6B6784', '#EEF6FF', '#CFE3F4', '#8FD8FF', '#FF9FC4', '#FFC93C', '#F4F9FF', '#8A6A4A', '#C9D6DC', '#2E2A3A', '#FF7BAC'];
+const EL_COL = { launchPad: '#FFC93C', boostRing: '#45D6FF', conveyor: '#7A7490', rotatingDisc: '#8E5CF2', movingPlatform: '#FF8A1F', drawbridge: '#9A6A3C', trapdoor: '#15121F', spinBlade: '#F2364B', swingArm: '#F2364B', snowballCannon: '#FFFFFF', icicle: '#BFE9FF', giftBox: '#2EC4B6' };
 const M_PER_PX = 4.2;          // pixels per metre at 1x
 
 export function createRally2D(opts) {
@@ -44,31 +45,48 @@ export function createRally2D(opts) {
     };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#DCEBFA'; ctx.fillRect(0, 0, W, H);
-    const M = model.count, range = 130;
-    const k0 = model.project(me.x, me.z, -1).seg;
-    const span = Math.ceil(range / (model.length / M));
-    const gaps = model.data.gaps;
-    const inGap = (u) => gaps.some((q) => u > q.u0 && u < q.u1);
-    for (let i = -span; i <= span; i++) {
-      const k = (k0 + i + M) % M, k2 = (k + 1) % M;
-      if (inGap(model.U[k])) continue;
-      const hl = model.Half[k], h2 = model.Half[k2];
-      const L1 = toScr(model.X[k] + model.Tz[k] * hl, model.Z[k] - model.Tx[k] * hl), R1 = toScr(model.X[k] - model.Tz[k] * hl, model.Z[k] + model.Tx[k] * hl);
-      const L2 = toScr(model.X[k2] + model.Tz[k2] * h2, model.Z[k2] - model.Tx[k2] * h2), R2 = toScr(model.X[k2] - model.Tz[k2] * h2, model.Z[k2] + model.Tx[k2] * h2);
-      const sec = model.data.sections[model.section[k]];
+    const range = 130, jobs = [];
+    // every road piece (main loop and shortcuts) near the kart, as segment jobs sorted by height so a higher deck is drawn over the one below
+    for (const pc of model.pieces) {
+      const M = pc.count, tp0 = pc.project(me.x, me.z, -1, me.y);
+      if (tp0.dist > range + pc.maxVerge) continue;
+      const k0 = tp0.seg, span = Math.ceil(range / (pc.length / M)), gaps = pc.data.gaps;
+      const inGap = (u) => gaps.some((q) => u > q.u0 && u < q.u1);
+      for (let i = -span; i <= span; i++) {
+        let k = k0 + i; if (pc.isOpen) { if (k < 0 || k >= M - 1) continue; } else k = (k + M) % M;
+        const k2 = pc._nx(k);
+        if (inGap(pc.U[k])) continue;
+        if (Math.hypot(pc.X[k] - me.x, pc.Z[k] - me.z) > range * 1.2) continue;
+        jobs.push({ y: pc.Y[k], pc, k, k2 });
+      }
+    }
+    jobs.sort((p, q) => p.y - q.y);
+    for (const { pc, k, k2 } of jobs) {
+      const hl = pc.Half[k], h2 = pc.Half[k2];
+      const L1 = toScr(pc.X[k] + pc.Tz[k] * hl, pc.Z[k] - pc.Tx[k] * hl), R1 = toScr(pc.X[k] - pc.Tz[k] * hl, pc.Z[k] + pc.Tx[k] * hl);
+      const L2 = toScr(pc.X[k2] + pc.Tz[k2] * h2, pc.Z[k2] - pc.Tx[k2] * h2), R2 = toScr(pc.X[k2] - pc.Tz[k2] * h2, pc.Z[k2] + pc.Tx[k2] * h2);
+      const sec = pc.data.sections[pc.section[k]];
       for (const sgn of [-1, 1]) {        // the soft verge beside the road, out to the limit where the ground ends
         if ((sgn < 0 ? sec.leftEdge : sec.rightEdge) !== 'verge') continue;
-        const l1 = model.vergeLimit(model.section[k], hl), l2 = model.vergeLimit(model.section[k2], h2);
-        const P = (kk, d) => toScr(model.X[kk] - model.Tz[kk] * d, model.Z[kk] + model.Tx[kk] * d);
+        const l1 = pc.vergeLimit(pc.section[k], hl), l2 = pc.vergeLimit(pc.section[k2], h2);
+        const P = (kk, d) => toScr(pc.X[kk] - pc.Tz[kk] * d, pc.Z[kk] + pc.Tx[kk] * d);
         const a = P(k, sgn * hl), b = P(k, sgn * l1), c = P(k2, sgn * l2), d2 = P(k2, sgn * h2);
         ctx.fillStyle = '#F4F9FF'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d2[0], d2[1]); ctx.closePath(); ctx.fill();
         ctx.strokeStyle = '#3A3552'; ctx.lineWidth = 2 * sc; ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
       }
-      const surf = model.surfaceAt({ d: 0, half: hl, u: model.U[k], section: model.section[k] });
+      const surf = pc.surfaceAt({ d: 0, half: hl, u: pc.U[k], section: pc.section[k] });
       ctx.fillStyle = SURF[surf] || SURF[0];
       ctx.beginPath(); ctx.moveTo(L1[0], L1[1]); ctx.lineTo(R1[0], R1[1]); ctx.lineTo(R2[0], R2[1]); ctx.lineTo(L2[0], L2[1]); ctx.closePath(); ctx.fill();
+      if (sec.ceiling > 0) { ctx.fillStyle = 'rgba(40,34,70,.35)'; ctx.fill(); }          // under a roof
       ctx.strokeStyle = (k >> 1) % 2 ? '#F2364B' : '#FFF6E5'; ctx.lineWidth = 3 * sc;
       ctx.beginPath(); ctx.moveTo(L1[0], L1[1]); ctx.lineTo(L2[0], L2[1]); ctx.moveTo(R1[0], R1[1]); ctx.lineTo(R2[0], R2[1]); ctx.stroke();
+    }
+    // the elements as coloured spots
+    for (const pc of model.pieces) for (const e of pc.elements) {
+      if (Math.abs(e.cx - me.x) > range || Math.abs(e.cz - me.z) > range) continue;
+      const [sx, sy] = toScr(e.cx, e.cz);
+      ctx.fillStyle = EL_COL[e.kind] || '#FFFFFF'; ctx.strokeStyle = '#3A2348'; ctx.lineWidth = 2 * sc;
+      ctx.beginPath(); ctx.arc(sx, sy, (e.kind === 'rotatingDisc' ? e.radius : e.kind === 'spinBlade' ? e.length : 2.2) * px, 0, Math.PI * 2); ctx.globalAlpha = 0.7; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();
     }
     tags.length = 0;
     for (const o of state.others) {

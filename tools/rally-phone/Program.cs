@@ -1,143 +1,410 @@
 // Writes what the phone's Jingle Rally predictor needs from the C# sim (kart step 2):
-//   web/play/data/rally/toyland.json   the Toyland Circuit as track JSON (the phone bakes the same model from it)
-//   web/test/rally-vectors.json        scripted solo drives: inputs per tick -> the phone view's own-kart fields per tick,
-//                                      plus model probes (project / surface / ground height), for the JS port's parity test
+//   web/play/data/rally/<track id>.json   both built-in tracks as track JSON (the phone bakes the same model from it; dressing and notes stripped)
+//   web/test/rally-vectors.json           per track (and a "lab" copy of Santa's Workshop Run with mud and slush added): scripted and autopilot
+//                                         solo drives (inputs per tick -> the phone view's own-kart fields per tick), kart-to-kart duels and
+//                                         model probes (project / surface / ground / timed ground / element motion), for the JS port's parity test
 // Run:  dotnet run --project tools/rally-phone -- <repo root>
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using PartyElephant.Core.Contracts;
 using PartyElephant.Core.Minigames;
 
 string root = args.Length > 0 ? args[0] : Directory.GetCurrentDirectory();
-var track = ToylandCircuit.Create();
-Directory.CreateDirectory(Path.Combine(root, "web", "play", "data", "rally"));
+string dataDir = Path.Combine(root, "web", "play", "data", "rally");
+Directory.CreateDirectory(dataDir);
 Directory.CreateDirectory(Path.Combine(root, "web", "test"));
-File.WriteAllText(Path.Combine(root, "web", "play", "data", "rally", "toyland.json"), RallyTrackLoader.ToJson(track));
 
-var scenarios = new List<object>();
-var probe = new JingleRally { Options = new RallyOptions { Track = track } };
-probe.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
-var M = probe.Model;
-
-// model probes: a grid of world points near the road
-var probes = new List<object>();
-var rnd = new Random(7);
-for (int n = 0; n < 160; n++)
+static string PhoneJson(RallyTrack t)
 {
-    int k = rnd.Next(M.Count);
-    float d = (float)(rnd.NextDouble() * 2 - 1) * (M.Half[k] + 4f);
-    var pl = M.PositionAt(M.S[k], d);
-    var tp = M.Project(pl.X, pl.Z, -1);
-    bool hg = M.HasGround(tp);
-    probes.Add(new { x = pl.X, z = pl.Z, s = tp.S, d = tp.D, u = tp.U, half = tp.Half, sec = tp.Section, sf = (int)M.SurfaceAt(tp), hg, gh = hg ? M.GroundHeight(tp) : 0f, sl = M.Slope(tp) });
+    var n = JsonNode.Parse(RallyTrackLoader.ToJson(t))!.AsObject();
+    void Strip(JsonObject o)
+    {
+        if (o["sections"] is JsonArray secs) foreach (var s in secs) s!.AsObject().Remove("dressing");
+        o.Remove("features");
+        if (o["elements"] is JsonArray els) foreach (var e in els) e!.AsObject().Remove("note");
+        if (o["landmarks"] is JsonArray lms) foreach (var l in lms) l!.AsObject().Remove("note");
+    }
+    Strip(n);
+    if (n["routes"] is JsonArray rs) foreach (var r in rs) Strip(r!.AsObject());
+    return n.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
 }
 
-// one scripted drive: place (rel metres past the line, lateral d, speed, heading offset), runs of (ticks, steer, buttons)
-object Drive(string name, string car, float rel, float d, float speed, float hOff, (int Ticks, float Steer, int Btn)[] runs)
-{
-    var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car } } };
-    g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
-    g.DebugGhost(100, 0);
-    g.DebugPlace(100, rel, d, speed, hOff);
-    var rows = new List<float[]>();
-    int seq = 0;
-    var inputs = new Dictionary<int, PlayerInput>();
-    void Record()
-    {
-        var v = (RallyView)g.PhoneView(100, false)!; var m = v.Me;
-        rows.Add([m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.D]);
-    }
-    Record();
-    foreach (var (ticks, steer, btn) in runs)
-        for (int t = 0; t < ticks; t++)
-        {
-            inputs[100] = new PlayerInput(0, 0, (Buttons)btn, steer, 0, 0, ++seq);
-            g.Tick(inputs);
-            Record();
-        }
-    return new { name, car, rel, d, speed, hOff, runs = runs.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray(), rows };
-}
-
-// two karts: kart 100 is the phone's, kart 101 a scripted rival; rows for both, so the JS port can be fed the rival's real path
-object Duel(string name, string car, (float Rel, float D, float Speed, float H) me, string rcar, (float Rel, float D, float Speed, float H) rv,
-    (int Ticks, float Steer, int Btn)[] runs, (int Ticks, float Steer, int Btn)[] rruns)
-{
-    var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car, [101] = rcar } } };
-    g.Start([new MinigamePlayer(100, 0, "A", "av", false), new MinigamePlayer(101, 1, "B", "bv", false)], 4, true);
-    g.DebugGhost(100, 0); g.DebugGhost(101, 0);
-    g.DebugPlace(100, me.Rel, me.D, me.Speed, me.H);
-    g.DebugPlace(101, rv.Rel, rv.D, rv.Speed, rv.H);
-    var rows = new List<float[]>(); var rrows = new List<float[]>();
-    void Record()
-    {
-        var v = (RallyView)g.PhoneView(100, false)!; var m = v.Me;
-        rows.Add([m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.D]);
-        var w = (RallyView)g.PhoneView(101, false)!; var r = w.Me;
-        rrows.Add([r.X, r.Y, r.Z, r.H, r.Vx, r.Vy, r.Vz, r.Om, r.Gr, r.Dr, r.Bo, r.Sf, r.S, r.D]);
-    }
-    Record();
-    int seq = 0;
-    int T = Math.Max(runs.Sum(r => r.Ticks), rruns.Sum(r => r.Ticks));
-    (int Ticks, float Steer, int Btn) At((int Ticks, float Steer, int Btn)[] rs, int t) { int c = 0; foreach (var r in rs) { c += r.Ticks; if (t < c) return r; } return (0, 0f, 0); }
-    for (int t = 0; t < T; t++)
-    {
-        var a = At(runs, t); var b = At(rruns, t); ++seq;
-        g.Tick(new Dictionary<int, PlayerInput> { [100] = new PlayerInput(0, 0, (Buttons)a.Btn, a.Steer, 0, 0, seq), [101] = new PlayerInput(0, 0, (Buttons)b.Btn, b.Steer, 0, 0, seq) });
-        Record();
-    }
-    return new { name, car, rcar, runs = runs.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray(), rruns = rruns.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray(), rows, rrows };
-}
+foreach (var id in RallyTracks.Ids)
+    File.WriteAllText(Path.Combine(dataDir, id + ".json"), PhoneJson(RallyTracks.Get(id)));
+var oldToyland = Path.Combine(dataDir, "toyland.json");
+if (File.Exists(oldToyland)) File.Delete(oldToyland);
 
 const int A = 1, B = 2;
-float RelOf(float u) => M.RelToStart(M.SAtU(u));
-var ramp = track.Ramps[0];
-float iceRel = RelOf(track.Sections.First(s => s.Surface == RallySurface.Ice).U0) + 5f;
-var open = track.Sections.First(s => s.RightEdge == RallyEdge.Open || s.LeftEdge == RallyEdge.Open);
-float openRel = RelOf(open.U0) + 20f;
+var suites = new List<object>();
 
-scenarios.Add(Drive("straight", "dasher", 0, 0, 0, 0, [(480, 0f, A)]));
-scenarios.Add(Drive("slalom", "dasher", 60, 0, 20, 0, [(60, 0.5f, A), (60, -0.5f, A), (60, 0.8f, A), (60, -0.3f, A), (60, 0f, A), (60, 1f, A)]));
-scenarios.Add(Drive("drift", "dasher", 40, 0, 22, 0, [(60, 0f, A), (200, 0.8f, A | B), (60, 0.2f, A), (120, -0.7f, A | B), (90, 0f, A)]));
-scenarios.Add(Drive("drift_windup", "windup", 40, 0, 22, 0, [(60, 0f, A), (180, -0.9f, A | B), (90, 0f, A)]));
-scenarios.Add(Drive("brake_reverse", "dasher", 30, 0, 24, 0, [(30, 0f, A), (150, 0f, B), (120, 0.4f, B), (60, 0f, 0)]));
-scenarios.Add(Drive("jump", "dasher", RelOf(ramp.U0) - 150f, 0, 20, 0, [(500, 0f, A)]));
-scenarios.Add(Drive("jump_stocking", "bigstocking", RelOf(ramp.U0) - 150f, 0, 20, 0, [(500, 0f, A)]));
-scenarios.Add(Drive("ice", "dasher", iceRel, 0, 22, 0, [(30, 0f, A), (150, 0.5f, A), (120, -0.5f, A)]));
-scenarios.Add(Drive("ice_comet", "cometsled", iceRel, 0, 24, 0, [(30, 0f, A), (150, 0.5f, A), (120, -0.5f, A)]));
-scenarios.Add(Drive("wall", "dasher", 120, 0, 25, 0.35f, [(300, 0f, A)]));
-scenarios.Add(Drive("verge_enter", "dasher", 120, 0, 25, 0.35f, [(300, 0f, A)]));
-scenarios.Add(Drive("verge_enter_stocking", "bigstocking", 120, 3, 23, 0.25f, [(60, 0f, A), (60, 0.2f, A), (240, 0f, A)]));
-scenarios.Add(Drive("verge_limit", "dasher", 120, 0, 25, 0.7f, [(500, 0f, A)]));
-scenarios.Add(Drive("verge_limit_windup", "windup", 300, 0, 22, -0.8f, [(500, 0f, A)]));
-scenarios.Add(Drive("verge_graze", "snowplow", 120, 0, 22, 0.22f, [(45, 0f, A), (70, -0.6f, A), (200, 0f, A)]));
-scenarios.Add(Drive("verge_graze_comet", "cometsled", 120, 0, 25, 0.2f, [(40, 0f, A), (60, -0.5f, A), (200, 0f, A)]));
-scenarios.Add(Drive("verge_drift", "windup", 100, 0, 22, 0.15f, [(40, 0f, A), (100, 0.8f, A | B), (200, 0f, A)]));
-scenarios.Add(Drive("coast", "snowplow", 200, 0, 25, 0, [(300, 0f, 0)]));
-scenarios.Add(Drive("open_edge", "dasher", openRel, 0, 22, 0, [(100, 0.15f, A), (200, 0f, A)]));
-
-var duels = new List<object>();
-duels.Add(Duel("rear_end", "dasher", (0, 0, 24, 0), "snowplow", (16, 0, 8, 0), [(300, 0f, A)], [(300, 0f, 0)]));
-duels.Add(Duel("rear_end_offset", "gingersnap", (0, -1, 24, 0), "bigstocking", (15, 0.6f, 8, 0), [(300, 0f, A)], [(300, 0f, 0)]));
-duels.Add(Duel("side_swipe", "dasher", (80, -1.9f, 22, 0), "cometsled", (80, 0.4f, 22, 0), [(30, 0f, A), (50, 0.9f, A), (160, 0f, A)], [(240, 0f, A)]));
-duels.Add(Duel("side_swipe_light", "snowplow", (80, 1.9f, 20, 0), "gingersnap", (80, -0.4f, 20, 0), [(30, 0f, A), (50, -0.9f, A), (160, 0f, A)], [(240, 0f, A)]));
-duels.Add(Duel("brake_into", "dasher", (60, 0, 22, 0), "dasher", (62, 0.3f, 4, 0), [(60, 0f, A), (180, 0f, A)], [(240, 0f, 0)]));
-
-var doc = new
+object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = false)
 {
-    duels,
-    length = M.Length, startS = M.StartS, count = M.Count, rampRel = RelOf(ramp.U0), iceRel, openRel,
-    cars = RallyCars.All.Select(c => new { id = c.Id, top = c.Top, acc = c.Acc, yaw = c.Yaw, grip = c.Grip, drift = c.DriftCharge, ignore = c.Ignore, ice = c.IceGrip, lift = c.JumpLift }).ToArray(),
-    probes, scenarios,
-};
-File.WriteAllText(Path.Combine(root, "web", "test", "rally-vectors.json"), JsonSerializer.Serialize(doc, new JsonSerializerOptions { WriteIndented = false }));
-Console.WriteLine($"lap {M.Length:F1} m; {scenarios.Count} scenarios, {probes.Count} probes");
+    var scenarios = new List<object>();
+    var probe = new JingleRally { Options = new RallyOptions { Track = track } };
+    probe.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
+    var M = probe.Model; var P = M.Pieces.ToArray();
+    float RelOf(float u) => M.RelToStart(M.SAtU(u));
+    float WrapRel(float rel) => rel < 0 ? rel + M.Length : rel;
+
+    // ---- model probes ----
+    var probes = new List<object>(); var rnd = new Random(7);
+    for (int n = 0; n < (labOnly ? 20 : 400); n++)
+    {
+        var p = P[n % P.Length];
+        int k = rnd.Next(p.Count);
+        float d = (float)(rnd.NextDouble() * 2 - 1) * (p.Half[k] + 4f);
+        var pl = p.PositionAt(p.S[k], d);
+        bool useY = n % 3 == 2;                                      // a third of the probes ask with a height (stacked roads)
+        float qy = pl.Y + (float)(rnd.NextDouble() * 2 - 1) * 0.6f;
+        var tp = useY ? p.Project(pl.X, pl.Z, -1, qy) : p.Project(pl.X, pl.Z, -1);
+        bool hg = p.HasGround(tp);
+        probes.Add(new
+        {
+            piece = p.PieceIndex, x = pl.X, z = pl.Z, y = useY ? qy : (float?)null, s = tp.S, d = tp.D, u = tp.U, half = tp.Half, sec = tp.Section,
+            sf = (int)p.SurfaceAt(tp), hg, gh = hg ? p.GroundHeight(tp) : 0f, sl = p.Slope(tp), rsl = p.RoadSlope(tp), ce = p.CeilingAt(tp),
+            hgt = new[] { 0.5f, 2.2f, 5.1f, 9.4f }.Select(t => p.HasGroundAt(tp, t)).ToArray(),
+            pv = p.PlatformVelocityAt(tp, 2.2f),
+        });
+    }
+    var elemProbes = new List<object>();
+    foreach (var p in P)
+        foreach (var e in p.Elements)
+        {
+            var at = new[] { 0.4f, 2.7f, 6.3f }.Select(t =>
+            {
+                bool ball = e.Ball(t, out float bx, out float bz, out _);
+                int ic = e.IcicleState(t, out float icf);
+                var (ex, ez) = e.ArmEnd(t, 0);
+                return new { t, dd = e.DeckDown(t), to = e.TrapOpen(t), pc = e.PlatformCentre(t), pv = e.PlatformVelocity(t), ax = ex, az = ez, ball, bx, bz, ic, icf };
+            }).ToArray();
+            elemProbes.Add(new { piece = p.PieceIndex, idx = e.Index, kind = e.Data.Kind, id = e.Data.Id, s0 = e.S0, s1 = e.S1, cx = e.CenterX, cy = e.CenterY, cz = e.CenterZ, heading = e.Heading, half = e.Half, reach = e.Reach, arms = e.Arms, at });
+        }
+
+    List<float[]> rows;
+    float[] Row(RallyOwn m) => [m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.D, m.Rt, m.S_, m.Ce];
+
+    // ---- one scripted drive: place (rel metres past the line, lateral d, speed, heading offset), runs of (ticks, steer, buttons) ----
+    object Drive(string nm, string car, float rel, float d, float speed, float hOff, (int Ticks, float Steer, int Btn)[] runs)
+    {
+        var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car } } };
+        g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
+        g.DebugGhost(100, 0);
+        g.DebugPlace(100, WrapRel(rel), d, speed, hOff);
+        rows = new List<float[]>();
+        int seq = 0; var inputs = new Dictionary<int, PlayerInput>();
+        void Record() => rows.Add(Row(((RallyView)g.PhoneView(100, false)!).Me));
+        Record();
+        foreach (var (ticks, steer, btn) in runs)
+            for (int t = 0; t < ticks; t++)
+            {
+                inputs[100] = new PlayerInput(0, 0, (Buttons)btn, steer, 0, 0, ++seq);
+                g.Tick(inputs);
+                if (seq % 2 == 0) Record();
+            }
+        return new { name = nm, car, stride = 2, runs = runs.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray(), rows };
+    }
+
+    // ---- an autopilot drive: the inputs are decided from the sim's own view and recorded tick by tick; the JS port replays them ----
+    // route: piece to follow (0 = main loop; a shortcut piece is followed until the kart is back on the main loop); trick: hold the brake in the air;
+    // coastAfter: no throttle from that tick on (slopes); launch: put the kart airborne instead of on the road.
+    int lastAutoDrops = 0;
+    object Auto(string nm, string car, Action<JingleRally> place, int ticks, int route = 0, float aimD = 0f, bool trick = false, int coastAfter = -1, int stride = 3, float look = 8f)
+    {
+        var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car } } };
+        g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
+        g.DebugGhost(100, 0);
+        place(g);
+        var rr = new List<float[]>(); var runs = new List<object[]>();
+        int seq = 0; bool onRoute = false; float prevSp = 0f; lastAutoDrops = 0;
+        for (int t = 0; t <= ticks; t++)
+        {
+            var m = ((RallyView)g.PhoneView(100, false)!).Me;
+            if (t % stride == 0) rr.Add(Row(m));
+            if (t == ticks) break;
+            int tgt = route;
+            if (route > 0) { if (m.Rt == route) onRoute = true; if (onRoute && m.Rt == 0) tgt = 0; }
+            var pc = P[tgt];
+            var tp = pc.Project(m.X, m.Z, -1, m.Y);
+            float fx = MathF.Sin(m.H), fz = -MathF.Cos(m.H), sp = MathF.Sqrt(m.Vx * m.Vx + m.Vz * m.Vz);
+            if (t > 0 && sp < prevSp * 0.75f) lastAutoDrops++;          // a hazard's hit takes 45 % of the speed in one tick
+            prevSp = sp;
+            var aim = pc.PositionAt(tp.S + look + sp * 0.5f, aimD + (aimD - tp.D) * 0.3f);
+            float ax = aim.X - m.X, az = aim.Z - m.Z;
+            float e = MathF.Atan2(fx * az - fz * ax, fx * ax + fz * az);
+            float st = MathF.Round(Math.Clamp(e * 1.5f, -1f, 1f), 3);
+            int btn = MathF.Abs(e) > 0.55f && sp > 12f ? B : A;
+            if (trick && m.Gr == 0) btn = B;
+            if (coastAfter >= 0 && t >= coastAfter) btn = 0;
+            runs.Add([1, st, btn]);
+            g.Tick(new Dictionary<int, PlayerInput> { [100] = new PlayerInput(0, 0, (Buttons)btn, st, 0, 0, ++seq) });
+        }
+        return new { name = nm, car, stride, runs, rows = rr };
+    }
+    Action<JingleRally> OnRoad(float rel, float d, float speed) => g => g.DebugPlace(100, WrapRel(rel), d, speed);
+    Action<JingleRally> OnRoute(string id, float s, float d, float speed) => g => g.DebugPlaceOnRoute(100, id, s, d, speed);
+    float StartBefore(float s, float metres) => WrapRel(M.RelToStart(s) - metres);
+
+    // ---- two karts: kart 100 is the phone's, kart 101 a scripted rival; rows for both ----
+    object Duel(string nm, string car, (float Rel, float D, float Speed, float H) me, string rcar, (float Rel, float D, float Speed, float H) rv,
+        (int Ticks, float Steer, int Btn)[] runs, (int Ticks, float Steer, int Btn)[] rruns)
+    {
+        var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car, [101] = rcar } } };
+        g.Start([new MinigamePlayer(100, 0, "A", "av", false), new MinigamePlayer(101, 1, "B", "bv", false)], 4, true);
+        g.DebugGhost(100, 0); g.DebugGhost(101, 0);
+        g.DebugPlace(100, WrapRel(me.Rel), me.D, me.Speed, me.H);
+        g.DebugPlace(101, WrapRel(rv.Rel), rv.D, rv.Speed, rv.H);
+        var rw = new List<float[]>(); var rrw = new List<float[]>();
+        void Record() { rw.Add(Row(((RallyView)g.PhoneView(100, false)!).Me)); rrw.Add(Row(((RallyView)g.PhoneView(101, false)!).Me)); }
+        Record();
+        int seq = 0, T = Math.Max(runs.Sum(r => r.Ticks), rruns.Sum(r => r.Ticks));
+        (int Ticks, float Steer, int Btn) At((int Ticks, float Steer, int Btn)[] rs, int t) { int c = 0; foreach (var r in rs) { c += r.Ticks; if (t < c) return r; } return (0, 0f, 0); }
+        for (int t = 0; t < T; t++)
+        {
+            var a = At(runs, t); var b = At(rruns, t); ++seq;
+            g.Tick(new Dictionary<int, PlayerInput> { [100] = new PlayerInput(0, 0, (Buttons)a.Btn, a.Steer, 0, 0, seq), [101] = new PlayerInput(0, 0, (Buttons)b.Btn, b.Steer, 0, 0, seq) });
+            Record();
+        }
+        return new { name = nm, car, rcar, runs = runs.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray(), rruns = rruns.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray(), rows = rw, rrows = rrw };
+    }
+
+    // ---- where to drive: the straightest stretch of plain road (no gap, zone, element, roof), for the scripted drives ----
+    float straightRel = 0f;
+    for (int pass = 0; pass < 2 && straightRel == 0f; pass++)
+    {
+        float best = float.MaxValue;
+        for (float s = 0; s < M.Length - 260f; s += 10f)
+        {
+            bool ok = true;
+            for (float q = 0; q <= 260f && ok; q += 20f)
+            {
+                var pl = M.PositionAt(s + q, 0);
+                var tp = M.Project(pl.X, pl.Z, -1, pl.Y);
+                if (!M.HasGround(tp) || M.CeilingAt(tp) > 0 || MathF.Abs(M.RoadSlope(tp)) > (pass == 0 ? 0.04f : 0.07f) || tp.Half < 6f) ok = false;
+                if (pass == 0)
+                {
+                    if (M.SurfaceAt(tp) != RallySurface.Road) ok = false;
+                    foreach (var e in M.Elements) if (MathF.Abs(e.Smid - (s + q)) < e.Reach + 10f) ok = false;
+                    foreach (var z in track.SurfaceZones) if (tp.U >= z.U0 - 0.5f && tp.U <= z.U1 + 0.5f) ok = false;
+                    foreach (var r in track.Ramps) if (tp.U >= r.U0 - 1f && tp.U <= r.U1 + 1f) ok = false;
+                }
+            }
+            if (!ok) continue;
+            var a = M.PositionAt(s, 0); var b = M.PositionAt(s + 260f, 0);
+            float h0 = MathF.Atan2(a.Tx, -a.Tz), worst = 0f;
+            for (float q = 0; q <= 260f; q += 20f) { var c = M.PositionAt(s + q, 0); worst = MathF.Max(worst, MathF.Abs(RallyTrackModel.Wrap(MathF.Atan2(c.Tx, -c.Tz) - h0))); }
+            if (worst < best) { best = worst; straightRel = M.RelToStart(s + 10f); }
+        }
+    }
+    float R0 = straightRel;
+    // the flattest stretch of plain road, for the hops (a trick landing needs level ground)
+    float flatRel = R0 + 20f;
+    {
+        float bestSl = float.MaxValue;
+        for (float s = 10f; s < M.Length - 100f; s += 5f)
+        {
+            float worst = 0f; bool ok = true;
+            for (float q = 0; q <= 80f && ok; q += 8f)
+            {
+                var pl = M.PositionAt(s + q, 0); var tp = M.Project(pl.X, pl.Z, -1, pl.Y);
+                if (!M.HasGround(tp) || M.CeilingAt(tp) > 0 || M.SurfaceAt(tp) != RallySurface.Road || tp.Half < 5f) { ok = false; break; }
+                foreach (var e in M.Elements) if (MathF.Abs(e.Smid - (s + q)) < e.Reach + 8f) ok = false;
+                foreach (var r in track.Ramps) if (tp.U >= r.U0 - 1f && tp.U <= r.U1 + 1f) ok = false;
+                worst = MathF.Max(worst, MathF.Abs(M.RoadSlope(tp)));
+            }
+            if (ok && worst < bestSl) { bestSl = worst; flatRel = M.RelToStart(s); }
+        }
+    }
+    var openSec = track.Sections.FirstOrDefault(s => s.RightEdge == RallyEdge.Open || s.LeftEdge == RallyEdge.Open);
+    var rampOne = track.Ramps.Length > 0 ? track.Ramps[0] : null;
+
+    // ---- generic scripted drives (on the straightest stretch) ----
+    if (!labOnly) {
+    scenarios.Add(Drive("straight", "dasher", R0, 0, 0, 0, [(480, 0f, A)]));
+    scenarios.Add(Drive("slalom", "dasher", R0, 0, 20, 0, [(60, 0.5f, A), (60, -0.5f, A), (60, 0.8f, A), (60, -0.3f, A), (60, 0f, A), (60, 1f, A)]));
+    scenarios.Add(Drive("drift", "dasher", R0, 0, 22, 0, [(60, 0f, A), (200, 0.8f, A | B), (60, 0.2f, A), (120, -0.7f, A | B), (90, 0f, A)]));
+    scenarios.Add(Drive("drift_windup", "windup", R0, 0, 22, 0, [(60, 0f, A), (180, -0.9f, A | B), (90, 0f, A)]));
+    scenarios.Add(Drive("brake_reverse", "dasher", R0, 0, 24, 0, [(30, 0f, A), (150, 0f, B), (120, 0.4f, B), (60, 0f, 0)]));
+    scenarios.Add(Drive("wall", "dasher", R0, 0, 25, 0.35f, [(300, 0f, A)]));
+    scenarios.Add(Drive("verge_enter_stocking", "bigstocking", R0, 3, 23, 0.25f, [(60, 0f, A), (60, 0.2f, A), (240, 0f, A)]));
+    scenarios.Add(Drive("verge_limit", "dasher", R0, 0, 25, 0.7f, [(500, 0f, A)]));
+    scenarios.Add(Drive("verge_limit_windup", "windup", R0 + 100f, 0, 22, -0.8f, [(500, 0f, A)]));
+    scenarios.Add(Drive("verge_graze", "snowplow", R0, 0, 22, 0.22f, [(45, 0f, A), (70, -0.6f, A), (200, 0f, A)]));
+    scenarios.Add(Drive("verge_graze_comet", "cometsled", R0, 0, 25, 0.2f, [(40, 0f, A), (60, -0.5f, A), (200, 0f, A)]));
+    scenarios.Add(Drive("verge_drift", "windup", R0, 0, 22, 0.15f, [(40, 0f, A), (100, 0.8f, A | B), (200, 0f, A)]));
+    scenarios.Add(Drive("coast", "snowplow", R0, 0, 25, 0, [(300, 0f, 0)]));
+    if (openSec is not null) scenarios.Add(Drive("open_edge", "dasher", RelOf(openSec.U0) + 20f, 0, 22, 0, [(100, 0.15f, A), (200, 0f, A)]));
+    if (rampOne is not null)
+    {
+        scenarios.Add(Drive("jump", "dasher", RelOf(rampOne.U0) - 150f, 0, 20, 0, [(500, 0f, A)]));
+        scenarios.Add(Drive("jump_stocking", "bigstocking", RelOf(rampOne.U0) - 150f, 0, 20, 0, [(500, 0f, A)]));
+    }
+
+    }
+    // ---- surface zones: a drive through the first zone of each surface ----
+    var doneSurf = new HashSet<RallySurface>();
+    foreach (var z in track.SurfaceZones)
+    {
+        if (!doneSurf.Add(z.Surface) || z.Surface == RallySurface.Road) continue;
+        if (labOnly && z.Surface is not (RallySurface.Mud or RallySurface.Slush)) continue;
+        string sn = z.Surface.ToString().ToLowerInvariant();
+        float rel = StartBefore(M.SAtU(z.U0), 40f);
+        scenarios.Add(Auto("zone_" + sn, "dasher", OnRoad(rel, 0, 20), 330));
+        if (z.Surface is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil)
+            scenarios.Add(Auto("zone_" + sn + "_comet", "cometsled", OnRoad(rel, 0, 22), 330));
+        if (z.Surface is RallySurface.Mud or RallySurface.Slush or RallySurface.Jelly or RallySurface.DeepSnow)
+            scenarios.Add(Auto("zone_" + sn + "_plow", "snowplow", OnRoad(rel, 0, 20), 330));
+        scenarios.Add(Drive("zone_" + sn + "_slide", "dasher", rel, 0, 22, 0, [(130, 0f, A), (90, 0.7f, A), (110, -0.7f, A)]));
+    }
+
+    // ---- slopes and banks ----
+    if (!labOnly) {
+        float bestUp = 0, bestDown = 0, sUp = 0, sDown = 0, bestBank = 0, sBank = 0;
+        for (float s = 20f; s < M.Length - 120f; s += 4f)
+        {
+            float sum = 0; bool ok = true; float bankMax = 0;
+            for (float q = 0; q <= 80f && ok; q += 8f)
+            {
+                var pl = M.PositionAt(s + q, 0); var tp = M.Project(pl.X, pl.Z, -1, pl.Y);
+                if (!M.HasGround(tp) || M.CeilingAt(tp) > 0) { ok = false; break; }
+                foreach (var r in track.Ramps) if (tp.U >= r.U0 - 1f && tp.U <= r.U1 + 1f) ok = false;
+                foreach (var e in M.Elements) if (MathF.Abs(e.Smid - (s + q)) < e.Reach + 5f) ok = false;
+                sum += M.RoadSlope(tp); bankMax = MathF.Max(bankMax, MathF.Abs(tp.Bank));
+            }
+            if (!ok) continue;
+            float mean = sum / 11f;
+            if (mean > bestUp) { bestUp = mean; sUp = s; }
+            if (mean < bestDown) { bestDown = mean; sDown = s; }
+            if (bankMax > bestBank) { bestBank = bankMax; sBank = s; }
+        }
+        if (bestUp > 0.02f) { scenarios.Add(Auto("slope_up", "dasher", OnRoad(M.RelToStart(sUp) - 10f, 0, 14), 330)); scenarios.Add(Auto("slope_up_coast", "snowplow", OnRoad(M.RelToStart(sUp) - 10f, 0, 22), 360, coastAfter: 60)); }
+        if (bestDown < -0.02f) { scenarios.Add(Auto("slope_down", "dasher", OnRoad(M.RelToStart(sDown) - 10f, 0, 14), 330)); scenarios.Add(Auto("slope_down_coast", "dasher", OnRoad(M.RelToStart(sDown) - 10f, 0, 8), 360, coastAfter: 30)); }
+        if (bestBank > 0.03f) { scenarios.Add(Auto("bank_turn", "dasher", OnRoad(M.RelToStart(sBank) - 25f, 0, 18), 360)); scenarios.Add(Auto("bank_turn_windup", "windup", OnRoad(M.RelToStart(sBank) - 25f, 0, 18), 360)); }
+        Console.WriteLine($"{name}: slope up {bestUp:F3} down {bestDown:F3} bank {bestBank:F3}");
+    }
+
+    // ---- elements: an autopilot drive through each kind (first of its kind on the main road) ----
+    foreach (var grp in M.Elements.Where(_ => !labOnly).GroupBy(e => e.Data.Kind))
+    {
+        int c = 0;
+        foreach (var e in grp.Take(2))
+        {
+            float rel = StartBefore(e.S0, 45f);
+            bool hazard = RallyElementKinds.IsHazard(e.Kind);
+            float aimD = hazard && e.Kind != RallyElementKind.SnowballCannon ? e.LatMid * e.Half * 0.8f : 0f;       // drive at the blade, the arm, the icicle
+            scenarios.Add(Auto($"el_{grp.Key}{(c == 0 ? "" : "_" + c)}", "dasher", OnRoad(rel, aimD * 0.5f, 20), e.Kind == RallyElementKind.Icicle ? 250 : 330, aimD: aimD));
+            if (e.Kind is RallyElementKind.SnowballCannon or RallyElementKind.Icicle)
+            {
+                // the timing decides: scan the start distance for drives that really get hit (and keep two that do, plus two that do not)
+                int hitsKept = 0, missKept = 0;
+                for (float off = 1f; off <= 60f && (hitsKept < 2 || missKept < 2); off += 1f)
+                {
+                    int tk = e.Kind == RallyElementKind.Icicle ? 250 : 330;
+                    var sc = Auto($"el_{grp.Key}{(c == 0 ? "" : "_" + c)}_o{(int)off}", "gingersnap", OnRoad(StartBefore(e.S0, 45f + off), aimD * 0.5f, 20), tk, aimD: aimD);
+                    if (lastAutoDrops > 0 && hitsKept < 2) { scenarios.Add(sc); hitsKept++; }
+                    else if (lastAutoDrops == 0 && missKept < 2 && off > 20f) { scenarios.Add(sc); missKept++; }
+                }
+                Console.WriteLine($"{name}: {e.Data.Id} hits kept {hitsKept}");
+            }
+            else if (e.Kind is RallyElementKind.Drawbridge or RallyElementKind.Trapdoor or RallyElementKind.MovingPlatform || hazard)
+                foreach (float off in hazard ? new[] { 3f, 6f, 9f, 12f, 15f, 18f } : new[] { 4f, 9f, 15f })
+                    scenarios.Add(Auto($"el_{grp.Key}{(c == 0 ? "" : "_" + c)}_p{(int)off}", "gingersnap", OnRoad(StartBefore(e.S0, 45f + off), aimD * 0.5f, 20), 330, aimD: aimD));
+            c++;
+        }
+    }
+
+    // ---- shortcuts ----
+    for (int r = 1; r < P.Length && !labOnly; r++)
+    {
+        var rp = P[r];
+        float rel = WrapRel(rp.FromRel - 45f);
+        scenarios.Add(Auto("route_" + rp.RouteId, "dasher", OnRoad(rel, 0, 20), (int)((rp.Length + 150f) / 18f * 60f), route: r));
+        scenarios.Add(Auto("route_" + rp.RouteId + "_heavy", "snowplow", OnRoad(rel, 0, 18), (int)((rp.Length + 160f) / 16f * 60f), route: r));
+        scenarios.Add(Auto("route_" + rp.RouteId + "_placed", "dasher", OnRoute(rp.RouteId, 3f, 0, 18), (int)((rp.Length + 60f) / 18f * 60f), route: r));
+        scenarios.Add(Auto("fork_pass_" + rp.RouteId, "dasher", OnRoad(rel, 0, 20), 330));            // stays on the main road past the fork
+        scenarios.Add(Auto("route_" + rp.RouteId + "_late", "dasher", OnRoad(WrapRel(rp.FromRel - 25f), 2.5f, 20), (int)((rp.Length + 150f) / 18f * 60f), route: r));
+    }
+
+    // ---- multi-story crossing and tunnels: through the section with the roof ----
+    {
+        var tun = track.Sections.Where(s => s.Ceiling > 0 && !labOnly).ToArray();
+        foreach (var ts in tun)
+        {
+            float s0 = M.SAtU(ts.U0), s1 = M.SAtU(ts.U1);
+            int tk = (int)((s1 - s0 + 90f) / 16f * 60f);
+            scenarios.Add(Auto("tunnel_" + ts.Id, "dasher", OnRoad(StartBefore(s0, 40f), 0, 18), tk));
+            scenarios.Add(Auto("tunnel_" + ts.Id + "_jump", "dasher", g =>
+            {
+                var pl = M.PositionAt(s0 + (s1 - s0) * 0.3f, 0);
+                g.DebugLaunch(100, pl.X, pl.Y + 0.2f, pl.Z, pl.Tx * 14f, 16f, pl.Tz * 14f);
+            }, 240));
+        }
+    }
+
+    // ---- a hop on the straight with a trick: brake held in the air, then the flat landing's boost (a launch at 7 m/s up, 25 m/s along the road) ----
+    if (!labOnly)
+    {
+        Action<JingleRally> Hop(float vy) => g =>
+        {
+            var pl = M.PositionAt(M.WrapS(M.StartS + flatRel + 10f), 0);
+            g.DebugLaunch(100, pl.X, pl.Y + 0.05f, pl.Z, pl.Tx * 25f, vy, pl.Tz * 25f);
+        };
+        scenarios.Add(Auto("trick_hop", "dasher", Hop(7f), 200, trick: true));
+        scenarios.Add(Auto("trick_hop_big", "bigstocking", Hop(7.5f), 200, trick: true));
+        scenarios.Add(Auto("hop_notrick", "dasher", Hop(7f), 200));
+        scenarios.Add(Auto("trick_hop_short", "dasher", Hop(5f), 200, trick: true));
+    }
+    // ---- a jump with a trick: brake held in the air, then the landing boost ----
+    foreach (var r in track.Ramps.Take(labOnly ? 0 : 2))
+    {
+        float rel = StartBefore(M.SAtU(r.U0), 100f);
+        scenarios.Add(Auto("jump_trick", "dasher", OnRoad(rel, 0, 20), 480, trick: true));
+        scenarios.Add(Auto("jump_notrick", "dasher", OnRoad(rel, 0, 20), 480));
+        break;
+    }
+    foreach (var e in M.Elements.Where(e => e.Kind == RallyElementKind.LaunchPad && !labOnly).Take(3))
+        scenarios.Add(Auto($"pad_trick_{e.Data.Id}", "dasher", OnRoad(StartBefore(e.S0, 60f), 0, 20), 480, trick: true));
+
+    var duels = new List<object>();
+    if (!labOnly) {
+    duels.Add(Duel("rear_end", "dasher", (R0, 0, 24, 0), "snowplow", (R0 + 7, 0, 8, 0), [(300, 0f, A)], [(300, 0f, 0)]));
+    duels.Add(Duel("rear_end_offset", "gingersnap", (R0, -1, 24, 0), "bigstocking", (R0 + 7, 0.2f, 8, 0), [(300, 0f, A)], [(300, 0f, 0)]));
+    duels.Add(Duel("side_swipe", "dasher", (R0 + 20, -1.9f, 22, 0), "cometsled", (R0 + 20, 0.4f, 22, 0), [(30, 0f, A), (50, 0.9f, A), (160, 0f, A)], [(240, 0f, A)]));
+    duels.Add(Duel("side_swipe_light", "snowplow", (R0 + 20, 1.9f, 20, 0), "gingersnap", (R0 + 20, -0.4f, 20, 0), [(30, 0f, A), (50, -0.9f, A), (160, 0f, A)], [(240, 0f, A)]));
+    duels.Add(Duel("brake_into", "dasher", (R0 + 10, 0, 22, 0), "dasher", (R0 + 12, 0.3f, 4, 0), [(60, 0f, A), (180, 0f, A)], [(240, 0f, 0)]));
+    }
+
+    var cars = RallyCars.All.Select(c => new { id = c.Id, top = c.Top, acc = c.Acc, yaw = c.Yaw, grip = c.Grip, drift = c.DriftCharge, ignore = c.Ignore, ice = c.IceGrip, lift = c.JumpLift }).ToArray();
+    Console.WriteLine($"{name}: lap {M.Length:F1} m; {P.Length} pieces; {scenarios.Count} scenarios, {duels.Count} duels, {probes.Count} probes, {elemProbes.Count} element probes; straight at rel {R0:F0}");
+    return new { name, track = embed ? JsonNode.Parse(PhoneJson(track)) : null, length = M.Length, startS = M.StartS, count = M.Count, straightRel = R0, cars, probes, elemProbes, duels, scenarios };
+}
+
+// the lab: Santa's Workshop Run with mud and slush on the opening parade (so those surfaces are covered), and a trapdoor-free, roof-free test bed
+RallyTrack Lab()
+{
+    var j = JsonNode.Parse(RallyTrackLoader.ToJson(RallyTracks.Get(RallyTracks.DefaultId)))!.AsObject();
+    var zones = j["surfaceZones"]!.AsArray();
+    zones.Add(JsonNode.Parse("""{"u0":0.4,"u1":2.2,"surface":"mud","latMin":-1,"latMax":1}"""));
+    zones.Add(JsonNode.Parse("""{"u0":2.6,"u1":4.4,"surface":"slush","latMin":-1,"latMax":1}"""));
+    return RallyTrackLoader.Load(j.ToJsonString());
+}
+
+suites.Add(BuildSuite(RallyTracks.DefaultId, RallyTracks.Get(RallyTracks.DefaultId), false));
+suites.Add(BuildSuite(RallyTracks.ToylandId, RallyTracks.Get(RallyTracks.ToylandId), false));
+suites.Add(BuildSuite("lab", Lab(), true, true));
+File.WriteAllText(Path.Combine(root, "web", "test", "rally-vectors.json"), JsonSerializer.Serialize(new { suites }, new JsonSerializerOptions { WriteIndented = false }));
+Console.WriteLine($"wrote {suites.Count} suites");
 
 // optional: a 36-kart pile-up for the phone predictor's bump test (not committed, about 1 MB):
-//   dotnet run --project tools/rally-phone -- <repo root> --pileup <ticks> <up>
+//   dotnet run --project tools/rally-phone -- <repo root> --pileup <ticks> <up> [sign] [ram]
 // Kart 100 is a human driven by a centre-line autopilot whose input is decided at tick t and reaches the sim `up` ticks later;
-// the other 35 are the sim's bots. Per tick: the input, and the phone view of kart 100 (me and near as arrays).
+// the other 35 are the sim's bots. Per tick: the input, and the phone view of kart 100 (me and near as arrays). The track is Santa's Workshop Run.
 int pi = Array.IndexOf(args, "--pileup");
 if (pi >= 0)
 {
+    var track = RallyTracks.Get(RallyTracks.DefaultId);
+    var g0 = new JingleRally { Options = new RallyOptions { Track = track } };
+    g0.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
+    var M = g0.Model;
     int ticks = int.Parse(args[pi + 1]); int up = int.Parse(args[pi + 2]); float sign = args.Length > pi + 3 ? float.Parse(args[pi + 3]) : 1f; bool ram = args.Length > pi + 4 && args[pi + 4] == "ram";
     var players = new List<MinigamePlayer> { new(100, 0, "H", "av", false) };
     for (int b = 1; b < 36; b++) players.Add(new MinigamePlayer(100 + b, b, "B" + b, "bv", true));
@@ -150,10 +417,11 @@ if (pi >= 0)
     for (int t = 0; t < ticks; t++)
     {
         var v = (RallyView)g.PhoneView(100, false)!; var m = v.Me;
-        var tp = M.Project(m.X, m.Z, -1);
+        var pc = M.Pieces[Math.Clamp(m.Rt, 0, M.Pieces.Length - 1)];
+        var tp = pc.Project(m.X, m.Z, -1, m.Y);
         float fx = MathF.Sin(m.H), fz = -MathF.Cos(m.H);
         float sp = MathF.Sqrt(m.Vx * m.Vx + m.Vz * m.Vz);
-        var aim = M.PositionAt(tp.S + 8f + sp * 0.5f, -tp.D * 0.3f);                  // a point ahead, a little toward the centre
+        var aim = pc.PositionAt(tp.S + 8f + sp * 0.5f, -tp.D * 0.3f);                  // a point ahead, a little toward the centre
         float ax = aim.X - m.X, az = aim.Z - m.Z;
         if (ram && t > 330)                                                              // go for the nearest kart ahead: real hits
         {
@@ -168,7 +436,7 @@ if (pi >= 0)
         float st = Math.Clamp(sign * e * 1.5f, -1f, 1f);
         int btn = MathF.Abs(e) > 0.55f && sp > 12f ? 2 : MathF.Abs(e) > 0.3f && sp > 16f ? 0 : 1;
         queue.Enqueue((st, btn));
-        frames.Add(new { t, st = MathF.Round(st, 3), btn, me = new[] { m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.D, m.Car, m.Gh },
+        frames.Add(new { t, st = MathF.Round(st, 3), btn, me = new[] { m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.D, m.Car, m.Gh, m.Rt },
             near = v.Near.Select(n => new float[] { n.Id, n.X, n.Y, n.Z, n.H, n.Sp, n.S, n.Car, n.Gh }).ToArray() });
         var (ast, abtn) = queue.Dequeue();
         var all = new Dictionary<int, PlayerInput> { [100] = new PlayerInput(0, 0, (Buttons)abtn, ast, 0, 0, ++seqn) };

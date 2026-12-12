@@ -2,14 +2,20 @@
 // A JavaScript port of the query half of RallyTrackModel.cs (src/PartyElephant.Core/Minigames/Rally): the track JSON
 // (docs/RALLY_TRACK.md) is baked into the same ~2 m sample table, so project / surface / wall / ground-height answers
 // match the server's. The racing line and bot code are not ported (the phone does not need them).
+// The main loop is piece 0 (closed); every shortcut route of the track is a child piece (open spline, `pieces[1..]`) with a map of its
+// arc length onto the main loop (masterS), as in RallyTrackModel.cs. Elements (rallyelements.js) are baked per piece.
 // Conventions as in the docs: X right, Z down on the map (north = -Z), Y up; heading 0 = north, clockwise positive.
 
-export const SURF = { road: 0, snow: 1, deepSnow: 2, ice: 3, icing: 4, boost: 5, verge: 6 };
+import { buildElement, isTimedGround, deckDown, trapOpen, platformCentre, platformVelocity } from './rallyelements.js';
+
+export const SURF = { road: 0, snow: 1, deepSnow: 2, ice: 3, icing: 4, boost: 5, verge: 6, mud: 7, slush: 8, oil: 9, jelly: 10 };
 /** Constants of RallyVerge (RallyTrack.cs): the soft ground beside the road, no wall. */
 export const VERGE = { grip: 0.55, speedCap: 0.62, drag: 0.6, minWidth: 6, defaultMaxDistance: 18 };
 const SURF_IDX = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
-export const surfaceGrip = (s) => [1, 0.72, 0.62, 0.28, 0.4, 1, VERGE.grip][s] ?? 1;
-export const surfaceCap = (s) => [1, 0.8, 0.5, 1, 0.95, 1, VERGE.speedCap][s] ?? 1;
+export const surfaceGrip = (s) => [1, 0.72, 0.62, 0.28, 0.4, 1, VERGE.grip, 0.55, 0.5, 0.18, 0.45][s] ?? 1;
+export const surfaceCap = (s) => [1, 0.8, 0.5, 1, 0.95, 1, VERGE.speedCap, 0.58, 0.72, 1, 0.5][s] ?? 1;
+/** Extra drag (1/s) of the soft surfaces (the verge and deep snow keep their own in the kart sim). */
+export const surfaceDrag = (s) => (s === SURF.mud ? 0.55 : s === SURF.slush ? 0.3 : s === SURF.jelly ? 0.9 : 0);
 
 const TAU = Math.PI * 2;
 export function wrapAngle(a) {
@@ -18,50 +24,66 @@ export function wrapAngle(a) {
   return a;
 }
 
-/** RallyTrack.Mirrored(): x negated, left and right swap everywhere. */
+const MIRRORED_VALUE_KEYS = ['side', 'baseAngle', 'omega', 'cross', 'swing0'];
+
+/** RallyTrack.Mirrored(): x negated, left and right swap everywhere (routes, elements and landmarks too). */
 export function mirrorTrack(t) {
+  const pts = (a) => a.map((p) => ({ ...p, x: -p.x, bank: -(p.bank || 0) }));
+  const secs = (a) => a.map((s) => ({ ...s, leftEdge: s.rightEdge || 'verge', rightEdge: s.leftEdge || 'verge' }));
+  const zones = (a) => (a || []).map((z) => ({ ...z, latMin: -(z.latMax ?? 1), latMax: -(z.latMin ?? -1) }));
+  const lat = (a) => (a || []).map((r) => ({ ...r, lateral: -r.lateral }));
   return {
     ...t, id: t.id + '-mirror',
-    points: t.points.map((p) => ({ ...p, x: -p.x, bank: -(p.bank || 0) })),
-    sections: t.sections.map((s) => ({ ...s, leftEdge: s.rightEdge || 'verge', rightEdge: s.leftEdge || 'verge' })),
-    surfaceZones: (t.surfaceZones || []).map((z) => ({ ...z, latMin: -(z.latMax ?? 1), latMax: -(z.latMin ?? -1) })),
-    respawns: (t.respawns || []).map((r) => ({ ...r, lateral: -r.lateral })),
-    itemBoxes: (t.itemBoxes || []).map((b) => ({ ...b, lateral: -b.lateral })),
+    points: pts(t.points), sections: secs(t.sections), surfaceZones: zones(t.surfaceZones), respawns: lat(t.respawns), itemBoxes: lat(t.itemBoxes),
+    routes: (t.routes || []).map((r) => ({ ...r, points: pts(r.points), sections: secs(r.sections), surfaceZones: zones(r.surfaceZones), respawns: lat(r.respawns), itemBoxes: lat(r.itemBoxes) })),
+    elements: (t.elements || []).map((e) => {
+      const values = {};
+      for (const [k, v] of Object.entries(e.values || {})) values[k] = MIRRORED_VALUE_KEYS.includes(k) ? -v : v;
+      return { ...e, latMin: -(e.latMax ?? 1), latMax: -(e.latMin ?? -1), values };
+    }),
+    landmarks: (t.landmarks || []).map((l) => ({ ...l, x: -l.x, heading: -(l.heading || 0) })),
   };
 }
 
 const FINE = 24;
 const SAMPLE = 2;
+/** Length (m) of the stretch after a fork and before a rejoin where a kart may change from one road to the other. */
+export const MOUTH_LENGTH = 46;
 
+/** One road piece: the main loop (`pieces[0]`, closed) or a shortcut route (open). `pieces` is shared by all of them. */
 export class TrackModel {
-  constructor(track) {
+  constructor(track, parent = null, route = null, pieceIndex = 0) {
+    this.parent = parent; this.route = route; this.pieceIndex = pieceIndex; this.pieces = [this];
+    this.routeId = route ? route.id : '';
+    const open = this.isOpen = !!track.open;
     const D = this.data = {
       ...track,
       points: track.points.map((p) => ({ x: p.x || 0, y: p.y || 0, z: p.z || 0, w: p.w ?? 12, bank: p.bank || 0 })),
       // edges default to the verge as in RallyTrack.cs; vergeLimit null = the track's vergeMaxDistance
-      sections: track.sections.map((s) => ({ surface: 'road', leftEdge: 'verge', rightEdge: 'verge', shoulderWidth: 6, vergeLimit: null, vergeGround: 'snow', ...s })),
+      sections: track.sections.map((s) => ({ surface: 'road', leftEdge: 'verge', rightEdge: 'verge', shoulderWidth: 6, vergeLimit: null, vergeGround: 'snow', ceiling: 0, ...s })),
       vergeMaxDistance: track.vergeMaxDistance ?? VERGE.defaultMaxDistance,
       surfaceZones: (track.surfaceZones || []).map((z) => ({ latMin: -1, latMax: 1, surface: 'road', ...z })),
       ramps: track.ramps || [], gaps: track.gaps || [], itemBoxes: track.itemBoxes || [],
       checkpoints: track.checkpoints || [], respawns: track.respawns || [],
+      elements: track.elements || [], routes: track.routes || [], landmarks: track.landmarks || [],
       grid: { columns: 3, rowSpacing: 7.5, columnSpacing: 5.5, firstRowGap: 6, ...(track.grid || {}) },
       startU: track.startU || 0,
     };
     this.maxVerge = Math.max(D.vergeMaxDistance, ...D.sections.map((s) => s.vergeLimit ?? D.vergeMaxDistance));
-    const pts = D.points, n = pts.length;
+    const pts = D.points, n = pts.length, nseg = open ? n - 1 : n;
     const gapSeg = new Array(n).fill(false);
     for (const g of D.gaps) for (let i = Math.round(g.u0); i < Math.round(g.u1); i++) gapSeg[i % n] = true;
-    const F = n * FINE;
+    const F = nseg * FINE;
     const fx = new Float64Array(F + 1), fz = new Float64Array(F + 1), fy = new Float64Array(F + 1);
     const fw = new Float64Array(F + 1), fb = new Float64Array(F + 1), fu = new Float64Array(F + 1), fs = new Float64Array(F + 1);
     const dir = (a, b) => { const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz); return l < 1e-6 ? [0, 0] : [dx / l, dz / l]; };
-    for (let i = 0; i < n; i++) {
-      const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+    for (let i = 0; i < nseg; i++) {
+      const i0 = open ? Math.max(i - 1, 0) : (i - 1 + n) % n, i2 = open ? i + 1 : (i + 1) % n, i3 = open ? Math.min(i + 2, n - 1) : (i + 2) % n;
+      const p0 = pts[i0], p1 = pts[i], p2 = pts[i2], p3 = pts[i3];
       const c = Math.hypot(p1.x - p2.x, p1.z - p2.z);
       const d1 = dir(p0, p2), d2 = dir(p1, p3);
-      const i0 = (i - 1 + n) % n, i2 = (i + 1) % n;
-      const m1 = gapSeg[i] ? 0 : gapSeg[i0] ? p2.y - p1.y : (p2.y - p0.y) * 0.5;
-      const m2 = gapSeg[i] ? 0 : gapSeg[i2] ? p2.y - p1.y : (p3.y - p1.y) * 0.5;
+      const m1 = gapSeg[i] ? 0 : (gapSeg[i0] || i0 === i) ? p2.y - p1.y : (p2.y - p0.y) * 0.5;
+      const m2 = gapSeg[i] ? 0 : (gapSeg[i2] || i3 === i2) ? p2.y - p1.y : (p3.y - p1.y) * 0.5;
       for (let k = 0; k < FINE; k++) {
         const t = k / FINE;
         const h00 = 2 * t * t * t - 3 * t * t + 1, h10 = t * t * t - 2 * t * t + t, h01 = -2 * t * t * t + 3 * t * t, h11 = t * t * t - t * t;
@@ -75,19 +97,21 @@ export class TrackModel {
         fu[q] = i + t;
       }
     }
-    fx[F] = fx[0]; fz[F] = fz[0]; fy[F] = fy[0]; fw[F] = fw[0]; fb[F] = fb[0]; fu[F] = n;
+    if (open) { const pl = pts[n - 1]; fx[F] = pl.x; fz[F] = pl.z; fy[F] = pl.y; fw[F] = pl.w; fb[F] = pl.bank; fu[F] = n - 1; }
+    else { fx[F] = fx[0]; fz[F] = fz[0]; fy[F] = fy[0]; fw[F] = fw[0]; fb[F] = fb[0]; fu[F] = n; }
     for (let q = 1; q <= F; q++) fs[q] = fs[q - 1] + Math.hypot(fx[q] - fx[q - 1], fz[q] - fz[q - 1]);
     const L = fs[F];
     const M = Math.max(8, Math.round(L / SAMPLE)), ds = L / M;
-    this.count = M; this.length = L;
-    const mk = () => new Float64Array(M);
+    const C = open ? M + 1 : M;
+    this.count = C; this.length = L; this._ds = ds;
+    const mk = () => new Float64Array(C);
     this.X = mk(); this.Y = mk(); this.Z = mk(); this.Tx = mk(); this.Tz = mk(); this.Half = mk(); this.Bank = mk(); this.S = mk(); this.U = mk();
     let fi = 0;
-    for (let k = 0; k < M; k++) {
+    for (let k = 0; k < C; k++) {
       const s = k * ds;
       while (fi < F - 1 && fs[fi + 1] < s) fi++;
       const span = fs[fi + 1] - fs[fi];
-      const t = span > 1e-6 ? (s - fs[fi]) / span : 0;
+      const t = span > 1e-6 ? Math.min(1, Math.max(0, (s - fs[fi]) / span)) : 0;
       this.X[k] = fx[fi] + (fx[fi + 1] - fx[fi]) * t; this.Z[k] = fz[fi] + (fz[fi + 1] - fz[fi]) * t;
       this.Y[k] = fy[fi] + (fy[fi + 1] - fy[fi]) * t;
       this.Half[k] = (fw[fi] + (fw[fi + 1] - fw[fi]) * t) * 0.5;
@@ -95,13 +119,13 @@ export class TrackModel {
       this.U[k] = fu[fi] + (fu[fi + 1] - fu[fi]) * t;
       this.S[k] = s;
     }
-    for (let k = 0; k < M; k++) {
-      const a = (k - 1 + M) % M, b = (k + 1) % M;
+    for (let k = 0; k < C; k++) {
+      const a = this._pv(k), b = this._nx(k);
       const dx = this.X[b] - this.X[a], dz = this.Z[b] - this.Z[a], l = Math.hypot(dx, dz);
       this.Tx[k] = dx / l; this.Tz[k] = dz / l;
     }
-    this.section = new Int32Array(M);
-    for (let k = 0; k < M; k++) {
+    this.section = new Int32Array(C);
+    for (let k = 0; k < C; k++) {
       let si = D.sections.length - 1;
       for (let j = 0; j < D.sections.length; j++) if (this.U[k] < D.sections[j].u1) { si = j; break; }
       this.section[k] = si;
@@ -111,20 +135,50 @@ export class TrackModel {
     this.startS = this.sAtU(D.startU);
     const rows = Math.ceil(36 / D.grid.columns);
     this.gridLength = D.grid.firstRowGap + rows * D.grid.rowSpacing;
-    this.checkpointRel = D.checkpoints.map((c) => this.relToStart(this.sAtU(c.u))).sort((a, b) => a - b);
-    const rs = D.respawns.map((r) => ({ rel: this.relToStart(this.sAtU(r.u)), lat: r.lateral, s: this.sAtU(r.u) })).sort((a, b) => a.rel - b.rel);
-    this.respawns = rs;
+    if (!parent) {
+      this.fromS = this.toS = this.fromRel = 0;
+      this.checkpointRel = D.checkpoints.map((c) => this.relToStart(this.sAtU(c.u))).sort((a, b) => a - b);
+      this.respawns = D.respawns.map((r) => ({ rel: this.relToStart(this.sAtU(r.u)), lat: r.lateral, s: this.sAtU(r.u) })).sort((a, b) => a.rel - b.rel);
+    } else {
+      this.fromS = parent.sAtU(route.fromU); this.toS = parent.sAtU(route.toU); this.fromRel = parent.relToStart(this.fromS);
+      this.checkpointRel = []; this.respawns = [];
+    }
+    // elements of this piece
+    this.elements = [];
+    D.elements.forEach((e, i) => { if ((e.route || '') === this.routeId && e.kind) this.elements.push(buildElement(this, e, i)); });
+    this._timed = this.elements.filter((e) => isTimedGround(e.kind));
+    // shortcuts are children of the main model
+    if (!parent && D.routes.length) {
+      const list = [this];
+      D.routes.forEach((r, i) => {
+        const synth = {
+          id: track.id + '/' + r.id, open: true, points: r.points, sections: r.sections, surfaceZones: r.surfaceZones, ramps: r.ramps, gaps: r.gaps,
+          checkpoints: r.checkpoints, respawns: r.respawns, itemBoxes: r.itemBoxes, elements: D.elements, grid: D.grid, vergeMaxDistance: D.vergeMaxDistance,
+        };
+        list.push(new TrackModel(synth, this, r, i + 1));
+      });
+      for (const p of list) p.pieces = list;
+    }
   }
 
-  wrapS(s) { s %= this.length; return s < 0 ? s + this.length : s; }
+  _nx(k) { return this.isOpen ? Math.min(k + 1, this.count - 1) : (k + 1) % this.count; }
+  _pv(k) { return this.isOpen ? Math.max(k - 1, 0) : (k - 1 + this.count) % this.count; }
+
+  wrapS(s) {
+    if (this.isOpen) return Math.min(Math.max(s, 0), this.length);
+    s %= this.length; return s < 0 ? s + this.length : s;
+  }
   relToStart(s) { return this.wrapS(s - this.startS); }
+  /** Shortcut: arc length on this road to the equivalent on the main loop (the span it replaces, stretched evenly). Main loop: identity. */
+  masterS(s) { return this.parent ? this.fromS + Math.min(1, Math.max(0, s / this.length)) * (this.toS - this.fromS) : s; }
+  masterRel(s) { return this.parent ? this.fromRel + Math.min(1, Math.max(0, s / this.length)) * (this.toS - this.fromS) : this.relToStart(s); }
 
   sAtU(u) {
-    const n = this.data.points.length;
-    u = Math.min(Math.max(u, 0), n);
+    const n = this.data.points.length, uMax = this.isOpen ? n - 1 : n;
+    u = Math.min(Math.max(u, 0), uMax);
     const last = this.count - 1;
     if (u >= this.U[last]) {
-      const span = n - this.U[last];
+      const span = uMax - this.U[last];
       return span <= 1e-6 ? this.S[last] : this.S[last] + (this.length - this.S[last]) * ((u - this.U[last]) / span);
     }
     let lo = 0, hi = last;
@@ -133,32 +187,36 @@ export class TrackModel {
     return this.S[lo] + (this.S[lo + 1] - this.S[lo]) * t;
   }
 
-  /** Nearest point on the centreline. `hint` = previous seg (fast local search) or -1. */
-  project(x, z, hint = -1) {
+  /** Nearest point on the centreline. `hint` = previous seg (fast local search) or -1. `y`: without a usable hint, stretches of road
+   *  more than 3.5 m above or below it are avoided (roads that cross at different heights). */
+  project(x, z, hint = -1, y = NaN) {
     if (hint >= 0) {
       const b = this._search(x, z, hint - 3, 14);
       if (b.dist <= Math.max(b.half + 14, this.maxVerge + 2)) return b;
     }
+    const useY = Number.isFinite(y);
     let bestK = 0, bd = Infinity;
     for (let k = 0; k < this.count; k += 3) {
-      const dx = this.X[k] - x, dz = this.Z[k] - z, d = dx * dx + dz * dz;
+      const dx = this.X[k] - x, dz = this.Z[k] - z;
+      let d = dx * dx + dz * dz;
+      if (useY) { const dy = Math.abs(this.Y[k] - y); if (dy > 3.5) d += 4000 + dy * dy; }
       if (d < bd) { bd = d; bestK = k; }
     }
     return this._search(x, z, bestK - 6, 14);
   }
 
   _search(x, z, from, count) {
-    const M = this.count, X = this.X, Z = this.Z;
+    const M = this.count, X = this.X, Z = this.Z, open = this.isOpen;
     let bd = Infinity, bk = 0, bt = 0;
     for (let c = 0; c < count; c++) {
-      const k = (((from + c) % M) + M) % M, k2 = (k + 1) % M;
+      const k = open ? Math.min(Math.max(from + c, 0), M - 2) : (((from + c) % M) + M) % M, k2 = this._nx(k);
       const ax = X[k], az = Z[k], bx = X[k2] - ax, bz = Z[k2] - az;
       const l2 = bx * bx + bz * bz;
       const t = l2 > 1e-9 ? Math.min(1, Math.max(0, ((x - ax) * bx + (z - az) * bz) / l2)) : 0;
       const px = ax + bx * t - x, pz = az + bz * t - z, d = px * px + pz * pz;
       if (d < bd) { bd = d; bk = k; bt = t; }
     }
-    const k1 = (bk + 1) % M;
+    const k1 = this._nx(bk);
     let sx = X[k1] - X[bk], sz = Z[k1] - Z[bk];
     const sl = Math.hypot(sx, sz); sx /= sl; sz /= sl;
     const cx = X[bk] + (X[k1] - X[bk]) * bt, cz = Z[bk] + (Z[k1] - Z[bk]) * bt;
@@ -205,6 +263,7 @@ export class TrackModel {
     return [l, r];
   }
 
+  /** Static ground (gaps, open edges, past the end of a verge). */
   hasGround(p) {
     for (const g of this.data.gaps) if (p.u > g.u0 && p.u < g.u1) return false;
     const s = this.data.sections[p.section];
@@ -215,6 +274,31 @@ export class TrackModel {
     return true;
   }
 
+  /** Ground at clock time t (seconds): the static ground plus a lowered drawbridge or a moving platform in its gap, minus an open trapdoor. */
+  hasGroundAt(p, t) {
+    let g = this.hasGround(p);
+    if (!this._timed.length) return g;
+    const lat = p.d / Math.max(p.half, 0.01);
+    for (const e of this._timed) {
+      if (p.s < e.s0 - 0.01 || p.s > e.s1 + 0.01) continue;
+      if (e.kind === 'drawbridge') { if (!g && Math.abs(p.d) <= p.half && deckDown(e, t)) g = true; }
+      else if (e.kind === 'movingPlatform') { if (!g && Math.abs(p.d) <= p.half && Math.abs(p.s - platformCentre(e, t)) <= e.length * 0.5) g = true; }
+      else if (e.kind === 'trapdoor') { if (g && lat >= e.latMin && lat <= e.latMax && trapOpen(e, t)) g = false; }
+    }
+    return g;
+  }
+
+  /** Velocity (m/s along the road) of the moving platform under the position, 0 when there is none. */
+  platformVelocityAt(p, t) {
+    for (const e of this._timed) {
+      if (e.kind === 'movingPlatform' && p.s >= e.s0 - 0.01 && p.s <= e.s1 + 0.01 && Math.abs(p.s - platformCentre(e, t)) <= e.length * 0.5) return platformVelocity(e, t);
+    }
+    return 0;
+  }
+
+  /** Height of the roof above the road (m), 0 = open sky. */
+  ceilingAt(p) { return this.data.sections[p.section].ceiling || 0; }
+
   _ramp(u, s) {
     const rs = this.data.ramps;
     for (let i = 0; i < rs.length; i++) if (u >= rs[i].u0 && u <= rs[i].u1) return [this.rampTan[i] * (s - this.rampS0[i]), this.rampTan[i]];
@@ -222,25 +306,29 @@ export class TrackModel {
   }
 
   groundHeight(p) {
-    const a = p.seg, b = (a + 1) % this.count;
+    const a = p.seg, b = this._nx(a);
     const y = this.Y[a] + (this.Y[b] - this.Y[a]) * p.t;
     const bank = this.Bank[a] + (this.Bank[b] - this.Bank[a]) * p.t;
     const d = Math.min(Math.max(p.d, -p.half - 8), p.half + 8);
     return y + bank * d + this._ramp(p.u, p.s)[0];
   }
 
-  baseHeight(p) { const a = p.seg, b = (a + 1) % this.count; return this.Y[a] + (this.Y[b] - this.Y[a]) * p.t; }
+  baseHeight(p) { const a = p.seg, b = this._nx(a); return this.Y[a] + (this.Y[b] - this.Y[a]) * p.t; }
 
+  /** Slope along the direction of travel including the jump ramps. */
   slope(p) {
-    const a = p.seg, b = (a + 1) % this.count;
-    return (this.Y[b] - this.Y[a]) / (this.length / this.count) + this._ramp(p.u, p.s)[1];
+    const a = p.seg, b = this._nx(a);
+    return (this.Y[b] - this.Y[a]) / this._ds + this._ramp(p.u, p.s)[1];
   }
 
-  /** Centre position, tangent, half width at arc length s plus lateral offset d. */
+  /** Slope of the road itself, without the jump ramps: the part that pulls on a kart. */
+  roadSlope(p) { const a = p.seg, b = this._nx(a); return (this.Y[b] - this.Y[a]) / this._ds; }
+
+  /** Centre position, tangent, half width, height at arc length s plus lateral offset d. */
   positionAt(s, d) {
     s = this.wrapS(s);
     const M = this.count;
-    const a = Math.min(M - 1, Math.floor(s / (this.length / M))), b = (a + 1) % M;
+    const a = Math.min(this.isOpen ? M - 2 : M - 1, Math.floor(s / this._ds)), b = this._nx(a);
     const sb = b === 0 ? this.length : this.S[b];
     const t = Math.min(1, Math.max(0, (s - this.S[a]) / (sb - this.S[a])));
     const cx = this.X[a] + (this.X[b] - this.X[a]) * t, cz = this.Z[a] + (this.Z[b] - this.Z[a]) * t;

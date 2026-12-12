@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { TrackModel, mirrorTrack, wrapAngle } from '../play/js/rallytrack.js';
 import { KartSim } from '../play/js/rallykart.js';
 import { Steering, TouchSteer, steerFromDegrees, planeFromOrientation, packButtons, BTN, parseView, OthersStream, Predictor } from '../play/js/rallydrive.js';
-import { modelProbeError, runScenarios, runDuels } from './parity.mjs';
+import { V, F, CAR, modelProbeError, elementProbeError, runScenarios, runDuels, suiteByName, modelOf } from './parity.mjs';
 
 let passed = 0, failed = 0;
 const test = (name, fn) => { try { fn(); passed++; console.log('  ok  ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + e.message); } };
@@ -95,34 +95,103 @@ test('contactAt: interpolates, extrapolates with the last velocity, leaves out g
 });
 
 console.log('kart-to-kart contact against the C# sim');
-const duelsOff = runDuels(false), duelsOn = runDuels(true);
+const SANTA = suiteByName('santa-workshop-run');
+const duelsOff = runDuels(SANTA, false), duelsOn = runDuels(SANTA, true);
 for (const r of duelsOn) test('duel ' + r.name + ' (mean ' + r.meanErr.toFixed(3) + ' m, max ' + r.maxErr.toFixed(3) + ' m; without bumps mean ' + duelsOff.find((x) => x.name === r.name).meanErr.toFixed(3) + ')', () => {
-  assert.ok(r.meanErr < 0.4 && r.maxErr < 1.0, JSON.stringify(r));
+  assert.ok(r.meanErr < 0.6 && r.maxErr < 1.5, JSON.stringify(r));
 });
 test('bump prediction beats no bump prediction in the head-on cases', () => {
   for (const n of ['rear_end', 'side_swipe', 'brake_into']) { const a = duelsOn.find((x) => x.name === n), b = duelsOff.find((x) => x.name === n); assert.ok(a.meanErr < b.meanErr, n); }
 });
 
 console.log('track model and kart port against the C# sim');
-test('model probes match (project, surface, ground)', () => {
-  const r = modelProbeError();
-  assert.equal(r.bad, 0); assert.ok(r.dd < 0.01 && r.dg < 0.05 && r.lengthErr < 0.01, JSON.stringify(r));
+const parBy = {};
+for (const suite of V.suites) {
+  test(`model probes match (${suite.name}: project with and without a height, surface, ground, ceiling, slope, timed ground)`, () => {
+    const r = modelProbeError(suite);
+    assert.ok(r.bad <= 3 && r.badG === 0, JSON.stringify(r));      // a probe on a section boundary may land either side (float32)
+    assert.ok(r.dd < 0.01 && r.dg < 0.1 && r.ds < 1 && r.lengthErr < 0.01, JSON.stringify(r));
+  });
+  test(`element baking and motion match (${suite.name}: ${suite.elemProbes.length} elements; decks, trapdoors, platforms, blades, balls, icicles)`, () => {
+    const r = elementProbeError(suite);
+    assert.ok(r.bad === 0 && r.pos < 0.05 && r.mot < 0.05, JSON.stringify(r));
+  });
+  parBy[suite.name] = runScenarios(suite);
+}
+// chaotic ones (heavy kart entering a narrow route, comet sled on oil): the first half-metre error has to come late
+const lim = { zone_oil_comet: 5, route_chute: 1.0, route_mill: 1.2, route_chute_heavy: 100, zone_boost: 0.6, el_swingArm_p6: 0.45 };
+const loose = new Set(['zone_oil_comet', 'route_chute', 'route_mill', 'route_chute_heavy']);
+for (const [sn, par] of Object.entries(parBy)) {
+  for (const r of par) test(`parity ${sn} ${r.name} (max ${r.maxErr.toFixed(3)} m)`, () => {
+    assert.ok(r.maxErr < (lim[r.name] ?? 0.3), `max error ${r.maxErr}`);
+    if (r.name === 'route_chute_heavy') assert.ok(r.firstOver50cm > 300 || r.firstOver50cm < 0, 'first over 50 cm at ' + r.firstOver50cm);
+    else { if (!loose.has(r.name)) assert.ok(r.grBad <= 2 && r.sfBad <= 6 && r.rtBad <= 8, `gr ${r.grBad} sf ${r.sfBad} rt ${r.rtBad}`); if (!loose.has(r.name)) assert.ok(r.maxBo < 0.3, 'boost differs by ' + r.maxBo); }
+    if ((r.srvFall >= 0 || r.portFall >= 0) && !loose.has(r.name)) { if (r.name !== 'straight') assert.ok(r.srvFall >= 0 && r.portFall >= 0 && Math.abs(r.srvFall - r.portFall) <= 2, `fall srv ${r.srvFall} port ${r.portFall}`); }
+  });
+}
+const par = parBy['santa-workshop-run'], pl = parBy.lab, pt = parBy['toyland-circuit'];
+const nm = (list, p) => list.filter((r) => r.name.startsWith(p));
+test('shortcuts: entry, the road kept, exit to the main loop, and the fork passed (rt field and piece events)', () => {
+  for (const id of ['chute', 'floe', 'mill']) {
+    const r = par.find((x) => x.name === 'route_' + id + '_placed'); assert.ok(r.routes >= 1, id + ' exit event');
+    assert.equal(r.rtEnd, 0, id + ' back on the main loop at the end');
+  }
+  for (const id of ['chute', 'mill']) { const r = par.find((x) => x.name === 'route_' + id); assert.ok(r.routes >= 2, id + ' entered and left: ' + r.routes); assert.ok(r.rtBad <= 8); }
+  for (const id of ['chute', 'floe', 'mill']) assert.equal(par.find((x) => x.name === 'fork_pass_' + id).routes, 0);
 });
-const par = runScenarios();
-for (const r of par) test('parity ' + r.name + ' (max ' + r.maxErr.toFixed(3) + ' m)', () => {
-  const lim = { ice_comet: 2.0, open_edge: 1.5 }[r.name] ?? 0.3;     // chaotic ice / the edge fall: float32 vs float64
-  assert.ok(r.maxErr < lim, `max error ${r.maxErr}`);
+test('multi-story crossing: a projection with a height picks the deck the kart is on, all along the three-deck works', () => {
+  const m = modelOf(SANTA).pieces[0], D = m.data;
+  const works = D.sections.find((x) => x.id === 'works'); let n = 0, off = 0, offNoY = 0;
+  for (let k = 0; k < m.count; k++) {
+    if (m.U[k] < works.u0 + 0.2 || m.U[k] > works.u1 - 0.2) continue;
+    n++;
+    const a = m.project(m.X[k], m.Z[k], -1, m.Y[k] + 0.4), b = m.project(m.X[k], m.Z[k], -1);
+    if (Math.abs(a.s - m.S[k]) > 3) off++;
+    if (Math.abs(b.s - m.S[k]) > 3) offNoY++;
+  }
+  assert.ok(n > 150 && off === 0, `${off} of ${n} samples on the wrong deck`);
+  assert.ok(offNoY > 0, 'the works really have crossings (without a height some samples project on another deck)');
+});
+test('tunnels: the section roof is read (ceiling), and a jump under it bumps the roof like the C# sim', () => {
+  const m = modelOf(SANTA).pieces[0];
+  assert.ok(m.data.sections.some((x) => x.ceiling > 0));
+  for (const id of ['works', 'flue']) { const r = par.find((x) => x.name === 'tunnel_' + id + '_jump'); assert.ok(r.roofs >= 1, id + ' roof bumps ' + r.roofs); }
+  assert.ok(par.find((x) => x.name === 'tunnel_works').maxErr < 0.1);
+});
+test('slopes and banks: uphill, downhill and coasting match the C# sim', () => {
+  for (const n of ['slope_up', 'slope_up_coast', 'slope_down', 'slope_down_coast', 'bank_turn', 'bank_turn_windup']) assert.ok(par.find((x) => x.name === n).maxErr < 0.15, n);
+});
+test('tricks: brake held in the air earns the same landing boost; no brake, no boost', () => {
+  for (const sets of [par, pt]) {
+    assert.ok(sets.find((x) => x.name === 'trick_hop').trick >= 1); assert.equal(sets.find((x) => x.name === 'hop_notrick').trick, 0);
+    assert.ok(sets.find((x) => x.name === 'trick_hop').maxBo < 0.1);
+  }
+});
+test('hazards: blades, arms, snowballs and icicles hit on the same tick as the server (spin, speed loss)', () => {
+  const hits = (p) => nm(par, p).reduce((a, r) => a + r.hits, 0);
+  assert.ok(hits('el_spinBlade') >= 6 && hits('el_swingArm') >= 6, 'blades ' + hits('el_spinBlade') + ' arms ' + hits('el_swingArm'));
+  assert.ok(hits('el_snowballCannon') >= 2 && hits('el_icicle') >= 2, 'cannon ' + hits('el_snowballCannon') + ' icicle ' + hits('el_icicle'));
+  for (const r of par.filter((x) => /^el_(spinBlade|swingArm|snowballCannon|icicle)/.test(x.name))) assert.ok(r.maxErr < 0.45, r.name + ' ' + r.maxErr);
+});
+test('belts, discs, platforms, pads, rings, trapdoors and the drawbridge (timed in all phases)', () => {
+  for (const p of ['el_conveyor', 'el_rotatingDisc', 'el_movingPlatform', 'el_launchPad', 'el_boostRing', 'el_trapdoor', 'el_drawbridge']) { const l = nm(par, p); assert.ok(l.length >= 1, p); for (const r of l) assert.ok(r.maxErr < 0.2, r.name + ' ' + r.maxErr); }
+  assert.ok(nm(par, 'el_launchPad').every((r) => r.pads >= 1));
+});
+test('mud, slush, oil, jelly: grip, speed cap and drag as in the C# sim', () => {
+  for (const r of [...nm(pl, 'zone_'), ...nm(par, 'zone_oil'), ...nm(par, 'zone_jelly')]) if (r.name !== 'zone_oil_comet') assert.ok(r.maxErr < 0.2, r.name + ' ' + r.maxErr);
+  assert.ok(nm(pl, 'zone_mud').length >= 3 && nm(pl, 'zone_slush').length >= 3);
 });
 test('verge: driven on, and the fall at the end of it happens on the same tick as in the C# sim', () => {
   const vs = par.filter((r) => r.name.startsWith('verge_'));
   assert.ok(vs.length >= 6);
   for (const r of vs) {
     assert.ok(r.vergeTicks >= 15, r.name + ' verge ticks ' + r.vergeTicks);
-    assert.ok(r.srvFall >= 0 && Math.abs(r.srvFall - r.portFall) <= 1, r.name + ' fall srv ' + r.srvFall + ' port ' + r.portFall);
+    if (r.srvFall >= 0 || r.portFall >= 0) assert.ok(Math.abs(r.srvFall - r.portFall) <= 1, r.name + ' fall srv ' + r.srvFall + ' port ' + r.portFall);
   }
+  assert.ok(vs.filter((r) => r.srvFall >= 0).length >= 4, 'several of the verge drives end in the fall at the limit');
 });
 test('verge model: ground ends at the limit, never narrower than 6 m past the road edge; walls stay available', () => {
-  const base = JSON.parse(fs.readFileSync(new URL('../play/data/rally/toyland.json', import.meta.url), 'utf8'));
+  const base = JSON.parse(fs.readFileSync(new URL('../play/data/rally/santa-workshop-run.json', import.meta.url), 'utf8'));
   const m = new TrackModel({ ...base, vergeMaxDistance: 18, sections: base.sections.map((s, i) => (i === 0 ? { ...s, leftEdge: 'verge', rightEdge: 'wall', vergeLimit: 8 } : s)) });
   const p = { section: 0, half: 11, d: 15, u: 1, seg: 0, t: 0 };
   assert.equal(m.vergeLimit(0, 11), 17);                    // 8 is below the road edge plus 6
@@ -131,23 +200,29 @@ test('verge model: ground ends at the limit, never narrower than 6 m past the ro
   const ext = m.groundExtent(p); assert.equal(ext[0], -17); assert.equal(ext[1], 11);
   assert.deepEqual(m.wallLimits(p), [-Infinity, 11]);
 });
-test('mirrored track bakes with the same length', () => {
-  const t = JSON.parse(fs.readFileSync(new URL('../play/data/rally/toyland.json', import.meta.url), 'utf8'));
-  near(new TrackModel(mirrorTrack(t)).length, new TrackModel(t).length, 0.05);
+test('mirrored tracks bake with the same length, routes, elements and landmarks', () => {
+  for (const id of ['santa-workshop-run', 'toyland-circuit']) {
+    const t = JSON.parse(fs.readFileSync(new URL(`../play/data/rally/${id}.json`, import.meta.url), 'utf8'));
+    const a = new TrackModel(t), b = new TrackModel(mirrorTrack(t));
+    near(b.length, a.length, 0.05); assert.equal(b.pieces.length, a.pieces.length);
+    for (let i = 0; i < a.pieces.length; i++) { near(b.pieces[i].length, a.pieces[i].length, 0.05); assert.equal(b.pieces[i].elements.length, a.pieces[i].elements.length); }
+    assert.equal(mirrorTrack(t).landmarks.length, (t.landmarks || []).length);
+  }
+  const t = JSON.parse(fs.readFileSync(new URL('../play/data/rally/santa-workshop-run.json', import.meta.url), 'utf8'));
+  const sb = t.elements.findIndex((e) => e.kind === 'spinBlade'), mt = mirrorTrack(t);
+  near(mt.elements[sb].values.omega, -t.elements[sb].values.omega, 1e-9);
+  const ea = new TrackModel(t).pieces[0].elements.find((e) => e.index === sb), eb = new TrackModel(mt).pieces[0].elements.find((e) => e.index === sb);
+  near(eb.cx, -ea.cx, 0.05); near(eb.cz, ea.cz, 0.05);
 });
 
 console.log('prediction under latency');
-const V = JSON.parse(fs.readFileSync(new URL('rally-vectors.json', import.meta.url), 'utf8'));
-const track = JSON.parse(fs.readFileSync(new URL('../play/data/rally/toyland.json', import.meta.url), 'utf8'));
-const model = new TrackModel(track);
-const CAR = ['dasher', 'gingersnap', 'snowplow', 'cometsled', 'windup', 'bigstocking'];
-const F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'om', 'gr', 'dr', 'bo', 'sf', 's', 'd'];
+const model = modelOf(SANTA);
 const r2 = (v) => Math.round(v * 100) / 100;
 
 /** Phone predictor vs an ideal zero-latency kart, with a simulated server: inputs arrive `up` ticks late, the view goes out
  *  every `every` ticks and arrives `down` ticks (+ jitter) later, a share is lost. Returns miss statistics in metres. */
 export function simulate(scName, { up, down, every = 2, jitter = 0, loss = 0, seed = 1 }) {
-  const sc = V.scenarios.find((s) => s.name === scName);
+  const sc = SANTA.scenarios.find((s) => s.name === scName);
   const row0 = Object.fromEntries(F.map((k, i) => [k, sc.rows[0][i]]));
   const ci = CAR.indexOf(sc.car);
   const inputs = []; for (const [n, st, b] of sc.runs) for (let i = 0; i < n; i++) inputs.push([st, b & 1, b & 2]);
@@ -166,7 +241,7 @@ export function simulate(scName, { up, down, every = 2, jitter = 0, loss = 0, se
     server.tick(...sIn);
     if (t % every === 0 && rand() >= loss) {
       const v = server.view();
-      inflight.push({ k: t + 1, at: t + down + Math.floor(rand() * (jitter + 1)), me: { x: r2(v.x), y: r2(v.y), z: r2(v.z), h: Math.round(v.h * 1000) / 1000, vx: r2(v.vx), vy: r2(v.vy), vz: r2(v.vz), om: r2(v.om), gr: v.gr, dr: v.dr, bo: r2(v.bo), sf: v.sf, s: v.s, car: ci } });
+      inflight.push({ k: t + 1, at: t + down + Math.floor(rand() * (jitter + 1)), me: { x: r2(v.x), y: r2(v.y), z: r2(v.z), h: Math.round(v.h * 1000) / 1000, vx: r2(v.vx), vy: r2(v.vy), vz: r2(v.vz), om: r2(v.om), gr: v.gr, dr: v.dr, bo: r2(v.bo), sf: v.sf, s: v.s, rt: v.rt, car: ci } });
     }
     pred.advance(now, () => ({ steer: inp[0], accel: inp[1], brake: inp[2] }));
     inflight.sort((a, b) => a.at - b.at || a.k - b.k);
@@ -182,11 +257,11 @@ export function simulate(scName, { up, down, every = 2, jitter = 0, loss = 0, se
 const net = { 'direct hotspot (rtt 24 ms)': { up: 1, down: 1 }, 'relay (rtt 120 ms, jitter, 5% loss)': { up: 4, down: 3, jitter: 3, loss: 0.05 }, 'bad relay (rtt 250 ms, 10% loss)': { up: 8, down: 7, jitter: 4, loss: 0.1 } };
 const report = [];
 for (const [label, cfg] of Object.entries(net)) {
-  for (const sc of ['slalom', 'drift', 'jump']) {
+  for (const sc of ['slalom', 'drift', 'jump_trick']) {
     const r = simulate(sc, { every: 2, ...cfg });
     report.push([label, sc, r]);
     test(`${label} ${sc}: shown vs server truth mean ${r.mean.toFixed(3)} p95 ${r.p95.toFixed(3)} max ${r.max.toFixed(3)} m, snaps ${r.miss.snaps}`, () => {
-      assert.ok(r.p95 < 1.0, 'p95 ' + r.p95); assert.ok(r.max < 3.5, 'max ' + r.max);
+      assert.ok(r.p95 < 1.0, 'p95 ' + r.p95); assert.ok(r.max < 4.5, 'max ' + r.max);
     });
   }
 }

@@ -8,6 +8,7 @@
 //   host.append(v.el);  v.render(state, dtSec);  v.tags  // projected kart tags of the last frame
 import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, ATTR, compile, geoMesh, slotColors } from './gl3d.js';
 import { wrapAngle } from './rallytrack.js';
+import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
 
 const VS = `
 attribute vec3 aPos; attribute vec3 aNrm; attribute vec4 aCol;
@@ -45,14 +46,24 @@ const PAL = {
 };
 // the soft verge beside the road (surface 6) by the section's vergeGround: snow (default), grass, frozen (lake shore), rock
 const VERGE_COL = { snow: hex('F4F9FF'), grass: hex('9CCB7E'), frozen: hex('BFE6F5'), rock: hex('A59FB4') };
-const SURF_COL = [PAL.road, PAL.snow, PAL.deepSnow, PAL.ice, PAL.icing, PAL.boost, PAL.snow];
+// road, snow, deepSnow, ice, icing, boost, verge, mud, slush, oil, jelly
+const SURF_COL = [PAL.road, PAL.snow, PAL.deepSnow, PAL.ice, PAL.icing, PAL.boost, PAL.snow, hex('7A5A3E'), hex('B9C7CF'), hex('2B2733'), hex('FF7BAC')];
 const col = (c, a = 1) => [c[0], c[1], c[2], a];
 const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k, 1];
 
 // ---------------------------------------------------------------- static track mesh
-export function buildTrackGeo(model, detail = 1) {
+export function buildTrackGeo(main, detail = 1) {
   const g = new Geo();
+  for (const piece of main.pieces) { addPiece(g, piece, piece === main, detail); addTunnels(g, piece, detail); }
+  addElementsGeo(g, main, detail);
+  addLandmarks(g, main, detail);
+  return g;
+}
+
+/** One road piece (the main loop, closed, or a shortcut, open): road cells, edges, verge, cliffs; the main loop adds the start line and trees. */
+function addPiece(g, model, isMain, detail) {
   const M = model.count, D = model.data;
+  const traps = model.elements.filter((e) => e.kind === 'trapdoor');
   const inGap = (u) => D.gaps.some((q) => u > q.u0 && u < q.u1);
   const pos = (k, d) => { const x = model.X[k] - model.Tz[k] * d, z = model.Z[k] + model.Tx[k] * d; return [x, model.Y[k] + model.Bank[k] * d + rampAt(model, k), z]; };
   const quad = (a, b, c, d, n, color) => {
@@ -64,20 +75,23 @@ export function buildTrackGeo(model, detail = 1) {
   const posG = (k, d) => { const h = model.Half[k], dc = Math.min(Math.max(d, -h - 8), h + 8); return [model.X[k] - model.Tz[k] * d, model.Y[k] + model.Bank[k] * dc + rampAt(model, k), model.Z[k] + model.Tx[k] * d]; };
   const UP = [0, 1, 0];
   const CELLS = 6;
-  for (let k = 0; k < M; k++) {
+  const lastK = model.isOpen ? M - 1 : M, ds = model.length / M;
+  for (let k = 0; k < lastK; k++) {
     const k2 = (k + 1) % M;
+    const sMid = model.S[k] + ds / 2, inTrap = (lat) => traps.some((e) => sMid >= e.s0 && sMid <= e.s1 && lat >= e.latMin - 0.01 && lat <= e.latMax + 0.01);
     if (inGap(model.U[k]) || inGap(model.U[k2] === 0 ? D.points.length : model.U[k2])) continue;
     const sec = D.sections[model.section[k]];
     const h0 = model.Half[k], h1 = model.Half[k2];
     for (let c = 0; c < CELLS; c++) {
       const l0 = -1 + (2 * c) / CELLS, l1 = -1 + (2 * (c + 1)) / CELLS;
+      if (inTrap((l0 + l1) / 2)) continue;                            // a trapdoor: the plate is drawn with the moving parts
       const mid = { d: ((l0 + l1) / 2) * h0, half: h0, u: model.U[k], section: model.section[k] };
       let s = model.surfaceAt(mid);
       const colr = shade(SURF_COL[s], 1 + 0.03 * ((k + c) % 2));
       quad(pos(k, l0 * h0), pos(k, l1 * h0), pos(k2, l1 * h1), pos(k2, l0 * h1), UP, colr);
     }
     // centre dashes, rumble strips on the edges
-    if (k % 4 < 2) quad(pos(k, -0.22), pos(k, 0.22), pos(k2, 0.22), pos(k2, -0.22), UP, col(PAL.line));
+    if (k % 4 < 2 && !inTrap(0)) quad(pos(k, -0.22), pos(k, 0.22), pos(k2, 0.22), pos(k2, -0.22), UP, col(PAL.line));
     const rum = k % 4 < 2 ? PAL.red : PAL.white;
     for (const sgn of [-1, 1]) {
       const e0 = sgn * h0, e1 = sgn * h1, w = 0.9 * sgn;
@@ -134,7 +148,7 @@ export function buildTrackGeo(model, detail = 1) {
     }
   }
   // start / finish line and its gantry
-  {
+  if (isMain) {
     const kS = Math.round(model.startS / (model.length / M)) % M, h = model.Half[kS];
     for (let i = 0; i < 12; i++) for (let j = 0; j < 2; j++) {
       const l0 = -1 + (2 * i) / 12, l1 = -1 + (2 * (i + 1)) / 12, k2 = (kS + 1) % M;
@@ -155,6 +169,7 @@ export function buildTrackGeo(model, detail = 1) {
     g.box([2 * h + 4.4, 0.5, 1.0], [p0[0], p0[1] + 7.0, p0[2]], col(PAL.red), [0, -yaw / DEG, 0]);
     void q;
   }
+  if (!isMain) return;
   // trees and presents along the road (denser at higher detail)
   const step = detail >= 2 ? 10 : detail === 1 ? 14 : 24;
   let seed = 7;
@@ -177,7 +192,6 @@ export function buildTrackGeo(model, detail = 1) {
       g.box([0.3 * s, 1.45 * s, 1.65 * s], [p[0], p[1] + 0.72 * s, p[2]], col(PAL.white), [0, 0, 0]);
     }
   }
-  return g;
 }
 function rampAt(model, k) { const u = model.U[k], s = model.S[k]; return model._ramp(u, s)[0]; }
 function indexAtU(model, u) { let lo = 0, hi = model.count - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (model.U[m] <= u) lo = m; else hi = m; } return lo; }
@@ -241,14 +255,17 @@ export function createRally3D(opts) {
   const night = !!opts.night;
   const prog = compile(gl, VS, FS);
   const U = prog.u;
-  const meshes = { track: null, kart: [], box: null, quad: null, flame: null, spark: null, ground: null, shadow: null };
+  const meshes = { track: null, kart: [], box: null, quad: null, flame: null, spark: null, ground: null, shadow: null, el: {} };
   let detail = opts.detail ?? 1;
   const buildStatic = () => {
     meshes.track = geoMesh(gl, buildTrackGeo(model, detail));
+    let minY = 0; for (const p of model.pieces) for (let k = 0; k < p.count; k++) minY = Math.min(minY, p.Y[k]);
+    meshes.minY = minY;
     const ground = new Geo(); ground.box([4000, 1, 4000], [0, -0.5, 0], col(night ? PAL.groundN : PAL.ground));
     meshes.ground = geoMesh(gl, ground);
   };
   buildStatic();
+  for (const [name, fn] of Object.entries(ELEMENT_MESHES)) meshes.el[name] = geoMesh(gl, fn(new Geo()));
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(geoMesh(gl, buildKartGeo(i)));
   meshes.box = geoMesh(gl, new Geo().box([1.3, 1.3, 1.3], [0, 0, 0], col(PAL.red)).box([0.28, 1.34, 1.34], [0, 0, 0], col(PAL.gold)).box([1.34, 1.34, 0.28], [0, 0, 0], col(PAL.gold)));
   meshes.flame = geoMesh(gl, new Geo().cyl(0.02, 0.35, 1.6, [0, 0, 0], [1, 1, 1, T1], 8, [90, 0, 0]));
@@ -304,10 +321,16 @@ export function createRally3D(opts) {
     draw(mesh);
   }
 
-  const hints = new Map();      // rival id -> track seg hint
-  function groundUnder(x, z, id) {
-    const tp = model.project(x, z, hints.get(id) ?? -1); hints.set(id, tp.seg);
-    return model.hasGround(tp) ? model.groundHeight(tp) : null;
+  // the ground under an airborne kart: the highest road below it on any piece (roads cross at different heights)
+  function groundUnder(x, z, y, eclock) {
+    let best = null;
+    for (const p of model.pieces) {
+      const tp = p.project(x, z, -1, y);
+      if (tp.dist > p.maxVerge + 2 || !p.hasGroundAt(tp, eclock)) continue;
+      const g = p.groundHeight(tp);
+      if (g <= y + 0.6 && (best == null || g > best)) best = g;
+    }
+    return best;
   }
 
   /**
@@ -320,6 +343,7 @@ export function createRally3D(opts) {
     resize();
     if (!W) return;
     const me = state.me;
+    const eclock = state.eclock ?? state.t;
     const speed = Math.hypot(me.vx, me.vz);
     // ---- camera
     if (!cam.init) { cam.yaw = me.psi; cam.y = me.y; cam.init = true; }
@@ -333,6 +357,7 @@ export function createRally3D(opts) {
     cam.dist += ((6.3 + Math.min(1.2, speed * 0.04) + boost * 0.8) - cam.dist) * (1 - Math.exp(-dt * 4));
     const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
     camPos[0] = me.x - fx * cam.dist; camPos[1] = cam.y + 2.9; camPos[2] = me.z - fz * cam.dist;
+    if (me.ce > 0) camPos[1] = Math.min(camPos[1], cam.y + me.ce - 0.8);        // inside a tunnel: stay under the roof
     const at = [me.x + fx * 5, cam.y + 1.3 + (me.pitch || 0) * 3, me.z + fz * 5];
     // stable horizon: roll the camera's up vector against the phone's wheel angle
     const roll = state.horizon === false ? 0 : Math.max(-0.8, Math.min(0.8, state.roll || 0));
@@ -357,7 +382,7 @@ export function createRally3D(opts) {
     const neutral = { a: [1, 1, 1], b: [1, 1, 1] };
 
     // ---- world
-    drawAt(meshes.ground, [0, Math.min(...[model.Y[0]], 0) - 9, 0], 0, 0, 1, neutral);
+    drawAt(meshes.ground, [0, (meshes.minY || 0) - 9, 0], 0, 0, 1, neutral);
     gl.uniformMatrix4fv(U.uModel, false, ident); setTint(neutral.a, neutral.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
     draw(meshes.track);
 
@@ -372,6 +397,15 @@ export function createRally3D(opts) {
       drawAt(meshes.box, [p.x, p.y + 1.3 + Math.sin(a * 1.5) * 0.15, p.z], a, 0.3, 1, neutral);
     }
 
+    // moving parts of the elements, at the clock of the shown kart
+    for (const d of elementDraws(model, eclock, me.x, me.z, fogFar)) {
+      const mesh = meshes.el[d.mesh]; if (!mesh) continue;
+      const blend = d.alpha != null && d.alpha < 1;
+      if (blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
+      drawAt(mesh, [d.x, d.y, d.z], d.yaw, d.pitch, [d.sx, d.sy, d.sz], neutral, 0, d.alpha ?? 1);
+      if (blend) { gl.depthMask(true); gl.disable(gl.BLEND); }
+    }
+
     // ---- karts
     tags.length = 0;
     const drawKart = (kt, own) => {
@@ -381,7 +415,7 @@ export function createRally3D(opts) {
       const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
       drawAt(meshes.kart[kt.car] || meshes.kart[0], [kt.x, kt.y, kt.z], kt.h, pitch, 1, c, 0, 1, roll2);
       // blob shadow
-      const gy = kt.s === 2 ? groundUnder(kt.x, kt.z, kt.id ?? -1) : kt.y;
+      const gy = kt.s === 2 ? groundUnder(kt.x, kt.y, kt.z, eclock) : kt.y;
       if (gy != null) {
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
         drawAt(meshes.shadow, [kt.x, gy + 0.05, kt.z], kt.h, 0, [1, 1, 1], { a: [0.02, 0.02, 0.06], b: [0.02, 0.02, 0.06] }, 1, 0.38);
