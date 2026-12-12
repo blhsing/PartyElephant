@@ -43,7 +43,9 @@ const PAL = {
   line: hex('FFFFFF'), red: hex('F2364B'), white: hex('FFF6E5'), cliff: hex('3A3552'), ground: hex('DCEBFA'), groundN: hex('242B52'),
   pine: hex('1F9A5A'), trunk: hex('7A4B2B'), gold: hex('FFC93C'), skin: hex('F2C9A0'), dark: hex('2A2433'), steel: hex('B7C2D6'), ribbon: hex('FFC93C'),
 };
-const SURF_COL = [PAL.road, PAL.snow, PAL.deepSnow, PAL.ice, PAL.icing, PAL.boost];
+// the soft verge beside the road (surface 6) by the section's vergeGround: snow (default), grass, frozen (lake shore), rock
+const VERGE_COL = { snow: hex('F4F9FF'), grass: hex('9CCB7E'), frozen: hex('BFE6F5'), rock: hex('A59FB4') };
+const SURF_COL = [PAL.road, PAL.snow, PAL.deepSnow, PAL.ice, PAL.icing, PAL.boost, PAL.snow];
 const col = (c, a = 1) => [c[0], c[1], c[2], a];
 const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k, 1];
 
@@ -58,6 +60,8 @@ export function buildTrackGeo(model, detail = 1) {
     for (const p of [a, b, c, d]) { g.pos.push(p[0], p[1], p[2]); g.nrm.push(n[0], n[1], n[2]); g.col.push(color[0], color[1], color[2], color[3] ?? 1); }
     g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
+  // the ground out to the verge limit follows the road's bank only as far as the physics does (RallyTrackModel.GroundHeight clamps at half + 8 m)
+  const posG = (k, d) => { const h = model.Half[k], dc = Math.min(Math.max(d, -h - 8), h + 8); return [model.X[k] - model.Tz[k] * d, model.Y[k] + model.Bank[k] * dc + rampAt(model, k), model.Z[k] + model.Tx[k] * d]; };
   const UP = [0, 1, 0];
   const CELLS = 6;
   for (let k = 0; k < M; k++) {
@@ -80,6 +84,23 @@ export function buildTrackGeo(model, detail = 1) {
       const edge = sgn < 0 ? sec.leftEdge : sec.rightEdge;
       const lift = (p) => [p[0], p[1] + 0.02, p[2]];
       if (edge !== 'open') quad(lift(pos(k, e0)), lift(pos(k, e0 - w)), lift(pos(k2, e1 - w)), lift(pos(k2, e1)), UP, col(rum));
+      if (edge === 'verge') {
+        // no wall: soft ground out to the limit (past it the kart falls and is carried back), then a drop
+        const vc = VERGE_COL[sec.vergeGround] || VERGE_COL.snow;
+        const lim0 = model.vergeLimit(model.section[k], h0), lim1 = model.vergeLimit(model.section[k2], h1);
+        const rim0 = lim0 - 1.6, rim1 = lim1 - 1.6;
+        const q4 = (da0, da1, db0, db1, color) => {
+          const A = posG(k, sgn * da0), B = posG(k, sgn * db0), C = posG(k2, sgn * db1), E = posG(k2, sgn * da1);
+          quad(sgn < 0 ? B : A, sgn < 0 ? A : B, sgn < 0 ? E : C, sgn < 0 ? C : E, UP, color);
+        };
+        const shade2 = 1 + 0.03 * (k % 2);
+        q4(h0, h1, rim0, rim1, shade(vc, shade2));
+        q4(rim0, rim1, lim0, lim1, shade(vc, 0.9));          // the last metres darken: the end of the ground
+        const a = posG(k, sgn * lim0), b = posG(k2, sgn * lim1), dn = 2.2;
+        const [p, q, r, s2] = sgn < 0 ? [b, a, [a[0], a[1] - dn, a[2]], [b[0], b[1] - dn, b[2]]] : [a, b, [b[0], b[1] - dn, b[2]], [a[0], a[1] - dn, a[2]]];
+        quad(p, q, r, s2, [sgn * -model.Tz[k], 0, sgn * model.Tx[k]], col(PAL.cliff));
+        continue;
+      }
       // wall (candy stripes) / shoulder + wall / open cliff
       let wallD0 = e0, wallD1 = e1;
       if (edge === 'shoulder') {
@@ -142,7 +163,7 @@ export function buildTrackGeo(model, detail = 1) {
     if (inGap(model.U[k]) || rnd() < 0.15) continue;
     const sec = D.sections[model.section[k]];
     const edge = sgn < 0 ? sec.leftEdge : sec.rightEdge;
-    const out = model.Half[k] + (edge === 'shoulder' ? sec.shoulderWidth : 0) + 3 + rnd() * 9;
+    const out = (edge === 'verge' ? model.vergeLimit(model.section[k], model.Half[k]) : model.Half[k] + (edge === 'shoulder' ? sec.shoulderWidth : 0)) + 3 + rnd() * 9;
     const p = pos(k, sgn * out);
     const s = 0.8 + rnd() * 0.9;
     if (rnd() < 0.78) {

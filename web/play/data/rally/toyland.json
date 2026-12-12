@@ -636,9 +636,11 @@
       "u0": 0,
       "u1": 12,
       "surface": "road",
-      "leftEdge": "wall",
-      "rightEdge": "wall",
-      "shoulderWidth": 7
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "shoulderWidth": 7,
+      "vergeGround": "snow",
+      "dressing": []
     },
     {
       "id": "gingerbread",
@@ -647,9 +649,11 @@
       "u0": 12,
       "u1": 18,
       "surface": "road",
-      "leftEdge": "wall",
-      "rightEdge": "wall",
-      "shoulderWidth": 7
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "shoulderWidth": 7,
+      "vergeGround": "snow",
+      "dressing": []
     },
     {
       "id": "candyCane",
@@ -658,9 +662,11 @@
       "u0": 18,
       "u1": 29,
       "surface": "road",
-      "leftEdge": "wall",
-      "rightEdge": "wall",
-      "shoulderWidth": 7
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "shoulderWidth": 7,
+      "vergeGround": "snow",
+      "dressing": []
     },
     {
       "id": "frozenLake",
@@ -669,9 +675,12 @@
       "u0": 29,
       "u1": 43,
       "surface": "ice",
-      "leftEdge": "shoulder",
-      "rightEdge": "shoulder",
-      "shoulderWidth": 7
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "shoulderWidth": 7,
+      "vergeLimit": 24,
+      "vergeGround": "snow",
+      "dressing": []
     },
     {
       "id": "toyTrain",
@@ -680,9 +689,11 @@
       "u0": 43,
       "u1": 56,
       "surface": "road",
-      "leftEdge": "wall",
-      "rightEdge": "wall",
-      "shoulderWidth": 7
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "shoulderWidth": 7,
+      "vergeGround": "snow",
+      "dressing": []
     },
     {
       "id": "skiJump",
@@ -691,9 +702,12 @@
       "u0": 56,
       "u1": 64,
       "surface": "road",
-      "leftEdge": "wall",
-      "rightEdge": "wall",
-      "shoulderWidth": 7
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "shoulderWidth": 7,
+      "vergeLimit": 14,
+      "vergeGround": "snow",
+      "dressing": []
     },
     {
       "id": "avalanche",
@@ -702,9 +716,12 @@
       "u0": 64,
       "u1": 76,
       "surface": "road",
-      "leftEdge": "wall",
+      "leftEdge": "verge",
       "rightEdge": "open",
-      "shoulderWidth": 7
+      "shoulderWidth": 7,
+      "vergeLimit": 14,
+      "vergeGround": "snow",
+      "dressing": []
     },
     {
       "id": "greatTree",
@@ -713,9 +730,12 @@
       "u0": 76,
       "u1": 89,
       "surface": "road",
-      "leftEdge": "wall",
-      "rightEdge": "wall",
-      "shoulderWidth": 7
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "shoulderWidth": 7,
+      "vergeLimit": 14,
+      "vergeGround": "snow",
+      "dressing": []
     }
   ],
   "surfaceZones": [
@@ -762,6 +782,7 @@
     "columnSpacing": 5.5,
     "firstRowGap": 6
   },
+  "vergeMaxDistance": 18,
   "checkpoints": [
     {
       "u": 6.681818
@@ -1023,5 +1044,6 @@
       "u0": 87,
       "u1": 89
     }
-  ]
+  ],
+  "features": []
 }

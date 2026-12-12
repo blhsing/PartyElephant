@@ -124,10 +124,33 @@ steer/gas/brake, Shift drift, Z item, X talent. `?no3d` forces the 2D fallback. 
 Prediction (choice): the phone runs the JS kart sim on its own inputs at 60 Hz, plus a shadow kart fed the same inputs
 delayed by the up-trip. Each server sample is compared with the shadow state at its own time (tick alignment search,
 jitter excess from a min-arrival stream clock) and only the real difference is blended in (alpha 0.3); a miss over 4 m
-snaps. Kart-vs-kart bumps are not predicted, so the server's result arrives as a correction; three snaps inside 1.5 s
-(pinned in a pile) switch the phone to following the server until the kart moves freely again.
-Measured: JS vs C# sim 0.007 to 0.15 m per scenario (two chaotic cases 1.2 and 1.7 m); shown vs ideal mean 0.1 m direct,
-0.5 to 0.75 m on a 120 ms lossy relay; live against 36 racers 0.1 to 0.4 m mean while free-driving.
+snaps. After each sample the shadow is replayed forward by the up-trip inputs and the shown kart is pulled 40 % toward
+that when it is more than 0.35 m away (without this a kart that scraped something the server's did not drifted 40 m and
+more in a 36-kart pack). Three snaps inside 1.5 s (pinned in a pile) switch the phone to following the server until the
+kart moves freely again.
+
+Kart-to-kart bumps are predicted: the shadow (and the replay) collide with the rivals of the `near` list, interpolated
+at the server tick they belong to (extrapolated with the last measured velocity beyond the newest sample), with the sim's
+own response (RallyCar mass, restitution 0.35, drift ends above 8 m/s closing) and the ghost flag (`gh`, no contact). Only
+impacts closing faster than 8 m/s are predicted (slower contacts are resting contact against estimated positions and
+made it worse); the shown kart itself has no rivals, it follows the shadow replay. `?nobump` turns it off. Rivals show
+their real car (`car` in `near`).
+
+Verge (no walls): the JS port has the verge surface (grip 0.55, speed cap 0.62, drag 0.6/s, the car's off-road stat gives
+back half), the track's `vergeMaxDistance` and per-section `vergeLimit` / `vergeGround`, ground ends at the limit (the
+kart falls and the server carries it back: the port stops at the fall, same tick as the sim +-1). Wall handling is
+`TrackModel.wallLimits` (the verge side is unbounded) and the renderer draws a ground strip to the limit with a drop at
+the end (colour by `vergeGround`); a wall edge still draws the candy wall.
+
+Measured: JS vs C# sim 0.007 to 0.15 m per scripted scenario (chaotic: ice drift 1.7 m, open edge fall 1.2 m); verge
+scenarios (enter, graze, drift, fall at the limit) 0.01 to 0.03 m, fall tick equal to the sim's within 1; kart-to-kart duels
+(rear-end, offset rear-end, two side swipes, brake into a kart) mean 0.007 to 0.2 m with bump prediction against 0.005 to
+10 m without it. Shown kart vs server truth with simulated latency (slalom, drift, jump): mean 0.18 to 0.34 m, direct and
+relay. In a 36-kart pack (35 sim bots, `node web/test/pileup.mjs`, drives made by `tools/rally-phone -- . --pileup 2400
+<up> 1 [ram]`) shown vs truth, bump prediction off then on: racing direct mean 0.28 then 0.26 m (p95 0.41 then 0.35),
+racing relay 0.46 then 0.65 (p95 0.98 then 1.07), ramming into the pack direct 0.64 then 0.63, ramming relay 1.18 then
+0.84 m (p95 1.77 then 1.35); 0 snaps in all of them. Honest summary: the win is for real hits (duels, ramming over a
+relay); in gentle packs it is within noise.
 
 Untested on hardware: tilt feel and axis signs on real iOS and Android, the iOS motion permission flow, the captive
 portal sign-in popup, performance and heat with 36 racers on a real phone, haptic feel.

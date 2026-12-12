@@ -4,10 +4,12 @@
 // match the server's. The racing line and bot code are not ported (the phone does not need them).
 // Conventions as in the docs: X right, Z down on the map (north = -Z), Y up; heading 0 = north, clockwise positive.
 
-export const SURF = { road: 0, snow: 1, deepSnow: 2, ice: 3, icing: 4, boost: 5 };
+export const SURF = { road: 0, snow: 1, deepSnow: 2, ice: 3, icing: 4, boost: 5, verge: 6 };
+/** Constants of RallyVerge (RallyTrack.cs): the soft ground beside the road, no wall. */
+export const VERGE = { grip: 0.55, speedCap: 0.62, drag: 0.6, minWidth: 6, defaultMaxDistance: 18 };
 const SURF_IDX = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
-export const surfaceGrip = (s) => [1, 0.72, 0.62, 0.28, 0.4, 1][s] ?? 1;
-export const surfaceCap = (s) => [1, 0.8, 0.5, 1, 0.95, 1][s] ?? 1;
+export const surfaceGrip = (s) => [1, 0.72, 0.62, 0.28, 0.4, 1, VERGE.grip][s] ?? 1;
+export const surfaceCap = (s) => [1, 0.8, 0.5, 1, 0.95, 1, VERGE.speedCap][s] ?? 1;
 
 const TAU = Math.PI * 2;
 export function wrapAngle(a) {
@@ -21,7 +23,7 @@ export function mirrorTrack(t) {
   return {
     ...t, id: t.id + '-mirror',
     points: t.points.map((p) => ({ ...p, x: -p.x, bank: -(p.bank || 0) })),
-    sections: t.sections.map((s) => ({ ...s, leftEdge: s.rightEdge || 'wall', rightEdge: s.leftEdge || 'wall' })),
+    sections: t.sections.map((s) => ({ ...s, leftEdge: s.rightEdge || 'verge', rightEdge: s.leftEdge || 'verge' })),
     surfaceZones: (t.surfaceZones || []).map((z) => ({ ...z, latMin: -(z.latMax ?? 1), latMax: -(z.latMin ?? -1) })),
     respawns: (t.respawns || []).map((r) => ({ ...r, lateral: -r.lateral })),
     itemBoxes: (t.itemBoxes || []).map((b) => ({ ...b, lateral: -b.lateral })),
@@ -36,13 +38,16 @@ export class TrackModel {
     const D = this.data = {
       ...track,
       points: track.points.map((p) => ({ x: p.x || 0, y: p.y || 0, z: p.z || 0, w: p.w ?? 12, bank: p.bank || 0 })),
-      sections: track.sections.map((s) => ({ surface: 'road', leftEdge: 'wall', rightEdge: 'wall', shoulderWidth: 6, ...s })),
+      // edges default to the verge as in RallyTrack.cs; vergeLimit null = the track's vergeMaxDistance
+      sections: track.sections.map((s) => ({ surface: 'road', leftEdge: 'verge', rightEdge: 'verge', shoulderWidth: 6, vergeLimit: null, vergeGround: 'snow', ...s })),
+      vergeMaxDistance: track.vergeMaxDistance ?? VERGE.defaultMaxDistance,
       surfaceZones: (track.surfaceZones || []).map((z) => ({ latMin: -1, latMax: 1, surface: 'road', ...z })),
       ramps: track.ramps || [], gaps: track.gaps || [], itemBoxes: track.itemBoxes || [],
       checkpoints: track.checkpoints || [], respawns: track.respawns || [],
       grid: { columns: 3, rowSpacing: 7.5, columnSpacing: 5.5, firstRowGap: 6, ...(track.grid || {}) },
       startU: track.startU || 0,
     };
+    this.maxVerge = Math.max(D.vergeMaxDistance, ...D.sections.map((s) => s.vergeLimit ?? D.vergeMaxDistance));
     const pts = D.points, n = pts.length;
     const gapSeg = new Array(n).fill(false);
     for (const g of D.gaps) for (let i = Math.round(g.u0); i < Math.round(g.u1); i++) gapSeg[i % n] = true;
@@ -132,7 +137,7 @@ export class TrackModel {
   project(x, z, hint = -1) {
     if (hint >= 0) {
       const b = this._search(x, z, hint - 3, 14);
-      if (b.dist <= b.half + 14) return b;
+      if (b.dist <= Math.max(b.half + 14, this.maxVerge + 2)) return b;
     }
     let bestK = 0, bd = Infinity;
     for (let k = 0; k < this.count; k += 3) {
@@ -170,13 +175,26 @@ export class TrackModel {
   }
 
   surfaceAt(p) {
-    if (Math.abs(p.d) > p.half) return SURF.deepSnow;
+    if (Math.abs(p.d) > p.half) return this.edgeAt(p, p.d > 0) === 'verge' ? SURF.verge : SURF.deepSnow;
     const lat = p.d / p.half, zs = this.data.surfaceZones;
     for (let i = zs.length - 1; i >= 0; i--) {
       const z = zs[i];
       if (p.u >= z.u0 && p.u <= z.u1 && lat >= z.latMin && lat <= z.latMax) return SURF_IDX(z.surface);
     }
     return SURF_IDX(this.data.sections[p.section].surface);
+  }
+
+  edgeAt(p, right) { const s = this.data.sections[p.section]; return right ? s.rightEdge : s.leftEdge; }
+
+  /** Distance from the centreline (m) where the verge of a section ends (RallyTrackModel.VergeLimit). */
+  vergeLimit(section, half) { return Math.max(this.data.sections[section].vergeLimit ?? this.data.vergeMaxDistance, half + VERGE.minWidth); }
+
+  /** Lateral extent of the drivable ground [left (negative), right]: wall at the road edge, the verge limit, +-Infinity for an open edge.
+   *  For the renderer. */
+  groundExtent(p) {
+    const s = this.data.sections[p.section];
+    const v = (e, sign) => (e === 'verge' ? sign * this.vergeLimit(p.section, p.half) : e === 'wall' ? sign * p.half : e === 'shoulder' ? sign * (p.half + s.shoulderWidth) : sign * Infinity);
+    return [v(s.leftEdge, -1), v(s.rightEdge, 1)];
   }
 
   /** Lateral limits of what a kart centre may reach (negative left, positive right); infinite where the side is open. */
@@ -192,6 +210,8 @@ export class TrackModel {
     const s = this.data.sections[p.section];
     if (p.d > p.half + 0.8 && s.rightEdge === 'open') return false;
     if (p.d < -(p.half + 0.8) && s.leftEdge === 'open') return false;
+    if (p.d > p.half && s.rightEdge === 'verge' && p.d > this.vergeLimit(p.section, p.half)) return false;      // past the end of the verge: the kart falls and is carried back
+    if (p.d < -p.half && s.leftEdge === 'verge' && -p.d > this.vergeLimit(p.section, p.half)) return false;
     return true;
   }
 

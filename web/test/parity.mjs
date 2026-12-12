@@ -31,13 +31,14 @@ export function runScenarios(verbose = false) {
     const kart = new KartSim(model, CAR.indexOf(sc.car));
     kart.load({ ...rows[0], car: CAR.indexOf(sc.car), s: 0 });
     let i = 0, max = 0, sum = 0, n = 0, endErr = 0, firstBad = -1, maxH = 0;
-    let stop = rows.length;
+    let stop = rows.length, vergeTicks = 0;
     for (const [ticks, steer, btn] of sc.runs) {
       for (let t = 0; t < ticks; t++) {
         kart.tick(steer, btn & 1, btn & 2);
         i++;
         if (kart.state !== 'racing') { stop = Math.min(stop, i); break; }
         const r = rows[i];
+        if (kart.surface === 6) vergeTicks++;
         const e = Math.hypot(kart.x - r.x, kart.z - r.z);
         max = Math.max(max, e); sum += e; n++; endErr = e;
         maxH = Math.max(maxH, Math.abs(kart.y - r.y));
@@ -45,7 +46,9 @@ export function runScenarios(verbose = false) {
       }
       if (kart.state !== 'racing') break;
     }
-    out.push({ name: sc.name, ticks: i, maxErr: max, meanErr: n ? sum / n : 0, endErr, maxYErr: maxH, firstOver50cm: firstBad });
+    // the tick the server's kart starts to fall (state 3) against the tick the port leaves 'racing'
+    const srvFall = rows.findIndex((r) => r.s >= 3);
+    out.push({ name: sc.name, ticks: i, maxErr: max, meanErr: n ? sum / n : 0, endErr, maxYErr: maxH, firstOver50cm: firstBad, vergeTicks, srvFall, portFall: kart.state !== 'racing' ? i : -1 });
   }
   return out;
 }
@@ -85,5 +88,5 @@ export function runDuels(withBumps = true) {
 if (process.argv[1] && process.argv[1].endsWith('parity.mjs')) {
   console.log('model', modelProbeError());
   for (const bm of [false, true]) { console.log(bm ? 'duels with bumps' : 'duels without bumps'); for (const r of runDuels(bm)) console.log(' ', r.name.padEnd(18), `max ${r.maxErr.toFixed(3)} m mean ${r.meanErr.toFixed(3)} m end ${r.endErr.toFixed(3)} m bumps ${r.bumps} closest ${r.closest.toFixed(2)}`); }
-  for (const r of runScenarios()) console.log(r.name.padEnd(14), `ticks ${r.ticks}`.padEnd(11), `max ${r.maxErr.toFixed(3)} m  mean ${r.meanErr.toFixed(3)} m  end ${r.endErr.toFixed(3)} m  maxY ${r.maxYErr.toFixed(3)}  >0.5m at ${r.firstOver50cm}`);
+  for (const r of runScenarios()) console.log((r.srvFall >= 0 || r.portFall >= 0 ? `[fall srv ${r.srvFall} port ${r.portFall}] ` : '') + r.name.padEnd(14), `ticks ${r.ticks}`.padEnd(11), `max ${r.maxErr.toFixed(3)} m  mean ${r.meanErr.toFixed(3)} m  end ${r.endErr.toFixed(3)} m  maxY ${r.maxYErr.toFixed(3)}  >0.5m at ${r.firstOver50cm}`);
 }

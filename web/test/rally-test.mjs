@@ -113,6 +113,24 @@ for (const r of par) test('parity ' + r.name + ' (max ' + r.maxErr.toFixed(3) + 
   const lim = { ice_comet: 2.0, open_edge: 1.5 }[r.name] ?? 0.3;     // chaotic ice / the edge fall: float32 vs float64
   assert.ok(r.maxErr < lim, `max error ${r.maxErr}`);
 });
+test('verge: driven on, and the fall at the end of it happens on the same tick as in the C# sim', () => {
+  const vs = par.filter((r) => r.name.startsWith('verge_'));
+  assert.ok(vs.length >= 6);
+  for (const r of vs) {
+    assert.ok(r.vergeTicks >= 15, r.name + ' verge ticks ' + r.vergeTicks);
+    assert.ok(r.srvFall >= 0 && Math.abs(r.srvFall - r.portFall) <= 1, r.name + ' fall srv ' + r.srvFall + ' port ' + r.portFall);
+  }
+});
+test('verge model: ground ends at the limit, never narrower than 6 m past the road edge; walls stay available', () => {
+  const base = JSON.parse(fs.readFileSync(new URL('../play/data/rally/toyland.json', import.meta.url), 'utf8'));
+  const m = new TrackModel({ ...base, vergeMaxDistance: 18, sections: base.sections.map((s, i) => (i === 0 ? { ...s, leftEdge: 'verge', rightEdge: 'wall', vergeLimit: 8 } : s)) });
+  const p = { section: 0, half: 11, d: 15, u: 1, seg: 0, t: 0 };
+  assert.equal(m.vergeLimit(0, 11), 17);                    // 8 is below the road edge plus 6
+  assert.equal(m.hasGround({ ...p, d: -16 }), true); assert.equal(m.hasGround({ ...p, d: -18 }), false);
+  assert.equal(m.surfaceAt({ ...p, d: -12, u: 1 }), 6); assert.equal(m.surfaceAt({ ...p, d: 12 }), 2);   // wall side: deep snow beyond the road
+  const ext = m.groundExtent(p); assert.equal(ext[0], -17); assert.equal(ext[1], 11);
+  assert.deepEqual(m.wallLimits(p), [-Infinity, 11]);
+});
 test('mirrored track bakes with the same length', () => {
   const t = JSON.parse(fs.readFileSync(new URL('../play/data/rally/toyland.json', import.meta.url), 'utf8'));
   near(new TrackModel(mirrorTrack(t)).length, new TrackModel(t).length, 0.05);

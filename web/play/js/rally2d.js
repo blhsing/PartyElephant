@@ -55,6 +55,15 @@ export function createRally2D(opts) {
       const hl = model.Half[k], h2 = model.Half[k2];
       const L1 = toScr(model.X[k] + model.Tz[k] * hl, model.Z[k] - model.Tx[k] * hl), R1 = toScr(model.X[k] - model.Tz[k] * hl, model.Z[k] + model.Tx[k] * hl);
       const L2 = toScr(model.X[k2] + model.Tz[k2] * h2, model.Z[k2] - model.Tx[k2] * h2), R2 = toScr(model.X[k2] - model.Tz[k2] * h2, model.Z[k2] + model.Tx[k2] * h2);
+      const sec = model.data.sections[model.section[k]];
+      for (const sgn of [-1, 1]) {        // the soft verge beside the road, out to the limit where the ground ends
+        if ((sgn < 0 ? sec.leftEdge : sec.rightEdge) !== 'verge') continue;
+        const l1 = model.vergeLimit(model.section[k], hl), l2 = model.vergeLimit(model.section[k2], h2);
+        const P = (kk, d) => toScr(model.X[kk] - model.Tz[kk] * d, model.Z[kk] + model.Tx[kk] * d);
+        const a = P(k, sgn * hl), b = P(k, sgn * l1), c = P(k2, sgn * l2), d2 = P(k2, sgn * h2);
+        ctx.fillStyle = '#F4F9FF'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d2[0], d2[1]); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#3A3552'; ctx.lineWidth = 2 * sc; ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
+      }
       const surf = model.surfaceAt({ d: 0, half: hl, u: model.U[k], section: model.section[k] });
       ctx.fillStyle = SURF[surf] || SURF[0];
       ctx.beginPath(); ctx.moveTo(L1[0], L1[1]); ctx.lineTo(R1[0], R1[1]); ctx.lineTo(R2[0], R2[1]); ctx.lineTo(L2[0], L2[1]); ctx.closePath(); ctx.fill();

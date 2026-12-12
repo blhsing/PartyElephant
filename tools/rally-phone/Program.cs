@@ -104,6 +104,13 @@ scenarios.Add(Drive("jump_stocking", "bigstocking", RelOf(ramp.U0) - 150f, 0, 20
 scenarios.Add(Drive("ice", "dasher", iceRel, 0, 22, 0, [(30, 0f, A), (150, 0.5f, A), (120, -0.5f, A)]));
 scenarios.Add(Drive("ice_comet", "cometsled", iceRel, 0, 24, 0, [(30, 0f, A), (150, 0.5f, A), (120, -0.5f, A)]));
 scenarios.Add(Drive("wall", "dasher", 120, 0, 25, 0.35f, [(300, 0f, A)]));
+scenarios.Add(Drive("verge_enter", "dasher", 120, 0, 25, 0.35f, [(300, 0f, A)]));
+scenarios.Add(Drive("verge_enter_stocking", "bigstocking", 120, 3, 23, 0.25f, [(60, 0f, A), (60, 0.2f, A), (240, 0f, A)]));
+scenarios.Add(Drive("verge_limit", "dasher", 120, 0, 25, 0.7f, [(500, 0f, A)]));
+scenarios.Add(Drive("verge_limit_windup", "windup", 300, 0, 22, -0.8f, [(500, 0f, A)]));
+scenarios.Add(Drive("verge_graze", "snowplow", 120, 0, 22, 0.22f, [(45, 0f, A), (70, -0.6f, A), (200, 0f, A)]));
+scenarios.Add(Drive("verge_graze_comet", "cometsled", 120, 0, 25, 0.2f, [(40, 0f, A), (60, -0.5f, A), (200, 0f, A)]));
+scenarios.Add(Drive("verge_drift", "windup", 100, 0, 22, 0.15f, [(40, 0f, A), (100, 0.8f, A | B), (200, 0f, A)]));
 scenarios.Add(Drive("coast", "snowplow", 200, 0, 25, 0, [(300, 0f, 0)]));
 scenarios.Add(Drive("open_edge", "dasher", openRel, 0, 22, 0, [(100, 0.15f, A), (200, 0f, A)]));
 

@@ -4,7 +4,7 @@
 // (web/test/rally-test.mjs compares it with the C# sim's own-kart view, vectors from tools/rally-phone).
 // Not predicted (the server decides, the phone snaps or blends to it): kart-to-kart bumps, hits, spins, falls,
 // the elf's carry, items. Constants below are copies of the C# ones: change both.
-import { surfaceGrip, surfaceCap, wrapAngle, SURF } from './rallytrack.js';
+import { surfaceGrip, surfaceCap, wrapAngle, SURF, VERGE } from './rallytrack.js';
 
 export const HZ = 60;
 export const DT = 1 / HZ;
@@ -138,6 +138,7 @@ export class KartSim {
     this.surface = surf;
     let capMul = surfaceCap(surf), gripS = surfaceGrip(surf);
     if (surf === SURF.snow || surf === SURF.deepSnow) { capMul = 1 - (1 - capMul) * (1 - car.ignore); gripS = 1 - (1 - gripS) * (1 - 0.5 * car.ignore); }
+    if (surf === SURF.verge) { capMul = 1 - (1 - capMul) * (1 - 0.5 * car.ignore); gripS = 1 - (1 - gripS) * (1 - 0.25 * car.ignore); }
     if (surf === SURF.ice || surf === SURF.icing) gripS *= car.iceGrip;
     if (surf === SURF.boost && this.grounded && this.boostTicks < 20) {
       if (this.boostTicks === 0) this.events.push('boost');
@@ -181,6 +182,7 @@ export class KartSim {
         this.vx = nfx * nvf + nrx * nvl; this.vz = nfz * nvf + nrz * nvl;
       }
       if (surf === SURF.deepSnow) { const dr = 1 - 0.4 * dt; this.vx *= dr; this.vz *= dr; }
+      else if (surf === SURF.verge) { const dr = 1 - VERGE.drag * (1 - 0.5 * car.ignore) * dt; this.vx *= dr; this.vz *= dr; }
     } else {
       const target = this.steer * 0.55 * car.yaw;
       this.om += (target - this.om) * Math.min(1, 3 * dt);
