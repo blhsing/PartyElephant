@@ -5,15 +5,16 @@ namespace PartyElephant.Core.Minigames;
 // Bots for Jingle Rally. They follow the racing line (smoothed centreline, kept clear of walls and open edges),
 // pure-pursuit steering, a speed profile from the line's curvature and the surface grip, drifts in long corners,
 // reverse out of trouble. Skill changes the share of the grip they dare to use, their top speed, steering noise,
-// lapses of attention and whether they drift.
+// lapses of attention and whether they drift. They know the shortcuts (taken by skill, risk and boost state), the timed bridges and trapdoors
+// (they wait), the moving hazards (they slow down to slip through, the better ones), and the jumps (a speed floor, a trick in the air).
 public partial class JingleRally
 {
-    private float[] ProfileFor(Kart k, float gripUse, float topFrac)
+    private float[] ProfileFor(RallyTrackModel m, Kart k, float gripUse, float topFrac)
     {
         float g = MathF.Round(gripUse * 25f) / 25f;
         float aLat = TyreGrip * k.Car.Grip * g * g * 0.92f;
         float vTop = MathF.Round(k.Car.Top * topFrac * 50f) / 50f;
-        return _m.SpeedProfile(aLat, vTop, 13f, 6f);
+        return m.SpeedProfile(aLat, vTop, 13f, 6f);
     }
 
     public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
@@ -22,6 +23,7 @@ public partial class JingleRally
         var k = _k[i];
         if (k.State != KS.Racing || Gone[i]) return PlayerInput.Idle;
 
+        var m = k.M;
         float skill = SkillFor(i, level);
         float topFrac = level switch { BotSkill.Easy => 0.78f + 0.1f * skill, BotSkill.Normal => 0.86f + 0.12f * skill, BotSkill.Hard => 0.97f, _ => 1f };
         float gripUse = 0.66f + 0.31f * Math.Clamp(skill, 0f, 1f);
@@ -32,14 +34,22 @@ public partial class JingleRally
         float speed = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
         float vf = k.Vx * fx + k.Vz * fz;
         float s = k.Tp.S;
+        DecideRoutes(i, k, skill, level);
 
-        // aim at a point on the racing line
+        // aim at a point on the racing line (or on the shortcut it has chosen)
         float ld = Math.Clamp(5f + 0.38f * MathF.Max(vf, 0f), 6f, 28f) * (level == BotSkill.Easy ? 0.75f : 1f);
         bool onVerge = MathF.Abs(k.Tp.D) > k.Tp.Half - 0.5f;     // on or at the edge of the soft verge: look closer to get back onto the road line
         if (onVerge && DebugAimOffset is null) ld = MathF.Min(ld, 4f + 0.45f * MathF.Max(vf, 0f) * 0.6f);
-        var (tx, tz) = AimPoint(s + ld);
+        var (tx, tz) = AimOnPlan(k, ld);
         float refPsi = k.Drifting && speed > 1f ? MathF.Atan2(k.Vx, -k.Vz) : k.Psi;     // in a drift the nose points off the path
         float err = RallyTrackModel.Wrap(MathF.Atan2(tx - k.X, -(tz - k.Z)) - refPsi);
+
+        // in the air: hold the brake for a trick (a flat landing then boosts), keep the nose straight
+        if (!k.Grounded)
+        {
+            bool trick = level != BotSkill.Easy && skill >= 0.5f && k.AirTicks > 10;
+            return Drive(Math.Clamp(err * 0.6f, -0.2f, 0.2f), true, trick);
+        }
 
         // recovery: reverse out when wedged or facing the wrong way
         if (k.BotMode > 0)
@@ -48,7 +58,9 @@ public partial class JingleRally
             float rs = err >= 0 ? -1f : 1f;
             return Drive(rs, false, true);
         }
-        if (TickNo > 90 && (speed < 1.8f || (MathF.Abs(err) > 2.3f && speed < 6f))) k.BotStuck++; else k.BotStuck = Math.Max(0, k.BotStuck - 2);
+        bool waiting = k.BotWait > 0;
+        if (waiting) k.BotWait--;
+        if (TickNo > 90 && !waiting && (speed < 1.8f || (MathF.Abs(err) > 2.3f && speed < 6f))) k.BotStuck++; else k.BotStuck = Math.Max(0, k.BotStuck - 2);
         if (k.BotStuck > 70) { k.BotStuck = 0; k.BotMode = 75; k.BotDrifting = false; }
 
         // lapses of attention (weaker bots)
@@ -59,38 +71,42 @@ public partial class JingleRally
         k.BotNoise = k.BotNoise * 0.93f + Gauss(rng) * noiseAmp * 0.25f;
 
         // steering: feed-forward for the line's curvature, plus a correction for what the aim point says beyond that
-        float gripS = RallyTrackModel.SurfaceGrip(k.Surface) * (k.Surface is RallySurface.Ice or RallySurface.Icing ? k.Car.IceGrip : 1f);
+        float gripS = RallyTrackModel.SurfaceGrip(k.Surface) * (k.Surface is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil ? k.Car.IceGrip : 1f);
         float aGrip = gripS * TyreGrip * k.Car.Grip;
         float yawMax = MathF.Max(MathF.Min(k.Car.Yaw * Math.Clamp(MathF.Abs(vf) / 5f, 0f, 1f), 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 5f)), 0.3f * k.Car.Yaw);
-        float kappa = _m.LineCurvature(s + 0.2f * MathF.Max(speed, 6f));
+        float kappa = m.LineCurvature(s + 0.2f * MathF.Max(speed, 6f));
         float ff = Math.Clamp(kappa * MathF.Max(vf, 0f) / yawMax, -1f, 1f);
-        float errExpected = _m.LineCurvature(s + ld * 0.5f) * ld * 0.5f;       // what a perfect lap would show at the aim point
+        float errExpected = m.LineCurvature(s + ld * 0.5f) * ld * 0.5f;       // what a perfect lap would show at the aim point
         float corr = RallyTrackModel.Wrap(err - errExpected);
-        float dev = k.Tp.D - _m.LineOffset(s);
+        float dev = k.Tp.D - m.LineOffset(s);
         float steer = ff + corr * (2.2f + 4f / MathF.Max(speed, 6f)) - k.Om * 0.06f + k.BotNoise;
         if (k.BotLapse > 0) steer *= 0.15f;
 
         // speed
-        var prof = ProfileFor(k, gripUse, topFrac);
+        var prof = ProfileFor(m, k, gripUse, topFrac);
         float rb = N > 1 ? 0.985f + 0.04f * (k.Place - 1) / (N - 1) : 1f;     // mild catch-up
-        float vt = MathF.Max(_m.ProfileAt(prof, s + 0.25f * speed) * rb, JumpFloor(k, s));
-        bool acc = vf < vt;
-        bool brake = vf > vt * 1.08f && vf > 9f;
+        float vt = MathF.Max(m.ProfileAt(prof, s + 0.25f * speed) * rb, JumpFloor(k, m, s));
+        vt = RouteSpeed(k, m, s, vt, gripUse, topFrac);
+        vt = ElementSpeed(k, m, s, vf, vt, skill, level, out bool hold);
+        bool acc = vf < vt && !hold;
+        bool brake = (vf > vt * 1.08f && vf > 9f) || (hold && vf > 0.6f);
+        if (hold && vf <= 0.6f) { acc = false; brake = false; }
         if (k.BotLapse > 0) { acc = true; brake = false; }
+        k.BotWait = hold ? 20 : k.BotWait;
 
         // drifting: long corners only
         if (k.BotDriftCd > 0) k.BotDriftCd--;
-        float c0 = _m.LineCurvature(s + 3f), c1 = _m.LineCurvature(s + 14f), c2 = _m.LineCurvature(s + 28f);
+        float c0 = m.LineCurvature(s + 3f), c1 = m.LineCurvature(s + 14f), c2 = m.LineCurvature(s + 28f);
         if (!k.Drifting)
         {
-            bool ok = canDrift && k.Grounded && speed >= 14f && k.BotDriftCd == 0 && !brake && k.SpinTicks == 0 && k.BotLapse == 0
+            bool ok = canDrift && k.Grounded && speed >= 14f && k.BotDriftCd == 0 && !brake && !hold && k.SpinTicks == 0 && k.BotLapse == 0
                 && MathF.Abs(c0) > 1f / 90f && MathF.Sign(c0) == MathF.Sign(c1) && MathF.Sign(c1) == MathF.Sign(c2)
-                && MathF.Abs(c1) > 1f / 130f && MathF.Abs(c2) > 1f / 150f && MathF.Abs(dev) < 2f;
+                && MathF.Abs(c1) > 1f / 130f && MathF.Abs(c2) > 1f / 150f && MathF.Abs(dev) < 2f && NoElementNear(m, s, 40f);
             if (ok) return Drive(MathF.Sign(c0) * 0.8f, true, true);
         }
         else
         {
-            float cEnd = _m.LineCurvature(s + 12f);
+            float cEnd = m.LineCurvature(s + 12f);
             bool stop = MathF.Sign(cEnd) != k.DriftDir || MathF.Abs(cEnd) < 1f / 170f || MathF.Abs(dev) > 3.5f || speed < 10f;
             if (stop)
             {
@@ -112,6 +128,12 @@ public partial class JingleRally
 
     private PlayerInput Drive(float steer, bool accel, bool brake) =>
         new(Math.Clamp(steer, -1f, 1f), 0f, (accel ? Buttons.A : Buttons.None) | (brake ? Buttons.B : Buttons.None), 0, 0, 0, TickNo + 1);
+
+    private static bool NoElementNear(RallyTrackModel m, float s, float range)
+    {
+        foreach (var e in m.Elements) if (MathF.Abs(e.Smid - s) < range + e.Reach) return false;
+        return true;
+    }
 }
 
 public partial class JingleRally
@@ -119,36 +141,198 @@ public partial class JingleRally
     /// <summary>Test only: where the bots aim, as a lateral offset (m, + right) by arc length; null = the planned racing line. Used to drive a deliberate corner cut.</summary>
     public Func<float, float>? DebugAimOffset { get; set; }
 
-    private (float X, float Z) AimPoint(float s)
+    /// <summary>Test only: force the bots' route choice: null = by skill; otherwise the set of route ids every bot takes (empty = none, they stay on the main road).</summary>
+    public IReadOnlySet<string>? DebugForceRoutes { get; set; }
+
+    /// <summary>The point <paramref name="ld"/> metres ahead on the way the bot plans to go: along its own road, into the shortcut it chose, or from the end of a shortcut back onto the main road.</summary>
+    private (float X, float Z) AimOnPlan(Kart k, float ld)
     {
-        if (DebugAimOffset is null) return _m.LinePoint(s);
-        var p = _m.PositionAt(s, DebugAimOffset(_m.WrapS(s)));
-        return (p.X, p.Z);
+        var m = k.M;
+        float s = k.Tp.S;
+        if (m == _m)
+        {
+            if (DebugAimOffset is not null)
+            {
+                var p = _m.PositionAt(s + ld, DebugAimOffset(_m.WrapS(s + ld)));
+                return (p.X, p.Z);
+            }
+            for (int r = 1; r < _pieces.Length; r++)
+            {
+                if (k.BotChoice[r] != 1) continue;
+                var rt = _pieces[r];
+                float toFork = rt.FromS - s;
+                if (toFork > 0f && toFork < ld) return rt.LinePoint(ld - toFork);
+                if (toFork <= 0f && -toFork < RallyTrackModel.MouthLength * 0.9f)
+                {
+                    var tr = rt.Project(k.X, k.Z, -1, k.Y);
+                    return rt.LinePoint(tr.S + ld);
+                }
+            }
+            return m.LinePoint(s + ld);
+        }
+        // on a shortcut
+        if (k.BotChoice[m.PieceIndex] == -1 && s < RallyTrackModel.MouthLength)
+            return _m.LinePoint(m.MasterS(s) + ld);       // wandered in by accident: back to the main line
+        float target = s + ld;
+        if (target > m.Length) return _m.LinePoint(m.ToS + (target - m.Length));
+        return m.LinePoint(target);
     }
 
-    private float[]? _jumpS;
-
-    /// <summary>Where the bots must carry speed: the start of each ramp, and of each gap that has no ramp in front of it.</summary>
-    private float[] JumpStarts()
+    /// <summary>Decides, once per pass, whether the bot takes each shortcut ahead: by skill and the shortcut's risk (Easy hardly ever, Expert most of the time), a boost in hand helps.</summary>
+    private void DecideRoutes(int i, Kart k, float skill, BotSkill level)
     {
-        if (_jumpS != null) return _jumpS;
-        var list = new List<float>();
-        foreach (var r in _m.Data.Ramps) list.Add(_m.SAtU(r.U0));
-        foreach (var g in _m.Data.Gaps)
-            if (!_m.Data.Ramps.Any(r => MathF.Abs(r.U1 - g.U0) < 0.01f)) list.Add(_m.SAtU(g.U0));
-        return _jumpS = list.ToArray();
+        if (_pieces.Length < 2 || k.M != _m) return;
+        float s = k.Tp.S;
+        for (int r = 1; r < _pieces.Length; r++)
+        {
+            var p = _pieces[r];
+            float toFork = p.FromS - s;
+            if (toFork > 140f || toFork < -2f) { if (toFork < -RallyTrackModel.MouthLength) k.BotChoice[r] = 0; continue; }
+            if (k.BotChoice[r] != 0 && k.BotChoiceLap[r] == k.LapsDone + 1) continue;
+            bool take;
+            if (DebugForceRoutes is { } force) take = force.Contains(p.RouteId);
+            else
+            {
+                float risk = p.Route!.Risk;
+                float pTake = level switch
+                {
+                    BotSkill.Easy => 0.04f * (1f - risk),
+                    BotSkill.Normal => Math.Clamp((skill - risk * 0.6f) / 0.5f, 0f, 1f) * 0.8f,
+                    BotSkill.Hard => Math.Clamp((skill - risk * 0.5f) / 0.4f, 0f, 1f) * 0.9f,
+                    _ => Math.Clamp((1.05f - risk * 0.45f) / 0.5f, 0f, 1f) * 0.9f,
+                };
+                if (k.BoostTicks > 20 && level != BotSkill.Easy) pTake = MathF.Min(1f, pTake + 0.15f);
+                // mild catch-up: the ones at the back gamble more
+                if (N > 1 && level != BotSkill.Easy) pTake = MathF.Min(1f, pTake + 0.1f * (k.Place - 1) / (N - 1));
+                take = Trait(i, (uint)(0x5C07 + r * 977 + (k.LapsDone + 1) * 131)) < pTake;
+            }
+            k.BotChoice[r] = (sbyte)(take ? 1 : -1);
+            k.BotChoiceLap[r] = k.LapsDone + 1;
+        }
     }
+
+    /// <summary>On the way into a chosen shortcut: respect its first corner and its jump (the profile of the shortcut starts when the kart is on it).</summary>
+    private float RouteSpeed(Kart k, RallyTrackModel m, float s, float vt, float gripUse, float topFrac)
+    {
+        if (m != _m) return vt;
+        for (int r = 1; r < _pieces.Length; r++)
+        {
+            if (k.BotChoice[r] != 1) continue;
+            var rt = _pieces[r];
+            float toFork = rt.FromS - s;
+            if (toFork > 70f || toFork < -RallyTrackModel.MouthLength * 0.9f) continue;
+            var prof = ProfileFor(rt, k, gripUse, topFrac);
+            float local = toFork > 0 ? 0f : rt.Project(k.X, k.Z, -1, k.Y).S;
+            float v0 = rt.ProfileAt(prof, local);
+            float vr = toFork > 0 ? MathF.Sqrt(v0 * v0 + 2f * 13f * toFork) : v0;
+            vt = MathF.Max(vr, JumpFloorOn(k, rt, toFork > 0 ? -toFork : local));      // the shortcut's profile counts from here on, not the main road's beyond the fork
+        }
+        return vt;
+    }
+
+    private readonly Dictionary<RallyTrackModel, float[]> _jumpS = new();
+
+    /// <summary>Where the bots must carry speed: the start of each ramp, of each gap that has no ramp in front of it, and of each launch pad.</summary>
+    private float[] JumpStarts(RallyTrackModel m)
+    {
+        lock (_jumpS)
+        {
+            if (_jumpS.TryGetValue(m, out var cached)) return cached;
+            var list = new List<float>();
+            foreach (var r in m.Data.Ramps) list.Add(m.SAtU(r.U0));
+            foreach (var g in m.Data.Gaps)
+                if (!m.Data.Ramps.Any(r => MathF.Abs(r.U1 - g.U0) < 0.01f) && !m.Elements.Any(e => e.Kind is RallyElementKind.Drawbridge or RallyElementKind.MovingPlatform && MathF.Abs(e.Data.U0 - g.U0) < 0.01f))
+                    list.Add(m.SAtU(g.U0));
+            foreach (var e in m.Elements) if (e.Kind == RallyElementKind.LaunchPad) list.Add(e.S0);
+            return _jumpS[m] = list.ToArray();
+        }
+    }
+
+    private float JumpFloor(Kart k, RallyTrackModel m, float s) => JumpFloorOn(k, m, s);
 
     /// <summary>Slowest approach speed (m/s) at which a bot of this car clears a jump, whatever its skill.</summary>
-    private float JumpFloor(Kart k, float s)
+    private float JumpFloorOn(Kart k, RallyTrackModel m, float s)
     {
-        float L = _m.Length;
-        foreach (float js in JumpStarts())
+        float L = m.Length;
+        foreach (float js in JumpStarts(m))
         {
             float rel = js - s;
-            rel -= MathF.Round(rel / L) * L;
+            if (!m.IsOpen) rel -= MathF.Round(rel / L) * L;
             if (rel > -6f && rel < 55f) return MathF.Min(k.Car.Top * 0.97f, 23.5f);
         }
         return 0f;
+    }
+
+    /// <summary>Waits for drawbridges and trapdoors, slips through blades, arms, snowballs and icicles. Returns the target speed; <paramref name="hold"/> = stop and wait.</summary>
+    private float ElementSpeed(Kart k, RallyTrackModel m, float s, float vf, float vt, float skill, BotSkill level, out bool hold)
+    {
+        hold = false;
+        var els = m.Elements;
+        if (els.Length == 0 && _pieces.Length == 1) return vt;
+        bool aware = level != BotSkill.Easy && skill >= 0.45f;
+        float v = MathF.Max(vf, 5f);
+        var pos = m.PositionAt(s, m.LineOffset(s));
+        foreach (var e in els)
+        {
+            float dist = e.S0 - s;
+            switch (e.Kind)
+            {
+                case RallyElementKind.Drawbridge:
+                case RallyElementKind.Trapdoor:
+                    {
+                        if (dist < -2f || dist > 70f) break;
+                        float cross = (e.S1 - e.S0 + 6f) / MathF.Max(v, 8f);
+                        float ta = MathF.Max(0f, dist - 3f) / v;
+                        bool ok = e.Kind == RallyElementKind.Drawbridge
+                            ? e.DeckDown(_t + ta) && e.DeckDown(_t + ta + cross)
+                            : !e.TrapOpen(_t + ta) && !e.TrapOpen(_t + ta + cross);
+                        if (ok) break;
+                        vt = MathF.Min(vt, dist < 28f ? 8f : vt);
+                        if (dist < 14f && dist > -1f) vt = MathF.Min(vt, MathF.Max(0f, (dist - 5f) * 0.8f));
+                        if (dist < 7f && dist > -1f) hold = true;
+                        break;
+                    }
+                case RallyElementKind.MovingPlatform:
+                    {
+                        if (dist < -2f || dist > 60f) break;
+                        vt = MathF.Min(vt, 10f);
+                        float edge = e.PlatformCentre(_t) - e.Length * 0.5f;          // near edge of the platform
+                        bool aligned = edge <= e.S0 + 0.6f && e.PlatformVelocity(_t) >= -0.2f;
+                        if (dist < 12f && dist > -0.5f && !aligned) { hold = true; }
+                        else if (dist < 12f) vt = MathF.Max(vt, 6f);
+                        break;
+                    }
+                case RallyElementKind.SpinBlade:
+                case RallyElementKind.SwingArm:
+                case RallyElementKind.SnowballCannon:
+                case RallyElementKind.Icicle:
+                    {
+                        if (!aware) break;
+                        float d2 = e.Smid - s;
+                        if (d2 < -3f || d2 > 40f) break;
+                        float ta = MathF.Max(0f, d2) / v;
+                        bool danger = false;
+                        for (float tt = ta - 0.45f; tt <= ta + 0.35f && !danger; tt += 0.1f)
+                        {
+                            float t2 = _t + MathF.Max(0f, tt);
+                            // the kart is somewhere within a car length of the point where the line passes the element
+                            for (float off = -3f; off <= 3f && !danger; off += 3f)
+                            {
+                                var pp = m.PositionAt(e.Smid + off, m.LineOffset(e.Smid + off));
+                                danger = e.Kind switch
+                                {
+                                    RallyElementKind.SpinBlade or RallyElementKind.SwingArm => e.ArmHits(t2, pp.X, pp.Z),
+                                    RallyElementKind.SnowballCannon => e.Ball(t2, out float bx, out float bz, out _) && (bx - pp.X) * (bx - pp.X) + (bz - pp.Z) * (bz - pp.Z) < (e.Radius + 2f) * (e.Radius + 2f),
+                                    _ => e.IcicleState(t2, out _) == 2 && e.InCircle(pp.X, pp.Z, e.Radius + 1f),
+                                };
+                            }
+                        }
+                        if (danger && d2 < 34f) vt = MathF.Min(vt, d2 < 12f ? 6f : 11f);
+                        break;
+                    }
+            }
+        }
+        _ = pos;
+        return vt;
     }
 }

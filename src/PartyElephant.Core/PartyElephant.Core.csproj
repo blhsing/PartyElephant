@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Minigames\Rally\Data\toyland_circuit.json" LogicalName="PartyElephant.Core.Rally.toyland_circuit.json" Condition="Exists('Minigames\Rally\Data\toyland_circuit.json')" />
+    <EmbeddedResource Include="Minigames\Rally\Data\santa_workshop_run.json" LogicalName="PartyElephant.Core.Rally.santa_workshop_run.json" Condition="Exists('Minigames\Rally\Data\santa_workshop_run.json')" />
   </ItemGroup>
 
 </Project>
