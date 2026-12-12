@@ -162,6 +162,10 @@ Live broadcast (docs/KART_BROADCAST_PLAN.md 4.5, 4.9; code in `game/src/Broadcas
 the crowd: `--crowd-event-at=S[,S…]` (fires the next of eight feed events through the crowd: overtake, crash, fell, steal, done, hit, steal, winner), `--crowd-voice-at=S[,S…]` (plays a spoken sample on the Commentary bus, so the ducking reacts to its real level),
 `--settings-scroll=PX` (host menu settings, 9999 = bottom), `--settings-sample-at=S[,S…]` (presses the Sample buttons), `--settings-pick=pbp|col` (opens a voice picker);
 the speech service key, if it needs one, is read from the environment variable `PE_BROADCAST_KEY` (never stored or logged).
+Speech clip cache and prefetch (plan 4.9; `SpeechClipCache`, `ClipKey`, `PrefetchPlanner`, `PrefetchScheduler` in Core, `SpeechCacheService`, `BroadcastClient.Cache.cs`, `PrefetchService` in `game/src/Broadcast`):
+clips are PCM files in `<data>\speech_cache` (cap 512 MB, `PE_SPEECH_CACHE_MB` overrides; least recently used go first), keyed by sha256 of voice, level, language, exact text and the voice description version;
+`BroadcastClient.Speak` plays a hit from disk without a request and caches every completed live stream; the prefetch renders the planned clips two at a time and stops while a live line uses the server.
+Test hooks (they speak on the sample slot): `--prefetch-say-at=S[,S…]` (a planned clip: a hit once it is cached), `--prefetch-live-at=S[,S…]` (an unplanned line, the same one for each pair of times: miss, then hit), `--prefetch-clear-at=S` (empties the cache and replans), `--prefetch-log-at=S[,S…]` (logs counters).
 
 ### 5.2 GameClient (`GameClient.Instance`)
 

@@ -54,6 +54,7 @@
       "pickPlayByPlay": "選擇實況播報員的聲音", "picked": "目前使用",
       "server": "語音伺服器", "serverHint": "http://主機:8700", "test": "測試",
       "checking": "測試中…", "connected": "已連線", "notConnected": "未連線",
+      "prefetch": "已備妥 {n} / {m} 段語音", "prefetchDone": "{m} 段語音全部備妥",
       "noServer": "伺服器未連線，無法試聽", "commentaryOff": "現場轉播已關閉，開啟後才能試聽",
       "sampleFailed": "無法播放試聽", "noCatalogue": "無法載入主播聲音。",
       "empty": "地址留空就不使用現場主播。"
