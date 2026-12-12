@@ -88,6 +88,22 @@ public sealed record RallyGap
     public float U1 { get; init; }
 }
 
+/// <summary>Design data the simulation does not act on yet (hazards, shortcuts, scenery hooks): the loader keeps it and the validator only
+/// checks that the positions lie on the loop. <c>Kind</c> is free text (for example "railSwitch", "icePlate", "trainCrossing", "bell",
+/// "bauble", "shortcut"); <c>Values</c> holds the numbers of the kind (timings, widths, risk).</summary>
+public sealed record RallyFeature
+{
+    public string Kind { get; init; } = "";
+    public string Id { get; init; } = "";
+    public float U0 { get; init; }
+    /// <summary>End of the feature along the road; equal to <c>U0</c> (or 0 = same as U0) for a point feature.</summary>
+    public float U1 { get; init; }
+    public float LatMin { get; init; } = -1f;
+    public float LatMax { get; init; } = 1f;
+    public string Note { get; init; } = "";
+    public Dictionary<string, float> Values { get; init; } = new();
+}
+
 public sealed record RallyGrid
 {
     /// <summary>Karts per row (1..4).</summary>
@@ -115,6 +131,8 @@ public sealed record RallyTrack
     public RallyItemBox[] ItemBoxes { get; init; } = [];
     public RallyRamp[] Ramps { get; init; } = [];
     public RallyGap[] Gaps { get; init; } = [];
+    /// <summary>Hazards, shortcuts and other design data the sim ignores for now (see <see cref="RallyFeature"/>).</summary>
+    public RallyFeature[] Features { get; init; } = [];
 
     /// <summary>The same track mirrored left to right (x negated; left and right swap everywhere).</summary>
     public RallyTrack Mirrored()
@@ -128,6 +146,7 @@ public sealed record RallyTrack
             SurfaceZones = SurfaceZones.Select(z => z with { LatMin = -z.LatMax, LatMax = -z.LatMin }).ToArray(),
             Respawns = Respawns.Select(r => r with { Lateral = -r.Lateral }).ToArray(),
             ItemBoxes = ItemBoxes.Select(b => b with { Lateral = -b.Lateral }).ToArray(),
+            Features = Features.Select(f => f with { LatMin = -f.LatMax, LatMax = -f.LatMin }).ToArray(),
         };
     }
 }
@@ -285,6 +304,15 @@ public static class RallyTrackValidator
             var b = t.ItemBoxes[i];
             if (!(b.U >= 0 && b.U < fn)) Err($"itemBoxes[{i}].u: 0..{n}");
             if (!(b.Lateral >= -1 && b.Lateral <= 1)) Err($"itemBoxes[{i}].lateral: -1..1");
+        }
+        for (int i = 0; i < t.Features.Length; i++)
+        {
+            var f = t.Features[i];
+            if (string.IsNullOrWhiteSpace(f.Kind)) Err($"features[{i}].kind: required");
+            if (!(Fin(f.U0) && f.U0 >= 0 && f.U0 < fn)) Err($"features[{i}].u0: 0..{n}");
+            if (!(Fin(f.U1) && f.U1 >= 0 && f.U1 <= fn)) Err($"features[{i}].u1: 0..{n}");
+            if (!(f.LatMin >= -1 && f.LatMax <= 1 && f.LatMin <= f.LatMax)) Err($"features[{i}]: need -1 <= latMin <= latMax <= 1");
+            if (f.Values.Values.Any(v => !Fin(v))) Err($"features[{i}].values: numbers must be finite");
         }
         if (e.Count > 0) return e;   // the baked checks need structurally valid data
 
