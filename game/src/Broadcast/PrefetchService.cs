@@ -231,7 +231,7 @@ public partial class PrefetchService : Node
             var item = _plan.Items.FirstOrDefault();
             string voice = item?.VoiceId ?? BroadcastData.Voices?.DefaultPlayByPlay ?? "";
             int n = _liveSeq++;
-            SpeakForTest(HostSeat.PlayByPlay, voice, item?.Lang ?? "zh", Delivery.Lively, $"測試用的新句子，第{n / 2 + 1}句！", n % 2 == 0 ? "unplanned line, miss expected" : "the same unplanned line again, hit expected");
+            SpeakForTest(HostSeat.PlayByPlay, voice, item?.Lang ?? "zh", Delivery.Lively, $"PFTEST {n / 2 + 1} 測試用的新句子！", n % 2 == 0 ? "unplanned line, miss expected" : "the same unplanned line again, hit expected");
         }
         if (_clearAt.Count > 0 && now >= _clearAt[0])
         {
