@@ -264,7 +264,7 @@ public class MinigameRallyTests
     [Fact]
     public void Projection_gives_lateral_offset_offtrack_surface_and_wall_limits()
     {
-        var m = new RallyTrackModel(ToylandCircuit.Create());
+        var m = new RallyTrackModel(ToylandCircuit.Create(walled: true));
         int hint = -1;
         for (float s = 5; s < m.Length; s += 13.7f)
         {
@@ -697,11 +697,13 @@ public class MinigameRallyTests
         var fast = Release(70, "windup"); var slow = Release(80, "snowplow");
         Assert.True(fast.V > (slow.V ?? 0f), $"Wind-Up tier {fast.V} vs Snowplow {slow.V}");
     }
+    private static readonly RallyOptions WalledTrack = new() { Track = ToylandCircuit.Create(walled: true) };
+
 
     [Fact]
     public void Walls_scrape_scrub_speed_and_keep_the_kart_on_the_road()
     {
-        var rig = new Rig();
+        var rig = new Rig(1, WalledTrack);
         var m = rig.M;
         rig.Place(0, m.StartS - 80f, 0, 22f, 0.5f);   // heading 29 degrees off, towards the right wall
         float half = m.PositionAt(m.StartS - 80f, 0).Half;
@@ -713,14 +715,14 @@ public class MinigameRallyTests
         // a head-on hit costs far more speed than a glancing one
         float Speed(float angle)
         {
-            var r = new Rig();
+            var r = new Rig(1, WalledTrack);
             r.Place(0, m.StartS - 80f, 0, 22f, angle);
             r.Drive(60, _ => (Buttons.A, 0f));
             return r.K().Speed;
         }
         Assert.True(Speed(0.2f) > Speed(0.7f) + 1f, "glancing hits keep more speed");
         // the phone gets a hit haptic
-        var r2 = new Rig();
+        var r2 = new Rig(1, WalledTrack);
         r2.Place(0, m.StartS - 80f, 0, 22f, 0.6f);
         bool hit = false;
         for (int t = 0; t < 90; t++) { r2.Set(0, Buttons.A, 0); r2.Step(); hit |= r2.G.PhoneFeedback(r2.Id()).Haptic is Haptics.Hit or Haptics.Bump; }

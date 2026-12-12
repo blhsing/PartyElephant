@@ -94,15 +94,65 @@
     {"x": 0, "y": 7, "z": 31, "w": 15, "bank": 0},
     {"x": 0, "y": 7, "z": 14, "w": 15, "bank": 0}
   ],
+  "vergeMaxDistance": 18,
   "sections": [
-    {"id": "giftWrap", "nameZh": "禮物包裝直道", "nameEn": "Gift Wrap Straight", "u0": 0, "u1": 8, "surface": "road", "leftEdge": "shoulder", "rightEdge": "shoulder", "shoulderWidth": 4},
-    {"id": "gingerbread", "nameZh": "薑餅村", "nameEn": "Gingerbread Village", "u0": 8, "u1": 16, "surface": "road", "leftEdge": "wall", "rightEdge": "wall"},
-    {"id": "candyCane", "nameZh": "拐杖糖森林", "nameEn": "Candy Cane Forest", "u0": 16, "u1": 25, "surface": "road", "leftEdge": "shoulder", "rightEdge": "shoulder", "shoulderWidth": 4},
-    {"id": "frozenLake", "nameZh": "冰凍湖", "nameEn": "Frozen Lake", "u0": 25, "u1": 36, "surface": "ice", "leftEdge": "shoulder", "rightEdge": "shoulder", "shoulderWidth": 10},
-    {"id": "toyTrain", "nameZh": "玩具火車平交道", "nameEn": "Toy Train Crossing", "u0": 36, "u1": 47, "surface": "road", "leftEdge": "shoulder", "rightEdge": "shoulder", "shoulderWidth": 7},
-    {"id": "skiJump", "nameZh": "跳台滑雪峽谷", "nameEn": "Ski Jump Ravine", "u0": 47, "u1": 54, "surface": "road", "leftEdge": "wall", "rightEdge": "wall"},
-    {"id": "avalanche", "nameZh": "雪崩山道", "nameEn": "Avalanche Pass", "u0": 54, "u1": 64, "surface": "snow", "leftEdge": "wall", "rightEdge": "open"},
-    {"id": "greatTree", "nameZh": "聖誕大樹", "nameEn": "The Great Tree", "u0": 64, "u1": 81, "surface": "road", "leftEdge": "wall", "rightEdge": "wall"}
+    // No walls anywhere: every edge is a soft verge (strong drag, little grip, speed cap) up to vergeLimit metres from the centreline (default vergeMaxDistance);
+    // past that the ground ends and the kart falls and is carried back. Only Avalanche Pass keeps a real drop (open) on its right. "dressing" is scenery for the art step.
+    {"id": "giftWrap", "nameZh": "禮物包裝直道", "nameEn": "Gift Wrap Straight", "u0": 0, "u1": 8, "surface": "road", "leftEdge": "verge", "rightEdge": "verge", "vergeGround": "snow",
+      "dressing": [
+        {"kind": "snowBank", "side": "both", "offset": 0.5, "depth": 4, "density": 0.9, "heightMin": 0.3, "heightMax": 0.9, "clearMargin": 0.5, "note": "Soft rolled drifts that fade into the verge; no hard edge."},
+        {"kind": "giftStacks", "side": "both", "offset": 5, "depth": 14, "density": 0.8, "heightMin": 1.5, "heightMax": 6, "note": "Giant wrapped presents piled behind the grandstands, bows above driver height."},
+        {"kind": "lights", "side": "both", "offset": 3, "depth": 1, "spacing": 8, "density": 1, "heightMin": 2.5, "heightMax": 3.5, "note": "Warm string lights on slim poles along the whole straight."}
+      ]},
+    {"id": "gingerbread", "nameZh": "薑餅村", "nameEn": "Gingerbread Village", "u0": 8, "u1": 16, "surface": "road", "leftEdge": "verge", "rightEdge": "verge", "vergeGround": "snow",
+      "dressing": [
+        {"kind": "cottages", "side": "both", "offset": 7, "depth": 14, "density": 0.75, "heightMin": 4, "heightMax": 9, "note": "Gingerbread cottages with frosted roofs and glowing windows, set back from the road."},
+        {"kind": "lampPosts", "side": "both", "offset": 3, "depth": 1, "spacing": 14, "density": 1, "heightMin": 3, "heightMax": 4, "note": "Iron lamp posts with candy-cane arms."},
+        {"kind": "bunting", "side": "both", "offset": 4, "depth": 8, "spacing": 9, "density": 0.7, "heightMin": 3, "heightMax": 5, "note": "Flag bunting strung between the lamp posts and the cottage eaves."},
+        {"kind": "snowBank", "side": "both", "offset": 1, "depth": 5, "density": 0.8, "heightMin": 0.3, "heightMax": 1, "clearMargin": 0.5}
+      ]},
+    {"id": "candyCane", "nameZh": "拐杖糖森林", "nameEn": "Candy Cane Forest", "u0": 16, "u1": 25, "surface": "road", "leftEdge": "verge", "rightEdge": "verge", "vergeGround": "snow",
+      "dressing": [
+        {"kind": "candyCanes", "side": "both", "offset": 4, "depth": 18, "density": 0.8, "heightMin": 5, "heightMax": 14, "note": "Striped candy-cane trunks with curled hooks; keep the first row 4 m back so the verge reads as open snow."},
+        {"kind": "treeLine", "side": "both", "offset": 14, "depth": 24, "density": 0.9, "heightMin": 8, "heightMax": 18, "note": "Dark snowy pines behind the candy canes for depth."},
+        {"kind": "lights", "side": "both", "offset": 5, "depth": 8, "spacing": 7, "density": 0.8, "heightMin": 1, "heightMax": 4, "note": "Fairy lights wound round the trunks."},
+        {"kind": "snowBank", "side": "both", "offset": 1, "depth": 6, "density": 0.7, "heightMin": 0.3, "heightMax": 1.2, "clearMargin": 0.5}
+      ]},
+    {"id": "frozenLake", "nameZh": "冰凍湖", "nameEn": "Frozen Lake", "u0": 25, "u1": 36, "surface": "ice", "leftEdge": "verge", "rightEdge": "verge", "vergeLimit": 24, "vergeGround": "frozen",
+      "dressing": [
+        {"kind": "iceShore", "side": "both", "offset": 1, "depth": 22, "density": 1, "note": "The lake shelf: pale blue ice with cracks and wind-blown snow drifts fading into the verge; the verge ends where the ice thins at vergeLimit."},
+        {"kind": "snowBank", "side": "both", "offset": 1, "depth": 6, "density": 0.6, "heightMin": 0.2, "heightMax": 0.8, "clearMargin": 0.5},
+        {"kind": "lanterns", "side": "both", "offset": 6, "depth": 2, "spacing": 18, "density": 1, "heightMin": 1.8, "heightMax": 2.6, "note": "Skating-rink lanterns on stakes out on the ice."},
+        {"kind": "treeLine", "side": "both", "offset": 26, "depth": 24, "density": 0.8, "heightMin": 10, "heightMax": 20, "note": "Far pine shore beyond the lake."}
+      ]},
+    {"id": "toyTrain", "nameZh": "玩具火車平交道", "nameEn": "Toy Train Crossing", "u0": 36, "u1": 47, "surface": "road", "leftEdge": "verge", "rightEdge": "verge", "vergeLimit": 15, "vergeGround": "grass",
+      "dressing": [
+        {"kind": "bushes", "side": "both", "offset": 3, "depth": 14, "density": 0.6, "heightMin": 0.6, "heightMax": 1.8, "note": "Frosted evergreen shrubs and tufts of winter grass on the railway embankment."},
+        {"kind": "lampPosts", "side": "both", "offset": 3, "depth": 1, "spacing": 18, "density": 1, "heightMin": 4, "heightMax": 5, "note": "Railway gas lamps."},
+        {"kind": "flags", "side": "both", "offset": 5, "depth": 6, "spacing": 22, "density": 0.6, "heightMin": 3, "heightMax": 5, "note": "Pennant flags on the signal masts."},
+        {"kind": "treeLine", "side": "both", "offset": 12, "depth": 22, "density": 0.8, "heightMin": 8, "heightMax": 16},
+        {"kind": "snowBank", "side": "both", "offset": 1, "depth": 4, "density": 0.5, "heightMin": 0.2, "heightMax": 0.7, "clearMargin": 0.5}
+      ]},
+    {"id": "skiJump", "nameZh": "跳台滑雪峽谷", "nameEn": "Ski Jump Ravine", "u0": 47, "u1": 54, "surface": "road", "leftEdge": "verge", "rightEdge": "verge", "vergeLimit": 14, "vergeGround": "snow",
+      "dressing": [
+        {"kind": "rocks", "side": "both", "offset": 4, "depth": 12, "density": 0.7, "heightMin": 2, "heightMax": 9, "note": "Snow-dusted boulders and ridge faces; the ravine walls rise behind the verge, nothing stands near the road."},
+        {"kind": "crowd", "side": "left", "offset": 5, "depth": 8, "density": 0.8, "heightMin": 1.6, "heightMax": 2, "from": 0.7, "to": 1, "note": "Toy spectators on the landing side, well clear of the road edge."},
+        {"kind": "lights", "side": "both", "offset": 3, "depth": 1, "spacing": 6, "density": 1, "heightMin": 1, "heightMax": 3, "note": "Floodlights on the ramp approach."},
+        {"kind": "snowmen", "side": "left", "offset": 6, "depth": 4, "density": 0.4, "heightMin": 1.5, "heightMax": 2.4, "from": 0.45, "to": 1}
+      ]},
+    {"id": "avalanche", "nameZh": "雪崩山道", "nameEn": "Avalanche Pass", "u0": 54, "u1": 64, "surface": "snow", "leftEdge": "verge", "rightEdge": "open", "vergeLimit": 14, "vergeGround": "rock",
+      "dressing": [
+        {"kind": "rocks", "side": "left", "offset": 2, "depth": 14, "density": 0.85, "heightMin": 3, "heightMax": 14, "note": "A rock cliff on the left with a narrow snowy shelf; the verge is real ground, the cliff face stands beyond it."},
+        {"kind": "snowBank", "side": "left", "offset": 0.5, "depth": 5, "density": 0.8, "heightMin": 0.3, "heightMax": 1.2, "clearMargin": 0.5},
+        {"kind": "cliffLip", "side": "right", "offset": 0, "depth": 6, "density": 1, "note": "The right side is a true drop: a snow cornice lip and a view into the valley, no barrier of any kind."},
+        {"kind": "lanterns", "side": "left", "offset": 4, "depth": 1, "spacing": 16, "density": 1, "heightMin": 2, "heightMax": 3, "note": "Warning lanterns on the cliff side only."}
+      ]},
+    {"id": "greatTree", "nameZh": "聖誕大樹", "nameEn": "The Great Tree", "u0": 64, "u1": 81, "surface": "road", "leftEdge": "verge", "rightEdge": "verge", "vergeLimit": 14, "vergeGround": "snow",
+      "dressing": [
+        {"kind": "boughs", "side": "both", "offset": 1, "depth": 7, "density": 0.9, "heightMin": 0.4, "heightMax": 2, "note": "Spruce boughs and snow-heavy branch tips form the verge; it ends where the branch ends, there is nothing solid at the edge."},
+        {"kind": "lights", "side": "both", "offset": 4, "depth": 3, "spacing": 5, "density": 1, "heightMin": 1, "heightMax": 5, "note": "Big coloured bulbs and string lights on the boughs."},
+        {"kind": "garland", "side": "both", "offset": 6, "depth": 6, "spacing": 10, "density": 0.8, "heightMin": 2, "heightMax": 8, "note": "Tinsel garlands looping between the upper tiers."}
+      ]}
   ],
   "startU": 5,
   "grid": {"columns": 3, "rowSpacing": 5.8, "columnSpacing": 5.5, "firstRowGap": 6},

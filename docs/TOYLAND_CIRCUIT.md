@@ -8,7 +8,7 @@ The lap runs from the presents under the tree to the star on top. The village as
 
 Distances below match the harness event locations, with zero at the finish stripe. The harness section header measures from the star landing, 96 m earlier.
 
-1. **Gift Wrap Straight · 993–1,089 m and 0–36 m.** Fly north between present grandstands onto a flat 20 m deck with 4 m of snow runoff on each side. Two full-width pads keep the finish close. The rearmost of 36 staggered grid slots sits 23.3 m beyond the far lip of the gap. Four gifts under the first bow and three under the second give the pack two chances to arm up.
+1. **Gift Wrap Straight · 993–1,089 m and 0–36 m.** Fly north between present grandstands onto a flat 20 m deck with a soft snow verge on each side (to 18 m from the centreline, then the ground ends). Two full-width pads keep the finish close. The rearmost of 36 staggered grid slots sits 23.3 m beyond the far lip of the gap. Four gifts under the first bow and three under the second give the pack two chances to arm up.
 2. **Gingerbread Village · 36–141 m.** The S now has 105 m to play out. Clip the right, change sides over a 17 m diagonal and tuck left. Both turns have a 42 m radius and 15 m of road. The icing pools sit wide of the apexes. Two gifts on the diagonal reward a clean transition between walker crossings. Boost through the bakery or risk a shut door.
 3. **Candy Cane Forest · 141–269 m.** Take the first row and launch off the pad as the village left opens into an 81 m radius sweeper. Watch the switch arrow between the striped trunks, then turn right on a 90 m radius. Snow stays on the verges. The second row leaves time for the roulette before the lake.
 4. **Frozen Lake · 269–388 m.** Start wide, hold the right drift through 174° and aim for the dry apron. The inside ice strip cuts through packed snow to a boost. The planned chord across the lake risks breaking through. Three regular gifts sit off the strip. The bowl now holds its full 24 m width through the exit with deep snow beyond it.
@@ -67,3 +67,27 @@ Local three-lap races used one seed per field size (101, 112, 136). Times are me
 | Expert | 42.8 / 42.8 | 41.0 / 41.0 | 41.2 / 41.1 |
 
 Solo Normal gained 4.7 s over round 1 on the standard layout. Easy took 21.3% longer than Expert. All 392 kart entries finished across 24 races. In 1,176 kart-laps the harness recorded 2,352 landed jumps, zero falls, zero stalls of at least 1 s and zero wall impacts at or above 9 m/s.
+
+## No guard rails: verges and dressing
+
+The brief is a track that is not confined: no wall, rail or fence anywhere. Every section now has `leftEdge`/`rightEdge` = `verge` (the loader default), except the right
+side of Avalanche Pass, which stays `open` (a real drop). `vergeMaxDistance` is 18 m from the centreline; sections override it with `vergeLimit`:
+
+| Section | Verge ends (m from the centreline) | Ground | Why |
+|---|---|---|---|
+| Gift Wrap Straight, Gingerbread Village, Candy Cane Forest | 18 | snow | default; 8 m of verge beside a 20 m deck, more beside the narrower roads |
+| Frozen Lake | 24 | frozen | the shelf is wide; beside the 24 m bowl the verge is 12 m |
+| Toy Train Crossing | 15 | grass | keeps the verge off the Candy Cane road 26 m away (validator rule 15) |
+| Ski Jump Ravine, Avalanche Pass left, The Great Tree | 14 | snow, snow, rock | ravine walls, a cliff shelf, branch tips: the verge is at least 6 m wide, then the drop |
+
+The ravines and the star jump span the whole width, verge included. Past the verge the kart falls and the elf carries it back (the existing fall and respawn flow).
+Every section carries `dressing[]` hints for the art step (tree lines, string lights, snow banks, lamp posts, cottages, candy canes, rocks, ice shore, boughs and
+garlands, a cliff lip on the open side). They are data only, nothing is solid, and each band keeps `clearMargin` of the road edge empty.
+
+**Driving it.** On the verge a Dasher settles at about 12.7 m/s (road 26), a Snowplow at 15.1 and a Comet Sled at 11.7. The bots still stay on the road line, so lap times
+are within 0.3 s of the walled circuit. Deliberate corner cuts hugging the end of the verge lose 1.3 to 7.8 s per corner and 38 s over two laps (`RallyVergeTests`).
+
+| 3-lap solo bot, mean of laps 2 and 3 | Easy | Normal | Hard | Expert |
+|---|---:|---:|---:|---:|
+| Walls and shoulders (before), standard / mirrored | 51.9 / 52.3 | 44.1 / 44.0 | 43.5 / 43.4 | 42.8 / 42.8 |
+| Verges (after), standard / mirrored | 51.9 / 52.3 | 43.8 / 44.0 | 43.5 / 43.4 | 43.0 / 43.0 |

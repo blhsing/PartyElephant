@@ -10,11 +10,33 @@ namespace PartyElephant.Core.Minigames;
 // is positive to the RIGHT of the direction of travel. "u" is a position along the centreline in control-point units:
 // u = 3.0 is control point 3, u = 3.5 is halfway to point 4; the loop wraps at u = points.Length.
 
-public enum RallySurface { Road, Snow, DeepSnow, Ice, Icing, Boost }
+/// <summary><c>Verge</c> is the soft snow or grass beside the road (see <see cref="RallyEdge.Verge"/>); it is only ever the surface of ground
+/// beyond the road edge, never a section or zone surface.</summary>
+public enum RallySurface { Road, Snow, DeepSnow, Ice, Icing, Boost, Verge }
 
-/// <summary>What stands at the side of the road. Wall: solid at the road edge. Shoulder: deep snow for
-/// <c>shoulderWidth</c> metres, then a wall. Open: nothing, the kart flies off and falls.</summary>
-public enum RallyEdge { Wall, Open, Shoulder }
+/// <summary>What lies at the side of the road. <b>Verge</b> (the default): no wall at all; beyond the road edge the kart drives on a soft
+/// verge (strong drag, little grip, low speed cap) up to <see cref="RallyTrack.VergeMaxDistance"/> (or the section's <c>vergeLimit</c>) from the
+/// centreline; past that the ground ends and the kart falls and is carried back. Wall: solid at the road edge. Shoulder: deep snow for
+/// <c>shoulderWidth</c> metres, then a wall. Open: nothing, the kart flies off at once and falls (a real drop). Wall and Shoulder stay for
+/// old tracks and tests.</summary>
+public enum RallyEdge { Wall, Open, Shoulder, Verge }
+
+/// <summary>Constants of the verge physics, shared by the simulation, the bots, the validator and the tests.</summary>
+public static class RallyVerge
+{
+    /// <summary>Lateral grip of the verge relative to the road.</summary>
+    public const float Grip = 0.55f;
+    /// <summary>Top speed on the verge as a share of the road top speed (the car's off-road stat gives back half of the loss).</summary>
+    public const float SpeedCap = 0.62f;
+    /// <summary>Extra drag in 1/s (velocity is multiplied by 1 - Drag * dt each step). With the cap this settles a Dasher at about 10 m/s: slow, never stopped.</summary>
+    public const float Drag = 0.6f;
+    /// <summary>The verge is at least this wide (m) beyond the road edge, whatever <c>vergeLimit</c> says.</summary>
+    public const float MinWidth = 6f;
+    public const float DefaultMaxDistance = 18f;
+    public const float MinMaxDistance = 8f, MaxMaxDistance = 40f;
+    /// <summary>Validator: the shortest way across a verge may not beat the road line by more than this many metres of road driving (about 0.1 s at top speed).</summary>
+    public const float CutMarginMetres = 3f;
+}
 
 public sealed record RallyPoint
 {
@@ -37,9 +59,43 @@ public sealed record RallySection
     /// <summary>End of the section (= U0 of the next one; the last one ends at points.Length).</summary>
     public float U1 { get; init; }
     public RallySurface Surface { get; init; } = RallySurface.Road;
-    public RallyEdge LeftEdge { get; init; } = RallyEdge.Wall;
-    public RallyEdge RightEdge { get; init; } = RallyEdge.Wall;
+    public RallyEdge LeftEdge { get; init; } = RallyEdge.Verge;
+    public RallyEdge RightEdge { get; init; } = RallyEdge.Verge;
     public float ShoulderWidth { get; init; } = 6f;
+    /// <summary>Verge sections: distance from the centreline (m) where the verge ends; null = the track's <see cref="RallyTrack.VergeMaxDistance"/>.
+    /// The verge is never narrower than <see cref="RallyVerge.MinWidth"/> beyond the road edge.</summary>
+    public float? VergeLimit { get; init; }
+    /// <summary>What the verge is made of, for the renderer: "snow" (default), "grass", "frozen" (lake shore), "rock".</summary>
+    public string VergeGround { get; init; } = "snow";
+    /// <summary>Optional scenery hints for the TV art step (the sim ignores them). See <see cref="RallyDressing"/>.</summary>
+    public RallyDressing[] Dressing { get; init; } = [];
+}
+
+/// <summary>A scenery hint for one stretch of a section: what the art step should put on the verge and beyond. Pure data.
+/// <c>Kind</c> is free text; the ones the art step knows: treeLine, lights, snowBank, lampPosts, crowd, cottages, giftStacks, candyCanes, rocks,
+/// iceShore, bunting, snowmen, bushes, flags. There is no guard rail or wall kind on purpose: nothing may look like a barrier.</summary>
+public sealed record RallyDressing
+{
+    public string Kind { get; init; } = "";
+    /// <summary>"left", "right" or "both" (relative to the direction of travel).</summary>
+    public string Side { get; init; } = "both";
+    /// <summary>Distance from the road edge (m) to the start of the dressed band.</summary>
+    public float Offset { get; init; } = 3f;
+    /// <summary>Depth of the band (m), measured outwards from <c>Offset</c>.</summary>
+    public float Depth { get; init; } = 10f;
+    /// <summary>0..1: how thick the dressing is.</summary>
+    public float Density { get; init; } = 0.5f;
+    /// <summary>Spacing in metres between single props (lights, lamp posts); 0 = scattered by density.</summary>
+    public float Spacing { get; init; }
+    /// <summary>Prop height range (m); 0 = the art step decides.</summary>
+    public float HeightMin { get; init; }
+    public float HeightMax { get; init; }
+    /// <summary>First and last part of the section covered, as fractions 0..1 (default: all of it).</summary>
+    public float From { get; init; }
+    public float To { get; init; } = 1f;
+    /// <summary>Nothing taller than a small bush stands closer to the road edge than this (m): the verge next to the road stays clear.</summary>
+    public float ClearMargin { get; init; } = 2.5f;
+    public string Note { get; init; } = "";
 }
 
 /// <summary>Overrides the surface of part of the road: along u0..u1 and across latMin..latMax (fractions of the half width,
@@ -126,6 +182,8 @@ public sealed record RallyTrack
     /// <summary>Position of the start/finish line (u).</summary>
     public float StartU { get; init; }
     public RallyGrid Grid { get; init; } = new();
+    /// <summary>Verge sections: where the verge ends, as a distance from the centreline (m); a section can override it with <c>vergeLimit</c>.</summary>
+    public float VergeMaxDistance { get; init; } = RallyVerge.DefaultMaxDistance;
     public RallyCheckpoint[] Checkpoints { get; init; } = [];
     public RallyRespawn[] Respawns { get; init; } = [];
     public RallyItemBox[] ItemBoxes { get; init; } = [];
@@ -138,11 +196,12 @@ public sealed record RallyTrack
     public RallyTrack Mirrored()
     {
         static RallyEdge Same(RallyEdge e) => e;
+        static string SwapSide(string side) => side == "left" ? "right" : side == "right" ? "left" : side;
         return this with
         {
             Id = Id + "-mirror",
             Points = Points.Select(p => p with { X = -p.X, Bank = -p.Bank }).ToArray(),
-            Sections = Sections.Select(s => s with { LeftEdge = Same(s.RightEdge), RightEdge = Same(s.LeftEdge) }).ToArray(),
+            Sections = Sections.Select(s => s with { LeftEdge = Same(s.RightEdge), RightEdge = Same(s.LeftEdge), Dressing = s.Dressing.Select(d => d with { Side = SwapSide(d.Side) }).ToArray() }).ToArray(),
             SurfaceZones = SurfaceZones.Select(z => z with { LatMin = -z.LatMax, LatMax = -z.LatMin }).ToArray(),
             Respawns = Respawns.Select(r => r with { Lateral = -r.Lateral }).ToArray(),
             ItemBoxes = ItemBoxes.Select(b => b with { Lateral = -b.Lateral }).ToArray(),
@@ -263,7 +322,26 @@ public static class RallyTrackValidator
             if (!(s.U1 > s.U0)) Err($"sections[{i}].u1: must be greater than u0");
             if (s.U1 > fn + 1e-4f) Err($"sections[{i}].u1: {s.U1} beyond the end of the loop ({n})");
             if (s.ShoulderWidth < 0 || s.ShoulderWidth > 30) Err($"sections[{i}].shoulderWidth: 0..30 m");
+            if (s.VergeLimit is { } vl && !(Fin(vl) && vl >= RallyVerge.MinMaxDistance && vl <= RallyVerge.MaxMaxDistance))
+                Err($"sections[{i}].vergeLimit: {RallyVerge.MinMaxDistance}..{RallyVerge.MaxMaxDistance} m from the centreline");
+            if (string.IsNullOrWhiteSpace(s.VergeGround)) Err($"sections[{i}].vergeGround: required (snow, grass, frozen, rock)");
+            for (int j = 0; j < s.Dressing.Length; j++)
+            {
+                var d = s.Dressing[j];
+                string at = $"sections[{i}].dressing[{j}]";
+                if (string.IsNullOrWhiteSpace(d.Kind)) Err($"{at}.kind: required");
+                if (d.Side is not ("left" or "right" or "both")) Err($"{at}.side: left, right or both");
+                if (!(Fin(d.Offset) && d.Offset >= 0 && d.Offset <= 60)) Err($"{at}.offset: 0..60 m");
+                if (!(Fin(d.Depth) && d.Depth > 0 && d.Depth <= 80)) Err($"{at}.depth: above 0, at most 80 m");
+                if (!(Fin(d.Density) && d.Density >= 0 && d.Density <= 1)) Err($"{at}.density: 0..1");
+                if (!(Fin(d.Spacing) && d.Spacing >= 0)) Err($"{at}.spacing: 0 or more");
+                if (!(Fin(d.HeightMin) && Fin(d.HeightMax) && d.HeightMin >= 0 && d.HeightMax >= d.HeightMin)) Err($"{at}: need 0 <= heightMin <= heightMax");
+                if (!(d.From >= 0 && d.To <= 1 && d.From < d.To)) Err($"{at}: need 0 <= from < to <= 1");
+                if (!(Fin(d.ClearMargin) && d.ClearMargin >= 0 && d.ClearMargin <= 20)) Err($"{at}.clearMargin: 0..20 m");
+            }
         }
+        if (!(Fin(t.VergeMaxDistance) && t.VergeMaxDistance >= RallyVerge.MinMaxDistance && t.VergeMaxDistance <= RallyVerge.MaxMaxDistance))
+            Err($"vergeMaxDistance: {RallyVerge.MinMaxDistance}..{RallyVerge.MaxMaxDistance} m from the centreline");
         if (t.Sections.Length > 0 && MathF.Abs(t.Sections[^1].U1 - fn) > 1e-4f) Err($"sections: the last section must end at u = {n}");
 
         for (int i = 0; i < t.SurfaceZones.Length; i++)
@@ -411,6 +489,118 @@ public static class RallyTrackValidator
                 }
             }
         }
+
+        ValidateVerge(t, m, Err);
         return e;
+    }
+
+
+    /// <summary>The verge rules (docs/RALLY_TRACK.md rules 14 to 16): no bend tighter than the verge is wide, no verge that reaches another stretch of
+    /// road, and no corner that is quicker across the verge than along the road line (by more than <see cref="RallyVerge.CutMarginMetres"/>).</summary>
+    private static void ValidateVerge(RallyTrack t, RallyTrackModel m, Action<string> err)
+    {
+        bool anyVerge = t.Sections.Any(s => s.LeftEdge == RallyEdge.Verge || s.RightEdge == RallyEdge.Verge);
+        if (!anyVerge) return;
+        int M = m.Count;
+
+        // 14. a verge may not reach the centre of the bend (the projection onto the centreline would flip over)
+        for (int k = 0; k < M; k += 2)
+        {
+            float c = m.CurvatureAt(k);
+            if (MathF.Abs(c) < 1e-4f) continue;
+            var sec = t.Sections[m.SectionAt(k)];
+            var inside = c > 0 ? sec.RightEdge : sec.LeftEdge;      // + = turning right = the right side is the inside
+            if (inside != RallyEdge.Verge) continue;
+            float lim = m.VergeLimit(m.SectionAt(k), m.Half[k]);
+            if (lim > 1f / MathF.Abs(c) - 1f)
+            {
+                err($"verge: the bend near u={m.U[k]:F1} has a radius of {1f / MathF.Abs(c):F0} m but its verge reaches {lim:F0} m from the centreline (the verge must end at least 1 m short of the centre of the bend; lower vergeLimit)");
+                break;
+            }
+        }
+
+        // 15. a verge may not reach a different stretch of road (more than 70 m away along the lap) unless it lies at least 6 m above or below it
+        for (int a = 0; a < M; a += 2)
+        {
+            var sa = t.Sections[m.SectionAt(a)];
+            float reachA = (sa.LeftEdge == RallyEdge.Verge || sa.RightEdge == RallyEdge.Verge) ? m.VergeLimit(m.SectionAt(a), m.Half[a]) : 0f;
+            if (reachA <= 0) continue;
+            for (int b = 0; b < M; b += 2)
+            {
+                float ds = MathF.Abs(m.S[b] - m.S[a]);
+                ds = MathF.Min(ds, m.Length - ds);
+                if (ds < 70f || MathF.Abs(m.Y[a] - m.Y[b]) >= RallyTrackValidator.MinBridgeHeight) continue;
+                float dx = m.X[a] - m.X[b], dz = m.Z[a] - m.Z[b];
+                float need = reachA + m.Half[b] + 1f;
+                if (dx * dx + dz * dz < need * need)
+                {
+                    err($"verge: the verge near u={m.U[a]:F1} reaches the road near u={m.U[b]:F1} (centrelines {MathF.Sqrt(dx * dx + dz * dz):F1} m apart, need {need:F1} m: lower vergeLimit, or move the road)");
+                    a = M; break;
+                }
+            }
+        }
+
+        // 16. corner cuts (see MaxVergeCutGain)
+        float worst = MaxVergeCutGain(t, m, out int worstA, out int worstB);
+        if (worst > RallyVerge.CutMarginMetres)
+            err($"verge: cutting across the verge from u={m.U[worstA]:F1} to u={m.U[worstB]:F1} saves {worst:F1} m of driving over the racing line (at most {RallyVerge.CutMarginMetres} m; narrow the verge with vergeLimit or widen the bend)");
+    }
+
+    /// <summary>The largest saving (metres of road driving) of any straight chord between two points of the racing line, up to 260 m apart, that crosses only verge
+    /// (and road): the chord is driven at <paramref name="speedFactor"/> of the road speed off the road. Chords that leave the verge, cross a gap or an open edge, wall or
+    /// shoulder do not count (the kart falls or is stopped). <paramref name="a"/> and <paramref name="b"/> are the sample indexes of the best chord (-1 when there is none).</summary>
+    public static float MaxVergeCutGain(RallyTrack t, RallyTrackModel m, out int a, out int b, float speedFactor = RallyVerge.SpeedCap)
+    {
+        int M = m.Count;
+        float L = m.Length;
+        var lineX = new float[M]; var lineZ = new float[M]; var cum = new float[M + 1];
+        for (int k = 0; k < M; k++) { var (x, z) = m.LinePoint(m.S[k]); lineX[k] = x; lineZ[k] = z; }
+        for (int k = 0; k < M; k++)
+        {
+            int k2 = (k + 1) % M;
+            cum[k + 1] = cum[k] + MathF.Sqrt((lineX[k2] - lineX[k]) * (lineX[k2] - lineX[k]) + (lineZ[k2] - lineZ[k]) * (lineZ[k2] - lineZ[k]));
+        }
+        float lineLen = cum[M];
+        float worst = 0; a = -1; b = -1;
+        int maxSpan = (int)(260f / (L / M));
+        for (int ia = 0; ia < M; ia += 3)
+        {
+            int hint = ia;
+            for (int n = 6; n <= maxSpan; n += 3)
+            {
+                int ib = (ia + n) % M;
+                float arc = ib >= ia ? cum[ib] - cum[ia] : lineLen - cum[ia] + cum[ib];
+                float dx = lineX[ib] - lineX[ia], dz = lineZ[ib] - lineZ[ia];
+                float chord = MathF.Sqrt(dx * dx + dz * dz);
+                if (chord >= arc - RallyVerge.CutMarginMetres) continue;      // cannot win even with no slowdown at all
+                // walk the chord
+                int steps = Math.Max(2, (int)(chord / 3f));
+                float time = 0, prevX = lineX[ia], prevZ = lineZ[ia];
+                bool valid = true;
+                for (int i = 1; i <= steps && valid; i++)
+                {
+                    float f = i / (float)steps;
+                    float px = lineX[ia] + dx * f, pz = lineZ[ia] + dz * f;
+                    var p = m.Project(px, pz, hint); hint = p.Seg;
+                    float rel = m.WrapS(p.S - m.S[ia]);
+                    if (rel > (n + 8) * (L / M) && rel < L - 20f) { valid = false; break; }     // the chord strays near another stretch of road
+                    if (!m.HasGround(p)) { valid = false; break; }
+                    var sec = t.Sections[p.Section];
+                    bool off = MathF.Abs(p.D) > p.Half;
+                    if (off)
+                    {
+                        var edge = p.D > 0 ? sec.RightEdge : sec.LeftEdge;
+                        if (edge != RallyEdge.Verge) { valid = false; break; }      // wall, shoulder or open: not ia way across
+                    }
+                    float seg = MathF.Sqrt((px - prevX) * (px - prevX) + (pz - prevZ) * (pz - prevZ));
+                    time += off ? seg / speedFactor : seg;
+                    prevX = px; prevZ = pz;
+                }
+                if (!valid) continue;
+                float gain = arc - time;      // metres of road driving saved
+                if (gain > worst) { worst = gain; a = ia; b = ib; }
+            }
+        }
+        return worst;
     }
 }

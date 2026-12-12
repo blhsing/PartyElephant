@@ -615,7 +615,7 @@ frame small (≈ 6.6 KB).
   snowplow, cometsled, windup, bigstocking). `gh` 1 = ghost (passes through karts: the first 5 s, and 1.5 s after a respawn).
 - Events (`ev`, `t` tick, `k` kind, `p` player, `v` value; kept in the frame for 20 ticks): `lap` (`v` laps done),
   `lastLap` (final lap begins), `finish` (`v` = finishing place), `lastCall` (first finisher; the countdown starts),
-  `overtake` (`v` = the new place; only when held for 0.75 s, 3 s cooldown per kart), `crash` (wall hit, `v` impact m/s,
+  `overtake` (`v` = the new place; only when held for 0.75 s, 3 s cooldown per kart), `crash` (wall hit; only on tracks that still have walls, `v` impact m/s,
   only ≥ 9), `bump` (kart–kart, `v` closing speed ≥ 3.5, `p` the lighter kart), `boost` (`v` drift tier 1..3, 0 = pad or
   landing), `jump` (`v` air seconds), `landHard` (`v` impact), `fell`, `respawn`, `quit`, `end`.
 - Haptics: `boost` on a drift release, `drift` at each tier, `hit` on a wall, `bump` on a kart, `land` on a hard landing, `tap` on a respawn, `bell` when the final lap begins and at the flag,
@@ -625,7 +625,7 @@ frame small (≈ 6.6 KB).
   `mg.common.watch`.
 - **Phone view** (message `view` = `{ t:"view", k, me, near, far?, trk?, laps?, night?, mir? }`): `me` = your own kart in
   full (`x y z h vx vy vz om gr dr bo sf s lp pl s_ d hf car wr`: world velocity, yaw rate, grounded, signed drift tier,
-  boost seconds left, surface 0 road 1 snow 2 deepSnow 3 ice 4 icing 5 boost, state as `s` above, lap, place, `s_`
+  boost seconds left, surface 0 road 1 snow 2 deepSnow (also the soft verge beside the road) 3 ice 4 icing 5 boost, state as `s` above, lap, place, `s_`
   distance along the track, `d` lateral offset, `hf` half road width, car, wrong-way 0/1); `near` = the 12 nearest karts
   (`id x y z h sp s`) at the full view rate; `far` = everyone else (`id x z`), sent about every 12th message; `trk laps night mir`
   only in the first (full) message of a connection.

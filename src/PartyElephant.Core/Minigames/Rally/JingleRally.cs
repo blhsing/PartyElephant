@@ -187,6 +187,9 @@ public partial class JingleRally : SimBase
         _order = Enumerable.Range(0, N).OrderBy(i => _k[i].GridSlot).ToArray();
     }
 
+    /// <summary>Surface code on the phone wire (RallyOwn.Sf): the verge is reported as deep snow (2) so older phone views keep working.</summary>
+    private static int SurfaceCode(RallySurface s) => s == RallySurface.Verge ? (int)RallySurface.DeepSnow : (int)s;
+
     private static int IndexOf(RallyCar c) { for (int i = 0; i < RallyCars.All.Count; i++) if (RallyCars.All[i].Id == c.Id) return i; return 0; }
 
     // ---------------- public helpers ----------------
@@ -388,6 +391,7 @@ public partial class JingleRally : SimBase
         float capMul = RallyTrackModel.SurfaceCap(surf);
         float gripS = RallyTrackModel.SurfaceGrip(surf);
         if (surf is RallySurface.Snow or RallySurface.DeepSnow) { capMul = 1f - (1f - capMul) * (1f - ignore); gripS = 1f - (1f - gripS) * (1f - 0.5f * ignore); }
+        if (surf == RallySurface.Verge) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
         if (surf is RallySurface.Ice or RallySurface.Icing) gripS *= car.IceGrip;
         if (surf == RallySurface.Boost && k.Grounded && k.BoostTicks < 20)
         {
@@ -447,6 +451,7 @@ public partial class JingleRally : SimBase
             }
             // little drag on rough ground
             if (surf == RallySurface.DeepSnow) { float dr = 1f - 0.4f * dt; k.Vx *= dr; k.Vz *= dr; }
+            else if (surf == RallySurface.Verge) { float dr = 1f - RallyVerge.Drag * (1f - 0.5f * ignore) * dt; k.Vx *= dr; k.Vz *= dr; }
         }
         else
         {
@@ -727,6 +732,9 @@ public partial class JingleRally : SimBase
         float L = _m.Length;
         float ds = tp.S - k.PrevS;
         if (ds > L * 0.5f) ds -= L; else if (ds < -L * 0.5f) ds += L;
+        // ground truth for progress: the projection may never jump along the track (a kart cannot hop to another stretch of road across a verge)
+        float maxStep = 3f * MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz) * Dt + 3f;
+        if (MathF.Abs(ds) > maxStep) ds = 0f;
         float prevTot = k.Tot;
         k.Tot += ds; k.PrevS = tp.S;
 
@@ -892,7 +900,7 @@ public partial class JingleRally : SimBase
         if (!Index.TryGetValue(playerId, out int i)) return null;
         var k = _k[i];
         var me = new RallyOwn(R2(k.X), R2(k.Y), R2(k.Z), R3(k.Psi), R2(k.Vx), R2(k.Vy), R2(k.Vz), R2(k.Om), k.Grounded ? 1 : 0,
-            k.Drifting ? k.DriftTier * k.DriftDir : 0, R2(k.BoostTicks * Dt), (int)k.Surface, StateCode(k), Math.Min(k.LapsDone + 1, _laps),
+            k.Drifting ? k.DriftTier * k.DriftDir : 0, R2(k.BoostTicks * Dt), SurfaceCode(k.Surface), StateCode(k), Math.Min(k.LapsDone + 1, _laps),
             k.Place, R2(k.Tp.S), R2(k.Tp.D), R2(k.Tp.Half), k.CarIndex, k.WrongWay > 45 ? 1 : 0);
         // 12 nearest
         var cand = new List<(float D, int J)>(N);
