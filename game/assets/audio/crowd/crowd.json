@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "comment": "Crowd samples for the live broadcast (docs/AUDIO.md, 'Crowd'). Paths relative to res://assets/audio/. Built by tools/audio/crowd/make_crowd.py.",
+  "beds": {
+    "murmur": {
+      "file": "crowd/bed_murmur.wav",
+      "gain_db": 0.0,
+      "loop": true,
+      "length": 20.0
+    },
+    "lively": {
+      "file": "crowd/bed_lively.wav",
+      "gain_db": 0.0,
+      "loop": true,
+      "length": 20.0
+    },
+    "roaring": {
+      "file": "crowd/bed_roaring.wav",
+      "gain_db": 0.0,
+      "loop": true,
+      "length": 18.0
+    }
+  },
+  "oneshots": {
+    "cheer": [
+      {
+        "file": "crowd/cheer_1.wav",
+        "gain_db": 0.0,
+        "length": 2.433
+      },
+      {
+        "file": "crowd/cheer_2.wav",
+        "gain_db": 0.0,
+        "length": 2.985
+      },
+      {
+        "file": "crowd/cheer_3.wav",
+        "gain_db": 0.0,
+        "length": 4.475
+      },
+      {
+        "file": "crowd/cheer_4.wav",
+        "gain_db": 0.0,
+        "length": 4.5
+      },
+      {
+        "file": "crowd/cheer_5.wav",
+        "gain_db": 0.0,
+        "length": 3.5
+      }
+    ],
+    "roar": [
+      {
+        "file": "crowd/roar_1.wav",
+        "gain_db": 0.0,
+        "length": 4.5
+      },
+      {
+        "file": "crowd/roar_2.wav",
+        "gain_db": 0.0,
+        "length": 4.5
+      },
+      {
+        "file": "crowd/roar_3.wav",
+        "gain_db": 0.0,
+        "length": 4.5
+      },
+      {
+        "file": "crowd/roar_4.wav",
+        "gain_db": 0.0,
+        "length": 4.5
+      }
+    ],
+    "gasp": [
+      {
+        "file": "crowd/gasp_1.wav",
+        "gain_db": 0.0,
+        "length": 3.314
+      },
+      {
+        "file": "crowd/gasp_2.wav",
+        "gain_db": 0.0,
+        "length": 2.865
+      },
+      {
+        "file": "crowd/gasp_3.wav",
+        "gain_db": 0.0,
+        "length": 1.699
+      },
+      {
+        "file": "crowd/gasp_4.wav",
+        "gain_db": 0.0,
+        "length": 1.541
+      }
+    ],
+    "ooh": [
+      {
+        "file": "crowd/ooh_1.wav",
+        "gain_db": 0.0,
+        "length": 2.81
+      },
+      {
+        "file": "crowd/ooh_2.wav",
+        "gain_db": 0.0,
+        "length": 2.923
+      },
+      {
+        "file": "crowd/ooh_3.wav",
+        "gain_db": 0.0,
+        "length": 6.269
+      },
+      {
+        "file": "crowd/ooh_4.wav",
+        "gain_db": 0.0,
+        "length": 2.723
+      },
+      {
+        "file": "crowd/ooh_5.wav",
+        "gain_db": 0.0,
+        "length": 2.601
+      }
+    ],
+    "laugh": [
+      {
+        "file": "crowd/laugh_1.wav",
+        "gain_db": 0.0,
+        "length": 2.106
+      },
+      {
+        "file": "crowd/laugh_2.wav",
+        "gain_db": 0.0,
+        "length": 3.242
+      },
+      {
+        "file": "crowd/laugh_3.wav",
+        "gain_db": 0.0,
+        "length": 3.689
+      },
+      {
+        "file": "crowd/laugh_4.wav",
+        "gain_db": 0.0,
+        "length": 4.623
+      },
+      {
+        "file": "crowd/laugh_5.wav",
+        "gain_db": 0.0,
+        "length": 5.6
+      }
+    ],
+    "groan": [
+      {
+        "file": "crowd/groan_1.wav",
+        "gain_db": 0.0,
+        "length": 3.081
+      },
+      {
+        "file": "crowd/groan_2.wav",
+        "gain_db": 0.0,
+        "length": 3.149
+      },
+      {
+        "file": "crowd/groan_3.wav",
+        "gain_db": 0.0,
+        "length": 2.254
+      }
+    ],
+    "boo": [
+      {
+        "file": "crowd/boo_1.wav",
+        "gain_db": 0.0,
+        "length": 2.786
+      },
+      {
+        "file": "crowd/boo_2.wav",
+        "gain_db": 0.0,
+        "length": 2.833
+      },
+      {
+        "file": "crowd/boo_3.wav",
+        "gain_db": 0.0,
+        "length": 2.694
+      }
+    ],
+    "applause": [
+      {
+        "file": "crowd/applause_1.wav",
+        "gain_db": 0.0,
+        "length": 5.0
+      },
+      {
+        "file": "crowd/applause_2.wav",
+        "gain_db": 0.0,
+        "length": 5.677
+      },
+      {
+        "file": "crowd/applause_3.wav",
+        "gain_db": 0.0,
+        "length": 3.782
+      },
+      {
+        "file": "crowd/applause_4.wav",
+        "gain_db": 0.0,
+        "length": 5.0
+      },
+      {
+        "file": "crowd/applause_5.wav",
+        "gain_db": 0.0,
+        "length": 6.047
+      }
+    ],
+    "chant": [
+      {
+        "file": "crowd/chant_1.wav",
+        "gain_db": 0.0,
+        "length": 4.907
+      },
+      {
+        "file": "crowd/chant_2.wav",
+        "gain_db": 0.0,
+        "length": 3.0
+      },
+      {
+        "file": "crowd/chant_3.wav",
+        "gain_db": 0.0,
+        "length": 3.0
+      }
+    ]
+  }
+}

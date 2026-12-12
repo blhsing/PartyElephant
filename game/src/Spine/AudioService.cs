@@ -44,6 +44,7 @@ public partial class AudioService : Node
         EnsureBus(SfxBus);
         EnsureBus(CommentaryBus);
         EnsureBus(CrowdBus);
+        AddLimiter(CrowdBus);
         if (Args.Mute) AudioServer.SetBusMute(0, true);
         _musicA = NewPlayer(MusicBus);
         _musicB = NewPlayer(MusicBus);
@@ -57,6 +58,15 @@ public partial class AudioService : Node
         int i = AudioServer.BusCount - 1;
         AudioServer.SetBusName(i, name);
         AudioServer.SetBusSend(i, "Master");
+    }
+
+    /// <summary>A hard limiter at -1 dBFS on the bus, so beds plus a few overlapping reactions never get uncomfortable on a TV.</summary>
+    private static void AddLimiter(string bus)
+    {
+        int i = AudioServer.GetBusIndex(bus);
+        if (i < 0 || AudioServer.GetBusEffectCount(i) > 0) return;
+        AudioServer.AddBusEffect(i, new AudioEffectHardLimiter { CeilingDb = -1f, PreGainDb = 0f, Release = 0.1f });
+        Log.Info("audio", $"bus {bus}: hard limiter at -1 dB");
     }
 
     private AudioStreamPlayer NewPlayer(string bus)

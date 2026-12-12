@@ -59,10 +59,19 @@ public sealed class Director
         _lastSpeechEnd = now;       // the first banter waits for a quiet spell, not for the game start
     }
 
-    public void Push(BroadcastEvent e, double now)
+    /// <summary>
+    /// Counts an event towards the excitement level only: no speech request follows. The crowd uses this when the hosts
+    /// are not available (no speech server, the Fallback and crowd-only modes), so the beds still follow the action.
+    /// </summary>
+    public void Observe(BroadcastEvent e, double now)
     {
         _recent.Add((now, e.Significance));
         if (_recent.Count > 64) _recent.RemoveRange(0, _recent.Count - 64);
+    }
+
+    public void Push(BroadcastEvent e, double now)
+    {
+        Observe(e, now);
         if (e.Significance >= EventFeed.MinSignificance || e.Kind is "start" or "winner") _pending.Add((e, now));
     }
 

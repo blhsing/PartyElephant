@@ -24,4 +24,7 @@ public sealed record SpeechRequest(
 {
     /// <summary>Game time in seconds the line was created for; the client drops play-by-play that starts too late.</summary>
     public double CreatedAt { get; init; }
+
+    /// <summary>The writer marked this line as a joke: the crowd laughs once it has been spoken (plan 4.10).</summary>
+    public bool Laugh { get; init; }
 }
