@@ -16,10 +16,11 @@ export const K = {
 
 // RallyCar stat tables (1..5 -> physics)
 const TOP = [22, 24, 26, 28, 30], ACC = [9.5, 11.5, 13.5, 16, 18.5], YAW = [1.9, 2.1, 2.3, 2.5, 2.7], GRIP = [0.84, 0.92, 1, 1.09, 1.18];
-const DRIFT = [0.6, 0.8, 1, 1.4, 2.2], IGN = [0, 0.15, 0.3, 0.55, 1];
+const DRIFT = [0.6, 0.8, 1, 1.4, 2.2], IGN = [0, 0.15, 0.3, 0.55, 1], MASS = [0.7, 0.85, 1, 1.25, 1.6];
+export const BUMP_RESTITUTION = 0.35;
 const at = (t, s) => t[Math.min(5, Math.max(1, s)) - 1];
 const mk = (id, sp, ac, ha, we, dr, off, ice = 1, lift = 1) => ({
-  id, top: at(TOP, sp), acc: at(ACC, ac), yaw: at(YAW, ha), grip: at(GRIP, ha), driftRate: at(DRIFT, dr), ignore: at(IGN, off), iceGrip: ice, jumpLift: lift, stats: [sp, ac, ha, we, dr, off],
+  id, top: at(TOP, sp), acc: at(ACC, ac), yaw: at(YAW, ha), grip: at(GRIP, ha), driftRate: at(DRIFT, dr), ignore: at(IGN, off), mass: at(MASS, we), iceGrip: ice, jumpLift: lift, stats: [sp, ac, ha, we, dr, off],
 });
 /** Index = the `car` field of the phone view. */
 export const CARS = [
@@ -38,7 +39,11 @@ export class KartSim {
     this.drifting = false; this.driftDir = 0; this.driftCharge = 0; this.driftTier = 0;
     this.boostTicks = 0; this.boostStr = 0;
     this.steer = 0; this.accel = false; this.brake = false;
-    this.surface = 0; this.events = [];        // local cues: 'land','boost','fell'
+    this.surface = 0; this.events = [];        // local cues: 'land','boost','fell','bump'
+    this.rivals = null;                        // () => [{x,y,z,vx,vz,mass}] the other karts this substep (kart-to-kart contact); null = none
+    this.contactMinClosing = 0;                // m/s: slower contacts are left to the server (estimated rivals make them noise)
+    this.contactMargin = 0;                    // metres the rivals must overlap before it counts (their positions are estimates)
+    this.ghost = false;                        // ghost karts (start, just respawned) pass through the others
   }
 
   /** Replaces the whole state with the server's own-kart view (`me`), e.g. the first sample or after a big miss. */
@@ -56,6 +61,9 @@ export class KartSim {
     this.state = me.s >= 3 && me.s <= 6 ? 'lost' : 'racing';
     this.seg = -1; this.tp = this.m.project(this.x, this.z, this.seg); this.seg = this.tp.seg;
   }
+
+  /** Copies the whole state of another kart (same track model). */
+  copyFrom(o) { const ev = this.events; Object.assign(this, o); this.events = ev; ev.length = 0; }
 
   /** One 60 Hz tick (two 1/120 s substeps) with the pad: steer -1..1, accel, brake. */
   tick(steer, accel, brake) {
@@ -79,7 +87,29 @@ export class KartSim {
       if (tier > this.driftTier) this.driftTier = tier;
     }
     const dt = DT / 2;
-    for (let i = 0; i < 2 && this.state === 'racing'; i++) this._step(dt);
+    for (let i = 0; i < 2 && this.state === 'racing'; i++) { this._step(dt); if (this.rivals && !this.ghost && this.state === 'racing') this._collide(this.rivals(i)); }
+  }
+
+  /** CollideKarts of JingleRally.cs for this kart against the others (a rival is not changed here: the server moves it and
+   *  the next sample shows it). Rivals: {x,y,z,vx,vz,mass}. */
+  _collide(list) {
+    const rr = 2 * K.kartRadius - this.contactMargin, ma = this.car.mass;
+    for (const o of list) {
+      if (Math.abs(this.y - o.y) > 1.5) continue;
+      const dx = this.x - o.x, dz = this.z - o.z, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) continue;
+      let d = Math.sqrt(d2), nx, nz;
+      if (d < 1e-4) { nx = 1; nz = 0; d = 0; } else { nx = dx / d; nz = dz / d; }
+      if (this.contactMinClosing > 0 && -((this.vx - o.vx) * nx + (this.vz - o.vz) * nz) < this.contactMinClosing) continue;   // resting contact: the server's samples handle it
+      const mb = o.mass, inv = 1 / (ma + mb), pen = rr - d;
+      this.x += nx * pen * (mb * inv); this.z += nz * pen * (mb * inv);
+      const vn = (this.vx - o.vx) * nx + (this.vz - o.vz) * nz;
+      if (vn >= 0) continue;
+      const j = -(1 + BUMP_RESTITUTION) * vn / (1 / ma + 1 / mb);
+      this.vx += nx * j / ma; this.vz += nz * j / ma;
+      const closing = -vn;
+      if (closing > 3.5) { this.events.push('bump'); if (this.drifting && closing > 8) this._endDrift(false); }
+    }
   }
 
   _boost(seconds, strength) {

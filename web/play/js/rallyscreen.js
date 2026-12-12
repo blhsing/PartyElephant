@@ -198,6 +198,7 @@ export function makeDrive(mg, helpers = {}) {
         st.model = new TrackModel(full.mir ? mirrorTrack(json) : json);
         st.predictor = new Predictor(st.model);
         st.predictor.rttMs = (S.conn && S.conn.rtt) || 40;
+        if (!env.qs.has('nobump')) st.predictor.rivals = st.others;
         makeRenderer();
         if (st.pending) { const m = st.pending; st.pending = null; ctl.driveView(m); }
         changed();
@@ -472,7 +473,7 @@ export function makeDrive(mg, helpers = {}) {
     const me = { x: sh ? sh.x : k.x, y: sh ? sh.y : k.y, z: sh ? sh.z : k.z, psi: sh ? sh.psi : k.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode };
     const om = st.others.sample(now, 100);
     const list = [];
-    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: 0, slot: slotOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
+    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot: slotOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
     list.sort((a, b) => a.d - b.d);
     const roll = (steering.deg || 0) * Math.PI / 180;
     st.renderer.render({ me, others: list, myslot: slotOf(S.playerId), roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, steer: pad.steer }, dt);
@@ -484,6 +485,7 @@ export function makeDrive(mg, helpers = {}) {
     st.fpsMeasured = (st.fpsMeasured || 60) * 0.98 + (1000 / Math.max(1, dtMs)) * 0.02;
   }
   layout();
+  if (S.fullView) { const fv = S.fullView; S.fullView = null; ctl.driveView(fv); }
   raf = requestAnimationFrame(frame);
   if (!st.touchPref && !sensorUsable()) probeMotion();
 

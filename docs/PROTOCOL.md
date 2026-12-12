@@ -624,10 +624,10 @@ frame small (≈ 6.6 KB).
   tier, boosting 0/1, wrongWay 0/1]. Hint keys: `mg.rally.hint`, `mg.rally.wrongWay`, `mg.common.respawning`,
   `mg.common.watch`.
 - **Phone view** (message `view` = `{ t:"view", k, me, near, far?, trk?, laps?, night?, mir? }`): `me` = your own kart in
-  full (`x y z h vx vy vz om gr dr bo sf s lp pl s_ d hf car wr`: world velocity, yaw rate, grounded, signed drift tier,
+  full (`x y z h vx vy vz om gr dr bo sf s lp pl s_ d hf car wr gh`: world velocity, yaw rate, grounded, signed drift tier,
   boost seconds left, surface 0 road 1 snow 2 deepSnow 3 ice 4 icing 5 boost, state as `s` above, lap, place, `s_`
-  distance along the track, `d` lateral offset, `hf` half road width, car, wrong-way 0/1); `near` = the 12 nearest karts
-  (`id x y z h sp s`) at the full view rate; `far` = everyone else (`id x z`), sent about every 12th message; `trk laps night mir`
+  distance along the track, `d` lateral offset, `hf` half road width, car, wrong-way 0/1, `gh` 1 while a ghost: no kart-against-kart contact); `near` = the 12 nearest karts
+  (`id x y z h sp s car gh`: car index into the six cars, ghost flag) at the full view rate; `far` = everyone else (`id x z`), sent about every 12th message; `trk laps night mir`
   only in the first (full) message of a connection.
 
 ## Network (owner: network module)

@@ -19,3 +19,4 @@ __pycache__/
 *.pyc
 models/
 node_modules/
+web/test/rally-pileup-*.json

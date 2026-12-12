@@ -57,8 +57,9 @@ public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, s
 /// <param name="Vx">World velocity; Om yaw rate; Gr 1 on the ground; Dr signed drift tier (0 none; the sign is the direction);
 /// Bo boost seconds left; Sf surface (0 road, 1 snow, 2 deepSnow, 3 ice, 4 icing, 5 boost); D lateral offset from the centreline; Hf half road width.</param>
 public readonly record struct RallyOwn(float X, float Y, float Z, float H, float Vx, float Vy, float Vz, float Om, int Gr, int Dr, float Bo,
-    int Sf, int S, int Lp, int Pl, float S_, float D, float Hf, int Car, int Wr);
-public readonly record struct RallyNear(int Id, float X, float Y, float Z, float H, float Sp, int S);
+    int Sf, int S, int Lp, int Pl, float S_, float D, float Hf, int Car, int Wr, int Gh = 0);
+/// <param name="Car">Car index (RallyCars.All); Gh 1 while the kart is a ghost (no kart-against-kart contact).</param>
+public readonly record struct RallyNear(int Id, float X, float Y, float Z, float H, float Sp, int S, int Car = 0, int Gh = 0);
 public readonly record struct RallyFar(int Id, float X, float Z);
 
 public partial class JingleRally : SimBase
@@ -893,7 +894,7 @@ public partial class JingleRally : SimBase
         var k = _k[i];
         var me = new RallyOwn(R2(k.X), R2(k.Y), R2(k.Z), R3(k.Psi), R2(k.Vx), R2(k.Vy), R2(k.Vz), R2(k.Om), k.Grounded ? 1 : 0,
             k.Drifting ? k.DriftTier * k.DriftDir : 0, R2(k.BoostTicks * Dt), (int)k.Surface, StateCode(k), Math.Min(k.LapsDone + 1, _laps),
-            k.Place, R2(k.Tp.S), R2(k.Tp.D), R2(k.Tp.Half), k.CarIndex, k.WrongWay > 45 ? 1 : 0);
+            k.Place, R2(k.Tp.S), R2(k.Tp.D), R2(k.Tp.Half), k.CarIndex, k.WrongWay > 45 ? 1 : 0, k.GhostTicks > 0 ? 1 : 0);
         // 12 nearest
         var cand = new List<(float D, int J)>(N);
         for (int j = 0; j < N; j++)
@@ -909,7 +910,7 @@ public partial class JingleRally : SimBase
         {
             var o = _k[cand[c].J];
             near[c] = new RallyNear(P[cand[c].J].PlayerId, R2(o.X), R2(o.Y), R2(o.Z), R3(o.Psi),
-                R2(MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz)), StateCode(o));
+                R2(MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz)), StateCode(o), o.CarIndex, o.GhostTicks > 0 ? 1 : 0);
         }
         RallyFar[]? far = null;
         if (full || TickNo % 12 == 0)

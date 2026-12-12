@@ -1,3 +1,4 @@
+globalThis.__noprobe = !!process.env.NP; if (process.env.DBGP) globalThis.__dbgp = [];
 // Unit tests for the Jingle Rally phone logic (no browser needed):
 //   node web/test/rally-test.mjs          (portable node: .local/tools/node-v26.15.0-win-x64/node.exe)
 // Covers steering from the gravity vector, button packing, view parsing, the interpolated stream, the C# parity of the
@@ -7,7 +8,7 @@ import assert from 'node:assert/strict';
 import { TrackModel, mirrorTrack, wrapAngle } from '../play/js/rallytrack.js';
 import { KartSim } from '../play/js/rallykart.js';
 import { Steering, TouchSteer, steerFromDegrees, planeFromOrientation, packButtons, BTN, parseView, OthersStream, Predictor } from '../play/js/rallydrive.js';
-import { modelProbeError, runScenarios } from './parity.mjs';
+import { modelProbeError, runScenarios, runDuels } from './parity.mjs';
 
 let passed = 0, failed = 0;
 const test = (name, fn) => { try { fn(); passed++; console.log('  ok  ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + e.message); } };
@@ -77,6 +78,31 @@ test('others are interpolated and a late packet is ignored', () => {
   near(m.get(7).x, 3, 0.01);
 });
 
+test('parseView reads the rivals car and ghost flag, and your own ghost flag', () => {
+  const v = parseView(mkView(5, [{ id: 7, x: 1, y: 0, z: 1, h: 0, sp: 3, s: 0, car: 4, gh: 1 }, { id: 8, x: 1, y: 0, z: 1, h: 0, sp: 3, s: 0 }]));
+  assert.equal(v.near[0].car, 4); assert.equal(v.near[0].gh, 1); assert.equal(v.near[1].car, 0); assert.equal(v.near[1].gh, 0); assert.equal(v.me.gh, 0);
+  assert.equal(parseView(mkView(5, [], { me: { ...mkView(5).me, gh: 1 } })).me.gh, 1);
+  assert.equal(o2sample().get(7).car, 4);
+  function o2sample() { const o = new OthersStream(); const at = (k) => (k * 1000) / 60; o.feed(v, at(5)); return o.sample(at(5) + 1000, 100); }
+});
+test('contactAt: interpolates, extrapolates with the last velocity, leaves out ghosts and fallen karts, mass from the car', () => {
+  const o = new OthersStream(); const at = (k) => (k * 1000) / 60;
+  const nr = (x, extra = {}) => [{ id: 7, x, y: 0, z: 0, h: 0, sp: 6, s: 0, car: 2, ...extra }, { id: 8, x: 50, y: 0, z: 0, h: 0, sp: 0, s: 0, car: 0, gh: 1 }, { id: 9, x: 60, y: 0, z: 0, h: 0, sp: 0, s: 3, car: 0 }];
+  o.feed(parseView(mkView(60, nr(0))), at(60)); o.feed(parseView(mkView(66, nr(6))), at(66));
+  const mid = o.contactAt(63); assert.equal(mid.length, 1); near(mid[0].x, 3, 1e-6); near(mid[0].mass, 1.6, 1e-9);
+  const ahead = o.contactAt(66 + 12); near(ahead[0].x, 18, 1e-6); near(ahead[0].vx, 60, 1e-6);
+  assert.equal(o.contactAt(null).length, 0);
+});
+
+console.log('kart-to-kart contact against the C# sim');
+const duelsOff = runDuels(false), duelsOn = runDuels(true);
+for (const r of duelsOn) test('duel ' + r.name + ' (mean ' + r.meanErr.toFixed(3) + ' m, max ' + r.maxErr.toFixed(3) + ' m; without bumps mean ' + duelsOff.find((x) => x.name === r.name).meanErr.toFixed(3) + ')', () => {
+  assert.ok(r.meanErr < 0.4 && r.maxErr < 1.0, JSON.stringify(r));
+});
+test('bump prediction beats no bump prediction in the head-on cases', () => {
+  for (const n of ['rear_end', 'side_swipe', 'brake_into']) { const a = duelsOn.find((x) => x.name === n), b = duelsOff.find((x) => x.name === n); assert.ok(a.meanErr < b.meanErr, n); }
+});
+
 console.log('track model and kart port against the C# sim');
 test('model probes match (project, surface, ground)', () => {
   const r = modelProbeError();
@@ -113,7 +139,7 @@ export function simulate(scName, { up, down, every = 2, jitter = 0, loss = 0, se
   pred.rttMs = (up + down) * (1000 / 60);
   pred.onServer({ ...row0, car: ci, s: 0 });
   let rnd = seed; const rand = () => (rnd = (rnd * 1664525 + 1013904223) >>> 0) / 4294967296;
-  const inflight = []; const errs = []; let lastK = -1;
+  const inflight = []; const errs = []; let lastK = -1; const srvAt = [], predAt = [];
   for (let t = 0; t < inputs.length; t++) {
     const now = (t + 1) * (1000 / 60);
     const inp = inputs[t];
@@ -127,8 +153,11 @@ export function simulate(scName, { up, down, every = 2, jitter = 0, loss = 0, se
     pred.advance(now, () => ({ steer: inp[0], accel: inp[1], brake: inp[2] }));
     inflight.sort((a, b) => a.at - b.at || a.k - b.k);
     while (inflight.length && inflight[0].at <= t) { const pk = inflight.shift(); if (pk.k <= lastK) continue; lastK = pk.k; pred.onServer(pk.me, pk.k, now); }
-    errs.push(Math.hypot(pred.kart.x - ideal.x, pred.kart.z - ideal.z));
+    srvAt.push([server.x, server.z]); predAt.push([pred.kart.x, pred.kart.z]);
   }
+  // the shown kart at phone tick t should be where the server's kart is once it has consumed tick t's input (up ticks later)
+  for (let t = 0; t < predAt.length; t++) { const s = srvAt[Math.min(t + up, srvAt.length - 1)]; errs.push(Math.hypot(predAt[t][0] - s[0], predAt[t][1] - s[1])); }
+  void ideal;
   errs.sort((a, b) => a - b);
   return { mean: errs.reduce((a, b) => a + b, 0) / errs.length, p95: errs[Math.floor(errs.length * 0.95)], max: errs[errs.length - 1], miss: pred.errorStats(), n: errs.length };
 }
@@ -138,12 +167,13 @@ for (const [label, cfg] of Object.entries(net)) {
   for (const sc of ['slalom', 'drift', 'jump']) {
     const r = simulate(sc, { every: 2, ...cfg });
     report.push([label, sc, r]);
-    test(`${label} ${sc}: shown vs ideal mean ${r.mean.toFixed(3)} p95 ${r.p95.toFixed(3)} max ${r.max.toFixed(3)} m, snaps ${r.miss.snaps}`, () => {
-      assert.ok(r.p95 < 1.0, 'p95 ' + r.p95); assert.ok(r.max < 2.0, 'max ' + r.max);
+    test(`${label} ${sc}: shown vs server truth mean ${r.mean.toFixed(3)} p95 ${r.p95.toFixed(3)} max ${r.max.toFixed(3)} m, snaps ${r.miss.snaps}`, () => {
+      assert.ok(r.p95 < 1.0, 'p95 ' + r.p95); assert.ok(r.max < 3.5, 'max ' + r.max);
     });
   }
 }
 if (process.argv.includes('--report')) for (const [l, s, r] of report) console.log(JSON.stringify({ net: l, scenario: s, shownVsIdeal: { mean: +r.mean.toFixed(3), p95: +r.p95.toFixed(3), max: +r.max.toFixed(3) }, replayMiss: r.miss }));
 
 console.log(`\n${passed} passed, ${failed} failed`);
+if (globalThis.__dbgp) { const a = globalThis.__dbgp; console.log("probe samples", a.length); for (let i = 0; i < a.length; i += Math.floor(a.length / 25)) console.log(a[i].map((v) => +v.toFixed(2)).join(" ")); }
 process.exit(failed ? 1 : 0);

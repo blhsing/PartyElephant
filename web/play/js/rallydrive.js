@@ -5,7 +5,7 @@
 //   - Parsing of the server's `view` message and the interpolated stream of the other karts.
 //   - The own-kart predictor: runs the JS kart port (rallykart.js) on the player's own inputs and reconciles with the
 //     server's own-kart view by replaying the inputs sent since (KART_BROADCAST_PLAN 1.6).
-import { KartSim, HZ } from './rallykart.js';
+import { KartSim, HZ, CARS } from './rallykart.js';
 import { wrapAngle } from './rallytrack.js';
 
 const DEG = Math.PI / 180;
@@ -88,8 +88,8 @@ export function parseView(m) {
   return {
     k: m.k,
     me: { x: n(me.x), y: n(me.y), z: n(me.z), h: n(me.h), vx: n(me.vx), vy: n(me.vy), vz: n(me.vz), om: n(me.om), gr: n(me.gr), dr: n(me.dr), bo: n(me.bo), sf: n(me.sf),
-      s: n(me.s), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr) },
-    near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s) })),
+      s: n(me.s), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr), gh: n(me.gh) },
+    near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh) })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z) })) : null,
     full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir } : null,
   };
@@ -114,6 +114,35 @@ export class OthersStream {
     if (v.far) { for (const o of v.far) this.far.set(o.id, o); this.farAt = nowMs; }
     return true;
   }
+  /** The server tick whose packet reaches us now at the least delay (the stream clock): the newest state we could have. */
+  clockTick(nowMs) { return this.base == null ? null : ((nowMs - this.base) * HZ) / 1000; }
+
+  /**
+   * The rivals' kart-contact state at server tick `tick` (may be past the newest sample): interpolated between samples,
+   * extrapolated with the last measured velocity beyond it (at most 30 ticks). The velocity is the one measured over the
+   * interval before: contact changes a kart's velocity only after the contact, as in the sim's own order.
+   * Returns [{id,x,y,z,vx,vz,mass}] (ghosts, falling and finished karts left out).
+   */
+  contactAt(tick) {
+    const b = this.buf, out = [];
+    if (b.length < 1 || tick == null) return out;
+    let i = b.length - 1; while (i > 0 && b[i].k > tick) i--;
+    const a = b[i], n = b[Math.min(i + 1, b.length - 1)], p = i > 0 ? b[i - 1] : a;
+    for (const [id, o] of a.near) {
+      if (o.gh || o.s > 2) continue;
+      const q = p.near.get(id), dk = q ? a.k - p.k : 0;
+      let vx, vz;
+      if (q && dk > 0 && dk < 12) { vx = (o.x - q.x) * HZ / dk; vz = (o.z - q.z) * HZ / dk; }
+      else { vx = Math.sin(o.h) * o.sp; vz = -Math.cos(o.h) * o.sp; }
+      const nx = n !== a ? n.near.get(id) : null;
+      let x, y, z;
+      if (nx && n.k > a.k && tick < n.k) { const f = Math.max(0, (tick - a.k) / (n.k - a.k)); x = o.x + (nx.x - o.x) * f; y = o.y + (nx.y - o.y) * f; z = o.z + (nx.z - o.z) * f; }
+      else { const dt = Math.min(30, Math.max(0, tick - a.k)) / HZ; x = o.x + vx * dt; y = o.y; z = o.z + vz * dt; }
+      out.push({ id, x, y, z, vx, vz, mass: (CARS[o.car] || CARS[0]).mass });
+    }
+    return out;
+  }
+
   /** Karts at playback time: Map id -> {x,y,z,h,sp,s}. */
   sample(nowMs, delayMs = 100) {
     const out = new Map();
@@ -128,7 +157,7 @@ export class OthersStream {
     for (const [id, p] of b.near) {
       const q = a.near.get(id);
       if (!q || f >= 1) { out.set(id, p); continue; }
-      out.set(id, { x: q.x + (p.x - q.x) * f, y: q.y + (p.y - q.y) * f, z: q.z + (p.z - q.z) * f, h: q.h + wrapAngle(p.h - q.h) * f, sp: q.sp + (p.sp - q.sp) * f, s: f < 0.5 ? q.s : p.s });
+      out.set(id, { x: q.x + (p.x - q.x) * f, y: q.y + (p.y - q.y) * f, z: q.z + (p.z - q.z) * f, h: q.h + wrapAngle(p.h - q.h) * f, sp: q.sp + (p.sp - q.sp) * f, s: f < 0.5 ? q.s : p.s, car: p.car });
     }
     return out;
   }
@@ -154,6 +183,8 @@ export class Predictor {
     this.serverOwned = false;             // the server decides this kart now (fell, elf carry, finished, gone)
     this.stats = { n: 0, sum: 0, max: 0, snaps: 0, errs: [] };
     this.events = [];
+    this.model = model; this.probe = null; this.contactMargin = 0.1; this.minClosing = 8; this.resyncDist = 0.35;
+    this.rivals = null;                   // OthersStream: kart-to-kart contact is predicted against the interpolated rivals
   }
   reset() { this.followUntil = 0; this.snapTicks = []; this.have = false; this.hist.length = 0; this.ring.length = 0; this.serverOwned = false; this.acc = 0; this.lastNow = 0; }
   get oneWayTicks() { return Math.max(0, Math.round(this.rttMs * 0.5 / (1000 / HZ))); }
@@ -172,6 +203,7 @@ export class Predictor {
       this.hist.push([p.steer, p.accel ? 1 : 0, p.brake ? 1 : 0]);
       if (this.hist.length > INPUT_HISTORY) this.hist.shift();
       this.ticks++;
+      this._contact(nowMs);
       if (this.serverOwned || this.ticks < this.followUntil) continue;
       this.kart.tick(p.steer, p.accel, p.brake);
       if (this.kart.events.length) { this.events.push(...this.kart.events); this.kart.events.length = 0; }
@@ -180,6 +212,19 @@ export class Predictor {
       this.ring.push(snapOf(this.shadow, this.ticks)); if (this.ring.length > RING) this.ring.shift();
     }
     return n;
+  }
+
+  /** Sets what the two karts bump into this tick. The shadow kart is the server's state at (newest sample + down trip); the shown
+   *  kart is the server's state one up trip later. Rivals are looked up at those server ticks. */
+  _contact(nowMs) {
+    const rv = this.rivals, rk = rv && rv.clockTick(nowMs);
+    if (rk == null) { this.kart.rivals = this.shadow.rivals = null; return; }
+    const down = this.oneWayTicks + Math.round(this.excessMs / (1000 / HZ));
+    const t0 = rk + down, t1 = t0 + this.oneWayTicks;
+    this.kart.contactMargin = this.shadow.contactMargin = this.contactMargin; this.kart.contactMinClosing = this.shadow.contactMinClosing = this.minClosing; if (this.probe) this.probe.contactMargin = this.contactMargin;
+    this.shadow.rivals = (sub) => rv.contactAt(t0 + (sub + 1) / 2);
+    this.kartRivals = (sub) => rv.contactAt(t1 + (sub + 1) / 2);
+    if (this.bumpShown) this.kart.rivals = this.kartRivals;
   }
 
   /** Stream clock as in OthersStream: the least delayed recent arrival sets the base; the excess is this packet's jitter. */
@@ -239,6 +284,7 @@ export class Predictor {
     const a = offs.length < 8 ? 0 : 0.3;      // learn the time alignment first, correct after
     const dpsi = wrapAngle(me.h - s0.psi), dvx = me.vx - s0.vx, dvz = me.vz - s0.vz, dvy = me.vy - s0.vy, dom = me.om - s0.om;
     const apply = (t, f) => { t.x += dx * f; t.z += dz * f; t.psi += dpsi * f; t.vx += dvx * f; t.vz += dvz * f; t.om += dom * f; if (me.gr === 0 && !t.grounded) { t.y += dy * f; t.vy += dvy * f; } else if (t.grounded) t.y += dy * f * 0.5; };
+    k.ghost = this.shadow.ghost = !!me.gh;
     apply(k, a); apply(this.shadow, a);
     for (const r of this.ring) { r.x += dx * a; r.z += dz * a; r.psi += dpsi * a; r.vx += dvx * a; r.vz += dvz * a; }
     // discrete state the server decides (drift, boost, air): follow it when it disagrees with the shadow twice in a row
@@ -259,6 +305,19 @@ export class Predictor {
     }
     if (mis.dr >= 2) mis.dr = 0; if (mis.bo >= 2) mis.bo = 0; if (mis.gr >= 2) mis.gr = 0;
     k.surface = me.sf;
+    // The shown kart runs on the newest inputs, the shadow on the delayed ones. The shadow is aligned with what the server did, so
+    // the shown kart should be the shadow carried forward by the up trip's inputs. It drifts from that by a metre or two over a
+    // minute (different timing of the same inputs, contacts the server resolved another way): pull it back, gently.
+    const pr = this.probe || (this.probe = new KartSim(this.m, k.carIndex));
+    pr.copyFrom(this.shadow); pr.contactMargin = this.contactMargin; pr.contactMinClosing = this.minClosing; pr.rivals = this.kartRivals || null; pr.ghost = k.ghost;
+    for (let i = Math.max(0, this.hist.length - this.oneWayTicks); i < this.hist.length; i++) { const h = this.hist[i]; pr.tick(h[0], h[1], h[2]); }
+    pr.events.length = 0;
+    const ex = pr.x - k.x, ez = pr.z - k.z;
+    if (Math.hypot(ex, ez) > this.resyncDist && err < 1.5) {
+      const f = Math.hypot(ex, ez) > 6 ? 1 : 0.4;
+      k.x += ex * f; k.z += ez * f; k.psi += wrapAngle(pr.psi - k.psi) * f; k.vx += (pr.vx - k.vx) * f; k.vz += (pr.vz - k.vz) * f; k.om += (pr.om - k.om) * f;
+      this.stats.resync = (this.stats.resync || 0) + 1;
+    }
   }
 
   /** Mean / 95th percentile / max / snaps of the miss (m) between the shadow kart and the server's sample. */
