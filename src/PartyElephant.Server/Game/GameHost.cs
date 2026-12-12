@@ -41,6 +41,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
 {
     private readonly ServerOptions _options;
     private readonly DataStore _data;
+    private readonly Persistence.PlayerHistoryStore _playerHistory;
     private readonly PhotoStore _photos;
     private readonly ILogger _log;
     private readonly Func<IEnumerable<IPhoneTransport>> _transportSource;
@@ -262,6 +263,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
     {
         _options = options;
         _data = data;
+        _playerHistory = new Persistence.PlayerHistoryStore(data);
         _photos = photos;
         _log = log;
         _transportSource = transports;
@@ -467,7 +469,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         {
             case "gameFinished":
                 if (!Session.State.Demo) // nothing from a demo goes to history
-                    try { _data.WriteHistory(Session.BuildHistory()); }
+                    try { var rec = Session.BuildHistory(); _data.WriteHistory(rec); _playerHistory.Apply(rec); }
                 catch (Exception ex) { _log.LogError(ex, "history write failed"); }
                 break;
             case "settingsChanged":

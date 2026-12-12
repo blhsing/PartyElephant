@@ -161,6 +161,9 @@ public partial class GameClient : Node
     public Task<HostReply> ListSaves() => Request("listSaves");
     /// <summary>data: HistorySummary[].</summary>
     public Task<HostReply> History() => Request("history");
+    /// <summary>Records of the live broadcast's player history for these exact names (plan 4.7 item 4).</summary>
+    public Task<HostReply> PlayerHistory(IEnumerable<string> names) => Request("playerHistory", new { names = System.Linq.Enumerable.ToArray(names) });
+    public Task<HostReply> ClearPlayerHistory() => Request("clearPlayerHistory");
     /// <summary>data: HistoryRecord.</summary>
     public Task<HostReply> HistoryGet(string gameId) => Request("historyGet", new { gameId });
     public Task<HostReply> ResetSettings() => Request("resetSettings");

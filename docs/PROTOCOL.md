@@ -165,6 +165,8 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `save` / `load` / `deleteSave` | `name` | `load` restarts a mid-minigame round from practice, manually paused |
 | `listSaves` | — | `data`: [{name, savedAt, phase, players, round, rounds}] |
 | `history` / `historyGet` | — / `gameId` | `data`: [HistorySummary {gameId, finishedAt, players, rounds, winner}] / HistoryRecord |
+| `playerHistory` | `names` (up to 64) | `data`: {players: [PlayerRecord {name, gamesPlayed, wins, podiums, bestRank, bestRankField, bestPoints, avatars, lastSeen}] for the names that have a record (exact match), known: how many players the file holds}. The local file `playerhistory.json` (next to settings.json) is updated when a game ends (bots, kicked players and demo games do not count; a game counts once) |
+| `clearPlayerHistory` | - | forgets every player and deletes the file (host menu "clear history") |
 | `retake` | `giftId` (null cancels) | the next photo from any phone replaces it |
 | `giftCrop` | `giftId`, `use` (bool), `gameId?` | host only: show the auto-crop (`true`) or the original (`false`); `error: "noCrop"` when the gift has no crop. A gift of the current game changes live (and its history file, if the game has finished); a gift of an earlier game (`gameId`, or derived from the gift id `<gameId>-<n>`) is changed in `history<gameId>.json` (event `historyChanged` {gameId, giftId, cropped}). Logged (`cropOn`/`cropOff`) and in history (`gifts[].cropped`, `crop`). A crop that finishes after the game ended is written into its history record too |
 | `weCancelTurn` | — | awaiting photo → back to choosing; jump-in window → same as `weSkipCountdown`; otherwise skip the current player to the end of the queue |

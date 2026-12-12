@@ -143,6 +143,15 @@ public sealed partial class GameHost
             }
             case "deleteSave": Reply(_data.DeleteSave(Str(m, "name") ?? "")); break;
             case "listSaves": Reply(true, _data.ListSaves()); break;
+            // Player history of the live broadcast (plan 4.7 item 4): records of these exact names, or all cleared.
+            case "playerHistory":
+            {
+                var names = m.TryGetProperty("names", out var ns) && ns.ValueKind == JsonValueKind.Array
+                    ? ns.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).Take(64).ToList() : [];
+                Reply(true, new { players = _playerHistory.Lookup(names), known = _playerHistory.Count });
+                break;
+            }
+            case "clearPlayerHistory": _playerHistory.Clear(); Reply(true); break;
             case "history": Reply(true, _data.ListHistory()); break;
             case "historyGet":
             {

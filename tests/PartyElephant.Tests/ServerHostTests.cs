@@ -240,6 +240,17 @@ public sealed class ServerHostTests : IDisposable
         Host(new { t = "host", cmd = "historyGet", gameId });
         Assert.Equal("Ann", _d.Reply("historyGet").GetProperty("data").GetProperty("ranking")[0].GetProperty("name").GetString());
 
+        // the player history (plan 4.7 item 4) counted the finished game once, by exact name; the host can clear it
+        Host(new { t = "host", cmd = "playerHistory", names = new[] { "Ann", "Nobody" } });
+        var ph = _d.Reply("playerHistory").GetProperty("data");
+        Assert.Equal(1, ph.GetProperty("players").GetArrayLength());
+        Assert.Equal(1, ph.GetProperty("players")[0].GetProperty("gamesPlayed").GetInt32());
+        Assert.True(File.Exists(Path.Combine(_data.Root, "playerhistory.json")));
+        Host(new { t = "host", cmd = "clearPlayerHistory" });
+        Host(new { t = "host", cmd = "playerHistory", names = new[] { "Ann" } });
+        Assert.Equal(0, _d.Reply("playerHistory").GetProperty("data").GetProperty("players").GetArrayLength());
+        Assert.False(File.Exists(Path.Combine(_data.Root, "playerhistory.json")));
+
         Host(new { t = "host", cmd = "newGame" });
         Host(new { t = "host", cmd = "pause" });
         Host(new { t = "host", cmd = "kick", playerId = PlayerId(a) });
