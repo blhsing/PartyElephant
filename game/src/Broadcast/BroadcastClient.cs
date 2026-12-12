@@ -130,6 +130,9 @@ public partial class BroadcastClient : Node
         if (Instance == this) Instance = null;
     }
 
+    /// <summary>The GPU slot's key (from the encrypted endpoint settings); null or empty falls back to the PE_BROADCAST_KEY environment variable. Never logged.</summary>
+    public void SetKey(string? key) => _key = string.IsNullOrEmpty(key) ? System.Environment.GetEnvironmentVariable("PE_BROADCAST_KEY") : key;
+
     /// <summary>Sets the service address (empty = none). A new address starts as <see cref="SpeechServerState.Unknown"/>.</summary>
     public bool Configure(string? url)
     {

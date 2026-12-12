@@ -69,6 +69,25 @@
     "clearHistory": "Clear player history", "clearHistoryConfirm": "Forget every player's record (games, wins, podiums)? The hosts will then treat everyone as new.",
     "historyCleared": "Player history cleared", "historyNote": "What the hosts remember about each player's past games, kept only on this computer."
   },
+  "endpoints": {
+    "title": "Model endpoints", "open": "Model endpoints", "openNote": "Where the hosts' lines are written: hosted models and the GPU server. Everything is off until you switch it on.",
+    "intro": "Each slot has its own switch. Keys are stored encrypted for this Windows user and shown only as set or not set.", "privacy": "A hosted banter writer receives the players' names; research requests never carry a name.",
+    "openai": { "name": "OpenAI Responses", "blurb": "Writes the hosts' banter (recommended: gpt-6-luna, low reasoning)." },
+    "anthropic": { "name": "Anthropic Messages", "blurb": "Research with web search (recommended: Haiku 5.5, reasoning off), or banter." },
+    "gpu": { "name": "GPU speech server", "blurb": "Speaks the hosts' lines on the local network.", "addressHint": "http://host:8700" },
+    "address": "Address", "addressHint": "https://…", "model": "Model", "modelHint": "model name", "reasoning": "Reasoning",
+    "r": { "off": "Off", "low": "Low", "medium": "Medium", "high": "High" },
+    "key": "API key", "keyHint": "paste a key, then press Enter", "keyClear": "Remove", "keySet": "Key: set", "keyNotSet": "Key: not set",
+    "test": "Test",
+    "t": { "testing": "Testing…", "ok": "Works ({s} s)", "notConfigured": "Fill in the address and model first", "unauthorized": "The key was refused",
+      "notFound": "Address or model not found", "rateLimited": "Too many requests, try again", "timeout": "No answer in time", "network": "Cannot connect",
+      "server": "The server reported an error", "badReply": "Unexpected answer" },
+    "banterBy": "Banter is written by", "researchBy": "Research is done by",
+    "banterNone": "No banter writer is ready (switch a slot on and give it an address and model): the hosts use the shipped tips.",
+    "import": "Import from Rushiamy", "importNote": "One time: copies endpoints, model names and keys from Rushiamy. Nothing is read unless you press it; switches stay off.",
+    "i": { "none": "Rushiamy's settings were not found.", "done": "Imported {n} slot(s), {k} key(s). Now switch the slots on.",
+      "keyProblem": "A key could not be read and was left out.", "addressProblem": "An address was skipped (it must be https, or on this computer)." }
+  },
   "mg": {
     "sizzle": {
       "name": "Sizzle Cube", "goal": "Cook all six faces of your steak cube — the sooner you finish, the higher you place!",

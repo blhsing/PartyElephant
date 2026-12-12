@@ -46,6 +46,8 @@ public partial class BroadcastController : Node
     private LineValidator? _validator;
     private string _directorLang = "";
     private PartySetup _setup = PartySetup.None;
+    private string? _gpuBlob;
+    private EndpointStore? _gpuStore;
     private SessionView? _s;
     private string? _runKey, _runGame;
     private bool _winnerPushed;
@@ -122,7 +124,13 @@ public partial class BroadcastController : Node
     {
         _s = s;
         var st = s.Settings;
-        string? url = Args.Value("broadcast-url") is { Length: > 0 } forced ? forced : st.BroadcastUrl;
+        EndpointService.AdoptSettings(st);
+        string? url = Args.Value("broadcast-url") is { Length: > 0 } forced ? forced : EndpointService.SpeechUrl(st);
+        if (EndpointService.Store.Config.Gpu.ProtectedKey is var blob && blob != _gpuBlob || _gpuStore != EndpointService.Store)
+        {
+            _gpuBlob = blob; _gpuStore = EndpointService.Store;
+            Client.SetKey(_gpuStore.GetKey(SlotIds.Gpu));
+        }
         bool changed = Client.Configure(url);
         if (changed && Client.State == SpeechServerState.Unknown) _health.Restart();
 

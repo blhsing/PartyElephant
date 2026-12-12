@@ -69,6 +69,25 @@
     "clearHistory": "清除玩家紀錄", "clearHistoryConfirm": "要忘掉每位玩家的紀錄（場數、勝場、上台次數）嗎？之後主持人會把大家都當成新朋友。",
     "historyCleared": "已清除玩家紀錄", "historyNote": "主持人記得的每位玩家過去的成績，只存在這台電腦上。"
   },
+  "endpoints": {
+    "title": "模型連線", "open": "模型連線", "openNote": "主持人台詞由誰來寫：雲端模型與 GPU 伺服器。全部預設關閉，由你自己打開。",
+    "intro": "每個欄位都有自己的開關。金鑰會用這個 Windows 帳號加密保存，畫面上只會顯示「已設定」或「未設定」。", "privacy": "雲端閒聊寫手會收到玩家的名字；研究查詢絕不帶名字。",
+    "openai": { "name": "OpenAI Responses", "blurb": "負責主持人的閒聊台詞（建議：gpt-6-luna，低推理）。" },
+    "anthropic": { "name": "Anthropic Messages", "blurb": "負責上網查資料（建議：Haiku 5.5，推理關閉），也可以寫閒聊。" },
+    "gpu": { "name": "GPU 語音伺服器", "blurb": "在區域網路上唸出主持人的台詞。", "addressHint": "http://主機:8700" },
+    "address": "位址", "addressHint": "https://…", "model": "模型", "modelHint": "模型名稱", "reasoning": "推理",
+    "r": { "off": "關", "low": "低", "medium": "中", "high": "高" },
+    "key": "API 金鑰", "keyHint": "貼上金鑰後按 Enter", "keyClear": "移除", "keySet": "金鑰：已設定", "keyNotSet": "金鑰：未設定",
+    "test": "測試",
+    "t": { "testing": "測試中…", "ok": "連線正常（{s} 秒）", "notConfigured": "請先填好位址與模型", "unauthorized": "金鑰被拒絕",
+      "notFound": "找不到位址或模型", "rateLimited": "請求太頻繁，請稍後再試", "timeout": "等不到回應", "network": "無法連線",
+      "server": "伺服器回報錯誤", "badReply": "回應內容不如預期" },
+    "banterBy": "閒聊由誰寫", "researchBy": "研究由誰做",
+    "banterNone": "目前沒有可用的閒聊寫手（請打開一個欄位並填好位址與模型）：主持人會使用內建的小提醒。",
+    "import": "從 Rushiamy 匯入", "importNote": "只做一次：從 Rushiamy 複製連線位址、模型名稱與金鑰。不按就不會讀取，開關維持關閉。",
+    "i": { "none": "找不到 Rushiamy 的設定。", "done": "已匯入 {n} 個欄位、{k} 把金鑰。現在請打開需要的欄位。",
+      "keyProblem": "有一把金鑰無法讀取，已略過。", "addressProblem": "有一個位址被略過（必須是 https，或在這台電腦上）。" }
+  },
   "mg": {
     "sizzle": {
       "name": "滋滋骰子牛", "goal": "把骰子牛的六個面都煎熟，越早完成名次越高！",

@@ -239,7 +239,7 @@ public partial class SettingsPanel : ScrollContainer
     private readonly PartySetupForm _party = new();
 
     /// <summary>Something that can speak is set up (a speech server address), so the first-time party-setup step makes sense.</summary>
-    internal static bool SpeechConfigured(GameSettings st) => !string.IsNullOrWhiteSpace(st.BroadcastUrl);
+    internal static bool SpeechConfigured(GameSettings st) => EndpointService.Configured(st);
 
     private void OpenPartySetup()
     {
@@ -285,6 +285,9 @@ public partial class SettingsPanel : ScrollContainer
         left.AddChild(Row(T("settings.hosts.server"), Kit.H(10, _url, _urlTest).Expand()));
         _urlNote = Kit.Wrap("", 24, Pal.InkSoft);
         left.AddChild(_urlNote);
+        var endpoints = new CandyButton(T("endpoints.open"), Candy.Neutral, 26, "gear", () => { if (_modalHost is not null) EndpointsDialog.Open(_modalHost); });
+        endpoints.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        left.AddChild(Kit.H(14, endpoints, Kit.Wrap(T("endpoints.openNote"), 24, Pal.InkSoft).Expand()));
 
     }
 
@@ -360,7 +363,7 @@ public partial class SettingsPanel : ScrollContainer
         if (BroadcastController.Instance is not { } ctl || _cur is null) return;
         string text = _url.Text.Trim();
         string? url = text.Length == 0 ? null : text;
-        if (url != _cur.BroadcastUrl) _ = Client.ChangeSettings(x => x with { BroadcastUrl = url });
+        if (url != _cur.BroadcastUrl) EndpointService.SetGpuAddress(url);
         ctl.Client.Configure(url);
         if (url is null) { ShowServerState(); return; }
         _testing = true;
@@ -483,6 +486,7 @@ public partial class SettingsPanel : ScrollContainer
             _testPick = null;
             OpenPicker(which == "col" ? HostSeat.Colour : HostSeat.PlayByPlay);
         }
+        if (_testEndpoints && IsVisibleInTree() && Size.Y > 0 && Log.Now > 3.8 && _cur is not null) { _testEndpoints = false; EndpointsDialog.Open(_modalHost); }
         if (_testSetup && IsVisibleInTree() && Size.Y > 0 && Log.Now > 3.8 && _cur is not null) { _testSetup = false; OpenPartySetup(); }
         if (_testSampleAt.Count > 0 && Log.Now >= _testSampleAt[0] && IsVisibleInTree())
         {
