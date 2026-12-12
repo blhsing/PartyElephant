@@ -32,6 +32,9 @@ public partial class SettingsPanel : ScrollContainer
     private int _lastLimit = 30, _lastTotal = 8;
     private CandyToggle _botsOn = null!;
     private Stepper _bots = null!;
+    private Stepper _laps = null!;
+    private CandyToggle _rallySplit = null!;
+    private bool OptInSelected() => Client.Session?.Settings.Minigames.Any(MinigameRegistry.OptIn.Contains) == true;
     private Action<int> _skillSel = _ => { };
     private GameSettings? _cur;
 
@@ -114,7 +117,8 @@ public partial class SettingsPanel : ScrollContainer
         var games = new GridContainer { Columns = 2 };
         games.AddThemeConstantOverride("h_separation", 12);
         games.AddThemeConstantOverride("v_separation", 8);
-        foreach (var id in MinigameRegistry.Builtin)
+        bool devServer = Client.Hello?.Dev == true;
+        foreach (var id in MinigameRegistry.Menu(devServer || OptInSelected()))
         {
             string gid = id;
             var b = new CandyButton(T($"mg.{id}.name"), Candy.Neutral, 26, "check") { ToggleMode = false };
@@ -124,7 +128,7 @@ public partial class SettingsPanel : ScrollContainer
                 var set = x.Minigames.ToList();
                 if (set.Contains(gid)) { if (set.Count > 1) set.Remove(gid); else AudioService.Sfx("ui_error"); }
                 else set.Add(gid);
-                return x with { Minigames = MinigameRegistry.Builtin.Where(set.Contains).ToArray() };
+                return x with { Minigames = MinigameRegistry.Menu(true).Where(set.Contains).ToArray() };
             });
             _games[id] = b;
             games.AddChild(b);
@@ -163,6 +167,14 @@ public partial class SettingsPanel : ScrollContainer
         _jump.Step += d => Change(x => x with { JumpInSeconds = Math.Clamp(x.JumpInSeconds + d, 0, 60) });
         _jumpRow = Row(T("settings.jumpIn"), _jump);
         left.AddChild(_jumpRow);
+
+        left.AddChild(Kit.Spacer(0, 4));
+        left.AddChild(Section(T("settings.rally"), Pal.Tangerine, "star"));
+        _laps = new Stepper("3");
+        _laps.Step += d => Change(x => x with { RallyLaps = Math.Clamp(x.RallyLaps + d, 2, 5) });
+        left.AddChild(Row(T("settings.rallyLaps"), _laps));
+        _rallySplit = new CandyToggle(true, on => Change(x => x with { RallySplitScreen = on }));
+        left.AddChild(Row(T("settings.rallySplit"), _rallySplit));
 
         BuildHosts(left);
         BuildParty(left);
@@ -559,6 +571,9 @@ public partial class SettingsPanel : ScrollContainer
             b.Selected = on;
             b.IconGlyph = on ? "check" : "plus";
         }
+        _laps.Text = st.RallyLaps.ToString();
+        _laps.SetLimits(st.RallyLaps > 2, st.RallyLaps < 5);
+        _rallySplit.SetOn(st.RallySplitScreen);
         bool inRound = s.Phase is Phase.Practice or Phase.Countdown or Phase.Playing;
         int minRounds = Math.Max(1, s.RoundsPlayed + (inRound ? 1 : 0));
         _rounds.Text = st.Rounds.ToString();

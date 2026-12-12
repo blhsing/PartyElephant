@@ -99,6 +99,17 @@ public partial class MinigameBadge : Control
                 Poly(Pal.Red, 22, -22, 44, -14, 30, -2);
                 break;
             }
+            case "rally":
+                // a kart: body, cabin, two wheels, a checkered flag
+                Poly(Pal.Red, -38, 8, 30, 8, 38, 20, -38, 20);
+                Poly(Pal.Red.Lighter(0.2f), -22, -8, 12, -8, 24, 8, -30, 8);
+                Poly(Pal.Ice, -14, -4, 8, -4, 16, 6, -20, 6);
+                Ball(-22, 24, 11, new Color("3A2348"));
+                Ball(22, 24, 11, new Color("3A2348"));
+                DrawLine(P(30, -34), P(30, -6), Pal.Ink, 4 * u, true);
+                Poly(Pal.Snow, 30, -36, 46, -30, 30, -22);
+                Poly(Pal.Ink, 38, -33, 46, -30, 38, -27);
+                break;
             default:
                 Ball(-17, 6, 24, Pal.Red);
                 Ball(22, -4, 20, Pal.Ice);

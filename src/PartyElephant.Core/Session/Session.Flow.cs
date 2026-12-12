@@ -221,8 +221,23 @@ public sealed partial class Session
         var game = _opt.MinigameFactory(id);
         // Jingle Rally takes its lap count from the settings (and picks a mirrored/night variant from the seed)
         if (game is PartyElephant.Core.Minigames.JingleRally rally)
-            rally.Options = rally.Options with { Laps = State.Settings.RallyLaps, RandomVariant = true };
+            rally.Options = rally.Options with { Laps = State.Settings.RallyLaps, RandomVariant = true, GridOrder = RallyGridOrder(), Cars = RallyGarage.Count == 0 ? null : RallyGarage };
         return game;
+    }
+
+    /// <summary>The garage hook: car id (RallyCars) per player id. Empty = everyone drives the default car (Dasher) and bots get a seeded one.
+    /// The car-choice screen of a later step fills it; nothing else needs to change for the sim to use it.</summary>
+    public Dictionary<int, string> RallyGarage { get; } = new();
+
+    /// <summary>Jingle Rally grid (docs/KART_BROADCAST_PLAN 2.3): the reverse of the overall ranking, so the leaders start at the back and the
+    /// last place on pole. Player ids, pole position first. Null before any round was scored (the first race: seeded random order).</summary>
+    internal List<int>? RallyGridOrder()
+    {
+        if (State.Rounds.Count == 0) return null;
+        var inGame = State.Participants.ToHashSet();
+        var order = Ranking().Where(p => inGame.Contains(p.Id)).Select(p => p.Id).ToList();
+        order.Reverse();
+        return order;
     }
 
     private void TickPractice()

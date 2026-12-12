@@ -262,7 +262,7 @@ public partial class LobbyScreen : PeScreen
             _setupSig = sig;
             Kit.Clear(_setup);
             _setup.AddChild(Kit.Text(T("lobby.rounds", ("n", st.Rounds)), 30, Pal.Snow, true));
-            foreach (var id in MinigameRegistry.Builtin)
+            foreach (var id in MinigameRegistry.Menu(true))
                 if (st.Minigames.Contains(id)) _setup.AddChild(Widgets.Badge(id, 64));
             if (st.TimeLimitMinutes is { } m)
             {

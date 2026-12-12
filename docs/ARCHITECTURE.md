@@ -237,6 +237,7 @@ public partial class BumperView : MinigameViewBase
 - `SplitScreenGrid` (Control): `Setup(n)` → ceil(√n) columns, up to 6×6, partial last row centred; one `SubViewport`
   per cell, all sharing `World`; 3D content under `WorldRoot`, cameras with `SetCamera(i, cam)`, per-cell 2D in
   `CellOverlay(i)`; `CellRect(i)`, `Gap`, `Background`. Add it to `Hud`. Example: `src/Debug/DebugSizzleView.cs`.
+- `RallyView` (Jingle Rally, `src/Minigames/Rally`, see `docs/RALLY.md` "TV side"): the director camera in `Logic/RallyShotLogic.cs`, or per-human chase cameras in a `SplitScreenGrid` (setting `rallySplitScreen`). Extra switch: `--rally-primitive-karts` (primitive karts instead of the glb cars).
 
 ### 5.5 Services
 

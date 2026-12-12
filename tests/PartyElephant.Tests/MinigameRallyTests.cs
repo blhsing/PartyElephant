@@ -1111,3 +1111,55 @@ public class MinigameRallyTests
         Assert.True(ms < 1.0, $"Tick took {ms:F3} ms on average (budget 1 ms)");
     }
 }
+
+/// <summary>Kart step 3: the session hands the race its grid (reverse of the overall ranking) and the lap setting.</summary>
+public class RallySessionWiringTests
+{
+    private static (Session S, List<JingleRally> Games) Run(int rounds, int laps)
+    {
+        PartyElephant.Core.Minigames.Minigames.RegisterAll();
+        var games = new List<JingleRally>();
+        var s = new Session(new GameSettings { Rounds = rounds, Minigames = ["rally"], WhiteElephant = false, RallyLaps = laps, Language = "en" }, new SessionOptions
+        {
+            CountdownSeconds = 0.1, RoundResultsSeconds = 0.1, BotReadySeconds = 0.1,
+            MinigameFactory = id => { var g = MinigameRegistry.Create(id); if (g is JingleRally r) games.Add(r); return g; },
+            KnownMinigames = () => [.. MinigameRegistry.Builtin, "rally"],
+        }, seed: 5);
+        for (int i = 0; i < 5; i++) s.AddBot();
+        s.Start();
+        return (s, games);
+    }
+
+    [Fact]
+    public void The_first_race_has_a_seeded_grid_and_the_next_one_starts_in_reverse_ranking_order()
+    {
+        var (s, games) = Run(rounds: 2, laps: 2);
+        Assert.NotEmpty(games);
+        Assert.All(games, g => Assert.Null(g.Options.GridOrder));        // nothing scored yet: random grid
+        Assert.All(games, g => Assert.Equal(2, g.Options.Laps));          // the lap setting reaches the race
+        s.RunUntil(x => { if (x.Phase == Phase.Practice) x.ReadyAll(); return x.Phase == Phase.RoundResults; }, maxTicks: 60 * 60 * 15);
+        s.Next();
+        Assert.Equal(1, s.State.RoundIndex);
+        var ranking = s.Ranking().Select(p => p.Id).ToList();
+        var grid = games[^1].Options.GridOrder;
+        Assert.NotNull(grid);
+        Assert.Equal(Enumerable.Reverse(ranking).ToList(), grid!.ToList());     // last place on pole, the leader at the back
+        Assert.Equal(grid![0], ranking[^1]);
+        // and the sim really parks them like that: pole position is the first in the list
+        var pole = games[^1].GetKart(grid[0]);
+        var back = games[^1].GetKart(grid[^1]);
+        Assert.True(pole.S > back.S || pole.Progress > back.Progress, "pole position must be ahead of the back of the grid");
+    }
+
+    [Fact]
+    public void Rally_is_opt_in_not_in_the_default_set_and_the_split_screen_setting_defaults_on()
+    {
+        Assert.DoesNotContain("rally", GameSettings.Default().Minigames);
+        Assert.Contains("rally", MinigameRegistry.Menu(true));
+        Assert.DoesNotContain("rally", MinigameRegistry.Menu(false));
+        Assert.True(GameSettings.Default().RallySplitScreen);
+        var off = CoreJson.Deserialize<GameSettings>("{\"rallySplitScreen\":false}")!;
+        Assert.False(off.RallySplitScreen);
+        Assert.True(CoreJson.Deserialize<GameSettings>("{\"rounds\":3}")!.RallySplitScreen);    // old settings files
+    }
+}
