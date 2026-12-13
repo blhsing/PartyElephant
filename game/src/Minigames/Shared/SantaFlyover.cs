@@ -11,15 +11,18 @@ namespace PartyElephant.Game.Minigames.Shared;
 /// Santa's flyover on the TV (Jingle Rally and Jingle Pop; docs/RALLY.md "Santa's flyover"). Fed by the frame's <see cref="SantaWire"/> and the
 /// santa events, it flies the sleigh along the sim's path at the render tick, leaves a sparkle trail, drops the presents (tumbling under a ribbon
 /// parachute), puffs snow where they land, rings the sleigh bells and shouts "Ho ho ho!", and cuts the broadcast to a sky shot of the pass for a
-/// few seconds. The model <c>sky_santa_sleigh.glb</c> (rally assets; looping glTF animation, a <c>Trail</c> node) is used when present, else a
-/// procedural sleigh with Santa, his sack and five reindeer (Rudolph in front).
+/// few seconds. The model <c>sky_santa_sleigh.glb</c> (rally assets: origin at the sleigh, the team 15.8 m ahead along glTF +Z, looping clip
+/// <c>fly_loop</c> with no root motion, a <c>Trail</c> empty behind the sleigh; <c>sky_santa_sleigh_lod.glb</c> beyond <see cref="LodDistance"/>)
+/// is used when present, else a procedural sleigh with Santa, his sack and five reindeer (Rudolph in front).
 /// <para>Hooks (a few lines per view): construct after the scene is built, <see cref="Frame"/> on every sim frame, <see cref="Event"/> for the
 /// santa events, <see cref="Update"/> every display frame. Debug: <c>--santa-snap=DIR</c> saves the TV picture during the sky shot and once the
 /// presents are down.</para>
 /// </summary>
 public partial class SantaFlyover : Node3D
 {
-    public const string ModelPath = "res://assets/minigames/rally/sky_santa_sleigh.glb";
+    public const string ModelPath = "res://assets/minigames/rally/sky_santa_sleigh.glb", LodPath = "res://assets/minigames/rally/sky_santa_sleigh_lod.glb";
+    /// <summary>Beyond this distance (metres at scale 1) the low-poly sleigh is drawn instead.</summary>
+    public const float LodDistance = 120f;
     /// <summary>Seconds after the pass begins before the sky shot, and how long it holds.</summary>
     public const double CutDelay = 0.7, CutSeconds = 3.4;
 
@@ -39,6 +42,8 @@ public partial class SantaFlyover : Node3D
     private bool _hoMid, _snapCut, _snapGifts;
     private static readonly string? SnapDir = Args.Value("santa-snap");
     private float _lastTick;
+    /// <summary>How far the team reaches ahead of the sleigh (model metres): the sky shot frames sleigh and reindeer together.</summary>
+    private float _team = 8f;
 
     private sealed class Gift
     {
@@ -207,7 +212,7 @@ public partial class SantaFlyover : Node3D
         {
             bool over = _age - _cutStart > CutSeconds || !allowCut || _sleigh is null || !_sleigh.Visible;
             if (over) { EndCut(); return; }
-            _cut.LookAt(_sleigh!.GlobalPosition + Vector3.Up * 1.2f, Vector3.Up);
+            _cut.LookAt(ShotTarget(), Vector3.Up);
             return;
         }
         if (_passStartAge < 0 || !allowCut || main is null || !main.Current || sa?.P is not { Length: >= 6 } || _sleigh is null || !_sleigh.Visible) return;
@@ -225,13 +230,16 @@ public partial class SantaFlyover : Node3D
         _cut ??= new Camera3D { Name = "SantaCam", Near = 0.4f };
         if (_cut.GetParent() is null) AddChild(_cut);
         _cut.Environment = main.Environment; _cut.Attributes = main.Attributes; _cut.Far = main.Far; _cut.CullMask = main.CullMask; _cut.Fov = 48;
-        _cut.GlobalPosition = p + side * 15f * _scale - Vector3.Up * 4.5f;
-        _cut.LookAt(_sleigh.GlobalPosition, Vector3.Up);
+        _cut.GlobalPosition = p + side * (10f + _team * 0.7f) * _scale - Vector3.Up * 4.5f;
+        _cut.LookAt(ShotTarget(), Vector3.Up);
         _restore = main;
         _cut.MakeCurrent();
         _cutStart = _age;
         Log.Info("santa", $"{_game}: sky shot");
     }
+
+    /// <summary>The middle of sleigh and team, a little above the runners.</summary>
+    private Vector3 ShotTarget() => _sleigh!.ToGlobal(new Vector3(0, 1.2f * _scale, -_team * 0.45f * _scale));
 
     private void EndCut()
     {
@@ -277,31 +285,20 @@ public partial class SantaFlyover : Node3D
     private void EnsureSleigh()
     {
         if (_sleigh is not null) return;
-        Node3D? model = null;
-        if (ResourceLoader.Exists(ModelPath))
+        Node3D? model = LoadModel(ModelPath, 0, LodDistance * _scale);
+        Node3D? lod = model is null ? null : LoadModel(LodPath, LodDistance * _scale, 0);
+        if (model is not null)
         {
-            try
-            {
-                model = ResourceLoader.Load<PackedScene>(ModelPath)?.Instantiate<Node3D>();
-                if (model is not null)
-                {
-                    _trail = model.FindChild("Trail", true, false) as Node3D;
-                    if (model.FindChild("AnimationPlayer", true, false) is AnimationPlayer ap && ap.GetAnimationList() is { Length: > 0 } names)
-                    {
-                        var anim = ap.GetAnimation(names[0]);
-                        anim.LoopMode = Animation.LoopModeEnum.Linear;
-                        ap.Play(names[0]);
-                    }
-                    model.RotationDegrees = new Vector3(0, 180, 0);       // the art faces +Z, scenes face -Z (ModelRegistry)
-                    Log.Info("santa", "sleigh model " + ModelPath);
-                }
-            }
-            catch (Exception e) { Log.Warn("santa", $"sleigh model: {e.Message}"); model = null; }
+            _trail = model.FindChild("Trail", true, false) as Node3D;
+            _team = 15.8f;
+            if (lod is null) foreach (var gi in AllGeometry(model)) gi.VisibilityRangeEnd = 0;
+            Log.Info("santa", $"sleigh model {ModelPath}{(lod is not null ? " + lod" : "")}, trail {(_trail is not null ? "node" : "fallback")}");
         }
         model ??= BuildProcedural();
         model.Scale = Vector3.One * _scale;
         _sleigh = new Node3D { Name = "Sleigh", Visible = false };
         _sleigh.AddChild(model);
+        if (lod is not null) { lod.Scale = Vector3.One * _scale; _sleigh.AddChild(lod); }
         AddChild(_sleigh);
         SetLayers(_sleigh);
         var bells = AudioService.Instance?.GetSfxStream("santa_bells");
@@ -310,6 +307,37 @@ public partial class SantaFlyover : Node3D
             _bells = new AudioStreamPlayer3D { Name = "Bells", Stream = bells, Bus = "SFX", UnitSize = 60f, MaxDistance = 900f, VolumeDb = (AudioService.Instance?.GainOf("santa_bells") ?? 0) + 4f };
             _sleigh.AddChild(_bells);
         }
+    }
+
+    /// <summary>Instantiates a sleigh glb (turned to face -Z like the scenes), loops its clip and limits its meshes to a distance band.</summary>
+    private static Node3D? LoadModel(string path, float from, float to)
+    {
+        if (!ResourceLoader.Exists(path)) return null;
+        try
+        {
+            var model = ResourceLoader.Load<PackedScene>(path)?.Instantiate<Node3D>();
+            if (model is null) return null;
+            if (model.FindChild("AnimationPlayer", true, false) is AnimationPlayer ap && ap.GetAnimationList() is { Length: > 0 } names)
+            {
+                string clip = Array.IndexOf(names, "fly_loop") >= 0 ? "fly_loop" : names[0];
+                ap.GetAnimation(clip).LoopMode = Animation.LoopModeEnum.Linear;
+                ap.Play(clip);
+            }
+            model.RotationDegrees = new Vector3(0, 180, 0);       // glTF forward is +Z, scenes face -Z (ModelRegistry)
+            foreach (var gi in AllGeometry(model))
+            {
+                gi.VisibilityRangeBegin = from; gi.VisibilityRangeEnd = to;
+                gi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;   // high in the sky: its shadow would only flicker over the far cascades
+            }
+            return model;
+        }
+        catch (Exception e) { Log.Warn("santa", $"sleigh model {path}: {e.Message}"); return null; }
+    }
+
+    private static IEnumerable<GeometryInstance3D> AllGeometry(Node n)
+    {
+        if (n is GeometryInstance3D g) yield return g;
+        foreach (var c in n.GetChildren()) foreach (var x in AllGeometry(c)) yield return x;
     }
 
     private static StandardMaterial3D Mat(string hex, float emit = 0f)
@@ -402,7 +430,9 @@ public partial class SantaFlyover : Node3D
         return root;
     }
 
-    private static readonly Lazy<GlbMesh?> Present = new(() => GlbProp.Exists("prop_present") ? GlbProp.Load("prop_present") : null);
+    /// <summary>The rally set's textured gift box (ribbon and bow; also the item box), else the plain present, else boxes in code.</summary>
+    private static readonly Lazy<GlbMesh?> Present = new(() =>
+        GlbProp.Exists("wk_gift_box_boost") ? GlbProp.Load("wk_gift_box_boost") : GlbProp.Exists("prop_present") ? GlbProp.Load("prop_present") : null);
 
     private Gift MakeGift()
     {
