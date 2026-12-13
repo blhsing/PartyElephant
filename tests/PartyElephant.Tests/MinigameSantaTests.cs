@@ -235,7 +235,7 @@ public class MinigameSantaTests
         for (int seed = 1; seed <= 6; seed++)
         {
             var players = MinigameSimTests.MakePlayers(n);
-            var g = new JinglePop { Options = new PopOptions { SantaAt = [0.5f, 30f] } };
+            var g = new JinglePop { Options = new PopOptions { SantaAt = [0.5f, 22f] } };
             g.Start(players, seed, false);
             var seen = new HashSet<(int, string, int, float?)>();
             int starts = 0;

@@ -12,6 +12,8 @@ namespace PartyElephant.Game.Minigames;
 /// (<see cref="JinglePop.TrainCarAngles"/>, one 7 m slot per car), so the visual matches the hit footprint. The wheelsets turn with the distance
 /// travelled, the loco's coupling rods, connecting rods and crossheads follow the crank pins (quartered: right side 90 degrees ahead), and the
 /// chimney puffs smoke. Beyond <see cref="TrainLodDist"/> each car swaps to its far model (<c>*_lod</c>, flat materials, static gear).
+/// Shadows: only the far model casts them (a ShadowsOnly copy while the detailed car is shown), one flat surface per car instead of
+/// every textured surface and moving part. Smoke and steam are flipbook billboards (see <see cref="BuildTrainSmoke"/>).
 /// Visual only: the sim's path, timing and collision are untouched.
 /// </summary>
 public sealed partial class PopArenaScene
@@ -52,12 +54,17 @@ public sealed partial class PopArenaScene
             _geo.AddChild(rig.Root);
             var art = new Node3D { Name = "Art", Basis = artBasis };
             rig.Root.AddChild(art);
-            var body = GlbPart(stem, "Body", null, Transform3D.Identity, art, "Body");
+            // the detailed body (and all moving parts) cast no shadow: the far model, one flat surface, is the car's shadow at every distance
+            var body = GlbPart(stem, "Body", null, Transform3D.Identity, art, "Body", false);
             var far = GlbPart(stem + "_lod", null, null, Transform3D.Identity, art, "Far");
             if (body is null || far is null) { rig.Root.QueueFree(); foreach (var r in rigs) r.Root.QueueFree(); return false; }
             Near(body);
             far.VisibilityRangeBegin = TrainLodDist; far.VisibilityRangeBeginMargin = 6f;
             far.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Self;
+            var shadow = new MeshInstance3D { Name = "Shadow", Mesh = far.Mesh, Transform = far.Transform, Layers = PopLayers.World,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.ShadowsOnly, VisibilityRangeEnd = TrainLodDist };
+            art.AddChild(shadow);
+            DrawStats++;
             for (int k = 1; k <= 4; k++)        // every car has four wheelsets
             {
                 var w = GlbPart(stem, "Wheel_" + k, null, Transform3D.Identity, art, "Wheel_" + k, false);
@@ -89,8 +96,9 @@ public sealed partial class PopArenaScene
             }
             rigs.Add(rig);
         }
-        var smoke = rigs.Count > 0 && rigs[0].HasSmoke ? BuildTrainSmoke(R) : null;
         float omega = MathF.Abs(e.Data.V("omega", 0.16f));
+        var smoke = rigs.Count > 0 && rigs[0].HasSmoke ? BuildTrainSmoke(rigs[0].Smoke, artBasis, omega * R) : null;
+        float rDrive = rigs.Count > 0 && rigs[0].Wheels.Count >= 3 ? rigs[0].Wheels[2].Radius : 0.8f;
         _updaters.Add((f, age, dt) =>
         {
             var ang = JinglePop.TrainCarAngles(e.Data, f.Ck);
@@ -104,7 +112,7 @@ public sealed partial class PopArenaScene
                 rig.Root.Transform = new Transform3D(new Basis(Vector3.Up, yaw), pos);
                 foreach (var (n, rest, rad) in rig.Wheels) n.Transform = rest * new Transform3D(new Basis(Vector3.Right, dist / rad), Vector3.Zero);
                 foreach (var s in rig.Sides) PoseSide(s, dist / s.Radius);
-                if (c == 0 && smoke is not null) smoke(f.Ck, rig.Root.Transform * rig.Smoke);
+                if (c == 0 && smoke is not null) smoke(f.Ck, (float)dt, rig.Root.Transform, dist, rDrive);
             }
         });
         Log.Info("pop", $"  train: {cars} art cars ({string.Join(", ", TrainStems)})");
@@ -150,45 +158,105 @@ public sealed partial class PopArenaScene
         return hit;
     }
 
-    /// <summary>Soft grey puffs rising from the chimney and left behind as the train runs (world space). Returns the per-frame emitter.</summary>
-    private Action<float, Vector3> BuildTrainSmoke(float R)
+    /// <summary>One flipbook smoke billboard pool of the train (kart smoke sheets and shader, plus an age tint and fade-out: <c>train_smoke.gdshader</c>).</summary>
+    private GpuParticles3D TrainFx(Node parent, string name, string sheet, int pool, float life, Vector3 gravity, float drag, float spin, float grow, float soft,
+        float intensity, Color ageTint, float fadeOut)
     {
-        const int N = 18;
-        const float Life = 2.6f, Every = Life / N;
-        var mat = new StandardMaterial3D
+        var pm = new ShaderMaterial { Shader = GD.Load<Shader>(Mg.ShaderDir + "kart_fx_process.gdshader") };
+        pm.SetShaderParameter("gravity", gravity);
+        pm.SetShaderParameter("drag", drag);
+        pm.SetShaderParameter("spin", spin);
+        var mat = new ShaderMaterial { Shader = GD.Load<Shader>(Mg.ShaderDir + "train_smoke.gdshader") };
+        mat.SetShaderParameter("sheet", GD.Load<Texture2D>("res://assets/minigames/fx/" + sheet + ".png"));
+        mat.SetShaderParameter("grow", grow);
+        mat.SetShaderParameter("soft", soft);
+        mat.SetShaderParameter("intensity", intensity);
+        mat.SetShaderParameter("max_alpha", KartSeeThrough.PuffAlpha);   // a steam loco plume reads denser than kart smoke (0.35), still see-through
+        mat.SetShaderParameter("age_tint", ageTint);
+        mat.SetShaderParameter("fade_out", fadeOut);
+        KartSeeThrough.Register(mat);
+        var p = new GpuParticles3D
         {
-            AlbedoColor = new Color(0.9f, 0.9f, 0.92f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, VertexColorUseAsAlbedo = true,
-            Roughness = 1f, DisableReceiveShadows = true,
+            Name = name, Amount = pool, Lifetime = life, Emitting = false, LocalCoords = false,
+            DrawOrder = GpuParticles3D.DrawOrderEnum.ViewDepth,
+            VisibilityAabb = new Aabb(new Vector3(-400, -50, -400), new Vector3(800, 200, 800)),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            ProcessMaterial = pm, DrawPass1 = new QuadMesh { Size = Vector2.One, Material = mat }, Layers = PopLayers.World,
         };
-        var mm = AddMulti(_geo, "TrainSmoke", new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 12, Rings = 6 }, mat, N, false);
-        mm.CustomAabb = new Aabb(new Vector3(-R - 12, -2, -R - 12), new Vector3(2 * R + 24, 24, 2 * R + 24));
-        var born = new float[N]; var at = new Vector3[N]; var drift = new Vector3[N];
-        Array.Fill(born, -999f);
-        float last = 0f; int next = 0; float nextAt = 0f;
-        return (ck, stack) =>
+        parent.AddChild(p);
+        DrawStats++;
+        return p;
+    }
+
+    /// <summary>
+    /// The loco's smoke and steam (world space, so it trails behind the moving train): a chuff of coal smoke out of the chimney on every
+    /// exhaust beat (four per driver turn), dark grey at the stack, billowing, drifting back and downwind, turning into white steam as it
+    /// thins out; now and then the drain cocks hiss white steam sideways out of both cylinders. Returns the per-frame emitter
+    /// (clock, dt, loco transform, metres rolled, driver radius).
+    /// </summary>
+    private Action<float, float, Transform3D, float, float> BuildTrainSmoke(Vector3 stack, Basis artBasis, float speed)
+    {
+        var holder = new Node3D { Name = "TrainSmoke" };
+        _geo.AddChild(holder);
+        var wind = new Vector3(0.55f, 0f, 0.3f);
+        // the sheets start as a small core in the middle of the quad and fill it as they grow: quads are emitted ~3x the visible puff
+        //                       name            sheet         pool life  gravity (buoyancy + wind)            drag  spin grow  soft  int   age tint (to steam white)                fade
+        var coal = TrainFx(holder, "TrainChimney", "smoke_tyre", 160, 4.0f, new Vector3(0, 0.9f, 0) + wind, 1.1f, 0.45f, 3.6f, 0.9f, 1.7f, new Color(0.95f, 0.95f, 0.97f, 0.9f), 0.45f);
+        var steam = TrainFx(holder, "TrainSteam", "smoke_tyre", 120, 1.2f, new Vector3(0, 0.7f, 0) + wind * 0.5f, 3.2f, 0.9f, 3.2f, 0.5f, 1.6f, new Color(1, 1, 1, 0), 0.5f);
+        var rng = new RandomNumberGenerator { Seed = 0x7A1E };
+        float R(float a, float b) => rng.RandfRange(a, b);
+        Vector3 Jit(float s) => new Vector3(R(-1, 1), R(-1, 1), R(-1, 1)) * s;
+        const uint Flags = (uint)(GpuParticles3D.EmitFlags.Position | GpuParticles3D.EmitFlags.RotationScale | GpuParticles3D.EmitFlags.Velocity |
+                                  GpuParticles3D.EmitFlags.Color | GpuParticles3D.EmitFlags.Custom);
+        void Put(GpuParticles3D p, Vector3 pos, float size, Vector3 vel, Color col, float lifeSpeed, float age0 = 0.06f) =>
+            p.EmitParticle(new Transform3D(Basis.Identity.Scaled(Vector3.One * size), pos), vel, col, new Color(R(0, Mathf.Tau), age0, 0, lifeSpeed), Flags);
+        // drain cocks: low at the front of each cylinder, glb space (the art faces +Z)
+        var cocks = new[] { artBasis * new Vector3(1.95f, 0.78f, 2.95f), artBasis * new Vector3(-1.95f, 0.78f, 2.95f) };
+        float lastBeat = float.NaN, idle = 0f, hissAt = 3f, hissEnd = -1f, hissAcc = 0f;
+        return (ck, dt, loco, dist, rDrv) =>
         {
-            if (ck < last - 0.5f) { Array.Fill(born, -999f); nextAt = ck; }
-            last = ck;
-            while (nextAt <= ck)
+            var fwd = -loco.Basis.Z;
+            var trainVel = fwd * speed;
+            var top = loco * stack;
+            float beat = dist / (MathF.Tau * rDrv) * 4f;            // exhaust beats: four per driver turn
+            bool moving = !float.IsNaN(lastBeat) && beat > lastBeat + 1e-4f;
+            int beats = moving ? Math.Min(3, (int)MathF.Floor(beat) - (int)MathF.Floor(lastBeat)) : 0;
+            if (float.IsNaN(lastBeat) || beat < lastBeat - 1f) beats = 0;
+            lastBeat = beat;
+            idle += dt;
+            for (int i = 0; i < beats; i++)
             {
-                born[next] = nextAt; at[next] = stack;
-                float h = PopNoise.Hash(next * 1.7f, nextAt);
-                drift[next] = new Vector3(h - 0.5f, 0, PopNoise.Hash(nextAt, next * 0.9f) - 0.5f) * 0.9f;
-                next = (next + 1) % N; nextAt += Every;
-                if (ck - nextAt > Life) nextAt = ck - Life;
+                idle = 0f;
+                // a chuff: one dense dark core and a lighter shoulder, shot up with a little of the train's speed (the air is still: it falls behind)
+                float shade = R(0.26f, 0.36f);
+                Put(coal, top + Vector3.Up * 0.15f + Jit(0.1f), R(2.0f, 2.5f), trainVel * 0.15f + Vector3.Up * R(3.2f, 4.2f) + Jit(0.45f),
+                    new Color(shade, shade * 0.98f, shade * 0.96f, R(0.62f, 0.8f)), R(0.9f, 1.15f));
+                if (rng.Randf() < 0.6f)
+                    Put(coal, top + Vector3.Up * 0.45f + Jit(0.2f), R(1.7f, 2.2f), trainVel * 0.25f + Vector3.Up * R(2.4f, 3.2f) + Jit(0.6f),
+                        new Color(shade + 0.18f, shade + 0.18f, shade + 0.19f, R(0.4f, 0.55f)), R(1.0f, 1.3f));
             }
-            for (int i = 0; i < N; i++)
+            if (idle > 0.35f)
             {
-                float t = ck - born[i];
-                if (t < 0f || t >= Life) { mm.Multimesh.SetInstanceTransform(i, Mg.Hidden); continue; }
-                float k = t / Life;
-                var p = at[i] + new Vector3(0, 0.25f + 3.2f * k - 0.9f * k * k, 0) + drift[i] * (0.4f + 2.2f * k);
-                float s = 0.55f + 2.1f * MathF.Sqrt(k);
-                mm.Multimesh.SetInstanceTransform(i, new Transform3D(Basis.FromScale(new Vector3(s, s * 0.85f, s)), p));
-                float alpha = MathF.Min(1f, t * 8f) * (1f - k) * (1f - k) * 0.62f;
-                float shade = 0.82f + 0.12f * k;
-                mm.Multimesh.SetInstanceColor(i, new Color(shade, shade, shade * 1.02f, alpha));
+                // standing (before the start): a lazy wisp
+                idle = 0f;
+                Put(coal, top + Vector3.Up * 0.15f + Jit(0.08f), R(1.4f, 1.8f), Vector3.Up * R(1.2f, 1.8f) + Jit(0.2f), new Color(0.45f, 0.45f, 0.46f, 0.45f), R(0.8f, 1f));
             }
+            // drain-cock hiss: now and then, both sides at once for ~0.8 s
+            if (ck < hissAt - 30f) { hissAt = ck + 3f; hissEnd = -1f; }
+            if (ck >= hissAt) { hissEnd = ck + R(0.6f, 0.95f); hissAt = ck + R(6f, 11f); }
+            if (ck < hissEnd)
+            {
+                hissAcc += dt * 26f;
+                for (; hissAcc >= 1f; hissAcc -= 1f)
+                    foreach (var c in cocks)
+                    {
+                        var p = loco * c;
+                        var outw = (loco.Basis * new Vector3(MathF.Sign(c.X), 0, 0)).Normalized();
+                        Put(steam, p + Jit(0.06f), R(0.6f, 0.85f), trainVel * 0.5f + outw * R(3.5f, 5f) + fwd * R(0.4f, 1.2f) + Vector3.Down * R(0.1f, 0.5f) + Jit(0.4f),
+                            new Color(0.97f, 0.97f, 1f, R(0.45f, 0.65f)), R(0.9f, 1.25f));
+                    }
+            }
+            else hissAcc = 0f;
         };
     }
 }

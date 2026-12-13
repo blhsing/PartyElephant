@@ -332,6 +332,122 @@ def color_attr(o, fn):
         ca.data[i].color = (c[0], c[1], c[2], 1.0)
 
 
+# ---------------------------------------------------------------------------- hair cards (alpha-tested strand strips over the baked skin)
+
+_cgain = {}
+
+
+def card_gain(texset):
+    """1 / alpha-weighted mean linear luminance of a hair-card albedo, so a card's vertex colour is the coat colour it shows."""
+    if texset not in _cgain:
+        im = rr.image(rr.texpath(texset, 'd'))
+        px = np.empty(len(im.pixels), dtype=np.float32)
+        im.pixels.foreach_get(px)
+        px = px.reshape(-1, 4)
+        a = px[:, 3]
+        rgb = px[:, :3]
+        lin_ = np.where(rgb <= .04045, rgb / 12.92, ((rgb + .055) / 1.055) ** 2.4).mean(axis=1)
+        _cgain[texset] = 1.0 / max(float((lin_ * a).sum() / max(a.sum(), 1)), .05)
+    return _cgain[texset]
+
+
+def card_mat(name, texset, rough=.6):
+    """Alpha-tested (MASK) two-sided hair-card material: the strand texture x the per-card vertex colour 'Col' (glTF COLOR_0)."""
+    m = tex(name, texset, rough=rough, cutout=True, nstr=1.0)
+    nt = m.node_tree
+    if "CardCol" not in nt.nodes:
+        ca = nt.nodes.new('ShaderNodeVertexColor')
+        ca.name = "CardCol"
+        ca.layer_name = "Col"
+        nt.links.new(ca.outputs['Color'], nt.nodes['TintMix'].inputs[7])
+        for n in nt.nodes:
+            if n.type == 'MATH' and n.operation == 'GREATER_THAN':
+                n.inputs[1].default_value = .3          # keep the thin strand tips
+        m.use_backface_culling = True                   # one-sided: the face looks out of the coat (normal = surface normal)
+    return m
+
+
+def sample_surface(o, count, weight, rng):
+    """count random points on mesh o (area x weight(p, n, material name) density), each with its smooth normal."""
+    me = o.data
+    me.calc_loop_triangles()
+    names = [m.name if m else "" for m in me.materials]
+    tris, w = [], []
+    for lt in me.loop_triangles:
+        vs = [me.vertices[i] for i in lt.vertices]
+        c = (vs[0].co + vs[1].co + vs[2].co) / 3
+        k = lt.area * weight(c, Vector(lt.normal), names[lt.material_index])
+        if k > 0:
+            tris.append(vs)
+            w.append(k)
+    if not tris:
+        return []
+    cw = np.cumsum(w)
+    out = []
+    for _ in range(count):
+        vs = tris[int(np.searchsorted(cw, rng.random() * cw[-1]))]
+        a, b = rng.random(), rng.random()
+        if a + b > 1:
+            a, b = 1 - a, 1 - b
+        p = vs[0].co * (1 - a - b) + vs[1].co * a + vs[2].co * b
+        n = (vs[0].normal * (1 - a - b) + vs[1].normal * a + vs[2].normal * b).normalized()
+        out.append((Vector(p), n))
+    return out
+
+
+class Cards:
+    """Hair cards: curved strips rooted just under the skin, leaning along the hair flow and curving back to the surface. Every vertex
+    carries the surface normal (custom normals) so the strands shade like the coat; colour per card in the 'Col' attribute."""
+
+    def __init__(self):
+        self.g = Geo()
+        self.cols = []
+
+    def add(self, samples, mat, flow, size, rng, colour, lift=.35, droop=.5, segs=2, uspan=.33, twist=.35, sink=.2, jitter=.03):
+        g = self.g
+        for p, n in samples:
+            f = Vector(flow(p, n))
+            t = f - n * f.dot(n)
+            if t.length < 1e-4:
+                t = n.orthogonal()
+            t = Matrix.Rotation(rng.uniform(-twist, twist), 3, n) @ t.normalized()
+            w, l = size(p, n)
+            k = rng.uniform(.8, 1.2)
+            w, l = w * k, l * k
+            s = t.cross(n).normalized() * w / 2
+            lf = lift * rng.uniform(.6, 1.3)
+            # the strip passes through the skin at `sink` of its length: the dense roots stay under the coat, the strands come out
+            q = p - (t * math.cos(lf) + n * math.sin(lf)) * l * sink
+            u0 = rng.uniform(0, 1 - uspan)
+            ring = [(g.vert(q - s, n), g.vert(q + s, n))]
+            for i in range(segs):
+                a = lf * (1 - droop * (i + .5) / segs * 2) if segs > 1 else lf
+                q = q + (t * math.cos(a) + n * math.sin(a)) * l / segs
+                ring.append((g.vert(q - s * (1 - .15 * (i + 1) / segs), n), g.vert(q + s * (1 - .15 * (i + 1) / segs), n)))
+            for i in range(segs):
+                (a0, b0), (a1, b1) = ring[i], ring[i + 1]
+                g.face((a0, b0, b1, a1), mat, uvs=[(u0, i / segs), (u0 + uspan, i / segs), (u0 + uspan, (i + 1) / segs), (u0, (i + 1) / segs)])
+            c = colour(p, n)
+            j = 1 + rng.uniform(-jitter, jitter)
+            self.cols += [tuple(x * j for x in c)] * (2 * (segs + 1))
+
+    def emit(self, name):
+        if not self.g.f:
+            return None
+        o = self.g.emit(name, None)
+        ca = o.data.color_attributes.new("Col", 'FLOAT_COLOR', 'POINT')
+        for i, c in enumerate(self.cols):
+            ca.data[i].color = (c[0], c[1], c[2], 1.0)
+        return o
+
+
+def white_col(o):
+    """Neutral 'Col' on a baked part, so the attribute is harmless if a viewer multiplies vertex colours in."""
+    ca = o.data.color_attributes.get("Col") or o.data.color_attributes.new("Col", 'FLOAT_COLOR', 'POINT')
+    for d in ca.data:
+        d.color = (1, 1, 1, 1)
+
+
 # ---------------------------------------------------------------------------- reindeer
 
 LEGS = {"FL": (.16, -.45, True), "FR": (-.16, -.45, True), "HL": (.15, .52, False), "HR": (-.15, .52, False)}
@@ -353,18 +469,18 @@ def deer_colour(p, n, mname):
         return mix(mix(lin("3A2A1C"), lin("7E664C"), ss(0, .45, t)), lin("CFC2A6"), ss(.45, 1, t))
     if "Fur" not in mname:
         return (1, 1, 1)
-    c = lin("57392A")
-    c = mix(c, lin("76573B"), ss(.1, -.45, n.z) * ss(1.2, .98, p.z) * .7)                         # warm lower flanks
-    c = mix(c, lin("33231A"), ss(.2, .8, n.z) * ss(1.05, 1.3, p.z) * (1 if p.z < 1.75 else 0))  # dark back and withers
-    c = mix(c, lin("DCCBAE"), ss(-.3, -.8, n.z) * ss(1.12, .95, p.z) * ss(.72, .82, p.z))       # cream belly
+    c = lin("4E3324")
+    c = mix(c, lin("6A4D34"), ss(.1, -.45, n.z) * ss(1.2, .98, p.z) * .7)                         # warm lower flanks
+    c = mix(c, lin("2C1E16"), ss(.2, .8, n.z) * ss(1.05, 1.3, p.z) * (1 if p.z < 1.75 else 0))  # dark back and withers
+    c = mix(c, lin("BBA889"), ss(-.3, -.8, n.z) * ss(1.12, .95, p.z) * ss(.72, .82, p.z))       # cream belly
     d = (p - Vector((0, .72, 1.2))).length
-    c = mix(c, lin("F2ECE2"), ss(.3, .16, d) * ss(-.3, .25, n.y))                                 # white rump and tail
+    c = mix(c, lin("E2D8C8"), ss(.3, .16, d) * ss(-.3, .25, n.y))                                 # white rump and tail
     d = (p - Vector((0, -.74, 1.36))).length
-    c = mix(c, lin("D2C3AA"), ss(.3, .1, d) * ss(.3, -.4, n.y + n.z * .3) * .9)                      # pale chest ruff
+    c = mix(c, lin("C2B195"), ss(.3, .1, d) * ss(.3, -.4, n.y + n.z * .3) * .9)                      # pale chest ruff
     if p.z > 1.55:
         c = mix(c, lin("6E5847"), ss(-.8, -.95, p.y))                                             # grey-brown face
-        c = mix(c, lin("3A2D26"), ss(-1.06, -1.16, p.y))                                          # dark muzzle
-        c = mix(c, lin("D6CAB6"), ss(-.95, -1.02, p.y) * ss(-.3, -.75, n.z))                      # pale chin
+        c = mix(c, lin("3A2D26"), ss(-1.03, -1.13, p.y))                                          # dark muzzle
+        c = mix(c, lin("D6CAB6"), ss(-.93, -1.0, p.y) * ss(-.3, -.75, n.z))                       # pale chin
         de = min((p - Vector((sx * .085, -1.0, 1.885))).length for sx in (-1, 1))
         c = mix(c, lin("C9B8A0"), ss(.05, .03, de) * .7)                                          # pale eye rings
     c = mix(c, lin("4A3527"), ss(.78, .52, p.z))                                                  # dark legs
@@ -380,12 +496,13 @@ def deer_template(lod, M):
     r0 = .028 if lod else .012
     fur = src("DeerFur", "deerfur", tile=.08, attr=True, bump=.35, rough_add=.05, contrast=.45, blend=.12)
     antler = src("DeerAntler", None, attr=True, rough=.55, bump=.35, grain=90)
-    hoof = src("DeerHoof", None, tint=lin("1A1410"), rough=.28, grain=60, bump=.1)
-    eye = src("DeerEye", None, tint=lin("0C0808"), rough=.05)
-    nose = src("DeerNose", None, tint=lin("221A1A"), rough=.3, grain=140, bump=.3)
+    hoof = src("DeerHoof", None, tint=lin("2E2822"), rough=.5, grain=60, bump=.25)
+    eye = src("DeerEye", None, tint=lin("140C08"), rough=.03)
+    lid = src("DeerLid", None, tint=lin("1C1612"), rough=.45, grain=200, bump=.1)
+    nose = src("DeerNose", None, tint=lin("2A2220"), rough=.32, grain=140, bump=.3)
     parts = {}
     # torso
-    E = [('E', (0, -.36, 1.13), (.25, .3, .3)), ('E', (0, .02, 1.12), (.25, .4, .26)), ('E', (0, .45, 1.17), (.23, .26, .25)),
+    E = [('E', (0, -.36, 1.11), (.27, .3, .33)), ('E', (0, .02, 1.1), (.27, .4, .3)), ('E', (0, .45, 1.15), (.25, .26, .28)),
          ('E', (0, -.42, 1.33), (.13, .22, .11)), ('E', (0, .3, 1.32), (.15, .3, .08)), ('E', (0, -.05, .93), (.18, .4, .1)),
          ('E', (0, -.62, 1.02), (.15, .1, .18)), ('E', (0, .75, 1.3), (.055, .06, .1), (-.6, 0, 0))]
     for sx in (-1, 1):
@@ -393,10 +510,10 @@ def deer_template(lod, M):
               ('E', (sx * .15, .02, 1.12), (.1, .3, .2))]
     parts['Body'] = (mball("DeerBody", E, r0 * 1.3, fur, int(3200 * q)), BODY_P)
     # neck and head
-    E = [('C', (0, -.5, 1.22), (0, -.66, 1.46), .18), ('C', (0, -.66, 1.46), (0, -.8, 1.68), .135),
-         ('E', (0, -.7, 1.33), (.12, .13, .21), (-.4, 0, 0)), ('E', (0, -.76, 1.25), (.07, .08, .11)), ('E', (0, -.9, 1.86), (.11, .13, .11)),
-         ('C', (0, -.97, 1.83), (0, -1.12, 1.75), .078), ('E', (0, -1.15, 1.735), (.07, .06, .06)),
-         ('E', (0, -1.0, 1.77), (.085, .12, .06)), ('E', (0, -.84, 1.74), (.12, .1, .12))]
+    E = [('C', (0, -.5, 1.22), (0, -.66, 1.46), .21), ('C', (0, -.66, 1.46), (0, -.8, 1.68), .16),
+         ('E', (0, -.7, 1.33), (.14, .15, .23), (-.4, 0, 0)), ('E', (0, -.77, 1.24), (.09, .1, .13)), ('E', (0, -.9, 1.86), (.12, .13, .115)),
+         ('C', (0, -.97, 1.83), (0, -1.09, 1.76), .092), ('E', (0, -1.11, 1.74), (.1, .075, .078)),
+         ('E', (0, -1.0, 1.77), (.095, .12, .07)), ('E', (0, -.84, 1.74), (.135, .1, .13))]
     for sx in (-1, 1):
         E += [('E', (sx * .07, -.95, 1.84), (.045, .07, .045)), ('E', (sx * .075, -.975, 1.89), (.03, .04, .03)),
               ('E', (sx * .135, -.84, 1.97), (.075, .018, .03), (.35, -sx * .35, -sx * .3))]
@@ -405,7 +522,10 @@ def deer_template(lod, M):
     sd = 6 if lod else 12
     for sx in (-1, 1):
         # ears: cupped leaves out to the side
-        icos(g, (sx * .1, -.99, 1.893), .017, eye, 1 if lod else 2)
+        # almond eye under heavy lids, set into the head
+        blob(g, (sx * .105, -.985, 1.89), (.009, .019, .012), eye, subdiv=1 if lod else 2, amp=.0, seed=8)
+        if not lod:
+            blob(g, (sx * .1, -.985, 1.893), (.009, .025, .017), lid, subdiv=2, amp=.0, seed=9)
         # antlers: main beam up, out and back, brow tine forward, three points, palmate tip
         b0 = Vector((sx * .055, -.87, 1.95))
         beam = [b0, b0 + Vector((sx * .05, .05, .13)), b0 + Vector((sx * .14, .14, .26)), b0 + Vector((sx * .22, .27, .36)),
@@ -417,27 +537,28 @@ def deer_template(lod, M):
         for k, off in (tines if not lod else tines[:2]):
             a_, r_ = _spline([beam[k], beam[k] + off * .5 + Vector((0, 0, .025)), beam[k] + off], [.014, .01, .003], 1 if lod else 3)
             sweep(g, a_, r_, antler, sides=5 if lod else 8)
-    blob(g, (0, -1.212, 1.738), (.036, .02, .026), nose, subdiv=1 if lod else 2, amp=.05, seed=2)
+    blob(g, (0, -1.184, 1.742), (.05, .022, .03), nose, subdiv=1 if lod else 2, amp=.05, seed=2)
     parts['Head'] = (join([head, geo_obj(g, "DeerHeadGeo")]), NECK_P)
     for key, (x, y, front) in LEGS.items():
         top = Vector((x, y, 1.05))
         knee = knee_of(x, y, front)
         foot = foot_of(knee, front)
         if front:
-            E = [('E', (x, y + .01, .9), (.07, .085, .18)), ('C', (x, y + .01, .82), (x, knee.y, .63), .045), ('B', (x, knee.y, .61), .052),
-                 ('E', (x, y, 1.06), (.08, .12, .12))]
+            E = [('E', (x, y + .01, .9), (.08, .095, .19)), ('C', (x, y + .01, .82), (x, knee.y, .63), .052), ('B', (x, knee.y, .61), .058),
+                 ('E', (x, y, 1.06), (.09, .13, .13))]
         else:
-            E = [('E', (x, y + .04, .9), (.08, .11, .19), (.25, 0, 0)), ('C', (x, y + .06, .8), (x, knee.y, .62), .046),
-                 ('B', (x, knee.y + .01, .6), .055), ('E', (x, y, 1.04), (.09, .14, .13))]
+            E = [('E', (x, y + .04, .9), (.09, .12, .2), (.25, 0, 0)), ('C', (x, y + .06, .8), (x, knee.y, .62), .053),
+                 ('B', (x, knee.y + .01, .6), .06), ('E', (x, y, 1.04), (.1, .15, .14))]
         parts['Leg' + key] = (mball("DeerLeg" + key, E, r0 * .6, fur, int(560 * q)), top)
         fet = foot + Vector((0, 0, .08))
-        E = [('C', knee, fet + Vector((0, 0, .02)), .033), ('B', knee + Vector((0, 0, -.02)), .045), ('B', fet, .043),
-             ('C', fet, foot + Vector((0, -.015, -.02)), .036)]
+        E = [('C', knee, fet + Vector((0, 0, .02)), .038), ('B', knee + Vector((0, 0, -.02)), .05), ('B', fet, .05),
+             ('C', fet, foot + Vector((0, -.015, -.02)), .043)]
         if not front:
             E += [('C', knee + Vector((0, .04, .02)), knee + Vector((0, .02, -.12)), .03)]       # point of the hock
         shin = mball("DeerShin" + key, E, r0 * .5, fur, int(520 * q))
         g = Geo()
-        lathe(g, [(.0, -.07), (.056, -.07), (.054, -.03), (.048, .02), (.04, .04)], hoof, n=8 if lod else 14, c=foot + Vector((0, -.015, 0)), scale=(1, 1.2))
+        # broad splayed winter hooves (two toes) under a fetlock of long hair
+        lathe(g, [(.0, -.07), (.07, -.07), (.068, -.035), (.058, .015), (.048, .04)], hoof, n=8 if lod else 16, c=foot + Vector((0, -.02, 0)), scale=(1.1, 1.3))
         if not lod:
             for sx in (-1, 1):
                 blob(g, fet + Vector((sx * .03, .05, -.02)), (.016, .02, .022), hoof, subdiv=1, amp=.05, seed=4)   # dew claws
@@ -445,6 +566,7 @@ def deer_template(lod, M):
     objs = [o for o, _ in parts.values()]
     for o in objs:
         color_attr(o, deer_colour)
+    cards = {} if lod else deer_cards(parts)
     unwrap(objs)
     bake(objs, "santa_deer_lod" if lod else "santa_deer", 512 if lod else 2048, ao_dist=.2)
     # harness band with buckles on the body, collar with bells on the neck (after the bake: their own materials)
@@ -465,12 +587,70 @@ def deer_template(lod, M):
         bell(g2, c, .036, M, lod)
     parts['Body'] = (join([parts['Body'][0], geo_obj(g, "DeerBand")]), BODY_P)
     parts['Head'] = (join([parts['Head'][0], geo_obj(g2, "DeerCollar")]), NECK_P)
+    for k, (o, piv) in list(parts.items()):
+        white_col(o)
+        if k in cards:
+            parts[k] = (join([o, cards[k]]), piv)
     out = {}
     for k, (o, piv) in parts.items():
         o.data.transform(Matrix.Translation(-piv))
         out[k] = (o.data, piv)
         o.data.use_fake_user = False
         bpy.data.objects.remove(o)
+    return out
+
+
+def deer_cards(parts):
+    """Sample the coat (fur only: not the antlers, eyes, nose or hooves) and build the hair cards per part, before the bake changes the
+    materials. Guard hair lies back along the body and down the legs; long pale mane cards hang from the throat and chest ruff; the legs
+    get a thick winter coat and long fetlock hair over the hooves."""
+    rng = random.Random(31)
+    fur = card_mat("DeerFurCard", "furcard", rough=.62)
+    mane = card_mat("DeerManeCard", "beardcard", rough=.55)
+    gf, gm = card_gain("furcard"), card_gain("beardcard")
+    furry = lambda mn: 1.0 if "Fur" in mn else 0.0
+
+    def col(gain, k=1.0):
+        return lambda p, n: tuple(x * gain * k for x in deer_colour(p, n, "Fur"))
+
+    def ruff(p, n):
+        d = (p - Vector((0, -.76, 1.34))).length
+        return ss(.34, .14, d) * ss(.45, -.2, n.y + n.z * .5)
+
+    def flow_body(p, n):
+        if p.z > 1.62:
+            return (0, 1, .35)                       # face: from the nose back over the skull
+        if p.y < -.45:
+            return (0, .25, -1)                      # neck and chest: down toward the brisket
+        return (0, 1, -.45)                          # barrel: back and down
+    out = {}
+    for k, (o, piv) in parts.items():
+        C = Cards()
+        if k == 'Body':
+            S = sample_surface(o, 1700, lambda p, n, mn: furry(mn) * (1.5 if p.z > 1.05 else 1.0), rng)
+            C.add(S, fur, flow_body, lambda p, n: (.055, .085), rng, col(gf), lift=.22, segs=1)
+            S = sample_surface(o, 50, lambda p, n, mn: furry(mn) * ss(.25, .05, (p - Vector((0, .74, 1.26))).length), rng)   # tail tuft
+            C.add(S, mane, lambda p, n: (0, .3, -1), lambda p, n: (.05, .1), rng, col(gm), lift=.3, segs=3, uspan=.6)
+        elif k == 'Head':
+            # head and muzzle: short hair (smaller cards), none on the nose pad, eyes or antlers
+            # short smooth hair on the face (the baked coat): cards on the neck, behind the eyes and over the poll only
+            eyes = lambda p: min((p - Vector((sx * .1, -.985, 1.89))).length for sx in (-1, 1))
+            S = sample_surface(o, 1100, lambda p, n, mn: furry(mn) * (not (p.z > 1.62 and p.y < -.86)) * (eyes(p) > .06), rng)
+            C.add(S, fur, flow_body, lambda p, n: ((.034, .045) if p.z > 1.62 else (.055, .085)), rng, col(gf), lift=.2, segs=1)
+            # the face: tiny cards lying almost flat (short hair texture), none on the nose pad or in the eyes
+            S = sample_surface(o, 600, lambda p, n, mn: furry(mn) * (p.z > 1.62 and -1.14 < p.y < -.86) * (eyes(p) > .035), rng)
+            C.add(S, fur, flow_body, lambda p, n: (.022, .028), rng, col(gf), lift=.1, segs=1, sink=.25)
+            S = sample_surface(o, 200, lambda p, n, mn: furry(mn) * ruff(p, n), rng)
+            C.add(S, mane, lambda p, n: (0, -.25, -1), lambda p, n: (.06, .17), rng, col(gm, 1.05), lift=.25, droop=.7, segs=3, uspan=.6)
+        elif k.startswith('Leg'):
+            S = sample_surface(o, 190, lambda p, n, mn: furry(mn), rng)
+            C.add(S, fur, lambda p, n: (0, .15, -1), lambda p, n: (.05, .075), rng, col(gf), lift=.25, segs=1)
+        else:
+            S = sample_surface(o, 130, lambda p, n, mn: furry(mn) * (1.8 if p.z < .2 else 1.0), rng)
+            C.add(S, fur, lambda p, n: (0, 0, -1), lambda p, n: ((.045, .075) if p.z < .2 else (.035, .05)), rng, col(gf), lift=.25, segs=1)
+        c = C.emit("DeerCards" + k)
+        if c is not None:
+            out[k] = c
     return out
 
 
@@ -497,7 +677,7 @@ def reindeer(parent, name, at, T, M, lod, leader=False, phase=0.0):
     head = obj("Head_" + name, 'Head', body, NECK_P - BODY_P)
     if leader:
         g = Geo()
-        blob(g, Vector((0, -1.215, 1.715)) - NECK_P, (.046, .03, .036), M['rudolph'], subdiv=1 if lod else 3, amp=0, seed=1)
+        blob(g, Vector((0, -1.186, 1.742)) - NECK_P, (.052, .024, .031), M['rudolph'], subdiv=1 if lod else 3, amp=.05, seed=2)
         g.emit("RudolphNose", head)
     legs = {}
     for key, (x, y, front) in LEGS.items():
@@ -518,12 +698,14 @@ def santa_template(lod, M):
     r0 = .03 if lod else .013
     suit = src("SantaSuit", "velvet", tile=.03, tint=lin("A80E1B"), bump=.25, rough_add=.0)
     trim = src("SantaTrim", "furtrim", tile=.1, tint=lin("F4F1EA"), bump=.9)
-    beard = src("SantaBeard", "beard", tile=.12, tint=lin("F1EFEA"), bump=.7)
-    skin = src("SantaSkin", None, tint=lin("E7B092"), rough=.48, grain=160, bump=.08)
-    cheek = src("SantaCheek", None, tint=lin("DE9C88"), rough=.5, grain=160, bump=.08)
+    beard = src("SantaBeard", "beard", tile=.12, tint=lin("BDB8B0"), bump=.7)        # the shadowed core under the beard cards
+    skin = src("SantaSkin", None, attr=True, rough=.45, grain=420, bump=.3)        # pores; tone from the 'Col' attribute (skin_colour)
+    cheek = src("SantaCheek", None, attr=True, rough=.42, grain=420, bump=.25)
     leather = src("SantaLeather", "leather", tile=.25, tint=lin("2A2224"), rough=.35, bump=.3, rough_add=-.25)
     glove = src("SantaGlove", "leather", tile=.2, tint=lin("F0ECE4"), rough=.5, bump=.2)
-    eye = src("SantaEye", None, tint=lin("2A3C55"), rough=.05)
+    eye = src("SantaEye", None, tint=lin("E8E0D4"), rough=.04)
+    iris = src("SantaIris", None, tint=lin("3B5068"), rough=.03)
+    pupil = src("SantaPupil", None, tint=lin("050505"), rough=.03)
     # body: belly, chest, shoulders, seat, thighs and shins, neck, the left arm holding the reins
     E = [('E', (0, .44, 1.06), (.4, .37, .35)), ('E', (0, .5, 1.3), (.36, .3, .25)), ('E', (0, .52, 1.47), (.4, .24, .12)),
          ('E', (0, .5, .8), (.39, .36, .17)), ('C', (0, .45, 1.52), (0, .44, 1.64), .1),
@@ -539,13 +721,18 @@ def santa_template(lod, M):
               ('E', (sx * .21, -.24, .07), (.11, .11, .07))]
     boots = mball("SantaBootsM", B, r0, leather, int(1400 * q))
     # head: skull and face, nose, cheeks, ears; eyes; hair, beard locks, moustache and brows
-    H = [('E', HC, (.17, .17, .19)), ('E', HC + Vector((0, -.135, -.075)), (.09, .06, .07))]
+    H = [('E', HC, (.17, .17, .19)), ('E', HC + Vector((0, -.135, -.075)), (.09, .06, .07)),
+         ('E', HC + Vector((0, -.15, .075)), (.11, .03, .03)),                        # brow ridge
+         ('C', HC + Vector((0, -.17, .045)), HC + Vector((0, -.19, -.01)), .022)]     # nose bridge
     for sx in (-1, 1):
-        H += [('E', HC + Vector((sx * .17, .0, -.01)), (.03, .05, .06))]
+        H += [('E', HC + Vector((sx * .17, .0, -.01)), (.03, .05, .06)),              # ears
+              ('E', HC + Vector((sx * .062, -.152, .043)), (.026, .012, .012)),        # upper eyelids
+              ('E', HC + Vector((sx * .064, -.152, .013)), (.022, .01, .008)),         # lower lids
+              ('E', HC + Vector((sx * .1, -.13, -.0)), (.035, .03, .025))]             # cheekbones
     face = mball("SantaFaceM", H, r0 * .6, skin, int(1500 * q))
     N = [("E", HC + Vector((0, -.185, -.025)), (.028, .032, .027))]
     for sx in (-1, 1):
-        N += [('E', HC + Vector((sx * .085, -.125, -.03)), (.042, .03, .034))]
+        N += [('E', HC + Vector((sx * .08, -.12, -.03)), (.032, .022, .026))]
     nose = mball("SantaNoseM", N, r0 * .4, cheek, int(500 * q))
     rng = random.Random(7)
     Bd = [('E', HC + Vector((0, -.1, -.17)), (.19, .12, .19)), ('E', HC + Vector((0, -.13, -.33)), (.16, .1, .16)),
@@ -567,7 +754,10 @@ def santa_template(lod, M):
     mous = mball("SantaMoustacheM", Mo, r0 * .35, beard, int(900 * q))
     g = Geo()
     for sx in (-1, 1):
-        icos(g, HC + Vector((sx * .062, -.155, .03)), .017, eye, 1 if lod else 2)
+        icos(g, HC + Vector((sx * .062, -.148, .028)), .017, eye, 1 if lod else 2)
+        if not lod:
+            icos(g, HC + Vector((sx * .061, -.161, .028)), .0075, iris, 2)
+            icos(g, HC + Vector((sx * .061, -.1655, .028)), .0035, pupil, 1)
     eyes = geo_obj(g, "SantaEyes")
     # hat: a soft drooping cone of velvet with a fur band and a pom-pom
     g = Geo()
@@ -602,6 +792,8 @@ def santa_template(lod, M):
     belt = [(math.cos(2 * math.pi * i / 28) * .415, .44 + math.sin(2 * math.pi * i / 28) * .385, 1.0) for i in range(29)]
     sweep(g, [Vector(p) for p in belt], [.06] * 29, leather, sides=4, cap=False, flat_y=.22)
     beltg = geo_obj(g, "SantaBelt")
+    for o in (face, nose):
+        color_attr(o, skin_colour)
     santa = join([body, boots, face, nose, beardm, mous, eyes, hatg, trimm, glovem, beltg])
     # the waving right arm (Santa's right = -X): its own part, pivot at the shoulder
     sh = Vector((-.42, .47, 1.42)); el = Vector((-.62, .42, 1.66)); hd = Vector((-.64, .37, 1.96))
@@ -615,6 +807,7 @@ def santa_template(lod, M):
         G.append(('C', hd + Vector((-.04 + .027 * k, 0, .13)), hd + Vector((-.045 + .03 * k, -.005, .2 - .015 * abs(k - 1.5))), .0145))
     hand = mball("SantaHandM", G, r0 * .35, glove, int(600 * q))
     arm = join([arm, cuff, hand])
+    cards = None if lod else santa_cards(santa, arm)
     unwrap([santa, arm])
     bake([santa, arm], "santa_body_lod" if lod else "santa_body", 512 if lod else 2048, ao_dist=.15)
     # gold-leaf belt buckle (metal: kept out of the bake)
@@ -623,8 +816,59 @@ def santa_template(lod, M):
     box(g, (0, .44 - .395, 1.0), (.2, .035, .16), M['gold'])
     box(g, (0, .44 - .41, 1.0), (.12, .02, .09), M['beltdark'])
     santa = join([santa, geo_obj(g, "SantaBuckle")])
+    if cards:
+        white_col(santa)
+        white_col(arm)
+        santa = join([santa, cards[0]])
+        if cards[1] is not None:
+            arm = join([arm, cards[1]])
     arm.data.transform(Matrix.Translation(-sh))
     return santa, arm, sh
+
+
+def skin_colour(p, n, mname):
+    """Weathered, ruddy skin: warm base, flushed nose and cheeks, a paler forehead, blotchy capillary mottling (linear RGB)."""
+    q = p - HC
+    c = lin("D9A08A")
+    c = mix(c, lin("E6B9A3"), ss(.02, .1, q.z))                                          # paler forehead
+    for sx in (-1, 1):
+        c = mix(c, lin("C9776A"), ss(.06, .02, (q - Vector((sx * .085, -.125, -.03))).length) * .85)   # flushed cheeks
+    c = mix(c, lin("C06A60"), ss(.045, .015, (q - Vector((0, -.185, -.025))).length))   # red nose tip
+    c = mix(c, lin("B98A7C"), ss(.04, .015, min((q - Vector((sx * .062, -.15, .03))).length for sx in (-1, 1))) * .6)  # darker eye sockets
+    m = noise.noise(p * 60.0) * .5 + noise.noise(p * 190.0) * .35
+    c = mix(c, lin("BE6C62"), max(0.0, m) * .8)                                          # mottling, broken capillaries
+    c = mix(c, lin("E2B9A0"), max(0.0, -noise.noise(p * 33.0)) * .4)                      # paler patches
+    return c
+
+
+def santa_cards(santa, arm):
+    """Hair cards for Santa: a long wavy beard of strand cards over the shadowed core, moustache sweeping out and down, brows, hair
+    below the hat, and curly fluffy cards over the white fur trim (coat, hem, cuffs, boot tops, hat band, pom-pom)."""
+    rng = random.Random(41)
+    bm = card_mat("SantaBeardCard", "beardcard", rough=.5)
+    tm = card_mat("SantaTrimCard", "trimcard", rough=.7)
+    gb, gt = card_gain("beardcard"), card_gain("trimcard")
+    white = lambda gain, k: (lambda p, n: (gain * k * .98, gain * k * .97, gain * k * .95))
+    C = Cards()
+    S = sample_surface(santa, 520, lambda p, n, mn: ("Beard" in mn) * (p.z < HC.z - .02) * (n.y < .5), rng)
+    C.add(S, bm, lambda p, n: (0, -.2, -1), lambda p, n: (.05, .13 + .1 * ss(HC.z - .1, HC.z - .5, p.z)), rng, white(gb, .9), lift=.14,
+          droop=.65, segs=3, uspan=.6, twist=.25, jitter=.06)
+    S = sample_surface(santa, 110, lambda p, n, mn: ("Moustache" in mn or "Beard" in mn) * (p.z < HC.z + .0) * (p.z > HC.z - .12)
+                       * (p.y < HC.y - .17), rng)
+    C.add(S, bm, lambda p, n: (1 if p.x > 0 else -1, -.3, -.7), lambda p, n: (.03, .085), rng, white(gb, .95), lift=.3, droop=.6, segs=3,
+          uspan=.45, twist=.2)
+    S = sample_surface(santa, 40, lambda p, n, mn: ("Beard" in mn or "Moustache" in mn) * (p.z > HC.z + .04) * (p.y < HC.y - .1), rng)
+    C.add(S, bm, lambda p, n: (1 if p.x > 0 else -1, 0, .25), lambda p, n: (.02, .035), rng, white(gb, .95), lift=.35, segs=2, uspan=.3)
+    S = sample_surface(santa, 160, lambda p, n, mn: ("Skin" in mn) * (abs(p.z - HC.z) < .1) * (p.y > HC.y - .03) * (abs(p.x - HC.x) > .08), rng)
+    C.add(S, bm, lambda p, n: (0, .3, -1), lambda p, n: (.05, .11), rng, white(gb, .88), lift=.25, droop=.6, segs=3, uspan=.6)
+    trim = lambda p, n, mn: 1.0 if "Trim" in mn else 0.0
+    rnd = lambda p, n: (rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1))
+    S = sample_surface(santa, 1700, trim, rng)
+    C.add(S, tm, rnd, lambda p, n: (.032, .036), rng, white(gt, .93), lift=.3, droop=.45, segs=2, uspan=.3, twist=3.1, sink=.25)
+    A = Cards()
+    S = sample_surface(arm, 220, trim, rng)
+    A.add(S, tm, rnd, lambda p, n: (.032, .036), rng, white(gt, .93), lift=.3, droop=.45, segs=2, uspan=.3, twist=3.1, sink=.25)
+    return C.emit("SantaCards"), A.emit("SantaArmCards")
 
 
 # ---------------------------------------------------------------------------- sleigh
@@ -723,6 +967,20 @@ def sleigh(parent, M, lod):
                 icos(g, (bx * .3, .45 + by * .3, .845), .016, M['gold'], 1)
             for bz in (-1, 0, 1):
                 icos(g, (bx * .3, .83, 1.0 + bz * .25), .016, M['gold'], 1)
+    # carriage lanterns on gilded brackets at the front corners: brass frame, glowing glass, chimney cap and ring
+    for sx in (-1, 1):
+        c = Vector((sx * (hw + .11), -1.05, 1.0))
+        sweep(g, [Vector((sx * (hw + .01), -1.05, .9)), Vector((sx * (hw + .08), -1.05, .92)), c + Vector((0, 0, -.11))], [.014, .012, .012],
+              M['gold'], sides=5 if lod else 8)
+        lathe(g, [(.0, -.12), (.05, -.12), (.055, -.1), (.045, -.085)], M['brass'], n=8 if lod else 12, c=c)
+        lathe(g, [(.042, -.085), (.048, -.04), (.05, .02), (.046, .06)], M['lantern'], n=8 if lod else 12, c=c)
+        lathe(g, [(.05, .06), (.058, .075), (.04, .1), (.022, .12), (.026, .15), (.0, .16)], M['brass'], n=8 if lod else 12, c=c)
+        if not lod:
+            for k in range(4):
+                a = k * math.pi / 2 + math.pi / 4
+                sweep(g, [c + Vector((math.cos(a) * .05, math.sin(a) * .05, -.088)), c + Vector((math.cos(a) * .053, math.sin(a) * .053, .065))],
+                      [.004, .004], M['brass'], sides=4)
+            sweep(g, [c + Vector((0, -.03, .155)), c + Vector((0, 0, .2)), c + Vector((0, .03, .155))], [.004] * 3, M['brass'], sides=4)
     return g.emit("Sleigh", parent)
 
 
@@ -780,7 +1038,8 @@ def mats():
         bellslot=flat("BellSlot", "1A1208", rough=.6),
         gold=tex("GoldLeaf", "goldleaf", tile=.25, nstr=.8),
         beltdark=flat("BuckleBelt", "1A1416", rough=.4),
-        rudolph=flat("RudolphNose", "FF2020", rough=.2, coat=.8, emit=5.0),
+        lantern=flat("LanternGlass", "FFC27A", rough=.1, emit=6.0),
+        rudolph=flat("RudolphNose", "5E2421", rough=.38, coat=.2, emit=.2),     # a warm red, moist nose with a faint glow, not a bulb
         rope=tex("Rope", "fabric", tint=lin("C8A060"), tile=.15),
         lacquer=tex("SleighLacquer", "lacquer", tile=.7, coat=.9, nstr=.8),
         velvet=tex("SeatVelvet", "velvet", tint=lin("5E0A14"), tile=.06, nstr=.25),

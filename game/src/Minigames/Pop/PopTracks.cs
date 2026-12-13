@@ -80,8 +80,8 @@ public sealed partial class PopTrackLayer : Node3D
             _ => new Color(0.46f, 0.55f, 0.70f, 0.55f),
         };
         tint.A *= strength;
-        // a hair longer than the step, so consecutive strips overlap and a curve has no gaps
-        var basis = new Basis(right * width, up, fixedFwd * (len * 1.03f));
+        // longer than the step by about 12 percent, so consecutive strips overlap and the outside of a curve has no gaps
+        var basis = new Basis(right * width, up, fixedFwd * (len * 1.12f));
         _mm.SetInstanceTransform(_head, new Transform3D(basis, (contact + last.Pos) * 0.5f));
         _mm.SetInstanceColor(_head, tint.SrgbToLinear() with { A = tint.A });
         _mm.SetInstanceCustomData(_head, new Color((float)age, surface >= Rubber ? 1f : 0f, lifeScale, 0));

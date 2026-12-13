@@ -14,6 +14,6 @@ void vertex() {
 
 void fragment() {
 	float tw = 1.0 - twinkle * (0.5 + 0.5 * sin(TIME * (1.4 + phase * 2.8) + phase * 40.0));
-	float pl = 1.0 - pulse * (0.5 + 0.5 * sin(TIME * 3.0 + VERTEX.z * 0.4));
+	float pl = 1.0 - pulse * (0.5 + 0.5 * sin(TIME * 1.0 + VERTEX.z * 0.5));
 	ALBEDO = COLOR.rgb * energy * tw * pl;
 }

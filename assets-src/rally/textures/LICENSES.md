@@ -55,14 +55,17 @@ All CC0 1.0 (public domain). Downloaded 2026-12-13 (1K-JPG); raw downloads are k
 | `train_metal` (greyscale iron/steel/brass, tinted per material) | ambientCG Metal027 | CC0 1.0 |
 | `train_planks` (gift wagon sides and deck) | ambientCG Planks037A | CC0 1.0 |
 
-## Santa flyover (pass 4: `textures/real/`, built by `build_santa_textures.py` and baked by `rally_real_santa.py`)
+## Santa flyover (passes 4 and 5: `textures/real/`, built by `build_santa_textures.py` and baked by `rally_real_santa.py`)
 
 No AI-generated imagery.
 
 | Set in `real/` | Source | Licence |
 |---|---|---|
-| `deerfur`, `furtrim`, `beard`, `velvet` | Blender Cycles renders of our own particle-hair swatches (periodic 3 x 3 tiling) | ours |
+| `deerfur`, `furtrim`, `beard`, `velvet` | Blender Cycles renders of our own particle-hair swatches (periodic 3 x 3 tiling, low-frequency drift removed so repeats show no seam) | ours |
+| `furcard`, `beardcard`, `trimcard` | Blender Cycles renders of our own particle-hair strips, side-on with alpha (hair cards) | ours |
 | `lacquer` | ambientCG Wood066 grain under a procedural red lacquer | CC0 1.0 source |
 | `harness` | ambientCG Leather037 (the library `leather` set) with procedural stitching | CC0 1.0 source |
 | `goldleaf`, `burlap`, `silk` | drawn procedurally by the build script (numpy) | ours |
 | `santa_deer*`, `santa_body*` | Cycles bakes of our sculpted reindeer and Santa from the sets above | ours |
+
+Santa's present (`prop_santa_present`) uses the library sets `wrap_plaid_red`, `wrap_kraft` (gift tag), `fabric` (twine) and `silk` above.
