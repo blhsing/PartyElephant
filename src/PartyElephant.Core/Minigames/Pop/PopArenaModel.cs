@@ -93,7 +93,17 @@ public sealed class PopElementRt
 /// </summary>
 public sealed class PopArenaModel
 {
-    public const float StepUp = 0.55f;
+    /// <summary>The tallest step a kart drives up (m): a kerb, a deck edge, the side of a ramp where it is still low. The carousel deck (0.40 m) is the
+    /// tallest deliberate step in the data. Anything taller is a wall to a kart below it (<see cref="Blocks"/>, the scenery's raised ground): it is never
+    /// lifted onto it. A drop of more than <see cref="DropOff"/> is driven off: the kart flies and falls.</summary>
+    public const float StepUp = 0.42f;
+    public const float DropOff = 0.35f;
+    /// <summary>The steepest ground a kart can drive up (rise over run, 0.78 = 38 degrees): a ramp or spiral steeper than this is a wall to a kart that
+    /// drives up into it. The validator keeps the data's ramps under <see cref="PopArenaValidator.MaxSlope"/> (about 20 degrees).</summary>
+    public const float MaxClimbGrade = 0.78f;
+    /// <summary>How far below a surface's top a flying kart still comes down onto it (m), and the kart's roof above its ground (a surface higher than
+    /// that above the kart is overhead: it drives under it).</summary>
+    public const float LandReach = 0.3f, KartRoof = PopScenery.KartTop;
     public const float CellSize = 4f;
     public PopArena Data { get; }
     public int Players { get; }
@@ -310,6 +320,69 @@ public sealed class PopArenaModel
                 return default;
             }
         return new PopGround(true, best, kind, idx, surf);
+    }
+
+    /// <summary>The lowest surface top at (x, z) above <paramref name="yLo"/> and not above <paramref name="yHi"/> (NaN when there is none): the side, or
+    /// the underside, a kart whose ground is lower meets there.</summary>
+    public float SurfaceIn(float x, float z, float yLo, float yHi, PopDyn? dyn)
+    {
+        int cx = (int)MathF.Floor((x - _x0) / CellSize), cz = (int)MathF.Floor((z - _z0) / CellSize);
+        if (cx < 0 || cz < 0 || cx >= _w || cz >= _w) return float.NaN;
+        float best = float.NaN, t = dyn?.T ?? 0f;
+        foreach (int code in _cells[cz * _w + cx])
+        {
+            int k = code >> 20, i = code & 0xFFFFF;
+            float y;
+            if (k == 0)
+            {
+                var f = Floors[i];
+                if (!PopGeom.Contains(f, x, z) || (f.TrapPeriod > 0f && TrapIsOpen(f, t))) continue;
+                y = Lift(f, t);
+            }
+            else if (k == 1) { if (!RampHeight(Ramps[i], x, z, out y)) continue; }
+            else if (!SpiralHeight(Spirals[i], x, z, out y)) continue;
+            if (y > yLo && y <= yHi && !(y >= best)) best = y;
+        }
+        return best;
+    }
+
+    /// <summary>Rise per metre (along x and along z) of the surface <paramref name="g"/> at (x, z): floors are flat, ramps and spirals rise along their run.</summary>
+    public void GradeAt(in PopGround g, float x, float z, out float gx, out float gz)
+    {
+        gx = 0f; gz = 0f;
+        if (!g.Has) return;
+        if (g.Kind == 1)
+        {
+            var r = Ramps[g.Index];
+            float k = (r.Y1 - r.Y0) / r.Length;
+            gx = k * MathF.Sin(r.Heading); gz = -k * MathF.Cos(r.Heading);
+        }
+        else if (g.Kind == 2)
+        {
+            // y = Y0 + (Y1 - Y0) * rel / |sweep|, rel the polar angle atan2(dx, -dz) from A0 (clockwise for a positive sweep): its gradient is (-dz, dx) / rho^2
+            var sp = Spirals[g.Index];
+            float dx = x - sp.Cx, dz = z - sp.Cz, r2 = MathF.Max(dx * dx + dz * dz, 1f);
+            float k = (sp.Y1 - sp.Y0) / MathF.Abs(sp.Sweep) * (sp.Sweep >= 0f ? 1f : -1f) / r2;
+            gx = -dz * k; gz = dx * k;
+        }
+    }
+
+    /// <summary>
+    /// True when a kart whose ground (or, flying, whose wheels) is at <paramref name="y"/> cannot move from (x0, z0) to (x1, z1): there is the side of a surface
+    /// more than a step above it (<see cref="StepUp"/>; flying, more than <see cref="LandReach"/>) and below its roof that was not at the old spot (a kart
+    /// already under such a surface, a lift coming down, can leave), or, on the ground, the surface there rises along the move steeper than
+    /// <see cref="MaxClimbGrade"/>. The raised ground the TV draws as terrain is also a scenery body (PopScenery); this covers every surface.
+    /// </summary>
+    public bool Blocks(float x0, float z0, float y, float x1, float z1, bool grounded, PopDyn? dyn)
+    {
+        float lo = y + (grounded ? StepUp : LandReach), hi = y + KartRoof;
+        if (!float.IsNaN(SurfaceIn(x1, z1, lo, hi, dyn)) && float.IsNaN(SurfaceIn(x0, z0, lo, hi, dyn))) return true;
+        if (!grounded) return false;
+        var g = GroundAt(x1, z1, y + StepUp, dyn);
+        if (!g.Has || g.Kind == 0 || g.Y <= y) return false;
+        GradeAt(g, x1, z1, out float gx, out float gz);
+        float dx = x1 - x0, dz = z1 - z0, l = MathF.Sqrt(dx * dx + dz * dz);
+        return l > 1e-5f && (gx * dx + gz * dz) > MaxClimbGrade * l;
     }
 
     /// <summary>True when a block floor above the kart (a fort, a stage) covers this spot: a kart on a lower level cannot drive here.</summary>

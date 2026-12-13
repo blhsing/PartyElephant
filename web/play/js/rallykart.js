@@ -12,6 +12,8 @@ import { inZone, inCircle, discVelocity, platformCentre, platformVelocity, armHi
 
 export const HZ = 60;
 export const DT = 1 / HZ;
+/** JingleRally.StepUp (change both): the tallest step a kart takes when it changes road piece (a mouth, landing on another piece). */
+export const STEP_UP = 0.42;
 export const K = {
   gravity: 22, tyreGrip: 18, kartRadius: 0.85, brakeDecel: 24, reverseAccel: 10, reverseMax: 9, yawResponse: 14,
   driftMinSpeed: 10, driftEndSpeed: 7, driftTierSeconds: [0.8, 1.6, 2.6], driftBoostSeconds: [0.55, 1.0, 1.6],
@@ -362,7 +364,7 @@ export class KartSim {
       if (tpo.dist > p.maxVerge + 2 || !p.hasGroundAt(tpo, t)) continue;
       const g = p.groundHeight(tpo);
       if (g < this.y) this._lastBelow = true;
-      if (this.y <= g && this.y >= g - 1.2 && this.vy <= 0.5) { this._switchPiece(p, tpo); return { p, tp: tpo, gy: g }; }
+      if (this.y <= g && this.y >= g - STEP_UP && this.vy <= 0.5) { this._switchPiece(p, tpo); return { p, tp: tpo, gy: g }; }
     }
     return null;
   }
@@ -389,7 +391,7 @@ export class KartSim {
   _consider(tpc, other) {
     const t = this.clock * DT, tpo = other.project(this.x, this.z, -1, this.y);
     if (Math.abs(tpo.d) > tpo.half || !other.hasGroundAt(tpo, t)) return false;
-    if (Math.abs(other.groundHeight(tpo) - this.y) > 1.6) return false;
+    if (Math.abs(other.groundHeight(tpo) - this.y) > STEP_UP) return false;     // a step too tall to drive onto: stay on this road
     const nCur = Math.abs(tpc.d) / Math.max(tpc.half, 0.1), nOther = Math.abs(tpo.d) / Math.max(tpo.half, 0.1);
     if (nCur > 1 || nOther + 0.25 < nCur) { this._switchPiece(other, tpo); return true; }
     return false;

@@ -444,9 +444,9 @@ public class KartContactTests
     {
         var g = Pop(12, new Dictionary<int, string> { [100] = "dasher", [103] = "dasher" });
         int car = KartPackMeasure.ShapeIndex("dasher");
-        // the east face of Gingerbread Hill (plateau x -12..12, z -50..-32, 4.5 m up), from the east at 25 m/s; and the east sled run up to it
-        g.DebugPlace(100, 26f, -39f, -MathF.PI * 0.5f, 25f, 0f);
-        g.DebugPlace(103, 40f, -41f, -MathF.PI * 0.5f, 12f, 0f);
+        // the east face of Gingerbread Hill (plateau x -12..12, z -50..-32, 4.5 m up) north of the sled run (under the log bridge), from the east at 25 m/s; and the east sled run up to it
+        g.DebugPlace(100, 26f, -35f, -MathF.PI * 0.5f, 25f, 0f);
+        g.DebugPlace(103, 40f, -44f, -MathF.PI * 0.5f, 12f, 0f);
         float worst = 0f, minX = 99f, bounce = 0f, topY = 0f;
         for (int t = 1; t <= 4 * 60; t++)
         {

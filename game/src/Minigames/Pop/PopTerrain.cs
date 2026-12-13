@@ -210,12 +210,27 @@ public sealed partial class PopArenaScene
         return fx + fz <= 1f ? a + fx * (b - a) + fz * (c - a) : d + (1f - fx) * (c - d) + (1f - fz) * (b - d);
     }
 
-    /// <summary>How far above the sim ground a grounded kart is drawn so its wheels sit exactly on the visible mesh. Where the sim ground is not the mesh (ice shelves, decks, ramps) the plain relief is used.</summary>
+    /// <summary>Steepest mesh grade a grounded kart is drawn on (rise over run): the sim's climb limit (<see cref="PopArenaModel.MaxClimbGrade"/>).</summary>
+    public const float RideMaxGrade = PopArenaModel.MaxClimbGrade;
+
+    /// <summary>Rise over run of the terrain mesh triangle under a point.</summary>
+    public float MeshGradeAt(float x, float z)
+    {
+        if (_h.Length == 0) return 0f;
+        var (ix, iz, fx, fz) = Cell(x, z);
+        float a = _h[iz * _n + ix], b = _h[iz * _n + ix + 1], c = _h[(iz + 1) * _n + ix], d = _h[(iz + 1) * _n + ix + 1];
+        float gx = fx + fz <= 1f ? b - a : d - c, gz = fx + fz <= 1f ? c - a : d - b;
+        return MathF.Sqrt(gx * gx + gz * gz) / _cell;
+    }
+
+    /// <summary>How far above the sim ground a grounded kart is drawn so its wheels sit exactly on the visible mesh. Where the sim ground is not the mesh (ice shelves, decks, ramps)
+    /// the plain relief is used, and so it is on a mesh face steeper than a kart can climb (the bank of a hill or a ledge the kart stands in front of): a kart pushed against
+    /// the side of a hill is drawn at its foot, never up the face.</summary>
     public float RideOffset(float x, float z, float simY)
     {
         if (_h.Length == 0) return 0f;
         float off = MeshHeightAt(x, z) - simY;
-        return off > -0.05f && off < 8f ? MathF.Max(0f, off) : ReliefAt(x, z);
+        return off > -0.05f && off < 8f && MeshGradeAt(x, z) <= RideMaxGrade ? MathF.Max(0f, off) : ReliefAt(x, z);
     }
 
     /// <summary>Powder puffs as boxes (x, z half extents, y bottom, y top) for the snow-over-wheels diagnostic.</summary>

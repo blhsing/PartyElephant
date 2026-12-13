@@ -111,6 +111,10 @@ public partial class JingleRally : SimBase, IKartGround
     public const float BumpRestitution = KartContact.Restitution;
     /// <summary>Share of gravity that pulls a kart along the road slope (uphill slows, downhill speeds up). Measured in RallySlopeTests.</summary>
     public const float SlopePull = 0.6f;
+    /// <summary>The tallest step a kart takes when it changes road piece (a fork or rejoin mouth, landing on another piece): a road more than this above
+    /// the kart is not driven onto (the kart stays on its own road) and a flying kart lower than this under it does not land on it. The validator keeps
+    /// the mouths flush within it. Jingle Pop's <see cref="PopArenaModel.StepUp"/>.</summary>
+    public const float StepUp = PopArenaModel.StepUp;
     /// <summary>Banked bend: extra lateral grip share per unit of tan(bank) when turning into the raised outside (a little; "banks matter a bit").</summary>
     public const float BankGrip = 1.1f;
     /// <summary>Seconds of "trick" (brake held in the air) that earn the landing boost, and the trick boost.</summary>
@@ -746,7 +750,7 @@ public partial class JingleRally : SimBase, IKartGround
             if (tpo.Dist > p.MaxVerge + 2f || !p.HasGroundAt(tpo, _t)) continue;
             float g = p.GroundHeight(tpo);
             if (g < k.Y) groundBelow = true;
-            if (k.Y <= g && k.Y >= g - 1.2f && k.Vy <= 0.5f)
+            if (k.Y <= g && k.Y >= g - StepUp && k.Vy <= 0.5f)
             {
                 SwitchPiece(i, k, p, tpo, false);
                 m = p; tp = tpo; gy = g;
