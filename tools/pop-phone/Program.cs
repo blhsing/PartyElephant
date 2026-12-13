@@ -127,6 +127,8 @@ object BuildSuite(int players)
     }
     (int, float, int)[] Go(int t, float steer = 0f, int btn = A) => [(t, steer, btn)];
     Action<JinglePop> At(float x, float z, float h, float speed = 0f, float? y = null) => g => g.DebugPlace(FocusId, x, z, h, speed, y);
+    // Starts beside the carousel tree (a solid at the hub), facing out.
+    Action<JinglePop> AtHub(float h, float speed = 0f) => At(3.6f * MathF.Sin(h), -3.6f * MathF.Cos(h), h, speed);
     static float Head(float dx, float dz) => MathF.Atan2(dx, -dz);
     // a start point `back` metres before (cx, cz) on the line coming from (fx, fz)
     (float, float, float) Approach(float cx, float cz, float fromAng, float back)
@@ -190,9 +192,9 @@ object BuildSuite(int players)
         if (s.Breakable || s.Spin != 0f) scenarios.Add(Drive("solid_boost_" + s.Id, "dasher", At(sx, sz, sh, 14f, y), Go(90), boost: 2f));
     }
     // the glass rim: out to the wall at a slant, and along it
-    scenarios.Add(Drive("rim_head_on", "dasher", At(0, 0, MathF.PI * 0.5f, 10f), Go(260)));
-    scenarios.Add(Drive("rim_slant", "bigstocking", At(0, 0, MathF.PI * 0.75f, 10f), [(240, 0f, A), (100, -0.3f, A)]));
-    scenarios.Add(Drive("rim_drift", "windup", At(0, 0, MathF.PI * 0.3f, 10f), [(200, 0f, A), (160, 0.7f, A | B)]));
+    scenarios.Add(Drive("rim_head_on", "dasher", AtHub(MathF.PI * 0.5f, 10f), Go(260)));
+    scenarios.Add(Drive("rim_slant", "bigstocking", AtHub(MathF.PI * 0.75f, 10f), [(240, 0f, A), (100, -0.3f, A)]));
+    scenarios.Add(Drive("rim_drift", "windup", AtHub(MathF.PI * 0.68f, 10f), [(200, 0f, A), (160, 0.7f, A | B)]));
 
     // elements: an approach to each, and parked on it for hazards (blades, arms, cannons, icicles, presses, the train) so the hit ticks can be compared
     int ei = 0;
@@ -225,11 +227,11 @@ object BuildSuite(int players)
 
     // gremlin: the run of a knocked-out kart, dashing with C
     scenarios.Add(Drive("gremlin_run", "dasher", At(0, 29f, MathF.PI * 1.5f), [(60, 0f, 0), (1, 0f, C), (80, 0.3f, 0), (1, 0f, A), (100, -0.4f, 0), (60, 0f, 0)], gremlin: true));
-    scenarios.Add(Drive("gremlin_wall", "dasher", At(0, 0, MathF.PI * 0.5f), [(200, 0f, 0), (1, 0f, C), (160, 0f, 0)], gremlin: true));
+    scenarios.Add(Drive("gremlin_wall", "dasher", AtHub(MathF.PI * 0.5f), [(200, 0f, 0), (1, 0f, C), (160, 0f, 0)], gremlin: true));
 
     // the Shake: a normal game, idle until it starts (20 % of the 210 s), then driving through the 5 s
     scenarios.Add(Drive("shake_drive", "dasher", At(0, 29f, MathF.PI * 1.5f), [(60, 0f, A), (60, 0.4f, A), (120, -0.3f, A), (100, 0f, A), (160, 0.5f, A | B)], idle: (int)(0.2f * data.TimeLimit * 60f) - 50, practice: false));
-    scenarios.Add(Drive("shake_jump", "bigstocking", At(0, 0, 0f, 0f), [(120, 0f, A), (140, 0.4f, A)], idle: (int)(0.2f * data.TimeLimit * 60f) - 30, practice: false));
+    scenarios.Add(Drive("shake_jump", "bigstocking", AtHub(0f, 0f), [(120, 0f, A), (140, 0.4f, A)], idle: (int)(0.2f * data.TimeLimit * 60f) - 30, practice: false));
 
     return new { name = "p" + players, players, radius = M.Radius, boxes = M.Boxes.Length, elements = M.Elements.Length, solids = M.Solids.Length, probes, elemProbes, solidProbes, scenarios };
 }

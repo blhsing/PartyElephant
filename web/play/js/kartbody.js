@@ -32,6 +32,15 @@ export function bodyKinematic(hl, hw, x, z, psi, vx, vz, w) {
   const R = KC.cornerRadius;
   return { x, z, vx, vz, w, fx: Math.sin(psi), fz: -Math.cos(psi), invM: 0, invI: 0, il: Math.max(0, hl - R), iw: Math.max(0, hw - R), r: R, bound: Math.hypot(hl, hw), jx: 0, jz: 0 };
 }
+/** A small round body (a gremlin). */
+export function bodyCircle(r, mass, x, z, vx, vz) { return { x, z, vx, vz, w: 0, fx: 0, fz: -1, invM: 1 / mass, invI: 0, il: 0, iw: 0, r, bound: r, jx: 0, jz: 0 }; }
+/** PopScenery.Body: a scenery item (popmodel.js scenery) at a pose: static, or turning about the arena centre at `spin` (a spinning solid). */
+export function bodyStatic(it, x, z, psi, spin) {
+  const vx = -spin * z, vz = spin * x;
+  if (it.hl === 0 && it.hw === 0) return { x, z, vx, vz, w: spin, fx: 0, fz: -1, invM: 0, invI: 0, il: 0, iw: 0, r: it.r, bound: it.r, jx: 0, jz: 0 };
+  const r = Math.min(KC.cornerRadius, Math.min(it.hl, it.hw));
+  return { x, z, vx, vz, w: spin, fx: Math.sin(psi), fz: -Math.cos(psi), invM: 0, invI: 0, il: it.hl - r, iw: it.hw - r, r, bound: it.bound, jx: 0, jz: 0 };
+}
 
 function closestOnBox(q, x, z) {
   const rx = -q.fz, rz = q.fx, ex = x - q.x, ez = z - q.z;
@@ -326,9 +335,10 @@ export function collideOwn(self, selfShape, selfMass, rivals, extra = [], minClo
     if (minClosing > 0 && -((self.vx - o.vx) * m.nx + (self.vz - o.vz) * m.nz) < minClosing) continue;
     pairs.push([0, bodies.length]); bodies.push(b); src.push(o);
   }
-  for (const b of extra) { pairs.push([0, bodies.length]); bodies.push(b); src.push(null); }
+  for (const b of extra) { pairs.push([0, bodies.length]); bodies.push(b); src.push(b.scenery ? b : null); }
   if (!pairs.length) return [];
   const cs = solveAll(bodies, pairs), me = bodies[0];
+  self.bodies = bodies; self.pairs = pairs;
   for (const c of cs) c.o = src[c.b];
   self.x = me.x; self.z = me.z; self.vx = me.vx; self.vz = me.vz; self.w = me.w; self.jx = me.jx; self.jz = me.jz;
   return cs;

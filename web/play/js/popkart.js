@@ -1,5 +1,5 @@
 // Party Elephant phone page: Jingle Pop kart physics, a JavaScript port of the own-kart part of JinglePop.cs (ReadInput's drift
-// decisions, StepKart / StepDriving / DriftStep, SolidsAndRim, Land, ApplyElements and the gremlin) on the arena model of popmodel.js, so
+// decisions, StepKart / StepDriving / DriftStep, Rim, Land, ApplyElements and the gremlin) on the arena model of popmodel.js, so
 // the phone can run its own kart ahead of the 20 to 30 Hz server view (docs/RALLY.md "Prediction", the same predictor as Rally).
 // No DOM: runs under node for the parity test (web/test/pop-test.mjs against vectors from tools/pop-phone).
 // Predicted: driving, drift, quick reverse, the ground (floors, ramps, spirals, lifts, plates), solids (smashing included), the glass rim, the surfaces,
@@ -10,8 +10,12 @@ import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF } from './rallytr
 import { CARS, K, HZ, DT, BUMP_RESTITUTION, trait } from './rallykart.js';
 import { inCircle, discVelocity, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
 import { PE, contains, pressStamping, trainCarAngles, armHitsOf, STEP_UP } from './popmodel.js';
-import { KartBody, shapeFor, collideOwn, bodyKart, bodyKinematic, project, KB, KC } from './kartbody.js';
 
+import { KartBody, shapeFor, collideOwn, bodyKart, bodyKinematic, bodyStatic, bodyCircle, manifold, solveAll, project, KB, KC } from './kartbody.js';
+
+/** JinglePop.SceneryMargin, TrainPairMargin, GremlinMass and the CarryPinched numbers (change both). */
+export const SCENERY_MARGIN = 0.3, TRAIN_PAIR_MARGIN = 8, GREMLIN_MASS = 0.4;
+export const CARRY = { step: 0.25, tolerance: 0.02, steps: 40 };
 export const P = {
   gravity: 22, shakeGravity: 0.35, shakeGrip: 0.5, shakePull: 2.5, kartRadius: 0.85, gremlinRadius: 0.5, gremlinTop: 27,
   brakeDecel: 24, reverseAccel: 10, reverseMax: 9, yawResponse: 14, driftMinSpeed: 10, driftEndSpeed: 7, invulnTicks: 90, popSpinTicks: 30,
@@ -135,9 +139,10 @@ export class PopKartSim {
     const dt = DT / 2;
     for (let i = 0; i < 2 && this.state !== 'lost'; i++) {
       this._step(dt);
-      if (this.state !== 'alive') continue;     // the gremlin's contacts are the server's
-      const rv = this.rivals && !this.ghost && this.ghostTicks === 0 ? this.rivals(i) : [], tr = this._trains();
-      if (rv.length || tr.length) this._collide(rv, tr);
+      if (this.state === 'gremlin') { const sc = this._scenery(); if (sc.length) this._gremlinScenery(sc); continue; }
+      if (this.state !== 'alive') continue;     // the gremlin's kart contacts are the server's
+      const rv = this.rivals && !this.ghost && this.ghostTicks === 0 ? this.rivals(i) : [], tr = this._trains(), sc = this._scenery();
+      if (rv.length || tr.length || sc.length) this._collide(rv, tr, sc);
     }
   }
 
@@ -151,20 +156,70 @@ export class PopKartSim {
       const d = e.data, v = d.values || {}, R = v.radius ?? 50, omega = v.omega ?? 0.16, len = v.carLength ?? 7, hw = ((v.width ?? 5) - 0.8) * 0.5;
       for (const a of trainCarAngles(d, t)) {
         const s = Math.sin(a), c = Math.cos(a), b = bodyKinematic(len * 0.5, hw, s * R, -c * R, a + Math.PI * 0.5, omega * R * c, omega * R * s, omega);
-        const dx = this.x - b.x, dz = this.z - b.z, br = b.bound + this.body.shape.bound;
+        const dx = this.x - b.x, dz = this.z - b.z, br = b.bound + this.body.shape.bound + TRAIN_PAIR_MARGIN;
         if (dx * dx + dz * dz < br * br) out.push(b);
       }
     }
     return out;
   }
 
-  /** Collide of JinglePop.cs for this kart against the others and the train (KartContact through kartbody.js; a rival moves only in the
-   *  solve's copy). Rivals: {x,y,z,h,w,vx,vz,car,mass}; trains: kinematic bodies. */
-  _collide(list, trains) {
+  /** JinglePop.SceneryBodies for this kart: the scenery items (popmodel.js scenery) it would touch (with SCENERY_MARGIN) and that stop it there, as
+   *  bodies tagged `scenery`; a ramming or boosting kart smashes a breakable solid instead. */
+  _scenery() {
+    const m = this.m, dyn = this.dyn, out = [], grem = this.state === 'gremlin';
+    const probe = grem ? bodyCircle(P.gremlinRadius, 1, this.x, this.z, 0, 0) : bodyKart(this.body.shape, 1, this.x, this.z, this.psi, 0, 0, 0);
+    probe.r += SCENERY_MARGIN; probe.bound += SCENERY_MARGIN;
+    for (const it of m.scenery) {
+      let x = it.x, z = it.z, psi = it.psi, spin = 0;
+      if (it.solid >= 0) {
+        const so = m.solids[it.solid];
+        if (dyn.solidGone[it.solid] || (so._gi >= 0 && !dyn.gateShut[so._gi])) continue;
+        if (so.spin !== 0) { const p = this._sp[it.solid] || m.solidPose(so, this.clock * DT); x = p[0]; z = p[1]; psi = p[2]; spin = so.spin; }
+      }
+      const dx = this.x - x, dz = this.z - z, br = it.bound + probe.bound;
+      if (dx * dx + dz * dz >= br * br) continue;
+      const b = bodyStatic(it, x, z, psi, spin), mf = manifold(probe, b);
+      if (!mf || !m.sceneryStops(it, this.y, mf.px, mf.pz, this.x, this.z)) continue;
+      if (it.solid >= 0 && m.solids[it.solid].breakable && !grem && (this.ramTicks > 0 || this.boostTicks > 0) && mf.depth > SCENERY_MARGIN) { dyn.solidGone[it.solid] = true; this.events.push('smash'); continue; }
+      b.scenery = true; out.push(b);
+    }
+    return out;
+  }
+  /** The gremlin (a small circle) against the scenery. */
+  _gremlinScenery(sc) {
+    const bodies = [bodyCircle(P.gremlinRadius, GREMLIN_MASS, this.x, this.z, this.vx, this.vz), ...sc], pairs = sc.map((_, i) => [0, i + 1]);
+    solveAll(bodies, pairs);
+    const me = bodies[0], moved = me.x !== this.x || me.z !== this.z;
+    this.x = me.x; this.z = me.z; this.vx = me.vx; this.vz = me.vz;
+    if (!moved) return;
+    this._solidsAndRim();
+    bodies[0].x = this.x; bodies[0].z = this.z;
+    for (let it = 0; it < KC.positionIterations; it++) if (project(bodies, pairs) < KC.positionTarget) break;
+    this.x = bodies[0].x; this.z = bodies[0].z;
+  }
+  /** JinglePop.CarryPinched for this kart: pinched between the train and the scenery or between two cars, it goes to the nearest free spot. */
+  _carryPinched(bodies, trainPairs, scenePairs) {
+    const depth = (pairs) => { let d = 0; for (const [, b] of pairs) { const mf = manifold(bodies[0], bodies[b]); if (mf && mf.depth > d) d = mf.depth; } return d; };
+    if (depth(scenePairs) < CARRY.tolerance && depth(trainPairs) < CARRY.tolerance) return;
+    const car = bodies[trainPairs[0][1]], sp = Math.hypot(car.vx, car.vz);
+    if (sp < 0.1) return;
+    const ux = car.vx / sp, uz = car.vz / sp, me = bodies[0], x0 = me.x, z0 = me.z;
+    for (let st = 1; st <= CARRY.steps; st++)
+      for (let d = 0; d < 4; d++) {
+        const dx = d === 0 ? ux : d === 1 ? -ux : d === 2 ? -uz : uz, dz = d === 0 ? uz : d === 1 ? -uz : d === 2 ? ux : -ux;
+        me.x = x0 + dx * CARRY.step * st; me.z = z0 + dz * CARRY.step * st;
+        if (depth(scenePairs) < CARRY.tolerance && depth(trainPairs) < CARRY.tolerance) { this.vx = car.vx; this.vz = car.vz; return; }
+      }
+    me.x = x0; me.z = z0;
+  }
+
+  /** Collide of JinglePop.cs for this kart against the others, the train and the scenery (KartContact through kartbody.js; a rival moves only
+   *  in the solve's copy). Rivals: {x,y,z,h,w,vx,vz,car,mass}; trains: kinematic bodies; scenery: tagged static bodies. */
+  _collide(list, trains, scen = []) {
     const near = list.filter((o) => Math.abs(this.y - o.y) <= 1.5);
     const b = this.body, w0 = this.om + b.yk;
     const self = { x: this.x, z: this.z, psi: this.psi, vx: this.vx, vz: this.vz, w: w0 };
-    const cs = collideOwn(self, b.shape, this.car.mass, near, trains, this.contactMinClosing, this.contactMargin);
+    const cs = collideOwn(self, b.shape, this.car.mass, near, [...trains, ...scen], this.contactMinClosing, this.contactMargin);
     if (!cs.length) return;
     const dvx = self.vx - this.vx, dvz = self.vz - this.vz, moved = self.x !== this.x || self.z !== this.z;
     this.x = self.x; this.z = self.z; this.vx = self.vx; this.vz = self.vz;
@@ -172,15 +227,20 @@ export class PopKartSim {
     if (self.jx !== 0 || self.jz !== 0) b.kick(dvx, dvz, this.psi, this.grounded);
     if (moved) {
       this._solidsAndRim();
-      if (trains.length) {
-        // the train goes where it goes: never left inside it
-        const bodies = [bodyKart(b.shape, this.car.mass, this.x, this.z, this.psi, 0, 0, 0), ...trains], pairs = trains.map((_, i) => [0, i + 1]);
-        for (let it = 0; it < 4; it++) if (project(bodies, pairs) < KC.positionTarget) break;
+      if (trains.length || scen.length) {
+        // the rim may have pushed the kart back onto the scenery or the train: both together, then the train alone (it goes where it goes),
+        // then a kart pinched between them goes to the nearest free spot
+        const bodies = [bodyKart(b.shape, this.car.mass, this.x, this.z, this.psi, 0, 0, 0), ...trains, ...scen];
+        const tp = trains.map((_, i) => [0, i + 1]), spr = scen.map((_, i) => [0, trains.length + i + 1]), all = [...tp, ...spr];
+        for (let it = 0; it < KC.positionIterations; it++) if (project(bodies, all) < KC.positionTarget) break;
+        for (let it = 0; it < 4 && tp.length; it++) if (project(bodies, tp) < KC.positionTarget) break;
+        if (tp.length) this._carryPinched(bodies, tp, spr);
         this.x = bodies[0].x; this.z = bodies[0].z;
       }
     }
     for (const c of cs) {
       const closing = c.closing;
+      if (c.o && c.o.scenery) { if (this.drifting && c.aInto > 5) this._endDrift(false); if (c.aInto > 2.5) this.events.push('bump'); continue; }
       if (!c.o) { if (closing > 2.5) this.events.push('train'); if (this.drifting && closing > 8) this._endDrift(false); continue; }
       if (closing <= 0) continue;
       if (closing > 3.5) this.events.push('bump');
@@ -284,15 +344,8 @@ export class PopKartSim {
     // yaw from kart contacts (the tyres take it out)
     if (!grem) this.psi += this.body.yawStep(dt, gripS * K.tyreGrip * car.grip, this.grounded);
 
-    // move: against the blocks, then solids and the glass rim
-    const ox = this.x, oz = this.z;
+    // move, against the glass rim (the solids, the raised ground and the landmarks are scenery bodies in _collide)
     this.x += this.vx * dt; this.z += this.vz * dt;
-    if (m.blockedBelow(this.x, this.z, this.y)) {
-      if (!m.blockedBelow(this.x, oz, this.y)) { this.z = oz; this.vz *= -0.2; }
-      else if (!m.blockedBelow(ox, this.z, this.y)) { this.x = ox; this.vx *= -0.2; }
-      else { this.x = ox; this.z = oz; this.vx *= -0.2; this.vz *= -0.2; }
-      this.stripMult = 1; this.stripTicks = 0;
-    }
     this._solidsAndRim();
 
     // ground, take-off, landing
@@ -376,48 +429,9 @@ export class PopKartSim {
   }
 
   // ---------------- walls: solids and the glass rim ----------------
+  /** JinglePop.Rim: the glass rim (the solids are scenery bodies in _collide). */
   _solidsAndRim() {
-    const m = this.m, r = this.state === 'gremlin' ? P.gremlinRadius : P.kartRadius, sol = m.solids, dyn = this.dyn;
-    for (let n = 0; n < sol.length; n++) {
-      const s = sol[n];
-      if (dyn.solidGone[n]) continue;
-      if (this.y + 1.1 < s.y0 || this.y > s.y1 - 0.15) continue;
-      if (s._gi >= 0 && !dyn.gateShut[s._gi]) continue;
-      let px = s.x, pz = s.z, ph = s.heading;
-      if (s.spin !== 0) { const p = this._sp[n] || m.solidPose(s, this.clock * DT); px = p[0]; pz = p[1]; ph = p[2]; }
-      const br = s._br + r;
-      { const bx = this.x - px, bz = this.z - pz; if (bx * bx + bz * bz > br * br) continue; }
-      let nx, nz, pen;
-      if (s.shape === 'rect') {
-        const sn = Math.sin(ph), cs = Math.cos(ph), dx = this.x - px, dz = this.z - pz, u = dx * cs + dz * sn, v = dx * sn - dz * cs;
-        const cu = Math.min(s.hx, Math.max(-s.hx, u)), cv = Math.min(s.hz, Math.max(-s.hz, v));
-        const ex = u - cu, ev = v - cv, d2 = ex * ex + ev * ev;
-        if (d2 >= r * r) continue;
-        let lx, lv;
-        if (d2 < 1e-8) {
-          const pu = s.hx - Math.abs(u), pv = s.hz - Math.abs(v);
-          if (pu < pv) { lx = u >= 0 ? 1 : -1; lv = 0; pen = pu + r; } else { lx = 0; lv = v >= 0 ? 1 : -1; pen = pv + r; }
-        } else { const d = Math.sqrt(d2); lx = ex / d; lv = ev / d; pen = r - d; }
-        nx = lx * cs + lv * sn; nz = lx * sn - lv * cs;
-      } else {
-        const dx = this.x - px, dz = this.z - pz, rr = r + s.r, d2 = dx * dx + dz * dz;
-        if (d2 >= rr * rr) continue;
-        const d = Math.sqrt(d2);
-        if (d < 1e-4) { nx = 1; nz = 0; } else { nx = dx / d; nz = dz / d; }
-        pen = rr - d;
-      }
-      if (s.breakable && (this.ramTicks > 0 || this.boostTicks > 0) && this.state === 'alive') { dyn.solidGone[n] = true; this.events.push('smash'); continue; }
-      this.x += nx * pen; this.z += nz * pen;
-      const vn = this.vx * nx + this.vz * nz;
-      if (vn < 0) {
-        const into = -vn;
-        this.vx -= nx * vn * 1.2; this.vz -= nz * vn * 1.2;
-        const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz, loss = Math.min(0.4, 0.02 * into + 0.004);
-        this.vx -= tx * vt * loss; this.vz -= tz * vt * loss;
-        if (into > 5 && this.drifting) this._endDrift(false);
-        if (into > 2.5 && this.state === 'alive') this.events.push('bump');
-      }
-    }
+    const m = this.m, r = this.state === 'gremlin' ? P.gremlinRadius : P.kartRadius;
     if (m.rim.kind === 'wall' && this.y < 3.5) {
       const rim = m.rimRadius - r, l2 = this.x * this.x + this.z * this.z;
       if (l2 > rim * rim) {

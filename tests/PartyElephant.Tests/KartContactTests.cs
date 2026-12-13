@@ -421,6 +421,77 @@ public class KartContactTests
         Assert.Equal(3, g.GetKart(me).Balloons);
     }
 
+    // ---------------- scenery: solids, raised ground, landmarks ----------------
+
+    /// <summary>Deepest overlap of a kart with the scenery items that stop it (gates and breakables left out: their state is the sim's).</summary>
+    private static float SceneryOverlap(JinglePop g, int id, int car)
+    {
+        var k = g.GetKart(id); var m = g.Model; float worst = 0f;
+        var kb = k.State is "gremlin" or "wound" ? KartContact.Body.Circle(JinglePop.GremlinRadius, 1f, k.X, k.Z, 0, 0)
+                                                 : KartContact.Body.Kart(KartShapes.For(car), 1f, k.X, k.Z, k.Heading, 0, 0, 0);
+        foreach (var it in m.Scenery.Items)
+        {
+            float x = it.X, z = it.Z, psi = it.Psi;
+            if (it.Solid >= 0) { var s = m.Solids[it.Solid]; if (s.Gate != "" || s.Breakable) continue; (x, z, psi) = m.SolidPose(s, g.ClockSeconds); }
+            var b = PopScenery.Body(it, x, z, psi, 0f);
+            if (KartContact.Manifold(kb, b, out _, out _, out float d, out float px, out float pz) && m.Scenery.Stops(it, k.Y + 0.05f, px, pz, k.X, k.Z)) worst = MathF.Max(worst, d);
+        }
+        return worst;
+    }
+
+    [Fact]
+    public void A_kart_driven_into_the_side_of_a_hill_bounces_off_it_and_one_on_the_ramp_drives_up()
+    {
+        var g = Pop(12, new Dictionary<int, string> { [100] = "dasher", [103] = "dasher" });
+        int car = KartPackMeasure.ShapeIndex("dasher");
+        // the east face of Gingerbread Hill (plateau x -12..12, 4.5 m up), from the east at 25 m/s; and the east sled run up to it
+        g.DebugPlace(100, 26f, -39f, -MathF.PI * 0.5f, 25f, 0f);
+        g.DebugPlace(103, 40f, -46f, -MathF.PI * 0.5f, 12f, 0f);
+        float worst = 0f, minX = 99f, bounce = 0f, topY = 0f;
+        for (int t = 1; t <= 4 * 60; t++)
+        {
+            g.Tick(Inputs([100, 103], t, id => new PlayerInput(0, 0, id == 103 || t < 30 ? Buttons.A : Buttons.None, 0, 0, 0, t)));
+            var k = g.GetKart(100);
+            worst = MathF.Max(worst, SceneryOverlap(g, 100, car)); minX = MathF.Min(minX, k.X);
+            var (vx, _, _) = g.DebugMotion(100); bounce = MathF.Max(bounce, vx);
+            topY = MathF.Max(topY, g.GetKart(103).Y);
+        }
+        _out.WriteLine($"into the hill: closest x {minX:F2} (face at {12f + PopScenery.Skirt:F1}), worst overlap {worst * 100:F2} cm, bounced back at {bounce:F1} m/s; up the run to y {topY:F2}");
+        Assert.True(worst < 0.02f, $"{worst}");
+        Assert.True(minX > 12f + PopScenery.Skirt, "stopped at the hill");
+        Assert.True(bounce > 2f, "bounces off");
+        Assert.Equal(3, g.GetKart(100).Balloons);
+        Assert.True(topY > 4.4f, "the sled run still leads up");
+    }
+
+    [Fact]
+    public void Bots_and_gremlins_never_drive_into_the_scenery()
+    {
+        var players = MinigameSimTests.MakePlayers(16);
+        var g = new JinglePop { Options = new PopOptions { StartGraceSeconds = 0f } };
+        g.Start(players, 7, false);
+        var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(p.PlayerId));
+        float worst = 0f; int touching = 0, gremTicks = 0; var prev = new Dictionary<int, string>();
+        for (int t = 0; t < 90 * 60 && !g.IsFinished; t++)
+        {
+            g.Tick(players.ToDictionary(p => p.PlayerId, p => g.BotInput(p.PlayerId, rngs[p.PlayerId], BotSkill.Normal)));
+            var f = (PopFrame)g.Snapshot();
+            foreach (var p in players)
+            {
+                var k = g.GetKart(p.PlayerId);
+                string was = prev.GetValueOrDefault(p.PlayerId, ""); prev[p.PlayerId] = k.State;
+                // (a kart put back on the arena this tick is pushed clear in the next one)
+                if (k.State is not ("drive" or "drift" or "air" or "gremlin" or "wound") || was is not ("drive" or "drift" or "air" or "gremlin" or "wound")) continue;
+                if (k.State is "gremlin" or "wound") gremTicks++;
+                float d = SceneryOverlap(g, p.PlayerId, f.K.First(x => x.Id == p.PlayerId).Car);
+                if (d > 0f) touching++;
+                worst = MathF.Max(worst, d);
+            }
+        }
+        _out.WriteLine($"16 bots for 90 s: {touching} kart-ticks touching the scenery ({gremTicks} gremlin-ticks measured), worst overlap {worst * 100:F2} cm");
+        Assert.True(worst < 0.03f, $"{worst}");
+    }
+
     // ---------------- determinism ----------------
 
     [Fact]
