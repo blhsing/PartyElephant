@@ -280,24 +280,28 @@ public partial class PopView
     private K? NearestKart(Vector3 p) => _list.Where(k => k.Has && k.State < 6 && k.Balloons > 0).OrderBy(k => (k.Pos - p).LengthSquared()).FirstOrDefault();
 
     /// <summary>True when the point is in front of the main camera, well inside the frame and with a clear line of sight.</summary>
-    private bool SubjectVisible(Vector3 p)
+    private bool SubjectVisible(Vector3 p) => SubjectState(p) == 0;
+
+    /// <summary>0 visible, 1 out of frame, 2 line of sight blocked.</summary>
+    private int SubjectState(Vector3 p)
     {
         var s = Hud2D.Size;
-        if (s.X < 10 || !_cam.IsInsideTree()) return true;
+        if (s.X < 10 || !_cam.IsInsideTree()) return 0;
         var sp = p + Vector3.Up * 1.2f;
-        if (_cam.IsPositionBehind(sp)) return false;
+        if (_cam.IsPositionBehind(sp)) return 1;
         var u = _cam.UnprojectPosition(sp);
-        if (u.X < s.X * 0.04f || u.X > s.X * 0.96f || u.Y < s.Y * 0.06f || u.Y > s.Y * 0.94f) return false;
-        return LineOfSight(_cam.GlobalPosition, new Vector3(p.X, Mathf.Max(sp.Y, _scene.CameraSafeY(p.X, p.Z) - 0.6f), p.Z));
+        if (u.X < s.X * 0.04f || u.X > s.X * 0.96f || u.Y < s.Y * 0.06f || u.Y > s.Y * 0.94f) return 1;
+        return LineOfSight(_cam.GlobalPosition, new Vector3(p.X, Mathf.Max(sp.Y, _scene.CameraSafeY(p.X, p.Z) - 0.6f), p.Z)) ? 0 : 2;
     }
 
     /// <summary>Per frame: a shot whose subject is hidden or out of frame for 0.3 s is replaced by a chase view of the nearest kart.</summary>
     private void WatchSubject(double dt, Vector3 subject)
     {
         if (_fbT > 0) return;
-        if (SubjectVisible(subject)) { _badT = 0; return; }
+        int st = SubjectState(subject);
+        if (st == 0) { _badT = 0; return; }
         _badT += (float)dt;
-        if (_badT < 0.3f) return;
+        if (_badT < (st == 1 ? 0.3f : 0.9f)) return;
         _badT = 0;
         if (NearestKart(subject) is not { } k) return;
         _fbId = k.Id; _fbT = 2.2f; _camPlaced = false; _cutFlash = 0.5f;

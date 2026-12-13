@@ -226,6 +226,7 @@ public partial class PopView
         if (_ov is null || !_hlSceneReady) return;
         _hlOn = !Practice && !_split && started && !Ended && f.Tm > 4f && !Args.Has("hl-off");
         _hl.Enabled = _hlOn; _rd.Enabled = _hlOn;
+        if (Ended && !_reelStarted && _rd.Busy) _rd.Skip();   // the winner shot comes first; the reel follows after 1.4 s
         foreach (var k in _list) if (k.Has) _hlField[k.Id] = ToHl(k);
 
         _hl.Update(dt, _hlField);
