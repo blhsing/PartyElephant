@@ -265,6 +265,7 @@ public partial class PopView
     }
 
     private float _popCamYaw;
+    private int _occLogs;
 
     /// <summary>Keeps the camera inside the dome (the glass would block it) and above the ground.</summary>
     private Vector3 KeepInGlobe(Vector3 p)
@@ -329,6 +330,7 @@ public partial class PopView
     /// <summary>Pushes a camera out of terrain and in front of terrain that hides the subject: up first, then closer to the subject.</summary>
     private Vector3 ClearCamera(Vector3 pos, Vector3 subject)
     {
+        subject.Y = Mathf.Max(subject.Y, _scene.HeightAt(subject.X, subject.Z) + 0.6f);   // a falling kart is filmed from above the floor
         pos = _scene.PushOut(pos, subject, 0.8f);
         pos.Y = Mathf.Max(pos.Y, _scene.CameraSafeY(pos.X, pos.Z));
         for (int i = 0; i < 7 && !LineOfSight(pos, subject); i++)
@@ -368,8 +370,9 @@ public partial class PopView
         var b = _cam.UnprojectPosition(subject + Vector3.Up * size);
         float vh = Hud2D.Size.Y > 1 ? Hud2D.Size.Y : 1080;
         float frac = Mathf.Abs(a.Y - b.Y) / vh;
-        bool occ = !LineOfSight(_cam.GlobalPosition, subject + Vector3.Up * 1.2f);
+        bool occ = !LineOfSight(_cam.GlobalPosition, new Vector3(subject.X, Mathf.Max(subject.Y, _scene.HeightAt(subject.X, subject.Z)) + 1.2f, subject.Z));
         _statSubjectFrames++;
+        if (occ && _occLogs++ < 12) Log.Info("pop", $"occluded: shot={kind} cam=({_cam.GlobalPosition.X:0.0},{_cam.GlobalPosition.Y:0.0},{_cam.GlobalPosition.Z:0.0}) subj=({subject.X:0.0},{subject.Y:0.0},{subject.Z:0.0}) ground={_scene.HeightAt(subject.X, subject.Z):0.0} replay={ReplayShown}");
         if (frac < 0.08f) _statUnder8++;
         if (occ) _statOccluded++;
         if (!_shotStats.TryGetValue(kind, out var s)) _shotStats[kind] = s = new ShotStat();
