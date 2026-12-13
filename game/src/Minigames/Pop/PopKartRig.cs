@@ -195,8 +195,8 @@ public sealed class PopKartRig
         }
         else
         {
-            _avatar.Position = new Vector3(_model.Seat.X, _model.Seat.Y - 0.4f, _model.Seat.Z);
-            _avatar.Scale = Vector3.One * 0.8f;
+            _avatar.Position = new Vector3(_model.Seat.X, _model.Seat.Y - 0.2f, _model.Seat.Z);
+            _avatar.Scale = Vector3.One * 0.85f;
             float lean = Mathf.Clamp(p.Roll * 0.9f + p.Tier * 0.07f, -0.6f, 0.6f);
             KartAvatarSeat.Lean(_avatar, lean, p.Pitch);
         }
