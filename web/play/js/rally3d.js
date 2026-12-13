@@ -436,7 +436,7 @@ export function createRally3D(opts) {
       if (cull && !sphereVisible(cull, p.x, p.y + 1.3, p.z, 1.3)) continue;
       seen.boxes++;
       const a = state.t * 1.6 + i;
-      drawAt(meshes.box, [p.x, p.y + 1.3 + Math.sin(a * 1.5) * 0.15, p.z], a, 0.3, 1, neutral);
+      drawAt(meshes.box, [p.x, p.y + 0.75 + (0.5 + 0.5 * Math.sin(a * 1.5)) * 0.07, p.z], a, 0.08, 1, neutral);   // just clear of the road, as on the TV
     }
 
     // Santa's sleigh and the presents he drops (santa.js, at the server tick of the shown kart)

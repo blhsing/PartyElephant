@@ -414,6 +414,7 @@ public partial class PopView : MgView
         PoseKarts(dt);
         UpdateHud(f, order, started);
         _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended);
+        _santa?.Fade(Cams(), Subjects(), dt);
         UpdateTags(dt);
         _scene.SetOcclusion(Cams(), Subjects());
         if (_cutFlash > 0)
