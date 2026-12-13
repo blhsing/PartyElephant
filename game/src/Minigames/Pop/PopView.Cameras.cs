@@ -81,7 +81,7 @@ public partial class PopView
         string label = "";
         string statKind = _dir.Kind.ToString();
         Vector3 subject = Vector3.Zero; bool hasSubject = false; float subjectSize = KartHeight; bool wide = false;
-        bool hlNow = HlLivePose(dt, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
+        bool hlNow = !ItFeaturing && HlLivePose(dt, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
         if (_hlWas && !hlNow && _dir.Target != _hlLastSubject) cut = true;
         if (cut && !_dir.Cut) { _cutFlash = 0.7f; _camYaw = float.NaN; }
         _hlWas = hlNow; if (hlNow && _hl.Current is { } hs) _hlLastSubject = hs.Subject;
@@ -170,8 +170,18 @@ public partial class PopView
                 _camYaw = t1.CamYaw;
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
                 var kp = ChaseMount(t1.Pos, cut, dt);       // rigid at a fixed distance
-                pos = kp - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
-                look = kp + fw * 13 + up * 1.2f;
+                // a bomb, slick or jack-in-the-box lands behind the kart: look back over its shoulder at it instead of ahead
+                bool rear = _lastUse.TryGetValue(t1.Id, out var lu) && Age - lu.At < 3.0 && lu.Item is 4 or 5 or 9;
+                if (rear)
+                {
+                    pos = kp + fw * 3.0f + Right(fw) * 4.0f + up * 5.5f;      // high (over the props) and to the side (the line back passes beside the balloons)
+                    look = kp - fw * 7;
+                }
+                else
+                {
+                    pos = kp - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
+                    look = kp + fw * 13 + up * 1.2f;
+                }
                 subject = t1.Pos; hasSubject = true;
                 fov = 62; posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.pop.cam.item");

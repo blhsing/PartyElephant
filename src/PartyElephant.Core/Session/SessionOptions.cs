@@ -10,6 +10,14 @@ public sealed record SessionOptions
     public int MaxPlayers { get; init; } = 36;
     public double CountdownSeconds { get; init; } = 3;
     public double ResumeSeconds { get; init; } = 3;
+    /// <summary>A phone's settings sheet holds a running minigame at most this long per opening; then the game resumes
+    /// (the sheet may stay open) and the player is told.</summary>
+    public double SettingsPauseSeconds { get; init; } = 60;
+    /// <summary>After this long in settings the other players may skip the wait (the host can always resume).</summary>
+    public double SettingsSkipSeconds { get; init; } = 15;
+    /// <summary>Total settings pause one player may cause per round (several short openings add up); once spent,
+    /// opening settings no longer pauses that round.</summary>
+    public double SettingsBudgetSeconds { get; init; } = 120;
     /// <summary>Finale at the start of round results: the TV keeps the finished minigame on screen this long (winners
     /// celebrate, nearby losers grieve) before the ranking board appears.</summary>
     public const double RoundFinaleSeconds = 4;

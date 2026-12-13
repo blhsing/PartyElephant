@@ -26,6 +26,8 @@ public sealed record PopOptions
     public IReadOnlyList<float>? SantaAt { get; init; }
     /// <summary>Victory cruise: once the match is decided the standing karts circle on autopilot this long before the results (0 = it ends at once).</summary>
     public float CelebrateSeconds { get; init; } = JinglePop.DefaultCelebrateSeconds;
+    /// <summary>Tests and tools: the item play-test (JinglePop.ItemTest.cs): one kart after another uses every item and talent.</summary>
+    public bool ItemTest { get; init; }
 }
 
 /// <summary>Public read-out of one kart (tests, TV, bots).</summary>
@@ -45,9 +47,10 @@ public sealed record PopFrame(int T, float Tm, string Arena, float Left, float Z
 
 /// <param name="S">0 driving, 1 drifting, 2 airborne, 3 falling, 4 carried back, 5 knocked out (waiting to come back), 6 gone, 7 gremlin, 8 gremlin out (waiting), 9 gremlin wound.</param>
 /// <param name="B">Balloons. Iv: 1 while invulnerable (blinking). Gh: 1 ghost. Bo: 1 boosting. Rm: 1 ramming (a hit steals). Sh/Mi/Ho: shield, mirror star, holly wreath active. Or: orbiting snowballs.
-/// It0, It1: item ids (-1 none; see docs/POP.md), Dt: drift tier signed. Pl: place now. Car: car index. Pt / Rl: body pitch (nose up) and roll (right side down), radians, null = 0; Tb: 1 while rolling over (KartBody).</param>
+/// It0, It1: item ids (-1 none; see docs/POP.md), Dt: drift tier signed. Pl: place now. Car: car index. Pt / Rl: body pitch (nose up) and roll (right side down), radians, null = 0; Tb: 1 while rolling over (KartBody).
+/// Fx: more status bits (null = none): 1 mistletoe magnet, 2 spare balloon inflating, 4 love-struck (group hug), 8 sooty (soot cloud), 16 towing (tow hook).</param>
 public readonly record struct PopKart(int Id, float X, float Y, float Z, float H, float Sp, int S, int B, int Car, int Iv, int Gh, int Bo, int Rm, int Sh, int Mi, int Ho, int Or,
-    int It0, int It1, int Dt, int Pl, float? Pt = null, float? Rl = null, int? Tb = null);
+    int It0, int It1, int Dt, int Pl, float? Pt = null, float? Rl = null, int? Tb = null, int? Fx = null);
 /// <param name="Ty">Kind: 1 snowball, 2 robin, 3 bomb, 4 slick, 5 fruitcake, 6 firecrackers, 7 cannon ball, 8 frost, 9 rink. O: owner id. A: age 0..1 of its life. X2, Z2: the far end of a firecracker string.</param>
 public readonly record struct PopProj(int Ty, int O, float X, float Y, float Z, float A, float X2, float Z2);
 
@@ -63,11 +66,13 @@ public sealed record PopView(PopOwn Me, PopNear[] Near, PopFar[]? Far, PopProj[]
 /// Tg: player id of the ringed target (-1 none). Tal: talent index, Tc: talent cooldown seconds left (0 = ready). Sh/Mi/Ho: seconds left. Lv love-struck seconds, So soot seconds.
 /// Wn: warning bits 1 incoming robin, 2 gremlin within 14 m, 4 a rival ramming at you, 8 you are in a closing zone. Inf: spare balloon inflate progress 0..1. St: strip code 0 none 1 boost 2 slow.
 /// Gc: gift boxes this kart has opened (the phone predicts the next surprise from it and the match seed).
-/// Pt, Rl: body pitch and roll (rad), Pv, Rv: their rates, Yk: contact yaw rate, Tb: 1 while rolling over (the phone leaves a rolling kart to the server); null = 0.</param>
+/// Pt, Rl: body pitch and roll (rad), Pv, Rv: their rates, Yk: contact yaw rate, Tb: 1 while rolling over (the phone leaves a rolling kart to the server); null = 0.
+/// Fx: status bits as PopNear.Fx (magnet, inflating, love, soot, tow, mirror, boost, ram, orbit count x 256), null = none.</param>
 public readonly record struct PopOwn(float X, float Y, float Z, float H, float Vx, float Vy, float Vz, float Om, int Gr, int Dr, float Bo, int Sf, int S, int B, float Iv, int Gh,
     float[] It, float Zr, float Zt, float Zw, float Sk, int Tg, int Tal, float Tc, float Sh, float Mi, float Ho, float Lv, float So, int Wn, float Inf, int Pl, int Al, float Left, int Or, int St, int Gc = 0,
-    float? Pt = null, float? Rl = null, float? Pv = null, float? Rv = null, float? Yk = null, int? Tb = null, int? Ap = null);
-public readonly record struct PopNear(int Id, float X, float Y, float Z, float H, float Sp, int S, int B, int Car, int Gh, int Iv, int Sh, int Ho, float? Pt = null, float? Rl = null);
+    float? Pt = null, float? Rl = null, float? Pv = null, float? Rv = null, float? Yk = null, int? Tb = null, int? Fx = null, int? Ap = null);
+/// <summary>A rival near the phone's kart. Fx: status bits (null = none) as PopKart.Fx plus 32 mirror star, 64 boosting, 128 ramming, and the orbiting snowballs times 256.</summary>
+public readonly record struct PopNear(int Id, float X, float Y, float Z, float H, float Sp, int S, int B, int Car, int Gh, int Iv, int Sh, int Ho, float? Pt = null, float? Rl = null, int? Fx = null);
 public readonly record struct PopFar(int Id, float X, float Z, int B, int S);
 
 public partial class JinglePop : SimBase, IKartGround
@@ -215,6 +220,7 @@ public partial class JinglePop : SimBase, IKartGround
         _aliveCount = N;
         Rank();
         SantaInit();
+        ItemTestInit();
     }
 
     private static int IndexOf(RallyCar c) { for (int i = 0; i < RallyCars.All.Count; i++) if (RallyCars.All[i].Id == c.Id) return i; return 0; }
@@ -288,6 +294,7 @@ public partial class JinglePop : SimBase, IKartGround
         _clock = TickNo * Dt;
         _dyn.T = _clock;
         for (int i = 0; i < N; i++) ReadInput(i, inputs[i]);
+        ItemTestTick();
         UpdateWorldPre();
         const int sub = 2;
         float dt = Dt / sub;
@@ -606,7 +613,7 @@ public partial class JinglePop : SimBase, IKartGround
         float ignore = car.Ignore;
         float capMul = RallyTrackModel.SurfaceCap(surf), gripS = RallyTrackModel.SurfaceGrip(surf);
         if (surf is RallySurface.Snow or RallySurface.DeepSnow) { capMul = 1f - (1f - capMul) * (1f - ignore); gripS = 1f - (1f - gripS) * (1f - 0.5f * ignore); }
-        if (surf is RallySurface.Mud or RallySurface.Slush or RallySurface.Jelly) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
+        if (surf is RallySurface.Mud or RallySurface.Slush or RallySurface.Jelly or RallySurface.Trail) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
         if (surf is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil) gripS *= car.IceGrip;
         gripS *= ZoneGrip(i, k);
         if (_shakeTicks > 0) gripS *= ShakeGrip;
@@ -1483,6 +1490,14 @@ public partial class JinglePop : SimBase, IKartGround
         _ => !k.Grounded ? 2 : k.Drifting ? 1 : 0,
     };
 
+    /// <summary>The status bits of PopKart.Fx / PopNear.Fx (<paramref name="near"/>: with mirror, boost, ram and the orbit count). Null when none.</summary>
+    private int? FxBits(Kart k, bool near)
+    {
+        int b = (k.Magnet > 0 ? 1 : 0) | (k.Inflate > 0 ? 2 : 0) | (k.Love > 0 ? 4 : 0) | (k.Soot > 0 ? 8 : 0) | (k.TowTicks > 0 ? 16 : 0);
+        if (near) b |= (k.Mirror > 0 ? 32 : 0) | (k.BoostTicks > 0 || k.DashTicks > 0 ? 64 : 0) | (k.RamTicks > 0 ? 128 : 0) | (Math.Min(3, OrbitCount(k)) << 8);
+        return b == 0 ? null : b;
+    }
+
     private static float? Opt(float v) => MathF.Abs(v) < 0.005f ? null : v;
 
     public override object Snapshot()
@@ -1493,7 +1508,7 @@ public partial class JinglePop : SimBase, IKartGround
             var k = _k[i];
             ks[i] = new PopKart(P[i].PlayerId, R2(k.X), R2(k.Y), R2(k.Z), R3(k.Psi), R2(MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz)), StateCode(k), k.Balloons, k.CarIndex,
                 k.Invuln > 0 ? 1 : 0, k.GhostTicks > 0 ? 1 : 0, k.BoostTicks > 0 || k.DashTicks > 0 ? 1 : 0, k.RamTicks > 0 ? 1 : 0, k.Shield > 0 ? 1 : 0, k.Mirror > 0 ? 1 : 0, k.Holly > 0 ? 1 : 0,
-                OrbitCount(k), k.Item[0], k.Item[1], k.Drifting ? k.DriftTier * k.DriftDir : 0, k.Place, Opt(R2(k.B.Pitch)), Opt(R2(k.B.Roll)), k.B.Tumbling ? 1 : null);
+                OrbitCount(k), k.Item[0], k.Item[1], k.Drifting ? k.DriftTier * k.DriftDir : 0, k.Place, Opt(R2(k.B.Pitch)), Opt(R2(k.B.Roll)), k.B.Tumbling ? 1 : null, FxBits(k, false));
         }
         float zt = NextCloseSeconds(out float zn);
         var bx = new byte[_m.Boxes.Length];

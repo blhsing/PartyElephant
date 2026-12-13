@@ -230,6 +230,7 @@ public partial class JinglePop
                     int t = FindTarget(i, 0.5f, 40f);
                     if (t < 0) { return; }
                     k.TalentTarget = t; k.TowTicks = (int)(1.1f * Hz); k.RamTicks = Math.Max(k.RamTicks, k.TowTicks);
+                    Emit2("tow", i, t);
                     break;
                 }
             case "sootCloud":
@@ -254,7 +255,7 @@ public partial class JinglePop
                 }
         }
         k.TalentCd = TalentCooldownTicks;
-        Emit2("talent", i, k.Talent);
+        Emit2("talent", i, -1, k.Talent);   // V = the talent (PopTalents)
         Haptic(i, Haptics.Dash, 0.6f);
     }
 
@@ -390,6 +391,7 @@ public partial class JinglePop
                     for (int j = 0; j < N; j++)
                     {
                         var o = _k[j];
+                        if (j == p.Owner && p.Age < 90) continue;                          // dropped 2 m behind: the owner gets 1.5 s to drive clear
                         if (o.State != KS.Alive || !o.Grounded || !Near(p, o, 3.0f) || o.HazardCd > 0) continue;
                         o.SpinTicks = Math.Max(o.SpinTicks, 45); o.SpinRate = o.Om >= 0 ? 8f : -8f; o.HazardCd = 90; o.Vx *= 0.8f; o.Vz *= 0.8f;
                         if (o.Drifting) EndDrift(j, false);
@@ -517,7 +519,7 @@ public partial class JinglePop
             [k.Item[0], k.Charges[0], R2(k.Roulette[0] * Dt), k.Item[1], k.Charges[1], R2(k.Roulette[1] * Dt)],
             R2(closed), zt, zw, R2(_shakeTicks * Dt), tg < 0 ? -1 : P[tg].PlayerId, k.Talent, R2(k.TalentCd * Dt), R2(k.Shield * Dt), R2(k.Mirror * Dt), R2(k.Holly * Dt), R2(k.Love * Dt), R2(k.Soot * Dt),
             wn, R2(k.InflateProg / (3f * Hz)), k.Place, _aliveCount, R2(MathF.Max(0, (_limitTicks - TickNo) * Dt)), OrbitCount(k), k.Strip.Code, k.GiftCount,
-            Opt(R3(k.B.Pitch)), Opt(R3(k.B.Roll)), Opt(R2(k.B.SPitchV + k.B.LPitchV)), Opt(R2(k.B.SRollV + k.B.LRollV)), Opt(R2(k.B.Yk)), k.B.Tumbling ? 1 : null,
+            Opt(R3(k.B.Pitch)), Opt(R3(k.B.Roll)), Opt(R2(k.B.SPitchV + k.B.LPitchV)), Opt(R2(k.B.SRollV + k.B.LRollV)), Opt(R2(k.B.Yk)), k.B.Tumbling ? 1 : null, FxBits(k, true),
             _celebEnd >= 0 ? 1 : null);       // Ap: the victory cruise's autopilot drives (the phone leaves the kart to the server)
 
         var cand = new List<(float D, int J)>(N);
@@ -540,7 +542,7 @@ public partial class JinglePop
         {
             var o = _k[cand[c].J];
             near[c] = new PopNear(P[cand[c].J].PlayerId, R2(o.X), R2(o.Y), R2(o.Z), R3(o.Psi), R2(MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz)), StateCode(o), o.Balloons, o.CarIndex,
-                o.GhostTicks > 0 ? 1 : 0, o.Invuln > 0 ? 1 : 0, o.Shield > 0 ? 1 : 0, o.Holly > 0 ? 1 : 0, Opt(R2(o.B.Pitch)), Opt(R2(o.B.Roll)));
+                o.GhostTicks > 0 ? 1 : 0, o.Invuln > 0 ? 1 : 0, o.Shield > 0 ? 1 : 0, o.Holly > 0 ? 1 : 0, Opt(R2(o.B.Pitch)), Opt(R2(o.B.Roll)), FxBits(o, true));
         }
         PopFar[]? far = null;
         if (full || TickNo % 12 == 0)

@@ -204,8 +204,28 @@ export class Predictor {
   elementClock() { return Math.max(0, this.ticks + this.clockOff + this.oneWayTicks) / HZ; }
   get oneWayTicks() { return Math.max(0, Math.round(this.rttMs * 0.5 / (1000 / HZ))); }
 
+  /**
+   * The game is paused or counting down to resume (state `paused` / `resumeIn`): the server does not tick, so neither does the
+   * prediction (no ticks run, server views are only remembered). On resume the kart starts over from the newest server state, so
+   * both clocks run on from the same tick.
+   */
+  setFrozen(frozen, nowMs = 0) {
+    frozen = !!frozen;
+    if (frozen === !!this.frozen) return;
+    this.frozen = frozen;
+    this.lastNow = nowMs; this.acc = 0;
+    if (frozen) return;
+    const last = this._frozenView;
+    this._frozenView = null;
+    this.reset();
+    this._recent = null; this._base = null; this._offs = null;   // the stream clock and alignment start over too
+    if (last) this.onServer(last.me, last.tick, nowMs);
+    this.lastNow = nowMs; this.acc = 0;                           // no catch-up burst for the paused time
+  }
+
   /** Runs the 60 Hz ticks that are due at `nowMs`; `pad()` returns {steer, accel, brake} for each tick. */
   advance(nowMs, pad) {
+    if (this.frozen) { this.lastNow = nowMs; this.acc = 0; return 0; }
     if (!this.have) { this.lastNow = nowMs; return 0; }
     let dt = nowMs - this.lastNow; this.lastNow = nowMs;
     if (dt > 250) dt = 250; if (dt < 0) dt = 0;
@@ -262,6 +282,7 @@ export class Predictor {
 
   /** The server's own-kart view `me` (tick `serverTick` of the server) arrived at `nowMs`. */
   onServer(me, serverTick = null, nowMs = 0) {
+    if (this.frozen && this.have) { this._frozenView = { me, tick: serverTick }; return; }
     this._sync(serverTick, nowMs);
     const k = this.kart;
     if (this.owned(me.s) || me.tb || me.ap) { this._own(me, serverTick); return; }          // falling, carried, finished, gone, rolling over, on the victory autopilot: the server owns the kart
