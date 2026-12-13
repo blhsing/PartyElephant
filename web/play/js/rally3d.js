@@ -9,7 +9,7 @@
 //
 //   const v = createRally3D({ model, night, onLost });   // throws when WebGL or a shader fails (caller falls back to 2D)
 //   host.append(v.el);  v.render(state, dtSec);  v.tags  // projected kart tags of the last frame
-import { buildSleighGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
+import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, ATTR, compile, geoMesh, slotColors, frustumPlanes, sphereVisible, chunkGeo } from './gl3d.js';
 import { wrapAngle, SURF } from './rallytrack.js';
 const SURF_IDX_OF = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
@@ -393,7 +393,7 @@ export function createRally3D(opts) {
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(geoMesh(gl, buildKartGeo(i)));
   meshes.box = geoMesh(gl, new Geo().box([1.3, 1.3, 1.3], [0, 0, 0], col(PAL.red)).box([0.28, 1.34, 1.34], [0, 0, 0], col(PAL.gold)).box([1.34, 1.34, 0.28], [0, 0, 0], col(PAL.gold)));
   meshes.wheel = geoMesh(gl, buildWheelGeo());
-  meshes.sleigh = geoMesh(gl, buildSleighGeo()); meshes.gift = geoMesh(gl, buildGiftGeo()); meshes.chute = geoMesh(gl, buildChuteGeo());
+  meshes.sleigh = geoMesh(gl, buildSleighGeo()); meshes.pair = geoMesh(gl, buildDeerPairGeo()); meshes.rudolph = geoMesh(gl, buildRudolphGeo()); meshes.strap = geoMesh(gl, buildStrapGeo()); meshes.gift = geoMesh(gl, buildGiftGeo()); meshes.chute = geoMesh(gl, buildChuteGeo());
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
   let sweepT = 0;
   meshes.flame = geoMesh(gl, new Geo().cyl(0.02, 0.35, 1.6, [0, 0, 0], [1, 1, 1, T1], 8, [90, 0, 0]));
@@ -402,6 +402,7 @@ export function createRally3D(opts) {
   meshes.shadow = geoMesh(gl, sh);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
   const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: opts.onDemote, onSlow: opts.onSlow });
+  const santaTeam = full && { ready: () => full.has('sleigh'), scale: full.scaleOf('sleigh'), draw: (team) => full.fitTeam('sleigh', team) };
   if (full) { meshes.driver = geoMesh(gl, buildDriverGeo()); full.prefetch(['itemBox']); }
   if (gl.isContextLost()) throw new Error('context lost');
 
@@ -562,7 +563,7 @@ export function createRally3D(opts) {
     }
 
     // Santa's sleigh and the presents he drops (santa.js, at the server tick of the shown kart)
-    seen.santa = drawSanta(state.santa, meshes, full ? santaDraw : drawAt, neutral, state.t, (x, y, z, r) => Math.hypot(x - me.x, z - me.z) - r < fogFar && (!cull || sphereVisible(cull, x, y, z, r)));
+    seen.santa = drawSanta(state.santa, meshes, full ? santaDraw : drawAt, neutral, state.t, (x, y, z, r) => Math.hypot(x - me.x, z - me.z) - r < fogFar && (!cull || sphereVisible(cull, x, y, z, r)), santaTeam);
 
     // moving parts of the elements, at the clock of the shown kart
     for (const d of elementDraws(model, eclock, me.x, me.z, fogFar)) {

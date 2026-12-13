@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Godot;
 using PartyElephant.Core.Minigames;
 using PartyElephant.Game.Minigames;
@@ -13,7 +14,9 @@ namespace PartyElephant.Game.Minigames.Shared;
 /// parachute), puffs snow where they land, rings the sleigh bells and shouts "Ho ho ho!", and cuts the broadcast to a sky shot of the pass for a
 /// few seconds. The model <c>sky_santa_sleigh.glb</c> (rally assets: origin at the sleigh, the team 15.8 m ahead along glTF +Z, looping clip
 /// <c>fly_loop</c> with no root motion, a <c>Trail</c> empty behind the sleigh; <c>sky_santa_sleigh_lod.glb</c> beyond <see cref="LodDistance"/>)
-/// is used when present, else a procedural sleigh with Santa, his sack and five reindeer (Rudolph in front).
+/// is used when present, else a procedural sleigh with Santa, his sack and five reindeer (Rudolph in front). The team is a chain: the sleigh and
+/// every reindeer pair ride the flown curve (<see cref="SantaCurve"/>) at their own distance along it, turned to the curve there, so the lead turns
+/// first and the others follow one by one; the glb's static <c>Harness</c> is hidden and the gangline, traces and reins are drawn between them.
 /// <para>Hooks (a few lines per view): construct after the scene is built, <see cref="Frame"/> on every sim frame, <see cref="Event"/> for the
 /// santa events, <see cref="Update"/> every display frame. Debug: <c>--santa-snap=DIR</c> saves the TV picture during the sky shot and once the
 /// presents are down.</para>
@@ -35,12 +38,21 @@ public partial class SantaFlyover : Node3D
     private Node3D? _sleigh;
     private Node3D? _trail;
     private readonly List<Node3D> _legs = new();
+    /// <summary>The procedural reindeer and their distance ahead of the sleigh (model metres).</summary>
+    private readonly List<(Node3D Node, float D)> _procDeer = new();
     private AudioStreamPlayer3D? _bells;
     private readonly Dictionary<int, Gift> _gifts = new();
     private Camera3D? _cut, _restore;
     private double _cutStart = -1, _passStartAge = -1, _age;
     private bool _hoMid, _snapCut, _snapGifts, _snapFade;
     private static readonly string? SnapDir = Args.Value("santa-snap");
+    /// <summary>Debug (<c>--santa-follow</c>): the sky shot holds the whole pass with the camera riding above and beside the team, and
+    /// <c>--santa-snap</c> also saves the picture while the team bends round a turn (up to 6, 0.8 s apart).</summary>
+    private static readonly bool Follow = Args.Has("santa-follow");
+    private int _snapTurns;
+    private double _snapTurnAge = -10;
+    /// <summary>Heading difference (degrees) between Rudolph and the sleigh this frame.</summary>
+    private float _bend;
     private float _lastTick;
     /// <summary>How far the team reaches ahead of the sleigh (model metres): the sky shot frames sleigh and reindeer together.</summary>
     private float _team = 8f;
@@ -168,26 +180,24 @@ public partial class SantaFlyover : Node3D
         if (!fly)
         {
             if (_sleigh is not null && _sleigh.Visible) { _fx.Sparks(_sleigh.GlobalPosition, Mg.Gold, 24, 6f, 0.35f, 0.9f); _sleigh.Visible = false; }
+            if (_straps is not null) _straps.Visible = false;
             if (_bells is not null && _bells.Playing) _bells.Stop();
             return;
         }
         EnsureSleigh();
         var s = sa!;
+        var curve = CurveOf(s.P!);
         float span = Math.Max(1, s.T1 - s.T0);
         float u = Math.Clamp((tick - s.T0) / span, 0f, 1f);
-        var a = At(s.P!, u);
-        var b = At(s.P!, Math.Min(1f, u + 0.02f));
-        var c = At(s.P!, Math.Max(0f, u - 0.02f));
-        var dir = (b - c); dir.Y = 0;
-        float yaw = dir.LengthSquared() > 1e-4f ? Mathf.Atan2(dir.X, -dir.Z) : _sleigh!.Rotation.Y;
+        float at = u * curve.Length;
+        var a = V(curve.At(at));
         // appear and vanish in a poof of sparkles at the ends of the path
         bool wasHidden = !_sleigh!.Visible;
         _sleigh.Visible = tick >= s.T0 && tick <= s.T1;
+        if (_straps is not null) _straps.Visible = _sleigh.Visible;
         if (_sleigh.Visible && wasHidden) { _fx.Sparks(a, Mg.Gold, 30, 7f, 0.4f, 1f); _fx.Puff(a, 2.2f, 10, Mg.Cream); }
         if (!_sleigh.Visible) { if (_bells is not null && _bells.Playing) _bells.Stop(); return; }
-        float bob = Mathf.Sin((float)_age * 2.6f) * 0.45f;
-        _sleigh.Position = a + Vector3.Up * bob;
-        _sleigh.Rotation = new Vector3(Mathf.Sin((float)_age * 1.3f) * 0.05f, -yaw, Mathf.Sin((float)_age * 0.9f) * 0.06f);
+        PoseTeam(curve, at);
         for (int i = 0; i < _legs.Count; i++) _legs[i].Rotation = new Vector3(Mathf.Sin((float)_age * 9f + i * 1.7f) * 0.6f, 0, 0);
         // sparkle trail from the runners
         var tp = _trail is not null ? _trail.GlobalPosition : _sleigh.ToGlobal(new Vector3(0, 0.3f, 2.4f));
@@ -220,7 +230,7 @@ public partial class SantaFlyover : Node3D
                 {
                     // from the sleigh's position at the drop: out fast, then the parachute ribbon slows it
                     float f = (tick - dt0) / Math.Max(1f, lt - dt0);
-                    var from = sa.P is { Length: >= 6 } ? At(sa.P, (dt0 - sa.T0) / Math.Max(1f, sa.T1 - sa.T0)) : land + Vector3.Up * 20f;
+                    var from = sa.P is { Length: >= 6 } ? V(CurveOf(sa.P).AtU((dt0 - sa.T0) / Math.Max(1f, sa.T1 - sa.T0))) : land + Vector3.Up * 20f;
                     float e = 1 - (1 - f) * (1 - f);
                     var p = new Vector3(Mathf.Lerp(from.X, land.X, e), Mathf.Lerp(from.Y, land.Y, f), Mathf.Lerp(from.Z, land.Z, e));
                     gift.Root.Position = p;
@@ -257,24 +267,32 @@ public partial class SantaFlyover : Node3D
 
     private void UpdateCut(SantaWire? sa, float tick, Camera3D? main, bool allowCut)
     {
+        if (Follow && main is not null) allowCut = true;      // debug: over replays too
         if (_cut is not null && _cut.Current)
         {
-            bool over = _age - _cutStart > CutSeconds || !allowCut || _sleigh is null || !_sleigh.Visible;
+            bool over = (!Follow && _age - _cutStart > CutSeconds) || !allowCut || _sleigh is null || !_sleigh.Visible;
             if (over) { EndCut(); return; }
+            if (Follow && _groups.Count > 0)
+            {
+                var b0 = _groups[0].B;
+                var want = ShotTarget() + Vector3.Up * (24f * _scale) + b0 * new Vector3(7f, 0, 6f) * _scale;   // high above: the bend reads from the top
+                _cut.GlobalPosition = _cut.GlobalPosition.Lerp(want, _age - _cutStart < 0.1 ? 1f : 0.08f);
+            }
             _cut.LookAt(ShotTarget(), Vector3.Up);
             return;
         }
-        if (_passStartAge < 0 || !allowCut || main is null || !main.Current || sa?.P is not { Length: >= 6 } || _sleigh is null || !_sleigh.Visible) return;
+        if (_passStartAge < 0 || !allowCut || main is null || (!main.Current && !Follow) || sa?.P is not { Length: >= 6 } || _sleigh is null || !_sleigh.Visible) return;
         // a replay may hold the screen at the start: the shot can still begin while the sleigh is in the first part of its path
-        if (_age - _passStartAge < CutDelay || _age - _passStartAge > CutDelay + 5.0) return;
-        if ((tick - sa.T0) / Math.Max(1f, sa.T1 - sa.T0) > 0.45f) return;
+        if (_age - _passStartAge < CutDelay || (!Follow && _age - _passStartAge > CutDelay + 5.0)) return;
+        if (!Follow && (tick - sa.T0) / Math.Max(1f, sa.T1 - sa.T0) > 0.45f) return;
         _passStartAge = -1;
         // the camera waits beside the path, a few seconds ahead of the sleigh and a little below it: the sleigh flies towards it and past
         float span = Math.Max(1, sa.T1 - sa.T0);
         float u = Math.Clamp((tick - sa.T0) / span, 0f, 1f);
         float ahead = Math.Min(1f, u + (float)(CutSeconds * 0.55 * 60.0) / span);
-        var p = At(sa.P, ahead);
-        var d = At(sa.P, Math.Min(1f, ahead + 0.02f)) - At(sa.P, Math.Max(0f, ahead - 0.02f)); d.Y = 0;
+        var cv = CurveOf(sa.P);
+        var p = V(cv.AtU(ahead));
+        var d = V(cv.AtU(Math.Min(1f, ahead + 0.02f))) - V(cv.AtU(Math.Max(0f, ahead - 0.02f))); d.Y = 0;
         var side = d.LengthSquared() > 1e-4f ? new Vector3(-d.Z, 0, d.X).Normalized() : Vector3.Right;
         _cut ??= new Camera3D { Name = "SantaCam", Near = 0.4f };
         if (_cut.GetParent() is null) AddChild(_cut);
@@ -288,8 +306,8 @@ public partial class SantaFlyover : Node3D
         Log.Info("santa", $"{_game}: sky shot");
     }
 
-    /// <summary>The middle of sleigh and team, a little above the runners.</summary>
-    private Vector3 ShotTarget() => _sleigh!.ToGlobal(new Vector3(0, 1.2f * _scale, -_team * 0.45f * _scale));
+    /// <summary>The middle of sleigh and team, a little above the runners (on the curve: the team bends round the turns).</summary>
+    private Vector3 ShotTarget() => _shotTarget;
 
     private void EndCut()
     {
@@ -305,6 +323,13 @@ public partial class SantaFlyover : Node3D
     {
         if (SnapDir is null) return;
         bool cutMid = CutActive && _age - _cutStart > CutSeconds * 0.5 && !_snapCut;
+        if (Follow && CutActive && _snapCut && _snapTurns < 6 && _age - _snapTurnAge > 0.8 && MathF.Abs(_bend) > 18f)
+        {
+            _snapTurns++; _snapTurnAge = _age;
+            string tf = Path.Combine(SnapDir, $"santa_{_game}_turn{_snapTurns}_{(int)tick}.png");
+            Screenshot.Instance.SaveTo(tf);
+            Log.Info("santa", $"snap {tf} bend {_bend:0} degrees");
+        }
         // presents on the ground and in the live picture: at least two landed ones in front of the broadcast camera, within 45 m
         bool giftsDown = live is not null && live.Current && !_snapGifts && sa is not null && _sleigh is not null && !_sleigh.Visible && SeenGifts(live) >= 2;
         // a present faded because it sits by a lens or on the sight line (once per run)
@@ -336,7 +361,222 @@ public partial class SantaFlyover : Node3D
         return n;
     }
 
-    private static Vector3 At(float[] p, float u) { var (x, y, z) = SantaPath.At(p, u); return new Vector3(x, y, z); }
+    private static Vector3 V((float X, float Y, float Z) p) => new(p.X, p.Y, p.Z);
+
+    // ------------------------------------------------------------------ the team as a chain
+
+    private SantaCurve? _curve;
+    private float[]? _curveOf;
+    private Vector3 _shotTarget;
+
+    /// <summary>The flown curve of a wire path (cached: the wire repeats the same path every frame of a pass).</summary>
+    private SantaCurve CurveOf(float[] p)
+    {
+        if (_curve is null || _curveOf is null || (!ReferenceEquals(p, _curveOf) && !p.AsSpan().SequenceEqual(_curveOf))) { _curve = new SantaCurve(p); _curveOf = p; }
+        return _curve;
+    }
+
+    /// <summary>A part of the team riding the curve <see cref="D"/> model metres ahead of the sleigh: the nodes it moves with their rest
+    /// transforms relative to the sleigh node (model turn and scale included), and its frame this display frame.</summary>
+    private sealed class Group
+    {
+        public float D;
+        public readonly List<(Node3D Node, Transform3D RestXf)> Nodes = new();
+        public Basis B = Basis.Identity;
+        public Vector3 Origin;      // where the sleigh node would be to put this group on its point (world(p) = Origin + B * p * scale)
+    }
+
+    /// <summary>A strap end: a sleigh-local point (scene axes, forward -Z, model metres) riding with group G (a fraction blends two groups).</summary>
+    private readonly record struct End(float G, Vector3 P);
+    private sealed record Strap(End A, End B, float R, MeshInstance3D Mi);
+
+    private readonly List<Group> _groups = new();
+    private readonly List<Strap> _strapList = new();
+    private readonly List<(End At, float R, MeshInstance3D Mi)> _bellList = new();
+    private Node3D? _straps;
+
+    /// <summary>Blender (rally_real_santa.team) to sleigh-local scene axes: the glb +Z front turned to -Z.</summary>
+    private static Vector3 Bl(float x, float y, float z) => new(-x, z, y);
+
+    /// <summary>The glb team: groups (sleigh, four pairs, Rudolph), the gangline, traces and reins between them, the gangline bells.
+    /// Kept in step with santa3d.js GLB_TEAM.</summary>
+    private static (float[] D, string[][] Nodes, List<(End, End, float)> Straps, List<(End, float)> Bells) GlbTeam()
+    {
+        float[] pairs = [-4.3f, -6.8f, -9.3f, -11.8f];
+        const float lead = -14.3f;
+        static float Zg(float y) => 0.62f + 0.33f * (-1.75f - y) / 12.35f;
+        var d = new List<float> { 0 };
+        var nodes = new List<string[]> { Array.Empty<string>() };
+        for (int k = 0; k < pairs.Length; k++) { d.Add(-pairs[k]); nodes.Add([$"Deer{2 * k + 1}", $"Deer{2 * k + 2}"]); }
+        d.Add(-lead); nodes.Add(["Rudolph"]);
+        var straps = new List<(End, End, float)>();
+        var bells = new List<(End, float)>();
+        var prev = new End(0, Bl(0, -1.75f, 0.62f));
+        for (int k = 0; k < pairs.Length; k++)
+        {
+            float y = pairs[k]; int g = k + 1;
+            var r = new End(g, Bl(0, y + 0.8f, Zg(y + 0.8f)));
+            var f = new End(g, Bl(0, y - 0.9f, Zg(y - 0.9f)));
+            straps.Add((prev, r, 0.026f)); straps.Add((r, f, 0.026f));
+            prev = f;
+            foreach (float x in new[] { -0.75f, 0.75f })
+            {
+                var p0 = new End(g, Bl(0, y + 0.8f, 0.78f)); var p1 = new End(g, Bl(x * 0.9f, y + 0.15f, 0.82f)); var p2 = new End(g, Bl(x, y - 0.45f, 1.05f));
+                straps.Add((p0, p1, 0.02f)); straps.Add((p1, p2, 0.02f));
+            }
+            for (int b = 0; b < 3; b++) bells.Add((new End(g, Bl(0, y + 0.3f + b * 0.5f, 0.74f + 0.003f * b)), 0.03f));
+        }
+        straps.Add((prev, new End(pairs.Length + 1, Bl(0, lead + 0.2f, 0.95f)), 0.026f));
+        foreach (float x in new[] { -0.75f, 0.75f })
+        {
+            var a = new End(0, Bl(0.22f, -0.2f, 1.18f)); var m = new End(0.5f, Bl(x * 0.5f, -2.5f, 1.2f)); var e = new End(1, Bl(x, pairs[0] - 0.9f, 1.5f));
+            straps.Add((a, m, 0.014f)); straps.Add((m, e, 0.014f));
+        }
+        return (d.ToArray(), nodes.ToArray(), straps, bells);
+    }
+
+    /// <summary>The procedural team (BuildProcedural): two pairs and Rudolph, a gangline, traces to the collars and gold reins.</summary>
+    private static List<(End, End, float)> LightStraps(float[] d)
+    {
+        var straps = new List<(End, End, float)>();
+        var prev = new End(0, new Vector3(0, 1.3f, -1.6f));
+        for (int k = 1; k < d.Length - 1; k++)
+        {
+            var r = new End(k, new Vector3(0, 1.45f, -d[k] + 0.9f)); var f = new End(k, new Vector3(0, 1.5f, -d[k] - 0.7f));
+            straps.Add((prev, r, 0.05f)); straps.Add((r, f, 0.05f));
+            prev = f;
+            foreach (float x in new[] { -0.55f, 0.55f }) straps.Add((r, new End(k, new Vector3(x, 1.8f, -d[k] - 0.35f)), 0.04f));
+        }
+        straps.Add((prev, new End(d.Length - 1, new Vector3(0, 1.6f, -d[^1] + 0.8f)), 0.05f));
+        foreach (float x in new[] { -0.45f, 0.45f }) straps.Add((new End(0, new Vector3(x, 2.0f, 0.25f)), new End(1, new Vector3(x * 1.2f, 1.85f, -d[1] - 0.3f)), 0.035f));
+        return straps;
+    }
+
+    /// <summary>The rest transform of <paramref name="n"/> relative to the sleigh node.</summary>
+    private Transform3D RestRel(Node3D n)
+    {
+        var t = Transform3D.Identity;
+        for (Node? x = n; x is not null && x != _sleigh; x = x.GetParent()) if (x is Node3D x3) t = x3.Transform * t;
+        return t;
+    }
+
+    /// <summary>Builds the groups and straps for the glb (and its LOD: the same node names) or the procedural sleigh.</summary>
+    private void BuildTeam(Node3D model, Node3D? lod, bool glb)
+    {
+        _groups.Clear(); _strapList.Clear(); _bellList.Clear();
+        Material leather = Mat("5B3624"), brass = Mat("C9A13C", 0.1f);
+        List<(End, End, float)> straps;
+        List<(End, float)> bells = new();
+        if (glb)
+        {
+            var (d, names, st, bl) = GlbTeam();
+            straps = st; bells = bl;
+            for (int i = 0; i < d.Length; i++)
+            {
+                var g = new Group { D = d[i] };
+                foreach (var m in lod is null ? new[] { model } : new[] { model, lod })
+                    foreach (var nm in names[i])
+                        if (m.FindChild(nm, true, false) is Node3D n) g.Nodes.Add((n, RestRel(n)));
+                _groups.Add(g);
+            }
+            // the static harness of the glb cannot bend: hidden, its materials dress the straps drawn here
+            foreach (var m in lod is null ? new[] { model } : new[] { model, lod })
+                if (m.FindChild("Harness", true, false) is MeshInstance3D h)
+                {
+                    h.Visible = false;
+                    for (int i = 0; i < h.Mesh.GetSurfaceCount(); i++)
+                    {
+                        var sm = h.GetActiveMaterial(i);
+                        string n = sm?.ResourceName ?? "";
+                        if (sm is not null && n.Contains("Leather", StringComparison.OrdinalIgnoreCase)) leather = sm;
+                        else if (sm is not null && n.Contains("Brass", StringComparison.OrdinalIgnoreCase)) brass = sm;
+                    }
+                }
+        }
+        else
+        {
+            float[] d = [0, 3.1f, 5.5f, 7.9f];
+            foreach (float x in d) _groups.Add(new Group { D = x });
+            foreach (var (n, dd) in _procDeer) _groups.Find(g => Math.Abs(g.D - dd) < 0.01f)?.Nodes.Add((n, RestRel(n)));
+            straps = LightStraps(d);
+        }
+        _straps = new Node3D { Name = "SantaStraps", Visible = false };
+        AddChild(_straps);
+        var tube = new CylinderMesh { TopRadius = 1f, BottomRadius = 1f, Height = 1f, RadialSegments = 6, Rings = 1, CapTop = false, CapBottom = false };
+        var ball = new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 8, Rings = 4 };
+        foreach (var (a, b, r) in straps)
+        {
+            var mi = new MeshInstance3D { Mesh = tube, MaterialOverride = leather, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            _straps.AddChild(mi);
+            _strapList.Add(new Strap(a, b, r, mi));
+        }
+        foreach (var (at, r) in bells)
+        {
+            var mi = new MeshInstance3D { Mesh = ball, MaterialOverride = brass, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, VisibilityRangeEnd = LodDistance * _scale };
+            _straps.AddChild(mi);
+            _bellList.Add((at, r, mi));
+        }
+        SetLayers(_straps);
+        Log.Info("santa", $"{_game}: team of {_groups.Count} groups ({_groups.Sum(g => g.Nodes.Count)} nodes), {_strapList.Count} straps, {_bellList.Count} bells");
+    }
+
+    /// <summary>Places the sleigh at <paramref name="at"/> metres along the curve and every group at its own distance ahead, each turned to the
+    /// curve there (yaw, pitch, a bank into the turn): the lead turns first and the others follow it one by one. Then the straps between them.</summary>
+    private void PoseTeam(SantaCurve curve, float at)
+    {
+        float age = (float)_age;
+        foreach (var g in _groups)
+        {
+            float d = g.D * _scale, s = at + d;
+            var pos = V(curve.At(s));
+            var (yaw, pitch) = curve.Heading(s, 3f);
+            float y0 = curve.Heading(s - 4f, 3f).Yaw, y1 = curve.Heading(s + 4f, 3f).Yaw;
+            float dy = MathF.Atan2(MathF.Sin(y1 - y0), MathF.Cos(y1 - y0));
+            float roll = -Math.Clamp(dy / 8f * 5f, -0.3f, 0.3f);
+            pitch = Math.Clamp(pitch, -0.35f, 0.35f);
+            if (g.D == 0) { pitch += Mathf.Sin(age * 1.3f) * 0.05f; roll += Mathf.Sin(age * 0.9f) * 0.06f; }
+            pos += Vector3.Up * (Mathf.Sin(age * 2.6f - d * 0.12f) * 0.45f);
+            g.B = Basis.FromEuler(new Vector3(pitch, -yaw, roll));
+            g.Origin = pos + g.B * new Vector3(0, 0, d);
+            if (g.D == 0) _sleigh!.GlobalTransform = new Transform3D(g.B, g.Origin);
+            var frame = new Transform3D(g.B, g.Origin);
+            foreach (var (n, rest) in g.Nodes) if (IsInstanceValid(n)) n.GlobalTransform = frame * rest;
+        }
+        foreach (var st in _strapList)
+        {
+            Vector3 a = Point(st.A), b = Point(st.B), ab = b - a;
+            float len = ab.Length();
+            if (len < 1e-3f) { st.Mi.Visible = false; continue; }
+            st.Mi.Visible = true;
+            var yAx = ab;
+            var side = yAx.Cross(Vector3.Up);
+            if (side.LengthSquared() < 1e-6f) side = Vector3.Right;
+            side = side.Normalized();
+            var fwd = side.Cross(ab / len);
+            float r = st.R * _scale;
+            st.Mi.GlobalTransform = new Transform3D(new Basis(side * r, yAx, fwd * r), (a + b) * 0.5f);
+        }
+        foreach (var (e, r, mi) in _bellList)
+            mi.GlobalTransform = new Transform3D(_groups[(int)e.G].B.Scaled(Vector3.One * r * _scale), Point(e));
+        if (_groups.Count > 1)
+        {
+            float dyaw = Mathf.RadToDeg(_groups[^1].B.GetEuler().Y - _groups[0].B.GetEuler().Y);
+            _bend = (dyaw + 540f) % 360f - 180f;
+        }
+        // the sky shot looks at the middle of the bent team
+        float mid = _team * 0.45f * _scale;
+        var (mx, my, mz) = curve.At(at + mid);
+        _shotTarget = new Vector3(mx, my, mz) + Vector3.Up * (1.2f * _scale + Mathf.Sin(age * 2.6f - mid * 0.12f) * 0.45f);
+    }
+
+    private Vector3 One(int g, Vector3 p) { var gr = _groups[Math.Clamp(g, 0, _groups.Count - 1)]; return gr.Origin + gr.B * (p * _scale); }
+
+    private Vector3 Point(End e)
+    {
+        int lo = (int)MathF.Floor(e.G);
+        float f = e.G - lo;
+        return f < 1e-6f ? One(lo, e.P) : One(lo, e.P).Lerp(One(lo + 1, e.P), f);
+    }
 
     // ------------------------------------------------------------------ building
 
@@ -358,6 +598,7 @@ public partial class SantaFlyover : Node3D
         _sleigh.AddChild(model);
         if (lod is not null) { lod.Scale = Vector3.One * _scale; _sleigh.AddChild(lod); }
         if (lod is not null || model.Name != "ProceduralSleigh") AddLights(_sleigh);
+        BuildTeam(model, lod, model.Name != "ProceduralSleigh");
         AddChild(_sleigh);
         SetLayers(_sleigh);
         var bells = AudioService.Instance?.GetSfxStream("santa_bells");
@@ -515,12 +756,11 @@ public partial class SantaFlyover : Node3D
         Ball(root, 0.75f, new Vector3(0, 2.0f, 1.8f), sack, new Vector3(1, 1.1f, 0.9f));
         Box(root, new Vector3(0.45f, 0.45f, 0.45f), new Vector3(-0.25f, 2.75f, 1.7f), green, new Vector3(0, 20, 10));
         Box(root, new Vector3(0.4f, 0.4f, 0.4f), new Vector3(0.3f, 2.7f, 1.9f), gold, new Vector3(0, -15, -8));
-        // reins
-        foreach (int sx in new[] { -1, 1 }) Box(root, new Vector3(0.04f, 0.04f, 6.6f), new Vector3(sx * 0.45f, 1.7f, -4.1f), gold, new Vector3(-6, 0, 0));
         // reindeer: two pairs, then Rudolph
         void Deer(float x, float z, bool rudolph)
         {
             var d = new Node3D { Position = new Vector3(x, 0, z) };
+            _procDeer.Add((d, -z));
             root.AddChild(d);
             Box(d, new Vector3(0.6f, 0.65f, 1.5f), new Vector3(0, 1.5f, 0), brown);
             Box(d, new Vector3(0.62f, 0.2f, 0.22f), new Vector3(0, 1.85f, -0.35f), red);

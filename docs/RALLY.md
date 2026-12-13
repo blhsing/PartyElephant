@@ -353,8 +353,11 @@ practice. Code: `SantaSky` (`src/PartyElephant.Core/Minigames/Common/SantaSky.cs
   with a little jitter. A pass is skipped when the leader has less than 350 m to the flag or less than 20 s of the finish countdown is left.
   Pass 1 flies ahead of the middle of the field, pass 2 ahead of the leader, pass 3 ahead of the last kart. Pop: first pass 20..45 s in, then
   every 45..60 s, none in the last 18 s. Tests and tools: `RallyOptions.SantaAt` / `PopOptions.SantaAt` (seconds; also in practice), `Santa = false` turns it off.
-- **Path.** Rally: 11 points along the main loop's centreline from 40 m behind to 440 m ahead of the reference kart, 24 m above the highest
-  of three neighbouring road samples, flown at 45 m/s. Pop: a chord through the dome at a seeded angle, a little off centre, from 0.85 R to
+- **Path.** Rally: the main loop's centreline from 40 m behind to 440 m ahead of the reference kart, sampled every 10 m, 24 m above the highest
+  road within 20 m, its plan averaged over ±50 m (wide turns; a hairpin is cut across), one control point every 40 m on the wire (13), flown at
+  32 m/s. The flown curve is `SantaCurve` (JS `santa.js`): the control points rounded off by four passes of Chaikin corner cutting
+  (`SantaPath.Smooth`), arc-length parametrised, running on straight past either end; about 13 degrees of turn per 5 m at most on both tracks
+  (test `Rally_santa_path_has_no_sharp_turns`). Drops are timed on that curve. Pop: a chord through the dome at a seeded angle, a little off centre, from 0.85 R to
   0.85 R, 13 m above the highest floor (+4 m in the middle), at least 8 s.
 - **Presents.** 6 + players / 6 (6..12) per pass. Rally: spread over 180..400 m ahead of the reference kart in golden-ratio lanes; a spot is
   kept only on plain road for the present's whole life: ground at and 3 m either side, inside the road edge, no roof, no jump ramp, no element
@@ -368,12 +371,17 @@ practice. Code: `SantaSky` (`src/PartyElephant.Core/Minigames/Common/SantaSky.cs
 - **Events.** `santaStart` (v = pass), `giftDrop` (v = present id), `santaEnd` (v = pass), `santaGift` (p = the taker, v = present id).
   Broadcast significance 0.7 / 0.3 with host lines `rally.santaStart`, `rally.santaGift`, `pop.santaStart`, `pop.santaGift`.
 - **Wire.** `Sa` = `SantaWire {i, t0, t1, p, g}` on the TV frame (every frame; null = empty sky and road) and on the phone view: `i` pass in the
-  sky (0 = none), `t0`/`t1` its ticks, `p` path x y z triples (constant speed, `SantaPath.At`), `g` 7 numbers per present that left the sleigh:
+  sky (0 = none), `t0`/`t1` its ticks, `p` path x y z triples (control points of the flown curve, constant speed, `SantaCurve`), `g` 7 numbers per present that left the sleigh:
   id, x, y, z (landing), drop tick, land tick, expire tick. Phones get it on full messages, every 12th message and for 20 ticks after any change
   (absent = unchanged; an empty one = clear); Rally sends presents within 140 m only.
 - **Phone.** `KartSim` picks presents up as the server does (after the substeps, same cooldown) so the boost is predicted; parity scenarios
   `santa_gifts*` in `rally-vectors.json` (`tools/rally-phone`). Banner `rally.santa` / `pop.santa`, `rally.santaGift`; the sleigh, falling presents
   under a ribbon parachute and landed ones are drawn in the 3D and 2D views.
+- **Team as a chain** (TV and phone). The sleigh sits on the curve at its distance flown; every reindeer pair and Rudolph sit on the same curve
+  their own distance further on (the glb's `Deer1..8` / `Rudolph` empties at 4.3, 6.8, 9.3, 11.8, 14.3 m x scale), each turned to the curve there
+  (tangent over ±3 m, pitch, a bank into the turn), so the lead turns first and the others follow it one by one. The glb's static `Harness` is
+  hidden; the gangline, traces and reins are drawn per frame between the posed groups (TV: leather tubes and brass bells with the glb's
+  materials, `SantaFlyover.GlbTeam`; phone: stretched boxes, `santa3d.js GLB_TEAM` / `LIGHT_TEAM`, the full model through `models3d.fitTeam`).
 - **TV.** `SantaFlyover` flies `sky_santa_sleigh.glb` (rally assets: origin at the sleigh, team 15.8 m ahead along glTF +Z, turned half a turn like the other art;
   clip `fly_loop` looped, sparkles from its `Trail` empty; `sky_santa_sleigh_lod.glb` beyond 120 m x the view's scale by visibility ranges) or a
   procedural sleigh with Santa, sack and five reindeer (Rudolph's nose glows); sparkle trail, presents (the gift box `wk_gift_box_boost`) tumbling under a ribbon parachute, snow puff and
@@ -381,4 +389,5 @@ practice. Code: `SantaSky` (`src/PartyElephant.Core/Minigames/Common/SantaSky.cs
   and `KeepOut` moves the broadcast and split cameras out of them; `santa_bells` loop on the sleigh (3D), `santa_hohoho` at the start and half way, a 3.4 s sky shot
   0.7 s after the start (a running replay, not the end reel, is cut short for it; never in split screen or after the end; kart tags hidden
   meanwhile), callout `mgScenes.*.santa`. `--santa-snap=DIR` saves the window during the sky shot and once two landed presents are in the live
-  picture (`--autoplay --autoplay-humans=0` gives the broadcast director rather than split screen). Sounds are synthesized by `tools/audio` (`dotnet run -- sfx santa_hohoho santa_bells`).
+  picture (`--autoplay --autoplay-humans=0` gives the broadcast director rather than split screen); with `--santa-follow` the sky shot holds the
+  whole pass (over replays too) with the camera high above the team, and `santa_<game>_turn<n>_<tick>.png` are saved while it bends round a turn. Sounds are synthesized by `tools/audio` (`dotnet run -- sfx santa_hohoho santa_bells`).
