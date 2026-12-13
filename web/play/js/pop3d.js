@@ -18,6 +18,7 @@ import { contains, bounds, armAngleOf, pressStamping, trainCarAngles } from './p
 import { icicleState } from './rallyelements.js';
 import { TY } from './popdrive.js';
 import { buildSleighGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
+import { createFullModels, buildDriverGeo } from './models3d.js';
 
 const VS = `
 attribute vec3 aPos; attribute vec3 aNrm; attribute vec4 aCol;
@@ -395,6 +396,9 @@ export function createPop3D(opts) {
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(mk(buildKartGeo(i)));
   const groundG = new Geo(); groundG.box([4000, 1, 4000], [0, -0.5, 0], col(P.ground)); meshes.ground = mk(groundG);
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
+  // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
+  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: opts.onDemote });
+  if (full) { meshes.driver = mk(buildDriverGeo()); full.prefetch(['itemBox']); }
   if (gl.isContextLost()) throw new Error('context lost');
 
   let enabled = new Set();
@@ -432,7 +436,7 @@ export function createPop3D(opts) {
   if (ro) ro.observe(canvas);
 
   const slotCache = new Map();
-  const slotCol = (n) => { let v = slotCache.get(n); if (!v) { const c = slotColors(n || SLOT_FIRST); v = { a: c.c, b: c.c2 }; slotCache.set(n, v); } return v; };
+  const slotCol = (n) => { let v = slotCache.get(n); if (!v) { const c = slotColors(n || SLOT_FIRST); v = { a: c.c, b: c.c2, tone: c.tone }; slotCache.set(n, v); } return v; };
   const tint = (a, b) => { gl.uniform3f(U.uTint, a[0], a[1], a[2]); gl.uniform3f(U.uTint2, b[0], b[1], b[2]); };
   const tc = (c) => ({ a: c, b: c });
   function drawAt(mesh, t, yaw, pitch, scale, tn, emit = 0, alpha = 1, roll = 0, count = true) {
@@ -538,13 +542,14 @@ export function createPop3D(opts) {
             const a = ang[c], x = Math.sin(a) * R, z = -Math.cos(a) * R;
             if (!vis(x, p.y + 1.6, z, len)) continue;
             const yaw = a + (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+            if (full && full.fit(c === 0 ? 'trainLoco' : 'trainWagon', [x, p.y + 0.3, z], yaw, 0, 1)) continue;     // the TV's locomotive (a wagon glb plugs in via MODEL_SPECS)
             drawAt(meshes.u.box, [x, p.y + 1.7, z], yaw, 0, [w, 2.6, len], c === 0 ? TRAIN : c % 2 ? TRAIN2 : TRAIN);
             drawAt(meshes.u.box, [x, p.y + 3.2, z], yaw, 0, [w * 0.9, 0.35, len * 0.95], C.white);
             if (c === 0) drawAt(meshes.u.cyl, [x + Math.sin(yaw) * -1.5, p.y + 3.7, z + Math.cos(yaw) * 1.5], 0, 0, [0.45, 1.2, 0.45], C.dark);
           }
           break;
         }
-        case 'giftBox': { if (!vis(e.x, p.y + 1, e.z, 2)) break; drawAt(meshes.u.gift, [e.x, p.y + 0.7 + (0.5 + 0.5 * Math.sin(t * 2 + i)) * 0.06, e.z], t * 1.2 + i, 0.05, [1.2, 1.2, 1.2], i % 2 ? C.red : tc(P.blue)); break; }
+        case 'giftBox': { if (!vis(e.x, p.y + 1, e.z, 2)) break; if (full && full.fit('gift' + (i % 3), [e.x, p.y + 0.7 + (0.5 + 0.5 * Math.sin(t * 2 + i)) * 0.06, e.z], t * 1.2 + i, 0.05, 1.2)) break; drawAt(meshes.u.gift, [e.x, p.y + 0.7 + (0.5 + 0.5 * Math.sin(t * 2 + i)) * 0.06, e.z], t * 1.2 + i, 0.05, [1.2, 1.2, 1.2], i % 2 ? C.red : tc(P.blue)); break; }
         default: break;
       }
     }
@@ -579,7 +584,8 @@ export function createPop3D(opts) {
       const b = boxes[i], [bx, bz] = model.boxPos(b, t);
       if (!vis(bx, b.y + 1.3, bz, 1.4)) continue;
       const a = t * 1.6 + i;
-      drawAt(meshes.u.itemBox, [bx, b.y + 0.75 + (0.5 + 0.5 * Math.sin(a * 1.5)) * 0.07, bz], a, 0.05, [1, 1, 1], NEUTRAL);   // just clear of the floor
+      const bp = [bx, b.y + 0.75 + (0.5 + 0.5 * Math.sin(a * 1.5)) * 0.07, bz];
+      if (!(full && full.fit('itemBox', bp, a, 0.05, 1.3))) drawAt(meshes.u.itemBox, bp, a, 0.05, [1, 1, 1], NEUTRAL);   // just clear of the floor
     }
   }
 
@@ -665,6 +671,7 @@ export function createPop3D(opts) {
     gl.uniform2f(U.uFogR, fogFar * 0.35, fogFar);
     gl.uniform1f(U.uAmb, 0.6);
     gl.uniform2f(U.uFade, 0, 0);
+    if (full) { full.resetStats(); full.frame({ VP, cam: camPos, sun: LIGHT, sunCol: [1, 0.97, 0.92], sky: FOG.slice(0, 3), ground: P.snow.slice(0, 3).map((v) => v * 0.8), amb: 0.6, fog: FOG.slice(0, 3), fogR: [fogFar * 0.35, fogFar] }, dt, state.t); }
 
     // ---- world
     drawAt(meshes.ground, [0, model.minY - 9, 0], 0, 0, [1, 1, 1], NEUTRAL, 0, 1, 0, false);
@@ -679,7 +686,7 @@ export function createPop3D(opts) {
     drawWorld(eclock, meBd, vis);
     gl.uniform1f(U.uAlpha, 1);
     drawProj(state.pj || [], eclock, vis);
-    drawSanta(state.santa, meshes, drawAt, NEUTRAL, state.t, vis);      // Santa's sleigh and the presents he drops
+    drawSanta(state.santa, meshes, full ? santaDraw : drawAt, NEUTRAL, state.t, vis);      // Santa's sleigh and the presents he drops
 
     // ---- karts
     tags.length = 0;
@@ -708,8 +715,12 @@ export function createPop3D(opts) {
         drawAt(meshes.u.gremlin, [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.6 : 1);
       } else {
         const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
-        drawAt(meshes.kart[kt.car] || meshes.kart[0], [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.55 : 1, roll2);
-        if (L.wheel > 0) drawWheels(kt, L, pitch, own);
+        const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]), { alpha: kt.gh ? 0.55 : 1, fade: own ? [0, 0] : [3.5, 8] });
+        if (seat) drawAt(meshes.driver, [seat.x, seat.y, seat.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.55 : 1, roll2);   // the textured car and its driver
+        else {
+          drawAt(meshes.kart[kt.car] || meshes.kart[0], [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.55 : 1, roll2);
+          if (L.wheel > 0) drawWheels(kt, L, pitch, own);
+        }
         const nb = Math.max(0, Math.min(5, kt.b | 0));
         if (nb > 0 && kt.s !== 3) {
           const sway = Math.sin(state.t * 3 + (kt.id | 0)) * 0.05 + Math.max(-0.2, Math.min(0.2, (own ? me.vx * Math.cos(kt.h) + me.vz * Math.sin(kt.h) : 0) * 0.004));
@@ -791,6 +802,14 @@ export function createPop3D(opts) {
     framePacing(dt);
   }
 
+  // Santa through the full models: the sleigh glb (fly_loop) and the gift box present in place of the light meshes (the chute stays light)
+  function santaDraw(mesh, t, yaw, pitch, scale, tn, emit = 0, alpha = 1, roll = 0) {
+    if (mesh === meshes.sleigh && full.fit('sleigh', t, yaw, pitch, scale)) return;
+    if (mesh === meshes.gift && full.fit('present', t, yaw, pitch, scale, { alpha })) return;
+    if (mesh === meshes.chute && full.fit('chute', t, yaw, pitch, scale)) return;
+    drawAt(mesh, t, yaw, pitch, scale, tn, emit, alpha, roll);
+  }
+
   function framePacing(dt) {
     perf.frames++;
     perf.avgInterval += (dt * 1000 - perf.avgInterval) * 0.05;
@@ -807,8 +826,9 @@ export function createPop3D(opts) {
     resetCamera() { cam.init = false; },
     /** draws / verts / tris of the last frame (static chunks drawn + the dynamic meshes), the JS time of the last render call. */
     stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), jsMs: +perf.jsMs.toFixed(2), draws: seen.draws, staticDraws: seen.staticDraws, dynDraws: seen.dyn, verts: seen.verts, tris: seen.tris,
-      chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, vertsTotal: meshes.track.verts + meshes.props.verts, trisTotal: meshes.track.tris + meshes.props.tris, spray: spray.drawn, cull: !noCull, frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1) }),
+      chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, vertsTotal: meshes.track.verts + meshes.props.verts, trisTotal: meshes.track.tris + meshes.props.tris, spray: spray.drawn, cull: !noCull, frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
+      models: full ? full.stats() : { mode: 'light' } }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
-    destroy() { destroyed = true; if (ro) ro.disconnect(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
+    destroy() { destroyed = true; if (ro) ro.disconnect(); if (full) full.destroy(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
   };
 }
