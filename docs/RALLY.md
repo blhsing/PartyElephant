@@ -286,3 +286,7 @@ The kart, prop, trackside-decoration and Snow Globe models are Blender scripts u
 festive cars with a tintable `SLOT_BODY` paint and fixed livery, 12 Toyland props, 15 `deco_*` roadside pieces, 14 Snow Globe pieces.
 The track has no guard rails or walls; its edges are open and are dressed with snowbanks, firs, lamp posts, garlands and the other deco pieces.
 Cars stay under 2500 vertices; other budgets are set per script. The models are not yet in `game\assets`.
+
+### Santa's Workshop Run v2 (terrain-layered) and the phone
+
+The default track was re-laid out (no factory decks: the road climbs and crosses over itself on terrain, a timber trestle and a stone arch). Phone data (`web/play/data/rally/`) and `web/test/rally-vectors.json` were regenerated with `tools/rally-phone`. `node web/test/rally-test.mjs` still reports parity failures on the main strip merge, which are not caused by the track: the JS port has no `boostStrip`/`slowStrip` yet (Toyland, untouched, fails the same way), and the JS physics lags the strip changes in the C# kart. Also `route_sugar` and `zone_jelly_slide` diverge on this track; re-check them once the strips are ported.

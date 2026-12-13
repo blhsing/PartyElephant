@@ -152,7 +152,7 @@ public class MinigameRallyRoutesTests
         Assert.Empty(RallyTrackValidator.Validate(RallyTracks.ForFrame(RallyTracks.DefaultId, true)));
         var m = RallyTracks.Model(t, false);
         Assert.InRange(m.Routes.Count(), 3, 5);
-        Assert.InRange(t.Sections.Length, 8, 10);
+        Assert.InRange(t.Sections.Length, 12, 24);
         Assert.Contains(t.Landmarks, l => l.Kind.Contains("santa", StringComparison.OrdinalIgnoreCase));
         Assert.InRange(m.Length, 1400f, 2300f);
         Assert.Empty(RallyTrackValidator.Validate(RallyTracks.Get(RallyTracks.ToylandId)));
