@@ -163,27 +163,13 @@ public sealed partial class PopArenaScene
         return near < rout && far > rin;
     }
 
-    /// <summary>True when world bounds reach into the train's envelope (scatter placement drops such instances: a tree's whole canopy counts).</summary>
+    /// <summary>True when world bounds reach into the train's envelope (the gift mound leaves out such presents beyond its bank).</summary>
     private bool InTrainBand(Aabb world)
     {
         float R = TrainRadius;
         if (R <= 0f) return false;
         float hw = TrainEnvelopeHalfWidth;
         return BoxMeetsBand(world, R - hw, R + hw, TrainEnvelopeFloor, TrainEnvelopeTop);
-    }
-
-    /// <summary>Bounds of a model in its own root's space (works before the scene is in the tree).</summary>
-    private static Aabb LocalAabbOf(Node root)
-    {
-        Aabb? bb = null;
-        void Walk(Node x, Transform3D t)
-        {
-            if (x != root && x is Node3D n3) t *= n3.Transform;
-            if (x is MeshInstance3D mi && mi.Mesh is not null) { var b = t * mi.Mesh.GetAabb(); bb = bb is null ? b : bb.Value.Merge(b); }
-            foreach (var c in x.GetChildren()) Walk(c, t);
-        }
-        Walk(root, Transform3D.Identity);
-        return bb ?? new Aabb();
     }
 
     /// <summary>What the envelope is for: the railway, the train cars and their smoke, the ground, sky and weather, and the tunnels' open bores

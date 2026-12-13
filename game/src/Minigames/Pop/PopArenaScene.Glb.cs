@@ -64,28 +64,16 @@ public sealed partial class PopArenaScene
         var farN = nearEnd > 0f ? ModelRegistry.CreateGlb(model, 0, lod: true) : null;
         bool sectors = farN is not null || xf.Count > 40;
         var bins = new Dictionary<(int V, int S), (List<Transform3D> X, List<Color> C)>();
-        // nothing stands in the train's way: an instance whose bounds (a tree's whole canopy) reach into the envelope is left out
-        var vbox = new Aabb?[nv];
-        Aabb VBox(int v)
-        {
-            if (vbox[v] is { } bb) return bb;
-            var g0 = ModelRegistry.CreateGlb(model, v)!; var m0 = (MeshInstance3D)g0.GetChild(0);
-            var b0 = m0.Transform * m0.Mesh.GetAabb(); g0.Free();
-            return (vbox[v] = b0).Value;
-        }
-        int dropped = 0;
-        var kept = new List<Transform3D>(xf.Count);
+        // every instance is drawn: what is scattered here is the sim's (solids, the gift mound's bank, PopDecor), and a solid the TV left out would
+        // be an invisible wall. The layouts keep clear of the train (PopScenery.TrainEnvelopeHalf); the review's train check finds any that does not.
         for (int i = 0; i < xf.Count; i++)
         {
             var o = xf[i].Origin;
             int v = (int)(PopNoise.Hash(o.X * 0.37f, o.Z * 0.53f) * nv) % nv;
-            if (TrainRadius > 0f && InTrainBand(xf[i] * VBox(v))) { dropped++; continue; }
-            kept.Add(xf[i]);
             var key = (v, sectors ? Sector(o) : 0);
             if (!bins.TryGetValue(key, out var b)) bins[key] = b = (new List<Transform3D>(), new List<Color>());
             b.X.Add(xf[i]); b.C.Add(tint is null ? Colors.White : tint[i % tint.Count]);
         }
-        if (dropped > 0) { Log.Info("pop", $"  {name}: {dropped} of {xf.Count} left out of the train's way"); xf = kept; }     // shadows and solids follow
         var holder = new Node3D { Name = name };
         _geo.AddChild(holder);
         var shadowNear = shadow && !(farN is not null && lodShadow) && !boxShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
@@ -207,7 +195,9 @@ public sealed partial class PopArenaScene
             n.Free();
         }
         var lists = kinds.ToDictionary(k => k, _ => new List<Transform3D>());
-        int i = 0;
+        int i = 0, skipped = 0;
+        // the sim's bank round the mound (PopScenery: the floor grown by BankMargin): what lies wholly beyond it is dressing, not a solid
+        float bx = f.Hx + PopScenery.BankMargin, bz = f.Hz + PopScenery.BankMargin;
         foreach (var g in PopArenaModels.GiftMoundLayout())
         {
             string k = g.Size.Y > 2.6f && bounds.ContainsKey("present") ? "present" : kinds[(i * 7 + 3) % 3];
@@ -218,8 +208,18 @@ public sealed partial class PopArenaScene
             var raw = new Vector3(g.Size.X / bb.Size.X, g.Size.Y / bb.Size.Y, g.Size.Z / bb.Size.Z);
             var scl = new Vector3(Math.Clamp(raw.X, raw.Y * 0.75f, raw.Y * 1.3f), raw.Y, Math.Clamp(raw.Z, raw.Y * 0.75f, raw.Y * 1.3f));
             var basis = new Basis(Vector3.Up, Mathf.DegToRad(g.YawDeg)) * Basis.FromScale(scl);
-            lists[k].Add(new Transform3D(basis, new Vector3(f.X + g.Pos.X, g.Pos.Y, f.Z + g.Pos.Z)));
+            var xf = new Transform3D(basis, new Vector3(f.X + g.Pos.X, g.Pos.Y, f.Z + g.Pos.Z));
+            if (TrainRadius > 0f && InTrainBand(xf * bb))
+            {
+                // a present out in the train's path: left out when it is only dressing beyond the bank (one that covers the bank is kept and
+                // the train check reports it: the karts meet the bank, so the TV must draw it)
+                var w = xf * bb;
+                bool onBank = w.Position.X - f.X < bx && w.End.X - f.X > -bx && w.Position.Z - f.Z < bz && w.End.Z - f.Z > -bz;
+                if (!onBank) { skipped++; continue; }
+            }
+            lists[k].Add(xf);
         }
+        if (skipped > 0) Log.Info("pop", $"  gift mound: {skipped} presents beyond the bank left out of the train's way");
         foreach (var (k, l) in lists) if (l.Count > 0) ScatterGlb(k, l, "MoundGifts_" + k, null, true, 1.6f, 1.2f, boxShadow: true, solid: SolidShape.Box);
         return true;
     }
