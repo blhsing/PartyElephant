@@ -235,7 +235,8 @@ public class MinigameSantaTests
         for (int seed = 1; seed <= 6; seed++)
         {
             var players = MinigameSimTests.MakePlayers(n);
-            var g = new JinglePop { Options = new PopOptions { SantaAt = [0.5f, 30f] } };
+            // the second pass comes early: on the grippy asphalt a 4-kart match between expert bots can be over in under half a minute
+            var g = new JinglePop { Options = new PopOptions { SantaAt = [0.5f, 20f] } };
             g.Start(players, seed, false);
             var seen = new HashSet<(int, string, int, float?)>();
             int starts = 0;

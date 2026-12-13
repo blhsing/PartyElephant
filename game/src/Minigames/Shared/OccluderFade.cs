@@ -7,7 +7,7 @@ namespace PartyElephant.Game.Minigames.Shared;
 /// <summary>
 /// Fades props that would block a camera's view: anything within ~3 m of a camera and anything in the capsule between a camera and a subject.
 /// Nodes fade with the engine's dithered per-instance <c>GeometryInstance3D.Transparency</c> (works on every material, no shader change needed);
-/// MultiMesh scatters shrink the individual instance away. Generic: no game types. Call <see cref="Update"/> once per frame with every camera
+/// MultiMesh scatter instances dissolve the same way through a lifted copy (<see cref="InstanceDissolve"/>; never shrunk, so a tree never looks felled). Generic: no game types. Call <see cref="Update"/> once per frame with every camera
 /// (main, inset, split-screen cells) and every subject they follow; the fade is the maximum over all of them.
 /// </summary>
 public sealed class OccluderFade
@@ -30,6 +30,7 @@ public sealed class OccluderFade
     private readonly List<NodeItem> _nodes = new();
     private readonly List<SetItem> _sets = new();
     private readonly List<System.Numerics.Vector3> _cams = new(), _subs = new();
+    private readonly InstanceDissolve _dissolve = new();
     public int FadedNodes { get; private set; }
     public int FadedInstances { get; private set; }
     public float MaxFade { get; set; } = 0.94f;
@@ -89,10 +90,7 @@ public sealed class OccluderFade
                 if (target == 0f && a < 0.02f) a = 0f;
                 if (MathF.Abs(a - set.Amt[i]) < 0.01f && !(a == 0f && set.Amt[i] != 0f)) { if (a > 0.05f) fi++; continue; }
                 set.Amt[i] = a;
-                float sc = MathF.Max(0.001f, 1f - a);
-                var b = set.Xf[i].Basis.Scaled(new Vector3(sc, sc, sc));
-                var xf = new Transform3D(b, o);
-                for (int m = 0; m < set.Mms.Length; m++) set.Mms[m].Multimesh.SetInstanceTransform(i, xf * set.Local[m]);
+                _dissolve.Apply(set, set.Mms, set.Local, i, set.Xf[i], a, MaxFade);
                 if (a > 0.05f) fi++;
             }
         }

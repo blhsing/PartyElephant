@@ -35,12 +35,12 @@
   ],
   "solids": [
     { "id": "tree", "shape": "disc", "x": 0, "z": 0, "r": 1.8, "y0": 0, "y1": 12, "note": "The carousel's Christmas tree trunk (decor: a giant lit tree with a star).", "material": "pineTrunkBark" },
-    { "id": "pole1", "shape": "disc", "x": 6.5, "z": 0, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
-    { "id": "pole2", "shape": "disc", "x": 3.25, "z": 5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
-    { "id": "pole3", "shape": "disc", "x": -3.25, "z": 5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
-    { "id": "pole4", "shape": "disc", "x": -6.5, "z": 0, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
-    { "id": "pole5", "shape": "disc", "x": -3.25, "z": -5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
-    { "id": "pole6", "shape": "disc", "x": 3.25, "z": -5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
+    { "id": "pole1", "shape": "disc", "x": 6.5, "z": 0, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
+    { "id": "pole2", "shape": "disc", "x": 3.25, "z": 5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
+    { "id": "pole3", "shape": "disc", "x": -3.25, "z": 5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
+    { "id": "pole4", "shape": "disc", "x": -6.5, "z": 0, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
+    { "id": "pole5", "shape": "disc", "x": -3.25, "z": -5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
+    { "id": "pole6", "shape": "disc", "x": 3.25, "z": -5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
     { "id": "mz1", "shape": "rect", "x": -14, "z": 40, "hx": 8, "hz": 1, "y0": 0, "y1": 2.8, "minPlayers": 9, "material": "wrappingPaperBox", "note": "Gift-box wall (stacked presents, red and green paper)." },
     { "id": "mz2", "shape": "rect", "x": 14, "z": 40, "hx": 8, "hz": 1, "y0": 0, "y1": 2.8, "minPlayers": 9, "material": "wrappingPaperBox" },
     { "id": "mz3", "shape": "rect", "x": -10, "z": 47, "hx": 1, "hz": 5, "y0": 0, "y1": 2.8, "minPlayers": 9, "material": "wrappingPaperBox" },
@@ -66,8 +66,8 @@
     { "id": "slushDrums", "shape": "disc", "x": -76, "z": -4, "r": 3.5, "surface": "slush", "minPlayers": 21, "ymin": -1, "ymax": 1, "material": "grayWetSlush" }
   ],
   "elements": [
-    { "id": "carouselDisc", "kind": "rotatingDisc", "shape": "disc", "x": 0, "z": 0, "r": 9, "y": 0.4, "values": { "radius": 9, "omega": 0.35 }, "material": "paintedWoodPlatform" },
-    { "id": "plate1", "kind": "icePlate", "shape": "disc", "x": 21, "z": 0, "r": 4, "values": { "breakAfter": 9 }, "material": "frozenPondIcePlate", "note": "Thin ice over a meltwater pit in the middle of an ice patch: cracks after 9 s of karts on it." },
+    { "id": "carouselDisc", "kind": "rotatingDisc", "shape": "disc", "x": 0, "z": 0, "r": 9, "y": 0.4, "values": { "radius": 9, "omega": -0.35 }, "material": "paintedWoodPlatform" },
+    { "id": "plate1", "kind": "icePlate", "shape": "disc", "x": 21, "z": 0, "r": 4, "values": { "breakAfter": 9 }, "material": "frozenPondIcePlate", "note": "Thin plate in the middle of an ice patch: cracks after 9 s of karts on it and stays cracked, slippery ice (never a hole)." },
     { "id": "plate3", "kind": "icePlate", "shape": "disc", "x": 0, "z": 21, "r": 4, "values": { "breakAfter": 9 }, "material": "frozenPondIcePlate" },
     { "id": "plate5", "kind": "icePlate", "shape": "disc", "x": -21, "z": 0, "r": 4, "values": { "breakAfter": 9 }, "material": "frozenPondIcePlate" },
     { "id": "plate7", "kind": "icePlate", "shape": "disc", "x": 0, "z": -21, "r": 4, "values": { "breakAfter": 9 }, "material": "frozenPondIcePlate" },
@@ -102,9 +102,9 @@
     { "id": "surprise2", "kind": "giftBox", "shape": "disc", "x": 30, "z": 30, "r": 1.4, "minPlayers": 9, "values": { "respawn": 14 }, "material": "wrappingPaperBox" }
   ],
   "itemBoxes": [
-    { "id": "c1", "x": 5, "z": 0, "y": 0.4, "spin": 0.35 },
-    { "id": "c2", "x": -2.5, "z": 4.33, "y": 0.4, "spin": 0.35 },
-    { "id": "c3", "x": -2.5, "z": -4.33, "y": 0.4, "spin": 0.35 },
+    { "id": "c1", "x": 5, "z": 0, "y": 0.4, "spin": -0.35 },
+    { "id": "c2", "x": -2.5, "z": 4.33, "y": 0.4, "spin": -0.35 },
+    { "id": "c3", "x": -2.5, "z": -4.33, "y": 0.4, "spin": -0.35 },
     { "id": "p1", "x": 20, "z": -10, "y": 0 },
     { "id": "p2", "x": -20, "z": 10, "y": 0 },
     { "id": "p3", "x": 8, "z": 24, "y": 0 },

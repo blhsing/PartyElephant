@@ -109,6 +109,8 @@ public sealed class PopArenaModel
     public PopClosing[] Closings { get; }
     public string[] Gates { get; }
     public PopNav Nav { get; private set; } = null!;
+    /// <summary>What kart bodies collide with besides karts and the train (solids, raised ground, landmark footprints).</summary>
+    public PopScenery Scenery { get; } = null!;
     /// <summary>The lowest height of any floor (below this minus a margin a kart is lost).</summary>
     public float MinY { get; }
     /// <summary>Radius of the glass rim when it is a wall (the arena radius unless the data gives one).</summary>
@@ -184,6 +186,7 @@ public sealed class PopArenaModel
         }
         _plates = plates.ToArray();
         _traps = Elements.Where(e => e.Kind == "trapdoor").Select(e => e.Index).ToArray();
+        Scenery = new PopScenery(this);
         Nav = new PopNav(this);
     }
 

@@ -631,15 +631,34 @@ public sealed partial class RallyTrackScene
         }
     }
 
-    /// <summary>Spins and bobs the item boxes (call every frame).</summary>
+    private double[]? _boxGone;
+    private const double BoxRespawn = 6.0;
+
+    /// <summary>A kart driving through an item box takes it: it vanishes and grows back after a few seconds.</summary>
+    public void TouchBoxes(IEnumerable<Vector3> karts, double time)
+    {
+        if (BoxPos is null) return;
+        _boxGone ??= Enumerable.Repeat(-1e9, BoxPos.Length).ToArray();
+        foreach (var p in karts)
+            for (int i = 0; i < BoxPos.Length; i++)
+            {
+                if (time - _boxGone[i] < BoxRespawn) continue;
+                var b = BoxPos[i];
+                if (Math.Abs(p.Y - b.Y) < 2.2f && new Vector2(p.X - b.X, p.Z - b.Z).LengthSquared() < 1.7f * 1.7f) _boxGone[i] = time;
+            }
+    }
+
+    /// <summary>Spins and bobs the item boxes (call every frame); a taken box is gone until it grows back.</summary>
     public void AnimateBoxes(double time)
     {
         foreach (var (mm, ids) in _boxGroups)
             for (int k = 0; k < ids.Count; k++)
             {
                 int i = ids[k];
+                float s = _boxGone is null ? 1f : GiftScale((float)(time - _boxGone[i]), (float)BoxRespawn);
+                if (s < 0.01f) { mm.Multimesh.SetInstanceTransform(k, new Transform3D(Basis.FromScale(Vector3.One * 1e-4f), BoxPos[i])); continue; }
                 float bob = (Mathf.Sin((float)time * 2.2f + i * 1.7f) * 0.5f + 0.5f) * 0.07f;      // never below the rest height
-                var basis = new Basis(Vector3.Up, (float)time * 1.6f + i).Rotated(Vector3.Right, 0.08f);
+                var basis = new Basis(Vector3.Up, (float)time * 1.6f + i).Rotated(Vector3.Right, 0.08f).Scaled(Vector3.One * s);
                 mm.Multimesh.SetInstanceTransform(k, new Transform3D(basis, BoxPos[i] + new Vector3(0, bob, 0)));
             }
     }
