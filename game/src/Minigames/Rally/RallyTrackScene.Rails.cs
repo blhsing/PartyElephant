@@ -17,6 +17,8 @@ public sealed partial class RallyTrackScene
     public int RailsMoved, RailsDropped, RailsTotal, ConeSkipped;
     /// <summary>Tall props and landmarks: position, radius, height.</summary>
     public readonly List<(Vector3 Pos, float R, float H)> Occluders = new();
+    /// <summary>Landmark footprints: the tall things that never fade (every instanced prop in <see cref="Occluders"/> does, see <see cref="RallyFade"/>).</summary>
+    public readonly List<(Vector3 Pos, float R, float H)> HardOccluders = new();
     private readonly List<(Vector3 Rail, Vector3[] Targets)> _cones = new();
 
     private (Vector3 A, Vector3[] T) RailTargets(float s, Vector3 railPos)

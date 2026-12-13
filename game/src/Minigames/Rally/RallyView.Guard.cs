@@ -80,11 +80,11 @@ public sealed partial class RallyView
         var sp = _cam.UnprojectPosition(target);
         if (sp.X < sz.X * 0.07f || sp.X > sz.X * 0.93f || sp.Y < sz.Y * 0.09f || sp.Y > sz.Y * 0.91f) { _guardWhy = "off-screen"; return false; }
         if (frac < GuardMinFrac) { _guardWhy = "small"; return false; }
-        return ViewClear(c, target, out _guardWhy);
+        return ViewClear(c, target, out _guardWhy, !OldCam);       // after the fade: only what cannot fade (terrain, landmarks) still blocks the picture
     }
 
     /// <summary>True when the line from a lens to the target neither dips under the terrain nor passes through a tall prop.</summary>
-    private bool ViewClear(Vector3 c, Vector3 target, out string why)
+    private bool ViewClear(Vector3 c, Vector3 target, out string why, bool hardOnly = false)
     {
         why = "";
         for (int i = 1; i < 12; i++)
@@ -95,7 +95,7 @@ public sealed partial class RallyView
         var ab = new Vector2(target.X - c.X, target.Z - c.Z);
         float l2 = ab.LengthSquared();
         if (l2 > 4)
-            foreach (var (pos, r, h) in _scene!.Occluders)
+            foreach (var (pos, r, h) in hardOnly ? _scene!.HardOccluders : _scene!.Occluders)
             {
                 float dx = pos.X - c.X, dz = pos.Z - c.Z;
                 float u = (dx * ab.X + dz * ab.Y) / l2;
