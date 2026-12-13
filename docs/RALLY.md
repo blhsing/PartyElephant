@@ -83,6 +83,7 @@ Wind-Up 2/4/5/2/5/2, Big Stocking 3/3/2/4/3/4 with +15 % jump lift). People get 
 |---|---|---|
 | `lastCall` | - | high: the first kart is over the line, the countdown runs |
 | `finish` | place | high for place 1 to 3, low after |
+| `win` | celebration seconds; `p` = the winner | high: the race is decided (countdown out or everyone home), every kart cruises its victory lap on autopilot, results follow after `RallyOptions.CelebrateSeconds` (default 6; frames carry `W`, `Cel`, the phone view `w`, `cel`) |
 | `lastLap` | lap number | medium |
 | `lap` | laps done | low, medium for the leader |
 | `overtake` | the new place | medium, high for the lead and for places 1 to 3 |
