@@ -2,6 +2,7 @@
 // buttons) is the Rally one (rallydrive.js); this adds the Pop `view` parser, the interpolated rivals with their balloons, the radar list
 // and the own-kart predictor on the Pop arena physics (popkart.js, the same Predictor class as Rally with another kart and another
 // "the server owns this state" rule).
+import { parseSanta } from './santa.js';
 import { OthersStream, Predictor } from './rallydrive.js';
 import { PopKartSim } from './popkart.js';
 import { PopModel, PopDyn } from './popmodel.js';
@@ -31,6 +32,7 @@ export function parsePopView(m) {
     pj: (Array.isArray(m.pj) ? m.pj : []).map((p) => ({ ty: n(p.ty), o: n(p.o, -1), x: n(p.x), y: n(p.y), z: n(p.z), a: n(p.a), x2: n(p.x2), z2: n(p.z2) })),
     bd: Array.isArray(m.bd) ? m.bd : null, br: Array.isArray(m.br) ? m.br : null, sg: Array.isArray(m.sg) ? m.sg : null, gs: Array.isArray(m.gs) ? m.gs : null,
     full: m.arena != null ? { arena: String(m.arena), tl: n(m.tl, 210), sd: typeof m.sd === 'number' ? m.sd : null, pc: Math.max(1, n(m.pc, 1) | 0) } : null,
+    sa: parseSanta(m.sa),          // Santa's flyover: undefined = unchanged (santa.js)
   };
 }
 

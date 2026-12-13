@@ -47,10 +47,11 @@ public sealed partial class PopArenaScene
     }
 
     /// <summary>Scatters a model with one MultiMesh per material (same transforms). Instance colours vary the tint slightly.</summary>
-    private void Scatter(string model, IReadOnlyList<Transform3D> xf, string name, IReadOnlyList<Color>? tint = null, bool shadow = true, float fadeR = 0f, float fadeH = 0f)
+    private void Scatter(string model, IReadOnlyList<Transform3D> xf, string name, IReadOnlyList<Color>? tint = null, bool shadow = true, float fadeR = 0f, float fadeH = 0f,
+        SolidShape solid = SolidShape.Box)
     {
         if (xf.Count == 0) return;
-        if (ScatterGlb(model, xf, name, tint, shadow, fadeR, fadeH)) return;
+        if (ScatterGlb(model, xf, name, tint, shadow, fadeR, fadeH, solid: solid)) return;
         var src = ModelRegistry.Create(model);
         int k = 0;
         var fmms = new List<MultiMeshInstance3D>(); var flocal = new List<Transform3D>();
@@ -68,6 +69,9 @@ public sealed partial class PopArenaScene
             }
         }
         if (fadeR > 0f) _fade.AddInstances(fmms, flocal, xf, fadeR, fadeH);
+        Aabb? sb = null;
+        for (int i = 0; i < fmms.Count; i++) { var b = flocal[i] * fmms[i].Multimesh.Mesh.GetAabb(); sb = sb is null ? b : sb.Value.Merge(b); }
+        if (sb is { } bb) AddInstanceSolids(xf, bb, solid);
         src.Free();
     }
 
@@ -101,6 +105,9 @@ public sealed partial class PopArenaScene
         var treeN = Prop("christmasTree", new Vector3(0, 0.38f, 0));
         _fade.AddNode(treeN, new Vector3(0, 12f, 0), 9.5f);
         _occ.Add(OccluderVolume.Cylinder(0, 0, 4.2f, 0f, 24f));
+        // the tree's skirt of branches tapers up to the star: cameras keep out of the whole cone, not only the trunk
+        var tb = AabbOf(treeN);
+        if (tb.Size.Y > 2f) AddConeSolids(0f, 0f, MathF.Min(tb.Size.X, tb.Size.Z) * 0.5f, tb.Position.Y, tb.End.Y);
         BuildCarousel();
 
         // gingerbread house on the hill crest
@@ -108,6 +115,20 @@ public sealed partial class PopArenaScene
         if (house is not null && Model.Floors.Any(f => f.Id == "hillSummit"))
         {
             _house = Prop("gingerbreadHouse", new Vector3(house.X, house.Y, house.Z));
+            // the art's gingerbread bakery shopfront (wafer facade, sugar-glass windows, candy-cane pilasters) as the house's front toward the arena:
+            // the summit path runs round the house at the front, so the shop door opens onto the path and the facade reaches the iced roof
+            if (GlbProp.Load("wk_gingerbread_bakery", null, ["BiscuitAndSugarGlass", "GumdropsAndButtercream"]) is { } shop)
+            {
+                const float Back = 5.75f;
+                float y0 = HeightAt(house.X, house.Z + 6.9f) - 0.15f - house.Y, top = 4.45f;
+                float S = Math.Clamp((top - y0) / shop.Bounds.Size.Y, 0.2f, 0.4f);
+                float z0 = Back - shop.Bounds.Position.Z * S;
+                var front = new MeshInstance3D { Name = "Shopfront", Mesh = shop.Mesh, Layers = PopLayers.World,
+                    Transform = new Transform3D(Basis.FromScale(new Vector3(S, S, S)), new Vector3(0, top - shop.Bounds.End.Y * S, z0)) };
+                _house.AddChild(front); DrawStats++;
+                var sb = front.Transform * shop.Bounds;
+                _occ.Add(OccluderVolume.Box(house.X + sb.GetCenter().X, house.Z + sb.GetCenter().Z, 0f, sb.Size.X * 0.5f - 0.2f, sb.Size.Z * 0.5f, house.Y, house.Y + sb.End.Y - 0.2f));
+            }
             _fade.AddNode(_house, new Vector3(house.X, house.Y + 3f, house.Z), 8f);
             _occ.Add(OccluderVolume.Cylinder(house.X, house.Z, 6.3f, 0f, house.Y + 0.4f));
             BuildChimneyAndFlag(house);
@@ -174,7 +195,8 @@ public sealed partial class PopArenaScene
             {
                 float sx = MathF.Sign(f.X);
                 float faceX = f.X - sx * f.Hx;
-                Prop("frozenWaterfall", new Vector3(faceX + sx * 2.6f, 0, f.Z), sx > 0 ? MathF.PI / 2 : -MathF.PI / 2, new Vector3(0.55f, 1f, 1f));
+                var fall = Prop("frozenWaterfall", new Vector3(faceX + sx * 2.6f, 0, f.Z), sx > 0 ? MathF.PI / 2 : -MathF.PI / 2, new Vector3(0.55f, 1f, 1f));
+                AddBoxSolids(AabbOf(fall), 0.4f);
             }
         }
         // the sleigh and its cable are animated (BuildElements)
@@ -345,6 +367,16 @@ public sealed partial class PopArenaScene
                     cxf.Add(cell * cardXf);
                 }
                 StaticMulti(node, "Cardboard", cardMesh!, cxf, null, GeometryInstance3D.ShadowCastingSetting.On);
+                // the module is open on top (it reads as an empty crate from the TV's high cameras): a closed, taped corrugated lid
+                float d = thick * 1.5f + 0.12f;
+                p.For("cardboardCorrugated").Box(xLong ? new Vector3(len + 0.1f, 0.12f, d) : new Vector3(d, 0.12f, len + 0.1f), new Vector3(0, h + 0.03f, 0), new Color("E2C08E"));
+                var lidTape = p.For("@paper");
+                lidTape.Box(xLong ? new Vector3(len + 0.14f, 0.13f, 0.32f) : new Vector3(0.32f, 0.13f, len + 0.14f), new Vector3(0, h + 0.035f, 0), new Color("C9A15F"));
+                for (int k = 1; k < cells; k++)
+                {
+                    float t = k * cl - len / 2f;
+                    lidTape.Box(xLong ? new Vector3(0.28f, 0.13f, d + 0.04f) : new Vector3(d + 0.04f, 0.13f, 0.28f), xLong ? new Vector3(t, h + 0.035f, 0) : new Vector3(0, h + 0.035f, t), new Color("C9A15F"));
+                }
             }
             else if (s.Breakable)
             {
@@ -427,7 +459,7 @@ public sealed partial class PopArenaScene
             _solidNode[i] = node;
         }
         var wallNode = wallsAll.Build("Walls"); SetLayers(wallNode); _geo.AddChild(wallNode); DrawStats += CountMeshes(wallNode);
-        if (wallXf.Count > 0) ScatterGlb("giftWall", wallXf, "GiftWalls", wallTint, true, 0f, 0f, boxShadow: true);
+        if (wallXf.Count > 0) ScatterGlb("giftWall", wallXf, "GiftWalls", wallTint, true, 0f, 0f, boxShadow: true, solid: SolidShape.None);
         if (rocks.Count > 0) { Scatter("boulder", rocks, "SolidRocks"); }
         _updaters.Add(UpdateSolids);
     }
@@ -499,11 +531,11 @@ public sealed partial class PopArenaScene
             else snowmen.Add(Place(new Vector3(x, y, z), MathF.Atan2(-x, -z) + MathF.PI, 1.15f));
         }
         // firs: the art's spruces near, their card LODs beyond 55 m (the LODs also cast the far shadows)
-        if (!ScatterGlb("firTree", firs, "RimFirs", firTint, true, 2.6f, 3.5f, nearEnd: 95f, lodShadow: true)) Scatter("firTree", firs, "RimFirs", firTint, true, 2.6f, 3.5f);
-        Scatter("lantern", lanterns, "Lanterns", null, false, 0.7f, 0f);
+        if (!ScatterGlb("firTree", firs, "RimFirs", firTint, true, 2.6f, 3.5f, nearEnd: 95f, lodShadow: true, solid: SolidShape.Cone)) Scatter("firTree", firs, "RimFirs", firTint, true, 2.6f, 3.5f, SolidShape.Cone);
+        Scatter("lantern", lanterns, "Lanterns", null, false, 0.7f, 0f, SolidShape.Pole);
         Scatter("boulder", boulders, "RimBoulders", null, false, 2.2f, 0.8f);
         Scatter("giftStack", stacks, "RimGifts", null, false, 1.9f, 1.8f);
-        Scatter("snowman", snowmen, "RimSnowmen", null, false, 1.2f, 1.4f);
+        Scatter("snowman", snowmen, "RimSnowmen", null, false, 1.2f, 1.4f, SolidShape.Cone);
         BuildRimHouses();
 
         // pines on the brow of the hill (on the ridge rock behind the house)
@@ -515,7 +547,7 @@ public sealed partial class PopArenaScene
                 if (NearSpot(x, z)) continue;
                 pines.Add(Place(new Vector3(x, HeightAt(x, z) - 0.2f, z), k * 1.7f, 0.9f + 0.5f * PopNoise.Hash(k, 8.8f)));
             }
-        if (!ScatterGlb("pine", pines, "HillPines", null, true, 2.4f, 3.2f, nearEnd: 90f, lodShadow: true)) Scatter("pine", pines, "HillPines", null, false, 2.4f, 3.2f);
+        if (!ScatterGlb("pine", pines, "HillPines", null, true, 2.4f, 3.2f, nearEnd: 90f, lodShadow: true, solid: SolidShape.Cone)) Scatter("pine", pines, "HillPines", null, false, 2.4f, 3.2f, SolidShape.Cone);
 
         // candy canes at the pond shore (markers, never a barrier line)
         if (Model.Zones.Any(z => z.Id == "pond"))
@@ -529,7 +561,7 @@ public sealed partial class PopArenaScene
                 if (NearHard(x, z, 1f) || InFootprint(x, z) || NearSpot(x, z)) continue;
                 canes.Add(Place(new Vector3(x, HeightAt(x, z) - 0.15f, z), a + 1.2f, 1.2f));
             }
-            Scatter("candyCane", canes, "PondCanes", null, false, 0.8f, 1.2f);
+            Scatter("candyCane", canes, "PondCanes", null, false, 0.8f, 1.2f, SolidShape.Pole);
         }
 
         BuildFairyLights();

@@ -118,14 +118,26 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     // route: piece to follow (0 = main loop; a shortcut piece is followed until the kart is back on the main loop); trick: hold the brake in the air;
     // coastAfter: no throttle from that tick on (slopes); launch: put the kart airborne instead of on the road.
     int lastAutoDrops = 0;
+    List<float[]> lastAutoRows = new();
     // over: (tick, own view, steer, buttons) -> (steer, buttons), to script part of the drive; withEv: record the strip events
     object Auto(string nm, string car, Action<JingleRally> place, int ticks, int route = 0, float aimD = 0f, bool trick = false, int coastAfter = -1, int stride = 3, float look = 8f,
-        Func<int, RallyOwn, float, int, (float, int)>? over = null, bool withEv = false)
+        Func<int, RallyOwn, float, int, (float, int)>? over = null, bool withEv = false, (int Tick, float Side)[]? gifts = null)
     {
+        // Santa's gifts are put where the same drive without them passes at those ticks (Side m to its right)
+        List<float[]>? path = null;
+        if (gifts is not null) { Auto(nm, car, place, ticks, route, aimD, trick, coastAfter, 1, look, over); path = lastAutoRows; }
         var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car } } };
         g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
         g.DebugGhost(100, 0);
         place(g);
+        // Santa's gifts on the road (ready from tick 0); the vector carries them in the wire form (SantaWire.G) for the JS port
+        float[]? santa = null;
+        if (gifts is not null)
+        {
+            foreach (var (gt, side) in gifts) { var r = path![gt]; g.DebugSantaGift(r[0] + MathF.Cos(r[3]) * side, r[1], r[2] + MathF.Sin(r[3]) * side); }
+            santa = g.Santa.Wire(g.TickNo)!.G;
+        }
+        var taken = new List<float[]>(); var takenIds = new HashSet<int>();     // [tick, gift id] of each take on the server
         var rr = new List<float[]>(); var runs = new List<object[]>();
         int seq = 0; bool onRoute = false; float prevSp = 0f; lastAutoDrops = 0;
         var evs = new List<float[]>(); lastEvT = -1;
@@ -152,7 +164,10 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             runs.Add([1, st, btn]);
             g.Tick(new Dictionary<int, PlayerInput> { [100] = new PlayerInput(0, 0, (Buttons)btn, st, 0, 0, ++seq) });
             if (withEv) StripEvents(g, t + 1, evs);
+            if (santa is not null) foreach (var ev in ((RallyFrame)g.Snapshot()).Ev) if (ev.K == "santaGift" && takenIds.Add((int)ev.V!.Value)) taken.Add([t + 1, ev.V!.Value]);
         }
+        lastAutoRows = rr;
+        if (santa is not null) return new { name = nm, car, stride, runs, rows = rr, santa, santaTaken = taken };
         return withEv ? new { name = nm, car, stride, runs, rows = rr, ev = evs } : new { name = nm, car, stride, runs, rows = rr };
     }
     Action<JingleRally> OnRoad(float rel, float d, float speed) => g => g.DebugPlace(100, WrapRel(rel), d, speed);
@@ -247,6 +262,9 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     scenarios.Add(Drive("verge_graze_comet", "cometsled", R0, 0, 25, 0.2f, [(40, 0f, A), (60, -0.5f, A), (200, 0f, A)]));
     scenarios.Add(Drive("verge_drift", "windup", R0, 0, 22, 0.15f, [(40, 0f, A), (100, 0.8f, A | B), (200, 0f, A)]));
     scenarios.Add(Drive("coast", "snowplow", R0, 0, 25, 0, [(300, 0f, 0)]));
+    // Santa's gifts: one taken, the next too soon after it (3 s cooldown), a later one taken again, one beside the line missed
+    scenarios.Add(Auto("santa_gifts", "dasher", OnRoad(R0, 0, 18), 600, gifts: [(100, 0f), (150, 0.4f), (330, -0.5f), (420, 4.5f)]));
+    scenarios.Add(Auto("santa_gifts_fast", "cometsled", OnRoad(R0, 0, 26), 300, gifts: [(60, 1f), (240, -1f)]));
     if (openSec is not null) scenarios.Add(Drive("open_edge", "dasher", RelOf(openSec.U0) + 20f, 0, 22, 0, [(100, 0.15f, A), (200, 0f, A)]));
     if (rampOne is not null)
     {

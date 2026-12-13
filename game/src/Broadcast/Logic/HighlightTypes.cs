@@ -158,8 +158,22 @@ public sealed class CamRigs
 {
     /// <summary>Smoothed heading of the chase-type cameras (NaN = take the subject's next time).</summary>
     public float Yaw = float.NaN;
+    /// <summary>Smoothed height of a followed kart (NaN = take the next one): the follow cameras ride along rigidly on the ground plane
+    /// but ease over bumps, so the kart stays pinned at a fixed distance without the picture jolting up and down.</summary>
+    public float BaseY = float.NaN;
+    /// <summary>False when the caller smooths the camera height itself (the Rally live picture).</summary>
+    public bool SmoothHeight = true;
 
-    public void Reset() => Yaw = float.NaN;
+    public void Reset() { Yaw = float.NaN; BaseY = float.NaN; }
+
+    /// <summary>The followed point with a smoothed height (never more than 1.2 m off the kart's own).</summary>
+    private Vector3 Mount(Vector3 p, double dt)
+    {
+        if (!SmoothHeight) return p;
+        BaseY = float.IsNaN(BaseY) ? p.Y : BaseY + (p.Y - BaseY) * Damp(7f, dt);
+        BaseY = Math.Clamp(BaseY, p.Y - 1.2f, p.Y + 1.2f);
+        return new Vector3(p.X, BaseY, p.Z);
+    }
 
     private static Vector3 Right(Vector3 f) => new(-f.Z, 0, f.X);
     private static Vector3 Fwd(float yaw) => new(MathF.Sin(yaw), 0, -MathF.Cos(yaw));
@@ -209,11 +223,13 @@ public sealed class CamRigs
                     // the pass in frame: pull back and aim between the two karts
                     var mid = (s.Pos + o.Pos) / 2;
                     float gap = (s.Pos - o.Pos).Length();
-                    float d = 7f + Math.Min(s.Speed, 40f) * 0.05f + Math.Min(gap, 14f) * 0.45f;
-                    return new CamPose(mid - fw * d + Right(fw) * side * (0.8f + gap * 0.08f) + up * (3.2f + gap * 0.1f), mid + fw * 4 + up * 0.8f, 52, 6f, 9f);
+                    mid = Mount(mid, dt);
+                    float d = 8f + Math.Min(gap, 14f) * 0.45f;
+                    return new CamPose(mid - fw * d + Right(fw) * side * (0.8f + gap * 0.08f) + up * (3.2f + gap * 0.1f), mid + fw * 4 + up * 0.8f, 52, 40f, 40f);
                 }
-                float dd = 6f + Math.Min(s.Speed, 40f) * 0.045f;
-                return new CamPose(s.Pos - fw * dd + up * (2.4f + Math.Min(s.Speed, 40f) * 0.012f), s.Pos + fw * 6 + up * 0.8f, 55, 8f, 10f);
+                // rigidly mounted at a fixed distance behind the kart (a smoothed follow lets the kart surge and drop back in the frame)
+                var sp = Mount(s.Pos, dt);
+                return new CamPose(sp - fw * 7f + up * 2.6f, sp + fw * 6 + up * 0.8f, 55, 40f, 40f);
             }
             case CamRig.Battle:
             {
@@ -221,9 +237,9 @@ public sealed class CamRigs
                 var lead = r.Other is not null && Vector3.Dot(s.Pos - o.Pos, s.Fwd) < 0 ? o : s;
                 float yaw = Smooth(lead.Heading, 2.8f, dt);
                 var fw = Fwd(yaw);
-                var mid = (s.Pos + o.Pos) / 2;
+                var mid = Mount((s.Pos + o.Pos) / 2, dt);
                 float gap = (s.Pos - o.Pos).Length();
-                return new CamPose(mid - fw * (8f + gap * 0.45f) + Right(fw) * side * (5f + gap * 0.3f) + up * 3.0f, mid + fw * 1.5f + up * 0.7f, 50, 5f, 8f);
+                return new CamPose(mid - fw * (8f + gap * 0.45f) + Right(fw) * side * (5f + gap * 0.3f) + up * 3.0f, mid + fw * 1.5f + up * 0.7f, 50, 40f, 40f);
             }
             case CamRig.Orbit:
             {
@@ -247,7 +263,7 @@ public sealed class CamRigs
             {
                 float yaw = Smooth(s.Heading, 9f, dt);
                 var fw = Fwd(yaw);
-                return new CamPose(s.Pos + fw * 0.2f + up * 1.3f, s.Pos + fw * 14 + up * 0.9f, 82, 40f, 14f);
+                return new CamPose(s.Pos + fw * 0.2f + up * 1.3f, s.Pos + fw * 14 + up * 0.9f, 82, 40f, 40f);
             }
             case CamRig.Crane:
             {
@@ -278,7 +294,8 @@ public sealed class CamRigs
                 float yaw = Smooth(s.Heading, 5f, dt);
                 var fw = Fwd(yaw);
                 float push = (float)Math.Min(r.Age, 1.0) * 1.4f;
-                return new CamPose(s.Pos - fw * (5.6f - push) + Right(fw) * side * 1.7f + up * 2.3f, s.Pos + fw * 16 + up * 1.2f, 64, 8f, 12f);
+                var sp = Mount(s.Pos, dt);
+                return new CamPose(sp - fw * (5.6f - push) + Right(fw) * side * 1.7f + up * 2.3f, sp + fw * 16 + up * 1.2f, 64, 40f, 40f);
             }
             case CamRig.Finish:
             {

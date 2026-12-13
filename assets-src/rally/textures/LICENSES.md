@@ -39,8 +39,20 @@ All CC0 1.0 (public domain). Downloaded 2026-12-13; raw downloads are kept outsi
 | `powder` | ambientCG Snow010A | CC0 1.0 |
 | `knit` (greyscale, tinted per material) | ambientCG Fabric068 | CC0 1.0 |
 | `nylon` (greyscale) | ambientCG Fabric032 | CC0 1.0 |
-| `fleece` (greyscale; also the reindeer fur, Santa's velvet and fur trim) | ambientCG Fabric084 | CC0 1.0 |
+| `fleece` (greyscale) | ambientCG Fabric084 | CC0 1.0 |
 | `bark_fir` | Poly Haven `fir_tree_01` bark textures (https://polyhaven.com/a/fir_tree_01) | CC0 1.0 |
 | `spruce_card`, `spruce_card_snow` | Blender Cycles render of sprigs cut from the Poly Haven `fir_tree_01` twig atlas, procedural metaball snow | CC0 1.0 source |
 | `imp_fir_*` | Blender Cycles renders of our own fir models (impostor LODs) | ours |
 | `candy`, `carrot` | drawn procedurally by the build script (numpy) | ours |
+
+## Santa flyover (pass 4: `textures/real/`, built by `build_santa_textures.py` and baked by `rally_real_santa.py`)
+
+No AI-generated imagery.
+
+| Set in `real/` | Source | Licence |
+|---|---|---|
+| `deerfur`, `furtrim`, `beard`, `velvet` | Blender Cycles renders of our own particle-hair swatches (periodic 3 x 3 tiling) | ours |
+| `lacquer` | ambientCG Wood066 grain under a procedural red lacquer | CC0 1.0 source |
+| `harness` | ambientCG Leather037 (the library `leather` set) with procedural stitching | CC0 1.0 source |
+| `goldleaf`, `burlap`, `silk` | drawn procedurally by the build script (numpy) | ours |
+| `santa_deer*`, `santa_body*` | Cycles bakes of our sculpted reindeer and Santa from the sets above | ours |

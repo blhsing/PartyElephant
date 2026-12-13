@@ -17,7 +17,15 @@ namespace PartyElephant.Game.Minigames;
 public partial class PopView
 {
     private Vector3 _cPos, _cLook;
-    private float _cFov = 55, _cutFlash, _camYaw = float.NaN;
+    private float _cFov = 55, _cutFlash, _camYaw = float.NaN, _chaseY = float.NaN;
+
+    /// <summary>The point a follow camera is mounted on: the kart's ground-plane position (rigid, so the kart never surges or drops back
+    /// in the frame) with a smoothed height, so bumps and landings don't jolt the picture.</summary>
+    private Vector3 ChaseMount(Vector3 p, bool cut, double dt)
+    {
+        _chaseY = cut || float.IsNaN(_chaseY) ? p.Y : Mathf.Clamp(Mathf.Lerp(_chaseY, p.Y, Mg.Damp(7, dt)), p.Y - 1.2f, p.Y + 1.2f);
+        return new Vector3(p.X, _chaseY, p.Z);
+    }
     private bool _camPlaced;
     private int _winnerId = -1;
     private const float KartHeight = 1.9f;
@@ -80,7 +88,7 @@ public partial class PopView
         if (hlNow)
         {
             statKind = "Highlight";
-            if (_hl.Current is { } cs && Find(cs.Subject) is { } hk) { subject = hk.Pos; hasSubject = true; }
+            if (_hl.Current is { } cs && Find(cs.Subject) is { } hk) { subject = hk.CamPos; hasSubject = true; }
         }
         else if (!started || Practice && _dir.Kind == PopShot.Intro)
         {
@@ -115,17 +123,17 @@ public partial class PopView
                 _camYaw = float.IsNaN(_camYaw) ? t1.Yaw : Mathf.LerpAngle(_camYaw, t1.Yaw, Mg.Damp(2.6f, dt));
                 if (other is not null)
                 {
-                    var mid = (t1.Pos + other.Pos) / 2;
-                    float gap = (t1.Pos - other.Pos).Length();
+                    var mid = (t1.CamPos + other.CamPos) / 2;
+                    float gap = (t1.CamPos - other.CamPos).Length();
                     pos = FramePos(mid + up * 1.0f, gap, _camYaw + Mathf.Pi, 0.42f, 56, 0.62f, 9f, 34, out _);
                     look = mid + up * 1.0f;
                     subject = mid; subjectSize = KartHeight;
                 }
                 else
                 {
-                    pos = FramePos(t1.Pos + up * 1.0f, 0, _camYaw + Mathf.Pi, 0.36f, 58, 0.5f, 8.5f, 20, out _);
-                    look = t1.Pos + t1.Fwd * 4 + up * 1.0f;
-                    subject = t1.Pos;
+                    pos = FramePos(t1.CamPos + up * 1.0f, 0, _camYaw + Mathf.Pi, 0.36f, 58, 0.5f, 8.5f, 20, out _);
+                    look = t1.CamPos + t1.Fwd * 4 + up * 1.0f;
+                    subject = t1.CamPos;
                 }
                 hasSubject = true;
                 fov = 56; posRate = 5.5f; lookRate = 8;
@@ -134,10 +142,10 @@ public partial class PopView
             }
             case PopShot.Duel when t1 is not null && t2 is not null:
             {
-                var mid = (t1.Pos + t2.Pos) / 2;
-                float gap = (t1.Pos - t2.Pos).Length();
+                var mid = (t1.CamPos + t2.CamPos) / 2;
+                float gap = (t1.CamPos - t2.CamPos).Length();
                 float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
-                float yaw = YawFromTo(t1.Pos, t2.Pos) + Mathf.Pi / 2 * side + 0.35f * side;
+                float yaw = YawFromTo(t1.CamPos, t2.CamPos) + Mathf.Pi / 2 * side + 0.35f * side;
                 pos = FramePos(mid + up * 1.5f, gap, yaw, 0.3f, 54, 0.62f, 9.5f, 30, out _);
                 look = mid + up * 1.7f;
                 subject = mid; hasSubject = true;
@@ -149,10 +157,11 @@ public partial class PopView
             {
                 _camYaw = float.IsNaN(_camYaw) ? t1.Yaw : Mathf.LerpAngle(_camYaw, t1.Yaw, Mg.Damp(5f, dt));
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                pos = t1.Pos - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
-                look = t1.Pos + fw * 13 + up * 1.2f;
+                var kp = ChaseMount(t1.Pos, cut, dt);       // rigid at a fixed distance
+                pos = kp - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
+                look = kp + fw * 13 + up * 1.2f;
                 subject = t1.Pos; hasSubject = true;
-                fov = 62; posRate = 8; lookRate = 12;
+                fov = 62; posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.pop.cam.item");
                 break;
             }
@@ -162,9 +171,9 @@ public partial class PopView
                 float yaw = t1.Yaw + (2.3f * side);
                 if (cut) _popCamYaw = yaw;
                 _popCamYaw = Mathf.LerpAngle(_popCamYaw, yaw + (float)_dir.ShotAge * 0.35f * side, Mg.Damp(3, dt));
-                pos = FramePos(t1.Pos + up * 1.9f, 0, _popCamYaw, 0.22f, 48, 0.5f, 6.6f, 12, out _);
-                look = t1.Pos + up * 2.1f;
-                subject = t1.Pos + up * 1.2f; hasSubject = true; subjectSize = 3.2f;
+                pos = FramePos(t1.CamPos + up * 1.9f, 0, _popCamYaw, 0.22f, 48, 0.5f, 6.6f, 12, out _);
+                look = t1.CamPos + up * 2.1f;
+                subject = t1.CamPos + up * 1.2f; hasSubject = true; subjectSize = 3.2f;
                 fov = 48; posRate = 6; lookRate = 9;
                 label = I18n.T("mgScenes.pop.cam.pop");
                 break;
@@ -172,9 +181,9 @@ public partial class PopView
             case PopShot.KnockOut when t1 is not null:
             {
                 float ang = (float)_dir.ShotAge * 0.6f + 1.2f;
-                pos = FramePos(t1.Pos + up * 1.2f, 0, ang, 0.3f, 50, 0.5f, 7.5f, 14, out _);
-                look = t1.Pos + up * 1.3f;
-                subject = t1.Pos; hasSubject = true;
+                pos = FramePos(t1.CamPos + up * 1.2f, 0, ang, 0.3f, 50, 0.5f, 7.5f, 14, out _);
+                look = t1.CamPos + up * 1.3f;
+                subject = t1.CamPos; hasSubject = true;
                 fov = 50; posRate = 4; lookRate = 8;
                 label = I18n.T("mgScenes.pop.cam.knockout");
                 break;
@@ -198,7 +207,7 @@ public partial class PopView
                 var edge = anchor.Length() > 1 ? new Vector3(anchor.X, 0, anchor.Z) : dirOut * Mathf.Max(10, f.Zr);
                 pos = edge - dirOut * 16 + Right(dirOut) * 7 + up * 8.5f;
                 look = edge + dirOut * 2 + up * 0.5f;
-                if (t1 is not null) { look = t1.Pos + up; subject = t1.Pos; hasSubject = true; pos = t1.Pos - dirOut * 12 + Right(dirOut) * 4 + up * 6f; }
+                if (t1 is not null) { look = t1.CamPos + up; subject = t1.CamPos; hasSubject = true; pos = t1.CamPos - dirOut * 12 + Right(dirOut) * 4 + up * 6f; }
                 fov = 56; posRate = 3.5f; lookRate = 6;
                 label = I18n.T("mgScenes.pop.cam.closing");
                 wide = t1 is null;
@@ -237,34 +246,194 @@ public partial class PopView
             }
         }
 
+        if (_fbT > 0 && Find(_fbId) is { Has: true } fk)
+        {
+            // the shot on air lost its subject (occluded or out of frame): a low chase view of the nearest kart until the director has moved on
+            _fbT -= (float)dt;
+            _fbYaw = _fbYawSet ? Mathf.LerpAngle(_fbYaw, fk.Yaw, Mg.Damp(6f, dt)) : fk.Yaw; _fbYawSet = true;
+            var ffw = new Vector3(Mathf.Sin(_fbYaw), 0, -Mathf.Cos(_fbYaw));
+            pos = fk.CamPos - ffw * 7.5f + up * 3.4f; look = fk.CamPos + ffw * 3f + up * 1.4f;
+            subject = fk.CamPos; hasSubject = true; subjectSize = KartHeight; wide = false; fov = 56; posRate = 10; lookRate = 12; statKind = "Fallback"; hlNow = false;
+        }
+        // a shot that follows a kart is mounted rigidly: fixed distance, no position spring or lag (only the heading and the height are smoothed in the kart and the shot)
+        bool follow = hasSubject && !wide;
+        if (follow) { posRate = 40; lookRate = 40; }
+        if (_fbT <= 0) _fbYawSet = false;
         // clearance: never inside terrain or props, never blocked
-        if (hasSubject && hlNow) { pos = LimitElevation(LimitDist(pos, subject + up * 1.0f, 9.5f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, 3.2f); }
+        if (hasSubject && !wide) { pos = LimitElevation(LimitMin(LimitDist(pos, subject + up * 1.0f, 9.5f), subject + up * 1.0f, 5.2f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, 3.2f); }
         float subjY = hasSubject ? subject.Y : 0;
         if (hasSubject) pos = ClearCamera(pos, subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f));
         else pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.6f);
         pos = AvoidKarts(KeepInGlobe(pos), _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos));
 
-        if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; }
+        if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; _cPosV = _cLookV = Vector3.Zero; }
         else
         {
-            _cPos = posRate <= 0 ? _cPos : posRate >= 40 ? pos : _cPos.Lerp(pos, Mg.Damp(posRate, dt));
-            _cLook = posRate >= 40 && lookRate >= 40 ? look : _cLook.Lerp(look, Mg.Damp(lookRate, dt));
+            if (NoStab) { _cPos = posRate <= 0 ? _cPos : posRate >= 40 ? pos : _cPos.Lerp(pos, Mg.Damp(posRate, dt)); _cLook = posRate >= 40 && lookRate >= 40 ? look : _cLook.Lerp(look, Mg.Damp(lookRate, dt)); }
+            else
+            {
+                // critically damped springs: no velocity jump, no overshoot, high-frequency wobble of the targets is filtered out
+                _cPos = posRate <= 0 ? _cPos : posRate >= 40 ? pos : SmoothDamp(_cPos, pos, ref _cPosV, Mathf.Clamp(1.05f / posRate, 0.09f, 0.7f), 40f, (float)dt);
+                _cLook = posRate >= 40 && lookRate >= 40 ? look : SmoothDamp(_cLook, look, ref _cLookV, Mathf.Clamp(0.95f / lookRate, 0.07f, 0.5f), 80f, (float)dt);
+            }
             _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(3, dt));
         }
         if (hasSubject)
         {
             var sp = subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f);
             _cPos = AvoidKarts(KeepInGlobe(ClearCamera(_cPos, sp)), _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos));
+            if (!wide) _cPos = LimitElevation(_cPos, sp, 42);
         }
+        if (!NoStab && !cut && !(hasSubject && !wide)) LimitPan(ref _cLook, _cPos, dt, 150f); else _prevFwdCam = Vector3.Zero;
+        if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
+        if (shake.Length() > 0.04f) shake = shake.Normalized() * 0.04f;   // a few cm at most
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
+        JitterSample(statKind, dt, cut);
+        if (started && !Ended && !ReplayShown) WatchSubject(dt, hasSubject ? subject : NearestKart(_cLook)?.Pos ?? _cLook);
         _hud.CamLabel = Ended ? I18n.T("mgScenes.pop.cam.winner") : label;
         if (started && !ReplayShown) RecordCameraStats(statKind, hasSubject, subject, subjectSize, wide);
+        if (hasSubject && !ReplayShown) { var pk = NearestKart(subject); ProbeSubject(subject, pk?.Yaw ?? 0, statKind); }
     }
 
     private float _popCamYaw;
+    private float _fbT, _badT;
+    private int _fbId = -1;
+    private float _fbYaw; private bool _fbYawSet;
+
+    private K? NearestKart(Vector3 p) => _list.Where(k => k.Has && k.State < 6 && k.Balloons > 0).OrderBy(k => (k.Pos - p).LengthSquared()).FirstOrDefault();
+
+    /// <summary>True when the point is in front of the main camera, well inside the frame and with a clear line of sight.</summary>
+    private bool SubjectVisible(Vector3 p) => SubjectState(p) == 0;
+
+    /// <summary>0 visible, 1 out of frame, 2 line of sight blocked.</summary>
+    private int SubjectState(Vector3 p)
+    {
+        var s = Hud2D.Size;
+        if (s.X < 10 || !_cam.IsInsideTree()) return 0;
+        var sp = p + Vector3.Up * 1.2f;
+        if (_cam.IsPositionBehind(sp)) return 1;
+        var u = _cam.UnprojectPosition(sp);
+        if (u.X < s.X * 0.04f || u.X > s.X * 0.96f || u.Y < s.Y * 0.06f || u.Y > s.Y * 0.94f) return 1;
+        return LineOfSight(_cam.GlobalPosition, new Vector3(p.X, Mathf.Max(sp.Y, _scene.CameraSafeY(p.X, p.Z) - 0.6f), p.Z)) ? 0 : 2;
+    }
+
+    /// <summary>Per frame: a shot whose subject is hidden or out of frame for 0.3 s is replaced by a chase view of the nearest kart.</summary>
+    private void WatchSubject(double dt, Vector3 subject)
+    {
+        if (_fbT > 0) return;
+        int st = SubjectState(subject);
+        if (st == 0 && SubjectHidden) st = 2;
+        if (st == 0) { _badT = 0; return; }
+        _badT += (float)dt;
+        if (_badT < (st == 1 ? 0.3f : 0.9f)) return;
+        _badT = 0;
+        if (NearestKart(subject) is not { } k) return;
+        _fbId = k.Id; _fbT = 2.2f; _camPlaced = false; _cutFlash = 0.5f;
+        _fbCount++;
+    }
+
+    // ---- camera stability: springs, rate limit, jitter measurement
+    private static readonly bool NoStab = System.Environment.GetEnvironmentVariable("POP_NOSTAB") == "1";
+    private Vector3 _cPosV, _cLookV, _prevFwdCam = Vector3.Zero;
+
+    /// <summary>Critically damped spring toward <paramref name="target"/> (no overshoot).</summary>
+    private static Vector3 SmoothDamp(Vector3 cur, Vector3 target, ref Vector3 vel, float smoothTime, float maxSpeed, float dt)
+    {
+        float om = 2f / MathF.Max(0.0001f, smoothTime), x = om * dt;
+        float e = 1f / (1f + x + 0.48f * x * x + 0.235f * x * x * x);
+        var change = cur - target;
+        float maxChange = maxSpeed * smoothTime;
+        if (change.Length() > maxChange) change = change.Normalized() * maxChange;
+        var t = cur - change;
+        var temp = (vel + om * change) * dt;
+        vel = (vel - om * temp) * e;
+        var res = t + (change + temp) * e;
+        if ((target - cur).Dot(res - target) > 0) { res = target; vel = Vector3.Zero; }
+        return res;
+    }
+
+    /// <summary>Turns the aim no faster than <paramref name="maxDegPerSec"/> (a pan or tilt never whips).</summary>
+    private void LimitPan(ref Vector3 look, Vector3 pos, double dt, float maxDegPerSec)
+    {
+        var nf = (look - pos);
+        float dist = nf.Length();
+        if (dist < 0.1f) return;
+        nf /= dist;
+        if (_prevFwdCam != Vector3.Zero)
+        {
+            float ang = _prevFwdCam.AngleTo(nf);
+            float max = Mathf.DegToRad(maxDegPerSec) * (float)dt;
+            if (ang > max && ang > 1e-4f) { nf = _prevFwdCam.Slerp(nf, max / ang).Normalized(); look = pos + nf * dist; }
+        }
+        _prevFwdCam = nf;
+    }
+
+    private sealed class JitterStat { public int N, Over; public double SumAng, SumY; public readonly List<float> Ang = new(), Y = new(); public float MaxAng, MaxY; }
+    private readonly Dictionary<string, JitterStat> _jit = new();
+    private Vector3 _jF1, _jF2, _jP1; private float _jY1, _jY2; private int _jHist; private double _jDt1 = 1 / 60.0;
+
+    /// <summary>Angular and vertical acceleration of the camera from three consecutive frames with their real frame times (deg/s^2 of the look direction, m/s^2 of the height): the high-frequency content of a shot. Cuts (a jump of more than 2.5 m or 25 degrees in a frame) are skipped.</summary>
+    private void JitterSample(string kind, double dt, bool cut)
+    {
+        var fwd = -_cam.GlobalBasis.Z; var p = _cam.GlobalPosition; float y = p.Y;
+        double d = Math.Max(1e-3, dt);
+        bool jump = _jHist >= 1 && ((p - _jP1).Length() > 2.5f || fwd.AngleTo(_jF1) > Mathf.DegToRad(25));
+        if (cut || jump) _jHist = 0;
+        else if (_jHist >= 2)
+        {
+            double dtm = (d + _jDt1) * 0.5;
+            var w1 = (_jF1 - _jF2) / (float)_jDt1; var w2 = (fwd - _jF1) / (float)d;
+            float angAcc = Mathf.RadToDeg((w2 - w1).Length() / (float)dtm);
+            float yAcc = MathF.Abs(((y - _jY1) / (float)d - (_jY1 - _jY2) / (float)_jDt1) / (float)dtm);
+            if (!_jit.TryGetValue(kind, out var s)) _jit[kind] = s = new JitterStat();
+            s.N++; s.SumAng += angAcc; s.SumY += yAcc; s.MaxAng = Math.Max(s.MaxAng, angAcc); s.MaxY = Math.Max(s.MaxY, yAcc);
+            if (s.Ang.Count < 6000) { s.Ang.Add(angAcc); s.Y.Add(yAcc); }
+        }
+        _jF2 = _jF1; _jF1 = fwd; _jY2 = _jY1; _jY1 = y; _jP1 = p; _jDt1 = d; _jHist = Math.Min(_jHist + 1, 2);
+    }
+
+    private string JitterReport() => string.Join(", ", _jit.OrderByDescending(x => x.Value.N).Select(x =>
+    {
+        var l = x.Value.Ang; l.Sort(); var yl = x.Value.Y; yl.Sort();
+        float Q(List<float> v, float q) => v.Count > 0 ? v[Math.Min(v.Count - 1, (int)(v.Count * q))] : 0;
+        return $"{x.Key} look median {Q(l, 0.5f):0}/p95 {Q(l, 0.95f):0} deg/s2, height median {Q(yl, 0.5f):0.0}/p95 {Q(yl, 0.95f):0.0} m/s2 ({x.Value.N})";
+    }));
+    private int _fbCount;
+
+    // ---- pixel-true subject visibility (offscreen ID pass, see PopVisProbe)
+    private PopVisProbe? _probe;
+    private Vector3 _probePos; private float _probeYaw; private string _probeKind = ""; private bool _probeOn;
+    private double _visBadSince = -1;
+    private int _visN, _visOk, _visFrame, _lowShots;
+    private readonly Dictionary<string, (int N, int Ok)> _visKind = new();
+    private float _visMin = 1f;
+
+    private void ProbeSubject(Vector3 pos, float yaw, string kind) { _probePos = pos; _probeYaw = yaw; _probeKind = kind; _probeOn = true; }
+
+    private void ProbeTick()
+    {
+        if (_probe is null || Practice) return;
+        if (_probe.Poll() && _probeOn)
+        {
+            if (_probe.InFrame)
+            {
+                bool ok = _probe.Fraction >= 0.6f;
+                _visN++; if (ok) _visOk++;
+                _visMin = Math.Min(_visMin, _probe.Fraction);
+                _visKind.TryGetValue(_probeKind, out var vk); _visKind[_probeKind] = (vk.N + 1, vk.Ok + (ok ? 1 : 0));
+                if (!ok && _probe.Fraction < 0.25f && _lowShots < 8) { _lowShots++; Log.Info("pop", $"hidden subject: kind={_probeKind} vis={_probe.Fraction:0.00} cam=({_cam.GlobalPosition.X:0.0},{_cam.GlobalPosition.Y:0.0},{_cam.GlobalPosition.Z:0.0}) subj=({_probePos.X:0.0},{_probePos.Y:0.0},{_probePos.Z:0.0}) replay={ReplayShown}"); TakeShot($"hidden{_lowShots}_{_probeKind}", false); }
+                if (ok) _visBadSince = -1; else if (_visBadSince < 0) _visBadSince = Age;
+            }
+        }
+        if (_probeOn && ++_visFrame % 10 == 0) _probe.Request(_cam, _probePos, _probeYaw);
+        _probeOn = false;
+    }
+
+    /// <summary>The subject is mostly hidden behind something (less than 60% visible for 0.3 s).</summary>
+    private bool SubjectHidden => _visBadSince >= 0 && Age - _visBadSince > 0.3;
     private int _occLogs;
 
     /// <summary>Keeps the camera inside the dome (the glass would block it) and above the ground.</summary>
@@ -277,6 +446,15 @@ public partial class PopView
         float lo = _scene.HeightAt(p.X, p.Z) + 1.3f;
         p.Y = Mathf.Clamp(p.Y, lo, Mathf.Max(lo, Mathf.Min(Mathf.Max(30, R * 0.8f), _scene.CeilingAt(p.X, p.Z) - 2.0f)));
         return p;
+    }
+
+    /// <summary>Pushes a camera that is closer than <paramref name="min"/> to its subject out to that distance (a kart must not fill the frame).</summary>
+    private static Vector3 LimitMin(Vector3 pos, Vector3 subject, float min)
+    {
+        var d = pos - subject;
+        float l = d.Length();
+        if (l >= min) return pos;
+        return subject + (l < 0.05f ? new Vector3(0, 0.4f, 1).Normalized() : d / l) * min;
     }
 
     /// <summary>Keeps a shot from looking steeply down on its subject (a balloon in the lens, a kart seen from straight above).</summary>
@@ -340,7 +518,7 @@ public partial class PopView
             pos.Y += 0.9f;
             pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.4f);
         }
-        if (!LineOfSight(pos, subject))
+        if (!LineOfSight(pos, subject) || !_scene.ConeClear(pos, subject, 0.9f))
         {
             // still blocked: try a ring of spots around the subject and take the clear one nearest to the wanted position
             Vector3? best = null; float bd = float.MaxValue;
@@ -350,7 +528,7 @@ public partial class PopView
                 float ang = a * Mathf.Tau / 10;
                 var c = subject + new Vector3(Mathf.Sin(ang) * r, r * 0.55f, Mathf.Cos(ang) * r);
                 c = _scene.PushOut(c, subject, 0.8f);
-                if (!LineOfSight(c, subject)) continue;
+                if (!LineOfSight(c, subject) || !_scene.ConeClear(c, subject, 0.9f)) continue;
                 float d = (c - pos).LengthSquared();
                 if (d < bd) { bd = d; best = c; }
             }
@@ -384,9 +562,12 @@ public partial class PopView
     private void LogCameraStats()
     {
         if (_statFrames == 0) return;
-        string per = string.Join(", ", _shotStats.OrderByDescending(x => x.Value.Frames).Select(x => $"{x.Key} {x.Value.SumFrac / Math.Max(1, x.Value.Frames) * 100:0}% ({x.Value.Frames})"));
-        Log.Info("pop", $"camera stats: frames={_statFrames} wide={_statWide * 100.0 / _statFrames:0.0}% subjectFrames={_statSubjectFrames} " +
+        string per = string.Join(", ", _shotStats.OrderByDescending(x => x.Value.Frames).Select(x => $"{x.Key} {x.Value.SumFrac / Math.Max(1, x.Value.Frames) * 100:0}% ({x.Value.Frames}, <8%: {x.Value.Under8 * 100 / Math.Max(1, x.Value.Frames)}%, occ: {x.Value.Occluded * 100 / Math.Max(1, x.Value.Frames)}%)"));
+        Log.Info("pop", $"camera stats: fallbacks={_fbCount} frames={_statFrames} wide={_statWide * 100.0 / _statFrames:0.0}% subjectFrames={_statSubjectFrames} " +
             $"subject<8%={_statUnder8 * 100.0 / Math.Max(1, _statSubjectFrames):0.0}% occluded={_statOccluded * 100.0 / Math.Max(1, _statSubjectFrames):0.00}% | avg subject height per shot: {per}");
+        LogSnowDiag();
+        Log.Info("pop", "camera jitter (second difference): " + JitterReport());
+        Log.Info("pop", $"subject visibility (offscreen ID pass): probes={_visN} visible>=60%={_visOk * 100.0 / Math.Max(1, _visN):0.0}% min={_visMin:0.00} | " + string.Join(", ", _visKind.OrderByDescending(x => x.Value.N).Select(x => $"{x.Key} {x.Value.Ok * 100 / Math.Max(1, x.Value.N)}% ({x.Value.N})")));
     }
 
     // ------------------------------------------------------------------ split screen
@@ -400,16 +581,20 @@ public partial class PopView
             if (!k.Has) continue;
             c.Yaw = !c.Placed ? k.Yaw : Mathf.LerpAngle(c.Yaw, k.Yaw, Mg.Damp(4.2f, dt));
             var fw = new Vector3(Mathf.Sin(c.Yaw), 0, -Mathf.Cos(c.Yaw));
-            float d = 7.4f + k.Speed * 0.05f;
-            var wantPos = k.Pos - fw * d + up * (3.3f + k.Speed * 0.01f);
-            var wantLook = k.Pos + fw * 6.5f + up * 1.2f;
+            c.BaseY = !c.Placed || float.IsNaN(c.BaseY) ? k.Pos.Y : Mathf.Clamp(Mathf.Lerp(c.BaseY, k.Pos.Y, Mg.Damp(7, dt)), k.Pos.Y - 1.2f, k.Pos.Y + 1.2f);
+            var kp = new Vector3(k.Pos.X, c.BaseY, k.Pos.Z);
+            var wantPos = kp - fw * 7.4f + up * 3.3f;       // rigidly mounted at a fixed distance: the kart stays pinned in the picture
+            var wantLook = kp + fw * 6.5f + up * 1.2f;
             bool fall = k.State is 3 or 4;
             if (fall) { wantPos = c.Placed ? c.Pos : wantPos; wantLook = k.Pos + up * 0.6f; }
             if (!c.Placed) { c.Pos = wantPos; c.Look = wantLook; c.Placed = true; }
-            else { c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(fall ? 1.5f : 9f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(10, dt)); }
+            else if (fall) { c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(1.5f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(10, dt)); }
+            else if (c.Recover > 0) { c.Recover = Math.Max(0, c.Recover - (float)dt); c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(6f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(8, dt)); }
+            else { c.Pos = wantPos; c.Look = wantLook; }
+            if (fall) c.Recover = 0.8f;       // after a fall the camera glides back onto its mount instead of snapping
             var p = ClearCamera(c.Pos, k.Pos + up * 1.2f);
             c.Cam.Fov = 62 + Mathf.Clamp(k.Speed - 18, 0, 14) * 0.5f + (k.Boost ? 5 : 0);
-            c.Cam.LookAtFromPosition(KeepInGlobe(p), c.Look, up);
+            c.Cam.LookAtFromPosition(KeepInGlobe(_santa?.KeepOut(p) ?? p), c.Look, up);
             var h = c.Hud;
             h.Balloons = k.Balloons; h.Pops = k.Pops; h.Alive = _cur?.Al ?? 0; h.State = k.State; h.Place = k.Place; h.Left = _cur?.Left ?? 0; h.Sk = _cur?.Sk ?? 0;
             h.ZoneWarn = _cur is { } cf && cf.Zt >= 0 && cf.Zt < 8 ? 1 - cf.Zt / 8f : -1;

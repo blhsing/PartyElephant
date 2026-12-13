@@ -509,11 +509,6 @@ public partial class PopCellHud : Control
         if (State is not (5 or 6 or 7 or 8 or 9))
             for (int b = 0; b < Math.Min(4, Balloons); b++) PopHud.DrawBalloon(this, new Vector2(34 + b * 38, h - 44), 15, Mg.SlotColor(Seat));
         else PopHud.DrawGremlin(this, new Vector2(40, h - 44), 18, 1f, State == 9);
-        // clock and alive, top right
-        string t = PopZoneLogic.Clock(Left) + "  " + I18n.T("mgScenes.pop.alive", ("n", Alive));
-        float tw = font.GetStringSize(t, HorizontalAlignment.Left, -1, 34).X;
-        DrawStringOutline(font, new Vector2(w - tw - 18, 44), t, HorizontalAlignment.Left, -1, 34, 6, new Color(Mg.Ink, 0.9f));
-        DrawString(font, new Vector2(w - tw - 18, 44), t, HorizontalAlignment.Left, -1, 34, Mg.Cream);
         // pops, bottom right
         string pops = Pops + " " + I18n.T("mgScenes.pop.pops");
         float pw = font.GetStringSize(pops, HorizontalAlignment.Left, -1, 30).X;
@@ -526,9 +521,10 @@ public partial class PopCellHud : Control
         else if (Sk > 0) { banner = I18n.T("mgScenes.pop.shaking"); bc = Mg.Grape.Lightened(0.3f); }
         if (banner is not null)
         {
-            float bw = font.GetStringSize(banner, HorizontalAlignment.Left, -1, 46).X;
-            DrawStringOutline(font, new Vector2((w - bw) / 2, h * 0.3f), banner, HorizontalAlignment.Left, -1, 46, 8, new Color(Mg.Ink, 0.9f));
-            DrawString(font, new Vector2((w - bw) / 2, h * 0.3f), banner, HorizontalAlignment.Left, -1, 46, bc);
+            float bw = font.GetStringSize(banner, HorizontalAlignment.Left, -1, 26).X;
+            var pill = new Rect2((w - bw) / 2 - 16, 6, bw + 32, 40);
+            DrawStyleBox(new StyleBoxFlat { BgColor = new Color(Mg.Ink, 0.62f), CornerRadiusTopLeft = 20, CornerRadiusTopRight = 20, CornerRadiusBottomLeft = 20, CornerRadiusBottomRight = 20 }, pill);
+            DrawString(font, new Vector2((w - bw) / 2, 35), banner, HorizontalAlignment.Left, -1, 26, bc);
         }
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }

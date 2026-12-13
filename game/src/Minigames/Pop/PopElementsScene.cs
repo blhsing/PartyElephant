@@ -178,8 +178,8 @@ public sealed partial class PopArenaScene
             // the art's snowball cannon (muzzle toward +Z like the stand-in): carriage and snowball bundle static, the barrel recoils
             root = new Node3D { Name = "SnowballCannon", Position = pos, Rotation = new Vector3(0, yaw, 0), Scale = new Vector3(1.15f, 1.15f, 1.15f) };
             _geo.AddChild(root);
-            GlbPart("wk_snowball_cannon", null, ["Barrel"], Transform3D.Identity, root, "Carriage");
-            barrel = GlbPart("wk_snowball_cannon", "Barrel", null, Transform3D.Identity, root, "Barrel");
+            GlbPart("wk_snowball_cannon", null, ["Barrel"], Transform3D.Identity, root, "Carriage", fold: 0.14f);
+            barrel = GlbPart("wk_snowball_cannon", "Barrel", null, Transform3D.Identity, root, "Barrel", fold: 0.14f);
             if (barrel is not null) barrelBase = barrel.Position;
             _fade.AddNode(root, pos + new Vector3(0, 1.2f, 0), 2.4f);
             _occ.Add(OccluderVolume.Cylinder(pos.X, pos.Z, 1.6f, pos.Y - 0.5f, pos.Y + 2.3f));
@@ -576,9 +576,9 @@ public sealed partial class PopArenaScene
             if (Math.Abs(target - _boxS[i]) < (float)dt * rate) _boxS[i] = target;
             float s = _boxS[i];
             float sc = s <= 0f ? 0f : Mg.Smooth(s) * (1f + (up ? 0.22f * MathF.Sin(MathF.PI * s) : 0f));
-            float bob = 0.22f * MathF.Sin(f.Ck * 2.4f + i * 1.7f);
+            float bob = 0.07f * (0.5f + 0.5f * MathF.Sin(f.Ck * 2.4f + i * 1.7f));     // a gentle hover just above the floor
             float spin = f.Ck * 1.6f + i * 0.9f;
-            var pos = new Vector3(bx, gy + 0.55f + bob, bz);
+            var pos = new Vector3(bx, gy + 0.1f + bob, bz);                             // the model stands on its own base
             _boxPos[i] = new Vector3(bx, gy + 1.3f, bz);
             var basis = new Basis(Vector3.Up, spin).Scaled(new Vector3(sc, sc, sc)) * new Basis(Vector3.Right, 0.0f);
             var t = new Transform3D(basis, pos);

@@ -35,6 +35,7 @@ public sealed partial class PopFx : Node3D
         _rng.Seed = 7711;
         _p = new MgParticles(capacity) { Layers = layer };
         NearFade(_p);
+        KartSeeThrough.Register(_p);
         AddChild(_p);
         var latex = Mg.Mat("pop_balloon");
         var shredLatex = Mg.Mat("pop_balloon", ("centre_y", 0f));
@@ -114,6 +115,7 @@ public sealed partial class PopFx : Node3D
     {
         Burst(pos + Vector3.Up * 1.2f, colour, big: true);
         Puff(pos + Vector3.Up * 0.5f, 1.6f);
+        KartFireSmoke.Of(_p).Crash(pos + Vector3.Up * 0.6f, 16f);
         for (int i = 0; i < 8; i++)
         {
             var d = RandDir(); d.Y = Mathf.Abs(d.Y) * 0.9f + 0.3f;
