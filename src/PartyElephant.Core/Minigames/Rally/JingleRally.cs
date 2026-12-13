@@ -32,6 +32,8 @@ public sealed record RallyOptions
     public bool Santa { get; init; } = true;
     /// <summary>Tests and tools: start Santa's passes at these seconds (in practice too) instead of the seeded schedule.</summary>
     public IReadOnlyList<float>? SantaAt { get; init; }
+    /// <summary>Victory lap: once the race is decided every kart cruises on autopilot this long before the results (0 = the race ends at once).</summary>
+    public float CelebrateSeconds { get; init; } = JingleRally.DefaultCelebrateSeconds;
 }
 
 /// <summary>Public read-out of one kart (tests, TV, hooks for items and talents).</summary>
@@ -52,7 +54,9 @@ public readonly record struct RallyKartInfo(
 /// "gift" (V = 1 boost, 2 spin, 3 sticky: a gift box opened), "roof" (a jump bumped the tunnel ceiling), "route" (V = route index 1.. entered, 0 = back on the main road),
 /// "santaStart" (V = pass), "giftDrop" (V = gift id), "santaEnd" (V = pass), "santaGift" (P = the kart that took it, V = gift id).</param>
 /// <param name="Sa">Santa's flyover: the sleigh's path and the gifts falling or on the road (null when the sky and the road are empty).</param>
-public sealed record RallyFrame(int T, float Tm, int Laps, string Trk, bool Night, bool Mir, float Fc, RallyKart[] K, FrameEvent[] Ev, SantaWire? Sa = null);
+/// <param name="W">The winner's player id once someone has finished first (-1 before). Cel: seconds left of the victory lap after the race was decided
+/// (every kart on autopilot, the results are fixed; "win" event at its start), -1 while racing.</param>
+public sealed record RallyFrame(int T, float Tm, int Laps, string Trk, bool Night, bool Mir, float Fc, RallyKart[] K, FrameEvent[] Ev, SantaWire? Sa = null, int W = -1, float Cel = -1f);
 
 /// <param name="H">Heading in radians (0 = north/-Z, + clockwise); Pt body pitch (nose up +); Sp speed; Sl slip (heading minus travel direction).
 /// Rl: body roll (right side down +, null = 0); the pose is Ry(-H) Rx(Pt) Rz(-Rl) about the kart's floor centre (X, Y, Z). Tb: 1 while tumbling (rolled over).</param>
@@ -66,8 +70,10 @@ public readonly record struct RallyKart(int Id, float X, float Y, float Z, float
 
 /// <summary>Phone view (PROTOCOL "Phone views"): own kart in full, the 12 nearest at the call rate, the rest at 1/12 of it.</summary>
 /// <remarks>Sd: the match seed (full messages only): the phone predicts the deterministic gift box surprise from it.
-/// Sa: Santa's flyover (the sleigh's path and the gifts within 140 m), null when there is none.</remarks>
-public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, string? Trk, int? Laps, bool? Night, bool? Mir, int? Sd = null, SantaWire? Sa = null);
+/// Sa: Santa's flyover (the sleigh's path and the gifts within 140 m), null when there is none.
+/// W: the winner's player id once someone finished first (null before); Cel: seconds left of the victory lap (null while racing). During the victory lap the
+/// winner is always in <c>Near</c>, so every phone can follow the winner's kart.</remarks>
+public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, string? Trk, int? Laps, bool? Night, bool? Mir, int? Sd = null, SantaWire? Sa = null, int? W = null, float? Cel = null);
 
 /// <param name="Vx">World velocity; Om yaw rate; Gr 1 on the ground; Dr signed drift tier (0 none; the sign is the direction);
 /// Bo boost seconds left; Sf surface (0 road, 1 snow, 2 deepSnow, 3 ice, 4 icing, 5 boost); D lateral offset from the centreline; Hf half road width.</param>
@@ -116,6 +122,10 @@ public partial class JingleRally : SimBase, IKartGround
     /// <summary>Seconds of "trick" (brake held in the air) that earn the landing boost, and the trick boost.</summary>
     public const float TrickMinSeconds = 0.35f;
     public const int HazardCooldownTicks = 75;
+    /// <summary>Seconds of the victory lap between the decided race and the results (RallyOptions.CelebrateSeconds).</summary>
+    public const float DefaultCelebrateSeconds = 6f;
+    /// <summary>Cool-down cruise after the flag: the autopilot holds about this speed (m/s) for 10 s, then eases to <see cref="CruiseSlow"/>.</summary>
+    public const float CruiseFast = 13f, CruiseSlow = 10f;
 
     public RallyOptions Options { get; set; } = new();
 
@@ -176,6 +186,8 @@ public partial class JingleRally : SimBase, IKartGround
     private int _laps;
     private int _endTick = -1;
     private int _finishCount;
+    private int _firstId = -1, _celebEnd = -1;
+    private List<Placement>? _pending;
     private int _capTick;
     private bool _night, _mirrored;
     private readonly SpatialHash _hash = new(KartContact.BroadCell);
@@ -207,7 +219,7 @@ public partial class JingleRally : SimBase, IKartGround
         _pieces = _m.Pieces;
         _giftReady = new int[_m.Data.Elements.Length];
         _capTick = (int)(o.RaceCapSeconds * Hz);
-        _endTick = -1; _finishCount = 0;
+        _endTick = -1; _finishCount = 0; _firstId = -1; _celebEnd = -1; _pending = null;
         _cpRel = _m.CheckpointRel;
 
         // grid order: requested ids first, then the rest in a seeded shuffle
@@ -370,8 +382,11 @@ public partial class JingleRally : SimBase, IKartGround
         k.Accel = inp.Has(Buttons.A);
         k.Brake = inp.Has(Buttons.B);
         if (k.State == KS.Gone) { k.Steer = 0; k.Accel = false; k.Brake = k.Vx * MathF.Sin(k.Psi) - k.Vz * MathF.Cos(k.Psi) > 0.5f; return; }
-        if (Pressed(i, inp, Buttons.C)) OnItemPressed(i);
-        if (Pressed(i, inp, Buttons.D)) OnTalentPressed(i);
+        if (k.State != KS.Finished && _celebEnd < 0)
+        {
+            if (Pressed(i, inp, Buttons.C)) OnItemPressed(i);
+            if (Pressed(i, inp, Buttons.D)) OnTalentPressed(i);
+        }
         if (k.GhostTicks > 0) k.GhostTicks--;
         if (k.CrashCd > 0) k.CrashCd--;
         if (k.ScrapeCd > 0) k.ScrapeCd--;
@@ -386,13 +401,14 @@ public partial class JingleRally : SimBase, IKartGround
 
         if (k.State == KS.Finished)
         {
-            // autopilot after the flag: follow the racing line, ease off, coast to a stop
+            // autopilot after the flag: a cool-down lap on the racing line, easing off from race pace to a relaxed cruise (it never stops: the
+            // winner celebrates on the move until the results). Gas only below the cruise speed, else it rolls: no braking jolts.
             var (tx, tz) = AimOnPlan(k, 14f);
             float err = RallyTrackModel.Wrap(MathF.Atan2(tx - k.X, -(tz - k.Z)) - k.Psi);
             k.Steer = Math.Clamp(err * 1.8f, -1f, 1f);
             float v = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
-            k.Accel = v < 14f; k.Brake = false;
-            if (k.StateTicks > 360) { k.Accel = false; k.Brake = k.Vx * MathF.Sin(k.Psi) - k.Vz * MathF.Cos(k.Psi) > 0.3f; }     // coast to a stop, never into reverse
+            k.Accel = v < (k.StateTicks < 10 * Hz ? CruiseFast : CruiseSlow); k.Brake = false;
+            k.Drifting = false;
             k.StateTicks++;
             return;
         }
@@ -850,7 +866,8 @@ public partial class JingleRally : SimBase, IKartGround
 
     private void FinishCarry(int i, Kart k)
     {
-        k.State = KS.Racing; k.StateTicks = 0;
+        // a kart that had finished (or any kart once the race is decided) goes back to its cool-down cruise, not to racing
+        k.State = k.FinishMs >= 0 || _celebEnd >= 0 ? KS.Finished : KS.Racing; k.StateTicks = 0;
         k.X = k.ToX; k.Z = k.ToZ; k.Y = k.ToY; k.Psi = k.ToPsi;
         k.Vx = k.Vz = k.Vy = 0; k.Om = 0; k.Grounded = true; k.VyG = 0; k.AirTicks = 0; k.B.Reset();
         k.M = k.ToM ?? _m;
@@ -1074,6 +1091,7 @@ public partial class JingleRally : SimBase, IKartGround
                     k.Drifting = false; k.DriftCharge = 0; k.DriftTier = 0;
                     Emit("finish", i, ++_finishCount);
                     Haptic(i, Haptics.Bell, 0.8f);
+                    if (_firstId < 0) _firstId = i;
                     if (_endTick < 0)
                     {
                         _endTick = TickNo + (int)(Options.FinishCountdownSeconds * Hz);
@@ -1147,6 +1165,7 @@ public partial class JingleRally : SimBase, IKartGround
     protected override void CheckEnd()
     {
         if (Practice || IsFinished) return;
+        if (_celebEnd >= 0) { if (TickNo >= _celebEnd) Finish(_pending!); return; }       // the victory lap is on: the results wait for it
         bool anyActive = false, allDone = true;
         for (int i = 0; i < N; i++)
         {
@@ -1178,8 +1197,33 @@ public partial class JingleRally : SimBase, IKartGround
     {
         var keys = new long[N];
         for (int i = 0; i < N; i++) keys[i] = ResultKey(_k[i].State == KS.Gone, _k[i].FinishMs, _k[i].Tot);
-        Finish(Ranking.FromKeys(P, keys));
+        var results = Ranking.FromKeys(P, keys);
+        int celeb = (int)MathF.Round(Options.CelebrateSeconds * Hz);
+        bool anyone = false;
+        for (int i = 0; i < N; i++) anyone |= _k[i].State != KS.Gone;
+        if (celeb <= 0 || !anyone) { Finish(results); return; }
+        // the race is decided: the results are fixed now, and every kart rolls into a cool-down cruise (autopilot, ghost) for the victory lap
+        _pending = results; _celebEnd = TickNo + celeb;
+        int w = -1;
+        foreach (var r in results) if (r.Place == 1 && Index.TryGetValue(r.PlayerId, out int wi) && _k[wi].State != KS.Gone) { w = wi; break; }
+        if (w >= 0 && _firstId < 0) _firstId = w;
+        for (int i = 0; i < N; i++)
+        {
+            var k = _k[i];
+            if (k.State != KS.Racing) continue;
+            k.State = KS.Finished; k.StateTicks = 0; k.GhostTicks = int.MaxValue / 2;
+            k.Drifting = false; k.DriftCharge = 0; k.DriftTier = 0; k.SpinTicks = 0;
+        }
+        Emit("win", w, Options.CelebrateSeconds);
+        if (w >= 0) Haptic(w, Haptics.Win);
     }
+
+    /// <summary>True while the victory lap runs (the race is decided, the results are not out yet).</summary>
+    public bool Celebrating => _celebEnd >= 0 && !IsFinished;
+
+    /// <summary>Place 1 of the decided race (during the victory lap or after it).</summary>
+    private bool Won(int playerId) =>
+        (IsFinished ? Results : _pending as IReadOnlyList<Placement>)?.Any(r => r.PlayerId == playerId && r.Place == 1) == true;
 
     // ---------------- snapshots ----------------
 
@@ -1206,9 +1250,14 @@ public partial class JingleRally : SimBase, IKartGround
                 k.FinishMs >= 0 ? R3(k.FinishMs / 1000f) : 0f, k.CarIndex, k.GhostTicks > 0 ? 1 : 0, k.M.PieceIndex, R2(k.Grounded ? 0f : k.TrickCharge), k.Strip.Code,
                 Opt(R2(k.B.Roll)), k.B.Tumbling ? 1 : null);
         }
-        float fc = _endTick >= 0 && !IsFinished ? R2(MathF.Max(0, (_endTick - TickNo) * Dt)) : -1f;
-        return new RallyFrame(TickNo, R2(TickNo * Dt), _laps, _m.Data.Id, _night, _mirrored, fc, ks, RecentEvents(), SantaFrameWire());
+        float fc = _endTick >= 0 && !IsFinished && _celebEnd < 0 ? R2(MathF.Max(0, (_endTick - TickNo) * Dt)) : -1f;
+        return new RallyFrame(TickNo, R2(TickNo * Dt), _laps, _m.Data.Id, _night, _mirrored, fc, ks, RecentEvents(), SantaFrameWire(), WinnerId, CelebLeft);
     }
+
+    /// <summary>Player id of the winner (the first kart home; -1 before anyone finished).</summary>
+    public int WinnerId => _firstId >= 0 ? P[_firstId].PlayerId : -1;
+    /// <summary>Seconds left of the victory lap, -1 while racing (0 once the results are out).</summary>
+    private float CelebLeft => _celebEnd < 0 ? -1f : R2(MathF.Max(0, (_celebEnd - TickNo) * Dt));
 
     public override object? PhoneView(int playerId, bool full)
     {
@@ -1228,6 +1277,12 @@ public partial class JingleRally : SimBase, IKartGround
         }
         cand.Sort((a, b) => a.D != b.D ? a.D.CompareTo(b.D) : a.J.CompareTo(b.J));
         int nn = Math.Min(12, cand.Count);
+        // the victory lap: every phone follows the winner, so the winner's kart is always in the near list
+        if (_celebEnd >= 0 && _firstId >= 0 && _firstId != i)
+        {
+            int at = cand.FindIndex(c => c.J == _firstId);
+            if (at >= nn) { var wc = cand[at]; cand.RemoveAt(at); cand.Insert(nn - 1, wc); }
+        }
         var near = new RallyNear[nn];
         for (int c = 0; c < nn; c++)
         {
@@ -1241,7 +1296,8 @@ public partial class JingleRally : SimBase, IKartGround
             far = new RallyFar[cand.Count - nn];
             for (int c = nn; c < cand.Count; c++) { var o = _k[cand[c].J]; far[c - nn] = new RallyFar(P[cand[c].J].PlayerId, R2(o.X), R2(o.Z)); }
         }
-        return new RallyView(me, near, far, full ? _m.Data.Id : null, full ? _laps : null, full ? _night : null, full ? _mirrored : null, full ? Seed : null, SantaPhoneWire(full, k.X, k.Z));
+        return new RallyView(me, near, far, full ? _m.Data.Id : null, full ? _laps : null, full ? _night : null, full ? _mirrored : null, full ? Seed : null, SantaPhoneWire(full, k.X, k.Z),
+            _firstId >= 0 ? P[_firstId].PlayerId : null, _celebEnd >= 0 ? CelebLeft : null);
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)
@@ -1249,7 +1305,7 @@ public partial class JingleRally : SimBase, IKartGround
         if (!Index.TryGetValue(playerId, out int i)) return new PhoneFeedback("spectate");
         var k = _k[i];
         if (k.State == KS.Gone) return new PhoneFeedback("out");
-        bool won = IsFinished && Results.Any(r => r.PlayerId == playerId && r.Place == 1);
+        bool won = Won(playerId);
         string state = won ? "won" : k.State switch
         {
             KS.Finished => "finished",

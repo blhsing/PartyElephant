@@ -25,7 +25,7 @@ export function parsePopView(m) {
       s: n(me.s), b: n(me.b, 3), iv: n(me.iv), gh: n(me.gh), it: [n(it[0], -1), n(it[1]), n(it[2]), n(it[3], -1), n(it[4]), n(it[5])],
       zr: n(me.zr), zt: n(me.zt, -1), zw: n(me.zw, -1), sk: n(me.sk), tg: n(me.tg, -1), tal: n(me.tal), tc: n(me.tc), sh: n(me.sh), mi: n(me.mi), ho: n(me.ho), lv: n(me.lv), so: n(me.so),
       wn: n(me.wn), inf: n(me.inf), pl: n(me.pl, 1), al: n(me.al, 1), left: n(me.left), or: n(me.or), st: n(me.st), gc: n(me.gc), car: n(me.car),
-      pt: n(me.pt), rl: n(me.rl), pv: n(me.pv), rv: n(me.rv), yk: n(me.yk), tb: n(me.tb),
+      pt: n(me.pt), rl: n(me.rl), pv: n(me.pv), rv: n(me.rv), yk: n(me.yk), tb: n(me.tb), ap: n(me.ap),       // ap: the victory cruise's autopilot drives (server-owned)
     },
     near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), b: n(o.b, 3), car: n(o.car), gh: n(o.gh), iv: n(o.iv), sh: n(o.sh), ho: n(o.ho), pt: n(o.pt), rl: n(o.rl) })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z), b: n(o.b, 3), s: n(o.s) })) : null,
@@ -33,6 +33,8 @@ export function parsePopView(m) {
     bd: Array.isArray(m.bd) ? m.bd : null, br: Array.isArray(m.br) ? m.br : null, sg: Array.isArray(m.sg) ? m.sg : null, gs: Array.isArray(m.gs) ? m.gs : null,
     full: m.arena != null ? { arena: String(m.arena), tl: n(m.tl, 210), sd: typeof m.sd === 'number' ? m.sd : null, pc: Math.max(1, n(m.pc, 1) | 0) } : null,
     sa: parseSanta(m.sa),          // Santa's flyover: undefined = unchanged (santa.js)
+    w: typeof m.w === 'number' ? m.w : -1,                  // the winner's player id once the match is decided (-1 before)
+    cel: typeof m.cel === 'number' ? m.cel : -1,            // seconds left of the victory cruise (-1 while playing): every phone follows the winner
   };
 }
 

@@ -235,6 +235,10 @@ public class PopRulesTests(ITestOutputHelper output)
         var r = new Rig(4);
         foreach (int v in new[] { 0, 1, 2 }) { r.G.DebugSetBalloons(r.Id(v), 1); r.G.DebugHit(r.Id(v), r.Id(3), PopCause.Snowball); r.Tick(4); }
         r.Tick(2);
+        Assert.True(r.G.Celebrating);       // decided: the victory cruise runs first, then the results
+        Assert.False(r.G.IsFinished);
+        Assert.Equal(r.Id(3), r.G.WinnerId);
+        r.Tick((int)(JinglePop.DefaultCelebrateSeconds * 60) + 2);
         Assert.True(r.G.IsFinished);
         var res = r.G.Results.OrderBy(p => p.Place).ToList();
         Assert.Equal(r.Id(3), res[0].PlayerId);
@@ -249,7 +253,9 @@ public class PopRulesTests(ITestOutputHelper output)
     {
         var r = new Rig(3, new PopOptions { StartGraceSeconds = 0, TimeLimitSeconds = 20 });
         r.G.DebugSetBalloons(r.Id(1), 2);
-        for (int t = 0; t < 20 * 60 + 5 && !r.G.IsFinished; t++) { r.G.DebugPlace(r.Id(0), -5, 20, 0); r.G.DebugPlace(r.Id(1), 0, 20, 0); r.G.DebugPlace(r.Id(2), 5, 20, 0); r.Tick(); }
+        for (int t = 0; t < 20 * 60 + 5 && !r.G.IsFinished && !r.G.Celebrating; t++) { r.G.DebugPlace(r.Id(0), -5, 20, 0); r.G.DebugPlace(r.Id(1), 0, 20, 0); r.G.DebugPlace(r.Id(2), 5, 20, 0); r.Tick(); }
+        Assert.True(r.G.Celebrating);
+        r.Tick((int)(JinglePop.DefaultCelebrateSeconds * 60) + 2);
         Assert.True(r.G.IsFinished);
         Assert.Equal(1, r.G.Results.Single(p => p.PlayerId == r.Id(0)).Place);
     }
@@ -260,8 +266,42 @@ public class PopRulesTests(ITestOutputHelper output)
         var r = new Rig(1, new PopOptions { StartGraceSeconds = 0, TimeLimitSeconds = 10 });
         for (int t = 0; t < 300; t++) r.Tick();
         Assert.False(r.G.IsFinished);
-        for (int t = 0; t < 400; t++) r.Tick();
+        for (int t = 0; t < 400 + JinglePop.DefaultCelebrateSeconds * 60; t++) r.Tick();
         Assert.True(r.G.IsFinished);
+    }
+
+    [Fact]
+    public void The_winner_cruises_a_safe_circle_on_autopilot_until_the_results_and_nothing_pops()
+    {
+        var r = new Rig(3);
+        foreach (int v in new[] { 0, 1 }) { r.G.DebugSetBalloons(r.Id(v), 1); r.G.DebugHit(r.Id(v), r.Id(2), PopCause.Snowball); r.Tick(2); }
+        Assert.True(r.G.Celebrating);
+        Assert.Equal(r.Id(2), r.G.WinnerId);
+        var f0 = r.Frame;
+        Assert.Equal(r.Id(2), f0.W);
+        Assert.True(f0.Cel > 6.5f);
+        int balloons = r.K(2).Balloons;
+        // the player's own input is ignored (full throttle into a wall would not happen): the autopilot drives
+        float minSp = float.MaxValue, maxR = 0; double turned = 0; float prevH = r.K(2).Heading;
+        for (int t = 0; t < 7 * 60 - 10; t++)
+        {
+            r.Press(2, Buttons.A | Buttons.C, 1f);
+            r.Tick();
+            var k = r.K(2);
+            Assert.Equal("drive", k.State is "drive" or "drift" or "air" ? "drive" : k.State);
+            if (t > 120) minSp = Math.Min(minSp, k.Speed);
+            maxR = Math.Max(maxR, MathF.Sqrt(k.X * k.X + k.Z * k.Z));
+            turned += Math.Abs(Math.IEEERemainder(k.Heading - prevH, Math.Tau)); prevH = k.Heading;
+        }
+        Assert.InRange(minSp, 4f, 12f);                 // it keeps moving at a cruise
+        Assert.True(turned > 2.0, $"it circles (turned {turned:0.0} rad)");
+        Assert.True(maxR < r.G.Model.Radius - 2f);       // never against the rim
+        Assert.Equal(balloons, r.K(2).Balloons);
+        Assert.True(((PopView)r.G.PhoneView(r.Id(2), false)!).Me.Ap == 1);       // the phone leaves the kart to the server
+        Assert.Equal("won", r.G.PhoneFeedback(r.Id(2)).State);
+        r.Tick(20);
+        Assert.True(r.G.IsFinished);
+        Assert.Equal(1, r.G.Results.Single(p => p.PlayerId == r.Id(2)).Place);
     }
 
     [Fact]

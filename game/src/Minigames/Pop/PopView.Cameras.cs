@@ -223,14 +223,16 @@ public partial class PopView
                 wide = true;
                 break;
             }
+            case PopShot.Celebrate:
             case PopShot.Winner:
             {
+                // the winner's moment (PopView.Celebrate.cs): in front at the driver's eye height, then round the side as the kart drives through;
+                // in the finale (Winner) the same rig, the winner circling on after the last frame
                 var w = Find(_winnerId) ?? t1 ?? _list.OrderBy(k => k.Place).First();
-                float ang = (float)EndAge * 0.5f + 0.6f;
-                pos = FramePos(w.Pos + up * 1.8f, 0, ang, 0.28f, 50, 0.5f, 7.2f, 12, out _);
-                look = w.Pos + up * 2.0f;
-                subject = w.Pos; hasSubject = true; subjectSize = 3f;
-                fov = 50; posRate = 3.5f; lookRate = 7;
+                var cp = CelebPose(w, _dir.Kind == PopShot.Celebrate ? _dir.ShotAge : EndAge, cut, dt);
+                pos = V3(cp.Pos); look = V3(cp.Look); fov = cp.Fov;
+                subject = w.CamPos; hasSubject = true; subjectSize = KartHeight;
+                posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.pop.cam.winner");
                 break;
             }

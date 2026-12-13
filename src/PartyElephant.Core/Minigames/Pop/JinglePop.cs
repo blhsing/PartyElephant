@@ -24,6 +24,8 @@ public sealed record PopOptions
     public bool Santa { get; init; } = true;
     /// <summary>Tests and tools: start Santa's passes at these seconds (in practice too) instead of the seeded schedule.</summary>
     public IReadOnlyList<float>? SantaAt { get; init; }
+    /// <summary>Victory cruise: once the match is decided the standing karts circle on autopilot this long before the results (0 = it ends at once).</summary>
+    public float CelebrateSeconds { get; init; } = JinglePop.DefaultCelebrateSeconds;
 }
 
 /// <summary>Public read-out of one kart (tests, TV, bots).</summary>
@@ -39,7 +41,7 @@ public readonly record struct PopKartInfo(int PlayerId, float X, float Y, float 
 /// <param name="Sg">Indices of smashed solids. Gs: indices of shut gates (PopArenaModel.Gates).</param><param name="Ev">Recent events.</param>
 /// <param name="Sa">Santa's flyover: the sleigh's path and the gifts falling or on the floor (null when the sky and the floor are empty).</param>
 public sealed record PopFrame(int T, float Tm, string Arena, float Left, float Zr, float Zn, float Zt, float Sk, int Al, float Ck, PopKart[] K, byte[] Bx, PopProj[] Pj,
-    int[] Br, int[] Sg, int[] Gs, FrameEvent[] Ev, SantaWire? Sa = null);
+    int[] Br, int[] Sg, int[] Gs, FrameEvent[] Ev, SantaWire? Sa = null, int W = -1, float Cel = -1f);
 
 /// <param name="S">0 driving, 1 drifting, 2 airborne, 3 falling, 4 carried back, 5 knocked out (waiting to come back), 6 gone, 7 gremlin, 8 gremlin out (waiting), 9 gremlin wound.</param>
 /// <param name="B">Balloons. Iv: 1 while invulnerable (blinking). Gh: 1 ghost. Bo: 1 boosting. Rm: 1 ramming (a hit steals). Sh/Mi/Ho: shield, mirror star, holly wreath active. Or: orbiting snowballs.
@@ -55,7 +57,7 @@ public readonly record struct PopProj(int Ty, int O, float X, float Y, float Z, 
 /// for the player count), <c>Br</c> broken ice plates (indices into the baked elements), <c>Sg</c> smashed solids, <c>Gs</c> shut gates. The element clock is the message tick / 60.
 /// <c>Sa</c> Santa's flyover (SantaSky.PhoneWire: absent = unchanged).</remarks>
 public sealed record PopView(PopOwn Me, PopNear[] Near, PopFar[]? Far, PopProj[] Pj, string? Arena, float? Tl, int? Sd = null, int? Pc = null, int[]? Bd = null, int[]? Br = null, int[]? Sg = null, int[]? Gs = null,
-    SantaWire? Sa = null);
+    SantaWire? Sa = null, int? W = null, float? Cel = null);
 /// <param name="It">[item0, charges0, roulette0 seconds left, item1, charges1, roulette1].</param>
 /// <param name="Zr">Closed-zone radius now. Zt: seconds to the next closing (-1 none). Zw: seconds until your next zone pop (-1 not in a closed zone). Sk: Shake seconds left.
 /// Tg: player id of the ringed target (-1 none). Tal: talent index, Tc: talent cooldown seconds left (0 = ready). Sh/Mi/Ho: seconds left. Lv love-struck seconds, So soot seconds.
@@ -64,7 +66,7 @@ public sealed record PopView(PopOwn Me, PopNear[] Near, PopFar[]? Far, PopProj[]
 /// Pt, Rl: body pitch and roll (rad), Pv, Rv: their rates, Yk: contact yaw rate, Tb: 1 while rolling over (the phone leaves a rolling kart to the server); null = 0.</param>
 public readonly record struct PopOwn(float X, float Y, float Z, float H, float Vx, float Vy, float Vz, float Om, int Gr, int Dr, float Bo, int Sf, int S, int B, float Iv, int Gh,
     float[] It, float Zr, float Zt, float Zw, float Sk, int Tg, int Tal, float Tc, float Sh, float Mi, float Ho, float Lv, float So, int Wn, float Inf, int Pl, int Al, float Left, int Or, int St, int Gc = 0,
-    float? Pt = null, float? Rl = null, float? Pv = null, float? Rv = null, float? Yk = null, int? Tb = null);
+    float? Pt = null, float? Rl = null, float? Pv = null, float? Rv = null, float? Yk = null, int? Tb = null, int? Ap = null);
 public readonly record struct PopNear(int Id, float X, float Y, float Z, float H, float Sp, int S, int B, int Car, int Gh, int Iv, int Sh, int Ho, float? Pt = null, float? Rl = null);
 public readonly record struct PopFar(int Id, float X, float Z, int B, int S);
 
@@ -82,6 +84,8 @@ public partial class JinglePop : SimBase, IKartGround
     public const float DriftMinSpeed = 10f, DriftEndSpeed = 7f;
     public const int InvulnTicks = 90, PopSpinTicks = 30, FallTicks = 50, CarryTicks = 90, KnockedTicks = 120, GremDeadTicks = 240, GremKilledTicks = 360;
     public const int ZoneDamageTicks = 180, TalentCooldownTicks = 40 * Hz, MaxBalloons = 4;
+    /// <summary>Seconds of the victory cruise between the decided match and the results (PopOptions.CelebrateSeconds).</summary>
+    public const float DefaultCelebrateSeconds = 7f;
     public const float BumpRestitution = KartContact.Restitution;
     public const float GremlinTop = 27f, GremlinAcc = 17f, GremlinYaw = 3.3f;
 
@@ -109,6 +113,8 @@ public partial class JinglePop : SimBase, IKartGround
         public int Place;
         public RallySurface Surface;
         // bots
+        // victory cruise (autopilot once the match is decided): the circle it drives round
+        public bool CelSet; public float CelX, CelZ, CelR; public int CelDir;
         public int BotMode, BotStuck, BotGoalTick = -9999, BotNode = -1, BotLapse, BotUseCd, BotTarget = -1, BotPhase, BotSlow;
         public float BotNoise; public int[]? BotDist; public int BotDistGoal = -1; public int BotDistTick = -9999;
         public bool IsGremlin => State is KS.Gremlin or KS.GremDead;
@@ -142,6 +148,8 @@ public partial class JinglePop : SimBase, IKartGround
     private int _aliveCount;
     private float[] _sx = [], _sz = [], _sh = [], _sbr = [];
     private int[] _sgate = [];
+    private int _winner = -1, _celebEnd = -1;
+    private List<Placement>? _pending;
 
     public PopArenaModel Model => _m;
     public float TimeLimit => _limitTicks / (float)Hz;
@@ -149,6 +157,7 @@ public partial class JinglePop : SimBase, IKartGround
     protected override void OnStart()
     {
         var o = Options;
+        _winner = -1; _celebEnd = -1; _pending = null;
         var arena = o.Arena ?? PopArenas.Get(o.ArenaId);
         _m = o.Arena != null ? new PopArenaModel(arena, Math.Max(1, N)) : PopArenas.Model(arena, Math.Max(1, N));
         float limit = o.TimeLimitSeconds > 0 ? o.TimeLimitSeconds : arena.TimeLimit;
@@ -331,6 +340,12 @@ public partial class JinglePop : SimBase, IKartGround
         switch (k.State)
         {
             case KS.Gone: k.Steer = 0; k.Accel = false; k.Brake = true; return;
+            case KS.Gremlin when _celebEnd >= 0:
+                k.Steer = 0; k.Accel = false; k.Brake = false; k.DashTicks = 0;       // the match is decided: the gremlins wind down
+                return;
+            case KS.Alive when _celebEnd >= 0:
+                Cruise(i, k);
+                return;
             case KS.Gremlin:
                 k.Accel = true; k.Brake = false;
                 if (k.Wound > 0) { k.Wound--; k.Steer = 0; }
@@ -375,6 +390,72 @@ public partial class JinglePop : SimBase, IKartGround
                 if (tier > k.DriftTier) { k.DriftTier = tier; Haptic(i, Haptics.Drift, 0.25f + 0.25f * tier); }
             }
         }
+    }
+
+    // ---------------- victory cruise ----------------
+
+    /// <summary>Speed (m/s) of the victory cruise: a relaxed circle the TV camera can film from in front at driver height.</summary>
+    public const float CruiseSpeed = 7.5f;
+
+    /// <summary>Autopilot of a standing kart once the match is decided: it eases off and drives a wide, gentle circle in open ground (no walls,
+    /// holes, hazards, props or closed zone on it; picked once, deterministically, from where the kart is). No items, no drifting, no braking jolts.</summary>
+    private void Cruise(int i, Kart k)
+    {
+        if (!k.CelSet) PickCruiseCircle(i, k);
+        k.Back = false; k.TurnTicks = 0;
+        if (k.Drifting) EndDrift(i, false);
+        float dx = k.X - k.CelX, dz = k.Z - k.CelZ;
+        float th = MathF.Atan2(dx, -dz) + k.CelDir * 0.75f;           // pure pursuit: a point a little further round the circle
+        float tx = k.CelX + MathF.Sin(th) * k.CelR, tz = k.CelZ - MathF.Cos(th) * k.CelR;
+        float err = RallyTrackModel.Wrap(MathF.Atan2(tx - k.X, -(tz - k.Z)) - k.Psi);
+        k.Steer = k.SpinTicks > 0 || k.B.Tumbling ? 0f : Math.Clamp(err * 1.6f, -1f, 1f);
+        float v = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
+        float vf = k.Vx * MathF.Sin(k.Psi) - k.Vz * MathF.Cos(k.Psi);
+        k.Accel = v < CruiseSpeed && k.SpinTicks == 0;
+        k.Brake = vf > CruiseSpeed + 5f;                              // only to slow down from battle speed, never into reverse
+        if (k.Brake) k.Accel = false;
+    }
+
+    private void PickCruiseCircle(int i, Kart k)
+    {
+        k.CelSet = true;
+        float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi), rx = -fz, rz = fx;
+        float rl = MathF.Sqrt(k.X * k.X + k.Z * k.Z);
+        int first = k.Om >= 0 ? 1 : -1;                               // keep turning the way it already turns
+        foreach (float r in (ReadOnlySpan<float>)[9f, 7f, 5.5f])
+            for (int step = 0; step <= 8; step++)
+            {
+                // from where the kart is, then step by step toward the middle of the arena
+                float pull = rl < 1e-3f ? 0f : MathF.Min(1f, step * 5f / rl);
+                float bx = k.X * (1f - pull), bz = k.Z * (1f - pull);
+                for (int s = 0; s < 2; s++)
+                {
+                    int dir = s == 0 ? first : -first;
+                    float cx = bx + rx * r * dir, cz = bz + rz * r * dir;
+                    if (!CircleClear(cx, cz, r, k.Y)) continue;
+                    k.CelX = cx; k.CelZ = cz; k.CelR = r; k.CelDir = dir;
+                    return;
+                }
+            }
+        k.CelX = 0; k.CelZ = 0; k.CelR = MathF.Min(9f, MathF.Max(4f, rl)); k.CelDir = first;      // nothing clear: round the middle
+    }
+
+    /// <summary>True when a circle of radius <paramref name="r"/> (and a ring inside it) is drivable: inside the open zone and the rim, on ground at about
+    /// the kart's height, and clear of solids, hazards, plates, trapdoors and props.</summary>
+    private bool CircleClear(float cx, float cz, float r, float y)
+    {
+        float lim = MathF.Min(_m.Radius, ClosedRadiusAt(TickNo)) - 3f;
+        for (int n = 0; n < 24; n++)
+        {
+            float rr = n < 16 ? r : r * 0.7f;
+            float a = MathF.Tau * (n < 16 ? n / 16f : (n - 16) / 8f + 1f / 16f);
+            float x = cx + MathF.Sin(a) * rr, z = cz - MathF.Cos(a) * rr;
+            if (x * x + z * z > lim * lim) return false;
+            var g = _m.GroundAt(x, z, y + 0.8f, _dyn);
+            if (!g.Has || MathF.Abs(g.Y - y) > 0.6f) return false;
+            if (!PlaceFree(x, z, g.Y, 1.8f)) return false;
+        }
+        return true;
     }
 
     private (float X, float Z) LoveDir(int i)
@@ -1010,7 +1091,7 @@ public partial class JinglePop : SimBase, IKartGround
     private bool Hit(int v, int attacker, int cause, bool reflectable = true, bool ignoreInvuln = false, bool ignoreGuards = false)
     {
         var k = _k[v];
-        if (k.State != KS.Alive || k.Balloons <= 0) return false;
+        if (k.State != KS.Alive || k.Balloons <= 0 || _celebEnd >= 0) return false;      // nothing pops once the match is decided
         if (k.GhostTicks > 0 && !(ignoreInvuln && cause == PopCause.Zone)) return false;
         if (k.Invuln > 0 && !ignoreInvuln) return false;
         if (!ignoreGuards)
@@ -1054,7 +1135,7 @@ public partial class JinglePop : SimBase, IKartGround
     private void Steal(int attacker, int victim, int how)
     {
         var a = _k[attacker]; var v = _k[victim];
-        if (a.State != KS.Alive || v.State != KS.Alive) return;
+        if (a.State != KS.Alive || v.State != KS.Alive || _celebEnd >= 0) return;
         if (a.Balloons <= 0 || a.GhostTicks > 0) return;
         if (v.GhostTicks > 0 || v.Invuln > 0 || v.Balloons <= 0) return;
         int cause = how == 1 ? PopCause.Ram : PopCause.Stomp;
@@ -1234,6 +1315,7 @@ public partial class JinglePop : SimBase, IKartGround
     protected override void CheckEnd()
     {
         if (Practice || IsFinished) return;
+        if (_celebEnd >= 0) { if (TickNo >= _celebEnd) Finish(_pending!); return; }       // the victory cruise is on: the results wait for it
         bool lone = N == 1;
         if ((!lone && _aliveCount <= 1) || (lone && _aliveCount <= 0) || TickNo >= _limitTicks || TickNo >= _capTick) EndMatch();
     }
@@ -1242,8 +1324,26 @@ public partial class JinglePop : SimBase, IKartGround
     {
         var keys = new long[N];
         for (int i = 0; i < N; i++) keys[i] = LiveKey(i);
-        Finish(Ranking.FromKeys(P, keys));
+        var results = Ranking.FromKeys(P, keys);
+        int celeb = (int)MathF.Round(Options.CelebrateSeconds * Hz);
+        if (celeb <= 0) { Finish(results); return; }
+        // the match is decided: the results are fixed now; the standing karts cruise on autopilot (nothing pops any more) for the celebration
+        _pending = results; _celebEnd = TickNo + celeb;
+        _winner = -1;
+        foreach (var r in results)
+            if (r.Place == 1 && Index.TryGetValue(r.PlayerId, out int wi) && Standing(_k[wi])) { _winner = wi; break; }
+        foreach (var k in _k) k.ZoneTicks = 0;
+        Emit("win", _winner, Options.CelebrateSeconds);
+        if (_winner >= 0) Haptic(_winner, Haptics.Win);
     }
+
+    /// <summary>True while the victory cruise runs (the match is decided, the results are not out yet).</summary>
+    public bool Celebrating => _celebEnd >= 0 && !IsFinished;
+    /// <summary>Player id of the winner once the match is decided (-1 before, or when nobody is left standing).</summary>
+    public int WinnerId => _winner >= 0 ? P[_winner].PlayerId : -1;
+    private float CelebLeft => _celebEnd < 0 ? -1f : R2(MathF.Max(0, (_celebEnd - TickNo) * Dt));
+    private bool Won(int playerId) =>
+        (IsFinished ? Results : _pending as IReadOnlyList<Placement>)?.Any(r => r.PlayerId == playerId && r.Place == 1) == true;
 
     /// <summary>The final sort key (higher is better): standing karts by balloons then pops, the others by the order they were knocked out (<paramref name="outSeq"/>).</summary>
     public static long ResultKey(bool standing, int balloons, int popped, int outSeq) => standing ? 1_000_000_000_000L + balloons * 1_000_000L + popped : outSeq;
@@ -1275,7 +1375,7 @@ public partial class JinglePop : SimBase, IKartGround
         var sg = new List<int>(); for (int s = 0; s < _dyn.SolidGone.Length; s++) if (_dyn.SolidGone[s]) sg.Add(s);
         var gs = new List<int>(); for (int s = 0; s < _dyn.GateShut.Length; s++) if (_dyn.GateShut[s]) gs.Add(s);
         return new PopFrame(TickNo, R2(TickNo * Dt), _m.Data.Id, R2(MathF.Max(0, (_limitTicks - TickNo) * Dt)), R2(ClosedRadiusAt(TickNo)), zn, zt, R2(_shakeTicks * Dt), _aliveCount, R2(_clock), ks, bx,
-            ProjSnapshot(), br.ToArray(), sg.ToArray(), gs.ToArray(), RecentEvents(), _santa.Wire(TickNo));
+            ProjSnapshot(), br.ToArray(), sg.ToArray(), gs.ToArray(), RecentEvents(), _santa.Wire(TickNo), WinnerId, CelebLeft);
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)
@@ -1283,7 +1383,7 @@ public partial class JinglePop : SimBase, IKartGround
         if (!Index.TryGetValue(playerId, out int i)) return new PhoneFeedback("spectate");
         var k = _k[i];
         if (k.State == KS.Gone) return new PhoneFeedback("out");
-        bool won = IsFinished && Results.Any(r => r.PlayerId == playerId && r.Place == 1);
+        bool won = Won(playerId);
         string state = won ? "won" : k.State switch
         {
             KS.Falling => "fell", KS.Carried => "respawn", KS.Knocked => "knocked", KS.Gremlin => "gremlin", KS.GremDead => "gremdead",
