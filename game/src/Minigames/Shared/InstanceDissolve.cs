@@ -19,7 +19,7 @@ public sealed class InstanceDissolve
     /// <param name="mms">The MultiMeshes that draw the instance (e.g. near and far model, or one per surface group).</param>
     /// <param name="local">Per MultiMesh a transform applied after <paramref name="xf"/> (null = identity).</param>
     /// <param name="amt">0 = fully shown, 1 = gone.</param>
-    public void Apply(object set, IReadOnlyList<MultiMeshInstance3D> mms, IReadOnlyList<Transform3D>? local, int i, Transform3D xf, float amt, float maxTransparency = 0.97f)
+    public void Apply(object set, IReadOnlyList<MultiMeshInstance3D> mms, IReadOnlyList<Transform3D>? local, int i, Transform3D xf, float amt, float maxTransparency = 0.72f)
     {
         var key = (set, i);
         bool lifted = _lifted.TryGetValue(key, out var clones);
