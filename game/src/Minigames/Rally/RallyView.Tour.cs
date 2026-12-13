@@ -60,6 +60,7 @@ public partial class RallyView
                 return c.Y > _scene.Terrain.Height(c.X, c.Z) + 1.2f;
             }
             var side = P(s - 6, half + 9.5f, 3.4f);
+            bool anyClear = false;
             foreach (float off in new[] { 9.5f, 14f, 20f, 28f })
             {
                 bool got = false;
@@ -72,8 +73,9 @@ public partial class RallyView
                     }
                     if (got) break;
                 }
-                if (got) break;
+                if (got) { anyClear = true; break; }
             }
+            if (!anyClear) side = P(s - 6, half + 9.5f, 9.5f);        // nowhere clear at eye height: look down from above the crowd
             stops.Add(new($"{sec.Id}_side", side, P(s + lookAhead, -half * 0.25f, 1.2f), 62));
             float s2 = sa + (sb - sa) * 0.6f;
             stops.Add(new($"{sec.Id}_chase", P(s2, 0, 4.4f) - T(s2) * 13f, P(s2 + 28, 0, 1.6f), 66));
