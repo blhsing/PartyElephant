@@ -61,6 +61,7 @@ public partial class PopHudReview : Control
             var cell = new PopCellHud { Balloons = 3, Pops = 2, Alive = _hud.Alive, Left = 118, Seat = 4, Sk = 2, Size = new Vector2(900, 500), Position = new Vector2(500, 300) };
             cell.ZoneWarn = 2.4f;
             AddChild(cell);
+            cell.SetAnchorsPreset(LayoutPreset.TopLeft); cell.Position = new Vector2(500, 300); cell.Size = new Vector2(900, 500);
         }
     }
 

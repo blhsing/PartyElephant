@@ -57,7 +57,7 @@ public static class PopStrip
         if (players <= 12) return new(false, 1, Math.Max(1, players), 40f, 0f, 27, 372f);
         int cols = 2;
         int rows = (players + cols - 1) / cols;
-        return new(true, cols, rows, 34f, 186f, 21, cols * 190f + 12);
+        return new(true, cols, rows, 30f, 186f, 20, cols * 190f + 12);
     }
 
     /// <summary>Row index to column and row for the compact grid (column-major so the best sit in the first column).</summary>

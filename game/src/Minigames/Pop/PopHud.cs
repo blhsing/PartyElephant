@@ -335,14 +335,14 @@ public partial class PopHud : Control
             Text(Fit(r.Name, fs, 118), new Vector2(px + 92, y + rh * 0.7f), fs, new Color(Mg.Cream, a));
             float bx = px + 224, by = y + (rh - 4) / 2f;
             if (r.Group == PopGroup.Alive)
-                for (int b = 0; b < Math.Min(4, r.Balloons); b++) DrawBalloon(this, new Vector2(bx + b * 25, by - 2), 9.5f, Mg.SlotColor(r.Seat));
+                for (int b = 0; b < Math.Min(4, r.Balloons); b++) DrawBalloon(this, new Vector2(bx + b * 26, by - 2), 11f, Mg.SlotColor(r.Seat));
             else
             {
                 DrawGremlin(this, new Vector2(bx + 8, by), 11, a, r.State == 9);
                 if (r.Group == PopGroup.Out && r.OutOrder > 0) Text("#" + r.OutOrder, new Vector2(bx + 30, by + 8), 20, new Color(Mg.Frost, 0.7f));
             }
             string pops = r.Pops.ToString();
-            Text(pops, new Vector2(px + pw - 20, y + rh * 0.7f), fs - 3, new Color(Mg.Frost, 0.95f * a), HorizontalAlignment.Right, 30);
+            Text(pops, new Vector2(px + pw - 52, y + rh * 0.7f), fs - 3, new Color(Mg.Frost, 0.95f * a), HorizontalAlignment.Right, 34);
             y += rh;
         }
     }
@@ -365,8 +365,8 @@ public partial class PopHud : Control
             float a = dim ? 0.5f : 1f;
             if (r.Group == PopGroup.Alive && r.Rank == 1) Box(rect, new Color(Mg.Gold, 0.28f), 10, 0, Colors.Transparent);
             if (Hot.Contains(r.Id)) Box(rect, new Color(Mg.Ice, 0.26f + 0.12f * Mathf.Sin((float)ms / 160f)), 10, 2, Mg.Ice);
-            Badge(new Vector2(x + 15, y + (rh - 3) / 2f), 11.5f, r.Seat);
-            Text(Fit(r.Name, lay.FontSize, 82), new Vector2(x + 33, y + rh * 0.68f), lay.FontSize, new Color(Mg.Cream, a));
+            Badge(new Vector2(x + 15, y + (rh - 3) / 2f), 10.5f, r.Seat);
+            Text(Fit(r.Name, lay.FontSize, 82), new Vector2(x + 33, y + rh * 0.7f), lay.FontSize, new Color(Mg.Cream, a));
             float bx = x + cwid - 70, by = y + (rh - 3) / 2f;
             if (r.Group == PopGroup.Alive)
                 for (int b = 0; b < Math.Min(4, r.Balloons); b++) DrawBalloon(this, new Vector2(bx + b * 15.5f, by - 1), 6.4f, Mg.SlotColor(r.Seat));
@@ -390,7 +390,7 @@ public partial class PopHud : Control
             Badge(new Vector2(px + 56, y + 16), 12, r.Seat);
             Text(Fit(r.Name, 24, 110), new Vector2(px + 78, y + 25), 24, Mg.Cream);
             for (int b = 0; b < Math.Min(4, r.Balloons); b++) DrawBalloon(this, new Vector2(px + 204 + b * 18, y + 15), 7, Mg.SlotColor(r.Seat));
-            Text(r.Pops.ToString(), new Vector2(px + pw - 16, y + 25), 22, new Color(Mg.Frost, 0.9f), HorizontalAlignment.Right, 24);
+            Text(r.Pops.ToString(), new Vector2(px + pw - 44, y + 25), 22, new Color(Mg.Frost, 0.9f), HorizontalAlignment.Right, 28);
             if (++shown >= n) break;
         }
     }

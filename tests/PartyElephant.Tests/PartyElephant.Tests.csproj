@@ -23,6 +23,8 @@
     <Compile Include="..\..\game\src\Broadcast\Logic\*.cs" LinkBase="GameBroadcastLogic" />
     <!-- ... and so is the Jingle Rally director camera logic -->
     <Compile Include="..\..\game\src\Minigames\Rally\Logic\*.cs" LinkBase="GameRallyLogic" />
+    <!-- ... and the Jingle Pop TV logic (shot director, music, highlight map, strip, zone) -->
+    <Compile Include="..\..\game\src\Minigames\Pop\Logic\*.cs" LinkBase="GamePopLogic" />
     <!-- ... and the music intensity switch (cross-fade and position mapping) of the audio service -->
     <Compile Include="..\..\game\src\Spine\Logic\*.cs" LinkBase="GameAudioLogic" />
   </ItemGroup>
