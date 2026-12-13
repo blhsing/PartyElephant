@@ -19,7 +19,8 @@ uniform float intensity = 1.0;     // fire: HDR multiplier; smoke: opacity multi
 uniform float near_fade = 1.2;     // gone when the camera is closer than this (m)
 uniform float near_full = 7.0;     // thinned out (to near_min) inside this distance, so a cloud at the lens never fills the frame
 uniform float near_min = 0.25;
-uniform float max_alpha = 0.6;     // smoke and puffs stay semi-transparent
+uniform float max_alpha = 0.35;    // smoke and puffs stay faint and see-through
+uniform float fire_alpha = 0.55;   // flames stay a subtle lick, never a solid glowing sheet
 #include "res://assets/minigames/shaders/kart_see_through.gdshaderinc"
 
 varying float v_age;
@@ -51,6 +52,7 @@ void fragment() {
 	float f = v_age * (n - 1.0);
 	float f0 = floor(f);
 	vec4 t = mix(cell(f0, UV), cell(min(f0 + 1.0, n - 1.0), UV), f - f0);
+	float round_edge = 1.0 - smoothstep(0.28, 0.5, length(UV - 0.5));   // no square sprite edges, whatever the frame holds
 	float depth = texture(depth_tex, SCREEN_UV).r;
 	vec4 world = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	float scene_z = -world.z / world.w;
@@ -58,10 +60,10 @@ void fragment() {
 #ifdef FIRE
 	float lum = max(max(t.r, t.g), t.b);
 	ALBEDO = t.rgb / max(lum, 0.02) * mix(0.9, intensity, lum) * v_col.rgb;
-	ALPHA = clamp(lum * 1.8, 0.0, 1.0) * k * v_col.a;      // fire keeps its full glow (the cap is for smoke)
+	ALPHA = clamp(lum * 1.4, 0.0, fire_alpha) * k * v_col.a * round_edge;
 #else
 	ALBEDO = t.rgb * v_col.rgb;
-	ALPHA = clamp(t.a * intensity * v_col.a, 0.0, max_alpha) * k;
+	ALPHA = clamp(t.a * intensity * v_col.a, 0.0, max_alpha) * k * round_edge;
 	BACKLIGHT = vec3(0.35) * v_col.rgb;
 #endif
 }

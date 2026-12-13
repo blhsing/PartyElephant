@@ -46,12 +46,13 @@ public sealed partial class KartFireSmoke : Node3D
         TopLevel = true;
         _rng.Randomize();
         //                   sheet          fire   pool life  gravity                drag spin grow soft  int   far  cap
-        _fx[(int)K.Flame] = Make("fire_boost", true, 900, 0.34f, new Vector3(0, 1.5f, 0), 2.5f, 2f, 1.3f, 0.25f, 2.2f, 95, 90, layers);
-        _fx[(int)K.Burst] = Make("fire_burst", true, 160, 1.3f, new Vector3(0, 1.4f, 0), 1.2f, 1f, 1.9f, 0.5f, 2.4f, 140, 14, layers);
-        _fx[(int)K.Exhaust] = Make("smoke_light", false, 500, 1.6f, new Vector3(0, 0.6f, 0), 1.6f, 1.2f, 3.2f, 0.4f, 0.75f, 70, 40, layers);
-        _fx[(int)K.Dark] = Make("smoke_dark", false, 500, 3.2f, new Vector3(0, 1.3f, 0), 0.9f, 0.6f, 3.6f, 0.8f, 1.0f, 160, 30, layers);
-        _fx[(int)K.Tyre] = Make("smoke_tyre", false, 600, 2.2f, new Vector3(0, 0.35f, 0), 1.4f, 0.8f, 3.4f, 0.7f, 0.85f, 90, 40, layers);
+        _fx[(int)K.Flame] = Make("fire_boost", true, 300, 0.2f, new Vector3(0, 0.8f, 0), 3.5f, 2f, 1.15f, 0.25f, 1.15f, 95, 14, layers);
+        _fx[(int)K.Burst] = Make("fire_burst", true, 120, 0.9f, new Vector3(0, 1.4f, 0), 1.2f, 1f, 1.6f, 0.5f, 1.3f, 140, 8, layers);
+        _fx[(int)K.Exhaust] = Make("smoke_light", false, 300, 1.3f, new Vector3(0, 0.6f, 0), 1.6f, 1.2f, 2.6f, 0.4f, 0.5f, 70, 16, layers);
+        _fx[(int)K.Dark] = Make("smoke_dark", false, 300, 2.2f, new Vector3(0, 1.3f, 0), 0.9f, 0.6f, 2.8f, 0.8f, 0.6f, 160, 14, layers);
+        _fx[(int)K.Tyre] = Make("smoke_tyre", false, 300, 1.4f, new Vector3(0, 0.35f, 0), 1.4f, 0.8f, 2.6f, 0.7f, 0.5f, 90, 12, layers);
         _fx[(int)K.Snow] = Make("smoke_tyre", false, 200, 1.7f, new Vector3(0, -0.15f, 0), 2.4f, 0.5f, 2.6f, 0.6f, 0.95f, 220, 24, layers);
+        ((ShaderMaterial)((QuadMesh)_fx[(int)K.Snow].P.DrawPass1).Material).SetShaderParameter("max_alpha", 0.6f);   // present landings stay a visible powder burst
         _fx[(int)K.Glitter] = Make("glitter", true, 700, 1.5f, new Vector3(0, -0.5f, 0), 0.7f, 0.4f, 0.6f, 0.1f, 3.2f, 600, 40, layers);
     }
 
@@ -120,18 +121,17 @@ public sealed partial class KartFireSmoke : Node3D
     public void Boost(Vector3 exhaust, Vector3 back, Vector3 kartVel, float power = 1f)
     {
         if (!Ok(K.Flame, exhaust)) return;
-        for (int i = 0; i < 2; i++)
-            Put(K.Flame, exhaust + back * R(0.1f, 0.3f), R(0.8f, 1.15f) * power, kartVel + back * R(5f, 8.5f) * power + RandDir() * 0.5f,
-                new Color(1, 1, 1, 1), R(0.85f, 1.2f));
-        if (_rng.Randf() < 0.3f && Ok(K.Exhaust, exhaust))
-            Put(K.Exhaust, exhaust + back * 0.9f, R(0.3f, 0.45f), kartVel * 0.6f + back * R(2f, 3.5f) + Vector3.Up * R(0.2f, 0.6f), new Color(0.82f, 0.82f, 0.84f, 0.45f), R(0.9f, 1.3f));
+        Put(K.Flame, exhaust + back * R(0.05f, 0.15f), R(0.3f, 0.42f) * power, kartVel + back * R(2.5f, 4f) * power + RandDir() * 0.3f,
+            new Color(1, 1, 1, 0.8f), R(0.9f, 1.2f));
+        if (_rng.Randf() < 0.12f && Ok(K.Exhaust, exhaust))
+            Put(K.Exhaust, exhaust + back * 0.6f, R(0.2f, 0.3f), kartVel * 0.6f + back * R(1.5f, 2.5f) + Vector3.Up * R(0.2f, 0.5f), new Color(0.82f, 0.82f, 0.84f, 0.3f), R(0.9f, 1.3f));
     }
 
     /// <summary>A backfire pop: a short orange fireball out of the pipe and a grey puff.</summary>
     public void Backfire(Vector3 exhaust, Vector3 back, Vector3 kartVel)
     {
         if (!Ok(K.Burst, exhaust)) return;
-        Put(K.Burst, exhaust + back * 0.25f, R(0.7f, 0.95f), kartVel * 0.8f + back * R(2.5f, 4f), new Color(1, 1, 1, 1), 2.6f);
+        Put(K.Burst, exhaust + back * 0.2f, R(0.35f, 0.5f), kartVel * 0.8f + back * R(2.5f, 4f), new Color(1, 1, 1, 1), 2.6f);
         for (int i = 0; i < 2 && Ok(K.Exhaust, exhaust); i++)
             Put(K.Exhaust, exhaust + back * 0.5f, R(0.35f, 0.5f), kartVel * 0.6f + back * R(1.5f, 3f) + Vector3.Up * R(0.3f, 0.8f), new Color(0.55f, 0.54f, 0.53f, 0.6f));
     }
@@ -146,13 +146,13 @@ public sealed partial class KartFireSmoke : Node3D
     /// <summary>A crash: a burst of thick dark smoke, with a fireball when <paramref name="impact"/> (m/s) is 14 or more.</summary>
     public void Crash(Vector3 pos, float impact)
     {
-        int n = 3 + (int)Math.Min(impact / 4f, 6);
+        int n = 2 + (int)Math.Min(impact / 6f, 3);
         for (int i = 0; i < n && Ok(K.Dark, pos); i++)
         {
             var d = RandDir(); d.Y = Math.Abs(d.Y) * 0.6f + 0.4f;
-            Put(K.Dark, pos + d * R(0.1f, 0.5f), R(0.7f, 1.1f), d * R(0.8f, 2.2f), new Color(0.24f, 0.22f, 0.21f, 0.9f), R(0.8f, 1.2f));
+            Put(K.Dark, pos + d * R(0.1f, 0.5f), R(0.5f, 0.8f), d * R(0.8f, 2.2f), new Color(0.3f, 0.29f, 0.28f, 0.55f), R(0.8f, 1.2f));
         }
-        if (impact >= 14f) Fireball(pos + Vector3.Up * 0.4f, 1f + Math.Min(impact - 14f, 12f) / 12f);
+        if (impact >= 18f) Fireball(pos + Vector3.Up * 0.4f, 0.55f + Math.Min(impact - 18f, 12f) / 30f);
     }
 
     /// <summary>One puff of dark smoke from a damaged kart (call a few times a second while it smokes).</summary>
@@ -166,8 +166,8 @@ public sealed partial class KartFireSmoke : Node3D
     public void Tyre(Vector3 wheel, Vector3 vel, float amount = 1f)
     {
         if (!Ok(K.Tyre, wheel)) return;
-        Put(K.Tyre, wheel + Vector3.Up * 0.15f, R(0.45f, 0.7f) * (0.7f + 0.3f * amount), vel + RandDir() * 0.4f + Vector3.Up * R(0.2f, 0.6f),
-            new Color(0.93f, 0.93f, 0.95f, Math.Clamp(0.45f + 0.4f * amount, 0, 1)), R(0.9f, 1.2f));
+        Put(K.Tyre, wheel + Vector3.Up * 0.15f, R(0.3f, 0.45f) * (0.7f + 0.3f * amount), vel + RandDir() * 0.4f + Vector3.Up * R(0.2f, 0.6f),
+            new Color(0.93f, 0.93f, 0.95f, Math.Clamp(0.25f + 0.2f * amount, 0, 1)), R(0.9f, 1.2f));
     }
 
     /// <summary>A small explosion fireball rolling up into smoke (size 1 = about 2.5 m across).</summary>
