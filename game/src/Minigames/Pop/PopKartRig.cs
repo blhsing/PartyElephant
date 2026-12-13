@@ -202,7 +202,7 @@ public sealed class PopKartRig
         if (p.Boost && !grem && Fx is not null && age - _dustAt > 0.06)
         {
             _dustAt = age;
-            Fx.Puff(p.Pos + basis.Z * (_model.HalfLength + 0.2f) + Vector3.Up * 0.3f, 0.45f);
+            KartFireSmoke.Of(Fx.Particles).Boost(Root.GlobalTransform * _model.Exhaust, basis.Z, new Vector3(p.Vel.X, 0, p.Vel.Z), 0.85f);
         }
         _prevState = p.State;
         _init = true;
@@ -396,7 +396,7 @@ public sealed class PopKartRig
             else if (_orbit[i] is not null) _orbit[i]!.Visible = false;
         }
         // boost flame
-        if (p.Boost && alive)
+        if (p.Boost && alive && Fx is null)
         {
             _flame ??= MakeFlame();
             _flame.Visible = true;
