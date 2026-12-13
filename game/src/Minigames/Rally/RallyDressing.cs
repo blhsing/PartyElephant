@@ -26,6 +26,8 @@ public sealed partial class RallyTrackScene
     public int DressingBands { get; private set; }
     private const float CellSize = 96f;
     private readonly Dictionary<(string, int, int), List<(Transform3D T, Color C)>> _inst = new();
+    /// <summary>Near and line-of-sight fade of the instanced dressing (see <see cref="RallyFade"/>).</summary>
+    public readonly RallyFade Fade = new();
     private readonly List<(Vector3 C, float R)> _zones = new();            // landmark footprints: nothing is planted inside
     private readonly Dictionary<long, List<(float X, float Y, float Z, float Reach)>> _roadGrid = new();
     private readonly List<(MeshInstance3D Node, string Name)> _singles = new();
@@ -137,7 +139,7 @@ public sealed partial class RallyTrackScene
         foreach (var (q, qr, qh, n) in LowSnow)
         {
             float dx = p.X - q.X, dz = p.Z - q.Z, rr = qr + r;
-            if (dx * dx + dz * dz > rr * rr) continue;
+            if (dx * dx + dz * dz > rr * rr || MathF.Abs(q.Y - p.Y) > 1.5f) continue;       // props on another level (a road above or below) do not count
             float t = q.Y + qh;
             if (float.IsNaN(top) || t > top) { top = t; name = n; }
         }
@@ -671,7 +673,9 @@ public sealed partial class RallyTrackScene
             bool lodModel = prop.HasLod;                              // firs: a 300 vertex model takes over early
             bool crowd = name.StartsWith("crowd_person");
             float nearEnd = landmark ? 900f : lodModel ? (crowd ? 45f : h >= 7f ? 52f : h >= 4f ? 40f : 30f) : crowd ? 70f : big ? 210f : h >= 1.5f ? 120f : h >= 0.7f ? 85f : 60f;
+            var fadeMms = new List<MultiMeshInstance3D>(2);
             var nodeNear = Multi(prop.Near, list, $"{name}_{cx}_{cz}", shadow: big && h < 12f);
+            fadeMms.Add(nodeNear);
             nodeNear.VisibilityRangeEnd = lodModel ? nearEnd : landmark ? 0f : nearEnd;
             nodeNear.VisibilityRangeEndMargin = 12f;
             holder.AddChild(nodeNear);
@@ -682,9 +686,15 @@ public sealed partial class RallyTrackScene
                 far.VisibilityRangeBegin = nearEnd - 8f; far.VisibilityRangeBeginMargin = 14f;
                 far.VisibilityRangeEnd = 420f; far.VisibilityRangeEndMargin = 50f;
                 holder.AddChild(far);
+                fadeMms.Add(far);
                 farNodes++;
             }
-
+            if (!landmark && name != "fx_snow_mound")
+            {
+                var xfs = new Transform3D[list.Count];
+                for (int i = 0; i < xfs.Length; i++) xfs[i] = list[i].T;
+                Fade.Add(fadeMms, xfs, prop.Radius, prop.Height);
+            }
         }
         // near models stop at nearEnd (the far ones take over); props without a far model stay up to nearEnd + 120
         _inst.Clear();

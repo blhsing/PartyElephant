@@ -31,10 +31,10 @@ public partial class RallyView
         if (Args.Has("rally-tour-karts"))
         {
             // kart-aimed tour (cameras computed live around a racing kart at each stop): chase, side, low front, helicopter, three-quarter, per rank
-            string[] rigs = ["chase", "side", "low", "heli", "front"];
-            for (int i = 0; i < 20; i++) stops.Add(new($"kart_{rigs[i % rigs.Length]}_{i / rigs.Length}", Vector3.Zero, Vector3.Zero, 55, i % rigs.Length, (i * 3) % 7));
+            string[] rigs = ["chase", "side", "low", "heli", "front", "wake"];
+            for (int i = 0; i < (Args.Has("rally-tour-wake") ? 24 : 20); i++) stops.Add(new($"kart_{rigs[i % rigs.Length]}_{i / rigs.Length}", Vector3.Zero, Vector3.Zero, 55, i % rigs.Length, (i * 3) % 7));
             _tour = stops; _tourDir = Args.Value("rally-tour-dir") ?? Path.Combine(Path.GetTempPath(), "rally_tour");
-            Directory.CreateDirectory(_tourDir); _tourDwell = Args.Seconds("rally-tour-sec") ?? 2.2; _tourT = 8.0; _tourIx = 0;
+            Directory.CreateDirectory(_tourDir); _tourDwell = Args.Seconds("rally-tour-sec") ?? 2.2; _tourT = Args.Seconds("rally-tour-delay") ?? 8.0; _tourIx = 0;
             Log.Info("rally", $"tour: {stops.Count} kart stops -> {_tourDir}"); return;
         }
         Vector3 P(float s, float d, float y = 0) { var p = m.PositionAt(s, d); return new Vector3(p.X, p.Y + y, p.Z); }
@@ -133,6 +133,7 @@ public partial class RallyView
         {
             var live = _list.Where(k => k.Has && k.State != 6).OrderBy(k => k.Place).ToList();
             tk = live.Count == 0 ? null : live[Math.Min(s.Rank, live.Count - 1)];
+            if (s.Rig == 5) tk = live.FirstOrDefault(k => k.SkBrakeT > 0.2f || k.SkDriftT > 0.5f) ?? tk;       // the wake of a kart that is sliding or braking right now
             if (tk is not null)
             {
                 var up = Vector3.Up; var fw = new Vector3(Mathf.Sin(tk.Yaw), 0, -Mathf.Cos(tk.Yaw)); var rt = new Vector3(-fw.Z, 0, fw.X);
@@ -143,6 +144,7 @@ public partial class RallyView
                     case 1: p = tk.Pos + rt * 6f + fw * 2f + up * 2.2f; fv = 50; break;
                     case 2: p = tk.Pos + fw * 10f + rt * 3f + up * 1.7f; fv = 44; break;
                     case 3: p = tk.Pos - fw * 9f + up * 15f; l = tk.Pos + fw * 4f; fv = 50; break;
+                    case 5: p = tk.Pos - fw * 2.5f + up * 2.4f + rt * 0.5f; l = tk.Pos - fw * 11f; fv = 62; break;
                     default: p = tk.Pos + fw * 7f - rt * 4.5f + up * 2.4f; fv = 50; break;
                 }
                 _guardShotNo = 5000 + _tourIx;

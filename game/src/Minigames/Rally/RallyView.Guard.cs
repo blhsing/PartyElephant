@@ -2,6 +2,7 @@ using System.Linq;
 using System;
 using PartyElephant.Game.Rally;
 using Godot;
+using PartyElephant.Game.Highlights;
 using System.Collections.Generic;
 
 namespace PartyElephant.Game.Minigames;
@@ -154,6 +155,7 @@ public sealed partial class RallyView
         if (shotNo != _guardShotNo || kind != _guardKey) { _guardShotNo = shotNo; if (!_guardForced) { _guardShotAge = 0; _guardFail = 0; } }
         _guardKey = kind;
         _guardShotAge += (float)dt;
+        JitterSample(kind, dt);
         var s = GuardSubject(hlNow);
         if (s is null) return;
         bool ok = GuardSees(s, out float frac);
@@ -179,7 +181,93 @@ public sealed partial class RallyView
         if ((Args.Has("rally-perf") || Args.Has("rally-occ-check")) && Age - _guardLogAt > 15)
         {
             _guardLogAt = Age;
-            Log.Info("rally", "guard: subject visible on air " + string.Join(", ", System.Linq.Enumerable.Select(_guardStats, kv => $"{kv.Key} {100.0 * kv.Value.Ok / Math.Max(1, kv.Value.Frames):0.0}% of {kv.Value.Frames} fr ({kv.Value.Trips} trips)")) + "; failures: " + string.Join(", ", System.Linq.Enumerable.Select(_guardWhyCount, kv => $"{kv.Key}={kv.Value}")));
+            Log.Info("rally", "guard: subject visible on air " + string.Join(", ", System.Linq.Enumerable.Select(_guardStats, kv => $"{kv.Key} {100.0 * kv.Value.Ok / Math.Max(1, kv.Value.Frames):0.0}% of {kv.Value.Frames} fr ({kv.Value.Trips} trips)")) + "; camera jitter (mean |accel| m/s2 / vertical m/s2 / look deg/s2): " + string.Join(", ", System.Linq.Enumerable.Select(_jit, kv => $"{kv.Key} {kv.Value.Acc / Math.Max(1, kv.Value.N):0.0}/{kv.Value.YAcc / Math.Max(1, kv.Value.N):0.0}/{kv.Value.LookAcc / Math.Max(1, kv.Value.N):0}")) + "; faded instances now " + (_scene?.Fade.Faded ?? 0) + "; failures: " + string.Join(", ", System.Linq.Enumerable.Select(_guardWhyCount, kv => $"{kv.Key}={kv.Value}")));
         }
+    }
+}
+
+public sealed partial class RallyView
+{
+    private static readonly bool OldCam = Args.Has("rally-cam-old");
+    private float _stY; private int _stId = -1; private bool _stHas;
+    private Vector3 _panDir; private bool _panHas;
+
+    /// <summary>
+    /// The camera never follows the kart's bounce: the height of the subject is low-passed (about 0.25 s), and the pose is shifted by the difference, so the horizon stays
+    /// calm over bumps, landings and suspension travel while the kart still moves in the frame. Reset on cuts and when the subject changes.
+    /// </summary>
+    private void StabilizeY(bool hlNow, bool cut, double dt, ref Vector3 pos, ref Vector3 look)
+    {
+        if (OldCam || _split) return;
+        var s = GuardSubject(hlNow);
+        if (s is null) { _stHas = false; return; }
+        float y = s.Pos.Y;
+        if (!_stHas || s.Id != _stId || cut || !_camPlaced) { _stY = y; _stId = s.Id; _stHas = true; }
+        else _stY += (y - _stY) * Mg.Damp(4f, dt);
+        float off = _stY - y;
+        pos.Y += off; look.Y += off;
+    }
+
+    /// <summary>Pan and tilt are rate-limited (150 degrees per second) except on a cut or a trackside rail camera, which must sweep past a fast kart.</summary>
+    private void LimitPan(bool hlNow, bool cut, double dt)
+    {
+        if (OldCam || _split) return;
+        var d = _cLook - _cPos; float len = d.Length();
+        if (len < 0.5f) { _panHas = false; return; }
+        d /= len;
+        bool rail = hlNow && _hl.Current is { Rig: CamRig.Rail or CamRig.LowTight };
+        if (_panHas && !cut && !rail && _camPlaced)
+        {
+            float ang = _panDir.AngleTo(d), max = Mathf.DegToRad(150f) * (float)dt;
+            if (ang > max && ang > 1e-4f) { d = _panDir.Slerp(d, max / ang).Normalized(); _cLook = _cPos + d * len; }
+        }
+        _panDir = d; _panHas = true;
+    }
+
+    // jitter metric: second difference (acceleration) of the camera position and of the look direction, per shot kind
+    private Vector3 _jP1, _jP2, _jD1, _jD2; private double _jDt1; private int _jN;
+    private readonly Dictionary<string, (int N, double Acc, double YAcc, double LookAcc)> _jit = new();
+
+    private void JitterSample(string kind, double dt)
+    {
+        var p = _cam.GlobalPosition; var d = -_cam.GlobalBasis.Z;
+        if (_jN >= 2 && dt > 1e-4 && _jDt1 > 1e-4)
+        {
+            var v1 = (p - _jP1) / (float)dt; var v0 = (_jP1 - _jP2) / (float)_jDt1;
+            float h = (float)(dt + _jDt1) * 0.5f;
+            var a = (v1 - v0) / h;
+            var w1 = (d - _jD1) / (float)dt; var w0 = (_jD1 - _jD2) / (float)_jDt1;
+            float la = Mathf.RadToDeg(((w1 - w0) / h).Length());
+            if (a.Length() < 400f && la < 20000f)
+            {
+                _jit.TryGetValue(kind, out var j);
+                j.N++; j.Acc += a.Length(); j.YAcc += Math.Abs(a.Y); j.LookAcc += la;
+                _jit[kind] = j;
+            }
+        }
+        _jP2 = _jP1; _jP1 = p; _jD2 = _jD1; _jD1 = d; _jDt1 = dt; _jN++;
+    }
+
+    private readonly List<Vector3> _fadeCams = new(), _fadeSubs = new();
+
+    /// <summary>Feeds the dressing fade with the cameras on air and the karts they film: the subject of the shot plus the nearest karts in front of the lens.</summary>
+    private void UpdateFade(double dt, bool hlNow)
+    {
+        if (_scene is null || _split) return;
+        _fadeCams.Clear(); _fadeSubs.Clear();
+        _fadeCams.Add(_cam.GlobalPosition);
+        if (_ov is not null && _pipCam is not null && (_ov.PipOn || _ov.PipVisible)) _fadeCams.Add(_pipCam.GlobalPosition);
+        var subj = GuardSubject(hlNow);
+        if (subj is not null) _fadeSubs.Add(subj.Pos + Vector3.Up * 0.8f);
+        var c = _cam.GlobalPosition;
+        int added = 0;
+        foreach (var k in _list.Where(k => k.Has && k.State != 6 && k != subj && (k.Pos - c).LengthSquared() < 55f * 55f).OrderBy(k => (k.Pos - c).LengthSquared()))
+        {
+            var p = k.Pos + Vector3.Up * 0.8f;
+            if (_cam.IsPositionBehind(p)) continue;
+            _fadeSubs.Add(p);
+            if (++added >= 3) break;
+        }
+        _scene.Fade.Update(_fadeCams, _fadeSubs, dt);
     }
 }

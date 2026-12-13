@@ -35,6 +35,10 @@ public partial class RallyView : MgView
         public RallySurface Surf;
         public float Slip, CamDist;
         public int PrevState;
+        public float SkSpeed, SkBrakeT, SkDriftT;
+        public bool SkSeen;
+        public readonly bool[] SkHasW = new bool[4];
+        public readonly Vector3[] SkLast = new Vector3[4];
         public bool RutHas;
         public readonly bool[] RutHasW = new bool[2];
         public readonly Vector3[] RutLast = new Vector3[2];
@@ -404,6 +408,7 @@ public partial class RallyView : MgView
         _perf?.Tick(dt);
         UpdateEffects();
         UpdateSpray(dt);
+        UpdateSkids(dt);
         UpdateHud(f, order, started);
         UpdateTags(dt);
         // the sky follows whichever camera looks (it is huge: only the horizon matters)
@@ -659,6 +664,7 @@ public partial class RallyView : MgView
                 fov = FrameFov(pos, gs.Pos, Math.Min(fov, 60f), 0.22f);
             }
         }
+        StabilizeY(hlNow, cut, dt, ref pos, ref look);
         pos.Y = Math.Max(pos.Y, _scene.GroundY + 1.4f);
         pos.Y = Math.Max(pos.Y, _scene.Terrain.Height(pos.X, pos.Z) + 1.5f);       // never inside a hill or a drift
         if (!hlNow && _dir.Kind != ShotKind.Grid && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);       // every shot is zoomed to its subject
@@ -672,12 +678,15 @@ public partial class RallyView : MgView
             _cLook = posRate >= 40 && lookRate >= 40 ? look : _cLook.Lerp(look, Mg.Damp(lookRate, dt));
             _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(fov < _cFov ? 12 : 3, dt));       // zooming in follows quickly, zooming out slowly
         }
+        LimitPan(hlNow, cut, dt);
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
+        if (!OldCam) { shake *= 0.2f; if (shake.Length() > 0.03f) shake = shake.Normalized() * 0.03f; }       // a few centimetres at most
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
         RallyOcclusion.SetCamera(_cam.GlobalPosition, _cLook);
         GuardEvaluate(dt, hlNow, started);
+        UpdateFade(dt, hlNow);
         if (Args.Has("rally-occ-check") && _scene is not null)
         {
             var subj = hlNow && _hl.Current is { } hsx ? Find(hsx.Subject) : t1;

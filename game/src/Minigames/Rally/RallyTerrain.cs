@@ -126,6 +126,7 @@ public sealed class RallyTerrain
         kind = KSnow; lakeW = 0;
         float best = float.MaxValue, bestE = float.MaxValue;
         bool capped = false;
+        float drive = float.MaxValue;          // 0.3 m under the lowest drivable surface that covers this point: no embankment may rise above it
         int cx = (int)MathF.Floor(x / GridCell), cz = (int)MathF.Floor(z / GridCell);
         float lake = 0, lakeY = 0;
         var emb = new List<(float Y, int I)>(4);
@@ -143,6 +144,7 @@ public sealed class RallyTerrain
                     float ry = RefY(s, x, z);                   // the drivable surface here: banked plane, then flat; the snow stays below it
                     float cap = ry - Cornice + 0.38f * e;
                     if (cap < h) { h = cap; capped = true; }
+                    if (s.Ground && d <= s.Lim) drive = Math.Min(drive, ry - 0.3f);
                     if (s.Ground && d <= s.Lim + 60f)
                     {
                         // embankment: the ground climbs to the road edge in a rounded 1 : 1.6 slope, so a raised road sits on solid snow, not on legs
@@ -180,7 +182,7 @@ public sealed class RallyTerrain
                     }
                 if (!under) best2 = ey;
             }
-            if (best2 > h) { h = best2; capped = true; }
+            if (best2 > h) { h = Math.Min(best2, Math.Max(h, drive)); capped = true; }
         }
         if (lake > 0) { h = Mathf.Lerp(h, lakeY, lake); lakeW = lake; }
         h += Relief(x, z, bestE, capped, lake);
