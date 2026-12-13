@@ -8,9 +8,9 @@
 
 **Party Elephant** is a Christmas party game for up to **36 players**. One Windows laptop runs the game on the TV;
 everyone plays on their own phone's browser, with nothing to install. Join the laptop's Wi-Fi and the game opens on
-the phone by itself. Four minigames, a running ranking and a podium are followed by an optional **white elephant
-gift exchange**, where players unwrap and steal real gifts in reverse ranking order. Each unwrapped gift is
-photographed with a phone and cropped automatically.
+the phone by itself. Six minigames (among them two 3D kart games that the TV covers like a **live sports broadcast**),
+a running ranking and a podium are followed by an optional **white elephant gift exchange**, where players unwrap and
+steal real gifts in reverse ranking order. Each unwrapped gift is photographed with a phone and cropped automatically.
 
 The game is bilingual (Traditional Chinese / English) but shows one language at a time, on the TV, on every phone
 and in the installer.
@@ -24,7 +24,8 @@ and in the installer.
 - [How to play at a party](#how-to-play-at-a-party)
 - [The host screen (TV)](#the-host-screen-tv)
 - [The phone controller](#the-phone-controller)
-- [The four minigames](#the-four-minigames)
+- [The six minigames](#the-six-minigames)
+- [Live broadcast](#live-broadcast)
 - [White elephant gift exchange](#white-elephant-gift-exchange)
 - [Scoring and ranking](#scoring-and-ranking)
 - [Bots and demo mode](#bots-and-demo-mode)
@@ -43,6 +44,11 @@ and in the installer.
   and buttons elsewhere, and vibration on Android.
 - **Four original minigames**: Sizzle Cube (36-way split screen), Glide Academy, Trapdoor Twirl and Bumper Bash,
   with lively bots, physics pop-ups, trapdoors that really open, and splashes.
+- **Two 3D kart games** for up to 36 players: **Jingle Rally**, a race over two snowy tracks with off-road shortcut
+  trails, and **Jingle Pop**, a balloon battle in an outdoor winter arena. Each phone shows its own **3D chase view**
+  and is the steering wheel.
+- **Live broadcast on the TV** for the kart games: an automatic director cuts between the fights, plays **replays**
+  with the live race in a corner inset, calls out overtakes and lead changes, and ends on a reel of the best moments.
 - **Practice before every round.** Each game first runs as a no-score sandbox while the rules are shown on the TV
   and the phones. The round starts when everyone taps Ready.
 - **Points and ranking** after every round, with an animated 3D podium at the end.
@@ -53,7 +59,8 @@ and in the installer.
   Players can also type the address and the room code.
 - **72 chibi characters** with expressions and gestures that react to the game: cheering, sulking, dizzy, sneaky
   when stealing, love-struck when unwrapping.
-- **Bots** fill empty places, at four skill levels. **Demo mode** plays the game by itself on the TV until someone
+- **Bots** fill empty places, at four skill levels; in the kart games each bot also has its own driving personality.
+  **Demo mode** plays the game by itself on the TV until someone
   joins.
 - **Pause, kick, save and load at any time.** All settings are remembered. A history of every game keeps the
   final ranking and who got which gift, with photos.
@@ -138,6 +145,12 @@ other screens carry on at once.
 
 ![Pause screen](docs/media/en/tv-pause.jpg)
 
+When a player opens the settings on their phone during a minigame, the pause screen says **"Waiting for …"** with
+that player's avatar, the time until the game resumes by itself, and a "Don't wait" button for the host. The music
+turns down while the game is paused.
+
+![Pause while a player is in their phone settings](docs/media/en/tv-wait.jpg)
+
 **Victory moment**: when a minigame ends, the TV stays on it for about 4 s while the winners cheer (or taunt) to
 the camera and the losers nearby grieve. In Glide Academy the camera swings round to the front of the winners.
 
@@ -173,9 +186,9 @@ and vibration settings) and recognises them when they reconnect, even at the nex
 - **Sign-in popup**: if the popup cannot use the motion sensors or the camera (iPhone), the phone offers to continue
   in the real browser as the same player. If that hand-off is lost, the player picks themselves from a "That's me"
   list.
-- **Settings**: language, sound volume, vibration on/off, and quit (with a confirmation).
+- **Settings**: language, sound volume, vibration on/off, graphics quality, and quit (with a confirmation).
 
-**Controls**: each minigame uses one of four control schemes. The phone shows the rules and a Ready button during
+**Controls**: each minigame uses one of five control schemes. The phone shows the rules and a Ready button during
 practice. When a game needs motion, the phone asks for motion permission and calibrates while you hold it
 comfortably.
 
@@ -192,11 +205,39 @@ comfortably.
 | Tilt&nbsp;/&nbsp;Stick | Glide&nbsp;Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. Both steer the same way in the game. |
 | Stick&nbsp;+&nbsp;shove | Trapdoor&nbsp;Twirl | A floating on-screen stick (touch anywhere and drag) and a **Shove** button: a quick push on the nearest player, with a 2 s cooldown ring. |
 | Stick&nbsp;+&nbsp;charge&nbsp;dash | Bumper&nbsp;Bash | Stick to roll. **Hold** Dash to charge (the ring fills, FULL after 1 s; you roll slower meanwhile) and **release** to launch; a bigger charge hits harder and cools down longer. When a hit pops your ball into the air, the phone shows **Airborne!** and the controls rest until you land. |
+| Drive | Jingle&nbsp;Rally, Jingle&nbsp;Pop | Hold the phone sideways like a steering wheel and **tilt** to steer (or switch on **Touch steering** and slide your right thumb). Hold the right half of the screen for gas and the left half to brake (reverse from a standstill). Hold both while turning to **drift**: the sparks go blue, gold, then red, and letting go of the brake shoots you out with a boost. Jingle Pop adds an **Item** and a **Talent** button. |
 
 <p align="center">
   <img src="docs/media/en/phone-glide-pick.jpg" width="240" alt="Glide Academy rules: choose Tilt or Stick">
   <img src="docs/media/en/phone-airborne.jpg" width="240" alt="Bumper Bash: Airborne! after a pop-up">
 </p>
+
+**Kart games on the phone**: the phone draws its own **3D chase view** behind your kart, with the track, the scenery,
+the nearest rivals and Santa's sleigh overhead, and it predicts your kart's movement so steering feels immediate even
+over Wi-Fi. The HUD shows your place, lap or balloons, speed and the boost meter. In Jingle Pop it also shows your item
+slots and talent, status chips (shield, mirror, holly, invulnerable), a radar ring with the rivals' bearing and
+balloons, the closing-zone timer, and banners for item hits, the blizzard and Santa's presents. When you are knocked
+out you keep playing as a gremlin. After the race the phone follows the winner's victory lap.
+
+<p align="center">
+  <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone: 3D chase view at the start, the pack ahead, place 9 of 12, speed and boost meter">
+  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone: BLIZZARD! banner, three balloons, the radar ring, Santa's sleigh in the sky and the train behind">
+</p>
+
+**Graphics and settings in the kart games**: the gear button opens the settings sheet with the driving options
+(steering sensitivity, auto-accelerate, touch steering) on top. **Graphics** can be Auto, High, Standard or Light; Auto
+picks a level from a short benchmark and steps down if the phone cannot keep up, and a change applies at once,
+without reloading. Opening the settings while a minigame is running (in any game, not only the kart games) **pauses the game for everyone**: the phone says so and offers
+"Back to the game", the game resumes by itself after 60 s, and the others can choose not to wait after 15 s. The TV
+shows who it is waiting for (see the pause screen above), and phones and TV count down 3-2-1 when play resumes.
+
+<p align="center">
+  <img src="docs/media/en/phone-settings.jpg" width="420" alt="Settings sheet during a race: the game is paused for everyone, Back to the game, driving settings">
+  <img src="docs/media/en/phone-graphics.jpg" width="420" alt="Graphics setting: Auto, High, Standard, Light, with Your choice: High">
+</p>
+
+*The kart screenshots come from the real phone page in a headless browser at 844×390 (landscape), racing against 11
+bots on a local development server with Touch steering and High graphics.*
 
 **Vibration** adds feel on Android (Chrome, Edge, Samsung Internet, Firefox): a soft rumble while a face cooks, a
 strong buzz to flip, a tick when a dash is fully charged and a kick scaled by its power, bumps scaled by collision
@@ -225,10 +266,11 @@ gift is locked, and a "your gift was stolen!" moment. Any phone can take the pho
 video. Because a desktop browser has no motion sensors, the fallback controls are shown, and the connection badge
 reads "Relay".*
 
-## The four minigames
+## The six minigames
 
 Every minigame supports 1–36 players. Each one has its own music, sound, camera and character reactions, and is
-practised before it counts.
+practised before it counts. The two kart games, Jingle Rally and Jingle Pop, are still **opt-in**: they are not in the
+default set, and the settings offer them on a development server (`--dev`) or once one of them is selected.
 
 ### Sizzle Cube 滋滋骰子牛
 
@@ -289,6 +331,108 @@ Everyone rolls around a frozen pond inside a bumper ball. **Bump the others off 
   has run out completely, so the endgame duels always produce a winner.
 
 Players rank in reverse order of falling off.
+
+### Jingle Rally 叮噹飆車
+
+![Jingle Rally on Santa's Workshop Run: a close fight on the TV, with the standings tower and the minimap](docs/media/en/rally-race.jpg)
+
+A 3D kart race for up to 36 players, two to five laps (three by default) of **Santa's Workshop Run** or **Toyland
+Circuit**, by day or by night, sometimes mirrored. There are six festive cars with different speed, acceleration,
+grip, weight and drift (players drive the all-round Dasher for now; the bots use all six), each driven by the player's
+own character, who leans into the turns and cheers or sulks with the race. Drift through
+corners for a boost, take the boost pads and the jumps, and stay on the road: there are no guard rails, the snowy verge
+is slow, and a kart that drives off the edge or into a ravine is carried back by an elf. Whoever finishes first starts
+a 30-second countdown for everyone else. The grid is the reverse of the overall ranking, so the last-placed player
+starts on pole.
+
+- **Off-road shortcut trails.** Santa's Workshop Run forks three times onto an unpaved trail: a **frozen creek** bed
+  that runs into an ice cave, a **snowmobile track** with marker poles out to a jetty jump, and a rutted **dirt track**
+  through a timber-propped rock tunnel. They are shorter but rougher, and the bots take them by their appetite for
+  risk.
+
+| Frozen creek into the ice cave | Snowmobile track | Dirt track and rock tunnel |
+|---|---|---|
+| ![The frozen creek trail running into an ice cave](docs/media/en/rally-trail-creek.jpg) | ![The snowmobile trail with marker poles](docs/media/en/rally-trail-snowmobile.jpg) | ![The rutted dirt trail running into a timber-propped tunnel through a rock hill](docs/media/en/rally-trail-dirt.jpg) |
+
+- **The road itself.** Patches of ice and snow have natural, ragged edges instead of painted rectangles, and there is
+  always a clear lane of plain road beside them. Boost pads glow with slow chevrons and never cover the full width of
+  the road. Tunnels run under real hills behind thick stone portals.
+- **A solid world.** Trees, lamp posts, snowmen and presents by the road are solid, and the swinging arms and spinning
+  blades shove a kart aside. Karts are rigid bodies that bump and shove without damage; their bodies squat and bob on
+  the suspension after a jump or a hit, a hard T-bone can roll a light car over, and the exhaust is a short, subtle
+  flame. Gift and item boxes vanish when a kart takes one and come back later.
+- **Santa's flyover.** Two or three times a race Santa's sleigh flies over the track, the reindeer following one
+  another round the turns like a real team, and drops presents on the road ahead; whoever picks one up gets a boost.
+- **Victory lap.** When the race is decided the winner drives on for a victory lap: the TV opens on the driver's face,
+  swings around the passing car, then the director moves on before the results.
+
+| Ice patch with a natural edge | Stone tunnel portal under a hill |
+|---|---|
+| ![An ice patch with a ragged natural edge and a clear lane of road beside it](docs/media/en/rally-ice.jpg) | ![A thick stone tunnel portal with a wreath and lanterns under a snowy hill](docs/media/en/rally-tunnel.jpg) |
+
+| Santa's sleigh team over the track | The winner's face cam |
+|---|---|
+| ![Santa's sleigh and reindeer flying over the track as a chain, with the "Ho ho ho!" banner](docs/media/en/rally-santa.jpg) | ![Victory lap: the camera faces the winner in the car right after the finish](docs/media/en/rally-victory.jpg) |
+
+![Toyland Circuit: a replay of a lead change over a boost pad with glowing chevrons, the live race in the corner inset](docs/media/en/rally-toyland.jpg)
+
+*Toyland Circuit, in a replay: a boost pad with its chevrons, and the live race in the corner inset.*
+
+With one to four human players (and the setting on), the TV splits into a chase camera per player instead of the
+broadcast.
+
+### Jingle Pop 叮噹爆爆樂
+
+![Jingle Pop: a replay of a direct hit by the carousel, the live arena in the corner inset, the balloon standings on the left](docs/media/en/pop-battle.jpg)
+
+A balloon battle on the same karts, in an outdoor winter arena late on a winter afternoon: a hill with ramps, ice
+patches, a turning **carousel** round a giant Christmas tree, a **train** circling on its track, gift stacks, snowmen
+and cottages, with snowy peaks and a lit village beyond. The arena grows with the number of players (three rings for
+up to 8, 20 and 36). Every kart carries **three balloons** (four at most).
+
+- **Popping and stealing.** Pop rivals' balloons with items, or ram them while boosting to **steal** one; landing on a
+  kart from above steals too. Plain bumps pop nothing.
+- **Gremlins.** A player who loses the last balloon comes back as a small, fast wind-up **gremlin** that bursts a
+  balloon of whoever it touches, until a ram, an item or a holly wreath stops it.
+- **Items and talents.** Gift boxes give one of 16 items into two slots (Cocoa Turbo, snowballs, a homing robin, a
+  present bomb, an eggnog slick, a rolling fruitcake, the Bauble Shield, the Mirror Star, a jack-in-the-box, the holly
+  wreath, a spare balloon, firecrackers, the mistletoe magnet, the wind-up key, the snow cannon and more); trailing
+  players get more defensive items. Each kart also has a talent with a recharge (Sugar Rush, Group Hug, Ice Rink, Tow
+  Hook, Soot Cloud, Switcheroo).
+- **The arena fights back.** Hot cocoa rises from the rim in stages and costs a balloon every few seconds to anyone
+  left outside. Twice a match a **blizzard** (the Shake) whirls in from the hills: gravity and grip drop, everything
+  is pulled toward the centre and the item boxes empty. The train and the swinging arms are solid and shove karts
+  aside; Santa's sleigh drops presents that hold an item.
+- **The winner** is the last kart with balloons, or the one with the most balloons when time runs out (3½ minutes by
+  default, 2 to 5 in the settings). The winner then cruises a victory circle on the TV and on every phone.
+
+| A direct hit bursts the balloons | Blizzard whirlwind |
+|---|---|
+| ![A snowball direct hit: balloons bursting into pieces around two karts](docs/media/en/pop-items.jpg) | ![The BLIZZARD WHIRLWIND banner, a kart with the Ice Rink talent and the cocoa standings](docs/media/en/pop-blizzard.jpg) |
+
+## Live broadcast
+
+In the kart games the TV is a live sports broadcast rather than a fixed camera.
+
+![A replay of an overtake on the TV: the REPLAY stamp with the move and the driver, the live race in the corner inset](docs/media/en/tv-replay.jpg)
+
+- **The director** picks the shots by itself: the start-grid sweep, the leader, the closest battle, a helicopter view,
+  trackside and long-lens cameras for big air, a crash camera, the finish line and the winner. In Jingle Pop it goes to
+  duels, hunted karts with one balloon left, item hits, pops, gremlin attacks, knock-outs, the closing cocoa and the
+  winner.
+- **Highlights and replays.** Overtakes, lead changes, big hits, jumps, falls, pops and steals become highlight
+  shots. The best moments are replayed in slow motion from another angle, between a snowflake-and-ribbon wipe, while
+  the race goes on in a **picture-in-picture inset** marked LIVE; the game never waits for a replay.
+- **Callouts.** A REPLAY stamp with the move, the driver and the speed, an event bug in the corner, lower thirds for
+  lead changes, a last-lap lead change and the finish, a ticker of race events, the standings tower and the minimap.
+- **The reel.** Before the results the three best moments of the race play once more in slow motion.
+- **Calm cuts.** A shot holds for a few seconds unless something urgent happens, and props, hills and tunnel portals
+  between the camera and its kart turn see-through instead of forcing a cut. In Jingle Pop the whole picture cuts at
+  most once a second, a camera rises over an obstacle rather than cutting away, and a kart that is carried back is
+  followed with one clean cut instead of a slide across the arena.
+
+With one to four human players and split screen on, there are no highlights, replays or inset: the players need their
+own views.
 
 ## White elephant gift exchange
 
@@ -354,6 +498,11 @@ its photo already cropped to the plant.
   their points count.
 - **Skill**: Easy, Normal, Hard or Expert, for all bots or per bot (click a bot card in the lobby). Bots have
   original names and a robot badge. A human can take a bot's character or name, and the bot picks another.
+- **Personalities** in the kart games, fixed for a race and different for each bot. In Jingle Rally the bots spread
+  across the road on lanes of their own instead of driving nose to tail, take different shortcuts by their appetite
+  for risk, and pass, cover and make small mistakes each in their own way. In Jingle Pop each bot is a hunter, an
+  evader, a collector, an opportunist or a defender with its own home ground in the arena, and the bots share out the
+  prey and the item boxes instead of all chasing the same one.
 - **Demo mode**: with no phones joined, Start becomes **Start demo**. The game then plays itself: practice is
   skipped, every screen advances on its own, and it loops into a new game. Between minigames a DEMO ribbon and a
   "Join now!" card with the Wi-Fi details show; both hide while a minigame is on screen. When a phone joins, the game returns to the lobby at the next round break. Demo games are not saved to
@@ -442,6 +591,10 @@ Windows 11 Pro):
   60 fps with 36 players.
 - The phone page against the real server in a headless browser at phone sizes (join, all four controllers with
   touch fallbacks, white elephant, camera with a fake video device).
+- The kart games with 12 and 36 bots: the TV holds 60 fps with 36 karts, replays included. The phone's own kart
+  physics matches the laptop's to about 0.1 m on average in scripted drives, and with simulated latency the kart on
+  the phone stays on average about 0.2 m (direct) to 0.4 m (relay) from where the laptop has it. Phone rendering was measured in
+  headless Edge on the laptop only.
 - The Azure relay and direct WebRTC from a real Chromium browser (on the same machine): direct about 15 ms and relay
   about 150 ms round trip, with switching both ways.
 - Starting, restarting and stopping the hotspot, and restoring the user's own hotspot settings, also after a
@@ -465,6 +618,8 @@ Windows 11 Pro):
   laptop so far), and the lag over the Azure relay.
 - The phone's sizzle sound on iPhone, and how the new Bumper pop-ups, charge-up dash and Trapdoor shove feel with
   real players (tuned with bots).
+- The kart games on real phones: tilt steering and its axis signs on iOS and Android, how driving feels, frame rate,
+  battery and heat with 36 karts, haptics, and whether the graphics benchmark picks a sensible level.
 - Running the installer: UAC, the network setup, repair, uninstall and Modify.
 - Fullscreen on a 4K TV, and the game's sound and music, which no one has listened to yet.
 
@@ -500,7 +655,7 @@ there is no installed copy. Useful game switches: `--win` (window instead of ful
 
 | Folder | What |
 |---|---|
-| `src/PartyElephant.Core` | rules: session, scoring, settings, white elephant, bots, the four minigame simulations (no engine dependency) |
+| `src/PartyElephant.Core` | rules: session, scoring, settings, white elephant, bots, the six minigame simulations (no engine dependency) |
 | `src/PartyElephant.Server` | the laptop server: game loop, phone and TV protocols, WebRTC + Azure relay, captive portal, photos and auto-crop, saves |
 | `src/PartyElephant.Net` | Windows hotspot, internet source switching, the one-time elevated network setup |
 | `src/PartyElephant.Cloud` | the Azure app: phone page, WebRTC signaling, relay (stateless) |
