@@ -4,14 +4,14 @@
 // and two-way speed strips). Strip scenarios carry the sim's `strip` events (`ev`: [tick, code]) for the timing.
 // node web/test/parity.mjs [--verbose]
 import fs from 'node:fs';
-import { TrackModel } from '../play/js/rallytrack.js';
+import { TrackModel, wrapAngle } from '../play/js/rallytrack.js';
 import { KartSim, CARS } from '../play/js/rallykart.js';
 import { parseSanta } from '../play/js/santa.js';
 import { buildElement, deckDown, trapOpen, platformCentre, platformVelocity, armEnd, ball, icicleState } from '../play/js/rallyelements.js';
 
 const root = new URL('.', import.meta.url);
 export const V = JSON.parse(fs.readFileSync(new URL('rally-vectors.json', root), 'utf8'));
-export const F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'om', 'gr', 'dr', 'bo', 'sf', 's', 'd', 'rt', 's_', 'ce', 'st'];
+export const F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'om', 'gr', 'dr', 'bo', 'sf', 's', 'd', 'rt', 's_', 'ce', 'st', 'pt', 'rl', 'yk', 'tb'];
 export const CAR = ['dasher', 'gingersnap', 'snowplow', 'cometsled', 'windup', 'bigstocking'];
 const row = (r) => Object.fromEntries(F.map((k, i) => [k, r[i]]));
 
@@ -71,6 +71,7 @@ export function runScenarios(suite, verbose = false) {
     const inputs = []; for (const [n, st, b] of sc.runs) for (let t = 0; t < n; t++) inputs.push([st, b & 1, b & 2]);
     let max = 0, sum = 0, n = 0, endErr = 0, firstBad = -1, maxH = 0, vergeTicks = 0, grBad = 0, rtBad = 0, sfBad = 0, maxBo = 0, maxS = 0, trick = 0, hits = 0, pads = 0, roofs = 0, routes = 0, maxAir = 0, ticks = 0;
     let stBad = 0, stOn = 0, stSrv = 0, maxSpd = 0;
+    let poseSum = 0, poseN = 0, poseMax = 0;                    // body pitch + roll against the server (rad)
     const portEv = [];                                          // [tick, code] of the port's strip events
     for (let i = 1; i <= inputs.length; i++) {
       kart.tick(...inputs[i - 1]); ticks = i;
@@ -86,6 +87,7 @@ export function runScenarios(suite, verbose = false) {
       const e = Math.hypot(kart.x - r.x, kart.z - r.z);
       max = Math.max(max, e); sum += e; n++; endErr = e;
       maxH = Math.max(maxH, Math.abs(kart.y - r.y));
+      if (r.pt != null && r.tb !== 1) { const pe = Math.abs(kart.body.pitch - r.pt) + Math.abs(kart.body.roll - r.rl); poseSum += pe; poseN++; poseMax = Math.max(poseMax, pe); }
       if (e > 0.5 && firstBad < 0) firstBad = i;
       if (v.gr !== r.gr) grBad++;
       if (v.rt !== r.rt) rtBad++;
@@ -104,7 +106,7 @@ export function runScenarios(suite, verbose = false) {
       let best = null; for (const [pt, pc] of portEv) if (pc === code && (best == null || Math.abs(pt - tk) < Math.abs(best))) best = pt - tk;
       return best;
     });
-    out.push({ name: sc.name, ticks, stBad, stOn, stSrv, maxSpd, evSrv: (sc.ev || []).filter((e) => e[0] <= ticks).length, evPort: portEv.length, evDt, maxErr: max, meanErr: n ? sum / n : 0, endErr, maxYErr: maxH, firstOver50cm: firstBad, vergeTicks, srvFall, portFall, grBad, rtBad, sfBad, maxBo, maxS, trick, hits, pads, roofs, routes, santaTaken, srvTaken: sc.santaTaken ? sc.santaTaken.length : 0, samples: n, rtEnd: rows[rows.length - 1].rt });
+    out.push({ name: sc.name, ticks, stBad, stOn, stSrv, maxSpd, evSrv: (sc.ev || []).filter((e) => e[0] <= ticks).length, evPort: portEv.length, evDt, maxErr: max, meanErr: n ? sum / n : 0, endErr, maxYErr: maxH, firstOver50cm: firstBad, vergeTicks, srvFall, portFall, grBad, rtBad, sfBad, maxBo, maxS, trick, hits, pads, roofs, routes, santaTaken, srvTaken: sc.santaTaken ? sc.santaTaken.length : 0, samples: n, rtEnd: rows[rows.length - 1].rt, poseMean: poseN ? poseSum / poseN : 0, poseMax });
   }
   return out;
 }
@@ -116,12 +118,14 @@ export function runDuels(suite, withBumps = true) {
     const rows = sc.rows.map(row), rr = sc.rrows.map(row);
     const kart = new KartSim(model, CAR.indexOf(sc.car)); kart.seed = 4; kart.playerId = 100;
     kart.load({ ...rows[0], car: CAR.indexOf(sc.car), s: 0 });
-    const mass = CARS[CAR.indexOf(sc.rcar)].mass;
+    const rc = CAR.indexOf(sc.rcar), mass = CARS[rc].mass;
     let t = 0, bumps = 0;
     if (withBumps) kart.rivals = (sub) => {
-      // the rival as it was before this tick's contact: the C# step moves both, then separates them
-      const a = rr[t], b = rr[Math.min(t + 1, rr.length - 1)], f = (sub + 1) / 2;
-      return [{ x: a.x + (b.x - a.x) * f, y: a.y, z: a.z + (b.z - a.z) * f, vx: a.vx, vz: a.vz, mass }];
+      // the rival as it was before this substep's contact: the C# step moves both, then separates them (its velocity: the tick's start for the
+      // first substep, the tick's end for the second, which follows the first substep's contact)
+      const a = rr[t], b = rr[Math.min(t + 1, rr.length - 1)], d = 1 / 120, v = sub === 0 ? a : b;
+      const x = sub === 0 ? a.x + a.vx * d : b.x, z = sub === 0 ? a.z + a.vz * d : b.z, h = sub === 0 ? a.h + (a.om + (a.yk || 0)) * d : b.h;
+      return [{ x, y: a.y, z, h, w: v.om + (v.yk || 0), vx: v.vx, vz: v.vz, car: rc, mass }];
     };
     let max = 0, sum = 0, n = 0, endErr = 0, srvMin = Infinity;
     const T = rows.length - 1;

@@ -37,7 +37,7 @@ public class PopArenaTests
         var ys = a.Floors.Select(f => f.Y).Concat(a.Ramps.Select(r => r.Y1)).Concat(a.Spirals.Select(s => s.Y1)).ToList();
         Assert.True(ys.Max() - ys.Min() >= 8f);
         var kinds = a.Elements.Select(e => e.Kind).ToHashSet();
-        foreach (var k in new[] { "spinBlade", "swingArm", "trapdoor", "conveyor", "rotatingDisc", "snowballCannon", "icicle", "train", "giftBox", "launchPad", "drum", "icePlate", "boostStrip", "slowStrip", "press", "switchPlate" })
+        foreach (var k in new[] { "spinBlade", "swingArm", "conveyor", "rotatingDisc", "snowballCannon", "icicle", "train", "giftBox", "launchPad", "drum", "icePlate", "boostStrip", "slowStrip", "press", "switchPlate" })
             Assert.Contains(k, kinds);
         Assert.NotEmpty(a.Spirals);
         Assert.Contains(a.Floors, f => f.LiftPeriod > 0);

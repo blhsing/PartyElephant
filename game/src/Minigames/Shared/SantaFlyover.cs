@@ -124,7 +124,8 @@ public partial class SantaFlyover : Node3D
             if (Math.Abs(a - g.Fade) < 0.004f && !(target == 0f && a > 0f)) continue;
             if (target == 0f && a < 0.01f) a = 0f;
             g.Fade = a;
-            foreach (var geo in g.Geos) if (IsInstanceValid(geo)) geo.Transparency = a * 0.94f;
+            // a barely-there fade stays opaque: any Transparency > 0 moves the present into the transparent pass
+            foreach (var geo in g.Geos) if (IsInstanceValid(geo)) geo.Transparency = a < 0.08f ? 0f : a * 0.94f;
         }
     }
 
@@ -190,10 +191,11 @@ public partial class SantaFlyover : Node3D
         for (int i = 0; i < _legs.Count; i++) _legs[i].Rotation = new Vector3(Mathf.Sin((float)_age * 9f + i * 1.7f) * 0.6f, 0, 0);
         // sparkle trail from the runners
         var tp = _trail is not null ? _trail.GlobalPosition : _sleigh.ToGlobal(new Vector3(0, 0.3f, 2.4f));
-        for (int i = 0; i < 3; i++)
+        var glit = KartFireSmoke.Of(_fx);
+        for (int i = 0; i < 4; i++)
         {
-            var col = i == 0 ? Mg.Gold : i == 1 ? Colors.White : new Color("FF9AA5");
-            _fx.Emit(MgParticles.Shape.Sparkle, tp + _fx.RandDir() * 0.6f, _fx.RandDir() * 0.8f + Vector3.Down * 0.6f, col, 1.4f, 0.55f * _scale, 0.05f, gravity: 0.6f, drag: 0.6f, rotVel: 3f);
+            var col = i < 2 ? new Color(1f, 0.82f, 0.45f) : i == 2 ? new Color(1f, 0.97f, 0.92f) : new Color(1f, 0.72f, 0.78f);
+            glit.Glitter(tp + _fx.RandDir() * 0.6f * _scale, _fx.RandDir() * 0.8f + Vector3.Down * 0.6f, col, 0.5f * _scale);
         }
         if (_bells is not null && !_bells.Playing) _bells.Play();
         if (!_hoMid && u > 0.5f) { _hoMid = true; Mg.Sfx("santa_hohoho", -3, 0.97f, 1.0); }
@@ -224,15 +226,14 @@ public partial class SantaFlyover : Node3D
                     gift.Root.Position = p;
                     gift.Root.Rotation = new Vector3(Mathf.Sin(f * 9f) * 0.35f, f * 6.3f, Mathf.Cos(f * 7f) * 0.3f);
                     gift.Chute.Visible = true;
-                    if (_fx.Rand(0, 1) < 0.35f) _fx.Emit(MgParticles.Shape.Sparkle, p + Vector3.Up * 2.4f, Vector3.Zero, Mg.Gold, 0.7f, 0.35f, 0.05f);
+                    if (_fx.Rand(0, 1) < 0.35f) KartFireSmoke.Of(_fx).Glitter(p + Vector3.Up * 2.4f + _fx.RandDir() * 0.8f, Vector3.Down * 0.3f, new Color(1f, 0.85f, 0.5f), 0.3f);
                 }
                 else
                 {
                     if (!gift.Landed)
                     {
                         gift.Landed = true; gift.Chute.Visible = false;
-                        _fx.Puff(land + Vector3.Up * 0.2f, 1.3f, 9, new Color("F2FBFF"));
-                        _fx.Emit(MgParticles.Shape.GroundRing, land + Vector3.Up * 0.08f, Vector3.Zero, Colors.White, 0.6f, 0.5f, 3.2f, alpha: 0.7f);
+                        KartFireSmoke.Of(_fx).SnowPuff(land, 1.1f);      // powder thrown up and rolling out in a ring
                         Mg.Sfx("boing", -14, 1.4f, 0.12);
                     }
                     float left = (et - tick) / 60f;
@@ -240,7 +241,7 @@ public partial class SantaFlyover : Node3D
                     gift.Root.Position = land + Vector3.Up * (0.1f + Mathf.Abs(Mathf.Sin((float)_age * 2f + id)) * 0.15f);
                     gift.Root.Rotation = new Vector3(0, (float)_age * 0.8f + id, 0);
                     gift.Root.Scale = Vector3.One * pulse;
-                    if (_fx.Rand(0, 1) < 0.06f) _fx.Emit(MgParticles.Shape.Star, land + Vector3.Up * 1.6f, Vector3.Up * 0.8f, Mg.Gold, 0.8f, 0.4f, 0.05f);
+                    if (_fx.Rand(0, 1) < 0.08f) KartFireSmoke.Of(_fx).Glitter(land + Vector3.Up * 1.4f + _fx.RandDir() * 0.5f, Vector3.Up * 0.5f, new Color(1f, 0.85f, 0.5f), 0.22f);
                 }
             }
         }
@@ -279,6 +280,7 @@ public partial class SantaFlyover : Node3D
         if (_cut.GetParent() is null) AddChild(_cut);
         _cut.Environment = main.Environment; _cut.Attributes = main.Attributes; _cut.Far = main.Far; _cut.CullMask = main.CullMask; _cut.Fov = 48;
         _cut.GlobalPosition = p + side * (10f + _team * 0.7f) * _scale - Vector3.Up * 4.5f;
+        MoonFill(_cut);
         _cut.LookAt(ShotTarget(), Vector3.Up);
         _restore = main;
         _cut.MakeCurrent();
@@ -355,6 +357,7 @@ public partial class SantaFlyover : Node3D
         _sleigh = new Node3D { Name = "Sleigh", Visible = false };
         _sleigh.AddChild(model);
         if (lod is not null) { lod.Scale = Vector3.One * _scale; _sleigh.AddChild(lod); }
+        if (lod is not null || model.Name != "ProceduralSleigh") AddLights(_sleigh);
         AddChild(_sleigh);
         SetLayers(_sleigh);
         var bells = AudioService.Instance?.GetSfxStream("santa_bells");
@@ -380,14 +383,75 @@ public partial class SantaFlyover : Node3D
                 ap.Play(clip);
             }
             model.RotationDegrees = new Vector3(0, 180, 0);       // glTF forward is +Z, scenes face -Z (ModelRegistry)
+            var tuned = new Dictionary<Material, Material>();
             foreach (var gi in AllGeometry(model))
             {
+                if (gi is MeshInstance3D mi && mi.Mesh is { } mesh)
+                    for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                        if (mesh.SurfaceGetMaterial(i) is BaseMaterial3D bm)
+                        {
+                            if (!tuned.TryGetValue(bm, out var t)) tuned[bm] = t = Tune(bm);
+                            if (t != bm) mi.SetSurfaceOverrideMaterial(i, t);
+                        }
                 gi.VisibilityRangeBegin = from; gi.VisibilityRangeEnd = to;
                 gi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;   // high in the sky: its shadow would only flicker over the far cascades
             }
             return model;
         }
         catch (Exception e) { Log.Warn("santa", $"sleigh model {path}: {e.Message}"); return null; }
+    }
+
+    /// <summary>Material touches the glTF cannot carry: hair cards take their per-card coat colour from the vertex colours, keep the strand
+    /// tips at a distance (lower alpha cut); Santa's velvet and fur get a soft pile sheen at grazing angles.</summary>
+    private static Material Tune(BaseMaterial3D m)
+    {
+        string n = m.ResourceName ?? "";
+        if (n.Contains("Card"))
+        {
+            var c = (BaseMaterial3D)m.Duplicate();
+            c.VertexColorUseAsAlbedo = true;
+            c.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
+            c.AlphaScissorThreshold = 0.35f;
+            c.CullMode = BaseMaterial3D.CullModeEnum.Back;       // one-sided cards facing out of the coat (surface normals)
+            return c;
+        }
+        if (n.StartsWith("santa_body"))
+        {
+            var c = (BaseMaterial3D)m.Duplicate();
+            c.RimEnabled = true; c.Rim = 0.35f; c.RimTint = 0.55f;
+            return c;
+        }
+        return m;
+    }
+
+    /// <summary>True when the scene's brightest sun is dim (Jingle Rally at night): the team gets its lantern glow and the sky shot a moon fill.</summary>
+    private bool _night;
+
+    /// <summary>Lighting for the team, so the textures read against a dark sky: the warm glow of the sleigh's carriage lanterns (always, brighter
+    /// at night) on the sleigh, Santa and the wheel pair; at night also a cool moonlight fill carried by the sky-shot camera (see UpdateCut).</summary>
+    private void AddLights(Node3D sleigh)
+    {
+        float sun = 0f;
+        void Scan(Node n) { if (n is DirectionalLight3D d && d.Visible) sun = MathF.Max(sun, d.LightEnergy); foreach (var c in n.GetChildren()) Scan(c); }
+        if (IsInsideTree()) Scan(GetTree().Root);
+        _night = sun > 0f && sun < 1.2f;
+        float k = _night ? 1f : 0.35f;
+        foreach (int sx in new[] { -1, 1 })
+            sleigh.AddChild(new OmniLight3D { Name = "Lantern", Position = new Vector3(sx * 0.83f, 1.15f, -1.05f) * _scale, LightColor = new Color(1f, 0.72f, 0.42f),
+                LightEnergy = 2.4f * k, OmniRange = 8f * _scale, OmniAttenuation = 1.3f, ShadowEnabled = false, LightCullMask = _layers });
+        if (_night)
+            sleigh.AddChild(new OmniLight3D { Name = "SleighGlow", Position = new Vector3(0, 2.8f, 0.2f) * _scale, LightColor = new Color(1f, 0.8f, 0.55f),
+                LightEnergy = 1.2f, OmniRange = 6f * _scale, OmniAttenuation = 1.2f, ShadowEnabled = false, LightCullMask = _layers });
+        Log.Info("santa", $"{_game}: lights for {(_night ? "night" : "day")} (sun {sun:0.00})");
+    }
+
+    /// <summary>The moon fill: a narrow cool spot from just above the sky-shot camera along its view, so the side of the team facing the
+    /// lens is lit (no silhouettes against the night sky). Only the team and the empty sky lie in its cone.</summary>
+    private void MoonFill(Camera3D cam)
+    {
+        if (!_night || cam.GetNodeOrNull("MoonFill") is not null) return;
+        cam.AddChild(new SpotLight3D { Name = "MoonFill", Position = new Vector3(0, 1.5f, 0), LightColor = new Color(0.66f, 0.75f, 1f), LightEnergy = 9f,
+            SpotRange = 200f, SpotAngle = 26f, SpotAttenuation = 0.5f, SpotAngleAttenuation = 0.6f, ShadowEnabled = false, LightCullMask = _layers, Layers = _layers });
     }
 
     private static IEnumerable<GeometryInstance3D> AllGeometry(Node n)
@@ -486,14 +550,35 @@ public partial class SantaFlyover : Node3D
         return root;
     }
 
-    /// <summary>The rally set's textured gift box (ribbon and bow; also the item box), else the plain present, else boxes in code.</summary>
+    /// <summary>Santa's wrapped parcel with a kraft gift tag (prop_santa_present), else the rally item box, else the plain present, else boxes in code.</summary>
     private static readonly Lazy<GlbMesh?> Present = new(() =>
     {
-        string stem = GlbProp.Exists("wk_gift_box_boost") ? "wk_gift_box_boost" : GlbProp.Exists("prop_present") ? "prop_present" : "";
+        string stem = Array.Find(new[] { "prop_santa_present", "wk_gift_box_boost", "prop_present" }, GlbProp.Exists) ?? "";
         var m = stem.Length > 0 ? GlbProp.Load(stem) : null;
         Log.Info("santa", m is null ? "present: procedural box" : $"present: {stem}.glb, {m.Mesh.GetSurfaceCount()} surfaces ({m.TexturedSurfaces} textured), {m.Triangles} tris");
         return m;
     });
+
+    private static readonly Lazy<GlbMesh?> ChuteGlb = new(() => GlbProp.Exists("prop_gift_chute") ? GlbProp.Load("prop_gift_chute", lods: false) : null);
+    private static Material[]? _presentMats, _chuteMats;
+
+    /// <summary>Per-instance copies of the mesh's materials that write depth in every pass: a present that fades near a camera goes through
+    /// the transparent pass, where without depth writes its own faces do not sort (the inside and snow cap drew over the foil: a white box).</summary>
+    private static void DepthAlways(MeshInstance3D mi, ref Material[]? cache)
+    {
+        int n = mi.Mesh.GetSurfaceCount();
+        if (cache is null)
+        {
+            cache = new Material[n];
+            for (int i = 0; i < n; i++)
+            {
+                var m = mi.Mesh.SurfaceGetMaterial(i);
+                if (m is BaseMaterial3D b) { b = (BaseMaterial3D)b.Duplicate(); b.DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Always; m = b; }
+                cache[i] = m;
+            }
+        }
+        for (int i = 0; i < n && i < cache.Length; i++) if (cache[i] is not null) mi.SetSurfaceOverrideMaterial(i, cache[i]);
+    }
 
     private Gift MakeGift()
     {
@@ -503,6 +588,7 @@ public partial class SantaFlyover : Node3D
             var size = gm.Bounds.Size;
             float s = 1.3f / Math.Max(0.1f, Math.Max(size.X, Math.Max(size.Y, size.Z)));
             var mi = new MeshInstance3D { Mesh = gm.Mesh, Scale = Vector3.One * s, Position = new Vector3(-gm.Bounds.GetCenter().X * s, -gm.Bounds.Position.Y * s, -gm.Bounds.GetCenter().Z * s) };
+            DepthAlways(mi, ref _presentMats);
             root.AddChild(mi);
         }
         else
@@ -514,13 +600,22 @@ public partial class SantaFlyover : Node3D
             Box(root, new Vector3(0.5f, 0.22f, 0.22f), new Vector3(0, 1.1f, 0), gold, new Vector3(0, 45, 25));
             Box(root, new Vector3(0.5f, 0.22f, 0.22f), new Vector3(0, 1.1f, 0), gold, new Vector3(0, -45, -25));
         }
-        // the ribbon parachute
-        var chute = new Node3D { Name = "Chute" };
-        var cm = Mat("FF9AA5"); cm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
-        chute.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.15f, BottomRadius = 1.25f, Height = 0.6f, RadialSegments = 10, CapBottom = false }, MaterialOverride = cm, Position = new Vector3(0, 2.7f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        var sm = Mat("FFF6E5");
-        foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 })
-            Box(chute, new Vector3(0.03f, 1.6f, 0.03f), new Vector3(sx * 0.6f, 1.85f, sz * 0.6f), sm, new Vector3(sz * 20, 0, -sx * 20));
+        // the ribbon parachute: prop_gift_chute.glb (silk canopy and cords, attach point at its origin) on the lid, else a cone in code
+        var chute = new Node3D { Name = "Chute", Position = new Vector3(0, 1.25f, 0) };
+        if (ChuteGlb.Value is { } cg)
+        {
+            var cmi = new MeshInstance3D { Mesh = cg.Mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            DepthAlways(cmi, ref _chuteMats);
+            chute.AddChild(cmi);
+        }
+        else
+        {
+            var cm = Mat("FF9AA5"); cm.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+            chute.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.15f, BottomRadius = 1.25f, Height = 0.6f, RadialSegments = 10, CapBottom = false }, MaterialOverride = cm, Position = new Vector3(0, 1.45f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            var sm = Mat("FFF6E5");
+            foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 })
+                Box(chute, new Vector3(0.03f, 1.6f, 0.03f), new Vector3(sx * 0.6f, 0.6f, sz * 0.6f), sm, new Vector3(sz * 20, 0, -sx * 20));
+        }
         root.AddChild(chute);
         AddChild(root);
         SetLayers(root);

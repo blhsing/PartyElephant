@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>models harness</title>
+<!-- Dev harness (web/test/models-serve.mjs): the phone's Rally / Pop 3D view on a fixed scene, in full or light model mode, for screenshots and
+     frame timing. ?game=rally|pop  ?models=full|light (omit: auto, gpucaps.js)  ?w=&h= canvas size (CSS px)  ?move=1 karts drive
+     window.__result: { ready, mode, stats, timing: { meanMs, p95Ms, fps } } once the models are in and 3 s were timed. -->
+<style>html, body { margin: 0; background: #000; } #stage { position: relative; } .ra3d { width: 100%; height: 100%; display: block; } #hud { position: fixed; left: 4px; top: 4px; font: 12px monospace; color: #fff; background: #0008; padding: 2px 4px; white-space: pre; }</style>
+<div id="stage"></div><div id="hud"></div>
+<script type="module">
+globalThis.__peShots = true;
+const q = new URLSearchParams(location.search);
+const game = q.get('game') || 'rally', W = +q.get('w') || 412, H = +q.get('h') || 860, move = q.has('move');
+const stage = document.getElementById('stage'), hud = document.getElementById('hud');
+stage.style.width = W + 'px'; stage.style.height = H + 'px';
+const R = (globalThis.__result = { ready: false });
+const { modelsMode } = await import('/js/gpucaps.js');
+R.decision = modelsMode();
+let view, scene;
+if (game === 'rally') {
+  const { TrackModel } = await import('/js/rallytrack.js');
+  const { createRally3D } = await import('/js/rally3d.js');
+  const json = await (await fetch('/data/rally/' + (q.get('track') || 'toyland-circuit') + '.json')).json();
+  const model = new TrackModel(json);
+  view = createRally3D({ model, night: q.has('night') });
+  const at = (s, lat) => { const p = model.positionAt(s, lat * model.positionAt(s, 0).half); return { x: p.x, y: p.y, z: p.z, psi: Math.atan2(p.tx, -p.tz) }; };
+  const s0 = model.startS + (+q.get('s') || 40);
+  scene = (t) => {
+    const ds = move ? t * 9 : 0;
+    const me = at(s0 + ds, 0.1);
+    const others = [[7, -0.45, 1, 2], [11, 0.4, 2, 3], [16, -0.1, 3, 4], [22, 0.5, 4, 5], [28, -0.5, 5, 6]].map(([d, lat, car, slot], i) => {
+      const p = at(s0 + d + ds * (0.9 + i * 0.03), lat); return { id: i + 2, x: p.x, y: p.y, z: p.z, h: p.psi, s: 0, car, slot };
+    });
+    const sk = { x: me.x + Math.sin(me.psi) * 42 - Math.cos(me.psi) * 6, y: me.y, z: me.z - Math.cos(me.psi) * 42 - Math.sin(me.psi) * 6, psi: me.psi };
+    const gp = at(s0 + 13 + ds, -0.75), gp2 = at(s0 + 20, 0.8);
+    return { me: { ...me, pitch: 0, vx: Math.sin(me.psi) * (move ? 9 : 0.1), vz: -Math.cos(me.psi) * (move ? 9 : 0.1), car: 0, tier: 0, boost: 0, s: 0, surf: 0, ce: 0 },
+      others, myslot: 1, roll: 0, horizon: true, t, eclock: t, steer: 0,
+      santa: { sleigh: { x: sk.x, y: sk.y + 11, z: sk.z, h: sk.psi + 1.9 }, gifts: [{ id: 1, x: gp.x, y: gp.y, z: gp.z, landed: true, spin: 0, fade: 1 }, { id: 2, x: gp2.x, y: gp2.y + 6, z: gp2.z, landed: false, spin: t, fade: 1 }] } };
+  };
+} else {
+  const { makePopWorld } = await import('/js/popdrive.js');
+  const { trainCarAngles } = await import('/js/popmodel.js');
+  const { createPop3D } = await import('/js/pop3d.js');
+  const json = await (await fetch('/data/pop/snow-globe.json')).json();
+  const { model, dyn } = makePopWorld(json, 12);
+  view = createPop3D({ model, dyn });
+  const train = model.elements.find((e) => e.data.kind === 'train');
+  const gy = (x, z) => { const g = model.groundAt(x, z, 30, dyn); return g.has ? g.y : 0; };
+  const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+  // look at the locomotive from inside the ring: T0 = a fixed element clock, the camera ~17 m from the engine
+  const T0 = +(q.get('t0') || 6), la = trainCarAngles(train.data, T0)[0], side = +(q.get('side') || 0.75), dist = +(q.get('d') || 17);
+  const lx = Math.sin(la) * 58, lz = -Math.cos(la) * 58, ia = Math.atan2(-lx, lz) + side;           // inward, turned
+  const mx = lx + Math.sin(ia) * dist, mz = lz - Math.cos(ia) * dist;
+  const psi = Math.atan2(lx - mx, -(lz - mz)) + (+q.get('yaw') || 0.3);
+  scene = (t) => {
+    const ec = move ? T0 + t : T0;
+    const fx = Math.sin(psi), fz = -Math.cos(psi), rx = Math.cos(psi), rz = Math.sin(psi);
+    const k = (f, s, car, slot, id) => { const x = mx + fx * f + rx * s, z = mz + fz * f + rz * s; return { id, x, y: gy(x, z), z, h: psi + 0.1 * id, s: 0, car, slot, b: 3 }; };
+    const others = [k(8, -3, 1, 2, 2), k(12, 3.5, 2, 3, 3), k(18, -1, 3, 4, 4), k(24, 4, 4, 5, 5), k(30, -4, 5, 6, 6)];
+    const sl = { x: mx + fx * 45, y: 16, z: mz + fz * 45, h: psi - 0.7 };
+    return { me: { x: mx, y: gy(mx, mz), z: mz, psi, pitch: 0, vx: fx * 0.1, vz: fz * 0.1, car: 0, tier: 0, boost: 0, s: 0, surf: 0, b: 3 }, others, pj: [], myslot: 1, roll: 0, horizon: true,
+      t, eclock: ec, steer: 0, zr: 0, santa: { sleigh: sl, gifts: [{ id: 1, x: mx + fx * 10 - rx * 5, y: gy(mx + fx * 10 - rx * 5, mz + fz * 10 - rz * 5), z: mz + fz * 10 - rz * 5, landed: true, spin: 0, fade: 1 }] } };
+  };
+}
+stage.append(view.el);
+const gl = view.el.getContext('webgl2') || view.el.getContext('webgl');
+const px = new Uint8Array(4);
+let last = performance.now(), t = 0, readyAt = 0, costs = [], intervals = [];
+const want = (st) => (st.models.mode === 'light' || st.models.off ? true : st.models.queued === 0 && st.models.loaded >= 3);
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; t += dt;
+  const c0 = performance.now();
+  view.render(scene(t), dt);
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);              // wait for the GPU: cost = JS + GPU of one frame
+  const cost = performance.now() - c0;
+  const st = view.stats();
+  if (!readyAt && t > 1 && want(st)) readyAt = now + 1500;
+  if (readyAt && now > readyAt) { costs.push(cost); intervals.push(dt * 1000); }
+  if (readyAt && now > readyAt + 3000 && !R.ready) {
+    const s = [...costs].sort((a, b) => a - b), iv = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+    R.timing = { frames: costs.length, meanMs: +(costs.reduce((a, b) => a + b, 0) / costs.length).toFixed(2), p95Ms: +s[Math.floor(s.length * 0.95)].toFixed(2), fps: +(1000 / iv).toFixed(1) };
+    R.stats = st; R.mode = st.models.mode; R.ready = true; document.title = 'ready';
+  }
+  hud.textContent = `${game} ${st.models.mode}${st.models.off ? ' (demoted)' : ''} ${st.models.why || ''}\nloaded ${st.models.loaded ?? '-'} glb draws ${st.models.draws ?? '-'} KB ${st.models.kb ?? '-'}\nframe ${cost.toFixed(1)} ms ${R.timing ? `mean ${R.timing.meanMs} p95 ${R.timing.p95Ms}` : ''}`;
+  if (q.has('nohud')) hud.style.display = 'none';
+}
+requestAnimationFrame(frame);
+</script>

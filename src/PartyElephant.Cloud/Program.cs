@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using PartyElephant.Cloud;
@@ -19,8 +21,33 @@ static string? FindWebRoot(string contentRoot)
     return null;
 }
 
+// The 3D views' full models (web/play/js/models3d.js, docs/PHONE_MODELS.md) are served at /models/: published inside play/models (copied from
+// game/assets/minigames by the csproj and deploy\deploy-azure.ps1), else the repo's game/assets/minigames when run from the source tree.
+static string? FindModelsRoot(string? webRoot, string contentRoot)
+{
+    if (webRoot is not null && Directory.Exists(Path.Combine(webRoot, "models"))) return null;          // inside the web root already
+    foreach (var start in new[] { contentRoot, AppContext.BaseDirectory })
+        for (var d = new DirectoryInfo(start); d is not null; d = d.Parent)
+        {
+            var c = Path.Combine(d.FullName, "game", "assets", "minigames");
+            if (Directory.Exists(c)) return c;
+        }
+    return null;
+}
+
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args });
 var webRoot = FindWebRoot(builder.Environment.ContentRootPath);
+var modelsRoot = FindModelsRoot(webRoot, builder.Environment.ContentRootPath);
+// glb geometry shrinks by about a third with brotli; the jpg textures are not worth it (only the glb type is listed)
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true;
+    o.MimeTypes = ["model/gltf-binary"];
+    o.Providers.Add<BrotliCompressionProvider>();
+    o.Providers.Add<GzipCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = CompressionLevel.Fastest);
 // Deploy-time secrets (e.g. Cloud:HostKey) live next to the app, never in the repo or in site-wide app settings.
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false);
 
@@ -56,6 +83,12 @@ app.Use(async (ctx, next) =>
     await next();
 });
 app.UseWebSockets();
+app.UseResponseCompression();
+
+// Model textures carry a content hash in their names (textures/lib/paint_d_f3e63bae.jpg, lib_512/ the same at half size): cached for good. Everything else revalidates (ETag).
+static void CacheHeaders(StaticFileResponseContext c) =>
+    c.Context.Response.Headers.CacheControl = c.Context.Request.Path.StartsWithSegments("/models") && c.Context.Request.Path.Value!.Contains("/textures/lib")
+        ? "public, max-age=31536000, immutable" : "no-cache";
 
 if (webRoot is not null)
 {
@@ -74,8 +107,16 @@ if (webRoot is not null)
         FileProvider = files,
         ContentTypeProvider = types,
         // The page changes with every deploy; let the browser revalidate (ETag) instead of caching blindly.
-        OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache",
+        OnPrepareResponse = CacheHeaders,
     });
+    if (modelsRoot is not null)
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            RequestPath = "/models",
+            FileProvider = new PhysicalFileProvider(modelsRoot),
+            ContentTypeProvider = types,
+            OnPrepareResponse = CacheHeaders,
+        });
 }
 
 app.MapPartyElephantApi();

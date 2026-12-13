@@ -36,6 +36,7 @@ public partial class PopView : MgView
         /// <summary>The heading follow cameras use: the direction of travel, held while the kart spins, slides or crawls, with its own rate limit.</summary>
         public float CamYaw, CamYawV; public bool CamYawInit;
         public float Yaw, PrevYaw, Pitch, Roll, Speed, YawRate;
+        public float PitchV, RollV; public bool TiltPlaced;       // the body tilt spring (TiltSpring)
         public int State, Balloons, Place = 1, Pops, OutOrder, PrevBalloons = -1, Tier;
         public bool Boost;
         public float GroundY;
@@ -442,7 +443,20 @@ public partial class PopView : MgView
     }
 
     /// <summary>Spray, smoke and puffs in the line of sight to a kart thin out (<see cref="KartSeeThrough"/>).</summary>
-    private void SeeThrough() => KartSeeThrough.Update(_list.Where(k => k.Has).Select(k => k.Pos + Vector3.Up * 0.8f), _cam.GlobalPosition);
+    private void SeeThrough() => KartSeeThrough.Update(_list.Where(k => k.Has).Select(k => k.Pos + Vector3.Up * 0.8f), SeeCam());
+    /// <summary>The camera the see-through picks its nearest karts for (split screen: the main camera is not in the tree, use the first cell).</summary>
+    private Vector3 SeeCam() => !_split ? _cam.GlobalPosition : _cells.Count > 0 && _cells[0].Cam.IsInsideTree() ? _cells[0].Cam.GlobalPosition : _list.FirstOrDefault(k => k.Has)?.Pos ?? Vector3.Zero;
+
+    /// <summary>The body's pitch and roll follow the sim's (suspension, lips, flights, roll-overs) through a critically damped spring
+    /// (about 0.15 s), so a tilt never steps from one network frame's angle to the next.</summary>
+    private static void TiltSpring(K k, float tp, float tr, double dt)
+    {
+        if (!k.TiltPlaced || Math.Abs(tp - k.Pitch) > 2.5f || Math.Abs(tr - k.Roll) > 2.5f) { k.Pitch = tp; k.Roll = tr; k.PitchV = 0; k.RollV = 0; k.TiltPlaced = true; return; }
+        const float w = 16f;
+        float h = Math.Min((float)dt, 0.05f);
+        k.PitchV += (w * w * (tp - k.Pitch) - 2f * w * k.PitchV) * h; k.Pitch += k.PitchV * h;
+        k.RollV += (w * w * (tr - k.Roll) - 2f * w * k.RollV) * h; k.Roll += k.RollV * h;
+    }
 
     private void Interpolate(double dt)
     {
@@ -476,8 +490,8 @@ public partial class PopView : MgView
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
             k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
             k.GroundY = pos.Y;
-            k.Pitch = k.State == 2 ? Mathf.Lerp(k.Pitch, 0, Mg.Damp(4, dt)) : Mathf.Lerp(k.Pitch, PitchAt(pos, k.Fwd), Mg.Damp(12, dt));
-            k.Roll = Mathf.Lerp(k.Roll, Mathf.Clamp(-k.YawRate * k.Speed * 0.012f, -0.35f, 0.35f), Mg.Damp(8, dt));
+            // the sim's body pose (KartBody: suspension, lean, lips, flights, roll-overs; null = 0), pose Ry(-H) Rx(Pt) Rz(-Rl)
+            TiltSpring(k, Mathf.LerpAngle(a.Pt ?? 0f, b.Pt ?? 0f, _alpha), -Mathf.LerpAngle(a.Rl ?? 0f, b.Rl ?? 0f, _alpha), dt);
         }
     }
 

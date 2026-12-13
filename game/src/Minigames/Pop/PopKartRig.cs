@@ -65,6 +65,7 @@ public sealed class PopKartRig
     private readonly Dictionary<string, Variant> _paint = new();
     private readonly Node3D _parent;
     private readonly MeshInstance3D _body, _shadow;
+    private readonly BodyBounce _bounce = new();      // the body bobs on its springs over the wheels (landings, bumps, crashes)
     private readonly PopGremlinVisual _grem;
     private readonly AvatarActor? _avatar;
     private readonly PopBalloonBatch _batch;
@@ -150,6 +151,7 @@ public sealed class PopKartRig
     /// <summary>Kicks every balloon sideways (a hit, a bump).</summary>
     public void Wobble(float power)
     {
+        _bounce.Kick(-power * 0.35f, -power * 0.2f, (Id % 2 == 0 ? 1f : -1f) * power * 0.15f);
         for (int i = 0; i < MaxB; i++) _bv[i] += new Vector3(Mathf.Sin(i * 2.1f + 1f), 0.4f, Mathf.Cos(i * 1.7f)) * power;
     }
 
@@ -194,6 +196,9 @@ public sealed class PopKartRig
             Paint("glow", glow);
             float stretch = p.Boost ? 1.07f : 1f;
             _body.Scale = new Vector3(1f / Mathf.Sqrt(stretch), 1f, stretch);
+            _bounce.Step(p.Pos, new Vector3(Mathf.Sin(p.Yaw), 0, -Mathf.Cos(p.Yaw)), dt, teleport || camDist > 110f || p.State is 3 or 5);
+            _body.Position = new Vector3(0, _bounce.Heave, 0);
+            _body.Rotation = new Vector3(_bounce.Pitch, 0, _bounce.Roll);
         }
         else
         {
@@ -221,7 +226,7 @@ public sealed class PopKartRig
         if (p.Boost && !grem && Fx is not null && age - _dustAt > 0.06)
         {
             _dustAt = age;
-            Fx.Puff(p.Pos + basis.Z * (_model.HalfLength + 0.2f) + Vector3.Up * 0.3f, 0.45f);
+            KartFireSmoke.Of(Fx.Particles).Boost(Root.GlobalTransform * _model.Exhaust, basis.Z, new Vector3(p.Vel.X, 0, p.Vel.Z), 0.85f);
         }
         _prevState = p.State;
         _init = true;
@@ -262,7 +267,7 @@ public sealed class PopKartRig
         }
         else
         {
-            _avatar.Position = new Vector3(_model.Seat.X, _model.Seat.Y - 0.2f, _model.Seat.Z);
+            _avatar.Position = new Vector3(_model.Seat.X, _model.Seat.Y - 0.2f + _bounce.Heave * 0.9f, _model.Seat.Z);
             _avatar.Scale = Vector3.One * 0.85f;
             float lean = Mathf.Clamp(p.Roll * 0.9f + p.Tier * 0.07f, -0.6f, 0.6f);
             KartAvatarSeat.Lean(_avatar, lean, p.Pitch);
@@ -415,7 +420,7 @@ public sealed class PopKartRig
             else if (_orbit[i] is not null) _orbit[i]!.Visible = false;
         }
         // boost flame
-        if (p.Boost && alive)
+        if (p.Boost && alive && Fx is null)
         {
             _flame ??= MakeFlame();
             _flame.Visible = true;

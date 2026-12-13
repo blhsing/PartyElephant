@@ -39,8 +39,33 @@ All CC0 1.0 (public domain). Downloaded 2026-12-13; raw downloads are kept outsi
 | `powder` | ambientCG Snow010A | CC0 1.0 |
 | `knit` (greyscale, tinted per material) | ambientCG Fabric068 | CC0 1.0 |
 | `nylon` (greyscale) | ambientCG Fabric032 | CC0 1.0 |
-| `fleece` (greyscale; also the reindeer fur, Santa's velvet and fur trim) | ambientCG Fabric084 | CC0 1.0 |
+| `fleece` (greyscale) | ambientCG Fabric084 | CC0 1.0 |
 | `bark_fir` | Poly Haven `fir_tree_01` bark textures (https://polyhaven.com/a/fir_tree_01) | CC0 1.0 |
 | `spruce_card`, `spruce_card_snow` | Blender Cycles render of sprigs cut from the Poly Haven `fir_tree_01` twig atlas, procedural metaball snow | CC0 1.0 source |
 | `imp_fir_*` | Blender Cycles renders of our own fir models (impostor LODs) | ours |
 | `candy`, `carrot` | drawn procedurally by the build script (numpy) | ours |
+
+## Jingle Pop steam train (`textures/real/train_*`, built by `build_train_textures.py`)
+
+All CC0 1.0 (public domain). Downloaded 2026-12-13 (1K-JPG); raw downloads are kept outside the repo. No AI-generated imagery.
+
+| Set in `real/` | Source | Licence |
+|---|---|---|
+| `train_paint` (greyscale worn enamel with chips, tinted per material) | ambientCG PaintedMetal004 | CC0 1.0 |
+| `train_metal` (greyscale iron/steel/brass, tinted per material) | ambientCG Metal027 | CC0 1.0 |
+| `train_planks` (gift wagon sides and deck) | ambientCG Planks037A | CC0 1.0 |
+
+## Santa flyover (passes 4 and 5: `textures/real/`, built by `build_santa_textures.py` and baked by `rally_real_santa.py`)
+
+No AI-generated imagery.
+
+| Set in `real/` | Source | Licence |
+|---|---|---|
+| `deerfur`, `furtrim`, `beard`, `velvet` | Blender Cycles renders of our own particle-hair swatches (periodic 3 x 3 tiling, low-frequency drift removed so repeats show no seam) | ours |
+| `furcard`, `beardcard`, `trimcard` | Blender Cycles renders of our own particle-hair strips, side-on with alpha (hair cards) | ours |
+| `lacquer` | ambientCG Wood066 grain under a procedural red lacquer | CC0 1.0 source |
+| `harness` | ambientCG Leather037 (the library `leather` set) with procedural stitching | CC0 1.0 source |
+| `goldleaf`, `burlap`, `silk` | drawn procedurally by the build script (numpy) | ours |
+| `santa_deer*`, `santa_body*` | Cycles bakes of our sculpted reindeer and Santa from the sets above | ours |
+
+Santa's present (`prop_santa_present`) uses the library sets `wrap_plaid_red`, `wrap_kraft` (gift tag), `fabric` (twine) and `silk` above.

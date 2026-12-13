@@ -1033,7 +1033,7 @@ public class MinigameRallyTests
         var lean = JsonSerializer.SerializeToElement(r.G.PhoneView(me, false), Json);
         Assert.True(!lean.TryGetProperty("trk", out var trkv) || trkv.ValueKind == JsonValueKind.Null);
         _out.WriteLine($"phone view: {lean.GetRawText().Length} bytes (full {full.GetRawText().Length})");
-        Assert.InRange(lean.GetRawText().Length, 100, 1800);
+        Assert.InRange(lean.GetRawText().Length, 100, 2000);   // (12 near rivals carry their body pitch and roll since the kart bodies)
         // the near list is the nearest karts, the far list is the rest, nobody twice, never myself
         var ids = full.GetProperty("near").EnumerateArray().Select(n => n.GetProperty("id").GetInt32())
             .Concat(full.GetProperty("far").EnumerateArray().Select(n => n.GetProperty("id").GetInt32())).ToList();

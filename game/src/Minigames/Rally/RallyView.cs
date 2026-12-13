@@ -48,6 +48,8 @@ public partial class RallyView : MgView
         public bool Has;
         public Vector3 Pos, Fwd = new(0, 0, -1), Exhaust;
         public float Yaw, Pitch, Speed, Progress, Tumble;
+        public readonly BodyBounce Bounce = new();
+        public float VisPitch = float.NaN, VisRoll, PitchV, RollV;       // the body tilt spring (TiltSpring)
         public int State, Place = 1, Lap = 1, Tier, Car;
         public bool Boost, Ghost;
         public int Seg = -1;
@@ -65,6 +67,7 @@ public partial class RallyView : MgView
         public RallyCellHud Hud = null!;
         public Vector3 Pos, Look;
         public float Yaw, BaseY = float.NaN, Recover;
+        public readonly PartyElephant.Game.Highlights.HeadingFollower Head = new();
         public bool Placed;
         public TagLayer Tags = null!;
     }
@@ -104,13 +107,35 @@ public partial class RallyView : MgView
 
     /// <summary>The point a follow camera is mounted on: the kart's own ground-plane position (rigid, so the kart never surges or drops back
     /// in the frame) with a smoothed height, so bumps and landings don't jolt the picture.</summary>
-    private Vector3 ChaseMount(Vector3 p, bool cut, double dt)
+    private Vector3 ChaseMount(Vector3 p, bool cut, double dt, int slot = 0)
     {
-        if (!OldCam) return p;       // the live picture smooths the height itself (StabilizeY)
+        if (!OldCam) return AlphaBeta(p, cut, dt, slot);       // the live picture smooths the height itself (StabilizeY)
         _chaseY = cut || float.IsNaN(_chaseY) ? p.Y : Mathf.Clamp(Mathf.Lerp(_chaseY, p.Y, Mg.Damp(7, dt)), p.Y - 1.2f, p.Y + 1.2f);
         return new Vector3(p.X, _chaseY, p.Z);
     }
     private bool _camPlaced;
+    private Vector3 _cvOff, _ovFocus;
+    private static float Hd(PartyElephant.Game.Highlights.HeadingFollower f, int id, Vector3 p, float yaw, float rate, bool hold, double dt) => f.Follow(id, new System.Numerics.Vector3(p.X, p.Y, p.Z), yaw, rate, hold, dt);
+    private readonly PartyElephant.Game.Highlights.HeadingFollower _hdLead = new(), _hdBattle = new(), _hdOv = new(), _hdGuard = new();
+    private readonly Dictionary<int, (Vector3 P, Vector3 V, ulong Frame)> _ab = new();
+
+    /// <summary>
+    /// Alpha-beta (position + velocity) filter for the mount point: no lag at constant velocity (so the follow distance stays fixed), and contact-resolution or
+    /// interpolation noise in the kart position is removed. One state per call site; reset on cuts, teleports (over 4 m off the prediction) and long gaps.
+    /// </summary>
+    private Vector3 AlphaBeta(Vector3 z, bool cut, double dt, int slot)
+    {
+        ulong fr = Engine.GetProcessFrames();
+        if (!_ab.TryGetValue(slot, out var st) || cut || dt > 0.25 || dt < 1e-5 || (st.P + st.V * (float)dt - z).Length() > 4f || st.Frame + 2 < fr)
+        { _ab[slot] = (z, Vector3.Zero, fr); return z; }
+        float h = (float)dt;
+        var pred = st.P + st.V * h;
+        var r = z - pred;
+        var p = pred + r * 0.55f;
+        var v = st.V + r * (0.12f / h);
+        _ab[slot] = (p, v, fr);
+        return p;
+    }
     private bool _lastLapShown, _lastCallShown;
     private readonly PartyElephant.Game.Pop.RallyMusicLogic _rmusic = new();
 
@@ -319,18 +344,29 @@ public partial class RallyView : MgView
             case "crash":
                 if (k is null) break;
                 Fx.Hit(k.Pos + up * 0.8f, 0.9f + Math.Min(v, 20) / 25f, 5);
+                if (Near(k.Pos, 120)) KartFireSmoke.Of(Fx).Crash(k.Pos + up * 0.6f, v);
+                k.Bounce.Kick(-Math.Min(v, 20f) * 0.06f, -Math.Min(v, 20f) * 0.05f, Fx.Rand(-0.6f, 0.6f));
                 if (Near(k.Pos, 70)) Mg.Sfx("bump", -4, 0.9f, 0.1);
                 if (Near(k.Pos, 40)) Shake(Math.Clamp(v / 24f, 0.1f, 0.5f));
                 if (v >= 14) HlFlare(k.Pos + up, 0.7f);
                 if (v >= 14 && (k.Place <= 5 || N <= 12)) Callout(I18n.T("mgScenes.rally.crash", ("a", k.Name)), Mg.Red, k.Seat);
                 break;
+            case "gift":
+                if (k is not null && _scene.TakeGift(k.Pos) is { } gc && Near(gc, 90))
+                {
+                    Fx.Sparks(gc + up * 1.0f, Mg.Gold, 14, 4f, 0.2f, 0.6f);
+                    Fx.Puff(gc + up * 0.6f, 0.8f, 5, new Color("F2FBFF"));
+                }
+                break;
             case "bump":
+                if (k is not null) k.Bounce.Kick(-Math.Min(v, 12f) * 0.04f, 0f, Fx.Rand(-0.5f, 0.5f));
                 if (k is not null && v >= 6 && Near(k.Pos, 50)) { Fx.Sparks(k.Pos + up * 0.8f, Mg.Gold, 3, 3f, 0.14f, 0.3f); Mg.Sfx("bump", -9, 1.2f, 0.12); }
                 break;
             case "boost":
-                if (k is not null && v >= 1 && Near(k.Pos, 80)) { Fx.Sparks(k.Pos + up * 0.6f, TierColor((int)v), 8 + 4 * (int)v, 5f, 0.2f, 0.5f); Mg.Sfx("dash_whoosh", -9, 1f + 0.1f * v, 0.15); }
+                if (k is not null && v >= 1 && Near(k.Pos, 80)) { Fx.Sparks(k.Pos + up * 0.6f, TierColor((int)v), 8 + 4 * (int)v, 5f, 0.2f, 0.5f); Mg.Sfx("dash_whoosh", -9, 1f + 0.1f * v, 0.15); KartFireSmoke.Of(Fx).Backfire(k.Exhaust, -k.Fwd, k.Fwd * k.Speed); }
                 break;
             case "landHard":
+                k?.Bounce.Kick(-0.7f, 0.3f);
                 if (k is not null && Near(k.Pos, 80)) { Fx.Puff(k.Pos + up * 0.2f, 0.9f, 6, new Color("F2FBFF")); Mg.Sfx("boing", -9, 0.8f, 0.15); }
                 break;
             case "fell":
@@ -406,6 +442,7 @@ public partial class RallyView : MgView
         Interpolate(dt);
         UpdateShadows();
         GroundCheck();
+        _scene.TouchBoxes(_list.Where(k => k.Has).Select(k => k.Pos), Age);
         _scene.AnimateBoxes(Age);
         _scene.UpdateElements((float)(Clock.RenderTick / 60.0));
         UpdateLamps(f);
@@ -447,7 +484,9 @@ public partial class RallyView : MgView
     }
 
     /// <summary>Spray, smoke and puffs in the line of sight to a kart thin out (<see cref="KartSeeThrough"/>).</summary>
-    private void SeeThrough() => KartSeeThrough.Update(_list.Where(k => k.Has && k.State != 6).Select(k => k.Pos + Vector3.Up * 0.7f), _cam.GlobalPosition);
+    private void SeeThrough() => KartSeeThrough.Update(_list.Where(k => k.Has && k.State != 6).Select(k => k.Pos + Vector3.Up * 0.7f), SeeCam());
+    /// <summary>The camera the see-through picks its nearest karts for (split screen: the main camera is not in the tree, use the first cell).</summary>
+    private Vector3 SeeCam() => !_split ? _cam.GlobalPosition : _cells.Count > 0 && _cells[0].Cam.IsInsideTree() ? _cells[0].Cam.GlobalPosition : _list.FirstOrDefault(k => k.Has)?.Pos ?? Vector3.Zero;
 
     private void Interpolate(double dt)
     {
@@ -462,16 +501,22 @@ public partial class RallyView : MgView
             var pa = new Vector3(a.X, a.Y, a.Z); var pb = new Vector3(b.X, b.Y, b.Z);
             Vector3 pos = (pb - pa).Length() > 22f ? pb : pa.Lerp(pb, _alpha);       // a respawn is a jump: no sliding across the track
             float yaw = Mathf.LerpAngle(a.H, b.H, _alpha);
-            float pitch = Mathf.Lerp(a.Pt, b.Pt, _alpha);
+            float pitch = Mathf.LerpAngle(a.Pt, b.Pt, _alpha), roll = Mathf.LerpAngle(a.Rl ?? 0f, b.Rl ?? 0f, _alpha);   // KartBody pose (null = 0)
             k.Pos = pos; k.Yaw = yaw; k.Pitch = pitch;
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
             k.Slip = Mathf.Lerp(a.Sl, b.Sl, _alpha);
             k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
             if (k.State == 3) k.Tumble += (float)dt * 5f; else k.Tumble = Mathf.Lerp(k.Tumble, 0, Mg.Damp(10, dt));
-            var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, pitch);
+            TiltSpring(k, pos, pitch, -roll, dt);       // the sim's suspension pitch and roll (Rz(-Rl)), through a spring: never a jump
+            var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, k.VisPitch) * new Basis(Vector3.Back, k.VisRoll);   // Ry(-H) Rx(Pt) Rz(-Rl)
             k.Root.Transform = new Transform3D(basis, pos);
             if (k.Root.IsInsideTree() && (k.Root.GlobalPosition - pos).Length() > 0.5f && !k.WarnedPos) { k.WarnedPos = true; Log.Warn("rally", $"kart {k.Name} rendered at {k.Root.GlobalPosition} but the sim says {pos}"); }
-            k.Body.Rotation = new Vector3(0, 0, Mathf.Sin(k.Tumble) * 0.6f);
+            // the body bobs on its springs over the wheels (landings, bumps, crashes); the wheels stay on the ground
+            k.Bounce.Step(pos, k.Fwd, dt, (pb - pa).Length() > 22f || CamDist(pos) > 110f || k.State is 3 or 6);
+            k.Body.Position = new Vector3(0, k.Bounce.Heave, 0);
+            k.Body.Rotation = new Vector3(k.Bounce.Pitch, 0, Mathf.Sin(k.Tumble) * 0.6f + k.Bounce.Roll);
+            k.Rig.Heave = k.Bounce.Heave;
+            if (k.Driver is { } drv) drv.Position = k.Model.Seat + new Vector3(0, DriverLift + k.Bounce.Heave * 0.9f, 0);
             k.Body.Visible = k.State != 6;
             UpdateDriver(k, dt);
             k.Balloon.Visible = k.State == 4;
@@ -495,6 +540,20 @@ public partial class RallyView : MgView
             // wrong way: heading against the track direction
             k.WrongWay = k.State is 0 or 1 && k.Speed > 4 && (tp.Tx * k.Fwd.X + tp.Tz * k.Fwd.Z) < -0.5f;
         }
+    }
+
+    /// <summary>The body's pitch and roll follow the sim's (per-wheel suspension, roll-overs) through a critically damped spring, so a kart
+    /// rolling onto a ramp, a platform or a banked turn tips over smoothly instead of stepping from one network frame's angle to the next.</summary>
+    private void TiltSpring(K k, Vector3 pos, float tp, float tr, double dt)
+    {
+        bool near = CamDist(pos) < 110f;
+        if (!near || float.IsNaN(k.VisPitch) || Math.Abs(tp - k.VisPitch) > 2.5f || Math.Abs(tr - k.VisRoll) > 2.5f)
+        { k.VisPitch = tp; k.VisRoll = tr; k.PitchV = 0; k.RollV = 0; return; }       // far away, or a respawn / wrap: take it as it is
+        // critically damped spring (about 0.15 s to settle): smooth, but quick enough to follow a take-off or a roll-over
+        const float w = 16f;
+        float h = Math.Min((float)dt, 0.05f);
+        k.PitchV += (w * w * (tp - k.VisPitch) - 2f * w * k.PitchV) * h; k.VisPitch += k.PitchV * h;
+        k.RollV += (w * w * (tr - k.VisRoll) - 2f * w * k.RollV) * h; k.VisRoll += k.RollV * h;
     }
 
     private const float DriverScale = 0.5f, DriverLift = -0.1f;
@@ -575,7 +634,7 @@ public partial class RallyView : MgView
         var track = new DirTrack(_model!.Length, f.Laps, new System.Numerics.Vector3(_scene!.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z));
         _dir.Update(dt, f.Tm, started, Ended, dk, track);
         bool cut = _dir.Cut;
-        if (cut) { _cutFlash = 1; _camYaw = float.NaN; }
+        if (cut) { _cutFlash = 1; _camYaw = float.NaN; _hdLead.Reset(); _hdBattle.Reset(); _hdOv.Reset(); }
         var up = Vector3.Up;
         Vector3 pos = _cPos, look = _cLook;
         float fov = 55, posRate = 4, lookRate = 6;
@@ -585,7 +644,7 @@ public partial class RallyView : MgView
         string label = "";
         bool hlNow = HlLivePose(dt, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
         if (_hlWas && !hlNow && _dir.Target != _hlLastSubject) cut = true;
-        if (cut && !_dir.Cut) { _cutFlash = 1; _camYaw = float.NaN; }
+        if (cut && !_dir.Cut) { _cutFlash = 1; _camYaw = float.NaN; _hdLead.Reset(); _hdBattle.Reset(); _hdOv.Reset(); }
         _hlWas = hlNow; if (hlNow && _hl.Current is { } hs) _hlLastSubject = hs.Subject;
         if (!hlNow)
         switch (_dir.Kind)
@@ -604,7 +663,7 @@ public partial class RallyView : MgView
             }
             case ShotKind.Leader when t1 is not null:
             {
-                _camYaw = float.IsNaN(_camYaw) ? t1.Yaw : Mathf.LerpAngle(_camYaw, t1.Yaw, Mg.Damp(3.2f, dt));
+                _camYaw = Hd(_hdLead, t1.Id, t1.Pos, t1.Yaw, 3.2f, t1.State == 3, dt);       // the direction of travel, not the spinning body
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
                 var kp = ChaseMount(t1.Pos, cut, dt);       // rigidly mounted 7 m behind the kart: it never surges or drops back in the frame
                 pos = kp - fw * 7f + up * 2.6f;
@@ -616,9 +675,9 @@ public partial class RallyView : MgView
             case ShotKind.Battle when t1 is not null && t2 is not null:
             {
                 var lead = t1.Progress >= t2.Progress ? t1 : t2;
-                _camYaw = float.IsNaN(_camYaw) ? lead.Yaw : Mathf.LerpAngle(_camYaw, lead.Yaw, Mg.Damp(2.5f, dt));
+                _camYaw = Hd(_hdBattle, Math.Min(t1.Id, t2.Id), (t1.Pos + t2.Pos) / 2, lead.Yaw, 2.5f, t1.State == 3 || t2.State == 3, dt);
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                var mid = ChaseMount((t1.Pos + t2.Pos) / 2, cut, dt);
+                var mid = ChaseMount((t1.Pos + t2.Pos) / 2, cut, dt, 1);
                 float gap = (t1.Pos - t2.Pos).Length();
                 float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
                 pos = mid - fw * (8f + gap * 0.45f) + Right(fw) * side * (5f + gap * 0.3f) + up * 3.0f;
@@ -666,9 +725,11 @@ public partial class RallyView : MgView
                 float spread = 0;
                 foreach (var k in top) spread = Math.Max(spread, (k.Pos - c).Length());
                 float height = Mathf.Clamp(11 + spread * 0.28f, 11, 34);       // a follow helicopter: low enough that the leader stays a real subject
-                _camYaw = float.IsNaN(_camYaw) ? lead.Yaw : Mathf.LerpAngle(_camYaw, lead.Yaw, Mg.Damp(1.2f, dt));
+                _camYaw = Hd(_hdOv, lead.Id, lead.Pos, lead.Yaw, 1.2f, lead.State == 3, dt);
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                var focus = c.Lerp(lead.Pos, 0.85f);
+                var focusRaw = c.Lerp(lead.Pos, 0.85f);
+                _ovFocus = cut || !_camPlaced || (_ovFocus - focusRaw).Length() > 25f ? focusRaw : _ovFocus + (focusRaw - _ovFocus) * Mg.Damp(10f, dt);
+                var focus = _ovFocus;
                 pos = focus - fw * (height * 0.7f) + up * height;
                 look = focus + fw * 4;
                 fov = 54; posRate = 9f; lookRate = 12f;
@@ -677,15 +738,21 @@ public partial class RallyView : MgView
             }
         }
         GuardOverride(dt, hlNow, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
-        if (!_split && _dir.Kind != ShotKind.Grid && started && GuardSubject(hlNow) is { } gs)
+        ClearMoved = false;
+        bool fixedHl = hlNow && !_guardForced && _hl.Current is { Rig: PartyElephant.Game.Highlights.CamRig.Rail or PartyElephant.Game.Highlights.CamRig.LowTight or PartyElephant.Game.Highlights.CamRig.LongLens or PartyElephant.Game.Highlights.CamRig.Crane or PartyElephant.Game.Highlights.CamRig.Finish };      // fixed rigs keep their place
+        if (!_split && _dir.Kind != ShotKind.Grid && started && !fixedHl && GuardSubject(hlNow) is { } gs)
         {
             var np = ClearView(gs, pos, dt);
-            if (np != pos)
+            ClearMoved = np != pos;
+            // the swing to a clear angle (and back) is eased, never a jump: the offset from the rig's own position glides over about half a second
+            var want = np - pos;
+            _cvOff = cut || !_camPlaced ? want : _cvOff.Lerp(want, Mg.Damp(5f, dt));
+            if (_cvOff.LengthSquared() > 0.0004f)
             {
-                pos = np;
-                look = gs.Pos + up * 0.8f + new Vector3(Mathf.Sin(gs.Yaw), 0, -Mathf.Cos(gs.Yaw)) * 1.5f;       // the swung lens re-aims at the kart
-                if (posRate < 40) posRate = Math.Max(posRate, 6f);
-                fov = FrameFov(pos, gs.Pos, Math.Min(fov, 60f), 0.22f);
+                pos += _cvOff;
+                float w = Mathf.Clamp(_cvOff.Length() / 0.6f, 0f, 1f);
+                look = look.Lerp(gs.Pos + up * 0.8f, w);       // the displaced lens re-aims at the kart
+                fov = FrameFov(pos, gs.Pos, Math.Min(fov, Mathf.Lerp(fov, 60f, w)), 0.22f);
             }
         }
         StabilizeY(hlNow, cut, dt, ref pos, ref look);
@@ -708,6 +775,7 @@ public partial class RallyView : MgView
         if (!OldCam) { shake *= 0.2f; if (shake.Length() > 0.03f) shake = shake.Normalized() * 0.03f; }       // a few centimetres at most
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
+        SpikeCheck(hlNow, cut, dt, pos, ClearMoved);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
         RallyOcclusion.SetCamera(_cam.GlobalPosition, _cLook);
         GuardEvaluate(dt, hlNow, started);
@@ -737,7 +805,8 @@ public partial class RallyView : MgView
         {
             var k = c.Kart;
             if (!k.Has) continue;
-            c.Yaw = !c.Placed ? k.Yaw : Mathf.LerpAngle(c.Yaw, k.Yaw, Mg.Damp(4.2f, dt));
+            if (!c.Placed) c.Head.Reset();
+            c.Yaw = Hd(c.Head, k.Id, k.Pos, k.Yaw, 4.2f, k.State == 3, dt);
             var fw = new Vector3(Mathf.Sin(c.Yaw), 0, -Mathf.Cos(c.Yaw));
             c.BaseY = !c.Placed || float.IsNaN(c.BaseY) ? k.Pos.Y : Mathf.Clamp(Mathf.Lerp(c.BaseY, k.Pos.Y, Mg.Damp(7, dt)), k.Pos.Y - 1.2f, k.Pos.Y + 1.2f);
             var kp = new Vector3(k.Pos.X, c.BaseY, k.Pos.Z);
@@ -779,20 +848,20 @@ public partial class RallyView : MgView
                 foreach (float sd in new[] { -0.8f, 0.8f })
                     Fx.Emit(MgParticles.Shape.Sparkle, k.Pos + back * 1.0f + rs * sd + up * 0.2f, back * 2f + rs * sd * 2f + up * Fx.Rand(1f, 3f), TierColor(tier),
                         Fx.Rand(0.25f, 0.45f), 0.26f + 0.06f * tier, 0.05f, 7f, 1f, Fx.Rand(-6, 6));
+                if (Fx.Rand(0, 1) < 0.35f + 0.15f * tier) KartFireSmoke.Of(Fx).Tyre(k.Pos + back * 1.0f + rs * (Fx.Rand(0, 1) < 0.5f ? -0.8f : 0.8f), k.Fwd * k.Speed * 0.35f + back * 1.5f, 0.4f + 0.2f * tier);
             }
             // boost flame
             if (k.Boost && now - k.FlameAt > 0.03)
             {
                 k.FlameAt = now;
                 var back = -k.Fwd;
-                Fx.Emit(MgParticles.Shape.Puff, k.Exhaust + up * 0.1f, back * Fx.Rand(3f, 6f) + up * Fx.Rand(0, 0.6f), Mg.Tangerine.Lerp(Mg.Gold, Fx.Rand(0, 1)),
-                    Fx.Rand(0.18f, 0.3f), 0.42f, 0.1f, 0, 1.5f, 0, 0.9f);
+                KartFireSmoke.Of(Fx).Boost(k.Exhaust + up * 0.1f, back, k.Fwd * k.Speed);
             }
             // the engines rev on the grid
             if (_cur!.Tm < 0.03f && now - k.DustAt > 0.2 && Session.Phase == Phase.Countdown)
             {
                 k.DustAt = now;
-                Fx.Emit(MgParticles.Shape.Puff, k.Exhaust, -k.Fwd * 0.8f + up * 0.5f, new Color("DCEBFA"), 0.5f, 0.2f, 0.6f, -0.2f, 2f, 0, 0.5f);
+                KartFireSmoke.Of(Fx).Exhaust(k.Exhaust, -k.Fwd * 0.8f + up * 0.5f);
             }
         }
     }

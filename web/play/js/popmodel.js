@@ -8,6 +8,8 @@ import { SURF } from './rallytrack.js';
 
 export const STEP_UP = 0.55;
 export const CELL = 4;
+/** PopScenery.cs constants (change both). */
+export const SCENERY = { skirt: 0.7, spiralSegments: 24, tunnelScale: 1.55, jambOffset: 3.05, jambHalfX: 0.95, jambHalfZ: 2.0, jambHeight: 6, bankMargin: 2.6, bankBelowTop: 1.9, kartTop: 1.1 };
 const TAU = Math.PI * 2;
 const fr = (x) => x - Math.floor(x);
 export const wrap = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU; return a; };
@@ -85,6 +87,47 @@ export class PopModel {
     }
     this._plates = plates;
     this._traps = this.elements.filter((e) => e.kind === 'trapdoor').map((e) => e.index);
+    this._scenery();
+  }
+
+  /** PopScenery.cs: what a kart body meets besides karts and the train (solids, the sides of raised ground with the terrain's skirt, landmark
+   *  footprints). Items: {solid, ground, x, z, psi, hl, hw, r, y0, top, slope, run, bound}. */
+  _scenery() {
+    const S = SCENERY, l = [], low = this.minY - 50;
+    const item = (solid, ground, x, z, psi, hl, hw, r, y0, top, slope, run) => ({ solid, ground, x, z, psi, hl, hw, r, y0, top, slope, run, bound: r > 0 && hl === 0 ? r : Math.hypot(hl, hw) });
+    this.solids.forEach((s, n) => l.push(s.shape === 'rect' ? item(n, false, s.x, s.z, s.heading, s.hz, s.hx, 0, s.y0, s.y1, 0, 0) : item(n, false, s.x, s.z, 0, 0, 0, s.r, s.y0, s.y1, 0, 0)));
+    for (const f of this.floors) {
+      if (f.liftPeriod > 0 || f.trapPeriod > 0 || f.shape === 'ring') continue;
+      if (!f.block && !['terrain', 'rock', 'stack'].includes(f.support)) continue;
+      l.push(f.shape === 'rect' ? item(-1, true, f.x, f.z, f.heading, f.hz + S.skirt, f.hx + S.skirt, 0, low, f.y, 0, 0) : item(-1, true, f.x, f.z, 0, 0, 0, f.r + S.skirt, low, f.y, 0, 0));
+      if (f.support === 'stack' && f.shape === 'rect') l.push(item(-1, false, f.x, f.z, f.heading, f.hz + S.bankMargin, f.hx + S.bankMargin, 0, low, Math.max(1.5, f.y - S.bankBelowTop), 0, 0));
+    }
+    for (const r of this.ramps) {
+      const s = Math.sin(r.heading), c = Math.cos(r.heading), h = r.length * 0.5;
+      l.push(item(-1, true, r.x + s * h, r.z - c * h, r.heading, h + S.skirt, r.width * 0.5 + S.skirt, 0, low, (r.y0 + r.y1) * 0.5, (r.y1 - r.y0) / r.length, h));
+    }
+    for (const sp of this.spirals) {
+      const n = S.spiralSegments, da = sp.sweep / n, sg = sp.sweep >= 0 ? 1 : -1, hl = sp.radius * Math.sin(Math.abs(da) * 0.5), slope = (sp.y1 - sp.y0) / (Math.abs(sp.sweep) * sp.radius);
+      for (let k = 0; k < n; k++) {
+        const fm = (k + 0.5) / n, am = sp.a0 + sp.sweep * fm;
+        l.push(item(-1, true, sp.cx + Math.sin(am) * sp.radius, sp.cz - Math.cos(am) * sp.radius, am + sg * Math.PI * 0.5, hl + 0.05, sp.width * 0.5 + S.skirt, 0, low, sp.y0 + (sp.y1 - sp.y0) * fm, slope, hl));
+      }
+    }
+    const tr = this.elements.find((e) => e.code === PE.train);
+    this.trainR = tr ? (tr.data.values.radius ?? 50) : 0; this.trainHalf = tr ? (tr.data.values.width ?? 5) * 0.5 + 0.3 : 0;
+    for (const lm of this.data.landmarks || []) {
+      if (lm.kind === 'trainTunnel' && tr) for (let sd = -1; sd <= 1; sd += 2) l.push(item(-1, false, (lm.x ?? 0) + sd * S.jambOffset * S.tunnelScale, lm.z ?? 0, 0, S.jambHalfZ * S.tunnelScale, S.jambHalfX * S.tunnelScale, 0, low, S.jambHeight * S.tunnelScale, 0, 0));
+      else if (lm.kind === 'elfWorkshop' && this.radius >= 80) l.push(item(-1, false, (lm.x ?? 0) - 1, lm.z ?? 0, 0, 7.3, 3.3, 0, low, 10.8, 0, 0));
+    }
+    this.scenery = l;
+  }
+  /** PopScenery.Item.TopAt */
+  sceneryTop(it, x, z) { if (it.slope === 0) return it.top; const u = Math.min(it.run, Math.max(-it.run, (x - it.x) * Math.sin(it.psi) - (z - it.z) * Math.cos(it.psi))); return it.top + it.slope * u; }
+  _inCutting(x, z) { return this.trainR > 0 && Math.abs(Math.hypot(x, z) - this.trainR) < this.trainHalf; }
+  /** PopScenery.Stops: does the item stop a kart (centre kx kz, ground y) touching it at (x, z)? */
+  sceneryStops(it, y, x, z, kx, kz) {
+    if (it.ground) return !(this._inCutting(kx, kz) && this._inCutting(x, z)) && this.sceneryTop(it, x, z) > y + STEP_UP;
+    return y + SCENERY.kartTop >= it.y0 && y <= it.top - 0.15;
   }
 
   _index() {

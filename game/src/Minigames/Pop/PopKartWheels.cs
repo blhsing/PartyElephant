@@ -244,6 +244,7 @@ internal sealed class PopWheelRig
                 var v = right * side * R(1.5f, 3.2f + spd * 0.08f) + back * (spd * R(0.05f, 0.2f)) + Vector3.Up * R(1.2f, 2.6f);
                 if (surface == PopSurface.Slush) EmitSlush(pr, c, v, light);
                 else pr.Emit(MgParticles.Shape.Puff, c, v, SprayColour(surface, light, R(0.86f, 1f)), R(0.35f, 0.7f), 0.1f * sizeK, R(0.4f, 0.75f) * sizeK, 3.4f, 1.9f, 0, 0.6f);
+                if (slip > 0.55f && R(0, 1) < 0.25f) KartFireSmoke.Of(pr).Tyre(c, v * 0.35f, slip);
             }
         }
 

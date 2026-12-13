@@ -9,6 +9,7 @@ public partial class RallyView
     private sealed class KartRig
     {
         public MeshInstance3D Body = null!;
+        public float Heave;          // the body's bounce (BodyBounce): the wheels, children of the body, are moved back down by it
         public MeshInstance3D? Far;
         public MeshInstance3D[] Wheels = [];
         public float[] Roll = new float[4];
@@ -83,7 +84,7 @@ public partial class RallyView
             if (!near) continue;
             var basis = new Basis(Vector3.Up, model.Wheels[i].Front ? rig.Steer : 0f) * new Basis(Vector3.Right, rig.Roll[i]);
             float bob = amp * Mathf.Sin((float)age * 15f + (i + phase) * 1.9f);
-            ws[i].Transform = new Transform3D(basis, model.Wheels[i].Hub + new Vector3(0, bob, 0));
+            ws[i].Transform = new Transform3D(basis, model.Wheels[i].Hub + new Vector3(0, bob - rig.Heave, 0));
         }
     }
 

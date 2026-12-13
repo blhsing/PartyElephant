@@ -7,8 +7,8 @@ namespace PartyElephant.Game.Minigames;
 
 /// <summary>
 /// Universal near and line-of-sight fade of the dressing: every prop instance (crowd, firs of all LODs, lamps, gifts, snowmen, banners, lanterns,
-/// wreaths, arches) whose body meets the capsule from a camera to a subject kart, or that is within about 4 m of a camera, shrinks away within
-/// roughly 0.15 s and grows back when the view is clear. Instances live in per-cell MultiMeshes (near and far model share the instance order), so a
+/// wreaths, arches) whose body meets the capsule from a camera to a subject kart, or that is within about 4 m of a camera, dissolves within
+/// roughly 0.15 s (a lifted copy fades, see <see cref="Shared.InstanceDissolve"/>; never shrunk, so a tree never looks felled) and comes back when the view is clear. Instances live in per-cell MultiMeshes (near and far model share the instance order), so a
 /// group is only touched while a camera or segment is near it; the rest of the frame costs a handful of box tests.
 /// </summary>
 public sealed class RallyFade
@@ -24,6 +24,7 @@ public sealed class RallyFade
     }
 
     private readonly List<Group> _groups = new();
+    private readonly Shared.InstanceDissolve _dissolve = new();
     private readonly List<System.Numerics.Vector3> _cams = new(), _subs = new();
     public int Faded { get; private set; }
     public int TotalInstances { get; private set; }
@@ -102,9 +103,7 @@ public sealed class RallyFade
                 if (target >= 0.99f && a > 0.98f) a = 1f;
                 if (MathF.Abs(a - g.Amt[i]) < 0.004f) { if (a > 0.02f) active++; continue; }
                 g.Amt[i] = a;
-                float sc = MathF.Max(0.0005f, 1f - a);
-                var xf = new Transform3D(g.Xf[i].Basis.Scaled(new Vector3(sc, sc, sc)), g.Xf[i].Origin);
-                foreach (var mm in g.Mms) if (GodotObject.IsInstanceValid(mm)) mm.Multimesh.SetInstanceTransform(i, xf);
+                _dissolve.Apply(g, g.Mms, null, i, g.Xf[i], a);
                 if (a > 0.02f) active++;
             }
             g.Active = active; faded += active;

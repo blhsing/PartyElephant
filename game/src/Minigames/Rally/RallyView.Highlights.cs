@@ -582,7 +582,8 @@ public partial class RallyView
     // ------------------------------------------------------------------ live camera of the highlight shot
 
     /// <summary>The main picture's camera for the highlight shot on air; false = nothing to film, the normal director decides.</summary>
-    private int _railShot = -1, _railWaited;
+    private int _railShot = -1, _railWaited, _liftShot = -1;
+    private Vector3 _liftOff;
     private bool _railArmed;
     private const float RailLiveRange = 32f;
 
@@ -622,7 +623,14 @@ public partial class RallyView
         }
         var rin = HlRigIn(s, sub, other, _hl.Now - s.Start);
         var pose = _hlRigs.Compute(rin, dt);
-        pos = LiftOverProps(new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z));
+        {
+            // rising over a prop is eased: toggling a 1.6 m lift frame to frame would be a jolt
+            var raw = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z);
+            var lifted = LiftOverProps(raw) - raw;
+            if (_liftShot != s.No) { _liftShot = s.No; _liftOff = lifted; }
+            else _liftOff = _liftOff.Lerp(lifted, Mg.Damp(5f, dt));
+            pos = raw + _liftOff;
+        }
         look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
         fov = FrameFov(pos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov);
         posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;

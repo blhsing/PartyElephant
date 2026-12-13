@@ -14,6 +14,10 @@ import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, AT
 import { wrapAngle } from './rallytrack.js';
 import { WheelTracker, SnowSpray } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
+import { createFullModels, buildDriverGeo } from './models3d.js';
+
+const taken = new Map();       // item box / gift key -> time it was taken (s)
+const smooth01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 
 const VS = `
 attribute vec3 aPos; attribute vec3 aNrm; attribute vec4 aCol;
@@ -35,7 +39,7 @@ uniform vec3 uLight; uniform vec3 uTint; uniform vec3 uTint2; uniform vec3 uFog;
 varying vec3 vN; varying vec4 vC; varying float vD;
 void main() {
   if (uFade.y > uFade.x) {                                           // close props dissolve (screen-door dither) so they never block the view
-    float th = clamp((vD - uFade.x) / (uFade.y - uFade.x), 0.0, 1.0);
+    float th = clamp((vD - uFade.x) / (uFade.y - uFade.x), 0.3, 1.0);   // semi-transparent, never gone
     vec2 q = mod(floor(gl_FragCoord.xy), 4.0);
     float b = (mod(q.x * 5.0 + q.y * 3.0 + floor(q.y * 0.5) * 7.0, 16.0) + 0.5) / 16.0;
     if (th < b) discard;
@@ -300,6 +304,9 @@ export function createRally3D(opts) {
   meshes.spark = geoMesh(gl, new Geo().box([0.14, 0.14, 0.14], [0, 0, 0], [1, 1, 1, T1]));
   const sh = new Geo(); sh.pos.push(-1, 0, -1.8, 1, 0, -1.8, 1, 0, 1.8, -1, 0, 1.8); sh.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0); sh.col.push(...Array(16).fill(0)); sh.idx.push(0, 2, 1, 0, 3, 2);
   meshes.shadow = geoMesh(gl, sh);
+  // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
+  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: opts.onDemote });
+  if (full) { meshes.driver = geoMesh(gl, buildDriverGeo()); full.prefetch(['itemBox']); }
   if (gl.isContextLost()) throw new Error('context lost');
 
   let enabled = new Set();
@@ -335,7 +342,7 @@ export function createRally3D(opts) {
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(canvas);
 
-  const colors = (slot) => { const c = slotColors(slot || SLOT_FIRST); return { a: c.c, b: c.c2 }; };
+  const colors = (slot) => { const c = slotColors(slot || SLOT_FIRST); return { a: c.c, b: c.c2, tone: c.tone }; };
   const slotCache = new Map();
   const slotCol = (n) => { let v = slotCache.get(n); if (!v) { v = colors(n); slotCache.set(n, v); } return v; };
 
@@ -416,6 +423,7 @@ export function createRally3D(opts) {
     gl.uniform2f(U.uFogR, fogFar * 0.35, fogFar);
     gl.uniform1f(U.uAmb, night ? 0.5 : 0.6);
     const neutral = { a: [1, 1, 1], b: [1, 1, 1] };
+    if (full) { full.resetStats(); full.frame({ VP, cam: camPos, sun: LIGHT, sunCol: night ? [0.75, 0.8, 1] : [1, 0.97, 0.92], sky: FOG.slice(0, 3), ground: (night ? PAL.groundN : PAL.ground).slice(0, 3), amb: night ? 0.5 : 0.6, fog: FOG.slice(0, 3), fogR: [fogFar * 0.35, fogFar] }, dt, state.t); }
 
     // ---- world
     drawAt(meshes.ground, [0, (meshes.minY || 0) - 9, 0], 0, 0, 1, neutral);
@@ -425,6 +433,21 @@ export function createRally3D(opts) {
     const tp = meshes.props.draw(draw, cull, camPos[0], camPos[1], camPos[2], noCull ? Infinity : fogFar + (opts.cullMargin ?? 0));
     gl.uniform2f(U.uFade, 0, 0);
     seen.chunks = tr.drawn + tp.drawn; seen.tris = tr.tris + tp.tris; seen.verts = tr.verts + tp.verts; seen.els = 0; seen.boxes = 0; seen.propChunks = tp.drawn;
+
+    // a box a kart drives through is taken: gone in a blink, back with a little pop (the TV does the same)
+    const takeScale = (key, x, y, z, r, now, respawn) => {
+      let g = taken.get(key);
+      if (g === undefined || now - g >= respawn || now < g) {
+        const hit = (k) => k && Math.abs(k.y - y) < 2.2 && (k.x - x) ** 2 + (k.z - z) ** 2 < r * r;
+        if (hit(me) || state.others.some(hit)) { g = now; taken.set(key, g); }
+      }
+      if (g === undefined) return 1;
+      const since = now - g;
+      if (since < 0) return 1;
+      if (since < respawn) return 1 - smooth01(since / 0.1);
+      const q = Math.min(1, (since - respawn) / 0.45);
+      return q >= 1 ? 1 : smooth01(q) * (1 + 0.25 * Math.sin(Math.PI * q));
+    };
 
     // item boxes near the kart
     const boxes = model.data.itemBoxes;
@@ -436,11 +459,14 @@ export function createRally3D(opts) {
       if (cull && !sphereVisible(cull, p.x, p.y + 1.3, p.z, 1.3)) continue;
       seen.boxes++;
       const a = state.t * 1.6 + i;
-      drawAt(meshes.box, [p.x, p.y + 0.75 + (0.5 + 0.5 * Math.sin(a * 1.5)) * 0.07, p.z], a, 0.08, 1, neutral);   // just clear of the road, as on the TV
+      const ts = takeScale('b' + i, p.x, p.y + 0.6, p.z, 1.7, state.t, 6);
+      if (ts < 0.01) continue;
+      const bp = [p.x, p.y + 0.75 + (0.5 + 0.5 * Math.sin(a * 1.5)) * 0.07, p.z];
+      if (!(full && full.fit('itemBox', bp, a, 0.08, 1.3 * ts))) drawAt(meshes.box, bp, a, 0.08, ts, neutral);   // just clear of the road, as on the TV
     }
 
     // Santa's sleigh and the presents he drops (santa.js, at the server tick of the shown kart)
-    seen.santa = drawSanta(state.santa, meshes, drawAt, neutral, state.t, (x, y, z, r) => Math.hypot(x - me.x, z - me.z) - r < fogFar && (!cull || sphereVisible(cull, x, y, z, r)));
+    seen.santa = drawSanta(state.santa, meshes, full ? santaDraw : drawAt, neutral, state.t, (x, y, z, r) => Math.hypot(x - me.x, z - me.z) - r < fogFar && (!cull || sphereVisible(cull, x, y, z, r)));
 
     // moving parts of the elements, at the clock of the shown kart
     for (const d of elementDraws(model, eclock, me.x, me.z, fogFar)) {
@@ -448,6 +474,12 @@ export function createRally3D(opts) {
       if (cull && !sphereVisible(cull, d.x, d.y, d.z, 1.5 * Math.max(d.sx, d.sy, d.sz) + 0.5)) continue;     // unit meshes reach 1.5 from their pivot (the deck)
       seen.els++;
       const blend = d.alpha != null && d.alpha < 1;
+      if (d.mesh === 'gift') {
+        const ts = takeScale('g' + Math.round(d.x * 10) + ',' + Math.round(d.z * 10), d.x, d.y - 1.2, d.z, 2.4, eclock, 8);
+        if (ts < 0.01) continue;
+        if (ts < 1) d.sx *= ts, d.sy *= ts, d.sz *= ts;
+      }
+      if (full && !blend && d.mesh === 'gift' && full.fit('gift' + (Math.abs(Math.round(d.x * 7 + d.z * 13)) % 3), [d.x, d.y, d.z], d.yaw, d.pitch, 1.3 * d.sx)) continue;   // the TV's gift boxes (by element)
       if (blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
       drawAt(mesh, [d.x, d.y, d.z], d.yaw, d.pitch, [d.sx, d.sy, d.sz], neutral, 0, d.alpha ?? 1);
       if (blend) { gl.depthMask(true); gl.disable(gl.BLEND); }
@@ -477,8 +509,12 @@ export function createRally3D(opts) {
       const L = CAR_LOOK[kt.car] || CAR_LOOK[0];
       const pitch = kt.pitch || 0;
       const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
-      drawAt(meshes.kart[kt.car] || meshes.kart[0], [kt.x, kt.y, kt.z], kt.h, pitch, 1, c, 0, 1, roll2);
-      if (L.wheel > 0) drawWheels(kt, L, pitch, own);
+      const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]));
+      if (seat) drawAt(meshes.driver, [seat.x, seat.y, seat.z], kt.h, pitch, 1, c, 0, 1, roll2);      // the textured car and its driver
+      else {
+        drawAt(meshes.kart[kt.car] || meshes.kart[0], [kt.x, kt.y, kt.z], kt.h, pitch, 1, c, 0, 1, roll2);
+        if (L.wheel > 0) drawWheels(kt, L, pitch, own);
+      }
       // blob shadow
       const gy = kt.s === 2 ? groundUnder(kt.x, kt.y, kt.z, eclock) : kt.y;
       if (gy != null) {
@@ -542,6 +578,14 @@ export function createRally3D(opts) {
     framePacing(t0, dt);
   }
 
+  // Santa through the full models: the sleigh glb (fly_loop) and the gift box present in place of the light meshes (and the gift chute)
+  function santaDraw(mesh, t, yaw, pitch, scale, tint, emit = 0, alpha = 1, roll = 0) {
+    if (mesh === meshes.sleigh && full.fit('sleigh', t, yaw, pitch, scale)) return;
+    if (mesh === meshes.gift && full.fit('present', t, yaw, pitch, scale, { alpha })) return;
+    if (mesh === meshes.chute && full.fit('chute', t, yaw, pitch, scale)) return;
+    drawAt(mesh, t, yaw, pitch, scale, tint, emit, alpha, roll);
+  }
+
   function project(x, y, z, id, dist, own) {
     const m = VP;
     const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
@@ -567,10 +611,12 @@ export function createRally3D(opts) {
     render,
     resetCamera() { cam.init = false; },
     stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
-      chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, propChunks: seen.propChunks, tris: seen.tris, trisTotal: meshes.track.tris + meshes.props.tris, verts: seen.verts, vertsTotal: meshes.track.verts + meshes.props.verts, spray: spray.drawn, els: seen.els, boxes: seen.boxes, cull: !noCull }),
+      chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, propChunks: seen.propChunks, tris: seen.tris, trisTotal: meshes.track.tris + meshes.props.tris, verts: seen.verts, vertsTotal: meshes.track.verts + meshes.props.verts, spray: spray.drawn, els: seen.els, boxes: seen.boxes, cull: !noCull,
+      models: full ? full.stats() : { mode: 'light' } }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() {
       destroyed = true; if (ro) ro.disconnect();
+      if (full) full.destroy();
       const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
     },
   };

@@ -28,9 +28,10 @@ public sealed partial class RallyView
     private (Vector3 Pos, Vector3 Look, float Fov)? GuardRigPose(K s, bool cut, double dt)
     {
         var up = Vector3.Up;
-        _guardYaw = cut || float.IsNaN(_guardYaw) ? s.Yaw : Mathf.LerpAngle(_guardYaw, s.Yaw, Mg.Damp(3.2f, dt));
+        if (cut) _hdGuard.Reset();
+        _guardYaw = Hd(_hdGuard, s.Id, s.Pos, s.Yaw, 3.2f, s.State == 3, dt);
         var fw = new Vector3(Mathf.Sin(_guardYaw), 0, -Mathf.Cos(_guardYaw));
-        var kp = ChaseMount(s.Pos, cut, dt);       // rigid at a fixed distance, smoothed heading and height
+        var kp = ChaseMount(s.Pos, cut, dt, 2);       // rigid at a fixed distance, smoothed heading and height
         return _guardRig == 0
             ? (kp - fw * 7f + up * 2.6f, kp + fw * 5f + up * 0.8f, 55f)
             : (kp - fw * 9f + up * 15f, kp + fw * 4f, 50f);
@@ -193,6 +194,39 @@ public sealed partial class RallyView
     private static readonly bool OldCam = Args.Has("rally-cam-old");
     private float _stY; private int _stId = -1; private bool _stHas;
     private Vector3 _panDir; private bool _panHas;
+    private bool ClearMoved; private string _spShot = ""; private Vector3 _spS; private bool _spHasS;
+    private Vector3 _spP, _spD; private bool _spHas; private bool _spHold; private string _spFov = ""; private float _spFovPrev; private int _spCount; private double _spLogT;
+
+    /// <summary>Spike detector (<c>--rally-perf</c> or <c>--rally-spike-check</c>): logs a frame where the camera turns over 20 degrees or moves over 1 m without a cut, with the shot kind and the suspected cause.</summary>
+    private void SpikeCheck(bool hlNow, bool cut, double dt, Vector3 target, bool clearMoved)
+    {
+        var p = _cam.GlobalPosition; var d = -_cam.GlobalBasis.Z;
+        bool diag = Args.Has("rally-perf") || Args.Has("rally-spike-check");
+        string shotKey = (_guardForced ? "G" : "") + (hlNow && _hl.Current is { } sk ? "H" + sk.No : "D" + _dir.ShotNo + _dir.Kind);
+        bool newShot = shotKey != _spShot; _spShot = shotKey;       // a new shot is a cut by definition
+        if (diag && _spHas && !cut && !newShot && _camPlaced && !_split && dt < 0.1)
+        {
+            var sj = GuardSubject(hlNow); var sjp = sj?.Pos ?? Vector3.Zero;
+            // movement relative to the filmed kart: a rigid mount follows the kart, only the difference is a jolt
+            bool fixedRig = hlNow && !_guardForced && _hl.Current is { Rig: CamRig.Rail or CamRig.LowTight or CamRig.LongLens or CamRig.Crane or CamRig.Finish };
+            float mv = _spHasS && sj is not null && !fixedRig ? ((p - _spP) - (sjp - _spS)).Length() : (p - _spP).Length(), turn = Mathf.RadToDeg(_spD.AngleTo(d));
+            if (mv > 1f || turn > 20f)
+            {
+                _spCount++;
+                string kind = _guardForced ? "Guard." + (_guardRig == 0 ? "Chase" : "Heli") : hlNow && _hl.Current is { } hk ? "HL." + hk.Rig : "Dir." + _dir.Kind;
+                var why = new List<string>();
+                if (clearMoved) why.Add("clearview");
+                if (_guardForced != _spHold) why.Add("guard-hold-toggle");
+                if (Math.Abs(_cFov - _spFovPrev) > 6f) why.Add($"fov {_spFovPrev:0}->{_cFov:0}");
+                if (mv > 1f) why.Add($"moved {mv:0.0} m relative to the kart (kart speed {sj?.Speed:0}, dt {dt * 1000:0} ms)");
+                if (turn > 20f) why.Add($"turned {turn:0} deg");
+                if (_spCount <= 40) Log.Info("rally", $"cam spike #{_spCount} t={Age:0.0} {kind}: {string.Join(", ", why)}");
+            }
+        }
+        _spS = GuardSubject(hlNow)?.Pos ?? Vector3.Zero; _spHasS = GuardSubject(hlNow) is not null;
+        _spP = p; _spD = d; _spHas = true; _spHold = _guardForced; _spFovPrev = _cFov;
+        if (diag && Age - _spLogT > 15) { _spLogT = Age; Log.Info("rally", $"cam spikes so far: {_spCount}"); }
+    }
 
     /// <summary>
     /// The camera never follows the kart's bounce: the height of the subject is low-passed (about 0.25 s), and the pose is shifted by the difference, so the horizon stays
