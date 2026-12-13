@@ -256,6 +256,7 @@ public partial class PopView
             var sp = subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f);
             _cPos = AvoidKarts(KeepInGlobe(ClearCamera(_cPos, sp)), _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos));
         }
+        if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
@@ -409,7 +410,7 @@ public partial class PopView
             else { c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(fall ? 1.5f : 9f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(10, dt)); }
             var p = ClearCamera(c.Pos, k.Pos + up * 1.2f);
             c.Cam.Fov = 62 + Mathf.Clamp(k.Speed - 18, 0, 14) * 0.5f + (k.Boost ? 5 : 0);
-            c.Cam.LookAtFromPosition(KeepInGlobe(p), c.Look, up);
+            c.Cam.LookAtFromPosition(KeepInGlobe(_santa?.KeepOut(p) ?? p), c.Look, up);
             var h = c.Hud;
             h.Balloons = k.Balloons; h.Pops = k.Pops; h.Alive = _cur?.Al ?? 0; h.State = k.State; h.Place = k.Place; h.Left = _cur?.Left ?? 0; h.Sk = _cur?.Sk ?? 0;
             h.ZoneWarn = _cur is { } cf && cf.Zt >= 0 && cf.Zt < 8 ? 1 - cf.Zt / 8f : -1;

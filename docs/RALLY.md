@@ -370,7 +370,8 @@ practice. Code: `SantaSky` (`src/PartyElephant.Core/Minigames/Common/SantaSky.cs
 - **TV.** `SantaFlyover` flies `sky_santa_sleigh.glb` (rally assets: origin at the sleigh, team 15.8 m ahead along glTF +Z, turned half a turn like the other art;
   clip `fly_loop` looped, sparkles from its `Trail` empty; `sky_santa_sleigh_lod.glb` beyond 120 m x the view's scale by visibility ranges) or a
   procedural sleigh with Santa, sack and five reindeer (Rudolph's nose glows); sparkle trail, presents (the gift box `wk_gift_box_boost`) tumbling under a ribbon parachute, snow puff and
-  ring on landing, confetti when taken, `santa_bells` loop on the sleigh (3D), `santa_hohoho` at the start and half way, a 3.4 s sky shot
+  ring on landing, confetti when taken; presents fade (dithered transparency, the OcclusionMath rule) by a lens or on a camera's sight line,
+  and `KeepOut` moves the broadcast and split cameras out of them; `santa_bells` loop on the sleigh (3D), `santa_hohoho` at the start and half way, a 3.4 s sky shot
   0.7 s after the start (a running replay, not the end reel, is cut short for it; never in split screen or after the end; kart tags hidden
   meanwhile), callout `mgScenes.*.santa`. `--santa-snap=DIR` saves the window during the sky shot and once two landed presents are in the live
   picture (`--autoplay --autoplay-humans=0` gives the broadcast director rather than split screen). Sounds are synthesized by `tools/audio` (`dotnet run -- sfx santa_hohoho santa_bells`).

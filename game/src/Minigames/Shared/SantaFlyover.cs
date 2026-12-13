@@ -39,7 +39,7 @@ public partial class SantaFlyover : Node3D
     private readonly Dictionary<int, Gift> _gifts = new();
     private Camera3D? _cut, _restore;
     private double _cutStart = -1, _passStartAge = -1, _age;
-    private bool _hoMid, _snapCut, _snapGifts;
+    private bool _hoMid, _snapCut, _snapGifts, _snapFade;
     private static readonly string? SnapDir = Args.Value("santa-snap");
     private float _lastTick;
     /// <summary>How far the team reaches ahead of the sleigh (model metres): the sky shot frames sleigh and reindeer together.</summary>
@@ -51,7 +51,14 @@ public partial class SantaFlyover : Node3D
         public Node3D Chute = null!;
         public bool Landed, Gone;
         public double GoneAge;
+        public GeometryInstance3D[] Geos = Array.Empty<GeometryInstance3D>();
+        public float Fade;
     }
+
+    /// <summary>Body of a present for the camera fade and keep-out: centre above the root, radius (the chute adds height while it falls).</summary>
+    private static (Vector3 C, float R) Body(Gift g) => g.Landed ? (g.Root.Position + Vector3.Up * 0.65f, 1.0f) : (g.Root.Position + Vector3.Up * 1.4f, 1.8f);
+
+    private readonly List<System.Numerics.Vector3> _fadeCams = new(), _fadeSubs = new();
 
     /// <param name="fx">The view's particles.</param><param name="layers">Render layers of the live scene (kept out of the replay cameras).</param>
     /// <param name="game">"rally" or "pop" (log lines).</param><param name="scale">Size of the sleigh (the Rally broadcast shows it from far away).</param>
@@ -96,6 +103,47 @@ public partial class SantaFlyover : Node3D
                 Log.Info("santa", $"{_game}: pass {(int)v} ends");
                 break;
         }
+    }
+
+    // ------------------------------------------------------------------ camera helpers (called by the views)
+
+    /// <summary>The cameras that look (main or split cells) and what they follow: presents near a lens or on a sight line fade out like the
+    /// scenery (dithered <see cref="GeometryInstance3D.Transparency"/>, the same rule as <see cref="OccluderFade"/>). Call every display frame.</summary>
+    public void Fade(IReadOnlyList<Vector3> cams, IReadOnlyList<Vector3> subjects, double dt)
+    {
+        _fadeCams.Clear(); _fadeSubs.Clear();
+        foreach (var c in cams) _fadeCams.Add(new(c.X, c.Y, c.Z));
+        foreach (var x in subjects) _fadeSubs.Add(new(x.X, x.Y, x.Z));
+        float k = 1f - MathF.Exp(-(float)dt * 12f);
+        foreach (var g in _gifts.Values)
+        {
+            if (g.Gone) continue;
+            var (c, r) = Body(g);
+            float target = OcclusionMath.FadeAmount(new(c.X, c.Y, c.Z), r, _fadeCams, _fadeSubs, nearDist: 2.5f, coneRadius: 1.2f);
+            float a = g.Fade + (target - g.Fade) * k;
+            if (Math.Abs(a - g.Fade) < 0.004f && !(target == 0f && a > 0f)) continue;
+            if (target == 0f && a < 0.01f) a = 0f;
+            g.Fade = a;
+            foreach (var geo in g.Geos) if (IsInstanceValid(geo)) geo.Transparency = a * 0.94f;
+        }
+    }
+
+    /// <summary>A camera position moved out of any present (the chase camera rides low behind a kart). Call on the final position.</summary>
+    public Vector3 KeepOut(Vector3 cam)
+    {
+        foreach (var g in _gifts.Values)
+        {
+            if (g.Gone) continue;
+            var (c, r) = Body(g);
+            r += 0.5f;   // the near plane and a little air
+            var d = cam - c;
+            float len = d.Length();
+            if (len >= r) continue;
+            var dir = len > 1e-3f ? d / len : Vector3.Up;
+            if (dir.Y < 0.2f) dir = (dir + Vector3.Up * 0.4f).Normalized();   // out over the top rather than into the road
+            cam = c + dir * r;
+        }
+        return cam;
     }
 
     // ------------------------------------------------------------------ per display frame
@@ -257,18 +305,26 @@ public partial class SantaFlyover : Node3D
         bool cutMid = CutActive && _age - _cutStart > CutSeconds * 0.5 && !_snapCut;
         // presents on the ground and in the live picture: at least two landed ones in front of the broadcast camera, within 45 m
         bool giftsDown = live is not null && live.Current && !_snapGifts && sa is not null && _sleigh is not null && !_sleigh.Visible && SeenGifts(live) >= 2;
-        if (!cutMid && !giftsDown) return;
-        if (cutMid) _snapCut = true; else _snapGifts = true;
+        // a present faded because it sits by a lens or on the sight line (once per run)
+        bool faded = !cutMid && !giftsDown && !_snapFade && live is not null && live.Current && FadedGift();
+        if (!cutMid && !giftsDown && !faded) return;
+        if (cutMid) _snapCut = true; else if (giftsDown) _snapGifts = true; else _snapFade = true;
         try
         {
             // the window's picture (the view's world may sit in a SubViewport)
             string lang = I18n.Language;
-            string file = Path.Combine(SnapDir, $"santa_{_game}_{lang}_{(cutMid ? "sky" : "gifts")}_{(int)tick}.png");
+            string file = Path.Combine(SnapDir, $"santa_{_game}_{lang}_{(cutMid ? "sky" : giftsDown ? "gifts" : "fade")}_{(int)tick}.png");
             Screenshot.Instance.SaveTo(file);
-            Log.Info("santa", "snap " + file);
+            var near = new System.Text.StringBuilder();
+            var camAt = live?.GlobalPosition ?? GetViewport().GetCamera3D()?.GlobalPosition ?? Vector3.Zero;
+            foreach (var (id, g) in _gifts)
+                if (!g.Gone) near.Append($" #{id}:{(g.Landed ? "down" : "fall")} {camAt.DistanceTo(Body(g).C):0.0}m fade {g.Fade:0.00};");
+            Log.Info("santa", "snap " + file + " presents:" + near);
         }
         catch (Exception e) { Log.Warn("santa", "snap: " + e.Message); }
     }
+
+    private bool FadedGift() { foreach (var g in _gifts.Values) if (!g.Gone && g.Fade > 0.6f) return true; return false; }
 
     private int SeenGifts(Camera3D cam)
     {
@@ -432,7 +488,12 @@ public partial class SantaFlyover : Node3D
 
     /// <summary>The rally set's textured gift box (ribbon and bow; also the item box), else the plain present, else boxes in code.</summary>
     private static readonly Lazy<GlbMesh?> Present = new(() =>
-        GlbProp.Exists("wk_gift_box_boost") ? GlbProp.Load("wk_gift_box_boost") : GlbProp.Exists("prop_present") ? GlbProp.Load("prop_present") : null);
+    {
+        string stem = GlbProp.Exists("wk_gift_box_boost") ? "wk_gift_box_boost" : GlbProp.Exists("prop_present") ? "prop_present" : "";
+        var m = stem.Length > 0 ? GlbProp.Load(stem) : null;
+        Log.Info("santa", m is null ? "present: procedural box" : $"present: {stem}.glb, {m.Mesh.GetSurfaceCount()} surfaces ({m.TexturedSurfaces} textured), {m.Triangles} tris");
+        return m;
+    });
 
     private Gift MakeGift()
     {
@@ -463,7 +524,12 @@ public partial class SantaFlyover : Node3D
         root.AddChild(chute);
         AddChild(root);
         SetLayers(root);
-        return new Gift { Root = root, Chute = chute };
+        var gift = new Gift { Root = root, Chute = chute };
+        var geos = new List<GeometryInstance3D>();
+        void Walk(Node n) { if (n is GeometryInstance3D gi) geos.Add(gi); foreach (var ch in n.GetChildren()) Walk(ch); }
+        Walk(root);
+        gift.Geos = geos.ToArray();
+        return gift;
     }
 
     private void SetLayers(Node n)

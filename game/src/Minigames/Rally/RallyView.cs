@@ -412,6 +412,7 @@ public partial class RallyView : MgView
         UpdateSpray(dt);
         UpdateHud(f, order, started);
         _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended);
+        _santa?.Fade(_split ? _cells.Select(c => c.Cam.GlobalPosition).ToList() : [_cam.GlobalPosition], _split ? _cells.Select(c => c.Look).ToList() : [_cLook], dt);
         UpdateTags(dt);
         // the sky follows whichever camera looks (it is huge: only the horizon matters)
         _sky.GlobalPosition = _split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition;
@@ -457,11 +458,11 @@ public partial class RallyView : MgView
             // body blink while it passes through other karts after a respawn (not at the start: everyone is a ghost then)
             float blink = k.Ghost && _cur!.Tm > 6f && k.State != 5 ? (Mathf.Sin((float)Age * 22f) > 0 ? 0.35f : 0f) : 0f;
             SetFlash(k.Rig, blink);
-            UpdateWheels(k.Rig, k.Speed, k.Yaw, (k.Pos - _cam.GlobalPosition).Length(), dt, Age, k.Index, k.State is 0 or 1 or 5);
+            UpdateWheels(k.Rig, k.Speed, k.Yaw, CamDist(k.Pos), dt, Age, k.Index, k.State is 0 or 1 or 5);
             // progress along the race (for the standings gap and the director)
             var tp = _model!.Project(pos.X, pos.Z, k.Seg);
             k.Seg = tp.Seg;
-            if (k.Pos.DistanceSquaredTo(_cam.GlobalPosition) < 100f * 100f || _split) k.Surf = _model.SurfaceAt(tp);
+            if (_split || CamDist(k.Pos) < 100f) k.Surf = _model.SurfaceAt(tp);
             float rel = _model.RelToStart(tp.S);
             if (k.B.Lp <= 1 && rel > _model.Length * 0.75f) rel -= _model.Length;        // still on the grid behind the line
             float prog = (k.Lap - 1) * _model.Length + rel;
@@ -481,7 +482,7 @@ public partial class RallyView : MgView
     private void UpdateDriver(K k, double dt)
     {
         if (k.Driver is not { } d) return;
-        float dist = (k.Pos - _cam.GlobalPosition).Length();
+        float dist = CamDist(k.Pos);      // the nearest looking camera (split screen: _cam is not in the tree)
         bool show = k.State != 6 && dist < 110f;
         d.Visible = show;
         if (!show) return;
@@ -666,6 +667,7 @@ public partial class RallyView : MgView
             _cLook = posRate >= 40 && lookRate >= 40 ? look : _cLook.Lerp(look, Mg.Damp(lookRate, dt));
             _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(fov < _cFov ? 12 : 3, dt));       // zooming in follows quickly, zooming out slowly
         }
+        if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
@@ -708,7 +710,7 @@ public partial class RallyView : MgView
             else { c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(fall ? 1.5f : 9f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(10, dt)); }
             var p = c.Pos; p.Y = Math.Max(p.Y, (_scene?.GroundY ?? 0) + 1.2f);
             c.Cam.Fov = 62 + Mathf.Clamp(k.Speed - 18, 0, 14) * 0.6f + (k.Boost ? 6 : 0);
-            c.Cam.LookAtFromPosition(p, c.Look, up);
+            c.Cam.LookAtFromPosition(_santa?.KeepOut(p) ?? p, c.Look, up);
             var h = c.Hud;
             h.Place = k.Place; h.Total = _list.Count(x => x.State != 6); h.Lap = k.Lap; h.Laps = _cur?.Laps ?? 3; h.State = k.State; h.Speed = k.Speed;
             h.FinishTime = k.FinishTime; h.WrongWay = k.WrongWay; h.FinishCountdown = _cur?.Fc ?? -1;
