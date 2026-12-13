@@ -23,6 +23,8 @@ public partial class PopView
     private readonly HighlightDirector _hl = new();
     private readonly ReplayDirector _rd = new(20);
     private readonly CamRigs _pipRigs = new(), _repRigs = new(), _hlRigs = new();
+    private PopTrackLayer? _repTracks;
+    private Vector3 _rcPosV, _rcLookV; private float _repSy;
     private HighlightOverlay? _ov;
     private SubViewport? _pipVp;
     private Camera3D? _pipCam;
@@ -115,7 +117,7 @@ public partial class PopView
         for (int i = 0; i < f.K.Length; i++)
         {
             var r = f.K[i];
-            float rel = r.S is 0 or 1 ? _scene.ReliefAt(r.X, r.Z) : 0;
+            float rel = GroundedState(r.S) ? (LegacySnow ? _scene.ReliefAt(r.X, r.Z) : _scene.RideOffset(r.X, r.Z, r.Y)) : 0;
             _frameBuf[i] = new HlKartState
             {
                 Id = r.Id, X = r.X, Y = r.Y + rel, Z = r.Z, H = r.H, Pt = 0, Sp = r.Sp, Sl = 0, S = r.S, Dt = PackFlags(r), Bo = r.Bo, Car = r.Car, Gh = r.Gh, Pl = r.Pl, Aux = r.B,
@@ -303,6 +305,8 @@ public partial class PopView
         if (_repFx is not null) return;
         _repFx = new PopFx(PopLayers.Replay) { Name = "PopFxReplay" };
         _world.AddChild(_repFx);
+        _repTracks = new PopTrackLayer(PopLayers.Replay) { Name = "PopTracksReplay" };
+        _world.AddChild(_repTracks);
     }
 
     /// <summary>Replay kart copies are built on demand: the actor and the other first, the rest two per frame while the clip plays.</summary>
@@ -312,7 +316,7 @@ public partial class PopView
         if (!force || !_byId.TryGetValue(id, out var k)) return null;
         var p = Participants.FirstOrDefault(x => x.Id == id);
         if (p is null) return null;
-        r = new PopKartRig(id, k.Seat, k.Name, p.AvatarId, k.Car, PopLayers.Replay, _world) { Fx = _repFx };
+        r = new PopKartRig(id, k.Seat, k.Name, p.AvatarId, k.Car, PopLayers.Replay, _world) { Fx = _repFx, Tracks = _repTracks };
         r.BalloonLost += (pos, col, idx) => { if (!_repPrime) _repFx?.Burst(pos, col, false); };
         r.Root.Visible = false;
         _repRig[id] = r;
@@ -348,6 +352,7 @@ public partial class PopView
                 Boost = s.Bo != 0, Ghost = s.Gh != 0,
             };
             rig.GroundY = s.Y;
+            if (!prime) { rig.Surface = SurfaceAt(pos, s.S, out bool rhd, out bool rmv); rig.Hard = rhd; rig.Moving = rmv; }
             rig.Apply(pose, dt, ct + 1000, 20, s.S != 6 && !prime);
             rig.Root.Visible = s.S != 6 && !prime;
             built++;
@@ -375,6 +380,7 @@ public partial class PopView
         {
             _seenSeg = _rd.SegmentIndex;
             _repRigs.Reset();
+            _repTracks?.Reset();
             _rcPlaced = false;
             _repBad = 0; _repFb = false;
             var tmp = new HlKartState[_repState.Length];
@@ -397,7 +403,9 @@ public partial class PopView
         var rin = new RigIn(seg.Rig, _rd.SegmentReal, sub, other, ev.Pos, new SNum.Vector3(_repFwd0.X, _repFwd0.Y, _repFwd0.Z), seg.Side, null,
             ev.Pos, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sa.Value.X, sa.Value.Z));
         var pose2 = _repRigs.Compute(rin, dt);
-        var subjPt = new Vector3(sa.Value.X, sa.Value.Y + 1.2f, sa.Value.Z);
+        _repSy = !_rcPlaced ? sa.Value.Y : _repSy + (sa.Value.Y - _repSy) * (NoStab ? 1f : (1f - MathF.Exp(-(float)dt * 3.2f)));
+        var subjPt = new Vector3(sa.Value.X, _repSy + 1.2f, sa.Value.Z);
+        ProbeSubject(new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.H, "Replay");
         var look = ClampLook(new Vector3(pose2.Look.X, pose2.Look.Y, pose2.Look.Z), subjPt, 3.2f);
         var pos2 = ClearCamera(LimitElevation(LimitMin(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, 10f), subjPt, 5.2f), subjPt, 38), subjPt);
         // never sit inside another kart
@@ -419,14 +427,15 @@ public partial class PopView
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = pose2.Fov; _rcPlaced = true; }
         else
         {
-            _rcPos = pose2.PosRate <= 0 || pose2.PosRate >= 40 ? pos2 : _rcPos.Lerp(pos2, Mg.Damp(pose2.PosRate, dt));
-            _rcLook = _rcLook.Lerp(look, Mg.Damp(Math.Max(pose2.LookRate, 3), dt));
+            _rcPos = pose2.PosRate <= 0 || pose2.PosRate >= 40 ? pos2 : NoStab ? _rcPos.Lerp(pos2, Mg.Damp(pose2.PosRate, dt)) : SmoothDamp(_rcPos, pos2, ref _rcPosV, Mathf.Clamp(2.2f / pose2.PosRate, 0.16f, 0.9f), 30f, (float)dt);
+            _rcLook = NoStab ? _rcLook.Lerp(look, Mg.Damp(Math.Max(pose2.LookRate, 3), dt)) : SmoothDamp(_rcLook, look, ref _rcLookV, Mathf.Clamp(1.9f / Math.Max(pose2.LookRate, 3), 0.12f, 0.6f), 45f, (float)dt);
             _rcFov = Mathf.Lerp(_rcFov, pose2.Fov, Mg.Damp(4, dt));
         }
         _rcPos = AvoidKarts(KeepInGlobe(ClearCamera(_rcPos, subjPt)), _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)));
         if (_hlStats && _rd.Info is { } dbg) Log.Info("pop", $"replay cam rig={seg.Rig} actor=({sa.Value.X:0.0},{sa.Value.Y:0.0},{sa.Value.Z:0.0}) cam=({_rcPos.X:0.0},{_rcPos.Y:0.0},{_rcPos.Z:0.0}) dist={(_rcPos - subjPt).Length():0.0} fov={_rcFov:0}");
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, Vector3.Up);
+        JitterSample("Replay", dt, !_rcPlaced || _cutFlash > 0.95f);
         if (!_repFb)
         {
             if (SubjectVisible(new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z))) _repBad = 0;
