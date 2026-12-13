@@ -112,6 +112,7 @@ public partial class RallyView : MgView
         return new Vector3(p.X, _chaseY, p.Z);
     }
     private bool _camPlaced;
+    private Vector3 _cvOff;
     private static float Hd(PartyElephant.Game.Highlights.HeadingFollower f, int id, Vector3 p, float yaw, float rate, bool hold, double dt) => f.Follow(id, new System.Numerics.Vector3(p.X, p.Y, p.Z), yaw, rate, hold, dt);
     private readonly PartyElephant.Game.Highlights.HeadingFollower _hdLead = new(), _hdBattle = new(), _hdOv = new(), _hdGuard = new();
     private readonly Dictionary<int, (Vector3 P, Vector3 V, ulong Frame)> _ab = new();
@@ -705,12 +706,15 @@ public partial class RallyView : MgView
         {
             var np = ClearView(gs, pos, dt);
             ClearMoved = np != pos;
-            if (np != pos)
+            // the swing to a clear angle (and back) is eased, never a jump: the offset from the rig's own position glides over about half a second
+            var want = np - pos;
+            _cvOff = cut || !_camPlaced ? want : _cvOff.Lerp(want, Mg.Damp(5f, dt));
+            if (_cvOff.LengthSquared() > 0.0004f)
             {
-                pos = np;
-                look = gs.Pos + up * 0.8f;       // the swung lens re-aims at the kart
-                if (posRate < 40) posRate = Math.Max(posRate, 6f);
-                fov = FrameFov(pos, gs.Pos, Math.Min(fov, 60f), 0.22f);
+                pos += _cvOff;
+                float w = Mathf.Clamp(_cvOff.Length() / 0.6f, 0f, 1f);
+                look = look.Lerp(gs.Pos + up * 0.8f, w);       // the displaced lens re-aims at the kart
+                fov = FrameFov(pos, gs.Pos, Math.Min(fov, Mathf.Lerp(fov, 60f, w)), 0.22f);
             }
         }
         StabilizeY(hlNow, cut, dt, ref pos, ref look);

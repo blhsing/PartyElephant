@@ -206,7 +206,8 @@ public sealed partial class RallyView
         {
             var sj = GuardSubject(hlNow); var sjp = sj?.Pos ?? Vector3.Zero;
             // movement relative to the filmed kart: a rigid mount follows the kart, only the difference is a jolt
-            float mv = _spHasS && sj is not null ? ((p - _spP) - (sjp - _spS)).Length() : (p - _spP).Length(), turn = Mathf.RadToDeg(_spD.AngleTo(d));
+            bool fixedRig = hlNow && !_guardForced && _hl.Current is { Rig: CamRig.Rail or CamRig.LowTight or CamRig.LongLens or CamRig.Crane or CamRig.Finish };
+            float mv = _spHasS && sj is not null && !fixedRig ? ((p - _spP) - (sjp - _spS)).Length() : (p - _spP).Length(), turn = Mathf.RadToDeg(_spD.AngleTo(d));
             if (mv > 1f || turn > 20f)
             {
                 _spCount++;
@@ -215,7 +216,6 @@ public sealed partial class RallyView
                 if (clearMoved) why.Add("clearview");
                 if (_guardForced != _spHold) why.Add("guard-hold-toggle");
                 if (Math.Abs(_cFov - _spFovPrev) > 6f) why.Add($"fov {_spFovPrev:0}->{_cFov:0}");
-                if (_santa is not null) why.Add("santa-scene");
                 if (mv > 1f) why.Add($"moved {mv:0.0} m relative to the kart (kart speed {sj?.Speed:0}, dt {dt * 1000:0} ms)");
                 if (turn > 20f) why.Add($"turned {turn:0} deg");
                 if (_spCount <= 40) Log.Info("rally", $"cam spike #{_spCount} t={Age:0.0} {kind}: {string.Join(", ", why)}");
