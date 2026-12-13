@@ -94,4 +94,24 @@ public class PopArenaTests
         Assert.True(m36.GroundAt(0, 0, 50, null).Has);
         Assert.False(m36.GroundAt(m36.Radius + 30, 0, 50, null).Has);
     }
+    [Fact]
+    public void Every_raised_area_of_the_globe_rests_on_terrain_rock_ice_a_bridge_a_stack_or_a_cable()
+    {
+        var a = Globe();
+        foreach (var f in a.Floors.Where(f => f.Y > 0.5f || f.LiftY > 0.5f)) Assert.Contains(f.Support, PopArenaValidator.Supports);
+        foreach (var r in a.Ramps) Assert.Contains(r.Support, PopArenaValidator.Supports);
+        foreach (var s in a.Spirals) Assert.Contains(s.Support, PopArenaValidator.Supports);
+        Assert.True(a.Floors.Count(f => f.Support == "bridge") <= 2);
+    }
+
+    [Fact]
+    public void The_validator_rejects_a_raised_floor_without_support_and_pillar_supported_ground() =>
+        Rejects(a => a with { Floors = [.. a.Floors.Where(f => f.Id != "hillPlateau"), a.Floors.First(f => f.Id == "hillPlateau") with { Support = "" }] }, "support");
+
+    [Fact]
+    public void The_validator_rejects_pillars_and_lamp_posts()
+    {
+        Rejects(a => a with { Floors = [.. a.Floors, a.Floors.First(f => f.Id == "hillPlateau") with { Id = "deck2", Note = "rests on concrete pillars" }] }, "pillars");
+        Rejects(a => a with { Dressing = [.. a.Dressing, new PopDressing { Kind = "lampPosts", On = "middleFloor", Material = "castIronLamp" }] }, "lamp posts");
+    }
 }

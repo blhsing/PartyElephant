@@ -11,6 +11,9 @@ public static class PopArenaValidator
         "launchPad", "drum", "boostStrip", "slowStrip", "giftBox",
     ];
     private static readonly Regex Barrier = new("guard ?rail|railing|fence|barrier wall|barricade", RegexOptions.IgnoreCase);
+    private static readonly Regex Pillar = new("pillar|column|stilt|\\bpiers?\\b|\\blegs?\\b|garage|parking|concrete|lamp ?posts?|storey|multi-?stor|scaffold", RegexOptions.IgnoreCase);
+    public static readonly string[] Supports = ["terrain", "rock", "ice", "bridge", "stack", "cable"];
+    private const int MaxBridges = 2;
     public const float MaxSolidLength = 30f, MaxSlope = 0.36f;
 
     public static IReadOnlyList<string> Validate(PopArena a)
@@ -79,6 +82,9 @@ public static class PopArenaValidator
             var f = a.Floors[i]; string at = $"floors[{i}] '{f.Id}'";
             Area(f, at, err);
             if (f.Id == "") err($"{at}: id required");
+            bool raised = f.Y > 0.5f || f.LiftY > 0.5f;
+            if (raised && !Supports.Contains(f.Support)) err($"{at}.support: a raised floor needs a support hint (terrain, rock, ice, bridge, stack or cable), no pillars");
+            if (Pillar.IsMatch(f.Id + " " + f.Support + " " + f.Note + " " + f.Material)) err($"{at}: raised ground rests on terrain, never on pillars, columns or garage-like structures");
             if (f.Y < -2f || f.Y > 40f) err($"{at}.y: -2..40 m");
             if (f.Reach is not ("ramp" or "bounce" or "lift" or "none")) err($"{at}.reach: ramp, bounce, lift or none");
             if (f.LiftPeriod > 0f && (f.LiftPeriod < 4f || f.LiftPeriod > 40f || MathF.Abs(f.LiftY - f.Y) < 1f || MathF.Abs(f.LiftY - f.Y) > 12f)) err($"{at}: a lift needs period 4..40 s and a travel of 1..12 m");
@@ -90,6 +96,8 @@ public static class PopArenaValidator
             if (r.Length < 4f || r.Width < 5f || r.Width > 24f) err($"{at}: length >= 4 m, width 5..24 m");
             else if (MathF.Abs(r.Y1 - r.Y0) / r.Length > MaxSlope) err($"{at}: slope {MathF.Abs(r.Y1 - r.Y0) / r.Length:F2} is steeper than {MaxSlope}");
             if (string.IsNullOrWhiteSpace(r.Material)) err($"{at}: material hint missing");
+            if (r.Y1 > 0.5f && !Supports.Contains(r.Support)) err($"{at}.support: a ramp needs a support hint (terrain, rock, ice, bridge or stack)");
+            if (Pillar.IsMatch(r.Id + " " + r.Support + " " + r.Note + " " + r.Material)) err($"{at}: ramps are cut into terrain, no pillars or garage structures");
         }
         foreach (var (s, i) in a.Spirals.Select((r, i) => (r, i)))
         {
@@ -102,7 +110,10 @@ public static class PopArenaValidator
                 else if (MathF.Abs(s.Y1 - s.Y0) / len > MaxSlope) err($"{at}: slope {MathF.Abs(s.Y1 - s.Y0) / len:F2} is steeper than {MaxSlope}");
             }
             if (string.IsNullOrWhiteSpace(s.Material)) err($"{at}: material hint missing");
+            if (s.Y1 > 0.5f && !Supports.Contains(s.Support)) err($"{at}.support: a spiral needs a support hint (terrain, rock, ice, bridge or stack)");
+            if (Pillar.IsMatch(s.Id + " " + s.Support + " " + s.Note + " " + s.Material)) err($"{at}: spirals are paths on terrain, no pillars or garage structures");
         }
+        if (a.Floors.Count(f => f.Support == "bridge") > MaxBridges) err($"floors: at most {MaxBridges} bridge-supported spans (a level is a landform, not a framework)");
         var plateIds = a.Elements.Where(e => e.Kind == "switchPlate").Select(e => e.Id).ToHashSet();
         for (int i = 0; i < a.Solids.Length; i++)
         {
@@ -121,11 +132,13 @@ public static class PopArenaValidator
         {
             if (l.Id == "" || l.Kind == "" || string.IsNullOrWhiteSpace(l.Material)) err($"landmarks[{i}]: id, kind and material required");
             if (Barrier.IsMatch(l.Kind + " " + l.Note)) err($"landmarks[{i}]: nothing may look like a guard rail or fence");
+            if (Pillar.IsMatch(l.Kind + " " + l.Note)) err($"landmarks[{i}]: no pillars, columns or garage structures");
         }
         foreach (var (d, i) in a.Dressing.Select((d, i) => (d, i)))
         {
             if (d.Kind == "" || d.On == "" || string.IsNullOrWhiteSpace(d.Material)) err($"dressing[{i}]: kind, on and material required");
             if (Barrier.IsMatch(d.Kind + " " + d.Note)) err($"dressing[{i}]: nothing may look like a guard rail or fence");
+            if (Pillar.IsMatch(d.Kind + " " + d.Note)) err($"dressing[{i}]: no pillars, columns or lamp posts (hang lanterns in trees)");
             bool known = d.On == "rim" || a.Floors.Any(f => f.Id == d.On) || a.SurfaceZones.Any(f => f.Id == d.On) || a.Rings.Any(r => r.Id == d.On);
             if (!known) err($"dressing[{i}].on: '{d.On}' is not a floor, surface zone, ring or 'rim'");
         }

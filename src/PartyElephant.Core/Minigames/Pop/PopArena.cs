@@ -32,6 +32,8 @@ public record PopAreaBase
 /// <c>Lift</c> moves the floor between Y and LiftY; <c>TrapPeriod</c> opens it as a hole for part of the cycle; <c>BreakAfter</c> breaks it for good after that many entries.</summary>
 public sealed record PopFloor : PopAreaBase
 {
+    /// <summary>What a raised floor (y above 0.5 m) rests on, for the TV: terrain (a hill, knoll or mound), rock, ice, bridge (a log or plank span that springs from two landforms), stack (a pile of big presents) or cable (a hanging sleigh lift). Never a pillar.</summary>
+    public string Support { get; init; } = "";
     public float Y { get; init; }
     public RallySurface Surface { get; init; } = RallySurface.Road;
     public bool Block { get; init; }
@@ -51,6 +53,8 @@ public sealed record PopFloor : PopAreaBase
 /// <summary>A straight ramp: starts at (x, z) (middle of its low edge), runs <c>Length</c> metres along <c>Heading</c>, <c>Width</c> wide, from Y0 to Y1.</summary>
 public sealed record PopRamp
 {
+    /// <summary>What the ramp is cut into or rests on: terrain, rock, ice, bridge or stack (see <see cref="PopFloor.Support"/>).</summary>
+    public string Support { get; init; } = "";
     public string Id { get; init; } = "";
     public float X { get; init; }
     public float Z { get; init; }
@@ -69,6 +73,8 @@ public sealed record PopRamp
 /// (negative = anticlockwise) while it climbs from Y0 to Y1.</summary>
 public sealed record PopSpiral
 {
+    /// <summary>What the spiral path is cut into or rests on: terrain, rock, ice, bridge or stack.</summary>
+    public string Support { get; init; } = "";
     public string Id { get; init; } = "";
     public float Cx { get; init; }
     public float Cz { get; init; }
