@@ -18,6 +18,7 @@ public static class Minigames
         MinigameRegistry.Register(TrapdoorTwirl.Id, () => new TrapdoorTwirl());
         MinigameRegistry.Register(BumperBash.Id, () => new BumperBash());
         MinigameRegistry.Register(JingleRally.Id, () => new JingleRally());
+        MinigameRegistry.Register(JinglePop.Id, () => new JinglePop());
     }
 
 #pragma warning disable CA2255 // intentional: registry must be populated before anyone calls MinigameRegistry.Create

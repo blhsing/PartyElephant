@@ -226,17 +226,7 @@ public partial class JinglePop
     }
 
     /// <summary>Position of the snowball a cannon has in flight at time t.</summary>
-    internal static bool CannonBall(PopElementRt e, float t, out float x, out float z)
-    {
-        x = z = 0;
-        float p = MathF.Max(e.Rt.Period, 0.2f), rel = t - e.Rt.Phase * p;
-        if (rel < 0) return false;
-        float age = rel - MathF.Floor(rel / p) * p;
-        if (age > e.Rt.Life) return false;
-        float dx = MathF.Sin(e.Data.Heading), dz = -MathF.Cos(e.Data.Heading);
-        x = e.X + dx * (1.6f + e.Rt.Speed * age); z = e.Z + dz * (1.6f + e.Rt.Speed * age);
-        return true;
-    }
+    internal static bool CannonBall(PopElementRt e, float t, out float x, out float z) => e.Rt.Ball(t, out x, out z, out _);
 
     internal static bool PressStamping(PopElementRt e, float t, out int cycle)
     {
