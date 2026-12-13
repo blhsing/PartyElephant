@@ -8,6 +8,7 @@ import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './
 import { createController, needsMotion } from './controllers.js';
 import { openBrowserSheet, portalCard } from './screens-join.js';
 import { makeDrive } from './rallyscreen.js';
+import { makePop } from './popscreen.js';
 
 export const mgName = (mg) => (mg ? (getLang() === 'zh-TW' ? mg.nameZh : mg.nameEn) : '');
 const scheme = (mg) => String((mg && mg.controls) || 'stick').toLowerCase();
@@ -298,7 +299,7 @@ const HINT_STATES = { airborne: 'orange', flipNow: 'gold', hit: 'red', out: 'gre
 export function playScreen() {
   const mg = S.st.minigame;
   const sc = scheme(mg);
-  if (sc === 'drive') return makeDrive(mg, { openRules });   // Jingle Rally: its own landscape screen
+  if (sc === 'drive') return mg.id === 'pop' ? makePop(mg, { openRules }) : makeDrive(mg, { openRules });   // Jingle Rally: its own landscape screen
   const ctl = createController(sc, mg.id);
   if (mg.id === 'sizzle') { preloadSound('sizzle_loop'); preloadSound('sizzle_burn'); }
   const hint = h('div.hintline');
