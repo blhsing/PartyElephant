@@ -1,0 +1,375 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using PartyElephant.Core.Minigames;
+using PartyElephant.Game.Minigames.Shared;
+
+namespace PartyElephant.Game.Minigames;
+
+/// <summary>
+/// Everything in play that the TV frame lists in <c>pj</c>: snowballs (with a puff trail), robins (flapping), present bombs (burning fuse), eggnog slicks,
+/// rolling fruitcakes, firecracker strings (sparks, final flash), cannon balls, frost patches, ice rinks and jack-in-the-boxes. Meshes are pooled per type,
+/// built from code with lit materials (PbrLib textures where there are any), matched to the frame list by type, owner and nearest position
+/// (the frame carries no ids). Spawn hook for sound and camera cuts.
+/// </summary>
+public sealed partial class PopProjectileLayer : Node3D
+{
+    private sealed class Slot
+    {
+        public Node3D Node = null!;
+        public int Ty, Owner;
+        public Vector3 Pos, Dir = new(0, 0, -1);
+        public float Roll, Phase;
+        public bool Active, Used;
+        public double TrailAt;
+        public Node3D[] Parts = [];
+    }
+
+    private readonly Dictionary<int, List<Slot>> _pools = new();
+    private readonly uint _layer;
+    private readonly MgParticles _fx;
+    private readonly Node3D _root = new() { Name = "Projectiles" };
+    private static readonly Dictionary<string, Material> Mats = new();
+    private static readonly RandomNumberGenerator Rng = new() { Seed = 99 };
+
+    /// <summary>(position, type) when a new projectile appears.</summary>
+    public Action<Vector3, int>? Spawned;
+    public int Active { get; private set; }
+
+    public PopProjectileLayer(uint layer)
+    {
+        _layer = layer;
+        Name = "PopProjectiles";
+        AddChild(_root);
+        _fx = new MgParticles(900) { Layers = layer };
+        AddChild(_fx);
+    }
+
+    // ------------------------------------------------------------------ materials and parts
+
+    private static Material M(string key, Func<Material> make)
+    {
+        if (!Mats.TryGetValue(key, out var m) || !GodotObject.IsInstanceValid(m)) Mats[key] = m = make();
+        return m;
+    }
+
+    private static StandardMaterial3D Std(Color c, float rough = 0.5f, float metal = 0f, bool vertex = false, float emit = 0f)
+    {
+        var m = new StandardMaterial3D { AlbedoColor = c, Roughness = rough, Metallic = metal, VertexColorUseAsAlbedo = vertex };
+        if (emit > 0) { m.EmissionEnabled = true; m.Emission = c; m.EmissionEnergyMultiplier = emit; }
+        return m;
+    }
+
+    private MeshInstance3D Mi(Node3D parent, Mesh mesh, Material mat, Vector3? pos = null, bool shadow = false)
+    {
+        var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off, Layers = _layer };
+        if (pos is { } p) mi.Position = p;
+        parent.AddChild(mi);
+        return mi;
+    }
+
+    private MeshInstance3D MgPart(Node3D parent, MgMesh m, Material mat)
+    {
+        var mi = Mi(parent, m.Build(), mat);
+        return mi;
+    }
+
+    private static Material Vcol(string key, float rough = 0.45f, float metal = 0f, float clearcoat = 0f) => M(key, () =>
+    {
+        var m = Std(Colors.White, rough, metal, vertex: true);
+        if (clearcoat > 0) { m.ClearcoatEnabled = true; m.Clearcoat = clearcoat; m.ClearcoatRoughness = 0.1f; }
+        return m;
+    });
+
+    private Slot Build(int ty, int owner)
+    {
+        var s = new Slot { Ty = ty, Owner = owner, Node = new Node3D { Name = "Proj" + ty, Visible = false } };
+        _root.AddChild(s.Node);
+        switch (ty)
+        {
+            case 1: Mi(s.Node, new SphereMesh { Radius = 0.42f, Height = 0.84f, RadialSegments = 18, Rings = 10 }, PbrLib.Mat("powderSnowDrift", world: false), null, true); break;
+            case 2: BuildRobin(s); break;
+            case 3: BuildBomb(s); break;
+            case 4:
+            {
+                var puddle = Mi(s.Node, new CylinderMesh { TopRadius = 2.4f, BottomRadius = 2.4f, Height = 0.05f, RadialSegments = 40, Rings = 1, CapBottom = false }, M("slick", () =>
+                {
+                    var m = Std(new Color(0.96f, 0.88f, 0.62f, 0.9f), 0.05f); m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.ClearcoatEnabled = true; m.Clearcoat = 1f; m.RimEnabled = true; m.Rim = 0.3f; return m;
+                }));
+                s.Parts = [puddle];
+                break;
+            }
+            case 5: BuildFruitcake(s); break;
+            case 6: BuildCrackers(s); break;
+            case 7: Mi(s.Node, new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 18, Rings = 10 }, M("cannonball", () => Std(new Color("23242B"), 0.35f, 0.9f)), null, true); break;
+            case 8:
+            {
+                var d = Mi(s.Node, new CylinderMesh { TopRadius = 1.5f, BottomRadius = 1.5f, Height = 0.04f, RadialSegments = 28, Rings = 1, CapBottom = false }, M("frost", () =>
+                {
+                    var m = Std(new Color(0.82f, 0.93f, 1f, 0.55f), 0.1f); m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.EmissionEnabled = true; m.Emission = new Color("9FD6FF"); m.EmissionEnergyMultiplier = 0.4f; return m;
+                }));
+                s.Parts = [d];
+                break;
+            }
+            case 9:
+            {
+                var d = Mi(s.Node, new CylinderMesh { TopRadius = 7.5f, BottomRadius = 7.5f, Height = 0.08f, RadialSegments = 56, Rings = 1, CapBottom = false }, M("rink", () =>
+                {
+                    var m = (StandardMaterial3D)PbrLib.Mat("frozenPondIcePlate", world: true).Duplicate();
+                    m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.AlbedoColor = new Color(0.72f, 0.88f, 1f, 0.82f); m.Roughness = 0.04f; return m;
+                }));
+                var rim = Mi(s.Node, new TorusMesh { InnerRadius = 7.3f, OuterRadius = 7.6f, Rings = 56, RingSegments = 6 }, M("rinkrim", () => Std(new Color("F4FAFF"), 0.5f)));
+                rim.Position = new Vector3(0, 0.04f, 0); rim.Scale = new Vector3(1, 0.3f, 1);
+                s.Parts = [d, rim];
+                break;
+            }
+            case 10: BuildJack(s); break;
+            default: Mi(s.Node, new SphereMesh { Radius = 0.4f, Height = 0.8f }, Std(new Color("B9788C"), 0.4f)); break;
+        }
+        _pools.TryAdd(ty, new List<Slot>());
+        _pools[ty].Add(s);
+        return s;
+    }
+
+    private void BuildRobin(Slot s)
+    {
+        var red = new Color("C8452E"); var belly = new Color("F2A25C"); var brown = new Color("6B4A3A");
+        var body = new MgMesh();
+        body.Sphere(0.32f, new Vector3(0, 0, 0), brown, new Vector3(1f, 0.95f, 1.2f), 14);
+        body.Sphere(0.27f, new Vector3(0, -0.05f, -0.06f), belly, new Vector3(0.95f, 0.9f, 1.15f), 12);
+        body.Sphere(0.21f, new Vector3(0, 0.2f, -0.3f), red, null, 12);
+        body.Cyl(0.0f, 0.06f, 0.18f, new Vector3(0, 0.2f, -0.52f), new Color("F2A31B"), 8, new Vector3(-90, 0, 0));
+        foreach (float sx in new[] { -1f, 1f }) body.Sphere(0.04f, new Vector3(sx * 0.11f, 0.27f, -0.42f), new Color("15101C"), null, 6);
+        body.Box(new Vector3(0.12f, 0.03f, 0.3f), new Vector3(0, 0.0f, 0.46f), brown, new Vector3(-12, 0, 0));
+        MgPart(s.Node, body, Vcol("robinBody", 0.7f));
+        var wings = new Node3D[2];
+        for (int i = 0; i < 2; i++)
+        {
+            float sx = i == 0 ? -1 : 1;
+            var piv = new Node3D { Position = new Vector3(sx * 0.2f, 0.08f, -0.02f) };
+            s.Node.AddChild(piv);
+            var wm = new MgMesh();
+            wm.Sphere(0.3f, new Vector3(sx * 0.3f, 0, 0), brown, new Vector3(1.1f, 0.12f, 0.55f), 10);
+            wm.Sphere(0.14f, new Vector3(sx * 0.5f, 0, 0.02f), brown.Darkened(0.25f), new Vector3(1.2f, 0.12f, 0.7f), 8);
+            MgPart(piv, wm, Vcol("robinWing", 0.8f));
+            wings[i] = piv;
+        }
+        s.Parts = wings;
+    }
+
+    private void BuildBomb(Slot s)
+    {
+        var m = new MgMesh();
+        m.Gift(new Vector3(0, 0f, 0), new Vector3(0.8f, 0.8f, 0.8f), new Color("C8283C"), new Color("F2C14E"));
+        MgPart(s.Node, m, Vcol("giftBomb", 0.32f, 0f, 0.5f));
+        var fuse = new MgMesh();
+        fuse.Cyl(0.03f, 0.03f, 0.35f, new Vector3(0, 1.0f, 0), new Color("3B2A20"), 6);
+        MgPart(s.Node, fuse, Vcol("fuse", 0.9f));
+        var spark = new Node3D { Position = new Vector3(0, 1.2f, 0) };
+        s.Node.AddChild(spark);
+        s.Parts = [spark];
+    }
+
+    private void BuildFruitcake(Slot s)
+    {
+        var m = new MgMesh();
+        var brown = new Color("4A2A18");
+        m.Cyl(0.75f, 0.75f, 0.9f, Vector3.Zero, brown, 18, new Vector3(0, 0, 90));
+        m.Cyl(0.77f, 0.77f, 0.12f, new Vector3(0, 0, 0.0f), new Color("F4EEE2"), 18, new Vector3(0, 0, 90));
+        var rng = new Random(5);
+        string[] fruit = ["B01E2E", "2C8A44", "F0B53A", "E8E0C8", "7A3A8A"];
+        for (int i = 0; i < 26; i++)
+        {
+            float a = (float)rng.NextDouble() * Mathf.Tau, x = ((float)rng.NextDouble() - 0.5f) * 0.9f;
+            m.Sphere(0.1f, new Vector3(x, Mathf.Sin(a) * 0.74f, Mathf.Cos(a) * 0.74f), new Color(fruit[i % fruit.Length]), null, 6);
+        }
+        var mi = MgPart(s.Node, m, Vcol("fruitcake", 0.85f));
+        mi.Position = new Vector3(0, 0, 0);
+        s.Parts = [mi];
+    }
+
+    private static Mesh? _cracker;
+    private void BuildCrackers(Slot s)
+    {
+        _cracker ??= new MgMesh().Cyl(0.09f, 0.09f, 0.55f, Vector3.Zero, new Color("D0202C"), 8, new Vector3(0, 0, 90)).Cyl(0.095f, 0.095f, 0.12f, Vector3.Zero, new Color("F2C14E"), 8, new Vector3(0, 0, 90)).Build();
+        var parts = new Node3D[14];
+        for (int i = 0; i < parts.Length; i++) parts[i] = Mi(s.Node, _cracker, Vcol("cracker", 0.5f));
+        s.Parts = parts;
+    }
+
+    private void BuildJack(Slot s)
+    {
+        var box = new MgMesh();
+        box.Box(new Vector3(0.9f, 0.7f, 0.9f), new Vector3(0, 0.35f, 0), new Color("2F6FC0"));
+        box.Box(new Vector3(0.96f, 0.08f, 0.96f), new Vector3(0, 0.72f, 0), new Color("F2C14E"));
+        box.Cyl(0.04f, 0.04f, 0.4f, new Vector3(0.55f, 0.38f, 0), new Color("B8BEC6"), 6, new Vector3(0, 0, 90));
+        box.Sphere(0.09f, new Vector3(0.75f, 0.38f, 0), new Color("D0202C"), null, 8);
+        MgPart(s.Node, box, Vcol("jackbox", 0.4f, 0f, 0.4f));
+        var head = new Node3D();
+        s.Node.AddChild(head);
+        var hm = new MgMesh();
+        hm.Cyl(0.04f, 0.04f, 0.5f, new Vector3(0, 0.25f, 0), new Color("C9CED6"), 6);          // the spring
+        hm.Sphere(0.3f, new Vector3(0, 0.62f, 0), new Color("F4D6B8"), null, 12);
+        hm.Sphere(0.06f, new Vector3(0, 0.62f, -0.3f), new Color("D0202C"), null, 6);
+        hm.Cyl(0.0f, 0.22f, 0.4f, new Vector3(0, 1.0f, 0), new Color("8A5CF6"), 10);
+        hm.Sphere(0.07f, new Vector3(0, 1.22f, 0), new Color("F2C14E"), null, 6);
+        foreach (float sx in new[] { -1f, 1f }) hm.Sphere(0.04f, new Vector3(sx * 0.1f, 0.68f, -0.27f), new Color("15101C"), null, 6);
+        MgPart(head, hm, Vcol("jackhead", 0.5f));
+        s.Parts = [head];
+    }
+
+    // ------------------------------------------------------------------ per frame
+
+    public void Update(PopProj[] pj, double age, double dt)
+    {
+        float fdt = (float)Math.Clamp(dt, 0.0005, 0.05);
+        foreach (var list in _pools.Values) foreach (var s in list) s.Used = false;
+        int active = 0;
+        foreach (var p in pj)
+        {
+            var pos = new Vector3(p.X, p.Y, p.Z);
+            Slot? best = null; float bd = 10f;
+            if (_pools.TryGetValue(p.Ty, out var list))
+            {
+                foreach (var s in list)
+                {
+                    if (!s.Active || s.Used || s.Owner != p.O) continue;
+                    float d = (s.Pos - pos).Length();
+                    if (d < bd) { bd = d; best = s; }
+                }
+                best ??= null;
+                if (best is null) foreach (var s in list) if (!s.Active && !s.Used) { best = s; break; }
+            }
+            bool isNew = false;
+            if (best is null) { best = Build(p.Ty, p.O); isNew = true; }
+            else if (!best.Active) isNew = true;
+            if (isNew) { best.Owner = p.O; best.Pos = pos; best.Dir = new Vector3(0, 0, -1); best.Phase = Rng.Randf() * 6f; best.Roll = 0; Spawned?.Invoke(pos, p.Ty); }
+            best.Used = true; best.Active = true; active++;
+            var delta = pos - best.Pos;
+            Animate(best, p, pos, delta, age, fdt);
+            best.Pos = pos;
+        }
+        foreach (var list in _pools.Values)
+            foreach (var s in list)
+                if (s.Active && !s.Used) { s.Active = false; s.Node.Visible = false; }
+        Active = active;
+    }
+
+    private void Animate(Slot s, in PopProj p, Vector3 pos, Vector3 delta, double age, float dt)
+    {
+        var n = s.Node;
+        n.Visible = true;
+        var flat = new Vector3(delta.X, 0, delta.Z);
+        if (flat.LengthSquared() > 1e-5f) s.Dir = s.Dir.Lerp(flat.Normalized(), Mathf.Clamp(dt * 12f, 0, 1)).Normalized();
+        float yaw = Mathf.Atan2(s.Dir.X, -s.Dir.Z);
+        float fadeEnd = Mathf.Clamp((1f - p.A) / 0.15f, 0f, 1f);
+        switch (p.Ty)
+        {
+            case 1:
+                n.Position = pos;
+                s.Roll += delta.Length() / 0.42f;
+                n.Rotation = new Vector3(s.Roll, 0, 0);
+                Trail(s, pos, age, new Color("F4F8FF"), 0.04, 0.35f);
+                break;
+            case 7:
+                n.Position = pos; n.Rotation = new Vector3(s.Roll += delta.Length() / 0.5f, yaw, 0);
+                Trail(s, pos, age, new Color("8C93A0"), 0.05, 0.3f);
+                break;
+            case 2:
+            {
+                float flap = Mathf.Sin((float)age * 26f + s.Phase) * 0.9f;
+                n.Position = pos + Vector3.Up * (Mathf.Sin((float)age * 13f + s.Phase) * 0.06f);
+                n.Rotation = new Vector3(delta.Y * 0.02f, -yaw, 0);
+                if (s.Parts.Length == 2) { s.Parts[0].Rotation = new Vector3(0, 0, -flap); s.Parts[1].Rotation = new Vector3(0, 0, flap); }
+                n.Basis = new Basis(Vector3.Up, -yaw);
+                if (s.TrailAt < age - 0.06) { s.TrailAt = age; _fx.Emit(MgParticles.Shape.Sparkle, pos, Vector3.Zero, new Color("FFD9A0"), 0.3f, 0.2f, 0.03f); }
+                break;
+            }
+            case 3:
+            {
+                n.Position = pos;
+                n.Rotation = new Vector3(0, (float)age * 0.8f + s.Phase, Mathf.Sin((float)age * 6f) * 0.04f);
+                float rate = 0.05f + 0.1f * (1f - p.A);
+                if (s.TrailAt < age - rate && s.Parts.Length > 0)
+                {
+                    s.TrailAt = age;
+                    var sp = s.Parts[0].GlobalPosition;
+                    _fx.Emit(MgParticles.Shape.Sparkle, sp, new Vector3(Rng.RandfRange(-1, 1), Rng.RandfRange(0.5f, 2), Rng.RandfRange(-1, 1)), new Color("FFB030"), 0.35f, 0.3f, 0.04f, 3f, 1f, 4f);
+                    _fx.Emit(MgParticles.Shape.Puff, sp, Vector3.Up * 0.5f, new Color("6A625A"), 0.5f, 0.12f, 0.3f, -0.3f, 1f, 0, 0.5f);
+                }
+                float pulse = 1f + (p.A > 0.7f ? 0.06f * Mathf.Sin((float)age * 40f) : 0f);
+                n.Scale = Vector3.One * pulse;
+                break;
+            }
+            case 4:
+                n.Position = new Vector3(pos.X, pos.Y + 0.05f, pos.Z);
+                n.Scale = new Vector3(1f + 0.03f * Mathf.Sin((float)age * 2f), 1f, 1f - 0.03f * Mathf.Sin((float)age * 2f)) * Mathf.Min(1f, 0.2f + p.A * 20f) * (0.4f + 0.6f * fadeEnd);
+                n.Rotation = new Vector3(0, (float)age * 0.2f, 0);
+                break;
+            case 5:
+            {
+                n.Position = pos;
+                n.Basis = new Basis(Vector3.Up, -yaw);
+                s.Roll += delta.Length() / 0.75f;
+                if (s.Parts.Length > 0) s.Parts[0].Basis = new Basis(Vector3.Right, s.Roll * -1f) * new Basis(Vector3.Forward, 0) * Basis.Identity;
+                if (s.Parts.Length > 0) s.Parts[0].Rotation = new Vector3(0, 0, 0);
+                // the cake is a cylinder along X: roll about X while it travels along its heading
+                n.Basis = new Basis(Vector3.Up, -yaw);
+                if (s.Parts.Length > 0) s.Parts[0].Basis = new Basis(Vector3.Right, s.Roll);
+                if (s.TrailAt < age - 0.09 && delta.LengthSquared() > 0.001f) { s.TrailAt = age; _fx.Emit(MgParticles.Shape.Puff, pos - Vector3.Up * 0.6f, Vector3.Up * 0.3f, new Color("EAF2FA"), 0.45f, 0.2f, 0.55f, -0.2f, 2f, 0, 0.6f); }
+                break;
+            }
+            case 6:
+            {
+                var a = pos; var b = new Vector3(p.X2, pos.Y, p.Z2);
+                n.Position = Vector3.Zero;
+                for (int i = 0; i < s.Parts.Length; i++)
+                {
+                    float t = (float)i / (s.Parts.Length - 1);
+                    var q = a.Lerp(b, t) + Vector3.Up * (0.28f + 0.12f * Mathf.Sin(t * 30f + s.Phase));
+                    s.Parts[i].Position = q;
+                    var d = (b - a); float ang = Mathf.Atan2(d.X, -d.Z);
+                    s.Parts[i].Rotation = new Vector3(0, -ang + Mathf.Pi / 2 * 0f, 0);
+                    s.Parts[i].Rotation = new Vector3(0, -ang, (i % 2 == 0 ? 0.35f : -0.35f));
+                }
+                // the fuse burns from the owner's end; sparks fly all along, a white flash at the end of its life
+                float burn = Mathf.Clamp(p.A * 1.4f, 0, 1);
+                var sp = a.Lerp(b, burn) + Vector3.Up * 0.4f;
+                if (s.TrailAt < age - 0.03)
+                {
+                    s.TrailAt = age;
+                    for (int k = 0; k < 2; k++) _fx.Emit(MgParticles.Shape.Sparkle, sp, new Vector3(Rng.RandfRange(-2, 2), Rng.RandfRange(1, 4), Rng.RandfRange(-2, 2)), new Color("FFC040"), 0.35f, 0.3f, 0.04f, 7f, 1f, 5f);
+                }
+                if (p.A > 0.85f && s.TrailAt == age) _fx.Emit(MgParticles.Shape.Sparkle, a.Lerp(b, Rng.Randf()) + Vector3.Up * 0.4f, Vector3.Zero, Colors.White, 0.15f, 0.8f, 2f);
+                break;
+            }
+            case 8:
+                n.Position = new Vector3(pos.X, pos.Y + 0.04f, pos.Z);
+                n.Scale = Vector3.One * (0.4f + 0.6f * fadeEnd);
+                if (s.TrailAt < age - 0.2) { s.TrailAt = age; _fx.Emit(MgParticles.Shape.Sparkle, pos + new Vector3(Rng.RandfRange(-1.2f, 1.2f), 0.2f, Rng.RandfRange(-1.2f, 1.2f)), Vector3.Up * 0.5f, new Color("CFEBFF"), 0.6f, 0.2f, 0.03f); }
+                break;
+            case 9:
+                n.Position = new Vector3(pos.X, pos.Y + 0.05f, pos.Z);
+                n.Scale = Vector3.One * Mg.EaseOutBack(Mathf.Min(1f, p.A * 14f)) * (0.3f + 0.7f * fadeEnd);
+                if (s.TrailAt < age - 0.12) { s.TrailAt = age; float r = Rng.RandfRange(0, 7f), a2 = Rng.RandfRange(0, Mathf.Tau); _fx.Emit(MgParticles.Shape.Sparkle, pos + new Vector3(Mathf.Sin(a2) * r, 0.2f, Mathf.Cos(a2) * r), Vector3.Up * 0.3f, Colors.White, 0.5f, 0.22f, 0.03f); }
+                break;
+            case 10:
+            {
+                n.Position = pos - Vector3.Up * 0.0f;
+                n.Rotation = new Vector3(0, s.Phase, 0);
+                bool armed = p.A > 0.1f;
+                float pop = armed ? 0.5f + 0.5f * Mathf.Sin((float)age * 4f + s.Phase) : 0f;
+                if (s.Parts.Length > 0) { s.Parts[0].Position = new Vector3(0, 0.7f, 0); s.Parts[0].Scale = new Vector3(1, Mathf.Max(0.05f, 0.25f + pop * 0.75f), 1); s.Parts[0].Rotation = new Vector3(0, Mathf.Sin((float)age * 3f) * 0.3f, 0); }
+                break;
+            }
+            default: n.Position = pos; break;
+        }
+    }
+
+    private void Trail(Slot s, Vector3 pos, double age, Color c, double gap, float size)
+    {
+        if (s.TrailAt > age - gap) return;
+        s.TrailAt = age;
+        _fx.Emit(MgParticles.Shape.Puff, pos, new Vector3(Rng.RandfRange(-0.2f, 0.2f), Rng.RandfRange(0.1f, 0.5f), Rng.RandfRange(-0.2f, 0.2f)), c, 0.5f, size * 0.6f, size * 1.2f, -0.2f, 2f, 0, 0.55f);
+    }
+}
