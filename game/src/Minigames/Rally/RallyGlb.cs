@@ -14,6 +14,12 @@ public sealed class FlatModel
     public Aabb Bounds;
     public Vector3? Seat, Exhaust;
     public int Vertices;
+    /// <summary>A separate wheel: the hub position in model space and the tyre radius (the mesh is built around the hub, the axle is X).</summary>
+    public Vector3 Hub;
+    public float Radius;
+    public bool Front;
+    /// <summary>Wheels split off the body (only when loaded with <c>wheels</c>); the body then has none.</summary>
+    public readonly List<FlatModel> Wheels = new();
     /// <summary>Surfaces of <see cref="Body"/> that carry their own image-textured material (kept as exported). Surface 0 is the flattened one when <see cref="FlatSurface"/> is 0.</summary>
     public readonly List<int> TexturedSurfaces = new();
     /// <summary>Index of the flattened vertex-colour surface in <see cref="Body"/>, -1 when every material of the model is textured.</summary>
@@ -43,7 +49,7 @@ public static class RallyGlb
     public static bool Exists(string stem) => ResourceLoader.Exists(Dir + stem + ".glb");
 
     /// <summary>Loads <c>res://assets/minigames/rally/{stem}.glb</c>. <paramref name="kart"/>: SLOT_BODY is marked for the slot colour and glass stays opaque.</summary>
-    public static FlatModel? Load(string stem, bool kart = false)
+    public static FlatModel? Load(string stem, bool kart = false, bool splitWheels = false)
     {
         string path = Dir + stem + ".glb";
         if (!ResourceLoader.Exists(path)) return null;
@@ -55,14 +61,26 @@ public static class RallyGlb
         var opaque = new Builder(); var glass = new Builder(); var outline = new Builder();
         var tex = new Dictionary<Material, TexBuilder>();
         Vector3? seat = null, exhaust = null;
+        var wheels = splitWheels && kart ? new List<FlatModel>() : null;
+        _wheelSink = wheels;
         Walk(root, Transform3D.Identity, opaque, glass, outline, tex, kart, ref seat, ref exhaust);
         if (kart && exhaust is { Z: < 0 })
         {
             // the glb's front is +Z; a kart's is -Z. The exhaust sits at the back: when it is on the -Z side the model turns half round.
-            opaque = new Builder(); glass = new Builder(); outline = new Builder(); tex.Clear(); seat = null; exhaust = null;
+            opaque = new Builder(); glass = new Builder(); outline = new Builder(); tex.Clear(); seat = null; exhaust = null; wheels?.Clear();
             Walk(root, new Transform3D(new Basis(Vector3.Up, Mathf.Pi), Vector3.Zero), opaque, glass, outline, tex, kart, ref seat, ref exhaust);
         }
         root.Free();
+        _wheelSink = null;
+        var m = Finish(opaque, glass, outline, tex, kart, seat, exhaust);
+        if (m is not null && wheels is not null) m.Wheels.AddRange(wheels);
+        return m;
+    }
+
+    [ThreadStatic] private static List<FlatModel>? _wheelSink;
+
+    private static FlatModel? Finish(Builder opaque, Builder glass, Builder outline, Dictionary<Material, TexBuilder> tex, bool kart, Vector3? seat, Vector3? exhaust)
+    {
         int texV = 0; foreach (var tb in tex.Values) texV += tb.Count;
         if (opaque.Count + glass.Count + texV == 0) return null;
         var m = new FlatModel { Seat = seat, Exhaust = exhaust, Vertices = opaque.Count + glass.Count + texV };
@@ -87,6 +105,10 @@ public static class RallyGlb
         if (name == "Exhaust" && n is Node3D) exhaust = t.Origin;
         if (n is MeshInstance3D mi && mi.Mesh is { } mesh)
         {
+            if (kart && Args.Has("rally-dump-nodes")) Log.Info("rally", $"node {n.Name} at {t.Origin} mesh aabb {mesh.GetAabb()} surfaces {mesh.GetSurfaceCount()}");
+            var opaque0 = opaque; var glass0 = glass; var outline0 = outline; var tex0 = tex; var t0 = t;
+            bool wheel = kart && _wheelSink is not null && name.StartsWith("Wheel_");
+            if (wheel) { opaque = new Builder(); glass = new Builder(); outline = new Builder(); tex = new Dictionary<Material, TexBuilder>(); t = new Transform3D(t.Basis, Vector3.Zero); }
             for (int s = 0; s < mesh.GetSurfaceCount(); s++)
             {
                 var mat = mi.GetActiveMaterial(s) as BaseMaterial3D ?? mesh.SurfaceGetMaterial(s) as BaseMaterial3D;
@@ -107,6 +129,17 @@ public static class RallyGlb
                 else if (kart) col.A = 0;                               // kart: alpha 0 = keeps its own colour
                 if (blend && kart) { col = new Color(col.R * 0.5f, col.G * 0.55f, col.B * 0.6f, 0); rough = 0.05f; metal = 0.2f; blend = false; }
                 (blend ? glass : opaque).Add(arr, t, col, rough, metal, emit, coat);
+            }
+            if (wheel)
+            {
+                var wm = Finish(opaque, glass, outline, tex, kart, null, null);
+                if (wm is not null)
+                {
+                    wm.Hub = t0.Origin; var ab = wm.Bounds;
+                    wm.Radius = Math.Max(ab.Size.Y, ab.Size.Z) / 2;
+                    _wheelSink!.Add(wm);
+                }
+                opaque = opaque0; glass = glass0; outline = outline0; tex = tex0; t = t0;
             }
         }
         foreach (var c in n.GetChildren()) Walk(c, t, opaque, glass, outline, tex, kart, ref seat, ref exhaust);

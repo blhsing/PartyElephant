@@ -31,6 +31,7 @@ public partial class RallyView : MgView
         public int DriverMood = -1;
         public Node3D Root = null!, Balloon = null!;
         public MeshInstance3D Body = null!;
+        public KartRig Rig = null!;
         public RallyKart A, B;           // the two newest frames
         public bool Has;
         public Vector3 Pos, Fwd = new(0, 0, -1), Exhaust;
@@ -185,13 +186,8 @@ public partial class RallyView : MgView
             var model = RallyKartModels.Get(car);
             var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car, Model = model };
             k.Root = new Node3D { Name = "Kart" + i };
-            k.Body = new MeshInstance3D { Name = "Body", Mesh = model.Body, MaterialOverride = model.Textured ? null : model.FromGlb ? kartMat : slotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            k.Body.SetInstanceShaderParameter("color", Mg.SlotColor(k.Seat));
-            k.Body.SetInstanceShaderParameter("color2", Mg.SlotColor2(k.Seat));
-            k.Body.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(k.Seat));
-            k.Root.AddChild(k.Body);
-            if (model.Outline is not null)
-                k.Body.AddChild(new MeshInstance3D { Name = "Hull", Mesh = model.Outline, MaterialOverride = hullMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            k.Rig = BuildKartRig(k.Root, model, k.Seat, 1, kartMat, slotMat, hullMat);
+            k.Body = k.Rig.Body;
             // the driver: the player's own avatar sits in the seat (shoulders and head above the cockpit rim, legs hidden in the cab)
             if (!Args.Has("rally-no-drivers"))
             {
@@ -427,7 +423,8 @@ public partial class RallyView : MgView
             k.Exhaust = k.Root.ToGlobal(k.Model.Exhaust);
             // body blink while it passes through other karts after a respawn (not at the start: everyone is a ghost then)
             float blink = k.Ghost && _cur!.Tm > 6f && k.State != 5 ? (Mathf.Sin((float)Age * 22f) > 0 ? 0.35f : 0f) : 0f;
-            k.Body.SetInstanceShaderParameter("flash", blink);
+            SetFlash(k.Rig, blink);
+            UpdateWheels(k.Rig, k.Speed, k.Yaw, (k.Pos - _cam.GlobalPosition).Length(), dt, Age, k.Index, k.State is 0 or 1 or 5);
             // progress along the race (for the standings gap and the director)
             var tp = _model!.Project(pos.X, pos.Z, k.Seg);
             k.Seg = tp.Seg;

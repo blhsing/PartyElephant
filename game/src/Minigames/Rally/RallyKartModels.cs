@@ -15,14 +15,27 @@ public sealed class RallyKartModel
     public bool Textured;
     /// <summary>How far the model reaches below its origin (wheels): the kart is lifted by this much so the tyres rest on the road.</summary>
     public float Lift;
+    /// <summary>Near version of the body without its wheels, plus the four wheels as their own meshes (they spin and steer). Null for primitive karts; beyond <see cref="NearRange"/> the full <see cref="Body"/> (wheels baked in) is drawn instead.</summary>
+    public Mesh? BodyNear;
+    public RallyWheel[] Wheels = [];
+    public const float NearRange = 38f;
+}
+
+/// <summary>One wheel of a glb kart: a mesh built around its hub (axle along X).</summary>
+public sealed class RallyWheel
+{
+    public Mesh Mesh = null!;
+    public Vector3 Hub;
+    public float Radius;
+    public bool Front;
 }
 
 /// <summary>
 /// The six cars of docs/KART_BROADCAST_PLAN 1.2 for the TV. When <c>res://assets/minigames/rally/car_*.glb</c> (made in Blender,
 /// <c>assets-src/rally</c>) imports, each is merged ONCE by <see cref="RallyGlb"/> into a single surface that keeps the PBR values of every
 /// Blender material per vertex (paint with clear coat, chrome, emissive lamps, dark glass, fixed livery); the part called Body (material
-/// SLOT_BODY) takes the player's slot colour and pattern (shader rally_kart), the inverted-hull outline is a second mesh, wheels are baked in
-/// (they do not spin on the TV). 36 karts are then 72 draw calls, not 1500 (23 to 29 materials per car).
+/// SLOT_BODY) takes the player's slot colour and pattern (shader rally_kart), the inverted-hull outline is a second mesh, wheels are baked in the far
+/// version (beyond 38 m) and separate meshes in the near one (they spin and steer). 36 karts are then 72 draw calls, not 1500 (23 to 29 materials per car).
 /// A model that is missing or does not load falls back to a primitive kart of the same size.
 /// Kart space: forward is -Z, the origin is on the ground at the centre.
 /// </summary>
@@ -58,6 +71,20 @@ public static class RallyKartModels
         if (flat.Textured) flat.ApplyMaterials(Mg.Mat("rally_kart"), null);   // image-textured parts keep their own materials, the body paint takes the player colour
         if (flat.Seat is { } st) model.Seat = st;
         if (flat.Exhaust is { } ex) model.Exhaust = ex;
+        var near = RallyGlb.Load(Files[car], kart: true, splitWheels: true);
+        if (near is not null && near.Wheels.Count == 4)
+        {
+            model.BodyNear = near.Body;
+            near.ApplyMaterials(Mg.Mat("rally_kart"), null);
+            var ws = new RallyWheel[4];
+            for (int i = 0; i < 4; i++)
+            {
+                var w = near.Wheels[i];
+                w.ApplyMaterials(Mg.Mat("rally_kart"), null);
+                ws[i] = new RallyWheel { Mesh = w.Body, Hub = w.Hub, Radius = Math.Max(0.15f, w.Radius), Front = w.Hub.Z < 0 };
+            }
+            model.Wheels = ws;
+        }
         var aabb = flat.Bounds;
         model.HalfWidth = aabb.Size.X / 2; model.HalfLength = aabb.Size.Z / 2;
         model.Lift = Math.Max(0f, -aabb.Position.Y - 0.05f);

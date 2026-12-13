@@ -32,7 +32,7 @@ public partial class RallyView
     private readonly Dictionary<int, HlKart> _hlField = new();
     private HlKartState[] _frameBuf = [], _repState = [];
     private readonly Dictionary<int, HlKartState> _lastStates = new();
-    private sealed class RK { public Node3D Root = null!, Balloon = null!; public MeshInstance3D Body = null!; }
+    private sealed class RK { public Node3D Root = null!, Balloon = null!; public MeshInstance3D Body = null!; public KartRig Rig = null!; }
     private readonly Dictionary<int, RK> _rk = new();
     private MultiMeshInstance3D? _rShadows;
     private MgParticles? _fxR;
@@ -126,6 +126,7 @@ public partial class RallyView
     {
         if (_rk.Count > 0 || _scene is null) return;
         var slotMat = Mg.Mat("mg_slot");
+        var kartMat = Mg.Mat("rally_kart");
         var hullMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("3A2348") };
         var stringMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.Cream };
         var balloonMesh = new SphereMesh { Radius = 1.1f, Height = 1.5f, RadialSegments = 16, Rings = 8 };
@@ -133,13 +134,8 @@ public partial class RallyView
         foreach (var k in _list)
         {
             var rk = new RK { Root = new Node3D { Name = "ReplayKart" + k.Index, Visible = false } };
-            rk.Body = new MeshInstance3D { Name = "Body", Mesh = k.Model.Body, MaterialOverride = slotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer };
-            rk.Body.SetInstanceShaderParameter("color", Mg.SlotColor(k.Seat));
-            rk.Body.SetInstanceShaderParameter("color2", Mg.SlotColor2(k.Seat));
-            rk.Body.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(k.Seat));
-            rk.Root.AddChild(rk.Body);
-            if (k.Model.Outline is not null)
-                rk.Body.AddChild(new MeshInstance3D { Name = "Hull", Mesh = k.Model.Outline, MaterialOverride = hullMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer });
+            rk.Rig = BuildKartRig(rk.Root, k.Model, k.Seat, ReplayLayer, kartMat, slotMat, hullMat);
+            rk.Body = rk.Rig.Body;
             rk.Balloon = new Node3D { Name = "Balloon", Visible = false };
             var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Seat) };
             rk.Balloon.AddChild(new MeshInstance3D { Mesh = balloonMesh, MaterialOverride = bm, Position = new Vector3(0, 4.6f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer });
@@ -414,6 +410,7 @@ public partial class RallyView
             rk.Root.Transform = new Transform3D(basis, pos);
             rk.Root.Visible = s.S != 6;
             rk.Balloon.Visible = s.S == 4;
+            UpdateWheels(rk.Rig, s.Sp, s.H, (pos - _cam.GlobalPosition).Length(), dt, ct, s.Id, s.S is 0 or 1 or 5);
             rk.Body.Rotation = new Vector3(0, 0, s.S == 3 ? Mathf.Sin((float)(ct * 5)) * 0.6f : 0);
             if (mm is not null && si < mm.InstanceCount)
             {
