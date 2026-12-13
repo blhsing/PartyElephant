@@ -6,6 +6,7 @@
 // (pads, rings, belts, discs, platforms, blades, arms, cannons, icicles, speed strips) are ported; they read the clock (`clock`, server ticks).
 // Not predicted (the server decides, the phone snaps or blends to it): gift box surprises, falls, the elf's carry, items. Constants below are copies of the C# ones: change both.
 import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF, VERGE, MOUTH_LENGTH } from './rallytrack.js';
+import { KartBody, shapeFor, collideOwn, KB } from './kartbody.js';
 import { inZone, inCircle, discVelocity, platformCentre, platformVelocity, armHits, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
 
 export const HZ = 60;
@@ -19,7 +20,7 @@ export const K = {
 // RallyCar stat tables (1..5 -> physics)
 const TOP = [22, 24, 26, 28, 30], ACC = [9.5, 11.5, 13.5, 16, 18.5], YAW = [1.9, 2.1, 2.3, 2.5, 2.7], GRIP = [0.84, 0.92, 1, 1.09, 1.18];
 const DRIFT = [0.6, 0.8, 1, 1.4, 2.2], IGN = [0, 0.15, 0.3, 0.55, 1], MASS = [0.7, 0.85, 1, 1.25, 1.6];
-export const BUMP_RESTITUTION = 0.35;
+export const BUMP_RESTITUTION = 0.38;     // KartContact.Restitution (kartbody.js KC)
 const at = (t, s) => t[Math.min(5, Math.max(1, s)) - 1];
 const mk = (id, sp, ac, ha, we, dr, off, ice = 1, lift = 1) => ({
   id, top: at(TOP, sp), acc: at(ACC, ac), yaw: at(YAW, ha), grip: at(GRIP, ha), driftRate: at(DRIFT, dr), ignore: at(IGN, off), mass: at(MASS, we), iceGrip: ice, jumpLift: lift, stats: [sp, ac, ha, we, dr, off],
@@ -44,6 +45,8 @@ export class KartSim {
     this.main = model; this.m = model; this.clock = 0;           // clock: server tick of the state (the elements are functions of it)
     this.spinTicks = 0; this.spinRate = 0; this.hazardCd = 0; this.padCd = 0; this.ringCd = 0; this.trickCharge = 0; this.roofBumped = false;
     this.car = CARS[car] || CARS[0]; this.carIndex = car;
+    this.body = new KartBody(shapeFor(car));   // pitch, roll and contact yaw (KartBody); a roll-over is the server's
+    this._ground = (x, z) => { const tp = this.m.project(x, z, this.seg); return this.m.hasGroundAt(tp, this.clock * DT) ? this.m.groundHeight(tp) : null; };
     this.x = this.y = this.z = this.vx = this.vy = this.vz = this.psi = this.om = 0;
     this.seg = -1; this.tp = null; this.grounded = true; this.vyG = 0; this.airTicks = 0;
     this.state = 'racing';                     // 'racing' | 'lost' (fell: the server owns it until it is back)
@@ -52,7 +55,7 @@ export class KartSim {
     this.stripMult = 1; this.stripTicks = 0; this.stripCd = 0;   // SpeedStrips.Effect (flat fields: copyFrom must not share an object)
     this.steer = 0; this.accel = false; this.brake = false;
     this.surface = 0; this.events = [];        // local cues: 'land','boost','fell','bump'
-    this.rivals = null;                        // () => [{x,y,z,vx,vz,mass}] the other karts this substep (kart-to-kart contact); null = none
+    this.rivals = null;                        // () => [{x,y,z,h,w,vx,vz,car,mass}] the other karts this substep (kart-to-kart contact); null = none
     this.contactMinClosing = 0;                // m/s: slower contacts are left to the server (estimated rivals make them noise)
     this.contactMargin = 0;                    // metres the rivals must overlap before it counts (their positions are estimates)
     this.ghost = false;                        // ghost karts (start, just respawned) pass through the others
@@ -67,6 +70,7 @@ export class KartSim {
     this.x = me.x; this.y = me.y; this.z = me.z; this.psi = me.h; this.vx = me.vx; this.vy = me.vy; this.vz = me.vz; this.om = me.om;
     this.grounded = me.gr !== 0; this.vyG = this.grounded ? 0 : this.vyG; this.surface = me.sf;
     this.carIndex = me.car; this.car = CARS[me.car] || CARS[0];
+    this.body.shape = shapeFor(me.car); this.body.load(me.pt || 0, me.rl || 0, me.pv || 0, me.rv || 0, me.yk || 0);
     // the view's drift tier is 0 until the first spark tier: state code 1 (drifting) says whether a drift is on
     const tier = Math.abs(me.dr || 0), isDrift = tier > 0 || me.s === 1;
     if (isDrift) {
@@ -75,14 +79,14 @@ export class KartSim {
     } else { this.drifting = false; this.driftCharge = 0; this.driftTier = 0; }
     this.boostTicks = ticksOf(me.bo || 0); if (this.boostTicks > 0 && this.boostStr === 0) this.boostStr = 0.85; if (this.boostTicks === 0) this.boostStr = 0;
     if (me.gc != null) this.giftCount = me.gc;
-    this.state = me.s >= 3 && me.s <= 6 ? 'lost' : 'racing';
+    this.state = (me.s >= 3 && me.s <= 6) || me.tb ? 'lost' : 'racing';
     if (this.state !== 'racing') { this.stripMult = 1; this.stripTicks = 0; }
     this.seg = -1; this.tp = this.m.project(this.x, this.z, -1, this.y); this.seg = this.tp.seg;
     if (me.st != null && this.state === 'racing') this.syncStrip(me.st);
   }
 
   /** Copies the whole state of another kart (same track model). */
-  copyFrom(o) { const ev = this.events, gr = this.giftReady; Object.assign(this, o); this.events = ev; ev.length = 0; this.giftReady = Object.assign(gr, o.giftReady); for (const k of Object.keys(gr)) if (!(k in o.giftReady)) delete gr[k]; }
+  copyFrom(o) { const ev = this.events, gr = this.giftReady, bd = this.body, gf = this._ground; Object.assign(this, o); this.body = bd; bd.copyFrom(o.body); this._ground = gf; this.events = ev; ev.length = 0; this.giftReady = Object.assign(gr, o.giftReady); for (const k of Object.keys(gr)) if (!(k in o.giftReady)) delete gr[k]; }
 
   /** One 60 Hz tick (two 1/120 s substeps) with the pad: steer -1..1, accel, brake. */
   tick(steer, accel, brake) {
@@ -119,25 +123,29 @@ export class KartSim {
     if (this.state === 'racing') this._updatePiece();
   }
 
-  /** CollideKarts of JingleRally.cs for this kart against the others (a rival is not changed here: the server moves it and
-   *  the next sample shows it). Rivals: {x,y,z,vx,vz,mass}. */
+  /** Collide of JingleRally.cs for this kart against the others (KartContact through kartbody.js; a rival moves only in the solve's
+   *  copy: the server moves it and the next sample shows it). Rivals: {x,y,z,h,w,vx,vz,car,mass}. */
   _collide(list) {
-    const rr = 2 * K.kartRadius - this.contactMargin, ma = this.car.mass;
-    for (const o of list) {
-      if (Math.abs(this.y - o.y) > 1.5) continue;
-      const dx = this.x - o.x, dz = this.z - o.z, d2 = dx * dx + dz * dz;
-      if (d2 >= rr * rr) continue;
-      let d = Math.sqrt(d2), nx, nz;
-      if (d < 1e-4) { nx = 1; nz = 0; d = 0; } else { nx = dx / d; nz = dz / d; }
-      if (this.contactMinClosing > 0 && -((this.vx - o.vx) * nx + (this.vz - o.vz) * nz) < this.contactMinClosing) continue;   // resting contact: the server's samples handle it
-      const mb = o.mass, inv = 1 / (ma + mb), pen = rr - d;
-      this.x += nx * pen * (mb * inv); this.z += nz * pen * (mb * inv);
-      const vn = (this.vx - o.vx) * nx + (this.vz - o.vz) * nz;
-      if (vn >= 0) continue;
-      const j = -(1 + BUMP_RESTITUTION) * vn / (1 / ma + 1 / mb);
-      this.vx += nx * j / ma; this.vz += nz * j / ma;
-      const closing = -vn;
-      if (closing > 3.5) { this.events.push('bump'); if (this.drifting && closing > 8) this._endDrift(false); }
+    const near = list.filter((o) => Math.abs(this.y - o.y) <= 1.5);
+    if (!near.length) return;
+    const b = this.body, w0 = this.om + b.yk;
+    const self = { x: this.x, z: this.z, psi: this.psi, vx: this.vx, vz: this.vz, w: w0 };
+    const cs = collideOwn(self, b.shape, this.car.mass, near, [], this.contactMinClosing, this.contactMargin);
+    if (!cs.length) return;
+    const dvx = self.vx - this.vx, dvz = self.vz - this.vz, moved = self.x !== this.x || self.z !== this.z;
+    this.x = self.x; this.z = self.z; this.vx = self.vx; this.vz = self.vz;
+    this.om = b.addContactYaw(this.om, self.w - w0);
+    if (self.jx !== 0 || self.jz !== 0) b.kick(dvx, dvz, this.psi, this.grounded);
+    if (moved) { const tp = this.m.project(this.x, this.z, this.seg); this.seg = tp.seg; if (this.grounded || this.y < this.m.groundHeight(tp) + 1.5) this._wall(tp); this.tp = tp; }
+    for (const c of cs) {
+      const closing = c.closing;
+      if (Math.round(closing * 100) / 100 <= 3.5) continue;
+      this.events.push('bump');
+      if (this.drifting && closing > 8) this._endDrift(false);
+      const o = c.o;
+      if (o && closing > KB.rideUpSpeed && this.car.mass <= o.mass && this.grounded) {
+        this.grounded = false; this.vy = Math.min(KB.rideUpMax, KB.rideUpGain * (closing - KB.rideUpSpeed)); this.airTicks = 0; this.trickCharge = 0; b.takeOff();
+      }
     }
   }
 
@@ -160,6 +168,7 @@ export class KartSim {
     const car = this.car, t = this.clock * DT;
     let tp = m.project(this.x, this.z, this.seg);
     this.seg = tp.seg; this.tp = tp;
+    const vx0 = this.vx, vz0 = this.vz, wasGrounded = this.grounded;
     const fx = Math.sin(this.psi), fz = -Math.cos(this.psi), rx = -fz, rz = fx;
     let vf = this.vx * fx + this.vz * fz;
     const vl = this.vx * rx + this.vz * rz;
@@ -231,6 +240,8 @@ export class KartSim {
       const ad = 1 - 0.08 * dt; this.vx *= ad; this.vz *= ad;
       if (br && this.airTicks > 6) this.trickCharge = Math.min(1.5, this.trickCharge + dt);
     }
+    // yaw from kart contacts (the tyres take it out)
+    this.psi += this.body.yawStep(dt, gripS * K.tyreGrip * car.grip, this.grounded);
 
     this.x += this.vx * dt; this.z += this.vz * dt;
 
@@ -278,8 +289,30 @@ export class KartSim {
       }
     }
     this.tp = tp2;
+    if (this.state !== 'racing') return;      // landed badly (a roll-over: the server's)
     this._applyElements(m, tp2, dt, t);
+    this._bodyStep(wasGrounded, vx0, vz0, dt);
   }
+
+  /** BodyStep of JingleRally.cs: the suspension pose, lips, lift and tipping on the ground; the flying attitude in the air. */
+  _bodyStep(wasGrounded, vx0, vz0, dt) {
+    const b = this.body, sp = Math.hypot(this.vx, this.vz);
+    if (this.grounded) {
+      const ax = (this.vx - vx0) / dt, az = (this.vz - vz0) / dt, fx = Math.sin(this.psi), fz = -Math.cos(this.psi);
+      const r = b.groundStep(this._ground, this.x, this.y, this.z, this.psi, sp, ax * -fz + az * fx, ax * fx + az * fz, dt);
+      if (r === 2) this._tumble();
+      else if (r === 1) {
+        this.grounded = false; this.vy = this.vyG + b.hopVy; this.airTicks = 0; this.trickCharge = 0; b.takeOff();
+        if (this.drifting) this._endDrift(false);
+      }
+    } else {
+      if (wasGrounded) b.takeOff();
+      b.airStep(this._ground, this.x, this.y, this.z, this.psi, sp, this.vy, dt, true);
+    }
+  }
+
+  /** The kart rolls over: the server owns it until it is back on its wheels (view `tb`). */
+  _tumble() { this.state = 'lost'; this.drifting = false; this.driftCharge = 0; this.driftTier = 0; this.events.push('flip'); }
 
   /** Banked bends matter a little: turning into a road that rises on the outside gives more lateral grip. */
   _bankFactor(tp) {
@@ -438,6 +471,7 @@ export class KartSim {
       if (impact > 18) { const lose = Math.min(0.3, Math.max(0, (impact - 18) * 0.02)); this.vx *= 1 - lose; this.vz *= 1 - lose; }
     }
     this.airTicks = 0; this.trickCharge = 0; this.roofBumped = false;
+    if (this.body.land(this._ground, this.x, this.y, this.z, this.psi)) this._tumble();
   }
 
   _fall() { this.state = 'lost'; this.drifting = false; this.boostTicks = 0; this.trickCharge = 0; this.stripMult = 1; this.stripTicks = 0; this.events.push('fell'); }
@@ -504,6 +538,6 @@ export class KartSim {
   /** Own-kart view fields (as the server's `me`), for comparing and for the HUD. */
   view() {
     return { x: this.x, y: this.y, z: this.z, h: this.psi, vx: this.vx, vy: this.vy, vz: this.vz, om: this.om, gr: this.grounded ? 1 : 0,
-      dr: this.drifting ? this.driftTier * this.driftDir : 0, bo: this.boostTicks * DT, sf: this.surface === SURF.verge ? SURF.deepSnow : this.surface, rt: this.m.pieceIndex, st: stripCode(this), s: this.state !== 'racing' ? 3 : !this.grounded ? 2 : this.drifting ? 1 : 0 };
+      dr: this.drifting ? this.driftTier * this.driftDir : 0, bo: this.boostTicks * DT, sf: this.surface === SURF.verge ? SURF.deepSnow : this.surface, rt: this.m.pieceIndex, st: stripCode(this), pt: this.body.pitch, rl: this.body.roll, yk: this.body.yk, s: this.state !== 'racing' ? 3 : !this.grounded ? 2 : this.drifting ? 1 : 0 };
   }
 }

@@ -9,7 +9,8 @@
 import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF } from './rallytrack.js';
 import { CARS, K, HZ, DT, BUMP_RESTITUTION, trait } from './rallykart.js';
 import { inCircle, discVelocity, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
-import { PE, contains, pressStamping, trainHits, armHitsOf, STEP_UP } from './popmodel.js';
+import { PE, contains, pressStamping, trainCarAngles, armHitsOf, STEP_UP } from './popmodel.js';
+import { KartBody, shapeFor, collideOwn, bodyKart, bodyKinematic, project, KB, KC } from './kartbody.js';
 
 export const P = {
   gravity: 22, shakeGravity: 0.35, shakeGrip: 0.5, shakePull: 2.5, kartRadius: 0.85, gremlinRadius: 0.5, gremlinTop: 27,
@@ -21,12 +22,16 @@ const GREMLIN = mk('gremlin', 5, 5, 4, 1, 3, 3);
 const ticksOf = (s) => Math.floor(s * HZ + 1e-6);
 const TIERS = [0, 0.8, 1.6, 2.6];
 export const RINK_RADIUS = 7.5;
+/** JinglePop.TrainClear: a kart this far above the track clears the train's roof. */
+export const TRAIN_CLEAR = 2.9;
 
 export class PopKartSim {
   /** @param model PopModel, @param dyn PopDyn (shared: the phone's copy of the broken plates, smashed solids, shut gates and the element clock) */
   constructor(model, dyn, car = 0) {
     this.m = model; this.dyn = dyn; this.clock = 0;
     this.car = CARS[car] || CARS[0]; this.carIndex = car;
+    this.body = new KartBody(shapeFor(car));   // pitch, roll and contact yaw (KartBody); a roll-over is the server's
+    this._ground = (x, z, yRef) => { const g = this.m.groundAt(x, z, yRef + STEP_UP, this.dyn); return g.has ? g.y : null; };
     this.x = this.y = this.z = this.vx = this.vy = this.vz = this.psi = this.om = 0;
     this.grounded = true; this.vyG = 0; this.airTicks = 0; this.airStartY = 0;
     this.state = 'alive';                       // 'alive' | 'gremlin' | 'lost' (the server owns the kart: fell, carried, knocked out, gone, wound)
@@ -53,6 +58,7 @@ export class PopKartSim {
     this.x = me.x; this.y = me.y; this.z = me.z; this.psi = me.h; this.vx = me.vx; this.vy = me.vy; this.vz = me.vz; this.om = me.om;
     this.grounded = me.gr !== 0; this.vyG = this.grounded ? 0 : this.vyG; this.surface = me.sf;
     this.carIndex = me.car ?? this.carIndex; this.car = CARS[this.carIndex] || CARS[0];
+    this.body.shape = shapeFor(this.carIndex); this.body.load(me.pt || 0, me.rl || 0, me.pv || 0, me.rv || 0, me.yk || 0);
     const tier = Math.abs(me.dr || 0), isDrift = tier > 0 || me.s === 1;
     if (isDrift) {
       if (!this.drifting) { this.drifting = true; this.driftDir = me.dr > 0 ? 1 : me.dr < 0 ? -1 : (this.steer < 0 ? -1 : 1); this.driftCharge = TIERS[tier]; this.driftTier = tier; }
@@ -60,7 +66,7 @@ export class PopKartSim {
     } else { this.drifting = false; this.driftCharge = 0; this.driftTier = 0; }
     this.boostTicks = ticksOf(me.bo || 0); if (this.boostTicks > 0 && this.boostStr === 0) this.boostStr = 0.85; if (this.boostTicks === 0) this.boostStr = 0;
     if (me.gc != null) this.giftCount = me.gc;
-    this.state = me.s === 7 ? 'gremlin' : me.s <= 2 ? 'alive' : 'lost';
+    this.state = me.s === 7 ? 'gremlin' : me.s <= 2 && !me.tb ? 'alive' : 'lost';
     if (this.state === 'lost') { this.stripMult = 1; this.stripTicks = 0; }
     this.syncGuards(me);
     if (me.st != null && this.state !== 'lost') this.syncStrip(me.st);
@@ -71,7 +77,7 @@ export class PopKartSim {
     if (me.b != null) this.balloons = me.b;
     this.shakeTicks = ticksOf(me.sk || 0);
   }
-  copyFrom(o) { const ev = this.events, gr = this.giftReady, ph = this.pressHit, ri = this.rinks, sp = this._sp; Object.assign(this, o); this.events = ev; ev.length = 0; this.rinks = ri; this._sp = sp; this.giftReady = Object.assign(gr, o.giftReady); for (const k of Object.keys(gr)) if (!(k in o.giftReady)) delete gr[k]; this.pressHit = Object.assign(ph, o.pressHit); for (const k of Object.keys(ph)) if (!(k in o.pressHit)) delete ph[k]; }
+  copyFrom(o) { const ev = this.events, gr = this.giftReady, ph = this.pressHit, ri = this.rinks, sp = this._sp, bd = this.body, gf = this._ground; Object.assign(this, o); this.body = bd; bd.copyFrom(o.body); this._ground = gf; this.events = ev; ev.length = 0; this.rinks = ri; this._sp = sp; this.giftReady = Object.assign(gr, o.giftReady); for (const k of Object.keys(gr)) if (!(k in o.giftReady)) delete gr[k]; this.pressHit = Object.assign(ph, o.pressHit); for (const k of Object.keys(ph)) if (!(k in o.pressHit)) delete ph[k]; }
 
   /** One 60 Hz tick (two 1/120 s substeps) with the pad: steer -1..1, accel (A), brake (B), item (C: the gremlin's dash). */
   tick(steer, accel, brake, item = false) {
@@ -127,26 +133,61 @@ export class PopKartSim {
     }
     if (this.shakeTicks > 0) this.shakeTicks--;
     const dt = DT / 2;
-    for (let i = 0; i < 2 && this.state !== 'lost'; i++) { this._step(dt); if (this.rivals && !this.ghost && this.ghostTicks === 0 && this.state !== 'lost') this._collide(this.rivals(i)); }
+    for (let i = 0; i < 2 && this.state !== 'lost'; i++) {
+      this._step(dt);
+      if (this.state !== 'alive') continue;     // the gremlin's contacts are the server's
+      const rv = this.rivals && !this.ghost && this.ghostTicks === 0 ? this.rivals(i) : [], tr = this._trains();
+      if (rv.length || tr.length) this._collide(rv, tr);
+    }
   }
 
-  _collide(list) {
-    const rr = 2 * P.kartRadius - this.contactMargin, ma = this.car.mass;
-    for (const o of list) {
-      if (Math.abs(this.y - o.y) > 1.5) continue;
-      const dx = this.x - o.x, dz = this.z - o.z, d2 = dx * dx + dz * dz;
-      if (d2 >= rr * rr) continue;
-      let d = Math.sqrt(d2), nx, nz;
-      if (d < 1e-4) { nx = 1; nz = 0; d = 0; } else { nx = dx / d; nz = dz / d; }
-      if (this.contactMinClosing > 0 && -((this.vx - o.vx) * nx + (this.vz - o.vz) * nz) < this.contactMinClosing) continue;
-      const mb = o.mass, inv = 1 / (ma + mb), pen = rr - d;
-      this.x += nx * pen * (mb * inv); this.z += nz * pen * (mb * inv);
-      const vn = (this.vx - o.vx) * nx + (this.vz - o.vz) * nz;
-      if (vn >= 0) continue;
-      const j = -(1 + BUMP_RESTITUTION) * vn / (1 / ma + 1 / mb);
-      this.vx += nx * j / ma; this.vz += nz * j / ma;
-      const closing = -vn;
-      if (closing > 3.5) { this.events.push('bump'); if (this.drifting && closing > 8) this._endDrift(false); }
+  /** The train's cars near the kart as kinematic bodies (JinglePop.TrainCars, at the tick's clock), when the kart is low enough to meet them. */
+  _trains() {
+    const out = [], t = this.clock * DT;
+    for (const e of this.m.elements) {
+      if (e.code !== PE.train) continue;
+      const above = this.y - e.y;
+      if (above >= TRAIN_CLEAR || above <= -1.6) continue;
+      const d = e.data, v = d.values || {}, R = v.radius ?? 50, omega = v.omega ?? 0.16, len = v.carLength ?? 7, hw = ((v.width ?? 5) - 0.8) * 0.5;
+      for (const a of trainCarAngles(d, t)) {
+        const s = Math.sin(a), c = Math.cos(a), b = bodyKinematic(len * 0.5, hw, s * R, -c * R, a + Math.PI * 0.5, omega * R * c, omega * R * s, omega);
+        const dx = this.x - b.x, dz = this.z - b.z, br = b.bound + this.body.shape.bound;
+        if (dx * dx + dz * dz < br * br) out.push(b);
+      }
+    }
+    return out;
+  }
+
+  /** Collide of JinglePop.cs for this kart against the others and the train (KartContact through kartbody.js; a rival moves only in the
+   *  solve's copy). Rivals: {x,y,z,h,w,vx,vz,car,mass}; trains: kinematic bodies. */
+  _collide(list, trains) {
+    const near = list.filter((o) => Math.abs(this.y - o.y) <= 1.5);
+    const b = this.body, w0 = this.om + b.yk;
+    const self = { x: this.x, z: this.z, psi: this.psi, vx: this.vx, vz: this.vz, w: w0 };
+    const cs = collideOwn(self, b.shape, this.car.mass, near, trains, this.contactMinClosing, this.contactMargin);
+    if (!cs.length) return;
+    const dvx = self.vx - this.vx, dvz = self.vz - this.vz, moved = self.x !== this.x || self.z !== this.z;
+    this.x = self.x; this.z = self.z; this.vx = self.vx; this.vz = self.vz;
+    this.om = b.addContactYaw(this.om, self.w - w0);
+    if (self.jx !== 0 || self.jz !== 0) b.kick(dvx, dvz, this.psi, this.grounded);
+    if (moved) {
+      this._solidsAndRim();
+      if (trains.length) {
+        // the train goes where it goes: never left inside it
+        const bodies = [bodyKart(b.shape, this.car.mass, this.x, this.z, this.psi, 0, 0, 0), ...trains], pairs = trains.map((_, i) => [0, i + 1]);
+        for (let it = 0; it < 4; it++) if (project(bodies, pairs) < KC.positionTarget) break;
+        this.x = bodies[0].x; this.z = bodies[0].z;
+      }
+    }
+    for (const c of cs) {
+      const closing = c.closing;
+      if (!c.o) { if (closing > 2.5) this.events.push('train'); if (this.drifting && closing > 8) this._endDrift(false); continue; }
+      if (closing <= 0) continue;
+      if (closing > 3.5) this.events.push('bump');
+      if (this.drifting && closing > 8) this._endDrift(false);
+      if (closing > KB.rideUpSpeed && this.car.mass <= c.o.mass && this.grounded) {
+        this.grounded = false; this.vy = Math.min(KB.rideUpMax, KB.rideUpGain * (closing - KB.rideUpSpeed)); this.airTicks = 0; this.airStartY = this.y; b.takeOff();
+      }
     }
   }
 
@@ -179,6 +220,7 @@ export class PopKartSim {
     let vf = this.vx * fx + this.vz * fz;
     const vl = this.vx * rx + this.vz * rz;
     const yRef = this.grounded ? this.y + STEP_UP : this.y + 0.3;
+    const vx0 = this.vx, vz0 = this.vz, wasGrounded = this.grounded;
     const g = m.groundAt(this.x, this.z, yRef, this.dyn);
     const surf = this.grounded && g.has ? m.surfaceAt(this.x, this.z, g.y, g) : this.surface;
     this.surface = surf;
@@ -239,6 +281,8 @@ export class PopKartSim {
       const ad = 1 - 0.08 * dt; this.vx *= ad; this.vz *= ad;
       if (this.shakeTicks > 0) this._pull(dt * 0.5);
     }
+    // yaw from kart contacts (the tyres take it out)
+    if (!grem) this.psi += this.body.yawStep(dt, gripS * K.tyreGrip * car.grip, this.grounded);
 
     // move: against the blocks, then solids and the glass rim
     const ox = this.x, oz = this.z;
@@ -268,8 +312,30 @@ export class PopKartSim {
       if (g2.has && this.y <= g2.y && this.vy <= 0.5) this._land(g2.y);
       else if (this.y < m.minY - 7) { this.state = 'lost'; this.drifting = false; this.boostTicks = 0; this.stripMult = 1; this.stripTicks = 0; this.events.push('fell'); return; }
     }
+    if (this.state === 'lost') return;      // landed badly (a roll-over: the server's)
     this._applyElements(dt);
+    if (!grem) this._bodyStep(wasGrounded, vx0, vz0, dt);
   }
+
+  /** BodyStep of JinglePop.cs: the suspension pose, lips, lift and tipping on the ground; the flying attitude in the air. */
+  _bodyStep(wasGrounded, vx0, vz0, dt) {
+    const b = this.body, sp = Math.hypot(this.vx, this.vz);
+    if (this.grounded) {
+      const ax = (this.vx - vx0) / dt, az = (this.vz - vz0) / dt, fx = Math.sin(this.psi), fz = -Math.cos(this.psi);
+      const r = b.groundStep(this._ground, this.x, this.y, this.z, this.psi, sp, ax * -fz + az * fx, ax * fx + az * fz, dt);
+      if (r === 2) this._tumble();
+      else if (r === 1) {
+        this.grounded = false; this.vy = this.vyG + b.hopVy; this.airTicks = 0; this.airStartY = this.y; b.takeOff();
+        if (this.drifting) this._endDrift(false);
+      }
+    } else {
+      if (wasGrounded) b.takeOff();
+      b.airStep(this._ground, this.x, this.y, this.z, this.psi, sp, this.vy, dt, true);
+    }
+  }
+
+  /** The kart rolls over: the server owns it until it is back on its wheels (view `tb`). */
+  _tumble() { this.state = 'lost'; this.drifting = false; this.driftCharge = 0; this.driftTier = 0; this.events.push('flip'); }
 
   _pull(dt) {
     const l = Math.hypot(this.x, this.z);
@@ -306,6 +372,7 @@ export class PopKartSim {
       this.events.push('land');
     }
     this.airTicks = 0;
+    if (this.state === 'alive' && this.body.land(this._ground, this.x, this.y, this.z, this.psi)) this._tumble();
   }
 
   // ---------------- walls: solids and the glass rim ----------------
@@ -442,9 +509,6 @@ export class PopKartSim {
         case PE.icicle:
           if (this.hazardCd === 0 && icicleState(e, t)[0] === 2 && above < 3 && above > -3 && inCircle(e, this.x, this.z, e.radius + 0.4)) this._hazardHit();
           break;
-        case PE.train:
-          if (this.hazardCd === 0 && above < 1.6 && above > -1.6 && trainHits(d, t, this.x, this.z)) { this._hazardHit(); this.vy = Math.max(this.vy, 6); this.grounded = false; this.airTicks = 0; this.airStartY = this.y; }
-          break;
         case PE.press:
           if (this.grounded && above < 1 && above > -1 && contains(d, this.x, this.z)) {
             const ps = pressStamping(e, t);
@@ -482,7 +546,7 @@ export class PopKartSim {
   /** Own-kart view fields (as the server's `me`), for comparing and for the HUD. */
   view() {
     return { x: this.x, y: this.y, z: this.z, h: this.psi, vx: this.vx, vy: this.vy, vz: this.vz, om: this.om, gr: this.grounded ? 1 : 0,
-      dr: this.drifting ? this.driftTier * this.driftDir : 0, bo: this.boostTicks * DT, sf: this.surface, st: stripCode(this),
+      dr: this.drifting ? this.driftTier * this.driftDir : 0, bo: this.boostTicks * DT, sf: this.surface, st: stripCode(this), pt: this.body.pitch, rl: this.body.roll, yk: this.body.yk,
       s: this.state === 'lost' ? 3 : this.state === 'gremlin' ? 7 : !this.grounded ? 2 : this.drifting ? 1 : 0 };
   }
 }

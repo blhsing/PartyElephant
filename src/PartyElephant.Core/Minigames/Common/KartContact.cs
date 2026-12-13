@@ -79,6 +79,16 @@ public static class KartContact
 
         public static Body Circle(float r, float mass, float x, float z, float vx, float vz)
             => new() { X = x, Z = z, Vx = vx, Vz = vz, Fx = 0f, Fz = -1f, InvM = 1f / mass, InvI = 0f, R = r, Bound = r };
+
+        /// <summary>A body that moves on its own path and is not pushed (infinite mass): a train car. Half length and half width of the footprint,
+        /// velocity and yaw rate from the path (the contact uses the velocity of the touching point, w x r).</summary>
+        public static Body Kinematic(float halfLength, float halfWidth, float x, float z, float psi, float vx, float vz, float w)
+        {
+            var b = new Body { X = x, Z = z, Vx = vx, Vz = vz, W = w, Fx = MathF.Sin(psi), Fz = -MathF.Cos(psi), InvM = 0f, InvI = 0f, R = CornerRadius };
+            b.Il = MathF.Max(0f, halfLength - CornerRadius); b.Iw = MathF.Max(0f, halfWidth - CornerRadius);
+            b.Bound = MathF.Sqrt(halfLength * halfLength + halfWidth * halfWidth);
+            return b;
+        }
     }
 
     /// <summary>A contact between bodies A and B: normal (Nx, Nz) from B to A, the point, the depth, and the solver's accumulated impulses.</summary>
@@ -199,7 +209,7 @@ public static class KartContact
         {
             var (ia, ib) = pairs[p];
             ref var a = ref bodies[ia]; ref var b = ref bodies[ib];
-            if (!Manifold(a, b, out float nx, out float nz, out float depth, out float px, out float pz)) continue;
+            if (a.InvM + b.InvM <= 0f || !Manifold(a, b, out float nx, out float nz, out float depth, out float px, out float pz)) continue;
             var c = new Contact { A = ia, B = ib, Nx = nx, Nz = nz, Px = px, Pz = pz, Depth = depth };
             c.RaX = px - a.X; c.RaZ = pz - a.Z; c.RbX = px - b.X; c.RbZ = pz - b.Z;
             c.Spin = 1f;
@@ -261,7 +271,7 @@ public static class KartContact
         {
             var (ia, ib) = pairs[p];
             ref var a = ref bodies[ia]; ref var b = ref bodies[ib];
-            if (!Manifold(a, b, out float nx, out float nz, out float depth, out _, out _)) continue;
+            if (a.InvM + b.InvM <= 0f || !Manifold(a, b, out float nx, out float nz, out float depth, out _, out _)) continue;
             if (depth > worst) worst = depth;
             if (depth <= Slop) continue;
             float corr = depth - Slop * 0.5f, w = a.InvM + b.InvM;

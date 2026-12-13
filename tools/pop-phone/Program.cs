@@ -59,7 +59,7 @@ object BuildSuite(int players)
     var M = probe.Model;
     string[] kinds = ["conveyor", "rotatingDisc", "launchPad", "drum", "boostStrip", "slowStrip", "switchPlate", "icePlate", "spinBlade", "swingArm", "snowballCannon", "icicle", "train", "press", "giftBox"];
 
-    float[] Row(PopOwn m) => [m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.B, m.Iv, m.St, m.Sk, m.Gc, m.Gh];
+    float[] Row(PopOwn m) => [m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.B, m.Iv, m.St, m.Sk, m.Gc, m.Gh, m.Pt ?? 0f, m.Rl ?? 0f, m.Yk ?? 0f, m.Tb ?? 0];
 
     // ---- model probes ----
     var rnd = new Random(7);

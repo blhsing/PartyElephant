@@ -211,9 +211,6 @@ public partial class JinglePop
                 case PopEl.Icicle:
                     if (k.HazardCd == 0 && e.Rt.IcicleState(t, out _) == 2 && above < 3f && above > -3f && e.Rt.InCircle(k.X, k.Z, e.Rt.Radius + 0.4f)) HazardHit(i, k, n);
                     break;
-                case PopEl.Train:
-                    if (k.HazardCd == 0 && above < 1.6f && above > -1.6f && TrainHits(e, t, k.X, k.Z)) { HazardHit(i, k, n); k.Vy = MathF.Max(k.Vy, 6f); k.Grounded = false; k.AirTicks = 0; k.AirStartY = k.Y; }
-                    break;
                 case PopEl.Press:
                     if (k.Grounded && above < 1f && above > -1f && PopGeom.Contains(d, k.X, k.Z) && PressStamping(e, t, out int cycle) && _pressHit[n] != cycle * 64 + (i & 63) + 1)
                     {
@@ -317,7 +314,7 @@ public partial class JinglePop
             if (g.Has && MathF.Abs(g.Y - _m.Data.SpawnY) < 0.7f && PlaceFree(x, z, g.Y, 2f)) break;
         }
         k.X = x; k.Z = z; k.Y = _m.Data.SpawnY; k.Psi = MathF.Atan2(-x, z);
-        k.Vx = k.Vz = k.Vy = 0; k.Om = 0; k.Grounded = true; k.VyG = 0; k.Drifting = false; k.BoostTicks = 0; k.RamTicks = 0; k.SpinTicks = 0; k.Strip.Clear(); k.Invuln = 0; k.GhostTicks = 0;
+        k.Vx = k.Vz = k.Vy = 0; k.Om = 0; k.Grounded = true; k.VyG = 0; k.Drifting = false; k.B.Reset(); k.BoostTicks = 0; k.RamTicks = 0; k.SpinTicks = 0; k.Strip.Clear(); k.Invuln = 0; k.GhostTicks = 0;
         var gg = _m.GroundAt(x, z, _m.Data.SpawnY + 0.7f, _dyn); if (gg.Has) k.Y = gg.Y;
     }
 
