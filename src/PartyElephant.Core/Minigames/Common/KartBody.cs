@@ -37,7 +37,9 @@ public sealed class KartBody
     public const float LiftBounce = 0.3f;
     /// <summary>Yaw damping of the four tyres against a contact spin, as a multiple of grip x half wheelbase / yaw inertia (the tyres' self-aligning moment adds to the side force).</summary>
     public const float YawGrip = 2f;
-    public const float WheelRadius = 0.25f, LipTravel = 0.08f, LipSteep = 1.5f, LipGain = 0.45f, LipMax = 10f, HopMin = 2f;
+    public const float WheelRadius = 0.25f, LipTravel = 0.08f, LipSteep = 1f, LipGain = 0.45f, LipMax = 16f, HopMin = 2f;
+    /// <summary>How far a wheel over a drop hangs below the ground under the kart's middle (m), and how far above a flying wheel ground still carries it.</summary>
+    public const float WheelDroop = 0.3f, WheelTouch = 0.12f;
     public const float AirControl = 9f, AirLevelHz = 1f, AirPitchMax = 0.5f;
     public const float LandTumble = 0.9f;
     public const float TumbleRestitution = 0.2f, TumbleFriction = 0.55f;
@@ -108,13 +110,16 @@ public sealed class KartBody
         bool h1 = g.KartGround(i, x + fx * lf + rx * t, z + fz * lf + rz * t, y, out _w1);
         bool h2 = g.KartGround(i, x - fx * lr - rx * t, z - fz * lr - rz * t, y, out _w2);
         bool h3 = g.KartGround(i, x - fx * lr + rx * t, z - fz * lr + rz * t, y, out _w3);
-        int n = (h0 ? 1 : 0) + (h1 ? 1 : 0) + (h2 ? 1 : 0) + (h3 ? 1 : 0);
-        float avg = n == 0 ? y : ((h0 ? _w0 : 0f) + (h1 ? _w1 : 0f) + (h2 ? _w2 : 0f) + (h3 ? _w3 : 0f)) / n;
-        float miss = avg - 0.15f;
-        if (!h0) _w0 = miss; if (!h1) _w1 = miss; if (!h2) _w2 = miss; if (!h3) _w3 = miss;
+        // a wheel over a drop or a gap hangs at most WheelDroop below the ground under the middle (the chassis rests on the edge)
+        _r0 = _w0; _r1 = _w1; _r2 = _w2; _r3 = _w3;
+        float low = y - WheelDroop;
+        _rest = (h0 && _w0 >= low ? 1 : 0) | (h1 && _w1 >= low ? 2 : 0) | (h2 && _w2 >= low ? 4 : 0) | (h3 && _w3 >= low ? 8 : 0);
+        _w0 = h0 ? MathF.Max(_w0, low) : low; _w1 = h1 ? MathF.Max(_w1, low) : low; _w2 = h2 ? MathF.Max(_w2, low) : low; _w3 = h3 ? MathF.Max(_w3, low) : low;
         _has0 = h0; _has1 = h1; _has2 = h2; _has3 = h3;
     }
     private float _w0, _w1, _w2, _w3;
+    private float _r0, _r1, _r2, _r3;  // the samples before the droop limit
+    private int _rest, _gRest;  // wheels standing on their own sample (bits), now and at the last substep
     private bool _has0, _has1, _has2, _has3;
 
     private void TerrainPlane(out float tp, out float tr)
@@ -144,10 +149,12 @@ public sealed class KartBody
         if (_gValid)
         {
             float hm = MathF.Max(speed * dt, 1e-3f);
-            Lip(0, _w0 - _g0, hm, speed, ref hopVy); Lip(1, _w1 - _g1, hm, speed, ref hopVy);
-            Lip(2, _w2 - _g2, hm, speed, ref hopVy); Lip(3, _w3 - _g3, hm, speed, ref hopVy);
+            // (a wheel that hung over a drop and comes down onto ground is not a lip)
+            int on = _rest & _gRest;
+            Lip(0, (on & 1) != 0 ? _w0 - _g0 : 0f, hm, speed, ref hopVy); Lip(1, (on & 2) != 0 ? _w1 - _g1 : 0f, hm, speed, ref hopVy);
+            Lip(2, (on & 4) != 0 ? _w2 - _g2 : 0f, hm, speed, ref hopVy); Lip(3, (on & 8) != 0 ? _w3 - _g3 : 0f, hm, speed, ref hopVy);
         }
-        _g0 = _w0; _g1 = _w1; _g2 = _w2; _g3 = _w3; _gValid = true;
+        _g0 = _w0; _g1 = _w1; _g2 = _w2; _g3 = _w3; _gRest = _rest; _gValid = true;
 
         bool tipped = false;
         float h = Shape.CgHeight;
@@ -224,10 +231,11 @@ public sealed class KartBody
             float sp = MathF.Sin(SPitch), sr = MathF.Sin(SRoll);
             // wheels still on the ground carry the kart's weight: gravity turns it about them (the centroid of the touching wheels)
             int ns = 0; float sx = 0f, sz = 0f;
-            if (_has0 && _w0 >= y + lf * sp + t * sr - 0.02f) { ns++; sx -= t; sz += lf; }
-            if (_has1 && _w1 >= y + lf * sp - t * sr - 0.02f) { ns++; sx += t; sz += lf; }
-            if (_has2 && _w2 >= y - lr * sp + t * sr - 0.02f) { ns++; sx -= t; sz -= lr; }
-            if (_has3 && _w3 >= y - lr * sp - t * sr - 0.02f) { ns++; sx += t; sz -= lr; }
+            // (a wheel ground far above the wheel is the face of a step or a wall, not a support)
+            if (Touch(_has0, _r0, y + lf * sp + t * sr)) { ns++; sx -= t; sz += lf; }
+            if (Touch(_has1, _r1, y + lf * sp - t * sr)) { ns++; sx += t; sz += lf; }
+            if (Touch(_has2, _r2, y - lr * sp + t * sr)) { ns++; sx -= t; sz -= lr; }
+            if (Touch(_has3, _r3, y - lr * sp - t * sr)) { ns++; sx += t; sz -= lr; }
             if (ns > 0 && ns < 4)
             {
                 sx /= ns; sz /= ns;
@@ -242,6 +250,8 @@ public sealed class KartBody
         }
         SPitch += SPitchV * dt; SRoll += SRollV * dt;
     }
+
+    private static bool Touch(bool has, float ground, float wheel) => has && ground >= wheel - 0.02f && ground <= wheel + WheelTouch;
 
     /// <summary>Touch-down: true when the kart lands more than <see cref="LandTumble"/> off the ground plane (start a tumble). Otherwise the
     /// difference becomes a lift that gravity settles (a nose-first landing drops the tail).</summary>

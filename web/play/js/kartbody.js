@@ -172,17 +172,17 @@ export function solveAll(bodies, pairs) {
 export const KB = {
   gravity: 22, suspensionHz: 2.2, suspensionDamping: 0.7, leanLateral: 0.0035, leanLongitudinal: 0.003,
   tripLateral: 0.5, tripLongitudinal: 0.2, tripAir: 0.25, liftBounce: 0.3, yawGrip: 2,
-  wheelRadius: 0.25, lipTravel: 0.08, lipSteep: 1.5, lipGain: 0.45, lipMax: 10, hopMin: 2,
+  wheelRadius: 0.25, lipTravel: 0.08, lipSteep: 1, lipGain: 0.45, lipMax: 16, hopMin: 2, wheelDroop: 0.3, wheelTouch: 0.12,
   airControl: 9, airLevelHz: 1, airPitchMax: 0.5, landTumble: 0.9, rideUpSpeed: 18, rideUpGain: 0.3, rideUpMax: 4,
 };
 
 /** Pose of one kart. ground(x, z, yRef) -> height or null (no ground). */
 export class KartBody {
   constructor(s = SHAPES[0]) { this.shape = s; this.reset(); }
-  reset() { this.yk = 0; this.sp = this.spv = this.sr = this.srv = this.lp = this.lpv = this.lr = this.lrv = 0; this.gValid = false; this.g = [0, 0, 0, 0]; this.w = [0, 0, 0, 0]; this.has = [false, false, false, false]; }
+  reset() { this.yk = 0; this.sp = this.spv = this.sr = this.srv = this.lp = this.lpv = this.lr = this.lrv = 0; this.gValid = false; this.g = [0, 0, 0, 0]; this.w = [0, 0, 0, 0]; this.has = [false, false, false, false]; this.raw = [0, 0, 0, 0]; this.rest = 0; this.gRest = 0; }
   get pitch() { return this.sp + this.lp; }
   get roll() { return this.sr + this.lr; }
-  copyFrom(o) { this.shape = o.shape; this.yk = o.yk; this.sp = o.sp; this.spv = o.spv; this.sr = o.sr; this.srv = o.srv; this.lp = o.lp; this.lpv = o.lpv; this.lr = o.lr; this.lrv = o.lrv; this.gValid = o.gValid; this.g = o.g.slice(); this.w = o.w.slice(); this.has = o.has.slice(); }
+  copyFrom(o) { this.shape = o.shape; this.yk = o.yk; this.sp = o.sp; this.spv = o.spv; this.sr = o.sr; this.srv = o.srv; this.lp = o.lp; this.lpv = o.lpv; this.lr = o.lr; this.lrv = o.lrv; this.gValid = o.gValid; this.g = o.g.slice(); this.w = o.w.slice(); this.has = o.has.slice(); this.raw = o.raw.slice(); this.rest = o.rest; this.gRest = o.gRest; }
   /** The server's pose (view pt, rl, pv, rv, yk): the suspension takes it, the lift starts over. */
   load(pt, rl, pv, rv, yk) { this.sp = pt; this.sr = rl; this.spv = pv; this.srv = rv; this.lp = this.lpv = this.lr = this.lrv = 0; this.yk = yk; this.gValid = false; }
 
@@ -207,10 +207,14 @@ export class KartBody {
   _wheels(ground, x, y, z, psi) {
     const s = this.shape, fx = Math.sin(psi), fz = -Math.cos(psi), rx = -fz, rz = fx, t = s.ht, lf = s.af, lr = s.ar;
     const pts = [[x + fx * lf - rx * t, z + fz * lf - rz * t], [x + fx * lf + rx * t, z + fz * lf + rz * t], [x - fx * lr - rx * t, z - fz * lr - rz * t], [x - fx * lr + rx * t, z - fz * lr + rz * t]];
-    let n = 0, sum = 0;
-    for (let i = 0; i < 4; i++) { const g = ground(pts[i][0], pts[i][1], y); this.has[i] = g != null; if (g != null) { this.w[i] = g; n++; sum += g; } }
-    const miss = (n === 0 ? y : sum / n) - 0.15;
-    for (let i = 0; i < 4; i++) if (!this.has[i]) this.w[i] = miss;
+    // a wheel over a drop or a gap hangs at most wheelDroop below the ground under the middle (the chassis rests on the edge)
+    const low = y - KB.wheelDroop;
+    this.rest = 0;
+    for (let i = 0; i < 4; i++) {
+      const g = ground(pts[i][0], pts[i][1], y); this.has[i] = g != null; this.raw[i] = g != null ? g : 0;
+      if (g != null && g >= low) this.rest |= 1 << i;
+      this.w[i] = g != null ? Math.max(g, low) : low;
+    }
   }
   _plane() {
     const s = this.shape, w = this.w;
@@ -230,10 +234,11 @@ export class KartBody {
     this.srv += (w * w * (tr - this.sr) - z2 * this.srv) * dt; this.sr += this.srv * dt;
     if (this.gValid) {
       const hm = Math.max(speed * dt, 1e-3);
-      for (let i = 0; i < 4; i++) this._lip(i, this.w[i] - this.g[i], hm, speed);
+      const on = this.rest & this.gRest;  // (a wheel that hung over a drop and comes down onto ground is not a lip)
+      for (let i = 0; i < 4; i++) this._lip(i, (on & (1 << i)) !== 0 ? this.w[i] - this.g[i] : 0, hm, speed);
     }
     for (let i = 0; i < 4; i++) this.g[i] = this.w[i];
-    this.gValid = true;
+    this.gRest = this.rest; this.gValid = true;
     const s = this.shape, h = s.cg;
     let tipped = false;
     [this.lr, this.lrv, tipped] = liftAxis(this.lr, this.lrv, dt, s.ht, this._k2RollPivot, s.ht, this._k2RollPivot, h, tipped);
@@ -263,12 +268,14 @@ export class KartBody {
   airStep(ground, x, y, z, psi, vh, vy, dt, control) {
     if (control) {
       this._wheels(ground, x, y, z, psi);
-      const s = this.shape, t = s.ht, lf = s.af, lr = s.ar, sp = Math.sin(this.sp), sr = Math.sin(this.sr), w = this.w, has = this.has;
+      const s = this.shape, t = s.ht, lf = s.af, lr = s.ar, sp = Math.sin(this.sp), sr = Math.sin(this.sr), w = this.raw, has = this.has;
+      // (a wheel ground far above the wheel is the face of a step or a wall, not a support)
+      const touch = (i, wheel) => has[i] && w[i] >= wheel - 0.02 && w[i] <= wheel + KB.wheelTouch;
       let ns = 0, sx = 0, sz = 0;
-      if (has[0] && w[0] >= y + lf * sp + t * sr - 0.02) { ns++; sx -= t; sz += lf; }
-      if (has[1] && w[1] >= y + lf * sp - t * sr - 0.02) { ns++; sx += t; sz += lf; }
-      if (has[2] && w[2] >= y - lr * sp + t * sr - 0.02) { ns++; sx -= t; sz -= lr; }
-      if (has[3] && w[3] >= y - lr * sp - t * sr - 0.02) { ns++; sx += t; sz -= lr; }
+      if (touch(0, y + lf * sp + t * sr)) { ns++; sx -= t; sz += lf; }
+      if (touch(1, y + lf * sp - t * sr)) { ns++; sx += t; sz += lf; }
+      if (touch(2, y - lr * sp + t * sr)) { ns++; sx -= t; sz -= lr; }
+      if (touch(3, y - lr * sp - t * sr)) { ns++; sx += t; sz -= lr; }
       if (ns > 0 && ns < 4) {
         sx /= ns; sz /= ns; const h = s.cg;
         this.srv += KB.gravity * -sx / (s.k2Roll + sx * sx + h * h) * dt;
