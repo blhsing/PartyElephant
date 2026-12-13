@@ -88,7 +88,7 @@ public sealed class RallyTrackModel
     public readonly float[] RespawnS;
 
     // racing line (lazy)
-    private float[]? _lineD, _lineCurv, _lineLock;
+    private float[]? _lineD, _lineCurv, _lineLock, _lineLo, _lineHi, _lineFree;
     private readonly Dictionary<(int, int, int, int), float[]> _profiles = new();
 
     public RallyTrackModel(RallyTrack track) : this(track, null, null, 0) { }
@@ -602,7 +602,8 @@ public sealed class RallyTrackModel
         for (int k = 0; k < M; k++)
             if (_ramp[k] > 0 || _noGround[k])
                 for (int j = -6; j <= 8; j++) jump[Ix(k + j)] = true;
-        for (int k = 0; k < M; k++) if (jump[k]) { lo[k] = 0; hi[k] = 0; }
+        var forced = new bool[M];
+        for (int k = 0; k < M; k++) if (jump[k]) { lo[k] = 0; hi[k] = 0; forced[k] = true; }
         // pads, rings and timed ground: aim through the middle of the element
         foreach (var e in Elements)
         {
@@ -611,9 +612,19 @@ public sealed class RallyTrackModel
             if (!aim && !straight) continue;
             for (int k = 0; k < M; k++)
                 if (S[k] >= e.S0 - 14f && S[k] <= e.S1 + 10f)
-                    lo[k] = hi[k] = aim ? Math.Clamp(e.LatMid * Half[k], -(Half[k] - 1.5f), Half[k] - 1.5f) : 0f;
+                { lo[k] = hi[k] = aim ? Math.Clamp(e.LatMid * Half[k], -(Half[k] - 1.5f), Half[k] - 1.5f) : 0f; forced[k] = true; }
         }
-        if (IsOpen) for (int k = 0; k < M; k++) if (k < 5 || k > M - 6) { lo[k] = 0; hi[k] = 0; }
+        if (IsOpen) for (int k = 0; k < M; k++) if (k < 5 || k > M - 6) { lo[k] = 0; hi[k] = 0; forced[k] = true; }
+        // how free a bot is to leave the line: 0 on and next to a forced stretch (jumps, pads, rings, timed ground, the mouths of a shortcut), 1 from 28 m away
+        var gap = new float[M];
+        for (int k = 0; k < M; k++) gap[k] = forced[k] ? 0f : 1e6f;
+        for (int round = 0; round < 2; round++)
+        {
+            for (int k = 0; k < M; k++) { int a = Pv(k); if (a != k) gap[k] = MathF.Min(gap[k], gap[a] + _ds); }
+            for (int k = M - 1; k >= 0; k--) { int b = Nx(k); if (b != k) gap[k] = MathF.Min(gap[k], gap[b] + _ds); }
+        }
+        var free = new float[M];
+        for (int k = 0; k < M; k++) free[k] = Math.Clamp((gap[k] - 6f) / 22f, 0f, 1f);
         var d = new float[M];
         var px = new float[M]; var pz = new float[M];
         for (int it = 0; it < 4000; it++)
@@ -641,6 +652,7 @@ public sealed class RallyTrackModel
         // smooth a little
         var sm = new float[M];
         for (int k = 0; k < M; k++) { float acc = 0; for (int j = -2; j <= 2; j++) acc += curv[Ix(k + j)]; sm[k] = acc / 5f; }
+        _lineLo = lo; _lineHi = hi; _lineFree = free;
         _lineD = d; _lineCurv = sm; _lineLock = lck;
     }
 
@@ -652,6 +664,17 @@ public sealed class RallyTrackModel
         EnsureLine();
         Interp(s, out int a, out int b, out float t);
         return _lineD![a] + (_lineD[b] - _lineD[a]) * t;
+    }
+
+    /// <summary>
+    /// Where a bot may put its own line at s: the lateral band (m, + right) the racing line was kept inside (clear of walls and open edges),
+    /// and how free it is to leave the racing line there (0 on and near a stretch that must be driven exactly: jumps, pads, rings, timed ground; 1 elsewhere).
+    /// </summary>
+    public (float Lo, float Hi, float Free) LineBand(float s)
+    {
+        EnsureLine();
+        Interp(s, out int a, out int b, out float t);
+        return (_lineLo![a] + (_lineLo[b] - _lineLo[a]) * t, _lineHi![a] + (_lineHi[b] - _lineHi[a]) * t, MathF.Min(_lineFree![a], _lineFree[b]));
     }
 
     /// <summary>Signed curvature (1/m, + right) of the racing line at s.</summary>

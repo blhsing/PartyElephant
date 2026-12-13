@@ -7,6 +7,8 @@ namespace PartyElephant.Core.Minigames;
 // reverse out of trouble. Skill changes the share of the grip they dare to use, their top speed, steering noise,
 // lapses of attention and whether they drift. They know the shortcuts (taken by skill, risk and boost state), the timed bridges and trapdoors
 // (they wait), the moving hazards (they slow down to slip through, the better ones), and the jumps (a speed floor, a trick in the air).
+// On top of the level, each bot has a personality (JingleRallyPersonality.cs): its own lane and corner line, pace, braking, risk, aggression in traffic,
+// patience behind another kart and consistency, so the field spreads across the road and splits at the forks instead of driving nose to tail.
 public partial class JingleRally
 {
     private float[] ProfileFor(RallyTrackModel m, Kart k, float gripUse, float topFrac)
@@ -27,6 +29,8 @@ public partial class JingleRally
         float skill = SkillFor(i, level);
         float topFrac = level switch { BotSkill.Easy => 0.78f + 0.1f * skill, BotSkill.Normal => 0.86f + 0.12f * skill, BotSkill.Hard => 0.97f, _ => 1f };
         float gripUse = 0.66f + 0.31f * Math.Clamp(skill, 0f, 1f);
+        (topFrac, gripUse) = PersonalPace(k, level, topFrac, gripUse);
+        var pr = k.Pers;
         bool canDrift = level != BotSkill.Easy && skill >= 0.55f;
         k.BotAware = level != BotSkill.Easy && skill >= 0.45f;
         double r1 = rng.NextDouble(), r2 = rng.NextDouble();
@@ -36,6 +40,7 @@ public partial class JingleRally
         float vf = k.Vx * fx + k.Vz * fz;
         float s = k.Tp.S;
         DecideRoutes(i, k, skill, level);
+        PlanLane(i, k, level, skill, rng);
 
         // aim at a point on the racing line (or on the shortcut it has chosen)
         float ld = Math.Clamp(5f + 0.38f * MathF.Max(vf, 0f), 6f, 28f) * (level == BotSkill.Easy ? 0.75f : 1f);
@@ -69,6 +74,7 @@ public partial class JingleRally
         else if (r1 < (level == BotSkill.Easy ? 0.0012 : level == BotSkill.Normal ? 0.0003 * (1.0 - skill) : 0.0)) k.BotLapse = 30 + (int)(r2 * 40);
 
         float noiseAmp = level switch { BotSkill.Easy => 0.22f, BotSkill.Normal => 0.10f * (1f - skill) + 0.02f, BotSkill.Hard => 0.02f, _ => 0f };
+        if (!DebugPlainBots) noiseAmp = noiseAmp * (0.6f + 0.8f * (1f - pr.Consistency)) + (level == BotSkill.Expert ? 0.012f * (1f - pr.Consistency) : 0f);
         k.BotNoise = k.BotNoise * 0.93f + Gauss(rng) * noiseAmp * 0.25f;
 
         // steering: feed-forward for the line's curvature, plus a correction for what the aim point says beyond that
@@ -79,14 +85,25 @@ public partial class JingleRally
         float ff = Math.Clamp(kappa * MathF.Max(vf, 0f) / yawMax, -1f, 1f);
         float errExpected = m.LineCurvature(s + ld * 0.5f) * ld * 0.5f;       // what a perfect lap would show at the aim point
         float corr = RallyTrackModel.Wrap(err - errExpected);
-        float dev = k.Tp.D - m.LineOffset(s);
+        float lineHere = m.LineOffset(s);
+        float myShift = PersonalShift(k, m, s, lineHere);
+        float dev = k.Tp.D - (lineHere + myShift);
         float steer = ff + corr * (2.2f + 4f / MathF.Max(speed, 6f)) - k.Om * 0.06f + k.BotNoise;
         if (k.BotLapse > 0) steer *= 0.15f;
 
         // speed
         var prof = ProfileFor(m, k, gripUse, topFrac);
         float rb = N > 1 ? 0.985f + 0.04f * (k.Place - 1) / (N - 1) : 1f;     // mild catch-up
-        float vt = MathF.Max(m.ProfileAt(prof, s + 0.25f * speed) * rb, JumpFloor(k, m, s));
+        float look = DebugPlainBots ? 0.25f : 0.31f - 0.12f * pr.Brake;                 // late brakers look less far down the road
+        float vt = MathF.Max(m.ProfileAt(prof, s + look * speed) * rb, JumpFloor(k, m, s));
+        if (!DebugPlainBots)
+        {
+            // off the racing line in a corner costs a little speed; a pass on a straight earns a little; a late-braking mistake carries too much
+            float kapA = MathF.Abs(m.LineCurvature(s + 0.3f * speed));
+            if (kapA > 1f / 150f) vt *= 1f - Math.Clamp(MathF.Abs(myShift) * kapA * 4f, 0f, 0.08f);
+            else if (k.BotPassTicks > 0) vt *= 1f + 0.035f * pr.Aggression;
+            if (k.BotMistake > 0 && k.BotMistakeKind == 1) vt *= 1.07f;
+        }
         vt = RouteSpeed(k, m, s, vt, gripUse, topFrac);
         vt = ElementSpeed(k, m, s, vf, vt, skill, level, out bool hold);
         // speed strips: while on a boost strip (and its afterglow) the target rises to the raised cap, as far as the corners ahead allow; the speed that is left
@@ -99,9 +116,11 @@ public partial class JingleRally
             else if (vf > vt * 1.08f && vf <= env * 1.02f) vt = vf;
         }
         bool acc = vf < vt && !hold;
-        bool brake = (vf > vt * 1.08f && vf > 9f) || (hold && vf > 0.6f);
+        float slack = DebugPlainBots ? 1.08f : 1.05f + 0.06f * pr.Brake;
+        bool brake = (vf > vt * slack && vf > 9f) || (hold && vf > 0.6f);
         if (hold && vf <= 0.6f) { acc = false; brake = false; }
         if (k.BotLapse > 0) { acc = true; brake = false; }
+        if (k.BotMistake > 0 && k.BotMistakeKind == 2 && !hold) acc = false;          // a lift
         k.BotWait = hold ? 20 : k.BotWait;
 
         // drifting: long corners only
@@ -178,14 +197,14 @@ public partial class JingleRally
                     return rt.LinePoint(tr.S + ld);
                 }
             }
-            return StripLinePoint(k, m, s + ld);
+            return BotLinePoint(k, m, s + ld);
         }
         // on a shortcut
         if (k.BotChoice[m.PieceIndex] == -1 && s < RallyTrackModel.MouthLength)
             return _m.LinePoint(m.MasterS(s) + ld);       // wandered in by accident: back to the main line
         float target = s + ld;
         if (target > m.Length) return _m.LinePoint(m.ToS + (target - m.Length));
-        return StripLinePoint(k, m, target);
+        return BotLinePoint(k, m, target);
     }
 
     /// <summary>Decides, once per pass, whether the bot takes each shortcut ahead: by skill and the shortcut's risk (Easy hardly ever, Expert most of the time), a boost in hand helps.</summary>
@@ -214,6 +233,7 @@ public partial class JingleRally
                 if (k.BoostTicks > 20 && level != BotSkill.Easy) pTake = MathF.Min(1f, pTake + 0.15f);
                 // mild catch-up: the ones at the back gamble more
                 if (N > 1 && level != BotSkill.Easy) pTake = MathF.Min(1f, pTake + 0.1f * (k.Place - 1) / (N - 1));
+                pTake = level == BotSkill.Easy ? pTake : PersonalTake(i, k, r, pTake);
                 take = Trait(i, (uint)(0x5C07 + r * 977 + (k.LapsDone + 1) * 131)) < pTake;
             }
             k.BotChoice[r] = (sbyte)(take ? 1 : -1);
@@ -337,7 +357,8 @@ public partial class JingleRally
                                 };
                             }
                         }
-                        if (danger && d2 < 34f) vt = MathF.Min(vt, d2 < 12f ? 6f : 11f);
+                        float dare = DebugPlainBots ? 0f : 3f * k.Pers.Risk;                  // the bold slip through faster
+                        if (danger && d2 < 34f) vt = MathF.Min(vt, d2 < 12f ? 6f + dare : 11f + dare);
                         break;
                     }
             }

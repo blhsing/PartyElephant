@@ -167,6 +167,9 @@ public partial class JingleRally : SimBase, IKartGround
         public sbyte[] BotChoice = [];      // per shortcut: 0 undecided, 1 take it, -1 skip it (decided once per pass)
         public int[] BotChoiceLap = [];
         public int BotWait;
+        public RallyBotTraits Pers;
+        public float BotLat, BotMistakeOff;
+        public int BotBehind, BotPassTicks, BotPassWho, BotPassSide, BotMistake, BotMistakeKind;
         /// <summary>Roll, pitch, contact yaw and tumbling (shared with Jingle Pop).</summary>
         public readonly KartBody B = new();
     }
@@ -240,6 +243,7 @@ public partial class JingleRally : SimBase, IKartGround
             k.GhostTicks = Practice ? 0 : (int)(o.GhostSeconds * Hz);
             k.StuckRef = k.Tot;
             k.B.Shape = KartShapes.For(k.CarIndex);
+            k.Pers = MakeTraits(i);
             _k[i] = k;
         }
         _cb = new KartContact.Body[N]; _cbW = new float[N];

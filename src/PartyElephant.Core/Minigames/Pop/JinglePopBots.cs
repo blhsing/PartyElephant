@@ -6,6 +6,8 @@ namespace PartyElephant.Core.Minigames;
 // open edges avoided), hunt the weakest rival they can see, flee when they are down to one balloon, keep inside the closing zone, fetch item boxes while their
 // hands are empty, use their items and talent by simple rules, and drive gremlins at the rivals with the fewest gremlins on them (at most three each).
 // Skill changes the noise on the steering, the top speed they dare, how often they stall, and whether they use talents and fight at close range.
+// With personalities on (JinglePopPersonality.cs, the default) the goal after the zone and a flight comes from the bot's style, home ground and its own
+// prey and box choices, which share the rivals and boxes out between the bots.
 public partial class JinglePop
 {
     private int[] _botQueue = [];
@@ -66,6 +68,8 @@ public partial class JinglePop
         }
         // cap the number of bots after one person to keep it fair: skip the prey that the lower bot indexes are already after (every 4th)
         bool flee = k.Balloons <= 1 && threat >= 0 && threatD < 32f && level != BotSkill.Easy;
+        if (!DebugPlainBots && level != BotSkill.Easy)        // the cautious flee from farther, an evader already with two balloons left
+            flee = threat >= 0 && threatD < 32f * (1.3f - 0.6f * k.Pers.Risk) && (k.Balloons <= 1 || (k.Pers.Style == PopBotStyle.Evader && k.Balloons <= 2));
         int goalNode = -1; float aimX = 0, aimZ = 0; bool direct = false; string mode = "hunt";
 
         if (rho > safeR && !Practice) { mode = "zone"; goalNode = nav.NodeAt(-k.X / MathF.Max(rho, 1f) * MathF.Max(safeR - 6f, 6f), -k.Z / MathF.Max(rho, 1f) * MathF.Max(safeR - 6f, 6f), k.Y); }
@@ -78,6 +82,7 @@ public partial class JinglePop
             float gx = Math.Clamp(k.X + ax / l * 30f, -fr, fr), gz = Math.Clamp(k.Z + az / l * 30f, -fr, fr);
             goalNode = nav.NodeAt(gx, gz, k.Y);
         }
+        else if (!DebugPlainBots) PersonalGoal(i, k, level, me, safeR, threat, threatD, ref goalNode, ref aimX, ref aimZ, ref direct, ref mode, ref prey);
         else if (EmptyHanded(k) && BestBox(i, k, out int bx))
         {
             mode = "box";
@@ -96,6 +101,7 @@ public partial class JinglePop
         }
         else { mode = "centre"; goalNode = nav.NodeAt(0, 0, _m.Data.SpawnY); if (goalNode < 0) goalNode = me; }
 
+        k.BotGoal = mode;
         // ----- path -----
         if (!direct && goalNode >= 0 && me >= 0)
         {
@@ -124,6 +130,9 @@ public partial class JinglePop
             }
         }
         else if (goalNode >= 0 && !direct) { aimX = nav.NodeX[goalNode]; aimZ = nav.NodeZ[goalNode]; }
+        if (!DebugPlainBots && !direct && mode is "hunt" or "roam" or "guard" or "box"
+            && (mode != "box" || Dist2(aimX, aimZ, k.X, k.Z) > 12f * 12f) && (mode != "hunt" || prey < 0 || Dist2(_k[prey].X, _k[prey].Z, k.X, k.Z) > 15f * 15f))
+            SideStep(i, k, ref aimX, ref aimZ);
 
         float err = RallyTrackModel.Wrap(MathF.Atan2(aimX - k.X, -(aimZ - k.Z)) - k.Psi);
         float noiseAmp = level switch { BotSkill.Easy => 0.25f, BotSkill.Normal => 0.1f, BotSkill.Hard => 0.03f, _ => 0f };
@@ -145,7 +154,7 @@ public partial class JinglePop
         // ----- items and talents -----
         Buttons btn = (acc ? Buttons.A : Buttons.None) | (brake ? Buttons.B : Buttons.None);
         if (k.BotUseCd > 0) k.BotUseCd--;
-        else if (WantsItem(i, k, level, skill, prey, rng)) { btn |= Buttons.C; k.BotUseCd = 40 + rng.Next(20); }
+        else if (WantsItem(i, k, level, skill, prey, rng)) { btn |= Buttons.C; k.BotUseCd = 40 + rng.Next(20) + (DebugPlainBots ? 0 : (int)(40 * k.Pers.Patience)); }
         else if (level != BotSkill.Easy && k.TalentCd == 0 && WantsTalent(i, k, prey, threat, threatD)) { btn |= Buttons.D; k.BotUseCd = 40; }
         return new PlayerInput(steer, 0f, btn, 0f, 0f, 0f, TickNo + 1);
     }
@@ -201,6 +210,7 @@ public partial class JinglePop
         if (level == BotSkill.Easy && rng.NextDouble() > 0.35) return false;
         float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
         int ahead = FindTarget(i, 0.3f, 40f), wide = FindTarget(i, 0.6f, 70f);
+        float r = ItemReach(k), guard = DebugPlainBots ? 1f : k.Pers.Style == PopBotStyle.Evader ? 1.35f : k.Pers.Style == PopBotStyle.Hunter ? 0.8f : 1f;
         float nearest = float.MaxValue; int behind = -1;
         for (int j = 0; j < N; j++)
         {
@@ -213,17 +223,17 @@ public partial class JinglePop
         switch (item)
         {
             case PopItems.CocoaTurbo:
-            case PopItems.TripleCocoa: return ahead >= 0 && DistTo(k, ahead) < 24f;
-            case PopItems.Snowball: return ahead >= 0 && DistTo(k, ahead) < 38f;
+            case PopItems.TripleCocoa: return ahead >= 0 && DistTo(k, ahead) < 24f * r;
+            case PopItems.Snowball: return ahead >= 0 && DistTo(k, ahead) < MathF.Min(38f * r, 40f);
             case PopItems.Robin: return wide >= 0;
-            case PopItems.SnowCannon: return ahead >= 0 && DistTo(k, ahead) < 34f;
-            case PopItems.Fruitcake: return ahead >= 0 && DistTo(k, ahead) < 20f;
+            case PopItems.SnowCannon: return ahead >= 0 && DistTo(k, ahead) < MathF.Min(34f * r, 40f);
+            case PopItems.Fruitcake: return ahead >= 0 && DistTo(k, ahead) < 20f * r;
             case PopItems.Firecrackers: return ahead >= 0 && DistTo(k, ahead) is > 6f and < 16f;
             case PopItems.PresentBomb:
             case PopItems.EggnogSlick:
             case PopItems.JackInBox: return behind >= 0;
-            case PopItems.BaubleShield: return nearest < 22f && (k.Balloons <= 2 || skill > 0.6f) || IncomingRobin(i);
-            case PopItems.MirrorStar: return nearest < 26f && k.Balloons <= 3 || IncomingRobin(i);
+            case PopItems.BaubleShield: return nearest < 22f * guard && (k.Balloons <= 2 || skill > 0.6f) || IncomingRobin(i);
+            case PopItems.MirrorStar: return nearest < 26f * guard && k.Balloons <= 3 || IncomingRobin(i);
             case PopItems.HollyWreath: return nearest < 9f;
             case PopItems.SpareBalloon: return nearest > 28f && k.Balloons < MaxBalloons;
             case PopItems.MistletoeMagnet: return true;
@@ -270,7 +280,8 @@ public partial class JinglePop
                 int on = 0; for (int g = 0; g < N; g++) if (g != i && _k[g].State == KS.Gremlin && _k[g].GremTarget == j) on++;
                 if (on >= 3) continue;
                 float dx = o.X - k.X, dz = o.Z - k.Z;
-                float sc = MathF.Sqrt(dx * dx + dz * dz) * 0.4f + o.Balloons * 10f + on * 14f + (o.Holly > 0 ? 80f : 0f) + (o.Shield > 0 ? 25f : 0f);
+                float sc = MathF.Sqrt(dx * dx + dz * dz) * 0.4f + o.Balloons * 10f + on * 14f + (o.Holly > 0 ? 80f : 0f) + (o.Shield > 0 ? 25f : 0f)
+                    + (DebugPlainBots ? 0f : 12f * Trait(i, 0x6C00 + (uint)j));             // gremlins have favourites too
                 if (sc < bs) { bs = sc; best = j; }
             }
             k.GremTarget = best;

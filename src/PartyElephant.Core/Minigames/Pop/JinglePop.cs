@@ -111,6 +111,8 @@ public partial class JinglePop : SimBase, IKartGround
         // bots
         public int BotMode, BotStuck, BotGoalTick = -9999, BotNode = -1, BotLapse, BotUseCd, BotTarget = -1, BotPhase, BotSlow;
         public float BotNoise; public int[]? BotDist; public int BotDistGoal = -1; public int BotDistTick = -9999;
+        public string BotGoal = ""; public int BotBox = -1;
+        public PopBotTraits Pers;
         public bool IsGremlin => State is KS.Gremlin or KS.GremDead;
         public float Radius => State == KS.Gremlin ? GremlinRadius : KartRadius;
         /// <summary>Body pose and the contact body (KartBody); gremlins keep a flat pose.</summary>
@@ -196,6 +198,7 @@ public partial class JinglePop : SimBase, IKartGround
             var g = _m.GroundAt(x, z, k.Y + 0.6f, _dyn); if (g.Has) k.Y = g.Y;
             k.GhostTicks = Practice ? 120 : (int)(o.StartGraceSeconds * Hz);
             k.Talent = TalentIndex(i, o);
+            k.Pers = MakeTraits(i);
             _k[i] = k;
         }
         _order = Enumerable.Range(0, N).ToArray();
@@ -222,6 +225,13 @@ public partial class JinglePop : SimBase, IKartGround
         int i = Index[playerId]; var k = _k[i];
         return new PopKartInfo(playerId, k.X, k.Y, k.Z, k.Psi, k.Vx, k.Vz, k.Vy, MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz), k.Grounded, k.Balloons, k.Popped, StateName(k),
             k.Invuln > 0, k.GhostTicks > 0, k.BoostTicks > 0, k.RamTicks > 0, ItemName(k.Item[0]), ItemName(k.Item[1]), k.Charges[0], k.Place, k.Shield * Dt);
+    }
+
+    /// <summary>Test and tool read-out of a bot's last decision: what it was doing (hunt, box, flee, zone, roam, guard...) and the player id it was after (-1 = nobody).</summary>
+    public (string Goal, int Target) BotDebug(int playerId)
+    {
+        var k = _k[Index[playerId]];
+        return (k.BotGoal, k.BotGoal == "hunt" && k.BotTarget >= 0 ? P[k.BotTarget].PlayerId : -1);
     }
 
     public int Alive => _aliveCount;
