@@ -16,7 +16,7 @@ public sealed partial class KartFireSmoke : Node3D
 {
     private const string Dir = "res://assets/minigames/fx/";
 
-    private enum K { Flame, Burst, Exhaust, Dark, Tyre, Snow }
+    private enum K { Flame, Burst, Exhaust, Dark, Tyre, Snow, Glitter }
 
     private sealed class Fx
     {
@@ -26,7 +26,7 @@ public sealed partial class KartFireSmoke : Node3D
         public int Used;
     }
 
-    private readonly Fx[] _fx = new Fx[6];
+    private readonly Fx[] _fx = new Fx[7];
     private readonly RandomNumberGenerator _rng = new();
     private double _window;
 
@@ -52,6 +52,7 @@ public sealed partial class KartFireSmoke : Node3D
         _fx[(int)K.Dark] = Make("smoke_dark", false, 500, 3.2f, new Vector3(0, 1.3f, 0), 0.9f, 0.6f, 3.6f, 0.8f, 1.0f, 160, 30, layers);
         _fx[(int)K.Tyre] = Make("smoke_tyre", false, 600, 2.2f, new Vector3(0, 0.35f, 0), 1.4f, 0.8f, 3.4f, 0.7f, 0.85f, 90, 40, layers);
         _fx[(int)K.Snow] = Make("smoke_tyre", false, 200, 1.7f, new Vector3(0, -0.15f, 0), 2.4f, 0.5f, 2.6f, 0.6f, 0.95f, 220, 24, layers);
+        _fx[(int)K.Glitter] = Make("glitter", true, 700, 1.5f, new Vector3(0, -0.5f, 0), 0.7f, 0.4f, 0.6f, 0.1f, 3.2f, 600, 40, layers);
     }
 
     private Fx Make(string sheet, bool fire, int pool, float life, Vector3 gravity, float drag, float spin, float grow, float soft, float intensity, float far, int cap, uint layers)
@@ -191,6 +192,14 @@ public sealed partial class KartFireSmoke : Node3D
             Put(K.Snow, ground + d * 0.4f * size + Vector3.Up * 0.25f * size, R(0.8f, 1.1f) * size, d * R(3f, 4.5f) * size + Vector3.Up * R(0.3f, 0.9f), c, R(0.9f, 1.2f));
         }
         if (Ok(K.Snow, ground)) Put(K.Snow, ground + Vector3.Up * 0.6f * size, 1.6f * size, Vector3.Up * 1.6f * size, c, 0.9f);
+    }
+
+    /// <summary>One glitter flake (Santa's sparkle trail, a falling present): a specular glint that flashes, twinkles and dies out, tinted
+    /// by <paramref name="col"/> (HDR: it blooms). Seen from far away: <paramref name="size"/> is in metres.</summary>
+    public void Glitter(Vector3 pos, Vector3 vel, Color col, float size = 0.5f)
+    {
+        if (!Ok(K.Glitter, pos)) return;
+        Put(K.Glitter, pos, size * R(0.7f, 1.3f), vel, col, R(0.8f, 1.3f));
     }
 
     private Vector3 RandDir()
