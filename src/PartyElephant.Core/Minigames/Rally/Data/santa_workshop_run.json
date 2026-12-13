@@ -14,850 +14,843 @@
   "points": [
     {
       "x": 0,
-      "y": 12,
+      "y": 5,
       "z": 0,
-      "w": 20,
+      "w": 22,
       "bank": 0
     },
     {
       "x": 0,
-      "y": 12,
+      "y": 5,
       "z": -22,
       "w": 22,
       "bank": 0
     },
     {
       "x": 0,
-      "y": 12,
+      "y": 5,
       "z": -44,
       "w": 22,
       "bank": 0
     },
     {
       "x": 0,
-      "y": 12,
+      "y": 5,
       "z": -66,
       "w": 22,
       "bank": 0
     },
     {
       "x": 0,
-      "y": 12,
+      "y": 5,
       "z": -88,
       "w": 22,
       "bank": 0
     },
     {
       "x": 0,
-      "y": 12,
+      "y": 5,
       "z": -110,
       "w": 22,
       "bank": 0
     },
     {
       "x": 0,
-      "y": 12,
-      "z": -125,
-      "w": 20,
+      "y": 5,
+      "z": -122,
+      "w": 22,
       "bank": 0
+    },
+    {
+      "x": -1,
+      "y": 4.298,
+      "z": -135,
+      "w": 19,
+      "bank": 0.1
+    },
+    {
+      "x": -4,
+      "y": 3.632,
+      "z": -147,
+      "w": 19,
+      "bank": -0.029
+    },
+    {
+      "x": -7,
+      "y": 2.808,
+      "z": -162,
+      "w": 19,
+      "bank": -0.118
+    },
+    {
+      "x": -7,
+      "y": 2,
+      "z": -177,
+      "w": 19,
+      "bank": -0.104
+    },
+    {
+      "x": -4,
+      "y": 2,
+      "z": -194,
+      "w": 19,
+      "bank": -0.077
+    },
+    {
+      "x": 1,
+      "y": 2,
+      "z": -210,
+      "w": 18,
+      "bank": 0.043
+    },
+    {
+      "x": 5,
+      "y": 3.556,
+      "z": -227,
+      "w": 18,
+      "bank": 0.072
+    },
+    {
+      "x": 7,
+      "y": 5.17,
+      "z": -245,
+      "w": 18,
+      "bank": 0.132
+    },
+    {
+      "x": 5,
+      "y": 6.784,
+      "z": -263,
+      "w": 18,
+      "bank": 0.115
     },
     {
       "x": 0,
-      "y": 12,
-      "z": -140,
+      "y": 8.278,
+      "z": -279,
       "w": 18,
-      "bank": 0
+      "bank": 0.179
     },
     {
-      "x": 0,
-      "y": 12,
-      "z": -152.5,
-      "w": 17,
-      "bank": 0
+      "x": -9,
+      "y": 9.687,
+      "z": -292,
+      "w": 18,
+      "bank": 0.16
     },
     {
-      "x": 0,
-      "y": 12,
-      "z": -165,
-      "w": 16,
-      "bank": 0
+      "x": -21,
+      "y": 11.08,
+      "z": -302,
+      "w": 18,
+      "bank": 0.137
     },
     {
-      "x": 3.015,
-      "y": 12.626,
-      "z": -180.049,
-      "w": 16,
-      "bank": -0.19
+      "x": -35,
+      "y": 12.475,
+      "z": -309,
+      "w": 18,
+      "bank": 0.204
     },
     {
-      "x": 11.698,
-      "y": 13.272,
-      "z": -193.283,
-      "w": 16,
-      "bank": -0.19
+      "x": -52,
+      "y": 14,
+      "z": -311,
+      "w": 18,
+      "bank": 0.105
     },
     {
-      "x": 25,
-      "y": 13.947,
-      "z": -203.105,
-      "w": 16,
-      "bank": -0.19
+      "x": -69,
+      "y": 14.322,
+      "z": -310,
+      "w": 18,
+      "bank": 0.103
     },
     {
-      "x": 41.318,
-      "y": 14.646,
-      "z": -208.332,
-      "w": 16,
-      "bank": -0.19
+      "x": -86,
+      "y": 14.652,
+      "z": -306,
+      "w": 18,
+      "bank": 0.095
     },
     {
-      "x": 58.682,
-      "y": 15.354,
-      "z": -208.332,
-      "w": 16,
-      "bank": -0.19
+      "x": -103,
+      "y": 15,
+      "z": -299,
+      "w": 18,
+      "bank": 0.03
     },
     {
-      "x": 75,
-      "y": 16.053,
-      "z": -203.105,
-      "w": 16,
-      "bank": -0.19
+      "x": -120,
+      "y": 15,
+      "z": -291,
+      "w": 18,
+      "bank": -0.092
     },
     {
-      "x": 88.302,
-      "y": 16.728,
-      "z": -193.283,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 96.985,
-      "y": 17.374,
-      "z": -180.049,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 100,
-      "y": 18,
-      "z": -165,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 96.985,
-      "y": 18.626,
-      "z": -149.951,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 88.302,
-      "y": 19.272,
-      "z": -136.717,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 75,
-      "y": 19.947,
-      "z": -126.895,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 58.682,
-      "y": 20.646,
-      "z": -121.668,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 41.318,
-      "y": 21.354,
-      "z": -121.668,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 25,
-      "y": 22.053,
-      "z": -126.895,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 11.698,
-      "y": 22.728,
-      "z": -136.717,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 3.015,
-      "y": 23.374,
-      "z": -149.951,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 0,
-      "y": 24,
-      "z": -165,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 2.654,
-      "y": 24.706,
-      "z": -182.101,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 10.294,
-      "y": 25.394,
-      "z": -197.139,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 22,
-      "y": 26.054,
-      "z": -208.301,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 36.359,
-      "y": 26.688,
-      "z": -214.24,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 51.641,
-      "y": 27.312,
-      "z": -214.24,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 66,
-      "y": 27.946,
-      "z": -208.301,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 77.706,
-      "y": 28.606,
-      "z": -197.139,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 85.346,
-      "y": 29.294,
-      "z": -182.101,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 88,
-      "y": 30,
-      "z": -165,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 85.346,
-      "y": 30.706,
-      "z": -147.899,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 77.706,
-      "y": 31.394,
-      "z": -132.861,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 66,
-      "y": 32.054,
-      "z": -121.699,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 51.641,
-      "y": 32.688,
-      "z": -115.76,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 36.359,
-      "y": 33.312,
-      "z": -115.76,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 22,
-      "y": 33.946,
-      "z": -121.699,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 10.294,
-      "y": 34.606,
-      "z": -132.861,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 2.654,
-      "y": 35.294,
-      "z": -147.899,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 0,
-      "y": 36,
-      "z": -165,
-      "w": 16,
-      "bank": -0.19
-    },
-    {
-      "x": 0,
-      "y": 36,
-      "z": -181.25,
+      "x": -137,
+      "y": 15,
+      "z": -286,
       "w": 16,
       "bank": 0
     },
     {
-      "x": 0,
-      "y": 36,
-      "z": -197.5,
+      "x": -154,
+      "y": 15,
+      "z": -281,
       "w": 16,
-      "bank": 0
+      "bank": 0.057
     },
     {
-      "x": 0,
-      "y": 36,
-      "z": -213.75,
+      "x": -169,
+      "y": 13.479,
+      "z": -275,
       "w": 16,
-      "bank": 0
+      "bank": 0.163
     },
     {
-      "x": 0,
-      "y": 36,
-      "z": -230,
+      "x": -182,
+      "y": 11.934,
+      "z": -265,
       "w": 16,
-      "bank": 0
+      "bank": 0.21
     },
     {
-      "x": 0,
-      "y": 36,
-      "z": -244,
-      "w": 17,
-      "bank": 0
-    },
-    {
-      "x": 0,
-      "y": 36,
-      "z": -258,
-      "w": 18,
-      "bank": -0.09
-    },
-    {
-      "x": 2.282,
-      "y": 34.523,
-      "z": -271.822,
-      "w": 18,
-      "bank": -0.2
-    },
-    {
-      "x": 8.886,
-      "y": 33.045,
-      "z": -284.177,
-      "w": 18,
-      "bank": -0.2
-    },
-    {
-      "x": 19.11,
-      "y": 31.568,
-      "z": -293.753,
-      "w": 18,
-      "bank": -0.2
-    },
-    {
-      "x": 31.871,
-      "y": 30.091,
-      "z": -299.535,
-      "w": 18,
-      "bank": -0.2
-    },
-    {
-      "x": 45.812,
-      "y": 28.614,
-      "z": -300.908,
-      "w": 18,
-      "bank": -0.2
-    },
-    {
-      "x": 59.455,
-      "y": 27.136,
-      "z": -297.727,
-      "w": 18,
-      "bank": -0.2
-    },
-    {
-      "x": 71.352,
-      "y": 25.659,
-      "z": -290.329,
-      "w": 18,
-      "bank": -0.2
-    },
-    {
-      "x": 80.239,
-      "y": 24.182,
-      "z": -279.5,
-      "w": 18,
-      "bank": 0.09
-    },
-    {
-      "x": 89.838,
-      "y": 22.606,
-      "z": -268.06,
-      "w": 18,
-      "bank": 0.2
-    },
-    {
-      "x": 102.771,
-      "y": 21.03,
-      "z": -260.593,
-      "w": 18,
-      "bank": 0.2
-    },
-    {
-      "x": 117.478,
-      "y": 19.455,
-      "z": -258,
-      "w": 18,
-      "bank": 0.2
-    },
-    {
-      "x": 132.185,
-      "y": 17.879,
-      "z": -260.593,
-      "w": 18,
-      "bank": 0.2
-    },
-    {
-      "x": 145.118,
-      "y": 16.303,
-      "z": -268.06,
-      "w": 18,
-      "bank": 0.2
-    },
-    {
-      "x": 154.717,
-      "y": 14.727,
-      "z": -279.5,
-      "w": 18,
-      "bank": -0.09
-    },
-    {
-      "x": 164.317,
-      "y": 13.152,
-      "z": -290.94,
-      "w": 18,
-      "bank": -0.2
-    },
-    {
-      "x": 177.25,
-      "y": 11.576,
-      "z": -298.407,
-      "w": 18,
-      "bank": -0.2
-    },
-    {
-      "x": 191.956,
-      "y": 10,
-      "z": -301,
-      "w": 18,
-      "bank": -0.09
-    },
-    {
-      "x": 208.956,
-      "y": 10,
-      "z": -301,
-      "w": 20,
-      "bank": 0
-    },
-    {
-      "x": 225.956,
-      "y": 10,
-      "z": -301,
-      "w": 20,
-      "bank": 0
-    },
-    {
-      "x": 255.956,
-      "y": 10,
-      "z": -301,
-      "w": 20,
-      "bank": 0
-    },
-    {
-      "x": 270.956,
-      "y": 10,
-      "z": -301,
-      "w": 17,
-      "bank": 0
-    },
-    {
-      "x": 285.956,
-      "y": 10,
-      "z": -301,
-      "w": 17,
-      "bank": 0
-    },
-    {
-      "x": 302.29,
-      "y": 10,
-      "z": -301,
-      "w": 16.667,
-      "bank": 0
-    },
-    {
-      "x": 318.623,
-      "y": 10,
-      "z": -301,
-      "w": 16.333,
-      "bank": 0
-    },
-    {
-      "x": 334.956,
-      "y": 10,
-      "z": -301,
+      "x": -190,
+      "y": 10.416,
+      "z": -251,
       "w": 16,
-      "bank": -0.108
+      "bank": 0.21
     },
     {
-      "x": 350.646,
-      "y": 10,
-      "z": -297.879,
+      "x": -191,
+      "y": 9,
+      "z": -236,
       "w": 16,
-      "bank": -0.24
+      "bank": 0.21
     },
     {
-      "x": 363.948,
-      "y": 10,
-      "z": -288.991,
+      "x": -186,
+      "y": 9,
+      "z": -221,
       "w": 16,
-      "bank": -0.24
+      "bank": 0.21
     },
     {
-      "x": 372.835,
-      "y": 10,
-      "z": -275.69,
+      "x": -175,
+      "y": 9,
+      "z": -209,
       "w": 16,
-      "bank": -0.24
+      "bank": 0.197
     },
     {
-      "x": 375.956,
-      "y": 10,
-      "z": -260,
+      "x": -162,
+      "y": 10.059,
+      "z": -202,
       "w": 16,
-      "bank": -0.108
+      "bank": 0.21
     },
     {
-      "x": 375.956,
-      "y": 10,
-      "z": -242,
+      "x": -145,
+      "y": 11.287,
+      "z": -200,
       "w": 16,
-      "bank": 0
+      "bank": 0.101
     },
     {
-      "x": 375.956,
-      "y": 10,
-      "z": -224,
+      "x": -126,
+      "y": 12.651,
+      "z": -201,
       "w": 16,
-      "bank": 0
+      "bank": 0.13
     },
     {
-      "x": 375.956,
-      "y": 10,
+      "x": -108,
+      "y": 13.991,
       "z": -206,
       "w": 16,
+      "bank": 0.009
+    },
+    {
+      "x": -91,
+      "y": 15.262,
+      "z": -211,
+      "w": 18,
+      "bank": -0.169
+    },
+    {
+      "x": -74,
+      "y": 16.481,
+      "z": -211,
+      "w": 18,
+      "bank": -0.179
+    },
+    {
+      "x": -58,
+      "y": 17.683,
+      "z": -206,
+      "w": 18,
+      "bank": -0.125
+    },
+    {
+      "x": -42,
+      "y": 19,
+      "z": -197,
+      "w": 18,
       "bank": 0
     },
     {
-      "x": 375.956,
-      "y": 12.75,
-      "z": -190.5,
-      "w": 16,
-      "bank": 0
+      "x": -26,
+      "y": 19,
+      "z": -188,
+      "w": 18,
+      "bank": 0.085
     },
     {
-      "x": 375.956,
-      "y": 15.5,
-      "z": -175,
-      "w": 16,
-      "bank": 0
+      "x": -8,
+      "y": 19,
+      "z": -181,
+      "w": 18,
+      "bank": 0.091
     },
     {
-      "x": 375.956,
-      "y": 18.25,
-      "z": -159.5,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 375.956,
-      "y": 21,
-      "z": -144,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 375.956,
-      "y": 21,
-      "z": -128,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 375.956,
-      "y": 21,
-      "z": -115,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 375.956,
-      "y": 21,
-      "z": -99,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 375.956,
-      "y": 21,
-      "z": -83,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 375.956,
-      "y": 18.676,
-      "z": -68,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 375.956,
-      "y": 15.784,
-      "z": -49.333,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 375.956,
-      "y": 12.892,
-      "z": -30.667,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 375.956,
-      "y": 10,
-      "z": -12,
-      "w": 16,
-      "bank": -0.09
-    },
-    {
-      "x": 372.835,
-      "y": 9.122,
-      "z": 3.69,
-      "w": 16,
-      "bank": -0.2
-    },
-    {
-      "x": 363.948,
-      "y": 8.245,
-      "z": 16.991,
-      "w": 16,
-      "bank": -0.2
-    },
-    {
-      "x": 350.646,
-      "y": 7.367,
-      "z": 25.879,
-      "w": 16,
-      "bank": -0.2
-    },
-    {
-      "x": 334.956,
-      "y": 6.489,
-      "z": 29,
-      "w": 16,
-      "bank": -0.09
-    },
-    {
-      "x": 313.623,
-      "y": 5.326,
-      "z": 29,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 292.29,
-      "y": 4.163,
-      "z": 29,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 270.956,
-      "y": 3,
-      "z": 29,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 247.956,
-      "y": 3,
-      "z": 29,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 224.956,
-      "y": 3,
-      "z": 29,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 214.956,
-      "y": 3,
-      "z": 29,
-      "w": 16,
-      "bank": 0
-    },
-    {
-      "x": 200.956,
-      "y": 2.658,
-      "z": 29,
-      "w": 16,
-      "bank": -0.09
-    },
-    {
-      "x": 187.608,
-      "y": 2.326,
-      "z": 26.766,
-      "w": 16,
-      "bank": -0.2
-    },
-    {
-      "x": 175.714,
-      "y": 1.993,
-      "z": 20.308,
-      "w": 16,
-      "bank": 0.09
-    },
-    {
-      "x": 163.82,
-      "y": 1.661,
-      "z": 13.851,
-      "w": 16,
-      "bank": 0.2
-    },
-    {
-      "x": 150.472,
-      "y": 1.329,
-      "z": 11.617,
-      "w": 16,
-      "bank": 0.2
-    },
-    {
-      "x": 137.124,
-      "y": 0.997,
-      "z": 13.851,
-      "w": 16,
-      "bank": 0.2
-    },
-    {
-      "x": 125.23,
-      "y": 0.664,
-      "z": 20.308,
-      "w": 16,
-      "bank": -0.09
-    },
-    {
-      "x": 113.336,
-      "y": 0.332,
-      "z": 26.766,
-      "w": 16,
-      "bank": -0.2
-    },
-    {
-      "x": 99.988,
-      "y": 0,
-      "z": 29,
-      "w": 16,
-      "bank": -0.09
-    },
-    {
-      "x": 76.325,
-      "y": 2.436,
-      "z": 29,
-      "w": 16.667,
-      "bank": 0
-    },
-    {
-      "x": 52.663,
-      "y": 4.873,
-      "z": 29,
-      "w": 17.333,
-      "bank": 0
+      "x": 10,
+      "y": 19,
+      "z": -177,
+      "w": 18,
+      "bank": 0.099
     },
     {
       "x": 29,
-      "y": 7.309,
-      "z": 29,
+      "y": 19,
+      "z": -176,
+      "w": 18,
+      "bank": 0.094
+    },
+    {
+      "x": 48,
+      "y": 17.96,
+      "z": -178,
+      "w": 18,
+      "bank": 0.036
+    },
+    {
+      "x": 66,
+      "y": 16.967,
+      "z": -181,
+      "w": 18,
+      "bank": -0.033
+    },
+    {
+      "x": 84,
+      "y": 15.981,
+      "z": -183,
       "w": 18,
       "bank": -0.099
     },
     {
-      "x": 17.902,
-      "y": 8.482,
-      "z": 26.793,
+      "x": 102,
+      "y": 15,
+      "z": -182,
       "w": 18,
-      "bank": -0.22
+      "bank": -0.066
     },
     {
-      "x": 8.494,
-      "y": 9.655,
-      "z": 20.506,
+      "x": 120,
+      "y": 15,
+      "z": -179,
       "w": 18,
-      "bank": -0.22
+      "bank": -0.048
     },
     {
-      "x": 2.207,
-      "y": 10.827,
-      "z": 11.098,
+      "x": 136,
+      "y": 15,
+      "z": -175,
+      "w": 16,
+      "bank": 0.146
+    },
+    {
+      "x": 151,
+      "y": 16.428,
+      "z": -175,
+      "w": 16,
+      "bank": 0.21
+    },
+    {
+      "x": 164,
+      "y": 17.754,
+      "z": -180,
+      "w": 16,
+      "bank": 0.155
+    },
+    {
+      "x": 175,
+      "y": 19.05,
+      "z": -188,
+      "w": 16,
+      "bank": 0.208
+    },
+    {
+      "x": 183,
+      "y": 20.423,
+      "z": -200,
+      "w": 16,
+      "bank": 0.193
+    },
+    {
+      "x": 187,
+      "y": 21.901,
+      "z": -215,
+      "w": 16,
+      "bank": 0.19
+    },
+    {
+      "x": 186,
+      "y": 23.427,
+      "z": -231,
+      "w": 16,
+      "bank": 0.166
+    },
+    {
+      "x": 181,
+      "y": 24.843,
+      "z": -245,
+      "w": 16,
+      "bank": 0.185
+    },
+    {
+      "x": 171,
+      "y": 26.405,
+      "z": -258,
+      "w": 16,
+      "bank": 0.183
+    },
+    {
+      "x": 158,
+      "y": 27.91,
+      "z": -267,
+      "w": 16,
+      "bank": 0.168
+    },
+    {
+      "x": 143,
+      "y": 29.416,
+      "z": -272,
+      "w": 16,
+      "bank": 0.19
+    },
+    {
+      "x": 126,
+      "y": 31.034,
+      "z": -272,
+      "w": 16,
+      "bank": 0.202
+    },
+    {
+      "x": 112,
+      "y": 32.45,
+      "z": -267,
+      "w": 16,
+      "bank": 0.21
+    },
+    {
+      "x": 100,
+      "y": 34,
+      "z": -256,
+      "w": 16,
+      "bank": 0.164
+    },
+    {
+      "x": 92,
+      "y": 34.251,
+      "z": -243,
+      "w": 16,
+      "bank": 0.21
+    },
+    {
+      "x": 89,
+      "y": 34.519,
+      "z": -227,
+      "w": 16,
+      "bank": 0.032
+    },
+    {
+      "x": 87,
+      "y": 34.767,
+      "z": -212,
       "w": 18,
-      "bank": -0.22
+      "bank": -0.006
+    },
+    {
+      "x": 85,
+      "y": 35,
+      "z": -198,
+      "w": 18,
+      "bank": 0.045
+    },
+    {
+      "x": 84,
+      "y": 35,
+      "z": -183,
+      "w": 18,
+      "bank": 0.04
+    },
+    {
+      "x": 84,
+      "y": 35,
+      "z": -169,
+      "w": 18,
+      "bank": 0.04
+    },
+    {
+      "x": 85,
+      "y": 33.485,
+      "z": -154,
+      "w": 18,
+      "bank": 0.116
+    },
+    {
+      "x": 89,
+      "y": 31.921,
+      "z": -139,
+      "w": 18,
+      "bank": 0.203
+    },
+    {
+      "x": 98,
+      "y": 30.329,
+      "z": -126,
+      "w": 18,
+      "bank": 0.21
+    },
+    {
+      "x": 111,
+      "y": 28.791,
+      "z": -118,
+      "w": 18,
+      "bank": 0.172
+    },
+    {
+      "x": 126,
+      "y": 27.227,
+      "z": -114,
+      "w": 18,
+      "bank": 0.12
+    },
+    {
+      "x": 143,
+      "y": 25.511,
+      "z": -113,
+      "w": 19,
+      "bank": 0.035
+    },
+    {
+      "x": 158,
+      "y": 24,
+      "z": -113,
+      "w": 19,
+      "bank": 0
+    },
+    {
+      "x": 174,
+      "y": 24,
+      "z": -113,
+      "w": 19,
+      "bank": 0
+    },
+    {
+      "x": 195,
+      "y": 16,
+      "z": -113,
+      "w": 19,
+      "bank": 0
+    },
+    {
+      "x": 233,
+      "y": 16,
+      "z": -113,
+      "w": 19,
+      "bank": 0
+    },
+    {
+      "x": 255,
+      "y": 16,
+      "z": -113,
+      "w": 17,
+      "bank": 0
+    },
+    {
+      "x": 271,
+      "y": 16,
+      "z": -113,
+      "w": 17,
+      "bank": -0.079
+    },
+    {
+      "x": 286,
+      "y": 14.565,
+      "z": -111,
+      "w": 17,
+      "bank": -0.147
+    },
+    {
+      "x": 301,
+      "y": 13.032,
+      "z": -105,
+      "w": 17,
+      "bank": -0.134
+    },
+    {
+      "x": 314,
+      "y": 11.533,
+      "z": -96,
+      "w": 17,
+      "bank": -0.156
+    },
+    {
+      "x": 325,
+      "y": 9.917,
+      "z": -83,
+      "w": 17,
+      "bank": -0.158
+    },
+    {
+      "x": 332,
+      "y": 8.347,
+      "z": -68,
+      "w": 17,
+      "bank": -0.155
+    },
+    {
+      "x": 335,
+      "y": 6.71,
+      "z": -51,
+      "w": 17,
+      "bank": -0.137
+    },
+    {
+      "x": 334,
+      "y": 5,
+      "z": -33,
+      "w": 17,
+      "bank": -0.105
+    },
+    {
+      "x": 330,
+      "y": 5,
+      "z": -16,
+      "w": 17,
+      "bank": -0.067
+    },
+    {
+      "x": 325,
+      "y": 6.72,
+      "z": -2,
+      "w": 17,
+      "bank": -0.054
+    },
+    {
+      "x": 319,
+      "y": 8.376,
+      "z": 11,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": 313,
+      "y": 10.033,
+      "z": 24,
+      "w": 18,
+      "bank": 0.023
+    },
+    {
+      "x": 308,
+      "y": 11.537,
+      "z": 36,
+      "w": 18,
+      "bank": 0.044
+    },
+    {
+      "x": 304,
+      "y": 13,
+      "z": 48,
+      "w": 18,
+      "bank": 0.085
+    },
+    {
+      "x": 302,
+      "y": 13,
+      "z": 59,
+      "w": 18,
+      "bank": -0.101
+    },
+    {
+      "x": 298,
+      "y": 11,
+      "z": 70,
+      "w": 18,
+      "bank": 0.026
+    },
+    {
+      "x": 292,
+      "y": 11,
+      "z": 89,
+      "w": 18,
+      "bank": 0.027
+    },
+    {
+      "x": 284,
+      "y": 11,
+      "z": 119,
+      "w": 18,
+      "bank": 0.033
+    },
+    {
+      "x": 279,
+      "y": 11,
+      "z": 143,
+      "w": 17,
+      "bank": -0.052
+    },
+    {
+      "x": 273,
+      "y": 11,
+      "z": 163,
+      "w": 17,
+      "bank": -0.158
+    },
+    {
+      "x": 263,
+      "y": 9.338,
+      "z": 179,
+      "w": 17,
+      "bank": -0.179
+    },
+    {
+      "x": 249,
+      "y": 7.714,
+      "z": 191,
+      "w": 17,
+      "bank": -0.21
+    },
+    {
+      "x": 232,
+      "y": 6.126,
+      "z": 197,
+      "w": 17,
+      "bank": -0.21
+    },
+    {
+      "x": 214,
+      "y": 4.538,
+      "z": 196,
+      "w": 17,
+      "bank": -0.21
+    },
+    {
+      "x": 198,
+      "y": 3,
+      "z": 189,
+      "w": 17,
+      "bank": -0.156
+    },
+    {
+      "x": 183,
+      "y": 3,
+      "z": 177,
+      "w": 17,
+      "bank": -0.127
+    },
+    {
+      "x": 170,
+      "y": 3,
+      "z": 161,
+      "w": 17,
+      "bank": -0.057
+    },
+    {
+      "x": 158,
+      "y": 3,
+      "z": 143,
+      "w": 17,
+      "bank": -0.051
+    },
+    {
+      "x": 147,
+      "y": 4.052,
+      "z": 123,
+      "w": 17,
+      "bank": 0.084
+    },
+    {
+      "x": 132,
+      "y": 5.204,
+      "z": 103,
+      "w": 17,
+      "bank": 0.168
+    },
+    {
+      "x": 112,
+      "y": 6.355,
+      "z": 88,
+      "w": 17,
+      "bank": 0.21
+    },
+    {
+      "x": 77,
+      "y": 8,
+      "z": 81,
+      "w": 17,
+      "bank": 0.173
+    },
+    {
+      "x": 56,
+      "y": 8,
+      "z": 83,
+      "w": 17,
+      "bank": -0.094
+    },
+    {
+      "x": 40,
+      "y": 8,
+      "z": 82,
+      "w": 20,
+      "bank": -0.166
+    },
+    {
+      "x": 26,
+      "y": 7.29,
+      "z": 77,
+      "w": 20,
+      "bank": -0.207
+    },
+    {
+      "x": 14,
+      "y": 6.543,
+      "z": 67,
+      "w": 20,
+      "bank": -0.16
+    },
+    {
+      "x": 5,
+      "y": 5.788,
+      "z": 54,
+      "w": 20,
+      "bank": -0.21
+    },
+    {
+      "x": 1,
+      "y": 5,
+      "z": 38,
+      "w": 20,
+      "bank": 0
+    },
+    {
+      "x": 0,
+      "y": 5,
+      "z": 19,
+      "w": 20,
+      "bank": 0
     }
   ],
   "sections": [
@@ -870,26 +863,35 @@
       "surface": "road",
       "leftEdge": "verge",
       "rightEdge": "verge",
-      "vergeLimit": 16,
+      "vergeLimit": 19,
       "vergeGround": "snow",
       "dressing": [
         {
+          "kind": "embankment",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Low packed meadow with soft snow shoulders. Keep the sightline through the start flags open."
+        },
+        {
           "kind": "crowd",
           "side": "both",
-          "offset": 10,
-          "depth": 5,
-          "density": 0.65,
+          "offset": 12,
+          "depth": 8,
+          "density": 0.72,
           "spacing": 0,
           "from": 0,
-          "to": 0.89,
+          "to": 0.92,
           "clearMargin": 7
         },
         {
           "kind": "flags",
           "side": "both",
-          "offset": 8,
-          "depth": 2,
-          "density": 0.88,
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
           "spacing": 10,
           "from": 0,
           "to": 1,
@@ -898,10 +900,10 @@
         {
           "kind": "bunting",
           "side": "both",
-          "offset": 9,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 20,
+          "offset": 10,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 18,
           "from": 0,
           "to": 1,
           "clearMargin": 7
@@ -910,20 +912,308 @@
           "kind": "lampPosts",
           "side": "both",
           "offset": 8,
-          "depth": 2,
-          "density": 0.88,
+          "depth": 3,
+          "density": 0.9,
           "spacing": 16,
           "from": 0,
           "to": 1,
           "clearMargin": 7
         },
         {
-          "kind": "garland",
+          "kind": "giftStacks",
+          "side": "left",
+          "offset": 16,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 15,
+          "from": 0.2,
+          "to": 0.8,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "glen",
+      "nameEn": "Bellrope Glen",
+      "nameZh": "鈴索溪谷",
+      "u0": 7,
+      "u1": 12,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 15,
+      "vergeGround": "rock",
+      "dressing": [
+        {
+          "kind": "cliffFace",
           "side": "both",
-          "offset": 11,
-          "depth": 2,
-          "density": 0.88,
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Creek bed between granite cuts. Leave daylight under the timber span at u10."
+        },
+        {
+          "kind": "rocks",
+          "side": "both",
+          "offset": 12,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lanterns",
+          "side": "both",
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 9,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "bushes",
+          "side": "right",
+          "offset": 14,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 0.32,
+          "clearMargin": 7
+        },
+        {
+          "kind": "treeLine",
+          "side": "left",
+          "offset": 19,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 10,
+          "from": 0,
+          "to": 0.24,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "blue",
+      "nameEn": "Blue Hour Bend",
+      "nameZh": "藍冰長彎",
+      "u0": 12,
+      "u1": 23,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 22,
+      "vergeGround": "frozen",
+      "dressing": [
+        {
+          "kind": "iceLedge",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Sweep up a glacier shoulder. Expose blue strata beyond the outer snow lip."
+        },
+        {
+          "kind": "iceShore",
+          "side": "right",
+          "offset": 10,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lights",
+          "side": "right",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 9,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "boughs",
+          "side": "right",
+          "offset": 12,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 14,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "rocks",
+          "side": "right",
+          "offset": 16,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "flags",
+          "side": "right",
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 12,
+          "from": 0.55,
+          "to": 1,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "falls",
+      "nameEn": "Behind the Falls",
+      "nameZh": "冰瀑迴音洞",
+      "u0": 23,
+      "u1": 28,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 19,
+      "vergeGround": "frozen",
+      "dressing": [
+        {
+          "kind": "hillside",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Bore a gallery through the icebound spur behind the frozen cascade."
+        },
+        {
+          "kind": "frozenWaterfall",
+          "side": "right",
+          "offset": 10,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 0.8,
+          "clearMargin": 7,
+          "note": "Layer thin curtains over the skylights."
+        },
+        {
+          "kind": "iceCaveMouth",
+          "side": "both",
+          "offset": 8,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0.86,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lights",
+          "side": "right",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
           "spacing": 7,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "rocks",
+          "side": "right",
+          "offset": 13,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 8,
+      "lights": "cool"
+    },
+    {
+      "id": "hook",
+      "nameEn": "Snowshoe Hairpin",
+      "nameZh": "雪鞋髮夾彎",
+      "u0": 28,
+      "u1": 35,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 14,
+      "vergeGround": "frozen",
+      "dressing": [
+        {
+          "kind": "iceLedge",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Glacial bench rounding a pool. Broken ice at the outside of the turn."
+        },
+        {
+          "kind": "iceShore",
+          "side": "right",
+          "offset": 10,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "snowmen",
+          "side": "right",
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 11,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "snowBank",
+          "side": "right",
+          "offset": 16,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lanterns",
+          "side": "right",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 8,
           "from": 0,
           "to": 1,
           "clearMargin": 7
@@ -933,82 +1223,11 @@
       "lights": ""
     },
     {
-      "id": "works",
-      "nameEn": "Three-Deck Toy Works",
-      "nameZh": "三層玩具工坊",
-      "u0": 7,
-      "u1": 27,
-      "surface": "road",
-      "leftEdge": "verge",
-      "rightEdge": "verge",
-      "vergeLimit": 14,
-      "vergeGround": "rock",
-      "dressing": [
-        {
-          "kind": "lights",
-          "side": "both",
-          "offset": 8,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 6,
-          "from": 0,
-          "to": 1,
-          "clearMargin": 7
-        },
-        {
-          "kind": "giftStacks",
-          "side": "left",
-          "offset": 10,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 11,
-          "from": 0,
-          "to": 0.47,
-          "clearMargin": 7
-        },
-        {
-          "kind": "giftStacks",
-          "side": "right",
-          "offset": 10,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 11,
-          "from": 0.52,
-          "to": 0.9,
-          "clearMargin": 7
-        },
-        {
-          "kind": "boughs",
-          "side": "both",
-          "offset": 9,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 13,
-          "from": 0,
-          "to": 1,
-          "clearMargin": 7
-        },
-        {
-          "kind": "garland",
-          "side": "both",
-          "offset": 8,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 8,
-          "from": 0,
-          "to": 1,
-          "clearMargin": 7
-        }
-      ],
-      "ceiling": 6.5,
-      "lights": "warm"
-    },
-    {
-      "id": "tree",
-      "nameEn": "Treetop Corkscrew",
-      "nameZh": "星光聖誕樹螺旋坡",
-      "u0": 27,
-      "u1": 51,
+      "id": "saddle",
+      "nameEn": "Reindeer Saddle",
+      "nameZh": "馴鹿鞍部",
+      "u0": 35,
+      "u1": 40,
       "surface": "road",
       "leftEdge": "verge",
       "rightEdge": "verge",
@@ -1016,56 +1235,54 @@
       "vergeGround": "snow",
       "dressing": [
         {
-          "kind": "lights",
+          "kind": "hillside",
           "side": "both",
-          "offset": 8,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 6,
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Cut the reverse bends into the snowy saddle, with the herd on the skyline."
+        },
+        {
+          "kind": "treeLine",
+          "side": "left",
+          "offset": 16,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 8,
           "from": 0,
           "to": 1,
           "clearMargin": 7
         },
         {
-          "kind": "boughs",
+          "kind": "bushes",
+          "side": "both",
+          "offset": 10,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "snowBank",
           "side": "right",
           "offset": 9,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 9,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
           "from": 0,
           "to": 1,
           "clearMargin": 7
         },
         {
-          "kind": "garland",
+          "kind": "flags",
           "side": "left",
-          "offset": 9,
-          "depth": 2,
-          "density": 0.88,
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
           "spacing": 9,
-          "from": 0,
-          "to": 1,
-          "clearMargin": 7
-        },
-        {
-          "kind": "giftStacks",
-          "side": "left",
-          "offset": 11,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 14,
-          "from": 0,
-          "to": 0.32,
-          "clearMargin": 7
-        },
-        {
-          "kind": "lanterns",
-          "side": "both",
-          "offset": 9,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 12,
           "from": 0,
           "to": 1,
           "clearMargin": 7
@@ -1075,69 +1292,254 @@
       "lights": ""
     },
     {
-      "id": "slalom",
-      "nameEn": "Snowman Switchbacks",
-      "nameZh": "雪人迴旋坡",
-      "u0": 51,
-      "u1": 68,
+      "id": "timber",
+      "nameEn": "Bellrope Trestle",
+      "nameZh": "鈴索木棧橋",
+      "u0": 40,
+      "u1": 44,
       "surface": "road",
       "leftEdge": "verge",
       "rightEdge": "verge",
-      "vergeLimit": 16,
+      "vergeLimit": 15,
+      "vergeGround": "rock",
+      "dressing": [
+        {
+          "kind": "trestleBridge",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Timber truss across Bellrope Glen. Trestle bents only at the two rock abutments, clear of the entire lower verge."
+        },
+        {
+          "kind": "garland",
+          "side": "both",
+          "offset": 7,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 8,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7,
+          "note": "Hang below the outer stringers."
+        },
+        {
+          "kind": "lights",
+          "side": "both",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 6,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "flags",
+          "side": "right",
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 8,
+          "from": 0,
+          "to": 0.18,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "roots",
+      "nameEn": "Under the Star",
+      "nameZh": "星光拱門下",
+      "u0": 44,
+      "u1": 50,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 15,
+      "vergeGround": "rock",
+      "dressing": [
+        {
+          "kind": "hillside",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Follow the notch in the foot of the fir hill. Leave the stone arch opening clear at u47."
+        },
+        {
+          "kind": "cliffFace",
+          "side": "left",
+          "offset": 12,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lanterns",
+          "side": "right",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 9,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "rocks",
+          "side": "left",
+          "offset": 9,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 0.24,
+          "clearMargin": 7
+        },
+        {
+          "kind": "bushes",
+          "side": "right",
+          "offset": 12,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0.71,
+          "to": 1,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "fir",
+      "nameEn": "Star Fir Spiral",
+      "nameZh": "星杉螺旋雪坡",
+      "u0": 50,
+      "u1": 66,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 15,
       "vergeGround": "snow",
       "dressing": [
         {
-          "kind": "snowmen",
-          "side": "left",
-          "offset": 10,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 13,
-          "from": 0,
-          "to": 0.45,
-          "clearMargin": 7
-        },
-        {
-          "kind": "giftStacks",
-          "side": "right",
-          "offset": 10,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 16,
-          "from": 0.53,
-          "to": 0.95,
-          "clearMargin": 7
-        },
-        {
-          "kind": "snowBank",
+          "kind": "embankment",
           "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: One continuous carved snow ramp wrapped up the fir hill. Bank the inner slope up to the roots and scallop the outer snow face."
+        },
+        {
+          "kind": "lights",
+          "side": "right",
           "offset": 8,
-          "depth": 5,
-          "density": 0.65,
-          "spacing": 0,
-          "from": 0.55,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 6,
+          "from": 0,
           "to": 1,
           "clearMargin": 7
         },
         {
           "kind": "treeLine",
+          "side": "right",
+          "offset": 19,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 10,
+          "from": 0.2,
+          "to": 0.88,
+          "clearMargin": 7
+        },
+        {
+          "kind": "boughs",
           "side": "left",
-          "offset": 15,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 9,
+          "offset": 10,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 10,
+          "from": 0.76,
+          "to": 0.91,
+          "clearMargin": 7
+        },
+        {
+          "kind": "snowBank",
+          "side": "right",
+          "offset": 12,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
           "from": 0,
           "to": 1,
           "clearMargin": 7
         },
         {
           "kind": "candyCanes",
+          "side": "right",
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 13,
+          "from": 0.45,
+          "to": 0.94,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "arch",
+      "nameEn": "Starstone Arch",
+      "nameZh": "星石拱橋",
+      "u0": 66,
+      "u1": 70,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 15,
+      "vergeGround": "rock",
+      "dressing": [
+        {
+          "kind": "stoneArchBridge",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Single broad masonry arch on bedrock across the lower notch. Seat the springings beyond both lower verges."
+        },
+        {
+          "kind": "garland",
           "side": "both",
           "offset": 8,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 11,
-          "from": 0.57,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 7,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7,
+          "note": "Drape on the spandrels below the cornice."
+        },
+        {
+          "kind": "lights",
+          "side": "both",
+          "offset": 7,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 6,
+          "from": 0,
           "to": 1,
           "clearMargin": 7
         }
@@ -1146,70 +1548,148 @@
       "lights": ""
     },
     {
-      "id": "launch",
-      "nameEn": "Rocket Sleigh Ravine",
-      "nameZh": "火箭雪橇大峽谷",
-      "u0": 68,
-      "u1": 76,
+      "id": "dive",
+      "nameEn": "Snowman Dive",
+      "nameZh": "雪人俯衝坡",
+      "u0": 70,
+      "u1": 75,
       "surface": "road",
       "leftEdge": "verge",
       "rightEdge": "verge",
-      "vergeLimit": 16,
+      "vergeLimit": 15,
+      "vergeGround": "snow",
+      "dressing": [
+        {
+          "kind": "cliffShelf",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Descend the south face on a broad shelf of wind-packed snow above the gorge."
+        },
+        {
+          "kind": "cliffLip",
+          "side": "right",
+          "offset": 10,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "snowmen",
+          "side": "left",
+          "offset": 11,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 10,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "snowBank",
+          "side": "left",
+          "offset": 9,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "flags",
+          "side": "right",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 8,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "rocks",
+          "side": "right",
+          "offset": 15,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "rocket",
+      "nameEn": "Rocket Sleigh Ravine",
+      "nameZh": "火箭雪橇大峽谷",
+      "u0": 75,
+      "u1": 81,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 18,
       "vergeGround": "rock",
       "dressing": [
+        {
+          "kind": "cliffShelf",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Two separated rock terraces. End both verges at u77 and resume eight metres lower at u78. Leave air across the full cleft."
+        },
         {
           "kind": "cliffLip",
           "side": "both",
           "offset": 9,
-          "depth": 5,
-          "density": 0.65,
+          "depth": 8,
+          "density": 0.72,
           "spacing": 0,
           "from": 0,
-          "to": 0.25,
+          "to": 0.33,
           "clearMargin": 7
         },
         {
           "kind": "rocks",
           "side": "both",
           "offset": 12,
-          "depth": 5,
-          "density": 0.65,
+          "depth": 8,
+          "density": 0.72,
           "spacing": 0,
-          "from": 0.36,
-          "to": 0.62,
+          "from": 0.51,
+          "to": 0.94,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lights",
+          "side": "both",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 6,
+          "from": 0.52,
+          "to": 0.95,
           "clearMargin": 7
         },
         {
           "kind": "flags",
           "side": "both",
           "offset": 8,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 6,
-          "from": 0.36,
-          "to": 0.6,
-          "clearMargin": 7
-        },
-        {
-          "kind": "lights",
-          "side": "left",
-          "offset": 8,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 7,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 8,
           "from": 0,
-          "to": 1,
-          "clearMargin": 7
-        },
-        {
-          "kind": "bunting",
-          "side": "both",
-          "offset": 10,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 12,
-          "from": 0,
-          "to": 0.23,
+          "to": 0.31,
           "clearMargin": 7
         }
       ],
@@ -1220,31 +1700,40 @@
       "id": "lake",
       "nameEn": "Mirrorbell Lake",
       "nameZh": "銀鈴冰湖",
-      "u0": 76,
-      "u1": 83,
-      "surface": "ice",
+      "u0": 81,
+      "u1": 89,
+      "surface": "road",
       "leftEdge": "verge",
       "rightEdge": "verge",
-      "vergeLimit": 13,
+      "vergeLimit": 19,
       "vergeGround": "frozen",
       "dressing": [
         {
+          "kind": "iceLedge",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Descend a frozen spillway onto the level lake. Show the shoreline through clear ice."
+        },
+        {
           "kind": "iceShore",
           "side": "left",
-          "offset": 10,
-          "depth": 5,
-          "density": 0.65,
+          "offset": 9,
+          "depth": 8,
+          "density": 0.72,
           "spacing": 0,
           "from": 0,
           "to": 1,
           "clearMargin": 7
         },
         {
-          "kind": "lights",
+          "kind": "lanterns",
           "side": "left",
-          "offset": 9,
-          "depth": 2,
-          "density": 0.88,
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
           "spacing": 10,
           "from": 0,
           "to": 1,
@@ -1253,9 +1742,9 @@
         {
           "kind": "treeLine",
           "side": "left",
-          "offset": 15,
-          "depth": 2,
-          "density": 0.88,
+          "offset": 18,
+          "depth": 3,
+          "density": 0.9,
           "spacing": 12,
           "from": 0,
           "to": 1,
@@ -1264,83 +1753,139 @@
         {
           "kind": "snowmen",
           "side": "left",
-          "offset": 9,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 18,
+          "offset": 11,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 16,
           "from": 0,
-          "to": 1,
-          "clearMargin": 7
-        },
-        {
-          "kind": "lanterns",
-          "side": "both",
-          "offset": 8,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 8,
-          "from": 0.88,
           "to": 1,
           "clearMargin": 7
         }
       ],
       "ceiling": 0,
       "lights": ""
+    },
+    {
+      "id": "sack",
+      "nameEn": "Through the Sack",
+      "nameZh": "禮物袋隧道",
+      "u0": 89,
+      "u1": 92,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 15,
+      "vergeGround": "snow",
+      "dressing": [
+        {
+          "kind": "embankment",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Packed drift climbing into the open mouth of the sack. Red felt lining and a stitched seam above the road."
+        },
+        {
+          "kind": "giftStacks",
+          "side": "both",
+          "offset": 10,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 11,
+          "from": 0.25,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lights",
+          "side": "both",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 7,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "garland",
+          "side": "both",
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 9,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 9,
+      "lights": "warm"
     },
     {
       "id": "santa",
       "nameEn": "Santa’s Buckle Leap",
       "nameZh": "聖誕老公公的金帶扣",
-      "u0": 83,
-      "u1": 91,
+      "u0": 92,
+      "u1": 98,
       "surface": "road",
       "leftEdge": "verge",
       "rightEdge": "verge",
-      "vergeLimit": 16,
+      "vergeLimit": 17,
       "vergeGround": "snow",
       "dressing": [
         {
-          "kind": "giftStacks",
+          "kind": "embankment",
           "side": "both",
-          "offset": 11,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 11,
-          "from": 0,
-          "to": 0.36,
-          "clearMargin": 7
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Bank snow up to the belt and leave the split buckle open at u95–96. Catch the jump on a lower drift between the boots."
         },
         {
           "kind": "boughs",
           "side": "both",
-          "offset": 9,
-          "depth": 2,
-          "density": 0.88,
+          "offset": 10,
+          "depth": 3,
+          "density": 0.9,
           "spacing": 8,
-          "from": 0.35,
-          "to": 0.6,
+          "from": 0,
+          "to": 0.39,
           "clearMargin": 7
         },
         {
           "kind": "lights",
           "side": "both",
           "offset": 8,
-          "depth": 2,
-          "density": 0.88,
+          "depth": 3,
+          "density": 0.9,
           "spacing": 6,
-          "from": 0.4,
+          "from": 0.7,
           "to": 1,
           "clearMargin": 7
         },
         {
-          "kind": "garland",
-          "side": "both",
-          "offset": 10,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 9,
-          "from": 0.77,
+          "kind": "giftStacks",
+          "side": "right",
+          "offset": 12,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 10,
+          "from": 0.7,
           "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "flags",
+          "side": "right",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 7,
+          "from": 0,
+          "to": 0.4,
           "clearMargin": 7
         }
       ],
@@ -1348,141 +1893,159 @@
       "lights": ""
     },
     {
-      "id": "flue",
-      "nameEn": "Chimney Express",
-      "nameZh": "煙囪快線",
-      "u0": 91,
-      "u1": 95,
+      "id": "village",
+      "nameEn": "Gingerbread Crescent",
+      "nameZh": "薑餅村月牙灣",
+      "u0": 98,
+      "u1": 108,
       "surface": "road",
       "leftEdge": "verge",
       "rightEdge": "verge",
-      "vergeLimit": 16,
-      "vergeGround": "rock",
+      "vergeLimit": 18,
+      "vergeGround": "snow",
       "dressing": [
         {
-          "kind": "lanterns",
+          "kind": "hillside",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Follow the contour down to the market square. Terrace the bakery gardens into the outer bank."
+        },
+        {
+          "kind": "cottages",
+          "side": "left",
+          "offset": 17,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 19,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "bushes",
+          "side": "left",
+          "offset": 10,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lampPosts",
           "side": "left",
           "offset": 8,
-          "depth": 2,
-          "density": 0.88,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 10,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "candyCanes",
+          "side": "left",
+          "offset": 12,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 9,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "crowd",
+          "side": "left",
+          "offset": 14,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0.45,
+          "to": 0.9,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "carol",
+      "nameEn": "Carolers’ Esses",
+      "nameZh": "頌歌連彎",
+      "u0": 108,
+      "u1": 114,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 15,
+      "vergeGround": "snow",
+      "dressing": [
+        {
+          "kind": "embankment",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Sweep over a snowy orchard mound. Stagger the carolers along the outside of each bend."
+        },
+        {
+          "kind": "cottages",
+          "side": "left",
+          "offset": 16,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 20,
+          "from": 0,
+          "to": 0.5,
+          "clearMargin": 7
+        },
+        {
+          "kind": "crowd",
+          "side": "left",
+          "offset": 10,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 0.49,
+          "clearMargin": 7
+        },
+        {
+          "kind": "crowd",
+          "side": "right",
+          "offset": 12,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0.56,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lanterns",
+          "side": "both",
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
           "spacing": 8,
           "from": 0,
           "to": 1,
           "clearMargin": 7
         },
         {
-          "kind": "lights",
-          "side": "both",
-          "offset": 9,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 6,
-          "from": 0,
-          "to": 1,
-          "clearMargin": 7
-        },
-        {
-          "kind": "garland",
-          "side": "left",
-          "offset": 10,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 12,
-          "from": 0,
-          "to": 1,
-          "clearMargin": 7
-        },
-        {
-          "kind": "boughs",
-          "side": "both",
-          "offset": 10,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 16,
-          "from": 0,
-          "to": 0.26,
-          "clearMargin": 7
-        }
-      ],
-      "ceiling": 7,
-      "lights": "cool"
-    },
-    {
-      "id": "village",
-      "nameEn": "Gingerbread Quays",
-      "nameZh": "薑餅糖霜港",
-      "u0": 95,
-      "u1": 114,
-      "surface": "road",
-      "leftEdge": "verge",
-      "rightEdge": "verge",
-      "vergeLimit": 16,
-      "vergeGround": "grass",
-      "dressing": [
-        {
-          "kind": "cottages",
-          "side": "left",
-          "offset": 14,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 18,
-          "from": 0,
-          "to": 0.56,
-          "clearMargin": 7
-        },
-        {
-          "kind": "bushes",
-          "side": "left",
-          "offset": 9,
-          "depth": 5,
-          "density": 0.65,
-          "spacing": 0,
-          "from": 0,
-          "to": 0.56,
-          "clearMargin": 7
-        },
-        {
-          "kind": "candyCanes",
-          "side": "left",
-          "offset": 8,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 9,
-          "from": 0,
-          "to": 0.56,
-          "clearMargin": 7
-        },
-        {
-          "kind": "lampPosts",
-          "side": "right",
-          "offset": 8,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 10,
-          "from": 0.52,
-          "to": 1,
-          "clearMargin": 7
-        },
-        {
-          "kind": "cottages",
-          "side": "right",
-          "offset": 13,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 17,
-          "from": 0.57,
-          "to": 1,
-          "clearMargin": 7
-        },
-        {
-          "kind": "garland",
+          "kind": "giftStacks",
           "side": "right",
           "offset": 10,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 9,
-          "from": 0.64,
-          "to": 1,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 13,
+          "from": 0.18,
+          "to": 0.5,
           "clearMargin": 7
         }
       ],
@@ -1491,34 +2054,32 @@
     },
     {
       "id": "home",
-      "nameEn": "Carol Corner",
-      "nameZh": "頌歌彎道",
+      "nameEn": "Starlight Return",
+      "nameZh": "星光歸途",
       "u0": 114,
-      "u1": 121,
+      "u1": 120,
       "surface": "road",
       "leftEdge": "verge",
       "rightEdge": "verge",
-      "vergeLimit": 16,
+      "vergeLimit": 17,
       "vergeGround": "snow",
       "dressing": [
         {
-          "kind": "crowd",
-          "side": "right",
-          "offset": 10,
-          "depth": 5,
-          "density": 0.65,
-          "spacing": 0,
-          "from": 0,
-          "to": 1,
-          "clearMargin": 7
+          "kind": "hillside",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Ease down into the meadow through a shallow cut. Frame the grid with two stands of spruce."
         },
         {
-          "kind": "lanterns",
-          "side": "right",
-          "offset": 8,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 9,
+          "kind": "treeLine",
+          "side": "left",
+          "offset": 17,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 10,
           "from": 0,
           "to": 1,
           "clearMargin": 7
@@ -1526,21 +2087,32 @@
         {
           "kind": "flags",
           "side": "both",
-          "offset": 9,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 12,
-          "from": 0.72,
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 9,
+          "from": 0,
           "to": 1,
           "clearMargin": 7
         },
         {
-          "kind": "treeLine",
+          "kind": "crowd",
           "side": "right",
           "offset": 12,
-          "depth": 2,
-          "density": 0.88,
-          "spacing": 10,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "bunting",
+          "side": "both",
+          "offset": 10,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 15,
           "from": 0,
           "to": 1,
           "clearMargin": 7
@@ -1552,92 +2124,91 @@
   ],
   "surfaceZones": [
     {
-      "u0": 56,
-      "u1": 58,
+      "u0": 16,
+      "u1": 18,
+      "surface": "snow",
+      "latMin": 0.66,
+      "latMax": 1
+    },
+    {
+      "u0": 29,
+      "u1": 31,
+      "surface": "slush",
+      "latMin": 0.6,
+      "latMax": 1
+    },
+    {
+      "u0": 37,
+      "u1": 38.7,
       "surface": "deepSnow",
       "latMin": -1,
-      "latMax": -0.76
+      "latMax": -0.65
     },
     {
-      "u0": 61,
-      "u1": 64,
+      "u0": 70,
+      "u1": 72.8,
       "surface": "snow",
-      "latMin": 0.57,
-      "latMax": 1
-    },
-    {
-      "u0": 76.5,
-      "u1": 77.8,
-      "surface": "icing",
       "latMin": -1,
-      "latMax": -0.2
+      "latMax": 0.35
     },
     {
-      "u0": 78.6,
-      "u1": 79.6,
-      "surface": "icing",
-      "latMin": 0.4,
+      "u0": 72.8,
+      "u1": 74,
+      "surface": "deepSnow",
+      "latMin": 0.68,
       "latMax": 1
     },
     {
-      "u0": 80.25,
-      "u1": 80.54,
-      "surface": "boost",
-      "latMin": -0.34,
-      "latMax": 0.34
-    },
-    {
-      "u0": 80.97,
-      "u1": 81.26,
-      "surface": "boost",
-      "latMin": -0.34,
-      "latMax": 0.34
-    },
-    {
-      "u0": 81.69,
-      "u1": 81.98,
-      "surface": "boost",
-      "latMin": -0.34,
-      "latMax": 0.34
-    },
-    {
-      "u0": 106,
-      "u1": 107.2,
-      "surface": "oil",
-      "latMin": 0.46,
+      "u0": 82.3,
+      "u1": 88.8,
+      "surface": "ice",
+      "latMin": -1,
       "latMax": 1
     },
     {
-      "u0": 109,
-      "u1": 110,
+      "u0": 80.4,
+      "u1": 83.1,
+      "surface": "slush",
+      "latMin": -1,
+      "latMax": 1
+    },
+    {
+      "u0": 99.7,
+      "u1": 105.5,
+      "surface": "snow",
+      "latMin": -1,
+      "latMax": 1
+    },
+    {
+      "u0": 102,
+      "u1": 103.2,
       "surface": "jelly",
       "latMin": -1,
-      "latMax": -0.75
+      "latMax": -0.6
+    },
+    {
+      "u0": 110,
+      "u1": 112,
+      "surface": "snow",
+      "latMin": 0.55,
+      "latMax": 1
     }
   ],
   "ramps": [
     {
-      "u0": 87.16,
-      "u1": 88,
-      "pitch": 0.32
+      "u0": 94,
+      "u1": 95,
+      "pitch": 0.28
     }
   ],
   "gaps": [
     {
-      "u0": 47,
-      "u1": 48
+      "u0": 77,
+      "u1": 78
     },
     {
-      "u0": 70,
-      "u1": 71
-    },
-    {
-      "u0": 88,
-      "u1": 89
-    },
-    {
-      "u0": 104,
-      "u1": 105
+      "u0": 95,
+      "u1": 96
     }
   ],
   "checkpoints": [
@@ -1648,43 +2219,55 @@
       "u": 8
     },
     {
-      "u": 16
+      "u": 10.6
     },
     {
-      "u": 26
+      "u": 17
     },
     {
-      "u": 37
+      "u": 22.9
     },
     {
-      "u": 48.5
+      "u": 37.1
     },
     {
-      "u": 56
+      "u": 41
     },
     {
-      "u": 63.5
+      "u": 46
     },
     {
-      "u": 69
+      "u": 50
     },
     {
-      "u": 72.6
+      "u": 65
     },
     {
-      "u": 83.4
+      "u": 70
     },
     {
-      "u": 91.6
+      "u": 76
     },
     {
-      "u": 102.4
+      "u": 78.7
     },
     {
-      "u": 105.7
+      "u": 89.3
     },
     {
-      "u": 118
+      "u": 90
+    },
+    {
+      "u": 94
+    },
+    {
+      "u": 97.6
+    },
+    {
+      "u": 108.6
+    },
+    {
+      "u": 115
     }
   ],
   "respawns": [
@@ -1692,61 +2275,64 @@
       "u": 5.5
     },
     {
-      "u": 12
+      "u": 10
     },
     {
-      "u": 18
+      "u": 17
+    },
+    {
+      "u": 23
     },
     {
       "u": 29
     },
     {
-      "u": 36
+      "u": 35
     },
     {
-      "u": 44
+      "u": 41
     },
     {
-      "u": 51
+      "u": 48
     },
     {
-      "u": 59
+      "u": 54
     },
     {
-      "u": 61.6
+      "u": 60
     },
     {
-      "u": 67.4
+      "u": 66
     },
     {
-      "u": 72
+      "u": 71
     },
     {
-      "u": 77
+      "u": 75
     },
     {
-      "u": 83.5
+      "u": 79
     },
     {
-      "u": 86.3
+      "u": 84
     },
     {
-      "u": 91.2
+      "u": 89
     },
     {
-      "u": 96
+      "u": 93
     },
     {
-      "u": 100.9
+      "u": 98
     },
     {
-      "u": 102
+      "u": 104
     },
     {
-      "u": 111
+      "u": 109
     },
     {
-      "u": 117
+      "u": 115
     }
   ],
   "itemBoxes": [
@@ -1766,137 +2352,167 @@
       "risky": false
     },
     {
-      "u": 18,
+      "u": 14,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 18,
+      "u": 14,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 18,
+      "u": 14,
       "lateral": 0.57,
       "risky": false
     },
     {
-      "u": 28,
+      "u": 21,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 28,
+      "u": 21,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 28,
+      "u": 21,
       "lateral": 0.57,
       "risky": false
     },
     {
-      "u": 40,
+      "u": 32,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 40,
+      "u": 32,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 40,
+      "u": 32,
       "lateral": 0.57,
       "risky": false
     },
     {
-      "u": 53,
+      "u": 39,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 53,
+      "u": 39,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 53,
+      "u": 39,
       "lateral": 0.57,
       "risky": false
     },
     {
-      "u": 61,
+      "u": 45,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 61,
+      "u": 45,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 61,
+      "u": 45,
       "lateral": 0.57,
       "risky": false
     },
     {
-      "u": 72.4,
+      "u": 51,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 72.4,
+      "u": 51,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 72.4,
+      "u": 51,
       "lateral": 0.57,
       "risky": false
     },
     {
-      "u": 80.2,
+      "u": 62,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 80.2,
+      "u": 62,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 80.2,
+      "u": 62,
       "lateral": 0.57,
       "risky": false
     },
     {
-      "u": 84,
+      "u": 72,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 84,
+      "u": 72,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 84,
+      "u": 72,
       "lateral": 0.57,
       "risky": false
     },
     {
-      "u": 94,
+      "u": 80,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 94,
+      "u": 80,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 94,
+      "u": 80,
+      "lateral": 0.57,
+      "risky": false
+    },
+    {
+      "u": 88.5,
+      "lateral": -0.57,
+      "risky": false
+    },
+    {
+      "u": 88.5,
+      "lateral": 0,
+      "risky": false
+    },
+    {
+      "u": 88.5,
+      "lateral": 0.57,
+      "risky": false
+    },
+    {
+      "u": 93,
+      "lateral": -0.57,
+      "risky": false
+    },
+    {
+      "u": 93,
+      "lateral": 0,
+      "risky": false
+    },
+    {
+      "u": 93,
       "lateral": 0.57,
       "risky": false
     },
@@ -1916,43 +2532,71 @@
       "risky": false
     },
     {
-      "u": 112,
+      "u": 107,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 112,
+      "u": 107,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 112,
+      "u": 107,
       "lateral": 0.57,
       "risky": false
     },
     {
-      "u": 119,
+      "u": 116,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 119,
+      "u": 116,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 119,
+      "u": 116,
       "lateral": 0.57,
       "risky": false
     }
   ],
   "elements": [
     {
+      "id": "spray",
+      "kind": "icicle",
+      "u0": 26.3,
+      "latMin": 0.57,
+      "latMax": 0.57,
+      "values": {
+        "period": 4.3,
+        "warn": 1.3,
+        "radius": 1.6,
+        "phase": 0.22
+      }
+    },
+    {
+      "id": "volley",
+      "kind": "snowballCannon",
+      "u0": 38.1,
+      "latMin": -1,
+      "latMax": 1,
+      "values": {
+        "side": -1,
+        "period": 9,
+        "speed": 21,
+        "life": 1.3,
+        "radius": 0.65,
+        "phase": 0.31
+      }
+    },
+    {
       "id": "peppermint",
       "kind": "spinBlade",
-      "u0": 31,
-      "latMin": -1,
-      "latMax": -1,
+      "u0": 58.6,
+      "latMin": 1,
+      "latMax": 1,
       "values": {
         "arms": 2,
         "omega": 1.2,
@@ -1961,126 +2605,54 @@
       }
     },
     {
-      "id": "intake",
-      "kind": "conveyor",
-      "u0": 8.1,
-      "u1": 10.7,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "speed": 6
-      }
-    },
-    {
-      "id": "sorter",
-      "kind": "rotatingDisc",
-      "u0": 23,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "radius": 6,
-        "omega": -0.38
-      }
-    },
-    {
-      "id": "express",
-      "kind": "conveyor",
-      "u0": 24,
-      "u1": 25.6,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "speed": 7,
-        "cross": -0.6
-      }
-    },
-    {
-      "id": "rejects",
-      "kind": "trapdoor",
-      "u0": 7.75,
-      "u1": 8.2,
-      "latMin": 0.54,
-      "latMax": 1,
-      "values": {
-        "period": 4,
-        "open": 0.16,
-        "warn": 1,
-        "phase": 0.32
-      }
-    },
-    {
-      "id": "dispatch",
-      "kind": "conveyor",
-      "u0": 44.6,
-      "u1": 46.4,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "speed": 6
-      }
-    },
-    {
-      "id": "volley",
-      "kind": "snowballCannon",
-      "u0": 56,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "side": -1,
-        "period": 8.5,
-        "speed": 21,
-        "life": 1.2,
-        "radius": 0.65,
-        "phase": 0.31
-      }
-    },
-    {
       "id": "liftoff",
       "kind": "launchPad",
-      "u0": 69.86,
-      "u1": 70,
+      "u0": 76.8,
+      "u1": 77,
       "latMin": -1,
       "latMax": 1,
       "values": {
-        "vy": 17.8,
+        "vy": 16,
         "boost": 1,
         "boostSec": 1.3
       }
     },
     {
-      "id": "aurora0",
+      "id": "aurora",
       "kind": "boostRing",
-      "u0": 71.04,
-      "latMin": -0.45,
-      "latMax": -0.45,
+      "u0": 78.05,
+      "latMin": 0,
+      "latMax": 0,
       "values": {
-        "height": 6,
-        "radius": 5.4,
+        "height": 8,
+        "radius": 5.5,
         "boost": 0.86,
         "boostSec": 1.1
       }
     },
     {
-      "id": "aurora1",
-      "kind": "boostRing",
-      "u0": 71.04,
-      "latMin": 0.45,
-      "latMax": 0.45,
+      "id": "thinIce",
+      "kind": "trapdoor",
+      "u0": 88.45,
+      "u1": 88.77,
+      "latMin": -1,
+      "latMax": -0.59,
       "values": {
-        "height": 6,
-        "radius": 5.4,
-        "boost": 0.86,
-        "boostSec": 1.1
-      }
+        "period": 5,
+        "open": 0.16,
+        "warn": 1.1,
+        "phase": 0.42
+      },
+      "note": "Outer ice pan cracks over a spring. Signal with blue fissures."
     },
     {
       "id": "mitten",
       "kind": "swingArm",
-      "u0": 85.3,
+      "u0": 92.35,
       "latMin": -1,
       "latMax": -1,
       "values": {
-        "length": 6.8,
+        "length": 5.4,
         "amp": 1.55,
         "baseAngle": 1.571,
         "period": 4.8,
@@ -2089,391 +2661,167 @@
       }
     },
     {
-      "id": "frost",
-      "kind": "icicle",
-      "u0": 93.5,
-      "latMin": -0.58,
-      "latMax": -0.58,
-      "values": {
-        "period": 3.6,
-        "warn": 1.3,
-        "radius": 1.8,
-        "phase": 0.52
-      }
-    },
-    {
       "id": "bonbon",
       "kind": "giftBox",
-      "u0": 98,
-      "latMin": -0.68,
-      "latMax": -0.68,
+      "u0": 101.3,
+      "latMin": -0.65,
+      "latMax": -0.65,
       "values": {
-        "radius": 1,
+        "radius": 1.2,
         "respawn": 6
-      }
-    },
-    {
-      "id": "waferHop",
-      "kind": "launchPad",
-      "u0": 103.78,
-      "u1": 104,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "vy": 9.8,
-        "boost": 0.2,
-        "boostSec": 0.45
-      }
-    },
-    {
-      "id": "wafer",
-      "kind": "drawbridge",
-      "u0": 104,
-      "u1": 105,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "period": 4.8,
-        "down": 0.85,
-        "phase": 0.08
       }
     },
     {
       "id": "truffle",
       "kind": "giftBox",
       "u0": 111.8,
-      "latMin": 0.72,
-      "latMax": 0.72,
+      "latMin": 0.63,
+      "latMax": 0.63,
       "values": {
-        "radius": 1.2,
+        "radius": 1.1,
         "respawn": 7
       }
     },
     {
-      "id": "oven",
+      "id": "veilShard",
+      "kind": "icicle",
+      "u0": 3.8,
+      "latMin": 0.64,
+      "latMax": 0.64,
+      "values": {
+        "period": 3.2,
+        "warn": 1.1,
+        "radius": 1.6,
+        "phase": 0.4
+      },
+      "route": "veil"
+    },
+    {
+      "id": "toffee",
+      "kind": "giftBox",
+      "u0": 3.6,
+      "latMin": -0.69,
+      "latMax": -0.69,
+      "values": {
+        "radius": 1.2,
+        "respawn": 6
+      },
+      "route": "sugar"
+    },
+    {
+      "id": "flurry",
+      "kind": "conveyor",
+      "u0": 5.25,
+      "u1": 8,
+      "latMin": -1,
+      "latMax": 1,
+      "values": {
+        "speed": 8
+      },
+      "route": "floe",
+      "note": "Tailwind off the lake, drawn with spindrift."
+    },
+    {
+      "id": "wind",
       "kind": "conveyor",
       "u0": 0,
       "u1": 8,
       "latMin": -1,
       "latMax": 1,
       "values": {
-        "speed": 12
+        "speed": 11.6
       },
-      "route": "chute"
+      "route": "sugar",
+      "note": "Downhill gust through the pass, drawn with snow streaks."
     },
     {
-      "id": "rollers",
+      "id": "mist",
       "kind": "conveyor",
-      "u0": 2,
-      "u1": 5,
+      "u0": 4,
+      "u1": 8,
       "latMin": -1,
       "latMax": 1,
       "values": {
-        "speed": 10.8
+        "speed": 11
       },
-      "route": "mill"
-    },
-    {
-      "id": "millhop",
-      "kind": "launchPad",
-      "u0": 4.6,
-      "u1": 4.85,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "vy": 11,
-        "boost": 0.3
-      },
-      "route": "mill"
-    },
-    {
-      "id": "shuttle",
-      "kind": "movingPlatform",
-      "u0": 47,
-      "u1": 48,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "length": 15.5,
-        "period": 3.3,
-        "phase": 0.5
-      }
-    },
-    {
-      "id": "loading",
-      "kind": "launchPad",
-      "u0": 46.7,
-      "u1": 47,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "vy": 13.4,
-        "boost": 0.8
-      }
-    },
-    {
-      "id": "wrap",
-      "kind": "conveyor",
-      "u0": 11,
-      "u1": 17,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "speed": 7.7
-      }
-    },
-    {
-      "id": "ribbon",
-      "kind": "conveyor",
-      "u0": 32,
-      "u1": 39,
-      "latMin": -1,
-      "latMax": 1,
-      "values": {
-        "speed": 7.7
-      }
+      "route": "veil",
+      "note": "Wind at the ice tunnel exit."
     }
   ],
   "routes": [
     {
       "points": [
         {
-          "x": 200.956,
-          "y": 2.658,
-          "z": 28,
-          "w": 12
+          "x": -101,
+          "y": 15,
+          "z": -295,
+          "w": 10,
+          "bank": 0
         },
         {
-          "x": 180.956,
-          "y": 3.239,
-          "z": 37.5,
-          "w": 9
+          "x": -115,
+          "y": 15,
+          "z": -279,
+          "w": 9,
+          "bank": 0
         },
         {
-          "x": 159.956,
-          "y": 3.821,
-          "z": 46,
-          "w": 9
+          "x": -128,
+          "y": 15,
+          "z": -264,
+          "w": 9,
+          "bank": 0
         },
         {
-          "x": 136.956,
-          "y": 4.402,
-          "z": 50,
-          "w": 9
+          "x": -136,
+          "y": 15.044,
+          "z": -252,
+          "w": 9,
+          "bank": 0
         },
         {
-          "x": 112.956,
-          "y": 4.984,
-          "z": 54,
-          "w": 9
+          "x": -140,
+          "y": 15.077,
+          "z": -242,
+          "w": 9,
+          "bank": 0
         },
         {
-          "x": 89.956,
-          "y": 5.565,
-          "z": 55,
-          "w": 9
+          "x": -139,
+          "y": 15.105,
+          "z": -233,
+          "w": 9,
+          "bank": 0
         },
         {
-          "x": 68.956,
-          "y": 6.147,
-          "z": 52,
-          "w": 9
+          "x": -133,
+          "y": 15.129,
+          "z": -228,
+          "w": 9,
+          "bank": 0
         },
         {
-          "x": 47.956,
-          "y": 6.728,
-          "z": 41.6,
-          "w": 9
+          "x": -117,
+          "y": 15.18,
+          "z": -223,
+          "w": 9,
+          "bank": 0
         },
         {
-          "x": 28.956,
-          "y": 7.309,
-          "z": 30,
-          "w": 12
+          "x": -91,
+          "y": 15.262,
+          "z": -217,
+          "w": 11,
+          "bank": 0
         }
       ],
       "sections": [
         {
-          "id": "chute",
-          "nameEn": "Oven Express",
-          "nameZh": "烤箱快線",
+          "id": "veilIn",
+          "nameEn": "Silver Veil Approach",
+          "nameZh": "銀瀑密道入口",
           "u0": 0,
-          "u1": 8,
-          "surface": "road",
-          "leftEdge": "verge",
-          "rightEdge": "verge",
-          "vergeLimit": 13,
-          "vergeGround": "rock",
-          "dressing": [
-            {
-              "kind": "lights",
-              "side": "left",
-              "offset": 7,
-              "depth": 2,
-              "density": 0.88,
-              "spacing": 6,
-              "from": 0.21,
-              "to": 0.8,
-              "clearMargin": 7
-            },
-            {
-              "kind": "giftStacks",
-              "side": "left",
-              "offset": 9,
-              "depth": 2,
-              "density": 0.88,
-              "spacing": 10,
-              "from": 0.25,
-              "to": 0.75,
-              "clearMargin": 7
-            },
-            {
-              "kind": "lanterns",
-              "side": "left",
-              "offset": 7,
-              "depth": 2,
-              "density": 0.88,
-              "spacing": 8,
-              "from": 0.21,
-              "to": 0.8,
-              "clearMargin": 7
-            }
-          ],
-          "ceiling": 6,
-          "lights": "warm"
-        }
-      ],
-      "surfaceZones": [
-        {
-          "u0": 2.25,
-          "u1": 3.1,
-          "surface": "mud",
-          "latMin": -1,
-          "latMax": -0.55
-        },
-        {
-          "u0": 1,
           "u1": 2,
-          "surface": "boost",
-          "latMin": -1,
-          "latMax": 1
-        },
-        {
-          "u0": 4,
-          "u1": 5,
-          "surface": "boost",
-          "latMin": -1,
-          "latMax": 1
-        },
-        {
-          "u0": 6,
-          "u1": 7,
-          "surface": "boost",
-          "latMin": -1,
-          "latMax": 1
-        },
-        {
-          "u0": 5.48,
-          "u1": 5.645,
-          "surface": "slush",
-          "latMin": -1,
-          "latMax": 1
-        }
-      ],
-      "ramps": [],
-      "gaps": [],
-      "checkpoints": [
-        {
-          "u": 1.5
-        },
-        {
-          "u": 6.5
-        }
-      ],
-      "respawns": [
-        {
-          "u": 0.65
-        },
-        {
-          "u": 7
-        }
-      ],
-      "itemBoxes": [
-        {
-          "u": 6.7,
-          "lateral": 0.1,
-          "risky": true
-        }
-      ],
-      "id": "chute",
-      "nameEn": "Oven Express",
-      "nameZh": "烤箱快線",
-      "kind": "tunnel",
-      "sign": "EXPRESS",
-      "fromU": 106,
-      "toU": 117,
-      "risk": 0.86,
-      "gainMin": 1,
-      "gainMax": 1.5
-    },
-    {
-      "points": [
-        {
-          "x": 285.956,
-          "y": 10,
-          "z": -300,
-          "w": 12
-        },
-        {
-          "x": 303.956,
-          "y": 10,
-          "z": -289,
-          "w": 9
-        },
-        {
-          "x": 319.956,
-          "y": 10,
-          "z": -273,
-          "w": 9
-        },
-        {
-          "x": 331.956,
-          "y": 10,
-          "z": -260,
-          "w": 9
-        },
-        {
-          "x": 340.956,
-          "y": 10,
-          "z": -250,
-          "w": 9
-        },
-        {
-          "x": 353.956,
-          "y": 10,
-          "z": -235,
-          "w": 9
-        },
-        {
-          "x": 366.956,
-          "y": 10,
-          "z": -221,
-          "w": 9
-        },
-        {
-          "x": 375.956,
-          "y": 10,
-          "z": -206,
-          "w": 12
-        }
-      ],
-      "sections": [
-        {
-          "id": "floe",
-          "nameEn": "Floe Hop",
-          "nameZh": "浮冰跳台",
-          "u0": 0,
-          "u1": 7,
           "surface": "road",
           "leftEdge": "verge",
           "rightEdge": "verge",
@@ -2481,36 +2829,139 @@
           "vergeGround": "frozen",
           "dressing": [
             {
-              "kind": "iceShore",
+              "kind": "hillside",
               "side": "both",
               "offset": 7,
-              "depth": 5,
-              "density": 0.65,
-              "spacing": 0,
-              "from": 0.24,
-              "to": 0.7,
-              "clearMargin": 7
+              "depth": 22,
+              "density": 1,
+              "clearMargin": 7,
+              "note": "support: Cut a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore."
             },
             {
               "kind": "flags",
+              "side": "left",
+              "offset": 9,
+              "depth": 3,
+              "density": 0.9,
+              "spacing": 7,
+              "from": 0.65,
+              "to": 1,
+              "clearMargin": 7
+            },
+            {
+              "kind": "snowBank",
+              "side": "both",
+              "offset": 10,
+              "depth": 8,
+              "density": 0.72,
+              "spacing": 0,
+              "from": 0.65,
+              "to": 1,
+              "clearMargin": 7
+            }
+          ],
+          "ceiling": 0,
+          "lights": ""
+        },
+        {
+          "id": "veil",
+          "nameEn": "Silver Veil",
+          "nameZh": "銀瀑密道",
+          "u0": 2,
+          "u1": 6,
+          "surface": "road",
+          "leftEdge": "verge",
+          "rightEdge": "verge",
+          "vergeLimit": 11,
+          "vergeGround": "frozen",
+          "dressing": [
+            {
+              "kind": "hillside",
               "side": "both",
               "offset": 7,
-              "depth": 2,
-              "density": 0.88,
-              "spacing": 6,
-              "from": 0.27,
-              "to": 0.43,
+              "depth": 22,
+              "density": 1,
+              "clearMargin": 7,
+              "note": "support: Cut a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore."
+            },
+            {
+              "kind": "frozenWaterfall",
+              "side": "right",
+              "offset": 9,
+              "depth": 8,
+              "density": 0.72,
+              "spacing": 0,
+              "from": 0,
+              "to": 1,
+              "clearMargin": 7
+            },
+            {
+              "kind": "iceCaveMouth",
+              "side": "both",
+              "offset": 8,
+              "depth": 8,
+              "density": 0.72,
+              "spacing": 0,
+              "from": 0,
+              "to": 1,
               "clearMargin": 7
             },
             {
               "kind": "lights",
+              "side": "left",
+              "offset": 9,
+              "depth": 3,
+              "density": 0.9,
+              "spacing": 8,
+              "from": 0,
+              "to": 1,
+              "clearMargin": 7
+            }
+          ],
+          "ceiling": 6,
+          "lights": "cool"
+        },
+        {
+          "id": "veilOut",
+          "nameEn": "Silver Veil Exit",
+          "nameZh": "銀瀑密道出口",
+          "u0": 6,
+          "u1": 8,
+          "surface": "road",
+          "leftEdge": "verge",
+          "rightEdge": "verge",
+          "vergeLimit": 11,
+          "vergeGround": "frozen",
+          "dressing": [
+            {
+              "kind": "hillside",
               "side": "both",
               "offset": 7,
-              "depth": 2,
-              "density": 0.88,
-              "spacing": 5,
-              "from": 0.63,
-              "to": 0.8,
+              "depth": 22,
+              "density": 1,
+              "clearMargin": 7,
+              "note": "support: Cut a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore."
+            },
+            {
+              "kind": "lanterns",
+              "side": "left",
+              "offset": 9,
+              "depth": 3,
+              "density": 0.9,
+              "spacing": 7,
+              "from": 0,
+              "to": 0.35,
+              "clearMargin": 7
+            },
+            {
+              "kind": "bushes",
+              "side": "both",
+              "offset": 10,
+              "depth": 8,
+              "density": 0.72,
+              "spacing": 0,
+              "from": 0,
+              "to": 0.28,
               "clearMargin": 7
             }
           ],
@@ -2520,25 +2971,207 @@
       ],
       "surfaceZones": [
         {
-          "u0": 1.4,
-          "u1": 2.1,
+          "u0": 2.5,
+          "u1": 4.6,
           "surface": "slush",
-          "latMin": 0.35,
+          "latMin": 0.43,
+          "latMax": 1
+        }
+      ],
+      "ramps": [],
+      "gaps": [],
+      "checkpoints": [
+        {
+          "u": 1.6
+        },
+        {
+          "u": 6.4
+        }
+      ],
+      "respawns": [
+        {
+          "u": 0.8
+        },
+        {
+          "u": 6.8
+        }
+      ],
+      "itemBoxes": [
+        {
+          "u": 5.6,
+          "lateral": 0.44,
+          "risky": true
+        }
+      ],
+      "id": "veil",
+      "nameEn": "Silver Veil",
+      "nameZh": "銀瀑密道",
+      "kind": "frozenWaterfall",
+      "sign": "VEIL • ICE CAVE",
+      "fromU": 23,
+      "toU": 37,
+      "risk": 0.98,
+      "gainMin": 1,
+      "gainMax": 4
+    },
+    {
+      "points": [
+        {
+          "x": 233,
+          "y": 16,
+          "z": -111,
+          "w": 11,
+          "bank": 0
+        },
+        {
+          "x": 252,
+          "y": 16,
+          "z": -99,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 271,
+          "y": 16,
+          "z": -87,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 286,
+          "y": 13.631,
+          "z": -74,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 296,
+          "y": 12.025,
+          "z": -65,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 308,
+          "y": 10.083,
+          "z": -54,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 318,
+          "y": 8.218,
+          "z": -42,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 323,
+          "y": 6.556,
+          "z": -29,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 324,
+          "y": 5,
+          "z": -16,
+          "w": 11,
+          "bank": 0
+        }
+      ],
+      "sections": [
+        {
+          "id": "floe",
+          "nameEn": "Floe Hop",
+          "nameZh": "浮冰跳台",
+          "u0": 0,
+          "u1": 8,
+          "surface": "road",
+          "leftEdge": "verge",
+          "rightEdge": "verge",
+          "vergeLimit": 11,
+          "vergeGround": "frozen",
+          "dressing": [
+            {
+              "kind": "iceLedge",
+              "side": "both",
+              "offset": 7,
+              "depth": 22,
+              "density": 1,
+              "clearMargin": 7,
+              "note": "support: Two jagged floes with open water from u3 to u4. Keep the entire gap clear."
+            },
+            {
+              "kind": "iceShore",
+              "side": "right",
+              "offset": 8,
+              "depth": 8,
+              "density": 0.72,
+              "spacing": 0,
+              "from": 0.19,
+              "to": 0.37,
+              "clearMargin": 7
+            },
+            {
+              "kind": "flags",
+              "side": "right",
+              "offset": 8,
+              "depth": 3,
+              "density": 0.9,
+              "spacing": 7,
+              "from": 0.21,
+              "to": 0.36,
+              "clearMargin": 7
+            },
+            {
+              "kind": "iceShore",
+              "side": "right",
+              "offset": 9,
+              "depth": 8,
+              "density": 0.72,
+              "spacing": 0,
+              "from": 0.52,
+              "to": 0.76,
+              "clearMargin": 7
+            },
+            {
+              "kind": "lights",
+              "side": "right",
+              "offset": 8,
+              "depth": 3,
+              "density": 0.9,
+              "spacing": 6,
+              "from": 0.54,
+              "to": 0.73,
+              "clearMargin": 7
+            }
+          ],
+          "ceiling": 0,
+          "lights": ""
+        }
+      ],
+      "surfaceZones": [
+        {
+          "u0": 1.7,
+          "u1": 2.3,
+          "surface": "slush",
+          "latMin": 0.5,
           "latMax": 1
         },
         {
-          "u0": 5.02,
-          "u1": 5.126,
-          "surface": "slush",
+          "u0": 4.3,
+          "u1": 6,
+          "surface": "ice",
           "latMin": -1,
-          "latMax": 1
+          "latMax": 0.36
         }
       ],
       "ramps": [
         {
-          "u0": 2.15,
+          "u0": 2.2,
           "u1": 3,
-          "pitch": 0.29
+          "pitch": 0.31
         }
       ],
       "gaps": [
@@ -2549,24 +3182,24 @@
       ],
       "checkpoints": [
         {
-          "u": 1.5
+          "u": 1.6
         },
         {
-          "u": 5.5
+          "u": 6.4
         }
       ],
       "respawns": [
         {
-          "u": 0.65
+          "u": 0.8
         },
         {
-          "u": 6
+          "u": 6.8
         }
       ],
       "itemBoxes": [
         {
-          "u": 5.7,
-          "lateral": 0.1,
+          "u": 5.6,
+          "lateral": 0.44,
           "risky": true
         }
       ],
@@ -2574,108 +3207,226 @@
       "nameEn": "Floe Hop",
       "nameZh": "浮冰跳台",
       "kind": "jump",
-      "sign": "THIN ICE",
-      "fromU": 73,
-      "toU": 83,
-      "risk": 0.91,
+      "sign": "FLOE • JUMP",
+      "fromU": 79,
+      "toU": 89,
+      "risk": 0.96,
       "gainMin": 1,
-      "gainMax": 3.5
+      "gainMax": 4
     },
     {
       "points": [
         {
-          "x": 369.956,
-          "y": 18.676,
-          "z": -68,
-          "w": 9
-        },
-        {
-          "x": 358.956,
-          "y": 15,
-          "z": -51,
-          "w": 9
-        },
-        {
-          "x": 344.956,
+          "x": 284,
           "y": 11,
-          "z": -35,
-          "w": 9
+          "z": 122,
+          "w": 10,
+          "bank": 0
         },
         {
-          "x": 329.956,
-          "y": 7,
-          "z": -21,
-          "w": 9
+          "x": 271,
+          "y": 11,
+          "z": 135,
+          "w": 9,
+          "bank": 0
         },
         {
-          "x": 317.956,
-          "y": 4,
-          "z": -9,
-          "w": 9
+          "x": 256,
+          "y": 11,
+          "z": 141,
+          "w": 9,
+          "bank": 0
         },
         {
-          "x": 301.956,
+          "x": 240,
+          "y": 9.651,
+          "z": 146,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 222,
+          "y": 8.201,
+          "z": 147,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 205,
+          "y": 6.831,
+          "z": 148,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 189,
+          "y": 5.541,
+          "z": 147,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 174,
+          "y": 4.332,
+          "z": 146,
+          "w": 9,
+          "bank": 0
+        },
+        {
+          "x": 159,
           "y": 3,
-          "z": 3,
-          "w": 9
-        },
-        {
-          "x": 286.956,
-          "y": 3,
-          "z": 13,
-          "w": 8
-        },
-        {
-          "x": 270.956,
-          "y": 3,
-          "z": 23,
-          "w": 8
+          "z": 139,
+          "w": 11,
+          "bank": 0
         }
       ],
       "sections": [
         {
-          "id": "mill",
-          "nameEn": "Molasses Mill",
-          "nameZh": "糖蜜水車",
+          "id": "sugarIn",
+          "nameEn": "Sugar Snow Alley Approach",
+          "nameZh": "糖雪小巷入口",
           "u0": 0,
-          "u1": 7,
+          "u1": 2,
           "surface": "road",
           "leftEdge": "verge",
           "rightEdge": "verge",
           "vergeLimit": 11,
-          "vergeGround": "grass",
+          "vergeGround": "snow",
           "dressing": [
             {
-              "kind": "bunting",
+              "kind": "hillside",
               "side": "both",
               "offset": 7,
-              "depth": 2,
-              "density": 0.88,
-              "spacing": 8,
-              "from": 0.28,
-              "to": 0.71,
+              "depth": 22,
+              "density": 1,
+              "clearMargin": 7,
+              "note": "support: Open a snowy lane between orchard gardens and bore the middle through the sugar hill."
+            },
+            {
+              "kind": "flags",
+              "side": "right",
+              "offset": 9,
+              "depth": 3,
+              "density": 0.9,
+              "spacing": 7,
+              "from": 0.65,
+              "to": 1,
               "clearMargin": 7
             },
             {
-              "kind": "cottages",
+              "kind": "snowBank",
+              "side": "both",
+              "offset": 10,
+              "depth": 8,
+              "density": 0.72,
+              "spacing": 0,
+              "from": 0.65,
+              "to": 1,
+              "clearMargin": 7
+            }
+          ],
+          "ceiling": 0,
+          "lights": ""
+        },
+        {
+          "id": "sugar",
+          "nameEn": "Sugar Snow Alley",
+          "nameZh": "糖雪小巷",
+          "u0": 2,
+          "u1": 6,
+          "surface": "road",
+          "leftEdge": "verge",
+          "rightEdge": "verge",
+          "vergeLimit": 11,
+          "vergeGround": "snow",
+          "dressing": [
+            {
+              "kind": "hillside",
+              "side": "both",
+              "offset": 7,
+              "depth": 22,
+              "density": 1,
+              "clearMargin": 7,
+              "note": "support: Open a snowy lane between orchard gardens and bore the middle through the sugar hill."
+            },
+            {
+              "kind": "tunnelPortal",
+              "side": "both",
+              "offset": 8,
+              "depth": 8,
+              "density": 0.72,
+              "spacing": 0,
+              "from": 0,
+              "to": 1,
+              "clearMargin": 7
+            },
+            {
+              "kind": "lanterns",
               "side": "right",
               "offset": 8,
-              "depth": 2,
-              "density": 0.88,
-              "spacing": 12,
-              "from": 0.34,
-              "to": 0.7,
+              "depth": 3,
+              "density": 0.9,
+              "spacing": 7,
+              "from": 0,
+              "to": 1,
               "clearMargin": 7
             },
             {
-              "kind": "candyCanes",
+              "kind": "rocks",
+              "side": "left",
+              "offset": 10,
+              "depth": 8,
+              "density": 0.72,
+              "spacing": 0,
+              "from": 0,
+              "to": 1,
+              "clearMargin": 7
+            }
+          ],
+          "ceiling": 7,
+          "lights": "cool"
+        },
+        {
+          "id": "sugarOut",
+          "nameEn": "Sugar Snow Alley Exit",
+          "nameZh": "糖雪小巷出口",
+          "u0": 6,
+          "u1": 8,
+          "surface": "road",
+          "leftEdge": "verge",
+          "rightEdge": "verge",
+          "vergeLimit": 11,
+          "vergeGround": "snow",
+          "dressing": [
+            {
+              "kind": "hillside",
               "side": "both",
               "offset": 7,
-              "depth": 2,
-              "density": 0.88,
-              "spacing": 8,
-              "from": 0.27,
-              "to": 0.74,
+              "depth": 22,
+              "density": 1,
+              "clearMargin": 7,
+              "note": "support: Open a snowy lane between orchard gardens and bore the middle through the sugar hill."
+            },
+            {
+              "kind": "lanterns",
+              "side": "right",
+              "offset": 9,
+              "depth": 3,
+              "density": 0.9,
+              "spacing": 7,
+              "from": 0,
+              "to": 0.35,
+              "clearMargin": 7
+            },
+            {
+              "kind": "bushes",
+              "side": "both",
+              "offset": 10,
+              "depth": 8,
+              "density": 0.72,
+              "spacing": 0,
+              "from": 0,
+              "to": 0.28,
               "clearMargin": 7
             }
           ],
@@ -2685,110 +3436,127 @@
       ],
       "surfaceZones": [
         {
-          "u0": 2.1,
-          "u1": 2.8,
+          "u0": 2.2,
+          "u1": 4.7,
+          "surface": "snow",
+          "latMin": -1,
+          "latMax": -0.65
+        },
+        {
+          "u0": 4.3,
+          "u1": 5.1,
           "surface": "jelly",
           "latMin": -1,
-          "latMax": -0.2
+          "latMax": -0.66
         }
       ],
       "ramps": [],
       "gaps": [],
       "checkpoints": [
         {
-          "u": 1.5
+          "u": 1.6
         },
         {
-          "u": 5.5
+          "u": 6.4
         }
       ],
       "respawns": [
         {
-          "u": 0.65
+          "u": 0.8
         },
         {
-          "u": 6
+          "u": 6.8
         }
       ],
       "itemBoxes": [
         {
-          "u": 5.7,
-          "lateral": 0.1,
+          "u": 5.6,
+          "lateral": 0.44,
           "risky": true
         }
       ],
-      "id": "mill",
-      "nameEn": "Molasses Mill",
-      "nameZh": "糖蜜水車",
-      "kind": "factory",
-      "sign": "SYRUP",
-      "fromU": 92,
-      "toU": 102,
-      "risk": 0.82,
+      "id": "sugar",
+      "nameEn": "Sugar Snow Alley",
+      "nameZh": "糖雪小巷",
+      "kind": "alley",
+      "sign": "SUGAR • HILL TUNNEL",
+      "fromU": 98,
+      "toU": 108,
+      "risk": 0.87,
       "gainMin": 1,
-      "gainMax": 3.1
+      "gainMax": 4
     }
   ],
   "landmarks": [
     {
-      "id": "fir",
-      "kind": "christmasTree",
-      "x": 48,
-      "y": 10,
-      "z": -165,
-      "heading": 3.142,
-      "height": 49,
-      "note": "Hollow fir. Coil the road through a ribbon of lights around its trunk. Gold star aligns with finish."
+      "id": "falls",
+      "kind": "frozenWaterfall",
+      "x": -148,
+      "y": 4,
+      "z": -315,
+      "heading": 2.9,
+      "height": 34,
+      "note": "A fan of frozen spray hangs off the ridge. A blue side vein leads into the cut."
     },
     {
-      "id": "elves",
-      "kind": "workshop",
-      "x": 0,
-      "y": 12,
-      "z": -165,
+      "id": "herd",
+      "kind": "reindeerTeam",
+      "x": -87,
+      "y": 16,
+      "z": -243,
+      "heading": 2.9,
+      "height": 6,
+      "note": "Bells on brass harnesses, tracks crossing the snowy skyline."
+    },
+    {
+      "id": "fir",
+      "kind": "christmasTree",
+      "x": 135,
+      "y": 36,
+      "z": -224,
       "heading": 3.142,
-      "height": 36,
-      "note": "Glass cutaway. Triple crossing at 12 / 24 / 36. Stacked wrapping lines around the central fir."
+      "height": 61,
+      "note": "Giant living fir rooted in the hilltop. Gold star visible from both passes through the notch."
     },
     {
       "id": "sled",
       "kind": "rocketSleigh",
-      "x": 208.956,
-      "y": 10,
-      "z": -323,
+      "x": 159,
+      "y": 24,
+      "z": -139,
       "heading": 1.571,
       "height": 14,
-      "note": "Sleigh runners frame the takeoff. Twin exhaust plumes point across the ravine."
+      "note": "Runners parallel the lip. Twin plumes draw the eye to the floating ring."
     },
     {
       "id": "chalet",
       "kind": "lakeLodge",
-      "x": 408.956,
-      "y": 9,
-      "z": -268,
+      "x": 365,
+      "y": 5,
+      "z": -65,
       "heading": -1.571,
       "height": 17,
-      "note": "Music box chalet with a silver bell on each gable."
+      "note": "Silver bells and a moonlit skating pond below the chalet."
     },
     {
       "id": "nick",
       "kind": "santa",
-      "x": 375.956,
-      "y": 6,
-      "z": -128,
-      "heading": 0,
+      "x": 302,
+      "y": -2,
+      "z": 59,
+      "heading": 0.322,
       "height": 43,
-      "note": "Facing north. Open sack feeds a striped belt ramp. Left mitten waves over east edge. Split buckle on round belly. Boots frame the space below the jump."
+      "note": "Face uphill along the incoming road. Stretch the sack back to u89. Arch the coat above the lane and leave 7 m outside each edge to the boots. Swing the left-edge mitten at u92.35 and split the gold belt at the lip."
     },
     {
       "id": "bakery",
       "kind": "gingerbreadVillage",
-      "x": 224.956,
-      "y": 2,
-      "z": 64,
+      "x": 230,
+      "y": 3,
+      "z": 230,
       "heading": 0,
       "height": 21,
-      "note": "Canal runs north–south underneath hinged wafer deck. Clockwork ovens and gumdrop roofs."
+      "note": "Gumdrop clock tower, sugar-dusted gables and gingerbread stalls on a crescent."
     }
   ]
 }
