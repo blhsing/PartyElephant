@@ -39,7 +39,8 @@ public partial class RallyView : MgView
         public readonly bool[] RutHasW = new bool[2];
         public readonly Vector3[] RutLast = new Vector3[2];
         public readonly float[] Acc = new float[4], AccD = new float[4], AccG = new float[4], AccM = new float[4];
-        public RallyKart A, B;           // the two newest frames
+        public RallyKart A, B;           // A, B: the states around the render tick (B is the newest until the first draw)
+        public readonly MgTrack<RallyKart> Hist = new();
         public bool Has;
         public Vector3 Pos, Fwd = new(0, 0, -1), Exhaust;
         public float Yaw, Pitch, Speed, Progress, Tumble;
@@ -260,6 +261,7 @@ public partial class RallyView : MgView
 
     protected override void OnSimFrame(JsonElement frame)
     {
+        Clock.Buffered = true;
         var f = Frame<RallyFrame>(frame);
         if (f is null || f.K is null || f.K.Length == 0) return;
         EnsureScene(f);
@@ -275,6 +277,7 @@ public partial class RallyView : MgView
                 if (!_byId.TryGetValue(rk.Id, out var k)) continue;
                 if (!k.Has) { k.A = rk; k.Has = true; } else k.A = k.B;
                 k.B = rk;
+                k.Hist.Push(f.T, rk);
                 k.Place = Math.Max(1, rk.Pl); k.Lap = Math.Max(1, rk.Lp); k.State = rk.S; k.Tier = rk.Dt; k.Boost = rk.Bo != 0; k.Car = rk.Car;
                 k.Ghost = rk.Gh != 0; k.FinishTime = rk.Ft;
             }
@@ -420,10 +423,12 @@ public partial class RallyView : MgView
     private void Interpolate(double dt)
     {
         var up = Vector3.Up;
+        double rt = Clock.RenderTick;
         foreach (var k in _list)
         {
             if (!k.Has) continue;
-            var a = k.A; var b = k.B;
+            // the two states around the render tick (a history absorbs uneven frame arrival: no back-and-forth)
+            if (!k.Hist.Sample(rt, out var a, out var b, out _alpha)) { a = k.A; b = k.B; }
             var pa = new Vector3(a.X, a.Y, a.Z); var pb = new Vector3(b.X, b.Y, b.Z);
             Vector3 pos = (pb - pa).Length() > 22f ? pb : pa.Lerp(pb, _alpha);       // a respawn is a jump: no sliding across the track
             float yaw = Mathf.LerpAngle(a.H, b.H, _alpha);

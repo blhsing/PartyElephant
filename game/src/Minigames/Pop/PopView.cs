@@ -27,6 +27,7 @@ public partial class PopView : MgView
         public string Name = "";
         public bool Human;
         public PopKart A, B;
+        public readonly MgTrack<PopKart> Hist = new();
         public bool Has;
         public PopKartRig Rig = null!;
         public Vector3 Pos, Vel, Fwd = new(0, 0, -1);
@@ -212,6 +213,7 @@ public partial class PopView : MgView
 
     protected override void OnSimFrame(JsonElement frame)
     {
+        Clock.Buffered = true;
         var f = Frame<PopFrame>(frame);
         if (f is null || f.K is null || f.K.Length == 0) return;
         EnsureKarts(f);
@@ -225,6 +227,7 @@ public partial class PopView : MgView
                 if (!_byId.TryGetValue(rk.Id, out var k)) continue;
                 if (!k.Has) { k.A = rk; k.Has = true; } else k.A = k.B;
                 k.B = rk;
+                k.Hist.Push(f.T, rk);
                 k.Place = Math.Max(1, rk.Pl); k.State = rk.S; k.Balloons = rk.B; k.Boost = rk.Bo != 0; k.Tier = rk.Dt;
                 CheckItems(k, rk);
             }
@@ -421,10 +424,12 @@ public partial class PopView : MgView
 
     private void Interpolate(double dt)
     {
+        double rt = Clock.RenderTick;
         foreach (var k in _list)
         {
             if (!k.Has) continue;
-            var a = k.A; var b = k.B;
+            // the two states around the render tick (a history absorbs uneven frame arrival: no back-and-forth)
+            if (!k.Hist.Sample(rt, out var a, out var b, out _alpha)) { a = k.A; b = k.B; }
             var pa = new Vector3(a.X, a.Y, a.Z); var pb = new Vector3(b.X, b.Y, b.Z);
             float tele = (pb - pa).Length();
             Vector3 pos = tele > 14f ? pb : pa.Lerp(pb, _alpha);
