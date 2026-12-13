@@ -5,9 +5,12 @@ namespace PartyElephant.Core.Minigames;
 
 /// <summary>A short sound/FX cue in a frame: tick it happened, kind ("hit", "fell", ...), player id (-1 = none).</summary>
 /// <param name="V">Optional strength (e.g. pop height in m); omitted from JSON when null.</param>
+/// <param name="Q">Optional second player id (the attacker of a pop, the victim of a steal); omitted from JSON when null.</param>
 public readonly record struct FrameEvent(int T, string K, int P,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    float? V = null);
+    float? V = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? Q = null);
 
 /// <summary>
 /// Shared plumbing for the four simulations: participants, seeded RNG, tick counter, quit handling,
@@ -125,6 +128,10 @@ public abstract class SimBase : IMinigame
 
     protected void Emit(string kind, int playerIndex = -1, float? value = null) =>
         _events.Add(new FrameEvent(TickNo, kind, playerIndex >= 0 && playerIndex < N ? P[playerIndex].PlayerId : -1, value));
+
+    /// <summary>An event between two players (Q = the other one, e.g. the attacker of a pop); the value is the cause or size.</summary>
+    protected void Emit2(string kind, int playerIndex, int otherIndex, float? value = null) =>
+        _events.Add(new FrameEvent(TickNo, kind, playerIndex >= 0 && playerIndex < N ? P[playerIndex].PlayerId : -1, value, otherIndex >= 0 && otherIndex < N ? P[otherIndex].PlayerId : -1));
 
     protected FrameEvent[] RecentEvents() => _events.Count == 0 ? [] : _events.ToArray();
 

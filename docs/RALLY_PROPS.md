@@ -45,3 +45,11 @@ Landmark positions are in `landmarks[]` (x, y, z, heading); see `docs/SANTA_WORK
 | Pit under gaps | n/a | Dark void, snow slope, falling-snow particles |
 
 All placeholder boxes are static today; animate from `RallyElementRt` functions (same maths as the sim, clock = `ElementClock`).
+
+## Speed strips (both tracks)
+
+| Prop | Size | Notes |
+|---|---|---|
+| Boost strip decal (`boostStrip`) | strip length x lateral range (typically 12 x 3 m) | Glowing chevrons `>>>` pointing along `dir`, running light animation, brighter with `mult`; sparkle trail on kart; clear 0.3 m emissive edge |
+| Syrup strip decal (`slowStrip`, mult 0.5..0.7) | strip size | Glossy amber puddle with drips and bubbles; kart sinks slightly, sticky strings behind the wheels |
+| Sticky tape / slush strip decal | strip size | Tape: parallel brown/orange tape strips with a hazard stripe edge; slush: grey-white churned snow; both with a "wavy" warning chevron `<<<` pointing back |

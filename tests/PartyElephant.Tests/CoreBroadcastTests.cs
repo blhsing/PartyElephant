@@ -164,6 +164,7 @@ public class CoreBroadcastTests
             ["trapdoor"] = ["fell", "flung", "shoved", "freeze", "count", "brake", "shove", "land", "start", "idle"],
             ["bumper"] = ["fell", "pop", "hit", "dash", "land", "start", "idle"],
             ["rally"] = ["overtake", "crash", "boost", "lap", "lastLap", "finish", "lastCall", "fell", "start", "idle"],
+            ["pop"] = ["pop", "steal", "elim", "fall", "zone", "shake", "gremlin", "reflect", "bang", "start", "idle"],
         })
             foreach (var kind in kinds)
                 foreach (var lang in new[] { "zh-TW", "en" })
