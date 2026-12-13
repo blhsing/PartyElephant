@@ -326,3 +326,12 @@ Cars are realistic karts of about 4500 to 4900 vertices (LOD about 1500); other 
 
 Santa's Workshop Run props (70 `wk_*` pieces: Santa landmark parts, workshop, factory machines, hazards, buildings, signs, portals, layered terrain such as embankments, cliffs, ice cave, trestle and arch bridges, firs with LODs) are listed with status in `docs/RALLY_PROPS.md`; the name registry is `assets-src/rally/props_manifest.json`.
 Cars carry NO baked driver: place the player avatar (about 1 unit tall) with its hip at the `DriverSeat` empty and hands on `SteeringGrip`. Wheels are separate `Wheel_FL/FR/RL/RR` objects (origin at the axle, spin about local X; radius per car in the manifest) with `Steer_FL/FR` pivots. The body tint is the `TintMix` colour on the `SLOT_BODY` material.
+
+## Rally TV dressing notes (rally-tv-3)
+
+- Karts: textured near body plus four `Wheel_*` meshes (spin and steer from `KartRig`), flat `_lod` body beyond 38 m, team tint on the SLOT_BODY paint map. Drivers sit on `DriverSeat`.
+- Props: `RallyProps.Alias` maps the sim's names to the `wk_*` art set; Santa is seven pieces on one origin; firs have `_b/_c/_lit` variants and `_lod` far models (near range 26-44 m by height).
+- Surfaces: eight ambientCG layers in `surf_*.webp` (lossy sources, VRAM-compressed on import) plus Rock030 as three single textures (layer 8, `RallySurfaces.Rock`). Licences: `textures/LICENSES.md`.
+- Tunnels and galleries: outer faces are Rock030 strata with snow ledges (`RockSkin`), interiors are brick courses; no flat painted walls.
+- Item boxes: seven wrapping styles plus a red-and-white risky box, each with a bow; one MultiMesh per style.
+- Debug switches: `--rally-hide=<node path part>`, `--rally-dump-big`, `--rally-tour-only=a,b`, `--rally-night=0|1`, `--rally-track=<id>`.
