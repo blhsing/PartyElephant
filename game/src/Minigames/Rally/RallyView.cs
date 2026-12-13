@@ -395,18 +395,22 @@ public partial class RallyView : MgView
                 }
                 break;
             case "finish":
-                if (k is not null && (int)v == 1) RallyMusicCue(_rmusic.OnFinish(1));
+                if (k is not null && (int)v == 1) { RallyMusicCue(_rmusic.OnFinish(1)); CelebStart(k); }
                 if (k is null) break;
                 if (v <= 3 || N <= 8)
                 {
                     Callout(I18n.T("mgScenes.rally.finishPlace", ("a", k.Name), ("n", (int)v)), v == 1 ? Mg.Gold : Mg.Pine, k.Seat);
-                    if (_scene is not null) Fx.Confetti(_scene.StartPos + new Vector3(0, 4, 0), v == 1 ? 80 : 30, 7f, 0.7f);
+                    if (_scene is not null) Fx.Confetti(_scene.StartPos + new Vector3(0, 4, 0), v == 1 ? 44 : 20, 6.5f, 0.7f);
                     Mg.Sfx(v == 1 ? "cheer_big" : "cheer_small", -4, 1f, 0.5);
                 }
                 break;
             case "santaStart": case "giftDrop": case "santaEnd": case "santaGift":
                 _santa?.Event(e.K, v, k?.Pos);
                 if (e.K == "santaStart") { Callout(I18n.T("mgScenes.rally.santa"), Mg.Gold); if (!_split && _rd.Busy && _rd.Info is { Reel: false }) _rd.Skip(); }   // the live sky shot wins over a replay
+                break;
+            case "win":
+                // the race is decided: the victory lap starts (a quick return to the winner when its celebration was a while ago)
+                if (k is not null && !Practice) { _winId = k.Id; if (Age - _celebAt > 12) CelebStart(k); }
                 break;
             case "lastCall":
                 if (!_lastCallShown && k is not null)
@@ -440,6 +444,7 @@ public partial class RallyView : MgView
         bool started = f.Tm > 0.03f;
 
         Interpolate(dt);
+        CelebUpdate(dt);
         UpdateShadows();
         GroundCheck();
         _scene.TouchBoxes(_list.Where(k => k.Has).Select(k => k.Pos), Age);
@@ -475,11 +480,11 @@ public partial class RallyView : MgView
             _cutFlash = Math.Max(0, _cutFlash - (float)dt * 6f);
             _wipe.Color = new Color(1, 1, 1, _cutFlash * 0.3f);
         }
-        if (Ended && _confettiAt < Age - 0.45 && EndAge < 6)
+        if (Ended && _confettiAt < Age - 1.1 && EndAge < 5)
         {
             _confettiAt = Age;
             var w = order.FirstOrDefault();
-            if (w is not null) Fx.Confetti(w.Pos + new Vector3(0, 2.4f, 0), 36, 6.5f, 0.6f);
+            if (w is not null) Fx.Confetti(w.Pos + new Vector3(0, 2.6f, 0), 14, 5f, 0.5f, 0.8f);       // a light sprinkle over the winner
         }
     }
 
@@ -501,6 +506,7 @@ public partial class RallyView : MgView
             var pa = new Vector3(a.X, a.Y, a.Z); var pb = new Vector3(b.X, b.Y, b.Z);
             Vector3 pos = (pb - pa).Length() > 22f ? pb : pa.Lerp(pb, _alpha);       // a respawn is a jump: no sliding across the track
             float yaw = Mathf.LerpAngle(a.H, b.H, _alpha);
+            if (Ended && k.Id == _winId) Coast(k, ref pos, ref yaw, dt);        // the finale: the winner rolls on after the last frame
             float pitch = Mathf.LerpAngle(a.Pt, b.Pt, _alpha), roll = Mathf.LerpAngle(a.Rl ?? 0f, b.Rl ?? 0f, _alpha);   // KartBody pose (null = 0)
             k.Pos = pos; k.Yaw = yaw; k.Pitch = pitch;
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
@@ -632,7 +638,7 @@ public partial class RallyView : MgView
     private void BroadcastCamera(double dt, bool started, List<DirKart> dk, RallyFrame f)
     {
         var track = new DirTrack(_model!.Length, f.Laps, new System.Numerics.Vector3(_scene!.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z));
-        _dir.Update(dt, f.Tm, started, Ended, dk, track);
+        _dir.Update(dt, f.Tm, started, Ended, dk, track, _winId);
         bool cut = _dir.Cut;
         if (cut) { _cutFlash = 1; _camYaw = float.NaN; _hdLead.Reset(); _hdBattle.Reset(); _hdOv.Reset(); }
         var up = Vector3.Up;
@@ -705,12 +711,13 @@ public partial class RallyView : MgView
                 label = I18n.T("mgScenes.rally.cam.finish");
                 break;
             }
+            case ShotKind.Celebrate when t1 is not null:
             case ShotKind.Winner when t1 is not null:
             {
-                float ang = (float)EndAge * 0.55f + 0.6f;
-                pos = t1.Pos + new Vector3(Mathf.Sin(ang) * 9.5f, 3.4f, Mathf.Cos(ang) * 9.5f);
-                look = t1.Pos + up * 1.0f;
-                fov = 50; posRate = 3.5f; lookRate = 7;
+                // the winner's moment (RallyView.Celebrate.cs): in front at the driver's eye height, then round the side as the kart drives through;
+                // in the finale (Winner) the same rig, the winner rolling on after the last frame
+                (pos, look, fov) = CelebPose(t1, _dir.Kind == ShotKind.Celebrate ? _dir.ShotAge : EndAge, cut, dt, 3);
+                posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.rally.cam.winner");
                 break;
             }
@@ -928,7 +935,8 @@ public partial class RallyView : MgView
         if (!MarkEnded()) return;
         Mg.Sfx("cheer_big", -2, 1f, 1.0);
         var w = _list.FirstOrDefault(k => winnerIds?.Contains(k.Id) == true) ?? _list.OrderBy(k => k.Place).FirstOrDefault();
-        if (w is not null && _scene is not null) Fx.Confetti(w.Pos + new Vector3(0, 2.5f, 0), 70, 7f, 0.65f);
+        if (w is not null && _scene is not null) Fx.Confetti(w.Pos + new Vector3(0, 2.5f, 0), 30, 6f, 0.6f, 0.85f);
+        if (w is not null) _winId = w.Id;
         Log.Info("rally", $"game over, winner {(w is null ? "-" : w.Name)}");
     }
 }

@@ -69,7 +69,7 @@ public partial class JinglePop
             float u = j / (float)(pts - 1), a = (u * 2f - 1f) * half;
             path[j * 3] = nx * off + dx * a; path[j * 3 + 1] = alt + 4f * MathF.Sin(MathF.PI * u); path[j * 3 + 2] = nz * off + dz * a;
         }
-        int dur = (int)MathF.Round(MathF.Max(SantaMinSeconds, SantaPath.Length(path) / SantaSpeed) * Hz);
+        int dur = (int)MathF.Round(MathF.Max(SantaMinSeconds, new SantaCurve(path).Length / SantaSpeed) * Hz);
         int t0 = TickNo, t1 = TickNo + dur;
 
         int n = JingleRally.SantaGiftCount(N);

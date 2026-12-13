@@ -439,6 +439,8 @@
   "rally.loadFailed": "賽道載入失敗，電視上仍可看比賽。",
   "rally.finished": "衝線！第 {n} 名",
   "rally.watch": "請看電視，欣賞其他人的比賽。",
+  "rally.winner": "{name} 獲勝！勝利繞場",
+  "rally.youWin": "你贏了！享受勝利繞場",
   "rally.calibrate.title": "像握方向盤一樣把手機拿平，然後點一下",
   "rally.calibrate.btn": "點一下：這是正前方",
   "rally.calibrate.touch": "右手大拇指左右滑動來轉向",

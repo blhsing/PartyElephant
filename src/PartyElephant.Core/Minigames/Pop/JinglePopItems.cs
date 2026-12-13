@@ -519,7 +519,8 @@ public partial class JinglePop
             [k.Item[0], k.Charges[0], R2(k.Roulette[0] * Dt), k.Item[1], k.Charges[1], R2(k.Roulette[1] * Dt)],
             R2(closed), zt, zw, R2(_shakeTicks * Dt), tg < 0 ? -1 : P[tg].PlayerId, k.Talent, R2(k.TalentCd * Dt), R2(k.Shield * Dt), R2(k.Mirror * Dt), R2(k.Holly * Dt), R2(k.Love * Dt), R2(k.Soot * Dt),
             wn, R2(k.InflateProg / (3f * Hz)), k.Place, _aliveCount, R2(MathF.Max(0, (_limitTicks - TickNo) * Dt)), OrbitCount(k), k.Strip.Code, k.GiftCount,
-            Opt(R3(k.B.Pitch)), Opt(R3(k.B.Roll)), Opt(R2(k.B.SPitchV + k.B.LPitchV)), Opt(R2(k.B.SRollV + k.B.LRollV)), Opt(R2(k.B.Yk)), k.B.Tumbling ? 1 : null, FxBits(k, true));
+            Opt(R3(k.B.Pitch)), Opt(R3(k.B.Roll)), Opt(R2(k.B.SPitchV + k.B.LPitchV)), Opt(R2(k.B.SRollV + k.B.LRollV)), Opt(R2(k.B.Yk)), k.B.Tumbling ? 1 : null, FxBits(k, true),
+            _celebEnd >= 0 ? 1 : null);       // Ap: the victory cruise's autopilot drives (the phone leaves the kart to the server)
 
         var cand = new List<(float D, int J)>(N);
         for (int j = 0; j < N; j++)
@@ -530,6 +531,12 @@ public partial class JinglePop
         }
         cand.Sort((a, b) => a.D != b.D ? a.D.CompareTo(b.D) : a.J.CompareTo(b.J));
         int nn = Math.Min(12, cand.Count);
+        // the victory cruise: every phone follows the winner, so the winner's kart is always in the near list
+        if (_celebEnd >= 0 && _winner >= 0 && _winner != i)
+        {
+            int at = cand.FindIndex(c => c.J == _winner);
+            if (at >= nn) { var wc = cand[at]; cand.RemoveAt(at); cand.Insert(nn - 1, wc); }
+        }
         var near = new PopNear[nn];
         for (int c = 0; c < nn; c++)
         {
@@ -550,7 +557,8 @@ public partial class JinglePop
             if (dx * dx + dz * dz < 60f * 60f) pj.Add(new PopProj(p.Type, p.Owner < 0 ? -1 : P[p.Owner].PlayerId, R2(p.X), R2(p.Y), R2(p.Z), R2(Math.Clamp(p.Age / (float)Math.Max(1, p.Life), 0f, 1f)), R2(p.X2), R2(p.Z2)));
         }
         return new PopView(me, near, far, pj.ToArray(), full ? _m.Data.Id : null, full ? TimeLimit : null, full ? Seed : null, full ? N : null,
-            BoxesDownWords(), IndexList(_dyn.PlateBroken), IndexList(_dyn.SolidGone), IndexList(_dyn.GateShut), _santa.PhoneWire(TickNo, full, 0f, 0f, 0f));
+            BoxesDownWords(), IndexList(_dyn.PlateBroken), IndexList(_dyn.SolidGone), IndexList(_dyn.GateShut), _santa.PhoneWire(TickNo, full, 0f, 0f, 0f),
+            _celebEnd >= 0 && _winner >= 0 ? P[_winner].PlayerId : null, _celebEnd >= 0 ? CelebLeft : null);
     }
 
     /// <summary>Item boxes that are down as 30-bit words (null when every box is up).</summary>

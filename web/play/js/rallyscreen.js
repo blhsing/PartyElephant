@@ -269,6 +269,7 @@ export function makeDrive(mg, helpers = {}) {
       if (!st.model) { st.pending = m; return; }
       if (!st.full && S.st && S.st.minigame) { /* first message was missed: ask nothing, the server resends on reconnect */ }
       st.serverMe = v.me;
+      st.cel = v.cel != null && v.cel >= 0 ? v.cel : -1; st.win = v.w != null ? v.w : -1;
       st.others.feed(v, now);
       st.predictor.rttMs = (S.conn && S.conn.rtt) || st.predictor.rttMs;
       st.predictor.onServer(v.me, v.k, now);
@@ -381,6 +382,7 @@ export function makeDrive(mg, helpers = {}) {
     meter.classList.toggle('drifting', k.drifting);
     // banner: wrong way, respawn, final lap
     let text = '', cls = '';
+    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; } else
     if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; }
     else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; }
     else if (sm.wr) { text = '⚠ ' + t('rally.wrongWay') + ' ⚠'; cls = 'bad'; }
@@ -408,7 +410,7 @@ export function makeDrive(mg, helpers = {}) {
     // kart tags (slot marker: colour + shape + number) above the nearest rivals and the own kart
     if (st.renderer && st.renderer.kind === 'webgl') {
       for (const tg of st.renderer.tags) {
-        const slot = tg.id === -1 ? slotOf(S.playerId) : slotOf(tg.id);
+        const slot = tg.id === -1 ? (st.ownSlot ?? slotOf(S.playerId)) : slotOf(tg.id);
         const im = markerImg(slot);
         if (!im.complete || !im.naturalWidth) continue;
         const s = (tg.own ? 30 : 26 * tg.scale) * dpr;
@@ -472,10 +474,22 @@ export function makeDrive(mg, helpers = {}) {
     const om = st.others.sample(now, 100);
     const list = [];
     for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot: slotOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
-    list.sort((a, b) => a.d - b.d);
+    // victory lap: every other phone's camera rides with the winner; the own kart joins the field
+    let myslot = slotOf(S.playerId);
+    const wo = st.cel >= 0 && st.win >= 0 && st.win !== S.playerId ? om.get(st.win) : null;
+    if (wo) {
+      const i = list.findIndex((o) => o.id === st.win);
+      if (i >= 0) list.splice(i, 1);
+      list.unshift({ id: S.playerId, x: me.x, y: me.y, z: me.z, h: me.psi, s: me.s, car: me.car, slot: myslot, d: 0 });
+      Object.assign(me, { x: wo.x, y: wo.y, z: wo.z, psi: wo.h, pitch: 0, vx: 0, vz: 0, car: wo.car || 0, tier: 0, boost: 0, s: wo.s, ce: 0 });
+      myslot = slotOf(st.win);
+      for (const o of list) o.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2;
+      list.sort((a, b) => a.d - b.d);
+    }
+    st.ownSlot = myslot;
     const roll = (steering.deg || 0) * Math.PI / 180;
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot: slotOf(S.playerId), roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer }, dt);
+    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer }, dt);
     drawOverlay(now, om);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

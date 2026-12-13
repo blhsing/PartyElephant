@@ -50,6 +50,63 @@ public class MinigameSantaTests
         Assert.Equal((30f, 10f, 10f), SantaPath.At(p, 1.5f));
     }
 
+    /// <summary>Largest change of heading (degrees) between two points <paramref name="step"/> m apart along the flown curve.</summary>
+    private static float MaxTurn(SantaCurve c, float step)
+    {
+        float worst = 0;
+        for (float s = 0; s + step <= c.Length; s += 0.5f)
+        {
+            float a = c.Heading(s, 2.5f).Yaw, b = c.Heading(s + step, 2.5f).Yaw;   // the tangent as the team is posed (chord over 5 m)
+            float d = MathF.Abs(MathF.IEEERemainder(b - a, MathF.Tau)) * 180f / MathF.PI;
+            worst = MathF.Max(worst, d);
+        }
+        return worst;
+    }
+
+    [Fact]
+    public void Flown_curve_rounds_the_corners_off_and_runs_on_past_the_ends()
+    {
+        float[] p = [0, 10, 0, 30, 10, 0, 30, 10, 30];   // a right-angle corner
+        var c = new SantaCurve(p);
+        Assert.Equal((0f, 10f, 0f), c.At(0));
+        var end = c.At(c.Length);
+        Assert.Equal(30f, end.X, 3); Assert.Equal(30f, end.Z, 3);
+        var past = c.At(c.Length + 5f);                  // straight on along the last segment (+Z)
+        Assert.Equal(30f, past.X, 2); Assert.Equal(35f, past.Z, 2);
+        var before = c.At(-4f);
+        Assert.Equal(-4f, before.X, 2);
+        Assert.True(c.Length < 60f && c.Length > 50f, $"length {c.Length}");
+        // the 90 degree corner is spread out: the posed heading turns less than 20 degrees within any metre
+        Assert.True(MaxTurn(c, 1f) < 20f, $"turn {MaxTurn(c, 1f)}");
+        Assert.Equal(MathF.PI / 2f, c.Heading(1f).Yaw, 3);   // heading 0 = -Z, clockwise: +X is a quarter turn
+    }
+
+    [Theory]
+    [InlineData(RallyTracks.DefaultId)]
+    [InlineData(RallyTracks.ToylandId)]
+    public void Rally_santa_path_has_no_sharp_turns(string track)
+    {
+        var players = MinigameSimTests.MakePlayers(4);
+        float worst = 0;
+        for (int step = 0; step < 16; step++)
+        {
+            var g = new JingleRally { Options = new RallyOptions { TrackId = track, SantaAt = [0.05f] } };
+            g.Start(players, 11, true);
+            float rel = g.Model.Length * step / 16f;
+            foreach (var p in players) g.DebugPlace(p.PlayerId, rel, 0f, 0f);
+            var idle = players.ToDictionary(p => p.PlayerId, _ => PlayerInput.Idle);
+            for (int t = 0; t < 4; t++) g.Tick(idle);
+            Assert.NotNull(g.Santa.Path);
+            var c = new SantaCurve(g.Santa.Path!);
+            worst = MathF.Max(worst, MaxTurn(c, 5f));
+            float speed = c.Length / ((g.Santa.T1 - g.Santa.T0) / (float)SimBase.Hz);
+            Assert.InRange(speed, JingleRally.SantaSpeed - 1f, JingleRally.SantaSpeed + 1f);
+        }
+        _out.WriteLine($"{track}: worst turn {worst:0.0} degrees per 5 m");
+        // a 5 m stretch turns less than 18 degrees: a radius of 16 m or more (the team is about 25 m long; measured about 13)
+        Assert.True(worst < 18f, $"{track}: {worst:0.0} degrees in 5 m");
+    }
+
     // ---------------- Rally ----------------
 
     [Fact]

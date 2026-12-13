@@ -95,6 +95,8 @@ export function parseView(m) {
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z) })) : null,
     full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir, sd: typeof m.sd === 'number' ? m.sd : null } : null,
     sa: parseSanta(m.sa),          // Santa's flyover: undefined = unchanged (santa.js)
+    w: typeof m.w === 'number' ? m.w : -1,                  // the winner's player id once someone finished first (-1 before)
+    cel: typeof m.cel === 'number' ? m.cel : -1,            // seconds left of the victory lap (-1 while racing): every phone follows the winner
   };
 }
 
@@ -283,7 +285,7 @@ export class Predictor {
     if (this.frozen && this.have) { this._frozenView = { me, tick: serverTick }; return; }
     this._sync(serverTick, nowMs);
     const k = this.kart;
-    if (this.owned(me.s) || me.tb) { this._own(me, serverTick); return; }          // falling, carried, finished, gone, rolling over: the server owns the kart
+    if (this.owned(me.s) || me.tb || me.ap) { this._own(me, serverTick); return; }          // falling, carried, finished, gone, rolling over, on the victory autopilot: the server owns the kart
     if (!this.have || this.serverOwned) {
       k.load(me, serverTick); this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.have = true; this.serverOwned = false; this.hist.length = 0; this.ring.length = 0; this.acc = 0; return;
     }

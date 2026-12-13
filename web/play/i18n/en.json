@@ -439,6 +439,8 @@
   "rally.loadFailed": "Could not load the track. The TV still shows the race.",
   "rally.finished": "Finished! Place {n}",
   "rally.watch": "Watch the TV for the rest of the race.",
+  "rally.winner": "{name} wins! Victory lap",
+  "rally.youWin": "You win! Enjoy the victory lap",
   "rally.calibrate.title": "Hold the phone level like a steering wheel, then tap",
   "rally.calibrate.btn": "Tap: this is straight ahead",
   "rally.calibrate.touch": "Slide your right thumb left or right to steer",

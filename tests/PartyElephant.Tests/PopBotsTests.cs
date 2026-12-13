@@ -65,7 +65,7 @@ public class PopBotsTests(ITestOutputHelper output)
     {
         var known = new HashSet<string> { "pop", "steal", "elim", "fall", "respawn", "block", "shield", "reflect", "smash", "boost", "jump", "landHard", "item", "itemUse", "itemHit", "bang", "hazard",
             "zone", "zoneWarn", "shake", "shakeEnd", "gate", "gateShut", "gateOpen", "plateBreak", "plateCrack", "gift", "pad", "drum", "strip", "gremlin", "gremlinBack", "gremFell", "gremKill",
-            "burst", "ramGremlin", "wound", "inflate", "talent", "switch", "tow", "end", "train", "flip", "righting", "upright", "santaStart", "giftDrop", "santaEnd", "santaGift" };
+            "burst", "ramGremlin", "wound", "inflate", "talent", "switch", "tow", "end", "train", "flip", "righting", "upright", "santaStart", "giftDrop", "santaEnd", "santaGift", "win" };
         var m = new Match(16, 7);
         var seen = new HashSet<string>();
         for (int t = 0; t < 60 * 120 && !m.G.IsFinished; t++)

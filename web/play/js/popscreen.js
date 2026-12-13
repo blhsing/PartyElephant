@@ -8,7 +8,7 @@
 // makePop(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
 import { icon, sheet, btn, slotInfo, slotMarker } from './widgets.js';
-import { S, send, slotOf, changed } from './store.js';
+import { S, send, slotOf, playerById, changed } from './store.js';
 import { motion, requestMotion, probeMotion } from './sensors.js';
 import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
@@ -294,6 +294,7 @@ export function makePop(mg, helpers = {}) {
       if (v.full) { st.full = v.full; loadArena(v.full); }
       if (!st.model) { st.pending = m; return; }
       st.serverMe = v.me;
+      st.cel = v.cel != null && v.cel >= 0 ? v.cel : -1; st.win = v.w != null ? v.w : -1;
       st.pj = v.pj; st.bd = v.bd;
       applyWorld(st.dyn, st.predictor, v, S.playerId);
       st.others.feed(v, now);
@@ -455,6 +456,7 @@ export function makePop(mg, helpers = {}) {
     inflateBar.hidden = !(sm.inf > 0); if (sm.inf > 0) inflateBar.firstChild.style.transform = `scaleX(${sm.inf.toFixed(3)})`;
     // banner: the most urgent line
     let text = '', cls = '';
+    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; } else
     if (sm.s === 5 || sm.s === 6) { /* out: the overlay says it */ } else
     if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; }
     else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; }
@@ -498,7 +500,7 @@ export function makePop(mg, helpers = {}) {
     const pr = st.predictor, k = pr && pr.kart;
     if (st.renderer && st.renderer.kind === 'webgl') {
       for (const tg of st.renderer.tags) {
-        const slot = tg.id === -1 ? slotOf(S.playerId) : slotOf(tg.id), im = markerImg(slot);
+        const slot = tg.id === -1 ? (st.ownSlot ?? slotOf(S.playerId)) : slotOf(tg.id), im = markerImg(slot);
         if (!im.complete || !im.naturalWidth) continue;
         const s = (tg.own ? 28 : 26 * tg.scale) * dpr, x = tg.sx * Wd, y = tg.sy * Hd;
         octx.globalAlpha = tg.own ? 0.95 : 0.9; octx.drawImage(im, x - s / 2, y - s, s, s);
@@ -575,10 +577,23 @@ export function makePop(mg, helpers = {}) {
     const om = st.others.sample(now, 100), list = [];
     for (const [id, o] of om) { const r = rivalState(id, o, slotOf(id)); r.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2; list.push(r); }
     list.sort((a, b) => a.d - b.d);
+    // victory cruise: every other phone's camera rides with the winner; the own kart (or gremlin) joins the field
+    let myslot = slotOf(S.playerId);
+    const wo = st.cel >= 0 && st.win >= 0 && st.win !== S.playerId ? om.get(st.win) : null;
+    if (wo) {
+      const i = list.findIndex((o) => o.id === st.win);
+      if (i >= 0) list.splice(i, 1);
+      list.unshift({ id: S.playerId, x: me.x, y: me.y, z: me.z, h: me.psi, s: me.s, car: me.car, slot: myslot, b: me.b, iv: me.iv, sh: me.sh, ho: me.ho, gh: me.gh, d: 0 });
+      Object.assign(me, { x: wo.x, y: wo.y, z: wo.z, psi: wo.h, pitch: 0, vx: 0, vz: 0, car: wo.car || 0, tier: 0, boost: 0, s: wo.s, b: wo.b ?? 3, iv: wo.iv || 0, gh: wo.gh || 0, sh: wo.sh || 0, mi: 0, ho: wo.ho || 0 });
+      myslot = slotOf(st.win);
+      for (const o of list) o.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2;
+      list.sort((a, b) => a.d - b.d);
+    }
+    st.ownSlot = myslot;
     const roll = (steering.deg || 0) * Math.PI / 180;
     const zr = sm && sm.zr > 0 ? sm.zr : 0;
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, pj: st.pj, bd: st.bd, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot: slotOf(S.playerId), roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, zr }, dt);
+    st.renderer.render({ me, others: list, pj: st.pj, bd: st.bd, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, zr }, dt);
     drawOverlay(now);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

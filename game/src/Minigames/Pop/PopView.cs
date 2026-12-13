@@ -276,6 +276,10 @@ public partial class PopView : MgView
         _scene.OnEvent(e, pos);
         switch (e.K)
         {
+            case "win":
+                // the match is decided: the winner's victory cruise and celebration (PopView.Celebrate.cs)
+                if (k is not null && !Practice) CelebStart(k);
+                break;
             case "end":
                 if (MarkEnded()) { Log.Info("pop", "match over"); RequestGameOver(); }
                 break;
@@ -466,6 +470,7 @@ public partial class PopView : MgView
         bool started = f.Tm > 0.03f;
 
         Interpolate(dt);
+        CelebUpdate(dt);
         _scene.Update(f, Age, dt);
         _proj.Update(f.Pj ?? [], Age, dt);
         UpdateMusic(f, started);
@@ -493,11 +498,11 @@ public partial class PopView : MgView
             _cutFlash = Math.Max(0, _cutFlash - (float)dt * 6f);
             _wipe.Color = new Color(1, 1, 1, _cutFlash * 0.3f);
         }
-        if (Ended && _confettiAt < Age - 0.4 && EndAge < 7)
+        if (Ended && _confettiAt < Age - 1.1 && EndAge < 5)
         {
             _confettiAt = Age;
             var w = order.FirstOrDefault();
-            if (w is not null) _pfx.Confetti(w.Pos + new Vector3(0, 2.6f, 0), 40);
+            if (w is not null) _pfx.Confetti(w.Pos + new Vector3(0, 2.8f, 0), 14);       // a light sprinkle over the winner
         }
         SnapHooks();
         ItUpdate();
@@ -532,6 +537,7 @@ public partial class PopView : MgView
             float tele = (pb - pa).Length();
             Vector3 pos = tele > 14f ? pb : pa.Lerp(pb, _alpha);
             float yaw = Mathf.LerpAngle(a.H, b.H, _alpha);
+            if (Ended && k.Id == _winnerId) Coast(k, ref pos, ref yaw, dt);        // the finale: the winner keeps circling after the last frame
             if (SpinTest && k.Id == _dir.Target && ((int)(Age / 5.0)) % 2 == 1) { yaw += (float)(Age % 5.0) * 15f; _spinFrames++; }   // test hook: the targeted kart spins like a top every other 5 s
             float dtf = Mathf.Max(1e-3f, (float)dt);
             k.YawRate = tele > 14f ? 0 : Mathf.Lerp(k.YawRate, Mathf.Wrap(yaw - k.Yaw, -Mathf.Pi, Mathf.Pi) / dtf, Mg.Damp(14, dt));
@@ -828,7 +834,7 @@ public partial class PopView : MgView
         if (!MarkEnded()) return;
         Mg.Sfx("cheer_big", -2, 1f, 1.0);
         var w = _list.FirstOrDefault(k => winnerIds?.Contains(k.Id) == true) ?? _list.OrderBy(k => k.Place).FirstOrDefault();
-        if (w is not null) { w.Rig.OnWin(); _pfx.Confetti(w.Pos + new Vector3(0, 2.8f, 0), 80); _winnerId = w.Id; }
+        if (w is not null) { if (_celebAt < 0) w.Rig.OnWin(); _pfx.Confetti(w.Pos + new Vector3(0, 2.8f, 0), 30); _winnerId = w.Id; }
         if (!Practice) Sting("end");
         LogCameraStats();
         Log.Info("pop", $"game over, winner {(w is null ? "-" : w.Name)}");

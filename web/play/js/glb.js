@@ -596,7 +596,8 @@ export function glbRenderer(gl) {
     /**
      * Draws a model with world matrix M. o: { tint, tint2 (linear rgb), pattern (0 plain, 1 dots, 2 stripes), alpha (screen-door below 1), fade:[near,far]
      * (dissolve close to the camera), glow (rgb emission), dull (0..1 grey), time + clip (animation), pose(part) -> 4x4 local matrix of a split part
-     * (about its pivot), hide: Set of part names }.
+     * (about its pivot), hide: Set of part names, partBase(part) -> world matrix used for that part in place of M (null: M; Santa's team
+     * places every reindeer pair on its own frame) }.
      */
     draw(model, M, o = {}) {
       const wasActive = active;
@@ -610,10 +611,11 @@ export function glbRenderer(gl) {
       const pal = model.palette;
       for (const p of model.parts) {
         if (o.hide && o.hide.has(p.name)) { pal.fill(0, p.index * 16, p.index * 16 + 16); continue; }
-        if (p.kind === 'root') M2.set(M);
-        else if (p.kind === 'anim') mMul(M2, M, posed ? posed.get(p.node) : mIdent(P2));
+        const Mp = (o.partBase && o.partBase(p)) || M;
+        if (p.kind === 'root') M2.set(Mp);
+        else if (p.kind === 'anim') mMul(M2, Mp, posed ? posed.get(p.node) : mIdent(P2));
         else {
-          mMul(M2, M, mTranslate(p.pivot));
+          mMul(M2, Mp, mTranslate(p.pivot));
           const L = o.pose ? o.pose(p.name, p) : null;
           if (L) mMul(M2, M2, L);
         }
