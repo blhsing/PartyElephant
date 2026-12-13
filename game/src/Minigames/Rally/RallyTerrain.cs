@@ -186,6 +186,7 @@ public sealed class RallyTerrain
         }
         if (lake > 0) { h = Mathf.Lerp(h, lakeY, lake); lakeW = lake; }
         h += Relief(x, z, bestE, capped, lake);
+        if (drive < float.MaxValue && !Legacy) h = Math.Min(h, drive);      // whatever else shaped the ground (a flat lake, the relief): never above a drivable surface
         // ravines under the gaps
         foreach (var p in _pits)
         {

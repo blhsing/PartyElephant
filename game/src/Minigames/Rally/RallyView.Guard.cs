@@ -57,7 +57,7 @@ public sealed partial class RallyView
         var s = GuardSubject(hlNow);
         if (s is null || GuardRigPose(s) is not { } g) return;
         (pos, look, fov) = g;
-        posRate = 40f; lookRate = 40f;                       // glued to the kart: a smoothed follow lags a fast kart out of frame
+        posRate = OldCam ? 40f : 20f; lookRate = OldCam ? 40f : 20f;       // close to the kart (a 2 m lag at top speed, the zoom absorbs it), but not glued to every wobble
         fov = FrameFov(pos, s.Pos, fov, 0.22f);
         label = I18n.T("mgScenes.rally.cam." + (_guardRig == 0 ? "leader" : "heli"));
         _guardForced = true;
