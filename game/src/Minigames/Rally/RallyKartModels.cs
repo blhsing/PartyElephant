@@ -65,30 +65,35 @@ public static class RallyKartModels
 
     private static RallyKartModel? FromGlb(int car)
     {
-        var flat = RallyGlb.Load(Files[car], kart: true);
-        if (flat is null) return null;
-        var model = new RallyKartModel { Body = flat.Body, Outline = flat.Outline, FromGlb = true, Textured = flat.Textured };
-        if (flat.Textured) flat.ApplyMaterials(Mg.Mat("rally_kart"), null);   // image-textured parts keep their own materials, the body paint takes the player colour
-        if (flat.Seat is { } st) model.Seat = st;
-        if (flat.Exhaust is { } ex) model.Exhaust = ex;
+        var kartMat = Mg.Mat("rally_kart");
+        // near: the textured car (one surface per texture set of the shared library) without its wheels, plus the four wheels as their own meshes
         var near = RallyGlb.Load(Files[car], kart: true, splitWheels: true);
-        if (near is not null && near.Wheels.Count == 4)
+        if (near is null) return null;
+        // far: the _lod model (or the full one) flattened to vertex colours: one draw call
+        var far = RallyGlb.Exists(Files[car] + "_lod") ? RallyGlb.Load(Files[car] + "_lod", kart: true, flatOnly: true) : null;
+        far ??= RallyGlb.Load(Files[car], kart: true, flatOnly: true);
+        if (far is null) return null;
+        far.ApplyMaterials(kartMat, null, kart: true);
+        var model = new RallyKartModel { Body = far.Body, Outline = near.Outline ?? far.Outline, FromGlb = true, Textured = false };
+        if (near.Seat is { } st) model.Seat = st;
+        if (near.Exhaust is { } ex) model.Exhaust = ex;
+        if (near.Wheels.Count == 4)
         {
+            near.ApplyMaterials(kartMat, null, kart: true);
             model.BodyNear = near.Body;
-            near.ApplyMaterials(Mg.Mat("rally_kart"), null);
             var ws = new RallyWheel[4];
             for (int i = 0; i < 4; i++)
             {
                 var w = near.Wheels[i];
-                w.ApplyMaterials(Mg.Mat("rally_kart"), null);
+                w.ApplyMaterials(kartMat, null, kart: true);
                 ws[i] = new RallyWheel { Mesh = w.Body, Hub = w.Hub, Radius = Math.Max(0.15f, w.Radius), Front = w.Hub.Z < 0 };
             }
             model.Wheels = ws;
         }
-        var aabb = flat.Bounds;
+        var aabb = far.Bounds;
         model.HalfWidth = aabb.Size.X / 2; model.HalfLength = aabb.Size.Z / 2;
         model.Lift = Math.Max(0f, -aabb.Position.Y - 0.05f);
-        Log.Info("rally", $"car {Files[car]}: {flat.Vertices} vertices in one surface, size {aabb.Size.X:0.0} x {aabb.Size.Y:0.0} x {aabb.Size.Z:0.0}, min y {aabb.Position.Y:0.00}, outline={(flat.Outline is null ? 0 : flat.Outline.GetSurfaceCount())}");
+        Log.Info("rally", $"car {Files[car]}: near {near.Vertices} vertices in {near.Body.GetSurfaceCount()} surfaces + {near.Wheels.Count} wheels, far {far.Vertices} vertices, size {aabb.Size.X:0.0} x {aabb.Size.Y:0.0} x {aabb.Size.Z:0.0}, seat {model.Seat}");
         return model;
     }
 

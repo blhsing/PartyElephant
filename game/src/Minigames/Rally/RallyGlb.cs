@@ -4,6 +4,33 @@ using Godot;
 
 namespace PartyElephant.Game.Minigames;
 
+/// <summary>One PBR texture set of the shared library (<c>textures/lib</c>): every material that uses it is merged into one surface, its own albedo colour baked into the vertex colours.</summary>
+public sealed class TexSet
+{
+    public string Key = "";
+    public Texture2D? Albedo, Normal, Orm;
+    public Color Average = new(0.7f, 0.7f, 0.7f);
+    public Vector2 UvScale = Vector2.One, UvOffset = Vector2.Zero;
+}
+
+/// <summary>Shader materials of the texture sets (one per set and kind: props with the camera dissolve, karts with the team tint).</summary>
+public static class RallyTexMats
+{
+    private static readonly Dictionary<string, ShaderMaterial> Cache = new();
+    public static ShaderMaterial Get(TexSet set, bool kart)
+    {
+        string key = (kart ? "k|" : "p|") + set.Key;
+        if (Cache.TryGetValue(key, out var m)) return m;
+        m = Mg.Mat(kart ? "rally_kart_tex" : "rally_tex");
+        if (set.Albedo is not null) m.SetShaderParameter("albedo_tex", set.Albedo);
+        if (set.Normal is not null) { m.SetShaderParameter("normal_tex", set.Normal); m.SetShaderParameter("has_normal", true); }
+        if (set.Orm is not null) { m.SetShaderParameter("orm_tex", set.Orm); m.SetShaderParameter("has_orm", true); }
+        m.SetShaderParameter("has_albedo", set.Albedo is not null);
+        Cache[key] = m;
+        return m;
+    }
+}
+
 /// <summary>A Blender model merged into one opaque surface (and one blended surface when it has glass), see <see cref="RallyGlb"/>.</summary>
 public sealed class FlatModel
 {
@@ -22,15 +49,18 @@ public sealed class FlatModel
     public readonly List<FlatModel> Wheels = new();
     /// <summary>Surfaces of <see cref="Body"/> that carry their own image-textured material (kept as exported). Surface 0 is the flattened one when <see cref="FlatSurface"/> is 0.</summary>
     public readonly List<int> TexturedSurfaces = new();
+    /// <summary>The texture set of each entry of <see cref="TexturedSurfaces"/> (albedo, normal, orm of the shared texture library).</summary>
+    public readonly List<TexSet> TexSets = new();
     /// <summary>Index of the flattened vertex-colour surface in <see cref="Body"/>, -1 when every material of the model is textured.</summary>
     public int FlatSurface = 0, GlassSurface = -1;
     public bool Textured => TexturedSurfaces.Count > 0;
 
     /// <summary>Sets <paramref name="flat"/> (and <paramref name="glass"/>) on the flattened surfaces; textured surfaces keep their own material.</summary>
-    public void ApplyMaterials(Material flat, Material? glass)
+    public void ApplyMaterials(Material flat, Material? glass, bool kart = false)
     {
         if (FlatSurface >= 0) Body.SurfaceSetMaterial(FlatSurface, flat);
         if (GlassSurface >= 0 && glass is not null) Body.SurfaceSetMaterial(GlassSurface, glass);
+        for (int i = 0; i < TexturedSurfaces.Count; i++) Body.SurfaceSetMaterial(TexturedSurfaces[i], RallyTexMats.Get(TexSets[i], kart));
     }
     public Color AverageColor = new(0.8f, 0.85f, 0.9f);
     public Color TopColor = new(0.9f, 0.95f, 1f);
@@ -49,8 +79,9 @@ public static class RallyGlb
     public static bool Exists(string stem) => ResourceLoader.Exists(Dir + stem + ".glb");
 
     /// <summary>Loads <c>res://assets/minigames/rally/{stem}.glb</c>. <paramref name="kart"/>: SLOT_BODY is marked for the slot colour and glass stays opaque.</summary>
-    public static FlatModel? Load(string stem, bool kart = false, bool splitWheels = false)
+    public static FlatModel? Load(string stem, bool kart = false, bool splitWheels = false, bool flatOnly = false)
     {
+        _flatOnly = flatOnly;
         string path = Dir + stem + ".glb";
         if (!ResourceLoader.Exists(path)) return null;
         PackedScene? scene;
@@ -59,7 +90,7 @@ public static class RallyGlb
         if (scene is null) return null;
         var root = scene.Instantiate<Node3D>();
         var opaque = new Builder(); var glass = new Builder(); var outline = new Builder();
-        var tex = new Dictionary<Material, TexBuilder>();
+        var tex = new Dictionary<string, TexBuilder>();
         Vector3? seat = null, exhaust = null;
         var wheels = splitWheels && kart ? new List<FlatModel>() : null;
         _wheelSink = wheels;
@@ -78,8 +109,32 @@ public static class RallyGlb
     }
 
     [ThreadStatic] private static List<FlatModel>? _wheelSink;
+    [ThreadStatic] private static bool _flatOnly;
+    private static readonly Dictionary<string, Color> AvgCache = new();
 
-    private static FlatModel? Finish(Builder opaque, Builder glass, Builder outline, Dictionary<Material, TexBuilder> tex, bool kart, Vector3? seat, Vector3? exhaust)
+    /// <summary>Mean colour of a texture (linear), from a 1x1 mip of its image; cached.</summary>
+    private static Color TexAverage(Texture2D? t)
+    {
+        if (t is null) return Colors.White;
+        string key = t.ResourcePath;
+        if (key.Length > 0 && AvgCache.TryGetValue(key, out var c)) return c;
+        c = new Color(0.6f, 0.6f, 0.6f);
+        try
+        {
+            var img = t.GetImage();
+            if (img is not null)
+            {
+                if (img.IsCompressed()) img.Decompress();
+                img.Resize(1, 1, Image.Interpolation.Lanczos);
+                c = img.GetPixel(0, 0).SrgbToLinear();
+            }
+        }
+        catch (Exception) { }
+        if (key.Length > 0) AvgCache[key] = c;
+        return c;
+    }
+
+    private static FlatModel? Finish(Builder opaque, Builder glass, Builder outline, Dictionary<string, TexBuilder> tex, bool kart, Vector3? seat, Vector3? exhaust)
     {
         int texV = 0; foreach (var tb in tex.Values) texV += tb.Count;
         if (opaque.Count + glass.Count + texV == 0) return null;
@@ -87,16 +142,24 @@ public static class RallyGlb
         m.Body = new ArrayMesh();
         m.FlatSurface = opaque.AddTo(m.Body) ? m.Body.GetSurfaceCount() - 1 : -1;
         if (glass.Count > 0 && glass.AddTo(m.Body)) m.GlassSurface = m.Body.GetSurfaceCount() - 1;
-        foreach (var (mat, tb) in tex) { tb.AddTo(m.Body); m.Body.SurfaceSetMaterial(m.Body.GetSurfaceCount() - 1, mat); m.TexturedSurfaces.Add(m.Body.GetSurfaceCount() - 1); }
+        foreach (var (_, tb) in tex) { tb.AddTo(m.Body); m.TexturedSurfaces.Add(m.Body.GetSurfaceCount() - 1); m.TexSets.Add(tb.Set); }
         m.HasGlass = glass.Count > 0 && !kart;
         if (outline.Count > 0) { m.Outline = new ArrayMesh(); outline.AddTo(m.Outline); }
         m.Bounds = m.Body.GetAabb();
         m.AverageColor = opaque.Average();
         m.TopColor = opaque.TopAverage();
+        if (tex.Count > 0)
+        {
+            // textured parts count into the average colour too (far proxies of textured props)
+            float r = 0, g = 0, b = 0, w = 0;
+            if (opaque.Count > 0) { r += m.AverageColor.R * opaque.Count; g += m.AverageColor.G * opaque.Count; b += m.AverageColor.B * opaque.Count; w += opaque.Count; }
+            foreach (var tb in tex.Values) { var c = tb.AverageTint(); r += c.R * tb.Count; g += c.G * tb.Count; b += c.B * tb.Count; w += tb.Count; }
+            if (w > 0) { m.AverageColor = new Color(r / w, g / w, b / w); m.TopColor = m.AverageColor.Lightened(0.15f); }
+        }
         return m;
     }
 
-    private static void Walk(Node n, Transform3D parent, Builder opaque, Builder glass, Builder outline, Dictionary<Material, TexBuilder> tex, bool kart, ref Vector3? seat, ref Vector3? exhaust)
+    private static void Walk(Node n, Transform3D parent, Builder opaque, Builder glass, Builder outline, Dictionary<string, TexBuilder> tex, bool kart, ref Vector3? seat, ref Vector3? exhaust)
     {
         var t = parent;
         if (n is Node3D n3) t = parent * n3.Transform;
@@ -108,7 +171,7 @@ public static class RallyGlb
             if (kart && Args.Has("rally-dump-nodes")) Log.Info("rally", $"node {n.Name} at {t.Origin} mesh aabb {mesh.GetAabb()} surfaces {mesh.GetSurfaceCount()}");
             var opaque0 = opaque; var glass0 = glass; var outline0 = outline; var tex0 = tex; var t0 = t;
             bool wheel = kart && _wheelSink is not null && name.StartsWith("Wheel_");
-            if (wheel) { opaque = new Builder(); glass = new Builder(); outline = new Builder(); tex = new Dictionary<Material, TexBuilder>(); t = new Transform3D(t.Basis, Vector3.Zero); }
+            if (wheel) { opaque = new Builder(); glass = new Builder(); outline = new Builder(); tex = new Dictionary<string, TexBuilder>(); t = new Transform3D(t.Basis, Vector3.Zero); }
             for (int s = 0; s < mesh.GetSurfaceCount(); s++)
             {
                 var mat = mi.GetActiveMaterial(s) as BaseMaterial3D ?? mesh.SurfaceGetMaterial(s) as BaseMaterial3D;
@@ -116,11 +179,31 @@ public static class RallyGlb
                 bool isOutline = mname == "OUTLINE" || name.EndsWith("_Outline");
                 var arr = mesh.SurfaceGetArrays(s);
                 if (isOutline) { outline.Add(arr, t, new Color(1, 1, 1, 1), 1, 0, 0, 0); continue; }
-                // image-textured materials (photo-scanned PBR sets) keep their maps: one surface per material instead of vertex colours
-                if (mat is not null && mname != "SLOT_BODY" && (mat.AlbedoTexture is not null || mat.NormalTexture is not null) && mat.Transparency == BaseMaterial3D.TransparencyEnum.Disabled)
+                // image-textured materials (the shared PBR library) keep their maps: one surface per texture SET (albedo, normal, orm), the material's own
+                // albedo colour baked into the vertex colours, so a 30-material car is a handful of draws instead of 30
+                bool texd = mat is not null && (mat.AlbedoTexture is not null || mat.NormalTexture is not null) && mat.Transparency == BaseMaterial3D.TransparencyEnum.Disabled
+                            && !(mat.EmissionEnabled && mat.Emission.Luminance > 0.05f);
+                if (texd && !_flatOnly)
                 {
-                    if (!tex.TryGetValue(mat, out var tb)) tex[mat] = tb = new TexBuilder();
-                    tb.Add(arr, t);
+                    var orm = (mat!.OrmTexture ?? mat.RoughnessTexture) as Texture2D;
+                    string key = $"{mat.AlbedoTexture?.ResourcePath}|{mat.NormalTexture?.ResourcePath}|{orm?.ResourcePath}|{mat.Uv1Scale.X:0.###},{mat.Uv1Scale.Y:0.###}";
+                    if (!tex.TryGetValue(key, out var tb))
+                    {
+                        tex[key] = tb = new TexBuilder { Set = new TexSet { Key = key, Albedo = mat.AlbedoTexture, Normal = mat.NormalTexture, Orm = orm, UvScale = new Vector2(mat.Uv1Scale.X, mat.Uv1Scale.Y), UvOffset = new Vector2(mat.Uv1Offset.X, mat.Uv1Offset.Y), Average = TexAverage(mat.AlbedoTexture) } };
+                    }
+                    var lin = mat.AlbedoColor.SrgbToLinear();
+                    bool isBody = kart && mname == "SLOT_BODY";
+                    tb.Add(arr, t, new Color(lin.R, lin.G, lin.B, isBody ? 1f : 0f), mat.Roughness, mat.Metallic);
+                    continue;
+                }
+                if (texd && _flatOnly)
+                {
+                    // far LOD: no maps, the albedo colour times the mean of the texture, in the flat vertex-colour surface
+                    var lin = mat!.AlbedoColor.SrgbToLinear(); var avg = TexAverage(mat.AlbedoTexture);
+                    bool isBody = kart && mname == "SLOT_BODY";
+                    var fc = new Color(lin.R * avg.R, lin.G * avg.G, lin.B * avg.B, isBody ? 1f : 0f);
+                    float rr = mat.OrmTexture is null && mat.RoughnessTexture is null ? mat.Roughness : Math.Clamp(mat.Roughness * 0.55f, 0.2f, 1f);
+                    opaque.Add(arr, t, isBody ? new Color(1, 1, 1, 1) : fc, rr, Math.Clamp(mat.Metallic * 0.5f, 0f, 1f), 0, 0);
                     continue;
                 }
                 Describe(mat, mname, out var col, out float rough, out float metal, out float emit, out float coat, out bool blend);
@@ -240,19 +323,29 @@ public static class RallyGlb
     /// <summary>Geometry of one image-textured material, baked into the model space with its UVs and tangents.</summary>
     private sealed class TexBuilder
     {
+        public TexSet Set = null!;
         private readonly List<Vector3> _v = new(), _n = new();
+        private readonly List<Color> _c = new();
         private readonly List<Vector2> _uv = new(), _uv2 = new();
         private readonly List<float> _tan = new();
         private readonly List<int> _i = new();
         private bool _hasTan = true;
         public int Count => _v.Count;
 
-        public void Add(Godot.Collections.Array arr, Transform3D t)
+        /// <summary>Mean of the vertex tints times the texture average: the colour of the whole part seen from far.</summary>
+        public Color AverageTint()
+        {
+            float r = 0, g = 0, b = 0;
+            foreach (var c in _c) { r += c.R; g += c.G; b += c.B; }
+            float k = _c.Count > 0 ? 1f / _c.Count : 1f;
+            return new Color(r * k * Set.Average.R, g * k * Set.Average.G, b * k * Set.Average.B);
+        }
+
+        public void Add(Godot.Collections.Array arr, Transform3D t, Color tint, float rough, float metal)
         {
             var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var norms = arr[(int)Mesh.ArrayType.Normal].VariantType == Variant.Type.PackedVector3Array ? arr[(int)Mesh.ArrayType.Normal].AsVector3Array() : null;
             var uvs = arr[(int)Mesh.ArrayType.TexUV].VariantType == Variant.Type.PackedVector2Array ? arr[(int)Mesh.ArrayType.TexUV].AsVector2Array() : null;
-            var uvs2 = arr[(int)Mesh.ArrayType.TexUV2].VariantType == Variant.Type.PackedVector2Array ? arr[(int)Mesh.ArrayType.TexUV2].AsVector2Array() : null;
             var tans = arr[(int)Mesh.ArrayType.Tangent].VariantType == Variant.Type.PackedFloat32Array ? arr[(int)Mesh.ArrayType.Tangent].AsFloat32Array() : null;
             var idx = arr[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.PackedInt32Array ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
             if (tans is null || tans.Length != verts.Length * 4) _hasTan = false;
@@ -262,8 +355,10 @@ public static class RallyGlb
             {
                 _v.Add(t * verts[k]);
                 _n.Add(norms is not null ? (nb * norms[k]).Normalized() : Vector3.Up);
-                _uv.Add(uvs is not null ? uvs[k] : Vector2.Zero);
-                _uv2.Add(uvs2 is not null && uvs2.Length == verts.Length ? uvs2[k] : Vector2.Zero);
+                var u = uvs is not null ? uvs[k] : Vector2.Zero;
+                _uv.Add(new Vector2(u.X * Set.UvScale.X + Set.UvOffset.X, u.Y * Set.UvScale.Y + Set.UvOffset.Y));
+                _uv2.Add(new Vector2(rough, metal));
+                _c.Add(tint);
                 if (tans is not null && tans.Length == verts.Length * 4)
                 {
                     var tt = (t.Basis * new Vector3(tans[k * 4], tans[k * 4 + 1], tans[k * 4 + 2])).Normalized();
@@ -283,6 +378,7 @@ public static class RallyGlb
             a[(int)Mesh.ArrayType.Normal] = _n.ToArray();
             a[(int)Mesh.ArrayType.TexUV] = _uv.ToArray();
             a[(int)Mesh.ArrayType.TexUV2] = _uv2.ToArray();
+            a[(int)Mesh.ArrayType.Color] = _c.ToArray();
             if (_hasTan) a[(int)Mesh.ArrayType.Tangent] = _tan.ToArray();
             a[(int)Mesh.ArrayType.Index] = _i.ToArray();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
