@@ -7,7 +7,7 @@ namespace PartyElephant.Game.Minigames;
 /// <summary>Ground surface kinds the view reports per kart (<see cref="PopKartRig.Surface"/>).</summary>
 public static class PopSurface
 {
-    public const int Snow = 0, Ice = 1, Slush = 2, Deep = 3, Asphalt = 4;
+    public const int Snow = 0, Ice = 1, Slush = 2, Deep = 3;
 }
 
 /// <summary>
@@ -33,6 +33,7 @@ internal sealed class PopWheelRig
     private readonly bool _plow;
     private float _spinVel, _steer, _prevYaw, _lastVy, _accTail, _accSide, _accPlow, _accGlitter;
     private int _prevState = -1;
+    private float _prevSpd = -1f, _decelF;
     private bool _init;
     private static readonly Random Rnd = new(4242);
 
@@ -126,16 +127,15 @@ internal sealed class PopWheelRig
 
     private static float R(float a, float b) => a + (b - a) * Rnd.NextSingle();
 
-    private static Color SprayColour(int surface, Color light, float shade) => surface switch
+    private static Color SprayColour(int surface, Color light, float shade, bool road = false) => road ? new Color(0.66f, 0.68f, 0.71f) * light * shade : surface switch
     {
         PopSurface.Slush => new Color(0.50f, 0.47f, 0.43f) * light * shade,
         PopSurface.Ice => new Color(0.86f, 0.94f, 1f) * light * shade,
-        PopSurface.Asphalt => new Color(0.66f, 0.68f, 0.71f) * light * shade,
         _ => new Color(0.97f, 0.985f, 1f) * light * shade,
     };
 
     /// <summary>Spray and tracks for this frame. <paramref name="surface"/>: <see cref="PopSurface"/>.</summary>
-    public void Emit(in PopKartPose p, int rigId, PopFx? fx, PopTrackLayer? tracks, int surface, float camDist, float dt, double age, float stretch)
+    public void Emit(in PopKartPose p, int rigId, PopFx? fx, PopTrackLayer? tracks, int surface, float camDist, float dt, double age, float stretch, bool hard = false, bool moving = false)
     {
         bool grounded = p.State is 0 or 1;
         if (p.State == 2) _lastVy = p.Vel.Y;
@@ -148,25 +148,42 @@ internal sealed class PopWheelRig
         float lat = vel.Dot(right);
         float slip = spd > 2f ? Mathf.Clamp(Mathf.Abs(lat) / spd * 2.2f, 0f, 1f) : 0f;
         if (p.State == 1) slip = Math.Max(slip, 0.55f);
-        bool asph = surface == PopSurface.Asphalt;
+        bool asph = hard && surface == PopSurface.Snow;                         // plowed asphalt, wood decks, platforms: a road, not snow
         var up = _root.GlobalBasis.Y;
 
-        // ---- tracks
+        // ---- tracks and skid marks
+        // braking: deceleration of the (interpolated) speed, low-passed; a lock-up is anything above ~8 m/s^2
+        float decel = dt > 1e-4f && _prevSpd >= 0f ? (_prevSpd - spd) / dt : 0f;
+        _prevSpd = spd;
+        _decelF += (Mathf.Clamp(decel, -5f, 60f) - _decelF) * Math.Min(1f, dt * 14f);
+        float brakeI = grounded && spd > 4f ? Mathf.Clamp((_decelF - 8f) / 14f, 0f, 1f) : 0f;
+        float slipI = grounded && spd > 3f ? Mathf.Clamp((Mathf.Abs(lat) / spd - 0.17f) / 0.45f, 0f, 1f) : 0f;
+        if (p.State == 1 && grounded) slipI = Math.Max(slipI, 0.65f);
+        float skid = Math.Max(slipI, brakeI);
+        bool markable = hard || surface == PopSurface.Ice;
         if (tracks is not null && camDist < TracksNear)
         {
             for (int i = 0; i < 4; i++)
             {
                 var c = _root.ToGlobal(new Vector3(_hub[i].X, 0f, _hub[i].Z * stretch));
-                // asphalt: rolling leaves nothing, a slide lays dark rubber
-                float strength = asph ? (slip > 0.3f ? Mathf.Clamp((slip - 0.3f) * 2.2f, 0.25f, 1f) * Mathf.Clamp(spd / 8f, 0.3f, 1f) : 0f)
-                    : Mathf.Clamp(spd / 7f, 0.2f, 1f) * (slip > 0.35f ? 1.25f : 1f);
-                tracks.Feed(rigId * 4 + i, c, up, Math.Max(_width[i], 0.18f) * (slip > 0.35f ? 1.35f : 1.05f), surface, age, grounded && spd > 1.5f, strength);
+                float w = Math.Max(_width[i], 0.18f);
+                if (markable)
+                {
+                    // a slide loads the rear wheels and the outer front one; a lock-up marks all four
+                    bool loaded = brakeI > 0.01f || i >= 2 || Mathf.Sign(_hub[i].X) == Mathf.Sign(lat == 0 ? 1 : lat);
+                    float s = loaded ? skid * (hard ? 1f : 0.9f) : 0f;
+                    int kind = hard ? PopTrackLayer.Rubber : PopTrackLayer.Scuff;
+                    tracks.Feed(rigId * 4 + i, c, up, w * (hard ? 1.0f : 1.15f), kind, age, grounded && s >= 0.05f, Mathf.Clamp(s, 0f, 1f) * (hard ? 1f : 0.95f), moving ? 0.07f : 1f);
+                    continue;
+                }
+                float strength = Mathf.Clamp(spd / 7f, 0.2f, 1f) * (slip > 0.35f ? 1.25f : 1f);
+                tracks.Feed(rigId * 4 + i, c, up, w * (slip > 0.35f ? 1.35f : 1.05f), surface, age, grounded && spd > 1.5f, strength);
             }
         }
 
         if (fx is null || camDist > SprayFar) return;
         float q = camDist < 32f ? 1f : camDist < 62f ? 0.6f : 0.3f;
-        float surfK = surface switch { PopSurface.Ice => 0.3f, PopSurface.Slush => 0.75f, PopSurface.Deep => 1.8f, PopSurface.Asphalt => 0.2f, _ => 1f };
+        float surfK = surface switch { PopSurface.Ice => 0.3f, PopSurface.Slush => 0.75f, PopSurface.Deep => 1.8f, _ => hard ? 0.2f : 1f };
         float sizeK = surface == PopSurface.Deep ? 1.45f : 1f;
         var light = fx.SnowLight;
         var pr = fx.Particles;
@@ -185,11 +202,11 @@ internal sealed class PopWheelRig
                         float a = R(0, Mathf.Tau);
                         var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
                         float sp = R(1.8f, 3.2f + impact * 0.22f);
-                        pr.Emit(MgParticles.Shape.Puff, c + d * 0.2f, d * sp + Vector3.Up * R(0.8f, 1.8f + impact * 0.1f), SprayColour(surface, light, R(0.88f, 1f)),
+                        pr.Emit(MgParticles.Shape.Puff, c + d * 0.2f, d * sp + Vector3.Up * R(0.8f, 1.8f + impact * 0.1f), SprayColour(surface, light, R(0.88f, 1f), asph),
                             R(0.5f, 0.9f), 0.18f * sizeK, R(0.6f, 1.0f) * sizeK, 2.6f, 2.2f, 0, asph ? 0.3f : 0.7f);
                     }
                 }
-                if (impact > 7f && camDist < 70f) pr.Emit(MgParticles.Shape.GroundRing, _root.GlobalPosition + Vector3.Up * 0.06f, Vector3.Zero, SprayColour(surface, light, 1f), 0.55f, 0.8f, 4.5f, alpha: 0.5f);
+                if (impact > 7f && camDist < 70f) pr.Emit(MgParticles.Shape.GroundRing, _root.GlobalPosition + Vector3.Up * 0.06f, Vector3.Zero, SprayColour(surface, light, 1f, asph), 0.55f, 0.8f, 4.5f, alpha: 0.5f);
             }
         }
 
@@ -208,7 +225,7 @@ internal sealed class PopWheelRig
             var v = back * (spd * R(0.12f, 0.38f)) + Vector3.Up * R(1.6f, 3.0f + spd * 0.06f) + right * R(-1f, 1f) * (0.5f + slip * 2.5f);
             if (surface == PopSurface.Slush) EmitSlush(pr, c, v, light);
             else if (asph)                                                      // a light, low road spray: fine mist off the damp asphalt
-                pr.Emit(MgParticles.Shape.Puff, c + back * 0.1f, v * 0.55f + Vector3.Down * 0.6f, SprayColour(surface, light, R(0.9f, 1f)), R(0.3f, 0.55f),
+                pr.Emit(MgParticles.Shape.Puff, c + back * 0.1f, v * 0.55f + Vector3.Down * 0.6f, SprayColour(surface, light, R(0.9f, 1f), true), R(0.3f, 0.55f),
                     R(0.1f, 0.16f), R(0.4f, 0.7f), 1.2f, 2.4f, 0, 0.22f);
             else if (Rnd.Next(3) == 0)
                 pr.Emit(MgParticles.Shape.Drop, c, v * 1.9f + Vector3.Up * 1.5f, SprayColour(surface, light, 1f), R(0.35f, 0.6f), 0.1f, 0.05f, 9f, 0.4f, 0, 0.95f);
@@ -235,6 +252,7 @@ internal sealed class PopWheelRig
                     pr.Emit(MgParticles.Shape.Puff, c, v * 0.3f + Vector3.Up * 0.4f, new Color(0.80f, 0.80f, 0.82f) * light * R(0.9f, 1f), R(0.7f, 1.2f),
                         R(0.2f, 0.3f), R(1.0f, 1.6f), -0.2f, 2.8f, 0, 0.3f);
                 else pr.Emit(MgParticles.Shape.Puff, c, v, SprayColour(surface, light, R(0.86f, 1f)), R(0.35f, 0.7f), 0.1f * sizeK, R(0.4f, 0.75f) * sizeK, 3.4f, 1.9f, 0, 0.6f);
+                if (slip > 0.55f && R(0, 1) < 0.25f) KartFireSmoke.Of(pr).Tyre(c, v * 0.35f, slip);
             }
         }
 

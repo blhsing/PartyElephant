@@ -17,7 +17,7 @@ public sealed class PropParts
 
     public static Material MaterialFor(string key, bool world)
     {
-        if (!key.StartsWith('@')) return PbrLib.Mat(key, world, true, PbrLib.Describe(key).Tex is null ? Colors.White : new Color(0.55f, 0.55f, 0.55f));
+        if (!key.StartsWith('@')) return PbrLib.Mat(key, world, true, PbrLib.Describe(key).Tex is not { } tid || tid.StartsWith("lib:") ? Colors.White : new Color(0.55f, 0.55f, 0.55f));
         if (SpecialCache.TryGetValue(key, out var c)) return c;
         StandardMaterial3D m = key switch
         {
@@ -495,7 +495,7 @@ public static class PopArenaModels
         var p = new PropParts();
         float topY = 4.5f;
         var walls = p.For("gingerbreadBakedBoard");
-        var ic = p.For("@paper");
+        var ic = p.For("royalIcing");
         var gl = p.For("@glow");
         int seg = 12; float rw = 6.35f;
         for (int i = 0; i < seg; i++)
@@ -504,7 +504,7 @@ public static class PopArenaModels
             var b0 = new Vector3(MathF.Sin(a0) * rw, 0, -MathF.Cos(a0) * rw); var b1 = new Vector3(MathF.Sin(a1) * rw, 0, -MathF.Cos(a1) * rw);
             var t0 = b0 + new Vector3(0, topY - 0.3f, 0); var t1 = b1 + new Vector3(0, topY - 0.3f, 0);
             var mid = (b0 + b1) * 0.5f; var dir = mid.Normalized(); var o = dir * 0.04f;
-            walls.Quad(b0, b1, t1, t0, C("C27A32"), false, dir);
+            walls.Quad(b0, b1, t1, t0, C("F2E6DA"), false, dir);   // the baked-biscuit scan carries the colour
             for (int k = 0; k < 4; k++)
             {
                 float f0 = k / 4f, f1 = (k + 1) / 4f;

@@ -37,7 +37,7 @@ uniform vec3 paint_white : source_color = vec3(0.86, 0.87, 0.85);
 uniform vec3 paint_yellow : source_color = vec3(0.92, 0.70, 0.16);
 uniform float arena_r = 34.0;           // radius of the glass (the yellow edge line runs just inside it)
 uniform float snow_scale = 0.22;
-uniform float rock_scale = 0.16;
+uniform float rock_scale = 0.42;     // granite tiles every ~2.4 m (the scan's real size; 0.16 blew it up into smears)
 uniform float normal_strength = 1.0;
 uniform float glitter = 1.0;
 uniform float rock_start = 0.30;
@@ -218,13 +218,21 @@ void fragment() {
 		w /= (w.x + w.y + w.z);
 		vec2 ux = wp.zy * rock_scale, uy = wp.xz * rock_scale, uz = wp.xy * rock_scale;
 		vec3 ra = texture(rock_a, ux).rgb * w.x + texture(rock_a, uy).rgb * w.y + texture(rock_a, uz).rgb * w.z;
+		// a coarse octave (rotated, ~9 m) breaks the tiling into strata and boulders of different tone
+		float cs = 0.27;
+		vec3 rc = texture(rock_a, ux.yx * cs + 0.31).rgb * w.x + texture(rock_a, uy.yx * cs + 0.57).rgb * w.y + texture(rock_a, uz.yx * cs + 0.13).rgb * w.z;
+		ra *= mix(0.78, 1.22, clamp(dot(rc, vec3(0.333)) * 1.6 - 0.3, 0.0, 1.0));
 		float rr = texture(rock_r, ux).r * w.x + texture(rock_r, uy).r * w.y + texture(rock_r, uz).r * w.z;
 		vec3 tx = tn(rock_n, ux), ty = tn(rock_n, uy), tz = tn(rock_n, uz);
 		tx = vec3(tx.xy + N.zy, abs(tx.z) * N.x);
 		ty = vec3(ty.xy + N.xz, abs(ty.z) * N.y);
 		tz = vec3(tz.xy + N.xy, abs(tz.z) * N.z);
 		vec3 rn = normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
-		albedo = mix(albedo, ra * rock_tint * 1.1, wRock);
+		// snow lodged on the ledges of the face (upward-facing facets of the detail normal)
+		float lodge = smoothstep(0.55, 0.8, rn.y) * smoothstep(0.35, 0.6, vnoise(wp.xz * 1.3 + wp.y * 0.7));
+		vec3 lodgeCol = texture(pow_a, wp.xz * snow_scale * 0.8).rgb * snow_tint;
+		vec3 rockCol = mix(ra * rock_tint * 1.1, lodgeCol, lodge * 0.85);
+		albedo = mix(albedo, rockCol, wRock);
 		rough = mix(rough, clamp(rr, 0.5, 1.0), wRock);
 		Nw = normalize(mix(Nw, rn, wRock));
 		spec = mix(spec, 0.35, wRock);

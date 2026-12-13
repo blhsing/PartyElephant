@@ -24,7 +24,7 @@ public sealed partial class PopArenaScene
     public Snowfall Snow { get; private set; } = null!;
     public int DrawStats { get; private set; }
     public IReadOnlyList<Vector3> CameraSpots => _spots;
-    /// <summary>Big static solids (tree, house, workshop, tunnel portals, gift mound) for ray tests and camera push-out.</summary>
+    /// <summary>Every camera solid (landmarks, walls, mound, carousel posts, and the dressing and terrain taller than ~1 m) for ray tests and camera push-out.</summary>
     public IReadOnlyList<OccluderVolume> Occluders => _occ;
     public IReadOnlyList<(string Name, Vector3 Pos)> Landmarks => _landmarks;
     public double BuildMs { get; private set; }
@@ -50,11 +50,12 @@ public sealed partial class PopArenaScene
         void Stage(string n) { double t = Log.Now; Log.Info("pop", $"  stage {n}: {(t - ts) * 1000:0} ms, mesh nodes so far {DrawStats}"); ts = t; }
         BuildEnvironment(); Stage("environment");
         BuildTerrain(); Stage("terrain");
-        BuildLandmarks(); Stage("landmarks");
+        BuildLandmarks(); BuildFloorSolids(); Stage("landmarks");
         PlanCameraSpots(); Stage("spots");
         BuildDressing(); Stage("dressing");
         BuildElements(); Stage("elements");
         BuildBoxes(); Stage("boxes"); FreeModelCache();
+        RecheckCameraSpots(); Stage("spot recheck");
         BuildZoneFx(); Stage("zone");
         Snow = new Snowfall(Radius > 70 ? 6500 : 4800, 700, 80f) { Layers = PopLayers.World };
         Root.AddChild(Snow);
@@ -195,7 +196,7 @@ public sealed partial class PopArenaScene
             if (CameraClearance.InsideAny(ToN(p), _occ, 1.5f)) continue;
             if (p.Y < CameraSafeY(p.X, p.Z)) p.Y = CameraSafeY(p.X, p.Z);
             int clear = 0;
-            foreach (var q in ring) if (LineClear(p, q)) clear++;
+            foreach (var q in ring) if (LineClear(p, q) && ConeClear(p, q, 1.2f)) clear++;
             if (clear >= 4) _spots.Add(p);
         }
         int kept = _spots.Count;
@@ -226,14 +227,14 @@ public sealed partial class PopArenaScene
     // ---- camera support: clearance and occluder fade ----
 
     /// <summary>The lowest y a camera may have at (x,z): above the terrain, ledges and any solid it is over.</summary>
-    public float CameraSafeY(float x, float z) => CameraClearance.SafeY(x, z, HeightAt, _occ, 1.6f);
+    public float CameraSafeY(float x, float z) { var p = new Vector3(x, 0, z); return CameraClearance.SafeY(x, z, HeightAt, NearVolumes(p, p, 1.5f), 1.6f); }
 
     /// <summary>Pushes a camera out of terrain, solids and the dome, then pulls it toward <paramref name="subject"/> until nothing blocks the view.</summary>
     public Vector3 PushOut(Vector3 camPos, Vector3 subject, float radius)
-        => FromN(CameraClearance.PushOut(ToN(camPos), ToN(subject), radius, HeightAt, CeilingAt, _occ, Radius - 1.5f));
+        => FromN(CameraClearance.PushOut(ToN(camPos), ToN(subject), radius, HeightAt, CeilingAt, NearVolumes(camPos, subject, radius + 8f).ToList(), Radius - 1.5f));
 
-    /// <summary>Segment test against the terrain and the landmark solids (trees and small dressing are not tested: they fade instead).</summary>
-    public bool LineClear(Vector3 a, Vector3 b) => CameraClearance.LineClear(ToN(a), ToN(b), HeightAt, _occ, 1.0f, 0.15f);
+    /// <summary>Segment test against the terrain and every solid (landmarks, walls, and the dressing taller than ~1 m: trees, rocks, drifts, shelves).</summary>
+    public bool LineClear(Vector3 a, Vector3 b) => CameraClearance.LineClear(ToN(a), ToN(b), HeightAt, NearVolumes(a, b, 0.5f), 1.0f, 0.15f);
 
     /// <summary>Per frame: fade every prop within ~3 m of a camera or between a camera and a subject (main, inset and split-screen cells together).</summary>
     public void SetOcclusion(IReadOnlyList<Vector3> cams, IReadOnlyList<Vector3> subjects)

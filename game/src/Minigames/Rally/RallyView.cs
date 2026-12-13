@@ -319,6 +319,7 @@ public partial class RallyView : MgView
             case "crash":
                 if (k is null) break;
                 Fx.Hit(k.Pos + up * 0.8f, 0.9f + Math.Min(v, 20) / 25f, 5);
+                if (Near(k.Pos, 120)) KartFireSmoke.Of(Fx).Crash(k.Pos + up * 0.6f, v);
                 if (Near(k.Pos, 70)) Mg.Sfx("bump", -4, 0.9f, 0.1);
                 if (Near(k.Pos, 40)) Shake(Math.Clamp(v / 24f, 0.1f, 0.5f));
                 if (v >= 14) HlFlare(k.Pos + up, 0.7f);
@@ -328,7 +329,7 @@ public partial class RallyView : MgView
                 if (k is not null && v >= 6 && Near(k.Pos, 50)) { Fx.Sparks(k.Pos + up * 0.8f, Mg.Gold, 3, 3f, 0.14f, 0.3f); Mg.Sfx("bump", -9, 1.2f, 0.12); }
                 break;
             case "boost":
-                if (k is not null && v >= 1 && Near(k.Pos, 80)) { Fx.Sparks(k.Pos + up * 0.6f, TierColor((int)v), 8 + 4 * (int)v, 5f, 0.2f, 0.5f); Mg.Sfx("dash_whoosh", -9, 1f + 0.1f * v, 0.15); }
+                if (k is not null && v >= 1 && Near(k.Pos, 80)) { Fx.Sparks(k.Pos + up * 0.6f, TierColor((int)v), 8 + 4 * (int)v, 5f, 0.2f, 0.5f); Mg.Sfx("dash_whoosh", -9, 1f + 0.1f * v, 0.15); KartFireSmoke.Of(Fx).Backfire(k.Exhaust, -k.Fwd, k.Fwd * k.Speed); }
                 break;
             case "landHard":
                 if (k is not null && Near(k.Pos, 80)) { Fx.Puff(k.Pos + up * 0.2f, 0.9f, 6, new Color("F2FBFF")); Mg.Sfx("boing", -9, 0.8f, 0.15); }
@@ -779,20 +780,20 @@ public partial class RallyView : MgView
                 foreach (float sd in new[] { -0.8f, 0.8f })
                     Fx.Emit(MgParticles.Shape.Sparkle, k.Pos + back * 1.0f + rs * sd + up * 0.2f, back * 2f + rs * sd * 2f + up * Fx.Rand(1f, 3f), TierColor(tier),
                         Fx.Rand(0.25f, 0.45f), 0.26f + 0.06f * tier, 0.05f, 7f, 1f, Fx.Rand(-6, 6));
+                if (Fx.Rand(0, 1) < 0.35f + 0.15f * tier) KartFireSmoke.Of(Fx).Tyre(k.Pos + back * 1.0f + rs * (Fx.Rand(0, 1) < 0.5f ? -0.8f : 0.8f), k.Fwd * k.Speed * 0.35f + back * 1.5f, 0.4f + 0.2f * tier);
             }
             // boost flame
             if (k.Boost && now - k.FlameAt > 0.03)
             {
                 k.FlameAt = now;
                 var back = -k.Fwd;
-                Fx.Emit(MgParticles.Shape.Puff, k.Exhaust + up * 0.1f, back * Fx.Rand(3f, 6f) + up * Fx.Rand(0, 0.6f), Mg.Tangerine.Lerp(Mg.Gold, Fx.Rand(0, 1)),
-                    Fx.Rand(0.18f, 0.3f), 0.42f, 0.1f, 0, 1.5f, 0, 0.9f);
+                KartFireSmoke.Of(Fx).Boost(k.Exhaust + up * 0.1f, back, k.Fwd * k.Speed);
             }
             // the engines rev on the grid
             if (_cur!.Tm < 0.03f && now - k.DustAt > 0.2 && Session.Phase == Phase.Countdown)
             {
                 k.DustAt = now;
-                Fx.Emit(MgParticles.Shape.Puff, k.Exhaust, -k.Fwd * 0.8f + up * 0.5f, new Color("DCEBFA"), 0.5f, 0.2f, 0.6f, -0.2f, 2f, 0, 0.5f);
+                KartFireSmoke.Of(Fx).Exhaust(k.Exhaust, -k.Fwd * 0.8f + up * 0.5f);
             }
         }
     }

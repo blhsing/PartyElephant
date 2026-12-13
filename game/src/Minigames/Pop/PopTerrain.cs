@@ -189,6 +189,35 @@ public sealed partial class PopArenaScene
     /// <summary>The visual terrain surface height at a point (sim height plus relief).</summary>
     public float HeightAt(float x, float z) => _h.Length == 0 ? 0f : Bilinear(_h, x, z);
 
+    /// <summary>Height of the terrain MESH under a point: the same two triangles per cell the mesh is built from (not the bilinear blend of <see cref="HeightAt"/>).</summary>
+    public float MeshHeightAt(float x, float z)
+    {
+        if (_h.Length == 0) return 0f;
+        var (ix, iz, fx, fz) = Cell(x, z);
+        float a = _h[iz * _n + ix], b = _h[iz * _n + ix + 1], c = _h[(iz + 1) * _n + ix], d = _h[(iz + 1) * _n + ix + 1];
+        return fx + fz <= 1f ? a + fx * (b - a) + fz * (c - a) : d + (1f - fx) * (c - d) + (1f - fz) * (b - d);
+    }
+
+    /// <summary>How far above the sim ground a grounded kart is drawn so its wheels sit exactly on the visible mesh. Where the sim ground is not the mesh (ice shelves, decks, ramps) the plain relief is used.</summary>
+    public float RideOffset(float x, float z, float simY)
+    {
+        if (_h.Length == 0) return 0f;
+        float off = MeshHeightAt(x, z) - simY;
+        return off > -0.05f && off < 8f ? MathF.Max(0f, off) : ReliefAt(x, z);
+    }
+
+    /// <summary>Powder puffs as boxes (x, z half extents, y bottom, y top) for the snow-over-wheels diagnostic.</summary>
+    public readonly List<(float X, float Z, float Rot, float Ax, float Az, float Y0, float Y1)> SnowBlobs = new();
+
+    /// <summary>Is the point inside any line-of-sight solid (dressing, drift, ice shelf)?</summary>
+    public string SolidInfo(Vector3 p) { foreach (var v in _occ) if (v.Y1 > p.Y + 0.5f && v.Contains(new System.Numerics.Vector3(p.X, p.Y, p.Z))) return $"round={v.Round} c=({v.X:0.0},{v.Z:0.0}) h=({v.Hx:0.0},{v.Hz:0.0}) y={v.Y0:0.0}..{v.Y1:0.0}"; return ""; }
+
+    public bool InsideSolid(Vector3 p, float pad = 0f)
+    {
+        foreach (var v in _occ) if (v.Y1 > p.Y + 0.5f && v.Contains(new System.Numerics.Vector3(p.X, p.Y, p.Z), pad)) return true;
+        return false;
+    }
+
     private void BuildTerrain()
     {
         float R = Radius;
@@ -276,7 +305,7 @@ public sealed partial class PopArenaScene
             {
                 float s = 0; int c = 0;
                 for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) { int a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= N || b >= N) continue; s += sim[b * N + a]; c++; }
-                simV[j * N + i] = MathF.Max(sim[j * N + i], s / c);
+                { float mean = s / c, sv = sim[j * N + i]; simV[j * N + i] = mean - sv > 0.7f ? sv : MathF.Max(sv, mean); }   // never lift the low foot of a step: karts drive there
             }
         // ---- snow cover: the floors are plowed asphalt; the snow lies banked at the glass, dusts the feet and brows of the raised ground and lies in a few
         // thin wind-blown streaks. Never on an ice patch (the shader keeps the ice clear).
@@ -476,31 +505,44 @@ public sealed partial class PopArenaScene
     private void BuildPuffs()
     {
         float R = Radius;
+        var mesh = PopMeshUtil.Blob(3, 10, 16, 0.18f, 2.2f, 0.25f);
+        float halfXz = MathF.Max(mesh.GetAabb().Size.X, mesh.GetAabb().Size.Z) * 0.5f;
         var pts = new List<(Vector3 P, Vector3 S, float Rot)>();
         int rim = (int)(MathF.Tau * R / 3.2f);
         for (int i = 0; i < rim; i++)
         {
             float a = MathF.Tau * i / rim + PopNoise.Hash(i, 1.1f) * 0.05f;
-            float r = R + 0.2f - 0.8f * PopNoise.Hash(i, 2.2f);
             float sz = 1.4f + 1.6f * PopNoise.Hash(i, 3.3f);
+            float r = MathF.Max(R, Model.RimRadius) + 1.2f + sz * 1.5f * halfXz + 0.8f * PopNoise.Hash(i, 2.2f);   // inner edge of the whole puff (its widest side) stays outside the drivable rim   // the whole puff stays outside the drivable rim
             pts.Add((new Vector3(MathF.Sin(a) * r, -0.15f, -MathF.Cos(a) * r), new Vector3(sz * 1.5f, sz * (0.35f + 0.5f * PopNoise.Hash(i, 4.4f)), sz), a));
         }
-        // at the feet of the hills and mounds, on the lower side
-        foreach (var f in Model.Floors)
+        if (System.Environment.GetEnvironmentVariable("POP_LEGACY_SNOW") == "1")
         {
-            if (f.Y < 4f || f.Shape != "rect" || f.Support is "ice") continue;
-            for (int s = 0; s < 14; s++)
+            for (int i = 0; i < pts.Count; i++) { var q = pts[i]; float a = MathF.Atan2(q.P.X, -q.P.Z); float r0 = R + 0.2f - 0.8f * PopNoise.Hash(i, 2.2f); pts[i] = (new Vector3(MathF.Sin(a) * r0, q.P.Y, -MathF.Cos(a) * r0), q.S, q.Rot); }
+            foreach (var f in Model.Floors)
             {
-                float a = PopNoise.Hash(s, f.X) * MathF.Tau;
-                float ex = MathF.Sign(MathF.Cos(a)) * (f.Hx + 1.2f), ez = MathF.Sign(MathF.Sin(a)) * (f.Hz + 1.2f);
-                float px = f.X + ex * (0.6f + 0.5f * PopNoise.Hash(s, 5.5f)), pz = f.Z + ez * (0.6f + 0.5f * PopNoise.Hash(s, 6.6f));
-                if (SimH(px, pz) > 0.3f || InFootprint(px, pz)) continue;
-                float sz = 1.0f + 1.3f * PopNoise.Hash(s, 8.1f);
-                pts.Add((new Vector3(px, ReliefAt(px, pz) - 0.1f, pz), new Vector3(sz * 1.6f, sz * 0.5f, sz), a));
+                if (f.Y < 4f || f.Shape != "rect" || f.Support is "ice") continue;
+                for (int s = 0; s < 14; s++)
+                {
+                    float a = PopNoise.Hash(s, f.X) * MathF.Tau;
+                    float ex = MathF.Sign(MathF.Cos(a)) * (f.Hx + 1.2f), ez = MathF.Sign(MathF.Sin(a)) * (f.Hz + 1.2f);
+                    float px = f.X + ex * (0.6f + 0.5f * PopNoise.Hash(s, 5.5f)), pz = f.Z + ez * (0.6f + 0.5f * PopNoise.Hash(s, 6.6f));
+                    if (SimH(px, pz) > 0.3f || InFootprint(px, pz)) continue;
+                    float sz = 1.0f + 1.3f * PopNoise.Hash(s, 8.1f);
+                    pts.Add((new Vector3(px, ReliefAt(px, pz) - 0.1f, pz), new Vector3(sz * 1.6f, sz * 0.5f, sz), a));
+                }
             }
         }
         if (pts.Count == 0) return;
-        var mesh = PopMeshUtil.Blob(3, 10, 16, 0.18f, 2.2f, 0.25f);
+        SnowBlobs.Clear();
+        var lb = mesh.GetAabb();
+        foreach (var q in pts)
+        {
+            var wb = new Transform3D(new Basis(Vector3.Up, q.Rot).Scaled(q.S), q.P + new Vector3(0, q.S.Y * 0.2f, 0)) * lb;
+            SnowBlobs.Add((q.P.X, q.P.Z, q.Rot, lb.Size.X * 0.5f * q.S.X, lb.Size.Z * 0.5f * q.S.Z, wb.Position.Y, wb.End.Y));
+        }
+        // drifts taller than ~1 m are camera solids (no camera behind or inside a powder bank)
+        AddInstanceSolids(pts.Select(q => new Transform3D(new Basis(Vector3.Up, q.Rot).Scaled(q.S), q.P + new Vector3(0, q.S.Y * 0.2f, 0))).ToList(), mesh.GetAabb(), SolidShape.Blob);
         var mm = AddMulti(_geo, "PowderPuffs", mesh, PbrLib.Mat("powderSnowDrift", false, false), pts.Count);
         mm.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
         for (int i = 0; i < pts.Count; i++)
@@ -509,5 +551,8 @@ public sealed partial class PopArenaScene
             mm.Multimesh.SetInstanceTransform(i, new Transform3D(b, pts[i].P + new Vector3(0, pts[i].S.Y * 0.2f, 0)));
             mm.Multimesh.SetInstanceColor(i, Colors.White);
         }
+        var fxf = new List<Transform3D>(pts.Count);
+        foreach (var q in pts) fxf.Add(new Transform3D(new Basis(Vector3.Up, q.Rot).Scaled(q.S), q.P + new Vector3(0, q.S.Y * 0.2f, 0)));
+        _fade.AddInstances([mm], [Transform3D.Identity], fxf, MathF.Max(lb.Size.X, lb.Size.Z) * 0.5f, lb.GetCenter().Y);
     }
 }
