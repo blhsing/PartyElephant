@@ -287,7 +287,7 @@ export class PopKartSim {
     const ign = car.ignore;
     let capMul = surfaceCap(surf), gripS = surfaceGrip(surf);
     if (surf === SURF.snow || surf === SURF.deepSnow) { capMul = 1 - (1 - capMul) * (1 - ign); gripS = 1 - (1 - gripS) * (1 - 0.5 * ign); }
-    if (surf === SURF.mud || surf === SURF.slush || surf === SURF.jelly) { capMul = 1 - (1 - capMul) * (1 - 0.5 * ign); gripS = 1 - (1 - gripS) * (1 - 0.25 * ign); }
+    if (surf === SURF.mud || surf === SURF.slush || surf === SURF.jelly || surf === SURF.trail) { capMul = 1 - (1 - capMul) * (1 - 0.5 * ign); gripS = 1 - (1 - gripS) * (1 - 0.25 * ign); }
     if (surf === SURF.ice || surf === SURF.icing || surf === SURF.oil) gripS *= car.iceGrip ?? 1;
     gripS *= this._zoneGrip();
     if (this.shakeTicks > 0) gripS *= P.shakeGrip;

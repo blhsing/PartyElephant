@@ -403,6 +403,9 @@ public static partial class RallyTrackValidator
         // elements on the baked pieces
         for (int pi = 0; pi < pieces.Length; pi++) ValidateElementsBaked(t, pieces[pi], pi == 0 ? "main road" : $"route '{pieces[pi].RouteId}'", err);
 
+        // boosts, slow patches and grip hazards never close the whole width: a clear lane of plain road is always left
+        for (int pi = 0; pi < pieces.Length; pi++) ValidateClearLane(pieces[pi], pi == 0 ? "main road" : $"route '{pieces[pi].RouteId}'", err);
+
         // tunnels: roof high enough for the flight inside it
         for (int pi = 0; pi < pieces.Length; pi++)
         {
@@ -429,6 +432,59 @@ public static partial class RallyTrackValidator
                 }
             }
         }
+    }
+
+    /// <summary>Narrowest lane of plain road (m) a boost, slow patch or grip hazard must leave beside it: a kart width plus a margin.</summary>
+    public const float MinClearLane = 2f * JingleRally.KartRadius + 1.3f;
+
+    /// <summary>True for the surfaces that are plain road to drive on: road, the unpaved trail of a shortcut and the verge.</summary>
+    public static bool IsPlainSurface(RallySurface s) => s is RallySurface.Road or RallySurface.Trail or RallySurface.Verge;
+
+    /// <summary>
+    /// Path choice (docs/RALLY_TRACK.md "Clear lane"): along the whole piece, the widest lateral run of plain road (no boost or slow surface,
+    /// no grip hazard, no boost or slow strip) must be at least <see cref="MinClearLane"/> wide, so every boost is a line to take and every
+    /// patch a thing to drive around, never a stretch every kart must cross.
+    /// </summary>
+    private static void ValidateClearLane(RallyTrackModel p, string label, Action<string> err)
+    {
+        const int N = 48;
+        var strips = p.Elements.Where(e => e.Kind is RallyElementKind.BoostStrip or RallyElementKind.SlowStrip).ToArray();
+        var plain = new bool[N + 1];
+        float failFrom = -1f, worst = float.MaxValue, failTo = 0f;
+        void Flush()
+        {
+            if (failFrom < 0f) return;
+            err($"{label}: from s {failFrom:F0} to {failTo:F0} m (u {p.U[Array.FindIndex(p.S, v => v >= failFrom)]:F2}) the boosts, slow patches and hazards leave only {worst:F1} m of plain road side by side; leave a clear lane of at least {MinClearLane:F1} m (make the patch narrower or move it to one side)");
+            failFrom = -1f; worst = float.MaxValue;
+        }
+        for (int k = 0; k < p.Count; k++)
+        {
+            if (!p.HasGroundAtU(p.U[k])) { Flush(); continue; }
+            float half = p.Half[k], s = p.S[k];
+            for (int i = 0; i <= N; i++)
+            {
+                float lat = -1f + 2f * i / N;
+                var tp = new TrackPos { U = p.U[k], S = s, D = lat * half * 0.999f, Half = half, Section = p.SectionAt(k) };
+                bool ok = IsPlainSurface(p.SurfaceAt(tp));
+                if (ok)
+                    foreach (var e in strips)
+                        if (s >= e.S0 && s <= e.S1 && lat >= e.LatMin && lat <= e.LatMax) { ok = false; break; }
+                plain[i] = ok;
+            }
+            float best = 0f; int run = 0;
+            for (int i = 0; i <= N; i++)
+            {
+                run = plain[i] ? run + 1 : 0;
+                if (run > 1) best = MathF.Max(best, (run - 1) * 2f * half / N);
+            }
+            if (best + 0.01f < MinClearLane)
+            {
+                if (failFrom < 0f) failFrom = s;
+                failTo = s; worst = MathF.Min(worst, best);
+            }
+            else Flush();
+        }
+        Flush();
     }
 
     private static float VergeReach(RallyTrackModel p, int k)

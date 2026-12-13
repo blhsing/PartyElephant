@@ -64,13 +64,13 @@ profile(P,[[0,5],[6,5],[10,2],[12,2],[20,14],[23,15],[26,15],[30,9],[32,9],
 
 const L='left',R='right',B='both'
 function section(id,nameEn,nameZh,u1,vergeGround,support,note,bands,
- {surface='road',ceiling=0,lights='',vergeLimit=15}={},r=t){
+ {surface='road',ceiling=0,lights='',vergeLimit=15,trail=''}={},r=t){
  const dressing=[{kind:support,side:B,offset:7,depth:22,density:1,clearMargin:7,note:'support: '+note}]
  for(const [kind,side,spacing,offset,from=0,to=1,hint] of bands){
   dressing.push({kind,side,offset,depth:spacing?3:8,density:spacing ? .9 : .72,spacing,from,to,clearMargin:7,note:hint})
  }
  r.sections.push({id,nameEn,nameZh,u0:r.sections.at(-1)?.u1??0,u1,surface,leftEdge:'verge',rightEdge:'verge',
-  vergeLimit,vergeGround,dressing,ceiling,lights})
+  vergeLimit,vergeGround,dressing,ceiling,lights,...(trail?{trail}:{})})
 }
 function zone(surface,u0,u1,latMin,latMax,r=t){r.surfaceZones.push({u0,u1,surface,latMin,latMax})}
 function el(kind,id,u0,values,latMin=-1,latMax=1,u1,route,note){t.elements.push({id,kind,u0,u1,latMin,latMax,values,route,note})}
@@ -122,14 +122,19 @@ mark('chalet','lakeLodge',365,5,-65,-Math.PI/2,17,'Silver bells and a moonlit sk
 mark('nick','santa',302,-2,59,.322,43,'Face uphill along the incoming road. Stretch the sack back to u89. Arch the coat above the lane and leave 7 m outside each edge to the boots. Swing the left-edge mitten at u92.35 and split the gold belt at the lip.')
 mark('bakery','gingerbreadVillage',230,3,230,0,21,'Gumdrop clock tower, sugar-dusted gables and gingerbread stalls on a crescent.')
 
+// Patches never close the road (validator rule "clear lane"): each leaves a lane of plain road (the hazards in the road take 25..60 % of the
+// width, the drifts at the verge less), so the line through them is a choice: alternate sides, clip the racing line, or go around.
 zone('snow',16,18,.66,1)
 zone('slush',29,31,.6,1)
 zone('deepSnow',37,38.7,-1,-.65)
-zone('snow',70,72.8,-1,.35)
+zone('snow',70,72.8,-1,.15)
 zone('deepSnow',72.8,74,.68,1)
-zone('ice',82.3,88.8,-1,1)
-zone('slush',80.4,83.1,-1,1)
-zone('snow',99.7,105.5,-1,1)
+// Mirrorbell Lake: spillway slush on the left, then black ice on the right, then on the left (a syrup strip on the right between them)
+zone('slush',80.4,82.1,-1,-.15)
+zone('ice',82.3,84.9,-.1,1)
+zone('ice',85.1,88.8,-1,-.1)
+// Gingerbread Crescent: a drift over the right half, jelly spilled on the left; the clean lane is between them
+zone('snow',99.7,105.5,-.05,1)
 zone('jelly',102,103.2,-1,-.6)
 zone('snow',110,112,.55,1)
 el('icicle','spray',26.3,{period:4.3,warn:1.3,radius:1.6,phase:.22},.57,.57)
@@ -152,13 +157,15 @@ for(const u of [6.2,14,21,32,39,45,51,62,72,80,88.5,93,100,107,116]){
 
 // Each fork has open aprons at the ends. Only the inner run can have a roof.
 // Coordinates are absolute x,z,width. The profile shares the main road's two endpoint heights.
-function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,note,bands,ceiling=0,lights='cool'){
+// Shortcuts are never paved: each is an unexpectedly drivable path (surface 'trail', a little less grip and top speed than
+// asphalt) whose look is the trail style: dirt (rutted logging track), snowmobile (packed sled track), creek (frozen creek bed), gravel.
+function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,note,bands,ceiling=0,lights='cool',trail='dirt'){
  const r={...road(),id,nameEn,nameZh,kind,sign,fromU,toU,risk,gainMin:1,gainMax:4}
  r.points=coords.map(([x,z,w=9])=>({x,y:0,z,w,bank:0}))
  const n=r.points.length-1
  // Keep both surfaces level until they separate to avoid switching roads over a step.
  profile(r.points,[[0,P[fromU].y],[2,P[fromU].y],[n,P[toU].y]])
- const opts={vergeLimit:11}
+ const opts={vergeLimit:11,surface:'trail',trail}
  if(ceiling){
   section(id+'In',nameEn+' Approach',nameZh+'入口',2,ground,support,note,[
    ['flags',id==='sugar'?R:L,7,9,.65,1],['snowBank',B,0,10,.65,1]],opts,r)
@@ -174,24 +181,24 @@ function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,no
 }
 const veil=fork('veil','Silver Veil','銀瀑密道','frozenWaterfall','VEIL • ICE CAVE',23,37,.98,[
  [-101,-295,10],[-115,-279],[-128,-264],[-136,-252],[-140,-242],[-139,-233],[-133,-228],[-117,-223],[-91,-217,11]
-],'frozen','hillside','Cut a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore.',[
- ['frozenWaterfall',R,0,9],['iceCaveMouth',B,0,8],['lights',L,8,9]],6)
+],'snow','hillside','Follow the frozen creek that feeds the falls: a glassy creek bed over pebbles, snowy banks with frozen reeds, then a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore.',[
+ ['frozenWaterfall',R,0,9],['iceCaveMouth',B,0,8],['lights',L,8,9]],6,'cool','creek')
 zone('slush',2.5,4.6,.43,1,veil)
 el('icicle','veilShard',3.8,{period:3.2,warn:1.1,radius:1.6,phase:.4},.64,.64,undefined,veil.id)
 
 const floe=fork('floe','Floe Hop','浮冰跳台','jump','FLOE • JUMP',79,89,.96,[
  [233,-111,11],[252,-99],[271,-87],[286,-74],[296,-65],[308,-54],[318,-42],[323,-29],[324,-16,11]
-],'frozen','iceLedge','Two jagged floes with open water from u3 to u4. Keep the entire gap clear.',[
- ['iceShore',R,0,8,.19,.37],['flags',R,7,8,.21,.36],['iceShore',R,0,9,.52,.76],['lights',R,6,8,.54,.73]])
+],'frozen','iceLedge','The ice fishers\' snowmobile track across the lake: packed sled ruts and marker poles out to a timber jetty that kicks off over the open lead, two jagged floes with open water from u3 to u4. Keep the entire gap clear.',[
+ ['iceShore',R,0,8,.19,.37],['flags',R,7,8,.21,.36],['iceShore',R,0,9,.52,.76],['lights',R,6,8,.54,.73]],0,'cool','snowmobile')
 floe.ramps.push({u0:2.2,u1:3,pitch:.31})
 floe.gaps.push({u0:3,u1:4})
 zone('slush',1.7,2.3,.5,1,floe)
-zone('ice',4.3,6,-1,.36,floe)
+zone('ice',4.3,6,-1,-.35,floe)
 
 const alley=fork('sugar','Sugar Snow Alley','糖雪小巷','alley','SUGAR • HILL TUNNEL',98,108,.87,[
  [284,122,10],[271,135],[256,141],[240,146],[222,147],[205,148],[189,147],[174,146],[159,139,11]
-],'snow','hillside','Open a snowy lane between orchard gardens and bore the middle through the sugar hill.',[
- ['tunnelPortal',B,0,8],['lanterns',R,7,8],['rocks',L,0,10]],7,'cool')
+],'snow','hillside','An old woodcutters\' track: a rutted dirt lane between the orchard gardens (mud ruts, frozen puddles, roots and logs), bored through the sugar hill as a timber-propped adit.',[
+ ['tunnelPortal',B,0,8],['lanterns',R,7,8],['rocks',L,0,10]],7,'cool','dirt')
 zone('snow',2.2,4.7,-1,-.65,alley)
 zone('jelly',4.3,5.1,-1,-.66,alley)
 el('giftBox','toffee',3.6,{radius:1.2,respawn:6},-.69,-.69,undefined,alley.id)
@@ -204,7 +211,7 @@ const dest=process.argv[2]??'.local/work/santa2.json'
 mkdirSync(dirname(dest),{recursive:true})
 // Speed strips (shared strip element): placements from the design note.
 const STRIPS=[['main',12.4,12.9,-.35,.55,'boost'],['veil',1.15,1.45,-.65,-.05,'boost'],['main',25.1,25.55,.1,.95,'slow'],['main',33.1,33.6,-.55,.25,'boost'],['main',51.4,51.9,-.55,.35,'boost'],
- ['main',56.8,57.2,.35,1,'slow'],['main',70.25,70.75,-.95,-.05,'slow'],['main',75.4,75.9,-.55,.55,'boost'],['floe',.9,1.2,-.55,.1,'boost'],['main',86.7,87.1,-1,-.4,'slow'],
+ ['main',56.8,57.2,.35,1,'slow'],['main',70.25,70.75,-.95,-.05,'slow'],['main',75.4,75.9,-.55,.55,'boost'],['floe',.9,1.2,-.55,.1,'boost'],['main',86.7,87.1,.45,1,'slow'],
  ['main',92.2,92.85,-.35,.55,'boost'],['sugar',1.15,1.45,.05,.65,'boost'],['main',109.3,109.8,-.5,.25,'boost']]
 STRIPS.forEach(([road,a,b,lo,hi,k],i)=>t.elements.push({id:k+'Strip'+i,kind:k+'Strip',route:road==='main'?'':road,u0:a,u1:a+Math.max(b-a,.65),latMin:lo,latMax:hi,values:k==='boost'?{mult:(i===7||i===8||i===10)?1.25:1.3,dir:1}:{mult:.65,dir:1},note:'speed strip'}))
 writeFileSync(dest,JSON.stringify(t,(_,v)=>typeof v==='number'?round(v):v,2)+'\n')

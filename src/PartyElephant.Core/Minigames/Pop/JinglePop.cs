@@ -453,7 +453,7 @@ public partial class JinglePop : SimBase, IKartGround
         float ignore = car.Ignore;
         float capMul = RallyTrackModel.SurfaceCap(surf), gripS = RallyTrackModel.SurfaceGrip(surf);
         if (surf is RallySurface.Snow or RallySurface.DeepSnow) { capMul = 1f - (1f - capMul) * (1f - ignore); gripS = 1f - (1f - gripS) * (1f - 0.5f * ignore); }
-        if (surf is RallySurface.Mud or RallySurface.Slush or RallySurface.Jelly) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
+        if (surf is RallySurface.Mud or RallySurface.Slush or RallySurface.Jelly or RallySurface.Trail) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
         if (surf is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil) gripS *= car.IceGrip;
         gripS *= ZoneGrip(i, k);
         if (_shakeTicks > 0) gripS *= ShakeGrip;

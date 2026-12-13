@@ -24,3 +24,13 @@ packed as albedo (sRGB), normal (OpenGL), ORM (R = AO, G = roughness, B = metal)
 | Files | Used for | ambientCG set | Licence |
 |---|---|---|---|
 | `rock_d.jpg`, `rock_n.jpg`, `rock_orm.jpg` (packed by `tools/godot/pack_rally_rock.gd`) | tunnel and gallery outer faces, cliff strata | Rock030 | CC0 1.0 |
+
+## Trail (surface layers 9 and 10)
+
+The unpaved shortcuts (section `trail`) use a second 2-layer Texture2DArray (`trail_albedo.webp`, `trail_normal.webp`, `trail_orm.webp`, 2 x 1
+slices of 1024 x 1024), packed by `tools/godot/bake_rally_trail.gd` the same way as the surfaces above.
+
+| Layer | Used for | ambientCG set | Licence |
+|---|---|---|---|
+| 9 | rutted dirt (woodcutters' track, creek banks, mud) | Ground048 | CC0 1.0 |
+| 10 | gravel (gravel track, creek bed) | Gravel022 | CC0 1.0 |

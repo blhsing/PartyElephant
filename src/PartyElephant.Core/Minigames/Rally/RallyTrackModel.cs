@@ -384,7 +384,11 @@ public sealed class RallyTrackModel
             var z = zones[i];
             if (p.U >= z.U0 && p.U <= z.U1 && lat >= z.LatMin && lat <= z.LatMax) return z.Surface;
         }
-        return Data.Sections[p.Section].Surface;
+        var sf = Data.Sections[p.Section].Surface;
+        // a shortcut's trail starts past its mouths: where it lies on top of the main road the ground is the road's asphalt, so the surface
+        // does not depend on which of the two pieces a kart is counted on
+        if (sf == RallySurface.Trail && IsOpen && (p.S < MouthLength || p.S > Length - MouthLength)) return RallySurface.Road;
+        return sf;
     }
 
     /// <summary>Lateral limits (negative left, positive right) of what a kart centre may reach: the wall position, or ±infinity for an open side.</summary>
@@ -739,13 +743,13 @@ public sealed class RallyTrackModel
     {
         RallySurface.Road => 1f, RallySurface.Snow => 0.72f, RallySurface.DeepSnow => 0.62f,
         RallySurface.Ice => 0.28f, RallySurface.Icing => 0.4f, RallySurface.Boost => 1f, RallySurface.Verge => RallyVerge.Grip,
-        RallySurface.Mud => 0.55f, RallySurface.Slush => 0.5f, RallySurface.Oil => 0.18f, RallySurface.Jelly => 0.45f, _ => 1f,
+        RallySurface.Mud => 0.55f, RallySurface.Slush => 0.5f, RallySurface.Oil => 0.18f, RallySurface.Jelly => 0.45f, RallySurface.Trail => 0.86f, _ => 1f,
     };
 
     public static float SurfaceCap(RallySurface s) => s switch
     {
         RallySurface.Snow => 0.8f, RallySurface.DeepSnow => 0.5f, RallySurface.Icing => 0.95f, RallySurface.Verge => RallyVerge.SpeedCap,
-        RallySurface.Mud => 0.58f, RallySurface.Slush => 0.72f, RallySurface.Jelly => 0.5f, _ => 1f,
+        RallySurface.Mud => 0.58f, RallySurface.Slush => 0.72f, RallySurface.Jelly => 0.5f, RallySurface.Trail => 0.95f, _ => 1f,
     };
 
     /// <summary>Extra drag (1/s, velocity is multiplied by 1 - drag * dt) of the soft surfaces; the verge and deep snow keep their own in the simulation.</summary>

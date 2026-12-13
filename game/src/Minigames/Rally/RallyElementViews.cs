@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using PartyElephant.Core.Minigames;
 
@@ -177,7 +178,10 @@ public sealed partial class RallyTrackScene
         var up = Vector3.Up;
         float latA = e.LatMin * e.Half, latB = e.LatMax * e.Half;
         float len = Math.Max(2f, e.S1 - e.S0);
-        var mat = Mg.Mat("rally_belt", ("speed", e.Speed), ("cross_speed", e.Cross), ("width", latB - latA));
+        // over an unpaved shortcut the "belt" is a tailwind: spindrift streaming over the trail, no belt, rails or bulbs
+        float uMid = (e.Data.U0 + e.Data.U1) * 0.5f;
+        bool wind = m.Data.Sections.Any(sc => sc.Trail != "" && uMid >= sc.U0 && uMid <= sc.U1);
+        var mat = Mg.Mat(wind ? "rally_wind" : "rally_belt", ("speed", e.Speed), ("cross_speed", e.Cross), ("width", latB - latA));
         var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var idx = new List<int>(); var nrm = new List<Vector3>();
         int n = Math.Max(2, (int)MathF.Ceiling(len / 2f));
         for (int k = 0; k <= n; k++)
@@ -185,7 +189,7 @@ public sealed partial class RallyTrackScene
             float s = e.S0 + len * k / n;
             foreach (float lat in new[] { latA, latB })
             {
-                verts.Add(P(m, s, lat) + up * 0.09f); uvs.Add(new Vector2(lat - latA, s - e.S0)); nrm.Add(up);
+                verts.Add(P(m, s, lat) + up * (wind ? 0.12f : 0.09f)); uvs.Add(new Vector2(lat - latA, s - e.S0)); nrm.Add(up);
             }
         }
         for (int k = 0; k < n; k++) { int a = k * 2; idx.AddRange([a, a + 2, a + 1, a + 1, a + 2, a + 3]); }
@@ -194,6 +198,7 @@ public sealed partial class RallyTrackScene
         var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
         var node = Holder(name, mesh, mat, shadow: false);
         _elementUpdaters.Add(t => mat.SetShaderParameter("clock", t));
+        if (wind) return;
         // side rails with rollers and lamps
         var decor = M(Layer.Decor, new Vector3(e.CenterX, e.CenterY, e.CenterZ));
         var bulbs = M(Layer.Twinkle, new Vector3(e.CenterX, e.CenterY, e.CenterZ));

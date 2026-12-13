@@ -158,6 +158,7 @@ public partial class JingleRally : SimBase, IKartGround
         public float LastCpRel;
         // bots
         public int BotMode, BotStuck, BotLapse, BotDriftCd, BotStripMem; public bool BotDrifting, BotAware;
+        public int BotSeed; public float BotSkillNow;
         public float BotNoise;
         public int[] BumpCd = [];
         public sbyte[] BotChoice = [];      // per shortcut: 0 undecided, 1 take it, -1 skip it (decided once per pass)
@@ -244,7 +245,7 @@ public partial class JingleRally : SimBase, IKartGround
     }
 
     /// <summary>Surface code on the phone wire (RallyOwn.Sf): the verge is reported as deep snow (2) so older phone views keep working.</summary>
-    private static int SurfaceCode(RallySurface s) => s == RallySurface.Verge ? (int)RallySurface.DeepSnow : (int)s;   // 0 road, 1 snow, 2 deepSnow, 3 ice, 4 icing, 5 boost, 7 mud, 8 slush, 9 oil, 10 jelly
+    private static int SurfaceCode(RallySurface s) => s == RallySurface.Verge ? (int)RallySurface.DeepSnow : (int)s;   // 0 road, 1 snow, 2 deepSnow, 3 ice, 4 icing, 5 boost, 7 mud, 8 slush, 9 oil, 10 jelly, 11 trail
 
     private static int IndexOf(RallyCar c) { for (int i = 0; i < RallyCars.All.Count; i++) if (RallyCars.All[i].Id == c.Id) return i; return 0; }
 
@@ -494,7 +495,7 @@ public partial class JingleRally : SimBase, IKartGround
         float gripS = RallyTrackModel.SurfaceGrip(surf);
         if (surf is RallySurface.Snow or RallySurface.DeepSnow) { capMul = 1f - (1f - capMul) * (1f - ignore); gripS = 1f - (1f - gripS) * (1f - 0.5f * ignore); }
         if (surf == RallySurface.Verge) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
-        if (surf is RallySurface.Mud or RallySurface.Slush or RallySurface.Jelly) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
+        if (surf is RallySurface.Mud or RallySurface.Slush or RallySurface.Jelly or RallySurface.Trail) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
         if (surf is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil) gripS *= car.IceGrip;
         if (k.StickyTicks > 0) capMul *= 0.55f;
         if (surf == RallySurface.Boost && k.Grounded && k.BoostTicks < 20)
