@@ -10,9 +10,10 @@ namespace PartyElephant.Game.Minigames;
 public static class RallySurfaces
 {
     // layer numbers (UV.x = 10 + layer, so MgMesh.Surf = layer + 1... see MgMesh.U)
-    public const int Snow = 1, Packed = 2, Ice = 3, Planks = 4, Cobbles = 5, Steel = 6, Gingerbread = 7, Asphalt = 8;
+    public const int Snow = 1, Packed = 2, Ice = 3, Planks = 4, Cobbles = 5, Steel = 6, Gingerbread = 7, Asphalt = 8, Rock = 9;
 
     private static TextureLayered? _albedo, _normal, _orm;
+    private static Texture2D? _rockD, _rockN, _rockO;
     private static bool _tried;
 
     public static bool Available { get { Load(); return _albedo is not null; } }
@@ -36,6 +37,12 @@ public static class RallySurfaces
         m.SetShaderParameter("surf_albedo", _albedo);
         m.SetShaderParameter("surf_normal", _normal);
         m.SetShaderParameter("surf_orm", _orm);
+        _rockD ??= GD.Load<Texture2D>("res://assets/minigames/rally/textures/rock_d.jpg");
+        _rockN ??= GD.Load<Texture2D>("res://assets/minigames/rally/textures/rock_n.jpg");
+        _rockO ??= GD.Load<Texture2D>("res://assets/minigames/rally/textures/rock_orm.jpg");
+        m.SetShaderParameter("rock_albedo", _rockD);
+        m.SetShaderParameter("rock_normal", _rockN);
+        m.SetShaderParameter("rock_orm", _rockO);
         return m;
     }
 

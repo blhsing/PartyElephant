@@ -119,11 +119,15 @@ public sealed partial class RallyTrackScene
         var seen = new HashSet<string>();
         void Flag(Node n, string why) { bad++; if (seen.Add(n.Name + why) && seen.Count <= 12) Log.Warn("rally", $"audit: {n.GetPath()} {why}"); }
         bool Plain(Material? m) => m is null || (m is StandardMaterial3D sm && sm.AlbedoTexture is null && !sm.VertexColorUseAsAlbedo && sm.AlbedoColor.R > 0.93f && sm.AlbedoColor.G > 0.93f && sm.AlbedoColor.B > 0.93f && !sm.EmissionEnabled);
+        static string Chain(Node n) { var sb = n.Name.ToString(); for (var p = n.GetParent(); p is not null; p = p.GetParent()) sb = p.Name + "/" + sb; return sb; }
         void Walk(Node n)
         {
             if (n is MeshInstance3D mi && mi.Mesh is { } mesh)
             {
                 total++;
+                if (Args.Value("rally-hide") is { Length: > 0 } hide && Chain(mi).Contains(hide)) mi.Visible = false;
+                if (Args.Has("rally-dump-big") && mesh.GetAabb() is var ab && (ab.Size.Y > 6f && ab.Size.Length() > 30f))
+                    Log.Info("rally", $"big {Chain(mi)} aabb {ab} at {mi.Position} mat {mi.MaterialOverride?.ResourcePath ?? mesh.SurfaceGetMaterial(0)?.GetClass()}");
                 if (mi.MaterialOverride is null)
                     for (int s = 0; s < mesh.GetSurfaceCount(); s++)
                         if (Plain(mesh.SurfaceGetMaterial(s))) { Flag(mi, $"surface {s} has no material"); break; }
@@ -139,6 +143,7 @@ public sealed partial class RallyTrackScene
             foreach (var c in n.GetChildren()) Walk(c);
         }
         Walk(Root);
+        if (Args.Has("rally-dump-big")) foreach (var c in Root.GetChildren()) Log.Info("rally", $"root child {c.Name} ({c.GetClass()}) children {c.GetChildCount()}");
         UnmaterialedCount = bad;
         Log.Info("rally", $"material audit: {total} mesh instances, {bad} without a proper material");
         return bad;

@@ -58,15 +58,18 @@ public sealed partial class RallyTrackScene
             // inside: roof (faces down), walls (face the road), outside: snowy roof and wall skin
             mesh.Quad(P(m, s0, -h0) + cu, P(m, s0, h0) + cu, P(m, s1, h1) + cu, P(m, s1, -h1) + cu, st.Roof, false, Vector3.Down);
             var inL = (P(m, s0, 1) - P(m, s0, 0)); inL = new Vector3(inL.X, 0, inL.Z).Normalized();
-            mesh.Quad(P(m, s0, -h0), P(m, s0, -h0) + cu, P(m, s1, -h1) + cu, P(m, s1, -h1), alt ? st.Wall : st.WallB, false, inL);
-            mesh.Quad(P(m, s0, h0) + cu, P(m, s0, h0), P(m, s1, h1), P(m, s1, h1) + cu, alt ? st.Wall : st.WallB, false, -inL);
+            mesh.Surf = RallySurfaces.Cobbles;      // the gallery walls: brick courses in the hall colours, not a flat paint
+            mesh.Quad(P(m, s0, -h0), P(m, s0, -h0) + cu, P(m, s1, -h1) + cu, P(m, s1, -h1), (alt ? st.Wall : st.WallB).Lightened(0.35f), false, inL);
+            mesh.Quad(P(m, s0, h0) + cu, P(m, s0, h0), P(m, s1, h1), P(m, s1, h1) + cu, (alt ? st.Wall : st.WallB).Lightened(0.35f), false, -inL);
+            mesh.Surf = 0;
             // the outside
             float top = c + 1.1f;
+            mesh.Surf = RallySurfaces.Snow;
             mesh.Quad(P(m, s0, -h0 - 1.0f) + up * top, P(m, s1, -h1 - 1.0f) + up * top, P(m, s1, h1 + 1.0f) + up * top, P(m, s0, h0 + 1.0f) + up * top, new Color("EEF4FF") with { A = 1f }, false, up);
             mesh.Quad(P(m, s0, -h0 - 1.0f) + up * top, P(m, s0, -h0) + cu, P(m, s1, -h1) + cu, P(m, s1, -h1 - 1.0f) + up * top, st.Roof.Lightened(0.1f), false, -inL + up);
             mesh.Quad(P(m, s0, h0) + cu, P(m, s0, h0 + 1.0f) + up * top, P(m, s1, h1 + 1.0f) + up * top, P(m, s1, h1) + cu, st.Roof.Lightened(0.1f), false, inL + up);
-            mesh.Quad(P(m, s0, -h0 - 1.0f) + up * top, P(m, s0, -h0 - 1.0f), P(m, s1, -h1 - 1.0f), P(m, s1, -h1 - 1.0f) + up * top, st.Wall.Darkened(0.1f), false, -inL);
-            mesh.Quad(P(m, s0, h0 + 1.0f), P(m, s0, h0 + 1.0f) + up * top, P(m, s1, h1 + 1.0f) + up * top, P(m, s1, h1 + 1.0f), st.Wall.Darkened(0.1f), false, inL);
+            mesh.Surf = 0;
+            RockSkin(mesh, m, s0, s1, h0, h1, top, i);
             // light strips along the top corners
             var glow = M(Layer.Glow, P(m, s0, 0));
             foreach (int sd in new[] { -1, 1 })
@@ -105,6 +108,41 @@ public sealed partial class RallyTrackScene
             if (!nextIn && !(i + 1 >= segs && !m.IsOpen)) Portal(m, s1, h1, c, st, flip: false);
             prevIn = true;
         }
+    }
+
+    /// <summary>The outer face of a tunnel or gallery: three rock strata that step back as they rise, each with a snow ledge, cold grey stone
+    /// (the cobble texture) with a wobbling face, instead of one flat painted wall.</summary>
+    private void RockSkin(MgMesh mesh, RallyTrackModel m, float s0, float s1, float h0, float h1, float top, int i)
+    {
+        var up = Vector3.Up;
+        float[] push = { 2.7f, 1.7f, 0.9f };                  // how far each stratum stands out from the roof edge
+        static float Wob(float s, int k) => 0.38f * MathF.Sin(s * 0.21f + k * 2.1f) + 0.22f * MathF.Sin(s * 0.53f + k) + 0.1f * MathF.Sin(s * 1.37f + k * 0.7f);
+        var rockA = new Color("B9BCC8"); var rockB = new Color("CCCDD6");
+        for (int side = -1; side <= 1; side += 2)
+        {
+            var outward = (P(m, s0, side * (h0 + 2f)) - P(m, s0, side * h0)); outward = new Vector3(outward.X, 0, outward.Z).Normalized();
+            for (int k = 0; k < 3; k++)
+            {
+                float y0 = top * k / 3f, y1 = top * (k + 1) / 3f;
+                float o0 = push[k], o1 = push[k];
+                float a0 = h0 + o0 + Wob(s0, k), a1 = h1 + o1 + Wob(s1, k);
+                var col = (k + (i / 4)) % 2 == 0 ? rockA : rockB;
+                // the face of the stratum (runs from the foot of this stratum up to its ledge)
+                mesh.Surf = RallySurfaces.Rock;
+                var p00 = P(m, s0, side * a0) + up * y0; var p01 = P(m, s1, side * a1) + up * y0;
+                var p10 = P(m, s0, side * a0) + up * y1; var p11 = P(m, s1, side * a1) + up * y1;
+                if (side < 0) mesh.Quad(p00, p01, p11, p10, col.Darkened(0.04f * k), false, -outward);
+                else mesh.Quad(p01, p00, p10, p11, col.Darkened(0.04f * k), false, outward);
+                // the snow ledge on top, running back to the next stratum
+                float b0 = k < 2 ? h0 + push[k + 1] + Wob(s0, k + 1) : h0 + 1.0f, b1 = k < 2 ? h1 + push[k + 1] + Wob(s1, k + 1) : h1 + 1.0f;
+                mesh.Surf = RallySurfaces.Snow;
+                var l00 = P(m, s0, side * a0) + up * (y1 + 0.05f); var l01 = P(m, s1, side * a1) + up * (y1 + 0.05f);
+                var l10 = P(m, s0, side * b0) + up * (y1 + 0.05f); var l11 = P(m, s1, side * b1) + up * (y1 + 0.05f);
+                if (side < 0) mesh.Quad(l00, l01, l11, l10, new Color("F2F6FF"), false, up);
+                else mesh.Quad(l01, l00, l10, l11, new Color("F2F6FF"), false, up);
+            }
+        }
+        mesh.Surf = 0;
     }
 
     /// <summary>A frame in the mouth of a tunnel: two pillars with the hall colours, a lintel with bunting and lamps.</summary>
