@@ -258,6 +258,7 @@ public sealed partial class PopArenaScene
         sl.Ring(0.1f, R - 1.55f, new Vector3(0, 0.34f, 0), new Color("B7BDC4"), null, 160, 6);
         sl.Ring(0.1f, R + 1.55f, new Vector3(0, 0.34f, 0), new Color("B7BDC4"), null, 160, 6);
         AddMi(_geo, "Rails", sl.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.55f, Metallic = 0.4f }, false);
+        if (BuildGlbTrain(e, R, cars, dir)) return;   // the textured steam train (PopTrain.cs); below: the procedural stand-in
         var loco = Prop("trainLoco", new Vector3(0, 0.3f, -R));
         var wagons = MakeInst("trainWagon", Math.Max(1, cars - 1), "Wagons");
         _updaters.Add((f, age, dt) =>
