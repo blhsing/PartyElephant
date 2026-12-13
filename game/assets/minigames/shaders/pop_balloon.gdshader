@@ -36,6 +36,11 @@ void fragment() {
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
 	float edge = pow(1.0 - ndv, 2.2);
 	vec3 latex = COLOR.rgb * tint.rgb;
+	// pastel slot colours (the Light tone) would read as grey under the warm sun: real pastel latex keeps its hue, so low-saturation colours get more chroma
+	float lmax = max(latex.r, max(latex.g, latex.b)), lmin = min(latex.r, min(latex.g, latex.b));
+	float sat = (lmax - lmin) / max(lmax, 1e-4);
+	float lu = dot(latex, vec3(0.2126, 0.7152, 0.0722));
+	latex = max(mix(vec3(lu), latex, 1.0 + 1.2 * clamp(1.0 - sat / 0.75, 0.0, 1.0)), vec3(0.0));
 	float noise = hash21(floor(lpos.xz * 90.0 + lpos.y * 40.0)) * 0.03;
 	vec3 thick = latex * (0.78 - noise);
 	vec3 thin = mix(latex, vec3(1.0), 0.22) * 1.15;

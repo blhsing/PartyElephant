@@ -31,6 +31,8 @@ public partial class PopView : MgView
         public bool Has;
         public PopKartRig Rig = null!;
         public Vector3 Pos, Vel, Fwd = new(0, 0, -1);
+        /// <summary>The point cameras aim at: the kart with its height low-passed, so bounces, hops and terrain bumps do not shake a shot.</summary>
+        public Vector3 CamPos; public bool CamInit;
         public float Yaw, PrevYaw, Pitch, Roll, Speed, YawRate;
         public int State, Balloons, Place = 1, Pops, OutOrder, PrevBalloons = -1, Tier;
         public bool Boost;
@@ -102,6 +104,8 @@ public partial class PopView : MgView
         int humans = Participants.Count(p => !p.IsBot);
         _split = Session.Settings.RallySplitScreen && humans is >= 1 and <= 4;
         _world = new Node3D { Name = "PopWorld" };
+        _probe = new PopVisProbe(_world);
+        AddChild(_probe);
         _cam = new Camera3D { Name = "Camera", Fov = 55, Near = 0.3f, Far = 900, Current = !_split };
         _hud = new PopHud { Players = N, ArenaRadius = 60 };
 
@@ -419,6 +423,8 @@ public partial class PopView : MgView
         _santa?.Fade(Cams(), Subjects(), dt);
         UpdateTags(dt);
         _scene.SetOcclusion(Cams(), Subjects());
+        FadeKarts(dt);
+        ProbeTick();
         if (_cutFlash > 0)
         {
             _cutFlash = Math.Max(0, _cutFlash - (float)dt * 6f);
@@ -453,6 +459,8 @@ public partial class PopView : MgView
             k.YawRate = tele > 14f ? 0 : Mathf.Lerp(k.YawRate, Mathf.Wrap(yaw - k.Yaw, -Mathf.Pi, Mathf.Pi) / dtf, Mg.Damp(14, dt));
             k.Vel = k.Vel.Lerp(tele > 14f ? Vector3.Zero : (pos - k.Pos) / dtf, Mg.Damp(18, dt));
             k.Pos = pos; k.Yaw = yaw;
+            if (!k.CamInit || tele > 14f) { k.CamPos = pos; k.CamInit = true; }
+            else k.CamPos = new Vector3(pos.X, k.CamPos.Y + (pos.Y - k.CamPos.Y) * (1f - MathF.Exp(-dtf * 3.2f)), pos.Z);
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
             k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
             k.GroundY = pos.Y;
@@ -478,6 +486,38 @@ public partial class PopView : MgView
     }
 
     /// <summary>0 snow, 1 ice, 2 slush, 3 deep snow (the spray and tracks of the kart rig).</summary>
+    private static readonly System.Text.RegularExpressions.Regex SoftWords = new("snow|powder|drift|slush|mud|dirt|ground|grass", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex IceWords = new("ice|glacier|frozen|frost", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>What a point of the arena is made of for tyre marks: surface 0..3 as <see cref="SurfaceOf"/>, <paramref name="hard"/> for road, wood, biscuit and platforms, <paramref name="moving"/> for discs and conveyors.</summary>
+    private int SurfaceAt(Vector3 pos, int state, out bool hard, out bool moving)
+    {
+        hard = false; moving = false;
+        if (state is 2 or 3 or 4) return 0;
+        var g = _model.GroundAt(pos.X, pos.Z, pos.Y + 0.9f, null);
+        int surf = _model.SurfaceAt(pos.X, pos.Z, pos.Y, g) switch
+        {
+            RallySurface.Ice or RallySurface.Icing => 1,
+            RallySurface.Slush or RallySurface.Mud => 2,
+            RallySurface.DeepSnow => 3,
+            _ => 0,
+        };
+        if (g.Has && surf == 0)
+        {
+            string mat = g.Kind switch { 0 => _model.Floors[g.Index].Material, 1 => _model.Ramps[g.Index].Material, _ => _model.Spirals[g.Index].Material } ?? "";
+            if (IceWords.IsMatch(mat) && !mat.Contains("snow", StringComparison.OrdinalIgnoreCase)) surf = 1;
+            else if (mat.Length > 0 && !SoftWords.IsMatch(mat)) hard = true;
+        }
+        if (surf == 0 && !hard && g.Has && g.Y > 0.3f && g.Kind == 0 && _model.Floors[g.Index].Surface == RallySurface.Road && _model.Floors[g.Index].Material is { Length: > 0 } m2 && !SoftWords.IsMatch(m2)) hard = true;
+        if (hard || surf == 1)
+            foreach (var e in _model.Elements)
+            {
+                if (e.Code is not (PopEl.Conveyor or PopEl.Disc or PopEl.Drum)) continue;
+                if (MathF.Abs(e.Y - pos.Y) < 1.2f && PopGeom.Contains(e.Data, pos.X, pos.Z)) { moving = true; break; }
+            }
+        return surf;
+    }
+
     private int SurfaceOf(K k)
     {
         if (k.State is 2 or 3 or 4) return 0;
@@ -491,6 +531,9 @@ public partial class PopView : MgView
         };
     }
 
+    /// <summary>States whose actor stands on the ground (drive, drift, knocked out, gremlin, gremlin out, gremlin wound): drawn on the visual snow surface.</summary>
+    private static bool GroundedState(int s) => s is 0 or 1 or 5 or 7 or 8 or 9;
+
     private void PoseKarts(double dt)
     {
         _frameNo++;
@@ -501,17 +544,80 @@ public partial class PopView : MgView
             var rk = k.B;
             float camDist = 1e9f;
             foreach (var c in cams) camDist = Math.Min(camDist, (c - k.Pos).Length());
-            float rel = k.State is 0 or 1 ? _scene.ReliefAt(k.Pos.X, k.Pos.Z) : 0f;
+            float rel = GroundedState(k.State) ? (LegacySnow ? _scene.ReliefAt(k.Pos.X, k.Pos.Z) : _scene.RideOffset(k.Pos.X, k.Pos.Z, k.Pos.Y)) : 0f;
+            if (GroundedState(k.State) && !Practice) SnowDiag(k, k.Pos.Y + rel);
             var pose = new PopKartPose
             {
                 Id = k.Id, State = k.State, Balloons = rk.B, Car = k.Car, Tier = rk.Dt, Orbit = rk.Or,
                 Pos = k.Pos + new Vector3(0, rel, 0), Vel = k.Vel, Yaw = k.Yaw, Pitch = k.Pitch, Roll = k.Roll, Speed = k.Speed,
                 Invuln = rk.Iv != 0, Ghost = rk.Gh != 0, Boost = rk.Bo != 0, Ram = rk.Rm != 0, Shield = rk.Sh != 0, Mirror = rk.Mi != 0, Holly = rk.Ho != 0,
             };
-            if ((_frameNo + k.Index) % 6 == 0 || camDist < 25) k.Rig.Surface = SurfaceOf(k);
+            if ((_frameNo + k.Index) % 4 == 0 || camDist < 25) { k.Rig.Surface = SurfaceAt(k.Pos, k.State, out bool hd, out bool mv); k.Rig.Hard = hd; k.Rig.Moving = mv; }
             k.Rig.GroundY = k.GroundY + rel;
             k.Rig.Apply(pose, dt, Age, camDist, k.State != 6 && !ReplayShown);
         }
+    }
+
+    // ---- snow-over-wheels diagnostic: how often is snow (terrain mesh or a puff) more than 5 cm above a grounded kart's wheels
+    private int _snLogs; private long _snKf, _snMesh, _snPuff, _snSolid, _snAny; private float _snWorst;
+    private static readonly bool LegacySnow = System.Environment.GetEnvironmentVariable("POP_LEGACY_SNOW") == "1";
+
+    private void SnowDiag(K k, float wheelY)
+    {
+        var p = k.Pos;
+        float mesh = _scene.MeshHeightAt(p.X, p.Z);
+        if (wheelY > mesh + 0.15f) return;   // airborne or on a deck above the ground mesh
+        _snKf++;
+        bool m = mesh - wheelY > 0.05f, pf = false, so = false;
+        float worst = mesh - wheelY;
+        foreach (var b in _scene.SnowBlobs)
+        {
+            float dx = p.X - b.X, dz = p.Z - b.Z, cs = MathF.Cos(b.Rot), sn = MathF.Sin(b.Rot);
+            float lx = (dx * cs - dz * sn) / (b.Ax + 0.4f), lz = (dx * sn + dz * cs) / (b.Az + 0.4f);
+            if (lx * lx + lz * lz > 1f) continue;
+            if (b.Y0 < wheelY + 1.2f && b.Y1 > wheelY + 0.05f) { pf = true; worst = MathF.Max(worst, b.Y1 - wheelY); }
+        }
+        if (_scene.InsideSolid(new Vector3(p.X, wheelY + 0.1f, p.Z))) so = true;
+        if (m) _snMesh++; if (pf) _snPuff++; if (so) _snSolid++;
+        if (m || pf || so) { _snAny++; if (worst > _snWorst) _snWorst = worst; }
+        if ((m || pf) && _snLogs < 40 && _snKf % 7 == 0)
+        {
+            _snLogs++;
+            Log.Info("pop", $"snow sample: pos=({p.X:0.0},{p.Z:0.0}) wheel={wheelY:0.00} simY={p.Y:0.00} mesh={mesh:0.00} relief={_scene.ReliefAt(p.X, p.Z):0.00} mesh={m} puff={pf} solid={so} state={k.State} {(so ? _scene.SolidInfo(new Vector3(p.X, wheelY + 0.1f, p.Z)) : "")}");
+        }
+    }
+
+    private void LogSnowDiag() => Log.Info("pop", $"snow-over-wheels: kartFrames={_snKf} meshAbove5cm={_snMesh * 100.0 / Math.Max(1, _snKf):0.00}% puffOver={_snPuff * 100.0 / Math.Max(1, _snKf):0.00}% insideSolid={_snSolid * 100.0 / Math.Max(1, _snKf):0.00}% any={_snAny * 100.0 / Math.Max(1, _snKf):0.00}% worst={_snWorst:0.00}m legacy={LegacySnow}");
+
+    private readonly Dictionary<int, float> _kartFade = new();
+    private readonly Dictionary<int, float> _repFade = new();
+    /// <summary>Karts that are not the subject and stand between a camera and its subject, or within a few metres of a camera, dither away (live and replay copies).</summary>
+    private void FadeKarts(double dt)
+    {
+        var cams = Cams();
+        var subs = Subjects();
+        var cn = new List<System.Numerics.Vector3>(cams.Count);
+        foreach (var c in cams) cn.Add(new System.Numerics.Vector3(c.X, c.Y, c.Z));
+        var sn = new List<System.Numerics.Vector3>(subs.Count);
+        foreach (var s in subs) sn.Add(new System.Numerics.Vector3(s.X, s.Y + 0.8f, s.Z));
+        float k = 1f - MathF.Exp(-(float)dt * 10f);
+        void One(PopKartRig rig, Vector3 pos, Dictionary<int, float> store, bool visible)
+        {
+            float target = 0f;
+            if (visible)
+            {
+                bool isSubject = false;
+                foreach (var s in subs) if ((s - pos).LengthSquared() < 1.2f * 1.2f) { isSubject = true; break; }
+                if (!isSubject) target = Shared.OcclusionMath.FadeAmount(new System.Numerics.Vector3(pos.X, pos.Y + 0.9f, pos.Z), 2.2f, cn, sn, 3.2f, 1.1f);
+            }
+            store.TryGetValue(rig.Id, out float cur);
+            cur += (target - cur) * k;
+            if (target == 0f && cur < 0.02f) cur = 0f;
+            store[rig.Id] = cur;
+            rig.SetDissolve(cur);
+        }
+        foreach (var kk in _list) if (kk.Has && kk.Rig is not null) One(kk.Rig, kk.Pos, _kartFade, kk.Rig.Root.Visible && !ReplayShown);
+        foreach (var r in _repRig.Values) One(r, r.Root.GlobalPosition, _repFade, r.Root.Visible && ReplayShown);
     }
 
     private List<Vector3> Cams()

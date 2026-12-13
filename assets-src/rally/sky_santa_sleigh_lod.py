@@ -2,7 +2,7 @@
 import rally_real_santa as rs
 
 ASSET = "sky_santa_sleigh_lod"
-BUDGET = 10000
+BUDGET = 30000
 TEXTURES = False
 ANIMATED = True
 

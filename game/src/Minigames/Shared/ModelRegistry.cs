@@ -12,7 +12,7 @@ namespace PartyElephant.Game.Minigames.Shared;
 /// model sits on the origin (icicles). <paramref name="Lod"/>: a cheap far model drawn beyond the near range (same placement). <paramref name="Without"/>:
 /// named nodes left out (animated parts the scene adds separately).
 /// </summary>
-public sealed record GlbAlias(string[] Stems, float Height = 0f, Vector3 Fit = default, float Yaw = MathF.PI, bool Hang = false, string? Lod = null, string[]? Without = null);
+public sealed record GlbAlias(string[] Stems, float Height = 0f, Vector3 Fit = default, float Yaw = MathF.PI, bool Hang = false, string? Lod = null, string[]? Without = null, float Fold = GlbProp.DefaultFold);
 
 /// <summary>
 /// Name to model registry for scenes whose art comes from the art helpers: <c>Create("firTree")</c> returns the textured Blender glb mapped to
@@ -35,7 +35,7 @@ public static class ModelRegistry
         ["firTree"] = new(["wk_fir_large_b", "wk_fir_large_c"], Height: 8.4f, Lod: "wk_fir_large_lod"),
         ["pine"] = new(["wk_fir_medium_c", "wk_fir_medium_b"], Height: 5.4f, Lod: "wk_fir_medium_lod"),
         ["smallFir"] = new(["wk_fir_small_b", "wk_fir_small_c", "deco_fir_small"], Height: 2.6f, Lod: "wk_fir_small_lod"),
-        ["christmasTree"] = new(["wk_christmas_tree"], Height: 24.5f),
+        ["christmasTree"] = new(["wk_christmas_tree"], Height: 24.5f, Fold: 0.14f),
         ["snowman"] = new(["prop_snowman"], Height: 3.4f),
         ["giftStack"] = new(["prop_present"], Height: 2.5f),
         ["present"] = new(["prop_present"], Height: 2.4f),
@@ -62,7 +62,7 @@ public static class ModelRegistry
         ["trainLoco"] = new(["prop_locomotive"], Height: 4.6f),
         ["trainTunnel"] = new(["globe_train_tunnel"]),
         ["icicle"] = new(["wk_icicle"], Height: 5.2f, Hang: true),
-        ["workshop"] = new(["wk_lake_lodge"], Height: 6.6f),
+        ["workshop"] = new(["wk_lake_lodge"], Height: 6.6f, Fold: 0.14f),
     };
 
     /// <summary>Registers (or replaces) the procedural stand-in of a model name.</summary>
@@ -78,7 +78,7 @@ public static class ModelRegistry
     {
         if (!Aliases.TryGetValue(name, out var a)) return 0;
         int n = 0;
-        foreach (var s in a.Stems) if (GlbProp.Load(s, null, a.Without) is not null) n++;
+        foreach (var s in a.Stems) if (GlbProp.Load(s, null, a.Without, true, a.Fold) is not null) n++;
         return n;
     }
 
@@ -110,7 +110,7 @@ public static class ModelRegistry
     {
         if (!Aliases.TryGetValue(name, out var a)) return null;
         var loaded = new List<GlbMesh>();
-        foreach (var s in a.Stems) if (GlbProp.Load(s, null, a.Without) is { } g) loaded.Add(g);
+        foreach (var s in a.Stems) if (GlbProp.Load(s, null, a.Without, true, a.Fold) is { } g) loaded.Add(g);
         if (loaded.Count == 0) return null;
         var main = loaded[((variant % loaded.Count) + loaded.Count) % loaded.Count];
         var mesh = main;
