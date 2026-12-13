@@ -39,7 +39,9 @@ public sealed record PlayerView(
     /// <summary>Bots: per-bot override, null when following the global setting.</summary>
     PartyElephant.Core.Contracts.BotSkill? BotSkillOverride = null);
 
-public sealed record PauseInfo(PauseReason Reason, int? PlayerId = null);
+/// <summary>One reason the game is paused. PhoneSettings also carries the seconds until the wait ends by itself
+/// (<paramref name="SecondsLeft"/>) and whether the other players may skip it now (<paramref name="CanSkip"/>).</summary>
+public sealed record PauseInfo(PauseReason Reason, int? PlayerId = null, int? SecondsLeft = null, bool CanSkip = false);
 
 public sealed record RoundResultView(int Round, string MinigameId, IReadOnlyList<RoundPlacement> Placements);
 

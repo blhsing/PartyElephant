@@ -71,7 +71,7 @@ export function createFullModels(gl, opts = {}) {
   try { r = glbRenderer(gl); } catch (e) { log('PBR program failed: ' + e.message); return null; }
   const models = new Map();        // key -> { state: 'queued'|'loading'|'ready'|'failed', model, fit }
   const queue = [];
-  let busy = false, off = false, time = 0, frameSet = false;
+  let busy = false, off = false, time = 0, frameSet = false, slowHinted = false;
   const watch = new FrameWatch(4);
   const t0 = performance.now();
   const loadLog = [];
@@ -118,11 +118,18 @@ export function createFullModels(gl, opts = {}) {
   function frame(f, dt, t) {
     time = t;
     r.setFrame(f); frameSet = true;
-    if (!off && watch.feed(dt)) {
-      off = true;
-      demoteModels('slow');
-      log(`too slow (${(1000 / watch.avg).toFixed(0)} fps): light models from now on`);
-      if (opts.onDemote) opts.onDemote();
+    if (!off && !slowHinted && watch.feed(dt)) {
+      if (decision.manual) {
+        // the player chose this level: keep it, only suggest a lower one (opts.onSlow shows a small hint)
+        slowHinted = true;
+        log(`slow (${(1000 / watch.avg).toFixed(0)} fps) with the chosen level: kept, hint shown`);
+        if (opts.onSlow) opts.onSlow();
+      } else {
+        off = true;
+        demoteModels('slow');
+        log(`too slow (${(1000 / watch.avg).toFixed(0)} fps): light models from now on`);
+        if (opts.onDemote) opts.onDemote();
+      }
     }
   }
 

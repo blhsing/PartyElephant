@@ -32,17 +32,20 @@ const TC = {
   dressed: hex('DCD5C7'), dressedB: hex('C9C1B2'), key: hex('E6D3AC'), face: hex('8F939C'), faceB: hex('7F8591'), brick: hex('8E3B2B'), brickB: hex('7A3328'),
   lining: hex('A5A9B6'), liningB: hex('979BAA'), liningW: hex('6F6A64'), rock: hex('A9ADBA'), rockB: hex('9498A7'), snow: hex('F2F6FF'), snowB: hex('E4ECF8'),
   gutter: hex('2E3138'), ice: hex('BFE9FF'), coping: hex('C9C2B4'), lamp: hex('FFC46A'),
+  // natural bores of the unpaved shortcuts: an ice cave (creek) and a raw rock adit with timber sets (dirt, gravel, snowmobile track)
+  iceA: hex('A9D8F2'), iceB: hex('BFE4F8'), adit: hex('9C9488'), aditB: hex('8D867C'), timber: hex('6E5038'), timberB: hex('7C5B40'),
 };
+const boreKind = (trail) => trail === 'creek' ? 'ice' : trail === 'dirt' || trail === 'gravel' || trail === 'snowmobile' ? 'adit' : '';
 
 function tunnelRuns(m) {
   const D = m.data, M = m.count, last = m.isOpen ? M - 1 : M, runs = [];
-  let k0 = -1, c = 0, lights = '';
+  let k0 = -1, c = 0, lights = '', kind = '';
   for (let k = 0; k <= last; k++) {
     const sec = k < last ? D.sections[m.section[k]] : null;
-    if (sec && (sec.ceiling || 0) > 0) { if (k0 < 0) { k0 = k; c = sec.ceiling; lights = sec.lights || ''; } c = Math.max(c, sec.ceiling); continue; }
+    if (sec && (sec.ceiling || 0) > 0) { if (k0 < 0) { k0 = k; c = sec.ceiling; lights = sec.lights || ''; kind = boreKind(sec.trail || ''); } c = Math.max(c, sec.ceiling); continue; }
     if (k0 < 0) continue;
     const sb = k < M ? m.S[k] : m.length;
-    runs.push({ sa: m.S[k0], sb, c, warm: lights === 'warm', portalA: true, portalB: !(!m.isOpen && k >= last) });
+    runs.push({ sa: m.S[k0], sb, c, warm: lights === 'warm', kind, portalA: true, portalB: !(!m.isOpen && k >= last) });
     k0 = -1;
   }
   return runs;
@@ -88,25 +91,32 @@ function tunnelBore(g, m, r, detail) {
   const P = (s, d, y) => { const p = m.positionAt(s, d); return [p.x, p.y + y, p.z]; };
   for (let s = r.sa; s < r.sb - 0.05; s += step) {
     const s2 = Math.min(r.sb, s + step), h0 = m.positionAt(s, 0).half, h1 = m.positionAt(s2, 0).half;
-    const rib = ((s - r.sa) % 10) < step && s - r.sa > 3 && r.sb - s > 3;
+    const rib = !r.kind && ((s - r.sa) % 10) < step && s - r.sa > 3 && r.sb - s > 3;
     const axis = P((s + s2) / 2, 0, r.c * 0.45);
     for (let k = 0; k + 1 < prof.length; k++) {
       const [la, ya] = prof[k], [lb, yb] = prof[k + 1];
-      const color = rib ? (k % 2 ? TC.dressed : TC.dressedB) : (Math.max(ya, yb) <= r.c * 0.5 && Math.min(ya, yb) === 0 ? TC.liningW : (k % 2 ? TC.lining : TC.liningB));
+      const color = r.kind === 'ice' ? (k % 2 ? TC.iceA : TC.iceB) : r.kind ? ((k + Math.round(s)) % 2 ? TC.adit : TC.aditB) : rib ? (k % 2 ? TC.dressed : TC.dressedB) : (Math.max(ya, yb) <= r.c * 0.5 && Math.min(ya, yb) === 0 ? TC.liningW : (k % 2 ? TC.lining : TC.liningB));
       const a = P(s, la * h0, ya), b = P(s, lb * h0, yb), c = P(s2, lb * h1, yb), d = P(s2, la * h1, ya);
       const mid = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2];
       quadF(g, a, b, c, d, col(color), [axis[0] - mid[0], axis[1] - mid[1], axis[2] - mid[2]]);
     }
-    for (const sg of [-1, 1]) quadF(g, P(s, sg * (h0 - 0.5), 0.04), P(s, sg * (h0 - 0.05), 0.04), P(s2, sg * (h1 - 0.05), 0.04), P(s2, sg * (h1 - 0.5), 0.04), col(TC.gutter), UP);
+    if (!r.kind) for (const sg of [-1, 1]) quadF(g, P(s, sg * (h0 - 0.5), 0.04), P(s, sg * (h0 - 0.05), 0.04), P(s2, sg * (h1 - 0.05), 0.04), P(s2, sg * (h1 - 0.5), 0.04), col(TC.gutter), UP);
     if (rib && detail >= 1) {
       const p = P(s, 0, r.c - 0.25), yaw = Math.atan2(m.positionAt(s, 0).tx, -m.positionAt(s, 0).tz);
       g.box([1.2, 0.16, 1.2], p, col(r.warm ? TC.lamp : C.lampCool), [0, -yaw / DEG, 0]);
     }
   }
+  if (r.kind !== 'adit') return;
+  // timber sets every 3.6 m: two props and a cap beam
+  for (let s = r.sa + 2.4, i = 0; s < r.sb - 1.6; s += 3.6, i++) {
+    const p = m.positionAt(s, 0), h = p.half, ph = r.c * 0.82, yaw = Math.atan2(-p.tx, -p.tz) / DEG, tc = col(i % 3 ? TC.timberB : TC.timber);
+    for (const sg of [-1, 1]) g.box([0.34, ph, 0.34], P(s, sg * (h - 0.35), ph / 2), tc, [0, yaw, 0]);
+    g.box([2 * h + 0.1, 0.36, 0.4], P(s, 0, ph + 0.17), tc, [0, yaw, 0]);
+  }
 }
 
 function tunnelHill(g, m, r, detail) {
-  const sA = r.sa + 1.2, sB = r.sb - 1.2;
+  const inset = r.kind ? 0.02 : 1.2, sA = r.sa + inset, sB = r.sb - inset;
   if (sB - sA < 1) return;
   const n = Math.max(2, Math.ceil((sB - sA) / (detail >= 2 ? 3 : 5))), top = r.c * 1.36;
   const mid = m.positionAt((sA + sB) / 2, 0), near = roadsNear(m, mid.x, mid.z, (sB - sA) / 2 + 90);
@@ -155,10 +165,21 @@ function tunnelHill(g, m, r, detail) {
   // rock-cut end faces beside and above the headwalls
   for (const [o, dirS, portal] of [[st[0], -1, r.portalA], [st[st.length - 1], 1, r.portalB]]) {
     const out = [o.p.tx * dirS, 0, o.p.tz * dirS], wh = o.p.half * 12 / 7, wallTop = r.c * 11.45 / 8;
+    const nat = portal && r.kind, hh = o.p.half, arch = (d) => d >= hh ? -9 : r.c * 0.5 + r.c * 0.5 * Math.sqrt(Math.max(0, 1 - (d * d) / (hh * hh)));
     for (const sd of [-1, 1]) {
       const prof = o.sides[sd];
       for (let k = 0; k + 1 < prof.length; k++) {
-        const low = portal && prof[k + 1][0] <= wh ? wallTop - 0.3 : -9;
+        if (nat && prof[k][0] < hh + 0.5) {
+          // a natural mouth: the hill's face comes down to the arch of the bore
+          for (let u = 0; u < 4; u++) {
+            const q = [u / 4, (u + 1) / 4].map((f) => { const d = prof[k][0] + (prof[k + 1][0] - prof[k][0]) * f, y = prof[k][1] + (prof[k + 1][1] - prof[k][1]) * f; return [d, y, Math.min(arch(d), y)]; });
+            if (q[0][1] <= q[0][2] && q[1][1] <= q[1][2]) continue;
+            const P3 = (d, y) => [o.p.x + o.rx * sd * d, o.p.y + y, o.p.z + o.rz * sd * d];
+            quadF(g, P3(q[0][0], q[0][1]), P3(q[1][0], q[1][1]), P3(q[1][0], q[1][2]), P3(q[0][0], q[0][2]), col(r.kind === 'ice' ? (u % 2 ? TC.iceA : TC.iceB) : (u % 2 ? TC.adit : TC.aditB)), out);
+          }
+          continue;
+        }
+        const low = !nat && portal && prof[k + 1][0] <= wh ? wallTop - 0.3 : -9;
         if (prof[k][1] < low && prof[k + 1][1] < low) continue;
         const p0 = Pt(o, sd, k), p1 = Pt(o, sd, k + 1);
         quadF(g, p0, p1, [p1[0], o.p.y + Math.min(low, prof[k + 1][1]), p1[2]], [p0[0], o.p.y + Math.min(low, prof[k][1]), p0[2]], col(k % 2 ? TC.rock : TC.rockB), out);
@@ -172,6 +193,21 @@ function tunnelPortal(g, m, r, s, entry) {
   const o = [p.tx * (entry ? -1 : 1), 0, p.tz * (entry ? -1 : 1)], lat = [-o[2], 0, o[0]];
   const yawDeg = Math.atan2(-lat[2], lat[0]) / DEG;            // box X along the face
   const at = (l, f, y) => [p.x + lat[0] * l + o[0] * f, p.y + y, p.z + lat[2] * l + o[2] * f];
+  if (r.kind === 'adit') {
+    // the timber portal of an adit: two log posts, a cap log with a snow load
+    for (const sd of [-1, 1]) g.box([0.8, c + 0.6, 0.8], at(sd * (h + 0.5), 0.3, (c + 0.6) / 2), col(TC.timber), [0, yawDeg, 0]);
+    g.box([2 * h + 2.4, 0.8, 0.8], at(0, 0.3, c + 0.45), col(TC.timberB), [0, yawDeg, 0]);
+    g.box([2 * h + 2.2, 0.45, 1.1], at(0, 0.3, c + 1.05), col(TC.snow), [0, yawDeg, 0]);
+    return;
+  }
+  if (r.kind === 'ice') {
+    // a fringe of icicles under the ice arch
+    for (let i = 0; i < 9; i++) {
+      const f = -0.85 + 1.7 * i / 8, len = 0.5 + 0.8 * Math.abs(Math.sin(i * 2.3));
+      g.box([0.16, len, 0.16], at(f * h, 0.15, c * 0.5 + c * 0.5 * Math.sqrt(1 - f * f) - len / 2), col(TC.ice), [0, yawDeg, 0]);
+    }
+    return;
+  }
   const W = 12 * sx, top = 10.75 * sy, face = r.warm ? TC.brick : TC.face, faceB = r.warm ? TC.brickB : TC.faceB;
   // piers either side of the opening (3 m deep), the face above the arch, the arch ring of voussoirs with a keystone
   for (const sd of [-1, 1]) {

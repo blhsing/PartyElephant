@@ -22,7 +22,14 @@ namespace PartyElephant.Game.Minigames;
 /// </summary>
 public sealed partial class RallyTrackScene
 {
-    private sealed record TunnelRun(RallyTrackModel M, float SA, float SB, float C, TunnelStyle St, bool PortalA, bool PortalB, string Lights);
+    private sealed record TunnelRun(RallyTrackModel M, float SA, float SB, float C, TunnelStyle St, bool PortalA, bool PortalB, string Lights, string Kind)
+    {
+        /// <summary>An unpaved shortcut's bore ("ice": an ice cave over a frozen creek, "adit": a raw rock adit with timber sets): no masonry.</summary>
+        public bool Natural => Kind != "";
+    }
+
+    /// <summary>The kind of bore a section's trail asks for: "ice" (creek), "adit" (dirt, gravel, snowmobile track) or "" (a masonry tunnel).</summary>
+    private static string BoreKind(string trail) => trail == "creek" ? "ice" : trail is "dirt" or "gravel" or "snowmobile" ? "adit" : "";
 
     /// <summary>A cross-section of a tunnel hill: road centre, unit tangent and right vector, bore half width and ceiling, and the hill profile on
     /// each side as (lateral distance from the centre line, height over the road) from the crown outward.</summary>
@@ -53,10 +60,10 @@ public sealed partial class RallyTrackScene
             }
         foreach (var r in runs)
         {
-            BuildBore(r);
+            if (r.Natural) NaturalBore(r); else BuildBore(r);
             BuildMass(r, runs, roads);
-            if (r.PortalA) Portal(r, r.SA, true, roads);
-            if (r.PortalB) Portal(r, r.SB, false, roads);
+            if (r.PortalA) { if (r.Natural) NaturalMouth(r, r.SA, true); else Portal(r, r.SA, true, roads); }
+            if (r.PortalB) { if (r.Natural) NaturalMouth(r, r.SB, false); else Portal(r, r.SB, false, roads); }
         }
         foreach (var st in _mass)
         {
@@ -71,7 +78,7 @@ public sealed partial class RallyTrackScene
     private static void CollectRuns(RallyTrackModel m, List<TunnelRun> runs)
     {
         int segs = m.IsOpen ? m.Count - 1 : m.Count;
-        int start = -1; float c = 0; string lights = ""; string id = "";
+        int start = -1; float c = 0; string lights = ""; string id = ""; string kind = "";
         bool Inside(int i, out RallySection sec)
         {
             float u1 = i + 1 < m.Count ? m.U[i + 1] : m.Data.Points.Length;
@@ -86,14 +93,14 @@ public sealed partial class RallyTrackScene
             if (i < segs && Inside(i, out var found)) sec = found;
             if (sec is not null)
             {
-                if (start < 0) { start = i; c = sec.Ceiling; lights = sec.Lights; id = sec.Id; }
+                if (start < 0) { start = i; c = sec.Ceiling; lights = sec.Lights; id = sec.Id; kind = BoreKind(sec.Trail); }
                 c = Math.Max(c, sec.Ceiling);
                 continue;
             }
             if (start < 0) continue;
             float sa = m.S[start], sb = i < m.Count ? m.S[i] : m.Length;
             bool closesLoop = !m.IsOpen && i >= segs;
-            runs.Add(new TunnelRun(m, sa, sb, c, StyleOf(lights, id), true, !closesLoop, lights));
+            runs.Add(new TunnelRun(m, sa, sb, c, StyleOf(lights, id), true, !closesLoop, lights, kind));
             start = -1;
         }
     }
@@ -308,7 +315,9 @@ public sealed partial class RallyTrackScene
     private void BuildMass(TunnelRun r, List<TunnelRun> runs, List<(Vector3 P, float Half, int Piece, float S, bool Bore)> roads)
     {
         var m = r.M; var up = Vector3.Up; float c = r.C;
-        float sA = r.SA + 1.2f, sB = r.SB - 1.2f;
+        // (a masonry run's hill starts inside the headwall; a natural mouth is the hill's own face, flush with the end of the bore)
+        float inset = r.Natural ? 0.02f : 1.2f;
+        float sA = r.SA + inset, sB = r.SB - inset;
         if (sB - sA < 1f) return;
         int n = Math.Max(2, (int)MathF.Ceiling((sB - sA) / 2.5f));
         float top = HillTop(c);
@@ -428,15 +437,39 @@ public sealed partial class RallyTrackScene
             var mesh = M(Layer.Mass, stn.C);
             mesh.Surf = RallySurfaces.Rock;
             float wallTopY = c * 11.45f / 8f;              // top of the headwall's coping
-            float wh = WallHalf(stn.H);
+            bool nat = portal && r.Natural;
+            float wh = nat ? stn.H + 0.5f : WallHalf(stn.H);
+            float ArchY(float d) => d >= stn.H ? 0f : c * 0.5f + c * 0.5f * MathF.Sqrt(Math.Max(0f, 1f - d * d / (stn.H * stn.H)));
+            bool ice = r.Kind == "ice";
             for (int sd = -1; sd <= 1; sd += 2)
             {
                 var dd = sd > 0 ? stn.Dr : stn.Dl; var yy = sd > 0 ? stn.Yr : stn.Yl;
                 for (int k = 0; k + 1 < dd.Length; k++)
                 {
                     var p0 = Pt(stn, sd, k); var p1 = Pt(stn, sd, k + 1);
+                    if (nat && dd[k] < stn.H + 0.5f)
+                    {
+                        // a natural mouth: the face of the hill comes down to the arch of the bore (rough rock, or blue ice over the creek)
+                        const int sub = 6;
+                        for (int u = 0; u < sub; u++)
+                        {
+                            float fa = (float)u / sub, fb = (u + 1f) / sub;
+                            float da = dd[k] + (dd[k + 1] - dd[k]) * fa, db = dd[k] + (dd[k + 1] - dd[k]) * fb;
+                            float ya = yy[k] + (yy[k + 1] - yy[k]) * fa, yb = yy[k] + (yy[k + 1] - yy[k]) * fb;
+                            var ta = stn.C + stn.R * (sd * da); var tb = stn.C + stn.R * (sd * db);
+                            float la = da < stn.H ? ArchY(da) : Math.Min(0f, Terrain.Height(ta.X, ta.Z) - stn.C.Y - 1.5f);
+                            float lb = db < stn.H ? ArchY(db) : Math.Min(0f, Terrain.Height(tb.X, tb.Z) - stn.C.Y - 1.5f);
+                            if (ya <= la && yb <= lb) continue;
+                            mesh.Surf = ice ? RallySurfaces.Ice : RallySurfaces.Rock;
+                            var ncol = ice ? ((u % 2 == 0) ? new Color("B4DDF4") : new Color("A3D2EE")) with { A = 0.25f }
+                                : ((u + k) % 2 == 0 ? new Color("9C968C") : new Color("8F897F")) with { A = 1f };
+                            mesh.Quad(ta + up * ya, tb + up * yb, tb + up * Math.Min(lb, yb), ta + up * Math.Min(la, ya), ncol, false, outDir);
+                        }
+                        mesh.Surf = RallySurfaces.Rock;
+                        continue;
+                    }
                     float lowA, lowB;
-                    if (portal && dd[k + 1] <= wh) { lowA = lowB = wallTopY - 0.3f; if (yy[k] < lowA && yy[k + 1] < lowB) continue; }
+                    if (portal && !nat && dd[k + 1] <= wh) { lowA = lowB = wallTopY - 0.3f; if (yy[k] < lowA && yy[k + 1] < lowB) continue; }
                     else
                     {
                         lowA = Terrain.Height(p0.X, p0.Z) - stn.C.Y - 1.5f; lowB = Terrain.Height(p1.X, p1.Z) - stn.C.Y - 1.5f;
@@ -466,7 +499,7 @@ public sealed partial class RallyTrackScene
                     }
                     var b0 = stn.C + stn.R * (sd * dd[k]) + up * Math.Min(lowA, yy[k]);
                     var b1 = stn.C + stn.R * (sd * dd[k + 1]) + up * Math.Min(lowB, yy[k + 1]);
-                    if (!(portal && dd[k + 1] <= wh))
+                    if (!(portal && !nat && dd[k + 1] <= wh))
                     {
                         float la = Skirt(k, lowA), lb = Skirt(k + 1, lowB);
                         b0 += outDir * la; b1 += outDir * lb;
@@ -653,5 +686,119 @@ public sealed partial class RallyTrackScene
         foreach (int sd in new[] { -1, 1 })
             AddSite(centre + lat * sd * (half + 2.35f * sx) + outDir * 1.8f + up * (5.3f * sy), new Color("FFB35C"), 16f, 1.8f);
         AddSite(centre + outDir * 3f + up * (c - 1f), r.St.Lamp, 20f, 1.6f);
+    }
+
+    // ------------------------------------------------------------------ natural bores (unpaved shortcuts)
+
+    /// <summary>The bore of an unpaved shortcut: a smooth glassy ice cave over a frozen creek, or a raw rock adit (rough, uneven walls) held up by
+    /// timber sets every 3.6 m with a hanging lantern on every third set. No ribs, gutters, garlands or masonry.</summary>
+    private void NaturalBore(TunnelRun r)
+    {
+        var m = r.M; var up = Vector3.Up; float c = r.C;
+        bool ice = r.Kind == "ice";
+        var prof = BoreProfile(c);
+        float wallTop = c * 0.5f;
+        const float step = 1.6f;
+        int n = Math.Max(1, (int)MathF.Ceiling((r.SB - r.SA) / step));
+        // the roughness of the rock (or the ripples of the ice), shared by neighbouring quads: zero at the road edge so the floor stays closed
+        float Rough(int i, int k)
+        {
+            var p = prof[k];
+            if (p.Y < 0.05f) return 0f;
+            bool end = i == 0 || i == n;
+            float h = Hash(i * 1.7f + r.SA, k * 3.1f);
+            return end ? 0.05f : ice ? 0.06f + 0.12f * h : 0.08f + 0.42f * h;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            float sa = r.SA + (r.SB - r.SA) * i / n, sb = r.SA + (r.SB - r.SA) * (i + 1) / n;
+            float ha = m.PositionAt(sa, 0).Half, hb = m.PositionAt(sb, 0).Half;
+            var mesh = M(Layer.Mass, P(m, (sa + sb) / 2, 0));
+            mesh.Surf = ice ? RallySurfaces.Ice : RallySurfaces.Rock;
+            var axis = (P(m, sa, 0) + P(m, sb, 0)) / 2 + up * (wallTop * 0.7f);
+            for (int k = 0; k + 1 < prof.Count; k++)
+            {
+                var q0a = BorePoint(m, sa, ha, c, prof[k], Rough(i, k)); var q0b = BorePoint(m, sa, ha, c, prof[k + 1], Rough(i, k + 1));
+                var q1b = BorePoint(m, sb, hb, c, prof[k + 1], Rough(i + 1, k + 1)); var q1a = BorePoint(m, sb, hb, c, prof[k], Rough(i + 1, k));
+                var mid4 = (q0a + q0b + q1a + q1b) / 4f;
+                bool alt = (i + k) % 2 == 0;
+                Color col = ice ? (alt ? new Color("A9D8F2") : new Color("BFE4F8")).Lightened(k >= 3 ? 0.15f : 0f) with { A = 0.25f }
+                    : (alt ? new Color("9C9488") : new Color("8D867C")).Darkened(MathF.Max(prof[k].Y, prof[k + 1].Y) <= 1.11f ? 0.18f : 0f) with { A = 1f };
+                mesh.Quad(q0a, q0b, q1b, q1a, col, false, axis - mid4);
+            }
+            mesh.Surf = 0;
+        }
+        if (ice)
+        {
+            // icicles hanging from the vault and a cold glow through the ice
+            var drip = M(Layer.Decor, P(m, (r.SA + r.SB) / 2, 0));
+            drip.Surf = RallySurfaces.Ice;
+            for (float s = r.SA + 1.5f; s < r.SB - 1f; s += 2.3f)
+            {
+                float hm = m.PositionAt(s, 0).Half;
+                float lat = (Hash(s, r.SA) * 1.4f - 0.7f);
+                float y = wallTop + (c - wallTop) * MathF.Sqrt(Math.Max(0f, 1f - lat * lat)) - 0.05f;
+                float len = 0.5f + 0.9f * Hash(r.SA, s);
+                var top = P(m, s, lat * hm) + up * y;
+                drip.Cyl(0.13f, 0.0f, len, top - up * (len / 2), new Color("D8F0FF") with { A = 0.25f }, 6);
+            }
+            drip.Surf = 0;
+            for (float s = r.SA + 6f; s < r.SB - 3f; s += 12f) AddSite(P(m, s, 0) + up * (c * 0.6f), new Color("8FD4FF"), 13f, 1.1f);
+            return;
+        }
+        // timber sets every 3.6 m: two props against the walls and a cap beam under the crown, like an old woodcutters' adit
+        int set = 0;
+        for (float s = r.SA + 2.4f; s < r.SB - 1.6f; s += 3.6f, set++)
+        {
+            float hm = m.PositionAt(s, 0).Half;
+            var pl = m.PositionAt(s, 0);
+            float yawT = Mathf.RadToDeg(MathF.Atan2(pl.Tx, pl.Tz));
+            var wood = M(Layer.Decor, P(m, s, 0));
+            wood.Surf = RallySurfaces.Planks;
+            var timber = set % 3 == 0 ? new Color("6E5038") : new Color("7C5B40");
+            float postH = c * 0.82f;
+            foreach (int sd in new[] { -1, 1 })
+            {
+                var foot = P(m, s, sd * (hm - 0.35f));
+                wood.Box(new Vector3(0.34f, postH, 0.34f), foot + up * (postH / 2), timber, new Vector3(0, yawT, 0));
+            }
+            var capL = P(m, s, -(hm - 0.1f)) + up * postH; var capR = P(m, s, hm - 0.1f) + up * postH;
+            var capMid = (capL + capR) / 2 + up * 0.17f;
+            wood.Box(new Vector3((capR - capL).Length() + 0.3f, 0.36f, 0.4f), capMid, timber.Darkened(0.08f), new Vector3(0, yawT, 0));
+            wood.Surf = 0;
+            if (set % 3 == 1)
+            {
+                var lp = capMid - up * 0.75f;
+                M(Layer.Decor, lp).Cyl(0.02f, 0.02f, 0.55f, lp + up * 0.42f, Mg.Ink, 4);
+                M(Layer.Twinkle, lp).Sphere(0.22f, lp, new Color("FFB35C"), new Vector3(1, 1.3f, 1), 8);
+                AddSite(lp, new Color("FFB35C"), 11f, 1.3f);
+            }
+        }
+    }
+
+    /// <summary>The mouth of a natural bore: the hill's own rock (or ice) face closes down to the arch (see <see cref="BuildMass"/>); an adit gets the
+    /// timber portal, an ice cave a fringe of icicles.</summary>
+    private void NaturalMouth(TunnelRun r, float s, bool entry)
+    {
+        var m = r.M; var up = Vector3.Up;
+        var pl = m.PositionAt(s, 0);
+        var outDir = new Vector3(pl.Tx, 0, pl.Tz).Normalized() * (entry ? -1 : 1);
+        var centre = new Vector3(pl.X, pl.Y, pl.Z);
+        float half = pl.Half, c = r.C;
+        TunnelMouths.Add((centre, outDir, half, c));
+        if (r.Kind == "adit") { TimberPortal(m, s, half, c, entry); return; }
+        var drip = M(Layer.Decor, centre);
+        drip.Surf = RallySurfaces.Ice;
+        var lat = up.Cross(outDir).Normalized();
+        for (int i = 0; i < 11; i++)
+        {
+            float f = -0.9f + 1.8f * i / 10f;
+            float y = c * 0.5f + c * 0.5f * MathF.Sqrt(Math.Max(0f, 1f - f * f));
+            float len = 0.6f + 1.1f * Hash(i, s);
+            var top = centre + lat * (f * half) + outDir * 0.15f + up * (y + 0.1f);
+            drip.Cyl(0.16f, 0.0f, len, top - up * (len / 2), new Color("DDF2FF") with { A = 0.25f }, 6);
+        }
+        drip.Surf = 0;
+        AddSite(centre + outDir * 2f + up * (c - 1.2f), new Color("9EDCFF"), 14f, 1.2f);
     }
 }

@@ -31,6 +31,43 @@ public sealed partial class RallyTrackScene
         _ => new TunnelStyle(new Color("5E5873"), new Color("524C66"), new Color("423C58"), new Color("7A7199"), new Color("FFE9B5"), true, new Color("FFE9B5")),
     };
 
+    /// <summary>The mouth of an adit on a dirt shortcut: the art set's timber portal when its glb is there, otherwise two log posts, a cap log with
+    /// a snow load, diagonal braces and a hanging lantern.</summary>
+    private void TimberPortal(RallyTrackModel m, float s, float half, float c, bool flip)
+    {
+        var up = Vector3.Up;
+        var pl = m.PositionAt(s, 0);
+        var fwd = new Vector3(pl.Tx, 0, pl.Tz) * (flip ? -1 : 1);
+        var right = new Vector3(-pl.Tz, 0, pl.Tx);
+        var centre = new Vector3(pl.X, pl.Y, pl.Z) + fwd * 0.3f;
+        var art = RallyProps.Get("wk_portal_timber");
+        if (art.FromGlb)
+        {
+            float sx = (half * 2 + 3f) / Math.Max(1f, art.Size.X), sy = (c + 1.6f) / Math.Max(1f, art.Size.Y);
+            Put("wk_portal_timber", centre, Mathf.Atan2(-fwd.X, -fwd.Z) + Mathf.Pi, sy, null, sx / sy);
+            AddSite(centre + fwd * 1.5f + up * (c - 1f), new Color("FFB35C"), 12f, 1.4f);
+            return;
+        }
+        var mesh = M(Layer.Decor, centre);
+        mesh.Surf = RallySurfaces.Planks;
+        float yawDeg = Mathf.RadToDeg(Mathf.Atan2(-right.Z, right.X));
+        var log = new Color("6A4B34");
+        foreach (int sd in new[] { -1, 1 })
+        {
+            var p = centre + right * sd * (half + 0.5f);
+            mesh.Cyl(0.36f, 0.42f, c + 0.6f, p + up * ((c + 0.6f) / 2), log, 10);
+            var brace0 = p + up * (c - 1.4f); var brace1 = centre + right * sd * (half - 1.1f) + up * (c + 0.1f);
+            Brace(mesh, brace0, brace1);
+        }
+        mesh.Cyl(0.4f, 0.4f, half * 2 + 2.4f, centre + up * (c + 0.45f), log.Darkened(0.1f), 10, new Vector3(0, yawDeg, 90));
+        mesh.Surf = RallySurfaces.Snow;
+        mesh.Sphere(1f, centre + up * (c + 0.85f), new Color("F1F6FF"), new Vector3(half + 1.1f, 0.28f, 0.55f), 12);
+        mesh.Surf = 0;
+        var lp = centre + up * (c - 0.5f) + fwd * 0.5f;
+        M(Layer.Twinkle, lp).Sphere(0.24f, lp, new Color("FFB35C"), new Vector3(1, 1.3f, 1), 8);
+        AddSite(lp + fwd * 0.6f, new Color("FFB35C"), 12f, 1.4f);
+    }
+
     // ------------------------------------------------------------------ fork signs
 
     private readonly List<(Label3D Label, string Zh, string En)> _signLabels = new();
@@ -55,6 +92,9 @@ public sealed partial class RallyTrackScene
         var tan = new Vector3(pl.Tx, 0, pl.Tz);
         var col = r.Kind switch { "jump" => new Color("38B6FF"), "factory" => new Color("FF8A1F"), "tunnel" => new Color("8A5CF6"), _ => new Color("27B36A") };
         string signArt = r.Kind switch { "jump" => "wk_sign_fork_floe_hop", "factory" => "wk_sign_fork_molasses_mill", "tunnel" => "wk_sign_fork_oven_express", _ => "wk_sign_fork_chute" };
+        // an unpaved shortcut is announced by a hand-painted board on a rough post, not a workshop sign
+        bool trail = Array.Exists(route.Data.Sections, x => x.Trail != "");
+        if (trail && RallyProps.HasArt("wk_trail_sign")) signArt = "wk_trail_sign";
         var art = RallyProps.Get(signArt);
         float yaw = Mathf.Atan2(-tan.X, -tan.Z) + Mathf.Pi;          // the board faces the oncoming karts
         if (art.FromGlb) { Put(signArt, basePos, Mathf.Atan2(-tan.X, -tan.Z), 1f); }
@@ -77,7 +117,7 @@ public sealed partial class RallyTrackScene
         var lbl = new Label3D
         {
             Text = r.NameEn, Font = Mg.Font, FontSize = 64, PixelSize = 0.009f, Modulate = Colors.White, OutlineSize = 10, OutlineModulate = Mg.Ink,
-            Position = basePos + up * 4.6f - tan * 0.35f, Rotation = new Vector3(0, yaw, 0), NoDepthTest = false, Shaded = false, DoubleSided = true,
+            Position = basePos + up * (signArt == "wk_trail_sign" ? art.Height + 0.45f : 4.6f) - tan * 0.35f, Rotation = new Vector3(0, yaw, 0), NoDepthTest = false, Shaded = false, DoubleSided = true,
         };
         Root.AddChild(lbl);
         _signLabels.Add((lbl, r.NameZh, r.NameEn));

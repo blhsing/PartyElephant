@@ -12,8 +12,9 @@ import { S, send, slotOf, changed } from './store.js';
 import { motion, requestMotion, probeMotion } from './sensors.js';
 import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
+import { onGraphicsChange } from './gpucaps.js';
 import { Steering, TouchSteer, packButtons, planeFromOrientation, G, BTN } from './rallydrive.js';
-import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, radarAlive, ITEM_IDS } from './popdrive.js';
+import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, radarAlive, ITEM_IDS, meStatus, rivalState } from './popdrive.js';
 
 const DATA = (id) => new URL('../data/pop/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -87,6 +88,8 @@ export function makePop(mg, helpers = {}) {
   const talentBtn = h('div.ra-btn.talent.po-talent', { role: 'button', 'aria-label': t('rally.talent') }, talentGlyph, talentName);
   const gearBtn = h('button.ra-mini.gear', { type: 'button', 'aria-label': t('rally.menu.title') }, icon('gear'));
   const recenterBtn = h('button.ra-mini.recenter', { type: 'button' }, icon('phone'), h('span', t('rally.recenter')));
+  // FrameWatch with a manual Graphics choice: a small hint (tap: settings), never a forced change
+  const slowHint = h('button.ra-slowhint', { type: 'button' }, icon('gfx'), h('span', t('gfx.slowHint'))); slowHint.hidden = true;
   const count = h('div.ra-count');
   const diag = h('div.ra-diag');
   const card = h('div.ra-card'); card.hidden = true;
@@ -96,7 +99,7 @@ export function makePop(mg, helpers = {}) {
   const practice = h('div.ra-practice', rulesBtn, readyBtn);
   let rules = null;
   const root = h('div.ra-root.po-root', stage, over, zoneL, zoneR,
-    h('div.ra-hud', balEl, placeEl, timeEl, zoneChip, h('div.ra-topbtns.po-topbtns', recenterBtn, gearBtn), banner, practice, fxRow, inflateBar, meter, itemBtn, talentBtn, zoneArrow, shakeEl, count, outEl, diag),
+    h('div.ra-hud', balEl, placeEl, timeEl, zoneChip, h('div.ra-topbtns.po-topbtns', recenterBtn, gearBtn, slowHint), banner, practice, fxRow, inflateBar, meter, itemBtn, talentBtn, zoneArrow, shakeEl, count, outEl, diag),
     card);
   root.setAttribute('data-scheme', 'drive');
   const el = h('div.screen.play.ra-screen', { 'data-scheme': 'drive' }, root);
@@ -154,16 +157,19 @@ export function makePop(mg, helpers = {}) {
 
   // ------------------------------------------------------------ settings sheet
   const tgl = (on, onchange, label) => { const i = h('input', { type: 'checkbox', checked: !!on, 'aria-label': label, onchange: () => { play('tap', 0.6); onchange(i.checked); } }); if (env.isIOS) i.setAttribute('switch', ''); return h('label.tgl', i, h('i')); };
-  gearBtn.addEventListener('click', () => {
+  function driveRows() {
     const segs = [0, 1, 2].map((i) => h('button.seg' + (st.sens === i ? '.on' : ''), { type: 'button', onclick: () => { st.sens = i; steering.sens = i; savePrefs({ rallySens: i }); segs.forEach((b, j) => b.classList.toggle('on', j === i)); play('tap', 0.6); } }, t('rally.sens' + i)));
     const row = (label, sub, ctl) => h('div.set-row', h('div.set-main', h('div.set-top', h('b', label), ctl), sub && h('span.fine', sub)));
-    sheet([
+    return [
       row(t('rally.sens'), null, h('div.segs', segs)),
       row(t('rally.auto'), t('rally.autoSub'), tgl(st.auto, (v) => { st.auto = v; savePrefs({ rallyAuto: v }); }, t('rally.auto'))),
       row(t('rally.horizon'), t('rally.horizonSub'), tgl(st.horizon, (v) => { st.horizon = v; savePrefs({ rallyHorizon: v }); }, t('rally.horizon'))),
       row(t('rally.touchSteer'), t('rally.touchSteerSub'), tgl(st.touchPref, (v) => { st.touchPref = v; savePrefs({ rallyTouch: v }); paintCard(); }, t('rally.touchSteer'))),
-    ], { title: t('rally.menu.title'), tab: 'green', cls: 'rally-menu' });
-  });
+    ];
+  }
+  const openMenu = () => { slowHint.hidden = true; if (helpers.openSettings) helpers.openSettings({ extra: driveRows(), extraTitle: t('rally.menu.title') }); else sheet(driveRows(), { title: t('rally.menu.title'), tab: 'green', cls: 'rally-menu' }); };
+  gearBtn.addEventListener('click', openMenu);
+  slowHint.addEventListener('click', openMenu);
 
   // ------------------------------------------------------------ input
   const touchMode = () => st.touchPref || !sensorUsable();
@@ -223,7 +229,7 @@ export function makePop(mg, helpers = {}) {
     if (!want3d) why = 'no3d'; else if (!webglOk()) why = t('rally.noWebgl');
     let r = null;
     if (!why) {
-      try { const m = await import('./pop3d.js'); r = m.createPop3D({ model: st.model, dyn: st.dyn, weak: false, onLost: () => dropTo2D('context lost') }); }
+      try { const m = await import('./pop3d.js'); r = m.createPop3D({ model: st.model, dyn: st.dyn, weak: false, onLost: () => dropTo2D('context lost'), onSlow: showSlowHint }); }
       catch (e) { console.warn('pop3d unavailable', e); why = String((e && e.message) || e).slice(0, 120); }
     }
     if (st.destroyed) { if (r) r.destroy(); return; }
@@ -232,6 +238,21 @@ export function makePop(mg, helpers = {}) {
     diag.textContent = r.kind === '2d' ? t('rally.view2d', { why: st.rendererWhy }) : '';
     if (env.dev) globalThis.__pePop = { st, steering, pad, ctl };
   }
+  function showSlowHint() {
+    if (st.destroyed) return;
+    slowHint.hidden = false;
+    clearTimeout(showSlowHint.t); showSlowHint.t = setTimeout(() => { slowHint.hidden = true; }, 9000);
+  }
+  /** Graphics changed in the settings sheet: a new renderer with the new models / textures, no reload (the track, prediction and stream stay). */
+  let rebuilding = false;
+  async function rebuildRenderer() {
+    if (st.destroyed || !st.model || rebuilding) return;
+    rebuilding = true;
+    const old = st.renderer; st.renderer = null;
+    if (old) old.destroy();
+    try { await makeRenderer(); } finally { rebuilding = false; }
+  }
+  const offGfx = onGraphicsChange(() => { slowHint.hidden = true; rebuildRenderer(); });
   async function dropTo2D(why) {
     const old = st.renderer; if (old) old.destroy();
     const m = await import('./pop2d.js');
@@ -289,7 +310,7 @@ export function makePop(mg, helpers = {}) {
     get predictor() { return st.predictor; },
     get state() { return st; },
     destroy() {
-      st.destroyed = true; cancelAnimationFrame(raf);
+      st.destroyed = true; cancelAnimationFrame(raf); offGfx(); clearTimeout(showSlowHint.t);
       removeEventListener('resize', layout); removeEventListener('keydown', onKeyDown); removeEventListener('keyup', onKeyUp); removeEventListener('blur', onBlur);
       if (screen.orientation && screen.orientation.removeEventListener) screen.orientation.removeEventListener('change', layout);
       document.documentElement.classList.remove('drive-on', 'rot90');
@@ -428,7 +449,7 @@ export function makePop(mg, helpers = {}) {
     // status chips (guards, effects)
     const chips = [];
     if (sm.sh > 0) chips.push(['shield', sm.sh]); if (sm.mi > 0) chips.push(['mirror', sm.mi]); if (sm.ho > 0) chips.push(['holly', sm.ho]); if (sm.or > 0) chips.push(['orbit', sm.or]);
-    if (sm.lv > 0) chips.push(['love', sm.lv]); if (sm.so > 0) chips.push(['soot', sm.so]); if (sm.iv > 0 && !out) chips.push(['inv', sm.iv]);
+    if (sm.lv > 0) chips.push(['love', sm.lv]); if (sm.so > 0) chips.push(['soot', sm.so]); if (sm.fx & 1) chips.push(['magnet', 1]); if (sm.iv > 0 && !out) chips.push(['inv', sm.iv]);
     const ck = chips.map((c) => c[0]).join() + getLang();
     if (ck !== fxRow.dataset.k) { fxRow.dataset.k = ck; fxRow.replaceChildren(...chips.map((c) => h('span.po-chip.' + c[0], t('pop.fx.' + c[0])))); }
     inflateBar.hidden = !(sm.inf > 0); if (sm.inf > 0) inflateBar.firstChild.style.transform = `scaleX(${sm.inf.toFixed(3)})`;
@@ -522,13 +543,14 @@ export function makePop(mg, helpers = {}) {
 
   // ------------------------------------------------------------ frame loop
   let raf = 0, lastNow = 0, lastRender = 0;
+  const frozenNow = () => !!(S.st && (S.st.paused || S.st.resumeIn != null));   // the server is not ticking
   function frame(now) {
     raf = requestAnimationFrame(frame);
     if (document.hidden || st.destroyed) return;
     const dtMs = lastNow ? Math.min(100, now - lastNow) : 16.7; lastNow = now;
     updatePad(now);
     const pr = st.predictor;
-    if (pr) pr.advance(now, padForPredictor);
+    if (pr) { pr.setFrozen(frozenNow(), now); pr.advance(now, padForPredictor); }
     if (!st.t0) st.t0 = now;
     st.frames++;
     if (now - st.t0 > 2000 && !st.fpsDecided) { st.fpsMeasured = (st.frames * 1000) / (now - st.t0); st.fpsDecided = true; if (!env.qs.get('fps') && st.fpsMeasured < 40) st.fps = 30; }
@@ -549,9 +571,9 @@ export function makePop(mg, helpers = {}) {
     st.pitch += (pitchT - st.pitch) * 0.25;
     const sCode = pr.serverOwned && sm ? sm.s : k.state === 'gremlin' ? 7 : !k.grounded ? 2 : k.drifting ? 1 : 0;
     const me = { x: sh ? sh.x : k.x, y: sh ? sh.y : k.y, z: sh ? sh.z : k.z, psi: sh ? sh.psi : k.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode, surf: k.surface,
-      b: sm ? sm.b : 3, iv: sm ? sm.iv : 0, gh: sm ? sm.gh : 0, sh: sm ? sm.sh : 0, mi: sm ? sm.mi : 0, ho: sm ? sm.ho : 0, id: -1 };
+      ...meStatus(sm), id: -1 };
     const om = st.others.sample(now, 100), list = [];
-    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot: slotOf(id), b: o.b ?? 3, iv: o.iv || 0, sh: o.sh || 0, ho: o.ho || 0, gh: o.gh || 0, d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
+    for (const [id, o] of om) { const r = rivalState(id, o, slotOf(id)); r.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2; list.push(r); }
     list.sort((a, b) => a.d - b.d);
     const roll = (steering.deg || 0) * Math.PI / 180;
     const zr = sm && sm.zr > 0 ? sm.zr : 0;

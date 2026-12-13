@@ -12,7 +12,7 @@
 // Battery: ≤ 30 fps, nothing drawn while the page is hidden, pixel ratio ≤ 2 (lower on weak phones, and lowered
 // further when frames run slow).
 import { inflate } from './inflate.js';
-import { weakDevice } from './gpucaps.js';
+import { sizzleQuality, onGraphicsChange } from './gpucaps.js';
 import { DEG, lin1, hex, mIdent, mMul, mTRS, mPersp, v3, mLookAt, qRot, qConj, qAxis, qNorm, qSlerp, qEuler, qMul, clamp, lerp, rand, Geo, ATTR, compile, upload, geoMesh, slotColors } from './gl3d.js';
 
 const ASSET = (p) => new URL('../sizzle3d/' + p, import.meta.url).href;
@@ -966,8 +966,9 @@ export async function createSizzle3D(opts = {}) {
   }
 
   // ---- sizing, frame pacing, visibility ----
-  const weak = weakDevice();
-  let dprCap = weak ? 1.5 : 2, detail = 1;
+  // pixel-ratio cap and shader detail from the Graphics choice (auto: lower on weak phones); a change applies at once
+  let { dprCap, detail } = sizzleQuality();
+  const offGfx = onGraphicsChange(() => { ({ dprCap, detail } = sizzleQuality()); slowFrames = 0; resize(); });
   let W = 0, H = 0;
   function resize() {
     const r = canvas.getBoundingClientRect();
@@ -1255,6 +1256,7 @@ export async function createSizzle3D(opts = {}) {
     stats: () => ({ w: W, h: H, dprCap, detail, drawMs: +drawMs.toFixed(2), frames, buffered: buf.length, parts: parts.length, have: view3.have, s: view3.s, mood: avatar && avatar.mood, face: avatar && avatar.face, clip: avatar && avatar.cur && avatar.cur.name }),
     destroy() {
       destroyed = true;
+      offGfx();
       cancelAnimationFrame(raf);
       if (ro) ro.disconnect();
       const ext = gl.getExtension('WEBGL_lose_context');

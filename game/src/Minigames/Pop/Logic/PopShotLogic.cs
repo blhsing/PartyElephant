@@ -62,6 +62,12 @@ public sealed class PopShotDirector
         PopShot.KnockOut => 3.6, PopShot.Closing => 5, PopShot.Shake => 5.5, PopShot.Intro => 4.5, _ => 1e9,
     };
 
+    private int _featId = -1;
+    private double _featUntil;
+
+    /// <summary>Test hook (the item play-test): film this kart with the item cam for the next <paramref name="seconds"/>, cutting at once.</summary>
+    public void Feature(int id, double seconds) { _featId = id; _featUntil = _now + seconds; }
+
     /// <summary>Report something that happened (the view maps sim events to this).</summary>
     public void Incident(in PopIncident inc)
     {
@@ -102,6 +108,18 @@ public sealed class PopShotDirector
             Switch(new Cand(PopShot.Winner, 1, w.Id, -1, w.Pos));
             return;
         }
+
+        if (_featId >= 0 && _now < _featUntil)
+        {
+            foreach (var k in karts)
+                if (k.Id == _featId)
+                {
+                    if (Kind != PopShot.ItemCam || Target != _featId) Switch(new Cand(PopShot.ItemCam, 9, _featId, -1, k.Pos));
+                    else Anchor = k.Pos;
+                    return;
+                }
+        }
+        else _featId = -1;
 
         var cands = new List<Cand>();
         var living = new List<PopDirKart>();
