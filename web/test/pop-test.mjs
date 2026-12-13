@@ -5,6 +5,7 @@
 // jitter and loss (direct hotspot and a 120 ms lossy relay), including the snap fallback.
 import assert from 'node:assert/strict';
 import { PopModel, PopDyn } from '../play/js/popmodel.js';
+import { SURF } from '../play/js/rallytrack.js';
 import { PopKartSim } from '../play/js/popkart.js';
 import { parsePopView, boxDown, PopOthers, makePopPredictor, applyWorld, radarAlive, itemKey, talentKey, TY } from '../play/js/popdrive.js';
 import { buildArenaGeo } from '../play/js/pop3d.js';
@@ -52,7 +53,7 @@ test('applyWorld: broken plates, smashed solids, shut gates and the others\' ice
   applyWorld(dyn, pr, v, 7);
   assert.ok(dyn.plateBroken[1] && !dyn.plateBroken[2]); assert.ok(dyn.gateShut[0]); assert.ok(dyn.solidGone.some(Boolean));
   assert.equal(pr.kart.rinks.length, 1); assert.equal(pr.kart.rinks[0].owner, 4); assert.equal(pr.shadow.rinks.length, 1);
-  const g = m.groundAt(m.elements[1].x, m.elements[1].z, 5, dyn); assert.equal(g.has, false, 'the broken plate is a hole');
+  const g = m.groundAt(m.elements[1].x, m.elements[1].z, 5, dyn); assert.equal(g.has, true, 'a broken plate is never a hole'); assert.equal(g.surface, SURF.ice, 'a broken plate is cracked ice');
 });
 
 console.log('C# parity of the arena model and the kart port');

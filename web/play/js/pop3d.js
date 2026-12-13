@@ -305,14 +305,17 @@ function addDressing(g, model, data, detail) {
   const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
   const find = (id) => model.floors.find((f) => f.id === id) || model.zones.find((z) => z.id === id);
   const yAt = (x, z) => { const q = model.groundAt(x, z, 60, null); return q.has ? q.y : null; };
-  const scatter = (area, count, fn) => {
+  // the toy train's loop (radius, width) stays clear: 3 m each side of the bed plus the prop's own reach
+  const train = model.elements.find((e) => e.kind === 'train'), trainR = train ? (train.data.values?.radius ?? 58) : 0, trainHw = train ? (train.data.values?.width ?? 5) / 2 + 0.4 : 0;
+  const nearTrack = (x, z, pad) => !!train && Math.abs(Math.hypot(x, z) - trainR) < trainHw + 3 + pad;
+  const scatter = (area, count, fn, reach = 1.6) => {
     const [x0, z0, x1, z1] = bounds(area);
     for (let n = 0, tries = 0; n < count && tries < count * 8; tries++) {
       const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0);
       if (!contains(area, x, z, -1.5) || Math.hypot(x, z) < 6) continue;
       const y = yAt(x, z); if (y == null) continue;
       if (model.solids.some((s) => contains(s, x, z, 2.5)) || model.elements.some((e) => e.kind !== 'icePlate' && Math.hypot(e.x - x, e.z - z) < 6)) continue;
-      if (area.shape !== 'ring' || true) { /* keep clear of the train ring */ if (Math.abs(Math.hypot(x, z) - 58) < 5 && model.elements.some((e) => e.kind === 'train')) continue; }
+      if (nearTrack(x, z, reach)) continue;
       fn(x, y, z); n++;
     }
   };
@@ -320,15 +323,15 @@ function addDressing(g, model, data, detail) {
   const dens = detail === 0 ? 0.6 : 1;
   for (const d of data.dressing || []) {
     if (d.on === 'rim') {
-      if (d.kind === 'snowDrifts') { const R = model.rimRadius, n = Math.round(Math.PI * 2 * R / 6 * d.density * dens); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rnd() * 0.05, r = R - 1.6 + rnd() * 0.8; g.sphere(1.5 + rnd() * 1.2, [Math.sin(a) * r, 0.2, -Math.cos(a) * r], col(P.white), [1.6, 0.55, 1], 6); } }
+      if (d.kind === 'snowDrifts') { const R = model.rimRadius, n = Math.round(Math.PI * 2 * R / 6 * d.density * dens); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rnd() * 0.05, r = R - 1.6 + rnd() * 0.8; if (nearTrack(Math.sin(a) * r, -Math.cos(a) * r, 4.5)) continue; g.sphere(1.5 + rnd() * 1.2, [Math.sin(a) * r, 0.2, -Math.cos(a) * r], col(P.white), [1.6, 0.55, 1], 6); } }
       continue;
     }
     const area = find(d.on); if (!area || (area.minPlayers ?? 1) > model.players) continue;
     const n = Math.min(70, Math.round(areaOf(area) * d.density / 260 * dens)), hmin = d.heightMin || 2, hmax = d.heightMax || 5;
     switch (d.kind) {
-      case 'firTrees': case 'pineStands': scatter(area, n, (x, y, z) => tree(g, x, y, z, (hmin + rnd() * (hmax - hmin)) / 3.4)); break;
-      case 'rockOutcrops': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(hmin + rnd() * (hmax - hmin), [x, y + 0.2, z], col(P.rock), [1.2, 0.7, 1], 6)); break;
-      case 'snowKnolls': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(2 + rnd() * 3, [x, y - 0.3, z], col(P.white), [1.5, (hmin + rnd() * (hmax - hmin)) / 3.5, 1.2], 7)); break;
+      case 'firTrees': case 'pineStands': scatter(area, n, (x, y, z) => tree(g, x, y, z, (hmin + rnd() * (hmax - hmin)) / 3.4), 4.2); break;
+      case 'rockOutcrops': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(hmin + rnd() * (hmax - hmin), [x, y + 0.2, z], col(P.rock), [1.2, 0.7, 1], 6), 3.6); break;
+      case 'snowKnolls': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(2 + rnd() * 3, [x, y - 0.3, z], col(P.white), [1.5, (hmin + rnd() * (hmax - hmin)) / 3.5, 1.2], 7), 7.5); break;
       case 'giftStacks': scatter(area, Math.round(n * 0.6), (x, y, z) => { const c = rnd() < 0.5 ? P.red : P.gold; g.box([1.8, 1.4, 1.8], [x, y + 0.7, z], col(c), [0, rnd() * 90, 0]); g.box([1.2, 1.0, 1.2], [x, y + 1.9, z], col(P.pink), [0, rnd() * 90, 0]); }); break;
       case 'snowmen': scatter(area, Math.max(2, n), (x, y, z) => { g.sphere(1.0, [x, y + 0.9, z], col(P.white), [1, 1, 1], 8); g.sphere(0.7, [x, y + 2.2, z], col(P.white), [1, 1, 1], 8); g.sphere(0.5, [x, y + 3.1, z], col(P.white), [1, 1, 1], 8); g.cyl(0.02, 0.1, 0.6, [x, y + 3.1, z - 0.55], col(hex('FF8A1F')), 5, [90, 0, 0]); }); break;
       case 'candyCanes': scatter(area, Math.max(3, Math.round(n * 0.5)), (x, y, z) => { g.cyl(0.18, 0.18, hmin + rnd() * (hmax - hmin), [x, y + hmin / 2 + 0.5, z], col(P.red), 6); g.sphere(0.3, [x, y + hmin + 1, z], col(P.white), [1, 1, 1], 5); }); break;
@@ -477,7 +480,7 @@ export function createPop3D(opts) {
   const floodMesh = (r) => { const key = Math.round(r); let m = meshes.flood.get(key); if (!m) { m = mk(ringGeo(Math.max(0.5, r), model.rimRadius + 2)); meshes.flood.set(key, m); } return m; };
 
   const NEUTRAL = tc([1, 1, 1]);
-  const C = { ice: tc(P.ice), wood: tc(P.wood), steel: tc(P.steel), red: tc(P.red), white: tc(P.white), gold: tc(P.gold), dark: tc(P.dark), ginger: tc(P.ginger), orange: tc(hex('FF9F43')), rock: tc(P.rock), pit: tc(hex('15122E')), warn: tc(hex('FF5A36')), cocoa: tc(P.cocoa), rail: tc(P.rail), pink: tc(P.pink), snow: tc(P.white) };
+  const C = { ice: tc(P.ice), wood: tc(P.wood), steel: tc(P.steel), red: tc(P.red), white: tc(P.white), gold: tc(P.gold), dark: tc(P.dark), ginger: tc(P.ginger), orange: tc(hex('FF9F43')), rock: tc(P.rock), pit: tc(hex('15122E')), cracked: tc(hex('DCEBF5')), warn: tc(hex('FF5A36')), cocoa: tc(P.cocoa), rail: tc(P.rail), pink: tc(P.pink), snow: tc(P.white) };
   const TRAIN = tc(hex('D8483A')), TRAIN2 = tc(hex('2F8F5B'));
 
   // moving parts of the elements and solids, at the element clock `t` (s) of the shown kart; `vis(x, y, z, r)` tests the frustum and the fog distance
@@ -490,7 +493,7 @@ export function createPop3D(opts) {
         case 'icePlate': {
           const r = e.r > 0 ? e.r : 4;
           if (!vis(p.cx, p.y, p.cz, r + 1)) break;
-          if (dyn.plateBroken[i]) drawAt(meshes.u.cyl, [p.cx, p.y + 0.05, p.cz], 0, 0, [r + 0.2, 0.08, r + 0.2], C.pit);
+          if (dyn.plateBroken[i]) drawAt(meshes.u.cyl, [p.cx, p.y + 0.05, p.cz], 0, 0, [r + 0.2, 0.08, r + 0.2], C.cracked);   // shattered ice on solid ground, never a hole
           else { drawAt(meshes.u.cyl, [p.cx, p.y + 0.12, p.cz], 0, 0, [r, 0.24, r], C.ice); drawAt(meshes.u.cyl, [p.cx, p.y + 0.26, p.cz], 0.3, 0, [r * 0.82, 0.04, r * 0.82], tc(hex('C9F0FF')), 0.25); }
           break;
         }

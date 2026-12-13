@@ -281,7 +281,7 @@ public sealed partial class PopArenaScene
             float r = R - depth * 0.5f - 1.6f;
             float x = MathF.Sin(a) * r, z = -MathF.Cos(a) * r;
             // keep the floors, elements, landmarks and the camera cones free (test the corners too)
-            bool bad = NearHard(x, z, half) || NearSpot(x, z) || InFootprint(x, z);
+            bool bad = NearHard(x, z, half) || NearSpot(x, z) || InFootprint(x, z) || NearTrack(x, z, 3f + MathF.Max(half, depth * 0.5f));
             var side = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
             for (int c = -1; c <= 1 && !bad; c += 2) { var q = new Vector3(x, 0, z) + side * c * half; bad = NearHard(q.X, q.Z, 1.5f) || InFootprint(q.X, q.Z) || NearSpot(q.X, q.Z); }
             if (bad) continue;

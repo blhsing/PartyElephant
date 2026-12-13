@@ -514,6 +514,8 @@ public sealed partial class PopArenaScene
             float y = HeightAt(x, z) - 0.1f;
             float sc = 0.8f + 0.75f * (float)rnd.NextDouble();
             int kind = rnd.Next(10);
+            // the toy train's loop stays clear: 3 m each side of the bed plus the prop's own reach (a fir's canopy overhangs ~2.4 m x scale)
+            if (NearTrack(x, z, 3f + (kind < 6 ? 2.4f : 1.6f) * sc)) continue;
             if (kind < 6)
             {
                 var xf = Place(new Vector3(x, y, z), (float)rnd.NextDouble() * MathF.Tau, sc);
@@ -544,7 +546,7 @@ public sealed partial class PopArenaScene
             for (int k = 0; k < 7; k++)
             {
                 float x = f.X + (k - 3) * 3.4f + 0.7f * MathF.Sin(k * 2.3f), z = f.Z - f.Hz - 1.6f - 0.9f * PopNoise.Hash(k, 5.5f);
-                if (NearSpot(x, z)) continue;
+                if (NearSpot(x, z) || NearTrack(x, z, 3f + 1.5f * 1.4f)) continue;
                 pines.Add(Place(new Vector3(x, HeightAt(x, z) - 0.2f, z), k * 1.7f, 0.9f + 0.5f * PopNoise.Hash(k, 8.8f)));
             }
         if (!ScatterGlb("pine", pines, "HillPines", null, true, 2.4f, 3.2f, nearEnd: 90f, lodShadow: true, solid: SolidShape.Cone)) Scatter("pine", pines, "HillPines", null, false, 2.4f, 3.2f, SolidShape.Cone);

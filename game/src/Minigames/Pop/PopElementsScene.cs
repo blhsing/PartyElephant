@@ -124,21 +124,20 @@ public sealed partial class PopArenaScene
                 var basis = Basis.FromScale(new Vector3(r, 1f, r));
                 var pos = new Vector3(e.X, y, e.Z);
                 var tint = Colors.White.Lerp(new Color(0.55f, 0.65f, 0.75f), Math.Min(1f, cr * 0.18f));
-                if (broken.Contains(e.Index))
+                bool isBroken = broken.Contains(e.Index);
+                if (isBroken)
                 {
+                    // broken: the plate shatters in place into crazed, frosted ice (still solid ground, still slippery), it never sinks or opens a hole
                     if (double.IsNaN(brokenAt[i])) brokenAt[i] = _clock;
-                    float p = (float)((_clock - brokenAt[i]) / 0.8);
-                    if (p >= 1f) { plateMm.Multimesh.SetInstanceTransform(i, Mg.Hidden); crackMm.Multimesh.SetInstanceTransform(i, Mg.Hidden); continue; }
-                    float s = 1f - Mg.Smooth(p) * 0.25f;
-                    basis = new Basis(new Vector3(MathF.Sin(i * 2.1f), 0, MathF.Cos(i * 2.1f)), Mathf.DegToRad(22f) * Mg.Smooth(p)).Scaled(new Vector3(r * s, 1f, r * s));
-                    pos.Y -= 1.5f * p * p;
-                    tint = tint.Darkened(0.4f * p);
+                    float p = Mg.Smooth(Math.Min(1f, (float)((_clock - brokenAt[i]) / 0.35)));
+                    pos.Y -= 0.06f * p;
+                    tint = tint.Lerp(new Color(0.86f, 0.92f, 0.98f), 0.7f * p);
                 }
                 else brokenAt[i] = double.NaN;
                 plateMm.Multimesh.SetInstanceTransform(i, new Transform3D(basis, pos));
                 plateMm.Multimesh.SetInstanceColor(i, tint);
-                float cs = cr == 0 ? 0f : MathF.Min(1f, 0.4f + 0.13f * cr);
-                crackMm.Multimesh.SetInstanceTransform(i, cs <= 0f || broken.Contains(e.Index) ? Mg.Hidden : new Transform3D(Basis.FromScale(new Vector3(r * cs, 1f, r * cs)), new Vector3(e.X, y + 0.2f, e.Z)));
+                float cs = isBroken ? 1.12f : cr == 0 ? 0f : MathF.Min(1f, 0.4f + 0.13f * cr);
+                crackMm.Multimesh.SetInstanceTransform(i, cs <= 0f ? Mg.Hidden : new Transform3D(new Basis(Vector3.Up, isBroken ? 0.7f : 0f).Scaled(new Vector3(r * cs, 1f, r * cs)), new Vector3(e.X, y + 0.2f - (isBroken ? 0.06f : 0f), e.Z)));
                 crackMm.Multimesh.SetInstanceColor(i, Colors.White);
             }
         });

@@ -161,6 +161,18 @@ public sealed partial class PopArenaScene
         return false;
     }
 
+    /// <summary>True within <paramref name="pad"/> m of the toy train's track bed (its loop of <c>radius</c> ± <c>width</c>/2): dressing, props and puddles keep out.</summary>
+    public bool NearTrack(float x, float z, float pad)
+    {
+        foreach (var e in Model.Elements)
+        {
+            if (e.Code != PopEl.Train) continue;
+            float rr = MathF.Sqrt(x * x + z * z);
+            if (MathF.Abs(rr - e.Data.V("radius", 58f)) < e.Data.V("width", 5f) * 0.5f + 0.4f + pad) return true;
+        }
+        return false;
+    }
+
     private bool InHole(float x, float z, float pad = 0f)
     {
         foreach (var h in _plateHoles) { float dx = x - h.X, dz = z - h.Z; if (dx * dx + dz * dz <= (h.R + pad) * (h.R + pad)) return true; }
@@ -226,12 +238,9 @@ public sealed partial class PopArenaScene
         _n = (int)MathF.Ceiling(2 * _ext / _cell) + 1;
         _cell = 2 * _ext / (_n - 1);
         int N = _n;
-        // ---- holes: ice plates and trapdoors
+        // ---- holes: trapdoors only (a broken ice plate stays cracked ice on solid ground, PopArenaModel.GroundAt)
         foreach (var e in Model.Elements)
-        {
-            if (e.Kind == "icePlate") _plateHoles.Add((e.X, e.Z, e.Data.R > 0 ? e.Data.R : 4f, e.Index));
-            else if (e.Kind == "trapdoor") _trapHoles.Add(e);
-        }
+            if (e.Kind == "trapdoor") _trapHoles.Add(e);
         var sim = new float[N * N];
         var flat = new float[N * N];
         for (int j = 0; j < N; j++)

@@ -164,9 +164,10 @@ export class PopModel {
     if (kind < 0) return out;
     if (dyn && this._plates.length) {
       for (const p of this._plates) {
+        // a broken plate is cracked, slippery ice, never a hole (PopArenaModel.GroundAt)
         if (!dyn.plateBroken[p.el] || Math.abs(best - p.y) > 0.6) continue;
         const dx = x - p.x, dz = z - p.z;
-        if (dx * dx + dz * dz <= p.r * p.r) return out;
+        if (dx * dx + dz * dz <= p.r * p.r) { sf = 'ice'; break; }
       }
     }
     if (dyn) for (const ti of this._traps) {
