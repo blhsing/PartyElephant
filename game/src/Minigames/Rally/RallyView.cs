@@ -85,6 +85,14 @@ public partial class RallyView : MgView
     private float _cFov = 55, _cutFlash, _camYaw = float.NaN;
     private bool _camPlaced;
     private bool _lastLapShown, _lastCallShown;
+    private readonly PartyElephant.Game.Pop.RallyMusicLogic _rmusic = new();
+
+    private void RallyMusicCue(string? sting)
+    {
+        if (Practice) return;
+        if (sting is not null) Mg.Sting(sting, -2);
+        if (_rmusic.FinalLap) Mg.MusicIntensity(true, 1.2f);
+    }
     private readonly Dictionary<int, int> _placeOwner = new();
     private double _confettiAt;
 
@@ -285,9 +293,11 @@ public partial class RallyView : MgView
                 if (k is not null) Fx.Sparks(k.Pos + up * 0.6f, Mg.Gold, 8, 3f, 0.2f, 0.6f);
                 break;
             case "lap":
+                if (k is not null && k.Place == 1 && v >= 1) RallyMusicCue(_rmusic.OnLeaderLap((int)v + 1, f.Laps));
                 if (k is not null && (k.Place == 1 || N <= 6) && v >= 1 && v < f.Laps) Callout(I18n.T("mgScenes.rally.lapStart", ("a", k.Name), ("n", (int)v + 1)), Mg.Ice, k.Seat);
                 break;
             case "lastLap":
+                RallyMusicCue(_rmusic.OnLeaderLap(f.Laps, f.Laps));
                 if (!_lastLapShown) { _lastLapShown = true; Callout(I18n.T("mgScenes.rally.lastLap"), Mg.Gold); Mg.Sfx("timer_warning", -4, 1f, 1.0); }
                 break;
             case "overtake":
@@ -300,6 +310,7 @@ public partial class RallyView : MgView
                 }
                 break;
             case "finish":
+                if (k is not null && (int)v == 1) RallyMusicCue(_rmusic.OnFinish(1));
                 if (k is null) break;
                 if (v <= 3 || N <= 8)
                 {
