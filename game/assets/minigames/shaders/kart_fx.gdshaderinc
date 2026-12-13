@@ -21,6 +21,16 @@ uniform float near_fade = 1.2;     // fade out when the camera is closer than th
 varying float v_age;
 varying vec4 v_col;
 varying float v_cam;
+#ifdef SEE_THROUGH
+// SEE_THROUGH (train_smoke.gdshader): thins out in the line of sight to a kart (KartSeeThrough.cs), capped at puff_alpha, and the
+// colour drifts over the particle's life towards age_tint.rgb (by age_tint.a): dark coal smoke at the stack turning into white steam.
+#include "res://assets/minigames/shaders/kart_see_through.gdshaderinc"
+uniform float puff_alpha = 1.0;
+uniform vec4 age_tint = vec4(1.0, 1.0, 1.0, 0.0);
+uniform float fade_out = 0.0;      // thins out over this last part of the life (the sheets end fully grown)
+varying vec3 v_centre;
+varying float v_size;
+#endif
 
 void vertex() {
 	v_age = clamp(INSTANCE_CUSTOM.y, 0.0, 0.999);
@@ -33,6 +43,10 @@ void vertex() {
 	v_cam = -centre.z;
 	VERTEX = centre.xyz + vec3(p, 0.0);
 	NORMAL = vec3(0.0, 0.0, 1.0);
+#ifdef SEE_THROUGH
+	v_centre = MODEL_MATRIX[3].xyz;
+	v_size = sx * 0.5;
+#endif
 }
 
 vec4 cell(float f, vec2 uv) {
@@ -57,5 +71,12 @@ void fragment() {
 	ALBEDO = t.rgb * v_col.rgb;
 	ALPHA = clamp(t.a * intensity * v_col.a, 0.0, 1.0) * k;
 	BACKLIGHT = vec3(0.35) * v_col.rgb;
+#ifdef SEE_THROUGH
+	vec3 tint = mix(v_col.rgb, age_tint.rgb, smoothstep(0.0, 0.85, v_age) * age_tint.a);
+	ALBEDO = t.rgb * tint;
+	BACKLIGHT = vec3(0.35) * tint;
+	ALPHA = min(ALPHA, puff_alpha) * kart_see_through(v_centre, v_size, CAMERA_POSITION_WORLD);
+	if (fade_out > 0.0) ALPHA *= 1.0 - smoothstep(1.0 - fade_out, 1.0, v_age);
+#endif
 #endif
 }
