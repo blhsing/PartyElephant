@@ -440,7 +440,9 @@ public partial class PopView : MgView
     }
 
     /// <summary>Spray, smoke and puffs in the line of sight to a kart thin out (<see cref="KartSeeThrough"/>).</summary>
-    private void SeeThrough() => KartSeeThrough.Update(_list.Where(k => k.Has).Select(k => k.Pos + Vector3.Up * 0.8f), _cam.GlobalPosition);
+    private void SeeThrough() => KartSeeThrough.Update(_list.Where(k => k.Has).Select(k => k.Pos + Vector3.Up * 0.8f), SeeCam());
+    /// <summary>The camera the see-through picks its nearest karts for (split screen: the main camera is not in the tree, use the first cell).</summary>
+    private Vector3 SeeCam() => !_split ? _cam.GlobalPosition : _cells.Count > 0 && _cells[0].Cam.IsInsideTree() ? _cells[0].Cam.GlobalPosition : _list.FirstOrDefault(k => k.Has)?.Pos ?? Vector3.Zero;
 
     private void Interpolate(double dt)
     {

@@ -66,6 +66,7 @@ public sealed partial class KartFireSmoke : Node3D
         mat.SetShaderParameter("grow", grow);
         mat.SetShaderParameter("soft", soft);
         mat.SetShaderParameter("intensity", intensity);
+        KartSeeThrough.Register(mat);       // smoke and puffs in front of a kart thin out
         var p = new GpuParticles3D
         {
             Name = sheet + (fire ? "_fire" : "_smoke"),

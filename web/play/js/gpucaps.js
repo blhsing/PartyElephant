@@ -8,7 +8,7 @@
 //     tells, and the unmasked GPU name (WEBGL_debug_renderer_info) not on the short list of known weak or software GPUs.
 //  4. A GPU benchmark (probeModels, run once after the page loads, i.e. while joining): ~0.9 M fragments of a PBR-like shader in 160 draws,
 //     4 frames back to back, timed to the readPixels that waits for them. Full when a frame takes at most BENCH_MAX_MS.
-//  5. While playing (FrameWatch in the views): when full mode runs under ~45 fps for 5 s the view drops to light and the demotion is stored.
+//  5. While playing (FrameWatch in the views): when full mode runs under ~30 fps for 5 s the view drops to light and the demotion is stored.
 //
 //  6. Texture size: the 512 px copies of the model textures (a third of the download) unless the phone has 8 GB or more (or does not say) and
 //     the benchmark took at most TEX1K_MAX_MS: then the 1024 px originals. `?tex=512|1024` overrides.
@@ -17,7 +17,7 @@
 //   await probeModels()   (once per page; stores the result)        demoteModels('slow')        new FrameWatch()
 export const BENCH_MAX_MS = 12, TEX1K_MAX_MS = 4, TEX1K_MIN_MEMORY_GB = 8;
 export const MIN_TEXTURE = 4096, MIN_MEMORY_GB = 4, MIN_CORES = 4;
-export const WATCH_FPS = 45, WATCH_SECONDS = 5;
+export const WATCH_FPS = 30, WATCH_SECONDS = 5;       // the full models stay as long as the phone sustains 30 fps
 const KEY = 'pe.models', VERSION = 2;
 const DAY = 86400000;
 
