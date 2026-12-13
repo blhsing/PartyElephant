@@ -485,7 +485,7 @@ out vec4 frag;
 float bayer() { vec2 q = mod(floor(gl_FragCoord.xy), 4.0); return (mod(q.x * 5.0 + q.y * 3.0 + floor(q.y * 0.5) * 7.0, 16.0) + 0.5) / 16.0; }
 void main() {
   float dist = distance(vW, uCam);
-  if (uFade.y > uFade.x && clamp((dist - uFade.x) / (uFade.y - uFade.x), 0.0, 1.0) < bayer()) discard;   // near props dissolve (as the toon shader)
+  if (uFade.y > uFade.x && clamp((dist - uFade.x) / (uFade.y - uFade.x), 0.3, 1.0) < bayer()) discard;   // near props dissolve (as the toon shader)
   if (uAlpha < 0.999 && uBlend < 0.5 && uAlpha < bayer()) discard;                                      // fading / ghost: screen-door
   vec4 base = vC;
   if (uHas.x > 0.5) base *= texture(tBase, vUv);

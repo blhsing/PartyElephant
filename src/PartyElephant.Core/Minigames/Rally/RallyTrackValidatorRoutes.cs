@@ -330,7 +330,17 @@ public static partial class RallyTrackValidator
                 if (dist > pm.Half * 0.8f) err($"{at}: its {end} point is {dist:F1} m from the main centreline at u={(atEnd ? route.ToU : route.FromU)}, outside {pm.Half * 0.8f:F1} m (it must start and end on the main road)");
                 float dot = p.Tx[k] * pm.Tx + p.Tz[k] * pm.Tz;
                 if (dot < 0.82f) err($"{at}: at the {end} the shortcut heads {MathF.Acos(Math.Clamp(dot, -1f, 1f)) * 57.3f:F0} deg away from the main road (at most 35 deg)");
-                if (MathF.Abs(p.Y[k] - pm.Y) > 0.8f) err($"{at}: its {end} point is {MathF.Abs(p.Y[k] - pm.Y):F1} m above or below the main road (at most 0.8 m)");
+                // flush across the mouth with the main road's surface under it (its bank included, not just its centreline height): a kart changes road
+                // there only over a step it can drive (JingleRally.StepUp)
+                for (int side = -1; side <= 1; side++)
+                {
+                    float d = side * p.Half[k] * 0.8f, qx = p.X[k] - p.Tz[k] * d, qz = p.Z[k] + p.Tx[k] * d;
+                    var tq = m.Project(qx, qz, -1, p.Y[k]);
+                    if (!m.HasGround(tq)) continue;
+                    float step = MathF.Abs(p.Y[k] + p.Bank[k] * d - m.GroundHeight(tq));
+                    if (step > JingleRally.StepUp)
+                        err($"{at}: at its {end} the road is {step:F2} m above or below the main road's surface {(side == 0 ? "on its centreline" : side < 0 ? "at its left edge" : "at its right edge")} (at most {JingleRally.StepUp} m: match the main road's height and bank there)");
+                }
                 if (p.Data.Gaps.Any(g => atEnd ? g.U1 >= p.Data.Points.Length - 1.01f : g.U0 <= 0.01f)) err($"{at}: a gap at its {end}: keep solid road in the mouth");
                 if (!atEnd && p.Elements.Any(e => e.S0 < RallyTrackModel.MouthLength * 0.7f && (RallyElementKinds.IsHazard(e.Kind) || RallyElementKinds.IsTimedGround(e.Kind))))
                     err($"{at}: no hazard or timed ground in the first {RallyTrackModel.MouthLength * 0.7f:F0} m (the mouth where karts change road)");

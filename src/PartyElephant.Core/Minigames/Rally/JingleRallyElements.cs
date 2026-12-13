@@ -41,7 +41,7 @@ public partial class JingleRally
     {
         var tpo = other.Project(k.X, k.Z, -1, k.Y);
         if (MathF.Abs(tpo.D) > tpo.Half || !other.HasGroundAt(tpo, _t)) return false;
-        if (MathF.Abs(other.GroundHeight(tpo) - k.Y) > 1.6f) return false;
+        if (MathF.Abs(other.GroundHeight(tpo) - k.Y) > StepUp) return false;     // a step too tall to drive onto: stay on this road
         float nCur = MathF.Abs(tpc.D) / MathF.Max(tpc.Half, 0.1f), nOther = MathF.Abs(tpo.D) / MathF.Max(tpo.Half, 0.1f);
         if (nCur > 1f || nOther + 0.25f < nCur) { SwitchPiece(i, k, other, tpo, false); return true; }
         return false;

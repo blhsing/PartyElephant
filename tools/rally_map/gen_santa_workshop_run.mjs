@@ -165,6 +165,9 @@ function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,no
  const n=r.points.length-1
  // Keep both surfaces level until they separate to avoid switching roads over a step.
  profile(r.points,[[0,P[fromU].y],[2,P[fromU].y],[n,P[toU].y]])
+ // The veil rejoins 6 m beside the banked main road at u37: its last point takes the road surface's height and bank there, so a kart
+ // crossing over does not meet a step (Rally step limit).
+ if(id==='veil'){r.points[n].y=16.38;r.points[n].bank=-.169}
  const opts={vergeLimit:11,surface:'trail',trail}
  if(ceiling){
   section(id+'In',nameEn+' Approach',nameZh+'入口',2,ground,support,note,[

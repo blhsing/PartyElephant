@@ -26,8 +26,8 @@
     { "id": "fallsShelf", "shape": "rect", "x": 74, "z": 22, "hx": 10, "hz": 4, "y": 4.5, "reach": "bounce", "minPlayers": 21, "level": "L1", "surface": "road", "support": "rock", "material": "frozenWaterfallIce", "note": "Rock shelf at the top of the frozen waterfall; a cave opens behind the ice curtain beneath it. Reached off the chute or the carousel drum." }
   ],
   "ramps": [
-    { "id": "slopeHillWest", "x": -34, "z": -46, "heading": 1.5708, "length": 22, "width": 8, "y0": 0, "y1": 4.5, "minPlayers": 9, "support": "terrain", "material": "packedSnowSlope", "note": "A sled run cut into the snow slope of the hill, rutted, with pine branches stuck in the edge." },
-    { "id": "slopeHillEast", "x": 34, "z": -46, "heading": -1.5708, "length": 22, "width": 8, "y0": 0, "y1": 4.5, "minPlayers": 9, "support": "terrain", "material": "packedSnowSlope" },
+    { "id": "slopeHillWest", "x": -34, "z": -43.5, "heading": 1.5708, "length": 22, "width": 8, "y0": 0, "y1": 4.5, "minPlayers": 9, "support": "terrain", "material": "packedSnowSlope", "note": "A sled run cut into the snow slope of the hill, rutted, with pine branches stuck in the edge." },
+    { "id": "slopeHillEast", "x": 34, "z": -43.5, "heading": -1.5708, "length": 22, "width": 8, "y0": 0, "y1": 4.5, "minPlayers": 9, "support": "terrain", "material": "packedSnowSlope" },
     { "id": "rampGiftMound", "x": 36, "z": 6, "heading": 0, "length": 22, "width": 8, "y0": 0, "y1": 4.5, "minPlayers": 9, "support": "terrain", "material": "giftWrapRibbonRamp", "note": "A ribbon unrolled over the drift up to the gift mound." }
   ],
   "spirals": [
@@ -35,12 +35,12 @@
   ],
   "solids": [
     { "id": "tree", "shape": "disc", "x": 0, "z": 0, "r": 1.8, "y0": 0, "y1": 12, "note": "The carousel's Christmas tree trunk (decor: a giant lit tree with a star).", "material": "pineTrunkBark" },
-    { "id": "pole1", "shape": "disc", "x": 6.5, "z": 0, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
-    { "id": "pole2", "shape": "disc", "x": 3.25, "z": 5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
-    { "id": "pole3", "shape": "disc", "x": -3.25, "z": 5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
-    { "id": "pole4", "shape": "disc", "x": -6.5, "z": 0, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
-    { "id": "pole5", "shape": "disc", "x": -3.25, "z": -5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
-    { "id": "pole6", "shape": "disc", "x": 3.25, "z": -5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": 0.35, "material": "paintedBrassPole" },
+    { "id": "pole1", "shape": "disc", "x": 6.5, "z": 0, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
+    { "id": "pole2", "shape": "disc", "x": 3.25, "z": 5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
+    { "id": "pole3", "shape": "disc", "x": -3.25, "z": 5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
+    { "id": "pole4", "shape": "disc", "x": -6.5, "z": 0, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
+    { "id": "pole5", "shape": "disc", "x": -3.25, "z": -5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
+    { "id": "pole6", "shape": "disc", "x": 3.25, "z": -5.629, "r": 0.4, "y0": 0.4, "y1": 4, "spin": -0.35, "material": "paintedBrassPole" },
     { "id": "mz1", "shape": "rect", "x": -14, "z": 40, "hx": 8, "hz": 1, "y0": 0, "y1": 2.8, "minPlayers": 9, "material": "wrappingPaperBox", "note": "Gift-box wall (stacked presents, red and green paper)." },
     { "id": "mz2", "shape": "rect", "x": 14, "z": 40, "hx": 8, "hz": 1, "y0": 0, "y1": 2.8, "minPlayers": 9, "material": "wrappingPaperBox" },
     { "id": "mz3", "shape": "rect", "x": -10, "z": 47, "hx": 1, "hz": 5, "y0": 0, "y1": 2.8, "minPlayers": 9, "material": "wrappingPaperBox" },
@@ -61,7 +61,7 @@
     { "id": "slushDrums", "shape": "disc", "x": -56, "z": -4, "r": 5, "surface": "slush", "minPlayers": 21, "ymin": -1, "ymax": 1, "material": "grayWetSlush" }
   ],
   "elements": [
-    { "id": "carouselDisc", "kind": "rotatingDisc", "shape": "disc", "x": 0, "z": 0, "r": 9, "y": 0.4, "values": { "radius": 9, "omega": 0.35 }, "material": "paintedWoodPlatform" },
+    { "id": "carouselDisc", "kind": "rotatingDisc", "shape": "disc", "x": 0, "z": 0, "r": 9, "y": 0.4, "values": { "radius": 9, "omega": -0.35 }, "material": "paintedWoodPlatform" },
     { "id": "plate1", "kind": "icePlate", "shape": "disc", "x": 21, "z": 0, "r": 4, "values": { "breakAfter": 9 }, "material": "frozenPondIcePlate" },
     { "id": "plate2", "kind": "icePlate", "shape": "disc", "x": 14.85, "z": 14.85, "r": 4, "values": { "breakAfter": 9 }, "material": "frozenPondIcePlate" },
     { "id": "plate3", "kind": "icePlate", "shape": "disc", "x": 0, "z": 21, "r": 4, "values": { "breakAfter": 9 }, "material": "frozenPondIcePlate" },
@@ -94,23 +94,23 @@
     { "id": "drumCar", "kind": "drum", "shape": "disc", "x": 62, "z": 22, "r": 3, "minPlayers": 21, "values": { "vy": 15 }, "material": "paintedToyDrumSkin" },
     { "id": "boostCoreE", "kind": "boostStrip", "shape": "rect", "x": 28, "z": -4, "hx": 3, "hz": 8, "heading": 0, "values": { "mult": 1.3, "dir": 1 }, "material": "chevronBoostDecal" },
     { "id": "boostCoreW", "kind": "boostStrip", "shape": "rect", "x": -32, "z": 0, "hx": 3, "hz": 8, "heading": 3.1416, "values": { "mult": 1.3, "dir": 1 }, "material": "chevronBoostDecal" },
-    { "id": "boostHill", "kind": "boostStrip", "shape": "rect", "x": -37, "z": -46, "hx": 3, "hz": 3.5, "heading": 1.5708, "minPlayers": 9, "values": { "mult": 1.25, "dir": 1 }, "material": "chevronBoostDecal" },
+    { "id": "boostHill", "kind": "boostStrip", "shape": "rect", "x": -37, "z": -43.5, "hx": 3, "hz": 3.5, "heading": 1.5708, "minPlayers": 9, "values": { "mult": 1.25, "dir": 1 }, "material": "chevronBoostDecal" },
     { "id": "syrup", "kind": "slowStrip", "shape": "rect", "x": -3, "z": 35.5, "hx": 4, "hz": 3, "heading": 0, "minPlayers": 9, "values": { "mult": 0.6, "dir": 0 }, "material": "maplesyrupPuddle", "note": "Syrup puddle in front of the maze door." },
     { "id": "tape", "kind": "slowStrip", "shape": "rect", "x": -60, "z": 10, "hx": 3, "hz": 6, "heading": 0, "minPlayers": 21, "values": { "mult": 0.7, "dir": 0 }, "material": "stickyTapeRoll" },
     { "id": "surprise1", "kind": "giftBox", "shape": "disc", "x": -24, "z": -14, "r": 1.4, "values": { "respawn": 14 }, "material": "wrappingPaperBox", "note": "A suspicious gift: boost, spin or sticky tape." },
     { "id": "surprise2", "kind": "giftBox", "shape": "disc", "x": 30, "z": 30, "r": 1.4, "minPlayers": 9, "values": { "respawn": 14 }, "material": "wrappingPaperBox" }
   ],
   "itemBoxes": [
-    { "id": "c1", "x": 5, "z": 0, "y": 0.4, "spin": 0.35 },
-    { "id": "c2", "x": -2.5, "z": 4.33, "y": 0.4, "spin": 0.35 },
-    { "id": "c3", "x": -2.5, "z": -4.33, "y": 0.4, "spin": 0.35 },
+    { "id": "c1", "x": 5, "z": 0, "y": 0.4, "spin": -0.35 },
+    { "id": "c2", "x": -2.5, "z": 4.33, "y": 0.4, "spin": -0.35 },
+    { "id": "c3", "x": -2.5, "z": -4.33, "y": 0.4, "spin": -0.35 },
     { "id": "p1", "x": 20, "z": -10, "y": 0 },
     { "id": "p2", "x": -20, "z": 10, "y": 0 },
     { "id": "p3", "x": 8, "z": 24, "y": 0 },
     { "id": "p4", "x": -8, "z": -24, "y": 0 },
     { "id": "e1", "x": 28, "z": 12, "y": 0 },
     { "id": "e2", "x": -28, "z": -12, "y": 0 },
-    { "id": "m1", "x": -6, "z": -46, "y": 4.5, "minPlayers": 9 },
+    { "id": "m1", "x": -8.5, "z": -46, "y": 7.7, "minPlayers": 9 },
     { "id": "m2", "x": 6, "z": -46, "y": 4.5, "minPlayers": 9 },
     { "id": "m3", "x": 2, "z": -48, "y": 9, "minPlayers": 9, "risky": true },
     { "id": "m4", "x": 36, "z": -22, "y": 4.5, "minPlayers": 9 },

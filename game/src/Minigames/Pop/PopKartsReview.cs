@@ -58,7 +58,7 @@ public partial class PopKartsReview : Node3D
         for (int i = 0; i < N; i++)
         {
             int seat = i;
-            var rig = new PopKartRig(i, seat, "K" + i, ids[(i * 5 + 3) % ids.Length], i % 6, PopLayers.Live, this) { Fx = _fx, Tracks = _tracks, Surface = _surfaceArg >= 0 ? _surfaceArg : (i % 6 == 4 ? 1 : i % 6 == 5 ? 2 : i % 6 == 3 ? 3 : 0) };
+            var rig = new PopKartRig(i, seat, "K" + i, ids[(i * 5 + 3) % ids.Length], i % 6, PopLayers.Live, this) { Fx = _fx, Tracks = _tracks, Hard = Args.Has("pop-hard"), Surface = _surfaceArg >= 0 ? _surfaceArg : (i % 6 == 4 ? 1 : i % 6 == 5 ? 2 : i % 6 == 3 ? 3 : 0) };
             int ci = i;
             rig.BalloonLost += (pos, col, idx) => { _fx.Burst(pos, col); Mg.Sfx("pop", -6, 1f, 0.05); };
             _rigs.Add(rig);
@@ -80,7 +80,7 @@ public partial class PopKartsReview : Node3D
         };
         AddChild(new WorldEnvironment { Environment = env });
         AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-38, -40, 0), LightColor = new Color("FFE2B8"), LightEnergy = 0.85f, ShadowEnabled = true, DirectionalShadowMaxDistance = 90 });
-        var plane = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(600, 600) }, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("B9C6DC"), Roughness = 0.85f } };
+        var plane = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(600, 600) }, MaterialOverride = new StandardMaterial3D { AlbedoColor = Args.Has("pop-hard") ? new Color("3B3D42") : new Color("B9C6DC"), Roughness = 0.85f } };
         AddChild(plane);
         _cam = new Camera3D { Fov = 55, Near = 0.3f, Far = 2000, Current = true, Position = new Vector3(0, 40, 60) };
         AddChild(_cam);
@@ -163,6 +163,7 @@ public partial class PopKartsReview : Node3D
             float ph = (float)(_t % 4.0) / 1.3f;
             if (ph < 1f) { p.State = 2; p.Pos = new Vector3(pos.X, 3.2f * 4f * ph * (1f - ph), pos.Z); p.Vel = new Vector3(vel.X, 3.2f * 4f * (1f - 2f * ph) / 1.3f, vel.Z); }
         }
+        if (Args.Has("pop-hard") && i % 4 == 1 && _state[i] == 0) { float ph = (float)((_t + i) % 3.0) / 3f; float k = ph < 0.55f ? 1f : Mathf.Clamp(1f - (ph - 0.55f) * 9f, 0.15f, 1f); p.Vel *= k; p.Speed = p.Vel.Length(); }   // hard braking
         if (_state[i] == 5) { p.Vel = Vector3.Zero; p.Speed = 0; }
         if (N > 5)
         {
@@ -204,6 +205,8 @@ public partial class PopKartsReview : Node3D
                 float a = (float)_t; var sb = new Vector3(6 + Mathf.Sin(a) * 2, 1.2f, -8 + a % 3);
                 pos = sb + (m == "snow" ? new Vector3(0.9f, 0.8f, 3.0f) : new Vector3(0.4f, 0.3f, 0.9f)); look = sb; break;
             }
+            case "skid":       // above and behind the first drifting kart: the marks on the asphalt
+                { var v = _poses[0].Vel.Normalized(); pos = p0 - v * 4f + Vector3.Up * 7f + new Vector3(v.Z, 0, -v.X) * 4f; look = p0 - v * 7f; break; }
             case "close":
                 { var f = new Vector3(Mathf.Sin(_poses[0].Yaw), 0, -Mathf.Cos(_poses[0].Yaw)); pos = p0 - f * 7 + Vector3.Up * 3.2f + new Vector3(f.Z, 0, -f.X) * 2f; look = p0 + Vector3.Up * 1.6f + f * 2; break; }
             case "balloons":
@@ -225,7 +228,7 @@ public partial class PopKartsReview : Node3D
             default:
                 pos = new Vector3(0, N > 12 ? 62 : 40, N > 12 ? 78 : 52); look = Vector3.Zero; break;
         }
-        bool snap = m is "near" or "snow" or "snownear" or "threeq" or "rear";
+        bool snap = m is "skid" or "near" or "snow" or "snownear" or "threeq" or "rear";
         _cam.GlobalPosition = snap ? pos : _cam.GlobalPosition.Lerp(pos, Mathf.Min(1, (float)dt * (m == "overview" ? 2 : 5)));
         _cam.LookAt(look);
     }

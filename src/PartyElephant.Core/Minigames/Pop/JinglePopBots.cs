@@ -171,17 +171,24 @@ public partial class JinglePop
         return best >= 0;
     }
 
-    /// <summary>True when the straight line to the point stays on ground (a few samples), so a hunt does not run off an edge.</summary>
+    /// <summary>Sample spacing (m) of <see cref="SafeLine"/>.</summary>
+    public const float SafeLineStep = 1.5f;
+
+    /// <summary>True when the straight line to the point stays on ground (samples every <see cref="SafeLineStep"/> m, following the ground up a ramp),
+    /// so a hunt does not run off an edge, and meets no wall: no solid, no step or bank too steep to drive up (the side of a hill, a ramp or a ledge).</summary>
     private bool SafeLine(Kart k, float x, float z)
     {
-        float dx = x - k.X, dz = z - k.Z;
-        for (int s = 1; s <= 4; s++)
+        float dx = x - k.X, dz = z - k.Z, y = k.Y;
+        int n = Math.Max(4, (int)MathF.Ceiling(MathF.Sqrt(dx * dx + dz * dz) / SafeLineStep));
+        for (int s = 1; s <= n; s++)
         {
-            float px = k.X + dx * s / 4f, pz = k.Z + dz * s / 4f;
-            var g = _m.GroundAt(px, pz, k.Y + PopArenaModel.StepUp, _dyn);
-            if (!g.Has || g.Y < k.Y - 1.2f) return false;
+            float px = k.X + dx * s / n, pz = k.Z + dz * s / n;
+            var g = _m.GroundAt(px, pz, y + PopArenaModel.StepUp, _dyn);
+            if (!g.Has || g.Y < y - 1.2f) return false;
             if (_m.Data.Rim.Kind == "wall" && px * px + pz * pz > MathF.Pow(_m.RimRadius - 1.5f, 2)) return false;
-            if (HitsSolid(px, pz, k.Y + 0.3f)) return false;
+            if (HitsSolid(px, pz, g.Y + 0.3f)) return false;
+            if (!float.IsNaN(_m.SurfaceIn(px, pz, g.Y + PopArenaModel.StepUp, g.Y + PopArenaModel.KartRoof, _dyn)) || _m.Scenery.Blocked(px, pz, g.Y, 0.5f)) return false;
+            y = g.Y;
         }
         return true;
     }
@@ -280,6 +287,12 @@ public partial class JinglePop
         float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
         var g2 = _m.GroundAt(k.X + fx * 5f, k.Z + fz * 5f, k.Y + PopArenaModel.StepUp, _dyn);
         if (!g2.Has) steer = Math.Clamp(-k.X * fz + k.Z * fx > 0 ? 1f : -1f, -1f, 1f);
+        else
+        {
+            // and round a wall (the side of a hill, a ramp or a ledge) rather than into it
+            float ax = k.X + fx * 4f, az = k.Z + fz * 4f;
+            if (_m.Scenery.Blocked(ax, az, k.Y, 0.3f) || !float.IsNaN(_m.SurfaceIn(ax, az, k.Y + PopArenaModel.StepUp, k.Y + PopArenaModel.KartRoof, _dyn))) steer = steer >= 0f ? 1f : -1f;
+        }
         return new PlayerInput(steer, 0f, b, 0f, 0f, 0f, TickNo + 1);
     }
 }

@@ -33,7 +33,7 @@ public sealed class OccluderFade
     private readonly InstanceDissolve _dissolve = new();
     public int FadedNodes { get; private set; }
     public int FadedInstances { get; private set; }
-    public float MaxFade { get; set; } = 0.94f;
+    public float MaxFade { get; set; } = 0.72f;      // semi-transparent, never gone: a ghost of the prop always stays
 
     /// <summary>Registers a prop (any node tree) whose world centre and bounding radius are given.</summary>
     public void AddNode(Node3D root, Vector3 centerWorld, float radius)
