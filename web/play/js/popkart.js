@@ -9,12 +9,14 @@
 import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF } from './rallytrack.js';
 import { CARS, K, HZ, DT, BUMP_RESTITUTION, trait } from './rallykart.js';
 import { inCircle, discVelocity, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
-import { PE, contains, pressStamping, trainCarAngles, armHitsOf, STEP_UP } from './popmodel.js';
+import { PE, contains, pressStamping, trainCarAngles, armHitsOf, STEP_UP, DROP_OFF, LAND_REACH } from './popmodel.js';
 
 import { KartBody, shapeFor, collideOwn, bodyKart, bodyKinematic, bodyStatic, bodyCircle, manifold, solveAll, project, KB, KC } from './kartbody.js';
 
 /** JinglePop.SceneryMargin, TrainPairMargin, GremlinMass and the CarryPinched numbers (change both). */
 export const SCENERY_MARGIN = 0.3, TRAIN_PAIR_MARGIN = 8, GREMLIN_MASS = 0.4;
+/** JinglePop.WallProbe, WallProbes, WallBounce and JingleRally.SlopePull (change both). */
+export const WALL = { probe: 0.6, probes: 8, bounce: 0.2 }, SLOPE_PULL = 0.6;
 export const CARRY = { step: 0.25, tolerance: 0.02, steps: 40 };
 export const P = {
   gravity: 22, shakeGravity: 0.35, shakeGrip: 0.5, shakePull: 2.5, kartRadius: 0.85, gremlinRadius: 0.5, gremlinTop: 27,
@@ -169,6 +171,9 @@ export class PopKartSim {
     const m = this.m, dyn = this.dyn, out = [], grem = this.state === 'gremlin';
     const probe = grem ? bodyCircle(P.gremlinRadius, 1, this.x, this.z, 0, 0) : bodyKart(this.body.shape, 1, this.x, this.z, this.psi, 0, 0, 0);
     probe.r += SCENERY_MARGIN; probe.bound += SCENERY_MARGIN;
+    // on a ramp or the spiral, raised ground is met where the kart's own slope has carried its nose higher (the top of a ramp onto a hill)
+    let sgx = 0, sgz = 0;
+    if (this.grounded) { const kg = m.groundAt(this.x, this.z, this.y + 0.05, dyn); if (kg.has && kg.kind !== 0) [sgx, sgz] = m.gradeAt(kg, this.x, this.z); }
     for (const it of m.scenery) {
       let x = it.x, z = it.z, psi = it.psi, spin = 0;
       if (it.solid >= 0) {
@@ -179,7 +184,7 @@ export class PopKartSim {
       const dx = this.x - x, dz = this.z - z, br = it.bound + probe.bound;
       if (dx * dx + dz * dz >= br * br) continue;
       const b = bodyStatic(it, x, z, psi, spin), mf = manifold(probe, b);
-      if (!mf || !m.sceneryStops(it, this.y, mf.px, mf.pz, this.x, this.z)) continue;
+      if (!mf || !m.sceneryStops(it, it.ground ? this.y + Math.max(0, sgx * (mf.px - this.x) + sgz * (mf.pz - this.z)) : this.y, mf.px, mf.pz, this.x, this.z)) continue;
       if (it.solid >= 0 && m.solids[it.solid].breakable && !grem && (this.ramTicks > 0 || this.boostTicks > 0) && mf.depth > SCENERY_MARGIN) { dyn.solidGone[it.solid] = true; this.events.push('smash'); continue; }
       b.scenery = true; out.push(b);
     }
@@ -298,9 +303,13 @@ export class PopKartSim {
     const topBase = (grem ? P.gremlinTop : car.top) * capMul * (boosting ? 1 + K.boostTopFactor * boostStr : 1);
     const topNow = topBase * (this.stripTicks > 0 ? this.stripMult : 1);
     const acc = this.accel, br = this.brake;
+    const gt = this.shakeTicks > 0 ? P.gravity * P.shakeGravity : P.gravity;
+    // gravity along a ramp or the spiral (as Jingle Rally's road slope): uphill slows, downhill speeds up
+    let pull = 0;
+    if (this.grounded && g.has && g.kind !== 0) { const [gx, gz] = m.gradeAt(g, this.x, this.z); pull = gt * SLOPE_PULL * (gx * fx + gz * fz); }
 
     if (this.grounded) {
-      if (this.drifting) this._driftStep(car, dt, gripS, topNow, topBase, acc, boosting, boostStr);
+      if (this.drifting) this._driftStep(car, dt, gripS, topNow, topBase, acc, boosting, boostStr, pull);
       else {
         if (acc || boosting) {
           const r = Math.min(1, Math.max(0, vf / topNow));
@@ -313,6 +322,8 @@ export class PopKartSim {
           const c = (1.8 + 0.0025 * vf * vf) * dt;
           vf = Math.abs(vf) <= c ? 0 : vf - Math.sign(vf) * c;
         }
+        // (a kart at rest does not roll away)
+        if (pull !== 0) vf -= pull * dt * Math.min(1, Math.max(0, Math.abs(vf) / 2 + (acc ? 1 : 0)));
         if (vf > topNow) vf -= (vf - topNow) * Math.min(1, 2.4 * dt);
         vf = stripStepSpeed(this, vf, topBase, dt);
         const ramp = Math.min(1, Math.max(0, Math.abs(vf) / 5));
@@ -344,17 +355,19 @@ export class PopKartSim {
     // yaw from kart contacts (the tyres take it out)
     if (!grem) this.psi += this.body.yawStep(dt, gripS * K.tyreGrip * car.grip, this.grounded);
 
-    // move, against the glass rim (the solids, the raised ground and the landmarks are scenery bodies in _collide)
+    // move: a step or a slope too steep to drive up is a wall (never lifted onto it), then the glass rim (the solids, the raised ground and the
+    // landmarks are scenery bodies in _collide)
+    const ox = this.x, oz = this.z;
     this.x += this.vx * dt; this.z += this.vz * dt;
+    if (m.blocks(ox, oz, this.y, this.x, this.z, this.grounded, this.dyn)) this._wallStop(ox, oz);
     this._solidsAndRim();
 
     // ground, take-off, landing
-    const g2 = m.groundAt(this.x, this.z, this.grounded ? this.y + STEP_UP : this.y + 0.3, this.dyn);
-    const gt = this.shakeTicks > 0 ? P.gravity * P.shakeGravity : P.gravity;
+    const g2 = m.groundAt(this.x, this.z, this.grounded ? this.y + STEP_UP : this.y + LAND_REACH, this.dyn);
     if (this.grounded) {
       if (g2.has) {
         const predicted = this.y + this.vyG * dt - 0.5 * gt * dt * dt;
-        if (g2.y < predicted - 0.04 && g2.y < this.y - 0.35) {
+        if (g2.y < predicted - 0.04 && g2.y < this.y - DROP_OFF) {
           this.grounded = false; this.vy = this.vyG; this.y = predicted; this.airTicks = 0; this.airStartY = this.y;
           if (this.drifting) this._endDrift(false);
         } else { this.vyG = (g2.y - this.y) / dt; this.y = g2.y; }
@@ -368,6 +381,34 @@ export class PopKartSim {
     if (this.state === 'lost') return;      // landed badly (a roll-over: the server's)
     this._applyElements(dt);
     if (!grem) this._bodyStep(wasGrounded, vx0, vz0, vyG0, dt);
+  }
+
+  /** JinglePop.WallStop: the move from (ox, oz) ran into a step or a slope too steep to drive up; the kart stays below it, slides along it if it can,
+   *  the speed into it bounces back a little and the speed along it is scrubbed. */
+  _wallStop(ox, oz) {
+    const m = this.m, mx = this.x - ox, mz = this.z - oz;
+    let nx = 0, nz = 0;
+    for (let d = 0; d < WALL.probes; d++) {
+      const a = Math.PI * 2 * d / WALL.probes, sx = Math.sin(a), sz = -Math.cos(a);
+      if (m.blocks(ox, oz, this.y, ox + sx * WALL.probe, oz + sz * WALL.probe, this.grounded, this.dyn)) { nx -= sx; nz -= sz; }
+    }
+    let l = Math.sqrt(nx * nx + nz * nz);
+    if (l < 1e-3) { nx = -mx; nz = -mz; l = Math.sqrt(nx * nx + nz * nz); }
+    if (l < 1e-6) { this.x = ox; this.z = oz; return; }
+    nx /= l; nz /= l;
+    this.x = ox; this.z = oz;
+    const mn = mx * nx + mz * nz;
+    if (mn < 0) {
+      const sx = ox + mx - nx * mn, sz = oz + mz - nz * mn;
+      if (!m.blocks(ox, oz, this.y, sx, sz, this.grounded, this.dyn)) { this.x = sx; this.z = sz; }
+    }
+    const vn = this.vx * nx + this.vz * nz;
+    if (vn >= 0) return;
+    this.vx -= nx * vn * (1 + WALL.bounce); this.vz -= nz * vn * (1 + WALL.bounce);
+    const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz, loss = Math.min(0.4, 0.02 * -vn + 0.004);
+    this.vx -= tx * vt * loss; this.vz -= tz * vt * loss;
+    if (this.drifting && -vn > 5) this._endDrift(false);
+    if (-vn > 2.5 && this.state === 'alive') this.events.push('bump');
   }
 
   /** BodyStep of JinglePop.cs: the suspension pose, lips, lift and tipping on the ground; the flying attitude in the air. */
@@ -396,7 +437,7 @@ export class PopKartSim {
     this.vx -= this.x / l * P.shakePull * dt; this.vz -= this.z / l * P.shakePull * dt;
   }
 
-  _driftStep(car, dt, gripS, topNow, topBase, acc, boosting, boostStr) {
+  _driftStep(car, dt, gripS, topNow, topBase, acc, boosting, boostStr, pull = 0) {
     let v = Math.hypot(this.vx, this.vz);
     let psiV = v > 1 ? Math.atan2(this.vx, -this.vz) : this.psi;
     const dir = this.driftDir, sIn = this.steer * dir, kf = 0.75 + 0.45 * sIn;
@@ -408,7 +449,7 @@ export class PopKartSim {
     this.om = wrapAngle(this.psi - oldPsi) / dt;
     const topD = topNow * 0.97;
     if (acc || boosting) { const r = Math.min(1, Math.max(0, v / topD)); v += Math.max(0, (car.acc + (boosting ? K.boostAccel * boostStr : 0)) * 0.8 * (1 - r * r)) * dt; }
-    v -= 1.2 * dt;
+    v -= 1.2 * dt + pull * dt;
     if (v > topD) v -= (v - topD) * Math.min(1, 2.4 * dt);
     v = stripStepSpeed(this, v, topBase, dt);
     v = Math.max(v, 0);

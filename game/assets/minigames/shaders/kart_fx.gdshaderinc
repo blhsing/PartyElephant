@@ -27,6 +27,12 @@ varying float v_age;
 varying vec4 v_col;
 varying float v_cam;
 varying float v_see;
+#ifdef AGE_TINT
+// AGE_TINT (train_smoke.gdshader): the colour drifts over the particle's life towards age_tint.rgb (by age_tint.a), e.g. dark coal smoke
+// at the stack turning into white steam, and the puff thins out over the last fade_out of its life (the sheets end fully grown).
+uniform vec4 age_tint = vec4(1.0, 1.0, 1.0, 0.0);
+uniform float fade_out = 0.0;
+#endif
 
 void vertex() {
 	v_age = clamp(INSTANCE_CUSTOM.y, 0.0, 0.999);
@@ -65,5 +71,11 @@ void fragment() {
 	ALBEDO = t.rgb * v_col.rgb;
 	ALPHA = clamp(t.a * intensity * v_col.a, 0.0, max_alpha) * k * round_edge;
 	BACKLIGHT = vec3(0.35) * v_col.rgb;
+#ifdef AGE_TINT
+	vec3 tint = mix(v_col.rgb, age_tint.rgb, smoothstep(0.0, 0.85, v_age) * age_tint.a);
+	ALBEDO = t.rgb * tint;
+	BACKLIGHT = vec3(0.35) * tint;
+	if (fade_out > 0.0) ALPHA *= 1.0 - smoothstep(1.0 - fade_out, 1.0, v_age);
+#endif
 #endif
 }

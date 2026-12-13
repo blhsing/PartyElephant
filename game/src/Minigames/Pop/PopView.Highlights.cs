@@ -120,7 +120,7 @@ public partial class PopView
             float rel = GroundedState(r.S) ? (LegacySnow ? _scene.ReliefAt(r.X, r.Z) : _scene.RideOffset(r.X, r.Z, r.Y)) : 0;
             _frameBuf[i] = new HlKartState
             {
-                Id = r.Id, X = r.X, Y = r.Y + rel, Z = r.Z, H = r.H, Pt = 0, Sp = r.Sp, Sl = 0, S = r.S, Dt = PackFlags(r), Bo = r.Bo, Car = r.Car, Gh = r.Gh, Pl = r.Pl, Aux = r.B,
+                Id = r.Id, X = r.X, Y = r.Y + rel, Z = r.Z, H = r.H, Pt = (_byId.TryGetValue(r.Id, out var hk0) ? hk0.CamYaw : r.H), Sp = r.Sp, Sl = 0, S = r.S, Dt = PackFlags(r), Bo = r.Bo, Car = r.Car, Gh = r.Gh, Pl = r.Pl, Aux = r.B,
             };
         }
         _rd.Record(_simNow, _frameBuf);
@@ -220,7 +220,7 @@ public partial class PopView
 
     // ------------------------------------------------------------------ every frame
 
-    private static HlKart ToHl(K k) => new(k.Id, ToNum(k.Pos), k.Yaw, k.Speed, k.State, k.Place);
+    private static HlKart ToHl(K k) => new(k.Id, ToNum(k.Pos), k.CamYaw, k.Speed, k.State, k.Place);
 
     /// <summary>Before the cameras: decides what is on air (live highlight shot, replay, inset) and updates the overlay.</summary>
     private void HlUpdate(double dt, PopFrame f, bool started)
@@ -385,7 +385,7 @@ public partial class PopView
             _repBad = 0; _repFb = false;
             var tmp = new HlKartState[_repState.Length];
             clip.Sample(ev.Time, tmp);
-            foreach (var s in tmp) if (s.Id == actor) _repFwd0 = new Vector3(Mathf.Sin(s.H), 0, -Mathf.Cos(s.H));
+            foreach (var s in tmp) if (s.Id == actor) _repFwd0 = new Vector3(Mathf.Sin(s.Pt), 0, -Mathf.Cos(s.Pt));
             // prime the copies at the start of the clip so a balloon that is already gone does not burst again
             clip.Sample(ct, tmp);
             PoseReplayKarts(tmp, dt, ct, true, actor, ev.Other);
@@ -407,23 +407,18 @@ public partial class PopView
         var subjPt = new Vector3(sa.Value.X, _repSy + 1.2f, sa.Value.Z);
         ProbeSubject(new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.H, "Replay");
         var look = ClampLook(new Vector3(pose2.Look.X, pose2.Look.Y, pose2.Look.Z), subjPt, 3.2f);
-        var pos2 = ClearCamera(LimitElevation(LimitMin(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, 10f), subjPt, 5.2f), subjPt, 38), subjPt);
-        // never sit inside another kart
-        foreach (var ks in _repState)
-        {
-            if (ks.Id == actor) continue;
-            var kp = new Vector3(ks.X, ks.Y, ks.Z);
-            var dxz = new Vector3(pos2.X - kp.X, 0, pos2.Z - kp.Z);
-            if (dxz.Length() < 3.4f && pos2.Y < kp.Y + 3.2f) pos2.Y = kp.Y + 3.2f;
-        }
+        var pos2 = LimitElevation(LimitMin(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, 10f), subjPt, 5.2f), subjPt, 38);
+        var repKarts = _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)).ToList();
+        pos2 = GuardMount(_repMount, HashCode.Combine(_rd.SegmentIndex, actor), pos2, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), 1.9f, dt, SubjectHidden, repKarts, out bool rsw, out _);
+        if (rsw) { _rcPlaced = false; _cutFlash = Math.Max(_cutFlash, 0.45f); _visBadSince = -1; }
         if (_repFb)
         {
-            var afw = new Vector3(Mathf.Sin(sa.Value.H), 0, -Mathf.Cos(sa.Value.H));
+            var afw = new Vector3(Mathf.Sin(sa.Value.Pt), 0, -Mathf.Cos(sa.Value.Pt));
             pos2 = subjPt - afw * 7.5f + Vector3.Up * 2.4f; look = subjPt + afw * 3f;
-            pos2 = ClearCamera(pos2, subjPt);
+            pos2 = KeepInGlobe(pos2);
         }
-        else pos2 = LimitElevation(pos2, subjPt, 42);
-        pos2 = AvoidKarts(KeepInGlobe(pos2), _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)));
+        else pos2 = KeepInGlobe(pos2);
+
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = pose2.Fov; _rcPlaced = true; }
         else
         {
@@ -431,7 +426,7 @@ public partial class PopView
             _rcLook = pose2.LookRate >= 40 ? look : _rcLook.Lerp(look, Mg.Damp(Math.Max(pose2.LookRate, 3), dt));
             _rcFov = Mathf.Lerp(_rcFov, pose2.Fov, Mg.Damp(4, dt));
         }
-        _rcPos = AvoidKarts(KeepInGlobe(ClearCamera(_rcPos, subjPt)), _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)));
+
         if (_hlStats && _rd.Info is { } dbg) Log.Info("pop", $"replay cam rig={seg.Rig} actor=({sa.Value.X:0.0},{sa.Value.Y:0.0},{sa.Value.Z:0.0}) cam=({_rcPos.X:0.0},{_rcPos.Y:0.0},{_rcPos.Z:0.0}) dist={(_rcPos - subjPt).Length():0.0} fov={_rcFov:0}");
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, Vector3.Up);
@@ -445,7 +440,7 @@ public partial class PopView
         HlReplayTags(dt, ev);
     }
 
-    private static HlKart ToHlKart(HlKartState s) => new(s.Id, new SNum.Vector3(s.X, s.Y, s.Z), s.H, s.Sp, s.S, s.Pl);
+    private static HlKart ToHlKart(HlKartState s) => new(s.Id, new SNum.Vector3(s.X, s.Y, s.Z), s.Pt, s.Sp, s.S, s.Pl);
 
     private void HlReplayTags(double dt, HlEvent ev)
     {

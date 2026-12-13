@@ -56,7 +56,7 @@ uniform vec3 uLight; uniform vec3 uTint; uniform vec3 uTint2; uniform vec3 uFog;
 varying vec3 vN; varying vec4 vC; varying float vD;
 void main() {
   if (uFade.y > uFade.x) {
-    float th = clamp((vD - uFade.x) / (uFade.y - uFade.x), 0.0, 1.0);
+    float th = clamp((vD - uFade.x) / (uFade.y - uFade.x), 0.3, 1.0);   // semi-transparent, never gone
     vec2 q = mod(floor(gl_FragCoord.xy), 4.0);
     float b = (mod(q.x * 5.0 + q.y * 3.0 + floor(q.y * 0.5) * 7.0, 16.0) + 0.5) / 16.0;
     if (th < b) discard;

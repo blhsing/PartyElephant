@@ -546,10 +546,18 @@ public partial class JinglePop : SimBase, IKartGround
         float topBase = (grem ? GremlinTop : car.Top) * capMul * (boosting ? 1f + JingleRally.BoostTopFactor * boostStr : 1f);
         float topNow = topBase * k.Strip.Cap;
         bool acc = k.Accel, br = k.Brake;
+        float gt = GravityNow;
+        // gravity along a ramp or the spiral (as Jingle Rally's road slope): uphill slows, downhill speeds up
+        float pull = 0f;
+        if (k.Grounded && g.Has && g.Kind != 0)
+        {
+            _m.GradeAt(g, k.X, k.Z, out float gx, out float gz);
+            pull = gt * JingleRally.SlopePull * (gx * fx + gz * fz);
+        }
 
         if (k.Grounded)
         {
-            if (k.Drifting) DriftStep(k, car, dt, gripS, topNow, topBase, acc, boosting, boostStr);
+            if (k.Drifting) DriftStep(k, car, dt, gripS, topNow, topBase, acc, boosting, boostStr, pull);
             else
             {
                 if (acc || boosting)
@@ -568,6 +576,8 @@ public partial class JinglePop : SimBase, IKartGround
                     float c = (1.8f + 0.0025f * vf * vf) * dt;
                     vf = MathF.Abs(vf) <= c ? 0f : vf - MathF.Sign(vf) * c;
                 }
+                // (a kart at rest does not roll away)
+                if (pull != 0f) vf -= pull * dt * Math.Clamp(MathF.Abs(vf) / 2f + (acc ? 1f : 0f), 0f, 1f);
                 if (vf > topNow) vf -= (vf - topNow) * MathF.Min(1f, 2.4f * dt);
                 vf = SpeedStrips.StepSpeed(k.Strip, vf, topBase, dt);
 
@@ -603,19 +613,21 @@ public partial class JinglePop : SimBase, IKartGround
         // yaw from kart contacts (the tyres take it out)
         if (!grem) k.Psi += k.B.YawStep(dt, gripS * TyreGrip * car.Grip, k.Grounded);
 
-        // move, against the glass rim (the solids, the raised ground and the landmarks are scenery bodies in Collide)
+        // move: a step or a slope too steep to drive up is a wall (never lifted onto it), then the glass rim (the solids, the raised ground and the
+        // landmarks are scenery bodies in Collide)
+        float ox = k.X, oz = k.Z;
         k.X += k.Vx * dt; k.Z += k.Vz * dt;
+        if (_m.Blocks(ox, oz, k.Y, k.X, k.Z, k.Grounded, _dyn)) WallStop(i, k, ox, oz);
         Rim(i, k);
 
         // ground, take-off, landing
-        var g2 = _m.GroundAt(k.X, k.Z, k.Grounded ? k.Y + PopArenaModel.StepUp : k.Y + 0.3f, _dyn);
-        float gt = GravityNow;
+        var g2 = _m.GroundAt(k.X, k.Z, k.Grounded ? k.Y + PopArenaModel.StepUp : k.Y + PopArenaModel.LandReach, _dyn);
         if (k.Grounded)
         {
             if (g2.Has)
             {
                 float predicted = k.Y + k.VyG * dt - 0.5f * gt * dt * dt;
-                if (g2.Y < predicted - 0.04f && g2.Y < k.Y - 0.35f)
+                if (g2.Y < predicted - 0.04f && g2.Y < k.Y - PopArenaModel.DropOff)
                 { k.Grounded = false; k.Vy = k.VyG; k.Y = predicted; k.AirTicks = 0; k.AirStartY = k.Y; if (k.Drifting) EndDrift(i, false); }
                 else { k.VyG = (g2.Y - k.Y) / dt; k.Y = g2.Y; }
             }
@@ -716,7 +728,7 @@ public partial class JinglePop : SimBase, IKartGround
         k.Vx -= k.X / l * ShakePull * dt; k.Vz -= k.Z / l * ShakePull * dt;
     }
 
-    private void DriftStep(Kart k, RallyCar car, float dt, float gripS, float topNow, float topBase, bool acc, bool boosting, float boostStr)
+    private void DriftStep(Kart k, RallyCar car, float dt, float gripS, float topNow, float topBase, bool acc, bool boosting, float boostStr, float pull)
     {
         float vx = k.Vx, vz = k.Vz;
         float v = MathF.Sqrt(vx * vx + vz * vz);
@@ -738,7 +750,7 @@ public partial class JinglePop : SimBase, IKartGround
             float r = Math.Clamp(v / topD, 0f, 1f);
             v += MathF.Max(0f, (car.Acc + (boosting ? JingleRally.BoostAccel * boostStr : 0f)) * 0.8f * (1f - r * r)) * dt;
         }
-        v -= 1.2f * dt;
+        v -= 1.2f * dt + pull * dt;
         if (v > topD) v -= (v - topD) * MathF.Min(1f, 2.4f * dt);
         v = SpeedStrips.StepSpeed(k.Strip, v, topBase, dt);
         v = MathF.Max(v, 0f);
@@ -766,6 +778,46 @@ public partial class JinglePop : SimBase, IKartGround
         k.AirTicks = 0;
         if (k.State == KS.Alive && drop > 3f) k.HopTicks = Math.Max(k.HopTicks, 20);
         if (k.State != KS.Gremlin && k.B.Land(this, i, k.X, k.Y, k.Z, k.Psi)) StartTumble(i, k, gy);
+    }
+
+    // ---------------- walls of steps and steep slopes ----------------
+
+    /// <summary>Probe radius (m) and directions for the normal of a step or slope wall, and the bounce off it (as the rim's).</summary>
+    public const float WallProbe = 0.6f, WallBounce = 0.2f;
+    public const int WallProbes = 8;
+
+    /// <summary>
+    /// The move from (<paramref name="ox"/>, <paramref name="oz"/>) ran into a step taller than <see cref="PopArenaModel.StepUp"/> or a slope too steep
+    /// to drive up (<see cref="PopArenaModel.Blocks"/>): the kart stays below it. The wall's normal is the mean of the probe directions round the old spot
+    /// that are blocked; the kart slides along the wall if it can, the speed into it bounces back a little and the speed along it is scrubbed (a bump).
+    /// The phone has the same (popkart.js _wallStop).
+    /// </summary>
+    private void WallStop(int i, Kart k, float ox, float oz)
+    {
+        float mx = k.X - ox, mz = k.Z - oz, nx = 0f, nz = 0f;
+        for (int d = 0; d < WallProbes; d++)
+        {
+            float a = MathF.Tau * d / WallProbes, sx = MathF.Sin(a), sz = -MathF.Cos(a);
+            if (_m.Blocks(ox, oz, k.Y, ox + sx * WallProbe, oz + sz * WallProbe, k.Grounded, _dyn)) { nx -= sx; nz -= sz; }
+        }
+        float l = MathF.Sqrt(nx * nx + nz * nz);
+        if (l < 1e-3f) { nx = -mx; nz = -mz; l = MathF.Sqrt(nx * nx + nz * nz); }
+        if (l < 1e-6f) { k.X = ox; k.Z = oz; return; }
+        nx /= l; nz /= l;
+        k.X = ox; k.Z = oz;
+        float mn = mx * nx + mz * nz;
+        if (mn < 0f)
+        {
+            float sx = ox + mx - nx * mn, sz = oz + mz - nz * mn;
+            if (!_m.Blocks(ox, oz, k.Y, sx, sz, k.Grounded, _dyn)) { k.X = sx; k.Z = sz; }
+        }
+        float vn = k.Vx * nx + k.Vz * nz;
+        if (vn >= 0f) return;
+        k.Vx -= nx * vn * (1f + WallBounce); k.Vz -= nz * vn * (1f + WallBounce);
+        float tx = -nz, tz = nx, vt = k.Vx * tx + k.Vz * tz, loss = MathF.Min(0.4f, 0.02f * -vn + 0.004f);
+        k.Vx -= tx * vt * loss; k.Vz -= tz * vt * loss;
+        if (k.Drifting && -vn > 5f) EndDrift(i, false);
+        if (-vn > 2.5f && k.State == KS.Alive) Haptic(i, Haptics.Bump, Math.Clamp(-vn / 12f, 0.15f, 0.6f));
     }
 
     // ---------------- the glass rim (the solids, raised ground and landmarks are PopScenery bodies in Collide) ----------------
@@ -1023,6 +1075,9 @@ public partial class JinglePop : SimBase, IKartGround
             var k = _k[i];
             if (k.State is not (KS.Alive or KS.Gremlin)) continue;
             var probe = _cb[i]; probe.R += SceneryMargin; probe.Bound += SceneryMargin;
+            // on a ramp or the spiral, raised ground is met where the kart's own slope has carried its nose higher (the top of a ramp onto a hill)
+            float sgx = 0f, sgz = 0f;
+            if (k.Grounded) { var kg = _m.GroundAt(k.X, k.Z, k.Y + 0.05f, _dyn); if (kg.Has && kg.Kind != 0) _m.GradeAt(kg, k.X, k.Z, out sgx, out sgz); }
             foreach (int n in _m.Scenery.Near(k.X, k.Z))     // (broad phase; same order as the full list)
             {
                 ref readonly var it = ref items[n];
@@ -1036,7 +1091,7 @@ public partial class JinglePop : SimBase, IKartGround
                 float dx = k.X - x, dz = k.Z - z, br = it.Bound + probe.Bound;
                 if (dx * dx + dz * dz >= br * br) continue;
                 var body = PopScenery.Body(it, x, z, psi, spin);
-                if (!KartContact.Manifold(probe, body, out _, out _, out float depth, out float px, out float pz) || !_m.Scenery.Stops(it, k.Y, px, pz, k.X, k.Z)) continue;
+                if (!KartContact.Manifold(probe, body, out _, out _, out float depth, out float px, out float pz) || !_m.Scenery.Stops(it, it.Ground ? k.Y + MathF.Max(0f, sgx * (px - k.X) + sgz * (pz - k.Z)) : k.Y, px, pz, k.X, k.Z)) continue;
                 if (it.Solid >= 0 && _m.Solids[it.Solid].Breakable && k.State == KS.Alive && (k.RamTicks > 0 || k.BoostTicks > 0) && depth > SceneryMargin)
                 {
                     _dyn.SolidGone[it.Solid] = true; Emit("smash", i, it.Solid); Haptic(i, Haptics.Bump, 0.6f);

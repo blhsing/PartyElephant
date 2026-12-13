@@ -231,8 +231,9 @@ this is ported. Nothing under `web/play` was touched. In porting order:
    (multi-story roads cross). Progress on a route maps onto the main span it replaces: `MasterS = FromS + local / Length * (ToS - FromS)`;
    `Kart.PrevS` and every public `S` are in master S. The phone view gains `rt` (route id, "" = main) and `ce` (ceiling above the kart, 0 = none).
 3. **Switching pieces** (`JingleRallyElements.UpdatePiece/Consider`): only inside the fork and rejoin mouths (46 m), normalised lateral hysteresis (switch
-   when the kart is off the current road, or the other road is closer by 0.25 of its half width, and the heights agree within 1.6 m).
-   Landing from the air picks the road below (`TryLandOnOtherPiece`).
+   when the kart is off the current road, or the other road is closer by 0.25 of its half width, and the other road is at most `StepUp` 0.42 m above the kart: a kart never snaps up a taller step).
+   Landing from the air picks the road below (`TryLandOnOtherPiece`), or another road at most `StepUp` above the kart. The validator checks that each
+   rejoin mouth meets the main road within `StepUp` across the lane (banked roads included).
 4. **Physics**: slope gravity `pull = Gravity * 0.6 * RoadSlope` along the heading (downhill overspeed decays slower: 1.3 against 2.4), bank
    factor on lateral grip (clamped -0.2 .. +0.25, `BankGrip` 1.1), tunnel ceiling clamp (the kart's top meets `Ceiling`, event `roof`), air trick (hold brake
    in the air: `TrickCharge`; a flat landing with at least 0.35 s boosts 1.1 s at 0.85, event `trick`), surface grip/cap/drag for the four new surfaces

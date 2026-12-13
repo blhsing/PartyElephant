@@ -32,7 +32,9 @@ public partial class PopView : MgView
         public PopKartRig Rig = null!;
         public Vector3 Pos, Vel, Fwd = new(0, 0, -1);
         /// <summary>The point cameras aim at: the kart with its height low-passed, so bounces, hops and terrain bumps do not shake a shot.</summary>
-        public Vector3 CamPos; public bool CamInit;
+        public Vector3 CamPos; public bool CamInit; public Vector2 AbV;
+        /// <summary>The heading follow cameras use: the direction of travel, held while the kart spins, slides or crawls, with its own rate limit.</summary>
+        public float CamYaw, CamYawV; public bool CamYawInit;
         public float Yaw, PrevYaw, Pitch, Roll, Speed, YawRate;
         public float PitchV, RollV; public bool TiltPlaced;       // the body tilt spring (TiltSpring)
         public int State, Balloons, Place = 1, Pops, OutOrder, PrevBalloons = -1, Tier;
@@ -475,12 +477,22 @@ public partial class PopView : MgView
             Vector3 pos = tele > 14f ? pb : pa.Lerp(pb, _alpha);
             float yaw = Mathf.LerpAngle(a.H, b.H, _alpha);
             if (Ended && k.Id == _winnerId) Coast(k, ref pos, ref yaw, dt);        // the finale: the winner keeps circling after the last frame
+            if (SpinTest && k.Id == _dir.Target && ((int)(Age / 5.0)) % 2 == 1) { yaw += (float)(Age % 5.0) * 15f; _spinFrames++; }   // test hook: the targeted kart spins like a top every other 5 s
             float dtf = Mathf.Max(1e-3f, (float)dt);
             k.YawRate = tele > 14f ? 0 : Mathf.Lerp(k.YawRate, Mathf.Wrap(yaw - k.Yaw, -Mathf.Pi, Mathf.Pi) / dtf, Mg.Damp(14, dt));
             k.Vel = k.Vel.Lerp(tele > 14f ? Vector3.Zero : (pos - k.Pos) / dtf, Mg.Damp(18, dt));
             k.Pos = pos; k.Yaw = yaw;
-            if (!k.CamInit || tele > 14f) { k.CamPos = pos; k.CamInit = true; }
-            else k.CamPos = new Vector3(pos.X, k.CamPos.Y + (pos.Y - k.CamPos.Y) * (1f - MathF.Exp(-dtf * 3.2f)), pos.Z);
+            if (!k.CamInit || tele > 14f) { k.CamPos = pos; k.CamInit = true; k.AbV = Vector2.Zero; }
+            else
+            {
+                // alpha-beta filter on the ground position (position + velocity, critically damped): no lag at constant velocity, frame-to-frame noise removed
+                float th = MathF.Exp(-dtf * 28f), ga = 1f - th * th, hb = (1f - th) * (1f - th);
+                var pr = new Vector2(k.CamPos.X + k.AbV.X * dtf, k.CamPos.Z + k.AbV.Y * dtf);
+                var rs = new Vector2(pos.X, pos.Z) - pr;
+                k.CamPos = new Vector3(pr.X + ga * rs.X, k.CamPos.Y + (pos.Y - k.CamPos.Y) * (1f - MathF.Exp(-dtf * 3.2f)), pr.Y + ga * rs.Y);
+                k.AbV += rs * (hb / dtf);
+            }
+            UpdateCamHeading(k, dtf, tele > 14f);
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
             k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
             k.GroundY = pos.Y;
@@ -510,6 +522,8 @@ public partial class PopView : MgView
     private static readonly System.Text.RegularExpressions.Regex IceWords = new("ice|glacier|frozen|frost", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>What a point of the arena is made of for tyre marks: surface 0..3 as <see cref="SurfaceOf"/>, <paramref name="hard"/> for road, wood, biscuit and platforms, <paramref name="moving"/> for discs and conveyors.</summary>
+    private static readonly bool SpinTest = Args.Has("pop-spintest");
+    private int _spinFrames;
     private int SurfaceAt(Vector3 pos, int state, out bool hard, out bool moving)
     {
         hard = false; moving = false;
