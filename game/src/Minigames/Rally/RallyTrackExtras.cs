@@ -65,7 +65,10 @@ public sealed partial class RallyTrackScene
             for (int k = arcN - 1; k >= 0; k--) { float th = MathF.PI / 2 * k / arcN; prof.Add((MathF.Cos(th), wallTop + (c - wallTop) * MathF.Sin(th))); }
             prof.Add((1f, 0f));
             bool rock = st.Lamp.B > 0.9f && st.Lamp.R < 0.8f || !st.Lamps;
-            mesh.Surf = rock ? RallySurfaces.Rock : RallySurfaces.Cobbles;
+            // an unpaved shortcut's bore: an ice cave over the frozen creek, a raw rock adit (with timber sets) on a dirt track
+            bool iceCave = sec.Trail == "creek", adit = sec.Trail is "dirt" or "gravel" or "snowmobile";
+            if (adit) rock = true;
+            mesh.Surf = iceCave ? RallySurfaces.Ice : rock ? RallySurfaces.Rock : RallySurfaces.Cobbles;
             var centreS0 = P(m, s0, 0); var centreS1 = P(m, s1, 0);
             for (int k = 0; k + 1 < prof.Count; k++)
             {
@@ -74,7 +77,9 @@ public sealed partial class RallyTrackScene
                 var q1b = P(m, s1, pb.Lat * h1) + up * pb.Y; var q1a = P(m, s1, pa.Lat * h1) + up * pa.Y;
                 var mid4 = (q0a + q0b + q1a + q1b) / 4f;
                 var inward = ((centreS0 + centreS1) / 2 + up * (wallTop * 0.7f)) - mid4;
-                var col = rock ? (alt ? new Color("C9CCD8") : new Color("B7BBCB")) : (alt ? st.Wall : st.WallB).Lightened(k >= 2 ? 0.45f : 0.35f);
+                var col = iceCave ? (alt ? new Color("A9D8F2") : new Color("BFE4F8")).Lightened(k >= 2 ? 0.15f : 0f) with { A = 0.25f }
+                    : adit ? (alt ? new Color("9C9488") : new Color("8D867C"))
+                    : rock ? (alt ? new Color("C9CCD8") : new Color("B7BBCB")) : (alt ? st.Wall : st.WallB).Lightened(k >= 2 ? 0.45f : 0.35f);
                 mesh.Quad(q0a, q0b, q1b, q1a, col, false, inward);
             }
             mesh.Surf = 0;
@@ -119,7 +124,28 @@ public sealed partial class RallyTrackScene
                 }
                 AddSite(lp - inL * lampSide * 0.4f, warm, 15f, 1.9f);
             }
-            if (sinceRib >= 16f)
+            if (adit && sinceRib >= 3.6f)
+            {
+                // timber sets: two props against the walls and a cap beam under the crown, every 3.6 m, like an old woodcutters' adit
+                sinceRib = 0;
+                float sm = (s0 + s1) / 2; var hm = (h0 + h1) / 2;
+                var pl = m.PositionAt(sm, 0);
+                float yawT = Mathf.RadToDeg(MathF.Atan2(pl.Tx, pl.Tz));
+                var wood = M(Layer.Decor, P(m, sm, 0));
+                wood.Surf = RallySurfaces.Planks;
+                var timber = (i % 3 == 0 ? new Color("6E5038") : new Color("7C5B40"));
+                float postH = c * 0.82f;
+                foreach (int sd in new[] { -1, 1 })
+                {
+                    var foot = P(m, sm, sd * (hm - 0.35f));
+                    wood.Box(new Vector3(0.34f, postH, 0.34f), foot + up * (postH / 2), timber, new Vector3(0, yawT, 0));
+                }
+                var capL = P(m, sm, -(hm - 0.1f)) + up * postH; var capR = P(m, sm, hm - 0.1f) + up * postH;
+                var capMid = (capL + capR) / 2 + up * 0.17f;
+                wood.Box(new Vector3((capR - capL).Length() + 0.3f, 0.36f, 0.4f), capMid, timber.Darkened(0.08f), new Vector3(0, yawT, 0));
+                wood.Surf = 0;
+            }
+            if (!adit && !iceCave && sinceRib >= 16f)
             {
                 sinceRib = 0;
                 float sm = (s0 + s1) / 2; var hm = (h0 + h1) / 2;
@@ -157,7 +183,7 @@ public sealed partial class RallyTrackScene
                     wire.Sphere(0.28f, crown, new Color("D8362F"), new Vector3(1.6f, 0.9f, 0.8f), 8);
                 }
             }
-            if (!prevIn) Portal(m, s0, h0, c, st, flip: true);
+            if (!prevIn && !iceCave) Portal(m, s0, h0, c, st, flip: true, adit);
             bool nextIn = false;
             if (i + 1 < segs)
             {
@@ -165,7 +191,7 @@ public sealed partial class RallyTrackScene
                 var sN = m.Data.Sections[SectionIndexAt(m.Data, uN)];
                 nextIn = sN.Ceiling > 0 && m.HasGroundAtU(uN);
             }
-            if (!nextIn && !(i + 1 >= segs && !m.IsOpen)) Portal(m, s1, h1, c, st, flip: false);
+            if (!nextIn && !(i + 1 >= segs && !m.IsOpen) && !iceCave) Portal(m, s1, h1, c, st, flip: false, adit);
             prevIn = true;
         }
     }
@@ -206,8 +232,9 @@ public sealed partial class RallyTrackScene
     }
 
     /// <summary>A frame in the mouth of a tunnel: two pillars with the hall colours, a lintel with bunting and lamps.</summary>
-    private void Portal(RallyTrackModel m, float s, float half, float c, TunnelStyle st, bool flip)
+    private void Portal(RallyTrackModel m, float s, float half, float c, TunnelStyle st, bool flip, bool adit = false)
     {
+        if (adit) { TimberPortal(m, s, half, c, flip); return; }
         var up = Vector3.Up;
         var pl = m.PositionAt(s, 0);
         var fwd = new Vector3(pl.Tx, 0, pl.Tz) * (flip ? -1 : 1);
@@ -242,6 +269,43 @@ public sealed partial class RallyTrackScene
         AddSite(centre + fwd * 2f + up * (c - 1f), st.Lamp, 20f, 2.0f);
     }
 
+    /// <summary>The mouth of an adit on a dirt shortcut: the art set's timber portal when its glb is there, otherwise two log posts, a cap log with
+    /// a snow load, diagonal braces and a hanging lantern.</summary>
+    private void TimberPortal(RallyTrackModel m, float s, float half, float c, bool flip)
+    {
+        var up = Vector3.Up;
+        var pl = m.PositionAt(s, 0);
+        var fwd = new Vector3(pl.Tx, 0, pl.Tz) * (flip ? -1 : 1);
+        var right = new Vector3(-pl.Tz, 0, pl.Tx);
+        var centre = new Vector3(pl.X, pl.Y, pl.Z) + fwd * 0.3f;
+        var art = RallyProps.Get("wk_portal_timber");
+        if (art.FromGlb)
+        {
+            float sx = (half * 2 + 3f) / Math.Max(1f, art.Size.X), sy = (c + 1.6f) / Math.Max(1f, art.Size.Y);
+            Put("wk_portal_timber", centre, Mathf.Atan2(-fwd.X, -fwd.Z) + Mathf.Pi, sy, null, sx / sy);
+            AddSite(centre + fwd * 1.5f + up * (c - 1f), new Color("FFB35C"), 12f, 1.4f);
+            return;
+        }
+        var mesh = M(Layer.Decor, centre);
+        mesh.Surf = RallySurfaces.Planks;
+        float yawDeg = Mathf.RadToDeg(Mathf.Atan2(-right.Z, right.X));
+        var log = new Color("6A4B34");
+        foreach (int sd in new[] { -1, 1 })
+        {
+            var p = centre + right * sd * (half + 0.5f);
+            mesh.Cyl(0.36f, 0.42f, c + 0.6f, p + up * ((c + 0.6f) / 2), log, 10);
+            var brace0 = p + up * (c - 1.4f); var brace1 = centre + right * sd * (half - 1.1f) + up * (c + 0.1f);
+            Brace(mesh, brace0, brace1);
+        }
+        mesh.Cyl(0.4f, 0.4f, half * 2 + 2.4f, centre + up * (c + 0.45f), log.Darkened(0.1f), 10, new Vector3(0, yawDeg, 90));
+        mesh.Surf = RallySurfaces.Snow;
+        mesh.Sphere(1f, centre + up * (c + 0.85f), new Color("F1F6FF"), new Vector3(half + 1.1f, 0.28f, 0.55f), 12);
+        mesh.Surf = 0;
+        var lp = centre + up * (c - 0.5f) + fwd * 0.5f;
+        M(Layer.Twinkle, lp).Sphere(0.24f, lp, new Color("FFB35C"), new Vector3(1, 1.3f, 1), 8);
+        AddSite(lp + fwd * 0.6f, new Color("FFB35C"), 12f, 1.4f);
+    }
+
     // ------------------------------------------------------------------ fork signs
 
     private readonly List<(Label3D Label, string Zh, string En)> _signLabels = new();
@@ -266,6 +330,9 @@ public sealed partial class RallyTrackScene
         var tan = new Vector3(pl.Tx, 0, pl.Tz);
         var col = r.Kind switch { "jump" => new Color("38B6FF"), "factory" => new Color("FF8A1F"), "tunnel" => new Color("8A5CF6"), _ => new Color("27B36A") };
         string signArt = r.Kind switch { "jump" => "wk_sign_fork_floe_hop", "factory" => "wk_sign_fork_molasses_mill", "tunnel" => "wk_sign_fork_oven_express", _ => "wk_sign_fork_chute" };
+        // an unpaved shortcut is announced by a hand-painted board on a rough post, not a workshop sign
+        bool trail = Array.Exists(route.Data.Sections, x => x.Trail != "");
+        if (trail && RallyProps.HasArt("wk_trail_sign")) signArt = "wk_trail_sign";
         var art = RallyProps.Get(signArt);
         float yaw = Mathf.Atan2(-tan.X, -tan.Z) + Mathf.Pi;          // the board faces the oncoming karts
         if (art.FromGlb) { Put(signArt, basePos, Mathf.Atan2(-tan.X, -tan.Z), 1f); }
@@ -288,7 +355,7 @@ public sealed partial class RallyTrackScene
         var lbl = new Label3D
         {
             Text = r.NameEn, Font = Mg.Font, FontSize = 64, PixelSize = 0.009f, Modulate = Colors.White, OutlineSize = 10, OutlineModulate = Mg.Ink,
-            Position = basePos + up * 4.6f - tan * 0.35f, Rotation = new Vector3(0, yaw, 0), NoDepthTest = false, Shaded = false, DoubleSided = true,
+            Position = basePos + up * (signArt == "wk_trail_sign" ? art.Height + 0.45f : 4.6f) - tan * 0.35f, Rotation = new Vector3(0, yaw, 0), NoDepthTest = false, Shaded = false, DoubleSided = true,
         };
         Root.AddChild(lbl);
         _signLabels.Add((lbl, r.NameZh, r.NameEn));

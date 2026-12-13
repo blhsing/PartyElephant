@@ -67,7 +67,7 @@ Tick cost at 36 karts: 0.11 to 0.27 ms average (test budget 0.3 ms); bots about 
 
 ## Events (frame `ev`, `q` = the other player)
 
-`pop` (v = cause code), `elim` (v = cause), `steal` (v 1 ram, 2 stomp; p = thief, q = victim), `fall` (v cause), `respawn`, `block`, `shield`, `reflect`, `smash`, `boost`, `jump`, `landHard`, `item` (v item id, q = slot... see PROTOCOL), `itemUse`, `itemHit`, `bang`, `hazard`, `zoneWarn`, `zone`, `shake`, `shakeEnd`, `gate`, `gateShut`, `gateOpen`, `plateCrack`, `plateBreak`, `gift`, `pad`, `drum`, `strip`, `gremlin`, `gremlinBack`, `gremFell`, `gremKill`, `burst`, `ramGremlin`, `wound`, `inflate`, `talent`, `switch`, `end`, `bump` (closing speed; also a hit on the scenery), `train` (a train car shoved the kart), `flip`, `righting`, `upright` (roll-over, hop back, on its wheels), and Santa's flyover: `santaStart`, `giftDrop`, `santaEnd`, `santaGift` (a present taken: an item as from a box; docs/RALLY.md "Santa's flyover").
+`pop` (v = cause code), `elim` (v = cause), `steal` (v 1 ram, 2 stomp; p = thief, q = victim), `fall` (v cause), `respawn`, `block`, `shield`, `reflect`, `smash`, `boost`, `jump`, `landHard`, `item` (v item id, q = slot... see PROTOCOL), `itemUse`, `itemHit`, `bang`, `hazard`, `zoneWarn`, `zone`, `shake`, `shakeEnd`, `gate`, `gateShut`, `gateOpen`, `plateCrack`, `plateBreak`, `gift`, `pad`, `drum`, `strip`, `gremlin`, `gremlinBack`, `gremFell`, `gremKill`, `burst`, `ramGremlin`, `wound`, `inflate`, `talent` (v = talent index), `switch`, `tow` (p tower, q towed), `end`, `bump` (closing speed; also a hit on the scenery), `train` (a train car shoved the kart), `flip`, `righting`, `upright` (roll-over, hop back, on its wheels), and Santa's flyover: `santaStart`, `giftDrop`, `santaEnd`, `santaGift` (a present taken: an item as from a box; docs/RALLY.md "Santa's flyover"), and `win` (p = the winner, v = seconds of the celebration: the result is decided, the winner cruises a clear circle on autopilot, nothing can pop, gremlins coast, then the match finishes; `PopOptions.CelebrateSeconds`, default 7, 0 = finish at once; frames carry `W` winner and `Cel` seconds left, the phone view `w`, `cel` and `me.ap` = server-driven autopilot).
 
 Cause codes (`PopCause`): 1 snowball, 2 robin, 3 bomb, 4 firecracker, 5 holly, 6 fruitcake, 7 hazard, 8 zone, 9 fall, 10 gremlin, 11 ram, 12 stomp, 13 cannon.
 
@@ -94,6 +94,24 @@ Files in `web/play/js`: `popscreen.js` (drive screen: Rally input plus item C an
 ## TV side
 
 Built as `PopView`; see `docs/POP_TV.md` (cameras, highlights, test hooks, music).
+
+## Item play-test
+
+A repeatable check that every item and talent reads on the TV and on the phone. `PopOptions.ItemTest` (server flag `--pop-itemtest`,
+passed on by the TV; `JinglePop.ItemTest.cs`) turns a bot match into a script: every 5.5 s it picks a kart that has a use for the next item
+(a target ahead for throws, a rival behind for traps, rivals near for group hug and soot, a gremlin for the wind-up key), gives it the item
+or talent, announces it (`itemTest` event: p kart, v item or 100 + talent) and presses it a second later; bots use nothing else, karts have
+4 balloons and the closings and the Shake are off so the match outlasts the 22 steps (`itemTestRepick`, `itemTestSkip` when no kart fits).
+
+- TV: `tools/godot/run.ps1 -Tag it -GameArgs "--win --mute --dev --bots 12 --autoplay --autoplay-humans=0 --autoplay-games=pop --rounds 1 --pop-itemtest --it-shots=C:\tmp\it\run --quit-at=235"`.
+  The director features the tester from the announcement to 3.4 s after the use (item camera; it looks back over the shoulder for a bomb,
+  slick or jack-in-the-box) and the kart an item hit for 2 s; replays wait. `it<step>_<name>_<a|b|c>.png` are taken 0.25, 0.9 and 1.8 s after the
+  use, `..._r<n><event>.png` 0.15 s after a result; each step logs an `[itemtest]` line (results, % of 3 s in frame). `--it-nofollow` leaves the
+  director alone and only logs.
+- Phone: `dotnet run --project tools/pop-itemtest -c Release -- .local/itemtest` runs the same script headless and records the phone views of the
+  tester (and of a rival behind it and of the victims) around each use; with `node web/test/models-serve.mjs` running,
+  `node web/test/pop-items-shots.mjs .local/itemtest/phone` replays them through `pop3d.js` in headless Chrome (`web/test/pop-items.html`)
+  and writes one PNG per capture plus an `index.html`.
 
 ## Open questions
 

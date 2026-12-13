@@ -274,6 +274,7 @@ public partial class AudioService : Node
 
     public override void _Process(double delta)
     {
+        EaseDuck(delta);
         if (_xfade is null || _suspended) return;
         _xfade.Advance(delta);
         if (_xOut is not null) _xOut.VolumeDb = _xfade.OutDb;
@@ -319,6 +320,8 @@ public partial class AudioService : Node
     public void Apply(GameSettings s)
     {
         SetBus(MusicBus, s.MusicOn, s.MusicVolume);
+        _musicBaseDb = Mathf.LinearToDb((float)Math.Clamp(s.MusicVolume, 0.001, 1));
+        if (_duckDb != 0) ApplyDuck();
         SetBus(SfxBus, s.SfxOn, s.SfxVolume);
         SetBus(CommentaryBus, s.CommentaryOn, s.CommentaryVolume);
         SetBus(CrowdBus, s.CommentaryOn, s.CrowdVolume);
@@ -333,6 +336,34 @@ public partial class AudioService : Node
     }
 
     private bool _suspended;
+
+    // ---- pause duck: the music steps back while the game is paused (on top of the user's own music volume) ----
+    public const float PauseDuckDb = -10f;
+    private const float DuckSeconds = 0.4f;
+    private float _musicBaseDb, _duckDb, _duckTarget;
+
+    /// <summary>Game paused: lower the music by <see cref="PauseDuckDb"/> (eased over ~0.4 s); false brings it back.</summary>
+    public void SetPauseDuck(bool on)
+    {
+        float target = on ? PauseDuckDb : 0f;
+        if (target == _duckTarget) return;
+        _duckTarget = target;
+        Log.Info("audio", on ? "music ducked (paused)" : "music back (pause over)");
+    }
+
+    private void EaseDuck(double delta)
+    {
+        if (_duckDb == _duckTarget) return;
+        float step = (float)(Math.Abs(PauseDuckDb) * delta / DuckSeconds);
+        _duckDb = _duckDb < _duckTarget ? Math.Min(_duckTarget, _duckDb + step) : Math.Max(_duckTarget, _duckDb - step);
+        ApplyDuck();
+    }
+
+    private void ApplyDuck()
+    {
+        int i = AudioServer.GetBusIndex(MusicBus);
+        if (i >= 0) AudioServer.SetBusVolumeDb(i, _musicBaseDb + _duckDb);
+    }
 
     /// <summary>The window lost focus: every bus is routed to Silence (the live commentary stops talking while this is true).</summary>
     public bool IsSuspended => _suspended;

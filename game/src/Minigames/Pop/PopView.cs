@@ -73,6 +73,8 @@ public partial class PopView : MgView
     private PopArenaScene _scene = null!;
     private PopArenaModel _model = null!;
     private PopFx _pfx = null!;
+    /// <summary>The last item each kart used and when (view seconds): the item camera turns around for one dropped behind.</summary>
+    private readonly Dictionary<int, (int Item, double At)> _lastUse = new();
     private PopProjectileLayer _proj = null!;
     private PopTrackLayer _tracks = null!;
     private int _frameNo;
@@ -265,6 +267,7 @@ public partial class PopView : MgView
         float v = e.V ?? 0;
         var pos = k?.Pos ?? Vector3.Zero;
         var up = Vector3.Up;
+        ItOnEvent(e);
         HlOnEvent(e, f, k, q);
         // text callouts and stings
         var pev = new PopEv(e.K, (int)v, e.P, e.Q ?? -1, ToNum(pos), k?.Balloons ?? 0, k?.Place ?? 0, f.Al);
@@ -273,6 +276,10 @@ public partial class PopView : MgView
         _scene.OnEvent(e, pos);
         switch (e.K)
         {
+            case "win":
+                // the match is decided: the winner's victory cruise and celebration (PopView.Celebrate.cs)
+                if (k is not null && !Practice) CelebStart(k);
+                break;
             case "end":
                 if (MarkEnded()) { Log.Info("pop", "match over"); RequestGameOver(); }
                 break;
@@ -309,8 +316,36 @@ public partial class PopView : MgView
             case "itemUse":
                 if (k is null) break;
                 k.Rig.OnItemUse();
+                _lastUse[k.Id] = ((int)v, Age);
                 _dir.Incident(new PopIncident(PopIncidentKind.ItemUse, k.Id, -1, ToNum(k.Pos), v));
-                if (Near(k.Pos, 70)) Mg.Sfx("dash_whoosh", -6, 1.3f, 0.12);
+                if (Near(k.Pos, 70)) ItemSfx((int)v);
+                break;
+            case "talent":
+                if (k is null) break;
+                k.Rig.OnItemUse();
+                _dir.Incident(new PopIncident(PopIncidentKind.ItemUse, k.Id, -1, ToNum(k.Pos), 100 + v));
+                if (Near(k.Pos, 70)) TalentSfx((int)v);
+                if ((int)v == 1) Fx.Sparks(k.Pos + up * 1.6f, new Color("FF6F91"), 10, 2.5f, 0.2f, 0.7f);          // group hug: a ring of pink sparkles
+                else if ((int)v == 4) Fx.Puff(k.Pos + up * 1.0f, 1.8f, 8, new Color(0.36f, 0.34f, 0.34f));   // soot cloud: one grey puff that thins out, not a wall
+                break;
+            case "tow":
+                if (k is null || q is null) break;
+                _pfx.StealFlight(k.Pos + up * 0.8f, q.Pos + up * 0.8f, Mg.Gold);
+                break;
+            case "switch":
+                if (k is null || q is null) break;
+                Fx.Sparks(k.Pos + up * 0.9f, Mg.Gold, 12, 3.5f, 0.2f, 0.5f); Fx.Sparks(q.Pos + up * 0.9f, Mg.Gold, 12, 3.5f, 0.2f, 0.5f);
+                if (Near(k.Pos, 80)) Mg.Sfx("steal_whoosh", -5, 0.8f, 0.2);
+                break;
+            case "wound":
+                if (k is null) break;
+                Fx.Sparks(k.Pos + up * 0.8f, Mg.Gold, 8, 2.5f, 0.15f, 0.6f);
+                if (Near(k.Pos, 70)) Mg.Sfx("danger_tock", -8, 1.2f, 0.1);
+                break;
+            case "inflate":
+                if (k is null) break;
+                Fx.Sparks(k.Rig.BalloonWorldPos(Math.Max(0, k.Balloons - 1)), Mg.SlotColor(k.Seat), 8, 2f, 0.2f, 0.5f);
+                if (Near(k.Pos, 70)) Mg.Sfx("ui_join_pop", -6, 1f, 0.2);
                 break;
             case "itemHit":
                 if (k is null) break;
@@ -328,7 +363,11 @@ public partial class PopView : MgView
                 if (Near(k.Pos, 60)) Mg.Sfx("elimination_fall", -6, 1f, 0.3);
                 break;
             case "bang":
-                if (k is not null && Near(k.Pos, 80)) { Fx.Hit(k.Pos + up, 1.6f, 8); Mg.Sfx("bump_big", -2, 0.8f, 0.15); Shake(0.35f); }
+                if (k is null) break;
+                {
+                    var bp = _proj.Where(3, e.P, out var at) ? at : k.Pos;   // the blast is where the bomb was, not at its owner
+                    if (Near(bp, 80)) { Fx.Hit(bp + up, 1.6f, 8); Fx.Sparks(bp + up * 0.6f, new Color("FF9A3C"), 16, 7f, 0.2f, 0.45f); Fx.Puff(bp + up * 0.4f, 2.0f, 6, new Color(0.62f, 0.58f, 0.54f)); Mg.Sfx("bump_big", -2, 0.8f, 0.15); Shake(0.35f); }
+                }
                 break;
             case "gremlin": if (k is not null) k.Rig.OnKnockedOut(); break;
             case "burst":
@@ -363,6 +402,31 @@ public partial class PopView : MgView
 
     private static System.Numerics.Vector3 ToNum(Vector3 v) => new(v.X, v.Y, v.Z);
 
+    /// <summary>A sound of its own for each item when it is used (PopItems order), so the TV tells a thrown snowball from a dropped bomb by ear.</summary>
+    private static void ItemSfx(int item)
+    {
+        var (id, db, pitch) = item switch
+        {
+            0 => ("speed_up", -6f, 1f), 1 => ("speed_up", -7f, 1.15f), 2 => ("glider_whoosh", -6f, 1.4f), 3 => ("glider_out", -6f, 1.3f),
+            4 => ("trapdoor_clunk", -6f, 1.2f), 5 => ("cube_land", -5f, 0.7f), 6 => ("cube_flyoff", -5f, 0.9f), 7 => ("dash_ready", -6f, 1f),
+            8 => ("dash_ready", -6f, 1.4f), 9 => ("trapdoor_clunk", -6f, 0.9f), 10 => ("gift_ribbon", -5f, 0.9f), 11 => ("ui_join_pop", -6f, 0.8f),
+            12 => ("danger_tick", -5f, 1.3f), 13 => ("santa_bells", -9f, 1.3f), 14 => ("danger_tock", -6f, 1f), 15 => ("bump_big", -4f, 1.5f),
+            _ => ("dash_whoosh", -6f, 1.3f),
+        };
+        Mg.Sfx(id, db, pitch, 0.12);
+    }
+
+    /// <summary>The sound of a talent (PopTalents order).</summary>
+    private static void TalentSfx(int talent)
+    {
+        var (id, db, pitch) = talent switch
+        {
+            0 => ("speed_up", -6f, 1.25f), 1 => ("cheer_small", -8f, 1.1f), 2 => ("danger_freeze", -6f, 1f), 3 => ("glider_out", -6f, 0.8f),
+            4 => ("crowd_ooh", -12f, 0.9f), 5 => ("steal_whoosh", -6f, 1.2f), _ => ("dash_whoosh", -6f, 1f),
+        };
+        Mg.Sfx(id, db, pitch, 0.12);
+    }
+
     private void MakeCallout(in PopEv pev, K? k, K? q)
     {
         if (Practice) return;
@@ -370,7 +434,7 @@ public partial class PopView : MgView
         if (c is not { } co) return;
         string NameOf(int id) => Find(id)?.Name ?? "";
         var args = new List<(string, object)> { ("a", NameOf(co.A)), ("b", NameOf(co.B)) };
-        if (co.Item >= 0 && co.Key == "itemUse") args.Add(("item", I18n.T("mgScenes.pop.item." + co.Item)));
+        if (co.Item >= 0 && co.Key == "itemUse") args.Add(("item", I18n.T(co.Item >= 100 ? "mgScenes.pop.talent." + (co.Item - 100) : "mgScenes.pop.item." + co.Item)));
         var col = co.Tone switch { PopTone.Bad => Mg.Red, PopTone.Good => Mg.Pine, PopTone.Gold => Mg.Gold, _ => Mg.Cream };
         int seat = (Find(co.A) ?? Find(co.B))?.Seat ?? -1;
         _hud.Call(I18n.T("mgScenes.pop." + co.Key, args.ToArray()), col, seat);
@@ -406,6 +470,7 @@ public partial class PopView : MgView
         bool started = f.Tm > 0.03f;
 
         Interpolate(dt);
+        CelebUpdate(dt);
         _scene.Update(f, Age, dt);
         _proj.Update(f.Pj ?? [], Age, dt);
         UpdateMusic(f, started);
@@ -422,7 +487,7 @@ public partial class PopView : MgView
         }
         PoseKarts(dt);
         UpdateHud(f, order, started);
-        _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended);
+        _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended && !ItFeaturing);   // an item play-test step keeps the camera
         _santa?.Fade(Cams(), Subjects(), dt);
         UpdateTags(dt);
         _scene.SetOcclusion(Cams(), Subjects());
@@ -433,13 +498,14 @@ public partial class PopView : MgView
             _cutFlash = Math.Max(0, _cutFlash - (float)dt * 6f);
             _wipe.Color = new Color(1, 1, 1, _cutFlash * 0.3f);
         }
-        if (Ended && _confettiAt < Age - 0.4 && EndAge < 7)
+        if (Ended && _confettiAt < Age - 1.1 && EndAge < 5)
         {
             _confettiAt = Age;
             var w = order.FirstOrDefault();
-            if (w is not null) _pfx.Confetti(w.Pos + new Vector3(0, 2.6f, 0), 40);
+            if (w is not null) _pfx.Confetti(w.Pos + new Vector3(0, 2.8f, 0), 14);       // a light sprinkle over the winner
         }
         SnapHooks();
+        ItUpdate();
     }
 
     /// <summary>Spray, smoke and puffs in the line of sight to a kart thin out (<see cref="KartSeeThrough"/>).</summary>
@@ -471,6 +537,7 @@ public partial class PopView : MgView
             float tele = (pb - pa).Length();
             Vector3 pos = tele > 14f ? pb : pa.Lerp(pb, _alpha);
             float yaw = Mathf.LerpAngle(a.H, b.H, _alpha);
+            if (Ended && k.Id == _winnerId) Coast(k, ref pos, ref yaw, dt);        // the finale: the winner keeps circling after the last frame
             if (SpinTest && k.Id == _dir.Target && ((int)(Age / 5.0)) % 2 == 1) { yaw += (float)(Age % 5.0) * 15f; _spinFrames++; }   // test hook: the targeted kart spins like a top every other 5 s
             float dtf = Mathf.Max(1e-3f, (float)dt);
             k.YawRate = tele > 14f ? 0 : Mathf.Lerp(k.YawRate, Mathf.Wrap(yaw - k.Yaw, -Mathf.Pi, Mathf.Pi) / dtf, Mg.Damp(14, dt));
@@ -583,7 +650,7 @@ public partial class PopView : MgView
             {
                 Id = k.Id, State = k.State, Balloons = rk.B, Car = k.Car, Tier = rk.Dt, Orbit = rk.Or,
                 Pos = k.Pos + new Vector3(0, rel, 0), Vel = k.Vel, Yaw = k.Yaw, Pitch = k.Pitch, Roll = k.Roll, Speed = k.Speed,
-                Invuln = rk.Iv != 0, Ghost = rk.Gh != 0, Boost = rk.Bo != 0, Ram = rk.Rm != 0, Shield = rk.Sh != 0, Mirror = rk.Mi != 0, Holly = rk.Ho != 0,
+                Invuln = rk.Iv != 0, Ghost = rk.Gh != 0, Boost = rk.Bo != 0, Ram = rk.Rm != 0, Shield = rk.Sh != 0, Mirror = rk.Mi != 0, Holly = rk.Ho != 0, Fx = rk.Fx ?? 0,
             };
             if ((_frameNo + k.Index) % 4 == 0 || camDist < 25) { k.Rig.Surface = SurfaceAt(k.Pos, k.State, out bool hd, out bool mv); k.Rig.Hard = hd; k.Rig.Moving = mv; }
             k.Rig.GroundY = k.GroundY + rel;
@@ -772,7 +839,7 @@ public partial class PopView : MgView
         if (!MarkEnded()) return;
         Mg.Sfx("cheer_big", -2, 1f, 1.0);
         var w = _list.FirstOrDefault(k => winnerIds?.Contains(k.Id) == true) ?? _list.OrderBy(k => k.Place).FirstOrDefault();
-        if (w is not null) { w.Rig.OnWin(); _pfx.Confetti(w.Pos + new Vector3(0, 2.8f, 0), 80); _winnerId = w.Id; }
+        if (w is not null) { if (_celebAt < 0) w.Rig.OnWin(); _pfx.Confetti(w.Pos + new Vector3(0, 2.8f, 0), 30); _winnerId = w.Id; }
         if (!Practice) Sting("end");
         LogCameraStats();
         Log.Info("pop", $"game over, winner {(w is null ? "-" : w.Name)}");

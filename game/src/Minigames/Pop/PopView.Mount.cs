@@ -58,7 +58,7 @@ public partial class PopView
     }
 
     /// <summary>Returns the mount to use this frame. <paramref name="switched"/> is true when the slot changed (the caller cuts). <paramref name="exhausted"/> when no slot is clear.</summary>
-    private Vector3 GuardMount(MountState st, int key, Vector3 pos, Vector3 subject, float size, double dt, bool hidden, System.Collections.Generic.IReadOnlyList<Vector3> karts, out bool switched, out bool exhausted)
+    private Vector3 GuardMount(MountState st, int key, Vector3 pos, Vector3 subject, float size, double dt, bool hidden, System.Collections.Generic.IReadOnlyList<Vector3> karts, out bool switched, out bool exhausted, float maxYaw = 180f)
     {
         // Broadcast discipline: a blocked view never causes a cut. The side (slot) is chosen once, when the shot starts (that is a cut anyway); inside the shot the
         // camera only glides upward over what is in the way (and back down once the way is clear for a while), and whatever stays in front fades semi-transparent.
@@ -68,7 +68,7 @@ public partial class PopView
         if (key != st.Key)
         {
             st.Key = key; st.Slot = 0; st.Lift = 0; st.Bad = 0; st.Good = 0;
-            for (int s = 0; s < MountSlots.Length; s++) if (MountClear(MountAt(pos, subject, s), sp, karts)) { st.Slot = s; break; }
+            for (int s = 0; s < MountSlots.Length; s++) if (MathF.Abs(MountSlots[s].Yaw) <= maxYaw && MountClear(MountAt(pos, subject, s), sp, karts)) { st.Slot = s; break; }   // maxYaw: a choreographed orbit (the celebration) only takes small nudges
         }
         var cur = MountAt(pos, subject, st.Slot);
         bool ok = MountClear(cur + Vector3.Up * st.Lift, sp, karts);
@@ -76,7 +76,7 @@ public partial class PopView
         if (st.Bad > 0.2f)
         {
             // the smallest extra height that gives a clear view
-            for (float l = st.Lift + 1.2f; l <= 7f; l += 1.2f) if (MountClear(cur + Vector3.Up * l, sp, karts)) { st.WantLift = l; break; }
+            for (float l = st.Lift + 1.2f; l <= (maxYaw < 100f ? 1.5f : 7f); l += 1.2f) if (MountClear(cur + Vector3.Up * l, sp, karts)) { st.WantLift = l; break; }
             st.Bad = 0.1f;
         }
         else if (st.Lift > 0.01f && st.Good > 1.8f && MountClear(cur + Vector3.Up * Math.Max(0, st.Lift - 1.2f), sp, karts)) { st.WantLift = Math.Max(0, st.Lift - 1.2f); st.Good = 0; }

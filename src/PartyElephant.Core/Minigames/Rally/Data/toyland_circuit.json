@@ -157,24 +157,27 @@
   "startU": 5,
   "grid": {"columns": 3, "rowSpacing": 5.8, "columnSpacing": 5.5, "firstRowGap": 6},
   "surfaceZones": [
-    {"u0": 1.35, "u1": 1.75, "surface": "boost", "latMin": -1, "latMax": 1},
-    {"u0": 3.25, "u1": 4.3, "surface": "boost", "latMin": -1, "latMax": 1},
+    {"u0": 1.35, "u1": 1.75, "surface": "boost", "latMin": -0.82, "latMax": -0.22},
+    {"u0": 3.25, "u1": 4.3, "surface": "boost", "latMin": 0.18, "latMax": 0.78},
     {"u0": 8.9, "u1": 10.1, "surface": "icing", "latMin": -0.94, "latMax": -0.12},
     {"u0": 12.9, "u1": 14.2, "surface": "icing", "latMin": 0.09, "latMax": 0.94},
     {"u0": 16.8, "u1": 19.6, "surface": "snow", "latMin": 0.7, "latMax": 1},
-    {"u0": 17.25, "u1": 17.8, "surface": "boost", "latMin": -1, "latMax": 1},
+    {"u0": 17.25, "u1": 17.8, "surface": "boost", "latMin": -0.85, "latMax": -0.3},
     {"u0": 21, "u1": 24, "surface": "snow", "latMin": -1, "latMax": -0.7},
     {"u0": 25.4, "u1": 34.8, "surface": "snow", "latMin": -1, "latMax": -0.84},
-    {"u0": 25.6, "u1": 35.3, "surface": "snow", "latMin": 0.14, "latMax": 1},
+    {"u0": 25.6, "u1": 35.3, "surface": "snow", "latMin": 0.44, "latMax": 1},
     {"u0": 26.3, "u1": 34.7, "surface": "ice", "latMin": 0.44, "latMax": 0.69},
     {"u0": 34.3, "u1": 34.7, "surface": "boost", "latMin": 0.44, "latMax": 0.69},
+    {"u0": 25, "u1": 25.7, "surface": "road", "latMin": 0.14, "latMax": 1},
+    {"u0": 25, "u1": 36, "surface": "road", "latMin": 0.1, "latMax": 0.44},
     {"u0": 35.3, "u1": 36, "surface": "road", "latMin": -1, "latMax": 1},
-    {"u0": 42.1, "u1": 42.8, "surface": "boost", "latMin": -1, "latMax": 1},
+    {"u0": 42.1, "u1": 42.8, "surface": "boost", "latMin": 0.25, "latMax": 0.85},
     {"u0": 44.1, "u1": 44.55, "surface": "boost", "latMin": 0.35, "latMax": 0.9},
-    {"u0": 47.6, "u1": 48, "surface": "boost", "latMin": -0.65, "latMax": 0.65},
+    {"u0": 47.6, "u1": 48, "surface": "boost", "latMin": 0.2, "latMax": 0.8},
     {"u0": 54, "u1": 59, "surface": "road", "latMin": -0.68, "latMax": 0.44},
+    {"u0": 59, "u1": 61, "surface": "road", "latMin": -0.45, "latMax": 0.75},
     {"u0": 61, "u1": 64, "surface": "road", "latMin": -0.65, "latMax": 0.46},
-    {"u0": 78.3, "u1": 78.7, "surface": "boost", "latMin": -0.62, "latMax": 0.62}
+    {"u0": 78.3, "u1": 78.7, "surface": "boost", "latMin": 0.2, "latMax": 0.8}
   ],
   "ramps": [
     {"u0": 49, "u1": 50, "pitch": 0.34}
@@ -286,8 +289,8 @@
       "kind": "boostStrip",
       "u0": 45.7,
       "u1": 47.5,
-      "latMin": -0.5,
-      "latMax": 0.5,
+      "latMin": -0.95,
+      "latMax": -0.25,
       "values": {
         "mult": 1.2
       }

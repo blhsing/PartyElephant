@@ -131,6 +131,8 @@ public static class ToylandCircuit
             new() { U0 = U(2, 0.45f), U1 = U(2, 0.55f), Surface = RallySurface.Snow, LatMin = -1f, LatMax = -0.5f },
             new() { U0 = sections[3].U1 - 1.5f, U1 = sections[3].U1 - 1.0f, Surface = RallySurface.Boost, LatMin = -0.3f, LatMax = 0.3f },
             new() { U0 = U(6, 0.0f), U1 = U(6, 0.6f), Surface = RallySurface.Snow, LatMin = -1f, LatMax = -0.65f },
+            // a gritted lane across the frozen lake (no patch closes the whole road: validator rule "clear lane")
+            new() { U0 = U(3, 0f), U1 = sections[3].U1, Surface = RallySurface.Road, LatMin = 0.3f, LatMax = 0.8f },
         };
 
         var checkpoints = new[]

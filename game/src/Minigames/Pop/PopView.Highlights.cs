@@ -227,7 +227,7 @@ public partial class PopView
     private void HlUpdate(double dt, PopFrame f, bool started)
     {
         if (_ov is null || !_hlSceneReady) return;
-        _hlOn = !Practice && !_split && started && !Ended && f.Tm > 4f && !Args.Has("hl-off");
+        _hlOn = !Practice && !_split && started && !Ended && f.Tm > 4f && !Args.Has("hl-off") && !_dir.Celebrating;       // the winner's celebration shot is not interrupted
         _hl.Enabled = _hlOn; _rd.Enabled = _hlOn;
         if (Ended && !_reelStarted && _rd.Busy) _rd.Skip();   // the winner shot comes first; the reel follows after 1.4 s
         foreach (var k in _list) if (k.Has) _hlField[k.Id] = ToHl(k);
@@ -236,7 +236,7 @@ public partial class PopView
         _hl.Update(dt, _hlField);
         bool shotLive = _hl.Current is { } cs && cs.Priority >= 70;
         bool calm = Age - _lastCutAt > 1.05;
-        _rd.Update(dt, _simNow, _hlOn && !shotLive && calm && !_hl.Cut);
+        _rd.Update(dt, _simNow, _hlOn && !shotLive && calm && !_hl.Cut && !ItFeaturing);
         _hl.Hold = false;
 
         if (_hl.Current is { } cur && cur.No != _seenShot) { _seenShot = cur.No; _statShots++; HlAnnounce(cur.Cause, bug: true, lowerThird: true); }
@@ -522,7 +522,7 @@ public partial class PopView
             if (_rd.Info is { Reel: false }) { _hot[ev.Actor] = Age + 0.5; if (ev.Other >= 0) _hot[ev.Other] = Age + 0.5; }
         }
         bool replayPip = _rd.Busy && _rd.Info is { Reel: false };
-        _ov.PipOn = replayPip || (_hl.Pip is not null && !_rd.Busy);
+        _ov.PipOn = !_dir.Celebrating && (replayPip || (_hl.Pip is not null && !_rd.Busy));   // the winner's celebration has the screen to itself
         if (replayPip) { _ov.PipLabel = I18n.T("mgScenes.hl.live"); _ov.PipColor = Mg.Red; }
         else if (_hl.Pip is { } pp) { _ov.PipLabel = HlLabel(pp.Cause.Kind); _ov.PipColor = HlColor(pp.Cause.Kind); }
         if (_pipVp is not null) _pipVp.RenderTargetUpdateMode = _ov.PipOn || _ov.PipVisible ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;

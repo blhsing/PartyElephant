@@ -37,6 +37,16 @@ public sealed class PlayerState
     [System.Text.Json.Serialization.JsonIgnore] public bool Connected { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool Hidden { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public bool PauseWaived { get; set; }
+    /// <summary>The phone's settings sheet is open (`settings {open}`).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool InSettings { get; set; }
+    /// <summary>Ticks the current settings opening has held the game.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int SettingsTicks { get; set; }
+    /// <summary>Ticks this player's settings held the game in the current round (all openings).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int SettingsRoundTicks { get; set; }
+    /// <summary>The open settings sheet no longer holds the game (timed out, skipped, host resumed or budget spent).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool SettingsWaived { get; set; }
+
+    internal void ClearSettings() { InSettings = false; SettingsTicks = 0; SettingsWaived = false; }
 
     public bool Registered => Name is not null && AvatarId is not null;
     public int TotalPoints => RoundPoints.Values.Sum();

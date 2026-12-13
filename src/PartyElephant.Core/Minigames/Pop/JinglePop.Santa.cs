@@ -9,7 +9,7 @@ namespace PartyElephant.Core.Minigames;
 public partial class JinglePop
 {
     /// <summary>Sleigh height above the highest floor (m) and its least flying time (s).</summary>
-    public const float SantaAltitude = 13f, SantaMinSeconds = 8f, SantaSpeed = 22f;
+    public const float SantaAltitude = 13f, SantaMinSeconds = 12f, SantaSpeed = 13f;      // a slow, readable pass over the arena
 
     private readonly SantaSky _santa = new();
     private int[] _santaTimes = [];
@@ -69,7 +69,7 @@ public partial class JinglePop
             float u = j / (float)(pts - 1), a = (u * 2f - 1f) * half;
             path[j * 3] = nx * off + dx * a; path[j * 3 + 1] = alt + 4f * MathF.Sin(MathF.PI * u); path[j * 3 + 2] = nz * off + dz * a;
         }
-        int dur = (int)MathF.Round(MathF.Max(SantaMinSeconds, SantaPath.Length(path) / SantaSpeed) * Hz);
+        int dur = (int)MathF.Round(MathF.Max(SantaMinSeconds, new SantaCurve(path).Length / SantaSpeed) * Hz);
         int t0 = TickNo, t1 = TickNo + dur;
 
         int n = JingleRally.SantaGiftCount(N);

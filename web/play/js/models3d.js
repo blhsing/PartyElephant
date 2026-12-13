@@ -28,7 +28,8 @@ export const MODEL_SPECS = {
   car: { files: CAR_FILES, split: WHEELS, root: 'exhaust', opaqueGlass: true, skip: ['Outline'] },
   // SantaFlyover: the sleigh glb at 1.7 (Rally) / 1.3 (Pop) scale, origin at the sleigh, the team ahead along glTF +Z, clip fly_loop
   // the 512 px tier takes the TV's far LOD (same nodes and fly_loop; ~45k drawn triangles instead of ~174k with the reindeer instanced)
-  sleigh: { url: DIR('sky_santa_sleigh.glb'), lite: DIR('sky_santa_sleigh_lod.glb'), scale: { rally: 1.7, pop: 1.3 }, yaw: Math.PI, clip: 'fly_loop' },
+  // the static Harness is its own part so the team can hide it: the reindeer pairs follow the curve one by one (fitTeam) and the straps are drawn between them
+  sleigh: { url: DIR('sky_santa_sleigh.glb'), lite: DIR('sky_santa_sleigh_lod.glb'), scale: { rally: 1.7, pop: 1.3 }, yaw: Math.PI, clip: 'fly_loop', split: ['Harness'] },
   // SantaFlyover.Present: the boost gift box fitted to 1.3 m (largest side), footprint centred, bottom on the origin
   present: { url: DIR('wk_gift_box_boost.glb'), maxSide: 1.3, anchor: 'bottom', center: true, yaw: Math.PI },
   // item boxes (Pop TV: ModelRegistry itemBox = wk_gift_box_boost) and the gift-box elements (wk_gift_box_spin / boost / sticky, by index):
@@ -71,7 +72,7 @@ export function createFullModels(gl, opts = {}) {
   try { r = glbRenderer(gl); } catch (e) { log('PBR program failed: ' + e.message); return null; }
   const models = new Map();        // key -> { state: 'queued'|'loading'|'ready'|'failed', model, fit }
   const queue = [];
-  let busy = false, off = false, time = 0, frameSet = false;
+  let busy = false, off = false, time = 0, frameSet = false, slowHinted = false;
   const watch = new FrameWatch(4);
   const t0 = performance.now();
   const loadLog = [];
@@ -118,11 +119,18 @@ export function createFullModels(gl, opts = {}) {
   function frame(f, dt, t) {
     time = t;
     r.setFrame(f); frameSet = true;
-    if (!off && watch.feed(dt)) {
-      off = true;
-      demoteModels('slow');
-      log(`too slow (${(1000 / watch.avg).toFixed(0)} fps): light models from now on`);
-      if (opts.onDemote) opts.onDemote();
+    if (!off && !slowHinted && watch.feed(dt)) {
+      if (decision.manual) {
+        // the player chose this level: keep it, only suggest a lower one (opts.onSlow shows a small hint)
+        slowHinted = true;
+        log(`slow (${(1000 / watch.avg).toFixed(0)} fps) with the chosen level: kept, hint shown`);
+        if (opts.onSlow) opts.onSlow();
+      } else {
+        off = true;
+        demoteModels('slow');
+        log(`too slow (${(1000 / watch.avg).toFixed(0)} fps): light models from now on`);
+        if (opts.onDemote) opts.onDemote();
+      }
     }
   }
 
@@ -168,6 +176,28 @@ export function createFullModels(gl, opts = {}) {
       viewMatrix(M1, t, yaw, pitch, s, o.roll || 0);
       mMul(M2, M1, e.fit);
       return drawModel(e, M2, { time: o.time ?? time, clip: spec.clip, ...o });
+    },
+    /** The spec's own scale of a key in this game (1 when it has none). */
+    scaleOf(key) { const spec = specOf(key); return spec && typeof spec.scale === 'object' ? spec.scale[game] ?? 1 : spec?.scale ?? 1; },
+    /**
+     * Santa's team as a chain (santa3d.js teamPose): every part under a group's nodes (Deer1.., Rudolph) is drawn from that group's origin and
+     * heading, the rest (sleigh, Santa, sack) from group 0; the static Harness is hidden (the view draws the straps). False when not ready.
+     */
+    fitTeam(key, team, o = {}) {
+      const e = get(key);
+      if (!e) return false;
+      if (!e.groupOf) {
+        // part index -> team group, from the nearest ancestor-or-self node named in the spec
+        const A = e.model._anim, byNode = new Map();
+        team.spec.groups.forEach((g, gi) => { for (const nm of g.nodes || []) A.nodes.forEach((n, i) => { if (n.name === nm) byNode.set(i, gi); }); });
+        e.groupOf = new Int8Array(e.model.parts.length);
+        for (const p of e.model.parts) { let g = 0; for (let i = p.node; i >= 0; i = A.parent[i]) if (byNode.has(i)) { g = byNode.get(i); break; } e.groupOf[p.index] = g; }
+        e.groupM = team.spec.groups.map(() => new Float32Array(16));
+        e.hide = new Set(['Harness']);
+      }
+      team.groups.forEach((g, i) => { viewMatrix(M1, g.origin, g.yaw, g.pitch, team.scale, g.roll); mMul(e.groupM[i], M1, e.fit); });
+      const spec = specOf(key);
+      return drawModel(e, e.groupM[0], { time: o.time ?? time, clip: spec.clip, hide: e.hide, partBase: (p) => e.groupM[e.groupOf[p.index]], ...o });
     },
     /**
      * A car: kt {x, y, z, h, car, id}, slot colours {a, b, tone}, pitch, roll; the wheels turn with the view's WheelTracker. Returns the driver seat
@@ -220,7 +250,7 @@ function fitMatrix(m, spec) {
   let cy = 0;
   if (spec.anchor === 'bottom') cy = b.min[1];
   else if (spec.anchor === 'center') cy = b.center[1];
-  else if (spec.split) cy = -Math.max(0, -b.min[1] - 0.05);            // a car: RallyKartModels.Lift
+  else if (spec.split === WHEELS) cy = -Math.max(0, -b.min[1] - 0.05);   // a car: RallyKartModels.Lift
   const yaw = spec.yaw ?? 0;
   const R = mTRS(new Float32Array(16), spec.offset || [0, 0, 0], qAxis(0, 1, 0, yaw), s);
   return mMul(new Float32Array(16), R, mTranslate([-cx, -cy, -cz]));

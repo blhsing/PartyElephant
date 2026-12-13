@@ -80,7 +80,7 @@ public partial class PopView
         string label = "";
         string statKind = _dir.Kind.ToString();
         Vector3 subject = Vector3.Zero; bool hasSubject = false; float subjectSize = KartHeight; bool wide = false;
-        bool hlNow = HlLivePose(dt, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
+        bool hlNow = !ItFeaturing && _dir.Kind != PopShot.Celebrate && HlLivePose(dt, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
         if (!hlNow && _dir.Cut) { cut = true; NoteCut($"director:{_dir.Kind}->{_dir.Target}"); }
         if (_hlWas && !hlNow && _dir.Target != _hlLastSubject) { cut = true; NoteCut("highlight-end"); }
         if (cut) { _cutFlash = 0.7f; _camYaw = float.NaN; }
@@ -170,8 +170,18 @@ public partial class PopView
                 _camYaw = t1.CamYaw;
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
                 var kp = ChaseMount(t1.CamPos, cut, dt);       // rigid at a fixed distance, from the filtered kart point (never the raw height)
-                pos = kp - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
-                look = kp + fw * 13 + up * 1.2f;
+                // a bomb, slick or jack-in-the-box lands behind the kart: look back over its shoulder at it instead of ahead
+                bool rear = _lastUse.TryGetValue(t1.Id, out var lu) && Age - lu.At < 3.0 && lu.Item is 4 or 5 or 9;
+                if (rear)
+                {
+                    pos = kp + fw * 3.0f + Right(fw) * 4.0f + up * 5.5f;      // high (over the props) and to the side (the line back passes beside the balloons)
+                    look = kp - fw * 7;
+                }
+                else
+                {
+                    pos = kp - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
+                    look = kp + fw * 13 + up * 1.2f;
+                }
                 subject = t1.CamPos; hasSubject = true;
                 fov = 62; posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.pop.cam.item");
@@ -239,14 +249,16 @@ public partial class PopView
                 wide = true;
                 break;
             }
+            case PopShot.Celebrate:
             case PopShot.Winner:
             {
+                // the winner's moment (PopView.Celebrate.cs): in front at the driver's eye height, then round the side as the kart drives through;
+                // in the finale (Winner) the same rig, the winner circling on after the last frame
                 var w = Find(_winnerId) ?? t1 ?? _list.OrderBy(k => k.Place).First();
-                float ang = (float)EndAge * 0.5f + 0.6f;
-                pos = FramePos(w.CamPos + up * 1.8f, 0, ang, 0.28f, 50, 0.5f, 7.2f, 12, out _);
-                look = w.CamPos + up * 2.0f;
-                subject = w.CamPos; hasSubject = true; subjectSize = 3f;
-                fov = 50; posRate = 3.5f; lookRate = 7;
+                var cp = CelebPose(w, _dir.Kind == PopShot.Celebrate ? _dir.ShotAge : EndAge, cut, dt);
+                pos = V3(cp.Pos); look = V3(cp.Look); fov = cp.Fov;
+                subject = w.CamPos; hasSubject = true; subjectSize = KartHeight;
+                posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.pop.cam.winner");
                 break;
             }
@@ -285,7 +297,7 @@ public partial class PopView
         {
             // rigid mount with a clear view: when blocked, another mount slot at the same distance (hard cut), never a spring or a per-frame push
             int mkey = HashCode.Combine(statKind, hlNow ? 0 : _dir.ShotNo, hlNow && _hlLastShot is { } hc ? hc.No : 0, _fbT > 0 ? _fbId : hlNow && _hlLastShot is { } hc2 ? hc2.Subject : _dir.Target);
-            pos = GuardMount(_liveMount, mkey, pos, subject, subjectSize, dt, SubjectHidden, _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos).ToList(), out bool sw, out bool ex);
+            pos = GuardMount(_liveMount, mkey, pos, subject, subjectSize, dt, SubjectHidden, _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos).ToList(), out bool sw, out bool ex, statKind is "Celebrate" or "Winner" ? 35f : 180f);
             if (sw) { NoteCut("mount-switch"); if (_mountLogs++ < 30) Log.Info("pop", $"mount switch kind={statKind} slot={_liveMount.Slot} subj=({subject.X:0.0},{subject.Y:0.0},{subject.Z:0.0})"); cut = true; _cutFlash = Math.Max(_cutFlash, 0.45f); _visBadSince = -1; }
             if (ex && NearestKartExcluding(subject, _fbT > 0 ? _fbId : _dir.Target) is { } alt) { NoteCut("mount-exhausted-fallback"); _fbId = alt.Id; _fbT = Math.Max(_fbT, 2.2f); _liveMount.Key = int.MinValue; cut = true; _cutFlash = 0.5f; _fbCount++; _visBadSince = -1; }
             pos = KeepInGlobe(pos);
@@ -319,7 +331,7 @@ public partial class PopView
         if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         if (shake.Length() > 0.04f) shake = shake.Normalized() * 0.04f;   // a few cm at most
-        if (follow && !NoStab) StabiliseVertical(ref _cPos, ref _cLook, cut || !_placedBefore, dt); else { _pitchPrev = float.NaN; _camYPrev = float.NaN; }
+        if (follow && !NoStab && statKind is not ("Celebrate" or "Winner")) StabiliseVertical(ref _cPos, ref _cLook, cut || !_placedBefore, dt); else { _pitchPrev = float.NaN; _camYPrev = float.NaN; }
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
