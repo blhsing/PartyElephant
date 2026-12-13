@@ -80,7 +80,7 @@ public partial class JinglePop
         }
         k.Item[slot] = pick; k.Charges[slot] = pick switch { PopItems.TripleCocoa => 3, PopItems.Snowball => 3, PopItems.SnowCannon => 3, _ => 1 };
         k.Roulette[slot] = Hz;
-        Emit2("item", i, pick, slot);
+        Emit("item", i, pick);
         Haptic(i, Haptics.Tap, 0.6f);
     }
 
@@ -121,7 +121,7 @@ public partial class JinglePop
         if (item == PopItems.SpareBalloon && k.Inflate > 0) return;
         bool used = Use(i, k, item);
         if (!used) return;
-        Emit2("itemUse", i, item, slot);
+        Emit("itemUse", i, item);
         if (item == PopItems.SpareBalloon) { k.Charges[slot] = 0; }
         else if (--k.Charges[slot] > 0) return;
         k.Item[slot] = -1; k.Charges[slot] = 0;
