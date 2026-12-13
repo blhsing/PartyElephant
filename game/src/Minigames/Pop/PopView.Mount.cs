@@ -79,7 +79,6 @@ public partial class PopView
             for (float l = st.Lift + 1.2f; l <= (maxYaw < 100f ? 1.5f : 7f); l += 1.2f) if (MountClear(cur + Vector3.Up * l, sp, karts)) { st.WantLift = l; break; }
             st.Bad = 0.1f;
         }
-        else if (st.Lift > 0.01f && st.Good > 1.8f && MountClear(cur + Vector3.Up * Math.Max(0, st.Lift - 1.2f), sp, karts)) { st.WantLift = Math.Max(0, st.Lift - 1.2f); st.Good = 0; }
         st.Lift = Mathf.MoveToward(st.Lift, st.WantLift, 3.0f * d);   // a glide, never a snap
         return cur + Vector3.Up * st.Lift;
     }
