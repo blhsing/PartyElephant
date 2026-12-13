@@ -11,6 +11,7 @@
 //   host.append(v.el);  v.render(state, dtSec);  v.tags  // projected kart tags of the last frame
 import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, ATTR, compile, geoMesh, slotColors, frustumPlanes, sphereVisible, chunkGeo } from './gl3d.js';
 import { wrapAngle } from './rallytrack.js';
+import { WheelTracker, SnowSpray } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
 
 const VS = `
@@ -28,9 +29,16 @@ precision highp float;
 #else
 precision mediump float;
 #endif
+uniform vec2 uFade;
 uniform vec3 uLight; uniform vec3 uTint; uniform vec3 uTint2; uniform vec3 uFog; uniform vec2 uFogR; uniform float uAmb; uniform float uEmit; uniform float uAlpha;
 varying vec3 vN; varying vec4 vC; varying float vD;
 void main() {
+  if (uFade.y > uFade.x) {                                           // close props dissolve (screen-door dither) so they never block the view
+    float th = clamp((vD - uFade.x) / (uFade.y - uFade.x), 0.0, 1.0);
+    vec2 q = mod(floor(gl_FragCoord.xy), 4.0);
+    float b = (mod(q.x * 5.0 + q.y * 3.0 + floor(q.y * 0.5) * 7.0, 16.0) + 0.5) / 16.0;
+    if (th < b) discard;
+  }
   vec3 base = vC.a < 0.55 ? uTint : (vC.a < 0.85 ? uTint2 : vC.rgb);
   float l = max(dot(normalize(vN), uLight), 0.0);
   l = mix(l, floor(l * 3.0 + 0.5) / 3.0, 0.5);                       // soft toon bands
@@ -58,16 +66,17 @@ export const TRACK_CELL = 40;
 const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k, 1];
 
 // ---------------------------------------------------------------- static track mesh
-export function buildTrackGeo(main, detail = 1) {
-  const g = new Geo();
-  for (const piece of main.pieces) { addPiece(g, piece, piece === main, detail); addTunnels(g, piece, detail); }
+/** The static world. With `props` (a Geo) the trees, presents and landmarks go there instead, so the renderer can fade them near the camera. */
+export function buildTrackGeo(main, detail = 1, props = null) {
+  const g = new Geo(), pg = props || g;
+  for (const piece of main.pieces) { addPiece(g, piece, piece === main, detail, pg); addTunnels(g, piece, detail); }
   addElementsGeo(g, main, detail);
-  addLandmarks(g, main, detail);
+  addLandmarks(pg, main, detail);
   return g;
 }
 
 /** One road piece (the main loop, closed, or a shortcut, open): road cells, edges, verge, cliffs; the main loop adds the start line and trees. */
-function addPiece(g, model, isMain, detail) {
+function addPiece(g, model, isMain, detail, pg = g) {
   const M = model.count, D = model.data;
   const traps = model.elements.filter((e) => e.kind === 'trapdoor');
   const inGap = (u) => D.gaps.some((q) => u > q.u0 && u < q.u1);
@@ -188,14 +197,14 @@ function addPiece(g, model, isMain, detail) {
     const p = pos(k, sgn * out);
     const s = 0.8 + rnd() * 0.9;
     if (rnd() < 0.78) {
-      g.cyl(0.25 * s, 0.3 * s, 1.4 * s, [p[0], p[1] + 0.7 * s, p[2]], col(PAL.trunk), 6);
-      g.cyl(0.05, 1.7 * s, 2.6 * s, [p[0], p[1] + 2.6 * s, p[2]], col(PAL.pine), 8);
-      g.cyl(0.05, 1.2 * s, 1.8 * s, [p[0], p[1] + 4.0 * s, p[2]], col(PAL.pine), 8);
-      g.cyl(0.04, 0.6 * s, 0.9 * s, [p[0], p[1] + 5.0 * s, p[2]], col(PAL.white), 8);
+      pg.cyl(0.25 * s, 0.3 * s, 1.4 * s, [p[0], p[1] + 0.7 * s, p[2]], col(PAL.trunk), 6);
+      pg.cyl(0.05, 1.7 * s, 2.6 * s, [p[0], p[1] + 2.6 * s, p[2]], col(PAL.pine), 8);
+      pg.cyl(0.05, 1.2 * s, 1.8 * s, [p[0], p[1] + 4.0 * s, p[2]], col(PAL.pine), 8);
+      pg.cyl(0.04, 0.6 * s, 0.9 * s, [p[0], p[1] + 5.0 * s, p[2]], col(PAL.white), 8);
     } else {
       const c = rnd() < 0.5 ? PAL.red : PAL.gold;
-      g.box([1.6 * s, 1.4 * s, 1.6 * s], [p[0], p[1] + 0.7 * s, p[2]], col(c), [0, rnd() * 90, 0]);
-      g.box([0.3 * s, 1.45 * s, 1.65 * s], [p[0], p[1] + 0.72 * s, p[2]], col(PAL.white), [0, 0, 0]);
+      pg.box([1.6 * s, 1.4 * s, 1.6 * s], [p[0], p[1] + 0.7 * s, p[2]], col(c), [0, rnd() * 90, 0]);
+      pg.box([0.3 * s, 1.45 * s, 1.65 * s], [p[0], p[1] + 0.72 * s, p[2]], col(PAL.white), [0, 0, 0]);
     }
   }
 }
@@ -231,10 +240,7 @@ export function buildKartGeo(carIndex) {
     g.box([0.75, 0.16, 0.12], [0, L.y + 0.9, bl / 2 + 0.55], col(PAL.gold));
   }
   if (L.wheel > 0) {
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      g.cyl(L.wheel, L.wheel, 0.34, [sx * (bw / 2 + 0.02), L.wheel, sz * bl * 0.33], col(PAL.dark), 10, [0, 0, 90]);
-      g.cyl(L.wheel * 0.45, L.wheel * 0.45, 0.36, [sx * (bw / 2 + 0.02), L.wheel, sz * bl * 0.33], col(PAL.gold), 6, [0, 0, 90]);
-    }
+    // the wheels are separate draws (WHEEL mesh, spun and steered by the renderer)
   } else {
     for (const sx of [-1, 1]) g.box([0.14, 0.14, bl * 1.1], [sx * (bw / 2 + 0.05), 0.2, 0], col(PAL.steel));  // sled runners
     g.box([0.5, 0.9, 0.6], [0, L.y + 0.8, bl / 2 - 0.1], [1, 1, 1, T2]);                                      // rocket tail
@@ -250,6 +256,15 @@ export function buildKartGeo(carIndex) {
 }
 
 // ---------------------------------------------------------------- the view
+/** A unit wheel on the X axis (radius 1, width 1): dark tyre, gold hub and a bar across it so the spin shows. Scaled [width, r, r]. */
+function buildWheelGeo() {
+  const g = new Geo();
+  g.cyl(1, 1, 1, [0, 0, 0], col(PAL.dark), 12, [0, 0, 90]);
+  g.cyl(0.5, 0.5, 1.08, [0, 0, 0], col(PAL.gold), 8, [0, 0, 90]);
+  g.box([1.12, 0.22, 1.7], [0, 0, 0], col(PAL.gold));
+  g.box([1.04, 0.3, 0.3], [0, 0.88, 0], col(PAL.white));
+  return g;
+}
 const SLOT_FIRST = 1;
 export function createRally3D(opts) {
   const { model } = opts;
@@ -264,7 +279,9 @@ export function createRally3D(opts) {
   const meshes = { track: null, kart: [], box: null, quad: null, flame: null, spark: null, ground: null, shadow: null, el: {} };
   let detail = opts.detail ?? 1;
   const buildStatic = () => {
-    meshes.track = chunkGeo(gl, buildTrackGeo(model, detail), TRACK_CELL);
+    const pg = new Geo();
+    meshes.track = chunkGeo(gl, buildTrackGeo(model, detail, pg), TRACK_CELL);
+    meshes.props = chunkGeo(gl, pg, TRACK_CELL);
     let minY = 0; for (const p of model.pieces) for (let k = 0; k < p.count; k++) minY = Math.min(minY, p.Y[k]);
     meshes.minY = minY;
     const ground = new Geo(); ground.box([4000, 1, 4000], [0, -0.5, 0], col(night ? PAL.groundN : PAL.ground));
@@ -274,6 +291,9 @@ export function createRally3D(opts) {
   for (const [name, fn] of Object.entries(ELEMENT_MESHES)) meshes.el[name] = geoMesh(gl, fn(new Geo()));
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(geoMesh(gl, buildKartGeo(i)));
   meshes.box = geoMesh(gl, new Geo().box([1.3, 1.3, 1.3], [0, 0, 0], col(PAL.red)).box([0.28, 1.34, 1.34], [0, 0, 0], col(PAL.gold)).box([1.34, 1.34, 0.28], [0, 0, 0], col(PAL.gold)));
+  meshes.wheel = geoMesh(gl, buildWheelGeo());
+  const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
+  let sweepT = 0;
   meshes.flame = geoMesh(gl, new Geo().cyl(0.02, 0.35, 1.6, [0, 0, 0], [1, 1, 1, T1], 8, [90, 0, 0]));
   meshes.spark = geoMesh(gl, new Geo().box([0.14, 0.14, 0.14], [0, 0, 0], [1, 1, 1, T1]));
   const sh = new Geo(); sh.pos.push(-1, 0, -1.8, 1, 0, -1.8, 1, 0, 1.8, -1, 0, 1.8); sh.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0); sh.col.push(...Array(16).fill(0)); sh.idx.push(0, 2, 1, 0, 3, 2);
@@ -366,6 +386,10 @@ export function createRally3D(opts) {
     const fx = Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
     camPos[0] = me.x - fx * cam.dist; camPos[1] = cam.y + 2.9; camPos[2] = me.z - fz * cam.dist;
     if (me.ce > 0) camPos[1] = Math.min(camPos[1], cam.y + me.ce - 0.8);        // inside a tunnel: stay under the roof
+    else {                                                                      // never dip into the road behind us (hills, ramps, crossings)
+      const gu = groundUnder(camPos[0], camPos[2], me.y + 1.2, eclock);
+      if (gu != null && camPos[1] < gu + 1.1) camPos[1] = gu + 1.1;
+    }
     const at = [me.x + fx * 5, cam.y + 1.3 + (me.pitch || 0) * 3, me.z + fz * 5];
     // stable horizon: roll the camera's up vector against the phone's wheel angle
     const roll = state.horizon === false ? 0 : Math.max(-0.8, Math.min(0.8, state.roll || 0));
@@ -395,7 +419,10 @@ export function createRally3D(opts) {
     drawAt(meshes.ground, [0, (meshes.minY || 0) - 9, 0], 0, 0, 1, neutral);
     gl.uniformMatrix4fv(U.uModel, false, ident); setTint(neutral.a, neutral.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
     const tr = meshes.track.draw(draw, cull, camPos[0], camPos[1], camPos[2], noCull ? Infinity : fogFar + (opts.cullMargin ?? 0));
-    seen.chunks = tr.drawn; seen.tris = tr.tris; seen.verts = tr.verts; seen.els = 0; seen.boxes = 0;
+    gl.uniform2f(U.uFade, 2.5, 6.5);                                          // trees and landmarks dissolve when the camera is close to them
+    const tp = meshes.props.draw(draw, cull, camPos[0], camPos[1], camPos[2], noCull ? Infinity : fogFar + (opts.cullMargin ?? 0));
+    gl.uniform2f(U.uFade, 0, 0);
+    seen.chunks = tr.drawn + tp.drawn; seen.tris = tr.tris + tp.tris; seen.verts = tr.verts + tp.verts; seen.els = 0; seen.boxes = 0; seen.propChunks = tp.drawn;
 
     // item boxes near the kart
     const boxes = model.data.itemBoxes;
@@ -423,12 +450,30 @@ export function createRally3D(opts) {
 
     // ---- karts
     tags.length = 0;
+    const drawWheels = (kt, L, pitch, own) => {
+      const w = wheels.step(own ? -1 : kt.id, kt.x, kt.z, kt.h, wdt, L.wheel);
+      const [bw, , bl] = L.body, sy = Math.sin(pitch), cy = Math.cos(pitch), rx = Math.cos(kt.h), rz = Math.sin(kt.h), bx = -Math.sin(kt.h), bz = Math.cos(kt.h);
+      gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1); setTint(neutral.a, neutral.b);
+      const qk = qMul(qAxis(0, 1, 0, -kt.h), qAxis(1, 0, 0, pitch));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const lx = sx * (bw / 2 + 0.02), lz = sz * bl * 0.33;
+        const py = L.wheel * cy - lz * sy, pz = lz * cy + L.wheel * sy;       // the kart's pitch carries the wheel positions
+        const t = [kt.x + rx * lx + bx * pz, kt.y + py, kt.z + rz * lx + bz * pz];
+        let q = sz < 0 ? qMul(qk, qAxis(0, 1, 0, -w.steer)) : qk;
+        q = qMul(q, qAxis(1, 0, 0, w.spin));
+        mTRS(model4, t, q, [0.34, L.wheel, L.wheel]);
+        gl.uniformMatrix4fv(U.uModel, false, model4);
+        draw(meshes.wheel);
+      }
+    };
+    const wdt = Math.min(dt, 0.1);
     const drawKart = (kt, own) => {
       const c = slotCol(kt.slot);
       const L = CAR_LOOK[kt.car] || CAR_LOOK[0];
       const pitch = kt.pitch || 0;
       const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
       drawAt(meshes.kart[kt.car] || meshes.kart[0], [kt.x, kt.y, kt.z], kt.h, pitch, 1, c, 0, 1, roll2);
+      if (L.wheel > 0) drawWheels(kt, L, pitch, own);
       // blob shadow
       const gy = kt.s === 2 ? groundUnder(kt.x, kt.y, kt.z, eclock) : kt.y;
       if (gy != null) {
@@ -451,6 +496,25 @@ export function createRally3D(opts) {
     }
     drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot }, true);
     project(me.x, me.y + 2.8, me.z, -1, 0, true);
+
+    // snow thrown up by the wheels: own kart and the nearest rivals (one pooled point draw)
+    {
+      const SURF_SPRAY = [0.3, 1, 1.4, 0.3, 0.1, 0.2, 1, 0.5, 0.8, 0, 0];
+      const grounded = me.s === 0 || me.s === 1;
+      const wm = wheels.m.get(-1);
+      if (grounded && wm) spray.emit(-1, wdt, me.x, me.y, me.z, me.psi, wm.v, me.s === 1 ? 0.7 : Math.min(0.5, Math.abs(state.steer || 0) * 0.3), SURF_SPRAY[me.surf ?? 1] ?? 0.5, 0.8, 1.1);
+      let nn = 0;
+      for (const o of state.others) {
+        if (nn >= 4) break;
+        const ow = wheels.m.get(o.id);
+        if (!ow || o.s === 2 || o.s === 3 || Math.hypot(o.x - me.x, o.z - me.z) > 60) continue;
+        nn++;
+        spray.emit(o.id, wdt, o.x, o.y, o.z, o.h, ow.v, Math.min(0.5, Math.abs(ow.steer) * 1.2), 0.7, 0.8, 1.1);
+      }
+      spray.update(wdt);
+      spray.draw(VP, H, night ? [0.55, 0.6, 0.8] : [0.97, 0.99, 1]);
+      sweepT += wdt; if (sweepT > 1) { sweepT = 0; wheels.sweep(); }
+    }
 
     // effects on the own kart: boost flame, drift sparks
     const fxw = (x, y, z, s, colr) => {
@@ -498,7 +562,7 @@ export function createRally3D(opts) {
     render,
     resetCamera() { cam.init = false; },
     stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
-      chunks: seen.chunks, chunksTotal: meshes.track.total, tris: seen.tris, trisTotal: meshes.track.tris, verts: seen.verts, vertsTotal: meshes.track.verts, els: seen.els, boxes: seen.boxes, cull: !noCull }),
+      chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, propChunks: seen.propChunks, tris: seen.tris, trisTotal: meshes.track.tris + meshes.props.tris, verts: seen.verts, vertsTotal: meshes.track.verts + meshes.props.verts, spray: spray.drawn, els: seen.els, boxes: seen.boxes, cull: !noCull }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() {
       destroyed = true; if (ro) ro.disconnect();

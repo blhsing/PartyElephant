@@ -296,3 +296,18 @@ Cars stay under 2500 vertices; other budgets are set per script. The models are 
 ### Santa's Workshop Run v2 (terrain-layered) and the phone
 
 The default track was re-laid out (no factory decks: the road climbs and crosses over itself on terrain, a timber trestle and a stone arch). Phone data (`web/play/data/rally/`) and `web/test/rally-vectors.json` were regenerated with `tools/rally-phone`. `node web/test/rally-test.mjs` still reports parity failures on the main strip merge, which are not caused by the track: the JS port has no `boostStrip`/`slowStrip` yet (Toyland, untouched, fails the same way), and the JS physics lags the strip changes in the C# kart. Also `route_sugar` and `zone_jelly_slide` diverge on this track; re-check them once the strips are ported.
+
+## Phone camera and kart effects
+
+- The chase camera never sits inside the road behind it (`groundUnder` lifts it to 1.1 m over the highest road at or below the kart's
+  head height) and stays under the roof in tunnels (`ce`). Trees, presents and landmarks are a separate chunked mesh
+  (`meshes.props`) drawn with a screen-door dither fade (`uFade`, fully gone inside 2.5 m of the camera, opaque from 6.5 m), so a close
+  prop never blocks the view; the road, kerbs and elements are not faded.
+- Wheels (`kartfx.js` `WheelTracker`): four separate wheel draws per kart, spun by the speed along the kart's heading (rivals: from the
+  change in position) and the front pair steered from the yaw rate (own kart the same way). Hub bar and tread stripe make the spin visible.
+- Snow spray (`SnowSpray`): one pooled point-sprite draw call (160 particles at most), emitted per rear wheel pair by speed, surface
+  (snow 1, deep snow 1.4, road 0.3, ice 0.3, oil/jelly 0) and slip (drift or hard steering), own kart plus the 4 nearest rivals within 60 m.
+  Cost is one `bufferSubData` and one `drawArrays` per frame whatever the field size.
+- Measured under load (another session was running play tests on the machine; headless Edge, SwiftShader or iGPU as available): the HUD
+  line showed `draw 0.4 to 0.6 ms` JS time per frame for Santa with 12 karts. Draw counts and vertices are in `renderer.stats()`
+  (`chunks`, `propChunks`, `tris`, `verts`, `spray`). No timing-based test was changed.
