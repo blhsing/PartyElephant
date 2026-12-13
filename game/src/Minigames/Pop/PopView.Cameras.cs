@@ -241,7 +241,7 @@ public partial class PopView
         float subjY = hasSubject ? subject.Y : 0;
         if (hasSubject) pos = ClearCamera(pos, subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f));
         else pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.6f);
-        pos = KeepInGlobe(pos);
+        pos = AvoidKarts(KeepInGlobe(pos), _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos));
 
         if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; }
         else
@@ -269,6 +269,22 @@ public partial class PopView
         if (h.Length() > lim) { h = h.Normalized() * lim; p.X = h.X; p.Z = h.Y; }
         p.Y = Mathf.Clamp(p.Y, _scene.HeightAt(p.X, p.Z) + 1.3f, Mathf.Max(30, R * 0.8f));
         return p;
+    }
+
+    /// <summary>Keeps the camera out of the balloon bunches (about 4 m above a kart) and clear of the karts themselves, so a shot never ends inside a latex balloon.</summary>
+    private static Vector3 AvoidKarts(Vector3 pos, IEnumerable<Vector3> karts)
+    {
+        foreach (var kp in karts)
+        {
+            var d = new Vector3(pos.X - kp.X, 0, pos.Z - kp.Z);
+            float h = d.Length();
+            if (h < 3.4f && pos.Y > kp.Y - 0.3f && pos.Y < kp.Y + 5.2f)
+            {
+                if (h < 0.05f) d = new Vector3(0, 0, 1); else d /= h;
+                pos.X = kp.X + d.X * 3.4f; pos.Z = kp.Z + d.Z * 3.4f;
+            }
+        }
+        return pos;
     }
 
     // ------------------------------------------------------------------ occlusion

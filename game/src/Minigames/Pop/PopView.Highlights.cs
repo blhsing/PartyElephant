@@ -402,7 +402,7 @@ public partial class PopView
             var dxz = new Vector3(pos2.X - kp.X, 0, pos2.Z - kp.Z);
             if (dxz.Length() < 3.4f && pos2.Y < kp.Y + 3.2f) pos2.Y = kp.Y + 3.2f;
         }
-        pos2 = KeepInGlobe(pos2);
+        pos2 = AvoidKarts(KeepInGlobe(pos2), _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)));
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = pose2.Fov; _rcPlaced = true; }
         else
         {
