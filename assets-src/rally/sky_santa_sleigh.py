@@ -5,7 +5,7 @@ traces and reins. glTF animation 'fly_loop' (0.8 s, seamless gallop, head bob, S
 import rally_real_santa as rs
 
 ASSET = "sky_santa_sleigh"
-BUDGET = 120000
+BUDGET = 300000
 TEXTURES = False
 ANIMATED = True
 

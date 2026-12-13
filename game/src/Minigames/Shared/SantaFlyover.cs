@@ -280,6 +280,7 @@ public partial class SantaFlyover : Node3D
         if (_cut.GetParent() is null) AddChild(_cut);
         _cut.Environment = main.Environment; _cut.Attributes = main.Attributes; _cut.Far = main.Far; _cut.CullMask = main.CullMask; _cut.Fov = 48;
         _cut.GlobalPosition = p + side * (10f + _team * 0.7f) * _scale - Vector3.Up * 4.5f;
+        MoonFill(_cut);
         _cut.LookAt(ShotTarget(), Vector3.Up);
         _restore = main;
         _cut.MakeCurrent();
@@ -356,6 +357,7 @@ public partial class SantaFlyover : Node3D
         _sleigh = new Node3D { Name = "Sleigh", Visible = false };
         _sleigh.AddChild(model);
         if (lod is not null) { lod.Scale = Vector3.One * _scale; _sleigh.AddChild(lod); }
+        if (lod is not null || model.Name != "ProceduralSleigh") AddLights(_sleigh);
         AddChild(_sleigh);
         SetLayers(_sleigh);
         var bells = AudioService.Instance?.GetSfxStream("santa_bells");
@@ -381,14 +383,75 @@ public partial class SantaFlyover : Node3D
                 ap.Play(clip);
             }
             model.RotationDegrees = new Vector3(0, 180, 0);       // glTF forward is +Z, scenes face -Z (ModelRegistry)
+            var tuned = new Dictionary<Material, Material>();
             foreach (var gi in AllGeometry(model))
             {
+                if (gi is MeshInstance3D mi && mi.Mesh is { } mesh)
+                    for (int i = 0; i < mesh.GetSurfaceCount(); i++)
+                        if (mesh.SurfaceGetMaterial(i) is BaseMaterial3D bm)
+                        {
+                            if (!tuned.TryGetValue(bm, out var t)) tuned[bm] = t = Tune(bm);
+                            if (t != bm) mi.SetSurfaceOverrideMaterial(i, t);
+                        }
                 gi.VisibilityRangeBegin = from; gi.VisibilityRangeEnd = to;
                 gi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;   // high in the sky: its shadow would only flicker over the far cascades
             }
             return model;
         }
         catch (Exception e) { Log.Warn("santa", $"sleigh model {path}: {e.Message}"); return null; }
+    }
+
+    /// <summary>Material touches the glTF cannot carry: hair cards take their per-card coat colour from the vertex colours, keep the strand
+    /// tips at a distance (lower alpha cut); Santa's velvet and fur get a soft pile sheen at grazing angles.</summary>
+    private static Material Tune(BaseMaterial3D m)
+    {
+        string n = m.ResourceName ?? "";
+        if (n.Contains("Card"))
+        {
+            var c = (BaseMaterial3D)m.Duplicate();
+            c.VertexColorUseAsAlbedo = true;
+            c.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
+            c.AlphaScissorThreshold = 0.35f;
+            c.CullMode = BaseMaterial3D.CullModeEnum.Back;       // one-sided cards facing out of the coat (surface normals)
+            return c;
+        }
+        if (n.StartsWith("santa_body"))
+        {
+            var c = (BaseMaterial3D)m.Duplicate();
+            c.RimEnabled = true; c.Rim = 0.35f; c.RimTint = 0.55f;
+            return c;
+        }
+        return m;
+    }
+
+    /// <summary>True when the scene's brightest sun is dim (Jingle Rally at night): the team gets its lantern glow and the sky shot a moon fill.</summary>
+    private bool _night;
+
+    /// <summary>Lighting for the team, so the textures read against a dark sky: the warm glow of the sleigh's carriage lanterns (always, brighter
+    /// at night) on the sleigh, Santa and the wheel pair; at night also a cool moonlight fill carried by the sky-shot camera (see UpdateCut).</summary>
+    private void AddLights(Node3D sleigh)
+    {
+        float sun = 0f;
+        void Scan(Node n) { if (n is DirectionalLight3D d && d.Visible) sun = MathF.Max(sun, d.LightEnergy); foreach (var c in n.GetChildren()) Scan(c); }
+        if (IsInsideTree()) Scan(GetTree().Root);
+        _night = sun > 0f && sun < 1.2f;
+        float k = _night ? 1f : 0.35f;
+        foreach (int sx in new[] { -1, 1 })
+            sleigh.AddChild(new OmniLight3D { Name = "Lantern", Position = new Vector3(sx * 0.83f, 1.15f, -1.05f) * _scale, LightColor = new Color(1f, 0.72f, 0.42f),
+                LightEnergy = 2.4f * k, OmniRange = 8f * _scale, OmniAttenuation = 1.3f, ShadowEnabled = false, LightCullMask = _layers });
+        if (_night)
+            sleigh.AddChild(new OmniLight3D { Name = "SleighGlow", Position = new Vector3(0, 2.8f, 0.2f) * _scale, LightColor = new Color(1f, 0.8f, 0.55f),
+                LightEnergy = 1.2f, OmniRange = 6f * _scale, OmniAttenuation = 1.2f, ShadowEnabled = false, LightCullMask = _layers });
+        Log.Info("santa", $"{_game}: lights for {(_night ? "night" : "day")} (sun {sun:0.00})");
+    }
+
+    /// <summary>The moon fill: a narrow cool spot from just above the sky-shot camera along its view, so the side of the team facing the
+    /// lens is lit (no silhouettes against the night sky). Only the team and the empty sky lie in its cone.</summary>
+    private void MoonFill(Camera3D cam)
+    {
+        if (!_night || cam.GetNodeOrNull("MoonFill") is not null) return;
+        cam.AddChild(new SpotLight3D { Name = "MoonFill", Position = new Vector3(0, 1.5f, 0), LightColor = new Color(0.66f, 0.75f, 1f), LightEnergy = 4f,
+            SpotRange = 150f, SpotAngle = 24f, SpotAttenuation = 0.5f, SpotAngleAttenuation = 0.6f, ShadowEnabled = false, LightCullMask = _layers, Layers = _layers });
     }
 
     private static IEnumerable<GeometryInstance3D> AllGeometry(Node n)
@@ -487,10 +550,10 @@ public partial class SantaFlyover : Node3D
         return root;
     }
 
-    /// <summary>The rally set's textured gift box (ribbon and bow; also the item box), else the plain present, else boxes in code.</summary>
+    /// <summary>Santa's wrapped parcel with a kraft gift tag (prop_santa_present), else the rally item box, else the plain present, else boxes in code.</summary>
     private static readonly Lazy<GlbMesh?> Present = new(() =>
     {
-        string stem = GlbProp.Exists("wk_gift_box_boost") ? "wk_gift_box_boost" : GlbProp.Exists("prop_present") ? "prop_present" : "";
+        string stem = Array.Find(new[] { "prop_santa_present", "wk_gift_box_boost", "prop_present" }, GlbProp.Exists) ?? "";
         var m = stem.Length > 0 ? GlbProp.Load(stem) : null;
         Log.Info("santa", m is null ? "present: procedural box" : $"present: {stem}.glb, {m.Mesh.GetSurfaceCount()} surfaces ({m.TexturedSurfaces} textured), {m.Triangles} tris");
         return m;

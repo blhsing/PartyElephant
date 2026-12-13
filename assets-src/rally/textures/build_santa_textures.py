@@ -53,6 +53,35 @@ def save(name, arr, kind):
     bpy.data.images.remove(img)
 
 
+def flatten(a, sigma=.08, mean=None):
+    """a / (periodic Gaussian blur of a) x mean (or minus the blur plus `mean` when a mean value is given): keeps the strand detail,
+    removes gradients across the tile. The blur wraps around, so the result still tiles."""
+    h, w = a.shape[:2]
+    fy = np.fft.fftfreq(h)[:, None]; fx = np.fft.fftfreq(w)[None, :]
+    k = np.exp(-2 * (np.pi * sigma * h) ** 2 * (fy ** 2 + fx ** 2))
+    out = np.empty_like(a)
+    for c in range(a.shape[2]):
+        bl = np.real(np.fft.ifft2(np.fft.fft2(a[..., c]) * k))
+        if mean is None:
+            out[..., c] = a[..., c] / np.maximum(bl, 1e-3) * a[..., c].mean()
+        else:
+            out[..., c] = a[..., c] - bl + mean
+    return out
+
+
+def seamless(a, band=.14):
+    """Hide what is left of the tile edges: blend in the half-shifted image near the borders (its own seam then sits in the middle,
+    where the original is kept). Strands cross-fade in a narrow band only."""
+    h, w = a.shape[:2]
+    def ramp(n):
+        x = np.abs(np.arange(n) + .5 - n / 2) / (n / 2)            # 0 centre .. 1 edge
+        t = np.clip((x - (1 - 2 * band)) / (2 * band), 0, 1)
+        return t * t * (3 - 2 * t)
+    m = np.maximum(ramp(h)[:, None], ramp(w)[None, :])[..., None]
+    r = np.roll(np.roll(a, h // 2, 0), w // 2, 1)
+    return a * (1 - m) + r * m
+
+
 def resize(a, n):
     iy = np.linspace(0, a.shape[0] - 1, n); ix = np.linspace(0, a.shape[1] - 1, n)
     y0 = np.floor(iy).astype(int); x0 = np.floor(ix).astype(int)
@@ -149,7 +178,11 @@ def hair_swatch(name, S, count, children, length, r_root, r_tip, normal_f, align
     st.hair_step = 6
     st.render_step = 4
     st.display_step = 3
-    st.child_type = 'INTERPOLATED'
+    # SIMPLE children grow around their own parent: the nine copies then tile exactly (interpolated children only see the parents of
+    # their own copy, which left a seam row at the tile edge)
+    st.child_type = 'SIMPLE'
+    st.child_radius = S * .04
+    st.child_roundness = .5
     st.child_percent = children
     st.rendered_child_count = children
     st.child_length = 1.0
@@ -233,17 +266,130 @@ def hair_swatch(name, S, count, children, length, r_root, r_tip, normal_f, align
         sc.render.filepath = tmp + '_' + kind + '.exr'
         bpy.ops.render.render(write_still=True)
         passes[kind] = load(sc.render.filepath)
-    alb = passes['albedo']
+    # remove the low-frequency shading drift (AO, light falloff over the frame): with a periodic blur that keeps the tile edges matching,
+    # a repeat of the swatch shows no seam or brightness step
+    alb = seamless(flatten(passes['albedo']))
     nrm = passes['normal']
+    nrm = seamless(np.dstack([flatten(nrm[..., :2], mean=.5), nrm[..., 2:]]))
     nv = nrm * 2 - 1
     nv /= np.maximum(np.linalg.norm(nv, axis=2, keepdims=True), 1e-4)
     nrm = nv * .5 + .5
-    mask = passes['mask'][..., 0]
+    mask = seamless(passes['mask'][..., :1])[..., 0]
     rough = roughness[1] + (roughness[0] - roughness[1]) * mask
     ao = .55 + .45 * np.clip(alb.mean(axis=2) / max(alb.mean(axis=2).max(), 1e-3) * 1.6, 0, 1)
     save(name, to_srgb(alb), 'd')
     save(name, nrm, 'n')
     save(name, np.dstack([ao, rough, np.zeros_like(rough)]), 'orm')
+    print('TEX', name)
+
+
+def hair_card(name, W, H, count, length, r_root, r_tip, col_root, col_tip, rand=.15, kink=None, rough=(.05, .03, .02), clump=.4,
+              brown=0.0, children=6, res=(1024, 512), seed=1, roughness=.6, spread=.25):
+    """An alpha-tested hair card: a clump strip of strands grown straight up from a thin emitter, seen from the side (ortho, transparent film).
+    u across the strip (cards pick a quarter), v from the root (0, opaque, darker) to the tips (1). Saves <name>_d.png (RGBA, straight
+    alpha), <name>_n.jpg (card tangent space: x = u, y = v, z out of the card) and <name>_orm.jpg."""
+    reset()
+    sc = bpy.context.scene
+    bpy.ops.mesh.primitive_plane_add(size=1)
+    pl = bpy.context.object
+    pl.scale = (W, .004, 1)
+    bpy.ops.object.transform_apply(scale=True)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.subdivide(number_cuts=24); bpy.ops.object.mode_set(mode='OBJECT')
+    pl.modifiers.new('hair', 'PARTICLE_SYSTEM')
+    ps = pl.particle_systems[0]; ps.seed = seed
+    st = ps.settings
+    st.type = 'HAIR'; st.count = count; st.hair_length = length; st.use_advanced_hair = False
+    st.emit_from = 'FACE'; st.distribution = 'RAND'
+    st.child_length = 1 - rand * 2.5; st.child_length_threshold = .35      # a share of the children stop short: ragged tips
+    st.hair_step = 8; st.render_step = 5; st.display_step = 3
+    st.child_type = 'SIMPLE'; st.child_percent = children; st.rendered_child_count = children
+    st.child_radius = W * .035; st.clump_factor = clump; st.clump_shape = -.3
+    st.brownian_factor = brown
+    st.roughness_1, st.roughness_2, st.roughness_endpoint = rough
+    st.roughness_1_size = .4
+    if kink:
+        st.kink, st.kink_amplitude, st.kink_frequency = kink
+    st.root_radius = r_root; st.tip_radius = r_tip; st.radius_scale = 1.0
+    if hasattr(st, "use_close_tip"): st.use_close_tip = True
+    cam = bpy.data.objects.new('Cam', bpy.data.cameras.new('Cam')); sc.collection.objects.link(cam); sc.camera = cam
+    cam.data.type = 'ORTHO'; cam.data.ortho_scale = max(W, H)
+    cam.location = (0, -1.0, H / 2 - H * .02); cam.rotation_euler = (math.pi / 2, 0, 0); cam.data.clip_end = 5
+    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = False
+    sc.render.resolution_x, sc.render.resolution_y = res
+    sc.render.film_transparent = True
+    sc.view_settings.view_transform = 'Standard'
+    w = bpy.data.worlds.new('W'); sc.world = w; w.use_nodes = True
+    w.node_tree.nodes['Background'].inputs[0].default_value = (0, 0, 0, 1)
+    sc.render.image_settings.file_format = 'OPEN_EXR'; sc.render.image_settings.color_mode = 'RGBA'
+    tmp = os.path.join(bpy.app.tempdir, name)
+
+    def alb(nt, em):
+        hi = nt.nodes.new('ShaderNodeHairInfo')
+        mix = nt.nodes.new('ShaderNodeValToRGB')
+        e = mix.color_ramp.elements
+        e[0].position = 0.0; e[0].color = col_root + (1,)
+        e[1].position = 0.75; e[1].color = col_tip + (1,)
+        nt.links.new(hi.outputs['Intercept'], mix.inputs[0])
+        rv = nt.nodes.new('ShaderNodeMapRange'); rv.inputs['To Min'].default_value = .8; rv.inputs['To Max'].default_value = 1.12
+        nt.links.new(hi.outputs['Random'], rv.inputs['Value'])
+        m1 = nt.nodes.new('ShaderNodeVectorMath'); m1.operation = 'SCALE'
+        nt.links.new(mix.outputs['Color'], m1.inputs[0]); nt.links.new(rv.outputs[0], m1.inputs['Scale'])
+        nt.links.new(m1.outputs[0], em.inputs['Color'])
+
+    def nrm(nt, em):
+        g = nt.nodes.new('ShaderNodeNewGeometry')
+        sp = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(g.outputs['Normal'], sp.inputs[0])
+        neg = nt.nodes.new('ShaderNodeMath'); neg.operation = 'MULTIPLY'; neg.inputs[1].default_value = -1
+        nt.links.new(sp.outputs['Y'], neg.inputs[0])
+        cb = nt.nodes.new('ShaderNodeCombineXYZ')
+        nt.links.new(sp.outputs['X'], cb.inputs[0]); nt.links.new(sp.outputs['Z'], cb.inputs[1]); nt.links.new(neg.outputs[0], cb.inputs[2])
+        ma = nt.nodes.new('ShaderNodeVectorMath'); ma.operation = 'MULTIPLY_ADD'
+        ma.inputs[1].default_value = (.5, .5, .5); ma.inputs[2].default_value = (.5, .5, .5)
+        nt.links.new(cb.outputs[0], ma.inputs[0]); nt.links.new(ma.outputs[0], em.inputs['Color'])
+
+    out = {}
+    for kind, fn in (('albedo', alb), ('normal', nrm)):
+        pl.data.materials.clear()
+        pl.data.materials.append(emission_mat('skin_' + kind, lambda nt, em: setattr(em.inputs['Color'], 'default_value', (0, 0, 0, 1))))
+        pl.data.materials.append(emission_mat('hair_' + kind, fn))
+        st.material_slot = 'hair_' + kind
+        pl.show_instancer_for_render = False
+        sc.cycles.samples = 32 if kind == 'albedo' else 16
+        sc.render.filepath = tmp + '_' + kind + '.exr'
+        bpy.ops.render.render(write_still=True)
+        im = bpy.data.images.load(sc.render.filepath)
+        a = np.array(im.pixels[:], dtype=np.float32).reshape(im.size[1], im.size[0], 4)[::-1]
+        bpy.data.images.remove(im)
+        out[kind] = a
+    a = out['albedo']
+    alpha = np.clip(a[..., 3], 0, 1)
+    rgb = a[..., :3] / np.maximum(alpha[..., None], 1e-3)          # straight colour
+    na = out['normal'][..., 3:4]
+    nv = out['normal'][..., :3] / np.maximum(na, 1e-3)
+    nv = np.where(na > .1, nv, np.array([.5, .5, 1.0]))
+    h, w_ = alpha.shape
+    # dilate colour into the transparent texels (no dark fringes under mipmapping)
+    for _ in range(12):
+        m = alpha > .02
+        acc = np.zeros_like(rgb); cnt = np.zeros(alpha.shape)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            acc += np.roll(np.roll(rgb * m[..., None], dy, 0), dx, 1); cnt += np.roll(np.roll(m, dy, 0), dx, 1)
+        fill = (~m) & (cnt > 0)
+        rgb[fill] = acc[fill] / cnt[fill][:, None]
+        alpha = np.where(fill, .021, alpha)
+    alpha = np.clip(a[..., 3], 0, 1)
+    # ragged root: fade the dense root band per strand column (noise along u), so where a card leaves the skin there is no straight edge
+    rng = np.random.default_rng(seed)
+    cols = np.convolve(rng.random(w_ + 16), np.ones(5) / 5, 'same')[8:8 + w_]
+    v = 1 - (np.arange(h)[:, None] + .5) / h                       # rows run top (tips) to bottom (roots): v = 0 at the roots
+    start = .04 + .22 * cols[None, :]
+    alpha = alpha * np.clip((v - start) / .08, 0, 1)
+    img = bpy.data.images.new(name + '_d', w_, h, alpha=True)
+    img.pixels = np.dstack([to_srgb(rgb), alpha]).astype(np.float32)[::-1].ravel()
+    img.filepath_raw = os.path.join(OUT, name + '_d.png'); img.file_format = 'PNG'; img.alpha_mode = 'STRAIGHT'
+    img.save(); bpy.data.images.remove(img)
+    save(name, nv, 'n')
+    save(name, np.dstack([np.ones(alpha.shape), np.full(alpha.shape, roughness), np.zeros(alpha.shape)]), 'orm')
     print('TEX', name)
 
 
@@ -391,10 +537,24 @@ def silk():
     print('TEX silk')
 
 
+CARDS = {
+    # reindeer guard hair: neutral (tinted per coat zone), dense short clumps lying back along the body
+    'furcard': lambda: hair_card('furcard', W=.12, H=.06, count=210, length=.048, r_root=.00045, r_tip=.00006, col_root=(.52, .49, .45),
+                                 col_tip=(.72, .69, .64), rand=.2, rough=(.03, .015, .012), clump=.7, children=7, seed=11, roughness=.62),
+    # long wavy strands: Santa's beard and moustache, the reindeer's neck mane
+    'beardcard': lambda: hair_card('beardcard', W=.08, H=.16, count=90, length=.145, r_root=.00045, r_tip=.0001, col_root=(.72, .7, .67),
+                                   col_tip=(.97, .97, .95), rand=.08, kink=('WAVE', .006, 2.6), rough=(.03, .02, .01), clump=.6, children=6,
+                                   res=(512, 1024), seed=12, roughness=.5),
+    # fluffy curly white fur for Santa's trim
+    'trimcard': lambda: hair_card('trimcard', W=.12, H=.05, count=260, length=.032, r_root=.0004, r_tip=.0001, col_root=(.7, .68, .65),
+                                  col_tip=(.98, .97, .95), rand=.3, kink=('CURL', .003, 4.0), rough=(.05, .03, .02), clump=.3, children=8,
+                                  brown=.001, seed=13, roughness=.7),
+}
+
 DRAWN = {'lacquer': lacquer, 'goldleaf': goldleaf, 'harness': harness, 'burlap': burlap, 'silk': silk}
 
 os.makedirs(OUT, exist_ok=True)
-for name, fn in list(SWATCHES.items()) + list(DRAWN.items()):
+for name, fn in list(SWATCHES.items()) + list(CARDS.items()) + list(DRAWN.items()):
     if ONLY and name not in ONLY:
         continue
     fn()
