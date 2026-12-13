@@ -26,9 +26,9 @@ public class RallyVergeTests
         public readonly List<FrameEvent> Events = new();
         private readonly HashSet<(int, string, int)> _seen = new();
 
-        public Rig(RallyTrack track, string car = "dasher", bool mirrored = false)
+        public Rig(RallyTrack track, string car = "dasher", bool mirrored = false, bool obstacles = true)
         {
-            G = new JingleRally { Options = new RallyOptions { Track = track, Mirrored = mirrored, Cars = new Dictionary<int, string> { [100] = car } } };
+            G = new JingleRally { Options = new RallyOptions { Track = track, Mirrored = mirrored, NoObstacles = !obstacles, Cars = new Dictionary<int, string> { [100] = car } } };
             var players = MinigameSimTests.MakePlayers(1);
             P = players[0];
             G.Start(players, 4, true);
@@ -219,7 +219,7 @@ public class RallyVergeTests
     public void Past_the_end_of_the_verge_the_kart_falls_and_is_carried_back_without_a_crash(float limit)
     {
         var t = Flat with { VergeMaxDistance = limit, Sections = Toy.Sections.Select(s => s with { VergeLimit = null }).ToArray() };
-        var rig = new Rig(t);
+        var rig = new Rig(t, obstacles: false);           // the verge itself (the roadside trunks would stop the kart first)
         var m = rig.M;
         rig.Place(StraightRel(m), 8f, 20f, 0.6f);          // a shallow angle off the road, towards the right
         float maxD = 0; float dAtFall = float.NaN;
@@ -239,7 +239,7 @@ public class RallyVergeTests
         Assert.InRange(back.T - fell.T, JingleRally.FallTicks + JingleRally.CarryTicks - 3, JingleRally.FallTicks + JingleRally.CarryTicks + 3);
         Assert.True(MathF.Abs(rig.K.D) < 6f && rig.K.Grounded);
         // inside the limit nothing happens
-        var calm = new Rig(t);
+        var calm = new Rig(t, obstacles: false);
         calm.Place(StraightRel(calm.M), limit - 2.5f, 22f);
         calm.Hand(60 * 3);
         Assert.DoesNotContain(calm.Events, e => e.K == "fell");

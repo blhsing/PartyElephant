@@ -4,7 +4,7 @@
 // bridges, trapdoor plates, snowballs, icicles, gift boxes), and the landmarks (fir, workshop frame, sleigh, lodge, Santa, village).
 // No GL here: it fills a `Geo` (gl3d.js) and returns plain objects, so it also runs under node. The realistic art replaces it later.
 import { DEG, hex, Geo } from './gl3d.js';
-import { cycle, deckDown, trapOpen, platformCentre, armAngle, ball, icicleState } from './rallyelements.js';
+import { cycle, deckDown, trapOpen, platformCentre, armAngle, armLength, armRadius, ball, icicleState } from './rallyelements.js';
 
 const C = {
   roof: hex('4A4466'), roofTop: hex('6C6590'), post: hex('8A84AE'), lampWarm: hex('FFD27A'), lampCool: hex('9FD8FF'),
@@ -146,8 +146,8 @@ export function elementDraws(main, t, x, z, range = 170) {
         case 'spinBlade':
         case 'swingArm':
           for (let a = 0; a < e.arms; a++) {
-            const ang = e.heading + armAngle(e, t) + a * Math.PI * 2 / Math.max(1, e.arms), L = e.length;
-            push('arm', e.cx + Math.sin(ang) * L / 2, e.cy + 0.7, e.cz - Math.cos(ang) * L / 2, ang, 0, e.thick * 2, 0.9, L);
+            const ang = e.heading + armAngle(e, t) + a * Math.PI * 2 / Math.max(1, e.arms), L = armLength(e), r = armRadius(e);
+            push('arm', e.cx + Math.sin(ang) * L / 2, e.cy + 1.1, e.cz - Math.cos(ang) * L / 2, ang, 0, r * 2, r * 2, L);   // the sim's capsule
           }
           break;
         case 'movingPlatform': {

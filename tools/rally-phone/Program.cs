@@ -26,6 +26,11 @@ static string PhoneJson(RallyTrack t)
     }
     Strip(n);
     if (n["routes"] is JsonArray rs) foreach (var r in rs) Strip(r!.AsObject());
+    // the solid roadside props the sim places (RallyObstacles): [kind, variant, x, y, z, r, top, height, yaw]
+    var obs = new JsonArray();
+    foreach (var o in RallyObstacles.Of(RallyTracks.Model(t, false)).Items)
+        obs.Add(new JsonArray((int)o.Kind, o.Variant, o.X, o.Y, o.Z, o.R, o.Top, o.Height, o.Yaw));
+    n["obstacles"] = obs;
     return n.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
 }
 
@@ -81,6 +86,10 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         }
 
     List<float[]> rows;
+    // a few drives that are about drifting, not the roadside props, run without them (noObs in the vector: the port drops them too); a trunk hit after
+    // a drift turns a centimetre of drift error into a different contact normal. The trunk hits have their own scenarios (trunk_*).
+    bool noObs = false;
+    object NoObs(object sc) { var n = JsonSerializer.SerializeToNode(sc)!; n["noObs"] = true; return n; }
     float[] Row(RallyOwn m) => [m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.D, m.Rt, m.S_, m.Ce, m.St, m.Pt ?? 0f, m.Rl ?? 0f, m.Yk ?? 0f, m.Tb ?? 0];
     // the sim's `strip` events of kart 100 since the last call: [tick of the drive (1 = after the first tick), value]
     int lastEvT = -1;
@@ -93,7 +102,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     // ---- one scripted drive: place (rel metres past the line, lateral d, speed, heading offset), runs of (ticks, steer, buttons) ----
     object Drive(string nm, string car, float rel, float d, float speed, float hOff, (int Ticks, float Steer, int Btn)[] runs, bool withEv = false, int stride = 2)
     {
-        var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car } } };
+        var g = new JingleRally { Options = new RallyOptions { Track = track, NoObstacles = noObs, Cars = new Dictionary<int, string> { [100] = car } } };
         g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
         g.DebugGhost(100, 0);
         g.DebugPlace(100, WrapRel(rel), d, speed, hOff);
@@ -126,7 +135,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         // Santa's gifts are put where the same drive without them passes at those ticks (Side m to its right)
         List<float[]>? path = null;
         if (gifts is not null) { Auto(nm, car, place, ticks, route, aimD, trick, coastAfter, 1, look, over); path = lastAutoRows; }
-        var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car } } };
+        var g = new JingleRally { Options = new RallyOptions { Track = track, NoObstacles = noObs, Cars = new Dictionary<int, string> { [100] = car } } };
         g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
         g.DebugGhost(100, 0);
         place(g);
@@ -251,7 +260,9 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     if (!labOnly) {
     scenarios.Add(Drive("straight", "dasher", R0, 0, 0, 0, [(480, 0f, A)]));
     scenarios.Add(Drive("slalom", "dasher", R0, 0, 20, 0, [(60, 0.5f, A), (60, -0.5f, A), (60, 0.8f, A), (60, -0.3f, A), (60, 0f, A), (60, 1f, A)]));
-    scenarios.Add(Drive("drift", "dasher", R0, 0, 22, 0, [(60, 0f, A), (200, 0.8f, A | B), (60, 0.2f, A), (120, -0.7f, A | B), (90, 0f, A)]));
+    noObs = true;
+    scenarios.Add(NoObs(Drive("drift", "dasher", R0, 0, 22, 0, [(60, 0f, A), (200, 0.8f, A | B), (60, 0.2f, A), (120, -0.7f, A | B), (90, 0f, A)])));
+    noObs = false;
     scenarios.Add(Drive("drift_windup", "windup", R0, 0, 22, 0, [(60, 0f, A), (180, -0.9f, A | B), (90, 0f, A)]));
     scenarios.Add(Drive("brake_reverse", "dasher", R0, 0, 24, 0, [(30, 0f, A), (150, 0f, B), (120, 0.4f, B), (60, 0f, 0)]));
     scenarios.Add(Drive("wall", "dasher", R0, 0, 25, 0.35f, [(300, 0f, A)]));
@@ -262,6 +273,12 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     scenarios.Add(Drive("verge_graze_comet", "cometsled", R0, 0, 25, 0.2f, [(40, 0f, A), (60, -0.5f, A), (200, 0f, A)]));
     scenarios.Add(Drive("verge_drift", "windup", R0, 0, 22, 0.15f, [(40, 0f, A), (100, 0.8f, A | B), (200, 0f, A)]));
     scenarios.Add(Drive("coast", "snowplow", R0, 0, 25, 0, [(300, 0f, 0)]));
+    // solid roadside props (RallyObstacles): straight into a trunk on a straight stretch, and a glancing hit on another one
+    var trunks = probe.Obstacles.Items.Where(o => o.Piece == 0 && o.Kind is RallyObstacleKind.Fir or RallyObstacleKind.SmallFir or RallyObstacleKind.LampPost)
+        .Select(o => (O: o, Tp: M.Project(o.X, o.Z, -1, o.Y)))
+        .Where(q => Enumerable.Range(-6, 8).All(j => MathF.Abs(M.PositionAt(q.Tp.S + j * 4f, 0).Curvature) < 0.004f)).Take(2).ToArray();
+    if (trunks.Length > 0) scenarios.Add(Drive("trunk_head_on", "dasher", M.RelToStart(trunks[0].Tp.S) - 20f, trunks[0].Tp.D, 16, 0, [(75, 0f, A)]));
+    if (trunks.Length > 1) scenarios.Add(Drive("trunk_glance", "snowplow", M.RelToStart(trunks[1].Tp.S) - 20f, trunks[1].Tp.D - MathF.Sign(trunks[1].Tp.D) * 1.1f, 18, 0, [(90, 0f, A)]));
     // Santa's gifts: one taken, the next too soon after it (3 s cooldown), a later one taken again, one beside the line missed
     scenarios.Add(Auto("santa_gifts", "dasher", OnRoad(R0, 0, 18), 600, gifts: [(100, 0f), (150, 0.4f), (330, -0.5f), (420, 4.5f)]));
     scenarios.Add(Auto("santa_gifts_fast", "cometsled", OnRoad(R0, 0, 26), 300, gifts: [(60, 1f), (240, -1f)]));
@@ -323,7 +340,9 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         {
             float rel = StartBefore(e.S0, 45f);
             bool hazard = RallyElementKinds.IsHazard(e.Kind);
-            float aimD = hazard && e.Kind != RallyElementKind.SnowballCannon ? e.LatMid * e.Half * 0.8f : 0f;       // drive at the blade, the arm, the icicle
+            // drive at the blade, the arm (through its sweep, clear of the solid hub post on the road edge), the icicle
+            float aimD = !hazard || e.Kind == RallyElementKind.SnowballCannon ? 0f
+                : e.Kind is RallyElementKind.SpinBlade or RallyElementKind.SwingArm ? e.LatMid * MathF.Max(0f, e.Half - e.PostRadius - 1.8f) : e.LatMid * e.Half * 0.8f;
             scenarios.Add(Auto($"el_{grp.Key}{(c == 0 ? "" : "_" + c)}", "dasher", OnRoad(rel, aimD * 0.5f, 20), e.Kind == RallyElementKind.Icicle ? 250 : 330, aimD: aimD));
             if (e.Kind is RallyElementKind.SnowballCannon or RallyElementKind.Icicle)
             {
@@ -367,8 +386,10 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
                     over: (t, m, st, b) => m.St == 1 && braked++ < 30 ? (st, B) : (st, b)));
                 // a drift across it: kick in (steer 0.5) 8 m before the strip on its left edge, then hold the widest line (steer -1 against the drift)
                 float dl = e.LatMin * e.Half + 0.6f;
-                scenarios.Add(Auto($"strip_{id}_drift", "windup", OnRoad(StartBefore(e.S0, 35f), dl * 0.5f, 19), tk, aimD: dl, stride: 2, look: 5f, withEv: true,
-                    over: (t, m, st, b) => m.S_ > e.S0 - 8f && m.S_ < e.S0 + len * 0.8f ? (m.S == 1 ? -1f : 0.5f, A | B) : (st, b)));
+                noObs = true;
+                scenarios.Add(NoObs(Auto($"strip_{id}_drift", "windup", OnRoad(StartBefore(e.S0, 35f), dl * 0.5f, 19), tk, aimD: dl, stride: 2, look: 5f, withEv: true,
+                    over: (t, m, st, b) => m.S_ > e.S0 - 8f && m.S_ < e.S0 + len * 0.8f ? (m.S == 1 ? -1f : 0.5f, A | B) : (st, b))));
+                noObs = false;
             }
             else
             {

@@ -65,6 +65,7 @@ export function runScenarios(suite, verbose = false) {
   for (const sc of suite.scenarios) {
     const stride = sc.stride || 1, rows = sc.rows.map(row), ci = CAR.indexOf(sc.car);
     const kart = new KartSim(model, ci); kart.seed = 4; kart.playerId = 100;
+    if (sc.noObs) kart.noObstacles = true;                     // a drive the server ran without the roadside props
     kart.load({ ...rows[0], car: ci, s: 0 });
     if (sc.santa) kart.santa = parseSanta({ i: 0, t0: 0, t1: 0, p: null, g: sc.santa }).g;   // Santa's gifts on the road from tick 0
     let santaTaken = 0;
@@ -82,7 +83,11 @@ export function runScenarios(suite, verbose = false) {
       if (i % stride) continue;
       const r = rows[i / stride];
       if (!r) break;
-      if (r.s >= 3) break;                                        // the server's kart is falling or carried: not comparable any more
+      if (r.s >= 3) {                                             // the server's kart is falling or carried: not comparable any more
+        // a fall a tick or two apart is still the same fall: run the port on (same inputs) to see when it goes
+        for (let j = i + 1; j <= Math.min(inputs.length, i + 4) && kart.state === 'racing'; j++) { kart.tick(...inputs[j - 1]); kart.events.length = 0; ticks = j; }
+        break;
+      }
       const v = kart.view();
       const e = Math.hypot(kart.x - r.x, kart.z - r.z);
       max = Math.max(max, e); sum += e; n++; endErr = e;

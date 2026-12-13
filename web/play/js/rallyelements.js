@@ -76,6 +76,12 @@ export function distPointSegment(px, pz, ax, az, bx, bz) {
   const qx = ax + dx * t - px, qz = az + dz * t - pz;
   return Math.sqrt(qx * qx + qz * qz);
 }
+/** RallyElementRt.ArmRadius / ArmLength / ArmRate: the solid capsule of an arm (its drawn size) and its turn rate (rad/s). */
+export const armRadius = (e) => (e.kind === 'swingArm' ? e.thick * 0.85 : e.thick * 0.6);
+export const armLength = (e) => (e.kind === 'swingArm' ? e.length + 0.25 : e.length + e.thick * 1.2);
+export const armRate = (e, t) => (e.kind === 'swingArm'
+  ? e.amp * TAU / Math.max(e.period, 0.05) * Math.cos(TAU * (t / Math.max(e.period, 0.05) + e.phase))
+  : e.omega);
 export function armHits(e, t, x, z) {
   const reach = e.thick + KART_R;
   for (let a = 0; a < e.arms; a++) { const [ex, ez] = armEnd(e, t, a); if (distPointSegment(x, z, e.cx, e.cz, ex, ez) < reach) return true; }

@@ -77,7 +77,54 @@ export function buildTrackGeo(main, detail = 1, props = null) {
   for (const piece of main.pieces) { addPiece(g, piece, piece === main, detail, pg); addTunnels(g, piece, detail); }
   addElementsGeo(g, main, detail);
   addLandmarks(pg, main, detail);
+  addObstacles(pg, main, detail);
   return g;
+}
+
+/** The server's solid roadside props (rallytrack.js obstacles: the colliders the kart hits), drawn where they stand: a trunk the size of the
+ *  collider under a fir's tiers, posts, a snowman of three balls, present piles. Cheaper shapes at low detail. */
+function addObstacles(g, main, detail) {
+  const obs = main.obstacles;
+  if (!obs) return;
+  const seg = detail >= 2 ? 10 : detail === 1 ? 8 : 6;
+  for (const o of obs.items) {
+    const at = (y) => [o.x, o.y + y, o.z], h = o.height;
+    switch (o.kind) {
+      case 0: case 1: {                                   // fir / small fir: the trunk is the collider
+        g.cyl(o.r * 0.85, o.r, Math.min(h * 0.3, 2.2), at(Math.min(h * 0.15, 1.1)), col(PAL.trunk), 6);
+        g.cyl(0.05, h * 0.3, h * 0.45, at(h * 0.32), col(PAL.pine), seg);
+        g.cyl(0.05, h * 0.22, h * 0.34, at(h * 0.58), col(PAL.pine), seg);
+        g.cyl(0.04, h * 0.12, h * 0.2, at(h * 0.8), col(PAL.white), seg);
+        break;
+      }
+      case 2:                                             // candy-cane tree: a striped cone round a trunk
+        g.cyl(o.r * 0.85, o.r, h * 0.25, at(h * 0.125), col(PAL.trunk), 6);
+        g.cyl(0.05, h * 0.3, h * 0.75, at(h * 0.55), col(PAL.red), seg);
+        g.cyl(0.04, h * 0.12, h * 0.25, at(h * 0.85), col(PAL.white), seg);
+        break;
+      case 3: case 4: case 5:                             // lamp post, lantern, banner pole
+        g.cyl(o.r * 0.5, o.r * 0.6, h, at(h / 2), col(PAL.dark), 6);
+        if (o.kind === 5) g.box([1.4, h * 0.35, 0.06], at(h * 0.72), col(PAL.red), [0, -o.yaw / DEG, 0]);
+        else g.sphere(o.kind === 3 ? 0.32 : 0.26, at(h * 0.95), col(PAL.gold), [1, 1, 1], 8);
+        break;
+      case 6:                                             // snowman: the bottom ball is the collider
+        g.sphere(o.r, at(o.r * 0.9), col(PAL.snow), [1, 1, 1], seg);
+        g.sphere(o.r * 0.7, at(o.r * 2.3), col(PAL.snow), [1, 1, 1], seg);
+        g.sphere(o.r * 0.48, at(o.r * 3.25), col(PAL.snow), [1, 1, 1], seg);
+        break;
+      case 7: case 8: {                                   // a present pile / a present: a wrapped box of the collider's size
+        const s = o.r * 1.35;
+        g.box([s, h, s], at(h / 2), col(o.kind === 7 ? PAL.red : PAL.gold), [0, -o.yaw / DEG, 0]);
+        g.box([0.25, h * 1.02, s * 1.02], at(h / 2), col(PAL.white), [0, -o.yaw / DEG, 0]);
+        break;
+      }
+      case 10:                                            // the hub post of a blade or a swinging arm (the collider)
+        g.cyl(o.r - 0.15, o.r + 0.1, 1.5, at(0.75), col(PAL.dark), seg);
+        g.cyl(o.r, o.r, 0.3, at(1.5), col(PAL.gold), seg);
+        break;
+      default: break;                                     // a landmark's trunk: the landmark draws it
+    }
+  }
 }
 
 /** One road piece (the main loop, closed, or a shortcut, open): road cells, edges, verge, cliffs; the main loop adds the start line and trees. */

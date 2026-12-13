@@ -59,6 +59,12 @@ public partial class JingleRally
             float rs = err >= 0 ? -1f : 1f;
             return Drive(rs, false, true);
         }
+        // a trunk or post ahead (off the road, after a shove or a wide line): steer round it, and ease off when it is close
+        if (MathF.Abs(err) < 1.4f && TrunkAhead(k, speed, tx, tz) is { } av)
+        {
+            if (k.Drifting) EndDrift(i, false);
+            return Drive(av.Steer, !av.Close || vf < 5f, av.Close && vf > 6f);
+        }
         bool waiting = k.BotWait > 0;
         if (waiting) k.BotWait--;
         if (TickNo > 90 && !waiting && (speed < 1.8f || (MathF.Abs(err) > 2.3f && speed < 6f))) k.BotStuck++; else k.BotStuck = Math.Max(0, k.BotStuck - 2);
@@ -134,6 +140,49 @@ public partial class JingleRally
         steer = Math.Clamp(steer, -1f, 1f);
         if (brake && !acc) return Drive(steer, false, true);
         return Drive(steer, acc, false);
+    }
+
+    /// <summary>The nearest obstacle collider (<see cref="RallyObstacles"/>) in the corridor from the kart to its aim point (<paramref name="ax"/>,
+    /// <paramref name="az"/>) or along its motion, within a look-ahead that grows with speed. Returns the steer towards a point beside it (on the
+    /// side of the line to the aim point, so the kart threads back to the road between trunks) and whether it is close enough to brake for.
+    /// Null when the way is clear.</summary>
+    private (float Steer, bool Close)? TrunkAhead(Kart k, float speed, float ax, float az)
+    {
+        if (_obs.Items.Length == 0) return null;
+        float look = Math.Clamp(3f + speed * 0.75f, 5f, 18f), halfW = k.B.Shape.HalfWidth + 0.7f;
+        float best = float.MaxValue; int hit = -1; float hx = 0f, hz = 0f, hLat = 0f;
+        for (int ray = 0; ray < 2; ray++)
+        {
+            float rx0, rz0;
+            if (ray == 0) { rx0 = ax - k.X; rz0 = az - k.Z; }
+            else if (speed > 2f) { rx0 = k.Vx; rz0 = k.Vz; }
+            else { rx0 = MathF.Sin(k.Psi); rz0 = -MathF.Cos(k.Psi); }
+            float len = MathF.Sqrt(rx0 * rx0 + rz0 * rz0);
+            if (len < 1e-3f) continue;
+            float dx = rx0 / len, dz = rz0 / len, reach = ray == 0 ? MathF.Min(look, len) : Math.Clamp(2f + speed * 0.45f, 3f, 10f);
+            for (int p = 0; p < 3; p++)
+            {
+                float t = reach * p * 0.5f;
+                foreach (int n in _obs.Near(k.X + dx * t, k.Z + dz * t))
+                {
+                    var o = _obs.Items[n];
+                    if (k.Y < o.Y - RallyObstacles.BelowReach || k.Y > o.Top) continue;
+                    float ox = o.X - k.X, oz = o.Z - k.Z, along = ox * dx + oz * dz, lat = ox * -dz + oz * dx;
+                    if (along < -0.5f || along > reach + o.R || MathF.Abs(lat) > o.R + halfW || along >= best) continue;
+                    best = along; hit = n; hx = dx; hz = dz; hLat = lat;
+                }
+            }
+        }
+        if (hit < 0) { k.BotAvoid = -1; return null; }
+        var ob = _obs.Items[hit];
+        // pass beside it, on the side of the line towards the aim point (the lateral offset of the trunk says which side is shorter); the side is kept
+        // while the same trunk is in the way, so the bot does not dither
+        float side = hit == k.BotAvoid ? k.BotAvoidSide : MathF.Abs(hLat) > 0.15f ? -MathF.Sign(hLat) : 1f;
+        k.BotAvoid = hit; k.BotAvoidSide = side;
+        float clear = ob.R + halfW + 0.6f;
+        float px = ob.X + -hz * side * clear, pz = ob.Z + hx * side * clear;
+        float err = RallyTrackModel.Wrap(MathF.Atan2(px - k.X, -(pz - k.Z)) - k.Psi);
+        return (Math.Clamp(err * 3f, -1f, 1f), best < MathF.Max(4f, speed * 0.35f));
     }
 
     private PlayerInput Drive(float steer, bool accel, bool brake) =>

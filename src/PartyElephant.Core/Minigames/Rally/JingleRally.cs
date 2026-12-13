@@ -32,6 +32,8 @@ public sealed record RallyOptions
     public bool Santa { get; init; } = true;
     /// <summary>Tests and tools: start Santa's passes at these seconds (in practice too) instead of the seeded schedule.</summary>
     public IReadOnlyList<float>? SantaAt { get; init; }
+    /// <summary>Tests and tools: no solid roadside props (<see cref="RallyObstacles"/>).</summary>
+    public bool NoObstacles { get; init; }
 }
 
 /// <summary>Public read-out of one kart (tests, TV, hooks for items and talents).</summary>
@@ -162,6 +164,8 @@ public partial class JingleRally : SimBase, IKartGround
         public float LastCpRel;
         // bots
         public int BotMode, BotStuck, BotLapse, BotDriftCd, BotStripMem; public bool BotDrifting, BotAware;
+        /// <summary>The obstacle a bot is steering round (-1 none) and the side it chose (kept while that obstacle is in the way).</summary>
+        public int BotAvoid = -1; public float BotAvoidSide;
         public float BotNoise;
         public int[] BumpCd = [];
         public sbyte[] BotChoice = [];      // per shortcut: 0 undecided, 1 take it, -1 skip it (decided once per pass)
@@ -172,6 +176,9 @@ public partial class JingleRally : SimBase, IKartGround
     }
 
     private RallyTrackModel _m = null!;
+    private RallyObstacles _obs = RallyObstacles.Empty;
+    /// <summary>The solid roadside props of this race (trunks, posts, snowmen, present piles).</summary>
+    public RallyObstacles Obstacles => _obs;
     private RallyTrackModel[] _pieces = [];
     private int[] _giftReady = [];
     private float _t;
@@ -209,6 +216,7 @@ public partial class JingleRally : SimBase, IKartGround
         var chosen = o.Track ?? (o.TrackId is { } tid ? RallyTracks.Get(tid) : null);
         _m = chosen is { } t ? RallyTracks.Model(t, mir) : mir ? DefaultMirror.Value : DefaultModel.Value;
         _pieces = _m.Pieces;
+        _obs = o.NoObstacles ? RallyObstacles.Empty : RallyObstacles.Of(_m);
         _giftReady = new int[_m.Data.Elements.Length];
         _capTick = (int)(o.RaceCapSeconds * Hz);
         _endTick = -1; _finishCount = 0;
@@ -588,6 +596,8 @@ public partial class JingleRally : SimBase, IKartGround
         var tp2 = m.Project(k.X, k.Z, k.Seg);
         k.Seg = tp2.Seg;
         if (k.Grounded || k.Y < m.GroundHeight(tp2) + 1.5f) WallCollide(i, k, m, ref tp2);
+        TrunkCollide(i, k, ref tp2);
+        ArmCollide(i, k, ref tp2);
 
         // ground, take-off, landing, falling
         bool hasG = m.HasGroundAt(tp2, _t);
@@ -704,6 +714,12 @@ public partial class JingleRally : SimBase, IKartGround
         {
             float ox = k.X, oz = k.Z, opsi = k.Psi;
             WallCollide(i, k, m, ref tp);
+            b.Cx += k.X - ox; b.Cz += k.Z - oz; k.Psi = opsi;
+        }
+        {
+            float ox = k.X, oz = k.Z, opsi = k.Psi;
+            TrunkCollide(i, k, ref tp);
+            ArmCollide(i, k, ref tp);
             b.Cx += k.X - ox; b.Cz += k.Z - oz; k.Psi = opsi;
         }
         if (r == 1)
@@ -905,6 +921,13 @@ public partial class JingleRally : SimBase, IKartGround
         if (pen <= 0) return;
         k.X += nx * pen; k.Z += nz * pen;
         tp.D += (nx * tp.Nx + nz * tp.Nz) * pen;
+        WallResponse(i, k, nx, nz);
+    }
+
+    /// <summary>A kart pushed out of a wall or a trunk along (nx, nz): bounce off it (restitution 0.2), scrub the speed along it, swing the nose,
+    /// end a drift on a hard hit; a crash (event, hit haptic) from 9 m/s into it, a bump haptic from 2.5 m/s.</summary>
+    private void WallResponse(int i, Kart k, float nx, float nz)
+    {
         float vn = k.Vx * nx + k.Vz * nz;          // negative = moving into the wall
         if (vn >= 0) return;
         float into = -vn;
@@ -914,10 +937,11 @@ public partial class JingleRally : SimBase, IKartGround
         float vt = k.Vx * tx + k.Vz * tz;
         float loss = MathF.Min(0.4f, 0.02f * into + 0.004f);
         k.Vx -= tx * vt * loss; k.Vz -= tz * vt * loss;
-        // swing the nose along the wall
+        // swing the nose along the wall, towards the way the kart now moves (a quarter of the angle for a glancing hit); smooth in the angle and
+        // none for a square hit either way (bounced straight back: sin 2a is 0 at 0, 90 and 180 degrees), so no hit is a knife edge
         float heading = MathF.Atan2(k.Vx, -k.Vz);
         if (into > 1.5f && !k.Drifting)
-            k.Psi += RallyTrackModel.Wrap(heading - k.Psi) * 0.25f;
+            k.Psi += 0.125f * MathF.Sin(2f * RallyTrackModel.Wrap(heading - k.Psi));
         if (into > 5f && k.Drifting) EndDrift(i, false);
         if (into >= 9f && k.CrashCd == 0 && k.State == KS.Racing)
         {
@@ -929,6 +953,28 @@ public partial class JingleRally : SimBase, IKartGround
         {
             k.ScrapeCd = 14;
             Haptic(i, Haptics.Bump, Math.Clamp(into / 12f, 0.15f, 0.6f));
+        }
+    }
+
+    /// <summary>The kart's footprint (a rounded box) against the trunks and posts around it (<see cref="RallyObstacles"/>): pushed out along the
+    /// contact normal and bounced like off a wall (<see cref="WallResponse"/>). A kart above a collider's top (a jump over a canopy) passes.</summary>
+    private void TrunkCollide(int i, Kart k, ref TrackPos tp)
+    {
+        var near = _obs.Near(k.X, k.Z);
+        if (near.Length == 0) return;
+        var items = _obs.Items;
+        foreach (int n in near)
+        {
+            ref readonly var o = ref items[n];
+            if (k.Y < o.Y - RallyObstacles.BelowReach || k.Y > o.Top) continue;
+            float dx = k.X - o.X, dz = k.Z - o.Z, br = o.R + k.B.Shape.Bound;
+            if (dx * dx + dz * dz >= br * br) continue;
+            var kb = KartContact.Body.Kart(k.B.Shape, 1f, k.X, k.Z, k.Psi, 0f, 0f, 0f);
+            var ob = KartContact.Body.Circle(o.R, 1f, o.X, o.Z, 0f, 0f);
+            if (!KartContact.Manifold(kb, ob, out float nx, out float nz, out float depth, out _, out _)) continue;
+            k.X += nx * depth; k.Z += nz * depth;
+            tp.D += (nx * tp.Nx + nz * tp.Nz) * depth;
+            WallResponse(i, k, nx, nz);
         }
     }
 
@@ -985,6 +1031,8 @@ public partial class JingleRally : SimBase, IKartGround
                 var tp = k.M.Project(k.X, k.Z, k.Seg);
                 k.Seg = tp.Seg;
                 if (k.Grounded || k.Y < k.M.GroundHeight(tp) + 1.5f) WallCollide(i, k, k.M, ref tp);
+                TrunkCollide(i, k, ref tp);
+                ArmCollide(i, k, ref tp);
                 k.Tp = tp;
             }
         }
