@@ -9,7 +9,7 @@ namespace PartyElephant.Core.Minigames;
 public partial class JinglePop
 {
     /// <summary>Sleigh height above the highest floor (m) and its least flying time (s).</summary>
-    public const float SantaAltitude = 13f, SantaMinSeconds = 8f, SantaSpeed = 22f;
+    public const float SantaAltitude = 13f, SantaMinSeconds = 12f, SantaSpeed = 13f;      // a slow, readable pass over the arena
 
     private readonly SantaSky _santa = new();
     private int[] _santaTimes = [];
