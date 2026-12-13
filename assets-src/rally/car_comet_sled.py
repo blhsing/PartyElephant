@@ -1,111 +1,146 @@
-"""Comet Sled | polished runners under a needle-nosed rocket sleigh."""
+"""Comet Sled. Twin curled runners, a swept tail and a recessed hot turbine.
+
+Wheel_FL/FR/RL/RR roll continuously about local X at their hubs.
+Steer_FL/FR pivot +/-20 degrees about local Z at the front hubs.
+"""
 import rally_common as c
-import rally_cars_kit as k
+import rally_deco_kit as deco
+import wkkit_cars_b as k
 
 ASSET = "car_comet_sled"
-BUDGET = 2500
-PAINT = "0EC4D6"
-FRONT = (-.651, .468, .149, .116)
-REAR = (.757, .461, .163, .124)
-HIP = (.047, .306)
-NOSE = [(-1.374, .414, .052, .062, .018), (-1.281, .362, .178, .131, .05),
-        (-1.053, .32, .343, .212, .074), (-.617, .332, .697, .341, .109),
-        (-.445, .379, .862, .409, .116), (-.369, .369, .886, .387, .114)]
-RUNNER = [(-1.022, .615), (-1.038, .698), (-1.118, .741),
-          (-1.206, .721), (-1.256, .636), (-1.237, .467),
-          (-1.141, .301), (-1.04, .168), (-.896, .094),
-          (-.701, .064), (.816, .064), (1.061, .108), (1.181, .186)]
-ENGINE = [(.4, .217), (.622, .319), (.908, .32), (1.074, .191),
-          (1.318, .303), (1.388, .303), (1.391, .257), (1.193, .141)]
+BUDGET = 5000
+EXHAUST = (0, 1.253, .593)
+MANIFEST = k.manifest([1.526, 1.234, 2.505], EXHAUST,
+                      "No. 11. Keep the boost emitter centred inside the rocket bell.")
+NOSE = [(-1.246, .394, .083, .091, .037), (-1.16, .36, .256, .181, .064),
+        (-.918, .341, .49, .284, .101), (-.59, .377, .718, .398, .117),
+        (-.428, .409, .811, .434, .128), (-.384, .404, .812, .397, .126)]
+SKI = [(-1.074, .551), (-1.041, .623), (-1.091, .684), (-1.173, .669),
+       (-1.214, .581), (-1.186, .413), (-1.088, .248), (-.969, .126),
+       (-.815, .067), (-.514, .056), (.716, .056), (.972, .097), (1.092, .167)]
 
 
-def nozzle(m):
-    # Long, dark throat between the turned chrome lip and the hot turbine.
-    m.profile((0, 0, .489), ENGINE,
-              ["Marine", "Marine", "Marine", "Rotor", "Chrome", "Chrome", "ExhaustLiner"],
-              16, 'Y')
-    # Heat-stained longitudinal ribs on the inner cone make its depth visible.
+def runners(m, low):
+    for s in k.SIDES:
+        # Skis inside the tyre tracks. Mount the bells on little red bridles.
+        path = [(s*.394, y, z) for y, z in SKI]
+        # Broaden the contact shoe along the straight. Keep a narrow rolled
+        # edge around the curl to leave daylight around the bell.
+        start = len(m.verts)
+        sides = 6 if low else 7
+        m.tube(path, .044, "Chrome", n=sides)
+        for i in range(start, len(m.verts)):
+            x, y, z = m.verts[i]
+            width = 1.54 if (i-start)//sides >= 7 else .89
+            m.verts[i] = (s*.394+width*(x-s*.394), y, z)
+        m.tube([(s*.394, -1.145, .663), (s*.394, -1.104, .526)], .019, k.RED)
+        m.ball((s*.394, -1.104, .5), (.063, .064, .072), k.GOLD,
+               6 if low else 8, 2 if low else 3)
+        for y in (-.376, .424):
+            m.tube([(s*.309, y, .244), (s*.395, y, .071)], .032, k.GOLD)
+        if low:
+            continue
+        m.panel([(s*.394+u, -1.168, .484+v) for u, v in c.rounded(.077, .013, 0)], k.DARK)
+        m.strip([[(s*(.394+u), y, z+.045) for u in (-.018, .018)]
+                 for y, z in SKI[8:]], k.GOLD, reverse=s < 0)
+        for y in (-.513, .52):
+            m.stack([[(s*.394+.071*a, y+u, .056+.051*b)
+                      for a, b in c.circle(8)] for u in (-.025, .025)], k.GOLD)
+        deco.bow(m, (s*.394, -1.166, .632), .097, tails=False)
+
+
+def turbine(m, low):
+    z = EXHAUST[2]
+    n = 12 if low else 20
+    m.profile((0, 0, z), [(.407, .203), (.585, .277), (.801, .269),
+              (.975, .156), (1.198, .24), (1.243, .24), (1.247, .205), (1.06, .118)],
+              [k.BLUE, k.BLUE, k.METAL, "CometLiner", "Chrome", "Chrome", "CometLiner"], n, 'Y')
+    m.dome([(.127*a, 1.081, z+.127*b) for a, b in c.circle(n)],
+           (0, 1.11, z), "CometHeat", True)
+    m.dome([(r*a, 1.119, z+r*b) for i, (a, b) in enumerate(c.circle(12))
+            for r in [.093 if i % 2 else .042]], (0, 1.174, z), "HotCore", True)
+    if low:
+        return
     for a, b in c.circle(12):
-        m.panel([(a*r-b*w, y, .489+b*r+a*w) for r, y, w in
-                 ((.141, 1.208, 0), (.238, 1.373, .016), (.238, 1.373, -.016))],
-                "HeatShield")
-    # Recess the amber flame behind the rim. Six white-hot tongues break
-    # up the circular boundary of the core.
-    m.dome([(.128*a, 1.205, .489+.128*b) for a, b in c.circle(16)],
-           (0, 1.299, .489), "Jet", True)
-    m.dome([(a*r, 1.304-.73*r, .489+b*r) for i, (a, b) in enumerate(c.circle(12))
-            for r in [.096 if i % 2 == 0 else .046]], (0, 1.314, .489), "Ignition", True)
+        m.panel([(a*r-b*u, y, z+b*r+a*u) for r, y, u in
+                 ((.121, 1.093, -.009), (.196, 1.238, -.024),
+                  (.196, 1.238, .024), (.121, 1.093, .009))], k.GOLD)
+    # Clamping rings at the compressor and waist, followed by the overlapping
+    # dark petals of the variable nozzle. Keep the brass liner visible within.
+    for i, (a, b) in enumerate(c.circle(12)):
+        m.panel([(a*r-b*u, y, z+b*r+a*u) for r, y, u in
+                 ((.164, .99, -.036), (.239, 1.192, -.054),
+                  (.239, 1.192, .054), (.164, .99, .036))],
+                k.METAL if i % 2 else "Silver", True)
+    for y, r in ((.61, .28), (.763, .277), (.984, .17)):
+        m.profile((0, y, z), [(-.018, r), (.016, r)], "Silver", 14, 'Y')
+    for s in k.SIDES:
+        for i in range(2):
+            x = s*(.213+.028*i)
+            m.tube([(x, .511+.08*i, .457), (s*.304, .609+.086*i, .399),
+                    (s*.27, .803+.06*i, .369), (s*.096, .975, .502)],
+                   .026, "Chrome", 'Z', 5)
+
+
+def build_car(asset, low):
+    c.define("CometHeat", "FF6207", .16, glow=2.7)
+    c.define("CometLiner", "372937", .43, .78, .1)
+    root, body, m = k.start(asset, "04C4DC", low, EXHAUST, "11", k.BLUE,
+                            "Silver", "SaddleLeather", .567, spokes=6)
+    body.loft(NOSE, "Slot", 1 if low else 2)
+    runners(m, low)
+    turbine(m, low)
+    m.loft([(-1.134, .256, .17, .131, .042), (-.82, .183, .411, .112, .045),
+            (.805, .233, .569, .221, .065), (1.112, .305, .366, .239, .05)], k.BLUE)
+    # Low forked fuselage either side of the turbine and a swept vertical stabiliser.
+    body.prism([(.524, .795), (1.06, 1.201), (1.191, 1.226), (1.105, .75),
+                (.76, .688)], -.036, .036, "Slot", 'X')
+    for s in k.SIDES:
+        body.stack([[(s*(x+u), y, z+v) for u, v in c.rounded(w, h, .056)]
+                    for y, x, z, w, h in ((.276, .387, .455, .122, .208),
+                        (.463, .343, .535, .228, .319), (.807, .317, .629, .276, .269),
+                        (1.104, .302, .701, .145, .126))], "Slot")
+        m.badge((s*.038, .978, .958), .141, k.GOLD, field=k.BLUE)
+        m.tube([(s*x, y, z) for x, y, z in
+                ((.079, -1.191, .397), (.229, -.918, .421), (.347, -.59, .479),
+                 (.4, -.398, .515), (.491, -.272, .568), (.49, .292, .568),
+                 (.449, .476, .615), (.455, .807, .679), (.369, 1.089, .718))],
+               .016, k.GOLD, n=3 if low else 5)
+        # Deep blue lamp nacelles, mounting arms and rear marker jewels.
+        m.tube([(s*.217, -.909, .426), (s*.289, -.732, .402),
+                (s*.322, -.529, .361)], .084, k.BLUE, n=5 if low else 9)
+        k.lamp(m, (s*.218, -.936, .439), .075, low)
+        deco.bead(m, (s*.3, 1.104, .702), .048, "BrakeLamp")
+        if not low:
+            for shift in (-.033, .013, .059):
+                m.panel([(s*.041, y, z+shift) for y, z in
+                         ((.648, .806), (.86, .886), (.861, .914))], k.GOLD, s < 0)
+            m.tube([(s*.034, .556, .815), (s*.034, 1.06, 1.202),
+                    (s*.034, 1.187, 1.224)], .014, k.GOLD)
+            for i in range(3):
+                y = .164+i*.041
+                m.panel([(s*.557, y+u+.29*v, .371+v) for u, v in
+                         c.rounded(.029, .111, 0)], k.BLUE, s < 0)
+            m.badge((s*.557, -.214, .383), .071, k.WHITE, field=k.BLUE)
+            m.tube([(s*.342, -.339, .588), (s*.34, .172, .62),
+                    (s*.34, .30, .659), (s*.34, .465, .689)],
+                   .026, "SaddleLeather", n=6)
+            # Contrails along the aft nacelles, curving with the gold trim.
+            m.strip([[(s*x, y, z+v) for v in (-.023, .023)] for x, y, z in
+                     ((.459, .463, .543), (.457, .807, .604),
+                      (.377, 1.104, .691))], k.WHITE, reverse=s > 0)
+    m.strip([[(s*w*.11, y, z+h/2+.004) for s in k.SIDES]
+             for y, z, w, h, _ in NOSE], k.WHITE)
+    m.badge((0, -.744, .54), .117, k.GOLD, 'Z', .284, k.BLUE)
+    if not low:
+        # Warm brass fasteners and low air intake under the nose stripe.
+        m.loft([(-.593, .58, .243, .072, .021),
+                (-.416, .61, .314, .078, .029)], k.BLUE)
+        m.panel([(x, -.595, .594+v) for x, v in c.rounded(.193, .03, .009)], k.DARK)
+        for s in k.SIDES:
+            deco.bead(m, (s*.097, -.561, .62), .015, k.GOLD)
+    k.finish(root, body, m)
 
 
 def build():
-    k.paint(PAINT)
-    c.define("Walnut", "84371A", .39, coat=.62)
-    c.define("ExhaustLiner", "171A23", .45, .54, coat=.04)
-    c.define("HeatShield", "775331", .36, .8, coat=.1)
-    c.define("Jet", "FF9405", .25, coat=.08, glow=1.35)
-    c.define("Ignition", "FFF1AE", .13, glow=6)
-    root = c.new_root(ASSET)
-    k.wheels(root, FRONT, REAR, "runner")
-    k.cockpit(root, HIP, "Claret", "ace", "Cream", "Hide")
-    body, trim = k.Mesh(), k.Mesh()
-    body.loft(NOSE, "Slot", 2)
-    k.sills(body, trim, [(-.396, .436, .544), (-.206, .446, .477),
-                         (.214, .446, .456), (.466, .434, .632)], .189, "Walnut")
-    k.screen(trim, -.419, .562, .756, .316, .161, "GoldMetal")
-    trim.loft([(-1.031, .241, .21, .084, .029), (-.406, .177, .744, .119, .046),
-               (.783, .193, .747, .142, .055), (1.074, .311, .321, .103, .041)],
-              "Marine")
-    trim.badge((0, -.764, .483), .113, "GoldMetal", 'Z', .175, "Marine")
-    for s in k.SIDES:
-        # Rolled ski tips and two brass-bound stays, just outboard of the tyres.
-        trim.tube([(s*.581, y, z) for y, z in RUNNER], .058, "Chrome", n=5)
-        trim.strip([[(s*(.581+u), y, z+.049) for u in (-.018, .018)]
-                    for y, z in RUNNER[7:]], "GoldMetal", reverse=s < 0)
-        for y in (-.351, .463):
-            trim.tube([(s*.339, y, .278), (s*.581, y, .079)], .048, "GoldMetal")
-        body.stack([[(s*(x+u), y, z+v) for u, v in c.rounded(w, h, .059)]
-                    for y, x, z, w, h in (
-                        (.239, .391, .342, .113, .142), (.419, .369, .413, .214, .314),
-                        (.715, .333, .496, .302, .322), (.973, .34, .551, .277, .247),
-                        (1.164, .353, .604, .194, .164), (1.227, .335, .638, .121, .081))],
-                   "Slot")
-        trim.tube([(s*x, y, z) for y, x, z in ((-1.304, .071, .388), (-1.046, .167, .384),
-                   (-.61, .346, .423), (-.379, .444, .457), (.203, .45, .39),
-                   (.447, .475, .448), (.739, .489, .531), (1.153, .454, .61))],
-                  .021, "GoldMetal", n=3)
-        trim.badge((s*.45, -.006, .316), .092, "Cream", field="Marine")
-        trim.tube([(s*.399, -.175, .465), (s*.389, .245, .445),
-                   (s*.389, .407, .602), (s*.367, .578, .646)], .036, "Walnut")
-        for y, z in ((-.158, .466), (.211, .448)):
-            trim.profile((s*.398, y, z), [(-.021, .043), (.021, .045)], "GoldMetal", 4, 'Y')
-        # Twin satin loops hold bells inside the curl.
-        trim.tube([(s*.581, -1.166, .71), (s*.581, -1.129, .532),
-                   (s*.581, -1.069, .697)], .025, "Berry")
-        trim.tube([(s*.58, -1.133, .589), (s*.58, -1.022, .47),
-                   (s*.58, -1.028, .407)], .023, "Enamel")
-    k.bells(trim, .581, -1.13, .519, .084)
-    # Swept dorsal fin, with a gold shooting star on both faces.
-    body.prism([(.426, .632), (.661, .869), (1.167, 1.358), (1.299, 1.396),
-                (1.337, 1.351), (1.141, .608), (.831, .543)], -.051, .051, "Slot", 'X')
-    for s in k.SIDES:
-        trim.badge((s*.053, 1.089, 1.049), .158, "GoldMetal", field="Marine")
-        for dy, dz in ((-.042, .042), (0, 0), (.044, -.044)):
-            trim.panel([(s*.055, y+dy, z+dz) for y, z in
-                        ((.579, .669), (.996, .922), (.974, .968))], "GoldMetal", s < 0)
-        trim.tube([(s*.055, .694, .895), (s*.055, 1.174, 1.35),
-                   (s*.055, 1.272, 1.373)], .017, "GoldMetal", n=3)
-    nozzle(trim)
-    c.empty("Exhaust", root, (0, 1.399, .489))
-    trim.block((0, 1.329, .171), (.203, .023, .133), "Rotor")
-    k.plate(trim, 1.342, .161, "11")
-    trim.block((0, .934, .763), (.394, .062, .063), "Chrome")
-    for s in k.SIDES:
-        # Outboard headlamp pods clear the swept nose and front stays.
-        body.stack([[(s*(x+u), y, z+v) for u, v in c.rounded(w, h, .033)]
-                    for x, y, z, w, h in ((.223, -.954, .473, .141, .138),
-                                          (.306, -.655, .449, .183, .157),
-                                          (.384, -.488, .427, .106, .101))], "Slot")
-        trim.tube([(s*.303, -.784, .409), (s*.452, -.572, .37),
-                   (s*.482, -.24, .31)], .042, "Marine")
-    k.lamps(trim, (.223, -.987, .483), (.357, 1.229, .638), .074, brake=(.97, .775))
-    k.finish(root, body, trim)
+    build_car(ASSET, False)

@@ -1,78 +1,99 @@
-"""Foil-blocked gift with a tied tag. Both paper finishes retain the PAPER slot."""
+"""A tall tartan parcel with a double bow and gilded, recolourable PAPER hems."""
 import rally_common as c
+import rally_deco_kit as d
 from rally_props_kit import Mesh
+import wkkit_gifts as g
 
 ASSET = "prop_present"
-BUDGET = 1200
-SIZE = 3.0
-HEIGHT = 3.86
-STRAP = .49
-BOW = 1.19
-METALLIC_PAPER = True
+BUDGET = 2600
+MANIFEST = {
+    "size": [3.19, 4.89, 3.37],
+    "attach": "Static present centred at ground level. Tag faces -Y.",
+    "animated": {},
+    "notes": "Printed tartan with PAPER accent bands and a four-loop satin bow.",
+}
 
 
-def wrapping(root):
-    # Set only the exported PBR factors on this asset's recolourable material.
-    paper = c.material("Paper")
-    if METALLIC_PAPER:
-        bsdf = next(n for n in paper.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-        paper.metallic = bsdf.inputs["Metallic"].default_value = .52
-        paper.roughness = bsdf.inputs["Roughness"].default_value = .31
-    m = Mesh()
-    m.box((0, 0, (HEIGHT-.32)/2), (SIZE, SIZE, HEIGHT-.32), "Paper", .058, .11, 2)
-    m.box((0, 0, HEIGHT-.18), (SIZE+.1, SIZE+.1, .36), "Paper", .046, .12, 2)
-    for z, w, h in ((.125, SIZE+.013, .047), (.216, SIZE+.013, .017),
-                    (HEIGHT-.309, SIZE+.112, .058), (HEIGHT-.07, SIZE+.112, .025)):
-        m.box((0, 0, z), (w, w, h), "GoldMetal", 0, .106, 2)
-    for axis in "XY":
-        for sign in (-1, 1):
-            for i in range(6):
-                for side in (-1, 1):
-                    u = side*(.57 if i % 2 else 1.056)
-                    p = c.axial((0, 0, 0), axis, sign*(SIZE/2+.004), u, .49+.535*i)
-                    m.glint(p, .134 if i % 2 else .092, "Tinsel", axis, height=.14)
-    m.emit("Trim_Wrapping", root)
+def drape(m, sign):
+    """An asymmetric ribbon cascade rolls outward and turns up at its cut edge."""
+    rows = []
+    for x, y, z, width, dy, dz in (
+            (.01, -.12, 4.05, .12, 0, .021), (.34, -.48, 3.958, .16, .048, -.038),
+            (.62, -.925, 4.026, .216, .054, .061), (.81, -1.28, 3.913, .232, .06, .021),
+            (.96, -1.521, 3.896, .236, .041, -.022), (1.04, -1.62, 3.778, .224, .012, -.083),
+            (1.103, -1.611, 3.546, .20, -.044, -.094),
+            (1.091, -1.577, 3.284, .21, -.062, -.051),
+            (1.034, -1.573, 3.053, .218, -.04, .019),
+            (.948, -1.67, 2.934, .231, .018, .09),
+            (.91, -1.692, 2.965, .238, .035, .127)):
+        drop = .245*max(0, 3.76-z) if sign > 0 else 0
+        rows.append([(sign*(x+u*width), y+dy*u-t, z+dz*u+t-drop)
+                     for u, t in ((-1, 0), (1, 0), (1, .029), (-1, .029))])
+    m.stack(rows, "SatinRuby")
+    for j in (2, 3):
+        d.tube(m, [row[j] for row in rows], .012, "Tinsel", 4)
+
+
+def jingle_bells(m):
+    """Two tiny slotted sleigh bells on a loop below the holly."""
+    for s in (-1, 1):
+        x, y, z = s*.142, -.574, 4.077+.040*s
+        d.tube(m, [(s*.024, -.354, 4.251), (s*.107, -.514, 4.221),
+                   (x, y, z+.105)], .017, "FabricTwine", 5)
+        m.profile((x, y, z), [(-.117, .04), (-.083, .096), (-.013, .121),
+                               (.004, .133), (.02, .119), (.086, .089), (.117, .039)],
+                  "GoldMetal", 10)
+        # The blackened sound slit follows the lower hemisphere.
+        d.strip(m, [[(x+u, y+r, z+h) for u in (-.009, .009)]
+                    for r, h in ((-.122, -.024), (-.100, -.083), (-.043, -.118))], "GiftInk")
+        m.cyl((x, y-.116, z-.038), .026, .012, "GiftInk", "Y", 8)
 
 
 def build():
     root = c.new_root(ASSET)
-    wrapping(root)
     m = Mesh()
-    for i in range(2):
-        # Follow the step under the lid, then turn over the top.
-        side = [(SIZE/2-.086, .026), (SIZE/2+.024, .107),
-                (SIZE/2+.024, HEIGHT-.43), (SIZE/2+.079, HEIGHT-.335),
-                (SIZE/2+.079, HEIGHT-.058), (SIZE/2-.024, HEIGHT+.027+i*.044)]
-        path = [(s*x, 0, z) for s in (-1, 1)
-                for x, z in (side[::-1] if s < 0 else side)]
+    g.parcel(m, (3.10, 3.10, 3.86), "WrapPlaidGreen", "SatinRuby", fine=True, width=.514)
+    for level, span in ((.14, 2.948), (3.705, 3.111)):
+        g.hem(m, span, span, level, .092, "Paper", .115)
+        for dz in (-.017, .092):
+            g.hem(m, span+.004, span+.004, level+dz, .017, "GoldMetal", .116)
+    for j in range(4):
         start = len(m.verts)
-        m.sweep(path, c.rounded(.034, STRAP, 0), "RubySilk", loop=True)
-        for edge in (-1, 1):
-            m.sweep([(x, edge*(STRAP/2-.038), z) for x, _, z in path],
-                    [(a*.023, b*.019) for a, b in c.circle(3)], "GiltSilk", loop=True)
-        if i == 0:
-            m.verts[start:] = [(y, -x, z) for x, y, z in m.verts[start:]]
-    m.emit("Trim_Ribbon", root)
-
-    trim = Mesh()
-    trim.bow((0, 0, HEIGHT+.252), BOW, tails=False)
-    for s in (-1, 1):
-        # Flared bias-cut tails drape over the front corners.
-        rows = []
-        for x, y, h in ((.04, 0, .21), (.55, -.57, .075), (.94, -1.42, .066),
-                        (1.02, -1.62, -.066), (1.08, -1.67, -.49),
-                        (1.15, -1.74, -.78 if s < 0 else -.54)):
-            rows.append([(s*(x+u), y-v, HEIGHT+h+v+(u*.29 if h < 0 else 0))
-                         for u, v in c.rounded(.38, .056, 0)])
-        trim.stack(rows, "RubySilk")
-    trim.emit("Trim_Bow", root)
-
-    tag = Mesh()
-    tag.sweep([(0, -.2, HEIGHT+.17), (.36, -1.49, HEIGHT+.09),
-               (.43, -1.615, HEIGHT-.02), (.53, -1.64, HEIGHT-.5)],
-              [(a*.018, b*.018) for a, b in c.circle(5)], "GoldMetal")
-    tag.prism([(.32, 3.24), (.445, 3.45), (.635, 3.41), (.73, 3.14),
-               (.58, 2.59), (.145, 2.71)], -1.663, -1.624, "Cream")
-    tag.ring((.53, -1.666, 3.344), .045, .016, "Brass", n=8, sides=4)
-    tag.glint((.44, -1.67, 2.968), .172, "ClaretTin", points=5)
-    tag.emit("Trim_GiftTag", root)
+        for s in (-1, 1):
+            # Stagger foil stars between the folds of the tartan.
+            for u, z, r in ((1.045, .685, .127), (.701, 2.022+.34*s, .163)):
+                m.glint((s*u, -1.475, z), r, "GoldMetal", points=5, height=.17)
+        d.turned(m, start, (0, 0, 0), j*c.PI/2)
+    m.emit("Trim_Wrapping", root)
+    m = Mesh()
+    # Smaller oblique under-bow and a wide, forward-facing upper pair.
+    g.bow(m, (0, 0, 3.914), 1.026, "SatinRuby", 1.18, tails=False)
+    start = len(m.verts)
+    g.bow(m, (0, -.042, 3.934), 1.267, "SatinRuby", -.123, fine=True, tails=False)
+    # Pull the upper loops upright, leaving a deep opening above the return.
+    m.verts[start:] = [(x, y, 3.934+1.268*(z-3.934)) for x, y, z in m.verts[start:]]
+    for sign in (-1, 1):
+        drape(m, sign)
+    # Back the knot with a short evergreen pick. Two sprigs fan out behind
+    # the upper loops so the parcel has a dressed side facing either lane.
+    back = len(m.verts)
+    for side in (-1, 1):
+        d.sprig(m, (side*.074, -.281, 4.143), .553, .34 if side > 0 else c.PI-.34)
+    for x, z in ((-.075, 4.224), (.078, 4.253), (.009, 4.348)):
+        m.ball((x, -.422, z), (.087,)*3, "RubyGlass", 7, 3)
+    d.turned(m, back, (0, 0, 0), c.PI)
+    m.holly((0, -.419, 4.169), .42)
+    jingle_bells(m)
+    m.emit("Trim_Bow", root)
+    m = Mesh()
+    g.tag(m, (.476, -1.625, 3.555), .873,
+          [(0, -.29, 4.146), (.38, -1.487, 3.953), (.429, -1.603, 3.874)],
+          -.273, ornate=True)
+    m.emit("Trim_GiftTag", root)
+    m = Mesh()
+    for x, y, w, depth, h in ((-.891, 1.32, 1.29, .59, .343), (-1.361, .913, .443, .92, .32),
+                              (-1.231, -1.388, .492, .395, .216),
+                              (.994, 1.336, 1.085, .484, .31), (1.338, 1.035, .474, .697, .263),
+                              (-1.359, -1.117, .469, .847, .241), (1.368, -.773, .443, .83, .266)):
+        g.powder(m, (x, y, 3.883), (w, depth, h), seed=x+2*y, n=12)
+    m.emit("FreshPowder", root)

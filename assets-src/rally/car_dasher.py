@@ -1,96 +1,133 @@
-"""Dasher | coachbuilt speedster with separate cycle wings and a boat tail."""
-import rally_cars_kit as k
+"""Dasher | No. 1, candy red roadster with cycle wings and a star radiator cap.
+
+Wheel_FL/FR/RL/RR spin freely about local X at their hubs.
+DriverSeat (0, .140, .321), SteeringGrip (0, -.188, .598) in Blender XYZ metres.
+Steer_FL/FR pivot about local Z at the front hubs through +/-22 degrees.
+"""
 import rally_common as c
+import wkkit_cars_a as k
 
 ASSET = "car_dasher"
-BUDGET = 2500
+BUDGET = 5000
 PAINT = "D30421"
-FRONT = (-.785, .606, .303, .17)
-REAR = (.801, .642, .331, .204)
-HIP = (.296, .514)
-HOOD = [(-1.162, .501, .492, .484, .072), (-1.091, .515, .588, .54, .106),
-        (-.76, .543, .666, .57, .122), (-.27, .557, .838, .596, .142),
-        (-.129, .54, .912, .566, .112)]
-TAIL = [(.622, .534, .945, .568, .119), (.734, .537, .968, .58, .126),
-        (.924, .511, .882, .514, .133), (1.132, .461, .64, .38, .092),
-        (1.19, .437, .454, .285, .062)]
+AXLES = ((-.695, .606, .242, .187), (.764, .627, .262, .213))
+HIP = (.14, .321)
+OUTLET = (0, 1.205, .292)
+MANIFEST = k.manifest([1.605, .801, 2.412], HIP, OUTLET,
+                      "Open roadster with exposed rear single and separate wings.")
+HOOD = [(-1.106, .397, .418, .386, .065), (-1.028, .419, .497, .442, .081),
+        (-.738, .445, .569, .45, .103), (-.39, .451, .738, .474, .113),
+        (-.343, .433, .759, .436, .096)]
 
 
-def spare(m):
-    """Clamp the spare to the sloping boot just behind the filler cap."""
-    def point(x, y, z):
-        return x, .986+.8849*y+.465*z, .789-.465*y+.8849*z
+def wings(body, m, low):
+    for y, x, r, w in AXLES:
+        for s in k.SIDES:
+            rows = []
+            n = 4 if low else 9
+            for i in range(n+1):
+                u = i*2/n-1
+                angle = u*1.19 + (.25 if y < 0 else 0)
+                width = (w/2+.036)*(1-.3*u**4)
+                section = [(-1, 0), (0, .035), (1, 0)] if low else [
+                    (-1, 0), (-.68, .032), (.5, .042), (.96, .022), (1, 0)]
+                rows.append([(s*(x+width*dx), y+(r+.04+h)*k.sin(angle),
+                              r+(r+.04+h)*k.cos(angle)) for dx, h in section])
+            body.stack(rows, "Slot")
+            m.tube([(s*.258, y, .369), (s*(x-.183), y, 2*r+.018),
+                    (s*(x-.042), y, 2*r+.068)], .024, "Chrome", 'Y', 4)
+            if not low:
+                m.tube([row[-1] for row in rows], .009, k.GOLD, n=3)
+                # A loaded section of the return, up behind the contact patch.
+                k.crust(m, [(a, b, h+.006) for a, b, h in
+                            [row[-1] for row in rows[4:9]]])
 
-    m.stack([[point(r*round(a, 8), r*b, z) for a, b in c.circle(28)]
-             for z, r in ((-.069, .22), (.063, .204))], "Rubber")
-    m.panel([point(.179*a, .179*b, .068) for a, b in c.circle(28)], "Cream")
-    m.panel([point(.125*a, .125*b, .073) for a, b in c.circle(24)], "Rotor")
-    m.panel([point(a*r, b*r, .078) for i, (a, b) in enumerate(c.circle(16))
-             for r in [.118 if i % 2 else .024]], "Silver")
-    m.dome([point(.045*a, .045*b, .079) for a, b in c.circle(8)], point(0, 0, .114), "GoldMetal")
+
+def spare(m, low):
+    """Compact spare on a tilted rack behind the finned cylinder head."""
+    def place(x, v, d):
+        return x, 1.057+.66*v+.7513*d, .651-.7513*v+.66*d
+
+    n = 12 if low else 16
+    profile = [(-.05, .159), (.03, .173), (.055, .145)]
+    if not low:
+        profile.insert(1, (-.032, .177))
+    m.stack([[place(r*a, r*b, d) for a, b in c.circle(n)]
+             for d, r in profile], "TyreWall")
+    m.panel([place(.109*a, .109*b, .058) for a, b in c.circle(n)], k.METAL)
+    m.panel([place(r*a, r*b, .061) for i, (a, b) in enumerate(c.circle(15))
+             for r in [.033 if i%3 == 0 else .107]], "Silver")
+    m.dome([place(.035*a, .035*b, .064) for a, b in c.circle(8)],
+           place(0, 0, .089), k.GOLD)
+    for s in k.SIDES:
+        m.rod((s*.301, 1.024, .469), place(s*.065, 0, -.035), .019, k.METAL, 4)
+    if not low:
+        m.strip([[place(r*a, r*b, .057) for r in (.111, .127)]
+                 for a, b in c.circle(n)], k.WHITE, True)
+
+
+def coachwork(body, m, low):
+    k.bonnet(body, m, HOOD, low)
+    stations = [(y, z+h/2) for y, z, w, h, r in HOOD]
+    k.cars.stripe(m, stations, .079, .082, k.WHITE)
+    k.cars.grille(m, -1.119, .401, .408, .394, "Chrome", 5 if low else 11)
+    # Straight chrome crossbar with equal return bends and bolted overriders.
+    m.tube([(-.536, -1.038, .192), (-.505, -1.129, .192), (-.446, -1.163, .192),
+            (.446, -1.163, .192), (.505, -1.129, .192), (.536, -1.038, .192)],
+           .043, "Chrome", 'Z', 6)
+    for s in k.SIDES:
+        x = s*.351
+        m.block((x, -1.158, .207), (.064, .078, .148), k.METAL)
+        n = 7 if low else 12
+        m.profile((x, -1.175, .303), [(-.019, .073), (0, .079), (.053, .059)],
+                  k.GOLD, n, 'Y')
+        m.dome([(x+.056*u, -1.195, .303+.056*v) for u, v in c.circle(n)],
+               (x, -1.206, .303), "ClearLamp")
+    m.block((0, -1.038, .424), (.773, .069, .057), k.METAL)
+    k.lamps(m, .348, -1.107, .466, .114, low)
+    wings(body, m, low)
+    # Dropped cockpit rails rise into the twin tapered rear shoulders.
+    for s in k.SIDES:
+        body.stack([[(s*(x+u), y, z+v) for u, v in c.rounded(w, h, .044)]
+                    for y, x, z, w, h in ((.39, .382, .382, .152, .345),
+                                      (.59, .398, .451, .165, .454),
+                                      (.88, .408, .411, .131, .383),
+                                      (1.068, .332, .36, .147, .241))], "Slot")
+        m.tube([(s*.336, -.358, .586), (s*.359, -.23, .524),
+                (s*.356, .349, .528), (s*.39, .615, .67)],
+               .023, k.GOLD, n=4)
+        if not low:
+            for i in range(6):
+                y = -.68+.046*i
+                m.panel([(s*(.288+.243*(y+.738+u)), y+u, .459+v+.31*u)
+                         for u, v in c.rounded(.023, .165, 0)], k.DARK, s < 0)
+            m.tube([(s*(w/2+.001), y, z-.065) for y, z, w, h, r in HOOD],
+                   .012, k.GOLD, n=4)
+    m.glint((0, -1.138, .647), .105, k.GOLD, points=5)
+    m.block((0, -1.108, .583), (.068, .075, .058), k.GOLD)
+    if not low:
+        for s in k.SIDES:
+            m.rod((s*.221, -.901, .192), (s*.295, -1.16, .191), .031, k.METAL, 5)
+            m.bead((s*.442, -1.077, .394), .037, "AmberLens")
+        k.holly(m, -1.175, .393, .147)
+        # Bonnet hold-down, buckle and centre hinge.
+        m.tube([(-.286, -.76, .407), (-.273, -.76, .572), (-.182, -.76, .67),
+                (.182, -.76, .67), (.273, -.76, .572), (.286, -.76, .407)],
+               .021, "SaddleLeather", 'Y', 5)
+        m.block((0, -.76, .692), (.083, .051, .013), k.GOLD)
+        m.strip([[(u, y, z+.006) for u in (-.01, .01)] for y, z in stations], "Chrome")
+    k.cars.screen(m, -.388, .628, .694, .346, .026)
+    spare(m, low)
+    k.powertrain(m, HIP, OUTLET, low)
+    k.tail(m, .314, 1.107, .447, "1", low)
+    k.lights(m, [(i*.077, -1.175, .229+.002*i*i) for i in range(-3, 4)], low)
+
+
+def make(name, low):
+    c.define("Screen", "ABD7ED", .1, coat=.72, alpha=.27)
+    k.assemble(name, PAINT, AXLES, HIP, OUTLET, "1", .493, "Silver",
+               k.GOLD, "SaddleLeather", coachwork, low)
 
 
 def build():
-    k.paint(PAINT)
-    root = c.new_root(ASSET)
-    k.wheels(root, FRONT, REAR, "wire")
-    k.cockpit(root, HIP, "Marine", "racer", "FirSilk", "Hide")
-    body, trim = k.Mesh(), k.Mesh()
-    for deck in (HOOD, TAIL):
-        body.loft(deck, "Slot", 2)
-        k.stripe(trim, [(y, z+h/2) for y, z, w, h, r in deck], .09, .104, "Cream")
-    k.sills(body, trim, [(-.16, .452, .788), (-.047, .476, .675),
-                         (.333, .476, .639), (.482, .485, .715),
-                         (.644, .478, .792)], .265)
-    for axle in (FRONT, REAR):
-        k.arches(body, axle, depth=.031, sweep=1.44, steps=10, lip=.002)
-    k.screen(trim, -.181, .792, 1.006, rake=.097)
-    k.grille(trim, -1.169, .506, .469, .55, bars=11)
-    # Centre hinge and raised bonnet spine, between the cream racing stripes.
-    spine = HOOD[:3] + [(-.64, .5496, .707, .576, .125)]
-    body.stack([[(u, y, z+h/2+v) for u, v in
-                 ((-.039, -.005), (0, .036), (.039, -.005))]
-                for y, z, w, h, r in spine], "Slot")
-    trim.strip([[(-.009, y, z+h/2+.033), (.009, y, z+h/2+.033)]
-                for y, z, w, h, r in spine], "Chrome")
-    spare(trim)
-    # Faceted mascot stands proud of the top rail, facing the front camera.
-    trim.dome([(r*a, -1.236, .764+r*b) for i, (a, b) in enumerate(c.circle(10, k.PI/2))
-               for r in [.052 if i % 2 else .118]], (0, -1.267, .766), "GoldMetal")
-    trim.block((0, -1.204, .736), (.085, .074, .059), "GoldMetal")
-    trim.strip([[(x, y, z) for z in (.817, .842)]
-                for x, y in ((-.367, -.118), (0, -.175), (.367, -.118))], "Chrome", reverse=True)
-    trim.block((0, -1.089, .584), (.971, .056, .061), "Chrome")
-    for s in k.SIDES:
-        # Coach line, louvred engine doors and a step between the wings.
-        trim.tube([(s*(w/2+.002), y, z+.085) for y, z, w, h, r in HOOD],
-                  .013, "GoldMetal", n=3)
-        for i in range(7):
-            y = -.715+i*.054
-            trim.panel([(s*(.338+.176*(y+.76+u)), y+u, .521+v+.26*u)
-                        for u, v in c.rounded(.024, .164, 0)], "Rotor", s < 0)
-        for y, x, r, width in (FRONT, REAR):
-            trim.tube([(s*.263, y, r+.045), (s*(x-.033), y, 2*r+.049)],
-                      .033, "Chrome", n=3)
-        trim.tube([(s*.356, -.472, .478), (s*.492, -.423, .451),
-                   (s*.556, -.311, .332), (s*.558, .298, .332),
-                   (s*.601, .395, .356)], .043, "Chrome", 'Z', 4)
-        trim.tube([(s*.37, -.357, .47), (s*.513, -.309, .432),
-                   (s*.558, -.211, .33)], .032, "Silver", 'Z')
-        trim.block((s*.52, -.006, .27), (.245, .89, .067), "Chrome")
-        trim.badge((s*.478, .109, .466), .135)
-    trim.tube([(-.604, -1.103, .286), (-.412, -1.235, .286),
-               (.412, -1.235, .286), (.604, -1.103, .286)], .061, "Chrome", 'Z', 6)
-    # Holly sprig set against the chrome grille below the mascot.
-    for s in k.SIDES:
-        trim.panel([(s*x, -1.222, z) for x, z in
-                    ((0, .565), (.048, .643), (.079, .631), (.151, .673),
-                     (.123, .59), (.088, .597), (.087, .554))], "FirSilk", s > 0)
-    trim.ball((0, -1.232, .582), (.048, .034, .047), "Berry", 6, 1)
-    trim.block((0, 1.144, .319), (.911, .085, .079), "Chrome")
-    trim.profile((0, .688, .826), [(-.025, .05), (.018, .044)], "Chrome", 8)
-    trim.badge((0, -.528, .844), .115, "GoldMetal", 'Z', .055, "Claret")
-    k.lamps(trim, (.406, -1.139, .628), (.193, 1.195, .469), .116)
-    k.plate(trim, 1.213, .424, "1")
-    k.pipe(root, trim, 1.328, .212)
-    k.finish(root, body, trim)
+    make(ASSET, False)

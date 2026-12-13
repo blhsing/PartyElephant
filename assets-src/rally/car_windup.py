@@ -1,118 +1,158 @@
-"""Wind-Up | riveted, checkerboard tin racer with a butterfly clock key."""
-import math
+"""Wind-Up. Brass clock grille and a rotating butterfly key above the motor.
+
+Wheel_FL/FR/RL/RR roll continuously about hub-local X. Steer_FL/FR
+turn +/-20 degrees about local Z at the front hubs. Key turns freely
+about local Z at the vertical bearing (0, .782, .682).
+"""
+from math import pi, cos, sin
 import rally_common as c
-import rally_cars_kit as k
+import rally_deco_kit as deco
+import wkkit_cars_b as k
 
 ASSET = "car_windup"
-BUDGET = 2500
-PAINT = "FFC400"
-FRONT = (-.612, .597, .248, .182)
-REAR = (.608, .607, .278, .203)
-HIP = (.055, .46)
-KEY_PIVOT = (0, .815, .69)
-KEY_RADIUS = .187
-HOOD = [(-.946, .488, .426, .451, .089), (-.865, .527, .526, .548, .113),
-        (-.594, .536, .642, .61, .153), (-.355, .487, .867, .55, .126)]
-TAIL = [(.383, .498, .881, .569, .158), (.488, .524, .91, .612, .169),
-        (.692, .505, .768, .554, .148), (.868, .458, .534, .445, .118),
-        (1.026, .409, .216, .253, .067)]
+BUDGET = 5000
+KEY = (0, .782, .682)
+EXHAUST = (0, 1.201, .444)
+MANIFEST = k.manifest([1.526, 1.312, 2.395], EXHAUST,
+                      "No. 10. Animate Key independently of the road wheels.", KEY)
+BONNET = [(-1.068, .46, .468, .436, .108), (-.978, .46, .568, .508, .112),
+          (-.694, .468, .678, .544, .126), (-.456, .452, .817, .478, .103),
+          (-.404, .441, .808, .418, .114)]
 
 
-def winding_key(root, trim):
-    trim.profile(KEY_PIVOT, [(-.075, .123), (.075, .096)], "Steel", 10)
+def winding_key(root, m, low):
+    m.profile(KEY, [(-.173, .134), (.048, .133), (.093, .093)], k.METAL, 10)
+    m.profile(KEY, [(.058, .124), (.082, .12)], k.GOLD, 10)
     key = k.Mesh()
+    # Pear-shaped forged loops with open centres and a shared flattened tang.
+    n = 9 if low else 14
     for s in k.SIDES:
-        key.ring((s*.209, 0, 0), KEY_RADIUS, .057, "GoldMetal", n=12, sides=5)
-    # Rake the handle, leaving the spindle and local animation axis vertical.
-    key.verts = [(x, .94*y+.341*z, .594+.94*z-.341*y) for x, y, z in key.verts]
-    key.profile((0, 0, 0), [(0, .062), (.524, .062), (.603, .094),
-                            (.665, .052)], "GoldMetal", 8)
-    key.emit("Key", root, pos=KEY_PIVOT)
+        rows = []
+        for a, b in c.circle(n):
+            x, z = .204+.182*a, .421+.157*b+.038*a
+            rows.append([(s*(x+.049*a*u), .042*v, z+.049*b*u)
+                         for u, v in c.circle(4 if low else 6)])
+        key.stack(rows, k.GOLD, loop=True)
+    key.profile((0, 0, 0), [(.064, .052), (.298, .052), (.382, .084),
+                (.456, .047)], k.GOLD, 6 if low else 10)
+    if not low:
+        key.profile((0, 0, 0), [(.163, .058), (.214, .058)], k.RED, 8)
+        for s in k.SIDES:
+            key.dome([(.049*a, s*.071, .376+.049*b) for a, b in c.circle(10)],
+                     (0, s*.106, .376), k.RED, s > 0)
+        for s in k.SIDES:
+            deco.bead(m, (s*.116, .722, .722), .033, "RubyGlass")
+    # A three-quarter rest angle leaves the openings legible from the side.
+    # Rotate only the forging. The bearing and animation axes stay vertical.
+    deco.turned(key, 0, (0, 0, 0), pi/7)
+    key.emit("Key", root, pos=KEY)
 
 
-def clockworks(m, s):
-    # A glass porthole inside the toothed race plate reveals the mainspring.
-    m.panel([(s*.476, a*.103, .525+b*.103) for a, b in c.circle(12)], "Marine", s < 0)
-    m.strip([[(s*.48, math.cos(t)*r, .525+math.sin(t)*r)
-              for r in (.008+i*.007, .027+i*.007)]
-             for i in range(11) for t in [i*math.pi/3]], "Tinsel", reverse=s < 0)
-    m.panel([(s*.485, r*a, .525+r*b) for i, (a, b) in enumerate(c.circle(10, math.pi/2))
-             for r in [.024 if i % 2 else .044]], "Cream", s < 0)
-
-    def point(y, z, relief):
-        # Match the two pitches of the bonnet panels.
-        slope = .471 if y > -.594 else .214
-        return s*(.321+(y+.594)*slope+relief), y, z
-
-    m.strip([[point(y, z, .006) for z in (.501, .681)]
-             for y in (-.858, -.594, -.379)], "Marine", reverse=s > 0)
-    m.panel([point(-.49+a*r, .633+b*r, .016)
-             for i, (a, b) in enumerate(c.circle(24))
-             for r in [.093 if i % 4 in (1, 2) else .073]], "GoldMetal", s < 0)
-    m.panel([point(-.49+.041*a, .633+.041*b, .022)
-             for a, b in c.circle(8)], "Rotor", s < 0)
-    for i in range(4):
-        y = -.814+i*.071
-        m.panel([point(y+a*.016, .658+b*.016, .013)
-                 for a, b in c.circle(4)], "Chrome", s < 0)
+def chronometer(m, low):
+    z = .471
+    n = 12 if low else 20
+    m.profile((0, 0, z), [(-1.05, .218), (-1.108, .213), (-1.121, .189)],
+              k.GOLD, n, 'Y')
+    m.panel([(.174*a, -1.125, z+.174*b) for a, b in c.circle(n)], k.BLUE)
+    for i, (a, b) in enumerate(c.circle(12)):
+        if not low or i % 3 == 0:
+            m.panel([(a*r-b*w, -1.13, z+b*r+a*w)
+                     for r, w in ((.125, -.008), (.159, -.014), (.159, .014), (.125, .008))],
+                    k.GOLD if i % 3 else k.WHITE)
+    for a, b in ((.115, .079), (-.079, .052)):
+        m.panel([(0, -1.135, z-.023), (a, -1.135, z+b), (0, -1.135, z+.019)],
+                k.WHITE, a < 0)
+    if not low:
+        # Sweep second hand with a counterweight and a jewelled centre pin.
+        m.panel([(-.033, -1.14, z+.024), (.084, -1.14, z-.135),
+                 (.006, -1.14, z+.006)], k.RED)
+        for a, b in c.circle(4, pi/4):
+            deco.bead(m, (.188*a, -1.119, z+.188*b), .012, "Chrome", 5)
+    deco.bead(m, (0, -1.143, z), .024, k.RED, 6)
 
 
-def deck_springs(m):
-    # Incline the spring drums forward on the rear shoulders, below the
-    # butterfly's swept volume. The outer faces point toward the front wheels.
+def gear(m, s, low):
+    # Brass teeth outside a dark spring barrel. The star pins the inner end.
+    y, z = .747, .688
+    m.profile((s*.383, y, z), [(-.056, .126), (.056, .126)], k.BLUE, 10, 'X')
+    m.panel([(s*.441, y+r*a, z+r*b) for i, (a, b) in enumerate(c.circle(24 if low else 36))
+             for r in [.149 if i % 4 in (1, 2) else .121]], k.GOLD, s < 0)
+    m.panel([(s*.444, y+.096*a, z+.096*b) for a, b in c.circle(12)], k.BLUE, s < 0)
+    if low:
+        return
+    m.strip([[(s*.447, y+r*cos(t), z+r*sin(t)) for r in (.013+i*.004, .031+i*.004)]
+             for i in range(16) for t in [i*pi/4]], "GoldMetal", reverse=s < 0)
+    m.panel([(s*.451, y+r*a, z+r*b) for i, (a, b) in enumerate(c.circle(10, pi/2))
+             for r in [.019 if i % 2 else .043]], k.WHITE, s < 0)
+
+
+def build_car(asset, low):
+    root, body, m = k.start(asset, "FFC400", low, EXHAUST, "10", k.BLUE,
+                            k.GOLD, "SeatLeather", .631)
+    body.loft(BONNET, "Slot", 1 if low else 2)
+    body.loft([(.399, .454, .864, .471, .13), (.49, .459, .861, .493, .144),
+               (.664, .408, .442, .352, .106), (.939, .447, .298, .273, .075)], "Slot")
+    k.motor(m, low, k.RED, EXHAUST)
+    chronometer(m, low)
+    winding_key(root, m, low)
+    m.block((0, -1.004, .426), (.892, .065, .051), k.METAL)
     for s in k.SIDES:
-        def point(u, v, d):
-            return (s*(.328+.707*u-.4*v+.583*d), .694+.707*u+.4*v-.583*d,
-                    .786+.825*v+.566*d)
-
-        m.stack([[point(r*a, r*b, depth) for a, b in c.circle(12)]
-                 for depth, r in ((-.111, .129), (0, .166))], "Marine")
-        m.strip([[point(r*math.cos(t), r*math.sin(t), .009)
-                  for r in (.012+i*.0065, .044+i*.0065)]
-                 for i in range(18) for t in [i*math.pi/4]], "GoldMetal", reverse=s < 0)
+        k.lamp(m, (s*.36, -1.049, .517), .092, low)
+        gear(m, s, low)
+        # Crown the cycle wings above the steering sweep and taper both tips.
+        for y, track, r, width in (k.FRONT, k.REAR):
+            count = 4 if low else 8
+            section = [(-1, .042), (0, .084), (1, .042)] if low else [
+                (-1, .042), (-.61, .077), (.59, .079), (1, .049), (.86, .036)]
+            rows = []
+            for i in range(count+1):
+                u = 2*i/count-1
+                t = .97*u-.04
+                span = (.5*width+.016)*(1-.23*u**4)
+                rows.append([(s*(track+span*x), y+sin(t)*(r+d), r+cos(t)*(r+d))
+                             for x, d in section])
+            body.stack(rows, "Slot")
+            if not low:
+                # Enamel stripe follows the crown between rolled edges.
+                m.strip([[(s*(track+u), y+sin(t)*(r+.082), r+cos(t)*(r+.082))
+                          for u in (-.022, .022)]
+                         for i in range(count+1) for t in [i*1.94/count-1.01]],
+                        k.BLUE, reverse=s < 0)
+            m.tube([(s*.307, y, .358), (s*.464, y, 2*r+.048),
+                    (s*.61, y, 2*r+.056)], .023, "Chrome", 'Y', 4)
+        m.strip([[(s*(.108+u), y, z+h/2+.004) for u in (-.038, .038)]
+                 for y, z, _, h, _ in BONNET], k.BLUE, reverse=s < 0)
+        # Checker tape across the sill above the competition plate.
+        m.panel([(s*.554, .009+u, .513+v) for u, v in c.rounded(.576, .112, 0)],
+                k.BLUE, s < 0)
+        for i in range(8):
+            m.panel([(s*.556, -.243+.072*i+u, .485+.056*(i % 2)+v)
+                     for u, v in c.rounded(.072, .056, 0)], k.WHITE, s < 0)
+        if not low:
+            deco.bead(m, (s*.422, -1.039, .45), .035, "AmberMarker")
+            m.tube([(s*.337, -.398, .655), (s*.337, -.252, .663),
+                    (s*.337, .172, .685), (s*.337, .301, .729),
+                    (s*.337, .425, .733)], .022, k.GOLD, n=5)
+            for i in range(5):
+                y = -.93+.046*i
+                m.panel([(s*(.289+.194*(y+u+.17*v+.978)), y+u+.17*v, .49+v)
+                         for u, v in c.rounded(.024, .164, 0)], k.DARK, s < 0)
+            for i in range(3):
+                y = -.249+.039*i
+                m.panel([(s*.56, y+u+.23*v, .371+v) for u, v in
+                         c.rounded(.031, .098, 0)], k.RED, s < 0)
+            m.badge((s*.559, .217, .372), .068, k.GOLD, field=k.BLUE)
+    m.badge((0, -.822, .733), .111, k.WHITE, 'Z', .092, k.RED)
+    if not low:
+        deco.bow(m, (0, -1.084, .683), .117, tails=False)
+        # Leather bonnet catches hook over the divide in the yellow panels.
+        for s in k.SIDES:
+            m.tube([(s*.346, -.662, .487), (s*.353, -.662, .611),
+                    (s*.317, -.662, .7), (s*.218, -.662, .735)],
+                   .018, "SaddleLeather", 'Y', 4)
+            m.block((s*.355, -.662, .569), (.016, .06, .04), k.GOLD)
+    k.finish(root, body, m)
 
 
 def build():
-    k.paint(PAINT)
-    root = c.new_root(ASSET)
-    k.wheels(root, FRONT, REAR, "brass")
-    k.cockpit(root, HIP, "Claret", "santa", "Enamel", "FirSilk")
-    body, trim = k.Mesh(), k.Mesh()
-    body.loft(HOOD, "Slot", 2)
-    body.loft(TAIL, "Slot")
-    k.sills(body, trim, [(-.375, .446, .75), (-.202, .465, .713),
-                         (.18, .465, .691), (.408, .451, .767)], .225, "Chrome")
-    for axle in (FRONT, REAR):
-        k.arches(body, axle, depth=.106, sweep=1.87, steps=10, lip=.062, style="pontoon")
-    k.screen(trim, -.411, .752, .919, .323, frame="GoldMetal")
-    k.grille(trim, -.957, .49, .439, .512, "GoldMetal", 6)
-    trim.block((0, -.875, .461), (1.228, .114, .083), "Steel")
-    trim.block((0, -.984, .228), (1.032, .077, .079), "Chrome")
-    trim.block((0, .965, .389), (.463, .069, .148), "Steel")
-    trim.block((0, 1.008, .312), (.63, .076, .057), "Chrome")
-    for s in k.SIDES:
-        clockworks(trim, s)
-        trim.block((s*.487, .008, .221), (.236, .732, .099), "Steel")
-        # A single navy backing keeps the staggered checks on one continuous panel.
-        trim.panel([(s*.47, y, .384+z) for y, z in c.rounded(.64, .23, 0)], "Marine", s < 0)
-        for i in range(5):
-            trim.panel([(s*.471, (i-2)*.128+y, .3265+(i % 2)*.115+z)
-                        for y, z in c.rounded(.128, .115, 0)], "Snow", s < 0)
-        for i in range(4):
-            trim.panel([(s*.473, -.207+i*.138+.014*a, .65+.014*b)
-                        for a, b in c.circle(4)], "Chrome", s < 0)
-        # Stamp a toothed brass escutcheon around each race badge.
-        trim.panel([(s*.472, y*.14*r, .525+z*.14*r)
-                    for i, (y, z) in enumerate(c.circle(24))
-                    for r in [1 if i % 4 in (1, 2) else .812]], "GoldMetal", s < 0)
-    k.stripe(trim, [(y, z+h/2) for y, z, w, h, r in HOOD], .102, .068, "Marine")
-    trim.badge((0, -.72, .828), .112, "Cream", 'Z', .146, "Marine")
-    # Two ruby jewel bearings on the key pedestal.
-    for s in k.SIDES:
-        trim.ball((s*.113, .815, .724), (.038, .038, .038), "Berry", 4, 1)
-    deck_springs(trim)
-    winding_key(root, trim)
-    k.lamps(trim, (.352, -.954, .5), (.151, 1.01, .389))
-    k.plate(trim, 1.047, .368, "0")
-    k.pipe(root, trim, 1.139, .182)
-    k.finish(root, body, trim)
+    build_car(ASSET, False)

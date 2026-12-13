@@ -1,12 +1,14 @@
-"""Snow fir with lights trim."""
-from rally_deco_kit import fir
+"""8 m star-topped spruce with multicolour fairy lights and seven baubles.
+
+Static nodes. Wind sway weight = normalised local height, game bends in the vertex shader.
+"""
+import wkkit_trees as trees
 
 ASSET = "deco_fir_large"
-BUDGET = 5500
-HEIGHT = 8
-RADIUS = 3.04
-TIERS = (13, 12, 11, 11, 10, 10, 10)
+BUDGET = 6000
+MANIFEST = trees.manifest([6.221, 8, 5.871],
+                          "Star-topped spruce with multicolour fairy lights and seven baubles")
 
 
 def build():
-    fir(ASSET, HEIGHT, RADIUS, TIERS, "lights")
+    trees.spruce(ASSET, 2, 0, "lights")
