@@ -125,10 +125,23 @@ public sealed partial class PopBalloonBatch : Node3D
         var mat = Mg.Mat("pop_balloon");
         _bal = Mg.Multi(PopBalloonMeshes.Balloon, rigs * PerRig, mat, "Balloons");
         _bal.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
-        var smat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("EDE6D8"), VertexColorUseAsAlbedo = false };
+        var smat = NearFade(new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("EDE6D8"), VertexColorUseAsAlbedo = false });
         _str = Mg.Multi(PopBalloonMeshes.String, rigs * PerRig * 2, smat, "Strings");
         _bal.Layers = layer; _str.Layers = layer;
         AddChild(_bal); AddChild(_str);
+    }
+
+    /// <summary>Near-camera dissolve of the balloon family (balloons, strings, shreds): fully gone closer than <see cref="FadeNear"/> m, whole from <see cref="FadeFar"/> m.
+    /// The latex shader (pop_balloon) has the same numbers as uniforms <c>fade_near</c> / <c>fade_far</c>; particles use MgParticles <c>near_fade</c>.</summary>
+    public const float FadeNear = 0.9f, FadeFar = 2.6f;
+
+    /// <summary>Turns on the dithered near-camera fade of a standard material (strings, whips). Returns it.</summary>
+    public static T NearFade<T>(T m) where T : BaseMaterial3D
+    {
+        m.DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelDither;
+        m.DistanceFadeMinDistance = FadeNear;
+        m.DistanceFadeMaxDistance = FadeFar;
+        return m;
     }
 
     /// <summary>The batch of a parent and layer (created on first use, with room for 48 karts).</summary>

@@ -7,16 +7,30 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 instance uniform vec4 tint : source_color = vec4(1.0);
 uniform float gloss = 0.12;
 uniform float translucency = 0.55;
+// near-camera dissolve (PopBalloonBatch.FadeNear / FadeFar): measured from the balloon's centre minus half its radius, so one balloon dissolves as a whole;
+// centre_y = height of the centre in mesh units (0.75 for the balloon, 0 for shreds)
+uniform float fade_near = 0.9;
+uniform float fade_far = 2.6;
+uniform float centre_y = 0.75;
 
 varying vec3 lpos;
+varying float near_k;
 
 float hash21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
 
 void vertex() {
 	lpos = VERTEX;
+	vec3 c = (MODEL_MATRIX * vec4(0.0, centre_y, 0.0, 1.0)).xyz;
+	float r = length(MODEL_MATRIX[0].xyz) * 0.5;
+	near_k = smoothstep(fade_near, fade_far, length(c - CAMERA_POSITION_WORLD) - r * 0.5);
 }
 
 void fragment() {
+	if (near_k < 0.999) {
+		// interleaved gradient noise: a fine, stable dither (TAA / FXAA friendly)
+		float ign = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		if (near_k <= ign) discard;
+	}
 	vec3 n = normalize(NORMAL);
 	vec3 v = normalize(VIEW);
 	float ndv = clamp(dot(n, v), 0.0, 1.0);
@@ -32,12 +46,12 @@ void fragment() {
 	CLEARCOAT_ROUGHNESS = 0.04;
 	RIM = 0.3;
 	RIM_TINT = 0.7;
-	// window reflection in view space: a rounded rectangle upper left, a small dot lower right
+	// window reflection in view space: a soft rounded rectangle upper left (soft edged like a real softbox on latex), a small dot lower right
 	vec2 q = n.xy;
 	vec2 w = abs(q - vec2(-0.36, 0.42)) - vec2(0.115, 0.17);
-	float win = 1.0 - smoothstep(0.0, 0.035, length(max(w, 0.0)) + min(max(w.x, w.y), 0.0));
+	float win = 1.0 - smoothstep(-0.03, 0.09, length(max(w, 0.0)) + min(max(w.x, w.y), 0.0));
 	win *= smoothstep(0.1, 0.4, n.z);
 	float dotl = 1.0 - smoothstep(0.03, 0.07, length(q - vec2(0.42, -0.4)));
-	vec3 glowc = latex * edge * translucency * 0.55 + vec3(1.0) * (win * 0.85 + dotl * 0.3);
+	vec3 glowc = latex * edge * translucency * 0.55 + vec3(1.0) * (win * 0.6 + dotl * 0.22);
 	EMISSION = glowc;
 }

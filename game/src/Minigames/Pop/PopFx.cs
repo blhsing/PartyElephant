@@ -34,17 +34,28 @@ public sealed partial class PopFx : Node3D
         Name = "PopFx_" + layer;
         _rng.Seed = 7711;
         _p = new MgParticles(capacity) { Layers = layer };
+        NearFade(_p);
         AddChild(_p);
         var latex = Mg.Mat("pop_balloon");
-        _shredMm = Mg.Multi(PopBalloonMeshes.Shard, MaxShreds, latex, "Shreds");
+        var shredLatex = Mg.Mat("pop_balloon", ("centre_y", 0f));
+        _shredMm = Mg.Multi(PopBalloonMeshes.Shard, MaxShreds, shredLatex, "Shreds");
         _shredMm.Layers = layer;
         _shredMm.Multimesh.VisibleInstanceCount = 0;
-        var cream = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("EDE6D8") };
+        var cream = PopBalloonBatch.NearFade(new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("EDE6D8") });
         _whipMm = Mg.Multi(PopBalloonMeshes.String, MaxWhips, cream, "Whips");
         _whipMm.Layers = layer; _whipMm.Multimesh.VisibleInstanceCount = 0;
         _flyMm = Mg.Multi(PopBalloonMeshes.Balloon, MaxFly, latex, "FlyingBalloons");
         _flyMm.Layers = layer; _flyMm.Multimesh.VisibleInstanceCount = 0;
         AddChild(_shredMm); AddChild(_whipMm); AddChild(_flyMm);
+    }
+
+    /// <summary>Turns on the near-camera fade of a particle layer (mg_particles <c>near_fade</c>): confetti, talc, sparkles and snow spray thin out inside about
+    /// <see cref="PopBalloonBatch.FadeFar"/> m and are gone before 0.8 m, so a pop or a rooster tail right at the lens never fills the frame.</summary>
+    public static void NearFade(MgParticles p)
+    {
+        if (p.MaterialOverride is not ShaderMaterial m) return;
+        m.SetShaderParameter("near_fade", 1f);
+        m.SetShaderParameter("near_full", PopBalloonBatch.FadeFar + 0.2f);
     }
 
     private float R(float a, float b) => _rng.RandfRange(a, b);

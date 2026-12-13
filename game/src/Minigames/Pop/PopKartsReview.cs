@@ -11,7 +11,9 @@ namespace PartyElephant.Game.Minigames;
 /// Review scene of the Jingle Pop kart layer (not part of the game flow): N karts with avatars and balloons drive circles on snow, balloons pop, a balloon is
 /// stolen, a kart is knocked out and turns into a gremlin, status effects and every projectile type are shown. Run:
 /// <code>tools\godot\run.ps1 -EngineArgs "res://src/Minigames/Pop/PopKartsReview.tscn" -GameArgs "--win --mute --attach --pop-karts=36 --shot=C:\tmp\a.png --shot-at=3,6 --quit-at=8"</code>
-/// <c>--pop-cam=overview|close|balloons|steal|gremlin|status|proj</c> pins the camera; otherwise it follows a script of the first 18 seconds.
+/// <c>--pop-cam=overview|close|balloons|steal|gremlin|status|proj|threeq|rear|near|snow|snownear</c> pins the camera (<c>--pop-subject=N</c>: the kart the close modes
+/// look at); otherwise it follows a script of the first 18 seconds. The perf line logs GPU and render-CPU time of the main viewport; <c>--pop-camdist=10|60</c>
+/// forces every kart to the near (textured, turning wheels) or far (_lod) level of detail for cost checks.
 /// </summary>
 public partial class PopKartsReview : Node3D
 {
@@ -34,11 +36,15 @@ public partial class PopKartsReview : Node3D
     private Snowfall? _snow;
     private PopTrackLayer _tracks = null!;
     private int _surfaceArg = -1;
+    private int _subject;
+    private double _gpuSum, _cpuSum;
 
     public override void _Ready()
     {
         N = Math.Clamp(Args.Int("pop-karts") ?? 12, 1, 36);
         _camMode = Args.Value("pop-cam") ?? "";
+        _subject = Math.Clamp(Args.Int("pop-subject") ?? 0, 0, 35);
+        RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         BuildWorld();
         var ids = Mg.AvatarIds;
         _surfaceArg = Args.Int("pop-surface") ?? -1;
@@ -91,7 +97,7 @@ public partial class PopKartsReview : Node3D
         for (int i = 0; i < N; i++) Drive(i, dt);
         // projectiles
         var pj = new List<PopProj>();
-        if (_t > 11 || _camMode == "proj")
+        if (_t > 11 || _camMode is "proj" or "snow" or "snownear")
         {
             float a = (float)_t;
             pj.Add(new PopProj(1, 0, 6 + Mathf.Sin(a) * 2, 1.2f, -8 + a % 3, 0.3f, 0, 0));
@@ -170,7 +176,7 @@ public partial class PopKartsReview : Node3D
         }
         if (i == 1 && _t > 3 && _t < 5.5) p.Ghost = true;
         _poses[i] = p;
-        float cd = (_cam.GlobalPosition - pos).Length();
+        float cd = Args.Int("pop-camdist") is { } forced ? forced : (_cam.GlobalPosition - pos).Length();   // forced: every kart near (10) or far (200) for cost checks
         _rigs[i].Apply(p, dt, _t, cd);
     }
 
@@ -180,9 +186,24 @@ public partial class PopKartsReview : Node3D
         string m = _camMode;
         if (m == "")
             m = _t < 2.8 ? "overview" : _t < 5.5 ? "close" : _t < 8.8 ? "steal" : _t < 11 ? "gremlin" : _t < 13.5 ? "status" : _t < 16 ? "proj" : "overview";
-        var p0 = _poses[0].Pos;
+        int sj = Math.Min(_subject, N - 1);
+        var p0 = _poses[sj].Pos;
+        var f0 = new Vector3(Mathf.Sin(_poses[sj].Yaw), 0, -Mathf.Cos(_poses[sj].Yaw));
+        var s0 = new Vector3(-f0.Z, 0, f0.X);
         switch (m)
         {
+            case "threeq":      // front three-quarter view of the subject at about 5.5 m (the duel framing)
+                pos = p0 + f0 * 4.2f + s0 * 3.2f + Vector3.Up * 1.9f; look = p0 + Vector3.Up * 1.0f; break;
+            case "rear":        // chase from behind and above at 6 m (balloons between camera and kart)
+                pos = p0 - f0 * 5.5f + Vector3.Up * 2.6f; look = p0 + Vector3.Up * 0.9f; break;
+            case "near":        // the lens 1.6 m from the balloon bunch: it must dissolve
+                pos = _rigs[sj].BalloonWorldPos(0) - f0 * 1.6f + s0 * 0.4f; look = p0 + Vector3.Up * 0.6f + f0 * 3f; break;
+            case "snow":        // a thrown snowball at 3.2 m (relief) ...
+            case "snownear":    // ... and at 1.0 m (culled)
+            {
+                float a = (float)_t; var sb = new Vector3(6 + Mathf.Sin(a) * 2, 1.2f, -8 + a % 3);
+                pos = sb + (m == "snow" ? new Vector3(0.9f, 0.8f, 3.0f) : new Vector3(0.4f, 0.3f, 0.9f)); look = sb; break;
+            }
             case "close":
                 { var f = new Vector3(Mathf.Sin(_poses[0].Yaw), 0, -Mathf.Cos(_poses[0].Yaw)); pos = p0 - f * 7 + Vector3.Up * 3.2f + new Vector3(f.Z, 0, -f.X) * 2f; look = p0 + Vector3.Up * 1.6f + f * 2; break; }
             case "balloons":
@@ -204,15 +225,18 @@ public partial class PopKartsReview : Node3D
             default:
                 pos = new Vector3(0, N > 12 ? 62 : 40, N > 12 ? 78 : 52); look = Vector3.Zero; break;
         }
-        _cam.GlobalPosition = _cam.GlobalPosition.Lerp(pos, Mathf.Min(1, (float)dt * (m == "overview" ? 2 : 5)));
+        bool snap = m is "near" or "snow" or "snownear" or "threeq" or "rear";
+        _cam.GlobalPosition = snap ? pos : _cam.GlobalPosition.Lerp(pos, Mathf.Min(1, (float)dt * (m == "overview" ? 2 : 5)));
         _cam.LookAt(look);
     }
 
     private void Perf(double delta)
     {
         _frames++; _perfT += delta;
+        var vp = GetViewport().GetViewportRid();
+        _gpuSum += RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp); _cpuSum += RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp);
         if (_perfT < 2.0) return;
-        Log.Info("popreview", $"perf n={N} fps={Engine.GetFramesPerSecond():0} frame={_perfT / _frames * 1000:0.0}ms draws={Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0} prims={Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):0} fx={_fx.Alive}");
-        _perfT = 0; _frames = 0;
+        Log.Info("popreview", $"perf n={N} fps={Engine.GetFramesPerSecond():0} frame={_perfT / _frames * 1000:0.0}ms gpu={_gpuSum / _frames:0.00}ms rcpu={_cpuSum / _frames:0.00}ms draws={Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0} prims={Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):0} fx={_fx.Alive}");
+        _perfT = 0; _frames = 0; _gpuSum = 0; _cpuSum = 0;
     }
 }

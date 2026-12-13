@@ -17,6 +17,8 @@ namespace PartyElephant.Game.Minigames;
 public sealed class PopKartRig
 {
     private const int MaxB = PopBalloonBatch.PerRig;
+    /// <summary>Balloon size (the mesh is 1.0 wide, 1.4 tall: these are about 0.62 x 0.87 m) and string length from the anchor behind the seat.</summary>
+    public const float BalloonScale = 0.62f, BalloonString = 1.3f;
     private static readonly Color StringCream = new("EDE6D8");
 
     public Node3D Root { get; }
@@ -38,7 +40,7 @@ public sealed class PopKartRig
     public int BalloonCount => _count;
     public event Action<Vector3, Color, int>? BalloonLost;
 
-    private readonly RallyKartModel _model;
+    private readonly KartWheelModel _model;
     private readonly PopWheelRig _wheels;
     private readonly MeshInstance3D? _hullMi;
     private readonly Dictionary<string, Variant> _paint = new();
@@ -67,8 +69,8 @@ public sealed class PopKartRig
     {
         Id = id; Seat = seat; PlayerName = name; Layer = layer; _parent = parent;
         BalloonColor = Mg.SlotColor(seat);
-        _model = RallyKartModels.Get(car);
         var wm = KartWheelModels.Get(car);
+        _model = wm;
         Root = new Node3D { Name = "PopKart" + id + (layer == PopLayers.Replay ? "_r" : "") };
         var paint = Mg.Mat("pop_kart");
         void InitParams(MeshInstance3D mi)
@@ -77,7 +79,7 @@ public sealed class PopKartRig
             mi.SetInstanceShaderParameter("color2", Mg.SlotColor2(seat));
             mi.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(seat));
         }
-        _body = new MeshInstance3D { Name = "Body", Mesh = _model.Body, MaterialOverride = paint, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _body = new MeshInstance3D { Name = "Body", Mesh = _model.Far, MaterialOverride = _model.NeedsOverride ? paint : null, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         InitParams(_body);
         Root.AddChild(_body);
         var hullMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("3A2348") };
@@ -137,7 +139,7 @@ public sealed class PopKartRig
         index = Math.Clamp(index, 0, MaxB - 1);
         var d = (_bp[index] - _anchorW);
         d = d.LengthSquared() < 1e-4f ? Vector3.Up : d.Normalized();
-        return _bp[index] + d * 0.72f;
+        return _bp[index] + d * (0.72f * BalloonScale);
     }
 
     // ------------------------------------------------------------------ per frame
@@ -292,9 +294,9 @@ public sealed class PopKartRig
             for (int i = _count; i < n; i++) { _inf[i] = 0.001f; _bp[i] = _anchorW + up * 0.2f; _bv[i] = up * 2f; }
         _count = n;
 
-        // rest layout: a fan above the driver
-        float spread = n switch { 1 => 0f, 2 => 0.52f, 3 => 0.6f, _ => 0.7f };
-        float L = 1.45f;
+        // rest layout: a tight bunch whose centres float about 1.4 m above the driver's head (knots about 1.25 m up the strings)
+        float spread = n switch { 1 => 0f, 2 => 0.32f, 3 => 0.37f, _ => 0.44f };
+        float L = BalloonString;
         for (int i = 0; i < MaxB; i++)
         {
             if (i >= n) { _batch.HideBalloon(_slot + i, 0); continue; }
@@ -303,7 +305,8 @@ public sealed class PopKartRig
             // rotate the fan with the kart so the layout does not swim when it turns
             off = Root.GlobalBasis * off;
             var target = _anchorW + up * (L + 0.1f * Mathf.Sin((float)age * 1.9f + i * 1.7f)) + off;
-            target -= p.Vel * 0.11f;
+            // they trail a little behind at speed (capped: a chase camera must still see the kart under them)
+            target -= (p.Vel * 0.06f).LimitLength(0.7f);
             target += new Vector3(Mathf.Sin((float)age * 1.3f + i), 0, Mathf.Cos((float)age * 1.1f + i * 2f)) * 0.05f;
             var acc = (target - _bp[i]) * 38f - _bv[i] * 6.5f;
             _bv[i] += acc * dt;
@@ -315,7 +318,8 @@ public sealed class PopKartRig
             {
                 var d = _bp[i] - _bp[j]; d.Y = 0;
                 float l = d.Length();
-                if (l < 0.95f && l > 1e-4f) { var push = d / l * (0.95f - l) * 0.5f; _bp[i] += push; _bp[j] -= push; }
+                const float gap = 0.95f * BalloonScale;
+                if (l < gap && l > 1e-4f) { var push = d / l * (gap - l) * 0.5f; _bp[i] += push; _bp[j] -= push; }
             }
         _squash = Mathf.Max(0, _squash - dt * 3f);
         bool strings = camDist < 160f;
@@ -325,11 +329,11 @@ public sealed class PopKartRig
             if (_inf[i] < 1f) _inf[i] = Mathf.Min(1f, _inf[i] + dt * 2.2f);
             // keep the string no longer than its length
             var rel = _bp[i] - _anchorW;
-            float maxLen = 1.75f;
+            float maxLen = BalloonString + 0.3f;
             if (rel.Length() > maxLen) { _bp[i] = _anchorW + rel.Normalized() * maxLen; rel = _bp[i] - _anchorW; }
             var axis = (rel + up * 0.7f).Normalized();
             float sc = Mg.EaseOutBack(_inf[i]) * (1f + 0.06f * Mathf.Sin((float)age * 3f + i) + 0.12f * _squash * Mathf.Sin((float)age * 40f));
-            sc = Math.Max(0.01f, sc);
+            sc = Math.Max(0.01f, sc) * BalloonScale;
             var x = Mathf.Abs(axis.Y) > 0.97f ? Vector3.Right : up.Cross(axis).Normalized();
             var z = x.Cross(axis).Normalized();
             x = axis.Cross(z).Normalized();
@@ -408,7 +412,7 @@ public sealed class PopKartRig
             {
                 _rescue = new MeshInstance3D { Mesh = PopBalloonMeshes.Balloon, MaterialOverride = Mg.Mat("pop_balloon"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Name = "Rescue" };
                 _rescue.SetInstanceShaderParameter("tint", new Color("F2364B").SrgbToLinear());
-                _rescueLine = new MeshInstance3D { Mesh = PopBalloonMeshes.String, MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = StringCream }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                _rescueLine = new MeshInstance3D { Mesh = PopBalloonMeshes.String, MaterialOverride = PopBalloonBatch.NearFade(new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = StringCream }), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                 Root.AddChild(_rescue); Root.AddChild(_rescueLine);
                 SetLayers(_rescue, Layer); SetLayers(_rescueLine, Layer);
             }
@@ -456,8 +460,8 @@ public sealed class PopKartRig
 
     private MeshInstance3D MakeSnowball()
     {
-        var mat = (Material)Shared("orbitSnow", () => new StandardMaterial3D { AlbedoColor = new Color("F2F7FF"), Roughness = 0.85f, RimEnabled = true, Rim = 0.4f });
-        return Add(new MeshInstance3D { Name = "Orbit", Mesh = new SphereMesh { Radius = 0.3f, Height = 0.6f, RadialSegments = 14, Rings = 8 }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        // the same packed-snow ball as the thrown ones (relief, no blown-out white, dissolves near the camera)
+        return Add(new MeshInstance3D { Name = "Orbit", Mesh = PopProjectileLayer.SnowballMesh(0.3f), MaterialOverride = PopProjectileLayer.SnowballMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
     private MeshInstance3D MakeFlame()
