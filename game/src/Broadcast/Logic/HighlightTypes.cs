@@ -164,7 +164,8 @@ public sealed class CamRigs
     /// <summary>False when the caller smooths the camera height itself (the Rally live picture).</summary>
     public bool SmoothHeight = true;
 
-    public void Reset() { Yaw = float.NaN; BaseY = float.NaN; }
+    public readonly HeadingFollower Head = new();
+    public void Reset() { Yaw = float.NaN; BaseY = float.NaN; Head.Reset(); }
 
     /// <summary>The followed point with a smoothed height (never more than 1.2 m off the kart's own).</summary>
     private Vector3 Mount(Vector3 p, double dt)
@@ -206,7 +207,8 @@ public sealed class CamRigs
         return a + d * t;
     }
 
-    private float Smooth(float target, float rate, double dt) => Yaw = float.IsNaN(Yaw) ? target : LerpAngle(Yaw, target, Damp(rate, dt));
+    /// <summary>The follow heading of <paramref name="s"/>: its direction of travel, never its spinning body (see <see cref="HeadingFollower"/>).</summary>
+    private float Smooth(HlKart s, float rate, double dt) => Yaw = Head.Follow(s.Id, s.Pos, s.Heading, rate, s.State == 3, dt);
 
     public CamPose Compute(in RigIn r, double dt)
     {
@@ -216,7 +218,7 @@ public sealed class CamRigs
         {
             case CamRig.Chase:
             {
-                float yaw = Smooth(s.Heading, 3.6f, dt);
+                float yaw = Smooth(s, 3.6f, dt);
                 var fw = Fwd(yaw);
                 if (r.Other is { } o)
                 {
@@ -235,7 +237,7 @@ public sealed class CamRigs
             {
                 var o = r.Other ?? s;
                 var lead = r.Other is not null && Vector3.Dot(s.Pos - o.Pos, s.Fwd) < 0 ? o : s;
-                float yaw = Smooth(lead.Heading, 2.8f, dt);
+                float yaw = Yaw = Head.Follow(Math.Min(s.Id, o.Id), (s.Pos + o.Pos) / 2, lead.Heading, 2.8f, s.State == 3 || o.State == 3, dt);
                 var fw = Fwd(yaw);
                 var mid = Mount((s.Pos + o.Pos) / 2, dt);
                 float gap = (s.Pos - o.Pos).Length();
@@ -248,7 +250,7 @@ public sealed class CamRigs
             }
             case CamRig.Heli:
             {
-                float yaw = Smooth(s.Heading, 1.4f, dt);
+                float yaw = Smooth(s, 1.4f, dt);
                 var fw = Fwd(yaw);
                 return new CamPose(s.Pos - fw * 11 + up * 20, s.Pos + fw * 6, 52, 2.6f, 3.4f);
             }
@@ -261,7 +263,7 @@ public sealed class CamRigs
             }
             case CamRig.Onboard:
             {
-                float yaw = Smooth(s.Heading, 9f, dt);
+                float yaw = Smooth(s, 9f, dt);
                 var fw = Fwd(yaw);
                 return new CamPose(s.Pos + fw * 0.2f + up * 1.3f, s.Pos + fw * 14 + up * 0.9f, 82, 40f, 40f);
             }
@@ -291,7 +293,7 @@ public sealed class CamRigs
             }
             case CamRig.ItemLaunch:
             {
-                float yaw = Smooth(s.Heading, 5f, dt);
+                float yaw = Smooth(s, 5f, dt);
                 var fw = Fwd(yaw);
                 float push = (float)Math.Min(r.Age, 1.0) * 1.4f;
                 var sp = Mount(s.Pos, dt);
