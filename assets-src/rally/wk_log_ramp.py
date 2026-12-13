@@ -5,13 +5,13 @@ import rally_deco_kit as d
 import wkkit_terrain as k
 
 ASSET = "wk_log_ramp"
-BUDGET = 9900
+BUDGET = 11100
 TEX_RES = 1024
 MANIFEST = {
-    "size": [13.84, 3.257, 10],
+    "size": [14.626, 3.257, 10],
     "attach": "Road centre at base elevation. Toe Y=+5, lip Y=-5, travel -Y.",
     "animated": {},
-    "notes": "12 m riding width. Drive plane Z = 1.5 - 0.3*Y. Outboard lanterns extend past the deck.",
+    "notes": "12 m clear between bindings. Drive plane Z = 1.5 - 0.3*Y. Outboard lanterns extend past the deck.",
 }
 
 
@@ -40,7 +40,7 @@ def split_logs(m):
         outline = [point(a, h) for a, h in section]
         wood = ("HoneyPlank", "FirPlank", "WornPlank", "FirPlank", "SpicedOak")[i%5]
         first = len(m.colors)
-        m.stack([[(s*6, v, z) for v, z in outline] for s in (-1, 1)],
+        m.stack([[(s*6.494, v, z) for v, z in outline] for s in (-1, 1)],
                 "SplitBark", caps=False)
         # Narrow bark arrises separate adzed tops without ridges in the lane.
         m.colors[first+1:first+3] = [wood]*2
@@ -59,13 +59,13 @@ def split_logs(m):
                         d.strip(m, stripe, mat)
         for s in (-1, 1):
             for j, f in enumerate((.834, .534, .351) if i<17 else (.812,)):
-                ring = [(s*(6.006+.005*j), *point(a, h, f)) for a, h in section]
+                ring = [(s*(6.5+.005*j), *point(a, h, f)) for a, h in section]
                 d.patch(m, ring if s < 0 else ring[::-1],
                         ("HeartWood", "SpicedOak", "FirPlank")[j], False)
     for s in (-1, 1):
         # Straps wrap under the sill, with brass carriage bolts through the crown.
         for y, depth in ((-4.66, .276), (-2.25, .218), (.25, .204), (2.25, .197)):
-            x = s*5.79
+            x = s*6.211
             z = surface(y)
             h = min(.64, z-.12)
             m.stack([[(x+s*u, t, surface(t)+v) for u, v in
@@ -75,19 +75,19 @@ def split_logs(m):
             m.bead((x, y, z+.02), .076, "Brass", depth=.034)
         for y in (-3.51, -1.19, 1.33, 3.26):
             for j in range(3):
-                t = y+.097*(j-1)
+                t = y+.117*(j-1)
                 # Close the lashing around the paired stringer and the deck.
                 z = surface(t)
                 h = min(.638, z-.11)
                 path = [(s*x, t, z+v) for x, v in
-                        ((5.51, .024), (6, .024), (6.103, -.059),
-                         (6.107, -h+.098), (6, -h), (5.51, -h),
-                         (5.43, -h+.08), (5.43, -.061))]
-                d.tube(m, path, .052, "HempLinen", 6, True)
+                        ((6.153, .024), (6.466, .024), (6.557, -.059),
+                         (6.557, -h+.098), (6.466, -h), (6.153, -h),
+                         (6.079, -h+.08), (6.079, -.061))]
+                d.tube(m, path, .063, "HempLinen" if j%2==0 else "TwistedLinen", 6, True)
 
 
 def frame(m):
-    for x in (-5.76, -2.88, 0, 2.88, 5.76):
+    for x in (-6.272, -3.136, 0, 3.136, 6.272):
         m.rod((x, -4.79, 2.51), (x, 3.39, .164), .243, "SplitBark", 10, .155)
         for y in (-4.46, -1.68, .94):
             h = surface(y)-.462
@@ -101,20 +101,34 @@ def frame(m):
             -5.96, 5.96, "PitchTimber", "X")
     m.smooth[-2:] = [False, False]
     for z in (.23, 2.17):
-        m.cyl((0, -4.54, z), .215, 12.18, "SplitBark", "X", 10)
+        m.cyl((0, -4.54, z), .215, 12.929, "SplitBark", "X", 10)
     for j in range(4):
-        x = (j-2)*2.88
-        m.rod((x, -4.714, .242), (x+2.88, -4.714, 2.18), .148, "SpicedOak", 8)
-        m.rod((x, -4.295, 2.18), (x+2.88, -4.295, .242), .148, "SpicedOak", 8)
+        x = (j-2)*3.136
+        m.rod((x, -4.714, .242), (x+3.136, -4.714, 2.18), .148, "SpicedOak", 8)
+        m.rod((x, -4.295, 2.18), (x+3.136, -4.295, .242), .148, "SpicedOak", 8)
+    # Lash the outer uprights and centre post to the two exposed rails of
+    # the bent. The wrappings run diagonally around both crossing logs.
+    for post in (-2, 0, 2):
+        for level in (.346, 2.148):
+            for hand in (-1, 1):
+                rows = []
+                for u, v in c.circle(12):
+                    row = []
+                    for a, b in c.circle(6):
+                        r = .336+.061*a
+                        row.append((post*3.136+hand*(.898*r*u+.045*b),
+                                    -4.501+r*v, level+.814*r*u-.044*b))
+                    rows.append(row)
+                m.stack(rows, "HempLinen" if hand>0 else "TwistedLinen", loop=True)
     for i in range(-2, 3):
         for z in (.23, 2.17):
-            m.cyl((i*2.88, -4.817, z), .117, .24, "Brass", "Y", 6)
+            m.cyl((i*3.136, -4.817, z), .117, .24, "Brass", "Y", 6)
 
 
 def trim(m, s):
-    x, y = 6.49*s, -1.68
-    m.box((5.927*s, y, 1.225), (1.66, .422, .28), "SpicedOak", 0)
-    m.rod((s*5.767, y, .286), (x, y, 1.205), .137, "PitchTimber")
+    x, y = 6.883*s, -1.68
+    m.box((6.347*s, y, 1.225), (1.66, .422, .28), "SpicedOak", 0)
+    m.rod((s*6.272, y, .286), (x, y, 1.205), .137, "PitchTimber")
     m.cyl((x, y, 1.77), .143, .914, "CranberryWood", n=8)
     for z in (1.409, 2.121):
         m.cyl((x, y, z), .19, .12, "Brass", n=8)
@@ -123,20 +137,21 @@ def trim(m, s):
         d.bow(m, (x, y-.172*cos(angle), 1.95), .43, angle=angle)
     k.puff(m, (x, y, 1.386), (.348, .279, .168), s, 9)
     for t in (-4.66, -2.25, .25, 2.25):
-        m.rod((s*6, t, surface(t)-.14), (s*6.184, t, surface(t)-.14),
+        m.rod((s*6.46, t, surface(t)-.14), (s*6.68, t, surface(t)-.14),
               .062, "GoldMetal", 6)
     for a, b in ((-4.66, -2.25), (-2.25, .25), (.25, 2.25)):
-        k.festoon(m, (s*6.153, a, surface(a)-.14), (s*6.153, b, surface(b)-.14),
+        k.festoon(m, (s*6.659, a, surface(a)-.14), (s*6.659, b, surface(b)-.14),
                   .306, 6, .091)
     # Let the wind build separate loads between the straps so the rope
     # and bolt heads stay readable from above.
     for i, y in enumerate((-4.105, -2.86, -1.705, -.46, .789, 1.81, 2.763, 3.87)):
-        k.puff(m, (5.957*s, y, surface(y)+.016),
-               (.282+.077*sin(i*4+s), .452+.071*cos(i), .193+.054*cos(i*2+s)), i+s, 10, grade=-.3)
+        k.puff(m, (6.333*s, y, surface(y)+.006),
+               (.248+.044*sin(i*4+s), .362+.061*cos(i), .174+.051*cos(i*2+s)), i+s, 10, grade=-.3)
 
 
 def build():
     c.define("HempLinen", "F5C682", .84, coat=.03)
+    c.define("TwistedLinen", "D89851", .83, coat=.035)
     root = c.new_root(ASSET)
     m = k.Mesh()
     split_logs(m)

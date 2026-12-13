@@ -5,7 +5,7 @@ import rally_deco_kit as d
 import wkkit_terrain as k
 
 ASSET = "wk_frozen_waterfall"
-BUDGET = 12800
+BUDGET = 14500
 TEX_RES = 1024
 MANIFEST = {
     "size": [12, 20, 8],
@@ -13,6 +13,10 @@ MANIFEST = {
     "animated": {},
     "notes": "Frozen flumes over white ice cores, underlit plunge pool and two tiers of suspended lights.",
 }
+
+
+c.define("PolarGlow", "008BEA", .24, glow=1.62)
+c.define("SpringGlow", "20CCFF", .19, glow=1.34)
 
 
 def flume(m, x, y, top, foot, r, seed, short=False):
@@ -25,7 +29,7 @@ def flume(m, x, y, top, foot, r, seed, short=False):
         path[-3:] = [(.73, -.19, .61), (.89, -.26, .31), (1, -.33, .045)]
     rows, vein = [], []
     for i, (t, offset, width) in enumerate(path):
-        cx = x+r*(.32*sin(t*5+seed)+.14*sin(i*2.1+seed))
+        cx = x*(.881+.123*t+.178*t**6)+r*(.376*sin(t*5+seed)+.149*sin(i*2.1+seed))
         cy = y+offset
         z = top-t*length
         w = r*width
@@ -37,39 +41,37 @@ def flume(m, x, y, top, foot, r, seed, short=False):
         for row in rows:
             x0, y0, z = [(a+b)*.5 for a, b in zip(row[0], row[4])]
             core.append([(x0+.47*(a-x0), y0+.47*(b-y0), z) for a, b, _ in row[::2]])
-        m.stack(core, "MilkIce")
+        m.stack(core, "SpringGlow" if seed%4==1 else "MilkIce")
     m.stack(rows, ("MilkIce", "CascadeIce", "BlueIce", "IceGlass")[seed % 4])
     d.strip(m, vein[::-1], "Aurora" if seed % 5 == 1 else "IceVein")
     return rows
 
 
 def escarpment(m):
-    # Polygonal rear buttress and alternating shale shelves, exposed at both sides.
-    rim = [(-5.82, 3.8), (-5.85, 1), (-4.5, -.47), (-2.8, -.19),
-           (-.34, .14), (2.6, -.06), (4, -.71), (5.9, .68), (5.77, 3.8)]
-    m.stack([[(x*f, y+shift, z) for x, y in rim] for z, f, shift in
-             ((0, 1, 0), (8, .96, .05), (14, .99, 0), (18.68, .91, .12))],
+    # Taper the rock behind the fall. The shoulders end well below the crest,
+    # so the water and its frozen white curl form the high point.
+    rim = [(-.98, 2.52), (-1, .73), (-.69, -.17), (-.14, -.29),
+           (.64, -.38), (1, .96), (.81, 2.49), (.17, 3.36), (-.47, 3.12)]
+    m.stack([[(x*w+lean, y+shift, z) for x, y in rim] for z, w, lean, shift in
+             ((0, 5.23, 0, 0), (6.51, 4.032, .16, -.07), (11.9, 4.55, -.26, .02),
+              (15.68, 3.69, .31, .04), (18.52, 3.23, .027, .103))],
             "DuskSlate", smooth=False)
     for s in (-1, 1):
-        for i in range(6):
-            z = 3.02*i
-            x = s*(4.57+.17*sin(i*4+s))
-            y = .25+.58*cos(i*2.35+s)
-            w = 1.32+.14*cos(i*3.2)
-            h = 3.44+.42*sin(4.2*i+s)
-            m.stack([[(x+w*f*k.soft(u, .68)+.24*sin(i+t), y+1.62*f*k.soft(v, .63),
-                       z+t*h+(.22*sin(j*3.7+i) if t else 0))
-                      for j, (u, v) in enumerate(c.circle(9, .19*i))]
-                     for f, t in ((.93, 0), (1, .71), (.77, 1))],
-                    k.SLATE[(i+s) % 5], smooth=False)
-            k.puff(m, (x, y-.56, z+h), (w, 1.52, .57), i+s, 12)
+        for i, (x, y, w, low, high) in enumerate((
+                (4.77, -.04, 1.75, 0, 3.21), (4.926, .67, 1.51, 2.47, 6.79),
+                (4.27, -.12, 1.52, 5.46, 8.63), (4.73, .482, 1.51, 7.38, 12.61),
+                (4.174, .957, 1.43, 11.29, 14.61), (3.477, 1.13, 1.264, 13.38, 17.28))):
+            seed = i*4.28+s
+            cap = k.buttress(m, s*x, y, low, w, 1.78+.33*sin(seed),
+                             high-low+.763*cos(seed), seed, k.SLATE[(i+s)%5],
+                             .597+.163*sin(seed), -.396*s)
             for j in range(3):
-                k.fang(m, (x+.39*(j-1), y-1.88, z+h-.04),
-                       1.57+.64*sin(j*4+i), .16+.07*cos(j+i), i+j)
-    k.puff(m, (0, 1.94, 18.83), (5.62, 2.16, 1.14), 1, 24, .52)
-    for i in range(8):
-        k.puff(m, ((i-3.5)*1.28, .03, 18.9+.22*sin(4*i)),
-               (1.37, 1.09, .79+.21*cos(i*4)), i, 12)
+                k.fang(m, cap[2][8+j], 1.31+.75*sin(j*4+i), .167+.069*cos(j+i), i+j)
+    k.puff(m, (0, 1.79, 18.62), (3.79, 1.984, 1.034), 1, 24, .57)
+    for i in range(7):
+        x = (i-3)*1.08
+        k.puff(m, (x, .19, 19.1-.137*x*x+.247*sin(4*i)),
+               (1.335, 1.231, .816+.21*cos(i*4)), i, 13)
 
 
 def pool(m):
@@ -95,9 +97,10 @@ def pool(m):
     for i in range(12):
         x = (i-5.5)*.73
         y = -2.4+.38*cos(i*3.8)
-        h = .62+.32*cos(i*2.54)
-        k.puff(m, (x, y, .32+.38*h), (.88, .63, h), i, 10)
-        d.crystal(m, (x, y-.35, .35), 1.34+.58*cos(i*2.12),
+        h = .96+.43*cos(i*2.54)
+        k.puff(m, (x, y, .33+.827*h), (.987, .829, h), i, 11)
+        k.puff(m, (x+.22, y-.639, .578), (.861, .567, .503), i+.34, 9)
+        d.crystal(m, (x, y-.35, .35), 1.943+.741*cos(i*2.12),
                   x*.154, "IceGlass" if i%2 else "IceVein")
         d.glint(m, (x, y-.47, h+.43), .144)
     for s in (-1, 1):
@@ -109,17 +112,18 @@ def build():
     pool(m)
     escarpment(m)
     # Opaque continuous scalloped back sheet stops dark rock showing through.
-    m.stack([[(x, y, z) for y, z in ((.76, .32), (-1.68+q, .32),
-              (-1.05+q, 4.73), (-.69+q, 12), (-.48+q, 17.46),
-              (.12, 18.91), (.76, 18.91))]
+    m.stack([[(x*(1.19-.017*z), y, z-.083*x*x*(z/19)**5) for y, z in
+              ((.76, .32), (-1.864+q, .32), (-1.238+q, 4.73), (-.817+q, 12),
+               (-.574+q, 17.46), (.12, 18.91), (.76, 18.91))]
              for j in range(23) for x in [(j-11)*.365] for q in [.17*sin(j*4)]],
-            "DeepIce")
+            ["PolarGlow" if 3<i<18 else "BlueIce" for i in range(22)])
     for i in range(17):
         x = (i-8)*.475
-        flume(m, x, -.94+.21*sin(i*3.8), 18.91+.26*cos(i*2), .36,
-              .48+.094*sin(i*2.2), i)
-        spray = flume(m, x+.17, -1.49+.19*cos(i*1.48), 18.84, 8.54+5.3*cos(4.75*i),
-                      .304+.084*sin(i), i+21, True)
+        crest = 19.018-.103*x*x+.266*cos(i*2)
+        flume(m, x, -1.036+.243*sin(i*3.8), crest, .36,
+              .584+.16*sin(i*2.2), i)
+        spray = flume(m, x+.17, -1.714+.24*cos(i*1.48), crest-.22, 8.54+5.3*cos(4.75*i),
+                      .38+.107*sin(i), i+21, True)
         k.fang(m, spray[2][6], 2.64+1.23*sin(i*4.2), .187, i, "MilkIce")
         if i%2==0:
             k.fang(m, spray[3][7], 1.71+1.36*sin(i*1.7)**2, .192, i, "IceGlass")
@@ -128,10 +132,21 @@ def build():
         x = (i-4)*.91
         # A broken line of underlit ice at the foot of the plunge.
         h = 1.264+.46*cos(4.94*i)
-        m.ball((x, -2.137, .298+h*.5), (.548, .39, h*.582), "Aurora", 7, 3)
-    for row, (height, sag) in enumerate(((16.78, 2.06), (10.23, 1.46))):
-        posts = [(-5.01, -2.673, height), (.98-row*2, -2.748, height-1.74),
-                 (5.01, -2.673, height+.55)]
+        m.ball((x, -2.281, .418+h*.684), (.559, .58, h*.808), "Aurora", 7, 3)
+        # Low sprays curl out of the foot of the flume into the foam.
+        # Each path starts inside a flute and buries its end in a snow mound.
+        for side in (-1, 1):
+            high = .49+.27*cos(i*2+side)
+            # Rotate the sections with the spray as it crests.
+            arc = ((0, -1.824, .689, .286, 0),
+                         (.172, -2.367, 1.494, .261, .81), (.316, -2.656, 1.691, .168, 1),
+                         (.423, -2.902, 1.277, .113, .64), (.509, -3.004, .679, .069, 0))
+            m.stack([[(x+side*dx+r*u, y+r*v*cos(j*pi/4), z+f*high+r*v*sin(j*pi/4))
+                      for u, v in c.circle(6)] for j, (dx, y, z, r, f) in enumerate(arc)],
+                    "CascadeIce" if side<0 else "IceVein")
+    for row, (height, sag) in enumerate(((15.317, 2.04), (9.895, 1.643))):
+        posts = [(-4.17-row*.55, -2.93, height), (.98-row*2, -2.984, height-1.28),
+                 (4.013+row*.78, -2.93, height+.49)]
         for a, b in zip(posts, posts[1:]):
             k.festoon(m, a, b, sag, 10, .133, warm=row == 0)
         for x, y, z in posts:

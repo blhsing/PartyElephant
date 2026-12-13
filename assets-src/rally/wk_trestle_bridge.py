@@ -8,7 +8,7 @@ ASSET = "wk_trestle_bridge"
 BUDGET = 14000
 TEX_RES = 1024
 MANIFEST = {
-    "size": [13.783, 12.71, 30],
+    "size": [14.037, 12.71, 30],
     "attach": "Deck centre at z=0. Ends at y=+/-15, foundations at z=-10.",
     "animated": {},
     "notes": "Open 12 m plank deck. Five timber bents at 6 m centres. Lamps and swags sit outboard.",
@@ -36,7 +36,7 @@ def bent(m, y):
         # Crossed timbers on opposite sides of each bent.
         offset = t+s*.411
         m.rod((s*4.837, offset, -8.972), (-s*3.108, offset, -1.557),
-              .193, "SpicedOak", 6)
+              .231, "SpicedOak", 6)
         for x, z in ((4.81, -8.92), (4.211, -6.48), (3.046, -1.568)):
             m.box((s*x, t, z), (.886, .923, .47), "SledIron", 0, .089)
             m.rod((s*x, t-.623, z), (s*x, t+.623, z), .137, "Brass", 6)
@@ -71,25 +71,25 @@ def deck(m):
     for x in (-5.602, -2.956, 0, 2.956, 5.602):
         m.box((x, 0, -.556), (.503, 30, .607), "PitchTimber" if x else "SpicedOak", 0)
     for s in (-1, 1):
-        m.box((s*5.872, 0, -.477), (.145, 30, .306), "CranberryWood", 0)
+        m.box((s*6.136, 0, -.281), (.634, 30, .288), "CranberryWood", 0)
         for y in BENTS[:-1]:
             for side in (-1, 1):
                 a, b = (y+.093, y+5.907) if side < 0 else (y+5.907, y+.093)
-                m.rod((s*(4.37+side*.193), a, -7.003), (s*(3.27+side*.193), b, -2.119), .195,
+                m.rod((s*(4.37+side*.193), a, -7.003), (s*(3.27+side*.193), b, -2.119), .226,
                       "HoneyPlank" if side > 0 else "SpicedOak", 6)
         for y in SWAGS[:-1]:
             for j in range(2):
                 t = y+1.51+2.98*j
-                k.puff(m, (s*5.973, t, -.053), (.307, 1.46, .239+.085*sin(j*4+y)), t, 8)
-                k.fang(m, (s*6.025, t+.094, -.157), .527+.259*cos(j+2*y), .092, j)
+                k.puff(m, (s*6.378, t, -.113), (.327, 1.441, .293+.103*sin(j*4+y)), t, 10)
+                k.fang(m, (s*6.538, t+.094, -.197), .527+.259*cos(j+2*y), .092, j)
 
 
 def lamps(m):
     for s in (-1, 1):
         for y in (-12, 12):
-            x = s*6.421
+            x = s*6.548
             m.box((s*5.93, y, -.683), (1.678, .479, .408), "SpicedOak", 0)
-            m.rod((s*5.603, y, -.839), (x, y, .137), .143, "SledIron")
+            m.rod((s*5.603, y, -.839), (x, y, -.193), .143, "SledIron")
             # Barber-pole paint between the cast ferrules.
             m.stack([[(x+.188*u, y+.188*v, -.756+1.974*j/9+.093*v*(0<j<9))
                       for u, v in c.circle(8)] for j in range(10)],
@@ -102,7 +102,7 @@ def lamps(m):
             d.sprig(m, (x, y+.148, .811), .539, .37 if s>0 else pi-.37)
         for i, y in enumerate(SWAGS[:-1]):
             a, b = max(-14.35, y), min(14.35, y+6)
-            x = s*6.16
+            x = s*6.312
             k.festoon(m, (x, a, -.619), (x, b, -.619), 1.26, 7, .134, fir=True)
             for t in ((a, b) if i==4 else (a,)):
                 m.rod((s*5.648, t, -.641), (x, t, -.619), .096, "SledIron")

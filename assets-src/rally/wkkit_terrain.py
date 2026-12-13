@@ -62,7 +62,7 @@ def wind_mark(m, rings, start, count, lift):
     d.strip(m, strip, "WindCrust")
 
 
-def crag(m, p, radii, seed=0, n=9, mat=None):
+def crag(m, p, radii, seed=0, n=9, mat=None, cap_depth=None):
     """Broken planes, pitched top and one continuous cap over the shoulder."""
     x, y, z = p
     w, b, h = radii
@@ -77,7 +77,7 @@ def crag(m, p, radii, seed=0, n=9, mat=None):
             row.append((x+dx, y+b*(r*v-.073*level), z+dz))
         rows.append(row)
     m.stack(rows, mat or SLATE[int(seed*3) % len(SLATE)], smooth=False)
-    return puff(m, (x+.09*w, y-.08*b, z+.963*h), (1.045*w, b, .341*h),
+    return puff(m, (x+.09*w, y-.08*b, z+.963*h), (1.045*w, b, cap_depth or .341*h),
          seed, n+3, .75, slope*h/w)
 
 
@@ -185,7 +185,7 @@ def drift(asset, length=6, inner=None):
     m.emit("WindDrift", c.new_root(asset))
 
 
-def sapling(m, p, h, seed, facing=-pi/2):
+def sapling(m, p, h, seed, facing=-pi/2, small=False):
     """Drooping, staggered fans with spiral lights and a folded brass star."""
     start = len(m.verts)
     m.cyl((0, 0, .37*h), .045*h, .74*h, "SplitBark", n=6)
@@ -193,12 +193,14 @@ def sapling(m, p, h, seed, facing=-pi/2):
         z, r = h*(.234+.216*tier), h*(.335-.081*tier)
         phase = seed+2.4*tier
         m.profile((0, 0, z), [(0, r*.76), (.33*h, .037*h)], "FirDark", 8)
-        for j in range(5):
-            a = phase+tau*j/5
+        count = 4 if small else 5
+        for j in range(count):
+            a = phase+tau*j/count
             d._bough(m, a, r, z+.032*h*sin(j*5.6+tier), r*.69, .199*h, j+7*tier, False)
     path = []
-    for j in range(27):
-        t = j/26
+    lights = 18 if small else 26
+    for j in range(lights+1):
+        t = j/lights
         path.append(d.radial(seed+t*2.44*tau, h*(.34-.232*t), h*(.226+.565*t)))
         m.bead(path[-1], h*.032, d.BRIGHTS[j%4])
     d.wire(m, path, .008*h, "Brass")
@@ -210,19 +212,24 @@ def embankment(asset, tall=False, corner=False):
     """Distances are from the left verge. All end profiles match their mates."""
     root = c.new_root(asset)
     m = Mesh()
-    profile = [(0, 0), (.049, .117), (.173, .204), (.414, .239),
-               (.8, .303), (1.2, .423), (1.62, .59), (1.98, .826)]
+    # The first twelve centimetres climb only a centimetre. The snow
+    # runs onto the verge without an upright lip or a cut end at the road.
+    profile = [(0, 0), (.12, .011), (.302, .063), (.466, .135),
+               (.8, .251), (1.2, .401), (1.62, .59), (1.98, .826)]
     if tall:
         profile += [(2.29, 1.22), (2.58, 1.83), (2.81, 2.81), (3.31, 3.59),
                     (3.79, 4.88), (4.26, 6.06), (4.51, 7.08), (4.36, 7.41),
                     (3.96, 7.45), (3.48, 7.34), (3.12, 7.49), (2.99, 7.86),
                     (3.15, 8.23), (3.51, 8.6), (4.22, 8.88), (5.1, 9.08),
-                    (6.13, 9.23), (6.87, 9.2), (7.37, 8.99), (7.6, 8.54)]
+                    (5.94, 9.23), (6.6, 9.2), (7.058, 8.99), (7.316, 8.54),
+                    (7.362, 7.969), (7.233, 7.513), (6.867, 7.176), (6.667, 6.346),
+                    (6.579, 5.289), (6.789, 3.831), (7.01, 2.536), (7.291, 1.712)]
     else:
         profile += [(2.39, 1.23), (2.86, 1.57), (3.46, 1.83), (4.05, 2.01),
                     (4.66, 2.46), (5.02, 3.04), (5.44, 3.52), (6, 3.81),
-                    (6.65, 3.95), (7.18, 3.88), (7.49, 3.72), (7.6, 3.41)]
-    profile += [(7.63, profile[-1][1]-.41), (7.59, .25), (7.34, 0)]
+                    (6.473, 3.95), (6.84, 3.88), (7.036, 3.72), (7.153, 3.41),
+                    (7.118, 2.972), (6.986, 2.452), (7.035, 1.861), (7.291, 1.296)]
+    profile += [(7.507, .884), (7.612, .58), (7.63, .324), (7.553, .122), (7.34, 0)]
 
     def location(u, y, z):
         if corner:
@@ -237,6 +244,11 @@ def embankment(asset, tall=False, corner=False):
         for u, z in profile:
             weight = sin(pi*i/32)**2*min(1, z/1.52)
             wave = .306*sin(y*1.52+u*.943)+.152*cos(y*2.59-u*1.65)+.093*sin(4.2*y+u)
+            # Soften the lee slope without changing either mating profile.
+            if u<.302:
+                u += .079*sin(i*pi/32)**2*(.5+.5*cos(3.71*y))
+            if u>6.47 and z>1.27:
+                u += .128*weight*sin(y*1.72+.894*z)
             row.append(location(u, y, z+weight*wave))
         rows.append(row)
     m.stack(rows, "Powder", caps=False)
@@ -246,6 +258,29 @@ def embankment(asset, tall=False, corner=False):
         b = (19 if tall else 12)+(i*5)%4
         x, y, z = rows[a][b]
         d.glint(m, (x-.025, y, z+.039), .083+.034*cos(4*i))
+    # Press curled wind ripples into both slopes, following the actual
+    # station contours. Pale blue troughs sit under soft raised white lips.
+    for j, band in enumerate((6, 8, 10, 12, 14, 16, 18, 20, 22)):
+        if corner and j in (5, 8):
+            continue
+        first = 1+(j*7)%21
+        if tall and band>14:
+            band += 9
+        lip, shade = [], []
+        for local in range(11):
+            row = rows[first+local]
+            a, b = row[band:band+2]
+            f = local/10
+            swell = sin(pi*f)
+            t = .21+.46*f+.102*sin(j+7*f)
+            def at(delta, lift):
+                return tuple(u+(v-u)*(t+delta)+(.014+lift if axis==2 else 0)
+                             for axis, (u, v) in enumerate(zip(a, b)))
+            ridge = at(.08*swell, .066*swell)
+            lip.append([at(-.09*swell-.013, 0), ridge])
+            shade.append([ridge, at(.273*swell+.016, 0)])
+        d.strip(m, lip, "Powder")
+        d.strip(m, shade, "WindCrust")
     # Replace four columns of the toe with fitted tread depressions. Keep
     # the slope's exact boundary positions, including the quarter turn.
     tracks = Mesh()
@@ -263,10 +298,10 @@ def embankment(asset, tall=False, corner=False):
 
     m = Mesh()
     for j, (u, y, z, w, b, h) in enumerate((
-            (2.55, -2.67, .55, .74, .894, 1.28), (1.97, -1.96, .5, .46, .49, .62),
-            (2.94, 2.85, .74, .915, .836, 1.17), (2.183, 2.069, .633, .452, .43, .623),
-            (3.91, .639, 1.24, .783, .85, 1.159))):
-        crag(m, location(u, y, z), (w, b, h), j+.13)
+            (2.47, -2.67, .48, .87, .894, 1.791), (1.97, -1.96, .431, .54, .49, .941),
+            (2.74, 2.772, .667, 1.031, .884, 1.854), (2.183, 2.069, .515, .555, .521, .987),
+            (3.91, .639, 1.24, .937, .967, 1.861))):
+        crag(m, location(u, y, z), (w, b, h), j+.13, 8, "DuskSlate" if j%2 else "BlueGranite", .268+.103*h)
     if tall:
         for j in range(5):
             y = -2.8+j*1.39
@@ -274,16 +309,39 @@ def embankment(asset, tall=False, corner=False):
         for j in range(13):
             fang(m, location(3.41+.107*sin(j), -3.3+.55*j, 7.93),
                  .86+.72*(1+sin(j*4.3)), .096+.082*cos(2.4*j)**2, j)
-    for j, (u, y) in enumerate(((1.62, -2.673), (1.53, 2.47), (2.04, -.06), (1.61, -1.09))):
+    for j, (u, y) in enumerate(((1.557, -3.26), (1.427, 2.761), (1.742, .052), (1.566, -1.37))):
         z = .417+(u-1.5)*.46
-        d.rushes(m, location(u, y, z), .739+.143*sin(j), j)
+        d.rushes(m, location(u, y, z), 1.031+.167*sin(j), j)
         puff(m, location(u, y, z+.105), (.263, .344, .224), j, 9)
-    for j in range(3 if not corner else 2):
-        u, y, z, h = ((2.51, -1.16, 1.312, 2.106), (2.92, 1.62, 1.412, 1.51),
-                      (4.86, -2.66, 2.667, 1.846))[j]
+    for j in range(3):
+        u, y, z, h = ((2.59, -.986, 1.363, 2.575), (3.18, 1.435, 1.472, 1.392),
+                      (4.86, -2.66, 2.667, 1.993))[j]
         if tall:
             u, z = ((2.219, 1.077), (2.127, .89), (2.071, .801))[j]
-        sapling(m, location(u, y, z), h, j+.77)
+        if corner and j==2:
+            u, y, z, h = 4.736, -1.769, 2.658, 1.513
+        sapling(m, location(u, y, z), h, j+.77, small=corner or j==1)
+    # Wind has scoured the dark rock on the lee side. Nest rushes and
+    # little pillow drifts in the hollows so they catch raking light.
+    if not corner:
+        for j, y in enumerate((-2.158, 1.663)):
+            reach = 6.882 if tall else 6.973
+            height = (4.88 if tall else 2.433)+.533*j
+            crag(m, location(reach, y, .179), (.518, 1.368, height), j+2.74, 9, "DuskSlate", .529)
+            d.rushes(m, location(7.249, y-.844, 1.096), 1.052, j+.59, 7)
+        for j, (y, width, z) in enumerate(((-2.969, .754, .729), (-.313, 1.166, 1.342),
+                                            (1.031, .811, .977), (3.027, .785, .841))):
+            u = 7.218
+            crown = puff(m, location(u, y, z), (.352, width, .64+.13*sin(j)), j, 9)
+            d.glint(m, crown[5][0], .112)
+    for j, (band, i) in enumerate(((7, 5), (9, 18), (12, 24), (15, 7), (16, 21))):
+        if tall and band>12:
+            band += 8
+        x, y, z = rows[i][band]
+        crown = puff(m, (x, y, z+.023), (.536, .632, .291+.085*sin(j*3.7)), j, 8 if corner else 9)
+        d.glint(m, crown[5][j], .112+.026*cos(j))
+        if j in (1, 3):
+            d.rushes(m, (x, y, z+.072), .664 if j==3 else 1.016, j+.341, 7)
     m.emit("LitFirsAndScree", root)
 
     def surface(u, y):
@@ -309,7 +367,7 @@ def embankment(asset, tall=False, corner=False):
             return location(x, t, surface(x, t)+h)
         rim = rows[i][2:7]+[rows[i+1][6]]+rows[i+2][6:1:-1]+[rows[i+1][2]]
         rings = [rim]+[[point(a*r, b*r, h) for a, b in sole]
-                     for r, h in ((1.26, .017), (1.119, .044), (.98, .025),
+                     for r, h in ((1.247, .014), (1.065, .051),
                                   (.899, -.047), (.796, -.068))]
         start = len(tracks.verts)
         tracks.verts.extend(v for ring in rings for v in ring)
@@ -331,9 +389,9 @@ def embankment(asset, tall=False, corner=False):
                     tracks.smooth.extend((True, True))
                 else:
                     tracks.faces.append(quad)
-                    tracks.colors.append("Powder" if band<3 else "SnowPrint")
+                    tracks.colors.append("Powder" if band<2 else "SnowPrint")
                     tracks.smooth.append(True)
-        tracks.faces.append(tuple(range(start+60, start+72)))
+        tracks.faces.append(tuple(range(len(tracks.verts)-12, len(tracks.verts))))
         tracks.colors.append("SnowPrint")
         tracks.smooth.append(True)
         for t in (-.092, -.029, .089):
@@ -342,7 +400,10 @@ def embankment(asset, tall=False, corner=False):
     tracks.emit("BootTracks", root)
 
 
-def buttress(m, x, y, base, w, b, h, seed, mat, load=.42, lean=0):
+c.define("RiftSlate", "211F2C", .93, coat=0)
+
+
+def buttress(m, x, y, base, w, b, h, seed, mat, load=.42, lean=0, crack=False):
     """Slant a broken bed along its strike. The brow projects over a dark toe."""
     pitch = .228*sin(seed*2.17)
     rows = []
@@ -354,23 +415,44 @@ def buttress(m, x, y, base, w, b, h, seed, mat, load=.42, lean=0):
             dx = w*(soft(a, .55)*f+.173*t*sin(seed))+lean*t
             z = base+t*(h+pitch*dx+.149*sin(j*3.64+seed))
             row.append((x+dx, y+b*(soft(v, .55)*f+reach), z))
+        if crack:
+            # Cut a recessed V into the exposed facet. Jog the fissure at
+            # the bedding planes and narrow it near the foot of the slab.
+            edge = 5 if sin(seed)>.07 else 6
+            a, b0 = row[edge:edge+2]
+            centre = .506+.178*sin(seed+i*2.47)
+            gap = (.019, .077, .058, .096)[i]
+            notch = []
+            for delta, depth in ((-gap, 0), (0, .177), (gap, 0)):
+                notch.append(tuple(p+(q-p)*(centre+delta)+(depth if axis==1 else 0)
+                                   for axis, (p, q) in enumerate(zip(a, b0))))
+            row[edge+1:edge+1] = notch
         rows.append(row)
+    first = len(m.faces)
     m.stack(rows, ["DuskSlate", mat, mat], smooth=h>6, caps=False)
+    if crack:
+        for band in range(3):
+            at = first+band*len(rows[0])+edge+1
+            m.colors[at:at+2] = ["RiftSlate"]*2
     return puff(m, (x+.127*w*sin(seed)+lean, y-.19*b, base+h+.054+pitch*lean),
                 (w*1.119, b*1.146, load), seed, 12, .615, pitch)
 
 
-def split(m, start, seed):
-    """Follow two adjacent rock facets down from the lip into the joint."""
-    # The darker sliver lies directly on the two front planes of the slab.
+def chute(m, line, seed):
+    """A rolled runnel of snow following the steps down to a splayed fan."""
     rows = []
-    for ring in (2, 1, 0):
-        offset = start+8*ring
-        a, b = m.verts[offset+5:offset+7]
-        centre = .421+.269*sin(seed+ring*2.4)
-        rows.append([(a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t-.012,
-                      a[2]+(b[2]-a[2])*t) for t in (centre+.031, centre-.031)])
-    d.strip(m, rows, "DuskSlate")
+    for j, (x, y, z, w, depth) in enumerate(line):
+        row = []
+        for u, v in c.circle(12):
+            lip = 1+.083*sin(4*u+j*.94+seed)+.034*cos(5*v-1.83*j)
+            row.append((x+u*w*lip, y+v*depth*lip, z+.11*w*u*sin(seed+j)))
+        rows.append(row)
+    m.stack(rows, "Powder")
+    for i in (1, 4, 7):
+        x, y, z, w, depth = line[i]
+        puff(m, (x+.28*w*sin(i+seed), y-.29*depth, z),
+             (.964*w, depth, .357+.109*cos(i)), seed+i, 10)
+        d.glint(m, rows[i][8], .107)
 
 
 def cliff(asset, corner=False):
@@ -408,10 +490,8 @@ def cliff(asset, corner=False):
         (2.83, .518, 6.39, 8.78, 1.47, 1.43, .51))
     for i, (x, y, low, high, w, b, lean) in enumerate(beds):
         seed = i*2.243+.859
-        start = len(m.verts)
         cap = buttress(m, x, y, low, w, b, high-low, seed, SLATE[(i*3)%5],
-                       .39+.18*cos(seed)**2, lean)
-        split(m, start, seed)
+                       .39+.18*cos(seed)**2, lean, crack=True)
         if i in (0, 2, 5, 7, 9, 11, 12, 14, 15, 16, 18):
             for j in range(5):
                 t = .09+j*.44
@@ -433,10 +513,24 @@ def cliff(asset, corner=False):
         if i%2:
             crag(m, (x-.61*w, -2.957, 0), (.457, .462, .586), i+.22, 6)
 
+    # The two catchments start on different shelves. Both pass behind
+    # the cable and widen as they hit the broken rock at the toe.
+    chute(m, ((-5.22, -3.03, 1.52, .52, .317), (-5.15, -3.13, 1.82, 1.011, .445),
+              (-5.02, -2.902, 2.154, .908, .612), (-5.09, -2.489, 2.747, .582, .416),
+              (-5.214, -2.575, 3.405, .644, .517), (-5.336, -2.367, 3.722, .594, .497),
+              (-5.461, -1.635, 4.106, .443, .519), (-5.35, -1.468, 4.542, .369, .342),
+              (-5.217, -1.512, 5.237, .297, .284), (-5.103, -1.531, 5.781, .206, .233)), .71)
+    chute(m, ((2.96, -2.98, .696, .813, .412), (3.012, -3.017, 1.086, 1.143, .556),
+              (3.037, -2.748, 1.417, .926, .641), (3.279, -2.231, 2.114, .511, .422),
+              (3.224, -2.233, 2.978, .432, .465), (3.131, -2.346, 3.53, .563, .378),
+              (2.869, -1.926, 3.838, .471, .502), (2.626, -1.751, 4.293, .341, .326),
+              (2.793, -1.894, 5.069, .288, .283), (3.018, -1.749, 5.73, .344, .35),
+              (3.292, -1.363, 6.478, .219, .287)), 2.41)
+
     # The lower limbs and trunks penetrate their individual shelves.
-    for i, (x, y, z, h) in enumerate(((-6.56, -2.075, 3.21, 2.34),
+    for i, (x, y, z, h) in enumerate(((-6.56, -2.075, 3.01, 2.34),
                                       (5.38, -1.98, 4.21, 2.07),
-                                      (.143, -1.17, 6.081, 1.726))):
+                                      (.143, -1.17, 5.919, 1.726))):
         sapling(m, (x, y, z), h, i*1.53+.7, facing=0)
 
     # A warm watch light sits on a projecting shelf.

@@ -215,4 +215,7 @@ Track choice: setting `rallyTrack` (`santa-workshop-run` default, `toyland-circu
 The kart, prop, trackside-decoration and Snow Globe models are Blender scripts under `assets-src/rally/` (see its README): six realistic
 festive cars with a tintable `SLOT_BODY` paint and fixed livery, 12 Toyland props, 15 `deco_*` roadside pieces, 14 Snow Globe pieces.
 The track has no guard rails or walls; its edges are open and are dressed with snowbanks, firs, lamp posts, garlands and the other deco pieces.
-Cars stay under 2500 vertices; other budgets are set per script. The models are not yet in `game\assets`.
+Cars are realistic karts of about 4500 to 4900 vertices (LOD about 1500); other budgets are set per script. All assets are photo-textured (CC0 PBR) and the GLBs are in `game/assets/minigames/rally/` with shared external textures in `textures/lib/` (44 MB total).
+
+Santa's Workshop Run props (70 `wk_*` pieces: Santa landmark parts, workshop, factory machines, hazards, buildings, signs, portals, layered terrain such as embankments, cliffs, ice cave, trestle and arch bridges, firs with LODs) are listed with status in `docs/RALLY_PROPS.md`; the name registry is `assets-src/rally/props_manifest.json`.
+Cars carry NO baked driver: place the player avatar (about 1 unit tall) with its hip at the `DriverSeat` empty and hands on `SteeringGrip`. Wheels are separate `Wheel_FL/FR/RL/RR` objects (origin at the axle, spin about local X; radius per car in the manifest) with `Steer_FL/FR` pivots. The body tint is the `TintMix` colour on the `SLOT_BODY` material.

@@ -1,13 +1,13 @@
-"""8 m broad spruce with forked powder loads, hanging cones and dense skirts.
+"""8 m leaning spruce with dense fans, a snapped crown and a living side shoot.
 
 Static nodes. Wind sway weight = normalised local height, game bends in the vertex shader.
 """
 import wkkit_trees as trees
 
 ASSET = "wk_fir_large_c"
-BUDGET = 6000
-MANIFEST = trees.manifest([6.434, 8, 6.2],
-                          "Broad spruce with forked powder loads, hanging cones and dense skirts")
+BUDGET = 8200
+MANIFEST = trees.manifest([4.851, 8, 5.049],
+                          "Leaning spruce with dense fans, a snapped crown and a living side shoot")
 
 
 def build():

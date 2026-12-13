@@ -17,6 +17,8 @@ WHITE = "PaintIvory"
 GOLD = "ChampagneMetal"
 RED = "PaintCrimson"
 GREEN = "PaintSpruce"
+# Height of the painted side pod at the driver's hip, relative to the cushion.
+RIM_RISE = .210
 
 
 class Mesh(cars.Mesh, Details):
@@ -35,10 +37,10 @@ def finishes(color):
     c.define("BrakeMetal", "A3A9B2", .42, .68, 0)
     c.define("RimMetal", "515E70", .31, .78, .09)
     c.define("CaliperPaint", "FF2810", .3, .19, .62)
-    c.define("TreadLead", "323337", .86, coat=0)
+    c.define("TreadLead", "404044", .86, coat=0)
     c.define("TyreWall", "191C21", .76, coat=0)
-    c.define("TrimDirtStone", "968475", .89, coat=0)
-    c.define("WetDirtStone", "574F49", .58, coat=.08)
+    c.define("TrimDirtStone", "B29C82", .89, coat=0)
+    c.define("WetDirtStone", "6D5B4F", .58, coat=.08)
     c.define("SaltStone", "C3BCAB", .9, coat=0)
     c.define("SeatLeather", "2C2022", .56, coat=.12)
     c.define("SaddleLeather", "AE4C27", .50, coat=.15)
@@ -60,11 +62,15 @@ def manifest(size, hip, outlet, notes):
                  for end in ("FL", "FR", "RL", "RR")}
     for side in ("FL", "FR"):
         animation["Steer_"+side] = "Steer about hub on local Z, +/-22 degrees."
+    rim = round(hip[1]+RIM_RISE, 3)
     return {"size": size, "attach": "Footprint centre on road, forward -Y, up Z.",
             "animated": animation, "nodes": nodes, "seat_height": hip[1],
-            "avatar_scale": 1.0,
+            "cockpit_rim_height": rim, "avatar_scale": 1.0,
             "notes": f"{notes} Sockets in Blender XYZ metres. Seat = DriverSeat at "
-                     f"{hip[1]} m. Align seated hips here at scale 1.0, facing -Y. "
+                     f"{hip[1]} m. SteeringGrip = {nodes['SteeringGrip']}. "
+                     f"Painted cockpit rim beside the hips is {rim} m above the road "
+                     f"({RIM_RISE} m above the cushion), excluding applied trim. "
+                     "Align seated hips here at scale 1.0, facing -Y. "
                      "Place the foot origin at DriverSeat minus the seated hip offset. "
                      "Hands flank SteeringGrip by 0.15 m. Exhaust faces +Y."}
 
@@ -88,41 +94,46 @@ def wheel(s, radius, width, alloy, low):
         m.stack([circle(-.44, 1), circle(.36, 1), circle(.50, .83)], "TyreWall")
         m.strip([[p(.59, .565, a), p(.51, .69, a)]
                  for a in (i*tau/n for i in range(n))], "Silver", True, s < 0)
-        m.panel([p(.55 if i%3 else .52, .59 if i%3 else .17, i*tau/15)
+        m.panel([p(.556, .59 if i%3 else .17, i*tau/15)
                  for i in range(15)], alloy, s < 0)
-        m.dome(circle(.555, .173, 8), p(.609, 0, 0), METAL, s < 0)
+        m.dome(circle(.557, .173, 8), p(.609, 0, 0), METAL, s < 0)
         return m
 
-    # Rolled shoulders, convex sidewall, raised protective bead and return
-    # into the well. The back cap is behind the disc, never across the lip.
-    section = [(-.46, .83), (-.332, .976), (.325, .976), (.452, .931),
-               (.532, .833), (.512, .738), (.553, .691), (-.23, .605)]
+    # The barrel meets the inboard cap. Leave the outboard mouth open
+    # behind the protective bead, so no tyre face masks the brake rotor.
+    section = [(-.46, .83), (-.332, .957), (.323, .957), (.449, .899),
+               (.532, .833), (.512, .738), (.55, .696)]
     m.stack([circle(d, r) for d, r in section], "TyreWall")
-    # Swept raised blocks. Bevel the two ends down into the tyre carcass.
+    for attr in (m.faces, m.colors, m.smooth):
+        attr.pop()
+    # Stagger the shoulders. Every other block turns further down the side,
+    # with a deep transverse groove before the next block. ICE stays clear.
     for i in range(12):
-        a = tau*i/12+.12
-        m.stack([[p(d, r, a+b+edge) for d, r, b in
-                  ((-.387, .933, -.061), (-.311, 1, -.061),
-                   (.304, 1, .061), (.389, .933, .061))]
-                 for edge in (-.181, .181)], "TreadLead")
+        a = tau*i/12+.107
+        shoulder = (.467, .547, .874) if i%2 else (.409, .516, .891)
+        crown, edge, drop = shoulder
+        m.stack([[p(d, r, a+b+t) for d, r, b in
+                  ((-.443, .846, -.064), (-.355, 1, -.064),
+                   (crown, 1, .064), (edge, drop, .09))]
+                 for t in (-.171, .171)], "TreadLead")
     glyphs = [[(.25, 0), (1.5, 0), (1.5, 4), (.25, 4)],
               [(0, 0), (3, 0), (3, 1), (1, 1), (1, 3), (3, 3), (3, 4), (0, 4)],
               [(0, 0), (3, 0), (3, .85), (1, .85), (1, 1.6), (2.6, 1.6),
                (2.6, 2.4), (1, 2.4), (1, 3.15), (3, 3.15), (3, 4), (0, 4)]]
     for start, outline in zip((-5, -2, 2), glyphs):
-        m.panel([p(.542, .752+.03*v, pi/2-s*.058*(start+u))
+        m.panel([p(.542, .743+.027*v, pi/2-s*.058*(start+u))
                  for u, v in outline], WHITE)
 
     # Separate machined flange and darker inner barrel give a hard highlight
     # at the mouth. Sweep from the back towards the viewer along the bore.
     angles = [i*tau/n for i in range(n)]
-    m.strip([[p(-.219, .55, a), p(.59, .573, a)] for a in angles],
+    m.strip([[p(-.46, .55, a), p(.59, .573, a)] for a in angles],
             "RimMetal", True, s < 0)
     m.strip([[p(.59, .573, a), p(.55, .696, a)] for a in angles],
             "Silver", True, s < 0)
     for i in range(10):
         a = tau*i/10
-        m.dome([p(.576, r, a+b) for r,b in
+        m.dome([p(.576, r, a+b) for r, b in
                 ((.602, 0), (.635, -.054), (.668, 0), (.635, .054))],
                p(.609, .635, a), METAL, s < 0)
     m.panel(circle(-.13, .489), "BrakeMetal", s < 0)
@@ -131,18 +142,18 @@ def wheel(s, radius, width, alloy, low):
         # The root dives towards the axle, exposing the barrel between arms.
         a = tau*(i+.5)/5
         m.stack([[p(depth+d, r, a+b*span+twist) for d, b in
-                  ((0, -1), (.112, -.74), (.112, .74), (0, 1))]
+                  ((0, 0), (.112, -.86), (.112, .86))]
                  for depth, r, span, twist in ((.08, .116, .47, 0),
                                                (.306, .585, .113, .123))], alloy)
-    m.dome(circle(.208, .177, 10), p(.294, 0, 0), METAL, s < 0)
-    m.panel(circle(.296, .083, 6), "Chrome", s < 0)
+    m.dome(circle(.208, .177, 10), p(.268, 0, 0), METAL, s < 0)
+    m.panel(circle(.277, .083, 6), "Chrome", s < 0)
     return m
 
 
 def running_gear(root, axles, alloy, low):
     frame = Mesh()
     for end, (y, x, r, w) in zip("FR", axles):
-        frame.profile((0, y, r), [(-x, .035), (x, .035)], METAL, 5, 'X')
+        frame.profile((0, y, r), [(-x, .035), (x, .035)], METAL, 4, 'X')
         for s, side in ((1, "L"), (-1, "R")):
             suffix = end + side
             parent, hub = root, (s*x, y, r)
@@ -158,7 +169,7 @@ def running_gear(root, axles, alloy, low):
                             -s*w*.19, s*w*.025, "CaliperPaint", 'X')
                 brake.emit("Trim_Caliper_"+suffix, parent, pos=hub)
                 frame.tube([(s*.252, y-.174, .181), (s*(x-w*.51), y, r),
-                            (s*.252, y+.174, .181)], .024, "Silver", 'Z', 5)
+                            (s*.252, y+.174, .181)], .024, "Silver", 'Z', 4)
     frame.emit("Trim_Suspension", root)
 
 
@@ -174,7 +185,8 @@ def cockpit(root, hip, hide, low):
              for z, cy, w in ((-.074, .179, .50), (.264, .227, .555),
                               (.395, .247, .419), (.444, .255, .304))], hide)
     m.box((0, -.027, -.047), (.492, .453, .094), hide, 0, .078)
-    m.block((0, 0, -.118), (.417, .329, .067), METAL)
+    if not low:
+        m.block((0, 0, -.118), (.417, .329, .067), METAL)
     # Cowl ties the nose to both sills. Gauges face back towards the driver.
     m.stack([[(u, d, .095+v) for u, v in c.rounded(w, .234, .044)]
              for d, w in ((-.504, .672), (-.397, .699))], DARK)
@@ -191,19 +203,20 @@ def cockpit(root, hip, hide, low):
             "WebFabric", reverse=s > 0)
         if not low:
             m.block((s*.133, .164, .286), (.084, .021, .047), METAL)
-            m.block((s*.133, .15, .286), (.06, .008, .015), "Silver")
+            m.panel([(s*.133+u, .146, .286+v)
+                     for u, v in c.rounded(.06, .015, 0)], "Silver", True)
             for j in range(5):
                 z = .072+.059*j
                 m.panel([(s*(.176+u), .126+.148*(z+v), z+v)
                          for u, v in c.rounded(.009, .025, 0)], WHITE, s < 0)
-            m.tube([(s*.13, -.452, -.16), (s*.13, -.41, .007)], .016, "Silver")
+            m.rod((s*.13, -.452, -.16), (s*.13, -.41, .007), .016, "Silver", 3)
             m.block((s*.13, -.398, -.047), (.091, .032, .078), "BrakeMetal")
             for j in range(2):
                 m.panel([(s*.13+u, -.379, -.064+j*.032+v)
                          for u, v in c.rounded(.078, .012, 0)], "Rubber", True)
-    m.profile((0, -.059, .024), [(-.014, .06), (.017, .049)], "Silver", 8)
+    m.profile((0, -.059, .024), [(-.014, .06), (.017, .049)], "Silver", 6)
     m.panel([(.034*u, -.059+.034*v, .043) for u, v in c.circle(6)], RED)
-    m.rod((0, -.53, -.112), (0, -.328, .277), .026, METAL, 6)
+    m.rod((0, -.53, -.112), (0, -.328, .277), .026, METAL, 4)
     # Tilted three-spoke wheel with rubber grips and a top centre marker.
     def rim(x, z, d=0):
         return x, -.328-.6*z+.8*d, .277+.8*z+.6*d
@@ -220,7 +233,7 @@ def cockpit(root, hip, hide, low):
                  for i in range(n)], loop=True)
         m.panel([rim(x, z+.156, .026) for x, z in c.rounded(.024, .041, 0)], GOLD, True)
         # Splined quick-release collar on the column side of the spoke plate.
-        m.stack([[rim(r*u, r*v, d) for u, v in c.circle(8)]
+        m.stack([[rim(r*u, r*v, d) for u, v in c.circle(6)]
                  for d, r in ((-.061, .035), (-.018, .061), (.009, .058))], GOLD)
     for a in (.16, pi-.16, 1.5*pi):
         m.panel([rim(r*cos(a)-t*sin(a), r*sin(a)+t*cos(a))
@@ -263,6 +276,30 @@ def number(m, side, x, y, z, number, low):
                        .088 if digit == "0" else .034, 0)], .012, WHITE)
 
 
+def paint_panels(body, low):
+    """Keep each broad, planar sheet on a single box-projection axis.
+
+    Curved returns, small fillets and compound bends retain shared normals.
+    The area cutoff also leaves the slender cycle wings smoothly shaded.
+    """
+    for i, face in enumerate(body.faces):
+        if len(face) != 4:
+            continue
+        a, b, c0, d = (body.verts[j] for j in face)
+        ab, ac, ad = [tuple(t-u for t, u in zip(p, a)) for p in (b, c0, d)]
+        n = cars.cross(ab, ad)
+        area = sum(q*q for q in n)**.5
+        if area < (.09 if low else .058):
+            continue
+        # Aprons facing the ground and the inner faces of the frame are
+        # in shadow. Reserve hard-edge splits for the visible skin.
+        if n[2] < -.4*area or (a[0]+b[0]+c0[0]+d[0])*n[0] < -.001*area:
+            continue
+        # Allow at most one millimetre of twist across a whole panel.
+        if abs(sum(x*y for x, y in zip(n, ac))) <= .001*area:
+            body.smooth[i] = False
+
+
 def bonnet(body, m, sections, low, steps=2):
     """Separate the removable hood from the scuttle with a recessed gasket."""
     if low:
@@ -270,27 +307,61 @@ def bonnet(body, m, sections, low, steps=2):
         return
     y, z, w, h, r = sections[-2]
     body.loft([*sections[:-2], (y-.006, z, w, h, r)], "Slot", steps)
+    body.smooth[-1] = False
     body.loft([(y+.006, z, w, h, r), sections[-1]], "Slot", steps)
+    body.smooth[-2] = False
     m.strip([[(u, y+d, z+v) for d in (-.006, .006)]
              for u, v in c.rounded(w-.009, h-.009, r-.004, steps)],
-            DARK, True, True)
+            DARK, True)
 
 
 def spray(m, point, width, height, count, reverse=False):
-    """Overlap swept, irregular patches of damp mud, dry grit and road salt."""
+    """Wet lower edge and overlapping, swept-back fans of lighter road grit."""
     wet = []
     for i in range(count):
         t = i/(count-1)
         x = (t-.5)*width
-        r = width*.74/(count-1)
-        h = height*(.67+.23*sin(i*4.2)+.14*cos(i*1.46))
-        m.panel([point(x+r*(u+.23*v), h*(.47+.47*v), .002+.001*(i%2))
+        r = width*.77/(count-1)
+        # Strongest at the wheel returns, with the centre below the race plate.
+        h = height*((1, .64, .5, .61, .47, .83)[i] if count == 6 else
+                    (.87, .61, 1)[i])
+        wet.append([point(x*1.16, v, .006) for v in (0, h*.61)])
+        m.panel([point(x+r*(u+.39*v), h*(.49+.5*v), .003+.001*(i%2))
                  for u, v in c.circle(6, pi/6)], "TrimDirtStone", reverse)
-        wet.append([point(x*1.16, v, .004) for v in (0, .52*h)])
-        if count > 3 and i%2 == 0:
-            m.panel([point(x+r*(.21*u+.33), h+.006*v, .006)
+        if count == 6 and i in (0, 1, 4):
+            m.panel([point(x+r*(.32*u+.41), h+.013*v, .007)
                      for u, v in c.circle(4)], "SaltStone", reverse)
     m.strip(wet, "WetDirtStone", reverse=not reverse)
+
+
+def sill_snow(m, s, width, y, base):
+    """A thin, scalloped roll caught on the lower chassis rail."""
+    rows = []
+    for i, r in enumerate((.007, .028, .019, .022, .014, .03, .008)):
+        x = s*(width+.019+.005*i)
+        z = base+.004*cos(i*3)
+        rows.append([(x+r*u, y-.266+.084*i, z+.85*r*v)
+                     for u, v in c.circle(5)])
+    m.stack(rows, "Powder")
+
+
+def splash_guards(m, axles):
+    """Short swept rubber flaps behind the wheels with an inboard fixing tab."""
+    for y, track, r, w in axles:
+        for s in SIDES:
+            def at(x, z, relief=0):
+                return s*x, y+r+.04-.16*z+relief, r+z
+
+            # Keep the rubber behind the tyre throughout the steering sweep.
+            m.panel([at(x, z) for x, z in
+                     ((.299, .135), (track+.54*w, .135), (track+.49*w, -.139),
+                      (track-.47*w, -.139), (track-.51*w, .091), (.299, .091))],
+                    "Rubber", s < 0)
+            for u, z, a, b, d, color in (
+                    (-.12, -.048, .34, .077, .003, "TrimDirtStone"),
+                    (.21, -.075, .29, .061, .006, "WetDirtStone")):
+                m.panel([at(track+w*(u+a*(p+.21*q)), z+b*q, d)
+                         for p, q in c.circle(6, pi/6)], color, s > 0)
 
 
 def holly(m, y, z, size):
@@ -305,24 +376,25 @@ def holly(m, y, z, size):
                 for u, v in c.circle(6)], (a*size, y-.026, z+b*size), RED)
 
 
-def crust(m, path):
+def crust(m, path, scale=1):
     """A thick, irregular roll along a wet wheel-opening return, ends tucked in."""
     rows = []
     for (x, y, z), r in zip(path, (.009, .032, .025, .037, .008)):
-        rows.append([(x+r*u, y, z+r*v) for u, v in c.circle(6)])
+        rows.append([(x+scale*r*u, y, z+scale*r*v) for u, v in c.circle(6)])
     m.stack(rows, "Powder")
-    m.strip([[(x+(.014 if x > 0 else -.014), y, z+d)
+    m.strip([[(x+scale*(.014 if x > 0 else -.014), y, z+scale*d)
               for d in (-.029-.008*sin(4*i), -.011)]
              for i, (x, y, z) in enumerate(path)],
             "TrimDirtStone", reverse=path[0][0] > 0)
 
 
-def pods(body, m, hip, width, number_text, accent, low):
+def pods(body, m, hip, width, number_text, accent, low, step_height):
     y, h = hip
     z = h+.031
+    rim = RIM_RISE-.031
     for s in SIDES:
-        stations = [(-.428, .363, .223), (-.298, width, .179),
-                    (.25, width, .179), (.394, .402, .255)]
+        stations = [(-.428, .363, .223), (-.298, width, rim),
+                    (.25, width, rim), (.394, .402, .255)]
         body.stack([[(s*x, y+t, height) for x, height in
                      ((.314, h-.151), (w, h-.151), (w, z+d-.04),
                       (w-.037, z+d), (.314, z+d))]
@@ -338,8 +410,8 @@ def pods(body, m, hip, width, number_text, accent, low):
         # Recessed inlet, sponsor star and two trailing speed flashes.
         m.panel([(s*(width+.006), y-.233+u, z+v)
                  for u, v in c.rounded(.092, .186, .023)], DARK, s < 0)
-        for i in range(3):
-            m.panel([(s*(width+.009), y-.233+u, z-.048+.047*i+v)
+        for i in (-1, 1):
+            m.panel([(s*(width+.009), y-.233+u, z+.033*i+v)
                      for u, v in c.rounded(.078, .013, 0)], METAL, s < 0)
         m.glint((s*(width+.008), y+.196, z+.039), .05, GOLD, 'X', 5)
         for i in range(2):
@@ -357,12 +429,13 @@ def pods(body, m, hip, width, number_text, accent, low):
                    (x, cy, z+.189), "Chrome")
             m.panel([(x+u, cy+v+.36*u, z+.1895)
                      for u, v in c.rounded(.026, .005, 0)], DARK)
-        spray(m, lambda u, v, d: (s*(width+d), y-.028+u, z-.18+v),
-              .427, .071, 6, s < 0)
+        spray(m, lambda u, v, d: (s*(width+d), y-.028+u, z-.172+v),
+              .407, .154, 6, s < 0)
+        sill_snow(m, s, width, y, max(h-.133, step_height+.006))
     if not low:
         # Flush filler neck on the right-hand tank and a folding pull tab.
         p = (-.407, y+.066, z+.18)
-        m.profile(p, [(0, .051), (.013, .045)], "Chrome", 10)
+        m.profile(p, [(0, .051), (.013, .045)], "Chrome", 8)
         m.block((p[0], p[1], p[2]+.017), (.062, .014, .012), METAL)
 
 
@@ -374,11 +447,11 @@ def chassis(root, hip, axles, outlet, low):
     for s in SIDES:
         m.tube([(s*.21, front-.227, .192), (s*.295, front, .17),
                 (s*.317, y+.23, .157), (s*.287, rear, .195),
-                (s*.344, 1.114, .169)], .042, METAL, n=4 if low else 5)
+                (s*.344, 1.114, .169)], .042, METAL, n=4)
     # Bumper returns bolt to the rails inboard of the rear contact patches.
     m.tube([(-.325, 1.026, .169), (-.445, 1.089, .16), (-.426, 1.143, .16),
             (.426, 1.143, .16), (.445, 1.089, .16), (.325, 1.026, .169)],
-           .05, "Silver", 'Z', 4 if low else 6)
+           .05, "Silver", 'Z', 4 if low else 5)
     if not low:
         for s in SIDES:
             m.rod((s*.31, y-.24, .16), (s*.31, y+.17, h-.141), .023, GOLD, 5)
@@ -406,13 +479,13 @@ def powertrain(m, hip, outlet, low):
             m.block((-.059, y, .449+.052*i), (.399, .359, .018), "BrakeMetal")
         for x in (-.18, .062):
             for dy in (-.095, .095):
-                m.dome([(x+u*.018, y+dy+v*.018, .647) for u, v in c.circle(6)],
+                m.dome([(x+u*.018, y+dy+v*.018, .647) for u, v in c.circle(5)],
                        (x, y+dy, .659), "Chrome")
         m.profile((.253, y, .496), [(-.152, .085), (.093, .118), (.154, .099)],
                   "Rubber", 8, 'Y')
         m.profile((.253, y, .496), [(.072, .119), (.105, .119)], GOLD, 8, 'Y')
         m.tube([(-.24, y, .548), (-.336, y+.024, .502), (-.345, .963, .407),
-                (-.216, 1.002, .34), (0, .98, .318)], .046, "Chrome", 'Z', 6)
+                (-.216, 1.002, .34), (0, .98, .318)], .046, "Chrome", 'Z', 5)
     if low:
         # Keep the bright lip and dark bore in the rear chase view.
         m.profile(outlet, [(-.305, .08), (0, .06), (.0005, .044)], "Chrome", 7, 'Y')
@@ -433,7 +506,7 @@ def tail(m, x, y, z, number_text, low):
         cars.plate(m, y+.004, z, number_text)
         for s in SIDES:
             spray(m, lambda u, v, d: (s*(x-.042+u), y+d, z-.071+v),
-                  .161, .033, 3, s > 0)
+                  .145, .064, 3, s > 0)
         # A forged recovery eye exits the rear cross tube beside the silencer.
         m.rod((-.236, 1.14, .16), (-.236, 1.168, .208), .022, METAL, 4)
         m.ring((-.236, 1.168, .25), .048, .015, RED, 'Y', 8, 3)
@@ -441,7 +514,7 @@ def tail(m, x, y, z, number_text, low):
 
 def lamps(m, x, y, z, r, low):
     for s in SIDES:
-        n = 8 if low else 14
+        n = 8 if low else 12
         m.profile((s*x, y, z), [(-.004, r), (r*1.1, r*.62)], "Chrome", n, 'Y')
         m.dome([(s*x+r*.855*a, y-.007, z+r*.855*b) for a, b in c.circle(n)],
                (s*x, y-.032, z), "ClearLamp")
@@ -457,7 +530,7 @@ def lights(m, path, low):
 
 
 def assemble(name, paint, axles, hip, outlet, number_text, width, alloy,
-             accent, hide, coachwork, low):
+             accent, hide, coachwork, low, step_height=0):
     finishes(paint)
     c.define("DiamondPlate", "626D78", .47, .48, .08)
     c.define("Tread", "15161B", .86, coat=0)
@@ -467,7 +540,10 @@ def assemble(name, paint, axles, hip, outlet, number_text, width, alloy,
     cockpit(root, hip, hide, low)
     chassis(root, hip, axles, outlet, low)
     body, trim = Mesh(), Mesh()
-    pods(body, trim, hip, width, number_text, accent, low)
+    pods(body, trim, hip, width, number_text, accent, low, step_height)
+    if not low:
+        splash_guards(trim, axles)
     coachwork(body, trim, low)
+    paint_panels(body, low)
     body.emit("Body", root)
     trim.emit("Trim_Coachwork", root)

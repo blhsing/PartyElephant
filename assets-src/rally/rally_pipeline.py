@@ -263,6 +263,16 @@ def process(path, o):
                     'animated_objects': sorted(x.name for x in bpy.context.scene.objects if x.type == 'MESH' and x.name.split('.')[0].split('_')[0] in
                                                ('Spin', 'Arm', 'Piston', 'Barrel', 'Lid', 'LeafL', 'LeafR', 'Leaf', 'Belt', 'Blade', 'Reel', 'Rotor', 'Platform', 'Pad', 'Gear', 'Clapper', 'Shard', 'ChainL', 'ChainR', 'Boot')),
                     'texture_classes': res.get('tex_classes', [])})
+        wheels = {}
+        for x in bpy.context.scene.objects:
+            if x.type == 'MESH' and x.name.startswith('Wheel_'):
+                d = x.dimensions
+                wheels[x.name] = {'radius': round(max(d.y, d.z) / 2, 3), 'width': round(d.x, 3), 'origin_local_z': round(x.matrix_world.translation.z, 3)}
+        if wheels:
+            man['wheels'] = wheels
+            man['wheel_radius'] = max(w['radius'] for w in wheels.values())
+            man['wheel_note'] = 'Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.'
+        man['sockets'] = sorted(x.name for x in bpy.context.scene.objects if x.type == 'EMPTY' and x.name in ('DriverSeat', 'SteeringGrip', 'Seat', 'Exhaust', 'Steer_FL', 'Steer_FR'))
         with open(os.path.join(o['outdir'], name + '.manifest.json'), 'w') as fh:
             json.dump(man, fh, indent=1)
         if o['render']:

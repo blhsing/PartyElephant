@@ -16,31 +16,42 @@ OUTLET = (0, 1.205, .292)
 MANIFEST = k.manifest([1.605, .801, 2.412], HIP, OUTLET,
                       "Open roadster with exposed rear single and separate wings.")
 HOOD = [(-1.106, .397, .418, .386, .065), (-1.028, .419, .497, .442, .081),
-        (-.738, .445, .569, .45, .103), (-.39, .451, .738, .474, .113),
-        (-.343, .433, .759, .436, .096)]
+        (-.738, .445, .569, .45, .103), (-.39, .431, .738, .468, .113),
+        (-.343, .405, .759, .436, .096)]
 
 
 def wings(body, m, low):
     for y, x, r, w in AXLES:
         for s in k.SIDES:
             rows = []
+            front = y < 0
             n = 4 if low else 9
             for i in range(n+1):
                 u = i*2/n-1
-                angle = u*1.19 + (.25 if y < 0 else 0)
-                width = (w/2+.036)*(1-.3*u**4)
-                section = [(-1, 0), (0, .035), (1, 0)] if low else [
-                    (-1, 0), (-.68, .032), (.5, .042), (.96, .022), (1, 0)]
-                rows.append([(s*(x+width*dx), y+(r+.04+h)*k.sin(angle),
-                              r+(r+.04+h)*k.cos(angle)) for dx, h in section])
+                if front:
+                    # Close-fitting pressed cycle wing. The thin rolled edge
+                    # ends high on the shoulder to expose the tread and wheel.
+                    angle = 1.01*u+.195
+                    width = (w/2+.003)*(1-.23*u**4)
+                    reach = r+.031
+                    section = [(-1, 0), (0, .014), (1, 0)] if low else [
+                        (-1, 0), (-.68, .012), (.68, .012), (1, 0)]
+                else:
+                    angle = u*1.19
+                    width = (w/2+.036)*(1-.3*u**4)
+                    reach = r+.04
+                    section = [(-1, 0), (0, .035), (1, 0)] if low else [
+                        (-1, 0), (-.68, .032), (.5, .042), (.96, .022), (1, 0)]
+                rows.append([(s*(x+width*dx), y+(reach+h)*k.sin(angle),
+                              r+(reach+h)*k.cos(angle)) for dx, h in section])
             body.stack(rows, "Slot")
             m.tube([(s*.258, y, .369), (s*(x-.183), y, 2*r+.018),
-                    (s*(x-.042), y, 2*r+.068)], .024, "Chrome", 'Y', 4)
+                    (s*(x-.042), y, 2*r+(.035 if front else .068))],
+                   .016 if front else .024, "Chrome", 'Y', 4)
             if not low:
-                m.tube([row[-1] for row in rows], .009, k.GOLD, n=3)
-                # A loaded section of the return, up behind the contact patch.
+                m.tube([row[-1] for row in rows], .006 if front else .009, k.GOLD, n=3)
                 k.crust(m, [(a, b, h+.006) for a, b, h in
-                            [row[-1] for row in rows[4:9]]])
+                            [row[-1] for row in rows[4:9]]], .61 if front else 1)
 
 
 def spare(m, low):
@@ -116,7 +127,7 @@ def coachwork(body, m, low):
                .021, "SaddleLeather", 'Y', 5)
         m.block((0, -.76, .692), (.083, .051, .013), k.GOLD)
         m.strip([[(u, y, z+.006) for u in (-.01, .01)] for y, z in stations], "Chrome")
-    k.cars.screen(m, -.388, .628, .694, .346, .026)
+    k.cars.screen(m, -.388, .61, .687, .346, .026)
     spare(m, low)
     k.powertrain(m, HIP, OUTLET, low)
     k.tail(m, .314, 1.107, .447, "1", low)

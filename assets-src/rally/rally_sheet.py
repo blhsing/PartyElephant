@@ -45,6 +45,18 @@ def main():
     os.makedirs(out, exist_ok=True)
     note = "REALISTIC DIRECTION: PBR paint, glass, chrome, decorations; no guardrails"
     sets = {'cars': hero('car_'), 'props': hero('prop_'), 'deco': hero('deco_'), 'globe': hero('globe_')}
+    wk = hero('wk_')
+    groups = {'santa': [f for f in wk if '_santa_' in f], 'workshop': [f for f in wk if any(k in f for k in ('toy_factory', 'conveyor', 'sorting', 'platform', 'launch_pad', 'reel', 'reject', 'wrapping'))],
+              'hazards': [f for f in wk if any(k in f for k in ('spin_blade', 'swing_arm', 'snowball', 'icicle', 'gift_box', 'drawbridge', 'trapdoor', 'surface', 'cliff_lip', 'ramp_lip', '_pit'))],
+              'buildings': [f for f in wk if any(k in f for k in ('rocket', 'lodge', 'bakery', 'sign_fork', 'portal', 'ground_arrow'))],
+              'terrain': [f for f in wk if any(k in f for k in ('cliff_face', 'embankment', 'ice_cave', 'trestle', 'stone_arch', 'log_ramp', 'frozen_waterfall'))],
+              'trees': [f for f in wk if 'fir_' in f or 'christmas_tree' in f]}
+    for k, fs in groups.items():
+        if fs:
+            grid(fs, 4, (440, 330), f'Jingle Rally new props: {k}').save(os.path.join(out, f'sheet_wk_{k}.png'))
+    allwk = [f for fs in groups.values() for f in fs]
+    if allwk:
+        grid(allwk, 8, (300, 225), f'Santa Workshop Run new props, all {len(allwk)}').save(os.path.join(out, 'sheet_wk_all.png'))
     for k, fs in sets.items():
         if fs:
             cols = 3 if k == 'cars' else 4

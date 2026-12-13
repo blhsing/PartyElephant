@@ -1,8 +1,9 @@
-"""Comet Sled. Twin curled runners, a swept tail and a recessed hot turbine.
+"""Comet Sled. Twin flared runners, a swept tail and a recessed hot turbine.
 
 Wheel_FL/FR/RL/RR roll continuously about local X at their hubs.
 Steer_FL/FR pivot +/-20 degrees about local Z at the front hubs.
 """
+from math import sin, cos
 import rally_common as c
 import rally_deco_kit as deco
 import wkkit_cars_b as k
@@ -10,69 +11,78 @@ import wkkit_cars_b as k
 ASSET = "car_comet_sled"
 BUDGET = 5000
 EXHAUST = (0, 1.253, .593)
-MANIFEST = k.manifest([1.526, 1.234, 2.505], EXHAUST,
-                      "No. 11. Keep the boost emitter centred inside the rocket bell.")
+MANIFEST = k.manifest([1.541, 1.234, 2.493], EXHAUST,
+                      "No. 11. Keep the boost emitter centred inside the rocket bell.", rim=.639)
 NOSE = [(-1.246, .394, .083, .091, .037), (-1.16, .36, .256, .181, .064),
         (-.918, .341, .49, .284, .101), (-.59, .377, .718, .398, .117),
         (-.428, .409, .811, .434, .128), (-.384, .404, .812, .397, .126)]
-SKI = [(-1.074, .551), (-1.041, .623), (-1.091, .684), (-1.173, .669),
-       (-1.214, .581), (-1.186, .413), (-1.088, .248), (-.969, .126),
-       (-.815, .067), (-.514, .056), (.716, .056), (.972, .097), (1.092, .167)]
+SKI = [(-1.215, .313), (-1.146, .199), (-1.015, .107), (-.815, .065),
+       (-.514, .056), (.716, .056), (.972, .097), (1.092, .167)]
 
 
-def runners(m, low):
+def runners(body, m, low):
+    y, x, r, _ = k.FRONT
     for s in k.SIDES:
-        # Skis inside the tyre tracks. Mount the bells on little red bridles.
-        path = [(s*.394, y, z) for y, z in SKI]
-        # Broaden the contact shoe along the straight. Keep a narrow rolled
-        # edge around the curl to leave daylight around the bell.
-        start = len(m.verts)
-        sides = 6 if low else 7
-        m.tube(path, .044, "Chrome", n=sides)
-        for i in range(start, len(m.verts)):
-            x, y, z = m.verts[i]
-            width = 1.54 if (i-start)//sides >= 7 else .89
-            m.verts[i] = (s*.394+width*(x-s*.394), y, z)
-        m.tube([(s*.394, -1.145, .663), (s*.394, -1.104, .526)], .019, k.RED)
-        m.ball((s*.394, -1.104, .5), (.063, .064, .072), k.GOLD,
-               6 if low else 8, 2 if low else 3)
-        for y in (-.376, .424):
-            m.tube([(s*.309, y, .244), (s*.395, y, .071)], .032, k.GOLD)
+        # Low, flared slipper tips beneath the bumper. The ski is a separate
+        # structure from the broad, painted wing over the front wheel.
+        m.stack([[(s*(.394+u*w), station, z+.032*v)
+                  for u, v in c.rounded(2, 2, 0 if low else .46)]
+                 for i, (station, z) in enumerate(SKI)
+                 for w in [.088 if i < 3 else .061]], "Chrome")
+        for station in (-.376, .424):
+            m.tube([(s*.309, station, .244), (s*.395, station, .071)], .032, k.GOLD)
+        # Rolled outer lip, forward cutaway and a long trailing skirt.
+        count = 5 if low else 10
+        section = [(-1, .058), (0, .096), (1, .04)] if low else [
+            (-1, .049), (-.77, .083), (.44, .096), (.91, .076), (1, .037), (.84, .034)]
+        rows, stripe = [], []
+        for i in range(count+1):
+            u = 2*i/count-1
+            t = 1.18*u+.081
+            w = .136-.035*u**4
+            rows.append([(s*(x+w*a), y+(r+h)*sin(t), r+(r+h)*cos(t))
+                         for a, h in section])
+            stripe.append([(s*(x+w*a), y+(r+.097)*sin(t), r+(r+.097)*cos(t))
+                           for a in (.04, .37)])
+        body.stack(rows, "Slot")
+        m.strip(stripe, k.WHITE, reverse=s < 0)
+        m.tube([(s*.283, y, .365), (s*.432, y, .518),
+                (s*.583, y, .556)], .028, k.BLUE, 'Y', 4)
         if low:
             continue
-        m.panel([(s*.394+u, -1.168, .484+v) for u, v in c.rounded(.077, .013, 0)], k.DARK)
-        m.strip([[(s*(.394+u), y, z+.045) for u in (-.018, .018)]
-                 for y, z in SKI[8:]], k.GOLD, reverse=s < 0)
-        for y in (-.513, .52):
-            m.stack([[(s*.394+.071*a, y+u, .056+.051*b)
-                      for a, b in c.circle(8)] for u in (-.025, .025)], k.GOLD)
-        deco.bow(m, (s*.394, -1.166, .632), .097, tails=False)
+        k.arch_crust(m, s, k.FRONT, .14, 1.02)
+        m.strip([[(s*(.394+u), station, z+.034) for u in (-.021, .021)]
+                 for station, z in SKI], k.GOLD, reverse=s < 0)
+        for station in (-.513, .52):
+            m.stack([[(s*.394+.069*a, station+u, .056+.039*b)
+                      for a, b in c.circle(6)] for u in (-.025, .025)], k.GOLD)
+        m.tube([row[3] for row in rows], .01, k.BLUE, n=4)
 
 
 def turbine(m, low):
     z = EXHAUST[2]
     n = 12 if low else 20
     m.profile((0, 0, z), [(.407, .203), (.585, .277), (.801, .269),
-              (.975, .156), (1.198, .24), (1.243, .24), (1.247, .205), (1.06, .118)],
+              (.975, .178), (1.192, .284), (1.239, .287), (1.247, .244), (.995, .138)],
               [k.BLUE, k.BLUE, k.METAL, "CometLiner", "Chrome", "Chrome", "CometLiner"], n, 'Y')
-    m.dome([(.127*a, 1.081, z+.127*b) for a, b in c.circle(n)],
-           (0, 1.11, z), "CometHeat", True)
-    m.dome([(r*a, 1.119, z+r*b) for i, (a, b) in enumerate(c.circle(12))
-            for r in [.093 if i % 2 else .042]], (0, 1.174, z), "HotCore", True)
+    m.dome([(.152*a, 1.032, z+.152*b) for a, b in c.circle(n)],
+           (0, 1.073, z), "CometHeat", True)
+    m.dome([(r*a, 1.077, z+r*b) for i, (a, b) in enumerate(c.circle(12))
+            for r in [.125 if i % 2 else .072]], (0, 1.126, z), "HotCore", True)
     if low:
         return
     for a, b in c.circle(12):
         m.panel([(a*r-b*u, y, z+b*r+a*u) for r, y, u in
-                 ((.121, 1.093, -.009), (.196, 1.238, -.024),
-                  (.196, 1.238, .024), (.121, 1.093, .009))], k.GOLD)
+                 ((.146, 1.049, -.008), (.228, 1.235, -.018),
+                  (.228, 1.235, .018), (.146, 1.049, .008))], k.GOLD)
     # Clamping rings at the compressor and waist, followed by the overlapping
     # dark petals of the variable nozzle. Keep the brass liner visible within.
     for i, (a, b) in enumerate(c.circle(12)):
         m.panel([(a*r-b*u, y, z+b*r+a*u) for r, y, u in
-                 ((.164, .99, -.036), (.239, 1.192, -.054),
-                  (.239, 1.192, .054), (.164, .99, .036))],
+                 ((.189, .99, -.038), (.287, 1.192, -.061),
+                  (.287, 1.192, .061), (.189, .99, .038))],
                 k.METAL if i % 2 else "Silver", True)
-    for y, r in ((.61, .28), (.763, .277), (.984, .17)):
+    for y, r in ((.61, .28), (.984, .195)):
         m.profile((0, y, z), [(-.018, r), (.016, r)], "Silver", 14, 'Y')
     for s in k.SIDES:
         for i in range(2):
@@ -83,12 +93,12 @@ def turbine(m, low):
 
 
 def build_car(asset, low):
-    c.define("CometHeat", "FF6207", .16, glow=2.7)
+    c.define("CometHeat", "FF5905", .16, glow=4.1)
     c.define("CometLiner", "372937", .43, .78, .1)
     root, body, m = k.start(asset, "04C4DC", low, EXHAUST, "11", k.BLUE,
                             "Silver", "SaddleLeather", .567, spokes=6)
     body.loft(NOSE, "Slot", 1 if low else 2)
-    runners(m, low)
+    runners(body, m, low)
     turbine(m, low)
     m.loft([(-1.134, .256, .17, .131, .042), (-.82, .183, .411, .112, .045),
             (.805, .233, .569, .221, .065), (1.112, .305, .366, .239, .05)], k.BLUE)

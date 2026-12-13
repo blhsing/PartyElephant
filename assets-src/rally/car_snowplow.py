@@ -78,12 +78,12 @@ def blade(m, low):
 def rescue_bar(m, low):
     m.tube([(-.417, .553, .431), (-.417, .559, .938), (-.363, .559, .996),
             (.363, .559, .996), (.417, .559, .938), (.417, .553, .431)],
-           .042, k.METAL, 'Y', 4 if low else 5)
+           .042, k.METAL, 'Y', 4)
     m.block((0, .559, 1.013), (.989, .116, .069), "Silver")
     for s in k.SIDES:
         # Amber skirt, luminous belt and a honey-coloured spherical crown.
         x = s*.375
-        n = 6 if low else 9
+        n = 6 if low else 8
         base = [(0, .079), (.077, .077), (.118, .036)]
         if not low:
             base = [(0, .083), (.029, .083), (.076, .079),
@@ -96,8 +96,8 @@ def rescue_bar(m, low):
             m.rod((s*.419, .551, .94), (s*.417, .903, .436), .029, "Chrome", 5)
     # Recess the work lights into the crossbar, leaving the coloured string below.
     m.panel([(u, .498, 1.014+v) for u, v in c.rounded(.619, .065, 0)], k.DARK)
-    for i in range(-4, 5):
-        m.panel([(.066*i+u, .495, 1.014+v) for u, v in c.rounded(.049, .041, 0)],
+    for i in range(-4, 5, 2 if low else 1):
+        m.panel([(.066*i+u, .495, 1.014+v) for u, v in c.rounded(.095 if low else .049, .041, 0)],
                 "WorkLED")
     # A striped marshal's pennant at the outboard end of the beacon bar.
     m.rod((.476, .559, 1.01), (.476, .559, 1.258), .012, "Chrome", 5)
@@ -114,14 +114,14 @@ def rescue_bar(m, low):
 
 def coachwork(body, m, low):
     k.bonnet(body, m, [(-.851, .659, 1.028, .19, .037), (-.783, .688, 1.117, .218, .055),
-               (-.375, .704, 1.006, .236, .052), (-.326, .682, .848, .226, .044)], low, 1)
+               (-.375, .67, 1.006, .22, .052), (-.326, .638, .848, .216, .044)], low, 1)
     m.block((0, -.597, .387), (.754, .462, .39), k.DARK)
     k.cars.grille(m, -.858, .678, .555, .19, k.METAL, 4 if low else 8)
     k.lamps(m, .407, -.873, .676, .092, low)
     m.glint((0, -.909, .693), .073, k.GOLD, points=5)
     for s in k.SIDES:
         # Folded truck wings sit above the full steering sweep.
-        for y, x, r, _ in AXLES:
+        for y, _, r, _ in AXLES:
             fold = [(.357, .022), (.357, .081), (.719, .081), (.795, .051), (.795, .018)]
             if low:
                 fold = [(.357, .081), (.795, .063), (.795, .018)]
@@ -131,15 +131,12 @@ def coachwork(body, m, low):
                 k.crust(m, [(s*.79, y+v, 2*r+h) for v, h in
                             ((-.09, .036), (.028, .032), (.121, .031),
                              (.178, .025), (.252, -.053))])
-                m.panel([(s*(x+u), y+.3-.18*v, r+v)
-                         for u, v in ((-.14, .198), (.14, .198), (.12, -.157), (-.12, -.157))],
-                        "Rubber", s < 0)
         m.block((s*.571, .155, .226), (.286, .533, .054), "DiamondPlate")
         body.box((s*.42, .751, .415), (.144, .639, .429), "Slot", 0, .035)
         if not low:
             m.panel([(s*.422+u, .761+v, .632) for u, v in c.rounded(.111, .506, .02)],
                     "DiamondPlate")
-            m.tube([(s*.309, -.83, .775), (s*.311, -.77, .801), (s*.312, -.372, .829)],
+            m.tube([(s*.309, -.83, .775), (s*.311, -.77, .801), (s*.312, -.372, .786)],
                    .016, k.WHITE, n=4)
     if not low:
         k.holly(m, -.932, .65, .126)
@@ -156,7 +153,7 @@ def make(name, low):
     c.define("BeaconCore", "FFB817", .14, coat=1, glow=2.1)
     c.define("WorkLED", "E5F6FF", .13, coat=.6, glow=3.1)
     k.assemble(name, PAINT, AXLES, HIP, OUTLET, "8", .532, "Chrome",
-               k.WHITE, "SeatLeather", coachwork, low)
+               k.WHITE, "SeatLeather", coachwork, low, step_height=.253)
 
 
 def build():

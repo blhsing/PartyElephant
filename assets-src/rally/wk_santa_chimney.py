@@ -43,9 +43,8 @@ def bond(m, p, angle, width, height, rows, columns, seed):
     d.turned(m, start, p, angle)
 
 
-def pier(m, x, y, depth, height, seed):
+def pier(m, x, y, depth, height, seed, w=2.89):
     z = k.road(y)
-    w = 2.89
     m.box((x, y, z+height/2-1.1), (w, depth, height+2.2), "NickMortar", .078)
     for s in (-1, 1):
         bond(m, (x, y+s*depth/2, z-1.2), pi if s > 0 else 0, w, height+1.2, 4, 2, seed)
@@ -270,21 +269,19 @@ def passage(root):
         m.rod((-8.32,y,14.7),(-8.32,y,16.31),.077,"CastIron",5)
     m.box((-8.38,54.7,16.22),(.227,2.92,.14),"Brass",.026)
     # Broad open bays along the tunnel, with the entire fork exposed.
-    for y in (62, 76, 92, 113.8):
-        for s in (-1, 1):
-            if s < 0 and y < 92:
-                continue
-            pier(m, s*10.2, y, 4.54, 8.27, int(y))
+    # One continuous solid brick wall (no pillar rows) on the east side the whole way, west side only once past the fork.
+    step = 10.0
+    for s, y0, y1 in ((1, 58.0, 119.0), (-1, 91.0, 119.0)):
+        n = int(round((y1-y0)/step))
+        for i in range(n):
+            y = y0+step*(i+.5)
+            pier(m, s*10.2, y, step, 8.27, int(y)+i, 3.74)
             z = k.road(y)
-            m.box((s*10.2,y,(z-1.17)/2),(3.74,4.97,z-1.17),"NickBrick",.14)
-            m.box((s*10.2,y,z-1.11),(3.91,5.12,.57),"NickBrickClay",.083)
-            # Two parallel turns stagger the bulb colours between rows.
-            for tier in range(2):
-                path = [(s*(10.2+u),y+v,z+.94+2.54*tier+i*.213)
-                        for i,(u,v) in enumerate(c.rounded(3.23,4.91,.44,2))]
-                d.wire(m,path,.054,"CastIron",4)
-                for i,p in enumerate(path):
-                    m.bead(p,.233,d.LIGHTS[(i+2*tier)%4],6)
+            m.box((s*10.2,y,(z-1.17)/2),(3.74,step+.1,z-1.17),"NickBrick",.14)
+            if i % 2 == 0:
+                path = [(s*(10.2-1.9),y+v,z+.94+i*.0) for v in (-step/2+.8, 0, step/2-.8)]
+                for j, p in enumerate(path):
+                    m.bead(p, .233, d.LIGHTS[(j+i) % 4], 6)
     m.emit("FluePiers", root)
 
     m = Mesh()

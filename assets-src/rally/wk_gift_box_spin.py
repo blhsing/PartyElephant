@@ -5,7 +5,7 @@ The bow, tag, powder and upper hinge leaves travel with Lid.
 from wkkit_gifts import gift
 
 ASSET = "wk_gift_box_spin"
-BUDGET = 4200
+BUDGET = 4800
 MANIFEST = {
     "size": [2.2, 2.2, 2.2],
     "attach": "Road centre of gift footprint at bonbon (u98, lat -0.68) or truffle (u111.8, lat +0.72).",

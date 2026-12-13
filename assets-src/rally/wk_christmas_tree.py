@@ -11,7 +11,7 @@ import rally_deco_kit as d
 import wkkit_factory as k
 
 ASSET = "wk_christmas_tree"
-BUDGET = 16000
+BUDGET = 17000
 TEX_RES = 1024
 c.define("StarSunburst", "FFA622", rough=.25, metal=.65, glow=.78)
 c.define("RadiantStar", "FFC229", rough=.26, metal=.24, glow=3.36)
@@ -138,17 +138,25 @@ def fir(root, spiral):
             if i in (10, 23):
                 clearance.append((d.radial(a, r+.265, z), 1.155+.52*i/32))
             prev = p
+    angles = []
+    for j in range(13):
+        count = 9 if j < 9 else 8
+        phase = j*2.40+rng.uniform(-.28, .28)
+        angles.append([phase+tau*(i+rng.uniform(-.09, .09))/count for i in range(count)])
+    loads = trees.snow_loads(angles, 48165)
+    levels = []
     for j in range(13):
         t = j/12
-        count = 7-j % 2 if j < 10 else 5
         level = 10.56+29.82*t
         reach = 11.31-6.64*t-3.08*t*t
-        phase = j*2.40+rng.uniform(-.17, .17)
+        droop = .21+.18*(1-t)
+        skirt = level-.81*(reach-1.38+.99*t)*droop
+        levels.extend(((skirt, .625*reach), (skirt+.72, .56*reach)))
+        phase = angles[j][0]
         hangers = (5, 5, 5, 4, 4, 4, 4, 3, 3, 3, 2, 2, 2)[j]
         hooks = []
-        for i in range(count):
-            a = phase+tau*(i+rng.uniform(-.071, .071))/count
-            z = level+rng.uniform(-.48, .48)
+        for i, a in enumerate(angles[j]):
+            z = level+rng.uniform(-.71, .71)
             # Root each limb in the outer wall, leaving the bore of the bole free.
             if z <= 38:
                 bark = 1.5-(z-8)*.0346
@@ -159,11 +167,9 @@ def fir(root, spiral):
                 bark = .455-.079*(z-38)/1.9 if z < 39.9 else .376-.226*(z-39.9)/2.42
                 start = d.radial(a, bark*.89, z)
             length = min(10.95, reach*rng.uniform(.93, 1.033))-bark
-            drop = min(3.43-1.41*t, .52*length)*rng.uniform(.83, 1.09)
-            depth = min(.212*length, 1.21-.42*t)*rng.uniform(.85, 1.09)
-            hook = trees.bough(needles, rng, start, a, length, drop, depth,
-                               3, snowy=(i+3*j) % 9 != 1, fringe=i % 3 == 0,
-                               split=j < 10 and (i+j) % 3 == 1)
+            drop = length*droop*rng.uniform(.88, 1.055)
+            hook = trees.bough(needles, rng, start, a, length, drop, 3,
+                               load=loads.get((j, i)), frost=(i+2*j) % 6 == 0)
             hooks.append((a, hook))
         # Distribute the hangers around each whorl. If a bulb occupies
         # the first choice, try a neighbouring free fork on this level.
@@ -182,6 +188,8 @@ def fir(root, spiral):
             jewels.rod((x, y, top-.39*r), hook, .055*r, "Brass", 4)
             if len(globes) % 3 == 1:
                 d.glint(jewels, (x+.79*r*cos(a), y+.79*r*sin(a), p[2]+.55*r), .26*r)
+    levels.append((42.28, .255))
+    trees.core(needles, levels, lambda z: (0, 0), 48165, 20, hollow=True)
     needles.profile((0, 0, 0), [(38, .455), (39.9, .376), (42.32, .15)],
                     "BarkSpruce", 8)
     trees.leader(needles, (0, 0, 38.24), (0, 0, 42.72), 1.52)

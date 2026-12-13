@@ -59,7 +59,7 @@ def wing(body, m, low):
 
 def gumdrops(m, low):
     """Ribbed candy-red bezel, pale lemon lens and a hot centre."""
-    n = 8 if low else 12
+    n = 8 if low else 10
     for s in k.SIDES:
         x = s*.361
         m.profile((x, -1.116, .311), [(-.032, .099), (.056, .089)], k.RED, n, 'Y')
@@ -72,7 +72,7 @@ def gumdrops(m, low):
                 "GumdropLamp")
         m.dome([(x+.045*u, -1.198, .311+.045*v) for u, v in c.circle(n)],
                (x, -1.2, .311), "ClearLamp")
-        for u, v in c.circle(8):
+        for u, v in c.circle(6):
             m.panel([(x+.092*u+.008*a, -1.15, .311+.092*v+.008*b)
                      for a, b in c.circle(4)], k.WHITE)
 
@@ -130,8 +130,8 @@ def coachwork(body, m, low):
                     (s*.54, -.14, .31)], .037, k.GOLD, 'Z', 5)
     if not low:
         # Recessed intake and two quick-release bonnet pins.
-        for i in range(-4, 5):
-            m.panel([(.054*i+u, -1.124, .268+v) for u, v in
+        for i in range(-3, 4):
+            m.panel([(.069*i+u, -1.124, .268+v) for u, v in
                      c.rounded(.011, .062, 0)], k.GOLD)
         for s in k.SIDES:
             m.profile((s*.309, -.555, .552), [(-.009, .027), (.011, .021)],
