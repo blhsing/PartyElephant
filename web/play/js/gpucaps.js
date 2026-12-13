@@ -1,6 +1,8 @@
 // Party Elephant phone page: picks "full" (the TV's textured glb models, glb.js / models3d.js) or "light" (the procedural meshes built in code)
 // for the 3D views of this phone, with no question to the player. docs/PHONE_MODELS.md has the reasoning behind the numbers.
 //
+//  0. The player's own Graphics choice in the settings sheet (graphicsPref: auto | high | standard | light, localStorage `pe.gfx`): anything
+//     but auto skips 2.-5. (FrameWatch then only reports "slow" so the view can show a hint; it never overrides a manual choice).
 //  1. `?models=full|light` overrides everything (debug); `?models=auto` forgets the stored decision.
 //  2. A stored decision (localStorage `pe.models`) is used while fresh: 14 days for a probe result, then the probe runs again; a "too slow while
 //     playing" demotion is retried after 3 days, doubling with each repeat (max 30).
@@ -35,6 +37,14 @@ export const WEAK_GPUS = [
 export function weakDevice() {
   const n = typeof navigator !== 'undefined' ? navigator : {};
   return !!((n.deviceMemory && n.deviceMemory <= 3) || (n.hardwareConcurrency && n.hardwareConcurrency <= 4));
+}
+
+/** Sizzle's 3D view (no glb models): pixel-ratio cap and shader detail for the Graphics choice ('auto': the weak-device heuristic). */
+export function sizzleQuality(pref = graphicsPref()) {
+  if (pref === 'light') return { dprCap: 1, detail: 0 };
+  if (pref === 'standard') return { dprCap: 1.5, detail: 1 };
+  if (pref === 'high') return { dprCap: 2, detail: 1 };
+  return { dprCap: weakDevice() ? 1.5 : 2, detail: 1 };
 }
 
 const qs = () => (typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams());
@@ -74,6 +84,54 @@ function texSize(memory, ms) {
   return (memory == null || memory >= TEX1K_MIN_MEMORY_GB) && ms != null && ms <= TEX1K_MAX_MS ? 1024 : 512;
 }
 
+// ---------------------------------------------------------------- the player's own choice (settings sheet "Graphics")
+// 'auto' (the detection above, default) | 'high' (full models, 1024 px textures where memory allows) | 'standard' (full models, 512 px)
+// | 'light' (light models). A manual choice wins over the static checks, the benchmark and the FrameWatch demotion (which then only
+// offers a hint); only `?models=` (debug) and a phone without WebGL2 (no full models possible at all) override it.
+export const GRAPHICS = ['auto', 'high', 'standard', 'light'];
+const GFX_KEY = 'pe.gfx';
+let gfxMem = null;                                         // private mode: the choice lasts for the page
+const gfxListeners = new Set();
+export function graphicsPref() {
+  let v = gfxMem;
+  try { v = localStorage.getItem(GFX_KEY) || gfxMem; } catch { /* */ }
+  return GRAPHICS.includes(v) ? v : 'auto';
+}
+/** Stores the choice and tells the running views (onGraphicsChange) so they rebuild with it. */
+export function setGraphicsPref(v) {
+  if (!GRAPHICS.includes(v) || v === graphicsPref()) return;
+  gfxMem = v;
+  try { localStorage.setItem(GFX_KEY, v); } catch { /* */ }
+  for (const f of [...gfxListeners]) { try { f(v); } catch (e) { console.warn('graphics listener', e); } }
+}
+/** Subscribe to graphics changes; returns the unsubscribe function. */
+export function onGraphicsChange(f) { gfxListeners.add(f); return () => gfxListeners.delete(f); }
+
+/** The level a decision amounts to: 'high' | 'standard' | 'light'. */
+export const levelOf = (d) => (d.mode !== 'full' ? 'light' : d.tex === 1024 ? 'high' : 'standard');
+
+/** For the settings sheet: the choice, the effective level and why ({ k: reason key, ...args } for the phone's i18n). */
+export function graphicsStatus() {
+  const pref = graphicsPref(), d = modelsMode();
+  return { pref, level: levelOf(d), manual: !!d.manual, why: whyOf(d), decision: d };
+}
+function whyOf(d) {
+  const w = String(d.why || '');
+  let m;
+  if (w === 'manual') return { k: 'manual' };
+  if (w === 'query') return { k: 'query' };
+  if (w === 'slow') return { k: 'slow' };
+  if ((m = /^benchmark ([\d.]+) ms$/.exec(w))) return { k: 'bench', ms: Math.round(+m[1]) };
+  if (w === 'benchmark failed') return { k: 'benchFailed' };
+  if (/pending/.test(w)) return { k: 'pending' };
+  if (w === 'no webgl2') return { k: 'noWebgl2' };
+  if ((m = /^memory ([\d.]+) GB$/.exec(w))) return { k: 'memory', gb: m[1] };
+  if ((m = /^cores (\d+)$/.exec(w))) return { k: 'cores', n: m[1] };
+  if (/^max texture/.test(w)) return { k: 'texture' };
+  if (/^weak gpu/.test(w)) return { k: 'weakGpu' };
+  return { k: 'other', text: w };
+}
+
 /** The decision for this device now: never blocks (the benchmark result is used once probeModels has stored it). */
 export function modelsMode() {
   const q = qs().get('models');
@@ -81,6 +139,15 @@ export function modelsMode() {
   const s = readStore();
   if (q === 'full' || q === 'light') return { mode: q, why: 'query', tex: texSize(st.memory, s && s.ms), gpu: st.gpu };
   if (q === 'auto') { try { localStorage.removeItem(KEY); } catch { /* */ } }
+  const pref = graphicsPref();
+  if (pref !== 'auto') {
+    if (pref === 'light') return { mode: 'light', why: 'manual', manual: true, tex: 512, gpu: st.gpu };
+    if (!st.webgl2) return { mode: 'light', why: 'no webgl2', manual: true, tex: 512, gpu: st.gpu };   // nothing else can run here
+    const qt = Number(qs().get('tex'));
+    // High: the 1024 px originals unless the browser says the phone has under 4 GB (the 1024 set is ~3x the texture memory)
+    const tex = qt === 512 || qt === 1024 ? qt : pref === 'high' && (st.memory == null || st.memory >= MIN_MEMORY_GB) ? 1024 : 512;
+    return { mode: 'full', why: 'manual', manual: true, tex, gpu: st.gpu, ms: s && s.ms };
+  }
   if (!st.ok) return { mode: 'light', why: st.why, tex: 512, gpu: st.gpu };
   if (s && s.gpu === st.gpu && !stale(s)) return { mode: s.mode, why: s.why, tex: texSize(st.memory, s.ms), gpu: st.gpu, ms: s.ms };
   // no benchmark yet: the static checks passed

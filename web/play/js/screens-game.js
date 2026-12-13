@@ -9,6 +9,7 @@ import { createController, needsMotion } from './controllers.js';
 import { openBrowserSheet, portalCard } from './screens-join.js';
 import { makeDrive } from './rallyscreen.js';
 import { makePop } from './popscreen.js';
+import { GRAPHICS, graphicsPref, setGraphicsPref, graphicsStatus, probeModels } from './gpucaps.js';
 
 export const mgName = (mg) => (mg ? (getLang() === 'zh-TW' ? mg.nameZh : mg.nameEn) : '');
 const scheme = (mg) => String((mg && mg.controls) || 'stick').toLowerCase();
@@ -73,12 +74,82 @@ function slider(value, oninput, label) {
   setFill();
   return r;
 }
-let settingsOpen = null;
-export function openSettings() {
+// ---------------------------------------------------------------- Graphics (gpucaps.js: Auto | High | Standard | Light)
+const GFX_ICON = { high: 'star', standard: 'gfx', light: 'bolt' };
+/** "Auto: High (benchmark 6 ms)" / "Your choice: Standard" for the current decision. */
+export function graphicsLine(st = graphicsStatus()) {
+  const level = t('gfx.level.' + st.level);
+  if (st.pref === 'auto') return t('gfx.statusAuto', { level, why: t('gfx.why.' + st.why.k, st.why) });
+  if (st.pref !== st.level) return t('gfx.statusUnavailable', { want: t('gfx.level.' + st.pref), level, why: t('gfx.why.' + st.why.k, st.why) });
+  return t('gfx.statusManual', { level });
+}
+function graphicsRow(row) {
+  const status = h('p.gfx-status');
+  const desc = h('p.fine');
+  const badge = h('span.gfx-badge');
+  const segs = GRAPHICS.map((g) => h('button.seg', { type: 'button', 'data-g': g, onclick: () => {
+    if (graphicsPref() === g) return;
+    play('tap', 0.6); vibrate('tap');
+    setGraphicsPref(g);            // the running 3D view rebuilds with it (rallyscreen / popscreen / sizzle3d listen)
+    paint();
+    toast(t('gfx.applied', { level: t('gfx.level.' + graphicsStatus().level) }), 'good');
+  } }, t('gfx.pref.' + g)));
+  function paint() {
+    const st = graphicsStatus();
+    segs.forEach((b) => b.classList.toggle('on', b.dataset.g === st.pref));
+    badge.className = 'gfx-badge ' + st.level;
+    badge.replaceChildren(icon(GFX_ICON[st.level]), h('span', t('gfx.level.' + st.level)));
+    status.textContent = graphicsLine(st);
+    desc.textContent = t('gfx.desc.' + st.pref);
+    // Auto before the benchmark has run: run it now (once per page) and show its answer
+    if (st.pref === 'auto' && st.decision.pending) probeModels().then(() => { if (status.isConnected) paint(); }).catch(() => { });
+  }
+  paint();
+  return row('gfx', t('gfx.title'), badge, [h('div.segs.gfx-segs', segs), status, desc]);
+}
+
+// ---------------------------------------------------------------- settings sheet (any screen, any time; pauses a running minigame)
+let settingsOpen = null, settingsOpts = {}, settingsPauseEl = null, settingsReopening = false;
+/** The sheet is open (app.js says so again after a reconnect). */
+export const settingsIsOpen = () => !!(settingsOpen && !settingsOpen.closed);
+/** The open sheet holds the game: my own PhoneSettings reason is in the state. */
+const holdingGame = () => !!(S.st && S.st.paused && (S.st.pauseReasons || []).some((r) => r.reason === 'phoneSettings' && isMe(r.playerId)));
+const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
+/** The note at the top of the open sheet: "The game is paused for everyone while you are here · 0:42" + Back to the game. */
+function paintSettingsPause() {
+  const el = settingsPauseEl;
+  if (!el || !el.isConnected) return;
+  const mine = S.st && (S.st.pauseReasons || []).find((r) => r.reason === 'phoneSettings' && isMe(r.playerId));
+  const s = sigOf(!!mine && holdingGame(), mine && mine.secondsLeft, getLang());
+  if (el.dataset.sig === s) return;
+  el.dataset.sig = s;
+  el.hidden = !(mine && holdingGame());
+  if (el.hidden) { el.replaceChildren(); return; }
+  el.replaceChildren(icon('hourglass'), h('div', h('b', t('settings.pausedForAll')),
+    h('span', t('settings.autoResume', { time: mmss(mine.secondsLeft ?? 0) }))),
+  btn({ label: t('settings.backToGame'), icon: 'check', kind: 'green', small: true, block: false, onclick: () => settingsOpen && settingsOpen.close() }));
+}
+/**
+ * Opens the settings sheet: Graphics, language, sound, vibration, plus `opts.extra` rows (the drive screens' controls) on top.
+ * During the countdown or the run of a minigame the player takes part in, the server pauses the game for everyone while it is open
+ * (`settings {open}`); elsewhere nothing waits.
+ */
+export function openSettings(opts = {}) {
   if (settingsOpen && !settingsOpen.closed) return;
-  const seg = (l, label) => h('button.seg' + (getLang() === l ? '.on' : ''), { type: 'button', onclick: () => { play('tap', 0.6); settingsOpen.close(); switchLang(l); setTimeout(openSettings, 200); } }, label);
+  settingsOpts = opts || {};
+  const seg = (l, label) => h('button.seg' + (getLang() === l ? '.on' : ''), { type: 'button', onclick: () => {
+    play('tap', 0.6);
+    // rebuilt in the new language without telling the server it closed (a closed sheet would resume the game for a moment)
+    settingsReopening = true; settingsOpen.close(); settingsReopening = false;
+    switchLang(l); setTimeout(() => openSettings(settingsOpts), 200);
+  } }, label);
   const row = (ic, label, control, extra) => h('div.set-row', icon(ic), h('div.set-main', h('div.set-top', h('b', label), control), extra));
+  settingsPauseEl = h('div.set-pause');
+  settingsPauseEl.hidden = true;
+  const extra = settingsOpts.extra && settingsOpts.extra.length ? [settingsOpts.extraTitle && h('h4.set-sub', settingsOpts.extraTitle), ...settingsOpts.extra, h('h4.set-sub', t('settings.general'))] : [];
   const rows = [
+    ...extra,
+    graphicsRow(row),
     row('lang', t('settings.language'), h('div.segs', seg('zh-TW', '繁體中文'), seg('en', 'English'))),
     row('volume', t('settings.sfx'), toggle(prefs.sfxOn, (v) => { savePrefs({ sfxOn: v }); applyVolumes(); if (v) play('ready'); }, t('settings.sfx')),
       slider(prefs.sfxVol, (v) => { savePrefs({ sfxVol: v }); applyVolumes(); }, t('settings.sfxVol'))),
@@ -94,8 +165,9 @@ export function openSettings() {
     S.room && h('span.ticket.mini', t('common.room'), ' ', h('b', S.room)),
     h('span.conn-line.' + S.link, icon(S.link === 'direct' ? 'wifi' : S.link === 'relay' ? 'cloud' : 'offline'), t('conn.' + S.link + '.tip')));
   const canQuit = S.registered && S.you && !S.you.left && !S.bye;
+  const wasOpen = settingsSent;
   settingsOpen = sheet([
-    rows, info,
+    settingsPauseEl, rows, info,
     env.restricted && btn({ label: t('portal.cardBtn'), icon: 'share', kind: 'ice', small: true, onclick: () => { settingsOpen.close(); openBrowserSheet(); } }),
     S.registered && S.canEdit && !S.bye && btn({ label: t('lobby.edit'), icon: 'pencil', kind: 'cream', small: true, onclick: () => { settingsOpen.close(); S.editing = true; changed(); } }),
     canQuit && btn({
@@ -105,7 +177,21 @@ export function openSettings() {
         if (await confirmSheet({ title: t('quit.title'), text: t(lobby ? 'quit.textLobby' : 'quit.text'), yes: t('quit.yes'), no: t('quit.no'), kind: 'berry', icon: 'door', tab: 'red' })) send({ t: 'quit' });
       },
     }),
-  ], { title: t('settings.title'), tab: 'gold', cls: 'settings' });
+  ], { title: t('settings.title'), tab: 'gold', cls: 'settings', onClose: () => {
+    settingsPauseEl = null;
+    if (!settingsReopening) tellSettings(false);
+    changed();
+  } });
+  if (!wasOpen) tellSettings(true);
+  paintSettingsPause();
+  changed();
+}
+let settingsSent = false;
+/** `settings {open}` to the server (also resent after a reconnect while the sheet is open, see app.js). */
+export function tellSettings(open, force = false) {
+  if (open === settingsSent && !force) return;
+  settingsSent = open;
+  if (S.welcomed && !S.bye) send({ t: 'settings', open });
 }
 
 // ---------------------------------------------------------------- shared pieces
@@ -299,7 +385,7 @@ const HINT_STATES = { airborne: 'orange', flipNow: 'gold', hit: 'red', out: 'gre
 export function playScreen() {
   const mg = S.st.minigame;
   const sc = scheme(mg);
-  if (sc === 'drive') return mg.id === 'pop' ? makePop(mg, { openRules }) : makeDrive(mg, { openRules });   // Jingle Rally: its own landscape screen
+  if (sc === 'drive') return mg.id === 'pop' ? makePop(mg, { openRules, openSettings }) : makeDrive(mg, { openRules, openSettings });   // Jingle Rally: its own landscape screen
   const ctl = createController(sc, mg.id);
   if (mg.id === 'sizzle') { preloadSound('sizzle_loop'); preloadSound('sizzle_burn'); }
   const hint = h('div.hintline');
@@ -502,24 +588,46 @@ export function makeOverlays(pauseEl, linkEl) {
   return {
     update() {
       const st = S.st;
-      const paused = !!(st && st.paused) && S.registered && !S.bye && S.welcomed;
-      const s = sigOf(paused, st && st.pauseReasons, st && st.resumeIn, getLang());
+      const paused = !!(st && (st.paused || st.resumeIn != null)) && S.registered && !S.bye && S.welcomed;
+      const reasonsAll = (st && st.pauseReasons) || [];
+      // my own open settings sheet is what holds the game: the sheet says so itself (no veil under it)
+      const onlyMine = paused && st.resumeIn == null && settingsIsOpen() && reasonsAll.length > 0 && reasonsAll.every((r) => r.reason === 'phoneSettings' && isMe(r.playerId));
+      const s = sigOf(paused, onlyMine, reasonsAll, st && st.resumeIn, getLang(), settingsIsOpen());
       if (s !== sig) {
         sig = s;
-        pauseEl.hidden = !paused;
-        if (paused) {
+        pauseEl.hidden = !paused || onlyMine;
+        if (paused && !onlyMine) {
           const resume = st.resumeIn;
-          const reasons = (st.pauseReasons || []).slice(0, 3).map((r) => {
-            const p = r.playerId != null ? playerById(r.playerId) : null;
-            return h('li', icon(r.reason === 'phoneDisconnected' ? 'offline' : r.reason === 'phoneHidden' ? 'phone' : r.reason === 'hostUnfocused' ? 'tv' : 'hourglass'),
-              t('pause.' + r.reason, { name: p ? p.name : '' }).replace(/\s+/g, ' ').trim());
-          });
-          pauseEl.replaceChildren(h('div.pause-card', pao('bob'),
-            resume != null ? [h('b.pause-count', String(resume)), h('span.pause-title', t('pause.resuming'))]
-              : [h('span.pause-title', toyTitle(t('pause.title'))), h('ul.pause-why', reasons), h('p.fine', t('pause.wait'))]));
+          const others = reasonsAll.filter((r) => !(r.reason === 'phoneSettings' && isMe(r.playerId)));
+          const settingsOnly = others.length > 0 && others.every((r) => r.reason === 'phoneSettings');
+          const skippable = others.some((r) => r.reason === 'phoneSettings' && r.canSkip) && !settingsIsOpen();
+          const skipBtn = skippable && btn({ label: t('pause.skipWait'), icon: 'bolt', kind: 'gold', small: true, block: false, onclick: () => { send({ t: 'skipWait' }); play('tap', 0.8); vibrate('tap'); } });
+          let body;
+          if (resume != null) body = [pao('bob'), h('b.pause-count', String(resume)), h('span.pause-title', t('pause.resuming'))];
+          else if (settingsOnly) {
+            // "Waiting for Ada, adjusting settings…": the player's avatar, the time until the game goes on by itself, and "Don't wait"
+            const ps = others.map((r) => playerById(r.playerId)).filter(Boolean);
+            const left = Math.min(...others.map((r) => r.secondsLeft ?? 60));
+            body = [
+              h('div.pause-avs', ps.slice(0, 4).map((p) => h('span.rost-av', { style: { '--c': slotInfo(slotOf(p.id)).color } }, avatarTile(p.avatarId, ps.length > 1 ? 74 : 104), slotMarker(slotOf(p.id), 28)))),
+              h('span.pause-title', ps.length === 1 ? t('pause.waitingFor', { name: ps[0].name }) : t('pause.waitingForN', { n: ps.length })),
+              h('p.pause-sub', icon('gear'), t(ps.length === 1 ? 'pause.adjusting' : 'pause.adjustingN')),
+              h('p.pause-time', t('pause.autoResume', { time: mmss(left) })),
+              skipBtn || h('p.fine', t('pause.skipLater')),
+            ];
+          } else {
+            const reasons = others.slice(0, 3).map((r) => {
+              const p = r.playerId != null ? playerById(r.playerId) : null;
+              return h('li', icon(r.reason === 'phoneDisconnected' ? 'offline' : r.reason === 'phoneHidden' ? 'phone' : r.reason === 'hostUnfocused' ? 'tv' : r.reason === 'phoneSettings' ? 'gear' : 'hourglass'),
+                t('pause.' + r.reason, { name: p ? p.name : '' }).replace(/\s+/g, ' ').trim());
+            });
+            body = [pao('bob'), h('span.pause-title', toyTitle(t('pause.title'))), h('ul.pause-why', reasons), skipBtn || h('p.fine', t('pause.wait'))];
+          }
+          pauseEl.replaceChildren(h('div.pause-card' + (settingsOnly && resume == null ? '.settings' : ''), body));
           if (resume != null) play('tap', 0.8);
         }
       }
+      paintSettingsPause();
       const down = S.welcomed && !S.bye && !S.handoff && S.link !== 'direct' && S.link !== 'relay';
       const l = sigOf(down, S.link, S.linkDetail.reason, getLang());
       if (l !== lsig) {

@@ -48,13 +48,15 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 | `getPhoto` | `giftId`, `size` (`thumb`|`full`), `crop?` (bool; default = the variant the game shows) | view a gift photo |
 | `uplink` | `ssid`, `password` | provider phone hands its hotspot credentials to the laptop (after `uplinkReq`) |
 | `prefs` | `lang?`, `vibration?` (bool) | language / vibration change (the phone also persists both locally) |
+| `settings` | `open` (bool) | the settings sheet opened / closed. During `countdown`/`playing` an open sheet pauses the minigame for everyone (reason `phoneSettings`) until closed, 60 s per opening, 120 s per round; ignored for bots. Resent after a reconnect while the sheet is open |
+| `skipWait` | | stop waiting for the phones in settings whose wait passed 15 s (`canSkip`); refused with toast `settings.skipNotYet` earlier. The host `resume` command skips at once |
 
 ### 2.2 Server → phone
 | t | fields |
 |---|---|
 | `welcome` | `playerId`, `you` (PlayerView), `registered` (name and avatar set), `canEdit` (may rename / re-pick now), `taken` (avatarIds held by humans; bot-held ones are free to pick), `phase`, `lang`, `room`, `demo`, `nameBudget` (10.0), `nameWidth` (width of your current name), `nameUnits` (the width table, below) |
 | `reject` | `reason` (`nameTaken`\|`avatarTaken`\|`kicked`\|`full`\|`locked`\|`invalid`\|`nameTooLong`), `detail?` (`name`\|`avatar`\|`claim`\|`playerKey`). `kicked`/`full` are followed by the connection closing. A `hello` whose name/avatar is taken still gets `welcome` (unregistered) followed by the `reject`s |
-| `state` | `phase`, `you`, `registered`, `canEdit`, `playing` (you take part in the current minigame), `players` (PlayerView[]), `minigame?` (MinigameInfo + `rulesKey` = `mg.<id>.rules`), `paused`, `pauseReason?`, `pauseReasons` ([{`reason`, `playerId?`}]), `resumeIn?` (whole seconds), `round`, `rounds`, `lastRound`, `phaseEndsIn?` (whole seconds: countdown, round results), `lastResults?` (during `roundResults`), `taken`, `room`, `demo` (every player is a bot: the game plays itself). Sent only when changed (≤ 10/s) |
+| `state` | `phase`, `you`, `registered`, `canEdit`, `playing` (you take part in the current minigame), `players` (PlayerView[]), `minigame?` (MinigameInfo + `rulesKey` = `mg.<id>.rules`), `paused`, `pauseReason?`, `pauseReasons` ([{`reason`, `playerId?`, `secondsLeft?`, `canSkip?`}]; the last two only for `phoneSettings`: seconds until the game goes on by itself, and whether `skipWait` is allowed yet), `resumeIn?` (whole seconds), `round`, `rounds`, `lastRound`, `phaseEndsIn?` (whole seconds: countdown, round results), `lastResults?` (during `roundResults`), `taken`, `room`, `demo` (every player is a bot: the game plays itself). Sent only when changed (≤ 10/s) |
 | `fb` | `state?`, `progress?`, `lives?`, `hint?` — the current minigame cue (an `fb` with none of them = clear); `haptic?`, `strength?` (0..1). Cue fields ≤ 20/s, on change. **Haptics are one-shot events**: never coalesced away, at most one per `fb`, at most one per 66 ms per phone (later ones queue), not sent to players with vibration off |
 | `sz` | Sizzle Cube live view of **your own pan only** (see "Phone views" under Minigame frames): `k` (tick), `s`, `f`, `q`, `p`, `pa`, `c`, `nd`, `oi` (%), `ev?`, `geo?`. ~30/s on the direct channel (unreliable `in` channel: drop stale `k`), ~20/s on the relay; the first one per connection and minigame carries `geo` and is sent reliably |
 | `we` | `view`: WhiteElephantView (whole, on change) |
@@ -129,7 +131,7 @@ Server → display:
 
 SessionView: `version`, `gameId`, `phase` (`lobby`\|`practice`\|`countdown`\|`playing`\|`roundResults`\|`podium`\|
 `whiteElephant`\|`finished`), `paused`, `pauseReasons` ([{`reason`: `phoneDisconnected`\|`phoneHidden`\|
-`hostUnfocused`\|`manual`, `playerId?`}]), `resumeIn?` (seconds left of the 3-s resume countdown; only while a minigame is played, phase `Playing`), `round`
+`hostUnfocused`\|`manual`\|`phoneSettings`, `playerId?`, `secondsLeft?`, `canSkip?`}]), `resumeIn?` (seconds left of the 3-s resume countdown; only while a minigame is played, phase `Playing`), `round`
 (1-based), `rounds`, `roundsPlayed`, `minigameOrder`, `minigame?` (MinigameInfo), `rulesKey?`, `phaseEndsIn?`,
 `lastRound`, `playSeconds`, `timeLeftSeconds?`, `players` (PlayerView[], join order), `lastResults?` ({`round`,
 `minigameId`, `placements`: [{`playerId`, `place`, `points`}]}), `whiteElephant?` (WhiteElephantView, kept in

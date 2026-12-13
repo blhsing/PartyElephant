@@ -305,7 +305,7 @@ export function createRally3D(opts) {
   const sh = new Geo(); sh.pos.push(-1, 0, -1.8, 1, 0, -1.8, 1, 0, 1.8, -1, 0, 1.8); sh.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0); sh.col.push(...Array(16).fill(0)); sh.idx.push(0, 2, 1, 0, 3, 2);
   meshes.shadow = geoMesh(gl, sh);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
-  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: opts.onDemote });
+  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: opts.onDemote, onSlow: opts.onSlow });
   if (full) { meshes.driver = geoMesh(gl, buildDriverGeo()); full.prefetch(['itemBox']); }
   if (gl.isContextLost()) throw new Error('context lost');
 

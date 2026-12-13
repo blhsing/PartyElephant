@@ -348,6 +348,76 @@ for (const [label, cfg] of Object.entries(net)) {
     });
   }
 }
+
+// ---------------------------------------------------------------- a paused game (a phone in its settings sheet, the 3-2-1)
+console.log('prediction through a pause');
+test('frozen: no prediction ticks, server views remembered, resume starts from the newest server state', () => {
+  const sc = SANTA.scenarios.find((s) => s.name === 'slalom');
+  const row0 = Object.fromEntries(F.map((k, i) => [k, sc.rows[0][i]]));
+  const ci = CAR.indexOf(sc.car);
+  const pred = new Predictor(model);
+  pred.onServer({ ...row0, car: ci, s: 0, vx: 0, vz: -20 }, 10, 0);
+  for (let i = 1; i <= 20; i++) pred.advance(i * 1000 / 60, () => ({ steer: 0, accel: true, brake: false }));
+  pred.setFrozen(true, 21 * 1000 / 60);
+  const at = [pred.kart.x, pred.kart.z], ticks = pred.ticks;
+  for (let i = 22; i <= 200; i++) {
+    assert.equal(pred.advance(i * 1000 / 60, () => ({ steer: 1, accel: true, brake: false })), 0);
+    if (i % 2 === 0) pred.onServer({ ...row0, car: ci, s: 0, x: row0.x + 3, vx: 0, vz: 0 }, 30, i * 1000 / 60);   // the server sits still
+  }
+  assert.deepEqual([pred.kart.x, pred.kart.z], at);
+  assert.equal(pred.ticks, ticks);
+  pred.setFrozen(false, 201 * 1000 / 60);
+  assert.ok(pred.have);
+  near(pred.kart.x, row0.x + 3, 0.01, 'resumed from the server state');
+  assert.equal(pred.clockOff, 30 - pred.ticks);
+  assert.equal(pred.advance(202 * 1000 / 60, () => ({ steer: 0, accel: true, brake: false })), 1);   // and runs again
+});
+
+/** simulate() with a pause: the server stops ticking for `len` ticks at `at`; the phone learns of it (and of the resume) `down` ticks
+ *  later through the state message. Measures the shown kart against the server truth after the resume (from `settle` ticks on). */
+function simulatePause(scName, { up, down, every = 2, at = 150, len = 240, settle = 45 }) {
+  const sc = SANTA.scenarios.find((s) => s.name === scName);
+  const row0 = Object.fromEntries(F.map((k, i) => [k, sc.rows[0][i]]));
+  const ci = CAR.indexOf(sc.car);
+  const inputs = []; for (const [n, st, b] of sc.runs) for (let i = 0; i < n; i++) inputs.push([st, b & 1, b & 2]);
+  const server = new KartSim(model, ci); server.load({ ...row0, car: ci, s: 0 });
+  const pred = new Predictor(model);
+  pred.rttMs = (up + down) * (1000 / 60);
+  pred.onServer({ ...row0, car: ci, s: 0 });
+  const sent = [], inflight = [], srvAt = [[server.x, server.z]], shown = [];
+  let st = 0, pp = 0, lastK = -1, latest = [0, 0, 0];
+  const frozenServer = (t) => t >= at && t < at + len, frozenPhone = (t) => t >= at + down && t < at + len + down;
+  for (let t = 0; st < inputs.length - up - 2 && t < inputs.length + len + 50; t++) {
+    const now = (t + 1) * (1000 / 60);
+    // the phone: one input per predicted tick (nothing is sent while it knows the game is paused)
+    pred.setFrozen(frozenPhone(t), now);
+    if (!frozenPhone(t)) { const inp = inputs[Math.min(pp, inputs.length - 1)]; sent.push({ at: t + up, inp }); pp++; }
+    const n = pred.advance(now, () => { const inp = inputs[Math.min(pp - 1, inputs.length - 1)]; return { steer: inp[0], accel: inp[1], brake: inp[2] }; });
+    // the server: the newest input that has arrived, one tick unless paused
+    while (sent.length && sent[0].at <= t) latest = sent.shift().inp;
+    if (!frozenServer(t)) { server.tick(...latest); st++; srvAt.push([server.x, server.z]); }
+    if (t % every === 0) {
+      const v = server.view();
+      inflight.push({ k: st, at: t + down, me: { x: r2(v.x), y: r2(v.y), z: r2(v.z), h: Math.round(v.h * 1000) / 1000, vx: r2(v.vx), vy: r2(v.vy), vz: r2(v.vz), om: r2(v.om), gr: v.gr, dr: v.dr, bo: r2(v.bo), sf: v.sf, s: v.s, rt: v.rt, car: ci } });
+    }
+    while (inflight.length && inflight[0].at <= t) { const pk = inflight.shift(); if (pk.k < lastK) continue; lastK = pk.k; pred.onServer(pk.me, pk.k, now); }
+    if (n > 0 || !frozenPhone(t)) shown.push({ t, st, x: pred.kart.x, z: pred.kart.z });
+  }
+  // after the resume has settled, the shown kart is the server's kart `up` server ticks later (as without a pause)
+  const errs = [];
+  for (const s of shown) if (s.t >= at + len + down + settle && s.st + up < srvAt.length) { const v = srvAt[s.st + up]; errs.push(Math.hypot(s.x - v[0], s.z - v[1])); }
+  errs.sort((a, b) => a - b);
+  return { n: errs.length, mean: errs.reduce((a, b) => a + b, 0) / Math.max(1, errs.length), p95: errs[Math.floor(errs.length * 0.95)] ?? 0, max: errs[errs.length - 1] ?? 0 };
+}
+for (const [label, cfg] of Object.entries({ 'direct (rtt 24 ms)': { up: 1, down: 1 }, 'relay (rtt 120 ms)': { up: 4, down: 3 } })) {
+  for (const sc of ['slalom', 'drift']) {
+    const r = simulatePause(sc, cfg);
+    test(`pause and resume, ${label} ${sc}: shown vs server truth after the resume mean ${r.mean.toFixed(3)} p95 ${r.p95.toFixed(3)} m (${r.n} ticks)`, () => {
+      assert.ok(r.n > 60, 'samples ' + r.n); assert.ok(r.p95 < 1.0, 'p95 ' + r.p95); assert.ok(r.max < 4.5, 'max ' + r.max);
+    });
+  }
+}
+
 if (process.argv.includes('--report')) for (const [l, s, r] of report) console.log(JSON.stringify({ net: l, scenario: s, shownVsIdeal: { mean: +r.mean.toFixed(3), p95: +r.p95.toFixed(3), max: +r.max.toFixed(3) }, replayMiss: r.miss }));
 
 console.log(`\n${passed} passed, ${failed} failed`);

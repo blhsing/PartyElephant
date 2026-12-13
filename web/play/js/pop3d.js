@@ -413,7 +413,7 @@ export function createPop3D(opts) {
   const groundG = new Geo(); groundG.box([4000, 1, 4000], [0, -0.5, 0], col(P.ground)); meshes.ground = mk(groundG);
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
-  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: opts.onDemote });
+  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: opts.onDemote, onSlow: opts.onSlow });
   if (full) { meshes.driver = mk(buildDriverGeo()); full.prefetch(['itemBox']); }
   if (gl.isContextLost()) throw new Error('context lost');
 
