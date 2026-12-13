@@ -466,14 +466,14 @@ public partial class RallyView : MgView
             var pa = new Vector3(a.X, a.Y, a.Z); var pb = new Vector3(b.X, b.Y, b.Z);
             Vector3 pos = (pb - pa).Length() > 22f ? pb : pa.Lerp(pb, _alpha);       // a respawn is a jump: no sliding across the track
             float yaw = Mathf.LerpAngle(a.H, b.H, _alpha);
-            float pitch = Mathf.Lerp(a.Pt, b.Pt, _alpha);
+            float pitch = Mathf.LerpAngle(a.Pt, b.Pt, _alpha), roll = Mathf.LerpAngle(a.Rl ?? 0f, b.Rl ?? 0f, _alpha);   // KartBody pose (null = 0)
             k.Pos = pos; k.Yaw = yaw; k.Pitch = pitch;
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
             k.Slip = Mathf.Lerp(a.Sl, b.Sl, _alpha);
             k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
             if (k.State == 3) k.Tumble += (float)dt * 5f; else k.Tumble = Mathf.Lerp(k.Tumble, 0, Mg.Damp(10, dt));
-            TiltSpring(k, pos, yaw, pitch, dt);
-            var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, k.VisPitch) * new Basis(Vector3.Back, k.VisRoll);
+            TiltSpring(k, pos, pitch, -roll, dt);       // the sim's suspension pitch and roll (Rz(-Rl)), through a spring: never a jump
+            var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, k.VisPitch) * new Basis(Vector3.Back, k.VisRoll);   // Ry(-H) Rx(Pt) Rz(-Rl)
             k.Root.Transform = new Transform3D(basis, pos);
             if (k.Root.IsInsideTree() && (k.Root.GlobalPosition - pos).Length() > 0.5f && !k.WarnedPos) { k.WarnedPos = true; Log.Warn("rally", $"kart {k.Name} rendered at {k.Root.GlobalPosition} but the sim says {pos}"); }
             k.Body.Rotation = new Vector3(0, 0, Mathf.Sin(k.Tumble) * 0.6f);
@@ -502,29 +502,14 @@ public partial class RallyView : MgView
         }
     }
 
-    /// <summary>
-    /// The body's pitch and roll follow the ground under the four wheels through a damped spring (suspension), so a kart rolling onto a ramp,
-    /// a platform or a banked turn tips over smoothly instead of snapping from one slope angle to the next (the sim's pitch is per road piece).
-    /// In the air it eases toward the sim's pitch; far from every camera it takes the sim's value directly.
-    /// </summary>
-    private void TiltSpring(K k, Vector3 pos, float yaw, float simPitch, double dt)
+    /// <summary>The body's pitch and roll follow the sim's (per-wheel suspension, roll-overs) through a critically damped spring, so a kart
+    /// rolling onto a ramp, a platform or a banked turn tips over smoothly instead of stepping from one network frame's angle to the next.</summary>
+    private void TiltSpring(K k, Vector3 pos, float tp, float tr, double dt)
     {
-        float tp = simPitch, tr = 0f;
-        bool near = _model is not null && CamDist(pos) < 110f;
-        if (near && k.State is 0 or 1 or 5)
-        {
-            var f = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw)); var r = new Vector3(-f.Z, 0, f.X);
-            float G(Vector3 p) { var q = _model!.Project(p.X, p.Z, k.Seg); return _model.HasGround(q) ? _model.GroundHeight(q) : pos.Y; }
-            float yf = G(pos + f * 1.1f), yb = G(pos - f * 1.1f), yr = G(pos + r * 0.8f), yl = G(pos - r * 0.8f);
-            float ground = (yf + yb + yr + yl) * 0.25f;
-            if (pos.Y < ground + 0.45f)       // on the ground: the wheels' plane
-            {
-                tp = Mathf.Atan2(yf - yb, 2.2f);
-                tr = Mathf.Atan2(yr - yl, 1.6f);
-            }
-        }
-        if (!near || float.IsNaN(k.VisPitch)) { k.VisPitch = tp; k.VisRoll = tr; k.PitchV = 0; k.RollV = 0; return; }
-        // critically damped spring (about 0.15 s to settle): smooth, but quick enough to follow a jump's take-off
+        bool near = CamDist(pos) < 110f;
+        if (!near || float.IsNaN(k.VisPitch) || Math.Abs(tp - k.VisPitch) > 2.5f || Math.Abs(tr - k.VisRoll) > 2.5f)
+        { k.VisPitch = tp; k.VisRoll = tr; k.PitchV = 0; k.RollV = 0; return; }       // far away, or a respawn / wrap: take it as it is
+        // critically damped spring (about 0.15 s to settle): smooth, but quick enough to follow a take-off or a roll-over
         const float w = 16f;
         float h = Math.Min((float)dt, 0.05f);
         k.PitchV += (w * w * (tp - k.VisPitch) - 2f * w * k.PitchV) * h; k.VisPitch += k.PitchV * h;

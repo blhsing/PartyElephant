@@ -43,9 +43,9 @@ public sealed record PopFrame(int T, float Tm, string Arena, float Left, float Z
 
 /// <param name="S">0 driving, 1 drifting, 2 airborne, 3 falling, 4 carried back, 5 knocked out (waiting to come back), 6 gone, 7 gremlin, 8 gremlin out (waiting), 9 gremlin wound.</param>
 /// <param name="B">Balloons. Iv: 1 while invulnerable (blinking). Gh: 1 ghost. Bo: 1 boosting. Rm: 1 ramming (a hit steals). Sh/Mi/Ho: shield, mirror star, holly wreath active. Or: orbiting snowballs.
-/// It0, It1: item ids (-1 none; see docs/POP.md), Dt: drift tier signed. Pl: place now. Car: car index.</param>
+/// It0, It1: item ids (-1 none; see docs/POP.md), Dt: drift tier signed. Pl: place now. Car: car index. Pt / Rl: body pitch (nose up) and roll (right side down), radians, null = 0; Tb: 1 while rolling over (KartBody).</param>
 public readonly record struct PopKart(int Id, float X, float Y, float Z, float H, float Sp, int S, int B, int Car, int Iv, int Gh, int Bo, int Rm, int Sh, int Mi, int Ho, int Or,
-    int It0, int It1, int Dt, int Pl);
+    int It0, int It1, int Dt, int Pl, float? Pt = null, float? Rl = null, int? Tb = null);
 /// <param name="Ty">Kind: 1 snowball, 2 robin, 3 bomb, 4 slick, 5 fruitcake, 6 firecrackers, 7 cannon ball, 8 frost, 9 rink. O: owner id. A: age 0..1 of its life. X2, Z2: the far end of a firecracker string.</param>
 public readonly record struct PopProj(int Ty, int O, float X, float Y, float Z, float A, float X2, float Z2);
 
@@ -60,13 +60,15 @@ public sealed record PopView(PopOwn Me, PopNear[] Near, PopFar[]? Far, PopProj[]
 /// <param name="Zr">Closed-zone radius now. Zt: seconds to the next closing (-1 none). Zw: seconds until your next zone pop (-1 not in a closed zone). Sk: Shake seconds left.
 /// Tg: player id of the ringed target (-1 none). Tal: talent index, Tc: talent cooldown seconds left (0 = ready). Sh/Mi/Ho: seconds left. Lv love-struck seconds, So soot seconds.
 /// Wn: warning bits 1 incoming robin, 2 gremlin within 14 m, 4 a rival ramming at you, 8 you are in a closing zone. Inf: spare balloon inflate progress 0..1. St: strip code 0 none 1 boost 2 slow.
-/// Gc: gift boxes this kart has opened (the phone predicts the next surprise from it and the match seed).</param>
+/// Gc: gift boxes this kart has opened (the phone predicts the next surprise from it and the match seed).
+/// Pt, Rl: body pitch and roll (rad), Pv, Rv: their rates, Yk: contact yaw rate, Tb: 1 while rolling over (the phone leaves a rolling kart to the server); null = 0.</param>
 public readonly record struct PopOwn(float X, float Y, float Z, float H, float Vx, float Vy, float Vz, float Om, int Gr, int Dr, float Bo, int Sf, int S, int B, float Iv, int Gh,
-    float[] It, float Zr, float Zt, float Zw, float Sk, int Tg, int Tal, float Tc, float Sh, float Mi, float Ho, float Lv, float So, int Wn, float Inf, int Pl, int Al, float Left, int Or, int St, int Gc = 0);
-public readonly record struct PopNear(int Id, float X, float Y, float Z, float H, float Sp, int S, int B, int Car, int Gh, int Iv, int Sh, int Ho);
+    float[] It, float Zr, float Zt, float Zw, float Sk, int Tg, int Tal, float Tc, float Sh, float Mi, float Ho, float Lv, float So, int Wn, float Inf, int Pl, int Al, float Left, int Or, int St, int Gc = 0,
+    float? Pt = null, float? Rl = null, float? Pv = null, float? Rv = null, float? Yk = null, int? Tb = null);
+public readonly record struct PopNear(int Id, float X, float Y, float Z, float H, float Sp, int S, int B, int Car, int Gh, int Iv, int Sh, int Ho, float? Pt = null, float? Rl = null);
 public readonly record struct PopFar(int Id, float X, float Z, int B, int S);
 
-public partial class JinglePop : SimBase
+public partial class JinglePop : SimBase, IKartGround
 {
     public const string Id = "pop";
     public override MinigameInfo Info { get; } = new(Id, "叮噹爆爆樂", "Jingle Pop", ScreenLayout.Shared, ControlScheme.Drive, true, 1, 36);
@@ -80,7 +82,7 @@ public partial class JinglePop : SimBase
     public const float DriftMinSpeed = 10f, DriftEndSpeed = 7f;
     public const int InvulnTicks = 90, PopSpinTicks = 30, FallTicks = 50, CarryTicks = 90, KnockedTicks = 120, GremDeadTicks = 240, GremKilledTicks = 360;
     public const int ZoneDamageTicks = 180, TalentCooldownTicks = 40 * Hz, MaxBalloons = 4;
-    public const float BumpRestitution = 0.35f;
+    public const float BumpRestitution = KartContact.Restitution;
     public const float GremlinTop = 27f, GremlinAcc = 17f, GremlinYaw = 3.3f;
 
     public PopOptions Options { get; set; } = new();
@@ -97,7 +99,7 @@ public partial class JinglePop : SimBase
         public bool Drifting; public int DriftDir; public float DriftCharge; public int DriftTier;
         public int BoostTicks; public float BoostStr; public int RamTicks;
         public int SpinTicks; public float SpinRate; public int NoSteerTicks, StickyTicks, GhostTicks, Invuln, TurnTicks;
-        public SpeedStrips.Effect Strip; public int HazardCd, PadCd, GiftCount;
+        public SpeedStrips.Effect Strip; public int HazardCd, PadCd, GiftCount, TrainCd;
         public int Balloons, Popped, HopTicks, ZoneTicks, PlateIn = -1, PlateCd, GateCd;
         public int[] Item = [-1, -1], Charges = [0, 0], Roulette = [0, 0];
         public int Shield, Mirror, Holly, Magnet, Inflate, InflateProg, Love, Soot;
@@ -111,6 +113,8 @@ public partial class JinglePop : SimBase
         public float BotNoise; public int[]? BotDist; public int BotDistGoal = -1; public int BotDistTick = -9999;
         public bool IsGremlin => State is KS.Gremlin or KS.GremDead;
         public float Radius => State == KS.Gremlin ? GremlinRadius : KartRadius;
+        /// <summary>Body pose and the contact body (KartBody); gremlins keep a flat pose.</summary>
+        public readonly KartBody B = new();
     }
 
     private PopArenaModel _m = null!;
@@ -123,7 +127,15 @@ public partial class JinglePop : SimBase
     private int _shakeTicks, _nextShake;
     private int[] _shakeAt = [];
     private (int At, float R, int Warn, string Kind)[] _closings = [];
-    private readonly SpatialHash _hash = new(3f);
+    private readonly SpatialHash _hash = new(KartContact.BroadCell);
+    private readonly List<(int A, int B)> _cand = new();
+    private readonly List<KartContact.Contact> _contacts = new();
+    private KartContact.Body[] _cb = [];
+    private float[] _cbW = [];
+    private int _trainCars;
+    private int[] _sceneBody = [], _sceneItem = [];
+    private readonly List<(int A, int B)> _scenePairs = new();
+    private readonly List<(int A, int B)> _wallPairs = new();
     private readonly List<(int A, int B)> _pairs = new();
     private int[] _plateCount = [];
     private int[] _gateUntil = [], _gateReadyAt = [];
@@ -178,7 +190,8 @@ public partial class JinglePop : SimBase
             var car = o.Cars != null && o.Cars.TryGetValue(P[i].PlayerId, out var cid) ? RallyCars.Get(cid)
                 : P[i].IsBot ? RallyCars.All[(int)(Trait(i, 0xCA2) * RallyCars.All.Count) % RallyCars.All.Count] : RallyCars.Dasher;
             var k = new Kart { Car = car, CarIndex = IndexOf(car), Balloons = o.StartBalloons };
-            var (x, z, h) = _m.Spawn(s, ring);
+            k.B.Shape = KartShapes.For(k.CarIndex);
+            var (x, z, h) = SpawnSlot(s, ring);
             k.X = x; k.Z = z; k.Psi = h; k.Y = arena.SpawnY;
             var g = _m.GroundAt(x, z, k.Y + 0.6f, _dyn); if (g.Has) k.Y = g.Y;
             k.GhostTicks = Practice ? 120 : (int)(o.StartGraceSeconds * Hz);
@@ -186,6 +199,10 @@ public partial class JinglePop : SimBase
             _k[i] = k;
         }
         _order = Enumerable.Range(0, N).ToArray();
+        _trainCars = 0;
+        foreach (var e in _m.Elements) if (e.Code == PopEl.Train) _trainCars += (int)e.Data.V("cars", 6f);
+        _cb = new KartContact.Body[N + _trainCars + _m.Scenery.Items.Length]; _cbW = new float[N];
+        _sceneBody = new int[_m.Scenery.Items.Length]; _sceneItem = new int[_m.Scenery.Items.Length];
         _aliveCount = N;
         Rank();
         SantaInit();
@@ -227,14 +244,18 @@ public partial class JinglePop : SimBase
         k.X = x; k.Z = z; k.Psi = heading;
         var g = _m.GroundAt(x, z, (y ?? 0f) + 0.6f, _dyn);
         k.Y = y ?? (g.Has ? g.Y : 0f); k.Vx = MathF.Sin(heading) * speed; k.Vz = -MathF.Cos(heading) * speed; k.Vy = 0; k.Om = 0; k.Grounded = true; k.VyG = 0;
-        k.Drifting = false;
+        k.Drifting = false; k.B.Reset();
     }
     public void DebugGhost(int playerId, int ticks) => _k[Index[playerId]].GhostTicks = ticks;
     public void DebugInvuln(int playerId, int ticks) => _k[Index[playerId]].Invuln = ticks;
     public void DebugSetBalloons(int playerId, int n) => _k[Index[playerId]].Balloons = n;
     public void DebugRam(int playerId, int ticks) { var k = _k[Index[playerId]]; k.RamTicks = ticks; }
     public void DebugBoost(int playerId, float seconds, float strength) => Boost(_k[Index[playerId]], seconds, strength);
-    public void DebugLaunch(int playerId, float vy) { var k = _k[Index[playerId]]; k.Grounded = false; k.Vy = vy; k.AirTicks = 0; k.AirStartY = k.Y; }
+    public void DebugLaunch(int playerId, float vy) { var k = _k[Index[playerId]]; k.Grounded = false; k.Vy = vy; k.AirTicks = 0; k.AirStartY = k.Y; k.B.TakeOff(); }
+    /// <summary>Body pose of a kart (pitch nose-up, roll right side down, radians) and whether it is rolling over (KartBody).</summary>
+    public (float Pitch, float Roll, bool Tumbling) DebugBody(int playerId) { var b = _k[Index[playerId]].B; return (b.Pitch, b.Roll, b.Tumbling); }
+    /// <summary>Velocity and yaw rate (steering plus contact yaw) of a kart.</summary>
+    public (float Vx, float Vz, float W) DebugMotion(int playerId) { var k = _k[Index[playerId]]; return (k.Vx, k.Vz, k.B.Tumbling ? -k.B.Wy : k.Om + k.B.Yk); }
     public void DebugGrant(int playerId, int slot, string item, int charges = 1) { var k = _k[Index[playerId]]; k.Item[slot] = ItemIndex(item); k.Charges[slot] = charges; k.Roulette[slot] = 0; }
     public void DebugTalentCooldown(int playerId, int ticks) => _k[Index[playerId]].TalentCd = ticks;
     public void DebugSetTalent(int playerId, string talent) => _k[Index[playerId]].Talent = Math.Max(0, Array.IndexOf(PopTalents.Ids, talent));
@@ -289,6 +310,7 @@ public partial class JinglePop : SimBase
         if (k.NoSteerTicks > 0) k.NoSteerTicks--;
         if (k.StickyTicks > 0) k.StickyTicks--;
         if (k.HazardCd > 0) k.HazardCd--;
+        if (k.TrainCd > 0) k.TrainCd--;
         if (k.PadCd > 0) k.PadCd--;
         if (k.PlateCd > 0) k.PlateCd--;
         if (k.GateCd > 0) k.GateCd--;
@@ -322,7 +344,7 @@ public partial class JinglePop : SimBase
         }
         if (Pressed(i, inp, Buttons.C)) OnItemPressed(i);
         if (Pressed(i, inp, Buttons.D)) OnTalentPressed(i);
-        if (k.SpinTicks > 0) { k.Steer = 0; k.Accel = false; k.Brake = false; }
+        if (k.SpinTicks > 0 || k.B.Tumbling) { k.Steer = 0; k.Accel = false; k.Brake = false; }
         else if (k.NoSteerTicks > 0) k.Steer = 0;
         if (k.Love > 0)
         {
@@ -401,9 +423,12 @@ public partial class JinglePop : SimBase
             case KS.Alive:
             case KS.Gremlin:
             case KS.Gone:
-                StepDriving(i, k, dt);
+                if (k.B.Tumbling) StepTumble(i, k, dt);
+                else StepDriving(i, k, dt);
                 break;
             case KS.Falling:
+                if (k.B.Tumbling) k.B.EndTumble();
+                k.B.AirStep(this, i, k.X, k.Y, k.Z, k.Psi, MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz), k.Vy, dt, false);
                 k.Vy -= Gravity * dt; k.Y += k.Vy * dt;
                 k.X += k.Vx * dt; k.Z += k.Vz * dt;
                 k.Vx *= 1f - 0.5f * dt; k.Vz *= 1f - 0.5f * dt;
@@ -419,6 +444,7 @@ public partial class JinglePop : SimBase
         var car = grem ? GremlinCar : k.Car;
         float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi), rx = -fz, rz = fx;
         float vf = k.Vx * fx + k.Vz * fz, vl = k.Vx * rx + k.Vz * rz;
+        float vx0 = k.Vx, vz0 = k.Vz, vyG0 = k.VyG; bool wasGrounded = k.Grounded;
         float yRef = k.Grounded ? k.Y + PopArenaModel.StepUp : k.Y + 0.3f;
         var g = _m.GroundAt(k.X, k.Z, yRef, _dyn);
 
@@ -493,18 +519,12 @@ public partial class JinglePop : SimBase
             float ad = 1f - 0.08f * dt; k.Vx *= ad; k.Vz *= ad;
             if (_shakeTicks > 0) PullToCentre(k, dt * 0.5f);
         }
+        // yaw from kart contacts (the tyres take it out)
+        if (!grem) k.Psi += k.B.YawStep(dt, gripS * TyreGrip * car.Grip, k.Grounded);
 
-        // move (against the blocks, then solids and the glass rim)
-        float ox = k.X, oz = k.Z;
+        // move, against the glass rim (the solids, the raised ground and the landmarks are scenery bodies in Collide)
         k.X += k.Vx * dt; k.Z += k.Vz * dt;
-        if (k.State != KS.Gone && _m.BlockedBelow(k.X, k.Z, k.Y))
-        {
-            if (!_m.BlockedBelow(k.X, oz, k.Y)) { k.Z = oz; k.Vz *= -0.2f; }
-            else if (!_m.BlockedBelow(ox, k.Z, k.Y)) { k.X = ox; k.Vx *= -0.2f; }
-            else { k.X = ox; k.Z = oz; k.Vx *= -0.2f; k.Vz *= -0.2f; }
-            k.Strip.Clear();
-        }
-        SolidsAndRim(i, k);
+        Rim(i, k);
 
         // ground, take-off, landing
         var g2 = _m.GroundAt(k.X, k.Z, k.Grounded ? k.Y + PopArenaModel.StepUp : k.Y + 0.3f, _dyn);
@@ -530,7 +550,82 @@ public partial class JinglePop : SimBase
                 else if (k.State == KS.Gremlin) GremlinFell(i, k);
             }
         }
+        if (k.B.Tumbling || k.State == KS.Falling) return;      // landed badly, or fell
         if (k.State != KS.Gone) ApplyElements(i, k, dt);
+        if (!grem) BodyStep(i, k, wasGrounded, vx0, vz0, vyG0, dt);
+    }
+
+    /// <summary>The body after the planar step (as Jingle Rally): suspension pose from the four wheels, step lips, two-wheel lift, tipping over; the flying attitude in the air.</summary>
+    private void BodyStep(int i, Kart k, bool wasGrounded, float vx0, float vz0, float vyG0, float dt)
+    {
+        var b = k.B;
+        float sp = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
+        if (k.Grounded)
+        {
+            float ax = (k.Vx - vx0) / dt, az = (k.Vz - vz0) / dt;
+            float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
+            int r = b.GroundStep(this, i, k.X, k.Y, k.Z, k.Psi, sp, ax * -fz + az * fx, ax * fx + az * fz, dt, out float hop);
+            if (r == 2) StartTumble(i, k, k.Y);
+            else if (r == 1)
+            {
+                // a hop leaves with the ground's vertical speed of the last substep: a step in the ground (a piece seam, a lip) is the lip's job, not a launch
+                k.Grounded = false; k.Vy = MathF.Min(k.VyG, vyG0) + hop; k.AirTicks = 0; k.AirStartY = k.Y; b.TakeOff();
+                if (k.Drifting) EndDrift(i, false);
+            }
+        }
+        else
+        {
+            if (wasGrounded) b.TakeOff();
+            b.AirStep(this, i, k.X, k.Y, k.Z, k.Psi, sp, k.Vy, dt, true);
+        }
+    }
+
+    bool IKartGround.KartGround(int i, float x, float z, float yRef, out float y)
+    {
+        var g = _m.GroundAt(x, z, yRef + PopArenaModel.StepUp, _dyn);
+        y = g.Has ? g.Y : 0f;
+        return g.Has;
+    }
+
+    /// <summary>The kart rolls over: from here a 3D rigid body until it is back on its wheels (KartBody).</summary>
+    private void StartTumble(int i, Kart k, float groundY)
+    {
+        if (k.Drifting) EndDrift(i, false);
+        k.B.StartTumble(k.X, groundY, k.Z, k.Psi, k.Om, k.Vx, k.Grounded ? 0f : k.Vy, k.Vz);
+        if (k.Grounded) k.Vy = 0f;
+        k.Grounded = false; k.AirTicks = 0; k.SpinTicks = 0; k.TurnTicks = 0; k.Om = 0f;
+        k.B.Origin(out k.X, out k.Y, out k.Z);
+        if (k.State == KS.Alive) { Emit("flip", i); Haptic(i, Haptics.Hit, 0.9f); }
+    }
+
+    private void StepTumble(int i, Kart k, float dt)
+    {
+        var b = k.B;
+        int r = b.TumbleStep(this, i, ref k.Vx, ref k.Vy, ref k.Vz, dt, out bool righting);
+        b.Origin(out k.X, out k.Y, out k.Z);
+        k.Psi = b.TPsi;
+        if (righting && k.State == KS.Alive) Emit("righting", i);
+        if (k.Y < _m.MinY - 7f)
+        {
+            b.EndTumble();
+            if (k.State == KS.Alive) StartFall(i, k, PopCause.Fall);
+            return;
+        }
+        // solids and the glass rim: the centre of mass moves with the kart
+        {
+            float ox = k.X, oz = k.Z;
+            Rim(i, k);
+            b.Cx += k.X - ox; b.Cz += k.Z - oz;
+        }
+        if (r == 1)
+        {
+            // back on its wheels: drive on
+            b.EndTumble();
+            k.Grounded = true; k.Vy = 0f; k.VyG = 0f; k.AirTicks = 0; k.Om = 0f; k.AirStartY = k.Y;
+            var g = _m.GroundAt(k.X, k.Z, k.Y + PopArenaModel.StepUp, _dyn);
+            if (g.Has) k.Y = g.Y;
+            if (k.State == KS.Alive) Emit("upright", i);
+        }
     }
 
     private void PullToCentre(Kart k, float dt)
@@ -589,66 +684,15 @@ public partial class JinglePop : SimBase
         }
         k.AirTicks = 0;
         if (k.State == KS.Alive && drop > 3f) k.HopTicks = Math.Max(k.HopTicks, 20);
+        if (k.State != KS.Gremlin && k.B.Land(this, i, k.X, k.Y, k.Z, k.Psi)) StartTumble(i, k, gy);
     }
 
-    // ---------------- walls: solids and the glass rim ----------------
+    // ---------------- the glass rim (the solids, raised ground and landmarks are PopScenery bodies in Collide) ----------------
 
-    private void SolidsAndRim(int i, Kart k)
+    private void Rim(int i, Kart k)
     {
         if (k.State == KS.Gone) return;
         float r = k.Radius;
-        var sols = _m.Solids;
-        for (int n = 0; n < sols.Length; n++)
-        {
-            var s = sols[n];
-            if (_dyn.SolidGone[n]) continue;
-            if (k.Y + 1.1f < s.Y0 || k.Y > s.Y1 - 0.15f) continue;
-            if (_sgate[n] >= 0 && !_dyn.GateShut[_sgate[n]]) continue;
-            float px = _sx[n], pz = _sz[n], ph = _sh[n];
-            { float bx = k.X - px, bz = k.Z - pz, br = _sbr[n] + r; if (bx * bx + bz * bz > br * br) continue; }
-            float nx, nz, pen;
-            if (s.Shape == "rect")
-            {
-                float sn = MathF.Sin(ph), cs = MathF.Cos(ph);
-                float dx = k.X - px, dz = k.Z - pz;
-                float u = dx * cs + dz * sn, v = dx * sn - dz * cs;
-                float cu = Math.Clamp(u, -s.Hx, s.Hx), cv = Math.Clamp(v, -s.Hz, s.Hz);
-                float ex = u - cu, ev = v - cv, d2 = ex * ex + ev * ev;
-                if (d2 >= r * r) continue;
-                float lx, lv;
-                if (d2 < 1e-8f)
-                {
-                    float pu = s.Hx - MathF.Abs(u), pv = s.Hz - MathF.Abs(v);
-                    if (pu < pv) { lx = u >= 0 ? 1 : -1; lv = 0; pen = pu + r; } else { lx = 0; lv = v >= 0 ? 1 : -1; pen = pv + r; }
-                }
-                else { float d = MathF.Sqrt(d2); lx = ex / d; lv = ev / d; pen = r - d; }
-                nx = lx * cs + lv * sn; nz = lx * sn - lv * cs;
-            }
-            else
-            {
-                float dx = k.X - px, dz = k.Z - pz, rr = r + s.R, d2 = dx * dx + dz * dz;
-                if (d2 >= rr * rr) continue;
-                float d = MathF.Sqrt(d2);
-                if (d < 1e-4f) { nx = 1; nz = 0; } else { nx = dx / d; nz = dz / d; }
-                pen = rr - d;
-            }
-            if (s.Breakable && (k.RamTicks > 0 || k.BoostTicks > 0) && k.State == KS.Alive)
-            {
-                _dyn.SolidGone[n] = true; Emit("smash", i, n); Haptic(i, Haptics.Bump, 0.6f);
-                continue;
-            }
-            k.X += nx * pen; k.Z += nz * pen;
-            float vn = k.Vx * nx + k.Vz * nz;
-            if (vn < 0f)
-            {
-                float into = -vn;
-                k.Vx -= nx * vn * 1.2f; k.Vz -= nz * vn * 1.2f;
-                float tx = -nz, tz = nx, vt = k.Vx * tx + k.Vz * tz, loss = MathF.Min(0.4f, 0.02f * into + 0.004f);
-                k.Vx -= tx * vt * loss; k.Vz -= tz * vt * loss;
-                if (into > 5f && k.Drifting) EndDrift(i, false);
-                if (into > 2.5f && k.State == KS.Alive) Haptic(i, Haptics.Bump, Math.Clamp(into / 12f, 0.15f, 0.6f));
-            }
-        }
         if (_m.Data.Rim.Kind == "wall" && k.Y < 3.5f)
         {
             float rim = _m.RimRadius - r;
@@ -671,6 +715,13 @@ public partial class JinglePop : SimBase
 
     // ---------------- kart against kart ----------------
 
+    private readonly List<(int A, int B)> _trainPairs = new();
+
+    /// <summary>
+    /// Karts against karts and against the train, as rigid bodies in the ground plane (KartContact, shared with Jingle Rally): rounded boxes of the car
+    /// footprints; each train car is a box that follows its track and is not pushed (infinite mass), so it shoves, spins and can roll a kart but never
+    /// pops a balloon. Gremlins keep their small circle and their own contact (GremlinContact); stomps are checked first.
+    /// </summary>
     private void Collide()
     {
         _hash.Clear();
@@ -680,6 +731,7 @@ public partial class JinglePop : SimBase
             if (k.State is KS.Alive or KS.Gremlin) _hash.Insert(i, new Vector2(k.X, k.Z));
         }
         _hash.Pairs(_pairs);
+        _cand.Clear();
         foreach (var (a, b) in _pairs)
         {
             var ka = _k[a]; var kb = _k[b];
@@ -694,34 +746,249 @@ public partial class JinglePop : SimBase
             }
             if (ka.GhostTicks > 0 || kb.GhostTicks > 0) continue;
             if (MathF.Abs(ka.Y - kb.Y) > 1.5f) continue;
-            float rr = 2f * KartRadius;
-            if (d2 >= rr * rr) continue;
-            float d = MathF.Sqrt(d2);
-            float nx, nz;
-            if (d < 1e-4f) { nx = 1; nz = 0; d = 0; } else { nx = dx / d; nz = dz / d; }
-            float ma = ka.Car.Weight_, mb = kb.Car.Weight_;
-            float inv = 1f / (ma + mb);
-            float pen = rr - d;
-            ka.X += nx * pen * (mb * inv); ka.Z += nz * pen * (mb * inv);
-            kb.X -= nx * pen * (ma * inv); kb.Z -= nz * pen * (ma * inv);
-            float rvx = ka.Vx - kb.Vx, rvz = ka.Vz - kb.Vz;
-            float vn = rvx * nx + rvz * nz;
-            if (vn >= 0) continue;
-            float aInto = -(ka.Vx * nx + ka.Vz * nz), bInto = kb.Vx * nx + kb.Vz * nz;     // speed of each toward the other
-            bool aRams = ka.RamTicks > 0 && aInto > 3.5f, bRams = kb.RamTicks > 0 && bInto > 3.5f;
-            if (aRams && bRams) { if (aInto > bInto + 1f) bRams = false; else if (bInto > aInto + 1f) aRams = false; else aRams = bRams = false; }
-            float j = -(1f + BumpRestitution) * vn / (1f / ma + 1f / mb);
-            ka.Vx += nx * j / ma; ka.Vz += nz * j / ma;
-            kb.Vx -= nx * j / mb; kb.Vz -= nz * j / mb;
-            float closing = -vn;
-            if (ka.Drifting && closing > 8f) EndDrift(a, false);
-            if (kb.Drifting && closing > 8f) EndDrift(b, false);
-            if (aRams) Steal(a, b, 1);
-            else if (bRams) Steal(b, a, 1);
-            if (ka.Holly > 0 && kb.Holly == 0) Hit(b, a, PopCause.Holly, reflectable: false);
-            else if (kb.Holly > 0 && ka.Holly == 0) Hit(a, b, PopCause.Holly, reflectable: false);
-            if (closing > 3.5f) { Haptic(a, Haptics.Bump, Math.Clamp(closing / 14f, 0.2f, 1f) * (mb * inv) * 1.4f); Haptic(b, Haptics.Bump, Math.Clamp(closing / 14f, 0.2f, 1f) * (ma * inv) * 1.4f); }
+            _cand.Add((a, b));
         }
+        for (int i = 0; i < N; i++)
+        {
+            var k = _k[i];
+            float w = k.B.Tumbling ? -k.B.Wy : k.Om + k.B.Yk;
+            _cbW[i] = w;
+            _cb[i] = k.State == KS.Gremlin ? KartContact.Body.Circle(GremlinRadius, GremlinMass, k.X, k.Z, k.Vx, k.Vz)
+                                           : KartContact.Body.Kart(k.B.Shape, k.Car.Weight_, k.X, k.Z, k.Psi, k.Vx, k.Vz, w);
+        }
+        int nb = TrainBodies();
+        int ns = SceneryBodies(N + nb);
+        if (_cand.Count == 0 && _trainPairs.Count == 0 && _scenePairs.Count == 0) return;
+        _cand.AddRange(_trainPairs);
+        _cand.AddRange(_scenePairs);
+        var cb = _cb.AsSpan(0, N + nb + ns);
+        KartContact.Solve(cb, _cand, _contacts);
+        for (int it = 0; it < KartContact.PositionIterations; it++)
+            if (KartContact.Project(cb, _cand) < KartContact.PositionTarget) break;
+        bool moved = false;
+        for (int i = 0; i < N; i++)
+        {
+            ref var b = ref cb[i];
+            var k = _k[i];
+            float dx = b.X - k.X, dz = b.Z - k.Z;
+            if (dx == 0f && dz == 0f && b.Vx == k.Vx && b.Vz == k.Vz && b.W == _cbW[i]) continue;
+            k.X = b.X; k.Z = b.Z;
+            float dvx = b.Vx - k.Vx, dvz = b.Vz - k.Vz;
+            k.Vx = b.Vx; k.Vz = b.Vz;
+            if (k.B.Tumbling) { k.B.Cx += dx; k.B.Cz += dz; k.B.Wy -= b.W - _cbW[i]; }
+            else if (k.State != KS.Gremlin)
+            {
+                k.Om = k.B.AddContactYaw(k.Om, b.W - _cbW[i]);
+                if (b.Jx != 0f || b.Jz != 0f) k.B.Kick(dvx, dvz, k.Psi, k.Grounded);
+            }
+            // the push may not carry a kart through a solid or the rim: clamp again
+            if (dx != 0f || dz != 0f)
+            {
+                float ox = k.X, oz = k.Z;
+                Rim(i, k);
+                if (k.B.Tumbling) { k.B.Cx += k.X - ox; k.B.Cz += k.Z - oz; }
+                b.X = k.X; b.Z = k.Z; moved = true;
+            }
+        }
+        // the rim may have pushed a kart back onto the scenery or the train: project against both together (a kart pinched between the train and
+        // a tunnel jamb finds the way out along the track), then the train alone: it goes where it goes, a kart squeezed between it and a wall ends
+        // up on the wall's side of the train, never inside it
+        if (moved && (_trainPairs.Count > 0 || _scenePairs.Count > 0))
+        {
+            _wallPairs.Clear(); _wallPairs.AddRange(_trainPairs); _wallPairs.AddRange(_scenePairs);
+            for (int it = 0; it < KartContact.PositionIterations; it++)
+                if (KartContact.Project(cb, _wallPairs) < KartContact.PositionTarget) break;
+            for (int it = 0; it < 4 && _trainPairs.Count > 0; it++)
+                if (KartContact.Project(cb, _trainPairs) < KartContact.PositionTarget) break;
+            if (_trainPairs.Count > 0) CarryPinched(cb);
+            foreach (var (a, _) in _wallPairs)
+            {
+                var k = _k[a];
+                float dx = cb[a].X - k.X, dz = cb[a].Z - k.Z;
+                if (dx == 0f && dz == 0f) continue;
+                k.X = cb[a].X; k.Z = cb[a].Z;
+                if (k.B.Tumbling) { k.B.Cx += dx; k.B.Cz += dz; }
+            }
+        }
+        foreach (var c in _contacts)
+        {
+            int a = c.A, bi = c.B;
+            float closing = c.Closing;
+            if (bi >= N + nb)
+            {
+                // scenery: a solid, the side of raised ground, a landmark (no damage)
+                var ks = _k[a];
+                if (ks.Drifting && c.AInto > 5f) EndDrift(a, false);
+                if (c.AInto > 2.5f) { Haptic(a, Haptics.Bump, Math.Clamp(c.AInto / 12f, 0.15f, 0.6f)); }
+                continue;
+            }
+            if (bi >= N)
+            {
+                // the train: a shove, no damage
+                var kt = _k[a];
+                if (kt.Drifting && closing > 8f) EndDrift(a, false);
+                if (closing > 2.5f && kt.TrainCd == 0) { kt.TrainCd = 30; Emit2("train", a, -1, closing > 9f ? 2 : 1); Haptic(a, Haptics.Bump, Math.Clamp(closing / 12f, 0.3f, 1f)); }
+                continue;
+            }
+            var ka = _k[a]; var kb = _k[bi];
+            if (closing <= 0f) continue;
+            float ma = ka.Car.Weight_, mb = kb.Car.Weight_, inv = 1f / (ma + mb);
+            bool aRams = ka.RamTicks > 0 && c.AInto > 3.5f, bRams = kb.RamTicks > 0 && c.BInto > 3.5f;
+            if (aRams && bRams) { if (c.AInto > c.BInto + 1f) bRams = false; else if (c.BInto > c.AInto + 1f) aRams = false; else aRams = bRams = false; }
+            if (ka.Drifting && closing > 8f) EndDrift(a, false);
+            if (kb.Drifting && closing > 8f) EndDrift(bi, false);
+            if (aRams) Steal(a, bi, 1);
+            else if (bRams) Steal(bi, a, 1);
+            if (ka.Holly > 0 && kb.Holly == 0) Hit(bi, a, PopCause.Holly, reflectable: false);
+            else if (kb.Holly > 0 && ka.Holly == 0) Hit(a, bi, PopCause.Holly, reflectable: false);
+            if (closing > 3.5f) { Haptic(a, Haptics.Bump, Math.Clamp(closing / 14f, 0.2f, 1f) * (mb * inv) * 1.4f); Haptic(bi, Haptics.Bump, Math.Clamp(closing / 14f, 0.2f, 1f) * (ma * inv) * 1.4f); }
+            // a violent hit: the lighter kart rides up over the other's wheel and leaves the ground
+            if (closing > KartBody.RideUpSpeed)
+            {
+                var lk = ma <= mb ? ka : kb;
+                if (lk.Grounded && !lk.B.Tumbling && lk.State == KS.Alive)
+                {
+                    lk.Grounded = false; lk.Vy = MathF.Min(KartBody.RideUpMax, KartBody.RideUpGain * (closing - KartBody.RideUpSpeed)); lk.AirTicks = 0; lk.AirStartY = lk.Y;
+                    lk.B.TakeOff();
+                }
+            }
+        }
+    }
+
+    /// <summary>Train cars as kinematic boxes after the karts in <see cref="_cb"/>, and the (kart, car) pairs that may touch. Returns the number of cars.</summary>
+    private int TrainBodies()
+    {
+        _trainPairs.Clear();
+        if (_trainCars == 0) return 0;
+        int nb = 0;
+        foreach (var e in _m.Elements)
+        {
+            if (e.Code != PopEl.Train) continue;
+            int first = N + nb;
+            nb += TrainCars(e.Data, _clock, _cb.AsSpan(first));
+            for (int i = 0; i < N; i++)
+            {
+                var k = _k[i];
+                if (k.State != KS.Alive) continue;
+                float above = k.Y - e.Y;
+                if (above >= TrainClear || above <= -1.6f) continue;
+                for (int c = first; c < N + nb; c++)
+                {
+                    float dx = k.X - _cb[c].X, dz = k.Z - _cb[c].Z, br = _cb[c].Bound + k.B.Shape.Bound + TrainPairMargin;
+                    if (dx * dx + dz * dz < br * br) _trainPairs.Add((i, c));
+                }
+            }
+        }
+        return nb;
+    }
+
+    /// <summary>
+    /// A kart pinched between the train and the scenery (a tunnel jamb, the foot of a ramp beside the track) or between two of its cars has no room: the train carries it along
+    /// its track to the nearest spot clear of both (ahead along the track, behind, or to a side, in steps of <see cref="CarryStep"/> m) at the train car's speed.
+    /// </summary>
+    private void CarryPinched(Span<KartContact.Body> cb)
+    {
+        int last = -1;
+        foreach (var (a, tb) in _trainPairs)
+        {
+            if (a == last) continue;
+            last = a;
+            if (PairDepth(cb, _scenePairs, a) < CarryTolerance && PairDepth(cb, _trainPairs, a) < CarryTolerance) continue;
+            float sp = MathF.Sqrt(cb[tb].Vx * cb[tb].Vx + cb[tb].Vz * cb[tb].Vz);
+            if (sp < 0.1f) continue;
+            float ux = cb[tb].Vx / sp, uz = cb[tb].Vz / sp, x0 = cb[a].X, z0 = cb[a].Z;
+            // the nearest free spot: along the track ahead of the car first, then behind it, then to either side
+            bool free = false;
+            for (int s = 1; s <= CarrySteps && !free; s++)
+                for (int d = 0; d < 4 && !free; d++)
+                {
+                    float dx = d switch { 0 => ux, 1 => -ux, 2 => -uz, _ => uz }, dz = d switch { 0 => uz, 1 => -uz, 2 => ux, _ => -ux };
+                    cb[a].X = x0 + dx * CarryStep * s; cb[a].Z = z0 + dz * CarryStep * s;
+                    free = PairDepth(cb, _scenePairs, a) < CarryTolerance && PairDepth(cb, _trainPairs, a) < CarryTolerance;
+                }
+            if (!free) { cb[a].X = x0; cb[a].Z = z0; continue; }
+            var k = _k[a];
+            k.Vx = cb[tb].Vx; k.Vz = cb[tb].Vz;
+        }
+    }
+
+    public const float CarryStep = 0.25f, CarryTolerance = 0.02f;
+    public const int CarrySteps = 40;
+
+    private static float PairDepth(Span<KartContact.Body> cb, List<(int A, int B)> pairs, int a)
+    {
+        float d = 0f;
+        foreach (var (pa, pb) in pairs)
+            if (pa == a && KartContact.Manifold(cb[a], cb[pb], out _, out _, out float dd, out _, out _) && dd > d) d = dd;
+        return d;
+    }
+
+    /// <summary>How far (m) beyond touching a scenery item is taken into the solve (a push this step may carry the kart onto it).</summary>
+    public const float SceneryMargin = 0.3f;
+
+    /// <summary>
+    /// Scenery items (PopScenery) near the driving karts as bodies after the train cars in <see cref="_cb"/> (static, or turning with a spinning
+    /// solid), and the (kart, item) pairs: an item is taken where the kart would touch it and it stops the kart there (its top is above a step, or
+    /// the kart is within a solid's height range). A ramming or boosting kart smashes a breakable solid instead. Returns the number of bodies.
+    /// </summary>
+    private int SceneryBodies(int first)
+    {
+        _scenePairs.Clear();
+        var items = _m.Scenery.Items;
+        Array.Fill(_sceneBody, -1);
+        int nb = 0;
+        for (int i = 0; i < N; i++)
+        {
+            var k = _k[i];
+            if (k.State is not (KS.Alive or KS.Gremlin)) continue;
+            var probe = _cb[i]; probe.R += SceneryMargin; probe.Bound += SceneryMargin;
+            foreach (int n in _m.Scenery.Near(k.X, k.Z))     // (broad phase; same order as the full list)
+            {
+                ref readonly var it = ref items[n];
+                float x = it.X, z = it.Z, psi = it.Psi, spin = 0f;
+                if (it.Solid >= 0)
+                {
+                    int s = it.Solid;
+                    if (_dyn.SolidGone[s] || (_sgate[s] >= 0 && !_dyn.GateShut[_sgate[s]])) continue;
+                    x = _sx[s]; z = _sz[s]; psi = _sh[s]; spin = _m.Solids[s].Spin;
+                }
+                float dx = k.X - x, dz = k.Z - z, br = it.Bound + probe.Bound;
+                if (dx * dx + dz * dz >= br * br) continue;
+                var body = PopScenery.Body(it, x, z, psi, spin);
+                if (!KartContact.Manifold(probe, body, out _, out _, out float depth, out float px, out float pz) || !_m.Scenery.Stops(it, k.Y, px, pz, k.X, k.Z)) continue;
+                if (it.Solid >= 0 && _m.Solids[it.Solid].Breakable && k.State == KS.Alive && (k.RamTicks > 0 || k.BoostTicks > 0) && depth > SceneryMargin)
+                {
+                    _dyn.SolidGone[it.Solid] = true; Emit("smash", i, it.Solid); Haptic(i, Haptics.Bump, 0.6f);
+                    continue;
+                }
+                if (_sceneBody[n] < 0) { _sceneBody[n] = first + nb; _sceneItem[nb] = n; _cb[first + nb] = body; nb++; }
+                _scenePairs.Add((i, _sceneBody[n]));
+            }
+        }
+        return nb;
+    }
+
+    /// <summary>Train cars this far (m) beyond touching are paired with a kart too: a push this step (out of the next car, off the scenery) may carry it there.</summary>
+    public const float TrainPairMargin = 8f;
+    /// <summary>A gremlin's mass against the scenery (a small, light body).</summary>
+    public const float GremlinMass = 0.4f;
+
+    /// <summary>A kart this far above the track (m) clears the train's roof.</summary>
+    public const float TrainClear = 2.9f;
+
+    /// <summary>The train's cars at time <paramref name="t"/> as kinematic contact bodies (box of the car length by the track width less 0.8 m, velocity
+    /// and yaw rate from the circular path). Shared with the tests; the phone has the same (kartbody.js trainBodies).</summary>
+    public static int TrainCars(PopElement d, float t, Span<KartContact.Body> into)
+    {
+        float R = d.V("radius", 50f), omega = d.V("omega", 0.16f), len = d.V("carLength", 7f), hw = (d.V("width", 5f) - 0.8f) * 0.5f;
+        var ang = TrainCarAngles(d, t);
+        for (int c = 0; c < ang.Length; c++)
+        {
+            float a = ang[c], s = MathF.Sin(a), co = MathF.Cos(a);
+            // centre (sin a, -cos a) R; heading along the track (a + pi/2); velocity omega R (cos a, sin a); the car turns at omega
+            into[c] = KartContact.Body.Kinematic(len * 0.5f, hw, s * R, -co * R, a + MathF.PI * 0.5f, omega * R * co, omega * R * s, omega);
+        }
+        return ang.Length;
     }
 
     private bool TryStomp(int a, int b, float d2)
@@ -834,6 +1101,14 @@ public partial class JinglePop : SimBase
             if (!g.Has || MathF.Abs(g.Y - _m.Data.SpawnY) > 0.7f || !PlaceFree(x, z, g.Y, 3.5f)) continue;
             tx = x; tz = z; found = true;
         }
+        for (int t = 0; t < 72 && !found; t++)       // no luck: any open ground on a ring (never under a hill or inside a prop)
+        {
+            float ang = ang0 + MathF.Tau * t / 72f, r = Math.Clamp(r0, 8f, limit);
+            float x = MathF.Sin(ang) * r, z = -MathF.Cos(ang) * r;
+            var g = _m.GroundAt(x, z, _m.Data.SpawnY + 0.5f, _dyn);
+            if (!g.Has || MathF.Abs(g.Y - _m.Data.SpawnY) > 0.7f || _m.Scenery.Blocked(x, z, g.Y, 2f)) continue;
+            tx = x; tz = z; found = true;
+        }
         var gg = _m.GroundAt(tx, tz, _m.Data.SpawnY + 0.7f, _dyn);
         k.ToX = tx; k.ToZ = tz; k.ToY = gg.Has ? gg.Y : _m.Data.SpawnY; k.ToPsi = MathF.Atan2(-tx, tz);
         k.State = KS.Carried; k.StateTicks = 0; k.Vx = k.Vz = k.Vy = 0; k.Om = 0;
@@ -853,13 +1128,14 @@ public partial class JinglePop : SimBase
             if (e.Kind is "spinBlade" or "swingArm" && (x - e.X) * (x - e.X) + (z - e.Z) * (z - e.Z) < MathF.Pow(e.Rt.Length + 3f, 2)) return false;
             if (e.Kind is "press" or "trapdoor" or "launchPad" or "drum" or "icePlate" && PopGeom.Contains(e.Data, x, z, 2f)) return false;
         }
-        return true;
+        return !_m.Scenery.Blocked(x, z, y, margin);    // not inside or against a hill, a block floor or a prop
     }
 
     private void FinishCarry(int i, Kart k)
     {
         k.State = KS.Alive; k.StateTicks = 0;
         k.X = k.ToX; k.Z = k.ToZ; k.Y = k.ToY; k.Psi = k.ToPsi;
+        k.B.Reset();
         k.Vx = k.Vz = k.Vy = 0; k.Om = 0; k.Grounded = true; k.VyG = 0; k.AirTicks = 0; k.AirStartY = k.Y;
         k.GhostTicks = Math.Max(k.GhostTicks, 90); k.Invuln = Math.Max(k.Invuln, InvulnTicks);
         Emit("respawn", i);
@@ -883,6 +1159,7 @@ public partial class JinglePop : SimBase
                     k.X = k.FromX + (k.ToX - k.FromX) * e; k.Z = k.FromZ + (k.ToZ - k.FromZ) * e;
                     k.Y = k.FromY + (k.ToY - k.FromY) * e + 3.5f * MathF.Sin(MathF.PI * t);
                     k.Psi += RallyTrackModel.Wrap(k.ToPsi - k.Psi) * 0.1f;
+                    k.B.Settle(0.05f);
                     if (k.StateTicks >= CarryTicks) FinishCarry(i, k);
                     return;
                 }
@@ -897,11 +1174,28 @@ public partial class JinglePop : SimBase
         }
     }
 
+    /// <summary>Spawn slot <paramref name="s"/> of the ring (PopArenaModel.Spawn), slid along the ring off a hill, a block floor or a prop that covers it.</summary>
+    private (float X, float Z, float H) SpawnSlot(int s, int ring)
+    {
+        var (x, z, h) = _m.Spawn(s, ring);
+        float y = _m.Data.SpawnY;
+        if (!_m.Scenery.Blocked(x, z, y, SpawnClear)) return (x, z, h);
+        float r = MathF.Sqrt(x * x + z * z), a0 = MathF.Atan2(x, -z);
+        for (int t = 1; t <= 60; t++)
+        {
+            float a = a0 + (t % 2 == 1 ? 1 : -1) * ((t + 1) / 2) * 0.02f;
+            float nx = MathF.Sin(a) * r, nz = -MathF.Cos(a) * r;
+            if (!_m.Scenery.Blocked(nx, nz, y, SpawnClear)) return (nx, nz, MathF.Atan2(-nx, nz));
+        }
+        return (x, z, h);
+    }
+    private const float SpawnClear = 1.6f;
+
     private void ReviveInPractice(int i, Kart k)
     {
         k.Balloons = Options.StartBalloons; k.State = KS.Alive; k.StateTicks = 0; k.Invuln = 120; k.GhostTicks = 60;
-        var (x, z, h) = _m.Spawn(i, Math.Max(N, 8));
-        k.X = x; k.Z = z; k.Psi = h; k.Vx = k.Vz = k.Vy = 0; k.Grounded = true; k.Y = _m.Data.SpawnY;
+        var (x, z, h) = SpawnSlot(i, Math.Max(N, 8));
+        k.X = x; k.Z = z; k.Psi = h; k.Vx = k.Vz = k.Vy = 0; k.Grounded = true; k.Y = _m.Data.SpawnY; k.B.Reset();
     }
 
     protected override void OnQuit(int i)
@@ -962,6 +1256,8 @@ public partial class JinglePop : SimBase
         _ => !k.Grounded ? 2 : k.Drifting ? 1 : 0,
     };
 
+    private static float? Opt(float v) => MathF.Abs(v) < 0.005f ? null : v;
+
     public override object Snapshot()
     {
         var ks = new PopKart[N];
@@ -970,7 +1266,7 @@ public partial class JinglePop : SimBase
             var k = _k[i];
             ks[i] = new PopKart(P[i].PlayerId, R2(k.X), R2(k.Y), R2(k.Z), R3(k.Psi), R2(MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz)), StateCode(k), k.Balloons, k.CarIndex,
                 k.Invuln > 0 ? 1 : 0, k.GhostTicks > 0 ? 1 : 0, k.BoostTicks > 0 || k.DashTicks > 0 ? 1 : 0, k.RamTicks > 0 ? 1 : 0, k.Shield > 0 ? 1 : 0, k.Mirror > 0 ? 1 : 0, k.Holly > 0 ? 1 : 0,
-                OrbitCount(k), k.Item[0], k.Item[1], k.Drifting ? k.DriftTier * k.DriftDir : 0, k.Place);
+                OrbitCount(k), k.Item[0], k.Item[1], k.Drifting ? k.DriftTier * k.DriftDir : 0, k.Place, Opt(R2(k.B.Pitch)), Opt(R2(k.B.Roll)), k.B.Tumbling ? 1 : null);
         }
         float zt = NextCloseSeconds(out float zn);
         var bx = new byte[_m.Boxes.Length];
