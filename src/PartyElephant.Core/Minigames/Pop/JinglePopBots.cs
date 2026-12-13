@@ -154,8 +154,8 @@ public partial class JinglePop
         // ----- items and talents -----
         Buttons btn = (acc ? Buttons.A : Buttons.None) | (brake ? Buttons.B : Buttons.None);
         if (k.BotUseCd > 0) k.BotUseCd--;
-        else if (WantsItem(i, k, level, skill, prey, rng)) { btn |= Buttons.C; k.BotUseCd = 40 + rng.Next(20) + (DebugPlainBots ? 0 : (int)(40 * k.Pers.Patience)); }
-        else if (level != BotSkill.Easy && k.TalentCd == 0 && WantsTalent(i, k, prey, threat, threatD)) { btn |= Buttons.D; k.BotUseCd = 40; }
+        else if (!_itOn && WantsItem(i, k, level, skill, prey, rng)) { btn |= Buttons.C; k.BotUseCd = 40 + rng.Next(20) + (DebugPlainBots ? 0 : (int)(40 * k.Pers.Patience)); }
+        else if (!_itOn && level != BotSkill.Easy && k.TalentCd == 0 && WantsTalent(i, k, prey, threat, threatD)) { btn |= Buttons.D; k.BotUseCd = 40; }
         return new PlayerInput(steer, 0f, btn, 0f, 0f, 0f, TickNo + 1);
     }
 

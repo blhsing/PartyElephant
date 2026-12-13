@@ -56,6 +56,7 @@ public sealed class ServerProcess
         if (Args.Value("data") is { } d) { a.Add("--data"); a.Add(Path.GetFullPath(d)); }
         if (Args.Has("fresh")) a.Add("--fresh");
         if (Args.Has("no-network")) a.Add("--no-network");
+        if (Args.Has("pop-itemtest")) a.Add("--pop-itemtest");
         return a;
     }
 
