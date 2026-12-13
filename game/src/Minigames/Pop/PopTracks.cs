@@ -5,8 +5,8 @@ using Godot;
 namespace PartyElephant.Game.Minigames;
 
 /// <summary>
-/// Fading tyre tracks on the snow for ONE render layer: a ring buffer of ground-aligned strips in a single MultiMesh (one draw call, shader pop_tracks:
-/// dark compressed-snow tint, lit by the scene, gone after <see cref="Life"/> seconds). Rigs near the camera feed it a contact point per wheel per frame
+/// Fading tyre tracks for ONE render layer: a ring buffer of ground-aligned strips in a single MultiMesh (one draw call, shader pop_tracks:
+/// dark compressed-snow tint on snow, black rubber skid marks on the asphalt, lit by the scene, gone after <see cref="Life"/> seconds). Rigs near the camera feed it a contact point per wheel per frame
 /// (<see cref="Feed"/>); a strip is laid every <see cref="SegLen"/> metres. At most <see cref="MaxPerFrame"/> strips per frame.
 /// </summary>
 public sealed partial class PopTrackLayer : Node3D
@@ -53,12 +53,12 @@ public sealed partial class PopTrackLayer : Node3D
     }
 
     /// <summary>The wheel <paramref name="key"/> (rig id * 4 + wheel) touches the ground at <paramref name="contact"/>. <paramref name="up"/> is the ground normal,
-    /// <paramref name="width"/> the strip width, <paramref name="surface"/> 0 snow, 1 ice, 2 slush, 3 deep snow. <paramref name="grounded"/> false lifts the pen.</summary>
+    /// <paramref name="width"/> the strip width, <paramref name="surface"/> 0 snow, 1 ice, 2 slush, 3 deep snow, 4 asphalt (only skids leave a mark). <paramref name="grounded"/> false lifts the pen.</summary>
     public void Feed(int key, Vector3 contact, Vector3 up, float width, int surface, double age, bool grounded, float strength = 1f)
     {
         if (age > _now) _now = age;
         _last.TryGetValue(key, out var last);
-        if (!grounded || surface == 1 && strength < 0.05f) { if (last.Valid) _last[key] = default; return; }
+        if (!grounded || (surface is 1 or 4) && strength < 0.05f) { if (last.Valid) _last[key] = default; return; }
         if (!last.Valid || (contact - last.Pos).LengthSquared() > 7f * 7f) { _last[key] = new Last { Pos = contact, Valid = true }; return; }
         var d = contact - last.Pos;
         float len = d.Length();
@@ -73,6 +73,7 @@ public sealed partial class PopTrackLayer : Node3D
             1 => new Color(0.74f, 0.84f, 0.95f, 0.22f),
             2 => new Color(0.26f, 0.23f, 0.20f, 0.62f),
             3 => new Color(0.55f, 0.64f, 0.78f, 0.72f),
+            4 => new Color(0.035f, 0.035f, 0.04f, 0.72f),
             _ => new Color(0.46f, 0.55f, 0.70f, 0.55f),
         };
         tint.A *= strength;

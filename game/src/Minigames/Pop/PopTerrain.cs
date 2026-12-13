@@ -182,7 +182,8 @@ public sealed partial class PopArenaScene
         return Mathf.Lerp(Mathf.Lerp(a00, a10, fx), Mathf.Lerp(a01, a11, fx), fz);
     }
 
-    /// <summary>Visual minus sim ground height on flat ground (0 on the pond, the carousel and under every element; up to about 0.45 on dunes and the banks).</summary>
+    /// <summary>Visual minus sim ground height on flat ground (0 on the asphalt, the ice patches, the carousel and under every element; up to about 0.45 on the
+    /// snow banked at the glass).</summary>
     public float ReliefAt(float x, float z) => _rel.Length == 0 ? 0f : Bilinear(_rel, x, z);
 
     /// <summary>The visual terrain surface height at a point (sim height plus relief).</summary>
@@ -277,7 +278,33 @@ public sealed partial class PopArenaScene
                 for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) { int a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= N || b >= N) continue; s += sim[b * N + a]; c++; }
                 simV[j * N + i] = MathF.Max(sim[j * N + i], s / c);
             }
-        // ---- relief: dunes, wind ripples, banks around the pond, knolls
+        // ---- snow cover: the floors are plowed asphalt; the snow lies banked at the glass, dusts the feet and brows of the raised ground and lies in a few
+        // thin wind-blown streaks. Never on an ice patch (the shader keeps the ice clear).
+        var snow = new float[N * N];
+        for (int j = 0; j < N; j++)
+            for (int i = 0; i < N; i++)
+            {
+                int k = j * N + i;
+                float x = -_ext + i * _cell, z = -_ext + j * _cell, rr = MathF.Sqrt(x * x + z * z);
+                float rim = Mathf.SmoothStep(R - 4.2f, R - 0.9f, rr);
+                float dust = 0.24f * Mathf.SmoothStep(0.64f, 0.78f, PopNoise.Fbm(x * 0.06f + 9f, z * 0.06f + 2f));
+                float brow = sim[k] > 0.3f ? 0.45f * (1f - pmask[k]) : 0f;
+                float foot = sim[k] < 0.02f && simV[k] > 0.05f ? 0.5f : 0f;
+                snow[k] = Math.Clamp(Math.Max(Math.Max(rim, dust), Math.Max(brow, foot)), 0f, 1f);
+            }
+        // blur once: soft edges for the dusting at the hill feet
+        {
+            var s2 = new float[N * N];
+            for (int j = 0; j < N; j++)
+                for (int i = 0; i < N; i++)
+                {
+                    float acc = 0; int c = 0;
+                    for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) { int a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= N || b >= N) continue; acc += snow[b * N + a]; c++; }
+                    s2[j * N + i] = Math.Max(snow[j * N + i] * 0.7f, acc / c);
+                }
+            snow = s2;
+        }
+        // ---- relief: only the snow is drifted (dunes, knolls, the bank at the glass); the asphalt is flat
         _rel = new float[N * N]; _h = new float[N * N];
         var knolls = new List<(float X, float Z, float R, float H)>();
         for (int k = 0; k < 34; k++)
@@ -293,11 +320,11 @@ public sealed partial class PopArenaScene
                 // powder relief (Rally's drifted snow field, scaled to kart height): broad dunes, wind-carved crests, the pond banks, knolls
                 float dune = 0.07f + 0.27f * PopNoise.Fbm(x * 0.07f, z * 0.07f) + 0.07f * MathF.Sin(x * 0.55f + 2.2f * PopNoise.Value(x * 0.1f, z * 0.1f) * 6f) * PopNoise.Value(x * 0.06f, z * 0.06f)
                     + 0.05f * PopNoise.Value(x * 0.45f + 3f, z * 0.45f);
-                float bank = 0.3f * MathF.Exp(-MathF.Pow((rr - 32.5f) / 2.4f, 2));
                 float kn = 0;
                 foreach (var kl in knolls) { float dx = x - kl.X, dz = z - kl.Z, d2 = dx * dx + dz * dz; if (d2 < kl.R * kl.R * 9) kn += kl.H * MathF.Exp(-d2 / (kl.R * kl.R)); }
                 float rimLift = rr > R - 4f ? 0.12f * Mathf.Clamp((rr - (R - 4f)) / 3f, 0, 1) : 0f;
-                float rel = mask[k] * (dune + bank + kn * 0.9f + rimLift) + pmask[k] * (0.05f + 0.16f * PopNoise.Fbm(x * 0.11f + 4f, z * 0.11f));
+                float sk = Mathf.SmoothStep(0.25f, 0.85f, snow[k]);
+                float rel = mask[k] * sk * (dune + kn * 0.9f + rimLift) + pmask[k] * sk * (0.05f + 0.16f * PopNoise.Fbm(x * 0.11f + 4f, z * 0.11f));
                 _rel[k] = rel;
                 _h[k] = simV[k] + rel;
             }
@@ -325,9 +352,7 @@ public sealed partial class PopArenaScene
                 foreach (var r in Model.Ramps) if (r.Material.StartsWith("giftWrap") && RampH(r, x, z, out _)) wood = 1;
                 foreach (var f in Model.Floors) if (f.Material.StartsWith("gingerbread") && PopGeom.Contains(f, x, z, 0.3f)) bisc = 1;
                 if (fall is not null && PopGeom.Contains(fall, x, z)) ice = MathF.Max(ice, 0.45f);
-                float powder = Mathf.Clamp(0.15f + 0.8f * (PopNoise.Fbm(x * 0.05f + 9f, z * 0.05f) - 0.4f) + (rr > R - 6f ? 0.5f : 0f) + _rel[k] * 1.2f, 0f, 1f);
-                if (sim[k] > 0.02f) powder *= 0.4f;
-                cols[k] = new Color(ice, wood, bisc, powder);
+                cols[k] = new Color(ice, wood, bisc, snow[k]);
                 // normal from central differences of the visual surface
                 float hl = _h[j * N + Math.Max(i - 1, 0)], hr = _h[j * N + Math.Min(i + 1, N - 1)], hu = _h[Math.Max(j - 1, 0) * N + i], hd = _h[Math.Min(j + 1, N - 1) * N + i];
                 norms[k] = new Vector3(hl - hr, 2f * _cell, hu - hd).Normalized();
@@ -363,7 +388,9 @@ public sealed partial class PopArenaScene
         arr[(int)Mesh.ArrayType.Index] = idx.ToArray();
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
-        var ti = AddMi(_geo, "Terrain", mesh, PbrLib.Terrain());
+        var tmat = PbrLib.Terrain();
+        tmat.SetShaderParameter("arena_r", R);
+        var ti = AddMi(_geo, "Terrain", mesh, tmat);
         ti.CustomAabb = new Aabb(new Vector3(-_ext, -2, -_ext), new Vector3(2 * _ext, 30, 2 * _ext));
         Log.Info("pop", $"terrain: {N}x{N} vertices, {idx.Count / 3} triangles, cell {_cell:0.00} m");
 

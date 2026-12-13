@@ -1,6 +1,6 @@
 // Party Elephant phone page: Jingle Pop chase-camera renderer on the shared plain-WebGL module (gl3d.js), for the layered terrain arena
-// (the Snow Globe: the core disc and the middle and outer rings, hills with ramps and a spiral path, bridges, ledges, lifts, a sunken pond,
-// surface patches). The static world is built from the PopModel (popmodel.js: the same floors, ramps, spirals and zones the physics uses),
+// (the Snow Globe: the core disc and the middle and outer rings of plowed asphalt with painted markings and a few clear ice patches, hills with
+// ramps and a spiral path, bridges, ledges, lifts, surface patches). The static world is built from the PopModel (popmodel.js: the same floors, ramps, spirals and zones the physics uses),
 // uploaded in 40 m chunks that are frustum and distance culled (gl3d.chunkGeo); the moving parts (blades, arms, cannons, icicles, presses,
 // belts, the train, lifts, ice plates, item boxes, spinning poles, gates, smashed blocks) are unit meshes drawn at the pose of the server clock
 // (`eclock`: the element clock of the shown kart). Karts (low poly, wheels and snow spray from kartfx.js), their balloons, shields, projectiles
@@ -56,7 +56,7 @@ void main() {
 
 const T1 = 0.4, T2 = 0.7;
 const P = {
-  snow: hex('F4F9FF'), deepSnow: hex('CFE3F4'), ice: hex('8FD8FF'), icing: hex('FF9FC4'), boost: hex('FFC93C'), road: hex('C9D6E8'), red: hex('F2364B'), white: hex('FFF6E5'),
+  snow: hex('F4F9FF'), deepSnow: hex('CFE3F4'), ice: hex('8FD8FF'), icing: hex('FF9FC4'), boost: hex('FFC93C'), road: hex('3E4149'), paint: hex('E4E6E2'), lineY: hex('E8B53A'), frost: hex('D8E6F0'), red: hex('F2364B'), white: hex('FFF6E5'),
   cliff: hex('4A4468'), pine: hex('1F9A5A'), pine2: hex('2BB36B'), trunk: hex('7A4B2B'), gold: hex('FFC93C'), dark: hex('2A2433'), steel: hex('B7C2D6'), rock: hex('8E8AA3'),
   wood: hex('8B5A34'), ginger: hex('C98A5A'), pink: hex('FF7BAC'), blue: hex('38B6FF'), purple: hex('8A5CF6'), cocoa: hex('5A3A28'), rail: hex('5B5470'), skin: hex('F2C9A0'), ground: hex('232A52'),
 };
@@ -87,7 +87,8 @@ function surfaceOf(model, name, x, z, y) {
 
 /** The top of a floor as a checker of ~4 m cells, coloured by the surface (zones included). */
 function floorTop(g, model, f, y) {
-  const cellCol = (x, z, i) => shade(SURF_COL[surfaceOf(model, f.surface, x, z, y)], 1 + 0.035 * (i % 2 ? 1 : -1));
+  // the ice patches are drawn as smooth discs on top (iceAndMarkings); under them the cell keeps the floor's own surface
+  const cellCol = (x, z, i) => { let s = surfaceOf(model, f.surface, x, z, y); if (s === SURF.ice) s = surf(f.surface); return shade(SURF_COL[s], 1 + 0.05 * (i % 2 ? 1 : -1)); };
   const lay = (x0, z0, x1, z1, x2, z2, x3, z3, i) => { const c = cellCol((x0 + x2) / 2, (z0 + z2) / 2, i); quad(g, [x0, y, z0], [x1, y, z1], [x2, y, z2], [x3, y, z3], [0, 1, 0], c); };
   if (f.shape === 'rect') {
     const nu = Math.max(1, Math.round(f.hx * 2 / 4)), nv = Math.max(1, Math.round(f.hz * 2 / 4));
@@ -108,6 +109,31 @@ function floorTop(g, model, f, y) {
       lay(A[0], A[1], B[0], B[1], C[0], C[1], D[0], D[1], i + j);
     }
   }
+}
+/** A flat annulus (r0..r1) round (cx, cz) at height y; `dash` > 0 leaves gaps (dash length in m). */
+function annulus(g, cx, cz, r0, r1, y, color, dash = 0) {
+  const n = Math.max(16, Math.round(Math.PI * 2 * r1 / (dash > 0 ? dash : 2.5)));
+  for (let j = 0; j < n; j++) {
+    if (dash > 0 && j % 2) continue;
+    const a0 = (j / n) * Math.PI * 2, a1 = ((j + 1) / n) * Math.PI * 2, p = (r, a) => [cx + Math.sin(a) * r, y, cz - Math.cos(a) * r];
+    quad(g, p(r0, a0), p(r0, a1), p(r1, a1), p(r1, a0), [0, 1, 0], color);
+  }
+}
+/** The clear ice patches (a smooth disc with a frosted rim) and the painted arena markings on the asphalt (as the TV's pop_terrain shader:
+ * a ring round the carousel, a dashed lane at 30 m (and 46 m in the bigger arena), a double yellow edge line inside the glass). */
+function iceAndMarkings(g, model) {
+  for (const z of model.zones) {
+    if (surf(z.surface) !== SURF.ice || z.shape !== 'disc') continue;
+    annulus(g, z.x, z.z, Math.max(0, z.r - 0.7), z.r, 0.03, col(P.frost));
+    annulus(g, z.x, z.z, 0, z.r - 0.7, 0.03, col(P.ice));
+  }
+  if (!model.floors.some((f) => f.y === 0 && !f.liftPeriod)) return;
+  const R = model.rimRadius;
+  annulus(g, 0, 0, 11.45, 11.75, 0.04, col(P.paint));
+  annulus(g, 0, 0, 29.88, 30.12, 0.04, col(P.paint), 1.6);
+  if (R > 40) annulus(g, 0, 0, 45.88, 46.12, 0.04, col(P.paint), 1.6);
+  annulus(g, 0, 0, R - 2.52, R - 2.28, 0.04, col(P.lineY));
+  annulus(g, 0, 0, R - 2.87, R - 2.63, 0.04, col(P.lineY));
 }
 /** Vertical sides of a floor slab from y down to `base`. */
 function floorSkirt(g, f, y, base, color) {
@@ -179,6 +205,7 @@ export function buildArenaGeo(model, detail = 1) {
     floorSkirt(g, f, f.y, f.support === 'bridge' ? f.y - 0.7 : base, SUPPORT_COL[f.support] || P.cliff);
     if (f.support === 'bridge') for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = rectPt(f, u * (f.hx - 0.4), v * (f.hz - 1), 0); g.box([0.8, f.y, 0.8], [p[0], f.y / 2, p[2]], col(P.wood)); }
   }
+  iceAndMarkings(g, model);
   for (const r of model.ramps) addRamp(g, r);
   for (const sp of model.spirals) addSpiral(g, sp);
   // elements that are paint or fixed furniture
@@ -748,7 +775,7 @@ export function createPop3D(opts) {
 
     // snow thrown up by the wheels: own kart and the nearest rivals
     {
-      const SURF_SPRAY = [0.3, 1, 1.4, 0.3, 0.1, 0.2, 1, 0.5, 0.8, 0, 0];
+      const SURF_SPRAY = [0.05, 1, 1.4, 0.3, 0.1, 0.05, 1, 0.5, 0.8, 0, 0];   // the plowed asphalt (road) throws next to nothing
       const grounded = me.s === 0 || me.s === 1, wm = wheels.m.get(-1);
       if (grounded && wm) spray.emit(-1, wdt, me.x, me.y, me.z, me.psi, wm.v, me.s === 1 ? 0.7 : Math.min(0.5, Math.abs(state.steer || 0) * 0.3), SURF_SPRAY[me.surf ?? 1] ?? 0.5, 0.8, 1.1);
       let nn = 0;
@@ -757,7 +784,7 @@ export function createPop3D(opts) {
         const ow = wheels.m.get(o.id);
         if (!ow || o.s === 2 || o.s >= 3 || Math.hypot(o.x - me.x, o.z - me.z) > 60) continue;
         nn++;
-        spray.emit(o.id, wdt, o.x, o.y, o.z, o.h, ow.v, Math.min(0.5, Math.abs(ow.steer) * 1.2), 0.7, 0.8, 1.1);
+        spray.emit(o.id, wdt, o.x, o.y, o.z, o.h, ow.v, Math.min(0.5, Math.abs(ow.steer) * 1.2), SURF_SPRAY[model.surfaceAt(o.x, o.z, o.y, model.groundAt(o.x, o.z, o.y + 0.9, null))] ?? 0.5, 0.8, 1.1);
       }
       spray.update(wdt);
       spray.draw(VP, H, [0.97, 0.99, 1]);

@@ -5,7 +5,7 @@ import { slotInfo } from './widgets.js';
 import { SURF } from './rallytrack.js';
 import { armEndOf, trainCarAngles, pressStamping } from './popmodel.js';
 
-const SURF_COL = ['#C9D6E8', '#F4F9FF', '#CFE3F4', '#8FD8FF', '#FF9FC4', '#FFC93C', '#F4F9FF', '#8A6A4A', '#C9D6DC', '#2E2A3A', '#FF7BAC'];
+const SURF_COL = ['#3E4149', '#F4F9FF', '#CFE3F4', '#8FD8FF', '#FF9FC4', '#FFC93C', '#F4F9FF', '#8A6A4A', '#C9D6DC', '#2E2A3A', '#FF7BAC'];
 const EL_COL = { rotatingDisc: '#8E5CF2', icePlate: '#BFEFFF', spinBlade: '#F2364B', swingArm: '#F2364B', snowballCannon: '#2A2433', icicle: '#8FD8FF', press: '#B7C2D6', conveyor: '#5B5470', launchPad: '#FF8A1F', drum: '#F2364B', boostStrip: '#FFC93C', slowStrip: '#9A6A3C', giftBox: '#38B6FF', switchPlate: '#FFC93C', trapdoor: '#8B5A34', train: '#D8483A' };
 const M_PER_PX = 4.2;
 const surf = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);

@@ -115,7 +115,7 @@ export function simulate(scName, { up, down, every = 2, jitter = 0, loss = 0, se
 const net = { 'direct hotspot (rtt 24 ms)': { up: 1, down: 1 }, 'relay (rtt 120 ms, jitter, 5% loss)': { up: 4, down: 3, jitter: 3, loss: 0.05 } };
 const report = [], means = {};
 for (const [label, cfg] of Object.entries(net)) {
-  for (const sc of ['steer_left', 'drift_left', 'ramp_slopeHillWest', 'zone_pond_Ice', 'el_rotatingDisc_0']) {
+  for (const sc of ['steer_left', 'drift_left', 'ramp_slopeHillWest', 'zone_iceE_Ice', 'el_rotatingDisc_0']) {
     const r = simulate(sc, { every: 2, ...cfg });
     report.push([label, sc, r]); (means[label] ||= []).push(r.mean);
     test(`${label} ${sc}: shown vs server truth mean ${r.mean.toFixed(3)} p95 ${r.p95.toFixed(3)} max ${r.max.toFixed(3)} m, snaps ${r.miss.snaps}`, () => {

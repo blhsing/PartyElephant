@@ -1,12 +1,16 @@
 // Jingle Pop terrain: one lit PBR shader for the whole landscape. Layers (all CC0 ambientCG textures, see assets/minigames/pop/textures/LICENSES.md):
-// packed snow with a powder snow blend, black-clear pond ice, granite on steep faces (triplanar), painted wood decks, gingerbread biscuit.
-// Vertex colour selects the layer: R = ice, G = painted wood deck, B = gingerbread biscuit/icing, A = powder (fluffy) snow amount.
-// Snow gets glitter, a soft rim (powdery look) and blue-ish shadows; ice is glossy with a clear-coat.
-// Powder (same approach as Rally's rally_snow): wind ripples and powder lumps as procedural micro relief on top of the photo normal maps, wrap
-// lighting with a blue terminator (light scatters through powder, the shadow side never goes black), and crystals that blink with the view.
+// plowed dark asphalt (the base: every drivable floor), snow (packed + powder) banked at the glass and dusted at the edges, clear glossy ice patches,
+// granite on steep faces (triplanar), painted wood decks, gingerbread biscuit.
+// Vertex colour selects the layer: R = ice, G = painted wood deck, B = gingerbread biscuit/icing, A = snow cover (0 bare asphalt, 1 full snow).
+// Asphalt: two scales of the photo texture against tiling, worn/patched tones, damp patches with a wet sheen, painted arena markings at ground level.
+// Ice: see-through (the asphalt shows dark under it), mirror-glossy with a clear-coat, frosted white rims where it thins out at the patch edge.
+// Snow keeps the powder look of Rally's rally_snow: micro relief, glitter, wrap lighting with a blue terminator.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+uniform sampler2D asph_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D asph_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D asph_r : hint_default_white, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D snow_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D snow_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D snow_r : hint_default_white, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -22,19 +26,25 @@ uniform sampler2D wood_n : hint_normal, repeat_enable, filter_linear_mipmap_anis
 uniform sampler2D bisc_a : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D bisc_n : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 
+uniform vec3 asph_tint : source_color = vec3(0.36, 0.37, 0.40);
+uniform float asph_scale = 0.22;        // 1 / metres per texture tile
 uniform vec3 snow_tint : source_color = vec3(0.93, 0.96, 1.0);
-uniform vec3 ice_tint : source_color = vec3(0.30, 0.45, 0.60);
+uniform vec3 ice_tint : source_color = vec3(0.56, 0.84, 0.92);
 uniform vec3 rock_tint : source_color = vec3(0.78, 0.80, 0.84);
 uniform vec3 wood_tint : source_color = vec3(0.80, 0.16, 0.14);
 uniform vec3 bisc_tint : source_color = vec3(0.78, 0.46, 0.20);
+uniform vec3 paint_white : source_color = vec3(0.86, 0.87, 0.85);
+uniform vec3 paint_yellow : source_color = vec3(0.92, 0.70, 0.16);
+uniform float arena_r = 34.0;           // radius of the glass (the yellow edge line runs just inside it)
 uniform float snow_scale = 0.22;
 uniform float rock_scale = 0.16;
 uniform float normal_strength = 1.0;
 uniform float glitter = 1.0;
 uniform float rock_start = 0.30;
 uniform float rock_end = 0.55;
-uniform float ripple = 1.0;           // strength of the wind ripples / powder lumps (micro relief)
+uniform float ripple = 1.0;           // strength of the wind ripples / powder lumps on the snow (micro relief)
 uniform float wrap = 0.55;            // wrap lighting on snow (0 = plain Lambert)
+uniform float wet = 1.0;              // amount of damp, glossy patches on the asphalt
 uniform vec3 scatter_tint : source_color = vec3(0.70, 0.82, 1.0);
 
 varying vec3 wp;
@@ -57,6 +67,16 @@ float powder_h(vec2 p) {
 
 vec3 tn(sampler2D s, vec2 uv) { return texture(s, uv).xyz * 2.0 - 1.0; }
 
+// a painted ring line of half width hw (m) at radius r; dashed when dash > 0 (dash length in m)
+float ring_line(float rr, float ang, float r, float hw, float dash, float aa) {
+	float l = 1.0 - smoothstep(hw - aa, hw + aa, abs(rr - r));
+	if (dash > 0.0) {
+		float s = fract(ang * r / (2.0 * dash));
+		l *= smoothstep(0.0, 0.03, s) * (1.0 - smoothstep(0.5, 0.53, s));
+	}
+	return l;
+}
+
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -67,38 +87,93 @@ void fragment() {
 	vec3 N = normalize(wn);
 	float slope = 1.0 - clamp(N.y, 0.0, 1.0);
 	float wRock = smoothstep(rock_start, rock_end, slope);
-	float wIce = clamp(vc.r, 0.0, 1.0);
+	float wIceV = clamp(vc.r, 0.0, 1.0);
 	float wWood = clamp(vc.g, 0.0, 1.0);
 	float wBisc = clamp(vc.b, 0.0, 1.0);
-	float wPow = clamp(vc.a, 0.0, 1.0);
-	float wSnow = clamp(1.0 - max(max(wIce, wWood), wBisc), 0.0, 1.0);
+	float dist = length(wp - CAMERA_POSITION_WORLD);
+	float macro = vnoise(wp.xz * 0.045) * 0.6 + vnoise(wp.xz * 0.19) * 0.4;
+	// snow cover: the vertex amount, broken up by noise so the edge of a bank or a dusting is ragged, not a smooth gradient
+	float sn = clamp(vc.a, 0.0, 1.0);
+	float brk = vnoise(wp.xz * 0.9) * 0.6 + vnoise(wp.xz * 3.1 + 7.0) * 0.4;
+	float wSnow = clamp(smoothstep(0.08, 0.9, sn + (brk - 0.5) * 0.55 * min(sn * 4.0, 1.0) * (1.0 - sn)), 0.0, 1.0);
+	// ice: a crisp outline from the soft vertex weight, frosted where it thins at the rim
+	float wIce = smoothstep(0.38, 0.62, wIceV + (vnoise(wp.xz * 1.7) - 0.5) * 0.18);
+	float frost = wIce * (1.0 - smoothstep(0.5, 0.66, wIceV + (vnoise(wp.xz * 2.6 + 3.0) - 0.5) * 0.2));
+	wSnow *= 1.0 - max(max(wIce, wWood), wBisc);
 	wRock *= (1.0 - max(wWood, wBisc)) * (1.0 - wIce * 0.8);
 
-	// ---- snow: two scales of packed snow, blended with powder where the data says so (anti-tiling + variation)
-	vec2 uv = wp.xz * snow_scale;
-	float macro = vnoise(wp.xz * 0.045) * 0.6 + vnoise(wp.xz * 0.19) * 0.4;
-	vec3 sA = mix(texture(snow_a, uv).rgb, texture(snow_a, uv * 0.23 + 0.37).rgb, 0.45);
-	vec3 pA = texture(pow_a, uv * 0.8).rgb;
-	vec3 snowCol = mix(sA, pA, clamp(wPow + macro * 0.35, 0.0, 1.0)) * snow_tint;
-	snowCol = mix(snowCol, snowCol * vec3(0.84, 0.90, 1.04), smoothstep(0.35, 0.8, macro) * 0.6);
-	float snowRough = mix(texture(snow_r, uv).r, 0.88, wPow);
-	vec3 snowN = mix(tn(snow_n, uv), tn(pow_n, uv * 0.8), wPow);
+	// ---- asphalt: the base of every floor
+	vec2 au = wp.xz * asph_scale;
+	vec3 aT = mix(texture(asph_a, au).rgb, texture(asph_a, au * 0.27 + vec2(0.31, 0.67)).rgb, 0.4);
+	float aLum = dot(aT, vec3(0.333));
+	// worn and patched tones: lighter worn lanes, darker fresh-tar patches
+	float tone = 0.82 + 0.3 * macro + 0.12 * (vnoise(wp.xz * 0.6) - 0.5);
+	float patchT = smoothstep(0.72, 0.78, vnoise(wp.xz * 0.07 + 31.0));
+	vec3 asph = aT * asph_tint * tone * mix(1.0, 0.62, patchT);
+	float aRough = clamp(texture(asph_r, au).r * 0.95, 0.55, 0.95);
+	vec3 aN = tn(asph_n, au);
+	// damp patches: darker, glossy (wet sheen); the pores stay rough
+	float damp = smoothstep(0.52, 0.72, vnoise(wp.xz * 0.055 + 3.0) * 0.7 + vnoise(wp.xz * 0.21) * 0.3) * wet;
+	asph *= mix(1.0, 0.62, damp);
+	aRough = mix(aRough, mix(0.1, 0.38, smoothstep(0.35, 0.7, aLum)), damp);
 
-	vec3 albedo = snowCol;
-	float rough = clamp(snowRough, 0.55, 1.0);
-	vec3 nrm = vec3(snowN.x, snowN.y, 1.0);   // tangent frame of the top projection (x = world x, y = world z)
+	vec3 albedo = asph;
+	float rough = aRough;
+	vec3 nrm = vec3(aN.xy * mix(1.0, 0.35, damp), 1.0);   // tangent frame of the top projection (x = world x, y = world z)
 	float metal = 0.0;
-	float spec = 0.45;
+	float spec = mix(0.5, 0.62, damp);
 	float sparkle = 0.0;
+	float cc = 0.0;
 
-	// ---- pond / glacier ice
+	// ---- painted arena markings (ground level only): a ring round the carousel, a dashed lane, a yellow edge line inside the glass
+	float flatGround = (1.0 - smoothstep(0.12, 0.3, abs(wp.y))) * smoothstep(0.97, 0.995, N.y) * (1.0 - max(wWood, wBisc));
+	if (flatGround > 0.01) {
+		float rr = length(wp.xz);
+		float ang = atan(wp.x, -wp.z);
+		float aa = max(0.02, fwidth(rr) * 0.75);
+		float wl = ring_line(rr, ang, 11.6, 0.14, 0.0, aa) + ring_line(rr, ang, 30.0, 0.12, 1.6, aa);
+		if (arena_r > 40.0) wl += ring_line(rr, ang, 46.0, 0.12, 1.6, aa);
+		float yl = ring_line(rr, ang, arena_r - 2.4, 0.12, 0.0, aa) + ring_line(rr, ang, arena_r - 2.75, 0.12, 0.0, aa);
+		float wear = smoothstep(0.18, 0.5, vnoise(wp.xz * 1.3) * 0.7 + aLum * 0.6);   // the paint is chipped where the grain shows through
+		float pm = clamp(wl + yl, 0.0, 1.0) * flatGround * wear * (1.0 - wIce) * (1.0 - wSnow);
+		vec3 pc = mix(paint_white, paint_yellow, clamp(yl, 0.0, 1.0)) * (0.85 + 0.25 * aLum);
+		albedo = mix(albedo, pc * mix(1.0, 0.8, damp), pm);
+		rough = mix(rough, 0.5, pm);
+		nrm = mix(nrm, vec3(aN.xy * 0.3, 1.0), pm);
+	}
+
+	// ---- snow: banks at the glass and a dusting at the edges (packed + powder)
+	vec3 snowN = vec3(0.0, 0.0, 1.0);
+	if (wSnow > 0.01) {
+		vec2 uv = wp.xz * snow_scale;
+		vec3 sA = mix(texture(snow_a, uv).rgb, texture(snow_a, uv * 0.23 + 0.37).rgb, 0.45);
+		vec3 pA = texture(pow_a, uv * 0.8).rgb;
+		float wPow = clamp(sn * 0.8 + macro * 0.35, 0.0, 1.0);
+		vec3 snowCol = mix(sA, pA, wPow) * snow_tint;
+		snowCol = mix(snowCol, snowCol * vec3(0.84, 0.90, 1.04), smoothstep(0.35, 0.8, macro) * 0.6);
+		// a thin dusting lies in the pores of the asphalt first: grey-white, the grain still shows
+		float thin = 1.0 - smoothstep(0.35, 0.85, sn);
+		snowCol = mix(snowCol, mix(asph * 1.4, snowCol, 0.45 + 0.55 * (1.0 - aLum)), thin * 0.6);
+		float snowRough = mix(texture(snow_r, uv).r, 0.88, wPow);
+		snowN = mix(tn(snow_n, uv), tn(pow_n, uv * 0.8), wPow);
+		albedo = mix(albedo, snowCol, wSnow);
+		rough = mix(rough, clamp(snowRough, 0.55, 1.0), wSnow);
+		nrm = mix(nrm, vec3(snowN.xy, 1.0), wSnow);
+		spec = mix(spec, 0.45, wSnow);
+	}
+	// ---- ice patches: clear, glossy; the dark asphalt shows through, frosted rim, fine scratches from the photo normal map
 	if (wIce > 0.01) {
 		vec2 iu = wp.xz * 0.12;
-		vec3 ia = mix(texture(ice_a, iu).rgb, texture(ice_a, iu * 0.31 + 0.2).rgb, 0.5) * ice_tint * 2.4;
+		vec3 it = mix(texture(ice_a, iu).rgb, texture(ice_a, iu * 0.31 + 0.2).rgb, 0.5);
+		float itL = dot(it, vec3(0.333));
+		vec3 under = asph * 0.55;                                   // what lies under the clear ice
+		vec3 ia = mix(under, ice_tint * (0.32 + 0.55 * itL), 0.78);  // a cool blue-green body with milky streaks
+		ia = mix(ia, vec3(0.86, 0.92, 0.98), frost * 0.8);          // frosted rim
 		albedo = mix(albedo, ia, wIce);
-		rough = mix(rough, 0.3 + 0.14 * vnoise(wp.xz * 0.5), wIce);
-		nrm = mix(nrm, vec3(tn(ice_n, iu).xy * 0.16, 1.0), wIce);
-		spec = mix(spec, 0.5, wIce);
+		rough = mix(rough, mix(0.03 + 0.05 * vnoise(wp.xz * 0.8), 0.55, frost), wIce);
+		nrm = mix(nrm, vec3(tn(ice_n, iu).xy * 0.08, 1.0), wIce);
+		spec = mix(spec, 0.75, wIce);
+		cc = wIce * (1.0 - frost);
 	}
 	// ---- painted wood decks (carousel, bridges) and biscuit
 	if (wWood > 0.01) {
@@ -121,32 +196,19 @@ void fragment() {
 	// perturbed world normal of the flat (top projection) layers
 	vec3 Nw = normalize(N + vec3(nrm.x, 0.0, nrm.y) * 0.9 * normal_strength);
 
-	// ---- powder micro relief: wind ripples (long, wavy crests across the prevailing wind) and soft lumps, as a height field h(x,z)
-	// whose gradient tilts the normal; fades with distance (no shimmer) and off the snow
+	// ---- powder micro relief on the snow only: wind ripples and soft lumps (fades with distance: no shimmer)
 	{
-		float sW = (1.0 - max(max(wIce, wWood), wBisc));
-		float dist = length(wp - CAMERA_POSITION_WORLD);
 		float near = 1.0 - smoothstep(35.0, 110.0, dist);
-		if (sW * near * ripple > 0.01) {
+		if (wSnow * near * ripple > 0.01) {
 			vec2 q = wp.xz;
 			float e = 0.06;
-			// ripples: crests ~0.9 m apart, bent by a slow noise; lumps: two octaves of value noise
 			float h0 = powder_h(q);
 			float hx = powder_h(q + vec2(e, 0.0));
 			float hz = powder_h(q + vec2(0.0, e));
 			vec2 g = vec2(hx - h0, hz - h0) / e;
-			float amp = 0.085 * ripple * sW * near * (0.6 + 0.6 * wPow);
-			// drifts: 3-6 m swells of wind-packed powder (a slower height field, visible further away)
-			vec2 qd = q * 0.21;
-			float d0 = vnoise(qd) + 0.5 * vnoise(qd * 2.3 + 7.0);
-			float dx = vnoise(qd + vec2(0.05, 0.0)) + 0.5 * vnoise((qd + vec2(0.05, 0.0)) * 2.3 + 7.0);
-			float dz = vnoise(qd + vec2(0.0, 0.05)) + 0.5 * vnoise((qd + vec2(0.0, 0.05)) * 2.3 + 7.0);
-			vec2 gd = vec2(dx - d0, dz - d0) / 0.05 * 0.21;
-			float far = 1.0 - smoothstep(70.0, 160.0, dist);
-			Nw = normalize(Nw - vec3(g.x, 0.0, g.y) * amp - vec3(gd.x, 0.0, gd.y) * 0.55 * ripple * sW * far);
-			// hollows hold a cool blue, crests and lumps are bright (powder catches the light)
-			albedo *= mix(vec3(1.0), mix(vec3(0.87, 0.92, 1.0), vec3(1.03), smoothstep(0.45, 1.15, d0)), sW * far * 0.8);
-			albedo *= mix(1.0, 0.96 + 0.07 * smoothstep(0.6, 1.6, h0), sW * near);
+			float amp = 0.085 * ripple * wSnow * near * (0.6 + 0.6 * sn);
+			Nw = normalize(Nw - vec3(g.x, 0.0, g.y) * amp);
+			albedo *= mix(1.0, 0.96 + 0.07 * smoothstep(0.6, 1.6, h0), wSnow * near);
 		}
 	}
 
@@ -166,16 +228,17 @@ void fragment() {
 		rough = mix(rough, clamp(rr, 0.5, 1.0), wRock);
 		Nw = normalize(mix(Nw, rn, wRock));
 		spec = mix(spec, 0.35, wRock);
+		cc *= 1.0 - wRock;
 	}
 
-	// ---- glitter on snow: sparse crystal facets that flash when the view lines up with them (Rally's rally_snow crystals), plus a slow twinkle
+	// ---- glitter on snow: sparse crystal facets that flash when the view lines up with them, plus a slow twinkle
 	float snowAmt = wSnow * (1.0 - wRock);
 	if (snowAmt > 0.05 && glitter > 0.0) {
 		vec3 cell = floor(wp * 11.0);
 		float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 		vec3 vw = normalize(CAMERA_POSITION_WORLD - wp);
 		float facing = 0.5 + 0.5 * sin(dot(vw.xz, vec2(7.0, 5.0)) * 11.0 + h * 60.0);
-		float fadeD = 1.0 - smoothstep(50.0, 130.0, length(wp - CAMERA_POSITION_WORLD));
+		float fadeD = 1.0 - smoothstep(50.0, 130.0, dist);
 		sparkle = step(0.975, h) * pow(facing, 3.0) * (0.6 + 0.4 * abs(sin(TIME * 0.7 + h * 40.0))) * glitter * snowAmt * fadeD * 1.6;
 	}
 	snow_w = snowAmt;
@@ -186,10 +249,11 @@ void fragment() {
 	SPECULAR = spec;
 	NORMAL = normalize((VIEW_MATRIX * vec4(Nw, 0.0)).xyz);
 	EMISSION = vec3(0.9, 0.95, 1.0) * sparkle * 0.6;
-	RIM = 0.35 * snowAmt * (0.4 + wPow);
+	RIM = 0.35 * snowAmt;
 	RIM_TINT = 0.6;
 	AO = mix(1.0, 0.82 + 0.18 * smoothstep(0.0, 0.35, N.y), wRock);
-	if (wIce > 0.5) { CLEARCOAT = 0.15; CLEARCOAT_ROUGHNESS = 0.3; }
+	CLEARCOAT = cc;
+	CLEARCOAT_ROUGHNESS = 0.03;
 }
 
 // wrap lighting on the snow (soft, blue-tinted terminator: powder scatters light), standard Burley/GGX-like response elsewhere

@@ -477,17 +477,18 @@ public partial class PopView : MgView
         return new Color(c.R * e, c.G * e, c.B * e);
     }
 
-    /// <summary>0 snow, 1 ice, 2 slush, 3 deep snow (the spray and tracks of the kart rig).</summary>
+    /// <summary>0 snow, 1 ice, 2 slush, 3 deep snow, 4 asphalt (<see cref="PopSurface"/>: the spray and tracks of the kart rig).</summary>
     private int SurfaceOf(K k)
     {
-        if (k.State is 2 or 3 or 4) return 0;
+        if (k.State is 2 or 3 or 4) return k.Rig.Surface;
         var g = _model.GroundAt(k.Pos.X, k.Pos.Z, k.Pos.Y + 0.9f, null);
         return _model.SurfaceAt(k.Pos.X, k.Pos.Z, k.Pos.Y, g) switch
         {
             RallySurface.Ice or RallySurface.Icing => 1,
             RallySurface.Slush or RallySurface.Mud => 2,
             RallySurface.DeepSnow => 3,
-            _ => 0,
+            RallySurface.Snow => 0,
+            _ => 4,
         };
     }
 

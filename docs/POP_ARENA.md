@@ -6,7 +6,7 @@ World: X right, Z down (north = -Z), Y up, heading 0 = north, clockwise positive
 
 ## The layered landscape rule
 
-Levels are natural terrain: snowy hills and plateaus, ice ledges, rock shelves, a frozen waterfall, log bridges, a sunken pond, ramps cut into slopes. No stacked floors, parking-garage ramps or pillar-supported platforms. Every raised floor, ramp and spiral has a `support` hint: `terrain`, `rock`, `ice`, `bridge` (a log span between two landforms, at most 2 per arena), `stack` (a pile of giant presents) or `cable` (the sleigh lift). The validator rejects raised ground without it and any id, note or material that mentions pillars, columns, stilts, legs, concrete, garages or lamp posts. Edges are open (karts fall); the only wall is the glass dome rim, at ground level.
+Levels are natural terrain: snowy hills and plateaus, ice ledges, rock shelves, a frozen waterfall, log bridges, ramps cut into slopes. The floors are plowed asphalt (road grip) with snow banked at the glass; a few small clear ice patches (about 10 % of the core, four with a breakable ice plate in the middle) are the slippery hazard. No stacked floors, parking-garage ramps or pillar-supported platforms. Every raised floor, ramp and spiral has a `support` hint: `terrain`, `rock`, `ice`, `bridge` (a log span between two landforms, at most 2 per arena), `stack` (a pile of giant presents) or `cable` (the sleigh lift). The validator rejects raised ground without it and any id, note or material that mentions pillars, columns, stilts, legs, concrete, garages or lamp posts. Edges are open (karts fall); the only wall is the glass dome rim, at ground level.
 
 ## Top level
 
