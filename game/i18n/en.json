@@ -265,6 +265,7 @@
       "cam": { "intro": "Opening", "overview": "Overview", "hunt": "The hunt", "duel": "Duel", "item": "Item cam", "pop": "Pop cam", "lastStand": "Final showdown", "gremlin": "Gremlin cam", "knockout": "Knock-out", "closing": "Closing in", "shake": "Shake cam", "winner": "Winner" },
       "cause": { "1": "snowball", "2": "robin", "3": "present bomb", "4": "firecrackers", "5": "holly wreath", "6": "fruitcake", "7": "hazard", "8": "cocoa", "9": "fall", "10": "gremlin", "11": "ram", "12": "stomp", "13": "snow cannon" },
       "item": { "0": "Cocoa Turbo", "1": "Triple Cocoa", "2": "Snowball", "3": "Robin", "4": "Present Bomb", "5": "Eggnog Slick", "6": "Fruitcake", "7": "Bauble Shield", "8": "Mirror Star", "9": "Jack-in-the-Box", "10": "Holly Wreath", "11": "Spare Balloon", "12": "Firecrackers", "13": "Mistletoe Magnet", "14": "Wind-Up Key", "15": "Snow Cannon" },
+      "talent": { "0": "Sugar Rush", "1": "Group Hug", "2": "Ice Rink", "3": "Tow Hook", "4": "Soot Cloud", "5": "Switcheroo" },
       "map": "Arena map"
     }
   }

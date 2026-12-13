@@ -36,6 +36,18 @@ public sealed partial class PopProjectileLayer : Node3D
     public Action<Vector3, int>? Spawned;
     public int Active { get; private set; }
 
+    private readonly Dictionary<(int Ty, int Owner), (Vector3 Pos, double Age)> _gone = new();
+    private double _age;
+
+    /// <summary>Where an item of <paramref name="ty"/> thrown by <paramref name="owner"/> is (or vanished less than half a second ago): a bang is drawn at the bomb, not at its owner.</summary>
+    public bool Where(int ty, int owner, out Vector3 pos)
+    {
+        pos = default;
+        if (_pools.TryGetValue(ty, out var list)) foreach (var s in list) if (s.Active && s.Owner == owner) { pos = s.Pos; return true; }
+        if (_gone.TryGetValue((ty, owner), out var g) && _age - g.Age < 0.5) { pos = g.Pos; return true; }
+        return false;
+    }
+
     public PopProjectileLayer(uint layer)
     {
         _layer = layer;
@@ -166,8 +178,21 @@ public sealed partial class PopProjectileLayer : Node3D
             {
                 var puddle = Mi(s.Node, new CylinderMesh { TopRadius = 2.4f, BottomRadius = 2.4f, Height = 0.05f, RadialSegments = 40, Rings = 1, CapBottom = false }, M("slick", () =>
                 {
-                    var m = Std(new Color(0.96f, 0.88f, 0.62f, 0.9f), 0.05f); m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.ClearcoatEnabled = true; m.Clearcoat = 1f; m.RimEnabled = true; m.Rim = 0.3f; return m;
+                    var m = Std(new Color(0.97f, 0.8f, 0.42f, 0.9f), 0.05f); m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.ClearcoatEnabled = true; m.Clearcoat = 1f; m.RimEnabled = true; m.Rim = 0.3f; return m;
                 }));
+                // a darker custard edge and nutmeg specks so the cream puddle stands out on white snow
+                var edge = Mi(s.Node, new TorusMesh { InnerRadius = 2.25f, OuterRadius = 2.5f, Rings = 40, RingSegments = 6 }, M("slickEdge", () =>
+                {
+                    var m = Std(new Color(0.86f, 0.62f, 0.26f, 0.85f), 0.1f); m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.ClearcoatEnabled = true; m.Clearcoat = 1f; return m;
+                }));
+                edge.Scale = new Vector3(1, 0.25f, 1); edge.Position = new Vector3(0, 0.02f, 0);
+                var nut = new MgMesh(); var rng = new Random(11);
+                for (int i = 0; i < 22; i++)
+                {
+                    float a = (float)rng.NextDouble() * Mathf.Tau, r = 0.3f + (float)rng.NextDouble() * 1.8f;
+                    nut.Sphere(0.06f + 0.04f * (float)rng.NextDouble(), new Vector3(Mathf.Sin(a) * r, 0.03f, Mathf.Cos(a) * r), new Color("7A4A26"), new Vector3(1, 0.2f, 1), 6);
+                }
+                MgPart(s.Node, nut, Vcol("nutmeg", 0.8f));
                 s.Parts = [puddle];
                 break;
             }
@@ -295,6 +320,7 @@ public sealed partial class PopProjectileLayer : Node3D
     public void Update(PopProj[] pj, double age, double dt)
     {
         float fdt = (float)Math.Clamp(dt, 0.0005, 0.05);
+        _age = age;
         foreach (var list in _pools.Values) foreach (var s in list) s.Used = false;
         int active = 0;
         foreach (var p in pj)
@@ -323,7 +349,7 @@ public sealed partial class PopProjectileLayer : Node3D
         }
         foreach (var list in _pools.Values)
             foreach (var s in list)
-                if (s.Active && !s.Used) { s.Active = false; s.Node.Visible = false; }
+                if (s.Active && !s.Used) { s.Active = false; s.Node.Visible = false; _gone[(s.Ty, s.Owner)] = (s.Pos, age); }
         Active = active;
         // near cull: a snowball (or anything solid) at the lens would fill the frame
         var cam = CameraPos ?? (IsInsideTree() && GetViewport()?.GetCamera3D() is { } c3 ? c3.GlobalPosition : (Vector3?)null);
@@ -380,7 +406,7 @@ public sealed partial class PopProjectileLayer : Node3D
                     _fx.Emit(MgParticles.Shape.Puff, sp, Vector3.Up * 0.5f, new Color("6A625A"), 0.5f, 0.12f, 0.3f, -0.3f, 1f, 0, 0.5f);
                 }
                 float pulse = 1f + (p.A > 0.7f ? 0.06f * Mathf.Sin((float)age * 40f) : 0f);
-                n.Scale = Vector3.One * pulse;
+                n.Scale = Vector3.One * 1.3f * pulse;      // a bit bigger than a pickup gift so it reads as the bomb from the broadcast distance
                 break;
             }
             case 4:
@@ -414,15 +440,24 @@ public sealed partial class PopProjectileLayer : Node3D
                     s.Parts[i].Rotation = new Vector3(0, -ang + Mathf.Pi / 2 * 0f, 0);
                     s.Parts[i].Rotation = new Vector3(0, -ang, (i % 2 == 0 ? 0.35f : -0.35f));
                 }
-                // the fuse burns from the owner's end; sparks fly all along, a white flash at the end of its life
-                float burn = Mathf.Clamp(p.A * 1.4f, 0, 1);
+                // the fuse burns from the owner's end and reaches the far end when the string goes off (sim: tick 30 of 50 = A 0.6); then it crackles all along
+                float burn = Mathf.Clamp(p.A / 0.6f, 0, 1);
                 var sp = a.Lerp(b, burn) + Vector3.Up * 0.4f;
-                if (s.TrailAt < age - 0.03)
+                if (p.A < 0.6f && s.TrailAt < age - 0.03)
                 {
                     s.TrailAt = age;
                     for (int k = 0; k < 2; k++) _fx.Emit(MgParticles.Shape.Sparkle, sp, new Vector3(Rng.RandfRange(-2, 2), Rng.RandfRange(1, 4), Rng.RandfRange(-2, 2)), new Color("FFC040"), 0.35f, 0.3f, 0.04f, 7f, 1f, 5f);
                 }
-                if (p.A > 0.85f && s.TrailAt == age) _fx.Emit(MgParticles.Shape.Sparkle, a.Lerp(b, Rng.Randf()) + Vector3.Up * 0.4f, Vector3.Zero, Colors.White, 0.15f, 0.8f, 2f);
+                if (p.A >= 0.6f && p.A < 0.82f && s.TrailAt < age - 0.04)
+                {
+                    s.TrailAt = age;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        var fp = a.Lerp(b, Rng.Randf()) + Vector3.Up * 0.4f;
+                        _fx.Emit(MgParticles.Shape.Sparkle, fp, Vector3.Zero, k == 0 ? new Color("FFF4D0") : new Color("FF9A3C"), 0.14f, 0.9f, 1.4f);
+                        _fx.Emit(MgParticles.Shape.Sparkle, fp, new Vector3(Rng.RandfRange(-3, 3), Rng.RandfRange(2, 5), Rng.RandfRange(-3, 3)), new Color("FFC040"), 0.3f, 0.25f, 0.04f, 7f, 1f, 5f);
+                    }
+                }
                 break;
             }
             case 8:
@@ -439,6 +474,7 @@ public sealed partial class PopProjectileLayer : Node3D
             {
                 n.Position = pos - Vector3.Up * 0.0f;
                 n.Rotation = new Vector3(0, s.Phase, 0);
+                n.Scale = Vector3.One * 1.35f;             // readable as a trap from the broadcast distance
                 bool armed = p.A > 0.1f;
                 float pop = armed ? 0.5f + 0.5f * Mathf.Sin((float)age * 4f + s.Phase) : 0f;
                 if (s.Parts.Length > 0) { s.Parts[0].Position = new Vector3(0, 0.7f, 0); s.Parts[0].Scale = new Vector3(1, Mathf.Max(0.05f, 0.25f + pop * 0.75f), 1); s.Parts[0].Rotation = new Vector3(0, Mathf.Sin((float)age * 3f) * 0.3f, 0); }

@@ -456,4 +456,16 @@ private static List<PopDirKart> Spread(int n, float speed = 3) { var l = new Lis
         for (int i = 0; i <= 15; i++) Assert.Contains("item." + i, en);
         foreach (var cam in new[] { "intro", "overview", "hunt", "duel", "item", "pop", "lastStand", "gremlin", "knockout", "closing", "shake", "winner" }) Assert.Contains("cam." + cam, en);
     }
+
+    [Fact]
+    public void A_featured_kart_holds_the_item_camera_until_the_feature_runs_out()
+    {
+        // the item play-test (PopView.ItemTest.cs) features the kart of each step: the item camera stays on it, then the director takes over again
+        var karts = Spread(12);
+        var d = Run(new PopShotDirector(), karts, 5);
+        d.Feature(7, 2.0);
+        for (int i = 0; i < 15; i++) { d.Update(0.1, true, false, karts, Arena, 150, false); Assert.Equal(PopShot.ItemCam, d.Kind); Assert.Equal(7, d.Target); }
+        Run(d, karts, 8);
+        Assert.False(d.Kind == PopShot.ItemCam && d.Target == 7 && d.ShotAge > 6);
+    }
 }

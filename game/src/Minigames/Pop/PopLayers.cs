@@ -14,6 +14,8 @@ public static class PopLayers
 public struct PopKartPose
 {
     public int Id, State, Balloons, Car, Tier, Orbit;
+    /// <summary>Status bits from PopKart.Fx: 1 magnet, 2 inflating a spare balloon, 4 love (group hug), 8 soot, 16 towing.</summary>
+    public int Fx;
     public Godot.Vector3 Pos, Vel;
     public float Yaw, Pitch, Roll, Speed;
     public bool Invuln, Ghost, Boost, Ram, Shield, Mirror, Holly;
