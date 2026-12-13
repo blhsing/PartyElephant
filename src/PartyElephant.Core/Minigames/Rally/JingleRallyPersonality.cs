@@ -60,7 +60,7 @@ public partial class JingleRally
         // the spread narrows with the level: the top bots are all good, just differently good
         float range = level switch { BotSkill.Easy => 0.08f, BotSkill.Normal => 0.06f, BotSkill.Hard => 0.035f, _ => 0.02f };
         float grip = level switch { BotSkill.Easy or BotSkill.Normal => 0.08f, BotSkill.Hard => 0.05f, _ => 0.03f };
-        topFrac = MathF.Min(1f, topFrac * (1f + range * (pr.Pace - 0.5f)));
+        topFrac = MathF.Min(1f, topFrac * (1.02f + range * (pr.Pace - 0.5f)));     // 1.02: calibration (lanes and passes off the racing line cost a little)
         // + 0.025: calibration, so a field of personalities (who leave the racing line for their lanes and for traffic) keeps the level's average pace
         gripUse = Math.Clamp(gripUse + 0.025f + (pr.Corner - 0.5f) * grip, 0.6f, 0.99f);
         return (topFrac, gripUse);
@@ -113,7 +113,7 @@ public partial class JingleRally
             if (o.M != m || ds < -4f || ds > 30f) k.BotPassTicks = 0;
             else want = o.Tp.D + k.BotPassSide * PassGap - m.LineOffset(s);
         }
-        else if (ahead >= 0 && (k.BotBehind > patience || Speed(_k[ahead]) < Speed(k) - 2f))
+        else if (ahead >= 0 && !k.Drifting && (k.BotBehind > patience || Speed(_k[ahead]) < Speed(k) - 2f))
         {
             var o = _k[ahead];
             var (lo, hi, _) = m.LineBand(o.Tp.S);

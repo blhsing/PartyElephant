@@ -65,22 +65,27 @@ public partial class JingleRally
             float rs = err >= 0 ? -1f : 1f;
             return Drive(rs, false, true);
         }
+        // wedged (against a trunk or post too: counted before the trunk steering below, which would otherwise keep pushing into it) or facing the wrong way
+        bool waiting = k.BotWait > 0;
+        if (waiting) k.BotWait--;
+        if (TickNo > 90 && !waiting && (speed < 1.8f || (MathF.Abs(err) > 2.3f && speed < 6f))) k.BotStuck++; else k.BotStuck = Math.Max(0, k.BotStuck - 2);
+        if (k.BotStuck > 70) { k.BotStuck = 0; k.BotMode = 75; k.BotDrifting = false; return Drive(err >= 0 ? -1f : 1f, false, true); }
+        // landed or spun round facing away and nearly stopped: turn round by reversing (a forward U-turn at full lock sweeps 15 m sideways, off the road)
+        if (!DebugPlainBots && TickNo > 90 && !waiting && MathF.Abs(err) > 2.0f && speed < 4f) { k.BotStuck = 0; k.BotMode = 45; k.BotDrifting = false; return Drive(err >= 0 ? -1f : 1f, false, true); }
         // a trunk or post ahead (off the road, after a shove or a wide line): steer round it, and ease off when it is close
         if (MathF.Abs(err) < 1.4f && TrunkAhead(k, speed, tx, tz) is { } av)
         {
             if (k.Drifting) EndDrift(i, false);
             return Drive(av.Steer, !av.Close || vf < 5f, av.Close && vf > 6f);
         }
-        bool waiting = k.BotWait > 0;
-        if (waiting) k.BotWait--;
-        if (TickNo > 90 && !waiting && (speed < 1.8f || (MathF.Abs(err) > 2.3f && speed < 6f))) k.BotStuck++; else k.BotStuck = Math.Max(0, k.BotStuck - 2);
-        if (k.BotStuck > 70) { k.BotStuck = 0; k.BotMode = 75; k.BotDrifting = false; }
-        // landed or spun round facing away and nearly stopped: turn round by reversing (a forward U-turn at full lock sweeps 15 m sideways, off the road)
-        if (!DebugPlainBots && TickNo > 90 && !waiting && MathF.Abs(err) > 2.0f && speed < 4f) { k.BotStuck = 0; k.BotMode = 45; k.BotDrifting = false; }
+        // outside the band the bots' lanes keep to (clear of the road edges and the props beyond them): no lapse, no drift, back to the line
+        var band = m.LineBand(s);
+        bool outBand = !DebugPlainBots && (k.Tp.D > MathF.Max(band.Hi, m.LineOffset(s)) + 0.8f || k.Tp.D < MathF.Min(band.Lo, m.LineOffset(s)) - 0.8f);
+        if (outBand) { k.BotLapse = 0; if (k.BotMistakeKind == 0) k.BotMistake = 0; }
 
         // lapses of attention (weaker bots)
         if (k.BotLapse > 0) k.BotLapse--;
-        else if (r1 < (level == BotSkill.Easy ? 0.0012 : level == BotSkill.Normal ? 0.0003 * (1.0 - skill) : 0.0)) k.BotLapse = 30 + (int)(r2 * 40);
+        else if (!outBand && r1 < (level == BotSkill.Easy ? 0.0012 : level == BotSkill.Normal ? 0.0003 * (1.0 - skill) : 0.0)) k.BotLapse = 30 + (int)(r2 * 40);
 
         float noiseAmp = level switch { BotSkill.Easy => 0.22f, BotSkill.Normal => 0.10f * (1f - skill) + 0.02f, BotSkill.Hard => 0.02f, _ => 0f };
         if (!DebugPlainBots) noiseAmp = noiseAmp * (0.6f + 0.8f * (1f - pr.Consistency)) + (level == BotSkill.Expert ? 0.012f * (1f - pr.Consistency) : 0f);
@@ -98,6 +103,7 @@ public partial class JingleRally
         float myShift = PersonalShift(k, m, s, lineHere);
         float dev = k.Tp.D - (lineHere + myShift);
         float steer = ff + corr * (2.2f + 4f / MathF.Max(speed, 6f)) - k.Om * 0.06f + k.BotNoise;
+        if (k.BotLapse > 0 && !DebugPlainBots && MathF.Abs(corr) > 0.3f) k.BotLapse = 0;      // it wakes up once it is visibly off its line
         if (k.BotLapse > 0) steer *= 0.15f;
 
         // speed
@@ -140,7 +146,7 @@ public partial class JingleRally
         float c0 = m.LineCurvature(s + 3f), c1 = m.LineCurvature(s + 14f), c2 = m.LineCurvature(s + 28f);
         if (!k.Drifting)
         {
-            bool ok = canDrift && (DebugPlainBots || (MathF.Abs(myShift) < 1.2f && MathF.Abs(dev) < 1.5f)) && k.Grounded && speed >= 14f && k.BotDriftCd == 0 && !brake && !hold && k.SpinTicks == 0 && k.BotLapse == 0
+            bool ok = canDrift && (DebugPlainBots || (MathF.Abs(myShift) < 1.2f && MathF.Abs(dev) < 1.5f && k.BotPassTicks == 0 && !outBand)) && k.Grounded && speed >= 14f && k.BotDriftCd == 0 && !brake && !hold && k.SpinTicks == 0 && k.BotLapse == 0
                 && MathF.Abs(c0) > 1f / 90f && MathF.Sign(c0) == MathF.Sign(c1) && MathF.Sign(c1) == MathF.Sign(c2)
                 && MathF.Abs(c1) > 1f / 130f && MathF.Abs(c2) > 1f / 150f && MathF.Abs(dev) < 2f && NoElementNear(m, s, 40f);
             if (ok) return Drive(MathF.Sign(c0) * 0.8f, true, true);
@@ -148,7 +154,7 @@ public partial class JingleRally
         else
         {
             float cEnd = m.LineCurvature(s + 12f);
-            bool stop = MathF.Sign(cEnd) != k.DriftDir || MathF.Abs(cEnd) < 1f / 170f || MathF.Abs(dev) > 3.5f || speed < 10f;
+            bool stop = MathF.Sign(cEnd) != k.DriftDir || MathF.Abs(cEnd) < 1f / 170f || MathF.Abs(dev) > 3.5f || speed < 10f || outBand || (!DebugPlainBots && MathF.Abs(dev) > 2.5f);
             if (stop)
             {
                 k.BotDriftCd = 120;
