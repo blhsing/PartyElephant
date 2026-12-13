@@ -48,6 +48,7 @@ public partial class RallyView : MgView
         public bool Has;
         public Vector3 Pos, Fwd = new(0, 0, -1), Exhaust;
         public float Yaw, Pitch, Speed, Progress, Tumble;
+        public readonly BodyBounce Bounce = new();
         public float VisPitch = float.NaN, VisRoll, PitchV, RollV;       // the body tilt spring (TiltSpring)
         public int State, Place = 1, Lap = 1, Tier, Car;
         public bool Boost, Ghost;
@@ -321,6 +322,7 @@ public partial class RallyView : MgView
                 if (k is null) break;
                 Fx.Hit(k.Pos + up * 0.8f, 0.9f + Math.Min(v, 20) / 25f, 5);
                 if (Near(k.Pos, 120)) KartFireSmoke.Of(Fx).Crash(k.Pos + up * 0.6f, v);
+                k.Bounce.Kick(-Math.Min(v, 20f) * 0.06f, -Math.Min(v, 20f) * 0.05f, Fx.Rand(-0.6f, 0.6f));
                 if (Near(k.Pos, 70)) Mg.Sfx("bump", -4, 0.9f, 0.1);
                 if (Near(k.Pos, 40)) Shake(Math.Clamp(v / 24f, 0.1f, 0.5f));
                 if (v >= 14) HlFlare(k.Pos + up, 0.7f);
@@ -334,12 +336,14 @@ public partial class RallyView : MgView
                 }
                 break;
             case "bump":
+                if (k is not null) k.Bounce.Kick(-Math.Min(v, 12f) * 0.04f, 0f, Fx.Rand(-0.5f, 0.5f));
                 if (k is not null && v >= 6 && Near(k.Pos, 50)) { Fx.Sparks(k.Pos + up * 0.8f, Mg.Gold, 3, 3f, 0.14f, 0.3f); Mg.Sfx("bump", -9, 1.2f, 0.12); }
                 break;
             case "boost":
                 if (k is not null && v >= 1 && Near(k.Pos, 80)) { Fx.Sparks(k.Pos + up * 0.6f, TierColor((int)v), 8 + 4 * (int)v, 5f, 0.2f, 0.5f); Mg.Sfx("dash_whoosh", -9, 1f + 0.1f * v, 0.15); KartFireSmoke.Of(Fx).Backfire(k.Exhaust, -k.Fwd, k.Fwd * k.Speed); }
                 break;
             case "landHard":
+                k?.Bounce.Kick(-0.7f, 0.3f);
                 if (k is not null && Near(k.Pos, 80)) { Fx.Puff(k.Pos + up * 0.2f, 0.9f, 6, new Color("F2FBFF")); Mg.Sfx("boing", -9, 0.8f, 0.15); }
                 break;
             case "fell":
@@ -484,7 +488,12 @@ public partial class RallyView : MgView
             var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, k.VisPitch) * new Basis(Vector3.Back, k.VisRoll);   // Ry(-H) Rx(Pt) Rz(-Rl)
             k.Root.Transform = new Transform3D(basis, pos);
             if (k.Root.IsInsideTree() && (k.Root.GlobalPosition - pos).Length() > 0.5f && !k.WarnedPos) { k.WarnedPos = true; Log.Warn("rally", $"kart {k.Name} rendered at {k.Root.GlobalPosition} but the sim says {pos}"); }
-            k.Body.Rotation = new Vector3(0, 0, Mathf.Sin(k.Tumble) * 0.6f);
+            // the body bobs on its springs over the wheels (landings, bumps, crashes); the wheels stay on the ground
+            k.Bounce.Step(pos, k.Fwd, dt, (pb - pa).Length() > 22f || CamDist(pos) > 110f || k.State is 3 or 6);
+            k.Body.Position = new Vector3(0, k.Bounce.Heave, 0);
+            k.Body.Rotation = new Vector3(k.Bounce.Pitch, 0, Mathf.Sin(k.Tumble) * 0.6f + k.Bounce.Roll);
+            k.Rig.Heave = k.Bounce.Heave;
+            if (k.Driver is { } drv) drv.Position = k.Model.Seat + new Vector3(0, DriverLift + k.Bounce.Heave * 0.9f, 0);
             k.Body.Visible = k.State != 6;
             UpdateDriver(k, dt);
             k.Balloon.Visible = k.State == 4;
