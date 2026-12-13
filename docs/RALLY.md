@@ -187,7 +187,7 @@ Element kinds `boostStrip` and `slowStrip` (RALLY_TRACK.md table, rule 26), shar
 - **Speed.** `topNow = topBase x Cap` (Cap = Mult while Ticks > 0). After the normal longitudinal step `vf = StepSpeed(effect, vf, topBase, dt)`: boost: `vf += 26 x ((mult-1)/0.3) x (1 - 0.35 x clamp(vf/cap, 0..1)) x dt` up to `cap = topBase x mult`; slow: `vf -= (vf - cap) x min(1, 5.5 x dt)` when `vf > cap`. The throttle is not needed on a boost strip (unless the brake is held). In a drift the same call runs on `v` with `topBase x 0.97`. Falls and respawns clear the effect.
 - **Events and codes.** Frame event `strip` (V 1 boost, 2 slow) once per new effect (60 tick cooldown); haptics `boost` 0.4 / `bump` 0.3. `RallyOwn.St` and `RallyKart.St`: 0 none, 1 boost strip, 2 slow strip (afterglow included).
 - **Bots.** From skill 0.45 (not Easy) they bend the racing line toward a boost strip when the lateral shift is at most 1.2 m per 25 m of road, away from a slow strip on their line to the nearer clear side, raise the speed target by the multiplier while on a boost strip (only as far as the braking envelope for the corners ahead allows), and coast off the surplus afterwards instead of braking. No raise within the jump floor distance.
-- **Numbers.** Bot lap time (2-lap average, seed 3, Dasher, one bot) before and after the strips:
+- **Numbers.** Bot lap time (2-lap average, seed 3, Dasher, one bot) before and after the strips: (Toyland Circuit only: the Santa track is being re-layered by another helper, who adds its strips; an earlier trial with 11 strips on the old Santa layout changed the bot lap by less than 1.1 s and cost nothing in fairness, so the same density is a fair target.)
 
 | track | Easy | Normal | Hard | Expert |
 |---|---|---|---|---|
