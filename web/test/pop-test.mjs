@@ -79,6 +79,23 @@ for (const pc of [1, 12, 36]) {
     assert.ok(verts > 500 && verts < 60000); assert.ok(g.main.idx.every((i) => i < g.main.count));
   });
 }
+for (const pc of [9, 12, 21, 36]) {
+  test(`${pc} players: nothing reaches into the train's swept envelope (props, landmarks, floors; the railway lies below it)`, () => {
+    const m = new PopModel(ARENA, pc), train = m.elements.find((e) => e.data.kind === 'train');
+    assert.ok(train, 'the train runs from 9 players');
+    const v = train.data.values, R = v.radius ?? 58, len = v.carLength ?? 7;
+    // the car's half width, its overhang on the curve, a clearance margin (PopTrainClearance.cs); from above the rails to above the roof
+    const hw = ((v.width ?? 5) - 0.8) / 2 + (len / 2) ** 2 / (2 * R) + 0.75, y0 = 0.6, y1 = 6;
+    const g = buildArenaGeo(m, 1), hits = [];
+    for (const [name, geo] of [['main', g.main], ['props', g.props]]) {
+      for (let i = 0; i < geo.pos.length; i += 3) {
+        const x = geo.pos[i], y = geo.pos[i + 1], z = geo.pos[i + 2];
+        if (y > y0 && y < y1 && Math.abs(Math.hypot(x, z) - R) < hw) hits.push(`${name} (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`);
+      }
+    }
+    assert.equal(hits.length, 0, `${hits.length} vertices inside r ${R} +- ${hw.toFixed(2)}, e.g. ${hits.slice(0, 6).join(', ')}`);
+  });
+}
 
 console.log('prediction under latency');
 const SUITE = V.suites.find((s) => s.name === 'p12'), MODEL = modelOf(SUITE);

@@ -239,7 +239,8 @@ export function buildArenaGeo(model, detail = 1) {
       case 'drum': g.cyl(e.r, e.r, 1.1, [e.x, y + 0.55, e.z], col(P.red), 16); g.cyl(e.r * 0.92, e.r * 0.92, 0.1, [e.x, y + 1.12, e.z], col(P.white), 16); break;
       case 'train': {
         // the railway, light (PopRailway.cs): a grey gravel bed with snowy shoulders, dark timber sleepers, two rails (R +- 1.55) with bright tops
-        const R = rt.data.values.radius ?? 50, n = Math.round(Math.PI * 2 * R / 2.4), ns = n * 2, p = (r, a, h) => [Math.sin(a) * r, y + h, -Math.cos(a) * r];
+        // on the ground round the ring (the element's own y is the ground at the ring's centre, the carousel deck)
+        const R = rt.data.values.radius ?? 50, n = Math.round(Math.PI * 2 * R / 2.4), ns = n * 2, p = (r, a, h) => [Math.sin(a) * r, 0.04 + h, -Math.cos(a) * r];
         const crown = 2.65, foot = 3.6, top = 0.15;
         for (let j = 0; j < n; j++) {
           const a0 = (j / n) * Math.PI * 2, a1 = ((j + 1) / n) * Math.PI * 2;
@@ -309,10 +310,12 @@ function addLandmarks(g, model, data) {
         break;
       }
       case 'trainTunnel': {
-        const R = 58, x = l.x ?? 0, z = l.z ?? 0, hh = l.height || 8, yaw = -(l.heading ?? 0) / DEG;
-        g.box([2, hh, 7], [x, hh / 2, z], col(P.rock), [0, yaw, 0]);
-        g.box([11, 2, 7], [x, hh + 1, z], col(P.rock), [0, yaw, 0]);
-        void R; break;
+        // a stone portal over the track: a jamb either side of the bed, a lintel well above the train (the bore stays open)
+        const x = l.x ?? 0, z = l.z ?? 0, d = Math.hypot(x, z) || 1, ox = x / d, oz = z / d, tx = -oz, tz = ox, jh = 6.6;
+        for (const sd of [-1, 1]) for (const al of [-0.9, 0.9]) g.box([1.8, jh, 1.8], [x + ox * sd * 4.7 + tx * al, jh / 2, z + oz * sd * 4.7 + tz * al], col(P.rock));
+        for (let k = -2; k <= 2; k++) for (const al of [-0.9, 0.9]) g.box([2.3, 1.6, 1.8], [x + ox * k * 2.25 + tx * al, jh + 0.8, z + oz * k * 2.25 + tz * al], col(shade(P.rock, 0.92)));
+        g.box([11.4, 0.4, 3.8], [x, jh + 1.8, z], col(P.white), [0, Math.atan2(-oz, ox) / DEG, 0]);
+        break;
       }
       case 'elfWorkshop': {
         const x = l.x ?? 0, z = l.z ?? 0, hh = l.height || 12;
@@ -594,12 +597,13 @@ export function createPop3D(opts) {
           const ang = trainCarAngles(p.data, t);
           for (let c = 0; c < ang.length; c++) {
             const a = ang[c], x = Math.sin(a) * R, z = -Math.cos(a) * R;
-            if (!vis(x, p.y + 1.6, z, len)) continue;
+            const ty = 0;     // the cars run on the rails round the ring, not at the ring centre's ground (the carousel deck)
+            if (!vis(x, ty + 1.6, z, len)) continue;
             const yaw = a + (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-            if (full && full.fit(c === 0 ? 'trainLoco' : 'trainWagon', [x, p.y + 0.3, z], yaw, 0, 1)) continue;     // the TV's locomotive (a wagon glb plugs in via MODEL_SPECS)
-            drawAt(meshes.u.box, [x, p.y + 1.7, z], yaw, 0, [w, 2.6, len], c === 0 ? TRAIN : c % 2 ? TRAIN2 : TRAIN);
-            drawAt(meshes.u.box, [x, p.y + 3.2, z], yaw, 0, [w * 0.9, 0.35, len * 0.95], C.white);
-            if (c === 0) drawAt(meshes.u.cyl, [x + Math.sin(yaw) * -1.5, p.y + 3.7, z + Math.cos(yaw) * 1.5], 0, 0, [0.45, 1.2, 0.45], C.dark);
+            if (full && full.fit(c === 0 ? 'trainLoco' : 'trainWagon', [x, ty + 0.3, z], yaw, 0, 1)) continue;     // the TV's locomotive (a wagon glb plugs in via MODEL_SPECS)
+            drawAt(meshes.u.box, [x, ty + 1.7, z], yaw, 0, [w, 2.6, len], c === 0 ? TRAIN : c % 2 ? TRAIN2 : TRAIN);
+            drawAt(meshes.u.box, [x, ty + 3.2, z], yaw, 0, [w * 0.9, 0.35, len * 0.95], C.white);
+            if (c === 0) drawAt(meshes.u.cyl, [x + Math.sin(yaw) * -1.5, ty + 3.7, z + Math.cos(yaw) * 1.5], 0, 0, [0.45, 1.2, 0.45], C.dark);
           }
           break;
         }

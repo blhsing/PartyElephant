@@ -76,6 +76,7 @@ public sealed partial class PopArenaScene
         BuildDrums(Model.Elements.Where(x => x.Code == PopEl.Drum).ToArray());
         BuildPuddlesFromZones();
         BuildLift();
+        FlushHangers();     // masts, wires, press frames and the lift pylon (PopHangers.cs)
         _updaters.Add(UpdateGiftEvents);
     }
 
@@ -205,7 +206,7 @@ public sealed partial class PopArenaScene
 
     private void BuildIcicle(PopElementRt e)
     {
-        float ceil = CeilingAt(e.X, e.Z);
+        float ceil = IcicleWire(e.X, e.Z);      // hangs from a festival wire between rim masts (PopHangers.cs)
         var mdl = Prop("icicle", new Vector3(e.X, ceil, e.Z));
         var shadow = AddMi(_geo, "IcicleWarn", new CylinderMesh { TopRadius = 1f, BottomRadius = 1f, Height = 0.03f, RadialSegments = 32, Rings = 1 },
             new StandardMaterial3D { AlbedoColor = new Color(0.05f, 0.1f, 0.25f, 0.5f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded }, false);
@@ -285,6 +286,9 @@ public sealed partial class PopArenaScene
         }
         var baseN = bp.Build("PressBases");
         SetLayers(baseN); _geo.AddChild(baseN); DrawStats += CountMeshes(baseN);
+        const float PressTop = 6.5f;            // the head's raised height above the bed
+        var crown = new float[n];
+        for (int i = 0; i < n; i++) { var e = presses[i]; crown[i] = PressFrame(e.X, e.Z, Gy(e), e.Data.Heading, e.Data.Hx, e.Data.Hz, PressTop + 1.6f); }
         var heads = MakeInst("press", n, "PressHeads");
         var rods = AddMulti(_geo, "PressRods", new CylinderMesh { TopRadius = 0.28f, BottomRadius = 0.28f, Height = 1f, RadialSegments = 10, Rings = 1 }, PbrLib.Mat("brushedSteelPress", true, false), n, true);
         var lampMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true };
@@ -294,7 +298,7 @@ public sealed partial class PopArenaScene
             for (int i = 0; i < n; i++)
             {
                 var e = presses[i]; var d = e.Data;
-                float gy = Gy(e), ceil = CeilingAt(e.X, e.Z), topY = MathF.Min(ceil - 1.5f, 10f);
+                float gy = Gy(e), ceil = crown[i], topY = PressTop;
                 float p = MathF.Max(e.Rt.Period, 0.5f), warn = e.Rt.Warn;
                 float rel = f.Ck + e.Rt.Phase * p;
                 float c = rel - MathF.Floor(rel / p) * p;
@@ -306,7 +310,7 @@ public sealed partial class PopArenaScene
                 float top = gy + y + 1.6f, len = MathF.Max(0.1f, ceil - top);
                 rods.Multimesh.SetInstanceTransform(i, new Transform3D(Basis.FromScale(new Vector3(1f, len, 1f)), new Vector3(e.X, top + len / 2f, e.Z)));
                 bool warning = c < warn && c > warn * 0.35f;
-                lamps.Multimesh.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(e.X + d.Hx + 0.9f, gy + 3.0f, e.Z - d.Hz - 0.9f)));
+                lamps.Multimesh.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(e.X, ceil + 1.9f, e.Z)));     // the warning lamp on the crown
                 lamps.Multimesh.SetInstanceColor(i, warning && (int)(c * 9f) % 2 == 0 ? new Color(2f, 0.3f, 0.1f) : new Color(0.35f, 0.04f, 0.03f));
             }
         });
@@ -521,7 +525,7 @@ public sealed partial class PopArenaScene
         if (idx < 0) return;
         var fl = Model.Floors[idx];
         var sleigh = Prop("sleighLift", new Vector3(fl.X, fl.Y, fl.Z), 0f, new Vector3(1.15f, 1.15f, 1.15f));
-        float ceil = CeilingAt(fl.X, fl.Z);
+        float ceil = LiftPylon(fl.X, fl.Z, fl.R, fl.LiftY + 3.8f + 2.2f);     // the cable runs from the pylon arm (PopHangers.cs)
         var cable = AddMi(_geo, "LiftCable", new CylinderMesh { TopRadius = 0.09f, BottomRadius = 0.09f, Height = 1f, RadialSegments = 6, Rings = 1 }, new StandardMaterial3D { AlbedoColor = new Color("2A2724"), Metallic = 0.6f, Roughness = 0.4f }, false);
         var hanger = AddMi(_geo, "LiftHanger", new BoxMesh { Size = new Vector3(3.4f, 0.14f, 0.14f) }, PbrLib.Mat("brushedSteelChute", true, false), false);
         _updaters.Add((f, age, dt) =>
