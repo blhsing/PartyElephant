@@ -39,6 +39,7 @@ public partial class PopArenaReview : Node3D
         Log.Info("pop", $"review: build {(Time.GetTicksMsec() - t0):0} ms, draws {_scene.DrawStats}");
         if (Args.Has("pop-probe")) Probe(_scene.Root);
         _cam = new Camera3D { Fov = 62, Near = 0.2f, Far = 600 };
+        RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         AddChild(_cam);
         _cam.Current = true;
         _scene.ApplyTo(_cam);
@@ -85,10 +86,17 @@ public partial class PopArenaReview : Node3D
         int idx = _camFixed >= 0 ? Math.Min(_camFixed, _presets.Count - 1) : (int)(_t / 4.0) % _presets.Count;
         var (pos, look) = _presets[idx];
         if (_camFixed < 0) { float k = (float)((_t % 4.0) / 4.0); pos += new Vector3(MathF.Sin(k * 3f) * 4f, 0, 0); }
+        if (Args.Has("pop-push")) pos = _scene.PushOut(pos, look, 1.2f);
         _cam.Position = pos;
         _cam.LookAt(look, Vector3.Up);
+        if (!Args.Has("pop-noocc")) _scene.SetOcclusion([pos], [look]);
         _frames++; _perf += delta;
-        if (_perf > 2) { Log.Info("pop", $"review fps {_frames / _perf:0.0}"); _frames = 0; _perf = 0; }
+        if (_perf > 2)
+        {
+            var vp = GetViewport().GetViewportRid();
+            Log.Info("pop", $"review fps {_frames / _perf:0.0}, draw calls {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0}, primitives {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):0}, objects {Performance.GetMonitor(Performance.Monitor.RenderTotalObjectsInFrame):0}, GPU {RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp):0.00} ms, CPU {RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp):0.00} ms, faded {_scene.OcclusionFaded}");
+            _frames = 0; _perf = 0;
+        }
     }
 
     private bool _crackedThisSecond;

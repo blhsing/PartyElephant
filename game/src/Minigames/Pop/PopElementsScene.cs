@@ -481,11 +481,18 @@ public sealed partial class PopArenaScene
             root.AddChild(hinge);
             flaps[s] = hinge;
         }
+        var seamMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1.6f, 0.55f, 0.15f) };
+        var seam = new MeshInstance3D { Name = "SeamWarn", Mesh = new BoxMesh { Size = new Vector3(0.5f, 0.05f, d.Hz * 2f) }, MaterialOverride = seamMat, Position = new Vector3(0, 0.03f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false, Layers = PopLayers.World };
+        root.AddChild(seam);
         SetLayers(root); _geo.AddChild(root); DrawStats += CountMeshes(root);
         float ang = 0f;
         _updaters.Add((f, age, dt) =>
         {
-            float target = e.Rt.TrapOpen(f.Ck) ? Mathf.DegToRad(88f) : 0f;
+            bool open = e.Rt.TrapOpen(f.Ck);
+            bool warn = !open && e.Rt.TrapOpen(f.Ck + 0.6f);
+            seam.Visible = warn;
+            if (warn) { float g = 1.1f + 0.9f * MathF.Sin(f.Ck * 22f); seamMat.AlbedoColor = new Color(1.6f * g, 0.55f * g, 0.15f * g); }
+            float target = open ? Mathf.DegToRad(88f) : 0f;
             ang += (target - ang) * Mg.Damp(16f, dt);
             flaps[0].Rotation = new Vector3(0, 0, -ang);
             flaps[1].Rotation = new Vector3(0, 0, ang);

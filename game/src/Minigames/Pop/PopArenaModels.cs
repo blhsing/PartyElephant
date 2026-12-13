@@ -91,6 +91,7 @@ public static class PopArenaModels
         ModelRegistry.Register("sleighLift", Sleigh);
         ModelRegistry.Register("elfWorkshop", Workshop);
         ModelRegistry.Register("carousel", Carousel);
+        ModelRegistry.Register("carouselHorse", () => CarouselHorse(Colors.White));
         ModelRegistry.Register("press", PressModel);
     }
 
