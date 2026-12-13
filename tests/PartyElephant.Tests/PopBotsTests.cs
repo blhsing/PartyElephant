@@ -104,9 +104,9 @@ public class PopBotsTests(ITestOutputHelper output)
                     else botUses++;
                 }
             }
-            if (announced.Count == JinglePop.ItemTestSteps.Length && used.Contains(code)) break;
+            if (announced.Distinct().Count() == JinglePop.ItemTestSteps.Length && used.Contains(code)) break;     // a re-picked step is announced again
         }
-        _out.WriteLine($"announced {announced.Count}, used {used.Count}, skipped [{string.Join(",", skipped)}], other uses {botUses}, {m.Ticks / 60.0:F0} s");
+        _out.WriteLine($"announced {announced.Count} [{string.Join(",", announced)}], used {used.Count} missing [{string.Join(",", announced.Except(used))}], finished {m.G.IsFinished}, skipped [{string.Join(",", skipped)}], other uses {botUses}, {m.Ticks / 60.0:F0} s");
         Assert.Equal(JinglePop.ItemTestSteps, announced.Distinct());
         Assert.Equal(JinglePop.ItemTestSteps.Length, used.Count);
         Assert.Empty(skipped);

@@ -145,7 +145,9 @@ public partial class JinglePop : SimBase, IKartGround
     private readonly List<KartContact.Contact> _contacts = new();
     private KartContact.Body[] _cb = [];
     private float[] _cbW = [];
-    private int _trainCars;
+    private int _trainCars, _armCount;
+    /// <summary>The element index of each arm body (in the order of <see cref="ArmBodies"/>).</summary>
+    private int[] _armElem = Array.Empty<int>();
     private int[] _sceneBody = [], _sceneItem = [];
     private readonly List<(int A, int B)> _scenePairs = new();
     private readonly List<(int A, int B)> _wallPairs = new();
@@ -218,7 +220,10 @@ public partial class JinglePop : SimBase, IKartGround
         _order = Enumerable.Range(0, N).ToArray();
         _trainCars = 0;
         foreach (var e in _m.Elements) if (e.Code == PopEl.Train) _trainCars += (int)e.Data.V("cars", 6f);
-        _cb = new KartContact.Body[N + _trainCars + _m.Scenery.Items.Length]; _cbW = new float[N];
+        _armCount = 0;
+        foreach (var e in _m.Elements) if (e.Code is PopEl.Blade or PopEl.Arm) _armCount += ArmCount(e.Rt);
+        _armElem = new int[_armCount];
+        _cb = new KartContact.Body[N + _trainCars + _armCount + _m.Scenery.Items.Length]; _cbW = new float[N];
         _sceneBody = new int[_m.Scenery.Items.Length]; _sceneItem = new int[_m.Scenery.Items.Length];
         _aliveCount = N;
         Rank();
@@ -937,12 +942,15 @@ public partial class JinglePop : SimBase, IKartGround
 
     // ---------------- kart against kart ----------------
 
-    private readonly List<(int A, int B)> _trainPairs = new();
+    private readonly List<(int A, int B)> _trainPairs = new(), _armPairs = new(), _moverPairs = new();
 
     /// <summary>
-    /// Karts against karts and against the train, as rigid bodies in the ground plane (KartContact, shared with Jingle Rally): rounded boxes of the car
-    /// footprints; each train car is a box that follows its track and is not pushed (infinite mass), so it shoves, spins and can roll a kart but never
-    /// pops a balloon. Gremlins keep their small circle and their own contact (GremlinContact); stomps are checked first.
+    /// Karts against karts, the train, the arms and the scenery, as rigid bodies in the ground plane (KartContact, shared with Jingle Rally): rounded
+    /// boxes of the car footprints; each train car is a box that follows its track and is not pushed (infinite mass), so it shoves, spins and can roll
+    /// a kart but never pops a balloon; each arm of a spinning blade or a swinging nutcracker is a capsule that sweeps on its own path the same way
+    /// (a shove with the arm's speed at the touching point; the hazard penalty on top, once per cooldown). Gremlins are shoved by both too (no
+    /// penalty). Gremlins keep their small circle and their own contact with karts (GremlinContact); stomps are checked first. A kart never stays
+    /// inside a train car or an arm: they are projected last, and a kart pinched between one and the scenery goes to the nearest free spot.
     /// </summary>
     private void Collide()
     {
@@ -979,11 +987,13 @@ public partial class JinglePop : SimBase, IKartGround
                                            : KartContact.Body.Kart(k.B.Shape, k.Car.Weight_, k.X, k.Z, k.Psi, k.Vx, k.Vz, w);
         }
         int nb = TrainBodies();
-        int ns = SceneryBodies(N + nb);
-        if (_cand.Count == 0 && _trainPairs.Count == 0 && _scenePairs.Count == 0) return;
-        _cand.AddRange(_trainPairs);
+        int na = ArmBodies(N + nb);
+        int ns = SceneryBodies(N + nb + na);
+        _moverPairs.Clear(); _moverPairs.AddRange(_trainPairs); _moverPairs.AddRange(_armPairs);
+        if (_cand.Count == 0 && _moverPairs.Count == 0 && _scenePairs.Count == 0) return;
+        _cand.AddRange(_moverPairs);
         _cand.AddRange(_scenePairs);
-        var cb = _cb.AsSpan(0, N + nb + ns);
+        var cb = _cb.AsSpan(0, N + nb + na + ns);
         KartContact.Solve(cb, _cand, _contacts);
         for (int it = 0; it < KartContact.PositionIterations; it++)
             if (KartContact.Project(cb, _cand) < KartContact.PositionTarget) break;
@@ -1012,17 +1022,18 @@ public partial class JinglePop : SimBase, IKartGround
                 b.X = k.X; b.Z = k.Z; moved = true;
             }
         }
-        // the rim may have pushed a kart back onto the scenery or the train: project against both together (a kart pinched between the train and
-        // a tunnel jamb finds the way out along the track), then the train alone: it goes where it goes, a kart squeezed between it and a wall ends
-        // up on the wall's side of the train, never inside it
-        if (moved && (_trainPairs.Count > 0 || _scenePairs.Count > 0))
+        // the rim may have pushed a kart back onto the scenery, the train or an arm: project against all together (a kart pinched between the train
+        // and a tunnel jamb finds the way out along the track), then the train and the arms alone: they go where they go, a kart squeezed between
+        // one and a wall ends up on the wall's side of it, never inside it
+        if (moved && (_moverPairs.Count > 0 || _scenePairs.Count > 0))
         {
-            _wallPairs.Clear(); _wallPairs.AddRange(_trainPairs); _wallPairs.AddRange(_scenePairs);
+            _wallPairs.Clear(); _wallPairs.AddRange(_moverPairs); _wallPairs.AddRange(_scenePairs);
             for (int it = 0; it < KartContact.PositionIterations; it++)
                 if (KartContact.Project(cb, _wallPairs) < KartContact.PositionTarget) break;
-            for (int it = 0; it < 4 && _trainPairs.Count > 0; it++)
-                if (KartContact.Project(cb, _trainPairs) < KartContact.PositionTarget) break;
-            if (_trainPairs.Count > 0) CarryPinched(cb);
+            for (int it = 0; it < 4 && _moverPairs.Count > 0; it++)
+                if (KartContact.Project(cb, _moverPairs) < KartContact.PositionTarget) break;
+            if (_moverPairs.Count > 0) CarryPinched(cb, N + nb);
+            if (_scenePairs.Count > 0) Unwedge(cb);
             foreach (var (a, _) in _wallPairs)
             {
                 var k = _k[a];
@@ -1036,7 +1047,7 @@ public partial class JinglePop : SimBase, IKartGround
         {
             int a = c.A, bi = c.B;
             float closing = c.Closing;
-            if (bi >= N + nb)
+            if (bi >= N + nb + na)
             {
                 // scenery: a solid, the side of raised ground, a landmark (no damage)
                 var ks = _k[a];
@@ -1044,12 +1055,26 @@ public partial class JinglePop : SimBase, IKartGround
                 if (c.AInto > 2.5f) { Haptic(a, Haptics.Bump, Math.Clamp(c.AInto / 12f, 0.15f, 0.6f)); }
                 continue;
             }
+            if (bi >= N + nb)
+            {
+                // an arm: a shove every tick it touches (and a bump), the hazard penalty once per cooldown; a gremlin is only shoved
+                var ka2 = _k[a];
+                if (ka2.Drifting && closing > 8f) EndDrift(a, false);
+                if (closing > 0.5f) Haptic(a, Haptics.Bump, Math.Clamp(closing / 12f, 0.25f, 0.8f));
+                if (ka2.State == KS.Alive && ka2.HazardCd == 0) HazardHit(a, ka2, _armElem[bi - N - nb]);
+                continue;
+            }
             if (bi >= N)
             {
                 // the train: a shove, no damage
                 var kt = _k[a];
                 if (kt.Drifting && closing > 8f) EndDrift(a, false);
-                if (closing > 2.5f && kt.TrainCd == 0) { kt.TrainCd = 30; Emit2("train", a, -1, closing > 9f ? 2 : 1); Haptic(a, Haptics.Bump, Math.Clamp(closing / 12f, 0.3f, 1f)); }
+                if (closing > 2.5f && kt.TrainCd == 0)
+                {
+                    kt.TrainCd = 30;
+                    if (kt.State == KS.Alive) Emit2("train", a, -1, closing > 9f ? 2 : 1);
+                    Haptic(a, Haptics.Bump, Math.Clamp(closing / 12f, 0.3f, 1f));
+                }
                 continue;
             }
             var ka = _k[a]; var kb = _k[bi];
@@ -1091,12 +1116,12 @@ public partial class JinglePop : SimBase, IKartGround
             for (int i = 0; i < N; i++)
             {
                 var k = _k[i];
-                if (k.State != KS.Alive) continue;
+                if (k.State is not (KS.Alive or KS.Gremlin)) continue;
                 float above = k.Y - e.Y;
                 if (above >= TrainClear || above <= -1.6f) continue;
                 for (int c = first; c < N + nb; c++)
                 {
-                    float dx = k.X - _cb[c].X, dz = k.Z - _cb[c].Z, br = _cb[c].Bound + k.B.Shape.Bound + TrainPairMargin;
+                    float dx = k.X - _cb[c].X, dz = k.Z - _cb[c].Z, br = _cb[c].Bound + _cb[i].Bound + TrainPairMargin;
                     if (dx * dx + dz * dz < br * br) _trainPairs.Add((i, c));
                 }
             }
@@ -1104,33 +1129,142 @@ public partial class JinglePop : SimBase, IKartGround
         return nb;
     }
 
-    /// <summary>
-    /// A kart pinched between the train and the scenery (a tunnel jamb, the foot of a ramp beside the track) or between two of its cars has no room: the train carries it along
-    /// its track to the nearest spot clear of both (ahead along the track, behind, or to a side, in steps of <see cref="CarryStep"/> m) at the train car's speed.
-    /// </summary>
-    private void CarryPinched(Span<KartContact.Body> cb)
+    /// <summary>The arms of the spinning blades and the swinging nutcrackers as kinematic capsules after the train cars in <see cref="_cb"/>, and the
+    /// (kart or gremlin, arm) pairs that may touch (within the arm's height range: a kart <see cref="RallyElementRt.Clear"/> above it passes over).
+    /// Returns the number of arms.</summary>
+    private int ArmBodies(int first)
     {
-        int last = -1;
-        foreach (var (a, tb) in _trainPairs)
+        _armPairs.Clear();
+        if (_armCount == 0) return 0;
+        int nb = 0;
+        var els = _m.Elements;
+        for (int n = 0; n < els.Length; n++)
         {
-            if (a == last) continue;
-            last = a;
-            if (PairDepth(cb, _scenePairs, a) < CarryTolerance && PairDepth(cb, _trainPairs, a) < CarryTolerance) continue;
-            float sp = MathF.Sqrt(cb[tb].Vx * cb[tb].Vx + cb[tb].Vz * cb[tb].Vz);
+            var e = els[n];
+            if (e.Code is not (PopEl.Blade or PopEl.Arm)) continue;
+            int f = first + nb, cnt = ArmCapsules(e.Rt, _clock, _cb.AsSpan(f));
+            for (int a = 0; a < cnt; a++) _armElem[nb + a] = n;
+            nb += cnt;
+            for (int i = 0; i < N; i++)
+            {
+                var k = _k[i];
+                if (k.State is not (KS.Alive or KS.Gremlin)) continue;
+                float above = k.Y - e.Y;
+                if (above >= e.Rt.Clear || above <= -1.5f) continue;
+                for (int c = f; c < first + nb; c++)
+                {
+                    float dx = k.X - _cb[c].X, dz = k.Z - _cb[c].Z, br = _cb[c].Bound + _cb[i].Bound + ArmPairMargin;
+                    if (dx * dx + dz * dz < br * br) _armPairs.Add((i, c));
+                }
+            }
+        }
+        return nb;
+    }
+
+    /// <summary>Arms this far (m) beyond touching are paired with a kart too (a push this step may carry it there).</summary>
+    public const float ArmPairMargin = 2f;
+
+    /// <summary>The number of arms of a blade (at least one, as drawn) or a swing arm (one).</summary>
+    public static int ArmCount(RallyElementRt r) => Math.Max(1, r.Arms);
+
+    /// <summary>The radius (m) of an arm's capsule from its thickness: the TV draws the arm as a cylinder of diameter <c>max(0.5, 1.4 thick)</c>
+    /// (PopArenaModels.BladeArms, and the nutcracker's arm to the same size) and the phone the same width (pop3d.js).</summary>
+    public static float ArmRadius(float thick) => MathF.Max(0.25f, 0.7f * thick);
+
+    /// <summary>The arm's turning rate (rad/s) at time t: d ArmAngle / dt (a blade spins at Omega, a swing arm swings with the sine).</summary>
+    public static float ArmRate(RallyElementRt r, float t)
+    {
+        if (r.Kind != RallyElementKind.SwingArm) return r.Omega;
+        float p = MathF.Max(r.Period, 0.05f);
+        return r.Amp * MathF.Tau / p * MathF.Cos(MathF.Tau * (t / p + r.Phase));
+    }
+
+    /// <summary>The arms of a blade or a swing arm at time t as kinematic contact bodies: capsules from the pivot to the arm's end (inner segment
+    /// of half length Length/2 along the arm, radius <see cref="ArmRadius"/>: the round end reaches past the tip as the drawn knob does), with the
+    /// velocity and the yaw rate of the turning arm. Shared with the tests; the phone has the same (popkart.js _arms).</summary>
+    public static int ArmCapsules(RallyElementRt r, float t, Span<KartContact.Body> into)
+    {
+        int arms = ArmCount(r);
+        float half = r.Length * 0.5f, rad = ArmRadius(r.Thick), w = ArmRate(r, t), a0 = r.Heading + r.ArmAngle(t);
+        for (int a = 0; a < arms; a++)
+        {
+            float ang = a0 + a * MathF.Tau / arms, s = MathF.Sin(ang), c = MathF.Cos(ang);
+            into[a] = new KartContact.Body
+            {
+                X = r.CenterX + s * half, Z = r.CenterZ - c * half, Vx = half * w * c, Vz = half * w * s, W = w, Fx = s, Fz = -c,
+                InvM = 0f, InvI = 0f, Il = half, Iw = 0f, R = rad, Bound = half + rad,
+            };
+        }
+        return arms;
+    }
+
+    /// <summary>
+    /// A kart pinched between the train or an arm and the scenery (a tunnel jamb, the foot of a ramp beside the track) or between two of the train's cars has no
+    /// room: the mover carries it to the nearest spot clear of everything (ahead along the mover's path, behind, or to a side, in steps of <see cref="CarryStep"/> m) at
+    /// its speed (a train car's, or the arm's at the kart). The first mover the kart is paired with leads (<paramref name="firstArm"/>: the first arm body).
+    /// </summary>
+    private void CarryPinched(Span<KartContact.Body> cb, int firstArm)
+    {
+        for (int a = 0; a < N; a++)
+        {
+            int tb = -1;
+            foreach (var (pa, pb) in _moverPairs) if (pa == a) { tb = pb; break; }
+            if (tb < 0) continue;
+            if (PairDepth(cb, _scenePairs, a) < CarryTolerance && PairDepth(cb, _moverPairs, a) < CarryTolerance) continue;
+            float vx = cb[tb].Vx, vz = cb[tb].Vz;
+            // an arm turns: its speed where the kart is (w x r)
+            if (tb >= firstArm) { vx -= cb[tb].W * (cb[a].Z - cb[tb].Z); vz += cb[tb].W * (cb[a].X - cb[tb].X); }
+            float sp = MathF.Sqrt(vx * vx + vz * vz);
             if (sp < 0.1f) continue;
-            float ux = cb[tb].Vx / sp, uz = cb[tb].Vz / sp, x0 = cb[a].X, z0 = cb[a].Z;
-            // the nearest free spot: along the track ahead of the car first, then behind it, then to either side
+            float ux = vx / sp, uz = vz / sp, x0 = cb[a].X, z0 = cb[a].Z;
+            // the nearest free spot: along the path ahead of the mover first, then behind it, then to either side
             bool free = false;
             for (int s = 1; s <= CarrySteps && !free; s++)
                 for (int d = 0; d < 4 && !free; d++)
                 {
                     float dx = d switch { 0 => ux, 1 => -ux, 2 => -uz, _ => uz }, dz = d switch { 0 => uz, 1 => -uz, 2 => ux, _ => -ux };
                     cb[a].X = x0 + dx * CarryStep * s; cb[a].Z = z0 + dz * CarryStep * s;
-                    free = PairDepth(cb, _scenePairs, a) < CarryTolerance && PairDepth(cb, _trainPairs, a) < CarryTolerance;
+                    free = PairDepth(cb, _scenePairs, a) < CarryTolerance && PairDepth(cb, _moverPairs, a) < CarryTolerance;
                 }
             if (!free) { cb[a].X = x0; cb[a].Z = z0; continue; }
             var k = _k[a];
-            k.Vx = cb[tb].Vx; k.Vz = cb[tb].Vz;
+            k.Vx = vx; k.Vz = vz;
+        }
+    }
+
+    /// <summary>
+    /// A kart wedged between two pieces of scenery (turned across the gap between two tree trunks: the projection, translation only, pushes it from one
+    /// to the other) goes to the nearest spot clear of the scenery and the movers, inside the rim: first out along the summed contact normals (back
+    /// out of the wedge), then turned by 45 degree steps to either side, in steps of <see cref="CarryStep"/> m. Its velocity is kept.
+    /// </summary>
+    private void Unwedge(Span<KartContact.Body> cb)
+    {
+        int last = -1;
+        foreach (var (a, _) in _scenePairs)
+        {
+            if (a == last) continue;
+            last = a;
+            if (PairDepth(cb, _scenePairs, a) < CarryTolerance) continue;
+            float sx = 0f, sz = 0f;
+            foreach (var (pa, pb) in _scenePairs)
+                if (pa == a && KartContact.Manifold(cb[a], cb[pb], out float nx, out float nz, out float d, out _, out _)) { sx += nx * d; sz += nz * d; }
+            float sl = MathF.Sqrt(sx * sx + sz * sz);
+            if (sl < 1e-4f) { sl = MathF.Sqrt(cb[a].X * cb[a].X + cb[a].Z * cb[a].Z); sx = -cb[a].X; sz = -cb[a].Z; if (sl < 1e-4f) { sx = 0f; sz = 1f; sl = 1f; } }
+            sx /= sl; sz /= sl;
+            float x0 = cb[a].X, z0 = cb[a].Z, rim = _m.RimRadius - _k[a].Radius;
+            bool walled = _m.Data.Rim.Kind == "wall" && _k[a].Y < 3.5f;     // (as Rim)
+            bool free = false;
+            for (int s = 1; s <= CarrySteps && !free; s++)
+                for (int d = 0; d < 8 && !free; d++)
+                {
+                    // 0, +45, -45, +90, -90, +135, -135, 180 degrees from the way out
+                    float ang = (d + 1) / 2 * (MathF.PI / 4f) * (d % 2 == 1 ? 1f : -1f), c = MathF.Cos(ang), sn = MathF.Sin(ang);
+                    float ux = sx * c - sz * sn, uz = sx * sn + sz * c, x = x0 + ux * CarryStep * s, z = z0 + uz * CarryStep * s;
+                    if (walled && x * x + z * z > rim * rim) continue;
+                    cb[a].X = x; cb[a].Z = z;
+                    free = PairDepth(cb, _scenePairs, a) < CarryTolerance && PairDepth(cb, _moverPairs, a) < CarryTolerance;
+                }
+            if (!free) { cb[a].X = x0; cb[a].Z = z0; }
         }
     }
 
@@ -1164,9 +1298,7 @@ public partial class JinglePop : SimBase, IKartGround
             var k = _k[i];
             if (k.State is not (KS.Alive or KS.Gremlin)) continue;
             var probe = _cb[i]; probe.R += SceneryMargin; probe.Bound += SceneryMargin;
-            // on a ramp or the spiral, raised ground is met where the kart's own slope has carried its nose higher (the top of a ramp onto a hill)
-            float sgx = 0f, sgz = 0f;
-            if (k.Grounded) { var kg = _m.GroundAt(k.X, k.Z, k.Y + 0.05f, _dyn); if (kg.Has && kg.Kind != 0) _m.GradeAt(kg, k.X, k.Z, out sgx, out sgz); }
+            KartGrade(k, out float sgx, out float sgz);
             foreach (int n in _m.Scenery.Near(k.X, k.Z))     // (broad phase; same order as the full list)
             {
                 ref readonly var it = ref items[n];
@@ -1180,7 +1312,7 @@ public partial class JinglePop : SimBase, IKartGround
                 float dx = k.X - x, dz = k.Z - z, br = it.Bound + probe.Bound;
                 if (dx * dx + dz * dz >= br * br) continue;
                 var body = PopScenery.Body(it, x, z, psi, spin);
-                if (!KartContact.Manifold(probe, body, out _, out _, out float depth, out float px, out float pz) || !_m.Scenery.Stops(it, it.Ground ? k.Y + MathF.Max(0f, sgx * (px - k.X) + sgz * (pz - k.Z)) : k.Y, px, pz, k.X, k.Z)) continue;
+                if (!KartContact.Manifold(probe, body, out _, out _, out float depth, out float px, out float pz) || !_m.Scenery.Stops(it, it.Ground ? StepY(k, sgx, sgz, px, pz) : k.Y, px, pz, k.X, k.Z)) continue;
                 if (it.Solid >= 0 && _m.Solids[it.Solid].Breakable && k.State == KS.Alive && (k.RamTicks > 0 || k.BoostTicks > 0) && depth > SceneryMargin)
                 {
                     _dyn.SolidGone[it.Solid] = true; Emit("smash", i, it.Solid); Haptic(i, Haptics.Bump, 0.6f);
@@ -1192,6 +1324,21 @@ public partial class JinglePop : SimBase, IKartGround
         }
         return nb;
     }
+
+    /// <summary>Rise per metre of the ramp or spiral a grounded kart is on (zero on a floor or in the air).</summary>
+    private void KartGrade(Kart k, out float gx, out float gz)
+    {
+        gx = 0f; gz = 0f;
+        if (k.Grounded) { var kg = _m.GroundAt(k.X, k.Z, k.Y + 0.05f, _dyn); if (kg.Has && kg.Kind != 0) _m.GradeAt(kg, k.X, k.Z, out gx, out gz); }
+    }
+
+    /// <summary>On a ramp or the spiral, raised ground is met where the kart's own slope has carried its nose higher (the top of a ramp onto a
+    /// hill, a spiral's low end beside it): the kart's ground height under a point of its footprint for the step test (PopScenery.Stops).</summary>
+    private static float StepY(Kart k, float gx, float gz, float px, float pz) => k.Y + MathF.Max(0f, gx * (px - k.X) + gz * (pz - k.Z));
+
+    /// <summary>The ground height the scenery's step test takes for raised ground under the point (<paramref name="px"/>, <paramref name="pz"/>) of a
+    /// kart's footprint (<see cref="StepY"/>; the tests measure overlaps with the sim's own rule).</summary>
+    public float SceneryStepY(int playerId, float px, float pz) { var k = _k[Index[playerId]]; KartGrade(k, out float gx, out float gz); return StepY(k, gx, gz, px, pz); }
 
     /// <summary>Train cars this far (m) beyond touching are paired with a kart too: a push this step (out of the next car, off the scenery) may carry it there.</summary>
     public const float TrainPairMargin = 8f;

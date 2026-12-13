@@ -103,10 +103,6 @@ public partial class JingleRally
                         k.X += tp.Tx * v * dt; k.Z += tp.Tz * v * dt;
                     }
                     break;
-                case RallyElementKind.SpinBlade:
-                case RallyElementKind.SwingArm:
-                    if (k.HazardCd == 0 && above < e.Clear && e.ArmHits(_t, k.X, k.Z)) Hit(i, k, e);
-                    break;
                 case RallyElementKind.SnowballCannon:
                     if (k.HazardCd == 0 && e.Ball(_t, out float bx2, out float bz2, out _))
                     {
@@ -136,6 +132,51 @@ public partial class JingleRally
             }
         }
     }
+
+    /// <summary>Contact between a kart and an arm (spinBlade, swingArm) of its piece: each arm is a solid capsule at its drawn size
+    /// (<see cref="RallyElementRt.ArmRadius"/>, <see cref="RallyElementRt.ArmLength"/>) from the hub, turning at <see cref="RallyElementRt.ArmRate"/>.
+    /// A kart it touches is pushed out along the contact normal every tick and takes the arm's velocity there (a shove, a little spin, a bump
+    /// haptic); the hazard penalty (<see cref="Hit"/>) comes once per cooldown. Below the arm (<see cref="RallyElementRt.Clear"/>) only.</summary>
+    private void ArmCollide(int i, Kart k, ref TrackPos tp)
+    {
+        var els = k.M.Elements;
+        if (els.Length == 0) return;
+        for (int n = 0; n < els.Length; n++)
+        {
+            var e = els[n];
+            if (e.Kind is not (RallyElementKind.SpinBlade or RallyElementKind.SwingArm)) continue;
+            if (MathF.Abs(tp.S - e.Smid) > e.Reach) continue;
+            float rel = k.Y - e.CenterY;
+            if (rel >= e.Clear || rel < -1.5f) continue;
+            float r = e.ArmRadius, half = e.ArmLength * 0.5f, w = e.ArmRate(_t), a0 = e.Heading + e.ArmAngle(_t);
+            for (int a = 0; a < e.Arms; a++)
+            {
+                float ang = a0 + a * MathF.Tau / Math.Max(1, e.Arms), ux = MathF.Sin(ang), uz = -MathF.Cos(ang);
+                float mx = e.CenterX + ux * half, mz = e.CenterZ + uz * half;
+                float dx = k.X - mx, dz = k.Z - mz, br = half + r + k.B.Shape.Bound;
+                if (dx * dx + dz * dz >= br * br) continue;
+                var cap = KartContact.Body.Kinematic(half + r, r, mx, mz, ang, 0f, 0f, 0f);
+                cap.R = r; cap.Il = half; cap.Iw = 0f; cap.Bound = half + r;
+                var kb = KartContact.Body.Kart(k.B.Shape, 1f, k.X, k.Z, k.Psi, 0f, 0f, 0f);
+                if (!KartContact.Manifold(kb, cap, out float nx, out float nz, out float depth, out float px, out float pz)) continue;
+                k.X += nx * depth; k.Z += nz * depth;
+                tp.D += (nx * tp.Nx + nz * tp.Nz) * depth;
+                if (k.HazardCd == 0 && k.State == KS.Racing && !k.B.Tumbling) Hit(i, k, e);
+                // the arm's velocity at the contact (w x r) and the kart's velocity into it
+                float avx = -(pz - e.CenterZ) * w, avz = (px - e.CenterX) * w;
+                float vn = (k.Vx - avx) * nx + (k.Vz - avz) * nz;
+                if (vn >= 0f) continue;
+                float dv = -vn * (1f + ArmRestitution), dvx = nx * dv, dvz = nz * dv;
+                k.Vx += dvx; k.Vz += dvz;
+                float dw = Math.Clamp(((px - k.X) * dvz - (pz - k.Z) * dvx) / k.B.Shape.K2Yaw * 0.5f, -2.5f, 2.5f);
+                k.Om = k.B.AddContactYaw(k.Om, dw);
+                if (-vn >= 1.5f && k.ScrapeCd == 0) { k.ScrapeCd = 14; Haptic(i, Haptics.Bump, Math.Clamp(-vn / 10f, 0.2f, 0.7f)); }
+            }
+        }
+    }
+
+    /// <summary>Bounce of a kart off an arm (the arm keeps moving: the kart leaves at the arm's speed plus this share of its speed into it).</summary>
+    public const float ArmRestitution = 0f;
 
     private void Hit(int i, Kart k, RallyElementRt e)
     {

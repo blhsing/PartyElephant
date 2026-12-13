@@ -43,10 +43,18 @@ public partial class PopArenaReview : Node3D
         {
             // nothing may reach into the train's swept envelope (PopTrainClearance.cs): list the offenders, exit 3 when there are any
             var hits = _scene.TrainClearanceHits();
+            // the sim keeps its solids out of an envelope of its own (PopScenery.TrainEnvelopeHalf, Top; tested in Core): the art's must fit in it
+            if (_scene.TrainRadius > 0f && (_scene.TrainEnvelopeHalfWidth > PopScenery.TrainEnvelopeHalf || _scene.TrainEnvelopeTop > PopScenery.TrainEnvelopeTop))
+                hits.Add($"the train's envelope (+- {_scene.TrainEnvelopeHalfWidth:0.00} m, top {_scene.TrainEnvelopeTop:0.0} m) is larger than the sim's "
+                    + $"(+- {PopScenery.TrainEnvelopeHalf:0.00} m, top {PopScenery.TrainEnvelopeTop:0.0} m): raise PopScenery.TrainEnvelopeHalf / Top");
             Log.Info("pop", $"train clearance ({players} players): envelope r {_scene.TrainRadius:0.0} +- {_scene.TrainEnvelopeHalfWidth:0.00} m, "
                 + $"y {PopArenaScene.TrainEnvelopeFloor:0.0}..{_scene.TrainEnvelopeTop:0.0} m: {hits.Count} hits");
             foreach (var h in hits) Log.Error("pop", "train clearance: " + h);
-            GetTree().Quit(hits.Count > 0 ? 3 : 0);
+            // no camera or presets were set up: the frames before the quit takes effect must not run the review
+            SetProcess(false);
+            // deferred, after anything the boot queued (App quits a second running game with 3, deferred): the check's result is the exit code
+            int code = hits.Count > 0 ? 3 : 0;
+            Callable.From(() => GetTree().Quit(code)).CallDeferred();
             return;
         }
         _cam = new Camera3D { Fov = 62, Near = 0.2f, Far = 600 };

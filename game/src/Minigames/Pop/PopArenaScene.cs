@@ -159,6 +159,8 @@ public sealed partial class PopArenaScene
         }
     }
 
+    /// <summary>Camera spots that see the centre ring. The candidates (x, z) are PopDecor.SpotCandidates in Core (the dressing keeps out of their
+    /// near cones): change both.</summary>
     private void PlanCameraSpots()
     {
         float R = Radius;
@@ -203,22 +205,6 @@ public sealed partial class PopArenaScene
         if (kept < 6)
             foreach (var c in cand) if (!_spots.Contains(c)) _spots.Add(PushOut(c, Vector3.Zero, 1.5f));
         Log.Info("pop", $"  camera spots: {kept} of {cand.Count} candidates have a clear view of the centre ring");
-    }
-
-    /// <summary>True when (x,z) is inside the near cone of a camera spot: 3 m around it and a 6 m wide corridor toward the arena centre.</summary>
-    private bool NearSpot(float x, float z)
-    {
-        foreach (var s in _spots)
-        {
-            float dx = x - s.X, dz = z - s.Z;
-            if (dx * dx + dz * dz < 9f) return true;
-            float len2 = s.X * s.X + s.Z * s.Z;
-            if (len2 < 1f) continue;
-            float t = Math.Clamp((dx * -s.X + dz * -s.Z) / len2, 0f, 1f);
-            float cx = s.X * (1f - t) - x, cz = s.Z * (1f - t) - z;
-            if (cx * cx + cz * cz < 9f) return true;
-        }
-        return false;
     }
 
     private static System.Numerics.Vector3 ToN(Vector3 v) => new(v.X, v.Y, v.Z);

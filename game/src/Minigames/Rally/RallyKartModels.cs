@@ -18,6 +18,8 @@ public sealed class RallyKartModel
     /// <summary>Near version of the body without its wheels, plus the four wheels as their own meshes (they spin and steer). Null for primitive karts; beyond <see cref="NearRange"/> the full <see cref="Body"/> (wheels baked in) is drawn instead.</summary>
     public Mesh? BodyNear;
     public RallyWheel[] Wheels = [];
+    /// <summary>Flat (one-surface) versions of the four wheels for the far body, which then has its wheels removed, so wheels spin at every distance. Empty: the far body has them baked in.</summary>
+    public RallyWheel[] FarWheels = [];
     public const float NearRange = 38f;
 }
 
@@ -70,9 +72,15 @@ public static class RallyKartModels
         var near = RallyGlb.Load(Files[car], kart: true, splitWheels: true);
         if (near is null) return null;
         // far: the _lod model (or the full one) flattened to vertex colours: one draw call
-        var far = RallyGlb.Exists(Files[car] + "_lod") ? RallyGlb.Load(Files[car] + "_lod", kart: true, flatOnly: true) : null;
-        far ??= RallyGlb.Load(Files[car], kart: true, flatOnly: true);
+        var far = RallyGlb.Exists(Files[car] + "_lod") ? RallyGlb.Load(Files[car] + "_lod", kart: true, splitWheels: true, flatOnly: true) : null;
+        far ??= RallyGlb.Load(Files[car], kart: true, splitWheels: true, flatOnly: true);
         if (far is null) return null;
+        // the far wheels are only split off when both versions give four (otherwise the far body keeps them baked in)
+        if (far.Wheels.Count > 0 && (far.Wheels.Count != 4 || near.Wheels.Count != 4))
+        {
+            far = (RallyGlb.Exists(Files[car] + "_lod") ? RallyGlb.Load(Files[car] + "_lod", kart: true, flatOnly: true) : null) ?? RallyGlb.Load(Files[car], kart: true, flatOnly: true);
+            if (far is null) return null;
+        }
         far.ApplyMaterials(kartMat, null, kart: true);
         var model = new RallyKartModel { Body = far.Body, Outline = near.Outline ?? far.Outline, FromGlb = true, Textured = false };
         if (near.Seat is { } st) model.Seat = st;
@@ -89,11 +97,22 @@ public static class RallyKartModels
                 ws[i] = new RallyWheel { Mesh = w.Body, Hub = w.Hub, Radius = Math.Max(0.15f, w.Radius), Front = w.Hub.Z < 0 };
             }
             model.Wheels = ws;
+            if (far.Wheels.Count == 4)
+            {
+                var fw = new RallyWheel[4];
+                for (int i = 0; i < 4; i++)
+                {
+                    var w = far.Wheels[i];
+                    w.ApplyMaterials(kartMat, null, kart: true);
+                    fw[i] = new RallyWheel { Mesh = w.Body, Hub = w.Hub, Radius = Math.Max(0.15f, w.Radius), Front = w.Hub.Z < 0 };
+                }
+                model.FarWheels = fw;
+            }
         }
         var aabb = far.Bounds;
         model.HalfWidth = aabb.Size.X / 2; model.HalfLength = aabb.Size.Z / 2;
         model.Lift = Math.Max(0f, -aabb.Position.Y - 0.05f);
-        Log.Info("rally", $"car {Files[car]}: near {near.Vertices} vertices in {near.Body.GetSurfaceCount()} surfaces + {near.Wheels.Count} wheels, far {far.Vertices} vertices, size {aabb.Size.X:0.0} x {aabb.Size.Y:0.0} x {aabb.Size.Z:0.0}, seat {model.Seat}");
+        Log.Info("rally", $"car {Files[car]}: near {near.Vertices} vertices in {near.Body.GetSurfaceCount()} surfaces + {near.Wheels.Count} wheels, far {far.Vertices} vertices + {model.FarWheels.Length} wheels, size {aabb.Size.X:0.0} x {aabb.Size.Y:0.0} x {aabb.Size.Z:0.0}, seat {model.Seat}");
         return model;
     }
 

@@ -384,6 +384,8 @@ public partial class RallyView
         if (_repTags is not null) foreach (var t in _repTags.Tags.Values) t.Visible = false;
     }
 
+    private double _repPrevCt;
+
     private bool ReplayShown => _ov is not null && _rd.ShowingReplay && _rd.Segment is not null;
 
     /// <summary>Poses the replay karts at the clip time of the segment on screen and the main camera behind them.</summary>
@@ -399,6 +401,7 @@ public partial class RallyView
         var clip = seg.Clip;
         if (_repState.Length != clip.Frames[0].K.Length) _repState = new HlKartState[clip.Frames[0].K.Length];
         double ct = _rd.ClipTime;
+        double rollDt = Math.Clamp(ct - _repPrevCt, 0, Math.Max(dt, 0) * 2); _repPrevCt = ct;   // the wheels roll at the replay's speed (slow motion turns them slowly)
         clip.Sample(ct, _repState);
         var up = Vector3.Up;
         var mm = _rShadows?.Multimesh;
@@ -411,7 +414,7 @@ public partial class RallyView
             rk.Root.Transform = new Transform3D(basis, pos);
             rk.Root.Visible = s.S != 6;
             rk.Balloon.Visible = s.S == 4;
-            UpdateWheels(rk.Rig, s.Sp, s.H, (pos - _cam.GlobalPosition).Length(), dt, ct, s.Id, s.S is 0 or 1 or 5);
+            UpdateWheels(rk.Rig, s.Sp, s.H, (pos - _cam.GlobalPosition).Length(), dt, ct, s.Id, s.S is 0 or 1 or 5, rollDt);
             rk.Body.Rotation = new Vector3(0, 0, s.S == 3 ? Mathf.Sin((float)(ct * 5)) * 0.6f : 0);
             if (mm is not null && si < mm.InstanceCount)
             {

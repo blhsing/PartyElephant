@@ -94,7 +94,7 @@ public sealed partial class RallyTrackScene
             var info = RallyProps.Get(prop);
             float ph = info.Height * scale;
             if (prop != "fx_snow_mound" && ph >= 0.7f) AddSolid(pos, Math.Max(0.35f, info.Radius * scale * 0.7f));
-            if (ph >= 1.4f && InRailCone(pos, info.Radius * scale)) { ConeSkipped++; return; }
+            if (ph >= 1.4f && !_mustDraw && InRailCone(pos, info.Radius * scale)) { ConeSkipped++; return; }
             if (ph >= 1.8f) Occluders.Add((pos, info.Radius * scale, ph));
         }
         var key = (prop, (int)MathF.Floor(pos.X / CellSize), (int)MathF.Floor(pos.Z / CellSize));
@@ -125,7 +125,7 @@ public sealed partial class RallyTrackScene
         }
     }
 
-    private bool _inMound, _putOnDeck;
+    private bool _inMound, _putOnDeck, _mustDraw;
     private float _putBeyond = 99f;
     private static readonly bool LegacyGround = Args.Has("rally-ground-old");
 
@@ -179,6 +179,7 @@ public sealed partial class RallyTrackScene
         if (Terrain.InPit(x, z, 0)) return true;
         if (InTunnelHill(x, z, yBase)) return true;
         foreach (var (c, r) in _zones) { float dx = x - c.X, dz = z - c.Z; if (dx * dx + dz * dz < (r + radius) * (r + radius) && yBase < c.Y + 90) return true; }
+        if (Obstacles.Hits(x, z, radius * 0.6f + 0.4f, yBase, yBase + height)) return true;      // the sim's solid props stand there
         int cx = (int)MathF.Floor(x / 24f), cz = (int)MathF.Floor(z / 24f);
         for (int gx = -2; gx <= 2; gx++)
             for (int gz = -2; gz <= 2; gz++)
@@ -232,6 +233,7 @@ public sealed partial class RallyTrackScene
             }
         }
         foreach (var piece in Model.Pieces) BuildTrailProps(piece);
+        PlaceObstacles();
         FlushInstances();
     }
 
@@ -381,6 +383,11 @@ public sealed partial class RallyTrackScene
         float yawRnd = Rand(rng, 0, Mathf.Tau);
         _putOnDeck = onDeck;
         _putBeyond = onDeck ? -1f : half + dist - m.VergeLimit(si, half);      // how far the spot is past the end of the drivable verge
+        // solid props on ground a kart can reach are the sim's (RallyObstacles, drawn by PlaceObstacles): leave those spots to it
+        if (RallyObstacles.IsSolidKind(kind))
+        {
+            if (RallyObstacles.OnAnyDrivable(Model, pos.X, pos.Y, pos.Z)) return;
+        }
         // snow-coloured low shapes (banks, rocks, ponds, lips) never lie on the drivable ground: a kart would plough through them
         if (onDeck && !LegacyGround && kind is "snowBank" or "rocks" or "iceShore" or "cliffLip") return;
 
@@ -563,6 +570,70 @@ public sealed partial class RallyTrackScene
                 StringBetween(m, si, kind, sgn, s, dist, roadside, spacing > 0 ? spacing : 8f, hMin > 0 ? hMin : 3.2f, hMax > 0 ? hMax : 3.6f, rng);
                 break;
         }
+    }
+
+    // ------------------------------------------------------------------ the sim's solid props
+
+    /// <summary>The sim's solid roadside props (Core <see cref="RallyObstacles"/>): drawn exactly where their colliders are.</summary>
+    public RallyObstacles Obstacles => _obstacles ??= RallyObstacles.Of(Model);
+    private RallyObstacles? _obstacles;
+    public int ObstaclesDrawn { get; private set; }
+
+    /// <summary>Draws every <see cref="Obstacles"/> item with the model its kind and variant name, scaled to its height (the colliders were measured
+    /// from these models: a fir's trunk, a post, a snowman's bottom ball, a pile's footprint). Never skipped for a camera rail: the kart hits it.</summary>
+    private void PlaceObstacles()
+    {
+        var items = Obstacles.Items;
+        _mustDraw = true; _putOnDeck = true; _putBeyond = -1f;
+        for (int i = 0; i < items.Length; i++)
+        {
+            var o = items[i];
+            var pos = new Vector3(o.X, o.Y, o.Z);
+            var rng = new Random(unchecked(Seed * 17 + i * 7919));
+            Color Var(float amp) { float v = 1f - Rand(rng, 0, amp * 2f); return new Color(v, v * Rand(rng, 0.98f, 1f), v * Rand(rng, 0.97f, 1f)); }
+            float Sc(string name) => o.Height / Math.Max(0.3f, RallyProps.Get(name).Height);
+            switch (o.Kind)
+            {
+                case RallyObstacleKind.Fir:
+                {
+                    var fam = FirVariants[Math.Clamp(o.Variant / 8, 0, 2)];
+                    string name = fam[Math.Clamp(o.Variant % 8, 0, fam.Length - 1)];
+                    Put(name, pos, o.Yaw, Sc(name), Var(0.15f));
+                    break;
+                }
+                case RallyObstacleKind.SmallFir:
+                    Put("deco_fir_small", pos, o.Yaw, Sc("deco_fir_small"), Var(0.12f));
+                    if (o.Variant == 1) Put("deco_wreath_big", pos, o.Yaw, Rand(rng, 0.7f, 1.1f));
+                    break;
+                case RallyObstacleKind.CandyCane: Put("prop_candy_cane_tree", pos, o.Yaw, Sc("prop_candy_cane_tree"), Var(0.05f)); break;
+                case RallyObstacleKind.LampPost:
+                {
+                    float sc = Sc("deco_lamp_post");
+                    Put("deco_lamp_post", pos, o.Yaw, sc);
+                    if (i % 2 == 0) AddSite(pos + new Vector3(0, 4.4f * sc, 0), new Color("FFD28A"), 16f, 1.6f);
+                    M(Layer.Glow, pos).Sphere(0.34f * sc, pos + new Vector3(0, 4.35f * sc, 0), new Color("FFE7B0"), null, 8);
+                    break;
+                }
+                case RallyObstacleKind.Lantern:
+                {
+                    var p = RallyProps.Get("deco_lantern");
+                    float sc = Sc("deco_lantern");
+                    Put("deco_lantern", pos, o.Yaw, sc);
+                    var gp = pos + new Vector3(0, p.Height * sc * 0.82f, 0);
+                    if (!p.FromGlb) M(Layer.Twinkle, pos).Sphere(0.26f, gp, new Color("FFB74D"), null, 8);
+                    if (i % 3 == 0) AddSite(gp, new Color("FFB35C"), 11f, 1.1f);
+                    break;
+                }
+                case RallyObstacleKind.BannerPole: Put("deco_banner_pole", pos, o.Yaw, Sc("deco_banner_pole")); break;
+                case RallyObstacleKind.Snowman: Put("prop_snowman", pos, o.Yaw, Sc("prop_snowman")); break;
+                case RallyObstacleKind.GiftPile: Put("deco_present_pile", pos, o.Yaw, Sc("deco_present_pile"), Var(0.08f)); break;
+                case RallyObstacleKind.Present: Put("prop_present", pos, o.Yaw, Sc("prop_present"), Var(0.08f)); break;
+                default: continue;                    // a landmark's trunk: the landmark draws it
+            }
+            ObstaclesDrawn++;
+        }
+        _mustDraw = false;
+        Log.Info("rally", $"solid props: {ObstaclesDrawn} drawn of {items.Length} (sim colliders)");
     }
 
     // ------------------------------------------------------------------ string lights and bunting between poles

@@ -21,7 +21,7 @@ public partial class JinglePop
     ];
 
     private bool _itOn;
-    private int _itStep, _itNext, _itKart = -1, _itUseAt, _itPresses, _itRetries;
+    private int _itStep, _itNext, _itKart = -1, _itUseAt, _itPresses, _itRetries, _itMisses;
 
     /// <summary>True while the item play-test runs.</summary>
     public bool ItemTestOn => _itOn;
@@ -31,7 +31,7 @@ public partial class JinglePop
     private void ItemTestInit()
     {
         _itOn = (Options.ItemTest || DevItemTest) && !Practice;
-        _itStep = 0; _itKart = -1; _itPresses = 0; _itRetries = 0;
+        _itStep = 0; _itKart = -1; _itPresses = 0; _itRetries = 0; _itMisses = 0;
         if (!_itOn) return;
         // a longer, calmer match: every step needs karts left to hit, so four balloons each and no closing zone or Shake
         foreach (var k in _k) k.Balloons = MaxBalloons;
@@ -58,7 +58,14 @@ public partial class JinglePop
             {
                 if ((TickNo - _itUseAt) % (Hz / 4) != 0) return;
                 OnTalentPressed(_itKart); _itPresses++;
-                if (k.TalentCd > 0 || _itPresses >= 8) EndStep();       // used (or 2 s of tries: the switcheroo and the tow hook need a target ahead)
+                if (k.TalentCd > 0) EndStep();
+                // 2 s of tries without a target (the switcheroo and the tow hook need one ahead, and it may have turned away): the step starts
+                // over with another kart, at most three times
+                else if (_itPresses >= 8)
+                {
+                    if (++_itMisses >= 3) EndStep();
+                    else { Emit("itemTestRepick", _itKart, code); _itKart = -1; _itNext = TickNo; }
+                }
                 return;
             }
             // multi-charge items: one press every 0.6 s until the slot is empty (at most three)
@@ -92,7 +99,7 @@ public partial class JinglePop
 
     private void EndStep()
     {
-        _itKart = -1; _itStep++; _itRetries = 0;
+        _itKart = -1; _itStep++; _itRetries = 0; _itMisses = 0;
         _itNext = TickNo + ItemTestStepTicks - ItemTestLeadTicks;
     }
 

@@ -121,6 +121,8 @@ public sealed class PopArenaModel
     public PopNav Nav { get; private set; } = null!;
     /// <summary>What kart bodies collide with besides karts and the train (solids, raised ground, landmark footprints).</summary>
     public PopScenery Scenery { get; } = null!;
+    /// <summary>The dressing placed round the rim, behind the hill and at the pond (<see cref="PopDecor"/>): solid scenery, drawn by the TV and the phone.</summary>
+    public PopDecorItem[] Decor => Scenery.Decor;
     /// <summary>The lowest height of any floor (below this minus a margin a kart is lost).</summary>
     public float MinY { get; }
     /// <summary>Radius of the glass rim when it is a wall (the arena radius unless the data gives one).</summary>

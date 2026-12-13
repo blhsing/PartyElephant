@@ -99,6 +99,18 @@ public sealed class RallyElementRt
         return (CenterX + MathF.Sin(a) * Length, CenterZ - MathF.Cos(a) * Length);
     }
 
+    /// <summary>Radius (m) of an arm's solid capsule, the size it is drawn at: a candy cane (spinBlade) of radius 0.55 x thick with a 0.75 x thick
+    /// tip ball, Santa's sleeve (swingArm) of radius 0.62 to 0.9 x thick with a mitten.</summary>
+    public float ArmRadius => Kind == RallyElementKind.SwingArm ? Thick * 0.85f : Thick * 0.6f;
+    /// <summary>Length (m) of an arm's solid capsule axis from the hub: the cane's hook or the mitten's fingers past <see cref="Length"/>.</summary>
+    public float ArmLength => Kind == RallyElementKind.SwingArm ? Length + 0.25f : Length + Thick * 1.2f;
+    /// <summary>Hub post: the static part at the centre (radius m), solid like a trunk (<see cref="RallyObstacles"/>).</summary>
+    public float PostRadius => Thick + 0.5f;
+    /// <summary>Turn rate of the arms (rad/s, clockwise positive) at time t.</summary>
+    public float ArmRate(float t) => Kind == RallyElementKind.SwingArm
+        ? Amp * MathF.Tau / MathF.Max(Period, 0.05f) * MathF.Cos(MathF.Tau * (t / MathF.Max(Period, 0.05f) + Phase))
+        : Omega;
+
     /// <summary>True when a kart centre at (x,z) touches an arm (spinBlade, swingArm).</summary>
     public bool ArmHits(float t, float x, float z)
     {

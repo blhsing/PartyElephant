@@ -53,15 +53,6 @@ public sealed partial class PopArenaScene
         if (xf.Count == 0) return;
         if (ScatterGlb(model, xf, name, tint, shadow, fadeR, fadeH, solid: solid)) return;
         var src = ModelRegistry.Create(model);
-        if (TrainRadius > 0f)
-        {
-            // nothing stands in the train's way (the whole prop's bounds count)
-            var mb = LocalAabbOf(src);
-            var keep = new List<Transform3D>(); var keepT = new List<Color>();
-            for (int i = 0; i < xf.Count; i++) if (!InTrainBand(xf[i] * mb)) { keep.Add(xf[i]); keepT.Add(tint is null ? Colors.White : tint[i % tint.Count]); }
-            if (keep.Count < xf.Count) { xf = keep; tint = keepT; }
-            if (xf.Count == 0) { src.Free(); return; }
-        }
         int k = 0;
         var fmms = new List<MultiMeshInstance3D>(); var flocal = new List<Transform3D>();
         foreach (var mi in Descend(src).OfType<MeshInstance3D>())
@@ -91,15 +82,6 @@ public sealed partial class PopArenaScene
     }
 
     private static Transform3D Place(Vector3 p, float yaw, float scale) => new(new Basis(Vector3.Up, yaw).Scaled(new Vector3(scale, scale, scale)), p);
-
-    private bool NearHard(float x, float z, float pad)
-    {
-        foreach (var f in Model.Floors)
-            if ((f.Y > 1f || f.Support is "ice" or "rock" or "stack") && PopGeom.Contains(f, x, z, pad)) return true;
-        foreach (var e in Model.Elements) { float dx = x - e.X, dz = z - e.Z; if (dx * dx + dz * dz < (pad + 6f) * (pad + 6f)) return true; }
-        foreach (var l in Model.Data.Landmarks) { if (l.Kind is "elfWorkshop") { float dx = x - l.X, dz = z - l.Z; if (dx * dx + dz * dz < 18f * 18f) return true; } }
-        return false;
-    }
 
     // ---- landmarks ----
 
@@ -339,18 +321,24 @@ public sealed partial class PopArenaScene
             {
                 float along = MathF.Max(s.Hx, s.Hz), across = MathF.Min(s.Hx, s.Hz);
                 bool xl = s.Hx >= s.Hz;
+                // rocks along the solid, each kept within it (and RockOverhang beyond it) however it is turned: the solid is what the karts
+                // meet, and a rock drawn beyond it could reach the train's path (the TV draws every one, PopScenery.TrainEnvelopeHalf)
                 int n = Math.Max(1, (int)(along / 3.2f));
+                float fm = MathF.Max(PopDecor.BoulderFit.X, PopDecor.BoulderFit.Z);     // the model's footprint, either way round
+                const float RockOverhang = 0.3f, RockTurn = 0.12f;
                 for (int k = 0; k < n; k++)
                 {
-                    float t = n == 1 ? 0f : (k / (float)(n - 1) * 2f - 1f) * (along - 1.4f);
+                    float sx = MathF.Max(1.2f, along / n * 1.15f), sz = Math.Clamp(across * 1.8f + 0.7f, 1.0f, (across + 0.8f) * 2f / fm);
+                    float turn = (PopNoise.Hash(k, 1.3f) - 0.5f) * 2f * RockTurn;
+                    float hl = sx * fm * 0.5f, hd = sz * fm * 0.5f;
+                    float reach = hl * MathF.Cos(turn) + hd * MathF.Abs(MathF.Sin(turn));        // half extent along the solid, turned
+                    float lim = MathF.Max(0f, along + RockOverhang - reach);
+                    float t = n == 1 ? 0f : Math.Clamp(((k + 0.5f) / n * 2f - 1f) * along, -lim, lim);
                     var local = xl ? new Vector3(t, 0, 0) : new Vector3(0, 0, t);
                     var wp = new Vector3(s.X, 0, s.Z) + new Basis(Vector3.Up, -s.Heading) * local;
-                    float sc = 1.7f + 1.1f * PopNoise.Hash(k + i * 7, 3.3f);
-                    float sx = MathF.Max(1.2f, along / n * 1.15f), sz = MathF.Max(1.0f, across * 1.8f + 0.7f);
                     var scl = new Vector3(xl ? sx : sz, MathF.Max(1.1f, h * 0.9f), xl ? sz : sx);
-                    var b = new Basis(Vector3.Up, -s.Heading + PopNoise.Hash(k, 1.3f) * 0.5f).Scaled(scl);
+                    var b = new Basis(Vector3.Up, -s.Heading + turn).Scaled(scl);
                     rocks.Add(new Transform3D(b, new Vector3(wp.X, s.Y0 - 0.2f, wp.Z)));
-                    _ = sc;
                 }
                 continue;
             }
@@ -504,42 +492,39 @@ public sealed partial class PopArenaScene
 
     // ---- dressing ----
 
+    /// <summary>The dressing the sim places and collides with (<see cref="PopDecor"/>, the same list the phone gets): rim firs (with a lantern in some),
+    /// boulders, gift stacks and snowmen, the cottages and bakery (BuildRimHouses), the pines behind the hill and the decorated trees at the pond.
+    /// Only the height comes from the TV terrain.</summary>
     private void BuildDressing()
     {
-        float R = Radius;
-        var rnd = new Random(77);
         var firs = new List<Transform3D>(); var firTint = new List<Color>();
         var lanterns = new List<Transform3D>();
         var boulders = new List<Transform3D>();
         var stacks = new List<Transform3D>(); var snowmen = new List<Transform3D>();
-        float spacing = R > 70 ? 2.9f : 3.1f;
-        int n = (int)(MathF.Tau * (R - 1.4f) / spacing);
-        for (int i = 0; i < n; i++)
+        var pines = new List<Transform3D>(); var canes = new List<Transform3D>();
+        var (bx, by, bz) = PopDecor.BoulderStretch;
+        foreach (var d in Model.Decor)
         {
-            float a = MathF.Tau * (i + (float)rnd.NextDouble() * 0.6f) / n;
-            float r = R - 0.9f - (float)rnd.NextDouble() * 1.3f;
-            float x = MathF.Sin(a) * r, z = -MathF.Cos(a) * r;
-            if (NearHard(x, z, 4f) || NearSpot(x, z) || NearHouse(x, z, 2.2f)) continue;
-            float y = HeightAt(x, z) - 0.1f;
-            float sc = 0.8f + 0.75f * (float)rnd.NextDouble();
-            int kind = rnd.Next(10);
-            // the toy train's loop stays clear: 3 m each side of the bed plus the prop's own reach (a fir's canopy overhangs ~2.4 m x scale)
-            if (NearTrack(x, z, 3f + (kind < 6 ? 2.4f : 1.6f) * sc)) continue;
-            if (kind < 6)
+            float y = HeightAt(d.X, d.Z) - 0.1f;
+            var p = new Vector3(d.X, y, d.Z);
+            switch (d.Kind)
             {
-                var xf = Place(new Vector3(x, y, z), (float)rnd.NextDouble() * MathF.Tau, sc);
-                firs.Add(xf);
-                float g = 0.85f + 0.3f * (float)rnd.NextDouble();
-                firTint.Add(new Color(g, g, g));
-                if (rnd.NextDouble() < 0.25f)
-                {
-                    var inward = new Vector3(-x, 0, -z).Normalized();
-                    lanterns.Add(new Transform3D(Basis.Identity, new Vector3(x, y + 3.6f * sc, z) + inward * 1.5f * sc));
-                }
+                case PopDecorKind.Fir:
+                    firs.Add(Place(p, d.Yaw, d.Scale));
+                    firTint.Add(new Color(d.Shade, d.Shade, d.Shade));
+                    if (d.Lantern)
+                    {
+                        var inward = new Vector3(-d.X, 0, -d.Z).Normalized();
+                        lanterns.Add(new Transform3D(Basis.Identity, new Vector3(d.X, y + 3.6f * d.Scale, d.Z) + inward * 1.5f * d.Scale));
+                    }
+                    break;
+                // stretched along its own axes, so the rock covers the sim's turned box
+                case PopDecorKind.Boulder: boulders.Add(new Transform3D(new Basis(Vector3.Up, d.Yaw) * Basis.FromScale(new Vector3(bx * d.Scale, by * d.Scale, bz * d.Scale)), p)); break;
+                case PopDecorKind.GiftStack: stacks.Add(Place(p, d.Yaw, d.Scale)); break;
+                case PopDecorKind.Snowman: snowmen.Add(Place(p, d.Yaw, d.Scale)); break;
+                case PopDecorKind.Pine: pines.Add(Place(p - new Vector3(0, 0.1f, 0), d.Yaw, d.Scale)); break;
+                case PopDecorKind.CandyCane: canes.Add(Place(p - new Vector3(0, 0.05f, 0), d.Yaw, d.Scale)); break;
             }
-            else if (kind < 8) boulders.Add(new Transform3D(new Basis(Vector3.Up, (float)rnd.NextDouble() * 6f).Scaled(new Vector3(1.6f * sc, 1.1f * sc, 1.4f * sc)), new Vector3(x, y, z)));
-            else if (kind == 8) stacks.Add(Place(new Vector3(x, y, z), (float)rnd.NextDouble() * 6f, 1.1f));
-            else snowmen.Add(Place(new Vector3(x, y, z), MathF.Atan2(-x, -z) + MathF.PI, 1.15f));
         }
         // firs: the art's spruces near, their card LODs beyond 55 m (the LODs also cast the far shadows)
         if (!ScatterGlb("firTree", firs, "RimFirs", firTint, true, 2.6f, 3.5f, nearEnd: 95f, lodShadow: true, solid: SolidShape.Cone)) Scatter("firTree", firs, "RimFirs", firTint, true, 2.6f, 3.5f, SolidShape.Cone);
@@ -548,32 +533,11 @@ public sealed partial class PopArenaScene
         Scatter("giftStack", stacks, "RimGifts", null, false, 1.9f, 1.8f);
         Scatter("snowman", snowmen, "RimSnowmen", null, false, 1.2f, 1.4f, SolidShape.Cone);
         BuildRimHouses();
-
-        // pines on the brow of the hill (on the ridge rock behind the house)
-        var pines = new List<Transform3D>();
-        foreach (var f in Model.Floors.Where(f => f.Id == "hillPlateau"))
-            for (int k = 0; k < 7; k++)
-            {
-                float x = f.X + (k - 3) * 3.4f + 0.7f * MathF.Sin(k * 2.3f), z = f.Z - f.Hz - 1.6f - 0.9f * PopNoise.Hash(k, 5.5f);
-                if (NearSpot(x, z) || NearTrack(x, z, 3f + 1.5f * 1.4f)) continue;
-                pines.Add(Place(new Vector3(x, HeightAt(x, z) - 0.2f, z), k * 1.7f, 0.9f + 0.5f * PopNoise.Hash(k, 8.8f)));
-            }
+        // pines behind the hill
         if (!ScatterGlb("pine", pines, "HillPines", null, true, 2.4f, 3.2f, nearEnd: 90f, lodShadow: true, solid: SolidShape.Cone)) Scatter("pine", pines, "HillPines", null, false, 2.4f, 3.2f, SolidShape.Cone);
-
-        // candy canes at the pond shore (markers, never a barrier line)
-        if (Model.Zones.Any(z => z.Id == "pond"))
-        {
-            var canes = new List<Transform3D>();
-            for (int k = 0; k < 11; k++)
-            {
-                float a = MathF.Tau * (k + 0.6f * PopNoise.Hash(k, 2.2f)) / 11f;
-                float r = 31.6f + 1.2f * PopNoise.Hash(k, 3.1f);
-                float x = MathF.Sin(a) * r, z = -MathF.Cos(a) * r;
-                if (NearHard(x, z, 1f) || InFootprint(x, z) || NearSpot(x, z)) continue;
-                canes.Add(Place(new Vector3(x, HeightAt(x, z) - 0.15f, z), a + 1.2f, 1.2f));
-            }
-            Scatter("candyCane", canes, "PondCanes", null, false, 0.8f, 1.2f, SolidShape.Pole);
-        }
+        // decorated trees at the pond shore (markers, never a barrier line)
+        Scatter("candyCane", canes, "PondCanes", null, false, 0.8f, 1.2f, SolidShape.Pole);
+        Log.Info("pop", $"  dressing (PopDecor, solid in the sim): {firs.Count} firs ({lanterns.Count} lanterns), {boulders.Count} boulders, {stacks.Count} gift stacks, {snowmen.Count} snowmen, {pines.Count} pines, {canes.Count} pond trees");
 
         BuildFairyLights();
     }

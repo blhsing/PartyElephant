@@ -145,21 +145,7 @@ public sealed partial class PopArenaScene
         return best;
     }
 
-    private bool InFootprint(float x, float z)
-    {
-        foreach (var e in Model.Elements)
-        {
-            var d = e.Data;
-            if (e.Code is PopEl.Boost or PopEl.Slow or PopEl.Conveyor or PopEl.Press or PopEl.Pad or PopEl.Drum or PopEl.Switch or PopEl.Gift or PopEl.Disc || e.Kind == "trapdoor")
-            { if (PopGeom.Contains(d, x, z, 2.2f)) return true; }
-            else if (e.Code == PopEl.Train) { float rr = MathF.Sqrt(x * x + z * z); if (MathF.Abs(rr - d.V("radius", 58f)) < 4.2f) return true; }
-            else if (e.Code is PopEl.Cannon or PopEl.Blade or PopEl.Arm)
-            { float dx = x - e.X, dz = z - e.Z; if (dx * dx + dz * dz < 9f) return true; }
-        }
-        foreach (var z0 in Model.Zones) if (z0.Surface is not (RallySurface.Ice or RallySurface.DeepSnow) && PopGeom.Contains(z0, x, z, 2.2f)) return true;
-        foreach (var s in Model.Solids) if (s.Shape != "disc" || s.R > 0.5f) { if (PopGeom.Contains(s, x, z, 2f)) return true; }
-        return false;
-    }
+    private bool InFootprint(float x, float z) => PopDecor.InFootprint(Model, x, z);
 
     /// <summary>True within <paramref name="pad"/> m of the toy train's track bed (its loop of <c>radius</c> ± <c>width</c>/2): dressing, props and puddles keep out.</summary>
     public bool NearTrack(float x, float z, float pad)

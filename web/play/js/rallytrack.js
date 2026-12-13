@@ -26,6 +26,30 @@ export function wrapAngle(a) {
 
 const MIRRORED_VALUE_KEYS = ['side', 'baseAngle', 'omega', 'cross', 'swing0'];
 
+/** RallyObstacles: the solid roadside props (trunks, posts, snowmen, present piles) the server places; the track JSON carries them as
+ *  [kind, variant, x, y, z, r, top, height, yaw]. Kinds: 0 fir, 1 small fir, 2 candy-cane tree, 3 lamp post, 4 lantern, 5 banner pole, 6 snowman,
+ *  7 present pile, 8 present, 9 a landmark's trunk. */
+export const OBSTACLE_KINDS = ['fir', 'smallFir', 'candyCane', 'lampPost', 'lantern', 'bannerPole', 'snowman', 'giftPile', 'present', 'landmarkTrunk', 'elementPost'];
+export const OBSTACLE_CELL = 8, OBSTACLE_BELOW = 1;
+export class Obstacles {
+  constructor(list) {
+    this.items = (list || []).map((a) => ({ kind: a[0], variant: a[1], x: a[2], y: a[3], z: a[4], r: a[5], top: a[6], height: a[7], yaw: a[8] }));
+    this.cells = new Map();
+    const cell = (v) => Math.floor(v / OBSTACLE_CELL);
+    this.items.forEach((o, i) => {
+      for (let cx = cell(o.x - o.r - 2); cx <= cell(o.x + o.r + 2); cx++)
+        for (let cz = cell(o.z - o.r - 2); cz <= cell(o.z + o.r + 2); cz++) {
+          const k = cx + ',' + cz;
+          let l = this.cells.get(k);
+          if (!l) this.cells.set(k, l = []);
+          l.push(i);
+        }
+    });
+  }
+  /** Indices (ascending) of the obstacles a kart centred at (x, z) may touch. */
+  near(x, z) { return this.cells.get(Math.floor(x / OBSTACLE_CELL) + ',' + Math.floor(z / OBSTACLE_CELL)) || []; }
+}
+
 /** RallyTrack.Mirrored(): x negated, left and right swap everywhere (routes, elements and landmarks too). */
 export function mirrorTrack(t) {
   const pts = (a) => a.map((p) => ({ ...p, x: -p.x, bank: -(p.bank || 0) }));
@@ -42,6 +66,7 @@ export function mirrorTrack(t) {
       return { ...e, latMin: -(e.latMax ?? 1), latMax: -(e.latMin ?? -1), values };
     }),
     landmarks: (t.landmarks || []).map((l) => ({ ...l, x: -l.x, heading: -(l.heading || 0) })),
+    obstacles: (t.obstacles || []).map((o) => [o[0], o[1], -o[2], o[3], o[4], o[5], o[6], o[7], -o[8]]),
   };
 }
 
@@ -54,6 +79,7 @@ export const MOUTH_LENGTH = 46;
 export class TrackModel {
   constructor(track, parent = null, route = null, pieceIndex = 0) {
     this.parent = parent; this.route = route; this.pieceIndex = pieceIndex; this.pieces = [this];
+    if (!parent) this.obstacles = new Obstacles(track.obstacles);
     this.routeId = route ? route.id : '';
     const open = this.isOpen = !!track.open;
     const D = this.data = {
@@ -216,8 +242,26 @@ export class TrackModel {
       const px = ax + bx * t - x, pz = az + bz * t - z, d = px * px + pz * pz;
       if (d < bd) { bd = d; bk = k; bt = t; }
     }
+    // RallyTrackModel.Search: the inverse of positionAt (continuous S, T and D at any lateral offset); the segment owns the point when
+    // (P - A).T_A >= 0 >= (P - B).T_B, and (P - C(t)).T(t) = 0 is solved on it
+    const TX = this.Tx, TZ = this.Tz;
+    let f0 = 0, b = -1, a2 = 0;
+    for (let it = 0; it < 4; it++) {
+      const kb = this._nx(bk);
+      const ex = X[kb] - X[bk], ez = Z[kb] - Z[bk], wx = x - X[bk], wz = z - Z[bk], gx = TX[kb] - TX[bk], gz = TZ[kb] - TZ[bk];
+      f0 = wx * TX[bk] + wz * TZ[bk];
+      const f1 = (x - X[kb]) * TX[kb] + (z - Z[kb]) * TZ[kb];
+      const canPrev = open ? bk > 0 : true, canNext = open ? bk < M - 2 : true;
+      if (f0 < 0 && canPrev && it < 3) { bk = this._pv(bk); continue; }
+      if (f1 > 0 && canNext && it < 3) { bk = this._nx(bk); continue; }
+      b = wx * gx + wz * gz - (ex * TX[bk] + ez * TZ[bk]);
+      a2 = -(ex * gx + ez * gz);
+      break;
+    }
+    const den = -b + Math.sqrt(Math.max(0, b * b - 4 * a2 * f0));
+    bt = den > 1e-9 ? Math.min(1, Math.max(0, 2 * f0 / den)) : (f0 > 0 ? 1 : 0);
     const k1 = this._nx(bk);
-    let sx = X[k1] - X[bk], sz = Z[k1] - Z[bk];
+    let sx = TX[bk] + (TX[k1] - TX[bk]) * bt, sz = TZ[bk] + (TZ[k1] - TZ[bk]) * bt;
     const sl = Math.hypot(sx, sz); sx /= sl; sz /= sl;
     const cx = X[bk] + (X[k1] - X[bk]) * bt, cz = Z[bk] + (Z[k1] - Z[bk]) * bt;
     const s1 = k1 === 0 ? this.length : this.S[k1];

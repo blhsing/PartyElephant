@@ -343,9 +343,29 @@ public sealed class RallyTrackModel
             float px = ax + bx * t - x, pz = az + bz * t - z, d = px * px + pz * pz;
             if (d < bd) { bd = d; bk = k; bt = t; }
         }
+        // The inverse of PositionAt (centre point plus d along the normal of the interpolated tangent), so S, T and D are continuous at any
+        // lateral offset: a polyline projection jumps (inside a bend) or stalls (outside it) at every sample when d != 0, and the ground
+        // height read with them made a grounded kart's height jitter by centimetres every couple of metres on a hill (docs/RALLY.md).
+        // The segment owns the point when f(0) = (P - A).T_A >= 0 >= f(1) = (P - B).T_B; f(t) = (P - C(t)).T(t) is solved on it.
+        float f0 = 0f, b = -1f, a2 = 0f;
+        for (int it = 0; it < 4; it++)
+        {
+            int kb = Nx(bk);
+            float ex = X[kb] - X[bk], ez = Z[kb] - Z[bk], wx = x - X[bk], wz = z - Z[bk], gx = Tx[kb] - Tx[bk], gz = Tz[kb] - Tz[bk];
+            f0 = wx * Tx[bk] + wz * Tz[bk];
+            float f1 = (x - X[kb]) * Tx[kb] + (z - Z[kb]) * Tz[kb];
+            bool canPrev = IsOpen ? bk > 0 : true, canNext = IsOpen ? bk < Count - 2 : true;
+            if (f0 < 0f && canPrev && it < 3) { bk = Pv(bk); continue; }
+            if (f1 > 0f && canNext && it < 3) { bk = Nx(bk); continue; }
+            b = wx * gx + wz * gz - (ex * Tx[bk] + ez * Tz[bk]);
+            a2 = -(ex * gx + ez * gz);
+            break;
+        }
+        float disc = MathF.Max(0f, b * b - 4f * a2 * f0), den = -b + MathF.Sqrt(disc);
+        bt = den > 1e-9f ? Math.Clamp(2f * f0 / den, 0f, 1f) : (f0 > 0f ? 1f : 0f);
         int k1 = Nx(bk);
         var p = new TrackPos { Seg = bk, T = bt };
-        float sx = X[k1] - X[bk], sz = Z[k1] - Z[bk], sl = MathF.Sqrt(sx * sx + sz * sz);
+        float sx = Tx[bk] + (Tx[k1] - Tx[bk]) * bt, sz = Tz[bk] + (Tz[k1] - Tz[bk]) * bt, sl = MathF.Sqrt(sx * sx + sz * sz);
         sx /= sl; sz /= sl;
         p.Tx = sx; p.Tz = sz; p.Nx = -sz; p.Nz = sx;
         float cx = X[bk] + (X[k1] - X[bk]) * bt, cz = Z[bk] + (Z[k1] - Z[bk]) * bt;

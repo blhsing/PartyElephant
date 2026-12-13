@@ -6,14 +6,17 @@
 // (pads, rings, belts, discs, platforms, blades, arms, cannons, icicles, speed strips) are ported; they read the clock (`clock`, server ticks).
 // Not predicted (the server decides, the phone snaps or blends to it): gift box surprises, falls, the elf's carry, items. Constants below are copies of the C# ones: change both.
 import { touching, TAKE_COOLDOWN } from './santa.js';
-import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF, VERGE, MOUTH_LENGTH } from './rallytrack.js';
-import { KartBody, shapeFor, collideOwn, KB } from './kartbody.js';
-import { inZone, inCircle, discVelocity, platformCentre, platformVelocity, armHits, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
+import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF, VERGE, MOUTH_LENGTH, OBSTACLE_BELOW } from './rallytrack.js';
+import { KartBody, shapeFor, collideOwn, KB, bodyKart, bodyCircle, bodyKinematic, manifold } from './kartbody.js';
+import { inZone, inCircle, discVelocity, platformCentre, platformVelocity, armAngle, armRadius, armLength, armRate, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
 
 export const HZ = 60;
 export const DT = 1 / HZ;
 /** JingleRally.StepUp (change both): the tallest step a kart takes when it changes road piece (a mouth, landing on another piece). */
 export const STEP_UP = 0.42;
+/** JingleRally.ArmRestitution: a kart leaves an arm at the arm's speed plus this share of its speed into it. */
+const ARM_RESTITUTION = 0;
+
 export const K = {
   gravity: 22, tyreGrip: 18, kartRadius: 0.85, brakeDecel: 24, reverseAccel: 10, reverseMax: 9, yawResponse: 14,
   driftMinSpeed: 10, driftEndSpeed: 7, driftTierSeconds: [0.8, 1.6, 2.6], driftBoostSeconds: [0.55, 1.0, 1.6],
@@ -155,7 +158,7 @@ export class KartSim {
     this.x = self.x; this.z = self.z; this.vx = self.vx; this.vz = self.vz;
     this.om = b.addContactYaw(this.om, self.w - w0);
     if (self.jx !== 0 || self.jz !== 0) b.kick(dvx, dvz, this.psi, this.grounded);
-    if (moved) { const tp = this.m.project(this.x, this.z, this.seg); this.seg = tp.seg; if (this.grounded || this.y < this.m.groundHeight(tp) + 1.5) this._wall(tp); this.tp = tp; }
+    if (moved) { const tp = this.m.project(this.x, this.z, this.seg); this.seg = tp.seg; if (this.grounded || this.y < this.m.groundHeight(tp) + 1.5) this._wall(tp); this._trunks(tp); this._arms(tp, this.clock * DT); this.tp = tp; }
     for (const c of cs) {
       const closing = c.closing;
       if (Math.round(closing * 100) / 100 <= 3.5) continue;
@@ -267,6 +270,8 @@ export class KartSim {
     let tp2 = m.project(this.x, this.z, this.seg);
     this.seg = tp2.seg;
     if (this.grounded || this.y < m.groundHeight(tp2) + 1.5) this._wall(tp2);
+    this._trunks(tp2);
+    this._arms(tp2, t);
 
     let hasG = m.hasGroundAt(tp2, t);
     let gy = hasG ? m.groundHeight(tp2) : -Infinity;
@@ -430,10 +435,6 @@ export class KartSim {
             const v = platformVelocity(e, t); this.x += tp.tx * v * dt; this.z += tp.tz * v * dt;
           }
           break;
-        case 'spinBlade':
-        case 'swingArm':
-          if (this.hazardCd === 0 && above < e.clear && armHits(e, t, this.x, this.z)) this._hit(e);
-          break;
         case 'snowballCannon': {
           const b = this.hazardCd === 0 ? ball(e, t) : null;
           if (b) { const dx = this.x - b.x, dz = this.z - b.z, r = e.radius + K.kartRadius; if (dx * dx + dz * dz < r * r && above < 1.8) this._hit(e); }
@@ -541,6 +542,67 @@ export class KartSim {
     if (pen <= 0) return;
     this.x += nx * pen; this.z += nz * pen;
     tp.d += (nx * tp.nx + nz * tp.nz) * pen;
+    this._wallResponse(nx, nz);
+  }
+
+  /** JingleRally.TrunkCollide: the kart's footprint against the roadside trunks and posts (rallytrack.js obstacles), pushed out and bounced like off a wall. */
+  _trunks(tp) {
+    const obs = this.m.pieces[0].obstacles;
+    if (!obs || this.noObstacles) return;
+    const near = obs.near(this.x, this.z);
+    if (!near.length) return;
+    const shape = this.body.shape;
+    for (const n of near) {
+      const o = obs.items[n];
+      if (this.y < o.y - OBSTACLE_BELOW || this.y > o.top) continue;
+      const dx = this.x - o.x, dz = this.z - o.z, br = o.r + shape.bound;
+      if (dx * dx + dz * dz >= br * br) continue;
+      const mf = manifold(bodyKart(shape, 1, this.x, this.z, this.psi, 0, 0, 0), bodyCircle(o.r, 1, o.x, o.z, 0, 0));
+      if (!mf) continue;
+      this.x += mf.nx * mf.depth; this.z += mf.nz * mf.depth;
+      tp.d += (mf.nx * tp.nx + mf.nz * tp.nz) * mf.depth;
+      this._wallResponse(mf.nx, mf.nz);
+    }
+  }
+
+  /** JingleRally.ArmCollide: the kart's footprint against the arms (spinBlade, swingArm) of its piece, solid capsules turning at armRate;
+   *  pushed out every tick, takes the arm's velocity at the contact (and a little spin); the hazard penalty once per cooldown. */
+  _arms(tp, t) {
+    const els = this.m.elements;
+    if (!els.length) return;
+    const shape = this.body.shape;
+    for (const e of els) {
+      if (e.kind !== 'spinBlade' && e.kind !== 'swingArm') continue;
+      if (Math.abs(tp.s - e.smid) > e.reach) continue;
+      const rel = this.y - e.cy;
+      if (rel >= e.clear || rel < -1.5) continue;
+      const r = armRadius(e), half = armLength(e) * 0.5, w = armRate(e, t), a0 = e.heading + armAngle(e, t);
+      for (let a = 0; a < e.arms; a++) {
+        const ang = a0 + a * Math.PI * 2 / Math.max(1, e.arms), ux = Math.sin(ang), uz = -Math.cos(ang);
+        const mx = e.cx + ux * half, mz = e.cz + uz * half;
+        const dx = this.x - mx, dz = this.z - mz, br = half + r + shape.bound;
+        if (dx * dx + dz * dz >= br * br) continue;
+        const cap = bodyKinematic(half + r, r, mx, mz, ang, 0, 0, 0);
+        cap.r = r; cap.il = half; cap.iw = 0; cap.bound = half + r;
+        const mf = manifold(bodyKart(shape, 1, this.x, this.z, this.psi, 0, 0, 0), cap);
+        if (!mf) continue;
+        const { nx, nz, depth, px, pz } = mf;
+        this.x += nx * depth; this.z += nz * depth;
+        tp.d += (nx * tp.nx + nz * tp.nz) * depth;
+        if (this.hazardCd === 0 && this.state === 'racing') this._hit(e);
+        const avx = -(pz - e.cz) * w, avz = (px - e.cx) * w;
+        const vn = (this.vx - avx) * nx + (this.vz - avz) * nz;
+        if (vn >= 0) continue;
+        const dv = -vn * (1 + ARM_RESTITUTION), dvx = nx * dv, dvz = nz * dv;
+        this.vx += dvx; this.vz += dvz;
+        const dw = Math.min(2.5, Math.max(-2.5, ((px - this.x) * dvz - (pz - this.z) * dvx) / shape.k2Yaw * 0.5));
+        this.om = this.body.addContactYaw(this.om, dw);
+      }
+    }
+  }
+
+  /** JingleRally.WallResponse: bounce off a wall or trunk with normal (nx, nz), scrub the speed along it, swing the nose; a crash from 9 m/s. */
+  _wallResponse(nx, nz) {
     const vn = this.vx * nx + this.vz * nz;
     if (vn >= 0) return;
     const into = -vn;
@@ -549,7 +611,7 @@ export class KartSim {
     const loss = Math.min(0.4, 0.02 * into + 0.004);
     this.vx -= tx * vt * loss; this.vz -= tz * vt * loss;
     const heading = Math.atan2(this.vx, -this.vz);
-    if (into > 1.5 && !this.drifting) this.psi += wrapAngle(heading - this.psi) * 0.25;
+    if (into > 1.5 && !this.drifting) this.psi += 0.125 * Math.sin(2 * wrapAngle(heading - this.psi));
     if (into > 5 && this.drifting) this._endDrift(false);
     if (into >= 9) this.events.push('crash');
   }

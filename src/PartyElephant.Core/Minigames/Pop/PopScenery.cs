@@ -8,7 +8,8 @@ namespace PartyElephant.Core.Minigames;
 /// the spiral path, each grown by <see cref="Skirt"/> (the slope of the terrain mesh round them). Such an item stops a kart only where its top is
 /// more than a step (<see cref="PopArenaModel.StepUp"/>) above the kart, so a kart drives up a ramp or onto a floor it can step on, and a kart
 /// beside a ramp meets its side where the ramp is high;</item>
-/// <item>landmark footprints: the presents banked round the gift mound, the train tunnel jambs, the elf workshop (the TV's boxes for them).</item>
+/// <item>landmark footprints: the presents banked round the gift mound, the train tunnel jambs, the elf workshop (the TV's boxes for them);</item>
+/// <item>the dressing (<see cref="PopDecor"/>): the trunks of the rim firs, hill pines and pond trees, the snowmen, boulders, gift stacks and rim houses.</item>
 /// </list>
 /// Each item is a box (or a disc) whose top may rise along it (ramps, the spiral). Built once per arena and player count; the phone builds the
 /// same list (<c>web/play/js/popmodel.js</c> scenery): change both.
@@ -24,6 +25,10 @@ public sealed class PopScenery
     public const float BankMargin = 2.6f, BankBelowTop = 1.9f;
     /// <summary>A kart's roof above its ground (m) for the solids' height range (as the old circle test).</summary>
     public const float KartTop = 1.1f;
+    /// <summary>The train's swept envelope round its track's centre line: half width (m; the widest car, its overhang on the curve and the
+    /// clearance margin; the TV measures it from the art, PopTrainClearance.cs, and its review check fails when that exceeds this) and the
+    /// height range above the ground. No solid the karts meet may reach into it: the TV draws every solid, and nothing may stand in the train's way.</summary>
+    public const float TrainEnvelopeHalf = 3.3f, TrainEnvelopeFloor = 0.6f, TrainEnvelopeTop = 6.4f;
 
     /// <summary>One item. Rect: centre, heading (Psi), half length along the heading (Hl) and half width (Hw); disc: Hl = Hw = 0 and radius R.
     /// Top at the centre and its rise per metre along the heading (clamped to the item's length). <see cref="Solid"/>: the index of the solid
@@ -49,6 +54,8 @@ public sealed class PopScenery
     }
 
     public Item[] Items { get; }
+    /// <summary>The dressing (<see cref="PopDecor"/>), placed clear of the other items; its colliders are the last items.</summary>
+    public PopDecorItem[] Decor { get; }
 
     /// <summary>Broad phase: the arena in square cells of <see cref="CellSize"/> m, each listing (in item order, so the contact order is the full
     /// list's) the items a kart whose centre is in the cell can touch: those within their bound plus <see cref="CellReach"/>, and the spinning
@@ -125,6 +132,10 @@ public sealed class PopScenery
             else if (lm.Kind == "elfWorkshop" && m.Radius >= 80f)
                 l.Add(new Item(-1, false, lm.X - 1f, lm.Z, 0f, 7.3f, 3.3f, 0f, low, 10.8f, 0f, 0f));
         }
+        // the dressing (PopDecor): tree trunks and snowmen as discs, boulders, gift stacks and houses as boxes turned by the drawn yaw
+        // (a Godot yaw about +Y is the heading -yaw; the model's z half extent lies along the heading)
+        Decor = PopDecor.Build(m, l);
+        foreach (var d in Decor) l.Add(ItemOf(d, low));
         Items = l.ToArray();
         _all = Enumerable.Range(0, Items.Length).ToArray();
         _ext = m.Radius + 8f;
@@ -182,6 +193,11 @@ public sealed class PopScenery
         }
         return false;
     }
+
+    /// <summary>The collider of a prop (<see cref="PopDecor"/>): a disc, or a box turned by the drawn yaw (a Godot yaw about +Y is the heading
+    /// -yaw; the model's z half extent lies along the heading), from <paramref name="low"/> up to its top.</summary>
+    public static Item ItemOf(in PopDecorItem d, float low)
+        => d.R > 0f ? new Item(-1, false, d.X, d.Z, 0f, 0f, 0f, d.R, low, d.Top, 0f, 0f) : new Item(-1, false, d.X, d.Z, -d.Yaw, d.Hz, d.Hx, 0f, low, d.Top, 0f, 0f);
 
     /// <summary>The contact body of an item at a pose (static: no velocity; a spinning solid turns about the arena centre at <paramref name="spin"/>).</summary>
     public static KartContact.Body Body(in Item it, float x, float z, float psi, float spin)
