@@ -32,7 +32,7 @@ public partial class PopView : MgView
         public PopKartRig Rig = null!;
         public Vector3 Pos, Vel, Fwd = new(0, 0, -1);
         /// <summary>The point cameras aim at: the kart with its height low-passed, so bounces, hops and terrain bumps do not shake a shot.</summary>
-        public Vector3 CamPos; public bool CamInit; public Vector2 AbV; public float AbVy;
+        public Vector3 CamPos; public bool CamInit; public Vector2 AbV; public float AbVy; public bool TeleHold; public double TeleSince;
         /// <summary>The heading follow cameras use: the direction of travel, held while the kart spins, slides or crawls, with its own rate limit.</summary>
         public float CamYaw, CamYawV; public bool CamYawInit;
         public float Yaw, PrevYaw, Pitch, Roll, Speed, YawRate;
@@ -543,7 +543,14 @@ public partial class PopView : MgView
             k.YawRate = tele > 14f ? 0 : Mathf.Lerp(k.YawRate, Mathf.Wrap(yaw - k.Yaw, -Mathf.Pi, Mathf.Pi) / dtf, Mg.Damp(14, dt));
             k.Vel = k.Vel.Lerp(tele > 14f ? Vector3.Zero : (pos - k.Pos) / dtf, Mg.Damp(18, dt));
             k.Pos = pos; k.Yaw = yaw;
-            if (!k.CamInit || tele > 14f) { k.CamPos = pos; k.CamInit = true; k.AbV = Vector2.Zero; k.AbVy = 0; }
+            // a kart that is carried back or respawns jumps: the camera point stays where it was until the one-cut-per-second gate allows the jump (the shot holds on the spot, then cuts once)
+            float camGap = new Vector2(pos.X - k.CamPos.X, pos.Z - k.CamPos.Z).Length();
+            bool jumped = k.CamInit && (tele > 14f || camGap > 14f);
+            bool doReset = !k.CamInit;
+            if (jumped) { if (!k.TeleHold) { k.TeleHold = true; k.TeleSince = Age; } if (Age - _lastCutAt > 1.05 || Age - k.TeleSince > 1.6) { doReset = true; k.TeleHold = false; } }
+            else k.TeleHold = false;
+            if (doReset) { k.CamPos = pos; k.CamInit = true; k.AbV = Vector2.Zero; k.AbVy = 0; }
+            else if (k.TeleHold) { }
             else
             {
                 // alpha-beta filter on the ground position (position + velocity, critically damped): no lag at constant velocity, frame-to-frame noise removed
@@ -557,7 +564,7 @@ public partial class PopView : MgView
                 k.AbVy = Mathf.Clamp(k.AbVy + rsy * (hby / dtf), -16f, 16f);
                 k.AbV += rs * (hb / dtf);
             }
-            UpdateCamHeading(k, dtf, tele > 14f);
+            if (!k.TeleHold) UpdateCamHeading(k, dtf, doReset);
             TrackSubjectY(k, dtf);
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
             k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));

@@ -174,7 +174,7 @@ public partial class PopView
 // ---- vertical stability of follow shots, and measurement of the followed kart's own height noise
 public partial class PopView
 {
-    private float _pitchPrev = float.NaN, _camYPrev = float.NaN;
+    private float _pitchPrev = float.NaN, _camYPrev = float.NaN, _repPitch = float.NaN, _repCamY = float.NaN;
     private const float MaxPitchRate = 25f, MaxCamRise = 10f;
 
     /// <summary>A follow shot's camera does not bob: its height changes at most 10 m/s and its pitch at most 25 deg/s, except across a cut.</summary>

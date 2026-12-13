@@ -236,7 +236,7 @@ public partial class PopView
         _hl.Update(dt, _hlField);
         bool shotLive = _hl.Current is { } cs && cs.Priority >= 70;
         bool calm = Age - _lastCutAt > 1.05;
-        _rd.Update(dt, _simNow, _hlOn && !shotLive && calm && !_hl.Cut && !ItFeaturing);
+        _rd.Update(dt, _simNow, _hlOn && !shotLive && calm && !_hl.Cut && !_hlWas && _dir.Alive > 2 && !ItFeaturing);   // a replay starts only once the highlight shot on air (and its latch) is over and a second has passed
         _hl.Hold = false;
 
         if (_hl.Current is { } cur && cur.No != _seenShot) { _seenShot = cur.No; _statShots++; HlAnnounce(cur.Cause, bug: true, lowerThird: true); }
@@ -379,9 +379,10 @@ public partial class PopView
         var ev = clip.Event;
         int actor = ev.Actor;
 
+        bool segCut = false;
         if (_rd.SegmentIndex != _seenSeg || _repFwd0 == Vector3.Zero)
         {
-            _seenSeg = _rd.SegmentIndex;
+            _seenSeg = _rd.SegmentIndex; segCut = true;
             _repRigs.Reset();
             _repTracks?.Reset();
             _rcPlaced = false;
@@ -422,6 +423,7 @@ public partial class PopView
         }
         else pos2 = KeepInGlobe(pos2);
 
+        bool rcPlacedBefore = _rcPlaced;
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = pose2.Fov; _rcPlaced = true; }
         else
         {
@@ -431,15 +433,16 @@ public partial class PopView
         }
 
         if (_hlStats && _rd.Info is { } dbg) Log.Info("pop", $"replay cam rig={seg.Rig} actor=({sa.Value.X:0.0},{sa.Value.Y:0.0},{sa.Value.Z:0.0}) cam=({_rcPos.X:0.0},{_rcPos.Y:0.0},{_rcPos.Z:0.0}) dist={(_rcPos - subjPt).Length():0.0} fov={_rcFov:0}");
+        { var sp0 = _pitchPrev; var sy0 = _camYPrev; _pitchPrev = _repPitch; _camYPrev = _repCamY; if (!NoStab) StabiliseVertical(ref _rcPos, ref _rcLook, !rcPlacedBefore || segCut, dt); _repPitch = _pitchPrev; _repCamY = _camYPrev; _pitchPrev = sp0; _camYPrev = sy0; }   // the replay camera pitches at most 25 deg/s too
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, Vector3.Up);
-        if (!_rcPlaced && _jKind != "Replay") NoteCut("replay-start");
-        JitterSample("Replay", dt, !_rcPlaced || _cutFlash > 0.95f);
+        if (segCut && _jKind == "Replay") NoteCut("replay-segment"); else if (!rcPlacedBefore && _jKind == "Replay") NoteCut("replay-reposition");
+        JitterSample("Replay", dt, !rcPlacedBefore || segCut || _cutFlash > 0.95f);
         FlushCuts("Replay");
         if (!_repFb)
         {
             if (SubjectVisible(new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z))) _repBad = 0;
-            else if ((_repBad += (float)dt) > 0.35f) { _repFb = true; _rcPlaced = false; }
+            else _repBad += (float)dt;   // a blocked view in a replay is not a reason to cut: the occluder fades
         }
         _hud.CamLabel = I18n.T("mgScenes.hl.cam." + seg.Rig);
         HlReplayTags(dt, ev);
