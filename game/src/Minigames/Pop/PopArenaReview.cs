@@ -11,7 +11,8 @@ namespace PartyElephant.Game.Minigames;
 /// Review scene of the Jingle Pop arena (not part of the game flow): the whole scene with a synthetic frame (clock, plates breaking, boxes popping,
 /// the cocoa closing, the Shake). Run:
 /// <code>tools\godot\run.ps1 -EngineArgs "res://src/Minigames/Pop/PopArenaReview.tscn" -GameArgs "--win --mute --pop-players=36 --pop-cam=2 --shot=C:\tmp\a.png --shot-at=3 --quit-at=5"</code>
-/// <c>--pop-cam=0..11</c> picks a camera preset (default: a flight through them), <c>--pop-zone=R</c> pins the open radius, <c>--pop-shake</c> shakes, <c>--pop-clock=S</c> offsets the element clock.
+/// <c>--pop-cam=0..11</c> picks a camera preset (default: a flight through them), <c>--pop-zone=R</c> pins the open radius, <c>--pop-shake</c> shakes, <c>--pop-clock=S</c> offsets the element clock,
+/// <c>--pop-train-cam=car,out,up,ahead</c> rides beside a train car (out > 0: outside the ring) looking at it.
 /// </summary>
 public partial class PopArenaReview : Node3D
 {
@@ -86,6 +87,17 @@ public partial class PopArenaReview : Node3D
         int idx = _camFixed >= 0 ? Math.Min(_camFixed, _presets.Count - 1) : (int)(_t / 4.0) % _presets.Count;
         var (pos, look) = _presets[idx];
         if (_camFixed < 0) { float k = (float)((_t % 4.0) / 4.0); pos += new Vector3(MathF.Sin(k * 3f) * 4f, 0, 0); }
+        if (Args.Value("pop-train-cam") is { } tcam && _scene.Model.Elements.FirstOrDefault(x => x.Code == PopEl.Train) is { } tr)
+        {
+            // --pop-train-cam=car,out,up,ahead: a camera riding beside train car `car` (out > 0: outside the ring), looking at the car
+            var v = tcam.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            var ang = JinglePop.TrainCarAngles(tr.Data, (float)ck);
+            float a = ang[Math.Clamp((int)v[0], 0, ang.Length - 1)], rr = tr.Data.V("radius", 58f);
+            var p = new Vector3(MathF.Sin(a) * rr, 0, -MathF.Cos(a) * rr);
+            var outw = p.Normalized(); var fwd = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
+            pos = p + outw * v[1] + Vector3.Up * v[2] + fwd * (v.Length > 3 ? v[3] : 0f);
+            look = p + Vector3.Up * 2.2f;
+        }
         if (Args.Has("pop-push")) pos = _scene.PushOut(pos, look, 1.2f);
         _cam.Position = pos;
         _cam.LookAt(look, Vector3.Up);

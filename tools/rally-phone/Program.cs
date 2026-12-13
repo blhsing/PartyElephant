@@ -81,7 +81,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         }
 
     List<float[]> rows;
-    float[] Row(RallyOwn m) => [m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.D, m.Rt, m.S_, m.Ce, m.St];
+    float[] Row(RallyOwn m) => [m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.D, m.Rt, m.S_, m.Ce, m.St, m.Pt ?? 0f, m.Rl ?? 0f, m.Yk ?? 0f, m.Tb ?? 0];
     // the sim's `strip` events of kart 100 since the last call: [tick of the drive (1 = after the first tick), value]
     int lastEvT = -1;
     void StripEvents(JingleRally g, int t, List<float[]> into)
@@ -443,7 +443,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     duels.Add(Duel("rear_end_offset", "gingersnap", (R0, -1, 24, 0), "bigstocking", (R0 + 7, 0.2f, 8, 0), [(300, 0f, A)], [(300, 0f, 0)]));
     duels.Add(Duel("side_swipe", "dasher", (R0 + 20, -1.9f, 22, 0), "cometsled", (R0 + 20, 0.4f, 22, 0), [(30, 0f, A), (50, 0.9f, A), (160, 0f, A)], [(240, 0f, A)]));
     duels.Add(Duel("side_swipe_light", "snowplow", (R0 + 20, 1.9f, 20, 0), "gingersnap", (R0 + 20, -0.4f, 20, 0), [(30, 0f, A), (50, -0.9f, A), (160, 0f, A)], [(240, 0f, A)]));
-    duels.Add(Duel("brake_into", "dasher", (R0 + 10, 0, 22, 0), "dasher", (R0 + 12, 0.3f, 4, 0), [(60, 0f, A), (180, 0f, A)], [(240, 0f, 0)]));
+    duels.Add(Duel("brake_into", "dasher", (R0 + 10, 0, 22, 0), "dasher", (R0 + 12, 0.3f, 4, 0), [(60, 0f, A), (120, 0f, A)], [(180, 0f, 0)]));     // 3 s: an off-centre hit turns the kart, and far beyond the hit 2 mm of rounding in the view decide whether it catches a boost strip
     }
 
     var cars = RallyCars.All.Select(c => new { id = c.Id, top = c.Top, acc = c.Acc, yaw = c.Yaw, grip = c.Grip, drift = c.DriftCharge, ignore = c.Ignore, ice = c.IceGrip, lift = c.JumpLift }).ToArray();

@@ -6,8 +6,8 @@ render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert, specula
 uniform sampler2D noise_tex : repeat_enable, filter_linear;
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 uniform float soft_dist = 0.7;
-uniform float cam_near = 1.6;
-uniform float cam_far = 4.5;
+uniform float cam_near = 1.2;
+uniform float cam_far = 8.0;      // the chase camera rides 7 m behind a kart, inside its rooster tail: spray thins out well before the lens
 uniform float lit_amount = 1.0;
 uniform float glow = 0.0;          // ice glitter shines
 uniform float edge_noise = 0.5;

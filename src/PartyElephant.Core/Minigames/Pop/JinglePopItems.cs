@@ -516,7 +516,8 @@ public partial class JinglePop
             (int)k.Surface, StateCode(k), k.Balloons, R2(k.Invuln * Dt), k.GhostTicks > 0 ? 1 : 0,
             [k.Item[0], k.Charges[0], R2(k.Roulette[0] * Dt), k.Item[1], k.Charges[1], R2(k.Roulette[1] * Dt)],
             R2(closed), zt, zw, R2(_shakeTicks * Dt), tg < 0 ? -1 : P[tg].PlayerId, k.Talent, R2(k.TalentCd * Dt), R2(k.Shield * Dt), R2(k.Mirror * Dt), R2(k.Holly * Dt), R2(k.Love * Dt), R2(k.Soot * Dt),
-            wn, R2(k.InflateProg / (3f * Hz)), k.Place, _aliveCount, R2(MathF.Max(0, (_limitTicks - TickNo) * Dt)), OrbitCount(k), k.Strip.Code, k.GiftCount);
+            wn, R2(k.InflateProg / (3f * Hz)), k.Place, _aliveCount, R2(MathF.Max(0, (_limitTicks - TickNo) * Dt)), OrbitCount(k), k.Strip.Code, k.GiftCount,
+            Opt(R3(k.B.Pitch)), Opt(R3(k.B.Roll)), Opt(R2(k.B.SPitchV + k.B.LPitchV)), Opt(R2(k.B.SRollV + k.B.LRollV)), Opt(R2(k.B.Yk)), k.B.Tumbling ? 1 : null);
 
         var cand = new List<(float D, int J)>(N);
         for (int j = 0; j < N; j++)
@@ -532,7 +533,7 @@ public partial class JinglePop
         {
             var o = _k[cand[c].J];
             near[c] = new PopNear(P[cand[c].J].PlayerId, R2(o.X), R2(o.Y), R2(o.Z), R3(o.Psi), R2(MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz)), StateCode(o), o.Balloons, o.CarIndex,
-                o.GhostTicks > 0 ? 1 : 0, o.Invuln > 0 ? 1 : 0, o.Shield > 0 ? 1 : 0, o.Holly > 0 ? 1 : 0);
+                o.GhostTicks > 0 ? 1 : 0, o.Invuln > 0 ? 1 : 0, o.Shield > 0 ? 1 : 0, o.Holly > 0 ? 1 : 0, Opt(R2(o.B.Pitch)), Opt(R2(o.B.Roll)));
         }
         PopFar[]? far = null;
         if (full || TickNo % 12 == 0)

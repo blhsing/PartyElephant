@@ -20,7 +20,14 @@ public static class KartSeeThrough
 
     public static void Register(MgParticles p)
     {
-        if (p.MaterialOverride is ShaderMaterial m) { m.SetShaderParameter("puff_alpha", PuffAlpha); Register(m); }
+        if (p.MaterialOverride is ShaderMaterial m)
+        {
+            m.SetShaderParameter("puff_alpha", PuffAlpha);
+            m.SetShaderParameter("near_fade", 1f);       // puffs thin out near every lens (the chase camera rides in the spray)
+            var nf = m.GetShaderParameter("near_full");
+            if (nf.VariantType != Variant.Type.Float || (float)nf < 7f) m.SetShaderParameter("near_full", 7f);
+            Register(m);
+        }
     }
 
     public static void Register(ShaderMaterial m)

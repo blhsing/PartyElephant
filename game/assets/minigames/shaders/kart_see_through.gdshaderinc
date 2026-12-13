@@ -3,7 +3,7 @@
 // so a rooster tail, an exhaust plume or a smoke cloud never hides a kart. Works per camera (split screen included).
 uniform vec4 see_karts[16];
 uniform int see_n = 0;
-uniform float see_min = 0.18;
+uniform float see_min = 0.06;      // low: a dozen overlapping sprites in front of a kart must still leave it clearly visible
 
 // 1 = untouched. c: the sprite centre (world), s: its radius, cam: the camera position (world).
 float kart_see_through(vec3 c, float s, vec3 cam) {
