@@ -1,0 +1,551 @@
+using PartyElephant.Core.Contracts;
+namespace PartyElephant.Core.Minigames;
+
+/// <summary>The six talents of Jingle Pop (one per player, recharged every 40 s; button D).</summary>
+public static class PopTalents
+{
+    public static readonly string[] Ids = ["sugarRush", "groupHug", "iceRink", "towHook", "sootCloud", "switcheroo"];
+}
+
+/// <summary>The 16 battle items (ids are the wire numbers It0/It1; docs/POP.md).</summary>
+public static class PopItems
+{
+    public const int CocoaTurbo = 0, TripleCocoa = 1, Snowball = 2, Robin = 3, PresentBomb = 4, EggnogSlick = 5, Fruitcake = 6, BaubleShield = 7, MirrorStar = 8, JackInBox = 9,
+        HollyWreath = 10, SpareBalloon = 11, Firecrackers = 12, MistletoeMagnet = 13, WindUpKey = 14, SnowCannon = 15;
+
+    public static readonly string[] Names =
+    [
+        "cocoaTurbo", "tripleCocoa", "snowball", "robin", "presentBomb", "eggnogSlick", "fruitcake", "baubleShield", "mirrorStar", "jackInBox", "hollyWreath", "spareBalloon",
+        "firecrackers", "mistletoeMagnet", "windUpKey", "snowCannon",
+    ];
+
+    /// <summary>Weights per item for a kart with 3-4 balloons, 2 balloons, 1 balloon (trailing karts get defence and comeback items, leaders get attack items).</summary>
+    public static readonly int[][] Odds =
+    [
+        [14, 12, 8],    // cocoaTurbo
+        [4, 8, 12],     // tripleCocoa
+        [16, 14, 10],   // snowball
+        [6, 10, 14],    // robin
+        [10, 10, 8],    // presentBomb
+        [10, 8, 6],     // eggnogSlick
+        [8, 6, 4],      // fruitcake
+        [3, 8, 16],     // baubleShield
+        [2, 5, 12],     // mirrorStar
+        [8, 8, 10],     // jackInBox
+        [5, 8, 12],     // hollyWreath
+        [0, 6, 10],     // spareBalloon
+        [6, 8, 8],      // firecrackers
+        [5, 6, 8],      // mistletoeMagnet
+        [4, 5, 6],      // windUpKey (only while a gremlin is out)
+        [3, 7, 12],     // snowCannon
+    ];
+}
+
+public partial class JinglePop
+{
+    private sealed class Proj
+    {
+        public int Id, Type, Owner, Target = -1, Age, Life, Bounces;
+        public float X, Y, Z, Vx, Vz, Vy, X2, Z2, Aux;
+    }
+
+    private readonly List<Proj> _projs = new();
+    private int _nextProjId = 1, _pickupSeq;
+
+    private const int TySnowball = 1, TyRobin = 2, TyBomb = 3, TySlick = 4, TyFruitcake = 5, TyFirecracker = 6, TyCannon = 7, TyRink = 9, TyJack = 10;
+
+    public static string ItemName(int item) => item >= 0 && item < PopItems.Names.Length ? PopItems.Names[item] : "";
+    public static int ItemIndex(string? name) => name == null ? -1 : Array.IndexOf(PopItems.Names, name);
+
+    // ---------------- picking up ----------------
+
+    private void PickUp(int i, int box, int slot)
+    {
+        var k = _k[i];
+        _boxReady[box] = TickNo + 6 * Hz;
+        int col = k.Balloons >= 3 ? 0 : k.Balloons == 2 ? 1 : 2;
+        bool grem = GremlinCount > 0;
+        int total = 0;
+        for (int it = 0; it < PopItems.Odds.Length; it++) total += Weight(it, col, grem);
+        float r = Trait(i, (uint)(0x17E3 + _pickupSeq * 977)) * total;
+        _pickupSeq++;
+        int pick = 0;
+        for (int it = 0; it < PopItems.Odds.Length; it++)
+        {
+            int w = Weight(it, col, grem);
+            if (w <= 0) continue;
+            pick = it;
+            if (r < w) break;
+            r -= w;
+        }
+        k.Item[slot] = pick; k.Charges[slot] = pick switch { PopItems.TripleCocoa => 3, PopItems.Snowball => 3, PopItems.SnowCannon => 3, _ => 1 };
+        k.Roulette[slot] = Hz;
+        Emit2("item", i, pick, slot);
+        Haptic(i, Haptics.Tap, 0.6f);
+    }
+
+    /// <summary>Odds weight of an item for a kart (used by the pick and by tests).</summary>
+    public static int Weight(int item, int column, bool gremlinsOut) => item == PopItems.WindUpKey && !gremlinsOut ? 0 : PopItems.Odds[item][Math.Clamp(column, 0, 2)];
+
+    private void ClearItems(Kart k)
+    {
+        k.Item[0] = k.Item[1] = -1; k.Charges[0] = k.Charges[1] = 0; k.Roulette[0] = k.Roulette[1] = 0; k.Inflate = 0; k.InflateProg = 0;
+    }
+
+    private int OrbitCount(Kart k)
+    {
+        int n = 0;
+        for (int s = 0; s < 2; s++) if (k.Item[s] == PopItems.Snowball && k.Roulette[s] == 0) n += k.Charges[s];
+        return n;
+    }
+
+    private void ConsumeOrbit(Kart k)
+    {
+        for (int s = 0; s < 2; s++)
+            if (k.Item[s] == PopItems.Snowball && k.Roulette[s] == 0 && k.Charges[s] > 0)
+            {
+                if (--k.Charges[s] <= 0) { k.Item[s] = -1; }
+                return;
+            }
+    }
+
+    // ---------------- using ----------------
+
+    private void OnItemPressed(int i)
+    {
+        var k = _k[i];
+        if (k.State != KS.Alive) return;
+        int slot = k.Item[0] >= 0 && k.Roulette[0] == 0 ? 0 : k.Item[1] >= 0 && k.Roulette[1] == 0 ? 1 : -1;
+        if (slot < 0) return;
+        int item = k.Item[slot];
+        if (item == PopItems.SpareBalloon && k.Inflate > 0) return;
+        bool used = Use(i, k, item);
+        if (!used) return;
+        Emit2("itemUse", i, item, slot);
+        if (item == PopItems.SpareBalloon) { k.Charges[slot] = 0; }
+        else if (--k.Charges[slot] > 0) return;
+        k.Item[slot] = -1; k.Charges[slot] = 0;
+        if (k.Item[0] < 0 && k.Item[1] >= 0) { k.Item[0] = k.Item[1]; k.Charges[0] = k.Charges[1]; k.Roulette[0] = k.Roulette[1]; k.Item[1] = -1; k.Charges[1] = 0; k.Roulette[1] = 0; }
+    }
+
+    private bool Use(int i, Kart k, int item)
+    {
+        float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
+        switch (item)
+        {
+            case PopItems.CocoaTurbo: Boost(k, 1.2f, 0.9f); k.RamTicks = Math.Max(k.RamTicks, (int)(1.2f * Hz)); Haptic(i, Haptics.Boost, 0.8f); return true;
+            case PopItems.TripleCocoa: Boost(k, 0.8f, 0.8f); k.RamTicks = Math.Max(k.RamTicks, (int)(0.8f * Hz)); Haptic(i, Haptics.Boost, 0.6f); return true;
+            case PopItems.Snowball:
+                {
+                    int t = FindTarget(i, 0.45f, 45f);
+                    Spawn(TySnowball, i, k.X + fx * 1.4f, k.Y + 0.7f, k.Z + fz * 1.4f, fx * 30f + k.Vx * 0.3f, fz * 30f + k.Vz * 0.3f, 120, t);
+                    return true;
+                }
+            case PopItems.Robin:
+                {
+                    int t = FindTarget(i, 0.7f, 70f);
+                    var p = Spawn(TyRobin, i, k.X + fx * 1.4f, k.Y + 1.4f, k.Z + fz * 1.4f, fx * 26f, fz * 26f, 5 * Hz, t);
+                    p.Aux = 26f;
+                    return true;
+                }
+            case PopItems.PresentBomb: { var p = Spawn(TyBomb, i, k.X - fx * 1.8f, k.Y, k.Z - fz * 1.8f, 0, 0, 2 * Hz, -1); p.Aux = 0; return true; }
+            case PopItems.EggnogSlick: Spawn(TySlick, i, k.X - fx * 2f, k.Y, k.Z - fz * 2f, 0, 0, 10 * Hz, -1); return true;
+            case PopItems.Fruitcake: Spawn(TyFruitcake, i, k.X + fx * 1.8f, k.Y + 0.5f, k.Z + fz * 1.8f, fx * 17f, fz * 17f, 6 * Hz, -1); return true;
+            case PopItems.BaubleShield: k.Shield = 8 * Hz; Haptic(i, Haptics.Tap, 0.5f); return true;
+            case PopItems.MirrorStar: k.Mirror = 6 * Hz; Haptic(i, Haptics.Tap, 0.5f); return true;
+            case PopItems.JackInBox: Spawn(TyJack, i, k.X - fx * 2f, k.Y, k.Z - fz * 2f, 0, 0, 25 * Hz, -1); return true;
+            case PopItems.HollyWreath: k.Holly = 6 * Hz; Haptic(i, Haptics.Tap, 0.5f); return true;
+            case PopItems.SpareBalloon: k.Inflate = 1; k.InflateProg = 0; return true;
+            case PopItems.Firecrackers:
+                {
+                    var p = Spawn(TyFirecracker, i, k.X + fx * 2.5f, k.Y, k.Z + fz * 2.5f, 0, 0, 50, -1);
+                    p.X2 = k.X + fx * 16f; p.Z2 = k.Z + fz * 16f;
+                    return true;
+                }
+            case PopItems.MistletoeMagnet: k.Magnet = 8 * Hz; return true;
+            case PopItems.WindUpKey:
+                {
+                    bool any = false;
+                    for (int g = 0; g < N; g++)
+                        if (_k[g].State == KS.Gremlin) { _k[g].Wound = 4 * Hz; any = true; Emit2("wound", g, i); }
+                    return any;
+                }
+            case PopItems.SnowCannon:
+                Spawn(TyCannon, i, k.X + fx * 1.8f, k.Y + 0.9f, k.Z + fz * 1.8f, fx * 42f, fz * 42f, 80, -1);
+                k.Vx -= fx * 2f; k.Vz -= fz * 2f;
+                return true;
+        }
+        return false;
+    }
+
+    private Proj Spawn(int type, int owner, float x, float y, float z, float vx, float vz, int life, int target)
+    {
+        var p = new Proj { Id = _nextProjId++, Type = type, Owner = owner, X = x, Y = y, Z = z, Vx = vx, Vz = vz, Life = life, Target = target, X2 = x, Z2 = z };
+        _projs.Add(p);
+        return p;
+    }
+
+    /// <summary>The rival the item is aimed at: inside a forward cone (half-angle <paramref name="cone"/> rad) and <paramref name="range"/> m, best score = closeness and alignment.</summary>
+    private int FindTarget(int i, float cone, float range)
+    {
+        var k = _k[i];
+        float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
+        int best = -1; float bs = float.MaxValue;
+        for (int j = 0; j < N; j++)
+        {
+            if (j == i || !Standing(_k[j]) || _k[j].State != KS.Alive) continue;
+            float dx = _k[j].X - k.X, dz = _k[j].Z - k.Z, d = MathF.Sqrt(dx * dx + dz * dz);
+            if (d > range || d < 1f) continue;
+            float cos = (dx * fx + dz * fz) / d;
+            if (cos < MathF.Cos(cone)) continue;
+            float score = d * (2f - cos);
+            if (score < bs) { bs = score; best = j; }
+        }
+        return best;
+    }
+
+    // ---------------- talents ----------------
+
+    private void OnTalentPressed(int i)
+    {
+        var k = _k[i];
+        if (k.State != KS.Alive || k.TalentCd > 0) return;
+        string id = PopTalents.Ids[k.Talent];
+        switch (id)
+        {
+            case "sugarRush": Boost(k, 1.6f, 1f); k.RamTicks = Math.Max(k.RamTicks, (int)(1.6f * Hz)); break;
+            case "groupHug":
+                for (int j = 0; j < N; j++)
+                {
+                    var o = _k[j];
+                    if (j == i || o.State != KS.Alive || o.GhostTicks > 0) continue;
+                    float dx = o.X - k.X, dz = o.Z - k.Z;
+                    if (dx * dx + dz * dz > 14f * 14f) continue;
+                    o.Love = 2 * Hz; o.TalentTarget = i;
+                }
+                break;
+            case "iceRink": { var p = Spawn(TyRink, i, k.X, k.Y, k.Z, 0, 0, 6 * Hz, -1); p.Aux = 7.5f; break; }
+            case "towHook":
+                {
+                    int t = FindTarget(i, 0.5f, 40f);
+                    if (t < 0) { return; }
+                    k.TalentTarget = t; k.TowTicks = (int)(1.1f * Hz); k.RamTicks = Math.Max(k.RamTicks, k.TowTicks);
+                    break;
+                }
+            case "sootCloud":
+                for (int j = 0; j < N; j++)
+                {
+                    var o = _k[j];
+                    if (j == i || o.State != KS.Alive) continue;
+                    float dx = o.X - k.X, dz = o.Z - k.Z;
+                    if (dx * dx + dz * dz <= 12f * 12f) o.Soot = 3 * Hz;
+                }
+                break;
+            case "switcheroo":
+                {
+                    int t = FindTarget(i, 0.6f, 35f);
+                    if (t < 0) return;
+                    var o = _k[t];
+                    (k.X, o.X) = (o.X, k.X); (k.Y, o.Y) = (o.Y, k.Y); (k.Z, o.Z) = (o.Z, k.Z); (k.Psi, o.Psi) = (o.Psi, k.Psi);
+                    (k.Vx, o.Vx) = (o.Vx, k.Vx); (k.Vz, o.Vz) = (o.Vz, k.Vz);
+                    k.Grounded = o.Grounded = true; k.VyG = o.VyG = 0;
+                    Emit2("switch", i, t);
+                    break;
+                }
+        }
+        k.TalentCd = TalentCooldownTicks;
+        Emit2("talent", i, k.Talent);
+        Haptic(i, Haptics.Dash, 0.6f);
+    }
+
+    // ---------------- per tick ----------------
+
+    private float ZoneGrip(int i, Kart k)
+    {
+        float f = 1f;
+        foreach (var p in _projs)
+            if (p.Type == TyRink && p.Owner != i && k.Grounded && MathF.Abs(k.Y - p.Y) < 1f)
+            {
+                float dx = k.X - p.X, dz = k.Z - p.Z;
+                if (dx * dx + dz * dz < p.Aux * p.Aux) f = MathF.Min(f, 0.25f);
+            }
+        return f;
+    }
+
+    private void UpdateItems()
+    {
+        for (int i = 0; i < N; i++)
+        {
+            var k = _k[i];
+            // spare balloon: slow while it inflates
+            if (k.Inflate > 0)
+            {
+                if (k.State != KS.Alive) { k.Inflate = 0; k.InflateProg = 0; }
+                else
+                {
+                    k.Strip.Touch(0.6f);
+                    if (++k.InflateProg >= 3 * Hz)
+                    {
+                        k.Inflate = 0; k.InflateProg = 0;
+                        if (k.Balloons < MaxBalloons) { k.Balloons++; Emit("inflate", i, k.Balloons); Haptic(i, Haptics.Tap, 0.7f); }
+                    }
+                }
+            }
+            // tow hook: pull toward the target
+            if (k.TowTicks > 0)
+            {
+                k.TowTicks--;
+                int t = k.TalentTarget;
+                if (t >= 0 && t < N && _k[t].State == KS.Alive && k.State == KS.Alive)
+                {
+                    float dx = _k[t].X - k.X, dz = _k[t].Z - k.Z, d = MathF.Sqrt(dx * dx + dz * dz);
+                    if (d > 1.2f) { k.Vx += dx / d * 55f * Dt; k.Vz += dz / d * 55f * Dt; }
+                }
+                else k.TowTicks = 0;
+            }
+        }
+
+        for (int n = _projs.Count - 1; n >= 0; n--)
+        {
+            var p = _projs[n];
+            p.Age++;
+            if (!StepProj(p) || p.Age >= p.Life) { if (p.Type is TyBomb) Explode(p); _projs.RemoveAt(n); }
+        }
+    }
+
+    /// <summary>Moves one projectile and applies its hits. False = gone.</summary>
+    private bool StepProj(Proj p)
+    {
+        float dt = Dt;
+        switch (p.Type)
+        {
+            case TySnowball:
+            case TyCannon:
+            case TyFruitcake:
+                {
+                    p.X += p.Vx * dt; p.Z += p.Vz * dt;
+                    float rad = p.Type == TyCannon ? 1.5f : p.Type == TyFruitcake ? 1.3f : 1.0f;
+                    if (HitsSolid(p.X, p.Z, p.Y))
+                    {
+                        if (p.Type == TySnowball && p.Bounces == 0) { p.Bounces = 1; p.Vx = -p.Vx; p.Vz = -p.Vz; p.X += p.Vx * dt * 2; p.Z += p.Vz * dt * 2; }
+                        else return false;
+                    }
+                    var g = _m.GroundAt(p.X, p.Z, p.Y + 1.2f, _dyn);
+                    if (!g.Has && p.Age > 30) return false;
+                    if (g.Has && p.Type != TySnowball) p.Y = g.Y + (p.Type == TyCannon ? 0.9f : 0.5f);
+                    int cause = p.Type == TySnowball ? PopCause.Snowball : p.Type == TyCannon ? PopCause.Cannon : PopCause.Fruitcake;
+                    for (int j = 0; j < N; j++)
+                    {
+                        if (j == p.Owner || p.Age < 4) continue;
+                        var o = _k[j];
+                        if (o.State == KS.Gremlin && Near(p, o, rad + GremlinRadius)) { DestroyGremlin(j, p.Owner); if (p.Type == TySnowball) return false; continue; }
+                        if (o.State != KS.Alive || !Near(p, o, rad + KartRadius)) continue;
+                        if (Hit(j, p.Owner, cause)) { o.Vx += p.Vx * 0.12f; o.Vz += p.Vz * 0.12f; Emit2("itemHit", j, p.Owner, cause); }
+                        if (p.Type != TyFruitcake || _k[j].Invuln > 0) { if (p.Type != TyFruitcake) return false; }
+                    }
+                    return true;
+                }
+            case TyRobin:
+                {
+                    // homing, dodged by a hop, flies over low walls
+                    int t = p.Target;
+                    if (t < 0 || _k[t].State != KS.Alive) { t = p.Target = FindTargetFrom(p, 0.9f, 60f); }
+                    if (t >= 0)
+                    {
+                        var o = _k[t];
+                        float dx = o.X - p.X, dz = o.Z - p.Z, d = MathF.Sqrt(dx * dx + dz * dz);
+                        if (d > 0.01f)
+                        {
+                            float want = MathF.Atan2(dx, -dz), cur = MathF.Atan2(p.Vx, -p.Vz);
+                            float turn = Math.Clamp(PopGeom.Wrap(want - cur), -3.4f * dt, 3.4f * dt);
+                            cur += turn;
+                            p.Vx = MathF.Sin(cur) * p.Aux; p.Vz = -MathF.Cos(cur) * p.Aux;
+                        }
+                        p.Y += (o.Y + 1.4f - p.Y) * 0.1f;
+                    }
+                    p.X += p.Vx * dt; p.Z += p.Vz * dt;
+                    for (int j = 0; j < N; j++)
+                    {
+                        if (j == p.Owner || p.Age < 10) continue;
+                        var o = _k[j];
+                        if (o.State != KS.Alive || !Near(p, o, 1.6f)) continue;
+                        if (!o.Grounded || o.HopTicks > 0) continue;                     // jumped over it
+                        if (Hit(j, p.Owner, PopCause.Robin)) Emit2("itemHit", j, p.Owner, PopCause.Robin);
+                        return false;
+                    }
+                    return true;
+                }
+            case TyBomb:
+                {
+                    if (p.Age > 36)
+                        for (int j = 0; j < N; j++)
+                        {
+                            var o = _k[j];
+                            if (o.State == KS.Alive && j != p.Owner && Near(p, o, 1.7f)) return false;       // stepped on it: bang
+                        }
+                    return true;
+                }
+            case TySlick:
+                {
+                    for (int j = 0; j < N; j++)
+                    {
+                        var o = _k[j];
+                        if (o.State != KS.Alive || !o.Grounded || !Near(p, o, 3.0f) || o.HazardCd > 0) continue;
+                        o.SpinTicks = Math.Max(o.SpinTicks, 45); o.SpinRate = o.Om >= 0 ? 8f : -8f; o.HazardCd = 90; o.Vx *= 0.8f; o.Vz *= 0.8f;
+                        if (o.Drifting) EndDrift(j, false);
+                        Emit2("itemHit", j, p.Owner, 5);
+                    }
+                    return true;
+                }
+            case TyJack:
+                {
+                    if (p.Age < 60) return true;
+                    for (int j = 0; j < N; j++)
+                    {
+                        var o = _k[j];
+                        if (o.State != KS.Alive || !Near(p, o, 2.3f)) continue;
+                        if (j == p.Owner && p.Age < 180) continue;
+                        if (Hit(j, p.Owner, PopCause.Bomb)) { o.Vy = 8f; o.Grounded = false; o.AirTicks = 0; o.AirStartY = o.Y; Emit2("itemHit", j, p.Owner, 9); }
+                        return false;
+                    }
+                    return true;
+                }
+            case TyFirecracker:
+                {
+                    if (p.Age < 30) return true;
+                    if (p.Age == 30)
+                    {
+                        for (int j = 0; j < N; j++)
+                        {
+                            var o = _k[j];
+                            if (j == p.Owner) continue;
+                            if (o.State == KS.Gremlin && RallyElementRt.DistPointSegment(o.X, o.Z, p.X, p.Z, p.X2, p.Z2) < 2f) { DestroyGremlin(j, p.Owner); continue; }
+                            if (o.State != KS.Alive || MathF.Abs(o.Y - p.Y) > 1.8f) continue;
+                            if (RallyElementRt.DistPointSegment(o.X, o.Z, p.X, p.Z, p.X2, p.Z2) < 2.1f && Hit(j, p.Owner, PopCause.Firecracker)) Emit2("itemHit", j, p.Owner, PopCause.Firecracker);
+                        }
+                    }
+                    return true;
+                }
+            case TyRink:
+                return true;
+        }
+        return false;
+    }
+
+    private int FindTargetFrom(Proj p, float cone, float range)
+    {
+        float h = MathF.Atan2(p.Vx, -p.Vz);
+        int best = -1; float bs = float.MaxValue;
+        for (int j = 0; j < N; j++)
+        {
+            var o = _k[j];
+            if (j == p.Owner || o.State != KS.Alive) continue;
+            float dx = o.X - p.X, dz = o.Z - p.Z, d = MathF.Sqrt(dx * dx + dz * dz);
+            if (d > range || MathF.Abs(PopGeom.Wrap(MathF.Atan2(dx, -dz) - h)) > cone) continue;
+            if (d < bs) { bs = d; best = j; }
+        }
+        return best;
+    }
+
+    private static bool Near(Proj p, Kart o, float r)
+    {
+        float dx = o.X - p.X, dz = o.Z - p.Z;
+        return dx * dx + dz * dz < r * r && MathF.Abs(o.Y + 0.6f - p.Y) < 2.4f;
+    }
+
+    private bool HitsSolid(float x, float z, float y)
+    {
+        var sols = _m.Solids;
+        for (int n = 0; n < sols.Length; n++)
+        {
+            var s = sols[n];
+            if (_dyn.SolidGone[n] || y + 0.5f < s.Y0 || y > s.Y1) continue;
+            if (s.Gate != "" && !_dyn.GateShut[Array.IndexOf(_m.Gates, s.Gate)]) continue;
+            var (px, pz, ph) = _m.SolidPose(s, _clock);
+            if (PopGeom.Contains(s with { X = px, Z = pz, Heading = ph }, x, z)) return true;
+        }
+        return false;
+    }
+
+    private void Explode(Proj p)
+    {
+        Emit2("bang", p.Owner, -1, p.Id);
+        for (int j = 0; j < N; j++)
+        {
+            var o = _k[j];
+            float dx = o.X - p.X, dz = o.Z - p.Z, d2 = dx * dx + dz * dz;
+            if (d2 > 6f * 6f || MathF.Abs(o.Y - p.Y) > 3f) continue;
+            if (o.State == KS.Gremlin) { DestroyGremlin(j, p.Owner); continue; }
+            if (o.State != KS.Alive) continue;
+            if (Hit(j, p.Owner, PopCause.Bomb)) { float d = MathF.Max(0.5f, MathF.Sqrt(d2)); o.Vx += dx / d * 9f; o.Vz += dz / d * 9f; o.Vy = 6f; o.Grounded = false; o.AirTicks = 0; o.AirStartY = o.Y; Emit2("itemHit", j, p.Owner, PopCause.Bomb); }
+        }
+    }
+
+    private PopProj[] ProjSnapshot()
+    {
+        var a = new PopProj[_projs.Count];
+        for (int n = 0; n < a.Length; n++)
+        {
+            var p = _projs[n];
+            a[n] = new PopProj(p.Type, p.Owner < 0 ? -1 : P[p.Owner].PlayerId, R2(p.X), R2(p.Y), R2(p.Z), R2(Math.Clamp(p.Age / (float)Math.Max(1, p.Life), 0f, 1f)), R2(p.X2), R2(p.Z2));
+        }
+        return a;
+    }
+
+    // ---------------- phone view ----------------
+
+    public override object? PhoneView(int playerId, bool full)
+    {
+        if (!Index.TryGetValue(playerId, out int i)) return null;
+        var k = _k[i];
+        float zt = NextCloseSeconds(out _);
+        float closed = ClosedRadiusAt(TickNo);
+        float zw = k.ZoneTicks > 0 ? R2((ZoneDamageTicks - k.ZoneTicks) * Dt) : -1f;
+        int wn = 0;
+        foreach (var p in _projs) if (p.Type == TyRobin && p.Owner != i && p.Target == i) { wn |= 1; break; }
+        for (int j = 0; j < N; j++)
+        {
+            var o = _k[j]; if (j == i) continue;
+            float dx = o.X - k.X, dz = o.Z - k.Z, d2 = dx * dx + dz * dz;
+            if (o.State == KS.Gremlin && d2 < 14f * 14f) wn |= 2;
+            if (o.State == KS.Alive && o.RamTicks > 0 && d2 < 12f * 12f) wn |= 4;
+        }
+        if (zw >= 0) wn |= 8;
+        int tg = k.State == KS.Alive ? FindTarget(i, 0.45f, 45f) : -1;
+        var me = new PopOwn(R2(k.X), R2(k.Y), R2(k.Z), R3(k.Psi), R2(k.Vx), R2(k.Vy), R2(k.Vz), R2(k.Om), k.Grounded ? 1 : 0, k.Drifting ? k.DriftTier * k.DriftDir : 0, R2(k.BoostTicks * Dt),
+            (int)k.Surface, StateCode(k), k.Balloons, R2(k.Invuln * Dt), k.GhostTicks > 0 ? 1 : 0,
+            [k.Item[0], k.Charges[0], R2(k.Roulette[0] * Dt), k.Item[1], k.Charges[1], R2(k.Roulette[1] * Dt)],
+            R2(closed), zt, zw, R2(_shakeTicks * Dt), tg < 0 ? -1 : P[tg].PlayerId, k.Talent, R2(k.TalentCd * Dt), R2(k.Shield * Dt), R2(k.Mirror * Dt), R2(k.Holly * Dt), R2(k.Love * Dt), R2(k.Soot * Dt),
+            wn, R2(k.InflateProg / (3f * Hz)), k.Place, _aliveCount, R2(MathF.Max(0, (_limitTicks - TickNo) * Dt)), OrbitCount(k), k.Strip.Code);
+
+        var cand = new List<(float D, int J)>(N);
+        for (int j = 0; j < N; j++)
+        {
+            if (j == i) continue;
+            float dx = _k[j].X - k.X, dz = _k[j].Z - k.Z;
+            cand.Add((dx * dx + dz * dz, j));
+        }
+        cand.Sort((a, b) => a.D != b.D ? a.D.CompareTo(b.D) : a.J.CompareTo(b.J));
+        int nn = Math.Min(12, cand.Count);
+        var near = new PopNear[nn];
+        for (int c = 0; c < nn; c++)
+        {
+            var o = _k[cand[c].J];
+            near[c] = new PopNear(P[cand[c].J].PlayerId, R2(o.X), R2(o.Y), R2(o.Z), R3(o.Psi), R2(MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz)), StateCode(o), o.Balloons, o.CarIndex,
+                o.GhostTicks > 0 ? 1 : 0, o.Invuln > 0 ? 1 : 0, o.Shield > 0 ? 1 : 0, o.Holly > 0 ? 1 : 0);
+        }
+        PopFar[]? far = null;
+        if (full || TickNo % 12 == 0)
+        {
+            far = new PopFar[cand.Count - nn];
+            for (int c = nn; c < cand.Count; c++) { var o = _k[cand[c].J]; far[c - nn] = new PopFar(P[cand[c].J].PlayerId, R2(o.X), R2(o.Z), o.Balloons, StateCode(o)); }
+        }
+        var pj = new List<PopProj>();
+        foreach (var p in _projs)
+        {
+            float dx = p.X - k.X, dz = p.Z - k.Z;
+            if (dx * dx + dz * dz < 60f * 60f) pj.Add(new PopProj(p.Type, p.Owner < 0 ? -1 : P[p.Owner].PlayerId, R2(p.X), R2(p.Y), R2(p.Z), R2(Math.Clamp(p.Age / (float)Math.Max(1, p.Life), 0f, 1f)), R2(p.X2), R2(p.Z2)));
+        }
+        return new PopView(me, near, far, pj.ToArray(), full ? _m.Data.Id : null, full ? TimeLimit : null);
+    }
+}
