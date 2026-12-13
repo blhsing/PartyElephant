@@ -812,5 +812,5 @@ html.rot90 .sheet { max-height: calc(100dvw - var(--sat) - 34px); }
 .po-shake { position: absolute; inset: 0; box-shadow: inset 0 0 0 6px var(--orange); pointer-events: none; } .po-shake[hidden] { display: none; }
 .po-root.shaking .ra-stage { animation: po-shake .14s linear infinite; } @keyframes po-shake { 0% { transform: translate(2px, 1px); } 50% { transform: translate(-2px, -1px); } 100% { transform: translate(1px, -2px); } }
 .po-root.inv .ra-stage { filter: saturate(1.25) brightness(1.05); }
-.po-root.gremlin .ra-stage { filter: hue-rotate(60deg) saturate(1.2); }
+.po-root.gremlin .ra-stage { filter: hue-rotate(35deg) saturate(1.1); }
 .po-out { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); display: grid; gap: 2px; justify-items: center; padding: 8px 20px; border-radius: 22px; border: 3px solid var(--ink); background: var(--gold); text-align: center; max-width: 60%; } .po-out b { font-size: 24px; } .po-out span { font-size: 14px; font-weight: 600; } .po-out[hidden] { display: none; }

@@ -431,6 +431,7 @@ export function makePop(mg, helpers = {}) {
     inflateBar.hidden = !(sm.inf > 0); if (sm.inf > 0) inflateBar.firstChild.style.transform = `scaleX(${sm.inf.toFixed(3)})`;
     // banner: the most urgent line
     let text = '', cls = '';
+    if (sm.s === 5 || sm.s === 6) { /* out: the overlay says it */ } else
     if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; }
     else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; }
     else if (sm.s === 7) { text = t('pop.gremlin'); cls = 'warn'; if (!st.gremSince) st.gremSince = now; }

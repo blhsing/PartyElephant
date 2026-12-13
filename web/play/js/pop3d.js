@@ -539,7 +539,7 @@ export function createPop3D(opts) {
       for (const a of [0.7, 2.3, 3.9, 5.5]) drawAt(meshes.u.cyl, [f.x + Math.sin(a) * r * 0.9, (y + f.y) / 2 + (y - f.y) / 2 + 3, f.z - Math.cos(a) * r * 0.9], 0, 0, [0.06, 6, 0.06], C.dark);
     }
     // solids that move, break or open
-    gl.uniform2f(U.uFade, 2.5, 6.5);
+    gl.uniform2f(U.uFade, 3, 8);
     for (let i = 0; i < model.solids.length; i++) {
       const s = model.solids[i];
       if (s.spin === 0 && !s.breakable && s._gi < 0) continue;
@@ -651,7 +651,7 @@ export function createPop3D(opts) {
     gl.uniformMatrix4fv(U.uModel, false, ident); tint(NEUTRAL.a, NEUTRAL.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
     const maxD = noCull ? Infinity : fogFar;
     const tr = meshes.track.draw(draw, cull, camPos[0], camPos[1], camPos[2], maxD);
-    gl.uniform2f(U.uFade, 2.5, 6.5);
+    gl.uniform2f(U.uFade, 4, 10);
     const tp = meshes.props.draw(draw, cull, camPos[0], camPos[1], camPos[2], maxD);
     gl.uniform2f(U.uFade, 0, 0);
     seen.chunks = tr.drawn + tp.drawn; seen.verts += tr.verts + tp.verts; seen.tris += tr.tris + tp.tris; seen.staticDraws = tr.drawn + tp.drawn;
@@ -717,7 +717,9 @@ export function createPop3D(opts) {
       const d = Math.hypot(o.x - me.x, o.z - me.z);
       if (d > fogFar * 0.95 || !vis(o.x, o.y + 1, o.z, 3)) continue;
       n++;
+      gl.uniform2f(U.uFade, 3.5, 8);                 // a rival right next to the camera dissolves instead of filling the screen
       drawKart(o, false);
+      gl.uniform2f(U.uFade, 0, 0);
       project(o.x, o.y + 3.2, o.z, o.id, d, false, o.b);
     }
     drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot }, true);
