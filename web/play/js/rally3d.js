@@ -570,3 +570,5 @@ export function createRally3D(opts) {
     },
   };
 }
+
+export { CAR_LOOK, buildWheelGeo };
