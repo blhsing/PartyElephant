@@ -237,8 +237,15 @@ public partial class PopView
             }
         }
 
+        if (_fbT > 0 && Find(_fbId) is { Has: true } fk)
+        {
+            // the shot on air lost its subject (occluded or out of frame): a low chase view of the nearest kart until the director has moved on
+            _fbT -= (float)dt;
+            pos = fk.Pos - fk.Fwd * 7.5f + up * 3.4f; look = fk.Pos + fk.Fwd * 3f + up * 1.4f;
+            subject = fk.Pos; hasSubject = true; subjectSize = KartHeight; wide = false; fov = 56; posRate = 10; lookRate = 12; statKind = "Fallback"; hlNow = false;
+        }
         // clearance: never inside terrain or props, never blocked
-        if (hasSubject && hlNow) { pos = LimitElevation(LimitDist(pos, subject + up * 1.0f, 9.5f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, 3.2f); }
+        if (hasSubject && !wide) { pos = LimitElevation(LimitDist(pos, subject + up * 1.0f, 9.5f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, 3.2f); }
         float subjY = hasSubject ? subject.Y : 0;
         if (hasSubject) pos = ClearCamera(pos, subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f));
         else pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.6f);
@@ -255,16 +262,48 @@ public partial class PopView
         {
             var sp = subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f);
             _cPos = AvoidKarts(KeepInGlobe(ClearCamera(_cPos, sp)), _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos));
+            if (!wide) _cPos = LimitElevation(_cPos, sp, 42);
         }
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
+        if (started && !Ended && !ReplayShown) WatchSubject(dt, hasSubject ? subject : NearestKart(_cLook)?.Pos ?? _cLook);
         _hud.CamLabel = Ended ? I18n.T("mgScenes.pop.cam.winner") : label;
         if (started && !ReplayShown) RecordCameraStats(statKind, hasSubject, subject, subjectSize, wide);
     }
 
     private float _popCamYaw;
+    private float _fbT, _badT;
+    private int _fbId = -1;
+
+    private K? NearestKart(Vector3 p) => _list.Where(k => k.Has && k.State < 6 && k.Balloons > 0).OrderBy(k => (k.Pos - p).LengthSquared()).FirstOrDefault();
+
+    /// <summary>True when the point is in front of the main camera, well inside the frame and with a clear line of sight.</summary>
+    private bool SubjectVisible(Vector3 p)
+    {
+        var s = Hud2D.Size;
+        if (s.X < 10 || !_cam.IsInsideTree()) return true;
+        var sp = p + Vector3.Up * 1.2f;
+        if (_cam.IsPositionBehind(sp)) return false;
+        var u = _cam.UnprojectPosition(sp);
+        if (u.X < s.X * 0.04f || u.X > s.X * 0.96f || u.Y < s.Y * 0.06f || u.Y > s.Y * 0.94f) return false;
+        return LineOfSight(_cam.GlobalPosition, new Vector3(p.X, Mathf.Max(sp.Y, _scene.CameraSafeY(p.X, p.Z) - 0.6f), p.Z));
+    }
+
+    /// <summary>Per frame: a shot whose subject is hidden or out of frame for 0.3 s is replaced by a chase view of the nearest kart.</summary>
+    private void WatchSubject(double dt, Vector3 subject)
+    {
+        if (_fbT > 0) return;
+        if (SubjectVisible(subject)) { _badT = 0; return; }
+        _badT += (float)dt;
+        if (_badT < 0.3f) return;
+        _badT = 0;
+        if (NearestKart(subject) is not { } k) return;
+        _fbId = k.Id; _fbT = 2.2f; _camPlaced = false; _cutFlash = 0.5f;
+        _fbCount++;
+    }
+    private int _fbCount;
     private int _occLogs;
 
     /// <summary>Keeps the camera inside the dome (the glass would block it) and above the ground.</summary>
@@ -385,7 +424,7 @@ public partial class PopView
     {
         if (_statFrames == 0) return;
         string per = string.Join(", ", _shotStats.OrderByDescending(x => x.Value.Frames).Select(x => $"{x.Key} {x.Value.SumFrac / Math.Max(1, x.Value.Frames) * 100:0}% ({x.Value.Frames})"));
-        Log.Info("pop", $"camera stats: frames={_statFrames} wide={_statWide * 100.0 / _statFrames:0.0}% subjectFrames={_statSubjectFrames} " +
+        Log.Info("pop", $"camera stats: fallbacks={_fbCount} frames={_statFrames} wide={_statWide * 100.0 / _statFrames:0.0}% subjectFrames={_statSubjectFrames} " +
             $"subject<8%={_statUnder8 * 100.0 / Math.Max(1, _statSubjectFrames):0.0}% occluded={_statOccluded * 100.0 / Math.Max(1, _statSubjectFrames):0.00}% | avg subject height per shot: {per}");
     }
 
@@ -407,7 +446,8 @@ public partial class PopView
             if (fall) { wantPos = c.Placed ? c.Pos : wantPos; wantLook = k.Pos + up * 0.6f; }
             if (!c.Placed) { c.Pos = wantPos; c.Look = wantLook; c.Placed = true; }
             else { c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(fall ? 1.5f : 9f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(10, dt)); }
-            var p = ClearCamera(c.Pos, k.Pos + up * 1.2f);
+            var p = ClearCamera(LimitElevation(c.Pos, k.Pos + up * 1.2f, 32), k.Pos + up * 1.2f);
+            p = LimitElevation(p, k.Pos + up * 1.2f, 34);
             c.Cam.Fov = 62 + Mathf.Clamp(k.Speed - 18, 0, 14) * 0.5f + (k.Boost ? 5 : 0);
             c.Cam.LookAtFromPosition(KeepInGlobe(p), c.Look, up);
             var h = c.Hud;

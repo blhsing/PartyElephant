@@ -32,6 +32,8 @@ public partial class PopView
     private readonly Dictionary<int, PopKartRig> _repRig = new();
     private PopFx? _repFx;
     private TagLayer? _repTags;
+    private float _repBad;
+    private bool _repFb;
     private bool _hlOn, _hlSceneReady, _reelStarted, _reelNoClips, _repPrime, _hlWas;
     private int _seenShot, _seenSeg = -1, _pipShotNo, _hlLastSubject = -2;
     private double _simNow;
@@ -373,6 +375,7 @@ public partial class PopView
             _seenSeg = _rd.SegmentIndex;
             _repRigs.Reset();
             _rcPlaced = false;
+            _repBad = 0; _repFb = false;
             var tmp = new HlKartState[_repState.Length];
             clip.Sample(ev.Time, tmp);
             foreach (var s in tmp) if (s.Id == actor) _repFwd0 = new Vector3(Mathf.Sin(s.H), 0, -Mathf.Cos(s.H));
@@ -404,6 +407,13 @@ public partial class PopView
             var dxz = new Vector3(pos2.X - kp.X, 0, pos2.Z - kp.Z);
             if (dxz.Length() < 3.4f && pos2.Y < kp.Y + 3.2f) pos2.Y = kp.Y + 3.2f;
         }
+        if (_repFb)
+        {
+            var afw = new Vector3(Mathf.Sin(sa.Value.H), 0, -Mathf.Cos(sa.Value.H));
+            pos2 = subjPt - afw * 7.5f + Vector3.Up * 2.4f; look = subjPt + afw * 3f;
+            pos2 = ClearCamera(pos2, subjPt);
+        }
+        else pos2 = LimitElevation(pos2, subjPt, 42);
         pos2 = AvoidKarts(KeepInGlobe(pos2), _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)));
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = pose2.Fov; _rcPlaced = true; }
         else
@@ -416,6 +426,11 @@ public partial class PopView
         if (_hlStats && _rd.Info is { } dbg) Log.Info("pop", $"replay cam rig={seg.Rig} actor=({sa.Value.X:0.0},{sa.Value.Y:0.0},{sa.Value.Z:0.0}) cam=({_rcPos.X:0.0},{_rcPos.Y:0.0},{_rcPos.Z:0.0}) dist={(_rcPos - subjPt).Length():0.0} fov={_rcFov:0}");
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, Vector3.Up);
+        if (!_repFb)
+        {
+            if (SubjectVisible(new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z))) _repBad = 0;
+            else if ((_repBad += (float)dt) > 0.35f) { _repFb = true; _rcPlaced = false; }
+        }
         _hud.CamLabel = I18n.T("mgScenes.hl.cam." + seg.Rig);
         HlReplayTags(dt, ev);
     }
