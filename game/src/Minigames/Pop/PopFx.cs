@@ -111,13 +111,26 @@ public sealed partial class PopFx : Node3D
         _p.Emit(MgParticles.Shape.GroundRing, pos + Vector3.Up * 0.08f, Vector3.Zero, Colors.White, 0.6f, 0.8f, 6f, alpha: 0.6f);
     }
 
-    public void Puff(Vector3 pos, float scale = 1f) => _p.Puff(pos, scale, 6, new Color("F2F8FF"));
+    public void Puff(Vector3 pos, float scale = 1f) => _p.Puff(pos, scale, 6, new Color("F2F8FF") * SnowLight);
+
+    /// <summary>Colour the scene lights white snow with (sun colour x energy plus ambient, normalised to about 1): the view sets it from its environment. Spray and puffs are tinted by it.</summary>
+    public Color SnowLight { get; set; } = new Color(0.9f, 0.93f, 1f);
+    /// <summary>Spray particles allowed per frame over all rigs (reset every frame) and the share of the particle capacity spray may fill.</summary>
+    public int SprayPerFrame { get; set; } = 110;
+    private int _sprayLeft = 110;
+    /// <summary>Asks for <paramref name="n"/> spray particles; returns how many may be emitted now.</summary>
+    public int TrySpray(int n)
+    {
+        if (_p.Alive > 2300) return 0;
+        int g = Math.Min(n, _sprayLeft); _sprayLeft -= g; return g;
+    }
     public void Sparkles(Vector3 pos, Color c, int n) => _p.Sparks(pos, c, n, 3f, 0.2f, 0.5f);
     public void Confetti(Vector3 pos, int n) => _p.Confetti(pos, n, 6f, 0.6f);
 
     public override void _Process(double delta)
     {
         float dt = (float)Math.Min(delta, 0.05);
+        _sprayLeft = SprayPerFrame;
         // shreds
         var mm = _shredMm.Multimesh;
         int w = 0;

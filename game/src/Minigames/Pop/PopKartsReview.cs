@@ -32,6 +32,8 @@ public partial class PopKartsReview : Node3D
     private double _perfT;
     private bool _stole, _knocked, _grem;
     private Snowfall? _snow;
+    private PopTrackLayer _tracks = null!;
+    private int _surfaceArg = -1;
 
     public override void _Ready()
     {
@@ -39,7 +41,10 @@ public partial class PopKartsReview : Node3D
         _camMode = Args.Value("pop-cam") ?? "";
         BuildWorld();
         var ids = Mg.AvatarIds;
+        _surfaceArg = Args.Int("pop-surface") ?? -1;
         _fx = new PopFx(PopLayers.Live);
+        _tracks = new PopTrackLayer(PopLayers.Live);
+        AddChild(_tracks);
         AddChild(_fx);
         _proj = new PopProjectileLayer(PopLayers.Live);
         AddChild(_proj);
@@ -47,7 +52,7 @@ public partial class PopKartsReview : Node3D
         for (int i = 0; i < N; i++)
         {
             int seat = i;
-            var rig = new PopKartRig(i, seat, "K" + i, ids[(i * 5 + 3) % ids.Length], i % 6, PopLayers.Live, this) { Fx = _fx };
+            var rig = new PopKartRig(i, seat, "K" + i, ids[(i * 5 + 3) % ids.Length], i % 6, PopLayers.Live, this) { Fx = _fx, Tracks = _tracks, Surface = _surfaceArg >= 0 ? _surfaceArg : (i % 6 == 4 ? 1 : i % 6 == 5 ? 2 : i % 6 == 3 ? 3 : 0) };
             int ci = i;
             rig.BalloonLost += (pos, col, idx) => { _fx.Burst(pos, col); Mg.Sfx("pop", -6, 1f, 0.05); };
             _rigs.Add(rig);
@@ -132,9 +137,9 @@ public partial class PopKartsReview : Node3D
     {
         float r = 14 + (i % 3) * 6 + (i / 12) * 5;
         float w = (i % 2 == 0 ? 1 : -1) * (0.22f - (i % 3) * 0.03f);
-        float th = i * Mathf.Tau / N * 1.0f + (float)_t * w * 1.2f;
+        float th = i * Mathf.Tau / N * 1.0f + (float)_t * w * 3.6f;
         var pos = new Vector3(Mathf.Cos(th) * r, 0, Mathf.Sin(th) * r);
-        var vel = new Vector3(-Mathf.Sin(th), 0, Mathf.Cos(th)) * w * 1.2f * r;
+        var vel = new Vector3(-Mathf.Sin(th), 0, Mathf.Cos(th)) * w * 3.6f * r;
         float yaw = Mathf.Atan2(vel.X, -vel.Z);
         float sp = vel.Length();
         var p = new PopKartPose
@@ -142,6 +147,16 @@ public partial class PopKartsReview : Node3D
             Id = i, State = _state[i], Balloons = _bal[i], Car = i % 6, Pos = pos, Vel = vel, Yaw = yaw, Speed = sp,
             Roll = Mathf.Sign(w) * -0.08f, Tier = i % 5 == 0 ? 2 : 0,
         };
+        float dk = i % 4 == 0 ? Mathf.Clamp((Mathf.Sin((float)_t * 0.8f + i) + 0.2f) * 3f, 0f, 1f) : 0f;
+        if (_state[i] == 0 && dk > 0.05f)     // drifting karts: nose swung into the turn, sliding sideways
+        {
+            p.State = dk > 0.3f ? 1 : 0; p.Yaw += Mathf.Sign(w) * 0.55f * dk; p.Roll = Mathf.Sign(w) * (-0.08f - 0.08f * dk);
+        }
+        if (i == 6 && _state[i] == 0)
+        {
+            float ph = (float)(_t % 4.0) / 1.3f;
+            if (ph < 1f) { p.State = 2; p.Pos = new Vector3(pos.X, 3.2f * 4f * ph * (1f - ph), pos.Z); p.Vel = new Vector3(vel.X, 3.2f * 4f * (1f - 2f * ph) / 1.3f, vel.Z); }
+        }
         if (_state[i] == 5) { p.Vel = Vector3.Zero; p.Speed = 0; }
         if (N > 5)
         {
@@ -172,6 +187,10 @@ public partial class PopKartsReview : Node3D
                 { var f = new Vector3(Mathf.Sin(_poses[0].Yaw), 0, -Mathf.Cos(_poses[0].Yaw)); pos = p0 - f * 7 + Vector3.Up * 3.2f + new Vector3(f.Z, 0, -f.X) * 2f; look = p0 + Vector3.Up * 1.6f + f * 2; break; }
             case "balloons":
                 { var f = new Vector3(Mathf.Sin(_poses[0].Yaw), 0, -Mathf.Cos(_poses[0].Yaw)); pos = p0 + f * 6 + Vector3.Up * 2.6f + new Vector3(f.Z, 0, -f.X) * 1.5f; look = p0 + Vector3.Up * 2.2f; break; }
+            case "drift":
+                { var f = new Vector3(Mathf.Sin(_poses[0].Yaw), 0, -Mathf.Cos(_poses[0].Yaw)); var v = _poses[0].Vel.Normalized(); pos = p0 - v * 5.5f + Vector3.Up * 2.0f + new Vector3(v.Z, 0, -v.X) * 4f; look = p0 + Vector3.Up * 0.6f - v * 1.2f; break; }
+            case "jump":
+                { var q = _poses[Math.Min(6, N - 1)].Pos; pos = q + new Vector3(7, 3f, 9); look = q + Vector3.Up * 0.5f; break; }
             case "seat":
                 { var f = new Vector3(Mathf.Sin(_poses[0].Yaw), 0, -Mathf.Cos(_poses[0].Yaw)); pos = p0 + f * 3.2f + Vector3.Up * 2.2f + new Vector3(f.Z, 0, -f.X) * 2.2f; look = p0 + Vector3.Up * 1.0f; break; }
             case "steal":

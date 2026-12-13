@@ -28,6 +28,10 @@ public sealed class PopKartRig
     public PopFx? Fx { get; set; }
     /// <summary>Ground height under the kart for the blob shadow (NaN: estimated from the last grounded frame).</summary>
     public float GroundY { get; set; } = float.NaN;
+    /// <summary>Optional layer for fading tyre tracks (the view sets it for live rigs only; null = none).</summary>
+    public PopTrackLayer? Tracks { get; set; }
+    /// <summary>What the kart drives on, from the view each frame: <see cref="PopSurface"/> 0 snow, 1 ice, 2 slush, 3 deep snow. Colours the spray and the tracks.</summary>
+    public int Surface { get; set; }
     public AvatarActor? Avatar => _avatar;
     public Color BalloonColor { get; }
     public Vector3 SeatWorldPos => Root.ToGlobal(_model.Seat + new Vector3(0, 0.75f, 0));
@@ -35,6 +39,9 @@ public sealed class PopKartRig
     public event Action<Vector3, Color, int>? BalloonLost;
 
     private readonly RallyKartModel _model;
+    private readonly PopWheelRig _wheels;
+    private readonly MeshInstance3D? _hullMi;
+    private readonly Dictionary<string, Variant> _paint = new();
     private readonly Node3D _parent;
     private readonly MeshInstance3D _body, _shadow;
     private readonly PopGremlinVisual _grem;
@@ -61,16 +68,25 @@ public sealed class PopKartRig
         Id = id; Seat = seat; PlayerName = name; Layer = layer; _parent = parent;
         BalloonColor = Mg.SlotColor(seat);
         _model = RallyKartModels.Get(car);
+        var wm = KartWheelModels.Get(car);
         Root = new Node3D { Name = "PopKart" + id + (layer == PopLayers.Replay ? "_r" : "") };
-        _body = new MeshInstance3D { Name = "Body", Mesh = _model.Body, MaterialOverride = Mg.Mat("pop_kart"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        _body.SetInstanceShaderParameter("color", Mg.SlotColor(seat));
-        _body.SetInstanceShaderParameter("color2", Mg.SlotColor2(seat));
-        _body.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(seat));
+        var paint = Mg.Mat("pop_kart");
+        void InitParams(MeshInstance3D mi)
+        {
+            mi.SetInstanceShaderParameter("color", Mg.SlotColor(seat));
+            mi.SetInstanceShaderParameter("color2", Mg.SlotColor2(seat));
+            mi.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(seat));
+        }
+        _body = new MeshInstance3D { Name = "Body", Mesh = _model.Body, MaterialOverride = paint, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        InitParams(_body);
         Root.AddChild(_body);
+        var hullMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("3A2348") };
         if (_model.Outline is not null)
         {
-            _body.AddChild(new MeshInstance3D { Name = "Hull", Mesh = _model.Outline, MaterialOverride = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("3A2348") }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            _hullMi = new MeshInstance3D { Name = "Hull", Mesh = _model.Outline, MaterialOverride = hullMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            _body.AddChild(_hullMi);
         }
+        _wheels = new PopWheelRig(Root, wm, paint, hullMat, car, InitParams);
         _grem = new PopGremlinVisual(Mg.SlotColor(seat), Mg.SlotColor2(seat), Mg.SlotTone(seat), layer) { Visible = false };
         Root.AddChild(_grem);
         if (withAvatar)
@@ -150,11 +166,11 @@ public sealed class PopKartRig
         float ghost = p.Ghost && !p.Invuln ? 0.38f : 0f;
         if (!grem)
         {
-            _body.SetInstanceShaderParameter("flash", flash);
-            _body.SetInstanceShaderParameter("ghost", ghost);
-            _body.SetInstanceShaderParameter("dull", p.State == 5 ? 1f : 0f);
+            Paint("flash", flash);
+            Paint("ghost", ghost);
+            Paint("dull", p.State == 5 ? 1f : 0f);
             Color glow = p.Ram ? new Color(1f, 0.5f, 0.1f) * (0.45f + 0.25f * Mathf.Sin((float)age * 18f)) : p.Boost ? new Color(1f, 0.7f, 0.2f) * 0.3f : Colors.Black;
-            _body.SetInstanceShaderParameter("glow", glow);
+            Paint("glow", glow);
             float stretch = p.Boost ? 1.07f : 1f;
             _body.Scale = new Vector3(1f / Mathf.Sqrt(stretch), 1f, stretch);
         }
@@ -169,6 +185,13 @@ public sealed class PopKartRig
             }
         }
 
+        // wheels: real turning wheels near the camera, the baked one-mesh body further away
+        bool nearWheels = !grem && _wheels.HasMeshes && camDist < PopWheelRig.WheelsNear + (_wheels.Shown ? 8f : 0f);
+        if (nearWheels != _wheels.Shown) SwapWheels(nearWheels);
+        _wheels.Animate(p, fdt);
+        if (!grem && p.State != 5 && !teleport) _wheels.Emit(p, Id + (Layer == PopLayers.Replay ? 1000 : 0), Fx, Tracks, Surface, camDist, fdt, age, p.Boost ? 1.07f : 1f);
+        else if (teleport) Tracks?.Lift(Id + (Layer == PopLayers.Replay ? 1000 : 0));
+
         UpdateAvatar(p, grem, camDist, age);
         UpdateBalloons(p, grem, fdt, age, camDist, teleport);
         UpdateStatus(p, grem, age, fdt);
@@ -181,6 +204,29 @@ public sealed class PopKartRig
         }
         _prevState = p.State;
         _init = true;
+    }
+
+    private void Paint(string name, float v)
+    {
+        if (_paint.TryGetValue(name, out var o) && o.VariantType == Variant.Type.Float && Mathf.IsEqualApprox((float)o, v)) return;
+        _paint[name] = v;
+        _body.SetInstanceShaderParameter(name, v);
+        _wheels.ForEachTyre(t => t.SetInstanceShaderParameter(name, v));
+    }
+
+    private void Paint(string name, Color v)
+    {
+        if (_paint.TryGetValue(name, out var o) && o.VariantType == Variant.Type.Color && ((Color)o).IsEqualApprox(v)) return;
+        _paint[name] = v;
+        _body.SetInstanceShaderParameter(name, v);
+        _wheels.ForEachTyre(t => t.SetInstanceShaderParameter(name, v));
+    }
+
+    private void SwapWheels(bool near)
+    {
+        _wheels.SetShown(near);
+        _body.Mesh = near ? _wheels.BodyMesh : _wheels.BakedBody;
+        if (_hullMi is not null) _hullMi.Mesh = near ? _wheels.HullMesh : _wheels.BakedHull;
     }
 
     private void UpdateAvatar(in PopKartPose p, bool grem, float camDist, double age)
@@ -449,6 +495,7 @@ public sealed class PopKartRig
     {
         if (_disposed) return;
         _disposed = true;
+        if (Tracks is not null && GodotObject.IsInstanceValid(Tracks)) Tracks.Lift(Id + (Layer == PopLayers.Replay ? 1000 : 0));
         if (_slot >= 0 && GodotObject.IsInstanceValid(_batch)) _batch.Release(_slot);
         if (GodotObject.IsInstanceValid(Root)) Root.QueueFree();
         if (GodotObject.IsInstanceValid(_shadow)) _shadow.QueueFree();

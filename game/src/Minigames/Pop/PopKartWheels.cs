@@ -1,0 +1,267 @@
+using System;
+using Godot;
+using PartyElephant.Game.Minigames.Shared;
+
+namespace PartyElephant.Game.Minigames;
+
+/// <summary>Ground surface kinds the view reports per kart (<see cref="PopKartRig.Surface"/>).</summary>
+public static class PopSurface
+{
+    public const int Snow = 0, Ice = 1, Slush = 2, Deep = 3;
+}
+
+/// <summary>
+/// The four wheels of ONE kart rig and what they throw up: turning, rolling wheels (roll by speed / radius, front wheels steer by yaw rate, spin up on boost
+/// and in drifts, coast in the air, stop when falling), powder rooster tails behind the rear wheels scaled by speed and slip, side spray in drifts, snow
+/// thrown by the front wheels when ramming or driving the snowplow, landing bursts, ice glitter and dark slush by surface, and tyre tracks for the
+/// <see cref="PopTrackLayer"/>. Spray is LOD'd by camera distance and shares a per-frame particle budget through <see cref="PopFx.TrySpray"/>.
+/// </summary>
+internal sealed class PopWheelRig
+{
+    public const float WheelsNear = 55f, SprayFar = 105f, TracksNear = 42f;
+
+    private readonly KartWheelModel _m;
+    private readonly Node3D _root;
+    private readonly Node3D[] _pivot = new Node3D[4];
+    private readonly MeshInstance3D[] _tyre = new MeshInstance3D[4];
+    private readonly MeshInstance3D?[] _hull = new MeshInstance3D?[4];
+    private readonly Vector3[] _hub = new Vector3[4];
+    private readonly float[] _radius = new float[4], _width = new float[4];
+    private readonly float[] _spin = new float[4];
+    private readonly bool _plow;
+    private float _spinVel, _steer, _prevYaw, _lastVy, _accTail, _accSide, _accPlow, _accGlitter;
+    private int _prevState = -1;
+    private bool _init;
+    private static readonly Random Rnd = new(4242);
+
+    /// <summary>Wheel meshes exist and are currently shown (near the camera).</summary>
+    public bool Shown { get; private set; }
+    public bool HasMeshes => _m.HasWheels;
+    public Mesh BodyMesh => _m.HasWheels ? _m.Body : _m.Baked.Body;
+    public Mesh? HullMesh => _m.HasWheels ? _m.Outline : _m.Baked.Outline;
+    public Mesh BakedBody => _m.Baked.Body;
+    public Mesh? BakedHull => _m.Baked.Outline;
+
+    public PopWheelRig(Node3D root, KartWheelModel model, Material paint, Material hullMat, int car, Action<MeshInstance3D> initParams)
+    {
+        _root = root; _m = model; _plow = car == 2;
+        if (model.HasWheels)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                var w = model.Wheels[i];
+                _hub[i] = w.Hub; _radius[i] = w.Radius; _width[i] = w.Width;
+                _pivot[i] = new Node3D { Name = "Wheel" + w.Name, Position = w.Hub, Visible = false };
+                _tyre[i] = new MeshInstance3D { Name = "Tyre", Mesh = w.Tyre, MaterialOverride = paint, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                initParams(_tyre[i]);
+                _pivot[i].AddChild(_tyre[i]);
+                if (w.Outline is not null)
+                {
+                    _hull[i] = new MeshInstance3D { Name = "Hull", Mesh = w.Outline, MaterialOverride = hullMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                    _tyre[i].AddChild(_hull[i]!);
+                }
+                root.AddChild(_pivot[i]);
+            }
+        }
+        else
+        {
+            float hw = model.HalfWidth * 0.85f, hl = model.HalfLength * 0.55f;
+            _hub[0] = new Vector3(-hw, 0.3f, -hl); _hub[1] = new Vector3(hw, 0.3f, -hl);   // front first, like the glb order FL FR RL RR
+            _hub[2] = new Vector3(-hw, 0.3f, hl); _hub[3] = new Vector3(hw, 0.3f, hl);
+            for (int i = 0; i < 4; i++) { _radius[i] = 0.3f; _width[i] = 0.25f; }
+        }
+    }
+
+    public void ForEachTyre(Action<MeshInstance3D> f) { for (int i = 0; i < 4; i++) if (_tyre[i] is not null) f(_tyre[i]); }
+
+    public void SetShown(bool shown)
+    {
+        if (Shown == shown || !_m.HasWheels) return;
+        Shown = shown;
+        for (int i = 0; i < 4; i++) _pivot[i].Visible = shown;
+    }
+
+    // ------------------------------------------------------------------ rolling and steering
+
+    public void Animate(in PopKartPose p, float dt)
+    {
+        float yawRate = _init ? Mathf.AngleDifference(_prevYaw, p.Yaw) / Math.Max(dt, 1e-3f) : 0f;
+        _prevYaw = p.Yaw; _init = true;
+        if (!Shown) return;
+        var fwd = new Vector3(Mathf.Sin(p.Yaw), 0, -Mathf.Cos(p.Yaw));
+        float v = p.Vel.X * fwd.X + p.Vel.Z * fwd.Z;
+        bool grounded = p.State is 0 or 1;
+        float r = _m.Radius;
+        float target;
+        if (grounded)
+        {
+            target = v / r;
+            if (p.Boost) target = target * 1.35f + Mathf.Sign(v == 0 ? 1 : v) * 5f;      // spin up: the tyres claw at the snow
+            _spinVel = Mathf.Lerp(_spinVel, target, 1f - Mathf.Exp(-(p.Boost ? 6f : 14f) * dt));
+        }
+        else if (p.State == 3) _spinVel *= Mathf.Exp(-7f * dt);                        // falling: they stop
+        else if (p.State == 2) _spinVel *= Mathf.Exp(-0.25f * dt);                     // air: coasting
+        else _spinVel *= Mathf.Exp(-3f * dt);
+
+        float spd = Mathf.Abs(v);
+        float want = grounded ? Mathf.Clamp(Mathf.Atan(1.5f * yawRate / Mathf.Max(spd, 2.5f)), -0.5f, 0.5f) : 0f;
+        _steer = Mathf.Lerp(_steer, want, 1f - Mathf.Exp(-14f * dt));
+
+        float stretch = p.Boost ? 1.07f : 1f;
+        for (int i = 0; i < 4; i++)
+        {
+            bool front = _hub[i].Z < 0;
+            float sv = _spinVel * (!front && p.State == 1 ? 1.25f : 1f);                // the rear wheels spin more in a drift
+            _spin[i] = Mathf.Wrap(_spin[i] + sv * dt * (_radius[i] > 0 ? r / _radius[i] : 1f), -Mathf.Pi * 2, Mathf.Pi * 2);
+            _tyre[i].Rotation = new Vector3(-_spin[i], 0, 0);
+            _pivot[i].Position = new Vector3(_hub[i].X, _hub[i].Y, _hub[i].Z * stretch);
+            _pivot[i].Rotation = front ? new Vector3(0, -_steer, 0) : Vector3.Zero;
+        }
+    }
+
+    // ------------------------------------------------------------------ spray and tracks
+
+    private static float R(float a, float b) => a + (b - a) * Rnd.NextSingle();
+
+    private static Color SprayColour(int surface, Color light, float shade) => surface switch
+    {
+        PopSurface.Slush => new Color(0.50f, 0.47f, 0.43f) * light * shade,
+        PopSurface.Ice => new Color(0.86f, 0.94f, 1f) * light * shade,
+        _ => new Color(0.97f, 0.985f, 1f) * light * shade,
+    };
+
+    /// <summary>Spray and tracks for this frame. <paramref name="surface"/>: <see cref="PopSurface"/>.</summary>
+    public void Emit(in PopKartPose p, int rigId, PopFx? fx, PopTrackLayer? tracks, int surface, float camDist, float dt, double age, float stretch)
+    {
+        bool grounded = p.State is 0 or 1;
+        if (p.State == 2) _lastVy = p.Vel.Y;
+        bool landed = _prevState == 2 && grounded;
+        _prevState = p.State;
+        var fwd = new Vector3(Mathf.Sin(p.Yaw), 0, -Mathf.Cos(p.Yaw));
+        var right = new Vector3(Mathf.Cos(p.Yaw), 0, Mathf.Sin(p.Yaw));
+        var vel = new Vector3(p.Vel.X, 0, p.Vel.Z);
+        float spd = vel.Length();
+        float lat = vel.Dot(right);
+        float slip = spd > 2f ? Mathf.Clamp(Mathf.Abs(lat) / spd * 2.2f, 0f, 1f) : 0f;
+        if (p.State == 1) slip = Math.Max(slip, 0.55f);
+        var up = _root.GlobalBasis.Y;
+
+        // ---- tracks
+        if (tracks is not null && camDist < TracksNear)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                var c = _root.ToGlobal(new Vector3(_hub[i].X, 0f, _hub[i].Z * stretch));
+                float strength = Mathf.Clamp(spd / 7f, 0.2f, 1f) * (slip > 0.35f ? 1.25f : 1f);
+                tracks.Feed(rigId * 4 + i, c, up, Math.Max(_width[i], 0.18f) * (slip > 0.35f ? 1.35f : 1.05f), surface, age, grounded && spd > 1.5f, strength);
+            }
+        }
+
+        if (fx is null || camDist > SprayFar) return;
+        float q = camDist < 32f ? 1f : camDist < 62f ? 0.6f : 0.3f;
+        float surfK = surface switch { PopSurface.Ice => 0.3f, PopSurface.Slush => 0.75f, PopSurface.Deep => 1.8f, _ => 1f };
+        float sizeK = surface == PopSurface.Deep ? 1.45f : 1f;
+        var light = fx.SnowLight;
+        var pr = fx.Particles;
+
+        if (landed)
+        {
+            float impact = Mathf.Clamp(-_lastVy, 0f, 22f);
+            if (impact > 2.5f)
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    var c = _root.ToGlobal(new Vector3(_hub[i].X, 0.05f, _hub[i].Z * stretch));
+                    int n = fx.TrySpray((int)((3 + impact * 0.5f) * q));
+                    for (int k = 0; k < n; k++)
+                    {
+                        float a = R(0, Mathf.Tau);
+                        var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                        float sp = R(1.8f, 3.2f + impact * 0.22f);
+                        pr.Emit(MgParticles.Shape.Puff, c + d * 0.2f, d * sp + Vector3.Up * R(0.8f, 1.8f + impact * 0.1f), SprayColour(surface, light, R(0.88f, 1f)),
+                            R(0.5f, 0.9f), 0.18f * sizeK, R(0.6f, 1.0f) * sizeK, 2.6f, 2.2f, 0, 0.7f);
+                    }
+                }
+                if (impact > 7f && camDist < 70f) pr.Emit(MgParticles.Shape.GroundRing, _root.GlobalPosition + Vector3.Up * 0.06f, Vector3.Zero, SprayColour(surface, light, 1f), 0.55f, 0.8f, 4.5f, alpha: 0.5f);
+            }
+        }
+
+        if (!grounded || spd < 3.5f) { _accTail = _accSide = _accPlow = _accGlitter = 0; return; }
+
+        float boost = p.Boost ? 1.6f : 1f;
+        // rooster tails: the rear wheels
+        _accTail += Math.Min(80f, (6f + 1.7f * spd) * (1f + 1.9f * slip)) * surfK * q * boost * dt;
+        var back = -vel / spd;
+        while (_accTail >= 1f)
+        {
+            _accTail -= 1f;
+            if (fx.TrySpray(1) == 0) { _accTail = 0; break; }
+            int w = Rnd.Next(2, 4);                                              // RL or RR
+            var c = _root.ToGlobal(new Vector3(_hub[w].X, 0.08f, _hub[w].Z * stretch + 0.05f));
+            var v = back * (spd * R(0.12f, 0.38f)) + Vector3.Up * R(1.6f, 3.0f + spd * 0.06f) + right * R(-1f, 1f) * (0.5f + slip * 2.5f);
+            if (surface == PopSurface.Slush) EmitSlush(pr, c, v, light);
+            else if (Rnd.Next(3) == 0)
+                pr.Emit(MgParticles.Shape.Drop, c, v * 1.9f + Vector3.Up * 1.5f, SprayColour(surface, light, 1f), R(0.35f, 0.6f), 0.1f, 0.05f, 9f, 0.4f, 0, 0.95f);
+            else
+                pr.Emit(MgParticles.Shape.Puff, c + back * 0.1f, v, SprayColour(surface, light, R(0.84f, 1f)), R(0.45f, 0.9f) * (surface == PopSurface.Deep ? 1.3f : 1f),
+                    R(0.14f, 0.24f) * sizeK, R(0.55f, 1.05f) * sizeK, 3.2f, 1.8f, 0, surface == PopSurface.Ice ? 0.3f : 0.66f);
+        }
+
+        // drift: the wheels on the side the kart slides toward plough a fan of snow out and up
+        if (slip > 0.3f)
+        {
+            float side = Mathf.Sign(lat == 0 ? 1 : lat);
+            _accSide += (10f + spd * 1.1f) * slip * surfK * q * dt;
+            while (_accSide >= 1f)
+            {
+                _accSide -= 1f;
+                if (fx.TrySpray(1) == 0) { _accSide = 0; break; }
+                int w = Rnd.Next(0, 4);
+                if (Mathf.Sign(_hub[w].X) != side) w ^= 1;                                // the wheel of the same axle on the sliding side
+                var c = _root.ToGlobal(new Vector3(_hub[w].X + side * 0.1f, 0.1f, _hub[w].Z * stretch));
+                var v = right * side * R(1.5f, 3.2f + spd * 0.08f) + back * (spd * R(0.05f, 0.2f)) + Vector3.Up * R(1.2f, 2.6f);
+                if (surface == PopSurface.Slush) EmitSlush(pr, c, v, light);
+                else pr.Emit(MgParticles.Shape.Puff, c, v, SprayColour(surface, light, R(0.86f, 1f)), R(0.35f, 0.7f), 0.1f * sizeK, R(0.4f, 0.75f) * sizeK, 3.4f, 1.9f, 0, 0.6f);
+            }
+        }
+
+        // plough: the front wheels shove snow aside and ahead
+        if ((p.Ram || _plow) && spd > 6f)
+        {
+            _accPlow += (14f + spd * 0.7f) * q * surfK * (p.Ram ? 1.4f : 1f) * dt;
+            while (_accPlow >= 1f)
+            {
+                _accPlow -= 1f;
+                if (fx.TrySpray(1) == 0) { _accPlow = 0; break; }
+                int w = Rnd.Next(0, 2);
+                float side = Mathf.Sign(_hub[w].X == 0 ? 1 : _hub[w].X);
+                var c = _root.ToGlobal(new Vector3(_hub[w].X + side * 0.2f, 0.12f, _hub[w].Z * stretch - 0.25f));
+                var v = right * side * R(2.2f, 4.5f) + fwd * (spd * R(0.2f, 0.45f)) + Vector3.Up * R(1.6f, 3.4f);
+                pr.Emit(MgParticles.Shape.Puff, c, v, SprayColour(surface, light, R(0.88f, 1f)), R(0.4f, 0.8f), 0.14f * sizeK, R(0.55f, 0.95f) * sizeK, 3.6f, 1.6f, 0, 0.65f);
+            }
+        }
+
+        // glitter on ice
+        if (surface == PopSurface.Ice && camDist < 70f)
+        {
+            _accGlitter += (6f + spd * 0.5f) * q * dt;
+            while (_accGlitter >= 1f)
+            {
+                _accGlitter -= 1f;
+                if (fx.TrySpray(1) == 0) { _accGlitter = 0; break; }
+                int w = Rnd.Next(2, 4);
+                var c = _root.ToGlobal(new Vector3(_hub[w].X, 0.1f, _hub[w].Z * stretch));
+                pr.Emit(MgParticles.Shape.Sparkle, c, back * (spd * 0.12f) + Vector3.Up * R(0.8f, 2.2f) + right * R(-1f, 1f), new Color(0.85f, 0.95f, 1f), R(0.25f, 0.5f), 0.16f, 0.02f, 5f, 0.8f, R(-6, 6));
+            }
+        }
+    }
+
+    private static void EmitSlush(MgParticles pr, Vector3 c, Vector3 v, Color light)
+    {
+        // heavy, dark and brown-grey: clumps that arc and drop, a little mist
+        if (Rnd.Next(3) != 0)
+            pr.Emit(MgParticles.Shape.Drop, c, v * 1.5f + Vector3.Up * 0.8f, new Color(0.30f, 0.27f, 0.24f) * light, R(0.4f, 0.7f), 0.14f, 0.1f, 11f, 0.3f, 0, 0.95f);
+        else
+            pr.Emit(MgParticles.Shape.Puff, c, v * 0.7f, new Color(0.52f, 0.49f, 0.45f) * light, R(0.4f, 0.7f), 0.16f, R(0.5f, 0.8f), 4.5f, 2.2f, 0, 0.6f);
+    }
+}
