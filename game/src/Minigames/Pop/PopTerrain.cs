@@ -206,7 +206,7 @@ public sealed partial class PopArenaScene
     }
 
     /// <summary>Powder puffs as boxes (x, z half extents, y bottom, y top) for the snow-over-wheels diagnostic.</summary>
-    public readonly List<(float X, float Z, float Hx, float Hz, float Y0, float Y1)> SnowBlobs = new();
+    public readonly List<(float X, float Z, float Rot, float Ax, float Az, float Y0, float Y1)> SnowBlobs = new();
 
     /// <summary>Is the point inside any line-of-sight solid (dressing, drift, ice shelf)?</summary>
     public string SolidInfo(Vector3 p) { foreach (var v in _occ) if (v.Y1 > p.Y + 0.5f && v.Contains(new System.Numerics.Vector3(p.X, p.Y, p.Z))) return $"round={v.Round} c=({v.X:0.0},{v.Z:0.0}) h=({v.Hx:0.0},{v.Hz:0.0}) y={v.Y0:0.0}..{v.Y1:0.0}"; return ""; }
@@ -478,13 +478,15 @@ public sealed partial class PopArenaScene
     private void BuildPuffs()
     {
         float R = Radius;
+        var mesh = PopMeshUtil.Blob(3, 10, 16, 0.18f, 2.2f, 0.25f);
+        float halfXz = MathF.Max(mesh.GetAabb().Size.X, mesh.GetAabb().Size.Z) * 0.5f;
         var pts = new List<(Vector3 P, Vector3 S, float Rot)>();
         int rim = (int)(MathF.Tau * R / 3.2f);
         for (int i = 0; i < rim; i++)
         {
             float a = MathF.Tau * i / rim + PopNoise.Hash(i, 1.1f) * 0.05f;
             float sz = 1.4f + 1.6f * PopNoise.Hash(i, 3.3f);
-            float r = MathF.Max(R, Model.RimRadius) + 1.6f + sz * 1.8f - 0.5f * PopNoise.Hash(i, 2.2f);   // the whole puff stays outside the drivable rim
+            float r = MathF.Max(R, Model.RimRadius) + 1.2f + sz * 1.5f * halfXz + 0.8f * PopNoise.Hash(i, 2.2f);   // inner edge of the whole puff (its widest side) stays outside the drivable rim   // the whole puff stays outside the drivable rim
             pts.Add((new Vector3(MathF.Sin(a) * r, -0.15f, -MathF.Cos(a) * r), new Vector3(sz * 1.5f, sz * (0.35f + 0.5f * PopNoise.Hash(i, 4.4f)), sz), a));
         }
         if (System.Environment.GetEnvironmentVariable("POP_LEGACY_SNOW") == "1")
@@ -505,14 +507,12 @@ public sealed partial class PopArenaScene
             }
         }
         if (pts.Count == 0) return;
-        var mesh = PopMeshUtil.Blob(3, 10, 16, 0.18f, 2.2f, 0.25f);
         SnowBlobs.Clear();
         var lb = mesh.GetAabb();
         foreach (var q in pts)
         {
             var wb = new Transform3D(new Basis(Vector3.Up, q.Rot).Scaled(q.S), q.P + new Vector3(0, q.S.Y * 0.2f, 0)) * lb;
-            float hh = MathF.Max(wb.Size.X, wb.Size.Z) * 0.5f;
-            SnowBlobs.Add((wb.GetCenter().X, wb.GetCenter().Z, hh, hh, wb.Position.Y, wb.End.Y));
+            SnowBlobs.Add((q.P.X, q.P.Z, q.Rot, lb.Size.X * 0.5f * q.S.X, lb.Size.Z * 0.5f * q.S.Z, wb.Position.Y, wb.End.Y));
         }
         // drifts taller than ~1 m are camera solids (no camera behind or inside a powder bank)
         AddInstanceSolids(pts.Select(q => new Transform3D(new Basis(Vector3.Up, q.Rot).Scaled(q.S), q.P + new Vector3(0, q.S.Y * 0.2f, 0))).ToList(), mesh.GetAabb(), SolidShape.Blob);

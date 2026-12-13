@@ -572,7 +572,9 @@ public partial class PopView : MgView
         float worst = mesh - wheelY;
         foreach (var b in _scene.SnowBlobs)
         {
-            if (MathF.Abs(p.X - b.X) > b.Hx + 0.9f || MathF.Abs(p.Z - b.Z) > b.Hz + 0.9f) continue;
+            float dx = p.X - b.X, dz = p.Z - b.Z, cs = MathF.Cos(b.Rot), sn = MathF.Sin(b.Rot);
+            float lx = (dx * cs - dz * sn) / (b.Ax + 0.4f), lz = (dx * sn + dz * cs) / (b.Az + 0.4f);
+            if (lx * lx + lz * lz > 1f) continue;
             if (b.Y0 < wheelY + 1.2f && b.Y1 > wheelY + 0.05f) { pf = true; worst = MathF.Max(worst, b.Y1 - wheelY); }
         }
         if (_scene.InsideSolid(new Vector3(p.X, wheelY + 0.1f, p.Z))) so = true;
