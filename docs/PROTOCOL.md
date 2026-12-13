@@ -602,7 +602,7 @@ frame small (≈ 6.6 KB).
 
 ### rally — `RallyFrame` (Jingle Rally, 叮噹飆車; registered and opt-in: not in `MinigameRegistry.Builtin`, so off by default; the settings list offers it only on a dev server or when already selected, `MinigameRegistry.OptIn` and `Menu`)
 ```
-{ t, tm, laps, trk, night, mir, fc, k: [ { id, x, y, z, h, pt, sp, sl, s, dt, bo, lp, pl, ft, car, gh } ], ev }
+{ t, tm, laps, trk, night, mir, fc, k: [ { id, x, y, z, h, pt, sp, sl, s, dt, bo, lp, pl, ft, car, gh, rt, tk, st } ], ev }
 ```
 - World as elsewhere: X right, Z down on the map (north = −Z), Y up. `h` heading in radians (0 = north, clockwise
   positive), `pt` pitch (nose up positive), `sp` speed m/s, `sl` slip = heading minus travel direction.
@@ -617,7 +617,8 @@ frame small (≈ 6.6 KB).
   `lastLap` (final lap begins), `finish` (`v` = finishing place), `lastCall` (first finisher; the countdown starts),
   `overtake` (`v` = the new place; only when held for 0.75 s, 3 s cooldown per kart), `crash` (wall hit; only on tracks that still have walls, `v` impact m/s,
   only ≥ 9), `bump` (kart–kart, `v` closing speed ≥ 3.5, `p` the lighter kart), `boost` (`v` drift tier 1..3, 0 = pad or
-  landing), `jump` (`v` air seconds), `landHard` (`v` impact), `fell`, `respawn`, `quit`, `end`.
+  landing), `jump` (`v` air seconds), `landHard` (`v` impact), `fell`, `respawn`, `quit`, `end`, `strip` (a speed strip took effect: `v` 1 = boost strip, 2 = slow strip; once per entry, 60 tick cooldown).
+- **Speed strips**: `st` on every kart of the frame and `St` in the own record of the phone view (`st`): 0 none, 1 boost strip (top speed x 1.15..1.45 while on it plus 0.5 s), 2 slow strip (x 0.45..0.85, plus 0.3 s). Haptics on entry: `boost` 0.4 (boost strip), `bump` 0.3 (slow strip). Both fields are additive and default 0.
 - Haptics: `boost` on a drift release, `drift` at each tier, `hit` on a wall, `bump` on a kart, `land` on a hard landing, `tap` on a respawn, `bell` when the final lap begins and at the flag,
   `win` for the winner. Phone feedback states: `drive`, `drift`, `air`, `fell`, `respawn`, `finished`, `won`, `out`,
   `spectate`; `progress` = race progress 0..1, `level` = speed / top speed, `detail` = [place, lap, laps, signed drift
