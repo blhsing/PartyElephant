@@ -583,7 +583,7 @@ public partial class RallyView
     /// <summary>The main picture's camera for the highlight shot on air; false = nothing to film, the normal director decides.</summary>
     private int _railShot = -1, _railWaited;
     private bool _railArmed;
-    private const float RailLiveRange = 46f;
+    private const float RailLiveRange = 32f;
 
     /// <summary>A lens within about 2.5 m of a crowd member, snowman, pole or string of lights rises over it (never filming through spectators).</summary>
     private Vector3 LiftOverProps(Vector3 p)

@@ -627,35 +627,38 @@ public partial class RallyView : MgView
                 var c = Vector3.Zero;
                 foreach (var k in top) c += k.Pos;
                 c /= Math.Max(1, top.Count);
-                var lead = t1 ?? top[0];
+                var lead = OverviewLeader() ?? t1 ?? top[0];
                 float spread = 0;
                 foreach (var k in top) spread = Math.Max(spread, (k.Pos - c).Length());
-                float height = Mathf.Clamp(22 + spread * 0.5f, 22, 70);
+                float height = Mathf.Clamp(11 + spread * 0.28f, 11, 34);       // a follow helicopter: low enough that the leader stays a real subject
                 _camYaw = float.IsNaN(_camYaw) ? lead.Yaw : Mathf.LerpAngle(_camYaw, lead.Yaw, Mg.Damp(1.2f, dt));
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                var focus = c.Lerp(lead.Pos, 0.25f);
-                pos = focus - fw * (height * 0.5f) + up * height;
-                look = focus + fw * 6;
-                fov = 54; posRate = 2.2f; lookRate = 3.0f;
+                var focus = c.Lerp(lead.Pos, 0.85f);
+                pos = focus - fw * (height * 0.7f) + up * height;
+                look = focus + fw * 4;
+                fov = 52; posRate = 3.2f; lookRate = 4.5f;
                 label = I18n.T("mgScenes.rally.cam.heli");
                 break;
             }
         }
+        GuardOverride(hlNow, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
         pos.Y = Math.Max(pos.Y, _scene.GroundY + 1.4f);
         pos.Y = Math.Max(pos.Y, _scene.Terrain.Height(pos.X, pos.Z) + 1.5f);       // never inside a hill or a drift
+        if (!hlNow && _dir.Kind != ShotKind.Grid && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);       // every shot is zoomed to its subject
         if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; }
         else
         {
             _cPos = posRate <= 0 ? _cPos : posRate >= 40 ? pos : _cPos.Lerp(pos, Mg.Damp(posRate, dt));
             if (posRate <= 0 && _dir.Kind == ShotKind.FinishLine) _cPos = pos;
             _cLook = posRate >= 40 && lookRate >= 40 ? look : _cLook.Lerp(look, Mg.Damp(lookRate, dt));
-            _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(3, dt));
+            _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(fov < _cFov ? 12 : 3, dt));       // zooming in follows quickly, zooming out slowly
         }
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
         RallyOcclusion.SetCamera(_cam.GlobalPosition, _cLook);
+        GuardEvaluate(dt, hlNow, started);
         if (Args.Has("rally-occ-check") && _scene is not null)
         {
             var subj = hlNow && _hl.Current is { } hsx ? Find(hsx.Subject) : t1;
