@@ -79,6 +79,7 @@ public partial class JinglePop
             else k.ZoneTicks = 0;
         }
         CollectBoxes();
+        SantaTick();
     }
 
     public float ZoneWarning(int playerId)

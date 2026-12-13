@@ -17,6 +17,7 @@ import { buildKartGeo, CAR_LOOK, buildWheelGeo } from './rally3d.js';
 import { contains, bounds, armAngleOf, pressStamping, trainCarAngles } from './popmodel.js';
 import { icicleState } from './rallyelements.js';
 import { TY } from './popdrive.js';
+import { buildSleighGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 
 const VS = `
 attribute vec3 aPos; attribute vec3 aNrm; attribute vec4 aCol;
@@ -389,7 +390,8 @@ export function createPop3D(opts) {
   let detail = opts.detail ?? 1;
   const mk = (g) => { const m = geoMesh(gl, g); m.vc = g.count; return m; };
   const built = buildArenaGeo(model, detail);
-  const meshes = { track: chunkGeo(gl, built.main, POP_CELL), props: chunkGeo(gl, built.props, POP_CELL), u: unitMeshes(gl), kart: [], wheel: mk(buildWheelGeo()), rimWall: mk(wallGeo(model.rimRadius, model.rim.height || 14)), flood: new Map() };
+  const meshes = { track: chunkGeo(gl, built.main, POP_CELL), props: chunkGeo(gl, built.props, POP_CELL), u: unitMeshes(gl), kart: [], wheel: mk(buildWheelGeo()), rimWall: mk(wallGeo(model.rimRadius, model.rim.height || 14)), flood: new Map(),
+    sleigh: mk(buildSleighGeo()), gift: mk(buildGiftGeo()), chute: mk(buildChuteGeo()) };
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(mk(buildKartGeo(i)));
   const groundG = new Geo(); groundG.box([4000, 1, 4000], [0, -0.5, 0], col(P.ground)); meshes.ground = mk(groundG);
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
@@ -677,6 +679,7 @@ export function createPop3D(opts) {
     drawWorld(eclock, meBd, vis);
     gl.uniform1f(U.uAlpha, 1);
     drawProj(state.pj || [], eclock, vis);
+    drawSanta(state.santa, meshes, drawAt, NEUTRAL, state.t, vis);      // Santa's sleigh and the presents he drops
 
     // ---- karts
     tags.length = 0;

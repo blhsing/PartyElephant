@@ -20,6 +20,10 @@ public sealed record PopOptions
     /// <summary>Hard cap on a match in seconds (safety).</summary>
     public float CapSeconds { get; init; } = 900f;
     public int StartBalloons { get; init; } = 3;
+    /// <summary>Santa's flyover in a match (never in practice).</summary>
+    public bool Santa { get; init; } = true;
+    /// <summary>Tests and tools: start Santa's passes at these seconds (in practice too) instead of the seeded schedule.</summary>
+    public IReadOnlyList<float>? SantaAt { get; init; }
 }
 
 /// <summary>Public read-out of one kart (tests, TV, bots).</summary>
@@ -33,8 +37,9 @@ public readonly record struct PopKartInfo(int PlayerId, float X, float Y, float 
 /// <param name="K">Karts and gremlins, in the order given to Start.</param><param name="Bx">Item boxes up (1) or down (0), in the arena file order filtered by player count.</param>
 /// <param name="Pj">Things in play (snowballs, birds, bombs, puddles ...).</param><param name="Br">Indices (into Elements of the arena model) of broken ice plates.</param>
 /// <param name="Sg">Indices of smashed solids. Gs: indices of shut gates (PopArenaModel.Gates).</param><param name="Ev">Recent events.</param>
+/// <param name="Sa">Santa's flyover: the sleigh's path and the gifts falling or on the floor (null when the sky and the floor are empty).</param>
 public sealed record PopFrame(int T, float Tm, string Arena, float Left, float Zr, float Zn, float Zt, float Sk, int Al, float Ck, PopKart[] K, byte[] Bx, PopProj[] Pj,
-    int[] Br, int[] Sg, int[] Gs, FrameEvent[] Ev);
+    int[] Br, int[] Sg, int[] Gs, FrameEvent[] Ev, SantaWire? Sa = null);
 
 /// <param name="S">0 driving, 1 drifting, 2 airborne, 3 falling, 4 carried back, 5 knocked out (waiting to come back), 6 gone, 7 gremlin, 8 gremlin out (waiting), 9 gremlin wound.</param>
 /// <param name="B">Balloons. Iv: 1 while invulnerable (blinking). Gh: 1 ghost. Bo: 1 boosting. Rm: 1 ramming (a hit steals). Sh/Mi/Ho: shield, mirror star, holly wreath active. Or: orbiting snowballs.
@@ -47,8 +52,10 @@ public readonly record struct PopProj(int Ty, int O, float X, float Y, float Z, 
 /// <summary>Phone view: own kart in full, the 12 nearest at the call rate, everyone else at 1/12 of it.</summary>
 /// <remarks>All trailing fields are additive. <c>Sd</c> match seed and <c>Pc</c> player count (full messages only: the phone bakes the arena for that count and predicts gift boxes from the seed).
 /// The world state the TV frame carries, in compact form, in every message (null = none): <c>Bd</c> item boxes that are down, as 30-bit words (box n is bit n % 30 of word n / 30, in arena order
-/// for the player count), <c>Br</c> broken ice plates (indices into the baked elements), <c>Sg</c> smashed solids, <c>Gs</c> shut gates. The element clock is the message tick / 60.</remarks>
-public sealed record PopView(PopOwn Me, PopNear[] Near, PopFar[]? Far, PopProj[] Pj, string? Arena, float? Tl, int? Sd = null, int? Pc = null, int[]? Bd = null, int[]? Br = null, int[]? Sg = null, int[]? Gs = null);
+/// for the player count), <c>Br</c> broken ice plates (indices into the baked elements), <c>Sg</c> smashed solids, <c>Gs</c> shut gates. The element clock is the message tick / 60.
+/// <c>Sa</c> Santa's flyover (SantaSky.PhoneWire: absent = unchanged).</remarks>
+public sealed record PopView(PopOwn Me, PopNear[] Near, PopFar[]? Far, PopProj[] Pj, string? Arena, float? Tl, int? Sd = null, int? Pc = null, int[]? Bd = null, int[]? Br = null, int[]? Sg = null, int[]? Gs = null,
+    SantaWire? Sa = null);
 /// <param name="It">[item0, charges0, roulette0 seconds left, item1, charges1, roulette1].</param>
 /// <param name="Zr">Closed-zone radius now. Zt: seconds to the next closing (-1 none). Zw: seconds until your next zone pop (-1 not in a closed zone). Sk: Shake seconds left.
 /// Tg: player id of the ringed target (-1 none). Tal: talent index, Tc: talent cooldown seconds left (0 = ready). Sh/Mi/Ho: seconds left. Lv love-struck seconds, So soot seconds.
@@ -181,6 +188,7 @@ public partial class JinglePop : SimBase
         _order = Enumerable.Range(0, N).ToArray();
         _aliveCount = N;
         Rank();
+        SantaInit();
     }
 
     private static int IndexOf(RallyCar c) { for (int i = 0; i < RallyCars.All.Count; i++) if (RallyCars.All[i].Id == c.Id) return i; return 0; }
@@ -971,7 +979,7 @@ public partial class JinglePop : SimBase
         var sg = new List<int>(); for (int s = 0; s < _dyn.SolidGone.Length; s++) if (_dyn.SolidGone[s]) sg.Add(s);
         var gs = new List<int>(); for (int s = 0; s < _dyn.GateShut.Length; s++) if (_dyn.GateShut[s]) gs.Add(s);
         return new PopFrame(TickNo, R2(TickNo * Dt), _m.Data.Id, R2(MathF.Max(0, (_limitTicks - TickNo) * Dt)), R2(ClosedRadiusAt(TickNo)), zn, zt, R2(_shakeTicks * Dt), _aliveCount, R2(_clock), ks, bx,
-            ProjSnapshot(), br.ToArray(), sg.ToArray(), gs.ToArray(), RecentEvents());
+            ProjSnapshot(), br.ToArray(), sg.ToArray(), gs.ToArray(), RecentEvents(), _santa.Wire(TickNo));
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)

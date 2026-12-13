@@ -1,5 +1,6 @@
 // Party Elephant phone page: Jingle Pop 2D fallback view (no WebGL, or `?no3d`): a top-down canvas, heading up, centred on the player's kart.
 // Same interface as pop3d.js. The arena floors, ramps, spirals and the moving hazards are drawn flat; karts carry their balloon count.
+import { drawSanta2D } from './santa.js';
 import { slotInfo } from './widgets.js';
 import { SURF } from './rallytrack.js';
 import { armEndOf, trainCarAngles, pressStamping } from './popmodel.js';
@@ -87,6 +88,7 @@ export function createPop2D(opts) {
     model.boxes.forEach((b, i) => { if (state.bd && (state.bd[(i / 30) | 0] & (1 << i % 30))) return; const [bx, bz] = model.boxPos(b, t); circ(bx, bz, 1, '#FF7BAC', '#FFC93C'); });
     if (state.zr > 0 && state.zr < model.rimRadius - 0.5) { const [sx, sy] = toScr(0, 0); ctx.beginPath(); ctx.arc(sx, sy, model.rimRadius * px, 0, Math.PI * 2); ctx.arc(sx, sy, state.zr * px, 0, Math.PI * 2, true); ctx.globalAlpha = 0.55; ctx.fillStyle = '#5A3A28'; ctx.fill('evenodd'); ctx.globalAlpha = 1; }
     for (const p of state.pj || []) circ(p.x, p.z, p.ty === 9 ? 7.5 : 0.7, p.ty === 9 ? '#8FD8FF' : '#FFFFFF', '#3A2348', p.ty === 9 ? 0.4 : 1);
+    drawSanta2D(ctx, state.santa, toScr, px, sc);
     tags.length = 0;
     for (const o of state.others) { if (o.s >= 5 && o.s !== 7) continue; const [sx, sy] = toScr(o.x, o.z); if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue; dot(ctx, sx, sy, 11 * sc, o.slot, o.b); }
     ctx.save(); ctx.translate(cx, cy);
