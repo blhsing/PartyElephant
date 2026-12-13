@@ -33,7 +33,7 @@ void fragment() {
 		float edge = smoothstep(1.0, 0.82, max(e.x, e.y));
 		float stripe = smoothstep(0.96, 0.9, e.x);
 		ALBEDO = mix(vec3(0.12, 0.08, 0.02), base, c * stripe);
-		EMISSION = base * c * stripe * (1.2 + 0.6 * sin(TIME * 6.0 - p.y * 0.8));
+		EMISSION = base * c * stripe * (1.2 + 0.4 * sin(TIME * 2.0 - p.y * 0.5));
 		ALPHA = alpha * edge * (0.55 + 0.45 * c);
 		ROUGHNESS = 0.35;
 	} else if (kind == 1 || kind == 3) {
