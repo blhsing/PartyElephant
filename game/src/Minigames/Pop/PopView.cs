@@ -62,6 +62,7 @@ public partial class PopView : MgView
     private Node3D _world = null!;
     private SplitScreenGrid? _grid;
     private bool _split;
+    private PartyElephant.Game.Minigames.Shared.SantaFlyover? _santa;     // Santa's flyover (game/src/Minigames/Shared/SantaFlyover.cs)
     private Camera3D _cam = null!;
     private PopHud _hud = null!;
     private PopArenaScene _scene = null!;
@@ -133,6 +134,7 @@ public partial class PopView : MgView
         _world.AddChild(_proj);
         _world.AddChild(Fx);
         Fx.Layers = PopLayers.Live;
+        _santa = new PartyElephant.Game.Minigames.Shared.SantaFlyover(Fx, PopLayers.Live, "pop", 1.3f); _world.AddChild(_santa);
         HlBuild();
         _wipe = new ColorRect { Color = new Color(1, 1, 1, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         _wipe.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -234,6 +236,7 @@ public partial class PopView : MgView
             HlRecord(f);
         }
         _scene.Update(f, Age, 0.016);
+        _santa?.Frame(f.Sa);
         foreach (var e in Events.Take(f.Ev)) OnEvent(e, f);
     }
 
@@ -339,6 +342,10 @@ public partial class PopView : MgView
                 _dir.Incident(new PopIncident(PopIncidentKind.Shake, -1, -1, System.Numerics.Vector3.Zero, v));
                 Mg.Sfx("bump_big", -2, 0.6f, 1.0);
                 break;
+            case "santaStart": case "giftDrop": case "santaEnd": case "santaGift":
+                _santa?.Event(e.K, v, k?.Pos);
+                if (e.K == "santaStart") { Callout(I18n.T("mgScenes.pop.santa"), Mg.Gold); if (!_split && _rd.Busy && _rd.Info is { Reel: false }) _rd.Skip(); }   // the live sky shot wins over a replay
+                break;
             case "respawn": if (k is not null) Fx.Sparks(k.Pos + up * 0.6f, Mg.Gold, 8, 3f, 0.2f, 0.6f); break;
             case "drum": case "pad": if (k is not null && Near(k.Pos, 60)) Mg.Sfx("boing", -6, 1.2f, 0.1); break;
         }
@@ -406,6 +413,7 @@ public partial class PopView : MgView
         }
         PoseKarts(dt);
         UpdateHud(f, order, started);
+        _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended);
         UpdateTags(dt);
         _scene.SetOcclusion(Cams(), Subjects());
         if (_cutFlash > 0)
@@ -563,7 +571,7 @@ public partial class PopView : MgView
 
     private void UpdateTags(double dt)
     {
-        if (ReplayShown && _bcastTags is not null) { foreach (var t in _bcastTags.Tags.Values) t.Visible = false; return; }
+        if ((ReplayShown || _santa?.CutActive == true) && _bcastTags is not null) { foreach (var t in _bcastTags.Tags.Values) t.Visible = false; return; }
         if (_repTags is not null) foreach (var t in _repTags.Tags.Values) t.Visible = false;
         if (_split) { foreach (var c in _cells) DriveTags(c.Tags, 50, dt); }
         else DriveTags(_bcastTags!, N > 12 ? 52 : 70, dt);

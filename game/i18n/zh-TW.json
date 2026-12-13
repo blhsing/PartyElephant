@@ -251,12 +251,12 @@
     },
     "rally": {
       "lap": "第 {n}/{total} 圈", "finishIn": "{s} 秒後比賽結束", "finished": "完賽 {time}", "fell": "掉下去了！", "wrongWay": "跑反了！",
-      "crash": "{a} 撞車了！", "fellOff": "{a} 掉進深谷！", "lapStart": "{a} 進入第 {n} 圈", "lastLap": "最後一圈！",
+      "crash": "{a} 撞車了！", "fellOff": "{a} 掉進深谷！", "lapStart": "{a} 進入第 {n} 圈", "lastLap": "最後一圈！", "santa": "呵呵呵！聖誕老公公把禮物撒在賽道上！",
       "passes": "{a} 超過 {b}", "finishPlace": "{a} 第 {n} 名過線", "lastCall": "{a} 已到終點，最後機會！",
       "cam": { "grid": "起跑線", "leader": "領先者", "battle": "貼身肉搏", "crash": "撞車", "finish": "終點線", "winner": "冠軍", "heli": "空拍" }
     },
     "pop": {
-      "alive": "剩 {n} 人", "left": "剩餘", "gremlins": "發條小怪", "out": "出局", "pops": "戳破", "standings": "排名", "balloons": "氣球",
+      "alive": "剩 {n} 人", "santa": "呵呵呵！聖誕老公公把禮物撒進雪花球！", "left": "剩餘", "gremlins": "發條小怪", "out": "出局", "pops": "戳破", "standings": "排名", "balloons": "氣球",
       "cocoaRising": "熱可可正在上漲", "cocoaIn": "{s} 秒後縮圈", "cocoaClosed": "快回到圈內！", "shaking": "雪花球正在搖晃", "shakeEnds": "{s} 秒",
       "popBy": "{a} 戳破了 {b} 的氣球", "popLoses": "{b} 少了一顆氣球", "steals": "{a} 搶走 {b} 的氣球", "outBy": "{a} 淘汰了 {b}", "out1": "{b} 出局了！",
       "lastBalloon": "{a} 只剩最後一顆氣球！", "gremlinNow": "{a} 變成發條小怪了！", "burst": "發條小怪撞向 {b}！", "fell": "{a} 掉下去了！",

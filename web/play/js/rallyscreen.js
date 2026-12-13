@@ -9,6 +9,7 @@ import { h, t, env, prefs, savePrefs, getLang } from './base.js';
 import { icon, sheet, btn, slotInfo, slotMarker } from './widgets.js';
 import { S, send, slotOf, playerById, players, changed } from './store.js';
 import { motion, requestMotion, probeMotion, sensorsUsable } from './sensors.js';
+import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 import { TrackModel, mirrorTrack, SURF } from './rallytrack.js';
 import { CARS } from './rallykart.js';
@@ -57,6 +58,7 @@ export function makeDrive(mg, helpers = {}) {
     lastDraw: 0, lastHud: 0, fps: 60, frames: 0, t0: 0, pitch: 0, shown: null, lastView: 0, pending: null,
     sens: prefs.rallySens ?? 1, auto: !!prefs.rallyAuto, horizon: prefs.rallyHorizon !== false, touchPref: !!prefs.rallyTouch,
     lastPlace: 0, lastLap: 0, finishedShown: false, flashLap: 0, viewCount: 0, serverMe: null,
+    santa: new SantaState(), santaAt: -1e9, giftAt: -1e9,
   };
   steering.sens = st.sens;
 
@@ -249,6 +251,8 @@ export function makeDrive(mg, helpers = {}) {
       st.others.feed(v, now);
       st.predictor.rttMs = (S.conn && S.conn.rtt) || st.predictor.rttMs;
       st.predictor.onServer(v.me, v.k, now);
+      if (st.santa.feed(v.sa, v.k)) { st.santaAt = now; play('go', 0.7); }
+      if (v.sa !== undefined) st.predictor.setSanta(st.santa.gifts);
       st.lastView = now;
       if (v.me.lp !== st.lastLap && v.me.lp > 1) { st.lastLap = v.me.lp; st.flashLap = now; }
       st.lastLap = v.me.lp;
@@ -359,6 +363,8 @@ export function makeDrive(mg, helpers = {}) {
     if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; }
     else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; }
     else if (sm.wr) { text = '⚠ ' + t('rally.wrongWay') + ' ⚠'; cls = 'bad'; }
+    else if (now - st.giftAt < 1200) { text = t('rally.santaGift'); cls = 'good'; }
+    else if (now - st.santaAt < 3000) { text = t('rally.santa'); cls = 'good'; }
     else if (now - st.flashLap < 2500 && sm.lp >= st.laps) { text = t('rally.lastLap'); cls = 'good'; }
     else if (S.phase !== 'playing' && S.fb && S.fb.hint) { text = t(S.fb.hint); cls = 'info'; }
     if (text !== banner.dataset.t) { banner.dataset.t = text; banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
@@ -411,7 +417,10 @@ export function makeDrive(mg, helpers = {}) {
     const dtMs = lastNow ? Math.min(100, now - lastNow) : 16.7; lastNow = now;
     updatePad(now);
     const pr = st.predictor;
-    if (pr) pr.advance(now, padForPredictor);
+    if (pr) {
+      pr.advance(now, padForPredictor);
+      if (pr.events.length) { if (pr.events.includes('santaGift')) { st.giftAt = now; play('ready', 0.8); } pr.events.length = 0; }
+    }
     if (!st.t0) st.t0 = now;
     st.frames++;
     if (now - st.t0 > 2000 && !st.fpsDecided) { st.fpsMeasured = (st.frames * 1000) / (now - st.t0); st.fpsDecided = true; if (!env.qs.get('fps') && st.fpsMeasured < 40) st.fps = 30; }
@@ -442,7 +451,8 @@ export function makeDrive(mg, helpers = {}) {
     for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot: slotOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
     list.sort((a, b) => a.d - b.d);
     const roll = (steering.deg || 0) * Math.PI / 180;
-    st.renderer.render({ me, others: list, myslot: slotOf(S.playerId), roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer }, dt);
+    const stick = pr.elementClock() * 60;
+    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot: slotOf(S.playerId), roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer }, dt);
     drawOverlay(now, om);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

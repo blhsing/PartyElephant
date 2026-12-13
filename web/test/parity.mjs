@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import { TrackModel } from '../play/js/rallytrack.js';
 import { KartSim, CARS } from '../play/js/rallykart.js';
+import { parseSanta } from '../play/js/santa.js';
 import { buildElement, deckDown, trapOpen, platformCentre, platformVelocity, armEnd, ball, icicleState } from '../play/js/rallyelements.js';
 
 const root = new URL('.', import.meta.url);
@@ -65,13 +66,15 @@ export function runScenarios(suite, verbose = false) {
     const stride = sc.stride || 1, rows = sc.rows.map(row), ci = CAR.indexOf(sc.car);
     const kart = new KartSim(model, ci); kart.seed = 4; kart.playerId = 100;
     kart.load({ ...rows[0], car: ci, s: 0 });
+    if (sc.santa) kart.santa = parseSanta({ i: 0, t0: 0, t1: 0, p: null, g: sc.santa }).g;   // Santa's gifts on the road from tick 0
+    let santaTaken = 0;
     const inputs = []; for (const [n, st, b] of sc.runs) for (let t = 0; t < n; t++) inputs.push([st, b & 1, b & 2]);
     let max = 0, sum = 0, n = 0, endErr = 0, firstBad = -1, maxH = 0, vergeTicks = 0, grBad = 0, rtBad = 0, sfBad = 0, maxBo = 0, maxS = 0, trick = 0, hits = 0, pads = 0, roofs = 0, routes = 0, maxAir = 0, ticks = 0;
     let stBad = 0, stOn = 0, stSrv = 0, maxSpd = 0;
     const portEv = [];                                          // [tick, code] of the port's strip events
     for (let i = 1; i <= inputs.length; i++) {
       kart.tick(...inputs[i - 1]); ticks = i;
-      for (const e of kart.events) { if (e === 'strip') portEv.push([i, kart.stripCode()]); if (e === 'trick') trick++; else if (e === 'hit') hits++; else if (e === 'pad') pads++; else if (e === 'roof') roofs++; else if (e === 'route') routes++; }
+      for (const e of kart.events) { if (e === 'strip') portEv.push([i, kart.stripCode()]); if (e === 'trick') trick++; else if (e === 'hit') hits++; else if (e === 'pad') pads++; else if (e === 'roof') roofs++; else if (e === 'route') routes++; else if (e === 'santaGift') santaTaken++; }
       kart.events.length = 0;
       if (kart.state !== 'racing') break;
       if (kart.surface === 6) vergeTicks++;
@@ -101,7 +104,7 @@ export function runScenarios(suite, verbose = false) {
       let best = null; for (const [pt, pc] of portEv) if (pc === code && (best == null || Math.abs(pt - tk) < Math.abs(best))) best = pt - tk;
       return best;
     });
-    out.push({ name: sc.name, ticks, stBad, stOn, stSrv, maxSpd, evSrv: (sc.ev || []).filter((e) => e[0] <= ticks).length, evPort: portEv.length, evDt, maxErr: max, meanErr: n ? sum / n : 0, endErr, maxYErr: maxH, firstOver50cm: firstBad, vergeTicks, srvFall, portFall, grBad, rtBad, sfBad, maxBo, maxS, trick, hits, pads, roofs, routes, samples: n, rtEnd: rows[rows.length - 1].rt });
+    out.push({ name: sc.name, ticks, stBad, stOn, stSrv, maxSpd, evSrv: (sc.ev || []).filter((e) => e[0] <= ticks).length, evPort: portEv.length, evDt, maxErr: max, meanErr: n ? sum / n : 0, endErr, maxYErr: maxH, firstOver50cm: firstBad, vergeTicks, srvFall, portFall, grBad, rtBad, sfBad, maxBo, maxS, trick, hits, pads, roofs, routes, santaTaken, srvTaken: sc.santaTaken ? sc.santaTaken.length : 0, samples: n, rtEnd: rows[rows.length - 1].rt });
   }
   return out;
 }

@@ -538,16 +538,25 @@ public sealed partial class RallyTrackScene
         var c = cols[e.Index % cols.Length];
         var art = RallyProps.Get(e.Index % 3 == 0 ? "wk_gift_box_spin" : e.Index % 3 == 1 ? "wk_gift_box_boost" : "wk_gift_box_sticky");
         MeshInstance3D node;
-        if (art.FromGlb) { node = new MeshInstance3D { Name = name, Mesh = art.Near }; Root.AddChild(node); node.Scale = Vector3.One * (2.2f / Math.Max(0.5f, art.Height)); }
+        float bottom;      // the model's lowest point below its origin (m, after scaling)
+        if (art.FromGlb)
+        {
+            node = new MeshInstance3D { Name = name, Mesh = art.Near }; Root.AddChild(node);
+            float sc = 2.2f / Math.Max(0.5f, art.Height);
+            node.Scale = Vector3.One * sc;
+            bottom = art.Bounds.Position.Y * sc;
+        }
         else
         {
             var mm = new MgMesh().Gift(new Vector3(0, -1.0f, 0), new Vector3(2f, 2f, 2f), c, Mg.Snow);
             node = Holder(name, mm.Build());
+            bottom = -2.0f;
         }
-        float baseY = centre.Y + 1.6f;
+        // the box sits just above the road and hovers a few centimetres (never sinks into it)
+        float baseY = centre.Y + 0.08f - bottom;
         node.Position = new Vector3(centre.X, baseY, centre.Z);
         int idx = e.Index;
-        _elementUpdaters.Add(t => { node.Position = new Vector3(centre.X, baseY + MathF.Sin(t * 2.2f + idx) * 0.25f, centre.Z); node.Rotation = new Vector3(0, t * 1.1f + idx, 0); });
+        _elementUpdaters.Add(t => { node.Position = new Vector3(centre.X, baseY + (0.5f + 0.5f * MathF.Sin(t * 2.2f + idx)) * 0.08f, centre.Z); node.Rotation = new Vector3(0, t * 1.1f + idx, 0); });
         M(Layer.Glow, centre).Sphere(0.18f, centre + up * 0.15f, new Color("FFE08A"), null, 6);
         AddSite(centre + up * 2f, c.Lightened(0.3f), 10f, 0.9f);
     }

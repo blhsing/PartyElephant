@@ -112,6 +112,7 @@ public partial class RallyView : MgView
         if (_rmusic.FinalLap) Mg.MusicIntensity(true, 1.2f);
     }
     private readonly Dictionary<int, int> _placeOwner = new();
+    private PartyElephant.Game.Minigames.Shared.SantaFlyover? _santa;     // Santa's flyover (game/src/Minigames/Shared/SantaFlyover.cs)
     private double _confettiAt;
 
     protected override int ParticleCapacity => 2600;
@@ -242,6 +243,7 @@ public partial class RallyView : MgView
         _hud.Laps = f.Laps;
 
         if (_split) BuildCells(f);
+        _santa = new PartyElephant.Game.Minigames.Shared.SantaFlyover(Fx, LiveLayer, "rally", 1.7f); _world.AddChild(_santa);
         HlSceneReady();
         Log.Info("rally", $"scene ready in {(Log.Now - t0) * 1000:0} ms: {_scene.Root.GetChildCount()} track nodes, {N} karts");
     }
@@ -286,6 +288,7 @@ public partial class RallyView : MgView
                 k.Ghost = rk.Gh != 0; k.FinishTime = rk.Ft;
             }
         }
+        _santa?.Frame(f.Sa);
         foreach (var e in Events.Take(f.Ev)) OnEvent(e, f);
     }
 
@@ -354,6 +357,10 @@ public partial class RallyView : MgView
                     Mg.Sfx(v == 1 ? "cheer_big" : "cheer_small", -4, 1f, 0.5);
                 }
                 break;
+            case "santaStart": case "giftDrop": case "santaEnd": case "santaGift":
+                _santa?.Event(e.K, v, k?.Pos);
+                if (e.K == "santaStart") { Callout(I18n.T("mgScenes.rally.santa"), Mg.Gold); if (!_split && _rd.Busy && _rd.Info is { Reel: false }) _rd.Skip(); }   // the live sky shot wins over a replay
+                break;
             case "lastCall":
                 if (!_lastCallShown && k is not null)
                 {
@@ -410,6 +417,7 @@ public partial class RallyView : MgView
         UpdateSpray(dt);
         UpdateSkids(dt);
         UpdateHud(f, order, started);
+        _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended);
         UpdateTags(dt);
         // the sky follows whichever camera looks (it is huge: only the horizon matters)
         _sky.GlobalPosition = _split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition;
@@ -792,7 +800,7 @@ public partial class RallyView : MgView
 
     private void UpdateTags(double dt)
     {
-        if (ReplayShown && _bcastTags is not null) { foreach (var t in _bcastTags.Tags.Values) t.Visible = false; return; }
+        if ((ReplayShown || _santa?.CutActive == true) && _bcastTags is not null) { foreach (var t in _bcastTags.Tags.Values) t.Visible = false; return; }
         if (_repTags is not null) foreach (var t in _repTags.Tags.Values) t.Visible = false;
         if (_split) { foreach (var c in _cells) DriveTags(c.Tags, 52, dt); }
         else DriveTags(_bcastTags!, 78, dt);

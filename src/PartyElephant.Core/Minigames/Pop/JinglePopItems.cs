@@ -62,7 +62,7 @@ public partial class JinglePop
     private void PickUp(int i, int box, int slot)
     {
         var k = _k[i];
-        _boxReady[box] = TickNo + 6 * Hz;
+        if (box >= 0) _boxReady[box] = TickNo + 6 * Hz;
         int col = k.Balloons >= 3 ? 0 : k.Balloons == 2 ? 1 : 2;
         bool grem = GremlinCount > 0;
         int total = 0;
@@ -547,7 +547,7 @@ public partial class JinglePop
             if (dx * dx + dz * dz < 60f * 60f) pj.Add(new PopProj(p.Type, p.Owner < 0 ? -1 : P[p.Owner].PlayerId, R2(p.X), R2(p.Y), R2(p.Z), R2(Math.Clamp(p.Age / (float)Math.Max(1, p.Life), 0f, 1f)), R2(p.X2), R2(p.Z2)));
         }
         return new PopView(me, near, far, pj.ToArray(), full ? _m.Data.Id : null, full ? TimeLimit : null, full ? Seed : null, full ? N : null,
-            BoxesDownWords(), IndexList(_dyn.PlateBroken), IndexList(_dyn.SolidGone), IndexList(_dyn.GateShut));
+            BoxesDownWords(), IndexList(_dyn.PlateBroken), IndexList(_dyn.SolidGone), IndexList(_dyn.GateShut), _santa.PhoneWire(TickNo, full, 0f, 0f, 0f));
     }
 
     /// <summary>Item boxes that are down as 30-bit words (null when every box is up).</summary>

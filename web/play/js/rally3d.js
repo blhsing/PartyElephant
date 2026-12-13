@@ -9,6 +9,7 @@
 //
 //   const v = createRally3D({ model, night, onLost });   // throws when WebGL or a shader fails (caller falls back to 2D)
 //   host.append(v.el);  v.render(state, dtSec);  v.tags  // projected kart tags of the last frame
+import { buildSleighGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, ATTR, compile, geoMesh, slotColors, frustumPlanes, sphereVisible, chunkGeo } from './gl3d.js';
 import { wrapAngle } from './rallytrack.js';
 import { WheelTracker, SnowSpray } from './kartfx.js';
@@ -292,6 +293,7 @@ export function createRally3D(opts) {
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(geoMesh(gl, buildKartGeo(i)));
   meshes.box = geoMesh(gl, new Geo().box([1.3, 1.3, 1.3], [0, 0, 0], col(PAL.red)).box([0.28, 1.34, 1.34], [0, 0, 0], col(PAL.gold)).box([1.34, 1.34, 0.28], [0, 0, 0], col(PAL.gold)));
   meshes.wheel = geoMesh(gl, buildWheelGeo());
+  meshes.sleigh = geoMesh(gl, buildSleighGeo()); meshes.gift = geoMesh(gl, buildGiftGeo()); meshes.chute = geoMesh(gl, buildChuteGeo());
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
   let sweepT = 0;
   meshes.flame = geoMesh(gl, new Geo().cyl(0.02, 0.35, 1.6, [0, 0, 0], [1, 1, 1, T1], 8, [90, 0, 0]));
@@ -434,8 +436,11 @@ export function createRally3D(opts) {
       if (cull && !sphereVisible(cull, p.x, p.y + 1.3, p.z, 1.3)) continue;
       seen.boxes++;
       const a = state.t * 1.6 + i;
-      drawAt(meshes.box, [p.x, p.y + 1.3 + Math.sin(a * 1.5) * 0.15, p.z], a, 0.3, 1, neutral);
+      drawAt(meshes.box, [p.x, p.y + 0.75 + (0.5 + 0.5 * Math.sin(a * 1.5)) * 0.07, p.z], a, 0.08, 1, neutral);   // just clear of the road, as on the TV
     }
+
+    // Santa's sleigh and the presents he drops (santa.js, at the server tick of the shown kart)
+    seen.santa = drawSanta(state.santa, meshes, drawAt, neutral, state.t, (x, y, z, r) => Math.hypot(x - me.x, z - me.z) - r < fogFar && (!cull || sphereVisible(cull, x, y, z, r)));
 
     // moving parts of the elements, at the clock of the shown kart
     for (const d of elementDraws(model, eclock, me.x, me.z, fogFar)) {

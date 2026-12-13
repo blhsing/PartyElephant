@@ -53,6 +53,8 @@ public static class TemplateLines
         ["rally.finish"] = ["{name}衝過終點線了！", "{name}完賽！太精彩了！", "終點線到了，{name}跑完全程！"],
         ["rally.lastCall"] = ["有人衝過終點了！倒數開始，大家快追！", "第一名衝線！其他人還剩三十秒！"],
         ["rally.fell"] = ["{name}飛出賽道了！等小精靈接回來！", "啊！{name}掉下去了！好可惜！", "{name}衝過頭掉出去了！"],
+        ["rally.santaStart"] = ["呵呵呵！聖誕老公公駕著雪橇飛過來了！", "抬頭看！馴鹿拉著雪橇從天上飛過，禮物要掉下來囉！"],
+        ["rally.santaGift"] = ["{name}撿到聖誕老公公的禮物，加速衝出去！", "{name}接住天上掉下來的禮物！"],
         ["rally.idle"] = ["小提醒：轉彎時同時按油門和煞車，就會漂移喔！", "漂移放開的時候會加速，記得抓時機！", "別貼著邊邊跑，掉下去會浪費好幾秒！"],
 
         ["pop.start"] = ["叮噹爆爆樂開打！守好你的三顆氣球！", "氣球大戰開始！戳破別人，保護自己！"],
@@ -65,6 +67,8 @@ public static class TemplateLines
         ["pop.gremlin"] = ["{name}變成發條小怪獸，專門來找麻煩！", "小怪獸{name}出動了！大家小心！"],
         ["pop.reflect"] = ["{name}的鏡子星星把攻擊彈回去了！", "反彈！{name}原封不動奉還！"],
         ["pop.bang"] = ["禮物炸彈爆炸了！", "轟！{name}的禮物炸彈開花了！"],
+        ["pop.santaStart"] = ["呵呵呵！聖誕老公公飛過雪花球，禮物撒下來了！", "馴鹿雪橇來了！快去搶天上掉下來的禮物！"],
+        ["pop.santaGift"] = ["{name}搶到聖誕老公公的禮物！", "{name}撿走一份天降禮物！"],
         ["pop.idle"] = ["小提醒：從上面跳下去踩人，也能搶氣球喔！", "只剩一顆氣球的時候，躲起來撿道具箱！", "掉進外圈的熱可可會被扣氣球，往中間靠！"],
 
         ["*.winner"] = ["恭喜{name}拿下這一局！太猛了！", "{name}奪冠！掌聲在哪裡！", "第一名是{name}！太精彩了！"],
@@ -128,6 +132,8 @@ public static class TemplateLines
         ["rally.finish"] = ["{name} crosses the finish line!", "{name} is home! What a race!", "The flag falls for {name}!"],
         ["rally.lastCall"] = ["Someone is over the line! The countdown is on, chase!", "First across! Everyone else has thirty seconds!"],
         ["rally.fell"] = ["{name} flies off the track! The elves are coming!", "Oh! {name} has fallen off! So close!", "{name} overcooks it and drops off the edge!"],
+        ["rally.santaStart"] = ["Ho ho ho! Santa's sleigh is flying over the track!", "Look up! The reindeer are pulling Santa across the sky, and the presents are coming down!"],
+        ["rally.santaGift"] = ["{name} grabs one of Santa's presents and rockets away!", "{name} catches a present straight from the sky!"],
         ["rally.idle"] = ["Tip: hold gas and brake while turning to drift!", "Let go of a drift to get a boost, so time it well!", "Keep off the edges, a fall costs you seconds!"],
 
         ["pop.start"] = ["Jingle Pop is on! Guard your three balloons!", "Balloon battle begins! Pop theirs, protect yours!"],
@@ -140,6 +146,8 @@ public static class TemplateLines
         ["pop.gremlin"] = ["{name} is a clockwork gremlin now, looking for trouble!", "Gremlin {name} is on the loose, watch out!"],
         ["pop.reflect"] = ["{name} bounces the attack straight back with a mirror star!", "Reflected! {name} sends it right back!"],
         ["pop.bang"] = ["The present bomb goes off!", "Boom! {name}'s present bomb blows!"],
+        ["pop.santaStart"] = ["Ho ho ho! Santa flies over the snow globe and the presents rain down!", "Here comes the reindeer sleigh! Grab the presents falling from the sky!"],
+        ["pop.santaGift"] = ["{name} snaps up one of Santa's presents!", "{name} picks up a present from the sky!"],
         ["pop.idle"] = ["Tip: land on top of a rival to steal a balloon!", "Down to one balloon? Hide and grab an item box!", "The cocoa in the outer ring costs balloons, stay inside!"],
 
         ["*.winner"] = ["Congratulations {name} for winning this round! Superb!", "{name} takes the crown! Where is the applause!", "First place goes to {name}! What a show!"],

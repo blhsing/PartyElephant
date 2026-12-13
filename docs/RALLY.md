@@ -335,3 +335,42 @@ Cars carry NO baked driver: place the player avatar (about 1 unit tall) with its
 - Tunnels and galleries: outer faces are Rock030 strata with snow ledges (`RockSkin`), interiors are brick courses; no flat painted walls.
 - Item boxes: seven wrapping styles plus a red-and-white risky box, each with a bow; one MultiMesh per style.
 - Debug switches: `--rally-hide=<node path part>`, `--rally-dump-big`, `--rally-tour-only=a,b`, `--rally-night=0|1`, `--rally-track=<id>`.
+
+## Santa's flyover (Rally and Pop)
+
+Two or three times a race (Jingle Pop: about once a minute) Santa's sleigh flies a seeded path across the sky and drops presents. Never in
+practice. Code: `SantaSky` (`src/PartyElephant.Core/Minigames/Common/SantaSky.cs`), `JingleRally.Santa.cs`, `JinglePop.Santa.cs`; phones
+`web/play/js/santa.js` (+ `santa3d.js`); TV `game/src/Minigames/Shared/SantaFlyover.cs`.
+
+- **Schedule.** Rally: 2 or 3 passes (seeded), the first 15..30 s after the start, the rest spread over the estimated race (laps x lap / 21 m/s)
+  with a little jitter. A pass is skipped when the leader has less than 350 m to the flag or less than 20 s of the finish countdown is left.
+  Pass 1 flies ahead of the middle of the field, pass 2 ahead of the leader, pass 3 ahead of the last kart. Pop: first pass 20..45 s in, then
+  every 45..60 s, none in the last 18 s. Tests and tools: `RallyOptions.SantaAt` / `PopOptions.SantaAt` (seconds; also in practice), `Santa = false` turns it off.
+- **Path.** Rally: 11 points along the main loop's centreline from 40 m behind to 440 m ahead of the reference kart, 24 m above the highest
+  of three neighbouring road samples, flown at 45 m/s. Pop: a chord through the dome at a seeded angle, a little off centre, from 0.85 R to
+  0.85 R, 13 m above the highest floor (+4 m in the middle), at least 8 s.
+- **Presents.** 6 + players / 6 (6..12) per pass. Rally: spread over 180..400 m ahead of the reference kart in golden-ratio lanes; a spot is
+  kept only on plain road for the present's whole life: ground at and 3 m either side, inside the road edge, no roof, no jump ramp, no element
+  (strips allowed) within its reach + 4 m, timed ground (trapdoor, bridge) solid for its life, no other road above. Pop: along the chord with a
+  lateral spread; topmost surface a plain floor (no lift, trapdoor, ice plate, element footprint, solid, carousel ring, item box within 3 m), inside
+  the open zone at landing and at expiry minus 3 m. A present leaves the sleigh when it is nearest the landing spot, falls 1.5..2.5 s (seeded) and
+  waits 20 s on the ground.
+- **Taking one.** Radius 1.9 m, height 1.8 m, after the landing tick; one per kart per 3 s (so one kart cannot sweep a drop). Rally: the gift
+  box boost (1.4 s at 0.9) and haptic `boost`; Pop: an item exactly like an item box (a free slot needed). Everyone gets haptic `bell` (no buzz) when
+  a pass starts.
+- **Events.** `santaStart` (v = pass), `giftDrop` (v = present id), `santaEnd` (v = pass), `santaGift` (p = the taker, v = present id).
+  Broadcast significance 0.7 / 0.3 with host lines `rally.santaStart`, `rally.santaGift`, `pop.santaStart`, `pop.santaGift`.
+- **Wire.** `Sa` = `SantaWire {i, t0, t1, p, g}` on the TV frame (every frame; null = empty sky and road) and on the phone view: `i` pass in the
+  sky (0 = none), `t0`/`t1` its ticks, `p` path x y z triples (constant speed, `SantaPath.At`), `g` 7 numbers per present that left the sleigh:
+  id, x, y, z (landing), drop tick, land tick, expire tick. Phones get it on full messages, every 12th message and for 20 ticks after any change
+  (absent = unchanged; an empty one = clear); Rally sends presents within 140 m only.
+- **Phone.** `KartSim` picks presents up as the server does (after the substeps, same cooldown) so the boost is predicted; parity scenarios
+  `santa_gifts*` in `rally-vectors.json` (`tools/rally-phone`). Banner `rally.santa` / `pop.santa`, `rally.santaGift`; the sleigh, falling presents
+  under a ribbon parachute and landed ones are drawn in the 3D and 2D views.
+- **TV.** `SantaFlyover` flies `sky_santa_sleigh.glb` (rally assets: origin at the sleigh, team 15.8 m ahead along glTF +Z, turned half a turn like the other art;
+  clip `fly_loop` looped, sparkles from its `Trail` empty; `sky_santa_sleigh_lod.glb` beyond 120 m x the view's scale by visibility ranges) or a
+  procedural sleigh with Santa, sack and five reindeer (Rudolph's nose glows); sparkle trail, presents (the gift box `wk_gift_box_boost`) tumbling under a ribbon parachute, snow puff and
+  ring on landing, confetti when taken, `santa_bells` loop on the sleigh (3D), `santa_hohoho` at the start and half way, a 3.4 s sky shot
+  0.7 s after the start (a running replay, not the end reel, is cut short for it; never in split screen or after the end; kart tags hidden
+  meanwhile), callout `mgScenes.*.santa`. `--santa-snap=DIR` saves the window during the sky shot and once two landed presents are in the live
+  picture (`--autoplay --autoplay-humans=0` gives the broadcast director rather than split screen). Sounds are synthesized by `tools/audio` (`dotnet run -- sfx santa_hohoho santa_bells`).

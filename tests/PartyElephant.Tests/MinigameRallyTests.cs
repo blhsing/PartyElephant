@@ -520,7 +520,7 @@ public class MinigameRallyTests
     {
         double Lap(BotSkill level, int seed)
         {
-            var r = new Race(1, seed, new RallyOptions { Laps = 2 }) { Skill = level };
+            var r = new Race(1, seed, new RallyOptions { Laps = 2, Santa = false }) { Skill = level };   // no Santa: his gift boosts would blur the skill levels
             r.Run(500 * 60);
             Assert.True(r.G.IsFinished, level.ToString());
             return ((RallyFrame)r.G.Snapshot()).K[0].Ft / 2.0;
@@ -1075,7 +1075,7 @@ public class MinigameRallyTests
         Assert.All(kinds["lap"], e => Assert.InRange(e.V!.Value, 1f, 3f));
         Assert.All(kinds["boost"], e => Assert.InRange(e.V!.Value, 0f, 3f));
         Assert.All(kinds["bump"], e => Assert.True(e.V > 3.5f));                        // V = closing speed, small touches are not called
-        Assert.All(kinds.Values.SelectMany(x => x).Where(e => e.K != "end" && e.K != "lastCall"), e => Assert.True(e.P >= 0));
+        Assert.All(kinds.Values.SelectMany(x => x).Where(e => e.K is not ("end" or "lastCall" or "santaStart" or "giftDrop" or "santaEnd")), e => Assert.True(e.P >= 0));
         // every actor is a real participant
         var ids = rr.Players.Select(p => p.PlayerId).ToHashSet();
         Assert.All(kinds["overtake"], e => Assert.Contains(e.P, ids));
