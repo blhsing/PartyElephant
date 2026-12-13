@@ -452,7 +452,7 @@ public partial class JinglePop : SimBase, IKartGround
         float err = RallyTrackModel.Wrap(desired - k.Psi);
         k.Steer = k.SpinTicks > 0 || k.B.Tumbling ? 0f : Math.Clamp(err * 1.6f, -1f, 1f);
         // slower on a tight circle and while it swings round to it (the turn radius grows with the square of the speed; ice grips little)
-        float want = MathF.Min(CruiseSpeed, 2.2f + k.CelR * 0.6f) * (MathF.Abs(err) > 0.6f ? 0.6f : 1f);
+        float want = MathF.Min(CruiseSpeed, 2.2f + k.CelR * 0.6f) * (MathF.Abs(err) > 0.6f ? 0.75f : 1f);
         k.Accel = v < want && k.SpinTicks == 0;
         k.Brake = vf > want + 3f;                                     // only to slow down, never into reverse
         if (k.Brake) k.Accel = false;

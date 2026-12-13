@@ -40,6 +40,7 @@ public partial class RallyView
         _celebAt = Age; _celebBeat = 0; _celebBeatAt = Age; _celebFxAt = Age;
         _dir.Celebrate(w.Id);
         if (!_split && _rd.Busy && _rd.Info is { Reel: false }) _rd.Skip();      // the live winner wins over an instant replay
+        _ov?.HideLowerThird(); _ov?.HideCard();                                   // nothing from the last fight left over the winner
         _celebRigs.Reset();
         _soloPlaced = false;
         _celebSide = CelebSide(w);
