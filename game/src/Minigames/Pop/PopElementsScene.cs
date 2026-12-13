@@ -576,9 +576,9 @@ public sealed partial class PopArenaScene
             if (Math.Abs(target - _boxS[i]) < (float)dt * rate) _boxS[i] = target;
             float s = _boxS[i];
             float sc = s <= 0f ? 0f : Mg.Smooth(s) * (1f + (up ? 0.22f * MathF.Sin(MathF.PI * s) : 0f));
-            float bob = 0.22f * MathF.Sin(f.Ck * 2.4f + i * 1.7f);
+            float bob = 0.07f * (0.5f + 0.5f * MathF.Sin(f.Ck * 2.4f + i * 1.7f));     // a gentle hover just above the floor
             float spin = f.Ck * 1.6f + i * 0.9f;
-            var pos = new Vector3(bx, gy + 0.55f + bob, bz);
+            var pos = new Vector3(bx, gy + 0.1f + bob, bz);                             // the model stands on its own base
             _boxPos[i] = new Vector3(bx, gy + 1.3f, bz);
             var basis = new Basis(Vector3.Up, spin).Scaled(new Vector3(sc, sc, sc)) * new Basis(Vector3.Right, 0.0f);
             var t = new Transform3D(basis, pos);

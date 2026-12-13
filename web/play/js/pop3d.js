@@ -544,7 +544,7 @@ export function createPop3D(opts) {
           }
           break;
         }
-        case 'giftBox': { if (!vis(e.x, p.y + 1, e.z, 2)) break; drawAt(meshes.u.gift, [e.x, p.y + 1.1 + Math.sin(t * 2 + i) * 0.12, e.z], t * 1.2 + i, 0.2, [1.2, 1.2, 1.2], i % 2 ? C.red : tc(P.blue)); break; }
+        case 'giftBox': { if (!vis(e.x, p.y + 1, e.z, 2)) break; drawAt(meshes.u.gift, [e.x, p.y + 0.7 + (0.5 + 0.5 * Math.sin(t * 2 + i)) * 0.06, e.z], t * 1.2 + i, 0.05, [1.2, 1.2, 1.2], i % 2 ? C.red : tc(P.blue)); break; }
         default: break;
       }
     }
@@ -579,7 +579,7 @@ export function createPop3D(opts) {
       const b = boxes[i], [bx, bz] = model.boxPos(b, t);
       if (!vis(bx, b.y + 1.3, bz, 1.4)) continue;
       const a = t * 1.6 + i;
-      drawAt(meshes.u.itemBox, [bx, b.y + 1.3 + Math.sin(a * 1.5) * 0.15, bz], a, 0.3, [1, 1, 1], NEUTRAL);
+      drawAt(meshes.u.itemBox, [bx, b.y + 0.75 + (0.5 + 0.5 * Math.sin(a * 1.5)) * 0.07, bz], a, 0.05, [1, 1, 1], NEUTRAL);   // just clear of the floor
     }
   }
 
