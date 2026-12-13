@@ -71,6 +71,7 @@ public partial class PopView
                 AudioListenerEnable3D = false, HandleInputLocally = false, GuiDisableInput = true, OwnWorld3D = false,
             };
             _pipCam = new Camera3D { Name = "PipCam", Fov = 55, Near = 0.4f, Far = 900, CullMask = PopLayers.World | PopLayers.Live, Current = true };
+            _scene.ApplyTo(_pipCam);
             _pipVp.AddChild(_pipCam);
             AddChild(_pipVp);
             _ov.PipView = _pipVp;
@@ -392,8 +393,9 @@ public partial class PopView
         var rin = new RigIn(seg.Rig, _rd.SegmentReal, sub, other, ev.Pos, new SNum.Vector3(_repFwd0.X, _repFwd0.Y, _repFwd0.Z), seg.Side, null,
             ev.Pos, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sa.Value.X, sa.Value.Z));
         var pose2 = _repRigs.Compute(rin, dt);
-        var look = new Vector3(pose2.Look.X, pose2.Look.Y, pose2.Look.Z);
-        var pos2 = ClearCamera(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), new Vector3(sa.Value.X, sa.Value.Y + 1.2f, sa.Value.Z));
+        var subjPt = new Vector3(sa.Value.X, sa.Value.Y + 1.2f, sa.Value.Z);
+        var look = ClampLook(new Vector3(pose2.Look.X, pose2.Look.Y, pose2.Look.Z), subjPt, 3.2f);
+        var pos2 = ClearCamera(LimitElevation(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, 12.5f), subjPt, 38), subjPt);
         // never sit inside another kart
         foreach (var ks in _repState)
         {
@@ -410,6 +412,8 @@ public partial class PopView
             _rcLook = _rcLook.Lerp(look, Mg.Damp(Math.Max(pose2.LookRate, 3), dt));
             _rcFov = Mathf.Lerp(_rcFov, pose2.Fov, Mg.Damp(4, dt));
         }
+        _rcPos = AvoidKarts(KeepInGlobe(ClearCamera(_rcPos, subjPt)), _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)));
+        if (_hlStats && _rd.Info is { } dbg) Log.Info("pop", $"replay cam rig={seg.Rig} actor=({sa.Value.X:0.0},{sa.Value.Y:0.0},{sa.Value.Z:0.0}) cam=({_rcPos.X:0.0},{_rcPos.Y:0.0},{_rcPos.Z:0.0}) dist={(_rcPos - subjPt).Length():0.0} fov={_rcFov:0}");
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, Vector3.Up);
         _hud.CamLabel = I18n.T("mgScenes.hl.cam." + seg.Rig);

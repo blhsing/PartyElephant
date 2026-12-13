@@ -67,6 +67,8 @@ public partial class PopView : MgView
     private PopArenaModel _model = null!;
     private PopFx _pfx = null!;
     private PopProjectileLayer _proj = null!;
+    private PopTrackLayer _tracks = null!;
+    private int _frameNo;
     private readonly List<Cell> _cells = new();
     private TagLayer? _bcastTags;
     private ColorRect _wipe = null!;
@@ -123,6 +125,9 @@ public partial class PopView : MgView
         }
         _pfx = new PopFx(PopLayers.Live) { Name = "PopFx" };
         _world.AddChild(_pfx);
+        _pfx.SnowLight = SnowLightOf(_scene.Sun);
+        _tracks = new PopTrackLayer(PopLayers.Live) { Name = "PopTracks" };
+        _world.AddChild(_tracks);
         _proj = new PopProjectileLayer(PopLayers.Live);
         _world.AddChild(_proj);
         _world.AddChild(Fx);
@@ -177,7 +182,7 @@ public partial class PopView : MgView
             var pk = f.K.FirstOrDefault(x => x.Id == p.Id);
             int car = pk.Id == p.Id ? pk.Car : 0;
             var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car };
-            k.Rig = new PopKartRig(p.Id, k.Seat, p.Name, p.AvatarId, car, PopLayers.Live, _world) { Fx = _pfx };
+            k.Rig = new PopKartRig(p.Id, k.Seat, p.Name, p.AvatarId, car, PopLayers.Live, _world) { Fx = _pfx, Tracks = _tracks };
             k.Rig.BalloonLost += (pos, col, idx) => OnBalloonLost(k, pos, col);
             _list.Add(k);
             _byId[k.Id] = k;
@@ -445,8 +450,30 @@ public partial class PopView : MgView
         return Mathf.Clamp(Mathf.Atan2(g1.Y - g0.Y, 2.2f), -0.7f, 0.7f);
     }
 
+    private static Color SnowLightOf(DirectionalLight3D sun)
+    {
+        var c = sun.LightColor.Lerp(Colors.White, 0.55f);
+        float e = Mathf.Clamp(0.45f + sun.LightEnergy * 0.35f, 0.65f, 1.1f);
+        return new Color(c.R * e, c.G * e, c.B * e);
+    }
+
+    /// <summary>0 snow, 1 ice, 2 slush, 3 deep snow (the spray and tracks of the kart rig).</summary>
+    private int SurfaceOf(K k)
+    {
+        if (k.State is 2 or 3 or 4) return 0;
+        var g = _model.GroundAt(k.Pos.X, k.Pos.Z, k.Pos.Y + 0.9f, null);
+        return _model.SurfaceAt(k.Pos.X, k.Pos.Z, k.Pos.Y, g) switch
+        {
+            RallySurface.Ice or RallySurface.Icing => 1,
+            RallySurface.Slush or RallySurface.Mud => 2,
+            RallySurface.DeepSnow => 3,
+            _ => 0,
+        };
+    }
+
     private void PoseKarts(double dt)
     {
+        _frameNo++;
         var cams = Cams();
         foreach (var k in _list)
         {
@@ -461,6 +488,7 @@ public partial class PopView : MgView
                 Pos = k.Pos + new Vector3(0, rel, 0), Vel = k.Vel, Yaw = k.Yaw, Pitch = k.Pitch, Roll = k.Roll, Speed = k.Speed,
                 Invuln = rk.Iv != 0, Ghost = rk.Gh != 0, Boost = rk.Bo != 0, Ram = rk.Rm != 0, Shield = rk.Sh != 0, Mirror = rk.Mi != 0, Holly = rk.Ho != 0,
             };
+            if ((_frameNo + k.Index) % 6 == 0 || camDist < 25) k.Rig.Surface = SurfaceOf(k);
             k.Rig.GroundY = k.GroundY + rel;
             k.Rig.Apply(pose, dt, Age, camDist, k.State != 6 && !ReplayShown);
         }
@@ -482,6 +510,7 @@ public partial class PopView : MgView
             if (Find(_dir.Target) is { } t1) l.Add(t1.Pos);
             if (Find(_dir.Target2) is { } t2) l.Add(t2.Pos);
             if (_hl.Current is { } s && Find(s.Subject) is { } hs) l.Add(hs.Pos);
+            if (ReplayShown) foreach (var rs in _repState) if (_rd.Segment is { } sg && (rs.Id == sg.Clip.Event.Actor || rs.Id == sg.Clip.Event.Other)) l.Add(new Vector3(rs.X, rs.Y, rs.Z));
         }
         return l;
     }

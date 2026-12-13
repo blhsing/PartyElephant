@@ -238,6 +238,7 @@ public partial class PopView
         }
 
         // clearance: never inside terrain or props, never blocked
+        if (hasSubject && hlNow) { pos = LimitElevation(LimitDist(pos, subject + up * 1.0f, 12.5f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, 3.2f); }
         float subjY = hasSubject ? subject.Y : 0;
         if (hasSubject) pos = ClearCamera(pos, subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f));
         else pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.6f);
@@ -249,6 +250,11 @@ public partial class PopView
             _cPos = posRate <= 0 ? _cPos : posRate >= 40 ? pos : _cPos.Lerp(pos, Mg.Damp(posRate, dt));
             _cLook = posRate >= 40 && lookRate >= 40 ? look : _cLook.Lerp(look, Mg.Damp(lookRate, dt));
             _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(3, dt));
+        }
+        if (hasSubject)
+        {
+            var sp = subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f);
+            _cPos = AvoidKarts(KeepInGlobe(ClearCamera(_cPos, sp)), _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos));
         }
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         _cam.Fov = _cFov;
@@ -271,6 +277,34 @@ public partial class PopView
         return p;
     }
 
+    /// <summary>Keeps a shot from looking steeply down on its subject (a balloon in the lens, a kart seen from straight above).</summary>
+    private static Vector3 LimitElevation(Vector3 pos, Vector3 subject, float maxDeg)
+    {
+        var d = pos - subject;
+        float len = d.Length();
+        if (len < 0.1f) return pos;
+        var h = new Vector3(d.X, 0, d.Z);
+        float el = Mathf.Asin(Mathf.Clamp(d.Y / len, -1, 1));
+        float max = Mathf.DegToRad(maxDeg);
+        if (el <= max) return pos;
+        h = h.Length() < 0.05f ? new Vector3(0, 0, 1) : h.Normalized();
+        return subject + (h * Mathf.Cos(max) + Vector3.Up * Mathf.Sin(max)) * len;
+    }
+
+    /// <summary>Keeps the aim point within <paramref name="max"/> metres of the subject, so the subject stays near the middle of the frame.</summary>
+    private static Vector3 ClampLook(Vector3 look, Vector3 subject, float max)
+    {
+        var d = look - subject;
+        return d.Length() > max ? subject + d.Normalized() * max : look;
+    }
+
+    /// <summary>Pulls a camera that is further than <paramref name="max"/> from its subject in to that distance (keeps the subject big in frame).</summary>
+    private static Vector3 LimitDist(Vector3 pos, Vector3 subject, float max)
+    {
+        var d = pos - subject;
+        return d.Length() > max ? subject + d.Normalized() * max : pos;
+    }
+
     /// <summary>Keeps the camera out of the balloon bunches (about 4 m above a kart) and clear of the karts themselves, so a shot never ends inside a latex balloon.</summary>
     private static Vector3 AvoidKarts(Vector3 pos, IEnumerable<Vector3> karts)
     {
@@ -290,26 +324,34 @@ public partial class PopView
     // ------------------------------------------------------------------ occlusion
 
     /// <summary>True when nothing in the terrain or the big props stands between <paramref name="cam"/> and <paramref name="target"/>.</summary>
-    private bool LineOfSight(Vector3 cam, Vector3 target)
-    {
-        const int steps = 14;
-        for (int i = 1; i < steps; i++)
-        {
-            var p = cam.Lerp(target, i / (float)steps);
-            if (_scene.HeightAt(p.X, p.Z) > p.Y - 0.15f) return false;
-        }
-        return true;
-    }
+    private bool LineOfSight(Vector3 cam, Vector3 target) => _scene.LineClear(cam, target);
 
     /// <summary>Pushes a camera out of terrain and in front of terrain that hides the subject: up first, then closer to the subject.</summary>
     private Vector3 ClearCamera(Vector3 pos, Vector3 subject)
     {
-        pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.4f);
+        pos = _scene.PushOut(pos, subject, 0.8f);
+        pos.Y = Mathf.Max(pos.Y, _scene.CameraSafeY(pos.X, pos.Z));
         for (int i = 0; i < 7 && !LineOfSight(pos, subject); i++)
         {
             pos = pos.Lerp(subject, 0.16f);
             pos.Y += 0.9f;
             pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.4f);
+        }
+        if (!LineOfSight(pos, subject))
+        {
+            // still blocked: try a ring of spots around the subject and take the clear one nearest to the wanted position
+            Vector3? best = null; float bd = float.MaxValue;
+            foreach (float r in new[] { 6.5f, 9f })
+            for (int a = 0; a < 10; a++)
+            {
+                float ang = a * Mathf.Tau / 10;
+                var c = subject + new Vector3(Mathf.Sin(ang) * r, r * 0.55f, Mathf.Cos(ang) * r);
+                c = _scene.PushOut(c, subject, 0.8f);
+                if (!LineOfSight(c, subject)) continue;
+                float d = (c - pos).LengthSquared();
+                if (d < bd) { bd = d; best = c; }
+            }
+            if (best is { } b) pos = b;
         }
         return pos;
     }
@@ -371,8 +413,3 @@ public partial class PopView
     }
 }
 
-/// <summary>Until the arena scene offers its own occlusion fade this is a no-op, so the view compiles against either version of the scene.</summary>
-internal static class PopSceneCompat
-{
-    public static void SetOcclusion(this PopArenaScene scene, IReadOnlyList<Vector3> cams, IReadOnlyList<Vector3> subjects) { }
-}
