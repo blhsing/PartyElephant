@@ -286,7 +286,7 @@ public static partial class RallyTrackValidator
             case RallyElementKind.BoostStrip:
             case RallyElementKind.SlowStrip:
                 {
-                    float mult = el.V("mult", SpeedStrips.DefaultMult(el.Kind));
+                    float mult = el.V("mult", SpeedStrips.DefaultMult(el.Kind ?? ""));
                     if (!SpeedStrips.MultInRange(el.Kind, mult))
                         err($"{at}.values.mult: {mult} outside " + (kind == RallyElementKind.BoostStrip ? $"{SpeedStrips.BoostMultMin}..{SpeedStrips.BoostMultMax} (boost strip)" : $"{SpeedStrips.SlowMultMin}..{SpeedStrips.SlowMultMax} (slow strip)"));
                     float dir = el.V("dir", 1f);

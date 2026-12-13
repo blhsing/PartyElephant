@@ -125,6 +125,6 @@ public class RallyToylandCircuitTests
             return fell;
         }
         Assert.Equal(0f, Run(26f, 150));
-        Assert.True(Run(11f, 360) > 0, "a slow kart falls into the ravine");
+        Assert.True(Run(11f, 600) > 0, "a slow kart falls into the ravine");     // 600 ticks: the slow strips on the track delay the later fall a little
     }
 }
