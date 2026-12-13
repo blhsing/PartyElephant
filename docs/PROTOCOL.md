@@ -631,6 +631,19 @@ frame small (≈ 6.6 KB).
   (`id x y z h sp s car gh`: car index into the six cars, ghost flag) at the full view rate; `far` = everyone else (`id x z`), sent about every 12th message; `trk laps night mir`
   only in the first (full) message of a connection.
 
+### Jingle Pop (`pop`, opt-in)
+
+Details and rules: `docs/POP.md`; arena: `docs/POP_ARENA.md`. World as Rally (X right, Z down, Y up, heading 0 = north, clockwise). Frame events carry an optional `q` (the second player: the attacker of a `pop`, the victim of a `steal`).
+
+TV frame `PopFrame` (`t` tick, `tm` s, `arena` id, `left` s, `zr` open radius, `zn` next radius, `zt` s to next closing (-1 none), `sk` Shake s left, `al` karts alive, `ck` element clock s):
+`k[]` = `{id,x,y,z,h,sp,s,b,car,iv,gh,bo,rm,sh,mi,ho,or,it0,it1,dt,pl}` (`s`: 0 drive, 1 drift, 2 air, 3 falling, 4 carried back, 5 knocked out, 6 gone, 7 gremlin, 8 gremlin out, 9 gremlin wound; `b` balloons; `iv` invulnerable; `gh` ghost; `bo` boosting; `rm` ramming; `sh` shield; `mi` mirror; `ho` holly; `or` orbiting snowballs; `it0/it1` item ids or -1; `dt` drift tier signed; `pl` place now), `bx[]` item boxes up (1) or down (0) in arena order for the player count, `pj[]` = `{ty,o,x,y,z,a,x2,z2}` (`ty` 1 snowball, 2 robin, 3 bomb, 4 slick, 5 fruitcake, 6 firecrackers, 7 cannon ball, 9 ice rink, 10 jack-in-the-box; `a` age 0..1), `br[]` broken ice plate element indexes, `sg[]` smashed solids, `gs[]` shut gates, `ev[]` events.
+
+Phone view `PopView` = `{me, near[], far?, pj[], arena?, tl?}`; `me` = `{x,y,z,h,vx,vy,vz,om,gr,dr,bo,sf,s,b,iv,gh,it[item0,charges0,roulette0,item1,charges1,roulette1],zr,zt,zw,sk,tg,tal,tc,sh,mi,ho,lv,so,wn,inf,pl,al,left,or,st}`
+(`zw` s until your next zone pop, -1 when safe; `tg` player id of the aim target; `tal` talent index 0..5 = sugarRush, groupHug, iceRink, towHook, sootCloud, switcheroo; `tc` talent cooldown s; `wn` bits 1 robin on you, 2 gremlin within 14 m, 4 a ramming rival near, 8 you are in a closing zone; `inf` spare balloon progress 0..1; `st` strip code 0/1/2). `near[]` = the 12 nearest `{id,x,y,z,h,sp,s,b,car,gh,iv,sh,ho}`, `far[]` = `{id,x,z,b,s}` every 12th message or when `full`; `arena` and `tl` (time limit s) on full messages only.
+
+Events (`ev`): pop, steal, elim, fall (v = cause code 1 snowball, 2 robin, 3 bomb, 4 firecracker, 5 holly, 6 fruitcake, 7 hazard, 8 zone, 9 fall, 10 gremlin, 11 ram, 12 stomp, 13 cannon; steal v 1 ram, 2 stomp), respawn, block, shield, reflect, smash, boost, jump, landHard, item, itemUse, itemHit, bang, hazard, zoneWarn, zone, shake, shakeEnd, gate, gateShut, gateOpen, plateCrack, plateBreak, gift, pad, drum, strip, gremlin, gremlinBack, gremFell, gremKill, burst, ramGremlin, wound, inflate, talent, switch, end. Phone feedback hints: `mg.pop.hint`, `mg.pop.lastBalloon`, `mg.pop.gremlin`, `mg.pop.knocked`.
+Settings: `popMinutes` (0 = arena default 210 s, else 2..5) and `popArena` (`snow-globe`).
+
 ## Network (owner: network module)
 
 - `net` (server → display) carries `NetworkStatus` (`src/PartyElephant.Net/Contracts/INetworkControl.cs`). `problem`

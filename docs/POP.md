@@ -1,0 +1,79 @@
+# Jingle Pop 叮噹爆爆樂 (id `pop`)
+
+Balloon battle on the shared kart (same cars and physics as Jingle Rally, see `docs/RALLY.md`). Opt-in like Rally (`MinigameRegistry.OptIn = ["rally", "pop"]`),
+1 to 36 players, shared TV screen, `ControlScheme.Drive`: tilt steers, A gas, B brake/reverse, A+B while steering drift, C item, D talent.
+Code: `src/PartyElephant.Core/Minigames/Pop/` (`JinglePop.cs` core and wire records, `JinglePopItems.cs`, `JinglePopWorld.cs`, `JinglePopBots.cs`, `PopArena*.cs`, `PopNav.cs`).
+Arena data: `docs/POP_ARENA.md`. Props and PBR materials: `docs/POP_PROPS.md`. Wire format: `docs/PROTOCOL.md` ("Jingle Pop").
+
+## Rules as built
+
+- **Balloons.** 3 each, at most 4. A pop costs one balloon, then 1.5 s (90 ticks) of invulnerability (blinking) and a 0.5 s pop spin. Start grace: 4 s of ghost (nobody can hit or be hit, karts pass through each other).
+- **Falls and the closing zone ignore invulnerability and guards.** A fall costs a balloon, then the kart is carried back (about 2.5 s) with 1.5 s invulnerability and 1.5 s ghost.
+- **Steal.** A ram steals when the rammer has the ram flag (Cocoa Turbo, top-tier drift boost, Sugar Rush, Tow Hook) and closes at more than 3.5 m/s: the victim loses one, the rammer gains one (up to 4; the victim still loses one at 4). A stomp (airborne, Vy below -2, at least 14 ticks of air, 0.25..3.4 m above, a hop or a drop of 1.2 m, closer than 1.9 m horizontally) steals the same way and bounces the stomper. Plain bumps steal nothing.
+- **Guards.** Orbiting snowballs (one hit each, from the Snowball item), the Bauble Shield (one hit, 8 s) block projectiles, bombs, gremlins and rams. The Mirror Star (6 s) sends projectile-type attacks back to the sender; a ram is not reflected. Holly Wreath (6 s): a kart that touches you pops, a gremlin that touches you is destroyed.
+- **Knock-out.** The last balloon gone: 2 s knocked, then the kart is a **gremlin**: small (0.5 m), top 27 m/s, auto-accelerates, A/B/C dash (30 ticks, 3 s cooldown). On touching a living kart it bursts and pops one balloon (once per touch) and rests 4 s. A ram, an item hit or Holly destroys it (6 s out). Wound Up Key winds all gremlins down for 4 s. The bots keep at most 3 gremlins on one victim.
+- **Ranking.** Survivors by balloons, then pops; knocked-out karts by the order they went out (later is better; same tick = ties broken by player index). Points through `Scoring.RoundPoints` (the party table).
+- **End.** One kart left, or the time limit (arena 210 s; setting `popMinutes` 2..5 gives 120..300 s; `0` = arena default), hard cap 900 s. With one player the match ends when he is knocked out or the time runs out.
+- **Closing zones.** Stages at fractions of the time limit (Snow Globe: r28 at 40 % for up to 8 players, r62 at 30 % for 21+, r34 at 50 % for 9+ (gates), r22 at 70 %, r14 at 88 %). A kart outside the open radius loses a balloon every 3 s (a warning bit and `Zw` count it down). Stages that would not shrink the arena are skipped.
+- **The Shake.** At 20 % and 60 % of the match, 5 s: gravity x0.35, grip x0.5, a pull of 2.5 m/s2 to the centre, every item box resets and stays empty.
+- **Practice.** No closings or Shake; knocked-out karts come back after 2 s with full balloons; the match never ends.
+- **Quick reverse.** Brake from a standstill spins the kart 180 degrees (24 ticks).
+- **Strips.** Boost and slow strips are the shared elements of `docs/RALLY.md` ("Speed strips"); in Pop the strip direction is the element's heading and there are 3 boost, 2 slow in the Snow Globe. Event `strip`, state `St`.
+
+### Items (button C; two slots; box respawn 6 s; roulette 1 s)
+
+Odds are weights, columns = balloons 3 to 4 / 2 / 1 (trailing karts get defence and comeback items). Wind-up Key only exists while a gremlin is out.
+
+| id | item | 3-4 | 2 | 1 | Effect |
+|---|---|---|---|---|---|
+| 0 | Cocoa Turbo | 14 | 12 | 8 | 1.2 s boost with the ram flag |
+| 1 | Triple Cocoa | 4 | 8 | 12 | three charges of 0.8 s ram boost |
+| 2 | Snowball | 16 | 14 | 10 | 3 orbit and block; C fires one (bounces once off a wall, 45 m cone assist) |
+| 3 | Robin | 6 | 10 | 14 | homing bird (turns 3.4 rad/s, 5 s); a hop dodges it |
+| 4 | Present Bomb | 10 | 10 | 8 | dropped behind; goes off after 2 s or when stepped on; 6 m blast |
+| 5 | Eggnog Slick | 10 | 8 | 6 | puddle (10 s): spin-out, grip loss |
+| 6 | Fruitcake | 8 | 6 | 4 | rolling heavy, pops what it touches, passes through |
+| 7 | Bauble Shield | 3 | 8 | 16 | absorbs one hit (8 s) |
+| 8 | Mirror Star | 2 | 5 | 12 | reflects projectile attacks (6 s) |
+| 9 | Jack-in-the-Box | 8 | 8 | 10 | trap armed after 1 s, springs on a kart, pops it |
+| 10 | Holly Wreath | 5 | 8 | 12 | touch-pop aura (6 s) |
+| 11 | Spare Balloon | 0 | 6 | 10 | inflate 3 s (slowed to 0.6), restarted by any hit |
+| 12 | Firecrackers | 6 | 8 | 8 | a 16 m string goes off after 0.5 s and pops all along it |
+| 13 | Mistletoe Magnet | 5 | 6 | 8 | item boxes pull in from 14 m (8 s) |
+| 14 | Wind-Up Key | 4 | 5 | 6 | winds all gremlins down 4 s (needs one) |
+| 15 | Snow Cannon | 3 | 7 | 12 | three charges, fast heavy ball, short range |
+
+Item pick is deterministic: `Trait(kart, 0x17E3 + pickupSeq * 977)`.
+
+### Talents (button D, recharge 40 s)
+
+Sugar Rush (1.6 s ram boost), Group Hug (rivals within 14 m steer toward you 2 s), Ice Rink (a 7.5 m patch of ice for 6 s that does not hurt its owner), Tow Hook (pulls you 1.1 s toward the aimed rival, ram flag), Soot Cloud (rivals within 12 m: soot 3 s), Switcheroo (swap places with the aimed rival).
+
+### Scaling decision (36 players)
+
+Rings: core r34 for 1 to 8 players, middle r62 for 9 to 20, full globe r88 for 21 to 36. More objects and 34 item boxes switch on with the rings (the box count is at least a third of the players). Gremlins are capped by the bots at 3 per victim, a pop gives 1.5 s of peace and a start grace of 4 s keeps the first seconds fair. Per-arena lobby splitting is not done; if play tests disagree the plan says to split into two globes with a final.
+
+## Bots
+
+`BotInput` for all skill levels, nav grid `PopNav` (3 m cells, one node per level, BFS distance fields re-planned about every half second, hazards avoided, open edges kept 1.5 m away): hunt the weakest visible rival (balloons, invulnerability, shield and holly weigh in), flee when down to one balloon and a threat is within 32 m, fetch an item box while a slot is free, stay inside the next closing zone, use items by simple rules (aim cone, bomb when someone is behind), use talents (not Easy), drive gremlins at the rival with the fewest gremlins on him. Easy lapses and noise more and uses items a third of the time; Expert has no noise.
+
+Numbers (seed 3, Hard bots): 1 player 210 s (time limit); 12 players ended after 108 s with 38 pops (21 per minute); 36 players ended after 87 s with 118 pops (81 per minute), 35 knock-outs, 12 steals.
+Tick cost at 36 karts: 0.11 to 0.27 ms average (test budget 0.3 ms); bots about 0.3 ms for all 36.
+
+## Events (frame `ev`, `q` = the other player)
+
+`pop` (v = cause code), `elim` (v = cause), `steal` (v 1 ram, 2 stomp; p = thief, q = victim), `fall` (v cause), `respawn`, `block`, `shield`, `reflect`, `smash`, `boost`, `jump`, `landHard`, `item` (v item id, q = slot... see PROTOCOL), `itemUse`, `itemHit`, `bang`, `hazard`, `zoneWarn`, `zone`, `shake`, `shakeEnd`, `gate`, `gateShut`, `gateOpen`, `plateCrack`, `plateBreak`, `gift`, `pad`, `drum`, `strip`, `gremlin`, `gremlinBack`, `gremFell`, `gremKill`, `burst`, `ramGremlin`, `wound`, `inflate`, `talent`, `switch`, `end`.
+
+Cause codes (`PopCause`): 1 snowball, 2 robin, 3 bomb, 4 firecracker, 5 holly, 6 fruitcake, 7 hazard, 8 zone, 9 fall, 10 gremlin, 11 ram, 12 stomp, 13 cannon.
+
+Highlight mapping (`docs/BROADCAST_HIGHLIGHTS.md`): `pop` Pop, `elim` Elim, `steal` Steal, `itemUse` ItemUse, `itemHit` ItemHit, a bomb, cannon or stomp pop BigHit, `fall` Fall. `EventFeed` scores them by cause (`PopSignificance`); template keys `pop.*` in `TemplateLines`.
+
+## What the phone and TV helpers need
+
+- Phone: `PopView` (docs/PROTOCOL.md): own kart in full, 12 nearest, far list every 12th message; item slots `It`, talent `Tal`/`Tc`, warnings `Wn`, zone `Zr/Zt/Zw`, strip `St`. The own-kart physics is the Rally predictor with `PopArenaModel.GroundAt` and the solids; the elements run on the element clock `Ck`.
+- TV: `PopFrame`; arena from the embedded JSON (`PopArenas.GlobeJson()`), the clock `Ck` animates every moving part from the arena data (blades, arms, train, carousel, lifts, trapdoors). Broken plates `Br`, smashed solids `Sg`, shut gates `Gs`, projectiles `Pj`.
+- Settings: `popMinutes` (0 or 2..5) and `popArena` (`snow-globe`); no settings-screen control yet.
+
+## Open questions
+
+Ice Rink radius 7.5 m (the plan says only "a patch"); firecracker string can hit its owner only if he stays on it; the glass rim is a wall only at ground level (upper ledges are open edges); the "gates" closing stage is damage-only (the gate solids are separate); the second arena (toy factory) is not built.
