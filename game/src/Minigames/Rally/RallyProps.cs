@@ -104,13 +104,13 @@ public static class RallyProps
         var dark = new Color("3A3A46"); var skin = new Color("F2C6A0");
         m.Cyl(0.09f, 0.09f, 0.5f, new Vector3(-0.1f, 0.25f, 0), dark, 6).Cyl(0.09f, 0.09f, 0.5f, new Vector3(0.1f, 0.25f, 0), dark, 6);
         m.Box(new Vector3(0.14f, 0.1f, 0.24f), new Vector3(-0.1f, 0.05f, 0.04f), new Color("5B3A2A")).Box(new Vector3(0.14f, 0.1f, 0.24f), new Vector3(0.1f, 0.05f, 0.04f), new Color("5B3A2A"));
-        m.Cyl(0.23f, 0.29f, 0.6f, new Vector3(0, 0.82f, 0), Mg.Cream, 12);          // puffy parka (tinted by the instance colour)
-        m.Sphere(0.27f, new Vector3(0, 0.62f, 0), Mg.Cream, new Vector3(1f, 0.8f, 0.95f), 12);   // padded hips and shoulders
-        m.Sphere(0.24f, new Vector3(0, 1.08f, 0), Mg.Cream, new Vector3(1.05f, 0.6f, 0.9f), 12);
+        m.Cyl(0.23f, 0.29f, 0.6f, new Vector3(0, 0.82f, 0), Mg.Cream, 9);          // puffy parka (tinted by the instance colour)
+        m.Sphere(0.27f, new Vector3(0, 0.62f, 0), Mg.Cream, new Vector3(1f, 0.8f, 0.95f), 8);   // padded hips and shoulders
+        m.Sphere(0.24f, new Vector3(0, 1.08f, 0), Mg.Cream, new Vector3(1.05f, 0.6f, 0.9f), 8);
         m.Cyl(0.2f, 0.2f, 0.07f, new Vector3(0, 1.17f, 0), new Color("F4F8FF"), 8);   // fur collar / scarf
-        m.Sphere(0.18f, new Vector3(0, 1.35f, 0), skin, null, 12);
+        m.Sphere(0.18f, new Vector3(0, 1.35f, 0), skin, null, 9);
         m.Sphere(0.1f, new Vector3(0.0f, 1.33f, 0.16f), new Color("E8907A"), null, 6);               // cheeks and nose
-        m.Sphere(0.205f, new Vector3(0, 1.44f, 0), new Color("D8362F"), new Vector3(1f, 0.8f, 1f), 12);   // bobble hat
+        m.Sphere(0.205f, new Vector3(0, 1.44f, 0), new Color("D8362F"), new Vector3(1f, 0.8f, 1f), 9);   // bobble hat
         m.Sphere(0.06f, new Vector3(0, 1.6f, 0), Colors.White, null, 5);
         m.Cyl(0.065f, 0.065f, 0.5f, new Vector3(-0.38f, 1.2f, 0), Mg.Cream, 5, new Vector3(0, 0, 35)).Cyl(0.065f, 0.065f, 0.5f, new Vector3(0.38f, 1.2f, 0), Mg.Cream, 5, new Vector3(0, 0, -35));
         m.Sphere(0.07f, new Vector3(-0.5f, 1.45f, 0), new Color("2B6CC4"), null, 5).Sphere(0.07f, new Vector3(0.5f, 1.45f, 0), new Color("2B6CC4"), null, 5);

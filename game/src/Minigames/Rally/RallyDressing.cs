@@ -625,7 +625,7 @@ public sealed partial class RallyTrackScene
             bool big = h >= 4f || prop.Radius >= 4f;
             bool landmark = h >= 16f || prop.Radius >= 9f;          // landmarks and bridges: the real model all the way, no far stand-in
             bool lodModel = prop.HasLod;                              // firs: a 300 vertex model takes over early
-            float nearEnd = landmark ? 900f : lodModel ? (h >= 7f ? 75f : h >= 4f ? 60f : 45f) : big ? 320f : h >= 1.5f ? 200f : h >= 0.7f ? 130f : 90f;
+            float nearEnd = landmark ? 900f : lodModel ? (h >= 7f ? 52f : h >= 4f ? 40f : 30f) : name == "crowd_person" ? 70f : big ? 210f : h >= 1.5f ? 120f : h >= 0.7f ? 85f : 60f;
             var nodeNear = Multi(prop.Near, list, $"{name}_{cx}_{cz}", shadow: big && h < 12f);
             nodeNear.VisibilityRangeEnd = lodModel ? nearEnd : landmark ? 0f : nearEnd;
             nodeNear.VisibilityRangeEndMargin = 12f;
@@ -635,7 +635,7 @@ public sealed partial class RallyTrackScene
             {
                 var far = Multi(prop.Far, list, $"{name}_{cx}_{cz}_far", shadow: false);
                 far.VisibilityRangeBegin = nearEnd - 8f; far.VisibilityRangeBeginMargin = 14f;
-                far.VisibilityRangeEnd = 700f; far.VisibilityRangeEndMargin = 60f;
+                far.VisibilityRangeEnd = 420f; far.VisibilityRangeEndMargin = 50f;
                 holder.AddChild(far);
                 farNodes++;
             }
