@@ -2,7 +2,7 @@
 // streaming over the ground at the sim's push velocity. `clock` is the sim's element clock in seconds, so the wisps on the TV move as fast as
 // the wind pushes a kart: (speed along, cross) in m/s. UV.x: metres from the left edge, UV.y: metres along the road.
 shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, shadows_disabled;
+render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled;     // lit: faint in a dark tunnel, bright under the sky
 
 uniform float clock = 0.0;
 uniform float speed = 6.0;
@@ -32,5 +32,7 @@ void fragment() {
 	float gust = smoothstep(0.25, 0.75, vnoise(vec2(across * 0.25, along * 0.05) + 7.0));
 	float edge = smoothstep(0.0, 1.2, UV.x) * smoothstep(0.0, 1.2, width - UV.x);
 	ALBEDO = snow;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
 	ALPHA = clamp(wisp * gust * edge * strength, 0.0, 0.28);
 }
