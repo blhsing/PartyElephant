@@ -6,9 +6,12 @@ render_mode unshaded, depth_draw_never, cull_disabled, blend_mix, skip_vertex_tr
 
 uniform float near_fade = 0.0;     // 1: sprites closer than near_full turn see-through (≈ 35 %), and vanish before the near plane
 uniform float near_full = 9.0;
+uniform float puff_alpha = 1.0;    // cap on soft puffs and drops (the kart games keep their spray and smoke semi-transparent)
+#include "res://assets/minigames/shaders/kart_see_through.gdshaderinc"
 
 varying float shape;
 varying float alpha;
+varying float see;
 varying vec2 q;
 
 void vertex() {
@@ -44,6 +47,12 @@ void vertex() {
 	}
 	NORMAL = vec3(0.0, 0.0, 1.0);
 	alpha = INSTANCE_CUSTOM.z;
+	see = 1.0;
+	if (see_n > 0 && (shape < 0.5 || shape > 8.5)) {
+		see = kart_see_through(center, s * 0.5, CAMERA_POSITION_WORLD) * puff_alpha;
+	} else if (shape < 0.5 || shape > 8.5) {
+		see = puff_alpha;
+	}
 }
 
 float star(vec2 p, float points, float inner) {
@@ -103,5 +112,5 @@ void fragment() {
 		nf = 0.35 * smoothstep(0.8, 2.5, dpt) + 0.65 * smoothstep(near_full - 2.0, near_full, dpt);
 		nf = mix(1.0, nf, near_fade);
 	}
-	ALPHA = m * alpha * COLOR.a * nf;
+	ALPHA = m * alpha * COLOR.a * nf * see;
 }

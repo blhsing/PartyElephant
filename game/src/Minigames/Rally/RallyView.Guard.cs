@@ -24,14 +24,16 @@ public sealed partial class RallyView
     private bool _guardForced;
     private readonly Dictionary<string, (int Frames, int Ok, int Trips)> _guardStats = new();
 
-    private (Vector3 Pos, Vector3 Look, float Fov)? GuardRigPose(K s)
+    private float _guardYaw = float.NaN;
+    private (Vector3 Pos, Vector3 Look, float Fov)? GuardRigPose(K s, bool cut, double dt)
     {
         var up = Vector3.Up;
-        var fw = new Vector3(Mathf.Sin(s.Yaw), 0, -Mathf.Cos(s.Yaw));
-        float sp = Math.Min(s.Speed, 40f);
+        _guardYaw = cut || float.IsNaN(_guardYaw) ? s.Yaw : Mathf.LerpAngle(_guardYaw, s.Yaw, Mg.Damp(3.2f, dt));
+        var fw = new Vector3(Mathf.Sin(_guardYaw), 0, -Mathf.Cos(_guardYaw));
+        var kp = ChaseMount(s.Pos, cut, dt);       // rigid at a fixed distance, smoothed heading and height
         return _guardRig == 0
-            ? (s.Pos - fw * (6.5f + sp * 0.04f) + up * 2.5f, s.Pos + fw * 5f + up * 0.8f, 55f)
-            : (s.Pos - fw * 9f + up * 15f, s.Pos + fw * 4f, 50f);
+            ? (kp - fw * 7f + up * 2.6f, kp + fw * 5f + up * 0.8f, 55f)
+            : (kp - fw * 9f + up * 15f, kp + fw * 4f, 50f);
     }
 
     /// <summary>The smallest vertical field of view that keeps the subject inside the middle 70 % of the frame height for a lens aimed at <paramref name="look"/>.</summary>
@@ -50,14 +52,14 @@ public sealed partial class RallyView
     private K? OverviewLeader() => _list.Where(k => k.Has && k.State != 6).OrderBy(k => k.Place).FirstOrDefault();
 
     /// <summary>While a guard hold is running, replaces the director's pose by the chase or helicopter rig.</summary>
-    private void GuardOverride(bool hlNow, ref Vector3 pos, ref Vector3 look, ref float fov, ref float posRate, ref float lookRate, ref string label, ref bool cut)
+    private void GuardOverride(double dt, bool hlNow, ref Vector3 pos, ref Vector3 look, ref float fov, ref float posRate, ref float lookRate, ref string label, ref bool cut)
     {
         _guardForced = false;
         if (_guardHoldLeft <= 0 || _split) return;
         var s = GuardSubject(hlNow);
-        if (s is null || GuardRigPose(s) is not { } g) return;
+        if (s is null || GuardRigPose(s, _guardCut || cut, dt) is not { } g) return;
         (pos, look, fov) = g;
-        posRate = OldCam ? 40f : 20f; lookRate = OldCam ? 40f : 20f;       // close to the kart (a 2 m lag at top speed, the zoom absorbs it), but not glued to every wobble
+        posRate = 40f; lookRate = 40f;       // mounted at a fixed distance; heading and height are smoothed in GuardRigPose, so wobbles never reach the picture
         fov = FrameFov(pos, s.Pos, fov, 0.22f);
         label = I18n.T("mgScenes.rally.cam." + (_guardRig == 0 ? "leader" : "heli"));
         _guardForced = true;

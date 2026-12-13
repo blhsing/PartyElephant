@@ -24,7 +24,7 @@ public partial class RallyView
 
     private readonly HighlightDirector _hl = new();
     private readonly ReplayDirector _rd = new(20);
-    private readonly CamRigs _pipRigs = new(), _repRigs = new(), _hlRigs = new();
+    private readonly CamRigs _pipRigs = new(), _repRigs = new(), _hlRigs = new() { SmoothHeight = false };       // the live picture smooths the height itself (StabilizeY)
     private HighlightOverlay? _ov;
     private SubViewport? _pipVp;
     private Camera3D? _pipCam;
@@ -148,6 +148,7 @@ public partial class RallyView
         _rShadows.Layers = ReplayLayer;
         _world.AddChild(_rShadows);
         _fxR = new MgParticles(700) { Layers = ReplayLayer };
+        KartSeeThrough.Register(_fxR);
         _world.AddChild(_fxR);
         Log.Info("rally", $"replay karts built ({_rk.Count})");
     }
@@ -461,7 +462,7 @@ public partial class RallyView
         else
         {
             _rcPos = pose.PosRate <= 0 || pose.PosRate >= 40 ? pos2 : _rcPos.Lerp(pos2, Mg.Damp(pose.PosRate, dt));
-            _rcLook = _rcLook.Lerp(look, Mg.Damp(Math.Max(pose.LookRate, 3), dt));
+            _rcLook = pose.LookRate >= 40 ? look : _rcLook.Lerp(look, Mg.Damp(Math.Max(pose.LookRate, 3), dt));
             _rcFov = Mathf.Lerp(_rcFov, repFov, Mg.Damp(4, dt));
         }
         _cam.Fov = _rcFov;

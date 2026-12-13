@@ -44,7 +44,7 @@ public partial class PopView : MgView
         public Camera3D Cam = null!;
         public PopCellHud Hud = null!;
         public Vector3 Pos, Look;
-        public float Yaw;
+        public float Yaw, BaseY = float.NaN, Recover;
         public bool Placed;
         public TagLayer Tags = null!;
     }
@@ -96,6 +96,8 @@ public partial class PopView : MgView
 
     protected override void Build()
     {
+        KartSeeThrough.Clear();
+        KartSeeThrough.Register(Fx);
         Mg.Music("pop_lobby");
         int humans = Participants.Count(p => !p.IsBot);
         _split = Session.Settings.RallySplitScreen && humans is >= 1 and <= 4;
@@ -431,8 +433,12 @@ public partial class PopView : MgView
         SnapHooks();
     }
 
+    /// <summary>Spray, smoke and puffs in the line of sight to a kart thin out (<see cref="KartSeeThrough"/>).</summary>
+    private void SeeThrough() => KartSeeThrough.Update(_list.Where(k => k.Has).Select(k => k.Pos + Vector3.Up * 0.8f), _cam.GlobalPosition);
+
     private void Interpolate(double dt)
     {
+        SeeThrough();
         double rt = Clock.RenderTick;
         foreach (var k in _list)
         {

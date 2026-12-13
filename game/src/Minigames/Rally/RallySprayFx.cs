@@ -33,8 +33,8 @@ public sealed partial class RallySprayFx : Node3D
         Name = "KartSpray";
         var noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.SimplexSmooth, Frequency = 0.045f, Seed = 11 };
         var tex = ImageTexture.CreateFromImage(noise.GetImage(64, 64, false, false, true));
-        _sys[(int)SprayKind.Powder] = Make("Powder", 1500, 1.4f, 1.0f, 0.55f, 0.95f, 1.5f, new Vector3(0, -4.5f, 0), 1.7f, tex, 0.55f, 0f, 0.62f, 0.35f);
-        _sys[(int)SprayKind.Dust] = Make("Dust", 600, 1.1f, 1.0f, 0.5f, 0.9f, 2.0f, new Vector3(0, -0.4f, 0), 1.6f, tex, 0.6f, 0f, 0.4f, 0.5f);
+        _sys[(int)SprayKind.Powder] = Make("Powder", 1500, 1.4f, 1.0f, 0.55f, 0.95f, 1.5f, new Vector3(0, -4.5f, 0), 1.7f, tex, 0.55f, 0f, 0.42f, 0.35f);
+        _sys[(int)SprayKind.Dust] = Make("Dust", 600, 1.1f, 1.0f, 0.5f, 0.9f, 2.0f, new Vector3(0, -0.4f, 0), 1.6f, tex, 0.6f, 0f, 0.3f, 0.5f);
         _sys[(int)SprayKind.Glitter] = Make("Glitter", 600, 0.6f, 1.0f, 0.05f, 0.1f, 0.5f, new Vector3(0, -9f, 0), 0.3f, tex, 0.0f, 2.2f, 1.0f, 0.1f);
         _sys[(int)SprayKind.Clump] = Make("Clump", 500, 0.85f, 1.0f, 0.1f, 0.2f, 0.6f, new Vector3(0, -17f, 0), 0.15f, tex, 0.15f, 0f, 1.0f, 0.2f);
         foreach (var s in _sys) AddChild(s);
@@ -67,6 +67,7 @@ public sealed partial class RallySprayFx : Node3D
             LifetimeRandomness = 0.35f,
         };
         var mat = Mg.Mat("rally_spray", ("noise_tex", noise), ("edge_noise", edge), ("glow", glow), ("max_alpha", maxAlpha), ("soft_dist", 0.35f + soft));
+        KartSeeThrough.Register(mat);
         var p = new GpuParticles3D
         {
             Name = name, Amount = amount, Lifetime = life, ProcessMaterial = pm, Emitting = false, LocalCoords = false,

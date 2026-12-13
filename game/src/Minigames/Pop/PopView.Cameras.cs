@@ -17,7 +17,15 @@ namespace PartyElephant.Game.Minigames;
 public partial class PopView
 {
     private Vector3 _cPos, _cLook;
-    private float _cFov = 55, _cutFlash, _camYaw = float.NaN;
+    private float _cFov = 55, _cutFlash, _camYaw = float.NaN, _chaseY = float.NaN;
+
+    /// <summary>The point a follow camera is mounted on: the kart's ground-plane position (rigid, so the kart never surges or drops back
+    /// in the frame) with a smoothed height, so bumps and landings don't jolt the picture.</summary>
+    private Vector3 ChaseMount(Vector3 p, bool cut, double dt)
+    {
+        _chaseY = cut || float.IsNaN(_chaseY) ? p.Y : Mathf.Clamp(Mathf.Lerp(_chaseY, p.Y, Mg.Damp(7, dt)), p.Y - 1.2f, p.Y + 1.2f);
+        return new Vector3(p.X, _chaseY, p.Z);
+    }
     private bool _camPlaced;
     private int _winnerId = -1;
     private const float KartHeight = 1.9f;
@@ -149,10 +157,11 @@ public partial class PopView
             {
                 _camYaw = float.IsNaN(_camYaw) ? t1.Yaw : Mathf.LerpAngle(_camYaw, t1.Yaw, Mg.Damp(5f, dt));
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                pos = t1.Pos - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
-                look = t1.Pos + fw * 13 + up * 1.2f;
+                var kp = ChaseMount(t1.Pos, cut, dt);       // rigid at a fixed distance
+                pos = kp - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
+                look = kp + fw * 13 + up * 1.2f;
                 subject = t1.Pos; hasSubject = true;
-                fov = 62; posRate = 8; lookRate = 12;
+                fov = 62; posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.pop.cam.item");
                 break;
             }
@@ -401,13 +410,17 @@ public partial class PopView
             if (!k.Has) continue;
             c.Yaw = !c.Placed ? k.Yaw : Mathf.LerpAngle(c.Yaw, k.Yaw, Mg.Damp(4.2f, dt));
             var fw = new Vector3(Mathf.Sin(c.Yaw), 0, -Mathf.Cos(c.Yaw));
-            float d = 7.4f + k.Speed * 0.05f;
-            var wantPos = k.Pos - fw * d + up * (3.3f + k.Speed * 0.01f);
-            var wantLook = k.Pos + fw * 6.5f + up * 1.2f;
+            c.BaseY = !c.Placed || float.IsNaN(c.BaseY) ? k.Pos.Y : Mathf.Clamp(Mathf.Lerp(c.BaseY, k.Pos.Y, Mg.Damp(7, dt)), k.Pos.Y - 1.2f, k.Pos.Y + 1.2f);
+            var kp = new Vector3(k.Pos.X, c.BaseY, k.Pos.Z);
+            var wantPos = kp - fw * 7.4f + up * 3.3f;       // rigidly mounted at a fixed distance: the kart stays pinned in the picture
+            var wantLook = kp + fw * 6.5f + up * 1.2f;
             bool fall = k.State is 3 or 4;
             if (fall) { wantPos = c.Placed ? c.Pos : wantPos; wantLook = k.Pos + up * 0.6f; }
             if (!c.Placed) { c.Pos = wantPos; c.Look = wantLook; c.Placed = true; }
-            else { c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(fall ? 1.5f : 9f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(10, dt)); }
+            else if (fall) { c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(1.5f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(10, dt)); }
+            else if (c.Recover > 0) { c.Recover = Math.Max(0, c.Recover - (float)dt); c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(6f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(8, dt)); }
+            else { c.Pos = wantPos; c.Look = wantLook; }
+            if (fall) c.Recover = 0.8f;       // after a fall the camera glides back onto its mount instead of snapping
             var p = ClearCamera(c.Pos, k.Pos + up * 1.2f);
             c.Cam.Fov = 62 + Mathf.Clamp(k.Speed - 18, 0, 14) * 0.5f + (k.Boost ? 5 : 0);
             c.Cam.LookAtFromPosition(KeepInGlobe(_santa?.KeepOut(p) ?? p), c.Look, up);

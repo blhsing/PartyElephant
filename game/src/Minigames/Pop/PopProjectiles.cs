@@ -42,6 +42,7 @@ public sealed partial class PopProjectileLayer : Node3D
         Name = "PopProjectiles";
         AddChild(_root);
         _fx = new MgParticles(900) { Layers = layer };
+        KartSeeThrough.Register(_fx);
         PopFx.NearFade(_fx);
         AddChild(_fx);
     }
