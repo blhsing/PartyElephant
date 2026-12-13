@@ -264,7 +264,7 @@ export function sphereVisible(planes, x, y, z, r) {
 /**
  * Splits a static Geo into spatial chunks (triangles grouped by the cell of their centroid, `cell` metres in x/z and `cellY` in y) and
  * uploads one mesh per chunk with its bounding sphere, so a renderer can skip what is outside the view frustum or beyond the fog.
- *   const cm = chunkGeo(gl, geo, 40);   cm.draw(drawMesh, planes, camX, camY, camZ, maxDist) -> { drawn, total, tris }
+ *   const cm = chunkGeo(gl, geo, 40);   cm.draw(drawMesh, planes, camX, camY, camZ, maxDist) -> { drawn, total, tris, verts }
  */
 export function chunkGeo(gl, g, cell = 40, cellY = cell) {
   const groups = new Map(), nt = g.idx.length / 3;
@@ -275,7 +275,7 @@ export function chunkGeo(gl, g, cell = 40, cellY = cell) {
     let l = groups.get(key); if (!l) groups.set(key, l = []);
     l.push(t);
   }
-  const chunks = []; let tris = 0;
+  const chunks = []; let tris = 0, verts = 0;
   for (const list of groups.values()) {
     const sub = new Geo(), map = new Map();
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
@@ -291,20 +291,20 @@ export function chunkGeo(gl, g, cell = 40, cellY = cell) {
       sub.idx.push(n);
     }
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
-    chunks.push({ mesh: geoMesh(gl, sub), cx, cy, cz, r: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2, tris: list.length });
-    tris += list.length;
+    chunks.push({ mesh: geoMesh(gl, sub), cx, cy, cz, r: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2, tris: list.length, verts: sub.count });
+    tris += list.length; verts += sub.count;
   }
   return {
-    chunks, tris, total: chunks.length,
+    chunks, tris, verts, total: chunks.length,
     /** Draws the chunks that are inside the frustum and within maxDist of the camera (their nearest point). */
     draw(drawMesh, planes, camX, camY, camZ, maxDist = Infinity) {
-      let drawn = 0, dtris = 0;
+      let drawn = 0, dtris = 0, dverts = 0;
       for (const c of chunks) {
         if (Math.hypot(c.cx - camX, c.cy - camY, c.cz - camZ) - c.r > maxDist) continue;
         if (planes && !sphereVisible(planes, c.cx, c.cy, c.cz, c.r)) continue;
-        drawMesh(c.mesh); drawn++; dtris += c.tris;
+        drawMesh(c.mesh); drawn++; dtris += c.tris; dverts += c.verts;
       }
-      return { drawn, total: chunks.length, tris: dtris };
+      return { drawn, total: chunks.length, tris: dtris, verts: dverts };
     },
   };
 }

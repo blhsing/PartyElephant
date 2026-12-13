@@ -2,11 +2,14 @@
 // sizzle3d.js). Draws the track from the model baked from the track JSON (rallytrack.js: the same samples the server's
 // physics uses), the player's own kart and the nearest rivals as low-poly karts built in code (the Blender glb cars are
 // not wired yet), item boxes, a stable horizon (the camera rolls against the phone's wheel angle) and a few effects.
-// Only the nearest rivals are drawn (no minimap on the phone; the TV broadcast has one).
+// Only the nearest rivals are drawn (no minimap on the phone; the TV broadcast has one). The static track is uploaded in 40 m chunks
+// (gl3d.chunkGeo) and only the chunks inside the view frustum and nearer than the fog's end are drawn (beyond it everything is fog colour);
+// element parts and item boxes are tested against the same frustum. `?nocull` (opts.noCull) draws everything, for comparisons;
+// opts.cullMargin (m) moves the distance cut past the fog end.
 //
 //   const v = createRally3D({ model, night, onLost });   // throws when WebGL or a shader fails (caller falls back to 2D)
 //   host.append(v.el);  v.render(state, dtSec);  v.tags  // projected kart tags of the last frame
-import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, ATTR, compile, geoMesh, slotColors } from './gl3d.js';
+import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, ATTR, compile, geoMesh, slotColors, frustumPlanes, sphereVisible, chunkGeo } from './gl3d.js';
 import { wrapAngle } from './rallytrack.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
 
@@ -49,6 +52,9 @@ const VERGE_COL = { snow: hex('F4F9FF'), grass: hex('9CCB7E'), frozen: hex('BFE6
 // road, snow, deepSnow, ice, icing, boost, verge, mud, slush, oil, jelly
 const SURF_COL = [PAL.road, PAL.snow, PAL.deepSnow, PAL.ice, PAL.icing, PAL.boost, PAL.snow, hex('7A5A3E'), hex('B9C7CF'), hex('2B2733'), hex('FF7BAC')];
 const col = (c, a = 1) => [c[0], c[1], c[2], a];
+/** Chunk size (m) of the static track mesh: measured on both tracks (docs/RALLY.md "Phone side"), 40 m draws about a fifth of Santa's
+ *  triangles in about 20 draws; 30 m saves a tenth more triangles for half again as many draws, 60 m draws a fifth more triangles. */
+export const TRACK_CELL = 40;
 const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k, 1];
 
 // ---------------------------------------------------------------- static track mesh
@@ -258,7 +264,7 @@ export function createRally3D(opts) {
   const meshes = { track: null, kart: [], box: null, quad: null, flame: null, spark: null, ground: null, shadow: null, el: {} };
   let detail = opts.detail ?? 1;
   const buildStatic = () => {
-    meshes.track = geoMesh(gl, buildTrackGeo(model, detail));
+    meshes.track = chunkGeo(gl, buildTrackGeo(model, detail), TRACK_CELL);
     let minY = 0; for (const p of model.pieces) for (let k = 0; k < p.count; k++) minY = Math.min(minY, p.Y[k]);
     meshes.minY = minY;
     const ground = new Geo(); ground.box([4000, 1, 4000], [0, -0.5, 0], col(night ? PAL.groundN : PAL.ground));
@@ -287,6 +293,8 @@ export function createRally3D(opts) {
   const FOG = night ? hex('1B1840') : hex('CFE6FF');
   const LIGHT = v3.norm(night ? [-0.3, 0.8, 0.5] : [0.45, 0.85, 0.35]);
   const fogFar = [150, 190, 240][detail] ?? 190;
+  const noCull = opts.noCull ?? (typeof location !== 'undefined' && /[?&]nocull\b/.test(location.search));
+  const planes = new Float32Array(24), seen = { chunks: 0, tris: 0, verts: 0, els: 0, boxes: 0 };
   const ident = mIdent(), VP = new Float32Array(16), view = new Float32Array(16), proj = new Float32Array(16), model4 = new Float32Array(16);
   const camPos = [0, 5, 10];
   const cam = { yaw: 0, y: 0, init: false, fov: 62 * DEG, dist: 6.3 };
@@ -367,6 +375,8 @@ export function createRally3D(opts) {
     mLookAt(view, camPos, at, up);
     mPersp(proj, cam.fov, W / H, 0.4, fogFar + 40);
     mMul(VP, proj, view);
+    frustumPlanes(VP, planes);
+    const cull = noCull ? null : planes;
 
     gl.viewport(0, 0, W, H);
     gl.clearColor(...FOG.slice(0, 3).map((c) => Math.pow(c, 1 / 2.2)), 1);
@@ -384,7 +394,8 @@ export function createRally3D(opts) {
     // ---- world
     drawAt(meshes.ground, [0, (meshes.minY || 0) - 9, 0], 0, 0, 1, neutral);
     gl.uniformMatrix4fv(U.uModel, false, ident); setTint(neutral.a, neutral.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
-    draw(meshes.track);
+    const tr = meshes.track.draw(draw, cull, camPos[0], camPos[1], camPos[2], noCull ? Infinity : fogFar + (opts.cullMargin ?? 0));
+    seen.chunks = tr.drawn; seen.tris = tr.tris; seen.verts = tr.verts; seen.els = 0; seen.boxes = 0;
 
     // item boxes near the kart
     const boxes = model.data.itemBoxes;
@@ -393,6 +404,8 @@ export function createRally3D(opts) {
       if (!b._p) { const p = model.positionAt(model.sAtU(b.u), b.lateral * model.Half[Math.min(model.count - 1, Math.floor(model.sAtU(b.u) / (model.length / model.count)))]); b._p = p; }
       const p = b._p;
       if (Math.abs(p.x - me.x) > 150 || Math.abs(p.z - me.z) > 150) continue;
+      if (cull && !sphereVisible(cull, p.x, p.y + 1.3, p.z, 1.3)) continue;
+      seen.boxes++;
       const a = state.t * 1.6 + i;
       drawAt(meshes.box, [p.x, p.y + 1.3 + Math.sin(a * 1.5) * 0.15, p.z], a, 0.3, 1, neutral);
     }
@@ -400,6 +413,8 @@ export function createRally3D(opts) {
     // moving parts of the elements, at the clock of the shown kart
     for (const d of elementDraws(model, eclock, me.x, me.z, fogFar)) {
       const mesh = meshes.el[d.mesh]; if (!mesh) continue;
+      if (cull && !sphereVisible(cull, d.x, d.y, d.z, 1.5 * Math.max(d.sx, d.sy, d.sz) + 0.5)) continue;     // unit meshes reach 1.5 from their pivot (the deck)
+      seen.els++;
       const blend = d.alpha != null && d.alpha < 1;
       if (blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
       drawAt(mesh, [d.x, d.y, d.z], d.yaw, d.pitch, [d.sx, d.sy, d.sz], neutral, 0, d.alpha ?? 1);
@@ -482,7 +497,8 @@ export function createRally3D(opts) {
     el: canvas, tags, kind: 'webgl',
     render,
     resetCamera() { cam.init = false; },
-    stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1) }),
+    stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
+      chunks: seen.chunks, chunksTotal: meshes.track.total, tris: seen.tris, trisTotal: meshes.track.tris, verts: seen.verts, vertsTotal: meshes.track.verts, els: seen.els, boxes: seen.boxes, cull: !noCull }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() {
       destroyed = true; if (ro) ro.disconnect();
