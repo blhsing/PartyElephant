@@ -645,8 +645,19 @@ public partial class RallyView : MgView
         _cam.LookAtFromPosition(_cPos, _cLook, up);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
         RallyOcclusion.SetCamera(_cam.GlobalPosition, _cLook);
-        if (Args.Has("rally-occ-check") && t1 is not null) { float dd = (_cam.GlobalPosition - t1.Pos).Length(); RallyOcclusion.Framing(_dir.Kind.ToString(), 1.7f / (2f * Math.Max(1f, dd) * MathF.Tan(Mathf.DegToRad(_cFov) / 2f))); }
-        if (Args.Has("rally-occ-check")) { if (!Args.Has("rally-tour")) RallyOcclusion.Sample(_scene.Terrain, _cam.GlobalPosition, _cLook + up * 0.8f); if (Age - RallyOcclusion.LastLog > 10) { RallyOcclusion.LastLog = Age; Log.Info("rally", "occlusion: " + RallyOcclusion.Report()); } }
+        if (Args.Has("rally-occ-check") && _scene is not null)
+        {
+            var subj = hlNow && _hl.Current is { } hsx ? Find(hsx.Subject) : t1;
+            string key = hlNow && _hl.Current is { } hsy ? "HL." + hsy.Rig : "Dir." + _dir.Kind;
+            if (subj is not null)
+            {
+                float dd = (_cam.GlobalPosition - subj.Pos).Length();
+                bool inFront = !_cam.IsPositionBehind(subj.Pos + up);
+                RallyOcclusion.Framing(key, inFront ? 1.7f / (2f * Math.Max(1f, dd) * MathF.Tan(Mathf.DegToRad(_cFov) / 2f)) : 0f);
+                if (!Args.Has("rally-tour")) RallyOcclusion.Sample(_scene.Terrain, _scene.Occluders, _cam.GlobalPosition, subj.Pos + up * 0.8f);
+            }
+            if (Age - RallyOcclusion.LastLog > 10) { RallyOcclusion.LastLog = Age; Log.Info("rally", "occlusion: " + RallyOcclusion.Report() + $"; rails waited for subject {_railWaited}"); }
+        }
         _hud.CamLabel = Ended ? I18n.T("mgScenes.rally.cam.winner") : label;
     }
 

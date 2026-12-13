@@ -93,6 +93,8 @@ public sealed partial class RallyTrackScene
         BuildExtras();
         double t1 = Log.Now;
         BuildLandmarks();
+        BuildRails();
+        foreach (var (zc, zr) in _zones) Occluders.Add((zc, zr, 14f));
         double t2 = Log.Now;
         BuildDressing();
         double t3 = Log.Now;

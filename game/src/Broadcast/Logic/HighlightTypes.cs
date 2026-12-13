@@ -96,6 +96,12 @@ public sealed class RailSet
     public IReadOnlyList<Rail> Rails => _rails;
     public float Length { get; }
 
+    public RailSet(float length, IEnumerable<Rail> rails)
+    {
+        Length = length;
+        _rails.AddRange(rails);
+    }
+
     public RailSet(float length, TrackAt at, float spacing = 64f, float offsetFromEdge = 9f, float height = 3.4f)
     {
         Length = length;

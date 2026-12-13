@@ -40,6 +40,13 @@ public sealed partial class RallyTrackScene
 
     private void Put(string prop, Vector3 pos, float yaw, float scale, Color? tint = null, float? sx = null)
     {
+        if (!_inMound)
+        {
+            var info = RallyProps.Get(prop);
+            float ph = info.Height * scale;
+            if (ph >= 1.4f && InRailCone(pos, info.Radius * scale)) { ConeSkipped++; return; }
+            if (ph >= 1.8f) Occluders.Add((pos, info.Radius * scale, ph));
+        }
         var key = (prop, (int)MathF.Floor(pos.X / CellSize), (int)MathF.Floor(pos.Z / CellSize));
         if (!_inst.TryGetValue(key, out var list)) _inst[key] = list = new();
         var basis = new Basis(Vector3.Up, yaw).Scaled(new Vector3((sx ?? 1f) * scale, scale, scale));

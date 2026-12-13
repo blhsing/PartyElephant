@@ -108,7 +108,7 @@ public partial class RallyView
         Fx.Layers = LiveLayer;
         _cam.CullMask = WorldLayer | LiveLayer;
         var m = _model;
-        _rails = new RailSet(m.Length, (s, lat) => { var p = m.PositionAt(s, lat); return (new SNum.Vector3(p.X, p.Y, p.Z), p.Tx, p.Tz, p.Half); });
+        _rails = _scene!.Rails;      // built with the scene: validated against the terrain, with keep-out cones kept free of tall dressing
         _hl.Rails = _rails;
         _frameBuf = new HlKartState[_list.Count];
         _repState = new HlKartState[_list.Count];
@@ -579,10 +579,27 @@ public partial class RallyView
     // ------------------------------------------------------------------ live camera of the highlight shot
 
     /// <summary>The main picture's camera for the highlight shot on air; false = nothing to film, the normal director decides.</summary>
+    private int _railShot = -1, _railWaited;
+    private bool _railArmed;
+    private const float RailLiveRange = 46f;
+
     private bool HlLivePose(double dt, ref Vector3 pos, ref Vector3 look, ref float fov, ref float posRate, ref float lookRate, ref string label, ref bool cut)
     {
         if (_ov is null || _hl.Current is not { } s || !_hlField.TryGetValue(s.Subject, out var sub)) { _hlRigs.Reset(); return false; }
         HlKart? other = s.Other >= 0 && _hlField.TryGetValue(s.Other, out var o) ? o : null;
+        // a trackside camera is only live while its subject is within filming range (the picture is the normal director's until the karts arrive, then it cuts)
+        bool railCut = false;
+        if (s.Rig == CamRig.Rail && s.Rail is { } rl)
+        {
+            if (_railShot != s.No) { _railShot = s.No; _railArmed = false; }
+            float d = new Vector3(sub.Pos.X - rl.Pos.X, sub.Pos.Y - rl.Pos.Y, sub.Pos.Z - rl.Pos.Z).Length();
+            if (!_railArmed)
+            {
+                if (d > RailLiveRange) { _hlRigs.Reset(); return false; }
+                _railArmed = true; railCut = true; _railWaited++;
+            }
+            else if (d > RailLiveRange * 1.7f) { _hlRigs.Reset(); return false; }
+        }
         var rin = HlRigIn(s, sub, other, _hl.Now - s.Start);
         var pose = _hlRigs.Compute(rin, dt);
         pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z);
@@ -591,7 +608,8 @@ public partial class RallyView
         posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;
         lookRate = pose.LookRate;
         label = I18n.T("mgScenes.hl.cam." + s.Rig);
-        if (_hl.Cut && s.No == _hl.ShotNo) { cut = true; _hlRigs.Reset(); }
+        if (_hl.Cut && s.No == _hl.ShotNo && (s.Rig != CamRig.Rail || railCut)) { cut = true; _hlRigs.Reset(); }
+        if (railCut) { cut = true; _hlRigs.Reset(); pose = _hlRigs.Compute(rin, dt); pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z); look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z); fov = pose.Fov; }
         return true;
     }
 
