@@ -15,7 +15,7 @@ The phone's Rally and Pop 3D views (`web/play/js/rally3d.js`, `pop3d.js`) draw t
   - `kart()` for cars: wheel spin and steer through the shared WheelTracker, plus the DriverSeat socket
   - per-frame light and fog taken from the view
 
-  Models load lazily, one at a time, when first drawn. The light mesh is shown until the GLB is ready. The train is generic: `trainLoco` and `trainWagon` take any GLB, and a spec with a `null` url falls back to the procedural mesh. `chute` works the same way.
+  Models load lazily, one at a time, when first drawn. The light mesh is shown until the GLB is ready. The train is generic: `trainLoco` and `trainWagon` take any GLB, and a spec with a `null` url (the wagon for now) falls back to the procedural mesh. The gift chute is `prop_gift_chute.glb`. On the 512 px tier the sleigh uses the TV's far LOD, `sky_santa_sleigh_lod.glb`.
 - `web/play/js/gpucaps.js` decides the mode with no prompt.
 
 ## Decision (gpucaps.js)
@@ -41,7 +41,7 @@ The GLBs and textures are served at `/models/` by:
 
 GLBs are brotli/gzip compressed. Textures have content-hashed names and are cached immutable. GLBs are `no-cache`, so a re-export is picked up.
 
-Per minigame download (512 px textures, brotli GLBs): about 3.8 MB for Rally and 3.9 MB for Pop. With 1024 px textures it is about 9.9 MB.
+Per minigame download (512 px textures, brotli GLBs, the sleigh LOD): about 4.8 MB for Rally and 4.9 MB for Pop. The 1024 px tier (originals and the full sleigh) is about 14 MB.
 
 When a minigame gets a new model, add it to `MODEL_SPECS` and to the GLB lists in the csproj and deploy script.
 

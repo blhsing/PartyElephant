@@ -27,7 +27,8 @@ export const KART_FULL_RANGE = 55;
 export const MODEL_SPECS = {
   car: { files: CAR_FILES, split: WHEELS, root: 'exhaust', opaqueGlass: true, skip: ['Outline'] },
   // SantaFlyover: the sleigh glb at 1.7 (Rally) / 1.3 (Pop) scale, origin at the sleigh, the team ahead along glTF +Z, clip fly_loop
-  sleigh: { url: DIR('sky_santa_sleigh.glb'), scale: { rally: 1.7, pop: 1.3 }, yaw: Math.PI, clip: 'fly_loop' },
+  // the 512 px tier takes the TV's far LOD (same nodes and fly_loop; ~45k drawn triangles instead of ~174k with the reindeer instanced)
+  sleigh: { url: DIR('sky_santa_sleigh.glb'), lite: DIR('sky_santa_sleigh_lod.glb'), scale: { rally: 1.7, pop: 1.3 }, yaw: Math.PI, clip: 'fly_loop' },
   // SantaFlyover.Present: the boost gift box fitted to 1.3 m (largest side), footprint centred, bottom on the origin
   present: { url: DIR('wk_gift_box_boost.glb'), maxSide: 1.3, anchor: 'bottom', center: true, yaw: Math.PI },
   // item boxes (Pop TV: ModelRegistry itemBox = wk_gift_box_boost) and the gift-box elements (wk_gift_box_spin / boost / sticky, by index):
@@ -39,8 +40,8 @@ export const MODEL_SPECS = {
   // the Pop train (PopElementsScene.BuildTrain / ModelRegistry trainLoco: 4.6 m tall, 0.3 m above the track): wagons keep their light box until a model is set
   trainLoco: { url: DIR('prop_locomotive.glb'), height: 4.6, anchor: 'bottom', yaw: Math.PI },
   trainWagon: { url: null, height: 4.0, anchor: 'bottom', yaw: Math.PI },
-  // the gift parachute: procedural on the TV too; a glb plugs in here
-  chute: { url: null, height: 2.0, anchor: 'bottom', yaw: Math.PI },
+  // the gift parachute (SantaFlyover.MakeGift): prop_gift_chute.glb as exported (attach point at its origin), 1.25 m above the present's root
+  chute: { url: DIR('prop_gift_chute.glb'), yaw: 0, offset: [0, 1.25, 0] },
 };
 
 /** The driver drawn on a full car (the light kart's simplified driver, in the slot's second colour; origin on the car's DriverSeat). */
@@ -97,7 +98,8 @@ export function createFullModels(gl, opts = {}) {
   }
   function specOf(key) {
     if (key.startsWith('car')) { const i = +key.slice(3); return { ...MODEL_SPECS.car, url: DIR(CAR_FILES[i] + '.glb') }; }
-    return MODEL_SPECS[key];
+    const spec = MODEL_SPECS[key];
+    return spec && spec.lite && decision.tex !== 1024 ? { ...spec, url: spec.lite } : spec;
   }
   /** The model of a key once it is on the GPU (null before; the first ask queues it, `first` puts it at the front). */
   function get(key, first = false) {
@@ -220,7 +222,7 @@ function fitMatrix(m, spec) {
   else if (spec.anchor === 'center') cy = b.center[1];
   else if (spec.split) cy = -Math.max(0, -b.min[1] - 0.05);            // a car: RallyKartModels.Lift
   const yaw = spec.yaw ?? 0;
-  const R = mTRS(new Float32Array(16), [0, 0, 0], qAxis(0, 1, 0, yaw), s);
+  const R = mTRS(new Float32Array(16), spec.offset || [0, 0, 0], qAxis(0, 1, 0, yaw), s);
   return mMul(new Float32Array(16), R, mTranslate([-cx, -cy, -cz]));
 }
 void mIdent;

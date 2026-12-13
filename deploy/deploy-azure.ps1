@@ -74,9 +74,10 @@ if ($StaticOnly) {
     # the phone views' full models (same list as src\PartyElephant.Cloud\PartyElephant.Cloud.csproj and web/play/js/models3d.js)
     $src = Join-Path $repo "game\assets\minigames\rally"; $dst = Join-Path $stage "models\rally"
     New-Item -ItemType Directory -Force -Path (Join-Path $dst "textures\lib"), (Join-Path $dst "textures\lib_512") | Out-Null
-    foreach ($pat in "car_*.glb", "sky_santa_sleigh.glb", "wk_gift_box_*.glb", "prop_locomotive.glb") {
+    foreach ($pat in "car_*.glb", "sky_santa_sleigh.glb", "wk_gift_box_*.glb", "prop_locomotive.glb", "prop_gift_chute.glb") {
         Get-ChildItem -LiteralPath $src -Filter $pat | Where-Object { $_.Name -notlike "*_lod.glb" } | Copy-Item -Destination $dst
     }
+    Copy-Item -LiteralPath (Join-Path $src "sky_santa_sleigh_lod.glb") -Destination $dst
     foreach ($t in "lib", "lib_512") { Get-ChildItem -LiteralPath (Join-Path $src "textures\$t") -File | Where-Object { $_.Extension -in ".jpg", ".png" } | Copy-Item -Destination (Join-Path $dst "textures\$t") }
     $zip = Join-Path $repo "publish\partyelephant-static.zip"
     New-Zip $stage $zip

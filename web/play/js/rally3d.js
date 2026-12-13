@@ -553,7 +553,7 @@ export function createRally3D(opts) {
     framePacing(t0, dt);
   }
 
-  // Santa through the full models: the sleigh glb (fly_loop) and the gift box present in place of the light meshes (the chute stays light)
+  // Santa through the full models: the sleigh glb (fly_loop) and the gift box present in place of the light meshes (and the gift chute)
   function santaDraw(mesh, t, yaw, pitch, scale, tint, emit = 0, alpha = 1, roll = 0) {
     if (mesh === meshes.sleigh && full.fit('sleigh', t, yaw, pitch, scale)) return;
     if (mesh === meshes.gift && full.fit('present', t, yaw, pitch, scale, { alpha })) return;
