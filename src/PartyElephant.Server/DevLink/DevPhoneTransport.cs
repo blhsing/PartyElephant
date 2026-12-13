@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using PartyElephant.Server.Contracts;
 using PartyElephant.Server.Hosting;
@@ -72,6 +74,12 @@ public sealed class DevLinkModule : IServerModule
         var services = builder.Services;
         services.AddSingleton<DevPhoneTransport>();
         services.AddSingleton<IPhoneTransport>(sp => sp.GetRequiredService<DevPhoneTransport>());
+        services.AddResponseCompression(o =>
+        {
+            o.MimeTypes = ["model/gltf-binary"];
+            o.Providers.Add<BrotliCompressionProvider>();
+            o.Providers.Add<GzipCompressionProvider>();
+        });
     }
 
     public void ConfigureKestrel(KestrelServerOptions kestrel, ServerOptions options) => kestrel.ListenLocalhost(options.DevPort);
@@ -79,6 +87,7 @@ public sealed class DevLinkModule : IServerModule
     public void Configure(WebApplication app, ServerOptions options)
     {
         var webRoot = options.ResolveWebRoot();
+        var modelsRoot = options.ResolveModelsRoot();
         app.Logger.LogInformation("Dev transport on http://localhost:{Port}/ (web root: {Root})", options.DevPort, webRoot ?? "none");
         // Non-terminal branch: requests not handled here fall through to endpoints mapped with
         // RequireHost("*:{DevPort}") (e.g. the transport module's /api/play).
@@ -101,6 +110,22 @@ public sealed class DevLinkModule : IServerModule
                 }
                 await next();
             });
+            if (modelsRoot is not null)
+            {
+                // the phone views' full models (web/play/js/models3d.js): the repo's game/assets/minigames at /models/, cached like the cloud does
+                var types = new FileExtensionContentTypeProvider();
+                types.Mappings[".glb"] = "model/gltf-binary";
+                branch.UseResponseCompression();
+                branch.UseStaticFiles(new StaticFileOptions
+                {
+                    RequestPath = "/models",
+                    FileProvider = new PhysicalFileProvider(modelsRoot),
+                    ContentTypeProvider = types,
+                    ServeUnknownFileTypes = false,
+                    OnPrepareResponse = c => c.Context.Response.Headers.CacheControl =
+                        c.Context.Request.Path.Value!.Contains("/textures/lib") ? "public, max-age=31536000, immutable" : "no-cache",
+                });
+            }
             if (webRoot is not null)
             {
                 var files = new PhysicalFileProvider(webRoot);
