@@ -235,7 +235,7 @@ Names the registry knows: the 47 installed glb (`car_*`, `prop_*`, `deco_*`, `gl
 `elem_launch_pad|conveyor|disc|platform|drawbridge|trapdoor|blade_arm|swing_arm|cannon|icicle|gift_hazard`, `sign_fork`, `portal_tunnel`, `lip_ramp`, `crowd_person`, `deco_bush`,
 `deco_lantern`, `deco_spruce_bough`, `deco_pylon`, `fx_snow_mound`. The log lists each prop and whether it is a glb or a stand-in.
 
-**Surfaces.** `textures/surf_{albedo,normal,orm}.png` (4 x 2 atlas of 1024 px, imported as BPTC `CompressedTexture2DArray` with mipmaps; about 24 MiB of VRAM) are baked from CC0 ambientCG sets by
+**Surfaces.** `textures/surf_{albedo,normal,orm}.png` (4 x 2 atlas of 1024 px, imported as BPTC `CompressedTexture2DArray` with mipmaps; about 32 MiB of VRAM) are baked from CC0 ambientCG sets by
 `tools/godot/bake_rally_surfaces.gd` (licences in `textures/LICENSES.md`). Layers: snow, packed snow, ice, planks, cobbles, steel plate, gingerbread (cork), asphalt. Vertex UV.x >= 10 selects a layer; detail fades with distance (45 to 140 m).
 
 **Snow.** `rally_snow` is wrap-lit (soft, slightly blue shadow side), two scales of the snow texture, a glitter of crystals, ambient occlusion in hollows from the mesh; the terrain chunks cast and receive shadows.
