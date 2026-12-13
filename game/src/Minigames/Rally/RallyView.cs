@@ -702,7 +702,8 @@ public partial class RallyView : MgView
         }
         GuardOverride(dt, hlNow, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
         ClearMoved = false;
-        if (!_split && _dir.Kind != ShotKind.Grid && started && GuardSubject(hlNow) is { } gs)
+        bool fixedHl = hlNow && !_guardForced && _hl.Current is { Rig: PartyElephant.Game.Highlights.CamRig.Rail or PartyElephant.Game.Highlights.CamRig.LowTight or PartyElephant.Game.Highlights.CamRig.LongLens or PartyElephant.Game.Highlights.CamRig.Crane or PartyElephant.Game.Highlights.CamRig.Finish };      // fixed rigs keep their place
+        if (!_split && _dir.Kind != ShotKind.Grid && started && !fixedHl && GuardSubject(hlNow) is { } gs)
         {
             var np = ClearView(gs, pos, dt);
             ClearMoved = np != pos;

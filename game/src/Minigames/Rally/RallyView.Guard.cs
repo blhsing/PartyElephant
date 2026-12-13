@@ -194,7 +194,7 @@ public sealed partial class RallyView
     private static readonly bool OldCam = Args.Has("rally-cam-old");
     private float _stY; private int _stId = -1; private bool _stHas;
     private Vector3 _panDir; private bool _panHas;
-    private bool ClearMoved; private Vector3 _spS; private bool _spHasS;
+    private bool ClearMoved; private string _spShot = ""; private Vector3 _spS; private bool _spHasS;
     private Vector3 _spP, _spD; private bool _spHas; private bool _spHold; private string _spFov = ""; private float _spFovPrev; private int _spCount; private double _spLogT;
 
     /// <summary>Spike detector (<c>--rally-perf</c> or <c>--rally-spike-check</c>): logs a frame where the camera turns over 20 degrees or moves over 1 m without a cut, with the shot kind and the suspected cause.</summary>
@@ -202,7 +202,9 @@ public sealed partial class RallyView
     {
         var p = _cam.GlobalPosition; var d = -_cam.GlobalBasis.Z;
         bool diag = Args.Has("rally-perf") || Args.Has("rally-spike-check");
-        if (diag && _spHas && !cut && _camPlaced && !_split && dt < 0.1)
+        string shotKey = (_guardForced ? "G" : "") + (hlNow && _hl.Current is { } sk ? "H" + sk.No : "D" + _dir.ShotNo + _dir.Kind);
+        bool newShot = shotKey != _spShot; _spShot = shotKey;       // a new shot is a cut by definition
+        if (diag && _spHas && !cut && !newShot && _camPlaced && !_split && dt < 0.1)
         {
             var sj = GuardSubject(hlNow); var sjp = sj?.Pos ?? Vector3.Zero;
             // movement relative to the filmed kart: a rigid mount follows the kart, only the difference is a jolt
