@@ -45,13 +45,17 @@ public readonly record struct PopKart(int Id, float X, float Y, float Z, float H
 public readonly record struct PopProj(int Ty, int O, float X, float Y, float Z, float A, float X2, float Z2);
 
 /// <summary>Phone view: own kart in full, the 12 nearest at the call rate, everyone else at 1/12 of it.</summary>
-public sealed record PopView(PopOwn Me, PopNear[] Near, PopFar[]? Far, PopProj[] Pj, string? Arena, float? Tl);
+/// <remarks>All trailing fields are additive. <c>Sd</c> match seed and <c>Pc</c> player count (full messages only: the phone bakes the arena for that count and predicts gift boxes from the seed).
+/// The world state the TV frame carries, in compact form, in every message (null = none): <c>Bd</c> item boxes that are down, as 30-bit words (box n is bit n % 30 of word n / 30, in arena order
+/// for the player count), <c>Br</c> broken ice plates (indices into the baked elements), <c>Sg</c> smashed solids, <c>Gs</c> shut gates. The element clock is the message tick / 60.</remarks>
+public sealed record PopView(PopOwn Me, PopNear[] Near, PopFar[]? Far, PopProj[] Pj, string? Arena, float? Tl, int? Sd = null, int? Pc = null, int[]? Bd = null, int[]? Br = null, int[]? Sg = null, int[]? Gs = null);
 /// <param name="It">[item0, charges0, roulette0 seconds left, item1, charges1, roulette1].</param>
 /// <param name="Zr">Closed-zone radius now. Zt: seconds to the next closing (-1 none). Zw: seconds until your next zone pop (-1 not in a closed zone). Sk: Shake seconds left.
 /// Tg: player id of the ringed target (-1 none). Tal: talent index, Tc: talent cooldown seconds left (0 = ready). Sh/Mi/Ho: seconds left. Lv love-struck seconds, So soot seconds.
-/// Wn: warning bits 1 incoming robin, 2 gremlin within 14 m, 4 a rival ramming at you, 8 you are in a closing zone. Inf: spare balloon inflate progress 0..1. St: strip code 0 none 1 boost 2 slow.</param>
+/// Wn: warning bits 1 incoming robin, 2 gremlin within 14 m, 4 a rival ramming at you, 8 you are in a closing zone. Inf: spare balloon inflate progress 0..1. St: strip code 0 none 1 boost 2 slow.
+/// Gc: gift boxes this kart has opened (the phone predicts the next surprise from it and the match seed).</param>
 public readonly record struct PopOwn(float X, float Y, float Z, float H, float Vx, float Vy, float Vz, float Om, int Gr, int Dr, float Bo, int Sf, int S, int B, float Iv, int Gh,
-    float[] It, float Zr, float Zt, float Zw, float Sk, int Tg, int Tal, float Tc, float Sh, float Mi, float Ho, float Lv, float So, int Wn, float Inf, int Pl, int Al, float Left, int Or, int St);
+    float[] It, float Zr, float Zt, float Zw, float Sk, int Tg, int Tal, float Tc, float Sh, float Mi, float Ho, float Lv, float So, int Wn, float Inf, int Pl, int Al, float Left, int Or, int St, int Gc = 0);
 public readonly record struct PopNear(int Id, float X, float Y, float Z, float H, float Sp, int S, int B, int Car, int Gh, int Iv, int Sh, int Ho);
 public readonly record struct PopFar(int Id, float X, float Z, int B, int S);
 
