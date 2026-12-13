@@ -613,7 +613,7 @@ public sealed partial class RallyTrackScene
         {
             float s = m.SAtU(boxes[i].U);
             var pl = m.PositionAt(s, boxes[i].Lateral * m.PositionAt(s, 0).Half);
-            BoxPos[i] = new Vector3(pl.X, pl.Y + 1.15f, pl.Z);
+            BoxPos[i] = new Vector3(pl.X, pl.Y + 0.58f, pl.Z);       // a 0.9 m box just clear of the road (bottom ~0.1 m up, see AnimateBoxes)
             BoxRisky[i] = boxes[i].Risky;
             int g = boxes[i].Risky ? RiskyStyle : (i * 5 + (int)(boxes[i].U * 13f)) % BoxStyles.Length;
             (groups[g == RiskyStyle ? BoxStyles.Length : g] ??= new()).Add(i);
@@ -637,8 +637,8 @@ public sealed partial class RallyTrackScene
             for (int k = 0; k < ids.Count; k++)
             {
                 int i = ids[k];
-                float bob = Mathf.Sin((float)time * 2.2f + i * 1.7f) * 0.12f;
-                var basis = new Basis(Vector3.Up, (float)time * 1.6f + i).Rotated(Vector3.Right, 0.35f);
+                float bob = (Mathf.Sin((float)time * 2.2f + i * 1.7f) * 0.5f + 0.5f) * 0.07f;      // never below the rest height
+                var basis = new Basis(Vector3.Up, (float)time * 1.6f + i).Rotated(Vector3.Right, 0.08f);
                 mm.Multimesh.SetInstanceTransform(k, new Transform3D(basis, BoxPos[i] + new Vector3(0, bob, 0)));
             }
     }

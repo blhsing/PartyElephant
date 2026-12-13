@@ -10,6 +10,7 @@ import { h, t, env, prefs, savePrefs, getLang } from './base.js';
 import { icon, sheet, btn, slotInfo, slotMarker } from './widgets.js';
 import { S, send, slotOf, changed } from './store.js';
 import { motion, requestMotion, probeMotion } from './sensors.js';
+import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 import { Steering, TouchSteer, packButtons, planeFromOrientation, G, BTN } from './rallydrive.js';
 import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, radarAlive, ITEM_IDS } from './popdrive.js';
@@ -54,6 +55,7 @@ export function makePop(mg, helpers = {}) {
     model: null, dyn: null, loading: false, loadErr: null, full: null, predictor: null, others: new PopOthers(), renderer: null, rendererWhy: '',
     src: '', gx: 0, gy: 0, haveG: false, calibrated: false, destroyed: false, lastHud: 0, fps: 60, frames: 0, t0: 0, pitch: 0, shown: null, pending: null,
     sens: prefs.rallySens ?? 1, auto: !!prefs.rallyAuto, horizon: prefs.rallyHorizon !== false, touchPref: !!prefs.rallyTouch,
+    santa: new SantaState(), santaAt: -1e9,
     viewCount: 0, serverMe: null, pj: [], bd: null, prev: null, lastWn: 0, gremSince: 0, outShown: false, shakeShown: false, zoneWarned: false,
   };
   steering.sens = st.sens;
@@ -276,6 +278,7 @@ export function makePop(mg, helpers = {}) {
       st.others.feed(v, now);
       st.predictor.rttMs = (S.conn && S.conn.rtt) || st.predictor.rttMs;
       st.predictor.onServer(v.me, v.k, now);
+      if (st.santa.feed(v.sa, v.k)) { st.santaAt = now; play('go', 0.7); }
       haptics(v.me, st.prev);
       st.prev = v.me;
     },
@@ -437,6 +440,7 @@ export function makePop(mg, helpers = {}) {
     else if (sm.s === 7) { text = t('pop.gremlin'); cls = 'warn'; if (!st.gremSince) st.gremSince = now; }
     else if (sm.s === 8 || sm.s === 9) { text = t(sm.s === 9 ? 'pop.wound' : 'pop.gremOut'); cls = 'info'; }
     else if (sm.sk > 0) { text = t('pop.shake'); cls = 'bad'; }
+    else if (now - st.santaAt < 3000) { text = t('pop.santa'); cls = 'good'; }
     else if (sm.zw >= 0) { text = t('pop.zoneWarn', { s: Math.ceil(sm.zw) }); cls = 'bad'; }
     else if (sm.wn & 1) { text = t('pop.robin'); cls = 'bad'; }
     else if (sm.wn & 2) { text = t('pop.gremlinNear'); cls = 'warn'; }
@@ -551,7 +555,8 @@ export function makePop(mg, helpers = {}) {
     list.sort((a, b) => a.d - b.d);
     const roll = (steering.deg || 0) * Math.PI / 180;
     const zr = sm && sm.zr > 0 ? sm.zr : 0;
-    st.renderer.render({ me, others: list, pj: st.pj, bd: st.bd, myslot: slotOf(S.playerId), roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, zr }, dt);
+    const stick = pr.elementClock() * 60;
+    st.renderer.render({ me, others: list, pj: st.pj, bd: st.bd, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot: slotOf(S.playerId), roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, zr }, dt);
     drawOverlay(now);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

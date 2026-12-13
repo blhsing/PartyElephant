@@ -136,6 +136,25 @@ for (const [sn, par] of Object.entries(parBy)) {
   });
 }
 const par = parBy['santa-workshop-run'], pl = parBy.lab, pt = parBy['toyland-circuit'];
+test('Santa gifts: the port takes the same gifts as the server (one, the 3 s cooldown, another, a miss beside the line)', () => {
+  for (const [sn, list] of Object.entries(parBy)) for (const r of list.filter((x) => x.name.startsWith('santa_gifts'))) {
+    assert.equal(r.santaTaken, r.srvTaken, `${sn} ${r.name}: port ${r.santaTaken} server ${r.srvTaken}`);
+    if (r.name === 'santa_gifts') assert.equal(r.srvTaken, 2, `${sn}: the server took ${r.srvTaken}`);
+  }
+});
+test('Santa sky: parse, path at constant speed, sleigh and falling gifts, new pass, clear', async () => {
+  const { parseSanta, pathAt, pathLength, SantaState, touching } = await import('../play/js/santa.js');
+  assert.equal(parseSanta(undefined), undefined);
+  const sa = parseSanta({ i: 2, t0: 100, t1: 400, p: [0, 20, 0, 30, 20, 0, 30, 20, 10], g: [7, 30, 0, 5, 250, 340, 1540] });
+  near(pathLength(sa.p), 40, 1e-6); near(pathAt(sa.p, 0.5)[0], 20, 1e-6); near(pathAt(sa.p, 0.875)[2], 5, 1e-6);
+  const s = new SantaState();
+  assert.ok(s.feed(sa, 100)); assert.ok(!s.feed(sa, 101)); assert.equal(s.pass, 2);
+  assert.ok(s.sleigh(250) && !s.sleigh(800));
+  assert.equal(s.giftsAt(249).length, 0); const f = s.giftsAt(300)[0]; assert.ok(!f.landed && f.y > 0 && f.y < 20);
+  assert.ok(s.giftsAt(400)[0].landed); assert.equal(s.giftsAt(1540).length, 0);
+  assert.ok(touching(s.gifts, 400, 30.5, 0.3, 5.5, {})); assert.equal(touching(s.gifts, 339, 30, 0, 5, {}), null); assert.equal(touching(s.gifts, 400, 30, 0, 5, { 7: 1 }), null);
+  s.feed(parseSanta({ i: 0, t0: 0, t1: 0, g: [] }), 500); assert.equal(s.giftsAt(600).length, 0); assert.equal(s.sleigh(300), null);
+});
 const nm = (list, p) => list.filter((r) => r.name.startsWith(p));
 test('shortcuts: entry, the road kept, exit to the main loop, and the fork passed (rt field and piece events)', () => {
   for (const id of ['veil', 'floe', 'sugar']) {

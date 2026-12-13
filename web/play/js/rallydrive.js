@@ -7,6 +7,7 @@
 //     server's own-kart view by replaying the inputs sent since (KART_BROADCAST_PLAN 1.6).
 import { KartSim, HZ, CARS } from './rallykart.js';
 import { wrapAngle } from './rallytrack.js';
+import { parseSanta } from './santa.js';
 
 const DEG = Math.PI / 180;
 
@@ -92,6 +93,7 @@ export function parseView(m) {
     near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh) })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z) })) : null,
     full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir, sd: typeof m.sd === 'number' ? m.sd : null } : null,
+    sa: parseSanta(m.sa),          // Santa's flyover: undefined = unchanged (santa.js)
   };
 }
 
@@ -189,6 +191,8 @@ export class Predictor {
     this.rivals = null;                   // OthersStream: kart-to-kart contact is predicted against the interpolated rivals
   }
   /** The match seed (full view `sd`) and our player id: the gift box surprise of the kart port is Trait(seed, id, salt). */
+  /** Santa's gifts on the road (santa.js SantaState.gifts): the kart ports pick them up as the server does. */
+  setSanta(gifts) { this.santaGifts = gifts || null; for (const k of [this.kart, this.shadow, this.scratch, this.probe]) if (k) k.santa = this.santaGifts; }
   identity(seed, playerId) { for (const k of [this.kart, this.shadow, this.scratch, this.probe]) if (k) { k.seed = seed | 0; k.playerId = playerId | 0; } this.seed = seed | 0; this.playerId = playerId | 0; }
   reset() { this.followUntil = 0; this.snapTicks = []; this.have = false; this.hist.length = 0; this.ring.length = 0; this.serverOwned = false; this.acc = 0; this.lastNow = 0; }
   /** Seconds on the server's element clock of the shown kart (the clock its inputs are applied at): for drawing the moving parts of the track. */
@@ -318,7 +322,7 @@ export class Predictor {
     // the shown kart should be the shadow carried forward by the up trip's inputs. It drifts from that by a metre or two over a
     // minute (different timing of the same inputs, contacts the server resolved another way): pull it back, gently.
     const pr = this.probe || (this.probe = this.make(this.m, k.carIndex)); pr.seed = this.seed | 0; pr.playerId = this.playerId | 0;
-    pr.copyFrom(this.shadow); pr.contactMargin = this.contactMargin; pr.contactMinClosing = this.minClosing; pr.rivals = this.kartRivals || null; pr.ghost = k.ghost;
+    pr.copyFrom(this.shadow); pr.santa = this.santaGifts || null; pr.contactMargin = this.contactMargin; pr.contactMinClosing = this.minClosing; pr.rivals = this.kartRivals || null; pr.ghost = k.ghost;
     for (let i = Math.max(0, this.hist.length - this.oneWayTicks); i < this.hist.length; i++) { const h = this.hist[i]; pr.tick(h[0], h[1], h[2], h[3]); }
     pr.events.length = 0;
     const ex = pr.x - k.x, ez = pr.z - k.z;

@@ -5,6 +5,7 @@
 // Pieces (main loop, shortcut roads), height-aware projection, slopes, banks, tricks, ceilings, the timed ground and the elements
 // (pads, rings, belts, discs, platforms, blades, arms, cannons, icicles, speed strips) are ported; they read the clock (`clock`, server ticks).
 // Not predicted (the server decides, the phone snaps or blends to it): gift box surprises, falls, the elf's carry, items. Constants below are copies of the C# ones: change both.
+import { touching, TAKE_COOLDOWN } from './santa.js';
 import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF, VERGE, MOUTH_LENGTH } from './rallytrack.js';
 import { inZone, inCircle, discVelocity, platformCentre, platformVelocity, armHits, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
 
@@ -58,6 +59,7 @@ export class KartSim {
     this.ghost = false;                        // ghost karts (start, just respawned) pass through the others
     this.seed = 0; this.playerId = 0;          // the match seed (full view `sd`) and our player id: the gift box surprise is Trait(seed, id, salt)
     this.giftCount = 0; this.giftReady = {}; this.stickyTicks = 0;   // gifts opened (view `gc`), per-box respawn clock (own opens only), slow-down after a sticky gift
+    this.santa = null; this.santaTaken = {}; this.santaNext = 0;   // Santa's gifts on the road (santa.js parseSanta().g, shared), the ids this kart took (clock of the take), no take before this clock
   }
 
   /** Replaces the whole state with the server's own-kart view (`me`), e.g. the first sample or after a big miss. */
@@ -82,7 +84,12 @@ export class KartSim {
   }
 
   /** Copies the whole state of another kart (same track model). */
-  copyFrom(o) { const ev = this.events, gr = this.giftReady; Object.assign(this, o); this.events = ev; ev.length = 0; this.giftReady = Object.assign(gr, o.giftReady); for (const k of Object.keys(gr)) if (!(k in o.giftReady)) delete gr[k]; }
+  copyFrom(o) {
+    const ev = this.events, gr = this.giftReady, st = this.santaTaken;
+    Object.assign(this, o); this.events = ev; ev.length = 0;
+    this.giftReady = Object.assign(gr, o.giftReady); for (const k of Object.keys(gr)) if (!(k in o.giftReady)) delete gr[k];
+    this.santaTaken = Object.assign(st, o.santaTaken); for (const k of Object.keys(st)) if (!(k in o.santaTaken)) delete st[k];
+  }
 
   /** One 60 Hz tick (two 1/120 s substeps) with the pad: steer -1..1, accel, brake. */
   tick(steer, accel, brake) {
@@ -117,6 +124,16 @@ export class KartSim {
     const dt = DT / 2;
     for (let i = 0; i < 2 && this.state === 'racing'; i++) { this._step(dt); if (this.rivals && !this.ghost && this.state === 'racing') this._collide(this.rivals(i)); }
     if (this.state === 'racing') this._updatePiece();
+    if (this.state === 'racing' && this.santa && this.santa.length && this.clock >= this.santaNext) this._santaPickup();
+  }
+
+  /** JingleRally.SantaPickups for this kart: a landed gift it drives through gives the gift box boost (after the substeps, as on the server). */
+  _santaPickup() {
+    const g = touching(this.santa, this.clock, this.x, this.y, this.z, this.santaTaken);
+    if (!g) return;
+    this.santaTaken[g.id] = this.clock; this.santaNext = this.clock + TAKE_COOLDOWN;
+    this._boost(1.4, 0.9);
+    this.events.push('santaGift');
   }
 
   /** CollideKarts of JingleRally.cs for this kart against the others (a rival is not changed here: the server moves it and

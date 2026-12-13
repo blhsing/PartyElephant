@@ -62,7 +62,7 @@ Tick cost at 36 karts: 0.11 to 0.27 ms average (test budget 0.3 ms); bots about 
 
 ## Events (frame `ev`, `q` = the other player)
 
-`pop` (v = cause code), `elim` (v = cause), `steal` (v 1 ram, 2 stomp; p = thief, q = victim), `fall` (v cause), `respawn`, `block`, `shield`, `reflect`, `smash`, `boost`, `jump`, `landHard`, `item` (v item id, q = slot... see PROTOCOL), `itemUse`, `itemHit`, `bang`, `hazard`, `zoneWarn`, `zone`, `shake`, `shakeEnd`, `gate`, `gateShut`, `gateOpen`, `plateCrack`, `plateBreak`, `gift`, `pad`, `drum`, `strip`, `gremlin`, `gremlinBack`, `gremFell`, `gremKill`, `burst`, `ramGremlin`, `wound`, `inflate`, `talent`, `switch`, `end`.
+`pop` (v = cause code), `elim` (v = cause), `steal` (v 1 ram, 2 stomp; p = thief, q = victim), `fall` (v cause), `respawn`, `block`, `shield`, `reflect`, `smash`, `boost`, `jump`, `landHard`, `item` (v item id, q = slot... see PROTOCOL), `itemUse`, `itemHit`, `bang`, `hazard`, `zoneWarn`, `zone`, `shake`, `shakeEnd`, `gate`, `gateShut`, `gateOpen`, `plateCrack`, `plateBreak`, `gift`, `pad`, `drum`, `strip`, `gremlin`, `gremlinBack`, `gremFell`, `gremKill`, `burst`, `ramGremlin`, `wound`, `inflate`, `talent`, `switch`, `end`, and Santa's flyover: `santaStart`, `giftDrop`, `santaEnd`, `santaGift` (a present taken: an item as from a box; docs/RALLY.md "Santa's flyover").
 
 Cause codes (`PopCause`): 1 snowball, 2 robin, 3 bomb, 4 firecracker, 5 holly, 6 fruitcake, 7 hazard, 8 zone, 9 fall, 10 gremlin, 11 ram, 12 stomp, 13 cannon.
 

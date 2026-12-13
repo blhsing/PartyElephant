@@ -251,12 +251,12 @@
     },
     "rally": {
       "lap": "Lap {n}/{total}", "finishIn": "Race ends in {s}", "finished": "Finished {time}", "fell": "Fell off!", "wrongWay": "Wrong way!",
-      "crash": "{a} crashes!", "fellOff": "{a} falls in the ravine!", "lapStart": "{a} starts lap {n}", "lastLap": "Last lap!",
+      "crash": "{a} crashes!", "fellOff": "{a} falls in the ravine!", "lapStart": "{a} starts lap {n}", "lastLap": "Last lap!", "santa": "Ho ho ho! Santa drops presents on the track!",
       "passes": "{a} passes {b}", "finishPlace": "{a} finishes {n}", "lastCall": "{a} is home - last chance!",
       "cam": { "grid": "Starting grid", "leader": "Leader", "battle": "Close fight", "crash": "Crash", "finish": "Finish line", "winner": "Winner", "heli": "Overview" }
     },
     "pop": {
-      "alive": "{n} alive", "left": "left", "gremlins": "Gremlins", "out": "Out", "pops": "pops", "standings": "Standings", "balloons": "Balloons",
+      "alive": "{n} alive", "santa": "Ho ho ho! Santa drops presents in the globe!", "left": "left", "gremlins": "Gremlins", "out": "Out", "pops": "pops", "standings": "Standings", "balloons": "Balloons",
       "cocoaRising": "THE COCOA IS RISING", "cocoaIn": "Next ring in {s} s", "cocoaClosed": "Get inside the ring!", "shaking": "THE GLOBE IS SHAKING", "shakeEnds": "{s} s",
       "popBy": "{a} pops {b}", "popLoses": "{b} loses a balloon", "steals": "{a} steals from {b}", "outBy": "{a} knocks out {b}", "out1": "{b} is out!",
       "lastBalloon": "{a} is down to the last balloon!", "gremlinNow": "{a} is a gremlin now!", "burst": "A gremlin bursts on {b}!", "fell": "{a} falls!",

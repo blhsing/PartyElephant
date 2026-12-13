@@ -1,5 +1,6 @@
 // Party Elephant phone page: Jingle Rally 2D fallback view (no WebGL): a top-down canvas, heading up, centred on the
 // player's kart. Same interface as rally3d.js; the screen says "2D view" on it (like the Sizzle 3D diagnostic line).
+import { drawSanta2D } from './santa.js';
 import { slotInfo } from './widgets.js';
 
 const SURF = ['#6B6784', '#EEF6FF', '#CFE3F4', '#8FD8FF', '#FF9FC4', '#FFC93C', '#F4F9FF', '#8A6A4A', '#C9D6DC', '#2E2A3A', '#FF7BAC'];
@@ -98,6 +99,7 @@ export function createRally2D(opts) {
       ctx.fillStyle = EL_COL[e.kind] || '#FFFFFF'; ctx.strokeStyle = '#3A2348'; ctx.lineWidth = 2 * sc;
       ctx.beginPath(); ctx.arc(sx, sy, (e.kind === 'rotatingDisc' ? e.radius : e.kind === 'spinBlade' ? e.length : 2.2) * px, 0, Math.PI * 2); ctx.globalAlpha = 0.7; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();
     }
+    drawSanta2D(ctx, state.santa, toScr, px, sc);
     tags.length = 0;
     for (const o of state.others) {
       const [sx, sy] = toScr(o.x, o.z);

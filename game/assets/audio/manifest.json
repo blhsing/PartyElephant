@@ -1124,6 +1124,31 @@
       "source": "synth + Kenney Casino Audio (cards-pack-open)",
       "license": "CC0 (Kenney) + original"
     },
+    "santa_hohoho": {
+      "files": [
+        "sfx/santa_hohoho_1.wav",
+        "sfx/santa_hohoho_2.wav"
+      ],
+      "loop": false,
+      "gain_db": 0,
+      "category": "santa",
+      "duration": 2.3,
+      "desc": "Santa's jolly deep 'Ho ho ho!' as his sleigh flies over",
+      "source": "synth",
+      "license": "original, project license"
+    },
+    "santa_bells": {
+      "files": [
+        "sfx/santa_bells.wav"
+      ],
+      "loop": true,
+      "gain_db": 0,
+      "category": "santa",
+      "duration": 2,
+      "desc": "sleigh bells jingling at a gallop (loop) while the sleigh is in the sky",
+      "source": "synth",
+      "license": "original, project license"
+    },
     "gift_ribbon": {
       "files": [
         "sfx/gift_ribbon.wav"
