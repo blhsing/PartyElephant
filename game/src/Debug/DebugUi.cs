@@ -137,6 +137,7 @@ public static class DebugUi
         PauseReason.PhoneHidden => T($"{Name(s, r.PlayerId)} left the game page", $"{Name(s, r.PlayerId)} 離開了遊戲畫面"),
         PauseReason.HostUnfocused => T("The game window lost focus", "遊戲視窗失去焦點"),
         PauseReason.Manual => T("Paused by the host", "主持人暫停"),
+        PauseReason.PhoneSettings => T($"{Name(s, r.PlayerId)} is adjusting settings ({r.SecondsLeft} s)", $"{Name(s, r.PlayerId)} 正在調整設定（{r.SecondsLeft} 秒）"),
         _ => r.Reason.ToString(),
     };
 

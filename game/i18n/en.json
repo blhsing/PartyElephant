@@ -140,9 +140,16 @@
     "resumingIn": "Get ready…", "waitingFor": "Waiting for these players",
     "reason": {
       "phoneDisconnected": "{name}'s phone lost its connection", "phoneHidden": "{name} left the game page",
-      "hostUnfocused": "The game window is not in front", "manual": "The host paused the game"
+      "hostUnfocused": "The game window is not in front", "manual": "The host paused the game",
+      "phoneSettings": "{name} is adjusting their phone settings"
     },
-    "short": { "phoneDisconnected": "lost the connection", "phoneHidden": "left the game page" },
+    "short": { "phoneDisconnected": "lost the connection", "phoneHidden": "left the game page", "phoneSettings": "adjusting settings ({time})" },
+    "settings": {
+      "title1": "Waiting for {name}", "titleN": "Waiting for {n} players", "doing": "is adjusting their phone settings…",
+      "auto": "The game continues by itself in {time}", "skip": "Other players can skip the wait on their phones",
+      "hint": "The game continues as soon as the settings are closed."
+    },
+    "dontWait": "Don't wait",
     "hint": "The game continues when the phones are back, or when the host presses Resume."
   },
   "results": {
