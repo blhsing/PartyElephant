@@ -465,6 +465,24 @@ export function createPop3D(opts) {
           else { drawAt(meshes.u.cyl, [p.cx, p.y + 0.12, p.cz], 0, 0, [r, 0.24, r], C.ice); drawAt(meshes.u.cyl, [p.cx, p.y + 0.26, p.cz], 0.3, 0, [r * 0.82, 0.04, r * 0.82], tc(hex('C9F0FF')), 0.25); }
           break;
         }
+        case 'trapdoor': {
+          const hx = e.hx > 0 ? e.hx : 2, hz = e.hz > 0 ? e.hz : 2;
+          if (!vis(p.cx, p.y, p.cz, Math.hypot(hx, hz) + 1)) break;
+          const f = (((t / Math.max(p.period, 0.05) + p.phase) % 1) + 1) % 1;
+          if (f < p.open) {
+            // open: a dark shaft with the two leaves hanging from the side hinges
+            const rx = Math.cos(p.heading), rz = Math.sin(p.heading), leaf = hx * 0.5;
+            drawAt(meshes.u.box, [p.cx, p.y - 0.6, p.cz], p.heading, 0, [hx * 2, 1.2, hz * 2], C.pit);
+            for (const sd of [-1, 1]) {
+              const ex = p.cx + rx * sd * (hx - 0.06), ez = p.cz + rz * sd * (hx - 0.06);
+              drawAt(meshes.u.box, [ex, p.y - leaf, ez], p.heading, 0, [0.12, leaf * 2, hz * 2 * 0.96], C.wood, 0, 1, 0);
+            }
+          } else if (f > 1 - 0.6 / Math.max(p.period, 0.05)) {
+            // about to drop: the seam glows
+            drawAt(meshes.u.box, [p.cx, p.y + 0.07, p.cz], p.heading, 0, [hx * 1.84, 0.04, 0.3], C.warn, 0.8 + 0.2 * Math.sin(t * 30));
+          }
+          break;
+        }
         case 'spinBlade': case 'swingArm': {
           if (!vis(p.cx, p.y, p.cz, p.length + 2)) break;
           const sw = e.kind === 'swingArm';

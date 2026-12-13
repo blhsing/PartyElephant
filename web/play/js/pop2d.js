@@ -77,7 +77,11 @@ export function createPop2D(opts) {
       else if (e.kind === 'train') { for (const an of trainCarAngles(e, t)) circ(Math.sin(an) * (e.values.radius ?? 50), -Math.cos(an) * (e.values.radius ?? 50), 3.2, col, '#3A2348'); }
       else if (e.kind === 'icicle') circ(p.cx, p.cz, p.radius, col, null, 0.35);
       else if (e.kind === 'press') { const st = pressStamping(p, t); circ(p.cx, p.cz, 3, st.on ? '#F2364B' : col, '#3A2348', 0.8); }
-      else if (e.shape === 'rect') { const s = Math.sin(e.heading), c = Math.cos(e.heading), pt = (u, v) => [e.x + u * c + v * s, e.z + u * s - v * c]; poly([pt(-e.hx, -e.hz), pt(e.hx, -e.hz), pt(e.hx, e.hz), pt(-e.hx, e.hz)], col, null); }
+      else if (e.shape === 'rect') {
+        let fill = col;
+        if (e.kind === 'trapdoor') { const f = (((t / Math.max(p.period, 0.05) + p.phase) % 1) + 1) % 1; fill = f < p.open ? '#15122E' : f > 1 - 0.6 / Math.max(p.period, 0.05) ? '#FF5A36' : col; }
+        const s = Math.sin(e.heading), c = Math.cos(e.heading), pt = (u, v) => [e.x + u * c + v * s, e.z + u * s - v * c]; poly([pt(-e.hx, -e.hz), pt(e.hx, -e.hz), pt(e.hx, e.hz), pt(-e.hx, e.hz)], fill, null);
+      }
       else circ(p.cx, p.cz, e.r || 1.4, col, '#3A2348', 0.8);
     });
     model.boxes.forEach((b, i) => { if (state.bd && (state.bd[(i / 30) | 0] & (1 << i % 30))) return; const [bx, bz] = model.boxPos(b, t); circ(bx, bz, 1, '#FF7BAC', '#FFC93C'); });

@@ -112,8 +112,8 @@ export class PopModel {
     p.speed = v('speed', cannon ? 16 : 6); p.cross = v('cross', 0); p.warn = v('warn', 1.2); p.life = v('life', 1.6); p.vy = v('vy', 10); p.height = v('height', 3);
     p.clear = v('clear', 1.6); p.baseAngle = v('baseAngle', sw ? Math.PI / 2 : 0); p.side = v('side', 1) >= 0 ? 1 : -1; p.thick = v('thick', sw ? 1.1 : 0.6);
     p.arms = sw ? 1 : Math.round(v('arms', 2));
-    // PopArenaModel.MakeRt never sets Kind or Open: the swing arm turns like a blade (the arm angle tests Kind == SwingArm) and the trapdoor never opens. Same here (parity).
-    p.armKind = 'spinBlade'; p.open = 0; p.down = 0;
+    // as PopArenaModel.MakeRt: the swing arm swings (armAngleOf tests the kind) and the trapdoor opens for the first `open` of each period
+    p.armKind = e.kind; p.open = v('open', 0.35); p.down = v('down', 0.6);
     p.mult = v('mult', e.kind === 'boostStrip' ? 1.3 : 0.65); p.dir = v('dir', 1);
   }
 
@@ -242,8 +242,10 @@ export function trainHits(d, t, x, z) {
   return false;
 }
 
-// Arms and blades as the sim computes them (the arm angle always uses the blade formula: see _makeRt).
-export const armAngleOf = (e, t) => e.baseAngle + e.omega * t + TAU * e.phase;
+// Arms and blades as the sim computes them (RallyElementRt.ArmAngle): swing arms swing, blades spin.
+export const armAngleOf = (e, t) => (e.armKind === 'swingArm'
+  ? e.baseAngle + e.amp * Math.sin(TAU * (t / Math.max(e.period, 0.05) + e.phase))
+  : e.baseAngle + e.omega * t + TAU * e.phase);
 export function armEndOf(e, t, arm) {
   const a = e.heading + armAngleOf(e, t) + arm * TAU / Math.max(1, e.arms);
   return [e.cx + Math.sin(a) * e.length, e.cz - Math.cos(a) * e.length];
