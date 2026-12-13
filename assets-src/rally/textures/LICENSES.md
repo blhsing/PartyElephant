@@ -28,3 +28,19 @@ No AI-generated imagery is used. The repacked outputs are produced by `build_tex
 | stone | Concrete034 |
 | plate | DiamondPlate009 |
 | wicker | Wicker013 |
+
+## Realism pass 3 (`textures/real/`, built by `build_real_textures.py`)
+
+All CC0 1.0 (public domain). Downloaded 2026-12-13; raw downloads are kept outside the repo. No AI-generated imagery.
+
+| Set in `real/` | Source | Licence |
+|---|---|---|
+| `snowpack` | ambientCG Snow006 | CC0 1.0 |
+| `powder` | ambientCG Snow010A | CC0 1.0 |
+| `knit` (greyscale, tinted per material) | ambientCG Fabric068 | CC0 1.0 |
+| `nylon` (greyscale) | ambientCG Fabric032 | CC0 1.0 |
+| `fleece` (greyscale; also the reindeer fur, Santa's velvet and fur trim) | ambientCG Fabric084 | CC0 1.0 |
+| `bark_fir` | Poly Haven `fir_tree_01` bark textures (https://polyhaven.com/a/fir_tree_01) | CC0 1.0 |
+| `spruce_card`, `spruce_card_snow` | Blender Cycles render of sprigs cut from the Poly Haven `fir_tree_01` twig atlas, procedural metaball snow | CC0 1.0 source |
+| `imp_fir_*` | Blender Cycles renders of our own fir models (impostor LODs) | ours |
+| `candy`, `carrot` | drawn procedurally by the build script (numpy) | ours |

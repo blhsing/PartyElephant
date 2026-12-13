@@ -154,13 +154,19 @@ public static class RallyProps
         ["deco_fir_large"] = "wk_fir_large_c", ["deco_fir_medium"] = "wk_fir_medium_c", ["deco_fir_small"] = "wk_fir_small_c",
     };
 
-    /// <summary>The far (about 300 vertex) models of the firs.</summary>
+    /// <summary>The far models: crossed impostor cards of the firs, light versions of the spectators.</summary>
     private static readonly Dictionary<string, string> LodStem = new()
     {
         ["deco_fir_large"] = "wk_fir_large_lod", ["wk_fir_large_b"] = "wk_fir_large_lod", ["wk_fir_large_c"] = "wk_fir_large_lod", ["wk_fir_large_lit"] = "wk_fir_large_lod",
         ["deco_fir_medium"] = "wk_fir_medium_lod", ["wk_fir_medium_b"] = "wk_fir_medium_lod", ["wk_fir_medium_c"] = "wk_fir_medium_lod", ["wk_fir_medium_lit"] = "wk_fir_medium_lod",
         ["deco_fir_small"] = "wk_fir_small_lod", ["wk_fir_small_b"] = "wk_fir_small_lod", ["wk_fir_small_c"] = "wk_fir_small_lod",
+        // the spectators: each variant has its own light model (same colours) for the far rows
+        ["crowd_person"] = "crowd_person_lod", ["crowd_person_b"] = "crowd_person_b_lod", ["crowd_person_c"] = "crowd_person_c_lod",
+        ["crowd_person_d"] = "crowd_person_d_lod", ["crowd_person_e"] = "crowd_person_e_lod", ["crowd_person_f"] = "crowd_person_f_lod",
     };
+
+    /// <summary>The spectator models of the art set (a chibi in a parka, knit hat, scarf and mittens; six colourways and hats).</summary>
+    public static readonly string[] CrowdVariants = ["crowd_person", "crowd_person_b", "crowd_person_c", "crowd_person_d", "crowd_person_e", "crowd_person_f"];
 
     public static string StemOf(string name) => Alias.TryGetValue(name, out var st) ? st : name;
 
