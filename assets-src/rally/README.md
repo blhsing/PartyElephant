@@ -110,3 +110,25 @@ Supersedes the "no textures" and "Characters in the cars" notes above.
   `make_manifest.mjs` (writes `props_manifest.json` from `_build\*.manifest.json`), `install_glbs.ps1` (runs `share_textures.mjs`: writes GLBs with shared external textures to
   `game\assets\minigames\rally\`, `-NewOnly` for `wk_*`; needs node), `rally_scene.py` + `scene.ps1` (composite hero renders: `santa`, `pack`, `roadside`).
 - Prop list and status: `docs\RALLY_PROPS.md`.
+
+## Realism pass 3 (2026-12-13): firs, snowman, candy tree, crowd, lanterns, tunnel garland, Santa sleigh
+
+- **Kit.** `rally_real.py` (materials from `textures\real` then `textures\512`, the `Geo` builder with custom normals, lathe / sweep / blob,
+  spruce builder with branch cards, snow pillows, decorations, impostor LODs), `rally_real_props.py` (snowman, candy cane tree, snow mound, post
+  and wall lanterns, tunnel garland and bow), `rally_real_crowd.py` (six chibi spectators, `VARIANTS` a..f) and `rally_real_santa.py` (the sky sleigh).
+  Every script of this pass sets `TEXTURES = False`: its materials are hand-wired and the box-projection pass would replace them.
+- **Textures.** `textures\build_real_textures.py` builds `textures\real\`: CC0 photo sets repacked to `_d/_n/_orm` (snowpack, powder, knit, nylon,
+  fleece, fir bark), drawn sets (candy stripes, carrot rings) and the Cycles-rendered spruce branch cards (`spruce_card[_snow]_d.png`, 1024 x 512,
+  sprigs cut from the Poly Haven fir twig atlas with metaball snow, AO-baked). Sources and licences: `textures\LICENSES.md`.
+  Run with Blender (through `tools\run_blender.ps1`): `--python textures\build_real_textures.py -- <downloads root> [photo|cards|carrot]`.
+- **Alpha cards must be MASK.** The game flattens glTF materials (`RallyGlb.cs`); a BLEND material loses its texture and draws as a solid quad
+  (the old "blob" firs). Cards feed `alpha > 0.5` (a Math GREATER_THAN node) into the BSDF alpha, which the exporter writes as `alphaMode MASK`.
+- **Fir LODs** (`wk_fir_*_lod`) are impostors: three crossed planes (12 vertices) with an albedo x AO map and a camera-space normal map rendered
+  from the `_c` tree of the same size (`textures\real\imp_fir_<size>_{d,n}`).
+- **Crowd.** `crowd_person`, `crowd_person_b..f` (about 2.5k triangles) and `_lod` (about 0.8k); the game picks a variant at random
+  (`RallyProps.CrowdVariants`) and tints it lightly.
+- **Animated assets.** A script with `ANIMATED = True` is exported with its scene animation as ONE clip named after the scene (`CLIP`, default
+  `fly_loop`; the `_loop` suffix makes Godot import it looping). `sky_santa_sleigh` (about 48k vertices) and `sky_santa_sleigh_lod` (about 9k,
+  same node names and clip): nine reindeer (`Deer1..8`, `Rudolph`; parts `Body_*` > `Head_*`, `Leg??_*` > `Shin??_*`), `Sleigh`, `Sack`, `Santa`,
+  `WaveArm`, `Harness`, and the empty `Trail` behind the sleigh (0, 0.55, -1.85 in glTF axes). 0.8 s gallop, 21 sampled frames; root motion zero.
+  Forward is glTF +Z, the sleigh floor centre is the origin, the team reaches 15.8 m ahead. Not wired into the game yet.

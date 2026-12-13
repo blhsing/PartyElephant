@@ -1,14 +1,12 @@
-"""8 m narrow upright spruce with a pointed leader and dense, low skirts.
-
-Static nodes. Wind sway weight = normalised local height, game bends in the vertex shader.
-"""
-import wkkit_trees as trees
+"""Realistic snowy spruce (realism pass 3): bark trunk, drooping branch cards with a photo needle texture (CC0 Poly Haven fir twigs,
+composed and rendered into a branch card in Blender), snow-laden cards and puffy powder pillows, sparse darker inner layer."""
+import rally_real as rr
 
 ASSET = "wk_fir_large_b"
-BUDGET = 8200
-MANIFEST = trees.manifest([3.687, 8, 3.428],
-                          "Narrow upright spruce with a pointed leader and dense, low skirts")
+BUDGET = 9000
+TEXTURES = False
 
 
 def build():
-    trees.spruce(ASSET, 2, 1)
+    rr.reset_cache()
+    rr.fir("large_b", rr.root(ASSET))
