@@ -123,6 +123,11 @@
       "name": "Jingle Rally", "goal": "Race the sleigh karts round the toy circuit - first over the line after the laps wins!",
       "rules": "Tilt your phone to steer, right side gas and left side brake. Hold a turn to drift: sparks turn blue, gold, then red, and letting go gives a boost. Grab gift boxes for power-ups, keep off the icy ravines, and the race ends shortly after the first kart finishes.",
       "controls": "Tilt the phone to steer, right gas, left brake, hold a turn to drift"
+    },
+    "pop": {
+      "name": "Jingle Pop", "goal": "Pop the other karts' balloons and keep yours - the last kart with a balloon wins!",
+      "rules": "Everyone starts with three balloons tied to their sleigh kart. Ram, stomp or hit rivals with items to pop their balloons; a boosting ram steals one. Lose them all and you come back as a clockwork gremlin that bursts on the living. The hot cocoa keeps rising from the edge, so stay inside the ring, and watch out when the giant hand shakes the globe.",
+      "controls": "Tilt to steer, A gas, B brake, A + B to drift, C item, D talent"
     }
   },
   "practice": {
@@ -249,6 +254,18 @@
       "crash": "{a} crashes!", "fellOff": "{a} falls in the ravine!", "lapStart": "{a} starts lap {n}", "lastLap": "Last lap!",
       "passes": "{a} passes {b}", "finishPlace": "{a} finishes {n}", "lastCall": "{a} is home - last chance!",
       "cam": { "grid": "Starting grid", "leader": "Leader", "battle": "Close fight", "crash": "Crash", "finish": "Finish line", "winner": "Winner", "heli": "Overview" }
+    },
+    "pop": {
+      "alive": "{n} alive", "left": "left", "gremlins": "Gremlins", "out": "Out", "pops": "pops", "standings": "Standings", "balloons": "Balloons",
+      "cocoaRising": "THE COCOA IS RISING", "cocoaIn": "Next ring in {s} s", "cocoaClosed": "Get inside the ring!", "shaking": "THE GLOBE IS SHAKING", "shakeEnds": "{s} s",
+      "popBy": "{a} pops {b}", "popLoses": "{b} loses a balloon", "steals": "{a} steals from {b}", "outBy": "{a} knocks out {b}", "out1": "{b} is out!",
+      "lastBalloon": "{a} is down to the last balloon!", "gremlinNow": "{a} is a gremlin now!", "burst": "A gremlin bursts on {b}!", "fell": "{a} falls!",
+      "zoneWarn": "The cocoa is rising!", "shake": "The globe shakes!", "wins": "{a} wins!", "finalN": "Final {n}!", "itemUse": "{a} uses {item}", "gremKill": "{a} squashes a gremlin",
+      "you": "You", "youOut": "You are out", "youGremlin": "You are a gremlin: burst on someone!", "gremlinKey": "Gremlin",
+      "cam": { "intro": "Opening", "overview": "Overview", "hunt": "The hunt", "duel": "Duel", "item": "Item cam", "pop": "Pop cam", "lastStand": "Final showdown", "gremlin": "Gremlin cam", "knockout": "Knock-out", "closing": "Closing in", "shake": "Shake cam", "winner": "Winner" },
+      "cause": { "1": "snowball", "2": "robin", "3": "present bomb", "4": "firecrackers", "5": "holly wreath", "6": "fruitcake", "7": "hazard", "8": "cocoa", "9": "fall", "10": "gremlin", "11": "ram", "12": "stomp", "13": "snow cannon" },
+      "item": { "0": "Cocoa Turbo", "1": "Triple Cocoa", "2": "Snowball", "3": "Robin", "4": "Present Bomb", "5": "Eggnog Slick", "6": "Fruitcake", "7": "Bauble Shield", "8": "Mirror Star", "9": "Jack-in-the-Box", "10": "Holly Wreath", "11": "Spare Balloon", "12": "Firecrackers", "13": "Mistletoe Magnet", "14": "Wind-Up Key", "15": "Snow Cannon" },
+      "map": "Arena map"
     }
   }
 }
