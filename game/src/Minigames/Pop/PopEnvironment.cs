@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using PartyElephant.Core.Minigames;
 using PartyElephant.Game.Minigames.Shared;
+using PartyElephant.Game.Pop;
 
 namespace PartyElephant.Game.Minigames;
 
@@ -10,6 +11,8 @@ public sealed partial class PopArenaScene
 {
     private ShaderMaterial _glassMat = null!;
     private Node3D _hand = null!;
+    /// <summary>The room beyond the glass (mantelpiece, lace runner, candles): the part that jolts during the Shake (<see cref="PopGlobeShake.Room"/>).</summary>
+    private readonly Node3D _room = new() { Name = "Room" };
     private float _domeH, _domeR;
     private float _handAmt;
 
@@ -58,6 +61,7 @@ public sealed partial class PopArenaScene
         };
 
         BuildDome();
+        Root.AddChild(_room);
         BuildMantel();
         BuildHand();
 
@@ -95,7 +99,7 @@ public sealed partial class PopArenaScene
         float half = R + 22f;
         var slab = new MgMesh();
         slab.Box(new Vector3(half * 2, 3f, half * 2), new Vector3(0, -1.55f, 0), Colors.White);
-        var mantel = AddMi(_geo, "Mantelpiece", slab.Build(), PbrLib.Mat("polishedWalnutWood", true, true, Colors.White), shadow: false);
+        var mantel = AddMi(_room, "Mantelpiece", slab.Build(), PbrLib.Mat("polishedWalnutWood", true, true, Colors.White), shadow: false);
         _ = mantel;
         // lace runner: a cream doily under the globe with a scalloped edge
         var lace = new MgMesh();
@@ -109,7 +113,7 @@ public sealed partial class PopArenaScene
             float s0 = rr + 1.1f * MathF.Abs(MathF.Sin(i * MathF.Tau / seg * 18f)), s1 = rr + 1.1f * MathF.Abs(MathF.Sin(j * MathF.Tau / seg * 18f));
             lace.Quad(P(i, R + 3.2f, 0.01f), P(j, R + 3.2f, 0.01f), P(j, s1, 0.01f), P(i, s0, 0.01f), cream, false, Vector3.Up);
         }
-        AddMi(_geo, "LaceRunner", lace.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Disabled }, shadow: false);
+        AddMi(_room, "LaceRunner", lace.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Disabled }, shadow: false);
         // two candles and a stocking on the mantel for the "real object" feel (beyond the glass)
         var deco = new MgMesh();
         foreach (float sx in new[] { -1f, 1f })
@@ -117,10 +121,10 @@ public sealed partial class PopArenaScene
             var p = new Vector3(sx * (R + 14f), 0, -(R + 10f));
             deco.Cyl(0.7f, 0.7f, 5f, p + new Vector3(0, 2.5f, 0), new Color("F4EBDD"), 14);
         }
-        AddMi(_geo, "Candles", deco.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.6f }, shadow: false);
+        AddMi(_room, "Candles", deco.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.6f }, shadow: false);
         var flame = new MgMesh();
         foreach (float sx in new[] { -1f, 1f }) flame.Sphere(0.5f, new Vector3(sx * (R + 14f), 5.5f, -(R + 10f)), new Color("FFD27A"), new Vector3(0.7f, 1.5f, 0.7f), 10);
-        AddMi(_geo, "Flames", flame.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, EmissionEnabled = true, Emission = new Color("FFB347"), EmissionEnergyMultiplier = 3f }, shadow: false);
+        AddMi(_room, "Flames", flame.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, EmissionEnabled = true, Emission = new Color("FFB347"), EmissionEnergyMultiplier = 3f }, shadow: false);
     }
 
     private void BuildHand()
@@ -151,13 +155,11 @@ public sealed partial class PopArenaScene
         _handAmt = Mathf.MoveToward(_handAmt, target, (float)dt * 1.6f);
         _shakeAmt = Mathf.MoveToward(_shakeAmt, target, (float)dt * 2f);
         float a = _shakeAmt;
-        if (a > 0.01f)
-        {
-            float t = (float)age;
-            _geo.Position = new Vector3(MathF.Sin(t * 47f) * 0.18f, MathF.Sin(t * 53f + 1f) * 0.10f, MathF.Cos(t * 41f) * 0.18f) * a;
-            _geo.RotationDegrees = new Vector3(MathF.Sin(t * 37f) * 0.7f, 0, MathF.Cos(t * 43f) * 0.7f) * a;
-        }
-        else { _geo.Position = Vector3.Zero; _geo.RotationDegrees = Vector3.Zero; }
+        // the globe's contents stay in the sim's frame (the karts drive on them); the room beyond the glass jolts instead
+        var (gp, gr) = PopGlobeShake.Contents((float)age, a);
+        var (rp, rr) = PopGlobeShake.Room((float)age, a);
+        _geo.Position = new Vector3(gp.X, gp.Y, gp.Z); _geo.RotationDegrees = new Vector3(gr.X, gr.Y, gr.Z);
+        _room.Position = new Vector3(rp.X, rp.Y, rp.Z); _room.RotationDegrees = new Vector3(rr.X, rr.Y, rr.Z);
         _hand.Visible = _handAmt > 0.02f;
         float e = Mg.Smooth(_handAmt);
         float d = (_domeR + 12f) + (1f - e) * 60f;
