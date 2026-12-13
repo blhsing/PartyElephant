@@ -56,7 +56,7 @@ public partial class PopView
     }
 
     /// <summary>Returns the mount to use this frame. <paramref name="switched"/> is true when the slot changed (the caller cuts). <paramref name="exhausted"/> when no slot is clear.</summary>
-    private Vector3 GuardMount(MountState st, int key, Vector3 pos, Vector3 subject, float size, double dt, bool hidden, System.Collections.Generic.IReadOnlyList<Vector3> karts, out bool switched, out bool exhausted)
+    private Vector3 GuardMount(MountState st, int key, Vector3 pos, Vector3 subject, float size, double dt, bool hidden, System.Collections.Generic.IReadOnlyList<Vector3> karts, out bool switched, out bool exhausted, float maxYaw = 180f)
     {
         switched = false; exhausted = false;
         if (key != st.Key) { st.Key = key; st.Slot = 0; st.Hold = 0; st.Bad = 0; st.Grace = 0.4f; st.FailCycles = 0; }
@@ -72,7 +72,7 @@ public partial class PopView
         for (int i = 0; i < MountSlots.Length; i++)
         {
             int s = (st.Slot + 1 + i) % MountSlots.Length;
-            if (s == st.Slot) continue;
+            if (s == st.Slot || MathF.Abs(MountSlots[s].Yaw) > maxYaw) continue;   // maxYaw: a choreographed orbit (the celebration) only takes small nudges
             var c = MountAt(pos, subject, s);
             if (!MountClear(c, sp, karts)) continue;
             st.Slot = s; st.Hold = 2.6f; st.Grace = 0.45f; st.Bad = 0; st.FailCycles = 0;

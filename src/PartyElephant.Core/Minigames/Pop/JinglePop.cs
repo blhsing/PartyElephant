@@ -114,7 +114,7 @@ public partial class JinglePop : SimBase, IKartGround
         public RallySurface Surface;
         // bots
         // victory cruise (autopilot once the match is decided): the circle it drives round
-        public bool CelSet; public float CelX, CelZ, CelR; public int CelDir;
+        public bool CelSet; public float CelX, CelZ, CelR; public int CelDir, CelSlow, CelPicks; public float CelAvoid = float.NaN;
         public int BotMode, BotStuck, BotGoalTick = -9999, BotNode = -1, BotLapse, BotUseCd, BotTarget = -1, BotPhase, BotSlow;
         public float BotNoise; public int[]? BotDist; public int BotDistGoal = -1; public int BotDistTick = -9999;
         public bool IsGremlin => State is KS.Gremlin or KS.GremDead;
@@ -402,49 +402,121 @@ public partial class JinglePop : SimBase, IKartGround
     private void Cruise(int i, Kart k)
     {
         if (!k.CelSet) PickCruiseCircle(i, k);
-        k.Back = false; k.TurnTicks = 0;
+        k.Back = false;
         if (k.Drifting) EndDrift(i, false);
+        float v = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
+        float vf = k.Vx * MathF.Sin(k.Psi) - k.Vz * MathF.Cos(k.Psi);
+        if (k.TurnTicks > 0)
+        {
+            // nose against something: the quick turn spins it on the spot until it faces open ground (a full turn at most), then a fresh circle
+            k.TurnTicks--; k.Steer = 0; k.Accel = false; k.Brake = false;
+            if (!float.IsNaN(k.CelAvoid) && MathF.Abs(RallyTrackModel.Wrap(k.Psi - k.CelAvoid)) < 0.25f) k.TurnTicks = 0;
+            if (k.TurnTicks == 0) { k.CelSet = false; k.CelSlow = 0; }
+            return;
+        }
+        bool grounded = k.SpinTicks == 0 && k.Grounded && !k.B.Tumbling;
+        k.CelSlow = v < 1.5f && grounded ? k.CelSlow + 1 : 0;
+        if (grounded && v < 1.2f && (k.CelSlow > 40 || (k.CelSlow > 6 && CruiseRay(k.X, k.Z, k.Y, k.Psi, 2) < 2)))
+        {
+            // the clearest way out (weighted toward where it wants to go), then turn to face it
+            float want0 = MathF.Atan2(k.CelX - k.X, -(k.CelZ - k.Z)), bestScore = float.MinValue; k.CelAvoid = float.NaN;
+            for (int a = 0; a < 24; a++)
+            {
+                float h = k.Psi + (a + 1) * MathF.Tau / 25f;
+                float score = CruiseRay(k.X, k.Z, k.Y, h, 10) - 0.8f * MathF.Abs(RallyTrackModel.Wrap(h - want0));
+                if (score > bestScore) { bestScore = score; k.CelAvoid = h; }
+            }
+            k.CelSlow = 0; k.TurnTicks = 48; k.Steer = 0; k.Accel = false; k.Brake = false;
+            return;
+        }
         float dx = k.X - k.CelX, dz = k.Z - k.CelZ;
         float th = MathF.Atan2(dx, -dz) + k.CelDir * 0.75f;           // pure pursuit: a point a little further round the circle
         float tx = k.CelX + MathF.Sin(th) * k.CelR, tz = k.CelZ - MathF.Cos(th) * k.CelR;
-        float err = RallyTrackModel.Wrap(MathF.Atan2(tx - k.X, -(tz - k.Z)) - k.Psi);
+        float desired = MathF.Atan2(tx - k.X, -(tz - k.Z));
+        if ((TickNo + i) % 10 == 0)
+        {
+            // a prop, a carousel horse or a bank in the way: the clearest heading near the wanted one until the way is open
+            k.CelAvoid = float.NaN;
+            if (CruiseRay(k.X, k.Z, k.Y, desired, 6) < 6)
+            {
+                float bestScore = float.MinValue;
+                for (int a = 0; a < 24; a++)
+                {
+                    float h = desired + a * MathF.Tau / 24f;
+                    float score = CruiseRay(k.X, k.Z, k.Y, h, 10) - 2.2f * MathF.Abs(RallyTrackModel.Wrap(h - desired));
+                    if (score > bestScore) { bestScore = score; k.CelAvoid = h; }
+                }
+            }
+        }
+        if (!float.IsNaN(k.CelAvoid)) desired = k.CelAvoid;
+        float err = RallyTrackModel.Wrap(desired - k.Psi);
         k.Steer = k.SpinTicks > 0 || k.B.Tumbling ? 0f : Math.Clamp(err * 1.6f, -1f, 1f);
-        float v = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
-        float vf = k.Vx * MathF.Sin(k.Psi) - k.Vz * MathF.Cos(k.Psi);
-        k.Accel = v < CruiseSpeed && k.SpinTicks == 0;
-        k.Brake = vf > CruiseSpeed + 5f;                              // only to slow down from battle speed, never into reverse
+        // slower on a tight circle and while it swings round to it (the turn radius grows with the square of the speed; ice grips little)
+        float want = MathF.Min(CruiseSpeed, 2.2f + k.CelR * 0.6f) * (MathF.Abs(err) > 0.6f ? 0.6f : 1f);
+        k.Accel = v < want && k.SpinTicks == 0;
+        k.Brake = vf > want + 3f;                                     // only to slow down, never into reverse
         if (k.Brake) k.Accel = false;
     }
 
+    /// <summary>Chooses the cruise circle: the clear circle nearest to the kart (one through the kart first, turning the way it already turns), a relaxed
+    /// test when nothing is clear, then a ring round the middle of the arena. After a stall the next pick skips the circle that failed.</summary>
     private void PickCruiseCircle(int i, Kart k)
     {
-        k.CelSet = true;
-        float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi), rx = -fz, rz = fx;
-        float rl = MathF.Sqrt(k.X * k.X + k.Z * k.Z);
+        k.CelSet = true; k.CelSlow = 0; k.CelAvoid = float.NaN;
+        float px = k.X, pz = k.Z, py = k.Y;
         int first = k.Om >= 0 ? 1 : -1;                               // keep turning the way it already turns
-        foreach (float r in (ReadOnlySpan<float>)[9f, 7f, 5.5f])
-            for (int step = 0; step <= 8; step++)
-            {
-                // from where the kart is, then step by step toward the middle of the arena
-                float pull = rl < 1e-3f ? 0f : MathF.Min(1f, step * 5f / rl);
-                float bx = k.X * (1f - pull), bz = k.Z * (1f - pull);
-                for (int s = 0; s < 2; s++)
+        float oldX = k.CelX, oldZ = k.CelZ; bool retry = k.CelPicks++ > 0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            float clear = pass == 0 ? 1.8f : 1.1f, dy = pass == 0 ? 0.6f : 1.1f;
+            float best = float.MaxValue; float bx = 0, bz = 0, br = 0; int bd = first;
+            foreach (float r in (ReadOnlySpan<float>)[9f, 7f, 5.5f, 4.5f])
+                for (int ring = 0; ring < 12 && ring * 2f < best; ring++)
                 {
-                    int dir = s == 0 ? first : -first;
-                    float cx = bx + rx * r * dir, cz = bz + rz * r * dir;
-                    if (!CircleClear(cx, cz, r, k.Y)) continue;
-                    k.CelX = cx; k.CelZ = cz; k.CelR = r; k.CelDir = dir;
-                    return;
+                    float dist = r + ring * 2f;                       // ring 0: circles through the kart; further out, a short drive to reach it
+                    for (int a = 0; a < 24; a++)
+                    {
+                        float an = k.Psi + MathF.PI / 2f * first + a * MathF.Tau / 24f;
+                        float cx = px + MathF.Sin(an) * dist, cz = pz - MathF.Cos(an) * dist;
+                        if (retry && (cx - oldX) * (cx - oldX) + (cz - oldZ) * (cz - oldZ) < 4f) continue;
+                        float cost = (dist - r) + (a == 0 ? 0f : 0.6f) + (9f - r) * 0.3f;
+                        if (cost >= best || !CircleClear(cx, cz, r, py, clear, dy)) continue;
+                        // which way round: the side the kart is already heading
+                        float hx = MathF.Sin(k.Psi), hz = -MathF.Cos(k.Psi);
+                        float cross = (px - cx) * hz - (pz - cz) * hx;
+                        best = cost; bx = cx; bz = cz; br = r; bd = cross >= 0 ? 1 : -1;
+                    }
+                    if (best < float.MaxValue && ring == 0) break;
                 }
-            }
-        k.CelX = 0; k.CelZ = 0; k.CelR = MathF.Min(9f, MathF.Max(4f, rl)); k.CelDir = first;      // nothing clear: round the middle
+            if (best < float.MaxValue) { k.CelX = bx; k.CelZ = bz; k.CelR = br; k.CelDir = bd; return; }
+        }
+        // nothing clear near the kart: a ring round the middle of the arena, the clearest radius
+        float lim = _m.Radius - 3f;                                    // the closing zone does not count: nothing pops during the celebration
+        for (float r = MathF.Min(lim - 1f, MathF.Max(8f, MathF.Sqrt(px * px + pz * pz))); r >= 4f; r -= 1.5f)
+            if (CircleClear(0, 0, r, py, 1.1f, 1.1f)) { k.CelX = 0; k.CelZ = 0; k.CelR = r; k.CelDir = first; return; }
+        k.CelX = px; k.CelZ = pz; k.CelR = 0.01f; k.CelDir = first;   // nowhere to go: it eases to a stop where it is
+    }
+
+    /// <summary>Metres (whole, up to <paramref name="max"/>) a kart can drive along heading <paramref name="h"/>: ground at about its height, free of props and solids.</summary>
+    private int CruiseRay(float x, float z, float y, float h, int max)
+    {
+        float sx = MathF.Sin(h), sz = -MathF.Cos(h), lim = _m.Radius - 2f;
+        for (int n = 1; n <= max; n++)
+        {
+            float px = x + sx * n, pz = z + sz * n;
+            if (px * px + pz * pz > lim * lim) return n - 1;
+            var g = _m.GroundAt(px, pz, y + 0.8f, _dyn);
+            if (!g.Has || MathF.Abs(g.Y - y) > 0.7f || !PlaceFree(px, pz, g.Y, 1.1f)) return n - 1;
+            y = g.Y;
+        }
+        return max;
     }
 
     /// <summary>True when a circle of radius <paramref name="r"/> (and a ring inside it) is drivable: inside the open zone and the rim, on ground at about
     /// the kart's height, and clear of solids, hazards, plates, trapdoors and props.</summary>
-    private bool CircleClear(float cx, float cz, float r, float y)
+    private bool CircleClear(float cx, float cz, float r, float y, float clear = 1.8f, float dy = 0.6f)
     {
-        float lim = MathF.Min(_m.Radius, ClosedRadiusAt(TickNo)) - 3f;
+        float lim = _m.Radius - 3f;
         for (int n = 0; n < 24; n++)
         {
             float rr = n < 16 ? r : r * 0.7f;
@@ -452,8 +524,8 @@ public partial class JinglePop : SimBase, IKartGround
             float x = cx + MathF.Sin(a) * rr, z = cz - MathF.Cos(a) * rr;
             if (x * x + z * z > lim * lim) return false;
             var g = _m.GroundAt(x, z, y + 0.8f, _dyn);
-            if (!g.Has || MathF.Abs(g.Y - y) > 0.6f) return false;
-            if (!PlaceFree(x, z, g.Y, 1.8f)) return false;
+            if (!g.Has || MathF.Abs(g.Y - y) > dy) return false;
+            if (!PlaceFree(x, z, g.Y, clear)) return false;
         }
         return true;
     }

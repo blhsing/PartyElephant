@@ -1,0 +1,39 @@
+using System;
+using System.Linq;
+using PartyElephant.Core.Minigames;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace PartyElephant.Tests;
+
+/// <summary>Real bot matches: after the win the winner's victory cruise keeps it moving (never parked against a wall or a bank).</summary>
+public class PopCelebrateBotsTests
+{
+    private readonly ITestOutputHelper _out;
+    public PopCelebrateBotsTests(ITestOutputHelper o) => _out = o;
+
+    [Theory]
+    [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)] [InlineData(6)]
+    public void In_a_bot_match_the_winner_keeps_cruising_through_the_celebration(int seed)
+    {
+        var m = new PopBotsTests.Match(12, seed);
+        for (int t = 0; t < 60 * 240 && !m.G.Celebrating && !m.G.IsFinished; t++) m.Step();
+        Assert.True(m.G.Celebrating, "the match ends with a celebration");
+        int w = m.G.WinnerId;
+        PopKart K() => ((PopFrame)m.G.Snapshot()).K.Single(k => k.Id == w);
+        var k0 = K();
+        float px = k0.X, pz = k0.Z, path = 0; int slow = 0, worstSlow = 0, ticks = 0;
+        while (m.G.Celebrating && !m.G.IsFinished)
+        {
+            m.Step(); ticks++;
+            var k = K();
+            float d = MathF.Sqrt((k.X - px) * (k.X - px) + (k.Z - pz) * (k.Z - pz));
+            path += d; px = k.X; pz = k.Z;
+            slow = ticks > 90 && d * 60 < 2.5f ? slow + 1 : 0;
+            worstSlow = Math.Max(worstSlow, slow);
+        }
+        _out.WriteLine($"seed {seed}: winner {w} start ({k0.X:0.0},{k0.Z:0.0}) path {path:0.0} m in {ticks / 60f:0.0} s, longest slow spell {worstSlow / 60f:0.00} s");
+        Assert.True(path > 25f, $"the winner drove {path:0.0} m");
+        Assert.True(worstSlow < 60, $"stuck for {worstSlow / 60f:0.00} s");
+    }
+}
