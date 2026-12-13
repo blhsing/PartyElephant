@@ -123,7 +123,7 @@ public static class RallyProps
         if (Cache.TryGetValue(name, out var p)) return p;
         p = Make(name);
         Cache[name] = p;
-        Log.Info("rally", $"prop {name}: {(p.FromGlb ? "glb" : "stand-in primitive")}, {p.Size.X:0.0} x {p.Size.Y:0.0} x {p.Size.Z:0.0} m");
+        Log.Info("rally", $"prop {name}: {(p.FromGlb ? "glb" : "stand-in primitive")}, {p.Size.X:0.0} x {p.Size.Y:0.0} x {p.Size.Z:0.0} m, {p.Near.GetSurfaceCount()} surf, {(p.Near.SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length)} verts");
         return p;
     }
 

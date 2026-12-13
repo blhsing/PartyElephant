@@ -25,7 +25,7 @@ public partial class RallyView : MgView
     {
         public int Id, Index, Seat;
         public string Name = "";
-        public bool Human;
+        public bool Human, WarnedPos;
         public Node3D Root = null!, Balloon = null!;
         public MeshInstance3D Body = null!;
         public RallyKart A, B;           // the two newest frames
@@ -137,7 +137,7 @@ public partial class RallyView : MgView
     {
         if (_scene is not null) return;
         double t0 = Log.Now;
-        var track = RallyTracks.ForFrame(Args.Value("rally-view-track") ?? f.Trk, f.Mir);
+        var track = RallyTracks.ForFrame(f.Trk, f.Mir);
         _model = RallyTracks.Model(track, false);
         bool night = Args.Value("rally-night") is { } nv ? nv == "1" : f.Night;
         _scene = new RallyTrackScene(_model, night, N);
@@ -406,6 +406,7 @@ public partial class RallyView : MgView
             if (k.State == 3) k.Tumble += (float)dt * 5f; else k.Tumble = Mathf.Lerp(k.Tumble, 0, Mg.Damp(10, dt));
             var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, pitch);
             k.Root.Transform = new Transform3D(basis, pos);
+            if (k.Root.IsInsideTree() && (k.Root.GlobalPosition - pos).Length() > 0.5f && !k.WarnedPos) { k.WarnedPos = true; Log.Warn("rally", $"kart {k.Name} rendered at {k.Root.GlobalPosition} but the sim says {pos}"); }
             k.Body.Rotation = new Vector3(0, 0, Mathf.Sin(k.Tumble) * 0.6f);
             k.Body.Visible = k.State != 6;
             k.Balloon.Visible = k.State == 4;

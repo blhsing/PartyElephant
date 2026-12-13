@@ -172,6 +172,7 @@ public partial class Autoplay : Node
                 Minigames = games.Length > 0 ? games : x.Minigames.Length == 4 ? x.Minigames : [.. Core.Contracts.MinigameRegistry.Builtin],
                 WhiteElephant = true,
                 TimeLimitMinutes = null,
+                RallyTrack = Args.Value("rally-track") ?? x.RallyTrack,
             }));
             return;
         }
