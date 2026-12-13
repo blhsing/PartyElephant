@@ -87,3 +87,26 @@ detail and Christmas decoration. Details that matter for the game:
 - **Getting the assets into the game** is NOT done by the pipeline (it still stops at `_build\*.glb`). The step is a later, deliberate
   one: copy `assets-src\rally\_build\*.glb` to `game\assets\rally\` once approved, and let Godot import them (the importer reads the
   clear coat and emissive factors; set the `SLOT_BODY` material colour at runtime per player).
+
+## Texture and realism pass (2026-12-13)
+
+Supersedes the "no textures" and "Characters in the cars" notes above.
+
+- **Photo textures.** `rally_texture.py` runs inside the pipeline (skip with `--no-textures` / `build.ps1 -NoTextures`). It box-projects UVs
+  (1 UV unit = 1 m per class tile), picks a CC0 PBR class by material name (snow, brick, wood, fabric, felt, knit, leather, metal, rust, paint,
+  rubber, paper, cardboard, ice, plaster, ginger, bark, stone, plate, wicker) and wires base colour, normal and ORM maps into the Principled BSDF so
+  they survive glTF export. Emissive and alpha materials stay flat. Fir needles use an alpha-clipped needle card; gift paper uses printed patterns.
+  Library: `textures\{1024,512}\<class>_{d,n,orm}.jpg`, rebuilt by `textures\build_textures.ps1`; sources and licences (all CC0, ambientCG) in
+  `textures\LICENSES.md`. Default 512; 1024 for cars, Santa pieces, toys and the big tree (`TEX_RES` / `TEXTURES = False` per script override).
+  Built GLBs embed their textures in `_build`, but `install_glbs.ps1` (`share_textures.mjs`) rewrites them for the game: every unique image is written once to `game\assets\minigames\rally\textures\lib\` and the GLBs reference it by relative URI (`textures/lib/<name>_<hash>.jpg`). 123 GLBs = 25.9 MB, 158 library images = 17 MB, 44 MB total (was 230 MB). Verified in Godot 4.7.2: the importer resolves the shared images and `SLOT_BODY` keeps its albedo texture with the tint as `albedo_color`.
+- **Team tint.** The base-colour texture goes through a Multiply node named `TintMix`; `SLOT_BODY` tint is its colour input (index 7).
+  glTF has no such node, so in Godot set `albedo_color` of the `SLOT_BODY` material (the glTF base colour factor still multiplies the texture).
+- **Cars** are realistic karts (4450 to 4900 vertices, `_lod` about 1500). NO baked driver: empties `DriverSeat` (hip point, forward = car
+  forward, same as `Seat`) and `SteeringGrip` (wheel centre); the avatar is about 1 unit tall, seat height and cockpit rim height are in
+  `props_manifest.json`. Each wheel (tyre, rim, hub, brake disc) is `Wheel_FL/FR/RL/RR` with its origin at the axle centre, spinning about local X;
+  `Steer_FL/FR` are the kingpin pivots; calipers stay on the body. Wheel radius per car is in the manifest (`wheel_radius`, `wheels`). The Comet Sled
+  rolls on wheels (no runners); its rear jet is the rocket bell at the `Exhaust` socket (not a separate spinning part).
+- **New scripts.** `wk_*.py` (70 props for Santa's Workshop Run, built from the shared kits `wkkit_*.py`), `rally_texture.py`,
+  `make_manifest.mjs` (writes `props_manifest.json` from `_build\*.manifest.json`), `install_glbs.ps1` (runs `share_textures.mjs`: writes GLBs with shared external textures to
+  `game\assets\minigames\rally\`, `-NewOnly` for `wk_*`; needs node), `rally_scene.py` + `scene.ps1` (composite hero renders: `santa`, `pack`, `roadside`).
+- Prop list and status: `docs\RALLY_PROPS.md`.

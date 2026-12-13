@@ -1,47 +1,63 @@
-"""Three parcels. Keep PAPER tintable and the open bows inside the 1 m depth."""
+"""Double-sided wrapped parcels for the Snow Globe maze, spanning one 4 m cell."""
 import rally_common as c
-import rally_globe_kit as g
+import rally_deco_kit as d
+from rally_props_kit import Mesh
+import wkkit_gifts as g
 
 ASSET = "globe_maze_wall_gift"
-BUDGET = 700
-PACKS = [(-.904, 0, 2.192, 1.317, "Tinsel"), (-.904, 1.317, 2.192, 1.683, "Satin"),
-         (1.096, 0, 1.808, 3, "GlobeMarine")]
-DEPTH = 1
-c.define("GlobeOrchidSatin", "E21263", rough=.33, metal=.24, coat=.61)
+BUDGET = 2070
+MANIFEST = {
+    "size": [4, 3, 1],
+    "attach": "Snap base centre to a Snow Globe maze cell. Span along X.",
+    "animated": {},
+    "notes": "Two striped parcels with four oversized bows. PAPER tints the sash edges.",
+}
+
+# Each side reads as a pair of crossed sashes from the opposite end of the maze.
+# Account for the projection of the folded ribbons at the two snap planes.
+PACKS = ((-.904, 2.17813, "WrapStripeRed", "SatinChampagne", .914),
+         (1.096, 1.79413, "WrapStripeGreen", "SatinRuby", .769))
 
 
-def bow(m, x, z, s, mat):
-    for d in (-1, 1):
-        # Rolled strip, returning from the back of the loop to the knot.
-        g.strip(m, [((x+d*u, s*depth, z+h), (x+d*v, s*(depth-.026), z+k))
-                    for u, h, v, k, depth in (
-                        (.048, .046, .113, .004, .425), (.316, .336, .365, .196, .472),
-                        (.582, .375, .485, .236, .486), (.675, .159, .549, .125, .493),
-                        (.527, -.061, .471, .071, .481), (.242, -.072, .265, .045, .468),
-                        (.042, -.037, .092, .026, .457))], mat)
-        g.decal(m, (x, s*.421, z), [(d*u, v) for u, v in (
-                (.012, .017), (.19, .033), (.421, -.442), (.259, -.381), (.191, -.535))],
-                mat, 'Y', s)
-    m.ball((x, s*.435, z), (.19, (DEPTH/2-.435)/.75, .153), "GoldMetal", 6, 2)
+def face_bow(m, z, size, silk):
+    """Cant the two ears up from the face and fan the tails down the package."""
+    start = len(m.verts)
+    g.bow(m, (0, 0, 0), size, silk, segments=17, knot=False)
+    # The gold pin covers the centre. Give it a soft backing inside the
+    # shallow wall recess and keep the denser geometry on the exposed ears.
+    m.ball((0, -.045*size, .221*size), (.257*size, .324*size, .216*size), silk, 6, 3)
+    peak = max(h for x, y, h in m.verts[start:])
+    m.verts[start:] = [(x, -.388-.112*h/peak, z+.78*y+.92*h-.11*size)
+                       for x, y, h in m.verts[start:]]
 
 
 def build():
     root = c.new_root(ASSET)
-    paper, trims = c.Mesh(), c.Mesh()
-    for i, (x, z, w, h, ribbon) in enumerate(PACKS):
-        middle = z+h*.5
-        tie = z+h*.557
-        paper.box((x, 0, middle), (w, .771, h), "Paper", .056, .079)
-        trims.box((x, 0, middle), (.278, .798, h-.005), ribbon, 0, .02)
-        trims.box((x, 0, tie), (w-.007, .824, .227), ribbon, 0, .035)
-        for s in (-1, 1):
-            bow(trims, x, tie, s, "GlobeOrchidSatin" if i == 2 else ribbon)
-            for d in (-1, 1):
-                levels = (.19, .82) if i == 2 else (.19 if d < 0 else .82,)
-                for v in levels:
-                    g.star(trims, (x+d*w*.372, s*.388, z+v*h), .117,
-                           "Cream" if v < .5 else "Tinsel", 'Y', s)
-                g.decal(trims, (x+d*.101, s*.401, middle),
-                        c.rounded(.025, h-.092, 0), "GoldMetal", 'Y', s)
-    paper.emit("Trim_Parcels", root)
-    trims.emit("Trim_Ribbons", root)
+    m = Mesh()
+    for i, (x, w, paper, silk, span) in enumerate(PACKS):
+        h = 2.89369
+        first = len(m.verts)
+        g.parcel(m, (w, .79, h), paper, silk, width=.401, compact=True)
+        waist = h*(.57 if i else .493)
+        g.hem(m, w-.041, .782, waist-.184, .368, silk, .036)
+        # Weave the recolourable selvage across the visible faces only.
+        for side in (-1, 1):
+            for s in (-1, 1):
+                d.patch(m, [(u, side*.394, waist+.146*s+v)
+                            for u, v in c.rounded(w-.097, .034, 0)][::-side], "Paper")
+        for j in range(2):
+            start = len(m.verts)
+            face_bow(m, waist, span, silk)
+            # Foil seal pins the gathered centre to the sash on either face.
+            m.glint((0, -.463, waist+.019), .115, "GoldMetal",
+                    points=5, height=.23)
+            d.turned(m, start, (0, 0, 0), c.PI*j)
+        if i:
+            # Small folded card threaded between the falling ruby tails.
+            g.tag(m, (.069, -.422, waist-.35), .384,
+                  [(0, -.438, waist), (.027, -.43, waist-.21)], .183)
+        # A single tapered snow roll runs along the exposed rim of each lid.
+        g.drift(m, (0, .386 if i else -.386, h), w-.071, .607, .117,
+                1.83+i, 0 if i else c.PI, 12)
+        d.turned(m, first, (x, 0, 0), 0)
+    m.emit("Trim_Parcels", root)

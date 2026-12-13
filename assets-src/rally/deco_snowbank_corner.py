@@ -1,10 +1,16 @@
-"""Quarter-circle drift. The two ends face along the X and Y tangents."""
-from rally_deco_kit import drift
+"""Quarter drift with rolled shoulders, exposed slate and a nominal 5 m inner radius."""
+import wkkit_terrain as k
 
 ASSET = "deco_snowbank_corner"
-BUDGET = 1500
+BUDGET = 3000
 INNER_RADIUS = 5.0
+MANIFEST = {
+    "size": [7.042, 1, 7.042],
+    "attach": "Footprint centre. Ends tangent to X and Y.",
+    "animated": {},
+    "notes": "Quarter drift with rolled shoulders, exposed slate and a nominal 5 m inner radius.",
+}
 
 
 def build():
-    drift(ASSET, corner=True, inner_radius=INNER_RADIUS)
+    k.drift(ASSET, inner=INNER_RADIUS)
