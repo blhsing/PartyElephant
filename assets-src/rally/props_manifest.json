@@ -1247,6 +1247,342 @@
    ],
    "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
   },
+  "crowd_person": {
+   "glb": "crowd_person.glb",
+   "bytes": 1279016,
+   "vertices": 2135,
+   "budget": 2600,
+   "size": [
+    1.171,
+    0.791,
+    1.643
+   ],
+   "bbox_min": [
+    -0.585,
+    -0.388,
+    0
+   ],
+   "bbox_max": [
+    0.586,
+    0.403,
+    1.643
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "crowd_person_b": {
+   "glb": "crowd_person_b.glb",
+   "bytes": 1273104,
+   "vertices": 2003,
+   "budget": 2600,
+   "size": [
+    1.171,
+    0.791,
+    1.711
+   ],
+   "bbox_min": [
+    -0.585,
+    -0.388,
+    0
+   ],
+   "bbox_max": [
+    0.586,
+    0.403,
+    1.711
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "crowd_person_b_lod": {
+   "glb": "crowd_person_b_lod.glb",
+   "bytes": 975468,
+   "vertices": 650,
+   "budget": 700,
+   "size": [
+    1.161,
+    0.786,
+    1.711
+   ],
+   "bbox_min": [
+    -0.581,
+    -0.383,
+    0
+   ],
+   "bbox_max": [
+    0.58,
+    0.403,
+    1.711
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "crowd_person_c": {
+   "glb": "crowd_person_c.glb",
+   "bytes": 1274684,
+   "vertices": 2041,
+   "budget": 2600,
+   "size": [
+    1.171,
+    0.791,
+    1.923
+   ],
+   "bbox_min": [
+    -0.585,
+    -0.388,
+    0
+   ],
+   "bbox_max": [
+    0.586,
+    0.403,
+    1.923
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "crowd_person_c_lod": {
+   "glb": "crowd_person_c_lod.glb",
+   "bytes": 975888,
+   "vertices": 660,
+   "budget": 700,
+   "size": [
+    1.161,
+    0.786,
+    1.922
+   ],
+   "bbox_min": [
+    -0.581,
+    -0.383,
+    0
+   ],
+   "bbox_max": [
+    0.58,
+    0.403,
+    1.922
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "crowd_person_d": {
+   "glb": "crowd_person_d.glb",
+   "bytes": 1274040,
+   "vertices": 1973,
+   "budget": 2600,
+   "size": [
+    1.278,
+    0.791,
+    1.803
+   ],
+   "bbox_min": [
+    -0.692,
+    -0.388,
+    0
+   ],
+   "bbox_max": [
+    0.586,
+    0.403,
+    1.803
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "crowd_person_d_lod": {
+   "glb": "crowd_person_d_lod.glb",
+   "bytes": 1213312,
+   "vertices": 635,
+   "budget": 700,
+   "size": [
+    1.066,
+    0.786,
+    1.803
+   ],
+   "bbox_min": [
+    -0.486,
+    -0.383,
+    0
+   ],
+   "bbox_max": [
+    0.58,
+    0.403,
+    1.803
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "crowd_person_e": {
+   "glb": "crowd_person_e.glb",
+   "bytes": 1481160,
+   "vertices": 2053,
+   "budget": 2600,
+   "size": [
+    1.171,
+    0.804,
+    1.859
+   ],
+   "bbox_min": [
+    -0.585,
+    -0.401,
+    0
+   ],
+   "bbox_max": [
+    0.586,
+    0.403,
+    1.859
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "crowd_person_e_lod": {
+   "glb": "crowd_person_e_lod.glb",
+   "bytes": 1181900,
+   "vertices": 660,
+   "budget": 700,
+   "size": [
+    1.161,
+    0.786,
+    1.86
+   ],
+   "bbox_min": [
+    -0.581,
+    -0.383,
+    0
+   ],
+   "bbox_max": [
+    0.58,
+    0.403,
+    1.86
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "crowd_person_f": {
+   "glb": "crowd_person_f.glb",
+   "bytes": 1276636,
+   "vertices": 2039,
+   "budget": 2600,
+   "size": [
+    1.278,
+    0.791,
+    1.91
+   ],
+   "bbox_min": [
+    -0.692,
+    -0.388,
+    0
+   ],
+   "bbox_max": [
+    0.586,
+    0.403,
+    1.91
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "crowd_person_f_lod": {
+   "glb": "crowd_person_f_lod.glb",
+   "bytes": 1215772,
+   "vertices": 671,
+   "budget": 700,
+   "size": [
+    1.066,
+    0.786,
+    1.909
+   ],
+   "bbox_min": [
+    -0.486,
+    -0.383,
+    0
+   ],
+   "bbox_max": [
+    0.58,
+    0.403,
+    1.909
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "crowd_person_lod": {
+   "glb": "crowd_person_lod.glb",
+   "bytes": 976396,
+   "vertices": 670,
+   "budget": 700,
+   "size": [
+    1.161,
+    0.786,
+    1.643
+   ],
+   "bbox_min": [
+    -0.581,
+    -0.383,
+    0
+   ],
+   "bbox_max": [
+    0.58,
+    0.403,
+    1.643
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
   "deco_banner_pole": {
    "glb": "deco_banner_pole.glb",
    "bytes": 1001344,
@@ -1606,6 +1942,62 @@
     "snow"
    ]
   },
+  "deco_lantern": {
+   "glb": "deco_lantern.glb",
+   "bytes": 1803744,
+   "vertices": 804,
+   "budget": 3500,
+   "size": [
+    0.674,
+    0.755,
+    2.025
+   ],
+   "bbox_min": [
+    -0.337,
+    -0.438,
+    -0.015
+   ],
+   "bbox_max": [
+    0.337,
+    0.317,
+    2.01
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "deco_lantern_wall": {
+   "glb": "deco_lantern_wall.glb",
+   "bytes": 160184,
+   "vertices": 518,
+   "budget": 2500,
+   "size": [
+    0.388,
+    0.744,
+    0.63
+   ],
+   "bbox_min": [
+    -0.194,
+    -0.744,
+    -0.48
+   ],
+   "bbox_max": [
+    0.194,
+    0,
+    0.15
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
   "deco_present_pile": {
    "glb": "deco_present_pile.glb",
    "bytes": 1916628,
@@ -1771,6 +2163,62 @@
     "stone"
    ]
   },
+  "deco_tunnel_bow": {
+   "glb": "deco_tunnel_bow.glb",
+   "bytes": 261908,
+   "vertices": 533,
+   "budget": 1200,
+   "size": [
+    1.012,
+    0.161,
+    0.689
+   ],
+   "bbox_min": [
+    -0.506,
+    -0.139,
+    -0.524
+   ],
+   "bbox_max": [
+    0.506,
+    0.022,
+    0.165
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "deco_tunnel_garland": {
+   "glb": "deco_tunnel_garland.glb",
+   "bytes": 3244580,
+   "vertices": 363,
+   "budget": 900,
+   "size": [
+    0.785,
+    1.149,
+    0.77
+   ],
+   "bbox_min": [
+    -0.396,
+    -0.625,
+    -0.386
+   ],
+   "bbox_max": [
+    0.389,
+    0.524,
+    0.384
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
   "deco_wreath_big": {
    "glb": "deco_wreath_big.glb",
    "bytes": 1016628,
@@ -1804,6 +2252,34 @@
     "paint",
     "snow"
    ]
+  },
+  "fx_snow_mound": {
+   "glb": "fx_snow_mound.glb",
+   "bytes": 152952,
+   "vertices": 562,
+   "budget": 900,
+   "size": [
+    2.201,
+    2.104,
+    0.609
+   ],
+   "bbox_min": [
+    -1.08,
+    -1.055,
+    -0.125
+   ],
+   "bbox_max": [
+    1.121,
+    1.049,
+    0.484
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
   },
   "globe_carousel": {
    "glb": "globe_carousel.glb",
@@ -2382,23 +2858,23 @@
   },
   "prop_candy_cane_tree": {
    "glb": "prop_candy_cane_tree.glb",
-   "bytes": 917992,
-   "vertices": 2848,
-   "budget": 3000,
+   "bytes": 4074220,
+   "vertices": 15310,
+   "budget": 16000,
    "size": [
-    6.78,
-    6.78,
-    9.066
+    6.405,
+    6.153,
+    9.636
    ],
    "bbox_min": [
-    -3.39,
-    -3.39,
-    0
+    -3.013,
+    -3.235,
+    -0.296
    ],
    "bbox_max": [
-    3.39,
-    3.39,
-    9.066
+    3.392,
+    2.918,
+    9.34
    ],
    "design_size": null,
    "attach": "",
@@ -2406,13 +2882,7 @@
    "animated_objects": [],
    "nodes": {},
    "notes": "",
-   "textures": [
-    "fabric",
-    "metal",
-    "paint",
-    "snow",
-    "wood"
-   ]
+   "textures": []
   },
   "prop_cottage": {
    "glb": "prop_cottage.glb",
@@ -2626,23 +3096,23 @@
   },
   "prop_snowman": {
    "glb": "prop_snowman.glb",
-   "bytes": 1387848,
-   "vertices": 1346,
-   "budget": 1350,
+   "bytes": 1377804,
+   "vertices": 2984,
+   "budget": 6000,
    "size": [
-    3.217,
-    2.906,
-    3.182
+    3.112,
+    3.083,
+    3.646
    ],
    "bbox_min": [
-    -1.453,
-    -1.453,
-    0
+    -1.555,
+    -1.514,
+    -0.088
    ],
    "bbox_max": [
-    1.764,
-    1.453,
-    3.182
+    1.557,
+    1.569,
+    3.558
    ],
    "design_size": null,
    "attach": "",
@@ -2650,15 +3120,7 @@
    "animated_objects": [],
    "nodes": {},
    "notes": "",
-   "textures": [
-    "bark",
-    "fabric",
-    "knit",
-    "metal",
-    "paint",
-    "plaster",
-    "snow"
-   ]
+   "textures": []
   },
   "prop_walker": {
    "glb": "prop_walker.glb",
@@ -2697,6 +3159,62 @@
     "snow",
     "wood"
    ]
+  },
+  "sky_santa_sleigh": {
+   "glb": "sky_santa_sleigh.glb",
+   "bytes": 3155708,
+   "vertices": 47798,
+   "budget": 50000,
+   "size": [
+    2.294,
+    17.367,
+    2.607
+   ],
+   "bbox_min": [
+    -1.144,
+    -15.812,
+    -0.267
+   ],
+   "bbox_max": [
+    1.15,
+    1.555,
+    2.34
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
+  },
+  "sky_santa_sleigh_lod": {
+   "glb": "sky_santa_sleigh_lod.glb",
+   "bytes": 1622524,
+   "vertices": 9220,
+   "budget": 10000,
+   "size": [
+    2.244,
+    17.348,
+    2.537
+   ],
+   "bbox_min": [
+    -1.122,
+    -15.793,
+    -0.264
+   ],
+   "bbox_max": [
+    1.122,
+    1.555,
+    2.273
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": []
   },
   "wk_christmas_tree": {
    "glb": "wk_christmas_tree.glb",
@@ -3068,417 +3586,311 @@
   },
   "wk_fir_large_b": {
    "glb": "wk_fir_large_b.glb",
-   "bytes": 1534564,
-   "vertices": 8068,
-   "budget": 8200,
+   "bytes": 3639884,
+   "vertices": 7346,
+   "budget": 9000,
    "size": [
-    3.687,
-    3.428,
-    8
+    4.013,
+    3.82,
+    8.18
    ],
    "bbox_min": [
-    -1.874,
-    -1.673,
-    0
+    -1.994,
+    -1.865,
+    -0.13
    ],
    "bbox_max": [
-    1.813,
-    1.755,
-    8
+    2.019,
+    1.955,
+    8.05
    ],
-   "design_size": [
-    3.687,
-    8,
-    3.428
-   ],
-   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "design_size": null,
+   "attach": "",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
-   "notes": "Narrow upright spruce with a pointed leader and dense, low skirts. sway weight = normalised local height, game bends in the vertex shader",
-   "textures": [
-    "bark",
-    "fabric",
-    "needles",
-    "snow"
-   ]
+   "notes": "",
+   "textures": []
   },
   "wk_fir_large_c": {
    "glb": "wk_fir_large_c.glb",
-   "bytes": 1670820,
-   "vertices": 8054,
-   "budget": 8200,
+   "bytes": 3678212,
+   "vertices": 8353,
+   "budget": 9000,
    "size": [
+    4.844,
     4.851,
-    5.048,
-    8
+    8.188
    ],
    "bbox_min": [
-    -2.175,
-    -2.205,
-    0
+    -2.519,
+    -2.496,
+    -0.138
    ],
    "bbox_max": [
-    2.676,
-    2.843,
-    8
+    2.325,
+    2.355,
+    8.05
    ],
-   "design_size": [
-    4.851,
-    8,
-    5.049
-   ],
-   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "design_size": null,
+   "attach": "",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
-   "notes": "Leaning spruce with dense fans, a snapped crown and a living side shoot. sway weight = normalised local height, game bends in the vertex shader",
-   "textures": [
-    "bark",
-    "fabric",
-    "needles",
-    "snow",
-    "wood"
-   ]
+   "notes": "",
+   "textures": []
   },
   "wk_fir_large_lit": {
    "glb": "wk_fir_large_lit.glb",
-   "bytes": 1724404,
-   "vertices": 7426,
-   "budget": 7600,
+   "bytes": 3752436,
+   "vertices": 10111,
+   "budget": 10500,
    "size": [
-    5.1,
-    4.844,
-    8
+    5.019,
+    5.168,
+    8.197
    ],
    "bbox_min": [
-    -2.503,
-    -2.203,
-    0
+    -2.491,
+    -2.614,
+    -0.147
    ],
    "bbox_max": [
-    2.597,
-    2.641,
-    8
+    2.528,
+    2.554,
+    8.05
    ],
-   "design_size": [
-    5.1,
-    8,
-    4.844
-   ],
-   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "design_size": null,
+   "attach": "",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
-   "notes": "Starless spruce with warm tip lights and hanging baubles. sway weight = normalised local height, game bends in the vertex shader",
-   "textures": [
-    "bark",
-    "fabric",
-    "metal",
-    "needles",
-    "paint",
-    "snow"
-   ]
+   "notes": "",
+   "textures": []
   },
   "wk_fir_large_lod": {
    "glb": "wk_fir_large_lod.glb",
-   "bytes": 1218632,
-   "vertices": 298,
-   "budget": 300,
+   "bytes": 882556,
+   "vertices": 12,
+   "budget": 60,
    "size": [
-    4.504,
-    4.508,
-    8
+    5.384,
+    4.662,
+    10.768
    ],
    "bbox_min": [
-    -2.252,
-    -2.254,
+    -2.692,
+    -2.331,
     0
    ],
    "bbox_max": [
-    2.252,
-    2.254,
-    8
+    2.692,
+    2.331,
+    10.768
    ],
-   "design_size": [
-    4.504,
-    8,
-    4.509
-   ],
-   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "design_size": null,
+   "attach": "",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
-   "notes": "Distant spruce with three crossed sprigs and twelve windblown snow patches. sway weight = normalised local height, game bends in the vertex shader",
-   "textures": [
-    "bark",
-    "fabric",
-    "needles",
-    "snow"
-   ]
+   "notes": "",
+   "textures": []
   },
   "wk_fir_medium_b": {
    "glb": "wk_fir_medium_b.glb",
-   "bytes": 1445464,
-   "vertices": 5871,
-   "budget": 6000,
+   "bytes": 3573124,
+   "vertices": 5594,
+   "budget": 7000,
    "size": [
-    2.176,
-    2.081,
-    4.5
+    2.423,
+    2.52,
+    4.632
    ],
    "bbox_min": [
-    -1.043,
-    -0.997,
-    0
+    -1.271,
+    -1.32,
+    -0.082
    ],
    "bbox_max": [
-    1.133,
-    1.084,
-    4.5
+    1.152,
+    1.2,
+    4.55
    ],
-   "design_size": [
-    2.177,
-    4.5,
-    2.081
-   ],
-   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "design_size": null,
+   "attach": "",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
-   "notes": "Narrow upright spruce with a pointed leader and dense, low skirts. sway weight = normalised local height, game bends in the vertex shader",
-   "textures": [
-    "bark",
-    "fabric",
-    "needles",
-    "snow"
-   ]
+   "notes": "",
+   "textures": []
   },
   "wk_fir_medium_c": {
    "glb": "wk_fir_medium_c.glb",
-   "bytes": 1582276,
-   "vertices": 5873,
-   "budget": 6000,
+   "bytes": 3606440,
+   "vertices": 6466,
+   "budget": 7000,
    "size": [
-    3.076,
-    2.858,
-    4.5
+    3.37,
+    3.505,
+    4.69
    ],
    "bbox_min": [
-    -1.315,
-    -1.419,
-    0
+    -1.6,
+    -1.794,
+    -0.14
    ],
    "bbox_max": [
-    1.761,
-    1.439,
-    4.5
+    1.77,
+    1.711,
+    4.55
    ],
-   "design_size": [
-    3.076,
-    4.5,
-    2.858
-   ],
-   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "design_size": null,
+   "attach": "",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
-   "notes": "Leaning spruce with dense fans, a snapped crown and a living side shoot. sway weight = normalised local height, game bends in the vertex shader",
-   "textures": [
-    "bark",
-    "fabric",
-    "needles",
-    "snow",
-    "wood"
-   ]
+   "notes": "",
+   "textures": []
   },
   "wk_fir_medium_lit": {
    "glb": "wk_fir_medium_lit.glb",
-   "bytes": 1638284,
-   "vertices": 5347,
-   "budget": 5500,
+   "bytes": 3669484,
+   "vertices": 7896,
+   "budget": 8000,
    "size": [
-    2.85,
-    2.921,
-    4.5
+    3.179,
+    3.298,
+    4.656
    ],
    "bbox_min": [
-    -1.436,
-    -1.383,
-    0
+    -1.536,
+    -1.752,
+    -0.106
    ],
    "bbox_max": [
-    1.414,
-    1.538,
-    4.5
+    1.643,
+    1.546,
+    4.55
    ],
-   "design_size": [
-    2.85,
-    4.5,
-    2.921
-   ],
-   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "design_size": null,
+   "attach": "",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
-   "notes": "Starless spruce with warm tip lights and hanging baubles. sway weight = normalised local height, game bends in the vertex shader",
-   "textures": [
-    "bark",
-    "fabric",
-    "metal",
-    "needles",
-    "paint",
-    "snow"
-   ]
+   "notes": "",
+   "textures": []
   },
   "wk_fir_medium_lod": {
    "glb": "wk_fir_medium_lod.glb",
-   "bytes": 1218644,
-   "vertices": 298,
-   "budget": 300,
+   "bytes": 826472,
+   "vertices": 12,
+   "budget": 60,
    "size": [
-    2.524,
-    2.71,
-    4.5
+    3.44,
+    2.98,
+    6.88
    ],
    "bbox_min": [
-    -1.262,
-    -1.355,
+    -1.72,
+    -1.49,
     0
    ],
    "bbox_max": [
-    1.262,
-    1.355,
-    4.5
+    1.72,
+    1.49,
+    6.88
    ],
-   "design_size": [
-    2.523,
-    4.5,
-    2.709
-   ],
-   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "design_size": null,
+   "attach": "",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
-   "notes": "Distant spruce with three crossed sprigs and twelve windblown snow patches. sway weight = normalised local height, game bends in the vertex shader",
-   "textures": [
-    "bark",
-    "fabric",
-    "needles",
-    "snow"
-   ]
+   "notes": "",
+   "textures": []
   },
   "wk_fir_small_b": {
    "glb": "wk_fir_small_b.glb",
-   "bytes": 1347788,
-   "vertices": 3450,
-   "budget": 3500,
+   "bytes": 3496412,
+   "vertices": 3593,
+   "budget": 4200,
    "size": [
-    1.194,
-    1.065,
-    2.5
+    1.405,
+    1.36,
+    2.6
    ],
    "bbox_min": [
-    -0.585,
-    -0.501,
-    0
+    -0.745,
+    -0.711,
+    -0.05
    ],
    "bbox_max": [
-    0.609,
-    0.564,
-    2.5
+    0.66,
+    0.649,
+    2.55
    ],
-   "design_size": [
-    1.194,
-    2.5,
-    1.066
-   ],
-   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "design_size": null,
+   "attach": "",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
-   "notes": "Narrow upright spruce with a pointed leader and dense, low skirts. sway weight = normalised local height, game bends in the vertex shader",
-   "textures": [
-    "bark",
-    "fabric",
-    "needles",
-    "snow"
-   ]
+   "notes": "",
+   "textures": []
   },
   "wk_fir_small_c": {
    "glb": "wk_fir_small_c.glb",
-   "bytes": 1484612,
-   "vertices": 3452,
-   "budget": 3500,
+   "bytes": 3511020,
+   "vertices": 3967,
+   "budget": 4200,
    "size": [
-    1.683,
-    1.615,
-    2.5
+    1.637,
+    1.704,
+    2.6
    ],
    "bbox_min": [
-    -0.666,
-    -0.719,
-    0
+    -0.858,
+    -0.899,
+    -0.05
    ],
    "bbox_max": [
-    1.017,
-    0.896,
-    2.5
+    0.779,
+    0.805,
+    2.55
    ],
-   "design_size": [
-    1.683,
-    2.5,
-    1.615
-   ],
-   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "design_size": null,
+   "attach": "",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
-   "notes": "Leaning spruce with dense fans, a snapped crown and a living side shoot. sway weight = normalised local height, game bends in the vertex shader",
-   "textures": [
-    "bark",
-    "fabric",
-    "needles",
-    "snow",
-    "wood"
-   ]
+   "notes": "",
+   "textures": []
   },
   "wk_fir_small_lod": {
    "glb": "wk_fir_small_lod.glb",
-   "bytes": 1218636,
-   "vertices": 298,
-   "budget": 300,
+   "bytes": 787836,
+   "vertices": 12,
+   "budget": 60,
    "size": [
-    1.417,
-    1.588,
-    2.5
+    2.036,
+    1.764,
+    4.072
    ],
    "bbox_min": [
-    -0.687,
-    -0.794,
+    -1.018,
+    -0.882,
     0
    ],
    "bbox_max": [
-    0.73,
-    0.794,
-    2.5
+    1.018,
+    0.882,
+    4.072
    ],
-   "design_size": [
-    1.418,
-    2.5,
-    1.588
-   ],
-   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "design_size": null,
+   "attach": "",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
-   "notes": "Distant spruce with three crossed sprigs and twelve windblown snow patches. sway weight = normalised local height, game bends in the vertex shader",
-   "textures": [
-    "bark",
-    "fabric",
-    "needles",
-    "snow"
-   ]
+   "notes": "",
+   "textures": []
   },
   "wk_frozen_waterfall": {
    "glb": "wk_frozen_waterfall.glb",
