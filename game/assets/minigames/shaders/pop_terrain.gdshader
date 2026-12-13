@@ -2,6 +2,8 @@
 // packed snow with a powder snow blend, black-clear pond ice, granite on steep faces (triplanar), painted wood decks, gingerbread biscuit.
 // Vertex colour selects the layer: R = ice, G = painted wood deck, B = gingerbread biscuit/icing, A = powder (fluffy) snow amount.
 // Snow gets glitter, a soft rim (powdery look) and blue-ish shadows; ice is glossy with a clear-coat.
+// Powder (same approach as Rally's rally_snow): wind ripples and powder lumps as procedural micro relief on top of the photo normal maps, wrap
+// lighting with a blue terminator (light scatters through powder, the shadow side never goes black), and crystals that blink with the view.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
@@ -31,10 +33,14 @@ uniform float normal_strength = 1.0;
 uniform float glitter = 1.0;
 uniform float rock_start = 0.30;
 uniform float rock_end = 0.55;
+uniform float ripple = 1.0;           // strength of the wind ripples / powder lumps (micro relief)
+uniform float wrap = 0.55;            // wrap lighting on snow (0 = plain Lambert)
+uniform vec3 scatter_tint : source_color = vec3(0.70, 0.82, 1.0);
 
 varying vec3 wp;
 varying vec3 wn;
 varying vec4 vc;
+varying float snow_w;
 
 float hash21(vec2 p) { p = fract(p * vec2(233.34, 851.73)); p += dot(p, p + 23.45); return fract(p.x * p.y); }
 
@@ -42,6 +48,11 @@ float vnoise(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+}
+
+// powder micro relief height (metres-ish, scaled by the caller): wind ripples bent by slow noise, and soft lumps
+float powder_h(vec2 p) {
+	return 0.55 * sin(dot(p, vec2(0.38, 6.9)) + 3.2 * vnoise(p * 0.11)) * (0.35 + 0.65 * vnoise(p * 0.07 + 11.0)) + 0.9 * vnoise(p * 0.85) + 0.45 * vnoise(p * 2.3 + 5.0);
 }
 
 vec3 tn(sampler2D s, vec2 uv) { return texture(s, uv).xyz * 2.0 - 1.0; }
@@ -110,6 +121,35 @@ void fragment() {
 	// perturbed world normal of the flat (top projection) layers
 	vec3 Nw = normalize(N + vec3(nrm.x, 0.0, nrm.y) * 0.9 * normal_strength);
 
+	// ---- powder micro relief: wind ripples (long, wavy crests across the prevailing wind) and soft lumps, as a height field h(x,z)
+	// whose gradient tilts the normal; fades with distance (no shimmer) and off the snow
+	{
+		float sW = (1.0 - max(max(wIce, wWood), wBisc));
+		float dist = length(wp - CAMERA_POSITION_WORLD);
+		float near = 1.0 - smoothstep(35.0, 110.0, dist);
+		if (sW * near * ripple > 0.01) {
+			vec2 q = wp.xz;
+			float e = 0.06;
+			// ripples: crests ~0.9 m apart, bent by a slow noise; lumps: two octaves of value noise
+			float h0 = powder_h(q);
+			float hx = powder_h(q + vec2(e, 0.0));
+			float hz = powder_h(q + vec2(0.0, e));
+			vec2 g = vec2(hx - h0, hz - h0) / e;
+			float amp = 0.085 * ripple * sW * near * (0.6 + 0.6 * wPow);
+			// drifts: 3-6 m swells of wind-packed powder (a slower height field, visible further away)
+			vec2 qd = q * 0.21;
+			float d0 = vnoise(qd) + 0.5 * vnoise(qd * 2.3 + 7.0);
+			float dx = vnoise(qd + vec2(0.05, 0.0)) + 0.5 * vnoise((qd + vec2(0.05, 0.0)) * 2.3 + 7.0);
+			float dz = vnoise(qd + vec2(0.0, 0.05)) + 0.5 * vnoise((qd + vec2(0.0, 0.05)) * 2.3 + 7.0);
+			vec2 gd = vec2(dx - d0, dz - d0) / 0.05 * 0.21;
+			float far = 1.0 - smoothstep(70.0, 160.0, dist);
+			Nw = normalize(Nw - vec3(g.x, 0.0, g.y) * amp - vec3(gd.x, 0.0, gd.y) * 0.55 * ripple * sW * far);
+			// hollows hold a cool blue, crests and lumps are bright (powder catches the light)
+			albedo *= mix(vec3(1.0), mix(vec3(0.87, 0.92, 1.0), vec3(1.03), smoothstep(0.45, 1.15, d0)), sW * far * 0.8);
+			albedo *= mix(1.0, 0.96 + 0.07 * smoothstep(0.6, 1.6, h0), sW * near);
+		}
+	}
+
 	// ---- granite on steep faces: triplanar, whiteout-blended normals
 	if (wRock > 0.01) {
 		vec3 w = pow(abs(N), vec3(5.0));
@@ -128,15 +168,17 @@ void fragment() {
 		spec = mix(spec, 0.35, wRock);
 	}
 
-	// ---- glitter on snow
+	// ---- glitter on snow: sparse crystal facets that flash when the view lines up with them (Rally's rally_snow crystals), plus a slow twinkle
 	float snowAmt = wSnow * (1.0 - wRock);
 	if (snowAmt > 0.05 && glitter > 0.0) {
-		vec3 cell = floor(wp * 9.0);
+		vec3 cell = floor(wp * 11.0);
 		float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-		vec3 V = normalize(VIEW);
-		float tw = pow(max(dot(normalize(vec3(h - 0.5, 0.8, fract(h * 7.0) - 0.5)), vec3(0.0, 0.0, 1.0)), 0.0), 8.0);
-		sparkle = step(0.965, h) * (0.35 + 0.65 * abs(sin(TIME * 0.7 + h * 40.0))) * glitter * snowAmt * (0.35 + tw);
+		vec3 vw = normalize(CAMERA_POSITION_WORLD - wp);
+		float facing = 0.5 + 0.5 * sin(dot(vw.xz, vec2(7.0, 5.0)) * 11.0 + h * 60.0);
+		float fadeD = 1.0 - smoothstep(50.0, 130.0, length(wp - CAMERA_POSITION_WORLD));
+		sparkle = step(0.975, h) * pow(facing, 3.0) * (0.6 + 0.4 * abs(sin(TIME * 0.7 + h * 40.0))) * glitter * snowAmt * fadeD * 1.6;
 	}
+	snow_w = snowAmt;
 
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
@@ -148,4 +190,21 @@ void fragment() {
 	RIM_TINT = 0.6;
 	AO = mix(1.0, 0.82 + 0.18 * smoothstep(0.0, 0.35, N.y), wRock);
 	if (wIce > 0.5) { CLEARCOAT = 0.15; CLEARCOAT_ROUGHNESS = 0.3; }
+}
+
+// wrap lighting on the snow (soft, blue-tinted terminator: powder scatters light), standard Burley/GGX-like response elsewhere
+void light() {
+	float nl = dot(NORMAL, LIGHT);
+	float w = mix(0.0, wrap, snow_w);
+	float d = clamp((nl + w) / (1.0 + w), 0.0, 1.0);
+	vec3 tint = mix(scatter_tint, vec3(1.0), mix(1.0, smoothstep(0.0, 0.55, d), snow_w));
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * d * tint / PI;
+	vec3 h = normalize(LIGHT + VIEW);
+	float r = clamp(ROUGHNESS, 0.05, 1.0);
+	float a2 = r * r * r * r;
+	float nh = clamp(dot(NORMAL, h), 0.0, 1.0);
+	float dn = nh * nh * (a2 - 1.0) + 1.0;
+	float D = a2 / (PI * dn * dn);
+	float spec = D * max(nl, 0.0) * 0.25 * mix(1.0, 0.4, snow_w);
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * spec * SPECULAR_AMOUNT;
 }

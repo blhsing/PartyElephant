@@ -74,6 +74,29 @@ public sealed partial class PopArenaScene
             d[k] = d.GetValueOrDefault(k) + c;
         }
         Log.Info("pop", "  mesh nodes by group: " + string.Join(", ", d.OrderByDescending(x => x.Value).Select(x => $"{x.Key}={x.Value}")));
+        // surfaces (draws in the colour pass) and shadow-casting surfaces (drawn again per shadow split) by group
+        var sd = new Dictionary<string, (int S, int Sh)>();
+        void Walk(Node n, string k)
+        {
+            if (n is GeometryInstance3D g && g.Visible)
+            {
+                Mesh? m = g is MeshInstance3D mi ? mi.Mesh : g is MultiMeshInstance3D mm ? mm.Multimesh?.Mesh : null;
+                int s = m?.GetSurfaceCount() ?? 0;
+                var o = sd.GetValueOrDefault(k);
+                bool cast = g.CastShadow != GeometryInstance3D.ShadowCastingSetting.Off;
+                sd[k] = (o.S + (g.CastShadow == GeometryInstance3D.ShadowCastingSetting.ShadowsOnly ? 0 : s), o.Sh + (cast ? s : 0));
+            }
+            foreach (var c in n.GetChildren()) Walk(c, k);
+        }
+        static string Key(Node ch)
+        {
+            // unnamed holders (Prop() copies) are keyed by their first named descendant
+            string nm = ch.Name.ToString();
+            for (Node c = ch; nm.StartsWith('@') && c.GetChildCount() > 0;) { c = c.GetChild(0); nm = c.Name.ToString(); }
+            return System.Text.RegularExpressions.Regex.Replace(nm, @"[\d_@]+$", "");
+        }
+        foreach (var ch in _geo.GetChildren()) Walk(ch, Key(ch));
+        Log.Info("pop", $"  surfaces (shadow casters) by group, total {sd.Values.Sum(v => v.S)} ({sd.Values.Sum(v => v.Sh)}): " + string.Join(", ", sd.OrderByDescending(x => x.Value.S + 2 * x.Value.Sh).Take(30).Select(x => $"{x.Key}={x.Value.S}({x.Value.Sh})")));
     }
 
     public void ApplyTo(Camera3D cam)
@@ -97,9 +120,9 @@ public sealed partial class PopArenaScene
         return m;
     }
 
-    private MultiMeshInstance3D AddMulti(Node parent, string name, Mesh mesh, Material mat, int count, bool shadow = true)
+    private MultiMeshInstance3D AddMulti(Node parent, string name, Mesh mesh, Material? mat, int count, bool shadow = true)
     {
-        var mm = Mg.Multi(mesh, count, mat, name);
+        var mm = Mg.Multi(mesh, count, mat!, name);
         mm.Layers = PopLayers.World;
         mm.CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
         parent.AddChild(mm);

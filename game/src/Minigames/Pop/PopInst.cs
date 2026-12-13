@@ -34,7 +34,7 @@ public sealed partial class PopArenaScene
         {
             var local = mi.Transform; var parent = mi.GetParent() as Node3D;
             while (parent is not null && parent != src) { local = parent.Transform * local; parent = parent.GetParent() as Node3D; }
-            var mm = AddMulti(holder ?? _geo, $"{name}_{set.Parts.Count}", mi.Mesh, mi.MaterialOverride ?? mi.GetActiveMaterial(0)!, count, shadow);
+            var mm = AddMulti(holder ?? _geo, $"{name}_{set.Parts.Count}", mi.Mesh, mi.MaterialOverride, count, shadow);
             set.Parts.Add(mm); set.Local.Add(local); set.Names.Add(mi.Name.ToString());
         }
         src.Free();

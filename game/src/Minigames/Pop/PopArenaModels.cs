@@ -539,6 +539,14 @@ public static class PopArenaModels
     public static Node3D GiftMound()
     {
         var p = new PropParts();
+        foreach (var g in GiftMoundLayout()) Gift(p, g.Pos, g.Size, g.Paper, g.Ribbon, g.YawDeg);
+        return p.Build("GiftMound");
+    }
+
+    /// <summary>The presents banked against the mound (local to its centre): position of the bottom centre, size, paper and ribbon colours, yaw.</summary>
+    public static List<(Vector3 Pos, Vector3 Size, Color Paper, Color Ribbon, float YawDeg)> GiftMoundLayout()
+    {
+        var list = new List<(Vector3, Vector3, Color, Color, float)>();
         var rnd = new Random(5);
         Color[] papers = [C("C8283C"), C("1F8F54"), C("2E5FBF"), C("E9B42B"), C("8E3DB5"), C("F1ECE4"), C("D8531E")];
         Color[] ribs = [C("F8E7B0"), C("F2F2F2"), C("E9B42B"), C("D9283D")];
@@ -557,10 +565,10 @@ public static class PopArenaModels
                     var pos = b * new Vector3(t, 0, off);
                     if (side == 0 && MathF.Abs(pos.X) < 5.5f) continue;    // ramp side (+Z)
                     var paper = papers[rnd.Next(papers.Length)];
-                    Gift(p, new Vector3(pos.X, topAt - hh, pos.Z), new Vector3(w, hh, depth), paper, ribs[rnd.Next(ribs.Length)], side * 90f + ((float)rnd.NextDouble() - 0.5f) * 14f);
+                    list.Add((new Vector3(pos.X, topAt - hh, pos.Z), new Vector3(w, hh, depth), paper, ribs[rnd.Next(ribs.Length)], side * 90f + ((float)rnd.NextDouble() - 0.5f) * 14f));
                 }
             }
-        return p.Build("GiftMound");
+        return list;
     }
 
     public static Node3D LogBridge()
