@@ -17,7 +17,7 @@ import { buildKartGeo, CAR_LOOK, buildWheelGeo } from './rally3d.js';
 import { contains, bounds, armAngleOf, pressStamping, trainCarAngles } from './popmodel.js';
 import { icicleState } from './rallyelements.js';
 import { TY } from './popdrive.js';
-import { buildSleighGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
+import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { createFullModels, buildDriverGeo } from './models3d.js';
 
 // a surprise gift a kart drives through is gone in a blink and pops back when it respawns (the TV does the same)
@@ -408,12 +408,13 @@ export function createPop3D(opts) {
   const mk = (g) => { const m = geoMesh(gl, g); m.vc = g.count; return m; };
   const built = buildArenaGeo(model, detail);
   const meshes = { track: chunkGeo(gl, built.main, POP_CELL), props: chunkGeo(gl, built.props, POP_CELL), u: unitMeshes(gl), kart: [], wheel: mk(buildWheelGeo()), rimWall: mk(wallGeo(model.rimRadius, model.rim.height || 14)), flood: new Map(),
-    sleigh: mk(buildSleighGeo()), gift: mk(buildGiftGeo()), chute: mk(buildChuteGeo()) };
+    sleigh: mk(buildSleighGeo()), pair: mk(buildDeerPairGeo()), rudolph: mk(buildRudolphGeo()), strap: mk(buildStrapGeo()), gift: mk(buildGiftGeo()), chute: mk(buildChuteGeo()) };
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(mk(buildKartGeo(i)));
   const groundG = new Geo(); groundG.box([4000, 1, 4000], [0, -0.5, 0], col(P.ground)); meshes.ground = mk(groundG);
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
   const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: opts.onDemote });
+  const santaTeam = full && { ready: () => full.has('sleigh'), scale: full.scaleOf('sleigh'), draw: (team) => full.fitTeam('sleigh', team) };
   if (full) { meshes.driver = mk(buildDriverGeo()); full.prefetch(['itemBox']); }
   if (gl.isContextLost()) throw new Error('context lost');
 
@@ -703,7 +704,7 @@ export function createPop3D(opts) {
     drawWorld(eclock, meBd, vis);
     gl.uniform1f(U.uAlpha, 1);
     drawProj(state.pj || [], eclock, vis);
-    drawSanta(state.santa, meshes, full ? santaDraw : drawAt, NEUTRAL, state.t, vis);      // Santa's sleigh and the presents he drops
+    drawSanta(state.santa, meshes, full ? santaDraw : drawAt, NEUTRAL, state.t, vis, santaTeam);      // Santa's sleigh and the presents he drops
 
     // ---- karts
     tags.length = 0;
