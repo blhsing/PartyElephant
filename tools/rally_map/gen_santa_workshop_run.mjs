@@ -202,4 +202,9 @@ el('conveyor','wind',0,{speed:11.6},-1,1,8,alley.id,'Downhill gust through the p
 el('conveyor','mist',4,{speed:11},-1,1,8,veil.id,'Wind at the ice tunnel exit.')
 const dest=process.argv[2]??'.local/work/santa2.json'
 mkdirSync(dirname(dest),{recursive:true})
+// Speed strips (shared strip element): placements from the design note.
+const STRIPS=[['main',12.4,12.9,-.35,.55,'boost'],['veil',1.15,1.45,-.65,-.05,'boost'],['main',25.1,25.55,.1,.95,'slow'],['main',33.1,33.6,-.55,.25,'boost'],['main',51.4,51.9,-.55,.35,'boost'],
+ ['main',56.8,57.2,.35,1,'slow'],['main',70.25,70.75,-.95,-.05,'slow'],['main',75.4,75.9,-.55,.55,'boost'],['floe',.9,1.2,-.55,.1,'boost'],['main',86.7,87.1,-1,-.4,'slow'],
+ ['main',92.2,92.85,-.35,.55,'boost'],['sugar',1.15,1.45,.05,.65,'boost'],['main',109.3,109.8,-.5,.25,'boost']]
+STRIPS.forEach(([road,a,b,lo,hi,k],i)=>t.elements.push({id:k+'Strip'+i,kind:k+'Strip',route:road==='main'?'':road,u0:a,u1:a+Math.max(b-a,.65),latMin:lo,latMax:hi,values:k==='boost'?{mult:(i===7||i===8||i===10)?1.25:1.3,dir:1}:{mult:.65,dir:1},note:'speed strip'}))
 writeFileSync(dest,JSON.stringify(t,(_,v)=>typeof v==='number'?round(v):v,2)+'\n')

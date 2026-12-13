@@ -2746,6 +2746,188 @@
       },
       "route": "veil",
       "note": "Wind at the ice tunnel exit."
+    },
+    {
+      "id": "boostStrip0",
+      "kind": "boostStrip",
+      "route": "",
+      "u0": 12.4,
+      "u1": 13.05,
+      "latMin": -0.35,
+      "latMax": 0.55,
+      "values": {
+        "mult": 1.3,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "boostStrip1",
+      "kind": "boostStrip",
+      "route": "veil",
+      "u0": 1.15,
+      "u1": 1.8,
+      "latMin": -0.65,
+      "latMax": -0.05,
+      "values": {
+        "mult": 1.3,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "slowStrip2",
+      "kind": "slowStrip",
+      "route": "",
+      "u0": 25.1,
+      "u1": 25.75,
+      "latMin": 0.1,
+      "latMax": 0.95,
+      "values": {
+        "mult": 0.65,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "boostStrip3",
+      "kind": "boostStrip",
+      "route": "",
+      "u0": 33.1,
+      "u1": 33.75,
+      "latMin": -0.55,
+      "latMax": 0.25,
+      "values": {
+        "mult": 1.3,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "boostStrip4",
+      "kind": "boostStrip",
+      "route": "",
+      "u0": 51.4,
+      "u1": 52.05,
+      "latMin": -0.55,
+      "latMax": 0.35,
+      "values": {
+        "mult": 1.3,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "slowStrip5",
+      "kind": "slowStrip",
+      "route": "",
+      "u0": 56.8,
+      "u1": 57.45,
+      "latMin": 0.35,
+      "latMax": 1,
+      "values": {
+        "mult": 0.65,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "slowStrip6",
+      "kind": "slowStrip",
+      "route": "",
+      "u0": 70.25,
+      "u1": 70.9,
+      "latMin": -0.95,
+      "latMax": -0.05,
+      "values": {
+        "mult": 0.65,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "boostStrip7",
+      "kind": "boostStrip",
+      "route": "",
+      "u0": 75.4,
+      "u1": 76.05,
+      "latMin": -0.55,
+      "latMax": 0.55,
+      "values": {
+        "mult": 1.25,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "boostStrip8",
+      "kind": "boostStrip",
+      "route": "floe",
+      "u0": 0.9,
+      "u1": 1.55,
+      "latMin": -0.55,
+      "latMax": 0.1,
+      "values": {
+        "mult": 1.25,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "slowStrip9",
+      "kind": "slowStrip",
+      "route": "",
+      "u0": 86.7,
+      "u1": 87.35,
+      "latMin": -1,
+      "latMax": -0.4,
+      "values": {
+        "mult": 0.65,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "boostStrip10",
+      "kind": "boostStrip",
+      "route": "",
+      "u0": 92.2,
+      "u1": 92.85,
+      "latMin": -0.35,
+      "latMax": 0.55,
+      "values": {
+        "mult": 1.25,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "boostStrip11",
+      "kind": "boostStrip",
+      "route": "sugar",
+      "u0": 1.15,
+      "u1": 1.8,
+      "latMin": 0.05,
+      "latMax": 0.65,
+      "values": {
+        "mult": 1.3,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "boostStrip12",
+      "kind": "boostStrip",
+      "route": "",
+      "u0": 109.3,
+      "u1": 109.95,
+      "latMin": -0.5,
+      "latMax": 0.25,
+      "values": {
+        "mult": 1.3,
+        "dir": 1
+      },
+      "note": "speed strip"
     }
   ],
   "routes": [
