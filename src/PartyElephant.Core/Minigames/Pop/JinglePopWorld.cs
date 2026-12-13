@@ -31,6 +31,7 @@ public partial class JinglePop
 
     private void UpdateWorldPre()
     {
+        for (int n = 0; n < _m.Solids.Length; n++) if (_m.Solids[n].Spin != 0f) { var (px, pz, ph) = _m.SolidPose(_m.Solids[n], _clock); _sx[n] = px; _sz[n] = pz; _sh[n] = ph; }
         if (!Practice)
         {
             if (_shakeTicks > 0)
@@ -121,23 +122,24 @@ public partial class JinglePop
         {
             var e = els[n];
             var d = e.Data;
-            switch (e.Kind)
+            if (e.Reach > 0f) { float rx = k.X - e.X, rz = k.Z - e.Z; if (rx * rx + rz * rz > e.Reach * e.Reach) { if (k.PlateIn == n) k.PlateIn = -1; continue; } }
+            switch (e.Code)
             {
-                case "conveyor":
+                case PopEl.Conveyor:
                     if (k.Grounded && MathF.Abs(k.Y - e.Y) < 1f && PopGeom.Contains(d, k.X, k.Z))
                     {
                         float fx = MathF.Sin(d.Heading), fz = -MathF.Cos(d.Heading), sp = d.V("speed", 6f), cr = d.V("cross", 0f);
                         k.X += (fx * sp + MathF.Cos(d.Heading) * cr) * dt; k.Z += (fz * sp + MathF.Sin(d.Heading) * cr) * dt;
                     }
                     break;
-                case "rotatingDisc":
+                case PopEl.Disc:
                     if (k.Grounded && MathF.Abs(k.Y - e.Y) < 1.2f && e.Rt.InCircle(k.X, k.Z, e.Rt.Radius))
                     {
                         var (dvx, dvz) = e.Rt.DiscVelocity(k.X, k.Z);
                         k.X += dvx * dt; k.Z += dvz * dt; k.Psi += e.Rt.Omega * dt;
                     }
                     break;
-                case "launchPad":
+                case PopEl.Pad:
                     if (k.Grounded && k.PadCd == 0 && MathF.Abs(k.Y - e.Y) < 1f && PopGeom.Contains(d, k.X, k.Z))
                     {
                         float push = d.V("push", 0f);
@@ -148,7 +150,7 @@ public partial class JinglePop
                         Emit("pad", i, n); Haptic(i, Haptics.Boost, 0.8f);
                     }
                     break;
-                case "drum":
+                case PopEl.Drum:
                     if (k.Grounded && k.PadCd == 0 && MathF.Abs(k.Y - e.Y) < 1f && e.Rt.InCircle(k.X, k.Z, d.R))
                     {
                         k.Grounded = false; k.Vy = d.V("vy", 14f); k.Y += 0.05f; k.AirTicks = 0; k.AirStartY = k.Y; k.PadCd = 30; k.HopTicks = 90;
@@ -156,8 +158,8 @@ public partial class JinglePop
                         Emit("drum", i, n); Haptic(i, Haptics.Land, 0.8f);
                     }
                     break;
-                case "boostStrip":
-                case "slowStrip":
+                case PopEl.Boost:
+                case PopEl.Slow:
                     if (k.Grounded && MathF.Abs(k.Y - e.Y) < 1.2f && PopGeom.Contains(d, k.X, k.Z))
                     {
                         float dir = d.V("dir", 1f), mult = d.V("mult", SpeedStrips.DefaultMult(e.Kind));
@@ -169,7 +171,7 @@ public partial class JinglePop
                         }
                     }
                     break;
-                case "switchPlate":
+                case PopEl.Switch:
                     if (k.Grounded && MathF.Abs(k.Y - e.Y) < 1f && e.GateIndex >= 0 && e.Rt.InCircle(k.X, k.Z, d.R) && _gateReadyAt[e.GateIndex] <= TickNo)
                     {
                         _gateUntil[e.GateIndex] = TickNo + (int)(d.V("shut", 4f) * Hz);
@@ -177,7 +179,7 @@ public partial class JinglePop
                         Emit("gate", i, e.GateIndex); Haptic(i, Haptics.Tap, 0.5f);
                     }
                     break;
-                case "icePlate":
+                case PopEl.Ice:
                     if (alive && !_dyn.PlateBroken[n] && k.Grounded && MathF.Abs(k.Y - e.Y) < 0.6f && e.Rt.InCircle(k.X, k.Z, d.R))
                     {
                         if (k.PlateIn != n)
@@ -193,32 +195,32 @@ public partial class JinglePop
             }
             if (!alive) continue;
             float above = k.Y - e.Y;
-            switch (e.Kind)
+            switch (e.Code)
             {
-                case "spinBlade":
-                case "swingArm":
+                case PopEl.Blade:
+                case PopEl.Arm:
                     if (k.HazardCd == 0 && above < e.Rt.Clear && above > -1.5f && MathF.Abs(k.X - e.X) < e.Rt.Length + 2f && MathF.Abs(k.Z - e.Z) < e.Rt.Length + 2f && e.Rt.ArmHits(t, k.X, k.Z)) HazardHit(i, k, n);
                     break;
-                case "snowballCannon":
+                case PopEl.Cannon:
                     if (k.HazardCd == 0 && CannonBall(e, t, out float cx, out float cz))
                     {
                         float dx = k.X - cx, dz = k.Z - cz, r = e.Rt.Radius + KartRadius;
                         if (dx * dx + dz * dz < r * r && above < 1.8f && above > -1.5f) HazardHit(i, k, n);
                     }
                     break;
-                case "icicle":
+                case PopEl.Icicle:
                     if (k.HazardCd == 0 && e.Rt.IcicleState(t, out _) == 2 && above < 3f && above > -3f && e.Rt.InCircle(k.X, k.Z, e.Rt.Radius + 0.4f)) HazardHit(i, k, n);
                     break;
-                case "train":
+                case PopEl.Train:
                     if (k.HazardCd == 0 && above < 1.6f && above > -1.6f && TrainHits(e, t, k.X, k.Z)) { HazardHit(i, k, n); k.Vy = MathF.Max(k.Vy, 6f); k.Grounded = false; k.AirTicks = 0; k.AirStartY = k.Y; }
                     break;
-                case "press":
+                case PopEl.Press:
                     if (k.Grounded && above < 1f && above > -1f && PopGeom.Contains(d, k.X, k.Z) && PressStamping(e, t, out int cycle) && _pressHit[n] != cycle * 64 + (i & 63) + 1)
                     {
                         if (MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz) < 9f) { _pressHit[n] = cycle * 64 + (i & 63) + 1; HazardHit(i, k, n); k.Vx *= 0.2f; k.Vz *= 0.2f; }
                     }
                     break;
-                case "giftBox":
+                case PopEl.Gift:
                     if (_giftReady[n] <= TickNo && above < 1.8f && above > -1.5f && e.Rt.InCircle(k.X, k.Z, d.R + KartRadius * 0.6f)) OpenGift(i, k, n);
                     break;
             }

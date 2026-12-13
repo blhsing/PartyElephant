@@ -62,6 +62,16 @@ public sealed class PopDyn
 
 public readonly record struct PopGround(bool Has, float Y, int Kind, int Index, RallySurface Surface);
 
+public static class PopEl
+{
+    public const int Other = 0, Conveyor = 1, Disc = 2, Pad = 3, Drum = 4, Boost = 5, Slow = 6, Switch = 7, Ice = 8, Blade = 9, Arm = 10, Cannon = 11, Icicle = 12, Train = 13, Press = 14, Gift = 15;
+    public static int Of(string kind) => kind switch
+    {
+        "conveyor" => Conveyor, "rotatingDisc" => Disc, "launchPad" => Pad, "drum" => Drum, "boostStrip" => Boost, "slowStrip" => Slow, "switchPlate" => Switch, "icePlate" => Ice,
+        "spinBlade" => Blade, "swingArm" => Arm, "snowballCannon" => Cannon, "icicle" => Icicle, "train" => Train, "press" => Press, "giftBox" => Gift, _ => Other,
+    };
+}
+
 /// <summary>An element with its precomputed numbers (the pure functions of Rally's <see cref="RallyElementRt"/> are reused for blades, arms, cannons and icicles).</summary>
 public sealed class PopElementRt
 {
@@ -71,6 +81,10 @@ public sealed class PopElementRt
     public float X, Z, Y;
     public RallyElementRt Rt = null!;
     public int GateIndex = -1;
+    /// <summary>Metres from (X, Z) beyond which the element cannot touch a kart (broad phase; 0 = always test).</summary>
+    public float Reach;
+    /// <summary>Kind as a number (<see cref="PopEl"/>) so the per-tick loops do not switch on strings.</summary>
+    public int Code;
 }
 
 /// <summary>
@@ -164,11 +178,31 @@ public sealed class PopArenaModel
             var g = GroundAt(e.X, e.Z, (e.Y ?? 50f) + StepUp, null);
             rt.Y = e.Y ?? (g.Has ? g.Y : 0f);
             rt.Rt = MakeRt(rt);
+            rt.Reach = ReachOf(rt);
+            rt.Code = PopEl.Of(e.Kind);
             if (e.Kind == "icePlate") plates.Add((e.X, e.Z, e.R > 0 ? e.R : 4f, rt.Y, i));
         }
         _plates = plates.ToArray();
         _traps = Elements.Where(e => e.Kind == "trapdoor").Select(e => e.Index).ToArray();
         Nav = new PopNav(this);
+    }
+
+    private static float ReachOf(PopElementRt p)
+    {
+        var e = p.Data; var r = p.Rt;
+        switch (e.Kind)
+        {
+            case "train": return 0f;
+            case "spinBlade": case "swingArm": return r.Length + r.Thick + 3f;
+            case "snowballCannon": { var (mx, mz, _, _) = r.Muzzle(); return MathF.Sqrt((mx - e.X) * (mx - e.X) + (mz - e.Z) * (mz - e.Z)) + r.Life * r.Speed + r.Radius + 3f; }
+            case "icicle": return r.Radius + 3f;
+            default:
+                {
+                    var (a, b, c, d) = PopGeom.Bounds(e);
+                    float hx = MathF.Max(MathF.Abs(a - e.X), MathF.Abs(c - e.X)), hz = MathF.Max(MathF.Abs(b - e.Z), MathF.Abs(d - e.Z));
+                    return MathF.Sqrt(hx * hx + hz * hz) + 3f;
+                }
+        }
     }
 
     private static RallyElementRt MakeRt(PopElementRt p)

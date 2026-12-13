@@ -253,10 +253,10 @@ public static class PopArenaLoader
 /// <summary>The built-in arenas by id (setting <c>popArena</c>), embedded JSON, with a cache of their baked models.</summary>
 public static class PopArenas
 {
-    public const string SnowGlobeId = "snow-globe", FactoryId = "toy-factory";
-    public static readonly IReadOnlyList<string> Ids = [SnowGlobeId, FactoryId];
+    public const string SnowGlobeId = "snow-globe";
+    /// <summary>The built-in arenas. A second arena (a toy-factory floor) is a data-only addition: drop a file in Data, embed it, add its id here.</summary>
+    public static readonly IReadOnlyList<string> Ids = [SnowGlobeId];
     private static readonly Lazy<PopArena> Globe = new(() => PopArenaLoader.Load(Read("PartyElephant.Core.Pop.snow_globe.json")));
-    private static readonly Lazy<PopArena> Factory = new(() => PopArenaLoader.Load(Read("PartyElephant.Core.Pop.toy_factory.json")));
     private static readonly Dictionary<(string, int), PopArenaModel> Cache = new();
 
     public static string Read(string resource)
@@ -267,9 +267,8 @@ public static class PopArenas
     }
 
     public static bool IsKnown(string? id) => id is not null && Ids.Contains(id);
-    public static PopArena Get(string? id) => id == FactoryId ? Factory.Value : Globe.Value;
+    public static PopArena Get(string? id) => Globe.Value;
     public static string GlobeJson() => Read("PartyElephant.Core.Pop.snow_globe.json");
-    public static string FactoryJson() => Read("PartyElephant.Core.Pop.toy_factory.json");
 
     /// <summary>The baked model for this arena and player count (cached; models are read-only).</summary>
     public static PopArenaModel Model(PopArena a, int players)

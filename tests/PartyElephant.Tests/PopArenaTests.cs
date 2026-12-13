@@ -17,4 +17,81 @@ public class PopArenaTests
         foreach (var e in errs) _out.WriteLine(e);
         Assert.Empty(errs);
     }
+    private static PopArena Globe() => PopArenaLoader.Load(PopArenas.Read("PartyElephant.Core.Pop.snow_globe.json"));
+
+    [Fact]
+    public void The_loader_round_trips_and_rejects_unknown_fields()
+    {
+        var a = Globe();
+        var b = PopArenaLoader.Load(PopArenaLoader.ToJson(a));
+        Assert.Equal(a.Floors.Length, b.Floors.Length);
+        Assert.Equal(a.Elements.Length, b.Elements.Length);
+        Assert.False(PopArenaLoader.TryLoad("{\"id\":\"x\",\"bogus\":1}", out _, out var errs));
+        Assert.NotEmpty(errs);
+    }
+
+    [Fact]
+    public void The_globe_has_three_levels_and_a_rich_set_of_traps()
+    {
+        var a = Globe();
+        var ys = a.Floors.Select(f => f.Y).Concat(a.Ramps.Select(r => r.Y1)).Concat(a.Spirals.Select(s => s.Y1)).ToList();
+        Assert.True(ys.Max() - ys.Min() >= 8f);
+        var kinds = a.Elements.Select(e => e.Kind).ToHashSet();
+        foreach (var k in new[] { "spinBlade", "swingArm", "trapdoor", "conveyor", "rotatingDisc", "snowballCannon", "icicle", "train", "giftBox", "launchPad", "drum", "icePlate", "boostStrip", "slowStrip", "press", "switchPlate" })
+            Assert.Contains(k, kinds);
+        Assert.NotEmpty(a.Spirals);
+        Assert.Contains(a.Floors, f => f.LiftPeriod > 0);
+        Assert.NotEmpty(a.Landmarks);
+        Assert.NotEmpty(a.Dressing);
+    }
+
+    private static void Rejects(Func<PopArena, PopArena> edit, string fragment)
+    {
+        var errs = PopArenaValidator.Validate(edit(Globe()));
+        Assert.Contains(errs, e => e.Contains(fragment, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void The_validator_rejects_a_missing_material_hint() =>
+        Rejects(a => a with { Floors = [a.Floors[0] with { Material = "" }, .. a.Floors.Skip(1)] }, "material");
+
+    [Fact]
+    public void The_validator_rejects_guard_rail_looking_solids() =>
+        Rejects(a => a with { Solids = [.. a.Solids, a.Solids[0] with { Id = "guardRailNorth", Note = "a steel guardrail" }] }, "guard");
+
+    [Fact]
+    public void The_validator_rejects_a_wall_long_enough_to_enclose_the_arena() =>
+        Rejects(a => a with { Solids = [.. a.Solids, a.Solids.First(s => s.Shape == "rect") with { Id = "bigWall", Hx = 40f, Hz = 1f }] }, "no wall");
+
+    [Fact]
+    public void The_validator_rejects_a_too_steep_ramp() =>
+        Rejects(a => a with { Ramps = [a.Ramps[0] with { Y1 = a.Ramps[0].Y0 + 20f }, .. a.Ramps.Skip(1)] }, "steeper");
+
+    [Fact]
+    public void The_validator_rejects_duplicate_ids() =>
+        Rejects(a => a with { Floors = [.. a.Floors, a.Floors[0]] }, "duplicate");
+
+    [Fact]
+    public void The_validator_rejects_a_floor_nobody_can_reach()
+    {
+        Rejects(a => a with { Floors = [.. a.Floors, a.Floors[0] with { Id = "island", X = 60f, Z = 60f, R = 6f, Y = 5f, Reach = "ramp", MinPlayers = 1 }] }, "reach");
+    }
+
+    [Fact]
+    public void The_validator_rejects_closings_that_do_not_shrink()
+    {
+        Rejects(a => a with { Closings = [new PopClosing { R = 20f, At = 0.4f, Warn = 8f }, new PopClosing { R = 30f, At = 0.6f, Warn = 8f }] }, "not smaller");
+    }
+
+    [Fact]
+    public void The_model_is_baked_per_player_count_and_the_big_rings_need_the_players()
+    {
+        var a = Globe();
+        var m1 = new PopArenaModel(a, 1); var m36 = new PopArenaModel(a, 36); var m12 = new PopArenaModel(a, 12);
+        Assert.True(m1.Radius < m12.Radius && m12.Radius < m36.Radius);
+        Assert.True(m36.Floors.Length >= m1.Floors.Length);
+        Assert.Same(PopArenas.Model(a, 12), PopArenas.Model(a, 12));
+        Assert.True(m36.GroundAt(0, 0, 50, null).Has);
+        Assert.False(m36.GroundAt(m36.Radius + 30, 0, 50, null).Has);
+    }
 }

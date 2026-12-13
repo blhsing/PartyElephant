@@ -117,6 +117,8 @@ public partial class JinglePop : SimBase
     private int[] _plateCount = [];
     private int[] _gateUntil = [], _gateReadyAt = [];
     private int _aliveCount;
+    private float[] _sx = [], _sz = [], _sh = [], _sbr = [];
+    private int[] _sgate = [];
 
     public PopArenaModel Model => _m;
     public float TimeLimit => _limitTicks / (float)Hz;
@@ -136,6 +138,16 @@ public partial class JinglePop : SimBase
             GateShut = new bool[_m.Gates.Length],
         };
         _boxReady = new int[_m.Boxes.Length];
+        int ns = _m.Solids.Length;
+        _sx = new float[ns]; _sz = new float[ns]; _sh = new float[ns]; _sbr = new float[ns]; _sgate = new int[ns];
+        for (int n = 0; n < ns; n++)
+        {
+            var s = _m.Solids[n];
+            var (a0, b0, c0, d0) = PopGeom.Bounds(s);
+            _sbr[n] = MathF.Sqrt(MathF.Pow((c0 - a0) * 0.5f, 2) + MathF.Pow((d0 - b0) * 0.5f, 2));
+            _sgate[n] = s.Gate == "" ? -1 : Array.IndexOf(_m.Gates, s.Gate);
+            _sx[n] = s.X; _sz[n] = s.Z; _sh[n] = s.Heading;
+        }
         _plateCount = new int[_m.Elements.Length];
         _gateUntil = new int[_m.Gates.Length]; _gateReadyAt = new int[_m.Gates.Length];
         _giftReady = new int[_m.Elements.Length];
@@ -235,7 +247,6 @@ public partial class JinglePop : SimBase
         _dyn.T = _clock;
         for (int i = 0; i < N; i++) ReadInput(i, inputs[i]);
         UpdateWorldPre();
-
         const int sub = 2;
         float dt = Dt / sub;
         for (int s = 0; s < sub; s++)
@@ -579,9 +590,10 @@ public partial class JinglePop : SimBase
         {
             var s = sols[n];
             if (_dyn.SolidGone[n]) continue;
-            if (s.Gate != "" && !_dyn.GateShut[Array.IndexOf(_m.Gates, s.Gate)]) continue;
             if (k.Y + 1.1f < s.Y0 || k.Y > s.Y1 - 0.15f) continue;
-            var (px, pz, ph) = _m.SolidPose(s, _clock);
+            if (_sgate[n] >= 0 && !_dyn.GateShut[_sgate[n]]) continue;
+            float px = _sx[n], pz = _sz[n], ph = _sh[n];
+            { float bx = k.X - px, bz = k.Z - pz, br = _sbr[n] + r; if (bx * bx + bz * bz > br * br) continue; }
             float nx, nz, pen;
             if (s.Shape == "rect")
             {
