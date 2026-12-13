@@ -2631,7 +2631,7 @@
       "latMin": 0,
       "latMax": 0,
       "values": {
-        "height": 8,
+        "height": 12,
         "radius": 5.5,
         "boost": 0.86,
         "boostSec": 1.1

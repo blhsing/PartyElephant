@@ -253,7 +253,7 @@ public static partial class RallyTrackValidator
         switch (kind)
         {
             case RallyElementKind.LaunchPad: Rng("vy", 6f, 18f, 10f); Rng("boost", 0f, 1f, 0.5f); Rng("boostSec", 0.2f, 2f, 0.8f); break;
-            case RallyElementKind.BoostRing: Rng("height", 1f, 8f, 3f); Rng("radius", 2f, 6f, 3f); Rng("boost", 0f, 1f, 0.9f); Rng("boostSec", 0.3f, 2.5f, 1.2f); break;
+            case RallyElementKind.BoostRing: Rng("height", 1f, 14f, 3f); Rng("radius", 2f, 6f, 3f); Rng("boost", 0f, 1f, 0.9f); Rng("boostSec", 0.3f, 2.5f, 1.2f); break;
             case RallyElementKind.Conveyor: Rng("speed", -14f, 14f, 6f); Rng("cross", -6f, 6f, 0f); break;
             case RallyElementKind.RotatingDisc: Rng("radius", 4f, 14f, 7f); Rng("omega", -1.3f, 1.3f, 0.5f); if (MathF.Abs(el.V("omega", 0.5f)) < 0.15f) err($"{at}.values.omega: at least 0.15 rad/s in either direction"); break;
             case RallyElementKind.MovingPlatform: Rng("length", 8f, 40f, 10f); Rng("period", 3f, 20f, 3f); break;

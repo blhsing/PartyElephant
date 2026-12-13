@@ -142,7 +142,7 @@ el('snowballCannon','volley',38.1,{side:-1,period:9,speed:21,life:1.3,radius:.65
 el('spinBlade','peppermint',58.6,{arms:2,omega:1.2,length:4.1,thick:.42},1,1)
 el('launchPad','liftoff',76.8,{vy:16,boost:1,boostSec:1.3},-1,1,77)
 t.gaps.push({u0:77,u1:78})
-el('boostRing','aurora',78.05,{height:8,radius:5.5,boost:.86,boostSec:1.1},0,0)
+el('boostRing','aurora',78.05,{height:12,radius:5.5,boost:.86,boostSec:1.1},0,0)
 el('trapdoor','thinIce',88.45,{period:5,open:.16,warn:1.1,phase:.42},-1,-.59,88.77,undefined,'Outer ice pan cracks over a spring. Signal with blue fissures.')
 el('swingArm','mitten',92.35,{length:5.4,amp:1.55,baseAngle:Math.PI/2,period:4.8,thick:.85,phase:.14},-1,-1)
 t.ramps.push({u0:94,u1:95,pitch:.28})
