@@ -3,7 +3,7 @@ namespace PartyElephant.Core.Minigames;
 /// <summary>The element kinds the simulation acts on (docs/RALLY_TRACK.md "Elements"). The wire name is the camelCase text in the track file.</summary>
 public enum RallyElementKind
 {
-    LaunchPad, BoostRing, Conveyor, RotatingDisc, MovingPlatform, Drawbridge, Trapdoor, SpinBlade, SwingArm, SnowballCannon, Icicle, GiftBox,
+    LaunchPad, BoostRing, Conveyor, RotatingDisc, MovingPlatform, Drawbridge, Trapdoor, SpinBlade, SwingArm, SnowballCannon, Icicle, GiftBox, BoostStrip, SlowStrip,
 }
 
 public static class RallyElementKinds
@@ -14,12 +14,12 @@ public static class RallyElementKinds
         ["rotatingDisc"] = RallyElementKind.RotatingDisc, ["movingPlatform"] = RallyElementKind.MovingPlatform,
         ["drawbridge"] = RallyElementKind.Drawbridge, ["trapdoor"] = RallyElementKind.Trapdoor, ["spinBlade"] = RallyElementKind.SpinBlade,
         ["swingArm"] = RallyElementKind.SwingArm, ["snowballCannon"] = RallyElementKind.SnowballCannon, ["icicle"] = RallyElementKind.Icicle,
-        ["giftBox"] = RallyElementKind.GiftBox,
+        ["giftBox"] = RallyElementKind.GiftBox, ["boostStrip"] = RallyElementKind.BoostStrip, ["slowStrip"] = RallyElementKind.SlowStrip,
     };
 
     /// <summary>Kinds that span a stretch of road (u0 &lt; u1); the others sit at u0.</summary>
     public static bool IsZone(RallyElementKind k) => k is RallyElementKind.LaunchPad or RallyElementKind.Conveyor or RallyElementKind.MovingPlatform
-        or RallyElementKind.Drawbridge or RallyElementKind.Trapdoor;
+        or RallyElementKind.Drawbridge or RallyElementKind.Trapdoor or RallyElementKind.BoostStrip or RallyElementKind.SlowStrip;
 
     /// <summary>Kinds whose ground comes and goes (the kart needs the time to know whether there is road).</summary>
     public static bool IsTimedGround(RallyElementKind k) => k is RallyElementKind.MovingPlatform or RallyElementKind.Drawbridge or RallyElementKind.Trapdoor;
@@ -45,6 +45,7 @@ public sealed class RallyElementRt
     public float Heading;
     /// <summary>How far along the road (m, each way from <see cref="Smid"/>) the element can touch a kart; others are skipped quickly.</summary>
     public float Reach;
+    public float Mult = 1f, Dir = 1f;
     public float Period, Phase, Radius, Length, Omega, Amp, Speed, Cross, Down, Open, Warn, Life, Strength, Vy, Height, Clear, BaseAngle, Side, Thick, Seconds;
     public int Arms;
 
@@ -189,6 +190,7 @@ public sealed class RallyElementRt
         rt.BaseAngle = e.V("baseAngle", kind == RallyElementKind.SwingArm ? MathF.PI / 2 : 0f);
         rt.Side = e.V("side", 1f) >= 0 ? 1f : -1f;
         rt.Thick = e.V("thick", kind == RallyElementKind.SwingArm ? 1.1f : 0.6f);
+        rt.Mult = e.V("mult", SpeedStrips.DefaultMult(e.Kind)); rt.Dir = e.V("dir", 1f);
         rt.Arms = (int)MathF.Round(e.V("arms", 2f));
         if (kind == RallyElementKind.SwingArm) rt.Arms = 1;
         rt.Reach = kind switch

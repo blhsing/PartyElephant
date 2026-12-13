@@ -23,7 +23,7 @@ public static class EventFeed
         // Jingle Rally (docs/RALLY.md "Events for the director"); the value-dependent kinds are refined in RallySignificance()
         [("rally", "lastCall")] = 0.9f, [("rally", "finish")] = 0.3f, [("rally", "lastLap")] = 0.55f, [("rally", "lap")] = 0.2f,
         [("rally", "overtake")] = 0.3f, [("rally", "crash")] = 0.45f, [("rally", "boost")] = 0.15f, [("rally", "fell")] = 0.6f,
-        [("rally", "bump")] = 0.1f, [("rally", "jump")] = 0.1f, [("rally", "landHard")] = 0.15f, [("rally", "respawn")] = 0.1f,
+        [("rally", "strip")] = 0.1f, [("rally", "bump")] = 0.1f, [("rally", "jump")] = 0.1f, [("rally", "landHard")] = 0.15f, [("rally", "respawn")] = 0.1f,
     };
 
     /// <summary>The event kinds of a minigame that the feed scores (for the prefetch planner).</summary>

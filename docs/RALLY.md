@@ -86,6 +86,7 @@ Wind-Up 2/4/5/2/5/2, Big Stocking 3/3/2/4/3/4 with +15 % jump lift). People get 
 | `boost` | drift tier 1..3, 0 = pad or landing | low, medium at tier 3 |
 | `jump`, `landHard` | air seconds, impact | low (high when it is the leader at the ski jump) |
 | `fell`, `respawn` | - | high when the kart was in the top 3, medium otherwise |
+| `strip` | 1 boost strip, 2 slow strip | low (0.1) |
 
 `Broadcast/EventFeed.cs` and `TemplateLines.cs` are **not** edited in this step (they are being changed by the broadcast work). They need
 these kinds wired in and the significance above is a suggestion.
@@ -177,6 +178,32 @@ On top of the broadcast cut the TV has a live highlight layer (`RallyView.Highli
 - The race never waits for a replay. Replays are played from a 20 s ring buffer of kart poses, with kart copies on their own 3D layer, while the live race continues in a corner inset.
 - Split screen (1 to 4 humans): no highlight shots, replays, inset or reel; the players need their own view.
 - `IMinigame.ExtraFinaleSeconds` (JingleRally: 11 s when not practice) lengthens the finale so the reel plays before the results.
+
+## Speed strips
+
+Element kinds `boostStrip` and `slowStrip` (RALLY_TRACK.md table, rule 26), shared with Jingle Pop through `Minigames/Common/SpeedStrips.cs`.
+
+- **Effect.** A grounded kart on a strip whose `dir` test passes (`dir` 0 = always; +1 = velocity along the road tangent (dot >= 0); -1 = against; a kart slower than 1 m/s always matches) gets `Strip.Touch(mult)`: `Mult` = the strip's multiplier (a slow strip beats a boost strip while it lasts; of two of a kind the stronger wins) and `Ticks` = afterglow + 1 (boost 30, slow 18 ticks at 60 Hz). `Tick()` runs once per tick in `ReadInput`, before the elements are tested.
+- **Speed.** `topNow = topBase x Cap` (Cap = Mult while Ticks > 0). After the normal longitudinal step `vf = StepSpeed(effect, vf, topBase, dt)`: boost: `vf += 26 x ((mult-1)/0.3) x (1 - 0.35 x clamp(vf/cap, 0..1)) x dt` up to `cap = topBase x mult`; slow: `vf -= (vf - cap) x min(1, 5.5 x dt)` when `vf > cap`. The throttle is not needed on a boost strip (unless the brake is held). In a drift the same call runs on `v` with `topBase x 0.97`. Falls and respawns clear the effect.
+- **Events and codes.** Frame event `strip` (V 1 boost, 2 slow) once per new effect (60 tick cooldown); haptics `boost` 0.4 / `bump` 0.3. `RallyOwn.St` and `RallyKart.St`: 0 none, 1 boost strip, 2 slow strip (afterglow included).
+- **Bots.** From skill 0.45 (not Easy) they bend the racing line toward a boost strip when the lateral shift is at most 1.2 m per 25 m of road, away from a slow strip on their line to the nearer clear side, raise the speed target by the multiplier while on a boost strip (only as far as the braking envelope for the corners ahead allows), and coast off the surplus afterwards instead of braking. No raise within the jump floor distance.
+- **Numbers.** Bot lap time (2-lap average, seed 3, Dasher, one bot) before and after the strips:
+
+| track | Easy | Normal | Hard | Expert |
+|---|---|---|---|---|
+| santa-workshop-run, before | 96.42 | 81.71 | 81.97 | 81.14 |
+| santa-workshop-run, with strips | 95.39 | 81.32 | 82.17 | 81.05 |
+| toyland-circuit, before | 52.56 | 44.36 | 44.19 | 43.74 |
+| toyland-circuit, with strips | 50.87 | 43.45 | 43.37 | 42.91 |
+
+### Port notes for `web/play` (speed strips)
+
+1. Track data: accept the element kinds `boostStrip`, `slowStrip` (zone kinds, `values.mult`, `values.dir`; lat range `latMin..latMax`; they act on the piece they belong to).
+2. Kart state: `{ mult, ticks, eventCd }`. Each tick (before elements): `ticks--` (clear `mult` to 1 at 0). Touch when grounded, `InZone(s, d, half)` and dir matches: glow = 30 (boost) / 18 (slow); `fresh = ticks <= 0 || (mult > 1) != (new > 1)`; if `ticks > 0 && mult < 1 && new > 1` ignore; if fresh or stronger (`new > mult` for boost, `new < mult` for slow) `mult = new`; `ticks = glow + 1`.
+3. `cap = mult` while `ticks > 0` else 1. `topNow = topBase x cap`; `stripBoost = mult > 1 && ticks > 0 && !brake` makes the throttle branch run; apply `StepSpeed` right after the slope pull and before the over-cap decay (non-drift), and after the 1.2 drag in the drift step (with `topBase x 0.97`). Clear on fall and carry.
+4. Display: use the `St` field of the own record (and the TV `k[].St`) for the effect; phone haptics from the `strip` event (or its own prediction) and a visual hint (chevron glow, syrup drag).
+5. Parity: add strip scenarios to `tools/rally-phone` (entry, afterglow end, slow bleed, dir -1, airborne over a strip).
+
 
 ## Port notes (shortcuts, heights, elements: what `web/play` must port)
 
