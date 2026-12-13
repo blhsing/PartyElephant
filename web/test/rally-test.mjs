@@ -123,13 +123,13 @@ for (const suite of V.suites) {
 // el_boostStrip_1: the centre-line autopilot grazes the edge of trainRun (latMin 0) at d = 0: a centimetre decides two ticks of the strip
 // The Santa v2 routes (veil, floe, sugar) rejoin the main loop at a crossing where the road under the kart switches between two decks
 // (a step of at most StepUp 0.42 m since piece switching was capped; it used to be up to 1.6 m), and the sugar route ends beside a zone edge: the first centimetre decides which road wins and a drive can
-// diverge by metres afterwards, in the C# float32 sim as much as here. They are bounded, not exact. strip_trainRun_drift: a long drift that
-// runs onto the verge (drifts are chaotic; the sub-millimetre model differences of the float32 sim grow to some 30 cm by the end).
-// el_swingArm_p12: past the mitten the drive flies along the side of a ramp, 1.5 m below its top, and peaks just as it passes the ramp's end:
-// peaking a tick earlier (over the ramp: a fall, hit from the side) or later (past it: flies on) decides it; the path matches to 4 cm until then.
+// diverge by metres afterwards, in the C# float32 sim as much as here. They are bounded, not exact. The shortcuts are unpaved trails (grip
+// 0.86) that begin where the mouth ends: the heavy kart on the veil crosses that edge with a tick of float32 doubt.
+// strip_trainRun_drift: a long drift that runs onto the verge (drifts are chaotic; the sub-millimetre model differences of the float32 sim
+// grow to some 30 cm by the end).
 const lim = { zone_oil_comet: 5, route_chute: 1.0, route_mill: 1.2, route_chute_heavy: 100, zone_boost: 0.6, el_swingArm_p6: 0.45, el_boostStrip_1: 0.8, strip_trainRun_drift: 0.4,
-  route_veil: 0.6, route_veil_heavy: 0.4, route_veil_placed: 0.4, route_floe: 3, route_floe_heavy: 3, route_floe_placed: 3, route_floe_late: 5, route_sugar: 2.5, route_sugar_heavy: 50, route_sugar_placed: 0.7, route_sugar_late: 3 };
-const loose = new Set(['el_swingArm_p12', 'zone_oil_comet', 'route_chute', 'route_mill', 'route_chute_heavy', 'route_floe', 'route_floe_heavy', 'route_floe_placed', 'route_floe_late', 'route_sugar', 'route_sugar_heavy', 'route_sugar_late']);
+  route_veil: 0.4, route_veil_heavy: 0.5, route_veil_placed: 0.4, route_floe: 3, route_floe_heavy: 3, route_floe_placed: 3, route_floe_late: 5, route_sugar: 2.5, route_sugar_heavy: 50, route_sugar_placed: 0.7, route_sugar_late: 3 };
+const loose = new Set(['zone_oil_comet', 'route_chute', 'route_mill', 'route_chute_heavy', 'route_floe', 'route_floe_heavy', 'route_floe_placed', 'route_floe_late', 'route_sugar', 'route_sugar_heavy', 'route_sugar_late']);
 for (const [sn, par] of Object.entries(parBy)) {
   for (const r of par) test(`parity ${sn} ${r.name} (max ${r.maxErr.toFixed(3)} m)`, () => {
     assert.ok(r.maxErr < (lim[r.name] ?? 0.3), `max error ${r.maxErr}`);
@@ -204,7 +204,10 @@ test('hazards: blades, arms, snowballs and icicles hit on the same tick as the s
 });
 test('belts, discs, platforms, pads, rings, trapdoors and the drawbridge (timed in all phases)', () => {
   // Santa v2 has its belts on the shortcuts only (covered by the route drives above); the other kinds come from either track
-  for (const p of ['el_launchPad', 'el_boostRing', 'el_trapdoor']) { const l = nm(par, p); assert.ok(l.length >= 1, p); for (const r of l) assert.ok(r.maxErr < 0.2, r.name + ' ' + r.maxErr); }
+  // Mirrorbell Lake's trapdoor lies in a black-ice patch and its drives now reach it at full speed (the syrup strip before it moved to the other
+  // side of the road): on ice float32 against float64 drifts a little further
+  const elLim = (n) => (n.startsWith('el_trapdoor') ? 0.3 : 0.2);
+  for (const p of ['el_launchPad', 'el_boostRing', 'el_trapdoor']) { const l = nm(par, p); assert.ok(l.length >= 1, p); for (const r of l) assert.ok(r.maxErr < elLim(r.name), r.name + ' ' + r.maxErr); }
   for (const p of ['el_conveyor', 'el_rotatingDisc', 'el_movingPlatform', 'el_drawbridge']) for (const r of [...nm(par, p), ...nm(pt, p)]) assert.ok(r.maxErr < 0.2, r.name + ' ' + r.maxErr);
   assert.ok(nm(par, 'el_launchPad').every((r) => r.pads >= 1));
 });
@@ -351,6 +354,76 @@ for (const [label, cfg] of Object.entries(net)) {
     });
   }
 }
+
+// ---------------------------------------------------------------- a paused game (a phone in its settings sheet, the 3-2-1)
+console.log('prediction through a pause');
+test('frozen: no prediction ticks, server views remembered, resume starts from the newest server state', () => {
+  const sc = SANTA.scenarios.find((s) => s.name === 'slalom');
+  const row0 = Object.fromEntries(F.map((k, i) => [k, sc.rows[0][i]]));
+  const ci = CAR.indexOf(sc.car);
+  const pred = new Predictor(model);
+  pred.onServer({ ...row0, car: ci, s: 0, vx: 0, vz: -20 }, 10, 0);
+  for (let i = 1; i <= 20; i++) pred.advance(i * 1000 / 60, () => ({ steer: 0, accel: true, brake: false }));
+  pred.setFrozen(true, 21 * 1000 / 60);
+  const at = [pred.kart.x, pred.kart.z], ticks = pred.ticks;
+  for (let i = 22; i <= 200; i++) {
+    assert.equal(pred.advance(i * 1000 / 60, () => ({ steer: 1, accel: true, brake: false })), 0);
+    if (i % 2 === 0) pred.onServer({ ...row0, car: ci, s: 0, x: row0.x + 3, vx: 0, vz: 0 }, 30, i * 1000 / 60);   // the server sits still
+  }
+  assert.deepEqual([pred.kart.x, pred.kart.z], at);
+  assert.equal(pred.ticks, ticks);
+  pred.setFrozen(false, 201 * 1000 / 60);
+  assert.ok(pred.have);
+  near(pred.kart.x, row0.x + 3, 0.01, 'resumed from the server state');
+  assert.equal(pred.clockOff, 30 - pred.ticks);
+  assert.equal(pred.advance(202 * 1000 / 60, () => ({ steer: 0, accel: true, brake: false })), 1);   // and runs again
+});
+
+/** simulate() with a pause: the server stops ticking for `len` ticks at `at`; the phone learns of it (and of the resume) `down` ticks
+ *  later through the state message. Measures the shown kart against the server truth after the resume (from `settle` ticks on). */
+function simulatePause(scName, { up, down, every = 2, at = 150, len = 240, settle = 45 }) {
+  const sc = SANTA.scenarios.find((s) => s.name === scName);
+  const row0 = Object.fromEntries(F.map((k, i) => [k, sc.rows[0][i]]));
+  const ci = CAR.indexOf(sc.car);
+  const inputs = []; for (const [n, st, b] of sc.runs) for (let i = 0; i < n; i++) inputs.push([st, b & 1, b & 2]);
+  const server = new KartSim(model, ci); server.load({ ...row0, car: ci, s: 0 });
+  const pred = new Predictor(model);
+  pred.rttMs = (up + down) * (1000 / 60);
+  pred.onServer({ ...row0, car: ci, s: 0 });
+  const sent = [], inflight = [], srvAt = [[server.x, server.z]], shown = [];
+  let st = 0, pp = 0, lastK = -1, latest = [0, 0, 0];
+  const frozenServer = (t) => t >= at && t < at + len, frozenPhone = (t) => t >= at + down && t < at + len + down;
+  for (let t = 0; st < inputs.length - up - 2 && t < inputs.length + len + 50; t++) {
+    const now = (t + 1) * (1000 / 60);
+    // the phone: one input per predicted tick (nothing is sent while it knows the game is paused)
+    pred.setFrozen(frozenPhone(t), now);
+    if (!frozenPhone(t)) { const inp = inputs[Math.min(pp, inputs.length - 1)]; sent.push({ at: t + up, inp }); pp++; }
+    const n = pred.advance(now, () => { const inp = inputs[Math.min(pp - 1, inputs.length - 1)]; return { steer: inp[0], accel: inp[1], brake: inp[2] }; });
+    // the server: the newest input that has arrived, one tick unless paused
+    while (sent.length && sent[0].at <= t) latest = sent.shift().inp;
+    if (!frozenServer(t)) { server.tick(...latest); st++; srvAt.push([server.x, server.z]); }
+    if (t % every === 0) {
+      const v = server.view();
+      inflight.push({ k: st, at: t + down, me: { x: r2(v.x), y: r2(v.y), z: r2(v.z), h: Math.round(v.h * 1000) / 1000, vx: r2(v.vx), vy: r2(v.vy), vz: r2(v.vz), om: r2(v.om), gr: v.gr, dr: v.dr, bo: r2(v.bo), sf: v.sf, s: v.s, rt: v.rt, car: ci } });
+    }
+    while (inflight.length && inflight[0].at <= t) { const pk = inflight.shift(); if (pk.k < lastK) continue; lastK = pk.k; pred.onServer(pk.me, pk.k, now); }
+    if (n > 0 || !frozenPhone(t)) shown.push({ t, st, x: pred.kart.x, z: pred.kart.z });
+  }
+  // after the resume has settled, the shown kart is the server's kart `up` server ticks later (as without a pause)
+  const errs = [];
+  for (const s of shown) if (s.t >= at + len + down + settle && s.st + up < srvAt.length) { const v = srvAt[s.st + up]; errs.push(Math.hypot(s.x - v[0], s.z - v[1])); }
+  errs.sort((a, b) => a - b);
+  return { n: errs.length, mean: errs.reduce((a, b) => a + b, 0) / Math.max(1, errs.length), p95: errs[Math.floor(errs.length * 0.95)] ?? 0, max: errs[errs.length - 1] ?? 0 };
+}
+for (const [label, cfg] of Object.entries({ 'direct (rtt 24 ms)': { up: 1, down: 1 }, 'relay (rtt 120 ms)': { up: 4, down: 3 } })) {
+  for (const sc of ['slalom', 'drift']) {
+    const r = simulatePause(sc, cfg);
+    test(`pause and resume, ${label} ${sc}: shown vs server truth after the resume mean ${r.mean.toFixed(3)} p95 ${r.p95.toFixed(3)} m (${r.n} ticks)`, () => {
+      assert.ok(r.n > 60, 'samples ' + r.n); assert.ok(r.p95 < 1.0, 'p95 ' + r.p95); assert.ok(r.max < 4.5, 'max ' + r.max);
+    });
+  }
+}
+
 if (process.argv.includes('--report')) for (const [l, s, r] of report) console.log(JSON.stringify({ net: l, scenario: s, shownVsIdeal: { mean: +r.mean.toFixed(3), p95: +r.p95.toFixed(3), max: +r.max.toFixed(3) }, replayMiss: r.miss }));
 
 console.log(`\n${passed} passed, ${failed} failed`);

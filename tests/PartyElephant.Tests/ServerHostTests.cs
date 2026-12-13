@@ -274,6 +274,36 @@ public sealed class ServerHostTests : IDisposable
     }
 
     [Fact]
+    public void Phone_settings_sheet_pauses_play_for_everyone_and_skip_wait_is_refused_early()
+    {
+        var a = Phone("Ann", "cat");
+        var b = Phone("Bob", "dog");
+        Host(new { t = "host", cmd = "start" });
+        Host(new { t = "host", cmd = "forceStart" });
+        StepUntil(() => _host.Session.Phase == Phase.Countdown);
+        _host.OnMessage(a, J(new { t = "settings", open = true }));
+        _host.Step(1);
+        Assert.True(_host.Session.Paused);
+        var view = _d.Of("session").Last().GetProperty("view");
+        var reason = view.GetProperty("pauseReasons")[0];
+        Assert.Equal("phoneSettings", reason.GetProperty("reason").GetString());
+        Assert.Equal(PlayerId(a), reason.GetProperty("playerId").GetInt32());
+        Assert.Equal(60, reason.GetProperty("secondsLeft").GetInt32());
+        var st = _t.To(b, "state").Last();                // the other phone shows the same waiting notice
+        Assert.Equal("phoneSettings", st.GetProperty("pauseReasons")[0].GetProperty("reason").GetString());
+
+        _host.OnMessage(b, J(new { t = "skipWait" }));
+        _host.Step(0);
+        Assert.Contains(_t.To(b, "toast"), x => x.GetProperty("key").GetString() == "settings.skipNotYet");
+        Assert.True(_host.Session.Paused);
+
+        _host.OnMessage(a, J(new { t = "settings", open = false }));
+        _host.Step(1);
+        Assert.False(_host.Session.Paused);
+        StepUntil(() => _host.Session.Phase == Phase.Playing);
+    }
+
+    [Fact]
     public void Options_parse()
     {
         var o = ServerOptions.Parse(["--dev", "--bots", "12", "--no-network", "--data", _dir]);

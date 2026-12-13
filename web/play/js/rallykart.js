@@ -200,7 +200,7 @@ export class KartSim {
     let capMul = surfaceCap(surf), gripS = surfaceGrip(surf);
     if (surf === SURF.snow || surf === SURF.deepSnow) { capMul = 1 - (1 - capMul) * (1 - car.ignore); gripS = 1 - (1 - gripS) * (1 - 0.5 * car.ignore); }
     if (surf === SURF.verge) { capMul = 1 - (1 - capMul) * (1 - 0.5 * car.ignore); gripS = 1 - (1 - gripS) * (1 - 0.25 * car.ignore); }
-    if (surf === SURF.mud || surf === SURF.slush || surf === SURF.jelly) { capMul = 1 - (1 - capMul) * (1 - 0.5 * car.ignore); gripS = 1 - (1 - gripS) * (1 - 0.25 * car.ignore); }
+    if (surf === SURF.mud || surf === SURF.slush || surf === SURF.jelly || surf === SURF.trail) { capMul = 1 - (1 - capMul) * (1 - 0.5 * car.ignore); gripS = 1 - (1 - gripS) * (1 - 0.25 * car.ignore); }
     if (surf === SURF.ice || surf === SURF.icing || surf === SURF.oil) gripS *= car.iceGrip;
     if (surf === SURF.boost && this.grounded && this.boostTicks < 20) {
       if (this.boostTicks === 0) this.events.push('boost');

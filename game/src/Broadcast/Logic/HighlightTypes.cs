@@ -16,8 +16,9 @@ public enum HlKind
 
 /// <summary>The camera types of the broadcast. Chase: behind the kart; Battle: side by side of two karts; Orbit: circling; Heli: high;
 /// Rail: fixed trackside camera that pans; Onboard: hood camera; Crane: rising arc; LongLens: far and zoomed (hang time);
-/// LowTight: low and close in front of an impact; ItemLaunch: shoulder camera of the kart that uses an item; Finish: the line.</summary>
-public enum CamRig { Chase, Battle, Orbit, Heli, Rail, Onboard, Crane, LongLens, LowTight, ItemLaunch, Finish }
+/// LowTight: low and close in front of an impact; ItemLaunch: shoulder camera of the kart that uses an item; Finish: the line;
+/// Celebrate: the winner's moment (in front of the kart at the driver's eye height, then an eased swing round one side while it drives through).</summary>
+public enum CamRig { Chase, Battle, Orbit, Heli, Rail, Onboard, Crane, LongLens, LowTight, ItemLaunch, Finish, Celebrate }
 
 /// <summary>One thing worth a camera. <paramref name="Time"/> is sim seconds (the clock of the replay buffer), <paramref name="Place"/> the
 /// place of <paramref name="Actor"/> at that moment (1 = leader; 0 = unknown), <paramref name="Value"/> a size (impact m/s, air seconds,
@@ -210,6 +211,35 @@ public sealed class CamRigs
     /// <summary>The follow heading of <paramref name="s"/>: its direction of travel, never its spinning body (see <see cref="HeadingFollower"/>).</summary>
     private float Smooth(HlKart s, float rate, double dt) => Yaw = Head.Follow(s.Id, s.Pos, s.Heading, rate, s.State == 3, dt);
 
+    /// <summary>Length of the winner's celebration shot (<see cref="CamRig.Celebrate"/>): the front beat, the swing round, a short trailing beat.</summary>
+    public const double CelebrateSeconds = 6.5;
+    /// <summary>Seconds of the front beat (the face) and of the swing round the side.</summary>
+    public const float CelebrateFront = 1.9f, CelebrateSwing = 3.2f;
+
+    /// <summary>
+    /// The winner's moment, rigid to the kart (its heading from the travel direction, <see cref="HeadingFollower"/>): the lens opens in front of the kart at the
+    /// driver's eye height, looking back at the face; after <see cref="CelebrateFront"/> s it swings round one side (<paramref name="side"/>) at a constant
+    /// distance, eased in and out, so the kart drives through the frame, and ends behind it, a little higher, as it drives away.
+    /// </summary>
+    public CamPose Celebrate(HlKart s, double age, float side, double dt)
+    {
+        var up = Vector3.UnitY;
+        float yaw = Smooth(s, 2.4f, dt);
+        var sp = Mount(s.Pos, dt);
+        float t = (float)age;
+        float u = (t - CelebrateFront) / CelebrateSwing;
+        u = u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);              // eased swing 0 (in front) .. 1 (behind)
+        float settle = MathF.Max(0f, 1f - t / CelebrateFront);           // a slow push-in during the front beat
+        float ang = (side >= 0 ? 1f : -1f) * MathF.PI * u;
+        float dist = 4.5f + 0.9f * settle * settle + 2.6f * u;           // close on the face, wider once behind
+        float h = 1.45f + 1.15f * u;
+        var fw = Fwd(yaw);
+        var off = Fwd(yaw + ang);                                         // from the kart to the lens: ahead, then round the side, then behind
+        var pos = sp + off * dist + up * h;
+        var look = sp + up * (1.05f - 0.3f * u) + fw * (2.5f * u * u);  // the driver's face; once behind, a little ahead of the kart (the kart stays in frame while passing)
+        return new CamPose(pos, look, 40f + 12f * u, 40f, 40f);
+    }
+
     public CamPose Compute(in RigIn r, double dt)
     {
         var s = r.Subject; var up = Vector3.UnitY;
@@ -299,6 +329,8 @@ public sealed class CamRigs
                 var sp = Mount(s.Pos, dt);
                 return new CamPose(sp - fw * (5.6f - push) + Right(fw) * side * 1.7f + up * 2.3f, sp + fw * 16 + up * 1.2f, 64, 40f, 40f);
             }
+            case CamRig.Celebrate:
+                return Celebrate(s, r.Age, side, dt);
             case CamRig.Finish:
             {
                 var sf = r.FinishFwd; var sr = Right(sf);

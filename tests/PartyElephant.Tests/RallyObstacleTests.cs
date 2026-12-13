@@ -20,7 +20,7 @@ public class RallyObstacleTests(ITestOutputHelper output)
         var m = RallyTracks.Model(RallyTracks.Get(id), mirrored);
         var obs = RallyObstacles.Of(m).Items;
         Assert.True(obs.Count(o => o.Kind == RallyObstacleKind.Fir || o.Kind == RallyObstacleKind.SmallFir || o.Kind == RallyObstacleKind.CandyCane) > 20, "trees on the verges");
-        float minEdge = 99f, minLine = 99f, minSpot = 99f;
+        float minEdge = 99f, minLine = 99f, minSpot = 99f, minTrail = 99f;
         foreach (var o in obs)
         {
             if (o.Kind is RallyObstacleKind.LandmarkTrunk or RallyObstacleKind.ElementPost) continue;      // a landmark's trunk, an arm's hub post: placed by those
@@ -33,6 +33,7 @@ public class RallyObstacleTests(ITestOutputHelper output)
                 var tp = p.Project(o.X, o.Z, -1, o.Y);
                 if (tp.Dist > MathF.Abs(tp.D) + 0.5f || MathF.Abs(p.GroundHeight(tp) - o.Y) > 2.5f) continue;
                 minEdge = MathF.Min(minEdge, MathF.Abs(tp.D) - tp.Half - o.R);
+                if (p.SectionOf(tp).Trail != "") minTrail = MathF.Min(minTrail, MathF.Abs(tp.D) - tp.Half - o.R);
                 var lp = p.LinePoint(tp.S);
                 minLine = MathF.Min(minLine, MathF.Sqrt((lp.X - o.X) * (lp.X - o.X) + (lp.Z - o.Z) * (lp.Z - o.Z)) - o.R);
             }
@@ -48,8 +49,9 @@ public class RallyObstacleTests(ITestOutputHelper output)
         foreach (var (x, z) in spots)
             foreach (var o in obs) minSpot = MathF.Min(minSpot, MathF.Sqrt((x - o.X) * (x - o.X) + (z - o.Z) * (z - o.Z)) - o.R);
         _out.WriteLine($"{id}{(mirrored ? " mirrored" : "")}: {obs.Length} props ({string.Join(", ", obs.GroupBy(o => o.Kind).Select(g => $"{g.Key} {g.Count()}"))}); " +
-                       $"closest to a road edge {minEdge:F2} m, to the racing line {minLine:F2} m, to a grid slot, respawn or item box {minSpot:F2} m");
+                       $"closest to a road edge {minEdge:F2} m, to the racing line {minLine:F2} m, to a grid slot, respawn or item box {minSpot:F2} m, to a trail's edge {minTrail:F2} m");
         Assert.True(minEdge >= 1.5f, "beside the road, never on it");
+        Assert.True(minTrail >= 3f, "no trunk on a trail or among its edge props");
         Assert.True(minLine >= 4f, "the racing line stays clear");
         Assert.True(minSpot >= 3f, "spawns and boxes stay clear");
     }

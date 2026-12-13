@@ -240,11 +240,11 @@ public sealed class ReplayDirector
     private static double Peak0(ReplayClip c) => c.Event.Time;
 
     /// <summary>Offers an event. Returns true when a clip is going to be made (for a replay or for the reel).</summary>
-    public bool Offer(in HlEvent e, int priority)
+    public bool Offer(in HlEvent e, int priority, bool reelOnly = false)
     {
         if (!Enabled) return false;
         var prof = HlTable.Of(e.Kind);
-        bool replay = priority >= prof.ReplayMin;
+        bool replay = !reelOnly && priority >= prof.ReplayMin;      // reelOnly: kept for the moments reel, never an instant replay
         if (!replay && priority < ReelMin) return false;
         if (Buffer.Count < 2 || e.Time < Buffer.Oldest + 0.5) return false;
         foreach (var p in _pending)

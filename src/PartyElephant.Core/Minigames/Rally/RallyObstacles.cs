@@ -133,6 +133,11 @@ public sealed class RallyObstacles
         new() { Kind = kind, Offset = offset, Depth = depth, Density = density, Spacing = spacing, Side = side, From = 0, To = 1, HeightMin = hMin, HeightMax = hMax };
 
     /// <summary>The ambient layer of every section (the TV's ambient hints, solid kinds only); a kind the section's data has is left to the data.</summary>
+    /// <summary>Kinds a hidden trail does not get (RallyTrackScene.NotOnTrails: festive dressing belongs to the paved road).</summary>
+    private static readonly HashSet<string> NotOnTrails = ["lights", "lampPosts", "flags", "bunting", "giftStacks", "candyCanes", "cottages", "crowd", "garland", "snowmen"];
+    /// <summary>Free band (m) beyond a trail's edge: its logs, stones, markers and split-rail fence (up to 3.1 m out, RallyTrackScene.BuildTrailProps).</summary>
+    public const float TrailClear = 3.6f;
+
     private static IEnumerable<RallyDressing> Ambient(RallySection sec)
     {
         var have = new HashSet<string>(sec.Dressing.Select(d => d.Kind));
@@ -181,6 +186,7 @@ public sealed class RallyObstacles
                 if (sB < sA) sB = piece.Length;
                 var all = sec.Dressing.ToList();
                 all.AddRange(Ambient(sec));
+                if (sec.Trail != "") all.RemoveAll(x => NotOnTrails.Contains(x.Kind));     // a hidden trail: trees only (as the TV dresses it)
                 for (int di = 0; di < all.Count; di++)
                 {
                     var hint = all[di];
@@ -349,6 +355,7 @@ public sealed class RallyObstacles
         float half = pl.Half, lat = half + dist, lim = m.VergeLimit(si, half);
         var (r, ch) = Collider(kind, height);
         if (lat > lim - 0.8f - r) return;                                    // beyond the drivable verge: the TV's
+        if (m.Data.Sections[si].Trail != "" && dist < TrailClear + r) return;   // a trail's own logs, stones and fences line its edge
         var p = m.PositionAt(s, sgn * lat);
         var tp = m.Project(p.X, p.Z, -1, p.Y);
         if (!m.HasGround(tp)) return;

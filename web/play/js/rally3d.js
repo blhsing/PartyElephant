@@ -9,9 +9,10 @@
 //
 //   const v = createRally3D({ model, night, onLost });   // throws when WebGL or a shader fails (caller falls back to 2D)
 //   host.append(v.el);  v.render(state, dtSec);  v.tags  // projected kart tags of the last frame
-import { buildSleighGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
+import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, ATTR, compile, geoMesh, slotColors, frustumPlanes, sphereVisible, chunkGeo } from './gl3d.js';
-import { wrapAngle } from './rallytrack.js';
+import { wrapAngle, SURF } from './rallytrack.js';
+const SURF_IDX_OF = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
 import { WheelTracker, SnowSpray } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
 import { createFullModels, buildDriverGeo } from './models3d.js';
@@ -62,8 +63,28 @@ const PAL = {
 };
 // the soft verge beside the road (surface 6) by the section's vergeGround: snow (default), grass, frozen (lake shore), rock
 const VERGE_COL = { snow: hex('F4F9FF'), grass: hex('9CCB7E'), frozen: hex('BFE6F5'), rock: hex('A59FB4') };
-// road, snow, deepSnow, ice, icing, boost, verge, mud, slush, oil, jelly
-const SURF_COL = [PAL.road, PAL.snow, PAL.deepSnow, PAL.ice, PAL.icing, PAL.boost, PAL.snow, hex('7A5A3E'), hex('B9C7CF'), hex('2B2733'), hex('FF7BAC')];
+// road, snow, deepSnow, ice, icing, boost (a pad: asphalt under the chevrons), verge, mud, slush, oil, jelly, trail
+const SURF_COL = [PAL.road, PAL.snow, PAL.deepSnow, PAL.ice, PAL.icing, PAL.road, PAL.snow, hex('7A5A3E'), hex('B9C7CF'), hex('2B2733'), hex('FF7BAC'), hex('7A6048')];
+// the unpaved shortcuts (section.trail): ground, the second ground tone, ruts
+const TRAIL_COL = {
+  dirt: [hex('76604A'), hex('8E7458'), hex('4E3E31')], snowmobile: [hex('DCE6F1'), hex('C7D4E4'), hex('B5C5D9')],
+  creek: [hex('8D877D'), hex('726C64'), hex('6F6A63')], gravel: [hex('A09A90'), hex('857F76'), hex('8C867D')],
+};
+const CREEK_ICE = hex('8CC7EA'), FRESH = hex('F3F7FD'), BOOST_GLOW = hex('FFC24A'), BOOST_CORE = hex('FFF0B8');
+// how far a surface zone's natural edge wanders (m), its noise scale along / across (m) and the wet ring where it melts onto asphalt (m)
+const ZONE_LOOK = { 1: [2, 0.95, 3.2, 1], 2: [2, 0.95, 3.2, 1], 3: [1.7, 1.5, 1.3, 1.4], 4: [0.6, 0.9, 0.9, 0], 7: [1.3, 1.1, 1.2, 1.2], 8: [1.5, 1.3, 1.6, 1.6], 9: [0.9, 0.9, 0.9, 0], 10: [0.7, 0.8, 0.8, 0], 0: [1, 1.2, 1.2, 0], 11: [1.2, 1.2, 1.2, 0] };
+const hash01 = (x, y, s) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h & 0xffffff) / 16777215; };
+/** Smooth value noise, two octaves, about -1..1 (the look only; it need not match the TV). */
+function fbm(x, y, s) {
+  const vn = (x, y, s) => {
+    const ix = Math.floor(x), iy = Math.floor(y); let fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const a = hash01(ix, iy, s), b = hash01(ix + 1, iy, s), c = hash01(ix, iy + 1, s), d = hash01(ix + 1, iy + 1, s);
+    return (a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy) * 2 - 1;
+  };
+  return 0.64 * vn(x, y, s) + 0.36 * vn(x * 2.17 + 17.3, y * 2.17 - 9.1, s + 101);
+}
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 1];
+const smoothR = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const col = (c, a = 1) => [c[0], c[1], c[2], a];
 /** Chunk size (m) of the static track mesh: measured on both tracks (docs/RALLY.md "Phone side"), 40 m draws about a fifth of Santa's
  *  triangles in about 20 draws; 30 m saves a tenth more triangles for half again as many draws, 60 m draws a fifth more triangles. */
@@ -140,31 +161,83 @@ function addPiece(g, model, isMain, detail, pg = g) {
   };
   // the ground out to the verge limit follows the road's bank only as far as the physics does (RallyTrackModel.GroundHeight clamps at half + 8 m)
   const posG = (k, d) => { const h = model.Half[k], dc = Math.min(Math.max(d, -h - 8), h + 8); return [model.X[k] - model.Tz[k] * d, model.Y[k] + model.Bank[k] * dc + rampAt(model, k), model.Z[k] + model.Tx[k] * d]; };
+  const quadC = (a, b, c, d, n, ca, cb, cc, cd) => {
+    const base = g.count;
+    for (const [p, cl] of [[a, ca], [b, cb], [c, cc], [d, cd]]) { g.pos.push(p[0], p[1], p[2]); g.nrm.push(n[0], n[1], n[2]); g.col.push(cl[0], cl[1], cl[2], 1); }
+    g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
   const UP = [0, 1, 0];
-  const CELLS = 6;
+  const CELLS = 8;
   const lastK = model.isOpen ? M - 1 : M, ds = model.length / M;
+  const seed0 = (model.pieceIndex || 0) * 97 + 11;
+  // surface zones with a natural edge: per vertex, a noisy distance to the zone's true outline (negative inside) picks the colour, so the
+  // outline wanders and melts across the cells instead of a straight cut; a wet, darker ring where ice, snow or slush meets asphalt
+  const zones = (D.surfaceZones || []).map((z, i) => ({ z, i, surf: typeof z.surface === 'number' ? z.surface : (SURF[z.surface] ?? 0), sA: model.sAtU(z.u0), sB: model.sAtU(z.u1) }));
+  const zoneField = (zz, s, d, half) => {
+    const L = ZONE_LOOK[zz.surf] || [1, 1, 1, 0];
+    const q = d / half, dsOut = Math.max(zz.sA - s, s - zz.sB);
+    let dl = -Infinity;
+    if (zz.z.latMin > -0.999) dl = (zz.z.latMin - q) * half;
+    if (zz.z.latMax < 0.999) dl = Math.max(dl, (q - zz.z.latMax) * half);
+    const sd = dsOut > 0 && dl > 0 ? Math.hypot(dsOut, dl) : Math.max(dsOut, dl);
+    return sd + L[0] * fbm(s / L[1], d / L[2], seed0 + zz.i * 13);
+  };
+  const trailCol = (style, s, d, half) => {
+    const tc = TRAIL_COL[style] || TRAIL_COL.dirt;
+    let c = mix3(tc[0], tc[1], 0.5 + 0.5 * fbm(s * 0.13, d * 0.35, seed0 + 31));
+    const dust = smoothR(0.3, 0.75, fbm(s * 0.55 + 3, d * 0.8, seed0 + 37));
+    c = mix3(c, FRESH, dust * (style === 'snowmobile' ? 0.5 : 0.6));
+    if (style === 'creek') {
+      const ice = Math.abs(d - 0.14 * half * Math.sin(s * 0.05 + 0.7)) - (0.6 * half + 0.9 * fbm(s * 0.16, 0.5, seed0 + 61));
+      if (ice < 0) c = mix3(CREEK_ICE, c, smoothR(-0.9, 0, ice) * 0.6);
+    }
+    // ragged snowy edges
+    const fr = (half - Math.abs(d)) - (0.8 + 0.65 * fbm(s / 1.5, d / 1.1, seed0 + 17));
+    if (fr < 0.4) c = mix3(c, FRESH, smoothR(0.4, -0.3, fr));
+    return c;
+  };
+  const look = (k, lat) => {
+    const s = model.S[k], half = model.Half[k], d = lat * half, sec = D.sections[model.section[k]];
+    const sSurf = SURF_IDX_OF(sec.surface);
+    let base = sec.trail ? trailCol(sec.trail, s, d, half) : shade(SURF_COL[sSurf], 1 + 0.03 * (k % 2));
+    let c = base;
+    for (const zz of zones) {
+      if (zz.surf === SURF.boost || s < zz.sA - 5 || s > zz.sB + 5) continue;
+      const f = zoneField(zz, s, d, half), L = ZONE_LOOK[zz.surf] || [1, 1, 1, 0];
+      if (f < 0) c = mix3(SURF_COL[zz.surf], hex('FFFFFF'), (zz.surf === SURF.ice ? 0.35 : 0.12) * smoothR(-1.2, 0, f));
+      else if (L[3] > 0 && f < L[3] && (sSurf === SURF.road || sec.trail)) c = mix3(shade(base, zz.surf === SURF.mud ? 0.8 : 0.6), c, smoothR(0, L[3], f));
+    }
+    return c;
+  };
   for (let k = 0; k < lastK; k++) {
     const k2 = (k + 1) % M;
     const sMid = model.S[k] + ds / 2, inTrap = (lat) => traps.some((e) => sMid >= e.s0 && sMid <= e.s1 && lat >= e.latMin - 0.01 && lat <= e.latMax + 0.01);
     if (inGap(model.U[k]) || inGap(model.U[k2] === 0 ? D.points.length : model.U[k2])) continue;
     const sec = D.sections[model.section[k]];
     const h0 = model.Half[k], h1 = model.Half[k2];
+    const trail = !!sec.trail;
     for (let c = 0; c < CELLS; c++) {
       const l0 = -1 + (2 * c) / CELLS, l1 = -1 + (2 * (c + 1)) / CELLS;
       if (inTrap((l0 + l1) / 2)) continue;                            // a trapdoor: the plate is drawn with the moving parts
-      const mid = { d: ((l0 + l1) / 2) * h0, half: h0, u: model.U[k], section: model.section[k] };
-      let s = model.surfaceAt(mid);
-      const colr = shade(SURF_COL[s], 1 + 0.03 * ((k + c) % 2));
-      quad(pos(k, l0 * h0), pos(k, l1 * h0), pos(k2, l1 * h1), pos(k2, l0 * h1), UP, colr);
+      quadC(pos(k, l0 * h0), pos(k, l1 * h0), pos(k2, l1 * h1), pos(k2, l0 * h1), UP, look(k, l0), look(k, l1), look(k2, l1), look(k2, l0));
     }
-    // centre dashes, rumble strips on the edges
-    if (k % 4 < 2 && !inTrap(0)) quad(pos(k, -0.22), pos(k, 0.22), pos(k2, 0.22), pos(k2, -0.22), UP, col(PAL.line));
+    if (trail) {
+      // an unpaved trail: no paint, no kerbs; two darker ruts (sled tracks on packed snow), none on the creek ice
+      if (sec.trail !== 'creek') {
+        const rc = (TRAIL_COL[sec.trail] || TRAIL_COL.dirt)[2], lat = sec.trail === 'snowmobile' ? 0.24 : 0.33, w = 0.3;
+        for (const sgn of [-1, 1]) {
+          const c0 = sgn * lat * h0 + 0.35 * Math.sin(model.S[k] * 0.045 + sgn * 1.7), c1 = sgn * lat * h1 + 0.35 * Math.sin(model.S[k2] * 0.045 + sgn * 1.7);
+          const lift = (p) => [p[0], p[1] + 0.015, p[2]];
+          quad(lift(pos(k, c0 - w)), lift(pos(k, c0 + w)), lift(pos(k2, c1 + w)), lift(pos(k2, c1 - w)), UP, col(rc));
+        }
+      }
+    } else if (k % 4 < 2 && !inTrap(0)) quad(pos(k, -0.22), pos(k, 0.22), pos(k2, 0.22), pos(k2, -0.22), UP, col(PAL.line));   // centre dashes
     const rum = k % 4 < 2 ? PAL.red : PAL.white;
     for (const sgn of [-1, 1]) {
       const e0 = sgn * h0, e1 = sgn * h1, w = 0.9 * sgn;
       const edge = sgn < 0 ? sec.leftEdge : sec.rightEdge;
       const lift = (p) => [p[0], p[1] + 0.02, p[2]];
-      if (edge !== 'open') quad(lift(pos(k, e0)), lift(pos(k, e0 - w)), lift(pos(k2, e1 - w)), lift(pos(k2, e1)), UP, col(rum));
+      if (edge !== 'open' && !trail) quad(lift(pos(k, e0)), lift(pos(k, e0 - w)), lift(pos(k2, e1 - w)), lift(pos(k2, e1)), UP, col(rum));   // rumble strips
       if (edge === 'verge') {
         // no wall: soft ground out to the limit (past it the kart falls and is carried back), then a drop
         const vc = VERGE_COL[sec.vergeGround] || VERGE_COL.snow;
@@ -202,6 +275,29 @@ function addPiece(g, model, isMain, detail, pg = g) {
         const flip = sgn < 0;
         quad(flip ? b : a, flip ? a : b, flip ? up(a) : up(b), flip ? up(b) : up(a), [nx, 0, nz], col(stripe));
         quad(up(a), up(b), [b[0] + nx * -0.5, b[1] + H, b[2] + nz * -0.5], [a[0] + nx * -0.5, a[1] + H, a[2] + nz * -0.5], UP, col(PAL.white));
+      }
+    }
+  }
+  // boost pads: asphalt with bright chevrons pointing the way and a lit rim (no flat yellow paint)
+  for (const zz of zones) {
+    if (zz.surf !== SURF.boost) continue;
+    const lift = (p) => [p.x, p.y + 0.03, p.z];
+    const at = (s, d) => lift(model.positionAt(s, d));
+    const sA = zz.sA, sB = zz.sB;
+    for (let s = sA + 0.4; s < sB - 0.4; s += 2.2) {
+      const half = model.positionAt(s, 0).half, la = zz.z.latMin * half, lb = zz.z.latMax * half, mid = (la + lb) / 2, w = (lb - la) * 0.36;
+      const sT = Math.min(sB - 0.2, s + 1.1);
+      // a chevron: two slanted bars meeting at the tip
+      for (const sgn of [-1, 1]) {
+        const tip = at(sT, mid), tipB = at(sT - 0.55, mid), outA = at(s, mid + sgn * w), outB = at(s + 0.55, mid + sgn * w);
+        if (sgn < 0) quad(outA, tipB, tip, outB, UP, col(BOOST_GLOW)); else quad(tipB, outA, outB, tip, UP, col(BOOST_GLOW));
+      }
+    }
+    for (const sgn of [-1, 1]) {
+      for (let s = sA; s < sB - 0.01; s += 1) {
+        const s2 = Math.min(sB, s + 1), hA = model.positionAt(s, 0).half, hB = model.positionAt(s2, 0).half;
+        const dA = (sgn < 0 ? zz.z.latMin : zz.z.latMax) * hA, dB = (sgn < 0 ? zz.z.latMin : zz.z.latMax) * hB;
+        quad(at(s, dA - 0.12), at(s, dA + 0.12), at(s2, dB + 0.12), at(s2, dB - 0.12), UP, col(BOOST_CORE));
       }
     }
   }
@@ -344,7 +440,7 @@ export function createRally3D(opts) {
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(geoMesh(gl, buildKartGeo(i)));
   meshes.box = geoMesh(gl, new Geo().box([1.3, 1.3, 1.3], [0, 0, 0], col(PAL.red)).box([0.28, 1.34, 1.34], [0, 0, 0], col(PAL.gold)).box([1.34, 1.34, 0.28], [0, 0, 0], col(PAL.gold)));
   meshes.wheel = geoMesh(gl, buildWheelGeo());
-  meshes.sleigh = geoMesh(gl, buildSleighGeo()); meshes.gift = geoMesh(gl, buildGiftGeo()); meshes.chute = geoMesh(gl, buildChuteGeo());
+  meshes.sleigh = geoMesh(gl, buildSleighGeo()); meshes.pair = geoMesh(gl, buildDeerPairGeo()); meshes.rudolph = geoMesh(gl, buildRudolphGeo()); meshes.strap = geoMesh(gl, buildStrapGeo()); meshes.gift = geoMesh(gl, buildGiftGeo()); meshes.chute = geoMesh(gl, buildChuteGeo());
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
   let sweepT = 0;
   meshes.flame = geoMesh(gl, new Geo().cyl(0.02, 0.35, 1.6, [0, 0, 0], [1, 1, 1, T1], 8, [90, 0, 0]));
@@ -352,7 +448,8 @@ export function createRally3D(opts) {
   const sh = new Geo(); sh.pos.push(-1, 0, -1.8, 1, 0, -1.8, 1, 0, 1.8, -1, 0, 1.8); sh.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0); sh.col.push(...Array(16).fill(0)); sh.idx.push(0, 2, 1, 0, 3, 2);
   meshes.shadow = geoMesh(gl, sh);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
-  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: opts.onDemote });
+  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: opts.onDemote, onSlow: opts.onSlow });
+  const santaTeam = full && { ready: () => full.has('sleigh'), scale: full.scaleOf('sleigh'), draw: (team) => full.fitTeam('sleigh', team) };
   if (full) { meshes.driver = geoMesh(gl, buildDriverGeo()); full.prefetch(['itemBox']); }
   if (gl.isContextLost()) throw new Error('context lost');
 
@@ -513,7 +610,7 @@ export function createRally3D(opts) {
     }
 
     // Santa's sleigh and the presents he drops (santa.js, at the server tick of the shown kart)
-    seen.santa = drawSanta(state.santa, meshes, full ? santaDraw : drawAt, neutral, state.t, (x, y, z, r) => Math.hypot(x - me.x, z - me.z) - r < fogFar && (!cull || sphereVisible(cull, x, y, z, r)));
+    seen.santa = drawSanta(state.santa, meshes, full ? santaDraw : drawAt, neutral, state.t, (x, y, z, r) => Math.hypot(x - me.x, z - me.z) - r < fogFar && (!cull || sphereVisible(cull, x, y, z, r)), santaTeam);
 
     // moving parts of the elements, at the clock of the shown kart
     for (const d of elementDraws(model, eclock, me.x, me.z, fogFar)) {
@@ -601,6 +698,7 @@ export function createRally3D(opts) {
       }
       spray.update(wdt);
       spray.draw(VP, H, night ? [0.55, 0.6, 0.8] : [0.97, 0.99, 1]);
+      gl.useProgram(prog.p);                     // the spray has its own program: the flame and sparks below need ours back
       sweepT += wdt; if (sweepT > 1) { sweepT = 0; wheels.sweep(); }
     }
 

@@ -31,7 +31,7 @@ public static class RallyDemoTrack
             Sections = [Sec("bypass", "Clean Bypass", 0, 7)],
             Ramps = [new RallyRamp { U0 = 1.3f, U1 = 2f, Pitch = 0.24f }],
             Gaps = [new RallyGap { U0 = 2, U1 = 3 }],
-            SurfaceZones = [new RallySurfaceZone { U0 = 3.2f, U1 = 3.8f, Surface = RallySurface.Boost, LatMin = -0.4f, LatMax = 0.4f }],
+            SurfaceZones = [new RallySurfaceZone { U0 = 3.2f, U1 = 3.8f, Surface = RallySurface.Boost, LatMin = -0.65f, LatMax = 0.05f }],
             Checkpoints = [new RallyCheckpoint { U = 1f }, new RallyCheckpoint { U = 4.5f }],
             Respawns = [new RallyRespawn { U = 0.6f }, new RallyRespawn { U = 4f }],
             ItemBoxes = [new RallyItemBox { U = 5f, Lateral = 0f, Risky = true }],
@@ -45,6 +45,8 @@ public static class RallyDemoTrack
                 Sec("west", "West Straight", 0, 8), Sec("top", "North Turn", 8, 15), Sec("east1", "East Straight", 15, 16), Sec("mud", "Muddy Stretch", 16, 21, RallySurface.Mud),
                 Sec("east2", "East Run-out", 21, 23), Sec("south", "South Turn", 23, 30),
             ],
+            // a strip of packed verge along the right of the muddy stretch: no patch closes the whole road (validator rule "clear lane")
+            SurfaceZones = [new RallySurfaceZone { U0 = 16, U1 = 21, Surface = RallySurface.Verge, LatMin = 0.55f, LatMax = 1f }],
             StartU = 4,
             Checkpoints = Enumerable.Range(0, 7).Select(i => new RallyCheckpoint { U = new float[] { 6, 9.5f, 12.5f, 15.4f, 21.6f, 25f, 28.5f }[i] }).ToArray(),
             Respawns = new float[] { 1f, 4.5f, 7.5f, 11f, 14f, 15.5f, 18.5f, 21.5f, 24f, 27f }.Select(u => new RallyRespawn { U = u }).ToArray(),
