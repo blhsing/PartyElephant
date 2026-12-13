@@ -20,6 +20,22 @@ import { TY } from './popdrive.js';
 import { buildSleighGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { createFullModels, buildDriverGeo } from './models3d.js';
 
+// a surprise gift a kart drives through is gone in a blink and pops back when it respawns (the TV does the same)
+let kartsNow = [];
+const taken = new Map();
+const smooth01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+function takeScale(key, x, y, z, r, now, respawn) {
+  let g = taken.get(key);
+  if (g === undefined || now - g >= respawn || now < g) {
+    if (kartsNow.some((k) => k && Math.abs((k.y ?? y) - y) < 2.5 && (k.x - x) ** 2 + (k.z - z) ** 2 < r * r)) { g = now; taken.set(key, g); }
+  }
+  if (g === undefined) return 1;
+  const since = now - g;
+  if (since < respawn) return 1 - smooth01(since / 0.1);
+  const q = Math.min(1, (since - respawn) / 0.45);
+  return q >= 1 ? 1 : smooth01(q) * (1 + 0.25 * Math.sin(Math.PI * q));
+}
+
 const VS = `
 attribute vec3 aPos; attribute vec3 aNrm; attribute vec4 aCol;
 uniform mat4 uVP; uniform mat4 uModel; uniform vec3 uCam;
@@ -549,7 +565,7 @@ export function createPop3D(opts) {
           }
           break;
         }
-        case 'giftBox': { if (!vis(e.x, p.y + 1, e.z, 2)) break; if (full && full.fit('gift' + (i % 3), [e.x, p.y + 0.7 + (0.5 + 0.5 * Math.sin(t * 2 + i)) * 0.06, e.z], t * 1.2 + i, 0.05, 1.2)) break; drawAt(meshes.u.gift, [e.x, p.y + 0.7 + (0.5 + 0.5 * Math.sin(t * 2 + i)) * 0.06, e.z], t * 1.2 + i, 0.05, [1.2, 1.2, 1.2], i % 2 ? C.red : tc(P.blue)); break; }
+        case 'giftBox': { if (!vis(e.x, p.y + 1, e.z, 2)) break; const ts = takeScale('g' + i, e.x, p.y, e.z, (e.r ?? 1.4) + 1.0, t, p.data?.values?.respawn ?? 12); if (ts < 0.01) break; if (full && full.fit('gift' + (i % 3), [e.x, p.y + 0.7 + (0.5 + 0.5 * Math.sin(t * 2 + i)) * 0.06, e.z], t * 1.2 + i, 0.05, 1.2 * ts)) break; drawAt(meshes.u.gift, [e.x, p.y + 0.7 + (0.5 + 0.5 * Math.sin(t * 2 + i)) * 0.06, e.z], t * 1.2 + i, 0.05, [1.2 * ts, 1.2 * ts, 1.2 * ts], i % 2 ? C.red : tc(P.blue)); break; }
         default: break;
       }
     }
@@ -683,6 +699,7 @@ export function createPop3D(opts) {
     gl.uniform2f(U.uFade, 0, 0);
     seen.chunks = tr.drawn + tp.drawn; seen.verts += tr.verts + tp.verts; seen.tris += tr.tris + tp.tris; seen.staticDraws = tr.drawn + tp.drawn;
     const meBd = { bd: state.bd || null };
+    kartsNow = [me, ...state.others];
     drawWorld(eclock, meBd, vis);
     gl.uniform1f(U.uAlpha, 1);
     drawProj(state.pj || [], eclock, vis);
