@@ -16,20 +16,22 @@ uniform float frames = 8.0;
 uniform float grow = 2.0;          // size at the end of life (x the emitted size)
 uniform float soft = 0.6;          // metres of soft fade into geometry
 uniform float intensity = 1.0;     // fire: HDR multiplier; smoke: opacity multiplier
-uniform float near_fade = 1.2;     // fade out when the camera is closer than this (m)
+uniform float near_fade = 1.2;     // gone when the camera is closer than this (m)
+uniform float near_full = 7.0;     // thinned out (to near_min) inside this distance, so a cloud at the lens never fills the frame
+uniform float near_min = 0.25;
+uniform float max_alpha = 0.35;    // smoke and puffs stay faint and see-through
+uniform float fire_alpha = 0.55;   // flames stay a subtle lick, never a solid glowing sheet
+#include "res://assets/minigames/shaders/kart_see_through.gdshaderinc"
 
 varying float v_age;
 varying vec4 v_col;
 varying float v_cam;
-#ifdef SEE_THROUGH
-// SEE_THROUGH (train_smoke.gdshader): thins out in the line of sight to a kart (KartSeeThrough.cs), capped at puff_alpha, and the
-// colour drifts over the particle's life towards age_tint.rgb (by age_tint.a): dark coal smoke at the stack turning into white steam.
-#include "res://assets/minigames/shaders/kart_see_through.gdshaderinc"
-uniform float puff_alpha = 1.0;
+varying float v_see;
+#ifdef AGE_TINT
+// AGE_TINT (train_smoke.gdshader): the colour drifts over the particle's life towards age_tint.rgb (by age_tint.a), e.g. dark coal smoke
+// at the stack turning into white steam, and the puff thins out over the last fade_out of its life (the sheets end fully grown).
 uniform vec4 age_tint = vec4(1.0, 1.0, 1.0, 0.0);
-uniform float fade_out = 0.0;      // thins out over this last part of the life (the sheets end fully grown)
-varying vec3 v_centre;
-varying float v_size;
+uniform float fade_out = 0.0;
 #endif
 
 void vertex() {
@@ -41,12 +43,9 @@ void vertex() {
 	vec2 p = mat2(vec2(c, s), vec2(-s, c)) * VERTEX.xy * sx;
 	vec4 centre = VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0);
 	v_cam = -centre.z;
+	v_see = kart_see_through(MODEL_MATRIX[3].xyz, sx * 0.5, CAMERA_POSITION_WORLD);
 	VERTEX = centre.xyz + vec3(p, 0.0);
 	NORMAL = vec3(0.0, 0.0, 1.0);
-#ifdef SEE_THROUGH
-	v_centre = MODEL_MATRIX[3].xyz;
-	v_size = sx * 0.5;
-#endif
 }
 
 vec4 cell(float f, vec2 uv) {
@@ -59,23 +58,23 @@ void fragment() {
 	float f = v_age * (n - 1.0);
 	float f0 = floor(f);
 	vec4 t = mix(cell(f0, UV), cell(min(f0 + 1.0, n - 1.0), UV), f - f0);
+	float round_edge = 1.0 - smoothstep(0.28, 0.5, length(UV - 0.5));   // no square sprite edges, whatever the frame holds
 	float depth = texture(depth_tex, SCREEN_UV).r;
 	vec4 world = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	float scene_z = -world.z / world.w;
-	float k = clamp((scene_z - (-VERTEX.z)) / soft, 0.0, 1.0) * clamp((v_cam - 0.3) / near_fade, 0.0, 1.0);
+	float k = clamp((scene_z - (-VERTEX.z)) / soft, 0.0, 1.0) * clamp((v_cam - 0.3) / near_fade, 0.0, 1.0) * mix(near_min, 1.0, smoothstep(near_fade, near_full, v_cam)) * v_see;
 #ifdef FIRE
 	float lum = max(max(t.r, t.g), t.b);
 	ALBEDO = t.rgb / max(lum, 0.02) * mix(0.9, intensity, lum) * v_col.rgb;
-	ALPHA = clamp(lum * 1.8, 0.0, 1.0) * k * v_col.a;
+	ALPHA = clamp(lum * 1.4, 0.0, fire_alpha) * k * v_col.a * round_edge;
 #else
 	ALBEDO = t.rgb * v_col.rgb;
-	ALPHA = clamp(t.a * intensity * v_col.a, 0.0, 1.0) * k;
+	ALPHA = clamp(t.a * intensity * v_col.a, 0.0, max_alpha) * k * round_edge;
 	BACKLIGHT = vec3(0.35) * v_col.rgb;
-#ifdef SEE_THROUGH
+#ifdef AGE_TINT
 	vec3 tint = mix(v_col.rgb, age_tint.rgb, smoothstep(0.0, 0.85, v_age) * age_tint.a);
 	ALBEDO = t.rgb * tint;
 	BACKLIGHT = vec3(0.35) * tint;
-	ALPHA = min(ALPHA, puff_alpha) * kart_see_through(v_centre, v_size, CAMERA_POSITION_WORLD);
 	if (fade_out > 0.0) ALPHA *= 1.0 - smoothstep(1.0 - fade_out, 1.0, v_age);
 #endif
 #endif

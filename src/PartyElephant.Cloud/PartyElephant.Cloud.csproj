@@ -18,4 +18,13 @@
     <Content Include="..\..\web\play\**\*" Exclude="..\..\web\play\**\*.md;..\..\web\play\**\.*;..\..\web\play\_tools\**;..\..\web\play\_review\**" LinkBase="play" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The full 3D models of the phone views (web/play/js/models3d.js MODEL_SPECS: keep this list in step; docs/PHONE_MODELS.md), served at /models/. -->
+  <ItemGroup>
+    <Content Include="..\..\game\assets\minigames\rally\car_*.glb;..\..\game\assets\minigames\rally\sky_santa_sleigh.glb;..\..\game\assets\minigames\rally\wk_gift_box_*.glb;..\..\game\assets\minigames\rally\prop_locomotive.glb;..\..\game\assets\minigames\rally\prop_gift_chute.glb"
+             Exclude="..\..\game\assets\minigames\rally\*_lod.glb" LinkBase="play\models\rally" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\minigames\rally\sky_santa_sleigh_lod.glb" LinkBase="play\models\rally" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\minigames\rally\textures\lib\*.jpg;..\..\game\assets\minigames\rally\textures\lib\*.png" LinkBase="play\models\rally\textures\lib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\minigames\rally\textures\lib_512\*.jpg;..\..\game\assets\minigames\rally\textures\lib_512\*.png" LinkBase="play\models\rally\textures\lib_512" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

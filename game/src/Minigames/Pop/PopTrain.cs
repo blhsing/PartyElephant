@@ -158,7 +158,7 @@ public sealed partial class PopArenaScene
         return hit;
     }
 
-    /// <summary>One flipbook smoke billboard pool of the train (kart smoke sheets, <c>train_smoke.gdshader</c>: see-through and age tint).</summary>
+    /// <summary>One flipbook smoke billboard pool of the train (kart smoke sheets and shader, plus an age tint and fade-out: <c>train_smoke.gdshader</c>).</summary>
     private GpuParticles3D TrainFx(Node parent, string name, string sheet, int pool, float life, Vector3 gravity, float drag, float spin, float grow, float soft,
         float intensity, Color ageTint, float fadeOut)
     {
@@ -171,7 +171,7 @@ public sealed partial class PopArenaScene
         mat.SetShaderParameter("grow", grow);
         mat.SetShaderParameter("soft", soft);
         mat.SetShaderParameter("intensity", intensity);
-        mat.SetShaderParameter("puff_alpha", KartSeeThrough.PuffAlpha);
+        mat.SetShaderParameter("max_alpha", KartSeeThrough.PuffAlpha);   // a steam loco plume reads denser than kart smoke (0.35), still see-through
         mat.SetShaderParameter("age_tint", ageTint);
         mat.SetShaderParameter("fade_out", fadeOut);
         KartSeeThrough.Register(mat);

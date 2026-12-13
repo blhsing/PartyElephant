@@ -288,6 +288,8 @@ async function boot() {
   // iPhone sign-in sheet cannot hold a WebSocket ("can't connect to the Wi-Fi network"): offer the move to Safari right away
   if (env.popup && env.isIOS && !env.dev) setTimeout(() => { if (!S.handoff) openBrowserSheet(); }, 900);
   pinRootScroll();
+  // full or light 3D models for this phone (gpucaps.js): the GPU benchmark runs once while the player joins, its result is kept
+  setTimeout(() => { import('./gpucaps.js').then((m) => m.probeModels()).catch((e) => console.warn('models probe', e)); }, 1500);
 }
 boot().catch((e) => { console.error(e); const b = $('boot'); if (b) b.textContent = getLang() === 'zh-TW' ? '無法啟動，請重新整理。' : 'Could not start. Please reload.'; });
 void rankList;

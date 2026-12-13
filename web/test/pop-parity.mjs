@@ -11,7 +11,7 @@ import { armEndOf } from '../play/js/popmodel.js';
 const root = new URL('.', import.meta.url);
 export const V = JSON.parse(fs.readFileSync(new URL('pop-vectors.json', root), 'utf8'));
 export const ARENA = JSON.parse(fs.readFileSync(new URL('../play/data/pop/snow-globe.json', root), 'utf8'));
-export const F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'om', 'gr', 'dr', 'bo', 'sf', 's', 'b', 'iv', 'st', 'sk', 'gc', 'gh'];
+export const F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'om', 'gr', 'dr', 'bo', 'sf', 's', 'b', 'iv', 'st', 'sk', 'gc', 'gh', 'pt', 'rl', 'yk', 'tb'];
 export const CAR = ['dasher', 'gingersnap', 'snowplow', 'cometsled', 'windup', 'bigstocking'];
 const row = (r) => Object.fromEntries(F.map((k, i) => [k, r[i]]));
 export const modelOf = (suite) => new PopModel(ARENA, suite.players);
@@ -50,14 +50,14 @@ export function elementProbeError(suite) {
   return { suite: suite.name, n: suite.elemProbes.length, pos, mot, bad };
 }
 
-const EVN = new Set(['pad', 'drum', 'strip', 'hazard', 'smash', 'gift']);
+const EVN = new Set(['pad', 'drum', 'strip', 'hazard', 'smash', 'gift', 'train']);
 export function runScenario(suite, sc, model = modelOf(suite)) {
   const dyn = new PopDyn(model), rows = sc.rows.map(row), ci = CAR.indexOf(sc.car), stride = sc.stride || 1;
   const kart = new PopKartSim(model, dyn, ci); kart.seed = 4; kart.playerId = 100;
   kart.load({ ...rows[0], car: ci }); kart.clock = sc.clock0;
   const inputs = []; for (const [n, st, b] of sc.runs) for (let t = 0; t < n; t++) inputs.push([st, b & 1, b & 2, b & 4]);
   const shakeAt = sc.ev.filter((e) => e.k === 'shake').map((e) => e.t), dynAt = new Map(sc.dyn.map((d) => [d.t, d]));
-  let max = 0, sum = 0, n = 0, endErr = 0, firstBad = -1, ticks = 0, maxY = 0, grBad = 0, sfBad = 0;
+  let max = 0, sum = 0, n = 0, endErr = 0, firstBad = -1, ticks = 0, maxY = 0, grBad = 0, sfBad = 0, poseSum = 0, poseMax = 0;
   const portEv = [];
   const d0 = dynAt.get(0); if (d0) dyn.setLists(d0.br, d0.sg, d0.gs);
   for (let i = 1; i <= inputs.length; i++) {
@@ -76,11 +76,12 @@ export function runScenario(suite, sc, model = modelOf(suite)) {
     const v = kart.view();
     if (v.gr !== r.gr) grBad++;
     if (v.sf !== r.sf && r.gr) sfBad++;
+    if (r.pt != null && r.tb !== 1) { const pe = Math.abs(kart.body.pitch - r.pt) + Math.abs(kart.body.roll - r.rl); poseSum += pe; poseMax = Math.max(poseMax, pe); }
   }
   const srvFall = (() => { const i = rows.findIndex((r) => r.s >= 3 && r.s !== 7); return i < 0 ? -1 : i * stride; })();
   const sev = sc.ev.filter((e) => EVN.has(e.k) && e.t <= ticks);
   const dts = sev.map((e) => { let best = null; for (const p of portEv) if (p.k === e.k && (best == null || Math.abs(p.t - e.t) < Math.abs(best))) best = p.t - e.t; return best; });
-  return { name: sc.name, ticks, max, mean: n ? sum / n : 0, endErr, maxY, firstBad, grBad, sfBad, srvFall, portFall: kart.state === 'lost' ? ticks : -1, evSrv: sev.length, evPort: portEv.length, evDt: dts };
+  return { name: sc.name, ticks, max, mean: n ? sum / n : 0, endErr, maxY, firstBad, grBad, sfBad, srvFall, portFall: kart.state === 'lost' ? ticks : -1, evSrv: sev.length, evPort: portEv.length, evDt: dts, poseMean: n ? poseSum / n : 0, poseMax };
 }
 
 if (process.argv[1] && process.argv[1].endsWith('pop-parity.mjs')) {

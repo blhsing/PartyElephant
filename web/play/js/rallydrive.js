@@ -89,8 +89,9 @@ export function parseView(m) {
   return {
     k: m.k,
     me: { x: n(me.x), y: n(me.y), z: n(me.z), h: n(me.h), vx: n(me.vx), vy: n(me.vy), vz: n(me.vz), om: n(me.om), gr: n(me.gr), dr: n(me.dr), bo: n(me.bo), sf: n(me.sf),
-      s: n(me.s), st: n(me.st), gc: n(me.gc), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr), gh: n(me.gh), rt: n(me.rt), ce: n(me.ce) },
-    near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh) })),
+      s: n(me.s), st: n(me.st), gc: n(me.gc), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr), gh: n(me.gh), rt: n(me.rt), ce: n(me.ce),
+      pt: n(me.pt), rl: n(me.rl), pv: n(me.pv), rv: n(me.rv), yk: n(me.yk), tb: n(me.tb) },
+    near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh), pt: n(o.pt), rl: n(o.rl) })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z) })) : null,
     full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir, sd: typeof m.sd === 'number' ? m.sd : null } : null,
     sa: parseSanta(m.sa),          // Santa's flyover: undefined = unchanged (santa.js)
@@ -123,7 +124,7 @@ export class OthersStream {
    * The rivals' kart-contact state at server tick `tick` (may be past the newest sample): interpolated between samples,
    * extrapolated with the last measured velocity beyond it (at most 30 ticks). The velocity is the one measured over the
    * interval before: contact changes a kart's velocity only after the contact, as in the sim's own order.
-   * Returns [{id,x,y,z,vx,vz,mass}] (ghosts, falling and finished karts left out).
+   * Returns [{id,x,y,z,h,w,vx,vz,car,mass}] (w: yaw rate from the heading change; ghosts, falling and finished karts left out).
    */
   contactAt(tick) {
     const b = this.buf, out = [];
@@ -133,14 +134,16 @@ export class OthersStream {
     for (const [id, o] of a.near) {
       if (o.gh || o.s > 2) continue;
       const q = p.near.get(id), dk = q ? a.k - p.k : 0;
-      let vx, vz;
-      if (q && dk > 0 && dk < 12) { vx = (o.x - q.x) * HZ / dk; vz = (o.z - q.z) * HZ / dk; }
+      let vx, vz, w = 0;
+      if (q && dk > 0 && dk < 12) { vx = (o.x - q.x) * HZ / dk; vz = (o.z - q.z) * HZ / dk; w = wrapAngle(o.h - q.h) * HZ / dk; }
       else { vx = Math.sin(o.h) * o.sp; vz = -Math.cos(o.h) * o.sp; }
       const nx = n !== a ? n.near.get(id) : null;
       let x, y, z;
       if (nx && n.k > a.k && tick < n.k) { const f = Math.max(0, (tick - a.k) / (n.k - a.k)); x = o.x + (nx.x - o.x) * f; y = o.y + (nx.y - o.y) * f; z = o.z + (nx.z - o.z) * f; }
       else { const dt = Math.min(30, Math.max(0, tick - a.k)) / HZ; x = o.x + vx * dt; y = o.y; z = o.z + vz * dt; }
-      out.push({ id, x, y, z, vx, vz, mass: (CARS[o.car] || CARS[0]).mass });
+      let h = o.h;
+      if (nx && n.k > a.k && tick < n.k) h += wrapAngle(nx.h - o.h) * Math.max(0, (tick - a.k) / (n.k - a.k)); else h += w * Math.min(30, Math.max(0, tick - a.k)) / HZ;
+      out.push({ id, x, y, z, h, w, vx, vz, car: o.car | 0, mass: (CARS[o.car] || CARS[0]).mass });
     }
     return out;
   }
@@ -259,7 +262,7 @@ export class Predictor {
   onServer(me, serverTick = null, nowMs = 0) {
     this._sync(serverTick, nowMs);
     const k = this.kart;
-    if (this.owned(me.s)) { this._own(me, serverTick); return; }          // falling, carried, finished, gone: the server owns the kart
+    if (this.owned(me.s) || me.tb) { this._own(me, serverTick); return; }          // falling, carried, finished, gone, rolling over: the server owns the kart
     if (!this.have || this.serverOwned) {
       k.load(me, serverTick); this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.have = true; this.serverOwned = false; this.hist.length = 0; this.ring.length = 0; this.acc = 0; return;
     }

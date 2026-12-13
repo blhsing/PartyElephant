@@ -12,6 +12,7 @@
 // Battery: ≤ 30 fps, nothing drawn while the page is hidden, pixel ratio ≤ 2 (lower on weak phones, and lowered
 // further when frames run slow).
 import { inflate } from './inflate.js';
+import { weakDevice } from './gpucaps.js';
 import { DEG, lin1, hex, mIdent, mMul, mTRS, mPersp, v3, mLookAt, qRot, qConj, qAxis, qNorm, qSlerp, qEuler, qMul, clamp, lerp, rand, Geo, ATTR, compile, upload, geoMesh, slotColors } from './gl3d.js';
 
 const ASSET = (p) => new URL('../sizzle3d/' + p, import.meta.url).href;
@@ -965,7 +966,7 @@ export async function createSizzle3D(opts = {}) {
   }
 
   // ---- sizing, frame pacing, visibility ----
-  const weak = (navigator.deviceMemory && navigator.deviceMemory <= 3) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
+  const weak = weakDevice();
   let dprCap = weak ? 1.5 : 2, detail = 1;
   let W = 0, H = 0;
   function resize() {
