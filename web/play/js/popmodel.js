@@ -6,7 +6,9 @@
 // Numbers are copies of the C# ones: change both.
 import { SURF } from './rallytrack.js';
 
-export const STEP_UP = 0.55;
+/** PopArenaModel.StepUp, DropOff, MaxClimbGrade, LandReach, KartRoof (change both): the tallest step a kart drives up, the drop it drives off
+ *  (and flies), the steepest ramp it climbs (rise over run), how far below a top a flying kart lands on it, its roof (higher surfaces are overhead). */
+export const STEP_UP = 0.42, DROP_OFF = 0.35, MAX_CLIMB_GRADE = 0.78, LAND_REACH = 0.3, KART_ROOF = 1.1;
 export const CELL = 4;
 /** PopScenery.cs constants (change both). */
 export const SCENERY = { skirt: 0.7, spiralSegments: 24, tunnelScale: 1.55, jambOffset: 3.05, jambHalfX: 0.95, jambHalfZ: 2.0, jambHeight: 6, bankMargin: 2.6, bankBelowTop: 1.9, kartTop: 1.1 };
@@ -234,6 +236,46 @@ export class PopModel {
     const f = rel / Math.abs(sp.sweep);
     if (f > 1) return null;
     return sp.y0 + (sp.y1 - sp.y0) * f;
+  }
+  /** PopArenaModel.SurfaceIn: the lowest surface top at (x, z) in (yLo, yHi], null when there is none. */
+  surfaceIn(x, z, yLo, yHi, dyn) {
+    const cx = Math.floor((x - this._x0) / CELL), cz = Math.floor((z - this._z0) / CELL), w = this._w;
+    if (cx < 0 || cz < 0 || cx >= w || cz >= w) return null;
+    const list = this._cells[cz * w + cx];
+    if (!list) return null;
+    const t = dyn ? dyn.t : 0;
+    let best = null;
+    for (let n = 0; n < list.length; n++) {
+      const code = list[n], k = code >> 20, i = code & 0xFFFFF;
+      let y;
+      if (k === 0) { const f = this.floors[i]; if (!contains(f, x, z) || (f.trapPeriod > 0 && this.trapIsOpen(f, t))) continue; y = this._lift(f, t); }
+      else if (k === 1) { y = this._rampY(this.ramps[i], x, z); if (y === null) continue; }
+      else { y = this._spiralY(this.spirals[i], x, z); if (y === null) continue; }
+      if (y > yLo && y <= yHi && (best === null || y < best)) best = y;
+    }
+    return best;
+  }
+  /** PopArenaModel.GradeAt: rise per metre [along x, along z] of the ground g ({has, kind, index}) at (x, z). */
+  gradeAt(g, x, z) {
+    if (!g.has) return [0, 0];
+    if (g.kind === 1) { const r = this.ramps[g.index], k = (r.y1 - r.y0) / r.length; return [k * Math.sin(r.heading), -k * Math.cos(r.heading)]; }
+    if (g.kind === 2) {
+      const sp = this.spirals[g.index], dx = x - sp.cx, dz = z - sp.cz, r2 = Math.max(dx * dx + dz * dz, 1);
+      const k = (sp.y1 - sp.y0) / Math.abs(sp.sweep) * (sp.sweep >= 0 ? 1 : -1) / r2;
+      return [-dz * k, dx * k];
+    }
+    return [0, 0];
+  }
+  /** PopArenaModel.Blocks: can a kart with its ground (flying: its wheels) at y not move from (x0, z0) to (x1, z1)? The side of a surface more than a
+   *  step (flying: LAND_REACH) above it and below its roof that was not at the old spot, or, on the ground, a ramp rising along the move steeper than MAX_CLIMB_GRADE. */
+  blocks(x0, z0, y, x1, z1, grounded, dyn) {
+    const lo = y + (grounded ? STEP_UP : LAND_REACH), hi = y + KART_ROOF;
+    if (this.surfaceIn(x1, z1, lo, hi, dyn) !== null && this.surfaceIn(x0, z0, lo, hi, dyn) === null) return true;
+    if (!grounded) return false;
+    const g = this.groundAt(x1, z1, y + STEP_UP, dyn);
+    if (!g.has || g.kind === 0 || g.y <= y) return false;
+    const [gx, gz] = this.gradeAt(g, x1, z1), dx = x1 - x0, dz = z1 - z0, l = Math.sqrt(dx * dx + dz * dz);
+    return l > 1e-5 && (gx * dx + gz * dz) > MAX_CLIMB_GRADE * l;
   }
   /** True when a block floor above the kart covers this spot. */
   blockedBelow(x, z, y) {
