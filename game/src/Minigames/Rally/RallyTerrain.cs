@@ -17,7 +17,15 @@ public sealed class RallyTerrain
     public const float Cornice = 1.3f;
     private static readonly bool NoEmbank = Args.Has("rally-old-supports");
 
-    private struct Sample { public float X, Y, Z, Lim, Half; public byte Kind; public bool Ground; }
+    private struct Sample { public float X, Y, Z, Lim, Half, Tx, Tz, Bank; public byte Kind; public bool Ground; }
+
+    /// <summary>The height of the sim's ground (the banked plane, flat past half + 8 m) at a world position, seen from sample <paramref name="s"/>.</summary>
+    private static readonly bool Legacy = Args.Has("rally-ground-old");
+    private static float RefY(in Sample s, float x, float z)
+    {
+        float lat = -(x - s.X) * s.Tz + (z - s.Z) * s.Tx;
+        return Legacy ? s.Y : s.Y + s.Bank * Math.Clamp(lat, -s.Half - 8f, s.Half + 8f);
+    }
     private readonly List<Sample> _s = new();
     private readonly Dictionary<long, List<int>> _grid = new();
     private const float GridCell = 24f;
@@ -45,7 +53,7 @@ public sealed class RallyTerrain
                 var sc = piece.Data.Sections[sec];
                 byte kind = sc.VergeGround switch { "grass" => KGrass, "frozen" => KFrozen, "rock" => KRock, _ => KSnow };
                 bool ground = piece.HasGroundAtU(piece.U[i]);
-                var smp = new Sample { X = piece.X[i], Y = piece.Y[i], Z = piece.Z[i], Lim = lim, Half = piece.Half[i], Kind = kind, Ground = ground };
+                var smp = new Sample { X = piece.X[i], Y = piece.Y[i], Z = piece.Z[i], Lim = lim, Half = piece.Half[i], Tx = piece.Tx[i], Tz = piece.Tz[i], Bank = piece.Bank[i], Kind = kind, Ground = ground };
                 _s.Add(smp);
                 MinX = Math.Min(MinX, smp.X - lim); MaxX = Math.Max(MaxX, smp.X + lim);
                 MinZ = Math.Min(MinZ, smp.Z - lim); MaxZ = Math.Max(MaxZ, smp.Z + lim);
@@ -132,12 +140,13 @@ public sealed class RallyTerrain
                     float d = MathF.Sqrt(dx * dx + dz * dz);
                     if (d > s.Lim + 40f) continue;
                     float e = Math.Max(0, d - s.Lim);
-                    float cap = s.Y - Cornice + 0.38f * e;
+                    float ry = RefY(s, x, z);                   // the drivable surface here: banked plane, then flat; the snow stays below it
+                    float cap = ry - Cornice + 0.38f * e;
                     if (cap < h) { h = cap; capped = true; }
                     if (s.Ground && d <= s.Lim + 60f)
                     {
                         // embankment: the ground climbs to the road edge in a rounded 1 : 1.6 slope, so a raised road sits on solid snow, not on legs
-                        float ey = s.Y - Cornice - 0.62f * e - 0.0035f * e * e;
+                        float ey = ry - Cornice - 0.62f * e - 0.0035f * e * e;
                         if (ey > h - 0.02f) emb.Add((ey, i));
                     }
                     if (e < bestE) bestE = e;
@@ -253,12 +262,27 @@ public sealed class RallyTerrain
 
     // ------------------------------------------------------------------ mesh
 
+    private float[]? _gh; private int _gnx, _gnz; private float _gx0, _gz0;
+
+    /// <summary>The height of the drawn terrain mesh (the triangle under the point of the 4 m grid, not the smooth <see cref="Height"/>); NaN before the mesh is built or outside it.</summary>
+    public float MeshHeight(float x, float z)
+    {
+        if (_gh is null) return float.NaN;
+        float gx = (x - _gx0) / Cell, gz = (z - _gz0) / Cell;
+        int i = (int)MathF.Floor(gx), j = (int)MathF.Floor(gz);
+        if (i < 0 || j < 0 || i >= _gnx - 1 || j >= _gnz - 1) return float.NaN;
+        float fx = gx - i, fz = gz - j;
+        float hp = _gh[j * _gnx + i], hq = _gh[j * _gnx + i + 1], hr = _gh[(j + 1) * _gnx + i], ht = _gh[(j + 1) * _gnx + i + 1];
+        return fx + fz <= 1f ? hp + fx * (hq - hp) + fz * (hr - hp) : ht + (1 - fx) * (hr - ht) + (1 - fz) * (hq - ht);
+    }
+
     /// <summary>The terrain as 128 m chunks (frustum culling), snow shader: vertex colour = tint, UV.x = ambient occlusion of the hollows.</summary>
     public List<(ArrayMesh Mesh, Vector3 Centre)> BuildChunks()
     {
         float x0 = MinX - Rim, z0 = MinZ - Rim;
         int nx = (int)MathF.Ceiling((MaxX - MinX + 2 * Rim) / Cell) + 1, nz = (int)MathF.Ceiling((MaxZ - MinZ + 2 * Rim) / Cell) + 1;
         var h = new float[nx * nz]; var col = new Color[nx * nz];
+        _gh = h; _gnx = nx; _gnz = nz; _gx0 = x0; _gz0 = z0;
         for (int j = 0; j < nz; j++)
             for (int i = 0; i < nx; i++)
             {

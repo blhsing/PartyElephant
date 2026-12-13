@@ -100,8 +100,13 @@ public sealed partial class RallyTrackScene
         var basis = new Basis(Vector3.Up, yaw).Scaled(new Vector3((sx ?? 1f) * scale, scale, scale));
         list.Add((new Transform3D(basis, pos), tint ?? Colors.White));
         PropCount++;
+        if (prop is "fx_snow_mound" or "deco_snowbank_long" or "deco_snowbank_corner" or "deco_snow_rock" or "deco_frozen_pond")
+        {
+            var li = RallyProps.Get(prop);
+            LowSnow.Add((pos, Math.Max(0.3f, li.Radius * scale * 0.8f), li.Height * scale, prop));
+        }
         // powder piled against the foot of upright props: a soft rounded drift, bigger for bigger props
-        if (!_inMound && MoundProps.Contains(prop))
+        if (!_inMound && (!_putOnDeck || LegacyGround) && MoundProps.Contains(prop))
         {
             var p = RallyProps.Get(prop);
             float r = prop switch
@@ -116,7 +121,25 @@ public sealed partial class RallyTrackScene
         }
     }
 
-    private bool _inMound;
+    private bool _inMound, _putOnDeck;
+    private static readonly bool LegacyGround = Args.Has("rally-ground-old");
+
+    /// <summary>Snow-coloured low props (mounds, banks, snow rocks, ponds): footprint radius and height, for the ground diagnostic.</summary>
+    public readonly List<(Vector3 Pos, float R, float H, string Name)> LowSnow = new();
+
+    /// <summary>The highest top of a low snow prop whose footprint overlaps a disc of radius <paramref name="r"/> at the position (NaN when none).</summary>
+    public float LowSnowTop(Vector3 p, float r, out string name)
+    {
+        float top = float.NaN; name = "";
+        foreach (var (q, qr, qh, n) in LowSnow)
+        {
+            float dx = p.X - q.X, dz = p.Z - q.Z, rr = qr + r;
+            if (dx * dx + dz * dz > rr * rr) continue;
+            float t = q.Y + qh;
+            if (float.IsNaN(top) || t > top) { top = t; name = n; }
+        }
+        return top;
+    }
     private static readonly HashSet<string> MoundProps = ["deco_fir_large", "deco_fir_medium", "deco_fir_small", "wk_fir_large_b", "wk_fir_large_c", "wk_fir_large_lit", "wk_fir_medium_b", "wk_fir_medium_c", "wk_fir_medium_lit", "wk_fir_small_b", "wk_fir_small_c", "deco_lamp_post", "deco_lantern", "deco_cottage_lit", "prop_cottage", "deco_present_pile", "prop_present", "prop_snowman", "deco_banner_pole", "prop_candy_cane_tree", "deco_snow_rock"];
 
     // ------------------------------------------------------------------ road index (for "is another road in the way")
@@ -380,6 +403,9 @@ public sealed partial class RallyTrackScene
         var toRoad = new Vector3(-tz * -sgn, 0, tx * -sgn);            // unit vector from the prop to the road (the right normal is (-tz, tx))
         float yawFace = MathF.Atan2(toRoad.X, toRoad.Z);               // local +Z toward the road
         float yawRnd = Rand(rng, 0, Mathf.Tau);
+        _putOnDeck = onDeck;
+        // snow-coloured low shapes (banks, rocks, ponds, lips) never lie on the drivable ground: a kart would plough through them
+        if (onDeck && !LegacyGround && kind is "snowBank" or "rocks" or "iceShore" or "cliffLip") return;
 
         float ScaleFor(RallyProp p, float defMin, float defMax)
         {

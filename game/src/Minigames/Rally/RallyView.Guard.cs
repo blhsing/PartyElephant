@@ -33,6 +33,15 @@ public sealed partial class RallyView
             : (s.Pos - fw * 9f + up * 15f, s.Pos + fw * 4f, 50f);
     }
 
+    /// <summary>The smallest vertical field of view that keeps the subject inside the middle 70 % of the frame height for a lens aimed at <paramref name="look"/>.</summary>
+    private static float KeepInFrameFov(Vector3 cam, Vector3 look, Vector3 subject)
+    {
+        var a = (look - cam); var b = (subject - cam);
+        if (a.LengthSquared() < 0.01f || b.LengthSquared() < 0.01f) return 0;
+        float ang = a.Normalized().AngleTo(b.Normalized());
+        return Math.Min(80f, Mathf.RadToDeg(2f * MathF.Atan(MathF.Tan(ang) / 0.7f)));
+    }
+
     /// <summary>The subject the picture is about right now (the highlight shot's, else the director's).</summary>
     private K? GuardSubject(bool hlNow) => hlNow && _hl.Current is { } hs ? Find(hs.Subject) : _dir.Kind == ShotKind.Overview ? OverviewLeader() ?? Find(_dir.Target) : Find(_dir.Target);
 
@@ -70,10 +79,17 @@ public sealed partial class RallyView
         var sp = _cam.UnprojectPosition(target);
         if (sp.X < sz.X * 0.07f || sp.X > sz.X * 0.93f || sp.Y < sz.Y * 0.09f || sp.Y > sz.Y * 0.91f) { _guardWhy = "off-screen"; return false; }
         if (frac < GuardMinFrac) { _guardWhy = "small"; return false; }
+        return ViewClear(c, target, out _guardWhy);
+    }
+
+    /// <summary>True when the line from a lens to the target neither dips under the terrain nor passes through a tall prop.</summary>
+    private bool ViewClear(Vector3 c, Vector3 target, out string why)
+    {
+        why = "";
         for (int i = 1; i < 12; i++)
         {
             var p = c.Lerp(target, i / 12f);
-            if (p.Y < _scene!.Terrain.Height(p.X, p.Z) - 0.25f) { _guardWhy = "ground"; return false; }
+            if (p.Y < _scene!.Terrain.Height(p.X, p.Z) - 0.25f) { why = "ground"; return false; }
         }
         var ab = new Vector2(target.X - c.X, target.Z - c.Z);
         float l2 = ab.LengthSquared();
@@ -86,10 +102,48 @@ public sealed partial class RallyView
                 float ex = c.X + ab.X * u - pos.X, ez = c.Z + ab.Y * u - pos.Z;
                 if (ex * ex + ez * ez > r * r * 0.5f) continue;
                 float y = c.Y + (target.Y - c.Y) * u;
-                if (y < pos.Y + h && y > pos.Y - 0.2f) { _guardWhy = "prop"; return false; }
+                if (y < pos.Y + h && y > pos.Y - 0.2f) { why = "prop"; return false; }
             }
         return true;
     }
+
+    private static readonly (float Yaw, float Up)[] ClearOffsets = [(0, 2.5f), (22, 0), (-22, 0), (22, 3f), (-22, 3f), (0, 6f), (45, 2f), (-45, 2f), (45, 6f), (-45, 6f), (70, 3f), (-70, 3f), (0, 11f), (100, 2f), (-100, 2f), (140, 2.5f), (-140, 2.5f), (0, 18f)];
+    private int _clrSel = -1; private float _clrKeep; private int _clrShot = -1;
+
+    /// <summary>
+    /// A follow lens whose line to the subject is blocked by a tall prop or a hill swings round the kart or rises to the first clear candidate angle. The
+    /// choice has hysteresis: it is kept until the original angle has been clear for over a second.
+    /// </summary>
+    private Vector3 ClearView(K s, Vector3 pos, double dt)
+    {
+        var target = s.Pos + Vector3.Up * 0.8f;
+        int shot = hlShotKey();
+        if (shot != _clrShot) { _clrShot = shot; _clrSel = -1; }
+        bool baseClear = ViewClear(pos, target, out _);
+        if (baseClear) { _clrKeep += (float)dt; if (_clrKeep > 1.2f) _clrSel = -1; }
+        else _clrKeep = 0;
+        Vector3 Cand(int i)
+        {
+            var (yaw, up) = ClearOffsets[i];
+            var rel = pos - s.Pos; rel.Y = 0;
+            var rot = rel.Rotated(Vector3.Up, Mathf.DegToRad(yaw));
+            return new Vector3(s.Pos.X + rot.X, pos.Y + up, s.Pos.Z + rot.Z);
+        }
+        if (_clrSel >= 0)
+        {
+            var c = Cand(_clrSel);
+            if (ViewClear(c, target, out _)) return c;
+            _clrSel = -1;
+        }
+        if (baseClear) return pos;
+        for (int i = 0; i < ClearOffsets.Length; i++)
+        {
+            var c = Cand(i);
+            if (ViewClear(c, target, out _)) { _clrSel = i; _clrKeep = 0; return c; }
+        }
+        return pos;
+    }
+    private int hlShotKey() => _guardShotNo;
 
     /// <summary>After the camera is placed: measures the frame, counts the statistics and arms a guard hold when a shot has failed for too long.</summary>
     private void GuardEvaluate(double dt, bool hlNow, bool started)

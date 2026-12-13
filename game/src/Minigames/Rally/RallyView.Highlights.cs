@@ -594,7 +594,7 @@ public partial class RallyView
     }
 
     /// <summary>Narrows the lens so the subject (a kart about 1.5 m tall) fills at least about 20 % of the frame height, never below 11 degrees.</summary>
-    private static float FrameFov(Vector3 cam, Vector3 subject, float fov, float want = 0.2f)
+    private static float FrameFov(Vector3 cam, Vector3 subject, float fov, float want = 0.25f)
     {
         float d = (subject + Vector3.Up * 0.7f - cam).Length();
         if (d < 1f) return fov;

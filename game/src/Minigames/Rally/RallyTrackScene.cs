@@ -80,6 +80,7 @@ public sealed partial class RallyTrackScene
 
         double t0 = Log.Now;
         RallyOcclusion.Ensure();
+        RallyTrackModel.LegacyUnclampedBank = Args.Has("rally-ground-old");
         Terrain = new RallyTerrain(model, Seed);
         double tA = Log.Now;
         foreach (var piece in model.Pieces) BuildPiece(piece);
