@@ -45,12 +45,53 @@ public sealed partial class RallyTrackScene
     ];
     private static readonly Color[] Fairy = [new("FF4B5C"), new("FFC93C"), new("46E08A"), new("5CC8FF"), new("FF8AC2"), new("FFF2C2")];
 
+    // ------------------------------------------------------------------ every solid thing placed (a coarse 8 m grid for camera placement)
+
+    private readonly Dictionary<(int, int), List<Vector4>> _solids = new();
+    private void AddSolid(Vector3 p, float r)
+    {
+        var key = ((int)MathF.Floor(p.X / 8f), (int)MathF.Floor(p.Z / 8f));
+        if (!_solids.TryGetValue(key, out var l)) _solids[key] = l = new();
+        l.Add(new Vector4(p.X, p.Y, p.Z, r));
+    }
+
+    /// <summary>True when any placed prop, crowd member, pole or string of bunting lies within <paramref name="margin"/> m of the point (and within 5 m above or below it).</summary>
+    public bool NearSolid(Vector3 p, float margin)
+    {
+        int cx = (int)MathF.Floor(p.X / 8f), cz = (int)MathF.Floor(p.Z / 8f), reach = (int)MathF.Ceiling((margin + 3f) / 8f);
+        for (int x = cx - reach; x <= cx + reach; x++)
+            for (int z = cz - reach; z <= cz + reach; z++)
+                if (_solids.TryGetValue((x, z), out var l))
+                    foreach (var s in l)
+                    {
+                        float dx = s.X - p.X, dz = s.Z - p.Z;
+                        float rr = margin + s.W;
+                        if (dx * dx + dz * dz < rr * rr && MathF.Abs(s.Y - p.Y) < 6f) return true;
+                    }
+        return false;
+    }
+
+    /// <summary>True when a lens at <paramref name="cam"/> looking at <paramref name="target"/> has no prop within <paramref name="margin"/> m of the camera or of the first <paramref name="reach"/> m of its line of sight.</summary>
+    public bool LineBlocked(Vector3 cam, Vector3 target, float margin, float reach = 18f)
+    {
+        var d = target - cam; float len = d.Length();
+        if (len < 0.1f) return NearSolid(cam, margin);
+        d /= len;
+        for (float t = 0; t <= Math.Min(reach, len); t += 1.5f)
+        {
+            var q = cam + d * t;
+            if (NearSolid(q, t < 3f ? margin : margin * 0.8f)) return true;
+        }
+        return false;
+    }
+
     private void Put(string prop, Vector3 pos, float yaw, float scale, Color? tint = null, float? sx = null)
     {
         if (!_inMound)
         {
             var info = RallyProps.Get(prop);
             float ph = info.Height * scale;
+            if (prop != "fx_snow_mound" && ph >= 0.7f) AddSolid(pos, Math.Max(0.35f, info.Radius * scale * 0.7f));
             if (ph >= 1.4f && InRailCone(pos, info.Radius * scale)) { ConeSkipped++; return; }
             if (ph >= 1.8f) Occluders.Add((pos, info.Radius * scale, ph));
         }
@@ -121,11 +162,53 @@ public sealed partial class RallyTrackScene
 
     private static readonly HashSet<string> Roadside = ["lights", "lampPosts", "crowd", "flags", "bunting", "garland", "boughs", "giftStacks", "candyCanes", "snowmen", "snowBank", "lanterns", "cliffLip"];
 
+    private static string? SurfaceArtName(RallySurface s) => s switch
+    {
+        RallySurface.Icing => "wk_surface_icing", RallySurface.Jelly => "wk_surface_jelly", RallySurface.Mud => "wk_surface_mud",
+        RallySurface.Oil => "wk_surface_oil", RallySurface.Slush => "wk_surface_slush", _ => null,
+    };
+
+    /// <summary>Laid-on 8 x 8 m patches of the art set (icing, jelly, mud, oil, slush) over every surface zone and section of that kind, in lane-wide tiles.</summary>
+    private void PlaceSurfaceArt(RallyTrackModel piece)
+    {
+        var d = piece.Data;
+        var spans = new List<(float U0, float U1, float L0, float L1, string Art)>();
+        foreach (var z in d.SurfaceZones) if (SurfaceArtName(z.Surface) is { } an) spans.Add((z.U0, z.U1, z.LatMin, z.LatMax, an));
+        for (int si = 0; si < d.Sections.Length; si++)
+        {
+            var sec = d.Sections[si];
+            if (SurfaceArtName(sec.Surface) is { } an) spans.Add((sec.U0, si == d.Sections.Length - 1 ? d.Points.Length : sec.U1, -1f, 1f, an));
+        }
+        int tiles = 0;
+        foreach (var (u0, u1, l0, l1, art) in spans)
+        {
+            float sA = piece.SAtU(u0), sB = piece.SAtU(Math.Min(u1, d.Points.Length));
+            if (sB < sA) sB = piece.Length;
+            for (float s = sA + 4f; s < sB - 1f && tiles < 900; s += 8f)
+            {
+                if (!piece.HasGroundAtU(UAtS(piece, s))) continue;
+                var pl = piece.PositionAt(s, 0);
+                float half = pl.Half, width = (l1 - l0) * half;
+                if (width < 1f) continue;
+                int across = Math.Max(1, (int)MathF.Ceiling(width / 8f));
+                float tileW = width / across, yaw = MathF.Atan2(pl.Tx, pl.Tz);
+                for (int j = 0; j < across; j++)
+                {
+                    var q = piece.PositionAt(s, l0 * half + (j + 0.5f) * tileW);
+                    Put(art, new Vector3(q.X, q.Y + 0.045f, q.Z), yaw, 1f, null, tileW / 8f);
+                    tiles++;
+                }
+            }
+        }
+        if (tiles > 0) Log.Info("rally", $"surface art: {tiles} patch tiles");
+    }
+
     private void BuildDressing()
     {
         IndexRoads();
         foreach (var piece in Model.Pieces)
         {
+            PlaceSurfaceArt(piece);
             var d = piece.Data;
             for (int si = 0; si < d.Sections.Length; si++)
             {
@@ -435,10 +518,12 @@ public sealed partial class RallyTrackScene
             }
             case "bushes":
             {
-                var p = RallyProps.Get("deco_bush");
-                float sc = ScaleFor(p, 0.8f, 1.6f);
-                if (!Free(p, sc * 0.5f)) return;
-                Put("deco_bush", pos, yawRnd, sc, Var(0.15f));
+                // a spreading evergreen shrub: the textured small fir squashed wide and low
+                string shrub = rng.NextDouble() < 0.5 ? "wk_fir_small_b" : "wk_fir_small_c";
+                var p = RallyProps.Get(shrub);
+                float sc = Rand(rng, 0.38f, 0.62f);
+                if (!Free(p, sc * 1.2f)) return;
+                Put(shrub, pos, yawRnd, sc, Var(0.15f), Rand(rng, 1.9f, 2.5f));
                 break;
             }
             case "crowd":
@@ -485,6 +570,8 @@ public sealed partial class RallyTrackScene
         var up = Vector3.Up;
         float top = Rand(rng, h0, h1);
         var decor = M(Layer.Decor, a);
+        foreach (var p in new[] { a, b }) AddSolid(p, 0.3f);
+        for (float st = 0.15f; st < 0.9f; st += 0.15f) { var q = a.Lerp(b, st); AddSolid(new Vector3(q.X, Mathf.Lerp(a.Y, b.Y, st), q.Z), 0.5f); }
         // two slim poles with a bauble on top (the pole at the end of the previous span is the same)
         foreach (var p in new[] { a, b })
             decor.Cyl(0.05f, 0.08f, top, p + up * (top / 2), Mg.WoodDark, 5).Sphere(0.16f, p + up * top, Mg.Gold, null, 6);
@@ -538,26 +625,21 @@ public sealed partial class RallyTrackScene
             bool big = h >= 4f || prop.Radius >= 4f;
             bool landmark = h >= 16f || prop.Radius >= 9f;          // landmarks and bridges: the real model all the way, no far stand-in
             bool lodModel = prop.HasLod;                              // firs: a 300 vertex model takes over early
-            float nearEnd = landmark ? 900f : lodModel ? (h >= 7f ? 44f : h >= 4f ? 34f : 26f) : big ? 70f : h >= 1.5f ? 55f : 42f;
+            float nearEnd = landmark ? 900f : lodModel ? (h >= 7f ? 75f : h >= 4f ? 60f : 45f) : big ? 320f : h >= 1.5f ? 200f : h >= 0.7f ? 130f : 90f;
             var nodeNear = Multi(prop.Near, list, $"{name}_{cx}_{cz}", shadow: big && h < 12f);
-            nodeNear.VisibilityRangeEnd = nearEnd + (prop.Far is null ? 120f : 0f);
+            nodeNear.VisibilityRangeEnd = lodModel ? nearEnd : landmark ? 0f : nearEnd;
             nodeNear.VisibilityRangeEndMargin = 12f;
             holder.AddChild(nodeNear);
             nodes++;
-            if (prop.Far is not null && (big || lodModel) && !landmark)
+            if (prop.Far is not null && lodModel)
             {
                 var far = Multi(prop.Far, list, $"{name}_{cx}_{cz}_far", shadow: false);
                 far.VisibilityRangeBegin = nearEnd - 8f; far.VisibilityRangeBeginMargin = 14f;
-                far.VisibilityRangeEnd = 520f; far.VisibilityRangeEndMargin = 40f;
+                far.VisibilityRangeEnd = 700f; far.VisibilityRangeEndMargin = 60f;
                 holder.AddChild(far);
                 farNodes++;
             }
-            else
-            {
-                // small or low things simply fade out at range
-                nodeNear.VisibilityRangeEnd = landmark ? 0f : nearEnd + (big ? 200f : 40f);
-            }
-            if (nodeNear.VisibilityRangeEnd > 0 && prop.Far is not null && big) { }
+
         }
         // near models stop at nearEnd (the far ones take over); props without a far model stay up to nearEnd + 120
         _inst.Clear();

@@ -24,7 +24,7 @@ void fragment() {
 	vec3 c = COLOR.rgb;
 	if (has_albedo) {
 		vec4 t = texture(albedo_tex, UV);
-		if (cutout && t.a < 0.5) discard;
+		if (cutout && t.a < clamp(0.5 - 0.07 * textureQueryLod(albedo_tex, UV).x, 0.22, 0.5)) discard;
 		c *= t.rgb;
 	}
 	float up = clamp(wn.y, 0.0, 1.0);
