@@ -52,8 +52,13 @@ public partial class App : Node
         WinKeys.Start();
     }
 
+    /// <summary>Hard frame cap: vsync alone lets a high-refresh screen, a hidden window or a driver without vsync render far past 60, and the GPU
+    /// (a shared iGPU at parties) has crashed under that load. The broadcast is designed for 60.</summary>
+    public const int MaxFps = 60;
+
     public override void _Ready()
     {
+        Engine.MaxFps = MaxFps;
         if (Quitting) return;
         // GameClient is the next autoload: it exists after this frame's tree setup.
         Callable.From(LateInit).CallDeferred();
