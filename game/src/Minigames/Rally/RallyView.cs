@@ -326,6 +326,13 @@ public partial class RallyView : MgView
                 if (v >= 14) HlFlare(k.Pos + up, 0.7f);
                 if (v >= 14 && (k.Place <= 5 || N <= 12)) Callout(I18n.T("mgScenes.rally.crash", ("a", k.Name)), Mg.Red, k.Seat);
                 break;
+            case "gift":
+                if (k is not null && _scene.TakeGift(k.Pos) is { } gc && Near(gc, 90))
+                {
+                    Fx.Sparks(gc + up * 1.0f, Mg.Gold, 14, 4f, 0.2f, 0.6f);
+                    Fx.Puff(gc + up * 0.6f, 0.8f, 5, new Color("F2FBFF"));
+                }
+                break;
             case "bump":
                 if (k is not null && v >= 6 && Near(k.Pos, 50)) { Fx.Sparks(k.Pos + up * 0.8f, Mg.Gold, 3, 3f, 0.14f, 0.3f); Mg.Sfx("bump", -9, 1.2f, 0.12); }
                 break;
@@ -408,6 +415,7 @@ public partial class RallyView : MgView
         Interpolate(dt);
         UpdateShadows();
         GroundCheck();
+        _scene.TouchBoxes(_list.Where(k => k.Has).Select(k => k.Pos), Age);
         _scene.AnimateBoxes(Age);
         _scene.UpdateElements((float)(Clock.RenderTick / 60.0));
         UpdateLamps(f);

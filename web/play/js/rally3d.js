@@ -16,6 +16,9 @@ import { WheelTracker, SnowSpray } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
 import { createFullModels, buildDriverGeo } from './models3d.js';
 
+const taken = new Map();       // item box / gift key -> time it was taken (s)
+const smooth01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+
 const VS = `
 attribute vec3 aPos; attribute vec3 aNrm; attribute vec4 aCol;
 uniform mat4 uVP; uniform mat4 uModel; uniform vec3 uCam;
@@ -431,6 +434,21 @@ export function createRally3D(opts) {
     gl.uniform2f(U.uFade, 0, 0);
     seen.chunks = tr.drawn + tp.drawn; seen.tris = tr.tris + tp.tris; seen.verts = tr.verts + tp.verts; seen.els = 0; seen.boxes = 0; seen.propChunks = tp.drawn;
 
+    // a box a kart drives through is taken: gone in a blink, back with a little pop (the TV does the same)
+    const takeScale = (key, x, y, z, r, now, respawn) => {
+      let g = taken.get(key);
+      if (g === undefined || now - g >= respawn || now < g) {
+        const hit = (k) => k && Math.abs(k.y - y) < 2.2 && (k.x - x) ** 2 + (k.z - z) ** 2 < r * r;
+        if (hit(me) || state.others.some(hit)) { g = now; taken.set(key, g); }
+      }
+      if (g === undefined) return 1;
+      const since = now - g;
+      if (since < 0) return 1;
+      if (since < respawn) return 1 - smooth01(since / 0.1);
+      const q = Math.min(1, (since - respawn) / 0.45);
+      return q >= 1 ? 1 : smooth01(q) * (1 + 0.25 * Math.sin(Math.PI * q));
+    };
+
     // item boxes near the kart
     const boxes = model.data.itemBoxes;
     for (let i = 0; i < boxes.length; i++) {
@@ -441,8 +459,10 @@ export function createRally3D(opts) {
       if (cull && !sphereVisible(cull, p.x, p.y + 1.3, p.z, 1.3)) continue;
       seen.boxes++;
       const a = state.t * 1.6 + i;
+      const ts = takeScale('b' + i, p.x, p.y + 0.6, p.z, 1.7, state.t, 6);
+      if (ts < 0.01) continue;
       const bp = [p.x, p.y + 0.75 + (0.5 + 0.5 * Math.sin(a * 1.5)) * 0.07, p.z];
-      if (!(full && full.fit('itemBox', bp, a, 0.08, 1.3))) drawAt(meshes.box, bp, a, 0.08, 1, neutral);   // just clear of the road, as on the TV
+      if (!(full && full.fit('itemBox', bp, a, 0.08, 1.3 * ts))) drawAt(meshes.box, bp, a, 0.08, ts, neutral);   // just clear of the road, as on the TV
     }
 
     // Santa's sleigh and the presents he drops (santa.js, at the server tick of the shown kart)
@@ -454,6 +474,11 @@ export function createRally3D(opts) {
       if (cull && !sphereVisible(cull, d.x, d.y, d.z, 1.5 * Math.max(d.sx, d.sy, d.sz) + 0.5)) continue;     // unit meshes reach 1.5 from their pivot (the deck)
       seen.els++;
       const blend = d.alpha != null && d.alpha < 1;
+      if (d.mesh === 'gift') {
+        const ts = takeScale('g' + Math.round(d.x * 10) + ',' + Math.round(d.z * 10), d.x, d.y - 1.2, d.z, 2.4, eclock, 8);
+        if (ts < 0.01) continue;
+        if (ts < 1) d.sx *= ts, d.sy *= ts, d.sz *= ts;
+      }
       if (full && !blend && d.mesh === 'gift' && full.fit('gift' + (Math.abs(Math.round(d.x * 7 + d.z * 13)) % 3), [d.x, d.y, d.z], d.yaw, d.pitch, 1.3 * d.sx)) continue;   // the TV's gift boxes (by element)
       if (blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
       drawAt(mesh, [d.x, d.y, d.z], d.yaw, d.pitch, [d.sx, d.sy, d.sz], neutral, 0, d.alpha ?? 1);

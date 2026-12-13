@@ -457,9 +457,20 @@ public sealed partial class PopArenaScene
         _geo.AddChild(body); _geo.AddChild(lidN);
         DrawStats += CountMeshes(body) + CountMeshes(lidN);
         _giftLids[e.Index] = (lidN, lidN.Position);
+        float respawn = e.Data.V("respawn", 12f);
         _updaters.Add((f, age, dt) =>
         {
             float bob = 0.12f * MathF.Sin(f.Ck * 2.2f + e.X);
+            // taken: the box is gone in a blink (its lid flies off and fades), back with a little pop when the sim respawns it
+            float bs = 1f, ls = 1f;
+            if (_giftLidAt.TryGetValue(e.Index, out double g0))
+            {
+                float a = (float)(_clock - g0);
+                if (a >= 0f && a < respawn) { bs = 1f - Mg.Smooth(Math.Clamp(a / 0.1f, 0f, 1f)); ls = 1f - Mg.Smooth(Math.Clamp((a - 0.45f) / 0.25f, 0f, 1f)); }
+                else if (a >= respawn) { float q = Math.Clamp((a - respawn) / 0.45f, 0f, 1f); bs = ls = q >= 1f ? 1f : Mg.Smooth(q) * (1f + 0.25f * MathF.Sin(MathF.PI * q)); }
+            }
+            body.Visible = bs > 0.01f; lidN.Visible = ls > 0.01f;
+            body.Scale = Vector3.One * Math.Max(bs, 0.01f); lidN.Scale = Vector3.One * Math.Max(ls, 0.01f);
             body.Position = new Vector3(e.X, Gy(e) + bob, e.Z);
             float k = 0f;
             if (_giftLidAt.TryGetValue(e.Index, out double t0)) { float a = (float)(_clock - t0); if (a >= 0 && a < 1.3f) k = a / 1.3f; }

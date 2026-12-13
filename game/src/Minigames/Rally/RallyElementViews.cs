@@ -15,6 +15,34 @@ namespace PartyElephant.Game.Minigames;
 public sealed partial class RallyTrackScene
 {
     private readonly List<Action<float>> _elementUpdaters = new();
+
+    private sealed class GiftSlot { public Vector3 C; public float Respawn; public float GoneAt = -1e9f; }
+    private readonly List<GiftSlot> _gifts = new();
+    private float _elemT;
+
+    /// <summary>A kart at <paramref name="kartPos"/> opened a gift (the sim's "gift" event): the nearest gift box vanishes until the sim
+    /// respawns it. Returns the box centre, or null when none is near.</summary>
+    public Vector3? TakeGift(Vector3 kartPos)
+    {
+        GiftSlot? best = null; float bd = 8f * 8f;
+        foreach (var g in _gifts)
+        {
+            float d = new Vector2(g.C.X - kartPos.X, g.C.Z - kartPos.Z).LengthSquared();
+            if (d < bd && _elemT - g.GoneAt >= g.Respawn) { bd = d; best = g; }
+        }
+        if (best is null) return null;
+        best.GoneAt = _elemT;
+        return best.C;
+    }
+
+    /// <summary>Scale of a taken box: gone in a blink, back with a little pop once it respawns.</summary>
+    private static float GiftScale(float since, float respawn)
+    {
+        if (since < 0f) return 1f;
+        if (since < respawn) return 1f - Mg.Smooth(Math.Clamp(since / 0.1f, 0f, 1f));
+        float g = Math.Clamp((since - respawn) / 0.45f, 0f, 1f);
+        return g >= 1f ? 1f : Mg.Smooth(g) * (1f + 0.25f * MathF.Sin(MathF.PI * g));
+    }
     public int ElementCount { get; private set; }
 
     private static readonly Color StripeY = new("FFC93C"), StripeK = new("2A2140"), Candy = new("F2364B");
@@ -22,6 +50,7 @@ public sealed partial class RallyTrackScene
     /// <summary>Advances every element visual to the sim's element clock (seconds).</summary>
     public void UpdateElements(float t)
     {
+        _elemT = t;
         foreach (var u in _elementUpdaters) u(t);
     }
 
@@ -538,12 +567,14 @@ public sealed partial class RallyTrackScene
         var c = cols[e.Index % cols.Length];
         var art = RallyProps.Get(e.Index % 3 == 0 ? "wk_gift_box_spin" : e.Index % 3 == 1 ? "wk_gift_box_boost" : "wk_gift_box_sticky");
         MeshInstance3D node;
+        float baseScale = 1f;
         float bottom;      // the model's lowest point below its origin (m, after scaling)
         if (art.FromGlb)
         {
             node = new MeshInstance3D { Name = name, Mesh = art.Near }; Root.AddChild(node);
             float sc = 2.2f / Math.Max(0.5f, art.Height);
             node.Scale = Vector3.One * sc;
+            baseScale = sc;
             bottom = art.Bounds.Position.Y * sc;
         }
         else
@@ -556,7 +587,17 @@ public sealed partial class RallyTrackScene
         float baseY = centre.Y + 0.08f - bottom;
         node.Position = new Vector3(centre.X, baseY, centre.Z);
         int idx = e.Index;
-        _elementUpdaters.Add(t => { node.Position = new Vector3(centre.X, baseY + (0.5f + 0.5f * MathF.Sin(t * 2.2f + idx)) * 0.08f, centre.Z); node.Rotation = new Vector3(0, t * 1.1f + idx, 0); });
+        var slot = new GiftSlot { C = centre, Respawn = e.Data.V("respawn", 8f) };
+        _gifts.Add(slot);
+        _elementUpdaters.Add(t =>
+        {
+            float s = GiftScale(t - slot.GoneAt, slot.Respawn);
+            node.Visible = s > 0.01f;
+            if (!node.Visible) return;
+            node.Scale = Vector3.One * (baseScale * s);
+            node.Position = new Vector3(centre.X, baseY + (0.5f + 0.5f * MathF.Sin(t * 2.2f + idx)) * 0.08f + bottom * (1f - s), centre.Z);
+            node.Rotation = new Vector3(0, t * 1.1f + idx, 0);
+        });
         M(Layer.Glow, centre).Sphere(0.18f, centre + up * 0.15f, new Color("FFE08A"), null, 6);
         AddSite(centre + up * 2f, c.Lightened(0.3f), 10f, 0.9f);
     }
