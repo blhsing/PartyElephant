@@ -19,6 +19,8 @@ public sealed record ServerOptions
     public int DevPort { get; init; } = 47801;
     /// <summary>--web &lt;dir&gt;: phone page folder served by the dev transport (default: web/play found upward).</summary>
     public string? WebRoot { get; init; }
+    /// <summary>--pop-itemtest: Jingle Pop matches run the item play-test (every item and talent in turn; dev and screenshots).</summary>
+    public bool PopItemTest { get; init; }
 
     public static string DefaultDataDir() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PartyElephant");
@@ -37,6 +39,7 @@ public sealed record ServerOptions
                 "--data" => o with { DataDir = Path.GetFullPath(Next()!) },
                 "--no-network" => o with { NoNetwork = true },
                 "--fresh" => o with { Fresh = true },
+                "--pop-itemtest" => o with { PopItemTest = true },
                 "--display-port" => o with { DisplayPort = int.Parse(Next()!) },
                 "--dev-port" => o with { DevPort = int.Parse(Next()!) },
                 "--web" => o with { WebRoot = Path.GetFullPath(Next()!) },

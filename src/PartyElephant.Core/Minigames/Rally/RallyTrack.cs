@@ -11,8 +11,18 @@ namespace PartyElephant.Core.Minigames;
 // u = 3.0 is control point 3, u = 3.5 is halfway to point 4; the loop wraps at u = points.Length.
 
 /// <summary><c>Verge</c> is the soft snow or grass beside the road (see <see cref="RallyEdge.Verge"/>); it is only ever the surface of ground
-/// beyond the road edge, never a section or zone surface.</summary>
-public enum RallySurface { Road, Snow, DeepSnow, Ice, Icing, Boost, Verge, Mud, Slush, Oil, Jelly }
+/// beyond the road edge, never a section or zone surface. <c>Trail</c> is the unpaved ground of a shortcut (dirt, gravel, packed snow, a frozen creek bed):
+/// a little less grip and top speed than the road (see <see cref="RallyTrackModel.SurfaceGrip"/>), the off-road stat gives half of it back.</summary>
+public enum RallySurface { Road, Snow, DeepSnow, Ice, Icing, Boost, Verge, Mud, Slush, Oil, Jelly, Trail }
+
+/// <summary>The looks of an unpaved <see cref="RallySection.Trail"/> (renderers only; the physics come from the section surface).</summary>
+public static class RallyTrails
+{
+    /// <summary>dirt: a rutted logging track through the trees (mud ruts, frozen puddles, roots and logs); snowmobile: a packed-snow sled track
+    /// with cleat marks and marker poles; creek: a frozen creek bed (glassy ice over pebbles, gravel bars, frozen reeds); gravel: a loose
+    /// service track (stones, ruts, fence rails).</summary>
+    public static readonly string[] Styles = ["dirt", "snowmobile", "creek", "gravel"];
+}
 
 /// <summary>What lies at the side of the road. <b>Verge</b> (the default): no wall at all; beyond the road edge the kart drives on a soft
 /// verge (strong drag, little grip, low speed cap) up to <see cref="RallyTrack.VergeMaxDistance"/> (or the section's <c>vergeLimit</c>) from the
@@ -67,6 +77,9 @@ public sealed record RallySection
     public float? VergeLimit { get; init; }
     /// <summary>What the verge is made of, for the renderer: "snow" (default), "grass", "frozen" (lake shore), "rock".</summary>
     public string VergeGround { get; init; } = "snow";
+    /// <summary>An unpaved stretch (renderers only): "" = a paved road with kerbs and lane paint, otherwise one of <see cref="RallyTrails.Styles"/>
+    /// (no paint, no kerbs, ragged edges, ruts and trailside props). Use it with the <c>trail</c> surface.</summary>
+    public string Trail { get; init; } = "";
     /// <summary>Optional scenery hints for the TV art step (the sim ignores them). See <see cref="RallyDressing"/>.</summary>
     public RallyDressing[] Dressing { get; init; } = [];
     /// <summary>Tunnel: height of the roof above the road (m); 0 = open sky. The kart is kept under it (a jump bumps the roof); the TV builds a tunnel and the phone may render darker.</summary>
@@ -426,6 +439,7 @@ public static partial class RallyTrackValidator
             if (s.VergeLimit is { } vl && !(Fin(vl) && vl >= RallyVerge.MinMaxDistance && vl <= RallyVerge.MaxMaxDistance))
                 Err($"sections[{i}].vergeLimit: {RallyVerge.MinMaxDistance}..{RallyVerge.MaxMaxDistance} m from the centreline");
             if (string.IsNullOrWhiteSpace(s.VergeGround)) Err($"sections[{i}].vergeGround: required (snow, grass, frozen, rock)");
+            if (s.Trail is null || (s.Trail != "" && !RallyTrails.Styles.Contains(s.Trail))) Err($"sections[{i}].trail: \"\" (paved) or one of {string.Join(", ", RallyTrails.Styles)}");
             for (int j = 0; j < s.Dressing.Length; j++)
             {
                 var d = s.Dressing[j];

@@ -42,7 +42,7 @@ public sealed partial class RallyTrackScene
     private readonly bool _night;
     private readonly int _players;
 
-    internal enum Layer { Road, Decor, Glow, Twinkle }
+    internal enum Layer { Road, Decor, Glow, Twinkle, Mass }
     private const float ChunkSize = 112f;
     private readonly Dictionary<(Layer, int, int), MgMesh> _chunks = new();
 
@@ -84,6 +84,7 @@ public sealed partial class RallyTrackScene
         Terrain = new RallyTerrain(model, Seed);
         double tA = Log.Now;
         foreach (var piece in model.Pieces) BuildPiece(piece);
+        foreach (var piece in model.Pieces) { BuildTrailGround(piece); BuildZoneGround(piece); }
         double tB = Log.Now;
         foreach (var piece in model.Pieces) BuildSupports(piece);
         double tC = Log.Now;
@@ -95,6 +96,7 @@ public sealed partial class RallyTrackScene
         double t1 = Log.Now;
         BuildLandmarks();
         BuildRails();
+        PlantTunnelTrees();
         foreach (var (zc, zr) in _zones) { Occluders.Add((zc, zr, 14f)); HardOccluders.Add((zc, zr, 14f)); }
         double t2 = Log.Now;
         BuildDressing();
@@ -162,17 +164,6 @@ public sealed partial class RallyTrackScene
         return m.U[lo] + (m.U[lo + 1] - m.U[lo]) * Math.Clamp(t, 0, 1);
     }
 
-    private static RallySurface SurfaceAt(RallyTrack d, float u, float lat)
-    {
-        for (int i = d.SurfaceZones.Length - 1; i >= 0; i--)
-        {
-            var z = d.SurfaceZones[i];
-            if (u >= z.U0 && u <= z.U1 && lat >= z.LatMin && lat <= z.LatMax) return z.Surface;
-        }
-        foreach (var sec in d.Sections) if (u >= sec.U0 && u < sec.U1) return sec.Surface;
-        return RallySurface.Road;
-    }
-
     private static int SectionIndexAt(RallyTrack d, float u)
     {
         for (int i = 0; i < d.Sections.Length; i++) if (u >= d.Sections[i].U0 && u < d.Sections[i].U1) return i;
@@ -217,7 +208,7 @@ public sealed partial class RallyTrackScene
         bool main = m.Parent is null;
         float bias = main ? 0f : 0.035f;
         int segs = m.IsOpen ? m.Count - 1 : m.Count;
-        float[] b = main ? [-1f, -0.94f, -0.8f, -0.5f, -0.03f, 0.03f, 0.5f, 0.8f, 0.94f, 1f] : [-1f, -0.92f, -0.03f, 0.03f, 0.92f, 1f];
+        float[] b = main ? MainCells : RouteCells;
         float slab = 1.15f;
         bool GroundSeg(int idx)
         {
@@ -241,31 +232,16 @@ public sealed partial class RallyTrackScene
             float h0 = pl0.Half, h1 = pl1.Half;
             var mesh = M(Layer.Road, P(m, (s0 + s1) / 2, 0));
 
-            // lateral cells of the road
-            for (int j = 0; j < b.Length - 1; j++)
+            // lateral cells of the road (an unpaved trail is painted by BuildTrailGround; surface zones are painted over these by BuildZoneGround,
+            // so the cells show the section's own surface)
+            for (int j = 0; j < b.Length - 1 && sec.Trail == ""; j++)
             {
                 float l0 = b[j], l1 = b[j + 1], lm = (l0 + l1) / 2;
-                var surf = SurfaceAt(m.Data, um, lm);
-                Color col = Surf(surf, i + j, (s0 + s1) / 2);
+                var surf = sec.Surface;
                 bool edgeCell = j == 0 || j == b.Length - 2;
-                if (surf == RallySurface.Road)
-                {
-                    if (edgeCell) col = EdgeCream with { A = 0.8f };
-                    else if (Math.Abs(lm) < 0.05f) col = (i / 2) % 2 == 0 ? LaneWhite with { A = 0.7f } : RoadA with { A = 0.78f };
-                    else if (i % 2 == 1) col = RoadA.Darkened(0.04f) with { A = 0.78f };
-                }
-                else if (edgeCell && surf != RallySurface.Boost) col = col.Lerp(EdgeCream, 0.45f) with { A = col.A };
-                // snow dust blown onto the shoulder lanes: patchy drifts along the kerbs, heavier where the wind gathers it
-                bool dust = main && surf == RallySurface.Road && Math.Abs(lm) > 0.8f && !edgeCell;
-                float dustAmt = 0f;
-                if (dust)
-                {
-                    float n1 = MathF.Sin(i * 0.37f + (lm < 0 ? 1.3f : 4.1f)) * 0.5f + 0.5f, n2 = MathF.Sin(i * 1.13f + lm * 7f) * 0.5f + 0.5f;
-                    dustAmt = Math.Clamp(0.18f + 0.62f * n1 * (0.5f + 0.5f * n2), 0f, 0.85f);
-                    col = col.Lerp(new Color("EEF3FB"), dustAmt) with { A = 0.9f };
-                }
+                var (col, layer) = PavedCell(surf, i, j, b, s0, s1, main, 0);
                 var yb = up * bias;
-                mesh.Surf = dust && dustAmt > 0.45f ? RallySurfaces.Snow : surf switch { RallySurface.Road => RallySurfaces.Asphalt, RallySurface.Snow or RallySurface.DeepSnow => RallySurfaces.Packed, RallySurface.Ice => RallySurfaces.Ice, RallySurface.Slush => RallySurfaces.Packed, RallySurface.Mud => RallySurfaces.Cobbles, _ => 0 };
+                mesh.Surf = layer;
                 if (surf == RallySurface.Road && edgeCell)
                 {
                     // festive kerb: red and white blocks every 1.5 m, a little raised paint line
@@ -672,15 +648,16 @@ public sealed partial class RallyTrackScene
         var decor = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f)));
         var glow = Mg.Mat("rally_glow", ("energy", 2.4f));
         var twinkle = Mg.Mat("rally_glow", ("energy", 2.6f), ("twinkle", 0.55f));
+        var mass = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f), ("occlude_floor", 0.28f)));     // tunnel hills and linings: semi-transparent at most
         var holder = new Node3D { Name = "Chunks" };
         Root.AddChild(holder);
         foreach (var (key, mesh) in _chunks)
         {
             if (mesh.VertexCount == 0) continue;
             var (layer, cx, cz) = key;
-            var mat = layer switch { Layer.Road => road, Layer.Decor => decor, Layer.Glow => glow, _ => twinkle };
+            var mat = layer switch { Layer.Road => road, Layer.Decor => decor, Layer.Mass => mass, Layer.Glow => glow, _ => twinkle };
             var n = mesh.Instance(mat, $"{layer}_{cx}_{cz}");
-            n.CastShadow = layer is Layer.Road or Layer.Decor ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+            n.CastShadow = layer is Layer.Road or Layer.Decor or Layer.Mass ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
             holder.AddChild(n);
         }
         _chunks.Clear();

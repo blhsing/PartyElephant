@@ -102,7 +102,7 @@ public sealed partial class Session
         var s = new Session(save.State, options);
         var st = s.State;
         st.Settings = (st.Settings ?? new GameSettings()).Normalized(s._opt.KnownMinigames());
-        foreach (var p in st.Players) { p.Connected = p.IsBot; p.Hidden = false; p.PauseWaived = false; }
+        foreach (var p in st.Players) { p.Connected = p.IsBot; p.Hidden = false; p.PauseWaived = false; p.ClearSettings(); }
         st.Players.RemoveAll(p => !p.Registered);
         foreach (var p in st.Players.Where(p => p.Slot < 0).OrderBy(p => p.JoinSeq).ToList()) p.Slot = s.LowestFreeSlot(); // older saves
         st.ResumeTicks = 0;

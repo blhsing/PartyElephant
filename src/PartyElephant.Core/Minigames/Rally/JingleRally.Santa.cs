@@ -10,7 +10,7 @@ namespace PartyElephant.Core.Minigames;
 public partial class JingleRally
 {
     /// <summary>Sleigh height above the highest road under it (m) and its speed (m/s).</summary>
-    public const float SantaAltitude = 24f, SantaSpeed = 45f;
+    public const float SantaAltitude = 24f, SantaSpeed = 32f;      // just ahead of the field, a stately pass rather than a streak
     /// <summary>The landing stretch, in metres ahead of the reference kart, and the path's span around it.</summary>
     public const float SantaLandFrom = 180f, SantaLandTo = 400f, SantaPathBack = 40f, SantaPathAhead = 440f;
     /// <summary>No pass starts when the leader has less than this left to the flag, or less than this many seconds of the finish countdown.</summary>
@@ -81,25 +81,29 @@ public partial class JingleRally
     {
         var rk = _k[SantaReference(pass)];
         float sRef = rk.M.MasterS(rk.Tp.S);
-        // the path: the main loop's centreline, high above the road (the highest of three neighbouring samples, so hills and bridges stay below)
-        const int pts = 11;
-        var hs = new float[pts];
-        var xz = new (float X, float Z)[pts];
-        for (int j = 0; j < pts; j++)
+        // the path: the main loop's centreline sampled every 10 m (and 50 m beyond either end), high above the road (the highest road within
+        // 20 m, so hills and bridges stay below), its plan averaged over ±50 m so turns get wide radii (a hairpin is cut across rather than
+        // traced), one point every 40 m on the wire (13: the phone view stays small); the flown curve rounds the rest off (SantaCurve)
+        const int W = 5, inner = 49, every = 4, raw = inner + 2 * W, pts = (inner - 1) / every + 1;
+        var hs = new float[raw];
+        var xs = new float[raw];
+        var zs = new float[raw];
+        for (int j = 0; j < raw; j++)
         {
-            float s = sRef - SantaPathBack + (SantaPathBack + SantaPathAhead) * j / (pts - 1);
+            float s = sRef - SantaPathBack + (SantaPathBack + SantaPathAhead) * (j - W) / (inner - 1);
             var pl = _m.PositionAt(s, 0f);
-            hs[j] = pl.Y; xz[j] = (pl.X, pl.Z);
+            hs[j] = pl.Y; xs[j] = pl.X; zs[j] = pl.Z;
         }
         var path = new float[pts * 3];
-        for (int j = 0; j < pts; j++)
+        for (int k = 0; k < pts; k++)
         {
-            float h = hs[j];
-            if (j > 0) h = MathF.Max(h, hs[j - 1]);
-            if (j < pts - 1) h = MathF.Max(h, hs[j + 1]);
-            path[j * 3] = xz[j].X; path[j * 3 + 1] = h + SantaAltitude; path[j * 3 + 2] = xz[j].Z;
+            int j = W + k * every;
+            float x = 0, z = 0, wsum = 0, h = float.MinValue;
+            for (int i = j - W; i <= j + W; i++) { float wt = W + 1 - Math.Abs(i - j); x += xs[i] * wt; z += zs[i] * wt; wsum += wt; }
+            for (int i = j - 2; i <= j + 2; i++) h = MathF.Max(h, hs[i]);
+            path[k * 3] = x / wsum; path[k * 3 + 1] = h + SantaAltitude; path[k * 3 + 2] = z / wsum;
         }
-        int dur = Math.Max(Hz * 4, (int)MathF.Round(SantaPath.Length(path) / SantaSpeed * Hz));
+        int dur = Math.Max(Hz * 4, (int)MathF.Round(new SantaCurve(path).Length / SantaSpeed * Hz));
         int t0 = TickNo, t1 = TickNo + dur;
 
         int n = SantaGiftCount(N);

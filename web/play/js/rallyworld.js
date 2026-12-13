@@ -1,5 +1,5 @@
 // Party Elephant phone page: Jingle Rally world dressing for the chase-camera renderer (rally3d.js). Cheap placeholders, built in code from
-// the track data (rallytrack.js pieces, rallyelements.js elements, the `landmarks` list): tunnel roofs, the static parts of the elements
+// the track data (rallytrack.js pieces, rallyelements.js elements, the `landmarks` list): tunnels (bore, hill and masonry portals), the static parts of the elements
 // (pads, belts, rings, cannons, hubs, trapdoor pits), the moving parts as a list of draws for the clock (blades, discs, platforms,
 // bridges, trapdoor plates, snowballs, icicles, gift boxes), and the landmarks (fir, workshop frame, sleigh, lodge, Santa, village).
 // No GL here: it fills a `Geo` (gl3d.js) and returns plain objects, so it also runs under node. The realistic art replaces it later.
@@ -24,27 +24,237 @@ function quad(g, a, b, c, d, n, color) {
 }
 
 // ---------------------------------------------------------------- tunnels
-/** Roof ribbon, arch posts and lamps over every stretch of a piece whose section has a `ceiling` (RallySection.ceiling). */
-export function addTunnels(g, m, detail = 1) {
-  const D = m.data, M = m.count, last = m.isOpen ? M - 1 : M;
-  const postEvery = detail >= 2 ? 4 : 6;
-  for (let k = 0; k < last; k++) {
-    const sec = D.sections[m.section[k]], c = sec.ceiling || 0;
-    if (c <= 0) continue;
-    const k2 = m._nx(k);
-    const P = (kk, d, y) => [m.X[kk] - m.Tz[kk] * d, m.Y[kk] + m.Bank[kk] * d + y, m.Z[kk] + m.Tx[kk] * d];
-    const h0 = m.Half[k] + 1.6, h1 = m.Half[k2] + 1.6;
-    quad(g, P(k, -h0, c), P(k, h0, c), P(k2, h1, c), P(k2, -h1, c), [0, -1, 0], col(C.roof));                  // underside
-    quad(g, P(k, -h0, c + 0.45), P(k, h0, c + 0.45), P(k2, h1, c + 0.45), P(k2, -h1, c + 0.45), UP, col(C.roofTop));   // top
-    for (const sg of [-1, 1]) quad(g, P(k, sg * h0, c), P(k, sg * h0, c + 0.45), P(k2, sg * h1, c + 0.45), P(k2, sg * h1, c), [sg, 0, 0], col(C.roof));
-    const yaw = Math.atan2(m.Tx[k], -m.Tz[k]);
-    if (k % postEvery === 0) for (const sg of [-1, 1]) {
-      const p = P(k, sg * (m.Half[k] + 1.3), c / 2);
-      g.box([0.7, c, 0.7], p, col(C.post), [0, -yaw / DEG, 0]);
+// The light version of RallyTunnels.cs: every run of a piece under a `ceiling` gets a stone-lined bore (walls, a three-facet vault, dressed
+// ribs every 10 m, a dark gutter), a snowy hill over it (plateau level with the headwall, shoulders, rock slopes down to the ground; merged over
+// a neighbouring tunnel, cut back where another road runs), and at each mouth a 3 m deep masonry headwall (piers, a ring of voussoirs with
+// a keystone, the face above the arch, coping with snow and icicles) with two wing walls flaring 35 degrees into the hill.
+const TC = {
+  dressed: hex('DCD5C7'), dressedB: hex('C9C1B2'), key: hex('E6D3AC'), face: hex('8F939C'), faceB: hex('7F8591'), brick: hex('8E3B2B'), brickB: hex('7A3328'),
+  lining: hex('A5A9B6'), liningB: hex('979BAA'), liningW: hex('6F6A64'), rock: hex('A9ADBA'), rockB: hex('9498A7'), snow: hex('F2F6FF'), snowB: hex('E4ECF8'),
+  gutter: hex('2E3138'), ice: hex('BFE9FF'), coping: hex('C9C2B4'), lamp: hex('FFC46A'),
+  // natural bores of the unpaved shortcuts: an ice cave (creek) and a raw rock adit with timber sets (dirt, gravel, snowmobile track)
+  iceA: hex('A9D8F2'), iceB: hex('BFE4F8'), adit: hex('9C9488'), aditB: hex('8D867C'), timber: hex('6E5038'), timberB: hex('7C5B40'),
+};
+const boreKind = (trail) => trail === 'creek' ? 'ice' : trail === 'dirt' || trail === 'gravel' || trail === 'snowmobile' ? 'adit' : '';
+
+function tunnelRuns(m) {
+  const D = m.data, M = m.count, last = m.isOpen ? M - 1 : M, runs = [];
+  let k0 = -1, c = 0, lights = '', kind = '';
+  for (let k = 0; k <= last; k++) {
+    const sec = k < last ? D.sections[m.section[k]] : null;
+    if (sec && (sec.ceiling || 0) > 0) { if (k0 < 0) { k0 = k; c = sec.ceiling; lights = sec.lights || ''; kind = boreKind(sec.trail || ''); } c = Math.max(c, sec.ceiling); continue; }
+    if (k0 < 0) continue;
+    const sb = k < M ? m.S[k] : m.length;
+    runs.push({ sa: m.S[k0], sb, c, warm: lights === 'warm', kind, portalA: true, portalB: !(!m.isOpen && k >= last) });
+    k0 = -1;
+  }
+  return runs;
+}
+
+/** Road samples of every piece near a point (for the room checks of the hills and the wing walls). */
+function roadsNear(m, cx, cz, reach) {
+  const out = [];
+  for (const p of m.pieces || [m]) {
+    for (let k = 0; k < p.count; k++) {
+      if (Math.hypot(p.X[k] - cx, p.Z[k] - cz) > reach) continue;
+      out.push({ x: p.X[k], y: p.Y[k], z: p.Z[k], half: p.Half[k], piece: p.pieceIndex, s: p.S[k], bore: (p.data.sections[p.section[k]].ceiling || 0) > 0 });
     }
-    if (k % 4 === 2 && sec.lights !== 'none') {
-      const p = P(k, 0, c - 0.25);
-      g.box([1.4, 0.18, 1.4], p, col(sec.lights === 'cool' ? C.lampCool : C.lampWarm), [0, -yaw / DEG, 0]);
+  }
+  return out;
+}
+
+function quadF(g, a, b, c, d, color, hint) {
+  // flat quad facing the hint direction
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+  let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const l = Math.hypot(n[0], n[1], n[2]) || 1; n = [n[0] / l, n[1] / l, n[2] / l];
+  if (hint && n[0] * hint[0] + n[1] * hint[1] + n[2] * hint[2] < 0) { n = [-n[0], -n[1], -n[2]]; quad(g, a, d, c, b, n, color); }
+  else quad(g, a, b, c, d, n, color);
+}
+
+const wob = (s, k) => 0.5 * Math.sin(s * 0.17 + k * 2.3) + 0.3 * Math.sin(s * 0.41 + k * 1.1) + 0.2 * Math.sin(s * 1.13 + k * 0.7);
+
+/** Bore profile (lateral fraction, height): walls to half the ceiling, then a three-facet vault. */
+const boreProf = (c) => [[-1, 0], [-1, c * 0.5], [-0.78, c * 0.82], [-0.38, c], [0.38, c], [0.78, c * 0.82], [1, c * 0.5], [1, 0]];
+
+export function addTunnels(g, m, detail = 1) {
+  for (const r of tunnelRuns(m)) {
+    tunnelBore(g, m, r, detail);
+    tunnelHill(g, m, r, detail);
+    if (r.portalA) tunnelPortal(g, m, r, r.sa, true);
+    if (r.portalB) tunnelPortal(g, m, r, r.sb, false);
+  }
+}
+
+function tunnelBore(g, m, r, detail) {
+  const prof = boreProf(r.c), step = detail >= 2 ? 2 : 4;
+  const P = (s, d, y) => { const p = m.positionAt(s, d); return [p.x, p.y + y, p.z]; };
+  for (let s = r.sa; s < r.sb - 0.05; s += step) {
+    const s2 = Math.min(r.sb, s + step), h0 = m.positionAt(s, 0).half, h1 = m.positionAt(s2, 0).half;
+    const rib = !r.kind && ((s - r.sa) % 10) < step && s - r.sa > 3 && r.sb - s > 3;
+    const axis = P((s + s2) / 2, 0, r.c * 0.45);
+    for (let k = 0; k + 1 < prof.length; k++) {
+      const [la, ya] = prof[k], [lb, yb] = prof[k + 1];
+      const color = r.kind === 'ice' ? (k % 2 ? TC.iceA : TC.iceB) : r.kind ? ((k + Math.round(s)) % 2 ? TC.adit : TC.aditB) : rib ? (k % 2 ? TC.dressed : TC.dressedB) : (Math.max(ya, yb) <= r.c * 0.5 && Math.min(ya, yb) === 0 ? TC.liningW : (k % 2 ? TC.lining : TC.liningB));
+      const a = P(s, la * h0, ya), b = P(s, lb * h0, yb), c = P(s2, lb * h1, yb), d = P(s2, la * h1, ya);
+      const mid = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2];
+      quadF(g, a, b, c, d, col(color), [axis[0] - mid[0], axis[1] - mid[1], axis[2] - mid[2]]);
+    }
+    if (!r.kind) for (const sg of [-1, 1]) quadF(g, P(s, sg * (h0 - 0.5), 0.04), P(s, sg * (h0 - 0.05), 0.04), P(s2, sg * (h1 - 0.05), 0.04), P(s2, sg * (h1 - 0.5), 0.04), col(TC.gutter), UP);
+    if (rib && detail >= 1) {
+      const p = P(s, 0, r.c - 0.25), yaw = Math.atan2(m.positionAt(s, 0).tx, -m.positionAt(s, 0).tz);
+      g.box([1.2, 0.16, 1.2], p, col(r.warm ? TC.lamp : C.lampCool), [0, -yaw / DEG, 0]);
+    }
+  }
+  if (r.kind !== 'adit') return;
+  // timber sets every 3.6 m: two props and a cap beam
+  for (let s = r.sa + 2.4, i = 0; s < r.sb - 1.6; s += 3.6, i++) {
+    const p = m.positionAt(s, 0), h = p.half, ph = r.c * 0.82, yaw = Math.atan2(-p.tx, -p.tz) / DEG, tc = col(i % 3 ? TC.timberB : TC.timber);
+    for (const sg of [-1, 1]) g.box([0.34, ph, 0.34], P(s, sg * (h - 0.35), ph / 2), tc, [0, yaw, 0]);
+    g.box([2 * h + 0.1, 0.36, 0.4], P(s, 0, ph + 0.17), tc, [0, yaw, 0]);
+  }
+}
+
+function tunnelHill(g, m, r, detail) {
+  const inset = r.kind ? 0.02 : 1.2, sA = r.sa + inset, sB = r.sb - inset;
+  if (sB - sA < 1) return;
+  const n = Math.max(2, Math.ceil((sB - sA) / (detail >= 2 ? 3 : 5))), top = r.c * 1.36;
+  const mid = m.positionAt((sA + sB) / 2, 0), near = roadsNear(m, mid.x, mid.z, (sB - sA) / 2 + 90);
+  const st = [];
+  for (let j = 0; j <= n; j++) {
+    const s = sA + (sB - sA) * j / n, p = m.positionAt(s, 0), h = p.half, rx = -p.tz, rz = p.tx, cy = p.y;
+    const sides = {};
+    for (const sd of [-1, 1]) {
+      let covered = 0, clip = 999;
+      for (let d = h + 0.5; d < h + 46 && clip > 900; d += 1.5) {
+        const qx = p.x + rx * sd * d, qz = p.z + rz * sd * d;
+        for (const o of near) {
+          if (o.piece === m.pieceIndex && Math.abs(o.s - s) < 34) continue;
+          if (Math.abs(o.y - cy) > top + 2) continue;
+          const dist = Math.hypot(qx - o.x, qz - o.z);
+          if (o.bore) { if (dist < o.half + 1.5) covered = Math.max(covered, d); } else if (dist < o.half + 3.2) clip = Math.min(clip, d - 1.2);
+        }
+      }
+      let plat = Math.max(h + 4.5, h * 12 / 7 + 0.6);
+      if (covered > 0) plat = Math.max(plat, covered + 4);
+      // the hill humps up over the headwalls (level with the parapet at the mouths), a rock cliff under the rim, then a snowy apron
+      let mo = Math.min(1, Math.min(s - sA, sB - s) / 11); mo = mo * mo * (3 - 2 * mo) * r.c * 0.85;
+      const tp = top + mo, w0 = wob(s, sd * 3) * 0.25;
+      const prof = [[0, tp + 0.5 + w0], [h, tp + 0.25 + w0 - mo * 0.06], [plat - 1.4, tp + 0.05 - mo * 0.2], [plat, tp - 0.45 - mo * 0.3]];
+      const yS = prof[3][1] - 1, yC = yS * (0.55 + 0.1 * wob(s * 0.5, sd * 6)), dC = plat + 1 + (yS - yC) / 1.5, dF = dC + (yC + 0.6) / 0.5;
+      prof.push([plat + 1, yS], [dC + wob(s, sd * 13) * 0.6, yC], [(dC + dF) / 2 + wob(s * 0.9, sd * 7) * 0.8, (yC - 0.6) / 2 + wob(s * 1.3, sd * 11) * 0.3], [dF, -0.6], [dF + 1.5, -9]);
+      for (const q of prof) if (q[0] > clip) q[0] = Math.max(clip, h + 0.6);
+      if (clip < 900) prof[prof.length - 1] = [Math.max(clip, h + 0.6), -9];
+      sides[sd] = prof;
+    }
+    st.push({ p, rx, rz, sides });
+  }
+  const Pt = (o, sd, k) => { const [d, y] = o.sides[sd][k]; return [o.p.x + o.rx * sd * d, o.p.y + y, o.p.z + o.rz * sd * d]; };
+  for (let j = 0; j + 1 < st.length; j++) {
+    const a = st[j], b = st[j + 1];
+    for (const sd of [-1, 1]) {
+      const cnt = a.sides[sd].length;
+      for (let k = 0; k + 1 < cnt; k++) {
+        const p0 = Pt(a, sd, k), p1 = Pt(a, sd, k + 1), p2 = Pt(b, sd, k + 1), p3 = Pt(b, sd, k);
+        const steep = Math.abs(p1[1] - p0[1]) > 0.75 * Math.hypot(p1[0] - p0[0], p1[2] - p0[2]);
+        const color = !steep || k < 2 ? ((j + k) % 2 ? TC.snow : TC.snowB) : ((j + k) % 2 ? TC.rock : TC.rockB);
+        quadF(g, p0, p1, p2, p3, col(color), [a.rx * sd, 0.9, a.rz * sd]);
+      }
+    }
+  }
+  // rock-cut end faces beside and above the headwalls
+  for (const [o, dirS, portal] of [[st[0], -1, r.portalA], [st[st.length - 1], 1, r.portalB]]) {
+    const out = [o.p.tx * dirS, 0, o.p.tz * dirS], wh = o.p.half * 12 / 7, wallTop = r.c * 11.45 / 8;
+    const nat = portal && r.kind, hh = o.p.half, arch = (d) => d >= hh ? -9 : r.c * 0.5 + r.c * 0.5 * Math.sqrt(Math.max(0, 1 - (d * d) / (hh * hh)));
+    for (const sd of [-1, 1]) {
+      const prof = o.sides[sd];
+      for (let k = 0; k + 1 < prof.length; k++) {
+        if (nat && prof[k][0] < hh + 0.5) {
+          // a natural mouth: the hill's face comes down to the arch of the bore
+          for (let u = 0; u < 4; u++) {
+            const q = [u / 4, (u + 1) / 4].map((f) => { const d = prof[k][0] + (prof[k + 1][0] - prof[k][0]) * f, y = prof[k][1] + (prof[k + 1][1] - prof[k][1]) * f; return [d, y, Math.min(arch(d), y)]; });
+            if (q[0][1] <= q[0][2] && q[1][1] <= q[1][2]) continue;
+            const P3 = (d, y) => [o.p.x + o.rx * sd * d, o.p.y + y, o.p.z + o.rz * sd * d];
+            quadF(g, P3(q[0][0], q[0][1]), P3(q[1][0], q[1][1]), P3(q[1][0], q[1][2]), P3(q[0][0], q[0][2]), col(r.kind === 'ice' ? (u % 2 ? TC.iceA : TC.iceB) : (u % 2 ? TC.adit : TC.aditB)), out);
+          }
+          continue;
+        }
+        const low = !nat && portal && prof[k + 1][0] <= wh ? wallTop - 0.3 : -9;
+        if (prof[k][1] < low && prof[k + 1][1] < low) continue;
+        const p0 = Pt(o, sd, k), p1 = Pt(o, sd, k + 1);
+        quadF(g, p0, p1, [p1[0], o.p.y + Math.min(low, prof[k + 1][1]), p1[2]], [p0[0], o.p.y + Math.min(low, prof[k][1]), p0[2]], col(k % 2 ? TC.rock : TC.rockB), out);
+      }
+    }
+  }
+}
+
+function tunnelPortal(g, m, r, s, entry) {
+  const p = m.positionAt(s, 0), h = p.half, c = r.c, sx = h / 7, sy = c / 8;
+  const o = [p.tx * (entry ? -1 : 1), 0, p.tz * (entry ? -1 : 1)], lat = [-o[2], 0, o[0]];
+  const yawDeg = Math.atan2(-lat[2], lat[0]) / DEG;            // box X along the face
+  const at = (l, f, y) => [p.x + lat[0] * l + o[0] * f, p.y + y, p.z + lat[2] * l + o[2] * f];
+  if (r.kind === 'adit') {
+    // the timber portal of an adit: two log posts, a cap log with a snow load
+    for (const sd of [-1, 1]) g.box([0.8, c + 0.6, 0.8], at(sd * (h + 0.5), 0.3, (c + 0.6) / 2), col(TC.timber), [0, yawDeg, 0]);
+    g.box([2 * h + 2.4, 0.8, 0.8], at(0, 0.3, c + 0.45), col(TC.timberB), [0, yawDeg, 0]);
+    g.box([2 * h + 2.2, 0.45, 1.1], at(0, 0.3, c + 1.05), col(TC.snow), [0, yawDeg, 0]);
+    return;
+  }
+  if (r.kind === 'ice') {
+    // a fringe of icicles under the ice arch
+    for (let i = 0; i < 9; i++) {
+      const f = -0.85 + 1.7 * i / 8, len = 0.5 + 0.8 * Math.abs(Math.sin(i * 2.3));
+      g.box([0.16, len, 0.16], at(f * h, 0.15, c * 0.5 + c * 0.5 * Math.sqrt(1 - f * f) - len / 2), col(TC.ice), [0, yawDeg, 0]);
+    }
+    return;
+  }
+  const W = 12 * sx, top = 10.75 * sy, face = r.warm ? TC.brick : TC.face, faceB = r.warm ? TC.brickB : TC.faceB;
+  // piers either side of the opening (3 m deep), the face above the arch, the arch ring of voussoirs with a keystone
+  for (const sd of [-1, 1]) {
+    g.box([W - h, top, 3], at(sd * (h + W) / 2, -1, top / 2), col(sd > 0 ? face : faceB), [0, yawDeg, 0]);
+    g.box([1.1 * sx, 3.6 * sy, 0.7], at(sd * (h + 0.55 * sx), 0.36, 1.8 * sy), col(TC.dressed), [0, yawDeg, 0]);         // quoins
+    g.box([1.2 * sx, top + 0.4, 3.6], at(sd * (W + 0.3 * sx), -0.8, (top + 0.4) / 2), col(TC.dressedB), [0, yawDeg, 0]);     // end pilasters
+  }
+  const N = 9;
+  for (let i = 0; i < N; i++) {
+    const t0 = Math.PI * i / N, t1 = Math.PI * (i + 1) / N;
+    const ring = [[t0, 0], [t1, 0], [t1, 1.1 + (i === 4 ? 0.5 : 0)], [t0, 1.1 + (i === 4 ? 0.5 : 0)]].map(([t, gr]) => [(7 + gr) * Math.cos(t) * sx, (4 + 4 * Math.sin(t) + gr * Math.sin(t)) * sy]);
+    for (const [f0, f1] of [[0.75, 0]]) {
+      const pts = ring.map(([l, y]) => at(l, f0, y)), back = ring.map(([l, y]) => at(l, f1, y));
+      const cc = col(i === 4 ? TC.key : i % 2 ? TC.dressed : TC.dressedB);
+      quadF(g, pts[0], pts[1], pts[2], pts[3], cc, o);                 // the face of the stone
+      quadF(g, pts[0], pts[1], back[1], back[0], cc, [-o[0], -1, -o[2]]);  // its soffit
+    }
+    // the spandrel face behind the ring, up to the top of the wall
+    const e0 = ring[3], e1 = ring[2];
+    quadF(g, at(e0[0], 0.5, e0[1]), at(e1[0], 0.5, e1[1]), at(e1[0], 0.5, top), at(e0[0], 0.5, top), col(i % 2 ? face : faceB), o);
+  }
+  // string course, parapet and coping with snow; icicles under the arch
+  g.box([2 * W + 1.4, 0.26 * sy, 0.7], at(0, 0.72, top - 0.12), col(TC.coping), [0, yawDeg, 0]);
+  g.box([2 * W + 0.9, 0.5 * sy, 0.75], at(0, 0.2, top + 0.25 * sy), col(face), [0, yawDeg, 0]);
+  g.box([2 * W + 1.5, 0.2, 1.05], at(0, 0.2, top + 0.6 * sy), col(TC.coping), [0, yawDeg, 0]);
+  g.box([2 * W + 1.6, 0.35, 1.15], at(0, 0.2, top + 0.6 * sy + 0.25), col(TC.snow), [0, yawDeg, 0]);
+  for (let i = 0; i < 9; i++) {
+    const t = Math.PI * (0.2 + 0.6 * i / 8), len = 0.3 + 0.5 * Math.abs(Math.sin(i * 2.3));
+    g.box([0.12, len, 0.12], at(7 * Math.cos(t) * sx, 0.7, (4 + 4 * Math.sin(t)) * sy - len / 2), col(TC.ice), [0, yawDeg, 0]);
+  }
+  // wing walls, out and forward, sloping down (only where no road needs the room)
+  const near = roadsNear(m, p.x, p.z, 40);
+  for (const sd of [-1, 1]) {
+    const a = 35 * DEG, dir = [lat[0] * sd * Math.cos(a) + o[0] * Math.sin(a), 0, lat[2] * sd * Math.cos(a) + o[2] * Math.sin(a)];
+    const ox = p.x + lat[0] * sd * (W + 0.35 * sx), oz = p.z + lat[2] * sd * (W + 0.35 * sx);
+    let ok = true;
+    for (let t = 0; t <= 9 && ok; t += 1) for (const q of near) {
+      if (q.piece === m.pieceIndex && Math.abs(q.s - s) < 4) continue;
+      if (Math.abs(q.y - p.y) > c * 1.5) continue;
+      if (Math.hypot(ox + dir[0] * t - q.x, oz + dir[2] * t - q.z) < q.half + 1.6) { ok = false; break; }
+    }
+    if (!ok) continue;
+    const wy = Math.atan2(-dir[2], dir[0]) / DEG;
+    for (let i = 0; i < 4; i++) {
+      const t = 1 + i * 2, hgt = (10 - 8.2 * (t / 8)) * sy;
+      g.box([2.05, hgt, 1.1], [ox + dir[0] * t, p.y + hgt / 2, oz + dir[2] * t], col(i % 2 ? face : faceB), [0, wy, 0]);
+      g.box([2.1, 0.3, 1.4], [ox + dir[0] * t, p.y + hgt + 0.15, oz + dir[2] * t], col(TC.snow), [0, wy, 0]);
     }
   }
 }

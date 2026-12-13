@@ -25,14 +25,16 @@ export function parsePopView(m) {
       s: n(me.s), b: n(me.b, 3), iv: n(me.iv), gh: n(me.gh), it: [n(it[0], -1), n(it[1]), n(it[2]), n(it[3], -1), n(it[4]), n(it[5])],
       zr: n(me.zr), zt: n(me.zt, -1), zw: n(me.zw, -1), sk: n(me.sk), tg: n(me.tg, -1), tal: n(me.tal), tc: n(me.tc), sh: n(me.sh), mi: n(me.mi), ho: n(me.ho), lv: n(me.lv), so: n(me.so),
       wn: n(me.wn), inf: n(me.inf), pl: n(me.pl, 1), al: n(me.al, 1), left: n(me.left), or: n(me.or), st: n(me.st), gc: n(me.gc), car: n(me.car),
-      pt: n(me.pt), rl: n(me.rl), pv: n(me.pv), rv: n(me.rv), yk: n(me.yk), tb: n(me.tb),
+      pt: n(me.pt), rl: n(me.rl), pv: n(me.pv), rv: n(me.rv), yk: n(me.yk), tb: n(me.tb), fx: n(me.fx), ap: n(me.ap),       // ap: the victory cruise's autopilot drives (server-owned)
     },
-    near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), b: n(o.b, 3), car: n(o.car), gh: n(o.gh), iv: n(o.iv), sh: n(o.sh), ho: n(o.ho), pt: n(o.pt), rl: n(o.rl) })),
+    near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), b: n(o.b, 3), car: n(o.car), gh: n(o.gh), iv: n(o.iv), sh: n(o.sh), ho: n(o.ho), pt: n(o.pt), rl: n(o.rl), fx: n(o.fx) })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z), b: n(o.b, 3), s: n(o.s) })) : null,
     pj: (Array.isArray(m.pj) ? m.pj : []).map((p) => ({ ty: n(p.ty), o: n(p.o, -1), x: n(p.x), y: n(p.y), z: n(p.z), a: n(p.a), x2: n(p.x2), z2: n(p.z2) })),
     bd: Array.isArray(m.bd) ? m.bd : null, br: Array.isArray(m.br) ? m.br : null, sg: Array.isArray(m.sg) ? m.sg : null, gs: Array.isArray(m.gs) ? m.gs : null,
     full: m.arena != null ? { arena: String(m.arena), tl: n(m.tl, 210), sd: typeof m.sd === 'number' ? m.sd : null, pc: Math.max(1, n(m.pc, 1) | 0) } : null,
     sa: parseSanta(m.sa),          // Santa's flyover: undefined = unchanged (santa.js)
+    w: typeof m.w === 'number' ? m.w : -1,                  // the winner's player id once the match is decided (-1 before)
+    cel: typeof m.cel === 'number' ? m.cel : -1,            // seconds left of the victory cruise (-1 while playing): every phone follows the winner
   };
 }
 
@@ -43,7 +45,7 @@ export const boxDown = (bd, i) => !!bd && !!(bd[(i / 30) | 0] & (1 << i % 30));
 export class PopOthers extends OthersStream {
   sample(nowMs, delayMs = 100) {
     const out = super.sample(nowMs, delayMs), last = this.buf[this.buf.length - 1];
-    if (last) for (const [id, o] of out) { const l = last.near.get(id); if (l) { o.b = l.b; o.iv = l.iv; o.sh = l.sh; o.ho = l.ho; o.gh = l.gh; o.car = l.car; } }
+    if (last) for (const [id, o] of out) { const l = last.near.get(id); if (l) { o.b = l.b; o.iv = l.iv; o.sh = l.sh; o.ho = l.ho; o.gh = l.gh; o.car = l.car; o.fx = l.fx; } }
     return out;
   }
   /** Every rival we know of: the 12 nearest of the newest message and the far list (older, positions only) for the rest. [{id,x,z,b,s}] */
@@ -81,3 +83,15 @@ export function makePopWorld(data, pc) {
 /** Item name key for the i18n table (`pop.item.<id>`), and the talent's. */
 export const itemKey = (id) => (id >= 0 && id < ITEM_IDS.length ? 'pop.item.' + ITEM_IDS[id] : '');
 export const talentKey = (id) => (id >= 0 && id < TALENT_IDS.length ? 'pop.talent.' + TALENT_IDS[id] : '');
+
+/** Status bits of a kart (`fx` of the view, PopNear.Fx / PopOwn.Fx): what the 3D view draws on it besides shield and holly. */
+export const FX = { magnet: 1, inflate: 2, love: 4, soot: 8, tow: 16, mirror: 32, boost: 64, ram: 128 };
+/** Orbiting snowballs packed in the status bits. */
+export const fxOrbit = (fx) => ((fx | 0) >> 8) & 3;
+
+/** The guards and status of the own kart for the 3D view, from the server's own-kart message (shield, mirror, holly seconds, the status bits,
+ * the orbit count and the inflate progress). */
+export const meStatus = (sm) => (sm ? { b: sm.b, iv: sm.iv, gh: sm.gh, sh: sm.sh, mi: sm.mi, ho: sm.ho, fx: sm.fx | 0, or: sm.or | 0, inf: sm.inf, lv: sm.lv, so: sm.so } : { b: 3, iv: 0, gh: 0, sh: 0, mi: 0, ho: 0, fx: 0, or: 0, inf: 0, lv: 0, so: 0 });
+
+/** One rival for the 3D view from an interpolated sample (PopOthers.sample). */
+export const rivalState = (id, o, slot) => ({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot, b: o.b ?? 3, iv: o.iv || 0, sh: o.sh || 0, ho: o.ho || 0, gh: o.gh || 0, fx: o.fx || 0 });

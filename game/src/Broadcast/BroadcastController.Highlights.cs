@@ -27,6 +27,13 @@ public partial class BroadcastController
         if (CrowdOn(s)) Crowd.Event(ev);
     }
 
+    /// <summary>A kart game was just won on the track (the winner's celebration starts): the crowd cheers now, before the results.</summary>
+    public void WinnerMoment(int playerId)
+    {
+        if (_runGame is null || _s is not { } s || !CrowdOn(s)) return;
+        Crowd.Event(EventFeed.Winner(_runGame, (int)GameClient.Instance.FrameTick, playerId, s.Players.FirstOrDefault(p => p.Id == playerId)?.Name));
+    }
+
     public void ReplayEnded()
     {
         if (_director is null) return;

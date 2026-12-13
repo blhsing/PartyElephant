@@ -20,7 +20,8 @@ namespace PartyElephant.Game.Minigames;
 /// </summary>
 public partial class PopView
 {
-    private readonly HighlightDirector _hl = new();
+    private readonly HighlightDirector _hl = new() { MinShotSeconds = 2.8, UrgentMinShotSeconds = 1.5 };
+    private HlShot? _hlLastShot;
     private readonly ReplayDirector _rd = new(20);
     private readonly CamRigs _pipRigs = new(), _repRigs = new(), _hlRigs = new();
     private PopTrackLayer? _repTracks;
@@ -220,20 +221,22 @@ public partial class PopView
 
     // ------------------------------------------------------------------ every frame
 
-    private static HlKart ToHl(K k) => new(k.Id, ToNum(k.Pos), k.CamYaw, k.Speed, k.State, k.Place);
+    private static HlKart ToHl(K k) => new(k.Id, ToNum(k.CamPos), k.CamYaw, k.Speed, k.State, k.Place);
 
     /// <summary>Before the cameras: decides what is on air (live highlight shot, replay, inset) and updates the overlay.</summary>
     private void HlUpdate(double dt, PopFrame f, bool started)
     {
         if (_ov is null || !_hlSceneReady) return;
-        _hlOn = !Practice && !_split && started && !Ended && f.Tm > 4f && !Args.Has("hl-off");
+        _hlOn = !Practice && !_split && started && !Ended && f.Tm > 4f && !Args.Has("hl-off") && !_dir.Celebrating;       // the winner's celebration shot is not interrupted
         _hl.Enabled = _hlOn; _rd.Enabled = _hlOn;
         if (Ended && !_reelStarted && _rd.Busy) _rd.Skip();   // the winner shot comes first; the reel follows after 1.4 s
         foreach (var k in _list) if (k.Has) _hlField[k.Id] = ToHl(k);
 
+        _hl.Hold = Age - _lastCutAt < 1.05 || _rd.Busy;     // no two cuts within a second: a highlight (or replay) waits for the one before
         _hl.Update(dt, _hlField);
         bool shotLive = _hl.Current is { } cs && cs.Priority >= 70;
-        _rd.Update(dt, _simNow, _hlOn && !shotLive);
+        bool calm = Age - _lastCutAt > 1.05;
+        _rd.Update(dt, _simNow, _hlOn && !shotLive && calm && !_hl.Cut && !ItFeaturing);
         _hl.Hold = false;
 
         if (_hl.Current is { } cur && cur.No != _seenShot) { _seenShot = cur.No; _statShots++; HlAnnounce(cur.Cause, bug: true, lowerThird: true); }
@@ -410,7 +413,7 @@ public partial class PopView
         var pos2 = LimitElevation(LimitMin(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, 10f), subjPt, 5.2f), subjPt, 38);
         var repKarts = _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)).ToList();
         pos2 = GuardMount(_repMount, HashCode.Combine(_rd.SegmentIndex, actor), pos2, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), 1.9f, dt, SubjectHidden, repKarts, out bool rsw, out _);
-        if (rsw) { _rcPlaced = false; _cutFlash = Math.Max(_cutFlash, 0.45f); _visBadSince = -1; }
+        if (rsw) { NoteCut("replay-mount-switch"); _rcPlaced = false; _cutFlash = Math.Max(_cutFlash, 0.45f); _visBadSince = -1; }
         if (_repFb)
         {
             var afw = new Vector3(Mathf.Sin(sa.Value.Pt), 0, -Mathf.Cos(sa.Value.Pt));
@@ -430,7 +433,9 @@ public partial class PopView
         if (_hlStats && _rd.Info is { } dbg) Log.Info("pop", $"replay cam rig={seg.Rig} actor=({sa.Value.X:0.0},{sa.Value.Y:0.0},{sa.Value.Z:0.0}) cam=({_rcPos.X:0.0},{_rcPos.Y:0.0},{_rcPos.Z:0.0}) dist={(_rcPos - subjPt).Length():0.0} fov={_rcFov:0}");
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, Vector3.Up);
+        if (!_rcPlaced && _jKind != "Replay") NoteCut("replay-start");
         JitterSample("Replay", dt, !_rcPlaced || _cutFlash > 0.95f);
+        FlushCuts("Replay");
         if (!_repFb)
         {
             if (SubjectVisible(new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z))) _repBad = 0;
@@ -517,7 +522,7 @@ public partial class PopView
             if (_rd.Info is { Reel: false }) { _hot[ev.Actor] = Age + 0.5; if (ev.Other >= 0) _hot[ev.Other] = Age + 0.5; }
         }
         bool replayPip = _rd.Busy && _rd.Info is { Reel: false };
-        _ov.PipOn = replayPip || (_hl.Pip is not null && !_rd.Busy);
+        _ov.PipOn = !_dir.Celebrating && (replayPip || (_hl.Pip is not null && !_rd.Busy));   // the winner's celebration has the screen to itself
         if (replayPip) { _ov.PipLabel = I18n.T("mgScenes.hl.live"); _ov.PipColor = Mg.Red; }
         else if (_hl.Pip is { } pp) { _ov.PipLabel = HlLabel(pp.Cause.Kind); _ov.PipColor = HlColor(pp.Cause.Kind); }
         if (_pipVp is not null) _pipVp.RenderTargetUpdateMode = _ov.PipOn || _ov.PipVisible ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
@@ -530,9 +535,12 @@ public partial class PopView
     /// <summary>The main picture's camera for the highlight shot on air; false = nothing to film, the normal director decides.</summary>
     private bool HlLivePose(double dt, ref Vector3 pos, ref Vector3 look, ref float fov, ref float posRate, ref float lookRate, ref string label, ref bool cut)
     {
-        if (_ov is null || _hl.Current is not { } s || !_hlField.TryGetValue(s.Subject, out var sub)) { _hlRigs.Reset(); return false; }
+        // a shot that just ended stays on air for up to 1.4 s (its last moment) in case the next highlight follows at once: no flash of the normal director in between
+        if (_hl.Current is { } curShot) _hlLastShot = curShot;
+        var shotOnAir = _hl.Current ?? (_hlLastShot is { } ls && _hl.Now - ls.End < 1.4 ? ls : null);
+        if (_ov is null || shotOnAir is not { } s || !_hlField.TryGetValue(s.Subject, out var sub)) { _hlRigs.Reset(); return false; }
         HlKart? other = s.Other >= 0 && _hlField.TryGetValue(s.Other, out var o) ? o : null;
-        var rin = new RigIn(s.Rig, _hl.Now - s.Start, sub, other, s.Anchor, s.Fwd0, s.Side, s.Rail?.Pos, s.Anchor, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sub.Pos.X, sub.Pos.Z));
+        var rin = new RigIn(s.Rig, Math.Min(_hl.Now, s.End) - s.Start, sub, other, s.Anchor, s.Fwd0, s.Side, s.Rail?.Pos, s.Anchor, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sub.Pos.X, sub.Pos.Z));
         var pose = _hlRigs.Compute(rin, dt);
         pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z);
         look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
@@ -540,7 +548,7 @@ public partial class PopView
         posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;
         lookRate = pose.LookRate;
         label = I18n.T("mgScenes.hl.cam." + s.Rig);
-        if (_hl.Cut && s.No == _hl.ShotNo) { cut = true; _hlRigs.Reset(); }
+        if (_hl.Cut && s.No == _hl.ShotNo) { cut = true; NoteCut($"highlight-shot:{s.Rig}"); _hlRigs.Reset(); }
         return true;
     }
 

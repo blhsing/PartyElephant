@@ -66,6 +66,8 @@ public sealed partial class RallyTrackScene
             // the camera must also stand clear of the ground
             float g = Terrain.Height(pos.X, pos.Z);
             if (pos.Y < g + 2.2f) { pos.Y = g + 2.6f; bad = Blockedness(pos, tg); }
+            float hill = MassFloor(pos, 2.2f);           // never inside a tunnel hill
+            if (pos.Y < hill) { pos.Y = hill + 0.4f; bad = Blockedness(pos, tg); }
             bool moved = false;
             if (bad > 2)
             {

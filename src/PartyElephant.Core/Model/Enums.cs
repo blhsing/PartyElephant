@@ -14,6 +14,9 @@ public enum PauseReason
     HostUnfocused,
     /// <summary>The host paused (also used while the host settings menu is open).</summary>
     Manual,
+    /// <summary>An active player opened the settings sheet on their phone during the minigame (countdown or play).
+    /// Ends when they close it, after <see cref="SessionOptions.SettingsPauseSeconds"/>, or when the wait is skipped.</summary>
+    PhoneSettings,
 }
 
 /// <summary>What happens when the optional time limit passes during a minigame.</summary>

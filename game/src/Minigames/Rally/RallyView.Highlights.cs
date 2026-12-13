@@ -175,12 +175,12 @@ public partial class RallyView
         _rd.Record(_simNow, _frameBuf);
     }
 
-    private void HlPush(HlEvent ev, bool live, bool replay)
+    private void HlPush(HlEvent ev, bool live, bool replay, bool reelOnly = false)
     {
         if (!_hlOn || _ov is null) return;
         int p = HlTable.Priority(ev);
         bool a = live && _hl.Push(ev, _hlField);
-        bool b = replay && _rd.Offer(ev, p);
+        bool b = replay && _rd.Offer(ev, p, reelOnly);
         if (_hlStats && (a || b)) Log.Info("rally", $"hl event {ev.Kind} actor={ev.Actor} other={ev.Other} prio={p} live={a} replay={b} t={ev.Time:0.00}");
         if (a || b) { _hot[ev.Actor] = Age + 3.2; if (ev.Other >= 0) _hot[ev.Other] = Age + 3.2; }
     }
@@ -224,7 +224,7 @@ public partial class RallyView
                 if ((int)v == 1)
                 {
                     _firstFinishId = k.Id; _firstFinishAt = _simNow; _firstFinishTime = k.FinishTime;
-                    HlPush(new HlEvent(HlKind.Finish, t, k.Id, -1, pos, 1, 1), true, true);
+                    HlPush(new HlEvent(HlKind.Finish, t, k.Id, -1, pos, 1, 1), false, true, reelOnly: true);   // live: the celebration shot; the clip waits for the reel
                 }
                 else if ((int)v == 2 && _firstFinishId >= 0 && _simNow - _firstFinishAt < 1.2 && Find(_firstFinishId) is { } w)
                     HlPush(new HlEvent(HlKind.PhotoFinish, t, w.Id, k.Id, new SNum.Vector3(w.Pos.X, w.Pos.Y, w.Pos.Z), (float)(_simNow - _firstFinishAt), 1), true, true);
@@ -294,7 +294,7 @@ public partial class RallyView
     private void HlUpdate(double dt, RallyFrame f, bool started)
     {
         if (_ov is null || !_hlSceneReady) return;
-        _hlOn = !Practice && !_split && started && !Ended && f.Tm > 4f && !Args.Has("hl-off");
+        _hlOn = !Practice && !_split && started && !Ended && f.Tm > 4f && !Args.Has("hl-off") && !_dir.Celebrating;       // the winner's celebration shot is not interrupted
         _hl.Enabled = _hlOn; _rd.Enabled = _hlOn;
         foreach (var k in _list) if (k.Has) _hlField[k.Id] = ToHl(k);
         HlForced();
@@ -556,7 +556,7 @@ public partial class RallyView
 
         // inset: the live race while a replay plays, or a second action while the leader's shot is on
         bool replayPip = _rd.Busy && _rd.Info is { Reel: false };
-        _ov.PipOn = replayPip || (_hl.Pip is not null && !_rd.Busy);
+        _ov.PipOn = !_dir.Celebrating && (replayPip || (_hl.Pip is not null && !_rd.Busy));   // the winner's celebration has the screen to itself
         if (replayPip) { _ov.PipLabel = I18n.T("mgScenes.hl.live"); _ov.PipColor = Mg.Red; }
         else if (_hl.Pip is { } pp) { _ov.PipLabel = HlLabel(pp.Cause.Kind); _ov.PipColor = HlColor(pp.Cause.Kind); }
         if (_pipVp is not null) _pipVp.RenderTargetUpdateMode = _ov.PipOn || _ov.PipVisible ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;

@@ -184,6 +184,7 @@ public partial class Autoplay : Node
     private void Playing(SessionView s, double t)
     {
         var c = GameClient.Instance;
+        if (Args.Value("autoplay-settings-pause") is { Length: > 0 } sp) { SettingsPause(s, t, sp); return; }
         if (s.Round != 1 && s.Round != 2) return;
         if (t > 5 && !s.Paused && Once($"pause{s.Round}")) { _pausedAt = Log.Now; Do("pause", c.Pause); return; }
         if (_pausedAt > 0 && s.Paused)
@@ -200,6 +201,35 @@ public partial class Autoplay : Node
             if (p > 2.5 && Once($"resume{s.Round}")) { _pausedAt = -1; Do("resume", c.Resume); }
         }
     }
+
+    /// <summary>
+    /// <c>--autoplay-settings-pause=S[,HOLD]</c> (replaces the host pause of round 1): S seconds into round 1, the first
+    /// scripted human opens its phone's settings sheet (`settings {open: true}`, which pauses the game for everyone),
+    /// and closes it HOLD seconds later (default 6), so the TV shows the waiting overlay and then the 3-2-1.
+    /// </summary>
+    private void SettingsPause(SessionView s, double t, string arg)
+    {
+        if (s.Round != 1) return;
+        var parts = arg.Split(',');
+        double at = double.TryParse(parts[0], System.Globalization.CultureInfo.InvariantCulture, out var a) ? a : 6;
+        double hold = parts.Length > 1 && double.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out var hv) ? hv : 6;
+        var h = _humans.FirstOrDefault(x => x.Phone.Open && x.Id is not null);
+        if (h is null) { if (t > at && !_done.Contains("settingsOpen") && Once("settingsNoHuman")) Log.Warn("autoplay", "settings pause: no scripted human (use --autoplay-humans=1 or more)"); return; }
+        if (t > at && Once("settingsOpen"))
+        {
+            _settingsAt = Log.Now;
+            Say(h, "opens the settings sheet (pauses the game)", new { t = "settings", open = true });
+            Shot("SettingsPause", 2.0);
+            if (hold > 16.5) Shot("SettingsPause_skippable", 16.5);
+            return;
+        }
+        if (_settingsAt > 0 && Log.Now - _settingsAt > hold && Once("settingsClose"))
+        {
+            Say(h, "closes the settings sheet", new { t = "settings", open = false });
+            Shot("SettingsResume", 1.5);
+        }
+    }
+    private double _settingsAt = -1;
 
     private void Results(SessionView s, double t)
     {

@@ -6,7 +6,7 @@ using System.Numerics;
 // compile these files too (tests\PartyElephant.Tests links game\src\Minigames\Rally\Logic\*.cs).
 namespace PartyElephant.Game.Rally;
 
-public enum ShotKind { Grid, Leader, Battle, Overview, Crash, FinishLine, Winner }
+public enum ShotKind { Grid, Leader, Battle, Overview, Crash, FinishLine, Winner, Celebrate }
 
 /// <summary>One kart as the director sees it. <paramref name="Progress"/> is the distance driven in metres (laps included).
 /// <paramref name="State"/> is the frame state (0 racing, 1 drifting, 2 airborne, 3 falling, 4 carried, 5 finished, 6 gone).</summary>
@@ -44,17 +44,25 @@ public sealed class RallyShotDirector
 
     private static double MaxDwell(ShotKind k) => k switch
     {
-        ShotKind.Leader => 9, ShotKind.Battle => 9, ShotKind.Overview => 6, ShotKind.Crash => 3.2, ShotKind.FinishLine => 6, _ => 1e9,
+        ShotKind.Leader => 9, ShotKind.Battle => 9, ShotKind.Overview => 6, ShotKind.Crash => 3.2, ShotKind.FinishLine => 6,
+        ShotKind.Celebrate => PartyElephant.Game.Highlights.CamRigs.CelebrateSeconds, _ => 1e9,
     };
 
     /// <summary>A crash or a fall at <paramref name="pos"/> (world) of <paramref name="player"/>; shown if it is worth it.</summary>
     public void Incident(int player, Vector3 pos) => _incident = (player, pos, _now);
 
+    /// <summary>The race was won by <paramref name="player"/>: a <see cref="ShotKind.Celebrate"/> shot of the winner cuts in at once and runs its course
+    /// (<see cref="PartyElephant.Game.Highlights.CamRigs.CelebrateSeconds"/>); afterwards the director films the rest of the race again.</summary>
+    public void Celebrate(int player) => _celeb = (player, _now);
+    private (int Id, double At)? _celeb;
+    /// <summary>True while a celebration shot is wanted (it may still be waiting for its kart).</summary>
+    public bool Celebrating => _celeb is { } c && _now - c.At < PartyElephant.Game.Highlights.CamRigs.CelebrateSeconds;
+
     private double Rest(ShotKind k) => _restUntil.TryGetValue(k, out double u) && u > _now ? 0.45 : 1.0;
 
     /// <summary>One director step. <paramref name="raceTime"/> is the sim's clock (0 on the grid), <paramref name="started"/> turns
     /// true at GO, <paramref name="ended"/> once the race is over.</summary>
-    public void Update(double dt, double raceTime, bool started, bool ended, IReadOnlyList<DirKart> karts, in DirTrack track)
+    public void Update(double dt, double raceTime, bool started, bool ended, IReadOnlyList<DirKart> karts, in DirTrack track, int winner = -1)
     {
         _now += dt;
         ShotAge += dt;
@@ -66,7 +74,13 @@ public sealed class RallyShotDirector
         foreach (var k in karts) if (k.State != 6 && (leader is null || k.Place < leader.Value.Place)) leader = k;
         if (leader is null) return;
         var lead = leader.Value;
-        if (ended) { Switch(new Cand(ShotKind.Winner, 1, lead.Id, -1, lead.Pos)); return; }
+        if (ended)
+        {
+            var wk = lead;
+            foreach (var k in karts) if (k.Id == winner && k.State != 6) wk = k;
+            Switch(new Cand(ShotKind.Winner, 1, wk.Id, -1, wk.Pos));
+            return;
+        }
 
         // ---- candidates
         var cands = new List<Cand> { new(ShotKind.Leader, 1.0 * Rest(ShotKind.Leader), lead.Id, -1, lead.Pos) };
@@ -108,6 +122,10 @@ public sealed class RallyShotDirector
         }
         if (nearestId >= 0 && nearest is < 130 and > -5) cands.Add(new(ShotKind.FinishLine, 2.3 * Rest(ShotKind.FinishLine), nearestId, -1, track.FinishPos));
 
+        // the winner's celebration (in front of the kart, then round it as it drives through): first in line while it lasts, then the race goes on
+        if (_celeb is { } cb && _now - cb.At < PartyElephant.Game.Highlights.CamRigs.CelebrateSeconds)
+            foreach (var k in karts) if (k.Id == cb.Id && k.State != 6) cands.Add(new(ShotKind.Celebrate, 3.0, k.Id, -1, k.Pos));
+
         Cand best = cands[0];
         foreach (var c in cands) if (c.Score > best.Score) best = c;
 
@@ -126,7 +144,7 @@ public sealed class RallyShotDirector
         if (expired) _restUntil[Kind] = _now + 9;
         double curScore = current is { } c2 ? c2.Score * (expired ? 0.3 : 1.15) : 0;     // a bit of loyalty to the shot on air
         if (Kind == ShotKind.Overview && current is null) curScore = 0;
-        bool urgent = best.Kind is ShotKind.FinishLine or ShotKind.Crash && Kind != best.Kind && ShotAge > 1.5;
+        bool urgent = Kind != best.Kind && (best.Kind is ShotKind.FinishLine or ShotKind.Crash && ShotAge > 1.5 || best.Kind == ShotKind.Celebrate);
         if (ShotAge < MinDwell && !urgent) return;
         if (best.Score > curScore) Switch(best);
     }

@@ -54,6 +54,9 @@ public sealed class HighlightDirector
     public bool Enabled { get; set; } = true;
     /// <summary>The main picture is busy with something the director must not cut (a replay): pushes are remembered but no shot starts.</summary>
     public bool Hold { get; set; }
+    /// <summary>Minimum seconds a shot stays on air before a higher-priority event may take over (an urgent one, priority 95 or more, uses the second value). Games with a slower broadcast pace raise them.</summary>
+    public double MinShotSeconds { get; set; } = MinShot;
+    public double UrgentMinShotSeconds { get; set; } = UrgentMinShot;
 
     /// <summary>Ids of the karts the picture is about (for the standings tower highlight).</summary>
     public IEnumerable<int> Involved()
@@ -104,7 +107,7 @@ public sealed class HighlightDirector
         if (best.P >= Current.Priority + PreemptMargin)
         {
             // it outranks the shot on air: it gets the main picture, but only once that shot has had its minimum length (no jarring double cut)
-            if (age >= (best.P >= 95 ? UrgentMinShot : MinShot) && Start(best.E, best.P, field)) _cands.RemoveAt(bi);
+            if (age >= (best.P >= 95 ? UrgentMinShotSeconds : MinShotSeconds) && Start(best.E, best.P, field)) _cands.RemoveAt(bi);
             return;
         }
         if (best.P >= PipMinPriority && Pip is null && best.E.Actor != Current.Subject && best.E.Actor != Current.Other

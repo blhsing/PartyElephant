@@ -39,7 +39,7 @@ public partial class JinglePop
                 _shakeTicks--;
                 if (_shakeTicks == 0) Emit("shakeEnd");
             }
-            else if (_nextShake < _shakeAt.Length && TickNo >= _shakeAt[_nextShake])
+            else if (_nextShake < _shakeAt.Length && TickNo >= _shakeAt[_nextShake] && _celebEnd < 0)
             {
                 _nextShake++;
                 _shakeTicks = (int)(_m.Data.ShakeSeconds * Hz);
@@ -348,7 +348,7 @@ public partial class JinglePop
     {
         int g = _k[a].State == KS.Gremlin ? a : b, o = g == a ? b : a;
         var gk = _k[g]; var ok = _k[o];
-        if (gk.Wound > 0 || ok.State != KS.Alive) return;
+        if (gk.Wound > 0 || ok.State != KS.Alive || _celebEnd >= 0) return;
         float dx = gk.X - ok.X, dz = gk.Z - ok.Z, rr = GremlinRadius + KartRadius;
         if (dx * dx + dz * dz >= rr * rr || MathF.Abs(gk.Y - ok.Y) > 1.5f) return;
         if (ok.Holly > 0) { DestroyGremlin(g, o); return; }

@@ -11,8 +11,10 @@ public static class RallySurfaces
 {
     // layer numbers (UV.x = 10 + layer, so MgMesh.Surf = layer + 1... see MgMesh.U)
     public const int Snow = 1, Packed = 2, Ice = 3, Planks = 4, Cobbles = 5, Steel = 6, Gingerbread = 7, Asphalt = 8, Rock = 9;
+    /// <summary>Unpaved shortcut ground (the small trail arrays, CC0 ambientCG Ground048 and Gravel022, baked by <c>tools/godot/bake_rally_trail.gd</c>).</summary>
+    public const int Dirt = 10, Gravel = 11;
 
-    private static TextureLayered? _albedo, _normal, _orm;
+    private static TextureLayered? _albedo, _normal, _orm, _tAlbedo, _tNormal, _tOrm;
     private static Texture2D? _rockD, _rockN, _rockO;
     private static bool _tried;
 
@@ -24,10 +26,11 @@ public static class RallySurfaces
         _tried = true;
         _albedo = TryLoad("albedo"); _normal = TryLoad("normal"); _orm = TryLoad("orm");
         if (_albedo is null || _normal is null || _orm is null) { _albedo = null; Log.Warn("rally", "surface texture arrays missing: world drawn with vertex colours only"); }
+        _tAlbedo = TryLoad("albedo", "trail"); _tNormal = TryLoad("normal", "trail"); _tOrm = TryLoad("orm", "trail");
     }
 
-    private static TextureLayered? TryLoad(string n) =>
-        ResourceLoader.Exists($"res://assets/minigames/rally/textures/surf_{n}.webp") ? ResourceLoader.Load<TextureLayered>($"res://assets/minigames/rally/textures/surf_{n}.webp") : null;
+    private static TextureLayered? TryLoad(string n, string set = "surf") =>
+        ResourceLoader.Exists($"res://assets/minigames/rally/textures/{set}_{n}.webp") ? ResourceLoader.Load<TextureLayered>($"res://assets/minigames/rally/textures/{set}_{n}.webp") : null;
 
     /// <summary>Gives <paramref name="m"/> the three surface arrays.</summary>
     public static ShaderMaterial Apply(ShaderMaterial m)
@@ -43,6 +46,12 @@ public static class RallySurfaces
         m.SetShaderParameter("rock_albedo", _rockD);
         m.SetShaderParameter("rock_normal", _rockN);
         m.SetShaderParameter("rock_orm", _rockO);
+        if (_tAlbedo is not null && _tNormal is not null && _tOrm is not null)
+        {
+            m.SetShaderParameter("trail_albedo", _tAlbedo);
+            m.SetShaderParameter("trail_normal", _tNormal);
+            m.SetShaderParameter("trail_orm", _tOrm);
+        }
         return m;
     }
 

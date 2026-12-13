@@ -184,6 +184,9 @@ public sealed partial class Session
         p.Connected = connected;
         p.PauseWaived = false;
         if (!connected) p.Hidden = false;
+        // a dropped phone is handled as a disconnect (its own pause reason); a reconnecting phone whose sheet is still
+        // open says so again with `settings {open: true}`
+        if (!connected) p.ClearSettings();
         if (!connected && !p.Registered) { State.Players.Remove(p); _inputs.Remove(p.Id); }
         else _inputs.Remove(p.Id);
         Emit(connected ? "playerConnected" : "playerDisconnected", new { playerId });
