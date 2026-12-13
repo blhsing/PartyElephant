@@ -446,6 +446,7 @@ public partial class RallyView
             new SNum.Vector3(_scene.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z), new SNum.Vector3(sf.X, sf.Y, sf.Z), _scene.StartHalf, _scene.GroundY);
         var pose = _repRigs.Compute(rin, dt);
         var pos2 = new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, _scene.GroundY + 1.2f), pose.Pos.Z);
+        pos2 = LiftOverProps(pos2);
         // never sit inside (or right behind) another kart: lift the camera out of any kart within 4 m
         foreach (var ks in _repState)
         {
@@ -455,12 +456,13 @@ public partial class RallyView
             if (dxz.Length() < 4f && pos2.Y < kp.Y + 3.2f) pos2.Y = kp.Y + 3.2f;
         }
         var look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
-        if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = pose.Fov; _rcPlaced = true; }
+        float repFov = FrameFov(pos2, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), pose.Fov);
+        if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = repFov; _rcPlaced = true; }
         else
         {
             _rcPos = pose.PosRate <= 0 || pose.PosRate >= 40 ? pos2 : _rcPos.Lerp(pos2, Mg.Damp(pose.PosRate, dt));
             _rcLook = _rcLook.Lerp(look, Mg.Damp(Math.Max(pose.LookRate, 3), dt));
-            _rcFov = Mathf.Lerp(_rcFov, pose.Fov, Mg.Damp(4, dt));
+            _rcFov = Mathf.Lerp(_rcFov, repFov, Mg.Damp(4, dt));
         }
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, up);
@@ -583,6 +585,23 @@ public partial class RallyView
     private bool _railArmed;
     private const float RailLiveRange = 46f;
 
+    /// <summary>A lens within about 2.5 m of a crowd member, snowman, pole or string of lights rises over it (never filming through spectators).</summary>
+    private Vector3 LiftOverProps(Vector3 p)
+    {
+        if (_scene is null) return p;
+        for (int k = 0; k < 3 && _scene.NearSolid(p, 2.5f); k++) p.Y += 1.6f;
+        return p;
+    }
+
+    /// <summary>Narrows the lens so the subject (a kart about 1.5 m tall) fills at least about 20 % of the frame height, never below 11 degrees.</summary>
+    private static float FrameFov(Vector3 cam, Vector3 subject, float fov, float want = 0.2f)
+    {
+        float d = (subject + Vector3.Up * 0.7f - cam).Length();
+        if (d < 1f) return fov;
+        float need = Mathf.RadToDeg(2f * MathF.Atan(1.5f / (want * 2f * d)));
+        return Math.Clamp(Math.Min(fov, need), Math.Min(11f, fov), fov);
+    }
+
     private bool HlLivePose(double dt, ref Vector3 pos, ref Vector3 look, ref float fov, ref float posRate, ref float lookRate, ref string label, ref bool cut)
     {
         if (_ov is null || _hl.Current is not { } s || !_hlField.TryGetValue(s.Subject, out var sub)) { _hlRigs.Reset(); return false; }
@@ -602,14 +621,14 @@ public partial class RallyView
         }
         var rin = HlRigIn(s, sub, other, _hl.Now - s.Start);
         var pose = _hlRigs.Compute(rin, dt);
-        pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z);
+        pos = LiftOverProps(new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z));
         look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
-        fov = pose.Fov;
+        fov = FrameFov(pos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov);
         posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;
         lookRate = pose.LookRate;
         label = I18n.T("mgScenes.hl.cam." + s.Rig);
         if (_hl.Cut && s.No == _hl.ShotNo && (s.Rig != CamRig.Rail || railCut)) { cut = true; _hlRigs.Reset(); }
-        if (railCut) { cut = true; _hlRigs.Reset(); pose = _hlRigs.Compute(rin, dt); pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z); look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z); fov = pose.Fov; }
+        if (railCut) { cut = true; _hlRigs.Reset(); pose = _hlRigs.Compute(rin, dt); pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z); look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z); fov = FrameFov(pos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov); }
         return true;
     }
 
@@ -632,9 +651,14 @@ public partial class RallyView
         {
             HlKart? other = p.Other >= 0 && _hlField.TryGetValue(p.Other, out var o) ? o : null;
             var rin = new RigIn(p.Rig, _hl.Now - p.Start, sub, other, p.Anchor, p.Fwd0, p.Side, p.Rail?.Pos, SNum.Vector3.Zero, SNum.Vector3.UnitZ, 8, _scene?.GroundY ?? 0);
+            // the inset always shows the karts of the event: a trackside rig only while its subject is in range, else the chase rig; and it zooms to the framing rule
+            var rig = p.Rig;
+            if (rig == CamRig.Rail && p.Rail is { } prl && new Vector3(sub.Pos.X - prl.Pos.X, sub.Pos.Y - prl.Pos.Y, sub.Pos.Z - prl.Pos.Z).Length() > RailLiveRange) rig = CamRig.Chase;
+            rin = new RigIn(rig, rin.Age, sub, other, p.Anchor, p.Fwd0, p.Side, rig == p.Rig ? p.Rail?.Pos : null, SNum.Vector3.Zero, SNum.Vector3.UnitZ, 8, _scene?.GroundY ?? 0);
             var pose = _pipRigs.Compute(rin, dt);
-            _pipCam.Fov = pose.Fov;
-            _pipCam.LookAtFromPosition(new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, (_scene?.GroundY ?? 0) + 1.2f), pose.Pos.Z), new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), up);
+            var ppos = new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, (_scene?.GroundY ?? 0) + 1.2f), pose.Pos.Z);
+            _pipCam.Fov = FrameFov(ppos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov);
+            _pipCam.LookAtFromPosition(ppos, new Vector3(sub.Pos.X, sub.Pos.Y + 0.8f, sub.Pos.Z).Lerp(new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), 0.5f), up);
         }
     }
 

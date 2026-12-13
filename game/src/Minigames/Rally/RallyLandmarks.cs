@@ -43,9 +43,9 @@ public sealed partial class RallyTrackScene
     private static readonly string[] SantaPieces = ["wk_santa_body", "wk_santa_boots", "wk_santa_chimney", "wk_santa_sack_tunnel", "wk_santa_sleeve_arm", "wk_santa_wave_arm", "wk_santa_belt_ramp"];
 
     /// <summary>Places a landmark piece and keeps dressing out of its footprint (a row of circles covering the rotated bounds).</summary>
-    private void PutLandmarkPiece(string stem, RallyProp art, float x, float gy, float z, float yaw)
+    private void PutLandmarkPiece(string stem, RallyProp art, float x, float gy, float z, float yaw, bool instance = true)
     {
-        Put(stem, new Vector3(x, gy, z), yaw, 1f);
+        if (instance) Put(stem, new Vector3(x, gy, z), yaw, 1f);
         var b = art.Bounds;
         var basis = new Basis(Vector3.Up, yaw);
         float w = b.Size.X, d = b.Size.Z;
@@ -80,7 +80,21 @@ public sealed partial class RallyTrackScene
                     var pa = RallyProps.Get(piece);
                     if (!pa.FromGlb) continue;
                     any = true;
-                    PutLandmarkPiece(piece, pa, l.X, gy, l.Z, -l.Heading + Mathf.Pi);
+                    float pyaw = -l.Heading + Mathf.Pi;
+                    // Santa's waving arm rocks at the shoulder (the Arm node of the art, +-0.29 rad)
+                    if (piece == "wk_santa_wave_arm" && RallyProps.GetParts(piece, "Arm") is { } pm && pm.Parts.TryGetValue("Arm", out var arm))
+                    {
+                        var root = new Node3D { Name = "SantaWave", Position = new Vector3(l.X, gy, l.Z), Rotation = new Vector3(0, pyaw, 0) };
+                        Root.AddChild(root);
+                        if (pm.Static is not null) root.AddChild(new MeshInstance3D { Mesh = pm.Static, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
+                        var armNode = new MeshInstance3D { Name = "Arm", Mesh = arm.Mesh, Transform = arm.Pivot, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
+                        root.AddChild(armNode);
+                        var pivot = arm.Pivot;
+                        _elementUpdaters.Add(t => armNode.Transform = pivot * new Transform3D(new Basis(Vector3.Right, 0.29f * MathF.Sin(3f * t)), Vector3.Zero));
+                        PutLandmarkPiece(piece, pa, l.X, gy, l.Z, pyaw, instance: false);
+                        continue;
+                    }
+                    PutLandmarkPiece(piece, pa, l.X, gy, l.Z, pyaw);
                 }
                 if (any) { LandmarkCount++; continue; }
             }
