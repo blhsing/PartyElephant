@@ -71,7 +71,7 @@ public partial class JingleRally
         if (TickNo > 90 && !waiting && (speed < 1.8f || (MathF.Abs(err) > 2.3f && speed < 6f))) k.BotStuck++; else k.BotStuck = Math.Max(0, k.BotStuck - 2);
         if (k.BotStuck > 70) { k.BotStuck = 0; k.BotMode = 75; k.BotDrifting = false; return Drive(err >= 0 ? -1f : 1f, false, true); }
         // landed or spun round facing away and nearly stopped: turn round by reversing (a forward U-turn at full lock sweeps 15 m sideways, off the road)
-        if (!DebugPlainBots && TickNo > 90 && !waiting && MathF.Abs(err) > 2.0f && speed < 4f) { k.BotStuck = 0; k.BotMode = 45; k.BotDrifting = false; return Drive(err >= 0 ? -1f : 1f, false, true); }
+        if (!DebugPlainBots && TickNo > 90 && !waiting && (MathF.Abs(err) > 2.0f || fx * k.Tp.Tx + fz * k.Tp.Tz < -0.3f) && speed < 4f) { k.BotStuck = 0; k.BotMode = 45; k.BotDrifting = false; return Drive(err >= 0 ? -1f : 1f, false, true); }
         // a trunk or post ahead (off the road, after a shove or a wide line): steer round it, and ease off when it is close
         if (MathF.Abs(err) < 1.4f && TrunkAhead(k, speed, tx, tz) is { } av)
         {
@@ -139,6 +139,8 @@ public partial class JingleRally
         if (hold && vf <= 0.6f) { acc = false; brake = false; }
         if (k.BotLapse > 0) { acc = true; brake = false; }
         if (k.BotMistake > 0 && k.BotMistakeKind == 2 && !hold) acc = false;          // a lift
+        // well off its heading (after a shove, a slide or a spin): lift, and brake when it is far off, until the nose points down its line again
+        if (!DebugPlainBots && vf > 12f && MathF.Abs(corr) > 0.45f && JumpFloor(k, m, s) <= 0f) { acc = false; if (MathF.Abs(corr) > 0.7f && vf > 16f) brake = true; }
         k.BotWait = hold ? 20 : k.BotWait;
 
         // drifting: long corners only

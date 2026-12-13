@@ -639,16 +639,6 @@ public sealed class RallyTrackModel
                 { lo[k] = hi[k] = aim ? Math.Clamp(e.LatMid * Half[k], -(Half[k] - 1.5f), Half[k] - 1.5f) : 0f; forced[k] = true; }
         }
         if (IsOpen) for (int k = 0; k < M; k++) if (k < 5 || k > M - 6) { lo[k] = 0; hi[k] = 0; forced[k] = true; }
-        // how free a bot is to leave the line: 0 on and next to a forced stretch (jumps, pads, rings, timed ground, the open ends), 1 from 48 m away
-        var gap = new float[M];
-        for (int k = 0; k < M; k++) gap[k] = forced[k] ? 0f : 1e6f;
-        for (int round = 0; round < 2; round++)
-        {
-            for (int k = 0; k < M; k++) { int a = Pv(k); if (a != k) gap[k] = MathF.Min(gap[k], gap[a] + _ds); }
-            for (int k = M - 1; k >= 0; k--) { int b = Nx(k); if (b != k) gap[k] = MathF.Min(gap[k], gap[b] + _ds); }
-        }
-        var free = new float[M];
-        for (int k = 0; k < M; k++) free[k] = Math.Clamp((gap[k] - 8f) / 40f, 0f, 1f);
         var d = new float[M];
         var px = new float[M]; var pz = new float[M];
         for (int it = 0; it < 4000; it++)
@@ -665,6 +655,26 @@ public sealed class RallyTrackModel
         }
         // turn the offsets into a path and measure its curvature
         for (int k = 0; k < M; k++) { px[k] = X[k] - Tz[k] * d[k]; pz[k] = Z[k] + Tx[k] * d[k]; }
+        // slippery ground (ice, icing, oil) on the racing line or anywhere across the band: a lane or a pass there slides off, so the bots keep to the line
+        for (int k = 0; k < M; k++)
+        {
+            for (int q = 0; q <= 6 && !forced[k]; q++)
+            {
+                float dq = q == 6 ? d[k] : lo[k] + (hi[k] - lo[k]) * q / 5f;
+                if (SurfaceAt(Project(X[k] - Tz[k] * dq, Z[k] + Tx[k] * dq, k)) is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil) forced[k] = true;
+            }
+        }
+        // how free a bot is to leave the line: 0 on and next to a forced stretch (jumps, pads, rings, timed ground, the open ends, slippery
+        // ground), 1 from 48 m away
+        var gap = new float[M];
+        for (int k = 0; k < M; k++) gap[k] = forced[k] ? 0f : 1e6f;
+        for (int round = 0; round < 2; round++)
+        {
+            for (int k = 0; k < M; k++) { int a = Pv(k); if (a != k) gap[k] = MathF.Min(gap[k], gap[a] + _ds); }
+            for (int k = M - 1; k >= 0; k--) { int b = Nx(k); if (b != k) gap[k] = MathF.Min(gap[k], gap[b] + _ds); }
+        }
+        var free = new float[M];
+        for (int k = 0; k < M; k++) free[k] = Math.Clamp((gap[k] - 8f) / 40f, 0f, 1f);
         var curv = new float[M];
         for (int k = 0; k < M; k++)
         {
