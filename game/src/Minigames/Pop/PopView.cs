@@ -564,6 +564,22 @@ public partial class PopView : MgView
         else DriveTags(_bcastTags!, N > 12 ? 52 : 70, dt);
     }
 
+    /// <summary>True when a tag sits over one of the HUD panels (balloon strip, map, standings, inset): tags never draw over HUD.</summary>
+    private bool InHudPanel(Control tag)
+    {
+        var s = Hud2D.Size;
+        if (s.X < 10) return false;
+        var c = tag.GlobalPosition + tag.Size / 2;
+        float x = c.X / s.X, y = c.Y / s.Y;
+        float left = N > 12 ? 0.29f : 0.23f;
+        if (x < left && y < 0.70f) return true;
+        if (x > 0.80f && y < 0.40f) return true;
+        if (x > 0.80f && y > 0.66f && y < 0.90f) return true;
+        if (_ov is { PipOn: true } && x > 0.74f && y > 0.40f && y < 0.68f) return true;
+        if (y < 0.10f && x > 0.38f && x < 0.62f) return true;
+        return false;
+    }
+
     private void DriveTags(TagLayer layer, float range, double dt)
     {
         var cam = layer.Cam;
@@ -585,6 +601,7 @@ public partial class PopView : MgView
             tag.Follow(cam, k.Pos + new Vector3(0, 3.7f, 0), 0, dt, 0);
             tag.SetDimmed(k.State is 5 or 7 or 9);
             tag.SetPips(Math.Clamp(k.Balloons, 0, 4));
+            if (!_split && InHudPanel(tag)) tag.Visible = false;
         }
         DeclutterTags(layer.Tags.Values, t => t.Slot == (Find(_dir.Target)?.Seat ?? -1) || t.Slot == (Find(_dir.Target2)?.Seat ?? -1));
     }
