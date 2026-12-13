@@ -10,6 +10,9 @@ namespace PartyElephant.Game.Screens;
 /// <summary>
 /// Pause overlay: why the game is paused, which players it is waiting for (with a Kick button each), Resume and
 /// host-menu buttons, and the 3-2-1 countdown when the game is about to continue.
+/// When the only reason is players adjusting their phone settings (PauseReason.PhoneSettings), a calmer variant:
+/// "Waiting for {name}" with their live avatars, when the game continues by itself, and whether the other players may
+/// skip the wait; the host's Resume becomes "Don't wait". The music is ducked while paused.
 /// </summary>
 [Screen(ScreenKeys.Pause)]
 public partial class PauseScreen : PeScreen
@@ -17,11 +20,15 @@ public partial class PauseScreen : PeScreen
     private Backdrop _bg = null!;
     private PanelBox _panel = null!;
     private ToyTitle _title = null!, _count = null!;
-    private VBoxContainer _reasons = null!;
+    private VBoxContainer _reasons = null!, _settingsBox = null!;
+    private HBoxContainer _faces = null!;
+    private PanelBox _autoChip = null!;
+    private Label _autoLabel = null!, _skipLabel = null!;
     private CandyButton _resume = null!, _menu = null!;
     private Label _hint = null!, _countCaption = null!;
     private TextureRect _mascot = null!;
     private string _sig = "";
+    private bool _settingsMode;
     private double _resumeAt = -1, _t;
     private int _shown = -1;
 
@@ -48,15 +55,29 @@ public partial class PauseScreen : PeScreen
         _panel.Deco.AddChild(_mascot);
         _panel.Deco.MoveChild(_mascot, 0);
 
-        _title = new ToyTitle(T("pause.title"), 110) { Colors = [Pal.Ice, Pal.Grape, Pal.Pink, Pal.Gold] };
+        _title = new ToyTitle(T("pause.title"), 110) { Colors = [Pal.Ice, Pal.Grape, Pal.Pink, Pal.Gold], MaxWidth = 900 };
         _reasons = Kit.V(12);
+
+        // settings variant: the players' faces, when the game continues by itself, whether others may skip
+        _faces = Kit.H(36);
+        _faces.Alignment = BoxContainer.AlignmentMode.Center;
+        _autoLabel = Kit.Text("", 30, Pal.Ink, true);
+        _autoChip = PanelBox.Chip(Pal.Snow, 14, 3);
+        var autoRow = Kit.H(10, new Bubble("hourglass", Pal.Ice, 44), _autoLabel);
+        autoRow.Alignment = BoxContainer.AlignmentMode.Center;
+        _autoChip.AddChild(autoRow);
+        _autoChip.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+        _skipLabel = Kit.Wrap("", 26, Pal.InkSoft, false, HorizontalAlignment.Center);
+        _settingsBox = Kit.V(16, _faces, _autoChip, _skipLabel);
+        _settingsBox.Visible = false;
+
         _hint = Kit.Wrap(T("pause.hint"), 26, Pal.InkSoft, false, HorizontalAlignment.Center);
         _resume = new CandyButton(T("pause.resume"), Candy.Confirm, 40, "play", () => Client.Resume());
         _menu = new CandyButton(T("pause.menu"), Candy.Neutral, 32, "gear", () => ScreenRouter.Instance.SetHostMenu(true));
         _menu.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         var buttons = Kit.H(22, _menu, _resume);
         buttons.Alignment = BoxContainer.AlignmentMode.Center;
-        _panel.AddChild(Kit.V(18, _title, _reasons, _hint, buttons));
+        _panel.AddChild(Kit.V(18, _title, _reasons, _settingsBox, _hint, buttons));
 
         _count = new ToyTitle("", 340) { Bob = false, Colors = [Pal.Gold] };
         _count.Anchor(0.5f, 0.5f, 0.5f, 0.5f, -400, -260, 400, 260);
@@ -71,16 +92,19 @@ public partial class PauseScreen : PeScreen
         _resume.Ready += () => _resume.GrabFocus();
     }
 
+    public override void OnExit() => AudioService.Instance?.SetPauseDuck(false);
+    public override void _ExitTree() => AudioService.Instance?.SetPauseDuck(false);
+
     public override void OnLanguageChanged()
     {
-        _title.Text = T("pause.title");
         _hint.Text = T("pause.hint");
-        _resume.Text = T("pause.resume");
         _menu.Text = T("pause.menu");
         _countCaption.Text = T("pause.resumingIn");
         _sig = "";
         if (Session is { } s) OnSession(s);
     }
+
+    private static bool IsPhone(PauseReason r) => r is PauseReason.PhoneDisconnected or PauseReason.PhoneHidden or PauseReason.PhoneSettings;
 
     public override void OnSession(SessionView s)
     {
@@ -90,18 +114,55 @@ public partial class PauseScreen : PeScreen
         _countCaption.Visible = counting;
         _bg.Modulate = new Color(1, 1, 1, counting ? 0.45f : 1);
         MouseFilter = counting ? MouseFilterEnum.Ignore : MouseFilterEnum.Stop;
+        AudioService.Instance?.SetPauseDuck(s.Paused);
         if (counting) { _resumeAt = Log.Now + s.ResumeIn!.Value; return; }
         _resumeAt = -1;
         _shown = -1;
 
-        string sig = string.Join('|', s.PauseReasons.Select(r => $"{r.Reason}{r.PlayerId}")) + "|" +
-                     string.Join(',', s.Players.Select(p => $"{p.Id}{p.Left}{p.Connected}{p.Hidden}{p.Name}")) + I18n.Language;
-        if (sig == _sig) return;
+        var settings = s.PauseReasons.Where(r => r.Reason == PauseReason.PhoneSettings).ToList();
+        bool mode = settings.Count > 0 && settings.Count == s.PauseReasons.Count;
+        // structure only (time and skip lines change every second without rebuilding the live avatars)
+        string sig = mode + "|" + string.Join('|', s.PauseReasons.Select(r => $"{r.Reason}{r.PlayerId}" + (mode ? "" : $"{r.SecondsLeft}"))) + "|" +
+                     string.Join(',', s.Players.Select(p => $"{p.Id}{p.Left}{p.Connected}{p.Hidden}{p.Name}{p.AvatarId}")) + I18n.Language;
+        if (sig == _sig) { UpdateSettingsLines(settings); return; }
         _sig = sig;
+        _settingsMode = mode;
+        _reasons.Visible = !mode;
+        _settingsBox.Visible = mode;
         Kit.Clear(_reasons);
+        Kit.Clear(_faces);
         var slots = Players.Slots(s);
+
+        if (mode)
+        {
+            var who = settings.Select(r => Players.Find(s, r.PlayerId)).Where(p => p is not null).Select(p => p!).ToList();
+            _title.FontSize = 92;
+            _title.Text = who.Count == 1 ? T("pause.settings.title1", ("name", who[0].Name)) : T("pause.settings.titleN", ("n", who.Count));
+            float face = who.Count <= 1 ? 190 : who.Count == 2 ? 160 : 120;
+            float nameW = who.Count <= 1 ? 520 : who.Count == 2 ? 360 : 240;
+            foreach (var p in who.Take(4))
+            {
+                var tile = Widgets.LiveFace(p.AvatarId, face, out _, Situation.Waiting);
+                var name = Kit.Name(p.Name, 40, Pal.Slot(slots.GetValueOrDefault(p.Id)).Darker(0.35f), nameW, HorizontalAlignment.Center);
+                var doing = Kit.Text(T("pause.settings.doing"), 26, Pal.InkSoft, false, 0, null, HorizontalAlignment.Center);
+                var card = Kit.V(8, tile, name, doing);
+                card.Alignment = BoxContainer.AlignmentMode.Center;
+                _faces.AddChild(card);
+            }
+            if (who.Count > 4) _faces.AddChild(Kit.Text($"+{who.Count - 4}", 44, Pal.InkSoft, true));
+            _hint.Text = T("pause.settings.hint");
+            _resume.Text = T("pause.dontWait");
+            _hint.Visible = true;
+            UpdateSettingsLines(settings);
+            return;
+        }
+
+        _title.FontSize = 110;
+        _title.Text = T("pause.title");
+        _hint.Text = T("pause.hint");
+        _resume.Text = T("pause.resume");
         bool phones = false;
-        foreach (var r in s.PauseReasons.OrderBy(r => r.Reason is PauseReason.PhoneDisconnected or PauseReason.PhoneHidden ? 1 : 0))
+        foreach (var r in s.PauseReasons.OrderBy(r => IsPhone(r.Reason) ? 1 : 0))
         {
             var p = Players.Find(s, r.PlayerId);
             string key = "pause.reason." + char.ToLowerInvariant(r.Reason.ToString()[0]) + r.Reason.ToString()[1..];
@@ -109,6 +170,7 @@ public partial class PauseScreen : PeScreen
             {
                 PauseReason.PhoneDisconnected => ("wifiOff", Pal.Tangerine),
                 PauseReason.PhoneHidden => ("eye", Pal.Gold),
+                PauseReason.PhoneSettings => ("gear", Pal.Ice),
                 PauseReason.HostUnfocused => ("info", Pal.Ice),
                 _ => ("pause", Pal.Grape),
             };
@@ -119,16 +181,30 @@ public partial class PauseScreen : PeScreen
                 int id = p.Id;
                 string name = p.Name;
                 row.AddChild(Widgets.PlayerChip(p, slots.GetValueOrDefault(p.Id), 28, true, 240));
-                row.AddChild(Kit.Wrap(T(key.Replace("pause.reason.", "pause.short.")), 28, Pal.Ink));
-                var kick = new CandyButton(T("pause.kick"), Candy.Danger, 26, "door", () =>
-                    Modal.Confirm(this, T("pause.kick"), T("pause.kickConfirm", ("name", name)), T("pause.kick"), () => Client.Kick(id), Candy.Danger, null, "door"));
-                kick.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-                row.AddChild(kick);
+                row.AddChild(Kit.Wrap(T(key.Replace("pause.reason.", "pause.short."), ("time", Kit.Time(r.SecondsLeft ?? 0))), 28, Pal.Ink));
+                if (r.Reason != PauseReason.PhoneSettings) // adjusting settings is no reason to kick anyone
+                {
+                    var kick = new CandyButton(T("pause.kick"), Candy.Danger, 26, "door", () =>
+                        Modal.Confirm(this, T("pause.kick"), T("pause.kickConfirm", ("name", name)), T("pause.kick"), () => Client.Kick(id), Candy.Danger, null, "door"));
+                    kick.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                    row.AddChild(kick);
+                }
             }
             else row.AddChild(Kit.Wrap(T(key, ("name", "?")), 32, Pal.Ink, true));
             _reasons.AddChild(row);
         }
         _hint.Visible = phones;
+    }
+
+    /// <summary>"Continues by itself in 0:42" (the soonest) and, once anyone may skip, the skip line.</summary>
+    private void UpdateSettingsLines(List<PauseInfo> settings)
+    {
+        if (!_settingsMode || settings.Count == 0) return;
+        int left = settings.Min(r => r.SecondsLeft ?? 0);
+        _autoLabel.Text = T("pause.settings.auto", ("time", Kit.Time(left)));
+        bool skip = settings.Any(r => r.CanSkip);
+        _skipLabel.Text = T("pause.settings.skip");
+        _skipLabel.Visible = skip;
     }
 
     public override void _Process(double delta)

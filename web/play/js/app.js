@@ -6,7 +6,7 @@ import { S, send, changed, onChange, inMinigame, isMe } from './store.js';
 import { play, haptic, flash, keepAwake, stopVibration, unlockAudio } from './fx.js';
 import { initPhotos, onPhotoChunk, onPhotoAck, resetPhotoTransfers } from './photos.js';
 import { joinScreen, roomScreen, connectScreen, handoffScreen, byeScreen, openBrowserSheet } from './screens-join.js';
-import { makeHeader, makeOverlays, lobbyScreen, waitScreen, playScreen, resultsScreen, podiumScreen, openUplink, rankList } from './screens-game.js';
+import { makeHeader, makeOverlays, lobbyScreen, waitScreen, playScreen, resultsScreen, podiumScreen, openUplink, rankList, settingsIsOpen, tellSettings } from './screens-game.js';
 import { weScreen, giftGrid } from './screens-we.js';
 
 const $ = (id) => document.getElementById(id);
@@ -107,6 +107,7 @@ function onMessage(m) {
   switch (m.t) {
     case 'welcome':
       S.welcomed = true; S.playerId = m.playerId; S.bye = null;
+      if (settingsIsOpen()) tellSettings(true, true); // a new connection: the open settings sheet says so again (the server cleared it on the drop)
       setNameRules(m.nameBudget, m.nameUnits);
       applyState(m);
       if (S.claiming != null) { if (m.registered) toast(t('claim.done'), 'good'); S.claiming = null; }

@@ -44,8 +44,8 @@ public partial class PopHudReview : Control
         _hud.Map.Radius = R;
         _hud.Map.Rings.AddRange([34, 62, 88]);
         _hud.Map.Shapes.Add(PopMapShape.Ring(0, 0, 12, 30, 0, 1));
-        _hud.Map.Shapes.Add(PopMapShape.Rect(0, -46, 12, 9, 0, 4.5f));
-        _hud.Map.Shapes.Add(PopMapShape.Disc(0, -46, 5.8f, 9));
+        _hud.Map.Shapes.Add(PopMapShape.Rect(0, -41, 12, 9, 0, 4.5f));
+        _hud.Map.Shapes.Add(PopMapShape.Disc(0, -41, 5.8f, 9));
         _hud.Map.Shapes.Add(PopMapShape.Rect(36, -22, 6, 6, 0, 4.5f, 2));
         _hud.Map.Shapes.Add(PopMapShape.Disc(0, 0, 9, 0.4f, 2));
         var boxes = new Vector2[10]; for (int i = 0; i < 10; i++) boxes[i] = new Vector2(Mathf.Cos(i * 0.63f) * R * 0.6f, Mathf.Sin(i * 0.63f) * R * 0.6f);

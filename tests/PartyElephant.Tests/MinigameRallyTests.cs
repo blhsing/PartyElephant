@@ -44,9 +44,10 @@ public class MinigameRallyTests
             Ticks++;
         }
 
-        public void Run(int maxTicks, Action<int>? each = null)
+        public void Run(int maxTicks, Action<int>? each = null, bool catchCancel = false)
         {
-            for (int t = 0; t < maxTicks && !G.IsFinished; t++) { Step(); each?.Invoke(Ticks); }
+            try { for (int t = 0; t < maxTicks && !G.IsFinished; t++) { Step(); each?.Invoke(Ticks); } }
+            catch (OperationCanceledException) when (catchCancel) { }
         }
     }
 
@@ -183,7 +184,7 @@ public class MinigameRallyTests
             { "id": "start", "nameZh": "起跑", "nameEn": "Start", "u0": 0, "u1": 8, "leftEdge": "wall", "rightEdge": "wall" },
             { "id": "loop", "nameZh": "繞圈", "nameEn": "Loop", "u0": 8, "u1": 38, "leftEdge": "shoulder", "rightEdge": "wall", "shoulderWidth": 5 }
           ],
-          "surfaceZones": [ { "u0": 9, "u1": 11, "surface": "ice", "latMin": -1, "latMax": 1 } ],
+          "surfaceZones": [ { "u0": 9, "u1": 11, "surface": "ice", "latMin": -1, "latMax": 0 } ],
           "startU": 0,
           "grid": { "columns": 3, "rowSpacing": 7.5, "columnSpacing": 5.5, "firstRowGap": 6 },
           "checkpoints": [ { "u": 3 }, { "u": 6 }, { "u": 9 }, { "u": 12 }, { "u": 15 }, { "u": 18 }, { "u": 21 }, { "u": 24 }, { "u": 27 }, { "u": 30 }, { "u": 33 } ],
@@ -900,7 +901,7 @@ public class MinigameRallyTests
             lastFc = f.Fc;
         });
         Assert.True(r.G.IsFinished);
-        Assert.InRange((r.Ticks - firstFinishTick) / 60.0, 0.0, 8.2);
+        Assert.InRange((r.Ticks - firstFinishTick) / 60.0, 0.0, 8.2 + JingleRally.DefaultCelebrateSeconds);       // the countdown, then the victory lap
         MinigameSimTests.AssertValidPlacements(r.Players, r.G.Results);
         Assert.Equal(5, r.G.Results.First(p => p.PlayerId == r.Players[4].PlayerId).Place);
         // before the end the finisher was already stopped and a ghost
@@ -911,6 +912,52 @@ public class MinigameRallyTests
         string before = JsonSerializer.Serialize(r.G.Results, Json);
         r.Step();
         Assert.Equal(before, JsonSerializer.Serialize(r.G.Results, Json));
+    }
+
+    [Fact]
+    public void The_winner_cruises_on_through_a_victory_lap_before_the_results()
+    {
+        var r = new Race(4, 7, new RallyOptions { Laps = 1, FinishCountdownSeconds = 3f });
+        int winTick = -1, firstId = -1;
+        RallyFrame? atWin = null;
+        r.Run(400 * 60, t =>
+        {
+            var f = (RallyFrame)r.G.Snapshot();
+            if (firstId < 0 && f.W >= 0) firstId = f.W;
+            if (winTick < 0 && f.Ev.Any(e => e.K == "win")) { winTick = t; atWin = f; }
+        });
+        Assert.True(r.G.IsFinished);
+        Assert.True(winTick > 0, "a win event starts the victory lap");
+        Assert.Equal(firstId, atWin!.Ev.First(e => e.K == "win").P);
+        Assert.InRange((r.Ticks - winTick) / 60.0, JingleRally.DefaultCelebrateSeconds - 0.05, JingleRally.DefaultCelebrateSeconds + 0.05);
+        Assert.Equal(firstId, r.G.Results.Single(p => p.Place == 1).PlayerId);
+        Assert.True(atWin.Cel > 5.9f);
+        Assert.All(atWin.K, k => Assert.Equal(5, k.S));       // everyone is on autopilot, the race is over
+        // the winner never stopped: it kept a cruising pace through the whole lap of honour
+        var final = (RallyFrame)r.G.Snapshot();
+        var w = final.K.Single(k => k.Id == firstId);
+        Assert.InRange(w.Sp, 8f, 16f);
+        Assert.Equal(0f, final.Cel);
+    }
+
+    [Fact]
+    public void During_the_victory_lap_every_phone_sees_the_winner_and_the_results_do_not_change()
+    {
+        var r = new Race(14, 3, new RallyOptions { Laps = 1, FinishCountdownSeconds = 2f });
+        r.Run(400 * 60, _ => { if (r.G.Celebrating) throw new OperationCanceledException(); }, catchCancel: true);
+        Assert.True(r.G.Celebrating);
+        int w = r.G.WinnerId;
+        for (int t = 0; t < 120; t++) r.Step();
+        foreach (var p in r.Players)
+        {
+            var v = (RallyView)r.G.PhoneView(p.PlayerId, false)!;
+            Assert.Equal(w, v.W);
+            Assert.True(v.Cel is > 0f);
+            if (p.PlayerId != w) Assert.Contains(v.Near, n => n.Id == w);
+        }
+        Assert.Equal("won", r.G.PhoneFeedback(w).State);
+        r.Run(400 * 60);
+        Assert.Equal(w, r.G.Results.Single(p => p.Place == 1).PlayerId);
     }
 
     [Fact]

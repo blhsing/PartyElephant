@@ -30,8 +30,87 @@ public sealed partial class Session
             if (p.PauseWaived) continue;
             if (!p.Connected) list.Add(new(PauseReason.PhoneDisconnected, p.Id));
             else if (p.Hidden) list.Add(new(PauseReason.PhoneHidden, p.Id));
+            else if (HoldsForSettings(p))
+                list.Add(new(PauseReason.PhoneSettings, p.Id, SettingsTicksLeft(p) is var left && left > 0 ? (left + SessionOptions.TickRate - 1) / SessionOptions.TickRate : 0,
+                    p.SettingsTicks >= SessionOptions.Ticks(_opt.SettingsSkipSeconds)));
         }
         return list;
+    }
+
+    // ------------------------------------------------------------------ settings pause (a phone's settings sheet during play)
+
+    /// <summary>Only a minigame being played for real waits for a player in settings: the start countdown and the run
+    /// itself. Practice, results, podium, white elephant and the lobby carry on (nothing there runs against the clock).</summary>
+    private bool SettingsPausePhase => State.Phase is Phase.Countdown or Phase.Playing;
+
+    /// <summary>The player's open settings sheet holds the game now (connection and visibility reasons come first).</summary>
+    private bool HoldsForSettings(PlayerState p) => SettingsPausePhase && p.InSettings && !p.SettingsWaived && p.Connected && !p.Hidden && !p.PauseWaived;
+
+    /// <summary>Ticks until this opening stops holding the game: the per-opening limit or what is left of the round budget.</summary>
+    private int SettingsTicksLeft(PlayerState p) =>
+        Math.Min(SessionOptions.Ticks(_opt.SettingsPauseSeconds) - p.SettingsTicks, SessionOptions.Ticks(_opt.SettingsBudgetSeconds) - p.SettingsRoundTicks);
+
+    /// <summary>
+    /// Phone `settings {open}`: the player opened or closed the settings sheet. During the start countdown or the run of
+    /// a minigame they take part in, an open sheet pauses the game for everyone (deterministically: the session simply
+    /// does not tick) until it closes, times out or the wait is skipped; elsewhere it changes nothing but the flag.
+    /// </summary>
+    public void SetInSettings(int playerId, bool open)
+    {
+        var p = Player(playerId);
+        if (p is null || p.IsBot || p.InSettings == open) return;
+        p.InSettings = open;
+        p.SettingsTicks = 0;
+        p.SettingsWaived = false;
+        if (open)
+        {
+            p.PauseWaived = false;
+            // the round's settings budget is spent: the sheet opens, but the game no longer waits
+            if (p.SettingsRoundTicks >= SessionOptions.Ticks(_opt.SettingsBudgetSeconds)) p.SettingsWaived = true;
+        }
+        bool holds = HoldsForSettings(p) && ActivePlayers().Contains(p);
+        Emit(open ? "settingsOpened" : "settingsClosed", new { playerId, pauses = holds, budgetSpent = open && p.SettingsWaived });
+    }
+
+    /// <summary>
+    /// "Don't wait": stops every settings pause that may be skipped (open for at least <see cref="SessionOptions.SettingsSkipSeconds"/>).
+    /// <paramref name="byPlayerId"/> = a phone (must be an active, connected human not in settings itself); null = the host,
+    /// who may skip at once. The skipped sheets stay open; their phones are told. False when nothing was skipped.
+    /// </summary>
+    public bool SkipSettingsWait(int? byPlayerId)
+    {
+        if (byPlayerId is { } by && (Player(by) is not { IsBot: false, Left: false, Connected: true, Registered: true } bp || bp.InSettings)) return false;
+        var skipped = new List<int>();
+        foreach (var p in ActivePlayers())
+        {
+            if (!HoldsForSettings(p)) continue;
+            if (byPlayerId is not null && p.SettingsTicks < SessionOptions.Ticks(_opt.SettingsSkipSeconds)) continue;
+            p.SettingsWaived = true;
+            skipped.Add(p.Id);
+        }
+        if (skipped.Count == 0) return false;
+        Emit("settingsSkipped", new { by = byPlayerId, playerIds = skipped });
+        return true;
+    }
+
+    /// <summary>Counts the settings pauses (every tick of a minigame phase, paused or not) and ends the ones that ran out.</summary>
+    private void TickSettingsPause()
+    {
+        if (!SettingsPausePhase) return;
+        int skip = SessionOptions.Ticks(_opt.SettingsSkipSeconds);
+        foreach (var p in ActivePlayers())
+        {
+            if (!HoldsForSettings(p)) continue;
+            p.SettingsTicks++;
+            p.SettingsRoundTicks++;
+            int left = SettingsTicksLeft(p);
+            if (left <= 0)
+            {
+                p.SettingsWaived = true;
+                Emit("settingsTimeout", new { playerId = p.Id });
+            }
+            else if (left % SessionOptions.TickRate == 0 || p.SettingsTicks == skip) Touch(); // the seconds shown, "skip" unlocked
+        }
     }
 
     public bool Paused => PauseReasons().Count > 0;
@@ -54,6 +133,7 @@ public sealed partial class Session
         State.ManualPause = false;
         State.HostUnfocused = false;
         foreach (var p in ActivePlayers()) if (!p.Connected || p.Hidden) p.PauseWaived = true;
+        SkipSettingsWait(null); // players still in their settings no longer hold the game (their sheets stay open)
         Touch();
     }
 
@@ -117,6 +197,7 @@ public sealed partial class Session
             return;
         }
 
+        TickSettingsPause();
         if (Paused)
         {
             if (st.ResumeTicks != 0) { st.ResumeTicks = 0; Touch(); }
@@ -198,6 +279,7 @@ public sealed partial class Session
         foreach (var p in st.Players)
         {
             p.Ready = false;
+            p.SettingsRoundTicks = 0; p.SettingsTicks = 0; p.SettingsWaived = false; // a fresh settings budget each round
             // A late joiner who is not connected keeps waiting (restored rounds take everyone back).
             if (p.Registered && !p.Left && (restart || p.IsBot || p.Connected || !p.Late)) p.Late = false;
         }

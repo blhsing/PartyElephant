@@ -108,7 +108,7 @@ All placeholder boxes are static today; animate from `RallyElementRt` functions 
 | Snowball cannon / snowball | Done: `wk_snowball_cannon` (`Barrel`), `wk_snowball` |
 | Falling icicle | Done: `wk_icicle`, `wk_icicle_warn`, `wk_icicle_shards` (`Shard_1..6`) |
 | Gift box hazard (3 variants) | Done: `wk_gift_box_boost`, `wk_gift_box_spin`, `wk_gift_box_sticky` (`Lid` pops) |
-| Surfaces | Done as flat decals: `wk_surface_mud`, `_slush`, `_oil`, `_jelly` (`Jelly`), `_icing`, `_thin_ice` |
+| Surfaces | Flat decals `wk_surface_mud`, `_slush`, `_oil`, `_jelly` (`Jelly`), `_icing`, `_thin_ice` exist but are no longer laid: square 8 m tiles cut the natural zone outline, which `RallyTrackScene.Ground.cs` now paints with noisy edges and texture layers |
 | Ribbon reel, reject bin, wrapping machine | Done: `wk_ribbon_reel` (`Reel_1`), `wk_reject_bin` (`Lid`), `wk_wrapping_machine` (`Reel_1`, `Piston`, `Gear`) |
 
 ## Dressing, signs and terrain

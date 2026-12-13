@@ -194,6 +194,112 @@ public static class PopArenaValidator
         }
     }
 
+    /// <summary>Width of normal surface a boost or slow strip or a slick patch must leave beside it on any path: one kart and a margin (m).</summary>
+    public const float ClearLane = 2f * JinglePop.KartRadius + 1.0f;
+
+    /// <summary>The patches that change the surface: boost and slow strips, and every surface zone that is not plain road (ice, slush, oil, jelly...).</summary>
+    public static IEnumerable<(string Id, PopAreaBase Area, float Y)> Patches(PopArenaModel m)
+    {
+        foreach (var e in m.Elements) if (e.Kind is "boostStrip" or "slowStrip") yield return (e.Data.Id, e.Data, e.Y);
+        foreach (var z in m.Zones)
+        {
+            if (z.Surface == RallySurface.Road) continue;
+            var g = m.GroundAt(z.X, z.Z, z.YMax + 0.5f, null);
+            yield return (z.Id, z, g.Has ? g.Y : 0f);
+        }
+    }
+
+    /// <summary>True when the patch cuts a path: on a fine grid round it (the patch and 10 m about), the places a kart can drive with half a clear lane
+    /// of room to every wall, edge and step (normal surface) are flood-filled once with the patch and once without it (minus half a lane round
+    /// the patch). If two stretches of the window's edge that join round the patch only join through it, the patch fills a path's whole width.</summary>
+    public static bool BlocksPath(PopArenaModel m, PopAreaBase p, float y)
+    {
+        const float C = 0.25f, Margin = 10f;
+        float reach = p.Shape == "disc" ? p.R : MathF.Sqrt(p.Hx * p.Hx + p.Hz * p.Hz);
+        float half = reach + Margin;
+        int n = (int)MathF.Ceiling(2f * half / C);
+        float x0 = p.X - half, z0 = p.Z - half;
+        var gy = new float[n * n]; var ground = new bool[n * n];
+        float R = m.Radius - 0.6f;
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                float x = x0 + (i + 0.5f) * C, z = z0 + (j + 0.5f) * C;
+                int k = j * n + i;
+                if (x * x + z * z > R * R) continue;
+                var g = m.GroundAt(x, z, y + 3f, null);
+                if (!g.Has || g.Y < y - 3f) continue;
+                bool solid = false;
+                foreach (var so in m.Solids)
+                    if (so.Spin == 0f && so.Y0 < g.Y + 1.5f && so.Y1 > g.Y + 0.2f && PopGeom.Contains(so, x, z)) { solid = true; break; }
+                if (solid) continue;
+                ground[k] = true; gy[k] = g.Y;
+            }
+        // a kart centre needs half a lane to every wall, drop or step
+        float hl = ClearLane * 0.5f;
+        int rc = (int)MathF.Ceiling(hl / C);
+        var offs = new List<(int, int)>();
+        for (int dj = -rc; dj <= rc; dj++) for (int di = -rc; di <= rc; di++) if ((di * di + dj * dj) * C * C <= hl * hl) offs.Add((di, dj));
+        var free = new bool[n * n]; var cut = new bool[n * n];
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                int k = j * n + i;
+                if (!ground[k]) continue;
+                bool ok = true;
+                foreach (var (di, dj) in offs)
+                {
+                    int ii = i + di, jj = j + dj;
+                    if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;      // the window's edge is open
+                    int q = jj * n + ii;
+                    if (!ground[q] || MathF.Abs(gy[q] - gy[k]) > 0.45f * MathF.Sqrt(di * di + dj * dj) * C + 0.3f) { ok = false; break; }
+                }
+                if (!ok) continue;
+                free[k] = true;
+                float x = x0 + (i + 0.5f) * C, z = z0 + (j + 0.5f) * C;
+                cut[k] = MathF.Abs(gy[k] - y) < 1.2f && PopGeom.Contains(p, x, z, hl);
+            }
+        int[] Label(bool[] open)
+        {
+            var lab = new int[n * n]; Array.Fill(lab, -1);
+            var st = new Stack<int>();
+            int next = 0;
+            for (int k0 = 0; k0 < n * n; k0++)
+            {
+                if (!open[k0] || lab[k0] >= 0) continue;
+                lab[k0] = next; st.Push(k0);
+                while (st.Count > 0)
+                {
+                    int k = st.Pop(), i = k % n, j = k / n;
+                    foreach (var (di, dj) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    {
+                        int ii = i + di, jj = j + dj;
+                        if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+                        int q = jj * n + ii;
+                        if (open[q] && lab[q] < 0 && MathF.Abs(gy[q] - gy[k]) < 0.3f) { lab[q] = next; st.Push(q); }
+                    }
+                }
+                next++;
+            }
+            return lab;
+        }
+        var all = Label(free);
+        var without = new bool[n * n];
+        for (int k = 0; k < n * n; k++) without[k] = free[k] && !cut[k];
+        var rest = Label(without);
+        // the window's edge cells: each component with the patch must stay one component without it
+        var seen = new Dictionary<int, int>();
+        for (int k = 0; k < n * n; k++)
+        {
+            int i = k % n, j = k / n;
+            if (i != 0 && j != 0 && i != n - 1 && j != n - 1) continue;
+            if (!without[k]) continue;
+            if (seen.TryGetValue(all[k], out int r0)) { if (r0 != rest[k]) return true; }
+            else seen[all[k]] = rest[k];
+        }
+        return false;
+    }
+
     private static void CheckBaked(PopArena a, Action<string> err)
     {
         var counts = a.Rings.Select(r => r.MinPlayers).Concat([36]).Distinct().OrderBy(n => n).ToList();
@@ -278,6 +384,9 @@ public static class PopArenaValidator
                 var g = m.GroundAt(ex, ez, e.Y + 6f, null);
                 if (!g.Has || g.Y < e.Y - 1.2f) err($"{tag} boost strip '{d.Id}': no ground 10 m past its end (it would fire karts off an edge)");
             }
+            // boost, slow and slick patches never fill a path's whole width: a lane of normal surface is always left beside them
+            foreach (var (id, area, y) in Patches(m))
+                if (BlocksPath(m, area, y)) err($"{tag} patch '{id}' fills the whole width of a path, ramp, bridge or corridor: leave a clear lane of at least {ClearLane} m beside it");
             var strips = m.Elements.Where(e => e.Kind is "boostStrip" or "slowStrip").ToArray();
             for (int x = 0; x < strips.Length; x++)
                 for (int y = x + 1; y < strips.Length; y++)

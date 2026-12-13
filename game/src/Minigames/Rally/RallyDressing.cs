@@ -177,6 +177,7 @@ public sealed partial class RallyTrackScene
     private bool Blocked(float x, float z, float yBase, float height, float radius, bool skipSameDeck, float deckY)
     {
         if (Terrain.InPit(x, z, 0)) return true;
+        if (InTunnelHill(x, z, yBase)) return true;
         foreach (var (c, r) in _zones) { float dx = x - c.X, dz = z - c.Z; if (dx * dx + dz * dz < (r + radius) * (r + radius) && yBase < c.Y + 90) return true; }
         int cx = (int)MathF.Floor(x / 24f), cz = (int)MathF.Floor(z / 24f);
         for (int gx = -2; gx <= 2; gx++)
@@ -200,53 +201,11 @@ public sealed partial class RallyTrackScene
 
     private static readonly HashSet<string> Roadside = ["lights", "lampPosts", "crowd", "flags", "bunting", "garland", "boughs", "giftStacks", "candyCanes", "snowmen", "snowBank", "lanterns", "cliffLip"];
 
-    private static string? SurfaceArtName(RallySurface s) => s switch
-    {
-        RallySurface.Icing => "wk_surface_icing", RallySurface.Jelly => "wk_surface_jelly", RallySurface.Mud => "wk_surface_mud",
-        RallySurface.Oil => "wk_surface_oil", RallySurface.Slush => "wk_surface_slush", _ => null,
-    };
-
-    /// <summary>Laid-on 8 x 8 m patches of the art set (icing, jelly, mud, oil, slush) over every surface zone and section of that kind, in lane-wide tiles.</summary>
-    private void PlaceSurfaceArt(RallyTrackModel piece)
-    {
-        var d = piece.Data;
-        var spans = new List<(float U0, float U1, float L0, float L1, string Art)>();
-        foreach (var z in d.SurfaceZones) if (SurfaceArtName(z.Surface) is { } an) spans.Add((z.U0, z.U1, z.LatMin, z.LatMax, an));
-        for (int si = 0; si < d.Sections.Length; si++)
-        {
-            var sec = d.Sections[si];
-            if (SurfaceArtName(sec.Surface) is { } an) spans.Add((sec.U0, si == d.Sections.Length - 1 ? d.Points.Length : sec.U1, -1f, 1f, an));
-        }
-        int tiles = 0;
-        foreach (var (u0, u1, l0, l1, art) in spans)
-        {
-            float sA = piece.SAtU(u0), sB = piece.SAtU(Math.Min(u1, d.Points.Length));
-            if (sB < sA) sB = piece.Length;
-            for (float s = sA + 4f; s < sB - 1f && tiles < 900; s += 8f)
-            {
-                if (!piece.HasGroundAtU(UAtS(piece, s))) continue;
-                var pl = piece.PositionAt(s, 0);
-                float half = pl.Half, width = (l1 - l0) * half;
-                if (width < 1f) continue;
-                int across = Math.Max(1, (int)MathF.Ceiling(width / 8f));
-                float tileW = width / across, yaw = MathF.Atan2(pl.Tx, pl.Tz);
-                for (int j = 0; j < across; j++)
-                {
-                    var q = piece.PositionAt(s, l0 * half + (j + 0.5f) * tileW);
-                    Put(art, new Vector3(q.X, q.Y + 0.045f, q.Z), yaw, 1f, null, tileW / 8f);
-                    tiles++;
-                }
-            }
-        }
-        if (tiles > 0) Log.Info("rally", $"surface art: {tiles} patch tiles");
-    }
-
     private void BuildDressing()
     {
         IndexRoads();
         foreach (var piece in Model.Pieces)
         {
-            PlaceSurfaceArt(piece);
             var d = piece.Data;
             for (int si = 0; si < d.Sections.Length; si++)
             {
@@ -257,6 +216,7 @@ public sealed partial class RallyTrackScene
                 // snowmen, candy canes and bushes, whatever the track data hints (kinds a section already hints are left to the data)
                 var all = sec.Dressing.ToList();
                 all.AddRange(Ambient(sec, si));
+                if (sec.Trail != "") all.RemoveAll(x => NotOnTrails.Contains(x.Kind));     // a hidden trail: no string lights, lamp posts or presents
                 for (int di = 0; di < all.Count; di++)
                 {
                     var hint = all[di];
@@ -271,6 +231,7 @@ public sealed partial class RallyTrackScene
                 }
             }
         }
+        foreach (var piece in Model.Pieces) BuildTrailProps(piece);
         FlushInstances();
     }
 

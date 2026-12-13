@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace PartyElephant.Game.Minigames;
@@ -14,7 +16,7 @@ public partial class PopView
     private sealed class MountState
     {
         public int Slot, Key = int.MinValue, FailCycles;
-        public float Hold, Bad, Grace, HiddenT;
+        public float Hold, Bad, Grace, HiddenT, Lift, WantLift, Good;
     }
 
     private readonly MountState _liveMount = new(), _repMount = new();
@@ -56,32 +58,29 @@ public partial class PopView
     }
 
     /// <summary>Returns the mount to use this frame. <paramref name="switched"/> is true when the slot changed (the caller cuts). <paramref name="exhausted"/> when no slot is clear.</summary>
-    private Vector3 GuardMount(MountState st, int key, Vector3 pos, Vector3 subject, float size, double dt, bool hidden, System.Collections.Generic.IReadOnlyList<Vector3> karts, out bool switched, out bool exhausted)
+    private Vector3 GuardMount(MountState st, int key, Vector3 pos, Vector3 subject, float size, double dt, bool hidden, System.Collections.Generic.IReadOnlyList<Vector3> karts, out bool switched, out bool exhausted, float maxYaw = 180f)
     {
+        // Broadcast discipline: a blocked view never causes a cut. The side (slot) is chosen once, when the shot starts (that is a cut anyway); inside the shot the
+        // camera only glides upward over what is in the way (and back down once the way is clear for a while), and whatever stays in front fades semi-transparent.
         switched = false; exhausted = false;
-        if (key != st.Key) { st.Key = key; st.Slot = 0; st.Hold = 0; st.Bad = 0; st.Grace = 0.4f; st.FailCycles = 0; }
         var sp = MountSubjectPoint(subject, size);
         float d = (float)dt;
-        st.Hold -= d; st.Grace -= d;
-        st.HiddenT = hidden && st.Grace <= 0 ? st.HiddenT + d : 0f;
-        if (st.HiddenT > 1.3f) { st.HiddenT = 0; exhausted = true; }
-        var cur = MountAt(pos, subject, st.Slot);
-        bool ok = MountClear(cur, sp, karts) && !(hidden && st.Grace <= 0);
-        st.Bad = ok ? 0 : st.Bad + d;
-        if (st.Bad < 0.2f || (st.Hold > 0 && st.Bad < 0.35f)) return cur;
-        for (int i = 0; i < MountSlots.Length; i++)
+        if (key != st.Key)
         {
-            int s = (st.Slot + 1 + i) % MountSlots.Length;
-            if (s == st.Slot) continue;
-            var c = MountAt(pos, subject, s);
-            if (!MountClear(c, sp, karts)) continue;
-            st.Slot = s; st.Hold = 2.6f; st.Grace = 0.45f; st.Bad = 0; st.FailCycles = 0;
-            switched = true;
-            return c;
+            st.Key = key; st.Slot = 0; st.Lift = 0; st.Bad = 0; st.Good = 0;
+            for (int s = 0; s < MountSlots.Length; s++) if (MathF.Abs(MountSlots[s].Yaw) <= maxYaw && MountClear(MountAt(pos, subject, s), sp, karts)) { st.Slot = s; break; }   // maxYaw: a choreographed orbit (the celebration) only takes small nudges
         }
-        st.Hold = 0.25f; st.FailCycles++;
-        exhausted = st.FailCycles >= 3;
-        return cur;
+        var cur = MountAt(pos, subject, st.Slot);
+        bool ok = MountClear(cur + Vector3.Up * st.Lift, sp, karts);
+        if (ok) { st.Bad = 0; st.Good += d; } else { st.Good = 0; st.Bad += d; }
+        if (st.Bad > 0.2f)
+        {
+            // the smallest extra height that gives a clear view
+            for (float l = st.Lift + 1.2f; l <= (maxYaw < 100f ? 1.5f : 7f); l += 1.2f) if (MountClear(cur + Vector3.Up * l, sp, karts)) { st.WantLift = l; break; }
+            st.Bad = 0.1f;
+        }
+        st.Lift = Mathf.MoveToward(st.Lift, st.WantLift, 3.0f * d);   // a glide, never a snap
+        return cur + Vector3.Up * st.Lift;
     }
 }
 
@@ -123,5 +122,98 @@ public partial class PopView
         float delta = WrapPi(travel - k.CamYaw);   // CamYaw itself is unwrapped, so recorded headings interpolate linearly
         float step = DampScalar(0f, delta, ref k.CamYawV, 0.55f, Mathf.DegToRad(60f), dt);
         k.CamYaw += step;
+    }
+}
+
+// ---- cut thrash instrumentation: every cut and re-target with its reason, cuts per rolling second and per minute
+public partial class PopView
+{
+    private readonly List<string> _cutWhy = new();
+    private readonly List<double> _cutTimes = new();
+    private readonly Dictionary<string, int> _cutByReason = new();
+    private readonly Dictionary<int, int> _cutPerMinute = new();
+    private int _cutBurstSeconds, _cutMaxPerSecond, _cutTotal, _cutBurstLogs;
+    private double _lastCutAt = -1, _lastBurstAt = -100;
+    private readonly List<double> _shotLens = new();
+    private readonly List<double> _urgentLat = new();
+
+    /// <summary>Record that this frame cuts or re-targets, and why. Several reasons in one frame count as one cut.</summary>
+    private void NoteCut(string why) { if (_cutWhy.Count < 8 && !_cutWhy.Contains(why)) _cutWhy.Add(why); }
+
+    private void FlushCuts(string kind)
+    {
+        if (_cutWhy.Count == 0) return;
+        double t = Age;
+        string why = string.Join(" + ", _cutWhy); _cutWhy.Clear();
+        _cutTotal++;
+        string key = why.Split(' ')[0]; _cutByReason[key] = _cutByReason.GetValueOrDefault(key) + 1;
+        int mi = (int)(t / 60); _cutPerMinute[mi] = _cutPerMinute.GetValueOrDefault(mi) + 1;
+        if (_lastCutAt >= 0) _shotLens.Add(t - _lastCutAt);
+        _lastCutAt = t;
+        _cutTimes.Add(t);
+        int n = 0; for (int i = _cutTimes.Count - 1; i >= 0 && t - _cutTimes[i] <= 1.0; i--) n++;
+        _cutMaxPerSecond = Math.Max(_cutMaxPerSecond, n);
+        if (n > 1 && t - _lastBurstAt > 1.0) _cutBurstSeconds++;
+        if (n > 1) _lastBurstAt = t;
+        if (_cutLog && (n > 1 || _cutBurstLogs < 5)) { if (n > 1) _cutBurstLogs++; Log.Info("pop", $"cut t={t:0.00} kind={kind} cutsInLastSecond={n} reason: {why}"); }
+    }
+
+    private static readonly bool _cutLogAll = System.Environment.GetEnvironmentVariable("POP_CUTLOG") == "1";
+    private bool _cutLog => true;
+
+    private string CutReport()
+    {
+        var l = new List<double>(_shotLens); l.Sort();
+        double med = l.Count > 0 ? l[l.Count / 2] : 0, p10 = l.Count > 0 ? l[l.Count / 10] : 0;
+        string per = string.Join(", ", _cutByReason.OrderByDescending(x => x.Value).Select(x => $"{x.Key} {x.Value}"));
+        string min = string.Join(" ", _cutPerMinute.OrderBy(x => x.Key).Select(x => $"m{x.Key}:{x.Value}"));
+        return $"cuts total={_cutTotal} maxPerRollingSecond={_cutMaxPerSecond} secondsWithMoreThanOne={_cutBurstSeconds} shotLength median={med:0.00}s p10={p10:0.00}s | per minute {min} | by reason: {per}";
+    }
+}
+
+// ---- vertical stability of follow shots, and measurement of the followed kart's own height noise
+public partial class PopView
+{
+    private float _pitchPrev = float.NaN, _camYPrev = float.NaN;
+    private const float MaxPitchRate = 25f, MaxCamRise = 10f;
+
+    /// <summary>A follow shot's camera does not bob: its height changes at most 10 m/s and its pitch at most 25 deg/s, except across a cut.</summary>
+    private void StabiliseVertical(ref Vector3 pos, ref Vector3 look, bool cut, double dt)
+    {
+        float d = (float)Math.Max(dt, 1e-3);
+        if (!cut && !float.IsNaN(_camYPrev)) pos.Y = Mathf.Clamp(pos.Y, _camYPrev - MaxCamRise * d, _camYPrev + MaxCamRise * d);
+        var v = look - pos; float dist = v.Length(); float hl = new Vector2(v.X, v.Z).Length();
+        if (dist < 1e-3 || hl < 1e-3) { _pitchPrev = float.NaN; _camYPrev = pos.Y; return; }
+        float p = MathF.Asin(Mathf.Clamp(v.Y / dist, -1f, 1f));
+        if (!cut && !float.IsNaN(_pitchPrev)) { float m = Mathf.DegToRad(MaxPitchRate) * d; p = Mathf.Clamp(p, _pitchPrev - m, _pitchPrev + m); }
+        _pitchPrev = p; _camYPrev = pos.Y;
+        look = pos + new Vector3(v.X / hl * MathF.Cos(p), MathF.Sin(p), v.Z / hl * MathF.Cos(p)) * dist;
+    }
+
+    // measurement: sign flips of the vertical velocity per second and the amplitude above 3 Hz, for the kart the director follows (raw interpolated height and the filtered camera point)
+    private sealed class YTrack { public float Y, Dy, Lp, FY, Dyf, Lpf; public int Flips, FlipsF; public float Hf, HfF; public double T; public bool Init; public readonly List<float> FlipRate = new(), HfAmp = new(), FlipRateF = new(), HfAmpF = new(); }
+    private readonly YTrack _yt = new(); private int _ytKart = -1;
+
+    private void TrackSubjectY(K k, double dt)
+    {
+        if (k.Id != _dir.Target || ReplayShown || !k.Has || k.State >= 4) { return; }
+        if (_ytKart != k.Id) { _ytKart = k.Id; _yt.Init = false; }
+        float d = (float)Math.Max(dt, 1e-3);
+        float y = k.Pos.Y, yf = k.CamPos.Y;
+        if (!_yt.Init) { _yt.Y = y; _yt.FY = yf; _yt.Lp = y; _yt.Lpf = yf; _yt.Dy = _yt.Dyf = 0; _yt.Init = true; _yt.T = 0; _yt.Flips = _yt.FlipsF = 0; _yt.Hf = _yt.HfF = 0; return; }
+        float dy = y - _yt.Y, dyf = yf - _yt.FY;
+        if (MathF.Abs(dy) > 0.002f) { if (MathF.Sign(dy) != MathF.Sign(_yt.Dy) && _yt.Dy != 0) _yt.Flips++; _yt.Dy = dy; }
+        if (MathF.Abs(dyf) > 0.002f) { if (MathF.Sign(dyf) != MathF.Sign(_yt.Dyf) && _yt.Dyf != 0) _yt.FlipsF++; _yt.Dyf = dyf; }
+        float a = 1f - MathF.Exp(-d * 2f * MathF.PI * 3f);
+        _yt.Lp += (y - _yt.Lp) * a; _yt.Lpf += (yf - _yt.Lpf) * a;
+        _yt.Hf = Math.Max(_yt.Hf, MathF.Abs(y - _yt.Lp)); _yt.HfF = Math.Max(_yt.HfF, MathF.Abs(yf - _yt.Lpf));
+        _yt.Y = y; _yt.FY = yf; _yt.T += d;
+        if (_yt.T >= 1.0) { _yt.FlipRate.Add(_yt.Flips); _yt.HfAmp.Add(_yt.Hf * 100f); _yt.FlipRateF.Add(_yt.FlipsF); _yt.HfAmpF.Add(_yt.HfF * 100f); _yt.T = 0; _yt.Flips = _yt.FlipsF = 0; _yt.Hf = _yt.HfF = 0; }
+    }
+
+    private string YReport()
+    {
+        static string S(List<float> l, string unit) { if (l.Count == 0) return "n/a"; var s = new List<float>(l); s.Sort(); return $"p50 {s[s.Count / 2]:0.0}/p95 {s[Math.Min(s.Count - 1, (int)(s.Count * 0.95))]:0.0}/max {s[^1]:0.0}{unit}"; }
+        return $"followed kart height ({_yt.FlipRate.Count} one-second windows): raw vertical-velocity sign flips per second {S(_yt.FlipRate, "")}, amplitude above 3 Hz {S(_yt.HfAmp, " cm")} | filtered camera point flips {S(_yt.FlipRateF, "")}, amplitude above 3 Hz {S(_yt.HfAmpF, " cm")}";
     }
 }

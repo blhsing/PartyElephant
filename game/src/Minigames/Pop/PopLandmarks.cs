@@ -53,6 +53,15 @@ public sealed partial class PopArenaScene
         if (xf.Count == 0) return;
         if (ScatterGlb(model, xf, name, tint, shadow, fadeR, fadeH, solid: solid)) return;
         var src = ModelRegistry.Create(model);
+        if (TrainRadius > 0f)
+        {
+            // nothing stands in the train's way (the whole prop's bounds count)
+            var mb = LocalAabbOf(src);
+            var keep = new List<Transform3D>(); var keepT = new List<Color>();
+            for (int i = 0; i < xf.Count; i++) if (!InTrainBand(xf[i] * mb)) { keep.Add(xf[i]); keepT.Add(tint is null ? Colors.White : tint[i % tint.Count]); }
+            if (keep.Count < xf.Count) { xf = keep; tint = keepT; }
+            if (xf.Count == 0) { src.Free(); return; }
+        }
         int k = 0;
         var fmms = new List<MultiMeshInstance3D>(); var flocal = new List<Transform3D>();
         foreach (var mi in Descend(src).OfType<MeshInstance3D>())
@@ -514,6 +523,8 @@ public sealed partial class PopArenaScene
             float y = HeightAt(x, z) - 0.1f;
             float sc = 0.8f + 0.75f * (float)rnd.NextDouble();
             int kind = rnd.Next(10);
+            // the toy train's loop stays clear: 3 m each side of the bed plus the prop's own reach (a fir's canopy overhangs ~2.4 m x scale)
+            if (NearTrack(x, z, 3f + (kind < 6 ? 2.4f : 1.6f) * sc)) continue;
             if (kind < 6)
             {
                 var xf = Place(new Vector3(x, y, z), (float)rnd.NextDouble() * MathF.Tau, sc);
@@ -544,7 +555,7 @@ public sealed partial class PopArenaScene
             for (int k = 0; k < 7; k++)
             {
                 float x = f.X + (k - 3) * 3.4f + 0.7f * MathF.Sin(k * 2.3f), z = f.Z - f.Hz - 1.6f - 0.9f * PopNoise.Hash(k, 5.5f);
-                if (NearSpot(x, z)) continue;
+                if (NearSpot(x, z) || NearTrack(x, z, 3f + 1.5f * 1.4f)) continue;
                 pines.Add(Place(new Vector3(x, HeightAt(x, z) - 0.2f, z), k * 1.7f, 0.9f + 0.5f * PopNoise.Hash(k, 8.8f)));
             }
         if (!ScatterGlb("pine", pines, "HillPines", null, true, 2.4f, 3.2f, nearEnd: 90f, lodShadow: true, solid: SolidShape.Cone)) Scatter("pine", pines, "HillPines", null, false, 2.4f, 3.2f, SolidShape.Cone);

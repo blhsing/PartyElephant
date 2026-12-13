@@ -814,3 +814,28 @@ html.rot90 .sheet { max-height: calc(100dvw - var(--sat) - 34px); }
 .po-root.inv .ra-stage { filter: saturate(1.25) brightness(1.05); }
 .po-root.gremlin .ra-stage { filter: hue-rotate(35deg) saturate(1.1); }
 .po-out { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); display: grid; gap: 2px; justify-items: center; padding: 8px 20px; border-radius: 22px; border: 3px solid var(--ink); background: var(--gold); text-align: center; max-width: 60%; } .po-out b { font-size: 24px; } .po-out span { font-size: 14px; font-weight: 600; } .po-out[hidden] { display: none; }
+
+/* ---------- Graphics setting (gpucaps.js) and settings during play (pauses a running minigame for everyone) ---------- */
+.gfx-segs { width: 100%; }
+.gfx-segs .seg { flex: 1; padding: 8px 4px; text-align: center; white-space: nowrap; }
+.gfx-segs .seg + .seg { border-left: 2.5px solid var(--ink); }
+.gfx-badge { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 5px; border-radius: 16px; border: 2.5px solid var(--ink); background: var(--frost); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.gfx-badge .ic { width: 22px; height: 22px; }
+.gfx-badge.high { background: #FFF1C2; } .gfx-badge.light { background: #E4F8EC; }
+.gfx-status { font-weight: 700; font-size: 15px; line-height: 1.3; color: var(--twilight); }
+.set-sub { margin: 4px 2px -4px; font-size: 14px; letter-spacing: 1px; opacity: .7; }
+.set-pause { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; border: 2.5px solid var(--ink); background: var(--gold); box-shadow: inset 0 -4px 0 var(--caramel); }
+.set-pause[hidden] { display: none; }
+.set-pause > .ic { width: 34px; height: 34px; flex: none; }
+.set-pause > div { flex: 1; min-width: 11em; display: flex; flex-direction: column; line-height: 1.25; }
+.set-pause b { font-size: 15.5px; } .set-pause span { font-size: 14px; font-weight: 600; }
+.pause-card.settings { gap: 10px; }
+.pause-avs { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; animation: bob 1.8s ease-in-out infinite; }
+.pause-avs .rost-av .av { box-shadow: 0 0 0 4px var(--c, var(--gold)), 0 6px 0 4px rgba(0, 0, 0, .25); }
+.pause-sub { display: inline-flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 600; }
+.pause-sub .ic { width: 26px; height: 26px; animation: spin 3s linear infinite; }
+.pause-time { padding: 5px 14px; border-radius: 16px; background: #fff; color: var(--ink); border: 2.5px solid var(--ink); font-weight: 700; font-size: 15px; }
+html.drive-on .veil { top: 0; }
+.ra-slowhint { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px 0 6px; border-radius: 19px; border: 3px solid var(--ink); background: var(--gold); color: var(--ink); font-weight: 700; font-size: 13px; box-shadow: inset 0 -4px 0 var(--caramel); animation: punch 400ms var(--pop); }
+.ra-slowhint[hidden] { display: none; }
+.ra-slowhint .ic { width: 22px; height: 22px; }

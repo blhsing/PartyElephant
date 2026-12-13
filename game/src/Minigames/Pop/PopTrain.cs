@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using PartyElephant.Core.Minigames;
 using PartyElephant.Game.Minigames.Shared;
@@ -96,6 +97,7 @@ public sealed partial class PopArenaScene
             }
             rigs.Add(rig);
         }
+        MeasureTrain(rigs.Select(r => r.Root));      // the swept envelope nothing may reach into (PopTrainClearance.cs)
         float omega = MathF.Abs(e.Data.V("omega", 0.16f));
         var smoke = rigs.Count > 0 && rigs[0].HasSmoke ? BuildTrainSmoke(rigs[0].Smoke, artBasis, omega * R) : null;
         float rDrive = rigs.Count > 0 && rigs[0].Wheels.Count >= 3 ? rigs[0].Wheels[2].Radius : 0.8f;

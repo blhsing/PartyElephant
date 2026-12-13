@@ -32,7 +32,7 @@ public partial class PopView : MgView
         public PopKartRig Rig = null!;
         public Vector3 Pos, Vel, Fwd = new(0, 0, -1);
         /// <summary>The point cameras aim at: the kart with its height low-passed, so bounces, hops and terrain bumps do not shake a shot.</summary>
-        public Vector3 CamPos; public bool CamInit; public Vector2 AbV;
+        public Vector3 CamPos; public bool CamInit; public Vector2 AbV; public float AbVy;
         /// <summary>The heading follow cameras use: the direction of travel, held while the kart spins, slides or crawls, with its own rate limit.</summary>
         public float CamYaw, CamYawV; public bool CamYawInit;
         public float Yaw, PrevYaw, Pitch, Roll, Speed, YawRate;
@@ -276,6 +276,10 @@ public partial class PopView : MgView
         _scene.OnEvent(e, pos);
         switch (e.K)
         {
+            case "win":
+                // the match is decided: the winner's victory cruise and celebration (PopView.Celebrate.cs)
+                if (k is not null && !Practice) CelebStart(k);
+                break;
             case "end":
                 if (MarkEnded()) { Log.Info("pop", "match over"); RequestGameOver(); }
                 break;
@@ -466,6 +470,7 @@ public partial class PopView : MgView
         bool started = f.Tm > 0.03f;
 
         Interpolate(dt);
+        CelebUpdate(dt);
         _scene.Update(f, Age, dt);
         _proj.Update(f.Pj ?? [], Age, dt);
         UpdateMusic(f, started);
@@ -493,11 +498,11 @@ public partial class PopView : MgView
             _cutFlash = Math.Max(0, _cutFlash - (float)dt * 6f);
             _wipe.Color = new Color(1, 1, 1, _cutFlash * 0.3f);
         }
-        if (Ended && _confettiAt < Age - 0.4 && EndAge < 7)
+        if (Ended && _confettiAt < Age - 1.1 && EndAge < 5)
         {
             _confettiAt = Age;
             var w = order.FirstOrDefault();
-            if (w is not null) _pfx.Confetti(w.Pos + new Vector3(0, 2.6f, 0), 40);
+            if (w is not null) _pfx.Confetti(w.Pos + new Vector3(0, 2.8f, 0), 14);       // a light sprinkle over the winner
         }
         SnapHooks();
         ItUpdate();
@@ -532,22 +537,28 @@ public partial class PopView : MgView
             float tele = (pb - pa).Length();
             Vector3 pos = tele > 14f ? pb : pa.Lerp(pb, _alpha);
             float yaw = Mathf.LerpAngle(a.H, b.H, _alpha);
+            if (Ended && k.Id == _winnerId) Coast(k, ref pos, ref yaw, dt);        // the finale: the winner keeps circling after the last frame
             if (SpinTest && k.Id == _dir.Target && ((int)(Age / 5.0)) % 2 == 1) { yaw += (float)(Age % 5.0) * 15f; _spinFrames++; }   // test hook: the targeted kart spins like a top every other 5 s
             float dtf = Mathf.Max(1e-3f, (float)dt);
             k.YawRate = tele > 14f ? 0 : Mathf.Lerp(k.YawRate, Mathf.Wrap(yaw - k.Yaw, -Mathf.Pi, Mathf.Pi) / dtf, Mg.Damp(14, dt));
             k.Vel = k.Vel.Lerp(tele > 14f ? Vector3.Zero : (pos - k.Pos) / dtf, Mg.Damp(18, dt));
             k.Pos = pos; k.Yaw = yaw;
-            if (!k.CamInit || tele > 14f) { k.CamPos = pos; k.CamInit = true; k.AbV = Vector2.Zero; }
+            if (!k.CamInit || tele > 14f) { k.CamPos = pos; k.CamInit = true; k.AbV = Vector2.Zero; k.AbVy = 0; }
             else
             {
                 // alpha-beta filter on the ground position (position + velocity, critically damped): no lag at constant velocity, frame-to-frame noise removed
                 float th = MathF.Exp(-dtf * 28f), ga = 1f - th * th, hb = (1f - th) * (1f - th);
                 var pr = new Vector2(k.CamPos.X + k.AbV.X * dtf, k.CamPos.Z + k.AbV.Y * dtf);
                 var rs = new Vector2(pos.X, pos.Z) - pr;
-                k.CamPos = new Vector3(pr.X + ga * rs.X, k.CamPos.Y + (pos.Y - k.CamPos.Y) * (1f - MathF.Exp(-dtf * 3.2f)), pr.Y + ga * rs.Y);
+                // height: its own alpha-beta filter at about 1.3 Hz (no lag on a steady slope, suspension and step noise above 3 Hz removed): the camera never bobs with the kart
+                float thy = MathF.Exp(-dtf * 8f), gay = 1f - thy * thy, hby = (1f - thy) * (1f - thy);
+                float pry = k.CamPos.Y + k.AbVy * dtf, rsy = pos.Y - pry;
+                k.CamPos = new Vector3(pr.X + ga * rs.X, pry + gay * rsy, pr.Y + ga * rs.Y);
+                k.AbVy = Mathf.Clamp(k.AbVy + rsy * (hby / dtf), -16f, 16f);
                 k.AbV += rs * (hb / dtf);
             }
             UpdateCamHeading(k, dtf, tele > 14f);
+            TrackSubjectY(k, dtf);
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
             k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
             k.GroundY = pos.Y;
@@ -828,7 +839,7 @@ public partial class PopView : MgView
         if (!MarkEnded()) return;
         Mg.Sfx("cheer_big", -2, 1f, 1.0);
         var w = _list.FirstOrDefault(k => winnerIds?.Contains(k.Id) == true) ?? _list.OrderBy(k => k.Place).FirstOrDefault();
-        if (w is not null) { w.Rig.OnWin(); _pfx.Confetti(w.Pos + new Vector3(0, 2.8f, 0), 80); _winnerId = w.Id; }
+        if (w is not null) { if (_celebAt < 0) w.Rig.OnWin(); _pfx.Confetti(w.Pos + new Vector3(0, 2.8f, 0), 30); _winnerId = w.Id; }
         if (!Practice) Sting("end");
         LogCameraStats();
         Log.Info("pop", $"game over, winner {(w is null ? "-" : w.Name)}");

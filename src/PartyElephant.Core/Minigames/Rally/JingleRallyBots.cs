@@ -33,6 +33,7 @@ public partial class JingleRally
         var pr = k.Pers;
         bool canDrift = level != BotSkill.Easy && skill >= 0.55f;
         k.BotAware = level != BotSkill.Easy && skill >= 0.45f;
+        k.BotSeed = i; k.BotSkillNow = skill;
         double r1 = rng.NextDouble(), r2 = rng.NextDouble();
 
         float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
@@ -373,20 +374,52 @@ public partial class JingleRally
     }
 }
 
-// Bots and speed strips: a bot bends its racing line toward a boost strip (when that costs at most 1.2 m of sideways shift per 25 m of road) and
-// away from a slow strip that covers its line (to the nearer clear side, if there is one), and plans its braking with the raised or lowered cap.
+// Bots, speed strips and surface patches: a bot bends its racing line toward a boost (a boost strip or a boost pad; when that costs at most 1.2 m of
+// sideways shift per 25 m of road) and away from a slow patch that covers its line (a slow strip, or a zone of deep snow, slush, mud or jelly, the
+// surfaces that cap the speed; to the nearer clear side, if there is one), and plans its braking with the raised or lowered cap. Patches never span the whole road
+// (validator rule "clear lane"), so there is always a way past. Each bot makes its own call per patch and lap (seeded by its slot, more often the
+// stronger it is), so some take the boost and some keep their line, some drive around a patch and some risk it.
 public partial class JingleRally
 {
-    private readonly Dictionary<RallyTrackModel, RallyElementRt[]> _stripEls = new();
+    /// <summary>A boost or slow patch on a piece: a speed strip element or a surface zone, by arc length and lateral fraction.</summary>
+    private readonly record struct Patch(int Index, bool Boost, float S0, float S1, float Smid, float LatMin, float LatMax, float LatMid, float Half, bool Zone = false);
 
-    private RallyElementRt[] StripsOf(RallyTrackModel m)
+    private readonly Dictionary<RallyTrackModel, Patch[]> _stripEls = new();
+
+    private Patch[] StripsOf(RallyTrackModel m)
     {
         lock (_stripEls)
         {
             if (!_stripEls.TryGetValue(m, out var a))
-                _stripEls[m] = a = m.Elements.Where(e => e.Kind is RallyElementKind.BoostStrip or RallyElementKind.SlowStrip).ToArray();
+            {
+                var l = new List<Patch>();
+                foreach (var e in m.Elements)
+                    if (e.Kind is RallyElementKind.BoostStrip or RallyElementKind.SlowStrip)
+                        l.Add(new Patch(l.Count, e.Kind == RallyElementKind.BoostStrip, e.S0, e.S1, e.Smid, e.LatMin, e.LatMax, e.LatMid, e.Half));
+                foreach (var z in m.Data.SurfaceZones)
+                {
+                    // patches that slow a kart down (deep snow, mud, slush, jelly) and boost pads; a bot keeps its line over light snow and over the
+                    // slippery ones (ice, oil, icing do not cap the speed, its speed profile already allows for the grip; swinging around costs more)
+                    bool slow = RallyTrackModel.SurfaceCap(z.Surface) < 0.79f || RallyTrackModel.SurfaceDrag(z.Surface) > 0f;
+                    if (z.Surface != RallySurface.Boost && (!slow || RallyTrackValidator.IsPlainSurface(z.Surface))) continue;
+                    float s0 = m.SAtU(z.U0), s1 = m.SAtU(z.U1);
+                    if (s1 < s0) s1 += m.Length;
+                    float sm = (s0 + s1) * 0.5f;
+                    l.Add(new Patch(l.Count, z.Surface == RallySurface.Boost, s0, s1, sm, z.LatMin, z.LatMax, (z.LatMin + z.LatMax) * 0.5f, m.PositionAt(sm, 0).Half, true));
+                }
+                _stripEls[m] = a = l.ToArray();
+            }
             return a;
         }
+    }
+
+    /// <summary>Whether this bot goes for (a boost) or around (a slow patch) patch <paramref name="p"/> on this lap: its own coin, weighted by its skill.</summary>
+    private static bool BotTakes(Kart k, RallyTrackModel m, in Patch p)
+    {
+        uint h = unchecked((uint)(k.BotSeed * 73856093) ^ (uint)((p.Index + 1) * 19349663) ^ (uint)((k.LapsDone + 1) * 83492791) ^ (uint)(m.PieceIndex * 2654435761u));
+        h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
+        float r = (h & 0xffff) / 65535f, sk = Math.Clamp(k.BotSkillNow, 0f, 1f);
+        return r < (p.Boost ? 0.35f + 0.6f * sk : 0.45f + 0.55f * sk);
     }
 
     /// <summary>Highest speed (m/s) from which the kart can still brake for the corners ahead (the profile, with a braking rate a little under the kart's).</summary>
@@ -408,8 +441,8 @@ public partial class JingleRally
         return d;
     }
 
-    /// <summary>The lateral offset the bot wants at arc length <paramref name="s"/>: its racing line, bent for strips.</summary>
-    private float BotOffset(RallyTrackModel m, float s, bool aware)
+    /// <summary>The lateral offset the bot wants at arc length <paramref name="s"/>: its racing line, bent for strips and patches.</summary>
+    private float BotOffset(Kart k, RallyTrackModel m, float s, bool aware)
     {
         float off = m.LineOffset(s);
         var strips = StripsOf(m);
@@ -418,14 +451,33 @@ public partial class JingleRally
         foreach (var e in strips)
         {
             float toStart = RelAhead(m, e.S0, s), toEnd = RelAhead(m, e.S1, s);
-            if (toStart > 100f || toEnd < -18f) continue;
+            bool hazard = e.Zone && !e.Boost;
+            if (toStart > (hazard ? 60f : 100f) || toEnd < (hazard ? -30f : -18f)) continue;
+            if (!BotTakes(k, m, e)) continue;
             float half = e.Half;
+            if (hazard)
+            {
+                // a slow surface (deep snow, slush, mud, jelly): where the line runs over it, move just past its edge on the side the line is nearer
+                // (if that side leaves the kart on the road), and drift back to the line after it
+                float lineMid = m.LineOffset(e.Smid), lim = half - 2.2f;
+                float edgeL = e.LatMin * half - 1.5f, edgeR = e.LatMax * half + 1.5f;
+                bool canL = e.LatMin > -0.99f && edgeL >= -lim, canR = e.LatMax < 0.99f && edgeR <= lim;
+                if (!canL && !canR) continue;
+                bool goL = !canR || (canL && MathF.Abs(edgeL - lineMid) <= MathF.Abs(edgeR - lineMid));
+                float sh = goL ? MathF.Min(0f, edgeL - off) : MathF.Max(0f, edgeR - off);
+                if (MathF.Abs(sh) > 9f) continue;                         // too far across the road to be worth it
+                float wz = toStart > 0f ? 1f - toStart / 60f : toEnd >= 0f ? 1f : 1f + toEnd / 30f;
+                if (wz <= 0f) continue;
+                wz = wz * wz * (3f - 2f * wz);
+                if (MathF.Abs(sh * wz) > MathF.Abs(shiftSum)) shiftSum = sh * wz;
+                continue;
+            }
             float lo = e.LatMin * half + 1.3f, hi = e.LatMax * half - 1.3f;
             if (hi < lo) { lo = hi = e.LatMid * half; }
             float limit = half - 2.6f;
             float line = m.LineOffset(e.Smid);
             float shift;
-            if (e.Kind == RallyElementKind.BoostStrip)
+            if (e.Boost)
             {
                 float want = Math.Clamp(line, lo, hi);
                 shift = Math.Clamp(want, -limit, limit) - line;
@@ -454,7 +506,7 @@ public partial class JingleRally
         if (strips.Length == 0) return m.LinePoint(s);
         bool aware = k.BotAware;
         if (!aware) return m.LinePoint(s);
-        var p = m.PositionAt(s, BotOffset(m, s, true));
+        var p = m.PositionAt(s, BotOffset(k, m, s, true));
         return (p.X, p.Z);
     }
 }

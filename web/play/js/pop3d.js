@@ -1,6 +1,6 @@
 // Party Elephant phone page: Jingle Pop chase-camera renderer on the shared plain-WebGL module (gl3d.js), for the layered terrain arena
-// (the Snow Globe: the core disc and the middle and outer rings, hills with ramps and a spiral path, bridges, ledges, lifts, a sunken pond,
-// surface patches). The static world is built from the PopModel (popmodel.js: the same floors, ramps, spirals and zones the physics uses),
+// (the Snow Globe: the core disc and the middle and outer rings of plowed asphalt with painted markings and a few clear ice patches, hills with
+// ramps and a spiral path, bridges, ledges, lifts, surface patches). The static world is built from the PopModel (popmodel.js: the same floors, ramps, spirals and zones the physics uses),
 // uploaded in 40 m chunks that are frustum and distance culled (gl3d.chunkGeo); the moving parts (blades, arms, cannons, icicles, presses,
 // belts, the train, lifts, ice plates, item boxes, spinning poles, gates, smashed blocks) are unit meshes drawn at the pose of the server clock
 // (`eclock`: the element clock of the shown kart). Karts (low poly, wheels and snow spray from kartfx.js), their balloons, shields, projectiles
@@ -17,7 +17,7 @@ import { buildKartGeo, CAR_LOOK, buildWheelGeo } from './rally3d.js';
 import { contains, bounds, armAngleOf, pressStamping, trainCarAngles } from './popmodel.js';
 import { icicleState } from './rallyelements.js';
 import { TY, FX, fxOrbit } from './popdrive.js';
-import { buildSleighGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
+import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { createFullModels, buildDriverGeo } from './models3d.js';
 
 // a surprise gift a kart drives through is gone in a blink and pops back when it respawns (the TV does the same)
@@ -73,8 +73,8 @@ void main() {
 
 const T1 = 0.4, T2 = 0.7;
 const P = {
-  snow: hex('F4F9FF'), deepSnow: hex('CFE3F4'), ice: hex('8FD8FF'), icing: hex('FF9FC4'), boost: hex('FFC93C'), road: hex('C9D6E8'), red: hex('F2364B'), white: hex('FFF6E5'),
-  cliff: hex('4A4468'), pine: hex('1F9A5A'), pine2: hex('2BB36B'), trunk: hex('7A4B2B'), gold: hex('FFC93C'), dark: hex('2A2433'), steel: hex('B7C2D6'), rock: hex('8E8AA3'),
+  snow: hex('F4F9FF'), deepSnow: hex('CFE3F4'), ice: hex('8FD8FF'), icing: hex('FF9FC4'), boost: hex('FFC93C'), road: hex('3E4149'), paint: hex('E4E6E2'), lineY: hex('E8B53A'), frost: hex('D8E6F0'), red: hex('F2364B'), white: hex('FFF6E5'),
+  cliff: hex('4A4468'), pine: hex('1F9A5A'), pine2: hex('2BB36B'), trunk: hex('7A4B2B'), gold: hex('FFC93C'), dark: hex('2A2433'), steel: hex('B7C2D6'), ballast: hex('7C7873'), ballastSnow: hex('C9CDD2'), sleeper: hex('4A3628'), railTop: hex('D9DEE4'), rock: hex('8E8AA3'),
   wood: hex('8B5A34'), ginger: hex('C98A5A'), pink: hex('FF7BAC'), blue: hex('38B6FF'), purple: hex('8A5CF6'), cocoa: hex('5A3A28'), rail: hex('5B5470'), skin: hex('F2C9A0'), ground: hex('232A52'),
 };
 // road, snow, deepSnow, ice, icing, boost, verge, mud, slush, oil, jelly (the SURF order of rallytrack.js)
@@ -104,7 +104,8 @@ function surfaceOf(model, name, x, z, y) {
 
 /** The top of a floor as a checker of ~4 m cells, coloured by the surface (zones included). */
 function floorTop(g, model, f, y) {
-  const cellCol = (x, z, i) => shade(SURF_COL[surfaceOf(model, f.surface, x, z, y)], 1 + 0.035 * (i % 2 ? 1 : -1));
+  // the ice patches are drawn as smooth discs on top (iceAndMarkings); under them the cell keeps the floor's own surface
+  const cellCol = (x, z, i) => { let s = surfaceOf(model, f.surface, x, z, y); if (s === SURF.ice) s = surf(f.surface); return shade(SURF_COL[s], 1 + 0.05 * (i % 2 ? 1 : -1)); };
   const lay = (x0, z0, x1, z1, x2, z2, x3, z3, i) => { const c = cellCol((x0 + x2) / 2, (z0 + z2) / 2, i); quad(g, [x0, y, z0], [x1, y, z1], [x2, y, z2], [x3, y, z3], [0, 1, 0], c); };
   if (f.shape === 'rect') {
     const nu = Math.max(1, Math.round(f.hx * 2 / 4)), nv = Math.max(1, Math.round(f.hz * 2 / 4));
@@ -125,6 +126,31 @@ function floorTop(g, model, f, y) {
       lay(A[0], A[1], B[0], B[1], C[0], C[1], D[0], D[1], i + j);
     }
   }
+}
+/** A flat annulus (r0..r1) round (cx, cz) at height y; `dash` > 0 leaves gaps (dash length in m). */
+function annulus(g, cx, cz, r0, r1, y, color, dash = 0) {
+  const n = Math.max(16, Math.round(Math.PI * 2 * r1 / (dash > 0 ? dash : 2.5)));
+  for (let j = 0; j < n; j++) {
+    if (dash > 0 && j % 2) continue;
+    const a0 = (j / n) * Math.PI * 2, a1 = ((j + 1) / n) * Math.PI * 2, p = (r, a) => [cx + Math.sin(a) * r, y, cz - Math.cos(a) * r];
+    quad(g, p(r0, a0), p(r0, a1), p(r1, a1), p(r1, a0), [0, 1, 0], color);
+  }
+}
+/** The clear ice patches (a smooth disc with a frosted rim) and the painted arena markings on the asphalt (as the TV's pop_terrain shader:
+ * a ring round the carousel, a dashed lane at 30 m (and 46 m in the bigger arena), a double yellow edge line inside the glass). */
+function iceAndMarkings(g, model) {
+  for (const z of model.zones) {
+    if (surf(z.surface) !== SURF.ice || z.shape !== 'disc') continue;
+    annulus(g, z.x, z.z, Math.max(0, z.r - 0.7), z.r, 0.03, col(P.frost));
+    annulus(g, z.x, z.z, 0, z.r - 0.7, 0.03, col(P.ice));
+  }
+  if (!model.floors.some((f) => f.y === 0 && !f.liftPeriod)) return;
+  const R = model.rimRadius;
+  annulus(g, 0, 0, 11.45, 11.75, 0.04, col(P.paint));
+  annulus(g, 0, 0, 29.88, 30.12, 0.04, col(P.paint), 1.6);
+  if (R > 40) annulus(g, 0, 0, 45.88, 46.12, 0.04, col(P.paint), 1.6);
+  annulus(g, 0, 0, R - 2.52, R - 2.28, 0.04, col(P.lineY));
+  annulus(g, 0, 0, R - 2.87, R - 2.63, 0.04, col(P.lineY));
 }
 /** Vertical sides of a floor slab from y down to `base`. */
 function floorSkirt(g, f, y, base, color) {
@@ -196,6 +222,7 @@ export function buildArenaGeo(model, detail = 1) {
     floorSkirt(g, f, f.y, f.support === 'bridge' ? f.y - 0.7 : base, SUPPORT_COL[f.support] || P.cliff);
     if (f.support === 'bridge') for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = rectPt(f, u * (f.hx - 0.4), v * (f.hz - 1), 0); g.box([0.8, f.y, 0.8], [p[0], f.y / 2, p[2]], col(P.wood)); }
   }
+  iceAndMarkings(g, model);
   for (const r of model.ramps) addRamp(g, r);
   for (const sp of model.spirals) addSpiral(g, sp);
   // elements that are paint or fixed furniture
@@ -211,11 +238,20 @@ export function buildArenaGeo(model, detail = 1) {
       case 'press': rectDecal(g, e, y + 0.02, col(P.rail)); break;
       case 'drum': g.cyl(e.r, e.r, 1.1, [e.x, y + 0.55, e.z], col(P.red), 16); g.cyl(e.r * 0.92, e.r * 0.92, 0.1, [e.x, y + 1.12, e.z], col(P.white), 16); break;
       case 'train': {
-        const R = rt.data.values.radius ?? 50, w = rt.data.values.width ?? 5, n = Math.round(Math.PI * 2 * R / 3);
+        // the railway, light (PopRailway.cs): a grey gravel bed with snowy shoulders, dark timber sleepers, two rails (R +- 1.55) with bright tops
+        // on the ground round the ring (the element's own y is the ground at the ring's centre, the carousel deck)
+        const R = rt.data.values.radius ?? 50, n = Math.round(Math.PI * 2 * R / 2.4), ns = n * 2, p = (r, a, h) => [Math.sin(a) * r, 0.04 + h, -Math.cos(a) * r];
+        const crown = 2.65, foot = 3.6, top = 0.15;
         for (let j = 0; j < n; j++) {
-          const a0 = (j / n) * Math.PI * 2, a1 = ((j + 1) / n) * Math.PI * 2, p = (r, a) => [Math.sin(a) * r, y, -Math.cos(a) * r];
-          quad(g, p(R - w / 2, a0), p(R - w / 2, a1), p(R + w / 2, a1), p(R + w / 2, a0), [0, 1, 0], shade(P.rail, j % 2 ? 0.8 : 1));
-          if (j % 2 === 0) { quad(g, p(R - 1.2, a0), p(R - 1.2, a1), p(R - 0.9, a1), p(R - 0.9, a0), [0, 1, 0], col(P.steel)); quad(g, p(R + 0.9, a0), p(R + 0.9, a1), p(R + 1.2, a1), p(R + 1.2, a0), [0, 1, 0], col(P.steel)); }
+          const a0 = (j / n) * Math.PI * 2, a1 = ((j + 1) / n) * Math.PI * 2;
+          quad(g, p(R - crown, a0, top), p(R - crown, a1, top), p(R + crown, a1, top), p(R + crown, a0, top), [0, 1, 0], shade(P.ballast, j % 3 ? 1 : 0.94));
+          quad(g, p(R - foot, a0, 0), p(R - foot, a1, 0), p(R - crown, a1, top), p(R - crown, a0, top), [0, 1, 0], col(P.ballastSnow));
+          quad(g, p(R + crown, a0, top), p(R + crown, a1, top), p(R + foot, a1, 0), p(R + foot, a0, 0), [0, 1, 0], col(P.ballastSnow));
+          for (const sg of [-1, 1]) quad(g, p(R + sg * 1.55 - 0.06, a0, 0.44), p(R + sg * 1.55 - 0.06, a1, 0.44), p(R + sg * 1.55 + 0.06, a1, 0.44), p(R + sg * 1.55 + 0.06, a0, 0.44), [0, 1, 0], col(P.railTop));
+        }
+        for (let j = 0; j < ns; j++) {
+          const a = (j / ns) * Math.PI * 2, da = 0.15 / R;
+          quad(g, p(R - 2.3, a - da, 0.2), p(R - 2.3, a + da, 0.2), p(R + 2.3, a + da, 0.2), p(R + 2.3, a - da, 0.2), [0, 1, 0], shade(P.sleeper, j % 5 === 2 ? 1.25 : 1));
         }
         break;
       }
@@ -227,14 +263,7 @@ export function buildArenaGeo(model, detail = 1) {
     if (s.spin !== 0 || s.breakable || s._gi >= 0) continue;
     addSolid(pg, model, s, false);
   }
-  // the glass rim: posts and a frosted top ring (the pane itself is drawn translucent)
-  const R = model.rimRadius, nP = Math.max(24, Math.round(Math.PI * 2 * R / 7)), h = model.rim.height || 14;
-  for (let j = 0; j < nP; j++) {
-    const a = (j / nP) * Math.PI * 2, x = Math.sin(a) * R, z = -Math.cos(a) * R;
-    g.box([0.7, h, 0.7], [x, h / 2, z], col(P.white), [0, -a / DEG, 0]);
-    const a2 = ((j + 1) / nP) * Math.PI * 2, mx = (x + Math.sin(a2) * R) / 2, mz = (z - Math.cos(a2) * R) / 2;
-    g.box([0.5, 0.5, Math.PI * 2 * R / nP + 0.3], [mx, h, mz], col(P.red), [0, -((a + a2) / 2) / DEG, 0]);
-  }
+  // the rim: open snow fields beyond it (the plain and the sky are drawn round the camera), a low frosted curb drawn translucent
   addLandmarks(pg, model, data);
   addDressing(pg, model, data, detail);
   return { main: g, props: pg };
@@ -274,10 +303,12 @@ function addLandmarks(g, model, data) {
         break;
       }
       case 'trainTunnel': {
-        const R = 58, x = l.x ?? 0, z = l.z ?? 0, hh = l.height || 8, yaw = -(l.heading ?? 0) / DEG;
-        g.box([2, hh, 7], [x, hh / 2, z], col(P.rock), [0, yaw, 0]);
-        g.box([11, 2, 7], [x, hh + 1, z], col(P.rock), [0, yaw, 0]);
-        void R; break;
+        // a stone portal over the track: a jamb either side of the bed, a lintel well above the train (the bore stays open)
+        const x = l.x ?? 0, z = l.z ?? 0, d = Math.hypot(x, z) || 1, ox = x / d, oz = z / d, tx = -oz, tz = ox, jh = 6.6;
+        for (const sd of [-1, 1]) for (const al of [-0.9, 0.9]) g.box([1.8, jh, 1.8], [x + ox * sd * 4.7 + tx * al, jh / 2, z + oz * sd * 4.7 + tz * al], col(P.rock));
+        for (let k = -2; k <= 2; k++) for (const al of [-0.9, 0.9]) g.box([2.3, 1.6, 1.8], [x + ox * k * 2.25 + tx * al, jh + 0.8, z + oz * k * 2.25 + tz * al], col(shade(P.rock, 0.92)));
+        g.box([11.4, 0.4, 3.8], [x, jh + 1.8, z], col(P.white), [0, Math.atan2(-oz, ox) / DEG, 0]);
+        break;
       }
       case 'elfWorkshop': {
         const x = l.x ?? 0, z = l.z ?? 0, hh = l.height || 12;
@@ -295,14 +326,17 @@ function addDressing(g, model, data, detail) {
   const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
   const find = (id) => model.floors.find((f) => f.id === id) || model.zones.find((z) => z.id === id);
   const yAt = (x, z) => { const q = model.groundAt(x, z, 60, null); return q.has ? q.y : null; };
-  const scatter = (area, count, fn) => {
+  // the toy train's loop (radius, width) stays clear: 3 m each side of the bed plus the prop's own reach
+  const train = model.elements.find((e) => e.kind === 'train'), trainR = train ? (train.data.values?.radius ?? 58) : 0, trainHw = train ? (train.data.values?.width ?? 5) / 2 + 0.4 : 0;
+  const nearTrack = (x, z, pad) => !!train && Math.abs(Math.hypot(x, z) - trainR) < trainHw + 3 + pad;
+  const scatter = (area, count, fn, reach = 1.6) => {
     const [x0, z0, x1, z1] = bounds(area);
     for (let n = 0, tries = 0; n < count && tries < count * 8; tries++) {
       const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0);
       if (!contains(area, x, z, -1.5) || Math.hypot(x, z) < 6) continue;
       const y = yAt(x, z); if (y == null) continue;
       if (model.solids.some((s) => contains(s, x, z, 2.5)) || model.elements.some((e) => e.kind !== 'icePlate' && Math.hypot(e.x - x, e.z - z) < 6)) continue;
-      if (area.shape !== 'ring' || true) { /* keep clear of the train ring */ if (Math.abs(Math.hypot(x, z) - 58) < 5 && model.elements.some((e) => e.kind === 'train')) continue; }
+      if (nearTrack(x, z, reach)) continue;
       fn(x, y, z); n++;
     }
   };
@@ -310,15 +344,15 @@ function addDressing(g, model, data, detail) {
   const dens = detail === 0 ? 0.6 : 1;
   for (const d of data.dressing || []) {
     if (d.on === 'rim') {
-      if (d.kind === 'snowDrifts') { const R = model.rimRadius, n = Math.round(Math.PI * 2 * R / 6 * d.density * dens); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rnd() * 0.05, r = R - 1.6 + rnd() * 0.8; g.sphere(1.5 + rnd() * 1.2, [Math.sin(a) * r, 0.2, -Math.cos(a) * r], col(P.white), [1.6, 0.55, 1], 6); } }
+      if (d.kind === 'snowDrifts') { const R = model.rimRadius, n = Math.round(Math.PI * 2 * R / 6 * d.density * dens); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rnd() * 0.05, r = R - 1.6 + rnd() * 0.8; if (nearTrack(Math.sin(a) * r, -Math.cos(a) * r, 4.5)) continue; g.sphere(1.5 + rnd() * 1.2, [Math.sin(a) * r, 0.2, -Math.cos(a) * r], col(P.white), [1.6, 0.55, 1], 6); } }
       continue;
     }
     const area = find(d.on); if (!area || (area.minPlayers ?? 1) > model.players) continue;
     const n = Math.min(70, Math.round(areaOf(area) * d.density / 260 * dens)), hmin = d.heightMin || 2, hmax = d.heightMax || 5;
     switch (d.kind) {
-      case 'firTrees': case 'pineStands': scatter(area, n, (x, y, z) => tree(g, x, y, z, (hmin + rnd() * (hmax - hmin)) / 3.4)); break;
-      case 'rockOutcrops': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(hmin + rnd() * (hmax - hmin), [x, y + 0.2, z], col(P.rock), [1.2, 0.7, 1], 6)); break;
-      case 'snowKnolls': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(2 + rnd() * 3, [x, y - 0.3, z], col(P.white), [1.5, (hmin + rnd() * (hmax - hmin)) / 3.5, 1.2], 7)); break;
+      case 'firTrees': case 'pineStands': scatter(area, n, (x, y, z) => tree(g, x, y, z, (hmin + rnd() * (hmax - hmin)) / 3.4), 4.2); break;
+      case 'rockOutcrops': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(hmin + rnd() * (hmax - hmin), [x, y + 0.2, z], col(P.rock), [1.2, 0.7, 1], 6), 3.6); break;
+      case 'snowKnolls': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(2 + rnd() * 3, [x, y - 0.3, z], col(P.white), [1.5, (hmin + rnd() * (hmax - hmin)) / 3.5, 1.2], 7), 7.5); break;
       case 'giftStacks': scatter(area, Math.round(n * 0.6), (x, y, z) => { const c = rnd() < 0.5 ? P.red : P.gold; g.box([1.8, 1.4, 1.8], [x, y + 0.7, z], col(c), [0, rnd() * 90, 0]); g.box([1.2, 1.0, 1.2], [x, y + 1.9, z], col(P.pink), [0, rnd() * 90, 0]); }); break;
       case 'snowmen': scatter(area, Math.max(2, n), (x, y, z) => { g.sphere(1.0, [x, y + 0.9, z], col(P.white), [1, 1, 1], 8); g.sphere(0.7, [x, y + 2.2, z], col(P.white), [1, 1, 1], 8); g.sphere(0.5, [x, y + 3.1, z], col(P.white), [1, 1, 1], 8); g.cyl(0.02, 0.1, 0.6, [x, y + 3.1, z - 0.55], col(hex('FF8A1F')), 5, [90, 0, 0]); }); break;
       case 'candyCanes': scatter(area, Math.max(3, Math.round(n * 0.5)), (x, y, z) => { g.cyl(0.18, 0.18, hmin + rnd() * (hmax - hmin), [x, y + hmin / 2 + 0.5, z], col(P.red), 6); g.sphere(0.3, [x, y + hmin + 1, z], col(P.white), [1, 1, 1], 5); }); break;
@@ -424,6 +458,62 @@ function wallGeo(r, h, n = 72) {
   return g;
 }
 
+// ---------------------------------------------------------------- the sky and the far landscape (as the TV's pop_winter_sky and PopBackdrop)
+// Late afternoon: the low sun in the west-north-west (azimuth from -Z toward +X), the village on a rise north-west of the hill.
+const SUN_AZ = Math.atan2(-0.83, 0.49), VILLAGE_AZ = -0.62;
+const SKY = { zenith: hex('6F90C9'), upper: hex('A9BEE0'), horizon: hex('F0E4E0'), glow: hex('FFD2A6'), haze: hex('DCE4F0'),
+  peaks: hex('B4C2DC'), peakSnow: hex('E4EAF4'), foot: hex('8C9DB8'), firs: hex('6E8197'), roof: hex('7A6A72'), window: hex('FFC46B') };
+const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, 1];
+const hash1 = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const vnoise1 = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash1(i) * (1 - u) + hash1(i + 1) * u; };
+/**
+ * A sky dome of radius `rs` round the camera (drawn first, unlit and unfogged): the gradient from the warm horizon to the blue zenith with
+ * the sun's glow low in the west, a hazy far range of snowy peaks, a darker forested ridge in front and the village's roofs with lit windows.
+ */
+function skyGeo(rs) {
+  const g = new Geo(), n = 96;
+  const elev = [-0.35, -0.02, 0.03, 0.09, 0.2, 0.42, 0.8, 1.45];
+  const at = (a, e, r = rs) => [Math.sin(a) * Math.cos(e) * r, Math.sin(e) * r, -Math.cos(a) * Math.cos(e) * r];
+  const skyCol = (a, e) => {
+    let c = e <= 0 ? SKY.haze : e < 0.2 ? mix3(SKY.horizon, SKY.upper, e / 0.2) : mix3(SKY.upper, SKY.zenith, Math.min(1, (e - 0.2) / 0.9));
+    const toward = Math.max(0, Math.cos(a - SUN_AZ)) ** 3, low = Math.max(0, 1 - Math.max(0, e) / 0.3);
+    return mix3(c, SKY.glow, toward * low * 0.7);
+  };
+  for (let j = 0; j < n; j++) {
+    const a0 = (j / n) * Math.PI * 2, a1 = ((j + 1) / n) * Math.PI * 2;
+    for (let i = 0; i + 1 < elev.length; i++) {
+      const e0 = elev[i], e1 = elev[i + 1], c0 = skyCol((a0 + a1) / 2, e0), c1 = skyCol((a0 + a1) / 2, e1);
+      const base = g.count;
+      for (const [p, c] of [[at(a0, e0), c0], [at(a1, e0), c0], [at(a1, e1), c1], [at(a0, e1), c1]]) { g.pos.push(...p); g.nrm.push(0, 1, 0); g.col.push(c[0], c[1], c[2], 1); }
+      g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  // silhouettes: (radius, base colour, top colour, height in radians at azimuth a)
+  const band = (r, cLo, cHi, h, m = 192) => {
+    for (let j = 0; j < m; j++) {
+      const a0 = (j / m) * Math.PI * 2, a1 = ((j + 1) / m) * Math.PI * 2, h0 = h(a0), h1 = h(a1), base = g.count;
+      for (const [p, c] of [[at(a0, -0.04, r), cLo], [at(a1, -0.04, r), cLo], [at(a1, h1, r), cHi], [at(a0, h0, r), cHi]]) { g.pos.push(...p); g.nrm.push(0, 1, 0); g.col.push(c[0], c[1], c[2], 1); }
+      g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  };
+  const ridge = (a) => { const v = vnoise1(a * 5 + 3) * 0.6 + vnoise1(a * 13 + 7) * 0.3 + vnoise1(a * 31) * 0.1; return 1 - Math.abs(v * 2 - 1); };
+  // high peaks, taller in the north (behind the hill), snow-capped, fading into the haze
+  band(rs * 0.97, mix3(SKY.peaks, SKY.haze, 0.4), SKY.peakSnow, (a) => (0.035 + 0.11 * ridge(a) ** 2 * (0.65 + 0.35 * Math.cos(a - 0.35))), 288);
+  // forested foothills: rounded, darker, a fir-tooth edge
+  band(rs * 0.94, SKY.foot, SKY.firs, (a) => 0.018 + 0.03 * vnoise1(a * 8 + 1) + 0.006 * Math.abs(Math.sin(a * 140)), 288);
+  // the village: a handful of roofs on the rise, a lit window in each
+  for (let k = 0; k < 9; k++) {
+    const a = VILLAGE_AZ + (k - 4) * 0.022 + 0.006 * hash1(k), w = 0.008 + 0.004 * hash1(k + 9), h = 0.03 + 0.008 * hash1(k + 3), r = rs * 0.9;
+    const base = g.count, c = SKY.roof;
+    for (const p of [at(a - w, 0.0, r), at(a + w, 0.0, r), at(a + w, h, r), at(a, h + w * 0.9, r), at(a - w, h, r)]) { g.pos.push(...p); g.nrm.push(0, 1, 0); g.col.push(c[0], c[1], c[2], 1); }
+    g.idx.push(base, base + 1, base + 2, base, base + 2, base + 4, base + 4, base + 2, base + 3);
+    const wb = g.count, ww = w * 0.3, wc = SKY.window;
+    for (const p of [at(a - ww, h * 0.3, r * 0.995), at(a + ww, h * 0.3, r * 0.995), at(a + ww, h * 0.65, r * 0.995), at(a - ww, h * 0.65, r * 0.995)]) { g.pos.push(...p); g.nrm.push(0, 1, 0); g.col.push(wc[0], wc[1], wc[2], 1); }
+    g.idx.push(wb, wb + 1, wb + 2, wb, wb + 2, wb + 3);
+  }
+  return g;
+}
+
 // ---------------------------------------------------------------- the view
 const SLOT_FIRST = 1;
 export function createPop3D(opts) {
@@ -439,12 +529,16 @@ export function createPop3D(opts) {
   const mk = (g) => { const m = geoMesh(gl, g); m.vc = g.count; return m; };
   const built = buildArenaGeo(model, detail);
   const meshes = { track: chunkGeo(gl, built.main, POP_CELL), props: chunkGeo(gl, built.props, POP_CELL), u: unitMeshes(gl), kart: [], wheel: mk(buildWheelGeo()), rimWall: mk(wallGeo(model.rimRadius, model.rim.height || 14)), flood: new Map(),
-    sleigh: mk(buildSleighGeo()), gift: mk(buildGiftGeo()), chute: mk(buildChuteGeo()) };
+    sleigh: mk(buildSleighGeo()), pair: mk(buildDeerPairGeo()), rudolph: mk(buildRudolphGeo()), strap: mk(buildStrapGeo()), gift: mk(buildGiftGeo()), chute: mk(buildChuteGeo()) };
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(mk(buildKartGeo(i)));
   const groundG = new Geo(); groundG.box([4000, 1, 4000], [0, -0.5, 0], col(P.ground)); meshes.ground = mk(groundG);
+  // the snow fields beyond the rim (out past the fog) and the low frosted curb that marks the rim
+  const plainG = new Geo(); annulus(plainG, 0, 0, model.rimRadius, model.rimRadius + 260, -0.03, col(P.deepSnow)); meshes.plain = mk(plainG);
+  meshes.rimCurb = mk(wallGeo(model.rimRadius, 1.2));
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
-  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: opts.onDemote });
+  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: opts.onDemote, onSlow: opts.onSlow });
+  const santaTeam = full && { ready: () => full.has('sleigh'), scale: full.scaleOf('sleigh'), draw: (team) => full.fitTeam('sleigh', team) };
   if (full) { meshes.driver = mk(buildDriverGeo()); full.prefetch(['itemBox']); }
   if (gl.isContextLost()) throw new Error('context lost');
 
@@ -460,7 +554,7 @@ export function createPop3D(opts) {
   const draw = (m) => { bind(m); gl.drawElements(gl.TRIANGLES, m.count, m.type, 0); seen.draws++; };
   const drawDyn = (m) => { draw(m); seen.dyn++; seen.verts += m.vc || 0; seen.tris += m.count / 3; };
 
-  const FOG = hex('CFE6FF');
+  const FOG = hex('DCE4F0');
   const LIGHT = v3.norm([0.45, 0.85, 0.35]);
   const fogFar = [120, 150, 190][detail] ?? 150;
   const noCull = opts.noCull ?? (typeof location !== 'undefined' && /[?&]nocull\b/.test(location.search));
@@ -502,7 +596,7 @@ export function createPop3D(opts) {
   const floodMesh = (r) => { const key = Math.round(r); let m = meshes.flood.get(key); if (!m) { m = mk(ringGeo(Math.max(0.5, r), model.rimRadius + 2)); meshes.flood.set(key, m); } return m; };
 
   const NEUTRAL = tc([1, 1, 1]);
-  const C = { ice: tc(P.ice), wood: tc(P.wood), steel: tc(P.steel), red: tc(P.red), white: tc(P.white), gold: tc(P.gold), dark: tc(P.dark), ginger: tc(P.ginger), orange: tc(hex('FF9F43')), rock: tc(P.rock), pit: tc(hex('15122E')), warn: tc(hex('FF5A36')), cocoa: tc(P.cocoa), rail: tc(P.rail), pink: tc(P.pink), snow: tc(P.white) };
+  const C = { ice: tc(P.ice), wood: tc(P.wood), steel: tc(P.steel), red: tc(P.red), white: tc(P.white), gold: tc(P.gold), dark: tc(P.dark), ginger: tc(P.ginger), orange: tc(hex('FF9F43')), rock: tc(P.rock), pit: tc(hex('15122E')), cracked: tc(hex('DCEBF5')), warn: tc(hex('FF5A36')), cocoa: tc(P.cocoa), rail: tc(P.rail), pink: tc(P.pink), snow: tc(P.white) };
   const TRAIN = tc(hex('D8483A')), TRAIN2 = tc(hex('2F8F5B'));
   const SLICK = tc(hex('F5CC6B')), SLICK2 = tc(hex('DB9E45'));   // eggnog custard and a nutmeg patch, as the TV's slick
   // which way a robin or a fruitcake travels (the view has no heading for items): from the last position of the same type and owner
@@ -526,7 +620,7 @@ export function createPop3D(opts) {
         case 'icePlate': {
           const r = e.r > 0 ? e.r : 4;
           if (!vis(p.cx, p.y, p.cz, r + 1)) break;
-          if (dyn.plateBroken[i]) drawAt(meshes.u.cyl, [p.cx, p.y + 0.05, p.cz], 0, 0, [r + 0.2, 0.08, r + 0.2], C.pit);
+          if (dyn.plateBroken[i]) drawAt(meshes.u.cyl, [p.cx, p.y + 0.05, p.cz], 0, 0, [r + 0.2, 0.08, r + 0.2], C.cracked);   // shattered ice on solid ground, never a hole
           else { drawAt(meshes.u.cyl, [p.cx, p.y + 0.12, p.cz], 0, 0, [r, 0.24, r], C.ice); drawAt(meshes.u.cyl, [p.cx, p.y + 0.26, p.cz], 0.3, 0, [r * 0.82, 0.04, r * 0.82], tc(hex('C9F0FF')), 0.25); }
           break;
         }
@@ -599,12 +693,13 @@ export function createPop3D(opts) {
           const ang = trainCarAngles(p.data, t);
           for (let c = 0; c < ang.length; c++) {
             const a = ang[c], x = Math.sin(a) * R, z = -Math.cos(a) * R;
-            if (!vis(x, p.y + 1.6, z, len)) continue;
+            const ty = 0;     // the cars run on the rails round the ring, not at the ring centre's ground (the carousel deck)
+            if (!vis(x, ty + 1.6, z, len)) continue;
             const yaw = a + (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-            if (full && full.fit(c === 0 ? 'trainLoco' : 'trainWagon', [x, p.y + 0.3, z], yaw, 0, 1)) continue;     // the TV's locomotive (a wagon glb plugs in via MODEL_SPECS)
-            drawAt(meshes.u.box, [x, p.y + 1.7, z], yaw, 0, [w, 2.6, len], c === 0 ? TRAIN : c % 2 ? TRAIN2 : TRAIN);
-            drawAt(meshes.u.box, [x, p.y + 3.2, z], yaw, 0, [w * 0.9, 0.35, len * 0.95], C.white);
-            if (c === 0) drawAt(meshes.u.cyl, [x + Math.sin(yaw) * -1.5, p.y + 3.7, z + Math.cos(yaw) * 1.5], 0, 0, [0.45, 1.2, 0.45], C.dark);
+            if (full && full.fit(c === 0 ? 'trainLoco' : 'trainWagon', [x, ty + 0.3, z], yaw, 0, 1)) continue;     // the TV's locomotive (a wagon glb plugs in via MODEL_SPECS)
+            drawAt(meshes.u.box, [x, ty + 1.7, z], yaw, 0, [w, 2.6, len], c === 0 ? TRAIN : c % 2 ? TRAIN2 : TRAIN);
+            drawAt(meshes.u.box, [x, ty + 3.2, z], yaw, 0, [w * 0.9, 0.35, len * 0.95], C.white);
+            if (c === 0) drawAt(meshes.u.cyl, [x + Math.sin(yaw) * -1.5, ty + 3.7, z + Math.cos(yaw) * 1.5], 0, 0, [0.45, 1.2, 0.45], C.dark);
           }
           break;
         }
@@ -826,8 +921,18 @@ export function createPop3D(opts) {
     gl.uniform2f(U.uFade, 0, 0);
     if (full) { full.resetStats(); full.frame({ VP, cam: camPos, sun: LIGHT, sunCol: [1, 0.97, 0.92], sky: FOG.slice(0, 3), ground: P.snow.slice(0, 3).map((v) => v * 0.8), amb: 0.6, fog: FOG.slice(0, 3), fogR: [fogFar * 0.35, fogFar] }, dt, state.t); }
 
+    // ---- sky and far landscape round the camera: unlit, unfogged, behind everything
+    {
+      if (!meshes.sky) meshes.sky = mk(skyGeo(fogFar + 40));
+      gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
+      gl.uniform2f(U.uFogR, 1e6, 2e6);
+      drawAt(meshes.sky, [camPos[0], camPos[1] - 1.5, camPos[2]], 0, 0, [1, 1, 1], NEUTRAL, 1, 1, 0, false);
+      gl.uniform2f(U.uFogR, fogFar * 0.35, fogFar);
+      gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+    }
     // ---- world
     drawAt(meshes.ground, [0, model.minY - 9, 0], 0, 0, [1, 1, 1], NEUTRAL, 0, 1, 0, false);
+    drawAt(meshes.plain, [0, 0, 0], 0, 0, [1, 1, 1], NEUTRAL, 0, 1, 0, false);
     gl.uniformMatrix4fv(U.uModel, false, ident); tint(NEUTRAL.a, NEUTRAL.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
     const maxD = noCull ? Infinity : fogFar;
     const tr = meshes.track.draw(draw, cull, camPos[0], camPos[1], camPos[2], maxD);
@@ -841,7 +946,7 @@ export function createPop3D(opts) {
     gl.uniform1f(U.uAlpha, 1);
     drawProj(state.pj || [], eclock, vis);
     detectBursts(state);
-    drawSanta(state.santa, meshes, full ? santaDraw : drawAt, NEUTRAL, state.t, vis);      // Santa's sleigh and the presents he drops
+    drawSanta(state.santa, meshes, full ? santaDraw : drawAt, NEUTRAL, state.t, vis, santaTeam);      // Santa's sleigh and the presents he drops
 
     // ---- karts
     tags.length = 0;
@@ -945,7 +1050,7 @@ export function createPop3D(opts) {
 
     // snow thrown up by the wheels: own kart and the nearest rivals
     {
-      const SURF_SPRAY = [0.3, 1, 1.4, 0.3, 0.1, 0.2, 1, 0.5, 0.8, 0, 0];
+      const SURF_SPRAY = [0.05, 1, 1.4, 0.3, 0.1, 0.05, 1, 0.5, 0.8, 0, 0];   // the plowed asphalt (road) throws next to nothing
       const grounded = me.s === 0 || me.s === 1, wm = wheels.m.get(-1);
       if (grounded && wm) spray.emit(-1, wdt, me.x, me.y, me.z, me.psi, wm.v, me.s === 1 ? 0.7 : Math.min(0.5, Math.abs(state.steer || 0) * 0.3), SURF_SPRAY[me.surf ?? 1] ?? 0.5, 0.8, 1.1);
       let nn = 0;
@@ -954,7 +1059,7 @@ export function createPop3D(opts) {
         const ow = wheels.m.get(o.id);
         if (!ow || o.s === 2 || o.s >= 3 || Math.hypot(o.x - me.x, o.z - me.z) > 60) continue;
         nn++;
-        spray.emit(o.id, wdt, o.x, o.y, o.z, o.h, ow.v, Math.min(0.5, Math.abs(ow.steer) * 1.2), 0.7, 0.8, 1.1);
+        spray.emit(o.id, wdt, o.x, o.y, o.z, o.h, ow.v, Math.min(0.5, Math.abs(ow.steer) * 1.2), SURF_SPRAY[model.surfaceAt(o.x, o.z, o.y, model.groundAt(o.x, o.z, o.y + 0.9, null))] ?? 0.5, 0.8, 1.1);
       }
       spray.update(wdt);
       spray.draw(VP, H, [0.97, 0.99, 1]);
@@ -974,7 +1079,7 @@ export function createPop3D(opts) {
 
     drawBursts(state.t, vis);
 
-    // translucent last: the glass rim (only the stretch near the camera matters, but one ring is one draw) and the cocoa flood outside the open zone
+    // translucent last: the frosted curb at the rim (only the stretch near the camera matters, but one ring is one draw) and the cocoa flood outside the open zone
     blendOn();
     if (state.zr > 0 && state.zr < model.rimRadius - 0.5) {
       const fm = floodMesh(state.zr);
@@ -985,7 +1090,7 @@ export function createPop3D(opts) {
       for (let k = 0; k < 1; k++) { mTRS(model4, [0, 0, 0], [0, 0, 0, 1], [state.zr / model.rimRadius, 0.55, state.zr / model.rimRadius]); gl.uniformMatrix4fv(U.uModel, false, model4); tint(P.red, P.red); gl.uniform1f(U.uEmit, 0.9); gl.uniform1f(U.uAlpha, 0.18 * pulse); drawDyn(meshes.rimWall); }
     }
     mTRS(model4, [0, 0, 0], [0, 0, 0, 1], [1, 1, 1]); gl.uniformMatrix4fv(U.uModel, false, model4);
-    tint(P.ice, P.ice); gl.uniform1f(U.uEmit, 0.4); gl.uniform1f(U.uAlpha, 0.12); drawDyn(meshes.rimWall);
+    tint(P.ice, P.ice); gl.uniform1f(U.uEmit, 0.4); gl.uniform1f(U.uAlpha, 0.22); drawDyn(meshes.rimCurb);
     blendOff();
     perf.drawMs = performance.now() - t0; perf.jsMs = perf.drawMs;
     framePacing(dt);
