@@ -241,9 +241,15 @@ public partial class PopView
         {
             // the shot on air lost its subject (occluded or out of frame): a low chase view of the nearest kart until the director has moved on
             _fbT -= (float)dt;
-            pos = fk.CamPos - fk.Fwd * 7.5f + up * 3.4f; look = fk.CamPos + fk.Fwd * 3f + up * 1.4f;
+            _fbYaw = _fbYawSet ? Mathf.LerpAngle(_fbYaw, fk.Yaw, Mg.Damp(6f, dt)) : fk.Yaw; _fbYawSet = true;
+            var ffw = new Vector3(Mathf.Sin(_fbYaw), 0, -Mathf.Cos(_fbYaw));
+            pos = fk.CamPos - ffw * 7.5f + up * 3.4f; look = fk.CamPos + ffw * 3f + up * 1.4f;
             subject = fk.CamPos; hasSubject = true; subjectSize = KartHeight; wide = false; fov = 56; posRate = 10; lookRate = 12; statKind = "Fallback"; hlNow = false;
         }
+        // a shot that follows a kart is mounted rigidly: fixed distance, no position spring or lag (only the heading and the height are smoothed in the kart and the shot)
+        bool follow = hasSubject && !wide;
+        if (follow) { posRate = 40; lookRate = 40; }
+        if (_fbT <= 0) _fbYawSet = false;
         // clearance: never inside terrain or props, never blocked
         if (hasSubject && !wide) { pos = LimitElevation(LimitMin(LimitDist(pos, subject + up * 1.0f, 9.5f), subject + up * 1.0f, 5.2f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, 3.2f); }
         float subjY = hasSubject ? subject.Y : 0;
@@ -258,8 +264,8 @@ public partial class PopView
             else
             {
                 // critically damped springs: no velocity jump, no overshoot, high-frequency wobble of the targets is filtered out
-                _cPos = posRate <= 0 ? _cPos : posRate >= 40 ? pos : SmoothDamp(_cPos, pos, ref _cPosV, Mathf.Clamp(2.2f / posRate, 0.16f, 0.9f), 30f, (float)dt);
-                _cLook = posRate >= 40 && lookRate >= 40 ? look : SmoothDamp(_cLook, look, ref _cLookV, Mathf.Clamp(1.9f / lookRate, 0.12f, 0.6f), 45f, (float)dt);
+                _cPos = posRate <= 0 ? _cPos : posRate >= 40 ? pos : SmoothDamp(_cPos, pos, ref _cPosV, Mathf.Clamp(1.05f / posRate, 0.09f, 0.7f), 40f, (float)dt);
+                _cLook = posRate >= 40 && lookRate >= 40 ? look : SmoothDamp(_cLook, look, ref _cLookV, Mathf.Clamp(0.95f / lookRate, 0.07f, 0.5f), 80f, (float)dt);
             }
             _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(3, dt));
         }
@@ -269,7 +275,7 @@ public partial class PopView
             _cPos = AvoidKarts(KeepInGlobe(ClearCamera(_cPos, sp)), _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos));
             if (!wide) _cPos = LimitElevation(_cPos, sp, 42);
         }
-        if (!NoStab && !cut) LimitPan(ref _cLook, _cPos, dt, 55f); else _prevFwdCam = Vector3.Zero;
+        if (!NoStab && !cut && !(hasSubject && !wide)) LimitPan(ref _cLook, _cPos, dt, 150f); else _prevFwdCam = Vector3.Zero;
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         if (shake.Length() > 0.04f) shake = shake.Normalized() * 0.04f;   // a few cm at most
         _cam.Fov = _cFov;
@@ -285,6 +291,7 @@ public partial class PopView
     private float _popCamYaw;
     private float _fbT, _badT;
     private int _fbId = -1;
+    private float _fbYaw; private bool _fbYawSet;
 
     private K? NearestKart(Vector3 p) => _list.Where(k => k.Has && k.State < 6 && k.Balloons > 0).OrderBy(k => (k.Pos - p).LengthSquared()).FirstOrDefault();
 

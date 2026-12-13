@@ -427,8 +427,9 @@ public partial class PopView
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = pose2.Fov; _rcPlaced = true; }
         else
         {
-            _rcPos = pose2.PosRate <= 0 || pose2.PosRate >= 40 ? pos2 : NoStab ? _rcPos.Lerp(pos2, Mg.Damp(pose2.PosRate, dt)) : SmoothDamp(_rcPos, pos2, ref _rcPosV, Mathf.Clamp(2.2f / pose2.PosRate, 0.16f, 0.9f), 30f, (float)dt);
-            _rcLook = NoStab ? _rcLook.Lerp(look, Mg.Damp(Math.Max(pose2.LookRate, 3), dt)) : SmoothDamp(_rcLook, look, ref _rcLookV, Mathf.Clamp(1.9f / Math.Max(pose2.LookRate, 3), 0.12f, 0.6f), 45f, (float)dt);
+            // the replay rigs are rigid mounts on the actor (distance and heading come from the rig): no extra position spring or lag
+            if (NoStab) { _rcPos = pose2.PosRate <= 0 || pose2.PosRate >= 40 ? pos2 : _rcPos.Lerp(pos2, Mg.Damp(pose2.PosRate, dt)); _rcLook = _rcLook.Lerp(look, Mg.Damp(Math.Max(pose2.LookRate, 3), dt)); }
+            else { _rcPos = pos2; _rcLook = look; }
             _rcFov = Mathf.Lerp(_rcFov, pose2.Fov, Mg.Damp(4, dt));
         }
         _rcPos = AvoidKarts(KeepInGlobe(ClearCamera(_rcPos, subjPt)), _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)));
