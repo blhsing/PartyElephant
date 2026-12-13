@@ -46,6 +46,58 @@ public sealed class PopNav
             }
         _start[_w * _w] = xs.Count;
         NodeX = [.. xs]; NodeZ = [.. zs]; NodeY = [.. ys]; Walk = [.. ok]; Danger = [.. dg];
+        // the links: the eight neighbour cells, a node at most 0.95 m higher or lower, and the straight way there driveable (no step taller than a
+        // kart drives up or down, no wall of a step or a bank too steep to climb): a bot never plans up the side of a ramp or a hill
+        var adj = new List<int>(); _adjStart = new int[NodeX.Length + 1];
+        for (int c = 0; c < _w * _w; c++)
+        {
+            int cx = c % _w, cz = c / _w;
+            for (int n = _start[c]; n < _start[c + 1]; n++)
+            {
+                _adjStart[n] = adj.Count;
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dz == 0) continue;
+                        int ax = cx + dx, az = cz + dz;
+                        if (ax < 0 || az < 0 || ax >= _w || az >= _w) continue;
+                        int c2 = az * _w + ax;
+                        for (int q = _start[c2]; q < _start[c2 + 1]; q++)
+                            if (MathF.Abs(NodeY[q] - NodeY[n]) <= 0.95f && Driveable(m, NodeX[n], NodeZ[n], NodeY[n], NodeX[q], NodeZ[q], NodeY[q])) adj.Add(q);
+                    }
+            }
+        }
+        _adjStart[NodeX.Length] = adj.Count;
+        _adj = [.. adj];
+    }
+
+    private readonly int[] _adj, _adjStart;
+    /// <summary>Sample spacing (m) of the way between two nodes.</summary>
+    public const float LinkStep = 0.5f;
+
+    /// <summary>True when a kart drives straight from (x0, z0) on ground y0 to (x1, z1) on ground y1: ground all the way, no step taller than
+    /// <see cref="PopArenaModel.StepUp"/> up or down, no wall (<see cref="PopArenaModel.Blocks"/>), and it arrives on the level y1.</summary>
+    private static bool Driveable(PopArenaModel m, float x0, float z0, float y0, float x1, float z1, float y1)
+    {
+        float dx = x1 - x0, dz = z1 - z0;
+        int n = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(dx * dx + dz * dz) / LinkStep));
+        float px = x0, pz = z0, y = y0;
+        for (int s = 1; s <= n; s++)
+        {
+            float qx = x0 + dx * s / n, qz = z0 + dz * s / n;
+            if (m.Blocks(px, pz, y, qx, qz, true, null)) return false;
+            var g = m.GroundAt(qx, qz, y + PopArenaModel.StepUp, null);
+            if (!g.Has || g.Y < y - PopArenaModel.StepUp) return false;
+            px = qx; pz = qz; y = g.Y;
+        }
+        return MathF.Abs(y - y1) < 0.2f;
+    }
+
+    /// <summary>True when a kart drives from node <paramref name="from"/> to its neighbour <paramref name="to"/> (see the links in the constructor).</summary>
+    public bool Linked(int from, int to)
+    {
+        for (int a = _adjStart[from]; a < _adjStart[from + 1]; a++) if (_adj[a] == to) return true;
+        return false;
     }
 
     private static bool Walkable(PopArenaModel m, float x, float z, float y)
@@ -58,6 +110,8 @@ public sealed class PopNav
             if (f.Reach is "bounce" or "lift" or "none" || f.LiftPeriod > 0f || f.TrapPeriod > 0f) return false;
         }
         if (m.BlockedBelow(x, z, y)) return false;
+        // not against the side of a hill, a ramp or a ledge (the scenery's raised ground and landmarks)
+        if (m.Scenery.Blocked(x, z, y, 0.5f)) return false;
         foreach (var s in m.Solids)
         {
             if (y + 1.2f < s.Y0 || y > s.Y1 - 0.2f) continue;
@@ -157,7 +211,7 @@ public sealed class PopNav
                     for (int q = _start[c2]; q < _start[c2 + 1]; q++)
                     {
                         if (dist[q] != int.MaxValue || !Walk[q] || (avoidDanger && Danger[q])) continue;
-                        if (MathF.Abs(NodeY[q] - NodeY[n]) > 0.95f) continue;
+                        if (!Linked(q, n)) continue;
                         dist[q] = dist[n] + 1; queue[tail++] = q;
                     }
                 }
@@ -188,7 +242,7 @@ public sealed class PopNav
                 if (ax < 0 || az < 0 || ax >= _w || az >= _w) continue;
                 int c2 = az * _w + ax;
                 for (int q = _start[c2]; q < _start[c2 + 1]; q++)
-                    if (dist[q] < bd && MathF.Abs(NodeY[q] - NodeY[node]) <= 0.95f) { bd = dist[q]; best = q; }
+                    if (dist[q] < bd && Linked(node, q)) { bd = dist[q]; best = q; }
             }
         return best;
     }
