@@ -474,6 +474,8 @@ public sealed partial class PopArenaScene
         }
         if (pts.Count == 0) return;
         var mesh = PopMeshUtil.Blob(3, 10, 16, 0.18f, 2.2f, 0.25f);
+        // drifts taller than ~1 m are camera solids (no camera behind or inside a powder bank)
+        AddInstanceSolids(pts.Select(q => new Transform3D(new Basis(Vector3.Up, q.Rot).Scaled(q.S), q.P + new Vector3(0, q.S.Y * 0.2f, 0))).ToList(), mesh.GetAabb(), SolidShape.Blob);
         var mm = AddMulti(_geo, "PowderPuffs", mesh, PbrLib.Mat("powderSnowDrift", false, false), pts.Count);
         mm.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
         for (int i = 0; i < pts.Count; i++)

@@ -178,8 +178,8 @@ public sealed partial class PopArenaScene
             // the art's snowball cannon (muzzle toward +Z like the stand-in): carriage and snowball bundle static, the barrel recoils
             root = new Node3D { Name = "SnowballCannon", Position = pos, Rotation = new Vector3(0, yaw, 0), Scale = new Vector3(1.15f, 1.15f, 1.15f) };
             _geo.AddChild(root);
-            GlbPart("wk_snowball_cannon", null, ["Barrel"], Transform3D.Identity, root, "Carriage");
-            barrel = GlbPart("wk_snowball_cannon", "Barrel", null, Transform3D.Identity, root, "Barrel");
+            GlbPart("wk_snowball_cannon", null, ["Barrel"], Transform3D.Identity, root, "Carriage", fold: 0.14f);
+            barrel = GlbPart("wk_snowball_cannon", "Barrel", null, Transform3D.Identity, root, "Barrel", fold: 0.14f);
             if (barrel is not null) barrelBase = barrel.Position;
             _fade.AddNode(root, pos + new Vector3(0, 1.2f, 0), 2.4f);
             _occ.Add(OccluderVolume.Cylinder(pos.X, pos.Z, 1.6f, pos.Y - 0.5f, pos.Y + 2.3f));

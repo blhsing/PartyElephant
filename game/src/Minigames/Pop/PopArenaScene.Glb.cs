@@ -50,10 +50,11 @@ public sealed partial class PopArenaScene
     /// Scatters an aliased glb model. <paramref name="shadow"/>: the near models cast shadows (else only the far/LOD ones do, when <paramref name="lodShadow"/>).
     /// <paramref name="nearEnd"/>: distance where the far model (alias Lod) takes over; 0 = no far model, the near one is drawn up to <paramref name="maxDist"/>.
     /// <paramref name="boxShadow"/>: box-shaped art (parcels): the shadows come from one shadow-only box per instance instead of every textured surface.
+    /// <paramref name="solid"/>: how each instance taller than 1 m becomes a camera solid.
     /// Returns false when the name has no glb (the caller falls back to the procedural stand-in).
     /// </summary>
     private bool ScatterGlb(string model, IReadOnlyList<Transform3D> xf, string name, IReadOnlyList<Color>? tint, bool shadow, float fadeR, float fadeH,
-        float nearEnd = 0f, float maxDist = 0f, bool lodShadow = false, bool boxShadow = false)
+        float nearEnd = 0f, float maxDist = 0f, bool lodShadow = false, bool boxShadow = false, SolidShape solid = SolidShape.Box)
     {
         int nv = ModelRegistry.Variants(model);
         if (nv == 0) return false;
@@ -116,6 +117,13 @@ public sealed partial class PopArenaScene
                 GeometryInstance3D.ShadowCastingSetting.ShadowsOnly);
         }
         if (fadeR > 0f) foreach (var l in nearBySector.Values) foreach (var (m, loc, bx) in l) _fade.AddInstances([m], [loc], bx, fadeR, fadeH);
+        if (solid != SolidShape.None)
+        {
+            var s0 = ModelRegistry.CreateGlb(model, 0)!;
+            var smi = (MeshInstance3D)s0.GetChild(0);
+            AddInstanceSolids(xf, smi.Transform * smi.Mesh.GetAabb(), solid);
+            s0.Free();
+        }
         return true;
     }
 
@@ -137,9 +145,9 @@ public sealed partial class PopArenaScene
     }
 
     /// <summary>A named part of a glb (or the glb without some parts) as a mesh node placed in model space (<paramref name="xf"/>) times the part's own placement.</summary>
-    private MeshInstance3D? GlbPart(string stem, string? part, string[]? without, Transform3D xf, Node parent, string name, bool shadow = true)
+    private MeshInstance3D? GlbPart(string stem, string? part, string[]? without, Transform3D xf, Node parent, string name, bool shadow = true, float fold = GlbProp.DefaultFold)
     {
-        var g = GlbProp.Load(stem, part, without);
+        var g = GlbProp.Load(stem, part, without, true, fold);
         if (g is null) return null;
         var mi = new MeshInstance3D { Name = name, Mesh = g.Mesh, Transform = xf * g.PartXf, Layers = PopLayers.World,
             CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
@@ -192,11 +200,13 @@ public sealed partial class PopArenaScene
             if (!bounds.TryGetValue(k, out var bb)) k = bounds.Keys.First();
             bb = bounds[k];
             i++;
-            var scl = new Vector3(g.Size.X / bb.Size.X, g.Size.Y / bb.Size.Y, g.Size.Z / bb.Size.Z);
+            // keep the art's proportions (bows and wrapping stay square): the height is exact (boxes stack), the footprint within -25/+30 % of it
+            var raw = new Vector3(g.Size.X / bb.Size.X, g.Size.Y / bb.Size.Y, g.Size.Z / bb.Size.Z);
+            var scl = new Vector3(Math.Clamp(raw.X, raw.Y * 0.75f, raw.Y * 1.3f), raw.Y, Math.Clamp(raw.Z, raw.Y * 0.75f, raw.Y * 1.3f));
             var basis = new Basis(Vector3.Up, Mathf.DegToRad(g.YawDeg)) * Basis.FromScale(scl);
             lists[k].Add(new Transform3D(basis, new Vector3(f.X + g.Pos.X, g.Pos.Y, f.Z + g.Pos.Z)));
         }
-        foreach (var (k, l) in lists) if (l.Count > 0) ScatterGlb(k, l, "MoundGifts_" + k, null, true, 1.6f, 1.2f, boxShadow: true);
+        foreach (var (k, l) in lists) if (l.Count > 0) ScatterGlb(k, l, "MoundGifts_" + k, null, true, 1.6f, 1.2f, boxShadow: true, solid: SolidShape.Box);
         return true;
     }
 
@@ -304,7 +314,7 @@ public sealed partial class PopArenaScene
             else { cott.Add(new Transform3D(new Basis(Vector3.Up, h.Yaw), h.P)); cottTint.Add(Colors.White); }
             _occ.Add(OccluderVolume.Box(h.P.X, h.P.Z, h.Yaw, h.Hx - 0.3f, h.Hz - 0.3f, h.P.Y - 0.5f, h.P.Y + h.H));
         }
-        if (cott.Count > 0) ScatterGlb("cottage", cott, "RimCottages", cottTint, true, 4.2f, 2.8f);
+        if (cott.Count > 0) ScatterGlb("cottage", cott, "RimCottages", cottTint, true, 4.2f, 2.8f, solid: SolidShape.None);
         Log.Info("pop", $"  rim houses: {RimHouses().Count}");
     }
 }

@@ -37,19 +37,24 @@ public static class GlbProp
     public static bool Exists(string stem) => ResourceLoader.Exists(Dir + stem + ".glb");
 
     /// <summary>The whole model without the nodes named in <paramref name="without"/> (and their children), or only the node <paramref name="part"/>
-    /// (in its own local space; <see cref="GlbMesh.PartXf"/> says where it sits). Null when the glb is missing or empty. Cached.</summary>
-    public static GlbMesh? Load(string stem, string? part = null, string[]? without = null, bool lods = true)
+    /// (in its own local space; <see cref="GlbMesh.PartXf"/> says where it sits). Null when the glb is missing or empty. Cached.
+    /// <paramref name="fold"/>: textured material groups covering less than this share of the model's surface (trims, bulbs, brass, small decals) are
+    /// drawn flat-coded with their texture's mean colour in the one vertex-coded surface: one draw (and one shadow draw) less each, no visible change
+    /// at TV distance. Cut-out cards are never folded.</summary>
+    public static GlbMesh? Load(string stem, string? part = null, string[]? without = null, bool lods = true, float fold = DefaultFold)
     {
-        string key = stem + "|" + part + "|" + (without is null ? "" : string.Join(",", without)) + (lods ? "|l" : "");
+        string key = stem + "|" + part + "|" + (without is null ? "" : string.Join(",", without)) + (lods ? "|l" : "") + "|" + fold;
         if (Cache.TryGetValue(key, out var hit)) return hit;
         GlbMesh? res = null;
-        try { res = Build(stem, part, without, lods); }
+        try { res = Build(stem, part, without, lods, fold); }
         catch (Exception e) { Log.Warn("props", $"glb {stem}: {e.Message}"); }
         Cache[key] = res;
         return res;
     }
 
-    private static GlbMesh? Build(string stem, string? part, string[]? without, bool lods)
+    public const float DefaultFold = 0.06f;
+
+    private static GlbMesh? Build(string stem, string? part, string[]? without, bool lods, float fold)
     {
         string path = Dir + stem + ".glb";
         if (!ResourceLoader.Exists(path)) return null;
@@ -57,8 +62,10 @@ public static class GlbProp
         if (scene is null) return null;
         var root = scene.Instantiate<Node3D>();
         var flat = new Acc(); var alpha = new Acc();
-        var tex = new Dictionary<string, Acc>();
+        var tex = new Dictionary<string, List<(Godot.Collections.Array Arr, Transform3D T, BaseMaterial3D Mat)>>();
         var mats = new Dictionary<string, Material>();
+        var texArea = new Dictionary<string, float>();
+        float totalArea = 0f;
         var order = new List<string>();
         Transform3D partXf = Transform3D.Identity;
         bool found = part is null;
@@ -79,12 +86,14 @@ public static class GlbProp
                     {
                         // materials that share a texture set (the art's trim sheets) become one surface; their tints go into the vertex colours
                         string key = TexKey(mat);
-                        if (!tex.TryGetValue(key, out var acc)) { tex[key] = acc = new Acc(); order.Add(key); mats[key] = Merged(mat); if (Args.Has("gal-probe")) Log.Info("props", $"  {stem} surface {mat.ResourceName}: {key}"); }
-                        acc.Add(arr, t, null, mat.AlbedoColor);
+                        if (!tex.TryGetValue(key, out var lst)) { tex[key] = lst = new(); order.Add(key); mats[key] = Merged(mat); if (Args.Has("gal-probe")) Log.Info("props", $"  {stem} surface {mat.ResourceName}: {key}"); }
+                        lst.Add((arr, t, mat));
+                        float a = Area(arr, t); texArea[key] = texArea.GetValueOrDefault(key) + a; totalArea += a;
                         continue;
                     }
                     var (col, pbr, pbr2, blend) = Describe(mat);
                     (blend ? alpha : flat).Add(arr, t, (col, pbr, pbr2));
+                    totalArea += Area(arr, t);
                 }
             }
             foreach (var c in n.GetChildren()) Walk(c, t, inPart);
@@ -92,9 +101,32 @@ public static class GlbProp
         Walk(root, Transform3D.Identity, false);
         root.Free();
         if (!found) { Log.Warn("props", $"glb {stem}: no part named {part}"); return null; }
+        // small textured groups go flat (mean texture colour x tint); the rest keep their texture set on their own surface
+        var keep = new List<(string Key, Acc Acc)>();
+        int folded = 0;
+        foreach (var k in order)
+        {
+            var src = (BaseMaterial3D)mats[k];
+            bool card = src.Transparency != BaseMaterial3D.TransparencyEnum.Disabled;
+            if (!card && fold > 0f && texArea.GetValueOrDefault(k) < fold * totalArea)
+            {
+                foreach (var (arr, t, mat) in tex[k])
+                {
+                    var mean = MeanColor(mat.AlbedoTexture);
+                    var a = mat.AlbedoColor;
+                    var col = new Color(a.R * mean.R, a.G * mean.G, a.B * mean.B, 1f).SrgbToLinear();
+                    flat.Add(arr, t, (col, new Vector2(Math.Clamp(mat.Roughness * 0.85f, 0.05f, 1f), mat.Metallic), new Vector2(0f, mat.ClearcoatEnabled ? mat.Clearcoat : 0f)));
+                }
+                folded++;
+                continue;
+            }
+            var acc = new Acc();
+            foreach (var (arr, t, mat) in tex[k]) acc.Add(arr, t, null, mat.AlbedoColor);
+            keep.Add((k, acc));
+        }
         var surfaces = new List<(Godot.Collections.Array Arr, Material Mat)>();
         if (flat.Count > 0) surfaces.Add((flat.Arrays(true), FlatMat));
-        foreach (var k in order) surfaces.Add((tex[k].Arrays(false), mats[k]));
+        foreach (var (k, acc) in keep) surfaces.Add((acc.Arrays(false), mats[k]));
         if (alpha.Count > 0) surfaces.Add((alpha.Arrays(true), AlphaMat));
         if (surfaces.Count == 0) return null;
         ArrayMesh mesh;
@@ -113,7 +145,44 @@ public static class GlbProp
             mesh = new ArrayMesh();
             foreach (var s in surfaces) { mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, s.Arr); mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, s.Mat); }
         }
-        return new GlbMesh { Mesh = mesh, Bounds = mesh.GetAabb(), PartXf = partXf, Vertices = verts, Triangles = tris, TexturedSurfaces = order.Count };
+        if (Args.Has("gal-probe")) Log.Info("props", $"  {stem}: {keep.Count} textured surfaces kept, {folded} folded flat (fold {fold:0.00})");
+        return new GlbMesh { Mesh = mesh, Bounds = mesh.GetAabb(), PartXf = partXf, Vertices = verts, Triangles = tris, TexturedSurfaces = keep.Count };
+    }
+
+    private static float Area(Godot.Collections.Array arr, Transform3D t)
+    {
+        var v = arr[(int)Godot.Mesh.ArrayType.Vertex].AsVector3Array();
+        int[] idx = arr[(int)Godot.Mesh.ArrayType.Index].VariantType == Variant.Type.PackedInt32Array ? arr[(int)Godot.Mesh.ArrayType.Index].AsInt32Array() : [];
+        float s = 0f;
+        if (idx.Length == 0) for (int k = 0; k + 2 < v.Length; k += 3) s += (t * v[k + 1] - t * v[k]).Cross(t * v[k + 2] - t * v[k]).Length();
+        else for (int k = 0; k + 2 < idx.Length; k += 3) s += (t * v[idx[k + 1]] - t * v[idx[k]]).Cross(t * v[idx[k + 2]] - t * v[idx[k]]).Length();
+        return s * 0.5f;
+    }
+
+    private static readonly Dictionary<string, Color> Means = new();
+
+    /// <summary>The mean (sRGB) colour of a texture: halved down to one texel (box filter at every step).</summary>
+    private static Color MeanColor(Texture2D? tex)
+    {
+        if (tex is null) return Colors.White;
+        string key = Id(tex);
+        if (Means.TryGetValue(key, out var c)) return c;
+        c = new Color(0.6f, 0.6f, 0.6f);
+        try
+        {
+            var img = tex.GetImage();
+            if (img is not null)
+            {
+                if (img.IsCompressed()) img.Decompress();
+                if (img.HasMipmaps()) img.ClearMipmaps();
+                img.Convert(Image.Format.Rgba8);
+                for (int g = 0; g < 16 && img.GetWidth() > 1 && img.GetHeight() > 1; g++) img.ShrinkX2();
+                if (img.GetWidth() > 1 || img.GetHeight() > 1) img.Resize(1, 1, Image.Interpolation.Bilinear);
+                c = img.GetPixel(0, 0);
+            }
+        }
+        catch (Exception e) { Log.Warn("props", $"mean colour {key}: {e.Message}"); }
+        return Means[key] = c;
     }
 
     private static string Id(Resource? r) => r is null ? "-" : (r.ResourcePath.Length > 0 ? r.ResourcePath : r.GetInstanceId().ToString());
