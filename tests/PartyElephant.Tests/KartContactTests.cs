@@ -434,7 +434,8 @@ public class KartContactTests
             float x = it.X, z = it.Z, psi = it.Psi;
             if (it.Solid >= 0) { var s = m.Solids[it.Solid]; if (s.Gate != "" || s.Breakable) continue; (x, z, psi) = m.SolidPose(s, g.ClockSeconds); }
             var b = PopScenery.Body(it, x, z, psi, 0f);
-            if (KartContact.Manifold(kb, b, out _, out _, out float d, out float px, out float pz) && m.Scenery.Stops(it, k.Y + 0.05f, px, pz, k.X, k.Z)) worst = MathF.Max(worst, d);
+            // raised ground stops a kart as the sim judges it: a kart on a ramp has its nose higher toward the top (SceneryStepY)
+            if (KartContact.Manifold(kb, b, out _, out _, out float d, out float px, out float pz) && m.Scenery.Stops(it, (it.Ground ? g.SceneryStepY(id, px, pz) : k.Y) + 0.05f, px, pz, k.X, k.Z)) worst = MathF.Max(worst, d);
         }
         return worst;
     }

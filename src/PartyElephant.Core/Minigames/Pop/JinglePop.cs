@@ -1288,9 +1288,7 @@ public partial class JinglePop : SimBase, IKartGround
             var k = _k[i];
             if (k.State is not (KS.Alive or KS.Gremlin)) continue;
             var probe = _cb[i]; probe.R += SceneryMargin; probe.Bound += SceneryMargin;
-            // on a ramp or the spiral, raised ground is met where the kart's own slope has carried its nose higher (the top of a ramp onto a hill)
-            float sgx = 0f, sgz = 0f;
-            if (k.Grounded) { var kg = _m.GroundAt(k.X, k.Z, k.Y + 0.05f, _dyn); if (kg.Has && kg.Kind != 0) _m.GradeAt(kg, k.X, k.Z, out sgx, out sgz); }
+            KartGrade(k, out float sgx, out float sgz);
             foreach (int n in _m.Scenery.Near(k.X, k.Z))     // (broad phase; same order as the full list)
             {
                 ref readonly var it = ref items[n];
@@ -1304,7 +1302,7 @@ public partial class JinglePop : SimBase, IKartGround
                 float dx = k.X - x, dz = k.Z - z, br = it.Bound + probe.Bound;
                 if (dx * dx + dz * dz >= br * br) continue;
                 var body = PopScenery.Body(it, x, z, psi, spin);
-                if (!KartContact.Manifold(probe, body, out _, out _, out float depth, out float px, out float pz) || !_m.Scenery.Stops(it, it.Ground ? k.Y + MathF.Max(0f, sgx * (px - k.X) + sgz * (pz - k.Z)) : k.Y, px, pz, k.X, k.Z)) continue;
+                if (!KartContact.Manifold(probe, body, out _, out _, out float depth, out float px, out float pz) || !_m.Scenery.Stops(it, it.Ground ? StepY(k, sgx, sgz, px, pz) : k.Y, px, pz, k.X, k.Z)) continue;
                 if (it.Solid >= 0 && _m.Solids[it.Solid].Breakable && k.State == KS.Alive && (k.RamTicks > 0 || k.BoostTicks > 0) && depth > SceneryMargin)
                 {
                     _dyn.SolidGone[it.Solid] = true; Emit("smash", i, it.Solid); Haptic(i, Haptics.Bump, 0.6f);
@@ -1316,6 +1314,21 @@ public partial class JinglePop : SimBase, IKartGround
         }
         return nb;
     }
+
+    /// <summary>Rise per metre of the ramp or spiral a grounded kart is on (zero on a floor or in the air).</summary>
+    private void KartGrade(Kart k, out float gx, out float gz)
+    {
+        gx = 0f; gz = 0f;
+        if (k.Grounded) { var kg = _m.GroundAt(k.X, k.Z, k.Y + 0.05f, _dyn); if (kg.Has && kg.Kind != 0) _m.GradeAt(kg, k.X, k.Z, out gx, out gz); }
+    }
+
+    /// <summary>On a ramp or the spiral, raised ground is met where the kart's own slope has carried its nose higher (the top of a ramp onto a
+    /// hill, a spiral's low end beside it): the kart's ground height under a point of its footprint for the step test (PopScenery.Stops).</summary>
+    private static float StepY(Kart k, float gx, float gz, float px, float pz) => k.Y + MathF.Max(0f, gx * (px - k.X) + gz * (pz - k.Z));
+
+    /// <summary>The ground height the scenery's step test takes for raised ground under the point (<paramref name="px"/>, <paramref name="pz"/>) of a
+    /// kart's footprint (<see cref="StepY"/>; the tests measure overlaps with the sim's own rule).</summary>
+    public float SceneryStepY(int playerId, float px, float pz) { var k = _k[Index[playerId]]; KartGrade(k, out float gx, out float gz); return StepY(k, gx, gz, px, pz); }
 
     /// <summary>Train cars this far (m) beyond touching are paired with a kart too: a push this step (out of the next car, off the scenery) may carry it there.</summary>
     public const float TrainPairMargin = 8f;
