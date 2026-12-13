@@ -75,6 +75,7 @@ public sealed partial class RallyTrackScene
             {
                 var node = Part("elem_disc", () => DiscMesh(e.Radius), nm);
                 node.Position = centre + up * 0.1f;
+                if (RallyProps.Get("elem_disc").FromGlb) node.Scale = new Vector3(e.Radius / 8f, 1f, e.Radius / 8f);
                 float om = e.Omega;
                 _elementUpdaters.Add(t => node.Rotation = new Vector3(0, -om * t, 0));
                 // a ring of lamps and bunting posts round the rim, static
@@ -235,6 +236,7 @@ public sealed partial class RallyTrackScene
             mm.Box(new Vector3(w + 0.5f, 0.3f, 0.5f), new Vector3(0, -0.45f, plLen / 2), new Color("8E96A8")); mm.Box(new Vector3(w + 0.5f, 0.3f, 0.5f), new Vector3(0, -0.45f, -plLen / 2), new Color("8E96A8"));
             return mm;
         }, name);
+        if (RallyProps.Get("elem_platform") is { FromGlb: true } pa) node.Scale = new Vector3(w / Math.Max(1f, pa.Size.X), 1f, plLen / Math.Max(1f, pa.Size.Z));
         // the rail it rides on (a long beam under the gap), static
         var deck = M(Layer.Decor, new Vector3(e.CenterX, e.CenterY, e.CenterZ));
         float latMid = (e.LatMin + e.LatMax) * 0.5f * e.Half;
@@ -525,7 +527,7 @@ public sealed partial class RallyTrackScene
         var up = Vector3.Up;
         var cols = new[] { Mg.Red, Mg.Gold, Mg.Pine, Mg.Ice, Mg.Pink };
         var c = cols[e.Index % cols.Length];
-        var art = RallyProps.Get("elem_gift_hazard");
+        var art = RallyProps.Get(e.Index % 3 == 0 ? "wk_gift_box_spin" : e.Index % 3 == 1 ? "wk_gift_box_boost" : "wk_gift_box_sticky");
         MeshInstance3D node;
         if (art.FromGlb) { node = new MeshInstance3D { Name = name, Mesh = art.Near }; Root.AddChild(node); node.Scale = Vector3.One * (2.2f / Math.Max(0.5f, art.Height)); }
         else

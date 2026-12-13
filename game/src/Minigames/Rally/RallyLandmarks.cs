@@ -40,6 +40,26 @@ public sealed partial class RallyTrackScene
         return new LM(o, -heading, M(Layer.Decor, o), M(Layer.Glow, o), M(Layer.Twinkle, o));
     }
 
+    private static readonly string[] SantaPieces = ["wk_santa_body", "wk_santa_boots", "wk_santa_chimney", "wk_santa_sack_tunnel", "wk_santa_sleeve_arm", "wk_santa_wave_arm", "wk_santa_belt_ramp"];
+
+    /// <summary>Places a landmark piece and keeps dressing out of its footprint (a row of circles covering the rotated bounds).</summary>
+    private void PutLandmarkPiece(string stem, RallyProp art, float x, float gy, float z, float yaw)
+    {
+        Put(stem, new Vector3(x, gy, z), yaw, 1f);
+        var b = art.Bounds;
+        var basis = new Basis(Vector3.Up, yaw);
+        float w = b.Size.X, d = b.Size.Z;
+        float r = Math.Max(3f, Math.Min(w, d) * 0.5f);
+        int nx = Math.Max(1, (int)MathF.Ceiling(w / (r * 1.4f))), nz = Math.Max(1, (int)MathF.Ceiling(d / (r * 1.4f)));
+        for (int i = 0; i < nx; i++)
+            for (int j = 0; j < nz; j++)
+            {
+                var local = new Vector3(b.Position.X + (i + 0.5f) * w / nx, 0, b.Position.Z + (j + 0.5f) * d / nz);
+                var wp = new Vector3(x, gy - 2, z) + basis * local;
+                _zones.Add((wp, r * 1.05f));
+            }
+    }
+
     private void BuildLandmarks()
     {
         IndexRoads();
@@ -51,11 +71,23 @@ public sealed partial class RallyTrackScene
                 "santa" => "landmark_santa", "workshop" => "landmark_factory", "christmasTree" => "landmark_tree", "rocketSleigh" => "landmark_sleigh",
                 "lakeLodge" => "landmark_lodge", "gingerbreadVillage" => "landmark_bakery", _ => "landmark_" + l.Kind,
             };
+            if (l.Kind == "santa")
+            {
+                // Santa: seven pieces sharing one origin (body, boots, chimney, sack tunnel, sleeve arm, waving arm, belt ramp)
+                bool any = false;
+                foreach (var piece in SantaPieces)
+                {
+                    var pa = RallyProps.Get(piece);
+                    if (!pa.FromGlb) continue;
+                    any = true;
+                    PutLandmarkPiece(piece, pa, l.X, gy, l.Z, -l.Heading + Mathf.Pi);
+                }
+                if (any) { LandmarkCount++; continue; }
+            }
             var art = RallyProps.Get(stem);
             if (art.FromGlb)
             {
-                Put(stem, new Vector3(l.X, gy, l.Z), -l.Heading + Mathf.Pi, 1f);
-                _zones.Add((new Vector3(l.X, gy - 2, l.Z), Math.Max(art.Size.X, art.Size.Z) * 0.55f));
+                PutLandmarkPiece(stem, art, l.X, gy, l.Z, -l.Heading + Mathf.Pi);
                 LandmarkCount++;
                 continue;
             }

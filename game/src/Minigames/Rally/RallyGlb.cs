@@ -11,6 +11,8 @@ public sealed class TexSet
     public Texture2D? Albedo, Normal, Orm;
     public Color Average = new(0.7f, 0.7f, 0.7f);
     public Vector2 UvScale = Vector2.One, UvOffset = Vector2.Zero;
+    /// <summary>Alpha-tested cards (fir needles): the albedo alpha cuts the shape out.</summary>
+    public bool Cutout;
 }
 
 /// <summary>Shader materials of the texture sets (one per set and kind: props with the camera dissolve, karts with the team tint).</summary>
@@ -22,6 +24,7 @@ public static class RallyTexMats
         string key = (kart ? "k|" : "p|") + set.Key;
         if (Cache.TryGetValue(key, out var m)) return m;
         m = Mg.Mat(kart ? "rally_kart_tex" : "rally_tex");
+        if (set.Cutout) m.SetShaderParameter("cutout", true);
         if (set.Albedo is not null) m.SetShaderParameter("albedo_tex", set.Albedo);
         if (set.Normal is not null) { m.SetShaderParameter("normal_tex", set.Normal); m.SetShaderParameter("has_normal", true); }
         if (set.Orm is not null) { m.SetShaderParameter("orm_tex", set.Orm); m.SetShaderParameter("has_orm", true); }
@@ -47,6 +50,9 @@ public sealed class FlatModel
     public bool Front;
     /// <summary>Wheels split off the body (only when loaded with <c>wheels</c>); the body then has none.</summary>
     public readonly List<FlatModel> Wheels = new();
+    /// <summary>Named animated parts split off the model (<see cref="RallyGlb.Load"/> with <c>parts</c>): their meshes are built around their own origin, <see cref="Pivot"/> is where that origin sits in the model.</summary>
+    public readonly Dictionary<string, FlatModel> Parts = new();
+    public Transform3D Pivot = Transform3D.Identity;
     /// <summary>Surfaces of <see cref="Body"/> that carry their own image-textured material (kept as exported). Surface 0 is the flattened one when <see cref="FlatSurface"/> is 0.</summary>
     public readonly List<int> TexturedSurfaces = new();
     /// <summary>The texture set of each entry of <see cref="TexturedSurfaces"/> (albedo, normal, orm of the shared texture library).</summary>
@@ -79,9 +85,12 @@ public static class RallyGlb
     public static bool Exists(string stem) => ResourceLoader.Exists(Dir + stem + ".glb");
 
     /// <summary>Loads <c>res://assets/minigames/rally/{stem}.glb</c>. <paramref name="kart"/>: SLOT_BODY is marked for the slot colour and glass stays opaque.</summary>
-    public static FlatModel? Load(string stem, bool kart = false, bool splitWheels = false, bool flatOnly = false)
+    public static FlatModel? Load(string stem, bool kart = false, bool splitWheels = false, bool flatOnly = false, string[]? parts = null)
     {
         _flatOnly = flatOnly;
+        _dumpMats = DumpStem is not null && (DumpStem == stem || DumpStem == "all");
+        _partNames = parts is { Length: > 0 } ? new HashSet<string>(parts) : null;
+        _partSink = _partNames is null ? null : new Dictionary<string, FlatModel>();
         string path = Dir + stem + ".glb";
         if (!ResourceLoader.Exists(path)) return null;
         PackedScene? scene;
@@ -105,11 +114,22 @@ public static class RallyGlb
         _wheelSink = null;
         var m = Finish(opaque, glass, outline, tex, kart, seat, exhaust);
         if (m is not null && wheels is not null) m.Wheels.AddRange(wheels);
+        if (_partSink is not null)
+        {
+            if (m is null && _partSink.Count > 0) m = new FlatModel { Body = new ArrayMesh(), FlatSurface = -1, Bounds = default };   // everything is a part
+            if (m is not null) foreach (var (k, v) in _partSink) m.Parts[k] = v;
+            _partSink = null; _partNames = null;
+        }
         return m;
     }
 
     [ThreadStatic] private static List<FlatModel>? _wheelSink;
     [ThreadStatic] private static bool _flatOnly;
+    private static readonly string? DumpStem = Args.Value("rally-dump-mats");
+    [ThreadStatic] private static bool _dumpMats;
+    [ThreadStatic] private static HashSet<string>? _partNames;
+    [ThreadStatic] private static Dictionary<string, FlatModel>? _partSink;
+    [ThreadStatic] private static bool _inPart;
     private static readonly Dictionary<string, Color> AvgCache = new();
 
     /// <summary>Mean colour of a texture (linear), from a 1x1 mip of its image; cached.</summary>
@@ -125,8 +145,12 @@ public static class RallyGlb
             if (img is not null)
             {
                 if (img.IsCompressed()) img.Decompress();
-                img.Resize(1, 1, Image.Interpolation.Lanczos);
-                c = img.GetPixel(0, 0).SrgbToLinear();
+                img.Convert(Image.Format.Rgba8);
+                img.Resize(8, 8, Image.Interpolation.Lanczos);
+                float r = 0, g = 0, b = 0, w = 0;
+                for (int y = 0; y < 8; y++)
+                    for (int x = 0; x < 8; x++) { var px = img.GetPixel(x, y); r += px.R * px.A; g += px.G * px.A; b += px.B * px.A; w += px.A; }       // transparent texels (needle cards) do not count
+                c = w > 0.01f ? new Color(r / w, g / w, b / w).SrgbToLinear() : img.GetPixel(0, 0).SrgbToLinear();
             }
         }
         catch (Exception) { }
@@ -164,7 +188,19 @@ public static class RallyGlb
         var t = parent;
         if (n is Node3D n3) t = parent * n3.Transform;
         string name = n.Name;
-        if (name == "Seat" && n is Node3D) seat = t.Origin;
+        if (_partNames is not null && !_inPart && n is Node3D pn && _partNames.Contains(name))
+        {
+            // an animated part: its whole subtree becomes its own model around the node's origin
+            _inPart = true;
+            var po = new Builder(); var pg = new Builder(); var pou = new Builder(); var ptex = new Dictionary<string, TexBuilder>();
+            Vector3? ps = null, pe = null;
+            Walk(n, pn.Transform.Inverse(), po, pg, pou, ptex, kart, ref ps, ref pe);
+            _inPart = false;
+            var fm = Finish(po, pg, pou, ptex, kart, null, null);
+            if (fm is not null) { fm.Pivot = t; _partSink![name] = fm; }
+            return;
+        }
+        if ((name == "Seat" || name == "DriverSeat") && n is Node3D) seat = t.Origin;
         if (name == "Exhaust" && n is Node3D) exhaust = t.Origin;
         if (n is MeshInstance3D mi && mi.Mesh is { } mesh)
         {
@@ -176,20 +212,22 @@ public static class RallyGlb
             {
                 var mat = mi.GetActiveMaterial(s) as BaseMaterial3D ?? mesh.SurfaceGetMaterial(s) as BaseMaterial3D;
                 string mname = mat?.ResourceName ?? "";
+                if (_dumpMats) Log.Info("rally", $"mat {name}/{s} '{mname}' tr={mat?.Transparency} a={mat?.AlbedoColor} cull={mat?.CullMode} tex={mat?.AlbedoTexture?.ResourcePath} scissor={mat?.AlphaScissorThreshold} emis={mat?.EmissionEnabled}/{mat?.Emission} rough={mat?.Roughness}");
                 bool isOutline = mname == "OUTLINE" || name.EndsWith("_Outline");
                 var arr = mesh.SurfaceGetArrays(s);
                 if (isOutline) { outline.Add(arr, t, new Color(1, 1, 1, 1), 1, 0, 0, 0); continue; }
                 // image-textured materials (the shared PBR library) keep their maps: one surface per texture SET (albedo, normal, orm), the material's own
                 // albedo colour baked into the vertex colours, so a 30-material car is a handful of draws instead of 30
-                bool texd = mat is not null && (mat.AlbedoTexture is not null || mat.NormalTexture is not null) && mat.Transparency == BaseMaterial3D.TransparencyEnum.Disabled
+                bool cutout = mat is not null && mat.AlbedoTexture is not null && mat.Transparency is BaseMaterial3D.TransparencyEnum.AlphaScissor or BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass or BaseMaterial3D.TransparencyEnum.AlphaHash;
+                bool texd = mat is not null && (mat.AlbedoTexture is not null || mat.NormalTexture is not null) && (mat.Transparency == BaseMaterial3D.TransparencyEnum.Disabled || cutout)
                             && !(mat.EmissionEnabled && mat.Emission.Luminance > 0.05f);
                 if (texd && !_flatOnly)
                 {
                     var orm = (mat!.OrmTexture ?? mat.RoughnessTexture) as Texture2D;
-                    string key = $"{mat.AlbedoTexture?.ResourcePath}|{mat.NormalTexture?.ResourcePath}|{orm?.ResourcePath}|{mat.Uv1Scale.X:0.###},{mat.Uv1Scale.Y:0.###}";
+                    string key = $"{(cutout ? "cut|" : "")}{mat.AlbedoTexture?.ResourcePath}|{mat.NormalTexture?.ResourcePath}|{orm?.ResourcePath}|{mat.Uv1Scale.X:0.###},{mat.Uv1Scale.Y:0.###}";
                     if (!tex.TryGetValue(key, out var tb))
                     {
-                        tex[key] = tb = new TexBuilder { Set = new TexSet { Key = key, Albedo = mat.AlbedoTexture, Normal = mat.NormalTexture, Orm = orm, UvScale = new Vector2(mat.Uv1Scale.X, mat.Uv1Scale.Y), UvOffset = new Vector2(mat.Uv1Offset.X, mat.Uv1Offset.Y), Average = TexAverage(mat.AlbedoTexture) } };
+                        tex[key] = tb = new TexBuilder { Set = new TexSet { Key = key, Albedo = mat.AlbedoTexture, Normal = mat.NormalTexture, Orm = orm, UvScale = new Vector2(mat.Uv1Scale.X, mat.Uv1Scale.Y), UvOffset = new Vector2(mat.Uv1Offset.X, mat.Uv1Offset.Y), Cutout = cutout, Average = TexAverage(mat.AlbedoTexture) } };
                     }
                     var lin = mat.AlbedoColor.SrgbToLinear();
                     bool isBody = kart && mname == "SLOT_BODY";

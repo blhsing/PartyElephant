@@ -115,13 +115,13 @@ public sealed partial class RallyTrackScene
         var fwd = new Vector3(pl.Tx, 0, pl.Tz) * (flip ? -1 : 1);
         var right = new Vector3(-pl.Tz, 0, pl.Tx);
         var centre = new Vector3(pl.X, pl.Y, pl.Z) + fwd * 0.2f;
-        var art = RallyProps.Get("portal_tunnel");
+        // the decorated frame of the art set: hall (the works), oven, flue or mill by the tunnel's lighting
+        string portal = st.Lamp.R > 0.95f && st.Lamp.G > 0.75f && st.Lamp.B < 0.6f ? "wk_portal_hall" : st.Lamp.R < 0.8f && st.Lamp.B > 0.9f ? "wk_portal_flue" : st.Lamp.R > 0.5f && st.Lamp.B > 0.9f ? "wk_portal_mill" : "wk_portal_oven";
+        var art = RallyProps.Get(portal);
         if (art.FromGlb)
         {
             float sx = (half * 2 + 3f) / Math.Max(1f, art.Size.X), sy = (c + 1.6f) / Math.Max(1f, art.Size.Y);
-            var basis = new Basis(Vector3.Up, Mathf.Atan2(-fwd.X, -fwd.Z) + Mathf.Pi).Scaled(new Vector3(sx, sy, sx));
-            Put("portal_tunnel", centre, Mathf.Atan2(fwd.X, fwd.Z), sy, null, sx / sy);
-            _ = basis;
+            Put(portal, centre, Mathf.Atan2(-fwd.X, -fwd.Z) + Mathf.Pi, sy, null, sx / sy);
             return;
         }
         var mesh = M(Layer.Decor, centre);
@@ -167,9 +167,10 @@ public sealed partial class RallyTrackScene
         var basePos = P(main, sSign, sgn * (pl.Half + 2.6f));
         var tan = new Vector3(pl.Tx, 0, pl.Tz);
         var col = r.Kind switch { "jump" => new Color("38B6FF"), "factory" => new Color("FF8A1F"), "tunnel" => new Color("8A5CF6"), _ => new Color("27B36A") };
-        var art = RallyProps.Get("sign_fork");
+        string signArt = r.Kind switch { "jump" => "wk_sign_fork_floe_hop", "factory" => "wk_sign_fork_molasses_mill", "tunnel" => "wk_sign_fork_oven_express", _ => "wk_sign_fork_chute" };
+        var art = RallyProps.Get(signArt);
         float yaw = Mathf.Atan2(-tan.X, -tan.Z) + Mathf.Pi;          // the board faces the oncoming karts
-        if (art.FromGlb) { Put("sign_fork", basePos, Mathf.Atan2(-tan.X, -tan.Z), 1f); }
+        if (art.FromGlb) { Put(signArt, basePos, Mathf.Atan2(-tan.X, -tan.Z), 1f); }
         else
         {
             var mesh = M(Layer.Decor, basePos);

@@ -355,8 +355,18 @@ public sealed partial class RallyTrackScene
     /// <summary>Support columns built under bridges (crossings and spans); raised road elsewhere sits on a snow embankment.</summary>
     public int SupportCount { get; private set; }
 
+    private readonly List<(int Piece, float A, float B)> _bridgeSpans = new();
+
     private void BuildSupports(RallyTrackModel m)
     {
+        // spans that carry a trestle or stone arch of the art set get no procedural columns
+        var artSpans = new List<(float A, float B)>();
+        for (int si = 0; si < m.Data.Sections.Length; si++)
+        {
+            var sec = m.Data.Sections[si];
+            if (sec.Dressing.Any(d => d.Kind is "trestleBridge" or "stoneArchBridge"))
+                artSpans.Add((m.SAtU(sec.U0), m.SAtU(si == m.Data.Sections.Length - 1 ? m.Data.Points.Length : sec.U1)));
+        }
         var up = Vector3.Up;
         bool old = Args.Has("rally-old-supports");     // the earlier pylon-forest rules, for before / after comparisons
         float step = old ? 14f : 20f;      // a trestle bent every 20 m, and only where the road truly spans open air (a crossing); embankments carry the rest
@@ -366,7 +376,7 @@ public sealed partial class RallyTrackScene
             float u = UAtS(m, s);
             if (!m.HasGroundAtU(u)) continue;
             int secIx = SectionIndexAt(m.Data, u);
-            if (m.Data.Sections[secIx].Ceiling > 0 && m.Parent is null && false) continue;
+            if (artSpans.Any(sp => s >= sp.A - 6f && s <= sp.B + 6f)) continue;
             var pl = m.PositionAt(s, 0);
             float half = pl.Half;
             var l = P(m, s, -half * 0.58f); var r = P(m, s, half * 0.58f);
