@@ -284,7 +284,15 @@ landmark, route and an aerial, plus `snow_close`, `snow_bank`, `snowfall`), `--r
 
 Numbers (36 karts, 1600x900 window, integrated GPU, vsync on): 60 fps, frame 16.7 ms; Santa 340 to 580 draws and 0.4 to 1.6 M primitives depending on the view, Toyland about 340 draws and 0.1 to 0.3 M; render GPU time 2 to 6 ms. Scene build 2 to 4 s (Santa), 0.7 s (Toyland).
 
-Not done yet (see the report): drivers as the players' avatars, kart far LOD, the Santa layout is being redesigned (no pillar decks), landmark and element props are still primitives.
+**Drivers.** Each kart carries its player's own avatar (`MgChibi`, scale 0.5, at the glb `Seat`), seated in the "hold" pose, leaning into turns, with the Dizzy, Cheer, Celebrate and Sad reactions mapped from the kart state. Beyond 50 m the animation is frozen, beyond 110 m the driver is hidden; `--rally-no-drivers` switches them off.
+
+**Camera occlusion.** `rally_occlude.gdshaderinc` (global uniforms `rally_cam`, `rally_subject`, set by `RallyOcclusion`) dissolves props, decor and landmarks between the TV camera and its subject, and anything within 8 m of the lens, in a screen-door dither (not the road, not in shadow passes, not in split screen). The director camera is also kept 1.5 m above the terrain. `--rally-occ-check` logs the share of frames in which the ground hides the subject (0.0 % on Toyland) and the subject height per shot type.
+
+**Framing.** Chase 6 to 8 m behind and 2.4 to 3 m up (fov 55), battle cams about 8 m back and 3 m up (fov 50), crash and orbit cams closer, the helicopter rig 11 m back and 20 m up, rail and long-lens cams zoom to keep the kart about a fifth of the frame.
+
+**Generic festive layer.** `RallyDressing.Ambient` adds lamp posts, string lights, two bands of firs (near rows and a forest), boughs, cottages, presents, snowmen, candy canes, bushes, rocks, flags and (section 0) a crowd to every section that does not already hint that kind.
+
+Not done yet (see the report):
 
 ## Art assets
 

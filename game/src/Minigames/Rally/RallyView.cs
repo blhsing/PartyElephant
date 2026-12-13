@@ -25,7 +25,10 @@ public partial class RallyView : MgView
     {
         public int Id, Index, Seat;
         public string Name = "";
-        public bool Human;
+        public bool Human, WarnedPos;
+        public MgChibi? Driver;
+        public float YawPrev, Lean;
+        public int DriverMood = -1;
         public Node3D Root = null!, Balloon = null!;
         public MeshInstance3D Body = null!;
         public RallyKart A, B;           // the two newest frames
@@ -137,7 +140,7 @@ public partial class RallyView : MgView
     {
         if (_scene is not null) return;
         double t0 = Log.Now;
-        var track = RallyTracks.ForFrame(Args.Value("rally-view-track") ?? f.Trk, f.Mir);
+        var track = RallyTracks.ForFrame(f.Trk, f.Mir);
         _model = RallyTracks.Model(track, false);
         bool night = Args.Value("rally-night") is { } nv ? nv == "1" : f.Night;
         _scene = new RallyTrackScene(_model, night, N);
@@ -189,6 +192,16 @@ public partial class RallyView : MgView
             k.Root.AddChild(k.Body);
             if (model.Outline is not null)
                 k.Body.AddChild(new MeshInstance3D { Name = "Hull", Mesh = model.Outline, MaterialOverride = hullMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            // the driver: the player's own avatar sits in the seat (shoulders and head above the cockpit rim, legs hidden in the cab)
+            if (!Args.Has("rally-no-drivers"))
+            {
+                k.Driver = MgChibi.Create(p.AvatarId, i, 0f, emotes: false);
+                k.Driver.Scale = Vector3.One * DriverScale;
+                k.Driver.Position = model.Seat + new Vector3(0, DriverLift, 0);
+                k.Driver.Rotation = new Vector3(0, Mathf.Pi, 0);
+                k.Driver.Base("hold");
+                k.Root.AddChild(k.Driver);
+            }
             // the balloon of the elf that carries a fallen kart back
             k.Balloon = new Node3D { Name = "Balloon", Visible = false };
             var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Seat) };
@@ -406,8 +419,10 @@ public partial class RallyView : MgView
             if (k.State == 3) k.Tumble += (float)dt * 5f; else k.Tumble = Mathf.Lerp(k.Tumble, 0, Mg.Damp(10, dt));
             var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, pitch);
             k.Root.Transform = new Transform3D(basis, pos);
+            if (k.Root.IsInsideTree() && (k.Root.GlobalPosition - pos).Length() > 0.5f && !k.WarnedPos) { k.WarnedPos = true; Log.Warn("rally", $"kart {k.Name} rendered at {k.Root.GlobalPosition} but the sim says {pos}"); }
             k.Body.Rotation = new Vector3(0, 0, Mathf.Sin(k.Tumble) * 0.6f);
             k.Body.Visible = k.State != 6;
+            UpdateDriver(k, dt);
             k.Balloon.Visible = k.State == 4;
             k.Exhaust = k.Root.ToGlobal(k.Model.Exhaust);
             // body blink while it passes through other karts after a respawn (not at the start: everyone is a ghost then)
@@ -426,6 +441,35 @@ public partial class RallyView : MgView
             k.RelS = rel;
             // wrong way: heading against the track direction
             k.WrongWay = k.State is 0 or 1 && k.Speed > 4 && (tp.Tx * k.Fwd.X + tp.Tz * k.Fwd.Z) < -0.5f;
+        }
+    }
+
+    private const float DriverScale = 0.5f, DriverLift = -0.1f;
+
+    /// <summary>The driver leans into turns, reacts to what happens to the kart, freezes when far away and disappears beyond 110 m.</summary>
+    private void UpdateDriver(K k, double dt)
+    {
+        if (k.Driver is not { } d) return;
+        float dist = (k.Pos - _cam.GlobalPosition).Length();
+        bool show = k.State != 6 && dist < 110f;
+        d.Visible = show;
+        if (!show) return;
+        if (d.Actor.Player is { } ap) ap.SpeedScale = dist < 50f ? 1f : 0f;     // beyond 50 m the pose is frozen: no skinning updates worth paying for
+        float dyaw = Mathf.Wrap(k.Yaw - k.YawPrev, -Mathf.Pi, Mathf.Pi); k.YawPrev = k.Yaw;
+        float rate = dt > 1e-4 ? dyaw / (float)dt : 0f;
+        k.Lean = Mathf.Lerp(k.Lean, Mathf.Clamp(-rate * 0.16f, -0.35f, 0.35f), Mg.Damp(8, dt));
+        d.Rotation = new Vector3(0, Mathf.Pi, k.Lean);
+        int mood = k.State switch { 3 => 1, 5 => k.Place == 1 ? 3 : 2, 4 => 4, _ => k.Speed > 18 ? 0 : 5 };
+        if (mood == k.DriverMood) return;
+        k.DriverMood = mood;
+        switch (mood)
+        {
+            case 1: d.SetMood(MgMood.Dizzy, true); break;
+            case 2: d.SetMood(MgMood.Cheer, true); break;
+            case 3: d.Celebrate(); break;
+            case 4: d.SetMood(MgMood.Sad, true); break;
+            case 0: d.SetMood(MgMood.Effort, false); d.Base("hold"); break;
+            default: d.SetMood(MgMood.Neutral, false); d.Base("hold"); break;
         }
     }
 
@@ -509,10 +553,10 @@ public partial class RallyView : MgView
             {
                 _camYaw = float.IsNaN(_camYaw) ? t1.Yaw : Mathf.LerpAngle(_camYaw, t1.Yaw, Mg.Damp(3.2f, dt));
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                float d = 8.5f + t1.Speed * 0.1f;
-                pos = t1.Pos - fw * d + up * (4.0f + t1.Speed * 0.02f);
-                look = t1.Pos + fw * 8 + up * 0.8f;
-                fov = 58; posRate = 7; lookRate = 9;
+                float d = 6f + Math.Min(t1.Speed, 40f) * 0.045f;       // 6 m at rest, at most about 8 m at race speed
+                pos = t1.Pos - fw * d + up * (2.4f + Math.Min(t1.Speed, 40f) * 0.012f);
+                look = t1.Pos + fw * 6 + up * 0.8f;
+                fov = 55; posRate = 8; lookRate = 10;
                 label = I18n.T("mgScenes.rally.cam.leader");
                 break;
             }
@@ -524,9 +568,9 @@ public partial class RallyView : MgView
                 var mid = (t1.Pos + t2.Pos) / 2;
                 float gap = (t1.Pos - t2.Pos).Length();
                 float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
-                pos = mid - fw * (13 + gap * 0.5f) + Right(fw) * side * (7f + gap * 0.3f) + up * 4.6f;
-                look = mid + fw * 2 + up * 0.7f;
-                fov = 54; posRate = 4.5f; lookRate = 7;
+                pos = mid - fw * (8f + gap * 0.45f) + Right(fw) * side * (5f + gap * 0.3f) + up * 3.0f;
+                look = mid + fw * 1.5f + up * 0.7f;
+                fov = 50; posRate = 5f; lookRate = 8;
                 label = I18n.T("mgScenes.rally.cam.battle");
                 break;
             }
@@ -534,7 +578,7 @@ public partial class RallyView : MgView
             {
                 var a = new Vector3(_dir.Anchor.X, _dir.Anchor.Y, _dir.Anchor.Z);
                 var fw = t1.Fwd;
-                if (cut) { pos = a + fw * 15 + Right(fw) * 6 + up * 3.4f; _cPos = pos; }
+                if (cut) { pos = a + fw * 10 + Right(fw) * 4.5f + up * 2.8f; _cPos = pos; }
                 else pos = _cPos;
                 look = t1.Pos + up * 0.8f;
                 fov = 50; posRate = 0; lookRate = 8;
@@ -580,6 +624,7 @@ public partial class RallyView : MgView
             }
         }
         pos.Y = Math.Max(pos.Y, _scene.GroundY + 1.4f);
+        pos.Y = Math.Max(pos.Y, _scene.Terrain.Height(pos.X, pos.Z) + 1.5f);       // never inside a hill or a drift
         if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; }
         else
         {
@@ -592,6 +637,9 @@ public partial class RallyView : MgView
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
+        RallyOcclusion.SetCamera(_cam.GlobalPosition, _cLook);
+        if (Args.Has("rally-occ-check") && t1 is not null) { float dd = (_cam.GlobalPosition - t1.Pos).Length(); RallyOcclusion.Framing(_dir.Kind.ToString(), 1.7f / (2f * Math.Max(1f, dd) * MathF.Tan(Mathf.DegToRad(_cFov) / 2f))); }
+        if (Args.Has("rally-occ-check")) { if (!Args.Has("rally-tour")) RallyOcclusion.Sample(_scene.Terrain, _cam.GlobalPosition, _cLook + up * 0.8f); if (Age - RallyOcclusion.LastLog > 10) { RallyOcclusion.LastLog = Age; Log.Info("rally", "occlusion: " + RallyOcclusion.Report()); } }
         _hud.CamLabel = Ended ? I18n.T("mgScenes.rally.cam.winner") : label;
     }
 

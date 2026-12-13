@@ -79,6 +79,7 @@ public sealed partial class RallyTrackScene
         StartHalf = sp.Half;
 
         double t0 = Log.Now;
+        RallyOcclusion.Ensure();
         Terrain = new RallyTerrain(model, Seed);
         double tA = Log.Now;
         foreach (var piece in model.Pieces) BuildPiece(piece);
@@ -248,7 +249,32 @@ public sealed partial class RallyTrackScene
                 else if (edgeCell && surf != RallySurface.Boost) col = col.Lerp(EdgeCream, 0.45f) with { A = col.A };
                 var yb = up * bias;
                 mesh.Surf = surf switch { RallySurface.Road => RallySurfaces.Asphalt, RallySurface.Snow or RallySurface.DeepSnow => RallySurfaces.Packed, RallySurface.Ice => RallySurfaces.Ice, RallySurface.Slush => RallySurfaces.Packed, RallySurface.Mud => RallySurfaces.Cobbles, _ => 0 };
+                if (surf == RallySurface.Road && edgeCell)
+                {
+                    // festive kerb: red and white blocks every 1.5 m, a little raised paint line
+                    int nk = Math.Max(1, (int)MathF.Round((s1 - s0) / 1.5f));
+                    for (int q = 0; q < nk; q++)
+                    {
+                        float ta = (float)q / nk, tb = (float)(q + 1) / nk;
+                        float sa = s0 + (s1 - s0) * ta, sb = s0 + (s1 - s0) * tb;
+                        float ha = h0 + (h1 - h0) * ta, hb = h0 + (h1 - h0) * tb;
+                        bool red = ((i * 131 + q) & 1) == 0;
+                        var kc = (red ? new Color("D9342B") : new Color("F7F2E8")) with { A = 0.7f };
+                        mesh.Quad(P(m, sa, l0 * ha) + yb, P(m, sa, l1 * ha) + yb, P(m, sb, l1 * hb) + yb, P(m, sb, l0 * hb) + yb, kc, false, up);
+                    }
+                    continue;
+                }
                 mesh.Quad(P(m, s0, l0 * h0) + yb, P(m, s0, l1 * h0) + yb, P(m, s1, l1 * h1) + yb, P(m, s1, l0 * h1) + yb, col, false, up);
+                if (surf == RallySurface.Road && !edgeCell && Math.Abs(lm) > 0.2f && Math.Abs(lm) < 0.4f)
+                {
+                    // worn tyre tracks: two darker strips along each lane
+                    var yt = up * 0.012f;
+                    foreach (float tc in new[] { lm - 0.07f, lm + 0.07f })
+                    {
+                        var tcol = new Color("1E1B2B") with { A = 0.62f };
+                        mesh.Quad(P(m, s0, (tc - 0.022f) * h0) + yb + yt, P(m, s0, (tc + 0.022f) * h0) + yb + yt, P(m, s1, (tc + 0.022f) * h1) + yb + yt, P(m, s1, (tc - 0.022f) * h1) + yb + yt, tcol, false, up);
+                    }
+                }
             }
 
             // verge, cornice, slab sides and underside
@@ -539,7 +565,7 @@ public sealed partial class RallyTrackScene
     /// <summary>Turns every merged chunk into a node (shadows on for the road and decor, off for glow).</summary>
     private void FinishChunks()
     {
-        var road = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.09f)));
+        var road = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.09f), ("occlude_on", 0f)));
         var decor = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f)));
         var glow = Mg.Mat("rally_glow", ("energy", 2.4f));
         var twinkle = Mg.Mat("rally_glow", ("energy", 2.6f), ("twinkle", 0.55f));

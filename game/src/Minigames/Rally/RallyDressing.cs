@@ -118,9 +118,13 @@ public sealed partial class RallyTrackScene
                 var sec = d.Sections[si];
                 float sA = piece.SAtU(sec.U0), sB = piece.SAtU(si == d.Sections.Length - 1 ? d.Points.Length : sec.U1);
                 if (sB < sA) sB = piece.Length;
-                for (int di = 0; di < sec.Dressing.Length; di++)
+                // the generic festive layer: every road gets lamp posts with string lights, rows of firs, forest clumps beyond, cottages, presents,
+                // snowmen, candy canes and bushes, whatever the track data hints (kinds a section already hints are left to the data)
+                var all = sec.Dressing.ToList();
+                all.AddRange(Ambient(sec, si));
+                for (int di = 0; di < all.Count; di++)
                 {
-                    var hint = sec.Dressing[di];
+                    var hint = all[di];
                     int seed = unchecked(Seed * 31 + piece.PieceIndex * 7919 + si * 131 + di * 17);
                     var rng = new Random(seed);
                     float a = sA + (sB - sA) * Math.Clamp(hint.From, 0, 1), b = sA + (sB - sA) * Math.Clamp(hint.To, 0, 1);
@@ -133,6 +137,32 @@ public sealed partial class RallyTrackScene
             }
         }
         FlushInstances();
+    }
+
+    private static RallyDressing H(string kind, float offset, float depth, float density, float spacing = 0, string side = "both", float from = 0, float to = 1, float hMin = 0, float hMax = 0) =>
+        new() { Kind = kind, Offset = offset, Depth = depth, Density = density, Spacing = spacing, Side = side, From = from, To = to, HeightMin = hMin, HeightMax = hMax };
+
+    /// <summary>Hints added to every section so that no view of the road shows bare snow; skips a kind the section's own data already has.</summary>
+    private IEnumerable<RallyDressing> Ambient(RallySection sec, int si)
+    {
+        var have = new HashSet<string>(sec.Dressing.Select(d => d.Kind));
+        if (sec.Ceiling > 0) yield break;                        // tunnels dress their own inside
+        if (!have.Contains("lampPosts")) yield return H("lampPosts", 2.2f, 0.5f, 1f, 22f);
+        if (!have.Contains("lights")) yield return H("lights", 2.6f, 0.5f, 1f, 11f, "both", 0, 1, 3.6f, 4.2f);
+        if (!have.Contains("treeLine"))
+        {
+            yield return H("treeLine", 7f, 16f, 0.75f, 0, "both", 0, 1, 5f, 10f);          // the near rows, varied sizes
+            yield return H("treeLine", 24f, 50f, 0.55f, 0, "both", 0, 1, 8f, 17f);         // the forest behind
+        }
+        if (!have.Contains("boughs")) yield return H("boughs", 4.2f, 5f, 1f, 9f);
+        if (!have.Contains("cottages")) yield return H("cottages", 11f, 14f, 0.28f);
+        if (!have.Contains("giftStacks")) yield return H("giftStacks", 3.6f, 7f, 0.55f);
+        if (!have.Contains("snowmen")) yield return H("snowmen", 4f, 8f, 0.5f);
+        if (!have.Contains("candyCanes")) yield return H("candyCanes", 3.8f, 6f, 0.6f);
+        if (!have.Contains("bushes")) yield return H("bushes", 3.2f, 6f, 0.7f);
+        if (!have.Contains("rocks")) yield return H("rocks", 9f, 30f, 0.4f);
+        if (!have.Contains("flags")) yield return H("flags", 3f, 1f, 1f, 48f);
+        if (!have.Contains("crowd") && si == 0) yield return H("crowd", 3.2f, 4f, 0.8f, 0, "both", 0, 0.45f);
     }
 
     private float Rand(Random r, float a, float b) => a + (float)r.NextDouble() * (b - a);
@@ -442,7 +472,7 @@ public sealed partial class RallyTrackScene
             var prop = RallyProps.Get(name);
             float h = prop.Height;
             bool big = h >= 4f || prop.Radius >= 4f;
-            float nearEnd = big ? 130f : h >= 1.5f ? 95f : 70f;
+            float nearEnd = big ? 70f : h >= 1.5f ? 55f : 42f;
             var nodeNear = Multi(prop.Near, list, $"{name}_{cx}_{cz}", shadow: big && h < 12f);
             nodeNear.VisibilityRangeEnd = nearEnd + (prop.Far is null ? 120f : 0f);
             nodeNear.VisibilityRangeEndMargin = 12f;
