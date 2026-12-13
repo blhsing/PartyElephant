@@ -1,0 +1,488 @@
+// Party Elephant phone page: Jingle Pop kart physics, a JavaScript port of the own-kart part of JinglePop.cs (ReadInput's drift
+// decisions, StepKart / StepDriving / DriftStep, SolidsAndRim, Land, ApplyElements and the gremlin) on the arena model of popmodel.js, so
+// the phone can run its own kart ahead of the 20 to 30 Hz server view (docs/RALLY.md "Prediction", the same predictor as Rally).
+// No DOM: runs under node for the parity test (web/test/pop-test.mjs against vectors from tools/pop-phone).
+// Predicted: driving, drift, quick reverse, the ground (floors, ramps, spirals, lifts, plates), solids (smashing included), the glass rim, the surfaces,
+// the Shake, strips, pads, drums, conveyors, discs, hazards (blades, arms, cannons, icicles, trains, presses), gift boxes and the gremlin run.
+// Not predicted (the server decides, the phone snaps or blends to it): hits from other karts and items, falls and carries, the ice plate counter, gates.
+// Constants below are copies of the C# ones: change both.
+import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF } from './rallytrack.js';
+import { CARS, K, HZ, DT, BUMP_RESTITUTION, trait } from './rallykart.js';
+import { inCircle, discVelocity, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
+import { PE, contains, pressStamping, trainHits, armHitsOf, STEP_UP } from './popmodel.js';
+
+export const P = {
+  gravity: 22, shakeGravity: 0.35, shakeGrip: 0.5, shakePull: 2.5, kartRadius: 0.85, gremlinRadius: 0.5, gremlinTop: 27,
+  brakeDecel: 24, reverseAccel: 10, reverseMax: 9, yawResponse: 14, driftMinSpeed: 10, driftEndSpeed: 7, invulnTicks: 90, popSpinTicks: 30,
+};
+const mk = (id, sp, ac, ha, we, dr, off) => ({ id, top: [22, 24, 26, 28, 30][sp - 1], acc: [9.5, 11.5, 13.5, 16, 18.5][ac - 1], yaw: [1.9, 2.1, 2.3, 2.5, 2.7][ha - 1], grip: [0.84, 0.92, 1, 1.09, 1.18][ha - 1],
+  driftRate: [0.6, 0.8, 1, 1.4, 2.2][dr - 1], ignore: [0, 0.15, 0.3, 0.55, 1][off - 1], mass: [0.7, 0.85, 1, 1.25, 1.6][we - 1], iceGrip: 1 });
+const GREMLIN = mk('gremlin', 5, 5, 4, 1, 3, 3);
+const ticksOf = (s) => Math.floor(s * HZ + 1e-6);
+const TIERS = [0, 0.8, 1.6, 2.6];
+export const RINK_RADIUS = 7.5;
+
+export class PopKartSim {
+  /** @param model PopModel, @param dyn PopDyn (shared: the phone's copy of the broken plates, smashed solids, shut gates and the element clock) */
+  constructor(model, dyn, car = 0) {
+    this.m = model; this.dyn = dyn; this.clock = 0;
+    this.car = CARS[car] || CARS[0]; this.carIndex = car;
+    this.x = this.y = this.z = this.vx = this.vy = this.vz = this.psi = this.om = 0;
+    this.grounded = true; this.vyG = 0; this.airTicks = 0; this.airStartY = 0;
+    this.state = 'alive';                       // 'alive' | 'gremlin' | 'lost' (the server owns the kart: fell, carried, knocked out, gone, wound)
+    this.drifting = false; this.driftDir = 0; this.driftCharge = 0; this.driftTier = 0;
+    this.boostTicks = 0; this.boostStr = 0; this.ramTicks = 0;
+    this.spinTicks = 0; this.spinRate = 0; this.noSteerTicks = 0; this.stickyTicks = 0; this.ghostTicks = 0; this.invuln = 0; this.turnTicks = 0;
+    this.stripMult = 1; this.stripTicks = 0; this.stripCd = 0;
+    this.hazardCd = 0; this.padCd = 0; this.giftCount = 0; this.giftReady = {}; this.pressHit = {};
+    this.balloons = 3; this.shieldTicks = 0; this.shakeTicks = 0;
+    this.dashTicks = 0; this.dashCd = 0;
+    this.steer = 0; this.accel = false; this.brake = false; this._prevBrake = false; this._prevAny = false;
+    this.surface = 0; this.events = [];
+    this.rinks = [];                            // [{x, y, z, owner}] ice rinks of the others (grip x0.25 inside 7.5 m)
+    this.rivals = null; this.contactMinClosing = 0; this.contactMargin = 0; this.ghost = false;
+    this.seed = 0; this.playerId = 0;
+    this._sp = [];                              // poses of the spinning solids at this tick
+  }
+
+  get isGremlin() { return this.state === 'gremlin'; }
+
+  /** Replaces the whole state with the server's own-kart view (`me`). */
+  load(me, tick = null) {
+    if (tick != null) this.clock = tick;
+    this.x = me.x; this.y = me.y; this.z = me.z; this.psi = me.h; this.vx = me.vx; this.vy = me.vy; this.vz = me.vz; this.om = me.om;
+    this.grounded = me.gr !== 0; this.vyG = this.grounded ? 0 : this.vyG; this.surface = me.sf;
+    this.carIndex = me.car ?? this.carIndex; this.car = CARS[this.carIndex] || CARS[0];
+    const tier = Math.abs(me.dr || 0), isDrift = tier > 0 || me.s === 1;
+    if (isDrift) {
+      if (!this.drifting) { this.drifting = true; this.driftDir = me.dr > 0 ? 1 : me.dr < 0 ? -1 : (this.steer < 0 ? -1 : 1); this.driftCharge = TIERS[tier]; this.driftTier = tier; }
+      else { if (tier > this.driftTier) { this.driftTier = tier; this.driftCharge = Math.max(this.driftCharge, TIERS[tier]); } if (me.dr) this.driftDir = me.dr > 0 ? 1 : -1; }
+    } else { this.drifting = false; this.driftCharge = 0; this.driftTier = 0; }
+    this.boostTicks = ticksOf(me.bo || 0); if (this.boostTicks > 0 && this.boostStr === 0) this.boostStr = 0.85; if (this.boostTicks === 0) this.boostStr = 0;
+    if (me.gc != null) this.giftCount = me.gc;
+    this.state = me.s === 7 ? 'gremlin' : me.s <= 2 ? 'alive' : 'lost';
+    if (this.state === 'lost') { this.stripMult = 1; this.stripTicks = 0; }
+    this.syncGuards(me);
+    if (me.st != null && this.state !== 'lost') this.syncStrip(me.st);
+  }
+  /** The server's discrete numbers that decide hits and contacts: invulnerability, ghost, shield, balloons, the Shake. */
+  syncGuards(me) {
+    this.invuln = ticksOf(me.iv || 0); this.ghostTicks = me.gh ? Math.max(this.ghostTicks, 12) : 0; this.shieldTicks = ticksOf(me.sh || 0);
+    if (me.b != null) this.balloons = me.b;
+    this.shakeTicks = ticksOf(me.sk || 0);
+  }
+  copyFrom(o) { const ev = this.events, gr = this.giftReady, ph = this.pressHit, ri = this.rinks, sp = this._sp; Object.assign(this, o); this.events = ev; ev.length = 0; this.rinks = ri; this._sp = sp; this.giftReady = Object.assign(gr, o.giftReady); for (const k of Object.keys(gr)) if (!(k in o.giftReady)) delete gr[k]; this.pressHit = Object.assign(ph, o.pressHit); for (const k of Object.keys(ph)) if (!(k in o.pressHit)) delete ph[k]; }
+
+  /** One 60 Hz tick (two 1/120 s substeps) with the pad: steer -1..1, accel (A), brake (B), item (C: the gremlin's dash). */
+  tick(steer, accel, brake, item = false) {
+    let s = Number.isFinite(steer) ? Math.min(1, Math.max(-1, steer)) : 0;
+    if (Math.abs(s) < 0.02) s = 0;
+    this.steer = s; this.accel = !!accel; this.brake = !!brake;
+    this.clock++;
+    const t = this.clock * DT;
+    this.dyn.t = t;
+    const bPressed = !!brake && !this._prevBrake; this._prevBrake = !!brake;
+    const anyPressed = (accel || brake || item) && !this._prevAny; this._prevAny = !!(accel || brake || item);
+    if (this.state === 'lost') return;
+    const grem = this.state === 'gremlin';
+    if (this.ghostTicks > 0) this.ghostTicks--;
+    if (this.invuln > 0) this.invuln--;
+    if (this.spinTicks > 0) this.spinTicks--;
+    if (this.noSteerTicks > 0) this.noSteerTicks--;
+    if (this.stickyTicks > 0) this.stickyTicks--;
+    if (this.hazardCd > 0) this.hazardCd--;
+    if (this.padCd > 0) this.padCd--;
+    if (this.boostTicks > 0) { this.boostTicks--; if (this.boostTicks === 0) this.boostStr = 0; }
+    if (this.ramTicks > 0) this.ramTicks--;
+    if (this.shieldTicks > 0) this.shieldTicks--;
+    if (this.stripTicks > 0) { this.stripTicks--; if (this.stripTicks === 0) this.stripMult = 1; }
+    if (this.stripCd > 0) this.stripCd--;
+    // spinning solids at this tick's clock
+    const sol = this.m.solids;
+    for (let n = 0; n < sol.length; n++) if (sol[n].spin !== 0) this._sp[n] = this.m.solidPose(sol[n], t);
+    if (grem) {
+      this.accel = true; this.brake = false;
+      if (this.dashCd > 0) this.dashCd--;
+      if (this.dashTicks > 0) this.dashTicks--;
+      if (this.dashCd === 0 && anyPressed) { this.dashTicks = 30; this.dashCd = 3 * HZ; }
+    } else {
+      if (this.spinTicks > 0) { this.steer = 0; this.accel = false; this.brake = false; }
+      else if (this.noSteerTicks > 0) this.steer = 0;
+      const speed = Math.hypot(this.vx, this.vz);
+      if (this.turnTicks > 0) this.turnTicks--;
+      else if (bPressed && !this.accel && speed < 1.2 && this.grounded && this.spinTicks === 0) this.turnTicks = 24;
+      if (!this.drifting) {
+        if (this.accel && this.brake && Math.abs(this.steer) > 0.25 && this.grounded && speed >= P.driftMinSpeed && this.spinTicks === 0) {
+          this.drifting = true; this.driftDir = this.steer > 0 ? 1 : -1; this.driftCharge = 0; this.driftTier = 0;
+        }
+      } else if (!this.accel || !this.brake) this._endDrift(true);
+      else if (speed < P.driftEndSpeed || !this.grounded) this._endDrift(false);
+      else {
+        const sIn = this.steer * this.driftDir;
+        this.driftCharge += DT * this.car.driftRate * (0.6 + 0.4 * (0.5 + 0.5 * sIn));
+        const c = this.driftCharge;
+        const tier = c >= K.driftTierSeconds[2] ? 3 : c >= K.driftTierSeconds[1] ? 2 : c >= K.driftTierSeconds[0] ? 1 : 0;
+        if (tier > this.driftTier) this.driftTier = tier;
+      }
+    }
+    if (this.shakeTicks > 0) this.shakeTicks--;
+    const dt = DT / 2;
+    for (let i = 0; i < 2 && this.state !== 'lost'; i++) { this._step(dt); if (this.rivals && !this.ghost && this.ghostTicks === 0 && this.state !== 'lost') this._collide(this.rivals(i)); }
+  }
+
+  _collide(list) {
+    const rr = 2 * P.kartRadius - this.contactMargin, ma = this.car.mass;
+    for (const o of list) {
+      if (Math.abs(this.y - o.y) > 1.5) continue;
+      const dx = this.x - o.x, dz = this.z - o.z, d2 = dx * dx + dz * dz;
+      if (d2 >= rr * rr) continue;
+      let d = Math.sqrt(d2), nx, nz;
+      if (d < 1e-4) { nx = 1; nz = 0; d = 0; } else { nx = dx / d; nz = dz / d; }
+      if (this.contactMinClosing > 0 && -((this.vx - o.vx) * nx + (this.vz - o.vz) * nz) < this.contactMinClosing) continue;
+      const mb = o.mass, inv = 1 / (ma + mb), pen = rr - d;
+      this.x += nx * pen * (mb * inv); this.z += nz * pen * (mb * inv);
+      const vn = (this.vx - o.vx) * nx + (this.vz - o.vz) * nz;
+      if (vn >= 0) continue;
+      const j = -(1 + BUMP_RESTITUTION) * vn / (1 / ma + 1 / mb);
+      this.vx += nx * j / ma; this.vz += nz * j / ma;
+      const closing = -vn;
+      if (closing > 3.5) { this.events.push('bump'); if (this.drifting && closing > 8) this._endDrift(false); }
+    }
+  }
+
+  _boost(seconds, strength) {
+    const t = ticksOf(seconds);
+    if (t >= this.boostTicks) { this.boostTicks = t; this.boostStr = strength; } else if (strength > this.boostStr) this.boostStr = strength;
+  }
+  _endDrift(boost) {
+    if (!this.drifting) return;
+    const tier = this.driftTier;
+    this.drifting = false; this.driftCharge = 0; this.driftTier = 0;
+    const sp = Math.hypot(this.vx, this.vz);
+    if (this.grounded) { this.vx = Math.sin(this.psi) * sp * 0.985; this.vz = -Math.cos(this.psi) * sp * 0.985; }
+    if (boost && tier > 0) {
+      this._boost(K.driftBoostSeconds[tier - 1], K.driftBoostStrength[tier - 1]);
+      if (tier === 3) this.ramTicks = Math.max(this.ramTicks, ticksOf(K.driftBoostSeconds[2]));
+      this.events.push('boost');
+    }
+  }
+
+  _zoneGrip() {
+    let f = 1;
+    if (this.grounded) for (const r of this.rinks) if (Math.abs(this.y - r.y) < 1) { const dx = this.x - r.x, dz = this.z - r.z; if (dx * dx + dz * dz < RINK_RADIUS * RINK_RADIUS) f = Math.min(f, 0.25); }
+    return f;
+  }
+
+  _step(dt) {
+    const m = this.m, grem = this.state === 'gremlin', car = grem ? GREMLIN : this.car;
+    const fx = Math.sin(this.psi), fz = -Math.cos(this.psi), rx = -fz, rz = fx;
+    let vf = this.vx * fx + this.vz * fz;
+    const vl = this.vx * rx + this.vz * rz;
+    const yRef = this.grounded ? this.y + STEP_UP : this.y + 0.3;
+    const g = m.groundAt(this.x, this.z, yRef, this.dyn);
+    const surf = this.grounded && g.has ? m.surfaceAt(this.x, this.z, g.y, g) : this.surface;
+    this.surface = surf;
+    const ign = car.ignore;
+    let capMul = surfaceCap(surf), gripS = surfaceGrip(surf);
+    if (surf === SURF.snow || surf === SURF.deepSnow) { capMul = 1 - (1 - capMul) * (1 - ign); gripS = 1 - (1 - gripS) * (1 - 0.5 * ign); }
+    if (surf === SURF.mud || surf === SURF.slush || surf === SURF.jelly) { capMul = 1 - (1 - capMul) * (1 - 0.5 * ign); gripS = 1 - (1 - gripS) * (1 - 0.25 * ign); }
+    if (surf === SURF.ice || surf === SURF.icing || surf === SURF.oil) gripS *= car.iceGrip ?? 1;
+    gripS *= this._zoneGrip();
+    if (this.shakeTicks > 0) gripS *= P.shakeGrip;
+    if (this.stickyTicks > 0) capMul *= 0.55;
+    if (surf === SURF.boost && this.grounded && this.boostTicks < 20) this._boost(0.9, 0.8);
+    const boosting = this.boostTicks > 0 || this.dashTicks > 0;
+    const boostStr = this.dashTicks > 0 ? Math.max(this.boostStr, 0.9) : this.boostStr;
+    const topBase = (grem ? P.gremlinTop : car.top) * capMul * (boosting ? 1 + K.boostTopFactor * boostStr : 1);
+    const topNow = topBase * (this.stripTicks > 0 ? this.stripMult : 1);
+    const acc = this.accel, br = this.brake;
+
+    if (this.grounded) {
+      if (this.drifting) this._driftStep(car, dt, gripS, topNow, topBase, acc, boosting, boostStr);
+      else {
+        if (acc || boosting) {
+          const r = Math.min(1, Math.max(0, vf / topNow));
+          const a = vf < 0 ? car.acc * 1.2 : (car.acc + (boosting ? K.boostAccel * boostStr : 0)) * (1 - r * r);
+          vf += Math.max(0, a) * dt;
+        } else if (br) {
+          if (vf > 0.5) vf = Math.max(0, vf - P.brakeDecel * dt);
+          else vf = Math.max(vf - P.reverseAccel * dt, -P.reverseMax);
+        } else if (vf !== 0) {
+          const c = (1.8 + 0.0025 * vf * vf) * dt;
+          vf = Math.abs(vf) <= c ? 0 : vf - Math.sign(vf) * c;
+        }
+        if (vf > topNow) vf -= (vf - topNow) * Math.min(1, 2.4 * dt);
+        vf = stripStepSpeed(this, vf, topBase, dt);
+        const ramp = Math.min(1, Math.max(0, Math.abs(vf) / 5));
+        const aGrip = gripS * K.tyreGrip * car.grip;
+        let yawMax = Math.min(car.yaw * ramp, 1.3 * aGrip / Math.max(Math.abs(vf), 5));
+        yawMax = Math.max(yawMax, 0.3 * car.yaw * ramp);
+        const target = this.turnTicks > 0 ? Math.PI / 0.4 : this.spinTicks > 0 ? this.spinRate : this.steer * yawMax * (vf < -0.5 ? -1 : 1);
+        this.om += (target - this.om) * Math.min(1, P.yawResponse * dt);
+        this.psi += this.om * dt;
+        const nfx = Math.sin(this.psi), nfz = -Math.cos(this.psi), nrx = -nfz, nrz = nfx;
+        const wx = vf * fx + vl * rx, wz = vf * fz + vl * rz;
+        let nvf = wx * nfx + wz * nfz, nvl = wx * nrx + wz * nrz;
+        const maxD = aGrip * dt;
+        const dl = Math.min(maxD, Math.max(-maxD, -nvl));
+        nvl += dl;
+        if (Math.abs(dl) >= maxD * 0.999) nvf -= Math.sign(nvf) * Math.min(Math.abs(nvf), 0.12 * maxD);
+        this.vx = nfx * nvf + nrx * nvl; this.vz = nfz * nvf + nrz * nvl;
+      }
+      if (surf === SURF.deepSnow) { const dr = 1 - 0.4 * dt; this.vx *= dr; this.vz *= dr; }
+      else { const sd = surfaceDrag(surf); if (sd > 0) { const dr = 1 - sd * (1 - 0.5 * ign) * dt; this.vx *= dr; this.vz *= dr; } }
+      if (this.shakeTicks > 0) this._pull(dt);
+    } else {
+      const target = this.steer * 0.55 * car.yaw;
+      this.om += (target - this.om) * Math.min(1, 3 * dt);
+      this.psi += this.om * dt;
+      const ad = 1 - 0.08 * dt; this.vx *= ad; this.vz *= ad;
+      if (this.shakeTicks > 0) this._pull(dt * 0.5);
+    }
+
+    // move: against the blocks, then solids and the glass rim
+    const ox = this.x, oz = this.z;
+    this.x += this.vx * dt; this.z += this.vz * dt;
+    if (m.blockedBelow(this.x, this.z, this.y)) {
+      if (!m.blockedBelow(this.x, oz, this.y)) { this.z = oz; this.vz *= -0.2; }
+      else if (!m.blockedBelow(ox, this.z, this.y)) { this.x = ox; this.vx *= -0.2; }
+      else { this.x = ox; this.z = oz; this.vx *= -0.2; this.vz *= -0.2; }
+      this.stripMult = 1; this.stripTicks = 0;
+    }
+    this._solidsAndRim();
+
+    // ground, take-off, landing
+    const g2 = m.groundAt(this.x, this.z, this.grounded ? this.y + STEP_UP : this.y + 0.3, this.dyn);
+    const gt = this.shakeTicks > 0 ? P.gravity * P.shakeGravity : P.gravity;
+    if (this.grounded) {
+      if (g2.has) {
+        const predicted = this.y + this.vyG * dt - 0.5 * gt * dt * dt;
+        if (g2.y < predicted - 0.04 && g2.y < this.y - 0.35) {
+          this.grounded = false; this.vy = this.vyG; this.y = predicted; this.airTicks = 0; this.airStartY = this.y;
+          if (this.drifting) this._endDrift(false);
+        } else { this.vyG = (g2.y - this.y) / dt; this.y = g2.y; }
+      } else { this.grounded = false; this.vy = this.vyG; this.airTicks = 0; this.airStartY = this.y; if (this.drifting) this._endDrift(false); }
+    }
+    if (!this.grounded) {
+      this.vy -= gt * dt; this.y += this.vy * dt; this.airTicks++;
+      if (g2.has && this.y <= g2.y && this.vy <= 0.5) this._land(g2.y);
+      else if (this.y < m.minY - 7) { this.state = 'lost'; this.drifting = false; this.boostTicks = 0; this.stripMult = 1; this.stripTicks = 0; this.events.push('fell'); return; }
+    }
+    this._applyElements(dt);
+  }
+
+  _pull(dt) {
+    const l = Math.hypot(this.x, this.z);
+    if (l < 4) return;
+    this.vx -= this.x / l * P.shakePull * dt; this.vz -= this.z / l * P.shakePull * dt;
+  }
+
+  _driftStep(car, dt, gripS, topNow, topBase, acc, boosting, boostStr) {
+    let v = Math.hypot(this.vx, this.vz);
+    let psiV = v > 1 ? Math.atan2(this.vx, -this.vz) : this.psi;
+    const dir = this.driftDir, sIn = this.steer * dir, kf = 0.75 + 0.45 * sIn;
+    const aDrift = (0.5 + 0.5 * gripS) * K.tyreGrip * car.grip;
+    const wv = dir * kf * Math.min(1.35 * aDrift / Math.max(v, 6), car.yaw * 1.1);
+    psiV += wv * dt;
+    const beta = dir * (0.28 + 0.26 * (0.5 + 0.5 * sIn)), oldPsi = this.psi;
+    this.psi += wrapAngle(psiV + beta - this.psi) * Math.min(1, 9 * dt);
+    this.om = wrapAngle(this.psi - oldPsi) / dt;
+    const topD = topNow * 0.97;
+    if (acc || boosting) { const r = Math.min(1, Math.max(0, v / topD)); v += Math.max(0, (car.acc + (boosting ? K.boostAccel * boostStr : 0)) * 0.8 * (1 - r * r)) * dt; }
+    v -= 1.2 * dt;
+    if (v > topD) v -= (v - topD) * Math.min(1, 2.4 * dt);
+    v = stripStepSpeed(this, v, topBase, dt);
+    v = Math.max(v, 0);
+    this.vx = Math.sin(psiV) * v; this.vz = -Math.cos(psiV) * v;
+  }
+
+  _land(gy) {
+    const impact = -this.vy, airS = this.airTicks * DT / 2;
+    this.y = gy; this.grounded = true; this.vy = 0; this.vyG = 0;
+    if (airS > 0.3) {
+      this.events.push('jump');
+      if (impact > 18) { this.events.push('landHard'); const lose = Math.min(0.3, Math.max(0, (impact - 18) * 0.02)); this.vx *= 1 - lose; this.vz *= 1 - lose; }
+      else if (airS > 0.45 && this.brake) { this._boost(0.7, 0.5); this.events.push('boost'); }
+      this.events.push('land');
+    }
+    this.airTicks = 0;
+  }
+
+  // ---------------- walls: solids and the glass rim ----------------
+  _solidsAndRim() {
+    const m = this.m, r = this.state === 'gremlin' ? P.gremlinRadius : P.kartRadius, sol = m.solids, dyn = this.dyn;
+    for (let n = 0; n < sol.length; n++) {
+      const s = sol[n];
+      if (dyn.solidGone[n]) continue;
+      if (this.y + 1.1 < s.y0 || this.y > s.y1 - 0.15) continue;
+      if (s._gi >= 0 && !dyn.gateShut[s._gi]) continue;
+      let px = s.x, pz = s.z, ph = s.heading;
+      if (s.spin !== 0) { const p = this._sp[n] || m.solidPose(s, this.clock * DT); px = p[0]; pz = p[1]; ph = p[2]; }
+      const br = s._br + r;
+      { const bx = this.x - px, bz = this.z - pz; if (bx * bx + bz * bz > br * br) continue; }
+      let nx, nz, pen;
+      if (s.shape === 'rect') {
+        const sn = Math.sin(ph), cs = Math.cos(ph), dx = this.x - px, dz = this.z - pz, u = dx * cs + dz * sn, v = dx * sn - dz * cs;
+        const cu = Math.min(s.hx, Math.max(-s.hx, u)), cv = Math.min(s.hz, Math.max(-s.hz, v));
+        const ex = u - cu, ev = v - cv, d2 = ex * ex + ev * ev;
+        if (d2 >= r * r) continue;
+        let lx, lv;
+        if (d2 < 1e-8) {
+          const pu = s.hx - Math.abs(u), pv = s.hz - Math.abs(v);
+          if (pu < pv) { lx = u >= 0 ? 1 : -1; lv = 0; pen = pu + r; } else { lx = 0; lv = v >= 0 ? 1 : -1; pen = pv + r; }
+        } else { const d = Math.sqrt(d2); lx = ex / d; lv = ev / d; pen = r - d; }
+        nx = lx * cs + lv * sn; nz = lx * sn - lv * cs;
+      } else {
+        const dx = this.x - px, dz = this.z - pz, rr = r + s.r, d2 = dx * dx + dz * dz;
+        if (d2 >= rr * rr) continue;
+        const d = Math.sqrt(d2);
+        if (d < 1e-4) { nx = 1; nz = 0; } else { nx = dx / d; nz = dz / d; }
+        pen = rr - d;
+      }
+      if (s.breakable && (this.ramTicks > 0 || this.boostTicks > 0) && this.state === 'alive') { dyn.solidGone[n] = true; this.events.push('smash'); continue; }
+      this.x += nx * pen; this.z += nz * pen;
+      const vn = this.vx * nx + this.vz * nz;
+      if (vn < 0) {
+        const into = -vn;
+        this.vx -= nx * vn * 1.2; this.vz -= nz * vn * 1.2;
+        const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz, loss = Math.min(0.4, 0.02 * into + 0.004);
+        this.vx -= tx * vt * loss; this.vz -= tz * vt * loss;
+        if (into > 5 && this.drifting) this._endDrift(false);
+        if (into > 2.5 && this.state === 'alive') this.events.push('bump');
+      }
+    }
+    if (m.rim.kind === 'wall' && this.y < 3.5) {
+      const rim = m.rimRadius - r, l2 = this.x * this.x + this.z * this.z;
+      if (l2 > rim * rim) {
+        const l = Math.sqrt(l2), nx = -this.x / l, nz = -this.z / l;
+        this.x = -nx * rim; this.z = -nz * rim;
+        const vn = this.vx * nx + this.vz * nz;
+        if (vn < 0) {
+          this.vx -= nx * vn * 1.15; this.vz -= nz * vn * 1.15;
+          const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz, loss = Math.min(0.4, 0.02 * -vn + 0.004);
+          this.vx -= tx * vt * loss; this.vz -= tz * vt * loss;
+          if (-vn > 5 && this.drifting) this._endDrift(false);
+        }
+      }
+    }
+  }
+
+  // ---------------- hits (the part the phone can decide alone: hazards) ----------------
+  _hit() {
+    if (this.state !== 'alive' || this.balloons <= 0) return false;
+    if (this.ghostTicks > 0 || this.invuln > 0) return false;
+    if (this.shieldTicks > 0) { this.shieldTicks = 0; this.invuln = Math.max(this.invuln, 20); return false; }
+    this.balloons--; this.invuln = P.invulnTicks;
+    this.spinTicks = Math.max(this.spinTicks, P.popSpinTicks); this.spinRate = this.om >= 0 ? 9 : -9;
+    if (this.drifting) this._endDrift(false);
+    if (this.balloons <= 0) { this.state = 'lost'; }
+    return true;
+  }
+  _hazardHit() {
+    if (!this._hit()) { this.hazardCd = 20; return false; }
+    this.hazardCd = 75; this.vx *= 0.55; this.vz *= 0.55; this.boostTicks = 0; this.boostStr = 0;
+    this.events.push('hazard');
+    return true;
+  }
+
+  // ---------------- elements ----------------
+  _applyElements(dt) {
+    const els = this.m.elements, t = this.clock * DT, alive = this.state === 'alive';
+    if (this.state !== 'alive' && this.state !== 'gremlin') return;
+    for (let n = 0; n < els.length; n++) {
+      const e = els[n], d = e.data;
+      if (e.reach > 0) { const rx = this.x - e.x, rz = this.z - e.z; if (rx * rx + rz * rz > e.reach * e.reach) continue; }
+      switch (e.code) {
+        case PE.conveyor:
+          if (this.grounded && Math.abs(this.y - e.y) < 1 && contains(d, this.x, this.z)) {
+            const fx = Math.sin(d.heading), fz = -Math.cos(d.heading), sp = e.speed, cr = e.cross;
+            this.x += (fx * sp + Math.cos(d.heading) * cr) * dt; this.z += (fz * sp + Math.sin(d.heading) * cr) * dt;
+          }
+          break;
+        case PE.disc:
+          if (this.grounded && Math.abs(this.y - e.y) < 1.2 && inCircle(e, this.x, this.z, e.radius)) {
+            const [dvx, dvz] = discVelocity(e, this.x, this.z);
+            this.x += dvx * dt; this.z += dvz * dt; this.psi += e.omega * dt;
+          }
+          break;
+        case PE.pad:
+          if (this.grounded && this.padCd === 0 && Math.abs(this.y - e.y) < 1 && contains(d, this.x, this.z)) {
+            const push = d.values.push ?? 0;
+            this.grounded = false; this.vy = e.vy; this.y += 0.05; this.airTicks = 0; this.airStartY = this.y; this.padCd = 40;
+            if (push > 0) { this.vx = Math.sin(d.heading) * push; this.vz = -Math.cos(d.heading) * push; this.psi = d.heading; }
+            if (this.drifting) this._endDrift(false);
+            const bs = d.values.boost ?? 0; if (bs > 0) this._boost(d.values.boostSec ?? 0.6, bs);
+            this.events.push('pad');
+          }
+          break;
+        case PE.drum:
+          if (this.grounded && this.padCd === 0 && Math.abs(this.y - e.y) < 1 && inCircle(e, this.x, this.z, d.r)) {
+            this.grounded = false; this.vy = d.values.vy ?? 14; this.y += 0.05; this.airTicks = 0; this.airStartY = this.y; this.padCd = 30;
+            if (this.drifting) this._endDrift(false);
+            this.events.push('drum');
+          }
+          break;
+        case PE.boost:
+        case PE.slow:
+          if (this.grounded && Math.abs(this.y - e.y) < 1.2 && contains(d, this.x, this.z)) {
+            if (stripDirMatches(e.dir, this.vx, this.vz, Math.sin(d.heading), -Math.cos(d.heading)) && stripTouch(this, e.mult)) { this.stripCd = STRIP.eventCd; this.events.push('strip'); }
+          }
+          break;
+        default: break;
+      }
+      if (!alive) continue;
+      const above = this.y - e.y;
+      switch (e.code) {
+        case PE.blade: case PE.arm:
+          if (this.hazardCd === 0 && above < e.clear && above > -1.5 && Math.abs(this.x - e.x) < e.length + 2 && Math.abs(this.z - e.z) < e.length + 2 && armHitsOf(e, t, this.x, this.z)) this._hazardHit();
+          break;
+        case PE.cannon:
+          if (this.hazardCd === 0) { const b = ball(e, t); if (b) { const dx = this.x - b.x, dz = this.z - b.z, r = e.radius + P.kartRadius; if (dx * dx + dz * dz < r * r && above < 1.8 && above > -1.5) this._hazardHit(); } }
+          break;
+        case PE.icicle:
+          if (this.hazardCd === 0 && icicleState(e, t)[0] === 2 && above < 3 && above > -3 && inCircle(e, this.x, this.z, e.radius + 0.4)) this._hazardHit();
+          break;
+        case PE.train:
+          if (this.hazardCd === 0 && above < 1.6 && above > -1.6 && trainHits(d, t, this.x, this.z)) { this._hazardHit(); this.vy = Math.max(this.vy, 6); this.grounded = false; this.airTicks = 0; this.airStartY = this.y; }
+          break;
+        case PE.press:
+          if (this.grounded && above < 1 && above > -1 && contains(d, this.x, this.z)) {
+            const ps = pressStamping(e, t);
+            if (ps.on && this.pressHit[n] !== ps.cycle + 1 && Math.hypot(this.vx, this.vz) < 9) { this.pressHit[n] = ps.cycle + 1; this._hazardHit(); this.vx *= 0.2; this.vz *= 0.2; }
+          }
+          break;
+        case PE.gift:
+          if ((this.giftReady[n] || 0) <= this.clock && above < 1.8 && above > -1.5 && inCircle(e, this.x, this.z, d.r + P.kartRadius * 0.6)) this._gift(e, n);
+          break;
+        default: break;
+      }
+    }
+  }
+  _gift(e, n) {
+    this.giftReady[n] = this.clock + ticksOf(e.data.values.respawn ?? 12);
+    const r = trait(this.seed, this.playerId, (0xA11CE + n * 31 + this.giftCount * 7) >>> 0);
+    this.giftCount++;
+    const outcome = r < Math.fround(0.4) ? 1 : r < Math.fround(0.7) ? 2 : 3;
+    if (outcome === 1) this._boost(1.4, 0.9);
+    else if (outcome === 2) { this.spinTicks = ticksOf(0.8); this.spinRate = this.om >= 0 ? 9 : -9; this.vx *= 0.7; this.vz *= 0.7; if (this.drifting) this._endDrift(false); }
+    else this.stickyTicks = ticksOf(2.2);
+    this.events.push('gift');
+  }
+
+  stripCode() { return stripCode(this); }
+  syncStrip(st) {
+    if (stripCode(this) === st) return;
+    if (!st) { this.stripMult = 1; this.stripTicks = 0; return; }
+    const want = st === 1 ? 'boostStrip' : 'slowStrip';
+    const e = this.m.elements.find((x) => x.kind === want && contains(x.data, this.x, this.z));
+    this.stripMult = e ? e.mult : st === 1 ? STRIP.defaultBoost : STRIP.defaultSlow;
+    this.stripTicks = (st === 1 ? STRIP.boostGlow : STRIP.slowGlow) + 1;
+  }
+
+  /** Own-kart view fields (as the server's `me`), for comparing and for the HUD. */
+  view() {
+    return { x: this.x, y: this.y, z: this.z, h: this.psi, vx: this.vx, vy: this.vy, vz: this.vz, om: this.om, gr: this.grounded ? 1 : 0,
+      dr: this.drifting ? this.driftTier * this.driftDir : 0, bo: this.boostTicks * DT, sf: this.surface, st: stripCode(this),
+      s: this.state === 'lost' ? 3 : this.state === 'gremlin' ? 7 : !this.grounded ? 2 : this.drifting ? 1 : 0 };
+  }
+}
