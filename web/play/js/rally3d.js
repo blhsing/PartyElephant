@@ -84,7 +84,7 @@ function fbm(x, y, s) {
   return 0.64 * vn(x, y, s) + 0.36 * vn(x * 2.17 + 17.3, y * 2.17 - 9.1, s + 101);
 }
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 1];
-const smooth01 = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const smoothR = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const col = (c, a = 1) => [c[0], c[1], c[2], a];
 /** Chunk size (m) of the static track mesh: measured on both tracks (docs/RALLY.md "Phone side"), 40 m draws about a fifth of Santa's
  *  triangles in about 20 draws; 30 m saves a tenth more triangles for half again as many draws, 60 m draws a fifth more triangles. */
@@ -138,15 +138,15 @@ function addPiece(g, model, isMain, detail, pg = g) {
   const trailCol = (style, s, d, half) => {
     const tc = TRAIL_COL[style] || TRAIL_COL.dirt;
     let c = mix3(tc[0], tc[1], 0.5 + 0.5 * fbm(s * 0.13, d * 0.35, seed0 + 31));
-    const dust = smooth01(0.3, 0.75, fbm(s * 0.55 + 3, d * 0.8, seed0 + 37));
+    const dust = smoothR(0.3, 0.75, fbm(s * 0.55 + 3, d * 0.8, seed0 + 37));
     c = mix3(c, FRESH, dust * (style === 'snowmobile' ? 0.5 : 0.6));
     if (style === 'creek') {
       const ice = Math.abs(d - 0.14 * half * Math.sin(s * 0.05 + 0.7)) - (0.6 * half + 0.9 * fbm(s * 0.16, 0.5, seed0 + 61));
-      if (ice < 0) c = mix3(CREEK_ICE, c, smooth01(-0.9, 0, ice) * 0.6);
+      if (ice < 0) c = mix3(CREEK_ICE, c, smoothR(-0.9, 0, ice) * 0.6);
     }
     // ragged snowy edges
     const fr = (half - Math.abs(d)) - (0.8 + 0.65 * fbm(s / 1.5, d / 1.1, seed0 + 17));
-    if (fr < 0.4) c = mix3(c, FRESH, smooth01(0.4, -0.3, fr));
+    if (fr < 0.4) c = mix3(c, FRESH, smoothR(0.4, -0.3, fr));
     return c;
   };
   const look = (k, lat) => {
@@ -157,8 +157,8 @@ function addPiece(g, model, isMain, detail, pg = g) {
     for (const zz of zones) {
       if (zz.surf === SURF.boost || s < zz.sA - 5 || s > zz.sB + 5) continue;
       const f = zoneField(zz, s, d, half), L = ZONE_LOOK[zz.surf] || [1, 1, 1, 0];
-      if (f < 0) c = mix3(SURF_COL[zz.surf], hex('FFFFFF'), (zz.surf === SURF.ice ? 0.35 : 0.12) * smooth01(-1.2, 0, f));
-      else if (L[3] > 0 && f < L[3] && (sSurf === SURF.road || sec.trail)) c = mix3(shade(base, zz.surf === SURF.mud ? 0.8 : 0.6), c, smooth01(0, L[3], f));
+      if (f < 0) c = mix3(SURF_COL[zz.surf], hex('FFFFFF'), (zz.surf === SURF.ice ? 0.35 : 0.12) * smoothR(-1.2, 0, f));
+      else if (L[3] > 0 && f < L[3] && (sSurf === SURF.road || sec.trail)) c = mix3(shade(base, zz.surf === SURF.mud ? 0.8 : 0.6), c, smoothR(0, L[3], f));
     }
     return c;
   };
