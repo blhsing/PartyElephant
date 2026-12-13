@@ -32,6 +32,13 @@ public partial class RallyView : MgView
         public Node3D Root = null!, Balloon = null!;
         public MeshInstance3D Body = null!;
         public KartRig Rig = null!;
+        public RallySurface Surf;
+        public float Slip, CamDist;
+        public int PrevState;
+        public bool RutHas;
+        public readonly bool[] RutHasW = new bool[2];
+        public readonly Vector3[] RutLast = new Vector3[2];
+        public readonly float[] Acc = new float[4], AccD = new float[4], AccG = new float[4], AccM = new float[4];
         public RallyKart A, B;           // the two newest frames
         public bool Has;
         public Vector3 Pos, Fwd = new(0, 0, -1), Exhaust;
@@ -381,6 +388,7 @@ public partial class RallyView : MgView
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);
         _perf?.Tick(dt);
         UpdateEffects();
+        UpdateSpray(dt);
         UpdateHud(f, order, started);
         UpdateTags(dt);
         // the sky follows whichever camera looks (it is huge: only the horizon matters)
@@ -411,6 +419,7 @@ public partial class RallyView : MgView
             float pitch = Mathf.Lerp(a.Pt, b.Pt, _alpha);
             k.Pos = pos; k.Yaw = yaw; k.Pitch = pitch;
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
+            k.Slip = Mathf.Lerp(a.Sl, b.Sl, _alpha);
             k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
             if (k.State == 3) k.Tumble += (float)dt * 5f; else k.Tumble = Mathf.Lerp(k.Tumble, 0, Mg.Damp(10, dt));
             var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, pitch);
@@ -428,6 +437,7 @@ public partial class RallyView : MgView
             // progress along the race (for the standings gap and the director)
             var tp = _model!.Project(pos.X, pos.Z, k.Seg);
             k.Seg = tp.Seg;
+            if (k.Pos.DistanceSquaredTo(_cam.GlobalPosition) < 100f * 100f || _split) k.Surf = _model.SurfaceAt(tp);
             float rel = _model.RelToStart(tp.S);
             if (k.B.Lp <= 1 && rel > _model.Length * 0.75f) rel -= _model.Length;        // still on the grid behind the line
             float prog = (k.Lap - 1) * _model.Length + rel;
@@ -677,17 +687,7 @@ public partial class RallyView : MgView
         {
             if (!k.Has || k.State is 3 or 4 or 6) continue;
             if (!Near(k.Pos, 75)) continue;
-            bool onGround = k.State != 2;
-            // snow dust at the rear wheels: more of it at speed and while sliding
-            float rate = onGround ? Mathf.Clamp((k.Speed - 5) / 20f, 0, 1) * (k.State == 1 ? 2.2f : 1f) : 0;
-            if (rate > 0.05f && now - k.DustAt > 0.07 / rate)
-            {
-                k.DustAt = now;
-                var back = -k.Fwd;
-                var side = Right(k.Fwd) * Fx.Rand(-0.7f, 0.7f);
-                Fx.Emit(MgParticles.Shape.Puff, k.Pos + back * 1.1f + side + up * 0.15f, back * 1.2f + up * Fx.Rand(0.3f, 1.0f) + side, new Color("F2FBFF"),
-                    Fx.Rand(0.35f, 0.6f), 0.28f, 0.95f, -0.3f, 2.2f, 0, 0.5f);
-            }
+            // (the snow and dust spray of the wheels is RallyView.Spray.cs: GPU particles)
             // drift sparks in the colour of the tier
             if (k.State == 1 && k.Tier != 0 && now - k.SparkAt > 0.05)
             {
