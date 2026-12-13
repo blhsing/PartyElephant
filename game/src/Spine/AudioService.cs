@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using Godot;
 using PartyElephant.Core;
+using PartyElephant.Game.AudioLogic;
 
 namespace PartyElephant.Game;
 
@@ -25,7 +26,9 @@ public partial class AudioService : Node
     public const string MusicBus = "Music", SfxBus = "SFX", CommentaryBus = "Commentary", CrowdBus = "Crowd";
     private const string Root = "res://assets/audio/";
 
-    private sealed record Entry(string[] Files, bool Loop, float LoopOffset, float GainDb);
+    /// <summary>Speed is the playback speed this file was rendered at relative to its piece (1 for the base take); Group names the
+    /// piece the variants (<c>variant_of</c> / <c>tier_of</c> in the manifest) belong to: same group = same music, switchable mid-song.</summary>
+    private sealed record Entry(string[] Files, bool Loop, float LoopOffset, float GainDb, double Speed = 1, string Group = "");
     private readonly Dictionary<string, Entry> _music = new(), _sfx = new();
     private readonly Dictionary<string, AudioStream?> _streams = new();
     private readonly HashSet<string> _warned = new();
@@ -100,7 +103,11 @@ public partial class AudioService : Node
         bool loop = e.TryGetProperty("loop", out var l) && l.ValueKind == JsonValueKind.True;
         float off = e.TryGetProperty("loop_offset", out var o) && o.ValueKind == JsonValueKind.Number ? (float)o.GetDouble() : 0;
         float gain = e.TryGetProperty("gain_db", out var g) && g.ValueKind == JsonValueKind.Number ? (float)g.GetDouble() : 0;
-        return new Entry(files.ToArray(), loop, off, gain);
+        double speed = e.TryGetProperty("speed", out var sp) && sp.ValueKind == JsonValueKind.Number ? sp.GetDouble() : 1;
+        string group = "";
+        foreach (var key in new[] { "variant_of", "tier_of" })
+            if (e.TryGetProperty(key, out var gv) && gv.ValueKind == JsonValueKind.String) { group = gv.GetString()!; break; }
+        return new Entry(files.ToArray(), loop, off, gain, speed <= 0 ? 1 : speed, group);
     }
 
     public bool HasSfx(string id) => _sfx.ContainsKey(id);
@@ -184,6 +191,7 @@ public partial class AudioService : Node
         if (!_music.TryGetValue(id, out var e) || e.Files.Length == 0) { WarnId("music", id); return; }
         var s = Load(e.Files[0], e.Loop, e.LoopOffset);
         if (s is null) return;
+        FinishCrossfade();
         _musicId = id;
         var from = _musicA.Playing ? _musicA : _musicB.Playing ? _musicB : null;
         var to = ReferenceEquals(from, _musicA) ? _musicB : _musicA;
@@ -200,8 +208,102 @@ public partial class AudioService : Node
         else from?.Stop();
     }
 
+    // ---- intensity switch (Jingle Pop / Jingle Rally "final" variants, Glide tiers) ----
+    private MusicCrossfade? _xfade;
+    private AudioStreamPlayer? _xOut, _xIn;
+    private readonly List<AudioStreamPlayer> _stingPool = new();
+
+    private string GroupOf(string id, Entry e) => e.Group.Length > 0 ? e.Group : MusicVariants.BaseOf(id);
+
+    /// <summary>
+    /// Cross-fades from the music that is playing to another variant of the same piece (an id of the same manifest group,
+    /// e.g. "rally" -> "rally_final", "glide_1" -> "glide_2"), carrying on at the same musical position, with an equal-power
+    /// fade. The call views make: <c>AudioService.Instance.SwitchMusic("rally_final")</c> or the shortcut
+    /// <see cref="SetMusicIntensity"/>. Another group (or nothing playing) falls back to a plain <see cref="PlayMusic"/>.
+    /// Returns false when the id is unknown or its file is missing.
+    /// </summary>
+    public bool SwitchMusic(string id, float fadeSeconds = 1.2f)
+    {
+        if (_musicId == id && (_musicA.Playing || _musicB.Playing)) return true;
+        if (!_music.TryGetValue(id, out var e) || e.Files.Length == 0) { WarnId("music", id); return false; }
+        var cur = _musicA.Playing ? _musicA : _musicB.Playing ? _musicB : null;
+        if (cur is null || _musicId is null || !_music.TryGetValue(_musicId, out var ce) || GroupOf(_musicId, ce) != GroupOf(id, e) || fadeSeconds <= 0)
+        {
+            PlayMusic(id, fadeSeconds);
+            return _musicId == id;
+        }
+        var s = Load(e.Files[0], e.Loop, e.LoopOffset);
+        if (s is null) return false;
+        FinishCrossfade();
+        cur = _musicA.Playing ? _musicA : _musicB;
+        var to = ReferenceEquals(cur, _musicA) ? _musicB : _musicA;
+        double start = MusicVariants.MapPosition(cur.GetPlaybackPosition(), ce.Speed, e.Speed, s.GetLength(), e.LoopOffset, e.Loop);
+        to.Stream = s;
+        to.VolumeDb = MusicCrossfade.SilenceDb;
+        to.Play((float)start);
+        to.StreamPaused = _suspended;
+        _xOut = cur; _xIn = to;
+        _xfade = new MusicCrossfade(fadeSeconds, ce.GainDb, e.GainDb);
+        _musicId = id;
+        Log.Info("audio", $"music switch {id} at {start:F2}s over {fadeSeconds:F1}s");
+        return true;
+    }
+
+    /// <summary>True while the last <see cref="SwitchMusic"/> is still fading.</summary>
+    public bool IsCrossfading => _xfade is not null;
+
+    /// <summary>
+    /// Intensity switch for the current music: true = its "final" variant ("pop" -> "pop_final", "rally" -> "rally_final"),
+    /// false = back to the base take. Does nothing (returns false) when the current music has no such variant.
+    /// </summary>
+    public bool SetMusicIntensity(bool final, float fadeSeconds = 1.2f)
+    {
+        if (_musicId is null) return false;
+        string target = final ? MusicVariants.FinalOf(_musicId) : MusicVariants.BaseOf(_musicId);
+        if (target == _musicId) return true;
+        return _music.ContainsKey(target) && SwitchMusic(target, fadeSeconds);
+    }
+
+    private void FinishCrossfade()
+    {
+        if (_xfade is null) return;
+        _xOut?.Stop();
+        if (_xIn is not null && _musicId is not null && _music.TryGetValue(_musicId, out var e)) _xIn.VolumeDb = e.GainDb;
+        _xfade = null; _xOut = _xIn = null;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_xfade is null || _suspended) return;
+        _xfade.Advance(delta);
+        if (_xOut is not null) _xOut.VolumeDb = _xfade.OutDb;
+        if (_xIn is not null) _xIn.VolumeDb = _xfade.InDb;
+        if (_xfade.Done) FinishCrossfade();
+    }
+
+    /// <summary>Plays a one-shot sting from the music section of the manifest (pop_sting_*, rally_sting_*, steal_sting) on the
+    /// Music bus, on top of the loop that is playing (the loop is not touched).</summary>
+    public void PlaySting(string id, float volumeDb = 0)
+    {
+        if (!_music.TryGetValue(id, out var e) || e.Files.Length == 0) { WarnId("music", id); return; }
+        var s = Load(e.Files[0], false, 0);
+        if (s is null) return;
+        AudioStreamPlayer? p = null;
+        foreach (var x in _stingPool) if (!x.Playing) { p = x; break; }
+        if (p is null)
+        {
+            if (_stingPool.Count >= 6) p = _stingPool[0];
+            else { p = NewPlayer(MusicBus); _stingPool.Add(p); }
+        }
+        p.Stream = s;
+        p.VolumeDb = e.GainDb + volumeDb;
+        p.StreamPaused = _suspended;
+        p.Play();
+    }
+
     public void StopMusic(float fadeSeconds = 0.6f)
     {
+        _xfade = null; _xOut = _xIn = null;
         _musicId = null;
         foreach (var p in new[] { _musicA, _musicB })
         {
@@ -245,6 +347,7 @@ public partial class AudioService : Node
         _suspended = suspended;
         foreach (var p in new[] { _musicA, _musicB }) if (p is not null) p.StreamPaused = suspended;
         foreach (var p in _pool) p.StreamPaused = suspended;
+        foreach (var p in _stingPool) p.StreamPaused = suspended;
         // also route both buses into a muted bus, so sounds started while unfocused (e.g. 3D minigame players) stay
         // silent too — without touching the user's own Music/SFX mute and volume settings
         EnsureSilence();
@@ -269,4 +372,7 @@ public partial class AudioService : Node
     // ---- static shortcuts ----
     public static void Sfx(string id, float volumeDb = 0, float pitch = 1) => Instance?.PlaySfx(id, volumeDb, pitch);
     public static void Music(string id, float fadeSeconds = 0.6f) => Instance?.PlayMusic(id, fadeSeconds);
+    public static void Sting(string id, float volumeDb = 0) => Instance?.PlaySting(id, volumeDb);
+    /// <summary>Cross-fade to the "final" (or back to the base) variant of the playing music; see <see cref="SetMusicIntensity"/>.</summary>
+    public static void Intensity(bool final, float fadeSeconds = 1.2f) => Instance?.SetMusicIntensity(final, fadeSeconds);
 }

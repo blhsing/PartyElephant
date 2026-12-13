@@ -191,5 +191,107 @@
         "bpm": 128
       }
     ]
+  },
+  "pop_lobby": {
+    "source": "pop_lobby_c1.flac",
+    "mismatch": 0.162,
+    "seam_corr": 0.466,
+    "loop_start_sec": 1.332,
+    "loop_end_sec": 54.1213,
+    "bpm": 118,
+    "files": [
+      {
+        "file": "pop_lobby.ogg",
+        "speed": 1,
+        "samples": 2597822,
+        "loop_offset": 1.332,
+        "bpm": 118
+      }
+    ]
+  },
+  "pop": {
+    "source": "pop_battle_c1.flac",
+    "mismatch": 0.045,
+    "seam_corr": 0.632,
+    "loop_start_sec": 2.676,
+    "loop_end_sec": 74.8625,
+    "bpm": 133,
+    "files": [
+      {
+        "file": "pop.ogg",
+        "speed": 1,
+        "samples": 3593400,
+        "loop_offset": 2.676,
+        "bpm": 133
+      }
+    ]
+  },
+  "pop_final": {
+    "source": "pop_battle_c1.flac",
+    "mismatch": 0.045,
+    "seam_corr": 0.632,
+    "loop_start_sec": 2.676,
+    "loop_end_sec": 74.8625,
+    "bpm": 133,
+    "files": [
+      {
+        "file": "pop_final.ogg",
+        "speed": 1.1,
+        "samples": 3266727,
+        "loop_offset": 2.432729,
+        "bpm": 146.3
+      }
+    ]
+  },
+  "rally_grid": {
+    "source": "rally_grid_c1.flac",
+    "mismatch": 0.301,
+    "seam_corr": 0.462,
+    "loop_start_sec": 10.8253,
+    "loop_end_sec": 64.4424,
+    "bpm": 94,
+    "files": [
+      {
+        "file": "rally_grid.ogg",
+        "speed": 1,
+        "samples": 3093236,
+        "loop_offset": 10.825333,
+        "bpm": 94
+      }
+    ]
+  },
+  "rally": {
+    "source": "rally_race_c1.flac",
+    "mismatch": 0.121,
+    "seam_corr": 0.427,
+    "loop_start_sec": 1.5667,
+    "loop_end_sec": 88.2307,
+    "bpm": 144,
+    "files": [
+      {
+        "file": "rally.ogg",
+        "speed": 1,
+        "samples": 4235072,
+        "loop_offset": 1.566667,
+        "bpm": 144
+      }
+    ]
+  },
+  "rally_final": {
+    "source": "rally_race_c1.flac",
+    "mismatch": 0.121,
+    "seam_corr": 0.427,
+    "loop_start_sec": 1.5667,
+    "loop_end_sec": 88.2307,
+    "bpm": 144,
+    "files": [
+      {
+        "file": "rally_final.ogg",
+        "speed": 1.1,
+        "samples": 3850065,
+        "loop_offset": 1.42425,
+        "bpm": 158.4
+      }
+    ]
   }
 }

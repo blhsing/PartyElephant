@@ -291,6 +291,18 @@ public static class Mg
     }
     private static readonly Dictionary<string, double> LastSfx = new();
 
+    /// <summary>One-shot sting from the manifest (pop_sting_*, rally_sting_*) over the playing loop.</summary>
+    public static void Sting(string id, float volumeDb = 0)
+    {
+        try { if (AudioService.Instance is { } a && a.HasMusic(id)) a.PlaySting(id, volumeDb); } catch (Exception e) { Log.Warn("mg", $"sting {id}: {e.Message}"); }
+    }
+
+    /// <summary>Cross-fade the playing music to its "final" variant (true) or back to the base take (false); no-op without one.</summary>
+    public static void MusicIntensity(bool final, float fadeSeconds = 1.2f)
+    {
+        try { AudioService.Instance?.SetMusicIntensity(final, fadeSeconds); } catch (Exception e) { Log.Warn("mg", $"music intensity: {e.Message}"); }
+    }
+
     public static void Music(string id)
     {
         try { if (AudioService.Instance is { } a && a.HasMusic(id)) a.PlayMusic(id); } catch (Exception e) { Log.Warn("mg", $"music {id}: {e.Message}"); }

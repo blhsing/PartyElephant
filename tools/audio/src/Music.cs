@@ -11,11 +11,11 @@ public sealed class LoopFit
     public double StartSec => (double)Start / A.SR; public double EndSec => (double)End / A.SR; public double LenSec => EndSec - StartSec;
 }
 
-public static class Music
+public static partial class Music
 {
     // ------------------------------------------------------------------ spectral features
     const int Win = 4096, Hop = 1024, Bands = 32;
-    static void Fft(Complex[] a)
+    internal static void Fft(Complex[] a)
     {
         int n = a.Length;
         for (int i = 1, j = 0; i < n; i++) { int bit = n >> 1; for (; (j & bit) != 0; bit >>= 1) j ^= bit; j ^= bit; if (i < j) (a[i], a[j]) = (a[j], a[i]); }
@@ -26,7 +26,7 @@ public static class Music
         }
     }
     /// <summary>Log band energies per frame (Bands log-spaced bands 50 Hz .. 10 kHz) and the raw magnitude flux onset curve.</summary>
-    static (float[][] feat, float[] flux, double[] bandEnergy) Features(float[] mono)
+    internal static (float[][] feat, float[] flux, double[] bandEnergy) Features(float[] mono)
     {
         int frames = Math.Max(1, (mono.Length - Win) / Hop + 1); var feat = new float[frames][]; var flux = new float[frames]; var total = new double[3];
         var window = new double[Win]; for (int i = 0; i < Win; i++) window[i] = 0.5 - 0.5 * Math.Cos(A.TAU * i / Win);
@@ -97,7 +97,7 @@ public static class Music
         log?.Append($"tempo {bpm:F1} BPM (strength {tstr:F2}); loop {fit.StartSec:F2}s -> {fit.EndSec:F2}s = {fit.LenSec:F1}s ({fit.BarsLen:F2} bars), spectral mismatch {fit.Ratio:F2} (0 same .. 1 unrelated), seam corr {fit.Corr:F2}");
         return fit;
     }
-    static double Dist(float[] a, float[] b) { double s = 0; for (int i = 0; i < a.Length; i++) { double d = a[i] - b[i]; s += d * d; } return s; }
+    internal static double Dist(float[] a, float[] b) { double s = 0; for (int i = 0; i < a.Length; i++) { double d = a[i] - b[i]; s += d * d; } return s; }
 
     /// <summary>Renders [0, End) so that jumping from the end back to Start is continuous (short cross-fade into the pre-start audio).</summary>
     public static St RenderLoop(St s, LoopFit fit, double xfadeSec = 0.05)

@@ -44,7 +44,7 @@ public static class Program
             {
                 case "list":
                     foreach (var d in Sfx.All) Console.WriteLine($"sfx    {d.Cat,-9} {d.Id,-20} x{d.Vars} {(d.Loop ? "loop " : "")}{d.Desc}  [{d.Source}]");
-                    foreach (var j in Jingles.All) Console.WriteLine($"jingle           {j.id,-20} {j.desc}");
+                    foreach (var j in Jingles.All.Concat(GameStings.All)) Console.WriteLine($"jingle           {j.id,-20} {j.desc}");
                     foreach (var p in Phone.All) Console.WriteLine($"phone            {p.id,-20} {p.desc}");
                     return 0;
                 case "sfx": return BuildSfx(rest);
@@ -53,6 +53,8 @@ public static class Program
                 case "analyze": return Analyze(rest, loopFlag);
                 case "music": return BuildMusic(rest);
                 case "manifest": return WriteManifest();
+                case "fingerprint": return FingerprintCmd(rest, loopFlag);
+                case "listen": return Listen.Run(rest);
                 case "enc":   // diagnostic: encode a file with the tool's own Vorbis writer:  enc <in> <out.ogg> [quality 0..1]
                     Io.WriteOgg(rest[1], Io.Decode(rest[0]), rest.Count > 2 ? float.Parse(rest[2], Inv) : 0.6f, "test", false); return 0;
                 case "cmp": return Compare(rest[0], rest[1]);
@@ -137,7 +139,7 @@ public static class Program
 
     static int BuildJingles()
     {
-        foreach (var (id, desc, build) in Jingles.All)
+        foreach (var (id, desc, build) in Jingles.All.Concat(GameStings.All))
         {
             var s = Music.Master(D.Trim(build(new Rng(id))), -15, -2.2); Io.WriteWav(Path.Combine(AudioDir, "music", id + ".wav"), s);
             Console.WriteLine($"  music/{id}.wav {s.Seconds:F2}s {Meter.Measure(s)}");
@@ -182,6 +184,34 @@ public static class Program
         return 0;
     }
 
+    /// <summary>fingerprint &lt;out.json&gt; [--loop] [ref:]&lt;file|dir&gt;...  Listening proxies per file (see MusicFingerprint.cs). Files prefixed "ref:" are
+    /// shipped tracks used as the reference for the diversity distance; the others are candidate takes (loop-analysed with --loop).</summary>
+    static double ManifestBpm(string id)
+    {
+        try { var m = JsonNode.Parse(File.ReadAllText(Path.Combine(AudioDir, "manifest.json")))!["music"]![id]; return m?["bpm"] is JsonNode b ? (double)b : 0; } catch { return 0; }
+    }
+    static int FingerprintCmd(List<string> args, bool loop)
+    {
+        string outPath = args[0]; var refs = new List<Music.Fp>(); var takes = new List<(Music.Fp fp, string path)>();
+        foreach (var a in args.Skip(1))
+        {
+            bool isRef = a.StartsWith("ref:"); string p = isRef ? a[4..] : a;
+            var files = Directory.Exists(p) ? Directory.GetFiles(p).Where(x => new[] { ".mp3", ".ogg", ".flac", ".wav" }.Contains(Path.GetExtension(x).ToLowerInvariant()) && !x.EndsWith(".vocals.mp3")).OrderBy(x => x).ToArray() : new[] { p };
+            foreach (var f in files)
+            {
+                string name = Path.GetFileNameWithoutExtension(f); if (isRef && refs.Any(r => r.Name == name)) continue; if (!isRef && takes.Any(t => t.fp.Name == name)) continue;
+                double hint = isRef ? ManifestBpm(name) : Music.BpmFromAbc(Path.ChangeExtension(f, ".abc")); if (isRef && name.Contains("sting")) continue;
+                var fp = Music.Fingerprint(name, Io.Decode(f), hint, !isRef && loop); Console.WriteLine($"  {name,-24} {fp.Seconds,6:F1}s {fp.Lufs,6:F1} LUFS {fp.Bpm,6:F1} BPM {fp.Key,-9} score {fp.Score,6:F2} {string.Join("; ", fp.Flags)}");
+                if (isRef) refs.Add(fp); else takes.Add((fp, f));
+            }
+        }
+        foreach (var t in takes) Music.FillNearest(t.fp, refs);
+        var arr = new JsonArray();
+        foreach (var r in refs) { var o = Music.ToJson(r); o["ref"] = true; arr.Add(o); }
+        foreach (var t in takes) { var o = Music.ToJson(t.fp); o["ref"] = false; o["file"] = Path.GetFileName(t.path); arr.Add(o); }
+        File.WriteAllText(outPath, arr.ToJsonString(Pretty)); Console.WriteLine($"wrote {outPath}: {refs.Count} references, {takes.Count} takes"); return 0;
+    }
+
     static int BuildMusic(List<string> only)
     {
         string tracksPath = Path.Combine(ToolDir, "music", "tracks.json"); if (!File.Exists(tracksPath)) { Console.WriteLine("music: no tracks.json yet"); return 0; }
@@ -217,7 +247,7 @@ public static class Program
                 double a = (double?)t["start"] ?? 0, b = (double?)t["end"] ?? s.Seconds, fo = (double?)t["fadeOut"] ?? 0.4;
                 outp = s.Slice(Math.Max(0, A.N(a) - 1), Math.Min(s.Len, A.N(b))); outp = D.Trim(outp, -55, 0.05); D.Fade(outp, 0.005, fo); outp = Music.Master(outp);
             }
-            var tiers = t["tiers"]?.AsArray().Select(x => (double)x!).ToArray() ?? new[] { 1.0 }; var tierMeta = new JsonArray();
+            var tiers = t["tiers"]?.AsArray().Select(x => (double)x!).ToArray() ?? new[] { (double?)t["speed"] ?? 1.0 }; var tierMeta = new JsonArray();
             for (int k = 0; k < tiers.Length; k++)
             {
                 string name = tiers.Length > 1 ? $"{id}_{k + 1}" : id; var o = outp; int offS = (int)Math.Round(loopOffset * A.SR);
@@ -280,11 +310,11 @@ public static class Program
             for (int k = 0; k < files.Count; k++)
             {
                 var f = files[k]!; string name = Path.GetFileNameWithoutExtension((string)f["file"]!);
-                var extra = files.Count > 1 ? new JsonObject { ["tier"] = k + 1, ["tier_of"] = id, ["speed"] = (double)f["speed"]! } : null;
+                var extra = files.Count > 1 ? new JsonObject { ["tier"] = k + 1, ["tier_of"] = id, ["speed"] = (double)f["speed"]! } : t["variantOf"] != null ? new JsonObject { ["variant_of"] = (string)t["variantOf"]!, ["speed"] = (double)f["speed"]! } : null;
                 AddMusic(name, (string)f["file"]!, loop, (double)f["loop_offset"]!, (double?)t["gain_db"] ?? 0, desc + (files.Count > 1 ? $" (intensity tier {k + 1} of {files.Count})" : ""), (double)f["bpm"]!, "YuE2 take " + (string)t["source"]!, "CC BY-NC 4.0 (YuE2 output)", extra);
             }
         }
-        foreach (var (id, desc, _) in Jingles.All) AddMusic(id, id + ".wav", false, 0, 0, desc, 0, "synth (tools/audio)", "original, project license");
+        foreach (var (id, desc, _) in Jingles.All.Concat(GameStings.All)) AddMusic(id, id + ".wav", false, 0, 0, desc, 0, "synth (tools/audio)", "original, project license");
         foreach (var p in Compose.All)
         {
             AddMusic(p.Id + "_synth", p.Id + "_synth.ogg", true, 0, 0, p.Desc + " (synthesized)", p.Bpm, "synth (tools/audio, Compose.cs)", "original, project license");

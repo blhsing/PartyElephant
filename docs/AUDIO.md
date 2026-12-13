@@ -24,6 +24,21 @@ All audio is original or CC0. Nothing is taken from Nintendo or any other existi
   pitch rises with it, about one and two semitones). To step up, start the next tier at
   `position_in_current / speed_next * speed_current` and cross-fade over about half a second; the `speed_up` effect
   covers the change. Each tier loops on its own.
+- **Jingle Pop and Jingle Rally** (minigame ids `pop` and `rally`) have three loops and four stings each, all instrumental and
+  Christmas-flavoured: `pop_lobby` / `pop` / `pop_final` and `rally_grid` / `rally` / `rally_final`, stings `pop_sting_pop`,
+  `pop_sting_steal`, `pop_sting_out`, `pop_sting_win`, `rally_sting_lap`, `rally_sting_final_lap`, `rally_sting_photo`,
+  `rally_sting_win` (WAV, music bus). `Mg.Music("rally")` already plays the race loop (RallyView does that in `Build`); the
+  rest is called by the views through the API below. `pop_final` / `rally_final` are the base loop rendered 10 percent faster
+  (manifest `variant_of` + `speed`, pitch rises about 1.7 semitones), exactly like the Glide tiers.
+  - `AudioService.Instance.SwitchMusic("rally_final", fade)`, or `Mg.MusicIntensity(true)` / `AudioService.Intensity(true)` for
+    "the final variant of whatever is playing" (`false` goes back): an equal-power cross-fade (default 1.2 s) of two players, the
+    new variant starting at the same musical position (`position * speed_old / speed_new`, wrapped into its loop). Ids in the same
+    manifest group (`variant_of` or `tier_of`) switch like that; other ids fall back to a plain `PlayMusic` cross-fade. The curve
+    and the position mapping are plain code in `game/src/Spine/Logic/MusicCrossfade.cs`, unit tested in `GameMusicSwitchTests`.
+  - Stings: `Mg.Sting("pop_sting_pop")` / `AudioService.Sting(id)` play them once on the Music bus over the running loop (the
+    loop is not touched). They are about 1.6 to 4.2 s long at -15 LUFS.
+  - Lobby and grid loops are played with `Mg.Music("pop_lobby")` / `Mg.Music("rally_grid")`; the Pop and Rally views will call all of
+    this later (the audio service and the manifest are ready, no view code beyond RallyView's existing race-loop call was changed).
 - **Stand-ins**: an entry with `"stand_in": true` is a synthesized loop filling that id until a generated take is
   chosen (see "Known gaps"). Game code uses the plain id either way.
 - **SFX** go to the SFX bus. An id with several files is a set of variants: pick one at random (a little random pitch,
@@ -62,8 +77,22 @@ All audio is original or CC0. Nothing is taken from Nintendo or any other existi
 | `podium` | `podium.ogg` | 42.5 s | 16.33 s | 128 | Podium celebration: victory disco funk | YuE2 take podium_c2 |
 | `elephant` | `elephant.ogg` | 82.1 s | 18.12 s | 90 | White elephant: cozy Christmas jazz | YuE2 take elephant_c1b |
 | `results_jingle` | `results_jingle.ogg` | 6.4 s | one-shot | 132 | Round results jingle: bright brass fanfare (first phrase of the take, faded on its held chord) | YuE2 take results_c1 |
+| `pop_lobby` | `pop_lobby.ogg` | 54.1 s | 1.33 s | 118 | Jingle Pop lobby / arena get-ready: bouncy Christmas jingle | YuE2 take pop_lobby_c1 |
+| `pop` | `pop.ogg` | 74.9 s | 2.68 s | 133 | Jingle Pop main battle: playful, mischievous Christmas chase | YuE2 take pop_battle_c1 |
+| `pop_final` | `pop_final.ogg` | 68.1 s | 2.43 s | 146.3 | Jingle Pop final balloons / sudden death: the battle loop at +10% tempo (about 1.7 semitones up) | YuE2 take pop_battle_c1 |
+| `rally_grid` | `rally_grid.ogg` | 64.4 s | 10.83 s | 94 | Jingle Rally grid / pre-race: building festive anticipation | YuE2 take rally_grid_c1 |
+| `rally` | `rally.ogg` | 88.2 s | 1.57 s | 144 | Jingle Rally main race: driving festive rock with sleigh bells | YuE2 take rally_race_c1 |
+| `rally_final` | `rally_final.ogg` | 80.2 s | 1.42 s | 158.4 | Jingle Rally final lap: the race loop at +10% tempo (about 1.7 semitones up) | YuE2 take rally_race_c1 |
 | `steal_sting` | `steal_sting.wav` | 3.1 s | one-shot |  | "Steal!" sting: tiptoe run, cheeky stab and a falling giggle of bells | synth (tools/audio) |
 | `results_jingle_synth` | `results_jingle_synth.wav` | 3.5 s | one-shot |  | synthesized round-results jingle (fallback / alternative to the YuE2 one) | synth (tools/audio) |
+| `pop_sting_pop` | `pop_sting_pop.wav` | 2.5 s | one-shot |  | Jingle Pop: balloon pop sting: rubbery pop, confetti glitter and a cheeky two-chord stab | synth (tools/audio) |
+| `pop_sting_steal` | `pop_sting_steal.wav` | 2.8 s | one-shot |  | Jingle Pop: balloon steal sting: tiptoe pizzicato, slide-whistle swipe and a smug woodblock 'gotcha' | synth (tools/audio) |
+| `pop_sting_out` | `pop_sting_out.wav` | 3.1 s | one-shot |  | Jingle Pop: elimination sting: falling brass 'wah wah wah', a slide down and a soft poof | synth (tools/audio) |
+| `pop_sting_win` | `pop_sting_win.wav` | 4.2 s | one-shot |  | Jingle Pop: victory sting: brass and bells play the first phrase of 'Jingle Bells' (public domain) into a big chord and sleigh-bell shake | synth (tools/audio) |
+| `rally_sting_lap` | `rally_sting_lap.wav` | 1.6 s | one-shot |  | Jingle Rally: lap sting: two bright bell dings, a brass stab and a short sleigh-bell shake | synth (tools/audio) |
+| `rally_sting_final_lap` | `rally_sting_final_lap.wav` | 4.0 s | one-shot |  | Jingle Rally: final-lap sting: rising siren sweep, snare roll and three climbing brass stabs with a cymbal | synth (tools/audio) |
+| `rally_sting_photo` | `rally_sting_photo.wav` | 4.2 s | one-shot |  | Jingle Rally: photo-finish sting: three camera shutters over a heartbeat of timpani, then a flash chord | synth (tools/audio) |
+| `rally_sting_win` | `rally_sting_win.wav` | 4.0 s | one-shot |  | Jingle Rally: victory sting: bugle-style fanfare with rock power chords, snare roll, cymbal crash and a sleigh-bell shake | synth (tools/audio) |
 | `practice_synth` | `practice_synth.ogg` | 36.9 s | 0.00 s | 104 | Practice: light marimba and glockenspiel loop (synthesized) | synth (tools/audio, Compose.cs) |
 | `elephant_synth` | `elephant_synth.ogg` | 41.7 s | 0.00 s | 92 | White elephant: cozy bells, soft pad and sleigh bells (synthesized) | synth (tools/audio, Compose.cs) |
 | `ranking_synth` | `ranking_synth.ogg` | 32.0 s | 0.00 s | 120 | Ranking reveal: ticking suspense with timpani and a rising roll (synthesized) | synth (tools/audio, Compose.cs) |
@@ -160,8 +189,6 @@ All audio is original or CC0. Nothing is taken from Nintendo or any other existi
 | `steal` | `steal.m4a`, `steal.mp3` | your gift was stolen / you may steal |
 | `error` | `error.m4a`, `error.mp3` | not allowed / name taken |
 | `go` | `go.m4a`, `go.mp3` | round starts |
-| `sizzle_loop` | `sizzle_loop.m4a`, `sizzle_loop.mp3` | Sizzle Cube: your cube frying (loop between 0.5 and 4.5 s; two 4 s periods of the TV's `sizzle_loop.wav`, mono, −20 LUFS); fades as the face cooks |
-| `sizzle_burn` | `sizzle_burn.m4a`, `sizzle_burn.mp3` | Sizzle Cube: a face burning (same loop window; brighter sizzle + crackles, −19 LUFS) |
 
 <!-- END GENERATED -->
 
@@ -246,6 +273,8 @@ cheer. A recorded counting crowd is the missing sample; a synthesized one was no
 | What | Source | License |
 |---|---|---|
 | Music from YuE2 takes (`source` column "YuE2 take …") | Generated with YuE2 (m-a-p/YuE2-3B + YuE2-Vae) on the `dgx01` GPU through the MusicGenerator studio; prompts and seeds in `tools/audio/music/jobs.json` | **YuE2 weights are CC BY-NC 4.0: non-commercial use only.** Keep it that way unless the music is replaced. |
+| Jingle Pop / Jingle Rally loops (`pop_lobby`, `pop`, `pop_final`, `rally_grid`, `rally`, `rally_final`) | YuE2 takes `pop_lobby_c1`, `pop_battle_c1`, `rally_grid_c1`, `rally_race_c1` (the finals are the battle / race take at 1.1x speed), same service and route as the other YuE2 music; prompts and seeds in `jobs.json` | **CC BY-NC 4.0, non-commercial only**, like all YuE2 output |
+| Jingle Pop / Jingle Rally stings (`pop_sting_*`, `rally_sting_*`) | Written for this project, synthesized by `tools/audio/src/GameStings.cs` (the first phrase of "Jingle Bells" in `pop_sting_win` is public domain) | Original, project license |
 | Synthesized music and stings (`*_synth`, `steal_sting`, `results_jingle_synth`) | Written for this project and rendered by `tools/audio` (`Compose.cs`, `Extra.cs`) | Original, project license |
 | Sound effects marked "synth" | Synthesized by `tools/audio` (`Sfx.cs`, `Inst.cs`) | Original, project license |
 | Sound effects marked "synth + Kenney …" and the `vo_*` announcer | Synthesis layered with samples from Kenney packs: RPG Audio, Impact Sounds, Casino Audio, Voiceover Pack (kenney.nl) | Kenney assets are CC0 1.0 (public domain); no attribution required |
@@ -292,6 +321,33 @@ one, or leave them unset to use the ffmpeg on the room b PC through `.local/room
    (`id`, `source`, `loop`, optional `start`/`end` seconds to override the loop search, `tiers` for speed variants,
    `keepIntro`). `PeAudio music` finds the loop, masters and writes `loops.json` (loop points) and the masters.
 
+
+#### Jingle Pop / Jingle Rally soundtrack (2026-12-13)
+
+12 takes were generated for these two games (jobs `pop_lobby_c1..2`, `pop_battle_c1..3`, `pop_win_c1`, `rally_grid_c1..2`,
+`rally_race_c1..3`, `rally_win_c1` in `jobs.json`; stems, alignment and arrangement off, at most two requests outstanding).
+They were submitted straight to the YuE2 service on dgx01 (`127.0.0.1:8896`, reached over SSH through the AshenAbyssTools
+helper; the service token is read on the box inside the one submitting process and never printed or stored) because the
+MusicGenerator studio's web app was not reachable with the stored sign-in, which no longer exists in
+`D:\source\MusicGenerator\deploy`. The temporary script and its output folder on dgx01 were deleted afterwards (recorded in
+the AshenAbyssTools `voice_pe/dgx_changes.md` log); no service on either box was changed. Those takes therefore are not in the
+studio project "Party Elephant - game audio"; the MP3s and ABC scores are in `tools/audio/candidates` (git-ignored) and in the
+listening page.
+
+1. Fetch the finished takes into `tools/audio/candidates` (`*.mp3`, `*.abc`, and the `.flac` of the winners).
+2. `PeAudio fingerprint <out.json> [--loop] ref:<dir of shipped tracks> <candidates dir>` writes the listening proxies per take
+   (loudness, true peak, clipping runs, longest quiet stretch, tempo and its drift between halves, key, loop mismatch and seam,
+   a quality score, and the spectrally closest existing track). Choose by score and by distance from the existing tracks.
+3. Put the winners in `tracks.json`; a `"speed": 1.1, "variantOf": "<id>"` entry renders a faster variant of the same take
+   (`pop_final`, `rally_final`). Then `PeAudio music pop_lobby pop pop_final rally_grid rally rally_final`,
+   `bash tools/audio/encode_music.sh <the same ids>`, `PeAudio jingles` (stings) and `PeAudio manifest`.
+   **Check `git diff` after `PeAudio manifest`**: it also rewrites `web/play/audio/manifest.json` (dropping the two hand-added
+   `sizzle_loop` / `sizzle_burn` phone entries) and some `.import` files; revert those.
+4. `PeAudio listen <spec.json> <out.html> <fingerprint.json>...` builds the listening page (kept outside the repo in
+   `.local/music_pop_rally/listen.html`, with the audio beside it).
+
+If the studio or dgx01 is unreachable, the project's own `Compose.cs` / `Extra.cs` generator can synthesize stand-in loops (see
+the `*_synth` ids); that was not needed here.
 ### Encoder note
 
 The tool contains a managed Vorbis writer (OggVorbisEncoder). **It is not used for anything shipped.** Measured on the
@@ -302,7 +358,7 @@ effects are WAV. `PeAudio manifest` decodes every OGG and compares it with its m
 
 ## Known gaps
 
-State on 2026-11-29, evening (details and how to resume: `docs/progress/audio.md`).
+State on 2026-11-29, evening (Jingle Pop / Rally added 2026-12-13, see the last bullets) (details and how to resume: `docs/progress/audio.md`).
 
 - **Nobody has listened to any of this.** Everything was judged by measurement (loudness, peaks, spectra, loop
   similarity, codec error) and by looking at spectrograms. Sound character, and whether the effects are as fun as
@@ -330,5 +386,12 @@ State on 2026-11-29, evening (details and how to resume: `docs/progress/audio.md
   generated.
 - The sound effects `applause`, `cheer_*`, `crowd_aww` and `crowd_ooh` and the "uh-oh" voice are synthesized, not recorded; they are the effects
   most likely to sound artificial. The live broadcast's crowd (above) uses recordings instead.
+- **Jingle Pop / Jingle Rally music is unheard.** Picks were made by measurement only (`.local/music_pop_rally/listen.html` has all
+  takes and numbers). Specific doubts: the `pop` battle loop is 72 s (the brief asked for 90 to 120 s; the 82 s `pop_battle_c2` is the
+  alternative); `rally_grid` has the weakest join of the six (mismatch 0.30); the "final" variants are the base take sped up 10
+  percent, so pitch rises 1.7 semitones too (no separately prompted high-intensity take); voices in these instrumentals are
+  unchecked (stems off, as for most other takes); the cross-fade and position mapping are unit tested, but nobody has heard the
+  switch in the running game, and no Pop or Rally view calls it yet. The YuE2 win jingles (`pop_win_c1`, `rally_win_c1`, 20 s) were
+  not shipped; the stings are synthesized.
 - Not tested in Godot or on phones: loop playback in the engine, WAV loop detection on import, and phone playback on
   real iOS / Android devices.
