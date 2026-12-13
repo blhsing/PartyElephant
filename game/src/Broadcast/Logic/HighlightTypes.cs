@@ -203,11 +203,11 @@ public sealed class CamRigs
                     // the pass in frame: pull back and aim between the two karts
                     var mid = (s.Pos + o.Pos) / 2;
                     float gap = (s.Pos - o.Pos).Length();
-                    float d = 9f + s.Speed * 0.1f + Math.Min(gap, 14f) * 0.5f;
-                    return new CamPose(mid - fw * d + Right(fw) * side * (0.8f + gap * 0.08f) + up * (4.8f + gap * 0.1f), mid + fw * 6 + up * 0.8f, 58, 6f, 9f);
+                    float d = 7f + Math.Min(s.Speed, 40f) * 0.05f + Math.Min(gap, 14f) * 0.45f;
+                    return new CamPose(mid - fw * d + Right(fw) * side * (0.8f + gap * 0.08f) + up * (3.2f + gap * 0.1f), mid + fw * 4 + up * 0.8f, 52, 6f, 9f);
                 }
-                float dd = 8.5f + s.Speed * 0.1f;
-                return new CamPose(s.Pos - fw * dd + up * (4.0f + s.Speed * 0.02f), s.Pos + fw * 8 + up * 0.8f, 58, 7f, 9f);
+                float dd = 6f + Math.Min(s.Speed, 40f) * 0.045f;
+                return new CamPose(s.Pos - fw * dd + up * (2.4f + Math.Min(s.Speed, 40f) * 0.012f), s.Pos + fw * 6 + up * 0.8f, 55, 8f, 10f);
             }
             case CamRig.Battle:
             {
@@ -217,24 +217,24 @@ public sealed class CamRigs
                 var fw = Fwd(yaw);
                 var mid = (s.Pos + o.Pos) / 2;
                 float gap = (s.Pos - o.Pos).Length();
-                return new CamPose(mid - fw * (13 + gap * 0.5f) + Right(fw) * side * (7f + gap * 0.3f) + up * 4.6f, mid + fw * 2 + up * 0.7f, 54, 4.5f, 7f);
+                return new CamPose(mid - fw * (8f + gap * 0.45f) + Right(fw) * side * (5f + gap * 0.3f) + up * 3.0f, mid + fw * 1.5f + up * 0.7f, 50, 5f, 8f);
             }
             case CamRig.Orbit:
             {
                 float ang = s.Heading + (side > 0 ? 2.2f : -2.2f) + (float)r.Age * 0.7f * side;
-                return new CamPose(s.Pos + new Vector3(MathF.Sin(ang) * 9.5f, 3.4f, -MathF.Cos(ang) * 9.5f), s.Pos + up * 1.0f, 50, 4f, 7f);
+                return new CamPose(s.Pos + new Vector3(MathF.Sin(ang) * 7f, 2.6f, -MathF.Cos(ang) * 7f), s.Pos + up * 1.0f, 48, 4f, 7f);
             }
             case CamRig.Heli:
             {
                 float yaw = Smooth(s.Heading, 1.4f, dt);
                 var fw = Fwd(yaw);
-                return new CamPose(s.Pos - fw * 16 + up * 34, s.Pos + fw * 8, 54, 2.6f, 3.4f);
+                return new CamPose(s.Pos - fw * 11 + up * 20, s.Pos + fw * 6, 52, 2.6f, 3.4f);
             }
             case CamRig.Rail:
             {
                 var rp = r.RailPos ?? (s.Pos + Right(s.Fwd) * 14 + up * 3.4f);
                 float dist = (s.Pos - rp).Length();
-                float fov = Math.Clamp(2f * MathF.Atan(8f / Math.Max(dist, 8f)) * 180f / MathF.PI, 20f, 52f);
+                float fov = Math.Clamp(2f * MathF.Atan(5.5f / Math.Max(dist, 8f)) * 180f / MathF.PI, 14f, 48f);     // the kart stays about a fifth of the frame high
                 return new CamPose(rp, s.Pos + s.Fwd * 2 + up * 0.7f, fov, 0, 14f);
             }
             case CamRig.Onboard:
@@ -255,10 +255,10 @@ public sealed class CamRigs
             {
                 // far to the side, zoomed in: a kart in the air stays in frame for its whole hang time
                 var f0 = r.Fwd0;
-                var p = r.Anchor + Right(f0) * side * 44 - f0 * 14 + up * 6;
+                var p = r.Anchor + Right(f0) * side * 32 - f0 * 10 + up * 5;
                 float dist = (s.Pos - p).Length();
-                float fov = Math.Clamp(2f * MathF.Atan(7f / Math.Max(dist, 10f)) * 180f / MathF.PI, 14f, 40f);
-                return new CamPose(Leash(p, s.Pos, 90f), s.Pos + up * 0.7f, fov, 0, 12f);
+                float fov = Math.Clamp(2f * MathF.Atan(5f / Math.Max(dist, 10f)) * 180f / MathF.PI, 10f, 36f);
+                return new CamPose(Leash(p, s.Pos, 55f), s.Pos + up * 0.7f, fov, 0, 12f);
             }
             case CamRig.LowTight:
             {

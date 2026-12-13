@@ -88,10 +88,10 @@ export function parseView(m) {
   return {
     k: m.k,
     me: { x: n(me.x), y: n(me.y), z: n(me.z), h: n(me.h), vx: n(me.vx), vy: n(me.vy), vz: n(me.vz), om: n(me.om), gr: n(me.gr), dr: n(me.dr), bo: n(me.bo), sf: n(me.sf),
-      s: n(me.s), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr), gh: n(me.gh), rt: n(me.rt), ce: n(me.ce) },
+      s: n(me.s), st: n(me.st), gc: n(me.gc), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr), gh: n(me.gh), rt: n(me.rt), ce: n(me.ce) },
     near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh) })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z) })) : null,
-    full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir } : null,
+    full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir, sd: typeof m.sd === 'number' ? m.sd : null } : null,
   };
 }
 
@@ -174,8 +174,9 @@ const RING = 90;
 const snapOf = (k, tick) => ({ tick, x: k.x, y: k.y, z: k.z, psi: k.psi, vx: k.vx, vy: k.vy, vz: k.vz, om: k.om, gr: k.grounded ? 1 : 0, dr: k.drifting ? k.driftTier * k.driftDir : 0, df: k.drifting ? 1 : 0, bo: k.boostTicks > 0 ? 1 : 0 });
 export class Predictor {
   /** @param model TrackModel */
-  constructor(model) {
-    this.m = model; this.kart = new KartSim(model); this.shadow = new KartSim(model); this.scratch = new KartSim(model);
+  constructor(model, make = (m, car) => new KartSim(m, car), owned = (s) => s >= 3) {   // make: builds a kart sim for the model (Jingle Pop passes its own); owned: server state codes the server decides (not predicted)
+    this.make = make; this.owned = owned;
+    this.m = model; this.kart = make(model, 0); this.shadow = make(model, 0); this.scratch = make(model, 0);
     this.have = false; this.acc = 0; this.lastNow = 0; this.hist = []; this.ring = []; this.ticks = 0;
     this.rttMs = 40;                      // round trip phone -> laptop -> phone; set from the link
     this.snapDist = 4;                    // a miss larger than this (m) snaps instead of blending
@@ -187,6 +188,8 @@ export class Predictor {
     this.model = model; this.probe = null; this.contactMargin = 0.1; this.minClosing = 8; this.resyncDist = 0.35;
     this.rivals = null;                   // OthersStream: kart-to-kart contact is predicted against the interpolated rivals
   }
+  /** The match seed (full view `sd`) and our player id: the gift box surprise of the kart port is Trait(seed, id, salt). */
+  identity(seed, playerId) { for (const k of [this.kart, this.shadow, this.scratch, this.probe]) if (k) { k.seed = seed | 0; k.playerId = playerId | 0; } this.seed = seed | 0; this.playerId = playerId | 0; }
   reset() { this.followUntil = 0; this.snapTicks = []; this.have = false; this.hist.length = 0; this.ring.length = 0; this.serverOwned = false; this.acc = 0; this.lastNow = 0; }
   /** Seconds on the server's element clock of the shown kart (the clock its inputs are applied at): for drawing the moving parts of the track. */
   elementClock() { return Math.max(0, this.ticks + this.clockOff + this.oneWayTicks) / HZ; }
@@ -203,16 +206,16 @@ export class Predictor {
     while (this.acc >= step - 1e-6 && n < 15) {
       this.acc -= step; n++;
       const p = pad();
-      this.hist.push([p.steer, p.accel ? 1 : 0, p.brake ? 1 : 0]);
+      this.hist.push([p.steer, p.accel ? 1 : 0, p.brake ? 1 : 0, p.item ? 1 : 0]);
       if (this.hist.length > INPUT_HISTORY) this.hist.shift();
       this.ticks++;
       this._contact(nowMs);
       if (this.serverOwned || this.ticks < this.followUntil) continue;
       this.shadow.clock = this.ticks - 1 + this.clockOff; this.kart.clock = this.shadow.clock + this.oneWayTicks;
-      this.kart.tick(p.steer, p.accel, p.brake);
+      this.kart.tick(p.steer, p.accel, p.brake, p.item);
       if (this.kart.events.length) { this.events.push(...this.kart.events); this.kart.events.length = 0; }
       const d = this.hist[Math.max(0, this.hist.length - 1 - this.oneWayTicks)];
-      this.shadow.tick(d[0], d[1], d[2]); this.shadow.events.length = 0;
+      this.shadow.tick(d[0], d[1], d[2], d[3]); this.shadow.events.length = 0;
       this.ring.push(snapOf(this.shadow, this.ticks)); if (this.ring.length > RING) this.ring.shift();
     }
     return n;
@@ -252,7 +255,7 @@ export class Predictor {
   onServer(me, serverTick = null, nowMs = 0) {
     this._sync(serverTick, nowMs);
     const k = this.kart;
-    if (me.s >= 3) { this._own(me, serverTick); return; }          // falling, carried, finished, gone: the server owns the kart
+    if (this.owned(me.s)) { this._own(me, serverTick); return; }          // falling, carried, finished, gone: the server owns the kart
     if (!this.have || this.serverOwned) {
       k.load(me, serverTick); this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.have = true; this.serverOwned = false; this.hist.length = 0; this.ring.length = 0; this.acc = 0; return;
     }
@@ -280,7 +283,7 @@ export class Predictor {
     st.errs.push(err); if (st.errs.length > 600) st.errs.shift();
     if (err > this.snapDist) {                          // lost it: take the server's kart and replay what was sent since
       k.load(me, serverTick);
-      for (let i = this.hist.length - down; i < this.hist.length; i++) if (i >= 0) { const h = this.hist[i]; k.tick(h[0], h[1], h[2]); }
+      for (let i = this.hist.length - down; i < this.hist.length; i++) if (i >= 0) { const h = this.hist[i]; k.tick(h[0], h[1], h[2], h[3]); }
       k.events.length = 0; this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.ring.length = 0; st.snaps++;
       const sn = this.snapTicks; sn.push(this.ticks); while (sn.length && sn[0] < this.ticks - 90) sn.shift();
       if (sn.length >= 3) { this.followMin = this.ticks + 30; this.followUntil = this.ticks + 60 * 20; sn.length = 0; }   // until the server's kart is moving freely again
@@ -310,12 +313,13 @@ export class Predictor {
     }
     if (mis.dr >= 2) mis.dr = 0; if (mis.bo >= 2) mis.bo = 0; if (mis.gr >= 2) mis.gr = 0;
     k.surface = me.sf;
+    if (k.syncGuards) { k.syncGuards(me); this.shadow.syncGuards(me); }
     // The shown kart runs on the newest inputs, the shadow on the delayed ones. The shadow is aligned with what the server did, so
     // the shown kart should be the shadow carried forward by the up trip's inputs. It drifts from that by a metre or two over a
     // minute (different timing of the same inputs, contacts the server resolved another way): pull it back, gently.
-    const pr = this.probe || (this.probe = new KartSim(this.m, k.carIndex));
+    const pr = this.probe || (this.probe = this.make(this.m, k.carIndex)); pr.seed = this.seed | 0; pr.playerId = this.playerId | 0;
     pr.copyFrom(this.shadow); pr.contactMargin = this.contactMargin; pr.contactMinClosing = this.minClosing; pr.rivals = this.kartRivals || null; pr.ghost = k.ghost;
-    for (let i = Math.max(0, this.hist.length - this.oneWayTicks); i < this.hist.length; i++) { const h = this.hist[i]; pr.tick(h[0], h[1], h[2]); }
+    for (let i = Math.max(0, this.hist.length - this.oneWayTicks); i < this.hist.length; i++) { const h = this.hist[i]; pr.tick(h[0], h[1], h[2], h[3]); }
     pr.events.length = 0;
     const ex = pr.x - k.x, ez = pr.z - k.z;
     if (Math.hypot(ex, ez) > this.resyncDist && err < 1.5) {

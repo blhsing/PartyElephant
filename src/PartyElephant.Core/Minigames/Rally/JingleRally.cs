@@ -58,12 +58,13 @@ public readonly record struct RallyKart(int Id, float X, float Y, float Z, float
     int Lp, int Pl, float Ft, int Car, int Gh, int Rt = 0, float Tk = 0f, int St = 0);
 
 /// <summary>Phone view (PROTOCOL "Phone views"): own kart in full, the 12 nearest at the call rate, the rest at 1/12 of it.</summary>
-public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, string? Trk, int? Laps, bool? Night, bool? Mir);
+/// <remarks>Sd: the match seed (full messages only): the phone predicts the deterministic gift box surprise from it.</remarks>
+public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, string? Trk, int? Laps, bool? Night, bool? Mir, int? Sd = null);
 
 /// <param name="Vx">World velocity; Om yaw rate; Gr 1 on the ground; Dr signed drift tier (0 none; the sign is the direction);
 /// Bo boost seconds left; Sf surface (0 road, 1 snow, 2 deepSnow, 3 ice, 4 icing, 5 boost); D lateral offset from the centreline; Hf half road width.</param>
 public readonly record struct RallyOwn(float X, float Y, float Z, float H, float Vx, float Vy, float Vz, float Om, int Gr, int Dr, float Bo,
-    int Sf, int S, int Lp, int Pl, float S_, float D, float Hf, int Car, int Wr, int Gh = 0, int Rt = 0, float Ce = 0f, int St = 0);
+    int Sf, int S, int Lp, int Pl, float S_, float D, float Hf, int Car, int Wr, int Gh = 0, int Rt = 0, float Ce = 0f, int St = 0, int Gc = 0);
 /// <param name="Car">Car index (RallyCars.All); Gh 1 while the kart is a ghost (no kart-against-kart contact).</param>
 public readonly record struct RallyNear(int Id, float X, float Y, float Z, float H, float Sp, int S, int Car = 0, int Gh = 0);
 public readonly record struct RallyFar(int Id, float X, float Z);
@@ -1074,7 +1075,7 @@ public partial class JingleRally : SimBase
         var k = _k[i];
         var me = new RallyOwn(R2(k.X), R2(k.Y), R2(k.Z), R3(k.Psi), R2(k.Vx), R2(k.Vy), R2(k.Vz), R2(k.Om), k.Grounded ? 1 : 0,
             k.Drifting ? k.DriftTier * k.DriftDir : 0, R2(k.BoostTicks * Dt), SurfaceCode(k.Surface), StateCode(k), Math.Min(k.LapsDone + 1, _laps),
-            k.Place, R2(k.M.MasterS(k.Tp.S)), R2(k.Tp.D), R2(k.Tp.Half), k.CarIndex, k.WrongWay > 45 ? 1 : 0, k.GhostTicks > 0 ? 1 : 0, k.M.PieceIndex, R2(k.M.Data.Sections[k.Tp.Section].Ceiling), k.Strip.Code);
+            k.Place, R2(k.M.MasterS(k.Tp.S)), R2(k.Tp.D), R2(k.Tp.Half), k.CarIndex, k.WrongWay > 45 ? 1 : 0, k.GhostTicks > 0 ? 1 : 0, k.M.PieceIndex, R2(k.M.Data.Sections[k.Tp.Section].Ceiling), k.Strip.Code, k.GiftCount);
         // 12 nearest
         var cand = new List<(float D, int J)>(N);
         for (int j = 0; j < N; j++)
@@ -1098,7 +1099,7 @@ public partial class JingleRally : SimBase
             far = new RallyFar[cand.Count - nn];
             for (int c = nn; c < cand.Count; c++) { var o = _k[cand[c].J]; far[c - nn] = new RallyFar(P[cand[c].J].PlayerId, R2(o.X), R2(o.Z)); }
         }
-        return new RallyView(me, near, far, full ? _m.Data.Id : null, full ? _laps : null, full ? _night : null, full ? _mirrored : null);
+        return new RallyView(me, near, far, full ? _m.Data.Id : null, full ? _laps : null, full ? _night : null, full ? _mirrored : null, full ? Seed : null);
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)

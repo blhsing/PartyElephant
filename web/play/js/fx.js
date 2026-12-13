@@ -152,6 +152,8 @@ const PATTERNS = {
   yourTurn: [80, 60, 80, 60, 220], stolen: [220, 80, 220], yourChance: [50, 50, 50, 50, 120],
   // Jingle Rally (PROTOCOL rally): a boost starts, a drift tier was reached, the last-lap bell / the flag
   boost: [16, 24, 46], drift: [14], bell: [60, 50, 60, 50, 150],
+  // Jingle Pop: a balloon popped, one stolen, the last balloon (three pulses), an item used
+  pop: [60, 30, 60], steal: [30, 40, 30, 40, 90], last: [90, 70, 90, 70, 90], itemUse: [24, 20, 34],
 };
 // Visual partner for every haptic (the only cue on iPhone): [css colour, intensity 0..1]
 const GLOW = {
@@ -159,6 +161,7 @@ const GLOW = {
   flipNow: ['#FFC93C', 1], land: ['#FFFFFF', 0.35], dash: ['#38B6FF', 0.6], warning: ['#FF8A1F', 0.9],
   yourTurn: ['#FFC93C', 1], stolen: ['#8A5CF6', 1], yourChance: ['#FFC93C', 1],
   boost: ['#38B6FF', 0.7], drift: ['#FFC93C', 0.3], bell: ['#FFC93C', 0.9],
+  pop: ['#F2364B', 0.8], steal: ['#27B36A', 0.7], last: ['#F2364B', 1], itemUse: ['#FFC93C', 0.5],
 };
 export function vibrate(name, strength = 1) {
   if (!prefs.vibration || !env.canVibrate) return false;

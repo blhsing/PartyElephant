@@ -159,6 +159,10 @@ relay); in gentle packs it is within noise.
 
 Port status (Santa's Workshop Run and Toyland Circuit): the JS sim now has road pieces with master-S progress, height-aware projection, slopes, banks, tricks, ceilings (roof clamp), the element functions (`rallyelements.js`: pads, rings, conveyor, disc, moving platform, trapdoor, drawbridge, blades, arms, cannon, icicle) and the mud, slush, oil and jelly surfaces. Elements run on the server clock: the predictor keeps `clockOff` (server tick minus local tick) and shows elements at `elementClock()`. `tools/rally-phone` writes one `web/play/data/rally/<id>.json` per track (the server's id `santa_workshop_run` maps to `santa-workshop-run`) and `web/test/rally-vectors.json` (suites `santa-workshop-run`, `toyland-circuit`, `lab`). Parity vs the C# sim (own kart): Santa 110 scenarios, mean of means 0.11 m; Toyland 38, 0.012 m; lab (mud and slush) worst 0.05 m; model and element probes 0 mismatches; hazard hits on the same tick. Known differences: gift box outcomes are not predicted (the server decides, corrections follow), spin state is lost on a snap, and chaotic entries (a heavy kart into a narrow route, a comet sled on oil) diverge until corrected (`route_chute_heavy` 39 m, `zone_oil_comet` 3.8 m). The renderer draws every piece, tunnel roofs and element/landmark placeholders (`rallyworld.js`); the camera ducks under a roof (`ce`).
 
+Speed strips (ported): `rallyelements.js` has the `boostStrip` / `slowStrip` kinds (`mult`, `dir`, lat range) and the functions of `SpeedStrips.cs` (`stripTouch`, `stripStepSpeed`, `stripDirMatches`, `stripCode`); `rallykart.js` keeps `stripMult`, `stripTicks`, `stripCd` (flat fields, so `copyFrom` does not share them), counts them down once per tick before the elements, raises `topNow`, lets a boost strip push without the throttle (not against the brake) and applies `StepSpeed` in the straight and the drift step exactly where the C# does; falls clear it, `load()` follows the server's `st`, `view()` has `st` (0/1/2) and a new effect pushes the local event `strip`. The renderer draws a flat band with chevrons (`rallyworld.js`, 202 triangles for Toyland's five strips; boost blue, pointing the way it pushes, slow syrup pink pointing back), the 2D view fills the patch. `tools/rally-phone` records `St` in every row (`st` column) and adds per strip (Toyland Circuit, plus a `lab-strips` suite: Toyland with `candyRun` and `syrupAvalanche` set to dir -1 and `trainRun` to dir 0) a drive through it, coasting and braking on a boost strip, a drift across it, a slow strip from above its cap and with the heavy car, a drive against the road, a creep start forwards and backwards from rest (a kart below 1 m/s always matches) and a hop that lands on it, each with the sim's `strip` events. Measured (JS vs C#): Toyland 39 strip drives, mean of means 0.011 m, worst mean 0.058 m, worst max 0.22 m (a drift across `trainRun`); lab-strips 23 drives, 0.012 m, same worst; the strip code `st` equal in every sample and all 48 `strip` events on the same tick (0 ticks off), the hop's effect starts on its landing tick. The old automatic element drives over the strips: `el_boostStrip` max 0.27 m, `el_slowStrip` 0.02 m, `el_boostStrip_1` 0.69 m (the centre-line autopilot grazes `trainRun`'s edge at lat 0: a centimetre decides 2 ticks of push, limit 0.8 m). Regenerating moved six older Toyland drives (`zone_snow`, `slope_up`, `bank_turn`, `bank_turn_windup`, `jump_trick`, `jump_notrick`: they now cross strips) and dropped `slope_down` / `slope_down_coast` there (the steepest downhill now overlaps a strip; Santa keeps both); Santa and the lab drives are unchanged (same numbers, plus the new `st` column; the element probes gain the strip fields). Open: `rallydrive.js` (`parseView`, the predictor's discrete-state sync) does not pass `st` through yet; a `load()` with `st` already follows it.
+
+Track mesh culling: `rally3d.js` uploads the static track (road, verge, tunnels, element bases, landmarks, trees) with `gl3d.chunkGeo` in 40 m cells (`TRACK_CELL`) and draws only the chunks inside the view frustum whose nearest point is within the fog end (`fogFar`, 190 m at detail 1; past it everything is fog colour); the moving element parts and item boxes are tested against the same frustum, the ground box stays one draw. `stats()` reports `chunks/chunksTotal`, `tris/trisTotal`, `verts/vertsTotal`; `?nocull` (or `opts.noCull`) draws everything. Measured at detail 1 (headless node with the real camera matrices at every 10 m of every piece; 30/40/50/60 m cells drew 20/22/25/27 % of Santa's triangles in 33/21/15/12 draws, so 40 m): Santa's Workshop Run 53,264 triangles / 95,868 vertices (98,007 in chunks: shared edges are duplicated) in 112 chunks, drawn per frame avg 11,900 triangles (22 %), min 2,900, max 24,200, avg 21 chunks (7 to 38); Toyland Circuit 21,378 triangles in 91 chunks, avg 7,400 (34 %), min 2,600, max 11,600, avg 28 chunks (7 to 44). In a browser (headless Edge, ANGLE D3D11 on the laptop's Radeon 8060S, 844x390 canvas, 150 Santa and 69 Toyland camera spots, forwards and backwards, with roll) the same: Santa avg 11,600 triangles, 21 chunks; `drawMs` (CPU submit) 0.18 ms against 0.38 ms unculled (with `gl.finish` 0.22 against 0.42 ms; the timer has 0.1 ms steps). Output against `?nocull`: frustum culling alone is pixel-identical in all 219 frames; the fog distance cut leaves at most 4 single pixels per frame in 11 of 219 frames, each within 15/255 of the fog colour (multisampling evaluates the fog of a far triangle's edge pixel with an extrapolated distance); `opts.cullMargin` 40 m would bring that to one pixel in 3 frames at 15 % more triangles. Not measured on a phone.
+
 Untested on hardware: tilt feel and axis signs on real iOS and Android, the iOS motion permission flow, the captive
 portal sign-in popup, performance and heat with 36 racers on a real phone, haptic feel.
 
@@ -198,6 +202,8 @@ Element kinds `boostStrip` and `slowStrip` (RALLY_TRACK.md table, rule 26), shar
 
 ### Port notes for `web/play` (speed strips)
 
+Done (see "Phone side": points 1, 2, 3 and 5; point 4 has the chevron strip and the `strip` event, the haptics still come from the server).
+
 1. Track data: accept the element kinds `boostStrip`, `slowStrip` (zone kinds, `values.mult`, `values.dir`; lat range `latMin..latMax`; they act on the piece they belong to).
 2. Kart state: `{ mult, ticks, eventCd }`. Each tick (before elements): `ticks--` (clear `mult` to 1 at 0). Touch when grounded, `InZone(s, d, half)` and dir matches: glow = 30 (boost) / 18 (slow); `fresh = ticks <= 0 || (mult > 1) != (new > 1)`; if `ticks > 0 && mult < 1 && new > 1` ignore; if fresh or stronger (`new > mult` for boost, `new < mult` for slow) `mult = new`; `ticks = glow + 1`.
 3. `cap = mult` while `ticks > 0` else 1. `topNow = topBase x cap`; `stripBoost = mult > 1 && ticks > 0 && !brake` makes the throttle branch run; apply `StepSpeed` right after the slope pull and before the over-cap decay (non-drift), and after the 1.2 drag in the drift step (with `topBase x 0.97`). Clear on fall and carry.
@@ -233,9 +239,60 @@ this is ported. Nothing under `web/play` was touched. In porting order:
 7. **Vectors**: add scenarios on `demo-oval` (a small track with one shortcut, jump and boost zone) for parity: main road, shortcut entry, the jump, landing.
    `rally_check` (`tools/rally_check`) prints lap times and can dump the track JSON.
 
-TV side (done): `RallyView` builds the scene from `RallyTracks.ForFrame(f.Trk, f.Mir)`; `RallyTrackExtras.cs` draws the shortcut ribbons, tunnel roofs and walls
-and placeholder boxes per element type (static; the real props are listed in `docs/RALLY_PROPS.md`).
+TV side (done): `RallyView` builds the scene from `RallyTracks.ForFrame(f.Trk, f.Mir)`; the dressed scene is described in "TV scene (dressed)" below.
 Track choice: setting `rallyTrack` (`santa-workshop-run` default, `toyland-circuit`), no settings-screen control yet.
+
+## TV scene (dressed)
+
+The TV draws the track as a lit PBR scene (Forward+; `DirectionalLight3D` sun, `WorldEnvironment` set through `Camera3D.Environment`, filmic tonemap, light fog,
+modest bloom on the HDR parts), not as unlit toon. Files in `game/src/Minigames/Rally/`:
+
+| File | What it does |
+|---|---|
+| `RallyTrackScene.cs` | road ribbon with surfaces, verge, rounded cornice, gingerbread slab (icing band), start gantry, grid, gates, item boxes, bridge trestles; static geometry is merged into 112 m chunks by layer |
+| `RallyTerrain.cs` | the ground heightfield (4 m cells, 128 m chunks): hills, mountains at the rim, lakes, ravines under gaps, **embankments** (the ground climbs to every raised road in a rounded 1:1.6 slope, so a road sits on snow, not on legs), and the snow relief (1 m undulations, wind drifts with crests, lumps, a bank along the road edge) |
+| `RallyDressing.cs` | the `dressing[]` hints as `MultiMeshInstance3D` per prop per 96 m cell (near model plus far proxy, visibility ranges), deterministic by seed, honours `clearMargin`, clamps roadside kinds onto the verge, string lights between posts, a snow drift under every upright prop, real warm light sites (a pool of 8 omni lights hops to the nearest) |
+| `RallyLandmarks.cs` | giant Santa, fir, workshop, sleigh, chalet, bakery from primitives; a glb of the registry name takes over |
+| `RallyElementViews.cs` | animated elements (pads, rings, conveyor, disc, platform, drawbridge, trapdoor, blades, arms, cannon, icicle, gift box), each a pure function of `Clock.RenderTick / 60` like the sim |
+| `RallyTrackExtras.cs` | tunnels (roof, walls, ribs, glow strips, lamps, portals), fork signs |
+| `RallyAtmosphere.cs` | sun (a low sun, so drifts cast long shadows), sky, fog, glow, day and night variants, three snowfall layers that follow the camera (dust, fluffy clumps, near bokeh flakes) |
+| `RallyProps.cs` / `RallyGlb.cs` | the prop registry (below) and the glb flattener |
+| `RallySurfaces.cs` + `rally_surf.gdshaderinc` | the tiled PBR surface arrays (8 layers) used triplanar by `rally_world` and `rally_snow` |
+| `RallyPerf.cs`, `RallyView.Tour.cs` | `--rally-perf` logger and the screenshot tour |
+
+**Prop registry.** `RallyProps.Get(name)` loads `res://assets/minigames/rally/{name}.glb`; if it is missing it builds a coloured primitive from a table, else a box of the
+nominal size. Dropping a glb of that name into the folder is all a new model needs. A glb is flattened into one surface (vertex colour = linear albedo, UV =
+(roughness, metal), UV2 = (emission, clearcoat)) and drawn by `rally_prop` (bulb twinkle) and `rally_prop_alpha` (glass, ice). Image-textured materials in a glb are kept as
+their own surfaces. Karts use `rally_kart` (instance uniforms `color`, `color2`, `pattern`, `flash`; vertex alpha 1 = body paint takes the player colour; clearcoat), one body draw and one hull draw per kart.
+Names the registry knows: the 47 installed glb (`car_*`, `prop_*`, `deco_*`, `globe_*`) and, still primitives, `landmark_santa|factory|tree|sleigh|lodge|bakery`,
+`elem_launch_pad|conveyor|disc|platform|drawbridge|trapdoor|blade_arm|swing_arm|cannon|icicle|gift_hazard`, `sign_fork`, `portal_tunnel`, `lip_ramp`, `crowd_person`, `deco_bush`,
+`deco_lantern`, `deco_spruce_bough`, `deco_pylon`, `fx_snow_mound`. The log lists each prop and whether it is a glb or a stand-in.
+
+**Surfaces.** `textures/surf_{albedo,normal,orm}.png` (4 x 2 atlas of 1024 px, imported as BPTC `CompressedTexture2DArray` with mipmaps; about 32 MiB of VRAM) are baked from CC0 ambientCG sets by
+`tools/godot/bake_rally_surfaces.gd` (licences in `textures/LICENSES.md`). Layers: snow, packed snow, ice, planks, cobbles, steel plate, gingerbread (cork), asphalt. Vertex UV.x >= 10 selects a layer; detail fades with distance (45 to 140 m).
+
+**Snow.** `rally_snow` is wrap-lit (soft, slightly blue shadow side), two scales of the snow texture, a glitter of crystals, ambient occlusion in hollows from the mesh; the terrain chunks cast and receive shadows.
+
+**Pillars.** Raised roads sit on embankments. Columns exist only where a road really spans open air (a crossing or a span, deck more than 3.4 m above the ground): a bent every 20 m.
+Count of columns, `--rally-old-supports` (the earlier rules) against now: Toyland Circuit 14 and 4; Santa's Workshop Run (current layout, being redesigned) 250 and 44. The log line is `N bridge columns`.
+
+**Audit.** `RallyTrackScene.AuditMaterials()` logs every mesh that would draw with Godot's default white material; it reports 0 on both tracks.
+
+Switches: `--rally-perf` (draws, primitives, CPU/GPU ms every 2 s), `--rally-tour` with `--rally-tour-dir=`, `--rally-tour-sec=`, `--rally-tour-only=a,b`, `--rally-tour-nohud` (screenshots at every section,
+landmark, route and an aerial, plus `snow_close`, `snow_bank`, `snowfall`), `--rally-night=0|1`, `--rally-view-track=toyland|santa_workshop_run` (the view draws another track than the sim), `--rally-no-shadow`, `--rally-no-snow`,
+`--rally-no-surf`, `--rally-old-supports`.
+
+Numbers (36 karts, 1600x900 window, integrated GPU, vsync on): 60 fps, frame 16.7 ms; Santa 340 to 580 draws and 0.4 to 1.6 M primitives depending on the view, Toyland about 340 draws and 0.1 to 0.3 M; render GPU time 2 to 6 ms. Scene build 2 to 4 s (Santa), 0.7 s (Toyland).
+
+**Drivers.** Each kart carries its player's own avatar (`MgChibi`, scale 0.5, at the glb `Seat`), seated in the "hold" pose, leaning into turns, with the Dizzy, Cheer, Celebrate and Sad reactions mapped from the kart state. Beyond 50 m the animation is frozen, beyond 110 m the driver is hidden; `--rally-no-drivers` switches them off.
+
+**Camera occlusion.** `rally_occlude.gdshaderinc` (global uniforms `rally_cam`, `rally_subject`, set by `RallyOcclusion`) dissolves props, decor and landmarks between the TV camera and its subject, and anything within 8 m of the lens, in a screen-door dither (not the road, not in shadow passes, not in split screen). The director camera is also kept 1.5 m above the terrain. `--rally-occ-check` logs the share of frames in which the ground hides the subject (0.0 % on Toyland) and the subject height per shot type.
+
+**Framing.** Chase 6 to 8 m behind and 2.4 to 3 m up (fov 55), battle cams about 8 m back and 3 m up (fov 50), crash and orbit cams closer, the helicopter rig 11 m back and 20 m up, rail and long-lens cams zoom to keep the kart about a fifth of the frame.
+
+**Generic festive layer.** `RallyDressing.Ambient` adds lamp posts, string lights, two bands of firs (near rows and a forest), boughs, cottages, presents, snowmen, candy canes, bushes, rocks, flags and (section 0) a crowd to every section that does not already hint that kind.
+
+Not done yet (see the report):
 
 ## Art assets
 
@@ -243,3 +300,29 @@ The kart, prop, trackside-decoration and Snow Globe models are Blender scripts u
 festive cars with a tintable `SLOT_BODY` paint and fixed livery, 12 Toyland props, 15 `deco_*` roadside pieces, 14 Snow Globe pieces.
 The track has no guard rails or walls; its edges are open and are dressed with snowbanks, firs, lamp posts, garlands and the other deco pieces.
 Cars stay under 2500 vertices; other budgets are set per script. The models are not yet in `game\assets`.
+
+### Santa's Workshop Run v2 (terrain-layered) and the phone
+
+The default track was re-laid out (no factory decks: the road climbs and crosses over itself on terrain, a timber trestle and a stone arch). Phone data (`web/play/data/rally/`) and `web/test/rally-vectors.json` were regenerated with `tools/rally-phone`. `node web/test/rally-test.mjs` still reports parity failures on the main strip merge, which are not caused by the track: the JS port has no `boostStrip`/`slowStrip` yet (Toyland, untouched, fails the same way), and the JS physics lags the strip changes in the C# kart. Also `route_sugar` and `zone_jelly_slide` diverge on this track; re-check them once the strips are ported.
+
+## Phone camera and kart effects
+
+- The chase camera never sits inside the road behind it (`groundUnder` lifts it to 1.1 m over the highest road at or below the kart's
+  head height) and stays under the roof in tunnels (`ce`). Trees, presents and landmarks are a separate chunked mesh
+  (`meshes.props`) drawn with a screen-door dither fade (`uFade`, fully gone inside 2.5 m of the camera, opaque from 6.5 m), so a close
+  prop never blocks the view; the road, kerbs and elements are not faded.
+- Wheels (`kartfx.js` `WheelTracker`): four separate wheel draws per kart, spun by the speed along the kart's heading (rivals: from the
+  change in position) and the front pair steered from the yaw rate (own kart the same way). Hub bar and tread stripe make the spin visible.
+- Snow spray (`SnowSpray`): one pooled point-sprite draw call (160 particles at most), emitted per rear wheel pair by speed, surface
+  (snow 1, deep snow 1.4, road 0.3, ice 0.3, oil/jelly 0) and slip (drift or hard steering), own kart plus the 4 nearest rivals within 60 m.
+  Cost is one `bufferSubData` and one `drawArrays` per frame whatever the field size.
+- Measured under load (another session was running play tests on the machine; headless Edge, SwiftShader or iGPU as available): the HUD
+  line showed `draw 0.4 to 0.6 ms` JS time per frame for Santa with 12 karts. Draw counts and vertices are in `renderer.stats()`
+  (`chunks`, `propChunks`, `tris`, `verts`, `spray`). No timing-based test was changed.
+
+**Built assets (status from the art pass):**
+
+Cars are realistic karts of about 4500 to 4900 vertices (LOD about 1500); other budgets are set per script. All assets are photo-textured (CC0 PBR) and the GLBs are in `game/assets/minigames/rally/` with shared external textures in `textures/lib/` (44 MB total).
+
+Santa's Workshop Run props (70 `wk_*` pieces: Santa landmark parts, workshop, factory machines, hazards, buildings, signs, portals, layered terrain such as embankments, cliffs, ice cave, trestle and arch bridges, firs with LODs) are listed with status in `docs/RALLY_PROPS.md`; the name registry is `assets-src/rally/props_manifest.json`.
+Cars carry NO baked driver: place the player avatar (about 1 unit tall) with its hip at the `DriverSeat` empty and hands on `SteeringGrip`. Wheels are separate `Wheel_FL/FR/RL/RR` objects (origin at the axle, spin about local X; radius per car in the manifest) with `Steer_FL/FR` pivots. The body tint is the `TintMix` colour on the `SLOT_BODY` material.

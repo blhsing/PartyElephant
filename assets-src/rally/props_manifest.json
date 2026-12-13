@@ -1,0 +1,5513 @@
+{
+ "generated": "2026-12-13",
+ "units": "metres, Z up in Blender (glTF +Y up), -Y(Blender)/+Z(glTF) = direction of travel",
+ "props": {
+  "car_big_stocking": {
+   "glb": "car_big_stocking.glb",
+   "bytes": 6794616,
+   "vertices": 4935,
+   "budget": 5000,
+   "size": [
+    1.554,
+    2.46,
+    1.179
+   ],
+   "bbox_min": [
+    -0.777,
+    -1.23,
+    0
+   ],
+   "bbox_max": [
+    0.777,
+    1.23,
+    1.179
+   ],
+   "design_size": [
+    1.554,
+    1.179,
+    2.46
+   ],
+   "attach": "Footprint centre on road at Z=0. Forward -Y, driver left +X.",
+   "animated": {
+    "Wheel_FL": "Continuous local X roll at hub (0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FL": "Local Z steering +/-20 degrees at hub (0.616, -0.72, 0.244).",
+    "Wheel_FR": "Continuous local X roll at hub (-0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FR": "Local Z steering +/-20 degrees at hub (-0.616, -0.72, 0.244).",
+    "Wheel_RL": "Continuous local X roll at hub (0.613, 0.734, 0.266), radius 0.266 m.",
+    "Wheel_RR": "Continuous local X roll at hub (-0.613, 0.734, 0.266), radius 0.266 m."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "Seat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "SteeringGrip": [
+     0,
+     -0.244,
+     0.605
+    ],
+    "Exhaust": [
+     0,
+     1.237,
+     0.444
+    ]
+   },
+   "notes": "No. 01. The open cuff rises behind the seat to 0.55 m above the cushion. Sockets in Blender XYZ metres. Seat and DriverSeat mark the hips. At scale 1.0, offset the avatar's feet origin by its seated hip offset. SteeringGrip is the wheel centre. Exhaust points along +Y. Rim height is measured above the road beside the hips, including trim.",
+   "textures": [
+    "fabric",
+    "knit",
+    "leather",
+    "metal",
+    "paint",
+    "plate",
+    "rubber",
+    "snow",
+    "stone"
+   ],
+   "wheel_radius": 0.266,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_FR": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_RL": {
+     "radius": 0.266,
+     "width": 0.262,
+     "origin_local_z": 0.266
+    },
+    "Wheel_RR": {
+     "radius": 0.266,
+     "width": 0.262,
+     "origin_local_z": 0.266
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.321,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "car_big_stocking_lod": {
+   "glb": "car_big_stocking_lod.glb",
+   "bytes": 1177684,
+   "vertices": 1554,
+   "budget": 1600,
+   "size": [
+    1.526,
+    2.46,
+    1.179
+   ],
+   "bbox_min": [
+    -0.763,
+    -1.23,
+    0
+   ],
+   "bbox_max": [
+    0.763,
+    1.23,
+    1.179
+   ],
+   "design_size": [
+    1.526,
+    1.179,
+    2.46
+   ],
+   "attach": "Footprint centre on road at Z=0. Forward -Y, driver left +X.",
+   "animated": {
+    "Wheel_FL": "Continuous local X roll at hub (0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FL": "Local Z steering +/-20 degrees at hub (0.616, -0.72, 0.244).",
+    "Wheel_FR": "Continuous local X roll at hub (-0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FR": "Local Z steering +/-20 degrees at hub (-0.616, -0.72, 0.244).",
+    "Wheel_RL": "Continuous local X roll at hub (0.613, 0.734, 0.266), radius 0.266 m.",
+    "Wheel_RR": "Continuous local X roll at hub (-0.613, 0.734, 0.266), radius 0.266 m."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "Seat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "SteeringGrip": [
+     0,
+     -0.244,
+     0.605
+    ],
+    "Exhaust": [
+     0,
+     1.237,
+     0.444
+    ]
+   },
+   "notes": "No. 01. The open cuff rises behind the seat to 0.55 m above the cushion. Sockets in Blender XYZ metres. Seat and DriverSeat mark the hips. At scale 1.0, offset the avatar's feet origin by its seated hip offset. SteeringGrip is the wheel centre. Exhaust points along +Y. Rim height is measured above the road beside the hips, including trim.",
+   "textures": [
+    "fabric",
+    "knit",
+    "leather",
+    "metal",
+    "paint",
+    "rubber"
+   ],
+   "wheel_radius": 0.266,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_FR": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_RL": {
+     "radius": 0.266,
+     "width": 0.261,
+     "origin_local_z": 0.266
+    },
+    "Wheel_RR": {
+     "radius": 0.266,
+     "width": 0.261,
+     "origin_local_z": 0.266
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.321,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "car_comet_sled": {
+   "glb": "car_comet_sled.glb",
+   "bytes": 5878116,
+   "vertices": 4897,
+   "budget": 5000,
+   "size": [
+    1.542,
+    2.493,
+    1.234
+   ],
+   "bbox_min": [
+    -0.771,
+    -1.246,
+    0
+   ],
+   "bbox_max": [
+    0.771,
+    1.247,
+    1.234
+   ],
+   "design_size": [
+    1.541,
+    1.234,
+    2.493
+   ],
+   "attach": "Footprint centre on road at Z=0. Forward -Y, driver left +X.",
+   "animated": {
+    "Wheel_FL": "Continuous local X roll at hub (0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FL": "Local Z steering +/-20 degrees at hub (0.616, -0.72, 0.244).",
+    "Wheel_FR": "Continuous local X roll at hub (-0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FR": "Local Z steering +/-20 degrees at hub (-0.616, -0.72, 0.244).",
+    "Wheel_RL": "Continuous local X roll at hub (0.613, 0.734, 0.266), radius 0.266 m.",
+    "Wheel_RR": "Continuous local X roll at hub (-0.613, 0.734, 0.266), radius 0.266 m."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "Seat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "SteeringGrip": [
+     0,
+     -0.244,
+     0.605
+    ],
+    "Exhaust": [
+     0,
+     1.253,
+     0.593
+    ]
+   },
+   "notes": "No. 11. Keep the boost emitter centred inside the rocket bell. Sockets in Blender XYZ metres. Seat and DriverSeat mark the hips. At scale 1.0, offset the avatar's feet origin by its seated hip offset. SteeringGrip is the wheel centre. Exhaust points along +Y. Rim height is measured above the road beside the hips, including trim.",
+   "textures": [
+    "fabric",
+    "leather",
+    "metal",
+    "paint",
+    "plate",
+    "rubber",
+    "snow",
+    "stone"
+   ],
+   "wheel_radius": 0.266,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_FR": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_RL": {
+     "radius": 0.266,
+     "width": 0.262,
+     "origin_local_z": 0.266
+    },
+    "Wheel_RR": {
+     "radius": 0.266,
+     "width": 0.262,
+     "origin_local_z": 0.266
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.321,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "comet_note": "Our Comet Sled rolls on four wheels, not runners (Wheel_FL/FR/RL/RR, Steer_FL/FR). The rear jet is the rocket bell at the Exhaust socket (+Y); it is not a separate spinning object, emit boost particles there. There are no other spinning parts.",
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "car_comet_sled_lod": {
+   "glb": "car_comet_sled_lod.glb",
+   "bytes": 945668,
+   "vertices": 1490,
+   "budget": 1600,
+   "size": [
+    1.526,
+    2.493,
+    1.226
+   ],
+   "bbox_min": [
+    -0.763,
+    -1.246,
+    0
+   ],
+   "bbox_max": [
+    0.763,
+    1.247,
+    1.226
+   ],
+   "design_size": [
+    1.526,
+    1.226,
+    2.493
+   ],
+   "attach": "Footprint centre on road at Z=0. Forward -Y, driver left +X.",
+   "animated": {
+    "Wheel_FL": "Continuous local X roll at hub (0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FL": "Local Z steering +/-20 degrees at hub (0.616, -0.72, 0.244).",
+    "Wheel_FR": "Continuous local X roll at hub (-0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FR": "Local Z steering +/-20 degrees at hub (-0.616, -0.72, 0.244).",
+    "Wheel_RL": "Continuous local X roll at hub (0.613, 0.734, 0.266), radius 0.266 m.",
+    "Wheel_RR": "Continuous local X roll at hub (-0.613, 0.734, 0.266), radius 0.266 m."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "Seat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "SteeringGrip": [
+     0,
+     -0.244,
+     0.605
+    ],
+    "Exhaust": [
+     0,
+     1.253,
+     0.593
+    ]
+   },
+   "notes": "No. 11. Keep the boost emitter centred inside the rocket bell. Sockets in Blender XYZ metres. Seat and DriverSeat mark the hips. At scale 1.0, offset the avatar's feet origin by its seated hip offset. SteeringGrip is the wheel centre. Exhaust points along +Y. Rim height is measured above the road beside the hips, including trim.",
+   "textures": [
+    "fabric",
+    "leather",
+    "metal",
+    "paint",
+    "rubber"
+   ],
+   "wheel_radius": 0.266,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_FR": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_RL": {
+     "radius": 0.266,
+     "width": 0.261,
+     "origin_local_z": 0.266
+    },
+    "Wheel_RR": {
+     "radius": 0.266,
+     "width": 0.261,
+     "origin_local_z": 0.266
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.321,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "comet_note": "Our Comet Sled rolls on four wheels, not runners (Wheel_FL/FR/RL/RR, Steer_FL/FR). The rear jet is the rocket bell at the Exhaust socket (+Y); it is not a separate spinning object, emit boost particles there. There are no other spinning parts.",
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "car_dasher": {
+   "glb": "car_dasher.glb",
+   "bytes": 6186676,
+   "vertices": 4872,
+   "budget": 5000,
+   "size": [
+    1.604,
+    2.412,
+    0.801
+   ],
+   "bbox_min": [
+    -0.802,
+    -1.206,
+    0
+   ],
+   "bbox_max": [
+    0.802,
+    1.206,
+    0.801
+   ],
+   "design_size": [
+    1.605,
+    0.801,
+    2.412
+   ],
+   "attach": "Footprint centre on road, forward -Y, up Z.",
+   "animated": {
+    "Wheel_FL": "Spin freely on local X at hub.",
+    "Wheel_FR": "Spin freely on local X at hub.",
+    "Wheel_RL": "Spin freely on local X at hub.",
+    "Wheel_RR": "Spin freely on local X at hub.",
+    "Steer_FL": "Steer about hub on local Z, +/-22 degrees.",
+    "Steer_FR": "Steer about hub on local Z, +/-22 degrees."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.14,
+     0.321
+    ],
+    "Seat": [
+     0,
+     0.14,
+     0.321
+    ],
+    "SteeringGrip": [
+     0,
+     -0.188,
+     0.598
+    ],
+    "Exhaust": [
+     0,
+     1.205,
+     0.292
+    ]
+   },
+   "notes": "Open roadster with exposed rear single and separate wings. Sockets in Blender XYZ metres. Seat = DriverSeat at 0.321 m. SteeringGrip = [0, -0.188, 0.598]. Painted cockpit rim beside the hips is 0.531 m above the road (0.21 m above the cushion), excluding applied trim. Align seated hips here at scale 1.0, facing -Y. Place the foot origin at DriverSeat minus the seated hip offset. Hands flank SteeringGrip by 0.15 m. Exhaust faces +Y.",
+   "textures": [
+    "fabric",
+    "leather",
+    "metal",
+    "paint",
+    "plaster",
+    "plate",
+    "rubber",
+    "snow",
+    "stone"
+   ],
+   "wheel_radius": 0.262,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.242,
+     "width": 0.2,
+     "origin_local_z": 0.242
+    },
+    "Wheel_FR": {
+     "radius": 0.242,
+     "width": 0.2,
+     "origin_local_z": 0.242
+    },
+    "Wheel_RL": {
+     "radius": 0.262,
+     "width": 0.228,
+     "origin_local_z": 0.262
+    },
+    "Wheel_RR": {
+     "radius": 0.262,
+     "width": 0.228,
+     "origin_local_z": 0.262
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.321,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "car_dasher_lod": {
+   "glb": "car_dasher_lod.glb",
+   "bytes": 1237144,
+   "vertices": 1490,
+   "budget": 1600,
+   "size": [
+    1.54,
+    2.412,
+    0.801
+   ],
+   "bbox_min": [
+    -0.77,
+    -1.206,
+    0
+   ],
+   "bbox_max": [
+    0.77,
+    1.206,
+    0.801
+   ],
+   "design_size": [
+    1.539,
+    0.801,
+    2.412
+   ],
+   "attach": "Footprint centre on road, forward -Y, up Z.",
+   "animated": {
+    "Wheel_FL": "Spin freely on local X at hub.",
+    "Wheel_FR": "Spin freely on local X at hub.",
+    "Wheel_RL": "Spin freely on local X at hub.",
+    "Wheel_RR": "Spin freely on local X at hub.",
+    "Steer_FL": "Steer about hub on local Z, +/-22 degrees.",
+    "Steer_FR": "Steer about hub on local Z, +/-22 degrees."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.14,
+     0.321
+    ],
+    "Seat": [
+     0,
+     0.14,
+     0.321
+    ],
+    "SteeringGrip": [
+     0,
+     -0.188,
+     0.598
+    ],
+    "Exhaust": [
+     0,
+     1.205,
+     0.292
+    ]
+   },
+   "notes": "Open roadster with exposed rear single and separate wings. Sockets in Blender XYZ metres. Seat = DriverSeat at 0.321 m. SteeringGrip = [0, -0.188, 0.598]. Painted cockpit rim beside the hips is 0.531 m above the road (0.21 m above the cushion), excluding applied trim. Align seated hips here at scale 1.0, facing -Y. Place the foot origin at DriverSeat minus the seated hip offset. Hands flank SteeringGrip by 0.15 m. Exhaust faces +Y.",
+   "textures": [
+    "fabric",
+    "leather",
+    "metal",
+    "paint",
+    "plate",
+    "rubber"
+   ],
+   "wheel_radius": 0.262,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.242,
+     "width": 0.196,
+     "origin_local_z": 0.242
+    },
+    "Wheel_FR": {
+     "radius": 0.242,
+     "width": 0.196,
+     "origin_local_z": 0.242
+    },
+    "Wheel_RL": {
+     "radius": 0.262,
+     "width": 0.223,
+     "origin_local_z": 0.262
+    },
+    "Wheel_RR": {
+     "radius": 0.262,
+     "width": 0.223,
+     "origin_local_z": 0.262
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.321,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "car_gingersnap": {
+   "glb": "car_gingersnap.glb",
+   "bytes": 6862352,
+   "vertices": 4900,
+   "budget": 5000,
+   "size": [
+    1.552,
+    2.402,
+    0.942
+   ],
+   "bbox_min": [
+    -0.776,
+    -1.201,
+    0
+   ],
+   "bbox_max": [
+    0.776,
+    1.201,
+    0.942
+   ],
+   "design_size": [
+    1.551,
+    0.942,
+    2.402
+   ],
+   "attach": "Footprint centre on road, forward -Y, up Z.",
+   "animated": {
+    "Wheel_FL": "Spin freely on local X at hub.",
+    "Wheel_FR": "Spin freely on local X at hub.",
+    "Wheel_RL": "Spin freely on local X at hub.",
+    "Wheel_RR": "Spin freely on local X at hub.",
+    "Steer_FL": "Steer about hub on local Z, +/-22 degrees.",
+    "Steer_FR": "Steer about hub on local Z, +/-22 degrees."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.057,
+     0.284
+    ],
+    "Seat": [
+     0,
+     0.057,
+     0.284
+    ],
+    "SteeringGrip": [
+     0,
+     -0.271,
+     0.561
+    ],
+    "Exhaust": [
+     0,
+     1.194,
+     0.287
+    ]
+   },
+   "notes": "Caramel sprint buggy with a peppermint roll hoop behind the seat. Sockets in Blender XYZ metres. Seat = DriverSeat at 0.284 m. SteeringGrip = [0, -0.271, 0.561]. Painted cockpit rim beside the hips is 0.494 m above the road (0.21 m above the cushion), excluding applied trim. Align seated hips here at scale 1.0, facing -Y. Place the foot origin at DriverSeat minus the seated hip offset. Hands flank SteeringGrip by 0.15 m. Exhaust faces +Y.",
+   "textures": [
+    "fabric",
+    "ginger",
+    "leather",
+    "metal",
+    "paint",
+    "plaster",
+    "plate",
+    "rubber",
+    "snow",
+    "stone"
+   ],
+   "wheel_radius": 0.26,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.238,
+     "width": 0.221,
+     "origin_local_z": 0.238
+    },
+    "Wheel_FR": {
+     "radius": 0.238,
+     "width": 0.221,
+     "origin_local_z": 0.238
+    },
+    "Wheel_RL": {
+     "radius": 0.26,
+     "width": 0.252,
+     "origin_local_z": 0.26
+    },
+    "Wheel_RR": {
+     "radius": 0.26,
+     "width": 0.252,
+     "origin_local_z": 0.26
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.284,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "car_gingersnap_lod": {
+   "glb": "car_gingersnap_lod.glb",
+   "bytes": 1408344,
+   "vertices": 1563,
+   "budget": 1600,
+   "size": [
+    1.552,
+    2.402,
+    0.942
+   ],
+   "bbox_min": [
+    -0.776,
+    -1.201,
+    0
+   ],
+   "bbox_max": [
+    0.776,
+    1.201,
+    0.942
+   ],
+   "design_size": [
+    1.551,
+    0.942,
+    2.402
+   ],
+   "attach": "Footprint centre on road, forward -Y, up Z.",
+   "animated": {
+    "Wheel_FL": "Spin freely on local X at hub.",
+    "Wheel_FR": "Spin freely on local X at hub.",
+    "Wheel_RL": "Spin freely on local X at hub.",
+    "Wheel_RR": "Spin freely on local X at hub.",
+    "Steer_FL": "Steer about hub on local Z, +/-22 degrees.",
+    "Steer_FR": "Steer about hub on local Z, +/-22 degrees."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.057,
+     0.284
+    ],
+    "Seat": [
+     0,
+     0.057,
+     0.284
+    ],
+    "SteeringGrip": [
+     0,
+     -0.271,
+     0.561
+    ],
+    "Exhaust": [
+     0,
+     1.194,
+     0.287
+    ]
+   },
+   "notes": "Caramel sprint buggy with a peppermint roll hoop behind the seat. Sockets in Blender XYZ metres. Seat = DriverSeat at 0.284 m. SteeringGrip = [0, -0.271, 0.561]. Painted cockpit rim beside the hips is 0.494 m above the road (0.21 m above the cushion), excluding applied trim. Align seated hips here at scale 1.0, facing -Y. Place the foot origin at DriverSeat minus the seated hip offset. Hands flank SteeringGrip by 0.15 m. Exhaust faces +Y.",
+   "textures": [
+    "fabric",
+    "ginger",
+    "leather",
+    "metal",
+    "paint",
+    "plate",
+    "rubber"
+   ],
+   "wheel_radius": 0.26,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.238,
+     "width": 0.217,
+     "origin_local_z": 0.238
+    },
+    "Wheel_FR": {
+     "radius": 0.238,
+     "width": 0.217,
+     "origin_local_z": 0.238
+    },
+    "Wheel_RL": {
+     "radius": 0.26,
+     "width": 0.248,
+     "origin_local_z": 0.26
+    },
+    "Wheel_RR": {
+     "radius": 0.26,
+     "width": 0.248,
+     "origin_local_z": 0.26
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.284,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "car_snowplow": {
+   "glb": "car_snowplow.glb",
+   "bytes": 6190284,
+   "vertices": 4912,
+   "budget": 5000,
+   "size": [
+    1.72,
+    2.516,
+    1.258
+   ],
+   "bbox_min": [
+    -0.86,
+    -1.258,
+    0
+   ],
+   "bbox_max": [
+    0.86,
+    1.258,
+    1.258
+   ],
+   "design_size": [
+    1.72,
+    1.258,
+    2.516
+   ],
+   "attach": "Footprint centre on road, forward -Y, up Z.",
+   "animated": {
+    "Wheel_FL": "Spin freely on local X at hub.",
+    "Wheel_FR": "Spin freely on local X at hub.",
+    "Wheel_RL": "Spin freely on local X at hub.",
+    "Wheel_RR": "Spin freely on local X at hub.",
+    "Steer_FL": "Steer about hub on local Z, +/-22 degrees.",
+    "Steer_FR": "Steer about hub on local Z, +/-22 degrees."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.158,
+     0.381
+    ],
+    "Seat": [
+     0,
+     0.158,
+     0.381
+    ],
+    "SteeringGrip": [
+     0,
+     -0.17,
+     0.658
+    ],
+    "Exhaust": [
+     0,
+     1.257,
+     0.287
+    ]
+   },
+   "notes": "Fixed plow in travel position. Amber beacons behind the seat. Sockets in Blender XYZ metres. Seat = DriverSeat at 0.381 m. SteeringGrip = [0, -0.17, 0.658]. Painted cockpit rim beside the hips is 0.591 m above the road (0.21 m above the cushion), excluding applied trim. Align seated hips here at scale 1.0, facing -Y. Place the foot origin at DriverSeat minus the seated hip offset. Hands flank SteeringGrip by 0.15 m. Exhaust faces +Y.",
+   "textures": [
+    "fabric",
+    "leather",
+    "metal",
+    "paint",
+    "plaster",
+    "plate",
+    "rubber",
+    "snow",
+    "stone"
+   ],
+   "wheel_radius": 0.26,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.252,
+     "width": 0.245,
+     "origin_local_z": 0.252
+    },
+    "Wheel_FR": {
+     "radius": 0.252,
+     "width": 0.245,
+     "origin_local_z": 0.252
+    },
+    "Wheel_RL": {
+     "radius": 0.26,
+     "width": 0.258,
+     "origin_local_z": 0.26
+    },
+    "Wheel_RR": {
+     "radius": 0.26,
+     "width": 0.258,
+     "origin_local_z": 0.26
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.381,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "car_snowplow_lod": {
+   "glb": "car_snowplow_lod.glb",
+   "bytes": 1420628,
+   "vertices": 1561,
+   "budget": 1600,
+   "size": [
+    1.72,
+    2.516,
+    1.258
+   ],
+   "bbox_min": [
+    -0.86,
+    -1.258,
+    0
+   ],
+   "bbox_max": [
+    0.86,
+    1.258,
+    1.258
+   ],
+   "design_size": [
+    1.72,
+    1.258,
+    2.516
+   ],
+   "attach": "Footprint centre on road, forward -Y, up Z.",
+   "animated": {
+    "Wheel_FL": "Spin freely on local X at hub.",
+    "Wheel_FR": "Spin freely on local X at hub.",
+    "Wheel_RL": "Spin freely on local X at hub.",
+    "Wheel_RR": "Spin freely on local X at hub.",
+    "Steer_FL": "Steer about hub on local Z, +/-22 degrees.",
+    "Steer_FR": "Steer about hub on local Z, +/-22 degrees."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.158,
+     0.381
+    ],
+    "Seat": [
+     0,
+     0.158,
+     0.381
+    ],
+    "SteeringGrip": [
+     0,
+     -0.17,
+     0.658
+    ],
+    "Exhaust": [
+     0,
+     1.257,
+     0.287
+    ]
+   },
+   "notes": "Fixed plow in travel position. Amber beacons behind the seat. Sockets in Blender XYZ metres. Seat = DriverSeat at 0.381 m. SteeringGrip = [0, -0.17, 0.658]. Painted cockpit rim beside the hips is 0.591 m above the road (0.21 m above the cushion), excluding applied trim. Align seated hips here at scale 1.0, facing -Y. Place the foot origin at DriverSeat minus the seated hip offset. Hands flank SteeringGrip by 0.15 m. Exhaust faces +Y.",
+   "textures": [
+    "fabric",
+    "leather",
+    "metal",
+    "paint",
+    "plate",
+    "rubber",
+    "snow"
+   ],
+   "wheel_radius": 0.26,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.252,
+     "width": 0.24,
+     "origin_local_z": 0.252
+    },
+    "Wheel_FR": {
+     "radius": 0.252,
+     "width": 0.24,
+     "origin_local_z": 0.252
+    },
+    "Wheel_RL": {
+     "radius": 0.26,
+     "width": 0.253,
+     "origin_local_z": 0.26
+    },
+    "Wheel_RR": {
+     "radius": 0.26,
+     "width": 0.253,
+     "origin_local_z": 0.26
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.381,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "car_windup": {
+   "glb": "car_windup.glb",
+   "bytes": 5885896,
+   "vertices": 4922,
+   "budget": 5000,
+   "size": [
+    1.554,
+    2.395,
+    1.309
+   ],
+   "bbox_min": [
+    -0.777,
+    -1.201,
+    0
+   ],
+   "bbox_max": [
+    0.777,
+    1.194,
+    1.309
+   ],
+   "design_size": [
+    1.554,
+    1.309,
+    2.395
+   ],
+   "attach": "Footprint centre on road at Z=0. Forward -Y, driver left +X.",
+   "animated": {
+    "Wheel_FL": "Continuous local X roll at hub (0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FL": "Local Z steering +/-20 degrees at hub (0.616, -0.72, 0.244).",
+    "Wheel_FR": "Continuous local X roll at hub (-0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FR": "Local Z steering +/-20 degrees at hub (-0.616, -0.72, 0.244).",
+    "Wheel_RL": "Continuous local X roll at hub (0.613, 0.734, 0.266), radius 0.266 m.",
+    "Wheel_RR": "Continuous local X roll at hub (-0.613, 0.734, 0.266), radius 0.266 m.",
+    "Key": "Continuous local Z winding about spindle (0, 0.782, 0.682)."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "Seat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "SteeringGrip": [
+     0,
+     -0.244,
+     0.605
+    ],
+    "Exhaust": [
+     0,
+     1.201,
+     0.444
+    ]
+   },
+   "notes": "No. 10. Animate Key independently of the road wheels. Sockets in Blender XYZ metres. Seat and DriverSeat mark the hips. At scale 1.0, offset the avatar's feet origin by its seated hip offset. SteeringGrip is the wheel centre. Exhaust points along +Y. Rim height is measured above the road beside the hips, including trim.",
+   "textures": [
+    "fabric",
+    "leather",
+    "metal",
+    "paint",
+    "plate",
+    "rubber",
+    "snow",
+    "stone"
+   ],
+   "wheel_radius": 0.266,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_FR": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_RL": {
+     "radius": 0.266,
+     "width": 0.262,
+     "origin_local_z": 0.266
+    },
+    "Wheel_RR": {
+     "radius": 0.266,
+     "width": 0.262,
+     "origin_local_z": 0.266
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.321,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "car_windup_lod": {
+   "glb": "car_windup_lod.glb",
+   "bytes": 950580,
+   "vertices": 1522,
+   "budget": 1600,
+   "size": [
+    1.526,
+    2.378,
+    1.312
+   ],
+   "bbox_min": [
+    -0.763,
+    -1.184,
+    0
+   ],
+   "bbox_max": [
+    0.763,
+    1.194,
+    1.312
+   ],
+   "design_size": [
+    1.526,
+    1.312,
+    2.378
+   ],
+   "attach": "Footprint centre on road at Z=0. Forward -Y, driver left +X.",
+   "animated": {
+    "Wheel_FL": "Continuous local X roll at hub (0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FL": "Local Z steering +/-20 degrees at hub (0.616, -0.72, 0.244).",
+    "Wheel_FR": "Continuous local X roll at hub (-0.616, -0.72, 0.244), radius 0.244 m.",
+    "Steer_FR": "Local Z steering +/-20 degrees at hub (-0.616, -0.72, 0.244).",
+    "Wheel_RL": "Continuous local X roll at hub (0.613, 0.734, 0.266), radius 0.266 m.",
+    "Wheel_RR": "Continuous local X roll at hub (-0.613, 0.734, 0.266), radius 0.266 m.",
+    "Key": "Continuous local Z winding about spindle (0, 0.782, 0.682)."
+   },
+   "animated_objects": [],
+   "nodes": {
+    "DriverSeat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "Seat": [
+     0,
+     0.067,
+     0.321
+    ],
+    "SteeringGrip": [
+     0,
+     -0.244,
+     0.605
+    ],
+    "Exhaust": [
+     0,
+     1.201,
+     0.444
+    ]
+   },
+   "notes": "No. 10. Animate Key independently of the road wheels. Sockets in Blender XYZ metres. Seat and DriverSeat mark the hips. At scale 1.0, offset the avatar's feet origin by its seated hip offset. SteeringGrip is the wheel centre. Exhaust points along +Y. Rim height is measured above the road beside the hips, including trim.",
+   "textures": [
+    "fabric",
+    "leather",
+    "metal",
+    "paint",
+    "rubber"
+   ],
+   "wheel_radius": 0.266,
+   "wheels": {
+    "Wheel_FL": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_FR": {
+     "radius": 0.244,
+     "width": 0.214,
+     "origin_local_z": 0.244
+    },
+    "Wheel_RL": {
+     "radius": 0.266,
+     "width": 0.261,
+     "origin_local_z": 0.266
+    },
+    "Wheel_RR": {
+     "radius": 0.266,
+     "width": 0.261,
+     "origin_local_z": 0.266
+    }
+   },
+   "wheel_note": "Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.",
+   "seat_height": 0.321,
+   "avatar_scale": 1,
+   "sockets": [
+    "DriverSeat",
+    "Exhaust",
+    "Seat",
+    "Steer_FL",
+    "Steer_FR",
+    "SteeringGrip"
+   ],
+   "driver": "No baked driver. Place the player avatar (about 1 unit tall) with its hip at DriverSeat, facing the car forward (-Y Blender, +Z glTF), hands at SteeringGrip. Seat height and cockpit rim above the road are in seat_height and cockpit_rim_height."
+  },
+  "deco_banner_pole": {
+   "glb": "deco_banner_pole.glb",
+   "bytes": 1001344,
+   "vertices": 1365,
+   "budget": 1500,
+   "size": [
+    8.262,
+    1.399,
+    8.629
+   ],
+   "bbox_min": [
+    -4.131,
+    -0.802,
+    0
+   ],
+   "bbox_max": [
+    4.131,
+    0.597,
+    8.629
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "snow",
+    "stone"
+   ]
+  },
+  "deco_candle_cluster": {
+   "glb": "deco_candle_cluster.glb",
+   "bytes": 1283956,
+   "vertices": 1408,
+   "budget": 1500,
+   "size": [
+    1.353,
+    1.089,
+    1.579
+   ],
+   "bbox_min": [
+    -0.66,
+    -0.617,
+    0
+   ],
+   "bbox_max": [
+    0.693,
+    0.472,
+    1.579
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "bark",
+    "fabric",
+    "ginger",
+    "metal",
+    "paint",
+    "plaster",
+    "stone"
+   ]
+  },
+  "deco_cottage_lit": {
+   "glb": "deco_cottage_lit.glb",
+   "bytes": 1379632,
+   "vertices": 3436,
+   "budget": 3500,
+   "size": [
+    6.814,
+    5.532,
+    6.821
+   ],
+   "bbox_min": [
+    -3.407,
+    -2.8,
+    0
+   ],
+   "bbox_max": [
+    3.407,
+    2.732,
+    6.821
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "stone",
+    "wood"
+   ]
+  },
+  "deco_fir_large": {
+   "glb": "deco_fir_large.glb",
+   "bytes": 1727432,
+   "vertices": 7452,
+   "budget": 7600,
+   "size": [
+    5.102,
+    4.655,
+    8
+   ],
+   "bbox_min": [
+    -2.418,
+    -2.249,
+    0
+   ],
+   "bbox_max": [
+    2.684,
+    2.406,
+    8
+   ],
+   "design_size": [
+    5.103,
+    8,
+    4.655
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Spruce with a gold star, multicolour tip lights and nine baubles. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "needles",
+    "paint",
+    "snow"
+   ]
+  },
+  "deco_fir_medium": {
+   "glb": "deco_fir_medium.glb",
+   "bytes": 1635756,
+   "vertices": 5276,
+   "budget": 5400,
+   "size": [
+    3.015,
+    2.735,
+    4.5
+   ],
+   "bbox_min": [
+    -1.515,
+    -1.347,
+    0
+   ],
+   "bbox_max": [
+    1.5,
+    1.388,
+    4.5
+   ],
+   "design_size": [
+    3.016,
+    4.5,
+    2.735
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Spruce with a gold star, tinsel swags and eleven baubles. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "needles",
+    "paint",
+    "snow"
+   ]
+  },
+  "deco_fir_small": {
+   "glb": "deco_fir_small.glb",
+   "bytes": 1533732,
+   "vertices": 2870,
+   "budget": 2950,
+   "size": [
+    1.561,
+    1.609,
+    2.5
+   ],
+   "bbox_min": [
+    -0.767,
+    -0.751,
+    0
+   ],
+   "bbox_max": [
+    0.794,
+    0.858,
+    2.5
+   ],
+   "design_size": [
+    1.562,
+    2.5,
+    1.608
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Spruce with a ruby bow, gilt knot and five baubles. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "needles",
+    "paint",
+    "snow"
+   ]
+  },
+  "deco_frozen_pond": {
+   "glb": "deco_frozen_pond.glb",
+   "bytes": 1390844,
+   "vertices": 3438,
+   "budget": 3500,
+   "size": [
+    8.576,
+    6.648,
+    1.071
+   ],
+   "bbox_min": [
+    -4.288,
+    -3.324,
+    0
+   ],
+   "bbox_max": [
+    4.288,
+    3.324,
+    1.071
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "bark",
+    "ice",
+    "knit",
+    "metal",
+    "paint",
+    "snow",
+    "stone",
+    "wood"
+   ]
+  },
+  "deco_garland_lights": {
+   "glb": "deco_garland_lights.glb",
+   "bytes": 1013912,
+   "vertices": 1426,
+   "budget": 1500,
+   "size": [
+    8.614,
+    0.689,
+    3.081
+   ],
+   "bbox_min": [
+    -4.298,
+    -0.381,
+    0
+   ],
+   "bbox_max": [
+    4.316,
+    0.308,
+    3.081
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "deco_ice_sculpture": {
+   "glb": "deco_ice_sculpture.glb",
+   "bytes": 334972,
+   "vertices": 1170,
+   "budget": 1500,
+   "size": [
+    2.532,
+    2.041,
+    2.184
+   ],
+   "bbox_min": [
+    -1.328,
+    -1.098,
+    0
+   ],
+   "bbox_max": [
+    1.204,
+    0.943,
+    2.184
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "ice",
+    "metal",
+    "paint"
+   ]
+  },
+  "deco_lamp_post": {
+   "glb": "deco_lamp_post.glb",
+   "bytes": 723852,
+   "vertices": 1384,
+   "budget": 1500,
+   "size": [
+    1.624,
+    0.87,
+    4.55
+   ],
+   "bbox_min": [
+    -0.812,
+    -0.435,
+    0
+   ],
+   "bbox_max": [
+    0.812,
+    0.435,
+    4.55
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "deco_present_pile": {
+   "glb": "deco_present_pile.glb",
+   "bytes": 1916628,
+   "vertices": 4792,
+   "budget": 4830,
+   "size": [
+    2.37,
+    1.868,
+    2.01
+   ],
+   "bbox_min": [
+    -1.185,
+    -0.934,
+    0
+   ],
+   "bbox_max": [
+    1.185,
+    0.934,
+    2.01
+   ],
+   "design_size": [
+    2.37,
+    2.01,
+    1.868
+   ],
+   "attach": "Ground centre in giftStacks dressing bands. Low parcels face -Y.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Two skewed stacks with seven boxes, hatbox, tube, bauble and sack.",
+   "textures": [
+    "fabric",
+    "knit",
+    "metal",
+    "paint",
+    "paper",
+    "plaster",
+    "snow",
+    "wrap_dots_red",
+    "wrap_foil_gold",
+    "wrap_foil_silver",
+    "wrap_kraft",
+    "wrap_plaid_green",
+    "wrap_plaid_red",
+    "wrap_snow_navy",
+    "wrap_snow_red",
+    "wrap_stripe_blue",
+    "wrap_stripe_green"
+   ]
+  },
+  "deco_snow_rock": {
+   "glb": "deco_snow_rock.glb",
+   "bytes": 1372340,
+   "vertices": 2879,
+   "budget": 3000,
+   "size": [
+    2.358,
+    1.794,
+    1.307
+   ],
+   "bbox_min": [
+    -1.179,
+    -0.897,
+    0
+   ],
+   "bbox_max": [
+    1.179,
+    0.897,
+    1.307
+   ],
+   "design_size": [
+    2.357,
+    1.307,
+    1.795
+   ],
+   "attach": "Ground centre. Icicles face -Y.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Three slate outcrops under sagging powder, with holly, frosted oats and meltwater icicles.",
+   "textures": [
+    "bark",
+    "fabric",
+    "knit",
+    "paint",
+    "snow",
+    "stone"
+   ]
+  },
+  "deco_snowbank_corner": {
+   "glb": "deco_snowbank_corner.glb",
+   "bytes": 1145716,
+   "vertices": 2806,
+   "budget": 3000,
+   "size": [
+    7.042,
+    7.042,
+    1
+   ],
+   "bbox_min": [
+    -3.521,
+    -3.521,
+    0
+   ],
+   "bbox_max": [
+    3.521,
+    3.521,
+    1
+   ],
+   "design_size": [
+    7.042,
+    1,
+    7.042
+   ],
+   "attach": "Footprint centre. Ends tangent to X and Y.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Quarter drift with rolled shoulders, exposed slate and a nominal 5 m inner radius.",
+   "textures": [
+    "bark",
+    "fabric",
+    "paint",
+    "snow",
+    "stone"
+   ]
+  },
+  "deco_snowbank_long": {
+   "glb": "deco_snowbank_long.glb",
+   "bytes": 1142336,
+   "vertices": 2730,
+   "budget": 3000,
+   "size": [
+    6,
+    2.2,
+    1
+   ],
+   "bbox_min": [
+    -3,
+    -1.1,
+    0
+   ],
+   "bbox_max": [
+    3,
+    1.1,
+    1
+   ],
+   "design_size": [
+    6,
+    1,
+    2.2
+   ],
+   "attach": "Footprint centre, long axis X.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Wind-loaded crests, exposed slate, winterberries and a sparkling powder rim.",
+   "textures": [
+    "bark",
+    "fabric",
+    "paint",
+    "snow",
+    "stone"
+   ]
+  },
+  "deco_wreath_big": {
+   "glb": "deco_wreath_big.glb",
+   "bytes": 1016628,
+   "vertices": 1478,
+   "budget": 1500,
+   "size": [
+    3.004,
+    1.139,
+    3.257
+   ],
+   "bbox_min": [
+    -1.517,
+    -0.753,
+    0
+   ],
+   "bbox_max": [
+    1.487,
+    0.386,
+    3.257
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "globe_carousel": {
+   "glb": "globe_carousel.glb",
+   "bytes": 1115704,
+   "vertices": 2152,
+   "budget": 2200,
+   "size": [
+    16,
+    16,
+    10
+   ],
+   "bbox_min": [
+    -8,
+    -8,
+    0
+   ],
+   "bbox_max": [
+    8,
+    8,
+    10
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [
+    "Platform"
+   ],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "rubber",
+    "snow",
+    "wood"
+   ]
+  },
+  "globe_conveyor": {
+   "glb": "globe_conveyor.glb",
+   "bytes": 607124,
+   "vertices": 1076,
+   "budget": 1125,
+   "size": [
+    4,
+    8,
+    1.247
+   ],
+   "bbox_min": [
+    -2,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    2,
+    4,
+    1.247
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [
+    "Belt"
+   ],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "metal",
+    "paint",
+    "rubber",
+    "stone"
+   ]
+  },
+  "globe_dome_segment": {
+   "glb": "globe_dome_segment.glb",
+   "bytes": 715948,
+   "vertices": 1147,
+   "budget": 1250,
+   "size": [
+    10.442,
+    4.328,
+    3.5
+   ],
+   "bbox_min": [
+    -5.221,
+    35.672,
+    0
+   ],
+   "bbox_max": [
+    5.221,
+    40,
+    3.5
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "globe_drum": {
+   "glb": "globe_drum.glb",
+   "bytes": 312224,
+   "vertices": 830,
+   "budget": 900,
+   "size": [
+    4,
+    4,
+    1.2
+   ],
+   "bbox_min": [
+    -2,
+    -2,
+    0
+   ],
+   "bbox_max": [
+    2,
+    2,
+    1.2
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "metal",
+    "paint",
+    "paper"
+   ]
+  },
+  "globe_fort_bridge": {
+   "glb": "globe_fort_bridge.glb",
+   "bytes": 825896,
+   "vertices": 724,
+   "budget": 750,
+   "size": [
+    4,
+    8,
+    1
+   ],
+   "bbox_min": [
+    -2,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    2,
+    4,
+    1
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "globe_fort_ramp": {
+   "glb": "globe_fort_ramp.glb",
+   "bytes": 830748,
+   "vertices": 743,
+   "budget": 750,
+   "size": [
+    4,
+    8,
+    2
+   ],
+   "bbox_min": [
+    -2,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    2,
+    4,
+    2
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "globe_fort_tower": {
+   "glb": "globe_fort_tower.glb",
+   "bytes": 754748,
+   "vertices": 1602,
+   "budget": 1700,
+   "size": [
+    4,
+    4,
+    8
+   ],
+   "bbox_min": [
+    -2,
+    -2,
+    0
+   ],
+   "bbox_max": [
+    2,
+    2,
+    8
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "brick",
+    "metal",
+    "paint",
+    "snow",
+    "stone"
+   ]
+  },
+  "globe_fort_wall": {
+   "glb": "globe_fort_wall.glb",
+   "bytes": 993108,
+   "vertices": 738,
+   "budget": 825,
+   "size": [
+    4,
+    1,
+    4
+   ],
+   "bbox_min": [
+    -2,
+    -0.5,
+    0
+   ],
+   "bbox_max": [
+    2,
+    0.5,
+    4
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "brick",
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "stone"
+   ]
+  },
+  "globe_maze_wall_cardboard": {
+   "glb": "globe_maze_wall_cardboard.glb",
+   "bytes": 882096,
+   "vertices": 602,
+   "budget": 625,
+   "size": [
+    4,
+    0.506,
+    3
+   ],
+   "bbox_min": [
+    -2,
+    -0.253,
+    0
+   ],
+   "bbox_max": [
+    2,
+    0.253,
+    3
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "paint",
+    "paper",
+    "rubber",
+    "wood"
+   ]
+  },
+  "globe_maze_wall_gift": {
+   "glb": "globe_maze_wall_gift.glb",
+   "bytes": 1065116,
+   "vertices": 2026,
+   "budget": 2070,
+   "size": [
+    4,
+    1,
+    3
+   ],
+   "bbox_min": [
+    -2,
+    -0.5,
+    0
+   ],
+   "bbox_max": [
+    2,
+    0.5,
+    3
+   ],
+   "design_size": [
+    4,
+    3,
+    1
+   ],
+   "attach": "Snap base centre to a Snow Globe maze cell. Span along X.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Two striped parcels with four oversized bows. PAPER tints the sash edges.",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "paper",
+    "plaster",
+    "snow",
+    "wrap_stripe_green",
+    "wrap_stripe_red"
+   ]
+  },
+  "globe_pond_tile": {
+   "glb": "globe_pond_tile.glb",
+   "bytes": 340304,
+   "vertices": 295,
+   "budget": 300,
+   "size": [
+    4,
+    4,
+    0.2
+   ],
+   "bbox_min": [
+    -2,
+    -2,
+    0
+   ],
+   "bbox_max": [
+    2,
+    2,
+    0.2
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "plaster",
+    "snow"
+   ]
+  },
+  "globe_press": {
+   "glb": "globe_press.glb",
+   "bytes": 408604,
+   "vertices": 1344,
+   "budget": 1375,
+   "size": [
+    4,
+    4,
+    5
+   ],
+   "bbox_min": [
+    -2,
+    -2,
+    0
+   ],
+   "bbox_max": [
+    2,
+    2,
+    5
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "metal",
+    "paint",
+    "rust"
+   ]
+  },
+  "globe_track_straight": {
+   "glb": "globe_track_straight.glb",
+   "bytes": 813692,
+   "vertices": 372,
+   "budget": 400,
+   "size": [
+    4,
+    4,
+    1
+   ],
+   "bbox_min": [
+    -2,
+    -2,
+    0
+   ],
+   "bbox_max": [
+    2,
+    2,
+    1
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "globe_train_tunnel": {
+   "glb": "globe_train_tunnel.glb",
+   "bytes": 752232,
+   "vertices": 1596,
+   "budget": 1625,
+   "size": [
+    8,
+    4,
+    6
+   ],
+   "bbox_min": [
+    -4,
+    -2,
+    0
+   ],
+   "bbox_max": [
+    4,
+    2,
+    6
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "brick",
+    "metal",
+    "paint",
+    "snow",
+    "stone"
+   ]
+  },
+  "prop_avalanche_bell": {
+   "glb": "prop_avalanche_bell.glb",
+   "bytes": 558668,
+   "vertices": 1521,
+   "budget": 1550,
+   "size": [
+    2.926,
+    2.926,
+    3.192
+   ],
+   "bbox_min": [
+    -1.463,
+    -1.463,
+    -3.192
+   ],
+   "bbox_max": [
+    1.463,
+    1.463,
+    0
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [
+    "Clapper"
+   ],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint"
+   ]
+  },
+  "prop_bauble": {
+   "glb": "prop_bauble.glb",
+   "bytes": 391040,
+   "vertices": 1130,
+   "budget": 1150,
+   "size": [
+    2.098,
+    2.098,
+    2.528
+   ],
+   "bbox_min": [
+    -1.049,
+    -1.049,
+    -2.528
+   ],
+   "bbox_max": [
+    1.049,
+    1.049,
+    0
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "metal"
+   ]
+  },
+  "prop_boost_ring": {
+   "glb": "prop_boost_ring.glb",
+   "bytes": 144068,
+   "vertices": 1860,
+   "budget": 1900,
+   "size": [
+    7.104,
+    1.798,
+    7.18
+   ],
+   "bbox_min": [
+    -3.552,
+    -0.899,
+    -3.628
+   ],
+   "bbox_max": [
+    3.552,
+    0.899,
+    3.552
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "metal"
+   ]
+  },
+  "prop_candy_cane_tree": {
+   "glb": "prop_candy_cane_tree.glb",
+   "bytes": 917992,
+   "vertices": 2848,
+   "budget": 3000,
+   "size": [
+    6.78,
+    6.78,
+    9.066
+   ],
+   "bbox_min": [
+    -3.39,
+    -3.39,
+    0
+   ],
+   "bbox_max": [
+    3.39,
+    3.39,
+    9.066
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "prop_cottage": {
+   "glb": "prop_cottage.glb",
+   "bytes": 1426380,
+   "vertices": 3470,
+   "budget": 3500,
+   "size": [
+    6.664,
+    5.099,
+    6.52
+   ],
+   "bbox_min": [
+    -3.332,
+    -2.607,
+    0
+   ],
+   "bbox_max": [
+    3.332,
+    2.492,
+    6.52
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "bark",
+    "fabric",
+    "ginger",
+    "metal",
+    "paint",
+    "plaster",
+    "snow"
+   ]
+  },
+  "prop_ice_plate": {
+   "glb": "prop_ice_plate.glb",
+   "bytes": 218144,
+   "vertices": 692,
+   "budget": 700,
+   "size": [
+    3.967,
+    3.567,
+    0.34
+   ],
+   "bbox_min": [
+    -1.948,
+    -1.768,
+    0
+   ],
+   "bbox_max": [
+    2.019,
+    1.799,
+    0.34
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [
+    "Shard_1",
+    "Shard_2",
+    "Shard_3",
+    "Shard_4"
+   ],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "snow"
+   ]
+  },
+  "prop_locomotive": {
+   "glb": "prop_locomotive.glb",
+   "bytes": 656940,
+   "vertices": 3484,
+   "budget": 3500,
+   "size": [
+    3.126,
+    8.402,
+    5.251
+   ],
+   "bbox_min": [
+    -1.563,
+    -4.33,
+    0
+   ],
+   "bbox_max": [
+    1.563,
+    4.072,
+    5.251
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint"
+   ]
+  },
+  "prop_present": {
+   "glb": "prop_present.glb",
+   "bytes": 1371808,
+   "vertices": 2953,
+   "budget": 2990,
+   "size": [
+    3.17,
+    3.356,
+    4.897
+   ],
+   "bbox_min": [
+    -1.586,
+    -1.766,
+    0
+   ],
+   "bbox_max": [
+    1.584,
+    1.59,
+    4.897
+   ],
+   "design_size": [
+    3.171,
+    4.897,
+    3.357
+   ],
+   "attach": "Static present centred at ground level. Tag faces -Y.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Printed tartan with PAPER accent bands and a four-loop satin bow.",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "paint",
+    "paper",
+    "plaster",
+    "snow",
+    "wrap_plaid_green"
+   ]
+  },
+  "prop_rail_switch_barrier": {
+   "glb": "prop_rail_switch_barrier.glb",
+   "bytes": 447264,
+   "vertices": 1372,
+   "budget": 1400,
+   "size": [
+    7.631,
+    1.504,
+    3.822
+   ],
+   "bbox_min": [
+    -1.597,
+    -0.752,
+    0
+   ],
+   "bbox_max": [
+    6.034,
+    0.752,
+    3.822
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [
+    "Arm"
+   ],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "prop_ribbon_arch": {
+   "glb": "prop_ribbon_arch.glb",
+   "bytes": 570288,
+   "vertices": 1790,
+   "budget": 1800,
+   "size": [
+    15.85,
+    3.353,
+    10.469
+   ],
+   "bbox_min": [
+    -7.925,
+    -2.294,
+    0
+   ],
+   "bbox_max": [
+    7.925,
+    1.059,
+    10.469
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint"
+   ]
+  },
+  "prop_snowman": {
+   "glb": "prop_snowman.glb",
+   "bytes": 1387848,
+   "vertices": 1346,
+   "budget": 1350,
+   "size": [
+    3.217,
+    2.906,
+    3.182
+   ],
+   "bbox_min": [
+    -1.453,
+    -1.453,
+    0
+   ],
+   "bbox_max": [
+    1.764,
+    1.453,
+    3.182
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "bark",
+    "fabric",
+    "knit",
+    "metal",
+    "paint",
+    "plaster",
+    "snow"
+   ]
+  },
+  "prop_walker": {
+   "glb": "prop_walker.glb",
+   "bytes": 971320,
+   "vertices": 1596,
+   "budget": 1625,
+   "size": [
+    1.004,
+    0.726,
+    2.06
+   ],
+   "bbox_min": [
+    -0.502,
+    -0.322,
+    0
+   ],
+   "bbox_max": [
+    0.502,
+    0.404,
+    2.06
+   ],
+   "design_size": null,
+   "attach": "",
+   "animated": {},
+   "animated_objects": [
+    "Arm_L",
+    "Arm_R"
+   ],
+   "nodes": {},
+   "notes": "",
+   "textures": [
+    "leather",
+    "metal",
+    "paint",
+    "rubber",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_christmas_tree": {
+   "glb": "wk_christmas_tree.glb",
+   "bytes": 6857204,
+   "vertices": 16783,
+   "budget": 17000,
+   "size": [
+    24,
+    24,
+    49
+   ],
+   "bbox_min": [
+    -12,
+    -12,
+    0
+   ],
+   "bbox_max": [
+    12,
+    12,
+    49
+   ],
+   "design_size": [
+    24,
+    49,
+    24
+   ],
+   "attach": "Ground at fir (48,10,-165), heading pi. Star faces the finish at u5.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Hollow trunk to 38 m, 2.1 m base radius. Entire tree within 12 m of centre. Gilt star aligned with u5. Keep RootsAndParcels fixed. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "needles",
+    "paint",
+    "snow",
+    "wrap_foil_gold",
+    "wrap_plaid_red",
+    "wrap_snow_navy",
+    "wrap_stripe_green"
+   ]
+  },
+  "wk_cliff_face": {
+   "glb": "wk_cliff_face.glb",
+   "bytes": 5475520,
+   "vertices": 16027,
+   "budget": 16400,
+   "size": [
+    16,
+    6,
+    12
+   ],
+   "bbox_min": [
+    -8,
+    -3,
+    0
+   ],
+   "bbox_max": [
+    8,
+    3,
+    12
+   ],
+   "design_size": [
+    16,
+    12,
+    6
+   ],
+   "attach": "Base centre, front -Y. The rear extends to Y=+3.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Split slate, two snow chutes and lit fir shelves. The 16 m face runs along X.",
+   "textures": [
+    "bark",
+    "fabric",
+    "ice",
+    "metal",
+    "paint",
+    "rust",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_cliff_face_corner": {
+   "glb": "wk_cliff_face_corner.glb",
+   "bytes": 5475612,
+   "vertices": 16027,
+   "budget": 16400,
+   "size": [
+    16.774,
+    7.124,
+    12
+   ],
+   "bbox_min": [
+    -8.387,
+    -3.562,
+    0
+   ],
+   "bbox_max": [
+    8.387,
+    3.562,
+    12
+   ],
+   "design_size": [
+    16.773,
+    12,
+    7.125
+   ],
+   "attach": "Base centre. Convex face centred on -Y, turning 45 degrees to either side.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Fractured slate and twin snow chutes on a quarter circle of midline radius 32/pi.",
+   "textures": [
+    "bark",
+    "fabric",
+    "ice",
+    "metal",
+    "paint",
+    "rust",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_cliff_lip": {
+   "glb": "wk_cliff_lip.glb",
+   "bytes": 806308,
+   "vertices": 3655,
+   "budget": 3900,
+   "size": [
+    12,
+    3,
+    2
+   ],
+   "bbox_min": [
+    -6,
+    -1.5,
+    -2
+   ],
+   "bbox_max": [
+    6,
+    1.5,
+    0
+   ],
+   "design_size": [
+    12,
+    2,
+    3
+   ],
+   "attach": "Centre 1.5 m before chasm, align nose -Y to rim. Mirror placement for landing.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Static snow cornice. No rising side trim.",
+   "textures": [
+    "metal",
+    "paint",
+    "snow",
+    "stone",
+    "wood"
+   ]
+  },
+  "wk_conveyor": {
+   "glb": "wk_conveyor.glb",
+   "bytes": 897576,
+   "vertices": 4276,
+   "budget": 4350,
+   "size": [
+    9,
+    20,
+    0.3
+   ],
+   "bbox_min": [
+    -4.5,
+    -10,
+    -0.3
+   ],
+   "bbox_max": [
+    4.5,
+    10,
+    0
+   ],
+   "design_size": [
+    9,
+    0.3,
+    20
+   ],
+   "attach": "Road centre at z=0. Tile 20 m along local -Y with phases matched.",
+   "animated": {
+    "Belt": "Surface centre. Local Y = .75 - ((speed*t + .75) % 1.5) metres."
+   },
+   "animated_objects": [
+    "Belt"
+   ],
+   "nodes": {},
+   "notes": "Gold cleats at 1.5 m pitch, 0.16 m above the rubber. For a 30 m run use two modules at .75 depth and divide local scrolling speed by .75.",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "rubber"
+   ]
+  },
+  "wk_drawbridge": {
+   "glb": "wk_drawbridge.glb",
+   "bytes": 1290308,
+   "vertices": 7356,
+   "budget": 7600,
+   "size": [
+    15.076,
+    16,
+    7.869
+   ],
+   "bbox_min": [
+    -7.538,
+    -8,
+    -1.173
+   ],
+   "bbox_max": [
+    7.538,
+    8,
+    6.696
+   ],
+   "design_size": [
+    15.075,
+    7.869,
+    16
+   ],
+   "attach": "Road centre of wafer gap u104..105. Approach from +Y. Leaf 12 x 0.8 x 14, top Z=0.",
+   "animated": {
+    "Leaf": "Local X at (0,6.85,-0.4), 0 to -65 degrees.",
+    "ChainL": "Pivot (6.24,6.85,5.2). Aim local -Y at Leaf-local (6.24,-11.65,0.12). Set local X to atan2(-dz,-dy), local Y scale to distance/12.87451.",
+    "ChainR": "Pivot (-6.24,6.85,5.2). Aim local -Y at Leaf-local (-6.24,-11.65,0.12). Set local X to atan2(-dz,-dy), local Y scale to distance/12.87451."
+   },
+   "animated_objects": [
+    "ChainL",
+    "ChainR",
+    "Leaf"
+   ],
+   "nodes": {},
+   "notes": "Includes outboard clock towers and below-grade abutments. Chain deltas are target minus pivot in root space.",
+   "textures": [
+    "fabric",
+    "ginger",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_embankment_snow": {
+   "glb": "wk_embankment_snow.glb",
+   "bytes": 4625772,
+   "vertices": 8419,
+   "budget": 8800,
+   "size": [
+    7.63,
+    8,
+    4.879
+   ],
+   "bbox_min": [
+    9,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    16.63,
+    4,
+    4.879
+   ],
+   "design_size": [
+    7.63,
+    4.879,
+    8
+   ],
+   "attach": "Road centre. Left bank rises toward +X from x=9. Repeat every 8 m, mirror X for right.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Left powder slope, three illuminated firs and sixteen recessed boot prints.",
+   "textures": [
+    "bark",
+    "fabric",
+    "knit",
+    "metal",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_embankment_snow_corner": {
+   "glb": "wk_embankment_snow_corner.glb",
+   "bytes": 4571212,
+   "vertices": 7054,
+   "budget": 7200,
+   "size": [
+    8,
+    8,
+    4.609
+   ],
+   "bbox_min": [
+    9,
+    -8,
+    0
+   ],
+   "bbox_max": [
+    17,
+    0,
+    4.609
+   ],
+   "design_size": [
+    8,
+    4.609,
+    8
+   ],
+   "attach": "Left bank rises toward +X at entry. Toe curves from (9,0) about (17,0) to (17,-8). Mirror X for right.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Three lit firs, sixteen recessed tracks and a feathered verge. Both cuts match the low straight.",
+   "textures": [
+    "bark",
+    "fabric",
+    "knit",
+    "metal",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_embankment_snow_tall": {
+   "glb": "wk_embankment_snow_tall.glb",
+   "bytes": 4704816,
+   "vertices": 10279,
+   "budget": 10600,
+   "size": [
+    7.63,
+    8,
+    9.943
+   ],
+   "bbox_min": [
+    9,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    16.63,
+    4,
+    9.943
+   ],
+   "design_size": [
+    7.63,
+    9.943,
+    8
+   ],
+   "attach": "Road centre. Left bank rises toward +X from x=9. Repeat every 8 m, mirror X for right.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "High powder slope with a rolled cornice, hanging ice and recessed footprints.",
+   "textures": [
+    "bark",
+    "fabric",
+    "knit",
+    "metal",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_fir_large_b": {
+   "glb": "wk_fir_large_b.glb",
+   "bytes": 1534564,
+   "vertices": 8068,
+   "budget": 8200,
+   "size": [
+    3.687,
+    3.428,
+    8
+   ],
+   "bbox_min": [
+    -1.874,
+    -1.673,
+    0
+   ],
+   "bbox_max": [
+    1.813,
+    1.755,
+    8
+   ],
+   "design_size": [
+    3.687,
+    8,
+    3.428
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Narrow upright spruce with a pointed leader and dense, low skirts. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "needles",
+    "snow"
+   ]
+  },
+  "wk_fir_large_c": {
+   "glb": "wk_fir_large_c.glb",
+   "bytes": 1670820,
+   "vertices": 8054,
+   "budget": 8200,
+   "size": [
+    4.851,
+    5.048,
+    8
+   ],
+   "bbox_min": [
+    -2.175,
+    -2.205,
+    0
+   ],
+   "bbox_max": [
+    2.676,
+    2.843,
+    8
+   ],
+   "design_size": [
+    4.851,
+    8,
+    5.049
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Leaning spruce with dense fans, a snapped crown and a living side shoot. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "needles",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_fir_large_lit": {
+   "glb": "wk_fir_large_lit.glb",
+   "bytes": 1724404,
+   "vertices": 7426,
+   "budget": 7600,
+   "size": [
+    5.1,
+    4.844,
+    8
+   ],
+   "bbox_min": [
+    -2.503,
+    -2.203,
+    0
+   ],
+   "bbox_max": [
+    2.597,
+    2.641,
+    8
+   ],
+   "design_size": [
+    5.1,
+    8,
+    4.844
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Starless spruce with warm tip lights and hanging baubles. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "needles",
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_fir_large_lod": {
+   "glb": "wk_fir_large_lod.glb",
+   "bytes": 1218632,
+   "vertices": 298,
+   "budget": 300,
+   "size": [
+    4.504,
+    4.508,
+    8
+   ],
+   "bbox_min": [
+    -2.252,
+    -2.254,
+    0
+   ],
+   "bbox_max": [
+    2.252,
+    2.254,
+    8
+   ],
+   "design_size": [
+    4.504,
+    8,
+    4.509
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Distant spruce with three crossed sprigs and twelve windblown snow patches. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "needles",
+    "snow"
+   ]
+  },
+  "wk_fir_medium_b": {
+   "glb": "wk_fir_medium_b.glb",
+   "bytes": 1445464,
+   "vertices": 5871,
+   "budget": 6000,
+   "size": [
+    2.176,
+    2.081,
+    4.5
+   ],
+   "bbox_min": [
+    -1.043,
+    -0.997,
+    0
+   ],
+   "bbox_max": [
+    1.133,
+    1.084,
+    4.5
+   ],
+   "design_size": [
+    2.177,
+    4.5,
+    2.081
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Narrow upright spruce with a pointed leader and dense, low skirts. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "needles",
+    "snow"
+   ]
+  },
+  "wk_fir_medium_c": {
+   "glb": "wk_fir_medium_c.glb",
+   "bytes": 1582276,
+   "vertices": 5873,
+   "budget": 6000,
+   "size": [
+    3.076,
+    2.858,
+    4.5
+   ],
+   "bbox_min": [
+    -1.315,
+    -1.419,
+    0
+   ],
+   "bbox_max": [
+    1.761,
+    1.439,
+    4.5
+   ],
+   "design_size": [
+    3.076,
+    4.5,
+    2.858
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Leaning spruce with dense fans, a snapped crown and a living side shoot. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "needles",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_fir_medium_lit": {
+   "glb": "wk_fir_medium_lit.glb",
+   "bytes": 1638284,
+   "vertices": 5347,
+   "budget": 5500,
+   "size": [
+    2.85,
+    2.921,
+    4.5
+   ],
+   "bbox_min": [
+    -1.436,
+    -1.383,
+    0
+   ],
+   "bbox_max": [
+    1.414,
+    1.538,
+    4.5
+   ],
+   "design_size": [
+    2.85,
+    4.5,
+    2.921
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Starless spruce with warm tip lights and hanging baubles. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "needles",
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_fir_medium_lod": {
+   "glb": "wk_fir_medium_lod.glb",
+   "bytes": 1218644,
+   "vertices": 298,
+   "budget": 300,
+   "size": [
+    2.524,
+    2.71,
+    4.5
+   ],
+   "bbox_min": [
+    -1.262,
+    -1.355,
+    0
+   ],
+   "bbox_max": [
+    1.262,
+    1.355,
+    4.5
+   ],
+   "design_size": [
+    2.523,
+    4.5,
+    2.709
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Distant spruce with three crossed sprigs and twelve windblown snow patches. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "needles",
+    "snow"
+   ]
+  },
+  "wk_fir_small_b": {
+   "glb": "wk_fir_small_b.glb",
+   "bytes": 1347788,
+   "vertices": 3450,
+   "budget": 3500,
+   "size": [
+    1.194,
+    1.065,
+    2.5
+   ],
+   "bbox_min": [
+    -0.585,
+    -0.501,
+    0
+   ],
+   "bbox_max": [
+    0.609,
+    0.564,
+    2.5
+   ],
+   "design_size": [
+    1.194,
+    2.5,
+    1.066
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Narrow upright spruce with a pointed leader and dense, low skirts. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "needles",
+    "snow"
+   ]
+  },
+  "wk_fir_small_c": {
+   "glb": "wk_fir_small_c.glb",
+   "bytes": 1484612,
+   "vertices": 3452,
+   "budget": 3500,
+   "size": [
+    1.683,
+    1.615,
+    2.5
+   ],
+   "bbox_min": [
+    -0.666,
+    -0.719,
+    0
+   ],
+   "bbox_max": [
+    1.017,
+    0.896,
+    2.5
+   ],
+   "design_size": [
+    1.683,
+    2.5,
+    1.615
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Leaning spruce with dense fans, a snapped crown and a living side shoot. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "needles",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_fir_small_lod": {
+   "glb": "wk_fir_small_lod.glb",
+   "bytes": 1218636,
+   "vertices": 298,
+   "budget": 300,
+   "size": [
+    1.417,
+    1.588,
+    2.5
+   ],
+   "bbox_min": [
+    -0.687,
+    -0.794,
+    0
+   ],
+   "bbox_max": [
+    0.73,
+    0.794,
+    2.5
+   ],
+   "design_size": [
+    1.418,
+    2.5,
+    1.588
+   ],
+   "attach": "Ground at trunk centre in treeLine dressing, keep at least 7 m off pavement.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Distant spruce with three crossed sprigs and twelve windblown snow patches. sway weight = normalised local height, game bends in the vertex shader",
+   "textures": [
+    "bark",
+    "fabric",
+    "needles",
+    "snow"
+   ]
+  },
+  "wk_frozen_waterfall": {
+   "glb": "wk_frozen_waterfall.glb",
+   "bytes": 3784188,
+   "vertices": 14313,
+   "budget": 14500,
+   "size": [
+    12,
+    8,
+    20
+   ],
+   "bbox_min": [
+    -6,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    6,
+    4,
+    20
+   ],
+   "design_size": [
+    12,
+    20,
+    8
+   ],
+   "attach": "Ground centre. Face -Y. Pool at front, 12 m across X, rock backing to +Y.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Frozen flumes over white ice cores, underlit plunge pool and two tiers of suspended lights.",
+   "textures": [
+    "fabric",
+    "ice",
+    "metal",
+    "rust",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_gift_box_boost": {
+   "glb": "wk_gift_box_boost.glb",
+   "bytes": 1124704,
+   "vertices": 4318,
+   "budget": 4800,
+   "size": [
+    2.2,
+    2.2,
+    2.2
+   ],
+   "bbox_min": [
+    -1.1,
+    -1.1,
+    0
+   ],
+   "bbox_max": [
+    1.1,
+    1.1,
+    2.2
+   ],
+   "design_size": [
+    2.2,
+    2.2,
+    2.2
+   ],
+   "attach": "Road centre of gift footprint at bonbon (u98, lat -0.68) or truffle (u111.8, lat +0.72).",
+   "animated": {
+    "Lid": "Rotate about local X at rear hinge (0, 1.044, 1.457) from closed 0 to -105 degrees."
+   },
+   "animated_objects": [
+    "Lid"
+   ],
+   "nodes": {},
+   "notes": "Twin luminous chevrons on gold foil with ruby satin. Seals face up and out on all four sides. Box stays fixed. Size is closed.",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "paper",
+    "plaster",
+    "snow",
+    "wrap_foil_gold"
+   ]
+  },
+  "wk_gift_box_spin": {
+   "glb": "wk_gift_box_spin.glb",
+   "bytes": 1153320,
+   "vertices": 4688,
+   "budget": 4800,
+   "size": [
+    2.2,
+    2.2,
+    2.2
+   ],
+   "bbox_min": [
+    -1.1,
+    -1.1,
+    0
+   ],
+   "bbox_max": [
+    1.1,
+    1.1,
+    2.2
+   ],
+   "design_size": [
+    2.2,
+    2.2,
+    2.2
+   ],
+   "attach": "Road centre of gift footprint at bonbon (u98, lat -0.68) or truffle (u111.8, lat +0.72).",
+   "animated": {
+    "Lid": "Rotate about local X at rear hinge (0, 1.044, 1.457) from closed 0 to -105 degrees."
+   },
+   "animated_objects": [
+    "Lid"
+   ],
+   "nodes": {},
+   "notes": "Orchid spiral on navy snowflakes. Seals face up and out on all four sides. Box stays fixed. Size is closed.",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "paper",
+    "plaster",
+    "snow",
+    "wrap_snow_navy"
+   ]
+  },
+  "wk_gift_box_sticky": {
+   "glb": "wk_gift_box_sticky.glb",
+   "bytes": 1152200,
+   "vertices": 4513,
+   "budget": 4800,
+   "size": [
+    2.2,
+    2.2,
+    2.2
+   ],
+   "bbox_min": [
+    -1.1,
+    -1.1,
+    0
+   ],
+   "bbox_max": [
+    1.1,
+    1.1,
+    2.2
+   ],
+   "design_size": [
+    2.2,
+    2.2,
+    2.2
+   ],
+   "attach": "Road centre of gift footprint at bonbon (u98, lat -0.68) or truffle (u111.8, lat +0.72).",
+   "animated": {
+    "Lid": "Rotate about local X at rear hinge (0, 1.044, 1.457) from closed 0 to -105 degrees."
+   },
+   "animated_objects": [
+    "Lid"
+   ],
+   "nodes": {},
+   "notes": "Lime drips on green dots. Seals face up and out on all four sides. Box stays fixed. Size is closed.",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "paper",
+    "plaster",
+    "snow",
+    "wrap_dots_green"
+   ]
+  },
+  "wk_gingerbread_bakery": {
+   "glb": "wk_gingerbread_bakery.glb",
+   "bytes": 3851236,
+   "vertices": 12648,
+   "budget": 13000,
+   "size": [
+    21,
+    15,
+    14
+   ],
+   "bbox_min": [
+    -10.5,
+    -7.5,
+    0
+   ],
+   "bbox_max": [
+    10.5,
+    7.5,
+    14
+   ],
+   "design_size": [
+    21,
+    14,
+    15
+   ],
+   "attach": "bakery (224.956, 2, 64), heading 0, shopfront -Y toward canal.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Static candy shop beside the separate u104 wafer bridge.",
+   "textures": [
+    "fabric",
+    "ginger",
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_ground_arrow": {
+   "glb": "wk_ground_arrow.glb",
+   "bytes": 768708,
+   "vertices": 468,
+   "budget": 600,
+   "size": [
+    8,
+    6,
+    0.03
+   ],
+   "bbox_min": [
+    -4,
+    -3,
+    0
+   ],
+   "bbox_max": [
+    4,
+    3,
+    0.03
+   ],
+   "design_size": [
+    8,
+    0.03,
+    6
+   ],
+   "attach": "Road surface at branch mouth, centre laterally and aim -Y along cut.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Tint ARROW base colour and emission together. Fixed ivory edge lights.",
+   "textures": [
+    "fabric",
+    "paint",
+    "plaster",
+    "snow"
+   ]
+  },
+  "wk_ice_cave_mouth": {
+   "glb": "wk_ice_cave_mouth.glb",
+   "bytes": 3789932,
+   "vertices": 14366,
+   "budget": 14800,
+   "size": [
+    22,
+    8,
+    12.5
+   ],
+   "bbox_min": [
+    -11,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    11,
+    4,
+    12.5
+   ],
+   "design_size": [
+    22,
+    12.5,
+    8
+   ],
+   "attach": "Road centre, snowy entrance at Y=-4, open exit at Y=+4.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "14 x 7 m clear rectangular bore. Arched roof rises above the clearance box.",
+   "textures": [
+    "fabric",
+    "ice",
+    "metal",
+    "rust",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_icicle": {
+   "glb": "wk_icicle.glb",
+   "bytes": 245876,
+   "vertices": 1573,
+   "budget": 1780,
+   "size": [
+    1.4,
+    1.4,
+    3.2
+   ],
+   "bbox_min": [
+    -0.7,
+    -0.7,
+    -3.2
+   ],
+   "bbox_max": [
+    0.7,
+    0.7,
+    0
+   ],
+   "design_size": [
+    1.4,
+    3.2,
+    1.4
+   ],
+   "attach": "Top at flue ceiling u93.5, lat -0.58. Drop along -Z until tip hits road.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Pair with fixed wk_icicle_warn at the same ceiling origin. Swap for shards at impact.",
+   "textures": [
+    "snow"
+   ]
+  },
+  "wk_icicle_shards": {
+   "glb": "wk_icicle_shards.glb",
+   "bytes": 318024,
+   "vertices": 1104,
+   "budget": 1500,
+   "size": [
+    1.805,
+    1.646,
+    0.618
+   ],
+   "bbox_min": [
+    -0.902,
+    -0.825,
+    0
+   ],
+   "bbox_max": [
+    0.903,
+    0.821,
+    0.618
+   ],
+   "design_size": [
+    1.805,
+    0.618,
+    1.646
+   ],
+   "attach": "Road at frost impact, u93.5. Replace the falling spike.",
+   "animated": {
+    "Shard_1": "Impact origin (0,0,0). Translate outward and up, free XYZ tumble.",
+    "Shard_2": "Impact origin (0,0,0). Translate outward and up, free XYZ tumble.",
+    "Shard_3": "Impact origin (0,0,0). Translate outward and up, free XYZ tumble.",
+    "Shard_4": "Impact origin (0,0,0). Translate outward and up, free XYZ tumble.",
+    "Shard_5": "Impact origin (0,0,0). Translate outward and up, free XYZ tumble.",
+    "Shard_6": "Impact origin (0,0,0). Translate outward and up, free XYZ tumble."
+   },
+   "animated_objects": [
+    "Shard_1",
+    "Shard_2",
+    "Shard_3",
+    "Shard_4",
+    "Shard_5",
+    "Shard_6"
+   ],
+   "nodes": {},
+   "notes": "Six separate clusters at 60 degree intervals, starting along +X.",
+   "textures": [
+    "ice",
+    "snow"
+   ]
+  },
+  "wk_icicle_warn": {
+   "glb": "wk_icicle_warn.glb",
+   "bytes": 448436,
+   "vertices": 1609,
+   "budget": 1720,
+   "size": [
+    3.6,
+    3.6,
+    0.64
+   ],
+   "bbox_min": [
+    -1.8,
+    -1.8,
+    -0.64
+   ],
+   "bbox_max": [
+    1.8,
+    1.8,
+    0
+   ],
+   "design_size": [
+    3.6,
+    0.64,
+    3.6
+   ],
+   "attach": "Same ceiling origin as wk_icicle, underside facing -Z.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Show for 1.3 s before frost drops. Fractures extend over the 1.8 m warning radius.",
+   "textures": [
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_lake_lodge": {
+   "glb": "wk_lake_lodge.glb",
+   "bytes": 5339996,
+   "vertices": 11295,
+   "budget": 11650,
+   "size": [
+    17,
+    12,
+    14
+   ],
+   "bbox_min": [
+    -8.5,
+    -6,
+    0
+   ],
+   "bbox_max": [
+    8.5,
+    6,
+    14
+   ],
+   "design_size": [
+    17,
+    14,
+    12
+   ],
+   "attach": "chalet (408.956, 9, -268), heading -1.571. Porch faces -Y.",
+   "animated": {
+    "Clapper": "Swing about local Y, +/-24 degrees from vertical at (0, -3.01, 11.83)."
+   },
+   "animated_objects": [
+    "Clapper"
+   ],
+   "nodes": {},
+   "notes": "Outer lake shore. Silver gable bells and a brass tower bell.",
+   "textures": [
+    "bark",
+    "brick",
+    "fabric",
+    "metal",
+    "paint",
+    "plaster",
+    "snow",
+    "stone",
+    "wood"
+   ]
+  },
+  "wk_launch_pad": {
+   "glb": "wk_launch_pad.glb",
+   "bytes": 357492,
+   "vertices": 3456,
+   "budget": 3900,
+   "size": [
+    9,
+    10,
+    0.4
+   ],
+   "bbox_min": [
+    -4.5,
+    -5,
+    -0.16
+   ],
+   "bbox_max": [
+    4.5,
+    5,
+    0.24
+   ],
+   "design_size": [
+    9,
+    0.4,
+    10
+   ],
+   "attach": "Entry flush at road height, lip towards local -Y. Centre on launch zone.",
+   "animated": {
+    "Pad": "Local X from 0 to -2 degrees about entry (0,5,0), return to 0."
+   },
+   "animated_objects": [
+    "Pad"
+   ],
+   "nodes": {},
+   "notes": "Resting top ramps from 0 to +0.24 m. Visual kick only, launch impulse comes from data.",
+   "textures": [
+    "metal",
+    "paint"
+   ]
+  },
+  "wk_log_ramp": {
+   "glb": "wk_log_ramp.glb",
+   "bytes": 5296520,
+   "vertices": 10552,
+   "budget": 11100,
+   "size": [
+    14.626,
+    10,
+    3.257
+   ],
+   "bbox_min": [
+    -7.313,
+    -5,
+    0
+   ],
+   "bbox_max": [
+    7.313,
+    5,
+    3.257
+   ],
+   "design_size": [
+    14.626,
+    3.257,
+    10
+   ],
+   "attach": "Road centre at base elevation. Toe Y=+5, lip Y=-5, travel -Y.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "12 m clear between bindings. Drive plane Z = 1.5 - 0.3*Y. Outboard lanterns extend past the deck.",
+   "textures": [
+    "bark",
+    "fabric",
+    "knit",
+    "metal",
+    "rust",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_moving_platform": {
+   "glb": "wk_moving_platform.glb",
+   "bytes": 866504,
+   "vertices": 4220,
+   "budget": 4450,
+   "size": [
+    9,
+    10,
+    2.4
+   ],
+   "bbox_min": [
+    -4.5,
+    -5,
+    -1.1
+   ],
+   "bbox_max": [
+    4.5,
+    5,
+    1.3
+   ],
+   "design_size": [
+    9,
+    2.4,
+    10
+   ],
+   "attach": "Centre root in the gap at road height. Rails run along Y.",
+   "animated": {
+    "Platform": "Top centre, translate local Y by Smid - PlatformCentre(t), +/-0.375 m for shuttle."
+   },
+   "animated_objects": [
+    "Platform"
+   ],
+   "nodes": {},
+   "notes": "10 m deck with 0.6 m fascia, rails down to -1.1 m and beacons to +1.3 m. For u47-48 scale Platform depth to 1.55 and Rails to the gap depth / 10. Period 3.3 s, phase 0.5.",
+   "textures": [
+    "ginger",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_pit": {
+   "glb": "wk_pit.glb",
+   "bytes": 944712,
+   "vertices": 3000,
+   "budget": 3200,
+   "size": [
+    12,
+    12,
+    6
+   ],
+   "bbox_min": [
+    -6,
+    -6,
+    -6
+   ],
+   "bbox_max": [
+    6,
+    6,
+    0
+   ],
+   "design_size": [
+    12,
+    6,
+    12
+   ],
+   "attach": "At gap centre and road height, scale XY to span. All geometry is at or below grade.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Recessed shadow basin with snow shelves and hanging ice. Add snow particles in game.",
+   "textures": [
+    "fabric",
+    "ice",
+    "paint",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_portal_flue": {
+   "glb": "wk_portal_flue.glb",
+   "bytes": 1482664,
+   "vertices": 6733,
+   "budget": 7100,
+   "size": [
+    16,
+    4,
+    11.052
+   ],
+   "bbox_min": [
+    -8,
+    -2,
+    0
+   ],
+   "bbox_max": [
+    8,
+    2,
+    11.052
+   ],
+   "design_size": [
+    16,
+    11.052,
+    4
+   ],
+   "attach": "Chimney entrance u91. Road centre at grade, decorated face -Y upstream.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "14 x 7 m clear. Cold lamps, staggered firebrick and hanging ice.",
+   "textures": [
+    "brick",
+    "fabric",
+    "knit",
+    "metal",
+    "paint",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_portal_hall": {
+   "glb": "wk_portal_hall.glb",
+   "bytes": 1199356,
+   "vertices": 5956,
+   "budget": 6300,
+   "size": [
+    16,
+    4,
+    10.697
+   ],
+   "bbox_min": [
+    -8,
+    -2,
+    0
+   ],
+   "bbox_max": [
+    8,
+    2,
+    10.697
+   ],
+   "design_size": [
+    16,
+    10.697,
+    4
+   ],
+   "attach": "Toy Works entrance u7. Road centre at grade, decorated face -Y upstream.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "14 x 7 m clear. Workshop banner, strapped beams and illuminated soffit.",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "stone",
+    "wood"
+   ]
+  },
+  "wk_portal_mill": {
+   "glb": "wk_portal_mill.glb",
+   "bytes": 1652060,
+   "vertices": 7565,
+   "budget": 7950,
+   "size": [
+    16,
+    4,
+    10.697
+   ],
+   "bbox_min": [
+    -8,
+    -2,
+    0
+   ],
+   "bbox_max": [
+    8,
+    2,
+    10.697
+   ],
+   "design_size": [
+    16,
+    10.697,
+    4
+   ],
+   "attach": "Mill shortcut entrance at main u92. Road centre at grade, decorated face -Y upstream.",
+   "animated": {
+    "Spin": "Continuous local X rotation at (7.81, 0.18, 2.54), 0 to 360 degrees."
+   },
+   "animated_objects": [
+    "Spin"
+   ],
+   "nodes": {},
+   "notes": "14 x 7 m clear. Paddle wheel outboard on +X, axle fixed to pier.",
+   "textures": [
+    "bark",
+    "fabric",
+    "ice",
+    "metal",
+    "paint",
+    "snow",
+    "stone",
+    "wood"
+   ]
+  },
+  "wk_portal_oven": {
+   "glb": "wk_portal_oven.glb",
+   "bytes": 1880664,
+   "vertices": 8335,
+   "budget": 8540,
+   "size": [
+    16,
+    4,
+    13.5
+   ],
+   "bbox_min": [
+    -8,
+    -2,
+    0
+   ],
+   "bbox_max": [
+    8,
+    2,
+    13.5
+   ],
+   "design_size": [
+    16,
+    13.5,
+    4
+   ],
+   "attach": "Chute entrance at main u106. Road centre at grade, decorated face -Y upstream.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "14 x 7 m clear. Hinged iron door fixed open on +X, baking shelves and a glowing vent.",
+   "textures": [
+    "brick",
+    "fabric",
+    "ginger",
+    "knit",
+    "metal",
+    "paint",
+    "plaster",
+    "rust",
+    "snow"
+   ]
+  },
+  "wk_ramp_lip": {
+   "glb": "wk_ramp_lip.glb",
+   "bytes": 922528,
+   "vertices": 2835,
+   "budget": 2950,
+   "size": [
+    12,
+    3,
+    2
+   ],
+   "bbox_min": [
+    -6,
+    -1.5,
+    -2
+   ],
+   "bbox_max": [
+    6,
+    1.5,
+    0
+   ],
+   "design_size": [
+    12,
+    2,
+    3
+   ],
+   "attach": "Centre 1.5 m back from ramp nose along slope. Align local -Y uphill.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Flat local Z=0 top. Use track pitch, e.g. 0.32 rad at the buckle lip.",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_reject_bin": {
+   "glb": "wk_reject_bin.glb",
+   "bytes": 810008,
+   "vertices": 3641,
+   "budget": 4000,
+   "size": [
+    5.186,
+    5.92,
+    4.437
+   ],
+   "bbox_min": [
+    -2.593,
+    -2.96,
+    0
+   ],
+   "bbox_max": [
+    2.593,
+    2.96,
+    4.437
+   ],
+   "design_size": [
+    5.19,
+    4.44,
+    5.92
+   ],
+   "attach": "Foot on first deck to driver's right beside rejects u7.75-8.2. Mouth faces -Y.",
+   "animated": {
+    "Lid": "Rear hinge (0,1.43,3.1), local X 0 closed to -104 degrees open."
+   },
+   "animated_objects": [
+    "Lid"
+   ],
+   "nodes": {},
+   "notes": "Place beside the trapdoor. Leave 6.35 m clear for the opening lid.",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "plaster"
+   ]
+  },
+  "wk_ribbon_reel": {
+   "glb": "wk_ribbon_reel.glb",
+   "bytes": 590036,
+   "vertices": 2196,
+   "budget": 2500,
+   "size": [
+    1.22,
+    1.14,
+    2.7
+   ],
+   "bbox_min": [
+    -0.61,
+    -0.64,
+    -2.7
+   ],
+   "bbox_max": [
+    0.61,
+    0.5,
+    0
+   ],
+   "design_size": [
+    1.22,
+    2.7,
+    1.14
+   ],
+   "attach": "Top shoe against hall ceiling, off the racing line. Hangs along -Z.",
+   "animated": {
+    "Reel_1": "Continuous local X rotation at (0,0,-0.87), either direction."
+   },
+   "animated_objects": [
+    "Reel_1"
+   ],
+   "nodes": {},
+   "notes": "1 m flanges. Stationary striped tail threads over the front guide.",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint"
+   ]
+  },
+  "wk_rocket_sleigh": {
+   "glb": "wk_rocket_sleigh.glb",
+   "bytes": 5679660,
+   "vertices": 11528,
+   "budget": 11900,
+   "size": [
+    14,
+    22,
+    6
+   ],
+   "bbox_min": [
+    -7,
+    -11,
+    0
+   ],
+   "bbox_max": [
+    7,
+    11,
+    6
+   ],
+   "design_size": [
+    14,
+    6,
+    22
+   ],
+   "attach": "sled (208.956, 10, -323), heading 1.571. Nose toward -Y.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Two pairs of boosters, 10 m jets. Keep liftoff u69.86 to u70 clear for the separate pad.",
+   "textures": [
+    "fabric",
+    "leather",
+    "metal",
+    "paint",
+    "paper",
+    "plaster",
+    "plate",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_santa_belt_ramp": {
+   "glb": "wk_santa_belt_ramp.glb",
+   "bytes": 4673000,
+   "vertices": 11766,
+   "budget": 12150,
+   "size": [
+    19.63,
+    123,
+    17.159
+   ],
+   "bbox_min": [
+    -9.002,
+    -78,
+    2.42
+   ],
+   "bbox_max": [
+    10.628,
+    45,
+    19.579
+   ],
+   "design_size": [
+    19.63,
+    17.16,
+    123
+   ],
+   "attach": "nick (375.956, 6, -128), heading 0, shared ground origin, face -Y",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Replaces 16 m road u83..91. Top begins at +4, reaches +15 at u87, lip +19.454 at u88. Void Y=0..13 (u88..89), landing +15. Gold and stitches are surface inlays.",
+   "textures": [
+    "fabric",
+    "knit",
+    "leather",
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_santa_body": {
+   "glb": "wk_santa_body.glb",
+   "bytes": 5278936,
+   "vertices": 16859,
+   "budget": 17200,
+   "size": [
+    31.47,
+    27.869,
+    42.986
+   ],
+   "bbox_min": [
+    -15.712,
+    -12.769,
+    0.014
+   ],
+   "bbox_max": [
+    15.758,
+    15.1,
+    43
+   ],
+   "design_size": [
+    31.47,
+    42.99,
+    27.87
+   ],
+   "attach": "nick (375.956, 6, -128), heading 0, shared ground origin, face -Y",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Belly and scenic pit included. SnowBowl has a 16 x 13 m hollow below the jump and is non-drivable. Hat crown at 43 m. Keep belt and buckle separate.",
+   "textures": [
+    "fabric",
+    "knit",
+    "leather",
+    "metal",
+    "paint",
+    "plaster",
+    "snow"
+   ]
+  },
+  "wk_santa_boots": {
+   "glb": "wk_santa_boots.glb",
+   "bytes": 5832356,
+   "vertices": 6946,
+   "budget": 7400,
+   "size": [
+    30.906,
+    19.592,
+    13.67
+   ],
+   "bbox_min": [
+    -15.453,
+    -10.586,
+    0
+   ],
+   "bbox_max": [
+    15.453,
+    9.006,
+    13.67
+   ],
+   "design_size": [
+    30.91,
+    13.67,
+    19.59
+   ],
+   "attach": "nick (375.956, 6, -128), heading 0, shared ground origin, face -Y",
+   "animated": {},
+   "animated_objects": [
+    "Boot_L",
+    "Boot_R"
+   ],
+   "nodes": {},
+   "notes": "Boot_L east and Boot_R west are separate static meshes, outside the u88..89 flight path.",
+   "textures": [
+    "fabric",
+    "knit",
+    "leather",
+    "metal",
+    "paint",
+    "rubber",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_santa_chimney": {
+   "glb": "wk_santa_chimney.glb",
+   "bytes": 4939984,
+   "vertices": 19722,
+   "budget": 20500,
+   "size": [
+    28.53,
+    82.269,
+    62.961
+   ],
+   "bbox_min": [
+    -15.588,
+    38.851,
+    0
+   ],
+   "bbox_max": [
+    12.942,
+    121.12,
+    62.961
+   ],
+   "design_size": [
+    28.53,
+    62.96,
+    77.83
+   ],
+   "attach": "nick (375.956, 6, -128), heading 0, shared ground origin, face -Y",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "u91..95, Y=45..116. Roof 7 m above banked road. West side opens at u92 to Molasses Mill. Does not include falling hazard frost (u93.5).",
+   "textures": [
+    "brick",
+    "fabric",
+    "knit",
+    "metal",
+    "paint",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_santa_sack_tunnel": {
+   "glb": "wk_santa_sack_tunnel.glb",
+   "bytes": 5142812,
+   "vertices": 13929,
+   "budget": 14400,
+   "size": [
+    30.836,
+    32.362,
+    20.147
+   ],
+   "bbox_min": [
+    -15.418,
+    -85.216,
+    0.01
+   ],
+   "bbox_max": [
+    15.418,
+    -52.854,
+    20.157
+   ],
+   "design_size": [
+    30.84,
+    20.15,
+    32.36
+   ],
+   "attach": "nick (375.956, 6, -128), heading 0, shared ground origin, face -Y",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Mouth at u83 (Y=-78), exit Y=-55. Opening 14 wide and 7 high above the ramp. Sack is scenic, the Santa section in data has no ceiling.",
+   "textures": [
+    "fabric",
+    "knit",
+    "leather",
+    "metal",
+    "paint",
+    "paper",
+    "snow"
+   ]
+  },
+  "wk_santa_sleeve_arm": {
+   "glb": "wk_santa_sleeve_arm.glb",
+   "bytes": 3808716,
+   "vertices": 6374,
+   "budget": 6700,
+   "size": [
+    26.231,
+    42.373,
+    26.398
+   ],
+   "bbox_min": [
+    -15.347,
+    -44.698,
+    3.687
+   ],
+   "bbox_max": [
+    10.884,
+    -2.325,
+    30.085
+   ],
+   "design_size": [
+    26.23,
+    26.4,
+    41.92
+   ],
+   "attach": "nick (375.956, 6, -128), heading 0, shared ground origin, face -Y",
+   "animated": {
+    "Arm": "Local Z in Grade at (8,-42.35,11.625). Set yaw to ArmAngle(t)-pi/2, i.e. 1.571-pi/2 + 1.55*sin(tau*(t/4.8+0.14)) rad."
+   },
+   "animated_objects": [
+    "Arm"
+   ],
+   "nodes": {},
+   "notes": "u85.3 east verge. Only Arm swings. Centre reach 6.8 m plus padded end per mitten.thick=0.85. Grade is pitched +atan(2.75/15.5) about X. Fixed upper sleeve tucks under belt to east pivot.",
+   "textures": [
+    "fabric",
+    "knit",
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_santa_wave_arm": {
+   "glb": "wk_santa_wave_arm.glb",
+   "bytes": 3721564,
+   "vertices": 4391,
+   "budget": 4500,
+   "size": [
+    15.22,
+    12.585,
+    20.087
+   ],
+   "bbox_min": [
+    10.508,
+    -12.825,
+    25.227
+   ],
+   "bbox_max": [
+    25.728,
+    -0.24,
+    45.314
+   ],
+   "design_size": [
+    15.22,
+    20.09,
+    12.59
+   ],
+   "attach": "nick (375.956, 6, -128), heading 0, shared ground origin, face -Y",
+   "animated": {
+    "Arm": "Rock local X ±0.29 rad at shoulder (11.8,-3,27.5), e.g. 0.29*sin(3*t)."
+   },
+   "animated_objects": [
+    "Arm"
+   ],
+   "nodes": {},
+   "notes": "Driver's left/east. Entire arm and trim follow the shoulder. Positive angle waves towards the lake.",
+   "textures": [
+    "fabric",
+    "knit",
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_sign_fork_chute": {
+   "glb": "wk_sign_fork_chute.glb",
+   "bytes": 1192900,
+   "vertices": 2314,
+   "budget": 3000,
+   "size": [
+    4,
+    0.5,
+    5
+   ],
+   "bbox_min": [
+    -2,
+    -0.25,
+    0
+   ],
+   "bbox_max": [
+    2,
+    0.25,
+    5
+   ],
+   "design_size": [
+    4,
+    5,
+    0.5
+   ],
+   "attach": "Main u106, left verge outside pavement. Aim -Y at approaching drivers.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Oven Express / 烤箱快線. Route chute, green chute variant.",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_sign_fork_floe_hop": {
+   "glb": "wk_sign_fork_floe_hop.glb",
+   "bytes": 1195740,
+   "vertices": 2374,
+   "budget": 3000,
+   "size": [
+    4,
+    0.5,
+    5
+   ],
+   "bbox_min": [
+    -2,
+    -0.25,
+    0
+   ],
+   "bbox_max": [
+    2,
+    0.25,
+    5
+   ],
+   "design_size": [
+    4,
+    5,
+    0.5
+   ],
+   "attach": "Main u73, right verge outside pavement. Aim -Y at approaching drivers.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Floe Hop / 浮冰跳台. Optional Chinese overlay.",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_sign_fork_molasses_mill": {
+   "glb": "wk_sign_fork_molasses_mill.glb",
+   "bytes": 1201944,
+   "vertices": 2522,
+   "budget": 3000,
+   "size": [
+    4,
+    0.5,
+    5
+   ],
+   "bbox_min": [
+    -2,
+    -0.25,
+    0
+   ],
+   "bbox_max": [
+    2,
+    0.25,
+    5
+   ],
+   "design_size": [
+    4,
+    5,
+    0.5
+   ],
+   "attach": "Main u92, right verge outside pavement. Aim -Y at approaching drivers.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Molasses Mill / 糖蜜水車. Optional Chinese overlay.",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_sign_fork_oven_express": {
+   "glb": "wk_sign_fork_oven_express.glb",
+   "bytes": 1191512,
+   "vertices": 2307,
+   "budget": 3000,
+   "size": [
+    4,
+    0.5,
+    5
+   ],
+   "bbox_min": [
+    -2,
+    -0.25,
+    0
+   ],
+   "bbox_max": [
+    2,
+    0.25,
+    5
+   ],
+   "design_size": [
+    4,
+    5,
+    0.5
+   ],
+   "attach": "Main u106, left verge outside pavement. Aim -Y at approaching drivers.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Oven Express / 烤箱快線. Route chute, orange oven variant.",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_snowball": {
+   "glb": "wk_snowball.glb",
+   "bytes": 586924,
+   "vertices": 1741,
+   "budget": 1900,
+   "size": [
+    1.196,
+    1.25,
+    1.2
+   ],
+   "bbox_min": [
+    -0.596,
+    -0.65,
+    -0.6
+   ],
+   "bbox_max": [
+    0.6,
+    0.6,
+    0.6
+   ],
+   "design_size": [
+    1.2,
+    1.2,
+    1.25
+   ],
+   "attach": "Projectile centre, not contact point. Scale uniformly by 0.65/0.60 for volley.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Packed diameter 1.2 m plus 5 cm bow. Translate and roll the root as a unit.",
+   "textures": [
+    "fabric",
+    "metal",
+    "snow"
+   ]
+  },
+  "wk_snowball_cannon": {
+   "glb": "wk_snowball_cannon.glb",
+   "bytes": 1002484,
+   "vertices": 4298,
+   "budget": 4600,
+   "size": [
+    4.25,
+    3,
+    2.12
+   ],
+   "bbox_min": [
+    -1.3,
+    -1.5,
+    0
+   ],
+   "bbox_max": [
+    2.95,
+    1.5,
+    2.12
+   ],
+   "design_size": [
+    4.25,
+    2.12,
+    3
+   ],
+   "attach": "Ground at carriage centre on volley side -1, u56. Aim local -Y across the road.",
+   "animated": {
+    "Barrel": "Local X at (0,0,1.1), 0 to -12 degrees."
+   },
+   "animated_objects": [
+    "Barrel"
+   ],
+   "nodes": {},
+   "notes": "Mouth centre is (0,-1.5,0) in Barrel space. Carriage width 2.6 m. Leave room on +X for the parcel of snowballs.",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_sorting_disc": {
+   "glb": "wk_sorting_disc.glb",
+   "bytes": 363548,
+   "vertices": 3612,
+   "budget": 4000,
+   "size": [
+    16,
+    16,
+    0.4
+   ],
+   "bbox_min": [
+    -8,
+    -8,
+    -0.4
+   ],
+   "bbox_max": [
+    8,
+    8,
+    0
+   ],
+   "design_size": [
+    16,
+    0.4,
+    16
+   ],
+   "attach": "Surface centre at sorter u23, bank with road. Scale X and Y to .75 for a 6 m physical radius.",
+   "animated": {
+    "Spin": "Continuous local Z about (0,0,0). Use -omega in Blender radians/s for clockwise-positive sim."
+   },
+   "animated_objects": [
+    "Spin"
+   ],
+   "nodes": {},
+   "notes": "8 m art radius includes the lamp apron. The JSON effect radius is 6 m.",
+   "textures": [
+    "metal",
+    "paint"
+   ]
+  },
+  "wk_spin_blade": {
+   "glb": "wk_spin_blade.glb",
+   "bytes": 571580,
+   "vertices": 4391,
+   "budget": 4500,
+   "size": [
+    21.494,
+    18.738,
+    4.286
+   ],
+   "bbox_min": [
+    -10.676,
+    -12,
+    0
+   ],
+   "bbox_max": [
+    10.818,
+    6.738,
+    4.286
+   ],
+   "design_size": [
+    20.918,
+    4.286,
+    18.278
+   ],
+   "attach": "Ground at peppermint pivot u31. Nominal reach 12 m, base diameter 2.4 m.",
+   "animated": {
+    "Spin": "Free local Z at (0,0,1.05), 1.2 rad/s at u31.",
+    "Blade_1": "Hub pivot. Hide surplus, space active meshes around Z by 360/count.",
+    "Blade_2": "Hub pivot. Hide surplus, space active meshes around Z by 360/count.",
+    "Blade_3": "Hub pivot. Hide surplus, space active meshes around Z by 360/count."
+   },
+   "animated_objects": [
+    "Blade_1",
+    "Blade_2",
+    "Blade_3",
+    "Spin"
+   ],
+   "nodes": {},
+   "notes": "Rest bounds with three arms. For u31 set Blade_2 to 180 deg, hide Blade_3 and scale blade local Y by 4.1/12.",
+   "textures": [
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_stone_arch_bridge": {
+   "glb": "wk_stone_arch_bridge.glb",
+   "bytes": 4400200,
+   "vertices": 16032,
+   "budget": 16400,
+   "size": [
+    17.39,
+    24,
+    11.292
+   ],
+   "bbox_min": [
+    -8.697,
+    -12,
+    -11
+   ],
+   "bbox_max": [
+    8.693,
+    12,
+    0.292
+   ],
+   "design_size": [
+    17.391,
+    11.292,
+    24
+   ],
+   "attach": "Road centre, top z=0. Open 12 m deck, landings at y=+/-12.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Road along Y. One 15 m span opens through both long sides (X = +/-6). Ice extends along X.",
+   "textures": [
+    "fabric",
+    "ice",
+    "metal",
+    "paint",
+    "rust",
+    "snow",
+    "stone"
+   ]
+  },
+  "wk_surface_icing": {
+   "glb": "wk_surface_icing.glb",
+   "bytes": 523088,
+   "vertices": 2900,
+   "budget": 3000,
+   "size": [
+    8,
+    8,
+    0.04
+   ],
+   "bbox_min": [
+    -4,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    4,
+    4,
+    0.04
+   ],
+   "design_size": [
+    8,
+    0.04,
+    8
+   ],
+   "attach": "Mirrorbell Lake icing u76.5 and u78.6. Fit XY to the road zone.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Piped glaze and individually modelled sprinkles. Road contact Z=0.",
+   "textures": [
+    "ice",
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_surface_jelly": {
+   "glb": "wk_surface_jelly.glb",
+   "bytes": 407012,
+   "vertices": 2988,
+   "budget": 3150,
+   "size": [
+    8,
+    8,
+    0.04
+   ],
+   "bbox_min": [
+    -4,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    4,
+    4,
+    0.04
+   ],
+   "design_size": [
+    8,
+    0.04,
+    8
+   ],
+   "attach": "Centre of jelly zone on mill route or u109..110, fit root XY to zone.",
+   "animated": {
+    "Jelly": "Pivot (0,0,0). Wobble mesh XY scale 0.97..1.03 in counterphase, Z fixed."
+   },
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Translucent fluted cherry domes with smaller mint jelly drops. Keep the 4 cm road envelope.",
+   "textures": [
+    "paint",
+    "wood"
+   ]
+  },
+  "wk_surface_mud": {
+   "glb": "wk_surface_mud.glb",
+   "bytes": 370000,
+   "vertices": 2268,
+   "budget": 2400,
+   "size": [
+    8,
+    8,
+    0.04
+   ],
+   "bbox_min": [
+    -4,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    4,
+    4,
+    0.04
+   ],
+   "design_size": [
+    8,
+    0.04,
+    8
+   ],
+   "attach": "Road centre of mill mud zone. Scale XY to wet patch, stretch along -Y.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Twin tyre ruts and wet clay clods. Alternate instances by 180 degrees.",
+   "textures": [
+    "paint",
+    "stone"
+   ]
+  },
+  "wk_surface_oil": {
+   "glb": "wk_surface_oil.glb",
+   "bytes": 309824,
+   "vertices": 2820,
+   "budget": 2900,
+   "size": [
+    8,
+    8,
+    0.04
+   ],
+   "bbox_min": [
+    -4,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    4,
+    4,
+    0.04
+   ],
+   "design_size": [
+    8,
+    0.04,
+    8
+   ],
+   "attach": "Gingerbread Quays oil u106..107.2, scale XY to road zone.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Black glossy pools with flowing interference bands.",
+   "textures": [
+    "metal",
+    "paint"
+   ]
+  },
+  "wk_surface_slush": {
+   "glb": "wk_surface_slush.glb",
+   "bytes": 431976,
+   "vertices": 2708,
+   "budget": 2800,
+   "size": [
+    8,
+    8,
+    0.04
+   ],
+   "bbox_min": [
+    -4,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    4,
+    4,
+    0.04
+   ],
+   "design_size": [
+    8,
+    0.04,
+    8
+   ],
+   "attach": "Floe Hop and Oven Express slush patches, scale XY to zone.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Dirty snow beads and thaw-water streaks run along the lane.",
+   "textures": [
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_surface_thin_ice": {
+   "glb": "wk_surface_thin_ice.glb",
+   "bytes": 384036,
+   "vertices": 1676,
+   "budget": 1800,
+   "size": [
+    8,
+    8,
+    0.04
+   ],
+   "bbox_min": [
+    -4,
+    -4,
+    0
+   ],
+   "bbox_max": [
+    4,
+    4,
+    0.04
+   ],
+   "design_size": [
+    8,
+    0.04,
+    8
+   ],
+   "attach": "Centre of thin ice footprint. Scale in XY and rotate alternate patches.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Translucent ice with subsurface shadows and white fracture rims. Road is visible through intact sheet.",
+   "textures": [
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_swing_arm": {
+   "glb": "wk_swing_arm.glb",
+   "bytes": 1031676,
+   "vertices": 3293,
+   "budget": 3700,
+   "size": [
+    2,
+    15,
+    2.143
+   ],
+   "bbox_min": [
+    -1,
+    -14,
+    0
+   ],
+   "bbox_max": [
+    1,
+    1,
+    2.143
+   ],
+   "design_size": [
+    2,
+    2.143,
+    15
+   ],
+   "attach": "Road edge at u85.3. Shoulder at ground XY origin, glove reaches 14 m down -Y.",
+   "animated": {
+    "Arm": "Local Z at (0,0,1), base 1.571 +/- 1.55 rad over 4.8 s."
+   },
+   "animated_objects": [
+    "Arm"
+   ],
+   "nodes": {},
+   "notes": "Includes 1 m behind pivot. Scale Arm on local Y by 6.8/14 for mitten. Mount is static.",
+   "textures": [
+    "fabric",
+    "knit",
+    "metal",
+    "paint",
+    "snow"
+   ]
+  },
+  "wk_toy_factory": {
+   "glb": "wk_toy_factory.glb",
+   "bytes": 7059788,
+   "vertices": 17690,
+   "budget": 18000,
+   "size": [
+    59.6,
+    37.2,
+    36
+   ],
+   "bbox_min": [
+    -29.8,
+    -18.6,
+    0
+   ],
+   "bbox_max": [
+    29.8,
+    18.6,
+    36
+   ],
+   "design_size": [
+    59.6,
+    36,
+    37.2
+   ],
+   "attach": "Roadside landmark. Seat the footprint centre on level ground, local -Y facing the road. Keep the full footprint off the racing surface.",
+   "animated": {
+    "Reel_1": "Continuous local X rotation at spindle (-26.9, -5, 7.57), either direction.",
+    "Reel_2": "Continuous local X rotation at spindle (-23.95, -5, 7.57), either direction.",
+    "Reel_3": "Continuous local X rotation at spindle (-21, -5, 7.57), either direction.",
+    "Reel_4": "Continuous local X rotation at spindle (-18.05, -5, 7.57), either direction."
+   },
+   "animated_objects": [
+    "Reel_1",
+    "Reel_2",
+    "Reel_3",
+    "Reel_4"
+   ],
+   "nodes": {},
+   "notes": "Three workshops and clock tower. Open central forecourt. The fir is placed independently. No track runs through this landmark.",
+   "textures": [
+    "brick",
+    "fabric",
+    "metal",
+    "paint",
+    "rubber",
+    "rust",
+    "snow",
+    "stone",
+    "wood",
+    "wrap_dots_green",
+    "wrap_foil_gold",
+    "wrap_plaid_red",
+    "wrap_snow_navy",
+    "wrap_stripe_blue"
+   ]
+  },
+  "wk_trapdoor": {
+   "glb": "wk_trapdoor.glb",
+   "bytes": 1128828,
+   "vertices": 4104,
+   "budget": 4400,
+   "size": [
+    9,
+    8,
+    5.874
+   ],
+   "bbox_min": [
+    -4.5,
+    -4,
+    -4.55
+   ],
+   "bbox_max": [
+    4.5,
+    4,
+    1.324
+   ],
+   "design_size": [
+    9,
+    5.874,
+    8
+   ],
+   "attach": "Centre in the road cutout at rejects u7.75..8.2, lat 0.54..1. Deck Z=0.",
+   "animated": {
+    "LeafL": "Local Y at (4.096,0,-0.2), 0 to -88 degrees.",
+    "LeafR": "Local Y at (-4.096,0,-0.2), 0 to +88 degrees."
+   },
+   "animated_objects": [
+    "LeafL",
+    "LeafR"
+   ],
+   "nodes": {},
+   "notes": "Drive both leaves down together. 0.4 m deck above a 4.55 m reject shaft. Corner beacons rise above the frame. Split bow rides on the leaves.",
+   "textures": [
+    "fabric",
+    "metal",
+    "paint",
+    "plaster",
+    "snow",
+    "wood"
+   ]
+  },
+  "wk_trestle_bridge": {
+   "glb": "wk_trestle_bridge.glb",
+   "bytes": 5352028,
+   "vertices": 13658,
+   "budget": 14000,
+   "size": [
+    14.037,
+    30,
+    12.71
+   ],
+   "bbox_min": [
+    -7.03,
+    -15,
+    -10
+   ],
+   "bbox_max": [
+    7.007,
+    15,
+    2.71
+   ],
+   "design_size": [
+    14.037,
+    12.71,
+    30
+   ],
+   "attach": "Deck centre at z=0. Ends at y=+/-15, foundations at z=-10.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Open 12 m plank deck. Five timber bents at 6 m centres. Lamps and swags sit outboard.",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "paint",
+    "rust",
+    "snow",
+    "stone",
+    "wood"
+   ]
+  },
+  "wk_wrapping_machine": {
+   "glb": "wk_wrapping_machine.glb",
+   "bytes": 1491036,
+   "vertices": 3857,
+   "budget": 4000,
+   "size": [
+    9,
+    2.986,
+    5.8
+   ],
+   "bbox_min": [
+    -4.5,
+    -1.493,
+    0
+   ],
+   "bbox_max": [
+    4.5,
+    1.493,
+    5.8
+   ],
+   "design_size": [
+    9,
+    5.8,
+    2.99
+   ],
+   "attach": "On the deck beside the road, long side parallel to traffic, display faces -Y.",
+   "animated": {
+    "Reel_1": "Paper turns freely on local Y at (-2.54,0,4.33).",
+    "Piston": "Bow head at (0,0,3.76), translate local Z from 0 to -0.36 m.",
+    "Gear": "Drive wheel turns freely on local Y at (-2.91,-1.23,0.72)."
+   },
+   "animated_objects": [
+    "Gear",
+    "Piston",
+    "Reel_1"
+   ],
+   "nodes": {},
+   "notes": "Side display, no traffic through the press. Fixed belt shows three packing stages.",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "paint",
+    "paper",
+    "plaster",
+    "snow",
+    "wood"
+   ]
+  }
+ }
+}

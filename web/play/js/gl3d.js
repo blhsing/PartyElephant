@@ -242,3 +242,69 @@ export function slotColors(n) {
   else if (tone === 2) { const v = parseInt(srgb, 16); const ch = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map((x) => x / 255 + (1 - x / 255) * 0.35); c2 = [lin1(ch[0]), lin1(ch[1]), lin1(ch[2]), 1]; }
   return { c, c2, tone };
 }
+
+// ================================================================ culling and chunked static meshes
+/** The 6 frustum planes (a, b, c, d; inside = a x + b y + c z + d >= 0, normalised) of a column-major view-projection matrix. */
+export function frustumPlanes(vp, out = new Float32Array(24)) {
+  const m = vp;
+  const rows = [[m[3] + m[0], m[7] + m[4], m[11] + m[8], m[15] + m[12]], [m[3] - m[0], m[7] - m[4], m[11] - m[8], m[15] - m[12]],
+    [m[3] + m[1], m[7] + m[5], m[11] + m[9], m[15] + m[13]], [m[3] - m[1], m[7] - m[5], m[11] - m[9], m[15] - m[13]],
+    [m[3] + m[2], m[7] + m[6], m[11] + m[10], m[15] + m[14]], [m[3] - m[2], m[7] - m[6], m[11] - m[10], m[15] - m[14]]];
+  for (let i = 0; i < 6; i++) {
+    const [a, b, c, d] = rows[i], l = Math.hypot(a, b, c) || 1;
+    out[i * 4] = a / l; out[i * 4 + 1] = b / l; out[i * 4 + 2] = c / l; out[i * 4 + 3] = d / l;
+  }
+  return out;
+}
+/** False when the sphere lies completely outside one of the planes. */
+export function sphereVisible(planes, x, y, z, r) {
+  for (let i = 0; i < 24; i += 4) if (planes[i] * x + planes[i + 1] * y + planes[i + 2] * z + planes[i + 3] < -r) return false;
+  return true;
+}
+/**
+ * Splits a static Geo into spatial chunks (triangles grouped by the cell of their centroid, `cell` metres in x/z and `cellY` in y) and
+ * uploads one mesh per chunk with its bounding sphere, so a renderer can skip what is outside the view frustum or beyond the fog.
+ *   const cm = chunkGeo(gl, geo, 40);   cm.draw(drawMesh, planes, camX, camY, camZ, maxDist) -> { drawn, total, tris, verts }
+ */
+export function chunkGeo(gl, g, cell = 40, cellY = cell) {
+  const groups = new Map(), nt = g.idx.length / 3;
+  for (let t = 0; t < nt; t++) {
+    const a = g.idx[t * 3], b = g.idx[t * 3 + 1], c = g.idx[t * 3 + 2];
+    const cx = (g.pos[a * 3] + g.pos[b * 3] + g.pos[c * 3]) / 3, cy = (g.pos[a * 3 + 1] + g.pos[b * 3 + 1] + g.pos[c * 3 + 1]) / 3, cz = (g.pos[a * 3 + 2] + g.pos[b * 3 + 2] + g.pos[c * 3 + 2]) / 3;
+    const key = Math.floor(cx / cell) * 1e6 + Math.floor(cz / cell) * 1e3 + Math.floor(cy / cellY);
+    let l = groups.get(key); if (!l) groups.set(key, l = []);
+    l.push(t);
+  }
+  const chunks = []; let tris = 0, verts = 0;
+  for (const list of groups.values()) {
+    const sub = new Geo(), map = new Map();
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (const t of list) for (let j = 0; j < 3; j++) {
+      const v = g.idx[t * 3 + j];
+      let n = map.get(v);
+      if (n === undefined) {
+        n = sub.count; map.set(v, n);
+        const x = g.pos[v * 3], y = g.pos[v * 3 + 1], z = g.pos[v * 3 + 2];
+        sub.pos.push(x, y, z); sub.nrm.push(g.nrm[v * 3], g.nrm[v * 3 + 1], g.nrm[v * 3 + 2]); sub.col.push(g.col[v * 4], g.col[v * 4 + 1], g.col[v * 4 + 2], g.col[v * 4 + 3]);
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+      }
+      sub.idx.push(n);
+    }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
+    chunks.push({ mesh: geoMesh(gl, sub), cx, cy, cz, r: Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2, tris: list.length, verts: sub.count });
+    tris += list.length; verts += sub.count;
+  }
+  return {
+    chunks, tris, verts, total: chunks.length,
+    /** Draws the chunks that are inside the frustum and within maxDist of the camera (their nearest point). */
+    draw(drawMesh, planes, camX, camY, camZ, maxDist = Infinity) {
+      let drawn = 0, dtris = 0, dverts = 0;
+      for (const c of chunks) {
+        if (Math.hypot(c.cx - camX, c.cy - camY, c.cz - camZ) - c.r > maxDist) continue;
+        if (planes && !sphereVisible(planes, c.cx, c.cy, c.cz, c.r)) continue;
+        drawMesh(c.mesh); drawn++; dtris += c.tris; dverts += c.verts;
+      }
+      return { drawn, total: chunks.length, tris: dtris, verts: dverts };
+    },
+  };
+}

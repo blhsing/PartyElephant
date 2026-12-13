@@ -516,7 +516,7 @@ public partial class JinglePop
             (int)k.Surface, StateCode(k), k.Balloons, R2(k.Invuln * Dt), k.GhostTicks > 0 ? 1 : 0,
             [k.Item[0], k.Charges[0], R2(k.Roulette[0] * Dt), k.Item[1], k.Charges[1], R2(k.Roulette[1] * Dt)],
             R2(closed), zt, zw, R2(_shakeTicks * Dt), tg < 0 ? -1 : P[tg].PlayerId, k.Talent, R2(k.TalentCd * Dt), R2(k.Shield * Dt), R2(k.Mirror * Dt), R2(k.Holly * Dt), R2(k.Love * Dt), R2(k.Soot * Dt),
-            wn, R2(k.InflateProg / (3f * Hz)), k.Place, _aliveCount, R2(MathF.Max(0, (_limitTicks - TickNo) * Dt)), OrbitCount(k), k.Strip.Code);
+            wn, R2(k.InflateProg / (3f * Hz)), k.Place, _aliveCount, R2(MathF.Max(0, (_limitTicks - TickNo) * Dt)), OrbitCount(k), k.Strip.Code, k.GiftCount);
 
         var cand = new List<(float D, int J)>(N);
         for (int j = 0; j < N; j++)
@@ -546,6 +546,25 @@ public partial class JinglePop
             float dx = p.X - k.X, dz = p.Z - k.Z;
             if (dx * dx + dz * dz < 60f * 60f) pj.Add(new PopProj(p.Type, p.Owner < 0 ? -1 : P[p.Owner].PlayerId, R2(p.X), R2(p.Y), R2(p.Z), R2(Math.Clamp(p.Age / (float)Math.Max(1, p.Life), 0f, 1f)), R2(p.X2), R2(p.Z2)));
         }
-        return new PopView(me, near, far, pj.ToArray(), full ? _m.Data.Id : null, full ? TimeLimit : null);
+        return new PopView(me, near, far, pj.ToArray(), full ? _m.Data.Id : null, full ? TimeLimit : null, full ? Seed : null, full ? N : null,
+            BoxesDownWords(), IndexList(_dyn.PlateBroken), IndexList(_dyn.SolidGone), IndexList(_dyn.GateShut));
+    }
+
+    /// <summary>Item boxes that are down as 30-bit words (null when every box is up).</summary>
+    private int[]? BoxesDownWords()
+    {
+        int[]? w = null;
+        for (int b = 0; b < _boxReady.Length; b++)
+            if (_boxReady[b] > TickNo) { w ??= new int[(_boxReady.Length + 29) / 30]; w[b / 30] |= 1 << (b % 30); }
+        return w;
+    }
+
+    private static int[]? IndexList(bool[] flags)
+    {
+        int n = 0; foreach (var f in flags) if (f) n++;
+        if (n == 0) return null;
+        var a = new int[n]; n = 0;
+        for (int i = 0; i < flags.Length; i++) if (flags[i]) a[n++] = i;
+        return a;
     }
 }

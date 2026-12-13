@@ -2,12 +2,15 @@
 // A JavaScript port of RallyElements.cs (src/PartyElephant.Core/Minigames/Rally): the element kinds of docs/RALLY_TRACK.md "Elements"
 // baked onto a road piece, with the deterministic motion of every moving thing as a pure function of the clock t (seconds = tick / 60).
 // The phone kart sim (rallykart.js) and the renderer (rally3d.js) both read these; the numbers are copies of the C# ones: change both.
+// The speed strips (boostStrip, slowStrip) port Minigames/Common/SpeedStrips.cs too.
 
 export const EL = {
   launchPad: 'launchPad', boostRing: 'boostRing', conveyor: 'conveyor', rotatingDisc: 'rotatingDisc', movingPlatform: 'movingPlatform',
   drawbridge: 'drawbridge', trapdoor: 'trapdoor', spinBlade: 'spinBlade', swingArm: 'swingArm', snowballCannon: 'snowballCannon', icicle: 'icicle', giftBox: 'giftBox',
+  boostStrip: 'boostStrip', slowStrip: 'slowStrip',
 };
-const ZONE = new Set(['launchPad', 'conveyor', 'movingPlatform', 'drawbridge', 'trapdoor']);
+const ZONE = new Set(['launchPad', 'conveyor', 'movingPlatform', 'drawbridge', 'trapdoor', 'boostStrip', 'slowStrip']);
+export const isStrip = (kind) => kind === 'boostStrip' || kind === 'slowStrip';
 export const isTimedGround = (kind) => kind === 'movingPlatform' || kind === 'drawbridge' || kind === 'trapdoor';
 export const isHazard = (kind) => kind === 'spinBlade' || kind === 'swingArm' || kind === 'snowballCannon' || kind === 'icicle';
 export const KART_R = 0.85;
@@ -34,13 +37,14 @@ export function buildElement(m, e, index) {
   rt.speed = v('speed', kind === 'snowballCannon' ? 16 : 6);
   rt.cross = v('cross', 0);
   rt.down = v('down', 0.6); rt.open = v('open', 0.35); rt.warn = v('warn', kind === 'icicle' ? 1.2 : 1);
-  rt.life = v('life', 1.6);
+  rt.life = v('life', 1.6); rt.respawn = v('respawn', 8);
   rt.strength = v('boost', kind === 'launchPad' ? 0.5 : 0.9);
   rt.seconds = v('boostSec', kind === 'boostRing' ? 1.2 : 0.8);
   rt.vy = v('vy', 10); rt.height = v('height', 3); rt.clear = v('clear', 1.6);
   rt.baseAngle = v('baseAngle', kind === 'swingArm' ? Math.PI / 2 : 0);
   rt.side = v('side', 1) >= 0 ? 1 : -1;
   rt.thick = v('thick', kind === 'swingArm' ? 1.1 : 0.6);
+  rt.mult = v('mult', kind === 'boostStrip' ? STRIP.defaultBoost : STRIP.defaultSlow); rt.dir = v('dir', 1);
   rt.arms = Math.round(v('arms', 2));
   if (kind === 'swingArm') rt.arms = 1;
   rt.reach = kind === 'spinBlade' || kind === 'swingArm' ? rt.length + 4
@@ -102,6 +106,36 @@ export function icicleState(e, t) {
 export const inCircle = (e, x, z, radius) => { const dx = x - e.cx, dz = z - e.cz; return dx * dx + dz * dz <= radius * radius; };
 /** Surface velocity of a rotating disc at (x,z), m/s world. */
 export const discVelocity = (e, x, z) => [-(z - e.cz) * e.omega, (x - e.cx) * e.omega];
+// ----- speed strips (SpeedStrips.cs in Minigames/Common, shared with Jingle Pop) -----
+/** Constants of SpeedStrips.cs: afterglow ticks, boost acceleration (at mult 1.3), slow-strip bleed rate, event cooldown, wire codes. */
+export const STRIP = { defaultBoost: 1.3, defaultSlow: 0.65, boostGlow: 30, slowGlow: 18, boostAccel: 26, slowDecay: 5.5, eventCd: 60, none: 0, boost: 1, slow: 2 };
+/** SpeedStrips.DirectionMatches: dir 0 always; +1 velocity along (dx,dz); -1 against; a kart slower than 1 m/s always matches. */
+export function stripDirMatches(dir, vx, vz, dx, dz) {
+  if (dir === 0) return true;
+  if (vx * vx + vz * vz < 1) return true;
+  const dot = vx * dx + vz * dz;
+  return dir > 0 ? dot >= 0 : dot <= 0;
+}
+/** SpeedStrips.StepSpeed on a kart's flat strip state {stripMult, stripTicks}: the new forward speed. `top` is the cap before the strip. */
+export function stripStepSpeed(k, vf, top, dt) {
+  if (k.stripTicks <= 0 || vf <= 0) return vf;
+  const mult = k.stripMult, cap = top * mult;
+  if (mult > 1) { if (vf < cap) vf = Math.min(cap, vf + STRIP.boostAccel * ((mult - 1) / 0.3) * (1 - 0.35 * Math.min(1, Math.max(0, vf / cap))) * dt); }
+  else if (vf > cap) vf -= (vf - cap) * Math.min(1, STRIP.slowDecay * dt);
+  return vf;
+}
+/** SpeedStrips.Effect.Touch: the kart is on a strip this tick. Returns true for a new effect when the event cooldown allows (the `strip` event). */
+export function stripTouch(k, mult) {
+  const glow = mult > 1 ? STRIP.boostGlow : STRIP.slowGlow;
+  const fresh = k.stripTicks <= 0 || (k.stripMult > 1) !== (mult > 1);
+  if (k.stripTicks > 0 && k.stripMult < 1 && mult > 1) return false;          // slow beats boost while it lasts
+  if (fresh || (mult > 1 ? mult > k.stripMult : mult < k.stripMult)) k.stripMult = mult;
+  k.stripTicks = glow + 1;                                                     // +1: the tick countdown runs once before the next read
+  return fresh && k.stripCd <= 0;
+}
+/** SpeedStrips.Effect.Code: 0 none, 1 boost strip, 2 slow strip. */
+export const stripCode = (k) => (k.stripTicks <= 0 ? 0 : k.stripMult > 1 ? 1 : 2);
+
 /** True when road coordinates (s local, d metres right, half width) lie in the zone of a zone kind. */
 export function inZone(e, s, d, half) {
   if (s < e.s0 || s > e.s1) return false;

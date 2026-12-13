@@ -28,7 +28,7 @@ def parse_args():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     o = {'render': True, 'outdir': os.path.join(HERE, '_build'),
          'previews': os.path.abspath(os.path.join(HERE, '..', '..', '.local', 'astra', 'rally_previews')), 'scripts': [],
-         'views': None, 'res': (960, 720), 'samples': 48, 'outline': False, 'tint': None, 'suffix': '', 'tints': []}
+         'views': None, 'res': (960, 720), 'samples': 48, 'outline': False, 'tint': None, 'suffix': '', 'tints': [], 'textures': True}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -42,6 +42,8 @@ def parse_args():
             i += 1; o['res'] = tuple(int(t) for t in argv[i].split('x'))
         elif a == '--samples':
             i += 1; o['samples'] = int(argv[i])
+        elif a == '--no-textures':
+            o['textures'] = False
         elif a == '--outline':
             o['outline'] = True
         elif a == '--tints':
@@ -225,6 +227,9 @@ def process(path, o):
         orphans = [x.name for x in bpy.context.scene.objects if x is not root and x.parent is None]
         if orphans:
             raise RuntimeError(f'objects not parented under the root: {orphans}')
+        if o['textures'] and getattr(mod, 'TEXTURES', True):
+            import rally_texture
+            res['tex_classes'] = sorted(set(rally_texture.texturize(getattr(mod, 'TEX_RES', 1024 if name.startswith(('car_', 'wk_santa', 'wk_toy', 'wk_christmas')) else 512)).values()))
         sync_display_colors()
         total, per = count_verts()
         res.update(verts=total, per_object=per)
@@ -251,6 +256,25 @@ def process(path, o):
         res['missing_materials'] = missing
         res['glb_ok'] = res['glb_verts'] <= res['budget']
         res['valid'] = bool(res['budget_ok'] and res['glb_ok'] and not missing)
+        man = dict(getattr(mod, 'MANIFEST', {}) or {})
+        man.update({'asset': name, 'glb': name + '.glb', 'vertices': res['glb_verts'], 'budget': budget,
+                    'measured_min': res['bbox_min'], 'measured_max': res['bbox_max'],
+                    'measured_size': [round(res['bbox_max'][i] - res['bbox_min'][i], 3) for i in range(3)],
+                    'animated_objects': sorted(x.name for x in bpy.context.scene.objects if x.type == 'MESH' and x.name.split('.')[0].split('_')[0] in
+                                               ('Spin', 'Arm', 'Piston', 'Barrel', 'Lid', 'LeafL', 'LeafR', 'Leaf', 'Belt', 'Blade', 'Reel', 'Rotor', 'Platform', 'Pad', 'Gear', 'Clapper', 'Shard', 'ChainL', 'ChainR', 'Boot')),
+                    'texture_classes': res.get('tex_classes', [])})
+        wheels = {}
+        for x in bpy.context.scene.objects:
+            if x.type == 'MESH' and x.name.startswith('Wheel_'):
+                d = x.dimensions
+                wheels[x.name] = {'radius': round(max(d.y, d.z) / 2, 3), 'width': round(d.x, 3), 'origin_local_z': round(x.matrix_world.translation.z, 3)}
+        if wheels:
+            man['wheels'] = wheels
+            man['wheel_radius'] = max(w['radius'] for w in wheels.values())
+            man['wheel_note'] = 'Wheel_* objects: origin at the axle centre, spin about local X (glTF X); Steer_FL/FR empties are the steering pivots (rotate about Blender Z = glTF Y); brake calipers belong to the body.'
+        man['sockets'] = sorted(x.name for x in bpy.context.scene.objects if x.type == 'EMPTY' and x.name in ('DriverSeat', 'SteeringGrip', 'Seat', 'Exhaust', 'Steer_FL', 'Steer_FR'))
+        with open(os.path.join(o['outdir'], name + '.manifest.json'), 'w') as fh:
+            json.dump(man, fh, indent=1)
         if o['render']:
             import rally_render
             rally_render.setup(o['res'][0], o['res'][1], o['samples'], o['outline'])

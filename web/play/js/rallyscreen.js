@@ -199,6 +199,7 @@ export function makeDrive(mg, helpers = {}) {
         st.predictor = new Predictor(st.model);
         st.predictor.rttMs = (S.conn && S.conn.rtt) || 40;
         if (!env.qs.has('nobump')) st.predictor.rivals = st.others;
+        st.predictor.identity(full.sd ?? 0, S.playerId);
         makeRenderer();
         if (st.pending) { const m = st.pending; st.pending = null; ctl.driveView(m); }
         changed();
@@ -434,7 +435,7 @@ export function makeDrive(mg, helpers = {}) {
     const pitchT = k.grounded ? (k.tp ? Math.atan(k.m.slope(k.tp)) : 0) : Math.atan2(k.vy, Math.max(sp, 1));
     st.pitch += (pitchT - st.pitch) * 0.25;
     const sCode = pr.serverOwned && st.serverMe ? st.serverMe.s : !k.grounded ? 2 : k.drifting ? 1 : 0;
-    const me = { x: sh ? sh.x : k.x, y: sh ? sh.y : k.y, z: sh ? sh.z : k.z, psi: sh ? sh.psi : k.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode,
+    const me = { x: sh ? sh.x : k.x, y: sh ? sh.y : k.y, z: sh ? sh.z : k.z, psi: sh ? sh.psi : k.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode, surf: k.surface,
       ce: pr.serverOwned && st.serverMe ? st.serverMe.ce || 0 : (k.tp ? k.m.ceilingAt(k.tp) : 0) };
     const om = st.others.sample(now, 100);
     const list = [];

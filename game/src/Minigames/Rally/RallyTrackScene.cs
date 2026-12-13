@@ -7,16 +7,24 @@ using PartyElephant.Core.Minigames;
 namespace PartyElephant.Game.Minigames;
 
 /// <summary>
-/// The 3D track of Jingle Rally, generated from the same <see cref="RallyTrackModel"/> the sim drives on (so the road, the walls,
-/// the open edges, the ramps and the gaps cannot disagree with the physics): the road ribbon with its surfaces, walls and
-/// shoulders, edge posts on open edges, the pit under every gap, the start / finish gantry with the grid boxes, checkpoint gates,
-/// item boxes and some scenery. Everything is a few vertex-coloured meshes with the shared toon shader (docs/DESIGN.md §2 palette):
-/// about a dozen draw calls for the whole circuit. Blender props are a later step; this is the primitive stand-in.
+/// The 3D track of Jingle Rally, generated from the same <see cref="RallyTrackModel"/> the sim drives on (so the road, the verge, the
+/// ramps and the gaps cannot disagree with the physics). Partial class files:
+/// <list type="bullet">
+/// <item>this file: the road, the verge and the slab under it, the pylons under raised roads, the start gantry, gates, item boxes;</item>
+/// <item><c>RallyTrackExtras.cs</c>: shortcut roads, tunnels (roof, walls, ribs, lamps), portals;</item>
+/// <item><c>RallyDressing.cs</c>: the <c>dressing[]</c> hints of the track data turned into instanced props along the road;</item>
+/// <item><c>RallyLandmarks.cs</c>: giant Santa, the factory, the tree, the rocket sleigh, the lodge, the bakery;</item>
+/// <item><c>RallyElementViews.cs</c>: the moving elements, driven by the sim's element clock;</item>
+/// <item><c>RallyAtmosphere.cs</c>: sun, sky, fog, glow, snowfall and the small pool of real lights.</item>
+/// </list>
+/// Static geometry is merged into chunks of 112 m (a few hundred draws at most, only the chunks in view are drawn), props are
+/// <see cref="MultiMeshInstance3D"/>s with visibility ranges. No guard rails: the edge of the road is a snowy verge, then a drop.
 /// </summary>
 public sealed partial class RallyTrackScene
 {
     public Node3D Root { get; } = new() { Name = "Track" };
     public RallyTrackModel Model { get; }
+    public RallyTerrain Terrain { get; }
     public float GroundY { get; }
     /// <summary>Start line centre, forward direction (unit, XZ), and the half width there.</summary>
     public Vector3 StartPos { get; private set; }
@@ -28,18 +36,33 @@ public sealed partial class RallyTrackScene
     public MultiMeshInstance3D? Boxes { get; private set; }
     public Vector3[] BoxPos { get; private set; } = [];
     public bool[] BoxRisky { get; private set; } = [];
+    public bool Night { get; }
+    public int Seed { get; }
 
     private readonly bool _night;
-    private readonly MgMesh _road = new(), _walls = new(), _decor = new(), _pit = new();
+    private readonly int _players;
 
-    private static readonly Color RoadA = new("5A5470"), RoadB = new("625C7A"), LaneWhite = new("F2EEF7"), EdgeCream = new("EDE3D3");
-    private static readonly Color SnowC = new("DCEBFA"), DeepC = new("C3D8F0"), IceA = new("8FD0FF"), IceB = new("A9DBFF"),
-        IcingA = new("FF9CC0"), IcingB = new("FFB9D2"), BoostA = new("FFC93C"), BoostB = new("FFE48A"), Skirt = new("B4CBE8"), SkirtDark = new("94ABD0");
+    internal enum Layer { Road, Decor, Glow, Twinkle }
+    private const float ChunkSize = 112f;
+    private readonly Dictionary<(Layer, int, int), MgMesh> _chunks = new();
+
+    internal MgMesh M(Layer l, Vector3 p)
+    {
+        var key = (l, (int)MathF.Floor(p.X / ChunkSize), (int)MathF.Floor(p.Z / ChunkSize));
+        if (!_chunks.TryGetValue(key, out var m)) _chunks[key] = m = new MgMesh();
+        return m;
+    }
+
+    private static readonly Color RoadA = new("5E5873"), RoadB = new("68627F"), LaneWhite = new("F2EEF7"), EdgeCream = new("EDE3D3");
+    private static readonly Color SnowC = new("E4EEFA"), DeepC = new("C3D8F0"), IceA = new("8FD0FF"), IceB = new("A9DBFF"),
+        IcingA = new("FF9CC0"), IcingB = new("FFB9D2"), BoostA = new("FFC93C"), BoostB = new("FFE48A");
+    private static readonly Color DeckCream = new("F1E3C8"), DeckBrown = new("A9683A"), DeckUnder = new("6B4128"), Gingerbread = new("B8743F"), Icing = new("FFF7EA");
 
     public RallyTrackScene(RallyTrackModel model, bool night, int playerCount)
     {
         Model = model;
-        _night = night;
+        _night = night; Night = night; _players = playerCount;
+        Seed = model.Data.Id.Aggregate(17, (a, c) => a * 31 + c) & 0x7FFFFFFF;
         float minY = float.MaxValue;
         float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
         for (int i = 0; i < model.Count; i++)
@@ -55,27 +78,74 @@ public sealed partial class RallyTrackScene
         StartDir = new Vector3(sp.Tx, 0, sp.Tz);
         StartHalf = sp.Half;
 
-        BuildRoad();
-        BuildGapsAndGround();
+        double t0 = Log.Now;
+        RallyOcclusion.Ensure();
+        Terrain = new RallyTerrain(model, Seed);
+        double tA = Log.Now;
+        foreach (var piece in model.Pieces) BuildPiece(piece);
+        double tB = Log.Now;
+        foreach (var piece in model.Pieces) BuildSupports(piece);
+        double tC = Log.Now;
+        BuildTerrainNode();
+        double tD = Log.Now;
         BuildStartAndGates(playerCount);
-        BuildScenery();
         BuildItemBoxes();
         BuildExtras();
+        double t1 = Log.Now;
+        BuildLandmarks();
+        double t2 = Log.Now;
+        BuildDressing();
+        double t3 = Log.Now;
+        BuildElementViews();
+        FinishChunks();
+        Log.Info("rally", $"scene: terrain data {(tA - t0) * 1000:0} ms, roads {(tB - tA) * 1000:0}, supports {(tC - tB) * 1000:0}, terrain mesh {(tD - tC) * 1000:0}, gates+tunnels {(t1 - tD) * 1000:0}, landmarks {(t2 - t1) * 1000:0}, dressing {(t3 - t2) * 1000:0}, elements+chunks {(Log.Now - t3) * 1000:0} ms");
+        Log.Info("rally", $"{SupportCount} bridge columns (raised road elsewhere sits on embankments)");
+        Log.Info("rally", RallyProps.Report());
+        AuditMaterials();
+    }
 
-        var toon = Mg.Toon();
-        if (night) toon.SetShaderParameter("tint", new Color(0.62f, 0.66f, 1.0f));
-        toon.SetShaderParameter("shade_value", night ? 0.62f : 0.78f);
-        Root.AddChild(_road.Instance(toon, "Road"));
-        Root.AddChild(_walls.Instance(toon, "Walls"));
-        Root.AddChild(_decor.Instance(toon, "Decor"));
-        if (_pit.VertexCount > 0) Root.AddChild(_pit.Instance(toon, "Pits"));
+    // ------------------------------------------------------------------ audit
+
+    /// <summary>Number of mesh instances found without a material (or with a plain white default) by the last <see cref="AuditMaterials"/>.</summary>
+    public int UnmaterialedCount { get; private set; }
+
+    /// <summary>Walks the built scene and logs every mesh that would draw with Godot's default white material (no override, no surface material),
+    /// and every plain white StandardMaterial3D without texture. The count must stay zero.</summary>
+    public int AuditMaterials()
+    {
+        int bad = 0, total = 0;
+        var seen = new HashSet<string>();
+        void Flag(Node n, string why) { bad++; if (seen.Add(n.Name + why) && seen.Count <= 12) Log.Warn("rally", $"audit: {n.GetPath()} {why}"); }
+        bool Plain(Material? m) => m is null || (m is StandardMaterial3D sm && sm.AlbedoTexture is null && !sm.VertexColorUseAsAlbedo && sm.AlbedoColor.R > 0.93f && sm.AlbedoColor.G > 0.93f && sm.AlbedoColor.B > 0.93f && !sm.EmissionEnabled);
+        void Walk(Node n)
+        {
+            if (n is MeshInstance3D mi && mi.Mesh is { } mesh)
+            {
+                total++;
+                if (mi.MaterialOverride is null)
+                    for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+                        if (Plain(mesh.SurfaceGetMaterial(s))) { Flag(mi, $"surface {s} has no material"); break; }
+                if (mi.MaterialOverride is not null && Plain(mi.MaterialOverride)) Flag(mi, $"override is plain white ({mi.Mesh?.GetClass()} {mesh.GetSurfaceCount()} surf)");
+            }
+            else if (n is MultiMeshInstance3D mm && mm.Multimesh?.Mesh is { } mmesh)
+            {
+                total++;
+                if (mm.MaterialOverride is null)
+                    for (int s = 0; s < mmesh.GetSurfaceCount(); s++)
+                        if (Plain(mmesh.SurfaceGetMaterial(s))) { Flag(mm, $"multimesh surface {s} has no material"); break; }
+            }
+            foreach (var c in n.GetChildren()) Walk(c);
+        }
+        Walk(Root);
+        UnmaterialedCount = bad;
+        Log.Info("rally", $"material audit: {total} mesh instances, {bad} without a proper material");
+        return bad;
     }
 
     // ------------------------------------------------------------------ helpers
 
-    private float UAtS(float s)
+    private float UAtS(RallyTrackModel m, float s)
     {
-        var m = Model;
         s = m.WrapS(s);
         int lo = 0, hi = m.Count - 1;
         while (hi - lo > 1) { int mid = (lo + hi) / 2; if (m.S[mid] <= s) lo = mid; else hi = mid; }
@@ -84,9 +154,8 @@ public sealed partial class RallyTrackScene
         return m.U[lo] + (m.U[lo + 1] - m.U[lo]) * Math.Clamp(t, 0, 1);
     }
 
-    private RallySurface SurfaceAt(float u, float lat)
+    private static RallySurface SurfaceAt(RallyTrack d, float u, float lat)
     {
-        var d = Model.Data;
         for (int i = d.SurfaceZones.Length - 1; i >= 0; i--)
         {
             var z = d.SurfaceZones[i];
@@ -96,208 +165,280 @@ public sealed partial class RallyTrackScene
         return RallySurface.Road;
     }
 
-    private RallySection SectionAt(float u)
+    private static int SectionIndexAt(RallyTrack d, float u)
     {
-        foreach (var sec in Model.Data.Sections) if (u >= sec.U0 && u < sec.U1) return sec;
-        return Model.Data.Sections[^1];
+        for (int i = 0; i < d.Sections.Length; i++) if (u >= d.Sections[i].U0 && u < d.Sections[i].U1) return i;
+        return d.Sections.Length - 1;
     }
 
+    /// <summary>Colour of a road surface; alpha is the roughness code of <c>rally_world</c> (1 matt, low = glossy).</summary>
     private static Color Surf(RallySurface s, int k, float s0) => s switch
     {
-        RallySurface.Snow => SnowC,
-        RallySurface.DeepSnow => DeepC,
-        RallySurface.Ice => (k / 2) % 2 == 0 ? IceA : IceB,
-        RallySurface.Icing => ((int)(s0 / 5)) % 2 == 0 ? IcingA : IcingB,
-        RallySurface.Boost => ((int)(s0 / 3)) % 2 == 0 ? BoostA : BoostB,
-        RallySurface.Mud => MudC,
-        RallySurface.Slush => SlushC,
-        RallySurface.Oil => k % 2 == 0 ? OilA : OilB,
-        RallySurface.Jelly => k % 2 == 0 ? JellyA : JellyB,
-        _ => (k % 2 == 0) ? RoadA : RoadB,
+        RallySurface.Snow => SnowC with { A = 0.95f },
+        RallySurface.DeepSnow => DeepC with { A = 1f },
+        RallySurface.Ice => ((k / 2) % 2 == 0 ? IceA : IceB) with { A = 0.18f },
+        RallySurface.Icing => (((int)(s0 / 5)) % 2 == 0 ? IcingA : IcingB) with { A = 0.35f },
+        RallySurface.Boost => (((int)(s0 / 3)) % 2 == 0 ? BoostA : BoostB) with { A = 0.3f },
+        RallySurface.Mud => MudC with { A = 1f },
+        RallySurface.Slush => SlushC with { A = 0.55f },
+        RallySurface.Oil => (k % 2 == 0 ? OilA : OilB) with { A = 0.08f },
+        RallySurface.Jelly => (k % 2 == 0 ? JellyA : JellyB) with { A = 0.22f },
+        _ => ((k % 2 == 0) ? RoadA : RoadB) with { A = 0.78f },
     };
 
-    private Vector3 P(float s, float d)
+    private static Vector3 P(RallyTrackModel m, float s, float d)
     {
-        var p = Model.PositionAt(s, d);
+        var p = m.PositionAt(s, d);
         return new Vector3(p.X, p.Y, p.Z);
     }
 
-    /// <summary>The runs of road between the gaps, as arc-length intervals.</summary>
-    private List<(float A, float B)> Runs()
+    private static Color Verge(string ground, int k) => ground switch
     {
-        var gaps = Model.Data.Gaps.Select(g => (A: Model.SAtU(g.U0), B: Model.SAtU(g.U1))).OrderBy(g => g.A).ToList();
-        var runs = new List<(float, float)>();
-        float cur = 0;
-        foreach (var g in gaps)
-        {
-            if (g.A > cur + 0.01f) runs.Add((cur, g.A));
-            cur = Math.Max(cur, g.B);
-        }
-        if (cur < Model.Length - 0.01f) runs.Add((cur, Model.Length));
-        // the run that ends at the end of the lap and the one that starts at 0 are one stretch of road: a seam is harmless
-        return runs;
-    }
+        "grass" => k % 2 == 0 ? new Color("C9D9C0") : new Color("BFD1B6"),
+        "frozen" => new Color("BFE3FA") with { A = 0.25f },
+        "rock" => k % 2 == 0 ? new Color("B8BDCB") : new Color("AEB4C4"),
+        _ => k % 2 == 0 ? new Color("F2F7FF") : new Color("E9F1FC"),
+    };
 
-    // ------------------------------------------------------------------ road, walls, shoulders
+    // ------------------------------------------------------------------ the road, the verge and the slab under them
 
-    private void BuildRoad()
+    /// <summary>Road ribbon, verge strips, cornice and underside for one road piece (the main loop or a shortcut).</summary>
+    private void BuildPiece(RallyTrackModel m)
     {
-        var m = Model;
         var up = Vector3.Up;
-        foreach (var (ra, rb) in Runs())
+        bool main = m.Parent is null;
+        float bias = main ? 0f : 0.035f;
+        int segs = m.IsOpen ? m.Count - 1 : m.Count;
+        float[] b = main ? [-1f, -0.94f, -0.5f, -0.03f, 0.03f, 0.5f, 0.94f, 1f] : [-1f, -0.92f, -0.03f, 0.03f, 0.92f, 1f];
+        float slab = 1.15f;
+        bool GroundSeg(int idx)
         {
-            int n = Math.Max(1, (int)MathF.Ceiling((rb - ra) / 2f));
-            for (int k = 0; k < n; k++)
-            {
-                float s0 = ra + (rb - ra) * k / n, s1 = ra + (rb - ra) * (k + 1) / n;
-                float sm = (s0 + s1) / 2, um = UAtS(sm);
-                var a = m.PositionAt(s0, 0);
-                float half0 = a.Half, half1 = m.PositionAt(s1, 0).Half;
-                var sec = SectionAt(um);
+            idx = ((idx % segs) + segs) % segs;
+            float uu1 = idx + 1 < m.Count ? m.U[idx + 1] : m.Data.Points.Length;
+            return m.HasGroundAtU((m.U[idx] + uu1) * 0.5f);
+        }
+        bool prevGround = m.IsOpen || GroundSeg(segs - 1);
+        for (int i = 0; i < segs; i++)
+        {
+            float s0 = m.S[i], s1 = i + 1 < m.Count ? m.S[i + 1] : m.Length;
+            float u1 = i + 1 < m.Count ? m.U[i + 1] : m.Data.Points.Length;
+            if (s1 - s0 < 1e-3f) continue;
+            float um = (m.U[i] + u1) * 0.5f;
+            bool ground = m.HasGroundAtU(um);
+            if (!ground) { prevGround = false; continue; }
+            bool lastOfRun = i + 1 < segs ? !GroundSeg(i + 1) : (!m.IsOpen && !GroundSeg(0));
+            int secIx = SectionIndexAt(m.Data, um);
+            var sec = m.Data.Sections[secIx];
+            var pl0 = m.PositionAt(s0, 0); var pl1 = m.PositionAt(s1, 0);
+            float h0 = pl0.Half, h1 = pl1.Half;
+            var mesh = M(Layer.Road, P(m, (s0 + s1) / 2, 0));
 
-                // lateral cells: left edge strip, lanes, centre line, right edge strip
-                float[] b = [-1f, -0.94f, -0.5f, -0.03f, 0.03f, 0.5f, 0.94f, 1f];
-                for (int j = 0; j < b.Length - 1; j++)
+            // lateral cells of the road
+            for (int j = 0; j < b.Length - 1; j++)
+            {
+                float l0 = b[j], l1 = b[j + 1], lm = (l0 + l1) / 2;
+                var surf = SurfaceAt(m.Data, um, lm);
+                Color col = Surf(surf, i + j, (s0 + s1) / 2);
+                bool edgeCell = j == 0 || j == b.Length - 2;
+                if (surf == RallySurface.Road)
                 {
-                    float l0 = b[j], l1 = b[j + 1], lm = (l0 + l1) / 2;
-                    var surf = SurfaceAt(um, lm);
-                    Color col = Surf(surf, k + j, sm);
-                    if (surf == RallySurface.Road)
-                    {
-                        if (j is 0 or 6) col = EdgeCream;
-                        else if (j == 3) col = (k / 2) % 2 == 0 ? LaneWhite : RoadA;
-                        else if (j is 1 or 5 && k % 2 == 1) col = RoadA.Darkened(0.04f);
-                    }
-                    else if (j is 0 or 6 && surf != RallySurface.Boost) col = col.Lerp(EdgeCream, 0.45f);
-                    float y = 0.0f;
-                    _road.Quad(P(s0, l0 * half0) + up * y, P(s0, l1 * half0) + up * y, P(s1, l1 * half1) + up * y, P(s1, l0 * half1) + up * y, col, false, up);
+                    if (edgeCell) col = EdgeCream with { A = 0.8f };
+                    else if (Math.Abs(lm) < 0.05f) col = (i / 2) % 2 == 0 ? LaneWhite with { A = 0.7f } : RoadA with { A = 0.78f };
+                    else if (i % 2 == 1) col = RoadA.Darkened(0.04f) with { A = 0.78f };
                 }
+                else if (edgeCell && surf != RallySurface.Boost) col = col.Lerp(EdgeCream, 0.45f) with { A = col.A };
+                var yb = up * bias;
+                mesh.Surf = surf switch { RallySurface.Road => RallySurfaces.Asphalt, RallySurface.Snow or RallySurface.DeepSnow => RallySurfaces.Packed, RallySurface.Ice => RallySurfaces.Ice, RallySurface.Slush => RallySurfaces.Packed, RallySurface.Mud => RallySurfaces.Cobbles, _ => 0 };
+                if (surf == RallySurface.Road && edgeCell)
+                {
+                    // festive kerb: red and white blocks every 1.5 m, a little raised paint line
+                    int nk = Math.Max(1, (int)MathF.Round((s1 - s0) / 1.5f));
+                    for (int q = 0; q < nk; q++)
+                    {
+                        float ta = (float)q / nk, tb = (float)(q + 1) / nk;
+                        float sa = s0 + (s1 - s0) * ta, sb = s0 + (s1 - s0) * tb;
+                        float ha = h0 + (h1 - h0) * ta, hb = h0 + (h1 - h0) * tb;
+                        bool red = ((i * 131 + q) & 1) == 0;
+                        var kc = (red ? new Color("D9342B") : new Color("F7F2E8")) with { A = 0.7f };
+                        mesh.Quad(P(m, sa, l0 * ha) + yb, P(m, sa, l1 * ha) + yb, P(m, sb, l1 * hb) + yb, P(m, sb, l0 * hb) + yb, kc, false, up);
+                    }
+                    continue;
+                }
+                mesh.Quad(P(m, s0, l0 * h0) + yb, P(m, s0, l1 * h0) + yb, P(m, s1, l1 * h1) + yb, P(m, s1, l0 * h1) + yb, col, false, up);
+                if (surf == RallySurface.Road && !edgeCell && Math.Abs(lm) > 0.2f && Math.Abs(lm) < 0.4f)
+                {
+                    // worn tyre tracks: two darker strips along each lane
+                    var yt = up * 0.012f;
+                    foreach (float tc in new[] { lm - 0.07f, lm + 0.07f })
+                    {
+                        var tcol = new Color("1E1B2B") with { A = 0.62f };
+                        mesh.Quad(P(m, s0, (tc - 0.022f) * h0) + yb + yt, P(m, s0, (tc + 0.022f) * h0) + yb + yt, P(m, s1, (tc + 0.022f) * h1) + yb + yt, P(m, s1, (tc - 0.022f) * h1) + yb + yt, tcol, false, up);
+                    }
+                }
+            }
 
-                // sides
-                Side(s0, s1, half0, half1, right: false, sec.LeftEdge, sec.ShoulderWidth, k);
-                Side(s0, s1, half0, half1, right: true, sec.RightEdge, sec.ShoulderWidth, k);
-            }
-            // end caps (the lip of a ramp, the edge of a ravine, the drop under the road)
-            foreach (var (sEnd, flip) in new[] { (ra, true), (rb, false) })
+            // verge, cornice, slab sides and underside
+            float outerL = h0, outerR = h0;
+            float oL1 = h1, oR1 = h1;
+            bool tunnel = sec.Ceiling > 0;
+            for (int side = -1; side <= 1; side += 2)
             {
-                if (ra <= 0.01f && flip) continue;                       // the start of the lap is not a cliff
-                if (rb >= m.Length - 0.01f && !flip) continue;
-                float half = m.PositionAt(sEnd, 0).Half;
-                var l = P(sEnd, -half); var r = P(sEnd, half);
-                var ld = new Vector3(l.X, GroundY, l.Z); var rd = new Vector3(r.X, GroundY, r.Z);
-                var fwd = new Vector3(m.PositionAt(sEnd, 0).Tx, 0, m.PositionAt(sEnd, 0).Tz) * (flip ? -1 : 1);
-                _road.Quad(l, r, rd, ld, SkirtDark, false, fwd);
+                var edge = side < 0 ? sec.LeftEdge : sec.RightEdge;
+                float e0 = h0, e1 = h1;
+                if (edge == RallyEdge.Verge && !tunnel)
+                {
+                    float lim0 = m.VergeLimit(secIx, h0), lim1 = m.VergeLimit(secIx, h1);
+                    var vc = Verge(sec.VergeGround, i);
+                    var yb = up * (bias - 0.02f);
+                    mesh.Surf = sec.VergeGround == "frozen" ? RallySurfaces.Ice : sec.VergeGround == "rock" ? RallySurfaces.Cobbles : RallySurfaces.Snow;
+                    mesh.Quad(P(m, s0, side * h0) + yb, P(m, s0, side * lim0) + yb, P(m, s1, side * lim1) + yb, P(m, s1, side * h1) + yb, vc, false, up);
+                    // rounded cornice: a bevel down and in, in the same snow
+                    var c0 = P(m, s0, side * (lim0 + 0.45f)) + up * (bias - 0.55f); var c1 = P(m, s1, side * (lim1 + 0.45f)) + up * (bias - 0.55f);
+                    var t0 = P(m, s0, side * lim0) + yb; var t1 = P(m, s1, side * lim1) + yb;
+                    var outward = (P(m, s0, side * (lim0 + 1f)) - P(m, s0, side * lim0)).Normalized() + up * 0.6f;
+                    mesh.Quad(t0, c0, c1, t1, vc.Darkened(0.04f), false, outward);
+                    e0 = lim0 + 0.45f; e1 = lim1 + 0.45f;
+                    if (sec.VergeGround == "frozen") mesh.Quad(c0, c0 - up * 0.6f, c1 - up * 0.6f, c1, new Color("9FD4F2"), false, outward);
+                }
+                else if (edge is RallyEdge.Wall or RallyEdge.Shoulder) { LegacyWall(m, s0, s1, h0, h1, side, edge, sec, i); }
+                if (side < 0) { outerL = e0; oL1 = e1; } else { outerR = e0; oR1 = e1; }
             }
+            // the slab: side faces (icing band over gingerbread) and the underside
+            mesh.Surf = RallySurfaces.Gingerbread;
+            var dk = DeckUnder;
+            var l0b = P(m, s0, -outerL) + up * (bias - 0.55f); var l1b = P(m, s1, -oL1) + up * (bias - 0.55f);
+            var r0b = P(m, s0, outerR) + up * (bias - 0.55f); var r1b = P(m, s1, oR1) + up * (bias - 0.55f);
+            var l0d = l0b - up * (slab - 0.55f); var l1d = l1b - up * (slab - 0.55f); var r0d = r0b - up * (slab - 0.55f); var r1d = r1b - up * (slab - 0.55f);
+            var l0m = l0b - up * 0.32f; var l1m = l1b - up * 0.32f; var r0m = r0b - up * 0.32f; var r1m = r1b - up * 0.32f;
+            var rightN = P(m, (s0 + s1) / 2, 1f) - P(m, (s0 + s1) / 2, 0f); rightN = new Vector3(rightN.X, 0, rightN.Z).Normalized();
+            mesh.Quad(l0b, l1b, l1m, l0m, Icing, false, -rightN).Quad(l0m, l1m, l1d, l0d, DeckBrown, false, -rightN);
+            mesh.Quad(r0b, r1b, r1m, r0m, Icing, false, rightN).Quad(r0m, r1m, r1d, r0d, DeckBrown, false, rightN);
+            mesh.Quad(l0d, l1d, r1d, r0d, dk, false, -up);
+            // end caps (the lip of a ramp, the edge of a ravine)
+            if (!prevGround) DeckCap(m, s0, outerL, outerR, slab, flip: true, mesh);
+            if (lastOfRun) DeckCap(m, s1, oL1, oR1, slab, flip: false, mesh);
+            mesh.Surf = 0;
+            prevGround = true;
         }
     }
 
-    private void Side(float s0, float s1, float half0, float half1, bool right, RallyEdge edge, float shoulder, int k)
+    private void DeckCap(RallyTrackModel m, float s, float oL, float oR, float slab, bool flip, MgMesh mesh)
     {
-        float sg = right ? 1 : -1;
         var up = Vector3.Up;
-        float outer0 = half0, outer1 = half1;
-        if (edge == RallyEdge.Shoulder)
-        {
-            // deep snow beside the road, a wall at its outer edge
-            float w0 = half0 + shoulder, w1 = half1 + shoulder;
-            _road.Quad(P(s0, sg * half0) - up * 0.04f, P(s0, sg * w0) - up * 0.04f, P(s1, sg * w1) - up * 0.04f, P(s1, sg * half1) - up * 0.04f, DeepC, false, up);
-            outer0 = w0; outer1 = w1;
-        }
-        if (edge is RallyEdge.Wall or RallyEdge.Shoulder)
-        {
-            float th = 0.55f, ht = edge == RallyEdge.Wall ? 1.1f : 0.8f;
-            var c = (k / 2) % 2 == 0 ? Mg.Red : Mg.Snow;
-            Vector3 i0 = P(s0, sg * outer0), i1 = P(s1, sg * outer1);
-            Vector3 o0 = P(s0, sg * (outer0 + th)), o1 = P(s1, sg * (outer1 + th));
-            Vector3 h = up * ht;
-            var inward = (P(s0, sg * (outer0 - 1)) - i0).Normalized();
-            _walls.Quad(i0, i1, i1 + h, i0 + h, c, false, inward);                                   // face toward the road
-            _walls.Quad(i0 + h, i1 + h, o1 + h, o0 + h, c.Lightened(0.1f), false, up);               // top
-            _walls.Quad(o0, o1, o1 + h, o0 + h, c.Darkened(0.12f), false, -inward);                  // outside
-            // skirt down to the ground under the wall (a causeway on raised stretches)
-            SkirtQuad(o0, o1, -inward);
-        }
-        else
-        {
-            // open edge: a thin curb and a post every few metres so the rim reads from far away
-            Vector3 i0 = P(s0, sg * half0), i1 = P(s1, sg * half1), o0 = P(s0, sg * (half0 + 0.5f)), o1 = P(s1, sg * (half1 + 0.5f));
-            _road.Quad(i0, o0, o1, i1, k % 2 == 0 ? Mg.Gold : Mg.Snow, false, up);
-            var outward = (o0 - i0).Normalized();
-            SkirtQuad(o0, o1, outward);
-            if (k % 3 == 0) _walls.Cyl(0.16f, 0.2f, 1.1f, o0 + up * 0.55f, k % 6 == 0 ? Mg.Red : Mg.Snow, 8).Sphere(0.24f, o0 + up * 1.15f, Mg.Gold, null, 8);
-        }
+        // not the start line of the lap or the mouth of a road that continues
+        var pl = m.PositionAt(s, 0);
+        var fwd = new Vector3(pl.Tx, 0, pl.Tz) * (flip ? -1 : 1);
+        var a = P(m, s, -oL) + up * -0.55f; var c = P(m, s, oR) + up * -0.55f;
+        var a0 = P(m, s, -oL); var c0 = P(m, s, oR);
+        mesh.Quad(a0 + up * -0.0f, c0, c + up * 0f, a, Icing, false, fwd);
+        mesh.Quad(a, c, c - up * (slab - 0.55f), a - up * (slab - 0.55f), DeckBrown, false, fwd);
     }
 
-    /// <summary>A vertical face from the top edge a-b down to the snow field, facing <paramref name="facing"/>.</summary>
-    private void SkirtQuad(Vector3 a, Vector3 b, Vector3 facing)
+    private void LegacyWall(RallyTrackModel m, float s0, float s1, float h0, float h1, int side, RallyEdge edge, RallySection sec, int k)
     {
-        float top = Math.Min(a.Y, b.Y);
-        if (top - GroundY < 0.12f) return;
-        _walls.Quad(a, b, new Vector3(b.X, GroundY, b.Z), new Vector3(a.X, GroundY, a.Z), Skirt, false, facing);
+        var up = Vector3.Up;
+        float outer0 = h0, outer1 = h1;
+        if (edge == RallyEdge.Shoulder) { outer0 += sec.ShoulderWidth; outer1 += sec.ShoulderWidth; }
+        float th = 0.55f, ht = edge == RallyEdge.Wall ? 1.1f : 0.8f;
+        var c = (k / 2) % 2 == 0 ? Mg.Red : Mg.Snow;
+        var mesh = M(Layer.Decor, P(m, s0, 0));
+        Vector3 i0 = P(m, s0, side * outer0), i1 = P(m, s1, side * outer1), o0 = P(m, s0, side * (outer0 + th)), o1 = P(m, s1, side * (outer1 + th));
+        Vector3 h = up * ht;
+        var inward = (P(m, s0, side * (outer0 - 1)) - i0).Normalized();
+        mesh.Quad(i0, i1, i1 + h, i0 + h, c, false, inward).Quad(i0 + h, i1 + h, o1 + h, o0 + h, c.Lightened(0.1f), false, up).Quad(o0, o1, o1 + h, o0 + h, c.Darkened(0.12f), false, -inward);
     }
 
-    // ------------------------------------------------------------------ gaps (ravines) and the snow field
+    // ------------------------------------------------------------------ pylons under raised roads
 
-    private readonly List<(Vector2 C, Vector2 T, float HL, float HW)> _gapBoxes = new();
+    /// <summary>Support columns built under bridges (crossings and spans); raised road elsewhere sits on a snow embankment.</summary>
+    public int SupportCount { get; private set; }
 
-    private void BuildGapsAndGround()
+    private void BuildSupports(RallyTrackModel m)
     {
-        var m = Model;
-        foreach (var g in m.Data.Gaps)
+        var up = Vector3.Up;
+        bool old = Args.Has("rally-old-supports");     // the earlier pylon-forest rules, for before / after comparisons
+        float step = old ? 14f : 20f;      // a trestle bent every 20 m, and only where the road truly spans open air (a crossing); embankments carry the rest
+        float slab = 1.15f;
+        for (float s = step * 0.5f; s < m.Length; s += step)
         {
-            float sa = m.SAtU(g.U0), sb = m.SAtU(g.U1);
-            var pa = m.PositionAt(sa, 0); var pb = m.PositionAt(sb, 0);
-            var c = new Vector2((pa.X + pb.X) / 2, (pa.Z + pb.Z) / 2);
-            var t = new Vector2(pb.X - pa.X, pb.Z - pa.Z);
-            float len = t.Length();
-            if (len < 0.5f) continue;
-            t /= len;
-            float hw = Math.Max(pa.Half, pb.Half) + 2.5f;
-            _gapBoxes.Add((c, t, len / 2, hw));
-            // the pit: four walls and a dark floor under the cut-out
-            var n = new Vector2(-t.Y, t.X);
-            Vector3 V(float al, float ac, float y) => new(c.X + t.X * al + n.X * ac, y, c.Y + t.Y * al + n.Y * ac);
-            float hl = len / 2, bottom = GroundY - 10f;
-            Color wallTop = new("4B3F8F"), wallBot = new("1E1840");
-            void Wall(Vector3 p0, Vector3 p1, Vector3 facing)
+            float u = UAtS(m, s);
+            if (!m.HasGroundAtU(u)) continue;
+            int secIx = SectionIndexAt(m.Data, u);
+            if (m.Data.Sections[secIx].Ceiling > 0 && m.Parent is null && false) continue;
+            var pl = m.PositionAt(s, 0);
+            float half = pl.Half;
+            var l = P(m, s, -half * 0.58f); var r = P(m, s, half * 0.58f);
+            float tl = Terrain.Height(l.X, l.Z), tr = Terrain.Height(r.X, r.Z);
+            float deckBottom = pl.Y - slab;
+            if (deckBottom - Math.Min(tl, tr) < (old ? 1.6f : 3.4f)) continue;
+            SupportCount += 2;
+            // a cross beam under the deck and two gingerbread columns with icing rings
+            var mid = (l + r) / 2;
+            var mesh = M(Layer.Decor, mid);
+            mesh.Surf = RallySurfaces.Gingerbread;
+            float yaw = Mathf.Atan2(-(r - l).Z, (r - l).X);
+            float w = (r - l).Length() + 2.4f;
+            mesh.Box(new Vector3(w, 0.8f, 1.7f), new Vector3(mid.X, deckBottom - 0.4f, mid.Z), DeckBrown, new Vector3(0, Mathf.RadToDeg(yaw), 0));
+            mesh.Box(new Vector3(w + 0.2f, 0.18f, 1.9f), new Vector3(mid.X, deckBottom - 0.82f, mid.Z), Icing, new Vector3(0, Mathf.RadToDeg(yaw), 0));
+            foreach (var (p, th) in new[] { (l, tl), (r, tr) })
             {
-                var d0 = new Vector3(p0.X, bottom, p0.Z); var d1 = new Vector3(p1.X, bottom, p1.Z);
-                var mid0 = new Vector3(p0.X, (GroundY + bottom) / 2, p0.Z); var mid1 = new Vector3(p1.X, (GroundY + bottom) / 2, p1.Z);
-                _pit.Quad(p0, p1, mid1, mid0, wallTop, false, facing).Quad(mid0, mid1, d1, d0, wallBot, false, facing);
+                float top = deckBottom - 0.8f, bot = th - 0.4f, hgt = top - bot;
+                float rad = hgt > 14f ? 0.85f : 0.62f;
+                int bands = Math.Max(1, (int)MathF.Round(hgt / 2.4f));
+                float bh = hgt / bands;
+                for (int k = 0; k < bands; k++)
+                {
+                    mesh.Cyl(rad, rad, bh, new Vector3(p.X, bot + bh * (k + 0.5f), p.Z), Gingerbread, 8, null, false);
+                    mesh.Cyl(rad + 0.09f, rad + 0.09f, 0.28f, new Vector3(p.X, bot + bh * k + 0.14f, p.Z), Icing, 8, null, true);
+                }
+                mesh.Cyl(rad + 0.09f, rad + 0.09f, 0.28f, new Vector3(p.X, top - 0.14f, p.Z), Icing, 8);
+                mesh.Cyl(rad * 1.5f, rad * 1.7f, 0.7f, new Vector3(p.X, th + 0.1f, p.Z), Mg.Snow, 10);
             }
-            Wall(V(-hl, -hw, GroundY), V(-hl, hw, GroundY), new Vector3(t.X, 0, t.Y));
-            Wall(V(hl, -hw, GroundY), V(hl, hw, GroundY), new Vector3(-t.X, 0, -t.Y));
-            Wall(V(-hl, -hw, GroundY), V(hl, -hw, GroundY), new Vector3(n.X, 0, n.Y));
-            Wall(V(-hl, hw, GroundY), V(hl, hw, GroundY), new Vector3(-n.X, 0, -n.Y));
-            _pit.Quad(V(-hl, -hw, bottom), V(hl, -hw, bottom), V(hl, hw, bottom), V(-hl, hw, bottom), new Color("120E2A"), false, Vector3.Up);
+            // tall pylons get an X brace between the pair
+            float tallest = deckBottom - Math.Min(tl, tr);
+            if (tallest > 9f)
+            {
+                float y0 = Math.Min(tl, tr) + 1f, y1 = deckBottom - 2f;
+                var dl = new Vector3(l.X, y0, l.Z); var dr = new Vector3(r.X, y1, r.Z);
+                Brace(mesh, dl, dr); Brace(mesh, new Vector3(l.X, y1, l.Z), new Vector3(r.X, y0, r.Z));
+            }
+            mesh.Surf = 0;
         }
+        _ = up;
+    }
 
-        var mat = Mg.Mat("rally_ground");
-        mat.SetShaderParameter("gap_count", Math.Min(4, _gapBoxes.Count));
-        var a = new Godot.Collections.Array<Vector4>(); var bb = new Godot.Collections.Array<Vector4>();
-        for (int i = 0; i < 4; i++)
+    private static void Brace(MgMesh mesh, Vector3 a, Vector3 b)
+    {
+        var d = b - a; float len = d.Length();
+        if (len < 0.1f) return;
+        var z = d / len;
+        var x = z.Cross(Vector3.Up); if (x.LengthSquared() < 1e-4f) x = Vector3.Right; x = x.Normalized();
+        var y = z.Cross(x).Normalized();
+        mesh.Add(new BoxMesh { Size = new Vector3(0.32f, 0.32f, len) }, new Transform3D(new Basis(x, y, z), (a + b) / 2), DeckBrown);
+    }
+
+    // ------------------------------------------------------------------ the snow field
+
+    private void BuildTerrainNode()
+    {
+        var chunks = Terrain.BuildChunks();
+        var mat = RallySurfaces.Apply(Mg.Mat("rally_snow"));
+        if (_night) { mat.SetShaderParameter("snow", new Color("B8C6EA")); mat.SetShaderParameter("shade", new Color("5C6BA8")); }
+        var tnode = new Node3D { Name = "Terrain" };
+        Root.AddChild(tnode);
+        foreach (var (mesh, centre) in chunks)
         {
-            if (i < _gapBoxes.Count)
-            {
-                var g = _gapBoxes[i];
-                a.Add(new Vector4(g.C.X, g.C.Y, g.T.X, g.T.Y)); bb.Add(new Vector4(g.HL, g.HW, 0, 0));
-            }
-            else { a.Add(Vector4.Zero); bb.Add(Vector4.Zero); }
+            mesh.SurfaceSetMaterial(0, mat);
+            // snow receives the shadows of the drifts, props and pylons, and the tall ground casts onto the road below
+            tnode.AddChild(new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, GIMode = GeometryInstance3D.GIModeEnum.Disabled });
         }
-        mat.SetShaderParameter("gap_a", a);
-        mat.SetShaderParameter("gap_b", bb);
-        if (_night)
+        // beyond the terrain mesh: a flat plane so the horizon is never bare
+        var plane = new MeshInstance3D
         {
-            mat.SetShaderParameter("snow", new Color("A8B8DE"));
-            mat.SetShaderParameter("snow_far", new Color("7B88BC"));
-        }
-        var cx = (Min.X + Max.X) / 2; var cz = (Min.Y + Max.Y) / 2;
-        Root.AddChild(new MeshInstance3D
-        {
-            Name = "Snow", Mesh = new PlaneMesh { Size = new Vector2(2600, 2600) }, MaterialOverride = mat,
-            Position = new Vector3(cx, GroundY, cz), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            ExtraCullMargin = 4000,
-        });
+            Name = "FarSnow", Mesh = new PlaneMesh { Size = new Vector2(6000, 6000) }, MaterialOverride = mat,
+            Position = new Vector3((Terrain.MinX + Terrain.MaxX) / 2, -0.2f, (Terrain.MinZ + Terrain.MaxZ) / 2), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 4000,
+        };
+        Root.AddChild(plane);
     }
 
     // ------------------------------------------------------------------ start / finish, grid, gates
@@ -308,6 +449,7 @@ public sealed partial class RallyTrackScene
         float sS = m.StartS;
         float half = m.PositionAt(sS, 0).Half;
         var up = Vector3.Up;
+        var road = M(Layer.Road, StartPos);
 
         // chequered line across the road
         int cols = Math.Max(8, (int)(half * 2 / 1.1f));
@@ -316,11 +458,11 @@ public sealed partial class RallyTrackScene
             {
                 float l0 = -half + 2 * half * c / cols, l1 = -half + 2 * half * (c + 1) / cols;
                 float s0 = sS - 1 + rw, s1 = sS + rw;
-                var col = (c + rw) % 2 == 0 ? Colors.White : new Color("2A2140");
-                _road.Quad(P(s0, l0) + up * 0.05f, P(s0, l1) + up * 0.05f, P(s1, l1) + up * 0.05f, P(s1, l0) + up * 0.05f, col, false, up);
+                var col = ((c + rw) % 2 == 0 ? Colors.White : new Color("2A2140")) with { A = 0.7f };
+                road.Quad(P(m, s0, l0) + up * 0.05f, P(m, s0, l1) + up * 0.05f, P(m, s1, l1) + up * 0.05f, P(m, s1, l0) + up * 0.05f, col, false, up);
             }
 
-        // grid boxes: one white bracket per slot (up to the number of players)
+        // grid boxes: one white bracket per slot
         for (int slot = 0; slot < Math.Max(4, Math.Min(36, players)); slot++)
         {
             var (gs, gd) = m.GridSlot(slot);
@@ -328,19 +470,20 @@ public sealed partial class RallyTrackScene
             void Line(float ds0, float dd0, float ds1, float dd1)
             {
                 float t = 0.12f;
-                _road.Quad(P(gs + ds0, gd + dd0 - t) + up * 0.04f, P(gs + ds0, gd + dd0 + t) + up * 0.04f, P(gs + ds1, gd + dd1 + t) + up * 0.04f, P(gs + ds1, gd + dd1 - t) + up * 0.04f, new Color("F2EEF7"), false, up);
+                road.Quad(P(m, gs + ds0, gd + dd0 - t) + up * 0.04f, P(m, gs + ds0, gd + dd0 + t) + up * 0.04f, P(m, gs + ds1, gd + dd1 + t) + up * 0.04f, P(m, gs + ds1, gd + dd1 - t) + up * 0.04f, new Color("F2EEF7") with { A = 0.7f }, false, up);
             }
-            Line(-bl / 2, -bw / 2, -bl / 2, bw / 2);   // rear
+            Line(-bl / 2, -bw / 2, -bl / 2, bw / 2);
             Line(-bl / 2, -bw / 2, bl / 2 * 0.2f, -bw / 2);
             Line(-bl / 2, bw / 2, bl / 2 * 0.2f, bw / 2);
         }
 
-        // the gantry
+        // the gantry: candy-striped pillars and a beam with a chequered banner and a golden star
         float gh = 7.5f;
-        var l = P(sS, -half - 1.2f); var r = P(sS, half + 1.2f);
+        var l = P(m, sS, -half - 1.2f); var r = P(m, sS, half + 1.2f);
         var fwd = new Vector3(StartDir.X, 0, StartDir.Z);
+        var dec = M(Layer.Decor, StartPos);
         foreach (var p in new[] { l, r })
-            for (int k = 0; k < 8; k++) _decor.Cyl(0.45f, 0.45f, gh / 8f, p + up * (gh / 8f * (k + 0.5f)), k % 2 == 0 ? Mg.Red : Mg.Snow, 10);
+            for (int k = 0; k < 8; k++) dec.Cyl(0.45f, 0.45f, gh / 8f, p + up * (gh / 8f * (k + 0.5f)), k % 2 == 0 ? Mg.Red : Mg.Snow, 10);
         var mid = (l + r) / 2 + up * gh;
         float span = (r - l).Length();
         var yaw = Mathf.Atan2(-(r - l).Z, (r - l).X);
@@ -348,9 +491,8 @@ public sealed partial class RallyTrackScene
         {
             float f = (k + 0.5f) / 14f;
             var pos = l.Lerp(r, f) + up * (gh + 0.5f);
-            _decor.Box(new Vector3(span / 14f, 1.4f, 1.4f), pos, k % 2 == 0 ? Mg.Red : Mg.Snow, new Vector3(0, Mathf.RadToDeg(yaw), 0));
+            dec.Box(new Vector3(span / 14f, 1.4f, 1.4f), pos, k % 2 == 0 ? Mg.Red : Mg.Snow, new Vector3(0, Mathf.RadToDeg(yaw), 0));
         }
-        // chequered banner under the beam
         int bc = 14;
         for (int rr = 0; rr < 2; rr++)
             for (int c = 0; c < bc; c++)
@@ -358,81 +500,24 @@ public sealed partial class RallyTrackScene
                 var a0 = l.Lerp(r, c / (float)bc) + up * (gh - 0.2f - rr * 0.9f);
                 var a1 = l.Lerp(r, (c + 1) / (float)bc) + up * (gh - 0.2f - rr * 0.9f);
                 var col = (c + rr) % 2 == 0 ? Colors.White : new Color("2A2140");
-                _decor.Quad(a0, a1, a1 - up * 0.9f, a0 - up * 0.9f, col, true, fwd);
+                dec.Quad(a0, a1, a1 - up * 0.9f, a0 - up * 0.9f, col, true, fwd);
             }
-        _decor.Sphere(0.9f, mid + up * 1.4f, Mg.Gold, null, 12);
-        _ = mid;
+        dec.Star(1.1f, 0.5f, 0.4f, mid + up * 1.7f, Mg.Gold, 5, new Vector3(0, Mathf.RadToDeg(yaw) + 90, 0));
+        AddSite(mid + up * 2f, new Color("FFE2A8"), 22f, 2.5f);
 
-        // gift stacks as the grandstands on both sides of the start straight
-        for (int side = -1; side <= 1; side += 2)
-            for (int i = 0; i < 9; i++)
-            {
-                float s = sS - 30 + i * 8f;
-                float hh = 1.3f + Mg.Hash(i * 7 + (side + 2)) * 1.9f;
-                var p = P(s, side * (half + 5.5f + (i % 2) * 1.4f));
-                _decor.Gift(new Vector3(p.X, p.Y, p.Z), new Vector3(2.8f, hh, 2.8f), Mg.Party[(i + side + 3) % 6], i % 2 == 0 ? Mg.Gold : Mg.Snow, i * 31);
-            }
-
-        // checkpoint gates: a pair of striped poles and a flag
+        // checkpoint gates: a pair of striped poles and a golden knob
         for (int i = 0; i < m.Data.Checkpoints.Length; i++)
         {
             float s = m.SAtU(m.Data.Checkpoints[i].U);
             var pl = m.PositionAt(s, 0);
             foreach (int sd in new[] { -1, 1 })
             {
-                var p = P(s, sd * (pl.Half + 0.8f));
-                for (int k = 0; k < 5; k++) _decor.Cyl(0.13f, 0.13f, 0.6f, p + up * (0.3f + k * 0.6f), k % 2 == 0 ? Mg.Red : Mg.Snow, 8);
-                _decor.Sphere(0.2f, p + up * 3.1f, Mg.Gold, null, 8);
+                var p = P(m, s, sd * (pl.Half + 0.8f));
+                var gm = M(Layer.Decor, p);
+                for (int k = 0; k < 5; k++) gm.Cyl(0.13f, 0.13f, 0.6f, p + up * (0.3f + k * 0.6f), k % 2 == 0 ? Mg.Red : Mg.Snow, 8);
+                M(Layer.Glow, p).Sphere(0.22f, p + up * 3.1f, Mg.Gold, null, 8);
             }
         }
-    }
-
-    // ------------------------------------------------------------------ scenery
-
-    private void BuildScenery()
-    {
-        var m = Model;
-        int n = 0;
-        for (float s = 0; s < m.Length; s += 15.5f)
-        {
-            for (int side = -1; side <= 1; side += 2)
-            {
-                n++;
-                float hs = Mg.Hash(n * 13 + 5), hd = Mg.Hash(n * 29 + 7), hk = Mg.Hash(n * 17 + 3);
-                var pl = m.PositionAt(s + hs * 8, 0);
-                var sec = SectionAt(UAtS(s));
-                float reach = pl.Half + (side > 0 ? (sec.RightEdge == RallyEdge.Shoulder ? sec.ShoulderWidth : 0) : (sec.LeftEdge == RallyEdge.Shoulder ? sec.ShoulderWidth : 0)) + 3.2f + hd * 13f;
-                var pos = P(s + hs * 8, side * reach);
-                if (TooClose(pos, s + hs * 8)) continue;
-                pos.Y = GroundY;
-                float elevation = P(s + hs * 8, 0).Y - GroundY;
-                if (elevation > 0.5f) continue;                         // no trees growing out of a causeway wall
-                if (hk < 0.58f) _decor.Pine(pos, 3f + Mg.Hash(n * 5) * 3.2f, 1.2f + Mg.Hash(n * 11) * 0.7f, hk < 0.2f ? Mg.DeepPine : Mg.Pine);
-                else if (hk < 0.75f) _decor.CandyCane(pos, 2.3f, 0.14f, Mg.Hash(n) * 360);
-                else if (hk < 0.9f) _decor.Gift(pos, new Vector3(1.4f, 1.1f, 1.4f) * (0.8f + Mg.Hash(n * 3) * 0.7f), Mg.Party[n % 6], Mg.Gold, n * 37);
-                else
-                {
-                    _decor.Sphere(0.85f, pos + new Vector3(0, 0.8f, 0), Mg.Snow, null, 10).Sphere(0.6f, pos + new Vector3(0, 1.9f, 0), Mg.Snow, null, 10).Sphere(0.42f, pos + new Vector3(0, 2.75f, 0), Mg.Snow, null, 10);
-                    _decor.Cyl(0.0f, 0.1f, 0.5f, pos + new Vector3(0, 2.75f, 0.45f), Mg.Tangerine, 8, new Vector3(90, 0, 0)).Cyl(0.3f, 0.34f, 0.4f, pos + new Vector3(0, 3.3f, 0), Mg.Red, 10);
-                }
-            }
-        }
-    }
-
-    private bool TooClose(Vector3 p, float s)
-    {
-        // any other stretch of the lap (more than 90 m away along it) within a wall-plus-margin of this spot rules it out
-        var m = Model;
-        for (int i = 0; i < m.Count; i++)
-        {
-            float ds = Math.Abs(m.S[i] - s);
-            ds = Math.Min(ds, m.Length - ds);
-            if (ds < 90f) continue;
-            float dx = m.X[i] - p.X, dz = m.Z[i] - p.Z;
-            float need = m.Half[i] + 9f;
-            if (dx * dx + dz * dz < need * need) return true;
-        }
-        return false;
     }
 
     // ------------------------------------------------------------------ item boxes
@@ -449,7 +534,7 @@ public sealed partial class RallyTrackScene
         mesh.Box(new Vector3(0.96f, 0.96f, 0.2f), Vector3.Zero, new Color("FFC93C"));
         mesh.Box(new Vector3(0.2f, 0.96f, 0.96f), Vector3.Zero, new Color("FFC93C"));
         mesh.Sphere(0.2f, new Vector3(0, 0.55f, 0), new Color("FFC93C"), null, 8);
-        var mm = Mg.Multi(mesh.Build(), boxes.Length, Mg.Mat("mg_toon", ("shade_value", 0.9f)), "ItemBoxes");
+        var mm = Mg.Multi(mesh.Build(), boxes.Length, Mg.Mat("mg_toon", ("shade_value", 0.9f), ("emission", new Color(0.12f, 0.1f, 0.05f))), "ItemBoxes");
         for (int i = 0; i < boxes.Length; i++)
         {
             float s = m.SAtU(boxes[i].U);
@@ -473,5 +558,28 @@ public sealed partial class RallyTrackScene
             var basis = new Basis(Vector3.Up, (float)time * 1.6f + i).Rotated(Vector3.Right, 0.35f);
             Boxes.Multimesh.SetInstanceTransform(i, new Transform3D(basis, BoxPos[i] + new Vector3(0, bob, 0)));
         }
+    }
+
+    // ------------------------------------------------------------------ finishing
+
+    /// <summary>Turns every merged chunk into a node (shadows on for the road and decor, off for glow).</summary>
+    private void FinishChunks()
+    {
+        var road = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.09f), ("occlude_on", 0f)));
+        var decor = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f)));
+        var glow = Mg.Mat("rally_glow", ("energy", 2.4f));
+        var twinkle = Mg.Mat("rally_glow", ("energy", 2.6f), ("twinkle", 0.55f));
+        var holder = new Node3D { Name = "Chunks" };
+        Root.AddChild(holder);
+        foreach (var (key, mesh) in _chunks)
+        {
+            if (mesh.VertexCount == 0) continue;
+            var (layer, cx, cz) = key;
+            var mat = layer switch { Layer.Road => road, Layer.Decor => decor, Layer.Glow => glow, _ => twinkle };
+            var n = mesh.Instance(mat, $"{layer}_{cx}_{cz}");
+            n.CastShadow = layer is Layer.Road or Layer.Decor ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+            holder.AddChild(n);
+        }
+        _chunks.Clear();
     }
 }

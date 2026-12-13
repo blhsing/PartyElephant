@@ -1,141 +1,160 @@
-"""Snowplow | cab-over municipal truck with a rolled V mouldboard."""
-import math
+"""Snowplow | No. 8, open municipal rescue kart with a fixed hydraulic V-blade.
+
+Wheel_FL/FR/RL/RR spin freely about local X at their hubs.
+DriverSeat (0, .158, .381), SteeringGrip (0, -.170, .658) in Blender XYZ metres.
+Steer_FL/FR pivot about local Z at the front hubs through +/-22 degrees.
+"""
 import rally_common as c
-import rally_cars_kit as k
+import wkkit_cars_a as k
 
 ASSET = "car_snowplow"
-BUDGET = 2500
+BUDGET = 5000
 PAINT = "FF5B00"
-FRONT = (-.404, .659, .333, .29)
-REAR = (.866, .67, .36, .302)
-HIP = (.234, .744)
-BLADE = [(-1.202, .095), (-1.122, .211), (-1.032, .377),
-         (-.986, .549), (-1.015, .695), (-1.091, .786),
-         (-1.06, .824), (-.912, .768), (-.873, .552),
-         (-.917, .362), (-1.105, .095)]
-BLADE_HALF = 1.011
-VEE = .138
+AXLES = ((-.551, .632, .252, .229), (.79, .641, .26, .241))
+HIP = (.158, .381)
+OUTLET = (0, 1.257, .287)
+MANIFEST = k.manifest([1.72, 1.258, 2.516], HIP, OUTLET,
+                      "Fixed plow in travel position. Amber beacons behind the seat.")
+BLADE = [(-1.121, .092), (-1.043, .233), (-.981, .386), (-.968, .51),
+         (-1.009, .586), (-.961, .608), (-.902, .515), (-.917, .362), (-1.06, .092)]
 
 
-def mouldboard(m):
-    def point(x, y, z):
-        return (x, y-VEE*(1-abs(x)/BLADE_HALF), z)
-    m.stack([[point(x, y, z) for y, z in BLADE]
-             for x in (-BLADE_HALF, 0, BLADE_HALF)], "Silver")
-    m.stack([[point(x, y, z) for y, z in ((-1.224, .044), (-1.19, .14),
-                                          (-1.113, .14), (-1.117, .044))]
-             for x in (-BLADE_HALF, 0, BLADE_HALF)], "Rubber")
-    for s in k.SIDES:
-        # Retroreflective herringbone follows the concave face of the blade.
-        m.strip([[point(s*x, y-.007, z) for x in (0, 1.009)]
-                 for y, z in BLADE[2:5]], "Tread", reverse=s < 0)
-        for i in range(4):
-            m.strip([[point(s*(.01+i*.222+d+j), y-.014, z) for j in (0, .119)]
-                     for (y, z), d in zip(BLADE[2:5], (.169, .081, 0))],
-                    "Gold", reverse=s < 0)
-        # Hinge and telescoping lift ram stay behind the mouldboard.
-        m.block((s*.385, -.815, .39), (.114, .364, .136), "Rotor")
-        m.tube([(s*.418, -.709, .429), (s*.555, -.857, .586)], .069, "Gold", n=3)
-        m.tube([(s*.526, -.821, .551), (s*.679, -.97, .726)], .038, "Chrome", n=3)
-        m.profile((s*.672, -.948, .714), [(-.079, .059), (.079, .059)], "Steel", 4, 'X')
-        m.tube([(s*.945, -1.04, .785), (s*.945, -1.04, 1.084)], .021, "Berry", n=3)
-        m.ball((s*.945, -1.04, 1.101), (.045, .044, .053), "Amber", 6, 1)
+def point(x, y, z):
+    return x, y-.107*(1-abs(x)/.86), z
 
 
-def snowbank(m):
-    # The powder curls over the cutting edge, below the hazard markings.
+def powder(m, low):
+    # The drift thickens towards the vee. Turn the lower edge under and
+    # bury the ends in the scoop, leaving the warning band unobstructed.
     rows = []
-    for i in range(-5, 6):
-        x = i*.1836
-        y = -1.194-VEE*(1-abs(x)/BLADE_HALF)
-        h = (.385, .307, .328, .216, .23, .118)[abs(i)]
-        rows.append([(x, y+d, z) for d, z in ((-.042, .095), (-.064, .49*h+.056),
-                                               (.036, h), (.179, h*.78))])
+    for i in ([-7, -6, -4, -3, -1, 0, 1, 3, 4, 6, 7] if low else range(-7, 8)):
+        x = .113*i
+        r = (.118, .111, .091, .105, .093, .075, .058, .024)[abs(i)]
+        y = -1.067+.021*k.sin(2*i)
+        rows.append([point(x, y+(u+.31*v)*r, .137+.31*r+v*r)
+                     for u, v in c.circle(6 if low else 8)])
     m.stack(rows, "Powder")
+    # A second roll clings to the curled upper edge. Keep the centre low
+    # to leave the grille and both working lamps visible above it.
+    lip = []
+    for i in range(-6, 7, 2 if low else 1):
+        r = (.032, .041, .055, .046, .061, .051, .014)[abs(i)]
+        lip.append([point(i*.137, -.979+r*u, .603+r*(.86*v+.13*k.sin(i*2)))
+                    for u, v in c.circle(6 if low else 8)])
+    m.stack(lip, "Powder")
+    if not low:
+        for x, y, z, r in ((-.504, -1.07, .195, .09), (-.309, -1.029, .227, .104),
+                        (.037, -1.056, .241, .112), (.367, -1.068, .219, .097),
+                        (.588, -1.081, .176, .083)):
+            m.ball(point(x, y, z), (r*1.39, r*.83, r*.93), "Powder", 7, 3)
 
 
-def flag(m):
-    m.tube([(0, .707, 1.78), (0, .707, 2.15)], .019, "Steel", n=3)
-    # Diagonal candy bands converge to the point of a tapering pennant.
-    lower, upper = (0, .707, 1.948), (0, .707, 2.15)
-    for t, mat in ((.17, "Berry"), (.37, "Snow"), (.55, "Berry"), (.75, "Snow")):
-        a = (0, .707+.418*t, 1.948+.092*t)
-        b = (0, .707+.418*(t+.145), 2.15-.11*(t+.145))
-        m.panel([lower, a, b, upper], mat)
-        lower, upper = a, b
-    m.panel([lower, (0, 1.125, 2.04), upper], "Berry")
-
-
-def fenders(body, trim, axle):
-    """Rolled steel wings sit proud of the chains, with a short trailing flap."""
-    y, track, r, width = axle
+def blade(m, low):
+    m.stack([[point(x, y, z) for y, z in BLADE] for x in (-.86, 0, .86)], "Silver")
+    m.stack([[point(x, y, z) for y, z in
+              ((-1.145, .042), (-1.106, .128), (-1.051, .128), (-1.062, .042))]
+             for x in (-.86, 0, .86)], "Rubber")
     for s in k.SIDES:
-        start = len(body.verts)
-        for i in range(9):
-            angle = math.radians(-73+i*19.5)
-            for x, dr in ((.46, .036), (track+.39*width, .059), (track+.57*width, .017)):
-                body.verts.append((s*x, y+(r+dr)*math.sin(angle), r+(r+dr)*math.cos(angle)))
-            if i:
-                for j in (0, 1):
-                    a = start+3*(i-1)+j
-                    f = (a, a+1, a+4, a+3)
-                    body.faces.append(f if s > 0 else f[::-1])
-                    body.colors.append("Slot")
-                    body.smooth.append(True)
-        trim.panel([(s*(track+x), y+r+.029+.13*(.045-h), r+h)
-                    for x, h in ((-.139, .063), (.139, .063), (.127, -.134), (-.127, -.134))],
-                   "Rubber", s < 0)
+        m.strip([[point(s*x, y-.006, z) for x in (0, .854)]
+                 for y, z in BLADE[2:5]], k.DARK, reverse=s < 0)
+        for i in range(4):
+            m.strip([[point(s*(.008+i*.189+d+j), y-.011, z) for j in (0, .109)]
+                     for (y, z), d in zip(BLADE[2:5], (.135, .064, 0))],
+                    "Glow", reverse=s < 0)
+        m.rod((s*.797, -.992, .55), (s*.797, -.992, .809), .016, k.RED, 4)
+        m.bead((s*.797, -.992, .828), .039, "AmberLens")
+        # Paired pivot ears, guide pins and a stepped hydraulic cylinder.
+        m.block((s*.316, -.856, .279), (.091, .384, .091), k.METAL)
+        m.rod((s*.327, -.738, .29), (s*.492, -.928, .49), .037, "Chrome", 5)
+        if not low:
+            m.rod((s*.327, -.738, .29), (s*.442, -.87, .429), .055, k.GOLD, 7)
+            m.profile((s*.492, -.928, .49), [(-.077, .047), (.077, .047)], k.METAL, 8, 'X')
+            for x in (.105, .31, .517, .729):
+                m.dome([point(s*x+u, -1.143, .079+v) for u, v in
+                        c.rounded(.031, .03, 0)], point(s*x, -1.155, .079), "Silver")
+    powder(m, low)
+
+
+def rescue_bar(m, low):
+    m.tube([(-.417, .553, .431), (-.417, .559, .938), (-.363, .559, .996),
+            (.363, .559, .996), (.417, .559, .938), (.417, .553, .431)],
+           .042, k.METAL, 'Y', 4)
+    m.block((0, .559, 1.013), (.989, .116, .069), "Silver")
+    for s in k.SIDES:
+        # Amber skirt, luminous belt and a honey-coloured spherical crown.
+        x = s*.375
+        n = 6 if low else 8
+        base = [(0, .079), (.077, .077), (.118, .036)]
+        if not low:
+            base = [(0, .083), (.029, .083), (.076, .079),
+                    (.108, .064), (.127, .034)]
+        m.profile((x, .559, 1.044), base, "BeaconAmber", n)
+        if not low:
+            m.strip([[(x+.084*u, .559+.084*v, z) for z in (1.083, 1.113)]
+                     for u, v in c.circle(n)], "BeaconCore", True, True)
+            m.profile((x, .559, 1.044), [(-.009, .088), (.016, .088)], k.DARK, 7)
+            m.rod((s*.419, .551, .94), (s*.417, .903, .436), .029, "Chrome", 5)
+    # Recess the work lights into the crossbar, leaving the coloured string below.
+    m.panel([(u, .498, 1.014+v) for u, v in c.rounded(.619, .065, 0)], k.DARK)
+    for i in range(-4, 5, 2 if low else 1):
+        m.panel([(.066*i+u, .495, 1.014+v) for u, v in c.rounded(.095 if low else .049, .041, 0)],
+                "WorkLED")
+    # A striped marshal's pennant at the outboard end of the beacon bar.
+    m.rod((.476, .559, 1.01), (.476, .559, 1.258), .012, "Chrome", 5)
+    rows = []
+    for i in range(5):
+        t = i/5
+        x = .476+.033*k.sin(8*t)
+        rows.append([(x, .559+.293*t, 1.12+.077*t),
+                     (x, .559+.293*t+(.026 if i else 0), 1.258-.061*t)])
+    m.strip(rows, ["RubySilk", k.WHITE, "RubySilk", k.WHITE])
+    m.panel([rows[-1][0], (.494, .872, 1.197), rows[-1][1]], "RubySilk")
+    k.lights(m, [(i*.096, .49, .944+.003*i*i) for i in range(-4, 5)], low)
+
+
+def coachwork(body, m, low):
+    k.bonnet(body, m, [(-.851, .659, 1.028, .19, .037), (-.783, .688, 1.117, .218, .055),
+               (-.375, .67, 1.006, .22, .052), (-.326, .638, .848, .216, .044)], low, 1)
+    m.block((0, -.597, .387), (.754, .462, .39), k.DARK)
+    k.cars.grille(m, -.858, .678, .555, .19, k.METAL, 4 if low else 8)
+    k.lamps(m, .407, -.873, .676, .092, low)
+    m.glint((0, -.909, .693), .073, k.GOLD, points=5)
+    for s in k.SIDES:
+        # Folded truck wings sit above the full steering sweep.
+        for y, _, r, _ in AXLES:
+            fold = [(.357, .022), (.357, .081), (.719, .081), (.795, .051), (.795, .018)]
+            if low:
+                fold = [(.357, .081), (.795, .063), (.795, .018)]
+            body.stack([[(s*t, y+v, h+2*r+h0) for t, h in fold]
+                        for v, h0 in ((-.266, -.105), (-.166, 0), (.171, 0), (.277, -.119))], "Slot")
+            if not low:
+                k.crust(m, [(s*.79, y+v, 2*r+h) for v, h in
+                            ((-.09, .036), (.028, .032), (.121, .031),
+                             (.178, .025), (.252, -.053))])
+        m.block((s*.571, .155, .226), (.286, .533, .054), "DiamondPlate")
+        body.box((s*.42, .751, .415), (.144, .639, .429), "Slot", 0, .035)
+        if not low:
+            m.panel([(s*.422+u, .761+v, .632) for u, v in c.rounded(.111, .506, .02)],
+                    "DiamondPlate")
+            m.tube([(s*.309, -.83, .775), (s*.311, -.77, .801), (s*.312, -.372, .786)],
+                   .016, k.WHITE, n=4)
+    if not low:
+        k.holly(m, -.932, .65, .126)
+    k.powertrain(m, HIP, OUTLET, low)
+    k.tail(m, .357, 1.115, .468, "8", low)
+    rescue_bar(m, low)
+    start = len(m.verts)
+    blade(m, low)
+    k.deco.turned(m, start, (0, .034, 0), 0)
+
+
+def make(name, low):
+    c.define("BeaconAmber", "FF9106", .18, coat=.96, glow=.56)
+    c.define("BeaconCore", "FFB817", .14, coat=1, glow=2.1)
+    c.define("WorkLED", "E5F6FF", .13, coat=.6, glow=3.1)
+    k.assemble(name, PAINT, AXLES, HIP, OUTLET, "8", .532, "Chrome",
+               k.WHITE, "SeatLeather", coachwork, low, step_height=.253)
 
 
 def build():
-    k.paint(PAINT)
-    root = c.new_root(ASSET)
-    k.wheels(root, FRONT, REAR, "chain")
-    k.cockpit(root, HIP, "Marine", "foreman", "Berry", "Hide")
-    body, trim = k.Mesh(), k.Mesh()
-    body.loft([(-.817, .865, 1.083, .333, .061), (-.758, .889, 1.263, .38, .073),
-               (-.27, .919, 1.25, .382, .067), (-.181, .914, 1.133, .357, .046)], "Slot")
-    body.box((0, .944, .895), (1.287, .692, .296), "Slot", 0, .078)
-    body.box((0, .673, 1.25), (1.071, .199, .816), "Slot", 0, .057)
-    k.sills(body, trim, [(-.217, .49, 1.068), (-.048, .503, 1.002),
-                         (.51, .503, 1.002), (.623, .492, 1.1)], .39, "Chrome")
-    trim.block((0, .247, .441), (.965, 2.009, .223), "Rotor")
-    trim.block((0, .205, .638), (.945, 1.932, .248), "Steel")
-    k.grille(trim, -.822, .88, .602, .305, bars=5)
-    k.screen(trim, -.239, 1.059, 1.755, .52, .129)
-    # Short roof with open sun hatch forward of the beacon rail.
-    body.box((0, .507, 1.75), (1.179, .599, .116), "Slot", .049)
-    trim.panel([(u, .564, 1.658+v) for u, v in c.rounded(.96, .102, 0)], "Cream")
-    trim.block((0, .472, 1.842), (.946, .154, .076), "Chrome")
-    trim.block((0, .195, 1.771), (1.038, .116, .133), "Rotor")
-    for i in range(-2, 3):
-        trim.panel([(.193*i+u, .133, 1.778+v)
-                    for u, v in c.rounded(.163, .079, 0)], "Headglass")
-    for s in k.SIDES:
-        trim.tube([(s*.474, -.042, 1.732), (s*.492, .659, 1.732),
-                   (s*.492, .697, .951)], .048, "Chrome")
-        trim.profile((s*.342, .472, 1.882), [(0, .111), (.116, .105), (.135, .074)],
-                     "Amber", 8)
-        trim.block((s*.603, .22, .36), (.286, .488, .071), "Silver")
-        trim.panel([(s*.655+u, .227+v, .402) for u, v in c.rounded(.169, .431, 0)], "Tread")
-        trim.profile((s*.507, .859, 1.029), [(-.119, .083), (.214, .083),
-                     (.25, .054), (.685, .054), (.685, .036)], "Steel", 6)
-        trim.panel([(s*.506, .211+u, .542+v) for u, v in c.rounded(.556, .082, 0)],
-                   "Cream", s < 0)
-        trim.badge((s*.507, .214, .778), .163, "Tread", field="Gold")
-    trim.badge((0, -.528, 1.098), .144, "Tread", 'Z', .063, "Gold")
-    # A string of lights hangs from the visor rail.
-    trim.tube([(-.468, -.073, 1.737), (0, -.149, 1.67), (.468, -.073, 1.737)],
-              .032, "FirSilk", 'Z', 3)
-    for i in range(-2, 3):
-        trim.ball((i*.193, -.168+.031*abs(i), 1.662+.027*abs(i)),
-                  (.038, .033, .038), "BulbRed" if i % 2 else "BulbGreen", 6, 1)
-    for axle in (FRONT, REAR):
-        fenders(body, trim, axle)
-    mouldboard(trim)
-    snowbank(trim)
-    flag(trim)
-    k.lamps(trim, (.462, -.818, .965), (.423, 1.295, .91), .115)
-    k.plate(trim, 1.328, .852, "8")
-    k.pipe(root, trim, 1.391, .562)
-    k.finish(root, body, trim)
+    make(ASSET, False)

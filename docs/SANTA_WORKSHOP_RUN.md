@@ -1,53 +1,116 @@
 # Santa's Workshop Run · 聖誕老公公的玩具工廠
 
-[Plan view](santa_workshop_run_plan.png) · [Height chart](santa_workshop_run_height.png) · [Validator and race log](verification.txt)
+**2,109 m · 18 main sections · 3 signed cuts · 2 bridges · 27 elements (14 hazards and jumps, 13 speed strips) · 7 landmarks**
 
-**1,975 m clockwise, 10 sections, 3 optional cuts.** Follow a present from the wrapping line up through the tree, out over the ravine and into Santa’s sack. Everyone gets the two signature jumps. The first half keeps the pack together until the lake, where the first fork offers a gamble on thin ice.
+A sleigh bell rings twice on the first climb. The first time you hear it, look up through the timbers at the racers crossing Bellrope Glen. The next time, you’re on those timbers. Ahead, the gold star on the fir marks both the foot of the climb and the crest. Once over the stone arch, follow the rocket exhaust to the ice, dive into Santa’s sack and fly through his buckle toward the gingerbread market.
 
-## Lap guide
+[Plan view](img/santa_workshop_run_plan.png) · [Height chart](img/santa_workshop_run_height.png) · [Generator](../tools/rally_map/gen_santa_workshop_run.mjs)
 
-North is up. Distances run from the line at u5, 110 m into the spline. Heights exclude ramp lips. Grades describe the sustained portions. The 16–22 m road has soft verges throughout.
+## Lap guide and TV dressing
 
-| Section | u | Metres from line | Height (m) | Grade | Surface and action |
+North is −Z. The spline starts 110 m behind the line. **u5** is the timing line on the northbound meadow straight, at (0, 5, −110). A 22 m road carries 12 rows of three with 7.5 m row spacing, 5.5 m column spacing and a 6 m first-row gap. Start under an open sky. The 96 m grid footprint fits on level ground.
+
+Metres are rounded from the baked spline, relative to the line. Heights are centreline Y in metres, before adding ramp lips. Grades describe sustained runs, excluding gaps and takeoff ramps. The first row spans the lap boundary. Left and right follow the kart.
+
+| Section | u | m from line | Y | Grade | Driving line, support and TV scenery |
 |---|---|---|---|---|---|
-| Midnight Send-Off · 午夜歡送大道 | 0–7 | 1,865–1,975 then 0–30 | 12 → 12 | 0% | Road. 110 m flat run-in, 3 × 12 grid under flags. |
-| Three-Deck Toy Works · 三層玩具工坊 | 7–27 | 30–351 | 12 → 24 | flat then +4% | Road. Warm 6.5 m hall, right-side reject hatch, wrapping belts and turntable. |
-| Treetop Corkscrew · 星光聖誕樹螺旋坡 | 27–51 | 351–739 | 24 → 36 | +4% then flat | Road. Banked full turn past peppermint blades, ribbon conveyor, launch over a sliding freight deck. |
-| Snowman Switchbacks · 雪人迴旋坡 | 51–68 | 739–987 | 36 → 10 | −10.5% | Road, snow and deep snow. Banked 150° right, 120° left, 60° right. Watch the cannon on the first arc. |
-| Rocket Sleigh Ravine · 火箭雪橇大峽谷 | 68–76 | 987–1,130 | 10 → 10 | 0% | Road. Full-width launch, 29.4 m chasm, two rings at the far lip and 79 m of straight landing road. |
-| Mirrorbell Lake · 銀鈴冰湖 | 76–83 | 1,130–1,248 | 10 → 10 | 0% | Ice, staggered icing and three centre boosts. Let the kart settle before aiming uphill. |
-| Santa’s Buckle Leap · 聖誕老公公的金帶扣 | 83–91 | 1,248–1,371 | 10 → 21 | +17.7% then flat | Road. Sack ramp, waving mitten on the left, 0.32 rad belt lip and 13.1 m belly gap. |
-| Chimney Express · 煙囪快線 | 91–95 | 1,371–1,442 | 21 → 10 | −15.5% | Road. Cool blue 7 m roof, falling icicle and a side opening to the mill. |
-| Gingerbread Quays · 薑餅糖霜港 | 95–114 | 1,442–1,749 | 10 → 0 | −5.5%, flat, −2.6% | Road. Two surprise gifts, wafer drawbridge, oil and jelly on opposite edges of the S. |
-| Carol Corner · 頌歌彎道 | 114–121 | 1,749–1,865 | 0 → 12 | +10.3% | Road. Climb back past the crowd, bank right onto the grid. |
+| Midnight Send-Off · 午夜歡送大道 | 0–7 | 1,999–2,109 then 0–25 | 5 → 4.3 | flat then −5% | Low snow embankment. Crowd, flags and striped lamps frame the meadow. Let the crowd thin as the road dips. |
+| Bellrope Glen · 鈴索溪谷 | 7–12 | 25–102 | 4.3 → 2 | −5% then flat | Follow the creek bed below the timber bridge. Leave daylight between granite faces, with small lanterns in the cuts. |
+| Blue Hour Bend · 藍冰長彎 | 12–23 | 102–290 | 2 → 15 | +9% then +2% | Long left sweep on a glacial ledge. Blue strata, snow dust and fir boughs outside. Follow the flags toward the fork. |
+| Behind the Falls · 冰瀑迴音洞 | 23–28 | 290–377 | 15 → 11.9 | flat then −9% | Wide gallery bored through the hillside. Ice curtains over skylights, 8 m cool roof and an icicle shadow on the right. |
+| Snowshoe Hairpin · 雪鞋髮夾彎 | 28–35 | 377–491 | 11.9 → 9 → 12.7 | −9%, flat, +7% | Wrap left around a pool on a low ice ledge. Snowmen on the outer lip mark the slushy side. |
+| Reindeer Saddle · 馴鹿鞍部 | 35–40 | 491–580 | 12.7 → 19 | +7% | Reverse the steering up the hillside cut. Reindeer above the snowbank, snowballs crossing from the left. |
+| Bellrope Trestle · 鈴索木棧橋 | 40–44 | 580–655 | 19 → 19 | flat | Timber truss between rock shoulders. Hang lit garlands beneath the outer stringers. Show the glen through the opening. |
+| Under the Star · 星光拱門下 | 44–50 | 655–763 | 19 → 15 | −5% then flat | Enter the notch at the foot of the fir hill. Lanterns lead below the stone arch and out to daylight. |
+| Star Fir Spiral · 星杉螺旋雪坡 | 50–66 | 763–1,011 | 15 → 34.8 | +9.5% then +1.6% | Carve a continuous climbing left turn into deep snow. Raise the inner bank to the roots of the 61 m fir. Scallop the outer face and keep the peppermint spinner visible. |
+| Starstone Arch · 星石拱橋 | 66–70 | 1,011–1,069 | 34.8 → 35 → 33.5 | +1.6%, flat, −10% | Crest above the notch on a single arch. Frost the spandrels with lights and leave a view back down to the approach. |
+| Snowman Dive · 雪人俯衝坡 | 70–75 | 1,069–1,148 | 33.5 → 25.5 | −10% | South cliff shelf. Cross the first snow patch on the right, then ease left of the deep drift. Snowmen inside, rock lip outside. |
+| Rocket Sleigh Ravine · 火箭雪橇大峽谷 | 75–81 | 1,148–1,276 | 25.5 → 24 ⇣ 16 | −10% then flat | Aim through the aurora ring. Cut both rock terraces cleanly away across 20.9 m of air. The rocket sits on the north bank. Leave 8 m of drop and a long flat landing. |
+| Mirrorbell Lake · 銀鈴冰湖 | 81–89 | 1,276–1,410 | 16 → 5 | −9.4% then flat | Meltwater gives way to polished ice on a sweeping right. Watch the outer ice pan. Silver chalet bells and submerged shoreline rocks mark the far bank. |
+| Through the Sack · 禮物袋隧道 | 89–92 | 1,410–1,454 | 5 → 10 | +11.5% | Packed snow enters Santa’s sack. Stitched red felt, gift stacks and warm lamps under a 9 m roof. Clear the exit before the sleeve swings. |
+| Santa’s Buckle Leap · 聖誕老公公的金帶扣 | 92–98 | 1,454–1,553 | 10 → 13 ⇣ 11 | +11.5% then flat | Avoid the left mitten, square up on the belt and jump 11.8 m through the buckle. A snow embankment between the boots catches the landing. |
+| Gingerbread Crescent · 薑餅村月牙灣 | 98–108 | 1,553–1,751 | 11 → 3 | flat, −9%, flat | Broad snowy right on a hillside. Cut bakery gardens into the outer slope. Gumdrop clock tower, candy canes and a market crowd beyond the jelly spill. |
+| Carolers’ Esses · 頌歌連彎 | 108–114 | 1,751–1,897 | 3 → 8 | +4.6% then flat | Swap sides through an orchard on a low snow embankment. Alternate carolers left and right, with cottages behind them. |
+| Starlight Return · 星光歸途 | 114–120 | 1,897–1,999 | 8 → 5 | −4.8% then flat | Cut back down through spruce to the meadow. Bunting opens out to reveal the parade straight. |
 
-The dispatch platform moves under a launch at u47–48. A second short hop protects the pack when the canal deck lifts at u104–105. Its cycle is 4.8 s with 85% down time. Both timed crossings retain a full-width takeoff.
+### Crossings
 
-## Shortcut tests
+These are the two centreline intersections in the baked plan. Clearance here is upper minus lower road Y. Allow for the underside of the span when building the art. Keep at least 6 m of clear headroom across the whole lower road and its verges.
 
-Savings in seconds, positive is faster. Estimates are for the replaced stretch. Measurements use the second full lap of a forced-route Dasher, so hazard phase elsewhere can change the result. Each cut has two local gates, two respawns and a risky item box. All 15 common gates sit outside the cuts.
+| Upper road | Lower road | X, Z (m) | Y above / below | Separation | Support |
+|---|---|---|---|---|---|
+| Bellrope Trestle u42.08, 619 m | Bellrope Glen u10.21, 71 m | −6.59, −180.58 | 19.00 / 1.95 | 17.05 m | Timber truss with short trestle bents only at the two rock abutments. Leave the channel clear. |
+| Starstone Arch u68, 1,040 m | Under the Star u47, 711 m | 84.00, −182.99 | 35.00 / 15.98 | 19.02 m | One stone arch with springings beyond the lower verges. Blend the ends into the carved hill. |
 
-| Cut | Fork → merge (u / m) | Cut vs main | Skilled / sloppy estimate | Easy | Normal | Hard | Expert |
-|---|---|---|---|---:|---:|---:|---:|
-| Floe Hop · 浮冰跳台 | 73 → 83 / 1,081 → 1,248 | 131 / 167 m | +1.3 / −1.4 | +0.3 | −0.3 | +2.3 | +3.3 |
-| Molasses Mill · 糖蜜水車 | 92 → 102 / 1,386 → 1,570 | 136 / 184 m | +2.0 / −0.8 | 0.0 | 0.0 | +2.0 | +2.9 |
-| Oven Express · 烤箱快線 | 106 → 117 / 1,640 → 1,820 | 183 / 179 m | +1.1 / −2.8 | +0.5 | −1.8 | +1.2 | +1.1 |
+Every section, including each fork apron, starts its dressing list with a two-sided support band. Extend the underlying terrain to meet the road and its soft verges. The 7 m offset describes the visible scenery band. Mask all tall props within 7 m of **any** pavement, including the adjacent fork, and beyond the drivable verge where it is wider. Clip bands against gaps, openings, sightlines and other routes. Leave the bridge edges open. Avoid columns beneath the hills. Mirror lateral positions and signs with the road.
 
-- **Floe Hop** cuts inside the lake bend. Avoid right-hand slush, square up for the 13.7 m gap and catch the slushy landing on a 9 m strip.
-- **Molasses Mill** dives right through the chimney side door. Sticky syrup covers the left approach to a 10.8 m/s belt. Aim the hop before the exit narrows to 8 m.
-- **Oven Express** peels left beyond the canal. The longer path wins on a 12 m/s baking belt with three boosts. Mud and thaw water make a late correction costly under the 6 m roof.
+Santa’s anchor at (302, −2, 59) locates the centre of the split buckle in plan. His 43 m figure faces back toward the incoming karts. Keep the boots well outside both verges, carry the sleeve above the sightline to the mitten pivot and open the coat around the jump arc. At night, distinguish the cold blue ice gallery and the orange glow from inside the sack. Let the star and lake lodge bells be visible across the valley.
 
-The skilled estimates are roughly 15–28% of the short stretches, above the suggested 5–10%. The absolute gains meet the 1–4 s target. Easy drivers can still pick up half a second on a clean run.
+## Shortcuts
 
-## Art assumptions
+Use the wide, uninterrupted road as the default reading. Put a small amber arrow on the fork side before each split. The forks combine five settings into three distinct choices. Each has two gates at local u1.6 and u6.4, respawns at u0.8 and u6.8 and a risky box on the right at u5.6, lateral +0.44. The common gates stay outside all three spans. The entrances share the level main road before their profiles diverge.
 
-- **Workshop and tree.** A 36 m glass factory wraps a 49 m illuminated fir. At (x 0, z −165) the same dispatch bay appears at y 12, 24 and 36 on u9, u27 and u45. Cut away the façade to show all three decks, with hanging ribbon reels, a sorting disc and a reject bin.
-- **Santa.** Anchor the 43 m figure at (376, 6, −128) facing north. Build an open sack, striped belt ramp, red coat, split gold buckle, round belly, boots flanking the void, beard, hat and a long sleeve ending at the east-edge mitten pivot (u85.3). Leave the landing clear to the brick flue at u91.
-- **Other landmarks.** A 14 m rocket sleigh frames the launch, a 17 m bell chalet marks the outer shore and a 21 m gingerbread bakery faces the canal. Supply exhaust plumes, ring lights, broken ice, mill rollers, hinged wafers and warning lamps.
-- **Verge props.** Use the section bands for crowds, flags, bunting, lamp posts, lanterns, boughs, garlands, snowbanks, firs, snowmen, gifts, rocks, ice shore, cottages, bushes and candy canes. Keep tall props at least 7 m off the pavement and trim around adjacent decks and fork openings. No rails.
+| Fork and sign | Main u and metres | Length vs main | Width · risk | Driving line and TV treatment |
+|---|---|---|---|---|
+| Silver Veil · 銀瀑密道 · VEIL • ICE CAVE | 23–37 · 290–528 | 127 / 238 m | 9–11 m · 0.98 | Peel left behind the frozen waterfall. Flags in the snow at u0–2, a 6 m ice cave roof at u2–6 and blue lanterns at u6–8. Hold left past the slush and falling shard before the tailwind catches you. |
+| Floe Hop · 浮冰跳台 · FLOE • JUMP | 79–89 · 1,238–1,410 | 137 / 172 m | 9–11 m · 0.96 | Fork right after the rocket landing. Stay off the slush, clear open water and straighten before the icy landing. Dress broken floe edges with short flags before the gap and pin lights after it. |
+| Sugar Snow Alley · 糖雪小巷 · SUGAR • HILL TUNNEL | 98–108 · 1,553–1,751 | 134 / 198 m | 9–11 m · 0.87 | Turn right after Santa. A snowy garden alley at u0–2 leads under Sugar Hill at u2–6, with a 7 m roof, frosty rock and cool lamps. Exit between lanterns at u6–8. The left side catches the gift, snow and sticky jelly. |
+
+### Hazards and air
+
+| Road | u | Cue and consequence |
+|---|---|---|
+| Main | 26.3, 38.1, 58.6 | Falling spray icicle, snowball volley, two-arm peppermint spinner. Use growing shadows, a puff of snow and a bright stripe on the blade tips. |
+| Main | 76.8–77, 77–78, 78.05 | Full-width pad throws the kart up at 16 m/s. The cleft opens immediately. One central ring hangs 8 m above the far terrace. |
+| Main | 88.45–88.77 | Cracking outer ice on the left. Blue fissures warn 1.1 s before the pan opens for 0.8 s of its 5 s cycle. |
+| Main | 92.35, 94–95, 95–96 | The 5.4 m mitten sweeps from the left every 4.8 s. A 0.28 rad belt lip launches through the gap to a 2 m lower drift. |
+| Main | 101.3, 111.8 | Two surprise gifts, left then right. A boost, spin or sticky tape can change the exit. |
+| Silver Veil | 3.8, 4–8 | The shard falls near the right side. A gust carries karts along at an extra 11 m/s. A late correction puts the kart into spray. |
+| Floe Hop | 2.2–3, 3–4, 5.25–8 | A 0.31 rad lip clears a 13.7 m gap. Missing costs a recovery and run-up. A gust adds 8 m/s on the far ice. |
+| Sugar Snow Alley | 0–8, 3.6 | A following wind adds 11.6 m/s. The left-hand gift can spin or tape the kart before the jelly. Show snow blowing through the tunnel mouth. |
+
+The three gusts use the existing `conveyor` motion on outdoor snow or ice. Draw windblown powder and ribbons at the mouths. The course has no industrial machinery, guardrails or solid wall edges. The lake trap and the three gaps expose real water or air.
+
+## Speed strips
+
+The 13 placements below are in the JSON as `boostStrip` (mult 1.3, 1.25 within 60 m of a jump) and `slowStrip` (mult 0.65) elements, each 12 m long from the listed u0 (the validator needs 6 m or more; the route ones are in the route's own units). Lateral limits are fractions of half width and mirror with the track.
+
+| road | u0 | u1 | latMin | latMax | kind | why |
+|---|---:|---:|---:|---:|---|---|
+| main | 12.4 | 12.9 | −0.35 | 0.55 | speed-up | Pull out of the glen onto the glacier climb. |
+| veil | 1.15 | 1.45 | −0.65 | −0.05 | speed-up | Reward an early line toward the dry side of the cave. |
+| main | 25.1 | 25.55 | 0.1 | 0.95 | slow-down | Ease the outside line before the icicle and hairpin. |
+| main | 33.1 | 33.6 | −0.55 | 0.25 | speed-up | Carry the hairpin exit uphill toward the herd. |
+| main | 51.4 | 51.9 | −0.55 | 0.35 | speed-up | Build momentum into the fir climb. |
+| main | 56.8 | 57.2 | 0.35 | 1 | slow-down | Give the outside line time to read the spinner. |
+| main | 70.25 | 70.75 | −0.95 | −0.05 | slow-down | Settle the snow dive as the crest drops away. |
+| main | 75.4 | 75.9 | −0.55 | 0.55 | speed-up | Reward a straight approach to the rocket pad. |
+| floe | 1.1 | 1.4 | −0.55 | 0.1 | speed-up | Set up the jump cut before the right-side slush. |
+| main | 86.7 | 87.1 | −1 | −0.4 | slow-down | Ease the outside approach to cracking ice. |
+| main | 93.25 | 93.65 | −0.35 | 0.55 | speed-up | Recover after the mitten before the buckle ramp. |
+| sugar | 1.15 | 1.45 | 0.05 | 0.65 | speed-up | Commit to the clean alley entry. |
+| main | 109.3 | 109.8 | −0.5 | 0.25 | speed-up | Climb from the market toward the orchard. |
 
 ## Race check
 
-All 98 entries finished 294 kart-laps with zero falls, crashes or roof bumps. Worst stall was 1.6 s. Expert main-only Dasher lap was 79.38 s. With 36 karts, Expert first/last finished in 226.9/246.3 s and Normal in 234.6/279.6 s. Normal pack median laps were 89.2, 84.5 and 84.8 s, so allow more than four minutes for the whole field. Entry counters can include brief visits at a shared mouth.
+Validator: clean for the track, the mirror, night and mirrored night (`dotnet run --project tools/rally_check -- check santa-workshop-run`). Bots of every skill finished every kart-lap at 1, 12 and 36 karts with zero falls, crashes, roof bumps and stalls of 1 s or more (13 strips included).
 
-Regenerate with `node out/gen.mjs` from the work folder. The supplied renderer ran with the bundled Python runtime because Blender’s Python could not import Pillow.
+| Skill | 1 kart lap | 12 karts: first finish, median lap | 36 karts: first finish | 36-kart ms/tick |
+|---|---:|---|---:|---:|
+| Easy | 108.4 | 294.9 s, 98.3 s | 296.6 s | 0.089 |
+| Normal | 94.0 | 236.7 s, 78.9 s | 247.9 s | 0.088 |
+| Hard | 81.8 | 224.7 s, 74.9 s | 220.2 s | 0.092 |
+| Expert | 80.6 | 227.9 s, 76.0 s | 220.2 s | 0.086 |
+
+Three laps take about 3.7 min for the Hard and Expert packs and 4.1 to 5.6 min for the last Normal and Easy kart. The old track was 0.133 ms/tick for the Normal pack of 36. Mirrored Expert and Normal packs of 12 also finish clean.
+
+### Forced-route gains (Dasher, second lap, positive is faster)
+
+| Skill | Main only | Silver Veil | Floe Hop | Sugar Snow Alley |
+|---|---:|---:|---:|---:|
+| Easy | 105.5 | +6.2 | +8.3 | +6.9 |
+| Normal | 89.7 | +4.5 | +5.7 | +4.6 |
+| Hard | 86.4 | -7.2 | +4.3 | +1.1 |
+| Expert | 84.7 | +1.6 | +4.2 | +3.8 |
+
+Skilled estimates from the validator: +3.1, +3.2, +3.9 s. A botched Silver Veil costs about 7 s (Hard bot), which is the intended punishment. Regenerate with `node tools/rally_map/gen_santa_workshop_run.mjs <out.json>`.

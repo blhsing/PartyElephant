@@ -218,7 +218,10 @@ public sealed class PopArenaModel
             Cross = e.V("cross", 0f), Warn = e.V("warn", 1.2f), Life = e.V("life", 1.6f), Vy = e.V("vy", 10f), Height = e.V("height", 3f),
             Clear = e.V("clear", 1.6f), BaseAngle = e.V("baseAngle", e.Kind == "swingArm" ? MathF.PI / 2 : 0f), Side = e.V("side", 1f) >= 0 ? 1f : -1f,
             Thick = e.V("thick", e.Kind == "swingArm" ? 1.1f : 0.6f), Arms = e.Kind == "swingArm" ? 1 : (int)MathF.Round(e.V("arms", 2f)),
+            // the shared element maths switch on Kind (ArmAngle swings only for SwingArm) and Open (TrapOpen), as in RallyElementRt.Build
+            Down = e.V("down", 0.6f), Open = e.V("open", 0.35f),
         };
+        if (RallyElementKinds.ByName.TryGetValue(e.Kind, out var kind)) rt.Kind = kind;
         return rt;
     }
 

@@ -94,6 +94,25 @@ public class PopArenaTests
         Assert.True(m36.GroundAt(0, 0, 50, null).Has);
         Assert.False(m36.GroundAt(m36.Radius + 30, 0, 50, null).Has);
     }
+
+    [Fact]
+    public void Swing_arms_swing_and_trapdoors_open()
+    {
+        var m = new PopArenaModel(Globe(), 36);
+        foreach (var arm in m.Elements.Where(e => e.Kind == "swingArm"))
+        {
+            var r = arm.Rt; float lo = float.MaxValue, hi = float.MinValue;
+            for (float t = 0; t < 20; t += 0.05f) { float a = r.ArmAngle(t); lo = MathF.Min(lo, a); hi = MathF.Max(hi, a); }
+            Assert.True(hi - lo < MathF.PI, $"{arm.Data.Id} turns full circles");
+            Assert.True(hi - lo > 0.3f, $"{arm.Data.Id} does not move");
+        }
+        foreach (var trap in m.Elements.Where(e => e.Kind == "trapdoor"))
+        {
+            int open = 0, n = 0;
+            for (float t = 0; t < 30; t += 0.05f, n++) if (trap.Rt.TrapOpen(t)) open++;
+            Assert.InRange(open / (float)n, 0.1f, 0.7f);
+        }
+    }
     [Fact]
     public void Every_raised_area_of_the_globe_rests_on_terrain_rock_ice_a_bridge_a_stack_or_a_cable()
     {

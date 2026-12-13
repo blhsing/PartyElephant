@@ -1,0 +1,143 @@
+// Unit tests for the Jingle Pop phone logic (no browser needed):
+//   node web/test/pop-test.mjs [--report]     (portable node: .local/tools/node-v26.15.0-win-x64/node.exe)
+// Covers the view parser, the interpolated rivals with balloons, the radar list, the C# parity of the arena model and kart port
+// (against web/test/pop-vectors.json made by tools/pop-phone), the static mesh sizes, and the predictor's miss under simulated latency,
+// jitter and loss (direct hotspot and a 120 ms lossy relay), including the snap fallback.
+import assert from 'node:assert/strict';
+import { PopModel, PopDyn } from '../play/js/popmodel.js';
+import { PopKartSim } from '../play/js/popkart.js';
+import { parsePopView, boxDown, PopOthers, makePopPredictor, applyWorld, radarAlive, itemKey, talentKey, TY } from '../play/js/popdrive.js';
+import { buildArenaGeo } from '../play/js/pop3d.js';
+import { V, ARENA, F, CAR, modelProbeError, elementProbeError, runScenario, modelOf } from './pop-parity.mjs';
+
+let passed = 0, failed = 0;
+const test = (name, fn) => { try { fn(); passed++; console.log('  ok  ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + e.message); } };
+const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg || ''} ${a} vs ${b} (eps ${eps})`);
+const r2 = (v) => Math.round(v * 100) / 100;
+
+console.log('view parsing');
+const me0 = { x: 1, y: 0.4, z: -2, h: 0.5, vx: 3, vy: 0, vz: -4, om: 0, gr: 1, dr: 0, bo: 0, sf: 0, s: 0, b: 3, iv: 0, gh: 0, it: [2, 3, 0, -1, 0, 0], zr: 34, zt: 12.5, zw: -1, sk: 0, tg: 4, tal: 2, tc: 0, sh: 0, mi: 0, ho: 0, lv: 0, so: 0, wn: 0, inf: 0, pl: 5, al: 12, left: 150, or: 3, st: 0, gc: 1 };
+test('full view: arena, tl, sd, pc, lists', () => {
+  const v = parsePopView({ k: 77, me: me0, near: [{ id: 3, x: 5, y: 0, z: 6, h: 1, sp: 9, s: 0, b: 2, car: 1, iv: 1.2, sh: 0, ho: 0 }], far: [{ id: 9, x: 40, z: 40, b: 1, s: 0 }], pj: [{ ty: 9, o: 3, x: 1, y: 0, z: 1, a: 0.2, x2: 0, z2: 0 }],
+    arena: 'snow-globe', tl: 210, sd: 99, pc: 12, bd: [5], br: [2], sg: [4, 5], gs: [0] });
+  assert.equal(v.k, 77); assert.equal(v.me.b, 3); assert.deepEqual(v.me.it, [2, 3, 0, -1, 0, 0]); assert.equal(v.me.zt, 12.5); assert.equal(v.me.gc, 1);
+  assert.deepEqual(v.full, { arena: 'snow-globe', tl: 210, sd: 99, pc: 12 }); assert.equal(v.near[0].iv, 1.2); assert.equal(v.far[0].b, 1);
+  assert.deepEqual(v.br, [2]); assert.deepEqual(v.sg, [4, 5]); assert.deepEqual(v.gs, [0]); assert.equal(v.pj[0].ty, TY.rink);
+  assert.ok(boxDown(v.bd, 0) && !boxDown(v.bd, 1) && boxDown(v.bd, 2) && !boxDown(null, 0));
+});
+test('partial view has no full block; junk is rejected; missing fields default', () => {
+  const v = parsePopView({ k: 5, me: { x: 0, y: 0, z: 0 }, near: [], pj: [] });
+  assert.equal(v.full, null); assert.equal(v.me.b, 3); assert.equal(v.me.zt, -1); assert.deepEqual(v.me.it, [-1, 0, 0, -1, 0, 0]); assert.equal(v.bd, null);
+  assert.equal(parsePopView(null), null); assert.equal(parsePopView({ k: 1 }), null); assert.equal(parsePopView({ k: 1, me: { x: 'a' } }), null);
+});
+test('names exist for all 16 items and 6 talents', () => {
+  for (let i = 0; i < 16; i++) assert.ok(itemKey(i).startsWith('pop.item.')); assert.equal(itemKey(16), ''); assert.equal(itemKey(-1), '');
+  for (let i = 0; i < 6; i++) assert.ok(talentKey(i).startsWith('pop.talent.'));
+});
+
+console.log('rivals and the radar');
+test('others keep balloons, everyone() merges near and far, knocked-out karts leave the radar', () => {
+  const o = new PopOthers();
+  const mk = (k, x) => parsePopView({ k, me: me0, near: [{ id: 3, x, y: 0, z: 0, h: 0, sp: 5, s: 0, b: 2, iv: 0.5 }, { id: 4, x: 0, y: 0, z: 9, h: 0, sp: 0, s: 5, b: 0 }], far: k === 1 ? [{ id: 8, x: 60, z: 0, b: 3, s: 0 }, { id: 9, x: 50, z: 0, b: 1, s: 6 }] : null, pj: [] });
+  o.feed(mk(1, 0), 0); o.feed(mk(3, 2), 33);
+  const s = o.sample(100, 0);
+  assert.equal(s.get(3).b, 2); near(s.get(3).iv, 0.5, 1e-9);
+  const all = o.everyone();
+  assert.deepEqual(all.map((a) => a.id).sort(), [3, 4, 8, 9]);
+  assert.deepEqual(all.filter((a) => radarAlive(a.s)).map((a) => a.id).sort(), [3, 8]);
+});
+test('applyWorld: broken plates, smashed solids, shut gates and the others\' ice rinks reach the sim', () => {
+  const m = new PopModel(ARENA, 12), dyn = new PopDyn(m), pr = makePopPredictor(m, dyn);
+  const v = parsePopView({ k: 1, me: me0, near: [], pj: [{ ty: 9, o: 4, x: 3, y: 0, z: 3, a: 0 }, { ty: 9, o: 7, x: 9, y: 0, z: 9, a: 0 }, { ty: 1, o: 4, x: 0, y: 0, z: 0, a: 0 }], br: [1], sg: [m.solids.findIndex((s) => s.breakable)], gs: [0] });
+  applyWorld(dyn, pr, v, 7);
+  assert.ok(dyn.plateBroken[1] && !dyn.plateBroken[2]); assert.ok(dyn.gateShut[0]); assert.ok(dyn.solidGone.some(Boolean));
+  assert.equal(pr.kart.rinks.length, 1); assert.equal(pr.kart.rinks[0].owner, 4); assert.equal(pr.shadow.rinks.length, 1);
+  const g = m.groundAt(m.elements[1].x, m.elements[1].z, 5, dyn); assert.equal(g.has, false, 'the broken plate is a hole');
+});
+
+console.log('C# parity of the arena model and the kart port');
+for (const suite of V.suites) {
+  test(`${suite.name}: ground, surface, blocked-below, element and solid probes match`, () => {
+    const mp = modelProbeError(suite), ep = elementProbeError(suite);
+    assert.equal(mp.bad, 0); assert.ok(mp.dy < 1e-4, 'dy ' + mp.dy); assert.ok(mp.elements && mp.solids && mp.boxes);
+    assert.equal(ep.bad, 0);
+  });
+  test(`${suite.name}: scenarios, mean of means under 0.1 m, no scenario mean over 1.5 m`, () => {
+    const model = modelOf(suite); let sum = 0, worst = 0, name = '';
+    for (const sc of suite.scenarios) { const r = runScenario(suite, sc, model); sum += r.mean; if (r.mean > worst) { worst = r.mean; name = r.name; } }
+    console.log(`        ${suite.scenarios.length} scenarios, mean of means ${(sum / suite.scenarios.length).toFixed(3)} m, worst ${worst.toFixed(2)} m (${name})`);
+    assert.ok(sum / suite.scenarios.length < 0.1); assert.ok(worst < 1.5, name + ' ' + worst);
+  });
+}
+
+console.log('static mesh');
+for (const pc of [1, 12, 36]) {
+  test(`${pc} players: the arena builds and stays light (vertices, triangles)`, () => {
+    const g = buildArenaGeo(new PopModel(ARENA, pc), 1), verts = g.main.count + g.props.count, tris = (g.main.idx.length + g.props.idx.length) / 3;
+    console.log(`        ${verts} vertices, ${tris} triangles (main ${g.main.count}, props ${g.props.count})`);
+    assert.ok(verts > 500 && verts < 60000); assert.ok(g.main.idx.every((i) => i < g.main.count));
+  });
+}
+
+console.log('prediction under latency');
+const SUITE = V.suites.find((s) => s.name === 'p12'), MODEL = modelOf(SUITE);
+/** Phone predictor vs the server's truth kart (fed the same inputs `up` ticks late); the view goes out every `every` ticks, arrives `down` (+ jitter) ticks later, a share is lost. */
+export function simulate(scName, { up, down, every = 2, jitter = 0, loss = 0, seed = 1, glitch = null }) {
+  const sc = SUITE.scenarios.find((s) => s.name === scName);
+  const row0 = Object.fromEntries(F.map((k, i) => [k, sc.rows[0][i]])), ci = CAR.indexOf(sc.car);
+  const inputs = []; for (const [n, st, b] of sc.runs) for (let i = 0; i < n; i++) inputs.push([st, b & 1, b & 2, b & 4]);
+  const dynS = new PopDyn(MODEL), dynP = new PopDyn(MODEL);
+  const server = new PopKartSim(MODEL, dynS, ci); server.load({ ...row0, car: ci, s: 0 }); server.clock = sc.clock0;
+  const pred = makePopPredictor(MODEL, dynP);
+  pred.rttMs = (up + down) * (1000 / 60);
+  pred.onServer({ ...row0, car: ci, s: 0 }, sc.clock0, 0);
+  pred.kart.clock = pred.shadow.clock = sc.clock0;
+  let rnd = seed; const rand = () => (rnd = (rnd * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const inflight = [], errs = [], srvAt = [], predAt = []; let lastK = -1;
+  for (let t = 0; t < inputs.length; t++) {
+    const now = (t + 1) * (1000 / 60), inp = inputs[t];
+    server.tick(...inputs[Math.max(0, t - up)]);
+    if (t % every === 0 && rand() >= loss) {
+      const v = server.view();
+      const me = { x: r2(v.x), y: r2(v.y), z: r2(v.z), h: Math.round(v.h * 1000) / 1000, vx: r2(v.vx), vy: r2(v.vy), vz: r2(v.vz), om: r2(v.om), gr: v.gr, dr: v.dr, bo: r2(v.bo), sf: v.sf, s: v.s, st: v.st, b: 3, iv: 0, gh: 0, sk: 0, sh: 0, gc: server.giftCount, car: ci };
+      if (glitch && t === glitch.at) { me.x += glitch.dx; me.z += glitch.dz; }
+      inflight.push({ k: sc.clock0 + t + 1, at: t + down + Math.floor(rand() * (jitter + 1)), me });
+    }
+    pred.advance(now, () => ({ steer: inp[0], accel: inp[1], brake: inp[2], item: inp[3] }));
+    inflight.sort((a, b) => a.at - b.at || a.k - b.k);
+    while (inflight.length && inflight[0].at <= t) { const pk = inflight.shift(); if (pk.k <= lastK) continue; lastK = pk.k; pred.onServer(pk.me, pk.k, now); }
+    srvAt.push([server.x, server.z]); predAt.push([pred.kart.x, pred.kart.z]);
+  }
+  for (let t = 0; t < predAt.length; t++) { const s = srvAt[Math.min(t + up, srvAt.length - 1)]; errs.push(Math.hypot(predAt[t][0] - s[0], predAt[t][1] - s[1])); }
+  errs.sort((a, b) => a - b);
+  return { mean: errs.reduce((a, b) => a + b, 0) / errs.length, p95: errs[Math.floor(errs.length * 0.95)], max: errs[errs.length - 1], miss: pred.errorStats(), n: errs.length, pred };
+}
+const net = { 'direct hotspot (rtt 24 ms)': { up: 1, down: 1 }, 'relay (rtt 120 ms, jitter, 5% loss)': { up: 4, down: 3, jitter: 3, loss: 0.05 } };
+const report = [], means = {};
+for (const [label, cfg] of Object.entries(net)) {
+  for (const sc of ['steer_left', 'drift_left', 'ramp_slopeHillWest', 'zone_pond_Ice', 'el_rotatingDisc_0']) {
+    const r = simulate(sc, { every: 2, ...cfg });
+    report.push([label, sc, r]); (means[label] ||= []).push(r.mean);
+    test(`${label} ${sc}: shown vs server truth mean ${r.mean.toFixed(3)} p95 ${r.p95.toFixed(3)} max ${r.max.toFixed(3)} m, snaps ${r.miss.snaps}`, () => {
+      assert.ok(r.p95 < 1.5, 'p95 ' + r.p95); assert.ok(r.max < 4.5, 'max ' + r.max);
+    });
+  }
+}
+for (const [label, a] of Object.entries(means)) console.log(`  mean error over the scenarios, ${label}: ${(a.reduce((x, y) => x + y, 0) / a.length).toFixed(3)} m`);
+test('snap fallback: a 20 m miss snaps to the server and the kart then stays with it', () => {
+  const r = simulate('steer_left', { up: 1, down: 1, glitch: { at: 100, dx: 20, dz: 0 } });
+  assert.ok(r.miss.snaps >= 1, 'snaps ' + r.miss.snaps);
+  const k = r.pred.kart; assert.ok(Number.isFinite(k.x) && Number.isFinite(k.z));
+});
+test('a kart the server owns (carried back, knocked out) is loaded as is; a gremlin is predicted', () => {
+  const dyn = new PopDyn(MODEL), pr = makePopPredictor(MODEL, dyn);
+  pr.onServer({ ...me0, s: 4, x: 5, z: 5 }, 10, 0); assert.ok(pr.serverOwned);
+  pr.onServer({ ...me0, s: 0, x: 5, z: 5 }, 12, 20); assert.ok(!pr.serverOwned);
+  pr.onServer({ ...me0, s: 5, x: 5, z: 5 }, 13, 30); assert.ok(pr.serverOwned);
+  pr.onServer({ ...me0, s: 7, x: 5, z: 5 }, 14, 40); assert.ok(!pr.serverOwned); assert.equal(pr.kart.state, 'gremlin');
+  pr.onServer({ ...me0, s: 5, x: 5, z: 5 }, 16, 60); assert.ok(pr.serverOwned);
+});
+if (process.argv.includes('--report')) for (const [l, s, r] of report) console.log(JSON.stringify({ net: l, scenario: s, shownVsServer: { mean: +r.mean.toFixed(3), p95: +r.p95.toFixed(3), max: +r.max.toFixed(3) }, replayMiss: r.miss }));
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

@@ -35,7 +35,7 @@ public partial class RoundHeader : HBoxContainer
         Kit.Clear(this);
         AddChild(Widgets.Badge(mg.Id, _big ? 150 : 76));
         string name = I18n.MinigameName(mg);
-        var col = Kit.V(_big ? -14 : -8);
+        var col = Kit.V(_big ? -14 : 0);   // -8 let the round chip cover the tail of a "g" in the title (read as "Jinale Rally")
         col.Alignment = BoxContainer.AlignmentMode.Center;
         if (_big)
         {

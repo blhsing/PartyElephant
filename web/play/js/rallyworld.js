@@ -12,6 +12,7 @@ const C = {
   red: hex('F2364B'), white: hex('FFF6E5'), pit: hex('15121F'), wood: hex('9A6A3C'), gold: hex('FFC93C'), green: hex('1F9A5A'), greenD: hex('176E43'),
   trunk: hex('7A4B2B'), skin: hex('F2C9A0'), brown: hex('B07A4A'), icing: hex('FFF6E5'), glass: hex('9FD8FF'), ice: hex('BFE9FF'), teal: hex('2EC4B6'), pink: hex('FF7BAC'),
   discA: hex('8E5CF2'), discB: hex('FFF6E5'), plat: hex('FF8A1F'), road: hex('6B6784'),
+  boostA: hex('1E8FD0'), boostB: hex('2FA4E6'), boostC: hex('FFF6E5'), slowA: hex('B23E6A'), slowB: hex('C24C78'), slowC: hex('FF9EC0'),
 };
 const col = (c, a = 1) => [c[0], c[1], c[2], a];
 const UP = [0, 1, 0];
@@ -58,7 +59,21 @@ function zoneStrips(g, m, e, step, colA, colB, lift) {
   }
 }
 
-/** Pads, belts, rings, trapdoor pits, cannon and blade hubs: the parts that never move. */
+/** A speed strip: a flat band with chevrons every 3 m. Boost strips point the way they push (dir -1: against the road; dir 0: both ways),
+ *  slow strips point back at the kart (syrup colours). */
+function speedStrip(g, m, e) {
+  const boost = e.kind === 'boostStrip', len = e.s1 - e.s0;
+  zoneStrips(g, m, e, 3, boost ? C.boostA : C.slowA, boost ? C.boostB : C.slowB, 0.04);
+  const P = (s, lat) => { const c = m.positionAt(s, 0), pl = m.positionAt(s, lat * c.half); return [pl.x, pl.y + 0.07, pl.z]; };
+  const w = e.latMax - e.latMin, lm = e.latMid, edge = w * 0.36, k = boost ? (e.dir < 0 ? -1 : 1) : (e.dir < 0 ? 1 : -1), cc = col(boost ? C.boostC : C.slowC);
+  const both = e.dir === 0 && boost, n = Math.max(1, Math.floor(len / 3));
+  for (let i = 0; i < n; i++) {
+    const sc = e.s0 + (i + 0.5) * len / n, sg = both ? (i % 2 ? -1 : 1) : k;
+    for (const side of [-1, 1]) quad(g, P(sc + sg * 0.7, lm), P(sc + sg * 0.15, lm), P(sc - sg * 0.75, lm + side * edge), P(sc - sg * 0.2, lm + side * edge), UP, cc);
+  }
+}
+
+/** Pads, belts, rings, trapdoor pits, cannon and blade hubs, speed strips: the parts that never move. */
 export function addElementsGeo(g, main, detail = 1) {
   for (const m of main.pieces) {
     for (const e of m.elements) {
@@ -66,6 +81,7 @@ export function addElementsGeo(g, main, detail = 1) {
       switch (e.kind) {
         case 'launchPad': zoneStrips(g, m, e, 1.3, C.pad, C.padB, 0.06); break;
         case 'conveyor': zoneStrips(g, m, e, 1.4, C.belt, C.beltB, 0.05); break;
+        case 'boostStrip': case 'slowStrip': speedStrip(g, m, e); break;
         case 'boostRing': {
           const R = e.radius, n = detail >= 1 ? 14 : 8, nx = -e.tz, nz = e.tx;
           const lat = e.latMid * e.half;
