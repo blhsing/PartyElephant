@@ -152,7 +152,7 @@ public sealed partial class PopArenaScene
         var pivot = new Node3D { Name = "Spin", Position = new Vector3(0, 1.0f, 0) };
         root.AddChild(pivot);
         int arms = Math.Max(1, e.Rt.Arms);
-        var armsNode = PopArenaModels.BladeArms(arms, e.Rt.Length, MathF.Max(0.5f, e.Rt.Thick * 1.4f));
+        var armsNode = PopArenaModels.BladeArms(arms, e.Rt.Length, 2f * JinglePop.ArmRadius(e.Rt.Thick));     // as thick as the sim's capsule
         SetLayers(armsNode); pivot.AddChild(armsNode); DrawStats += CountMeshes(armsNode);
         _updaters.Add((f, age, dt) => pivot.Rotation = new Vector3(0, -(e.Rt.Heading + e.Rt.ArmAngle(f.Ck)), 0));
     }
@@ -160,10 +160,13 @@ public sealed partial class PopArenaScene
     private void BuildNutcracker(PopElementRt e)
     {
         var root = Prop("nutcracker", new Vector3(e.X, Gy(e), e.Z), 0f, new Vector3(1.15f, 1.15f, 1.15f));
-        var arm = root.GetNodeOrNull<Node3D>("Arm");
-        float sc = e.Rt.Length / 3.3f;
-        if (arm is not null) arm.Scale = new Vector3(1f, 1f, MathF.Max(0.6f, sc));
-        _updaters.Add((f, age, dt) => { if (arm is not null) arm.Rotation = new Vector3(0, -(e.Rt.Heading + e.Rt.ArmAngle(f.Ck)), 0); });
+        // the arm at the sim's size (the capsule JinglePop.ArmCapsules sweeps: radius ArmRadius, pivot to Length, 1 m up as the blades), at world
+        // scale beside the soldier
+        var pivot = new Node3D { Name = "Swing", Position = new Vector3(e.X, Gy(e) + 1.0f, e.Z) };
+        var arm = PopArenaModels.NutcrackerArm(e.Rt.Length, JinglePop.ArmRadius(e.Rt.Thick));
+        pivot.AddChild(arm);
+        SetLayers(pivot); root.GetParent().AddChild(pivot); DrawStats += CountMeshes(pivot);
+        _updaters.Add((f, age, dt) => pivot.Rotation = new Vector3(0, -(e.Rt.Heading + e.Rt.ArmAngle(f.Ck)), 0));
     }
 
     private void BuildCannon(PopElementRt e)

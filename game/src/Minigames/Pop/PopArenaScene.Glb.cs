@@ -264,42 +264,10 @@ public sealed partial class PopArenaScene
 
     // ---- houses at the rim (the art's cottages and the gingerbread bakery), facing the arena ----
 
-    private List<(Vector3 P, float Yaw, string Model, float Hx, float Hz, float H)>? _houses;
-
-    private List<(Vector3 P, float Yaw, string Model, float Hx, float Hz, float H)> RimHouses()
-    {
-        if (_houses is not null) return _houses;
-        _houses = new();
-        float R = Radius;
-        if (R < 50f || ModelRegistry.Variants("cottage") == 0) return _houses;
-        int n = R > 70f ? 11 : 6;
-        for (int k = 0; k < n; k++)
-        {
-            float a = MathF.Tau * (k + 0.3f + 0.25f * PopNoise.Hash(k, 4.2f)) / n;
-            bool bakery = k == 2 && R > 70f && ModelRegistry.Variants("bakery") > 0;
-            float depth = bakery ? 7.6f : 5.6f, half = bakery ? 5.4f : 3.5f;
-            float r = R - depth * 0.5f - 1.6f;
-            float x = MathF.Sin(a) * r, z = -MathF.Cos(a) * r;
-            // keep the floors, elements, landmarks and the camera cones free (test the corners too)
-            bool bad = NearHard(x, z, half) || NearSpot(x, z) || InFootprint(x, z);
-            var side = new Vector3(MathF.Cos(a), 0, MathF.Sin(a));
-            for (int c = -1; c <= 1 && !bad; c += 2) { var q = new Vector3(x, 0, z) + side * c * half; bad = NearHard(q.X, q.Z, 1.5f) || InFootprint(q.X, q.Z) || NearSpot(q.X, q.Z); }
-            if (bad) continue;
-            _houses.Add((new Vector3(x, HeightAt(x, z) - 0.12f, z), MathF.PI - a, bakery ? "bakery" : "cottage", half, depth * 0.5f, bakery ? 7.2f : 5.6f));
-        }
-        return _houses;
-    }
-
-    private bool NearHouse(float x, float z, float pad)
-    {
-        foreach (var h in RimHouses())
-        {
-            var d = new Vector3(x - h.P.X, 0, z - h.P.Z);
-            var local = new Basis(Vector3.Up, -h.Yaw) * d;
-            if (MathF.Abs(local.X) < h.Hx + pad && MathF.Abs(local.Z) < h.Hz + pad) return true;
-        }
-        return false;
-    }
+    /// <summary>The houses the sim places (<see cref="PopDecor"/> cottages and the bakery): position on the TV terrain, yaw, model, footprint half extents, height.</summary>
+    private IEnumerable<(Vector3 P, float Yaw, string Model, float Hx, float Hz, float H)> RimHouses()
+        => Model.Decor.Where(d => d.Kind is PopDecorKind.Cottage or PopDecorKind.Bakery)
+            .Select(d => (new Vector3(d.X, HeightAt(d.X, d.Z) - 0.12f, d.Z), d.Yaw, d.Kind == PopDecorKind.Bakery ? "bakery" : "cottage", d.Hx, d.Hz, d.Top - d.Y));
 
     private void BuildRimHouses()
     {
@@ -314,7 +282,7 @@ public sealed partial class PopArenaScene
             else { cott.Add(new Transform3D(new Basis(Vector3.Up, h.Yaw), h.P)); cottTint.Add(Colors.White); }
             _occ.Add(OccluderVolume.Box(h.P.X, h.P.Z, h.Yaw, h.Hx - 0.3f, h.Hz - 0.3f, h.P.Y - 0.5f, h.P.Y + h.H));
         }
-        if (cott.Count > 0) ScatterGlb("cottage", cott, "RimCottages", cottTint, true, 4.2f, 2.8f, solid: SolidShape.None);
-        Log.Info("pop", $"  rim houses: {RimHouses().Count}");
+        if (cott.Count > 0 && !ScatterGlb("cottage", cott, "RimCottages", cottTint, true, 4.2f, 2.8f, solid: SolidShape.None)) Scatter("cottage", cott, "RimCottages", cottTint, true, 4.2f, 2.8f, SolidShape.None);
+        Log.Info("pop", $"  rim houses: {RimHouses().Count()}");
     }
 }

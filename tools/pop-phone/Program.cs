@@ -1,5 +1,6 @@
 // Writes what the phone's Jingle Pop predictor needs from the C# sim:
-//   web/play/data/pop/<arena id>.json   the arena as JSON with every default filled in, notes and materials stripped (the phone bakes the same model from it)
+//   web/play/data/pop/<arena id>.json   the arena as JSON with every default filled in, notes and materials stripped (the phone bakes the same model from it),
+//                                       plus "decor": the dressing the sim places (PopDecor) per player-count band, so the phone draws and collides with the same props
 //   web/test/pop-vectors.json           per player count (1, 12, 36): scripted solo drives of one kart in a practice game (inputs per tick -> the phone view's own-kart
 //                                       fields), generated from the arena data (approaches to every surface zone, ramp, spiral, solid and element kind, parked on every
 //                                       hazard, the rim, ledges, the gremlin run, the Shake), and model probes (GroundAt, SurfaceAt, BlockedBelow, element motion)
@@ -23,7 +24,27 @@ static string PhoneJson(PopArena a)
         else if (node is JsonArray arr) foreach (var x in arr) Strip(x);
     }
     n.Remove("look"); Strip(n);
+    n["decor"] = DecorBands(a);
     return n.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
+}
+
+// The dressing per band of player counts (the model changes only where a record's minPlayers starts a band): { minPlayers, items }, each item
+// [kind (PopDecorKind), x, z, yaw, scale, shade, lantern 0/1, ground y, hx, hz, r, top] (popmodel.js reads them in this order).
+static JsonArray DecorBands(PopArena a)
+{
+    var bands = a.Rings.Select(r => r.MinPlayers).Concat(a.Floors.Select(f => f.MinPlayers)).Concat(a.Ramps.Select(f => f.MinPlayers)).Concat(a.Spirals.Select(f => f.MinPlayers))
+        .Concat(a.Solids.Select(f => f.MinPlayers)).Concat(a.SurfaceZones.Select(f => f.MinPlayers)).Concat(a.Elements.Select(f => f.MinPlayers)).Concat(a.ItemBoxes.Select(f => f.MinPlayers))
+        .Append(1).Distinct().Order().ToList();
+    var arr = new JsonArray();
+    foreach (int mp in bands)
+    {
+        var m = new PopArenaModel(a, mp);
+        var items = new JsonArray();
+        foreach (var d in m.Decor)
+            items.Add(new JsonArray((int)d.Kind, d.X, d.Z, d.Yaw, d.Scale, d.Shade, d.Lantern ? 1 : 0, d.Y, d.Hx, d.Hz, d.R, d.Top));
+        arr.Add(new JsonObject { ["minPlayers"] = mp, ["items"] = items });
+    }
+    return arr;
 }
 
 foreach (var id in PopArenas.Ids)

@@ -12,6 +12,8 @@ export const STEP_UP = 0.42, DROP_OFF = 0.35, MAX_CLIMB_GRADE = 0.78, LAND_REACH
 export const CELL = 4;
 /** PopScenery.cs constants (change both). */
 export const SCENERY = { skirt: 0.7, spiralSegments: 24, tunnelScale: 1.55, jambOffset: 3.05, jambHalfX: 0.95, jambHalfZ: 2.0, jambHeight: 6, bankMargin: 2.6, bankBelowTop: 1.9, kartTop: 1.1 };
+/** PopDecorKind (C#): the kinds of the dressing in the arena JSON's `decor` table. */
+export const DECOR_KINDS = ['fir', 'pine', 'boulder', 'giftStack', 'snowman', 'candyCane', 'cottage', 'bakery'];
 const TAU = Math.PI * 2;
 const fr = (x) => x - Math.floor(x);
 export const wrap = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU; return a; };
@@ -89,11 +91,15 @@ export class PopModel {
     }
     this._plates = plates;
     this._traps = this.elements.filter((e) => e.kind === 'trapdoor').map((e) => e.index);
+    // the dressing the sim places (PopDecor.cs, computed by tools/pop-phone per player-count band): {kind, x, z, yaw, s, shade, lantern, y, hx, hz, r, top}
+    const band = (data.decor || []).filter((b) => (b.minPlayers ?? 1) <= this.players).reduce((a, b) => (!a || b.minPlayers > a.minPlayers ? b : a), null);
+    this.decor = band ? band.items.map(([k, x, z, yaw, s, shade, lantern, y, hx, hz, r, top]) => ({ kind: DECOR_KINDS[k], x, z, yaw, s, shade, lantern: !!lantern, y, hx, hz, r, top })) : [];
     this._scenery();
   }
 
   /** PopScenery.cs: what a kart body meets besides karts and the train (solids, the sides of raised ground with the terrain's skirt, landmark
-   *  footprints). Items: {solid, ground, x, z, psi, hl, hw, r, y0, top, slope, run, bound}. */
+   *  footprints, the dressing: tree trunks and snowmen as discs, boulders, gift stacks and houses as boxes turned by their yaw).
+   *  Items: {solid, ground, x, z, psi, hl, hw, r, y0, top, slope, run, bound}. */
   _scenery() {
     const S = SCENERY, l = [], low = this.minY - 50;
     const item = (solid, ground, x, z, psi, hl, hw, r, y0, top, slope, run) => ({ solid, ground, x, z, psi, hl, hw, r, y0, top, slope, run, bound: r > 0 && hl === 0 ? r : Math.hypot(hl, hw) });
@@ -121,6 +127,7 @@ export class PopModel {
       if (lm.kind === 'trainTunnel' && tr) for (let sd = -1; sd <= 1; sd += 2) l.push(item(-1, false, (lm.x ?? 0) + sd * S.jambOffset * S.tunnelScale, lm.z ?? 0, 0, S.jambHalfZ * S.tunnelScale, S.jambHalfX * S.tunnelScale, 0, low, S.jambHeight * S.tunnelScale, 0, 0));
       else if (lm.kind === 'elfWorkshop' && this.radius >= 80) l.push(item(-1, false, (lm.x ?? 0) - 1, lm.z ?? 0, 0, 7.3, 3.3, 0, low, 10.8, 0, 0));
     }
+    for (const d of this.decor) l.push(d.r > 0 ? item(-1, false, d.x, d.z, 0, 0, 0, d.r, low, d.top, 0, 0) : item(-1, false, d.x, d.z, -d.yaw, d.hz, d.hx, 0, low, d.top, 0, 0));
     this.scenery = l;
   }
   /** PopScenery.Item.TopAt */
@@ -331,6 +338,14 @@ export function trainHits(d, t, x, z) {
 export const armAngleOf = (e, t) => (e.armKind === 'swingArm'
   ? e.baseAngle + e.amp * Math.sin(TAU * (t / Math.max(e.period, 0.05) + e.phase))
   : e.baseAngle + e.omega * t + TAU * e.phase);
+/** JinglePop.ArmRate: d armAngleOf / dt (rad/s). */
+export const armRateOf = (e, t) => (e.armKind === 'swingArm'
+  ? e.amp * TAU / Math.max(e.period, 0.05) * Math.cos(TAU * (t / Math.max(e.period, 0.05) + e.phase))
+  : e.omega);
+/** JinglePop.ArmRadius: the radius of an arm's capsule, half the drawn thickness max(0.5, 1.4 thick). */
+export const armRadius = (thick) => Math.max(0.25, 0.7 * thick);
+/** JinglePop.ArmCount: a blade has at least one arm (as drawn). */
+export const armCount = (e) => Math.max(1, e.arms);
 export function armEndOf(e, t, arm) {
   const a = e.heading + armAngleOf(e, t) + arm * TAU / Math.max(1, e.arms);
   return [e.cx + Math.sin(a) * e.length, e.cz - Math.cos(a) * e.length];

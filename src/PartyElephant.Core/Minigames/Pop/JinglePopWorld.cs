@@ -303,9 +303,13 @@ public partial class JinglePop
         Emit("gremlinBack", i);
     }
 
+    /// <summary>How far in from the rim (m) a gremlin comes back.</summary>
+    public const float GremlinRimInset = 6f;
+
     private void PlaceAtRim(int i, Kart k)
     {
-        float rim = MathF.Max(10f, MathF.Min(_m.Radius, ClosedRadiusAt(TickNo)) - 4f);
+        // inside the band of dressing along the glass (PopDecor: tree trunks, boulders, snowmen up to about 4 m in from the rim)
+        float rim = MathF.Max(10f, MathF.Min(_m.Radius, ClosedRadiusAt(TickNo)) - GremlinRimInset);
         float x = 0, z = rim, ang0 = 0f;
         bool found = false;
         for (int t = 0; t < 12 && !found; t++)

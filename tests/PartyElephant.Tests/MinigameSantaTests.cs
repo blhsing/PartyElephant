@@ -256,7 +256,8 @@ public class MinigameSantaTests
                     for (int j = 0; j < p.Length; j += 3) Assert.True(MathF.Sqrt(p[j] * p[j] + p[j + 2] * p[j + 2]) < g.Model.Radius);
                 }
             });
-            Assert.Equal(2, starts);
+            // (a small game can be over before the second pass at 30 s: the bots knock each other out)
+            Assert.Equal(g.IsFinished && g.ClockSeconds < 30f ? 1 : 2, starts);
         }
         _out.WriteLine($"{n} players: full count in {full}/12 passes");
         Assert.True(full >= 6);

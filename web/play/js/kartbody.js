@@ -32,6 +32,10 @@ export function bodyKinematic(hl, hw, x, z, psi, vx, vz, w) {
   const R = KC.cornerRadius;
   return { x, z, vx, vz, w, fx: Math.sin(psi), fz: -Math.cos(psi), invM: 0, invI: 0, il: Math.max(0, hl - R), iw: Math.max(0, hw - R), r: R, bound: Math.hypot(hl, hw), jx: 0, jz: 0 };
 }
+/** A capsule on its own path that is not pushed (an arm, JinglePop.ArmCapsules): inner segment of half length hl along psi, radius r. */
+export function bodyCapsule(hl, r, x, z, psi, vx, vz, w) {
+  return { x, z, vx, vz, w, fx: Math.sin(psi), fz: -Math.cos(psi), invM: 0, invI: 0, il: hl, iw: 0, r, bound: hl + r, jx: 0, jz: 0 };
+}
 /** A small round body (a gremlin). */
 export function bodyCircle(r, mass, x, z, vx, vz) { return { x, z, vx, vz, w: 0, fx: 0, fz: -1, invM: 1 / mass, invI: 0, il: 0, iw: 0, r, bound: r, jx: 0, jz: 0 }; }
 /** PopScenery.Body: a scenery item (popmodel.js scenery) at a pose: static, or turning about the arena centre at `spin` (a spinning solid). */
@@ -325,7 +329,7 @@ function liftAxis(a, v, dt, leverPos, k2Pos, leverNeg, k2Neg, h, tipped) {
 /**
  * The own kart against the others (index 0 in the solve) with the rival copies of this substep: the rivals move in the solve but the
  * results for them are thrown away (the server moves them and the next sample shows it). rivals: [{x, z, h, w, vx, vz, car, mass}],
- * extra: kinematic bodies (train cars). Pairs closing slower than minClosing or overlapping less than margin are left to the server.
+ * extra: kinematic bodies (train cars, arms tagged `arm`) and scenery (tagged `scenery`). Pairs closing slower than minClosing or overlapping less than margin are left to the server.
  * Returns the contacts of the own kart (closing speeds) and changes `self` ({x, z, vx, vz, w}).
  */
 export function collideOwn(self, selfShape, selfMass, rivals, extra = [], minClosing = 0, margin = 0) {
@@ -337,7 +341,7 @@ export function collideOwn(self, selfShape, selfMass, rivals, extra = [], minClo
     if (minClosing > 0 && -((self.vx - o.vx) * m.nx + (self.vz - o.vz) * m.nz) < minClosing) continue;
     pairs.push([0, bodies.length]); bodies.push(b); src.push(o);
   }
-  for (const b of extra) { pairs.push([0, bodies.length]); bodies.push(b); src.push(b.scenery ? b : null); }
+  for (const b of extra) { pairs.push([0, bodies.length]); bodies.push(b); src.push(b.scenery || b.arm >= 0 ? b : null); }
   if (!pairs.length) return [];
   const cs = solveAll(bodies, pairs), me = bodies[0];
   self.bodies = bodies; self.pairs = pairs;

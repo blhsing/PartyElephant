@@ -14,7 +14,7 @@ import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, co
 import { wrapAngle, SURF } from './rallytrack.js';
 import { WheelTracker, SnowSpray } from './kartfx.js';
 import { buildKartGeo, CAR_LOOK, buildWheelGeo } from './rally3d.js';
-import { contains, bounds, armAngleOf, pressStamping, trainCarAngles } from './popmodel.js';
+import { contains, bounds, armAngleOf, armRadius, armCount, pressStamping, trainCarAngles } from './popmodel.js';
 import { icicleState } from './rallyelements.js';
 import { TY } from './popdrive.js';
 import { buildSleighGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
@@ -316,13 +316,36 @@ function addDressing(g, model, data, detail) {
     const area = find(d.on); if (!area || (area.minPlayers ?? 1) > model.players) continue;
     const n = Math.min(70, Math.round(areaOf(area) * d.density / 260 * dens)), hmin = d.heightMin || 2, hmax = d.heightMax || 5;
     switch (d.kind) {
-      case 'firTrees': case 'pineStands': scatter(area, n, (x, y, z) => tree(g, x, y, z, (hmin + rnd() * (hmax - hmin)) / 3.4)); break;
-      case 'rockOutcrops': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(hmin + rnd() * (hmax - hmin), [x, y + 0.2, z], col(P.rock), [1.2, 0.7, 1], 6)); break;
       case 'snowKnolls': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(2 + rnd() * 3, [x, y - 0.3, z], col(P.white), [1.5, (hmin + rnd() * (hmax - hmin)) / 3.5, 1.2], 7)); break;
-      case 'giftStacks': scatter(area, Math.round(n * 0.6), (x, y, z) => { const c = rnd() < 0.5 ? P.red : P.gold; g.box([1.8, 1.4, 1.8], [x, y + 0.7, z], col(c), [0, rnd() * 90, 0]); g.box([1.2, 1.0, 1.2], [x, y + 1.9, z], col(P.pink), [0, rnd() * 90, 0]); }); break;
-      case 'snowmen': scatter(area, Math.max(2, n), (x, y, z) => { g.sphere(1.0, [x, y + 0.9, z], col(P.white), [1, 1, 1], 8); g.sphere(0.7, [x, y + 2.2, z], col(P.white), [1, 1, 1], 8); g.sphere(0.5, [x, y + 3.1, z], col(P.white), [1, 1, 1], 8); g.cyl(0.02, 0.1, 0.6, [x, y + 3.1, z - 0.55], col(hex('FF8A1F')), 5, [90, 0, 0]); }); break;
-      case 'candyCanes': scatter(area, Math.max(3, Math.round(n * 0.5)), (x, y, z) => { g.cyl(0.18, 0.18, hmin + rnd() * (hmax - hmin), [x, y + hmin / 2 + 0.5, z], col(P.red), 6); g.sphere(0.3, [x, y + hmin + 1, z], col(P.white), [1, 1, 1], 5); }); break;
       case 'frozenWaterfall': { const a = area, hh = 4.5; g.box([a.hx * 1.4, hh + 1, 0.9], [a.x, a.y ?? 4.5, a.z - a.hz - 0.6], col(P.ice)); void hh; break; }
+      default: break;
+    }
+  }
+  addDecor(g, model);
+}
+
+/** The dressing the sim places and collides with (model.decor, PopDecor.cs; the TV draws the same list): firs, pines and the decorated pond trees
+ *  (trunk over the collider), boulders, gift stacks, snowmen and the rim houses. */
+function addDecor(g, model) {
+  for (const d of model.decor) {
+    const { x, y, z } = d, rot = [0, d.yaw / DEG, 0], h = d.top - d.y;
+    switch (d.kind) {
+      case 'fir': case 'pine': case 'candyCane': {
+        const tall = d.kind === 'fir' ? 8.4 * d.s : d.kind === 'pine' ? 5.4 * d.s : 3.4 * d.s;
+        tree(g, x, y, z, tall / 5.45);
+        if (d.kind === 'candyCane') for (let i = 0; i < 4; i++) { const a = d.yaw + i * 1.6; g.sphere(0.16, [x + Math.sin(a) * 0.7, y + 1.6 + i * 0.4, z - Math.cos(a) * 0.7], col(i % 2 ? P.red : P.white), [1, 1, 1], 5); }
+        break;
+      }
+      case 'boulder': { const rr = (d.hx + d.hz) * 0.5 / 0.8; g.sphere(1, [x, y + h * 0.35, z], col(P.rock), [rr, h * 0.65, rr], 7); break; }
+      case 'giftStack': g.box([d.hx * 2, h * 0.6, d.hz * 2], [x, y + h * 0.3, z], col(P.red), rot); g.box([d.hx * 1.3, h * 0.4, d.hz * 1.3], [x, y + h * 0.8, z], col(P.gold), [0, d.yaw / DEG + 30, 0]); break;
+      case 'snowman': { const s = d.s; g.sphere(0.84 * s, [x, y + 0.78 * s, z], col(P.white), [1, 1, 1], 8); g.sphere(0.6 * s, [x, y + 1.86 * s, z], col(P.white), [1, 1, 1], 8); g.sphere(0.43 * s, [x, y + 2.62 * s, z], col(P.white), [1, 1, 1], 8); break; }
+      case 'cottage': case 'bakery': {
+        const wall = h * 0.6;
+        g.box([d.hx * 2, wall, d.hz * 2], [x, y + wall / 2, z], col(d.kind === 'bakery' ? P.ginger : P.wood), rot);
+        g.box([d.hx * 2.1, 0.5, d.hz * 2.1], [x, y + wall + 0.25, z], col(P.white), rot);
+        g.cyl(0.05, Math.max(d.hx, d.hz) * 1.05, h - wall - 0.5, [x, y + wall + 0.5 + (h - wall - 0.5) / 2, z], col(P.red), 4, [0, d.yaw / DEG + 45, 0]);
+        break;
+      }
       default: break;
     }
   }
@@ -509,10 +532,13 @@ export function createPop3D(opts) {
           if (!vis(p.cx, p.y, p.cz, p.length + 2)) break;
           const sw = e.kind === 'swingArm';
           drawAt(meshes.u.cyl, [p.cx, p.y + 0.5, p.cz], 0, 0, [0.7, 1.0, 0.7], C.dark);
-          for (let a = 0; a < p.arms; a++) {
-            const ang = p.heading + armAngleOf(p, t) + (a * Math.PI * 2) / Math.max(1, p.arms), s = Math.sin(ang), c = Math.cos(ang), L = p.length;
-            drawAt(meshes.u.box, [p.cx + s * L / 2, p.y + 0.55, p.cz - c * L / 2], ang, 0, [Math.max(0.5, p.thick * 1.2), 0.7, L], sw ? C.red : C.steel);
-            drawAt(meshes.u.box, [p.cx + s * L / 2, p.y + 0.55, p.cz - c * L / 2], ang, 0, [Math.max(0.5, p.thick * 1.2) + 0.04, 0.2, L * 0.9], sw ? C.white : C.red);
+          // as wide as the arm's capsule in the sim (JinglePop.ArmRadius: the TV's arm), with the round end past the tip
+          const n = armCount(p), wd = armRadius(p.thick) * 2, ht = Math.min(wd, 1.2), ay = p.y + 1.0;
+          for (let a = 0; a < n; a++) {
+            const ang = p.heading + armAngleOf(p, t) + (a * Math.PI * 2) / n, s = Math.sin(ang), c = Math.cos(ang), L = p.length;
+            drawAt(meshes.u.box, [p.cx + s * L / 2, ay, p.cz - c * L / 2], ang, 0, [wd, ht, L], sw ? C.red : C.steel);
+            drawAt(meshes.u.box, [p.cx + s * L / 2, ay, p.cz - c * L / 2], ang, 0, [wd + 0.04, ht * 0.3, L * 0.9], sw ? C.white : C.red);
+            drawAt(meshes.u.cyl, [p.cx + s * L, ay, p.cz - c * L], 0, 0, [wd / 2, ht, wd / 2], sw ? C.white : C.red);
           }
           break;
         }
