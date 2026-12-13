@@ -360,7 +360,7 @@ public partial class SantaFlyover : Node3D
         var bells = AudioService.Instance?.GetSfxStream("santa_bells");
         if (bells is not null)
         {
-            _bells = new AudioStreamPlayer3D { Name = "Bells", Stream = bells, Bus = "SFX", UnitSize = 60f, MaxDistance = 900f, VolumeDb = (AudioService.Instance?.GainOf("santa_bells") ?? 0) + 4f };
+            _bells = new AudioStreamPlayer3D { Name = "Bells", Stream = bells, Bus = "SFX", UnitSize = 60f, MaxDistance = 900f, VolumeDb = (AudioService.Instance?.GainOf("santa_bells") ?? 0) + 7f };
             _sleigh.AddChild(_bells);
         }
     }
