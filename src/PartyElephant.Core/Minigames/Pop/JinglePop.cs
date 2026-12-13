@@ -191,7 +191,7 @@ public partial class JinglePop : SimBase, IKartGround
                 : P[i].IsBot ? RallyCars.All[(int)(Trait(i, 0xCA2) * RallyCars.All.Count) % RallyCars.All.Count] : RallyCars.Dasher;
             var k = new Kart { Car = car, CarIndex = IndexOf(car), Balloons = o.StartBalloons };
             k.B.Shape = KartShapes.For(k.CarIndex);
-            var (x, z, h) = _m.Spawn(s, ring);
+            var (x, z, h) = SpawnSlot(s, ring);
             k.X = x; k.Z = z; k.Psi = h; k.Y = arena.SpawnY;
             var g = _m.GroundAt(x, z, k.Y + 0.6f, _dyn); if (g.Has) k.Y = g.Y;
             k.GhostTicks = Practice ? 120 : (int)(o.StartGraceSeconds * Hz);
@@ -444,7 +444,7 @@ public partial class JinglePop : SimBase, IKartGround
         var car = grem ? GremlinCar : k.Car;
         float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi), rx = -fz, rz = fx;
         float vf = k.Vx * fx + k.Vz * fz, vl = k.Vx * rx + k.Vz * rz;
-        float vx0 = k.Vx, vz0 = k.Vz; bool wasGrounded = k.Grounded;
+        float vx0 = k.Vx, vz0 = k.Vz, vyG0 = k.VyG; bool wasGrounded = k.Grounded;
         float yRef = k.Grounded ? k.Y + PopArenaModel.StepUp : k.Y + 0.3f;
         var g = _m.GroundAt(k.X, k.Z, yRef, _dyn);
 
@@ -552,11 +552,11 @@ public partial class JinglePop : SimBase, IKartGround
         }
         if (k.B.Tumbling || k.State == KS.Falling) return;      // landed badly, or fell
         if (k.State != KS.Gone) ApplyElements(i, k, dt);
-        if (!grem) BodyStep(i, k, wasGrounded, vx0, vz0, dt);
+        if (!grem) BodyStep(i, k, wasGrounded, vx0, vz0, vyG0, dt);
     }
 
     /// <summary>The body after the planar step (as Jingle Rally): suspension pose from the four wheels, step lips, two-wheel lift, tipping over; the flying attitude in the air.</summary>
-    private void BodyStep(int i, Kart k, bool wasGrounded, float vx0, float vz0, float dt)
+    private void BodyStep(int i, Kart k, bool wasGrounded, float vx0, float vz0, float vyG0, float dt)
     {
         var b = k.B;
         float sp = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
@@ -568,7 +568,8 @@ public partial class JinglePop : SimBase, IKartGround
             if (r == 2) StartTumble(i, k, k.Y);
             else if (r == 1)
             {
-                k.Grounded = false; k.Vy = k.VyG + hop; k.AirTicks = 0; k.AirStartY = k.Y; b.TakeOff();
+                // a hop leaves with the ground's vertical speed of the last substep: a step in the ground (a piece seam, a lip) is the lip's job, not a launch
+                k.Grounded = false; k.Vy = MathF.Min(k.VyG, vyG0) + hop; k.AirTicks = 0; k.AirStartY = k.Y; b.TakeOff();
                 if (k.Drifting) EndDrift(i, false);
             }
         }
@@ -941,7 +942,7 @@ public partial class JinglePop : SimBase, IKartGround
             var k = _k[i];
             if (k.State is not (KS.Alive or KS.Gremlin)) continue;
             var probe = _cb[i]; probe.R += SceneryMargin; probe.Bound += SceneryMargin;
-            for (int n = 0; n < items.Length; n++)
+            foreach (int n in _m.Scenery.Near(k.X, k.Z))     // (broad phase; same order as the full list)
             {
                 ref readonly var it = ref items[n];
                 float x = it.X, z = it.Z, psi = it.Psi, spin = 0f;
@@ -1100,6 +1101,14 @@ public partial class JinglePop : SimBase, IKartGround
             if (!g.Has || MathF.Abs(g.Y - _m.Data.SpawnY) > 0.7f || !PlaceFree(x, z, g.Y, 3.5f)) continue;
             tx = x; tz = z; found = true;
         }
+        for (int t = 0; t < 72 && !found; t++)       // no luck: any open ground on a ring (never under a hill or inside a prop)
+        {
+            float ang = ang0 + MathF.Tau * t / 72f, r = Math.Clamp(r0, 8f, limit);
+            float x = MathF.Sin(ang) * r, z = -MathF.Cos(ang) * r;
+            var g = _m.GroundAt(x, z, _m.Data.SpawnY + 0.5f, _dyn);
+            if (!g.Has || MathF.Abs(g.Y - _m.Data.SpawnY) > 0.7f || _m.Scenery.Blocked(x, z, g.Y, 2f)) continue;
+            tx = x; tz = z; found = true;
+        }
         var gg = _m.GroundAt(tx, tz, _m.Data.SpawnY + 0.7f, _dyn);
         k.ToX = tx; k.ToZ = tz; k.ToY = gg.Has ? gg.Y : _m.Data.SpawnY; k.ToPsi = MathF.Atan2(-tx, tz);
         k.State = KS.Carried; k.StateTicks = 0; k.Vx = k.Vz = k.Vy = 0; k.Om = 0;
@@ -1119,7 +1128,7 @@ public partial class JinglePop : SimBase, IKartGround
             if (e.Kind is "spinBlade" or "swingArm" && (x - e.X) * (x - e.X) + (z - e.Z) * (z - e.Z) < MathF.Pow(e.Rt.Length + 3f, 2)) return false;
             if (e.Kind is "press" or "trapdoor" or "launchPad" or "drum" or "icePlate" && PopGeom.Contains(e.Data, x, z, 2f)) return false;
         }
-        return true;
+        return !_m.Scenery.Blocked(x, z, y, margin);    // not inside or against a hill, a block floor or a prop
     }
 
     private void FinishCarry(int i, Kart k)
@@ -1165,10 +1174,27 @@ public partial class JinglePop : SimBase, IKartGround
         }
     }
 
+    /// <summary>Spawn slot <paramref name="s"/> of the ring (PopArenaModel.Spawn), slid along the ring off a hill, a block floor or a prop that covers it.</summary>
+    private (float X, float Z, float H) SpawnSlot(int s, int ring)
+    {
+        var (x, z, h) = _m.Spawn(s, ring);
+        float y = _m.Data.SpawnY;
+        if (!_m.Scenery.Blocked(x, z, y, SpawnClear)) return (x, z, h);
+        float r = MathF.Sqrt(x * x + z * z), a0 = MathF.Atan2(x, -z);
+        for (int t = 1; t <= 60; t++)
+        {
+            float a = a0 + (t % 2 == 1 ? 1 : -1) * ((t + 1) / 2) * 0.02f;
+            float nx = MathF.Sin(a) * r, nz = -MathF.Cos(a) * r;
+            if (!_m.Scenery.Blocked(nx, nz, y, SpawnClear)) return (nx, nz, MathF.Atan2(-nx, nz));
+        }
+        return (x, z, h);
+    }
+    private const float SpawnClear = 1.6f;
+
     private void ReviveInPractice(int i, Kart k)
     {
         k.Balloons = Options.StartBalloons; k.State = KS.Alive; k.StateTicks = 0; k.Invuln = 120; k.GhostTicks = 60;
-        var (x, z, h) = _m.Spawn(i, Math.Max(N, 8));
+        var (x, z, h) = SpawnSlot(i, Math.Max(N, 8));
         k.X = x; k.Z = z; k.Psi = h; k.Vx = k.Vz = k.Vy = 0; k.Grounded = true; k.Y = _m.Data.SpawnY; k.B.Reset();
     }
 

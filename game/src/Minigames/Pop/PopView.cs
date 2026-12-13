@@ -464,8 +464,9 @@ public partial class PopView : MgView
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
             k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
             k.GroundY = pos.Y;
-            k.Pitch = k.State == 2 ? Mathf.Lerp(k.Pitch, 0, Mg.Damp(4, dt)) : Mathf.Lerp(k.Pitch, PitchAt(pos, k.Fwd), Mg.Damp(12, dt));
-            k.Roll = Mathf.Lerp(k.Roll, Mathf.Clamp(-k.YawRate * k.Speed * 0.012f, -0.35f, 0.35f), Mg.Damp(8, dt));
+            // the sim's body pose (KartBody: suspension, lean, lips, flights, roll-overs; null = 0), pose Ry(-H) Rx(Pt) Rz(-Rl)
+            k.Pitch = Mathf.LerpAngle(a.Pt ?? 0f, b.Pt ?? 0f, _alpha);
+            k.Roll = -Mathf.LerpAngle(a.Rl ?? 0f, b.Rl ?? 0f, _alpha);
         }
     }
 

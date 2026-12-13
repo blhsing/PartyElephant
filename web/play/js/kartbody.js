@@ -188,6 +188,8 @@ export const KB = {
 /** Pose of one kart. ground(x, z, yRef) -> height or null (no ground). */
 export class KartBody {
   constructor(s = SHAPES[0]) { this.shape = s; this.reset(); }
+  /** KartBody.GroundChanged: the wheels read another ground (another road piece), so the next ground step is not a lip. */
+  groundChanged() { this.gValid = false; }
   reset() { this.yk = 0; this.sp = this.spv = this.sr = this.srv = this.lp = this.lpv = this.lr = this.lrv = 0; this.gValid = false; this.g = [0, 0, 0, 0]; this.w = [0, 0, 0, 0]; this.has = [false, false, false, false]; this.raw = [0, 0, 0, 0]; this.rest = 0; this.gRest = 0; }
   get pitch() { return this.sp + this.lp; }
   get roll() { return this.sr + this.lr; }

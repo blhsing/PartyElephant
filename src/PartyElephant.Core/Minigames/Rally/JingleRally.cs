@@ -480,7 +480,7 @@ public partial class JingleRally : SimBase, IKartGround
         var m = k.M;
         var tp = m.Project(k.X, k.Z, k.Seg);
         k.Seg = tp.Seg; k.Tp = tp;
-        float vx0 = k.Vx, vz0 = k.Vz;
+        float vx0 = k.Vx, vz0 = k.Vz, vyG0 = k.VyG;
         bool wasGrounded = k.Grounded;
 
         float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi), rx = -fz, rz = fx;
@@ -632,11 +632,11 @@ public partial class JingleRally : SimBase, IKartGround
         k.Tp = tp2;
         if (k.B.Tumbling) return;      // landed badly
         ApplyElements(i, k, m, tp2, dt);
-        BodyStep(i, k, wasGrounded, vx0, vz0, dt);
+        BodyStep(i, k, wasGrounded, vx0, vz0, vyG0, dt);
     }
 
     /// <summary>The body after the planar step: suspension pose from the four wheels, step lips, two-wheel lift, tipping over; the flying attitude in the air.</summary>
-    private void BodyStep(int i, Kart k, bool wasGrounded, float vx0, float vz0, float dt)
+    private void BodyStep(int i, Kart k, bool wasGrounded, float vx0, float vz0, float vyG0, float dt)
     {
         var b = k.B;
         float sp = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
@@ -648,7 +648,8 @@ public partial class JingleRally : SimBase, IKartGround
             if (r == 2) StartTumble(i, k, k.Y);
             else if (r == 1)
             {
-                k.Grounded = false; k.Vy = k.VyG + hop; k.AirTicks = 0; k.TrickCharge = 0; b.TakeOff();
+                // a hop leaves with the ground's vertical speed of the last substep: a step in the ground (a piece seam, a lip) is the lip's job, not a launch
+                k.Grounded = false; k.Vy = MathF.Min(k.VyG, vyG0) + hop; k.AirTicks = 0; k.TrickCharge = 0; b.TakeOff();
                 if (k.Drifting) EndDrift(i, false);
             }
         }
@@ -758,7 +759,7 @@ public partial class JingleRally : SimBase, IKartGround
     /// <summary>Moves the kart onto another road piece: its projection, segment hint and progress anchor now belong to the new piece.</summary>
     private void SwitchPiece(int i, Kart k, RallyTrackModel to, in TrackPos tp, bool keepAnchor)
     {
-        k.M = to; k.Seg = tp.Seg; k.Tp = tp;
+        k.M = to; k.Seg = tp.Seg; k.Tp = tp; k.B.GroundChanged();
         k.PrevS = to.MasterS(tp.S);
         if (k.State == KS.Racing) Emit("route", i, to.PieceIndex);
     }

@@ -280,7 +280,7 @@ export class PopKartSim {
     let vf = this.vx * fx + this.vz * fz;
     const vl = this.vx * rx + this.vz * rz;
     const yRef = this.grounded ? this.y + STEP_UP : this.y + 0.3;
-    const vx0 = this.vx, vz0 = this.vz, wasGrounded = this.grounded;
+    const vx0 = this.vx, vz0 = this.vz, vyG0 = this.vyG, wasGrounded = this.grounded;
     const g = m.groundAt(this.x, this.z, yRef, this.dyn);
     const surf = this.grounded && g.has ? m.surfaceAt(this.x, this.z, g.y, g) : this.surface;
     this.surface = surf;
@@ -367,18 +367,18 @@ export class PopKartSim {
     }
     if (this.state === 'lost') return;      // landed badly (a roll-over: the server's)
     this._applyElements(dt);
-    if (!grem) this._bodyStep(wasGrounded, vx0, vz0, dt);
+    if (!grem) this._bodyStep(wasGrounded, vx0, vz0, vyG0, dt);
   }
 
   /** BodyStep of JinglePop.cs: the suspension pose, lips, lift and tipping on the ground; the flying attitude in the air. */
-  _bodyStep(wasGrounded, vx0, vz0, dt) {
+  _bodyStep(wasGrounded, vx0, vz0, vyG0, dt) {
     const b = this.body, sp = Math.hypot(this.vx, this.vz);
     if (this.grounded) {
       const ax = (this.vx - vx0) / dt, az = (this.vz - vz0) / dt, fx = Math.sin(this.psi), fz = -Math.cos(this.psi);
       const r = b.groundStep(this._ground, this.x, this.y, this.z, this.psi, sp, ax * -fz + az * fx, ax * fx + az * fz, dt);
       if (r === 2) this._tumble();
       else if (r === 1) {
-        this.grounded = false; this.vy = this.vyG + b.hopVy; this.airTicks = 0; this.airStartY = this.y; b.takeOff();
+        this.grounded = false; this.vy = Math.min(this.vyG, vyG0) + b.hopVy; this.airTicks = 0; this.airStartY = this.y; b.takeOff();
         if (this.drifting) this._endDrift(false);
       }
     } else {

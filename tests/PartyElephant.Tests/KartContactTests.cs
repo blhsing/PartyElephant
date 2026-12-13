@@ -492,6 +492,36 @@ public class KartContactTests
         Assert.True(worst < 0.03f, $"{worst}");
     }
 
+    [Theory]
+    [InlineData(9, 3)]
+    [InlineData(16, 7)]
+    [InlineData(36, 5)]
+    public void Spawns_respawns_and_new_gremlins_are_never_placed_inside_a_hill_or_a_prop(int n, int seed)
+    {
+        // every tick, the placement tick included: the start grid, the respawn after a fall and a gremlin put at the rim
+        var players = MinigameSimTests.MakePlayers(n);
+        var g = new JinglePop { Options = new PopOptions { StartGraceSeconds = 0f } };
+        g.Start(players, seed, false);
+        var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(p.PlayerId));
+        float worst = 0f; int placed = 0; var prev = new Dictionary<int, string>();
+        for (int t = 0; t < 75 * 60 && !g.IsFinished; t++)
+        {
+            if (t > 0) g.Tick(players.ToDictionary(p => p.PlayerId, p => g.BotInput(p.PlayerId, rngs[p.PlayerId], BotSkill.Normal)));
+            var f = (PopFrame)g.Snapshot();
+            foreach (var p in players)
+            {
+                var k = g.GetKart(p.PlayerId);
+                string was = prev.GetValueOrDefault(p.PlayerId, ""); prev[p.PlayerId] = k.State;
+                if (k.State is not ("drive" or "drift" or "air" or "gremlin" or "wound")) continue;
+                if (was != k.State && was is not ("drive" or "drift" or "air" or "gremlin" or "wound")) placed++;
+                worst = MathF.Max(worst, SceneryOverlap(g, p.PlayerId, f.K.First(x => x.Id == p.PlayerId).Car));
+            }
+        }
+        _out.WriteLine($"{n} bots, seed {seed}: {placed} placements, worst overlap with the scenery {worst * 100:F2} cm (placement ticks included)");
+        Assert.True(placed >= n, $"{placed}");
+        Assert.True(worst < 0.03f, $"{worst}");
+    }
+
     // ---------------- determinism ----------------
 
     [Fact]

@@ -463,13 +463,13 @@ public partial class RallyView : MgView
             var pa = new Vector3(a.X, a.Y, a.Z); var pb = new Vector3(b.X, b.Y, b.Z);
             Vector3 pos = (pb - pa).Length() > 22f ? pb : pa.Lerp(pb, _alpha);       // a respawn is a jump: no sliding across the track
             float yaw = Mathf.LerpAngle(a.H, b.H, _alpha);
-            float pitch = Mathf.Lerp(a.Pt, b.Pt, _alpha);
+            float pitch = Mathf.LerpAngle(a.Pt, b.Pt, _alpha), roll = Mathf.LerpAngle(a.Rl ?? 0f, b.Rl ?? 0f, _alpha);   // KartBody pose (null = 0)
             k.Pos = pos; k.Yaw = yaw; k.Pitch = pitch;
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
             k.Slip = Mathf.Lerp(a.Sl, b.Sl, _alpha);
             k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
             if (k.State == 3) k.Tumble += (float)dt * 5f; else k.Tumble = Mathf.Lerp(k.Tumble, 0, Mg.Damp(10, dt));
-            var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, pitch);
+            var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, pitch) * new Basis(Vector3.Back, -roll);   // Ry(-H) Rx(Pt) Rz(-Rl)
             k.Root.Transform = new Transform3D(basis, pos);
             if (k.Root.IsInsideTree() && (k.Root.GlobalPosition - pos).Length() > 0.5f && !k.WarnedPos) { k.WarnedPos = true; Log.Warn("rally", $"kart {k.Name} rendered at {k.Root.GlobalPosition} but the sim says {pos}"); }
             k.Body.Rotation = new Vector3(0, 0, Mathf.Sin(k.Tumble) * 0.6f);

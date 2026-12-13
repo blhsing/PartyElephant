@@ -306,13 +306,23 @@ public partial class JinglePop
     private void PlaceAtRim(int i, Kart k)
     {
         float rim = MathF.Max(10f, MathF.Min(_m.Radius, ClosedRadiusAt(TickNo)) - 4f);
-        float x = 0, z = rim;
-        for (int t = 0; t < 12; t++)
+        float x = 0, z = rim, ang0 = 0f;
+        bool found = false;
+        for (int t = 0; t < 12 && !found; t++)
         {
             float ang = Trait(i, (uint)(0x6E3 + (k.Popped + TickNo / 30 + t) * 13)) * MathF.Tau;
+            if (t == 0) ang0 = ang;
             x = MathF.Sin(ang) * rim; z = -MathF.Cos(ang) * rim;
             var g = _m.GroundAt(x, z, _m.Data.SpawnY + 0.5f, _dyn);
-            if (g.Has && MathF.Abs(g.Y - _m.Data.SpawnY) < 0.7f && PlaceFree(x, z, g.Y, 2f)) break;
+            found = g.Has && MathF.Abs(g.Y - _m.Data.SpawnY) < 0.7f && PlaceFree(x, z, g.Y, 2f);
+        }
+        // no luck: walk round the ring (never under a hill or inside a prop; another kart nearby is the lesser evil)
+        for (int t = 0; t < 72 && !found; t++)
+        {
+            float ang = ang0 + MathF.Tau * t / 72f;
+            x = MathF.Sin(ang) * rim; z = -MathF.Cos(ang) * rim;
+            var g = _m.GroundAt(x, z, _m.Data.SpawnY + 0.5f, _dyn);
+            found = g.Has && MathF.Abs(g.Y - _m.Data.SpawnY) < 0.7f && !_m.Scenery.Blocked(x, z, g.Y, 2f);
         }
         k.X = x; k.Z = z; k.Y = _m.Data.SpawnY; k.Psi = MathF.Atan2(-x, z);
         k.Vx = k.Vz = k.Vy = 0; k.Om = 0; k.Grounded = true; k.VyG = 0; k.Drifting = false; k.B.Reset(); k.BoostTicks = 0; k.RamTicks = 0; k.SpinTicks = 0; k.Strip.Clear(); k.Invuln = 0; k.GhostTicks = 0;

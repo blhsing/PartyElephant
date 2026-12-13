@@ -185,7 +185,7 @@ export class KartSim {
     const car = this.car, t = this.clock * DT;
     let tp = m.project(this.x, this.z, this.seg);
     this.seg = tp.seg; this.tp = tp;
-    const vx0 = this.vx, vz0 = this.vz, wasGrounded = this.grounded;
+    const vx0 = this.vx, vz0 = this.vz, vyG0 = this.vyG, wasGrounded = this.grounded;
     const fx = Math.sin(this.psi), fz = -Math.cos(this.psi), rx = -fz, rz = fx;
     let vf = this.vx * fx + this.vz * fz;
     const vl = this.vx * rx + this.vz * rz;
@@ -308,18 +308,18 @@ export class KartSim {
     this.tp = tp2;
     if (this.state !== 'racing') return;      // landed badly (a roll-over: the server's)
     this._applyElements(m, tp2, dt, t);
-    this._bodyStep(wasGrounded, vx0, vz0, dt);
+    this._bodyStep(wasGrounded, vx0, vz0, vyG0, dt);
   }
 
   /** BodyStep of JingleRally.cs: the suspension pose, lips, lift and tipping on the ground; the flying attitude in the air. */
-  _bodyStep(wasGrounded, vx0, vz0, dt) {
+  _bodyStep(wasGrounded, vx0, vz0, vyG0, dt) {
     const b = this.body, sp = Math.hypot(this.vx, this.vz);
     if (this.grounded) {
       const ax = (this.vx - vx0) / dt, az = (this.vz - vz0) / dt, fx = Math.sin(this.psi), fz = -Math.cos(this.psi);
       const r = b.groundStep(this._ground, this.x, this.y, this.z, this.psi, sp, ax * -fz + az * fx, ax * fx + az * fz, dt);
       if (r === 2) this._tumble();
       else if (r === 1) {
-        this.grounded = false; this.vy = this.vyG + b.hopVy; this.airTicks = 0; this.trickCharge = 0; b.takeOff();
+        this.grounded = false; this.vy = Math.min(this.vyG, vyG0) + b.hopVy; this.airTicks = 0; this.trickCharge = 0; b.takeOff();
         if (this.drifting) this._endDrift(false);
       }
     } else {
@@ -367,7 +367,7 @@ export class KartSim {
     return null;
   }
 
-  _switchPiece(to, tp) { this.m = to; this.seg = tp.seg; this.tp = tp; this.events.push('route'); }
+  _switchPiece(to, tp) { this.m = to; this.seg = tp.seg; this.tp = tp; this.body.groundChanged(); this.events.push('route'); }
 
   /** UpdatePiece of JingleRally: a kart changes road only in the mouths of a fork or rejoin. */
   _updatePiece() {

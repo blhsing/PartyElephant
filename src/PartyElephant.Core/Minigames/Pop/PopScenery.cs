@@ -30,7 +30,7 @@ public sealed class PopScenery
     /// (its pose, gate and smashing are the sim's), or -1.</summary>
     public readonly record struct Item(int Solid, bool Ground, float X, float Z, float Psi, float Hl, float Hw, float R, float Y0, float Top, float Slope, float Run)
     {
-        public float Bound => R > 0f && Hl == 0f ? R : MathF.Sqrt(Hl * Hl + Hw * Hw);
+        public float Bound { get; } = R > 0f && Hl == 0f ? R : MathF.Sqrt(Hl * Hl + Hw * Hw);
 
         /// <summary>Height of the top at a point (the ramps and the spiral rise along the heading).</summary>
         public float TopAt(float x, float z)
@@ -49,6 +49,22 @@ public sealed class PopScenery
     }
 
     public Item[] Items { get; }
+
+    /// <summary>Broad phase: the arena in square cells of <see cref="CellSize"/> m, each listing (in item order, so the contact order is the full
+    /// list's) the items a kart whose centre is in the cell can touch: those within their bound plus <see cref="CellReach"/>, and the spinning
+    /// solids whose circle about the arena centre comes that close.</summary>
+    public const float CellSize = 8f, CellReach = 3f;
+    private readonly int[][] _cells;
+    private readonly int _gn;
+    private readonly float _ext;
+
+    /// <summary>Indices into <see cref="Items"/> a kart centred at (x, z) may touch (see <see cref="CellSize"/>); every item outside the grid.</summary>
+    public int[] Near(float x, float z)
+    {
+        int ix = (int)MathF.Floor((x + _ext) / CellSize), iz = (int)MathF.Floor((z + _ext) / CellSize);
+        return ix < 0 || iz < 0 || ix >= _gn || iz >= _gn ? _all : _cells[iz * _gn + ix];
+    }
+    private readonly int[] _all;
     /// <summary>The train's track (radius, half width with a margin; 0 without a train): the raised ground leaves its cutting clear.</summary>
     public float TrainR { get; }
     public float TrainHalf { get; }
@@ -110,6 +126,61 @@ public sealed class PopScenery
                 l.Add(new Item(-1, false, lm.X - 1f, lm.Z, 0f, 7.3f, 3.3f, 0f, low, 10.8f, 0f, 0f));
         }
         Items = l.ToArray();
+        _all = Enumerable.Range(0, Items.Length).ToArray();
+        _ext = m.Radius + 8f;
+        _gn = (int)MathF.Ceiling(2f * _ext / CellSize);
+        _cells = new int[_gn * _gn][];
+        var cell = new List<int>();
+        for (int iz = 0; iz < _gn; iz++)
+            for (int ix = 0; ix < _gn; ix++)
+            {
+                float x0 = -_ext + ix * CellSize, z0 = -_ext + iz * CellSize, x1 = x0 + CellSize, z1 = z0 + CellSize;
+                cell.Clear();
+                for (int n = 0; n < Items.Length; n++)
+                {
+                    var it = Items[n];
+                    float reach = it.Bound + CellReach;
+                    if (it.Solid >= 0 && m.Solids[it.Solid].Spin != 0f)
+                    {   // turns about the arena centre: the annulus it sweeps against the cell's nearest and farthest distance from the centre
+                        float r = MathF.Sqrt(it.X * it.X + it.Z * it.Z);
+                        float nx = Math.Clamp(0f, x0, x1), nz = Math.Clamp(0f, z0, z1), dMin = MathF.Sqrt(nx * nx + nz * nz);
+                        float fx = MathF.Max(MathF.Abs(x0), MathF.Abs(x1)), fz = MathF.Max(MathF.Abs(z0), MathF.Abs(z1)), dMax = MathF.Sqrt(fx * fx + fz * fz);
+                        if (dMin <= r + reach && dMax >= r - reach) cell.Add(n);
+                    }
+                    else
+                    {
+                        float cx = Math.Clamp(it.X, x0, x1) - it.X, cz = Math.Clamp(it.Z, z0, z1) - it.Z;
+                        if (cx * cx + cz * cz <= reach * reach) cell.Add(n);
+                    }
+                }
+                _cells[iz * _gn + ix] = cell.ToArray();
+            }
+    }
+
+    /// <summary>True when a kart placed at (x, z) with its ground at <paramref name="y"/> would be inside an item, or closer than <paramref name="margin"/>
+    /// to one that stops it (spawns, respawns and gremlins are placed only where this is false). Solids are left to the caller: their pose moves.</summary>
+    public bool Blocked(float x, float z, float y, float margin)
+    {
+        foreach (var it in Items)
+        {
+            if (it.Solid >= 0) continue;
+            float dx = x - it.X, dz = z - it.Z, reach = it.Bound + margin;
+            if (dx * dx + dz * dz > reach * reach) continue;
+            float cx = it.X, cz = it.Z;
+            if (it.Hl != 0f || it.Hw != 0f)
+            {
+                float s = MathF.Sin(it.Psi), c = MathF.Cos(it.Psi);
+                float u = Math.Clamp(dx * s - dz * c, -it.Hl, it.Hl), v = Math.Clamp(dx * c + dz * s, -it.Hw, it.Hw);
+                cx = it.X + u * s + v * c; cz = it.Z - u * c + v * s;
+            }
+            float ex = x - cx, ez = z - cz, d = MathF.Sqrt(ex * ex + ez * ez);
+            if (d - it.R >= margin) continue;
+            // the footprint point nearest the spot (the spot itself when it is inside)
+            float px = x, pz = z;
+            if (d > it.R) { float f = it.R / d; px = cx + ex * f; pz = cz + ez * f; }
+            if (Stops(it, y, px, pz, x, z)) return true;
+        }
+        return false;
     }
 
     /// <summary>The contact body of an item at a pose (static: no velocity; a spinning solid turns about the arena centre at <paramref name="spin"/>).</summary>

@@ -25,7 +25,11 @@ public interface IKartGround
 /// </list>
 /// Thresholds (Dasher): a sideways velocity change of about 20 m/s from a hit rolls it (a 24 m/s T-bone by an equal car lifts two wheels
 /// about 35 degrees and falls back; the same by a heavier car into a light one rolls it); a nose-to-tail tap never does. Cornering alone
-/// cannot: the lateral grip (at most 26 m/s^2 with a bank) is below g x half track / height (29 to 36 m/s^2). Deterministic (float, fixed order).
+/// cannot: the lateral grip (at most 26 m/s^2 with a bank) is below g x half track / height (29 to 36 m/s^2). Step lips (measured in Pop): a 0.4 m
+/// step taken at an angle rolls the kart from 26 to 30 m/s, a 0.5 m one from about 22 m/s at a sharp angle; at 18 m/s none does, and a slow
+/// 45 degree mount tilts it under 0.15 rad. Only wheels that stood on ground both before and after count (a wheel dropping back from an overhang,
+/// or the switch to another road piece, <see cref="GroundChanged"/>, is not a lip); a hop leaves with the ground's vertical speed of the last
+/// substep, not the step's. Deterministic (float, fixed order).
 /// The phone port (<c>web/play/js/kartbody.js</c>) has the pose, lift and air parts; a tumbling kart is the server's.
 /// </summary>
 public sealed class KartBody
@@ -66,6 +70,9 @@ public sealed class KartBody
 
     public float Pitch => Tumbling ? TPitch : SPitch + LPitch;
     public float Roll => Tumbling ? TRoll : SRoll + LRoll;
+
+    /// <summary>The wheels now read another ground (the kart moved onto another road piece): the next ground step is not compared with the last one, so a seam is not a lip.</summary>
+    public void GroundChanged() => _gValid = false;
 
     public void Reset()
     {
