@@ -3,6 +3,7 @@
 // the merge. Bulbs (emission > 0.5) twinkle per bulb; the scene glow turns them into fairy lights.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "rally_occlude.gdshaderinc"
 
 uniform float emission_boost = 1.0;
 uniform float twinkle = 0.35;
@@ -16,6 +17,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (rally_visible((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD, FRAGCOORD.xy) < rally_dither(FRAGCOORD.xy)) discard;
 	vec3 c = COLOR.rgb;
 	float up = clamp(wn.y, 0.0, 1.0);
 	c = mix(c, vec3(0.92, 0.95, 1.0), snow_dust * smoothstep(0.55, 0.95, up));

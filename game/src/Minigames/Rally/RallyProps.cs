@@ -168,9 +168,9 @@ public static class RallyProps
         var c = new Vector3(b.Position.X + w / 2, b.Position.Y, b.Position.Z + d / 2);
         if (name.Contains("fir") || name.Contains("candy_cane_tree"))
         {
-            var g = new Color(avg.R * 0.9f, avg.G * 1.0f, avg.B * 0.95f);
+            var g = new Color(0.14f, 0.33f, 0.21f).Lerp(avg, 0.2f);
             m.Cyl(0.03f, Math.Max(w, d) * 0.5f, h * 0.62f, c + new Vector3(0, h * 0.40f, 0), g, 7);
-            m.Cyl(0.02f, Math.Max(w, d) * 0.34f, h * 0.45f, c + new Vector3(0, h * 0.78f, 0), g.Lightened(0.15f), 7);
+            m.Cyl(0.02f, Math.Max(w, d) * 0.34f, h * 0.45f, c + new Vector3(0, h * 0.78f, 0), g.Lightened(0.08f), 7);
         }
         else if (name.Contains("cottage"))
         {

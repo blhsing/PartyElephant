@@ -31,6 +31,12 @@ public partial class RallyView
         Vector3 P(float s, float d, float y = 0) { var p = m.PositionAt(s, d); return new Vector3(p.X, p.Y + y, p.Z); }
         Vector3 T(float s) { var p = m.PositionAt(s, 0); return new Vector3(p.Tx, 0, p.Tz); }
         stops.Add(new("start", P(m.StartS - 38, m.PositionAt(m.StartS, 0).Half + 7, 3.2f), P(m.StartS + 6, 0, 3f), 62));
+        {
+            // the drivers: a close look at the grid from the front-left
+            float hs0 = m.PositionAt(m.StartS, 0).Half;
+            var k0 = _list.FirstOrDefault(x => x.Has);
+            stops.Add(new("drivers", P(m.StartS - 3.5f, -hs0 * 0.55f, 1.9f), P(m.StartS - 10f, -hs0 * 0.1f, 0.9f), 45));
+        }
         // close-ups: powder on the verge, a drift against a prop, flakes in front of the lens
         {
             float hs = m.PositionAt(m.StartS + 40, 0).Half;

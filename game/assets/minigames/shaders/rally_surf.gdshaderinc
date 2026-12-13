@@ -36,8 +36,8 @@ Surf surf_sample(int layer, vec3 wpos, vec3 wnrm, float fade) {
 	vec2 nz = texture(surf_normal, az).rg * 2.0 - 1.0;
 	vec3 pert = vec3(0.0, nx.y, nx.x) * w.x + vec3(ny.x, 0.0, ny.y) * w.y + vec3(nz.x, nz.y, 0.0) * w.z;
 	Surf s;
-	s.albedo = mix(vec3(1.0), clamp(c / max(avg, vec3(0.03)), vec3(0.25), vec3(2.2)), fade);
-	s.nrm = normalize(wnrm + pert * fade * 1.1);
+	s.albedo = mix(vec3(1.0), pow(clamp(c / max(avg, vec3(0.03)), vec3(0.25), vec3(2.2)), vec3(1.7)), fade);
+	s.nrm = normalize(wnrm + pert * fade * 1.7);
 	s.rough = orm.g;
 	s.metal = orm.b * fade;
 	s.ao = mix(1.0, orm.r, fade * 0.8);
