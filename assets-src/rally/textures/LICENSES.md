@@ -45,6 +45,16 @@ All CC0 1.0 (public domain). Downloaded 2026-12-13; raw downloads are kept outsi
 | `imp_fir_*` | Blender Cycles renders of our own fir models (impostor LODs) | ours |
 | `candy`, `carrot` | drawn procedurally by the build script (numpy) | ours |
 
+## Jingle Pop steam train (`textures/real/train_*`, built by `build_train_textures.py`)
+
+All CC0 1.0 (public domain). Downloaded 2026-12-13 (1K-JPG); raw downloads are kept outside the repo. No AI-generated imagery.
+
+| Set in `real/` | Source | Licence |
+|---|---|---|
+| `train_paint` (greyscale worn enamel with chips, tinted per material) | ambientCG PaintedMetal004 | CC0 1.0 |
+| `train_metal` (greyscale iron/steel/brass, tinted per material) | ambientCG Metal027 | CC0 1.0 |
+| `train_planks` (gift wagon sides and deck) | ambientCG Planks037A | CC0 1.0 |
+
 ## Santa flyover (pass 4: `textures/real/`, built by `build_santa_textures.py` and baked by `rally_real_santa.py`)
 
 No AI-generated imagery.

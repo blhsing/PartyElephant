@@ -57,6 +57,9 @@ public sealed record ServerOptions
         return FindUpward(Path.Combine("web", "play"), directory: true);
     }
 
+    /// <summary>game/assets/minigames (the TV's glb models, served to the phone's full 3D views at /models/), found upward (repo checkout).</summary>
+    public string? ResolveModelsRoot() => FindUpward(Path.Combine("game", "assets", "minigames"), directory: true);
+
     /// <summary>data/avatars.json (avatar catalog), found next to the exe or upward (repo checkout).</summary>
     public string? ResolveAvatarCatalog() => FindUpward(Path.Combine("data", "avatars.json"), directory: false);
 
