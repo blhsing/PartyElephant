@@ -76,6 +76,8 @@ public partial class RallyView : MgView
     private TagLayer? _bcastTags;
     private ColorRect _wipe = null!;
     private StandardMaterial3D[] _lamps = [];
+    private RallyAtmosphere? _atmos;
+    private RallyPerf? _perf;
     private RallyFrame? _prev, _cur;
     private float _alpha;
 
@@ -99,7 +101,7 @@ public partial class RallyView : MgView
         int humans = Participants.Count(p => !p.IsBot);
         _split = Session.Settings.RallySplitScreen && humans is >= 1 and <= 4;
         _world = new Node3D { Name = "RallyWorld" };
-        _sky = Mg.SkyDome(1400, Mg.Mat("mg_sky", ("horizon", -0.08f), ("aurora", 1.2f)));
+        _sky = Mg.SkyDome(1400, Mg.Mat("mg_sky", ("horizon", -0.08f), ("aurora", 0f), ("stars", 0f)));
         _world.AddChild(_sky);
         _cam = new Camera3D { Name = "Camera", Fov = 55, Near = 0.4f, Far = 3200, Current = !_split };
         _hud = new RallyHud { ShowMap = true, TotalKarts = N };
@@ -135,10 +137,18 @@ public partial class RallyView : MgView
     {
         if (_scene is not null) return;
         double t0 = Log.Now;
-        var track = RallyTracks.ForFrame(f.Trk, f.Mir);
+        var track = RallyTracks.ForFrame(Args.Value("rally-view-track") ?? f.Trk, f.Mir);
         _model = RallyTracks.Model(track, false);
-        _scene = new RallyTrackScene(_model, f.Night, N);
+        bool night = Args.Value("rally-night") is { } nv ? nv == "1" : f.Night;
+        _scene = new RallyTrackScene(_model, night, N);
         _world.AddChild(_scene.Root);
+        _scene.UpdateLanguage();
+        _atmos = new RallyAtmosphere(_scene, night);
+        _atmos.Attach(_world);
+        _atmos.Apply(_cam);
+        _sky.MaterialOverride = _atmos.SkyMaterial();
+        if (Args.Has("rally-perf")) _perf = new RallyPerf(GetViewport());
+        TourStart();
         Log.Info("rally", $"track '{f.Trk}' mirrored={f.Mir} night={f.Night}: model + mesh in {(Log.Now - t0) * 1000:0} ms");
 
         _shadows = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(new Color(Mg.Ink, 0.34f), soft: 0.6f), "Shadows");
@@ -159,6 +169,7 @@ public partial class RallyView : MgView
 
         // karts
         var slotMat = Mg.Mat("mg_slot");
+        var kartMat = Mg.Mat("rally_kart");
         var hullMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("3A2348") };
         var stringMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.Cream };
         var balloonMesh = new SphereMesh { Radius = 1.1f, Height = 1.5f, RadialSegments = 16, Rings = 8 };
@@ -171,7 +182,7 @@ public partial class RallyView : MgView
             var model = RallyKartModels.Get(car);
             var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car, Model = model };
             k.Root = new Node3D { Name = "Kart" + i };
-            k.Body = new MeshInstance3D { Name = "Body", Mesh = model.Body, MaterialOverride = slotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            k.Body = new MeshInstance3D { Name = "Body", Mesh = model.Body, MaterialOverride = model.Textured ? null : model.FromGlb ? kartMat : slotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             k.Body.SetInstanceShaderParameter("color", Mg.SlotColor(k.Seat));
             k.Body.SetInstanceShaderParameter("color2", Mg.SlotColor2(k.Seat));
             k.Body.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(k.Seat));
@@ -212,6 +223,7 @@ public partial class RallyView : MgView
         for (int i = 0; i < humans.Count; i++)
         {
             var cam = new Camera3D { Name = "Cam" + i, Fov = 62, Near = 0.4f, Far = 3200 };
+            _atmos?.Apply(cam);
             _grid!.SetCamera(i, cam);
             var hud = new RallyCellHud { PlayerName = humans[i].Name, Seat = humans[i].Seat, Laps = f.Laps };
             _grid.CellOverlay(i).AddChild(hud);
@@ -342,6 +354,7 @@ public partial class RallyView : MgView
         Interpolate(dt);
         UpdateShadows();
         _scene.AnimateBoxes(Age);
+        _scene.UpdateElements((float)(Clock.RenderTick / 60.0));
         UpdateLamps(f);
         var order = _list.OrderBy(k => k.Place).ToList();
 
@@ -355,6 +368,9 @@ public partial class RallyView : MgView
             HlSide();
         }
 
+        TourUpdate();
+        _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);
+        _perf?.Tick(dt);
         UpdateEffects();
         UpdateHud(f, order, started);
         UpdateTags(dt);

@@ -30,6 +30,13 @@ export const CARS = [
   mk('cometsled', 5, 2, 2, 2, 2, 1, 0.7), mk('windup', 2, 4, 5, 2, 5, 2), mk('bigstocking', 3, 3, 2, 4, 3, 4, 1, 1.15),
 ];
 
+/** SimBase.Trait: a deterministic 0..1 value per (match seed, player id, salt); gift boxes use it for their surprise. */
+export function trait(seed, playerId, salt) {
+  let h = (Math.imul(seed >>> 0, 0x9E3779B1) ^ Math.imul(playerId >>> 0, 0x85EBCA77) ^ Math.imul(salt >>> 0, 0xC2B2AE3D)) >>> 0;
+  h ^= h >>> 16; h = Math.imul(h, 0x7FEB352D) >>> 0; h ^= h >>> 15; h = Math.imul(h, 0x846CA68B) >>> 0; h ^= h >>> 16;
+  return Math.fround(((h >>> 0) % 10000) / 10000);
+}
+
 const ticksOf = (s) => Math.floor(s * HZ + 1e-6);
 
 export class KartSim {
@@ -49,6 +56,8 @@ export class KartSim {
     this.contactMinClosing = 0;                // m/s: slower contacts are left to the server (estimated rivals make them noise)
     this.contactMargin = 0;                    // metres the rivals must overlap before it counts (their positions are estimates)
     this.ghost = false;                        // ghost karts (start, just respawned) pass through the others
+    this.seed = 0; this.playerId = 0;          // the match seed (full view `sd`) and our player id: the gift box surprise is Trait(seed, id, salt)
+    this.giftCount = 0; this.giftReady = {}; this.stickyTicks = 0;   // gifts opened (view `gc`), per-box respawn clock (own opens only), slow-down after a sticky gift
   }
 
   /** Replaces the whole state with the server's own-kart view (`me`), e.g. the first sample or after a big miss. */
@@ -65,6 +74,7 @@ export class KartSim {
       else { if (tier > this.driftTier) { this.driftTier = tier; this.driftCharge = Math.max(this.driftCharge, [0, 0.8, 1.6, 2.6][tier]); } if (me.dr) this.driftDir = me.dr > 0 ? 1 : -1; }
     } else { this.drifting = false; this.driftCharge = 0; this.driftTier = 0; }
     this.boostTicks = ticksOf(me.bo || 0); if (this.boostTicks > 0 && this.boostStr === 0) this.boostStr = 0.85; if (this.boostTicks === 0) this.boostStr = 0;
+    if (me.gc != null) this.giftCount = me.gc;
     this.state = me.s >= 3 && me.s <= 6 ? 'lost' : 'racing';
     if (this.state !== 'racing') { this.stripMult = 1; this.stripTicks = 0; }
     this.seg = -1; this.tp = this.m.project(this.x, this.z, -1, this.y); this.seg = this.tp.seg;
@@ -72,7 +82,7 @@ export class KartSim {
   }
 
   /** Copies the whole state of another kart (same track model). */
-  copyFrom(o) { const ev = this.events; Object.assign(this, o); this.events = ev; ev.length = 0; }
+  copyFrom(o) { const ev = this.events, gr = this.giftReady; Object.assign(this, o); this.events = ev; ev.length = 0; this.giftReady = Object.assign(gr, o.giftReady); for (const k of Object.keys(gr)) if (!(k in o.giftReady)) delete gr[k]; }
 
   /** One 60 Hz tick (two 1/120 s substeps) with the pad: steer -1..1, accel, brake. */
   tick(steer, accel, brake) {
@@ -86,6 +96,7 @@ export class KartSim {
     if (this.hazardCd > 0) this.hazardCd--;
     if (this.padCd > 0) this.padCd--;
     if (this.ringCd > 0) this.ringCd--;
+    if (this.stickyTicks > 0) this.stickyTicks--;
     if (this.stripTicks > 0) { this.stripTicks--; if (this.stripTicks === 0) this.stripMult = 1; }     // SpeedStrips.Effect.Tick, before the strips are tested
     if (this.stripCd > 0) this.stripCd--;
     if (this.spinTicks > 0) { this.steer = 0; this.accel = false; this.brake = false; }
@@ -164,6 +175,7 @@ export class KartSim {
       if (this.boostTicks === 0) this.events.push('boost');
       this._boost(0.9, 0.8);
     }
+    if (this.stickyTicks > 0) capMul *= 0.55;
     const boosting = this.boostTicks > 0;
     const topBase = car.top * capMul * (boosting ? 1 + K.boostTopFactor * this.boostStr : 1);
     const topNow = topBase * (this.stripTicks > 0 ? this.stripMult : 1);
@@ -384,9 +396,24 @@ export class KartSim {
             this.stripCd = STRIP.eventCd; this.events.push('strip');
           }
           break;
-        default: break;      // gift boxes: the surprise is the server's (it is seeded by the player)
+        case 'giftBox':
+          if ((this.giftReady[e.index] || 0) <= this.clock && above < 1.8 && inCircle(e, this.x, this.z, e.radius + K.kartRadius * 0.6)) this._gift(e);
+          break;
+        default: break;
       }
     }
+  }
+
+  /** OpenGift: the surprise is seeded by (match seed, our id, box, how many gifts we opened): 40 % boost, 30 % spin out, 30 % sticky tape. */
+  _gift(e) {
+    this.giftReady[e.index] = this.clock + ticksOf(e.respawn);
+    const r = trait(this.seed, this.playerId, (0xA11CE + e.index * 31 + this.giftCount * 7) >>> 0);
+    this.giftCount++;
+    const outcome = r < Math.fround(0.4) ? 1 : r < Math.fround(0.7) ? 2 : 3;
+    if (outcome === 1) this._boost(1.4, 0.9);
+    else if (outcome === 2) { this.spinTicks = ticksOf(0.8); this.spinRate = this.om >= 0 ? 9 : -9; this.vx *= 0.7; this.vz *= 0.7; if (this.drifting) this._endDrift(false); }
+    else this.stickyTicks = ticksOf(2.2);
+    this.events.push('gift');
   }
 
   _hit() {

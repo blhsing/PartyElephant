@@ -88,10 +88,10 @@ export function parseView(m) {
   return {
     k: m.k,
     me: { x: n(me.x), y: n(me.y), z: n(me.z), h: n(me.h), vx: n(me.vx), vy: n(me.vy), vz: n(me.vz), om: n(me.om), gr: n(me.gr), dr: n(me.dr), bo: n(me.bo), sf: n(me.sf),
-      s: n(me.s), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr), gh: n(me.gh), rt: n(me.rt), ce: n(me.ce) },
+      s: n(me.s), st: n(me.st), gc: n(me.gc), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr), gh: n(me.gh), rt: n(me.rt), ce: n(me.ce) },
     near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh) })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z) })) : null,
-    full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir } : null,
+    full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir, sd: typeof m.sd === 'number' ? m.sd : null } : null,
   };
 }
 
@@ -187,6 +187,8 @@ export class Predictor {
     this.model = model; this.probe = null; this.contactMargin = 0.1; this.minClosing = 8; this.resyncDist = 0.35;
     this.rivals = null;                   // OthersStream: kart-to-kart contact is predicted against the interpolated rivals
   }
+  /** The match seed (full view `sd`) and our player id: the gift box surprise of the kart port is Trait(seed, id, salt). */
+  identity(seed, playerId) { for (const k of [this.kart, this.shadow, this.scratch, this.probe]) if (k) { k.seed = seed | 0; k.playerId = playerId | 0; } this.seed = seed | 0; this.playerId = playerId | 0; }
   reset() { this.followUntil = 0; this.snapTicks = []; this.have = false; this.hist.length = 0; this.ring.length = 0; this.serverOwned = false; this.acc = 0; this.lastNow = 0; }
   /** Seconds on the server's element clock of the shown kart (the clock its inputs are applied at): for drawing the moving parts of the track. */
   elementClock() { return Math.max(0, this.ticks + this.clockOff + this.oneWayTicks) / HZ; }
@@ -313,7 +315,7 @@ export class Predictor {
     // The shown kart runs on the newest inputs, the shadow on the delayed ones. The shadow is aligned with what the server did, so
     // the shown kart should be the shadow carried forward by the up trip's inputs. It drifts from that by a metre or two over a
     // minute (different timing of the same inputs, contacts the server resolved another way): pull it back, gently.
-    const pr = this.probe || (this.probe = new KartSim(this.m, k.carIndex));
+    const pr = this.probe || (this.probe = new KartSim(this.m, k.carIndex)); pr.seed = this.seed | 0; pr.playerId = this.playerId | 0;
     pr.copyFrom(this.shadow); pr.contactMargin = this.contactMargin; pr.contactMinClosing = this.minClosing; pr.rivals = this.kartRivals || null; pr.ghost = k.ghost;
     for (let i = Math.max(0, this.hist.length - this.oneWayTicks); i < this.hist.length; i++) { const h = this.hist[i]; pr.tick(h[0], h[1], h[2]); }
     pr.events.length = 0;

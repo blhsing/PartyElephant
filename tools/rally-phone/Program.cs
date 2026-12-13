@@ -311,7 +311,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             {
                 // the timing decides: scan the start distance for drives that really get hit (and keep two that do, plus two that do not)
                 int hitsKept = 0, missKept = 0;
-                for (float off = 1f; off <= 60f && (hitsKept < 2 || missKept < 2); off += 1f)
+                for (float off = 1f; off <= 150f && (hitsKept < 2 || missKept < 2); off += 1f)
                 {
                     int tk = e.Kind == RallyElementKind.Icicle ? 250 : 330;
                     var sc = Auto($"el_{grp.Key}{(c == 0 ? "" : "_" + c)}_o{(int)off}", "gingersnap", OnRoad(StartBefore(e.S0, 45f + off), aimD * 0.5f, 20), tk, aimD: aimD);
@@ -372,11 +372,11 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     {
         var rp = P[r];
         float rel = WrapRel(rp.FromRel - 45f);
-        scenarios.Add(Auto("route_" + rp.RouteId, "dasher", OnRoad(rel, 0, 20), (int)((rp.Length + 150f) / 18f * 60f), route: r));
-        scenarios.Add(Auto("route_" + rp.RouteId + "_heavy", "snowplow", OnRoad(rel, 0, 18), (int)((rp.Length + 160f) / 16f * 60f), route: r));
+        scenarios.Add(Auto("route_" + rp.RouteId, "dasher", OnRoad(rel, 0, 20), (int)((rp.Length + 70f) / 18f * 60f), route: r));
+        scenarios.Add(Auto("route_" + rp.RouteId + "_heavy", "snowplow", OnRoad(rel, 0, 18), (int)((rp.Length + 70f) / 16f * 60f), route: r));
         scenarios.Add(Auto("route_" + rp.RouteId + "_placed", "dasher", OnRoute(rp.RouteId, 3f, 0, 18), (int)((rp.Length + 60f) / 18f * 60f), route: r));
         scenarios.Add(Auto("fork_pass_" + rp.RouteId, "dasher", OnRoad(rel, 0, 20), 330));            // stays on the main road past the fork
-        scenarios.Add(Auto("route_" + rp.RouteId + "_late", "dasher", OnRoad(WrapRel(rp.FromRel - 25f), 2.5f, 20), (int)((rp.Length + 150f) / 18f * 60f), route: r));
+        scenarios.Add(Auto("route_" + rp.RouteId + "_late", "dasher", OnRoad(WrapRel(rp.FromRel - 25f), 2.5f, 20), (int)((rp.Length + 70f) / 18f * 60f), route: r));
     }
 
     // ---- multi-story crossing and tunnels: through the section with the roof ----
@@ -390,7 +390,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             scenarios.Add(Auto("tunnel_" + ts.Id + "_jump", "dasher", g =>
             {
                 var pl = M.PositionAt(s0 + (s1 - s0) * 0.3f, 0);
-                g.DebugLaunch(100, pl.X, pl.Y + 0.2f, pl.Z, pl.Tx * 14f, 16f, pl.Tz * 14f);
+                g.DebugLaunch(100, pl.X, pl.Y + 0.2f, pl.Z, pl.Tx * 14f, 21f, pl.Tz * 14f);
             }, 240));
         }
     }

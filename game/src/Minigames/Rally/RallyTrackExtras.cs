@@ -6,134 +6,199 @@ using PartyElephant.Core.Minigames;
 namespace PartyElephant.Game.Minigames;
 
 /// <summary>
-/// Additive part of <see cref="RallyTrackScene"/>: the shortcut routes (road ribbons from their own baked pieces), tunnel roofs and walls
-/// (sections with a ceiling) and PLACEHOLDER boxes for the track elements (docs/RALLY_PROPS.md lists the real props). The placeholders are
-/// static: the phone/TV animate nothing yet, the sim is authoritative (ElementClock gives the time for later animation).
+/// Additive part of <see cref="RallyTrackScene"/>: tunnels (a roof, walls, ribs, a lit strip, hanging lamps and a portal at each end; the
+/// colours follow the section's <c>lights</c> hint: warm workshop hall, cool brick flue, dark oven chute), and the fork signs in front of every
+/// shortcut. The shortcut roads themselves are built by <c>BuildPiece</c> like the main road.
 /// </summary>
 public sealed partial class RallyTrackScene
 {
     private static readonly Color MudC = new("7A5A3C"), SlushC = new("B7C4CF"), OilA = new("2B2438"), OilB = new("3A3050"), JellyA = new("FF6E8A"), JellyB = new("FF93A8"),
-        RouteA = new("6E6590"), RouteB = new("7A7199"), TunnelWall = new("4A4260"), TunnelRoof = new("3A334E"), PlateC = new("FFC93C"), HazardC = new("E8505B"), MetalC = new("9AA3B5");
+        PlateC = new("FFC93C"), HazardC = new("E8505B"), MetalC = new("9AA3B5");
 
     private void BuildExtras()
     {
-        foreach (var piece in Model.Pieces)
-        {
-            if (piece.Parent is not null) BuildRouteRibbon(piece);
-            BuildTunnels(piece);
-            BuildElementBoxes(piece);
-        }
+        foreach (var piece in Model.Pieces) BuildTunnels(piece);
+        foreach (var route in Model.Routes) BuildForkSign(route);
     }
 
-    private static Vector3 Pt(RallyTrackModel m, float s, float d)
-    {
-        var p = m.PositionAt(s, d);
-        return new Vector3(p.X, p.Y, p.Z);
-    }
+    private readonly record struct TunnelStyle(Color Wall, Color WallB, Color Roof, Color Rib, Color Strip, bool Lamps, Color Lamp);
 
-    private static RallySurface SurfaceOfU(RallyTrack d, float u, float lat)
+    private static TunnelStyle StyleOf(string lights, string sectionId) => lights switch
     {
-        for (int i = d.SurfaceZones.Length - 1; i >= 0; i--)
-        {
-            var z = d.SurfaceZones[i];
-            if (u >= z.U0 && u <= z.U1 && lat >= z.LatMin && lat <= z.LatMax) return z.Surface;
-        }
-        foreach (var sec in d.Sections) if (u >= sec.U0 && u < sec.U1) return sec.Surface;
-        return RallySurface.Road;
-    }
-
-    private static Color ColourOf(RallySurface s, int k, float s0, Color road) => s switch
-    {
-        RallySurface.Mud => MudC,
-        RallySurface.Slush => SlushC,
-        RallySurface.Oil => k % 2 == 0 ? OilA : OilB,
-        RallySurface.Jelly => k % 2 == 0 ? JellyA : JellyB,
-        _ => s == RallySurface.Road ? road : Surf(s, k, s0),
+        "warm" when sectionId == "works" => new TunnelStyle(new Color("F4E3C6"), new Color("E7CFA4"), new Color("D9B98A"), new Color("A9683A"), new Color("FFD58A"), true, new Color("FFC878")),
+        "warm" => new TunnelStyle(new Color("5A3B30"), new Color("4B3027"), new Color("3A241E"), new Color("2A1A16"), new Color("FF9A3C"), true, new Color("FF8A2B")),
+        "cool" => new TunnelStyle(new Color("9A4A3A"), new Color("8A4032"), new Color("6E3A33"), new Color("B8B2A8"), new Color("9EDCFF"), true, new Color("B8E6FF")),
+        "dark" => new TunnelStyle(new Color("30283F"), new Color("282236"), new Color("201B2E"), new Color("3E3454"), new Color("6C5AD8"), false, new Color("8E7AFF")),
+        _ => new TunnelStyle(new Color("5E5873"), new Color("524C66"), new Color("423C58"), new Color("7A7199"), new Color("FFE9B5"), true, new Color("FFE9B5")),
     };
 
-    /// <summary>A shortcut: a narrower ribbon between its mouths, with cream edges (a verge, no walls), gaps left open.</summary>
-    private void BuildRouteRibbon(RallyTrackModel r)
-    {
-        var up = Vector3.Up;
-        for (int i = 0; i + 1 < r.Count; i++)
-        {
-            float s0 = r.S[i], s1 = r.S[i + 1];
-            if (s1 - s0 < 1e-3f) continue;
-            float sm = (s0 + s1) * 0.5f, um = (r.U[i] + r.U[i + 1]) * 0.5f;
-            if (!r.HasGroundAtU(um)) continue;
-            float h0 = r.PositionAt(s0, 0).Half, h1 = r.PositionAt(s1, 0).Half;
-            float[] b = [-1f, -0.9f, 0f, 0.9f, 1f];
-            for (int j = 0; j < b.Length - 1; j++)
-            {
-                float lm = (b[j] + b[j + 1]) * 0.5f;
-                var surf = SurfaceOfU(r.Data, um, lm);
-                var col = ColourOf(surf, i + j, sm, (i % 2 == 0) ? RouteA : RouteB);
-                if (surf == RallySurface.Road && j is 0 or 3) col = EdgeCream;
-                _road.Quad(Pt(r, s0, b[j] * h0), Pt(r, s0, b[j + 1] * h0), Pt(r, s1, b[j + 1] * h1), Pt(r, s1, b[j] * h1), col, false, up);
-            }
-        }
-    }
-
-    /// <summary>Roof slab and side walls over every stretch of a piece whose section has a ceiling.</summary>
+    /// <summary>Roof, walls, ribs, light strips and portals over every stretch of a piece whose section has a ceiling.</summary>
     private void BuildTunnels(RallyTrackModel m)
     {
-        for (int i = 0; i + 1 < m.Count; i++)
+        var up = Vector3.Up;
+        int segs = m.IsOpen ? m.Count - 1 : m.Count;
+        float sinceRib = 99f;
+        bool prevIn = false;
+        for (int i = 0; i < segs; i++)
         {
-            float um = (m.U[i] + m.U[i + 1]) * 0.5f;
-            RallySection? sec = null;
-            foreach (var s in m.Data.Sections) if (um >= s.U0 && um < s.U1) { sec = s; break; }
-            if (sec is null || sec.Ceiling <= 0 || !m.HasGroundAtU(um)) continue;
-            float s0 = m.S[i], s1 = m.S[i + 1];
-            if (s1 - s0 < 1e-3f) continue;
-            float h0 = m.PositionAt(s0, 0).Half, h1 = m.PositionAt(s1, 0).Half, c = sec.Ceiling;
-            var cu = new Vector3(0, c, 0);
-            _walls.Quad(Pt(m, s0, -h0) + cu, Pt(m, s0, h0) + cu, Pt(m, s1, h1) + cu, Pt(m, s1, -h1) + cu, TunnelRoof, true, Vector3.Down);
-            _walls.Quad(Pt(m, s0, -h0), Pt(m, s0, -h0) + cu, Pt(m, s1, -h1) + cu, Pt(m, s1, -h1), TunnelWall, true, null);
-            _walls.Quad(Pt(m, s0, h0) + cu, Pt(m, s0, h0), Pt(m, s1, h1), Pt(m, s1, h1) + cu, TunnelWall, true, null);
+            float s0 = m.S[i], s1 = i + 1 < m.Count ? m.S[i + 1] : m.Length;
+            float u1 = i + 1 < m.Count ? m.U[i + 1] : m.Data.Points.Length;
+            float um = (m.U[i] + u1) * 0.5f;
+            int si = SectionIndexAt(m.Data, um);
+            var sec = m.Data.Sections[si];
+            bool inside = sec.Ceiling > 0 && m.HasGroundAtU(um) && s1 - s0 > 1e-3f;
+            if (!inside) { prevIn = false; sinceRib = 99f; continue; }
+            var st = StyleOf(sec.Lights, sec.Id);
+            float c = sec.Ceiling;
+            var pl0 = m.PositionAt(s0, 0); var pl1 = m.PositionAt(s1, 0);
+            float h0 = pl0.Half, h1 = pl1.Half;
+            var cu = up * c;
+            var mesh = M(Layer.Decor, P(m, s0, 0));
+            bool alt = (i / 3) % 2 == 0;
+            // inside: roof (faces down), walls (face the road), outside: snowy roof and wall skin
+            mesh.Quad(P(m, s0, -h0) + cu, P(m, s0, h0) + cu, P(m, s1, h1) + cu, P(m, s1, -h1) + cu, st.Roof, false, Vector3.Down);
+            var inL = (P(m, s0, 1) - P(m, s0, 0)); inL = new Vector3(inL.X, 0, inL.Z).Normalized();
+            mesh.Quad(P(m, s0, -h0), P(m, s0, -h0) + cu, P(m, s1, -h1) + cu, P(m, s1, -h1), alt ? st.Wall : st.WallB, false, inL);
+            mesh.Quad(P(m, s0, h0) + cu, P(m, s0, h0), P(m, s1, h1), P(m, s1, h1) + cu, alt ? st.Wall : st.WallB, false, -inL);
+            // the outside
+            float top = c + 1.1f;
+            mesh.Quad(P(m, s0, -h0 - 1.0f) + up * top, P(m, s1, -h1 - 1.0f) + up * top, P(m, s1, h1 + 1.0f) + up * top, P(m, s0, h0 + 1.0f) + up * top, new Color("EEF4FF") with { A = 1f }, false, up);
+            mesh.Quad(P(m, s0, -h0 - 1.0f) + up * top, P(m, s0, -h0) + cu, P(m, s1, -h1) + cu, P(m, s1, -h1 - 1.0f) + up * top, st.Roof.Lightened(0.1f), false, -inL + up);
+            mesh.Quad(P(m, s0, h0) + cu, P(m, s0, h0 + 1.0f) + up * top, P(m, s1, h1 + 1.0f) + up * top, P(m, s1, h1) + cu, st.Roof.Lightened(0.1f), false, inL + up);
+            mesh.Quad(P(m, s0, -h0 - 1.0f) + up * top, P(m, s0, -h0 - 1.0f), P(m, s1, -h1 - 1.0f), P(m, s1, -h1 - 1.0f) + up * top, st.Wall.Darkened(0.1f), false, -inL);
+            mesh.Quad(P(m, s0, h0 + 1.0f), P(m, s0, h0 + 1.0f) + up * top, P(m, s1, h1 + 1.0f) + up * top, P(m, s1, h1 + 1.0f), st.Wall.Darkened(0.1f), false, inL);
+            // light strips along the top corners
+            var glow = M(Layer.Glow, P(m, s0, 0));
+            foreach (int sd in new[] { -1, 1 })
+            {
+                var a0 = P(m, s0, sd * (h0 - 0.5f)) + up * (c - 0.35f); var a1 = P(m, s1, sd * (h1 - 0.5f)) + up * (c - 0.35f);
+                glow.Quad(a0, a0 + up * 0.22f, a1 + up * 0.22f, a1, st.Strip, true, -inL * sd);
+            }
+            // ribs every 6 m, lamps every 12 m
+            sinceRib += s1 - s0;
+            if (sinceRib >= 6f)
+            {
+                sinceRib = 0;
+                var mid = P(m, (s0 + s1) / 2, 0);
+                var yaw = Mathf.Atan2(-pl0.Tz * 0 + (P(m, s0, 1) - P(m, s0, 0)).Z * -1, (P(m, s0, 1) - P(m, s0, 0)).X);
+                float yawDeg = Mathf.RadToDeg(yaw);
+                float w = (h0 + h1);
+                mesh.Box(new Vector3(w + 0.4f, 0.55f, 0.7f), mid + up * (c - 0.1f), st.Rib, new Vector3(0, yawDeg, 0));
+                mesh.Box(new Vector3(0.55f, c, 0.7f), P(m, (s0 + s1) / 2, -h0 + 0.1f) + up * (c / 2), st.Rib, new Vector3(0, yawDeg, 0));
+                mesh.Box(new Vector3(0.55f, c, 0.7f), P(m, (s0 + s1) / 2, h0 - 0.1f) + up * (c / 2), st.Rib, new Vector3(0, yawDeg, 0));
+                if (st.Lamps && (i / 6) % 2 == 0)
+                {
+                    var lp = mid + up * (c - 0.9f);
+                    mesh.Cyl(0.03f, 0.03f, 0.8f, mid + up * (c - 0.4f), Mg.Ink, 4);
+                    M(Layer.Twinkle, lp).Sphere(0.34f, lp, st.Lamp, null, 8);
+                    AddSite(lp - up * 0.3f, st.Lamp, 17f, 1.6f);
+                }
+            }
+            if (!prevIn) Portal(m, s0, h0, c, st, flip: true);
+            bool nextIn = false;
+            if (i + 1 < segs)
+            {
+                float uN = (m.U[i + 1] + (i + 2 < m.Count ? m.U[i + 2] : m.Data.Points.Length)) * 0.5f;
+                var sN = m.Data.Sections[SectionIndexAt(m.Data, uN)];
+                nextIn = sN.Ceiling > 0 && m.HasGroundAtU(uN);
+            }
+            if (!nextIn && !(i + 1 >= segs && !m.IsOpen)) Portal(m, s1, h1, c, st, flip: false);
+            prevIn = true;
         }
     }
 
-    private void BuildElementBoxes(RallyTrackModel m)
+    /// <summary>A frame in the mouth of a tunnel: two pillars with the hall colours, a lintel with bunting and lamps.</summary>
+    private void Portal(RallyTrackModel m, float s, float half, float c, TunnelStyle st, bool flip)
     {
-        foreach (var e in m.Elements)
+        var up = Vector3.Up;
+        var pl = m.PositionAt(s, 0);
+        var fwd = new Vector3(pl.Tx, 0, pl.Tz) * (flip ? -1 : 1);
+        var right = new Vector3(-pl.Tz, 0, pl.Tx);
+        var centre = new Vector3(pl.X, pl.Y, pl.Z) + fwd * 0.2f;
+        var art = RallyProps.Get("portal_tunnel");
+        if (art.FromGlb)
         {
-            var rotY = new Vector3(0, -Mathf.RadToDeg(e.Heading), 0);
-            var c = new Vector3(e.CenterX, e.CenterY, e.CenterZ);
-            float w = Math.Max(2f, e.LatMax - e.LatMin), len = Math.Max(2f, e.S1 - e.S0);
-            var lateral = new Vector3(-e.Tz, 0, e.Tx) * (e.LatMin + e.LatMax) * 0.5f;
-            switch (e.Kind)
-            {
-                case RallyElementKind.LaunchPad:
-                case RallyElementKind.Conveyor:
-                case RallyElementKind.MovingPlatform:
-                case RallyElementKind.Drawbridge:
-                case RallyElementKind.Trapdoor:
-                    _decor.Box(new Vector3(w, 0.18f, len), c + lateral + Vector3.Up * 0.12f, e.Kind == RallyElementKind.LaunchPad ? BoostB : e.Kind == RallyElementKind.Conveyor ? MetalC : PlateC, rotY);
-                    break;
-                case RallyElementKind.BoostRing:
-                    _decor.Cyl(e.Radius + 0.4f, e.Radius + 0.4f, 0.5f, c + Vector3.Up * Math.Max(e.Height, 3f), PlateC, 18, new Vector3(90, rotY.Y, 0), false);
-                    break;
-                case RallyElementKind.RotatingDisc:
-                    _decor.Cyl(e.Radius, e.Radius, 0.3f, c + Vector3.Up * 0.12f, MetalC, 28);
-                    break;
-                case RallyElementKind.SpinBlade:
-                case RallyElementKind.SwingArm:
-                    _decor.Cyl(0.5f, 0.6f, 3.2f, c + Vector3.Up * 1.6f, MetalC, 12);
-                    _decor.Box(new Vector3(0.7f, 0.7f, Math.Max(3f, e.Reach * 2f)), c + Vector3.Up * 3.2f, HazardC, rotY);
-                    break;
-                case RallyElementKind.SnowballCannon:
-                    {
-                        var (mx, mz, _, _) = e.Muzzle();
-                        _decor.Cyl(1.0f, 1.3f, 1.8f, new Vector3(mx, e.CenterY + 0.9f, mz), HazardC, 14);
-                        break;
-                    }
-                case RallyElementKind.Icicle:
-                    _decor.Cyl(0.05f, 0.7f, 3.2f, c + Vector3.Up * 6f, IceA, 10, new Vector3(180, 0, 0));
-                    break;
-                case RallyElementKind.GiftBox:
-                    _decor.Box(new Vector3(2.2f, 2.2f, 2.2f), c + Vector3.Up * 1.1f, HazardC, rotY);
-                    break;
-            }
+            float sx = (half * 2 + 3f) / Math.Max(1f, art.Size.X), sy = (c + 1.6f) / Math.Max(1f, art.Size.Y);
+            var basis = new Basis(Vector3.Up, Mathf.Atan2(-fwd.X, -fwd.Z) + Mathf.Pi).Scaled(new Vector3(sx, sy, sx));
+            Put("portal_tunnel", centre, Mathf.Atan2(fwd.X, fwd.Z), sy, null, sx / sy);
+            _ = basis;
+            return;
         }
+        var mesh = M(Layer.Decor, centre);
+        float yawDeg = Mathf.RadToDeg(Mathf.Atan2(-right.Z, right.X));
+        for (int sd = -1; sd <= 1; sd += 2)
+        {
+            var p = centre + right * sd * (half + 0.9f);
+            for (int k = 0; k < 6; k++) mesh.Box(new Vector3(1.8f, c / 6f + 0.4f, 1.8f), p + up * (c / 12f + k * c / 6f + 0.2f), k % 2 == 0 ? Mg.Red : Mg.Snow, new Vector3(0, yawDeg, 0));
+        }
+        mesh.Box(new Vector3(half * 2 + 4.4f, 1.5f, 2f), centre + up * (c + 0.3f), st.Rib, new Vector3(0, yawDeg, 0));
+        mesh.Box(new Vector3(half * 2 + 4.6f, 0.35f, 2.2f), centre + up * (c + 1.1f), Mg.Snow, new Vector3(0, yawDeg, 0));
+        int lamps = Math.Max(5, (int)(half * 2 / 2.4f));
+        var bulbs = M(Layer.Twinkle, centre);
+        for (int k = 0; k < lamps; k++)
+        {
+            float f = (k + 0.5f) / lamps;
+            var lp = centre + right * (-half + 2 * half * f) + fwd * 1.1f + up * (c - 0.4f);
+            bulbs.Sphere(0.22f, lp, Fairy[k % Fairy.Length], null, 6);
+        }
+        AddSite(centre + fwd * 2f + up * (c - 1f), st.Lamp, 20f, 2.0f);
+    }
+
+    // ------------------------------------------------------------------ fork signs
+
+    private readonly List<(Label3D Label, string Zh, string En)> _signLabels = new();
+
+    private void BuildForkSign(RallyTrackModel route)
+    {
+        var r = route.Route;
+        if (r is null) return;
+        var main = Model;
+        float sFork = main.SAtU(r.FromU);
+        var up = Vector3.Up;
+        // a board on two posts a little before the fork, on the side the shortcut leaves on
+        float sSign = sFork - 26f;
+        var routeStart = route.PositionAt(0, 0);
+        var mainAtFork = main.PositionAt(sFork, 0);
+        float lateral = (routeStart.X - mainAtFork.X) * (-mainAtFork.Tz) + (routeStart.Z - mainAtFork.Z) * mainAtFork.Tx;
+        var routeEnd = route.PositionAt(Math.Min(route.Length, 60f), 0);
+        float latEnd = (routeEnd.X - mainAtFork.X) * (-mainAtFork.Tz) + (routeEnd.Z - mainAtFork.Z) * mainAtFork.Tx;
+        int sgn = latEnd >= 0 ? 1 : -1;
+        var pl = main.PositionAt(sSign, 0);
+        var basePos = P(main, sSign, sgn * (pl.Half + 2.6f));
+        var tan = new Vector3(pl.Tx, 0, pl.Tz);
+        var col = r.Kind switch { "jump" => new Color("38B6FF"), "factory" => new Color("FF8A1F"), "tunnel" => new Color("8A5CF6"), _ => new Color("27B36A") };
+        var art = RallyProps.Get("sign_fork");
+        float yaw = Mathf.Atan2(-tan.X, -tan.Z) + Mathf.Pi;          // the board faces the oncoming karts
+        if (art.FromGlb) { Put("sign_fork", basePos, Mathf.Atan2(-tan.X, -tan.Z), 1f); }
+        else
+        {
+            var mesh = M(Layer.Decor, basePos);
+            var side = new Vector3(-tan.Z, 0, tan.X);
+            foreach (float o in new[] { -1.7f, 1.7f }) mesh.Cyl(0.12f, 0.14f, 5f, basePos + side * o + up * 2.5f, Mg.WoodDark, 6);
+            var bc = basePos + up * 3.9f;
+            float yd = Mathf.RadToDeg(Mathf.Atan2(-side.Z, side.X));
+            mesh.Box(new Vector3(4.2f, 2.2f, 0.28f), bc, col, new Vector3(0, yd, 0));
+            mesh.Box(new Vector3(4.5f, 0.3f, 0.4f), bc + up * 1.2f, Mg.Snow, new Vector3(0, yd, 0));
+            // arrow: a triangle pointing toward the side the shortcut leaves on
+            var face = -tan * 0.18f;
+            var ac = bc + face * 0.2f;
+            var dir = side * sgn;
+            M(Layer.Glow, basePos).Quad(ac + dir * 1.3f + face, ac - dir * 0.2f + up * 0.7f + face, ac - dir * 0.2f - up * 0.7f + face, ac + dir * 1.3f + face, new Color("FFF6E5"), true, null);
+            mesh.Box(new Vector3(1.4f, 0.4f, 0.2f), ac - dir * 0.9f + face, new Color("FFF6E5"), new Vector3(0, yd, 0));
+        }
+        var lbl = new Label3D
+        {
+            Text = r.NameEn, Font = Mg.Font, FontSize = 64, PixelSize = 0.009f, Modulate = Colors.White, OutlineSize = 10, OutlineModulate = Mg.Ink,
+            Position = basePos + up * 4.6f - tan * 0.35f, Rotation = new Vector3(0, yaw, 0), NoDepthTest = false, Shaded = false, DoubleSided = true,
+        };
+        Root.AddChild(lbl);
+        _signLabels.Add((lbl, r.NameZh, r.NameEn));
+        AddSite(basePos + up * 5.6f, col.Lightened(0.3f), 12f, 1.0f);
+    }
+
+    /// <summary>Signs follow the language setting (call when the language changes or once per scene).</summary>
+    public void UpdateLanguage()
+    {
+        foreach (var (l, zh, en) in _signLabels) l.Text = I18n.Pick(en, zh);
     }
 }

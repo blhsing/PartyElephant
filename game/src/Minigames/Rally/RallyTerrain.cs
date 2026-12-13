@@ -1,0 +1,312 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using PartyElephant.Core.Minigames;
+
+namespace PartyElephant.Game.Minigames;
+
+/// <summary>
+/// The ground of a rally track: rolling snow hills that are pushed down around every road (a cornice drop beyond the end of the verge, so
+/// the sim's "ground ends here" is a real edge), dipped into a ravine under every gap, flattened at frozen lakes and rising to a wall of
+/// mountains at the rim. <see cref="Height"/> is the one truth used by the mesh, the props and the supports under raised roads, so a tree
+/// never floats and a pylon always reaches the snow. Pure data (no scene nodes), deterministic.
+/// </summary>
+public sealed class RallyTerrain
+{
+    public const float Cell = 4f;
+    public const float Cornice = 1.3f;
+    private static readonly bool NoEmbank = Args.Has("rally-old-supports");
+
+    private struct Sample { public float X, Y, Z, Lim, Half; public byte Kind; public bool Ground; }
+    private readonly List<Sample> _s = new();
+    private readonly Dictionary<long, List<int>> _grid = new();
+    private const float GridCell = 24f;
+
+    private struct Pit { public float Cx, Cz, Tx, Tz, HL, HW, Floor; }
+    private readonly List<Pit> _pits = new();
+
+    public float MinX, MaxX, MinZ, MaxZ;
+    public float Rim { get; }
+    private readonly int _seed;
+    private readonly float _cx, _cz, _rx, _rz;
+
+    public const byte KSnow = 0, KGrass = 1, KFrozen = 2, KRock = 3;
+
+    public RallyTerrain(RallyTrackModel main, int seed, float rim = 260f)
+    {
+        _seed = seed; Rim = rim;
+        MinX = MinZ = float.MaxValue; MaxX = MaxZ = float.MinValue;
+        foreach (var piece in main.Pieces)
+        {
+            for (int i = 0; i < piece.Count; i++)
+            {
+                int sec = piece.SectionAt(i);
+                float lim = piece.VergeLimit(sec, piece.Half[i]);
+                var sc = piece.Data.Sections[sec];
+                byte kind = sc.VergeGround switch { "grass" => KGrass, "frozen" => KFrozen, "rock" => KRock, _ => KSnow };
+                bool ground = piece.HasGroundAtU(piece.U[i]);
+                var smp = new Sample { X = piece.X[i], Y = piece.Y[i], Z = piece.Z[i], Lim = lim, Half = piece.Half[i], Kind = kind, Ground = ground };
+                _s.Add(smp);
+                MinX = Math.Min(MinX, smp.X - lim); MaxX = Math.Max(MaxX, smp.X + lim);
+                MinZ = Math.Min(MinZ, smp.Z - lim); MaxZ = Math.Max(MaxZ, smp.Z + lim);
+            }
+            foreach (var g in piece.Data.Gaps)
+            {
+                float sa = piece.SAtU(g.U0), sb = piece.SAtU(g.U1);
+                var pa = piece.PositionAt(sa, 0); var pb = piece.PositionAt(sb, 0);
+                float len = MathF.Sqrt((pb.X - pa.X) * (pb.X - pa.X) + (pb.Z - pa.Z) * (pb.Z - pa.Z));
+                if (len < 0.5f) continue;
+                float tx = (pb.X - pa.X) / len, tz = (pb.Z - pa.Z) / len;
+                _pits.Add(new Pit { Cx = (pa.X + pb.X) / 2, Cz = (pa.Z + pb.Z) / 2, Tx = tx, Tz = tz, HL = len / 2, HW = Math.Max(pa.Half, pb.Half) + 7.5f, Floor = Math.Min(pa.Y, pb.Y) - 24f });
+            }
+        }
+        for (int i = 0; i < _s.Count; i++) { var k = Key(_s[i].X, _s[i].Z); if (!_grid.TryGetValue(k, out var l)) _grid[k] = l = new(); l.Add(i); }
+        _cx = (MinX + MaxX) / 2; _cz = (MinZ + MaxZ) / 2; _rx = (MaxX - MinX) / 2 + rim; _rz = (MaxZ - MinZ) / 2 + rim;
+    }
+
+    private static long Key(float x, float z) => ((long)(int)MathF.Floor(x / GridCell) << 32) ^ (uint)(int)MathF.Floor(z / GridCell);
+
+    // ------------------------------------------------------------------ noise
+
+    private static float H2(int x, int y, int seed)
+    {
+        unchecked
+        {
+            uint h = (uint)(x * 374761393 + y * 668265263 + seed * 1274126177);
+            h = (h ^ (h >> 13)) * 1274126177u;
+            return ((h ^ (h >> 16)) & 0xFFFFFF) / (float)0x1000000;
+        }
+    }
+
+    private static float Noise(float x, float z, int seed)
+    {
+        int ix = (int)MathF.Floor(x), iz = (int)MathF.Floor(z);
+        float fx = x - ix, fz = z - iz;
+        fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+        float a = H2(ix, iz, seed), b = H2(ix + 1, iz, seed), c = H2(ix, iz + 1, seed), d = H2(ix + 1, iz + 1, seed);
+        return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+    }
+
+    private float Fbm(float x, float z, float scale, int oct)
+    {
+        float s = 0, amp = 0.5f, f = scale, tot = 0;
+        for (int o = 0; o < oct; o++) { s += Noise(x * f, z * f, _seed + o * 17) * amp; tot += amp; amp *= 0.5f; f *= 2.05f; }
+        return s / tot;
+    }
+
+    // ------------------------------------------------------------------ height
+
+    /// <summary>Distance beyond the rim box (0 inside).</summary>
+    private float RimDist(float x, float z)
+    {
+        float dx = Math.Max(0, Math.Abs(x - _cx) - (_rx - Rim)), dz = Math.Max(0, Math.Abs(z - _cz) - (_rz - Rim));
+        return MathF.Sqrt(dx * dx + dz * dz);
+    }
+
+    /// <summary>Terrain height at the world position.</summary>
+    public float Height(float x, float z) => Height(x, z, out _, out _);
+
+    public float Height(float x, float z, out byte kind, out float lakeW)
+    {
+        float rimD = RimDist(x, z);
+        float rimT = Math.Clamp(rimD / Rim, 0, 1);
+        float hills = 1.5f + 7.5f * (Fbm(x, z, 0.012f, 4) - 0.4f);
+        // mountains at the rim
+        float ridge = 1f - MathF.Abs(2f * Fbm(x + 300, z - 200, 0.006f, 3) - 1f);
+        hills += Mg.Smooth((rimT - 0.35f) / 0.65f) * (30f + 70f * ridge);
+        float h = hills;
+        kind = KSnow; lakeW = 0;
+        float best = float.MaxValue, bestE = float.MaxValue;
+        bool capped = false;
+        int cx = (int)MathF.Floor(x / GridCell), cz = (int)MathF.Floor(z / GridCell);
+        float lake = 0, lakeY = 0;
+        var emb = new List<(float Y, int I)>(4);
+        for (int gx = -3; gx <= 3; gx++)
+            for (int gz = -3; gz <= 3; gz++)
+            {
+                if (!_grid.TryGetValue(((long)(cx + gx) << 32) ^ (uint)(cz + gz), out var list)) continue;
+                foreach (int i in list)
+                {
+                    var s = _s[i];
+                    float dx = x - s.X, dz = z - s.Z;
+                    float d = MathF.Sqrt(dx * dx + dz * dz);
+                    if (d > s.Lim + 40f) continue;
+                    float e = Math.Max(0, d - s.Lim);
+                    float cap = s.Y - Cornice + 0.38f * e;
+                    if (cap < h) { h = cap; capped = true; }
+                    if (s.Ground && d <= s.Lim + 60f)
+                    {
+                        // embankment: the ground climbs to the road edge in a rounded 1 : 1.6 slope, so a raised road sits on solid snow, not on legs
+                        float ey = s.Y - Cornice - 0.62f * e - 0.0035f * e * e;
+                        if (ey > h - 0.02f) emb.Add((ey, i));
+                    }
+                    if (e < bestE) bestE = e;
+                    if (d < best) { best = d; kind = s.Kind; }
+                    if (s.Kind == KFrozen)
+                    {
+                        float w = 1f - Mg.Smooth((d - 6f) / 40f);
+                        if (w > lake) { lake = w; lakeY = s.Y - Cornice - 0.2f; }
+                    }
+                }
+            }
+        if (emb.Count > 0 && !NoEmbank)
+        {
+            float best2 = float.MinValue;
+            foreach (var (ey, i) in emb)
+            {
+                if (ey <= best2) continue;
+                // not where another, lower road passes under this one: that crossing is a bridge
+                var s = _s[i]; bool under = false;
+                for (int gx = -2; gx <= 2 && !under; gx++)
+                    for (int gz = -2; gz <= 2 && !under; gz++)
+                    {
+                        if (!_grid.TryGetValue(((long)(cx + gx) << 32) ^ (uint)(cz + gz), out var l2)) continue;
+                        foreach (int j in l2)
+                        {
+                            var o = _s[j];
+                            if (o.Y > s.Y - 2.5f || !o.Ground) continue;
+                            float ddx = x - o.X, ddz = z - o.Z;
+                            if (ddx * ddx + ddz * ddz < (o.Lim + 2f) * (o.Lim + 2f)) { under = true; break; }
+                        }
+                    }
+                if (!under) best2 = ey;
+            }
+            if (best2 > h) { h = best2; capped = true; }
+        }
+        if (lake > 0) { h = Mathf.Lerp(h, lakeY, lake); lakeW = lake; }
+        h += Relief(x, z, bestE, capped, lake);
+        // ravines under the gaps
+        foreach (var p in _pits)
+        {
+            float dx = x - p.Cx, dz = z - p.Cz;
+            float al = Math.Abs(dx * p.Tx + dz * p.Tz) - p.HL, ac = Math.Abs(-dx * p.Tz + dz * p.Tx) - p.HW;
+            float out2 = MathF.Sqrt(Math.Max(al, 0) * Math.Max(al, 0) + Math.Max(ac, 0) * Math.Max(ac, 0));
+            float f = 1f - Mg.Smooth(out2 / 11f);
+            if (f > 0) h = Mathf.Lerp(h, Math.Min(h, p.Floor + 6f * Noise(x * 0.3f, z * 0.3f, _seed)), f);
+        }
+        return h;
+    }
+
+    // wind blows along (0.8, 0.6): drifts are long in that direction
+    private const float WX = 0.8f, WZ = 0.6f;
+
+    /// <summary>
+    /// Snow relief on top of the hills: gentle undulations (1 m), wind-sculpted drift ridges with sharp crests (0.7 m), small lumps (0.25 m)
+    /// and a rounded bank along every road that sits low enough to be reached by the ground. Fades to nothing at the road edge (the cornice
+    /// stays crisp) and on the frozen lake.
+    /// </summary>
+    private float Relief(float x, float z, float eRoad, bool capped, float lake)
+    {
+        float u = x * WX + z * WZ, v = -x * WZ + z * WX;               // u along the wind, v across it
+        float big = (Fbm(x + 71, z - 33, 0.018f, 3) - 0.5f) * 2.6f;
+        float rn = Noise(u * 0.035f, v * 0.16f, _seed + 91);
+        float ridge = (1f - MathF.Abs(2f * rn - 1f)); ridge *= ridge;
+        float drift = (ridge - 0.35f) * 1.5f * (0.4f + 0.6f * Noise(u * 0.01f, v * 0.02f, _seed + 5));
+        float lump = (Fbm(x - 12, z + 47, 0.13f, 2) - 0.5f) * 0.9f;
+        float w = Mg.Smooth(eRoad / 7f) * (1f - lake * 0.85f);
+        float r = (big + drift + lump) * w;
+        if (capped)
+        {
+            // a soft bank rolling along the road edge, a few metres beyond the verge
+            float t = (eRoad - 3.2f) / 2.4f;
+            r += 0.85f * MathF.Exp(-t * t) * (0.7f + 0.6f * Noise(u * 0.08f, v * 0.08f, _seed + 9)) * (1f - lake);
+        }
+        return r;
+    }
+
+    /// <summary>True when the position is inside (or just at the lip of) a ravine under a gap: nothing should be placed there.</summary>
+    public bool InPit(float x, float z, float margin = 3f)
+    {
+        foreach (var p in _pits)
+        {
+            float dx = x - p.Cx, dz = z - p.Cz;
+            if (Math.Abs(dx * p.Tx + dz * p.Tz) < p.HL + margin + 5f && Math.Abs(-dx * p.Tz + dz * p.Tx) < p.HW + margin + 5f) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Colour of the snow here (multiplies the snow shader's own look): lake blue, grass, rock, ravine shade. Alpha is the roughness code (1 matt, low glossy).</summary>
+    public Color Tint(float x, float z, float height, byte kind, float lakeW)
+    {
+        var c = kind switch
+        {
+            KGrass => new Color(0.80f, 0.90f, 0.78f),
+            KRock => new Color(0.74f, 0.76f, 0.84f),
+            _ => new Color(1f, 1f, 1f),
+        };
+        float a = 1f;
+        if (lakeW > 0.01f) { c = c.Lerp(new Color(0.70f, 0.88f, 1.0f), Math.Clamp(lakeW * 1.3f, 0, 1)); a = 1f - 0.8f * lakeW; }
+        // mountains: grey rock showing through above the snow line
+        float rockiness = Mg.Smooth((height - 24f) / 40f);
+        c = c.Lerp(new Color(0.62f, 0.65f, 0.78f), rockiness * 0.7f);
+        // ravines: blue-violet shade
+        foreach (var p in _pits)
+        {
+            float dx = x - p.Cx, dz = z - p.Cz;
+            float al = Math.Abs(dx * p.Tx + dz * p.Tz) - p.HL, ac = Math.Abs(-dx * p.Tz + dz * p.Tx) - p.HW;
+            float out2 = MathF.Sqrt(Math.Max(al, 0) * Math.Max(al, 0) + Math.Max(ac, 0) * Math.Max(ac, 0));
+            float f = 1f - Mg.Smooth(out2 / 12f);
+            if (f > 0) c = c.Lerp(new Color(0.34f, 0.38f, 0.66f), f * 0.9f);
+        }
+        return new Color(c.R, c.G, c.B, a);
+    }
+
+    // ------------------------------------------------------------------ mesh
+
+    /// <summary>The terrain as 128 m chunks (frustum culling), snow shader: vertex colour = tint, UV.x = ambient occlusion of the hollows.</summary>
+    public List<(ArrayMesh Mesh, Vector3 Centre)> BuildChunks()
+    {
+        float x0 = MinX - Rim, z0 = MinZ - Rim;
+        int nx = (int)MathF.Ceiling((MaxX - MinX + 2 * Rim) / Cell) + 1, nz = (int)MathF.Ceiling((MaxZ - MinZ + 2 * Rim) / Cell) + 1;
+        var h = new float[nx * nz]; var col = new Color[nx * nz];
+        for (int j = 0; j < nz; j++)
+            for (int i = 0; i < nx; i++)
+            {
+                float x = x0 + i * Cell, z = z0 + j * Cell;
+                float y = Height(x, z, out byte kind, out float lake);
+                h[j * nx + i] = y;
+                var t = Tint(x, z, y, kind, lake);
+                col[j * nx + i] = new Color(t.R, t.G, t.B, t.A).SrgbToLinear() with { A = t.A };
+            }
+        var verts = new Vector3[nx * nz]; var norms = new Vector3[nx * nz]; var uvs = new Vector2[nx * nz];
+        for (int j = 0; j < nz; j++)
+            for (int i = 0; i < nx; i++)
+            {
+                verts[j * nx + i] = new Vector3(x0 + i * Cell, h[j * nx + i], z0 + j * Cell);
+                float hl = h[j * nx + Math.Max(0, i - 1)], hr = h[j * nx + Math.Min(nx - 1, i + 1)];
+                float hd = h[Math.Max(0, j - 1) * nx + i], hu = h[Math.Min(nz - 1, j + 1) * nx + i];
+                norms[j * nx + i] = new Vector3(hl - hr, 2 * Cell, hd - hu).Normalized();
+                float concave = (hl + hr + hd + hu) * 0.25f - h[j * nx + i];
+                uvs[j * nx + i] = new Vector2(1f - Math.Clamp(concave * 0.3f, 0f, 0.4f), 0);
+            }
+        var chunks = new List<(ArrayMesh, Vector3)>();
+        const int C = 32;
+        for (int cj = 0; cj < nz - 1; cj += C)
+            for (int ci = 0; ci < nx - 1; ci += C)
+            {
+                int ei = Math.Min(ci + C, nx - 1), ej = Math.Min(cj + C, nz - 1);
+                int w = ei - ci + 1, hh = ej - cj + 1;
+                var v = new Vector3[w * hh]; var n = new Vector3[w * hh]; var c = new Color[w * hh]; var u = new Vector2[w * hh];
+                for (int j = 0; j < hh; j++)
+                    for (int i = 0; i < w; i++)
+                    {
+                        int src = (cj + j) * nx + ci + i, dst = j * w + i;
+                        v[dst] = verts[src]; n[dst] = norms[src]; c[dst] = col[src]; u[dst] = uvs[src];
+                    }
+                var idx = new List<int>((w - 1) * (hh - 1) * 6);
+                for (int j = 0; j < hh - 1; j++)
+                    for (int i = 0; i < w - 1; i++)
+                    {
+                        int p = j * w + i, q = p + 1, r = p + w, t = r + 1;
+                        idx.Add(p); idx.Add(q); idx.Add(r); idx.Add(q); idx.Add(t); idx.Add(r);
+                    }
+                var arr = new Godot.Collections.Array();
+                arr.Resize((int)Mesh.ArrayType.Max);
+                arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = n; arr[(int)Mesh.ArrayType.Color] = c; arr[(int)Mesh.ArrayType.TexUV] = u; arr[(int)Mesh.ArrayType.Index] = idx.ToArray();
+                var mesh = new ArrayMesh();
+                mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+                chunks.Add((mesh, v[w * hh / 2]));
+            }
+        return chunks;
+    }
+}

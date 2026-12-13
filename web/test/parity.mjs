@@ -63,7 +63,7 @@ export function runScenarios(suite, verbose = false) {
   const model = modelOf(suite), out = [];
   for (const sc of suite.scenarios) {
     const stride = sc.stride || 1, rows = sc.rows.map(row), ci = CAR.indexOf(sc.car);
-    const kart = new KartSim(model, ci);
+    const kart = new KartSim(model, ci); kart.seed = 4; kart.playerId = 100;
     kart.load({ ...rows[0], car: ci, s: 0 });
     const inputs = []; for (const [n, st, b] of sc.runs) for (let t = 0; t < n; t++) inputs.push([st, b & 1, b & 2]);
     let max = 0, sum = 0, n = 0, endErr = 0, firstBad = -1, maxH = 0, vergeTicks = 0, grBad = 0, rtBad = 0, sfBad = 0, maxBo = 0, maxS = 0, trick = 0, hits = 0, pads = 0, roofs = 0, routes = 0, maxAir = 0, ticks = 0;
@@ -111,7 +111,7 @@ export function runDuels(suite, withBumps = true) {
   const model = modelOf(suite), out = [];
   for (const sc of suite.duels || []) {
     const rows = sc.rows.map(row), rr = sc.rrows.map(row);
-    const kart = new KartSim(model, CAR.indexOf(sc.car));
+    const kart = new KartSim(model, CAR.indexOf(sc.car)); kart.seed = 4; kart.playerId = 100;
     kart.load({ ...rows[0], car: CAR.indexOf(sc.car), s: 0 });
     const mass = CARS[CAR.indexOf(sc.rcar)].mass;
     let t = 0, bumps = 0;

@@ -199,6 +199,7 @@ export function makeDrive(mg, helpers = {}) {
         st.predictor = new Predictor(st.model);
         st.predictor.rttMs = (S.conn && S.conn.rtt) || 40;
         if (!env.qs.has('nobump')) st.predictor.rivals = st.others;
+        st.predictor.identity(full.sd ?? 0, S.playerId);
         makeRenderer();
         if (st.pending) { const m = st.pending; st.pending = null; ctl.driveView(m); }
         changed();
