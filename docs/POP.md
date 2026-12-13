@@ -86,6 +86,10 @@ Files in `web/play/js`: `popscreen.js` (drive screen: Rally input plus item C an
 - **Renderer numbers** (headless Edge, 844x390 at 2x, measured under load: another session was running on the machine): 12 players, 126 draws, 21.9 k vertices, JS 0.4 to 1.6 ms a frame; 36 players, 182 to 213 draws, 29 to 33 k vertices, JS 0.6 to 0.8 ms. The static arena is 6.0 k / 13.6 k / 23.3 k vertices for 1 / 12 / 36 players in 33 / 64 / 101 chunks (40 m cells, frustum and fog culled).
 - **Core quirks copied for parity** (decisions for the TV and Core owners): `PopArenaModel.MakeRt` never sets `Kind` or `Open`, so the swing arm "nutcracker" turns like a blade and the trapdoor never opens; the phone draws the same (a blade, a closed trapdoor). The view has no ram flag, spin state or gremlin dash cooldown: the phone approximates them locally and the server corrects.
 
+## TV side
+
+Built as `PopView`; see `docs/POP_TV.md` (cameras, highlights, test hooks, music).
+
 ## Open questions
 
 Ice Rink radius 7.5 m (the plan says only "a patch"); firecracker string can hit its owner only if he stays on it; the glass rim is a wall only at ground level (upper ledges are open edges); the "gates" closing stage is damage-only (the gate solids are separate); the second arena (toy factory) is not built.

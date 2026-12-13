@@ -407,3 +407,4 @@ Jingle Pop: `docs/BROADCAST_HIGHLIGHTS.md`. Test hooks (times are seconds of vie
 `--hl-reel-at=S` starts the "top moments" reel, `--hl-shots=name@S,...` with `--hl-shot-dir=DIR` saves screenshots `name_<lang>.png`,
 `--hl-rshots=name@offset,...` the same, but the offset is seconds after the first replay started, `--hl-stats` logs every highlight event with priority and whether it was shot or replayed,
 `--hl-off` switches the layer off (baseline for frame time measurements).
+Jingle Pop (`docs/POP_TV.md`) uses the same hooks plus `--autoplay-humans=0` (director cameras instead of split screen), `--pop-snap=name@S,...` and `--pop-event-snap=pop,steal,elim,...` (screenshot 1.2 s after the first such event); files land in `.local/screens/pop_tv` as `name_<N>p_<lang>.png`.
