@@ -366,15 +366,21 @@ public static class PopArenaModels
         p.For("@lacquer").Cyl(0.42f, 0.5f, 0.9f, new Vector3(0, 3.1f, 0), C("A5202E"), 14);
         p.For("@gold").Cyl(0.5f, 0.5f, 0.08f, new Vector3(0, 2.7f, 0), Gold, 14);
         root.AddChild(p.Build("Soldier"));
-        var arm = new Node3D { Name = "Arm", Position = new Vector3(0, 1.9f, 0) };
-        var ap = new PropParts();
-        ap.For("paintedWoodNutcracker").Box(new Vector3(0.45f, 0.45f, 3.0f), new Vector3(0, 0, -1.6f), C("B0202F"));
-        ap.For("@satin").Sphere(0.34f, new Vector3(0, 0, -3.2f), C("F5F5F2"), null, 10);
-        ap.For("@lacquer").Cyl(0.09f, 0.09f, 1.5f, new Vector3(0.1f, 0.5f, -3.3f), C("E8D2A2"), 8);
-        ap.For("@lacquer").Sphere(0.2f, new Vector3(0.1f, 1.3f, -3.3f), Red, null, 8);
-        arm.AddChild(ap.Build("ArmMesh"));
-        root.AddChild(arm);
         return root;
+    }
+
+    /// <summary>The nutcracker's swinging arm along local -Z (world metres, not the soldier's scale): a sleeve as thick as the arm's capsule in the
+    /// sim (<paramref name="radius"/>, JinglePop.ArmRadius) from the pivot to <paramref name="length"/>, the glove as the round end, the drumstick on top.</summary>
+    public static Node3D NutcrackerArm(float length, float radius)
+    {
+        var ap = new PropParts();
+        float d = radius * 2f;
+        ap.For("paintedWoodNutcracker").Box(new Vector3(d, d, length), new Vector3(0, 0, -length * 0.5f), C("B0202F"));
+        ap.For("@gold").Box(new Vector3(d * 1.04f, d * 0.2f, 0.3f), new Vector3(0, 0, -length * 0.82f), Gold);
+        ap.For("@satin").Sphere(radius, new Vector3(0, 0, -length), C("F5F5F2"), null, 12);
+        ap.For("@lacquer").Cyl(0.09f, 0.09f, 1.4f, new Vector3(0, radius + 0.55f, -length), C("E8D2A2"), 8);
+        ap.For("@lacquer").Sphere(0.2f, new Vector3(0, radius + 1.3f, -length), Red, null, 8);
+        return ap.Build("Arm");
     }
 
     public static Node3D BladeModel()

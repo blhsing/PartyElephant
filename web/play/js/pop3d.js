@@ -14,7 +14,7 @@ import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, co
 import { wrapAngle, SURF } from './rallytrack.js';
 import { WheelTracker, SnowSpray } from './kartfx.js';
 import { buildKartGeo, CAR_LOOK, buildWheelGeo } from './rally3d.js';
-import { contains, bounds, armAngleOf, pressStamping, trainCarAngles } from './popmodel.js';
+import { contains, bounds, armAngleOf, armRadius, armCount, pressStamping, trainCarAngles } from './popmodel.js';
 import { icicleState } from './rallyelements.js';
 import { TY } from './popdrive.js';
 import { buildSleighGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
@@ -532,10 +532,13 @@ export function createPop3D(opts) {
           if (!vis(p.cx, p.y, p.cz, p.length + 2)) break;
           const sw = e.kind === 'swingArm';
           drawAt(meshes.u.cyl, [p.cx, p.y + 0.5, p.cz], 0, 0, [0.7, 1.0, 0.7], C.dark);
-          for (let a = 0; a < p.arms; a++) {
-            const ang = p.heading + armAngleOf(p, t) + (a * Math.PI * 2) / Math.max(1, p.arms), s = Math.sin(ang), c = Math.cos(ang), L = p.length;
-            drawAt(meshes.u.box, [p.cx + s * L / 2, p.y + 0.55, p.cz - c * L / 2], ang, 0, [Math.max(0.5, p.thick * 1.2), 0.7, L], sw ? C.red : C.steel);
-            drawAt(meshes.u.box, [p.cx + s * L / 2, p.y + 0.55, p.cz - c * L / 2], ang, 0, [Math.max(0.5, p.thick * 1.2) + 0.04, 0.2, L * 0.9], sw ? C.white : C.red);
+          // as wide as the arm's capsule in the sim (JinglePop.ArmRadius: the TV's arm), with the round end past the tip
+          const n = armCount(p), wd = armRadius(p.thick) * 2, ht = Math.min(wd, 1.2), ay = p.y + 1.0;
+          for (let a = 0; a < n; a++) {
+            const ang = p.heading + armAngleOf(p, t) + (a * Math.PI * 2) / n, s = Math.sin(ang), c = Math.cos(ang), L = p.length;
+            drawAt(meshes.u.box, [p.cx + s * L / 2, ay, p.cz - c * L / 2], ang, 0, [wd, ht, L], sw ? C.red : C.steel);
+            drawAt(meshes.u.box, [p.cx + s * L / 2, ay, p.cz - c * L / 2], ang, 0, [wd + 0.04, ht * 0.3, L * 0.9], sw ? C.white : C.red);
+            drawAt(meshes.u.cyl, [p.cx + s * L, ay, p.cz - c * L], 0, 0, [wd / 2, ht, wd / 2], sw ? C.white : C.red);
           }
           break;
         }

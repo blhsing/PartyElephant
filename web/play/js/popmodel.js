@@ -338,6 +338,14 @@ export function trainHits(d, t, x, z) {
 export const armAngleOf = (e, t) => (e.armKind === 'swingArm'
   ? e.baseAngle + e.amp * Math.sin(TAU * (t / Math.max(e.period, 0.05) + e.phase))
   : e.baseAngle + e.omega * t + TAU * e.phase);
+/** JinglePop.ArmRate: d armAngleOf / dt (rad/s). */
+export const armRateOf = (e, t) => (e.armKind === 'swingArm'
+  ? e.amp * TAU / Math.max(e.period, 0.05) * Math.cos(TAU * (t / Math.max(e.period, 0.05) + e.phase))
+  : e.omega);
+/** JinglePop.ArmRadius: the radius of an arm's capsule, half the drawn thickness max(0.5, 1.4 thick). */
+export const armRadius = (thick) => Math.max(0.25, 0.7 * thick);
+/** JinglePop.ArmCount: a blade has at least one arm (as drawn). */
+export const armCount = (e) => Math.max(1, e.arms);
 export function armEndOf(e, t, arm) {
   const a = e.heading + armAngleOf(e, t) + arm * TAU / Math.max(1, e.arms);
   return [e.cx + Math.sin(a) * e.length, e.cz - Math.cos(a) * e.length];
