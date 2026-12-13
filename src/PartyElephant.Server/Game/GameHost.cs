@@ -527,6 +527,21 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
             case "settingsChanged":
                 BroadcastPhones(new { t = "toast", key = "toast.settingsChanged", args = new { } });
                 break;
+            // settings pauses: the player whose sheet stops holding the game is told (the sheet stays open)
+            case "settingsTimeout":
+                if (IntProp(data, "playerId") is { } toId) SendPlayer(toId, new { t = "toast", key = "settings.timeoutToast", args = new { } });
+                break;
+            case "settingsSkipped":
+            {
+                string by = IntProp(data, "by") is { } byId && Session.Player(byId)?.Name is { } n ? n : "";
+                if (data.TryGetProperty("playerIds", out var ids))
+                    foreach (var id in ids.EnumerateArray())
+                        SendPlayer(id.GetInt32(), new { t = "toast", key = by.Length > 0 ? "settings.skippedToast" : "settings.hostSkippedToast", args = new { name = by } });
+                break;
+            }
+            case "settingsOpened" when data.TryGetProperty("budgetSpent", out var bs) && bs.ValueKind == JsonValueKind.True:
+                if (IntProp(data, "playerId") is { } bsId) SendPlayer(bsId, new { t = "toast", key = "settings.budgetToast", args = new { } });
+                break;
         }
     }
 }

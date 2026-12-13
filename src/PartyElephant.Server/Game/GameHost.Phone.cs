@@ -231,6 +231,14 @@ public sealed partial class GameHost
                 _ = RunNetwork("uplink", () => Network.UsePhoneUplinkAsync(pid, ssid, pw ?? ""));
                 break;
             }
+            case "settings":
+                // the phone's settings sheet opened / closed: during a minigame's countdown or run it pauses everyone
+                Session.SetInSettings(pid, Bool(m, "open") ?? false);
+                break;
+            case "skipWait":
+                // "Don't wait": another player ends a settings pause that has lasted long enough
+                if (!Session.SkipSettingsWait(pid)) SendPhone(c.ConnId, new { t = "toast", key = "settings.skipNotYet", args = new { } });
+                break;
             case "prefs":
                 if (Str(m, "lang") is { } lang) Session.SetLang(pid, lang);
                 if (Bool(m, "vibration") is { } vib) Session.SetVibration(pid, vib);
