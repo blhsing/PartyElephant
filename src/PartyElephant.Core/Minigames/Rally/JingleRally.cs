@@ -1100,7 +1100,7 @@ public partial class JingleRally : SimBase, IKartGround
                     k.Drifting = false; k.DriftCharge = 0; k.DriftTier = 0;
                     Emit("finish", i, ++_finishCount);
                     Haptic(i, Haptics.Bell, 0.8f);
-                    if (_firstId < 0) _firstId = i;
+                    if (_firstId < 0 || k.FinishMs < _k[_firstId].FinishMs) _firstId = i;     // two over the line in one tick: the earlier sub-tick time wins, as in the results
                     if (_endTick < 0)
                     {
                         _endTick = TickNo + (int)(Options.FinishCountdownSeconds * Hz);

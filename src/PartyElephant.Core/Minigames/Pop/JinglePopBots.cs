@@ -82,7 +82,8 @@ public partial class JinglePop
             float gx = Math.Clamp(k.X + ax / l * 30f, -fr, fr), gz = Math.Clamp(k.Z + az / l * 30f, -fr, fr);
             goalNode = nav.NodeAt(gx, gz, k.Y);
         }
-        else if (!DebugPlainBots) PersonalGoal(i, k, level, me, safeR, threat, threatD, ref goalNode, ref aimX, ref aimZ, ref direct, ref mode, ref prey);
+        // (the item play-test's current tester hunts plainly: the item or talent it was handed wants a rival in front)
+        else if (!DebugPlainBots && !(_itOn && i == _itKart)) PersonalGoal(i, k, level, me, safeR, threat, threatD, ref goalNode, ref aimX, ref aimZ, ref direct, ref mode, ref prey);
         else if (EmptyHanded(k) && BestBox(i, k, out int bx))
         {
             mode = "box";
