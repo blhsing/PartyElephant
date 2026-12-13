@@ -32,6 +32,7 @@ internal sealed class PopWheelRig
     private readonly bool _plow;
     private float _spinVel, _steer, _prevYaw, _lastVy, _accTail, _accSide, _accPlow, _accGlitter;
     private int _prevState = -1;
+    private float _prevSpd = -1f, _decelF;
     private bool _init;
     private static readonly Random Rnd = new(4242);
 
@@ -133,7 +134,7 @@ internal sealed class PopWheelRig
     };
 
     /// <summary>Spray and tracks for this frame. <paramref name="surface"/>: <see cref="PopSurface"/>.</summary>
-    public void Emit(in PopKartPose p, int rigId, PopFx? fx, PopTrackLayer? tracks, int surface, float camDist, float dt, double age, float stretch)
+    public void Emit(in PopKartPose p, int rigId, PopFx? fx, PopTrackLayer? tracks, int surface, float camDist, float dt, double age, float stretch, bool hard = false, bool moving = false)
     {
         bool grounded = p.State is 0 or 1;
         if (p.State == 2) _lastVy = p.Vel.Y;
@@ -148,20 +149,39 @@ internal sealed class PopWheelRig
         if (p.State == 1) slip = Math.Max(slip, 0.55f);
         var up = _root.GlobalBasis.Y;
 
-        // ---- tracks
+        // ---- tracks and skid marks
+        // braking: deceleration of the (interpolated) speed, low-passed; a lock-up is anything above ~8 m/s^2
+        float decel = dt > 1e-4f && _prevSpd >= 0f ? (_prevSpd - spd) / dt : 0f;
+        _prevSpd = spd;
+        _decelF += (Mathf.Clamp(decel, -5f, 60f) - _decelF) * Math.Min(1f, dt * 14f);
+        float brakeI = grounded && spd > 4f ? Mathf.Clamp((_decelF - 8f) / 14f, 0f, 1f) : 0f;
+        float slipI = grounded && spd > 3f ? Mathf.Clamp((Mathf.Abs(lat) / spd - 0.17f) / 0.45f, 0f, 1f) : 0f;
+        if (p.State == 1 && grounded) slipI = Math.Max(slipI, 0.65f);
+        float skid = Math.Max(slipI, brakeI);
+        bool markable = hard || surface == PopSurface.Ice;
         if (tracks is not null && camDist < TracksNear)
         {
             for (int i = 0; i < 4; i++)
             {
                 var c = _root.ToGlobal(new Vector3(_hub[i].X, 0f, _hub[i].Z * stretch));
+                float w = Math.Max(_width[i], 0.18f);
+                if (markable)
+                {
+                    // a slide loads the rear wheels and the outer front one; a lock-up marks all four
+                    bool loaded = brakeI > 0.01f || i >= 2 || Mathf.Sign(_hub[i].X) == Mathf.Sign(lat == 0 ? 1 : lat);
+                    float s = loaded ? skid * (hard ? 1f : 0.9f) : 0f;
+                    int kind = hard ? PopTrackLayer.Rubber : PopTrackLayer.Scuff;
+                    tracks.Feed(rigId * 4 + i, c, up, w * (hard ? 1.0f : 1.15f), kind, age, grounded && s >= 0.05f, Mathf.Clamp(s, 0f, 1f) * (hard ? 1f : 0.95f), moving ? 0.07f : 1f);
+                    continue;
+                }
                 float strength = Mathf.Clamp(spd / 7f, 0.2f, 1f) * (slip > 0.35f ? 1.25f : 1f);
-                tracks.Feed(rigId * 4 + i, c, up, Math.Max(_width[i], 0.18f) * (slip > 0.35f ? 1.35f : 1.05f), surface, age, grounded && spd > 1.5f, strength);
+                tracks.Feed(rigId * 4 + i, c, up, w * (slip > 0.35f ? 1.35f : 1.05f), surface, age, grounded && spd > 1.5f, strength);
             }
         }
 
         if (fx is null || camDist > SprayFar) return;
         float q = camDist < 32f ? 1f : camDist < 62f ? 0.6f : 0.3f;
-        float surfK = surface switch { PopSurface.Ice => 0.3f, PopSurface.Slush => 0.75f, PopSurface.Deep => 1.8f, _ => 1f };
+        float surfK = surface switch { PopSurface.Ice => 0.3f, PopSurface.Slush => 0.75f, PopSurface.Deep => 1.8f, _ => hard ? 0.35f : 1f };
         float sizeK = surface == PopSurface.Deep ? 1.45f : 1f;
         var light = fx.SnowLight;
         var pr = fx.Particles;

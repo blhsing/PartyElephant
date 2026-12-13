@@ -34,10 +34,29 @@ public sealed class PopKartRig
     public PopTrackLayer? Tracks { get; set; }
     /// <summary>What the kart drives on, from the view each frame: <see cref="PopSurface"/> 0 snow, 1 ice, 2 slush, 3 deep snow. Colours the spray and the tracks.</summary>
     public int Surface { get; set; }
+    /// <summary>The floor under the kart is hard (road, wood, biscuit, platform: rubber skid marks) and whether it moves with the kart (disc, conveyor: marks vanish fast).</summary>
+    public bool Hard { get; set; }
+    public bool Moving { get; set; }
     public AvatarActor? Avatar => _avatar;
     public Color BalloonColor { get; }
     public Vector3 SeatWorldPos => Root.ToGlobal(_model.Seat + new Vector3(0, 0.75f, 0));
     public int BalloonCount => _count;
+
+    private float _dissolve;
+    private readonly List<GeometryInstance3D> _geos = new();
+    private int _geoCount = -1;
+    /// <summary>Dithers the whole kart (body, avatar, balloons) out so it never blocks a camera that looks past it; 0 solid, 1 almost gone.</summary>
+    public void SetDissolve(float a)
+    {
+        a = Mathf.Clamp(a, 0f, 1f);
+        if (MathF.Abs(a - _dissolve) < 0.015f && !(a == 0f && _dissolve != 0f)) return;
+        _dissolve = a;
+        _geos.Clear();
+        void Walk(Node n) { if (n is GeometryInstance3D g && g is not GpuParticles3D) _geos.Add(g); foreach (var c in n.GetChildren()) Walk(c); }
+        Walk(Root);
+        float t = a * 0.92f;
+        foreach (var g in _geos) if (GodotObject.IsInstanceValid(g)) g.Transparency = t;
+    }
     public event Action<Vector3, Color, int>? BalloonLost;
 
     private readonly KartWheelModel _model;
@@ -191,7 +210,7 @@ public sealed class PopKartRig
         bool nearWheels = !grem && _wheels.HasMeshes && camDist < PopWheelRig.WheelsNear + (_wheels.Shown ? 8f : 0f);
         if (nearWheels != _wheels.Shown) SwapWheels(nearWheels);
         _wheels.Animate(p, fdt);
-        if (!grem && p.State != 5 && !teleport) _wheels.Emit(p, Id + (Layer == PopLayers.Replay ? 1000 : 0), Fx, Tracks, Surface, camDist, fdt, age, p.Boost ? 1.07f : 1f);
+        if (!grem && p.State != 5 && !teleport) _wheels.Emit(p, Id + (Layer == PopLayers.Replay ? 1000 : 0), Fx, Tracks, Surface, camDist, fdt, age, p.Boost ? 1.07f : 1f, Hard, Moving);
         else if (teleport) Tracks?.Lift(Id + (Layer == PopLayers.Replay ? 1000 : 0));
 
         UpdateAvatar(p, grem, camDist, age);

@@ -80,6 +80,7 @@ public sealed partial class RallyTrackScene
 
         double t0 = Log.Now;
         RallyOcclusion.Ensure();
+        RallyTrackModel.LegacyUnclampedBank = Args.Has("rally-ground-old");
         Terrain = new RallyTerrain(model, Seed);
         double tA = Log.Now;
         foreach (var piece in model.Pieces) BuildPiece(piece);
@@ -94,7 +95,7 @@ public sealed partial class RallyTrackScene
         double t1 = Log.Now;
         BuildLandmarks();
         BuildRails();
-        foreach (var (zc, zr) in _zones) Occluders.Add((zc, zr, 14f));
+        foreach (var (zc, zr) in _zones) { Occluders.Add((zc, zr, 14f)); HardOccluders.Add((zc, zr, 14f)); }
         double t2 = Log.Now;
         BuildDressing();
         double t3 = Log.Now;

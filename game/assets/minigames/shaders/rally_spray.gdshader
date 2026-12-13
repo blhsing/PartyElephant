@@ -12,7 +12,9 @@ uniform float lit_amount = 1.0;
 uniform float glow = 0.0;          // ice glitter shines
 uniform float edge_noise = 0.5;
 uniform float max_alpha = 0.6;
+#include "res://assets/minigames/shaders/kart_see_through.gdshaderinc"
 varying float v_age;
+varying float v_see;
 varying float v_seed;
 
 void vertex() {
@@ -24,6 +26,7 @@ void vertex() {
 	VERTEX *= sc;
 	v_age = INSTANCE_CUSTOM.y;
 	v_seed = fract(MODEL_MATRIX[3].x * 0.713 + MODEL_MATRIX[3].z * 1.371);
+	v_see = kart_see_through(MODEL_MATRIX[3].xyz, sc * 0.5, CAMERA_POSITION_WORLD);
 }
 
 void fragment() {
@@ -46,7 +49,7 @@ void fragment() {
 	ALBEDO = COLOR.rgb;
 	ROUGHNESS = 1.0;
 	EMISSION = COLOR.rgb * glow;
-	ALPHA = clamp(COLOR.a * shape * soft * camf, 0.0, max_alpha);
+	ALPHA = clamp(COLOR.a * shape * soft * camf, 0.0, max_alpha) * v_see;
 }
 
 void light() {

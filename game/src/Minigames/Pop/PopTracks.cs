@@ -11,7 +11,7 @@ namespace PartyElephant.Game.Minigames;
 /// </summary>
 public sealed partial class PopTrackLayer : Node3D
 {
-    public const int Capacity = 6000;
+    public const int Capacity = 8000, Rubber = 4, Scuff = 5;
     public const float SegLen = 0.8f, Life = 20f;
     public int MaxPerFrame = 28;
 
@@ -23,6 +23,7 @@ public sealed partial class PopTrackLayer : Node3D
     private struct Last { public Vector3 Pos; public bool Valid; }
     private readonly Dictionary<int, Last> _last = new();
     private static ArrayMesh? _quad;
+    private const string GrainPath = "res://assets/minigames/rally/textures/lib/rubber_d_3eb9eab6.jpg";   // CC0 rubber albedo: the grain of skid marks and scuffs
 
     /// <summary>Strips laid down in total (diagnostics).</summary>
     public int Count => Math.Min(_count, Capacity);
@@ -32,6 +33,7 @@ public sealed partial class PopTrackLayer : Node3D
         Name = "PopTracks_" + layer;
         _mat = Mg.Mat("pop_tracks");
         _mat.SetShaderParameter("life", Life);
+        if (ResourceLoader.Exists(GrainPath)) _mat.SetShaderParameter("grain", GD.Load<Texture2D>(GrainPath));
         _mmi = Mg.Multi(Quad(), Capacity, _mat, "Strips", custom: true);
         _mmi.Layers = layer;
         _mm = _mmi.Multimesh;
@@ -54,11 +56,11 @@ public sealed partial class PopTrackLayer : Node3D
 
     /// <summary>The wheel <paramref name="key"/> (rig id * 4 + wheel) touches the ground at <paramref name="contact"/>. <paramref name="up"/> is the ground normal,
     /// <paramref name="width"/> the strip width, <paramref name="surface"/> 0 snow, 1 ice, 2 slush, 3 deep snow. <paramref name="grounded"/> false lifts the pen.</summary>
-    public void Feed(int key, Vector3 contact, Vector3 up, float width, int surface, double age, bool grounded, float strength = 1f)
+    public void Feed(int key, Vector3 contact, Vector3 up, float width, int surface, double age, bool grounded, float strength = 1f, float lifeScale = 1f)
     {
         if (age > _now) _now = age;
         _last.TryGetValue(key, out var last);
-        if (!grounded || surface == 1 && strength < 0.05f) { if (last.Valid) _last[key] = default; return; }
+        if (!grounded || (surface == Rubber || surface == Scuff || surface == 1) && strength < 0.05f) { if (last.Valid) _last[key] = default; return; }
         if (!last.Valid || (contact - last.Pos).LengthSquared() > 7f * 7f) { _last[key] = new Last { Pos = contact, Valid = true }; return; }
         var d = contact - last.Pos;
         float len = d.Length();
@@ -70,6 +72,8 @@ public sealed partial class PopTrackLayer : Node3D
         var fixedFwd = right.Cross(up).Normalized();
         Color tint = surface switch
         {
+            Rubber => new Color(0.025f, 0.025f, 0.03f, 0.9f),
+            Scuff => new Color(0.97f, 0.985f, 1.0f, 0.62f),
             1 => new Color(0.74f, 0.84f, 0.95f, 0.22f),
             2 => new Color(0.26f, 0.23f, 0.20f, 0.62f),
             3 => new Color(0.55f, 0.64f, 0.78f, 0.72f),
@@ -80,10 +84,17 @@ public sealed partial class PopTrackLayer : Node3D
         var basis = new Basis(right * width, up, fixedFwd * (len * 1.03f));
         _mm.SetInstanceTransform(_head, new Transform3D(basis, (contact + last.Pos) * 0.5f));
         _mm.SetInstanceColor(_head, tint.SrgbToLinear() with { A = tint.A });
-        _mm.SetInstanceCustomData(_head, new Color((float)age, 0, 0, 0));
+        _mm.SetInstanceCustomData(_head, new Color((float)age, surface >= Rubber ? 1f : 0f, lifeScale, 0));
         _head = (_head + 1) % Capacity;
         _count++;
         _last[key] = new Last { Pos = contact, Valid = true };
+    }
+
+    /// <summary>Clears every strip and the clock (a new replay clip starts with a clean road).</summary>
+    public void Reset()
+    {
+        for (int i = 0; i < Capacity; i++) _mm.SetInstanceCustomData(i, new Color(-1000, 0, 0, 0));
+        _head = 0; _count = 0; _now = 0; _last.Clear();
     }
 
     /// <summary>Forgets the pen of a rig (it was removed or teleported).</summary>
