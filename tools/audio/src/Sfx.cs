@@ -30,7 +30,44 @@ public static class Sfx
     public static void Build()
     {
         if (All.Count > 0) return;
-        Ui(); Flow(); Crowd(); Sizzle(); Glide(); Trapdoor(); Bumper(); Gift(); Podium(); Voice();
+        Ui(); Flow(); Crowd(); Sizzle(); Glide(); Trapdoor(); Bumper(); Gift(); Podium(); Voice(); Santa();
+    }
+
+    // =================================================================== Santa's flyover (Rally and Pop)
+    static float[] SleighBell(Rng r, double pitch = 1) => D.Mix(D.Hp(D.Noise(0.11, r, A.Perc(0.002, 0.11)), 7000),
+        D.Modal(0.18, (4350 * pitch, 0.25, 0.14), (5720 * pitch, 0.22, 0.12), (7140 * pitch, 0.18, 0.1), (8830 * pitch, 0.12, 0.08)));
+    static void Santa()
+    {
+        // a jolly, deep cartoon "Ho ho ho!": breathy h onsets, round o vowels, the last one held and falling
+        Def("santa_hohoho", "santa", "Santa's jolly deep 'Ho ho ho!' as his sleigh flies over", -4, (r, v) =>
+        {
+            var s = new St(A.N(1.9));
+            double[] at = { 0, 0.36, 0.72 }, len = { 0.26, 0.26, 0.6 }, f0 = { 118, 112, 108 };
+            for (int i = 0; i < 3; i++)
+            {
+                double l = len[i], f = f0[i] * (v == 0 ? 1 : 0.94), last = i == 2 ? 1 : 0;
+                var h = D.Bp(D.Noise(0.09, r, A.Ahr(0.01, 0.05, 0.03)), 900, 0.7);
+                var o = Inst.Voice(r, l, t => f * (1 + 0.12 * Math.Exp(-t * 18) - 0.22 * last * t / l), "ouo", 0.08, 1.45, A.Ahr(0.02, l - 0.09, 0.07));
+                var chest = Inst.Voice(r, l, t => f * 0.5 * (1 - 0.2 * last * t / l), "oo", 0.02, 1.6, A.Ahr(0.03, l - 0.1, 0.07));
+                s.AddMono(h, at[i], 0.35); s.AddMono(o, at[i] + 0.05, 1.0); s.AddMono(chest, at[i] + 0.05, 0.35);
+            }
+            return D.Reverb(s, 0.45, 0.16, 0.5, 0.6);
+        }, vars: 2);
+        // sleigh bells at a reindeer's gallop: a seamless two-second loop (the tail wraps onto the start)
+        Def("santa_bells", "santa", "sleigh bells jingling at a gallop (loop) while the sleigh is in the sky", -10, (r, v) =>
+        {
+            double loop = 2.0; int n = A.N(loop);
+            var s = new St(A.N(loop + 0.6));
+            for (int beat = 0; beat < 16; beat++)
+            {
+                double t = beat * loop / 16, acc = beat % 4 == 0 ? 1.0 : beat % 2 == 0 ? 0.7 : 0.45;
+                for (int k = 0; k < 3; k++) s.AddMono(SleighBell(r, r.Range(0.96, 1.05)), t + k * 0.018 + r.Range(0, 0.01), acc * r.Range(0.5, 0.8), r.Bi() * 0.5);
+            }
+            var w = D.Reverb(s, 0.35, 0.1, 0.5, 0.3);
+            var o = new St(n);
+            for (int i = 0; i < w.L.Length; i++) { o.L[i % n] += w.L[i]; o.R[i % n] += w.R[i]; }
+            return o;
+        }, loop: true);
     }
 
     // =================================================================== UI
