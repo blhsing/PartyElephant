@@ -2,8 +2,8 @@
 
 importer="2d_array_texture"
 type="CompressedTexture2DArray"
-uid="uid://doue8p1djr44d"
-path.bptc="res://.godot/imported/surf_orm.png-6153c9df60b4100d4db97fe491d935f0.bptc.ctexarray"
+uid="uid://c7stfqilivqbr"
+path.bptc="res://.godot/imported/surf_albedo.webp-e69373567c1f9970734b17196ffdb88d.bptc.ctexarray"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/minigames/rally/textures/surf_orm.png"
-dest_files=["res://.godot/imported/surf_orm.png-6153c9df60b4100d4db97fe491d935f0.bptc.ctexarray"]
+source_file="res://assets/minigames/rally/textures/surf_albedo.webp"
+dest_files=["res://.godot/imported/surf_albedo.webp-e69373567c1f9970734b17196ffdb88d.bptc.ctexarray"]
 
 [params]
 

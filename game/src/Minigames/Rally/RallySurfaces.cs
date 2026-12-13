@@ -26,7 +26,7 @@ public static class RallySurfaces
     }
 
     private static TextureLayered? TryLoad(string n) =>
-        ResourceLoader.Exists($"res://assets/minigames/rally/textures/surf_{n}.png") ? ResourceLoader.Load<TextureLayered>($"res://assets/minigames/rally/textures/surf_{n}.png") : null;
+        ResourceLoader.Exists($"res://assets/minigames/rally/textures/surf_{n}.webp") ? ResourceLoader.Load<TextureLayered>($"res://assets/minigames/rally/textures/surf_{n}.webp") : null;
 
     /// <summary>Gives <paramref name="m"/> the three surface arrays.</summary>
     public static ShaderMaterial Apply(ShaderMaterial m)
