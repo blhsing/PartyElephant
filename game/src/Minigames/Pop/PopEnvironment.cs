@@ -74,9 +74,8 @@ public sealed partial class PopArenaScene
     {
         float R = Radius;
         _glassMat = new ShaderMaterial { Shader = Mg.Shader("pop_glass"), RenderPriority = 3 };
-        var hemi = new SphereMesh { Radius = 1f, Height = 2f, IsHemisphere = false, RadialSegments = 64, Rings = 48 };
-        var dome = AddMi(_geo, "GlassDome", hemi, _glassMat, shadow: false);
-        dome.Scale = new Vector3(_domeR, _domeH, _domeR);
+        // no glass dome over the arena: its frosted shell washed out every shot near the rim (the base and the room stay; the
+        // dome's shape is still the cameras' height limit, CeilingAt)
         _glassMat.SetShaderParameter("frost_height", 4.5f + R * 0.04f);
 
         // the collar the glass sits in: glossy dark mahogany with a brass bead
