@@ -450,8 +450,8 @@ public partial class SantaFlyover : Node3D
     private void MoonFill(Camera3D cam)
     {
         if (!_night || cam.GetNodeOrNull("MoonFill") is not null) return;
-        cam.AddChild(new SpotLight3D { Name = "MoonFill", Position = new Vector3(0, 1.5f, 0), LightColor = new Color(0.66f, 0.75f, 1f), LightEnergy = 4f,
-            SpotRange = 150f, SpotAngle = 24f, SpotAttenuation = 0.5f, SpotAngleAttenuation = 0.6f, ShadowEnabled = false, LightCullMask = _layers, Layers = _layers });
+        cam.AddChild(new SpotLight3D { Name = "MoonFill", Position = new Vector3(0, 1.5f, 0), LightColor = new Color(0.66f, 0.75f, 1f), LightEnergy = 9f,
+            SpotRange = 200f, SpotAngle = 26f, SpotAttenuation = 0.5f, SpotAngleAttenuation = 0.6f, ShadowEnabled = false, LightCullMask = _layers, Layers = _layers });
     }
 
     private static IEnumerable<GeometryInstance3D> AllGeometry(Node n)

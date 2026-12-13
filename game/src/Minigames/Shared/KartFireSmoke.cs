@@ -96,7 +96,7 @@ public sealed partial class KartFireSmoke : Node3D
 
     private float R(float a, float b) => _rng.RandfRange(a, b);
 
-    // debug: --fx-snap=DIR saves the TV picture a moment after a boost flame, crash or burnout near the camera (up to 3 each, 2 s apart)
+    // debug: --fx-snap=DIR saves the TV picture a moment after a boost flame, crash or burnout near the camera (up to 5 each, 2 s apart)
     private static readonly string? SnapDir = Args.Value("fx-snap");
     private readonly System.Collections.Generic.Dictionary<string, int> _snaps = new();
     private static double _lastSnap = -10;
@@ -109,7 +109,7 @@ public sealed partial class KartFireSmoke : Node3D
         float d = cam.GlobalPosition.DistanceTo(pos);
         if (d > 22f) return;
         _snaps.TryGetValue(what, out int n);
-        if (n >= 3) return;
+        if (n >= 5) return;
         _snaps[what] = n + 1; _lastSnap = Log.Now;
         GetTree().CreateTimer(delay).Timeout += () =>
         {
@@ -144,7 +144,7 @@ public sealed partial class KartFireSmoke : Node3D
     public void Boost(Vector3 exhaust, Vector3 back, Vector3 kartVel, float power = 1f)
     {
         if (!Ok(K.Flame, exhaust)) return;
-        Snap("boost", exhaust, 0.12);
+        Snap("boost", exhaust, 0.25);
         Put(K.Flame, exhaust + back * R(0.05f, 0.15f), R(0.3f, 0.42f) * power, kartVel + back * R(2.5f, 4f) * power + RandDir() * 0.3f,
             new Color(1, 1, 1, 0.8f), R(0.9f, 1.2f));
         if (_rng.Randf() < 0.12f && Ok(K.Exhaust, exhaust))
