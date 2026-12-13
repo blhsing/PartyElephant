@@ -37,7 +37,7 @@ if (File.Exists(oldToyland)) File.Delete(oldToyland);
 const int A = 1, B = 2;
 var suites = new List<object>();
 
-object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = false)
+object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = false, bool strips = false)
 {
     var scenarios = new List<object>();
     var probe = new JingleRally { Options = new RallyOptions { Track = track } };
@@ -77,14 +77,21 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
                 var (ex, ez) = e.ArmEnd(t, 0);
                 return new { t, dd = e.DeckDown(t), to = e.TrapOpen(t), pc = e.PlatformCentre(t), pv = e.PlatformVelocity(t), ax = ex, az = ez, ball, bx, bz, ic, icf };
             }).ToArray();
-            elemProbes.Add(new { piece = p.PieceIndex, idx = e.Index, kind = e.Data.Kind, id = e.Data.Id, s0 = e.S0, s1 = e.S1, cx = e.CenterX, cy = e.CenterY, cz = e.CenterZ, heading = e.Heading, half = e.Half, reach = e.Reach, arms = e.Arms, at });
+            elemProbes.Add(new { piece = p.PieceIndex, idx = e.Index, kind = e.Data.Kind, id = e.Data.Id, s0 = e.S0, s1 = e.S1, cx = e.CenterX, cy = e.CenterY, cz = e.CenterZ, heading = e.Heading, half = e.Half, reach = e.Reach, arms = e.Arms, mult = e.Mult, dir = e.Dir, latMin = e.LatMin, latMax = e.LatMax, at });
         }
 
     List<float[]> rows;
-    float[] Row(RallyOwn m) => [m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.D, m.Rt, m.S_, m.Ce];
+    float[] Row(RallyOwn m) => [m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.D, m.Rt, m.S_, m.Ce, m.St];
+    // the sim's `strip` events of kart 100 since the last call: [tick of the drive (1 = after the first tick), value]
+    int lastEvT = -1;
+    void StripEvents(JingleRally g, int t, List<float[]> into)
+    {
+        foreach (var ev in ((RallyFrame)g.Snapshot()).Ev)
+            if (ev.K == "strip" && ev.P == 100 && ev.T > lastEvT) { into.Add([t, ev.V ?? 0f]); lastEvT = ev.T; }
+    }
 
     // ---- one scripted drive: place (rel metres past the line, lateral d, speed, heading offset), runs of (ticks, steer, buttons) ----
-    object Drive(string nm, string car, float rel, float d, float speed, float hOff, (int Ticks, float Steer, int Btn)[] runs)
+    object Drive(string nm, string car, float rel, float d, float speed, float hOff, (int Ticks, float Steer, int Btn)[] runs, bool withEv = false, int stride = 2)
     {
         var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car } } };
         g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
@@ -94,21 +101,26 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         int seq = 0; var inputs = new Dictionary<int, PlayerInput>();
         void Record() => rows.Add(Row(((RallyView)g.PhoneView(100, false)!).Me));
         Record();
+        var evs = new List<float[]>(); lastEvT = -1;
         foreach (var (ticks, steer, btn) in runs)
             for (int t = 0; t < ticks; t++)
             {
                 inputs[100] = new PlayerInput(0, 0, (Buttons)btn, steer, 0, 0, ++seq);
                 g.Tick(inputs);
-                if (seq % 2 == 0) Record();
+                if (withEv) StripEvents(g, seq, evs);
+                if (seq % stride == 0) Record();
             }
-        return new { name = nm, car, stride = 2, runs = runs.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray(), rows };
+        var rr = runs.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray();
+        return withEv ? new { name = nm, car, stride, runs = rr, rows, ev = evs } : new { name = nm, car, stride, runs = rr, rows };
     }
 
     // ---- an autopilot drive: the inputs are decided from the sim's own view and recorded tick by tick; the JS port replays them ----
     // route: piece to follow (0 = main loop; a shortcut piece is followed until the kart is back on the main loop); trick: hold the brake in the air;
     // coastAfter: no throttle from that tick on (slopes); launch: put the kart airborne instead of on the road.
     int lastAutoDrops = 0;
-    object Auto(string nm, string car, Action<JingleRally> place, int ticks, int route = 0, float aimD = 0f, bool trick = false, int coastAfter = -1, int stride = 3, float look = 8f)
+    // over: (tick, own view, steer, buttons) -> (steer, buttons), to script part of the drive; withEv: record the strip events
+    object Auto(string nm, string car, Action<JingleRally> place, int ticks, int route = 0, float aimD = 0f, bool trick = false, int coastAfter = -1, int stride = 3, float look = 8f,
+        Func<int, RallyOwn, float, int, (float, int)>? over = null, bool withEv = false)
     {
         var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car } } };
         g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
@@ -116,6 +128,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         place(g);
         var rr = new List<float[]>(); var runs = new List<object[]>();
         int seq = 0; bool onRoute = false; float prevSp = 0f; lastAutoDrops = 0;
+        var evs = new List<float[]>(); lastEvT = -1;
         for (int t = 0; t <= ticks; t++)
         {
             var m = ((RallyView)g.PhoneView(100, false)!).Me;
@@ -135,10 +148,12 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             int btn = MathF.Abs(e) > 0.55f && sp > 12f ? B : A;
             if (trick && m.Gr == 0) btn = B;
             if (coastAfter >= 0 && t >= coastAfter) btn = 0;
+            if (over is not null) (st, btn) = over(t, m, st, btn);
             runs.Add([1, st, btn]);
             g.Tick(new Dictionary<int, PlayerInput> { [100] = new PlayerInput(0, 0, (Buttons)btn, st, 0, 0, ++seq) });
+            if (withEv) StripEvents(g, t + 1, evs);
         }
-        return new { name = nm, car, stride, runs, rows = rr };
+        return withEv ? new { name = nm, car, stride, runs, rows = rr, ev = evs } : new { name = nm, car, stride, runs, rows = rr };
     }
     Action<JingleRally> OnRoad(float rel, float d, float speed) => g => g.DebugPlace(100, WrapRel(rel), d, speed);
     Action<JingleRally> OnRoute(string id, float s, float d, float speed) => g => g.DebugPlaceOnRoute(100, id, s, d, speed);
@@ -312,6 +327,46 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         }
     }
 
+    // ---- speed strips (docs/RALLY.md "Speed strips"): per strip on the main road an autopilot drive through it (entry, effect, afterglow end);
+    // a boost strip also coasting (no throttle: the strip pushes), braking on it (no push), drifting over it; a slow strip also from above
+    // the cap (the bleed) and with the heavy car; every strip driven against the road (dir test), a creep start on it from rest (a kart
+    // slower than 1 m/s always matches, backwards and forwards) and a hop that lands on it (no effect in the air). Stride 2 and the sim's
+    // `strip` events, so the onset can be compared tick for tick.
+    if (!labOnly || strips)
+        foreach (var e in M.Elements.Where(e => e.Kind is RallyElementKind.BoostStrip or RallyElementKind.SlowStrip))
+        {
+            if (labOnly && e.Dir == 1f) continue;                // the lab only adds the changed directions
+            string id = e.Data.Id; bool boost = e.Kind == RallyElementKind.BoostStrip;
+            float aimD = e.LatMid * e.Half, len = e.S1 - e.S0;
+            int tk = (int)((35f + len + 30f) / 18f * 60f);       // through it and 30 m on (the afterglow ends), not into the next element
+            Console.WriteLine($"{name}: strip {id} {e.Data.Kind} s {e.S0:F0}..{e.S1:F0} ({len:F0} m) lat {e.LatMin}..{e.LatMax} mult {e.Mult} dir {e.Dir}");
+            scenarios.Add(Auto($"strip_{id}", "dasher", OnRoad(StartBefore(e.S0, 35f), aimD * 0.5f, 18), tk, aimD: aimD, stride: 2, look: 5f, withEv: true));
+            if (boost)
+            {
+                scenarios.Add(Auto($"strip_{id}_coast", "snowplow", OnRoad(StartBefore(e.S0, 35f), aimD * 0.5f, 16), tk, aimD: aimD, coastAfter: 0, stride: 2, look: 5f, withEv: true));
+                int braked = 0;
+                scenarios.Add(Auto($"strip_{id}_brake", "dasher", OnRoad(StartBefore(e.S0, 35f), aimD * 0.5f, 18), tk, aimD: aimD, stride: 2, look: 5f, withEv: true,
+                    over: (t, m, st, b) => m.St == 1 && braked++ < 30 ? (st, B) : (st, b)));
+                // a drift across it: kick in (steer 0.5) 8 m before the strip on its left edge, then hold the widest line (steer -1 against the drift)
+                float dl = e.LatMin * e.Half + 0.6f;
+                scenarios.Add(Auto($"strip_{id}_drift", "windup", OnRoad(StartBefore(e.S0, 35f), dl * 0.5f, 19), tk, aimD: dl, stride: 2, look: 5f, withEv: true,
+                    over: (t, m, st, b) => m.S_ > e.S0 - 8f && m.S_ < e.S0 + len * 0.8f ? (m.S == 1 ? -1f : 0.5f, A | B) : (st, b)));
+            }
+            else
+            {
+                scenarios.Add(Auto($"strip_{id}_fast", "cometsled", OnRoad(StartBefore(e.S0, 35f), aimD * 0.5f, 27), tk, aimD: aimD, stride: 2, withEv: true));
+                scenarios.Add(Auto($"strip_{id}_plow", "snowplow", OnRoad(StartBefore(e.S0, 50f), aimD * 0.5f, 20), tk, aimD: aimD, stride: 2, withEv: true));
+            }
+            scenarios.Add(Drive($"strip_{id}_against", "dasher", M.RelToStart(e.S1) + 6f, aimD, 12, MathF.PI, [(60 + (int)(len * 4f), 0f, A)], withEv: true, stride: 2));
+            scenarios.Add(Drive($"strip_{id}_creep_back", "dasher", M.RelToStart(e.Smid), aimD, 0, MathF.PI, [(120, 0f, A)], withEv: true, stride: 2));
+            scenarios.Add(Drive($"strip_{id}_creep", "dasher", M.RelToStart(e.S0) + 1f, aimD, 0, 0, [(150, 0f, A)], withEv: true, stride: 2));
+            scenarios.Add(Auto($"strip_{id}_air", "dasher", g =>
+            {
+                var pl = M.PositionAt(e.S0 - 6f, aimD);
+                g.DebugLaunch(100, pl.X, pl.Y + 0.1f, pl.Z, pl.Tx * 20f, 6f, pl.Tz * 20f);
+            }, tk / 2, aimD: aimD, stride: 2, withEv: true));
+        }
+
     // ---- shortcuts ----
     for (int r = 1; r < P.Length && !labOnly; r++)
     {
@@ -388,9 +443,27 @@ RallyTrack Lab()
     return RallyTrackLoader.Load(j.ToJsonString());
 }
 
+// the strip lab: Toyland Circuit with the strip directions changed (none of the shipped strips is one-way against the road or two-way)
+RallyTrack StripLab()
+{
+    var j = JsonNode.Parse(RallyTrackLoader.ToJson(RallyTracks.Get(RallyTracks.ToylandId)))!.AsObject();
+    foreach (var e in j["elements"]!.AsArray())
+    {
+        var o = e!.AsObject();
+        if (o["kind"]?.GetValue<string>() is not ("boostStrip" or "slowStrip")) continue;
+        var vals = o["values"] as JsonObject ?? (JsonObject)(o["values"] = new JsonObject());
+        string id = o["id"]!.GetValue<string>();
+        if (id is "candyRun" or "syrupAvalanche") vals["dir"] = -1;
+        else if (id is "trainRun") vals["dir"] = 0;
+    }
+    j["id"] = "lab-strips";
+    return RallyTrackLoader.Load(j.ToJsonString());
+}
+
 suites.Add(BuildSuite(RallyTracks.DefaultId, RallyTracks.Get(RallyTracks.DefaultId), false));
 suites.Add(BuildSuite(RallyTracks.ToylandId, RallyTracks.Get(RallyTracks.ToylandId), false));
 suites.Add(BuildSuite("lab", Lab(), true, true));
+suites.Add(BuildSuite("lab-strips", StripLab(), true, true, strips: true));
 File.WriteAllText(Path.Combine(root, "web", "test", "rally-vectors.json"), JsonSerializer.Serialize(new { suites }, new JsonSerializerOptions { WriteIndented = false }));
 Console.WriteLine($"wrote {suites.Count} suites");
 

@@ -3,10 +3,10 @@
 // kart ahead of the 20 to 30 Hz server view (KART_BROADCAST_PLAN 1.6). No DOM: runs under node for the parity test
 // (web/test/rally-test.mjs compares it with the C# sim's own-kart view, vectors from tools/rally-phone).
 // Pieces (main loop, shortcut roads), height-aware projection, slopes, banks, tricks, ceilings, the timed ground and the elements
-// (pads, rings, belts, discs, platforms, blades, arms, cannons, icicles) are ported; they read the clock (`clock`, server ticks).
+// (pads, rings, belts, discs, platforms, blades, arms, cannons, icicles, speed strips) are ported; they read the clock (`clock`, server ticks).
 // Not predicted (the server decides, the phone snaps or blends to it): gift box surprises, falls, the elf's carry, items. Constants below are copies of the C# ones: change both.
 import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF, VERGE, MOUTH_LENGTH } from './rallytrack.js';
-import { inZone, inCircle, discVelocity, platformCentre, platformVelocity, armHits, ball, icicleState } from './rallyelements.js';
+import { inZone, inCircle, discVelocity, platformCentre, platformVelocity, armHits, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
 
 export const HZ = 60;
 export const DT = 1 / HZ;
@@ -42,6 +42,7 @@ export class KartSim {
     this.state = 'racing';                     // 'racing' | 'lost' (fell: the server owns it until it is back)
     this.drifting = false; this.driftDir = 0; this.driftCharge = 0; this.driftTier = 0;
     this.boostTicks = 0; this.boostStr = 0;
+    this.stripMult = 1; this.stripTicks = 0; this.stripCd = 0;   // SpeedStrips.Effect (flat fields: copyFrom must not share an object)
     this.steer = 0; this.accel = false; this.brake = false;
     this.surface = 0; this.events = [];        // local cues: 'land','boost','fell','bump'
     this.rivals = null;                        // () => [{x,y,z,vx,vz,mass}] the other karts this substep (kart-to-kart contact); null = none
@@ -65,7 +66,9 @@ export class KartSim {
     } else { this.drifting = false; this.driftCharge = 0; this.driftTier = 0; }
     this.boostTicks = ticksOf(me.bo || 0); if (this.boostTicks > 0 && this.boostStr === 0) this.boostStr = 0.85; if (this.boostTicks === 0) this.boostStr = 0;
     this.state = me.s >= 3 && me.s <= 6 ? 'lost' : 'racing';
+    if (this.state !== 'racing') { this.stripMult = 1; this.stripTicks = 0; }
     this.seg = -1; this.tp = this.m.project(this.x, this.z, -1, this.y); this.seg = this.tp.seg;
+    if (me.st != null && this.state === 'racing') this.syncStrip(me.st);
   }
 
   /** Copies the whole state of another kart (same track model). */
@@ -83,6 +86,8 @@ export class KartSim {
     if (this.hazardCd > 0) this.hazardCd--;
     if (this.padCd > 0) this.padCd--;
     if (this.ringCd > 0) this.ringCd--;
+    if (this.stripTicks > 0) { this.stripTicks--; if (this.stripTicks === 0) this.stripMult = 1; }     // SpeedStrips.Effect.Tick, before the strips are tested
+    if (this.stripCd > 0) this.stripCd--;
     if (this.spinTicks > 0) { this.steer = 0; this.accel = false; this.brake = false; }
     const speed = Math.hypot(this.vx, this.vz);
     if (!this.drifting) {
@@ -160,15 +165,17 @@ export class KartSim {
       this._boost(0.9, 0.8);
     }
     const boosting = this.boostTicks > 0;
-    const topNow = car.top * capMul * (boosting ? 1 + K.boostTopFactor * this.boostStr : 1);
+    const topBase = car.top * capMul * (boosting ? 1 + K.boostTopFactor * this.boostStr : 1);
+    const topNow = topBase * (this.stripTicks > 0 ? this.stripMult : 1);
+    const stripBoost = this.stripTicks > 0 && this.stripMult > 1 && !this.brake;      // a boost strip pushes without the throttle (not against the brake)
     const acc = this.accel, br = this.brake;
     const slope = this.grounded ? m.roadSlope(tp) : 0;
     const pull = K.gravity * K.slopePull * slope;
 
     if (this.grounded) {
-      if (this.drifting) this._driftStep(car, dt, gripS, topNow, acc, boosting, pull);
+      if (this.drifting) this._driftStep(car, dt, gripS, topNow, acc, boosting || stripBoost, pull, topBase);
       else {
-        if (acc || boosting) {
+        if (acc || boosting || stripBoost) {
           const r = Math.min(1, Math.max(0, vf / topNow));
           const a = vf < 0 ? car.acc * 1.2 : (car.acc + (boosting ? K.boostAccel * this.boostStr : 0)) * (1 - r * r);
           vf += Math.max(0, a) * dt;
@@ -181,6 +188,7 @@ export class KartSim {
         }
         // gravity along the road: uphill slows, downhill speeds up (a kart at rest does not roll away)
         if (pull !== 0) vf -= pull * dt * Math.min(1, Math.max(0, Math.abs(vf) / 2 + (acc ? 1 : 0)));
+        vf = stripStepSpeed(this, vf, topBase, dt);
         if (vf > topNow) vf -= (vf - topNow) * Math.min(1, (slope < -0.03 ? 1.3 : 2.4) * dt);
 
         const ramp = Math.min(1, Math.max(0, Math.abs(vf) / 5));
@@ -370,6 +378,12 @@ export class KartSim {
         case 'icicle':
           if (this.hazardCd === 0 && icicleState(e, t)[0] === 2 && above < 3 && inCircle(e, this.x, this.z, e.radius + 0.4)) this._hit(e);
           break;
+        case 'boostStrip':
+        case 'slowStrip':
+          if (this.grounded && inZone(e, tp.s, tp.d, tp.half) && stripDirMatches(e.dir, this.vx, this.vz, tp.tx, tp.tz) && stripTouch(this, e.mult)) {
+            this.stripCd = STRIP.eventCd; this.events.push('strip');
+          }
+          break;
         default: break;      // gift boxes: the surprise is the server's (it is seeded by the player)
       }
     }
@@ -399,9 +413,23 @@ export class KartSim {
     this.airTicks = 0; this.trickCharge = 0; this.roofBumped = false;
   }
 
-  _fall() { this.state = 'lost'; this.drifting = false; this.boostTicks = 0; this.trickCharge = 0; this.events.push('fell'); }
+  _fall() { this.state = 'lost'; this.drifting = false; this.boostTicks = 0; this.trickCharge = 0; this.stripMult = 1; this.stripTicks = 0; this.events.push('fell'); }
 
-  _driftStep(car, dt, gripS, topNow, acc, boosting, pull = 0) {
+  /** The strip effect code (0 none, 1 boost strip, 2 slow strip; afterglow included), as the view's `st`. */
+  stripCode() { return stripCode(this); }
+
+  /** Follows the server's strip code `st` when it disagrees (the view carries only the code: the multiplier comes from the strip under
+   *  the kart, else the default of the kind; the afterglow starts full). */
+  syncStrip(st) {
+    if (stripCode(this) === st) return;
+    if (!st) { this.stripMult = 1; this.stripTicks = 0; return; }
+    const want = st === 1 ? 'boostStrip' : 'slowStrip', tp = this.tp || this.m.project(this.x, this.z, this.seg, this.y);
+    const e = this.m.elements.find((x) => x.kind === want && inZone(x, tp.s, tp.d, tp.half));
+    this.stripMult = e ? e.mult : st === 1 ? STRIP.defaultBoost : STRIP.defaultSlow;
+    this.stripTicks = (st === 1 ? STRIP.boostGlow : STRIP.slowGlow) + 1;
+  }
+
+  _driftStep(car, dt, gripS, topNow, acc, boosting, pull = 0, topBase = topNow) {
     let v = Math.hypot(this.vx, this.vz);
     let psiV = v > 1 ? Math.atan2(this.vx, -this.vz) : this.psi;
     const dir = this.driftDir, sIn = this.steer * dir;
@@ -419,6 +447,7 @@ export class KartSim {
       v += Math.max(0, (car.acc + (boosting ? K.boostAccel * this.boostStr : 0)) * 0.8 * (1 - r * r)) * dt;
     }
     v -= 1.2 * dt + pull * dt;
+    v = stripStepSpeed(this, v, topBase * 0.97, dt);
     if (v > topD) v -= (v - topD) * Math.min(1, 2.4 * dt);
     v = Math.max(v, 0);
     this.vx = Math.sin(psiV) * v; this.vz = -Math.cos(psiV) * v;
@@ -448,6 +477,6 @@ export class KartSim {
   /** Own-kart view fields (as the server's `me`), for comparing and for the HUD. */
   view() {
     return { x: this.x, y: this.y, z: this.z, h: this.psi, vx: this.vx, vy: this.vy, vz: this.vz, om: this.om, gr: this.grounded ? 1 : 0,
-      dr: this.drifting ? this.driftTier * this.driftDir : 0, bo: this.boostTicks * DT, sf: this.surface === SURF.verge ? SURF.deepSnow : this.surface, rt: this.m.pieceIndex, s: this.state !== 'racing' ? 3 : !this.grounded ? 2 : this.drifting ? 1 : 0 };
+      dr: this.drifting ? this.driftTier * this.driftDir : 0, bo: this.boostTicks * DT, sf: this.surface === SURF.verge ? SURF.deepSnow : this.surface, rt: this.m.pieceIndex, st: stripCode(this), s: this.state !== 'racing' ? 3 : !this.grounded ? 2 : this.drifting ? 1 : 0 };
   }
 }

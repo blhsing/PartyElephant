@@ -3,7 +3,7 @@
 import { slotInfo } from './widgets.js';
 
 const SURF = ['#6B6784', '#EEF6FF', '#CFE3F4', '#8FD8FF', '#FF9FC4', '#FFC93C', '#F4F9FF', '#8A6A4A', '#C9D6DC', '#2E2A3A', '#FF7BAC'];
-const EL_COL = { launchPad: '#FFC93C', boostRing: '#45D6FF', conveyor: '#7A7490', rotatingDisc: '#8E5CF2', movingPlatform: '#FF8A1F', drawbridge: '#9A6A3C', trapdoor: '#15121F', spinBlade: '#F2364B', swingArm: '#F2364B', snowballCannon: '#FFFFFF', icicle: '#BFE9FF', giftBox: '#2EC4B6' };
+const EL_COL = { launchPad: '#FFC93C', boostRing: '#45D6FF', conveyor: '#7A7490', rotatingDisc: '#8E5CF2', movingPlatform: '#FF8A1F', drawbridge: '#9A6A3C', trapdoor: '#15121F', spinBlade: '#F2364B', swingArm: '#F2364B', snowballCannon: '#FFFFFF', icicle: '#BFE9FF', giftBox: '#2EC4B6', boostStrip: '#45D6FF', slowStrip: '#D0487A' };
 const M_PER_PX = 4.2;          // pixels per metre at 1x
 
 export function createRally2D(opts) {
@@ -84,6 +84,16 @@ export function createRally2D(opts) {
     // the elements as coloured spots
     for (const pc of model.pieces) for (const e of pc.elements) {
       if (Math.abs(e.cx - me.x) > range || Math.abs(e.cz - me.z) > range) continue;
+      if (e.kind === 'boostStrip' || e.kind === 'slowStrip') {           // speed strips: the patch of road itself
+        ctx.beginPath();
+        const n = Math.max(2, Math.ceil((e.s1 - e.s0) / 4));
+        for (let i = 0; i <= 2 * n + 1; i++) {
+          const up = i <= n, s = e.s0 + (e.s1 - e.s0) * (up ? i : 2 * n + 1 - i) / n, c = pc.positionAt(s, 0), p = pc.positionAt(s, (up ? e.latMin : e.latMax) * c.half);
+          const [qx, qy] = toScr(p.x, p.z); if (i) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy);
+        }
+        ctx.closePath(); ctx.fillStyle = EL_COL[e.kind]; ctx.globalAlpha = 0.75; ctx.fill(); ctx.globalAlpha = 1;
+        continue;
+      }
       const [sx, sy] = toScr(e.cx, e.cz);
       ctx.fillStyle = EL_COL[e.kind] || '#FFFFFF'; ctx.strokeStyle = '#3A2348'; ctx.lineWidth = 2 * sc;
       ctx.beginPath(); ctx.arc(sx, sy, (e.kind === 'rotatingDisc' ? e.radius : e.kind === 'spinBlade' ? e.length : 2.2) * px, 0, Math.PI * 2); ctx.globalAlpha = 0.7; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();

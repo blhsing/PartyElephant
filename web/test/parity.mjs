@@ -1,6 +1,7 @@
 // Parity of the JS kart port with the C# sim: replays the scripted and autopilot drives of web/test/rally-vectors.json (made by
 // tools/rally-phone) and reports the position error against the server's own-kart view, tick by tick. The vectors come in suites:
-// one per built-in track plus a "lab" (Santa's Workshop Run with mud and slush added).
+// one per built-in track plus a "lab" (Santa's Workshop Run with mud and slush added) and "lab-strips" (Toyland Circuit with one-way-against
+// and two-way speed strips). Strip scenarios carry the sim's `strip` events (`ev`: [tick, code]) for the timing.
 // node web/test/parity.mjs [--verbose]
 import fs from 'node:fs';
 import { TrackModel } from '../play/js/rallytrack.js';
@@ -9,7 +10,7 @@ import { buildElement, deckDown, trapOpen, platformCentre, platformVelocity, arm
 
 const root = new URL('.', import.meta.url);
 export const V = JSON.parse(fs.readFileSync(new URL('rally-vectors.json', root), 'utf8'));
-export const F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'om', 'gr', 'dr', 'bo', 'sf', 's', 'd', 'rt', 's_', 'ce'];
+export const F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'om', 'gr', 'dr', 'bo', 'sf', 's', 'd', 'rt', 's_', 'ce', 'st'];
 export const CAR = ['dasher', 'gingersnap', 'snowplow', 'cometsled', 'windup', 'bigstocking'];
 const row = (r) => Object.fromEntries(F.map((k, i) => [k, r[i]]));
 
@@ -46,6 +47,7 @@ export function elementProbeError(suite) {
     if (!e) { bad++; continue; }
     pos = Math.max(pos, Math.abs(e.s0 - ep.s0), Math.abs(e.s1 - ep.s1), Math.abs(e.cx - ep.cx), Math.abs(e.cy - ep.cy), Math.abs(e.cz - ep.cz), Math.abs(e.half - ep.half), Math.abs(e.reach - ep.reach));
     if (e.arms !== ep.arms) bad++;
+    if (ep.mult != null && (Math.abs(e.mult - ep.mult) > 1e-6 || e.dir !== ep.dir || Math.abs(e.latMin - ep.latMin) > 1e-6 || Math.abs(e.latMax - ep.latMax) > 1e-6)) bad++;   // strip numbers
     for (const a of ep.at) {
       if (deckDown(e, a.t) !== a.dd || trapOpen(e, a.t) !== a.to) bad++;
       mot = Math.max(mot, Math.abs(platformCentre(e, a.t) - a.pc), Math.abs(platformVelocity(e, a.t) - a.pv));
@@ -65,9 +67,11 @@ export function runScenarios(suite, verbose = false) {
     kart.load({ ...rows[0], car: ci, s: 0 });
     const inputs = []; for (const [n, st, b] of sc.runs) for (let t = 0; t < n; t++) inputs.push([st, b & 1, b & 2]);
     let max = 0, sum = 0, n = 0, endErr = 0, firstBad = -1, maxH = 0, vergeTicks = 0, grBad = 0, rtBad = 0, sfBad = 0, maxBo = 0, maxS = 0, trick = 0, hits = 0, pads = 0, roofs = 0, routes = 0, maxAir = 0, ticks = 0;
+    let stBad = 0, stOn = 0, stSrv = 0, maxSpd = 0;
+    const portEv = [];                                          // [tick, code] of the port's strip events
     for (let i = 1; i <= inputs.length; i++) {
       kart.tick(...inputs[i - 1]); ticks = i;
-      for (const e of kart.events) { if (e === 'trick') trick++; else if (e === 'hit') hits++; else if (e === 'pad') pads++; else if (e === 'roof') roofs++; else if (e === 'route') routes++; }
+      for (const e of kart.events) { if (e === 'strip') portEv.push([i, kart.stripCode()]); if (e === 'trick') trick++; else if (e === 'hit') hits++; else if (e === 'pad') pads++; else if (e === 'roof') roofs++; else if (e === 'route') routes++; }
       kart.events.length = 0;
       if (kart.state !== 'racing') break;
       if (kart.surface === 6) vergeTicks++;
@@ -83,6 +87,8 @@ export function runScenarios(suite, verbose = false) {
       if (v.gr !== r.gr) grBad++;
       if (v.rt !== r.rt) rtBad++;
       if (v.sf !== r.sf) sfBad++;
+      if (r.st != null) { if (v.st !== r.st) stBad++; if (v.st) stOn++; if (r.st) stSrv++; }
+      maxSpd = Math.max(maxSpd, Math.abs(Math.hypot(kart.vx, kart.vz) - Math.hypot(r.vx, r.vz)));
       maxBo = Math.max(maxBo, Math.abs(v.bo - r.bo));
       maxS = Math.max(maxS, Math.abs(model.pieces[v.rt].masterS(kart.tp.s) - r.s_));
       if (!kart.grounded) maxAir = Math.max(maxAir, kart.y);
@@ -90,7 +96,12 @@ export function runScenarios(suite, verbose = false) {
     // the tick the server's kart starts to fall (state 3) against the tick the port leaves 'racing'
     const si = rows.findIndex((r) => r.s >= 3), srvFall = si < 0 ? -1 : si * stride;
     const portFall = kart.state !== 'racing' ? ticks : -1;
-    out.push({ name: sc.name, ticks, maxErr: max, meanErr: n ? sum / n : 0, endErr, maxYErr: maxH, firstOver50cm: firstBad, vergeTicks, srvFall, portFall, grBad, rtBad, sfBad, maxBo, maxS, trick, hits, pads, roofs, routes, samples: n, rtEnd: rows[rows.length - 1].rt });
+    // strip event timing: each server event against the nearest port event (ticks apart, null = none); and the count of each
+    const evDt = (sc.ev || []).filter((e) => e[0] <= ticks).map(([tk, code]) => {
+      let best = null; for (const [pt, pc] of portEv) if (pc === code && (best == null || Math.abs(pt - tk) < Math.abs(best))) best = pt - tk;
+      return best;
+    });
+    out.push({ name: sc.name, ticks, stBad, stOn, stSrv, maxSpd, evSrv: (sc.ev || []).filter((e) => e[0] <= ticks).length, evPort: portEv.length, evDt, maxErr: max, meanErr: n ? sum / n : 0, endErr, maxYErr: maxH, firstOver50cm: firstBad, vergeTicks, srvFall, portFall, grBad, rtBad, sfBad, maxBo, maxS, trick, hits, pads, roofs, routes, samples: n, rtEnd: rows[rows.length - 1].rt });
   }
   return out;
 }
@@ -133,6 +144,6 @@ if (process.argv[1] && process.argv[1].endsWith('parity.mjs')) {
     console.log(`== ${suite.name}`);
     console.log('model', modelProbeError(suite), 'elements', elementProbeError(suite));
     if (suite.duels.length) for (const bm of [false, true]) { console.log(bm ? 'duels with bumps' : 'duels without bumps'); for (const r of runDuels(suite, bm)) console.log(' ', r.name.padEnd(18), `max ${r.maxErr.toFixed(3)} m mean ${r.meanErr.toFixed(3)} m end ${r.endErr.toFixed(3)} m bumps ${r.bumps} closest ${r.closest.toFixed(2)}`); }
-    for (const r of runScenarios(suite)) console.log((r.srvFall >= 0 || r.portFall >= 0 ? `[fall srv ${r.srvFall} port ${r.portFall}] ` : '') + r.name.padEnd(22), `ticks ${r.ticks}`.padEnd(11), `max ${r.maxErr.toFixed(3)} m  mean ${r.meanErr.toFixed(3)} m  end ${r.endErr.toFixed(3)} m  maxY ${r.maxYErr.toFixed(3)}  >0.5m at ${r.firstOver50cm}  gr ${r.grBad} rt ${r.rtBad} sf ${r.sfBad}  bo ${r.maxBo.toFixed(2)}  s_ ${r.maxS.toFixed(2)}${verbose ? `  trick ${r.trick} hit ${r.hits} pad ${r.pads} roof ${r.roofs} route ${r.routes}` : ''}`);
+    for (const r of runScenarios(suite)) console.log((r.srvFall >= 0 || r.portFall >= 0 ? `[fall srv ${r.srvFall} port ${r.portFall}] ` : '') + r.name.padEnd(22), `ticks ${r.ticks}`.padEnd(11), `max ${r.maxErr.toFixed(3)} m  mean ${r.meanErr.toFixed(3)} m  end ${r.endErr.toFixed(3)} m  maxY ${r.maxYErr.toFixed(3)}  >0.5m at ${r.firstOver50cm}  gr ${r.grBad} rt ${r.rtBad} sf ${r.sfBad}  bo ${r.maxBo.toFixed(2)}  s_ ${r.maxS.toFixed(2)}${r.evSrv || r.evPort || r.stSrv ? `  st ${r.stBad}/${r.samples} ev ${r.evSrv}/${r.evPort} dt ${JSON.stringify(r.evDt)}` : ''}${verbose ? `  trick ${r.trick} hit ${r.hits} pad ${r.pads} roof ${r.roofs} route ${r.routes}` : ''}`);
   }
 }

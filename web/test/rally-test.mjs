@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { TrackModel, mirrorTrack, wrapAngle } from '../play/js/rallytrack.js';
 import { KartSim } from '../play/js/rallykart.js';
+import { stripTouch, stripStepSpeed, stripDirMatches, stripCode, STRIP } from '../play/js/rallyelements.js';
 import { Steering, TouchSteer, steerFromDegrees, planeFromOrientation, packButtons, BTN, parseView, OthersStream, Predictor } from '../play/js/rallydrive.js';
 import { V, F, CAR, modelProbeError, elementProbeError, runScenarios, runDuels, suiteByName, modelOf } from './parity.mjs';
 
@@ -119,7 +120,8 @@ for (const suite of V.suites) {
   parBy[suite.name] = runScenarios(suite);
 }
 // chaotic ones (heavy kart entering a narrow route, comet sled on oil): the first half-metre error has to come late
-const lim = { zone_oil_comet: 5, route_chute: 1.0, route_mill: 1.2, route_chute_heavy: 100, zone_boost: 0.6, el_swingArm_p6: 0.45 };
+// el_boostStrip_1: the centre-line autopilot grazes the edge of trainRun (latMin 0) at d = 0: a centimetre decides two ticks of the strip
+const lim = { zone_oil_comet: 5, route_chute: 1.0, route_mill: 1.2, route_chute_heavy: 100, zone_boost: 0.6, el_swingArm_p6: 0.45, el_boostStrip_1: 0.8 };
 const loose = new Set(['zone_oil_comet', 'route_chute', 'route_mill', 'route_chute_heavy']);
 for (const [sn, par] of Object.entries(parBy)) {
   for (const r of par) test(`parity ${sn} ${r.name} (max ${r.maxErr.toFixed(3)} m)`, () => {
@@ -213,6 +215,61 @@ test('mirrored tracks bake with the same length, routes, elements and landmarks'
   near(mt.elements[sb].values.omega, -t.elements[sb].values.omega, 1e-9);
   const ea = new TrackModel(t).pieces[0].elements.find((e) => e.index === sb), eb = new TrackModel(mt).pieces[0].elements.find((e) => e.index === sb);
   near(eb.cx, -ea.cx, 0.05); near(eb.cz, ea.cz, 0.05);
+});
+
+console.log('speed strips (boostStrip, slowStrip) against the C# sim');
+test('strip rules (SpeedStrips.cs): afterglow, slow beats boost, the stronger of a kind wins, event cooldown, direction', () => {
+  const k = { stripMult: 1, stripTicks: 0, stripCd: 0 };
+  const tick = () => { if (k.stripTicks > 0) { k.stripTicks--; if (k.stripTicks === 0) k.stripMult = 1; } if (k.stripCd > 0) k.stripCd--; };
+  assert.equal(stripTouch(k, 1.3), true); assert.equal(k.stripTicks, STRIP.boostGlow + 1); k.stripCd = STRIP.eventCd;
+  for (let i = 0; i < STRIP.boostGlow; i++) tick();
+  assert.equal(stripCode(k), 1); tick(); assert.equal(stripCode(k), 0); assert.equal(k.stripMult, 1);
+  stripTouch(k, 1.2); stripTouch(k, 1.4); assert.equal(k.stripMult, 1.4); stripTouch(k, 1.2); assert.equal(k.stripMult, 1.4);
+  assert.equal(stripTouch(k, 0.65), false, 'cooldown: no second event within 60 ticks'); assert.equal(k.stripMult, 0.65); assert.equal(k.stripTicks, STRIP.slowGlow + 1);
+  assert.equal(stripTouch(k, 1.3), false); assert.equal(k.stripMult, 0.65, 'slow beats boost while it lasts');
+  stripTouch(k, 0.5); assert.equal(k.stripMult, 0.5); stripTouch(k, 0.8); assert.equal(k.stripMult, 0.5);
+  assert.ok(stripDirMatches(1, 5, 0, 1, 0) && !stripDirMatches(1, -5, 0, 1, 0) && stripDirMatches(-1, -5, 0, 1, 0) && stripDirMatches(-1, 0.5, 0.5, 1, 0) && stripDirMatches(0, -5, 0, 1, 0));
+  const b = { stripMult: 1.3, stripTicks: 5 }; near(stripStepSpeed(b, 20, 24, 1 / 120), 20 + 26 * (1 - 0.35 * 20 / 31.2) / 120, 1e-9);
+  near(stripStepSpeed(b, 31.1, 24, 0.5), 31.2, 1e-9);
+  const sl = { stripMult: 0.5, stripTicks: 5 }; near(stripStepSpeed(sl, 20, 24, 1 / 120), 20 - 8 * 5.5 / 120, 1e-9); assert.equal(stripStepSpeed(sl, 10, 24, 1 / 120), 10);
+});
+const stripRuns = Object.entries(parBy).flatMap(([sn, par]) => par.filter((r) => /^strip_/.test(r.name)).map((r) => ({ sn, ...r })));
+for (const r of stripRuns) test(`strip ${r.sn} ${r.name} (mean ${r.meanErr.toFixed(3)} m, max ${r.maxErr.toFixed(3)} m; st ${r.stBad} off of ${r.samples}; events ${r.evSrv}/${r.evPort} at dt ${JSON.stringify(r.evDt)})`, () => {
+  assert.ok(r.meanErr < 0.1 && r.maxErr < 0.3, 'error ' + r.meanErr + ' ' + r.maxErr);
+  assert.ok(r.stBad <= 1, 'st differs in ' + r.stBad + ' samples');
+  assert.equal(r.evPort, r.evSrv, 'strip event count');
+  assert.ok(r.evDt.every((d) => d === 0), 'event ticks ' + JSON.stringify(r.evDt));
+});
+test('strips: every strip of Toyland Circuit is hit by its drives; directions (+1 against the road: none; -1: only against; 0: both); creep starts; no effect in the air', () => {
+  const tl = parBy['toyland-circuit'], lab = parBy['lab-strips'], by = (l, n) => l.find((x) => x.name === n);
+  const ids = [...new Set(tl.filter((r) => /^strip_/.test(r.name)).map((r) => r.name.split('_')[1]))];
+  assert.ok(ids.length >= 5, 'strips ' + ids);
+  for (const id of ids) {
+    for (const v of ['', '_creep', '_creep_back', '_air']) assert.ok(by(tl, 'strip_' + id + v).evSrv === 1, id + v + ' gets the effect');
+    assert.equal(by(tl, 'strip_' + id + '_against').stSrv, 0, id + ' against a one-way strip: no effect');
+  }
+  for (const id of ['candyRun', 'syrupAvalanche']) {          // dir -1
+    assert.equal(by(lab, 'strip_' + id).stSrv, 0, id + ' forward over a dir -1 strip'); assert.equal(by(lab, 'strip_' + id).evPort, 0);
+    assert.ok(by(lab, 'strip_' + id + '_against').evSrv === 1 && by(lab, 'strip_' + id + '_creep').evSrv === 1, id + ' against / creep');
+  }
+  for (const v of ['', '_against']) assert.equal(by(lab, 'strip_trainRun' + v).evSrv, 1, 'dir 0 ' + v);
+  // the hop: the effect starts on the landing tick, never in the air
+  const sTl = V.suites.find((x) => x.name === 'toyland-circuit');
+  for (const id of ids) {
+    const sc = sTl.scenarios.find((x) => x.name === 'strip_' + id + '_air'), gi = F.indexOf('gr'), si = F.indexOf('st');
+    const firstSt = sc.rows.findIndex((r) => r[si] !== 0), firstGr = sc.rows.findIndex((r, i) => i > 0 && r[gi] === 1);
+    assert.ok(sc.rows[1][gi] === 0 && firstGr > 0 && firstSt >= firstGr, id + ' air: grounded at ' + firstGr + ', effect at ' + firstSt);
+  }
+  // the slow strip bleeds a kart above its cap; a boost strip pushes a coasting kart past its own top speed
+  const fast = sTl.scenarios.find((x) => x.name === 'strip_syrupAvalanche_fast'), sp = (r) => Math.hypot(r[4], r[6]);
+  assert.ok(Math.min(...fast.rows.filter((r) => r[17] === 2).map(sp)) < 0.8 * sp(fast.rows[0]), 'bleed');
+});
+test('mirrored track: strips swap sides and keep mult and dir', () => {
+  const t = JSON.parse(fs.readFileSync(new URL('../play/data/rally/toyland-circuit.json', import.meta.url), 'utf8')), mt = mirrorTrack(t);
+  const i = t.elements.findIndex((e) => e.kind === 'slowStrip');
+  near(mt.elements[i].latMin, -t.elements[i].latMax, 1e-9); near(mt.elements[i].latMax, -t.elements[i].latMin, 1e-9);
+  const a = new TrackModel(t).pieces[0].elements.find((e) => e.index === i), b = new TrackModel(mt).pieces[0].elements.find((e) => e.index === i);
+  assert.equal(b.mult, a.mult); assert.equal(b.dir, a.dir); near(b.cx, -a.cx, 0.05);
 });
 
 console.log('prediction under latency');
