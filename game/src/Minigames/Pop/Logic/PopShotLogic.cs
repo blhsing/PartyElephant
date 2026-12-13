@@ -52,7 +52,10 @@ public sealed class PopShotDirector
     private readonly HashSet<int> _shown = new();
     private double _now, _lastOverview = -100, _lastKnock = -100, _lastPop = -100;
     private int _seq;
-    private double _heat;
+    private double _heat, _lastUrgent = -100, _chT;
+    private PopShot? _chKind; private int _chT1;
+    private readonly Dictionary<int, double> _subjCool = new();
+    public const double ChallengeHold = 0.8, SubjectCooldown = 4.0;
 
     private readonly record struct Cand(PopShot Kind, double Score, int T1, int T2, Vector3 Anchor, int Seq = -1);
 
@@ -225,6 +228,13 @@ public sealed class PopShotDirector
             }
         }
 
+        // a kart the camera just left is not the next pick straight away (rotation instead of flicker between two karts that score alike)
+        for (int i = 0; i < cands.Count; i++)
+        {
+            var c = cands[i];
+            if (c.Kind is PopShot.Duel or PopShot.Hunt or PopShot.Overview or PopShot.LastStand && c.T1 >= 0 && _subjCool.TryGetValue(c.T1, out double cu) && cu > _now && !(Kind == c.Kind && Target == c.T1))
+                cands[i] = c with { Score = c.Score * 0.75 };
+        }
         // the winner's celebration: first in line while it lasts
         if (_celeb is { } cb && _now - cb.At < PartyElephant.Game.Highlights.CamRigs.CelebrateSeconds)
             foreach (var k in karts) if (k.Id == cb.Id) cands.Add(new Cand(PopShot.Celebrate, 3.0, k.Id, -1, k.Pos));
@@ -245,9 +255,22 @@ public sealed class PopShotDirector
         bool expired = ShotAge >= MaxDwell(Kind);
         if (expired) _restUntil[Kind] = _now + 10;
         double curScore = current is { } c2 ? c2.Score * (expired ? 0.3 : 1.15) : 0;
-        bool urgent = Kind != best.Kind && (best.Kind is PopShot.KnockOut or PopShot.Gremlin or PopShot.Shake or PopShot.Closing && ShotAge > UrgentDwell || best.Kind == PopShot.Celebrate);
-        if (ShotAge < MinDwell && !urgent) return;
-        if (best.Score > curScore) Switch(best);
+        // urgent shots (knock-out, gremlin, shake, closing) may cut in after 1.5 s, at most one per MinDwell; everything else waits out the 3 s and must keep winning for 0.8 s
+        bool celebrate = best.Kind == PopShot.Celebrate && Kind != PopShot.Celebrate;      // the winner's celebration takes the picture at once, once
+        bool urgent = celebrate || best.Kind is PopShot.KnockOut or PopShot.Gremlin or PopShot.Shake or PopShot.Closing && Kind != best.Kind && ShotAge > UrgentDwell && _now - _lastUrgent > MinDwell;
+        if (ShotAge < MinDwell && !urgent) { _chKind = null; return; }
+        if (best.Score > curScore)
+        {
+            if (!urgent && !expired && current is not null)
+            {
+                if (_chKind == best.Kind && _chT1 == best.T1) _chT += dt; else { _chKind = best.Kind; _chT1 = best.T1; _chT = 0; }
+                if (_chT < ChallengeHold) return;
+            }
+            if (urgent) _lastUrgent = _now;
+            _chKind = null;
+            Switch(best);
+        }
+        else _chKind = null;
     }
 
     private static bool Better(PopDirKart a, PopDirKart b) => a.Place < b.Place || (a.Place == b.Place && a.Balloons > b.Balloons);
@@ -282,6 +305,7 @@ public sealed class PopShotDirector
         if (c.Seq >= 0) _shown.Add(c.Seq);
         bool sameSubject = c.Kind == Kind && ShotNo > 0 && (c.Kind is PopShot.Overview or PopShot.Winner or PopShot.Intro or PopShot.Closing or PopShot.Shake || c.T1 == Target);
         Anchor = c.Anchor;
+        if (!sameSubject && Target >= 0) _subjCool[Target] = _now + SubjectCooldown;
         if (sameSubject) { Target = c.T1; Target2 = c.T2; return; }
         Kind = c.Kind; Target = c.T1; Target2 = c.T2;
         ShotNo++; ShotAge = 0; Cut = true;

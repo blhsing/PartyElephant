@@ -51,6 +51,42 @@ public class PopArenaTests
         Assert.Contains(errs, e => e.Contains(fragment, StringComparison.OrdinalIgnoreCase));
     }
 
+    private static PopElement Strip(string id, string kind, float x, float z, float heading, float hx, float hz) => new()
+    {
+        Id = id, Kind = kind, Shape = "rect", X = x, Z = z, Hx = hx, Hz = hz, Heading = heading, MinPlayers = 9, Material = "chevronBoostDecal",
+        Values = new() { ["mult"] = kind == "boostStrip" ? 1.3f : 0.6f, ["dir"] = 0f },
+    };
+
+    [Fact]
+    public void The_validator_rejects_a_strip_across_the_whole_bridge()
+    {
+        var b = Globe().Floors.First(f => f.Support == "bridge");
+        Rejects(a => a with { Elements = [.. a.Elements, Strip("bridgeSyrup", "slowStrip", b.X, b.Z, b.Heading, b.Hx + 0.4f, 3.5f)] }, "fills the whole width");
+    }
+
+    [Fact]
+    public void The_validator_rejects_a_boost_strip_across_the_whole_ramp_but_takes_one_with_a_lane_beside_it()
+    {
+        var r = Globe().Ramps.First(x => x.Id == "slopeHillEast");
+        float s = MathF.Sin(r.Heading), c = MathF.Cos(r.Heading), mx = r.X + s * r.Length * 0.5f, mz = r.Z - c * r.Length * 0.5f;
+        Rejects(a => a with { Elements = [.. a.Elements, Strip("rampBoost", "boostStrip", mx, mz, r.Heading, r.Width * 0.5f + 0.5f, 3.5f)] }, "fills the whole width");
+        // a strip on one side of the run, a clear lane on the other: driving over it or round it is a choice
+        float off = -(r.Width * 0.5f - 1.4f);     // on the bridge side: the lane is on the open side of the run
+        var side = Strip("rampBoost", "boostStrip", mx + c * off, mz + s * off, r.Heading, 1.3f, 3.5f);
+        var errs = PopArenaValidator.Validate(Globe() with { Elements = [.. Globe().Elements, side] });
+        Assert.DoesNotContain(errs, e => e.Contains("fills the whole width"));
+    }
+
+    [Fact]
+    public void Every_boost_slow_and_slick_patch_of_the_globe_leaves_a_clear_lane()
+    {
+        foreach (int n in new[] { 1, 9, 21, 36 })
+        {
+            var m = PopArenas.Model(Globe(), n);
+            foreach (var (id, area, y) in PopArenaValidator.Patches(m)) Assert.False(PopArenaValidator.BlocksPath(m, area, y), $"{n} players: {id}");
+        }
+    }
+
     [Fact]
     public void The_validator_rejects_a_missing_material_hint() =>
         Rejects(a => a with { Floors = [a.Floors[0] with { Material = "" }, .. a.Floors.Skip(1)] }, "material");

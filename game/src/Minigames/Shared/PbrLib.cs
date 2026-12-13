@@ -25,6 +25,10 @@ public static class PbrLib
     /// <summary>All hints of docs/POP_PROPS.md mapped to a look; unknown hints fall back by keyword (see <see cref="Describe"/>).</summary>
     public static readonly Dictionary<string, PbrSpec> Specs = new()
     {
+        ["plowedAsphalt"] = new("asphalt031", C("6E7076"), 0.7f, 0f, 0.22f),
+        ["plowedAsphaltHill"] = new("asphalt031", C("6E7076"), 0.7f, 0f, 0.22f),
+        ["plowedAsphaltSlope"] = new("asphalt031", C("6A6C72"), 0.72f, 0f, 0.22f),
+        ["clearGlazeIce"] = new("ice002", C("9CC4DC"), 0.05f, 0f, 0.12f, 0.3f, 0f, 1f, 1f),
         ["packedSnowGround"] = new("snow006", C("F2F7FF"), 0.85f, 0f, 0.22f),
         ["packedSnowGroundHill"] = new("snow006", C("EDF3FF"), 0.85f, 0f, 0.22f),
         ["packedSnowSlope"] = new("snow006", C("E4EDFA"), 0.9f, 0f, 0.26f),
@@ -86,6 +90,7 @@ public static class PbrLib
     {
         if (Specs.TryGetValue(hint, out var s)) return s;
         string h = hint.ToLowerInvariant();
+        if (h.Contains("asphalt") || h.Contains("road")) return Specs["plowedAsphalt"];
         if (h.Contains("snow")) return Specs["packedSnowGround"];
         if (h.Contains("ice") || h.Contains("glacier")) return Specs["glacierBlueIce"];
         if (h.Contains("rock") || h.Contains("granite") || h.Contains("boulder")) return Specs["mossyGraniteBoulder"];
@@ -173,6 +178,7 @@ public static class PbrLib
         if (ShaderCache.TryGetValue("terrain", out var sm)) return sm;
         sm = new ShaderMaterial { Shader = Mg.Shader("pop_terrain") };
         void Set(string uniform, string id, string kind) { if (Tex(id, kind) is { } t) sm.SetShaderParameter(uniform, t); }
+        Set("asph_a", "asphalt031", "color"); Set("asph_n", "asphalt031", "normal"); Set("asph_r", "asphalt031", "rough");
         Set("snow_a", "snow006", "color"); Set("snow_n", "snow006", "normal"); Set("snow_r", "snow006", "rough");
         Set("pow_a", "snow010a", "color"); Set("pow_n", "snow010a", "normal");
         Set("ice_a", "ice002", "color"); Set("ice_n", "ice002", "normal");

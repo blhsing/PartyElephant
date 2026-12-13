@@ -53,19 +53,7 @@ public static class PopDecor
     {
         var l = new List<PopDecorItem>();
         float R = m.Radius;
-        var tr = m.Elements.FirstOrDefault(e => e.Code == PopEl.Train);
-        float trackR = tr is null ? 0f : tr.Data.V("radius", 50f), trackHalf = tr is null ? 0f : tr.Data.V("width", 5f) * 0.5f + 0.3f;
-        // a rim prop the train's cutting (PopScenery.TrainHalf: the track's half width and 0.3 m) would reach is moved out past it, up to the
-        // glass (none when it does not fit between the two: the trunks of most firs do, boulders, snowmen and gift stacks do not)
-        bool OffTrack(ref float x, ref float z, float extent)
-        {
-            if (tr is null) return true;
-            float r = MathF.Sqrt(x * x + z * z), lo = trackR + trackHalf + extent;
-            if (r - extent >= trackR + trackHalf || r + extent <= trackR - trackHalf) return true;
-            if (lo > R - extent || r < 1f) return false;
-            x *= lo / r; z *= lo / r;
-            return true;
-        }
+        bool NearTrack(float x, float z, float reach) => PopDecor.NearTrack(m, x, z, reach);
         var spots = SpotCandidates(m);
         bool NearSpot(float x, float z)
         {
@@ -96,7 +84,7 @@ public static class PopDecor
                 float r = R - depth * 0.5f - 1.6f;
                 float x = MathF.Sin(a) * r, z = -MathF.Cos(a) * r;
                 // keep the floors, elements, landmarks and the camera cones free (test the corners too)
-                bool bad = NearHard(m, x, z, half) || NearSpot(x, z) || InFootprint(m, x, z);
+                bool bad = NearHard(m, x, z, half) || NearSpot(x, z) || InFootprint(m, x, z) || NearTrack(x, z, MathF.Max(half, depth * 0.5f));
                 float sx = MathF.Cos(a), sz = MathF.Sin(a);
                 for (int c = -1; c <= 1 && !bad; c += 2) { float qx = x + sx * c * half, qz = z + sz * c * half; bad = NearHard(m, qx, qz, 1.5f) || InFootprint(m, qx, qz) || NearSpot(qx, qz); }
                 if (bad) continue;
@@ -153,20 +141,22 @@ public static class PopDecor
             else
                 // the snowman's bottom ball (0.84 m at the glb's 3.4 m, drawn at 1.15) and its powder skirt
                 d = new PopDecorItem(PopDecorKind.Snowman, x, z, MathF.Atan2(-x, -z) + MathF.PI, SnowmanScale, 1f, false, 0f, 0f, 0f, 0.82f * SnowmanScale, SnowmanHeight * SnowmanScale);
-            if (!OffTrack(ref x, ref z, d.R > 0f ? d.R : MathF.Sqrt(d.Hx * d.Hx + d.Hz * d.Hz))) continue;
+            // the toy train's corridor stays clear of the whole prop (a fir's canopy overhangs about 2.4 m x scale, the rest about 1.6 m)
+            if (NearTrack(x, z, (kind < 6 ? 2.4f : 1.6f) * sc)) continue;
             float y = Ground(x, z);
             l.Add(d with { X = x, Z = z, Y = y, Top = y + d.Top });
         }
 
-        // pines behind the hill: a row along its back, moved on back past the train's track when it runs there (a trunk in the cutting would
-        // stop the karts on the rails; one between the hill's foot and the track would wedge them); none where that leaves the arena
+        // pines behind the hill: a row along its back, moved on back past the train's corridor when it runs there (their canopies clear of
+        // the train, a trunk between the hill's foot and the track would wedge the karts); none where that leaves the arena
         foreach (var f in m.Floors.Where(f => f.Id == "hillPlateau"))
             for (int k = 0; k < 7; k++)
             {
                 float x = f.X + (k - 3) * 3.4f + 0.7f * MathF.Sin(k * 2.3f), z = f.Z - f.Hz - 1.6f - 0.9f * Hash(k, 5.5f);
-                for (int s = 0; s < 40 && InFootprint(m, x, z); s++) z -= 0.5f;
-                if (InFootprint(m, x, z) || x * x + z * z > (R - 2.5f) * (R - 2.5f) || NearHard(m, x, z, 1f) || NearSpot(x, z)) continue;
-                float sc = 0.9f + 0.5f * Hash(k, 8.8f), y = Ground(x, z);
+                float psc = 0.9f + 0.5f * Hash(k, 8.8f);
+                for (int s = 0; s < 60 && (InFootprint(m, x, z) || NearTrack(x, z, 1.5f * 1.4f)); s++) z -= 0.5f;
+                if (InFootprint(m, x, z) || NearTrack(x, z, 1.5f * 1.4f) || x * x + z * z > (R - 2.5f) * (R - 2.5f) || NearHard(m, x, z, 1f) || NearSpot(x, z)) continue;
+                float sc = psc, y = Ground(x, z);
                 l.Add(new PopDecorItem(PopDecorKind.Pine, x, z, k * 1.7f, sc, 1f, false, y, 0f, 0f, Math.Clamp(0.32f * sc, 0.3f, 0.6f), y + PineHeight * sc * TrunkReach));
             }
 
@@ -177,7 +167,7 @@ public static class PopDecor
                 float a = MathF.Tau * (k + 0.6f * Hash(k, 2.2f)) / 11f;
                 float r = 31.6f + 1.2f * Hash(k, 3.1f);
                 float x = MathF.Sin(a) * r, z = -MathF.Cos(a) * r;
-                if (NearHard(m, x, z, 1f) || InFootprint(m, x, z) || NearSpot(x, z)) continue;
+                if (NearHard(m, x, z, 1f) || InFootprint(m, x, z) || NearSpot(x, z) || NearTrack(x, z, 1.6f * CaneScale)) continue;
                 float y = Ground(x, z);
                 l.Add(new PopDecorItem(PopDecorKind.CandyCane, x, z, a + 1.2f, CaneScale, 1f, false, y, 0f, 0f, 0.3f, y + CaneHeight * CaneScale * TrunkReach));
             }
@@ -185,6 +175,22 @@ public static class PopDecor
         // stands by an item box (or the circle a turning one rides)
         // (to the millimetre: the phone gets the list as short JSON numbers)
         return l.Select(Mm).Where(d => !Wedges(d, others) && !NearBox(m, d)).ToArray();
+    }
+
+    /// <summary>Room (m) kept between the train's track bed (its half width and 0.4 m) and the reach of a prop: the TV's NearTrack rule.</summary>
+    public const float TrackClear = 3f;
+
+    /// <summary>True when a prop reaching <paramref name="reach"/> m from (x, z) comes within <see cref="TrackClear"/> of the train's track bed
+    /// (PopTerrain.NearTrack on the TV: nothing stands in the train's corridor, and the TV leaves out anything reaching its envelope).</summary>
+    public static bool NearTrack(PopArenaModel m, float x, float z, float reach)
+    {
+        foreach (var e in m.Elements)
+        {
+            if (e.Code != PopEl.Train) continue;
+            float rr = MathF.Sqrt(x * x + z * z);
+            if (MathF.Abs(rr - e.Data.V("radius", 58f)) < e.Data.V("width", 5f) * 0.5f + 0.4f + TrackClear + reach) return true;
+        }
+        return false;
     }
 
     private static float Mm(float v) => MathF.Round(v * 1000f) / 1000f;

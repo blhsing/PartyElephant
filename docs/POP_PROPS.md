@@ -8,9 +8,10 @@ The look is a toy world seen as a real object: a glass dome with frost on a poli
 
 | Hint in the data | Realistic PBR look |
 |---|---|
+| `plowedAsphalt`, `plowedAsphaltHill`, `plowedAsphaltSlope` | dark plowed asphalt (CC0 ambientCG Asphalt031), worn and patched tones, damp glossy patches, painted ring, dashed lane and yellow edge lines, a snow dusting at the edges |
 | `packedSnowGround`, `packedSnowGroundHill`, `packedSnowSlope` | compacted snow with sled ruts, glitter specular, blue shadows; slope version with footprints and pine twigs |
 | `powderSnowDrift` | soft fluffy snow, high sub-surface, wind-carved ripples |
-| `frozenPondIce`, `frozenPondIcePlate` | black-clear ice, trapped bubbles, scratch marks, glossy; plates a little whiter with cracks |
+| `clearGlazeIce`, `frozenPondIcePlate` | clear glossy ice patches on the asphalt (dark road showing through, frosted rims, clear-coat); plates a little whiter with cracks |
 | `glacierBlueIce`, `frozenWaterfallIce` | blue translucent ice with vertical flow lines and icicles, strong refraction |
 | `frostedGlass` | glass dome: clear, fingerprints, scratches, frost pattern on the lower rim, living-room reflections |
 | `polishedWalnutWood` | polished wooden mantelpiece, deep grain, lace runner on top |
@@ -59,7 +60,7 @@ The look is a toy world seen as a real object: a glass dome with frost on a poli
 | Snowball cannon | 3 x 2 x 3 | tin toy cannon, snow-white shells |
 | Icicle | r2.2 shadow, 6 m long | glass spike, shadow grows first |
 | Toy train | cars 7 x 3 x 3.5, 6 cars | tin red loco, green and gold wagons, ring r58 |
-| Ice plates | r4 | slightly lighter plates on the pond, crack decals, break and sink |
+| Ice plates | r4 | slightly lighter plates in the middle of the core ice patches, crack decals, break and sink |
 | Trapdoor | 5 x 4 | wooden hatch |
 | Press | 6 x 5 x 6 | steel stamping head, hazard stripes, warning lamp |
 | Conveyor | 6 x 20 | rubber belt with moving chevrons |
@@ -72,4 +73,4 @@ The look is a toy world seen as a real object: a glass dome with frost on a poli
 | Gremlin | 1 x 1 x 1 | clockwork toy with a winding key, tin body |
 | Projectiles | per `Ty` | snowball, robin, bomb (present with a fuse), slick (eggnog puddle), fruitcake, firecracker string, cannon ball, frost trail, ice rink |
 
-Dressing hints in the arena file (`dressing[]`): snow drifts on the rim, fir trees on the outer floor, hanging lanterns in the branches, rock outcrops, snow knolls (visual undulation up to 2 m, karts do not collide with them), frozen waterfall, pine stands on the hill, gift stacks, snowmen, candy-cane markers at the pond shore (never a barrier line), baubles on the carousel, fairy lights on the hill.
+Dressing hints in the arena file (`dressing[]`): snow drifts on the rim, fir trees on the outer floor, hanging lanterns in the branches, rock outcrops, snow knolls (visual undulation up to 2 m, karts do not collide with them), frozen waterfall, pine stands on the hill, gift stacks, snowmen, candy-cane markers at the ice patch edges (never a barrier line), baubles on the carousel, fairy lights on the hill.

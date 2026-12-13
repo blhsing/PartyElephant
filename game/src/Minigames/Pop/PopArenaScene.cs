@@ -103,7 +103,7 @@ public sealed partial class PopArenaScene
     public void ApplyTo(Camera3D cam)
     {
         cam.Environment = Env;
-        cam.Far = Math.Max(cam.Far, Radius * 4f + 120f);
+        cam.Far = Math.Max(cam.Far, HillsEnd + 350f);   // the far mountains (PopBackdrop)
     }
 
     private static MeshInstance3D Mi(string name, Mesh mesh, Material mat, bool shadow = true) => new()

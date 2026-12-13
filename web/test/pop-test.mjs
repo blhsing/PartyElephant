@@ -5,6 +5,7 @@
 // jitter and loss (direct hotspot and a 120 ms lossy relay), including the snap fallback.
 import assert from 'node:assert/strict';
 import { PopModel, PopDyn } from '../play/js/popmodel.js';
+import { SURF } from '../play/js/rallytrack.js';
 import { PopKartSim } from '../play/js/popkart.js';
 import { parsePopView, boxDown, PopOthers, makePopPredictor, applyWorld, radarAlive, itemKey, talentKey, TY } from '../play/js/popdrive.js';
 import { buildArenaGeo } from '../play/js/pop3d.js';
@@ -52,7 +53,7 @@ test('applyWorld: broken plates, smashed solids, shut gates and the others\' ice
   applyWorld(dyn, pr, v, 7);
   assert.ok(dyn.plateBroken[1] && !dyn.plateBroken[2]); assert.ok(dyn.gateShut[0]); assert.ok(dyn.solidGone.some(Boolean));
   assert.equal(pr.kart.rinks.length, 1); assert.equal(pr.kart.rinks[0].owner, 4); assert.equal(pr.shadow.rinks.length, 1);
-  const g = m.groundAt(m.elements[1].x, m.elements[1].z, 5, dyn); assert.equal(g.has, false, 'the broken plate is a hole');
+  const g = m.groundAt(m.elements[1].x, m.elements[1].z, 5, dyn); assert.equal(g.has, true, 'a broken plate is never a hole'); assert.equal(g.surface, SURF.ice, 'a broken plate is cracked ice');
 });
 
 console.log('C# parity of the arena model and the kart port');
@@ -76,6 +77,23 @@ for (const pc of [1, 12, 36]) {
     const g = buildArenaGeo(new PopModel(ARENA, pc), 1), verts = g.main.count + g.props.count, tris = (g.main.idx.length + g.props.idx.length) / 3;
     console.log(`        ${verts} vertices, ${tris} triangles (main ${g.main.count}, props ${g.props.count})`);
     assert.ok(verts > 500 && verts < 60000); assert.ok(g.main.idx.every((i) => i < g.main.count));
+  });
+}
+for (const pc of [9, 12, 21, 36]) {
+  test(`${pc} players: nothing reaches into the train's swept envelope (props, landmarks, floors; the railway lies below it)`, () => {
+    const m = new PopModel(ARENA, pc), train = m.elements.find((e) => e.data.kind === 'train');
+    assert.ok(train, 'the train runs from 9 players');
+    const v = train.data.values, R = v.radius ?? 58, len = v.carLength ?? 7;
+    // the car's half width, its overhang on the curve, a clearance margin (PopTrainClearance.cs); from above the rails to above the roof
+    const hw = ((v.width ?? 5) - 0.8) / 2 + (len / 2) ** 2 / (2 * R) + 0.75, y0 = 0.6, y1 = 6;
+    const g = buildArenaGeo(m, 1), hits = [];
+    for (const [name, geo] of [['main', g.main], ['props', g.props]]) {
+      for (let i = 0; i < geo.pos.length; i += 3) {
+        const x = geo.pos[i], y = geo.pos[i + 1], z = geo.pos[i + 2];
+        if (y > y0 && y < y1 && Math.abs(Math.hypot(x, z) - R) < hw) hits.push(`${name} (${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`);
+      }
+    }
+    assert.equal(hits.length, 0, `${hits.length} vertices inside r ${R} +- ${hw.toFixed(2)}, e.g. ${hits.slice(0, 6).join(', ')}`);
   });
 }
 
@@ -115,7 +133,7 @@ export function simulate(scName, { up, down, every = 2, jitter = 0, loss = 0, se
 const net = { 'direct hotspot (rtt 24 ms)': { up: 1, down: 1 }, 'relay (rtt 120 ms, jitter, 5% loss)': { up: 4, down: 3, jitter: 3, loss: 0.05 } };
 const report = [], means = {};
 for (const [label, cfg] of Object.entries(net)) {
-  for (const sc of ['steer_left', 'drift_left', 'ramp_slopeHillWest', 'zone_pond_Ice', 'el_rotatingDisc_0']) {
+  for (const sc of ['steer_left', 'drift_left', 'ramp_slopeHillWest', 'zone_iceE_Ice', 'el_rotatingDisc_0']) {
     const r = simulate(sc, { every: 2, ...cfg });
     report.push([label, sc, r]); (means[label] ||= []).push(r.mean);
     test(`${label} ${sc}: shown vs server truth mean ${r.mean.toFixed(3)} p95 ${r.p95.toFixed(3)} max ${r.max.toFixed(3)} m, snaps ${r.miss.snaps}`, () => {

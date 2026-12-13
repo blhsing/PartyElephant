@@ -76,6 +76,7 @@ public sealed partial class PopArenaScene
         BuildDrums(Model.Elements.Where(x => x.Code == PopEl.Drum).ToArray());
         BuildPuddlesFromZones();
         BuildLift();
+        FlushHangers();     // masts, wires, press frames and the lift pylon (PopHangers.cs)
         _updaters.Add(UpdateGiftEvents);
     }
 
@@ -124,21 +125,20 @@ public sealed partial class PopArenaScene
                 var basis = Basis.FromScale(new Vector3(r, 1f, r));
                 var pos = new Vector3(e.X, y, e.Z);
                 var tint = Colors.White.Lerp(new Color(0.55f, 0.65f, 0.75f), Math.Min(1f, cr * 0.18f));
-                if (broken.Contains(e.Index))
+                bool isBroken = broken.Contains(e.Index);
+                if (isBroken)
                 {
+                    // broken: the plate shatters in place into crazed, frosted ice (still solid ground, still slippery), it never sinks or opens a hole
                     if (double.IsNaN(brokenAt[i])) brokenAt[i] = _clock;
-                    float p = (float)((_clock - brokenAt[i]) / 0.8);
-                    if (p >= 1f) { plateMm.Multimesh.SetInstanceTransform(i, Mg.Hidden); crackMm.Multimesh.SetInstanceTransform(i, Mg.Hidden); continue; }
-                    float s = 1f - Mg.Smooth(p) * 0.25f;
-                    basis = new Basis(new Vector3(MathF.Sin(i * 2.1f), 0, MathF.Cos(i * 2.1f)), Mathf.DegToRad(22f) * Mg.Smooth(p)).Scaled(new Vector3(r * s, 1f, r * s));
-                    pos.Y -= 1.5f * p * p;
-                    tint = tint.Darkened(0.4f * p);
+                    float p = Mg.Smooth(Math.Min(1f, (float)((_clock - brokenAt[i]) / 0.35)));
+                    pos.Y -= 0.06f * p;
+                    tint = tint.Lerp(new Color(0.86f, 0.92f, 0.98f), 0.7f * p);
                 }
                 else brokenAt[i] = double.NaN;
                 plateMm.Multimesh.SetInstanceTransform(i, new Transform3D(basis, pos));
                 plateMm.Multimesh.SetInstanceColor(i, tint);
-                float cs = cr == 0 ? 0f : MathF.Min(1f, 0.4f + 0.13f * cr);
-                crackMm.Multimesh.SetInstanceTransform(i, cs <= 0f || broken.Contains(e.Index) ? Mg.Hidden : new Transform3D(Basis.FromScale(new Vector3(r * cs, 1f, r * cs)), new Vector3(e.X, y + 0.2f, e.Z)));
+                float cs = isBroken ? 1.12f : cr == 0 ? 0f : MathF.Min(1f, 0.4f + 0.13f * cr);
+                crackMm.Multimesh.SetInstanceTransform(i, cs <= 0f ? Mg.Hidden : new Transform3D(new Basis(Vector3.Up, isBroken ? 0.7f : 0f).Scaled(new Vector3(r * cs, 1f, r * cs)), new Vector3(e.X, y + 0.2f - (isBroken ? 0.06f : 0f), e.Z)));
                 crackMm.Multimesh.SetInstanceColor(i, Colors.White);
             }
         });
@@ -209,7 +209,7 @@ public sealed partial class PopArenaScene
 
     private void BuildIcicle(PopElementRt e)
     {
-        float ceil = CeilingAt(e.X, e.Z);
+        float ceil = IcicleWire(e.X, e.Z);      // hangs from a festival wire between rim masts (PopHangers.cs)
         var mdl = Prop("icicle", new Vector3(e.X, ceil, e.Z));
         var shadow = AddMi(_geo, "IcicleWarn", new CylinderMesh { TopRadius = 1f, BottomRadius = 1f, Height = 0.03f, RadialSegments = 32, Rings = 1 },
             new StandardMaterial3D { AlbedoColor = new Color(0.05f, 0.1f, 0.25f, 0.5f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded }, false);
@@ -248,20 +248,7 @@ public sealed partial class PopArenaScene
         float R = e.Data.V("radius", 58f);
         int cars = (int)e.Data.V("cars", 6f);
         float dir = e.Data.V("omega", 0.16f) >= 0 ? 1f : -1f;
-        // track: ballast strip, sleepers and two rails (one merged mesh per material)
-        var bal = new MgMesh();
-        bal.Lathe([new Vector2(R - 2.9f, 0.02f), new Vector2(R - 2.3f, 0.13f), new Vector2(R + 2.3f, 0.13f), new Vector2(R + 2.9f, 0.02f)], Vector3.Zero, new Color("5C5750"), 160);
-        AddMi(_geo, "TrackBallast", bal.Build(), PbrLib.Mat("mossyGraniteSnow", true, true, new Color(0.55f, 0.55f, 0.55f)), false);
-        var sl = new MgMesh();
-        int ns = (int)(MathF.Tau * R / 1.6f);
-        for (int i = 0; i < ns; i++)
-        {
-            float a = MathF.Tau * i / ns;
-            sl.Box(new Vector3(4.3f, 0.12f, 0.45f), new Vector3(MathF.Sin(a) * R, 0.2f, -MathF.Cos(a) * R), new Color("5A3E2A"), new Vector3(0, -Mathf.RadToDeg(a) + 90f, 0));
-        }
-        sl.Ring(0.1f, R - 1.55f, new Vector3(0, 0.34f, 0), new Color("B7BDC4"), null, 160, 6);
-        sl.Ring(0.1f, R + 1.55f, new Vector3(0, 0.34f, 0), new Color("B7BDC4"), null, 160, 6);
-        AddMi(_geo, "Rails", sl.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.55f, Metallic = 0.4f }, false);
+        BuildRailway(R);   // ballast, sleepers, rails, fishplates, tie plates and spikes (PopRailway.cs)
         if (BuildGlbTrain(e, R, cars, dir)) return;   // the textured steam train (PopTrain.cs); below: the procedural stand-in
         var loco = Prop("trainLoco", new Vector3(0, 0.3f, -R));
         var wagons = MakeInst("trainWagon", Math.Max(1, cars - 1), "Wagons");
@@ -302,6 +289,9 @@ public sealed partial class PopArenaScene
         }
         var baseN = bp.Build("PressBases");
         SetLayers(baseN); _geo.AddChild(baseN); DrawStats += CountMeshes(baseN);
+        const float PressTop = 6.5f;            // the head's raised height above the bed
+        var crown = new float[n];
+        for (int i = 0; i < n; i++) { var e = presses[i]; crown[i] = PressFrame(e.X, e.Z, Gy(e), e.Data.Heading, e.Data.Hx, e.Data.Hz, PressTop + 1.6f); }
         var heads = MakeInst("press", n, "PressHeads");
         var rods = AddMulti(_geo, "PressRods", new CylinderMesh { TopRadius = 0.28f, BottomRadius = 0.28f, Height = 1f, RadialSegments = 10, Rings = 1 }, PbrLib.Mat("brushedSteelPress", true, false), n, true);
         var lampMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true };
@@ -311,7 +301,7 @@ public sealed partial class PopArenaScene
             for (int i = 0; i < n; i++)
             {
                 var e = presses[i]; var d = e.Data;
-                float gy = Gy(e), ceil = CeilingAt(e.X, e.Z), topY = MathF.Min(ceil - 1.5f, 10f);
+                float gy = Gy(e), ceil = crown[i], topY = PressTop;
                 float p = MathF.Max(e.Rt.Period, 0.5f), warn = e.Rt.Warn;
                 float rel = f.Ck + e.Rt.Phase * p;
                 float c = rel - MathF.Floor(rel / p) * p;
@@ -323,7 +313,7 @@ public sealed partial class PopArenaScene
                 float top = gy + y + 1.6f, len = MathF.Max(0.1f, ceil - top);
                 rods.Multimesh.SetInstanceTransform(i, new Transform3D(Basis.FromScale(new Vector3(1f, len, 1f)), new Vector3(e.X, top + len / 2f, e.Z)));
                 bool warning = c < warn && c > warn * 0.35f;
-                lamps.Multimesh.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(e.X + d.Hx + 0.9f, gy + 3.0f, e.Z - d.Hz - 0.9f)));
+                lamps.Multimesh.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(e.X, ceil + 1.9f, e.Z)));     // the warning lamp on the crown
                 lamps.Multimesh.SetInstanceColor(i, warning && (int)(c * 9f) % 2 == 0 ? new Color(2f, 0.3f, 0.1f) : new Color(0.35f, 0.04f, 0.03f));
             }
         });
@@ -538,7 +528,7 @@ public sealed partial class PopArenaScene
         if (idx < 0) return;
         var fl = Model.Floors[idx];
         var sleigh = Prop("sleighLift", new Vector3(fl.X, fl.Y, fl.Z), 0f, new Vector3(1.15f, 1.15f, 1.15f));
-        float ceil = CeilingAt(fl.X, fl.Z);
+        float ceil = LiftPylon(fl.X, fl.Z, fl.R, fl.LiftY + 3.8f + 2.2f);     // the cable runs from the pylon arm (PopHangers.cs)
         var cable = AddMi(_geo, "LiftCable", new CylinderMesh { TopRadius = 0.09f, BottomRadius = 0.09f, Height = 1f, RadialSegments = 6, Rings = 1 }, new StandardMaterial3D { AlbedoColor = new Color("2A2724"), Metallic = 0.6f, Roughness = 0.4f }, false);
         var hanger = AddMi(_geo, "LiftHanger", new BoxMesh { Size = new Vector3(3.4f, 0.14f, 0.14f) }, PbrLib.Mat("brushedSteelChute", true, false), false);
         _updaters.Add((f, age, dt) =>

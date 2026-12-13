@@ -13,7 +13,8 @@ public static class PopSurface
 /// <summary>
 /// The four wheels of ONE kart rig and what they throw up: turning, rolling wheels (roll by speed / radius, front wheels steer by yaw rate, spin up on boost
 /// and in drifts, coast in the air, stop when falling), powder rooster tails behind the rear wheels scaled by speed and slip, side spray in drifts, snow
-/// thrown by the front wheels when ramming or driving the snowplow, landing bursts, ice glitter and dark slush by surface, and tyre tracks for the
+/// thrown by the front wheels when ramming or driving the snowplow, landing bursts, ice glitter and dark slush by surface (on the asphalt only a light road
+/// spray, tyre smoke in a drift and dark skid marks), and tyre tracks for the
 /// <see cref="PopTrackLayer"/>. Spray is LOD'd by camera distance and shares a per-frame particle budget through <see cref="PopFx.TrySpray"/>.
 /// </summary>
 internal sealed class PopWheelRig
@@ -126,7 +127,7 @@ internal sealed class PopWheelRig
 
     private static float R(float a, float b) => a + (b - a) * Rnd.NextSingle();
 
-    private static Color SprayColour(int surface, Color light, float shade) => surface switch
+    private static Color SprayColour(int surface, Color light, float shade, bool road = false) => road ? new Color(0.66f, 0.68f, 0.71f) * light * shade : surface switch
     {
         PopSurface.Slush => new Color(0.50f, 0.47f, 0.43f) * light * shade,
         PopSurface.Ice => new Color(0.86f, 0.94f, 1f) * light * shade,
@@ -147,6 +148,7 @@ internal sealed class PopWheelRig
         float lat = vel.Dot(right);
         float slip = spd > 2f ? Mathf.Clamp(Mathf.Abs(lat) / spd * 2.2f, 0f, 1f) : 0f;
         if (p.State == 1) slip = Math.Max(slip, 0.55f);
+        bool asph = hard && surface == PopSurface.Snow;                         // plowed asphalt, wood decks, platforms: a road, not snow
         var up = _root.GlobalBasis.Y;
 
         // ---- tracks and skid marks
@@ -181,7 +183,7 @@ internal sealed class PopWheelRig
 
         if (fx is null || camDist > SprayFar) return;
         float q = camDist < 32f ? 1f : camDist < 62f ? 0.6f : 0.3f;
-        float surfK = surface switch { PopSurface.Ice => 0.3f, PopSurface.Slush => 0.75f, PopSurface.Deep => 1.8f, _ => hard ? 0.35f : 1f };
+        float surfK = surface switch { PopSurface.Ice => 0.3f, PopSurface.Slush => 0.75f, PopSurface.Deep => 1.8f, _ => hard ? 0.2f : 1f };
         float sizeK = surface == PopSurface.Deep ? 1.45f : 1f;
         var light = fx.SnowLight;
         var pr = fx.Particles;
@@ -194,17 +196,17 @@ internal sealed class PopWheelRig
                 for (int i = 0; i < 4; i++)
                 {
                     var c = _root.ToGlobal(new Vector3(_hub[i].X, 0.05f, _hub[i].Z * stretch));
-                    int n = fx.TrySpray((int)((3 + impact * 0.5f) * q));
+                    int n = fx.TrySpray((int)((3 + impact * 0.5f) * q * (asph ? 0.4f : 1f)));
                     for (int k = 0; k < n; k++)
                     {
                         float a = R(0, Mathf.Tau);
                         var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
                         float sp = R(1.8f, 3.2f + impact * 0.22f);
-                        pr.Emit(MgParticles.Shape.Puff, c + d * 0.2f, d * sp + Vector3.Up * R(0.8f, 1.8f + impact * 0.1f), SprayColour(surface, light, R(0.88f, 1f)),
-                            R(0.5f, 0.9f), 0.18f * sizeK, R(0.6f, 1.0f) * sizeK, 2.6f, 2.2f, 0, 0.7f);
+                        pr.Emit(MgParticles.Shape.Puff, c + d * 0.2f, d * sp + Vector3.Up * R(0.8f, 1.8f + impact * 0.1f), SprayColour(surface, light, R(0.88f, 1f), asph),
+                            R(0.5f, 0.9f), 0.18f * sizeK, R(0.6f, 1.0f) * sizeK, 2.6f, 2.2f, 0, asph ? 0.3f : 0.7f);
                     }
                 }
-                if (impact > 7f && camDist < 70f) pr.Emit(MgParticles.Shape.GroundRing, _root.GlobalPosition + Vector3.Up * 0.06f, Vector3.Zero, SprayColour(surface, light, 1f), 0.55f, 0.8f, 4.5f, alpha: 0.5f);
+                if (impact > 7f && camDist < 70f) pr.Emit(MgParticles.Shape.GroundRing, _root.GlobalPosition + Vector3.Up * 0.06f, Vector3.Zero, SprayColour(surface, light, 1f, asph), 0.55f, 0.8f, 4.5f, alpha: 0.5f);
             }
         }
 
@@ -222,6 +224,9 @@ internal sealed class PopWheelRig
             var c = _root.ToGlobal(new Vector3(_hub[w].X, 0.08f, _hub[w].Z * stretch + 0.05f));
             var v = back * (spd * R(0.12f, 0.38f)) + Vector3.Up * R(1.6f, 3.0f + spd * 0.06f) + right * R(-1f, 1f) * (0.5f + slip * 2.5f);
             if (surface == PopSurface.Slush) EmitSlush(pr, c, v, light);
+            else if (asph)                                                      // a light, low road spray: fine mist off the damp asphalt
+                pr.Emit(MgParticles.Shape.Puff, c + back * 0.1f, v * 0.55f + Vector3.Down * 0.6f, SprayColour(surface, light, R(0.9f, 1f), true), R(0.3f, 0.55f),
+                    R(0.1f, 0.16f), R(0.4f, 0.7f), 1.2f, 2.4f, 0, 0.22f);
             else if (Rnd.Next(3) == 0)
                 pr.Emit(MgParticles.Shape.Drop, c, v * 1.9f + Vector3.Up * 1.5f, SprayColour(surface, light, 1f), R(0.35f, 0.6f), 0.1f, 0.05f, 9f, 0.4f, 0, 0.95f);
             else
@@ -233,7 +238,7 @@ internal sealed class PopWheelRig
         if (slip > 0.3f)
         {
             float side = Mathf.Sign(lat == 0 ? 1 : lat);
-            _accSide += (10f + spd * 1.1f) * slip * surfK * q * dt;
+            _accSide += (10f + spd * 1.1f) * slip * (asph ? 0.55f : surfK) * q * dt;
             while (_accSide >= 1f)
             {
                 _accSide -= 1f;
@@ -243,13 +248,16 @@ internal sealed class PopWheelRig
                 var c = _root.ToGlobal(new Vector3(_hub[w].X + side * 0.1f, 0.1f, _hub[w].Z * stretch));
                 var v = right * side * R(1.5f, 3.2f + spd * 0.08f) + back * (spd * R(0.05f, 0.2f)) + Vector3.Up * R(1.2f, 2.6f);
                 if (surface == PopSurface.Slush) EmitSlush(pr, c, v, light);
+                else if (asph)                                                  // tyre smoke: pale grey, slow, it hangs and spreads
+                    pr.Emit(MgParticles.Shape.Puff, c, v * 0.3f + Vector3.Up * 0.4f, new Color(0.80f, 0.80f, 0.82f) * light * R(0.9f, 1f), R(0.7f, 1.2f),
+                        R(0.2f, 0.3f), R(1.0f, 1.6f), -0.2f, 2.8f, 0, 0.3f);
                 else pr.Emit(MgParticles.Shape.Puff, c, v, SprayColour(surface, light, R(0.86f, 1f)), R(0.35f, 0.7f), 0.1f * sizeK, R(0.4f, 0.75f) * sizeK, 3.4f, 1.9f, 0, 0.6f);
                 if (slip > 0.55f && R(0, 1) < 0.25f) KartFireSmoke.Of(pr).Tyre(c, v * 0.35f, slip);
             }
         }
 
         // plough: the front wheels shove snow aside and ahead
-        if ((p.Ram || _plow) && spd > 6f)
+        if ((p.Ram || _plow) && spd > 6f && !asph)
         {
             _accPlow += (14f + spd * 0.7f) * q * surfK * (p.Ram ? 1.4f : 1f) * dt;
             while (_accPlow >= 1f)

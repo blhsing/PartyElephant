@@ -23,7 +23,7 @@ public partial class PopView
     /// in the frame) with a smoothed height, so bumps and landings don't jolt the picture.</summary>
     private Vector3 ChaseMount(Vector3 p, bool cut, double dt)
     {
-        _chaseY = cut || float.IsNaN(_chaseY) ? p.Y : Mathf.Clamp(Mathf.Lerp(_chaseY, p.Y, Mg.Damp(7, dt)), p.Y - 1.2f, p.Y + 1.2f);
+        _chaseY = p.Y;   // p is the filtered kart point already (alpha-beta, about 1.3 Hz in height)
         return new Vector3(p.X, _chaseY, p.Z);
     }
     private bool _camPlaced;
@@ -70,8 +70,7 @@ public partial class PopView
 
     private void BroadcastCamera(double dt, bool started, PopFrame f)
     {
-        bool cut = _dir.Cut;
-        if (cut) { _cutFlash = 0.7f; _camYaw = float.NaN; }
+        bool cut = false;   // set by a highlight shot start here, by the director below only when no highlight is on air (the director's own cuts are invisible behind a highlight)
         var up = Vector3.Up;
         Vector3 pos = _cPos, look = _cLook;
         float fov = 55, posRate = 4, lookRate = 6;
@@ -81,14 +80,15 @@ public partial class PopView
         string label = "";
         string statKind = _dir.Kind.ToString();
         Vector3 subject = Vector3.Zero; bool hasSubject = false; float subjectSize = KartHeight; bool wide = false;
-        bool hlNow = !ItFeaturing && HlLivePose(dt, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
-        if (_hlWas && !hlNow && _dir.Target != _hlLastSubject) cut = true;
-        if (cut && !_dir.Cut) { _cutFlash = 0.7f; _camYaw = float.NaN; }
-        _hlWas = hlNow; if (hlNow && _hl.Current is { } hs) _hlLastSubject = hs.Subject;
+        bool hlNow = !ItFeaturing && _dir.Kind != PopShot.Celebrate && HlLivePose(dt, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
+        if (!hlNow && _dir.Cut) { cut = true; NoteCut($"director:{_dir.Kind}->{_dir.Target}"); }
+        if (_hlWas && !hlNow && _dir.Target != _hlLastSubject) { cut = true; NoteCut("highlight-end"); }
+        if (cut) { _cutFlash = 0.7f; _camYaw = float.NaN; }
+        _hlWas = hlNow; if (hlNow && _hlLastShot is { } hs) _hlLastSubject = hs.Subject;
         if (hlNow)
         {
             statKind = "Highlight";
-            if (_hl.Current is { } cs && Find(cs.Subject) is { } hk) { subject = hk.CamPos; hasSubject = true; }
+            if (_hlLastShot is { } cs && Find(cs.Subject) is { } hk) { subject = hk.CamPos; hasSubject = true; }
         }
         else if (!started || Practice && _dir.Kind == PopShot.Intro)
         {
@@ -169,7 +169,7 @@ public partial class PopView
             {
                 _camYaw = t1.CamYaw;
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                var kp = ChaseMount(t1.Pos, cut, dt);       // rigid at a fixed distance
+                var kp = ChaseMount(t1.CamPos, cut, dt);       // rigid at a fixed distance, from the filtered kart point (never the raw height)
                 // a bomb, slick or jack-in-the-box lands behind the kart: look back over its shoulder at it instead of ahead
                 bool rear = _lastUse.TryGetValue(t1.Id, out var lu) && Age - lu.At < 3.0 && lu.Item is 4 or 5 or 9;
                 if (rear)
@@ -182,7 +182,7 @@ public partial class PopView
                     pos = kp - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
                     look = kp + fw * 13 + up * 1.2f;
                 }
-                subject = t1.Pos; hasSubject = true;
+                subject = t1.CamPos; hasSubject = true;
                 fov = 62; posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.pop.cam.item");
                 break;
@@ -284,7 +284,7 @@ public partial class PopView
             subject = fk.CamPos; hasSubject = true; subjectSize = KartHeight; wide = false; fov = 56; posRate = 10; lookRate = 12; statKind = "Fallback"; hlNow = false;
         }
         _placedBefore = _camPlaced;
-        _dbgRawPos = pos; _dbgRawLook = look; _dbgTarget = _dir.Target; _dbgShotAge = _dir.ShotAge;
+        _dbgRawPos = pos; _dbgRawLook = look; _dbgTarget = hlNow && _hlLastShot is { } hsT ? hsT.Subject : _dir.Target; _dbgShotAge = _dir.ShotAge;
         // a shot that follows a kart is mounted rigidly: fixed distance, no position spring or lag (only the heading and the height are smoothed in the kart and the shot)
         bool follow = hasSubject && !wide;
         if (follow) { posRate = 40; lookRate = 40; }
@@ -296,10 +296,10 @@ public partial class PopView
         if (follow)
         {
             // rigid mount with a clear view: when blocked, another mount slot at the same distance (hard cut), never a spring or a per-frame push
-            int mkey = HashCode.Combine(statKind, _dir.ShotNo, hlNow && _hl.Current is { } hc ? hc.No : 0, _fbT > 0 ? _fbId : _dir.Target);
+            int mkey = HashCode.Combine(statKind, hlNow ? 0 : _dir.ShotNo, hlNow && _hlLastShot is { } hc ? hc.No : 0, _fbT > 0 ? _fbId : hlNow && _hlLastShot is { } hc2 ? hc2.Subject : _dir.Target);
             pos = GuardMount(_liveMount, mkey, pos, subject, subjectSize, dt, SubjectHidden, _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos).ToList(), out bool sw, out bool ex, statKind is "Celebrate" or "Winner" ? 35f : 180f);
-            if (sw) { if (_mountLogs++ < 30) Log.Info("pop", $"mount switch kind={statKind} slot={_liveMount.Slot} subj=({subject.X:0.0},{subject.Y:0.0},{subject.Z:0.0})"); cut = true; _cutFlash = Math.Max(_cutFlash, 0.45f); _visBadSince = -1; }
-            if (ex && NearestKartExcluding(subject, _fbT > 0 ? _fbId : _dir.Target) is { } alt) { _fbId = alt.Id; _fbT = Math.Max(_fbT, 2.2f); _liveMount.Key = int.MinValue; cut = true; _cutFlash = 0.5f; _fbCount++; _visBadSince = -1; }
+            if (sw) { NoteCut("mount-switch"); if (_mountLogs++ < 30) Log.Info("pop", $"mount switch kind={statKind} slot={_liveMount.Slot} subj=({subject.X:0.0},{subject.Y:0.0},{subject.Z:0.0})"); cut = true; _cutFlash = Math.Max(_cutFlash, 0.45f); _visBadSince = -1; }
+            if (ex && NearestKartExcluding(subject, _fbT > 0 ? _fbId : _dir.Target) is { } alt) { NoteCut("mount-exhausted-fallback"); _fbId = alt.Id; _fbT = Math.Max(_fbT, 2.2f); _liveMount.Key = int.MinValue; cut = true; _cutFlash = 0.5f; _fbCount++; _visBadSince = -1; }
             pos = KeepInGlobe(pos);
         }
         else
@@ -307,7 +307,7 @@ public partial class PopView
         else pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.6f);
         if (!follow) pos = AvoidKarts(KeepInGlobe(pos), _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos));
 
-        if (follow && _camPlaced && !cut && (pos - _cPos).Length() > 6f) { cut = true; _cutFlash = Math.Max(_cutFlash, 0.4f); }   // a rigid mount never moves 6 m in one frame: the shot re-targeted, so cut
+        if (follow && _camPlaced && !cut && (pos - _cPos).Length() > 6f) { cut = true; NoteCut($"auto-6m:{(pos - _cPos).Length():0}m/hl={_hl.Current?.No ?? -1}/last={_hlLastShot?.No ?? -1}/slot={_liveMount.Slot}/lift={_liveMount.Lift:0.0}"); _cutFlash = Math.Max(_cutFlash, 0.4f); }   // a rigid mount never moves 6 m in one frame: the shot re-targeted, so cut
         { bool carried = _cutCarry; _cutCarry = cut || !_camPlaced; cut |= carried; }   // a cut is held for two frames: a shot that re-targets one frame after its cut (fallback kart swap, highlight subject) is placed again instead of sliding
         if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; _cPosV = _cLookV = Vector3.Zero; }
         else
@@ -331,10 +331,12 @@ public partial class PopView
         if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         if (shake.Length() > 0.04f) shake = shake.Normalized() * 0.04f;   // a few cm at most
+        if ((follow || !wide || statKind == "Overview") && !NoStab && statKind is not ("Celebrate" or "Winner" or "Intro")) StabiliseVertical(ref _cPos, ref _cLook, cut || !_placedBefore, dt); else { _pitchPrev = float.NaN; _camYPrev = float.NaN; }
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
-        JitterSample(statKind, dt, cut || !_placedBefore);
+        if (ReplayShown) _cutWhy.Clear(); else JitterSample(statKind, dt, cut || !_placedBefore);
+        FlushCuts(statKind);
         if (started && !Ended && !ReplayShown) WatchSubject(dt, hasSubject ? subject : NearestKart(_cLook)?.Pos ?? _cLook);
         _hud.CamLabel = Ended ? I18n.T("mgScenes.pop.cam.winner") : label;
         if (started && !ReplayShown) RecordCameraStats(statKind, hasSubject, subject, subjectSize, wide);
@@ -369,13 +371,14 @@ public partial class PopView
     {
         if (_fbT > 0) return;
         int st = SubjectState(subject);
-        if (st == 0 && SubjectHidden) st = 2;
-        if (st == 0) { _badT = 0; return; }
+        // a blocked view is never a reason to cut: the occluder fades and the mount glides up (GuardMount); only a subject that has left the frame for a while is replaced
+        if (Age < _fbCoolUntil) return;
+        if (st != 1) { _badT = 0; return; }
         _badT += (float)dt;
-        if (_badT < (st == 1 ? 0.3f : 0.9f)) return;
+        if (_badT < 1.2f) return;
         _badT = 0;
         if (NearestKart(subject) is not { } k) return;
-        _fbId = k.Id; _fbT = 2.2f; _camPlaced = false; _cutFlash = 0.5f;
+        _fbId = k.Id; _fbT = 2.2f; _camPlaced = false; _cutFlash = 0.5f; _fbCoolUntil = Age + 7.0; NoteCut("fallback-start:offscreen");
         _fbCount++;
     }
 
@@ -415,7 +418,7 @@ public partial class PopView
         _prevFwdCam = nf;
     }
 
-    private sealed class JitterStat { public int N, Over; public double SumAng, SumY; public readonly List<float> Ang = new(), Y = new(), HfAng = new(), HfY = new(); public float MaxAng, MaxY, MaxRot, MaxMove; }
+    private sealed class JitterStat { public int N, Over; public double SumAng, SumY; public readonly List<float> Ang = new(), Y = new(), HfAng = new(), HfY = new(); public readonly List<float> PitchRate = new(), Vy = new(); public float MaxAng, MaxY, MaxRot, MaxMove; }
     private readonly Dictionary<string, JitterStat> _jit = new();
     private Vector3 _dbgRawPos, _dbgRawLook, _dbgPrevCorr; private int _dbgTarget, _dbgPrevTarget; private double _dbgShotAge; private int _jWorst;
     private readonly List<Vector3> _hfD = new(); private readonly List<float> _hfY = new();
@@ -427,13 +430,14 @@ public partial class PopView
     {
         var fwd = -_cam.GlobalBasis.Z; var p = _cam.GlobalPosition; float y = p.Y;
         double d = Math.Max(1e-3, dt);
-        if (kind != _jKind || _dbgTarget != _jTgt || (_fbT > 0 ? _fbId : 0) != _jFb) { cut = true; _jKind = kind; _jTgt = _dbgTarget; _jFb = _fbT > 0 ? _fbId : 0; }
+        bool rp = kind == "Replay"; if (kind != _jKind || (!rp && (_dbgTarget != _jTgt || (_fbT > 0 ? _fbId : 0) != _jFb))) { cut = true; NoteCut($"change:{_jKind}->{kind}");  _jKind = kind; _jTgt = _dbgTarget; _jFb = _fbT > 0 ? _fbId : 0; }
         if (_jHist >= 1 && !cut)
         {
             float rot = Mathf.RadToDeg(fwd.AngleTo(_jF1)), mv = (p - _jP1).Length();
             if (!_jit.TryGetValue(kind, out var ms)) _jit[kind] = ms = new JitterStat();
             ms.MaxRot = Math.Max(ms.MaxRot, rot); ms.MaxMove = Math.Max(ms.MaxMove, mv);
             float dmv = MathF.Abs(mv - _jMv1); _jMv1 = mv;
+            { float pr = MathF.Abs(Mathf.RadToDeg(MathF.Asin(Mathf.Clamp(fwd.Y, -1f, 1f)) - MathF.Asin(Mathf.Clamp(_jF1.Y, -1f, 1f)))) / (float)d, vy = MathF.Abs(p.Y - _jP1.Y) / (float)d; if (!_jit.TryGetValue(kind, out var ps)) _jit[kind] = ps = new JitterStat(); if (ps.PitchRate.Count < 6000) { ps.PitchRate.Add(pr); ps.Vy.Add(vy); } if (pr > 40f && _spikeLogs++ < 40) Log.Info("pop", $"camera pitch spike without cut: kind={kind} pitchRate={pr:0}deg/s camVy={vy:0.0}m/s dt={dt * 1000:0.0}ms"); }
             if ((rot > 20f || dmv > 1f) && _spikeLogs++ < 40) Log.Info("pop", $"camera spike without cut: kind={kind} rot={rot:0.0}deg move={mv:0.00}m dt={dt * 1000:0.0}ms target={_dbgTarget} mountSlot={_liveMount.Slot} fb={_fbT > 0} fbId={_fbId} fbT={_fbT:0.00} camPos=({p.X:0},{p.Y:0},{p.Z:0}) prevPos=({_jP1.X:0},{_jP1.Y:0},{_jP1.Z:0}) sinceCut={_cutFlash:0.00} pb={_placedBefore} cp={_camPlaced} jh={_jHist} lk={_jKind}");
         }
         bool jump = _jHist >= 1 && ((p - _jP1).Length() > 2.5f || fwd.AngleTo(_jF1) > Mathf.DegToRad(25));
@@ -472,9 +476,10 @@ public partial class PopView
         var l = x.Value.Ang; l.Sort(); var yl = x.Value.Y; yl.Sort();
         float Q(List<float> v, float q) => v.Count > 0 ? v[Math.Min(v.Count - 1, (int)(v.Count * q))] : 0;
         var hl = x.Value.HfAng; hl.Sort(); var hy = x.Value.HfY; hy.Sort();
-        return $"{x.Key} wobble look p50 {Q(hl, 0.5f):0.000}/p95 {Q(hl, 0.95f):0.00} deg, height p50 {Q(hy, 0.5f):0.0}/p95 {Q(hy, 0.95f):0.0} cm (2nd diff look p95 {Q(l, 0.95f):0} deg/s2) max step {x.Value.MaxRot:0.0} deg / {x.Value.MaxMove:0.00} m ({x.Value.N})";
+        var pl = x.Value.PitchRate; pl.Sort(); var vl = x.Value.Vy; vl.Sort();
+        return $"{x.Key} pitch rate p95 {Q(pl, 0.95f):0.0}/max {(pl.Count > 0 ? pl[^1] : 0):0} deg/s, cam vy p95 {Q(vl, 0.95f):0.00}/max {(vl.Count > 0 ? vl[^1] : 0):0.0} m/s; wobble look p50 {Q(hl, 0.5f):0.000}/p95 {Q(hl, 0.95f):0.00} deg, height p50 {Q(hy, 0.5f):0.0}/p95 {Q(hy, 0.95f):0.0} cm (2nd diff look p95 {Q(l, 0.95f):0} deg/s2) max step {x.Value.MaxRot:0.0} deg / {x.Value.MaxMove:0.00} m ({x.Value.N})";
     }));
-    private int _fbCount, _mountLogs, _spikeLogs; private bool _placedBefore = true, _cutCarry;
+    private double _fbCoolUntil; private int _fbCount, _mountLogs, _spikeLogs; private bool _placedBefore = true, _cutCarry;
 
     // ---- pixel-true subject visibility (offscreen ID pass, see PopVisProbe)
     private PopVisProbe? _probe;
@@ -639,6 +644,8 @@ public partial class PopView
         Log.Info("pop", $"camera stats: fallbacks={_fbCount} frames={_statFrames} wide={_statWide * 100.0 / _statFrames:0.0}% subjectFrames={_statSubjectFrames} " +
             $"subject<8%={_statUnder8 * 100.0 / Math.Max(1, _statSubjectFrames):0.0}% occluded={_statOccluded * 100.0 / Math.Max(1, _statSubjectFrames):0.00}% | avg subject height per shot: {per}");
         LogSnowDiag();
+        Log.Info("pop", "camera cuts: " + CutReport());
+        Log.Info("pop", YReport());
         Log.Info("pop", "camera jitter (second difference): " + JitterReport() + (SpinTest ? $" [spin test frames: {_spinFrames}]" : ""));
         Log.Info("pop", $"subject visibility (offscreen ID pass): probes={_visN} visible>=60%={_visOk * 100.0 / Math.Max(1, _visN):0.0}% min={_visMin:0.00} | " + string.Join(", ", _visKind.OrderByDescending(x => x.Value.N).Select(x => $"{x.Key} {x.Value.Ok * 100 / Math.Max(1, x.Value.N)}% ({x.Value.N})")));
     }
@@ -654,8 +661,8 @@ public partial class PopView
             if (!k.Has) continue;
             c.Yaw = k.CamYaw;
             var fw = new Vector3(Mathf.Sin(c.Yaw), 0, -Mathf.Cos(c.Yaw));
-            c.BaseY = !c.Placed || float.IsNaN(c.BaseY) ? k.Pos.Y : Mathf.Clamp(Mathf.Lerp(c.BaseY, k.Pos.Y, Mg.Damp(7, dt)), k.Pos.Y - 1.2f, k.Pos.Y + 1.2f);
-            var kp = new Vector3(k.Pos.X, c.BaseY, k.Pos.Z);
+            c.BaseY = !c.Placed || float.IsNaN(c.BaseY) ? k.CamPos.Y : k.CamPos.Y;
+            var kp = new Vector3(k.CamPos.X, c.BaseY, k.CamPos.Z);
             var wantPos = kp - fw * 7.4f + up * 3.3f;       // rigidly mounted at a fixed distance: the kart stays pinned in the picture
             var wantLook = kp + fw * 6.5f + up * 1.2f;
             bool fall = k.State is 3 or 4;

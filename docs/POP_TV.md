@@ -18,8 +18,6 @@
 
 Layers: world 1, live karts 2, replay copies 4. The main camera sees 1+2 (live) or 1+4 (replay); the inset always sees 1+2.
 
-The Shake (`PopGlobeShake`, tested in `PopGlobeShakeTests`): everything inside the globe (terrain, props, item boxes, karts, cameras) stays in the sim's frame; the room beyond the glass (mantelpiece, lace runner, candles, the `Room` node) jolts by up to 18 cm, with the giant hand, the glass flash and the snow wind. The arena node used to jolt and tilt by 0.7 degrees at about 7 Hz: the ground moved up to 1.6 m under karts that did not move, and a camera following a kart saw the world shake up and down.
-
 ## Cameras
 
 Every shot has a subject and a target size: a kart 15 to 30 percent of the frame height on duel, item, pop and hunt shots; a fight cluster 50 to 80 percent of

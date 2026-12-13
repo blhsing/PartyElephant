@@ -42,7 +42,7 @@ public sealed partial class RallyTrackScene
     private readonly bool _night;
     private readonly int _players;
 
-    internal enum Layer { Road, Decor, Glow, Twinkle }
+    internal enum Layer { Road, Decor, Glow, Twinkle, Mass }
     private const float ChunkSize = 112f;
     private readonly Dictionary<(Layer, int, int), MgMesh> _chunks = new();
 
@@ -96,6 +96,7 @@ public sealed partial class RallyTrackScene
         double t1 = Log.Now;
         BuildLandmarks();
         BuildRails();
+        PlantTunnelTrees();
         foreach (var (zc, zr) in _zones) { Occluders.Add((zc, zr, 14f)); HardOccluders.Add((zc, zr, 14f)); }
         double t2 = Log.Now;
         BuildDressing();
@@ -647,15 +648,16 @@ public sealed partial class RallyTrackScene
         var decor = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f)));
         var glow = Mg.Mat("rally_glow", ("energy", 2.4f));
         var twinkle = Mg.Mat("rally_glow", ("energy", 2.6f), ("twinkle", 0.55f));
+        var mass = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f), ("occlude_floor", 0.28f)));     // tunnel hills and linings: semi-transparent at most
         var holder = new Node3D { Name = "Chunks" };
         Root.AddChild(holder);
         foreach (var (key, mesh) in _chunks)
         {
             if (mesh.VertexCount == 0) continue;
             var (layer, cx, cz) = key;
-            var mat = layer switch { Layer.Road => road, Layer.Decor => decor, Layer.Glow => glow, _ => twinkle };
+            var mat = layer switch { Layer.Road => road, Layer.Decor => decor, Layer.Mass => mass, Layer.Glow => glow, _ => twinkle };
             var n = mesh.Instance(mat, $"{layer}_{cx}_{cz}");
-            n.CastShadow = layer is Layer.Road or Layer.Decor ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+            n.CastShadow = layer is Layer.Road or Layer.Decor or Layer.Mass ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
             holder.AddChild(n);
         }
         _chunks.Clear();

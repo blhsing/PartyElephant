@@ -1,69 +1,73 @@
 using System;
-using System.Collections.Generic;
 using Godot;
 using PartyElephant.Core.Minigames;
 using PartyElephant.Game.Minigames.Shared;
-using PartyElephant.Game.Pop;
 
 namespace PartyElephant.Game.Minigames;
 
+/// <summary>
+/// Light and air of the arena: an outdoor winter landscape late in the afternoon. A low sun (the key light, also the sky shader's sun),
+/// a cool fill from the opposite sky, the procedural sky (pop_winter_sky: gradient, warm horizon band, drifting clouds, a pale moon) as
+/// background, ambient and reflections, fog that takes the sky's colour toward the horizon, and the far landscape (PopBackdrop).
+/// The Shake is a blizzard whirlwind out of the hills: a snow vortex over the arena, gusting snowfall, a whitened sky and thicker air.
+/// </summary>
 public sealed partial class PopArenaScene
 {
-    private ShaderMaterial _glassMat = null!;
-    private Node3D _hand = null!;
-    /// <summary>The room beyond the glass (mantelpiece, lace runner, candles): the part that jolts during the Shake (<see cref="PopGlobeShake.Room"/>).</summary>
-    private readonly Node3D _room = new() { Name = "Room" };
-    private float _domeH, _domeR;
-    private float _handAmt;
+    private ShaderMaterial _skyMat = null!;
+    private float _ceilH;
+    private float _gustAmt;
 
-    /// <summary>Height of the glass ceiling above (x, z) (for icicles and press rods).</summary>
-    public float CeilingAt(float x, float z)
-    {
-        float r = MathF.Sqrt(x * x + z * z) / _domeR;
-        return _domeH * MathF.Sqrt(MathF.Max(0.02f, 1f - r * r)) - 0.6f;
-    }
+    /// <summary>Directions toward the sun (the key light) and the moon, shared by the sky shader and the far landscape.</summary>
+    public static readonly Vector3 SunDir = new Vector3(-0.83f, 0.27f, -0.49f).Normalized();
+    public static readonly Vector3 MoonDir = new Vector3(0.52f, 0.40f, -0.75f).Normalized();
+    private static readonly Color FogCol = new("C9D3E6");
+
+    /// <summary>The cameras' height limit above (x, z): a flat cap (the arena is open sky now; the cap keeps shots close to the action).</summary>
+    public float CeilingAt(float x, float z) => _ceilH;
 
     private void BuildEnvironment()
     {
         float R = Radius;
-        _domeR = R + 2.6f;
-        _domeH = MathF.Max(34f, R * 0.55f);
+        _ceilH = MathF.Max(34f, R * 0.55f) - 0.6f;
 
-        // ---- light: a warm lamp as the key (long shadows on the snow), a cool fill so shadows read blue
+        // ---- light: a low late-afternoon sun as the key (long warm shadows on the snow), a cool sky fill so shadows read blue
         Sun = new DirectionalLight3D
         {
-            Name = "Lamp", LightColor = new Color("FFD9A6"), LightEnergy = 1.55f, ShadowEnabled = true, RotationDegrees = new Vector3(-38, -52, 0),
+            Name = "Sun", LightColor = new Color("FFD2A0"), LightEnergy = 1.6f, ShadowEnabled = true,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits, DirectionalShadowMaxDistance = MathF.Min(150f, R * 1.9f),
             DirectionalShadowSplit1 = 0.28f, ShadowBias = 0.04f, ShadowNormalBias = 1.2f, ShadowBlur = 1.6f, LightAngularDistance = 0.8f,
             LightCullMask = 0xFFFFF,
         };
         Root.AddChild(Sun);
-        var fill = new DirectionalLight3D { Name = "Fill", LightColor = new Color("8FB0FF"), LightEnergy = 0.38f, ShadowEnabled = false, RotationDegrees = new Vector3(-24, 128, 0) };
+        Sun.LookAtFromPosition(Vector3.Zero, -SunDir, Vector3.Up);
+        var fill = new DirectionalLight3D { Name = "Fill", LightColor = new Color("94B2EE"), LightEnergy = 0.34f, ShadowEnabled = false, SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly };
         Root.AddChild(fill);
+        fill.LookAtFromPosition(Vector3.Zero, -new Vector3(0.6f, 0.55f, 0.55f).Normalized(), Vector3.Up);
 
-        // ---- environment: the living room as sky (reflections in ice and glass), cool ambient, ACES, glow, SSAO, a breath of fog
-        var skyMat = new ShaderMaterial { Shader = Mg.Shader("pop_room_sky") };
+        // ---- environment: the winter sky as background, ambient and reflections; ACES, glow, SSAO, fog toward the horizon
+        _skyMat = new ShaderMaterial { Shader = Mg.Shader("pop_winter_sky") };
+        _skyMat.SetShaderParameter("moon_dir", MoonDir);
         Env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
-            Sky = new Sky { SkyMaterial = skyMat, ProcessMode = Sky.ProcessModeEnum.Incremental, RadianceSize = Sky.RadianceSizeEnum.Size512 },
-            AmbientLightSource = Godot.Environment.AmbientSource.Color,
-            AmbientLightColor = new Color("7E96D6"),
-            AmbientLightEnergy = 0.62f,
+            Sky = new Sky { SkyMaterial = _skyMat, ProcessMode = Sky.ProcessModeEnum.Incremental, RadianceSize = Sky.RadianceSizeEnum.Size256 },
+            AmbientLightSource = Godot.Environment.AmbientSource.Sky,
+            AmbientLightColor = new Color("8FA4D6"),
+            AmbientLightSkyContribution = 0.75f,
+            AmbientLightEnergy = 0.7f,
             ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
             TonemapMode = Godot.Environment.ToneMapper.Aces,
-            TonemapExposure = 1.05f,
+            TonemapExposure = 1.0f,
             TonemapWhite = 6f,
             GlowEnabled = true, GlowIntensity = 0.7f, GlowStrength = 0.9f, GlowBloom = 0.06f, GlowHdrThreshold = 1.1f,
             SsaoEnabled = true, SsaoRadius = 2.2f, SsaoIntensity = 1.6f, SsaoPower = 1.6f, SsaoDetail = 0.5f,
-            FogEnabled = true, FogLightColor = new Color("8FA6D8"), FogDensity = 0.0016f, FogSkyAffect = 0.15f, FogAerialPerspective = 0.1f,
-            AdjustmentEnabled = true, AdjustmentContrast = 1.06f, AdjustmentSaturation = 1.12f,
+            FogEnabled = true, FogLightColor = FogCol, FogDensity = 0.0011f, FogSkyAffect = 0.0f, FogAerialPerspective = 0.55f,
+            FogSunScatter = 0.12f,
+            AdjustmentEnabled = true, AdjustmentContrast = 1.05f, AdjustmentSaturation = 1.08f,
         };
 
-        BuildDome();
-        Root.AddChild(_room);
-        BuildMantel();
-        BuildHand();
+        BuildBackdrop();
+        BuildWhirlwind();
 
         // a few real lights: the tree, the gingerbread house window
         void Omni(string name, Vector3 p, Color c, float e, float range)
@@ -72,100 +76,62 @@ public sealed partial class PopArenaScene
         }
         Omni("TreeGlow", new Vector3(0, 11, 0), new Color("FFC77A"), 2.0f, 34);
         if (Radius > 50) Omni("HouseGlow", new Vector3(0, 8f, -41f), new Color("FF9A3A"), 2.2f, 24);
+        _updaters.Add(UpdateWeather);
     }
 
-    private void BuildDome()
+    /// <summary>The blizzard whirlwind (the Shake): a translucent vortex of blown snow standing over the arena, turning.</summary>
+    private MeshInstance3D _whirl = null!;
+    private ShaderMaterial _whirlMat = null!;
+
+    private void BuildWhirlwind()
     {
         float R = Radius;
-        _glassMat = new ShaderMaterial { Shader = Mg.Shader("pop_glass"), RenderPriority = 3 };
-        // no glass dome over the arena: its frosted shell washed out every shot near the rim (the base and the room stay; the
-        // dome's shape is still the cameras' height limit, CeilingAt)
-        _glassMat.SetShaderParameter("frost_height", 4.5f + R * 0.04f);
-
-        // the collar the glass sits in: glossy dark mahogany with a brass bead
-        var m = new MgMesh();
-        Vector2[] prof = [new(R - 0.05f, 0f), new(R - 0.05f, 0.4f), new(R + 0.3f, 0.75f), new(R + 1.2f, 0.85f), new(R + 2.4f, 0.5f), new(R + 3.4f, 0.02f)];
-        m.Lathe(prof, Vector3.Zero, new Color("5A2E1E"), 96, flip: false);
-        AddMi(_geo, "DomeCollar", m.Build(), PbrLib.Mat("polishedWalnutWood", true, true, Colors.White));
-        var bead = new MgMesh();
-        bead.Ring(0.3f, R + 1.0f, new Vector3(0, 0.88f, 0), new Color("E3B04B"), null, 96, 8);
-        AddMi(_geo, "BrassBead", bead.Build(), PbrLib.Mat("paintedBrassPole", true, true, Colors.White), shadow: false);
+        // an open funnel: wide at the top, narrowing toward the ground, three nested walls for depth
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const int Seg = 64, Rows = 10;
+        for (int wall = 0; wall < 3; wall++)
+        {
+            float k = 0.62f + 0.19f * wall, top = 26f + wall * 6f;
+            for (int j = 0; j < Rows; j++)
+                for (int i = 0; i < Seg; i++)
+                {
+                    Vector3 P(int ii, int jj)
+                    {
+                        float v = (float)jj / Rows, a = MathF.Tau * ii / Seg, r = R * k * (0.55f + 0.45f * v * v);
+                        return new Vector3(MathF.Sin(a) * r, v * top, -MathF.Cos(a) * r);
+                    }
+                    Vector2 U(int ii, int jj) => new((float)ii / Seg * 3f + wall * 0.37f, (float)jj / Rows);
+                    var p00 = P(i, j); var p10 = P(i + 1, j); var p01 = P(i, j + 1); var p11 = P(i + 1, j + 1);
+                    void V(Vector3 p, Vector2 uv) { st.SetUV(uv); st.SetColor(new Color(1, 1, 1, wall / 2f)); st.AddVertex(p); }
+                    V(p00, U(i, j)); V(p10, U(i + 1, j)); V(p11, U(i + 1, j + 1));
+                    V(p00, U(i, j)); V(p11, U(i + 1, j + 1)); V(p01, U(i, j + 1));
+                }
+        }
+        _whirlMat = new ShaderMaterial { Shader = Mg.Shader("pop_whirl"), RenderPriority = 2 };
+        _whirl = new MeshInstance3D { Name = "Whirlwind", Mesh = st.Commit(), MaterialOverride = _whirlMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false, Layers = PopLayers.World };
+        _geo.AddChild(_whirl);
     }
 
-    private void BuildMantel()
-    {
-        float R = Radius;
-        // the polished walnut mantelpiece the globe stands on
-        float half = R + 22f;
-        var slab = new MgMesh();
-        slab.Box(new Vector3(half * 2, 3f, half * 2), new Vector3(0, -1.55f, 0), Colors.White);
-        var mantel = AddMi(_room, "Mantelpiece", slab.Build(), PbrLib.Mat("polishedWalnutWood", true, true, Colors.White), shadow: false);
-        _ = mantel;
-        // lace runner: a cream doily under the globe with a scalloped edge
-        var lace = new MgMesh();
-        var cream = new Color("F3E9D8");
-        int seg = 120;
-        float rr = R + 8.5f;
-        Vector3 P(int i, float r, float y) { float a = MathF.Tau * i / seg; return new Vector3(MathF.Sin(a) * r, y, -MathF.Cos(a) * r); }
-        for (int i = 0; i < seg; i++)
-        {
-            int j = i + 1;
-            float s0 = rr + 1.1f * MathF.Abs(MathF.Sin(i * MathF.Tau / seg * 18f)), s1 = rr + 1.1f * MathF.Abs(MathF.Sin(j * MathF.Tau / seg * 18f));
-            lace.Quad(P(i, R + 3.2f, 0.01f), P(j, R + 3.2f, 0.01f), P(j, s1, 0.01f), P(i, s0, 0.01f), cream, false, Vector3.Up);
-        }
-        AddMi(_room, "LaceRunner", lace.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.95f, CullMode = BaseMaterial3D.CullModeEnum.Disabled }, shadow: false);
-        // two candles and a stocking on the mantel for the "real object" feel (beyond the glass)
-        var deco = new MgMesh();
-        foreach (float sx in new[] { -1f, 1f })
-        {
-            var p = new Vector3(sx * (R + 14f), 0, -(R + 10f));
-            deco.Cyl(0.7f, 0.7f, 5f, p + new Vector3(0, 2.5f, 0), new Color("F4EBDD"), 14);
-        }
-        AddMi(_room, "Candles", deco.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.6f }, shadow: false);
-        var flame = new MgMesh();
-        foreach (float sx in new[] { -1f, 1f }) flame.Sphere(0.5f, new Vector3(sx * (R + 14f), 5.5f, -(R + 10f)), new Color("FFD27A"), new Vector3(0.7f, 1.5f, 0.7f), 10);
-        AddMi(_room, "Flames", flame.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, EmissionEnabled = true, Emission = new Color("FFB347"), EmissionEnergyMultiplier = 3f }, shadow: false);
-    }
-
-    private void BuildHand()
-    {
-        // the giant hand that shakes the globe: appears beyond the dome during the Shake
-        _hand = new Node3D { Name = "GiantHand", Visible = false };
-        var skin = new MgMesh();
-        var col = new Color("E9B79A");
-        skin.Sphere(1f, new Vector3(0, 0, 0), col, new Vector3(9f, 4.5f, 10f), 20);       // palm
-        for (int i = 0; i < 4; i++)
-        {
-            float x = -6f + i * 4f;
-            float len = 12f - MathF.Abs(i - 1.5f) * 1.2f;
-            skin.Capsule(1.6f, len, new Vector3(x, 1.5f, 11f + len * 0.35f), col, new Vector3(80, 0, 0));
-        }
-        skin.Capsule(1.7f, 9f, new Vector3(-10f, 0.5f, 4f), col, new Vector3(75, 0, 40));   // thumb
-        skin.Sphere(1f, new Vector3(0, 0.5f, -8f), new Color("F2F2F0"), new Vector3(8f, 4f, 3f), 14);   // cuff
-        var mat = PbrLib.Mat("softSkin", false, true, Colors.White);
-        AddMi(_hand, "HandMesh", skin.Build(), mat, shadow: false);
-        _hand.Scale = Vector3.One * (_domeR / 55f + 0.45f);
-        _geo.AddChild(_hand);
-        _updaters.Add(UpdateShake);
-    }
-
-    private void UpdateShake(PopFrame f, double age, double dt)
+    private void UpdateWeather(PopFrame f, double age, double dt)
     {
         float target = f.Sk > 0.01f ? 1f : 0f;
-        _handAmt = Mathf.MoveToward(_handAmt, target, (float)dt * 1.6f);
+        _gustAmt = Mathf.MoveToward(_gustAmt, target, (float)dt * (target > 0 ? 0.9f : 0.5f));
         _shakeAmt = Mathf.MoveToward(_shakeAmt, target, (float)dt * 2f);
-        float a = _shakeAmt;
-        // the globe's contents stay in the sim's frame (the karts drive on them); the room beyond the glass jolts instead
-        var (gp, gr) = PopGlobeShake.Contents((float)age, a);
-        var (rp, rr) = PopGlobeShake.Room((float)age, a);
-        _geo.Position = new Vector3(gp.X, gp.Y, gp.Z); _geo.RotationDegrees = new Vector3(gr.X, gr.Y, gr.Z);
-        _room.Position = new Vector3(rp.X, rp.Y, rp.Z); _room.RotationDegrees = new Vector3(rr.X, rr.Y, rr.Z);
-        _hand.Visible = _handAmt > 0.02f;
-        float e = Mg.Smooth(_handAmt);
-        float d = (_domeR + 12f) + (1f - e) * 60f;
-        _hand.Position = new Vector3(d * 0.2f, _domeH * 0.35f + MathF.Sin((float)age * 30f) * 0.5f * e, d);
-        _hand.RotationDegrees = new Vector3(0, 180f + 12f, 0);
-        _glassMat.SetShaderParameter("flash", MathF.Max(0, MathF.Sin((float)age * 14f)) * a * 0.8f);
-        Snow.SetWind(new Vector3(0.55f + 4.5f * a, 0f, 0.2f + 1.5f * a));
+        float g = Mg.Smooth(_gustAmt), t = (float)age;
+        _whirl.Visible = g > 0.01f;
+        if (_whirl.Visible)
+        {
+            _whirlMat.SetShaderParameter("amount", g);
+            _whirl.Rotation = new Vector3(0, -t * 0.55f, 0);
+        }
+        _skyMat.SetShaderParameter("gust", g * 0.8f);
+        Env.FogDensity = 0.0011f + g * 0.0042f;
+        Env.FogLightColor = FogCol.Lerp(new Color("DCE3EE"), g);
+        Sun.LightEnergy = 1.6f - 0.6f * g;
+        // the snowfall: a light breeze, swirling round the arena in the gust
+        float sw = t * 0.9f;
+        var swirl = new Vector3(MathF.Cos(sw), 0f, MathF.Sin(sw)) * 7f;
+        Snow.SetWind(new Vector3(0.55f, 0f, 0.2f).Lerp(swirl + new Vector3(0, 0.6f, 0), g));
     }
 }

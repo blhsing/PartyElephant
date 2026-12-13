@@ -39,6 +39,16 @@ public partial class PopArenaReview : Node3D
         AddChild(_scene.Root);
         Log.Info("pop", $"review: build {(Time.GetTicksMsec() - t0):0} ms, draws {_scene.DrawStats}");
         if (Args.Has("pop-probe")) Probe(_scene.Root);
+        if (Args.Has("pop-train-check"))
+        {
+            // nothing may reach into the train's swept envelope (PopTrainClearance.cs): list the offenders, exit 3 when there are any
+            var hits = _scene.TrainClearanceHits();
+            Log.Info("pop", $"train clearance ({players} players): envelope r {_scene.TrainRadius:0.0} +- {_scene.TrainEnvelopeHalfWidth:0.00} m, "
+                + $"y {PopArenaScene.TrainEnvelopeFloor:0.0}..{_scene.TrainEnvelopeTop:0.0} m: {hits.Count} hits");
+            foreach (var h in hits) Log.Error("pop", "train clearance: " + h);
+            GetTree().Quit(hits.Count > 0 ? 3 : 0);
+            return;
+        }
         _cam = new Camera3D { Fov = 62, Near = 0.2f, Far = 600 };
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
         AddChild(_cam);
@@ -50,7 +60,7 @@ public partial class PopArenaReview : Node3D
         float R = model.Radius;
         _presets.Add((new Vector3(0, 19, 74), new Vector3(0, 0, -6)));
         _presets.Add((new Vector3(0, 14, 34), new Vector3(0, 3, 0)));
-        _presets.Add((new Vector3(0, 15, -20), new Vector3(0, 6, -46)));
+        _presets.Add((new Vector3(0, 15, -20), new Vector3(0, 6, -41)));
         _presets.Add((new Vector3(62, 16, 10), new Vector3(34, 4, -24)));
         _presets.Add((new Vector3(R * 0.78f, 6, R * 0.35f), new Vector3(-10, 3, -10)));
         _presets.Add((new Vector3(48, 14, 24), new Vector3(72, 2, -2)));
@@ -61,7 +71,7 @@ public partial class PopArenaReview : Node3D
         _presets.Add((new Vector3(0, 60, 150), new Vector3(0, 12, 0)));
         _presets.Add((new Vector3(0, 7, R * 0.6f), new Vector3(0, 6, R)));
         _presets.Add((new Vector3(0, 30, 24f), new Vector3(0, 0, 0)));
-        _presets.Add((new Vector3(0, 44, -44), new Vector3(0, 0, -46.5f)));
+        _presets.Add((new Vector3(0, 44, -39), new Vector3(0, 0, -41.5f)));
     }
 
     public override void _Process(double delta)

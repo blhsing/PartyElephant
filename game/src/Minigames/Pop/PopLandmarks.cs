@@ -53,6 +53,15 @@ public sealed partial class PopArenaScene
         if (xf.Count == 0) return;
         if (ScatterGlb(model, xf, name, tint, shadow, fadeR, fadeH, solid: solid)) return;
         var src = ModelRegistry.Create(model);
+        if (TrainRadius > 0f)
+        {
+            // nothing stands in the train's way (the whole prop's bounds count)
+            var mb = LocalAabbOf(src);
+            var keep = new List<Transform3D>(); var keepT = new List<Color>();
+            for (int i = 0; i < xf.Count; i++) if (!InTrainBand(xf[i] * mb)) { keep.Add(xf[i]); keepT.Add(tint is null ? Colors.White : tint[i % tint.Count]); }
+            if (keep.Count < xf.Count) { xf = keep; tint = keepT; }
+            if (xf.Count == 0) { src.Free(); return; }
+        }
         int k = 0;
         var fmms = new List<MultiMeshInstance3D>(); var flocal = new List<Transform3D>();
         foreach (var mi in Descend(src).OfType<MeshInstance3D>())

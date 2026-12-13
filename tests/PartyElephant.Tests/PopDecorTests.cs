@@ -32,7 +32,12 @@ public class PopDecorTests(ITestOutputHelper output)
             var m1 = new PopArenaModel(a, n); var m2 = new PopArenaModel(a, n);
             _out.WriteLine($"{n} players (r {m1.Radius}): {m1.Decor.Length} props: " + string.Join(", ", m1.Decor.GroupBy(d => d.Kind).Select(g => $"{g.Key} {g.Count()}")));
             Assert.Equal(m1.Decor, m2.Decor);
-            Assert.True(m1.Decor.Count(d => d.Kind == PopDecorKind.Fir) >= 10, "rim firs");
+            // the train's corridor (its bed and 3 m beyond, plus each prop's reach) covers the whole rim of the middle ring: no dressing there
+            if (n == 9) Assert.DoesNotContain(m1.Decor, d => d.Kind is PopDecorKind.Fir or PopDecorKind.Boulder or PopDecorKind.GiftStack or PopDecorKind.Snowman);
+            else Assert.True(m1.Decor.Count(d => d.Kind == PopDecorKind.Fir) >= 10, "rim firs");
+            // nothing stands in the train's corridor (the TV's rule: it leaves out anything reaching the train's envelope)
+            foreach (var d in m1.Decor)
+                Assert.False(PopDecor.NearTrack(m1, d.X, d.Z, d.R > 0f ? d.R : 0f), $"{d.Kind} at ({d.X}, {d.Z}) in the train's corridor");
             // every prop is a scenery item (the last ones, in order)
             var items = m1.Scenery.Items;
             for (int i = 0; i < m1.Decor.Length; i++) Assert.Equal(PopScenery.ItemOf(m1.Decor[i], m1.MinY - 50f), items[items.Length - m1.Decor.Length + i]);

@@ -309,9 +309,10 @@ public sealed class PopArenaModel
         if (dyn != null && _plates.Length > 0)
             foreach (var p in _plates)
             {
+                // a broken plate is cracked, slippery ice, never a hole: the kart stays on the ground
                 if (!dyn.PlateBroken[p.El] || MathF.Abs(best - p.Y) > 0.6f) continue;
                 float dx = x - p.X, dz = z - p.Z;
-                if (dx * dx + dz * dz <= p.R * p.R) return default;
+                if (dx * dx + dz * dz <= p.R * p.R) { surf = RallySurface.Ice; break; }
             }
         if (dyn != null)
             foreach (int ti in _traps)
