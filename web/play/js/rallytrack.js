@@ -8,12 +8,12 @@
 
 import { buildElement, isTimedGround, deckDown, trapOpen, platformCentre, platformVelocity } from './rallyelements.js';
 
-export const SURF = { road: 0, snow: 1, deepSnow: 2, ice: 3, icing: 4, boost: 5, verge: 6, mud: 7, slush: 8, oil: 9, jelly: 10 };
+export const SURF = { road: 0, snow: 1, deepSnow: 2, ice: 3, icing: 4, boost: 5, verge: 6, mud: 7, slush: 8, oil: 9, jelly: 10, trail: 11 };
 /** Constants of RallyVerge (RallyTrack.cs): the soft ground beside the road, no wall. */
 export const VERGE = { grip: 0.55, speedCap: 0.62, drag: 0.6, minWidth: 6, defaultMaxDistance: 18 };
 const SURF_IDX = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
-export const surfaceGrip = (s) => [1, 0.72, 0.62, 0.28, 0.4, 1, VERGE.grip, 0.55, 0.5, 0.18, 0.45][s] ?? 1;
-export const surfaceCap = (s) => [1, 0.8, 0.5, 1, 0.95, 1, VERGE.speedCap, 0.58, 0.72, 1, 0.5][s] ?? 1;
+export const surfaceGrip = (s) => [1, 0.72, 0.62, 0.28, 0.4, 1, VERGE.grip, 0.55, 0.5, 0.18, 0.45, 0.86][s] ?? 1;
+export const surfaceCap = (s) => [1, 0.8, 0.5, 1, 0.95, 1, VERGE.speedCap, 0.58, 0.72, 1, 0.5, 0.95][s] ?? 1;
 /** Extra drag (1/s) of the soft surfaces (the verge and deep snow keep their own in the kart sim). */
 export const surfaceDrag = (s) => (s === SURF.mud ? 0.55 : s === SURF.slush ? 0.3 : s === SURF.jelly ? 0.9 : 0);
 
@@ -60,7 +60,7 @@ export class TrackModel {
       ...track,
       points: track.points.map((p) => ({ x: p.x || 0, y: p.y || 0, z: p.z || 0, w: p.w ?? 12, bank: p.bank || 0 })),
       // edges default to the verge as in RallyTrack.cs; vergeLimit null = the track's vergeMaxDistance
-      sections: track.sections.map((s) => ({ surface: 'road', leftEdge: 'verge', rightEdge: 'verge', shoulderWidth: 6, vergeLimit: null, vergeGround: 'snow', ceiling: 0, ...s })),
+      sections: track.sections.map((s) => ({ surface: 'road', leftEdge: 'verge', rightEdge: 'verge', shoulderWidth: 6, vergeLimit: null, vergeGround: 'snow', ceiling: 0, trail: '', ...s })),
       vergeMaxDistance: track.vergeMaxDistance ?? VERGE.defaultMaxDistance,
       surfaceZones: (track.surfaceZones || []).map((z) => ({ latMin: -1, latMax: 1, surface: 'road', ...z })),
       ramps: track.ramps || [], gaps: track.gaps || [], itemBoxes: track.itemBoxes || [],
@@ -239,7 +239,10 @@ export class TrackModel {
       const z = zs[i];
       if (p.u >= z.u0 && p.u <= z.u1 && lat >= z.latMin && lat <= z.latMax) return SURF_IDX(z.surface);
     }
-    return SURF_IDX(this.data.sections[p.section].surface);
+    const sf = SURF_IDX(this.data.sections[p.section].surface);
+    // a shortcut's trail starts past its mouths (on top of the main road it is the road's asphalt): RallyTrackModel.SurfaceAt
+    if (sf === SURF.trail && this.isOpen && (p.s < MOUTH_LENGTH || p.s > this.length - MOUTH_LENGTH)) return SURF.road;
+    return sf;
   }
 
   edgeAt(p, right) { const s = this.data.sections[p.section]; return right ? s.rightEdge : s.leftEdge; }

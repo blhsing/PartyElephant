@@ -80,6 +80,7 @@ public static class PopHighlightMap
             case "zoneWarn": return new("zoneWarn", -1, -1, 0, PopTone.Bad);
             case "shake": return new("shake", -1, -1, 0, PopTone.Gold);
             case "itemUse": return !big && LaunchingItem(e.V) && e.Place is > 0 and <= 3 ? new("itemUse", e.P, -1, e.V, PopTone.Neutral) : null;
+            case "talent": return !big && e.Place is > 0 and <= 3 ? new("itemUse", e.P, -1, 100 + e.V, PopTone.Neutral) : null;   // Item 100+ = a talent
         }
         return null;
     }

@@ -451,13 +451,14 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     return new { name, track = embed ? JsonNode.Parse(PhoneJson(track)) : null, length = M.Length, startS = M.StartS, count = M.Count, straightRel = R0, cars, probes, elemProbes, duels, scenarios };
 }
 
-// the lab: Santa's Workshop Run with mud and slush on the opening parade (so those surfaces are covered), and a trapdoor-free, roof-free test bed
+// the lab: Santa's Workshop Run with mud and slush on the opening parade (so those surfaces are covered; each leaves a clear lane, the centreline
+// runs over both), and a trapdoor-free, roof-free test bed
 RallyTrack Lab()
 {
     var j = JsonNode.Parse(RallyTrackLoader.ToJson(RallyTracks.Get(RallyTracks.DefaultId)))!.AsObject();
     var zones = j["surfaceZones"]!.AsArray();
-    zones.Add(JsonNode.Parse("""{"u0":0.4,"u1":2.2,"surface":"mud","latMin":-1,"latMax":1}"""));
-    zones.Add(JsonNode.Parse("""{"u0":2.6,"u1":4.4,"surface":"slush","latMin":-1,"latMax":1}"""));
+    zones.Add(JsonNode.Parse("""{"u0":0.4,"u1":2.2,"surface":"mud","latMin":-1,"latMax":0.45}"""));
+    zones.Add(JsonNode.Parse("""{"u0":2.6,"u1":4.4,"surface":"slush","latMin":-0.45,"latMax":1}"""));
     return RallyTrackLoader.Load(j.ToJsonString());
 }
 

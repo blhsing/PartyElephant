@@ -14,7 +14,7 @@ import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 import { onGraphicsChange } from './gpucaps.js';
 import { Steering, TouchSteer, packButtons, planeFromOrientation, G, BTN } from './rallydrive.js';
-import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, radarAlive, ITEM_IDS } from './popdrive.js';
+import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, radarAlive, ITEM_IDS, meStatus, rivalState } from './popdrive.js';
 
 const DATA = (id) => new URL('../data/pop/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -449,7 +449,7 @@ export function makePop(mg, helpers = {}) {
     // status chips (guards, effects)
     const chips = [];
     if (sm.sh > 0) chips.push(['shield', sm.sh]); if (sm.mi > 0) chips.push(['mirror', sm.mi]); if (sm.ho > 0) chips.push(['holly', sm.ho]); if (sm.or > 0) chips.push(['orbit', sm.or]);
-    if (sm.lv > 0) chips.push(['love', sm.lv]); if (sm.so > 0) chips.push(['soot', sm.so]); if (sm.iv > 0 && !out) chips.push(['inv', sm.iv]);
+    if (sm.lv > 0) chips.push(['love', sm.lv]); if (sm.so > 0) chips.push(['soot', sm.so]); if (sm.fx & 1) chips.push(['magnet', 1]); if (sm.iv > 0 && !out) chips.push(['inv', sm.iv]);
     const ck = chips.map((c) => c[0]).join() + getLang();
     if (ck !== fxRow.dataset.k) { fxRow.dataset.k = ck; fxRow.replaceChildren(...chips.map((c) => h('span.po-chip.' + c[0], t('pop.fx.' + c[0])))); }
     inflateBar.hidden = !(sm.inf > 0); if (sm.inf > 0) inflateBar.firstChild.style.transform = `scaleX(${sm.inf.toFixed(3)})`;
@@ -571,9 +571,9 @@ export function makePop(mg, helpers = {}) {
     st.pitch += (pitchT - st.pitch) * 0.25;
     const sCode = pr.serverOwned && sm ? sm.s : k.state === 'gremlin' ? 7 : !k.grounded ? 2 : k.drifting ? 1 : 0;
     const me = { x: sh ? sh.x : k.x, y: sh ? sh.y : k.y, z: sh ? sh.z : k.z, psi: sh ? sh.psi : k.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode, surf: k.surface,
-      b: sm ? sm.b : 3, iv: sm ? sm.iv : 0, gh: sm ? sm.gh : 0, sh: sm ? sm.sh : 0, mi: sm ? sm.mi : 0, ho: sm ? sm.ho : 0, id: -1 };
+      ...meStatus(sm), id: -1 };
     const om = st.others.sample(now, 100), list = [];
-    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot: slotOf(id), b: o.b ?? 3, iv: o.iv || 0, sh: o.sh || 0, ho: o.ho || 0, gh: o.gh || 0, d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
+    for (const [id, o] of om) { const r = rivalState(id, o, slotOf(id)); r.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2; list.push(r); }
     list.sort((a, b) => a.d - b.d);
     const roll = (steering.deg || 0) * Math.PI / 180;
     const zr = sm && sm.zr > 0 ? sm.zr : 0;

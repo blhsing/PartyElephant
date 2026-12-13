@@ -79,6 +79,8 @@ public sealed class PopKartRig
     private float _squash, _lastGround, _flashT;
     private double _dustAt;
     private MeshInstance3D? _shield, _mirror, _holly, _flame, _rescue, _rescueLine;
+    private MeshInstance3D? _sprig, _pull, _spare, _hearts, _soot;   // status bits (PopKartPose.Fx): magnet sprig + pull ring, inflating balloon, hearts, soot
+    private double _spareAt = -1;
     private readonly MeshInstance3D?[] _orbit = new MeshInstance3D?[3];
     private bool _disposed;
     private Node3D? _avatarNode => _avatar;
@@ -396,8 +398,9 @@ public sealed class PopKartRig
         {
             _mirror ??= MakeStar();
             _mirror.Visible = true;
-            _mirror.Position = new Vector3(0, 2.55f + 0.1f * Mathf.Sin((float)age * 3f), 0.2f);
+            _mirror.Position = new Vector3(0, 3.75f + 0.1f * Mathf.Sin((float)age * 3f), 0.2f);   // above the balloons, which hid it at 2.55 m
             _mirror.Rotation = new Vector3(0, (float)age * 2.2f, 0);
+            _mirror.Scale = Vector3.One * 1.3f;
         }
         else if (_mirror is not null) _mirror.Visible = false;
         if (p.Holly && alive)
@@ -429,6 +432,7 @@ public sealed class PopKartRig
             _flame.Scale = new Vector3(0.9f, fl, 0.9f);
         }
         else if (_flame is not null) _flame.Visible = false;
+        UpdateFxBits(p.Fx, alive, age);
         // the carry-back balloon (state 4)
         if (p.State == 4)
         {
@@ -450,6 +454,139 @@ public sealed class PopKartRig
         else if (_rescue is not null) { _rescue.Visible = false; _rescueLine!.Visible = false; }
     }
 
+    /// <summary>The timed effects the sim reports as bits: mistletoe magnet (a sprig over the balloons and a faint green ring pulsing out),
+    /// a spare balloon being blown up beside the driver, group-hug hearts and a thin soot cloud. All small and see-through so no kart is hidden.</summary>
+    private void UpdateFxBits(int fx, bool alive, double age)
+    {
+        float t = (float)age;
+        bool magnet = alive && (fx & 1) != 0;
+        if (magnet)
+        {
+            _sprig ??= MakeSprig();
+            _sprig.Visible = true;
+            _sprig.Position = new Vector3(0, 3.85f + 0.06f * Mathf.Sin(t * 2.4f), 0.2f);
+            _sprig.Rotation = new Vector3(0, t * 1.2f, 0.12f * Mathf.Sin(t * 1.7f));
+            _pull ??= MakeRing("MagnetRing", new Color(0.55f, 0.95f, 0.5f));
+            float ph = (t * 0.8f) % 1f;            // a ring every 1.25 s, growing from 1.5 m to 5 m and fading
+            _pull.Visible = true;
+            _pull.Position = new Vector3(0, 0.12f, 0);
+            _pull.Scale = Vector3.One * (1.5f + 3.5f * ph);
+            _pull.SetInstanceShaderParameter("fade", 1f - ph);
+        }
+        else { if (_sprig is not null) _sprig.Visible = false; if (_pull is not null) _pull.Visible = false; }
+
+        bool inflating = alive && (fx & 2) != 0;
+        if (inflating)
+        {
+            if (_spareAt < 0) _spareAt = age;
+            if (_spare is null)
+            {
+                _spare = Add(new MeshInstance3D { Mesh = PopBalloonMeshes.Balloon, MaterialOverride = Mg.Mat("pop_balloon"), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Name = "Spare" });
+                _spare.SetInstanceShaderParameter("tint", BalloonColor.SrgbToLinear());
+            }
+            float k = Mathf.Clamp((float)(age - _spareAt) / 3f, 0f, 1f);     // the sim blows it up over 3 s
+            _spare.Visible = true;
+            _spare.Position = new Vector3(0.5f, 1.3f + 0.5f * k, 0.2f);
+            _spare.Scale = Vector3.One * BalloonScale * (0.25f + 0.8f * k) * (1f + 0.05f * Mathf.Sin(t * 9f));
+        }
+        else { _spareAt = -1; if (_spare is not null) _spare.Visible = false; }
+
+        bool love = alive && (fx & 4) != 0;
+        if (love)
+        {
+            _hearts ??= MakeHearts();
+            _hearts.Visible = true;
+            _hearts.Position = new Vector3(0, 2.0f + 0.08f * Mathf.Sin(t * 4f), 0);
+            _hearts.Rotation = new Vector3(0, t * 2.4f, 0);
+            _hearts.Scale = Vector3.One * (1f + 0.08f * Mathf.Sin(t * 8f));
+        }
+        else if (_hearts is not null) _hearts.Visible = false;
+
+        bool soot = alive && (fx & 8) != 0;
+        if (soot)
+        {
+            _soot ??= MakeSoot();
+            _soot.Visible = true;
+            _soot.Position = new Vector3(0, 1.5f, 0);
+            _soot.Rotation = new Vector3(0, -t * 0.9f, 0);
+            _soot.Scale = Vector3.One * (1f + 0.1f * Mathf.Sin(t * 2.2f));
+        }
+        else if (_soot is not null) _soot.Visible = false;
+    }
+
+    private MeshInstance3D MakeSprig()
+    {
+        // mistletoe: a bunch of pale green leaf pairs with white berries, tied with a red ribbon bow on top
+        var m = new MgMesh();
+        var leaf = new Color("6E9E3A"); var leaf2 = new Color("8DB84E"); var berry = new Color("F4F1E4"); var ribbon = new Color("C8202E");
+        for (int i = 0; i < 6; i++)
+        {
+            float a = i * Mathf.Tau / 6;
+            var d = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
+            m.Sphere(0.11f, d * 0.2f + new Vector3(0, -0.12f, 0), i % 2 == 0 ? leaf : leaf2, new Vector3(0.55f, 0.35f, 1.6f), 10);
+            m.Sphere(0.05f, d * 0.08f + new Vector3(0, -0.2f, 0), berry, null, 8);
+        }
+        m.Cyl(0.02f, 0.02f, 0.25f, new Vector3(0, 0.02f, 0), new Color("5A7A2A"), 6);
+        m.Box(new Vector3(0.24f, 0.08f, 0.06f), new Vector3(0, 0.16f, 0), ribbon);
+        m.Sphere(0.045f, new Vector3(0, 0.16f, 0), ribbon, null, 8);
+        var mat = (StandardMaterial3D)Shared("sprig", () => new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.5f, EmissionEnabled = true, Emission = new Color("2A3A12"), EmissionEnergyMultiplier = 0.6f });
+        var mi = Add(new MeshInstance3D { Name = "Mistletoe", Mesh = m.Build(), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        mi.Scale = Vector3.One * 1.6f;
+        return mi;
+    }
+
+    private MeshInstance3D MakeRing(string name, Color c)
+    {
+        var mat = (ShaderMaterial)Shared("pullRing", () =>
+        {
+            var sh = new Shader { Code = """
+                shader_type spatial;
+                render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+                uniform vec4 col : source_color = vec4(0.55, 0.95, 0.5, 1.0);
+                instance uniform float fade = 1.0;
+                void fragment() { ALBEDO = col.rgb; ALPHA = 0.32 * fade * col.a; }
+                """ };
+            var sm = new ShaderMaterial { Shader = sh };
+            sm.SetShaderParameter("col", c);
+            return sm;
+        });
+        return Add(new MeshInstance3D { Name = name, Mesh = new TorusMesh { InnerRadius = 0.94f, OuterRadius = 1f, Rings = 40, RingSegments = 4 }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+    }
+
+    private MeshInstance3D MakeHearts()
+    {
+        var m = new MgMesh();
+        var pink = new Color("FF4F7B");
+        for (int i = 0; i < 3; i++)
+        {
+            float a = i * Mathf.Tau / 3;
+            var c = new Vector3(Mathf.Sin(a) * 0.75f, 0.1f * i, Mathf.Cos(a) * 0.75f);
+            var side = new Vector3(Mathf.Cos(a), 0, -Mathf.Sin(a)) * 0.075f;
+            m.Sphere(0.09f, c + side + new Vector3(0, 0.05f, 0), pink, null, 10);
+            m.Sphere(0.09f, c - side + new Vector3(0, 0.05f, 0), pink, null, 10);
+            m.Cyl(0.15f, 0.0f, 0.2f, c - new Vector3(0, 0.07f, 0), pink, 10);
+        }
+        var mat = (StandardMaterial3D)Shared("hearts", () => new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.35f, EmissionEnabled = true, Emission = new Color("FF6F91"), EmissionEnergyMultiplier = 0.5f });
+        return Add(new MeshInstance3D { Name = "Hearts", Mesh = m.Build(), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+    }
+
+    private MeshInstance3D MakeSoot()
+    {
+        // a few loose grey puffs around the driver: thin (a third opaque), so the kart and its balloons still show through
+        var m = new MgMesh();
+        for (int i = 0; i < 6; i++)
+        {
+            float a = i * Mathf.Tau / 6 + (i % 2) * 0.3f;
+            m.Sphere(0.32f + 0.08f * (i % 3), new Vector3(Mathf.Sin(a) * 0.9f, 0.25f * (i % 3) - 0.1f, Mathf.Cos(a) * 0.9f), new Color(0.24f, 0.22f, 0.22f), null, 10);
+        }
+        var mat = (StandardMaterial3D)Shared("soot", () => new StandardMaterial3D
+        {
+            VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            AlbedoColor = new Color(1, 1, 1, 0.3f), DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+        });
+        return Add(new MeshInstance3D { Name = "Soot", Mesh = m.Build(), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+    }
+
     private MeshInstance3D Add(MeshInstance3D m) { Root.AddChild(m); SetLayers(m, Layer); return m; }
 
     private MeshInstance3D MakeAura(string name, float r, Color c, float strength)
@@ -462,7 +599,7 @@ public sealed class PopKartRig
     private MeshInstance3D MakeStar()
     {
         var m = new MgMesh();
-        m.Star(0.5f, 0.22f, 0.12f, Vector3.Zero, new Color("EAF2FA"), 5, new Vector3(90, 0, 0));
+        m.Star(0.5f, 0.22f, 0.12f, Vector3.Zero, new Color("EAF2FA"), 5);      // upright (it spins about Y): lying flat it was a sliver from the chase cameras
         var mat = (StandardMaterial3D)Shared("mirrorStar", () => new StandardMaterial3D { VertexColorUseAsAlbedo = true, Metallic = 1f, Roughness = 0.08f, EmissionEnabled = true, Emission = new Color("9FD6FF"), EmissionEnergyMultiplier = 0.9f });
         var mi = Add(new MeshInstance3D { Name = "MirrorStar", Mesh = m.Build(), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         return mi;

@@ -123,9 +123,10 @@ for (const suite of V.suites) {
 // el_boostStrip_1: the centre-line autopilot grazes the edge of trainRun (latMin 0) at d = 0: a centimetre decides two ticks of the strip
 // The Santa v2 routes (veil, floe, sugar) rejoin the main loop at a crossing where the road under the kart switches between two decks
 // (a step of at most StepUp 0.42 m since piece switching was capped; it used to be up to 1.6 m), and the sugar route ends beside a zone edge: the first centimetre decides which road wins and a drive can
-// diverge by metres afterwards, in the C# float32 sim as much as here. They are bounded, not exact.
+// diverge by metres afterwards, in the C# float32 sim as much as here. They are bounded, not exact. The shortcuts are unpaved trails (grip
+// 0.86) that begin where the mouth ends: the heavy kart on the veil crosses that edge with a tick of float32 doubt.
 const lim = { zone_oil_comet: 5, route_chute: 1.0, route_mill: 1.2, route_chute_heavy: 100, zone_boost: 0.6, el_swingArm_p6: 0.45, el_boostStrip_1: 0.8,
-  route_veil: 0.4, route_veil_heavy: 0.4, route_veil_placed: 0.4, route_floe: 3, route_floe_heavy: 3, route_floe_placed: 3, route_floe_late: 5, route_sugar: 2.5, route_sugar_heavy: 30, route_sugar_placed: 0.7, route_sugar_late: 3 };
+  route_veil: 0.4, route_veil_heavy: 0.5, route_veil_placed: 0.4, route_floe: 3, route_floe_heavy: 3, route_floe_placed: 3, route_floe_late: 5, route_sugar: 2.5, route_sugar_heavy: 30, route_sugar_placed: 0.7, route_sugar_late: 3 };
 const loose = new Set(['zone_oil_comet', 'route_chute', 'route_mill', 'route_chute_heavy', 'route_floe', 'route_floe_heavy', 'route_floe_placed', 'route_floe_late', 'route_sugar', 'route_sugar_heavy', 'route_sugar_late']);
 for (const [sn, par] of Object.entries(parBy)) {
   for (const r of par) test(`parity ${sn} ${r.name} (max ${r.maxErr.toFixed(3)} m)`, () => {
@@ -201,7 +202,10 @@ test('hazards: blades, arms, snowballs and icicles hit on the same tick as the s
 });
 test('belts, discs, platforms, pads, rings, trapdoors and the drawbridge (timed in all phases)', () => {
   // Santa v2 has its belts on the shortcuts only (covered by the route drives above); the other kinds come from either track
-  for (const p of ['el_launchPad', 'el_boostRing', 'el_trapdoor']) { const l = nm(par, p); assert.ok(l.length >= 1, p); for (const r of l) assert.ok(r.maxErr < 0.2, r.name + ' ' + r.maxErr); }
+  // Mirrorbell Lake's trapdoor lies in a black-ice patch and its drives now reach it at full speed (the syrup strip before it moved to the other
+  // side of the road): on ice float32 against float64 drifts a little further
+  const elLim = (n) => (n.startsWith('el_trapdoor') ? 0.3 : 0.2);
+  for (const p of ['el_launchPad', 'el_boostRing', 'el_trapdoor']) { const l = nm(par, p); assert.ok(l.length >= 1, p); for (const r of l) assert.ok(r.maxErr < elLim(r.name), r.name + ' ' + r.maxErr); }
   for (const p of ['el_conveyor', 'el_rotatingDisc', 'el_movingPlatform', 'el_drawbridge']) for (const r of [...nm(par, p), ...nm(pt, p)]) assert.ok(r.maxErr < 0.2, r.name + ' ' + r.maxErr);
   assert.ok(nm(par, 'el_launchPad').every((r) => r.pads >= 1));
 });
