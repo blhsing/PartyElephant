@@ -132,6 +132,20 @@ public sealed class MgMesh
         return this;
     }
 
+    /// <summary>Raw triangle with a colour per corner (sRGB) and a shared normal <paramref name="nrm"/>; wound to face <paramref name="nrm"/>.</summary>
+    public MgMesh TriC(Vector3 a, Vector3 b, Vector3 c, Color ca, Color cb, Color cc, Vector3 nrm)
+    {
+        var fn = (b - a).Cross(c - a);
+        if (fn.LengthSquared() < 1e-10f) return this;
+        if (fn.Dot(nrm) < 0) { (b, c) = (c, b); (cb, cc) = (cc, cb); }
+        int s = _v.Count;
+        _v.Add(a); _v.Add(b); _v.Add(c);
+        _c.Add(ca.SrgbToLinear()); _c.Add(cb.SrgbToLinear()); _c.Add(cc.SrgbToLinear());
+        for (int k = 0; k < 3; k++) { _n.Add(nrm); _uv.Add(U(Vector2.Zero)); }
+        _i.Add(s); _i.Add(s + 2); _i.Add(s + 1);
+        return this;
+    }
+
     public MgMesh Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color col, bool doubleSided = false, Vector3? facing = null) =>
         Tri(a, b, c, col, doubleSided, facing).Tri(a, c, d, col, doubleSided, facing);
 

@@ -47,7 +47,7 @@ void fragment() {
 			metal = max(metal, s.metal);
 			ao = s.ao;
 			NORMAL = normalize((VIEW_MATRIX * vec4(s.nrm, 0.0)).xyz);
-			if (layer_id > 6.5 || (layer_id > 0.5 && layer_id < 1.5)) {
+			if ((layer_id > 6.5 && layer_id < 8.5) || (layer_id > 0.5 && layer_id < 1.5)) {
 				// worn road: patchy wear at 3 to 12 m, coarse grit, and a scatter of snow crystals and salt that fades with distance
 				float macro = vn(wp.xz * 0.33) * 0.55 + vn(wp.xz * 1.6 + 3.0) * 0.45;
 				c *= 0.66 + 0.75 * macro;

@@ -27,7 +27,7 @@ any track back out, which is the quickest way to see a complete real file.
 | `points[]` | the centreline: `x`, `y` (height, default 0), `z`, `w` (full road width, default 12), `bank` (radians, positive raises the right edge; the TV tilts the road with it, the physics ignores it) |
 | `vergeMaxDistance` | distance from the centreline (m) where every verge ends (default 18, 8 to 40); past it the kart falls and is carried back |
 | `sections[]` | consecutive pieces of the lap: `id`, `nameZh`, `nameEn`, `u0`, `u1`, `surface` (default `road`), `leftEdge`, `rightEdge` (**`verge` default**, `open`, and the old `wall`, `shoulder`), `vergeLimit` (m from the centreline; overrides `vergeMaxDistance` for the section), `vergeGround` (`snow` default, `grass`, `frozen`, `rock`: for the renderer), `dressing[]` (scenery hints, below), `shoulderWidth` (default 6 m, only for the old `shoulder` edge) |
-| `surfaceZones[]` | patches that override the section surface: `u0`, `u1`, `surface`, `latMin`, `latMax` (default -1..1) |
+| `surfaceZones[]` | patches that override the section surface: `u0`, `u1`, `surface`, `latMin`, `latMax` (default -1..1); none may close the whole road (rule 27) |
 | `startU`, `grid` | the start/finish line, and the grid behind it: `columns` (1..4, default 3), `rowSpacing` (7.5), `columnSpacing` (5.5), `firstRowGap` (6) |
 | `checkpoints[]` | `u`; a lap counts only when every checkpoint was passed (no shortcut by teleport or wrong way) |
 | `respawns[]` | `u`, `lateral` (-0.8..0.8): where a fallen kart is put back, the last one passed |
@@ -134,7 +134,7 @@ A 1.4 km rectangle with a slippery patch (the same file is loaded by a unit test
     { "id": "start", "nameZh": "起跑", "nameEn": "Start", "u0": 0, "u1": 8, "leftEdge": "wall", "rightEdge": "wall" },
     { "id": "loop", "nameZh": "繞圈", "nameEn": "Loop", "u0": 8, "u1": 38, "leftEdge": "shoulder", "rightEdge": "wall", "shoulderWidth": 5 }
   ],
-  "surfaceZones": [ { "u0": 9, "u1": 11, "surface": "ice", "latMin": -1, "latMax": 1 } ],
+  "surfaceZones": [ { "u0": 9, "u1": 11, "surface": "ice", "latMin": -1, "latMax": 0 } ],
   "startU": 0,
   "grid": { "columns": 3, "rowSpacing": 7.5, "columnSpacing": 5.5, "firstRowGap": 6 },
   "checkpoints": [ { "u": 3 }, { "u": 6 }, { "u": 9 }, { "u": 12 }, { "u": 15 }, { "u": 18 }, { "u": 21 }, { "u": 24 }, { "u": 27 }, { "u": 30 }, { "u": 33 } ],
@@ -198,7 +198,15 @@ a boost ring `height + radius + 0.5` m, blades and arms at least 3.5 m.
 ### Surfaces (new)
 
 `mud` (grip 0.55, speed cap 0.58, drag 0.55 /s), `slush` (0.5, 0.72, 0.3), `oil` (0.18, cap 1.0: an oil or jelly-bean spill, nearly ice), `jelly` (0.45, cap 0.5, drag 0.9: sticky jelly). The car's off-road stat softens mud, slush and jelly
-(half of the cap loss, a quarter of the grip loss at 5), `oil` obeys the car's ice grip. Phone surface codes: 0 road, 1 snow, 2 deepSnow (also the verge), 3 ice, 4 icing, 5 boost, 7 mud, 8 slush, 9 oil, 10 jelly.
+(half of the cap loss, a quarter of the grip loss at 5), `oil` obeys the car's ice grip. Phone surface codes: 0 road, 1 snow, 2 deepSnow (also the verge), 3 ice, 4 icing, 5 boost, 7 mud, 8 slush, 9 oil, 10 jelly, 11 trail.
+
+`trail` (grip 0.86, speed cap 0.95, no drag; the off-road stat softens it like mud): the unpaved surface of a hidden shortcut, a path
+nobody would expect to be drivable. A section with surface `trail` names its look in `trail`: `dirt` (a rutted woodcutters' track,
+puddles, logs and stones, a broken fence; its tunnels are timber-propped adits), `gravel` (a gravel track with a low fence), `snowmobile`
+(packed snow with sled tracks and orange marker poles), `creek` (a frozen creek bed: a ribbon of clear ice between stony banks, reeds;
+its tunnels are ice caves). No paint, kerbs, lamp posts or string lights; the edges fade raggedly into the snow. The first and last 46 m
+of a route (its mouths, on top of the main road) count as `road`, so the surface never depends on which piece a kart is counted on.
+A good line through a trail shortcut is still faster than the main road (rule 20).
 
 ### `elements[]`
 
@@ -249,3 +257,10 @@ Placement data only: the road through and around it is ordinary data (sections, 
     a slow strip across the whole width of the main road is at most 40 m long and never covers a checkpoint (leave a clear lane, or put the trap on a shortcut). The route fairness estimate counts boost strips as time saved
     (length / 22 m/s x (1 - 1/mult), scaled by the width share; half of it for a sloppy driver) and slow strips as time lost (full width: all of it; partial width: 10 % + 0.1 s skilled, 70 % sloppy), so shortcut savings stay in their band.
     `latMin`/`latMax` mirror with the track; `dir` is relative to the road and never changes. Placed in Toyland Circuit (5 strips). Recommended placement for any track (Santa Workshop Run gets its own when it is re-layered): boost strips of 12-20 m on straights, partial width (about 3 m of a 12 m road, a choice), at most 1.25 within 60 m before a jump; slow strips (syrup, sticky tape) partial width on the main loop and on shortcuts, never on a checkpoint; about 1 strip per 100 m of road.
+27. Clear lane: at every point of every piece, the widest stretch of plain road side by side (surface `road`, `trail` or `verge`; no boost or
+    slow surface, no grip hazard, no boost or slow strip) is at least 3.0 m (a kart width, 1.7 m, plus 1.3 m). A boost pad, an ice sheet,
+    a mud or slush patch, a strip or two of them side by side may never close the whole road: each is a line to take or a thing to
+    drive around. In practice a patch in the road takes 25..60 % of the width (drifts at the verge less), placed so the choice
+    matters: a boost on the inside of a corner against the faster outside line, a slow patch that clips the racing line, patches on
+    alternating sides, a boost behind a hazard. Bots take each boost and avoid each slow patch (deep snow, mud, slush, jelly) on a
+    coin of their own per lap, weighted by skill.

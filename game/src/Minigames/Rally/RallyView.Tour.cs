@@ -104,6 +104,30 @@ public partial class RallyView
             stops.Add(new($"route_{r.Route!.Id}", r.PositionAt(r.Length * 0.4f, 0).X is var rx ? new Vector3(rx, r.PositionAt(r.Length * 0.4f, 0).Y + 4.5f, r.PositionAt(r.Length * 0.4f, 0).Z) - new Vector3(r.PositionAt(r.Length * 0.4f, 0).Tx, 0, r.PositionAt(r.Length * 0.4f, 0).Tz) * 12f : Vector3.Zero,
                 new Vector3(r.PositionAt(r.Length * 0.4f + 25, 0).X, r.PositionAt(r.Length * 0.4f + 25, 0).Y + 1.6f, r.PositionAt(r.Length * 0.4f + 25, 0).Z), 66));
         }
+        // along every shortcut (the unpaved trails): from behind at kart height and from the bank
+        foreach (var r in m.Routes)
+        {
+            foreach (float f in new[] { 0.14f, 0.3f, 0.55f, 0.8f })
+            {
+                var a = r.PositionAt(r.Length * f, 0); var b = r.PositionAt(Math.Min(r.Length, r.Length * f + 22f), 0);
+                var fw = new Vector3(a.Tx, 0, a.Tz);
+                stops.Add(new($"trail_{r.Route!.Id}_{(int)(f * 100)}", new Vector3(a.X, a.Y + 3.2f, a.Z) - fw * 9f, new Vector3(b.X, b.Y + 0.6f, b.Z), 64));
+            }
+            var c = r.PositionAt(r.Length * 0.42f, 0); var rt = new Vector3(-c.Tz, 0, c.Tx);
+            var look = r.PositionAt(r.Length * 0.42f + 6f, 0);
+            stops.Add(new($"trail_{r.Route!.Id}_bank", new Vector3(c.X, c.Y + 2.2f, c.Z) + rt * (c.Half + 5.5f) - new Vector3(c.Tx, 0, c.Tz) * 7f, new Vector3(look.X, look.Y + 0.3f, look.Z), 58));
+        }
+        // the start of every ice and snow zone of the main loop (the natural edge), and every boost pad
+        for (int zi = 0; zi < m.Data.SurfaceZones.Length; zi++)
+        {
+            var z = m.Data.SurfaceZones[zi];
+            float sa = m.SAtU(z.U0);
+            float dc = (z.LatMin + z.LatMax) * 0.5f * m.PositionAt(sa, 0).Half;
+            if (z.Surface is RallySurface.Ice or RallySurface.Snow or RallySurface.Slush or RallySurface.DeepSnow)
+                stops.Add(new($"zone_{z.Surface.ToString().ToLowerInvariant()}_{zi}", P(sa - 15f, dc * 0.5f, 3.4f), P(sa + 5f, dc, 0.2f), 58));
+            else if (z.Surface == RallySurface.Boost)
+                stops.Add(new($"boost_{zi}", P(sa - 9f, dc - 2.5f, 2.6f), P(sa + 3f, dc, 0.1f), 55));
+        }
         // an aerial of the whole circuit
         var mid = new Vector3((_scene.Min.X + _scene.Max.X) / 2, 0, (_scene.Min.Y + _scene.Max.Y) / 2);
         float ext = Math.Max(_scene.Max.X - _scene.Min.X, _scene.Max.Y - _scene.Min.Y);

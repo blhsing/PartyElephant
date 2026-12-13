@@ -2149,7 +2149,7 @@
       "u1": 72.8,
       "surface": "snow",
       "latMin": -1,
-      "latMax": 0.35
+      "latMax": 0.15
     },
     {
       "u0": 72.8,
@@ -2159,24 +2159,31 @@
       "latMax": 1
     },
     {
-      "u0": 82.3,
-      "u1": 88.8,
-      "surface": "ice",
+      "u0": 80.4,
+      "u1": 82.1,
+      "surface": "slush",
       "latMin": -1,
+      "latMax": -0.15
+    },
+    {
+      "u0": 82.3,
+      "u1": 84.9,
+      "surface": "ice",
+      "latMin": -0.1,
       "latMax": 1
     },
     {
-      "u0": 80.4,
-      "u1": 83.1,
-      "surface": "slush",
+      "u0": 85.1,
+      "u1": 88.8,
+      "surface": "ice",
       "latMin": -1,
-      "latMax": 1
+      "latMax": -0.1
     },
     {
       "u0": 99.7,
       "u1": 105.5,
       "surface": "snow",
-      "latMin": -1,
+      "latMin": -0.05,
       "latMax": 1
     },
     {
@@ -2879,8 +2886,8 @@
       "route": "",
       "u0": 86.7,
       "u1": 87.35,
-      "latMin": -1,
-      "latMax": -0.4,
+      "latMin": 0.45,
+      "latMax": 1,
       "values": {
         "mult": 0.65,
         "dir": 1
@@ -3004,11 +3011,11 @@
           "nameZh": "銀瀑密道入口",
           "u0": 0,
           "u1": 2,
-          "surface": "road",
+          "surface": "trail",
           "leftEdge": "verge",
           "rightEdge": "verge",
           "vergeLimit": 11,
-          "vergeGround": "frozen",
+          "vergeGround": "snow",
           "dressing": [
             {
               "kind": "hillside",
@@ -3017,7 +3024,7 @@
               "depth": 22,
               "density": 1,
               "clearMargin": 7,
-              "note": "support: Cut a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore."
+              "note": "support: Follow the frozen creek that feeds the falls: a glassy creek bed over pebbles, snowy banks with frozen reeds, then a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore."
             },
             {
               "kind": "flags",
@@ -3043,7 +3050,8 @@
             }
           ],
           "ceiling": 0,
-          "lights": ""
+          "lights": "",
+          "trail": "creek"
         },
         {
           "id": "veil",
@@ -3051,11 +3059,11 @@
           "nameZh": "銀瀑密道",
           "u0": 2,
           "u1": 6,
-          "surface": "road",
+          "surface": "trail",
           "leftEdge": "verge",
           "rightEdge": "verge",
           "vergeLimit": 11,
-          "vergeGround": "frozen",
+          "vergeGround": "snow",
           "dressing": [
             {
               "kind": "hillside",
@@ -3064,7 +3072,7 @@
               "depth": 22,
               "density": 1,
               "clearMargin": 7,
-              "note": "support: Cut a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore."
+              "note": "support: Follow the frozen creek that feeds the falls: a glassy creek bed over pebbles, snowy banks with frozen reeds, then a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore."
             },
             {
               "kind": "frozenWaterfall",
@@ -3101,7 +3109,8 @@
             }
           ],
           "ceiling": 6,
-          "lights": "cool"
+          "lights": "cool",
+          "trail": "creek"
         },
         {
           "id": "veilOut",
@@ -3109,11 +3118,11 @@
           "nameZh": "銀瀑密道出口",
           "u0": 6,
           "u1": 8,
-          "surface": "road",
+          "surface": "trail",
           "leftEdge": "verge",
           "rightEdge": "verge",
           "vergeLimit": 11,
-          "vergeGround": "frozen",
+          "vergeGround": "snow",
           "dressing": [
             {
               "kind": "hillside",
@@ -3122,7 +3131,7 @@
               "depth": 22,
               "density": 1,
               "clearMargin": 7,
-              "note": "support: Cut a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore."
+              "note": "support: Follow the frozen creek that feeds the falls: a glassy creek bed over pebbles, snowy banks with frozen reeds, then a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore."
             },
             {
               "kind": "lanterns",
@@ -3148,7 +3157,8 @@
             }
           ],
           "ceiling": 0,
-          "lights": ""
+          "lights": "",
+          "trail": "creek"
         }
       ],
       "surfaceZones": [
@@ -3269,7 +3279,7 @@
           "nameZh": "浮冰跳台",
           "u0": 0,
           "u1": 8,
-          "surface": "road",
+          "surface": "trail",
           "leftEdge": "verge",
           "rightEdge": "verge",
           "vergeLimit": 11,
@@ -3282,7 +3292,7 @@
               "depth": 22,
               "density": 1,
               "clearMargin": 7,
-              "note": "support: Two jagged floes with open water from u3 to u4. Keep the entire gap clear."
+              "note": "support: The ice fishers' snowmobile track across the lake: packed sled ruts and marker poles out to a timber jetty that kicks off over the open lead, two jagged floes with open water from u3 to u4. Keep the entire gap clear."
             },
             {
               "kind": "iceShore",
@@ -3330,7 +3340,8 @@
             }
           ],
           "ceiling": 0,
-          "lights": ""
+          "lights": "",
+          "trail": "snowmobile"
         }
       ],
       "surfaceZones": [
@@ -3346,7 +3357,7 @@
           "u1": 6,
           "surface": "ice",
           "latMin": -1,
-          "latMax": 0.36
+          "latMax": -0.35
         }
       ],
       "ramps": [
@@ -3469,7 +3480,7 @@
           "nameZh": "糖雪小巷入口",
           "u0": 0,
           "u1": 2,
-          "surface": "road",
+          "surface": "trail",
           "leftEdge": "verge",
           "rightEdge": "verge",
           "vergeLimit": 11,
@@ -3482,7 +3493,7 @@
               "depth": 22,
               "density": 1,
               "clearMargin": 7,
-              "note": "support: Open a snowy lane between orchard gardens and bore the middle through the sugar hill."
+              "note": "support: An old woodcutters' track: a rutted dirt lane between the orchard gardens (mud ruts, frozen puddles, roots and logs), bored through the sugar hill as a timber-propped adit."
             },
             {
               "kind": "flags",
@@ -3508,7 +3519,8 @@
             }
           ],
           "ceiling": 0,
-          "lights": ""
+          "lights": "",
+          "trail": "dirt"
         },
         {
           "id": "sugar",
@@ -3516,7 +3528,7 @@
           "nameZh": "糖雪小巷",
           "u0": 2,
           "u1": 6,
-          "surface": "road",
+          "surface": "trail",
           "leftEdge": "verge",
           "rightEdge": "verge",
           "vergeLimit": 11,
@@ -3529,7 +3541,7 @@
               "depth": 22,
               "density": 1,
               "clearMargin": 7,
-              "note": "support: Open a snowy lane between orchard gardens and bore the middle through the sugar hill."
+              "note": "support: An old woodcutters' track: a rutted dirt lane between the orchard gardens (mud ruts, frozen puddles, roots and logs), bored through the sugar hill as a timber-propped adit."
             },
             {
               "kind": "tunnelPortal",
@@ -3566,7 +3578,8 @@
             }
           ],
           "ceiling": 7,
-          "lights": "cool"
+          "lights": "cool",
+          "trail": "dirt"
         },
         {
           "id": "sugarOut",
@@ -3574,7 +3587,7 @@
           "nameZh": "糖雪小巷出口",
           "u0": 6,
           "u1": 8,
-          "surface": "road",
+          "surface": "trail",
           "leftEdge": "verge",
           "rightEdge": "verge",
           "vergeLimit": 11,
@@ -3587,7 +3600,7 @@
               "depth": 22,
               "density": 1,
               "clearMargin": 7,
-              "note": "support: Open a snowy lane between orchard gardens and bore the middle through the sugar hill."
+              "note": "support: An old woodcutters' track: a rutted dirt lane between the orchard gardens (mud ruts, frozen puddles, roots and logs), bored through the sugar hill as a timber-propped adit."
             },
             {
               "kind": "lanterns",
@@ -3613,7 +3626,8 @@
             }
           ],
           "ceiling": 0,
-          "lights": ""
+          "lights": "",
+          "trail": "dirt"
         }
       ],
       "surfaceZones": [
