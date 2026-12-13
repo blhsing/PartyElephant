@@ -112,6 +112,8 @@ public class RallyArmTests(ITestOutputHelper output)
         Assert.Equal(4, passes);
         Assert.Equal(passes, shoved);
         Assert.True(worst < 0.02f, $"inside the arm by {worst} m");
-        Assert.InRange(hits, 1, passes);
+        Assert.True(hits >= 1, "the hazard penalty");
+        var ht = hitTicks.Order().ToArray();
+        for (int j = 1; j < ht.Length; j++) Assert.True(ht[j] - ht[j - 1] >= JingleRally.HazardCooldownTicks, "the penalty at most once per cooldown");
     }
 }
