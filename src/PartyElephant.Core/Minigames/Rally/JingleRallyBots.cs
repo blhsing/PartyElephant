@@ -68,6 +68,8 @@ public partial class JingleRally
         if (waiting) k.BotWait--;
         if (TickNo > 90 && !waiting && (speed < 1.8f || (MathF.Abs(err) > 2.3f && speed < 6f))) k.BotStuck++; else k.BotStuck = Math.Max(0, k.BotStuck - 2);
         if (k.BotStuck > 70) { k.BotStuck = 0; k.BotMode = 75; k.BotDrifting = false; }
+        // landed or spun round facing away and nearly stopped: turn round by reversing (a forward U-turn at full lock sweeps 15 m sideways, off the road)
+        if (!DebugPlainBots && TickNo > 90 && !waiting && MathF.Abs(err) > 2.0f && speed < 4f) { k.BotStuck = 0; k.BotMode = 45; k.BotDrifting = false; }
 
         // lapses of attention (weaker bots)
         if (k.BotLapse > 0) k.BotLapse--;
@@ -93,17 +95,20 @@ public partial class JingleRally
 
         // speed
         var prof = ProfileFor(m, k, gripUse, topFrac);
-        float rb = N > 1 ? 0.985f + 0.04f * (k.Place - 1) / (N - 1) : 1f;     // mild catch-up
+        // mild catch-up (a little stronger with personalities, whose spread of pace would otherwise string a big field out past the finish countdown)
+        float rb = N > 1 ? (DebugPlainBots ? 0.985f + 0.04f * (k.Place - 1) / (N - 1) : 0.975f + 0.065f * (k.Place - 1) / (N - 1)) : 1f;
         float look = DebugPlainBots ? 0.25f : 0.31f - 0.12f * pr.Brake;                 // late brakers look less far down the road
         float vt = MathF.Max(m.ProfileAt(prof, s + look * speed) * rb, JumpFloor(k, m, s));
         if (!DebugPlainBots)
         {
             // off the racing line in a corner costs a little speed; a pass on a straight earns a little; a late-braking mistake carries too much
             float kapA = MathF.Abs(m.LineCurvature(s + 0.3f * speed));
-            if (kapA > 1f / 150f) vt *= 1f - Math.Clamp(MathF.Abs(myShift) * kapA * 4f, 0f, 0.08f);
+            if (kapA > 1f / 150f) vt *= 1f - Math.Clamp(MathF.Abs(myShift) * kapA * 2f, 0f, 0.04f);
             else if (k.BotPassTicks > 0) vt *= 1f + 0.035f * pr.Aggression;
             if (k.BotMistake > 0 && k.BotMistakeKind == 1) vt *= 1.07f;
+            if (k.BotYield) vt *= 0.93f;
         }
+        if (!DebugPlainBots) vt = MathF.Min(vt, MathF.Max(OwnPathSpeed(k, m, s, gripUse), JumpFloor(k, m, s)));     // before the shortcuts: those set their own speeds
         vt = RouteSpeed(k, m, s, vt, gripUse, topFrac);
         vt = ElementSpeed(k, m, s, vf, vt, skill, level, out bool hold);
         // speed strips: while on a boost strip (and its afterglow) the target rises to the raised cap, as far as the corners ahead allow; the speed that is left
@@ -128,7 +133,7 @@ public partial class JingleRally
         float c0 = m.LineCurvature(s + 3f), c1 = m.LineCurvature(s + 14f), c2 = m.LineCurvature(s + 28f);
         if (!k.Drifting)
         {
-            bool ok = canDrift && k.Grounded && speed >= 14f && k.BotDriftCd == 0 && !brake && !hold && k.SpinTicks == 0 && k.BotLapse == 0
+            bool ok = canDrift && (DebugPlainBots || (MathF.Abs(myShift) < 1.2f && MathF.Abs(dev) < 1.5f)) && k.Grounded && speed >= 14f && k.BotDriftCd == 0 && !brake && !hold && k.SpinTicks == 0 && k.BotLapse == 0
                 && MathF.Abs(c0) > 1f / 90f && MathF.Sign(c0) == MathF.Sign(c1) && MathF.Sign(c1) == MathF.Sign(c2)
                 && MathF.Abs(c1) > 1f / 130f && MathF.Abs(c2) > 1f / 150f && MathF.Abs(dev) < 2f && NoElementNear(m, s, 40f);
             if (ok) return Drive(MathF.Sign(c0) * 0.8f, true, true);

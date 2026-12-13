@@ -446,7 +446,9 @@ public class MinigameRallyTests
     public void Bots_complete_the_laps_nobody_gets_stuck_and_positions_are_consistent(int n)
     {
         const int laps = 3;
-        var r = new Race(n, 100 + n, new RallyOptions { Laps = laps });
+        // a 60 s finish countdown: this checks that every bot completes the laps and nobody gets stuck, not how tightly a 36-kart field of
+        // personalities finishes (with the default 30 s the tail of a big field may be ranked by progress, as in the game)
+        var r = new Race(n, 100 + n, new RallyOptions { Laps = laps, FinishCountdownSeconds = 60f });
         var lastGain = new float[n]; var lastProgress = new float[n]; var maxStall = new int[n];
         var stallStart = new int[n];
         int worstStall = 0;

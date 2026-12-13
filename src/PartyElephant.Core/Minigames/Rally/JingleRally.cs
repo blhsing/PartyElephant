@@ -168,7 +168,7 @@ public partial class JingleRally : SimBase, IKartGround
         public int[] BotChoiceLap = [];
         public int BotWait;
         public RallyBotTraits Pers;
-        public float BotLat, BotMistakeOff;
+        public float BotLat, BotMistakeOff, BotCommit = 0.8f; public bool BotDodge, BotYield;     // BotCommit: share of the way from the racing line to its own lane
         public int BotBehind, BotPassTicks, BotPassWho, BotPassSide, BotMistake, BotMistakeKind;
         /// <summary>Roll, pitch, contact yaw and tumbling (shared with Jingle Pop).</summary>
         public readonly KartBody B = new();

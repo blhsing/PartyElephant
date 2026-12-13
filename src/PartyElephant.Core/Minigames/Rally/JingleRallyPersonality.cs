@@ -9,7 +9,7 @@ namespace PartyElephant.Core.Minigames;
 /// <param name="Pace">Top speed it dares, around the level's (0 = a little slower, 1 = a little faster).</param>
 /// <param name="Corner">Share of the grip it uses in corners (0 = careful, 1 = on the limit).</param>
 /// <param name="Brake">How late it brakes (0 = early, 1 = late).</param>
-/// <param name="Line">Its lane on the road, -1..1: left of the racing line .. right of it (a fraction of <see cref="JingleRally.BotLaneSpan"/>).</param>
+/// <param name="Line">Its lane on the road, -1..1: the left edge of the usable road .. the right edge.</param>
 /// <param name="Apex">How tightly it clips the inside of a corner and how strictly it returns to the racing line in corners (0 = wide and loose, 1 = tight).</param>
 /// <param name="Wander">How much its lane drifts over time (0 = steady, 1 = about a metre each way).</param>
 /// <param name="Aggression">Overtaking, leaning on a kart alongside, covering the line against a kart behind.</param>
@@ -29,15 +29,17 @@ public readonly record struct RallyBotTraits(float Pace, float Corner, float Bra
 // Mistakes (running wide, braking late, lifting) come with low consistency and lower levels; all of them are recoverable.
 public partial class JingleRally
 {
-    /// <summary>The widest a bot's own lane strays from the racing line (m), before the road's band clips it.</summary>
-    public const float BotLaneSpan = 2.6f;
+    /// <summary>How far sideways (m) from the kart it passes a bot aims.</summary>
+    private const float PassGap = 2.4f;
 
     private RallyBotTraits MakeTraits(int i)
     {
         float T(uint salt) => Trait(i, salt);
-        // the lane: spread evenly-ish across the field (a stratified draw on the grid slot would leak the grid; the hash is fine for 2..36 karts)
-        float line = T(0xB0A1) * 2f - 1f;
-        line = MathF.Sign(line) * MathF.Pow(MathF.Abs(line), 0.8f);
+        // the lane: stratified over the field (rank of this kart's lane draw among all karts), so the lanes cover the road evenly instead of clustering
+        float mine = T(0xB0A1);
+        int rank = 0;
+        for (int j = 0; j < N; j++) if (j != i && (Trait(j, 0xB0A1) < mine || (Trait(j, 0xB0A1) == mine && j < i))) rank++;
+        float line = N > 1 ? -1f + 2f * (rank + 0.25f + 0.5f * T(0xB0AE)) / N : 0f;
         return new RallyBotTraits(T(0xB0A2), T(0xB0A3), T(0xB0A4), line, T(0xB0A5), T(0xB0A6), T(0xB0A7), T(0xB0A8), T(0xB0A9), T(0xB0AA),
             T(0xB0AB) < 0.5f ? -1 : 1, 12f + 18f * T(0xB0AC), MathF.Tau * T(0xB0AD));
     }
@@ -55,9 +57,12 @@ public partial class JingleRally
     {
         if (DebugPlainBots) return (topFrac, gripUse);
         var pr = k.Pers;
-        float range = level switch { BotSkill.Easy => 0.08f, BotSkill.Normal => 0.06f, BotSkill.Hard => 0.05f, _ => 0.04f };
+        // the spread narrows with the level: the top bots are all good, just differently good
+        float range = level switch { BotSkill.Easy => 0.08f, BotSkill.Normal => 0.06f, BotSkill.Hard => 0.035f, _ => 0.02f };
+        float grip = level switch { BotSkill.Easy or BotSkill.Normal => 0.08f, BotSkill.Hard => 0.05f, _ => 0.03f };
         topFrac = MathF.Min(1f, topFrac * (1f + range * (pr.Pace - 0.5f)));
-        gripUse = Math.Clamp(gripUse + (pr.Corner - 0.5f) * 0.08f, 0.6f, 0.99f);
+        // + 0.025: calibration, so a field of personalities (who leave the racing line for their lanes and for traffic) keeps the level's average pace
+        gripUse = Math.Clamp(gripUse + 0.025f + (pr.Corner - 0.5f) * grip, 0.6f, 0.99f);
         return (topFrac, gripUse);
     }
 
@@ -71,7 +76,8 @@ public partial class JingleRally
         var pr = k.Pers;
         var m = k.M;
         float s = k.Tp.S, t = TickNo / (float)Hz;
-        float want = pr.Line * BotLaneSpan + (0.2f + 0.9f * pr.Wander) * MathF.Sin(MathF.Tau * t / pr.WanderPeriod + pr.Phase)
+        k.BotCommit = level switch { BotSkill.Easy or BotSkill.Normal => 0.8f, BotSkill.Hard => 0.65f, _ => 0.5f };     // the best stay nearer the racing line
+        float want = LaneRel(k, m, s) + (0.2f + 0.9f * pr.Wander) * MathF.Sin(MathF.Tau * t / pr.WanderPeriod + pr.Phase)
             + 0.35f * pr.Wander * MathF.Sin(MathF.Tau * t / (pr.WanderPeriod * 0.37f) + 2.1f * pr.Phase);
         float myD = k.Tp.D;
 
@@ -79,6 +85,7 @@ public partial class JingleRally
         int ahead = -1; float aheadDs = 99f;
         int behind = -1; float behindDs = 99f;
         int side = -1; float sideDd = 99f;
+        bool alongAhead = false;
         float look = 8f + 12f * pr.Aggression;
         for (int j = 0; j < N; j++)
         {
@@ -91,6 +98,7 @@ public partial class JingleRally
             if (ds > 0.5f && ds < look && MathF.Abs(dd) < 1.9f && ds < aheadDs) { aheadDs = ds; ahead = j; }
             else if (ds < -0.5f && ds > -10f && MathF.Abs(dd) < 3.2f && -ds < behindDs) { behindDs = -ds; behind = j; }
             else if (MathF.Abs(ds) <= 2.5f && MathF.Abs(dd) is > 1.5f and < 3.4f && MathF.Abs(dd) < sideDd) { sideDd = MathF.Abs(dd); side = j; }
+            if (ds is > 0f and < 6f && MathF.Abs(dd) is > 0.8f and < 3.4f) alongAhead = true;
         }
 
         if (ahead >= 0) k.BotBehind++; else k.BotBehind = Math.Max(0, k.BotBehind - 3);
@@ -103,20 +111,26 @@ public partial class JingleRally
             float ds = o.Tp.S - s;
             if (!m.IsOpen) ds -= MathF.Round(ds / m.Length) * m.Length;
             if (o.M != m || ds < -4f || ds > 30f) k.BotPassTicks = 0;
-            else want = o.Tp.D + k.BotPassSide * 2.7f - m.LineOffset(s);
+            else want = o.Tp.D + k.BotPassSide * PassGap - m.LineOffset(s);
         }
         else if (ahead >= 0 && (k.BotBehind > patience || Speed(_k[ahead]) < Speed(k) - 2f))
         {
             var o = _k[ahead];
             var (lo, hi, _) = m.LineBand(o.Tp.S);
-            float roomL = (o.Tp.D - 2.7f) - lo, roomR = hi - (o.Tp.D + 2.7f);
-            float inside = Math.Clamp(m.LineCurvature(o.Tp.S + 25f) * 80f, -1f, 1f);     // + = the next corner turns right: the inside is right
+            float roomL = (o.Tp.D - PassGap) - lo, roomR = hi - (o.Tp.D + PassGap);
+            float kNext = m.LineCurvature(o.Tp.S + 25f);
+            float inside = Math.Clamp(kNext * 80f, -1f, 1f);     // + = the next corner turns right: the inside is right
             float score = (roomR - roomL) * 0.5f + pr.PassSide * 0.5f + inside * pr.Aggression * 1.5f;
-            k.BotPassSide = score >= 0f ? 1 : -1;
-            k.BotPassWho = ahead;
-            k.BotPassTicks = (int)(70 + 90 * pr.Aggression);
-            k.BotBehind = 0;
-            want = o.Tp.D + k.BotPassSide * 2.7f - m.LineOffset(s);
+            int sideP = score >= 0f ? 1 : -1;
+            if ((sideP > 0 ? roomR : roomL) < -0.6f) sideP = -sideP;
+            if ((sideP > 0 ? roomR : roomL) >= -0.6f)
+            {
+                k.BotPassSide = sideP;
+                k.BotPassWho = ahead;
+                k.BotPassTicks = (int)(70 + 90 * pr.Aggression);
+                k.BotBehind = 0;
+                want = o.Tp.D + k.BotPassSide * PassGap - m.LineOffset(s);
+            }
         }
         else if (level != BotSkill.Easy && pr.Aggression > 0.6f && behind >= 0 && MathF.Abs(m.LineCurvature(s + 10f)) < 1f / 120f)
         {
@@ -145,10 +159,60 @@ public partial class JingleRally
         }
         if (k.BotMistake > 0 && k.BotMistakeKind == 0) want += k.BotMistakeOff;
 
+        // a funnel ahead (a jump, a pad, a ring: the lanes close onto the racing line there): the kart alongside and ahead goes first, so two karts
+        // never meet on the ramp or touch in the air
+        float sp = Speed(k);
+        k.BotYield = alongAhead && (m.LineBand(s + 0.5f * sp).Free < 0.3f || m.LineBand(s + 1.1f * sp).Free < 0.3f);
+
+        k.BotDodge = k.BotPassTicks > 0;
         // ease toward it (faster when a pass is on)
-        float rate2 = k.BotPassTicks > 0 ? 0.07f : 0.04f;
+        float rate2 = k.BotDodge ? 0.07f : 0.04f;
         k.BotLat += Math.Clamp(want - k.BotLat, -rate2, rate2);
     }
+
+    /// <summary>The bot's lane at <paramref name="s"/>, relative to the racing line: its lane trait placed across the band the racing line keeps to
+    /// (-1 = the left edge of the band, 1 = the right edge), so the lanes share out the real width of the road wherever the racing line runs.</summary>
+    private static float LaneRel(Kart k, RallyTrackModel m, float s)
+    {
+        var (lo, hi, _) = m.LineBand(s);
+        float line = m.LineOffset(s);
+        return (lo + (k.Pers.Line + 1f) * 0.5f * (hi - lo) - line) * k.BotCommit;
+    }
+
+    /// <summary>
+    /// The speed (m/s) this bot can carry now for the line it actually drives ahead: where its own path (lane, apex, pass) bends tighter than the racing
+    /// line there (both measured the same way, over 14 m), the grip-limited corner speed of its path there (the surface counted), plus what it can
+    /// brake off on the way. 99 when its path is nowhere tighter.
+    /// </summary>
+    private float OwnPathSpeed(Kart k, RallyTrackModel m, float s, float gripUse)
+    {
+        if (k.M != m) return 99f;
+        float aLat = TyreGrip * k.Car.Grip * gripUse * gripUse * 0.92f;          // as the speed profile (ProfileFor)
+        float best = 99f;
+        foreach (float d in OwnPathLook)
+        {
+            float sm = s + d;
+            if (m.IsOpen && sm + 7f > m.Length) break;
+            var b2 = BotLinePoint(k, m, sm);
+            float kap = Bend(BotLinePoint(k, m, sm - 7f), b2, BotLinePoint(k, m, sm + 7f));
+            float kLine = Bend(m.LinePoint(sm - 7f), m.LinePoint(sm), m.LinePoint(sm + 7f));
+            if (kap <= kLine * 1.08f + 0.0015f) continue;
+            var tp = m.Project(b2.X, b2.Z, -1);
+            float vc = MathF.Sqrt(aLat * RallyTrackModel.SurfaceGrip(m.SurfaceAt(tp)) / kap);
+            best = MathF.Min(best, MathF.Sqrt(vc * vc + 2f * 13f * MathF.Max(0f, d - 4f)));
+        }
+        return best;
+    }
+
+    /// <summary>Curvature (1/m) of the circle through three points.</summary>
+    private static float Bend((float X, float Z) a, (float X, float Z) b, (float X, float Z) c)
+    {
+        float abx = b.X - a.X, abz = b.Z - a.Z, bcx = c.X - b.X, bcz = c.Z - b.Z, acx = c.X - a.X, acz = c.Z - a.Z;
+        float den = MathF.Sqrt((abx * abx + abz * abz) * (bcx * bcx + bcz * bcz) * (acx * acx + acz * acz));
+        return den < 1e-4f ? 0f : 2f * MathF.Abs(abx * bcz - abz * bcx) / den;
+    }
+
+    private static readonly float[] OwnPathLook = [4f, 10f, 17f, 25f, 34f, 45f];
 
     private static float Speed(Kart k) => MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
 
@@ -165,15 +229,10 @@ public partial class JingleRally
         if (free <= 0f) return 0f;
         float line = m.LineOffset(s);
         float kap = m.LineCurvature(s);
-        float hold = 1f / (1f + Sq(MathF.Abs(kap) * (35f + 90f * pr.Apex)));
-        if (k.BotPassTicks > 0) hold = MathF.Max(hold, 0.65f);
-        float lane = k.BotLat * hold;
-        if (k.BotPassTicks == 0)
-        {
-            // a narrow road squeezes every lane in proportion (clipping them at the band's edge would stack them all in one lane there)
-            float room = lane >= 0f ? hi - line : line - lo;
-            lane *= Math.Clamp(room / (BotLaneSpan + 0.8f), 0f, 1f);
-        }
+        float hold = 1f / (1f + Sq(MathF.Abs(kap) * (18f + 45f * pr.Apex)));
+        if (k.BotDodge) hold = MathF.Max(hold, 0.35f);
+        // BotLat was planned at the kart; at the aim point the lane sits elsewhere relative to the racing line (unless a pass sets the line)
+        float lane = (k.BotLat + (k.BotDodge || m != k.M ? 0f : LaneRel(k, m, s) - LaneRel(k, m, k.Tp.S))) * hold;
         float shift = lane + (pr.Apex - 0.45f) * 1.5f * Math.Clamp(kap * 70f, -1f, 1f);
         bool wide = k.BotMistake > 0 && k.BotMistakeKind == 0;
         float lo2 = wide ? lo - 1.2f : lo, hi2 = wide ? hi + 1.2f : hi;
@@ -182,14 +241,13 @@ public partial class JingleRally
         return shift * free * strip * MouthFade(k, m, s);
     }
 
-    /// <summary>1, or less within 30 m of the fork or merge of a shortcut that this bot is not taking (so it does not wander into its mouth).</summary>
+    /// <summary>1, or less within 30 m of the fork or merge of a shortcut: there the bot drives the planned line (into the mouth, or clear of it).</summary>
     private float MouthFade(Kart k, RallyTrackModel m, float s)
     {
         if (m != _m || _pieces.Length < 2) return 1f;
         float f = 1f;
         for (int r = 1; r < _pieces.Length; r++)
         {
-            if (k.BotChoice[r] == 1) continue;
             var p = _pieces[r];
             float d1 = MathF.Abs(RelAhead(m, p.FromS, s)), d2 = MathF.Abs(RelAhead(m, p.ToS, s));
             f = MathF.Min(f, Math.Clamp((MathF.Min(d1, d2) - 8f) / 22f, 0f, 1f));

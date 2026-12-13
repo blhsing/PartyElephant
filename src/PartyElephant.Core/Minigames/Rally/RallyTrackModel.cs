@@ -615,7 +615,7 @@ public sealed class RallyTrackModel
                 { lo[k] = hi[k] = aim ? Math.Clamp(e.LatMid * Half[k], -(Half[k] - 1.5f), Half[k] - 1.5f) : 0f; forced[k] = true; }
         }
         if (IsOpen) for (int k = 0; k < M; k++) if (k < 5 || k > M - 6) { lo[k] = 0; hi[k] = 0; forced[k] = true; }
-        // how free a bot is to leave the line: 0 on and next to a forced stretch (jumps, pads, rings, timed ground, the mouths of a shortcut), 1 from 28 m away
+        // how free a bot is to leave the line: 0 on and next to a forced stretch (jumps, pads, rings, timed ground, the open ends), 1 from 48 m away
         var gap = new float[M];
         for (int k = 0; k < M; k++) gap[k] = forced[k] ? 0f : 1e6f;
         for (int round = 0; round < 2; round++)
@@ -624,7 +624,7 @@ public sealed class RallyTrackModel
             for (int k = M - 1; k >= 0; k--) { int b = Nx(k); if (b != k) gap[k] = MathF.Min(gap[k], gap[b] + _ds); }
         }
         var free = new float[M];
-        for (int k = 0; k < M; k++) free[k] = Math.Clamp((gap[k] - 6f) / 22f, 0f, 1f);
+        for (int k = 0; k < M; k++) free[k] = Math.Clamp((gap[k] - 8f) / 40f, 0f, 1f);
         var d = new float[M];
         var px = new float[M]; var pz = new float[M];
         for (int it = 0; it < 4000; it++)
@@ -698,7 +698,9 @@ public sealed class RallyTrackModel
     /// </summary>
     public float[] SpeedProfile(float aLat, float vTop, float aBrake = 16f, float aAccel = 7f)
     {
-        var key = ((int)MathF.Round(aLat * 10), (int)MathF.Round(vTop * 10), (int)MathF.Round(aBrake), (int)MathF.Round(aAccel));
+        // keyed on the exact inputs: a rounded key would hand one caller the profile another computed for slightly different numbers, so a race would
+        // depend on which game in the process asked first (callers quantise their inputs, which keeps the cache small)
+        var key = (BitConverter.SingleToInt32Bits(aLat), BitConverter.SingleToInt32Bits(vTop), BitConverter.SingleToInt32Bits(aBrake), BitConverter.SingleToInt32Bits(aAccel));
         lock (_profiles)
         {
             if (_profiles.TryGetValue(key, out var cached)) return cached;
