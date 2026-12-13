@@ -46,6 +46,8 @@ public sealed class PopShotDirector
     public double Excitement { get; private set; }
     /// <summary>Number of living karts at the last update.</summary>
     public int Alive { get; private set; }
+    /// <summary>False while the broadcast has just cut (less than a second ago): the director waits, except for the celebration. Set by the view before each Update.</summary>
+    public bool GateOpen { get; set; } = true;
 
     private readonly Dictionary<PopShot, double> _restUntil = new();
     private readonly List<(PopIncident Inc, double At, int Seq)> _incidents = new();
@@ -249,7 +251,12 @@ public sealed class PopShotDirector
             if (c.Kind == Kind && (Kind is PopShot.Overview or PopShot.Closing or PopShot.Shake or PopShot.KnockOut or PopShot.PopCam or PopShot.ItemCam || c.T1 == Target || (Kind == PopShot.Duel && c.T1 == Target2))) { current = c; break; }
         if (current is { } cur)
         {
-            if (Kind is PopShot.Duel or PopShot.Hunt or PopShot.LastStand or PopShot.Gremlin) { Target = cur.T1; Target2 = cur.T2; }
+            if (Kind is PopShot.Duel or PopShot.Hunt or PopShot.LastStand or PopShot.Gremlin)
+            {
+                // the same pair in the other order is not a re-target (it would flip the camera to the other side of the duel)
+                bool samePair = cur.T1 == Target && cur.T2 == Target2 || Kind == PopShot.Duel && cur.T1 == Target2 && cur.T2 == Target;
+                if (!samePair) { Target = cur.T1; Target2 = cur.T2; }
+            }
             Anchor = cur.Anchor;
         }
         bool expired = ShotAge >= MaxDwell(Kind);
@@ -259,6 +266,7 @@ public sealed class PopShotDirector
         bool celebrate = best.Kind == PopShot.Celebrate && Kind != PopShot.Celebrate;      // the winner's celebration takes the picture at once, once
         bool urgent = celebrate || best.Kind is PopShot.KnockOut or PopShot.Gremlin or PopShot.Shake or PopShot.Closing && Kind != best.Kind && ShotAge > UrgentDwell && _now - _lastUrgent > MinDwell;
         if (ShotAge < MinDwell && !urgent) { _chKind = null; return; }
+        if (!GateOpen && !celebrate) return;      // one cut per second for the whole broadcast: only the winner's celebration may cut inside the gate
         if (best.Score > curScore)
         {
             if (!urgent && !expired && current is not null)

@@ -51,6 +51,7 @@ public partial class PopView
             dk.Add(new PopDirKart(k.Id, ToNum(k.Pos), k.Yaw, k.Speed, k.Balloons, k.State, k.B.Iv != 0, k.B.Gh != 0, k.Place));
         }
         var arena = new PopArenaInfo(_scene.Radius, f.Zr > 0 ? f.Zr : _scene.Radius, System.Numerics.Vector3.Zero);
+        _dir.GateOpen = Age - _lastCutAt > 1.05 && !_rd.Busy;
         _dir.Update(dt, started, Ended, dk, arena, f.Left, f.Sk > 0);
     }
 
@@ -430,14 +431,14 @@ public partial class PopView
     {
         var fwd = -_cam.GlobalBasis.Z; var p = _cam.GlobalPosition; float y = p.Y;
         double d = Math.Max(1e-3, dt);
-        bool rp = kind == "Replay"; if (kind != _jKind || (!rp && (_dbgTarget != _jTgt || (_fbT > 0 ? _fbId : 0) != _jFb))) { cut = true; NoteCut($"change:{_jKind}->{kind}");  _jKind = kind; _jTgt = _dbgTarget; _jFb = _fbT > 0 ? _fbId : 0; }
+        bool rp = kind == "Replay"; if (kind != _jKind || (!rp && (_dbgTarget != _jTgt || (kind == "Fallback" ? _fbId : 0) != _jFb))) { cut = true; NoteCut($"change:{_jKind}->{kind}");  _jKind = kind; _jTgt = _dbgTarget; _jFb = kind == "Fallback" ? _fbId : 0; }
         if (_jHist >= 1 && !cut)
         {
             float rot = Mathf.RadToDeg(fwd.AngleTo(_jF1)), mv = (p - _jP1).Length();
             if (!_jit.TryGetValue(kind, out var ms)) _jit[kind] = ms = new JitterStat();
             ms.MaxRot = Math.Max(ms.MaxRot, rot); ms.MaxMove = Math.Max(ms.MaxMove, mv);
             float dmv = MathF.Abs(mv - _jMv1); _jMv1 = mv;
-            { float pr = MathF.Abs(Mathf.RadToDeg(MathF.Asin(Mathf.Clamp(fwd.Y, -1f, 1f)) - MathF.Asin(Mathf.Clamp(_jF1.Y, -1f, 1f)))) / (float)d, vy = MathF.Abs(p.Y - _jP1.Y) / (float)d; if (!_jit.TryGetValue(kind, out var ps)) _jit[kind] = ps = new JitterStat(); if (ps.PitchRate.Count < 6000) { ps.PitchRate.Add(pr); ps.Vy.Add(vy); } if (pr > 40f && _spikeLogs++ < 40) Log.Info("pop", $"camera pitch spike without cut: kind={kind} pitchRate={pr:0}deg/s camVy={vy:0.0}m/s dt={dt * 1000:0.0}ms"); }
+            { float pr = MathF.Abs(Mathf.RadToDeg(MathF.Asin(Mathf.Clamp(fwd.Y, -1f, 1f)) - MathF.Asin(Mathf.Clamp(_jF1.Y, -1f, 1f)))) / (float)d, vy = MathF.Abs(p.Y - _jP1.Y) / (float)d; if (!_jit.TryGetValue(kind, out var ps)) _jit[kind] = ps = new JitterStat(); if (ps.PitchRate.Count < 6000) { ps.PitchRate.Add(pr); ps.Vy.Add(vy); } if (pr > 40f && kind is not ("Celebrate" or "Winner" or "Intro") && _spikeLogs++ < 40) Log.Info("pop", $"camera pitch spike without cut: kind={kind} pitchRate={pr:0}deg/s camVy={vy:0.0}m/s dt={dt * 1000:0.0}ms"); }
             if ((rot > 20f || dmv > 1f) && _spikeLogs++ < 40) Log.Info("pop", $"camera spike without cut: kind={kind} rot={rot:0.0}deg move={mv:0.00}m dt={dt * 1000:0.0}ms target={_dbgTarget} mountSlot={_liveMount.Slot} fb={_fbT > 0} fbId={_fbId} fbT={_fbT:0.00} camPos=({p.X:0},{p.Y:0},{p.Z:0}) prevPos=({_jP1.X:0},{_jP1.Y:0},{_jP1.Z:0}) sinceCut={_cutFlash:0.00} pb={_placedBefore} cp={_camPlaced} jh={_jHist} lk={_jKind}");
         }
         bool jump = _jHist >= 1 && ((p - _jP1).Length() > 2.5f || fwd.AngleTo(_jF1) > Mathf.DegToRad(25));
