@@ -96,6 +96,29 @@ public sealed partial class KartFireSmoke : Node3D
 
     private float R(float a, float b) => _rng.RandfRange(a, b);
 
+    // debug: --fx-snap=DIR saves the TV picture a moment after a boost flame, crash or burnout near the camera (up to 5 each, 2 s apart)
+    private static readonly string? SnapDir = Args.Value("fx-snap");
+    private readonly System.Collections.Generic.Dictionary<string, int> _snaps = new();
+    private static double _lastSnap = -10;
+
+    private void Snap(string what, Vector3 pos, double delay)
+    {
+        if (SnapDir is null || Log.Now - _lastSnap < 2.0) return;
+        var cam = GetViewport()?.GetCamera3D();
+        if (cam is null || !cam.IsPositionInFrustum(pos)) return;
+        float d = cam.GlobalPosition.DistanceTo(pos);
+        if (d > 22f) return;
+        _snaps.TryGetValue(what, out int n);
+        if (n >= 5) return;
+        _snaps[what] = n + 1; _lastSnap = Log.Now;
+        GetTree().CreateTimer(delay).Timeout += () =>
+        {
+            string file = System.IO.Path.Combine(SnapDir, $"fx_{what}_{n}.png");
+            Screenshot.Instance.SaveTo(file);
+            Log.Info("fx", $"snap {file} ({d:0.0} m from the camera)");
+        };
+    }
+
     private bool Ok(K kind, Vector3 pos)
     {
         var f = _fx[(int)kind];
@@ -121,6 +144,7 @@ public sealed partial class KartFireSmoke : Node3D
     public void Boost(Vector3 exhaust, Vector3 back, Vector3 kartVel, float power = 1f)
     {
         if (!Ok(K.Flame, exhaust)) return;
+        Snap("boost", exhaust, 0.25);
         Put(K.Flame, exhaust + back * R(0.05f, 0.15f), R(0.3f, 0.42f) * power, kartVel + back * R(2.5f, 4f) * power + RandDir() * 0.3f,
             new Color(1, 1, 1, 0.8f), R(0.9f, 1.2f));
         if (_rng.Randf() < 0.12f && Ok(K.Exhaust, exhaust))
@@ -146,6 +170,7 @@ public sealed partial class KartFireSmoke : Node3D
     /// <summary>A crash: a burst of thick dark smoke, with a fireball when <paramref name="impact"/> (m/s) is 14 or more.</summary>
     public void Crash(Vector3 pos, float impact)
     {
+        Snap(impact >= 14f ? "crash_fire" : "crash", pos, 0.35);
         int n = 2 + (int)Math.Min(impact / 6f, 3);
         for (int i = 0; i < n && Ok(K.Dark, pos); i++)
         {
@@ -166,6 +191,7 @@ public sealed partial class KartFireSmoke : Node3D
     public void Tyre(Vector3 wheel, Vector3 vel, float amount = 1f)
     {
         if (!Ok(K.Tyre, wheel)) return;
+        Snap("tyre", wheel, 0.5);
         Put(K.Tyre, wheel + Vector3.Up * 0.15f, R(0.3f, 0.45f) * (0.7f + 0.3f * amount), vel + RandDir() * 0.4f + Vector3.Up * R(0.2f, 0.6f),
             new Color(0.93f, 0.93f, 0.95f, Math.Clamp(0.25f + 0.2f * amount, 0, 1)), R(0.9f, 1.2f));
     }
