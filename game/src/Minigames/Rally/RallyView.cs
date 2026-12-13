@@ -112,7 +112,7 @@ public partial class RallyView : MgView
         return new Vector3(p.X, _chaseY, p.Z);
     }
     private bool _camPlaced;
-    private Vector3 _cvOff;
+    private Vector3 _cvOff, _ovFocus;
     private static float Hd(PartyElephant.Game.Highlights.HeadingFollower f, int id, Vector3 p, float yaw, float rate, bool hold, double dt) => f.Follow(id, new System.Numerics.Vector3(p.X, p.Y, p.Z), yaw, rate, hold, dt);
     private readonly PartyElephant.Game.Highlights.HeadingFollower _hdLead = new(), _hdBattle = new(), _hdOv = new(), _hdGuard = new();
     private readonly Dictionary<int, (Vector3 P, Vector3 V, ulong Frame)> _ab = new();
@@ -692,7 +692,9 @@ public partial class RallyView : MgView
                 float height = Mathf.Clamp(11 + spread * 0.28f, 11, 34);       // a follow helicopter: low enough that the leader stays a real subject
                 _camYaw = Hd(_hdOv, lead.Id, lead.Pos, lead.Yaw, 1.2f, lead.State == 3, dt);
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                var focus = c.Lerp(lead.Pos, 0.85f);
+                var focusRaw = c.Lerp(lead.Pos, 0.85f);
+                _ovFocus = cut || !_camPlaced || (_ovFocus - focusRaw).Length() > 25f ? focusRaw : _ovFocus + (focusRaw - _ovFocus) * Mg.Damp(10f, dt);
+                var focus = _ovFocus;
                 pos = focus - fw * (height * 0.7f) + up * height;
                 look = focus + fw * 4;
                 fov = 54; posRate = 9f; lookRate = 12f;
