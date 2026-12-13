@@ -13,18 +13,40 @@ public sealed class MgMesh
     private readonly List<Vector3> _v = new(), _n = new();
     private readonly List<Color> _c = new();
     private readonly List<Vector2> _uv = new();
+
+    /// <summary>Surface layer for the rally world shader: when &gt; 0 every vertex added from now on gets UV.x = this (1-based texture-array layer, 0 = untextured).</summary>
+    public int Surf;
+    private Vector2 U(Vector2 uv) => Surf > 0 ? new Vector2(9f + Surf, 0) : uv;
     private readonly List<int> _i = new();
 
     public int VertexCount => _v.Count;
 
     /// <summary>Appends surface 0 of <paramref name="mesh"/> transformed by <paramref name="t"/> in colour <paramref name="col"/> (sRGB).</summary>
-    public MgMesh Add(Mesh mesh, Transform3D t, Color col)
+    // primitive meshes are pulled out of the engine once per parameter set; scenes place thousands of them
+    private sealed record Prim(Vector3[] V, Vector3[] N, Vector2[]? Uv, int[]? I);
+    private static readonly Dictionary<string, Prim> PrimCache = new();
+
+    private static Prim Extract(Mesh mesh)
     {
         var arr = mesh.SurfaceGetArrays(0);
-        var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-        var norms = arr[(int)Mesh.ArrayType.Normal].AsVector3Array();
-        var uvs = arr[(int)Mesh.ArrayType.TexUV].VariantType == Variant.Type.PackedVector2Array ? arr[(int)Mesh.ArrayType.TexUV].AsVector2Array() : null;
-        var idx = arr[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.PackedInt32Array ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
+        var uvv = arr[(int)Mesh.ArrayType.TexUV];
+        var idv = arr[(int)Mesh.ArrayType.Index];
+        return new Prim(arr[(int)Mesh.ArrayType.Vertex].AsVector3Array(), arr[(int)Mesh.ArrayType.Normal].AsVector3Array(),
+            uvv.VariantType == Variant.Type.PackedVector2Array ? uvv.AsVector2Array() : null,
+            idv.VariantType == Variant.Type.PackedInt32Array ? idv.AsInt32Array() : null);
+    }
+
+    public MgMesh Add(Mesh mesh, Transform3D t, Color col) => AddPrim(Extract(mesh), t, col);
+
+    private MgMesh AddKeyed(string key, Func<Mesh> make, Transform3D t, Color col)
+    {
+        if (!PrimCache.TryGetValue(key, out var p)) PrimCache[key] = p = Extract(make());
+        return AddPrim(p, t, col);
+    }
+
+    private MgMesh AddPrim(Prim p, Transform3D t, Color col)
+    {
+        var verts = p.V; var norms = p.N; var uvs = p.Uv; var idx = p.I;
         int start = _v.Count;
         var nb = t.Basis.Inverse().Transposed();
         var lc = col.SrgbToLinear();
@@ -33,7 +55,7 @@ public sealed class MgMesh
             _v.Add(t * verts[k]);
             _n.Add((nb * norms[k]).Normalized());
             _c.Add(lc);
-            _uv.Add(uvs is not null && k < uvs.Length ? uvs[k] : Vector2.Zero);
+            _uv.Add(U(uvs is not null && k < uvs.Length ? uvs[k] : Vector2.Zero));
         }
         if (idx is not null) foreach (int k in idx) _i.Add(start + k);
         else for (int k = 0; k < verts.Length; k++) _i.Add(start + k);
@@ -43,13 +65,13 @@ public sealed class MgMesh
     public MgMesh Add(Mesh mesh, Vector3 pos, Color col) => Add(mesh, new Transform3D(Basis.Identity, pos), col);
 
     public MgMesh Box(Vector3 size, Vector3 pos, Color col, Vector3? rotDeg = null) =>
-        Add(new BoxMesh { Size = size }, Xf(pos, rotDeg), col);
+        AddKeyed($"b{size.X}|{size.Y}|{size.Z}", () => new BoxMesh { Size = size }, Xf(pos, rotDeg), col);
 
     public MgMesh Cyl(float rTop, float rBottom, float height, Vector3 pos, Color col, int segs = 20, Vector3? rotDeg = null, bool caps = true) =>
-        Add(new CylinderMesh { TopRadius = rTop, BottomRadius = rBottom, Height = height, RadialSegments = segs, Rings = 1, CapTop = caps, CapBottom = caps }, Xf(pos, rotDeg), col);
+        AddKeyed($"c{rTop}|{rBottom}|{height}|{segs}|{caps}", () => new CylinderMesh { TopRadius = rTop, BottomRadius = rBottom, Height = height, RadialSegments = segs, Rings = 1, CapTop = caps, CapBottom = caps }, Xf(pos, rotDeg), col);
 
     public MgMesh Sphere(float r, Vector3 pos, Color col, Vector3? scale = null, int segs = 16) =>
-        Add(new SphereMesh { Radius = r, Height = r * 2, RadialSegments = segs, Rings = Math.Max(4, segs / 2) },
+        AddKeyed($"s{r}|{segs}", () => new SphereMesh { Radius = r, Height = r * 2, RadialSegments = segs, Rings = Math.Max(4, segs / 2) },
             new Transform3D(Basis.FromScale(scale ?? Vector3.One), pos), col);
 
     public MgMesh Torus(float inner, float outer, Vector3 pos, Color col, Vector3? rotDeg = null, int rings = 28, int segs = 10) =>
@@ -77,7 +99,7 @@ public sealed class MgMesh
                 _v.Add(pos + new Vector3(profile[r].X * ca, profile[r].Y, profile[r].X * sa));
                 _n.Add(new Vector3(n2.X * ca, n2.Y, n2.X * sa).Normalized());
                 _c.Add(lc);
-                _uv.Add(new Vector2(s / (float)segs, r / (float)(rows - 1)));
+                _uv.Add(U(new Vector2(s / (float)segs, r / (float)(rows - 1))));
             }
         }
         for (int r = 0; r < rows - 1; r++)
@@ -98,13 +120,13 @@ public sealed class MgMesh
         var lc = col.SrgbToLinear();
         int s = _v.Count;
         _v.Add(a); _v.Add(b); _v.Add(c);
-        for (int k = 0; k < 3; k++) { _n.Add(n); _c.Add(lc); _uv.Add(Vector2.Zero); }
+        for (int k = 0; k < 3; k++) { _n.Add(n); _c.Add(lc); _uv.Add(U(Vector2.Zero)); }
         _i.Add(s); _i.Add(s + 2); _i.Add(s + 1);
         if (doubleSided)
         {
             s = _v.Count;
             _v.Add(a); _v.Add(b); _v.Add(c);
-            for (int k = 0; k < 3; k++) { _n.Add(-n); _c.Add(lc); _uv.Add(Vector2.Zero); }
+            for (int k = 0; k < 3; k++) { _n.Add(-n); _c.Add(lc); _uv.Add(U(Vector2.Zero)); }
             _i.Add(s); _i.Add(s + 1); _i.Add(s + 2);
         }
         return this;
