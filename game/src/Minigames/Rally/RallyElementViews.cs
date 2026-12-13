@@ -456,7 +456,16 @@ public sealed partial class RallyTrackScene
         }, name);
         node.Position = pos;
         node.Basis = Fwd(dx, dz);
-        var ballMat = new StandardMaterial3D { AlbedoColor = new Color("F4F8FF"), Roughness = 0.7f };
+        // packed snow: a grainy blue-white noise albedo with a bump map, never a plain white sphere
+        var grain = new FastNoiseLite { Frequency = 0.09f, NoiseType = FastNoiseLite.NoiseTypeEnum.Cellular, Seed = 7 };
+        var ballMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color("D6E4F2"), Roughness = 0.82f,
+            AlbedoTexture = new NoiseTexture2D { Noise = grain, Width = 128, Height = 128, Seamless = true, ColorRamp = new Gradient { Colors = new[] { new Color("B9CCE0"), new Color("F2F7FC") }, Offsets = new[] { 0f, 1f } } },
+            NormalEnabled = true, NormalScale = 0.8f,
+            NormalTexture = new NoiseTexture2D { Noise = grain, Width = 128, Height = 128, Seamless = true, AsNormalMap = true, BumpStrength = 4f },
+            Uv1Scale = new Vector3(3, 2, 1),
+        };
         var ball = new MeshInstance3D { Name = name + "_ball", Mesh = new SphereMesh { Radius = e.Radius, Height = e.Radius * 2, RadialSegments = 14, Rings = 7 }, MaterialOverride = ballMat, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
         var shadow = new MeshInstance3D { Name = name + "_ballShadow", Mesh = Mg.GroundQuad(1f), MaterialOverride = Mg.Flat(new Color(Mg.Ink, 0.55f), soft: 0.5f), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         Root.AddChild(ball); Root.AddChild(shadow);

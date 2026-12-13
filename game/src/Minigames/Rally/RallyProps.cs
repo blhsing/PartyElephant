@@ -97,13 +97,20 @@ public static class RallyProps
         return m;
     }
 
+    /// <summary>A festive spectator in a puffy parka: boots, legs, coat (takes the instance tint), scarf, head, bobble hat and cheering arms with mittens.</summary>
     private static MgMesh Person()
     {
         var m = new MgMesh();
-        m.Cyl(0.22f, 0.3f, 0.95f, new Vector3(0, 0.62f, 0), Mg.Cream, 8);          // coat (tinted by the instance colour)
-        m.Sphere(0.22f, new Vector3(0, 1.3f, 0), new Color("FFD7B8"), null, 8);
-        m.Cyl(0.0f, 0.24f, 0.4f, new Vector3(0, 1.6f, 0), Mg.Red, 8).Sphere(0.07f, new Vector3(0, 1.82f, 0), Mg.Snow, null, 6);
-        m.Cyl(0.05f, 0.05f, 0.5f, new Vector3(-0.3f, 1.1f, 0), Mg.Cream, 5, new Vector3(0, 0, 30)).Cyl(0.05f, 0.05f, 0.5f, new Vector3(0.3f, 1.1f, 0), Mg.Cream, 5, new Vector3(0, 0, -30));
+        var dark = new Color("3A3A46"); var skin = new Color("F2C6A0");
+        m.Cyl(0.09f, 0.09f, 0.5f, new Vector3(-0.1f, 0.25f, 0), dark, 6).Cyl(0.09f, 0.09f, 0.5f, new Vector3(0.1f, 0.25f, 0), dark, 6);
+        m.Box(new Vector3(0.14f, 0.1f, 0.24f), new Vector3(-0.1f, 0.05f, 0.04f), new Color("5B3A2A")).Box(new Vector3(0.14f, 0.1f, 0.24f), new Vector3(0.1f, 0.05f, 0.04f), new Color("5B3A2A"));
+        m.Cyl(0.24f, 0.28f, 0.62f, new Vector3(0, 0.82f, 0), Mg.Cream, 8);          // puffy parka (tinted by the instance colour)
+        m.Cyl(0.2f, 0.2f, 0.07f, new Vector3(0, 1.17f, 0), new Color("F4F8FF"), 8);   // fur collar / scarf
+        m.Sphere(0.18f, new Vector3(0, 1.35f, 0), skin, null, 8);
+        m.Sphere(0.2f, new Vector3(0, 1.43f, 0), new Color("D8362F"), new Vector3(1f, 0.75f, 1f), 8);   // bobble hat
+        m.Sphere(0.06f, new Vector3(0, 1.6f, 0), Colors.White, null, 5);
+        m.Cyl(0.065f, 0.065f, 0.5f, new Vector3(-0.38f, 1.2f, 0), Mg.Cream, 5, new Vector3(0, 0, 35)).Cyl(0.065f, 0.065f, 0.5f, new Vector3(0.38f, 1.2f, 0), Mg.Cream, 5, new Vector3(0, 0, -35));
+        m.Sphere(0.07f, new Vector3(-0.5f, 1.45f, 0), new Color("2B6CC4"), null, 5).Sphere(0.07f, new Vector3(0.5f, 1.45f, 0), new Color("2B6CC4"), null, 5);
         return m;
     }
 
