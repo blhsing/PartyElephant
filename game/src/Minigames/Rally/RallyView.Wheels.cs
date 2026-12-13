@@ -12,6 +12,7 @@ public partial class RallyView
         public float Heave;          // the body's bounce (BodyBounce): the wheels, children of the body, are moved back down by it
         public MeshInstance3D? Far;
         public MeshInstance3D[] Wheels = [];
+        public MeshInstance3D?[] FarWheels = [];   // flat wheels drawn with the far body (beyond the near range), posed like the near ones
         public float[] Roll = new float[4];
         public float Steer, YawPrev, SpeedPrev, Bob;
         public bool Init;
@@ -55,13 +56,31 @@ public partial class RallyView
                 rig.Wheels[i] = wi; flash.Add(wi);
             }
             rig.Roll = new float[model.Wheels.Length];
+            rig.FarWheels = new MeshInstance3D?[model.Wheels.Length];
+            if (model.FarWheels.Length == model.Wheels.Length)
+                for (int i = 0; i < model.FarWheels.Length; i++)
+                {
+                    var w = model.FarWheels[i];
+                    var fw = new MeshInstance3D { Name = "WheelFar" + i, Mesh = w.Mesh, MaterialOverride = model.Textured ? null : kartMat, Position = w.Hub, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = layers, VisibilityRangeBegin = RallyKartModel.NearRange, VisibilityRangeBeginMargin = 3f, VisibilityRangeEnd = FarWheelRange };
+                    SetSlotParams(fw, seat);
+                    body.AddChild(fw);
+                    rig.FarWheels[i] = fw; flash.Add(fw);
+                }
         }
         rig.FlashParts = flash.ToArray();
         return rig;
     }
 
     /// <summary>Wheels turn with the ground speed (an angular speed cap keeps a 40 m/s tyre from strobing), the front pair steers with the yaw rate, a hard brake locks them, a little suspension movement.</summary>
-    private static void UpdateWheels(KartRig rig, float speed, float yaw, float dist, double dt, double age, int phase, bool moving)
+    /// <summary>Beyond this the far wheels are not drawn or posed (a tyre is a few pixels).</summary>
+    private const float FarWheelRange = 160f;
+
+    /// <summary>The most a wheel turns in one frame: under a quarter of the spoke spacing of a five-spoke rim, so at any frame rate it reads as turning
+    /// forward, never frozen or backwards (26 rad/s at 20 fps is a whole spoke a frame: the wagon-wheel effect made fast karts look parked).</summary>
+    public const float MaxWheelStep = 0.3f;
+
+    /// <param name="rollDt">Time the wheels roll through this frame (the clip time in a slow-motion replay); negative: <paramref name="dt"/>.</param>
+    private static void UpdateWheels(KartRig rig, float speed, float yaw, float dist, double dt, double age, int phase, bool moving, double rollDt = -1)
     {
         var ws = rig.Wheels;
         if (ws.Length == 0 || dt < 1e-5) return;
@@ -74,17 +93,19 @@ public partial class RallyView
         float decel = (rig.SpeedPrev - speed) / fdt; rig.SpeedPrev = speed;
         bool locked = decel > 24f && speed > 1.5f;                       // a hard brake: the tyres stop turning while the kart still slides
         var model = rig.Model;
-        bool near = dist < RallyKartModel.NearRange + 8f;
+        bool near = dist < RallyKartModel.NearRange + 8f, far = dist > RallyKartModel.NearRange - 8f && dist < FarWheelRange + 4f;
         float amp = Mathf.Clamp(speed / 20f, 0, 1) * 0.014f;
         for (int i = 0; i < ws.Length; i++)
         {
             float w = Math.Min(speed / model.Wheels[i].Radius, 26f);     // rad/s, capped: 26 rad/s is 0.43 rad per frame at 60 fps
-            if (!locked && moving) rig.Roll[i] -= w * fdt;
+            if (!locked && moving) rig.Roll[i] -= Math.Min(w * (rollDt >= 0 ? (float)rollDt : fdt), MaxWheelStep);
             if (rig.Roll[i] < -60f) rig.Roll[i] += 62.831853f;           // keep the float precise
-            if (!near) continue;
+            if (!near && !far) continue;
             var basis = new Basis(Vector3.Up, model.Wheels[i].Front ? rig.Steer : 0f) * new Basis(Vector3.Right, rig.Roll[i]);
             float bob = amp * Mathf.Sin((float)age * 15f + (i + phase) * 1.9f);
-            ws[i].Transform = new Transform3D(basis, model.Wheels[i].Hub + new Vector3(0, bob - rig.Heave, 0));
+            var lift = new Vector3(0, bob - rig.Heave, 0);
+            if (near) ws[i].Transform = new Transform3D(basis, model.Wheels[i].Hub + lift);
+            if (far && i < rig.FarWheels.Length && rig.FarWheels[i] is { } fw) fw.Transform = new Transform3D(basis, model.FarWheels[i].Hub + lift);
         }
     }
 

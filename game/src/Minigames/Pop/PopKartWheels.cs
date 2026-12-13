@@ -20,7 +20,7 @@ public static class PopSurface
 internal sealed class PopWheelRig
 {
     /// <summary>Within <see cref="WheelsNear"/> m (plus hysteresis) the textured near car with turning wheels is drawn, beyond it the flat _lod car (one draw).</summary>
-    public const float WheelsNear = 30f, SprayFar = 105f, TracksNear = 42f;
+    public const float WheelsNear = 70f, SprayFar = 105f, TracksNear = 42f;
 
     private readonly KartWheelModel _m;
     private readonly Node3D _root;
@@ -116,7 +116,8 @@ internal sealed class PopWheelRig
         {
             bool front = _hub[i].Z < 0;
             float sv = _spinVel * (!front && p.State == 1 ? 1.25f : 1f);                // the rear wheels spin more in a drift
-            _spin[i] = Mathf.Wrap(_spin[i] + sv * dt * (_radius[i] > 0 ? r / _radius[i] : 1f), -Mathf.Pi * 2, Mathf.Pi * 2);
+            float step = Mathf.Clamp(sv * dt * (_radius[i] > 0 ? r / _radius[i] : 1f), -0.3f, 0.3f);   // under a quarter spoke a frame: never reads as frozen at a low frame rate
+            _spin[i] = Mathf.Wrap(_spin[i] + step, -Mathf.Pi * 2, Mathf.Pi * 2);
             _tyre[i].Rotation = new Vector3(-_spin[i], 0, 0);
             _pivot[i].Position = new Vector3(_hub[i].X, _hub[i].Y, _hub[i].Z * stretch);
             _pivot[i].Rotation = front ? new Vector3(0, -_steer, 0) : Vector3.Zero;
