@@ -9,7 +9,7 @@ uniform float speed = 6.0;
 uniform float cross_speed = 0.0;
 uniform float width = 9.0;
 uniform vec3 snow : source_color = vec3(0.93, 0.96, 1.0);
-uniform float strength = 0.42;
+uniform float strength = 0.2;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -25,12 +25,12 @@ void fragment() {
 	vec2 perp = vec2(dir.y, -dir.x);
 	float along = dot(p, dir) - clock * sp, across = dot(p, perp);
 	// long thin streaks: noise stretched along the wind, two layers drifting at slightly different speeds
-	float a = vnoise(vec2(across * 2.6, along * 0.16));
-	float b = vnoise(vec2(across * 4.1 + 13.0, (along + clock * sp * 0.25) * 0.24));
-	float wisp = smoothstep(0.62, 0.9, a) * 0.8 + smoothstep(0.7, 0.95, b) * 0.6;
+	float a = vnoise(vec2(across * 4.2, along * 0.12));
+	float b = vnoise(vec2(across * 6.3 + 13.0, (along + clock * sp * 0.25) * 0.24));
+	float wisp = smoothstep(0.7, 0.92, a) * 0.8 + smoothstep(0.78, 0.96, b) * 0.6;
 	// broken up in gusts, faded at the sides of the road
 	float gust = smoothstep(0.25, 0.75, vnoise(vec2(across * 0.25, along * 0.05) + 7.0));
 	float edge = smoothstep(0.0, 1.2, UV.x) * smoothstep(0.0, 1.2, width - UV.x);
 	ALBEDO = snow;
-	ALPHA = clamp(wisp * gust * edge * strength, 0.0, 0.6);
+	ALPHA = clamp(wisp * gust * edge * strength, 0.0, 0.28);
 }

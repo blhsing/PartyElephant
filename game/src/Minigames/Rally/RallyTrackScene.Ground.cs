@@ -377,7 +377,7 @@ public sealed partial class RallyTrackScene
         float sA = m.SAtU(z.U0), sB = m.SAtU(Math.Min(z.U1, uEnd));
         if (sB - sA < 0.3f) return;
         var up = Vector3.Up;
-        float bias = (m.Parent is null ? 0f : 0.035f) + 0.02f;
+        float bias = (m.Parent is null ? 0f : 0.035f) + 0.05f;     // above every painted zone (they stack up to 0.04 m)
         var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var uv2 = new List<Vector2>(); var nrm = new List<Vector3>(); var idx = new List<int>();
         int n = Math.Max(2, (int)MathF.Ceiling((sB - sA) / 1.0f));
         float width = 0;
