@@ -141,6 +141,31 @@ public static class RallyProps
 
     public static bool HasArt(string name) => Get(name).FromGlb;
 
+    private static readonly HashSet<string> Semi = new();
+
+    /// <summary>Gives the prop its own copies of its materials whose camera line-of-sight dissolve stops at <paramref name="floor"/> (the big
+    /// masonry of the tunnel mouths turns semi-transparent in front of the subject and never disappears). Once per prop; other props sharing the
+    /// texture sets keep theirs.</summary>
+    public static void SemiTransparent(string name, float floor)
+    {
+        if (!Semi.Add(name)) return;
+        var p = Get(name);
+        static Mesh Copy(Mesh mesh, float floor)
+        {
+            var copy = (Mesh)mesh.Duplicate();
+            for (int i = 0; i < copy.GetSurfaceCount(); i++)
+                if (copy.SurfaceGetMaterial(i) is ShaderMaterial sm)
+                {
+                    var d = (ShaderMaterial)sm.Duplicate();
+                    d.SetShaderParameter("occlude_floor", floor);
+                    copy.SurfaceSetMaterial(i, d);
+                }
+            return copy;
+        }
+        p.Near = Copy(p.Near, floor);
+        if (p.Far is not null) p.Far = Copy(p.Far, floor);
+    }
+
     /// <summary>Registry names the scene code asks for, mapped to the glb that now carries them (the art set of assets-src/rally/props_manifest.json).</summary>
     private static readonly Dictionary<string, string> Alias = new()
     {

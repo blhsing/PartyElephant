@@ -758,6 +758,7 @@ public partial class RallyView : MgView
         StabilizeY(hlNow, cut, dt, ref pos, ref look);
         pos.Y = Math.Max(pos.Y, _scene.GroundY + 1.4f);
         pos.Y = Math.Max(pos.Y, _scene.Terrain.Height(pos.X, pos.Z) + 1.5f);       // never inside a hill or a drift
+        pos.Y = Math.Max(pos.Y, _scene.MassFloor(pos));                              // nor inside the hill over a tunnel (the bore itself is fine)
         if (!hlNow && _dir.Kind != ShotKind.Grid && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);       // every shot is zoomed to its subject
         if (!_split && _dir.Kind != ShotKind.Grid && started && GuardSubject(hlNow) is { } ks)
             fov = Math.Max(fov, KeepInFrameFov(pos, look, ks.Pos + up * 0.8f));       // a zoomed lens never pushes the subject out of the picture
@@ -770,6 +771,7 @@ public partial class RallyView : MgView
             _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(fov < _cFov ? 12 : 3, dt));       // zooming in follows quickly, zooming out slowly
         }
         if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
+        _cPos.Y = Math.Max(_cPos.Y, _scene.MassFloor(_cPos, 1.2f));
         LimitPan(hlNow, cut, dt);
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         if (!OldCam) { shake *= 0.2f; if (shake.Length() > 0.03f) shake = shake.Normalized() * 0.03f; }       // a few centimetres at most

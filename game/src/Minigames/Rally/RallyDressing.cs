@@ -177,6 +177,7 @@ public sealed partial class RallyTrackScene
     private bool Blocked(float x, float z, float yBase, float height, float radius, bool skipSameDeck, float deckY)
     {
         if (Terrain.InPit(x, z, 0)) return true;
+        if (InTunnelHill(x, z, yBase)) return true;
         foreach (var (c, r) in _zones) { float dx = x - c.X, dz = z - c.Z; if (dx * dx + dz * dz < (r + radius) * (r + radius) && yBase < c.Y + 90) return true; }
         int cx = (int)MathF.Floor(x / 24f), cz = (int)MathF.Floor(z / 24f);
         for (int gx = -2; gx <= 2; gx++)

@@ -39,6 +39,26 @@ public partial class RallyView
         }
         Vector3 P(float s, float d, float y = 0) { var p = m.PositionAt(s, d); return new Vector3(p.X, p.Y + y, p.Z); }
         Vector3 T(float s) { var p = m.PositionAt(s, 0); return new Vector3(p.Tx, 0, p.Tz); }
+        if (Args.Has("rally-tour-tunnels"))
+        {
+            // every tunnel mouth: straight on from the road, a three-quarter view of the headwall and the hill, a high side view of the mass,
+            // and from inside the bore looking out
+            int n = 0;
+            foreach (var t in _scene.TunnelMouths)
+            {
+                var o = t.Out; var rt = new Vector3(-o.Z, 0, o.X);
+                float h = t.Half, c = t.Ceil;
+                stops.Add(new($"tun{n}_front", t.Pos + o * (h * 2.6f + 10f) + up * 3.2f, t.Pos + up * (c * 0.55f), 58));
+                stops.Add(new($"tun{n}_quarter", t.Pos + o * (h * 2.2f + 8f) + rt * (h * 2.4f + 10f) + up * 6f, t.Pos - o * 4f + up * (c * 0.6f), 60));
+                stops.Add(new($"tun{n}_mass", t.Pos - o * 14f + rt * (h * 3.5f + 34f) + up * 16f, t.Pos - o * 14f + up * (c * 0.6f), 60));
+                stops.Add(new($"tun{n}_inside", t.Pos - o * 12f + rt * (h * 0.35f) + up * 1.9f, t.Pos + o * 6f + up * 2.4f, 66));
+                stops.Add(new($"tun{n}_deep", t.Pos - o * 4f - rt * (h * 0.5f) + up * 2.2f, t.Pos - o * 30f + up * (c * 0.45f), 62));
+                n++;
+            }
+            _tour = stops; _tourDir = Args.Value("rally-tour-dir") ?? Path.Combine(Path.GetTempPath(), "rally_tour");
+            Directory.CreateDirectory(_tourDir); _tourDwell = Args.Seconds("rally-tour-sec") ?? 2.2; _tourT = 3.0; _tourIx = 0;
+            Log.Info("rally", $"tour: {stops.Count} tunnel stops -> {_tourDir}"); return;
+        }
         stops.Add(new("start", P(m.StartS - 38, m.PositionAt(m.StartS, 0).Half + 7, 3.2f), P(m.StartS + 6, 0, 3f), 62));
         {
             // the drivers: a close look at the grid from the front-left
@@ -150,6 +170,7 @@ public partial class RallyView
                 _guardShotNo = 5000 + _tourIx;
                 p = ClearView(tk, p, 0.1);
                 p.Y = Math.Max(p.Y, _scene!.Terrain.Height(p.X, p.Z) + 1.5f);
+                p.Y = Math.Max(p.Y, _scene.MassFloor(p));
                 s = s with { Pos = p, Look = l, Fov = FrameFov(p, tk.Pos, fv, 0.22f) };
             }
         }
