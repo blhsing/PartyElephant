@@ -138,8 +138,8 @@ public partial class PopView
                 float gap = (t1.Pos - t2.Pos).Length();
                 float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
                 float yaw = YawFromTo(t1.Pos, t2.Pos) + Mathf.Pi / 2 * side + 0.35f * side;
-                pos = FramePos(mid + up * 0.9f, gap, yaw, 0.3f, 54, 0.62f, 8.5f, 30, out _);
-                look = mid + up * 1.1f;
+                pos = FramePos(mid + up * 1.5f, gap, yaw, 0.3f, 54, 0.62f, 9.5f, 30, out _);
+                look = mid + up * 1.7f;
                 subject = mid; hasSubject = true;
                 fov = 54; posRate = 4.5f; lookRate = 7;
                 label = I18n.T("mgScenes.pop.cam.duel");
@@ -238,7 +238,7 @@ public partial class PopView
         }
 
         // clearance: never inside terrain or props, never blocked
-        if (hasSubject && hlNow) { pos = LimitElevation(LimitDist(pos, subject + up * 1.0f, 12.5f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, 3.2f); }
+        if (hasSubject && hlNow) { pos = LimitElevation(LimitDist(pos, subject + up * 1.0f, 9.5f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, 3.2f); }
         float subjY = hasSubject ? subject.Y : 0;
         if (hasSubject) pos = ClearCamera(pos, subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f));
         else pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.6f);
@@ -274,7 +274,8 @@ public partial class PopView
         var h = new Vector2(p.X, p.Z);
         float lim = R * 0.98f;
         if (h.Length() > lim) { h = h.Normalized() * lim; p.X = h.X; p.Z = h.Y; }
-        p.Y = Mathf.Clamp(p.Y, _scene.HeightAt(p.X, p.Z) + 1.3f, Mathf.Max(30, R * 0.8f));
+        float lo = _scene.HeightAt(p.X, p.Z) + 1.3f;
+        p.Y = Mathf.Clamp(p.Y, lo, Mathf.Max(lo, Mathf.Min(Mathf.Max(30, R * 0.8f), _scene.CeilingAt(p.X, p.Z) - 2.0f)));
         return p;
     }
 
@@ -330,7 +331,7 @@ public partial class PopView
     /// <summary>Pushes a camera out of terrain and in front of terrain that hides the subject: up first, then closer to the subject.</summary>
     private Vector3 ClearCamera(Vector3 pos, Vector3 subject)
     {
-        subject.Y = Mathf.Max(subject.Y, _scene.HeightAt(subject.X, subject.Z) + 0.6f);   // a falling kart is filmed from above the floor
+        subject.Y = Mathf.Max(subject.Y, Mathf.Max(_scene.HeightAt(subject.X, subject.Z) + 0.6f, _scene.CameraSafeY(subject.X, subject.Z) - 0.6f));   // a falling kart is filmed from above the floor
         pos = _scene.PushOut(pos, subject, 0.8f);
         pos.Y = Mathf.Max(pos.Y, _scene.CameraSafeY(pos.X, pos.Z));
         for (int i = 0; i < 7 && !LineOfSight(pos, subject); i++)
@@ -370,7 +371,7 @@ public partial class PopView
         var b = _cam.UnprojectPosition(subject + Vector3.Up * size);
         float vh = Hud2D.Size.Y > 1 ? Hud2D.Size.Y : 1080;
         float frac = Mathf.Abs(a.Y - b.Y) / vh;
-        bool occ = !LineOfSight(_cam.GlobalPosition, new Vector3(subject.X, Mathf.Max(subject.Y, _scene.HeightAt(subject.X, subject.Z)) + 1.2f, subject.Z));
+        bool occ = !LineOfSight(_cam.GlobalPosition, new Vector3(subject.X, Mathf.Max(subject.Y + 1.2f, _scene.CameraSafeY(subject.X, subject.Z) - 0.6f), subject.Z));
         _statSubjectFrames++;
         if (occ && _occLogs++ < 12) Log.Info("pop", $"occluded: shot={kind} cam=({_cam.GlobalPosition.X:0.0},{_cam.GlobalPosition.Y:0.0},{_cam.GlobalPosition.Z:0.0}) subj=({subject.X:0.0},{subject.Y:0.0},{subject.Z:0.0}) ground={_scene.HeightAt(subject.X, subject.Z):0.0} replay={ReplayShown}");
         if (frac < 0.08f) _statUnder8++;

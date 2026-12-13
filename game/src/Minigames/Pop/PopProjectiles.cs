@@ -42,6 +42,7 @@ public sealed partial class PopProjectileLayer : Node3D
         Name = "PopProjectiles";
         AddChild(_root);
         _fx = new MgParticles(900) { Layers = layer };
+        PopFx.NearFade(_fx);
         AddChild(_fx);
     }
 
@@ -53,9 +54,79 @@ public sealed partial class PopProjectileLayer : Node3D
         return m;
     }
 
+    /// <summary>Near-camera dissolve of every projectile material (dithered, so no sorting): gone closer than 0.8 m, whole from 2.5 m.</summary>
+    public const float FadeNear = 0.8f, FadeFar = 2.5f;
+    private static T NearFade<T>(T m) where T : BaseMaterial3D
+    {
+        m.DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelDither;
+        m.DistanceFadeMinDistance = FadeNear; m.DistanceFadeMaxDistance = FadeFar;
+        return m;
+    }
+
+    private static ShaderMaterial? _snowMat;
+    /// <summary>Packed snow with relief (shaders/pop_snowball): thrown snowballs and the orbiting ones of <see cref="PopKartRig"/>.</summary>
+    public static ShaderMaterial SnowballMaterial
+    {
+        get
+        {
+            if (_snowMat is not null && GodotObject.IsInstanceValid(_snowMat)) return _snowMat;
+            _snowMat = Mg.Mat("pop_snowball", ("fade_near", FadeNear), ("fade_far", FadeFar));
+            if (PbrLib.Tex("snow006", "color") is { } t) { _snowMat.SetShaderParameter("snow_tex", t); _snowMat.SetShaderParameter("has_tex", true); }
+            return _snowMat;
+        }
+    }
+
+    private static readonly Dictionary<float, ArrayMesh> SnowMeshes = new();
+    /// <summary>A hand-packed snowball of radius <paramref name="r"/>: a sphere with a few broad dents and lumps (deterministic noise), smooth normals.</summary>
+    public static ArrayMesh SnowballMesh(float r)
+    {
+        if (SnowMeshes.TryGetValue(r, out var m)) return m;
+        const int segs = 22, rings = 14;
+        var v = new List<Vector3>(); var idx = new List<int>();
+        var rnd = new Random(31);
+        var bumps = new (Vector3 Dir, float Amp, float Width)[9];
+        for (int i = 0; i < bumps.Length; i++)
+        {
+            var d = new Vector3((float)rnd.NextDouble() * 2 - 1, (float)rnd.NextDouble() * 2 - 1, (float)rnd.NextDouble() * 2 - 1).Normalized();
+            bumps[i] = (d, (i % 3 == 0 ? -1f : 1f) * (0.05f + 0.06f * (float)rnd.NextDouble()), 0.55f + 0.5f * (float)rnd.NextDouble());
+        }
+        for (int i = 0; i <= rings; i++)
+        {
+            float th = Mathf.Pi * i / rings;
+            for (int s = 0; s <= segs; s++)
+            {
+                float ph = Mathf.Tau * s / segs;
+                var d = new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph));
+                float k = 1f;
+                foreach (var b in bumps) { float c = d.Dot(b.Dir); if (c > 1f - b.Width) k += b.Amp * Mathf.Pow((c - (1f - b.Width)) / b.Width, 2f); }
+                v.Add(d * r * k);
+            }
+        }
+        for (int i = 0; i < rings; i++)
+            for (int s = 0; s < segs; s++)
+            {
+                int a = i * (segs + 1) + s, b = a + 1, c = a + segs + 1, e = c + 1;
+                idx.Add(a); idx.Add(c); idx.Add(b); idx.Add(b); idx.Add(c); idx.Add(e);
+            }
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        foreach (var p in v) st.AddVertex(p);
+        foreach (var i in idx) st.AddIndex(i);
+        st.GenerateNormals();
+        m = st.Commit();
+        return SnowMeshes[r] = m;
+    }
+
+    /// <summary>Optional camera position for the near cull (the view may set it each frame; otherwise the layer asks its viewport's current camera).
+    /// A solid projectile whose body comes within <see cref="CullMargin"/> m of the camera is hidden outright (the dither fade covers the rest).</summary>
+    public Vector3? CameraPos { get; set; }
+    public const float CullMargin = 0.6f;
+
+    private static float CullRadius(int ty) => ty switch { 1 => 0.45f, 2 => 0.45f, 3 => 0.7f, 5 => 0.9f, 7 => 0.55f, 10 => 0.8f, _ => -1f };
+
     private static StandardMaterial3D Std(Color c, float rough = 0.5f, float metal = 0f, bool vertex = false, float emit = 0f)
     {
-        var m = new StandardMaterial3D { AlbedoColor = c, Roughness = rough, Metallic = metal, VertexColorUseAsAlbedo = vertex };
+        var m = NearFade(new StandardMaterial3D { AlbedoColor = c, Roughness = rough, Metallic = metal, VertexColorUseAsAlbedo = vertex });
         if (emit > 0) { m.EmissionEnabled = true; m.Emission = c; m.EmissionEnergyMultiplier = emit; }
         return m;
     }
@@ -87,7 +158,7 @@ public sealed partial class PopProjectileLayer : Node3D
         _root.AddChild(s.Node);
         switch (ty)
         {
-            case 1: Mi(s.Node, new SphereMesh { Radius = 0.42f, Height = 0.84f, RadialSegments = 18, Rings = 10 }, PbrLib.Mat("powderSnowDrift", world: false), null, true); break;
+            case 1: Mi(s.Node, SnowballMesh(0.42f), SnowballMaterial, null, true); break;
             case 2: BuildRobin(s); break;
             case 3: BuildBomb(s); break;
             case 4:
@@ -115,7 +186,7 @@ public sealed partial class PopProjectileLayer : Node3D
             {
                 var d = Mi(s.Node, new CylinderMesh { TopRadius = 7.5f, BottomRadius = 7.5f, Height = 0.08f, RadialSegments = 56, Rings = 1, CapBottom = false }, M("rink", () =>
                 {
-                    var m = (StandardMaterial3D)PbrLib.Mat("frozenPondIcePlate", world: true).Duplicate();
+                    var m = NearFade((StandardMaterial3D)PbrLib.Mat("frozenPondIcePlate", world: true).Duplicate());
                     m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.AlbedoColor = new Color(0.72f, 0.88f, 1f, 0.82f); m.Roughness = 0.04f; return m;
                 }));
                 var rim = Mi(s.Node, new TorusMesh { InnerRadius = 7.3f, OuterRadius = 7.6f, Rings = 56, RingSegments = 6 }, M("rinkrim", () => Std(new Color("F4FAFF"), 0.5f)));
@@ -253,6 +324,16 @@ public sealed partial class PopProjectileLayer : Node3D
             foreach (var s in list)
                 if (s.Active && !s.Used) { s.Active = false; s.Node.Visible = false; }
         Active = active;
+        // near cull: a snowball (or anything solid) at the lens would fill the frame
+        var cam = CameraPos ?? (IsInsideTree() && GetViewport()?.GetCamera3D() is { } c3 ? c3.GlobalPosition : (Vector3?)null);
+        if (cam is { } cp)
+            foreach (var list in _pools.Values)
+                foreach (var s in list)
+                {
+                    if (!s.Active) continue;
+                    float rad = CullRadius(s.Ty);
+                    if (rad > 0 && s.Node.GlobalPosition.DistanceTo(cp) < rad + CullMargin) s.Node.Visible = false;
+                }
     }
 
     private void Animate(Slot s, in PopProj p, Vector3 pos, Vector3 delta, double age, float dt)

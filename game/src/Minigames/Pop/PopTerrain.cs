@@ -228,6 +228,35 @@ public sealed partial class PopArenaScene
                         }
                 mask[j * N + i] = ok ? 1f : 0f;
             }
+        // plateau mask: raised terrain floors away from their edges, ramps, the gingerbread roof and elements (gentle powder relief up there too)
+        var pmask = new float[N * N];
+        for (int j = 2; j < N - 2; j++)
+            for (int i = 2; i < N - 2; i++)
+            {
+                int k = j * N + i;
+                float h0 = sim[k];
+                if (h0 < 0.5f) continue;
+                float x = -_ext + i * _cell, z = -_ext + j * _cell;
+                bool ok = !InFootprint(x, z);
+                foreach (var r in Model.Ramps) if (ok && RampH(r, x, z, out _)) ok = false;
+                foreach (var sp in Model.Spirals) if (ok && SpiralH(sp, x, z, out _)) ok = false;
+                foreach (var f in Model.Floors) if (ok && (f.Material.StartsWith("gingerbread") || !TerrainFloor(f)) && PopGeom.Contains(f, x, z, 1.5f)) ok = false;
+                for (int dj = -2; dj <= 2 && ok; dj++)
+                    for (int di = -2; di <= 2; di++) if (MathF.Abs(sim[(j + dj) * N + i + di] - h0) > 0.01f) { ok = false; break; }
+                pmask[k] = ok ? 1f : 0f;
+            }
+        for (int pass = 0; pass < 2; pass++)
+        {
+            var p2 = new float[N * N];
+            for (int j = 1; j < N - 1; j++)
+                for (int i = 1; i < N - 1; i++)
+                {
+                    float s = 0;
+                    for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) s += pmask[(j + dj) * N + i + di];
+                    p2[j * N + i] = pmask[j * N + i] > 0 ? s / 9f : 0f;
+                }
+            pmask = p2;
+        }
         for (int pass = 0; pass < 2; pass++)
         {
             var m2 = new float[N * N];
@@ -251,22 +280,24 @@ public sealed partial class PopArenaScene
         // ---- relief: dunes, wind ripples, banks around the pond, knolls
         _rel = new float[N * N]; _h = new float[N * N];
         var knolls = new List<(float X, float Z, float R, float H)>();
-        for (int k = 0; k < 26; k++)
+        for (int k = 0; k < 34; k++)
         {
             float a = PopNoise.Hash(k, 1.3f) * MathF.Tau, rad = (0.36f + 0.62f * PopNoise.Hash(k, 7.7f)) * R;
-            knolls.Add((MathF.Sin(a) * rad, -MathF.Cos(a) * rad, 3.5f + 5f * PopNoise.Hash(k, 3.3f), 0.18f + 0.28f * PopNoise.Hash(k, 9.1f)));
+            knolls.Add((MathF.Sin(a) * rad, -MathF.Cos(a) * rad, 3.5f + 5f * PopNoise.Hash(k, 3.3f), 0.26f + 0.4f * PopNoise.Hash(k, 9.1f)));
         }
         for (int j = 0; j < N; j++)
             for (int i = 0; i < N; i++)
             {
                 int k = j * N + i;
                 float x = -_ext + i * _cell, z = -_ext + j * _cell, rr = MathF.Sqrt(x * x + z * z);
-                float dune = 0.05f + 0.17f * PopNoise.Fbm(x * 0.075f, z * 0.075f) + 0.035f * MathF.Sin(x * 0.55f + 2.2f * PopNoise.Value(x * 0.1f, z * 0.1f) * 6f) * PopNoise.Value(x * 0.06f, z * 0.06f);
-                float bank = 0.22f * MathF.Exp(-MathF.Pow((rr - 32.5f) / 2.4f, 2));
+                // powder relief (Rally's drifted snow field, scaled to kart height): broad dunes, wind-carved crests, the pond banks, knolls
+                float dune = 0.07f + 0.27f * PopNoise.Fbm(x * 0.07f, z * 0.07f) + 0.07f * MathF.Sin(x * 0.55f + 2.2f * PopNoise.Value(x * 0.1f, z * 0.1f) * 6f) * PopNoise.Value(x * 0.06f, z * 0.06f)
+                    + 0.05f * PopNoise.Value(x * 0.45f + 3f, z * 0.45f);
+                float bank = 0.3f * MathF.Exp(-MathF.Pow((rr - 32.5f) / 2.4f, 2));
                 float kn = 0;
                 foreach (var kl in knolls) { float dx = x - kl.X, dz = z - kl.Z, d2 = dx * dx + dz * dz; if (d2 < kl.R * kl.R * 9) kn += kl.H * MathF.Exp(-d2 / (kl.R * kl.R)); }
                 float rimLift = rr > R - 4f ? 0.12f * Mathf.Clamp((rr - (R - 4f)) / 3f, 0, 1) : 0f;
-                float rel = mask[k] * (dune + bank + kn * 0.8f + rimLift);
+                float rel = mask[k] * (dune + bank + kn * 0.9f + rimLift) + pmask[k] * (0.05f + 0.16f * PopNoise.Fbm(x * 0.11f + 4f, z * 0.11f));
                 _rel[k] = rel;
                 _h[k] = simV[k] + rel;
             }
@@ -300,6 +331,19 @@ public sealed partial class PopArenaScene
                 // normal from central differences of the visual surface
                 float hl = _h[j * N + Math.Max(i - 1, 0)], hr = _h[j * N + Math.Min(i + 1, N - 1)], hu = _h[Math.Max(j - 1, 0) * N + i], hd = _h[Math.Min(j + 1, N - 1) * N + i];
                 norms[k] = new Vector3(hl - hr, 2f * _cell, hu - hd).Normalized();
+            }
+        // steep faces (hill sides, ledge walls): jitter the vertices sideways so the outline reads as a natural, wind-shaped bank, not a blurred step
+        for (int j = 1; j < N - 1; j++)
+            for (int i = 1; i < N - 1; i++)
+            {
+                int k = j * N + i;
+                float gx = (_h[k + 1] - _h[k - 1]) / (2f * _cell), gz = (_h[k + N] - _h[k - N]) / (2f * _cell);
+                float g = MathF.Sqrt(gx * gx + gz * gz);
+                if (g < 0.6f) continue;
+                float x = verts[k].X, z = verts[k].Z;
+                float n = (PopNoise.Fbm(x * 0.35f + 2f, z * 0.35f) - 0.5f) * 2f;
+                float amt = Math.Clamp((g - 0.6f) / 1.2f, 0f, 1f) * 0.42f * _cell;
+                verts[k] += new Vector3(-gx / g * n * amt, 0.12f * n * amt, -gz / g * n * amt);
             }
         var idx = new List<int>(N * N * 6);
         for (int j = 0; j < N - 1; j++)

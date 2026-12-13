@@ -171,8 +171,24 @@ public sealed partial class PopArenaScene
         var (mx, mz, dx, dz) = e.Rt.Muzzle();
         float yaw = MathF.Atan2(dx, dz);
         var pos = new Vector3(mx - dx * 1.6f, Gy(e), mz - dz * 1.6f);
-        var root = Prop("tinCannon", pos, yaw, new Vector3(1.2f, 1.2f, 1.2f));
-        var barrel = root.GetNodeOrNull<Node3D>("Barrel");
+        Node3D root; Node3D? barrel;
+        var barrelBase = new Vector3(0, 1.25f, 0);
+        if (GlbProp.Exists("wk_snowball_cannon"))
+        {
+            // the art's snowball cannon (muzzle toward +Z like the stand-in): carriage and snowball bundle static, the barrel recoils
+            root = new Node3D { Name = "SnowballCannon", Position = pos, Rotation = new Vector3(0, yaw, 0), Scale = new Vector3(1.15f, 1.15f, 1.15f) };
+            _geo.AddChild(root);
+            GlbPart("wk_snowball_cannon", null, ["Barrel"], Transform3D.Identity, root, "Carriage");
+            barrel = GlbPart("wk_snowball_cannon", "Barrel", null, Transform3D.Identity, root, "Barrel");
+            if (barrel is not null) barrelBase = barrel.Position;
+            _fade.AddNode(root, pos + new Vector3(0, 1.2f, 0), 2.4f);
+            _occ.Add(OccluderVolume.Cylinder(pos.X, pos.Z, 1.6f, pos.Y - 0.5f, pos.Y + 2.3f));
+        }
+        else
+        {
+            root = Prop("tinCannon", pos, yaw, new Vector3(1.2f, 1.2f, 1.2f));
+            barrel = root.GetNodeOrNull<Node3D>("Barrel");
+        }
         var flash = AddMi(_geo, "MuzzleFlash", new SphereMesh { Radius = 0.7f, Height = 1.4f, RadialSegments = 10, Rings = 5 },
             new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1.4f, 1.2f, 0.8f, 0.9f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha }, false);
         flash.Position = new Vector3(mx, Gy(e) + 1.5f, mz);
@@ -182,7 +198,7 @@ public sealed partial class PopArenaScene
         {
             float rel = f.Ck - e.Rt.Phase * p;
             float a = rel < 0 ? 99f : rel - MathF.Floor(rel / p) * p;
-            if (barrel is not null) barrel.Position = new Vector3(0, 1.25f, -0.6f * MathF.Exp(-a * 7f) * (a < 1.2f ? 1f : 0f));
+            if (barrel is not null) barrel.Position = barrelBase + new Vector3(0, 0, -0.6f * MathF.Exp(-a * 7f) * (a < 1.2f ? 1f : 0f));
             flash.Visible = a < 0.16f;
             float s = 0.5f + a * 8f; flash.Scale = new Vector3(s, s, s);
         });
@@ -533,7 +549,7 @@ public sealed partial class PopArenaScene
         {
             var local = mi.Transform; var parent = mi.GetParent() as Node3D;
             while (parent is not null && parent != src) { local = parent.Transform * local; parent = parent.GetParent() as Node3D; }
-            var mm = AddMulti(_geo, "ItemBoxes_" + _boxParts.Count, mi.Mesh, mi.MaterialOverride ?? mi.GetActiveMaterial(0)!, n, false);
+            var mm = AddMulti(_geo, "ItemBoxes_" + _boxParts.Count, mi.Mesh, mi.MaterialOverride, n, false);
             _boxParts.Add(mm); _boxLocal.Add(local);
         }
         src.Free();

@@ -18,7 +18,8 @@ public static class PopSurface
 /// </summary>
 internal sealed class PopWheelRig
 {
-    public const float WheelsNear = 55f, SprayFar = 105f, TracksNear = 42f;
+    /// <summary>Within <see cref="WheelsNear"/> m (plus hysteresis) the textured near car with turning wheels is drawn, beyond it the flat _lod car (one draw).</summary>
+    public const float WheelsNear = 30f, SprayFar = 105f, TracksNear = 42f;
 
     private readonly KartWheelModel _m;
     private readonly Node3D _root;
@@ -37,10 +38,10 @@ internal sealed class PopWheelRig
     /// <summary>Wheel meshes exist and are currently shown (near the camera).</summary>
     public bool Shown { get; private set; }
     public bool HasMeshes => _m.HasWheels;
-    public Mesh BodyMesh => _m.HasWheels ? _m.Body : _m.Baked.Body;
-    public Mesh? HullMesh => _m.HasWheels ? _m.Outline : _m.Baked.Outline;
-    public Mesh BakedBody => _m.Baked.Body;
-    public Mesh? BakedHull => _m.Baked.Outline;
+    public Mesh BodyMesh => _m.HasWheels ? _m.Body : _m.Far;
+    public Mesh? HullMesh => _m.Outline;
+    public Mesh BakedBody => _m.Far;
+    public Mesh? BakedHull => _m.Outline;
 
     public PopWheelRig(Node3D root, KartWheelModel model, Material paint, Material hullMat, int car, Action<MeshInstance3D> initParams)
     {
@@ -52,7 +53,7 @@ internal sealed class PopWheelRig
                 var w = model.Wheels[i];
                 _hub[i] = w.Hub; _radius[i] = w.Radius; _width[i] = w.Width;
                 _pivot[i] = new Node3D { Name = "Wheel" + w.Name, Position = w.Hub, Visible = false };
-                _tyre[i] = new MeshInstance3D { Name = "Tyre", Mesh = w.Tyre, MaterialOverride = paint, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                _tyre[i] = new MeshInstance3D { Name = "Tyre", Mesh = w.Tyre, MaterialOverride = model.NeedsOverride ? paint : null, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                 initParams(_tyre[i]);
                 _pivot[i].AddChild(_tyre[i]);
                 if (w.Outline is not null)
@@ -97,6 +98,7 @@ internal sealed class PopWheelRig
         {
             target = v / r;
             if (p.Boost) target = target * 1.35f + Mathf.Sign(v == 0 ? 1 : v) * 5f;      // spin up: the tyres claw at the snow
+            target = Mathf.Clamp(target, -26f, 26f);                                       // as Rally: 26 rad/s (0.43 rad a frame) keeps the textured rims from strobing
             _spinVel = Mathf.Lerp(_spinVel, target, 1f - Mathf.Exp(-(p.Boost ? 6f : 14f) * dt));
         }
         else if (p.State == 3) _spinVel *= Mathf.Exp(-7f * dt);                        // falling: they stop

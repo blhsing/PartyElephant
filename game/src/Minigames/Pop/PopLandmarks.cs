@@ -50,6 +50,7 @@ public sealed partial class PopArenaScene
     private void Scatter(string model, IReadOnlyList<Transform3D> xf, string name, IReadOnlyList<Color>? tint = null, bool shadow = true, float fadeR = 0f, float fadeH = 0f)
     {
         if (xf.Count == 0) return;
+        if (ScatterGlb(model, xf, name, tint, shadow, fadeR, fadeH)) return;
         var src = ModelRegistry.Create(model);
         int k = 0;
         var fmms = new List<MultiMeshInstance3D>(); var flocal = new List<Transform3D>();
@@ -58,8 +59,7 @@ public sealed partial class PopArenaScene
             var local = mi.Transform;
             var parent = mi.GetParent() as Node3D;
             while (parent is not null && parent != src) { local = parent.Transform * local; parent = parent.GetParent() as Node3D; }
-            var mat = mi.MaterialOverride ?? mi.GetActiveMaterial(0);
-            var mm = AddMulti(_geo, $"{name}_{k++}", mi.Mesh, mat!, xf.Count, shadow);
+            var mm = AddMulti(_geo, $"{name}_{k++}", mi.Mesh, mi.MaterialOverride, xf.Count, shadow);
             fmms.Add(mm); flocal.Add(local);
             for (int i = 0; i < xf.Count; i++)
             {
@@ -98,7 +98,7 @@ public sealed partial class PopArenaScene
             _landmarks.Add((l.Id, new Vector3(l.X, l.Y + (l.Kind is "giantHand" ? 0 : 0), l.Z)));
 
         // the tree and the carousel
-        var treeN = Prop("christmasTree", new Vector3(0, 0.4f, 0));
+        var treeN = Prop("christmasTree", new Vector3(0, 0.38f, 0));
         _fade.AddNode(treeN, new Vector3(0, 12f, 0), 9.5f);
         _occ.Add(OccluderVolume.Cylinder(0, 0, 4.2f, 0f, 24f));
         BuildCarousel();
@@ -118,6 +118,15 @@ public sealed partial class PopArenaScene
         if (Model.Elements.Any(e => e.Code == PopEl.Train))
             foreach (var l in ldata.Where(l => l.Kind == "trainTunnel"))
             {
+                if (GlbNode("trainTunnel", new Vector3(l.X, HeightAt(l.X, l.Z) - 0.05f, l.Z), 0f, new Vector3(TunnelScale, TunnelScale, TunnelScale)) is { } gt)
+                {
+                    // the Snow Globe tunnel portal (8 x 6 x 4 m art, opening along Z) at train scale: jambs and lintel are camera solids
+                    _fade.AddNode(gt, new Vector3(l.X, 4.5f, l.Z), 7.5f);
+                    float s = TunnelScale;
+                    for (int sd = -1; sd <= 1; sd += 2) _occ.Add(OccluderVolume.Box(l.X + sd * 3.05f * s, l.Z, 0f, 0.95f * s, 2.0f * s, 0f, 6.0f * s));
+                    _occ.Add(OccluderVolume.Box(l.X, l.Z, 0f, 4.0f * s, 2.0f * s, 4.4f * s, 6.0f * s));
+                    continue;
+                }
                 var tn = Prop("trainTunnel", new Vector3(l.X, HeightAt(l.X, l.Z) - 0.05f, l.Z), 0f, new Vector3(1.15f, 1.15f, 1.15f));
                 _fade.AddNode(tn, new Vector3(l.X, 6f, l.Z), 8f);
                 for (int sd = -1; sd <= 1; sd += 2) _occ.Add(OccluderVolume.Box(l.X + sd * 5.75f, l.Z, 0f, 1.5f, 1.8f, 0f, 8.4f));
@@ -126,9 +135,19 @@ public sealed partial class PopArenaScene
 
         var work = ldata.FirstOrDefault(l => l.Kind == "elfWorkshop");
         if (work is not null && R >= 80f) {
-            var wn = Prop("elfWorkshop", new Vector3(work.X - 1.0f, 0, work.Z));
-            _fade.AddNode(wn, new Vector3(work.X - 1f, 5f, work.Z), 9f);
-            _occ.Add(OccluderVolume.Box(work.X - 1f, work.Z, 0f, 3.3f, 7.3f, 0f, 10.8f));
+            if (GlbNode("workshop", new Vector3(work.X - 0.4f, HeightAt(work.X, work.Z) - 0.1f, work.Z + 1f), MathF.PI / 2f) is { } gw)
+            {
+                // the toy factory, scaled to the crag foot, front (forecourt) toward the arena; walls and towers are camera solids
+                var b = AabbOf(gw);
+                _fade.AddNode(gw, b.GetCenter(), Math.Max(b.Size.X, b.Size.Z) * 0.5f);
+                AddBoxSolids(b, 0.6f);
+            }
+            else
+            {
+                var wn = Prop("elfWorkshop", new Vector3(work.X - 1.0f, 0, work.Z));
+                _fade.AddNode(wn, new Vector3(work.X - 1f, 5f, work.Z), 9f);
+                _occ.Add(OccluderVolume.Box(work.X - 1f, work.Z, 0f, 3.3f, 7.3f, 0f, 10.8f));
+            }
         }
 
         foreach (var f in Model.Floors)
@@ -142,7 +161,14 @@ public sealed partial class PopArenaScene
                     Prop("logBridge", new Vector3(f.X, f.Y, f.Z), -f.Heading + (swap ? MathF.PI / 2 : 0f), new Vector3(across / 3.05f, 1f, along / 14.3f));
                     break;
                 }
-                case "stack": { var mn = Prop("giftMound", new Vector3(f.X, 0, f.Z)); _occ.Add(OccluderVolume.Box(f.X, f.Z, -f.Heading, f.Hx, f.Hz, 0f, f.Y - 0.1f)); break; }
+                case "stack":
+                {
+                    if (!BuildGlbMound(f)) Prop("giftMound", new Vector3(f.X, 0, f.Z));
+                    _occ.Add(OccluderVolume.Box(f.X, f.Z, -f.Heading, f.Hx, f.Hz, 0f, f.Y - 0.1f));
+                    // the presents banked around the block are solid too (a camera must not sit inside a parcel)
+                    _occ.Add(OccluderVolume.Box(f.X, f.Z, -f.Heading, f.Hx + 2.6f, f.Hz + 2.6f, 0f, MathF.Max(1.5f, f.Y - 1.9f)));
+                    break;
+                }
             }
             if (f.Id == "fallsShelf")
             {
@@ -221,6 +247,7 @@ public sealed partial class PopArenaScene
         var disc = Model.Elements.FirstOrDefault(e => e.Code == PopEl.Disc);
         _carouselSpin = new Node3D { Name = "Carousel", Position = new Vector3(0, 0, 0) };
         _geo.AddChild(_carouselSpin);
+        if (BuildGlbCarousel(disc)) return;
         var deck = ModelRegistry.Create("carousel");
         SetLayers(deck);
         _carouselSpin.AddChild(deck);
@@ -265,6 +292,12 @@ public sealed partial class PopArenaScene
         Color[] rib = [new("F8E7B0"), new("F2F2F2"), new("E9B42B"), new("F8E7B0")];
         var wallsAll = new PropParts();
         var rocks = new List<Transform3D>();
+        // the art's gift-wall module (two wrapped parcels with bows, 4 x 3 x 1 m) and cardboard module (4 x 3 x 0.5 m)
+        Aabb? giftWall = null, cardWall = null;
+        if (ModelRegistry.CreateGlb("giftWall") is { } gw0) { var m0 = (MeshInstance3D)gw0.GetChild(0); giftWall = m0.Transform * m0.Mesh.GetAabb(); gw0.Free(); }
+        Mesh? cardMesh = null; var cardXf = Transform3D.Identity;
+        if (ModelRegistry.CreateGlb("cardboardWall") is { } cw0) { var m0 = (MeshInstance3D)cw0.GetChild(0); cardWall = m0.Transform * m0.Mesh.GetAabb(); cardMesh = m0.Mesh; cardXf = m0.Transform; cw0.Free(); }
+        var wallXf = new List<Transform3D>(); var wallTint = new List<Color>();
         for (int i = 0; i < Model.Solids.Length; i++)
         {
             var s = Model.Solids[i];
@@ -296,7 +329,24 @@ public sealed partial class PopArenaScene
             var p = new PropParts();
             bool xLong = s.Hx >= s.Hz;
             float len = 2f * MathF.Max(s.Hx, s.Hz), thick = 2f * MathF.Min(s.Hx, s.Hz);
-            if (s.Breakable)
+            // every wall is a camera solid (no camera inside or right behind a parcel)
+            _occ.Add(OccluderVolume.Box(s.X, s.Z, -s.Heading, s.Hx + (s.Hx < s.Hz ? 0.35f : 0f), s.Hz + (s.Hz < s.Hx ? 0.35f : 0f), s.Y0, s.Y1 + 0.3f));
+            if (s.Breakable && cardWall is { } cb)
+            {
+                // cardboard cells (~4 m) as one multimesh per wall: the wall still breaks as a single node
+                int cells = Math.Max(1, (int)MathF.Round(len / 4f));
+                float cl = len / cells;
+                var cxf = new List<Transform3D>();
+                for (int k = 0; k < cells; k++)
+                {
+                    float t = (k + 0.5f) * cl - len / 2f;
+                    var scl = new Vector3(cl / cb.Size.X, h / cb.Size.Y, thick * 1.5f / cb.Size.Z);
+                    var cell = new Transform3D(new Basis(Vector3.Up, xLong ? 0f : MathF.PI / 2f) * Basis.FromScale(scl), xLong ? new Vector3(t, 0, 0) : new Vector3(0, 0, t));
+                    cxf.Add(cell * cardXf);
+                }
+                StaticMulti(node, "Cardboard", cardMesh!, cxf, null, GeometryInstance3D.ShadowCastingSetting.On);
+            }
+            else if (s.Breakable)
             {
                 p.For("cardboardCorrugated").Box(xLong ? new Vector3(len, h, thick * 1.5f) : new Vector3(thick * 1.5f, h, len), new Vector3(0, h / 2, 0), new Color("FFFFFF"));
                 var tape = p.For("@paper");
@@ -334,6 +384,23 @@ public sealed partial class PopArenaScene
                 AddSolidNode(node, i);
                 continue;
             }
+            else if (giftWall is { } gb)
+            {
+                // a row of the art's gift-wall modules, stretched to the wall (cell ~4 m), alternately flipped so the bows do not repeat
+                int cells = Math.Max(1, (int)MathF.Round(len / 4f));
+                float cl = len / cells;
+                for (int k = 0; k < cells; k++)
+                {
+                    float t = (k + 0.5f) * cl - len / 2f;
+                    var lp = xLong ? new Vector3(t, 0, 0) : new Vector3(0, 0, t);
+                    var wp = new Vector3(s.X, s.Y0 - 0.02f, s.Z) + new Basis(Vector3.Up, -s.Heading) * lp;
+                    float yaw = -s.Heading + (xLong ? 0f : MathF.PI / 2f) + ((k + i) % 2 == 0 ? 0f : MathF.PI);
+                    var scl = new Vector3(cl / gb.Size.X * 1.01f, h / gb.Size.Y, MathF.Max(1f, thick * 1.4f) / gb.Size.Z);
+                    wallXf.Add(new Transform3D(new Basis(Vector3.Up, yaw) * Basis.FromScale(scl), wp));
+                    float v = 0.9f + 0.1f * PopNoise.Hash(k, i);
+                    wallTint.Add(new Color(v, v, v));
+                }
+            }
             else
             {
                 // stacked presents in a row
@@ -355,11 +422,12 @@ public sealed partial class PopArenaScene
             }
             if (plain) { node.Free(); continue; }
             var mesh = p.Build("Wall");
-            node.AddChild(mesh);
+            if (mesh.GetChildCount() > 0) node.AddChild(mesh); else mesh.Free();
             AddSolidNode(node, i);
             _solidNode[i] = node;
         }
         var wallNode = wallsAll.Build("Walls"); SetLayers(wallNode); _geo.AddChild(wallNode); DrawStats += CountMeshes(wallNode);
+        if (wallXf.Count > 0) ScatterGlb("giftWall", wallXf, "GiftWalls", wallTint, true, 0f, 0f, boxShadow: true);
         if (rocks.Count > 0) { Scatter("boulder", rocks, "SolidRocks"); }
         _updaters.Add(UpdateSolids);
     }
@@ -410,7 +478,7 @@ public sealed partial class PopArenaScene
             float a = MathF.Tau * (i + (float)rnd.NextDouble() * 0.6f) / n;
             float r = R - 0.9f - (float)rnd.NextDouble() * 1.3f;
             float x = MathF.Sin(a) * r, z = -MathF.Cos(a) * r;
-            if (NearHard(x, z, 4f) || NearSpot(x, z)) continue;
+            if (NearHard(x, z, 4f) || NearSpot(x, z) || NearHouse(x, z, 2.2f)) continue;
             float y = HeightAt(x, z) - 0.1f;
             float sc = 0.8f + 0.75f * (float)rnd.NextDouble();
             int kind = rnd.Next(10);
@@ -430,11 +498,13 @@ public sealed partial class PopArenaScene
             else if (kind == 8) stacks.Add(Place(new Vector3(x, y, z), (float)rnd.NextDouble() * 6f, 1.1f));
             else snowmen.Add(Place(new Vector3(x, y, z), MathF.Atan2(-x, -z) + MathF.PI, 1.15f));
         }
-        Scatter("firTree", firs, "RimFirs", firTint, true, 2.6f, 3.5f);
+        // firs: the art's spruces near, their card LODs beyond 55 m (the LODs also cast the far shadows)
+        if (!ScatterGlb("firTree", firs, "RimFirs", firTint, true, 2.6f, 3.5f, nearEnd: 95f, lodShadow: true)) Scatter("firTree", firs, "RimFirs", firTint, true, 2.6f, 3.5f);
         Scatter("lantern", lanterns, "Lanterns", null, false, 0.7f, 0f);
         Scatter("boulder", boulders, "RimBoulders", null, false, 2.2f, 0.8f);
         Scatter("giftStack", stacks, "RimGifts", null, false, 1.9f, 1.8f);
         Scatter("snowman", snowmen, "RimSnowmen", null, false, 1.2f, 1.4f);
+        BuildRimHouses();
 
         // pines on the brow of the hill (on the ridge rock behind the house)
         var pines = new List<Transform3D>();
@@ -445,7 +515,7 @@ public sealed partial class PopArenaScene
                 if (NearSpot(x, z)) continue;
                 pines.Add(Place(new Vector3(x, HeightAt(x, z) - 0.2f, z), k * 1.7f, 0.9f + 0.5f * PopNoise.Hash(k, 8.8f)));
             }
-        Scatter("pine", pines, "HillPines", null, false, 2.4f, 3.2f);
+        if (!ScatterGlb("pine", pines, "HillPines", null, true, 2.4f, 3.2f, nearEnd: 90f, lodShadow: true)) Scatter("pine", pines, "HillPines", null, false, 2.4f, 3.2f);
 
         // candy canes at the pond shore (markers, never a barrier line)
         if (Model.Zones.Any(z => z.Id == "pond"))

@@ -25,6 +25,8 @@ public partial class HighlightOverlay : Control
     // ---- replay stamp
     public bool ReplayOn;
     public string ReplayLabel = "", ReplayDetail = "";
+    /// <summary>Right edge of the replay stamp (design pixels, 1920 wide); a game with a wide clock pill in the middle moves it left.</summary>
+    public float StampRight = 830;
     public float ReplaySpeed = 1;
     public float ReplayProgress;
     /// <summary>The reel before the results: the stamp reads "TOP MOMENTS" in gold instead of the red REPLAY.</summary>
@@ -235,7 +237,7 @@ public partial class HighlightOverlay : Control
         var font = Mg.Font;
         string label = ReplayLabel;
         float tw = font.GetStringSize(label, HorizontalAlignment.Left, -1, 46).X;
-        float sx = 830 - (tw + 118);
+        float sx = StampRight - (tw + 118);
         var r = new Rect2(sx, 22, tw + 118, 74);
         Box(r, new Color(col.Darkened(0.2f), 0.96f), 37, 4, Rim);
         float pulse = 0.55f + 0.45f * Mathf.Sin((float)_t * 7f);
@@ -247,7 +249,7 @@ public partial class HighlightOverlay : Control
         if (det.Length > 0)
         {
             float dw = font.GetStringSize(det, HorizontalAlignment.Left, -1, 28).X;
-            var r2 = new Rect2(830 - (dw + 40), 104, dw + 40, 44);
+            var r2 = new Rect2(StampRight - (dw + 40), 104, dw + 40, 44);
             Box(r2, new Color(Panel, 0.9f), 22, 3, Rim);
             Text(det, new Vector2(r2.Position.X + 20, r2.Position.Y + 32), 28, Mg.Cream, 4);
         }

@@ -395,7 +395,7 @@ public partial class PopView
         var pose2 = _repRigs.Compute(rin, dt);
         var subjPt = new Vector3(sa.Value.X, sa.Value.Y + 1.2f, sa.Value.Z);
         var look = ClampLook(new Vector3(pose2.Look.X, pose2.Look.Y, pose2.Look.Z), subjPt, 3.2f);
-        var pos2 = ClearCamera(LimitElevation(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, 12.5f), subjPt, 38), subjPt);
+        var pos2 = ClearCamera(LimitElevation(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, 10f), subjPt, 38), subjPt);
         // never sit inside another kart
         foreach (var ks in _repState)
         {
@@ -440,6 +440,7 @@ public partial class PopView
             tag.Visible = true;
             tag.Follow(_cam, new Vector3(st.Value.X, st.Value.Y + 3.7f, st.Value.Z), 0, dt, 0);
             tag.SetPips(Math.Clamp((int)Mathf.Round(st.Value.Aux), 0, 4));
+            if (InHudPanel(tag)) tag.Visible = false;
         }
     }
 
@@ -481,6 +482,7 @@ public partial class PopView
         var seg = _rd.Segment;
         bool shown = ReplayShown;
         _ov.Coverage = _rd.Coverage;
+        _ov.StampRight = 780;
         _ov.ReplayOn = shown;
         _ov.ReelMode = _rd.Info is { Reel: true };
         if (shown && seg is not null)
