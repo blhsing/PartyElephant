@@ -113,10 +113,9 @@ public sealed class RallyAtmosphere
         }
         if (Snowfall)
         {
-            // three layers that follow the camera: fine dust, sparse fluffy clumps, and a few huge soft bokeh flakes right in front of the lens
+            // two layers that follow the camera: fine dust and sparse fluffy clumps (no bokeh blobs in front of the lens: everything fades out within 3 m)
             AddSnowLayer(world, "SnowDust", Night ? 2200 : 1500, new Vector3(70, 24, 70), 0.07f, 0.15f, 3.0f, 5.0f, 0.55f, 0.95f, 10f, false);
             AddSnowLayer(world, "SnowFluff", Night ? 320 : 220, new Vector3(60, 22, 60), 0.28f, 0.55f, 1.4f, 2.6f, 0.9f, 0.7f, 14f, false);
-            AddSnowLayer(world, "SnowBokeh", 26, new Vector3(9, 6, 9), 0.9f, 1.8f, 1.2f, 2.2f, 1.2f, 0.22f, 8f, true);
         }
     }
 
@@ -150,7 +149,7 @@ public sealed class RallyAtmosphere
             AlbedoTexture = FlakeTexture(), BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, BillboardKeepScale = true,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(1f, 1f, 1f, alpha), DisableFog = false,
             ShadingMode = Night ? BaseMaterial3D.ShadingModeEnum.PerPixel : BaseMaterial3D.ShadingModeEnum.Unshaded,
-            DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha, DistanceFadeMinDistance = near ? 0.8f : 0.3f, DistanceFadeMaxDistance = near ? 3.5f : 1.2f,
+            DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha, DistanceFadeMinDistance = 1.2f, DistanceFadeMaxDistance = 3.2f,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
         if (Night) { mat.EmissionEnabled = true; mat.Emission = new Color("8FA6E0"); mat.EmissionEnergyMultiplier = 0.5f; mat.Roughness = 1f; }

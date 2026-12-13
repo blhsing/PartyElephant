@@ -53,7 +53,7 @@ public sealed partial class RallyTrackScene
         return m;
     }
 
-    private static readonly Color RoadA = new("5E5873"), RoadB = new("68627F"), LaneWhite = new("F2EEF7"), EdgeCream = new("EDE3D3");
+    private static readonly Color RoadA = new("4A4E5C"), RoadB = new("545866"), LaneWhite = new("F2EEF7"), EdgeCream = new("EDE3D3");
     private static readonly Color SnowC = new("E4EEFA"), DeepC = new("C3D8F0"), IceA = new("8FD0FF"), IceB = new("A9DBFF"),
         IcingA = new("FF9CC0"), IcingB = new("FFB9D2"), BoostA = new("FFC93C"), BoostB = new("FFE48A");
     private static readonly Color DeckCream = new("F1E3C8"), DeckBrown = new("A9683A"), DeckUnder = new("6B4128"), Gingerbread = new("B8743F"), Icing = new("FFF7EA");
@@ -216,7 +216,7 @@ public sealed partial class RallyTrackScene
         bool main = m.Parent is null;
         float bias = main ? 0f : 0.035f;
         int segs = m.IsOpen ? m.Count - 1 : m.Count;
-        float[] b = main ? [-1f, -0.94f, -0.5f, -0.03f, 0.03f, 0.5f, 0.94f, 1f] : [-1f, -0.92f, -0.03f, 0.03f, 0.92f, 1f];
+        float[] b = main ? [-1f, -0.94f, -0.8f, -0.5f, -0.03f, 0.03f, 0.5f, 0.8f, 0.94f, 1f] : [-1f, -0.92f, -0.03f, 0.03f, 0.92f, 1f];
         float slab = 1.15f;
         bool GroundSeg(int idx)
         {
@@ -254,8 +254,17 @@ public sealed partial class RallyTrackScene
                     else if (i % 2 == 1) col = RoadA.Darkened(0.04f) with { A = 0.78f };
                 }
                 else if (edgeCell && surf != RallySurface.Boost) col = col.Lerp(EdgeCream, 0.45f) with { A = col.A };
+                // snow dust blown onto the shoulder lanes: patchy drifts along the kerbs, heavier where the wind gathers it
+                bool dust = main && surf == RallySurface.Road && Math.Abs(lm) > 0.8f && !edgeCell;
+                float dustAmt = 0f;
+                if (dust)
+                {
+                    float n1 = MathF.Sin(i * 0.37f + (lm < 0 ? 1.3f : 4.1f)) * 0.5f + 0.5f, n2 = MathF.Sin(i * 1.13f + lm * 7f) * 0.5f + 0.5f;
+                    dustAmt = Math.Clamp(0.18f + 0.62f * n1 * (0.5f + 0.5f * n2), 0f, 0.85f);
+                    col = col.Lerp(new Color("EEF3FB"), dustAmt) with { A = 0.9f };
+                }
                 var yb = up * bias;
-                mesh.Surf = surf switch { RallySurface.Road => RallySurfaces.Asphalt, RallySurface.Snow or RallySurface.DeepSnow => RallySurfaces.Packed, RallySurface.Ice => RallySurfaces.Ice, RallySurface.Slush => RallySurfaces.Packed, RallySurface.Mud => RallySurfaces.Cobbles, _ => 0 };
+                mesh.Surf = dust && dustAmt > 0.45f ? RallySurfaces.Snow : surf switch { RallySurface.Road => RallySurfaces.Asphalt, RallySurface.Snow or RallySurface.DeepSnow => RallySurfaces.Packed, RallySurface.Ice => RallySurfaces.Ice, RallySurface.Slush => RallySurfaces.Packed, RallySurface.Mud => RallySurfaces.Cobbles, _ => 0 };
                 if (surf == RallySurface.Road && edgeCell)
                 {
                     // festive kerb: red and white blocks every 1.5 m, a little raised paint line

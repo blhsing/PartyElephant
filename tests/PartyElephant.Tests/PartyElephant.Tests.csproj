@@ -27,6 +27,8 @@
     <Compile Include="..\..\game\src\Minigames\Pop\Logic\*.cs" LinkBase="GamePopLogic" />
     <!-- ... and the music intensity switch (cross-fade and position mapping) of the audio service -->
     <Compile Include="..\..\game\src\Spine\Logic\*.cs" LinkBase="GameAudioLogic" />
+    <!-- ... and the minigame view clock (frame timing, interpolation history) -->
+    <Compile Include="..\..\game\src\Minigames\Common\Logic\*.cs" LinkBase="GameMgLogic" />
   </ItemGroup>
 
   <ItemGroup>

@@ -12,7 +12,7 @@ namespace PartyElephant.Game.Minigames;
 /// </summary>
 public abstract partial class MgView : MinigameViewBase
 {
-    protected readonly MgClock Clock = new();
+    protected readonly MgClock Clock = new(() => Log.Now);
     protected MgParticles Fx = null!;
     /// <summary>Full-rect control on the minigame HUD for tags and 2D effects of this view.</summary>
     protected Control Hud2D = null!;

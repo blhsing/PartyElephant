@@ -37,7 +37,7 @@ public sealed partial class RallyTrackScene
     {
         var up = Vector3.Up;
         int segs = m.IsOpen ? m.Count - 1 : m.Count;
-        float sinceRib = 99f;
+        float sinceRib = 99f, sinceLamp = 99f; int lampSide = 1;
         bool prevIn = false;
         for (int i = 0; i < segs; i++)
         {
@@ -56,11 +56,27 @@ public sealed partial class RallyTrackScene
             var mesh = M(Layer.Decor, P(m, s0, 0));
             bool alt = (i / 3) % 2 == 0;
             // inside: roof (faces down), walls (face the road), outside: snowy roof and wall skin
-            mesh.Quad(P(m, s0, -h0) + cu, P(m, s0, h0) + cu, P(m, s1, h1) + cu, P(m, s1, -h1) + cu, st.Roof, false, Vector3.Down);
             var inL = (P(m, s0, 1) - P(m, s0, 0)); inL = new Vector3(inL.X, 0, inL.Z).Normalized();
-            mesh.Surf = RallySurfaces.Cobbles;      // the gallery walls: brick courses in the hall colours, not a flat paint
-            mesh.Quad(P(m, s0, -h0), P(m, s0, -h0) + cu, P(m, s1, -h1) + cu, P(m, s1, -h1), (alt ? st.Wall : st.WallB).Lightened(0.35f), false, inL);
-            mesh.Quad(P(m, s0, h0) + cu, P(m, s0, h0), P(m, s1, h1), P(m, s1, h1) + cu, (alt ? st.Wall : st.WallB).Lightened(0.35f), false, -inL);
+            // a vaulted bore: straight walls to half height, then a round arch to the crown; brick courses (rock in the cold halls)
+            float wallTop = c * 0.5f;
+            var prof = new List<(float Lat, float Y)> { (-1f, 0f), (-1f, wallTop) };
+            const int arcN = 7;
+            for (int k = 1; k <= arcN; k++) { float th = MathF.PI / 2 * k / arcN; prof.Add((-MathF.Cos(th), wallTop + (c - wallTop) * MathF.Sin(th))); }
+            for (int k = arcN - 1; k >= 0; k--) { float th = MathF.PI / 2 * k / arcN; prof.Add((MathF.Cos(th), wallTop + (c - wallTop) * MathF.Sin(th))); }
+            prof.Add((1f, 0f));
+            bool rock = st.Lamp.B > 0.9f && st.Lamp.R < 0.8f || !st.Lamps;
+            mesh.Surf = rock ? RallySurfaces.Rock : RallySurfaces.Cobbles;
+            var centreS0 = P(m, s0, 0); var centreS1 = P(m, s1, 0);
+            for (int k = 0; k + 1 < prof.Count; k++)
+            {
+                var (pa, pb) = (prof[k], prof[k + 1]);
+                var q0a = P(m, s0, pa.Lat * h0) + up * pa.Y; var q0b = P(m, s0, pb.Lat * h0) + up * pb.Y;
+                var q1b = P(m, s1, pb.Lat * h1) + up * pb.Y; var q1a = P(m, s1, pa.Lat * h1) + up * pa.Y;
+                var mid4 = (q0a + q0b + q1a + q1b) / 4f;
+                var inward = ((centreS0 + centreS1) / 2 + up * (wallTop * 0.7f)) - mid4;
+                var col = rock ? (alt ? new Color("C9CCD8") : new Color("B7BBCB")) : (alt ? st.Wall : st.WallB).Lightened(k >= 2 ? 0.45f : 0.35f);
+                mesh.Quad(q0a, q0b, q1b, q1a, col, false, inward);
+            }
             mesh.Surf = 0;
             // the outside
             float top = c + 1.1f;
@@ -77,25 +93,35 @@ public sealed partial class RallyTrackScene
                 var a0 = P(m, s0, sd * (h0 - 0.5f)) + up * (c - 0.35f); var a1 = P(m, s1, sd * (h1 - 0.5f)) + up * (c - 0.35f);
                 glow.Quad(a0, a0 + up * 0.22f, a1 + up * 0.22f, a1, st.Strip, true, -inL * sd);
             }
-            // ribs every 6 m, lamps every 12 m
-            sinceRib += s1 - s0;
-            if (sinceRib >= 6f)
+            // warm lanterns every 9 m, alternating walls, and a festoon of fir garland over the vault every 16 m (no rib pillars)
+            sinceRib += s1 - s0; sinceLamp += s1 - s0;
+            if (sinceLamp >= 9f)
+            {
+                sinceLamp = 0; lampSide = -lampSide;
+                float sm = (s0 + s1) / 2;
+                var lp = P(m, sm, lampSide * (h0 - 0.35f)) + up * (wallTop * 0.95f);
+                var warm = new Color("FFB35C");
+                mesh.Cyl(0.04f, 0.04f, 0.5f, lp + up * 0.25f, Mg.Ink, 4);
+                M(Layer.Twinkle, lp).Sphere(0.3f, lp, warm, new Vector3(1, 1.25f, 1), 8);
+                mesh.Cyl(0.0f, 0.32f, 0.22f, lp + up * 0.42f, new Color("3A241E"), 8);
+                AddSite(lp - inL * lampSide * 0.4f, warm, 15f, 1.9f);
+            }
+            if (sinceRib >= 16f)
             {
                 sinceRib = 0;
-                var mid = P(m, (s0 + s1) / 2, 0);
-                var yaw = Mathf.Atan2(-pl0.Tz * 0 + (P(m, s0, 1) - P(m, s0, 0)).Z * -1, (P(m, s0, 1) - P(m, s0, 0)).X);
-                float yawDeg = Mathf.RadToDeg(yaw);
-                float w = (h0 + h1);
-                mesh.Box(new Vector3(w + 0.4f, 0.55f, 0.7f), mid + up * (c - 0.1f), st.Rib, new Vector3(0, yawDeg, 0));
-                mesh.Box(new Vector3(0.55f, c, 0.7f), P(m, (s0 + s1) / 2, -h0 + 0.1f) + up * (c / 2), st.Rib, new Vector3(0, yawDeg, 0));
-                mesh.Box(new Vector3(0.55f, c, 0.7f), P(m, (s0 + s1) / 2, h0 - 0.1f) + up * (c / 2), st.Rib, new Vector3(0, yawDeg, 0));
-                if (st.Lamps && (i / 6) % 2 == 0)
+                float sm = (s0 + s1) / 2; var hm = (h0 + h1) / 2;
+                var wire = M(Layer.Decor, P(m, sm, 0)); var bulbs = M(Layer.Twinkle, P(m, sm, 0));
+                for (int k = 2; k + 1 < prof.Count - 2; k++)
                 {
-                    var lp = mid + up * (c - 0.9f);
-                    mesh.Cyl(0.03f, 0.03f, 0.8f, mid + up * (c - 0.4f), Mg.Ink, 4);
-                    M(Layer.Twinkle, lp).Sphere(0.34f, lp, st.Lamp, null, 8);
-                    AddSite(lp - up * 0.3f, st.Lamp, 17f, 1.6f);
+                    var pa = prof[k]; var pb = prof[k + 1];
+                    var a = P(m, sm, pa.Lat * (hm - 0.2f)) + up * (pa.Y - 0.18f); var b = P(m, sm, pb.Lat * (hm - 0.2f)) + up * (pb.Y - 0.18f);
+                    var d = b - a; float len = d.Length(); if (len < 0.01f) continue;
+                    var z = d / len; var x = z.Cross(up).Normalized(); var y = z.Cross(x);
+                    wire.Add(new BoxMesh { Size = new Vector3(0.34f, 0.3f, len * 1.06f) }, new Transform3D(new Basis(x, y, z), (a + b) / 2), k % 2 == 0 ? new Color("1F4D2B") : new Color("2A6A38"));
+                    Bulb(bulbs, (a + b) / 2 - up * 0.2f, 0.08f, Fairy[(k + (int)sm) % Fairy.Length]);
                 }
+                var crown = P(m, sm, 0) + up * (c - 0.45f);
+                wire.Sphere(0.28f, crown, new Color("D8362F"), new Vector3(1.6f, 0.9f, 0.8f), 8);
             }
             if (!prevIn) Portal(m, s0, h0, c, st, flip: true);
             bool nextIn = false;

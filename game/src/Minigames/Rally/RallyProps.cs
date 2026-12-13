@@ -104,10 +104,13 @@ public static class RallyProps
         var dark = new Color("3A3A46"); var skin = new Color("F2C6A0");
         m.Cyl(0.09f, 0.09f, 0.5f, new Vector3(-0.1f, 0.25f, 0), dark, 6).Cyl(0.09f, 0.09f, 0.5f, new Vector3(0.1f, 0.25f, 0), dark, 6);
         m.Box(new Vector3(0.14f, 0.1f, 0.24f), new Vector3(-0.1f, 0.05f, 0.04f), new Color("5B3A2A")).Box(new Vector3(0.14f, 0.1f, 0.24f), new Vector3(0.1f, 0.05f, 0.04f), new Color("5B3A2A"));
-        m.Cyl(0.24f, 0.28f, 0.62f, new Vector3(0, 0.82f, 0), Mg.Cream, 8);          // puffy parka (tinted by the instance colour)
+        m.Cyl(0.23f, 0.29f, 0.6f, new Vector3(0, 0.82f, 0), Mg.Cream, 9);          // puffy parka (tinted by the instance colour)
+        m.Sphere(0.27f, new Vector3(0, 0.62f, 0), Mg.Cream, new Vector3(1f, 0.8f, 0.95f), 8);   // padded hips and shoulders
+        m.Sphere(0.24f, new Vector3(0, 1.08f, 0), Mg.Cream, new Vector3(1.05f, 0.6f, 0.9f), 8);
         m.Cyl(0.2f, 0.2f, 0.07f, new Vector3(0, 1.17f, 0), new Color("F4F8FF"), 8);   // fur collar / scarf
-        m.Sphere(0.18f, new Vector3(0, 1.35f, 0), skin, null, 8);
-        m.Sphere(0.2f, new Vector3(0, 1.43f, 0), new Color("D8362F"), new Vector3(1f, 0.75f, 1f), 8);   // bobble hat
+        m.Sphere(0.18f, new Vector3(0, 1.35f, 0), skin, null, 9);
+        m.Sphere(0.1f, new Vector3(0.0f, 1.33f, 0.16f), new Color("E8907A"), null, 6);               // cheeks and nose
+        m.Sphere(0.205f, new Vector3(0, 1.44f, 0), new Color("D8362F"), new Vector3(1f, 0.8f, 1f), 9);   // bobble hat
         m.Sphere(0.06f, new Vector3(0, 1.6f, 0), Colors.White, null, 5);
         m.Cyl(0.065f, 0.065f, 0.5f, new Vector3(-0.38f, 1.2f, 0), Mg.Cream, 5, new Vector3(0, 0, 35)).Cyl(0.065f, 0.065f, 0.5f, new Vector3(0.38f, 1.2f, 0), Mg.Cream, 5, new Vector3(0, 0, -35));
         m.Sphere(0.07f, new Vector3(-0.5f, 1.45f, 0), new Color("2B6CC4"), null, 5).Sphere(0.07f, new Vector3(0.5f, 1.45f, 0), new Color("2B6CC4"), null, 5);
@@ -147,6 +150,8 @@ public static class RallyProps
         // (drawbridge, trapdoor, blade and swing arms keep their procedural meshes: their art has several moving parts that do not match the sim's per-element geometry)
         ["elem_cannon"] = "wk_snowball_cannon", ["elem_icicle"] = "wk_icicle", ["elem_gift_hazard"] = "wk_gift_box_spin", ["lip_ramp"] = "wk_ramp_lip",
         ["portal_tunnel"] = "wk_portal_hall", ["sign_fork"] = "wk_sign_fork_chute",
+        // the older low-poly firs give way to the textured set
+        ["deco_fir_large"] = "wk_fir_large_c", ["deco_fir_medium"] = "wk_fir_medium_c", ["deco_fir_small"] = "wk_fir_small_c",
     };
 
     /// <summary>The far (about 300 vertex) models of the firs.</summary>
@@ -171,8 +176,8 @@ public static class RallyProps
             p.Near = flat.Body;
             flat.ApplyMaterials(PropMat, GlassMat);
             p.Bounds = flat.Bounds;
-            if (LodStem.TryGetValue(name, out var lod) && RallyGlb.Load(lod, flatOnly: true) is { } lf) { p.Far = FarFromLod(lf); p.HasLod = true; }
-            else p.Far = MakeFar(stem, flat);
+            // far models: the textured _lod glb of the firs (never a plain stand-in box or cone)
+            if (LodStem.TryGetValue(name, out var lod) && RallyGlb.Load(lod) is { } lf) { p.Far = FarFromLod(lf); p.HasLod = true; }
             return p;
         }
         MgMesh m;
@@ -191,7 +196,7 @@ public static class RallyProps
 
     private static ArrayMesh FarFromLod(FlatModel lf)
     {
-        lf.ApplyMaterials(FarMatProp, GlassMat);
+        lf.ApplyMaterials(PropMat, GlassMat);
         return lf.Body;
     }
     private static ShaderMaterial? _farProp;
