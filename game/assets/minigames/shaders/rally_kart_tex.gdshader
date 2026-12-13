@@ -35,8 +35,9 @@ void fragment() {
 		pat = 1.0 - smoothstep(0.2, 0.24, length(q));
 	}
 	base = mix(base, color2.rgb, pat);
-	// the paint map is mostly light: lift it so the team colour stays saturated, but its flakes and wear still read
-	vec3 paint = base * clamp(tex * 1.35, 0.0, 1.4);
+	// clean glossy paint: the photo albedo only contributes a faint luminance wobble (flake and wear), never its blotchy hue
+	float lum = dot(tex, vec3(0.299, 0.587, 0.114));
+	vec3 paint = base * mix(1.0, clamp(lum * 1.5, 0.75, 1.15), 0.18);
 	vec3 c = mix(COLOR.rgb * tex, paint, isBody);
 	ALBEDO = mix(c, vec3(1.0), flash);
 	float rough = 1.0, metal = 1.0;
@@ -44,14 +45,14 @@ void fragment() {
 		vec3 o = texture(orm_tex, UV).rgb;
 		AO = o.r; rough = o.g; metal = o.b;
 	}
-	ROUGHNESS = clamp(mix(rough, rough * 0.5, isBody), 0.05, 1.0);
-	METALLIC = mix(metal, clamp(metal, 0.0, 0.6), isBody);
+	ROUGHNESS = clamp(mix(rough, mix(0.3, rough * 0.4, 0.2), isBody), 0.05, 1.0);
+	METALLIC = mix(metal, 0.45, isBody);
 	SPECULAR = 0.6;
 	CLEARCOAT = isBody;
 	CLEARCOAT_ROUGHNESS = 0.06;
 	if (has_normal) {
 		NORMAL_MAP = texture(normal_tex, UV).xyz;
-		NORMAL_MAP_DEPTH = 1.0;
+		NORMAL_MAP_DEPTH = mix(1.0, 0.12, isBody);
 	}
 	EMISSION = mix(vec3(0.0), vec3(0.6), flash);
 }

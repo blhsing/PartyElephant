@@ -17,7 +17,15 @@ namespace PartyElephant.Game.Minigames;
 public partial class PopView
 {
     private Vector3 _cPos, _cLook;
-    private float _cFov = 55, _cutFlash, _camYaw = float.NaN;
+    private float _cFov = 55, _cutFlash, _camYaw = float.NaN, _chaseY = float.NaN;
+
+    /// <summary>The point a follow camera is mounted on: the kart's ground-plane position (rigid, so the kart never surges or drops back
+    /// in the frame) with a smoothed height, so bumps and landings don't jolt the picture.</summary>
+    private Vector3 ChaseMount(Vector3 p, bool cut, double dt)
+    {
+        _chaseY = cut || float.IsNaN(_chaseY) ? p.Y : Mathf.Clamp(Mathf.Lerp(_chaseY, p.Y, Mg.Damp(7, dt)), p.Y - 1.2f, p.Y + 1.2f);
+        return new Vector3(p.X, _chaseY, p.Z);
+    }
     private bool _camPlaced;
     private int _winnerId = -1;
     private const float KartHeight = 1.9f;
@@ -149,10 +157,11 @@ public partial class PopView
             {
                 _camYaw = float.IsNaN(_camYaw) ? t1.Yaw : Mathf.LerpAngle(_camYaw, t1.Yaw, Mg.Damp(5f, dt));
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                pos = t1.CamPos - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
-                look = t1.CamPos + fw * 13 + up * 1.2f;
-                subject = t1.CamPos; hasSubject = true;
-                fov = 62; posRate = 8; lookRate = 12;
+                var kp = ChaseMount(t1.Pos, cut, dt);       // rigid at a fixed distance
+                pos = kp - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
+                look = kp + fw * 13 + up * 1.2f;
+                subject = t1.Pos; hasSubject = true;
+                fov = 62; posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.pop.cam.item");
                 break;
             }
@@ -276,6 +285,7 @@ public partial class PopView
             if (!wide) _cPos = LimitElevation(_cPos, sp, 42);
         }
         if (!NoStab && !cut && !(hasSubject && !wide)) LimitPan(ref _cLook, _cPos, dt, 150f); else _prevFwdCam = Vector3.Zero;
+        if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         if (shake.Length() > 0.04f) shake = shake.Normalized() * 0.04f;   // a few cm at most
         _cam.Fov = _cFov;
@@ -571,17 +581,20 @@ public partial class PopView
             if (!k.Has) continue;
             c.Yaw = !c.Placed ? k.Yaw : Mathf.LerpAngle(c.Yaw, k.Yaw, Mg.Damp(4.2f, dt));
             var fw = new Vector3(Mathf.Sin(c.Yaw), 0, -Mathf.Cos(c.Yaw));
-            float d = 7.4f + k.Speed * 0.05f;
-            var wantPos = k.Pos - fw * d + up * (3.3f + k.Speed * 0.01f);
-            var wantLook = k.Pos + fw * 6.5f + up * 1.2f;
+            c.BaseY = !c.Placed || float.IsNaN(c.BaseY) ? k.Pos.Y : Mathf.Clamp(Mathf.Lerp(c.BaseY, k.Pos.Y, Mg.Damp(7, dt)), k.Pos.Y - 1.2f, k.Pos.Y + 1.2f);
+            var kp = new Vector3(k.Pos.X, c.BaseY, k.Pos.Z);
+            var wantPos = kp - fw * 7.4f + up * 3.3f;       // rigidly mounted at a fixed distance: the kart stays pinned in the picture
+            var wantLook = kp + fw * 6.5f + up * 1.2f;
             bool fall = k.State is 3 or 4;
             if (fall) { wantPos = c.Placed ? c.Pos : wantPos; wantLook = k.Pos + up * 0.6f; }
             if (!c.Placed) { c.Pos = wantPos; c.Look = wantLook; c.Placed = true; }
-            else { c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(fall ? 1.5f : 9f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(10, dt)); }
-            var p = ClearCamera(LimitElevation(c.Pos, k.Pos + up * 1.2f, 32), k.Pos + up * 1.2f);
-            p = LimitElevation(p, k.Pos + up * 1.2f, 34);
+            else if (fall) { c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(1.5f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(10, dt)); }
+            else if (c.Recover > 0) { c.Recover = Math.Max(0, c.Recover - (float)dt); c.Pos = c.Pos.Lerp(wantPos, Mg.Damp(6f, dt)); c.Look = c.Look.Lerp(wantLook, Mg.Damp(8, dt)); }
+            else { c.Pos = wantPos; c.Look = wantLook; }
+            if (fall) c.Recover = 0.8f;       // after a fall the camera glides back onto its mount instead of snapping
+            var p = ClearCamera(c.Pos, k.Pos + up * 1.2f);
             c.Cam.Fov = 62 + Mathf.Clamp(k.Speed - 18, 0, 14) * 0.5f + (k.Boost ? 5 : 0);
-            c.Cam.LookAtFromPosition(KeepInGlobe(p), c.Look, up);
+            c.Cam.LookAtFromPosition(KeepInGlobe(_santa?.KeepOut(p) ?? p), c.Look, up);
             var h = c.Hud;
             h.Balloons = k.Balloons; h.Pops = k.Pops; h.Alive = _cur?.Al ?? 0; h.State = k.State; h.Place = k.Place; h.Left = _cur?.Left ?? 0; h.Sk = _cur?.Sk ?? 0;
             h.ZoneWarn = _cur is { } cf && cf.Zt >= 0 && cf.Zt < 8 ? 1 - cf.Zt / 8f : -1;

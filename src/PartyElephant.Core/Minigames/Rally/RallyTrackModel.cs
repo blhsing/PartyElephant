@@ -513,6 +513,9 @@ public sealed class RallyTrackModel
         return (Y[b] - Y[a]) / _ds;
     }
 
+    /// <summary>Test hook (<c>--rally-ground-old</c>): the pre-fix drawn height, which kept banking the verge past half + 8 m while the sim ground goes flat there.</summary>
+    public static bool LegacyUnclampedBank;
+
     /// <summary>Centre line position, height, tangent and edges at arc length s plus lateral offset d (m, + right).</summary>
     public TrackPlace PositionAt(float s, float d)
     {
@@ -536,7 +539,8 @@ public sealed class RallyTrackModel
         float uu = U[a] + ((b == 0 ? Data.Points.Length : U[b]) - U[a]) * t;
         float ramp = RampAt(uu, s, out _);
         res.HasGround = HasGroundAtU(uu);
-        res.Y = Y[a] + (Y[b] - Y[a]) * t + bank * d + ramp;
+        // the same clamp as GroundHeight: past half + 8 m the ground is flat, so the drawn verge is exactly the surface the karts drive on
+        res.Y = Y[a] + (Y[b] - Y[a]) * t + bank * (LegacyUnclampedBank ? d : Math.Clamp(d, -res.Half - 8f, res.Half + 8f)) + ramp;
         return res;
     }
 
