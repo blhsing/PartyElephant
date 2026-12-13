@@ -96,6 +96,13 @@ public sealed class RailSet
     public IReadOnlyList<Rail> Rails => _rails;
     public float Length { get; }
 
+    /// <summary>Fixed camera spots given directly (an arena game such as Jingle Pop: no track, the scene lists good camera positions).</summary>
+    public RailSet(IReadOnlyList<Vector3> spots)
+    {
+        Length = spots.Count;
+        for (int i = 0; i < spots.Count; i++) _rails.Add(new Rail(i, i, spots[i]));
+    }
+
     public RailSet(float length, TrackAt at, float spacing = 64f, float offsetFromEdge = 9f, float height = 3.4f)
     {
         Length = length;

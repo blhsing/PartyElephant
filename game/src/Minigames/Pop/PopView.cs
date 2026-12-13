@@ -1,0 +1,577 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+using PartyElephant.Core;
+using PartyElephant.Core.Minigames;
+using PartyElephant.Game.Pop;
+
+namespace PartyElephant.Game.Minigames;
+
+/// <summary>
+/// Jingle Pop 叮噹爆爆樂 on the TV: the balloon battle as a broadcast. The Snow Globe is built from the arena data the sim drives on
+/// (<see cref="PopArenaScene"/>), the karts carry the players' own avatars and latex balloons (<see cref="PopKartRig"/>), items and projectiles
+/// come from the frame (<see cref="PopProjectileLayer"/>), and the automatic director (<see cref="PopShotDirector"/>) cuts to where balloons are
+/// popping: duels, hunts, item hits, the last stand, gremlin bursts, knock-outs, the closing cocoa and the winner. With 1 to 4 humans (setting
+/// <c>rallySplitScreen</c>, same policy as Rally) the TV shows their chase cameras instead. Highlights, replays and the reel live in
+/// <c>PopView.Highlights.cs</c>, cameras in <c>PopView.Cameras.cs</c>.
+/// World as the sim: X right, Z down (north = -Z), Y up; heading 0 = north, clockwise positive.
+/// </summary>
+[MinigameView("pop")]
+public partial class PopView : MgView
+{
+    private sealed class K
+    {
+        public int Id, Index, Seat, Car;
+        public string Name = "";
+        public bool Human;
+        public PopKart A, B;
+        public bool Has;
+        public PopKartRig Rig = null!;
+        public Vector3 Pos, Vel, Fwd = new(0, 0, -1);
+        public float Yaw, PrevYaw, Pitch, Roll, Speed, YawRate;
+        public int State, Balloons, Place = 1, Pops, OutOrder, PrevBalloons = -1, Tier;
+        public bool Boost;
+        public float GroundY;
+        public double TagAt;
+    }
+
+    private sealed class Cell
+    {
+        public K Kart = null!;
+        public Camera3D Cam = null!;
+        public PopCellHud Hud = null!;
+        public Vector3 Pos, Look;
+        public float Yaw;
+        public bool Placed;
+        public TagLayer Tags = null!;
+    }
+
+    private sealed class TagLayer
+    {
+        public Control Parent = null!;
+        public Camera3D Cam = null!;
+        public readonly Dictionary<int, MgNameTag> Tags = new();
+    }
+
+    // ---- scene
+    private readonly List<K> _list = new();
+    private readonly Dictionary<int, K> _byId = new();
+    private Node3D _world = null!;
+    private SplitScreenGrid? _grid;
+    private bool _split;
+    private Camera3D _cam = null!;
+    private PopHud _hud = null!;
+    private PopArenaScene _scene = null!;
+    private PopArenaModel _model = null!;
+    private PopFx _pfx = null!;
+    private PopProjectileLayer _proj = null!;
+    private readonly List<Cell> _cells = new();
+    private TagLayer? _bcastTags;
+    private ColorRect _wipe = null!;
+    private PopFrame? _prev, _cur;
+    private float _alpha;
+    private bool _karts;
+    private int _outCounter;
+    private readonly Dictionary<int, double> _noBurst = new();
+    private readonly Dictionary<int, int> _lastItem0 = new(), _lastItem1 = new();
+
+    // ---- logic
+    private readonly PopShotDirector _dir = new();
+    private readonly PopMusicLogic _music = new();
+    private bool _lastZoneOn, _winnerSeen;
+    private int _prevAlive = -1;
+    private double _confettiAt;
+    private float _timeLimit = 210;
+
+    protected override int ParticleCapacity => 2400;
+    protected override Camera3D? SharedCamera => _split ? null : _cam;
+
+    // ------------------------------------------------------------------ build
+
+    protected override void Build()
+    {
+        Mg.Music("pop_lobby");
+        int humans = Participants.Count(p => !p.IsBot);
+        _split = Session.Settings.RallySplitScreen && humans is >= 1 and <= 4;
+        _world = new Node3D { Name = "PopWorld" };
+        _cam = new Camera3D { Name = "Camera", Fov = 55, Near = 0.3f, Far = 900, Current = !_split };
+        _hud = new PopHud { Players = N, ArenaRadius = 60 };
+
+        var arena = PopArenas.Get(null);
+        _model = PopArenas.Model(arena, N);
+        _scene = new PopArenaScene(_model, N);
+        _world.AddChild(_scene.Root);
+        _scene.ApplyTo(_cam);
+
+        if (_split)
+        {
+            _grid = new SplitScreenGrid { Name = "PopGrid", Gap = 6, Background = Mg.Ink };
+            Hud2D.AddChild(_grid);
+            _grid.Setup(humans);
+            _grid.World.Environment = _scene.Env;
+            _grid.WorldRoot.AddChild(_world);
+            Hud2D.AddChild(_hud);
+            _hud.Compact = true; _hud.ShowMap = false;
+        }
+        else
+        {
+            AddChild(_world);
+            _world.AddChild(_cam);
+            Hud2D.AddChild(_hud);
+        }
+        _pfx = new PopFx(PopLayers.Live) { Name = "PopFx" };
+        _world.AddChild(_pfx);
+        _proj = new PopProjectileLayer(PopLayers.Live);
+        _world.AddChild(_proj);
+        _world.AddChild(Fx);
+        Fx.Layers = PopLayers.Live;
+        HlBuild();
+        _wipe = new ColorRect { Color = new Color(1, 1, 1, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _wipe.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        Hud2D.AddChild(_wipe);
+        _bcastTags = new TagLayer { Parent = Hud2D, Cam = _cam };
+        FillMap();
+        _hud.ArenaRadius = _scene.Radius;
+        InitCameras();
+        Log.Info("pop", $"view: {N} karts, arena radius {_scene.Radius:0}, {(_split ? $"split screen ({humans} humans)" : "broadcast director")}, practice={Practice}");
+    }
+
+    private void FillMap()
+    {
+        var m = new PopMapData { Radius = _scene.Radius };
+        foreach (var c in _model.Closings) m.Rings.Add(c.R);
+        foreach (var f in _model.Floors)
+        {
+            int kind = f.Support is "ice" ? 1 : f.Support is "rock" ? 2 : 0;
+            if (f.Y < 0.5f && f.LiftPeriod <= 0) { if (f.Id.Contains("Floor")) continue; }
+            PopMapShape? s = f.Shape switch
+            {
+                "disc" => PopMapShape.Disc(f.X, f.Z, f.R, f.Y, kind),
+                "rect" => PopMapShape.Rect(f.X, f.Z, f.Hx, f.Hz, f.Heading, f.Y, kind),
+                _ => null,
+            };
+            if (s is not null) m.Shapes.Add(s);
+        }
+        foreach (var r in _model.Ramps)
+        {
+            float cx = r.X + MathF.Sin(r.Heading) * r.Length / 2, cz = r.Z - MathF.Cos(r.Heading) * r.Length / 2;
+            m.Shapes.Add(PopMapShape.Rect(cx, cz, r.Width / 2, r.Length / 2, r.Heading + MathF.PI / 2 * 0, (r.Y0 + r.Y1) / 2, 0));
+        }
+        foreach (var z in _model.Zones) if (z.Surface == RallySurface.Ice && z.Shape == "ring") m.Shapes.Insert(0, PopMapShape.Ring(z.X, z.Z, z.R0, z.R1, 0, 1));
+        m.Boxes = _model.Boxes.Select(b => new Vector2(b.X, b.Z)).ToArray();
+        m.BoxUp = new bool[m.Boxes.Length];
+        _hud.Map = m;
+    }
+
+    /// <summary>Builds the karts from the first frame (it names the cars).</summary>
+    private void EnsureKarts(PopFrame f)
+    {
+        if (_karts) return;
+        _karts = true;
+        double t0 = Log.Now;
+        for (int i = 0; i < N; i++)
+        {
+            var p = Participants[i];
+            var pk = f.K.FirstOrDefault(x => x.Id == p.Id);
+            int car = pk.Id == p.Id ? pk.Car : 0;
+            var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car };
+            k.Rig = new PopKartRig(p.Id, k.Seat, p.Name, p.AvatarId, car, PopLayers.Live, _world) { Fx = _pfx };
+            k.Rig.BalloonLost += (pos, col, idx) => OnBalloonLost(k, pos, col);
+            _list.Add(k);
+            _byId[k.Id] = k;
+        }
+        _pfx.FlightArrived += p => { _pfx.Sparkles(p, Mg.Gold, 6); };
+        BuildCells();
+        HlSceneReady();
+        Log.Info("pop", $"karts built: {N} rigs in {(Log.Now - t0) * 1000:0} ms");
+    }
+
+    private void BuildCells()
+    {
+        if (!_split) return;
+        var humans = _list.Where(k => k.Human).Take(4).ToList();
+        for (int i = 0; i < humans.Count; i++)
+        {
+            var cam = new Camera3D { Name = "Cam" + i, Fov = 62, Near = 0.3f, Far = 900 };
+            _grid!.SetCamera(i, cam);
+            _scene.ApplyTo(cam);
+            var hud = new PopCellHud { PlayerName = humans[i].Name, Seat = humans[i].Seat };
+            _grid.CellOverlay(i).AddChild(hud);
+            _cells.Add(new Cell { Kart = humans[i], Cam = cam, Hud = hud, Tags = new TagLayer { Parent = _grid.CellOverlay(i), Cam = cam } });
+        }
+    }
+
+    // ------------------------------------------------------------------ frames
+
+    protected override void OnSimFrame(JsonElement frame)
+    {
+        var f = Frame<PopFrame>(frame);
+        if (f is null || f.K is null || f.K.Length == 0) return;
+        EnsureKarts(f);
+        if (Clock.OnFrame(f.T))
+        {
+            _prev = _cur ?? f;
+            _cur = f;
+            _timeLimit = Math.Max(_timeLimit, f.Tm + f.Left);
+            foreach (var rk in f.K)
+            {
+                if (!_byId.TryGetValue(rk.Id, out var k)) continue;
+                if (!k.Has) { k.A = rk; k.Has = true; } else k.A = k.B;
+                k.B = rk;
+                k.Place = Math.Max(1, rk.Pl); k.State = rk.S; k.Balloons = rk.B; k.Boost = rk.Bo != 0; k.Tier = rk.Dt;
+                CheckItems(k, rk);
+            }
+            HlRecord(f);
+        }
+        _scene.Update(f, Age, 0.016);
+        foreach (var e in Events.Take(f.Ev)) OnEvent(e, f);
+    }
+
+    private K? Find(int id) => id >= 0 && _byId.TryGetValue(id, out var k) ? k : null;
+
+    private void CheckItems(K k, PopKart rk)
+    {
+        _lastItem0[k.Id] = rk.It0; _lastItem1[k.Id] = rk.It1;
+    }
+
+    private void Callout(string text, Color c, int seat = -1) { if (!Practice) _hud.Call(text, c, seat); }
+
+    private void OnEvent(FrameEvent e, PopFrame f)
+    {
+        var k = Find(e.P);
+        var q = Find(e.Q ?? -1);
+        float v = e.V ?? 0;
+        var pos = k?.Pos ?? Vector3.Zero;
+        var up = Vector3.Up;
+        HlOnEvent(e, f, k, q);
+        // text callouts and stings
+        var pev = new PopEv(e.K, (int)v, e.P, e.Q ?? -1, ToNum(pos), k?.Balloons ?? 0, k?.Place ?? 0, f.Al);
+        MakeCallout(pev, k, q);
+        if (e.K is "pop" or "steal" or "elim" or "end") Sting(e.K == "end" ? "win" : e.K);
+        _scene.OnEvent(e, pos);
+        switch (e.K)
+        {
+            case "end":
+                if (MarkEnded()) { Log.Info("pop", "match over"); RequestGameOver(); }
+                break;
+            case "pop":
+                if (k is null) break;
+                k.Rig.OnPopped();
+                if (q is not null && q.Id != k.Id) q.Pops++;
+                if (_hlOn) _dir.Incident(new PopIncident(PopIncidentKind.Pop, k.Id, q?.Id ?? -1, ToNum(k.Pos), v));
+                if (Near(k.Pos, 60)) { Mg.Sfx("confetti", -5, 1.1f, 0.06); Shake(0.12f); }
+                HlFlare(k.Pos + up * 2.4f, 0.7f);
+                break;
+            case "elim":
+                if (k is null) break;
+                k.OutOrder = ++_outCounter;
+                k.Rig.OnKnockedOut();
+                _pfx.KnockOut(k.Pos + up * 1.0f, Mg.SlotColor(k.Seat));
+                _dir.Incident(new PopIncident(PopIncidentKind.KnockOut, k.Id, q?.Id ?? -1, ToNum(k.Pos), v));
+                if (Near(k.Pos, 70)) { Mg.Sfx("player_out", -3, 1f, 0.2); Shake(0.3f); }
+                q?.Rig.OnSteal(true);
+                break;
+            case "steal":
+                if (k is null || q is null) break;
+                // p = thief, q = victim: the victim's balloon flies over to the thief (its burst is suppressed)
+                _noBurst[q.Id] = Age + 0.35;
+                _pfx.StealFlight(q.Rig.BalloonWorldPos(Math.Max(0, q.Balloons)), k.Rig.BalloonWorldPos(Math.Min(3, k.Balloons)), Mg.SlotColor(q.Seat));
+                k.Rig.OnSteal(true); q.Rig.OnSteal(false);
+                _dir.Incident(new PopIncident(PopIncidentKind.Steal, k.Id, q.Id, ToNum(k.Pos), v));
+                if (Near(k.Pos, 70)) Mg.Sfx("steal_whoosh", -4, 1f, 0.2);
+                break;
+            case "item":
+                k?.Rig.OnItemPickup();
+                if (k is not null && Near(k.Pos, 60)) Mg.Sfx("gift_ribbon", -9, 1.2f, 0.15);
+                break;
+            case "itemUse":
+                if (k is null) break;
+                k.Rig.OnItemUse();
+                _dir.Incident(new PopIncident(PopIncidentKind.ItemUse, k.Id, -1, ToNum(k.Pos), v));
+                if (Near(k.Pos, 70)) Mg.Sfx("dash_whoosh", -6, 1.3f, 0.12);
+                break;
+            case "itemHit":
+                if (k is null) break;
+                _dir.Incident(new PopIncident(PopIncidentKind.ItemHit, k.Id, q?.Id ?? -1, ToNum(k.Pos), v));
+                if (Near(k.Pos, 70)) { Fx.Hit(k.Pos + up * 1.2f, 1.0f, 5); Mg.Sfx("bump_big", -4, 1f, 0.1); Shake(0.25f); }
+                break;
+            case "block": case "shield": case "reflect":
+                k?.Rig.OnBlocked();
+                if (k is not null && Near(k.Pos, 60)) { Fx.Sparks(k.Pos + up * 1.2f, Mg.Ice, 10, 4f, 0.2f, 0.5f); Mg.Sfx("bump", -7, 1.4f, 0.1); }
+                break;
+            case "fall":
+                if (k is null) break;
+                k.Rig.OnFall();
+                _dir.Incident(new PopIncident(PopIncidentKind.Fall, k.Id, -1, ToNum(k.Pos), v));
+                if (Near(k.Pos, 60)) Mg.Sfx("elimination_fall", -6, 1f, 0.3);
+                break;
+            case "bang":
+                if (k is not null && Near(k.Pos, 80)) { Fx.Hit(k.Pos + up, 1.6f, 8); Mg.Sfx("bump_big", -2, 0.8f, 0.15); Shake(0.35f); }
+                break;
+            case "gremlin": if (k is not null) k.Rig.OnKnockedOut(); break;
+            case "burst":
+                if (k is null) break;
+                _dir.Incident(new PopIncident(PopIncidentKind.GremlinBurst, k.Id, q?.Id ?? -1, ToNum(k.Pos), v));
+                if (Near(k.Pos, 70)) Fx.Hit(k.Pos + up * 0.7f, 1.2f, 6);
+                break;
+            case "landHard":
+                if (k is not null && Near(k.Pos, 70)) { Fx.Puff(k.Pos + up * 0.2f, 1.1f, 7, new Color("F2FBFF")); Mg.Sfx("boing", -9, 0.8f, 0.15); }
+                break;
+            case "boost":
+                if (k is not null && v >= 1 && Near(k.Pos, 80)) Mg.Sfx("dash_whoosh", -9, 1f + 0.1f * v, 0.15);
+                break;
+            case "zoneWarn":
+                Mg.Sfx("timer_warning", -3, 1f, 2.0);
+                _dir.Incident(new PopIncident(PopIncidentKind.ZoneWarn, -1, -1, System.Numerics.Vector3.Zero, v));
+                break;
+            case "zone": _dir.Incident(new PopIncident(PopIncidentKind.Zone, -1, -1, System.Numerics.Vector3.Zero, v)); Shake(0.2f); break;
+            case "shake":
+                _dir.Incident(new PopIncident(PopIncidentKind.Shake, -1, -1, System.Numerics.Vector3.Zero, v));
+                Mg.Sfx("bump_big", -2, 0.6f, 1.0);
+                break;
+            case "respawn": if (k is not null) Fx.Sparks(k.Pos + up * 0.6f, Mg.Gold, 8, 3f, 0.2f, 0.6f); break;
+            case "drum": case "pad": if (k is not null && Near(k.Pos, 60)) Mg.Sfx("boing", -6, 1.2f, 0.1); break;
+        }
+        PopEventSnap(e.K);
+    }
+
+    private static System.Numerics.Vector3 ToNum(Vector3 v) => new(v.X, v.Y, v.Z);
+
+    private void MakeCallout(in PopEv pev, K? k, K? q)
+    {
+        if (Practice) return;
+        var c = PopHighlightMap.Callout(pev, N);
+        if (c is not { } co) return;
+        string NameOf(int id) => Find(id)?.Name ?? "";
+        var args = new List<(string, object)> { ("a", NameOf(co.A)), ("b", NameOf(co.B)) };
+        if (co.Item >= 0 && co.Key == "itemUse") args.Add(("item", I18n.T("mgScenes.pop.item." + co.Item)));
+        var col = co.Tone switch { PopTone.Bad => Mg.Red, PopTone.Good => Mg.Pine, PopTone.Gold => Mg.Gold, _ => Mg.Cream };
+        int seat = (Find(co.A) ?? Find(co.B))?.Seat ?? -1;
+        _hud.Call(I18n.T("mgScenes.pop." + co.Key, args.ToArray()), col, seat);
+    }
+
+    private void Sting(string kind)
+    {
+        if (Practice) return;
+        string? id = _music.StingFor(kind, Age, ReplayShown);
+        if (id is not null) Mg.Sting(id, -2);
+    }
+
+    private void OnBalloonLost(K k, Vector3 pos, Color col)
+    {
+        if (_noBurst.TryGetValue(k.Id, out double until) && until > Age) return;   // a steal: the flight carries it
+        _pfx.Burst(pos, col, k.Balloons == 0);
+    }
+
+    /// <summary>True when the point is within <paramref name="range"/> of a camera that is looking.</summary>
+    private bool Near(Vector3 p, float range)
+    {
+        if (_split) { foreach (var c in _cells) if ((c.Cam.GlobalPosition - p).Length() < range) return true; return false; }
+        return (_cam.GlobalPosition - p).Length() < range;
+    }
+
+    // ------------------------------------------------------------------ per display frame
+
+    protected override void Draw(double dt)
+    {
+        if (_cur is null || !_karts) return;
+        var f = _cur;
+        _alpha = Mathf.Clamp(Clock.Alpha(_prev!.T, f.T), 0, 1.15f);
+        bool started = f.Tm > 0.03f;
+
+        Interpolate(dt);
+        _scene.Update(f, Age, dt);
+        _proj.Update(f.Pj ?? [], Age, dt);
+        UpdateMusic(f, started);
+        var order = _list.OrderBy(k => k.Place).ToList();
+        FeedDirector(dt, f, started);
+
+        if (_split) SplitCameras(dt);
+        else
+        {
+            HlUpdate(dt, f, started);
+            BroadcastCamera(dt, started, f);
+            HlReplayCamera(dt);
+            HlPipCamera(dt);
+        }
+        PoseKarts(dt);
+        UpdateHud(f, order, started);
+        UpdateTags(dt);
+        _scene.SetOcclusion(Cams(), Subjects());
+        if (_cutFlash > 0)
+        {
+            _cutFlash = Math.Max(0, _cutFlash - (float)dt * 6f);
+            _wipe.Color = new Color(1, 1, 1, _cutFlash * 0.3f);
+        }
+        if (Ended && _confettiAt < Age - 0.4 && EndAge < 7)
+        {
+            _confettiAt = Age;
+            var w = order.FirstOrDefault();
+            if (w is not null) _pfx.Confetti(w.Pos + new Vector3(0, 2.6f, 0), 40);
+        }
+        SnapHooks();
+    }
+
+    private void Interpolate(double dt)
+    {
+        foreach (var k in _list)
+        {
+            if (!k.Has) continue;
+            var a = k.A; var b = k.B;
+            var pa = new Vector3(a.X, a.Y, a.Z); var pb = new Vector3(b.X, b.Y, b.Z);
+            float tele = (pb - pa).Length();
+            Vector3 pos = tele > 14f ? pb : pa.Lerp(pb, _alpha);
+            float yaw = Mathf.LerpAngle(a.H, b.H, _alpha);
+            float dtf = Mathf.Max(1e-3f, (float)dt);
+            k.YawRate = tele > 14f ? 0 : Mathf.Lerp(k.YawRate, Mathf.Wrap(yaw - k.Yaw, -Mathf.Pi, Mathf.Pi) / dtf, Mg.Damp(14, dt));
+            k.Vel = k.Vel.Lerp(tele > 14f ? Vector3.Zero : (pos - k.Pos) / dtf, Mg.Damp(18, dt));
+            k.Pos = pos; k.Yaw = yaw;
+            k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
+            k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
+            k.GroundY = pos.Y;
+            k.Pitch = k.State == 2 ? Mathf.Lerp(k.Pitch, 0, Mg.Damp(4, dt)) : Mathf.Lerp(k.Pitch, PitchAt(pos, k.Fwd), Mg.Damp(12, dt));
+            k.Roll = Mathf.Lerp(k.Roll, Mathf.Clamp(-k.YawRate * k.Speed * 0.012f, -0.35f, 0.35f), Mg.Damp(8, dt));
+        }
+    }
+
+    private float PitchAt(Vector3 pos, Vector3 fwd)
+    {
+        float y = pos.Y;
+        var g1 = _model.GroundAt(pos.X + fwd.X * 1.1f, pos.Z + fwd.Z * 1.1f, y + 0.9f, null);
+        var g0 = _model.GroundAt(pos.X - fwd.X * 1.1f, pos.Z - fwd.Z * 1.1f, y + 0.9f, null);
+        if (!g1.Has || !g0.Has) return 0;
+        return Mathf.Clamp(Mathf.Atan2(g1.Y - g0.Y, 2.2f), -0.7f, 0.7f);
+    }
+
+    private void PoseKarts(double dt)
+    {
+        var cams = Cams();
+        foreach (var k in _list)
+        {
+            if (!k.Has) { k.Rig.Root.Visible = false; continue; }
+            var rk = k.B;
+            float camDist = 1e9f;
+            foreach (var c in cams) camDist = Math.Min(camDist, (c - k.Pos).Length());
+            float rel = k.State is 0 or 1 ? _scene.ReliefAt(k.Pos.X, k.Pos.Z) : 0f;
+            var pose = new PopKartPose
+            {
+                Id = k.Id, State = k.State, Balloons = rk.B, Car = k.Car, Tier = rk.Dt, Orbit = rk.Or,
+                Pos = k.Pos + new Vector3(0, rel, 0), Vel = k.Vel, Yaw = k.Yaw, Pitch = k.Pitch, Roll = k.Roll, Speed = k.Speed,
+                Invuln = rk.Iv != 0, Ghost = rk.Gh != 0, Boost = rk.Bo != 0, Ram = rk.Rm != 0, Shield = rk.Sh != 0, Mirror = rk.Mi != 0, Holly = rk.Ho != 0,
+            };
+            k.Rig.GroundY = k.GroundY + rel;
+            k.Rig.Apply(pose, dt, Age, camDist, k.State != 6 && !ReplayShown);
+        }
+    }
+
+    private List<Vector3> Cams()
+    {
+        var l = new List<Vector3>(4);
+        if (_split) foreach (var c in _cells) l.Add(c.Cam.GlobalPosition); else l.Add(_cam.GlobalPosition);
+        return l;
+    }
+
+    private List<Vector3> Subjects()
+    {
+        var l = new List<Vector3>(4);
+        if (_split) foreach (var c in _cells) l.Add(c.Kart.Pos);
+        else
+        {
+            if (Find(_dir.Target) is { } t1) l.Add(t1.Pos);
+            if (Find(_dir.Target2) is { } t2) l.Add(t2.Pos);
+            if (_hl.Current is { } s && Find(s.Subject) is { } hs) l.Add(hs.Pos);
+        }
+        return l;
+    }
+
+    private void UpdateMusic(PopFrame f, bool started)
+    {
+        if (Practice) { if (started && _music.State == PopMusic.Lobby) { _music.Update(Age, true, false, N, f.Al, f.Left, _timeLimit, false); Mg.Music("pop"); } return; }
+        var z = PopZoneLogic.Compute(f.Zr, f.Zn, f.Zt, f.Sk, _scene.Radius);
+        _lastZoneOn = PopZoneLogic.IsLastStage(z);
+        if (_music.Update(Age, started, Ended, N, f.Al, f.Left, _timeLimit, _lastZoneOn))
+        {
+            Log.Info("pop", $"music -> {_music.Track} (alive {f.Al}, left {f.Left:0}s)");
+            if (_music.State == PopMusic.Final) Mg.MusicIntensity(true, 1.4f); else Mg.Music(_music.Track);
+        }
+    }
+
+    // ------------------------------------------------------------------ HUD and tags
+
+    private void UpdateHud(PopFrame f, List<K> order, bool started)
+    {
+        _hud.Started = started || Ended; _hud.Ended = Ended; _hud.Left = f.Left; _hud.TimeLimit = _timeLimit;
+        _hud.Zr = f.Zr; _hud.Zn = f.Zn; _hud.Zt = f.Zt; _hud.Sk = f.Sk; _hud.Alive = f.Al; _hud.Players = N;
+        while (_hud.Rows.Count > _list.Count) _hud.Rows.RemoveAt(_hud.Rows.Count - 1);
+        for (int i = 0; i < _list.Count; i++)
+        {
+            var k = _list[i];
+            if (_hud.Rows.Count <= i) _hud.Rows.Add(new PopRow());
+            var r = _hud.Rows[i];
+            r.Id = k.Id; r.Seat = k.Seat; r.Balloons = k.Balloons; r.Pops = k.Pops; r.State = k.State; r.OutOrder = k.OutOrder; r.Name = k.Name;
+            r.Map = new Vector2(k.Pos.X, k.Pos.Z); r.Heading = k.Yaw;
+        }
+        var bx = _hud.Map.BoxUp;
+        if (f.Bx is { } bu) for (int i = 0; i < bx.Length && i < bu.Length; i++) bx[i] = bu[i] != 0;
+        if (!_split)
+        {
+            _hud.CamPos = new Vector2(_cam.GlobalPosition.X, _cam.GlobalPosition.Z);
+            var fw = -_cam.GlobalBasis.Z; _hud.CamHeading = Mathf.Atan2(fw.X, -fw.Z); _hud.CamValid = true;
+        }
+        _hud.Hot.Clear();
+        foreach (var (id, until) in _hot) if (until > Age) _hud.Hot.Add(id);
+        foreach (int id in _hl.Involved()) _hud.Hot.Add(id);
+        if (_dir.Target >= 0) _hud.Hot.Add(_dir.Target);
+        if (_dir.Target2 >= 0) _hud.Hot.Add(_dir.Target2);
+    }
+
+    private void UpdateTags(double dt)
+    {
+        if (ReplayShown && _bcastTags is not null) { foreach (var t in _bcastTags.Tags.Values) t.Visible = false; return; }
+        if (_repTags is not null) foreach (var t in _repTags.Tags.Values) t.Visible = false;
+        if (_split) { foreach (var c in _cells) DriveTags(c.Tags, 50, dt); }
+        else DriveTags(_bcastTags!, N > 12 ? 52 : 70, dt);
+    }
+
+    private void DriveTags(TagLayer layer, float range, double dt)
+    {
+        var cam = layer.Cam;
+        if (!cam.IsInsideTree()) return;
+        var camPos = cam.GlobalPosition;
+        foreach (var k in _list)
+        {
+            bool show = k.Has && k.State is not (6 or 8) && (k.Pos - camPos).Length() < range && !cam.IsPositionBehind(k.Pos);
+            if (!layer.Tags.TryGetValue(k.Id, out var tag))
+            {
+                if (!show) continue;
+                float size = N <= 12 ? 30 : 26;
+                tag = MgNameTag.Create(k.Seat, k.Name, size, N > 12);
+                tag.LifeFill = false;
+                layer.Parent.AddChild(tag);
+                layer.Tags[k.Id] = tag;
+            }
+            if (!show) { tag.Visible = false; continue; }
+            tag.Follow(cam, k.Pos + new Vector3(0, 3.7f, 0), 0, dt, 0);
+            tag.SetDimmed(k.State is 5 or 7 or 9);
+            tag.SetPips(Math.Clamp(k.Balloons, 0, 4));
+        }
+        DeclutterTags(layer.Tags.Values, t => t.Slot == (Find(_dir.Target)?.Seat ?? -1) || t.Slot == (Find(_dir.Target2)?.Seat ?? -1));
+    }
+
+    // ------------------------------------------------------------------ end of the match
+
+    protected override void GameOver(HashSet<int>? winnerIds)
+    {
+        if (!MarkEnded()) return;
+        Mg.Sfx("cheer_big", -2, 1f, 1.0);
+        var w = _list.FirstOrDefault(k => winnerIds?.Contains(k.Id) == true) ?? _list.OrderBy(k => k.Place).FirstOrDefault();
+        if (w is not null) { w.Rig.OnWin(); _pfx.Confetti(w.Pos + new Vector3(0, 2.8f, 0), 80); _winnerId = w.Id; }
+        if (!Practice) Sting("end");
+        LogCameraStats();
+        Log.Info("pop", $"game over, winner {(w is null ? "-" : w.Name)}");
+    }
+
+    protected override void Finish() => LogCameraStats();
+}
