@@ -417,7 +417,7 @@
   "net.err.passwordChars": "The password may only use letters, digits and common symbols.",
   "net.err.adapterNotFound": "That network adapter was not found.",
   "net.err.adapterExcluded": "That network adapter cannot be used.",
-  "mg.rally.rules": "Race three laps of the Toyland Circuit! Hold your phone sideways like a steering wheel and tilt to steer. Drift round corners for sparks and a speed boost, jump the ramps, and stay on the road: falling off costs you a few seconds. The TV shows the whole race.",
+  "mg.rally.rules": "Race your kart round a winter circuit! Hold your phone sideways like a steering wheel and tilt to steer. Drift round corners for sparks and a speed boost, jump the ramps, and stay on the road: falling off costs you a few seconds. The TV shows the whole race.",
   "mg.rally.controls": "Tilt the phone to steer. Hold the right half of the screen to accelerate and the left half to brake (and reverse). Hold both while turning to drift; let go of the left thumb to shoot out with a boost. No motion sensors? Slide your right thumb left and right instead.",
   "mg.rally.hint": "Tilt to steer, right thumb gas, left thumb brake!",
   "mg.rally.wrongWay": "Wrong way! Turn around!",
