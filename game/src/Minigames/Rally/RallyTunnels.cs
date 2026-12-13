@@ -432,7 +432,7 @@ public sealed partial class RallyTrackScene
             mesh.Surf = 0;
         }
         // the ends of the hill beside and above the headwalls: rock-cut faces down to the ground
-        foreach (var (stn, outDir, portal) in new[] { (stations[0], -stations[0].T, r.PortalA), (stations[^1], stations[^1].T, r.PortalB) })
+        foreach (var (stn, outDir, portal, sEnd) in new[] { (stations[0], -stations[0].T, r.PortalA, r.SA), (stations[^1], stations[^1].T, r.PortalB, r.SB) })
         {
             var mesh = M(Layer.Mass, stn.C);
             mesh.Surf = RallySurfaces.Rock;
@@ -441,29 +441,45 @@ public sealed partial class RallyTrackScene
             float wh = nat ? stn.H + 0.5f : WallHalf(stn.H);
             float ArchY(float d) => d >= stn.H ? 0f : c * 0.5f + c * 0.5f * MathF.Sqrt(Math.Max(0f, 1f - d * d / (stn.H * stn.H)));
             bool ice = r.Kind == "ice";
+            // how far out the natural mouth's rock face reaches before the end of the hill slopes out over the ground (the skirt)
+            float natBound = ice ? IceBase(stn.H) + 0.5f : stn.H + 0.5f;
             for (int sd = -1; sd <= 1; sd += 2)
             {
                 var dd = sd > 0 ? stn.Dr : stn.Dl; var yy = sd > 0 ? stn.Yr : stn.Yl;
                 for (int k = 0; k + 1 < dd.Length; k++)
                 {
                     var p0 = Pt(stn, sd, k); var p1 = Pt(stn, sd, k + 1);
-                    if (nat && dd[k] < stn.H + 0.5f)
+                    if (nat && dd[k] < natBound)
                     {
-                        // a natural mouth: the face of the hill comes down to the arch of the bore (rough rock, or blue ice over the creek)
-                        const int sub = 6;
+                        // a natural mouth: the face of the hill comes down to the arch of the bore, or (over the creek) to the jagged outline
+                        // of the frozen fall that grows out of the rock around it (see IceMouth)
+                        int sub = ice ? 12 : 6;
                         for (int u = 0; u < sub; u++)
                         {
                             float fa = (float)u / sub, fb = (u + 1f) / sub;
                             float da = dd[k] + (dd[k + 1] - dd[k]) * fa, db = dd[k] + (dd[k + 1] - dd[k]) * fb;
                             float ya = yy[k] + (yy[k + 1] - yy[k]) * fa, yb = yy[k] + (yy[k + 1] - yy[k]) * fb;
                             var ta = stn.C + stn.R * (sd * da); var tb = stn.C + stn.R * (sd * db);
-                            float la = da < stn.H ? ArchY(da) : Math.Min(0f, Terrain.Height(ta.X, ta.Z) - stn.C.Y - 1.5f);
-                            float lb = db < stn.H ? ArchY(db) : Math.Min(0f, Terrain.Height(tb.X, tb.Z) - stn.C.Y - 1.5f);
+                            float Low(float d, Vector3 t)
+                            {
+                                if (ice) { float it = IceTop(d, sd, sEnd, stn.H, c); if (it >= 0f) return it; }
+                                else if (d < stn.H) return ArchY(d);
+                                return Math.Min(0f, Terrain.Height(t.X, t.Z) - stn.C.Y - 1.5f);
+                            }
+                            float la = Low(da, ta), lb = Low(db, tb);
                             if (ya <= la && yb <= lb) continue;
-                            mesh.Surf = ice ? RallySurfaces.Ice : RallySurfaces.Rock;
-                            var ncol = ice ? ((u % 2 == 0) ? new Color("B4DDF4") : new Color("A3D2EE")) with { A = 0.25f }
-                                : ((u + k) % 2 == 0 ? new Color("9C968C") : new Color("8F897F")) with { A = 1f };
-                            mesh.Quad(ta + up * ya, tb + up * yb, tb + up * Math.Min(lb, yb), ta + up * Math.Min(la, ya), ncol, false, outDir);
+                            mesh.Surf = RallySurfaces.Rock;
+                            var ncol = ((u + k) % 2 == 0 ? new Color("9C968C") : new Color("8F897F")) with { A = 1f };
+                            // the face bellies out irregularly between its top and its foot (flat again where the skirt takes over)
+                            float Bump(float d) => (0.35f + 0.4f * (0.5f + 0.5f * MathF.Sin(d * 1.3f + sEnd * 0.7f + sd)) + 0.2f * MathF.Sin(d * 3.9f + sEnd))
+                                * Math.Clamp((natBound - d) / 2.5f, 0f, 1f);
+                            float lA = Math.Min(la, ya), lB = Math.Min(lb, yb);
+                            // past the rock face's reach the foot already slopes out, like the skirt beyond (no step at the seam)
+                            float skA = da > natBound ? Math.Min((ya - lA) * 0.9f, (da - natBound) * 0.7f) : 0f;
+                            float skB = db > natBound ? Math.Min((yb - lB) * 0.9f, (db - natBound) * 0.7f) : 0f;
+                            var midA = ta + up * ((ya + lA) * 0.5f) + outDir * (Bump(da) + skA * 0.5f); var midB = tb + up * ((yb + lB) * 0.5f) + outDir * (Bump(db) + skB * 0.5f);
+                            mesh.Quad(ta + up * ya, tb + up * yb, midB, midA, ncol, false, outDir + up * 0.3f);
+                            mesh.Quad(midA, midB, tb + up * lB + outDir * skB, ta + up * lA + outDir * skA, ncol.Darkened(0.05f) with { A = 1f }, false, outDir - up * 0.2f);
                         }
                         mesh.Surf = RallySurfaces.Rock;
                         continue;
@@ -480,7 +496,7 @@ public sealed partial class RallyTrackScene
                     float Skirt(int kk, float low)
                     {
                         if (!portal && dd[kk] < stn.H + 0.5f) return 0f;
-                        float lat = portal ? dd[kk] - wh : dd[kk] - stn.H - 0.5f;
+                        float lat = nat ? dd[kk] - natBound : portal ? dd[kk] - wh : dd[kk] - stn.H - 0.5f;
                         if (lat <= 0f) return 0f;
                         float len = Math.Min((yy[kk] - low) * 0.9f, lat * 0.7f);
                         // never over a road in front of the hill
@@ -787,18 +803,88 @@ public sealed partial class RallyTrackScene
         float half = pl.Half, c = r.C;
         TunnelMouths.Add((centre, outDir, half, c));
         if (r.Kind == "adit") { TimberPortal(m, s, half, c, entry); return; }
-        var drip = M(Layer.Decor, centre);
-        drip.Surf = RallySurfaces.Ice;
-        var lat = up.Cross(outDir).Normalized();
-        for (int i = 0; i < 11; i++)
+        IceMouth(m, s, outDir, c);
+        AddSite(centre + outDir * 2.5f + up * (c - 1.2f), new Color("9EDCFF"), 14f, 1.2f);
+    }
+
+    /// <summary>Half width of the frozen fall around an ice-cave mouth at the ground (it spreads like a skirt below the springing).</summary>
+    private static float IceBase(float h) => h + 3.2f;
+
+    /// <summary>The top of the frozen fall around an ice-cave mouth at lateral distance d on side sd: a rounded, wavy arch about 1.6 m over the bore's
+    /// crown, spreading to <see cref="IceBase"/> at the ground; negative past its foot. The hill's rock face comes down to this line.</summary>
+    private static float IceTop(float d, int sd, float seed, float h, float c)
+    {
+        float w0 = h + 1.8f, wb = IceBase(h);
+        if (d >= wb) return -1f;
+        float ph = sd * 1.7f * Math.Min(1f, d / 2f);              // both sides agree at the crown
+        float jag = 0.45f * MathF.Sin(d * 2.1f + seed * 0.37f + ph) + 0.3f * MathF.Sin(d * 5.3f + seed * 0.91f + ph * 0.6f) + 0.15f * MathF.Sin(d * 11.7f + seed + ph);
+        float y;
+        if (d <= w0) y = c * 0.5f + (c * 0.5f + 1.6f) * MathF.Sqrt(Math.Max(0f, 1f - d * d / (w0 * w0))) + jag;
+        else y = (c * 0.5f + jag) * MathF.Pow(1f - (d - w0) / (wb - w0), 0.7f);
+        float inner = d < h ? c * 0.5f + c * 0.5f * MathF.Sqrt(Math.Max(0f, 1f - d * d / (h * h))) : 0f;
+        return Math.Max(y, d < h ? inner + 0.7f : 0.05f);
+    }
+
+    /// <summary>The frozen fall around an ice-cave mouth: a thick ring of ice between the bore's arch and the jagged outline in the rock (IceTop), bulging
+    /// out up to ~1.7 m like an overhanging curtain and spreading over the ground at its foot, snow drifted along its top with an overhanging lip,
+    /// a curtain of icicles under the arch and along the bulge, snowy rocks at its feet.</summary>
+    private void IceMouth(RallyTrackModel m, float s, Vector3 outDir, float c)
+    {
+        var up = Vector3.Up;
+        var pl = m.PositionAt(s, 0);
+        var centre = new Vector3(pl.X, pl.Y, pl.Z);
+        var right = new Vector3(-pl.Tz, 0, pl.Tx).Normalized();
+        float h = pl.Half, w0 = h + 1.8f, wb = IceBase(h);
+        var ice = M(Layer.Mass, centre); var drip = M(Layer.Decor, centre);
+        Vector3 Q(int sd, float d, float y, float f) => centre + right * (sd * d) + up * y + outDir * f;
+        float Inner(float d) => d < h ? c * 0.5f + c * 0.5f * MathF.Sqrt(Math.Max(0f, 1f - d * d / (h * h))) : -0.3f;
+        float Bulge(float d, int sd) => (0.5f + 1.2f * (1f - d / wb)) * (0.85f + 0.3f * (0.5f + 0.5f * MathF.Sin(d * 3.7f + s * 0.53f + sd * Math.Min(1f, d / 2f))));
+        var iceA = new Color("B4DDF4") with { A = 0.25f }; var iceB = new Color("A3D2EE") with { A = 0.25f }; var iceIn = new Color("8FC4E6") with { A = 0.3f };
+        var snow = new Color("F1F6FF") with { A = 1f };
+        for (int sd = -1; sd <= 1; sd += 2)
         {
-            float f = -0.9f + 1.8f * i / 10f;
-            float y = c * 0.5f + c * 0.5f * MathF.Sqrt(Math.Max(0f, 1f - f * f));
-            float len = 0.6f + 1.1f * Hash(i, s);
-            var top = centre + lat * (f * half) + outDir * 0.15f + up * (y + 0.1f);
-            drip.Cyl(0.16f, 0.0f, len, top - up * (len / 2), new Color("DDF2FF") with { A = 0.25f }, 6);
+            int i = 0;
+            for (float da = 0f; da < wb - 0.02f; da += 0.45f, i++)
+            {
+                float db = Math.Min(wb - 0.01f, da + 0.45f);
+                float ta = IceTop(da, sd, s, h, c), tb = IceTop(db, sd, s, h, c);
+                float ia = Inner(da), ib = Inner(db), ba = Bulge(da, sd), bb = Bulge(db, sd);
+                var oA = Q(sd, da, ta, 0f); var oB = Q(sd, db, tb, 0f);
+                var mA = Q(sd, da, ia + (ta - ia) * 0.45f + 0.1f, ba); var mB = Q(sd, db, ib + (tb - ib) * 0.45f + 0.1f, bb);
+                var nA = Q(sd, da, ia, ba * 0.75f); var nB = Q(sd, db, ib, bb * 0.75f);
+                ice.Surf = RallySurfaces.Ice;
+                ice.Quad(oA, oB, mB, mA, i % 2 == 0 ? iceA : iceB, false, outDir + up * 0.6f);
+                ice.Quad(mA, mB, nB, nA, i % 2 == 0 ? iceB : iceA, false, outDir - up * 0.3f);
+                if (da < h)
+                {
+                    // the soffit back into the bore
+                    var aA = Q(sd, da, ia, -0.05f); var aB = Q(sd, db, ib, -0.05f);
+                    var mid = (nA + nB + aA + aB) / 4f;
+                    ice.Quad(nA, nB, aB, aA, iceIn, false, centre + up * (c * 0.45f) - mid);
+                }
+                // snow drifted along the top, with a lip over the bulge
+                if (da < w0 * 0.85f)
+                {
+                    ice.Surf = RallySurfaces.Snow;
+                    var sA = mA + up * 0.3f; var sB = mB + up * 0.3f;
+                    ice.Quad(oA + up * 0.05f - outDir * 0.4f, oB + up * 0.05f - outDir * 0.4f, sB, sA, snow, false, up + outDir * 0.4f);
+                    ice.Quad(sA, sB, mB + outDir * 0.22f - up * 0.12f, mA + outDir * 0.22f - up * 0.12f, snow, false, outDir + up * 0.2f);
+                }
+                // icicles: a curtain under the arch and longer ones down the bulge
+                drip.Surf = RallySurfaces.Ice;
+                if (da < h * 0.92f)
+                {
+                    float len = 0.4f + 0.9f * Hash(da * 3.1f + sd, s);
+                    drip.Cyl(0.14f, 0f, len, nA - up * (len / 2), new Color("DDF2FF") with { A = 0.25f }, 6);
+                }
+                if (da < w0 && i % 2 == 0)
+                {
+                    float len = 0.6f + 1.4f * Hash(s, da * 2.3f + sd);
+                    drip.Cyl(0.2f, 0f, len, mA + outDir * 0.1f - up * (len / 2), new Color("D2ECFF") with { A = 0.25f }, 6);
+                }
+            }
+            _tunnelTrees.Add(("deco_snow_rock", Q(sd, wb + 0.7f, -0.2f, 0.9f), Hash(s, sd) * 40f, 1.1f));
         }
-        drip.Surf = 0;
-        AddSite(centre + outDir * 2f + up * (c - 1.2f), new Color("9EDCFF"), 14f, 1.2f);
+        ice.Surf = 0; drip.Surf = 0;
     }
 }

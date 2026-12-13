@@ -35,6 +35,17 @@ const TC = {
   // natural bores of the unpaved shortcuts: an ice cave (creek) and a raw rock adit with timber sets (dirt, gravel, snowmobile track)
   iceA: hex('A9D8F2'), iceB: hex('BFE4F8'), adit: hex('9C9488'), aditB: hex('8D867C'), timber: hex('6E5038'), timberB: hex('7C5B40'),
 };
+// the frozen fall around an ice-cave mouth (RallyTunnels.IceTop): top of the ice at lateral d on side sd, negative past its foot
+const iceBase = (h) => h + 3.2;
+function iceTop(d, sd, seed, h, c) {
+  const w0 = h + 1.8, wb = iceBase(h);
+  if (d >= wb) return -1;
+  const ph = sd * 1.7 * Math.min(1, d / 2);
+  const jag = 0.45 * Math.sin(d * 2.1 + seed * 0.37 + ph) + 0.3 * Math.sin(d * 5.3 + seed * 0.91 + ph * 0.6) + 0.15 * Math.sin(d * 11.7 + seed + ph);
+  const y = d <= w0 ? c * 0.5 + (c * 0.5 + 1.6) * Math.sqrt(Math.max(0, 1 - (d * d) / (w0 * w0))) + jag : (c * 0.5 + jag) * Math.pow(1 - (d - w0) / (wb - w0), 0.7);
+  const inner = d < h ? c * 0.5 + c * 0.5 * Math.sqrt(Math.max(0, 1 - (d * d) / (h * h))) : 0;
+  return Math.max(y, d < h ? inner + 0.7 : 0.05);
+}
 const boreKind = (trail) => trail === 'creek' ? 'ice' : trail === 'dirt' || trail === 'gravel' || trail === 'snowmobile' ? 'adit' : '';
 
 function tunnelRuns(m) {
@@ -163,19 +174,27 @@ function tunnelHill(g, m, r, detail) {
     }
   }
   // rock-cut end faces beside and above the headwalls
-  for (const [o, dirS, portal] of [[st[0], -1, r.portalA], [st[st.length - 1], 1, r.portalB]]) {
+  for (const [o, dirS, portal, sEnd] of [[st[0], -1, r.portalA, r.sa], [st[st.length - 1], 1, r.portalB, r.sb]]) {
     const out = [o.p.tx * dirS, 0, o.p.tz * dirS], wh = o.p.half * 12 / 7, wallTop = r.c * 11.45 / 8;
     const nat = portal && r.kind, hh = o.p.half, arch = (d) => d >= hh ? -9 : r.c * 0.5 + r.c * 0.5 * Math.sqrt(Math.max(0, 1 - (d * d) / (hh * hh)));
     for (const sd of [-1, 1]) {
       const prof = o.sides[sd];
       for (let k = 0; k + 1 < prof.length; k++) {
-        if (nat && prof[k][0] < hh + 0.5) {
-          // a natural mouth: the hill's face comes down to the arch of the bore
-          for (let u = 0; u < 4; u++) {
-            const q = [u / 4, (u + 1) / 4].map((f) => { const d = prof[k][0] + (prof[k + 1][0] - prof[k][0]) * f, y = prof[k][1] + (prof[k + 1][1] - prof[k][1]) * f; return [d, y, Math.min(arch(d), y)]; });
+        const ice = r.kind === 'ice';
+        if (nat && prof[k][0] < (ice ? iceBase(hh) : hh) + 0.5) {
+          // a natural mouth: the hill's face comes down to the arch of the bore, or to the jagged outline of the frozen fall over the creek
+          const low = (d) => { if (ice) { const t = iceTop(d, sd, sEnd, hh, r.c); return t >= 0 ? t : -9; } return arch(d); };
+          const nsub = ice ? 6 : 4;
+          for (let u = 0; u < nsub; u++) {
+            const q = [u / nsub, (u + 1) / nsub].map((f) => { const d = prof[k][0] + (prof[k + 1][0] - prof[k][0]) * f, y = prof[k][1] + (prof[k + 1][1] - prof[k][1]) * f; return [d, y, Math.min(low(d), y)]; });
             if (q[0][1] <= q[0][2] && q[1][1] <= q[1][2]) continue;
-            const P3 = (d, y) => [o.p.x + o.rx * sd * d, o.p.y + y, o.p.z + o.rz * sd * d];
-            quadF(g, P3(q[0][0], q[0][1]), P3(q[1][0], q[1][1]), P3(q[1][0], q[1][2]), P3(q[0][0], q[0][2]), col(r.kind === 'ice' ? (u % 2 ? TC.iceA : TC.iceB) : (u % 2 ? TC.adit : TC.aditB)), out);
+            const P3 = (d, y, f = 0) => [o.p.x + o.rx * sd * d + out[0] * f, o.p.y + y, o.p.z + o.rz * sd * d + out[2] * f];
+            // the face bellies out irregularly between its top and its foot
+            const bump = (d) => (0.35 + 0.4 * (0.5 + 0.5 * Math.sin(d * 1.3 + sEnd * 0.7 + sd))) * Math.min(1, Math.max(0, ((ice ? iceBase(hh) : hh) + 0.5 - d) / 2.5));
+            const cc = col(ice ? (u % 2 ? TC.rock : TC.rockB) : (u % 2 ? TC.adit : TC.aditB));
+            const m0 = P3(q[0][0], (q[0][1] + q[0][2]) / 2, bump(q[0][0])), m1 = P3(q[1][0], (q[1][1] + q[1][2]) / 2, bump(q[1][0]));
+            quadF(g, P3(q[0][0], q[0][1]), P3(q[1][0], q[1][1]), m1, m0, cc, [out[0], 0.3, out[2]]);
+            quadF(g, m0, m1, P3(q[1][0], q[1][2]), P3(q[0][0], q[0][2]), cc, [out[0], -0.2, out[2]]);
           }
           continue;
         }
@@ -201,10 +220,26 @@ function tunnelPortal(g, m, r, s, entry) {
     return;
   }
   if (r.kind === 'ice') {
-    // a fringe of icicles under the ice arch
-    for (let i = 0; i < 9; i++) {
-      const f = -0.85 + 1.7 * i / 8, len = 0.5 + 0.8 * Math.abs(Math.sin(i * 2.3));
-      g.box([0.16, len, 0.16], at(f * h, 0.15, c * 0.5 + c * 0.5 * Math.sqrt(1 - f * f) - len / 2), col(TC.ice), [0, yawDeg, 0]);
+    // the frozen fall: a thick ring of ice bulging out of the rock around the arch, spreading at its foot, snow along its top, icicles
+    const rt = [-p.tz, 0, p.tx], wb = iceBase(h), w0 = h + 1.8;
+    const Q = (sd, d, y, f) => [p.x + rt[0] * sd * d + o[0] * f, p.y + y, p.z + rt[2] * sd * d + o[2] * f];
+    const inner = (d) => d < h ? c * 0.5 + c * 0.5 * Math.sqrt(Math.max(0, 1 - (d * d) / (h * h))) : -0.3;
+    const bulge = (d, sd) => (0.5 + 1.2 * (1 - d / wb)) * (0.85 + 0.3 * (0.5 + 0.5 * Math.sin(d * 3.7 + s * 0.53 + sd * Math.min(1, d / 2))));
+    for (const sd of [-1, 1]) {
+      for (let da = 0, i = 0; da < wb - 0.02; da += 0.9, i++) {
+        const db = Math.min(wb - 0.01, da + 0.9), ta = iceTop(da, sd, s, h, c), tb = iceTop(db, sd, s, h, c);
+        const ia = inner(da), ib = inner(db), ba = bulge(da, sd), bb = bulge(db, sd);
+        const oA = Q(sd, da, ta, 0), oB = Q(sd, db, tb, 0), mA = Q(sd, da, ia + (ta - ia) * 0.45 + 0.1, ba), mB = Q(sd, db, ib + (tb - ib) * 0.45 + 0.1, bb);
+        const nA = Q(sd, da, ia, ba * 0.75), nB = Q(sd, db, ib, bb * 0.75);
+        quadF(g, oA, oB, mB, mA, col(i % 2 ? TC.iceA : TC.iceB), [o[0], 0.6, o[2]]);
+        quadF(g, mA, mB, nB, nA, col(i % 2 ? TC.iceB : TC.iceA), [o[0], -0.3, o[2]]);
+        if (da < h) quadF(g, nA, nB, Q(sd, db, ib, -0.05), Q(sd, da, ia, -0.05), col(TC.iceA), [-rt[0] * sd, -1, -rt[2] * sd]);
+        if (da < w0 * 0.85) {
+          const up3 = (v, dy, f = 0) => [v[0] + o[0] * f, v[1] + dy, v[2] + o[2] * f];
+          quadF(g, up3(oA, 0.05, -0.4), up3(oB, 0.05, -0.4), up3(mB, 0.3), up3(mA, 0.3), col(TC.snow), [o[0] * 0.4, 1, o[2] * 0.4]);
+        }
+        if (da < h * 0.92) { const len = 0.5 + 0.8 * Math.abs(Math.sin(da * 2.3 + sd)); g.box([0.16, len, 0.16], [nA[0], nA[1] - len / 2, nA[2]], col(TC.ice), [0, yawDeg, 0]); }
+      }
     }
     return;
   }
