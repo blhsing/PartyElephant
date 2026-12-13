@@ -38,7 +38,8 @@ public static class PbrLib
         ["clearGlassIcicle"] = new("ice002", C("BFE0F5"), 0.05f, 0f, 0.2f, 0.4f, 0.04f, 0.75f, 0.9f),
         ["frostedGlass"] = new(null, C("DDEBFA"), 0.12f, 0f, 1f, 1f, 0f, 0.18f, 0.6f),
         ["polishedWalnutWood"] = new("woodfloor043", C("6B3E22"), 0.28f, 0f, 0.3f, 0.8f, 0f, 1f, 0.5f),
-        ["gingerbreadBakedBoard"] = new("cork003", C("B5651F"), 0.75f, 0f, 0.4f, 1f),
+        ["gingerbreadBakedBoard"] = new("lib:ginger", C("F4E8DC"), 0.72f, 0f, 0.55f, 1f),
+        ["royalIcing"] = new("lib:icing", C("FFFFFF"), 0.5f, 0f, 0.7f, 0.6f),
         ["gingerbreadRoofIcing"] = new("cork003", C("F4EDE3"), 0.35f, 0f, 0.5f, 0.5f, 0f, 1f, 0.4f),
         ["gingerbreadWithIcing"] = new("cork003", C("C27A32"), 0.55f, 0f, 0.45f, 1f),
         ["giftBoxStackWrapped"] = new(null, C("C8283C"), 0.32f, 0f, 1f, 1f, 0f, 1f, 0.3f),
@@ -97,11 +98,20 @@ public static class PbrLib
         return new PbrSpec(null, C("B9788C"), 0.5f);   // an unknown hint is a dusty rose lacquer, not a white box
     }
 
+    /// <summary>Texture sets shared with the Rally art (<c>rally/textures/lib</c>, CC0, records in the Rally LICENSES): colour, normal, ORM (rough in G).
+    /// Their colour maps are real albedo (not mid grey), so the tint is not lifted.</summary>
+    private static readonly Dictionary<string, string[]> LibSets = new()
+    {
+        ["lib:ginger"] = ["ginger_d_a0b4aa72.jpg", "ginger_n_535fc9f1.jpg", "ginger_orm_bdbc5326.jpg"],
+        ["lib:icing"] = ["snow_d_5a9f7522.jpg", "snow_n_b688abce.jpg", "snow_orm_88bd53e9.jpg"],
+    };
+    public const string LibDir = "res://assets/minigames/rally/textures/lib/";
+
     public static Texture2D? Tex(string id, string kind)
     {
         string key = id + "_" + kind;
         if (Textures.TryGetValue(key, out var t)) return t;
-        string path = TexDir + key + ".jpg";
+        string path = LibSets.TryGetValue(id, out var lib) ? LibDir + lib[kind == "color" ? 0 : kind == "normal" ? 1 : 2] : TexDir + key + ".jpg";
         Texture2D? tex = null;
         try
         {
@@ -145,9 +155,10 @@ public static class PbrLib
                 m.Uv1WorldTriplanar = world;
                 m.Uv1Scale = new Vector3(spec.Scale, spec.Scale, spec.Scale);
                 m.TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic;
-                m.AlbedoColor = col.Lerp(Colors.White, 0f) * (spec.Metal > 0.3f ? 1.4f : 1.9f);   // photo textures are mid grey: lift to the intended tint
+                bool lib = LibSets.ContainsKey(id);
+                m.AlbedoColor = lib ? col : col * (spec.Metal > 0.3f ? 1.4f : 1.9f);   // photo textures are mid grey: lift to the intended tint
                 if (Tex(id, "normal") is { } n) { m.NormalEnabled = true; m.NormalTexture = n; m.NormalScale = spec.Normal; }
-                if (Tex(id, "rough") is { } r) { m.RoughnessTexture = r; m.RoughnessTextureChannel = BaseMaterial3D.TextureChannel.Red; m.Roughness = Math.Clamp(spec.Rough * 1.25f, 0f, 1f); }
+                if (Tex(id, "rough") is { } r) { m.RoughnessTexture = r; m.RoughnessTextureChannel = lib ? BaseMaterial3D.TextureChannel.Green : BaseMaterial3D.TextureChannel.Red; m.Roughness = Math.Clamp(spec.Rough * 1.25f, 0f, 1f); }
             }
         }
         if (spec.Clearcoat > 0) { m.ClearcoatEnabled = true; m.Clearcoat = spec.Clearcoat; m.ClearcoatRoughness = 0.08f; }
