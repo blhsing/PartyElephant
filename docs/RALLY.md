@@ -319,3 +319,10 @@ The default track was re-laid out (no factory decks: the road climbs and crosses
 - Measured under load (another session was running play tests on the machine; headless Edge, SwiftShader or iGPU as available): the HUD
   line showed `draw 0.4 to 0.6 ms` JS time per frame for Santa with 12 karts. Draw counts and vertices are in `renderer.stats()`
   (`chunks`, `propChunks`, `tris`, `verts`, `spray`). No timing-based test was changed.
+
+**Built assets (status from the art pass):**
+
+Cars are realistic karts of about 4500 to 4900 vertices (LOD about 1500); other budgets are set per script. All assets are photo-textured (CC0 PBR) and the GLBs are in `game/assets/minigames/rally/` with shared external textures in `textures/lib/` (44 MB total).
+
+Santa's Workshop Run props (70 `wk_*` pieces: Santa landmark parts, workshop, factory machines, hazards, buildings, signs, portals, layered terrain such as embankments, cliffs, ice cave, trestle and arch bridges, firs with LODs) are listed with status in `docs/RALLY_PROPS.md`; the name registry is `assets-src/rally/props_manifest.json`.
+Cars carry NO baked driver: place the player avatar (about 1 unit tall) with its hip at the `DriverSeat` empty and hands on `SteeringGrip`. Wheels are separate `Wheel_FL/FR/RL/RR` objects (origin at the axle, spin about local X; radius per car in the manifest) with `Steer_FL/FR` pivots. The body tint is the `TintMix` colour on the `SLOT_BODY` material.

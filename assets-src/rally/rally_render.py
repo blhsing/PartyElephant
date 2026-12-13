@@ -145,7 +145,11 @@ def tint_slot(hex_rgb):
     from rally_common import linear, _paint, SPECIAL
     mat = bpy.data.materials.get('SLOT_BODY')
     if mat is not None:
-        _paint(mat, hex_rgb, *SPECIAL['Slot'][2:])
+        mix = mat.node_tree.nodes.get('TintMix') if mat.use_nodes else None
+        if mix is not None:
+            mix.inputs[7].default_value = linear(hex_rgb)
+        else:
+            _paint(mat, hex_rgb, *SPECIAL['Slot'][2:])
 
 
 def render(name, prevdir, views, suffix=''):

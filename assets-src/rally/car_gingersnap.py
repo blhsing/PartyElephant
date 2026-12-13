@@ -1,95 +1,159 @@
-"""Gingersnap | wide-track biscuit sprint coupe with a wafer wing and peppermint roll hoop."""
-import math
+"""Gingersnap | No. 101, caramel buggy with a wafer aerofoil and candy roll hoop.
+
+Wheel_FL/FR/RL/RR spin freely about local X at their hubs.
+DriverSeat (0, .057, .284), SteeringGrip (0, -.271, .561) in Blender XYZ metres.
+Steer_FL/FR pivot about local Z at the front hubs through +/-22 degrees.
+"""
 import rally_common as c
-import rally_cars_kit as k
+import wkkit_cars_a as k
 
 ASSET = "car_gingersnap"
-BUDGET = 2500
+BUDGET = 5000
 PAINT = "BA5A18"
-FRONT = (-.663, .673, .234, .237)
-REAR = (.651, .677, .257, .26)
-HIP = (.034, .319)
-BONNET = [(-1.072, .281, 1.052, .175, .048), (-.959, .32, 1.141, .3, .074),
-          (-.722, .365, 1.043, .39, .103), (-.408, .396, 1.11, .422, .102),
-          (-.382, .376, 1.135, .376, .079)]
-DECK = [(.36, .405, 1.086, .459, .099), (.637, .433, 1.059, .496, .097),
-        (.937, .398, 1.16, .43, .093), (1.019, .365, 1.055, .301, .073)]
+AXLES = ((-.68, .634, .238, .207), (.728, .632, .26, .236))
+HIP = (.057, .284)
+OUTLET = (0, 1.194, .287)
+MANIFEST = k.manifest([1.551, .942, 2.402], HIP, OUTLET,
+                      "Caramel sprint buggy with a peppermint roll hoop behind the seat.")
+BONNET = [(-1.117, .255, .925, .157, .043), (-1.012, .302, .897, .231, .057),
+          (-.878, .34, .776, .287, .063), (-.503, .373, .793, .383, .079),
+          (-.428, .361, .85, .36, .078)]
 
 
-def cookie(m):
-    # The biscuit faces the nose on the sloping hood.
-    def stamp(points, color, h):
-        m.panel([(x, -.641-y, .577-y*.20+h) for x, y in points], color, True)
-    stamp([(a*.169, b*.169) for a, b in c.circle(16)], "Sugar", 0)
-    half = [(0, .144), (.039, .128), (.055, .09), (.042, .051),
-            (.113, .062), (.133, .041), (.129, .017), (.058, -.011),
-            (.095, -.097), (.078, -.127), (.045, -.132), (0, -.076)]
-    stamp(half+[(-x, y) for x, y in half[-2:0:-1]], "Ginger", .004)
-    for x, y in ((-.022, .098), (.022, .098), (0, .018), (0, -.026)):
-        stamp([(x+.011*u, y+.011*v) for u, v in c.circle(4)], "Sugar", .008)
+def cookie(m, low):
+    # A white oval with a gingerbread runner, mapped to the bonnet incline.
+    def stamp(points, h, color):
+        m.panel([(x, -.69+y, .528+.216*y+h) for x, y in points], color)
+    stamp([(.178*a, .173*b) for a, b in c.circle(12 if low else 20)], 0, k.WHITE)
+    half = [(0, .145), (.04, .13), (.057, .086), (.041, .05), (.118, .065),
+            (.139, .031), (.06, -.012), (.103, -.104), (.056, -.131), (0, -.07)]
+    stamp(half+[(-x, y) for x, y in half[-2:0:-1]], .004, "GingerCookie")
+    if not low:
+        for x, y in ((-.021, .093), (.021, .093), (0, .015), (0, -.028)):
+            stamp([(x+.012*u, y+.012*v) for u, v in c.circle(5)], .008, k.RED)
 
 
-def wing(m):
-    # Shoulder-height hoop with a clear gap to the tail plane.
-    path = [(-.296, .42, .59), (-.296, .453, .754), (-.225, .469, .829),
-            (.225, .469, .829), (.296, .453, .754), (.296, .42, .59)]
-    m.tube(path, .044, "Berry", 'Y', 5)
+def wing(body, m, low):
     for s in k.SIDES:
-        m.profile((s*.296, .438, .705), [(-.036, .047), (.036, .047)], "Sugar", 4)
-        m.prism([(.943, .448), (1.018, .415), (1.268, .475), (1.136, .478)],
-                s*.394, s*.461, "Chrome", 'X')
-        m.ball((s*.542, 1.261, .517), (.067, .064, .069), "JellyMint", 10, 3)
-    for x in (-.16, 0, .16):
-        m.profile((x, .469, .829), [(-.034, .047), (.034, .047)], "Sugar", 4, 'X')
-    # Sweep the tips aft, keeping the wafer below the shoulder line.
-    def wing_point(x, u, v):
-        return x, 1.122+.263*abs(x)+u, .49+.008*abs(x)+v
+        body.prism([(.828, .331), (.937, .294), (1.083, .775), (1.005, .767)],
+                   s*.32, s*.382, "Slot", 'X')
+        m.prism([(.9, .688), (1.178, .719), (1.174, .9), (.98, .866)],
+                s*.551, s*.588, "GingerCookie", 'X')
+        m.glint((s*.589, 1.054, .79), .078, k.WHITE, 'X', 5)
+    # Honey wafer with a white filling layer and diamond press marks.
+    def point(x, y, z):
+        return x, 1.037+y, .78+.23*y+z
+    for w, d, h, mat in ((.559, .122, .055, "WaferBiscuit"), (.562, .125, .015, k.WHITE)):
+        m.stack([[point(x, y, z) for y, z in c.rounded(2*d, 2*h, 0)]
+                 for x in (-w, w)], mat)
+    if not low:
+        # Dark biscuit edge and guard strip on the leading edge of the foil.
+        m.strip([[point(x, -.126, z) for z in (.021, .044)]
+                 for x in (-.55, .55)], "GingerCookie", reverse=True)
+        for s in k.SIDES:
+            for i in range(-4, 5):
+                m.panel([point(i*.108+u+.71*s*v, v, .058+s*.001)
+                         for u, v in c.rounded(.017, .221, 0)], "GingerCookie")
+    k.lights(m, [(i*.105, 1.171, .786+.002*i*i) for i in range(-5, 6)], low)
 
-    for w, d, h, bevel, color in ((.593, .148, .059, .013, "Tan"),
-                                  (.595, .152, .018, 0, "Sugar")):
-        m.stack([[wing_point(x, u, v) for u, v in c.rounded(d, h, bevel)]
-                 for x in (-w, 0, w)], color)
+
+def gumdrops(m, low):
+    """Ribbed candy-red bezel, pale lemon lens and a hot centre."""
+    n = 8 if low else 10
     for s in k.SIDES:
-        for i in range(-4, 5):
-            m.panel([wing_point(.117*i+s*v*.74+u, v, .032)
-                     for u, v in c.rounded(.016, .113, 0)], "Caramel")
+        x = s*.361
+        m.profile((x, -1.116, .311), [(-.032, .099), (.056, .089)], k.RED, n, 'Y')
+        if low:
+            m.dome([(x+.082*a, -1.15, .311+.082*b) for a, b in c.circle(n)],
+                   (x, -1.2, .311), "GumdropLamp")
+            continue
+        m.stack([[(x+r*u, y, .311+r*v) for u, v in c.circle(n)]
+                 for y, r in ((-1.146, .086), (-1.178, .078), (-1.197, .051))],
+                "GumdropLamp")
+        m.dome([(x+.045*u, -1.198, .311+.045*v) for u, v in c.circle(n)],
+               (x, -1.2, .311), "ClearLamp")
+        for u, v in c.circle(6):
+            m.panel([(x+.092*u+.008*a, -1.15, .311+.092*v+.008*b)
+                     for a, b in c.circle(4)], k.WHITE)
+
+
+def peppermint_tip(m, low):
+    # Spiral red and cream stoving enamel around a hollow stainless outlet.
+    x, y, z = OUTLET
+    n = 8 if low else 12
+    stations = [(-.091, .084), (0, .067)] if low else [
+        (-.106, .094), (-.052, .084), (0, .069)]
+    for i in range(n):
+        m.strip([[(x+r*k.cos(a), y+d, z+r*k.sin(a))
+                  for a in (k.tau*i/n+9*d, k.tau*(i+1)/n+9*d)]
+                 for d, r in stations], k.RED if i%2 else k.WHITE, reverse=True)
+    m.strip([[(x+u*r, y+.001, z+v*r) for r in (.046, stations[-1][1])]
+             for u, v in c.circle(n)], "Chrome", True, True)
+
+
+def coachwork(body, m, low):
+    k.bonnet(body, m, BONNET, low)
+    m.loft([(-1.201, .147, 1.13, .068, .022), (-1.102, .152, 1.348, .087, .026),
+            (-1.0, .174, 1.228, .093, .023)], k.DARK)
+    m.panel([(x, -1.121, .261+v) for x, v in c.rounded(.536, .092, .03)], k.DARK)
+    gumdrops(m, low)
+    k.cars.stripe(m, [(y, z+h/2) for y, z, w, h, r in BONNET], .247, .055, k.WHITE)
+    cookie(m, low)
+    # Candy-striped hoop ends in chassis sockets behind the bolsters.
+    path = [(-.302, .25), (-.302, .502), (-.302, .62), (-.302, .766), (-.261, .859),
+            (-.191, .895), (-.102, .895), (0, .895), (.102, .895), (.191, .895),
+            (.261, .859), (.302, .766), (.302, .62), (.302, .502), (.302, .25)]
+    start = len(m.verts)
+    m.peppermint(path, .047, sides=4 if low else 5)
+    k.deco.turned(m, start, (0, .411, 0), 0)
+    for s in k.SIDES:
+        m.rod((s*.297, .407, .756), (s*.328, .861, .34), .028, k.METAL, 5)
+        body.stack([[(s*(x+u), y, z+v) for u, v in c.rounded(w, h, .035)]
+                    for y, x, z, w, h in ((.32, .368, .349, .178, .32),
+                                      (.47, .416, .389, .173, .355),
+                                      (.77, .437, .317, .115, .173),
+                                      (1.029, .333, .345, .18, .224))], "Slot")
+        # Piped scallops run over the pods, away from the number field.
+        m.tube([(s*.487, -.198+.029*i, .504+.026*k.cos(i*k.pi/2))
+                for i in range(17)], .024, k.WHITE, n=3 if low else 4)
+        for p, color in (((s*.31, -.856, .505), k.RED), ((s*.401, 1.047, .836), k.GREEN)):
+            m.ball(p, (.064, .069, .066), color, 6, 1 if low else 2)
+        if not low:
+            # Short rear splash wings keep the buggy's front wheels exposed.
+            arc = [(s*.73, .728+.316*k.sin(t), .26+.316*k.cos(t))
+                   for t in (-.94, -.68, -.41, -.17, .08)]
+            m.strip([[(s*x, y, z) for x in (.423, .738)] for _, y, z in arc],
+                    "GingerCookie", reverse=s < 0)
+            m.rod((s*.417, .496, .449), arc[1], .017, k.METAL, 4)
+            k.crust(m, arc)
+            m.tube([(s*.377, -.44, .468), (s*.491, -.24, .439),
+                    (s*.54, -.14, .31)], .037, k.GOLD, 'Z', 5)
+    if not low:
+        # Recessed intake and two quick-release bonnet pins.
+        for i in range(-3, 4):
+            m.panel([(.069*i+u, -1.124, .268+v) for u, v in
+                     c.rounded(.011, .062, 0)], k.GOLD)
+        for s in k.SIDES:
+            m.profile((s*.309, -.555, .552), [(-.009, .027), (.011, .021)],
+                      "Chrome", 8)
+            m.rod((s*.309, -.576, .565), (s*.309, -.529, .571), .007, k.DARK, 4)
+        m.tube([(i*.067, -1.131, .218+.022*k.cos(i*k.pi/2))
+                for i in range(-7, 8)], .02, k.WHITE, 'Y', 4)
+        m.tube([(i*.048, -.464, .563-.024*k.cos(i*k.pi/2))
+                for i in range(-8, 9)], .021, k.WHITE, 'Y', 4)
+    k.powertrain(m, HIP, OUTLET, low)
+    peppermint_tip(m, low)
+    k.tail(m, .328, 1.095, .42, "101", low)
+    wing(body, m, low)
+
+
+def make(name, low):
+    c.define("GumdropLamp", "FFBE32", .12, coat=1, glow=1.35)
+    c.define("GingerCookie", "903C13", .74, coat=.09)
+    c.define("WaferBiscuit", "FFA641", .68, coat=.18)
+    k.assemble(name, PAINT, AXLES, HIP, OUTLET, "101", .567, k.GOLD,
+               k.WHITE, "SeatLeather", coachwork, low)
 
 
 def build():
-    k.paint(PAINT)
-    c.define("Sugar", "FFFCED", .205, coat=.94)
-    c.define("JellyMint", "0BDA79", .11, coat=1, glow=.66, alpha=.79)
-    c.define("JellyRed", "FF1032", .13, coat=1, glow=.45, alpha=.86)
-    root = c.new_root(ASSET)
-    k.wheels(root, FRONT, REAR, "slick")
-    k.cockpit(root, HIP, "FirSilk", "elf", "Berry", "Claret")
-    body, trim = k.Mesh(), k.Mesh()
-    for deck in (BONNET, DECK):
-        body.loft(deck, "Slot", 2)
-    for axle in (FRONT, REAR):
-        # Blend the inner edge into the bonnet and return the lip at the sill.
-        k.arches(body, axle, .046, 1.848, 12, .012, style="tucked")
-    k.sills(body, trim, [(-.407, .565, .585), (-.305, .62, .541),
-                         (.295, .62, .535), (.39, .565, .62)], .149, "Chrome")
-    k.screen(trim, -.447, .578, .852, .426, .192, "Sugar")
-    trim.loft([(-1.103, .171, 1.263, .052, .021), (-1.036, .164, 1.48, .071, .025),
-               (-.855, .171, 1.433, .074, .023)], "Rotor")
-    trim.panel([(u, -1.076, .272+v) for u, v in c.rounded(.607, .093, .03)], "Claret")
-    trim.tube([(.071*i, -1.078, .221-.024*math.cos(i*math.pi/2))
-               for i in range(-7, 8)], .021, "Sugar", 'Y', 3)
-    k.stripe(trim, [(y, z+h/2) for y, z, w, h, r in BONNET], .246, .064, "Sugar")
-    cookie(trim)
-    wing(trim)
-    trim.tube([(.402*i/8, -.449+.071*(i/8)**2, .611-.025*math.cos(i*math.pi/2))
-               for i in range(-8, 9)], .022, "Sugar", 'Z', 3)
-    for s in k.SIDES:
-        trim.block((s*.573, 0, .166), (.273, .718, .084), "Claret")
-        trim.tube([(s*.628, -.332+i*.0415, (.358, .296, .282, .296)[i % 4])
-                   for i in range(17)], .029, "Sugar", n=4)
-        trim.badge((s*.624, 0, .420), .091, "FirSilk", field="Sugar")
-        trim.ball((s*.355, -.818, .528), (.09, .09, .102), "JellyRed", 10, 3)
-    trim.block((0, 1.017, .238), (1.085, .083, .072), "Chrome")
-    k.lamps(trim, (.414, -1.053, .351), (.395, 1.021, .382), .093)
-    k.plate(trim, 1.05, .333, "101")
-    k.pipe(root, trim, 1.139, .159)
-    k.finish(root, body, trim)
+    make(ASSET, False)
