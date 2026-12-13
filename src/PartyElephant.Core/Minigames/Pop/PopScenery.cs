@@ -25,6 +25,10 @@ public sealed class PopScenery
     public const float BankMargin = 2.6f, BankBelowTop = 1.9f;
     /// <summary>A kart's roof above its ground (m) for the solids' height range (as the old circle test).</summary>
     public const float KartTop = 1.1f;
+    /// <summary>The train's swept envelope round its track's centre line: half width (m; the widest car, its overhang on the curve and the
+    /// clearance margin; the TV measures it from the art, PopTrainClearance.cs, and its review check fails when that exceeds this) and the
+    /// height range above the ground. No solid the karts meet may reach into it: the TV draws every solid, and nothing may stand in the train's way.</summary>
+    public const float TrainEnvelopeHalf = 3.3f, TrainEnvelopeFloor = 0.6f, TrainEnvelopeTop = 6.4f;
 
     /// <summary>One item. Rect: centre, heading (Psi), half length along the heading (Hl) and half width (Hw); disc: Hl = Hw = 0 and radius R.
     /// Top at the centre and its rise per metre along the heading (clamped to the item's length). <see cref="Solid"/>: the index of the solid

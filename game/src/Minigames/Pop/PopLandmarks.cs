@@ -53,15 +53,6 @@ public sealed partial class PopArenaScene
         if (xf.Count == 0) return;
         if (ScatterGlb(model, xf, name, tint, shadow, fadeR, fadeH, solid: solid)) return;
         var src = ModelRegistry.Create(model);
-        if (TrainRadius > 0f)
-        {
-            // nothing stands in the train's way (the whole prop's bounds count)
-            var mb = LocalAabbOf(src);
-            var keep = new List<Transform3D>(); var keepT = new List<Color>();
-            for (int i = 0; i < xf.Count; i++) if (!InTrainBand(xf[i] * mb)) { keep.Add(xf[i]); keepT.Add(tint is null ? Colors.White : tint[i % tint.Count]); }
-            if (keep.Count < xf.Count) { xf = keep; tint = keepT; }
-            if (xf.Count == 0) { src.Free(); return; }
-        }
         int k = 0;
         var fmms = new List<MultiMeshInstance3D>(); var flocal = new List<Transform3D>();
         foreach (var mi in Descend(src).OfType<MeshInstance3D>())
@@ -330,18 +321,24 @@ public sealed partial class PopArenaScene
             {
                 float along = MathF.Max(s.Hx, s.Hz), across = MathF.Min(s.Hx, s.Hz);
                 bool xl = s.Hx >= s.Hz;
+                // rocks along the solid, each kept within it (and RockOverhang beyond it) however it is turned: the solid is what the karts
+                // meet, and a rock drawn beyond it could reach the train's path (the TV draws every one, PopScenery.TrainEnvelopeHalf)
                 int n = Math.Max(1, (int)(along / 3.2f));
+                float fm = MathF.Max(PopDecor.BoulderFit.X, PopDecor.BoulderFit.Z);     // the model's footprint, either way round
+                const float RockOverhang = 0.3f, RockTurn = 0.12f;
                 for (int k = 0; k < n; k++)
                 {
-                    float t = n == 1 ? 0f : (k / (float)(n - 1) * 2f - 1f) * (along - 1.4f);
+                    float sx = MathF.Max(1.2f, along / n * 1.15f), sz = Math.Clamp(across * 1.8f + 0.7f, 1.0f, (across + 0.8f) * 2f / fm);
+                    float turn = (PopNoise.Hash(k, 1.3f) - 0.5f) * 2f * RockTurn;
+                    float hl = sx * fm * 0.5f, hd = sz * fm * 0.5f;
+                    float reach = hl * MathF.Cos(turn) + hd * MathF.Abs(MathF.Sin(turn));        // half extent along the solid, turned
+                    float lim = MathF.Max(0f, along + RockOverhang - reach);
+                    float t = n == 1 ? 0f : Math.Clamp(((k + 0.5f) / n * 2f - 1f) * along, -lim, lim);
                     var local = xl ? new Vector3(t, 0, 0) : new Vector3(0, 0, t);
                     var wp = new Vector3(s.X, 0, s.Z) + new Basis(Vector3.Up, -s.Heading) * local;
-                    float sc = 1.7f + 1.1f * PopNoise.Hash(k + i * 7, 3.3f);
-                    float sx = MathF.Max(1.2f, along / n * 1.15f), sz = MathF.Max(1.0f, across * 1.8f + 0.7f);
                     var scl = new Vector3(xl ? sx : sz, MathF.Max(1.1f, h * 0.9f), xl ? sz : sx);
-                    var b = new Basis(Vector3.Up, -s.Heading + PopNoise.Hash(k, 1.3f) * 0.5f).Scaled(scl);
+                    var b = new Basis(Vector3.Up, -s.Heading + turn).Scaled(scl);
                     rocks.Add(new Transform3D(b, new Vector3(wp.X, s.Y0 - 0.2f, wp.Z)));
-                    _ = sc;
                 }
                 continue;
             }
