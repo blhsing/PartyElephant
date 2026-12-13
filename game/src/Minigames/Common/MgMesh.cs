@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Linq;
 using Godot;
 
 namespace PartyElephant.Game.Minigames;
@@ -42,18 +44,64 @@ public sealed class MgMesh
 
     public MgMesh Add(Mesh mesh, Vector3 pos, Color col) => Add(mesh, new Transform3D(Basis.Identity, pos), col);
 
-    public MgMesh Box(Vector3 size, Vector3 pos, Color col, Vector3? rotDeg = null) =>
-        Add(new BoxMesh { Size = size }, Xf(pos, rotDeg), col);
+    private sealed record Prim(Vector3[] V, Vector3[] N, Vector2[] Uv, int[] I);
+    private static readonly Dictionary<string, Prim> PrimCache = new();
 
-    public MgMesh Cyl(float rTop, float rBottom, float height, Vector3 pos, Color col, int segs = 20, Vector3? rotDeg = null, bool caps = true) =>
-        Add(new CylinderMesh { TopRadius = rTop, BottomRadius = rBottom, Height = height, RadialSegments = segs, Rings = 1, CapTop = caps, CapBottom = caps }, Xf(pos, rotDeg), col);
+    /// <summary>Like <see cref="Add(Mesh, Transform3D, Color)"/> for a unit primitive that is generated once per key and then only transformed (props with hundreds of boxes build in milliseconds).</summary>
+    private MgMesh AddUnit(string key, Func<Mesh> make, Transform3D t, Color col)
+    {
+        if (!PrimCache.TryGetValue(key, out var p))
+        {
+            var mesh = make();
+            var arr = mesh.SurfaceGetArrays(0);
+            var uvs = arr[(int)Mesh.ArrayType.TexUV].VariantType == Variant.Type.PackedVector2Array ? arr[(int)Mesh.ArrayType.TexUV].AsVector2Array() : null;
+            var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var idx = arr[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.PackedInt32Array ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : Enumerable.Range(0, verts.Length).ToArray();
+            p = new Prim(verts, arr[(int)Mesh.ArrayType.Normal].AsVector3Array(), uvs ?? new Vector2[verts.Length], idx);
+            PrimCache[key] = p;
+        }
+        int start = _v.Count;
+        var nb = t.Basis.Inverse().Transposed();
+        var lc = col.SrgbToLinear();
+        for (int k = 0; k < p.V.Length; k++)
+        {
+            _v.Add(t * p.V[k]);
+            _n.Add((nb * p.N[k]).Normalized());
+            _c.Add(lc);
+            _uv.Add(p.Uv[k]);
+        }
+        foreach (int k in p.I) _i.Add(start + k);
+        return this;
+    }
+
+    public MgMesh Box(Vector3 size, Vector3 pos, Color col, Vector3? rotDeg = null)
+    {
+        var x = Xf(pos, rotDeg);
+        return AddUnit("box", () => new BoxMesh { Size = Vector3.One }, new Transform3D(x.Basis * Basis.FromScale(size), x.Origin), col);
+    }
+
+    public MgMesh Cyl(float rTop, float rBottom, float height, Vector3 pos, Color col, int segs = 20, Vector3? rotDeg = null, bool caps = true)
+    {
+        var x = Xf(pos, rotDeg);
+        float big = MathF.Max(rTop, rBottom);
+        if (big < 1e-5f) return this;
+        // unit cylinder (height 1, the larger radius 1, the other as a quantised ratio), scaled: same surface, generated once
+        float kt = MathF.Round(rTop / big * 50f) / 50f, kb = MathF.Round(rBottom / big * 50f) / 50f;
+        return AddUnit($"cyl{segs}|{kt}|{kb}|{caps}", () => new CylinderMesh { TopRadius = kt, BottomRadius = kb, Height = 1f, RadialSegments = segs, Rings = 1, CapTop = caps, CapBottom = caps },
+            new Transform3D(x.Basis * Basis.FromScale(new Vector3(big, height, big)), x.Origin), col);
+    }
 
     public MgMesh Sphere(float r, Vector3 pos, Color col, Vector3? scale = null, int segs = 16) =>
-        Add(new SphereMesh { Radius = r, Height = r * 2, RadialSegments = segs, Rings = Math.Max(4, segs / 2) },
-            new Transform3D(Basis.FromScale(scale ?? Vector3.One), pos), col);
+        AddUnit($"sph{segs}", () => new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = segs, Rings = Math.Max(4, segs / 2) },
+            new Transform3D(Basis.FromScale((scale ?? Vector3.One) * r), pos), col);
 
-    public MgMesh Torus(float inner, float outer, Vector3 pos, Color col, Vector3? rotDeg = null, int rings = 28, int segs = 10) =>
-        Add(new TorusMesh { InnerRadius = inner, OuterRadius = outer, Rings = rings, RingSegments = segs }, Xf(pos, rotDeg), col);
+    public MgMesh Torus(float inner, float outer, Vector3 pos, Color col, Vector3? rotDeg = null, int rings = 28, int segs = 10)
+    {
+        float ki = MathF.Round(inner / MathF.Max(outer, 1e-5f) * 200f) / 200f;
+        var x = Xf(pos, rotDeg);
+        return AddUnit($"tor{rings}|{segs}|{ki}", () => new TorusMesh { InnerRadius = ki, OuterRadius = 1f, Rings = rings, RingSegments = segs },
+            new Transform3D(x.Basis * Basis.FromScale(Vector3.One * outer), x.Origin), col);
+    }
 
     public MgMesh Capsule(float r, float height, Vector3 pos, Color col, Vector3? rotDeg = null) =>
         Add(new CapsuleMesh { Radius = r, Height = height, RadialSegments = 12, Rings = 4 }, Xf(pos, rotDeg), col);

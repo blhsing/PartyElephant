@@ -16,13 +16,14 @@ float vnoise(vec2 p) {
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 
 void fragment() {
+	if (wp.y < 0.05) { discard; }
 	float fres = pow(1.0 - clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0), 3.0);
 	float az = atan(wp.x, wp.z);
 	float frost = smoothstep(frost_height, 0.0, wp.y) * (0.45 + 0.55 * vnoise(vec2(az * 40.0, wp.y * 2.5)));
 	frost *= 0.6 + 0.4 * vnoise(vec2(az * 140.0, wp.y * 12.0));
 	float scratch = step(0.985, vnoise(vec2(az * 220.0 + wp.y * 3.0, wp.y * 0.4))) * 0.12;
 	ALBEDO = mix(vec3(0.82, 0.9, 0.98), vec3(0.95, 0.98, 1.0), frost);
-	ALPHA = clamp(0.035 + fres * 0.5 + frost * 0.55 + scratch + flash * 0.25, 0.0, 0.92);
+	ALPHA = clamp(0.03 + fres * 0.26 + frost * 0.55 + scratch + flash * 0.25, 0.0, 0.92);
 	ROUGHNESS = mix(0.03, 0.5, frost);
 	SPECULAR = 1.0;
 	METALLIC = 0.0;

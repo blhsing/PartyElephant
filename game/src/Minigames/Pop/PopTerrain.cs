@@ -240,6 +240,14 @@ public sealed partial class PopArenaScene
                 }
             mask = m2;
         }
+        var simV = new float[N * N];
+        for (int j = 0; j < N; j++)
+            for (int i = 0; i < N; i++)
+            {
+                float s = 0; int c = 0;
+                for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) { int a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= N || b >= N) continue; s += sim[b * N + a]; c++; }
+                simV[j * N + i] = MathF.Max(sim[j * N + i], s / c);
+            }
         // ---- relief: dunes, wind ripples, banks around the pond, knolls
         _rel = new float[N * N]; _h = new float[N * N];
         var knolls = new List<(float X, float Z, float R, float H)>();
@@ -260,7 +268,7 @@ public sealed partial class PopArenaScene
                 float rimLift = rr > R - 4f ? 0.12f * Mathf.Clamp((rr - (R - 4f)) / 3f, 0, 1) : 0f;
                 float rel = mask[k] * (dune + bank + kn * 0.8f + rimLift);
                 _rel[k] = rel;
-                _h[k] = sim[k] + rel;
+                _h[k] = simV[k] + rel;
             }
         // ---- mesh
         var verts = new Vector3[N * N];
@@ -325,11 +333,11 @@ public sealed partial class PopArenaScene
         // under the broken plates and open trapdoors: dark water and a dark pit
         var pit = new MgMesh();
         var water = new Color("06090F");
-        foreach (var h in _plateHoles) pit.Cyl(h.R + 0.5f, h.R + 0.5f, 0.1f, new Vector3(h.X, -1.1f, h.Z), water, 28);
+        foreach (var h in _plateHoles) pit.Cyl(h.R + 0.5f, h.R + 0.5f, 0.1f, new Vector3(h.X, -0.04f, h.Z), water, 28);
         foreach (var t in _trapHoles)
         {
             var d = t.Data;
-            pit.Box(new Vector3(d.Hx * 2 + 0.4f, 0.2f, d.Hz * 2 + 0.4f), new Vector3(d.X, -2.8f, d.Z), new Color("120C08"), new Vector3(0, -Mathf.RadToDeg(d.Heading), 0));
+            pit.Box(new Vector3(d.Hx * 2 + 0.4f, 0.06f, d.Hz * 2 + 0.4f), new Vector3(d.X, -0.04f, d.Z), new Color("120C08"), new Vector3(0, -Mathf.RadToDeg(d.Heading), 0));
         }
         if (pit.VertexCount == 0) return;
         AddMi(_geo, "Pits", pit.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.05f, Metallic = 0.3f }, shadow: false);

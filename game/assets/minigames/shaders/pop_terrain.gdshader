@@ -85,9 +85,9 @@ void fragment() {
 		vec2 iu = wp.xz * 0.12;
 		vec3 ia = mix(texture(ice_a, iu).rgb, texture(ice_a, iu * 0.31 + 0.2).rgb, 0.5) * ice_tint * 2.4;
 		albedo = mix(albedo, ia, wIce);
-		rough = mix(rough, 0.07 + 0.10 * vnoise(wp.xz * 0.5), wIce);
-		nrm = mix(nrm, vec3(tn(ice_n, iu).xy * 0.5, 1.0), wIce);
-		spec = mix(spec, 0.9, wIce);
+		rough = mix(rough, 0.3 + 0.14 * vnoise(wp.xz * 0.5), wIce);
+		nrm = mix(nrm, vec3(tn(ice_n, iu).xy * 0.16, 1.0), wIce);
+		spec = mix(spec, 0.5, wIce);
 	}
 	// ---- painted wood decks (carousel, bridges) and biscuit
 	if (wWood > 0.01) {
@@ -147,5 +147,5 @@ void fragment() {
 	RIM = 0.35 * snowAmt * (0.4 + wPow);
 	RIM_TINT = 0.6;
 	AO = mix(1.0, 0.82 + 0.18 * smoothstep(0.0, 0.35, N.y), wRock);
-	if (wIce > 0.5) { CLEARCOAT = 0.7; CLEARCOAT_ROUGHNESS = 0.05; }
+	if (wIce > 0.5) { CLEARCOAT = 0.15; CLEARCOAT_ROUGHNESS = 0.3; }
 }

@@ -37,12 +37,16 @@ public partial class PopArenaReview : Node3D
         _scene = new PopArenaScene(model, players);
         AddChild(_scene.Root);
         Log.Info("pop", $"review: build {(Time.GetTicksMsec() - t0):0} ms, draws {_scene.DrawStats}");
+        if (Args.Has("pop-probe")) Probe(_scene.Root);
         _cam = new Camera3D { Fov = 62, Near = 0.2f, Far = 600 };
         AddChild(_cam);
         _cam.Current = true;
         _scene.ApplyTo(_cam);
+        if (Args.Has("pop-nolights")) foreach (var n in _scene.Root.GetChildren().OfType<OmniLight3D>()) n.Visible = false;
+        if (Args.Value("pop-hide") is { } hide) foreach (var nm in hide.Split(',')) foreach (var n in _scene.Root.FindChildren(nm, "", true, false)) if (n is Node3D n3) n3.Visible = false;
+        if (Args.Has("pop-noshadow")) _scene.Sun.ShadowEnabled = false;
         float R = model.Radius;
-        _presets.Add((new Vector3(0, 62, 96), new Vector3(0, 2, 0)));
+        _presets.Add((new Vector3(0, 19, 74), new Vector3(0, 0, -6)));
         _presets.Add((new Vector3(0, 14, 34), new Vector3(0, 3, 0)));
         _presets.Add((new Vector3(0, 15, -20), new Vector3(0, 6, -46)));
         _presets.Add((new Vector3(62, 16, 10), new Vector3(34, 4, -24)));
@@ -54,6 +58,8 @@ public partial class PopArenaReview : Node3D
         _presets.Add((new Vector3(-6, 2.2f, 26), new Vector3(0, 1.4f, -20)));
         _presets.Add((new Vector3(0, 60, 150), new Vector3(0, 12, 0)));
         _presets.Add((new Vector3(0, 7, R * 0.6f), new Vector3(0, 6, R)));
+        _presets.Add((new Vector3(0, 30, 24f), new Vector3(0, 0, 0)));
+        _presets.Add((new Vector3(0, 44, -44), new Vector3(0, 0, -46.5f)));
     }
 
     public override void _Process(double delta)
@@ -86,4 +92,14 @@ public partial class PopArenaReview : Node3D
     }
 
     private bool _crackedThisSecond;
+
+    private static void Probe(Node n)
+    {
+        if (n is VisualInstance3D v && v.IsInsideTree() is var _)
+        {
+            var a = v.GlobalTransform * v.GetAabb();
+            if (a.End.Y > 30f && MathF.Abs(a.Position.X) < 40f) Log.Info("pop", $"probe {n.GetPath()} {n.GetType().Name} aabb {a.Position} {a.Size}");
+        }
+        foreach (var c in n.GetChildren()) Probe(c);
+    }
 }

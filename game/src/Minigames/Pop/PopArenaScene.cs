@@ -41,14 +41,16 @@ public sealed partial class PopArenaScene
         Model = model; _players = players; Radius = model.Radius;
         PopArenaModels.RegisterAll();
         Root.AddChild(_geo);
-        BuildEnvironment();
-        BuildTerrain();
-        BuildLandmarks();
-        BuildDressing();
-        BuildElements();
-        BuildBoxes();
-        BuildZoneFx();
-        BuildCameraSpots();
+        double ts = Log.Now;
+        void Stage(string n) { double t = Log.Now; Log.Info("pop", $"  stage {n}: {(t - ts) * 1000:0} ms"); ts = t; }
+        BuildEnvironment(); Stage("environment");
+        BuildTerrain(); Stage("terrain");
+        BuildLandmarks(); Stage("landmarks");
+        BuildDressing(); Stage("dressing");
+        BuildElements(); Stage("elements");
+        BuildBoxes(); Stage("boxes"); FreeModelCache();
+        BuildZoneFx(); Stage("zone");
+        BuildCameraSpots(); Stage("spots");
         Snow = new Snowfall(Radius > 70 ? 6500 : 4800, 700, 80f) { Layers = PopLayers.World };
         Root.AddChild(Snow);
         BuildMs = (Log.Now - t0) * 1000;

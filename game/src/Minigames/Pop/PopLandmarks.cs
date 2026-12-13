@@ -15,6 +15,8 @@ public sealed partial class PopArenaScene
     private readonly Dictionary<int, double> _solidGoneAt = new();
     private StandardMaterial3D _fairyMat = null!;
     private Node3D _house = null!;
+    private void FreeModelCache() { foreach (var t in _modelCache.Values) t.Free(); _modelCache.Clear(); }
+    private readonly Dictionary<string, Node3D> _modelCache = new();
 
     // ---- helpers ----
 
@@ -34,7 +36,8 @@ public sealed partial class PopArenaScene
     /// <summary>A registered model (glb or procedural stand-in) placed in the scene.</summary>
     private Node3D Prop(string model, Vector3 pos, float yaw = 0f, Vector3? scale = null, Node? parent = null)
     {
-        var n = ModelRegistry.Create(model);
+        if (!_modelCache.TryGetValue(model, out var tpl)) _modelCache[model] = tpl = ModelRegistry.Create(model);
+        var n = (Node3D)tpl.Duplicate();
         n.Position = pos;
         n.Basis = new Basis(Vector3.Up, yaw).Scaled(scale ?? Vector3.One);
         SetLayers(n);
@@ -101,6 +104,7 @@ public sealed partial class PopArenaScene
         {
             _house = Prop("gingerbreadHouse", new Vector3(house.X, house.Y, house.Z));
             BuildChimneyAndFlag(house);
+            BuildRoofIcing();
         }
 
         // train tunnels (stone portal arches over the track, no mounds)
@@ -134,6 +138,30 @@ public sealed partial class PopArenaScene
         // the sleigh and its cable are animated (BuildElements)
 
         BuildSolids();
+    }
+
+    /// <summary>The driveable roof of the house: cream royal icing with candy stripes and a ring of gumdrops, laid 3 cm over the terrain summit.</summary>
+    private void BuildRoofIcing()
+    {
+        var f = Model.Floors.First(x => x.Id == "hillSummit");
+        var p = new PropParts();
+        var cream = new Color("F6EFE4");
+        p.For("gingerbreadRoofIcing").Cyl(f.R + 0.05f, f.R + 0.05f, 0.05f, new Vector3(0, 0.025f, 0), cream, 40);
+        var cand = p.For("@lacquer");
+        for (int k = 0; k < 8; k++)
+        {
+            float a = MathF.Tau * k / 8f;
+            cand.Box(new Vector3(0.45f, 0.07f, f.R * 0.62f), new Vector3(MathF.Sin(a) * f.R * 0.36f, 0.05f, -MathF.Cos(a) * f.R * 0.36f), k % 2 == 0 ? new Color("D9283D") : new Color("2E9B58"), new Vector3(0, -Mathf.RadToDeg(a), 0));
+        }
+        Color[] gd = [new("D9283D"), new("F2B632"), new("2E9B58"), new("9B4DC4"), new("E96FA8")];
+        for (int k = 0; k < 20; k++)
+        {
+            float a = MathF.Tau * (k + 0.5f) / 20f;
+            cand.Sphere(0.28f, new Vector3(MathF.Sin(a) * (f.R - 0.7f), 0.1f, -MathF.Cos(a) * (f.R - 0.7f)), gd[k % gd.Length], new Vector3(1f, 0.55f, 1f), 8);
+        }
+        var n = p.Build("RoofIcing");
+        n.Position = new Vector3(f.X, f.Y + 0.02f, f.Z);
+        SetLayers(n); _geo.AddChild(n); DrawStats += CountMeshes(n);
     }
 
     private void BuildChimneyAndFlag(PopLandmark house)
@@ -195,6 +223,7 @@ public sealed partial class PopArenaScene
             brass.For("@bauble").Sphere(0.34f, new Vector3(s.X * 0.82f, s.Y1 - 0.45f, s.Z * 0.82f), coats[(i + 1) % coats.Length].Darkened(0.1f), null, 10);
             var horse = PopArenaModels.CarouselHorse(coats[i % coats.Length]);
             float y0 = 1.9f;
+            horse.Scale = new Vector3(1.7f, 1.7f, 1.7f);
             horse.Position = new Vector3(s.X, y0, s.Z);
             horse.Rotation = new Vector3(0, MathF.Atan2(s.Z, -s.X), 0);
             SetLayers(horse);

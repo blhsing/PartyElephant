@@ -111,7 +111,8 @@ public sealed partial class PopArenaScene
             var mesh = bm.GetChildren().OfType<MeshInstance3D>().First();
             var mm = AddMulti(_geo, "GateBooms_" + (int)rg, mesh.Mesh, mesh.MaterialOverride!, n, true);
             bm.QueueFree();
-            _gateRings.Add((rg, mm, new float[n]));
+            var angs = new float[n]; Array.Fill(angs, Mathf.DegToRad(82f));
+            _gateRings.Add((rg, mm, angs));
         }
     }
 
@@ -123,9 +124,11 @@ public sealed partial class PopArenaScene
             bool shut = f.Zr > 0 && f.Zr <= rg + 0.6f;
             bool warn = f.Zn > 0 && MathF.Abs(f.Zn - rg) < 0.6f && f.Zt >= 0 && f.Zt <= 8f;
             float target = shut ? 0f : warn ? Mathf.DegToRad(60f * (f.Zt / 8f) + 12f) : Mathf.DegToRad(82f);
+            bool show = shut || warn;
             for (int i = 0; i < n; i++)
             {
                 ang[i] += (target - ang[i]) * 0.12f;
+                if (!show && ang[i] > Mathf.DegToRad(80f)) { mm.Multimesh.SetInstanceTransform(i, Mg.Hidden); continue; }
                 float a = MathF.Tau * i / n;
                 var p = new Vector3(MathF.Sin(a) * rg, 3.4f, -MathF.Cos(a) * rg);
                 // tangent (clockwise) direction (cos a, sin a); boom runs along it from this post

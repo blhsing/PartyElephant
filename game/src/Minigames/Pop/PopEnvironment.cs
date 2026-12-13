@@ -43,7 +43,7 @@ public sealed partial class PopArenaScene
         Env = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Sky,
-            Sky = new Sky { SkyMaterial = skyMat, ProcessMode = Sky.ProcessModeEnum.Incremental, RadianceSize = Sky.RadianceSizeEnum.Size256 },
+            Sky = new Sky { SkyMaterial = skyMat, ProcessMode = Sky.ProcessModeEnum.Incremental, RadianceSize = Sky.RadianceSizeEnum.Size512 },
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
             AmbientLightColor = new Color("7E96D6"),
             AmbientLightEnergy = 0.62f,
@@ -74,7 +74,7 @@ public sealed partial class PopArenaScene
     {
         float R = Radius;
         _glassMat = new ShaderMaterial { Shader = Mg.Shader("pop_glass"), RenderPriority = 3 };
-        var hemi = new SphereMesh { Radius = 1f, Height = 1f, IsHemisphere = true, RadialSegments = 64, Rings = 24 };
+        var hemi = new SphereMesh { Radius = 1f, Height = 2f, IsHemisphere = false, RadialSegments = 64, Rings = 48 };
         var dome = AddMi(_geo, "GlassDome", hemi, _glassMat, shadow: false);
         dome.Scale = new Vector3(_domeR, _domeH, _domeR);
         _glassMat.SetShaderParameter("frost_height", 4.5f + R * 0.04f);
@@ -84,15 +84,9 @@ public sealed partial class PopArenaScene
         Vector2[] prof = [new(R - 0.05f, 0f), new(R - 0.05f, 0.4f), new(R + 0.3f, 0.75f), new(R + 1.2f, 0.85f), new(R + 2.4f, 0.5f), new(R + 3.4f, 0.02f)];
         m.Lathe(prof, Vector3.Zero, new Color("5A2E1E"), 96, flip: false);
         AddMi(_geo, "DomeCollar", m.Build(), PbrLib.Mat("polishedWalnutWood", true, true, Colors.White));
-        var brass = new MgMesh();
-        brass.Torus(0.12f, 0.34f, new Vector3(0, 0.82f, 0), new Color("E3B04B"), null, 96, 8);
-        var bm = brass.Build();
-        var inst = AddMi(_geo, "BrassBead", bm, PbrLib.Mat("paintedBrassPole", true, true, Colors.White), shadow: false);
-        inst.Scale = new Vector3(R + 1.0f, 1f, R + 1.0f);
-        inst.Scale = new Vector3(1, 1, 1);
         var bead = new MgMesh();
-        bead.Torus(0.11f, R + 1.0f, new Vector3(0, 0.88f, 0), new Color("E3B04B"), null, 96, 8);
-        inst.Mesh = bead.Build();
+        bead.Ring(0.3f, R + 1.0f, new Vector3(0, 0.88f, 0), new Color("E3B04B"), null, 96, 8);
+        AddMi(_geo, "BrassBead", bead.Build(), PbrLib.Mat("paintedBrassPole", true, true, Colors.White), shadow: false);
     }
 
     private void BuildMantel()
