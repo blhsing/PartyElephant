@@ -15,7 +15,7 @@ Arena data: `docs/POP_ARENA.md`. Props and PBR materials: `docs/POP_PROPS.md`. W
 - **Ranking.** Survivors by balloons, then pops; knocked-out karts by the order they went out (later is better; same tick = ties broken by player index). Points through `Scoring.RoundPoints` (the party table).
 - **End.** One kart left, or the time limit (arena 210 s; setting `popMinutes` 2..5 gives 120..300 s; `0` = arena default), hard cap 900 s. With one player the match ends when he is knocked out or the time runs out.
 - **Closing zones.** Stages at fractions of the time limit (Snow Globe: r28 at 40 % for up to 8 players, r62 at 30 % for 21+, r34 at 50 % for 9+ (gates), r22 at 70 %, r14 at 88 %). A kart outside the open radius loses a balloon every 3 s (a warning bit and `Zw` count it down). Stages that would not shrink the arena are skipped.
-- **The Shake.** At 20 % and 60 % of the match, 5 s: gravity x0.35, grip x0.5, a pull of 2.5 m/s2 to the centre, every item box resets and stays empty.
+- **The Shake.** At 20 % and 60 % of the match, 5 s: gravity x0.35, grip x0.5, a pull of 2.5 m/s2 to the centre, every item box resets and stays empty. On the TV it is a blizzard whirlwind out of the hills: a turning vortex of blown snow over the arena, swirling snowfall, a whitened sky and thicker air (the phone says "BLIZZARD!").
 - **Practice.** No closings or Shake; knocked-out karts come back after 2 s with full balloons; the match never ends.
 - **Quick reverse.** Brake from a standstill spins the kart 180 degrees (24 ticks).
 - **Strips.** Boost and slow strips are the shared elements of `docs/RALLY.md` ("Speed strips"); in Pop the strip direction is the element's heading and there are 3 boost, 2 slow in the Snow Globe. Event `strip`, state `St`.

@@ -257,12 +257,12 @@
     },
     "pop": {
       "alive": "{n} alive", "santa": "Ho ho ho! Santa drops presents in the globe!", "left": "left", "gremlins": "Gremlins", "out": "Out", "pops": "pops", "standings": "Standings", "balloons": "Balloons",
-      "cocoaRising": "THE COCOA IS RISING", "cocoaIn": "Next ring in {s} s", "cocoaClosed": "Get inside the ring!", "shaking": "THE GLOBE IS SHAKING", "shakeEnds": "{s} s",
+      "cocoaRising": "THE COCOA IS RISING", "cocoaIn": "Next ring in {s} s", "cocoaClosed": "Get inside the ring!", "shaking": "BLIZZARD WHIRLWIND", "shakeEnds": "{s} s",
       "popBy": "{a} pops {b}", "popLoses": "{b} loses a balloon", "steals": "{a} steals from {b}", "outBy": "{a} knocks out {b}", "out1": "{b} is out!",
       "lastBalloon": "{a} is down to the last balloon!", "gremlinNow": "{a} is a gremlin now!", "burst": "A gremlin bursts on {b}!", "fell": "{a} falls!",
-      "zoneWarn": "The cocoa is rising!", "shake": "The globe shakes!", "wins": "{a} wins!", "finalN": "Final {n}!", "itemUse": "{a} uses {item}", "gremKill": "{a} squashes a gremlin",
+      "zoneWarn": "The cocoa is rising!", "shake": "A blizzard sweeps in!", "wins": "{a} wins!", "finalN": "Final {n}!", "itemUse": "{a} uses {item}", "gremKill": "{a} squashes a gremlin",
       "you": "You", "youOut": "You are out", "youGremlin": "You are a gremlin: burst on someone!", "gremlinKey": "Gremlin",
-      "cam": { "intro": "Opening", "overview": "Overview", "hunt": "The hunt", "duel": "Duel", "item": "Item cam", "pop": "Pop cam", "lastStand": "Final showdown", "gremlin": "Gremlin cam", "knockout": "Knock-out", "closing": "Closing in", "shake": "Shake cam", "winner": "Winner" },
+      "cam": { "intro": "Opening", "overview": "Overview", "hunt": "The hunt", "duel": "Duel", "item": "Item cam", "pop": "Pop cam", "lastStand": "Final showdown", "gremlin": "Gremlin cam", "knockout": "Knock-out", "closing": "Closing in", "shake": "Blizzard cam", "winner": "Winner" },
       "cause": { "1": "snowball", "2": "robin", "3": "present bomb", "4": "firecrackers", "5": "holly wreath", "6": "fruitcake", "7": "hazard", "8": "cocoa", "9": "fall", "10": "gremlin", "11": "ram", "12": "stomp", "13": "snow cannon" },
       "item": { "0": "Cocoa Turbo", "1": "Triple Cocoa", "2": "Snowball", "3": "Robin", "4": "Present Bomb", "5": "Eggnog Slick", "6": "Fruitcake", "7": "Bauble Shield", "8": "Mirror Star", "9": "Jack-in-the-Box", "10": "Holly Wreath", "11": "Spare Balloon", "12": "Firecrackers", "13": "Mistletoe Magnet", "14": "Wind-Up Key", "15": "Snow Cannon" },
       "map": "Arena map"

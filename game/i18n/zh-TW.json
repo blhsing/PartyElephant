@@ -257,12 +257,12 @@
     },
     "pop": {
       "alive": "剩 {n} 人", "santa": "呵呵呵！聖誕老公公把禮物撒進雪花球！", "left": "剩餘", "gremlins": "發條小怪", "out": "出局", "pops": "戳破", "standings": "排名", "balloons": "氣球",
-      "cocoaRising": "熱可可正在上漲", "cocoaIn": "{s} 秒後縮圈", "cocoaClosed": "快回到圈內！", "shaking": "雪花球正在搖晃", "shakeEnds": "{s} 秒",
+      "cocoaRising": "熱可可正在上漲", "cocoaIn": "{s} 秒後縮圈", "cocoaClosed": "快回到圈內！", "shaking": "暴風雪來襲", "shakeEnds": "{s} 秒",
       "popBy": "{a} 戳破了 {b} 的氣球", "popLoses": "{b} 少了一顆氣球", "steals": "{a} 搶走 {b} 的氣球", "outBy": "{a} 淘汰了 {b}", "out1": "{b} 出局了！",
       "lastBalloon": "{a} 只剩最後一顆氣球！", "gremlinNow": "{a} 變成發條小怪了！", "burst": "發條小怪撞向 {b}！", "fell": "{a} 掉下去了！",
-      "zoneWarn": "熱可可漲上來了！", "shake": "雪花球在搖！", "wins": "{a} 獲勝！", "finalN": "最後 {n} 強！", "itemUse": "{a} 使用 {item}", "gremKill": "{a} 壓扁了一隻小怪",
+      "zoneWarn": "熱可可漲上來了！", "shake": "暴風雪捲進來了！", "wins": "{a} 獲勝！", "finalN": "最後 {n} 強！", "itemUse": "{a} 使用 {item}", "gremKill": "{a} 壓扁了一隻小怪",
       "you": "你", "youOut": "你出局了", "youGremlin": "你是發條小怪：去撞別人！", "gremlinKey": "小怪",
-      "cam": { "intro": "開場", "overview": "全景", "hunt": "追逐", "duel": "對決", "item": "道具鏡頭", "pop": "爆破鏡頭", "lastStand": "決戰時刻", "gremlin": "小怪鏡頭", "knockout": "淘汰", "closing": "逼近", "shake": "搖晃鏡頭", "winner": "冠軍" },
+      "cam": { "intro": "開場", "overview": "全景", "hunt": "追逐", "duel": "對決", "item": "道具鏡頭", "pop": "爆破鏡頭", "lastStand": "決戰時刻", "gremlin": "小怪鏡頭", "knockout": "淘汰", "closing": "逼近", "shake": "暴風雪鏡頭", "winner": "冠軍" },
       "cause": { "1": "雪球", "2": "知更鳥", "3": "禮物炸彈", "4": "鞭炮", "5": "冬青花環", "6": "水果蛋糕", "7": "機關", "8": "可可", "9": "墜落", "10": "發條小怪", "11": "衝撞", "12": "踩踏", "13": "雪球砲" },
       "item": { "0": "可可加速", "1": "三連可可", "2": "雪球", "3": "知更鳥", "4": "禮物炸彈", "5": "蛋酒滑溜", "6": "水果蛋糕", "7": "裝飾球護盾", "8": "魔鏡星", "9": "彈跳小丑盒", "10": "冬青花環", "11": "備用氣球", "12": "鞭炮", "13": "槲寄生磁鐵", "14": "發條鑰匙", "15": "雪球砲" },
       "map": "場地地圖"

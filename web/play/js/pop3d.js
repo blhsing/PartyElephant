@@ -263,14 +263,7 @@ export function buildArenaGeo(model, detail = 1) {
     if (s.spin !== 0 || s.breakable || s._gi >= 0) continue;
     addSolid(pg, model, s, false);
   }
-  // the glass rim: posts and a frosted top ring (the pane itself is drawn translucent)
-  const R = model.rimRadius, nP = Math.max(24, Math.round(Math.PI * 2 * R / 7)), h = model.rim.height || 14;
-  for (let j = 0; j < nP; j++) {
-    const a = (j / nP) * Math.PI * 2, x = Math.sin(a) * R, z = -Math.cos(a) * R;
-    g.box([0.7, h, 0.7], [x, h / 2, z], col(P.white), [0, -a / DEG, 0]);
-    const a2 = ((j + 1) / nP) * Math.PI * 2, mx = (x + Math.sin(a2) * R) / 2, mz = (z - Math.cos(a2) * R) / 2;
-    g.box([0.5, 0.5, Math.PI * 2 * R / nP + 0.3], [mx, h, mz], col(P.red), [0, -((a + a2) / 2) / DEG, 0]);
-  }
+  // the rim: open snow fields beyond it (the plain and the sky are drawn round the camera), a low frosted curb drawn translucent
   addLandmarks(pg, model, data);
   addDressing(pg, model, data, detail);
   return { main: g, props: pg };
@@ -434,6 +427,62 @@ function wallGeo(r, h, n = 72) {
   return g;
 }
 
+// ---------------------------------------------------------------- the sky and the far landscape (as the TV's pop_winter_sky and PopBackdrop)
+// Late afternoon: the low sun in the west-north-west (azimuth from -Z toward +X), the village on a rise north-west of the hill.
+const SUN_AZ = Math.atan2(-0.83, 0.49), VILLAGE_AZ = -0.62;
+const SKY = { zenith: hex('6F90C9'), upper: hex('A9BEE0'), horizon: hex('F0E4E0'), glow: hex('FFD2A6'), haze: hex('DCE4F0'),
+  peaks: hex('B4C2DC'), peakSnow: hex('E4EAF4'), foot: hex('8C9DB8'), firs: hex('6E8197'), roof: hex('7A6A72'), window: hex('FFC46B') };
+const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, 1];
+const hash1 = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const vnoise1 = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash1(i) * (1 - u) + hash1(i + 1) * u; };
+/**
+ * A sky dome of radius `rs` round the camera (drawn first, unlit and unfogged): the gradient from the warm horizon to the blue zenith with
+ * the sun's glow low in the west, a hazy far range of snowy peaks, a darker forested ridge in front and the village's roofs with lit windows.
+ */
+function skyGeo(rs) {
+  const g = new Geo(), n = 96;
+  const elev = [-0.35, -0.02, 0.03, 0.09, 0.2, 0.42, 0.8, 1.45];
+  const at = (a, e, r = rs) => [Math.sin(a) * Math.cos(e) * r, Math.sin(e) * r, -Math.cos(a) * Math.cos(e) * r];
+  const skyCol = (a, e) => {
+    let c = e <= 0 ? SKY.haze : e < 0.2 ? mix3(SKY.horizon, SKY.upper, e / 0.2) : mix3(SKY.upper, SKY.zenith, Math.min(1, (e - 0.2) / 0.9));
+    const toward = Math.max(0, Math.cos(a - SUN_AZ)) ** 3, low = Math.max(0, 1 - Math.max(0, e) / 0.3);
+    return mix3(c, SKY.glow, toward * low * 0.7);
+  };
+  for (let j = 0; j < n; j++) {
+    const a0 = (j / n) * Math.PI * 2, a1 = ((j + 1) / n) * Math.PI * 2;
+    for (let i = 0; i + 1 < elev.length; i++) {
+      const e0 = elev[i], e1 = elev[i + 1], c0 = skyCol((a0 + a1) / 2, e0), c1 = skyCol((a0 + a1) / 2, e1);
+      const base = g.count;
+      for (const [p, c] of [[at(a0, e0), c0], [at(a1, e0), c0], [at(a1, e1), c1], [at(a0, e1), c1]]) { g.pos.push(...p); g.nrm.push(0, 1, 0); g.col.push(c[0], c[1], c[2], 1); }
+      g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  // silhouettes: (radius, base colour, top colour, height in radians at azimuth a)
+  const band = (r, cLo, cHi, h, m = 192) => {
+    for (let j = 0; j < m; j++) {
+      const a0 = (j / m) * Math.PI * 2, a1 = ((j + 1) / m) * Math.PI * 2, h0 = h(a0), h1 = h(a1), base = g.count;
+      for (const [p, c] of [[at(a0, -0.04, r), cLo], [at(a1, -0.04, r), cLo], [at(a1, h1, r), cHi], [at(a0, h0, r), cHi]]) { g.pos.push(...p); g.nrm.push(0, 1, 0); g.col.push(c[0], c[1], c[2], 1); }
+      g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  };
+  const ridge = (a) => { const v = vnoise1(a * 5 + 3) * 0.6 + vnoise1(a * 13 + 7) * 0.3 + vnoise1(a * 31) * 0.1; return 1 - Math.abs(v * 2 - 1); };
+  // high peaks, taller in the north (behind the hill), snow-capped, fading into the haze
+  band(rs * 0.97, mix3(SKY.peaks, SKY.haze, 0.4), SKY.peakSnow, (a) => (0.035 + 0.11 * ridge(a) ** 2 * (0.65 + 0.35 * Math.cos(a - 0.35))), 288);
+  // forested foothills: rounded, darker, a fir-tooth edge
+  band(rs * 0.94, SKY.foot, SKY.firs, (a) => 0.018 + 0.03 * vnoise1(a * 8 + 1) + 0.006 * Math.abs(Math.sin(a * 140)), 288);
+  // the village: a handful of roofs on the rise, a lit window in each
+  for (let k = 0; k < 9; k++) {
+    const a = VILLAGE_AZ + (k - 4) * 0.022 + 0.006 * hash1(k), w = 0.008 + 0.004 * hash1(k + 9), h = 0.03 + 0.008 * hash1(k + 3), r = rs * 0.9;
+    const base = g.count, c = SKY.roof;
+    for (const p of [at(a - w, 0.0, r), at(a + w, 0.0, r), at(a + w, h, r), at(a, h + w * 0.9, r), at(a - w, h, r)]) { g.pos.push(...p); g.nrm.push(0, 1, 0); g.col.push(c[0], c[1], c[2], 1); }
+    g.idx.push(base, base + 1, base + 2, base, base + 2, base + 4, base + 4, base + 2, base + 3);
+    const wb = g.count, ww = w * 0.3, wc = SKY.window;
+    for (const p of [at(a - ww, h * 0.3, r * 0.995), at(a + ww, h * 0.3, r * 0.995), at(a + ww, h * 0.65, r * 0.995), at(a - ww, h * 0.65, r * 0.995)]) { g.pos.push(...p); g.nrm.push(0, 1, 0); g.col.push(wc[0], wc[1], wc[2], 1); }
+    g.idx.push(wb, wb + 1, wb + 2, wb, wb + 2, wb + 3);
+  }
+  return g;
+}
+
 // ---------------------------------------------------------------- the view
 const SLOT_FIRST = 1;
 export function createPop3D(opts) {
@@ -452,6 +501,9 @@ export function createPop3D(opts) {
     sleigh: mk(buildSleighGeo()), gift: mk(buildGiftGeo()), chute: mk(buildChuteGeo()) };
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(mk(buildKartGeo(i)));
   const groundG = new Geo(); groundG.box([4000, 1, 4000], [0, -0.5, 0], col(P.ground)); meshes.ground = mk(groundG);
+  // the snow fields beyond the rim (out past the fog) and the low frosted curb that marks the rim
+  const plainG = new Geo(); annulus(plainG, 0, 0, model.rimRadius, model.rimRadius + 260, -0.03, col(P.deepSnow)); meshes.plain = mk(plainG);
+  meshes.rimCurb = mk(wallGeo(model.rimRadius, 1.2));
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
   const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: opts.onDemote });
@@ -470,7 +522,7 @@ export function createPop3D(opts) {
   const draw = (m) => { bind(m); gl.drawElements(gl.TRIANGLES, m.count, m.type, 0); seen.draws++; };
   const drawDyn = (m) => { draw(m); seen.dyn++; seen.verts += m.vc || 0; seen.tris += m.count / 3; };
 
-  const FOG = hex('CFE6FF');
+  const FOG = hex('DCE4F0');
   const LIGHT = v3.norm([0.45, 0.85, 0.35]);
   const fogFar = [120, 150, 190][detail] ?? 150;
   const noCull = opts.noCull ?? (typeof location !== 'undefined' && /[?&]nocull\b/.test(location.search));
@@ -731,8 +783,18 @@ export function createPop3D(opts) {
     gl.uniform2f(U.uFade, 0, 0);
     if (full) { full.resetStats(); full.frame({ VP, cam: camPos, sun: LIGHT, sunCol: [1, 0.97, 0.92], sky: FOG.slice(0, 3), ground: P.snow.slice(0, 3).map((v) => v * 0.8), amb: 0.6, fog: FOG.slice(0, 3), fogR: [fogFar * 0.35, fogFar] }, dt, state.t); }
 
+    // ---- sky and far landscape round the camera: unlit, unfogged, behind everything
+    {
+      if (!meshes.sky) meshes.sky = mk(skyGeo(fogFar + 40));
+      gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
+      gl.uniform2f(U.uFogR, 1e6, 2e6);
+      drawAt(meshes.sky, [camPos[0], camPos[1] - 1.5, camPos[2]], 0, 0, [1, 1, 1], NEUTRAL, 1, 1, 0, false);
+      gl.uniform2f(U.uFogR, fogFar * 0.35, fogFar);
+      gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+    }
     // ---- world
     drawAt(meshes.ground, [0, model.minY - 9, 0], 0, 0, [1, 1, 1], NEUTRAL, 0, 1, 0, false);
+    drawAt(meshes.plain, [0, 0, 0], 0, 0, [1, 1, 1], NEUTRAL, 0, 1, 0, false);
     gl.uniformMatrix4fv(U.uModel, false, ident); tint(NEUTRAL.a, NEUTRAL.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
     const maxD = noCull ? Infinity : fogFar;
     const tr = meshes.track.draw(draw, cull, camPos[0], camPos[1], camPos[2], maxD);
@@ -844,7 +906,7 @@ export function createPop3D(opts) {
       }
     }
 
-    // translucent last: the glass rim (only the stretch near the camera matters, but one ring is one draw) and the cocoa flood outside the open zone
+    // translucent last: the frosted curb at the rim (only the stretch near the camera matters, but one ring is one draw) and the cocoa flood outside the open zone
     blendOn();
     if (state.zr > 0 && state.zr < model.rimRadius - 0.5) {
       const fm = floodMesh(state.zr);
@@ -855,7 +917,7 @@ export function createPop3D(opts) {
       for (let k = 0; k < 1; k++) { mTRS(model4, [0, 0, 0], [0, 0, 0, 1], [state.zr / model.rimRadius, 0.55, state.zr / model.rimRadius]); gl.uniformMatrix4fv(U.uModel, false, model4); tint(P.red, P.red); gl.uniform1f(U.uEmit, 0.9); gl.uniform1f(U.uAlpha, 0.18 * pulse); drawDyn(meshes.rimWall); }
     }
     mTRS(model4, [0, 0, 0], [0, 0, 0, 1], [1, 1, 1]); gl.uniformMatrix4fv(U.uModel, false, model4);
-    tint(P.ice, P.ice); gl.uniform1f(U.uEmit, 0.4); gl.uniform1f(U.uAlpha, 0.12); drawDyn(meshes.rimWall);
+    tint(P.ice, P.ice); gl.uniform1f(U.uEmit, 0.4); gl.uniform1f(U.uAlpha, 0.22); drawDyn(meshes.rimCurb);
     blendOff();
     perf.drawMs = performance.now() - t0; perf.jsMs = perf.drawMs;
     framePacing(dt);
