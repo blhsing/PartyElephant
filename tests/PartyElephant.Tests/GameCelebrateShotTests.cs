@@ -30,7 +30,7 @@ public class GameCelebrateShotTests
             float ahead = Vector3.Dot(rel with { Y = 0 }, fwd), right = Vector3.Dot(rel with { Y = 0 }, new Vector3(-fwd.Z, 0, fwd.X));
             if (t < 1.5)
             {
-                Assert.True(ahead > 5f, $"in front at {t:0.00}: {ahead:0.0}");
+                Assert.True(ahead > 4.2f, $"in front at {t:0.00}: {ahead:0.0}");
                 Assert.InRange(rel.Y, 1.2f, 1.8f);                       // the driver's eye height
                 Assert.True(p.Look.Y - pos.Y < rel.Y, "looking back at the face, not over it");
             }

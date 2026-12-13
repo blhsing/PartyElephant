@@ -231,13 +231,13 @@ public sealed class CamRigs
         u = u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);              // eased swing 0 (in front) .. 1 (behind)
         float settle = MathF.Max(0f, 1f - t / CelebrateFront);           // a slow push-in during the front beat
         float ang = (side >= 0 ? 1f : -1f) * MathF.PI * u;
-        float dist = 5.3f + 0.9f * settle * settle + 1.9f * u;
+        float dist = 4.5f + 0.9f * settle * settle + 2.6f * u;           // close on the face, wider once behind
         float h = 1.45f + 1.15f * u;
         var fw = Fwd(yaw);
         var off = Fwd(yaw + ang);                                         // from the kart to the lens: ahead, then round the side, then behind
         var pos = sp + off * dist + up * h;
-        var look = sp + up * (1.05f - 0.3f * u) + fw * (3.5f * u);      // the driver's face; later a little ahead of the kart
-        return new CamPose(pos, look, 44f + 8f * u, 40f, 40f);
+        var look = sp + up * (1.05f - 0.3f * u) + fw * (2.5f * u * u);  // the driver's face; once behind, a little ahead of the kart (the kart stays in frame while passing)
+        return new CamPose(pos, look, 40f + 12f * u, 40f, 40f);
     }
 
     public CamPose Compute(in RigIn r, double dt)
