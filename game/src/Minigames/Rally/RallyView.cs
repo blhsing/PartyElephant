@@ -31,6 +31,14 @@ public partial class RallyView : MgView
         public int DriverMood = -1;
         public Node3D Root = null!, Balloon = null!;
         public MeshInstance3D Body = null!;
+        public KartRig Rig = null!;
+        public RallySurface Surf;
+        public float Slip, CamDist;
+        public int PrevState;
+        public bool RutHas;
+        public readonly bool[] RutHasW = new bool[2];
+        public readonly Vector3[] RutLast = new Vector3[2];
+        public readonly float[] Acc = new float[4], AccD = new float[4], AccG = new float[4], AccM = new float[4];
         public RallyKart A, B;           // the two newest frames
         public bool Has;
         public Vector3 Pos, Fwd = new(0, 0, -1), Exhaust;
@@ -193,13 +201,8 @@ public partial class RallyView : MgView
             var model = RallyKartModels.Get(car);
             var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car, Model = model };
             k.Root = new Node3D { Name = "Kart" + i };
-            k.Body = new MeshInstance3D { Name = "Body", Mesh = model.Body, MaterialOverride = model.Textured ? null : model.FromGlb ? kartMat : slotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-            k.Body.SetInstanceShaderParameter("color", Mg.SlotColor(k.Seat));
-            k.Body.SetInstanceShaderParameter("color2", Mg.SlotColor2(k.Seat));
-            k.Body.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(k.Seat));
-            k.Root.AddChild(k.Body);
-            if (model.Outline is not null)
-                k.Body.AddChild(new MeshInstance3D { Name = "Hull", Mesh = model.Outline, MaterialOverride = hullMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            k.Rig = BuildKartRig(k.Root, model, k.Seat, 1, kartMat, slotMat, hullMat);
+            k.Body = k.Rig.Body;
             // the driver: the player's own avatar sits in the seat (shoulders and head above the cockpit rim, legs hidden in the cab)
             if (!Args.Has("rally-no-drivers"))
             {
@@ -396,6 +399,7 @@ public partial class RallyView : MgView
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);
         _perf?.Tick(dt);
         UpdateEffects();
+        UpdateSpray(dt);
         UpdateHud(f, order, started);
         UpdateTags(dt);
         // the sky follows whichever camera looks (it is huge: only the horizon matters)
@@ -426,6 +430,7 @@ public partial class RallyView : MgView
             float pitch = Mathf.Lerp(a.Pt, b.Pt, _alpha);
             k.Pos = pos; k.Yaw = yaw; k.Pitch = pitch;
             k.Speed = Mathf.Lerp(a.Sp, b.Sp, _alpha);
+            k.Slip = Mathf.Lerp(a.Sl, b.Sl, _alpha);
             k.Fwd = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
             if (k.State == 3) k.Tumble += (float)dt * 5f; else k.Tumble = Mathf.Lerp(k.Tumble, 0, Mg.Damp(10, dt));
             var basis = new Basis(up, -yaw) * new Basis(Vector3.Right, pitch);
@@ -438,10 +443,12 @@ public partial class RallyView : MgView
             k.Exhaust = k.Root.ToGlobal(k.Model.Exhaust);
             // body blink while it passes through other karts after a respawn (not at the start: everyone is a ghost then)
             float blink = k.Ghost && _cur!.Tm > 6f && k.State != 5 ? (Mathf.Sin((float)Age * 22f) > 0 ? 0.35f : 0f) : 0f;
-            k.Body.SetInstanceShaderParameter("flash", blink);
+            SetFlash(k.Rig, blink);
+            UpdateWheels(k.Rig, k.Speed, k.Yaw, (k.Pos - _cam.GlobalPosition).Length(), dt, Age, k.Index, k.State is 0 or 1 or 5);
             // progress along the race (for the standings gap and the director)
             var tp = _model!.Project(pos.X, pos.Z, k.Seg);
             k.Seg = tp.Seg;
+            if (k.Pos.DistanceSquaredTo(_cam.GlobalPosition) < 100f * 100f || _split) k.Surf = _model.SurfaceAt(tp);
             float rel = _model.RelToStart(tp.S);
             if (k.B.Lp <= 1 && rel > _model.Length * 0.75f) rel -= _model.Length;        // still on the grid behind the line
             float prog = (k.Lap - 1) * _model.Length + rel;
@@ -649,8 +656,19 @@ public partial class RallyView : MgView
         _cam.LookAtFromPosition(_cPos, _cLook, up);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
         RallyOcclusion.SetCamera(_cam.GlobalPosition, _cLook);
-        if (Args.Has("rally-occ-check") && t1 is not null) { float dd = (_cam.GlobalPosition - t1.Pos).Length(); RallyOcclusion.Framing(_dir.Kind.ToString(), 1.7f / (2f * Math.Max(1f, dd) * MathF.Tan(Mathf.DegToRad(_cFov) / 2f))); }
-        if (Args.Has("rally-occ-check")) { if (!Args.Has("rally-tour")) RallyOcclusion.Sample(_scene.Terrain, _cam.GlobalPosition, _cLook + up * 0.8f); if (Age - RallyOcclusion.LastLog > 10) { RallyOcclusion.LastLog = Age; Log.Info("rally", "occlusion: " + RallyOcclusion.Report()); } }
+        if (Args.Has("rally-occ-check") && _scene is not null)
+        {
+            var subj = hlNow && _hl.Current is { } hsx ? Find(hsx.Subject) : t1;
+            string key = hlNow && _hl.Current is { } hsy ? "HL." + hsy.Rig : "Dir." + _dir.Kind;
+            if (subj is not null)
+            {
+                float dd = (_cam.GlobalPosition - subj.Pos).Length();
+                bool inFront = !_cam.IsPositionBehind(subj.Pos + up);
+                RallyOcclusion.Framing(key, inFront ? 1.7f / (2f * Math.Max(1f, dd) * MathF.Tan(Mathf.DegToRad(_cFov) / 2f)) : 0f);
+                if (!Args.Has("rally-tour")) RallyOcclusion.Sample(_scene.Terrain, _scene.Occluders, _cam.GlobalPosition, subj.Pos + up * 0.8f);
+            }
+            if (Age - RallyOcclusion.LastLog > 10) { RallyOcclusion.LastLog = Age; Log.Info("rally", "occlusion: " + RallyOcclusion.Report() + $"; rails waited for subject {_railWaited}"); }
+        }
         _hud.CamLabel = Ended ? I18n.T("mgScenes.rally.cam.winner") : label;
     }
 
@@ -691,17 +709,7 @@ public partial class RallyView : MgView
         {
             if (!k.Has || k.State is 3 or 4 or 6) continue;
             if (!Near(k.Pos, 75)) continue;
-            bool onGround = k.State != 2;
-            // snow dust at the rear wheels: more of it at speed and while sliding
-            float rate = onGround ? Mathf.Clamp((k.Speed - 5) / 20f, 0, 1) * (k.State == 1 ? 2.2f : 1f) : 0;
-            if (rate > 0.05f && now - k.DustAt > 0.07 / rate)
-            {
-                k.DustAt = now;
-                var back = -k.Fwd;
-                var side = Right(k.Fwd) * Fx.Rand(-0.7f, 0.7f);
-                Fx.Emit(MgParticles.Shape.Puff, k.Pos + back * 1.1f + side + up * 0.15f, back * 1.2f + up * Fx.Rand(0.3f, 1.0f) + side, new Color("F2FBFF"),
-                    Fx.Rand(0.35f, 0.6f), 0.28f, 0.95f, -0.3f, 2.2f, 0, 0.5f);
-            }
+            // (the snow and dust spray of the wheels is RallyView.Spray.cs: GPU particles)
             // drift sparks in the colour of the tier
             if (k.State == 1 && k.Tier != 0 && now - k.SparkAt > 0.05)
             {

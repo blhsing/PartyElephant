@@ -11,6 +11,8 @@ public sealed class RallyProp
     public string Name = "";
     public Mesh Near = null!;
     public Mesh? Far;
+    /// <summary>The far mesh is a real low-vertex model of the art set (not a stand-in box or cone).</summary>
+    public bool HasLod;
     public Aabb Bounds;
     /// <summary>True when the model comes from a glb file; false = a coloured primitive stands in (the file is not there yet).</summary>
     public bool FromGlb;
@@ -95,13 +97,20 @@ public static class RallyProps
         return m;
     }
 
+    /// <summary>A festive spectator in a puffy parka: boots, legs, coat (takes the instance tint), scarf, head, bobble hat and cheering arms with mittens.</summary>
     private static MgMesh Person()
     {
         var m = new MgMesh();
-        m.Cyl(0.22f, 0.3f, 0.95f, new Vector3(0, 0.62f, 0), Mg.Cream, 8);          // coat (tinted by the instance colour)
-        m.Sphere(0.22f, new Vector3(0, 1.3f, 0), new Color("FFD7B8"), null, 8);
-        m.Cyl(0.0f, 0.24f, 0.4f, new Vector3(0, 1.6f, 0), Mg.Red, 8).Sphere(0.07f, new Vector3(0, 1.82f, 0), Mg.Snow, null, 6);
-        m.Cyl(0.05f, 0.05f, 0.5f, new Vector3(-0.3f, 1.1f, 0), Mg.Cream, 5, new Vector3(0, 0, 30)).Cyl(0.05f, 0.05f, 0.5f, new Vector3(0.3f, 1.1f, 0), Mg.Cream, 5, new Vector3(0, 0, -30));
+        var dark = new Color("3A3A46"); var skin = new Color("F2C6A0");
+        m.Cyl(0.09f, 0.09f, 0.5f, new Vector3(-0.1f, 0.25f, 0), dark, 6).Cyl(0.09f, 0.09f, 0.5f, new Vector3(0.1f, 0.25f, 0), dark, 6);
+        m.Box(new Vector3(0.14f, 0.1f, 0.24f), new Vector3(-0.1f, 0.05f, 0.04f), new Color("5B3A2A")).Box(new Vector3(0.14f, 0.1f, 0.24f), new Vector3(0.1f, 0.05f, 0.04f), new Color("5B3A2A"));
+        m.Cyl(0.24f, 0.28f, 0.62f, new Vector3(0, 0.82f, 0), Mg.Cream, 8);          // puffy parka (tinted by the instance colour)
+        m.Cyl(0.2f, 0.2f, 0.07f, new Vector3(0, 1.17f, 0), new Color("F4F8FF"), 8);   // fur collar / scarf
+        m.Sphere(0.18f, new Vector3(0, 1.35f, 0), skin, null, 8);
+        m.Sphere(0.2f, new Vector3(0, 1.43f, 0), new Color("D8362F"), new Vector3(1f, 0.75f, 1f), 8);   // bobble hat
+        m.Sphere(0.06f, new Vector3(0, 1.6f, 0), Colors.White, null, 5);
+        m.Cyl(0.065f, 0.065f, 0.5f, new Vector3(-0.38f, 1.2f, 0), Mg.Cream, 5, new Vector3(0, 0, 35)).Cyl(0.065f, 0.065f, 0.5f, new Vector3(0.38f, 1.2f, 0), Mg.Cream, 5, new Vector3(0, 0, -35));
+        m.Sphere(0.07f, new Vector3(-0.5f, 1.45f, 0), new Color("2B6CC4"), null, 5).Sphere(0.07f, new Vector3(0.5f, 1.45f, 0), new Color("2B6CC4"), null, 5);
         return m;
     }
 
@@ -129,18 +138,41 @@ public static class RallyProps
 
     public static bool HasArt(string name) => Get(name).FromGlb;
 
+    /// <summary>Registry names the scene code asks for, mapped to the glb that now carries them (the art set of assets-src/rally/props_manifest.json).</summary>
+    private static readonly Dictionary<string, string> Alias = new()
+    {
+        ["landmark_factory"] = "wk_toy_factory", ["landmark_tree"] = "wk_christmas_tree", ["landmark_sleigh"] = "wk_rocket_sleigh",
+        ["landmark_lodge"] = "wk_lake_lodge", ["landmark_bakery"] = "wk_gingerbread_bakery",
+        ["elem_launch_pad"] = "wk_launch_pad", ["elem_conveyor"] = "wk_conveyor", ["elem_disc"] = "wk_sorting_disc", ["elem_platform"] = "wk_moving_platform",
+        // (drawbridge, trapdoor, blade and swing arms keep their procedural meshes: their art has several moving parts that do not match the sim's per-element geometry)
+        ["elem_cannon"] = "wk_snowball_cannon", ["elem_icicle"] = "wk_icicle", ["elem_gift_hazard"] = "wk_gift_box_spin", ["lip_ramp"] = "wk_ramp_lip",
+        ["portal_tunnel"] = "wk_portal_hall", ["sign_fork"] = "wk_sign_fork_chute",
+    };
+
+    /// <summary>The far (about 300 vertex) models of the firs.</summary>
+    private static readonly Dictionary<string, string> LodStem = new()
+    {
+        ["deco_fir_large"] = "wk_fir_large_lod", ["wk_fir_large_b"] = "wk_fir_large_lod", ["wk_fir_large_c"] = "wk_fir_large_lod", ["wk_fir_large_lit"] = "wk_fir_large_lod",
+        ["deco_fir_medium"] = "wk_fir_medium_lod", ["wk_fir_medium_b"] = "wk_fir_medium_lod", ["wk_fir_medium_c"] = "wk_fir_medium_lod", ["wk_fir_medium_lit"] = "wk_fir_medium_lod",
+        ["deco_fir_small"] = "wk_fir_small_lod", ["wk_fir_small_b"] = "wk_fir_small_lod", ["wk_fir_small_c"] = "wk_fir_small_lod",
+    };
+
+    public static string StemOf(string name) => Alias.TryGetValue(name, out var st) ? st : name;
+
     private static RallyProp Make(string name)
     {
         var p = new RallyProp { Name = name };
+        string stem = StemOf(name);
         FlatModel? flat = null;
-        try { flat = RallyGlb.Load(name); } catch (Exception e) { Log.Warn("rally", $"prop {name}: {e.Message}"); }
+        try { flat = RallyGlb.Load(stem); } catch (Exception e) { Log.Warn("rally", $"prop {name}: {e.Message}"); }
         if (flat is not null)
         {
             p.FromGlb = true;
             p.Near = flat.Body;
             flat.ApplyMaterials(PropMat, GlassMat);
             p.Bounds = flat.Bounds;
-            p.Far = MakeFar(name, flat);
+            if (LodStem.TryGetValue(name, out var lod) && RallyGlb.Load(lod, flatOnly: true) is { } lf) { p.Far = FarFromLod(lf); p.HasLod = true; }
+            else p.Far = MakeFar(stem, flat);
             return p;
         }
         MgMesh m;
@@ -155,6 +187,49 @@ public static class RallyProps
         p.Near = mesh;
         p.Bounds = mesh.GetAabb();
         return p;
+    }
+
+    private static ArrayMesh FarFromLod(FlatModel lf)
+    {
+        lf.ApplyMaterials(FarMatProp, GlassMat);
+        return lf.Body;
+    }
+    private static ShaderMaterial? _farProp;
+    private static ShaderMaterial FarMatProp => _farProp ??= Mg.Mat("rally_prop", ("snow_dust", 0.0f));
+
+    // ------------------------------------------------------------------ models with animated parts
+
+    /// <summary>A model whose named nodes move: the static rest plus each part as its own mesh and pivot (see <see cref="RallyGlb.Load"/> with parts).</summary>
+    public sealed class PartModel
+    {
+        public string Name = "";
+        public Mesh? Static;
+        public Aabb Bounds;
+        public readonly Dictionary<string, (Mesh Mesh, Transform3D Pivot, Aabb Bounds)> Parts = new();
+    }
+    private static readonly Dictionary<string, PartModel?> PartCache = new();
+
+    public static PartModel? GetParts(string name, params string[] parts)
+    {
+        string key = name + "|" + string.Join(",", parts);
+        if (PartCache.TryGetValue(key, out var cached)) return cached;
+        PartModel? pm = null;
+        try
+        {
+            var flat = RallyGlb.Load(StemOf(name), parts: parts);
+            if (flat is not null)
+            {
+                pm = new PartModel { Name = name, Bounds = flat.Bounds };
+                if (flat.Body.GetSurfaceCount() > 0) { flat.ApplyMaterials(PropMat, GlassMat); pm.Static = flat.Body; }
+                foreach (var (pn, pf) in flat.Parts) { pf.ApplyMaterials(PropMat, GlassMat); pm.Parts[pn] = (pf.Body, pf.Pivot, pf.Bounds); }
+                var all = pm.Static is null ? default : pm.Bounds;
+                foreach (var (_, v) in pm.Parts) { var b = v.Pivot * v.Bounds; pm.Bounds = pm.Static is null && all.Size == Vector3.Zero ? b : pm.Bounds.Merge(b); all = pm.Bounds; }
+                Log.Info("rally", $"prop {name} with parts [{string.Join(",", pm.Parts.Keys)}]: {flat.Vertices} verts, static {(pm.Static?.GetSurfaceCount() ?? 0)} surf");
+            }
+        }
+        catch (Exception e) { Log.Warn("rally", $"prop {name}: {e.Message}"); }
+        PartCache[key] = pm;
+        return pm;
     }
 
     /// <summary>A few dozen triangles that look like the prop from 100 m: trees become two cones, tall things a tapered box, flat things a slab.</summary>

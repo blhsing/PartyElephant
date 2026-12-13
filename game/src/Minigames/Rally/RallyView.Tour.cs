@@ -51,7 +51,20 @@ public partial class RallyView
             float s = sa + (sb - sa) * 0.35f;
             float half = m.PositionAt(s, 0).Half;
             float lookAhead = Math.Min(40f, (sb - sa) * 0.5f);
-            stops.Add(new($"{sec.Id}_side", P(s - 6, half + 9.5f, 3.4f), P(s + lookAhead, -half * 0.25f, 1.2f), 62));
+            // the side camera stands clear of tall props and landmarks (never inside a striped tree) and above the ground
+            bool Clear(Vector3 c)
+            {
+                foreach (var (op, r, h) in _scene.Occluders)
+                    if (new Vector2(c.X - op.X, c.Z - op.Z).Length() < r + 5f && c.Y < op.Y + h + 4f) return false;
+                return c.Y > _scene.Terrain.Height(c.X, c.Z) + 1.2f;
+            }
+            var side = P(s - 6, half + 9.5f, 3.4f);
+            foreach (var (ds, sd, off) in new (float, int, float)[] { (-6, 1, 9.5f), (-6, 1, 15f), (-14, 1, 9.5f), (2, 1, 9.5f), (-6, -1, 9.5f), (-6, 1, 24f), (-18, -1, 17f) })
+            {
+                var c = P(s + ds, sd * (half + off), 3.4f);
+                if (Clear(c)) { side = c; break; }
+            }
+            stops.Add(new($"{sec.Id}_side", side, P(s + lookAhead, -half * 0.25f, 1.2f), 62));
             float s2 = sa + (sb - sa) * 0.6f;
             stops.Add(new($"{sec.Id}_chase", P(s2, 0, 4.4f) - T(s2) * 13f, P(s2 + 28, 0, 1.6f), 66));
         }

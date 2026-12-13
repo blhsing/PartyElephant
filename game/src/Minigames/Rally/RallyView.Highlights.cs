@@ -32,7 +32,7 @@ public partial class RallyView
     private readonly Dictionary<int, HlKart> _hlField = new();
     private HlKartState[] _frameBuf = [], _repState = [];
     private readonly Dictionary<int, HlKartState> _lastStates = new();
-    private sealed class RK { public Node3D Root = null!, Balloon = null!; public MeshInstance3D Body = null!; }
+    private sealed class RK { public Node3D Root = null!, Balloon = null!; public MeshInstance3D Body = null!; public KartRig Rig = null!; }
     private readonly Dictionary<int, RK> _rk = new();
     private MultiMeshInstance3D? _rShadows;
     private MgParticles? _fxR;
@@ -108,7 +108,7 @@ public partial class RallyView
         Fx.Layers = LiveLayer;
         _cam.CullMask = WorldLayer | LiveLayer;
         var m = _model;
-        _rails = new RailSet(m.Length, (s, lat) => { var p = m.PositionAt(s, lat); return (new SNum.Vector3(p.X, p.Y, p.Z), p.Tx, p.Tz, p.Half); });
+        _rails = _scene!.Rails;      // built with the scene: validated against the terrain, with keep-out cones kept free of tall dressing
         _hl.Rails = _rails;
         _frameBuf = new HlKartState[_list.Count];
         _repState = new HlKartState[_list.Count];
@@ -126,6 +126,7 @@ public partial class RallyView
     {
         if (_rk.Count > 0 || _scene is null) return;
         var slotMat = Mg.Mat("mg_slot");
+        var kartMat = Mg.Mat("rally_kart");
         var hullMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("3A2348") };
         var stringMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.Cream };
         var balloonMesh = new SphereMesh { Radius = 1.1f, Height = 1.5f, RadialSegments = 16, Rings = 8 };
@@ -133,13 +134,8 @@ public partial class RallyView
         foreach (var k in _list)
         {
             var rk = new RK { Root = new Node3D { Name = "ReplayKart" + k.Index, Visible = false } };
-            rk.Body = new MeshInstance3D { Name = "Body", Mesh = k.Model.Body, MaterialOverride = slotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer };
-            rk.Body.SetInstanceShaderParameter("color", Mg.SlotColor(k.Seat));
-            rk.Body.SetInstanceShaderParameter("color2", Mg.SlotColor2(k.Seat));
-            rk.Body.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(k.Seat));
-            rk.Root.AddChild(rk.Body);
-            if (k.Model.Outline is not null)
-                rk.Body.AddChild(new MeshInstance3D { Name = "Hull", Mesh = k.Model.Outline, MaterialOverride = hullMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer });
+            rk.Rig = BuildKartRig(rk.Root, k.Model, k.Seat, ReplayLayer, kartMat, slotMat, hullMat);
+            rk.Body = rk.Rig.Body;
             rk.Balloon = new Node3D { Name = "Balloon", Visible = false };
             var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Seat) };
             rk.Balloon.AddChild(new MeshInstance3D { Mesh = balloonMesh, MaterialOverride = bm, Position = new Vector3(0, 4.6f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer });
@@ -414,6 +410,7 @@ public partial class RallyView
             rk.Root.Transform = new Transform3D(basis, pos);
             rk.Root.Visible = s.S != 6;
             rk.Balloon.Visible = s.S == 4;
+            UpdateWheels(rk.Rig, s.Sp, s.H, (pos - _cam.GlobalPosition).Length(), dt, ct, s.Id, s.S is 0 or 1 or 5);
             rk.Body.Rotation = new Vector3(0, 0, s.S == 3 ? Mathf.Sin((float)(ct * 5)) * 0.6f : 0);
             if (mm is not null && si < mm.InstanceCount)
             {
@@ -582,10 +579,27 @@ public partial class RallyView
     // ------------------------------------------------------------------ live camera of the highlight shot
 
     /// <summary>The main picture's camera for the highlight shot on air; false = nothing to film, the normal director decides.</summary>
+    private int _railShot = -1, _railWaited;
+    private bool _railArmed;
+    private const float RailLiveRange = 46f;
+
     private bool HlLivePose(double dt, ref Vector3 pos, ref Vector3 look, ref float fov, ref float posRate, ref float lookRate, ref string label, ref bool cut)
     {
         if (_ov is null || _hl.Current is not { } s || !_hlField.TryGetValue(s.Subject, out var sub)) { _hlRigs.Reset(); return false; }
         HlKart? other = s.Other >= 0 && _hlField.TryGetValue(s.Other, out var o) ? o : null;
+        // a trackside camera is only live while its subject is within filming range (the picture is the normal director's until the karts arrive, then it cuts)
+        bool railCut = false;
+        if (s.Rig == CamRig.Rail && s.Rail is { } rl)
+        {
+            if (_railShot != s.No) { _railShot = s.No; _railArmed = false; }
+            float d = new Vector3(sub.Pos.X - rl.Pos.X, sub.Pos.Y - rl.Pos.Y, sub.Pos.Z - rl.Pos.Z).Length();
+            if (!_railArmed)
+            {
+                if (d > RailLiveRange) { _hlRigs.Reset(); return false; }
+                _railArmed = true; railCut = true; _railWaited++;
+            }
+            else if (d > RailLiveRange * 1.7f) { _hlRigs.Reset(); return false; }
+        }
         var rin = HlRigIn(s, sub, other, _hl.Now - s.Start);
         var pose = _hlRigs.Compute(rin, dt);
         pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z);
@@ -594,7 +608,8 @@ public partial class RallyView
         posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;
         lookRate = pose.LookRate;
         label = I18n.T("mgScenes.hl.cam." + s.Rig);
-        if (_hl.Cut && s.No == _hl.ShotNo) { cut = true; _hlRigs.Reset(); }
+        if (_hl.Cut && s.No == _hl.ShotNo && (s.Rig != CamRig.Rail || railCut)) { cut = true; _hlRigs.Reset(); }
+        if (railCut) { cut = true; _hlRigs.Reset(); pose = _hlRigs.Compute(rin, dt); pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z); look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z); fov = pose.Fov; }
         return true;
     }
 

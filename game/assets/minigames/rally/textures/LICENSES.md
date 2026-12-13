@@ -18,3 +18,9 @@ No AI-generated imagery is used.
 
 Source: https://ambientcg.com (download `<id>_1K-JPG.zip`). Colour, NormalGL, Roughness, AmbientOcclusion and Metalness maps are
 packed as albedo (sRGB), normal (OpenGL), ORM (R = AO, G = roughness, B = metal).
+
+## Rock (surface layer 8)
+
+| Files | Used for | ambientCG set | Licence |
+|---|---|---|---|
+| `rock_d.jpg`, `rock_n.jpg`, `rock_orm.jpg` (packed by `tools/godot/pack_rally_rock.gd`) | tunnel and gallery outer faces, cliff strata | Rock030 | CC0 1.0 |

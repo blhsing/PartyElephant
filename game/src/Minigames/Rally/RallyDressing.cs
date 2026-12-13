@@ -36,10 +36,24 @@ public sealed partial class RallyTrackScene
     }
 
     private static readonly string[] Firs = ["deco_fir_large", "deco_fir_medium", "deco_fir_small"];
+    /// <summary>Variants of each fir size (the art set has two more shapes and a lit one per size).</summary>
+    private static readonly string[][] FirVariants =
+    [
+        ["deco_fir_large", "wk_fir_large_b", "wk_fir_large_c", "wk_fir_large_lit", "deco_fir_large"],
+        ["deco_fir_medium", "wk_fir_medium_b", "wk_fir_medium_c", "wk_fir_medium_lit", "deco_fir_medium"],
+        ["deco_fir_small", "wk_fir_small_b", "wk_fir_small_c", "deco_fir_small"],
+    ];
     private static readonly Color[] Fairy = [new("FF4B5C"), new("FFC93C"), new("46E08A"), new("5CC8FF"), new("FF8AC2"), new("FFF2C2")];
 
     private void Put(string prop, Vector3 pos, float yaw, float scale, Color? tint = null, float? sx = null)
     {
+        if (!_inMound)
+        {
+            var info = RallyProps.Get(prop);
+            float ph = info.Height * scale;
+            if (ph >= 1.4f && InRailCone(pos, info.Radius * scale)) { ConeSkipped++; return; }
+            if (ph >= 1.8f) Occluders.Add((pos, info.Radius * scale, ph));
+        }
         var key = (prop, (int)MathF.Floor(pos.X / CellSize), (int)MathF.Floor(pos.Z / CellSize));
         if (!_inst.TryGetValue(key, out var list)) _inst[key] = list = new();
         var basis = new Basis(Vector3.Up, yaw).Scaled(new Vector3((sx ?? 1f) * scale, scale, scale));
@@ -52,7 +66,7 @@ public sealed partial class RallyTrackScene
             float r = prop switch
             {
                 "deco_lamp_post" or "deco_lantern" or "deco_banner_pole" => 0.9f,
-                _ when prop.StartsWith("deco_fir") => Math.Clamp(p.Radius * scale * 0.38f, 0.8f, 2.6f),
+                _ when prop.Contains("_fir_") => Math.Clamp(p.Radius * scale * 0.38f, 0.8f, 2.6f),
                 _ => Math.Clamp(p.Radius * scale * 0.55f, 0.7f, 3.4f),
             };
             _inMound = true;
@@ -62,7 +76,7 @@ public sealed partial class RallyTrackScene
     }
 
     private bool _inMound;
-    private static readonly HashSet<string> MoundProps = ["deco_fir_large", "deco_fir_medium", "deco_fir_small", "deco_lamp_post", "deco_lantern", "deco_cottage_lit", "prop_cottage", "deco_present_pile", "prop_present", "prop_snowman", "deco_banner_pole", "prop_candy_cane_tree", "deco_snow_rock"];
+    private static readonly HashSet<string> MoundProps = ["deco_fir_large", "deco_fir_medium", "deco_fir_small", "wk_fir_large_b", "wk_fir_large_c", "wk_fir_large_lit", "wk_fir_medium_b", "wk_fir_medium_c", "wk_fir_medium_lit", "wk_fir_small_b", "wk_fir_small_c", "deco_lamp_post", "deco_lantern", "deco_cottage_lit", "prop_cottage", "deco_present_pile", "prop_present", "prop_snowman", "deco_banner_pole", "prop_candy_cane_tree", "deco_snow_rock"];
 
     // ------------------------------------------------------------------ road index (for "is another road in the way")
 
@@ -173,6 +187,7 @@ public sealed partial class RallyTrackScene
         string kind = h.Kind;
         float len = b - a;
         if (len < 4) return;
+        if (kind is "frozenWaterfall" or "iceCaveMouth" or "trestleBridge" or "stoneArchBridge") { PlaceFeature(m, si, h, kind, sgn, a, b, rng); return; }
         bool roadside = Roadside.Contains(kind);
         bool low = kind is "snowBank" or "bushes" or "rocks" or "iceShore" or "cliffLip";
         float margin = low ? Math.Min(h.ClearMargin, 1.2f) : Math.Max(h.ClearMargin, 2.5f);
@@ -207,6 +222,45 @@ public sealed partial class RallyTrackScene
                 float dist = offset + (rowCount > 1 ? depth * (row + (float)rng.NextDouble() * 0.8f) / rowCount : (spacing > 0 ? 0 : (float)rng.NextDouble() * depth));
                 if (kind == "crowd") dist = offset + (row + (float)rng.NextDouble()) * 1.3f;
                 Place(m, si, sec, h, kind, sgn, ss, dist, roadside, low, hMin, hMax, spacing, rng, row);
+            }
+        }
+    }
+
+    /// <summary>One-off art pieces of a section: a waterfall beside the road, a cave mouth, a timber trestle or a stone arch under the road (placed once, from the first side).</summary>
+    private void PlaceFeature(RallyTrackModel m, int si, RallyDressing h, string kind, int sgn, float a, float b, Random rng)
+    {
+        bool first = h.Side != "both" || sgn == -1;
+        if (!first) return;
+        switch (kind)
+        {
+            case "frozenWaterfall":
+            {
+                float s = a + (b - a) * 0.5f;
+                if (!m.HasGroundAtU(UAtS(m, s))) return;
+                if (!Spot(m, si, s, sgn, Math.Max(h.Offset, 10f) + 6f, false, out var pos, out float tx, out float tz, out _, out _, out _)) return;
+                var toRoad = new Vector3(tz * sgn, 0, -tx * sgn);
+                var p = RallyProps.Get("wk_frozen_waterfall");
+                Put("wk_frozen_waterfall", pos, MathF.Atan2(toRoad.X, toRoad.Z), 1.15f);
+                _zones.Add((pos, Math.Max(p.Size.X, p.Size.Z) * 0.55f));
+                break;
+            }
+            case "iceCaveMouth":
+            {
+                var pl = m.PositionAt(a, 0);
+                var p = RallyProps.Get("wk_ice_cave_mouth");
+                Put("wk_ice_cave_mouth", new Vector3(pl.X, pl.Y, pl.Z), MathF.Atan2(pl.Tx, pl.Tz), 1f, null, Math.Clamp(pl.Half * 2f / Math.Max(1f, p.Size.X * 0.55f), 0.8f, 1.5f));
+                break;
+            }
+            case "trestleBridge":
+            case "stoneArchBridge":
+            {
+                float s = (a + b) * 0.5f;
+                var pl = m.PositionAt(s, 0);
+                string name = kind == "trestleBridge" ? "wk_trestle_bridge" : "wk_stone_arch_bridge";
+                var p = RallyProps.Get(name);
+                Put(name, new Vector3(pl.X, pl.Y - 0.12f, pl.Z), MathF.Atan2(pl.Tx, pl.Tz), 1f, null, Math.Clamp(pl.Half * 2f / 12f, 0.9f, 1.4f));
+                _bridgeSpans.Add((m.PieceIndex, a, b));
+                break;
             }
         }
     }
@@ -260,7 +314,8 @@ public sealed partial class RallyTrackScene
         {
             case "treeLine":
             {
-                string name = Firs[rng.NextDouble() < 0.4 ? 0 : rng.NextDouble() < 0.6 ? 1 : 2];
+                var fam = FirVariants[rng.NextDouble() < 0.4 ? 0 : rng.NextDouble() < 0.6 ? 1 : 2];
+                string name = fam[rng.Next(fam.Length)];
                 var p = RallyProps.Get(name);
                 float sc = ScaleFor(p, 8f, 15f);
                 if (!Free(p, sc)) return;
@@ -346,6 +401,15 @@ public sealed partial class RallyTrackScene
                 float sc = hMax > 0 ? Rand(rng, hMin > 0 ? hMin : 0.4f, hMax) / Math.Max(0.3f, p.Height) : Rand(rng, 0.8f, 1.6f);
                 if (!Free(p, sc * 0.6f)) return;
                 Put(p.Name, pos - new Vector3(0, 0.1f, 0), yawAlong + (rng.NextDouble() < 0.5 ? 0 : Mathf.Pi) + Rand(rng, -0.25f, 0.25f), sc, Var(0.04f));
+                break;
+            }
+            case "cliffFace":
+            {
+                // a wall of rock facing the road: 16 m wide pieces, the base on the ground, scaled to the height the hint asks for
+                var p = RallyProps.Get(rng.NextDouble() < 0.18 ? "wk_cliff_face_corner" : "wk_cliff_face");
+                float sc = hMax > 0 ? Rand(rng, hMin > 0 ? hMin : hMax * 0.8f, hMax) / Math.Max(0.3f, p.Height) : Rand(rng, 0.9f, 1.6f);
+                if (!Free(p, sc * 0.35f)) return;
+                Put(p.Name, pos - new Vector3(0, 0.4f, 0), yawFace, sc, Var(0.05f), 1.02f);
                 break;
             }
             case "cliffLip":
@@ -472,13 +536,15 @@ public sealed partial class RallyTrackScene
             var prop = RallyProps.Get(name);
             float h = prop.Height;
             bool big = h >= 4f || prop.Radius >= 4f;
-            float nearEnd = big ? 70f : h >= 1.5f ? 55f : 42f;
+            bool landmark = h >= 16f || prop.Radius >= 9f;          // landmarks and bridges: the real model all the way, no far stand-in
+            bool lodModel = prop.HasLod;                              // firs: a 300 vertex model takes over early
+            float nearEnd = landmark ? 900f : lodModel ? (h >= 7f ? 44f : h >= 4f ? 34f : 26f) : big ? 70f : h >= 1.5f ? 55f : 42f;
             var nodeNear = Multi(prop.Near, list, $"{name}_{cx}_{cz}", shadow: big && h < 12f);
             nodeNear.VisibilityRangeEnd = nearEnd + (prop.Far is null ? 120f : 0f);
             nodeNear.VisibilityRangeEndMargin = 12f;
             holder.AddChild(nodeNear);
             nodes++;
-            if (prop.Far is not null && big)
+            if (prop.Far is not null && (big || lodModel) && !landmark)
             {
                 var far = Multi(prop.Far, list, $"{name}_{cx}_{cz}_far", shadow: false);
                 far.VisibilityRangeBegin = nearEnd - 8f; far.VisibilityRangeBeginMargin = 14f;
@@ -489,7 +555,7 @@ public sealed partial class RallyTrackScene
             else
             {
                 // small or low things simply fade out at range
-                nodeNear.VisibilityRangeEnd = nearEnd + (big ? 200f : 40f);
+                nodeNear.VisibilityRangeEnd = landmark ? 0f : nearEnd + (big ? 200f : 40f);
             }
             if (nodeNear.VisibilityRangeEnd > 0 && prop.Far is not null && big) { }
         }

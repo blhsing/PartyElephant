@@ -103,6 +103,12 @@ public sealed class RailSet
         for (int i = 0; i < spots.Count; i++) _rails.Add(new Rail(i, i, spots[i]));
     }
 
+    public RailSet(float length, IEnumerable<Rail> rails)
+    {
+        Length = length;
+        _rails.AddRange(rails);
+    }
+
     public RailSet(float length, TrackAt at, float spacing = 64f, float offsetFromEdge = 9f, float height = 3.4f)
     {
         Length = length;

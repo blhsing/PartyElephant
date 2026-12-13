@@ -75,6 +75,7 @@ public sealed partial class RallyTrackScene
             {
                 var node = Part("elem_disc", () => DiscMesh(e.Radius), nm);
                 node.Position = centre + up * 0.1f;
+                if (RallyProps.Get("elem_disc").FromGlb) node.Scale = new Vector3(e.Radius / 8f, 1f, e.Radius / 8f);
                 float om = e.Omega;
                 _elementUpdaters.Add(t => node.Rotation = new Vector3(0, -om * t, 0));
                 // a ring of lamps and bunting posts round the rim, static
@@ -235,6 +236,7 @@ public sealed partial class RallyTrackScene
             mm.Box(new Vector3(w + 0.5f, 0.3f, 0.5f), new Vector3(0, -0.45f, plLen / 2), new Color("8E96A8")); mm.Box(new Vector3(w + 0.5f, 0.3f, 0.5f), new Vector3(0, -0.45f, -plLen / 2), new Color("8E96A8"));
             return mm;
         }, name);
+        if (RallyProps.Get("elem_platform") is { FromGlb: true } pa) node.Scale = new Vector3(w / Math.Max(1f, pa.Size.X), 1f, plLen / Math.Max(1f, pa.Size.Z));
         // the rail it rides on (a long beam under the gap), static
         var deck = M(Layer.Decor, new Vector3(e.CenterX, e.CenterY, e.CenterZ));
         float latMid = (e.LatMin + e.LatMax) * 0.5f * e.Half;
@@ -454,7 +456,16 @@ public sealed partial class RallyTrackScene
         }, name);
         node.Position = pos;
         node.Basis = Fwd(dx, dz);
-        var ballMat = new StandardMaterial3D { AlbedoColor = new Color("F4F8FF"), Roughness = 0.7f };
+        // packed snow: a grainy blue-white noise albedo with a bump map, never a plain white sphere
+        var grain = new FastNoiseLite { Frequency = 0.09f, NoiseType = FastNoiseLite.NoiseTypeEnum.Cellular, Seed = 7 };
+        var ballMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color("D6E4F2"), Roughness = 0.82f,
+            AlbedoTexture = new NoiseTexture2D { Noise = grain, Width = 128, Height = 128, Seamless = true, ColorRamp = new Gradient { Colors = new[] { new Color("B9CCE0"), new Color("F2F7FC") }, Offsets = new[] { 0f, 1f } } },
+            NormalEnabled = true, NormalScale = 0.8f,
+            NormalTexture = new NoiseTexture2D { Noise = grain, Width = 128, Height = 128, Seamless = true, AsNormalMap = true, BumpStrength = 4f },
+            Uv1Scale = new Vector3(3, 2, 1),
+        };
         var ball = new MeshInstance3D { Name = name + "_ball", Mesh = new SphereMesh { Radius = e.Radius, Height = e.Radius * 2, RadialSegments = 14, Rings = 7 }, MaterialOverride = ballMat, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
         var shadow = new MeshInstance3D { Name = name + "_ballShadow", Mesh = Mg.GroundQuad(1f), MaterialOverride = Mg.Flat(new Color(Mg.Ink, 0.55f), soft: 0.5f), Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         Root.AddChild(ball); Root.AddChild(shadow);
@@ -525,7 +536,7 @@ public sealed partial class RallyTrackScene
         var up = Vector3.Up;
         var cols = new[] { Mg.Red, Mg.Gold, Mg.Pine, Mg.Ice, Mg.Pink };
         var c = cols[e.Index % cols.Length];
-        var art = RallyProps.Get("elem_gift_hazard");
+        var art = RallyProps.Get(e.Index % 3 == 0 ? "wk_gift_box_spin" : e.Index % 3 == 1 ? "wk_gift_box_boost" : "wk_gift_box_sticky");
         MeshInstance3D node;
         if (art.FromGlb) { node = new MeshInstance3D { Name = name, Mesh = art.Near }; Root.AddChild(node); node.Scale = Vector3.One * (2.2f / Math.Max(0.5f, art.Height)); }
         else
