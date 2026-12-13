@@ -63,17 +63,17 @@ public sealed partial class PopArenaScene
                 case PopEl.Cannon: BuildCannon(e); break;
                 case PopEl.Icicle: BuildIcicle(e); break;
                 case PopEl.Train: BuildTrain(e); break;
-                case PopEl.Press: BuildPress(e); break;
                 case PopEl.Conveyor: BuildConveyor(e); break;
                 case PopEl.Boost: BuildBoostStrip(e); break;
                 case PopEl.Slow: BuildSlowStrip(e); break;
-                case PopEl.Drum: BuildDrum(e); break;
                 case PopEl.Pad: BuildPad(e); break;
                 case PopEl.Switch: BuildSwitch(e); break;
                 case PopEl.Gift: BuildGift(e); break;
                 default: if (e.Kind == "trapdoor") BuildTrapdoor(e); break;
             }
         }
+        BuildPresses(Model.Elements.Where(x => x.Code == PopEl.Press).ToArray());
+        BuildDrums(Model.Elements.Where(x => x.Code == PopEl.Drum).ToArray());
         BuildPuddlesFromZones();
         BuildLift();
         _updaters.Add(UpdateGiftEvents);
@@ -152,14 +152,8 @@ public sealed partial class PopArenaScene
         var pivot = new Node3D { Name = "Spin", Position = new Vector3(0, 1.0f, 0) };
         root.AddChild(pivot);
         int arms = Math.Max(1, e.Rt.Arms);
-        for (int a = 0; a < arms; a++)
-        {
-            var arm = PopArenaModels.BladeArm(e.Rt.Length, MathF.Max(0.5f, e.Rt.Thick * 1.4f));
-            arm.Rotation = new Vector3(0, -a * MathF.Tau / arms, 0);
-            SetLayers(arm);
-            pivot.AddChild(arm);
-            DrawStats += CountMeshes(arm);
-        }
+        var armsNode = PopArenaModels.BladeArms(arms, e.Rt.Length, MathF.Max(0.5f, e.Rt.Thick * 1.4f));
+        SetLayers(armsNode); pivot.AddChild(armsNode); DrawStats += CountMeshes(armsNode);
         _updaters.Add((f, age, dt) => pivot.Rotation = new Vector3(0, -(e.Rt.Heading + e.Rt.ArmAngle(f.Ck)), 0));
     }
 
@@ -249,61 +243,69 @@ public sealed partial class PopArenaScene
         sl.Ring(0.1f, R - 1.55f, new Vector3(0, 0.34f, 0), new Color("B7BDC4"), null, 160, 6);
         sl.Ring(0.1f, R + 1.55f, new Vector3(0, 0.34f, 0), new Color("B7BDC4"), null, 160, 6);
         AddMi(_geo, "Rails", sl.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.55f, Metallic = 0.4f }, false);
-        var nodes = new Node3D[cars];
-        for (int c = 0; c < cars; c++)
-        {
-            nodes[c] = Prop(c == 0 ? "trainLoco" : "trainWagon", new Vector3(0, 0.3f, -R));
-        }
+        var loco = Prop("trainLoco", new Vector3(0, 0.3f, -R));
+        var wagons = MakeInst("trainWagon", Math.Max(1, cars - 1), "Wagons");
         _updaters.Add((f, age, dt) =>
         {
             var ang = JinglePop.TrainCarAngles(e.Data, f.Ck);
             for (int c = 0; c < cars && c < ang.Length; c++)
             {
                 float a = ang[c];
-                nodes[c].Position = new Vector3(MathF.Sin(a) * R, 0.3f, -MathF.Cos(a) * R);
-                nodes[c].Rotation = new Vector3(0, MathF.Atan2(-MathF.Cos(a), -MathF.Sin(a)) + (dir < 0 ? MathF.PI : 0f), 0);
+                var pos = new Vector3(MathF.Sin(a) * R, 0.3f, -MathF.Cos(a) * R);
+                float yaw = MathF.Atan2(-MathF.Cos(a), -MathF.Sin(a)) + (dir < 0 ? MathF.PI : 0f);
+                if (c == 0) { loco.Position = pos; loco.Rotation = new Vector3(0, yaw, 0); }
+                else wagons.Set(c - 1, new Transform3D(new Basis(Vector3.Up, yaw), pos));
             }
         });
     }
 
-    private void BuildPress(PopElementRt e)
+    private void BuildPresses(PopElementRt[] presses)
     {
-        var d = e.Data;
-        float gy = Gy(e);
-        float ceil = CeilingAt(e.X, e.Z);
-        float topY = MathF.Min(ceil - 1.5f, 10f);
-        // base plate with hazard border
+        if (presses.Length == 0) return;
+        int n = presses.Length;
         var bp = new PropParts();
-        bp.For("brushedSteelPress").Box(new Vector3(d.Hx * 2 + 0.8f, 0.1f, d.Hz * 2 + 0.8f), new Vector3(0, 0.05f, 0), new Color("7E8791"));
-        for (int k = 0; k < 8; k++)
+        foreach (var e in presses)
         {
-            float t = (k + 0.5f) / 8f * (d.Hx * 2 + 0.8f) - (d.Hx + 0.4f);
-            bp.For("@paper").Box(new Vector3((d.Hx * 2 + 0.8f) / 8f * 0.98f, 0.11f, 0.4f), new Vector3(t, 0.06f, d.Hz + 0.2f), k % 2 == 0 ? new Color("F2C21B") : new Color("1A1A1A"));
-            bp.For("@paper").Box(new Vector3((d.Hx * 2 + 0.8f) / 8f * 0.98f, 0.11f, 0.4f), new Vector3(t, 0.06f, -d.Hz - 0.2f), k % 2 == 0 ? new Color("1A1A1A") : new Color("F2C21B"));
+            var d = e.Data; float gy = Gy(e);
+            var basis = new Basis(Vector3.Up, -d.Heading);
+            float w = d.Hx * 2 + 0.8f;
+            bp.For("brushedSteelPress").Box(new Vector3(w, 0.1f, d.Hz * 2 + 0.8f), new Vector3(e.X, gy + 0.05f, e.Z), new Color("7E8791"), new Vector3(0, -Mathf.RadToDeg(d.Heading), 0));
+            for (int k = 0; k < 8; k++)
+            {
+                float t = (k + 0.5f) / 8f * w - w / 2f;
+                foreach (float sg in new[] { -1f, 1f })
+                {
+                    var p = new Vector3(e.X, gy + 0.06f, e.Z) + basis * new Vector3(t, 0, sg * (d.Hz + 0.2f));
+                    bp.For("@paper").Box(new Vector3(w / 8f * 0.98f, 0.11f, 0.4f), p, (k % 2 == 0) == (sg > 0) ? new Color("F2C21B") : new Color("1A1A1A"), new Vector3(0, -Mathf.RadToDeg(d.Heading), 0));
+                }
+            }
         }
-        var baseN = bp.Build("PressBase");
-        baseN.Position = new Vector3(e.X, gy, e.Z);
-        baseN.Rotation = new Vector3(0, -d.Heading, 0);
+        var baseN = bp.Build("PressBases");
         SetLayers(baseN); _geo.AddChild(baseN); DrawStats += CountMeshes(baseN);
-        var head = Prop("press", new Vector3(e.X, gy + topY, e.Z), -d.Heading, new Vector3(d.Hx * 2 / 5.6f, 1f, d.Hz * 2 / 5.6f));
-        var rod = AddMi(_geo, "PressRod", new CylinderMesh { TopRadius = 0.28f, BottomRadius = 0.28f, Height = 1f, RadialSegments = 10, Rings = 1 }, PbrLib.Mat("brushedSteelPress", true, false));
-        var lamp = AddMi(_geo, "PressLamp", new SphereMesh { Radius = 0.32f, Height = 0.64f, RadialSegments = 10, Rings = 5 },
-            new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1.6f, 0.2f, 0.1f) }, false);
-        lamp.Position = new Vector3(e.X + d.Hx + 0.9f, gy + 3.0f, e.Z - d.Hz - 0.9f);
-        float p = MathF.Max(e.Rt.Period, 0.5f), warn = e.Rt.Warn;
+        var heads = MakeInst("press", n, "PressHeads");
+        var rods = AddMulti(_geo, "PressRods", new CylinderMesh { TopRadius = 0.28f, BottomRadius = 0.28f, Height = 1f, RadialSegments = 10, Rings = 1 }, PbrLib.Mat("brushedSteelPress", true, false), n, true);
+        var lampMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true };
+        var lamps = AddMulti(_geo, "PressLamps", new SphereMesh { Radius = 0.32f, Height = 0.64f, RadialSegments = 10, Rings = 5 }, lampMat, n, false);
         _updaters.Add((f, age, dt) =>
         {
-            float rel = f.Ck + e.Rt.Phase * p;
-            float c = rel - MathF.Floor(rel / p) * p;
-            float y;
-            if (c < warn) y = Mathf.Lerp(topY, 3.4f, Mg.Smooth(c / MathF.Max(warn, 0.1f)));
-            else if (c < warn + 0.35f) y = Mathf.Lerp(3.4f, 0f, Mg.Smooth((c - warn) / 0.08f));
-            else y = Mathf.Lerp(0f, topY, Mg.Smooth((c - warn - 0.35f) / 0.6f));
-            head.Position = new Vector3(e.X, gy + y, e.Z);
-            float top = gy + y + 1.6f, len = MathF.Max(0.1f, ceil - top);
-            rod.Position = new Vector3(e.X, top + len / 2f, e.Z); rod.Scale = new Vector3(1f, len, 1f);
-            bool warning = c < warn && c > warn * 0.35f;
-            ((StandardMaterial3D)lamp.MaterialOverride).AlbedoColor = warning && (int)(c * 9f) % 2 == 0 ? new Color(2f, 0.3f, 0.1f) : new Color(0.35f, 0.04f, 0.03f);
+            for (int i = 0; i < n; i++)
+            {
+                var e = presses[i]; var d = e.Data;
+                float gy = Gy(e), ceil = CeilingAt(e.X, e.Z), topY = MathF.Min(ceil - 1.5f, 10f);
+                float p = MathF.Max(e.Rt.Period, 0.5f), warn = e.Rt.Warn;
+                float rel = f.Ck + e.Rt.Phase * p;
+                float c = rel - MathF.Floor(rel / p) * p;
+                float y;
+                if (c < warn) y = Mathf.Lerp(topY, 3.4f, Mg.Smooth(c / MathF.Max(warn, 0.1f)));
+                else if (c < warn + 0.35f) y = Mathf.Lerp(3.4f, 0f, Mg.Smooth((c - warn) / 0.08f));
+                else y = Mathf.Lerp(0f, topY, Mg.Smooth((c - warn - 0.35f) / 0.6f));
+                heads.Set(i, new Transform3D(new Basis(Vector3.Up, -d.Heading).Scaled(new Vector3(d.Hx * 2 / 5.6f, 1f, d.Hz * 2 / 5.6f)), new Vector3(e.X, gy + y, e.Z)));
+                float top = gy + y + 1.6f, len = MathF.Max(0.1f, ceil - top);
+                rods.Multimesh.SetInstanceTransform(i, new Transform3D(Basis.FromScale(new Vector3(1f, len, 1f)), new Vector3(e.X, top + len / 2f, e.Z)));
+                bool warning = c < warn && c > warn * 0.35f;
+                lamps.Multimesh.SetInstanceTransform(i, new Transform3D(Basis.Identity, new Vector3(e.X + d.Hx + 0.9f, gy + 3.0f, e.Z - d.Hz - 0.9f)));
+                lamps.Multimesh.SetInstanceColor(i, warning && (int)(c * 9f) % 2 == 0 ? new Color(2f, 0.3f, 0.1f) : new Color(0.35f, 0.04f, 0.03f));
+            }
         });
     }
 
@@ -357,15 +359,20 @@ public sealed partial class PopArenaScene
         }
     }
 
-    private void BuildDrum(PopElementRt e)
+    private void BuildDrums(PopElementRt[] drums)
     {
-        float sc = e.Data.R / 3.0f;
-        var n = Prop("drum", new Vector3(e.X, Gy(e), e.Z), 0f, new Vector3(sc, sc, sc));
+        if (drums.Length == 0) return;
+        int n = drums.Length;
+        var set = MakeInst("drum", n, "Drums");
         _updaters.Add((f, age, dt) =>
         {
-            float k = 0f;
-            if (_drumKick.TryGetValue(e.Index, out double t0)) { float a = (float)(_clock - t0); if (a >= 0 && a < 0.8f) k = MathF.Exp(-7f * a) * MathF.Cos(24f * a); }
-            n.Scale = new Vector3(sc * (1f + 0.12f * k), sc * (1f - 0.4f * k), sc * (1f + 0.12f * k));
+            for (int i = 0; i < n; i++)
+            {
+                var e = drums[i];
+                float sc = e.Data.R / 3.0f, k = 0f;
+                if (_drumKick.TryGetValue(e.Index, out double t0)) { float a = (float)(_clock - t0); if (a >= 0 && a < 0.8f) k = MathF.Exp(-7f * a) * MathF.Cos(24f * a); }
+                set.Set(i, new Transform3D(Basis.FromScale(new Vector3(sc * (1f + 0.12f * k), sc * (1f - 0.4f * k), sc * (1f + 0.12f * k))), new Vector3(e.X, Gy(e), e.Z)));
+            }
         });
     }
 

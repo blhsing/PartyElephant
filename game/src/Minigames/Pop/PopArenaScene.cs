@@ -42,7 +42,7 @@ public sealed partial class PopArenaScene
         PopArenaModels.RegisterAll();
         Root.AddChild(_geo);
         double ts = Log.Now;
-        void Stage(string n) { double t = Log.Now; Log.Info("pop", $"  stage {n}: {(t - ts) * 1000:0} ms"); ts = t; }
+        void Stage(string n) { double t = Log.Now; Log.Info("pop", $"  stage {n}: {(t - ts) * 1000:0} ms, mesh nodes so far {DrawStats}"); ts = t; }
         BuildEnvironment(); Stage("environment");
         BuildTerrain(); Stage("terrain");
         BuildLandmarks(); Stage("landmarks");

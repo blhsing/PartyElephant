@@ -146,7 +146,7 @@ public sealed partial class PopArenaScene
         var f = Model.Floors.First(x => x.Id == "hillSummit");
         var p = new PropParts();
         var cream = new Color("F6EFE4");
-        p.For("gingerbreadRoofIcing").Cyl(f.R + 0.05f, f.R + 0.05f, 0.05f, new Vector3(0, 0.025f, 0), cream, 40);
+        p.For("@paper").Cyl(f.R + 0.05f, f.R + 0.05f, 0.05f, new Vector3(0, 0.025f, 0), cream, 40);
         var cand = p.For("@lacquer");
         for (int k = 0; k < 8; k++)
         {
@@ -306,13 +306,15 @@ public sealed partial class PopArenaScene
                 boom.AddChild(bp.Build("BoomMesh"));
                 node.AddChild(boom);
                 int gi = Array.IndexOf(Model.Gates, s.Gate);
-                float ang = 0f;
+                float open = 1f;
+                float baseY = h * 0.55f;
                 _updaters.Add((f, age, dt) =>
                 {
                     bool shut = gi >= 0 && Array.IndexOf(f.Gs, gi) >= 0;
-                    float target = shut ? 0f : Mathf.DegToRad(78f);
-                    ang += (target - ang) * Mg.Damp(7f, dt);
-                    boom.Rotation = new Vector3(0, 0, ang);
+                    open += ((shut ? 0f : 1f) - open) * Mg.Damp(8f, dt);
+                    boom.Position = new Vector3(-s.Hx, baseY - open * (h * 0.55f + 0.6f), 0);
+                    boom.Rotation = new Vector3(0, 0, open * 0.18f);
+                    boom.Visible = open < 0.995f;
                 });
                 AddSolidNode(node, i);
                 continue;

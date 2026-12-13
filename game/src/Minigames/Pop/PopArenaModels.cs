@@ -399,6 +399,24 @@ public static class PopArenaModels
         return p.Build("Arm");
     }
 
+    /// <summary>All arms of a blade merged into one mesh, along local -Z at even angles (the node is rotated as a whole).</summary>
+    public static Node3D BladeArms(int arms, float length, float thick)
+    {
+        var p = new PropParts();
+        var m = p.For("@lacquer");
+        int segs = Math.Max(4, (int)(length / 0.7f));
+        float sl = length / segs;
+        for (int a = 0; a < arms; a++)
+        {
+            float yaw = -a * MathF.Tau / arms;
+            var basis = new Basis(Vector3.Up, yaw);
+            for (int k = 0; k < segs; k++)
+                m.Cyl(thick * 0.5f, thick * 0.5f, sl * 1.01f, basis * new Vector3(0, 0, -(k + 0.5f) * sl), k % 2 == 0 ? Red : Cream, 10, new Vector3(90, Mathf.RadToDeg(yaw), 0));
+            m.Sphere(thick * 0.55f, basis * new Vector3(0, 0, -length), Red, null, 10);
+        }
+        return p.Build("Arms");
+    }
+
     public static Node3D PressModel()
     {
         var p = new PropParts();
@@ -476,7 +494,7 @@ public static class PopArenaModels
         var p = new PropParts();
         float topY = 4.5f;
         var walls = p.For("gingerbreadBakedBoard");
-        var ic = p.For("gingerbreadRoofIcing");
+        var ic = p.For("@paper");
         var gl = p.For("@glow");
         int seg = 12; float rw = 6.35f;
         for (int i = 0; i < seg; i++)
