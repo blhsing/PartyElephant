@@ -14,6 +14,18 @@ public sealed class FlatModel
     public Aabb Bounds;
     public Vector3? Seat, Exhaust;
     public int Vertices;
+    /// <summary>Surfaces of <see cref="Body"/> that carry their own image-textured material (kept as exported). Surface 0 is the flattened one when <see cref="FlatSurface"/> is 0.</summary>
+    public readonly List<int> TexturedSurfaces = new();
+    /// <summary>Index of the flattened vertex-colour surface in <see cref="Body"/>, -1 when every material of the model is textured.</summary>
+    public int FlatSurface = 0, GlassSurface = -1;
+    public bool Textured => TexturedSurfaces.Count > 0;
+
+    /// <summary>Sets <paramref name="flat"/> (and <paramref name="glass"/>) on the flattened surfaces; textured surfaces keep their own material.</summary>
+    public void ApplyMaterials(Material flat, Material? glass)
+    {
+        if (FlatSurface >= 0) Body.SurfaceSetMaterial(FlatSurface, flat);
+        if (GlassSurface >= 0 && glass is not null) Body.SurfaceSetMaterial(GlassSurface, glass);
+    }
     public Color AverageColor = new(0.8f, 0.85f, 0.9f);
     public Color TopColor = new(0.9f, 0.95f, 1f);
 }
@@ -41,27 +53,32 @@ public static class RallyGlb
         if (scene is null) return null;
         var root = scene.Instantiate<Node3D>();
         var opaque = new Builder(); var glass = new Builder(); var outline = new Builder();
+        var tex = new Dictionary<Material, TexBuilder>();
         Vector3? seat = null, exhaust = null;
-        Walk(root, Transform3D.Identity, opaque, glass, outline, kart, ref seat, ref exhaust);
+        Walk(root, Transform3D.Identity, opaque, glass, outline, tex, kart, ref seat, ref exhaust);
         if (kart && exhaust is { Z: < 0 })
         {
             // the glb's front is +Z; a kart's is -Z. The exhaust sits at the back: when it is on the -Z side the model turns half round.
-            opaque = new Builder(); glass = new Builder(); outline = new Builder(); seat = null; exhaust = null;
-            Walk(root, new Transform3D(new Basis(Vector3.Up, Mathf.Pi), Vector3.Zero), opaque, glass, outline, kart, ref seat, ref exhaust);
+            opaque = new Builder(); glass = new Builder(); outline = new Builder(); tex.Clear(); seat = null; exhaust = null;
+            Walk(root, new Transform3D(new Basis(Vector3.Up, Mathf.Pi), Vector3.Zero), opaque, glass, outline, tex, kart, ref seat, ref exhaust);
         }
         root.Free();
-        if (opaque.Count + glass.Count == 0) return null;
-        var m = new FlatModel { Seat = seat, Exhaust = exhaust, Vertices = opaque.Count + glass.Count };
-        m.Body = opaque.Build(glass.Count > 0 ? glass : null);
+        int texV = 0; foreach (var tb in tex.Values) texV += tb.Count;
+        if (opaque.Count + glass.Count + texV == 0) return null;
+        var m = new FlatModel { Seat = seat, Exhaust = exhaust, Vertices = opaque.Count + glass.Count + texV };
+        m.Body = new ArrayMesh();
+        m.FlatSurface = opaque.AddTo(m.Body) ? m.Body.GetSurfaceCount() - 1 : -1;
+        if (glass.Count > 0 && glass.AddTo(m.Body)) m.GlassSurface = m.Body.GetSurfaceCount() - 1;
+        foreach (var (mat, tb) in tex) { tb.AddTo(m.Body); m.Body.SurfaceSetMaterial(m.Body.GetSurfaceCount() - 1, mat); m.TexturedSurfaces.Add(m.Body.GetSurfaceCount() - 1); }
         m.HasGlass = glass.Count > 0 && !kart;
-        if (outline.Count > 0) m.Outline = outline.Build(null);
+        if (outline.Count > 0) { m.Outline = new ArrayMesh(); outline.AddTo(m.Outline); }
         m.Bounds = m.Body.GetAabb();
         m.AverageColor = opaque.Average();
         m.TopColor = opaque.TopAverage();
         return m;
     }
 
-    private static void Walk(Node n, Transform3D parent, Builder opaque, Builder glass, Builder outline, bool kart, ref Vector3? seat, ref Vector3? exhaust)
+    private static void Walk(Node n, Transform3D parent, Builder opaque, Builder glass, Builder outline, Dictionary<Material, TexBuilder> tex, bool kart, ref Vector3? seat, ref Vector3? exhaust)
     {
         var t = parent;
         if (n is Node3D n3) t = parent * n3.Transform;
@@ -77,6 +94,13 @@ public static class RallyGlb
                 bool isOutline = mname == "OUTLINE" || name.EndsWith("_Outline");
                 var arr = mesh.SurfaceGetArrays(s);
                 if (isOutline) { outline.Add(arr, t, new Color(1, 1, 1, 1), 1, 0, 0, 0); continue; }
+                // image-textured materials (photo-scanned PBR sets) keep their maps: one surface per material instead of vertex colours
+                if (mat is not null && mname != "SLOT_BODY" && (mat.AlbedoTexture is not null || mat.NormalTexture is not null) && mat.Transparency == BaseMaterial3D.TransparencyEnum.Disabled)
+                {
+                    if (!tex.TryGetValue(mat, out var tb)) tex[mat] = tb = new TexBuilder();
+                    tb.Add(arr, t);
+                    continue;
+                }
                 Describe(mat, mname, out var col, out float rough, out float metal, out float emit, out float coat, out bool blend);
                 bool body = kart && mname == "SLOT_BODY";
                 if (body) col = new Color(1, 1, 1, 1);
@@ -85,7 +109,7 @@ public static class RallyGlb
                 (blend ? glass : opaque).Add(arr, t, col, rough, metal, emit, coat);
             }
         }
-        foreach (var c in n.GetChildren()) Walk(c, t, opaque, glass, outline, kart, ref seat, ref exhaust);
+        foreach (var c in n.GetChildren()) Walk(c, t, opaque, glass, outline, tex, kart, ref seat, ref exhaust);
     }
 
     private static void Describe(BaseMaterial3D? mat, string name, out Color col, out float rough, out float metal, out float emit, out float coat, out bool blend)
@@ -164,9 +188,9 @@ public static class RallyGlb
             return mesh;
         }
 
-        private void AddTo(ArrayMesh mesh)
+        public bool AddTo(ArrayMesh mesh)
         {
-            if (_v.Count == 0) return;
+            if (_v.Count == 0) return false;
             var a = new Godot.Collections.Array();
             a.Resize((int)Mesh.ArrayType.Max);
             a[(int)Mesh.ArrayType.Vertex] = _v.ToArray();
@@ -174,6 +198,59 @@ public static class RallyGlb
             a[(int)Mesh.ArrayType.Color] = _c.ToArray();
             a[(int)Mesh.ArrayType.TexUV] = _uv.ToArray();
             a[(int)Mesh.ArrayType.TexUV2] = _uv2.ToArray();
+            a[(int)Mesh.ArrayType.Index] = _i.ToArray();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
+            return true;
+        }
+    }
+
+    /// <summary>Geometry of one image-textured material, baked into the model space with its UVs and tangents.</summary>
+    private sealed class TexBuilder
+    {
+        private readonly List<Vector3> _v = new(), _n = new();
+        private readonly List<Vector2> _uv = new(), _uv2 = new();
+        private readonly List<float> _tan = new();
+        private readonly List<int> _i = new();
+        private bool _hasTan = true;
+        public int Count => _v.Count;
+
+        public void Add(Godot.Collections.Array arr, Transform3D t)
+        {
+            var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var norms = arr[(int)Mesh.ArrayType.Normal].VariantType == Variant.Type.PackedVector3Array ? arr[(int)Mesh.ArrayType.Normal].AsVector3Array() : null;
+            var uvs = arr[(int)Mesh.ArrayType.TexUV].VariantType == Variant.Type.PackedVector2Array ? arr[(int)Mesh.ArrayType.TexUV].AsVector2Array() : null;
+            var uvs2 = arr[(int)Mesh.ArrayType.TexUV2].VariantType == Variant.Type.PackedVector2Array ? arr[(int)Mesh.ArrayType.TexUV2].AsVector2Array() : null;
+            var tans = arr[(int)Mesh.ArrayType.Tangent].VariantType == Variant.Type.PackedFloat32Array ? arr[(int)Mesh.ArrayType.Tangent].AsFloat32Array() : null;
+            var idx = arr[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.PackedInt32Array ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
+            if (tans is null || tans.Length != verts.Length * 4) _hasTan = false;
+            int start = _v.Count;
+            var nb = t.Basis.Inverse().Transposed();
+            for (int k = 0; k < verts.Length; k++)
+            {
+                _v.Add(t * verts[k]);
+                _n.Add(norms is not null ? (nb * norms[k]).Normalized() : Vector3.Up);
+                _uv.Add(uvs is not null ? uvs[k] : Vector2.Zero);
+                _uv2.Add(uvs2 is not null && uvs2.Length == verts.Length ? uvs2[k] : Vector2.Zero);
+                if (tans is not null && tans.Length == verts.Length * 4)
+                {
+                    var tt = (t.Basis * new Vector3(tans[k * 4], tans[k * 4 + 1], tans[k * 4 + 2])).Normalized();
+                    _tan.Add(tt.X); _tan.Add(tt.Y); _tan.Add(tt.Z); _tan.Add(tans[k * 4 + 3]);
+                }
+                else { _tan.Add(1); _tan.Add(0); _tan.Add(0); _tan.Add(1); }
+            }
+            if (idx is not null) foreach (int k in idx) _i.Add(start + k);
+            else for (int k = 0; k < verts.Length; k++) _i.Add(start + k);
+        }
+
+        public void AddTo(ArrayMesh mesh)
+        {
+            var a = new Godot.Collections.Array();
+            a.Resize((int)Mesh.ArrayType.Max);
+            a[(int)Mesh.ArrayType.Vertex] = _v.ToArray();
+            a[(int)Mesh.ArrayType.Normal] = _n.ToArray();
+            a[(int)Mesh.ArrayType.TexUV] = _uv.ToArray();
+            a[(int)Mesh.ArrayType.TexUV2] = _uv2.ToArray();
+            if (_hasTan) a[(int)Mesh.ArrayType.Tangent] = _tan.ToArray();
             a[(int)Mesh.ArrayType.Index] = _i.ToArray();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
         }

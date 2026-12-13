@@ -11,6 +11,8 @@ public sealed class RallyKartModel
     public Vector3 Seat = new(0, 0.6f, 0.1f), Exhaust = new(0, 0.4f, 1.2f);
     public float HalfWidth = 0.8f, HalfLength = 1.25f;
     public bool FromGlb;
+    /// <summary>The glb carries image-textured parts: the mesh keeps per-surface materials instead of one override.</summary>
+    public bool Textured;
     /// <summary>How far the model reaches below its origin (wheels): the kart is lifted by this much so the tyres rest on the road.</summary>
     public float Lift;
 }
@@ -52,7 +54,8 @@ public static class RallyKartModels
     {
         var flat = RallyGlb.Load(Files[car], kart: true);
         if (flat is null) return null;
-        var model = new RallyKartModel { Body = flat.Body, Outline = flat.Outline, FromGlb = true };
+        var model = new RallyKartModel { Body = flat.Body, Outline = flat.Outline, FromGlb = true, Textured = flat.Textured };
+        if (flat.Textured) flat.ApplyMaterials(Mg.Mat("rally_kart"), null);   // image-textured parts keep their own materials, the body paint takes the player colour
         if (flat.Seat is { } st) model.Seat = st;
         if (flat.Exhaust is { } ex) model.Exhaust = ex;
         var aabb = flat.Bounds;

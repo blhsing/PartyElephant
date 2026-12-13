@@ -18,7 +18,6 @@ public sealed class RallyAtmosphere
     public DirectionalLight3D Sun { get; }
     public Godot.Environment Env { get; }
     private readonly List<OmniLight3D> _pool = new();
-    private GpuParticles3D? _snow;
     private readonly RallyTrackScene _scene;
     private double _poolAt = -1;
     private Vector3 _poolCam = new(1e9f, 0, 0);
@@ -34,7 +33,7 @@ public sealed class RallyAtmosphere
         Horizon = night ? new Color("2C3A6E") : new Color("D8E6F6");
         var sky = new ProceduralSkyMaterial
         {
-            SkyTopColor = night ? new Color("0C1236") : new Color("4F86C6"),
+            SkyTopColor = night ? new Color("0C1236") : new Color("3F78BE"),
             SkyHorizonColor = night ? new Color("34417C") : new Color("DCE8F5"),
             GroundBottomColor = night ? new Color("1B2350") : new Color("C6D4EA"),
             GroundHorizonColor = night ? new Color("34417C") : new Color("DCE8F5"),
@@ -46,16 +45,16 @@ public sealed class RallyAtmosphere
             BackgroundColor = Horizon,
             Sky = new Sky { SkyMaterial = sky },
             AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-            AmbientLightEnergy = night ? 0.9f : 0.75f,
+            AmbientLightEnergy = night ? 0.9f : 0.5f,
             ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
             TonemapMode = Godot.Environment.ToneMapper.Filmic,
-            TonemapExposure = night ? 1.05f : 0.95f,
+            TonemapExposure = night ? 1.05f : 0.88f,
             TonemapWhite = 6f,
             FogEnabled = true,
             FogLightColor = night ? new Color("2B3868") : new Color("D3E3F5"),
-            FogDensity = night ? 0.0013f : 0.00085f,
+            FogDensity = night ? 0.0013f : 0.0005f,
             FogSkyAffect = 0f,
-            FogAerialPerspective = 0.2f,
+            FogAerialPerspective = 0.1f,
             GlowEnabled = true,
             GlowIntensity = night ? 1.0f : 0.7f,
             GlowStrength = 1.0f,
@@ -71,7 +70,7 @@ public sealed class RallyAtmosphere
         {
             Name = "Sun",
             LightColor = night ? new Color("8FA6FF") : new Color("FFE9CF"),
-            LightEnergy = night ? 0.8f : 1.35f,
+            LightEnergy = night ? 0.8f : 1.7f,
             ShadowEnabled = Shadows,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
             DirectionalShadowMaxDistance = 150f,
@@ -80,7 +79,8 @@ public sealed class RallyAtmosphere
             ShadowNormalBias = 1.6f,
             ShadowBlur = 1.4f,
         };
-        var toLight = night ? new Vector3(0.35f, 0.8f, 0.5f) : new Vector3(-0.5f, 0.68f, 0.52f);
+        // a low sun (about 26 degrees) so the drifts and banks cast long soft shadows and read as relief; the moon is a little higher
+        var toLight = night ? new Vector3(0.45f, 0.55f, 0.55f) : new Vector3(-0.72f, 0.44f, 0.52f);
         Sun.LookAtFromPosition(Vector3.Zero, -toLight.Normalized(), Vector3.Up);
     }
 
@@ -113,29 +113,54 @@ public sealed class RallyAtmosphere
         }
         if (Snowfall)
         {
-            var proc = new ParticleProcessMaterial
-            {
-                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
-                EmissionBoxExtents = new Vector3(70, 24, 70),
-                Direction = new Vector3(0.2f, -1f, 0.1f),
-                Spread = 12f,
-                InitialVelocityMin = 3.2f, InitialVelocityMax = 5.2f,
-                Gravity = new Vector3(0.4f, -0.6f, 0.2f),
-                ScaleMin = 0.5f, ScaleMax = 1.3f,
-                TurbulenceEnabled = true, TurbulenceNoiseStrength = 0.6f, TurbulenceNoiseScale = 3f, TurbulenceInfluenceMin = 0.02f, TurbulenceInfluenceMax = 0.07f,
-            };
-            var mat = new StandardMaterial3D
-            {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, AlbedoColor = new Color(1f, 1f, 1f, 0.9f),
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha, VertexColorUseAsAlbedo = false, DisableFog = false,
-            };
-            _snow = new GpuParticles3D
-            {
-                Name = "Snowfall", Amount = Night ? 2600 : 1800, Lifetime = 9, Preprocess = 9, ProcessMaterial = proc, DrawPass1 = new QuadMesh { Size = new Vector2(0.14f, 0.14f), Material = mat },
-                LocalCoords = false, VisibilityAabb = new Aabb(new Vector3(-90, -40, -90), new Vector3(180, 80, 180)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            };
-            world.AddChild(_snow);
+            // three layers that follow the camera: fine dust, sparse fluffy clumps, and a few huge soft bokeh flakes right in front of the lens
+            AddSnowLayer(world, "SnowDust", Night ? 2200 : 1500, new Vector3(70, 24, 70), 0.07f, 0.15f, 3.0f, 5.0f, 0.55f, 0.95f, 10f, false);
+            AddSnowLayer(world, "SnowFluff", Night ? 320 : 220, new Vector3(60, 22, 60), 0.28f, 0.55f, 1.4f, 2.6f, 0.9f, 0.7f, 14f, false);
+            AddSnowLayer(world, "SnowBokeh", 26, new Vector3(9, 6, 9), 0.9f, 1.8f, 1.2f, 2.2f, 1.2f, 0.22f, 8f, true);
         }
+    }
+
+    private readonly List<(GpuParticles3D P, Vector3 Off)> _snowLayers = new();
+    private static Texture2D? _flake;
+
+    private static Texture2D FlakeTexture()
+    {
+        if (_flake is not null) return _flake;
+        var g = new Gradient();
+        g.SetColor(0, new Color(1, 1, 1, 1)); g.SetColor(1, new Color(1, 1, 1, 0));
+        g.AddPoint(0.35f, new Color(1, 1, 1, 0.75f));
+        return _flake = new GradientTexture2D { Gradient = g, Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(1f, 0.5f), Width = 64, Height = 64 };
+    }
+
+    private void AddSnowLayer(Node3D world, string name, int amount, Vector3 box, float sMin, float sMax, float vMin, float vMax, float turb, float alpha, float life, bool near)
+    {
+        var proc = new ParticleProcessMaterial
+        {
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
+            EmissionBoxExtents = box,
+            Direction = new Vector3(0.25f, -1f, 0.1f), Spread = 14f,
+            InitialVelocityMin = vMin, InitialVelocityMax = vMax,
+            Gravity = new Vector3(0.5f, -0.3f, 0.25f),
+            ScaleMin = sMin / 0.1f, ScaleMax = sMax / 0.1f,
+            TurbulenceEnabled = true, TurbulenceNoiseStrength = turb, TurbulenceNoiseScale = 2.2f, TurbulenceNoiseSpeedRandom = 1.5f, TurbulenceInfluenceMin = 0.03f, TurbulenceInfluenceMax = 0.12f,
+            AngleMin = 0, AngleMax = 360, AngularVelocityMin = -40, AngularVelocityMax = 40,
+        };
+        var mat = new StandardMaterial3D
+        {
+            AlbedoTexture = FlakeTexture(), BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, BillboardKeepScale = true,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(1f, 1f, 1f, alpha), DisableFog = false,
+            ShadingMode = Night ? BaseMaterial3D.ShadingModeEnum.PerPixel : BaseMaterial3D.ShadingModeEnum.Unshaded,
+            DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha, DistanceFadeMinDistance = near ? 0.8f : 0.3f, DistanceFadeMaxDistance = near ? 3.5f : 1.2f,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        if (Night) { mat.EmissionEnabled = true; mat.Emission = new Color("8FA6E0"); mat.EmissionEnergyMultiplier = 0.5f; mat.Roughness = 1f; }
+        var p = new GpuParticles3D
+        {
+            Name = name, Amount = amount, Lifetime = life, Preprocess = life, ProcessMaterial = proc, DrawPass1 = new QuadMesh { Size = new Vector2(0.1f, 0.1f), Material = mat },
+            LocalCoords = false, VisibilityAabb = new Aabb(-box - new Vector3(20, 40, 20), (box + new Vector3(20, 40, 20)) * 2), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        world.AddChild(p);
+        _snowLayers.Add((p, near ? new Vector3(0, 1, 0) : new Vector3(0, 14, 0)));
     }
 
     public void Apply(Camera3D cam) => cam.Environment = Env;
@@ -143,9 +168,9 @@ public sealed class RallyAtmosphere
     /// <summary>Per frame: snow follows the camera, the light pool hops to the nearest sites.</summary>
     public void Update(Vector3 cam, double now)
     {
-        if (_snow is not null) _snow.GlobalPosition = cam + new Vector3(0, 14, 0);
+        foreach (var (sp, off) in _snowLayers) sp.GlobalPosition = cam + off;
         // a high camera looks across a lot of air: thin the fog so aerial views keep their colour
-        float baseD = Night ? 0.0013f : 0.00085f;
+        float baseD = Night ? 0.0013f : 0.0005f;
         Env.FogDensity = baseD * Mathf.Clamp(1f - (cam.Y - 40f) / 160f, 0.3f, 1f);
         if (now - _poolAt < 0.2 && (cam - _poolCam).LengthSquared() < 9f) return;
         _poolAt = now; _poolCam = cam;

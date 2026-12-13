@@ -31,6 +31,13 @@ public partial class RallyView
         Vector3 P(float s, float d, float y = 0) { var p = m.PositionAt(s, d); return new Vector3(p.X, p.Y + y, p.Z); }
         Vector3 T(float s) { var p = m.PositionAt(s, 0); return new Vector3(p.Tx, 0, p.Tz); }
         stops.Add(new("start", P(m.StartS - 38, m.PositionAt(m.StartS, 0).Half + 7, 3.2f), P(m.StartS + 6, 0, 3f), 62));
+        // close-ups: powder on the verge, a drift against a prop, flakes in front of the lens
+        {
+            float hs = m.PositionAt(m.StartS + 40, 0).Half;
+            stops.Add(new("snow_close", P(m.StartS + 40, hs + 3.2f, 0.75f), P(m.StartS + 52, hs + 5.5f, 0.2f), 55));
+            stops.Add(new("snow_bank", P(m.StartS + 70, hs + 4.5f, 1.2f), P(m.StartS + 78, hs + 4.5f, 0.9f), 50));
+            stops.Add(new("snowfall", P(m.StartS + 20, hs + 2f, 2.4f), P(m.StartS + 60, hs + 9f, 3.2f), 40));
+        }
         foreach (var sec in m.Data.Sections)
         {
             float sa = m.SAtU(sec.U0), sb = m.SAtU(sec.U1 >= m.Data.Points.Length ? m.Data.Points.Length : sec.U1);

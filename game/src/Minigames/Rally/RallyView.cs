@@ -137,12 +137,13 @@ public partial class RallyView : MgView
     {
         if (_scene is not null) return;
         double t0 = Log.Now;
-        var track = RallyTracks.ForFrame(f.Trk, f.Mir);
+        var track = RallyTracks.ForFrame(Args.Value("rally-view-track") ?? f.Trk, f.Mir);
         _model = RallyTracks.Model(track, false);
-        _scene = new RallyTrackScene(_model, f.Night, N);
+        bool night = Args.Value("rally-night") is { } nv ? nv == "1" : f.Night;
+        _scene = new RallyTrackScene(_model, night, N);
         _world.AddChild(_scene.Root);
         _scene.UpdateLanguage();
-        _atmos = new RallyAtmosphere(_scene, f.Night);
+        _atmos = new RallyAtmosphere(_scene, night);
         _atmos.Attach(_world);
         _atmos.Apply(_cam);
         _sky.MaterialOverride = _atmos.SkyMaterial();
@@ -181,7 +182,7 @@ public partial class RallyView : MgView
             var model = RallyKartModels.Get(car);
             var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car, Model = model };
             k.Root = new Node3D { Name = "Kart" + i };
-            k.Body = new MeshInstance3D { Name = "Body", Mesh = model.Body, MaterialOverride = model.FromGlb ? kartMat : slotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            k.Body = new MeshInstance3D { Name = "Body", Mesh = model.Body, MaterialOverride = model.Textured ? null : model.FromGlb ? kartMat : slotMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             k.Body.SetInstanceShaderParameter("color", Mg.SlotColor(k.Seat));
             k.Body.SetInstanceShaderParameter("color2", Mg.SlotColor2(k.Seat));
             k.Body.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(k.Seat));

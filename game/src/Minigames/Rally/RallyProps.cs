@@ -32,8 +32,8 @@ public static class RallyProps
 
     public static ShaderMaterial PropMat => _prop ??= Mg.Mat("rally_prop");
     public static ShaderMaterial GlassMat => _glass ??= Mg.Mat("rally_prop_alpha");
-    public static ShaderMaterial WorldMat => _world ??= Mg.Mat("rally_world", ("grain", 0.05f));
-    public static ShaderMaterial FarMat => _worldGloss ??= Mg.Mat("rally_world", ("grain", 0.03f));
+    public static ShaderMaterial WorldMat => _world ??= RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f)));
+    public static ShaderMaterial FarMat => _worldGloss ??= RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.03f)));
 
     /// <summary>Nominal size (w, h, d) of props whose art is still to come: the stand-in box and the placement code use it.</summary>
     private static readonly Dictionary<string, Vector3> Nominal = new()
@@ -65,6 +65,9 @@ public static class RallyProps
         ["prop_present"] = () => new MgMesh().Gift(Vector3.Zero, new Vector3(2.4f, 2.4f, 2.4f), Mg.Red, Mg.Gold),
         ["deco_present_pile"] = () => new MgMesh().Gift(new Vector3(-0.5f, 0, 0), new Vector3(1.4f, 1.1f, 1.4f), Mg.Pine, Mg.Gold).Gift(new Vector3(0.7f, 0, 0.2f), new Vector3(1f, 1.4f, 1f), Mg.Red, Mg.Snow).Gift(new Vector3(0, 1.1f, 0), new Vector3(0.9f, 0.7f, 0.9f), Mg.Ice, Mg.Snow, 30),
         ["deco_lamp_post"] = () => new MgMesh().Cyl(0.09f, 0.14f, 4.2f, new Vector3(0, 2.1f, 0), new Color("2A2140"), 8).Sphere(0.3f, new Vector3(0, 4.3f, 0), Mg.Gold, null, 10),
+        // a soft drift to stand props in: three overlapping pillows of fresh powder, unit radius
+        ["fx_snow_mound"] = () => new MgMesh().Sphere(1f, new Vector3(0, 0.02f, 0), new Color("F1F6FF"), new Vector3(1f, 0.26f, 1f), 14)
+            .Sphere(0.62f, new Vector3(0.55f, 0.0f, 0.35f), new Color("E9F0FC"), new Vector3(1f, 0.3f, 0.9f), 12).Sphere(0.55f, new Vector3(-0.5f, 0.0f, -0.45f), new Color("F5F9FF"), new Vector3(1f, 0.3f, 1f), 12),
         ["deco_snow_rock"] = () => new MgMesh().Sphere(1f, new Vector3(0, 0.5f, 0), new Color("C9D3E6"), new Vector3(1.2f, 0.65f, 0.9f), 10),
         ["deco_snowbank_long"] = () => new MgMesh().Sphere(1f, new Vector3(0, 0.2f, 0), Mg.Snow, new Vector3(3f, 0.5f, 1.1f), 12),
         ["deco_snowbank_corner"] = () => new MgMesh().Sphere(1f, new Vector3(0, 0.2f, 0), Mg.Snow, new Vector3(3.3f, 0.5f, 3.3f), 12),
@@ -135,8 +138,7 @@ public static class RallyProps
         {
             p.FromGlb = true;
             p.Near = flat.Body;
-            flat.Body.SurfaceSetMaterial(0, PropMat);
-            if (flat.Body.GetSurfaceCount() > 1) flat.Body.SurfaceSetMaterial(1, GlassMat);
+            flat.ApplyMaterials(PropMat, GlassMat);
             p.Bounds = flat.Bounds;
             p.Far = MakeFar(name, flat);
             return p;

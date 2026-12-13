@@ -1,15 +1,19 @@
 // Jingle Rally: lit vertex-colour geometry (road, decks, supports, landmark bodies). COLOR.rgb = linear albedo, COLOR.a = 1 - gloss
-// (1 = matt, 0.3 = icy/glossy). World-space noise gives the grain of snow and asphalt so big flat areas do not look like plastic.
-// emissive_mix > 0 turns the vertex colour into light (lamp heads, windows, fairy bulbs) for the scene glow.
+// (1 = matt, 0.3 = icy/glossy). When UV.x >= 10 the vertex asks for a texture-array surface (layer = UV.x - 10): the tiled PBR detail
+// (albedo relative to the layer mean, normal, roughness, AO, metal) is applied triplanar and fades out with distance.
+// World-space noise gives the rest the grain of snow and asphalt. emissive_mix > 0 turns the vertex colour into light.
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "rally_surf.gdshaderinc"
 
 uniform float grain = 0.08;
 uniform float emissive_mix = 0.0;
 uniform float twinkle = 0.0;
 uniform float metallic_amount = 0.0;
 varying vec3 wp;
+varying vec3 wn;
 varying float phase;
+varying flat float layer_id;
 
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p) {
@@ -20,16 +24,33 @@ float vn(vec2 p) {
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	phase = fract(sin(dot(floor(wp * 0.7), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+	layer_id = UV.x >= 9.5 ? floor(UV.x - 9.5) : -1.0;
 }
 
 void fragment() {
 	vec3 c = COLOR.rgb;
 	float n = vn(wp.xz * 1.3) * 0.55 + vn(wp.xz * 6.1 + wp.y) * 0.45;
 	c *= 1.0 + (n - 0.5) * grain * 2.0;
+	float rough = mix(0.1, 0.92, clamp(COLOR.a, 0.0, 1.0));
+	float metal = metallic_amount;
+	float ao = 1.0;
+	if (layer_id >= 0.0) {
+		float fade = surf_fade(wp, CAMERA_POSITION_WORLD);
+		if (fade > 0.002) {
+			Surf s = surf_sample(int(layer_id + 0.5), wp, wn, fade);
+			c *= s.albedo;
+			rough = clamp(rough * (0.55 + s.rough * 0.6), 0.04, 1.0);
+			metal = max(metal, s.metal);
+			ao = s.ao;
+			NORMAL = normalize((VIEW_MATRIX * vec4(s.nrm, 0.0)).xyz);
+		}
+	}
 	ALBEDO = c;
-	ROUGHNESS = mix(0.1, 0.92, clamp(COLOR.a, 0.0, 1.0));
-	METALLIC = metallic_amount;
+	ROUGHNESS = rough;
+	METALLIC = metal;
+	AO = ao; AO_LIGHT_AFFECT = 0.6;
 	SPECULAR = 0.5;
 	float tw = 1.0 - twinkle * (0.5 + 0.5 * sin(TIME * (1.0 + phase * 2.0) + phase * 30.0));
 	EMISSION = c * emissive_mix * tw;

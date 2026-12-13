@@ -45,7 +45,24 @@ public sealed partial class RallyTrackScene
         var basis = new Basis(Vector3.Up, yaw).Scaled(new Vector3((sx ?? 1f) * scale, scale, scale));
         list.Add((new Transform3D(basis, pos), tint ?? Colors.White));
         PropCount++;
+        // powder piled against the foot of upright props: a soft rounded drift, bigger for bigger props
+        if (!_inMound && MoundProps.Contains(prop))
+        {
+            var p = RallyProps.Get(prop);
+            float r = prop switch
+            {
+                "deco_lamp_post" or "deco_lantern" or "deco_banner_pole" => 0.9f,
+                _ when prop.StartsWith("deco_fir") => Math.Clamp(p.Radius * scale * 0.38f, 0.8f, 2.6f),
+                _ => Math.Clamp(p.Radius * scale * 0.55f, 0.7f, 3.4f),
+            };
+            _inMound = true;
+            Put("fx_snow_mound", pos + new Vector3(0, -0.06f, 0), yaw * 1.7f + pos.X, r, null, 1.1f);
+            _inMound = false;
+        }
     }
+
+    private bool _inMound;
+    private static readonly HashSet<string> MoundProps = ["deco_fir_large", "deco_fir_medium", "deco_fir_small", "deco_lamp_post", "deco_lantern", "deco_cottage_lit", "prop_cottage", "deco_present_pile", "prop_present", "prop_snowman", "deco_banner_pole", "prop_candy_cane_tree", "deco_snow_rock"];
 
     // ------------------------------------------------------------------ road index (for "is another road in the way")
 

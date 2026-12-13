@@ -13,6 +13,10 @@ public sealed class MgMesh
     private readonly List<Vector3> _v = new(), _n = new();
     private readonly List<Color> _c = new();
     private readonly List<Vector2> _uv = new();
+
+    /// <summary>Surface layer for the rally world shader: when &gt; 0 every vertex added from now on gets UV.x = this (1-based texture-array layer, 0 = untextured).</summary>
+    public int Surf;
+    private Vector2 U(Vector2 uv) => Surf > 0 ? new Vector2(9f + Surf, 0) : uv;
     private readonly List<int> _i = new();
 
     public int VertexCount => _v.Count;
@@ -51,7 +55,7 @@ public sealed class MgMesh
             _v.Add(t * verts[k]);
             _n.Add((nb * norms[k]).Normalized());
             _c.Add(lc);
-            _uv.Add(uvs is not null && k < uvs.Length ? uvs[k] : Vector2.Zero);
+            _uv.Add(U(uvs is not null && k < uvs.Length ? uvs[k] : Vector2.Zero));
         }
         if (idx is not null) foreach (int k in idx) _i.Add(start + k);
         else for (int k = 0; k < verts.Length; k++) _i.Add(start + k);
@@ -95,7 +99,7 @@ public sealed class MgMesh
                 _v.Add(pos + new Vector3(profile[r].X * ca, profile[r].Y, profile[r].X * sa));
                 _n.Add(new Vector3(n2.X * ca, n2.Y, n2.X * sa).Normalized());
                 _c.Add(lc);
-                _uv.Add(new Vector2(s / (float)segs, r / (float)(rows - 1)));
+                _uv.Add(U(new Vector2(s / (float)segs, r / (float)(rows - 1))));
             }
         }
         for (int r = 0; r < rows - 1; r++)
@@ -116,13 +120,13 @@ public sealed class MgMesh
         var lc = col.SrgbToLinear();
         int s = _v.Count;
         _v.Add(a); _v.Add(b); _v.Add(c);
-        for (int k = 0; k < 3; k++) { _n.Add(n); _c.Add(lc); _uv.Add(Vector2.Zero); }
+        for (int k = 0; k < 3; k++) { _n.Add(n); _c.Add(lc); _uv.Add(U(Vector2.Zero)); }
         _i.Add(s); _i.Add(s + 2); _i.Add(s + 1);
         if (doubleSided)
         {
             s = _v.Count;
             _v.Add(a); _v.Add(b); _v.Add(c);
-            for (int k = 0; k < 3; k++) { _n.Add(-n); _c.Add(lc); _uv.Add(Vector2.Zero); }
+            for (int k = 0; k < 3; k++) { _n.Add(-n); _c.Add(lc); _uv.Add(U(Vector2.Zero)); }
             _i.Add(s); _i.Add(s + 1); _i.Add(s + 2);
         }
         return this;

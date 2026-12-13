@@ -98,7 +98,47 @@ public sealed partial class RallyTrackScene
         BuildElementViews();
         FinishChunks();
         Log.Info("rally", $"scene: terrain data {(tA - t0) * 1000:0} ms, roads {(tB - tA) * 1000:0}, supports {(tC - tB) * 1000:0}, terrain mesh {(tD - tC) * 1000:0}, gates+tunnels {(t1 - tD) * 1000:0}, landmarks {(t2 - t1) * 1000:0}, dressing {(t3 - t2) * 1000:0}, elements+chunks {(Log.Now - t3) * 1000:0} ms");
+        Log.Info("rally", $"{SupportCount} bridge columns (raised road elsewhere sits on embankments)");
         Log.Info("rally", RallyProps.Report());
+        AuditMaterials();
+    }
+
+    // ------------------------------------------------------------------ audit
+
+    /// <summary>Number of mesh instances found without a material (or with a plain white default) by the last <see cref="AuditMaterials"/>.</summary>
+    public int UnmaterialedCount { get; private set; }
+
+    /// <summary>Walks the built scene and logs every mesh that would draw with Godot's default white material (no override, no surface material),
+    /// and every plain white StandardMaterial3D without texture. The count must stay zero.</summary>
+    public int AuditMaterials()
+    {
+        int bad = 0, total = 0;
+        var seen = new HashSet<string>();
+        void Flag(Node n, string why) { bad++; if (seen.Add(n.Name + why) && seen.Count <= 12) Log.Warn("rally", $"audit: {n.GetPath()} {why}"); }
+        bool Plain(Material? m) => m is null || (m is StandardMaterial3D sm && sm.AlbedoTexture is null && !sm.VertexColorUseAsAlbedo && sm.AlbedoColor.R > 0.93f && sm.AlbedoColor.G > 0.93f && sm.AlbedoColor.B > 0.93f && !sm.EmissionEnabled);
+        void Walk(Node n)
+        {
+            if (n is MeshInstance3D mi && mi.Mesh is { } mesh)
+            {
+                total++;
+                if (mi.MaterialOverride is null)
+                    for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+                        if (Plain(mesh.SurfaceGetMaterial(s))) { Flag(mi, $"surface {s} has no material"); break; }
+                if (mi.MaterialOverride is not null && Plain(mi.MaterialOverride)) Flag(mi, $"override is plain white ({mi.Mesh?.GetClass()} {mesh.GetSurfaceCount()} surf)");
+            }
+            else if (n is MultiMeshInstance3D mm && mm.Multimesh?.Mesh is { } mmesh)
+            {
+                total++;
+                if (mm.MaterialOverride is null)
+                    for (int s = 0; s < mmesh.GetSurfaceCount(); s++)
+                        if (Plain(mmesh.SurfaceGetMaterial(s))) { Flag(mm, $"multimesh surface {s} has no material"); break; }
+            }
+            foreach (var c in n.GetChildren()) Walk(c);
+        }
+        Walk(Root);
+        UnmaterialedCount = bad;
+        Log.Info("rally", $"material audit: {total} mesh instances, {bad} without a proper material");
+        return bad;
     }
 
     // ------------------------------------------------------------------ helpers
@@ -207,6 +247,7 @@ public sealed partial class RallyTrackScene
                 }
                 else if (edgeCell && surf != RallySurface.Boost) col = col.Lerp(EdgeCream, 0.45f) with { A = col.A };
                 var yb = up * bias;
+                mesh.Surf = surf switch { RallySurface.Road => RallySurfaces.Asphalt, RallySurface.Snow or RallySurface.DeepSnow => RallySurfaces.Packed, RallySurface.Ice => RallySurfaces.Ice, RallySurface.Slush => RallySurfaces.Packed, RallySurface.Mud => RallySurfaces.Cobbles, _ => 0 };
                 mesh.Quad(P(m, s0, l0 * h0) + yb, P(m, s0, l1 * h0) + yb, P(m, s1, l1 * h1) + yb, P(m, s1, l0 * h1) + yb, col, false, up);
             }
 
@@ -223,6 +264,7 @@ public sealed partial class RallyTrackScene
                     float lim0 = m.VergeLimit(secIx, h0), lim1 = m.VergeLimit(secIx, h1);
                     var vc = Verge(sec.VergeGround, i);
                     var yb = up * (bias - 0.02f);
+                    mesh.Surf = sec.VergeGround == "frozen" ? RallySurfaces.Ice : sec.VergeGround == "rock" ? RallySurfaces.Cobbles : RallySurfaces.Snow;
                     mesh.Quad(P(m, s0, side * h0) + yb, P(m, s0, side * lim0) + yb, P(m, s1, side * lim1) + yb, P(m, s1, side * h1) + yb, vc, false, up);
                     // rounded cornice: a bevel down and in, in the same snow
                     var c0 = P(m, s0, side * (lim0 + 0.45f)) + up * (bias - 0.55f); var c1 = P(m, s1, side * (lim1 + 0.45f)) + up * (bias - 0.55f);
@@ -236,6 +278,7 @@ public sealed partial class RallyTrackScene
                 if (side < 0) { outerL = e0; oL1 = e1; } else { outerR = e0; oR1 = e1; }
             }
             // the slab: side faces (icing band over gingerbread) and the underside
+            mesh.Surf = RallySurfaces.Gingerbread;
             var dk = DeckUnder;
             var l0b = P(m, s0, -outerL) + up * (bias - 0.55f); var l1b = P(m, s1, -oL1) + up * (bias - 0.55f);
             var r0b = P(m, s0, outerR) + up * (bias - 0.55f); var r1b = P(m, s1, oR1) + up * (bias - 0.55f);
@@ -248,6 +291,7 @@ public sealed partial class RallyTrackScene
             // end caps (the lip of a ramp, the edge of a ravine)
             if (!prevGround) DeckCap(m, s0, outerL, outerR, slab, flip: true, mesh);
             if (lastOfRun) DeckCap(m, s1, oL1, oR1, slab, flip: false, mesh);
+            mesh.Surf = 0;
             prevGround = true;
         }
     }
@@ -280,10 +324,14 @@ public sealed partial class RallyTrackScene
 
     // ------------------------------------------------------------------ pylons under raised roads
 
+    /// <summary>Support columns built under bridges (crossings and spans); raised road elsewhere sits on a snow embankment.</summary>
+    public int SupportCount { get; private set; }
+
     private void BuildSupports(RallyTrackModel m)
     {
         var up = Vector3.Up;
-        float step = 14f;
+        bool old = Args.Has("rally-old-supports");     // the earlier pylon-forest rules, for before / after comparisons
+        float step = old ? 14f : 20f;      // a trestle bent every 20 m, and only where the road truly spans open air (a crossing); embankments carry the rest
         float slab = 1.15f;
         for (float s = step * 0.5f; s < m.Length; s += step)
         {
@@ -296,10 +344,12 @@ public sealed partial class RallyTrackScene
             var l = P(m, s, -half * 0.58f); var r = P(m, s, half * 0.58f);
             float tl = Terrain.Height(l.X, l.Z), tr = Terrain.Height(r.X, r.Z);
             float deckBottom = pl.Y - slab;
-            if (deckBottom - Math.Min(tl, tr) < 1.6f) continue;
+            if (deckBottom - Math.Min(tl, tr) < (old ? 1.6f : 3.4f)) continue;
+            SupportCount += 2;
             // a cross beam under the deck and two gingerbread columns with icing rings
             var mid = (l + r) / 2;
             var mesh = M(Layer.Decor, mid);
+            mesh.Surf = RallySurfaces.Gingerbread;
             float yaw = Mathf.Atan2(-(r - l).Z, (r - l).X);
             float w = (r - l).Length() + 2.4f;
             mesh.Box(new Vector3(w, 0.8f, 1.7f), new Vector3(mid.X, deckBottom - 0.4f, mid.Z), DeckBrown, new Vector3(0, Mathf.RadToDeg(yaw), 0));
@@ -326,6 +376,7 @@ public sealed partial class RallyTrackScene
                 var dl = new Vector3(l.X, y0, l.Z); var dr = new Vector3(r.X, y1, r.Z);
                 Brace(mesh, dl, dr); Brace(mesh, new Vector3(l.X, y1, l.Z), new Vector3(r.X, y0, r.Z));
             }
+            mesh.Surf = 0;
         }
         _ = up;
     }
@@ -344,11 +395,17 @@ public sealed partial class RallyTrackScene
 
     private void BuildTerrainNode()
     {
-        var mesh = Terrain.BuildMesh();
-        var mat = Mg.Mat("rally_snow");
+        var chunks = Terrain.BuildChunks();
+        var mat = RallySurfaces.Apply(Mg.Mat("rally_snow"));
         if (_night) { mat.SetShaderParameter("snow", new Color("B8C6EA")); mat.SetShaderParameter("shade", new Color("5C6BA8")); }
-        mesh.SurfaceSetMaterial(0, mat);
-        Root.AddChild(new MeshInstance3D { Name = "Terrain", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, GIMode = GeometryInstance3D.GIModeEnum.Disabled });
+        var tnode = new Node3D { Name = "Terrain" };
+        Root.AddChild(tnode);
+        foreach (var (mesh, centre) in chunks)
+        {
+            mesh.SurfaceSetMaterial(0, mat);
+            // snow receives the shadows of the drifts, props and pylons, and the tall ground casts onto the road below
+            tnode.AddChild(new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, GIMode = GeometryInstance3D.GIModeEnum.Disabled });
+        }
         // beyond the terrain mesh: a flat plane so the horizon is never bare
         var plane = new MeshInstance3D
         {
@@ -482,8 +539,8 @@ public sealed partial class RallyTrackScene
     /// <summary>Turns every merged chunk into a node (shadows on for the road and decor, off for glow).</summary>
     private void FinishChunks()
     {
-        var road = Mg.Mat("rally_world", ("grain", 0.09f));
-        var decor = Mg.Mat("rally_world", ("grain", 0.05f));
+        var road = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.09f)));
+        var decor = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f)));
         var glow = Mg.Mat("rally_glow", ("energy", 2.4f));
         var twinkle = Mg.Mat("rally_glow", ("energy", 2.6f), ("twinkle", 0.55f));
         var holder = new Node3D { Name = "Chunks" };
