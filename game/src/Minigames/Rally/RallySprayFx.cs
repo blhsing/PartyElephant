@@ -22,6 +22,11 @@ public sealed partial class RallySprayFx : Node3D
     private int _rutNext;
     private const int RutPool = 3200;
     public int RutsLive;
+    private MultiMeshInstance3D _skids = null!;
+    private ShaderMaterial _skidMat = null!;
+    private int _skidNext;
+    private const int SkidPool = 9000;
+    public int SkidsLive, SkidsLaid;
 
     public RallySprayFx()
     {
@@ -38,6 +43,11 @@ public sealed partial class RallySprayFx : Node3D
         _ruts = Mg.Multi(new PlaneMesh { Size = Vector2.One }, RutPool, _rutMat, "Ruts", custom: true);
         for (int i = 0; i < RutPool; i++) _ruts.Multimesh.SetInstanceCustomData(i, new Color(0, 0.01f, 0, 0));
         AddChild(_ruts);
+
+        _skidMat = Mg.Mat("rally_skid");
+        _skids = Mg.Multi(new PlaneMesh { Size = Vector2.One }, SkidPool, _skidMat, "Skids", custom: true);
+        for (int i = 0; i < SkidPool; i++) _skids.Multimesh.SetInstanceCustomData(i, new Color(0, 0.01f, 0, 0));
+        AddChild(_skids);
     }
 
     private static GpuParticles3D Make(string name, int amount, float life, float size, float smin, float smax, float grow, Vector3 gravity, float damping, Texture2D noise, float edge, float glow, float maxAlpha, float soft)
@@ -105,5 +115,29 @@ public sealed partial class RallySprayFx : Node3D
         if (RutsLive < RutPool) RutsLive++;
     }
 
-    public void SetTime(double now) => _rutMat.SetShaderParameter("now", (float)now);
+    /// <summary>
+    /// One ribbon strip of a skid mark from <paramref name="a"/> to <paramref name="b"/> (consecutive strips overlap a little so the mark is continuous). The strip lies on the
+    /// ground: <paramref name="roadRight"/> is the cross direction of the road surface (tilted with the bank), the length axis follows the slope. Opacity <paramref name="intensity"/>
+    /// 0..1; <paramref name="scuff"/> = a faint pale mark on ice instead of black rubber. A ring buffer: the oldest strip is overwritten when the pool is full.
+    /// </summary>
+    public void Skid(Vector3 a, Vector3 b, Vector3 roadRight, float width, double now, float life, float intensity, bool scuff)
+    {
+        var d = b - a; float len = d.Length();
+        if (len < 0.05f) return;
+        var bz = d / len;
+        var bx = roadRight - bz * roadRight.Dot(bz);
+        if (bx.LengthSquared() < 1e-4f) return;
+        bx = bx.Normalized();
+        var by = bz.Cross(bx);
+        var basis = new Basis(bx * width, by, bz * (len * 1.18f));
+        int i = _skidNext; _skidNext = (_skidNext + 1) % SkidPool;
+        var mm = _skids.Multimesh;
+        mm.SetInstanceTransform(i, new Transform3D(basis, (a + b) * 0.5f));
+        mm.SetInstanceColor(i, new Color(len * 1.18f, 0, 0, 1));
+        mm.SetInstanceCustomData(i, new Color((float)now, life, Math.Clamp(intensity, 0f, 1f), scuff ? 1f : 0f));
+        SkidsLaid++;
+        if (SkidsLive < SkidPool) SkidsLive++;
+    }
+
+    public void SetTime(double now) { _rutMat.SetShaderParameter("now", (float)now); _skidMat.SetShaderParameter("now", (float)now); }
 }

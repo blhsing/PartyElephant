@@ -35,6 +35,10 @@ public partial class RallyView : MgView
         public RallySurface Surf;
         public float Slip, CamDist;
         public int PrevState;
+        public float SkSpeed, SkBrakeT, SkDriftT;
+        public bool SkSeen;
+        public readonly bool[] SkHasW = new bool[4];
+        public readonly Vector3[] SkLast = new Vector3[4];
         public bool RutHas;
         public readonly bool[] RutHasW = new bool[2];
         public readonly Vector3[] RutLast = new Vector3[2];
@@ -390,6 +394,7 @@ public partial class RallyView : MgView
 
         Interpolate(dt);
         UpdateShadows();
+        GroundCheck();
         _scene.AnimateBoxes(Age);
         _scene.UpdateElements((float)(Clock.RenderTick / 60.0));
         UpdateLamps(f);
@@ -410,6 +415,7 @@ public partial class RallyView : MgView
         _perf?.Tick(dt);
         UpdateEffects();
         UpdateSpray(dt);
+        UpdateSkids(dt);
         UpdateHud(f, order, started);
         _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended);
         _santa?.Fade(_split ? _cells.Select(c => c.Cam.GlobalPosition).ToList() : [_cam.GlobalPosition], _split ? _cells.Select(c => c.Look).ToList() : [_cLook], dt);
@@ -619,8 +625,8 @@ public partial class RallyView : MgView
             }
             case ShotKind.FinishLine:
             {
-                pos = _scene.StartPos + sf * 24 + sr * (half + 11f) + up * 5.2f;
-                look = t1 is not null && (t1.Pos - _scene.StartPos).Length() < 110 ? t1.Pos + up * 0.7f : _scene.StartPos - sf * 22;
+                pos = _scene.StartPos + sf * 14 + sr * (half + 6.5f) + up * 3.2f;
+                look = t1 is not null && (t1.Pos - _scene.StartPos).Length() < 75 ? t1.Pos + up * 0.7f : _scene.StartPos - sf * 22;
                 fov = 46; posRate = 0; lookRate = 5;
                 label = I18n.T("mgScenes.rally.cam.finish");
                 break;
@@ -650,15 +656,29 @@ public partial class RallyView : MgView
                 var focus = c.Lerp(lead.Pos, 0.85f);
                 pos = focus - fw * (height * 0.7f) + up * height;
                 look = focus + fw * 4;
-                fov = 52; posRate = 3.2f; lookRate = 4.5f;
+                fov = 54; posRate = 9f; lookRate = 12f;
                 label = I18n.T("mgScenes.rally.cam.heli");
                 break;
             }
         }
         GuardOverride(hlNow, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
+        if (!_split && _dir.Kind != ShotKind.Grid && started && GuardSubject(hlNow) is { } gs)
+        {
+            var np = ClearView(gs, pos, dt);
+            if (np != pos)
+            {
+                pos = np;
+                look = gs.Pos + up * 0.8f + new Vector3(Mathf.Sin(gs.Yaw), 0, -Mathf.Cos(gs.Yaw)) * 1.5f;       // the swung lens re-aims at the kart
+                if (posRate < 40) posRate = Math.Max(posRate, 6f);
+                fov = FrameFov(pos, gs.Pos, Math.Min(fov, 60f), 0.22f);
+            }
+        }
+        StabilizeY(hlNow, cut, dt, ref pos, ref look);
         pos.Y = Math.Max(pos.Y, _scene.GroundY + 1.4f);
         pos.Y = Math.Max(pos.Y, _scene.Terrain.Height(pos.X, pos.Z) + 1.5f);       // never inside a hill or a drift
         if (!hlNow && _dir.Kind != ShotKind.Grid && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);       // every shot is zoomed to its subject
+        if (!_split && _dir.Kind != ShotKind.Grid && started && GuardSubject(hlNow) is { } ks)
+            fov = Math.Max(fov, KeepInFrameFov(pos, look, ks.Pos + up * 0.8f));       // a zoomed lens never pushes the subject out of the picture
         if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; }
         else
         {
@@ -668,12 +688,15 @@ public partial class RallyView : MgView
             _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(fov < _cFov ? 12 : 3, dt));       // zooming in follows quickly, zooming out slowly
         }
         if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
+        LimitPan(hlNow, cut, dt);
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
+        if (!OldCam) { shake *= 0.2f; if (shake.Length() > 0.03f) shake = shake.Normalized() * 0.03f; }       // a few centimetres at most
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
         RallyOcclusion.SetCamera(_cam.GlobalPosition, _cLook);
         GuardEvaluate(dt, hlNow, started);
+        UpdateFade(dt, hlNow);
         if (Args.Has("rally-occ-check") && _scene is not null)
         {
             var subj = hlNow && _hl.Current is { } hsx ? Find(hsx.Subject) : t1;

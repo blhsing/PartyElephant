@@ -26,6 +26,8 @@ public sealed partial class RallyTrackScene
     public int DressingBands { get; private set; }
     private const float CellSize = 96f;
     private readonly Dictionary<(string, int, int), List<(Transform3D T, Color C)>> _inst = new();
+    /// <summary>Near and line-of-sight fade of the instanced dressing (see <see cref="RallyFade"/>).</summary>
+    public readonly RallyFade Fade = new();
     private readonly List<(Vector3 C, float R)> _zones = new();            // landmark footprints: nothing is planted inside
     private readonly Dictionary<long, List<(float X, float Y, float Z, float Reach)>> _roadGrid = new();
     private readonly List<(MeshInstance3D Node, string Name)> _singles = new();
@@ -100,8 +102,13 @@ public sealed partial class RallyTrackScene
         var basis = new Basis(Vector3.Up, yaw).Scaled(new Vector3((sx ?? 1f) * scale, scale, scale));
         list.Add((new Transform3D(basis, pos), tint ?? Colors.White));
         PropCount++;
+        if (prop is "fx_snow_mound" or "deco_snowbank_long" or "deco_snowbank_corner" or "deco_snow_rock" or "deco_frozen_pond")
+        {
+            var li = RallyProps.Get(prop);
+            LowSnow.Add((pos, Math.Max(0.3f, li.Radius * scale * 0.8f), li.Height * scale, prop));
+        }
         // powder piled against the foot of upright props: a soft rounded drift, bigger for bigger props
-        if (!_inMound && MoundProps.Contains(prop))
+        if (!_inMound && (!_putOnDeck || LegacyGround) && MoundProps.Contains(prop))
         {
             var p = RallyProps.Get(prop);
             float r = prop switch
@@ -110,10 +117,33 @@ public sealed partial class RallyTrackScene
                 _ when prop.Contains("_fir_") => Math.Clamp(p.Radius * scale * 0.38f, 0.8f, 2.6f),
                 _ => Math.Clamp(p.Radius * scale * 0.55f, 0.7f, 3.4f),
             };
+            if (!LegacyGround) r = Math.Min(r, (_putBeyond - 0.2f) / 1.1f);        // a foot drift never reaches into the verge
+            if (r < 0.45f) return;
             _inMound = true;
             Put("fx_snow_mound", pos + new Vector3(0, -0.06f, 0), yaw * 1.7f + pos.X, r, null, 1.1f);
             _inMound = false;
         }
+    }
+
+    private bool _inMound, _putOnDeck;
+    private float _putBeyond = 99f;
+    private static readonly bool LegacyGround = Args.Has("rally-ground-old");
+
+    /// <summary>Snow-coloured low props (mounds, banks, snow rocks, ponds): footprint radius and height, for the ground diagnostic.</summary>
+    public readonly List<(Vector3 Pos, float R, float H, string Name)> LowSnow = new();
+
+    /// <summary>The highest top of a low snow prop whose footprint overlaps a disc of radius <paramref name="r"/> at the position (NaN when none).</summary>
+    public float LowSnowTop(Vector3 p, float r, out string name)
+    {
+        float top = float.NaN; name = "";
+        foreach (var (q, qr, qh, n) in LowSnow)
+        {
+            float dx = p.X - q.X, dz = p.Z - q.Z, rr = qr + r;
+            if (dx * dx + dz * dz > rr * rr || MathF.Abs(q.Y - p.Y) > 1.5f) continue;       // props on another level (a road above or below) do not count
+            float t = q.Y + qh;
+            if (float.IsNaN(top) || t > top) { top = t; name = n; }
+        }
+        return top;
     }
 
     /// <summary>An art prop with a full transform (tunnel garland segments, bows, wall lanterns): instanced like the rest, but no camera solid and no snow mound.</summary>
@@ -125,7 +155,6 @@ public sealed partial class RallyTrackScene
         PropCount++;
     }
 
-    private bool _inMound;
     private static readonly HashSet<string> MoundProps = ["deco_fir_large", "deco_fir_medium", "deco_fir_small", "wk_fir_large_b", "wk_fir_large_c", "wk_fir_large_lit", "wk_fir_medium_b", "wk_fir_medium_c", "wk_fir_medium_lit", "wk_fir_small_b", "wk_fir_small_c", "deco_lamp_post", "deco_lantern", "deco_cottage_lit", "prop_cottage", "deco_present_pile", "prop_present", "prop_snowman", "deco_banner_pole", "prop_candy_cane_tree", "deco_snow_rock"];
 
     // ------------------------------------------------------------------ road index (for "is another road in the way")
@@ -389,6 +418,10 @@ public sealed partial class RallyTrackScene
         var toRoad = new Vector3(-tz * -sgn, 0, tx * -sgn);            // unit vector from the prop to the road (the right normal is (-tz, tx))
         float yawFace = MathF.Atan2(toRoad.X, toRoad.Z);               // local +Z toward the road
         float yawRnd = Rand(rng, 0, Mathf.Tau);
+        _putOnDeck = onDeck;
+        _putBeyond = onDeck ? -1f : half + dist - m.VergeLimit(si, half);      // how far the spot is past the end of the drivable verge
+        // snow-coloured low shapes (banks, rocks, ponds, lips) never lie on the drivable ground: a kart would plough through them
+        if (onDeck && !LegacyGround && kind is "snowBank" or "rocks" or "iceShore" or "cliffLip") return;
 
         float ScaleFor(RallyProp p, float defMin, float defMax)
         {
@@ -640,7 +673,9 @@ public sealed partial class RallyTrackScene
             bool lodModel = prop.HasLod;                              // firs: a 300 vertex model takes over early
             bool crowd = name.StartsWith("crowd_person");
             float nearEnd = landmark ? 900f : lodModel ? (crowd ? 45f : h >= 7f ? 52f : h >= 4f ? 40f : 30f) : crowd ? 70f : big ? 210f : h >= 1.5f ? 120f : h >= 0.7f ? 85f : 60f;
+            var fadeMms = new List<MultiMeshInstance3D>(2);
             var nodeNear = Multi(prop.Near, list, $"{name}_{cx}_{cz}", shadow: big && h < 12f);
+            fadeMms.Add(nodeNear);
             nodeNear.VisibilityRangeEnd = lodModel ? nearEnd : landmark ? 0f : nearEnd;
             nodeNear.VisibilityRangeEndMargin = 12f;
             holder.AddChild(nodeNear);
@@ -651,9 +686,15 @@ public sealed partial class RallyTrackScene
                 far.VisibilityRangeBegin = nearEnd - 8f; far.VisibilityRangeBeginMargin = 14f;
                 far.VisibilityRangeEnd = 420f; far.VisibilityRangeEndMargin = 50f;
                 holder.AddChild(far);
+                fadeMms.Add(far);
                 farNodes++;
             }
-
+            if (!landmark && name != "fx_snow_mound")
+            {
+                var xfs = new Transform3D[list.Count];
+                for (int i = 0; i < xfs.Length; i++) xfs[i] = list[i].T;
+                Fade.Add(fadeMms, xfs, prop.Radius, prop.Height);
+            }
         }
         // near models stop at nearEnd (the far ones take over); props without a far model stay up to nearEnd + 120
         _inst.Clear();
