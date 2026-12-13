@@ -245,7 +245,7 @@ public partial class PopView
             subject = fk.Pos; hasSubject = true; subjectSize = KartHeight; wide = false; fov = 56; posRate = 10; lookRate = 12; statKind = "Fallback"; hlNow = false;
         }
         // clearance: never inside terrain or props, never blocked
-        if (hasSubject && !wide) { pos = LimitElevation(LimitDist(pos, subject + up * 1.0f, 9.5f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, 3.2f); }
+        if (hasSubject && !wide) { pos = LimitElevation(LimitMin(LimitDist(pos, subject + up * 1.0f, 9.5f), subject + up * 1.0f, 5.2f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, 3.2f); }
         float subjY = hasSubject ? subject.Y : 0;
         if (hasSubject) pos = ClearCamera(pos, subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f));
         else pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.6f);
@@ -318,6 +318,15 @@ public partial class PopView
         return p;
     }
 
+    /// <summary>Pushes a camera that is closer than <paramref name="min"/> to its subject out to that distance (a kart must not fill the frame).</summary>
+    private static Vector3 LimitMin(Vector3 pos, Vector3 subject, float min)
+    {
+        var d = pos - subject;
+        float l = d.Length();
+        if (l >= min) return pos;
+        return subject + (l < 0.05f ? new Vector3(0, 0.4f, 1).Normalized() : d / l) * min;
+    }
+
     /// <summary>Keeps a shot from looking steeply down on its subject (a balloon in the lens, a kart seen from straight above).</summary>
     private static Vector3 LimitElevation(Vector3 pos, Vector3 subject, float maxDeg)
     {
@@ -379,7 +388,7 @@ public partial class PopView
             pos.Y += 0.9f;
             pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.4f);
         }
-        if (!LineOfSight(pos, subject))
+        if (!LineOfSight(pos, subject) || !_scene.ConeClear(pos, subject, 0.9f))
         {
             // still blocked: try a ring of spots around the subject and take the clear one nearest to the wanted position
             Vector3? best = null; float bd = float.MaxValue;
@@ -389,7 +398,7 @@ public partial class PopView
                 float ang = a * Mathf.Tau / 10;
                 var c = subject + new Vector3(Mathf.Sin(ang) * r, r * 0.55f, Mathf.Cos(ang) * r);
                 c = _scene.PushOut(c, subject, 0.8f);
-                if (!LineOfSight(c, subject)) continue;
+                if (!LineOfSight(c, subject) || !_scene.ConeClear(c, subject, 0.9f)) continue;
                 float d = (c - pos).LengthSquared();
                 if (d < bd) { bd = d; best = c; }
             }
@@ -423,7 +432,7 @@ public partial class PopView
     private void LogCameraStats()
     {
         if (_statFrames == 0) return;
-        string per = string.Join(", ", _shotStats.OrderByDescending(x => x.Value.Frames).Select(x => $"{x.Key} {x.Value.SumFrac / Math.Max(1, x.Value.Frames) * 100:0}% ({x.Value.Frames})"));
+        string per = string.Join(", ", _shotStats.OrderByDescending(x => x.Value.Frames).Select(x => $"{x.Key} {x.Value.SumFrac / Math.Max(1, x.Value.Frames) * 100:0}% ({x.Value.Frames}, <8%: {x.Value.Under8 * 100 / Math.Max(1, x.Value.Frames)}%, occ: {x.Value.Occluded * 100 / Math.Max(1, x.Value.Frames)}%)"));
         Log.Info("pop", $"camera stats: fallbacks={_fbCount} frames={_statFrames} wide={_statWide * 100.0 / _statFrames:0.0}% subjectFrames={_statSubjectFrames} " +
             $"subject<8%={_statUnder8 * 100.0 / Math.Max(1, _statSubjectFrames):0.0}% occluded={_statOccluded * 100.0 / Math.Max(1, _statSubjectFrames):0.00}% | avg subject height per shot: {per}");
     }

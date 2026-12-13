@@ -213,7 +213,7 @@ public partial class PopView
 
     private void PopEventSnap(string kind)
     {
-        if (_eventSnaps.TryGetValue(kind, out double at) && at < 0) _eventSnaps[kind] = Age + 1.2;
+        if (_eventSnaps.TryGetValue(kind, out double at) && at < 0) _eventSnaps[kind] = Age + (kind == "end" ? 0.35 : 1.2);
     }
 
     // ------------------------------------------------------------------ every frame
@@ -398,7 +398,7 @@ public partial class PopView
         var pose2 = _repRigs.Compute(rin, dt);
         var subjPt = new Vector3(sa.Value.X, sa.Value.Y + 1.2f, sa.Value.Z);
         var look = ClampLook(new Vector3(pose2.Look.X, pose2.Look.Y, pose2.Look.Z), subjPt, 3.2f);
-        var pos2 = ClearCamera(LimitElevation(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, 10f), subjPt, 38), subjPt);
+        var pos2 = ClearCamera(LimitElevation(LimitMin(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, 10f), subjPt, 5.2f), subjPt, 38), subjPt);
         // never sit inside another kart
         foreach (var ks in _repState)
         {
