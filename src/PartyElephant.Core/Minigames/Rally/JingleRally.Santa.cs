@@ -10,7 +10,7 @@ namespace PartyElephant.Core.Minigames;
 public partial class JingleRally
 {
     /// <summary>Sleigh height above the highest road under it (m) and its speed (m/s).</summary>
-    public const float SantaAltitude = 24f, SantaSpeed = 45f;
+    public const float SantaAltitude = 24f, SantaSpeed = 32f;      // just ahead of the field, a stately pass rather than a streak
     /// <summary>The landing stretch, in metres ahead of the reference kart, and the path's span around it.</summary>
     public const float SantaLandFrom = 180f, SantaLandTo = 400f, SantaPathBack = 40f, SantaPathAhead = 440f;
     /// <summary>No pass starts when the leader has less than this left to the flag, or less than this many seconds of the finish countdown.</summary>
