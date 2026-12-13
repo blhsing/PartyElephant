@@ -28,6 +28,7 @@ public partial class JingleRally
         float topFrac = level switch { BotSkill.Easy => 0.78f + 0.1f * skill, BotSkill.Normal => 0.86f + 0.12f * skill, BotSkill.Hard => 0.97f, _ => 1f };
         float gripUse = 0.66f + 0.31f * Math.Clamp(skill, 0f, 1f);
         bool canDrift = level != BotSkill.Easy && skill >= 0.55f;
+        k.BotAware = level != BotSkill.Easy && skill >= 0.45f;
         double r1 = rng.NextDouble(), r2 = rng.NextDouble();
 
         float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
@@ -88,6 +89,15 @@ public partial class JingleRally
         float vt = MathF.Max(m.ProfileAt(prof, s + 0.25f * speed) * rb, JumpFloor(k, m, s));
         vt = RouteSpeed(k, m, s, vt, gripUse, topFrac);
         vt = ElementSpeed(k, m, s, vf, vt, skill, level, out bool hold);
+        // speed strips: while on a boost strip (and its afterglow) the target rises to the raised cap, as far as the corners ahead allow; the speed that is left
+        // over afterwards is coasted off instead of braked unless a corner needs it. Never near a jump (those have their own floor).
+        if (k.Strip.Ticks > 0) k.BotStripMem = 150; else if (k.BotStripMem > 0) k.BotStripMem--;
+        if (k.BotStripMem > 0 && JumpFloor(k, m, s) <= 0f)
+        {
+            float env = BrakeEnvelope(m, prof, s);
+            if (k.Strip.Boosting) vt = MathF.Max(vt, MathF.Min(vt * k.Strip.Mult, env));
+            else if (vf > vt * 1.08f && vf <= env * 1.02f) vt = vf;
+        }
         bool acc = vf < vt && !hold;
         bool brake = (vf > vt * 1.08f && vf > 9f) || (hold && vf > 0.6f);
         if (hold && vf <= 0.6f) { acc = false; brake = false; }
@@ -168,14 +178,14 @@ public partial class JingleRally
                     return rt.LinePoint(tr.S + ld);
                 }
             }
-            return m.LinePoint(s + ld);
+            return StripLinePoint(k, m, s + ld);
         }
         // on a shortcut
         if (k.BotChoice[m.PieceIndex] == -1 && s < RallyTrackModel.MouthLength)
             return _m.LinePoint(m.MasterS(s) + ld);       // wandered in by accident: back to the main line
         float target = s + ld;
         if (target > m.Length) return _m.LinePoint(m.ToS + (target - m.Length));
-        return m.LinePoint(target);
+        return StripLinePoint(k, m, target);
     }
 
     /// <summary>Decides, once per pass, whether the bot takes each shortcut ahead: by skill and the shortcut's risk (Easy hardly ever, Expert most of the time), a boost in hand helps.</summary>
@@ -334,5 +344,91 @@ public partial class JingleRally
         }
         _ = pos;
         return vt;
+    }
+}
+
+// Bots and speed strips: a bot bends its racing line toward a boost strip (when that costs at most 1.2 m of sideways shift per 25 m of road) and
+// away from a slow strip that covers its line (to the nearer clear side, if there is one), and plans its braking with the raised or lowered cap.
+public partial class JingleRally
+{
+    private readonly Dictionary<RallyTrackModel, RallyElementRt[]> _stripEls = new();
+
+    private RallyElementRt[] StripsOf(RallyTrackModel m)
+    {
+        lock (_stripEls)
+        {
+            if (!_stripEls.TryGetValue(m, out var a))
+                _stripEls[m] = a = m.Elements.Where(e => e.Kind is RallyElementKind.BoostStrip or RallyElementKind.SlowStrip).ToArray();
+            return a;
+        }
+    }
+
+    /// <summary>Highest speed (m/s) from which the kart can still brake for the corners ahead (the profile, with a braking rate a little under the kart's).</summary>
+    private float BrakeEnvelope(RallyTrackModel m, float[] prof, float s)
+    {
+        float env = 99f;
+        foreach (float d in new[] { 6f, 12f, 20f, 30f, 45f, 60f, 80f })
+        {
+            float v = m.ProfileAt(prof, s + d);
+            env = MathF.Min(env, MathF.Sqrt(v * v + 2f * 14f * d));
+        }
+        return env;
+    }
+
+    private static float RelAhead(RallyTrackModel m, float to, float from)
+    {
+        float d = to - from;
+        if (!m.IsOpen) d -= MathF.Round(d / m.Length) * m.Length;
+        return d;
+    }
+
+    /// <summary>The lateral offset the bot wants at arc length <paramref name="s"/>: its racing line, bent for strips.</summary>
+    private float BotOffset(RallyTrackModel m, float s, bool aware)
+    {
+        float off = m.LineOffset(s);
+        var strips = StripsOf(m);
+        if (strips.Length == 0 || !aware) return off;
+        float shiftSum = 0f;
+        foreach (var e in strips)
+        {
+            float toStart = RelAhead(m, e.S0, s), toEnd = RelAhead(m, e.S1, s);
+            if (toStart > 100f || toEnd < -18f) continue;
+            float half = e.Half;
+            float lo = e.LatMin * half + 1.3f, hi = e.LatMax * half - 1.3f;
+            if (hi < lo) { lo = hi = e.LatMid * half; }
+            float limit = half - 2.6f;
+            float line = m.LineOffset(e.Smid);
+            float shift;
+            if (e.Kind == RallyElementKind.BoostStrip)
+            {
+                float want = Math.Clamp(line, lo, hi);
+                shift = Math.Clamp(want, -limit, limit) - line;
+            }
+            else
+            {
+                if (line < lo - 1.2f || line > hi + 1.2f || e.LatMax - e.LatMin >= 1.8f) continue;     // the line does not touch it, or it covers the whole road
+                float left = e.LatMin * half - 1.8f, right = e.LatMax * half + 1.8f;
+                bool okL = left >= -limit, okR = right <= limit;
+                if (!okL && !okR) continue;
+                float sl = left - line, sr = right - line;
+                shift = !okR || (okL && MathF.Abs(sl) <= MathF.Abs(sr)) ? sl : sr;
+            }
+            float run = MathF.Max(25f, MathF.Abs(shift) / 1.2f * 25f);
+            if (run > 75f) continue;                 // too far across the road to be worth it
+            float w = toStart > 0f ? 1f - toStart / run : toEnd >= 0f ? 1f : 1f + toEnd / 18f;
+            if (w <= 0f) continue;
+            if (MathF.Abs(shift * w) > MathF.Abs(shiftSum)) shiftSum = shift * w;
+        }
+        return off + shiftSum;
+    }
+
+    private (float X, float Z) StripLinePoint(Kart k, RallyTrackModel m, float s)
+    {
+        var strips = StripsOf(m);
+        if (strips.Length == 0) return m.LinePoint(s);
+        bool aware = k.BotAware;
+        if (!aware) return m.LinePoint(s);
+        var p = m.PositionAt(s, BotOffset(m, s, true));
+        return (p.X, p.Z);
     }
 }

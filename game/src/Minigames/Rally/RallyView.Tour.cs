@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Godot;
+using PartyElephant.Core.Minigames;
+
+namespace PartyElephant.Game.Minigames;
+
+/// <summary>
+/// Test hook <c>--rally-tour</c> (with <c>--rally-tour-dir=DIR</c>, <c>--rally-tour-sec=2.2</c>, <c>--rally-tour-nohud</c>, <c>--rally-tour-only=a,b</c>):
+/// puts the broadcast camera at a list of stops generated from the track data (every section from the side of the road and from behind a
+/// kart's height, every landmark from the front, every shortcut fork, the start line), saves a PNG at each and quits after the last. Used to
+/// review the dressing in both languages; never active in a normal game.
+/// </summary>
+public partial class RallyView
+{
+    private sealed record TourStop(string Label, Vector3 Pos, Vector3 Look, float Fov);
+    private List<TourStop>? _tour;
+    private int _tourIx = -1;
+    private double _tourT, _tourDwell = 2.2;
+    private string _tourDir = "";
+    private bool _tourShot;
+
+    private void TourStart()
+    {
+        if (!Args.Has("rally-tour") || _scene is null || _model is null) return;
+        var up = Vector3.Up;
+        var m = _model;
+        var stops = new List<TourStop>();
+        Vector3 P(float s, float d, float y = 0) { var p = m.PositionAt(s, d); return new Vector3(p.X, p.Y + y, p.Z); }
+        Vector3 T(float s) { var p = m.PositionAt(s, 0); return new Vector3(p.Tx, 0, p.Tz); }
+        stops.Add(new("start", P(m.StartS - 38, m.PositionAt(m.StartS, 0).Half + 7, 3.2f), P(m.StartS + 6, 0, 3f), 62));
+        // close-ups: powder on the verge, a drift against a prop, flakes in front of the lens
+        {
+            float hs = m.PositionAt(m.StartS + 40, 0).Half;
+            stops.Add(new("snow_close", P(m.StartS + 40, hs + 3.2f, 0.75f), P(m.StartS + 52, hs + 5.5f, 0.2f), 55));
+            stops.Add(new("snow_bank", P(m.StartS + 70, hs + 4.5f, 1.2f), P(m.StartS + 78, hs + 4.5f, 0.9f), 50));
+            stops.Add(new("snowfall", P(m.StartS + 20, hs + 2f, 2.4f), P(m.StartS + 60, hs + 9f, 3.2f), 40));
+        }
+        foreach (var sec in m.Data.Sections)
+        {
+            float sa = m.SAtU(sec.U0), sb = m.SAtU(sec.U1 >= m.Data.Points.Length ? m.Data.Points.Length : sec.U1);
+            if (sb < sa) sb = m.Length;
+            float s = sa + (sb - sa) * 0.35f;
+            float half = m.PositionAt(s, 0).Half;
+            float lookAhead = Math.Min(40f, (sb - sa) * 0.5f);
+            stops.Add(new($"{sec.Id}_side", P(s - 6, half + 9.5f, 3.4f), P(s + lookAhead, -half * 0.25f, 1.2f), 62));
+            float s2 = sa + (sb - sa) * 0.6f;
+            stops.Add(new($"{sec.Id}_chase", P(s2, 0, 4.4f) - T(s2) * 13f, P(s2 + 28, 0, 1.6f), 66));
+        }
+        foreach (var l in m.Data.Landmarks)
+        {
+            var front = new Vector3(MathF.Sin(l.Heading), 0, -MathF.Cos(l.Heading));
+            var c = new Vector3(l.X, l.Y, l.Z);
+            stops.Add(new($"lm_{l.Id}", c + front * (l.Height * 1.7f + 12) + up * (l.Height * 0.45f + 4), c + up * (l.Height * 0.42f), 62));
+            var side = new Vector3(front.Z, 0, -front.X);
+            stops.Add(new($"lm_{l.Id}_b", c + (front * 0.5f + side) * (l.Height * 1.5f + 12) + up * (l.Height * 0.3f + 6), c + up * (l.Height * 0.4f), 62));
+        }
+        foreach (var r in m.Routes)
+        {
+            float fork = m.SAtU(r.Route!.FromU);
+            stops.Add(new($"fork_{r.Route!.Id}", P(fork - 46, 0, 4.6f), P(fork + 10, 0, 2f), 66));
+            stops.Add(new($"route_{r.Route!.Id}", r.PositionAt(r.Length * 0.4f, 0).X is var rx ? new Vector3(rx, r.PositionAt(r.Length * 0.4f, 0).Y + 4.5f, r.PositionAt(r.Length * 0.4f, 0).Z) - new Vector3(r.PositionAt(r.Length * 0.4f, 0).Tx, 0, r.PositionAt(r.Length * 0.4f, 0).Tz) * 12f : Vector3.Zero,
+                new Vector3(r.PositionAt(r.Length * 0.4f + 25, 0).X, r.PositionAt(r.Length * 0.4f + 25, 0).Y + 1.6f, r.PositionAt(r.Length * 0.4f + 25, 0).Z), 66));
+        }
+        // an aerial of the whole circuit
+        var mid = new Vector3((_scene.Min.X + _scene.Max.X) / 2, 0, (_scene.Min.Y + _scene.Max.Y) / 2);
+        float ext = Math.Max(_scene.Max.X - _scene.Min.X, _scene.Max.Y - _scene.Min.Y);
+        stops.Add(new("aerial", mid + new Vector3(0, ext * 0.75f, ext * 0.65f), mid, 50));
+        if (Args.Value("rally-tour-only") is { } only)
+        {
+            var keep = only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            stops = stops.Where(s => keep.Any(k => s.Label.Contains(k, StringComparison.OrdinalIgnoreCase))).ToList();
+        }
+        _tour = stops;
+        _tourDir = Args.Value("rally-tour-dir") ?? Path.Combine(Path.GetTempPath(), "rally_tour");
+        Directory.CreateDirectory(_tourDir);
+        _tourDwell = Args.Seconds("rally-tour-sec") ?? 2.2;
+        _tourT = 3.0;                              // let the first frames and the grid settle
+        _tourIx = 0;
+        Log.Info("rally", $"tour: {stops.Count} stops -> {_tourDir}");
+    }
+
+    private void TourUpdate()
+    {
+        if (_tour is null || _tourIx < 0 || _split) return;
+        if (_tourIx >= _tour.Count) return;
+        _tourT -= GetProcessDeltaTime();
+        var s = _tour[_tourIx];
+        _cam.Fov = s.Fov;
+        _cam.LookAtFromPosition(s.Pos, s.Look, Vector3.Up);
+        _cPos = s.Pos; _cLook = s.Look;
+        if (Args.Has("rally-tour-nohud")) Hud2D.Visible = false;
+        if (!_tourShot && _tourT < _tourDwell - 1.3)
+        {
+            _tourShot = true;
+            string lang = I18n.Pick("en", "zh");
+            string path = Path.Combine(_tourDir, $"{lang}_{_tourIx:00}_{s.Label}.png");
+            Screenshot.Instance.SaveTo(path);
+        }
+        if (_tourT <= 0)
+        {
+            _tourIx++; _tourT = _tourDwell; _tourShot = false;
+            if (_tourIx >= _tour.Count) { Log.Info("rally", "tour done"); App.Instance.Quit(); }
+        }
+    }
+}

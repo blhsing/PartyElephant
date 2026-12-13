@@ -23,7 +23,11 @@ public static class EventFeed
         // Jingle Rally (docs/RALLY.md "Events for the director"); the value-dependent kinds are refined in RallySignificance()
         [("rally", "lastCall")] = 0.9f, [("rally", "finish")] = 0.3f, [("rally", "lastLap")] = 0.55f, [("rally", "lap")] = 0.2f,
         [("rally", "overtake")] = 0.3f, [("rally", "crash")] = 0.45f, [("rally", "boost")] = 0.15f, [("rally", "fell")] = 0.6f,
-        [("rally", "bump")] = 0.1f, [("rally", "jump")] = 0.1f, [("rally", "landHard")] = 0.15f, [("rally", "respawn")] = 0.1f,
+        [("rally", "strip")] = 0.1f, [("rally", "bump")] = 0.1f, [("rally", "jump")] = 0.1f, [("rally", "landHard")] = 0.15f, [("rally", "respawn")] = 0.1f,
+        // Jingle Pop (docs/POP.md "Events"); PopSignificance() refines pops and eliminations by cause
+        [("pop", "pop")] = 0.3f, [("pop", "steal")] = 0.5f, [("pop", "elim")] = 0.6f, [("pop", "fall")] = 0.5f, [("pop", "zone")] = 0.5f, [("pop", "shake")] = 0.6f,
+        [("pop", "gremlin")] = 0.3f, [("pop", "reflect")] = 0.45f, [("pop", "bang")] = 0.3f, [("pop", "block")] = 0.15f, [("pop", "shield")] = 0.15f,
+        [("pop", "smash")] = 0.1f, [("pop", "boost")] = 0.1f, [("pop", "strip")] = 0.1f, [("pop", "hazard")] = 0.2f, [("pop", "itemUse")] = 0.1f, [("pop", "landHard")] = 0.1f,
     };
 
     /// <summary>The event kinds of a minigame that the feed scores (for the prefetch planner).</summary>
@@ -42,9 +46,22 @@ public static class EventFeed
         // a landing is only worth a call when it was a hard one
         if (e.K == "land" && (e.V ?? 0) < 6f) return null;
         // a strong hit counts for more
-        if (e.K is "hit" or "shoved" or "pop" && e.V is { } v) sig = Math.Clamp(sig + Math.Min(v / 20f, 0.2f), 0, 1);
+        if (e.K is "hit" or "shoved" or "pop" && gameId != "pop" && e.V is { } v) sig = Math.Clamp(sig + Math.Min(v / 20f, 0.2f), 0, 1);
         if (gameId == "rally") sig = RallySignificance(e, sig);
+        if (gameId == "pop") sig = PopSignificance(e, sig);
         return new BroadcastEvent(gameId, e.K, e.T, e.P, e.P >= 0 ? nameOf(e.P) : null, null, sig);
+    }
+
+    /// <summary>Pop: the value of a pop or an elimination is the cause code (PopCause): a boss-hit like a bomb or a stomp is a better story than a zone tick.</summary>
+    private static float PopSignificance(FrameEvent e, float sig)
+    {
+        int v = (int)MathF.Round(e.V ?? 0f);
+        switch (e.K)
+        {
+            case "pop": return v is 3 or 12 or 13 ? 0.4f : v is 8 or 7 ? 0.15f : 0.3f;
+            case "elim": return v is 8 ? 0.5f : 0.65f;
+            default: return sig;
+        }
     }
 
     /// <summary>Rally: the value says how big it was (finishing place, the place taken, impact speed, drift tier). The feed does

@@ -156,7 +156,7 @@ public static class MinigameRegistry
     /// <summary>Minigames that exist but are not in the default set: the host switches them on in the settings (only on a dev
     /// server until their phone side is built). They are never part of <see cref="Builtin"/>, so every default and every test of
     /// "all minigames" is unchanged.</summary>
-    public static readonly string[] OptIn = ["rally"];
+    public static readonly string[] OptIn = ["rally", "pop"];
 
     /// <summary>Menu order of every minigame the settings can offer: the built-in ones, then the opt-in ones.</summary>
     public static IEnumerable<string> Menu(bool includeOptIn) => includeOptIn ? Builtin.Concat(OptIn) : Builtin;

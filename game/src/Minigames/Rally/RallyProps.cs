@@ -1,0 +1,194 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace PartyElephant.Game.Minigames;
+
+/// <summary>One prop of the rally scene ready for instancing: the full model (<see cref="Near"/>), a cheap stand-in for far away (<see cref="Far"/>).</summary>
+public sealed class RallyProp
+{
+    public string Name = "";
+    public Mesh Near = null!;
+    public Mesh? Far;
+    public Aabb Bounds;
+    /// <summary>True when the model comes from a glb file; false = a coloured primitive stands in (the file is not there yet).</summary>
+    public bool FromGlb;
+    public Vector3 Size => Bounds.Size;
+    public float Height => Bounds.Size.Y;
+    public float Radius => Math.Max(Bounds.Size.X, Bounds.Size.Z) * 0.5f;
+}
+
+/// <summary>
+/// The registry that maps a prop name to a model: <c>res://assets/minigames/rally/{name}.glb</c> when that file imports (flattened by
+/// <see cref="RallyGlb"/> into one surface, so a prop is one draw call), otherwise a coloured primitive from <see cref="Fallbacks"/> (or a plain
+/// box of the nominal size). New art therefore drops in later by adding the glb with the right name, no code change. The names the scene asks
+/// for are listed in docs/RALLY.md ("Prop registry"); <see cref="Report"/> says which are real and which are stand-ins.
+/// </summary>
+public static class RallyProps
+{
+    private static readonly Dictionary<string, RallyProp> Cache = new();
+    private static ShaderMaterial? _prop, _glass, _world, _worldGloss;
+
+    public static ShaderMaterial PropMat => _prop ??= Mg.Mat("rally_prop");
+    public static ShaderMaterial GlassMat => _glass ??= Mg.Mat("rally_prop_alpha");
+    public static ShaderMaterial WorldMat => _world ??= RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f)));
+    public static ShaderMaterial FarMat => _worldGloss ??= RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.03f)));
+
+    /// <summary>Nominal size (w, h, d) of props whose art is still to come: the stand-in box and the placement code use it.</summary>
+    private static readonly Dictionary<string, Vector3> Nominal = new()
+    {
+        ["landmark_santa"] = new(30, 43, 26), ["landmark_factory"] = new(90, 36, 90), ["landmark_tree"] = new(24, 49, 24),
+        ["landmark_sleigh"] = new(14, 6, 22), ["landmark_lodge"] = new(17, 14, 12), ["landmark_bakery"] = new(21, 14, 15),
+        ["elem_launch_pad"] = new(9, 0.4f, 10), ["elem_conveyor"] = new(9, 0.3f, 20), ["elem_disc"] = new(16, 0.4f, 16),
+        ["elem_platform"] = new(9, 0.6f, 10), ["elem_drawbridge"] = new(12, 0.8f, 14), ["elem_trapdoor"] = new(9, 0.4f, 8),
+        ["elem_blade_arm"] = new(0.7f, 0.7f, 4.1f), ["elem_swing_arm"] = new(1.7f, 1.7f, 6.8f), ["elem_cannon"] = new(2.6f, 1.8f, 3),
+        ["elem_icicle"] = new(1.4f, 3.2f, 1.4f), ["elem_gift_hazard"] = new(2.2f, 2.2f, 2.2f), ["sign_fork"] = new(4, 5, 0.5f),
+        ["portal_tunnel"] = new(14, 8, 4), ["lip_ramp"] = new(12, 2, 3), ["crowd_person"] = new(0.7f, 1.7f, 0.5f),
+        ["deco_bush"] = new(1.6f, 1.2f, 1.6f), ["deco_lantern"] = new(0.5f, 1.8f, 0.5f), ["deco_spruce_bough"] = new(2.4f, 1.6f, 2.4f),
+        ["deco_pylon"] = new(1.2f, 6, 1.2f),
+    };
+
+    private static readonly Dictionary<string, Func<MgMesh>> Fallbacks = new()
+    {
+        ["deco_fir_large"] = () => new MgMesh().Pine(Vector3.Zero, 8f, 3f, Mg.DeepPine),
+        ["deco_fir_medium"] = () => new MgMesh().Pine(Vector3.Zero, 4.5f, 1.9f, Mg.Pine),
+        ["deco_fir_small"] = () => new MgMesh().Pine(Vector3.Zero, 2.5f, 1.2f, Mg.Pine),
+        ["prop_candy_cane_tree"] = () => new MgMesh().CandyCane(Vector3.Zero, 8f, 0.4f),
+        ["prop_snowman"] = () =>
+        {
+            var m = new MgMesh();
+            m.Sphere(0.85f, new Vector3(0, 0.8f, 0), Mg.Snow, null, 12).Sphere(0.6f, new Vector3(0, 1.9f, 0), Mg.Snow, null, 12).Sphere(0.42f, new Vector3(0, 2.75f, 0), Mg.Snow, null, 12);
+            m.Cyl(0.0f, 0.1f, 0.5f, new Vector3(0, 2.75f, -0.45f), Mg.Tangerine, 8, new Vector3(-90, 0, 0)).Cyl(0.3f, 0.34f, 0.4f, new Vector3(0, 3.3f, 0), Mg.Red, 10);
+            return m;
+        },
+        ["prop_present"] = () => new MgMesh().Gift(Vector3.Zero, new Vector3(2.4f, 2.4f, 2.4f), Mg.Red, Mg.Gold),
+        ["deco_present_pile"] = () => new MgMesh().Gift(new Vector3(-0.5f, 0, 0), new Vector3(1.4f, 1.1f, 1.4f), Mg.Pine, Mg.Gold).Gift(new Vector3(0.7f, 0, 0.2f), new Vector3(1f, 1.4f, 1f), Mg.Red, Mg.Snow).Gift(new Vector3(0, 1.1f, 0), new Vector3(0.9f, 0.7f, 0.9f), Mg.Ice, Mg.Snow, 30),
+        ["deco_lamp_post"] = () => new MgMesh().Cyl(0.09f, 0.14f, 4.2f, new Vector3(0, 2.1f, 0), new Color("2A2140"), 8).Sphere(0.3f, new Vector3(0, 4.3f, 0), Mg.Gold, null, 10),
+        // a soft drift to stand props in: three overlapping pillows of fresh powder, unit radius
+        ["fx_snow_mound"] = () => new MgMesh().Sphere(1f, new Vector3(0, 0.02f, 0), new Color("F1F6FF"), new Vector3(1f, 0.26f, 1f), 14)
+            .Sphere(0.62f, new Vector3(0.55f, 0.0f, 0.35f), new Color("E9F0FC"), new Vector3(1f, 0.3f, 0.9f), 12).Sphere(0.55f, new Vector3(-0.5f, 0.0f, -0.45f), new Color("F5F9FF"), new Vector3(1f, 0.3f, 1f), 12),
+        ["deco_snow_rock"] = () => new MgMesh().Sphere(1f, new Vector3(0, 0.5f, 0), new Color("C9D3E6"), new Vector3(1.2f, 0.65f, 0.9f), 10),
+        ["deco_snowbank_long"] = () => new MgMesh().Sphere(1f, new Vector3(0, 0.2f, 0), Mg.Snow, new Vector3(3f, 0.5f, 1.1f), 12),
+        ["deco_snowbank_corner"] = () => new MgMesh().Sphere(1f, new Vector3(0, 0.2f, 0), Mg.Snow, new Vector3(3.3f, 0.5f, 3.3f), 12),
+        ["deco_cottage_lit"] = Cottage, ["prop_cottage"] = Cottage,
+        ["deco_wreath_big"] = () => new MgMesh().Torus(0.2f, 1.3f, new Vector3(0, 1.8f, 0), Mg.DeepPine, new Vector3(90, 0, 0), 20, 8),
+        ["deco_garland_lights"] = () => new MgMesh().Box(new Vector3(8f, 0.15f, 0.15f), new Vector3(0, 2.8f, 0), Mg.DeepPine),
+        ["deco_banner_pole"] = () => new MgMesh().Cyl(0.08f, 0.1f, 7f, new Vector3(0, 3.5f, 0), Mg.Cream, 8).Box(new Vector3(1.4f, 3f, 0.05f), new Vector3(0.8f, 5.3f, 0), Mg.Red),
+        ["deco_candle_cluster"] = () => new MgMesh().Cyl(0.18f, 0.18f, 1f, new Vector3(0, 0.5f, 0), Mg.Cream, 8).Sphere(0.12f, new Vector3(0, 1.1f, 0), Mg.Gold, null, 6),
+        ["deco_ice_sculpture"] = () => new MgMesh().Cyl(0.05f, 0.9f, 2.2f, new Vector3(0, 1.1f, 0), new Color("BDE6FF"), 6),
+        ["deco_frozen_pond"] = () => new MgMesh().Cyl(3.2f, 3.4f, 0.12f, new Vector3(0, 0.06f, 0), new Color("A6D8F5"), 20),
+        ["crowd_person"] = Person,
+        ["deco_bush"] = () => new MgMesh().Sphere(0.8f, new Vector3(0, 0.5f, 0), Mg.DeepPine, new Vector3(1, 0.7f, 1), 8).Sphere(0.5f, new Vector3(0.4f, 0.8f, 0.1f), Mg.Frost, new Vector3(1, 0.5f, 1), 8),
+        ["deco_lantern"] = () => new MgMesh().Cyl(0.04f, 0.05f, 1.6f, new Vector3(0, 0.8f, 0), Mg.WoodDark, 6).Box(new Vector3(0.34f, 0.44f, 0.34f), new Vector3(0, 1.8f, 0), Mg.Gold),
+        ["deco_spruce_bough"] = () => new MgMesh().Cyl(0.02f, 1.1f, 0.9f, new Vector3(0, 0.45f, 0), Mg.DeepPine, 10).Cyl(0.02f, 0.7f, 0.6f, new Vector3(0, 0.85f, 0), Mg.Frost, 10),
+    };
+
+    private static MgMesh Cottage()
+    {
+        var m = new MgMesh();
+        m.Box(new Vector3(6, 3.4f, 4.6f), new Vector3(0, 1.7f, 0), new Color("B5703B"));
+        m.Box(new Vector3(6.5f, 0.35f, 5.1f), new Vector3(0, 3.5f, 0), Mg.Snow);
+        for (int k = 0; k < 3; k++) m.Box(new Vector3(6.2f - k * 1.9f, 0.9f, 4.9f - k * 1.5f), new Vector3(0, 3.9f + k * 0.8f, 0), k % 2 == 0 ? Mg.Berry : Mg.Snow);
+        m.Box(new Vector3(1.0f, 1.8f, 0.2f), new Vector3(0, 0.9f, -2.35f), Mg.WoodDark);
+        m.Box(new Vector3(1.1f, 1.0f, 0.12f), new Vector3(-1.9f, 1.9f, -2.33f), Mg.Gold).Box(new Vector3(1.1f, 1.0f, 0.12f), new Vector3(1.9f, 1.9f, -2.33f), Mg.Gold);
+        return m;
+    }
+
+    private static MgMesh Person()
+    {
+        var m = new MgMesh();
+        m.Cyl(0.22f, 0.3f, 0.95f, new Vector3(0, 0.62f, 0), Mg.Cream, 8);          // coat (tinted by the instance colour)
+        m.Sphere(0.22f, new Vector3(0, 1.3f, 0), new Color("FFD7B8"), null, 8);
+        m.Cyl(0.0f, 0.24f, 0.4f, new Vector3(0, 1.6f, 0), Mg.Red, 8).Sphere(0.07f, new Vector3(0, 1.82f, 0), Mg.Snow, null, 6);
+        m.Cyl(0.05f, 0.05f, 0.5f, new Vector3(-0.3f, 1.1f, 0), Mg.Cream, 5, new Vector3(0, 0, 30)).Cyl(0.05f, 0.05f, 0.5f, new Vector3(0.3f, 1.1f, 0), Mg.Cream, 5, new Vector3(0, 0, -30));
+        return m;
+    }
+
+    /// <summary>Colours of the stand-in boxes for the named art that is still missing (landmarks and element parts).</summary>
+    private static Color StandInColor(string name) => name switch
+    {
+        _ when name.StartsWith("landmark_santa") => Mg.Red,
+        _ when name.StartsWith("landmark_tree") => Mg.Pine,
+        _ when name.StartsWith("landmark_factory") => new Color("B9D9F0"),
+        _ when name.StartsWith("landmark_") => Mg.Wood,
+        "elem_launch_pad" => Mg.Gold, "elem_conveyor" => new Color("8E96A8"), "elem_disc" => new Color("A9B2C4"),
+        "elem_drawbridge" or "elem_platform" or "elem_trapdoor" => Mg.Caramel,
+        _ => Mg.Red,
+    };
+
+    /// <summary>The prop called <paramref name="name"/>: a glb of that name when there is one, else a stand-in primitive. Never null.</summary>
+    public static RallyProp Get(string name)
+    {
+        if (Cache.TryGetValue(name, out var p)) return p;
+        p = Make(name);
+        Cache[name] = p;
+        Log.Info("rally", $"prop {name}: {(p.FromGlb ? "glb" : "stand-in primitive")}, {p.Size.X:0.0} x {p.Size.Y:0.0} x {p.Size.Z:0.0} m");
+        return p;
+    }
+
+    public static bool HasArt(string name) => Get(name).FromGlb;
+
+    private static RallyProp Make(string name)
+    {
+        var p = new RallyProp { Name = name };
+        FlatModel? flat = null;
+        try { flat = RallyGlb.Load(name); } catch (Exception e) { Log.Warn("rally", $"prop {name}: {e.Message}"); }
+        if (flat is not null)
+        {
+            p.FromGlb = true;
+            p.Near = flat.Body;
+            flat.ApplyMaterials(PropMat, GlassMat);
+            p.Bounds = flat.Bounds;
+            p.Far = MakeFar(name, flat);
+            return p;
+        }
+        MgMesh m;
+        if (Fallbacks.TryGetValue(name, out var fb)) m = fb();
+        else
+        {
+            var size = Nominal.TryGetValue(name, out var sz) ? sz : new Vector3(2, 2, 2);
+            m = new MgMesh().Box(size, new Vector3(0, size.Y / 2, 0), StandInColor(name));
+        }
+        var mesh = m.Build();
+        mesh.SurfaceSetMaterial(0, WorldMat);
+        p.Near = mesh;
+        p.Bounds = mesh.GetAabb();
+        return p;
+    }
+
+    /// <summary>A few dozen triangles that look like the prop from 100 m: trees become two cones, tall things a tapered box, flat things a slab.</summary>
+    private static ArrayMesh MakeFar(string name, FlatModel f)
+    {
+        var b = f.Bounds;
+        var avg = f.AverageColor.LinearToSrgb();
+        var top = f.TopColor.LinearToSrgb();
+        var m = new MgMesh();
+        float w = Math.Max(0.3f, b.Size.X), d = Math.Max(0.3f, b.Size.Z), h = Math.Max(0.2f, b.Size.Y);
+        var c = new Vector3(b.Position.X + w / 2, b.Position.Y, b.Position.Z + d / 2);
+        if (name.Contains("fir") || name.Contains("candy_cane_tree"))
+        {
+            var g = new Color(avg.R * 0.9f, avg.G * 1.0f, avg.B * 0.95f);
+            m.Cyl(0.03f, Math.Max(w, d) * 0.5f, h * 0.62f, c + new Vector3(0, h * 0.40f, 0), g, 7);
+            m.Cyl(0.02f, Math.Max(w, d) * 0.34f, h * 0.45f, c + new Vector3(0, h * 0.78f, 0), g.Lightened(0.15f), 7);
+        }
+        else if (name.Contains("cottage"))
+        {
+            m.Box(new Vector3(w * 0.9f, h * 0.5f, d * 0.9f), c + new Vector3(0, h * 0.25f, 0), new Color(0.7f, 0.45f, 0.3f));
+            m.Cyl(0.02f, Math.Max(w, d) * 0.62f, h * 0.5f, c + new Vector3(0, h * 0.75f, 0), Mg.Frost, 4, new Vector3(0, 45, 0));
+        }
+        else if (b.Size.Y < 0.4f * Math.Max(w, d)) m.Box(new Vector3(w, h, d), c + new Vector3(0, h / 2, 0), avg);
+        else m.Cyl(Math.Min(w, d) * 0.3f, Math.Min(w, d) * 0.5f, h, c + new Vector3(0, h / 2, 0), avg, 5);
+        var mesh = m.Build();
+        mesh.SurfaceSetMaterial(0, FarMat);
+        return mesh;
+    }
+
+    /// <summary>Which props were asked for and whether they have art (for the log and docs).</summary>
+    public static string Report()
+    {
+        var real = Cache.Values.Where(p => p.FromGlb).Select(p => p.Name).OrderBy(x => x);
+        var fake = Cache.Values.Where(p => !p.FromGlb).Select(p => p.Name).OrderBy(x => x);
+        return $"glb: {string.Join(", ", real)}; stand-in primitives: {string.Join(", ", fake)}";
+    }
+}

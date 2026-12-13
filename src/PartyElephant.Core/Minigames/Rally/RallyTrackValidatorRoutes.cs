@@ -76,6 +76,19 @@ public static class RallyTiming
                         t += len / MathF.Max(v + e.Speed, 6f) - len / v; break;
                     }
                 case RallyElementKind.LaunchPad: t -= 0.1f * e.Strength; break;
+                case RallyElementKind.BoostStrip:
+                    {
+                        // the time a driver gains on the strip: length at 22 m/s times (1 - 1/mult); a partial-width strip is a choice, the sloppy driver gets half
+                        float share = Math.Clamp((e.LatMax - e.LatMin) * 0.75f, 0.3f, 1f);
+                        t -= (e.S1 - e.S0) / 22f * (1f - 1f / e.Mult) * (skilled ? share : 0.5f * share); break;
+                    }
+                case RallyElementKind.SlowStrip:
+                    {
+                        // a partial-width strip is avoided by a skilled driver (a little lost to the line change); a sloppy one drives through
+                        bool full = e.LatMax - e.LatMin >= 1.8f;
+                        float cost = (e.S1 - e.S0) / 22f * (1f / e.Mult - 1f);
+                        t += full ? cost : skilled ? 0.1f * cost + 0.1f : 0.7f * cost; break;
+                    }
                 case RallyElementKind.BoostRing: t -= 0.3f * e.Strength * e.Seconds * 0.25f; break;
             }
         }
@@ -270,6 +283,16 @@ public static partial class RallyTrackValidator
                     break;
                 }
             case RallyElementKind.GiftBox: Rng("radius", 0.8f, 2.5f, 1.3f); Rng("respawn", 3f, 30f, 8f); break;
+            case RallyElementKind.BoostStrip:
+            case RallyElementKind.SlowStrip:
+                {
+                    float mult = el.V("mult", SpeedStrips.DefaultMult(el.Kind ?? ""));
+                    if (!SpeedStrips.MultInRange(el.Kind, mult))
+                        err($"{at}.values.mult: {mult} outside " + (kind == RallyElementKind.BoostStrip ? $"{SpeedStrips.BoostMultMin}..{SpeedStrips.BoostMultMax} (boost strip)" : $"{SpeedStrips.SlowMultMin}..{SpeedStrips.SlowMultMax} (slow strip)"));
+                    float dir = el.V("dir", 1f);
+                    if (dir != -1f && dir != 0f && dir != 1f) err($"{at}.values.dir: {dir} must be 1 (along the road), -1 (against) or 0 (both)");
+                    break;
+                }
         }
     }
 
@@ -537,6 +560,45 @@ public static partial class RallyTrackValidator
         return MathF.Min(r2, 70f);
     }
 
+
+    /// <summary>Speed strips (docs/RALLY_TRACK.md "Speed strips"): 6..120 m long, on solid road, no overlap, boost strips keep clear of jumps, slow strips never close the road.</summary>
+    private static void ValidateStrip(RallyTrack t, RallyTrackModel p, RallyElementRt e, string at, Action<string> err)
+    {
+        float len = e.S1 - e.S0;
+        if (len < 6f || len > 120f) err($"{at}: a strip is 6..120 m long, this one {len:F0} m");
+        foreach (var g in p.Data.Gaps)
+            if (g.U0 < e.Data.U1 && g.U1 > e.Data.U0) { err($"{at}: crosses the gap u {g.U0}..{g.U1} (a strip needs ground under all of it)"); break; }
+        foreach (var o in p.Elements)
+        {
+            if (o == e || o.Kind is not (RallyElementKind.BoostStrip or RallyElementKind.SlowStrip) || o.Index < e.Index) continue;
+            if (o.S0 < e.S1 && e.S0 < o.S1 && o.LatMin < e.LatMax && e.LatMin < o.LatMax)
+                err($"{at}: overlaps the strip '{o.Data.Id}' (strips may not overlap)");
+        }
+        if (e.Kind == RallyElementKind.BoostStrip)
+        {
+            // jumps: the approach speed is already planned for (RallyJump.MaxSpeed), so a strip in front of a jump must be mild and end well before the lip
+            var starts = new List<float>();
+            foreach (var r in p.Data.Ramps) starts.Add(p.SAtU(r.U0));
+            foreach (var g in p.Data.Gaps) if (!p.Data.Ramps.Any(r => MathF.Abs(r.U1 - g.U0) < 0.01f)) starts.Add(p.SAtU(g.U0));
+            foreach (var x in p.Elements) if (x.Kind == RallyElementKind.LaunchPad) starts.Add(x.S0);
+            foreach (float js in starts)
+            {
+                float ahead = js - e.S0;
+                if (!p.IsOpen) ahead = p.WrapS(ahead);
+                if (ahead < 0f || ahead > len + 60f) continue;
+                if (js - e.S1 < 10f && js > e.S0 - 0.01f) { err($"{at}: ends {js - e.S1:F0} m before a jump (ramp, gap or launch pad at {js:F0} m); a boost strip must end at least 10 m before the lip"); break; }
+                if (e.Mult > 1.25f) { err($"{at}: mult {e.Mult} within 60 m before a jump; at most 1.25 there (the landing is planned for {RallyJump.MaxSpeed} m/s)"); break; }
+            }
+        }
+        else
+        {
+            bool full = e.LatMin <= -0.99f && e.LatMax >= 0.99f;
+            if (full && e.Data.Route == "" && len > 40f) err($"{at}: a slow strip across the whole width of the main road may be at most 40 m long (use part of the width, or put it on a shortcut)");
+            if (full)
+                foreach (var c in p.Data.Checkpoints)
+                    if (c.U > e.Data.U0 - 0.01f && c.U < e.Data.U1 + 0.01f) { err($"{at}: closes the whole road over the checkpoint at u={c.U}; keep a clear lane at a checkpoint"); break; }
+        }
+    }
     private static void ValidateElementsBaked(RallyTrack t, RallyTrackModel p, string label, Action<string> err)
     {
         foreach (var e in p.Elements)
@@ -571,6 +633,7 @@ public static partial class RallyTrackValidator
                 if (e.Length > e.Half * 2f + 6f) err($"{at}: the arm ({e.Length:F0} m) is longer than the road is wide plus 6 m");
             }
             if (e.Kind == RallyElementKind.Conveyor && MathF.Abs(e.Speed) > 12f && e.S1 - e.S0 > 40f) err($"{at}: a belt faster than 12 m/s may not be longer than 40 m");
+            if (e.Kind is RallyElementKind.BoostStrip or RallyElementKind.SlowStrip) ValidateStrip(t, p, e, at, err);
         }
     }
 }

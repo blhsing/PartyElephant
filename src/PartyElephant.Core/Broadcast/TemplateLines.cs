@@ -55,6 +55,18 @@ public static class TemplateLines
         ["rally.fell"] = ["{name}飛出賽道了！等小精靈接回來！", "啊！{name}掉下去了！好可惜！", "{name}衝過頭掉出去了！"],
         ["rally.idle"] = ["小提醒：轉彎時同時按油門和煞車，就會漂移喔！", "漂移放開的時候會加速，記得抓時機！", "別貼著邊邊跑，掉下去會浪費好幾秒！"],
 
+        ["pop.start"] = ["叮噹爆爆樂開打！守好你的三顆氣球！", "氣球大戰開始！戳破別人，保護自己！"],
+        ["pop.pop"] = ["{name}的氣球被戳破一顆！", "啪！{name}少了一顆氣球！", "{name}挨了一下，氣球破掉了！"],
+        ["pop.steal"] = ["{name}搶走了別人的氣球！", "漂亮！{name}一撞就把氣球搶過來！"],
+        ["pop.elim"] = ["{name}的氣球全破了，淘汰！", "{name}出局了！變成發條小怪獸去報仇！", "再見啦{name}！最後一顆也破了！"],
+        ["pop.fall"] = ["{name}掉下平台了！氣球也破了一顆！", "啊！{name}摔出去了！", "{name}踩空掉下去，小精靈把他接回來！"],
+        ["pop.zone"] = ["熱可可漲上來了！大家往中間靠！", "外圈要被淹沒了，快往裡面跑！"],
+        ["pop.shake"] = ["地震啦！雪花球被搖晃了！大家抓穩！", "大手搖雪花球！一切都在飄！"],
+        ["pop.gremlin"] = ["{name}變成發條小怪獸，專門來找麻煩！", "小怪獸{name}出動了！大家小心！"],
+        ["pop.reflect"] = ["{name}的鏡子星星把攻擊彈回去了！", "反彈！{name}原封不動奉還！"],
+        ["pop.bang"] = ["禮物炸彈爆炸了！", "轟！{name}的禮物炸彈開花了！"],
+        ["pop.idle"] = ["小提醒：從上面跳下去踩人，也能搶氣球喔！", "只剩一顆氣球的時候，躲起來撿道具箱！", "掉進外圈的熱可可會被扣氣球，往中間靠！"],
+
         ["*.winner"] = ["恭喜{name}拿下這一局！太猛了！", "{name}奪冠！掌聲在哪裡！", "第一名是{name}！太精彩了！"],
         ["*.react"] = ["哈哈，這也太精彩了吧！", "哇，我看得都緊張了！", "好可惜喔，但是好好看！", "這波真的太扯了！"],
         // instant replays (highlight layer): the call that starts one, and the colour host's short review right after it
@@ -117,6 +129,18 @@ public static class TemplateLines
         ["rally.lastCall"] = ["Someone is over the line! The countdown is on, chase!", "First across! Everyone else has thirty seconds!"],
         ["rally.fell"] = ["{name} flies off the track! The elves are coming!", "Oh! {name} has fallen off! So close!", "{name} overcooks it and drops off the edge!"],
         ["rally.idle"] = ["Tip: hold gas and brake while turning to drift!", "Let go of a drift to get a boost, so time it well!", "Keep off the edges, a fall costs you seconds!"],
+
+        ["pop.start"] = ["Jingle Pop is on! Guard your three balloons!", "Balloon battle begins! Pop theirs, protect yours!"],
+        ["pop.pop"] = ["{name} loses a balloon!", "Pop! {name} is down a balloon!", "{name} takes a hit and a balloon bursts!"],
+        ["pop.steal"] = ["{name} steals a balloon!", "Lovely! {name} rams in and takes one!"],
+        ["pop.elim"] = ["{name} is out of balloons!", "{name} is knocked out and comes back as a clockwork gremlin!", "Goodbye {name}! That was the last one!"],
+        ["pop.fall"] = ["{name} drops off the platform and loses a balloon!", "Oh! {name} tumbles off the edge!", "{name} misses the ground and the elves carry them back!"],
+        ["pop.zone"] = ["The hot cocoa is rising! Everybody toward the middle!", "The outer ring is flooding, run inwards!"],
+        ["pop.shake"] = ["Earthquake! The snow globe is being shaken, hold on!", "The giant hand shakes the globe and everything floats!"],
+        ["pop.gremlin"] = ["{name} is a clockwork gremlin now, looking for trouble!", "Gremlin {name} is on the loose, watch out!"],
+        ["pop.reflect"] = ["{name} bounces the attack straight back with a mirror star!", "Reflected! {name} sends it right back!"],
+        ["pop.bang"] = ["The present bomb goes off!", "Boom! {name}'s present bomb blows!"],
+        ["pop.idle"] = ["Tip: land on top of a rival to steal a balloon!", "Down to one balloon? Hide and grab an item box!", "The cocoa in the outer ring costs balloons, stay inside!"],
 
         ["*.winner"] = ["Congratulations {name} for winning this round! Superb!", "{name} takes the crown! Where is the applause!", "First place goes to {name}! What a show!"],
         ["*.react"] = ["Ha, that was amazing!", "Wow, I'm on the edge of my seat!", "What a pity, but so good to watch!", "That one was wild!"],

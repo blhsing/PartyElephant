@@ -602,7 +602,7 @@ frame small (≈ 6.6 KB).
 
 ### rally — `RallyFrame` (Jingle Rally, 叮噹飆車; registered and opt-in: not in `MinigameRegistry.Builtin`, so off by default; the settings list offers it only on a dev server or when already selected, `MinigameRegistry.OptIn` and `Menu`)
 ```
-{ t, tm, laps, trk, night, mir, fc, k: [ { id, x, y, z, h, pt, sp, sl, s, dt, bo, lp, pl, ft, car, gh } ], ev }
+{ t, tm, laps, trk, night, mir, fc, k: [ { id, x, y, z, h, pt, sp, sl, s, dt, bo, lp, pl, ft, car, gh, rt, tk, st } ], ev }
 ```
 - World as elsewhere: X right, Z down on the map (north = −Z), Y up. `h` heading in radians (0 = north, clockwise
   positive), `pt` pitch (nose up positive), `sp` speed m/s, `sl` slip = heading minus travel direction.
@@ -617,7 +617,8 @@ frame small (≈ 6.6 KB).
   `lastLap` (final lap begins), `finish` (`v` = finishing place), `lastCall` (first finisher; the countdown starts),
   `overtake` (`v` = the new place; only when held for 0.75 s, 3 s cooldown per kart), `crash` (wall hit; only on tracks that still have walls, `v` impact m/s,
   only ≥ 9), `bump` (kart–kart, `v` closing speed ≥ 3.5, `p` the lighter kart), `boost` (`v` drift tier 1..3, 0 = pad or
-  landing), `jump` (`v` air seconds), `landHard` (`v` impact), `fell`, `respawn`, `quit`, `end`.
+  landing), `jump` (`v` air seconds), `landHard` (`v` impact), `fell`, `respawn`, `quit`, `end`, `strip` (a speed strip took effect: `v` 1 = boost strip, 2 = slow strip; once per entry, 60 tick cooldown).
+- **Speed strips**: `st` on every kart of the frame and `St` in the own record of the phone view (`st`): 0 none, 1 boost strip (top speed x 1.15..1.45 while on it plus 0.5 s), 2 slow strip (x 0.45..0.85, plus 0.3 s). Haptics on entry: `boost` 0.4 (boost strip), `bump` 0.3 (slow strip). Both fields are additive and default 0.
 - Haptics: `boost` on a drift release, `drift` at each tier, `hit` on a wall, `bump` on a kart, `land` on a hard landing, `tap` on a respawn, `bell` when the final lap begins and at the flag,
   `win` for the winner. Phone feedback states: `drive`, `drift`, `air`, `fell`, `respawn`, `finished`, `won`, `out`,
   `spectate`; `progress` = race progress 0..1, `level` = speed / top speed, `detail` = [place, lap, laps, signed drift
@@ -629,6 +630,19 @@ frame small (≈ 6.6 KB).
   distance along the track, `d` lateral offset, `hf` half road width, car, wrong-way 0/1, `gh` 1 while a ghost: no kart-against-kart contact); `near` = the 12 nearest karts
   (`id x y z h sp s car gh`: car index into the six cars, ghost flag) at the full view rate; `far` = everyone else (`id x z`), sent about every 12th message; `trk laps night mir`
   only in the first (full) message of a connection.
+
+### Jingle Pop (`pop`, opt-in)
+
+Details and rules: `docs/POP.md`; arena: `docs/POP_ARENA.md`. World as Rally (X right, Z down, Y up, heading 0 = north, clockwise). Frame events carry an optional `q` (the second player: the attacker of a `pop`, the victim of a `steal`).
+
+TV frame `PopFrame` (`t` tick, `tm` s, `arena` id, `left` s, `zr` open radius, `zn` next radius, `zt` s to next closing (-1 none), `sk` Shake s left, `al` karts alive, `ck` element clock s):
+`k[]` = `{id,x,y,z,h,sp,s,b,car,iv,gh,bo,rm,sh,mi,ho,or,it0,it1,dt,pl}` (`s`: 0 drive, 1 drift, 2 air, 3 falling, 4 carried back, 5 knocked out, 6 gone, 7 gremlin, 8 gremlin out, 9 gremlin wound; `b` balloons; `iv` invulnerable; `gh` ghost; `bo` boosting; `rm` ramming; `sh` shield; `mi` mirror; `ho` holly; `or` orbiting snowballs; `it0/it1` item ids or -1; `dt` drift tier signed; `pl` place now), `bx[]` item boxes up (1) or down (0) in arena order for the player count, `pj[]` = `{ty,o,x,y,z,a,x2,z2}` (`ty` 1 snowball, 2 robin, 3 bomb, 4 slick, 5 fruitcake, 6 firecrackers, 7 cannon ball, 9 ice rink, 10 jack-in-the-box; `a` age 0..1), `br[]` broken ice plate element indexes, `sg[]` smashed solids, `gs[]` shut gates, `ev[]` events.
+
+Phone view `PopView` = `{me, near[], far?, pj[], arena?, tl?}`; `me` = `{x,y,z,h,vx,vy,vz,om,gr,dr,bo,sf,s,b,iv,gh,it[item0,charges0,roulette0,item1,charges1,roulette1],zr,zt,zw,sk,tg,tal,tc,sh,mi,ho,lv,so,wn,inf,pl,al,left,or,st}`
+(`zw` s until your next zone pop, -1 when safe; `tg` player id of the aim target; `tal` talent index 0..5 = sugarRush, groupHug, iceRink, towHook, sootCloud, switcheroo; `tc` talent cooldown s; `wn` bits 1 robin on you, 2 gremlin within 14 m, 4 a ramming rival near, 8 you are in a closing zone; `inf` spare balloon progress 0..1; `st` strip code 0/1/2). `near[]` = the 12 nearest `{id,x,y,z,h,sp,s,b,car,gh,iv,sh,ho}`, `far[]` = `{id,x,z,b,s}` every 12th message or when `full`; `arena` and `tl` (time limit s) on full messages only.
+
+Events (`ev`): pop, steal, elim, fall (v = cause code 1 snowball, 2 robin, 3 bomb, 4 firecracker, 5 holly, 6 fruitcake, 7 hazard, 8 zone, 9 fall, 10 gremlin, 11 ram, 12 stomp, 13 cannon; steal v 1 ram, 2 stomp), respawn, block, shield, reflect, smash, boost, jump, landHard, item, itemUse, itemHit, bang, hazard, zoneWarn, zone, shake, shakeEnd, gate, gateShut, gateOpen, plateCrack, plateBreak, gift, pad, drum, strip, gremlin, gremlinBack, gremFell, gremKill, burst, ramGremlin, wound, inflate, talent, switch, end. Phone feedback hints: `mg.pop.hint`, `mg.pop.lastBalloon`, `mg.pop.gremlin`, `mg.pop.knocked`.
+Settings: `popMinutes` (0 = arena default 210 s, else 2..5) and `popArena` (`snow-globe`).
 
 ## Network (owner: network module)
 

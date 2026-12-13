@@ -91,3 +91,7 @@ are within 0.3 s of the walled circuit. Deliberate corner cuts hugging the end o
 |---|---:|---:|---:|---:|
 | Walls and shoulders (before), standard / mirrored | 51.9 / 52.3 | 44.1 / 44.0 | 43.5 / 43.4 | 42.8 / 42.8 |
 | Verges (after), standard / mirrored | 51.9 / 52.3 | 43.8 / 44.0 | 43.5 / 43.4 | 43.0 / 43.0 |
+
+## Speed strips
+
+Five strips sit in `elements[]`: `candyRun`, `trainRun`, `jumpRun` (mild, 1.2, ends 10+ m before the ramp) and `treeRun` are boost strips on partial width; `syrupAvalanche` is a 0.65 slow strip on the right half of the Avalanche Pass. See RALLY.md "Speed strips".
