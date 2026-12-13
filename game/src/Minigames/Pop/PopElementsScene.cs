@@ -244,20 +244,7 @@ public sealed partial class PopArenaScene
         float R = e.Data.V("radius", 58f);
         int cars = (int)e.Data.V("cars", 6f);
         float dir = e.Data.V("omega", 0.16f) >= 0 ? 1f : -1f;
-        // track: ballast strip, sleepers and two rails (one merged mesh per material)
-        var bal = new MgMesh();
-        bal.Lathe([new Vector2(R - 2.9f, 0.02f), new Vector2(R - 2.3f, 0.13f), new Vector2(R + 2.3f, 0.13f), new Vector2(R + 2.9f, 0.02f)], Vector3.Zero, new Color("5C5750"), 160);
-        AddMi(_geo, "TrackBallast", bal.Build(), PbrLib.Mat("mossyGraniteSnow", true, true, new Color(0.55f, 0.55f, 0.55f)), false);
-        var sl = new MgMesh();
-        int ns = (int)(MathF.Tau * R / 1.6f);
-        for (int i = 0; i < ns; i++)
-        {
-            float a = MathF.Tau * i / ns;
-            sl.Box(new Vector3(4.3f, 0.12f, 0.45f), new Vector3(MathF.Sin(a) * R, 0.2f, -MathF.Cos(a) * R), new Color("5A3E2A"), new Vector3(0, -Mathf.RadToDeg(a) + 90f, 0));
-        }
-        sl.Ring(0.1f, R - 1.55f, new Vector3(0, 0.34f, 0), new Color("B7BDC4"), null, 160, 6);
-        sl.Ring(0.1f, R + 1.55f, new Vector3(0, 0.34f, 0), new Color("B7BDC4"), null, 160, 6);
-        AddMi(_geo, "Rails", sl.Build(), new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.55f, Metallic = 0.4f }, false);
+        BuildRailway(R);   // ballast, sleepers, rails, fishplates, tie plates and spikes (PopRailway.cs)
         if (BuildGlbTrain(e, R, cars, dir)) return;   // the textured steam train (PopTrain.cs); below: the procedural stand-in
         var loco = Prop("trainLoco", new Vector3(0, 0.3f, -R));
         var wagons = MakeInst("trainWagon", Math.Max(1, cars - 1), "Wagons");

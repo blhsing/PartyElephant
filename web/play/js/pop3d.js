@@ -57,7 +57,7 @@ void main() {
 const T1 = 0.4, T2 = 0.7;
 const P = {
   snow: hex('F4F9FF'), deepSnow: hex('CFE3F4'), ice: hex('8FD8FF'), icing: hex('FF9FC4'), boost: hex('FFC93C'), road: hex('3E4149'), paint: hex('E4E6E2'), lineY: hex('E8B53A'), frost: hex('D8E6F0'), red: hex('F2364B'), white: hex('FFF6E5'),
-  cliff: hex('4A4468'), pine: hex('1F9A5A'), pine2: hex('2BB36B'), trunk: hex('7A4B2B'), gold: hex('FFC93C'), dark: hex('2A2433'), steel: hex('B7C2D6'), rock: hex('8E8AA3'),
+  cliff: hex('4A4468'), pine: hex('1F9A5A'), pine2: hex('2BB36B'), trunk: hex('7A4B2B'), gold: hex('FFC93C'), dark: hex('2A2433'), steel: hex('B7C2D6'), ballast: hex('7C7873'), ballastSnow: hex('C9CDD2'), sleeper: hex('4A3628'), railTop: hex('D9DEE4'), rock: hex('8E8AA3'),
   wood: hex('8B5A34'), ginger: hex('C98A5A'), pink: hex('FF7BAC'), blue: hex('38B6FF'), purple: hex('8A5CF6'), cocoa: hex('5A3A28'), rail: hex('5B5470'), skin: hex('F2C9A0'), ground: hex('232A52'),
 };
 // road, snow, deepSnow, ice, icing, boost, verge, mud, slush, oil, jelly (the SURF order of rallytrack.js)
@@ -221,11 +221,19 @@ export function buildArenaGeo(model, detail = 1) {
       case 'press': rectDecal(g, e, y + 0.02, col(P.rail)); break;
       case 'drum': g.cyl(e.r, e.r, 1.1, [e.x, y + 0.55, e.z], col(P.red), 16); g.cyl(e.r * 0.92, e.r * 0.92, 0.1, [e.x, y + 1.12, e.z], col(P.white), 16); break;
       case 'train': {
-        const R = rt.data.values.radius ?? 50, w = rt.data.values.width ?? 5, n = Math.round(Math.PI * 2 * R / 3);
+        // the railway, light (PopRailway.cs): a grey gravel bed with snowy shoulders, dark timber sleepers, two rails (R +- 1.55) with bright tops
+        const R = rt.data.values.radius ?? 50, n = Math.round(Math.PI * 2 * R / 2.4), ns = n * 2, p = (r, a, h) => [Math.sin(a) * r, y + h, -Math.cos(a) * r];
+        const crown = 2.65, foot = 3.6, top = 0.15;
         for (let j = 0; j < n; j++) {
-          const a0 = (j / n) * Math.PI * 2, a1 = ((j + 1) / n) * Math.PI * 2, p = (r, a) => [Math.sin(a) * r, y, -Math.cos(a) * r];
-          quad(g, p(R - w / 2, a0), p(R - w / 2, a1), p(R + w / 2, a1), p(R + w / 2, a0), [0, 1, 0], shade(P.rail, j % 2 ? 0.8 : 1));
-          if (j % 2 === 0) { quad(g, p(R - 1.2, a0), p(R - 1.2, a1), p(R - 0.9, a1), p(R - 0.9, a0), [0, 1, 0], col(P.steel)); quad(g, p(R + 0.9, a0), p(R + 0.9, a1), p(R + 1.2, a1), p(R + 1.2, a0), [0, 1, 0], col(P.steel)); }
+          const a0 = (j / n) * Math.PI * 2, a1 = ((j + 1) / n) * Math.PI * 2;
+          quad(g, p(R - crown, a0, top), p(R - crown, a1, top), p(R + crown, a1, top), p(R + crown, a0, top), [0, 1, 0], shade(P.ballast, j % 3 ? 1 : 0.94));
+          quad(g, p(R - foot, a0, 0), p(R - foot, a1, 0), p(R - crown, a1, top), p(R - crown, a0, top), [0, 1, 0], col(P.ballastSnow));
+          quad(g, p(R + crown, a0, top), p(R + crown, a1, top), p(R + foot, a1, 0), p(R + foot, a0, 0), [0, 1, 0], col(P.ballastSnow));
+          for (const sg of [-1, 1]) quad(g, p(R + sg * 1.55 - 0.06, a0, 0.44), p(R + sg * 1.55 - 0.06, a1, 0.44), p(R + sg * 1.55 + 0.06, a1, 0.44), p(R + sg * 1.55 + 0.06, a0, 0.44), [0, 1, 0], col(P.railTop));
+        }
+        for (let j = 0; j < ns; j++) {
+          const a = (j / ns) * Math.PI * 2, da = 0.15 / R;
+          quad(g, p(R - 2.3, a - da, 0.2), p(R - 2.3, a + da, 0.2), p(R + 2.3, a + da, 0.2), p(R + 2.3, a - da, 0.2), [0, 1, 0], shade(P.sleeper, j % 5 === 2 ? 1.25 : 1));
         }
         break;
       }

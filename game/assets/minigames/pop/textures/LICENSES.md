@@ -7,6 +7,9 @@ Each map keeps the pack's name in lower case: `<id>_color.jpg` (Color), `<id>_no
 | id | ambientCG page | used for |
 |---|---|---|
 | asphalt031 | https://ambientcg.com/view?id=Asphalt031 | plowed asphalt arena floor (downloaded 2026-12-13, mipmapped import) |
+| gravel022 | https://ambientcg.com/view?id=Gravel022 | railway ballast bed of the train loop |
+| wood035 | https://ambientcg.com/view?id=Wood035 | treated wooden railway sleepers |
+| rust009 | https://ambientcg.com/view?id=Rust009 | rusty rail sides, fishplates, tie plates and spikes |
 | snow006 | https://ambientcg.com/view?id=Snow006 | packed snow banks, dusting |
 | snow010a | https://ambientcg.com/view?id=Snow010A | powder snow drifts, fresh snow |
 | ice002 | https://ambientcg.com/view?id=Ice002 | pond and glacier ice |
