@@ -529,6 +529,7 @@ export function createRally3D(opts) {
       }
       spray.update(wdt);
       spray.draw(VP, H, night ? [0.55, 0.6, 0.8] : [0.97, 0.99, 1]);
+      gl.useProgram(prog.p);                     // the spray has its own program: the flame and sparks below need ours back
       sweepT += wdt; if (sweepT > 1) { sweepT = 0; wheels.sweep(); }
     }
 

@@ -233,7 +233,7 @@ public partial class PopView
 
         _hl.Update(dt, _hlField);
         bool shotLive = _hl.Current is { } cs && cs.Priority >= 70;
-        _rd.Update(dt, _simNow, _hlOn && !shotLive);
+        _rd.Update(dt, _simNow, _hlOn && !shotLive && !ItFeaturing);
         _hl.Hold = false;
 
         if (_hl.Current is { } cur && cur.No != _seenShot) { _seenShot = cur.No; _statShots++; HlAnnounce(cur.Cause, bug: true, lowerThird: true); }

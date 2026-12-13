@@ -9,7 +9,7 @@ using PartyElephant.Server.Persistence;
 
 // PartyElephant.Server — authoritative laptop server.
 //   dotnet run --project src/PartyElephant.Server -- --dev --bots 12 --no-network
-// Options: --dev, --bots N, --data <dir>, --no-network, --fresh, --display-port N, --dev-port N, --web <dir>
+// Options: --dev, --bots N, --data <dir>, --no-network, --fresh, --display-port N, --dev-port N, --web <dir>, --pop-itemtest
 
 // Elevated network setup child (`--pe-net-setup …`): must run before anything else starts.
 if (PartyElephant.Net.Setup.NetworkSetupCli.TryRun(args) is int setupExit) Environment.Exit(setupExit);
@@ -34,6 +34,8 @@ if (!options.Dev)
     }
     catch (UnauthorizedAccessException) { singleServer = null; }   // cannot check: run rather than block the party
 }
+// --pop-itemtest (dev): every Jingle Pop match runs the item play-test (src/PartyElephant.Core/Minigames/Pop/JinglePop.ItemTest.cs)
+if (options.PopItemTest) PartyElephant.Core.Minigames.JinglePop.DevItemTest = true;
 var data = new DataStore(options.DataDir);
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions

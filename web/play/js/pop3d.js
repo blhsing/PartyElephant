@@ -16,7 +16,7 @@ import { WheelTracker, SnowSpray } from './kartfx.js';
 import { buildKartGeo, CAR_LOOK, buildWheelGeo } from './rally3d.js';
 import { contains, bounds, armAngleOf, pressStamping, trainCarAngles } from './popmodel.js';
 import { icicleState } from './rallyelements.js';
-import { TY } from './popdrive.js';
+import { TY, FX, fxOrbit } from './popdrive.js';
 import { buildSleighGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { createFullModels, buildDriverGeo } from './models3d.js';
 
@@ -356,6 +356,37 @@ function unitMeshes(gl) {
   u.shadow = mk(sh);
   u.flame = mk(new Geo().cyl(0.02, 0.35, 1.6, [0, 0, 0], [1, 1, 1, T1], 8, [90, 0, 0]));
   u.spark = mk(new Geo().box([0.14, 0.14, 0.14], [0, 0, 0], [1, 1, 1, T1]));
+  // status pieces (as the TV's PopKartRig): the mirror star, a heart (group hug), a mistletoe sprig (magnet)
+  const star = new Geo();
+  for (let i = 0; i < 5; i++) { const a = (i * Math.PI * 2) / 5; star.cyl(0.0, 0.26, 0.62, [Math.sin(a) * 0.42, Math.cos(a) * 0.42, 0], [1, 1, 1, T1], 4, [0, 0, -a / DEG]); }
+  star.sphere(0.3, [0, 0, 0], [1, 1, 1, T1], [1, 1, 0.55], 8); u.star = mk(star);
+  const heart = new Geo(); heart.sphere(0.3, [-0.2, 0.08, 0], [1, 1, 1, T1], [1, 1, 0.6], 8); heart.sphere(0.3, [0.2, 0.08, 0], [1, 1, 1, T1], [1, 1, 0.6], 8);
+  heart.box([0.42, 0.42, 0.3], [0, -0.16, 0], [1, 1, 1, T1], [0, 0, 45]); u.heart = mk(heart);
+  const mist = new Geo();
+  for (let i = 0; i < 6; i++) { const a = (i * Math.PI * 2) / 6; mist.sphere(0.24, [Math.sin(a) * 0.26, -0.1, Math.cos(a) * 0.26], col(P.pine2), [0.5, 0.18, 1.2], 6); }
+  for (let i = 0; i < 4; i++) { const a = (i * Math.PI * 2) / 4 + 0.4; mist.sphere(0.08, [Math.sin(a) * 0.12, -0.02, Math.cos(a) * 0.12], col(P.white), [1, 1, 1], 5); }
+  mist.box([0.5, 0.1, 0.12], [0, 0.12, 0], col(P.red)); mist.cyl(0.02, 0.02, 0.4, [0, 0.35, 0], col(P.white), 4); u.mistletoe = mk(mist);
+  // items in play, shaped and coloured as the TV's PopProjectiles (facing -z)
+  const rb = new Geo();   // a robin: brown back, orange-red breast, round head, yellow beak, fanned tail (the wings are drawn apart, flapping)
+  rb.sphere(0.34, [0, 0, 0.05], col(hex('6B4A3A')), [0.85, 0.8, 1.2], 8);
+  rb.sphere(0.27, [0, -0.05, -0.2], col(hex('E8622C')), [0.9, 0.9, 0.8], 8);
+  rb.sphere(0.2, [0, 0.2, -0.36], col(hex('6B4A3A')), [1, 1, 1], 8);
+  rb.sphere(0.045, [-0.1, 0.25, -0.5], col(P.dark), [1, 1, 1], 4); rb.sphere(0.045, [0.1, 0.25, -0.5], col(P.dark), [1, 1, 1], 4);
+  rb.cyl(0.0, 0.07, 0.18, [0, 0.18, -0.6], col(hex('F2B33D')), 6, [-90, 0, 0]);
+  rb.box([0.3, 0.05, 0.36], [0, 0.08, 0.45], col(hex('4E3528')), [-15, 0, 0]);
+  u.robin = mk(rb);
+  u.wing = mk(new Geo().box([0.62, 0.05, 0.34], [0.31, 0, 0], col(hex('5A3C2E'))));
+  const cake = new Geo();  // a fruitcake wheel (axis along x so it rolls by pitch): dark crumb, cream icing on the faces, cherries
+  cake.cyl(0.8, 0.8, 0.7, [0, 0, 0], col(hex('6A3A22')), 16, [0, 0, 90]);
+  cake.cyl(0.7, 0.7, 0.74, [0, 0, 0], col(hex('F3E6C8')), 16, [0, 0, 90]);
+  for (let i = 0; i < 6; i++) { const a = (i * Math.PI) / 3; cake.sphere(0.09, [0.38, Math.sin(a) * 0.45, Math.cos(a) * 0.45], col(P.red), [1, 1, 1], 5); cake.sphere(0.09, [-0.38, Math.sin(a + 0.5) * 0.45, Math.cos(a + 0.5) * 0.45], col(hex('3E8E3A')), [1, 1, 1], 5); }
+  u.fruitcake = mk(cake);
+  const bow = new Geo(); bow.sphere(0.16, [-0.14, 0, 0], col(P.gold), [1, 0.7, 0.6], 6); bow.sphere(0.16, [0.14, 0, 0], col(P.gold), [1, 0.7, 0.6], 6); bow.sphere(0.07, [0, 0, 0], col(P.gold), [1, 1, 1], 5); u.bow = mk(bow);
+  const jk = new Geo();   // a jack-in-the-box: blue box with gold trim, a crank on the side
+  jk.box([1, 1, 1], [0, 0, 0], col(hex('2F6FD8'))); jk.box([1.04, 0.12, 1.04], [0, 0.46, 0], col(P.gold)); jk.box([1.04, 0.12, 1.04], [0, -0.46, 0], col(P.gold));
+  jk.cyl(0.05, 0.05, 0.3, [0.62, 0.1, 0], col(P.gold), 6, [0, 0, 90]); jk.box([0.08, 0.3, 0.08], [0.78, 0.2, 0], col(P.gold)); u.jack = mk(jk);
+  const jh = new Geo(); jh.sphere(0.32, [0, 0, 0], col(hex('F6D2B0')), [1, 1, 1], 8); jh.sphere(0.09, [0, 0, -0.32], col(P.red), [1, 1, 1], 5); jh.cyl(0.0, 0.26, 0.42, [0, 0.42, 0], col(P.red), 8);
+  jh.cyl(0.12, 0.12, 0.6, [0, -0.5, 0], col(P.gold), 6); u.jackHead = mk(jh);
   return u;
 }
 
@@ -422,6 +453,7 @@ export function createPop3D(opts) {
   const camPos = [0, 5, 10];
   const cam = { yaw: 0, y: 0, init: false, fov: 64 * DEG, dist: 6.6 };
   const tags = [];
+  const inflateT = new Map();             // a rival's spare balloon: when it started to blow up (the wire has only the bit)
   let W = 0, H = 0, dprCap = opts.weak ? 1.5 : 2, res = 1, destroyed = false, lost = false, sweepT = 0;
   const perf = { frames: 0, slow: 0, fast: 0, last: 0, avgInterval: 16.7, drawMs: 0, jsMs: 0 };
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (opts.onLost) opts.onLost(); });
@@ -456,6 +488,17 @@ export function createPop3D(opts) {
   const NEUTRAL = tc([1, 1, 1]);
   const C = { ice: tc(P.ice), wood: tc(P.wood), steel: tc(P.steel), red: tc(P.red), white: tc(P.white), gold: tc(P.gold), dark: tc(P.dark), ginger: tc(P.ginger), orange: tc(hex('FF9F43')), rock: tc(P.rock), pit: tc(hex('15122E')), warn: tc(hex('FF5A36')), cocoa: tc(P.cocoa), rail: tc(P.rail), pink: tc(P.pink), snow: tc(P.white) };
   const TRAIN = tc(hex('D8483A')), TRAIN2 = tc(hex('2F8F5B'));
+  const SLICK = tc(hex('F5CC6B')), SLICK2 = tc(hex('DB9E45'));   // eggnog custard and a nutmeg patch, as the TV's slick
+  // which way a robin or a fruitcake travels (the view has no heading for items): from the last position of the same type and owner
+  const projLast = new Map();
+  const projYaw = (p) => {
+    const key = p.ty * 1000 + p.o, l = projLast.get(key);
+    let yaw = l ? l.yaw : 0;
+    if (l) { const dx = p.x - l.x, dz = p.z - l.z; if (dx * dx + dz * dz > 0.0025 && dx * dx + dz * dz < 64) yaw = Math.atan2(dx, -dz); }
+    projLast.set(key, { x: p.x, z: p.z, yaw });
+    if (projLast.size > 200) projLast.clear();
+    return yaw;
+  };
 
   // moving parts of the elements and solids, at the element clock `t` (s) of the shown kart; `vis(x, y, z, r)` tests the frustum and the fog distance
   function drawWorld(t, me, vis) {
@@ -595,17 +638,47 @@ export function createPop3D(opts) {
       if (!vis(p.x, p.y, p.z, 2)) continue;
       switch (p.ty) {
         case TY.snowball: drawAt(meshes.u.sphere, [p.x, p.y, p.z], 0, 0, [0.42, 0.42, 0.42], C.white); break;
-        case TY.robin: drawAt(meshes.u.sphere, [p.x, p.y, p.z], t * 8, 0, [0.4, 0.35, 0.5], C.red); drawAt(meshes.u.box, [p.x, p.y + 0.05, p.z], t * 8, 0, [1.2 + Math.sin(t * 30) * 0.4, 0.06, 0.4], C.red); break;
-        case TY.bomb: drawAt(meshes.u.sphere, [p.x, p.y + 0.5, p.z], 0, 0, [0.6, 0.6, 0.6], p.a > 0.55 && ((t * 8) | 0) % 2 ? C.warn : C.red, 0.2); drawAt(meshes.u.box, [p.x, p.y + 1.15, p.z], 0, 0, [0.12, 0.2, 0.12], C.gold); break;
-        case TY.slick: drawAt(meshes.u.cyl, [p.x, p.y + 0.05, p.z], 0, 0, [2.2, 0.08, 2.2], C.cocoa, 0, 0.85); break;
-        case TY.fruitcake: drawAt(meshes.u.sphere, [p.x, p.y + 0.4, p.z], t * 5, 0, [0.95, 0.95, 0.95], C.cocoa); drawAt(meshes.u.sphere, [p.x, p.y + 0.4, p.z], t * 5, 0, [0.97, 0.3, 0.97], C.red); break;
+        case TY.robin: {
+          const yaw = projYaw(p), fl = Math.sin(t * 28) * 0.7;
+          drawAt(meshes.u.robin, [p.x, p.y, p.z], yaw, 0, [1.5, 1.5, 1.5], NEUTRAL);
+          drawAt(meshes.u.wing, [p.x, p.y + 0.12, p.z], yaw, 0, [1.5, 1.5, 1.5], NEUTRAL, 0, 1, fl);
+          drawAt(meshes.u.wing, [p.x, p.y + 0.12, p.z], yaw + Math.PI, 0, [1.5, 1.5, 1.5], NEUTRAL, 0, 1, -fl);
+          break;
+        }
+        case TY.bomb: {
+          // a wrapped present with a burning fuse; it blinks red-hot in its last second (2 s fuse)
+          const hot = p.a > 0.55 && ((t * 8) | 0) % 2;
+          drawAt(meshes.u.gift, [p.x, p.y + 0.45, p.z], 0.4, 0, [0.9, 0.9, 0.9], hot ? C.warn : C.red, hot ? 0.5 : 0);
+          drawAt(meshes.u.bow, [p.x, p.y + 0.96, p.z], 0.4, 0, [1.3, 1.3, 1.3], NEUTRAL);
+          drawAt(meshes.u.spark, [p.x + 0.3, p.y + 1.15 + 0.05 * Math.sin(t * 40), p.z], t * 20, 0, [1.3, 1.3, 1.3], C.gold, 1);
+          break;
+        }
+        case TY.slick: drawAt(meshes.u.cyl, [p.x, p.y + 0.05, p.z], 0, 0, [2.2, 0.08, 2.2], SLICK, 0.15, 0.85); drawAt(meshes.u.cyl, [p.x + 0.5, p.y + 0.07, p.z - 0.3], 0, 0, [0.9, 0.08, 0.7], SLICK2, 0.25, 0.8); break;
+        case TY.fruitcake: drawAt(meshes.u.fruitcake, [p.x, p.y + 0.8, p.z], projYaw(p), -t * 9, [1, 1, 1], NEUTRAL); break;
         case TY.firecrackers: {
-          const n = 8; for (let k = 0; k <= n; k++) { const f = k / n; drawAt(meshes.u.box, [p.x + (p.x2 - p.x) * f, p.y + 0.3, p.z + (p.z2 - p.z) * f], t * 3, 0, [0.35, 0.35, 0.35], k % 2 ? C.red : C.gold, p.a > 0.8 ? 0.8 : 0); }
+          // the sim's string goes off at 30 of its 50 ticks (a = 0.6): the fuse spark runs along it before, the crackers flash after
+          const n = 8, bang = p.a >= 0.6, flash = bang && p.a < 0.8, burn = Math.min(1, p.a / 0.6);
+          for (let k = 0; k <= n; k++) {
+            const f = k / n, jump = flash ? 0.25 * Math.abs(Math.sin(t * 40 + k * 1.7)) : 0;
+            drawAt(meshes.u.box, [p.x + (p.x2 - p.x) * f, p.y + 0.3 + jump, p.z + (p.z2 - p.z) * f], t * 3 + k, 0, [0.35, 0.35, 0.35], k % 2 ? C.red : C.gold, flash ? 1 : bang ? 0 : 0.1, bang && !flash ? 0.7 : 1);
+          }
+          if (!bang) drawAt(meshes.u.spark, [p.x + (p.x2 - p.x) * burn, p.y + 0.55, p.z + (p.z2 - p.z) * burn], t * 20, 0, [2.2, 2.2, 2.2], C.gold, 1);
+          if (flash) {
+            blendOn();
+            for (let k = 0; k <= 4; k++) { const f = k / 4, r = 0.6 + ((p.a - 0.6) / 0.2) * 1.4; drawAt(meshes.u.sphere, [p.x + (p.x2 - p.x) * f, p.y + 0.5, p.z + (p.z2 - p.z) * f], 0, 0, [r, r * 0.8, r], k % 2 ? C.white : C.gold, 1, 0.45 * (1 - (p.a - 0.6) / 0.2)); }
+            blendOff();
+          }
           break;
         }
         case TY.cannon: drawAt(meshes.u.sphere, [p.x, p.y, p.z], 0, 0, [0.9, 0.9, 0.9], C.dark); break;
         case TY.rink: drawAt(meshes.u.cyl, [p.x, p.y + 0.06, p.z], 0, 0, [7.5, 0.06, 7.5], C.ice, 0.15, 0.7); break;
-        case TY.jack: drawAt(meshes.u.box, [p.x, p.y + 0.5, p.z], t, 0, [0.9, 0.9, 0.9], C.gold); drawAt(meshes.u.box, [p.x, p.y + 1.05, p.z], t, 0, [0.95, 0.25, 0.95], C.red); break;
+        case TY.jack: {
+          // a blue box with a crank; when it springs (end of its life) the clown head pops out
+          const pop = p.a > 0.97 ? 1 : 0;
+          drawAt(meshes.u.jack, [p.x, p.y + 0.5, p.z], t * 0.5, 0, [1, 1, 1], NEUTRAL);
+          drawAt(meshes.u.jackHead, [p.x, p.y + 1.1 + pop * 0.9 + 0.04 * Math.sin(t * 5), p.z], t * 0.5, 0, [1, 1, 1], NEUTRAL);
+          break;
+        }
         default: break;
       }
     }
@@ -624,6 +697,70 @@ export function createPop3D(opts) {
    * state: { me: {x,y,z,psi,pitch,vx,vz,car,tier,boost,s,surf,b,iv,gh,sh,mi,ho,bd}, others: [{id,x,y,z,h,s,car,slot,b,iv,sh,ho,gh}], pj: [...], myslot,
    *          roll, horizon, t (s, wall), eclock (s, server element clock), zr (open radius, 0 = none), steer }
    */
+  // ---- one-shot effects the phone sees for itself: a rival's balloon popping (or one coming back), a present bomb going off, a snowball,
+  // cannon ball or fruitcake breaking up, a robin's feathers, a jack-in-the-box springing. Detected from what changed between two views.
+  const bursts = [], lastB = new Map();
+  let lastPj = null;
+  const BURST_LIFE = { pop: 0.55, gain: 0.6, boom: 0.7, puff: 0.45, feather: 0.7, boing: 0.5 };
+  function addBurst(k, x, y, z, c, t) { if (bursts.length < 40) bursts.push({ k, x, y, z, c, t0: t }); }
+  function detectBursts(state) {
+    const t = state.t, me = state.me;
+    const check = (id, b, s, x, y, z, slot) => {
+      const was = lastB.get(id);
+      lastB.set(id, b);
+      if (was == null || s >= 5) return;
+      if (b < was) addBurst('pop', x, y + 3.0, z, slotCol(slot), t);
+      else if (b > was) addBurst('gain', x, y + 3.0, z, C.gold, t);
+    };
+    check(-1, me.b, me.s, me.x, me.y, me.z, state.myslot);
+    for (const o of state.others) check(o.id, o.b, o.s, o.x, o.y, o.z, o.slot);
+    const pj = state.pj || [];
+    if (pj === lastPj) return;
+    if (lastPj) {
+      for (const p of lastPj) {
+        if (Math.hypot(p.x - me.x, p.z - me.z) > 45) continue;
+        const still = pj.some((q) => q.ty === p.ty && q.o === p.o && Math.hypot(q.x - p.x, q.z - p.z) < (p.ty === TY.robin || p.ty === TY.snowball || p.ty === TY.cannon ? 4 : 1.5));
+        if (still) continue;
+        if (p.ty === TY.bomb) addBurst('boom', p.x, p.y + 0.6, p.z, C.orange, t);
+        else if (p.ty === TY.snowball || p.ty === TY.cannon) addBurst('puff', p.x, p.y, p.z, C.white, t);
+        else if (p.ty === TY.fruitcake) addBurst('puff', p.x, p.y + 0.4, p.z, C.cocoa, t);
+        else if (p.ty === TY.robin) addBurst('feather', p.x, p.y, p.z, tc(hex('6B4A3A')), t);
+        else if (p.ty === TY.jack && p.a < 0.98) addBurst('boing', p.x, p.y + 1, p.z, C.gold, t);
+      }
+    }
+    lastPj = pj;
+  }
+  function drawBursts(t, vis) {
+    const u = meshes.u;
+    for (let i = bursts.length - 1; i >= 0; i--) {
+      const b = bursts[i], f = (t - b.t0) / BURST_LIFE[b.k];
+      if (f >= 1 || f < 0) { bursts.splice(i, 1); continue; }
+      if (!vis(b.x, b.y, b.z, 6)) continue;
+      const fade = 1 - f;
+      switch (b.k) {
+        case 'pop': case 'gain': case 'boing': {
+          const n = b.k === 'pop' ? 12 : 8, r = (b.k === 'pop' ? 0.4 : 0.2) + f * (b.k === 'pop' ? 2.6 : 1.6);
+          for (let j = 0; j < n; j++) { const a = (j / n) * Math.PI * 2 + b.t0; drawAt(u.spark, [b.x + Math.sin(a) * r, b.y + Math.cos(a * 3) * r * 0.5 - f * f * 1.5, b.z + Math.cos(a) * r], a * 3 + t * 9, 0, [2 * fade + 0.5, 2 * fade + 0.5, 2 * fade + 0.5], j % 3 === 0 ? C.white : b.c, 0.8); }
+          if (b.k === 'pop' && f < 0.35) { blendOn(); drawAt(u.sphere, [b.x, b.y, b.z], 0, 0, [0.5 + f * 3, 0.5 + f * 3, 0.5 + f * 3], C.white, 1, 0.5 * (1 - f / 0.35)); blendOff(); }
+          break;
+        }
+        case 'boom': {
+          blendOn();
+          const r = 1 + 4.5 * Math.sqrt(f);
+          drawAt(u.sphere, [b.x, b.y, b.z], 0, 0, [r, r * 0.7, r], b.c, 1, 0.45 * fade);
+          if (f < 0.3) drawAt(u.sphere, [b.x, b.y, b.z], 0, 0, [r * 0.5, r * 0.45, r * 0.5], C.white, 1, 0.7 * (1 - f / 0.3));
+          drawAt(u.cyl, [b.x, b.y - 0.5, b.z], 0, 0, [r * 1.15, 0.03, r * 1.15], tc(hex('3A3440')), 0, 0.3 * fade);
+          blendOff();
+          for (let j = 0; j < 10; j++) { const a = (j / 10) * Math.PI * 2; drawAt(u.spark, [b.x + Math.sin(a) * r * 1.1, b.y + 1.5 * f - 2 * f * f + (j % 2) * 0.6, b.z + Math.cos(a) * r * 1.1], t * 7 + j, 0, [1.6 * fade + 0.4, 1.6 * fade + 0.4, 1.6 * fade + 0.4], j % 2 ? C.gold : C.red, 1); }
+          break;
+        }
+        case 'puff': { blendOn(); const r = 0.5 + 1.3 * f; drawAt(u.sphere, [b.x, b.y + f * 0.6, b.z], 0, 0, [r, r * 0.8, r], b.c, 0.3, 0.5 * fade); blendOff(); break; }
+        case 'feather': for (let j = 0; j < 7; j++) { const a = (j / 7) * Math.PI * 2; drawAt(u.box, [b.x + Math.sin(a) * f * 1.4, b.y + 0.3 - f * 1.6 + 0.2 * Math.sin(t * 9 + j), b.z + Math.cos(a) * f * 1.4], a + t * 4, 0.4 * Math.sin(t * 6 + j), [0.12, 0.03, 0.34], b.c, 0.1); } break;
+        default: break;
+      }
+    }
+  }
+
   function render(state, dt) {
     if (destroyed || lost) return;
     const t0 = performance.now();
@@ -686,6 +823,7 @@ export function createPop3D(opts) {
     drawWorld(eclock, meBd, vis);
     gl.uniform1f(U.uAlpha, 1);
     drawProj(state.pj || [], eclock, vis);
+    detectBursts(state);
     drawSanta(state.santa, meshes, full ? santaDraw : drawAt, NEUTRAL, state.t, vis);      // Santa's sleigh and the presents he drops
 
     // ---- karts
@@ -707,6 +845,36 @@ export function createPop3D(opts) {
         drawDyn(meshes.wheel);
       }
     };
+    // what a kart carries besides shield and holly (as the TV's rig): the mirror star over the balloons, orbiting snowballs, the mistletoe of
+    // the magnet, a spare balloon blowing up, hearts (group hug), a soot smudge, a rival's boost flame (light and see-through)
+
+    function statusPieces(kt, own, fx, mirror, t) {
+      const u = meshes.u, x = kt.x, y = kt.y, z = kt.z;
+      if (mirror) drawAt(u.star, [x, y + 4.15 + 0.1 * Math.sin(t * 3), z], t * 2.2, 0, [0.85, 0.85, 0.85], tc(hex('FFE9A0')), 0.6);   // pale gold: the TV's silver vanished against the phone's light sky
+      const orb = own ? Math.min(3, kt.or | 0) : fxOrbit(fx);
+      for (let i = 0; i < orb; i++) { const a = t * 2.6 + (i * Math.PI * 2) / orb; drawAt(u.sphere, [x + Math.sin(a) * 1.7, y + 0.95 + 0.1 * Math.sin(a * 2), z + Math.cos(a) * 1.7], 0, 0, [0.3, 0.3, 0.3], C.white, 0.15); }
+      if (fx & FX.magnet) {
+        drawAt(u.mistletoe, [x, y + (mirror ? 4.9 : 4.2) + 0.08 * Math.sin(t * 4), z], t * 1.5, 0, [1.3, 1.3, 1.3], NEUTRAL, 0.2);
+        blendOn(); drawAt(u.cyl, [x, y + 0.08, z], 0, 0, [2.6 + 0.3 * Math.sin(t * 5), 0.03, 2.6 + 0.3 * Math.sin(t * 5)], tc(P.pine2), 0.6, 0.22); blendOff();
+      }
+      const id = own ? -1 : kt.id;
+      if (fx & FX.inflate) {
+        if (!inflateT.has(id)) inflateT.set(id, t);
+        const p = own && kt.inf > 0 ? kt.inf : Math.min(1, (t - inflateT.get(id)) / 3);
+        const sx = Math.cos(kt.h || kt.psi || 0), sz = Math.sin(kt.h || kt.psi || 0);   // beside the driver, below the bunch (which hid it from the chase camera)
+        drawAt(u.sphere, [x + sx * 0.85, y + 1.35 + p * 0.6, z + sz * 0.85], 0, 0, [0.2 + p * 0.34, 0.24 + p * 0.42, 0.2 + p * 0.34], slotCol(kt.slot), 0.15);
+      } else inflateT.delete(id);
+      if (fx & FX.love) for (let i = 0; i < 3; i++) { const a = t * 2 + (i * Math.PI * 2) / 3; drawAt(u.heart, [x + Math.sin(a) * 0.8, y + 2.3 + 0.15 * Math.sin(t * 5 + i), z + Math.cos(a) * 0.8], a, 0, [0.6, 0.6, 0.6], tc(P.pink), 0.45); }
+      if (fx & FX.soot) {
+        blendOn();
+        for (let i = 0; i < 4; i++) { const a = t * 0.8 + i * 1.6; drawAt(u.sphere, [x + Math.sin(a) * 0.6, y + 1.5 + 0.2 * Math.sin(t * 2 + i), z + Math.cos(a) * 0.6], 0, 0, [0.55, 0.45, 0.55], tc(hex('3A3440')), 0, 0.32); }
+        blendOff();
+      }
+      if (!own && (fx & FX.boost) && kt.s < 3) {
+        const bx = -Math.sin(kt.h), bz = Math.cos(kt.h);
+        blendOn(); drawAt(u.flame, [x + bx * 1.8, y + 0.6, z + bz * 1.8], kt.h, 0, [0.7, 0.7, 0.6 + 0.25 * Math.sin(t * 50 + kt.id)], { a: hex('FF8A1F'), b: hex('FFC93C') }, 1, 0.6); blendOff();
+      }
+    }
     const drawKart = (kt, own) => {
       if (kt.s >= 5 && kt.s !== 7 && kt.s !== 9) return;           // knocked out, gone, a wound-down gremlin: nothing to see
       if (kt.iv > 0 && ((state.t * 12) | 0) % 2 === 0) return;      // invulnerable: blinks
@@ -727,13 +895,14 @@ export function createPop3D(opts) {
           const last = nb === 1 && ((state.t * 6) | 0) % 2 === 0;
           drawAt(meshes.u.balloons[nb], [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, last ? 0.5 : 0, 1, sway);
         }
-        if (kt.sh > 0 || kt.mi > 0 || kt.ho > 0) {
+        const fx = kt.fx | 0, mirror = kt.mi > 0 || (fx & FX.mirror) !== 0, t = state.t;
+        if (kt.sh > 0 || kt.ho > 0) {
           blendOn();
           if (kt.sh > 0) drawAt(meshes.u.sphere, [kt.x, kt.y + 1.0, kt.z], 0, 0, [2.0, 1.5, 2.0], tc(P.blue), 0.5, 0.28);
-          if (kt.mi > 0) drawAt(meshes.u.sphere, [kt.x, kt.y + 1.0, kt.z], 0, 0, [1.8, 1.35, 1.8], tc(P.steel), 0.6, 0.3);
-          if (kt.ho > 0) drawAt(meshes.u.cyl, [kt.x, kt.y + 0.5, kt.z], state.t * 3, 0, [1.9, 0.18, 1.9], tc(P.pine2), 0.5, 0.55);
+          if (kt.ho > 0) drawAt(meshes.u.cyl, [kt.x, kt.y + 0.5, kt.z], t * 3, 0, [1.9, 0.18, 1.9], tc(P.pine2), 0.5, 0.55);
           blendOff();
         }
+        statusPieces(kt, own, fx, mirror, t);
       }
       const gy = kt.s === 2 ? (() => { const g = model.groundAt(kt.x, kt.z, kt.y + 0.6, dyn); return g.has ? g.y : null; })() : kt.y;
       if (gy != null && kt.s !== 3) {
@@ -772,11 +941,12 @@ export function createPop3D(opts) {
       }
       spray.update(wdt);
       spray.draw(VP, H, [0.97, 0.99, 1]);
+      gl.useProgram(prog.p);                     // the spray has its own program: the flame, sparks, effects and the rim below need ours back
       sweepT += wdt; if (sweepT > 1) { sweepT = 0; wheels.sweep(); }
     }
     // boost flame and drift sparks on the own kart
     const back = [-Math.sin(me.psi), Math.cos(me.psi)], side = [Math.cos(me.psi), Math.sin(me.psi)];
-    if (me.boost > 0 && me.s < 3) drawAt(meshes.u.flame, [me.x + back[0] * 1.9, me.y + 0.7, me.z + back[1] * 1.9], me.psi, me.pitch || 0, [1, 1, 0.8 + 0.4 * Math.sin(state.t * 60)], { a: hex('FF8A1F'), b: hex('FFC93C') }, 1);
+    if (me.boost > 0 && me.s < 3) { blendOn(); drawAt(meshes.u.flame, [me.x + back[0] * 1.9, me.y + 0.7, me.z + back[1] * 1.9], me.psi, me.pitch || 0, [0.85, 0.85, 0.75 + 0.3 * Math.sin(state.t * 60)], { a: hex('FF8A1F'), b: hex('FFC93C') }, 1, 0.7); blendOff(); }
     if (me.tier > 0 && me.s < 3) {
       const tcol = [null, hex('38B6FF'), hex('FFC93C'), hex('F2364B')][me.tier];
       for (let i = 0; i < 8; i++) {
@@ -784,6 +954,8 @@ export function createPop3D(opts) {
         drawAt(meshes.u.spark, [me.x + back[0] * (1.1 + ph * 0.9) + side[0] * sd * (0.9 + ph * 0.5), me.y + 0.25 + ph * 0.6, me.z + back[1] * (1.1 + ph * 0.9) + side[1] * sd * (0.9 + ph * 0.5)], 0, 0, [1.4 - ph, 1.4 - ph, 1.4 - ph], tc(tcol), 1);
       }
     }
+
+    drawBursts(state.t, vis);
 
     // translucent last: the glass rim (only the stretch near the camera matters, but one ring is one draw) and the cocoa flood outside the open zone
     blendOn();
