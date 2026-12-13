@@ -116,6 +116,15 @@ public sealed partial class RallyTrackScene
         }
     }
 
+    /// <summary>An art prop with a full transform (tunnel garland segments, bows, wall lanterns): instanced like the rest, but no camera solid and no snow mound.</summary>
+    internal void PutRaw(string prop, Transform3D t)
+    {
+        var key = (prop, (int)MathF.Floor(t.Origin.X / CellSize), (int)MathF.Floor(t.Origin.Z / CellSize));
+        if (!_inst.TryGetValue(key, out var list)) _inst[key] = list = new();
+        list.Add((t, Colors.White));
+        PropCount++;
+    }
+
     private bool _inMound;
     private static readonly HashSet<string> MoundProps = ["deco_fir_large", "deco_fir_medium", "deco_fir_small", "wk_fir_large_b", "wk_fir_large_c", "wk_fir_large_lit", "wk_fir_medium_b", "wk_fir_medium_c", "wk_fir_medium_lit", "wk_fir_small_b", "wk_fir_small_c", "deco_lamp_post", "deco_lantern", "deco_cottage_lit", "prop_cottage", "deco_present_pile", "prop_present", "prop_snowman", "deco_banner_pole", "prop_candy_cane_tree", "deco_snow_rock"];
 
@@ -430,8 +439,8 @@ public sealed partial class RallyTrackScene
                 float sc = hMin > 0 ? hMin / Math.Max(0.3f, p.Height) : 1.4f;
                 if (!Free(p, sc)) return;
                 Put("deco_lantern", pos, yawRnd, sc);
-                var gp = pos + new Vector3(0, p.Height * sc * 0.9f, 0);
-                M(Layer.Twinkle, pos).Sphere(0.26f, gp, new Color("FFB74D"), null, 8);
+                var gp = pos + new Vector3(0, p.Height * sc * 0.82f, 0);
+                if (!p.FromGlb) M(Layer.Twinkle, pos).Sphere(0.26f, gp, new Color("FFB74D"), null, 8);   // the glb lantern has its own glowing panes
                 if ((int)(s / Math.Max(1, spacing)) % 3 == 0) AddSite(gp, new Color("FFB35C"), 11f, 1.1f);
                 break;
             }
@@ -528,11 +537,15 @@ public sealed partial class RallyTrackScene
             }
             case "crowd":
             {
-                var p = RallyProps.Get("crowd_person");
+                // the art set has six spectators in their own colours (parka, knit hat, scarf, mittens): pick one, only a slight shade per
+                // instance; the stand-in primitive still takes a party colour
+                string who = RallyProps.CrowdVariants[rng.Next(RallyProps.CrowdVariants.Length)];
+                var p = RallyProps.Get(who);
+                if (!p.FromGlb) { who = "crowd_person"; p = RallyProps.Get(who); }
                 float sc = Rand(rng, 0.85f, 1.15f);
-                var tint = Mg.Party[rng.Next(Mg.Party.Length)];
+                var tint = p.FromGlb ? Var(0.08f) : Mg.Lin(Mg.Party[rng.Next(Mg.Party.Length)].Lightened(0.05f));
                 if (!Free(p, sc)) return;
-                Put("crowd_person", pos + new Vector3(Rand(rng, -0.25f, 0.25f), 0, Rand(rng, -0.25f, 0.25f)), yawFace + Rand(rng, -0.4f, 0.4f), sc, Mg.Lin(tint.Lightened(0.05f)));
+                Put(who, pos + new Vector3(Rand(rng, -0.25f, 0.25f), 0, Rand(rng, -0.25f, 0.25f)), yawFace + Rand(rng, -0.4f, 0.4f), sc, tint);
                 break;
             }
             case "flags":
@@ -625,7 +638,8 @@ public sealed partial class RallyTrackScene
             bool big = h >= 4f || prop.Radius >= 4f;
             bool landmark = h >= 16f || prop.Radius >= 9f;          // landmarks and bridges: the real model all the way, no far stand-in
             bool lodModel = prop.HasLod;                              // firs: a 300 vertex model takes over early
-            float nearEnd = landmark ? 900f : lodModel ? (h >= 7f ? 52f : h >= 4f ? 40f : 30f) : name == "crowd_person" ? 70f : big ? 210f : h >= 1.5f ? 120f : h >= 0.7f ? 85f : 60f;
+            bool crowd = name.StartsWith("crowd_person");
+            float nearEnd = landmark ? 900f : lodModel ? (crowd ? 45f : h >= 7f ? 52f : h >= 4f ? 40f : 30f) : crowd ? 70f : big ? 210f : h >= 1.5f ? 120f : h >= 0.7f ? 85f : 60f;
             var nodeNear = Multi(prop.Near, list, $"{name}_{cx}_{cz}", shadow: big && h < 12f);
             nodeNear.VisibilityRangeEnd = lodModel ? nearEnd : landmark ? 0f : nearEnd;
             nodeNear.VisibilityRangeEndMargin = 12f;

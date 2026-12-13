@@ -93,7 +93,8 @@ public sealed partial class RallyTrackScene
                 var a0 = P(m, s0, sd * (h0 - 0.5f)) + up * (c - 0.35f); var a1 = P(m, s1, sd * (h1 - 0.5f)) + up * (c - 0.35f);
                 glow.Quad(a0, a0 + up * 0.22f, a1 + up * 0.22f, a1, st.Strip, true, -inL * sd);
             }
-            // warm lanterns every 9 m, alternating walls, and a festoon of fir garland over the vault every 16 m (no rib pillars)
+            // warm lanterns every 9 m, alternating walls, and a festoon of fir garland over the vault every 16 m (no rib pillars); the art set's
+            // wall lantern, fir rope and velvet bow when their glbs are there (procedural stand-ins otherwise)
             sinceRib += s1 - s0; sinceLamp += s1 - s0;
             if (sinceLamp >= 9f)
             {
@@ -101,27 +102,60 @@ public sealed partial class RallyTrackScene
                 float sm = (s0 + s1) / 2;
                 var lp = P(m, sm, lampSide * (h0 - 0.35f)) + up * (wallTop * 0.95f);
                 var warm = new Color("FFB35C");
-                mesh.Cyl(0.04f, 0.04f, 0.5f, lp + up * 0.25f, Mg.Ink, 4);
-                M(Layer.Twinkle, lp).Sphere(0.3f, lp, warm, new Vector3(1, 1.25f, 1), 8);
-                mesh.Cyl(0.0f, 0.32f, 0.22f, lp + up * 0.42f, new Color("3A241E"), 8);
+                if (RallyProps.HasArt("deco_lantern_wall"))
+                {
+                    // the iron-and-glass wall lantern of the art set: plate on the wall, bracket (local +Z) out toward the road
+                    const float ls = 1.7f;
+                    var toRoad = -inL * lampSide;
+                    var mount = P(m, sm, lampSide * (h0 - 0.05f)) + up * (wallTop * 0.95f + 0.55f);
+                    var lx = up.Cross(toRoad).Normalized();
+                    PutRaw("deco_lantern_wall", new Transform3D(new Basis(lx * ls, up * ls, toRoad * ls), mount));
+                }
+                else
+                {
+                    mesh.Cyl(0.04f, 0.04f, 0.5f, lp + up * 0.25f, Mg.Ink, 4);
+                    M(Layer.Twinkle, lp).Sphere(0.3f, lp, warm, new Vector3(1, 1.25f, 1), 8);
+                    mesh.Cyl(0.0f, 0.32f, 0.22f, lp + up * 0.42f, new Color("3A241E"), 8);
+                }
                 AddSite(lp - inL * lampSide * 0.4f, warm, 15f, 1.9f);
             }
             if (sinceRib >= 16f)
             {
                 sinceRib = 0;
                 float sm = (s0 + s1) / 2; var hm = (h0 + h1) / 2;
-                var wire = M(Layer.Decor, P(m, sm, 0)); var bulbs = M(Layer.Twinkle, P(m, sm, 0));
-                for (int k = 2; k + 1 < prof.Count - 2; k++)
+                if (RallyProps.HasArt("deco_tunnel_garland"))
                 {
-                    var pa = prof[k]; var pb = prof[k + 1];
-                    var a = P(m, sm, pa.Lat * (hm - 0.2f)) + up * (pa.Y - 0.18f); var b = P(m, sm, pb.Lat * (hm - 0.2f)) + up * (pb.Y - 0.18f);
-                    var d = b - a; float len = d.Length(); if (len < 0.01f) continue;
-                    var z = d / len; var x = z.Cross(up).Normalized(); var y = z.Cross(x);
-                    wire.Add(new BoxMesh { Size = new Vector3(0.34f, 0.3f, len * 1.06f) }, new Transform3D(new Basis(x, y, z), (a + b) / 2), k % 2 == 0 ? new Color("1F4D2B") : new Color("2A6A38"));
-                    Bulb(bulbs, (a + b) / 2 - up * 0.2f, 0.08f, Fairy[(k + (int)sm) % Fairy.Length]);
+                    // the fir rope of the art set strung over the vault, one segment per profile edge (stretched to the edge), a velvet bow
+                    // at the crown facing the oncoming karts
+                    const float gs = 1.5f;
+                    for (int k = 2; k + 1 < prof.Count - 2; k++)
+                    {
+                        var pa = prof[k]; var pb = prof[k + 1];
+                        var a = P(m, sm, pa.Lat * (hm - 0.2f)) + up * (pa.Y - 0.25f); var b = P(m, sm, pb.Lat * (hm - 0.2f)) + up * (pb.Y - 0.25f);
+                        var d = b - a; float len = d.Length(); if (len < 0.01f) continue;
+                        var z = d / len; var x = up.Cross(z).Normalized(); var y = z.Cross(x);
+                        PutRaw("deco_tunnel_garland", new Transform3D(new Basis(x * gs, y * gs, z * len * 1.08f), (a + b) / 2));
+                    }
+                    var pl = m.PositionAt(sm, 0);
+                    var facing = -new Vector3(pl.Tx, 0, pl.Tz).Normalized();
+                    var bx = up.Cross(facing).Normalized();
+                    PutRaw("deco_tunnel_bow", new Transform3D(new Basis(bx * 2.2f, up * 2.2f, facing * 2.2f), P(m, sm, 0) + up * (c - 0.3f) - facing * 0.15f));
                 }
-                var crown = P(m, sm, 0) + up * (c - 0.45f);
-                wire.Sphere(0.28f, crown, new Color("D8362F"), new Vector3(1.6f, 0.9f, 0.8f), 8);
+                else
+                {
+                    var wire = M(Layer.Decor, P(m, sm, 0)); var bulbs = M(Layer.Twinkle, P(m, sm, 0));
+                    for (int k = 2; k + 1 < prof.Count - 2; k++)
+                    {
+                        var pa = prof[k]; var pb = prof[k + 1];
+                        var a = P(m, sm, pa.Lat * (hm - 0.2f)) + up * (pa.Y - 0.18f); var b = P(m, sm, pb.Lat * (hm - 0.2f)) + up * (pb.Y - 0.18f);
+                        var d = b - a; float len = d.Length(); if (len < 0.01f) continue;
+                        var z = d / len; var x = z.Cross(up).Normalized(); var y = z.Cross(x);
+                        wire.Add(new BoxMesh { Size = new Vector3(0.34f, 0.3f, len * 1.06f) }, new Transform3D(new Basis(x, y, z), (a + b) / 2), k % 2 == 0 ? new Color("1F4D2B") : new Color("2A6A38"));
+                        Bulb(bulbs, (a + b) / 2 - up * 0.2f, 0.08f, Fairy[(k + (int)sm) % Fairy.Length]);
+                    }
+                    var crown = P(m, sm, 0) + up * (c - 0.45f);
+                    wire.Sphere(0.28f, crown, new Color("D8362F"), new Vector3(1.6f, 0.9f, 0.8f), 8);
+                }
             }
             if (!prevIn) Portal(m, s0, h0, c, st, flip: true);
             bool nextIn = false;

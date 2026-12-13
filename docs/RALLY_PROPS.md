@@ -12,8 +12,8 @@ Layering note: "multi-storey" on this track means LAYERED TRACK AND TERRAIN, not
 dropped; the toy factory is a roadside workshop complex. Natural layering pieces were added: snow embankment road edges, cliff faces with
 snow ledges, ice cave mouth, timber trestle bridge, stone arch bridge, log ramps, frozen waterfall.
 
-Known weak spots: the Santa sleeve mitten is small, the snow embankments are plain, the plain fir variants are less dense than the
-lit ones, normal maps are photo-class maps (not baked from high-poly), tree sway weight is height-based (vertex colours are not exported
+Known weak spots: the Santa sleeve mitten is small, the snow embankments are plain, the fir branch cards repeat one sprig render (visible up close), the
+normal maps are photo-class maps (not baked from high-poly), tree sway weight is height-based (vertex colours are not exported
 to glTF), box-projected UVs show faint seams on curved surfaces.
 
 ## Landmarks (huge, one each)
@@ -121,7 +121,7 @@ All placeholder boxes are static today; animate from `RallyElementRt` functions 
 | Ramp lip / cliff lip | Done: `wk_ramp_lip`, `wk_cliff_lip` |
 | Pit under gaps | Done: `wk_pit` |
 | Layered terrain | Done: `wk_embankment_snow` (+ `_corner`, `_tall`), `wk_cliff_face` (+ `_corner`), `wk_ice_cave_mouth`, `wk_trestle_bridge`, `wk_stone_arch_bridge`, `wk_log_ramp`, `wk_frozen_waterfall` |
-| Firs with variants and LODs | Done: `deco_fir_*` plus `wk_fir_{small,medium,large}_{b,c}`, `wk_fir_medium_lit`, `wk_fir_large_lit`, `wk_fir_*_lod` (about 300 vertices) |
+| Firs with variants and LODs | Done: `deco_fir_*` plus `wk_fir_{small,medium,large}_{b,c}`, `wk_fir_medium_lit`, `wk_fir_large_lit`, `wk_fir_*_lod` (impostors, 12 vertices); realism pass 3: needle branch cards (alpha MASK), powder pillows, bark trunk (assets-src/rally/README.md) |
 | Verge props | The 47 earlier assets (`deco_*`, `prop_*`), all retextured; snowbanks, snow rock, firs, present pile redesigned |
 
 ## Measured (vertices as exported, size X x Y x Z in Blender metres, animated nodes)
@@ -137,17 +137,17 @@ All placeholder boxes are static today; animate from `RallyElementRt` functions 
 | `wk_embankment_snow` | 8419 | 7.63 x 8 x 4.879 | - |
 | `wk_embankment_snow_corner` | 7054 | 8 x 8 x 4.609 | - |
 | `wk_embankment_snow_tall` | 10279 | 7.63 x 8 x 9.943 | - |
-| `wk_fir_large_b` | 8068 | 3.687 x 3.428 x 8 | - |
-| `wk_fir_large_c` | 8054 | 4.851 x 5.048 x 8 | - |
-| `wk_fir_large_lit` | 7426 | 5.1 x 4.844 x 8 | - |
-| `wk_fir_large_lod` | 298 | 4.504 x 4.508 x 8 | - |
-| `wk_fir_medium_b` | 5871 | 2.176 x 2.081 x 4.5 | - |
-| `wk_fir_medium_c` | 5873 | 3.076 x 2.858 x 4.5 | - |
-| `wk_fir_medium_lit` | 5347 | 2.85 x 2.921 x 4.5 | - |
-| `wk_fir_medium_lod` | 298 | 2.524 x 2.71 x 4.5 | - |
-| `wk_fir_small_b` | 3450 | 1.194 x 1.065 x 2.5 | - |
-| `wk_fir_small_c` | 3452 | 1.683 x 1.615 x 2.5 | - |
-| `wk_fir_small_lod` | 298 | 1.417 x 1.588 x 2.5 | - |
+| `wk_fir_large_b` | 7346 | 4.013 x 3.82 x 8.18 | - |
+| `wk_fir_large_c` | 8353 | 4.844 x 4.851 x 8.188 | - |
+| `wk_fir_large_lit` | 10111 | 5.019 x 5.168 x 8.197 | - |
+| `wk_fir_large_lod` | 12 | 5.384 x 4.662 x 10.768 | - |
+| `wk_fir_medium_b` | 5594 | 2.423 x 2.52 x 4.632 | - |
+| `wk_fir_medium_c` | 6466 | 3.37 x 3.505 x 4.69 | - |
+| `wk_fir_medium_lit` | 7896 | 3.179 x 3.298 x 4.656 | - |
+| `wk_fir_medium_lod` | 12 | 3.44 x 2.98 x 6.88 | - |
+| `wk_fir_small_b` | 3593 | 1.405 x 1.36 x 2.6 | - |
+| `wk_fir_small_c` | 3967 | 1.637 x 1.704 x 2.6 | - |
+| `wk_fir_small_lod` | 12 | 2.036 x 1.764 x 4.072 | - |
 | `wk_frozen_waterfall` | 14313 | 12 x 8 x 20 | - |
 | `wk_gift_box_boost` | 4318 | 2.2 x 2.2 x 2.2 | Lid |
 | `wk_gift_box_spin` | 4688 | 2.2 x 2.2 x 2.2 | Lid |
@@ -198,5 +198,26 @@ All placeholder boxes are static today; animate from `RallyElementRt` functions 
 | `wk_trapdoor` | 4104 | 9 x 8 x 5.874 | LeafL, LeafR |
 | `wk_trestle_bridge` | 13658 | 14.037 x 30 x 12.71 | - |
 | `wk_wrapping_machine` | 3857 | 9 x 2.986 x 5.8 | Reel_1, Piston, Gear |
+| `prop_snowman` | 2984 | 3.112 x 3.083 x 3.646 | - |
+| `prop_candy_cane_tree` | 15310 | 6.405 x 6.153 x 9.636 | - |
+| `fx_snow_mound` | 562 | 2.201 x 2.104 x 0.609 | - |
+| `deco_lantern` | 804 | 0.674 x 0.755 x 2.025 | - |
+| `deco_lantern_wall` | 518 | 0.388 x 0.744 x 0.63 | - |
+| `deco_tunnel_garland` | 363 | 0.785 x 1.149 x 0.77 | - |
+| `deco_tunnel_bow` | 533 | 1.012 x 0.161 x 0.689 | - |
+| `crowd_person` | 2135 | 1.171 x 0.791 x 1.643 | - |
+| `crowd_person_b` | 2003 | 1.171 x 0.791 x 1.711 | - |
+| `crowd_person_c` | 2041 | 1.171 x 0.791 x 1.923 | - |
+| `crowd_person_d` | 1973 | 1.278 x 0.791 x 1.803 | - |
+| `crowd_person_e` | 2053 | 1.171 x 0.804 x 1.859 | - |
+| `crowd_person_f` | 2039 | 1.278 x 0.791 x 1.91 | - |
+| `crowd_person_lod` | 670 | 1.161 x 0.786 x 1.643 | - |
+| `crowd_person_b_lod` | 650 | 1.161 x 0.786 x 1.711 | - |
+| `crowd_person_c_lod` | 660 | 1.161 x 0.786 x 1.922 | - |
+| `crowd_person_d_lod` | 635 | 1.066 x 0.786 x 1.803 | - |
+| `crowd_person_e_lod` | 660 | 1.161 x 0.786 x 1.86 | - |
+| `crowd_person_f_lod` | 671 | 1.066 x 0.786 x 1.909 | - |
+| `sky_santa_sleigh` | 47798 | 2.294 x 17.367 x 2.607 | fly_loop (91 nodes) |
+| `sky_santa_sleigh_lod` | 9220 | 2.244 x 17.348 x 2.537 | fly_loop (91 nodes) |
 
 GLBs reference shared textures in `textures/lib/` (44 MB for everything). All animated parts are static in the GLB; animate them from `RallyElementRt` functions (same maths as the sim, clock = `ElementClock`).

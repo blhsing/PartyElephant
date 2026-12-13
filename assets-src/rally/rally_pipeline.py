@@ -240,10 +240,17 @@ def process(path, o):
         bpy.ops.object.select_all(action='DESELECT')
         for x in bpy.context.scene.objects:
             x.select_set(True)
+        anim = bool(getattr(mod, 'ANIMATED', False))
+        extra = {}
+        if anim:
+            # one looping clip named after the scene (a "_loop" suffix makes Godot import it looping)
+            bpy.context.scene.name = getattr(mod, 'CLIP', 'fly_loop')
+            extra = dict(export_animation_mode='SCENE', export_anim_scene_split_object=False, export_force_sampling=True, export_frame_range=True,
+                         export_optimize_animation_size=True)
         bpy.ops.export_scene.gltf(filepath=glb, export_format='GLB', use_selection=True, export_apply=True,
                                   export_yup=True, export_materials='EXPORT', export_cameras=False, export_lights=False,
-                                  export_animations=False, export_extras=False, export_attributes=False,
-                                  export_image_format='AUTO')
+                                  export_animations=anim, export_extras=False, export_attributes=False,
+                                  export_image_format='AUTO', **extra)
         res['glb_verts'] = glb_vert_count(glb)
         res['glb_bytes'] = os.path.getsize(glb)
         mn, mx = world_bounds()
