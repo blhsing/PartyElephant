@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { TrackModel, mirrorTrack, wrapAngle } from '../play/js/rallytrack.js';
 import { KartSim } from '../play/js/rallykart.js';
 import { stripTouch, stripStepSpeed, stripDirMatches, stripCode, STRIP } from '../play/js/rallyelements.js';
-import { Steering, TouchSteer, steerFromDegrees, planeFromOrientation, packButtons, BTN, parseView, OthersStream, Predictor } from '../play/js/rallydrive.js';
+import { Steering, TouchSteer, steerFromDegrees, planeFromOrientation, packButtons, BTN, parseView, OthersStream, Predictor, UiPose, GravitySource, rotVec, deviceToUi, uiTransform, uiXOf, G, talentDial } from '../play/js/rallydrive.js';
 import { V, F, CAR, modelProbeError, elementProbeError, runScenarios, runDuels, suiteByName, modelOf } from './parity.mjs';
 
 let passed = 0, failed = 0;
@@ -59,6 +59,70 @@ test('buttons: auto-accelerate drops A while braking', () => {
   assert.equal(packButtons({ auto: true }), BTN.A);
   assert.equal(packButtons({ auto: true, brake: true }), BTN.B);
   assert.equal(packButtons({ item: true, talent: true }), BTN.C | BTN.D);
+  assert.equal(packButtons({ item2: true }), BTN.E);
+  assert.equal(BTN.E, 16);
+  assert.equal(packButtons({ accel: true, item: true, item2: true }), BTN.A | BTN.C | BTN.E);   // gas held with one thumb, both slots
+});
+
+console.log('landscape wheel (absolute: level = straight ahead, the horizon turns back by the same angle)');
+// device up vector of a phone held in landscape with its right edge up (turned 90 deg counter-clockwise from portrait), then
+// turned like a wheel by `wheel` deg clockwise: world up seen from the phone turns counter-clockwise
+const landscapeUp = (wheel, rightEdgeUp = true) => { const a = (rightEdgeUp ? 0 : 180) + wheel; return [Math.cos(a * DEG), Math.sin(a * DEG)]; };
+test('no calibration: the UI held level is straight ahead', () => {
+  const s = new Steering(); s.feed(0, 1); near(s.degrees(), 0, 1e-9);
+  s.feed(-Math.sin(20 * DEG), Math.cos(20 * DEG)); near(s.degrees(), 20, 1e-6);
+  s.feed(Math.sin(15 * DEG), Math.cos(15 * DEG)); near(s.degrees(), -15, 1e-6);
+});
+test('every way of holding the phone sideways: browser turned or not, either long edge up', () => {
+  for (const rightEdgeUp of [true, false]) for (const wheel of [0, 20, -33]) {
+    const [dx, dy] = landscapeUp(wheel, rightEdgeUp);
+    // the browser followed the phone (landscape viewport): angle 90 (right edge up) or 270; the UI is not turned
+    const browser = rightEdgeUp ? 90 : 270;
+    const pose = new UiPose(); const up = rotVec(dx, dy, browser); const rot = pose.pick(false, up, 0);
+    assert.equal(rot, 0, 'landscape viewport, UI upright');
+    const u = deviceToUi(dx, dy, browser, rot); const s = new Steering(); s.feed(...u); near(s.degrees(), wheel, 1e-6, `browser ${browser}`);
+    // rotation lock: the viewport stays portrait (angle 0) and the UI is turned 90 / -90 by gravity
+    const pose2 = new UiPose(); const rot2 = pose2.pick(true, [dx, dy], 0);
+    assert.equal(rot2, rightEdgeUp ? 90 : -90);
+    const u2 = deviceToUi(dx, dy, 0, rot2); const s2 = new Steering(); s2.feed(...u2); near(s2.degrees(), wheel, 1e-6, `locked ${rot2}`);
+    // a landscape viewport the browser did not turn the right way round (upside down): the UI turns 180
+    const pose3 = new UiPose(); const rot3 = pose3.pick(false, rotVec(dx, dy, rightEdgeUp ? 270 : 90), 0);
+    assert.equal(rot3, 180);
+    const s3 = new Steering(); s3.feed(...deviceToUi(dx, dy, rightEdgeUp ? 270 : 90, rot3)); near(s3.degrees(), wheel, 1e-6, 'upside down');
+  }
+});
+test('the UI never flips while steering; it flips once the phone is turned round (past 107 deg for 250 ms)', () => {
+  const pose = new UiPose();
+  assert.equal(pose.pick(true, landscapeUp(0, true), 0), 90);
+  for (let t = 0; t <= 2000; t += 16) assert.equal(pose.pick(true, landscapeUp(80 * Math.sin(t / 300), true), t), 90);
+  assert.equal(pose.pick(true, landscapeUp(0, false), 3000), 90);            // just turned round: not yet
+  assert.equal(pose.pick(true, landscapeUp(0, false), 3200), 90);
+  assert.equal(pose.pick(true, landscapeUp(0, false), 3260), -90);
+  assert.equal(pose.pick(true, [0, 0.05], 5000), -90);                        // lying flat: kept
+  assert.equal(new UiPose().pick(true, null, 0), 90);                         // no sensors: the old 90 degree turn
+  assert.equal(new UiPose().pick(false, null, 0), 0);
+});
+test('talent dial: none in a Rally view yet (hidden); from tal / tc once a view carries them', () => {
+  assert.equal(talentDial(parseView({ k: 1, me: { x: 0 } }).me), null);
+  assert.deepEqual(talentDial(parseView({ k: 1, me: { x: 0, tal: 3, tc: 10 } }).me, 40), { id: 3, ready: false, frac: 0.75 });
+  assert.deepEqual(talentDial({ tal: 0, tc: 0 }), { id: 0, ready: true, frac: 1 });
+});
+test('UI transforms keep the UI landscape inside the viewport', () => {
+  assert.deepEqual(uiTransform(0, 844, 390), { width: 844, height: 390, transform: '' });
+  assert.deepEqual(uiTransform(90, 390, 844), { width: 844, height: 390, transform: 'translateX(390px) rotate(90deg)' });
+  assert.deepEqual(uiTransform(-90, 390, 844), { width: 844, height: 390, transform: 'translateY(844px) rotate(-90deg)' });
+  assert.equal(uiTransform(180, 844, 390).transform, 'translate(844px, 390px) rotate(180deg)');
+  assert.equal(uiXOf(0, 5, 7), 5); assert.equal(uiXOf(90, 5, 7), 7); assert.equal(uiXOf(-90, 5, 7), -7); assert.equal(uiXOf(180, 5, 7), -5);
+});
+test('gravity source: deviceorientation first; the accelerometer sign is learnt from it (iOS reports gravity, Android its reaction)', () => {
+  const g = new GravitySource(false);
+  const o = planeFromOrientation(10, -80);                                    // landscape, a little tilted back
+  const up = g.read([10, -80], null); near(up[0], o[0], 1e-9); near(up[1], o[1], 1e-9); assert.equal(g.src, 'ori');
+  g.read([10, -80], [-o[0] * G, -o[1] * G, 3]);                              // iOS-like: the accelerometer points down
+  assert.equal(g.accSign, -1);
+  const a = g.read(null, [-o[0] * G, -o[1] * G, 3]); near(a[0], o[0], 1e-6); near(a[1], o[1], 1e-6); assert.equal(g.src, 'acc');
+  assert.equal(new GravitySource(true).accSign, -1); assert.equal(new GravitySource(false).accSign, 1);
+  assert.equal(g.read(null, null), null);
 });
 
 console.log('view stream');

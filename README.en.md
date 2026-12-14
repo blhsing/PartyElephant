@@ -232,7 +232,7 @@ comfortably.
 | Tilt&nbsp;/&nbsp;Stick | Glide&nbsp;Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. Both steer the same way in the game. |
 | Stick&nbsp;+&nbsp;shove | Trapdoor&nbsp;Twirl | A floating on-screen stick (touch anywhere and drag) and a **Shove** button: a quick push on the nearest player, with a 2 s cooldown ring. |
 | Stick&nbsp;+&nbsp;charge&nbsp;dash | Bumper&nbsp;Bash | Stick to roll. **Hold** Dash to charge (the ring fills, FULL after 1 s; you roll slower meanwhile) and **release** to launch; a bigger charge hits harder and cools down longer. When a hit pops your ball into the air, the phone shows **Airborne!** and the controls rest until you land. |
-| Drive | Jingle&nbsp;Rally, Jingle&nbsp;Pop | Hold the phone sideways like a steering wheel and **tilt** to steer (or switch on **Touch steering** and slide your right thumb). Hold the right half of the screen for gas and the left half to brake (reverse from a standstill). Hold both while turning to **drift**: the sparks go blue, gold, then red, and letting go of the brake shoots you out with a boost. Jingle Pop adds an **Item** and a **Talent** button. |
+| Drive | Jingle&nbsp;Rally, Jingle&nbsp;Pop | Hold the phone sideways like a steering wheel (either way round) and **turn** it to steer; the picture turns back by the same angle, so its horizon stays level with the real one (the place, buttons and other HUD stay put). Hold the right half of the screen for gas and the left half to brake (reverse from a standstill). Hold both while turning to **drift**: the sparks go blue, gold, then red, and letting go of the brake shoots you out with a boost. Two **item slots** sit in the top-right corner: tap a slot to use that item (Jingle Rally has no items yet). Jingle Pop has a smaller **Talent** button beside them: dimmed while it recharges, its ring filling like a dial, usable again when the ring is full. Phones without motion sensors steer by sliding the right thumb instead. |
 
 <p align="center">
   <img src="docs/media/en/phone-glide-pick.jpg" width="240" alt="Glide Academy rules: choose Tilt or Stick">
@@ -329,7 +329,7 @@ phones, not the TV.
 
 ### Glide Academy 滑翔學園
 
-![Glide Academy with 36 gliders](docs/media/en/mg-glide.jpg)
+![Glide Academy: six gliders flying down the candy-ring tunnel, each with its name tag](docs/media/en/mg-glide.jpg)
 
 All gliders fly together down one tunnel, seen from behind. **Steer** through the gaps in swarms of obstacles,
 using Tilt or Stick, whichever each player picked on their phone. Later in the run, moving obstacles appear: sliding and bobbing gaps, orbits, spinning walls, spirals,
