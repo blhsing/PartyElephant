@@ -25,7 +25,7 @@ Contract additions: `ControlScheme.Drive`, `Buttons.C` (item slot 1, 4), `Button
 
 Tilt (or stick) steers, A accelerates, B brakes and reverses at a standstill, **A + B while steering = drift** (starts above 10 m/s,
 direction = steering side). Releasing either button ends the drift and pays the boost. C, E and D are read as edges and call the virtual hooks
-`OnItemPressed(i, 0)` (C, slot 1), `OnItemPressed(i, 1)` (E, slot 2) / `OnTalentPressed(i)` (empty in this step). How the phone makes
+`OnItemPressed(i, 0)` (C, slot 1), `OnItemPressed(i, 1)` (E, slot 2) / `OnTalentPressed(i)` (the talent, see "Talents"). How the phone makes
 these is in "Phone controls" below.
 
 ## Phone controls (both drive games: `web/play/js/drivepad.js`)
@@ -53,7 +53,7 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
 4. **Items.** Two item slots in the top-right corner (`makeItemCluster`): slot 1 sends C, slot 2 sends E (`Buttons.E` = 16). A touch on a
    slot (or on the talent) is never gas or brake. In Rally the slots show the held items (glyph, name, charges, the roulette
    spinning: `rallyitems.js slotLook`; see "Items on the phone" under "Phone side"). The **talent** (D) is a smaller button left of the slots, mode-agnostic (`talentDial`: the view's
-   `tal` / `tc`): hidden (no gap) when there is no talent (Rally's view has none yet; a Pop gremlin or knocked-out kart), otherwise shown;
+   `tal` / `tc`): hidden (no gap) when there is no talent (a Pop gremlin or knocked-out kart), otherwise shown with the talent's icon and name;
    while it recharges it is dimmed, taps are ignored and its border fills clockwise from 12 o'clock like a dial; a full ring is ready.
 5. **Removed:** the bottom ITEM / TALENT buttons, the calibration card and Re-centre button, the "Keep the horizon level" and
    "Touch steering" settings. **Kept:** the keyboard dev controls (arrows / WASD, Shift drift, Z slot 1, C slot 2, X talent),
@@ -79,6 +79,37 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
 
 - **Contact** (`Common/KartContact.cs`, phone `web/play/js/kartbody.js`): each kart is a rounded box of its car's footprint (corner radius 0.3 m) with mass and yaw inertia. Pairs from a broad-phase grid (3.1 m cells) and a height check (1.5 m), then 6 sequential impulse passes (restitution 0.38 above 1 m/s, Coulomb friction 0.45, spin from off-centre hits) and 8 position passes: no overlap (36-kart grid start 0.3 cm, race 1.5 cm; before: up to 1.1 m), momentum kept (the heavier or faster kart shoves further), no damage. Ghosts pass through; the wall re-clamp runs after a push; a hit above 8 m/s ends a drift; `bump` above 3.5 m/s. Below `SpinMinClosing` 2.5 m/s a contact gives no spin (resting pushes in a pack). A light kart hit hard by a heavier one can ride up (`RideUpSpeed` 18 m/s).
 - **Bodies** (`Common/KartBody.cs`): four wheels sample the ground, a spring-damper suspension follows them with a little lean; a mount taken at an angle climbs one wheel at a time. A sideways shove, a fast step lip or a bad landing lifts two wheels; past the tip angle (57 to 59 degrees) the kart rolls over and tumbles as a rigid box, then rights itself (`flip`, `righting`, `upright`; `Tb` 1 while tumbling: the phone leaves it to the server). Cornering alone cannot roll a car; a nose-to-tail tap never does; a T-bone by a heavier car rolls a light one. Wire: `Pt` / `Rl` (pitch, roll), own kart also `Pv`, `Rv`, `Yk`; the TV poses the karts Ry(-H) Rx(Pt) Rz(-Rl). A switch to another road piece is not a lip (`GroundChanged`). Bots over 100 s: 0 flips in 12- and 36-kart races (21 and 175 bumps).
+
+## Kart fit (tyres on the road, drivers in the seat; Rally and Pop, TV and phone)
+
+- **Tyres.** The car glbs are right: every tyre's lowest point is the kart's origin (all 12 near and LOD files). The pose was not: the TV turns the
+  whole car about its origin by the sim's pitch and roll (which include the suspension's lean: nose up under throttle, body rolled out of a corner)
+  through a tilt spring, then the body bounce, and the wheels went with it; so did a wheel "bob" of up to 1.4 cm. At 0.05 rad of squat the Wind-Up's
+  rear tyre was 3.7 cm under the road; replays posed no roll at all, the phone's own kart had a fake roll of 0.12 rad. Now every wheel is moved up or
+  down like a suspension (`KartFit.WheelLift`, phone `kartfx.js` `wheelLift`; travel 0.75 m): the drawn ground is sampled under each hub
+  (`RallyView.DrawnGround`: the sim's ground on the kart's own road piece, plus the 3.5 cm a shortcut road and the -2 cm a verge are drawn at; Pop:
+  `PopView.DrawnGround`), its normal fitted through the four (`KartFit.GroundNormal`), and the tyre, a cylinder of its radius reaching
+  `KartFit.SideReach` from the hub along the axle, is put on it. Only for grounded karts (states 0, 1, 5) within 90 m of the camera (phone 40 m);
+  airborne wheels hang at their modelled place. Replays carry the roll (`HlKartState.Rl`).
+- **Drivers.** The players' chibi avatars are about 1 m tall (hips 0.26, chest 0.40, neck 0.50, a big head to 1.0). They sat at scale 0.5 with the
+  feet under the seat, the head top about 0.72 m up, i.e. under the 0.68 to 0.79 m cockpit rims: invisible. Now scale `KartFit.DriverScale` 1.0
+  (phone `DRIVER_SCALE`) with the feet at `KartFit.DriverFeet(car)` = rim + 0.05 - 0.45 (shoulders 5 cm above the rim; feet 0.32, 0.28, 0.38,
+  0.33, 0.34, 0.39 m for Dasher, Gingersnap, Snowplow, Comet Sled, Wind-Up, Big Stocking): head and shoulders stand clear, the legs stay in the cab.
+  Same in Pop (`PopKartRig`) and on the phone (`models3d.js` `DRIVER_RIM`, `driverFeet`).
+- **Santa's belt ramp.** `wk_santa_belt_ramp.glb` was modelled on the first layout of Santa's Workshop Run (`wkkit_santa.road`, a 4 m to 19.45 m
+  profile); the landmark has moved and turned since, so the deck stood up to 2.3 m above the ramp the karts drive on and 3.6 m below the run-up:
+  karts were drawn buried in it. `SantaBeltDrape` re-heights each vertex at load onto the sim's ground (both directions of the track); the
+  Blender script got rings every metre up the incline (every half metre at its foot), more seams across the worn centre and flush inlays (the
+  buckle castings, crossbar and tongues stood up to 28 cm on the drive line). The welted edge (`|x|` over 6.12 m) still reaches into the outer
+  metres of the road where the belt sits off the road's centre (up to 2.9 m at its start); the chimney and sack tunnel pieces were modelled on the
+  same old layout (their walls touch the road edges) and want the same re-layout in Blender.
+- **Checks.** `GameKartGroundContactTests`: tyre bottoms on the origin (12 files); 3240 poses per car (slopes, banks, lean, bounce at its limits,
+  steering, spin) never under the ground, at most 2.5 cm over it at the limits; a driver seat check per car (rim measured from the glb against the
+  table, 72 LOD avatars: head top 0.4 m over the rim, shoulders over it, nothing wider than the bodywork below it); the road over every ramp is the
+  sim's ground (both tracks, mirrored); the belt deck within 5.5 cm over the sim's ground (relief and inlays) and never under it.
+  `web/test/kart-fit-test.mjs`: the phone's tables match `KartFit.cs`, `wheelLift` and `groundNormal` on sloped, banked ground.
+- **Shots.** `--rally-car-shots=DIR` (with `--autoplay-humans=0`: no split screen) saves a chase, road-level side and three-quarter front view
+  of each car look in a race, then side and chase views of a kart on each jump ramp; `--kart-fit-old` draws the old fit for before/after shots.
 
 ## Parameters (in `JingleRally.cs` and `RallyCars.cs`)
 
@@ -119,6 +150,7 @@ Wind-Up 2/4/5/2/5/2, Big Stocking 3/3/2/4/3/4 with +15 % jump lift). People get 
 | `win` | celebration seconds; `p` = the winner | high: the race is decided (countdown out or everyone home), every kart cruises its victory lap on autopilot, results follow after `RallyOptions.CelebrateSeconds` (default 6; frames carry `W`, `Cel`, the phone view `w`, `cel`) |
 | `lastLap` | lap number | medium |
 | `lap` | laps done | low, medium for the leader |
+| `lightsOn` | the leader's lap; `p` = leader | medium (0.6): sunset run only, once, the lamps come on (host line `rally.lightsOn`) |
 | `overtake` | the new place | medium, high for the lead and for places 1 to 3 |
 | `crash` | impact m/s (at least 9) | medium, high at 14+ |
 | `bump` | closing speed (at least 3.5); `p` = the lighter kart | low |
@@ -126,15 +158,54 @@ Wind-Up 2/4/5/2/5/2, Big Stocking 3/3/2/4/3/4 with +15 % jump lift). People get 
 | `jump`, `landHard` | air seconds, impact | low (high when it is the leader at the ski jump) |
 | `fell`, `respawn` | - | high when the kart was in the top 3, medium otherwise |
 | `strip` | 1 boost strip, 2 slow strip | low (0.1) |
+| `talent` | talent index (`KartTalents.Ids`); `p` = the user | judged by `PlayJudge` (a talent followed by a pass is a good play) |
+| `switch` | -; `p` = the user, `q` = the kart it swapped with | medium (0.55, host line `rally.switch`) |
+| `tow` | -; `p` = the tower, `q` = the hooked kart | medium (0.4, `rally.tow`) |
+| `slingshot` | -; `p` = the tower on release | not called |
+| `shove` | closing speed; `p` = the kart shoved, `q` = the Sugar Rush kart | 0.3 (`rally.shove`) |
+| `hugBump` | -; `p`, `q` = two karts of one Group Hug that met | not called |
 
-`Broadcast/EventFeed.cs` and `TemplateLines.cs` are **not** edited in this step (they are being changed by the broadcast work). They need
-these kinds wired in and the significance above is a suggestion.
+`Broadcast/EventFeed.cs` scores these kinds; host lines are `rally.*` in `TemplateLines.cs`.
 
-## Hooks for items and talents (step 4 and later)
+## Talents (`JingleRally.Talents.cs`, shared definitions in `Minigames/Common/KartTalents.cs`)
+
+Every kart has one of Jingle Pop's six talents (the same ids, `KartTalents.Ids`; picked before practice, see "Kart pick"; without a pick a
+seeded one). Button D uses it; it then recharges for **40 s** (`KartTalents.CooldownSeconds`, as in Pop). Only a racing kart on its wheels
+can use it. A talent that finds nothing to act on (Tow Hook, Switcheroo with nobody in range ahead) is **not spent**. `RallyOptions.NoTalents`
+turns them off (the driving-quality tests use it: the talents knock karts about on purpose).
+
+| Talent | Rally effect |
+|---|---|
+| Sugar Rush | A 1.6 s turbo (`Boost`, strength 1). Any kart it drives into (at 2 m/s or more into it) is **shoved** 7 m/s along the hit and wobbles for a moment; event `shove`. |
+| Group Hug | Every rival within 14 m (same level, not ghosts) steers for 2 s toward the **nearest other** kart of the same hug; the user is never a target. A rival alone in the hug wobbles instead. Two hugged karts that meet bump apart (3 m/s each way, a short wobble; event `hugBump`). The pull takes 60 % of the wheel (`HugPull`) and lets go within 2.5 m of a road edge or when the kart would reach it within a second (`HugEdgeMargin`, `HugLookAhead`), so it never steers anyone off a bridge. |
+| Ice Rink | Drops an ice patch 5 m behind the kart (radius 4.5 m, 8 s). Other karts on it keep a quarter of their grip (`RinkGrip`); its owner is unaffected. Wire: `ri` in the frame and the phone view. |
+| Tow Hook | Hooks the kart directly ahead (smallest lead on the road, at most **60 m**; event `tow`). For 1.2 s that kart is held to **75 %** of its speed (on the ground only, and never below the speed that clears a jump it is running up to) while the tower is pulled forward along its own heading. On release (time out, or the tower draws level) the tower gets a **slingshot** boost (0.8 s; event `slingshot`). TV: a tether between the two karts. |
+| Soot Cloud | Every rival within 12 m is covered in soot for 3 s: the TV shows the cloud, the phone darkens the view (`so` in the own-kart view, bit 8 of `fx`). |
+| Switcheroo | Swaps places with the kart **directly ahead, within 30 m** of road (position, heading, motion, road piece and race progress; nothing else). Event `switch`. |
+
+Bots (not Easy) use the talent by a simple rule: Sugar Rush on a straight, Group Hug and Soot Cloud with two or more rivals close, Ice Rink
+with a kart 2-16 m behind, Tow Hook and Switcheroo when a kart ahead is in range (and not right alongside). Read-outs for tests and tools:
+`TalentInfo(playerId)`, `Rinks`, `DebugSetTalent`, `DebugTalentCooldown`, `DebugUseTalent`. Tests: `MinigameRallyTalentTests`.
+
+Wire (`PROTOCOL.md`): every frame kart has `pa` (paint), `tal` (talent index), `tc` (recharge seconds left), `fx` (status bits:
+4 hugged, 8 sooty, 16 towing, 128 Sugar Rush ram, 4096 held by a Tow Hook) and `tw` (the towed kart while towing); the frame and the phone view
+carry `ri` (ice rinks); the phone's own kart has `tal`, `tc`, `lv` (hug seconds left), `so` (soot seconds left) and `fx`, the near karts `fx`.
+
+## Kart pick (Rally and Pop)
+
+Before the practice of a kart game the session runs the phase **`pick`** (`Session.Pick.cs`): every participant chooses a kart colour (one
+of the 36 player colours, unique in the round; taken ones are shown as unavailable) and a talent on the phone (`web/play/js/pickscreen.js`),
+and taps Ready; the TV shows everyone's colour, talent and ready state (`game/src/Screens/PickScreen.cs`). Everyone holds a free colour and a
+talent from the start (the last pick, else the own slot colour and a seeded talent), so nobody blocks: practice starts when everyone is
+ready, after `SessionOptions.PickSeconds` (40 s), or on the host's force start. Bots are ready after `BotReadySeconds`; the demo (all bots)
+skips the phase. The picks go into `RallyOptions.Talents` / `Paints` (and `PopOptions.Talents` / `Paints`) and are kept for the next round.
+Tests: `SessionPickTests`.
+
+## Hooks for items and talents
 
 `ApplyBoost(playerId, seconds, strength)`, `ApplySpin(playerId, ...)`, the virtual `OnItemPressed` / `OnTalentPressed`, the public read-out
 `GetKart(playerId)` (position, velocity, place, state), `Model` (the baked track: item boxes are in `Model.Data.ItemBoxes`), and the
-`Buttons.C/D/E` edges. Talents are not implemented here.
+`Buttons.C/D/E` edges. Items: below (C slot 1, E slot 2); talents (D): `JingleRally.Talents.cs` and `KartTalents.cs`.
 
 ## Items
 
@@ -174,15 +245,17 @@ Code: `Core/Minigames/Rally/JingleRally.Items.cs` (`RallyItems` table, boxes, us
   (keeps 96 %, no spin, no launch), and the frost thaws within 220 m of a jump, so items never knock anyone into a ravine.
 - **Events**: `itemUse` (p user, q target or null, v item, r range m) and `itemHit` (p victim, q attacker, v item, r range m), plus
   `item`, `owlDive`, `swap`, `block`, `frost`, `splat`, `catch`, `slingshot`. `FrameEvent.R` is new (omitted when null).
-- **Wire**: `RallyFrame.ib` (down boxes, 30-bit words), `pj` (projectiles and traps `{ty, o, x, y, z, h, a, tg?}`), per kart `fx`
-  (bits: 1 shield, 2 bell, 4 star, 8 frost, 16 splat, 32 tow, 64 immune, 128 dizzy, 1024 launched, 2048 item boost, orbit count in bits
-  8 and 9), `it` (slot-1 item), `tg` (tow target). Phone `me.it` = [item, charges, roulette ticks] x 2, `fx`, `sx` (splat s), `wn`
-  (warning: 1 robin, 2 owl, 4 star or bell near), `tg`; `near[].fx/tg`; `pj` within 90 m; `ib`.
+- **Wire**: `RallyFrame.ib` (down boxes, 30-bit words), `pj` (projectiles and traps `{ty, o, x, y, z, h, a, tg?}`), per kart `ix`
+  (item bits, apart from the talent bits in `fx`: 1 shield, 2 bell, 4 star, 8 frost, 16 splat, 32 tow, 64 immune, 128 dizzy, 1024 launched, 2048 item boost, orbit count in bits
+  8 and 9), `it` (slot-1 item), `tg` (tow target). Phone `me.it` = [item, charges, roulette ticks] x 2, `ix`, `sx` (splat s), `wn`
+  (warning: 1 robin, 2 owl, 4 star or bell near), `tg`; `near[].ix/tg`; `pj` within 90 m; `ib`.
 - **Bots** use an item after a patience of (9 + 5 trait) s times their reaction (Easy 2.2, Normal 1.3, Hard and Expert 0.9) or earlier when
   it fits: throws with a target in range, boosts on a straight, traps with a rival close behind (never before a jump), the shield when
   something is incoming. 8 bots in 90 s: about 58 pickups, 57 uses, 38 hits.
 - **Broadcast**: `EventFeed` scores `itemHit` (owl 0.75, swap 0.55, jack/prank/star/bell 0.45, else 0.35), `itemUse` (big items 0.4),
   `owlDive`, `swap`, `block`; host lines in `TemplateLines` (`rally.itemHit`, `rally.itemUse`, `rally.owlDive`, `rally.swap`, `rally.block`).
+  `PlayJudge` judges Rally item plays from `itemHit` (a hit on the leader, from 25 m or more, or on two karts at once), saves (`block` just
+  after a shield) and wasted throws; `PlayNames` has the Rally names.
 - **TV**: `RallyItemsLayer` (projectiles and traps), `RallyKartFx` (auras, shield, star, bell, frost, tow line), `RallyItemArt`,
   `RallyView.Items.cs`, highlight and sound mapping in `Logic/RallyItemMap.cs` (tests `GameRallyItemTvTests`); dev shots
   `--rally-itemshots=DIR`, `--rally-itemfollow=DIR`.
@@ -194,7 +267,7 @@ Code: `Core/Minigames/Rally/JingleRally.Items.cs` (`RallyItems` table, boxes, us
 - Banking is visual only.
 - Grid order is an option (`RallyOptions.GridOrder`, pole first). `Session.CreateGame` passes the reverse of the overall ranking (last place on pole; the first race keeps the seeded order); test `RallySessionWiringTests`.
 - The brief said "do not confine the track with guardrails": all walls and shoulders are gone from the circuit (verge edges), the `crash` event no longer happens there. The phone view reports the verge as surface 2 (deepSnow).
-- `Session.CreateGame` sets `Laps = settings.RallyLaps` and `RandomVariant = true` (mirrored and night variants chosen from the seed).
+- `Session.CreateGame` sets `Laps = settings.RallyLaps` and `RandomVariant = true` (mirrored 50/50 from the seed) and `TimeOfDay = settings.RallyTimeOfDay` (Random = day, sunset run or night with equal odds from the seed; see "Time of day").
 - Auto-accelerate and the touch-steer fallback (phones without motion sensors) belong to the phone and are not in the sim.
 
 ## Phone side (Jingle Rally drive screen)
@@ -208,7 +281,7 @@ mirrored on the phone when `mir` is set). Regenerate it and the parity vectors w
 `cd tools/rally-phone && dotnet run -- ../..` after any track change.
 
 There is no minimap on the phone drive screen (decision): the HUD is place, lap, speed/boost meter, drift sparks, wrong-way
-and respawn messages, the two item slots top right and the talent button (hidden until the view has talents); the other racers show only as the nearest 12 in the 3D view (kart tags with
+and respawn messages, the two item slots top right and the talent button (the kart's talent from the view's `tal` / `tc`); the other racers show only as the nearest 12 in the 3D view (kart tags with
 slot colour, shape and number). The TV broadcast keeps its minimap.
 
 Items on the phone: `rallyitems.js` (no DOM: item ids and i18n keys `rally.items.<id>`, slot glyphs and colours, the wire `me.it` / `fx` /
@@ -272,7 +345,7 @@ portal sign-in popup, performance and heat with 36 racers on a real phone, hapti
 ## TV side (kart step 3)
 
 - `game/src/Minigames/Rally/`: `RallyView` (`[MinigameView("rally")]`), `RallyTrackScene` (road ribbon, walls, ravines, gantry, scenery and item boxes built from the same `RallyTrackModel` the sim drives on; the ground is `rally_ground.gdshader`, which cuts the ravine holes), `RallyKartModels` (the six Blender cars from `game/assets/minigames/rally/car_*.glb`, flattened once into one body mesh with vertex colours plus one outline hull, so a kart costs 2 draws; falls back to primitive karts, force it with `--rally-primitive-karts`), `RallyHud` (lap pill, standings tower, minimap, ticker, per-cell HUD) and `Logic/RallyShotLogic.cs` (the Godot-free shot director, tested in `GameRallyShotTests`).
-- Broadcast cut: grid sweep, leader chase, closest battle, helicopter overview, crash (static camera), finish line, winner orbit; a shot lasts at least 3.5 s unless a crash or the finish line is urgent.
+- Broadcast cut: grid sweep, leader chase, closest battle, helicopter overview (only for a pack: at least two karts still racing within 40 m of progress of each other, `RallyShotDirector.Pack`; never a lone kart or the finishers on their victory lap; a high oblique view about 36 degrees down from behind and beside the pack, aimed well ahead so the road, the scenery and a strip of horizon show; the highlight layer's Heli rig follows the same rule with a second kart within 40 m, `HighlightDirector.PackMate`), crash (static camera), finish line, winner orbit; a shot lasts at least 3.5 s unless a crash or the finish line is urgent.
 - Split screen: `rallySplitScreen` (default on) and 1 to 4 humans give each human a chase camera in a `SplitScreenGrid` with their own HUD; 5+ humans, bots and the setting off give the director cut.
 - Rules: `rallyLaps` stepper and split-screen toggle in the settings panel; rally is on by default like every minigame (`MinigameRegistry.All`; the kart games are `MinigameRegistry.OptIn`). `Session.RallyGarage` (player id to car id) is the hook for the later car choice: it feeds `RallyOptions.Cars`; empty means the default car.
 - Events reach the broadcast feed (`EventFeed`, `TemplateLines` kinds `overtake crash boost lap lastLap finish lastCall fell`, zh-TW and en).
@@ -385,12 +458,12 @@ modest bloom on the HDR parts), not as unlit toon. Files in `game/src/Minigames/
 | File | What it does |
 |---|---|
 | `RallyTrackScene.cs` | road ribbon with surfaces, verge, rounded cornice, gingerbread slab (icing band), start gantry, grid, gates, item boxes, bridge trestles; static geometry is merged into 112 m chunks by layer |
-| `RallyTerrain.cs` | the ground heightfield (4 m cells, 128 m chunks): hills, mountains at the rim, lakes, ravines under gaps, **embankments** (the ground climbs to every raised road in a rounded 1:1.6 slope, so a road sits on snow, not on legs), and the snow relief (1 m undulations, wind drifts with crests, lumps, a bank along the road edge) |
+| `RallyTerrain.cs` (height field in `Logic/RallyTerrainField.cs`, Godot-free and unit tested) | the ground heightfield (4 m cells, 128 m chunks): hills, mountains at the rim, lakes, ravines under gaps, **embankments** (the ground climbs to every raised road in a rounded 1:1.6 slope, so a road sits on snow, not on legs), and the snow relief (1 m undulations, wind drifts with crests, lumps, a bank along the road edge) |
 | `RallyDressing.cs` | the `dressing[]` hints as `MultiMeshInstance3D` per prop per 96 m cell (near model plus far proxy, visibility ranges), deterministic by seed, honours `clearMargin`, clamps roadside kinds onto the verge, string lights between posts, a snow drift under every upright prop, real warm light sites (a pool of 8 omni lights hops to the nearest) |
 | `RallyLandmarks.cs` | giant Santa, fir, workshop, sleigh, chalet, bakery from primitives; a glb of the registry name takes over |
 | `RallyElementViews.cs` | animated elements (pads, rings, conveyor, disc, platform, drawbridge, trapdoor, blades, arms, cannon, icicle, gift box), each a pure function of `Clock.RenderTick / 60` like the sim |
 | `RallyTrackExtras.cs` | tunnels (roof, walls, ribs, glow strips, lamps, portals), fork signs |
-| `RallyAtmosphere.cs` | sun (a low sun, so drifts cast long shadows), sky, fog, glow, day and night variants, three snowfall layers that follow the camera (dust, fluffy clumps, near bokeh flakes) |
+| `RallyAtmosphere.cs` | sun (a low sun, so drifts cast long shadows), sky, fog, glow, day, night and sunset-run looks (`RallyAtmosphere.Look` presets blended by `SetDusk`), three snowfall layers that follow the camera (dust, fluffy clumps, near bokeh flakes) |
 | `RallyProps.cs` / `RallyGlb.cs` | the prop registry (below) and the glb flattener |
 | `RallySurfaces.cs` + `rally_surf.gdshaderinc` | the tiled PBR surface arrays (8 layers) used triplanar by `rally_world` and `rally_snow` |
 | `RallyPerf.cs`, `RallyView.Tour.cs` | `--rally-perf` logger and the screenshot tour |
@@ -408,22 +481,26 @@ Names the registry knows: the 47 installed glb (`car_*`, `prop_*`, `deco_*`, `gl
 
 **Snow.** `rally_snow` is wrap-lit (soft, slightly blue shadow side), two scales of the snow texture, a glitter of crystals, ambient occlusion in hollows from the mesh; the terrain chunks cast and receive shadows.
 
+**No snow over a road.** The flat verge strip of each piece is drawn only as far as `RallyVergeDraw` (Core) allows: it stops 1 m short of any other road (kerb included) or lower verge that lies less than 5 m below it (a deck higher than that is a crossing and stays). The sim's verge is unchanged; the phone gets the same cuts as `vergeDraw` [piece, sample, side, metres] in its track JSON (`rallytrack.js drawnVerge`, mirrored with the side). The validator's mouth rule: wherever a shortcut lies over the main road's lane near its fork or rejoin it is flush with it (within `StepUp` 0.42 m) or a bridge. Before this the Floe Hop and Sugar exits came down onto the main road 1.7 to 1.9 m above its kerb (the Silver Veil's 1.0 m), with their 11 m verges flat across the main lane: the "slab of snow" the karts drove under in the user's night replay (the Sugar rejoin, main road s 1840..1860, mirrored variant; the Floe Hop one at s 1490..1505 was the same). Tests `RallySnowOverRoadTests` (drawn verges, the terrain mesh against every road point, both tracks and mirrored). `--rally-tour-at=s:d[:route],...` shoots a chase, a kart's-eye and a side view at chosen spots (`--rally-tour-air` adds the old top-down helicopter view).
+
 **Pillars.** Raised roads sit on embankments. Columns exist only where a road really spans open air (a crossing or a span, deck more than 3.4 m above the ground): a bent every 20 m.
 Count of columns, `--rally-old-supports` (the earlier rules) against now: Toyland Circuit 14 and 4; Santa's Workshop Run (current layout, being redesigned) 250 and 44. The log line is `N bridge columns`.
 
 **Audit.** `RallyTrackScene.AuditMaterials()` logs every mesh that would draw with Godot's default white material; it reports 0 on both tracks.
 
 Switches: `--rally-perf` (draws, primitives, CPU/GPU ms every 2 s), `--rally-tour` with `--rally-tour-dir=`, `--rally-tour-sec=`, `--rally-tour-only=a,b`, `--rally-tour-nohud` (screenshots at every section,
-landmark, route and an aerial, plus `snow_close`, `snow_bank`, `snowfall`), `--rally-night=0|1`, `--rally-view-track=toyland|santa_workshop_run` (the view draws another track than the sim), `--rally-no-shadow`, `--rally-no-snow`,
+landmark, route and an aerial, plus `snow_close`, `snow_bank`, `snowfall`), `--rally-night=0|1`, `--rally-dusk=0..1` (freeze a sunset run's light), `--rally-dusk-shots=DIR` (a sunset run's lap 1, golden hour and night), `--rally-view-track=toyland|santa_workshop_run` (the view draws another track than the sim), `--rally-no-shadow`, `--rally-no-snow`,
 `--rally-no-surf`, `--rally-old-supports`.
 
 Numbers (36 karts, 1600x900 window, integrated GPU, vsync on): 60 fps, frame 16.7 ms; Santa 340 to 580 draws and 0.4 to 1.6 M primitives depending on the view, Toyland about 340 draws and 0.1 to 0.3 M; render GPU time 2 to 6 ms. Scene build 2 to 4 s (Santa), 0.7 s (Toyland).
 
 **Drivers.** Each kart carries its player's own avatar (`MgChibi`, scale 0.5, at the glb `Seat`), seated in the "hold" pose, leaning into turns, with the Dizzy, Cheer, Celebrate and Sad reactions mapped from the kart state. Beyond 50 m the animation is frozen, beyond 110 m the driver is hidden; `--rally-no-drivers` switches them off.
 
-**Camera occlusion.** `rally_occlude.gdshaderinc` (global uniforms `rally_cam`, `rally_subject`, set by `RallyOcclusion`) dissolves props, decor and landmarks between the TV camera and its subject, and anything within 8 m of the lens, in a screen-door dither (not the road, not in shadow passes, not in split screen). The director camera is also kept 1.5 m above the terrain. `--rally-occ-check` logs the share of frames in which the ground hides the subject (0.0 % on Toyland) and the subject height per shot type.
+**Name tags.** Every kart within 78 m of the lens (and the event's karts) has its tag, live and in a replay (before, a replay tagged only the event's actor and other kart, so a third kart in the shot or the one ahead in a tunnel drove without a name). The tag sits 1.3 m over the kart's floor plus 6 px (`RallyView.TagAnchor`; the cars are 0.7 to 1.2 m tall): at the old 2.3 m a close lens (side by side, orbit) showed it a metre of sky above its kart, nearer the kart behind. A shortcut kart's progress (standings gap, the director's packs) is measured along its route, mapped between fork and rejoin, not projected onto the nearest main-loop stretch. `--hl-replay-shots=N` and `--rally-aerial-shots=N` (with `--hl-shot-dir`) save pictures of the first replays and aerial shots.
 
-**Framing.** Chase 6 to 8 m behind and 2.4 to 3 m up (fov 55), battle cams about 8 m back and 3 m up (fov 50), crash and orbit cams closer, the helicopter rig 11 m back and 20 m up, rail and long-lens cams zoom to keep the kart about a fifth of the frame.
+**Camera occlusion.** `rally_occlude.gdshaderinc` (global uniforms `rally_cam`, `rally_subject`, set by `RallyOcclusion`) dissolves props, decor and landmarks between the TV camera and its subject, and anything within 8 m of the lens, in a screen-door dither (not the road, not in shadow passes, not in split screen). The ground (terrain `rally_snow`, the road layer: decks and verges; `occlude_ground`) never dissolves below the sight line, only where it rises above the line from the lens to the subject (a crest, a drift, another road's deck), and then to semi-transparent at most (0.28), like the tunnel hills. The director camera is also kept 1.5 m above the terrain and out of a tunnel's hill, and so are the replay and inset cameras (`AboveGround`; before, a replay rig only kept 1.2 m over the track's lowest point). A replay sets the two uniforms from its own lens and the replayed kart (before, it kept the live lens's, so a fir beside a side-by-side replay camera stayed solid and filled the picture). No blown-out glare on ice: the huge white blob a lens looking down at the right angle (the helicopter) saw on glossy ice was the sun's (the moon's at night) direct GGX highlight on near-mirror surfaces (roughness about 0.1); an A/B with the light's specular at 0 removed it, while the lamps, the headlights and the reflection sky's disc made no difference. Fix: `rally_world` floors non-metal roughness at 0.22 and the sun/moon's `light_specular` is 0.2 (a glint remains). The sun is also light only (`SkyMode.LightOnly`, no disc in the reflection sky; the sky on screen is the `mg_sky` dome). Test switches: `--rally-sun-spec=X`, `--rally-sky-disc`, `--rally-no-headlights`. `--rally-occ-check` logs the share of frames in which the ground hides the subject (0.0 % on Toyland) and the subject height per shot type.
+
+**Framing.** Chase 6 to 8 m behind and 2.4 to 3 m up (fov 55), battle cams about 8 m back and 3 m up (fov 50), crash and orbit cams closer, the helicopter (live and highlight) 12 to 34 m up and 16 to 45 m back and to the side, about 37 degrees down, fov 56, rail and long-lens cams zoom to keep the kart about a fifth of the frame.
 
 **Generic festive layer.** `RallyDressing.Ambient` adds lamp posts, string lights, two bands of firs (near rows and a forest), boughs, cottages, presents, snowmen, candy canes, bushes, rocks, flags and (section 0) a crowd to every section that does not already hint that kind.
 
@@ -469,8 +546,41 @@ Cars carry NO baked driver: place the player avatar (about 1 unit tall) with its
 - Surfaces: eight ambientCG layers in `surf_*.webp` (lossy sources, VRAM-compressed on import) plus Rock030 as three single textures (layer 8, `RallySurfaces.Rock`). Licences: `textures/LICENSES.md`.
 - Tunnels and galleries: outer faces are Rock030 strata with snow ledges (`RockSkin`), interiors are brick courses; no flat painted walls.
 - Item boxes (`RallyItemBoxes.cs`, phone `rallyboxes.js`): Blender presents `rally_itembox_0..6` (seven wrapping papers) and `rally_itembox_risky` (red and white, shortcuts), built by `assets-src/rally/rally_itembox_kit.py` (bevelled carton, overlapping lid, satin ribbons with thickness, looped bow, script-drawn paper prints with the CC0 paper and silk maps), installed by `install_itemboxes.ps1`. Every box (main loop, then each shortcut, the order of `RallyFrame.Ib`) sits on the road at its spot, tilted to the road normal, with a soft contact shadow; it only turns slowly about the normal. Down boxes come from the sim (`Ib`): a taken box bulges and shrinks with sparkles, a returning one pops in with an overshoot. One MultiMesh per style; dev close-ups: `--rally-boxshots=DIR`.
-- Debug switches: `--rally-hide=<node path part>`, `--rally-dump-big`, `--rally-tour-only=a,b`, `--rally-night=0|1`, `--rally-track=<id>`.
+- Debug switches: `--rally-hide=<node path part>`, `--rally-dump-big`, `--rally-tour-only=a,b`, `--rally-night=0|1`, `--rally-dusk=0..1`, `--rally-track=<id>`; server: `--rally-time=day|sunset|night` (also passed on by the TV).
 - Scenery screenshots: `--rally-spots=DIR` places fixed cameras on the off-road trails, the ice patches and the tunnel mouths and shoots (HUD hidden) when a kart drives through; `--rally-spots-only=a,b` filters by label, `--rally-spots-max=N` (default 3) caps shots per spot. With `--seed=N` the same moments repeat in each language.
+
+## Time of day (day, sunset run, night)
+
+Host setting `rallyTimeOfDay` (TV settings, Rally section, under laps): **Random** (default; day, sunset run or night with equal odds from the
+seed), **Day**, **Sunset run**, **Night**. `--rally-time=day|sunset|night` on the server (or the TV) sets it; the old `--rally-night` still
+forces plain day or night in the view, and `RallyOptions.Night` still decides when `RandomVariant` is off and `TimeOfDay` is Random. The
+mirrored track keeps its own 50/50. Pick: `JingleRally.PickVariant` (`JingleRally.Dusk.cs`), `Random(seed ^ 0x5DEECE6)`: mirror first, then
+day/sunset/night.
+
+**Sunset run.** The light follows the race: lap 1 is the afternoon, the middle laps golden hour (low warm sun, long shadows, orange and pink
+sky, warmer fog), the final lap night (dark sky, stars, track lamps, lanterns and kart headlights). The sim computes it from the leader's race
+distance (`DuskTarget`, piecewise and monotonic): with 3+ laps it rises to 0.35 over lap 1 (eased in), to 0.6 at the start of the final lap,
+then to 1 within 0.22 of a lap; 2 laps rise to 0.6 over lap 1. `DuskStep` follows the target at most 0.045 per second and never goes back,
+so a leader who falls behind or respawns never turns the clock back. The lamps fade in between 0.72 and 0.92 (`LampLevel`); at 0.72 the sim
+emits `lightsOn` once (not in practice) and the hosts say a line. Wire: `dk` byte 0..255 on the TV frame (every frame) and the phone view
+(full messages, 20 ticks after a change of 2 or more, 3 ticks in every 60), sunset runs only.
+
+- **TV** (`RallyAtmosphere`, `RallyView.Dusk.cs`, `RallyHeadlights`): four looks (day, golden hour, blue hour, night; the day and night ends
+  are exactly the plain variants) blended for sun direction, colour and energy, procedural sky, the dome shader (`mg_sky` `sun_glow`: sun disc
+  and a warm band toward it; off by default for other games), fog, ambient, glow, snow colours and flake tint. The shown value eases toward
+  `dk` at 0.12/s and never goes back. Night lights reuse the night variant's: the omni pool (no shadows, no new shadow-casting lights) is
+  scaled by the lamp level and hidden below 0.01, the shared prop materials' `emission_boost` and the glow strips' energy follow it.
+  Headlights (night and sunset runs from 0.6..0.82): one MultiMesh of additive billboard flares plus one of additive ground pools, two draws.
+  Sky updates are incremental and at most every 0.02 of the blend.
+- **Phone** (`rallydusk.js`, `rally3d.js`): the same four looks for fog, sun, sun tint (`uSunC`), ambient, ground and spray; lamps and
+  headlights are additive point sprites (`LampGlow`, one draw), also in the night variant. `models-view.html?golden`, `?dusknight`, `?dusk=X`.
+- **Readability.** Karts keep their paint lit by the sun tint (never below the night look), headlights mark each kart at night, name tags are
+  unchanged (unlit UI).
+- **Cost** (laptop, Radeon 8060S iGPU, Toyland, 8 bots, director cut, 1600x900, `--rally-perf` GPU ms averaged over a race): day 3.5 ms,
+  night 3.5 ms, sunset run 3.1 ms (another run: afternoon 4.5, golden hour 3.9, night 5.0 ms); 58..60 fps in all (capped at 60). The
+  4-second samples swing 1.2..7 ms with the camera shot, so the variants are within noise of each other. The phone (headless Edge, ANGLE
+  D3D11, Toyland, full models), frame cost mean / p95: day 4.9 / 9.9 ms, golden hour 5.5 / 9.6 ms, sunset run at night 6.7 / 10.6 ms, night variant 5.9 / 11.0 ms.
+- Tests: `tests/PartyElephant.Tests/RallyTimeOfDayTests.cs`, `web/test/rally-test.mjs` (dk parsing, looks, easing).
 
 ## Santa's flyover (Rally and Pop)
 

@@ -457,6 +457,9 @@ public partial class PopCellHud : Control
     public int Seat;
     /// <summary>The kart is in a closed ring right now (seconds until the next cocoa pop, -1 when safe).</summary>
     public float ZoneWarn = -1;
+    /// <summary>Kart paint (the balloons; -1 = the seat colour), talent index and its recharge seconds left (top-left read-out, KartTalentFx.DrawCellTalent).</summary>
+    public int Paint = -1, Talent;
+    public float TalentCd;
 
     public PopCellHud()
     {
@@ -474,7 +477,7 @@ public partial class PopCellHud : Control
         var font = Mg.Font;
         // balloons, bottom left
         if (State is not (5 or 6 or 7 or 8 or 9))
-            for (int b = 0; b < Math.Min(4, Balloons); b++) PopHud.DrawBalloon(this, new Vector2(34 + b * 38, h - 44), 15, Mg.SlotColor(Seat));
+            for (int b = 0; b < Math.Min(4, Balloons); b++) PopHud.DrawBalloon(this, new Vector2(34 + b * 38, h - 44), 15, Mg.SlotColor(Paint >= 0 ? Paint : Seat));
         else PopHud.DrawGremlin(this, new Vector2(40, h - 44), 18, 1f, State == 9);
         // pops, bottom right
         string pops = Pops + " " + I18n.T("mgScenes.pop.pops");
@@ -493,6 +496,8 @@ public partial class PopCellHud : Control
             DrawStyleBox(new StyleBoxFlat { BgColor = new Color(Mg.Ink, 0.62f), CornerRadiusTopLeft = 20, CornerRadiusTopRight = 20, CornerRadiusBottomLeft = 20, CornerRadiusBottomRight = 20 }, pill);
             DrawString(font, new Vector2((w - bw) / 2, 35), banner, HorizontalAlignment.Left, -1, 26, bc);
         }
+        // the talent and its recharge (top left; not for a gremlin or a kart that is out)
+        if (State is 0 or 1 or 2 or 3 or 4) KartTalentFx.DrawCellTalent(this, new Vector2(14, KartTalentFx.CellTop(this, k, banner is null ? 14 : 54)), Talent, TalentCd, Time.GetTicksMsec() / 1000.0);
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
 }

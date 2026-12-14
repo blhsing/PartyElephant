@@ -35,6 +35,7 @@ public partial class SettingsPanel : ScrollContainer
     private Stepper _laps = null!;
     private CandyToggle _rallySplit = null!;
     private Action<int> _skillSel = _ => { };
+    private Action<int> _todSel = _ => { };
     private GameSettings? _cur;
 
     private static GameClient Client => GameClient.Instance;
@@ -230,6 +231,11 @@ public partial class SettingsPanel : ScrollContainer
         _laps = new Stepper("3");
         _laps.Step += d => Change(x => x with { RallyLaps = Math.Clamp(x.RallyLaps + d, 2, 5) });
         gL.AddChild(Row(T("settings.rallyLaps"), _laps));
+        // time of day: Random (default: day, sunset run or night from the seed), Day, Sunset run, Night
+        var (todRow, todSel) = Widgets.Segmented([T("settings.rallyTimeRandom"), T("settings.rallyTimeDay"), T("settings.rallyTimeSunset"), T("settings.rallyTimeNight")], 0,
+            i => Change(x => x with { RallyTimeOfDay = (RallyTimeOfDay)Math.Clamp(i, 0, 3) }), 22);
+        _todSel = todSel;
+        gL.AddChild(Row(T("settings.rallyTime"), todRow));
         _rallySplit = new CandyToggle(true, on => Change(x => x with { RallySplitScreen = on }));
         gL.AddChild(Row(T("settings.rallySplit"), _rallySplit));
 
@@ -659,7 +665,8 @@ public partial class SettingsPanel : ScrollContainer
         _laps.Text = st.RallyLaps.ToString();
         _laps.SetLimits(st.RallyLaps > 2, st.RallyLaps < 5);
         _rallySplit.SetOn(st.RallySplitScreen);
-        bool inRound = s.Phase is Phase.Practice or Phase.Countdown or Phase.Playing;
+        _todSel((int)st.RallyTimeOfDay);
+        bool inRound = s.Phase is Phase.Pick or Phase.Practice or Phase.Countdown or Phase.Playing;
         int minRounds = Math.Max(1, s.RoundsPlayed + (inRound ? 1 : 0));
         _rounds.Text = st.Rounds.ToString();
         _rounds.SetLimits(st.Rounds > minRounds, st.Rounds < GameSettings.MaxRounds);

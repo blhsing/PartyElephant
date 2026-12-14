@@ -186,9 +186,10 @@ export function parseView(m) {
       // items (rallyitems.js): the two slots [item, charges, roulette ticks] x 2, effect bits, pudding seconds, warning bits; ap: the server
       // steers or throws the kart (Shooting Star autopilot, spun out or launched by an item), so the phone shows the server's kart
       it: items.it, fx: items.fx, sx: items.sx, wn: items.wn, tg: typeof me.tg === 'number' ? me.tg : null, ap: (items.fx & FX_SERVER_OWNED) ? 1 : 0 },
-    near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh), pt: n(o.pt), rl: n(o.rl), fx: n(o.fx) | 0, tg: typeof o.tg === 'number' ? o.tg : null })),
+    near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh), pt: n(o.pt), rl: n(o.rl), fx: n(o.ix) | 0, tg: typeof o.tg === 'number' ? o.tg : null })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z) })) : null,
-    full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir, sd: typeof m.sd === 'number' ? m.sd : null } : null,
+    full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir, sd: typeof m.sd === 'number' ? m.sd : null, sunset: typeof m.dk === 'number' } : null,
+    dk: typeof m.dk === 'number' && Number.isFinite(m.dk) ? Math.max(0, Math.min(255, m.dk)) / 255 : null,   // a sunset run's light 0..1 (null = unchanged)
     sa: parseSanta(m.sa),          // Santa's flyover: undefined = unchanged (santa.js)
     w: typeof m.w === 'number' ? m.w : -1,                  // the winner's player id once someone finished first (-1 before)
     cel: typeof m.cel === 'number' ? m.cel : -1,            // seconds left of the victory lap (-1 while racing): every phone follows the winner

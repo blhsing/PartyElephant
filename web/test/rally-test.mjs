@@ -9,6 +9,8 @@ import { TrackModel, mirrorTrack, wrapAngle } from '../play/js/rallytrack.js';
 import { KartSim } from '../play/js/rallykart.js';
 import { stripTouch, stripStepSpeed, stripDirMatches, stripCode, STRIP } from '../play/js/rallyelements.js';
 import { Steering, TouchSteer, steerFromDegrees, planeFromOrientation, packButtons, BTN, parseView, OthersStream, Predictor, UiPose, GravitySource, rotVec, deviceToUi, uiTransform, uiXOf, G, talentDial } from '../play/js/rallydrive.js';
+import { duskLook, lampLevel, headLevel, DuskEase, LIGHTS_ON } from '../play/js/rallydusk.js';
+import { hex as hexC } from '../play/js/gl3d.js';
 import { V, F, CAR, modelProbeError, elementProbeError, runScenarios, runDuels, suiteByName, modelOf } from './parity.mjs';
 
 let passed = 0, failed = 0;
@@ -132,6 +134,32 @@ test('parseView', () => {
   const v = parseView(mkView(5, [{ id: 7, x: 1, y: 0, z: 1, h: 0, sp: 3, s: 0 }], { trk: 'toyland', laps: 3, night: true, mir: false }));
   assert.equal(v.near[0].id, 7); assert.equal(v.full.laps, 3); assert.equal(v.full.night, true); assert.equal(v.far, null);
   assert.equal(parseView(mkView(6)).full, null);
+});
+test('parseView: the sunset run light dk (full marks the run, partial = unchanged when absent)', () => {
+  const f = parseView(mkView(5, [], { trk: 'toyland', laps: 3, night: false, mir: false, dk: 0 }));
+  assert.equal(f.full.sunset, true); assert.equal(f.full.night, false); assert.equal(f.dk, 0);
+  assert.equal(parseView(mkView(5, [], { trk: 'toyland', laps: 3, night: true })).full.sunset, false);
+  near(parseView(mkView(6, [], { dk: 128 })).dk, 128 / 255, 1e-9);
+  assert.equal(parseView(mkView(7, [], { dk: 255 })).dk, 1);
+  assert.equal(parseView(mkView(7, [], { dk: 999 })).dk, 1);
+  assert.equal(parseView(mkView(7, [], { dk: -4 })).dk, 0);
+  assert.equal(parseView(mkView(8)).dk, null);
+  assert.equal(parseView(mkView(8, [], { dk: 'x' })).dk, null);
+});
+test('time of day: the looks match the day and night variants at the ends, lamps come on late, the ease never goes back', () => {
+  const day = duskLook(0), night = duskLook(1), gold = duskLook(0.5);
+  for (const [a, b] of [[day.fog, hexC('CFE6FF')], [night.fog, hexC('1B1840')]]) for (let i = 0; i < 3; i++) near(a[i], b[i], 1e-9);
+  near(day.amb, 0.6, 1e-9); near(night.amb, 0.5, 1e-9);
+  assert.deepEqual(day.tint, [1, 1, 1]); assert.deepEqual(night.tint, [1, 1, 1]);
+  assert.ok(gold.fog[0] > gold.fog[2], 'golden hour sky is warm'); assert.ok(gold.light[1] < day.light[1], 'golden hour sun is low');
+  assert.equal(lampLevel(0.5), 0); assert.equal(lampLevel(LIGHTS_ON), 0); assert.equal(lampLevel(1), 1); assert.equal(headLevel(0), 0); assert.equal(headLevel(1), 1);
+  assert.ok(headLevel(LIGHTS_ON) > lampLevel(LIGHTS_ON), 'headlights first');
+  const e = new DuskEase();
+  assert.equal(e.step(0.3, 0.016), 0.3);                       // the first value is taken at once
+  assert.equal(e.step(0.1, 0.016), 0.3);                       // never back
+  near(e.step(0.5, 1), 0.42, 1e-9);                            // eased (0.12 a second)
+  assert.equal(e.step(null, 0.016), 0.42);                     // no value: keep
+  assert.equal(e.step(0.9, 0.016), 0.9);                       // a big jump (joined late) at once
 });
 test('others are interpolated and a late packet is ignored', () => {
   const o = new OthersStream();

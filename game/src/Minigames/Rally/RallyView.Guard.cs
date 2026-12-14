@@ -41,7 +41,7 @@ public sealed partial class RallyView
     private static float KeepInFrameFov(Vector3 cam, Vector3 look, Vector3 subject) => Minigames.Shared.FrameKeep.Fov(cam, look, subject);
 
     /// <summary>The subject the picture is about right now (the highlight shot's, else the director's).</summary>
-    private K? GuardSubject(bool hlNow) => hlNow && _hl.Current is { } hs ? Find(hs.Subject) : _dir.Kind == ShotKind.Overview ? OverviewLeader() ?? Find(_dir.Target) : Find(_dir.Target);
+    private K? GuardSubject(bool hlNow) => hlNow && _hl.Current is { } hs ? Find(hs.Subject) : _dir.Kind == ShotKind.Overview ? Find(_dir.Target) ?? OverviewLeader() : Find(_dir.Target);       // the helicopter's subject is the front of its pack
 
     /// <summary>The race leader on the road (the subject of the helicopter overview).</summary>
     private K? OverviewLeader() => _list.Where(k => k.Has && k.State != 6).OrderBy(k => k.Place).FirstOrDefault();

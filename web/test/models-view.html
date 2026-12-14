@@ -20,16 +20,15 @@ let view, scene;
 // the drivers' avatars (drawn on High): this phone's player and the five rivals
 const AVATARS = { '-1': 'f-cute-03', 2: 'm-cool-05', 3: 'f-evil-02', 4: 'm-cute-08', 5: 'f-cool-11', 6: 'm-evil-04' };
 const avatarOf = (id) => AVATARS[id] || null;
-if (q.has('avscale') || q.has('avlift')) {          // tuning the seated avatar: ?avscale=0.7&avlift=-0.2
-  const { AVATAR_SEAT } = await import('/js/models3d.js');
-  for (const k of Object.keys(AVATAR_SEAT)) { if (q.has('avscale')) AVATAR_SEAT[k].scale = +q.get('avscale'); if (q.has('avlift')) AVATAR_SEAT[k].lift = +q.get('avlift'); }
-}
 if (game === 'rally') {
   const { TrackModel } = await import('/js/rallytrack.js');
   const { createRally3D } = await import('/js/rally3d.js');
   const json = await (await fetch('/data/rally/' + (q.get('track') || 'toyland-circuit') + '.json')).json();
   const model = new TrackModel(json);
-  view = createRally3D({ model, night: q.has('night'), avatarOf });
+  // time of day: ?night, or a sunset run frozen at ?dusk=0..1 (?golden = 0.5, ?dusknight = 1)
+  const dusk = q.has('golden') ? 0.5 : q.has('dusknight') ? 1 : q.has('dusk') ? +q.get('dusk') : null;
+  view = createRally3D({ model, night: q.has('night'), sunset: dusk != null, avatarOf });
+  globalThis.__dusk = dusk;
   const at = (s, lat) => { const p = model.positionAt(s, lat * model.positionAt(s, 0).half); return { x: p.x, y: p.y, z: p.z, psi: Math.atan2(p.tx, -p.tz) }; };
   const s0 = model.startS + (+q.get('s') || 40);
   const { SantaCurve } = await import('/js/santa.js');
@@ -54,7 +53,7 @@ if (game === 'rally') {
       Object.assign(sk, { x: a[0], y: a[1] - 11, z: a[2], psi: c.heading(d).yaw - 1.9, curve: c, s: d });
     }
     return { me: { ...me, pitch: 0, vx: Math.sin(me.psi) * (move ? 9 : 0.1), vz: -Math.cos(me.psi) * (move ? 9 : 0.1), car: 0, tier: 0, boost: 0, s: 0, surf: 0, ce: 0 },
-      others, myslot: 1, roll: 0, horizon: true, t, eclock: t, steer: 0,
+      others, myslot: 1, roll: 0, horizon: true, t, eclock: t, steer: 0, dusk: globalThis.__dusk,
       santa: { sleigh: { x: sk.x, y: sk.y + 11, z: sk.z, h: sk.psi + 1.9, curve: sk.curve, s: sk.s }, gifts: [{ id: 1, x: gp.x, y: gp.y, z: gp.z, landed: true, spin: 0, fade: 1 }, { id: 2, x: gp2.x, y: gp2.y + 6, z: gp2.z, landed: false, spin: t, fade: 1 }] } };
   };
 } else {
@@ -70,8 +69,10 @@ if (game === 'rally') {
   // look at the locomotive from inside the ring: T0 = a fixed element clock, the camera ~17 m from the engine
   const T0 = +(q.get('t0') || 6), la = trainCarAngles(train.data, T0)[0], side = +(q.get('side') || 0.75), dist = +(q.get('d') || 17);
   const lx = Math.sin(la) * 58, lz = -Math.cos(la) * 58, ia = Math.atan2(-lx, lz) + side;           // inward, turned
-  const mx = lx + Math.sin(ia) * dist, mz = lz - Math.cos(ia) * dist;
-  const psi = Math.atan2(lx - mx, -(lz - mz)) + (+q.get('yaw') || 0.3);
+  // ?at=x,z,psi: the camera kart stands there instead (e.g. ?at=31,8,0 behind the east boost strip)
+  const at = q.get('at') ? q.get('at').split(',').map(Number) : null;
+  const mx = at ? at[0] : lx + Math.sin(ia) * dist, mz = at ? at[1] : lz - Math.cos(ia) * dist;
+  const psi = at ? at[2] : Math.atan2(lx - mx, -(lz - mz)) + (+q.get('yaw') || 0.3);
   scene = (t) => {
     const ec = move ? T0 + t : T0;
     const fx = Math.sin(psi), fz = -Math.cos(psi), rx = Math.cos(psi), rz = Math.sin(psi);

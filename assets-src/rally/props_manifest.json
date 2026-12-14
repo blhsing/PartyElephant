@@ -3488,7 +3488,7 @@
     0.442
    ],
    "design_size": [
-    2.0,
+    2,
     1.1,
     0.45
    ],
@@ -4869,9 +4869,9 @@
   },
   "wk_santa_belt_ramp": {
    "glb": "wk_santa_belt_ramp.glb",
-   "bytes": 4673000,
-   "vertices": 11766,
-   "budget": 12150,
+   "bytes": 4725420,
+   "vertices": 13138,
+   "budget": 13200,
    "size": [
     19.63,
     123,

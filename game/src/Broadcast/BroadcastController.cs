@@ -45,7 +45,7 @@ public partial class BroadcastController : Node
 
     private readonly Random _rng = Args.Int("seed") is { } seed ? new(seed) : new(); // --seed: repeatable director (screenshots)
     private readonly GameClock _clock = new();
-    private readonly FrameFeed _feed = new();
+    private readonly FrameFeed _feed = new() { Judge = new PlayJudge(""), ItemName = PlayItemName };
     private readonly HealthSchedule _health = new();
     private Director? _director;
     private LineValidator? _validator;
@@ -167,6 +167,15 @@ public partial class BroadcastController : Node
     }
 
 
+    /// <summary>The spoken name of an item or talent from the TV's strings (<c>mgScenes.game.item.id</c> / <c>.talent.id</c>), so a new item reads right at once; null = none.</summary>
+    private static string? PlayItemName(string gameId, int id, bool talent)
+    {
+        string key = $"mgScenes.{gameId}.{(talent ? "talent" : "item")}.{id}";
+        return I18n.Has(key) ? I18n.T(key) :
+            // Rally keys its item names by id (mgScenes.rally.item.snowball)
+            PlayJudge.IdOf(gameId, id, talent) is { } name && I18n.Has(key = $"mgScenes.{gameId}.{(talent ? "talent" : "item")}.{name}") ? I18n.T(key) : null;
+    }
+
     private void EnsureDirector(List<string> names, PartySetup setup)
     {
         string lang = Lang;
@@ -206,6 +215,7 @@ public partial class BroadcastController : Node
         _runGame = gameId;
         _winnerPushed = false;
         _feed.Reset();
+        _feed.Lang = Lang;
         _story.StartRound(_s?.Round ?? 0, gameId);
         _queue.Interrupted(); _epoch++;       // banter written for the lobby is stale now
         CancelCommentary();
@@ -252,6 +262,8 @@ public partial class BroadcastController : Node
         if (_runKey is null || _director is null || gameId != _runGame || GameClient.Instance.FramePractice || _s is not { } s) return;
         var events = _feed.Take(gameId, frame, id => s.Players.FirstOrDefault(p => p.Id == id)?.Name);
         if (events.Count == 0 || !s.Settings.CommentaryOn) return;
+        foreach (var e in events)
+            if (e.Play is { } gp) Log.Info("broadcast", $"play {gp.Kind} {e.Name} item={e.Item ?? "-"} other={e.OtherName ?? "-"} score={gp.Score:0.00}{(gp.Range is { } r ? $" range={r:0}m" : "")}");
         foreach (var e in events) _story.Push(e);
         bool crowd = CrowdOn(s);
         if (crowd) foreach (var e in events) Crowd.Event(e);

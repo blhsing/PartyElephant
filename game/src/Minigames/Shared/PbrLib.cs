@@ -73,7 +73,7 @@ public static class PbrLib
         ["machineOilPuddle"] = new(null, C("141218"), 0.03f, 0.2f, 1f, 1f, 0f, 0.95f, 1f),
         ["grayWetSlush"] = new("snow006", C("A5AEB8"), 0.35f, 0f, 0.3f),
         ["stickyTapeRoll"] = new(null, C("B88A55"), 0.3f, 0f, 1f, 1f, 0f, 0.9f, 0.5f),
-        ["chevronBoostDecal"] = new(null, C("FFD23C"), 0.4f, 0f, 1f, 1f, 1.0f),
+        ["chevronBoostDecal"] = new(null, C("3CF06E"), 0.4f, 0f, 1f, 1f, 1.0f),
         ["pineNeedlesFlockedSnow"] = new("snow010a", C("2F5F42"), 0.8f, 0f, 0.3f),
         ["pineNeedlesAndGlassBaubles"] = new("snow010a", C("2A6A3E"), 0.78f, 0f, 0.3f),
         ["pineTrunkBark"] = new("bark014", C("7A5B45"), 0.9f, 0f, 0.3f),

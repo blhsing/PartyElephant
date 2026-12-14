@@ -127,6 +127,10 @@ public sealed class RailSet
         }
     }
 
+    /// <summary>Optional (set by a game): true when something big stands between a camera spot and a kart position (Jingle Pop's centre tree). Such
+    /// spots are not picked for the kart, neither for where it is nor for where it will be a moment later.</summary>
+    public Func<Vector3, Vector3, bool>? Blocked { get; set; }
+
     /// <summary>The rail ahead of a kart (in its direction of travel) at a good filming distance, or null.</summary>
     public Rail? Pick(Vector3 pos, Vector3 fwd, float minDist = 24, float maxDist = 85, int avoid = -1)
     {
@@ -136,6 +140,7 @@ public sealed class RailSet
             var d = r.Pos - pos; d.Y = 0;
             float dist = d.Length();
             if (dist < minDist || dist > maxDist || r.Index == avoid) continue;
+            if (Blocked is { } bl && (bl(r.Pos, pos) || bl(r.Pos, pos + fwd * 10f))) continue;
             float ahead = Vector3.Dot(Vector3.Normalize(d), fwd);
             if (ahead < 0.55f) continue;
             float score = ahead * 2 - MathF.Abs(dist - 45f) / 45f;
@@ -300,9 +305,16 @@ public sealed class CamRigs
             }
             case CamRig.Heli:
             {
+                // a chase from the helicopter (the director only picks it with a second kart close by, HighlightDirector.PackMate): a high oblique
+                // view, about 36 degrees down to the pair, from behind and beside it, looking well ahead so the road ahead, the scenery and a
+                // strip of horizon fill the upper part of the frame (before: 20 m up, 11 m back, straight down on one kart)
                 float yaw = Smooth(s, 1.4f, dt);
                 var fw = Fwd(yaw);
-                return new CamPose(s.Pos - fw * 11 + up * 20, s.Pos + fw * 6, 52, 2.6f, 3.4f);
+                var o = r.Other ?? s;
+                var mid = (s.Pos + o.Pos) / 2;
+                float gap = (s.Pos - o.Pos).Length();
+                float h = Math.Clamp(12f + gap * 0.4f, 12f, 30f), back = h / 0.75f;
+                return new CamPose(mid - fw * back + Right(fw) * side * back * 0.32f + up * h, mid + fw * (16f + gap * 0.5f) + up * 0.5f, 56, 2.6f, 3.4f);
             }
             case CamRig.Rail:
             {

@@ -4,6 +4,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "rally_surf.gdshaderinc"
+#include "rally_occlude.gdshaderinc"
 
 uniform vec3 snow : source_color = vec3(0.93, 0.96, 1.0);
 uniform vec3 shade : source_color = vec3(0.62, 0.72, 0.92);
@@ -26,6 +27,7 @@ void vertex() {
 }
 
 void fragment() {
+	if (rally_visible_ground(wp, CAMERA_POSITION_WORLD) < rally_dither(FRAGCOORD.xy)) discard;
 	vec2 p = wp.xz * tile;
 	float big = vn(p * 0.045) * 0.6 + vn(p * 0.13 + 7.0) * 0.4;
 	float drift = vn(vec2(p.x * 0.55 + p.y * 0.2, p.y * 0.08));

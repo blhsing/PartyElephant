@@ -15,6 +15,14 @@ public sealed record BroadcastEvent(
 {
     public const float BigAt = 0.8f;
     public bool Big => Significance >= BigAt;
+
+    /// <summary>The item or talent a good play used, as spoken (fills <c>{item}</c>); null when none or unknown.</summary>
+    public string? Item { get; init; }
+
+    /// <summary>The judged play behind a <c>play.*</c> event (<see cref="PlayJudge"/>).</summary>
+    public GoodPlay? Play { get; init; }
+
+    public bool IsPlay => Kind.StartsWith("play.", StringComparison.Ordinal);
 }
 
 /// <summary>One thing for the speech client to say.</summary>

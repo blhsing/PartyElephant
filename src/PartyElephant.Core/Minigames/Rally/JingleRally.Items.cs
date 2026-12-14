@@ -64,7 +64,7 @@ public static class RallyItems
     /// <summary>Projectile and trap types on the wire (<see cref="RallyProj.Ty"/>).</summary>
     public const int PjSnowball = 1, PjCurling = 2, PjRobin = 3, PjOwl = 4, PjCandyCane = 5, PjSlick = 6, PjPrank = 7, PjJack = 8;
 
-    /// <summary>Kart effect bits (<see cref="RallyKart.Fx"/>, <see cref="RallyOwn.Fx"/>, <see cref="RallyNear.Fx"/>); bits 8-9 = orbiting snowballs (0..3).</summary>
+    /// <summary>Item effect bits (<see cref="RallyKart.Ix"/>, <see cref="RallyOwn.Ix"/>, <see cref="RallyNear.Ix"/>; Fx carries the talent bits); bits 8-9 = orbiting snowballs (0..3).</summary>
     public const int FxShield = 1, FxBell = 2, FxStar = 4, FxFrost = 8, FxSplat = 16, FxTow = 32, FxInvuln = 64, FxDizzy = 128, FxLaunched = 1024, FxBoostItem = 2048;
     public const int FxOrbitShift = 8;
 }
@@ -874,7 +874,7 @@ public partial class JingleRally
             int fx = FxBits(i);
             ks[i] = ks[i] with
             {
-                Fx = fx == 0 ? null : fx,
+                Ix = fx == 0 ? null : fx,
                 It = q.Item[0] >= 0 ? q.Item[0] : null,
                 Tg = q.Tow > 0 && q.TowT >= 0 ? P[q.TowT].PlayerId : null,
             };
@@ -902,7 +902,7 @@ public partial class JingleRally
         var me = v.Me with
         {
             It = [q.Item[0], q.Ch[0], q.Rl[0], q.Item[1], q.Ch[1], q.Rl[1]],
-            Fx = fx == 0 ? null : fx,
+            Ix = fx == 0 ? null : fx,
             Sx = q.Splat > 0 ? R2(q.Splat * Dt) : null,
             Wn = wn == 0 ? null : wn,
             Tg = q.Tow > 0 && q.TowT >= 0 ? P[q.TowT].PlayerId : null,
@@ -912,7 +912,7 @@ public partial class JingleRally
         {
             int j = Index[near[c].Id];
             int f = FxBits(j);
-            if (f != 0) near[c] = near[c] with { Fx = f, Tg = _ki[j].Tow > 0 && _ki[j].TowT >= 0 ? P[_ki[j].TowT].PlayerId : null };
+            if (f != 0) near[c] = near[c] with { Ix = f, Tg = _ki[j].Tow > 0 && _ki[j].TowT >= 0 ? P[_ki[j].TowT].PlayerId : null };
         }
         List<RallyProj>? pj = null;
         foreach (var p in _projs)

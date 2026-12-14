@@ -24,7 +24,7 @@ public partial class RallyView : MgView
     // ---- one kart on screen
     private sealed class K
     {
-        public int Id, Index, Seat;
+        public int Id, Index, Seat, Paint;
         public string Name = "";
         public bool Human, WarnedPos;
         public MgChibi? Driver;
@@ -201,18 +201,19 @@ public partial class RallyView : MgView
         double t0 = Log.Now;
         var track = RallyTracks.ForFrame(f.Trk, f.Mir);
         _model = RallyTracks.Model(track, false);
-        bool night = Args.Value("rally-night") is { } nv ? nv == "1" : f.Night;
+        var tod = TimeOfDayOf(f);         // RallyView.Dusk.cs: day, sunset run or night (and the debug switches)
+        bool night = tod == PartyElephant.Core.RallyTimeOfDay.Night;
         _scene = new RallyTrackScene(_model, night, N);
         _world.AddChild(_scene.Root);
         _scene.UpdateLanguage();
-        _atmos = new RallyAtmosphere(_scene, night);
+        _atmos = new RallyAtmosphere(_scene, tod);
         _atmos.Attach(_world);
         _atmos.Apply(_cam);
         _sky.MaterialOverride = _atmos.SkyMaterial();
         if (Args.Has("rally-perf")) _perf = new RallyPerf(GetViewport());
         TourStart();
         SpotsStart();
-        Log.Info("rally", $"track '{f.Trk}' mirrored={f.Mir} night={f.Night}: model + mesh in {(Log.Now - t0) * 1000:0} ms");
+        Log.Info("rally", $"track '{f.Trk}' mirrored={f.Mir} night={f.Night} time={tod}: model + mesh in {(Log.Now - t0) * 1000:0} ms");
 
         _shadows = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(new Color(Mg.Ink, 0.34f), soft: 0.6f), "Shadows");
         _world.AddChild(_shadows);
@@ -244,22 +245,24 @@ public partial class RallyView : MgView
             int car = rk.Id == p.Id ? rk.Car : 0;
             var model = RallyKartModels.Get(car);
             var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car, Model = model };
+            k.Paint = rk.Id == p.Id && rk.Pa is >= 0 and < 36 ? rk.Pa : k.Seat;      // the kart paint picked before practice (the body; tags, badges, map and standings keep the seat colour)
             k.Root = new Node3D { Name = "Kart" + i };
-            k.Rig = BuildKartRig(k.Root, model, k.Seat, 1, kartMat, slotMat, hullMat);
+            k.Rig = BuildKartRig(k.Root, model, k.Paint, 1, kartMat, slotMat, hullMat);
+            var rig0 = k.Rig; rig0.Ground = (x, z, y) => DrawnGround(rig0, x, z, y);
             k.Body = k.Rig.Body;
             // the driver: the player's own avatar sits in the seat (shoulders and head above the cockpit rim, legs hidden in the cab)
             if (!Args.Has("rally-no-drivers"))
             {
                 k.Driver = MgChibi.Create(p.AvatarId, i, 0f, emotes: false);
-                k.Driver.Scale = Vector3.One * DriverScale;
-                k.Driver.Position = model.Seat + new Vector3(0, DriverLift, 0);
+                k.Driver.Scale = Vector3.One * DriverSize(model);
+                k.Driver.Position = DriverSpot(model, car);
                 k.Driver.Rotation = new Vector3(0, Mathf.Pi, 0);
                 k.Driver.Base("hold");
                 k.Root.AddChild(k.Driver);
             }
             // the balloon of the elf that carries a fallen kart back
             k.Balloon = new Node3D { Name = "Balloon", Visible = false };
-            var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Seat) };
+            var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Paint) };
             k.Balloon.AddChild(new MeshInstance3D { Mesh = balloonMesh, MaterialOverride = bm, Position = new Vector3(0, 4.6f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             k.Balloon.AddChild(new MeshInstance3D { Mesh = stringMesh, MaterialOverride = stringMat, Position = new Vector3(0, 2.4f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             k.Root.AddChild(k.Balloon);
@@ -281,7 +284,8 @@ public partial class RallyView : MgView
         _hud.Laps = f.Laps;
 
         if (_split) BuildCells(f);
-        _santa = new PartyElephant.Game.Minigames.Shared.SantaFlyover(Fx, LiveLayer, "rally", 1.7f); _world.AddChild(_santa);
+        DuskStart(tod);
+        _santa =new PartyElephant.Game.Minigames.Shared.SantaFlyover(Fx, LiveLayer, "rally", 1.7f); _world.AddChild(_santa);
         HlSceneReady();
         Log.Info("rally", $"scene ready in {(Log.Now - t0) * 1000:0} ms: {_scene.Root.GetChildCount()} track nodes, {N} karts");
     }
@@ -340,6 +344,7 @@ public partial class RallyView : MgView
         var k = Find(e.P);
         var up = Vector3.Up;
         float v = e.V ?? 0;
+        if (OnTalentEvent(e, k)) return;
         switch (e.K)
         {
             case "end":
@@ -416,6 +421,9 @@ public partial class RallyView : MgView
                 // the race is decided: the victory lap starts (a quick return to the winner when its celebration was a while ago)
                 if (k is not null && !Practice) { _winId = k.Id; if (Age - _celebAt > 12) CelebStart(k); }
                 break;
+            case "lightsOn":          // a sunset run's lamps come on (the final lap is a night race)
+                Callout(I18n.T("mgScenes.rally.lightsOn"), Mg.Gold);
+                break;
             case "lastCall":
                 if (!_lastCallShown && k is not null)
                 {
@@ -470,10 +478,13 @@ public partial class RallyView : MgView
         TourUpdate();
         BoxShotsUpdate();
         SpotsUpdate(started);
+        DuskUpdate(dt);
+        CarShotsUpdate(started);
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);
         _perf?.Tick(dt);
         UpdateEffects();
         ItemsDraw(dt);             // items, item effects on the karts, their replays (RallyView.Items.cs)
+        UpdateTalents(dt);
         UpdateSpray(dt);
         UpdateSkids(dt);
         UpdateHud(f, order, started);
@@ -529,7 +540,7 @@ public partial class RallyView : MgView
             k.Body.Position = new Vector3(0, k.Bounce.Heave, 0);
             k.Body.Rotation = new Vector3(k.Bounce.Pitch, 0, Mathf.Sin(k.Tumble) * 0.6f + k.Bounce.Roll);
             k.Rig.Heave = k.Bounce.Heave;
-            if (k.Driver is { } drv) drv.Position = k.Model.Seat + new Vector3(0, DriverLift + k.Bounce.Heave * 0.9f, 0);
+            if (k.Driver is { } drv) drv.Position = DriverSpot(k.Model, k.Car) + new Vector3(0, k.Bounce.Heave * 0.9f, 0);
             k.Body.Visible = k.State != 6;
             UpdateDriver(k, dt);
             k.Balloon.Visible = k.State == 4;
@@ -537,12 +548,17 @@ public partial class RallyView : MgView
             // body blink while it passes through other karts after a respawn (not at the start: everyone is a ghost then)
             float blink = k.Ghost && _cur!.Tm > 6f && k.State != 5 ? (Mathf.Sin((float)Age * 22f) > 0 ? 0.35f : 0f) : 0f;
             SetFlash(k.Rig, blink);
-            UpdateWheels(k.Rig, k.Speed, k.Yaw, CamDist(k.Pos), dt, Age, k.Index, k.State is 0 or 1 or 5);
+            k.Rig.Piece = b.Rt;
+            UpdateWheels(k.Rig, k.Speed, k.Yaw, CamDist(k.Pos), dt, Age, k.Index, k.State is 0 or 1 or 5, -1, k.Rig.Ground, k.State is 0 or 1 or 5 && CamDist(k.Pos) < 90f);
             // progress along the race (for the standings gap and the director)
             var tp = _model!.Project(pos.X, pos.Z, k.Seg);
             k.Seg = tp.Seg;
             if (_split || CamDist(k.Pos) < 100f) k.Surf = _model.SurfaceAt(tp);
-            float rel = _model.RelToStart(tp.S);
+            // a kart on a shortcut (Rt > 0) is measured along its own route, mapped onto the main loop between fork and rejoin: projected onto
+            // the main loop it jumped to whatever stretch lay nearest (a fake 40 m "pack" for the helicopter, a wrong gap in the standings)
+            float sMain = tp.S;
+            if (k.B.Rt > 0 && k.B.Rt < _model.Pieces.Length) sMain = _model.ProgressS(_model.Pieces[k.B.Rt], pos.X, pos.Z, pos.Y);
+            float rel = _model.RelToStart(sMain);
             if (k.B.Lp <= 1 && rel > _model.Length * 0.75f) rel -= _model.Length;        // still on the grid behind the line
             float prog = (k.Lap - 1) * _model.Length + rel;
             if (k.State == 5) prog = Math.Max(prog, _cur!.Laps * _model.Length);
@@ -569,7 +585,12 @@ public partial class RallyView : MgView
         k.RollV += (w * w * (tr - k.VisRoll) - 2f * w * k.RollV) * h; k.VisRoll += k.RollV * h;
     }
 
-    private const float DriverScale = 0.5f, DriverLift = -0.1f;
+    private const float DriverScale = 0.5f, DriverLift = -0.1f;      // primitive karts (and --kart-fit-old)
+
+    /// <summary>The driver's origin (between the feet) in a kart: a glb car seats the avatar at <see cref="KartFit.DriverScale"/> with the shoulders
+    /// just above its cockpit rim (<see cref="KartFit.DriverFeet"/>).</summary>
+    private static Vector3 DriverSpot(RallyKartModel m, int car) => m.FromGlb && !KartFitOld ? new Vector3(m.Seat.X, KartFit.DriverFeet(car), m.Seat.Z) : m.Seat + new Vector3(0, DriverLift, 0);
+    private static float DriverSize(RallyKartModel m) => m.FromGlb && !KartFitOld ? KartFit.DriverScale : DriverScale;
 
     /// <summary>The driver leans into turns, reacts to what happens to the kart, freezes when far away and disappears beyond 110 m.</summary>
     private void UpdateDriver(K k, double dt)
@@ -661,6 +682,7 @@ public partial class RallyView : MgView
         if (SubjectTeleported(hlNow, dt)) CamCut(ref cut, "respawn");                      // a respawned kart (carried back to the road) is a new picture
         if (cut && !_dir.Cut) { _cutFlash = 1; _camYaw = float.NaN; _hdLead.Reset(); _hdBattle.Reset(); _hdOv.Reset(); }
         _hlWas = hlNow; if (hlNow && _hl.Current is { } hs) _hlLastSubject = hs.Subject;
+        AerialShotCheck(hlNow);
         if (!hlNow)
         switch (_dir.Kind)
         {
@@ -739,21 +761,35 @@ public partial class RallyView : MgView
             }
             default: // overview, or a shot whose karts are not there
             {
-                var top = _list.Where(k => k.Has && k.State != 6 && k.Place <= 12).ToList();
-                if (top.Count == 0) top = _list;
+                // the pack the director chose (Target = its front kart, Target2 = its last): every racing kart between them; a shot without its
+                // karts falls back to the front of the field
+                List<K> top;
+                if (_dir.Kind == ShotKind.Overview && t1 is not null && t2 is not null)
+                {
+                    float p0 = Math.Min(t1.Progress, t2.Progress) - 3f, p1 = Math.Max(t1.Progress, t2.Progress) + 3f;
+                    top = _list.Where(k => k.Has && k.State is not (5 or 6) && k.Progress >= p0 && k.Progress <= p1).ToList();
+                    if (!top.Contains(t1)) top.Add(t1);
+                    if (!top.Contains(t2)) top.Add(t2);
+                }
+                else
+                {
+                    top = _list.Where(k => k.Has && k.State != 6 && k.Place <= 12).ToList();
+                    if (top.Count == 0) top = _list;
+                }
                 var c = Vector3.Zero;
                 foreach (var k in top) c += k.Pos;
                 c /= Math.Max(1, top.Count);
-                var lead = OverviewLeader() ?? t1 ?? top[0];
+                var lead = _dir.Kind == ShotKind.Overview && t1 is not null ? t1 : OverviewLeader() ?? t1 ?? top[0];
                 float spread = 0;
                 foreach (var k in top) spread = Math.Max(spread, (k.Pos - c).Length());
-                float height = Mathf.Clamp(11 + spread * 0.28f, 11, 34);       // a follow helicopter: low enough that the leader stays a real subject
+                // a high oblique helicopter (about 37 degrees down to the pack) behind and beside the chase, far enough back to hold every kart of it
+                float height = Mathf.Clamp(12 + spread * 0.75f, 12, 34);
                 // the spread jumps when a kart falls off or is carried back: the helicopter climbs and sinks at most 5 m/s
                 _ovH = cut || !_camPlaced || float.IsNaN(_ovH) ? height : Mathf.MoveToward(_ovH, Mathf.Lerp(_ovH, height, Mg.Damp(2f, dt)), 5f * (float)dt);
                 height = _ovH;
                 // the focus rides on the leader as a sprung offset: a change of leader re-expresses the offset from the new leader (no jump) and the
                 // helicopter glides over; a new leader too far away for a glide is a cut. The heading follower is keyed on the shot, not on the leader.
-                var focusRaw = c.Lerp(lead.Pos, 0.85f);
+                var focusRaw = c.Lerp(lead.Pos, 0.35f);
                 if (!cut && _camPlaced && _ovLead != lead.Id && (focusRaw - _ovFocus).Length() > 40f) { CamCut(ref cut, "overview-leader"); _hdOv.Reset(); }
                 if (cut || !_camPlaced || _ovLead < 0) { _ovOff = focusRaw - lead.Pos; _ovOffV = Vector3.Zero; }
                 else
@@ -766,9 +802,12 @@ public partial class RallyView : MgView
                 var focus = _ovFocus;
                 _camYaw = Hd(_hdOv, -1, focus, lead.Yaw, 1.2f, lead.State == 3, dt);
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                pos = focus - fw * (height * 0.7f) + up * height;
-                look = focus + fw * 4;
-                fov = 54; posRate = 9f; lookRate = 12f;
+                // behind the pack and a little to the side (the side alternates per shot), looking well ahead along the road: the karts sit in the
+                // lower half, the road ahead, the scenery and a strip of horizon fill the rest (before: 11 m up, 8 m back, almost straight down)
+                float back = height / 0.75f, side = (_dir.ShotNo % 2 == 0 ? 1f : -1f) * back * 0.32f;
+                pos = focus - fw * back + Right(fw) * side + up * height;
+                look = lead.Pos + fw * (16f + spread * 0.6f) + up * 0.5f;
+                fov = 56; posRate = 9f; lookRate = 12f;
                 label = I18n.T("mgScenes.rally.cam.heli");
                 break;
             }
@@ -802,7 +841,7 @@ public partial class RallyView : MgView
         pos.Y = Math.Max(pos.Y, _scene.Terrain.Height(pos.X, pos.Z) + 1.5f);       // never inside a hill or a drift
         pos.Y = Math.Max(pos.Y, _scene.MassFloor(pos));                              // nor inside the hill over a tunnel (the bore itself is fine)
         SpStage(3, pos);
-        if (!hlNow && _dir.Kind != ShotKind.Grid && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);       // every shot is zoomed to its subject
+        if (!hlNow && _dir.Kind is not (ShotKind.Grid or ShotKind.Overview) && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);       // every shot is zoomed to its subject (not the helicopter: it shows the pack and the road ahead)
         if (!_split && _dir.Kind != ShotKind.Grid && started && GuardSubject(hlNow) is { } ks)
             fov = Math.Max(fov, KeepInFrameFov(pos, look, ks.Pos + up * 0.8f));       // a zoomed lens never pushes the subject out of the picture
         if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; }
@@ -878,6 +917,7 @@ public partial class RallyView : MgView
             var h = c.Hud;
             h.Place = k.Place; h.Total = _list.Count(x => x.State != 6); h.Lap = k.Lap; h.Laps = _cur?.Laps ?? 3; h.State = k.State; h.Speed = k.Speed;
             h.FinishTime = k.FinishTime; h.WrongWay = k.WrongWay; h.FinishCountdown = _cur?.Fc ?? -1;
+            h.Talent = k.Has ? k.B.Tal : -1; h.TalentCd = k.B.Tc;
         }
     }
 
@@ -935,7 +975,12 @@ public partial class RallyView : MgView
             var r = _hud.Rows[i];
             r.Id = k.Id; r.Seat = k.Seat; r.Place = k.Place; r.Lap = k.Lap; r.State = k.State; r.Name = k.Name;
             r.Finished = k.FinishTime > 0; r.FinishTime = k.FinishTime;
-            r.GapSeconds = leader is null ? 0 : Math.Max(0, (leader.Progress - k.Progress) / Math.Max(14f, k.Speed));
+            // once the leader is home its progress stops at the line (the victory lap does not count), so the old distance gap shrank to +0.0 for a
+            // kart about to finish: after the first finish the gap is the projected finish time (now plus the distance left at its pace) minus the winner's
+            float speed = Math.Max(14f, k.Speed);
+            r.GapSeconds = leader is null ? 0 : leader.FinishTime > 0 && k.FinishTime <= 0
+                ? Math.Max(0, f.Tm + Math.Max(0, f.Laps * _model!.Length - k.Progress) / speed - leader.FinishTime)
+                : Math.Max(0, (leader.Progress - k.Progress) / speed);
             r.Map = new Vector2(k.Pos.X, k.Pos.Z);
         }
         if (_split) _hud.CamLabel = "";
@@ -946,8 +991,12 @@ public partial class RallyView : MgView
         if ((ReplayShown || _santa?.CutActive == true) && _bcastTags is not null) { foreach (var t in _bcastTags.Tags.Values) t.Visible = false; return; }
         if (_repTags is not null) foreach (var t in _repTags.Tags.Values) t.Visible = false;
         if (_split) { foreach (var c in _cells) DriveTags(c.Tags, 52, dt); }
-        else DriveTags(_bcastTags!, 78, dt);
+        else DriveTags(_bcastTags!, RallyTagRule.Range, dt);
     }
+
+    /// <summary>Name tags sit just over the kart (the cars are 0.7 to 1.2 m tall, a driver's head about 1 m) and a few pixels higher: with the old 2.3 m a
+    /// close lens (side by side, orbit, a replay) showed the tag a metre of sky above its kart, nearer the kart behind it than its own.</summary>
+    internal const float TagAnchor = RallyTagRule.Anchor, TagLift = 6f;
 
     private void DriveTags(TagLayer layer, float range, double dt)
     {
@@ -956,7 +1005,7 @@ public partial class RallyView : MgView
         var camPos = cam.GlobalPosition;
         foreach (var k in _list)
         {
-            bool show = k.Has && k.State != 6 && (k.Pos - camPos).Length() < range;
+            bool show = k.Has && RallyTagRule.Shows(k.State, (k.Pos - camPos).Length(), range: range);
             if (!layer.Tags.TryGetValue(k.Id, out var tag))
             {
                 if (!show) continue;
@@ -966,7 +1015,7 @@ public partial class RallyView : MgView
                 layer.Tags[k.Id] = tag;
             }
             if (!show) { tag.Visible = false; continue; }
-            tag.Follow(cam, k.Pos + new Vector3(0, 2.3f, 0), 0, dt, 0);
+            tag.Follow(cam, k.Pos + new Vector3(0, TagAnchor, 0), TagLift, dt, 0);
             tag.SetDimmed(k.State == 5);
         }
         DeclutterTags(layer.Tags.Values, t => t.Slot == (Find(_dir.Target)?.Seat ?? -1) || (_list.FirstOrDefault(x => x.Seat == t.Slot)?.Place ?? 99) == 1);

@@ -316,6 +316,12 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
             s.ChangeSettings(s.Settings with { LabelStyle = ls });
             _data.SaveSettings(s.Settings);
         }
+        // --rally-time day|sunset|night|random: Jingle Rally's light (screenshots and fps checks)
+        if (_options.RallyTime is { } rt && s.Settings.RallyTimeOfDay != rt)
+        {
+            s.ChangeSettings(s.Settings with { RallyTimeOfDay = rt });
+            _data.SaveSettings(s.Settings);
+        }
         return s;
     }
 

@@ -24,15 +24,19 @@ public static class EventFeed
         [("rally", "lastCall")] = 0.9f, [("rally", "finish")] = 0.3f, [("rally", "lastLap")] = 0.55f, [("rally", "lap")] = 0.2f,
         [("rally", "overtake")] = 0.3f, [("rally", "crash")] = 0.45f, [("rally", "boost")] = 0.15f, [("rally", "fell")] = 0.6f,
         [("rally", "strip")] = 0.1f, [("rally", "bump")] = 0.1f, [("rally", "jump")] = 0.1f, [("rally", "landHard")] = 0.15f, [("rally", "respawn")] = 0.1f,
-        [("rally", "santaStart")] = 0.7f, [("rally", "santaGift")] = 0.3f,
+        [("rally", "santaStart")] = 0.7f, [("rally", "santaGift")] = 0.3f, [("rally", "lightsOn")] = 0.6f,
         // Rally items (JingleRally.Items.cs): uses and hits; RallySignificance() raises the big ones (the Snow Owl, a Gift Swap, the catch-up items)
         [("rally", "itemHit")] = 0.35f, [("rally", "itemUse")] = 0.15f, [("rally", "owlDive")] = 0.8f, [("rally", "swap")] = 0.6f, [("rally", "block")] = 0.2f,
         [("rally", "frost")] = 0.05f, [("rally", "splat")] = 0.05f,
+        // kart talents in Rally (P = the user; a shove names the kart that was shoved)
+        [("rally", "switch")] = 0.55f, [("rally", "tow")] = 0.4f, [("rally", "shove")] = 0.3f,
         // Jingle Pop (docs/POP.md "Events"); PopSignificance() refines pops and eliminations by cause
         [("pop", "pop")] = 0.3f, [("pop", "steal")] = 0.5f, [("pop", "elim")] = 0.6f, [("pop", "fall")] = 0.5f, [("pop", "zone")] = 0.5f, [("pop", "shake")] = 0.6f,
         [("pop", "gremlin")] = 0.3f, [("pop", "reflect")] = 0.45f, [("pop", "bang")] = 0.3f, [("pop", "block")] = 0.15f, [("pop", "shield")] = 0.15f,
         [("pop", "smash")] = 0.1f, [("pop", "boost")] = 0.1f, [("pop", "strip")] = 0.1f, [("pop", "hazard")] = 0.2f, [("pop", "itemUse")] = 0.1f, [("pop", "landHard")] = 0.1f,
         [("pop", "santaStart")] = 0.7f, [("pop", "santaGift")] = 0.3f,
+        // a single Snowball that popped (P = the kart hit): only a trick shot (V bit 1 backward, bit 2 off a wall) is worth a call
+        [("pop", "snowHit")] = 0.5f,
     };
 
     /// <summary>The event kinds of a minigame that the feed scores (for the prefetch planner).</summary>
@@ -67,6 +71,7 @@ public static class EventFeed
         {
             case "pop": return v is 3 or 12 or 13 ? 0.4f : v is 8 or 7 ? 0.15f : 0.3f;
             case "elim": return v is 8 ? 0.5f : 0.65f;
+            case "snowHit": return (v & 3) != 0 ? 0.5f : 0.15f;
             default: return sig;
         }
     }

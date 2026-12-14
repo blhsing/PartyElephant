@@ -37,7 +37,11 @@ public sealed record PlayerView(
     /// <summary>Bots: effective skill (global setting or the override); null for humans.</summary>
     PartyElephant.Core.Contracts.BotSkill? BotSkill = null,
     /// <summary>Bots: per-bot override, null when following the global setting.</summary>
-    PartyElephant.Core.Contracts.BotSkill? BotSkillOverride = null);
+    PartyElephant.Core.Contracts.BotSkill? BotSkillOverride = null,
+    /// <summary>Kart games: the kart paint picked (KartPaints index 0..35 into the 36 player colours; null = never picked, the slot colour).</summary>
+    int? Paint = null,
+    /// <summary>Kart games: the talent picked (KartTalents id: sugarRush, groupHug, iceRink, towHook, sootCloud, switcheroo; null = never picked).</summary>
+    string? Talent = null);
 
 /// <summary>One reason the game is paused. PhoneSettings also carries the seconds until the wait ends by itself
 /// (<paramref name="SecondsLeft"/>) and whether the other players may skip it now (<paramref name="CanSkip"/>).</summary>
@@ -109,7 +113,7 @@ public sealed record SessionView(
     MinigameInfo? Minigame,
     /// <summary>i18n key of the current minigame's rules text: "mg.{id}.rules".</summary>
     string? RulesKey,
-    /// <summary>Seconds left in a timed phase (countdown, round results).</summary>
+    /// <summary>Seconds left in a timed phase (kart pick, countdown, round results).</summary>
     double? PhaseEndsIn,
     /// <summary>This round is the last one (rounds reached or time limit with "finish").</summary>
     bool LastRound,

@@ -248,7 +248,7 @@ export function buildArenaGeo(model, detail = 1) {
   for (const rt of model.elements) {
     const e = rt.data, y = rt.y + 0.04;
     switch (e.kind) {
-      case 'boostStrip': rectDecal(g, e, y, col(shade(P.boost, 0.9))); chevrons(g, e, y + 0.02, col(P.white), e.values.dir ?? 1); break;
+      case 'boostStrip': rectDecal(g, e, y, col(hex('34403A'))); chevrons(g, e, y + 0.02, col(hex('3CF06E')), e.values.dir ?? 1); break;      // green chevrons on dark asphalt
       case 'slowStrip': rectDecal(g, e, y, col(hex('9A6A3C'))); rectDecal(g, { ...e, hx: e.hx * 0.7, hz: e.hz * 0.7 }, y + 0.02, col(hex('C98A5A'))); break;
       case 'launchPad': rectDecal(g, e, y + 0.02, col(hex('FF8A1F'))); chevrons(g, { ...e, hx: e.hx * 0.7 }, y + 0.05, col(P.white), 1); break;
       case 'conveyor': rectDecal(g, e, y + 0.02, col(P.rail)); break;
@@ -1007,7 +1007,10 @@ export function createPop3D(opts) {
     // ---- karts
     tags.length = 0;
     const wdt = Math.min(dt, 0.1);
+    // the tyres of a kart on the ground stand on the arena under each wheel (models3d kart(): wheelLift); null in the air
+    const groundFor = (kt) => (kt.s === 0 || kt.s === 1) ? (x, z) => { const g = model.groundAt(x, z, kt.y + 0.6, dyn); return g.has ? g.y : null; } : null;
     const drawWheels = (kt, L, pitch, own) => {
+      const ground = groundFor(kt);
       const w = wheels.step(own ? -1 : kt.id, kt.x, kt.z, kt.h, wdt, L.wheel);
       const [bw, , bl] = L.body, sy = Math.sin(pitch), cy = Math.cos(pitch), rx = Math.cos(kt.h), rz = Math.sin(kt.h), bx = -Math.sin(kt.h), bz = Math.cos(kt.h);
       gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1); tint(NEUTRAL.a, NEUTRAL.b);
@@ -1016,6 +1019,8 @@ export function createPop3D(opts) {
         const lx = sx * (bw / 2 + 0.02), lz = sz * bl * 0.33;
         const py = L.wheel * cy - lz * sy, pz = lz * cy + L.wheel * sy;
         const tt = [kt.x + rx * lx + bx * pz, kt.y + py, kt.z + rz * lx + bz * pz];
+        const g = ground && ground(tt[0], tt[2]);
+        if (g != null) tt[1] = g + L.wheel;
         let q = sz < 0 ? qMul(qk, qAxis(0, 1, 0, -w.steer)) : qk;
         q = qMul(q, qAxis(1, 0, 0, w.spin));
         mTRS(model4, tt, q, [0.34, L.wheel, L.wheel]);
@@ -1040,7 +1045,7 @@ export function createPop3D(opts) {
         if (!inflateT.has(id)) inflateT.set(id, t);
         const p = own && kt.inf > 0 ? kt.inf : Math.min(1, (t - inflateT.get(id)) / 3);
         const sx = Math.cos(kt.h || kt.psi || 0), sz = Math.sin(kt.h || kt.psi || 0);   // beside the driver, below the bunch (which hid it from the chase camera)
-        drawAt(u.sphere, [x + sx * 0.85, y + 1.35 + p * 0.6, z + sz * 0.85], 0, 0, [0.2 + p * 0.34, 0.24 + p * 0.42, 0.2 + p * 0.34], slotCol(kt.slot), 0.15);
+        drawAt(u.sphere, [x + sx * 0.85, y + 1.35 + p * 0.6, z + sz * 0.85], 0, 0, [0.2 + p * 0.34, 0.24 + p * 0.42, 0.2 + p * 0.34], slotCol(kt.paint || kt.slot), 0.15);
       } else inflateT.delete(id);
       if (fx & FX.love) for (let i = 0; i < 3; i++) { const a = t * 2 + (i * Math.PI * 2) / 3; drawAt(u.heart, [x + Math.sin(a) * 0.8, y + 2.3 + 0.15 * Math.sin(t * 5 + i), z + Math.cos(a) * 0.8], a, 0, [0.6, 0.6, 0.6], tc(P.pink), 0.45); }
       if (fx & FX.soot) {
@@ -1056,12 +1061,12 @@ export function createPop3D(opts) {
     const drawKart = (kt, own) => {
       if (kt.s >= 5 && kt.s !== 7 && kt.s !== 9) return;           // knocked out, gone, a wound-down gremlin: nothing to see
       if (kt.iv > 0 && ((state.t * 12) | 0) % 2 === 0) return;      // invulnerable: blinks
-      const c = slotCol(kt.slot), L = CAR_LOOK[kt.car] || CAR_LOOK[0], pitch = kt.pitch || 0;
+      const c = slotCol(kt.paint || kt.slot), L = CAR_LOOK[kt.car] || CAR_LOOK[0], pitch = kt.pitch || 0;
       if (kt.s === 7) {                                             // a gremlin: a small imp, the owner's colour as a bobble
         drawAt(meshes.u.gremlin, [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.6 : 1);
       } else {
         const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
-        const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]), { alpha: kt.gh ? 0.55 : 1, fade: own ? [0, 0] : [3.5, 8] });
+        const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]), { alpha: kt.gh ? 0.55 : 1, fade: own ? [0, 0] : [3.5, 8], ground: groundFor(kt) });
         if (seat) {                                                 // the car glb and its driver: the player's avatar (the simple one only while it loads)
           if (!full.avatar(avatarOf(own ? -1 : kt.id), seat, kt.h, pitch, roll2, { alpha: kt.gh ? 0.55 : 1, fade: own ? [0, 0] : [3.5, 8] }))
             drawAt(meshes.driver, [seat.x, seat.y, seat.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.55 : 1, roll2);
@@ -1104,7 +1109,7 @@ export function createPop3D(opts) {
       gl.uniform2f(U.uFade, 0, 0);
       project(o.x, o.y + 3.2, o.z, o.id, d, false, o.b);
     }
-    drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot }, true);
+    drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot, paint: state.mypaint }, true);
     project(me.x, me.y + 3.4, me.z, -1, 0, true, me.b);
 
     // snow thrown up by the wheels: own kart and the nearest rivals

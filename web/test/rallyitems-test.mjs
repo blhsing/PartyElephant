@@ -41,14 +41,14 @@ test('icons exist for every slot glyph', () => {
 test('parse: own items, effects, splat, warnings, items in play', () => {
   const none = parseItemsMe({ x: 0 });
   assert.deepEqual(none, { it: [-1, 0, 0, -1, 0, 0], fx: 0, sx: 0, wn: 0 });
-  const v = parseView({ k: 9, me: { x: 1, it: [7, 3, 0, 3, 1, 42], fx: 4 | (2 << 8), sx: 2.5, wn: 3 }, near: [{ id: 4, x: 0, y: 0, z: 0, h: 0, sp: 0, s: 0, fx: 65 }],
+  const v = parseView({ k: 9, me: { x: 1, it: [7, 3, 0, 3, 1, 42], ix: 4 | (2 << 8), sx: 2.5, wn: 3 }, near: [{ id: 4, x: 0, y: 0, z: 0, h: 0, sp: 0, s: 0, ix: 65, fx: 4 }],
     pj: [{ ty: 3, o: 4, x: 1, y: 2, z: 3, h: 0.5, a: 0.25, tg: 2 }, { ty: 6, o: 2, x: 5, y: 0, z: 6, h: 0, a: 0.01 }, { nope: 1 }] });
   assert.deepEqual(v.me.it, [7, 3, 0, 3, 1, 42]);
   assert.equal(v.me.fx & FX.star, FX.star); assert.equal(fxOrbit(v.me.fx), 2);
   assert.equal(v.me.sx, 2.5); assert.equal(v.me.wn, WN.robin | WN.owl);
   assert.equal(v.me.ap, 1, 'Shooting Star: the server steers');
-  assert.equal(parseView({ k: 1, me: { x: 0, fx: FX.shield } }).me.ap, 0);
-  assert.equal(parseView({ k: 1, me: { x: 0, fx: FX.dizzy } }).me.ap, 1);
+  assert.equal(parseView({ k: 1, me: { x: 0, ix: FX.shield } }).me.ap, 0);
+  assert.equal(parseView({ k: 1, me: { x: 0, ix: FX.dizzy } }).me.ap, 1);
   assert.equal(v.near[0].fx, 65);
   assert.equal(v.pj.length, 2);
   assert.deepEqual(v.pj[0], { ty: 3, o: 4, x: 1, y: 2, z: 3, h: 0.5, a: 0.25, tg: 2 });
@@ -59,7 +59,7 @@ test('parse: own items, effects, splat, warnings, items in play', () => {
 
 test('the rival stream keeps the effect bits', () => {
   const os = new OthersStream();
-  const mk = (k, x, fx) => parseView({ k, me: { x: 0 }, near: [{ id: 5, x, y: 0, z: 0, h: 0, sp: 10, s: 0, fx }] });
+  const mk = (k, x, ix) => parseView({ k, me: { x: 0 }, near: [{ id: 5, x, y: 0, z: 0, h: 0, sp: 10, s: 0, ix }] });   // the server sends item bits as ix
   os.feed(mk(10, 0, 0), 1000); os.feed(mk(12, 0.5, FX.shield), 1033);
   const a = os.sample(1033 + 200, 100).get(5);
   assert.equal(a.fx, FX.shield);

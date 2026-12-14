@@ -58,7 +58,7 @@ public partial class PopKartsReview : Node3D
         for (int i = 0; i < N; i++)
         {
             int seat = i;
-            var rig = new PopKartRig(i, seat, "K" + i, ids[(i * 5 + 3) % ids.Length], i % 6, PopLayers.Live, this) { Fx = _fx, Tracks = _tracks, Hard = Args.Has("pop-hard"), Surface = _surfaceArg >= 0 ? _surfaceArg : (i % 6 == 4 ? 1 : i % 6 == 5 ? 2 : i % 6 == 3 ? 3 : 0) };
+            var rig = new PopKartRig(i, seat, "K" + i, ids[(i * 5 + 3) % ids.Length], i % 6, PopLayers.Live, this) { Fx = _fx, Tracks = _tracks, Ground = (_, _, _) => 0f, Hard = Args.Has("pop-hard"), Surface = _surfaceArg >= 0 ? _surfaceArg : (i % 6 == 4 ? 1 : i % 6 == 5 ? 2 : i % 6 == 3 ? 3 : 0) };
             int ci = i;
             rig.BalloonLost += (pos, col, idx) => { _fx.Burst(pos, col); Mg.Sfx("pop", -6, 1f, 0.05); };
             _rigs.Add(rig);

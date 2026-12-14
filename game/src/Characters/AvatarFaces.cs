@@ -90,11 +90,14 @@ public static class AvatarFaces
     /// <summary>The per-avatar expression sheet (null when missing).</summary>
     public static Texture2D? FaceTexture(string id)
     {
-        if (FaceTex.TryGetValue(id, out var t)) return t;
-        string path = FaceDir + id + ".webp";
-        t = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
-        if (t is null) Log.Warn("avatar", "no expression sheet " + path);
-        return FaceTex[id] = t;
+        lock (FaceTex)   // also called from the pipeline warm-up's worker thread (PipelineWarmup)
+        {
+            if (FaceTex.TryGetValue(id, out var t)) return t;
+            string path = FaceDir + id + ".webp";
+            t = ResourceLoader.Exists(path) ? ResourceLoader.Load<Texture2D>(path) : null;
+            if (t is null) Log.Warn("avatar", "no expression sheet " + path);
+            return FaceTex[id] = t;
+        }
     }
 
     /// <summary>The sheet shared by all avatars (mouths, brows, special eyes, overlays, emotes).</summary>
@@ -115,11 +118,14 @@ public static class AvatarFaces
     public static Texture2D? EmoteTexture(Emote e)
     {
         Ensure();
-        if (EmoteTex.TryGetValue(e, out var at)) return at;
-        var sheet = SharedTexture;
-        if (sheet is null || !Emotes.TryGetValue(e.ToString().ToLowerInvariant(), out var p)) return null;
-        at = new AtlasTexture { Atlas = sheet, Region = new Rect2(p.X, p.Y, EmoteCell, EmoteCell), FilterClip = true };
-        return EmoteTex[e] = at;
+        lock (EmoteTex)   // also called from the pipeline warm-up's worker thread (PipelineWarmup)
+        {
+            if (EmoteTex.TryGetValue(e, out var at)) return at;
+            var sheet = SharedTexture;
+            if (sheet is null || !Emotes.TryGetValue(e.ToString().ToLowerInvariant(), out var p)) return null;
+            at = new AtlasTexture { Atlas = sheet, Region = new Rect2(p.X, p.Y, EmoteCell, EmoteCell), FilterClip = true };
+            return EmoteTex[e] = at;
+        }
     }
 
     public static Emote? EmoteOf(string? name) =>

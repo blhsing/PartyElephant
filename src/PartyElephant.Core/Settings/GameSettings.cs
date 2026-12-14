@@ -23,6 +23,9 @@ public sealed record GameSettings
     /// <summary>Jingle Rally on the TV: with 1 to 4 human players show their chase cameras in a split screen (true, default); false = always the
     /// broadcast director camera. Bots are never split. More than 4 humans always get the broadcast.</summary>
     public bool RallySplitScreen { get; init; } = true;
+    /// <summary>Jingle Rally's time of day: Random (default: Day, Sunset run or Night with equal odds from the race seed), Day, Sunset (the light
+    /// follows the race into the night) or Night. The mirrored track stays its own 50/50 pick.</summary>
+    public RallyTimeOfDay RallyTimeOfDay { get; init; } = RallyTimeOfDay.Random;
     /// <summary>Jingle Pop (id "pop"): minutes of the match, 2..5 (the time limit is minutes x 60 s; default 3.5 min is the arena own 210 s via 0).</summary>
     public int PopMinutes { get; init; } = 0;
     /// <summary>Jingle Pop arena id (PopArenas.Ids): "snow-globe" (default).</summary>
@@ -135,6 +138,7 @@ public sealed record GameSettings
             Minigames = games,
             Rounds = Math.Clamp(Rounds, 1, MaxRounds),
             RallyLaps = Math.Clamp(RallyLaps, 2, 5),
+            RallyTimeOfDay = Enum.IsDefined(RallyTimeOfDay) ? RallyTimeOfDay : RallyTimeOfDay.Random,
             PopMinutes = PopMinutes <= 0 ? 0 : Math.Clamp(PopMinutes, 2, 5),
             PopArena = PartyElephant.Core.Minigames.PopArenas.IsKnown(PopArena) ? PopArena : "snow-globe",
             RallyTrack = PartyElephant.Core.Minigames.RallyTracks.IsKnown(RallyTrack) ? RallyTrack : "santa-workshop-run",

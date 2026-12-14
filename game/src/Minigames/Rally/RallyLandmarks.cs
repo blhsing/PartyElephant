@@ -60,6 +60,27 @@ public sealed partial class RallyTrackScene
             }
     }
 
+    /// <summary>A copy of the belt ramp's mesh with every vertex moved onto the track's ground (<see cref="SantaBeltDrape"/>).</summary>
+    private Mesh DrapeBelt(Mesh src, Vector3 origin, float yaw)
+    {
+        var mesh = new ArrayMesh();
+        float worst = 0;
+        for (int s = 0; s < src.GetSurfaceCount(); s++)
+        {
+            var arrays = src.SurfaceGetArrays(s);
+            var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var pts = new System.Numerics.Vector3[verts.Length];
+            for (int i = 0; i < verts.Length; i++) pts[i] = new System.Numerics.Vector3(verts[i].X, verts[i].Y, verts[i].Z);
+            var off = SantaBeltDrape.Offsets(Model, new System.Numerics.Vector3(origin.X, origin.Y, origin.Z), yaw, pts);
+            for (int i = 0; i < verts.Length; i++) { verts[i].Y += off[i]; worst = Math.Max(worst, Math.Abs(off[i])); }
+            arrays[(int)Mesh.ArrayType.Vertex] = verts;
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            mesh.SurfaceSetMaterial(s, src.SurfaceGetMaterial(s));
+        }
+        Log.Info("rally", $"santa belt ramp draped onto the road: vertices moved up to {worst:0.00} m");
+        return mesh;
+    }
+
     private void BuildLandmarks()
     {
         IndexRoads();
@@ -91,6 +112,15 @@ public sealed partial class RallyTrackScene
                         root.AddChild(armNode);
                         var pivot = arm.Pivot;
                         _elementUpdaters.Add(t => armNode.Transform = pivot * new Transform3D(new Basis(Vector3.Right, 0.29f * MathF.Sin(3f * t)), Vector3.Zero));
+                        PutLandmarkPiece(piece, pa, l.X, gy, l.Z, pyaw, instance: false);
+                        continue;
+                    }
+                    if (piece == "wk_santa_belt_ramp" && !PartyElephant.Game.Minigames.Shared.KartAvatarSeat.FitOld)
+                    {
+                        // the deck was modelled on the first layout of the road: drape it onto the ground the karts drive on (SantaBeltDrape)
+                        string draped = piece + "_draped";
+                        RallyProps.Register(draped, new RallyProp { Name = draped, Near = DrapeBelt(pa.Near, new Vector3(l.X, gy, l.Z), pyaw), Bounds = pa.Bounds, FromGlb = true });
+                        Put(draped, new Vector3(l.X, gy, l.Z), pyaw, 1f);
                         PutLandmarkPiece(piece, pa, l.X, gy, l.Z, pyaw, instance: false);
                         continue;
                     }

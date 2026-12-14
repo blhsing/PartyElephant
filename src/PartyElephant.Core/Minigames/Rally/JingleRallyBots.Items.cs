@@ -11,7 +11,7 @@ public partial class JingleRally
 {
     public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
     {
-        var inp = BotDrive(playerId, rng, level);
+        var inp = BotDriveAndTalent(playerId, rng, level);
         if (!ItemsOn || !Index.TryGetValue(playerId, out int i)) return inp;
         if (BotWantsItem(i, level)) inp = inp with { Buttons = inp.Buttons | Buttons.C };
         return inp;

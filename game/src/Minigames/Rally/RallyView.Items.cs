@@ -47,14 +47,14 @@ public partial class RallyView
         if (!_itemsSeen)
         {
             if (pj.Length > 0 || f.Ib is not null) _itemsSeen = true;
-            else foreach (var rk in f.K) if (rk.Fx is not null || rk.It is not null) { _itemsSeen = true; break; }
+            else foreach (var rk in f.K) if (rk.Ix is not null || rk.It is not null) { _itemsSeen = true; break; }
             if (!_itemsSeen) return;
         }
         var fx = new int[_list.Count]; var tg = new int[_list.Count];
         foreach (var rk in f.K)
         {
             if (!_byId.TryGetValue(rk.Id, out var k) || k.Index >= fx.Length) continue;
-            fx[k.Index] = rk.Fx ?? 0; tg[k.Index] = rk.Tg ?? -1;
+            fx[k.Index] = rk.Ix ?? 0; tg[k.Index] = rk.Tg ?? -1;
         }
         _itemHist.Add(new ItemSnap(f.T / 60.0, pj, fx, tg));
         if (_itemHist.Count > ItemHistMax) _itemHist.RemoveRange(0, 2000);
@@ -111,7 +111,7 @@ public partial class RallyView
         {
             if (!k.Has) continue;
             int fx = 0; int tg = -1;
-            if (k.Hist.Sample(rt, out var ka, out var kb, out float kal)) { var s = kal < 0.5f ? ka : kb; fx = s.Fx ?? 0; tg = s.Tg ?? -1; }
+            if (k.Hist.Sample(rt, out var ka, out var kb, out float kal)) { var s = kal < 0.5f ? ka : kb; fx = s.Ix ?? 0; tg = s.Tg ?? -1; }
             ItemShotsFx(k, ref fx, ref tg);
             _kartFx[k.Id] = fx;
             bool gone = k.State is 4 or 6 || !k.Root.Visible;

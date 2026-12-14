@@ -386,4 +386,24 @@ public class RallyItemsTests
         Assert.True(falls <= n, $"{falls} falls");
         Assert.True(stall < 13f, $"a kart made no progress for {stall:F1} s");     // a fall at a gap and the ride back included
     }
+
+    [Fact]
+    public void The_host_play_judge_reads_Rally_item_hits()
+    {
+        var j = new PartyElephant.Core.Broadcast.PlayJudge("rally");
+        var states = new Dictionary<int, PartyElephant.Core.Broadcast.PlayState> { [1] = new(0, 0, 0, 1, 0), [2] = new(0, 40, 0, 2, 0) };
+        // 2 throws a snowball at the leader 1 from 34 m and hits it
+        Assert.Empty(j.Feed([new FrameEvent(100, "itemUse", 2, RallyItems.Snowball, 1, 34f)], 100, states));
+        var plays = j.Feed([new FrameEvent(130, "itemHit", 1, RallyItems.Snowball, 2, 34f)], 130, states);
+        var p = Assert.Single(plays);
+        Assert.Equal("leader", p.Kind); Assert.Equal(2, p.PlayerId); Assert.Equal(1, p.OtherId); Assert.Equal(34f, p.Range);
+        Assert.Equal("Snowball", PartyElephant.Core.Broadcast.PlayNames.Of("en", "rally", p.ItemId, false));
+        Assert.Equal("熱可可噴射", PartyElephant.Core.Broadcast.PlayNames.Of("zh-TW", "rally", RallyItems.CocoaTurbo, false));   // the Rally name, not Pop's
+        // a shield put up just before a hit is a save
+        Assert.Empty(j.Feed([new FrameEvent(200, "itemUse", 1, RallyItems.BaubleShield)], 200, states));
+        Assert.Contains(j.Feed([new FrameEvent(230, "block", 1, RallyItems.Snowball, 2)], 230, states), x => x.Kind == "save" && x.PlayerId == 1);
+        // a candy cane that hits two karts is a multi
+        Assert.Contains(j.Feed([new FrameEvent(400, "itemUse", 2, RallyItems.CandyCane), new FrameEvent(410, "itemHit", 1, RallyItems.CandyCane, 2, 9f),
+            new FrameEvent(410, "itemHit", 3, RallyItems.CandyCane, 2, 9f)], 410, states), x => x.Kind == "multi" && x.Victims == 2);
+    }
 }

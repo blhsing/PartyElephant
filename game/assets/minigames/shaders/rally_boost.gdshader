@@ -1,13 +1,15 @@
-// Jingle Rally boost pad (a boost surface zone): the road's own asphalt (texture layer 7) with glowing chevrons that run in the driving
-// direction and a soft lit rim, instead of flat yellow paint. UV.x = metres across from the pad's centre line, UV.y = metres along the pad
+// Jingle Rally boost pad (a boost surface zone) and speed strip (boostStrip / slowStrip): the road's own asphalt (texture layer 7) with
+// glowing chevrons and a soft lit rim, instead of flat paint. Green chevrons speed up (boost pads, boost strips), red ones slow down (slow
+// strips: a syrup-dark tint, the chevrons point back at the kart). `dir` +1 points and runs along the road, -1 against it, 0 alternates. UV.x = metres across from the pad's centre line, UV.y = metres along the pad
 // from its start; UV2.x = half width, UV2.y = length (m).
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "rally_surf.gdshaderinc"
 
 uniform vec3 asphalt : source_color = vec3(0.29, 0.30, 0.36);
-uniform vec3 glow : source_color = vec3(1.0, 0.72, 0.18);
-uniform vec3 core : source_color = vec3(1.0, 0.95, 0.72);
+uniform vec3 glow : source_color = vec3(0.20, 0.95, 0.38);
+uniform vec3 core : source_color = vec3(0.80, 1.0, 0.82);
+uniform float dir = 1.0;
 uniform float run_speed = 1.1;     // m/s the chevrons drift forward (slow: readable, no strobing)
 uniform float period = 2.2;        // m between chevrons
 uniform float energy = 2.4;
@@ -42,7 +44,14 @@ void fragment() {
 		ao = s.ao;
 	}
 	// chevrons: arrow heads pointing forward (+y), running at run_speed, inset from the rim
-	float y = p.y - abs(p.x) * 0.75 - TIME * run_speed;
+	float along = dir < 0.0 ? len - p.y : p.y;
+	float run = TIME * run_speed;
+	if (abs(dir) < 0.5) {          // both ways: each chevron cell flips, standing still
+		float cell = floor(p.y / period);
+		along = mod(cell, 2.0) < 1.0 ? p.y : (2.0 * cell + 1.0) * period - p.y;
+		run = 0.0;
+	}
+	float y = along + abs(p.x) * 0.75 - run;      // the tip (centre line) leads, the arms trail at the rim
 	float f = fract(y / period);
 	float band = smoothstep(0.0, 0.06, f) * (1.0 - smoothstep(0.30, 0.36, f));
 	float inset = 1.0 - smoothstep(0.78, 0.86, ax);

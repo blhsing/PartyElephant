@@ -6,7 +6,7 @@ import wkkit_santa as k
 from wkkit_santa import Mesh
 
 ASSET = "wk_santa_belt_ramp"
-BUDGET = 12150
+BUDGET = 13200
 MANIFEST = {
     "size": [19.63, 17.16, 123], "attach": k.ANCHOR, "animated": {},
     "notes": "Replaces 16 m road u83..91. Top begins at +4, reaches +15 at u87, lip +19.454 at u88. "
@@ -32,12 +32,17 @@ def band(m, x, w, ys, mat, h=.016):
 
 
 def deck(m, a, b):
-    ys = sorted(set(list(range(a, b+1, 2))+[b]+([k.LIP_START] if a < 0 else [])))
-    # The two constant-grade intervals only need one ring every 4 m.
-    ys = [y for y in ys if not ((-62<y<-32 or 13<y<29) and (y-a)%4)]
+    ys = sorted(set(list(range(a, b+1, 2))+[b]+([k.LIP_START] if a < 0 else [])
+                    # A ring every metre up the incline: the game re-heights each ring onto the
+                    # track's ramp (SantaBeltDrape), whose foot falls between the old 2 m rings;
+                    # every half metre about the foot, which the road crosses at a slant.
+                    +[y for y in range(-17, 1) if a <= y <= b]
+                    +[y+.5 for y in range(-13, -9) if a <= y < b]))
+    # (Rings every 2 m even on the constant grades: the track bends under the belt there.)
     # Section from the worn centre across the saddle-stitched welt to the
     # rolled sugar bevel. Each colour follows a longitudinal panel.
-    right = [(4.91, 0), (6.12, 0), (6.29, .083), (6.44, .118),
+    # The worn centre carries two extra seams a side so it can follow a ramp the track bends over.
+    right = [(1.64, 0), (3.27, 0), (4.91, 0), (6.12, 0), (6.29, .083), (6.44, .118),
              (7.45, .118), (7.52, .101), (8.32, -.39), (8.34, -.76),
              (7.81, -1.24), (7.52, -1.58)]
     outline = [(-x, z) for x, z in right[::-1]]+right
@@ -45,9 +50,9 @@ def deck(m, a, b):
     m.stack([[(x, y, k.road(y)+z) for x, z in outline] for y in ys],
             "NickHide", caps=False)
     for i in range(len(ys)-1):
-        for j in range(19):
-            m.colors[start+20*i+j] = {0:"NickWornLeather", 1:"NickBridle", 4:"NickBridle",
-                                      6:"CaneIvory", 8:"NickFoldFabric", 9:"NickScarletFabric"}.get(abs(j-9),"NickHide")
+        for j in range(23):
+            m.colors[start+24*i+j] = {0:"NickWornLeather", 1:"NickBridle", 4:"NickBridle",
+                                      6:"CaneIvory", 8:"NickFoldFabric", 9:"NickScarletFabric"}.get(max(0, abs(j-11)-2),"NickHide")
     for s in (-1, 1):
         for i in range(a,b):
             y = i+.5
@@ -73,7 +78,8 @@ def deck(m, a, b):
             m.bead((s*8.34,i+1,k.road(i+1)-.54), .192,
                    d.LIGHTS[((i-a)//2+(s+1)//2)%4], 5)
         for i in range(a,b-1,2):
-            if -11 < i < 24:
+            # (none across the foot of the incline, y -11, where the grade changes)
+            if -13 < i < 24:
                 continue
             # Matched herringbone ribs across the lighter, burnished middle.
             applique(m, [(s*x,i+t) for x,t in ((.04,1.65),(4.94,.05),
@@ -103,42 +109,46 @@ def buckle(m, edge, sign):
     """U-shaped castings. Recess the vertical metal into the lip and landing fascia."""
     far = edge+sign*9
     for s in (-1, 1):
-        for x, w, mat, h in ((5.12, 2.02, "Brass", .063), (5.12, 1.84, "NickGilt", .082),
-                             (4.42, .18, "Glow", .101)):
+        for x, w, mat, h in ((5.12, 2.02, "Brass", .01), (5.12, 1.84, "NickGilt", .014),
+                             (4.42, .18, "Glow", .018)):
             band(m, s*x, w, sorted(edge+sign*i for i in range(10)), mat, h)
         for i in (1.05, 4, 7.48):
             y = edge+sign*i
             start = len(m.verts)
-            m.cyl((s*5.22, y, .087), .547, .046, "NickHide", n=8)
-            m.ring((s*5.22, y, .097), .546, .091, "Tinsel", "Z", 8, 4)
+            m.cyl((s*5.22, y, .01), .547, .008, "NickHide", n=8)
+            m.ring((s*5.22, y, .008), .546, .008, "Tinsel", "Z", 8, 4)
             for j in range(start, len(m.verts)):
                 x, t, z = m.verts[j]
                 m.verts[j] = x, t, k.road(t)+z
-    # Crossbar and pivot pin are inlaid into the belt, flush to the grade.
-    for offset, w, mat, h in ((0, 3.24, "NickGilt", .098), (1.328, .21, "Glow", .112),
-                              (-1.328, .19, "Gold", .109)):
+    # Crossbar and pivot pin are inlaid into the belt, flush to the grade (karts
+    # roll over them, so no more than a couple of centimetres of relief).
+    for offset, w, mat, h in ((0, 3.24, "NickGilt", .012), (1.328, .21, "Glow", .018),
+                              (-1.328, .19, "Gold", .016)):
         a = far+sign*offset
-        applique(m, [(-6.12, a-w/2), (6.12, a-w/2), (6.12, a+w/2), (-6.12, a+w/2)], mat, h)
+        # In 1.53 m tiles, so the inlay can follow the road where the track bends over the incline.
+        for i in range(8):
+            x0, x1 = -6.12+1.53*i, -6.12+1.53*(i+1)
+            applique(m, [(x0, a-w/2), (x1, a-w/2), (x1, a+w/2), (x0, a+w/2)], mat, h)
     # Two cast tongues with rolled shoulders and nickel pivot caps. Keep
     # the relief low over the drive line and match every ring to the grade.
     for side in (-1,1):
         x = .586*side
         m.stack([[(x+u,far-sign*t,k.road(far-sign*t)+z+v)
                   for u,v in c.rounded(w,h,.049)]
-                 for t,z,w,h in ((-.31,.121,.86,.094),(.29,.155,.91,.124),
-                                  (3.58,.128,.869,.148),(4.28,.113,.708,.153),
-                                  (4.74,.084,.356,.133),(4.81,.053,.184,.091))],
+                 for t,z,w,h in ((-.31,.009,.86,.012),(.29,.012,.91,.016),
+                                  (3.58,.011,.869,.016),(4.28,.010,.708,.016),
+                                  (4.74,.008,.356,.014),(4.81,.005,.184,.01))],
                 "Tinsel")
-        m.cyl((x,far,k.road(far)+.19),.268,.095,"Brass",n=8,rim=.032)
+        m.cyl((x,far,k.road(far)+.012),.268,.016,"Brass",n=8,rim=.006)
     for s in (-1, 1):
         for i in range(3):
             y = edge+sign*(1.25+2*i)
             applique(m, [(s*x, y+u) for x, u in ((1.19, -.8), (2.73, .1), (4.27, -.8),
-                         (4.27, .04), (2.73, .96), (1.19, .04))], "Glow", .047)
+                         (4.27, .04), (2.73, .96), (1.19, .04))], "Glow", .016)
     z = k.road(edge)
     if sign < 0:
-        band(m, 0, 12.28, [-1.08,-.51,0], "StarGold", .079)
-        band(m, 0, 12.28, [-.37,0], "Glow", .107)
+        band(m, 0, 12.28, [-1.08,-.51,0], "StarGold", .014)
+        band(m, 0, 12.28, [-.37,0], "Glow", .018)
     m.box((0, edge+sign*.85, z-2.09), (17.13, 1.35, 3.26), "Brass", .21)
     m.box((0, edge+sign*.59, z-2.39), (15.61, .88, 2.23), "NickPatent", .185)
     path = [(x,edge+sign*.39,z-2.46+h) for x,h in c.rounded(16.22,2.19,.73,3)]

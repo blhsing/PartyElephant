@@ -15,6 +15,18 @@ public readonly record struct DirKart(int Id, Vector3 Pos, float Heading, float 
 /// <summary>Facts about the track the director needs.</summary>
 public readonly record struct DirTrack(float Length, int Laps, Vector3 FinishPos);
 
+/// <summary>Which karts carry a name tag on the broadcast, live and in a replay: every kart still in the race within <see cref="Range"/> of
+/// the lens, and a replay's own karts (the event's actor and other kart) wherever they are. Before, a replay tagged only those two, so a third
+/// kart in the shot, or the one ahead in a tunnel, drove without a name.</summary>
+public static class RallyTagRule
+{
+    public const float Range = 78f;
+    /// <summary>The tag's anchor over the kart's floor point (the cars are 0.7 to 1.2 m tall); the overlay lifts it a few pixels more.</summary>
+    public const float Anchor = 1.3f;
+
+    public static bool Shows(int state, float camDist, bool eventKart = false, float range = Range) => state != 6 && (eventKart || camDist < range);
+}
+
 /// <summary>
 /// Chooses the shot of the broadcast camera (docs/KART_BROADCAST_PLAN 2.2: start-grid sweep, leader cam, battle cam on the
 /// closest fight, helicopter view, crash cam, finish-line camera). It only decides what to film and when to cut; the camera
@@ -84,10 +96,15 @@ public sealed class RallyShotDirector
 
         // ---- candidates
         var cands = new List<Cand> { new(ShotKind.Leader, 1.0 * Rest(ShotKind.Leader), lead.Id, -1, lead.Pos) };
-        // a crowd on the grid reads best from above; later a look from the helicopter now and then
-        if (karts.Count > 10 && raceTime < 12) cands.Add(new(ShotKind.Overview, 1.7, lead.Id, -1, lead.Pos));
-        else if (Kind == ShotKind.Overview && ShotAge < MaxDwell(ShotKind.Overview)) cands.Add(new(ShotKind.Overview, 1.15, lead.Id, -1, lead.Pos));
-        else if (karts.Count > 6 && _now - _lastOverview > 20) cands.Add(new(ShotKind.Overview, 1.15 * Rest(ShotKind.Overview), lead.Id, -1, lead.Pos));
+        // the helicopter films a chase: a pack of at least two karts still racing close together (never a lone kart, never the finishers on
+        // their victory lap). Target = the pack's front kart, Target2 = its last kart; the camera frames them all from a high oblique angle.
+        // A crowd on the grid reads best from above; later a look from the helicopter now and then, while there is a pack to show.
+        if (Pack(karts) is { } pack)
+        {
+            if (karts.Count > 10 && raceTime < 12) cands.Add(new(ShotKind.Overview, 1.7, pack.Front, pack.Rear, pack.Centre));
+            else if (Kind == ShotKind.Overview && ShotAge < MaxDwell(ShotKind.Overview)) cands.Add(new(ShotKind.Overview, 1.15, pack.Front, pack.Rear, pack.Centre));
+            else if (karts.Count > 6 && _now - _lastOverview > 20) cands.Add(new(ShotKind.Overview, 1.15 * Rest(ShotKind.Overview), pack.Front, pack.Rear, pack.Centre));
+        }
 
         // the closest fight among neighbours in the standings (the front of the field counts more)
         var byPlace = new List<DirKart>(karts);
@@ -144,9 +161,32 @@ public sealed class RallyShotDirector
         if (expired) _restUntil[Kind] = _now + 9;
         double curScore = current is { } c2 ? c2.Score * (expired ? 0.3 : 1.15) : 0;     // a bit of loyalty to the shot on air
         if (Kind == ShotKind.Overview && current is null) curScore = 0;
-        bool urgent = Kind != best.Kind && (best.Kind is ShotKind.FinishLine or ShotKind.Crash && ShotAge > 1.5 || best.Kind == ShotKind.Celebrate);
+        bool urgent = Kind != best.Kind && (best.Kind is ShotKind.FinishLine or ShotKind.Crash && ShotAge > 1.5 || best.Kind == ShotKind.Celebrate
+            || Kind == ShotKind.Overview && current is null);      // the pack broke up: the helicopter never stays on a lone kart
         if (ShotAge < MinDwell && !urgent) return;
         if (best.Score > curScore) Switch(best);
+    }
+
+    /// <summary>Largest gap (m of progress) between two karts of one pack: about 2.5 s at a slow 16 m/s.</summary>
+    public const float PackGap = 40f;
+
+    /// <summary>The front-most pack: karts still racing (not finished, not falling or carried) whose neighbours in progress are at most
+    /// <see cref="PackGap"/> apart, at least two of them (at most 8, the front of a longer queue). Null when every kart drives alone.</summary>
+    public static (int Front, int Rear, int Count, Vector3 Centre)? Pack(IReadOnlyList<DirKart> karts)
+    {
+        var racing = new List<DirKart>();
+        foreach (var k in karts) if (!k.Finished && k.State <= 2) racing.Add(k);
+        racing.Sort((a, b) => b.Progress.CompareTo(a.Progress));
+        for (int i = 0; i + 1 < racing.Count; i++)
+        {
+            int j = i;
+            while (j + 1 < racing.Count && j - i < 7 && racing[j].Progress - racing[j + 1].Progress <= PackGap) j++;
+            if (j == i) continue;
+            var c = Vector3.Zero;
+            for (int q = i; q <= j; q++) c += racing[q].Pos;
+            return (racing[i].Id, racing[j].Id, j - i + 1, c / (j - i + 1));
+        }
+        return null;
     }
 
     private void Switch(Cand c)

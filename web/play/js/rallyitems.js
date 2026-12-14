@@ -30,12 +30,12 @@ export const FX_SERVER_OWNED = FX.star | FX.dizzy | FX.launched;
 export const ROULETTE_TICKS = 60;
 
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-/** The item fields of the own-kart record: { it: [6], fx, sx, wn } (no items: it all -1). */
+/** The item fields of the own-kart record: { it: [6], fx, sx, wn } (no items: it all -1). fx = the server's item status bits `ix` (its `fx` carries the talent bits). */
 export function parseItemsMe(me) {
   const a = me && Array.isArray(me.it) ? me.it : null;
   const it = [-1, 0, 0, -1, 0, 0];
   if (a) for (let i = 0; i < 6; i++) it[i] = num(a[i], i % 3 === 0 ? -1 : 0) | 0;
-  return { it, fx: num(me && me.fx) | 0, sx: Math.max(0, num(me && me.sx)), wn: num(me && me.wn) | 0 };
+  return { it, fx: num(me && me.ix) | 0, sx: Math.max(0, num(me && me.sx)), wn: num(me && me.wn) | 0 };
 }
 /** The items in play (`pj`), or null. */
 export function parsePj(a) {

@@ -17,6 +17,7 @@
 import { mIdent, mMul, mTRS, qAxis, qMul, Geo, hex } from './gl3d.js';
 import { loadGlb, glbRenderer, mTranslate, glbStats } from './glb.js';
 import { modelsMode, demoteModels, FrameWatch } from './gpucaps.js';
+import { wheelLift, groundNormal } from './kartfx.js';
 
 const DIR = (f) => new URL('../models/rally/' + f, import.meta.url).href;
 /** The TV's avatar models (game/assets/characters/<id>.glb, served at /models/characters/). */
@@ -31,12 +32,15 @@ function loadFlatColors() {
 }
 const AVATAR_ID = /^[fm]-(cool|cute|evil)-\d\d$/;
 /**
- * The avatar in the driver's seat (origin on the car's DriverSeat, the avatar's +Z front turned to the car's front), posed once in the TV's "hold"
- * clip (hands on the wheel). Larger than on the TV (Rally 0.5, Pop 0.8 with the legs sunk into the hull): the phone's chase camera sits low behind
- * the car, where a TV-sized driver hides behind the seat back; at 0.85 the head and hair clear it, as the simple driver's head does.
+ * The avatar in the driver's seat (the avatar's +Z front turned to the car's front), posed once in the TV's "hold" clip (hands on the wheel), as on
+ * the TV (KartFit, game/src/Minigames/Common/Logic/KartFit.cs): scale DRIVER_SCALE (the avatar's own ~1 m), its origin (between the feet) above the
+ * car's DriverSeat at DRIVER_RIM[car] + 0.05 - 0.45 x scale, so the shoulders stand 5 cm above the cockpit rim and the big chibi head clears the car.
+ * DRIVER_RIM: the cockpit rim beside the hips of each car (m above the road), measured from the glb files (web/test/kart-fit-test.mjs checks it).
  */
-export const AVATAR_SEAT = { rally: { scale: 0.85, lift: -0.15 }, pop: { scale: 0.85, lift: -0.15 } };
-const CAR_FILES = ['car_dasher', 'car_gingersnap', 'car_snowplow', 'car_comet_sled', 'car_windup', 'car_big_stocking'];
+export const DRIVER_SCALE = 1.0;
+export const DRIVER_RIM = [0.72, 0.68, 0.78, 0.73, 0.74, 0.79];
+export const driverFeet = (car) => DRIVER_RIM[Math.max(0, Math.min(DRIVER_RIM.length - 1, car | 0))] + 0.05 - 0.45 * DRIVER_SCALE;
+export const CAR_FILES = ['car_dasher', 'car_gingersnap', 'car_snowplow', 'car_comet_sled', 'car_windup', 'car_big_stocking'];
 const WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'];
 /** Beyond this distance (m) a rival kart and its driver are drawn in the low variant (the fog is near; ~ the TV's 38 m near range plus margin). */
 export const KART_FULL_RANGE = 55;
@@ -267,9 +271,10 @@ export function createFullModels(gl, opts = {}) {
       return drawModel(e, e.groupM[0], { time: o.time ?? time, clip: spec.clip, hide: e.hide, partBase: (p) => e.groupM[e.groupOf[p.index]], ...o });
     },
     /**
-     * A car: kt {x, y, z, h, car, id}, slot colours {a, b, tone}, pitch, roll; the wheels turn with the view's WheelTracker. Returns the driver seat
-     * in world space ({x, y, z, low, own}: pass it to avatar()) when drawn, else null (neither variant loaded yet: the view draws its light kart).
-     * Rivals beyond KART_FULL_RANGE take the low variant on every level.
+     * A car: kt {x, y, z, h, car, id}, slot colours {a, b, tone}, pitch, roll; the wheels turn with the view's WheelTracker. Returns the driver's
+     * place in world space ({x, y, z, low, own}: the avatar's origin, pass it to avatar()) when drawn, else null (neither variant loaded yet: the
+     * view draws its light kart). Rivals beyond KART_FULL_RANGE take the low variant on every level. o.ground(x, z) -> the ground height there or
+     * null: the tyres of a grounded kart are put on it (wheelLift).
      */
     kart(kt, colors, pitch, roll, wheels, own, wdt, camDist, o = {}) {
       const low = lite || (!own && camDist > KART_FULL_RANGE);
@@ -280,10 +285,32 @@ export function createFullModels(gl, opts = {}) {
       viewMatrix(M1, [kt.x, kt.y, kt.z], kt.h, pitch, 1, roll);
       mMul(M2, M1, e.fit);
       const steer = qAxis(0, 1, 0, -w.steer), spin = qAxis(1, 0, 0, -w.spin);
-      const pose = (name, p) => mTRS(M3, [0, 0, 0], p.pivot[2] < c.midZ ? qMul(steer, spin) : spin, 1);
-      if (!drawModel(e, M2, { tint: colors.a, tint2: colors.b, pattern: colors.tone || 0, pose, ...o })) return null;
-      const s = c.seat;
-      const x = M2[0] * s[0] + M2[4] * s[1] + M2[8] * s[2] + M2[12], y = M2[1] * s[0] + M2[5] * s[1] + M2[9] * s[2] + M2[13], z = M2[2] * s[0] + M2[6] * s[1] + M2[10] * s[2] + M2[14];
+      const ground = o.ground, cs = Math.cos(w.steer), sn = Math.sin(w.steer);
+      // the ground under each hub, and its normal fitted through the four (KartFit.GroundNormal)
+      const hubAt = (pv) => [M2[0] * pv[0] + M2[4] * pv[1] + M2[8] * pv[2] + M2[12], M2[1] * pv[0] + M2[5] * pv[1] + M2[9] * pv[2] + M2[13], M2[2] * pv[0] + M2[6] * pv[1] + M2[10] * pv[2] + M2[14]];
+      const under = new Map();
+      let nrm = [0, 1, 0];
+      if (ground) {
+        for (const [name, pv] of c.pivots) { const h = hubAt(pv); under.set(name, ground(h[0], h[2])); }
+        nrm = groundNormal([...c.pivots].map(([name, pv]) => { const h = hubAt(pv); return [h[0], under.get(name), h[2]]; }));
+      }
+      const pose = (name, p) => {
+        const front = p.pivot[2] < c.midZ;
+        let lift = 0;
+        if (ground) {
+          const hy = hubAt(p.pivot)[1];
+          const g = under.has(name) ? under.get(name) : (() => { const h = hubAt(p.pivot); return ground(h[0], h[2]); })();
+          // the spin axis: model X, turned by the steering (qAxis(0, 1, 0, -steer) takes X to (cos, 0, sin))
+          const ax = front ? cs : 1, az = front ? sn : 0;
+          if (g != null) lift = wheelLift(hy, [M2[0] * ax + M2[8] * az, M2[1] * ax + M2[9] * az, M2[2] * ax + M2[10] * az], c.radii.get(name) ?? c.radius, g, nrm, c.halfWidths.get(name) ?? 0.1);
+        }
+        // the world up in model space is the second row of the (rigid) model matrix
+        return mTRS(M3, [M2[1] * lift, M2[5] * lift, M2[9] * lift], front ? qMul(steer, spin) : spin, 1);
+      };
+      const { ground: _g, ...drawOpts } = o;
+      if (!drawModel(e, M2, { tint: colors.a, tint2: colors.b, pattern: colors.tone || 0, pose, ...drawOpts })) return null;
+      const s = c.seat, sy = driverFeet(kt.car);
+      const x = M2[0] * s[0] + M2[4] * sy + M2[8] * s[2] + M2[12], y = M2[1] * s[0] + M2[5] * sy + M2[9] * s[2] + M2[13], z = M2[2] * s[0] + M2[6] * sy + M2[10] * s[2] + M2[14];
       return { x, y, z, low, own: !!own };
     },
     /** Whether this view draws the players' avatars (every level unless opts.avatars is false). */
@@ -297,8 +324,7 @@ export function createFullModels(gl, opts = {}) {
       if (!avatarsOn || !avatarId) return false;
       const e = pick('av:' + avatarId, lite || !!seat.low, !!seat.own);
       if (!e) return false;
-      const st = AVATAR_SEAT[game] || AVATAR_SEAT.rally;
-      viewMatrix(M1, [seat.x, seat.y + st.lift, seat.z], yaw, pitch, st.scale, roll);
+      viewMatrix(M1, [seat.x, seat.y, seat.z], yaw, pitch, DRIVER_SCALE, roll);
       mMul(M2, M1, e.fit);
       return drawModel(e, M2, o);
     },
@@ -313,14 +339,17 @@ export function createFullModels(gl, opts = {}) {
 /** Wheel radius, the front / rear split and the driver seat of a car glb. */
 function carInfo(m) {
   let rsum = 0, n = 0, zs = [];
+  const radii = new Map(), halfWidths = new Map(), pivots = new Map();
   for (const name of WHEELS) {
     const p = m.partByName.get(name);
     if (!p) continue;
-    rsum += Math.max(p.max[1] - p.min[1], p.max[2] - p.min[2]) / 2; n++;
+    const r = Math.max(p.max[1] - p.min[1], p.max[2] - p.min[2]) / 2;
+    // how far the tyre reaches from its hub along the axle (KartFit.SideReach; the part's bounds are about its pivot, the hub)
+    radii.set(name, r); halfWidths.set(name, Math.max(p.max[0], -p.min[0], 0)); pivots.set(name, p.pivot); rsum += r; n++;
     zs.push(p.pivot[2]);
   }
   const seat = m.socket('DriverSeat') || m.socket('Seat') || [0, 0.45, 0.1];
-  return { radius: n ? Math.max(0.15, rsum / n) : 0.35, midZ: zs.length ? zs.reduce((a, b) => a + b, 0) / zs.length : 0, seat };
+  return { radius: n ? Math.max(0.15, rsum / n) : 0.35, radii, halfWidths, pivots, midZ: zs.length ? zs.reduce((a, b) => a + b, 0) / zs.length : 0, seat };
 }
 
 /** The local fit of a model (scale to its height / box / largest side, anchor, footprint centre, yaw), as a 4x4. Cars: lifted so the tyres rest on the road (RallyKartModels.Lift). */

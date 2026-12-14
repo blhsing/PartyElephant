@@ -11,7 +11,8 @@ namespace PartyElephant.Game.Minigames;
 /// <item><b>Surface zones</b> (ice, snow, slush, mud, oil, jelly...) are not cut as rectangles: each is the region where a noisy distance
 /// field to the zone's true boundary is below zero (marching squares on a 0.5 m grid), so the edge wanders 1 to 2 m either side of the sim's
 /// boundary, breaks up into patches, and melts into a ring of wet dark asphalt; snow reaches onto the road in wind-drawn tongues and ice
-/// thins into frost streaks. Boost zones are pads: asphalt with glowing, running chevrons (<c>rally_boost</c>).</item>
+/// thins into frost streaks. Boost zones are pads: asphalt with green glowing, running chevrons (<c>rally_boost</c>); speed strips the same, green (boost) or red on a
+/// syrup-dark tint (slow).</item>
 /// <item><b>Unpaved shortcuts</b> (<see cref="RallySection.Trail"/>): the ground of the trail itself (dirt, packed snow, a frozen creek bed,
 /// gravel) with ragged snowy edges, ruts and sled tracks, frozen puddles, an ice ribbon down the creek; the trail fades out where it meets the
 /// asphalt of the main road; trailside props (logs, stones, reeds, marker poles, split-rail fences, a hand-painted sign).</item>
@@ -368,13 +369,43 @@ public sealed partial class RallyTrackScene
     // ------------------------------------------------------------------ boost pads
 
     private ShaderMaterial? _boostMat;
+    private readonly Dictionary<string, ShaderMaterial> _stripMats = new();
 
-    /// <summary>A boost zone: an asphalt pad following the road with glowing chevrons that run in the driving direction and a soft lit rim
+    /// <summary>A boost zone: an asphalt pad following the road with green glowing chevrons that run in the driving direction and a soft lit rim
     /// (shader <c>rally_boost</c>; UV.x = metres across from the pad's centre, UV.y = metres along).</summary>
     private void BuildBoostPad(RallyTrackModel m, RallySurfaceZone z)
     {
         float uEnd = m.IsOpen ? m.Data.Points.Length - 1 : m.Data.Points.Length;
-        float sA = m.SAtU(z.U0), sB = m.SAtU(Math.Min(z.U1, uEnd));
+        _boostMat ??= RallySurfaces.Apply(Mg.Mat("rally_boost"));
+        BuildChevronPad(m, m.SAtU(z.U0), m.SAtU(Math.Min(z.U1, uEnd)), z.LatMin, z.LatMax, _boostMat, $"BoostPad_{m.PieceIndex}_{z.U0:0.0}", new Color("5CFF8A"));
+    }
+
+    /// <summary>The speed strips of the piece (elements <c>boostStrip</c> / <c>slowStrip</c>) as chevron pads on the asphalt: green chevrons
+    /// pointing the way a boost strip pushes (values.dir; 0 alternates), red chevrons pointing back at the kart on a syrup-dark slow strip.</summary>
+    private void BuildSpeedStrips(RallyTrackModel m)
+    {
+        foreach (var e in m.Elements)
+        {
+            if (e.Kind is not (RallyElementKind.BoostStrip or RallyElementKind.SlowStrip)) continue;
+            bool boost = e.Kind == RallyElementKind.BoostStrip;
+            float dir = boost ? (e.Dir < 0 ? -1f : e.Dir > 0 ? 1f : 0f) : (e.Dir < 0 ? 1f : -1f);
+            string key = $"{(boost ? "b" : "s")}{dir}";
+            if (!_stripMats.TryGetValue(key, out var mat))
+            {
+                mat = RallySurfaces.Apply(boost
+                    ? Mg.Mat("rally_boost", ("dir", dir))
+                    : Mg.Mat("rally_boost", ("dir", dir), ("glow", new Color(1f, 0.16f, 0.10f)), ("core", new Color(1f, 0.72f, 0.64f)),
+                        ("asphalt", new Color(0.36f, 0.19f, 0.13f)), ("run_speed", 0.7f)));
+                _stripMats[key] = mat;
+            }
+            BuildChevronPad(m, e.S0, e.S1, e.LatMin, e.LatMax, mat, $"{(boost ? "BoostStrip" : "SlowStrip")}_{e.Data.Id}", boost ? new Color("5CFF8A") : new Color("FF5A48"));
+        }
+    }
+
+    /// <summary>A chevron pad following the road from <paramref name="sA"/> to <paramref name="sB"/> over the lateral range (fractions of the
+    /// half width), drawn with a <c>rally_boost</c> material.</summary>
+    private void BuildChevronPad(RallyTrackModel m, float sA, float sB, float latMin, float latMax, ShaderMaterial mat, string name, Color site)
+    {
         if (sB - sA < 0.3f) return;
         var up = Vector3.Up;
         float bias = (m.Parent is null ? 0f : 0.035f) + 0.05f;     // above every painted zone (they stack up to 0.04 m)
@@ -386,7 +417,7 @@ public sealed partial class RallyTrackScene
         {
             float s = sA + (sB - sA) * k / n;
             float half = m.PositionAt(s, 0).Half;
-            float la = z.LatMin * half, lb = z.LatMax * half, mid = (la + lb) / 2;
+            float la = latMin * half, lb = latMax * half, mid = (la + lb) / 2;
             width = Math.Max(width, lb - la);
             for (int j = 0; j <= across; j++)
             {
@@ -405,10 +436,9 @@ public sealed partial class RallyTrackScene
         arr[(int)Mesh.ArrayType.Vertex] = verts.ToArray(); arr[(int)Mesh.ArrayType.Normal] = nrm.ToArray();
         arr[(int)Mesh.ArrayType.TexUV] = uvs.ToArray(); arr[(int)Mesh.ArrayType.TexUV2] = uv2.ToArray(); arr[(int)Mesh.ArrayType.Index] = idx.ToArray();
         var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
-        _boostMat ??= RallySurfaces.Apply(Mg.Mat("rally_boost"));
-        Root.AddChild(new MeshInstance3D { Name = $"BoostPad_{m.PieceIndex}_{z.U0:0.0}", Mesh = mesh, MaterialOverride = _boostMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        var c0 = P(m, (sA + sB) / 2, (z.LatMin + z.LatMax) * 0.5f * m.PositionAt((sA + sB) / 2, 0).Half);
-        AddSite(c0 + up * 1.2f, new Color("FFC24A"), 9f, 0.9f);
+        Root.AddChild(new MeshInstance3D { Name = name, Mesh = mesh, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        var c0 = P(m, (sA + sB) / 2, (latMin + latMax) * 0.5f * m.PositionAt((sA + sB) / 2, 0).Half);
+        AddSite(c0 + up * 1.2f, site, 9f, 0.9f);
     }
 
     // ------------------------------------------------------------------ unpaved shortcuts
