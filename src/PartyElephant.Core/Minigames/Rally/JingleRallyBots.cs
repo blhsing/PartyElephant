@@ -19,7 +19,8 @@ public partial class JingleRally
         return m.SpeedProfile(aLat, vTop, 13f, 6f);
     }
 
-    public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
+    /// <summary>Driving plus the talent (D); the item buttons are added on top in JingleRallyBots.Items.cs.</summary>
+    private PlayerInput BotDriveAndTalent(int playerId, Random rng, BotSkill level)
     {
         var inp = BotDrive(playerId, rng, level);
         // the talent (not Easy bots): a simple rule per talent (JingleRally.Talents.cs), pressed on top of the driving

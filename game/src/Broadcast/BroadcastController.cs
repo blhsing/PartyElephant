@@ -171,7 +171,9 @@ public partial class BroadcastController : Node
     private static string? PlayItemName(string gameId, int id, bool talent)
     {
         string key = $"mgScenes.{gameId}.{(talent ? "talent" : "item")}.{id}";
-        return I18n.Has(key) ? I18n.T(key) : null;
+        return I18n.Has(key) ? I18n.T(key) :
+            // Rally keys its item names by id (mgScenes.rally.item.snowball)
+            PlayJudge.IdOf(gameId, id, talent) is { } name && I18n.Has(key = $"mgScenes.{gameId}.{(talent ? "talent" : "item")}.{name}") ? I18n.T(key) : null;
     }
 
     private void EnsureDirector(List<string> names, PartySetup setup)

@@ -279,6 +279,8 @@
       "lap": "第 {n}/{total} 圈", "finishIn": "{s} 秒後比賽結束", "finished": "完賽 {time}", "fell": "掉下去了！", "wrongWay": "跑反了！",
       "crash": "{a} 撞車了！", "fellOff": "{a} 掉進深谷！", "lapStart": "{a} 進入第 {n} 圈", "lastLap": "最後一圈！", "lightsOn": "燈亮了！最後一圈是夜間賽！", "santa": "呵呵呵！聖誕老公公把禮物撒在賽道上！",
       "passes": "{a} 超過 {b}", "finishPlace": "{a} 第 {n} 名過線", "lastCall": "{a} 已到終點，最後機會！",
+      "item": { "snowball": "雪球", "curlingStone": "冰壺", "snowballTrio": "三顆雪球", "robin": "追蹤知更鳥", "snowOwl": "雪鴞", "candyCane": "拐杖糖迴旋鏢", "cocoaTurbo": "熱可可噴射", "tripleCocoa": "三連熱可可", "eggnogSlick": "蛋酒油漬", "prankPresent": "惡作劇禮物", "jackInBox": "彈簧盒", "puddingSplat": "布丁糊臉", "blizzard": "暴風雪", "shootingStar": "流星", "goldenBell": "金鈴", "giftSwap": "交換禮物", "mistletoe": "槲寄生磁鐵", "baubleShield": "彩球護盾" },
+      "items": { "uses": "{a} 使用了{item}", "usesAt": "{a} 對 {b} 發射{item}", "owl": "{a} 放出雪鴞，牠要獵殺領先者！", "blizzard": "{a} 召喚暴風雪！", "star": "{a} 化身流星！", "bell": "{a} 敲響金鈴！", "pudding": "{a} 把布丁糊到前面所有人臉上！", "hit": "{a} 用{item}擊中 {b}", "caught": "{a} 中了{item}", "owlDive": "雪鴞俯衝撲向 {a}！", "swap": "{a} 和 {b} 交換位置！", "block": "{a} 的護盾擋下攻擊！", "slingshot": "{a} 借力甩過 {b}！" },
       "talentUse": "{a} 使出 {talent}", "switch": "{a} 和 {b} 瞬間換位！", "tow": "{a} 勾住了 {b}！", "talentReady": "可使用",
       "cam": { "grid": "起跑線", "leader": "領先者", "battle": "貼身肉搏", "crash": "撞車", "finish": "終點線", "winner": "冠軍", "heli": "空拍" }
     },

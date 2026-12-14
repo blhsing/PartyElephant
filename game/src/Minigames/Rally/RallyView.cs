@@ -318,6 +318,7 @@ public partial class RallyView : MgView
             _prev = _cur ?? f;
             _cur = f;
             HlRecord(f);
+            ItemsRecord(f);            // the items in play and the kart effects (RallyView.Items.cs)
             _placeOwner.Clear();
             foreach (var k in _list) _placeOwner[k.Place] = k.Id;       // the standings before this frame
             foreach (var rk in f.K)
@@ -339,6 +340,7 @@ public partial class RallyView : MgView
     private void OnEvent(FrameEvent e, RallyFrame f)
     {
         HlOnEvent(e, f);
+        ItemsOnEvent(e, f);
         var k = Find(e.P);
         var up = Vector3.Up;
         float v = e.V ?? 0;
@@ -457,7 +459,7 @@ public partial class RallyView : MgView
         CelebUpdate(dt);
         UpdateShadows();
         GroundCheck();
-        _scene.TouchBoxes(_list.Where(k => k.Has).Select(k => k.Pos), Age);
+        _scene.ApplyBoxDown(BoxIb(f), Age, Fx);
         _scene.AnimateBoxes(Age);
         _scene.UpdateElements((float)(Clock.RenderTick / 60.0));
         UpdateLamps(f);
@@ -474,17 +476,19 @@ public partial class RallyView : MgView
         }
 
         TourUpdate();
+        BoxShotsUpdate();
         SpotsUpdate(started);
         DuskUpdate(dt);
         CarShotsUpdate(started);
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);
         _perf?.Tick(dt);
         UpdateEffects();
+        ItemsDraw(dt);             // items, item effects on the karts, their replays (RallyView.Items.cs)
         UpdateTalents(dt);
         UpdateSpray(dt);
         UpdateSkids(dt);
         UpdateHud(f, order, started);
-        _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended);
+        _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended && !ItemShotsOn);
         _santa?.Fade(_split ? _cells.Select(c => c.Cam.GlobalPosition).ToList() : [_cam.GlobalPosition], _split ? _cells.Select(c => c.Look).ToList() : [_cAim], dt);
         UpdateTags(dt);
         // the sky follows whichever camera looks (it is huge: only the horizon matters)

@@ -10,7 +10,7 @@ namespace PartyElephant.Game.Minigames;
 /// The 3D track of Jingle Rally, generated from the same <see cref="RallyTrackModel"/> the sim drives on (so the road, the verge, the
 /// ramps and the gaps cannot disagree with the physics). Partial class files:
 /// <list type="bullet">
-/// <item>this file: the road, the verge and the slab under it, the pylons under raised roads, the start gantry, gates, item boxes;</item>
+/// <item>this file: the road, the verge and the slab under it, the pylons under raised roads, the start gantry, gates (item boxes: <c>RallyItemBoxes.cs</c>);</item>
 /// <item><c>RallyTrackExtras.cs</c>: shortcut roads, tunnels (roof, walls, ribs, lamps), portals;</item>
 /// <item><c>RallyDressing.cs</c>: the <c>dressing[]</c> hints of the track data turned into instanced props along the road;</item>
 /// <item><c>RallyLandmarks.cs</c>: giant Santa, the factory, the tree, the rocket sleigh, the lodge, the bakery;</item>
@@ -516,122 +516,6 @@ public sealed partial class RallyTrackScene
                 M(Layer.Glow, p).Sphere(0.22f, p + up * 3.1f, Mg.Gold, null, 8);
             }
         }
-    }
-
-    // ------------------------------------------------------------------ item boxes
-
-    /// <summary>Wrapping styles of the item boxes: body, ribbon, bow, pattern (0 plain, 1 candy stripes, 2 polka dots, 3 snowflake band).</summary>
-    private static readonly (string Body, string Ribbon, string Bow, int Pattern)[] BoxStyles =
-    {
-        ("D93A3A", "F5D060", "FFD84A", 0),   // red with gold
-        ("2E9B57", "E8352F", "FF4A3D", 0),   // green with red
-        ("2F6FD0", "E9EEF5", "FFFFFF", 3),   // blue with silver and snowflakes
-        ("8E4FC9", "FF9EC8", "FFB3D6", 2),   // purple with pink dots
-        ("F4F0E6", "D8362F", "E8352F", 1),   // candy stripes
-        ("F08A2A", "2B6CC4", "3A83E0", 2),   // orange with blue dots
-        ("1FA8A0", "F5D060", "FFD84A", 1),   // teal stripes
-    };
-    private const int RiskyStyle = 7;
-
-    private static MgMesh BoxMesh((string Body, string Ribbon, string Bow, int Pattern) st, bool risky)
-    {
-        var body = new Color(risky ? "F2364B" : st.Body); var rib = new Color(risky ? "FFFFFF" : st.Ribbon); var bow = new Color(risky ? "FFFFFF" : st.Bow);
-        var mesh = new MgMesh();
-        mesh.Box(new Vector3(0.9f, 0.9f, 0.9f), Vector3.Zero, body);
-        mesh.Box(new Vector3(0.96f, 0.2f, 0.96f), new Vector3(0, 0.36f, 0), body.Darkened(0.12f));     // the lid
-        mesh.Box(new Vector3(0.96f, 0.96f, 0.18f), Vector3.Zero, rib);
-        mesh.Box(new Vector3(0.18f, 0.96f, 0.96f), Vector3.Zero, rib);
-        if (!risky)
-            switch (st.Pattern)
-            {
-                case 1:   // candy stripes
-                    for (int k = -1; k <= 1; k += 2)
-                        for (int a = 0; a < 2; a++)
-                            mesh.Box(new Vector3(a == 0 ? 0.92f : 0.05f, 0.92f, a == 0 ? 0.05f : 0.92f), new Vector3(a == 0 ? 0 : k * 0.34f, 0, a == 0 ? k * 0.34f : 0), rib);
-                    break;
-                case 2:   // polka dots
-                    foreach (var p in new[] { new Vector3(0.45f, 0.18f, 0.2f), new Vector3(-0.45f, -0.2f, -0.18f), new Vector3(0.2f, -0.2f, 0.45f), new Vector3(-0.18f, 0.2f, -0.45f), new Vector3(0.45f, -0.22f, -0.22f), new Vector3(-0.45f, 0.2f, 0.22f) })
-                        mesh.Sphere(0.09f, p, new Color("FFF6D8"), new Vector3(p.X != 0 && MathF.Abs(p.X) > 0.4f ? 0.4f : 1f, 1f, MathF.Abs(p.Z) > 0.4f ? 0.4f : 1f), 6);
-                    break;
-                case 3:   // snowflake band: little white crosses on the front and back
-                    foreach (int k in new[] { -1, 1 })
-                    {
-                        var c = new Vector3(0, 0.2f, k * 0.46f);
-                        mesh.Box(new Vector3(0.22f, 0.04f, 0.03f), c, Colors.White); mesh.Box(new Vector3(0.04f, 0.22f, 0.03f), c, Colors.White);
-                        mesh.Box(new Vector3(0.16f, 0.04f, 0.03f), c, Colors.White, new Vector3(0, 0, 45)); mesh.Box(new Vector3(0.16f, 0.04f, 0.03f), c, Colors.White, new Vector3(0, 0, -45));
-                    }
-                    break;
-            }
-        // the bow: two loops, a knot and two tails
-        mesh.Sphere(0.17f, new Vector3(0.17f, 0.6f, 0), bow, new Vector3(1.1f, 0.75f, 0.55f), 8);
-        mesh.Sphere(0.17f, new Vector3(-0.17f, 0.6f, 0), bow, new Vector3(1.1f, 0.75f, 0.55f), 8);
-        mesh.Sphere(0.1f, new Vector3(0, 0.56f, 0), bow.Darkened(0.2f), null, 6);
-        mesh.Box(new Vector3(0.07f, 0.03f, 0.32f), new Vector3(0.1f, 0.5f, 0.2f), bow.Darkened(0.1f), new Vector3(0, 25, 0));
-        mesh.Box(new Vector3(0.07f, 0.03f, 0.32f), new Vector3(-0.1f, 0.5f, 0.2f), bow.Darkened(0.1f), new Vector3(0, -25, 0));
-        return mesh;
-    }
-
-    private readonly List<(MultiMeshInstance3D Mm, List<int> Ids)> _boxGroups = new();
-
-    private void BuildItemBoxes()
-    {
-        var m = Model;
-        var boxes = m.Data.ItemBoxes;
-        if (boxes.Length == 0) return;
-        BoxPos = new Vector3[boxes.Length];
-        BoxRisky = new bool[boxes.Length];
-        var groups = new List<int>[BoxStyles.Length + 1];
-        for (int i = 0; i < boxes.Length; i++)
-        {
-            float s = m.SAtU(boxes[i].U);
-            var pl = m.PositionAt(s, boxes[i].Lateral * m.PositionAt(s, 0).Half);
-            BoxPos[i] = new Vector3(pl.X, pl.Y + 0.58f, pl.Z);       // a 0.9 m box just clear of the road (bottom ~0.1 m up, see AnimateBoxes)
-            BoxRisky[i] = boxes[i].Risky;
-            int g = boxes[i].Risky ? RiskyStyle : (i * 5 + (int)(boxes[i].U * 13f)) % BoxStyles.Length;
-            (groups[g == RiskyStyle ? BoxStyles.Length : g] ??= new()).Add(i);
-        }
-        for (int g = 0; g < groups.Length; g++)
-        {
-            if (groups[g] is not { Count: > 0 } ids) continue;
-            bool risky = g == BoxStyles.Length;
-            var mm = Mg.Multi(BoxMesh(BoxStyles[risky ? 0 : g], risky).Build(), ids.Count, Mg.Mat("mg_toon", ("shade_value", 0.9f), ("emission", new Color(0.1f, 0.08f, 0.05f))), "ItemBoxes" + g);
-            for (int k = 0; k < ids.Count; k++) mm.Multimesh.SetInstanceColor(k, Colors.White);
-            _boxGroups.Add((mm, ids));
-            Root.AddChild(mm);
-            Boxes ??= mm;
-        }
-    }
-
-    private double[]? _boxGone;
-    private const double BoxRespawn = 6.0;
-
-    /// <summary>A kart driving through an item box takes it: it vanishes and grows back after a few seconds.</summary>
-    public void TouchBoxes(IEnumerable<Vector3> karts, double time)
-    {
-        if (BoxPos is null) return;
-        _boxGone ??= Enumerable.Repeat(-1e9, BoxPos.Length).ToArray();
-        foreach (var p in karts)
-            for (int i = 0; i < BoxPos.Length; i++)
-            {
-                if (time - _boxGone[i] < BoxRespawn) continue;
-                var b = BoxPos[i];
-                if (Math.Abs(p.Y - b.Y) < 2.2f && new Vector2(p.X - b.X, p.Z - b.Z).LengthSquared() < 1.7f * 1.7f) _boxGone[i] = time;
-            }
-    }
-
-    /// <summary>Spins and bobs the item boxes (call every frame); a taken box is gone until it grows back.</summary>
-    public void AnimateBoxes(double time)
-    {
-        foreach (var (mm, ids) in _boxGroups)
-            for (int k = 0; k < ids.Count; k++)
-            {
-                int i = ids[k];
-                float s = _boxGone is null ? 1f : GiftScale((float)(time - _boxGone[i]), (float)BoxRespawn);
-                if (s < 0.01f) { mm.Multimesh.SetInstanceTransform(k, new Transform3D(Basis.FromScale(Vector3.One * 1e-4f), BoxPos[i])); continue; }
-                float bob = (Mathf.Sin((float)time * 2.2f + i * 1.7f) * 0.5f + 0.5f) * 0.07f;      // never below the rest height
-                var basis = new Basis(Vector3.Up, (float)time * 1.6f + i).Rotated(Vector3.Right, 0.08f).Scaled(Vector3.One * s);
-                mm.Multimesh.SetInstanceTransform(k, new Transform3D(basis, BoxPos[i] + new Vector3(0, bob, 0)));
-            }
     }
 
     // ------------------------------------------------------------------ finishing
