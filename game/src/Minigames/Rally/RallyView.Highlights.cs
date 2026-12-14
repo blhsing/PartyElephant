@@ -626,12 +626,17 @@ public partial class RallyView
             else if (d > RailLiveRange * 1.7f) { _hlRigs.Reset(); return false; }
         }
         var rin = HlRigIn(s, sub, other, _hl.Now - s.Start);
+        // the cut into the shot resets the rig before its first pose (a reset after it let the first frame use the last shot's heading and height,
+        // and the second frame jumped)
+        bool hlCut = railCut || (_hl.Cut && s.No == _hl.ShotNo && s.Rig != CamRig.Rail);
+        if (hlCut) _hlRigs.Reset();
         var pose = _hlRigs.Compute(rin, dt);
         {
-            // rising over a prop is eased: toggling a 1.6 m lift frame to frame would be a jolt
+            // rising over a prop is eased: toggling a 1.6 m lift frame to frame would be a jolt (and the lift is part of the first frame too: the rail's
+            // cut used to place the lens unlifted, and the next frame popped up 1.6 to 4.8 m)
             var raw = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z);
             var lifted = LiftOverProps(raw) - raw;
-            if (_liftShot != s.No) { _liftShot = s.No; _liftOff = lifted; }
+            if (_liftShot != s.No || hlCut) { _liftShot = s.No; _liftOff = lifted; }
             else _liftOff = _liftOff.Lerp(lifted, Mg.Damp(5f, dt));
             pos = raw + _liftOff;
         }
@@ -640,8 +645,7 @@ public partial class RallyView
         posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;
         lookRate = pose.LookRate;
         label = I18n.T("mgScenes.hl.cam." + s.Rig);
-        if (_hl.Cut && s.No == _hl.ShotNo && (s.Rig != CamRig.Rail || railCut)) { cut = true; _hlRigs.Reset(); }
-        if (railCut) { cut = true; _hlRigs.Reset(); pose = _hlRigs.Compute(rin, dt); pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z); look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z); fov = FrameFov(pos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov); }
+        if (hlCut) cut = true;
         return true;
     }
 
@@ -658,7 +662,7 @@ public partial class RallyView
         {
             // the live picture as the broadcast would show it (kept up to date in _cPos/_cLook/_cFov by BroadcastCamera)
             _pipCam.Fov = _cFov;
-            _pipCam.LookAtFromPosition(_cPos, _cLook, up);
+            _pipCam.LookAtFromPosition(_cEye, _cAim, up);
         }
         else if (_hl.Pip is { } p && _hlField.TryGetValue(p.Subject, out var sub))
         {

@@ -471,7 +471,7 @@ public partial class RallyView : MgView
         UpdateSkids(dt);
         UpdateHud(f, order, started);
         _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended);
-        _santa?.Fade(_split ? _cells.Select(c => c.Cam.GlobalPosition).ToList() : [_cam.GlobalPosition], _split ? _cells.Select(c => c.Look).ToList() : [_cLook], dt);
+        _santa?.Fade(_split ? _cells.Select(c => c.Cam.GlobalPosition).ToList() : [_cam.GlobalPosition], _split ? _cells.Select(c => c.Look).ToList() : [_cAim], dt);
         UpdateTags(dt);
         // the sky follows whichever camera looks (it is huge: only the horizon matters)
         _sky.GlobalPosition = _split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition;
@@ -649,7 +649,9 @@ public partial class RallyView : MgView
         float half = _scene.StartHalf;
         string label = "";
         bool hlNow = HlLivePose(dt, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
-        if (_hlWas && !hlNow && _dir.Target != _hlLastSubject) cut = true;
+        if (_hlWas && !hlNow && _dir.Target != _hlLastSubject) CamCut(ref cut, "hl-end");
+        if (_guardWasForced && (_guardHoldLeft <= 0 || _split)) CamCut(ref cut, "guard-end");      // the guard's rig hands back to the shot: a cut, not a swoop across the track
+        if (SubjectTeleported(hlNow, dt)) CamCut(ref cut, "respawn");                      // a respawned kart (carried back to the road) is a new picture
         if (cut && !_dir.Cut) { _cutFlash = 1; _camYaw = float.NaN; _hdLead.Reset(); _hdBattle.Reset(); _hdOv.Reset(); }
         _hlWas = hlNow; if (hlNow && _hl.Current is { } hs) _hlLastSubject = hs.Subject;
         if (!hlNow)
@@ -681,10 +683,16 @@ public partial class RallyView : MgView
             case ShotKind.Battle when t1 is not null && t2 is not null:
             {
                 var lead = t1.Progress >= t2.Progress ? t1 : t2;
-                _camYaw = Hd(_hdBattle, Math.Min(t1.Id, t2.Id), (t1.Pos + t2.Pos) / 2, lead.Yaw, 2.5f, t1.State == 3 || t2.State == 3, dt);
+                // the pair's middle is kept as a sprung offset from the shot's own kart (Target): when the director pairs it with a new rival mid-shot, the
+                // framing glides over instead of jumping, and the heading follower keeps its state (keyed on the shot's kart, not on the pair)
+                var halfRaw = (t2.Pos - t1.Pos) / 2;
+                if (!cut && _camPlaced && _bT1 == t1.Id && _bHalf.DistanceTo(halfRaw) > 30f) CamCut(ref cut, "battle-pair");        // too far to glide: cut
+                if (cut || !_camPlaced || _bT1 != t1.Id) { _bHalf = halfRaw; _bHalfV = Vector3.Zero; _bT1 = t1.Id; }
+                else Spring(ref _bHalf, ref _bHalfV, halfRaw, 5f, dt, 12f);
+                _camYaw = Hd(_hdBattle, t1.Id, t1.Pos + _bHalf, lead.Yaw, 2.5f, t1.State == 3 || t2.State == 3, dt);
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                var mid = ChaseMount((t1.Pos + t2.Pos) / 2, cut, dt, 1);
-                float gap = (t1.Pos - t2.Pos).Length();
+                var mid = ChaseMount(t1.Pos + _bHalf, cut, dt, 1);
+                float gap = _bHalf.Length() * 2f;
                 float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
                 pos = mid - fw * (8f + gap * 0.45f) + Right(fw) * side * (5f + gap * 0.3f) + up * 3.0f;
                 look = mid + fw * 1.5f + up * 0.7f;
@@ -732,11 +740,24 @@ public partial class RallyView : MgView
                 float spread = 0;
                 foreach (var k in top) spread = Math.Max(spread, (k.Pos - c).Length());
                 float height = Mathf.Clamp(11 + spread * 0.28f, 11, 34);       // a follow helicopter: low enough that the leader stays a real subject
-                _camYaw = Hd(_hdOv, lead.Id, lead.Pos, lead.Yaw, 1.2f, lead.State == 3, dt);
-                var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
+                // the spread jumps when a kart falls off or is carried back: the helicopter climbs and sinks at most 5 m/s
+                _ovH = cut || !_camPlaced || float.IsNaN(_ovH) ? height : Mathf.MoveToward(_ovH, Mathf.Lerp(_ovH, height, Mg.Damp(2f, dt)), 5f * (float)dt);
+                height = _ovH;
+                // the focus rides on the leader as a sprung offset: a change of leader re-expresses the offset from the new leader (no jump) and the
+                // helicopter glides over; a new leader too far away for a glide is a cut. The heading follower is keyed on the shot, not on the leader.
                 var focusRaw = c.Lerp(lead.Pos, 0.85f);
-                _ovFocus = cut || !_camPlaced || (_ovFocus - focusRaw).Length() > 25f ? focusRaw : _ovFocus + (focusRaw - _ovFocus) * Mg.Damp(10f, dt);
+                if (!cut && _camPlaced && _ovLead != lead.Id && (focusRaw - _ovFocus).Length() > 40f) { CamCut(ref cut, "overview-leader"); _hdOv.Reset(); }
+                if (cut || !_camPlaced || _ovLead < 0) { _ovOff = focusRaw - lead.Pos; _ovOffV = Vector3.Zero; }
+                else
+                {
+                    if (_ovLead != lead.Id) _ovOff = _ovFocus - lead.Pos;
+                    Spring(ref _ovOff, ref _ovOffV, focusRaw - lead.Pos, 3f, dt, 14f);
+                }
+                _ovLead = lead.Id;
+                _ovFocus = lead.Pos + _ovOff;
                 var focus = _ovFocus;
+                _camYaw = Hd(_hdOv, -1, focus, lead.Yaw, 1.2f, lead.State == 3, dt);
+                var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
                 pos = focus - fw * (height * 0.7f) + up * height;
                 look = focus + fw * 4;
                 fov = 54; posRate = 9f; lookRate = 12f;
@@ -745,15 +766,19 @@ public partial class RallyView : MgView
             }
         }
         GuardOverride(dt, hlNow, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
+        SpStage(0, pos);
         ClearMoved = false;
-        bool fixedHl = hlNow && !_guardForced && _hl.Current is { Rig: PartyElephant.Game.Highlights.CamRig.Rail or PartyElephant.Game.Highlights.CamRig.LowTight or PartyElephant.Game.Highlights.CamRig.LongLens or PartyElephant.Game.Highlights.CamRig.Crane or PartyElephant.Game.Highlights.CamRig.Finish };      // fixed rigs keep their place
+        bool fixedHl = FixedRigOnAir(hlNow);      // fixed cameras (trackside rigs, the crash and finish-line cameras) keep their place
         if (!_split && _dir.Kind != ShotKind.Grid && started && !fixedHl && GuardSubject(hlNow) is { } gs)
         {
             var np = ClearView(gs, pos, dt);
             ClearMoved = np != pos;
-            // the swing to a clear angle (and back) is eased, never a jump: the offset from the rig's own position glides over about half a second
+            // the swing to a clear angle (and back) is a sprung glide (about a second, at most 12 m/s), never a jump; a swing too far to glide is a cut
             var want = np - pos;
-            _cvOff = cut || !_camPlaced ? want : _cvOff.Lerp(want, Mg.Damp(5f, dt));
+            if (!cut && _camPlaced && !OldCam && (want - _cvOff).Length() > 16f && Age - _cvCutAt > 2.5) { CamCut(ref cut, "clearview"); _cvCutAt = Age; }
+            if (cut || !_camPlaced) { _cvOff = want; _cvOffV = Vector3.Zero; }
+            else if (OldCam) _cvOff = _cvOff.Lerp(want, Mg.Damp(5f, dt));
+            else Spring(ref _cvOff, ref _cvOffV, want, 4.5f, dt, 12f);
             if (_cvOff.LengthSquared() > 0.0004f)
             {
                 pos += _cvOff;
@@ -762,10 +787,13 @@ public partial class RallyView : MgView
                 fov = FrameFov(pos, gs.Pos, Math.Min(fov, Mathf.Lerp(fov, 60f, w)), 0.22f);
             }
         }
+        SpStage(1, pos);
         StabilizeY(hlNow, cut, dt, ref pos, ref look);
+        SpStage(2, pos);
         pos.Y = Math.Max(pos.Y, _scene.GroundY + 1.4f);
         pos.Y = Math.Max(pos.Y, _scene.Terrain.Height(pos.X, pos.Z) + 1.5f);       // never inside a hill or a drift
         pos.Y = Math.Max(pos.Y, _scene.MassFloor(pos));                              // nor inside the hill over a tunnel (the bore itself is fine)
+        SpStage(3, pos);
         if (!hlNow && _dir.Kind != ShotKind.Grid && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);       // every shot is zoomed to its subject
         if (!_split && _dir.Kind != ShotKind.Grid && started && GuardSubject(hlNow) is { } ks)
             fov = Math.Max(fov, KeepInFrameFov(pos, look, ks.Pos + up * 0.8f));       // a zoomed lens never pushes the subject out of the picture
@@ -779,15 +807,21 @@ public partial class RallyView : MgView
         }
         if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
         _cPos.Y = Math.Max(_cPos.Y, _scene.MassFloor(_cPos, 1.2f));
-        LimitPan(hlNow, cut, dt);
-        var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
+        SpStage(4, _cPos);
+        bool cutBefore = cut;
+        var (eye, lookOut) = Continuity(hlNow, ref cut, dt, _cPos, _cLook);
+        if (cut && !cutBefore) { _cPos = eye = pos; _cLook = lookOut = look; _cFov = fov; }       // a jump too big to glide became a cut: the lens takes its new place at once
+        LimitPan(hlNow, cut, dt, eye, ref lookOut);
+        _cEye = eye; _cAim = lookOut;
+        var shake = ShakeOffset((eye - lookOut).Length(), _cFov);
         if (!OldCam) { shake *= 0.2f; if (shake.Length() > 0.03f) shake = shake.Normalized() * 0.03f; }       // a few centimetres at most
         _cam.Fov = _cFov;
-        _cam.LookAtFromPosition(_cPos, _cLook, up);
+        _cam.LookAtFromPosition(eye, lookOut, up);
         SpikeCheck(hlNow, cut, dt, pos, ClearMoved);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
-        RallyOcclusion.SetCamera(_cam.GlobalPosition, _cLook);
+        RallyOcclusion.SetCamera(_cam.GlobalPosition, lookOut);
         GuardEvaluate(dt, hlNow, started);
+        _guardWasForced = _guardForced;
         UpdateFade(dt, hlNow);
         if (Args.Has("rally-occ-check") && _scene is not null)
         {
