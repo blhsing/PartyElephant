@@ -634,7 +634,16 @@ export function makeOverlays(pauseEl, linkEl) {
         sig = s;
         pauseEl.hidden = !paused || onlyMine;
         pauseEl.classList.toggle('gfx', !!gfx);
-        if (gfx) pauseEl.replaceChildren(gfxReadyCard(gfx, { onChange: () => openSettings(settingsOpts) }));
+        if (gfx) {
+          // built once per hold (and language); the seconds update in place so it does not pop in again every second
+          const card = pauseEl.firstChild;
+          if (card && card.update && card.dataset.lang === getLang()) card.update(gfx);
+          else {
+            const c = gfxReadyCard(gfx, { onChange: () => openSettings(settingsOpts) });
+            c.dataset.lang = getLang();
+            pauseEl.replaceChildren(c);
+          }
+        }
         else if (paused && !onlyMine) {
           const resume = st.resumeIn;
           const others = reasonsAll.filter((r) => !(adjusting(r) && isMe(r.playerId)));

@@ -30,12 +30,17 @@ export function sendGfxReady() {
   play('ready'); vibrate('tap');
 }
 
-/** The card over the frozen game view: what is going on, the time left, Change again (reopens the settings) and Ready. */
+/** The card over the frozen game view: what is going on, the time left, Change again (reopens the settings) and Ready.
+ * `card.update(hold)` refreshes the time without rebuilding (the card pops in only once). */
 export function gfxReadyCard(hold, { onChange }) {
-  return h('div.gfx-ready',
+  const time = h('span');
+  const el = h('div.gfx-ready',
     h('div.gfx-ready-head', icon('gfx'), h('div', h('b', t('gfxPause.title')), h('span', t('gfxPause.text')))),
     h('div.gfx-ready-row',
-      h('span.gfx-ready-time', icon('hourglass'), t('gfxPause.auto', { time: mmss(hold.secondsLeft ?? 0) })),
+      h('span.gfx-ready-time', icon('hourglass'), time),
       btn({ label: t('gfxPause.change'), icon: 'gear', kind: 'cream', small: true, block: false, onclick: onChange }),
       btn({ label: t('gfxPause.ready'), icon: 'check', kind: 'green', block: false, cls: 'gfx-ready-btn', quiet: true, onclick: sendGfxReady })));
+  el.update = (hd) => { time.textContent = t('gfxPause.auto', { time: mmss(hd.secondsLeft ?? 0) }); };
+  el.update(hold);
+  return el;
 }
