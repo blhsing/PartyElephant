@@ -28,6 +28,10 @@ public sealed class PlayerState
     /// <summary>Joined (or came back) after the game started; waits for the next minigame.</summary>
     public bool Late { get; set; }
     public bool Ready { get; set; }
+    /// <summary>Kart paint picked for the kart games (KartPaints index 0..35; null = never picked: the slot colour). Kept between rounds.</summary>
+    public int? Paint { get; set; }
+    /// <summary>Kart talent picked for the kart games (KartTalents id; null = never picked). Kept between rounds.</summary>
+    public string? Talent { get; set; }
     public bool IsProvider { get; set; }
 
     /// <summary>Points per round index (absent = did not take part in that round).</summary>

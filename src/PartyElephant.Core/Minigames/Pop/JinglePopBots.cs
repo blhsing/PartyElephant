@@ -256,7 +256,7 @@ public partial class JinglePop
         switch (PopTalents.Ids[k.Talent])
         {
             case "sugarRush": return prey >= 0 && DistTo(k, prey) < 22f && FindTarget(i, 0.3f, 24f) >= 0;
-            case "groupHug": return threat >= 0 && threatD < 10f && k.Balloons >= 2;
+            case "groupHug": { int c = 0; for (int j = 0; j < N; j++) if (j != i && _k[j].State == KS.Alive && _k[j].GhostTicks == 0 && DistTo(k, j) < KartTalents.HugRange - 1f) c++; return c >= 2; }   // two or more rivals to bump into each other
             case "iceRink": return threat >= 0 && threatD < 8f;
             case "towHook": return FindTarget(i, 0.4f, 40f) >= 0 && DistTo(k, FindTarget(i, 0.4f, 40f)) > 12f;
             case "sootCloud": { int c = 0; for (int j = 0; j < N; j++) if (j != i && _k[j].State == KS.Alive && DistTo(k, j) < 11f) c++; return c >= 2; }

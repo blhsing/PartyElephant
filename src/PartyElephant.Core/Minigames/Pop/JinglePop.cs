@@ -15,6 +15,8 @@ public sealed record PopOptions
     public IReadOnlyDictionary<int, string>? Cars { get; init; }
     /// <summary>Talent id (see <see cref="PopTalents"/>) per player id; default: seeded.</summary>
     public IReadOnlyDictionary<int, string>? Talents { get; init; }
+    /// <summary>Kart paint (KartPaints, an index into the 36 player colours) per player id; default: the player's slot. Only drawn: the TV and the phones paint the kart body with it.</summary>
+    public IReadOnlyDictionary<int, int>? Paints { get; init; }
     /// <summary>Karts pass through each other and cannot be hit this long at the start (plan: 4 s).</summary>
     public float StartGraceSeconds { get; init; } = 4f;
     /// <summary>Hard cap on a match in seconds (safety).</summary>
@@ -48,9 +50,9 @@ public sealed record PopFrame(int T, float Tm, string Arena, float Left, float Z
 /// <param name="S">0 driving, 1 drifting, 2 airborne, 3 falling, 4 carried back, 5 knocked out (waiting to come back), 6 gone, 7 gremlin, 8 gremlin out (waiting), 9 gremlin wound.</param>
 /// <param name="B">Balloons. Iv: 1 while invulnerable (blinking). Gh: 1 ghost. Bo: 1 boosting. Rm: 1 ramming (a hit steals). Sh/Mi/Ho: shield, mirror star, holly wreath active. Or: orbiting snowballs.
 /// It0, It1: item ids (-1 none; see docs/POP.md), Dt: drift tier signed. Pl: place now. Car: car index. Pt / Rl: body pitch (nose up) and roll (right side down), radians, null = 0; Tb: 1 while rolling over (KartBody).
-/// Fx: more status bits (null = none): 1 mistletoe magnet, 2 spare balloon inflating, 4 love-struck (group hug), 8 sooty (soot cloud), 16 towing (tow hook).</param>
+/// Fx: more status bits (null = none): 1 mistletoe magnet, 2 spare balloon inflating, 4 love-struck (group hug), 8 sooty (soot cloud), 16 towing (tow hook). Pa: kart paint (KartPaints index 0..35: the slot colour by default, or the colour picked before practice). 4096 in Fx: held by a rival's Tow Hook. Tw: while towing, the player id of the hooked rival (null otherwise). Tal: talent index, Tc: talent recharge seconds left (as PopOwn).</param>
 public readonly record struct PopKart(int Id, float X, float Y, float Z, float H, float Sp, int S, int B, int Car, int Iv, int Gh, int Bo, int Rm, int Sh, int Mi, int Ho, int Or,
-    int It0, int It1, int Dt, int Pl, float? Pt = null, float? Rl = null, int? Tb = null, int? Fx = null);
+    int It0, int It1, int Dt, int Pl, float? Pt = null, float? Rl = null, int? Tb = null, int? Fx = null, int Pa = 0, int? Tw = null, int Tal = 0, float Tc = 0f);
 /// <param name="Ty">Kind: 1 snowball, 2 robin, 3 bomb, 4 slick, 5 fruitcake, 6 firecrackers, 7 cannon ball, 8 frost, 9 rink. O: owner id. A: age 0..1 of its life. X2, Z2: the far end of a firecracker string.</param>
 public readonly record struct PopProj(int Ty, int O, float X, float Y, float Z, float A, float X2, float Z2);
 
@@ -88,11 +90,13 @@ public partial class JinglePop : SimBase, IKartGround
     public const float BrakeDecel = 24f, ReverseAccel = 10f, ReverseMax = 9f, YawResponse = 14f, WalkSpeed = 3f;
     public const float DriftMinSpeed = 10f, DriftEndSpeed = 7f;
     public const int InvulnTicks = 90, PopSpinTicks = 30, FallTicks = 50, CarryTicks = 90, KnockedTicks = 120, GremDeadTicks = 240, GremKilledTicks = 360;
-    public const int ZoneDamageTicks = 180, TalentCooldownTicks = 40 * Hz, MaxBalloons = 4;
+    public const int ZoneDamageTicks = 180, TalentCooldownTicks = KartTalents.CooldownTicks, MaxBalloons = 4;
     /// <summary>Seconds of the victory cruise between the decided match and the results (PopOptions.CelebrateSeconds).</summary>
     public const float DefaultCelebrateSeconds = 7f;
     public const float BumpRestitution = KartContact.Restitution;
     public const float GremlinTop = 27f, GremlinAcc = 17f, GremlinYaw = 3.3f;
+    /// <summary>Tow Hook: pull on the hooked rival toward the tower (m/s2).</summary>
+    public const float TowReel = 45f;
 
     public PopOptions Options { get; set; } = new();
 
@@ -101,7 +105,7 @@ public partial class JinglePop : SimBase, IKartGround
     private sealed class Kart
     {
         public float X, Y, Z, Vx, Vz, Vy, Psi, Om;
-        public RallyCar Car = RallyCars.Dasher; public int CarIndex;
+        public RallyCar Car = RallyCars.Dasher; public int CarIndex, Paint;
         public bool Grounded = true; public float VyG; public int AirTicks; public float AirStartY;
         public KS State; public int StateTicks;
         public float Steer; public bool Accel, Brake, Back;
@@ -113,6 +117,10 @@ public partial class JinglePop : SimBase, IKartGround
         public int[] Item = [-1, -1], Charges = [0, 0], Roulette = [0, 0];
         public int Shield, Mirror, Holly, Magnet, Inflate, InflateProg, Love, Soot;
         public int Talent, TalentCd, TalentTicks, TalentTarget = -1, TowTicks;
+        /// <summary>Group Hug: the caster of the hug this kart is caught in (-1 none), its wobble ticks and the knock cooldown.</summary>
+        public int HugBy = -1, Wobble, HugKnockCd;
+        /// <summary>Tow Hook: the kart reeling this one in (-1 none).</summary>
+        public int TowedBy = -1;
         public int Wound, DashTicks, DashCd, GremTarget = -1, GremWait;
         public float FromX, FromY, FromZ, ToX, ToY, ToZ, ToPsi;
         public int Place;
@@ -215,6 +223,7 @@ public partial class JinglePop : SimBase, IKartGround
             var g = _m.GroundAt(x, z, k.Y + 0.6f, _dyn); if (g.Has) k.Y = g.Y;
             k.GhostTicks = Practice ? 120 : (int)(o.StartGraceSeconds * Hz);
             k.Talent = TalentIndex(i, o);
+            k.Paint = o.Paints != null && o.Paints.TryGetValue(P[i].PlayerId, out int pa) && KartPaints.IsValid(pa) ? pa : ((P[i].Slot % KartPaints.Count) + KartPaints.Count) % KartPaints.Count;
             k.Pers = MakeTraits(i);
             _k[i] = k;
         }
@@ -351,7 +360,9 @@ public partial class JinglePop : SimBase, IKartGround
         if (k.HopTicks > 0) k.HopTicks--;
         if (k.TalentCd > 0) k.TalentCd--;
         if (k.TalentTicks > 0) k.TalentTicks--;
-        if (k.Love > 0) k.Love--;
+        if (k.Love > 0 && --k.Love == 0) k.HugBy = -1;
+        if (k.Wobble > 0) k.Wobble--;
+        if (k.HugKnockCd > 0) k.HugKnockCd--;
         if (k.Soot > 0) k.Soot--;
         if (k.Shield > 0) k.Shield--;
         if (k.Mirror > 0) k.Mirror--;
@@ -384,11 +395,12 @@ public partial class JinglePop : SimBase, IKartGround
         if (Pressed(i, inp, Buttons.D)) OnTalentPressed(i);
         if (k.SpinTicks > 0 || k.B.Tumbling) { k.Steer = 0; k.Accel = false; k.Brake = false; }
         else if (k.NoSteerTicks > 0) k.Steer = 0;
-        if (k.Love > 0)
+        if (k.Love > 0 && k.SpinTicks == 0)
         {
-            var (lx, lz) = LoveDir(i);
-            float err = RallyTrackModel.Wrap(MathF.Atan2(lx, -lz) - k.Psi);
-            k.Steer = Math.Clamp(k.Steer * 0.3f + err * 0.8f, -1f, 1f);
+            // group hug: toward the nearest other kart caught in the same hug (never the caster); alone, or just knocked, it wobbles
+            int pj = k.Wobble > 0 ? -1 : HugPartner(i);
+            if (pj >= 0) k.Steer = KartTalents.HugSteer(k.Steer, k.Psi, _k[pj].X - k.X, _k[pj].Z - k.Z);
+            else k.Steer = Math.Clamp(k.Steer * 0.4f + KartTalents.Wobble(TickNo, i), -1f, 1f);
         }
 
         // quick reverse: brake from a standstill spins the kart round
@@ -553,14 +565,41 @@ public partial class JinglePop : SimBase, IKartGround
         return true;
     }
 
-    private (float X, float Z) LoveDir(int i)
+    /// <summary>Group Hug: the nearest other standing kart caught in the same hug as kart <paramref name="i"/> (-1 none).</summary>
+    private int HugPartner(int i)
     {
         var k = _k[i];
-        int src = k.TalentTarget;
-        if (src < 0 || src >= N) return (MathF.Sin(k.Psi), -MathF.Cos(k.Psi));
-        var o = _k[src];
-        float dx = o.X - k.X, dz = o.Z - k.Z, l = MathF.Sqrt(dx * dx + dz * dz);
-        return l < 1e-3f ? (MathF.Sin(k.Psi), -MathF.Cos(k.Psi)) : (dx / l, dz / l);
+        int best = -1; float bd = float.MaxValue;
+        for (int j = 0; j < N; j++)
+        {
+            var o = _k[j];
+            if (j == i || o.Love <= 0 || o.HugBy != k.HugBy || o.State != KS.Alive) continue;
+            float dx = o.X - k.X, dz = o.Z - k.Z, d = dx * dx + dz * dz;
+            if (d < bd) { bd = d; best = j; }
+        }
+        return best;
+    }
+
+    /// <summary>Ends kart <paramref name="i"/>'s Tow Hook (time out, met, or one of the two went down).</summary>
+    private void EndTow(int i)
+    {
+        var k = _k[i];
+        int t = k.TalentTarget;
+        if (t >= 0 && t < N && _k[t].TowedBy == i) _k[t].TowedBy = -1;
+        k.TowTicks = 0;
+    }
+
+    /// <summary>Two karts of the same group hug touched: both are shoved apart a little and wobble off their line (a plain bump otherwise).</summary>
+    private void HugKnock(int a, int b, float nx, float nz)
+    {
+        var ka = _k[a]; var kb = _k[b];
+        if (ka.HugKnockCd > 0 || kb.HugKnockCd > 0) return;
+        ka.HugKnockCd = kb.HugKnockCd = KartTalents.HugKnockCooldown;
+        ka.Wobble = kb.Wobble = KartTalents.HugWobbleTicks;
+        ka.Vx += nx * KartTalents.HugShove; ka.Vz += nz * KartTalents.HugShove;
+        kb.Vx -= nx * KartTalents.HugShove; kb.Vz -= nz * KartTalents.HugShove;
+        Emit2("hugBump", a, b);
+        Haptic(a, Haptics.Bump, 0.5f); Haptic(b, Haptics.Bump, 0.5f);
     }
 
     private void EndDrift(int i, bool boost)
@@ -1090,6 +1129,11 @@ public partial class JinglePop : SimBase, IKartGround
             }
             var ka = _k[a]; var kb = _k[bi];
             if (closing <= 0f) continue;
+            // a tow hook that reeled its rival in: the meeting is a ram by the tower, whatever the closing speed (the steal rules decide)
+            if (ka.TowTicks > 0 && ka.TalentTarget == bi && kb.TowedBy == a) { Steal(a, bi, 1); EndTow(a); }
+            else if (kb.TowTicks > 0 && kb.TalentTarget == a && ka.TowedBy == bi) { Steal(bi, a, 1); EndTow(bi); }
+            if (ka.Love > 0 && kb.Love > 0 && ka.HugBy == kb.HugBy && ka.HugBy >= 0 && ka.State == KS.Alive && kb.State == KS.Alive && closing > KartTalents.HugKnockMin)
+                HugKnock(a, bi, c.Nx, c.Nz);
             float ma = ka.Car.Weight_, mb = kb.Car.Weight_, inv = 1f / (ma + mb);
             bool aRams = ka.RamTicks > 0 && c.AInto > 3.5f, bRams = kb.RamTicks > 0 && c.BInto > 3.5f;
             if (aRams && bRams) { if (c.AInto > c.BInto + 1f) bRams = false; else if (c.BInto > c.AInto + 1f) aRams = false; else aRams = bRams = false; }
@@ -1693,7 +1737,7 @@ public partial class JinglePop : SimBase, IKartGround
     /// <summary>The status bits of PopKart.Fx / PopNear.Fx (<paramref name="near"/>: with mirror, boost, ram and the orbit count). Null when none.</summary>
     private int? FxBits(Kart k, bool near)
     {
-        int b = (k.Magnet > 0 ? 1 : 0) | (k.Inflate > 0 ? 2 : 0) | (k.Love > 0 ? 4 : 0) | (k.Soot > 0 ? 8 : 0) | (k.TowTicks > 0 ? 16 : 0);
+        int b = (k.Magnet > 0 ? 1 : 0) | (k.Inflate > 0 ? 2 : 0) | (k.Love > 0 ? 4 : 0) | (k.Soot > 0 ? 8 : 0) | (k.TowTicks > 0 ? KartTalents.FxTow : 0) | (k.TowedBy >= 0 ? KartTalents.FxTowed : 0);
         if (near) b |= (k.Mirror > 0 ? 32 : 0) | (k.BoostTicks > 0 || k.DashTicks > 0 ? 64 : 0) | (k.RamTicks > 0 ? 128 : 0) | (Math.Min(3, OrbitCount(k)) << 8);
         return b == 0 ? null : b;
     }
@@ -1708,7 +1752,7 @@ public partial class JinglePop : SimBase, IKartGround
             var k = _k[i];
             ks[i] = new PopKart(P[i].PlayerId, R2(k.X), R2(k.Y), R2(k.Z), R3(k.Psi), R2(MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz)), StateCode(k), k.Balloons, k.CarIndex,
                 k.Invuln > 0 ? 1 : 0, k.GhostTicks > 0 ? 1 : 0, k.BoostTicks > 0 || k.DashTicks > 0 ? 1 : 0, k.RamTicks > 0 ? 1 : 0, k.Shield > 0 ? 1 : 0, k.Mirror > 0 ? 1 : 0, k.Holly > 0 ? 1 : 0,
-                OrbitCount(k), k.Item[0], k.Item[1], k.Drifting ? k.DriftTier * k.DriftDir : 0, k.Place, Opt(R2(k.B.Pitch)), Opt(R2(k.B.Roll)), k.B.Tumbling ? 1 : null, FxBits(k, false));
+                OrbitCount(k), k.Item[0], k.Item[1], k.Drifting ? k.DriftTier * k.DriftDir : 0, k.Place, Opt(R2(k.B.Pitch)), Opt(R2(k.B.Roll)), k.B.Tumbling ? 1 : null, FxBits(k, false), k.Paint, k.TowTicks > 0 && k.TalentTarget >= 0 ? P[k.TalentTarget].PlayerId : null, k.Talent, R2(k.TalentCd * Dt));
         }
         float zt = NextCloseSeconds(out float zn);
         var bx = new byte[_m.Boxes.Length];

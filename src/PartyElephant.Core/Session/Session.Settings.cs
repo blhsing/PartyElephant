@@ -8,7 +8,7 @@ public sealed record SettingsChangeResult(GameSettings Effective, IReadOnlyList<
 public sealed partial class Session
 {
     /// <summary>Rounds can never go below the rounds already played plus the one in progress.</summary>
-    public int MinRounds => Math.Max(1, State.Rounds.Count + (IsMinigamePhase(State.Phase) ? 1 : 0));
+    public int MinRounds => Math.Max(1, State.Rounds.Count + (IsRoundRunning(State.Phase) ? 1 : 0));
 
     /// <summary>
     /// Apply new host settings with the mid-game rules of PLAN §3. Returns the effective settings (which the

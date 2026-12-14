@@ -1,10 +1,10 @@
 using PartyElephant.Core.Contracts;
 namespace PartyElephant.Core.Minigames;
 
-/// <summary>The six talents of Jingle Pop (one per player, recharged every 40 s; button D).</summary>
+/// <summary>The six talents of Jingle Pop (one per player, recharged every 40 s; button D). The same list as <see cref="KartTalents"/> (shared with Jingle Rally).</summary>
 public static class PopTalents
 {
-    public static readonly string[] Ids = ["sugarRush", "groupHug", "iceRink", "towHook", "sootCloud", "switcheroo"];
+    public static readonly string[] Ids = KartTalents.Ids;
 }
 
 /// <summary>The 16 battle items (ids are the wire numbers It0/It1; docs/POP.md).</summary>
@@ -213,24 +213,28 @@ public partial class JinglePop
         string id = PopTalents.Ids[k.Talent];
         switch (id)
         {
-            case "sugarRush": Boost(k, 1.6f, 1f); k.RamTicks = Math.Max(k.RamTicks, (int)(1.6f * Hz)); break;
+            case "sugarRush": Boost(k, KartTalents.SugarRushSeconds, 1f); k.RamTicks = Math.Max(k.RamTicks, (int)(KartTalents.SugarRushSeconds * Hz)); break;
             case "groupHug":
+                // the rivals in range steer into each other (HugPartner), never toward the caster, who stays free
                 for (int j = 0; j < N; j++)
                 {
                     var o = _k[j];
                     if (j == i || o.State != KS.Alive || o.GhostTicks > 0) continue;
                     float dx = o.X - k.X, dz = o.Z - k.Z;
-                    if (dx * dx + dz * dz > 14f * 14f) continue;
-                    o.Love = 2 * Hz; o.TalentTarget = i;
+                    if (dx * dx + dz * dz > KartTalents.HugRange * KartTalents.HugRange) continue;
+                    o.Love = (int)(KartTalents.HugSeconds * Hz); o.HugBy = i; o.Wobble = 0;
                 }
                 break;
             case "iceRink": { var p = Spawn(TyRink, i, k.X, k.Y, k.Z, 0, 0, 6 * Hz, -1); p.Aux = 7.5f; break; }
             case "towHook":
                 {
+                    // an attack: the aimed rival is reeled in toward the tower, who keeps driving; when they meet it is a ram by the tower (TowConnect)
                     int t = FindTarget(i, 0.5f, 40f);
-                    if (t < 0) { return; }
-                    k.TalentTarget = t; k.TowTicks = (int)(1.1f * Hz); k.RamTicks = Math.Max(k.RamTicks, k.TowTicks);
+                    if (t < 0 || _k[t].TowedBy >= 0) { return; }
+                    k.TalentTarget = t; k.TowTicks = (int)(KartTalents.TowSeconds * Hz);
+                    _k[t].TowedBy = i;
                     Emit2("tow", i, t);
+                    Haptic(t, Haptics.Hit, 0.6f);
                     break;
                 }
             case "sootCloud":
@@ -239,7 +243,7 @@ public partial class JinglePop
                     var o = _k[j];
                     if (j == i || o.State != KS.Alive) continue;
                     float dx = o.X - k.X, dz = o.Z - k.Z;
-                    if (dx * dx + dz * dz <= 12f * 12f) o.Soot = 3 * Hz;
+                    if (dx * dx + dz * dz <= KartTalents.SootRange * KartTalents.SootRange) o.Soot = (int)(KartTalents.SootSeconds * Hz);
                 }
                 break;
             case "switcheroo":
@@ -292,17 +296,17 @@ public partial class JinglePop
                     }
                 }
             }
-            // tow hook: pull toward the target
+            // tow hook: the rival on the line is reeled in toward the tower (the tower keeps its own control)
             if (k.TowTicks > 0)
             {
-                k.TowTicks--;
                 int t = k.TalentTarget;
-                if (t >= 0 && t < N && _k[t].State == KS.Alive && k.State == KS.Alive)
+                if (--k.TowTicks > 0 && t >= 0 && t < N && _k[t].State == KS.Alive && k.State == KS.Alive && _k[t].TowedBy == i)
                 {
-                    float dx = _k[t].X - k.X, dz = _k[t].Z - k.Z, d = MathF.Sqrt(dx * dx + dz * dz);
-                    if (d > 1.2f) { k.Vx += dx / d * 55f * Dt; k.Vz += dz / d * 55f * Dt; }
+                    var o = _k[t];
+                    float dx = k.X - o.X, dz = k.Z - o.Z, d = MathF.Sqrt(dx * dx + dz * dz);
+                    if (d > 1.2f && !o.B.Tumbling) { o.Vx += dx / d * TowReel * Dt; o.Vz += dz / d * TowReel * Dt; }
                 }
-                else k.TowTicks = 0;
+                else EndTow(i);
             }
         }
 

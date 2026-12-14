@@ -27,6 +27,9 @@ public sealed record SessionOptions
     public double RoundResultsSeconds { get; init; } = RoundFinaleSeconds + RoundBoardSeconds;
     /// <summary>Bots toggle Ready after this long in practice.</summary>
     public double BotReadySeconds { get; init; } = 2;
+    /// <summary>Kart pick (phase <c>pick</c>, before a kart game's practice): practice starts when everyone is ready or after this long (the
+    /// players who did not choose keep the colour and talent they were given).</summary>
+    public double PickSeconds { get; init; } = 40;
     /// <summary>Podium advances only on the host's `next` when null; otherwise after this many seconds.</summary>
     public double? PodiumSeconds { get; init; }
     /// <summary>Demo mode: the podium advances on its own after this long.</summary>

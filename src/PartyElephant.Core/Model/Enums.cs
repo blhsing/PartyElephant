@@ -1,7 +1,8 @@
 namespace PartyElephant.Core;
 
-/// <summary>Session phases (PLAN §3). Serialized camelCase: "lobby", "practice", …</summary>
-public enum Phase { Lobby, Practice, Countdown, Playing, RoundResults, Podium, WhiteElephant, Finished }
+/// <summary>Session phases (PLAN §3). Serialized camelCase: "lobby", "practice", …. <see cref="Pick"/> ("pick") comes before the practice of a kart
+/// game (Jingle Rally, Jingle Pop): every player picks a kart colour and a talent on the phone (appended last so saved numbers keep their meaning).</summary>
+public enum Phase { Lobby, Practice, Countdown, Playing, RoundResults, Podium, WhiteElephant, Finished, Pick }
 
 /// <summary>Why the game is paused. Several can be active at once.</summary>
 public enum PauseReason
