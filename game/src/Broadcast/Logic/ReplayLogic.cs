@@ -11,6 +11,8 @@ public struct HlKartState
 {
     public int Id, S, Dt, Bo, Car, Gh, Pl;
     public float X, Y, Z, H, Pt, Sp, Sl, Aux;
+    /// <summary>Roll (rad, Rally: the sim's RallyKart.Rl; 0 where a game does not record it).</summary>
+    public float Rl;
 
     public Vector3 Pos => new(X, Y, Z);
 }
@@ -95,6 +97,7 @@ public sealed class ReplayBuffer
             o.X = ka.X + dx * u; o.Y = ka.Y + dy * u; o.Z = ka.Z + dz * u;
             o.H = CamRigs.LerpAngle(ka.H, kb.H, u);
             o.Pt = ka.Pt + (kb.Pt - ka.Pt) * u; o.Sp = ka.Sp + (kb.Sp - ka.Sp) * u; o.Sl = ka.Sl + (kb.Sl - ka.Sl) * u;
+            o.Rl = ka.Rl + (kb.Rl - ka.Rl) * u;
             dst[i] = o;
         }
         return true;

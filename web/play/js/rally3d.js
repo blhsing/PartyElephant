@@ -638,7 +638,11 @@ export function createRally3D(opts) {
 
     // ---- karts
     tags.length = 0;
+    // the tyres of a kart on the ground stand on the road under each wheel (models3d kart(): wheelLift); null in the air
+    // (rivals beyond 40 m keep the modelled wheels: a centimetre there is not a pixel, and every sample projects onto each road piece)
+    const groundFor = (kt) => (kt.s === 0 || kt.s === 1 || kt.s === 5) && Math.hypot(kt.x - camPos[0], kt.z - camPos[2]) < 40 ? (x, z) => groundUnder(x, z, kt.y + 0.5, eclock) : null;
     const drawWheels = (kt, L, pitch, own) => {
+      const ground = groundFor(kt);
       const w = wheels.step(own ? -1 : kt.id, kt.x, kt.z, kt.h, wdt, L.wheel);
       const [bw, , bl] = L.body, sy = Math.sin(pitch), cy = Math.cos(pitch), rx = Math.cos(kt.h), rz = Math.sin(kt.h), bx = -Math.sin(kt.h), bz = Math.cos(kt.h);
       gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1); setTint(neutral.a, neutral.b);
@@ -647,6 +651,8 @@ export function createRally3D(opts) {
         const lx = sx * (bw / 2 + 0.02), lz = sz * bl * 0.33;
         const py = L.wheel * cy - lz * sy, pz = lz * cy + L.wheel * sy;       // the kart's pitch carries the wheel positions
         const t = [kt.x + rx * lx + bx * pz, kt.y + py, kt.z + rz * lx + bz * pz];
+        const g = ground && ground(t[0], t[2]);
+        if (g != null) t[1] = g + L.wheel;
         let q = sz < 0 ? qMul(qk, qAxis(0, 1, 0, -w.steer)) : qk;
         q = qMul(q, qAxis(1, 0, 0, w.spin));
         mTRS(model4, t, q, [0.34, L.wheel, L.wheel]);
@@ -660,7 +666,7 @@ export function createRally3D(opts) {
       const L = CAR_LOOK[kt.car] || CAR_LOOK[0];
       const pitch = kt.pitch || 0;
       const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
-      const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]));
+      const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]), { ground: groundFor(kt) });
       if (seat) {                                                    // the car glb and its driver: the player's avatar (the simple one only while it loads)
         if (!full.avatar(avatarOf(own ? -1 : kt.id), seat, kt.h, pitch, roll2)) drawAt(meshes.driver, [seat.x, seat.y, seat.z], kt.h, pitch, 1, c, 0, 1, roll2);
       }
@@ -669,7 +675,7 @@ export function createRally3D(opts) {
         if (L.wheel > 0) drawWheels(kt, L, pitch, own);
       }
       // blob shadow
-      const gy = kt.s === 2 ? groundUnder(kt.x, kt.y, kt.z, eclock) : kt.y;
+      const gy = kt.s === 2 ? groundUnder(kt.x, kt.z, kt.y, eclock) : kt.y;
       if (gy != null) {
         gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
         drawAt(meshes.shadow, [kt.x, gy + 0.05, kt.z], kt.h, 0, [1, 1, 1], { a: [0.02, 0.02, 0.06], b: [0.02, 0.02, 0.06] }, 1, 0.38);
