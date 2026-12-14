@@ -209,6 +209,7 @@ public partial class JingleRally : SimBase, IKartGround
         /// <summary>Roll, pitch, contact yaw and tumbling (shared with Jingle Pop).</summary>
         // talents (JingleRally.Talents.cs)
         public int Talent, TalentCd, Paint, RamTicks, Love, HugBy = -1, Wobble, HugKnockCd, Soot, ShoveCd, TowTicks, TowTarget = -1, TowedBy = -1;
+        public float HugPrevD;      // last tick's lateral offset (Group Hug edge guard)
         public float TowCap;
         public readonly KartBody B = new();
     }

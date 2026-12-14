@@ -1082,7 +1082,7 @@ public class MinigameRallyTests
         var lean = JsonSerializer.SerializeToElement(r.G.PhoneView(me, false), Json);
         Assert.True(!lean.TryGetProperty("trk", out var trkv) || trkv.ValueKind == JsonValueKind.Null);
         _out.WriteLine($"phone view: {lean.GetRawText().Length} bytes (full {full.GetRawText().Length})");
-        Assert.InRange(lean.GetRawText().Length, 100, 2000);   // (12 near rivals carry their body pitch and roll since the kart bodies)
+        Assert.InRange(lean.GetRawText().Length, 100, 2400);   // (12 near rivals carry their body pitch and roll since the kart bodies; talents add tal/tc and fx flags)
         // the near list is the nearest karts, the far list is the rest, nobody twice, never myself
         var ids = full.GetProperty("near").EnumerateArray().Select(n => n.GetProperty("id").GetInt32())
             .Concat(full.GetProperty("far").EnumerateArray().Select(n => n.GetProperty("id").GetInt32())).ToList();
@@ -1175,9 +1175,11 @@ public class RallySessionWiringTests
             CountdownSeconds = 0.1, RoundResultsSeconds = 0.1, BotReadySeconds = 0.1,
             MinigameFactory = id => { var g = MinigameRegistry.Create(id); if (g is JingleRally r) games.Add(r); return g; },
             KnownMinigames = () => [.. MinigameRegistry.Builtin, "rally"],
+            InfoLookup = id => MinigameRegistry.Create(id).Info,              // info probes are not races (keeps `games` to the real ones)
         }, seed: 5);
         for (int i = 0; i < 5; i++) s.AddBot();
         s.Start();
+        s.RunUntil(_ => games.Count > 0, maxTicks: 60 * 60);                // past the kart pick: the race exists now
         return (s, games);
     }
 

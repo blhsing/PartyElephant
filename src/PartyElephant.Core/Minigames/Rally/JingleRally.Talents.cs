@@ -19,6 +19,10 @@ public partial class JingleRally
     public const float SwitchRange = 30f;
     public const float ShoveSpeed = 7f, ShoveMinInto = 2f;
     public const int ShoveCooldownTicks = 30;
+    /// <summary>Group Hug never steers a kart off the road: within this many metres of an edge the driver (or bot) keeps the wheel.</summary>
+    public const float HugEdgeMargin = 2.5f, HugLookAhead = 1f;
+    /// <summary>Share of the wheel the Group Hug takes in Rally (the rest stays with the driver, so the swerve is a pull, not a takeover).</summary>
+    public const float HugPull = 0.6f;
 
     private sealed class Rink { public int Owner, Age, Life; public float X, Y, Z, R; }
     private readonly List<Rink> _rinks = new();
@@ -52,11 +56,15 @@ public partial class JingleRally
     /// <summary>Group Hug steering (ReadInput, racing karts): toward the nearest other kart of the same hug; alone or just knocked, a wobble.</summary>
     private void HugSteer(int i, Kart k)
     {
-        if (k.SpinTicks > 0 || k.B.Tumbling) return;
+        float rate = (k.Tp.D - k.HugPrevD) * Hz; k.HugPrevD = k.Tp.D;          // sideways speed across the road (m/s)
+        if (k.SpinTicks > 0 || k.B.Tumbling || (k.Love <= 0 && k.Wobble <= 0)) return;
+        // never over the side (bridges, drops): near an edge, or heading for one within a second, the driver (or bot) keeps the wheel
+        float room = k.Tp.Half - HugEdgeMargin;
+        if (MathF.Abs(k.Tp.D) > room || MathF.Abs(k.Tp.D + Math.Clamp(rate, -15f, 15f) * HugLookAhead) > room) return;
         if (k.Love > 0)
         {
             int pj = k.Wobble > 0 ? -1 : HugPartner(i);
-            if (pj >= 0) k.Steer = KartTalents.HugSteer(k.Steer, k.Psi, _k[pj].X - k.X, _k[pj].Z - k.Z);
+            if (pj >= 0) k.Steer = k.Steer + (KartTalents.HugSteer(k.Steer, k.Psi, _k[pj].X - k.X, _k[pj].Z - k.Z) - k.Steer) * HugPull;
             else k.Steer = Math.Clamp(k.Steer * 0.4f + KartTalents.Wobble(TickNo, i), -1f, 1f);
         }
         else if (k.Wobble > 0) k.Steer = Math.Clamp(k.Steer * 0.5f + KartTalents.Wobble(TickNo, i) * 0.7f, -1f, 1f);     // shoved by a Sugar Rush
@@ -69,7 +77,7 @@ public partial class JingleRally
         for (int j = 0; j < N; j++)
         {
             var o = _k[j];
-            if (j == i || o.Love <= 0 || o.HugBy != k.HugBy || o.State != KS.Racing) continue;
+            if (j == i || o.Love <= 0 || o.HugBy != k.HugBy || o.State != KS.Racing || MathF.Abs(o.Y - k.Y) > 3f) continue;     // same level only (not the road under a bridge)
             float dx = o.X - k.X, dz = o.Z - k.Z, d = dx * dx + dz * dz;
             if (d < bd) { bd = d; best = j; }
         }
@@ -214,12 +222,18 @@ public partial class JingleRally
                 if (d > TowRange + 15f) hold = false;
                 else
                 {
-                    // the target is held back to a share of its speed when hooked
-                    float sp = MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz);
-                    if (sp > o.TowCap && sp > 1e-3f) { float f = o.TowCap / sp; o.Vx *= f; o.Vz *= f; }
-                    // the tower is reeled forward along the rope (its top speed lifted a little while it is)
-                    if (d > 1f && k.Grounded) { k.Vx += dx / d * TowPull * Dt; k.Vz += dz / d * TowPull * Dt; }
-                    if (k.BoostTicks < 2) { k.BoostTicks = 2; k.BoostStr = MathF.Max(k.BoostStr, 0.5f); }
+                    // the target is held back to a share of its speed when hooked (on the ground only: a kart in the air keeps the speed
+                    // it needs to clear its jump, and on the run-up to a jump the hold never goes below the speed that clears it)
+                    float sp = MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz), cap = MathF.Max(o.TowCap, JumpFloor(o, o.M, o.Tp.S));
+                    if (o.Grounded && sp > cap && sp > 1e-3f) { float f = cap / sp; o.Vx *= f; o.Vz *= f; }
+                    // the tower is reeled forward (its top speed lifted a little while it is): on the ground only, and only the part of
+                    // the rope that points ahead of it, so the rope never drags it sideways off the road
+                    if (d > 1f && k.Grounded)
+                    {
+                        float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi), along = (dx * fx + dz * fz) / d;
+                        if (along > 0f) { k.Vx += fx * along * TowPull * Dt; k.Vz += fz * along * TowPull * Dt; }
+                    }
+                    if (k.Grounded && k.BoostTicks < 2) { k.BoostTicks = 2; k.BoostStr = MathF.Max(k.BoostStr, 0.5f); }
                 }
             }
             if (!hold || --k.TowTicks <= 0) ReleaseTow(i, k, slingshot: k.State == KS.Racing);
