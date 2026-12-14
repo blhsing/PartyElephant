@@ -96,9 +96,19 @@ void fragment() {
 	float sn = clamp(vc.a, 0.0, 1.0);
 	float brk = vnoise(wp.xz * 0.9) * 0.6 + vnoise(wp.xz * 3.1 + 7.0) * 0.4;
 	float wSnow = clamp(smoothstep(0.08, 0.9, sn + (brk - 0.5) * 0.55 * min(sn * 4.0, 1.0) * (1.0 - sn)), 0.0, 1.0);
-	// ice: a crisp outline from the soft vertex weight, frosted where it thins at the rim
-	float wIce = smoothstep(0.38, 0.62, wIceV + (vnoise(wp.xz * 1.7) - 0.5) * 0.18);
-	float frost = wIce * (1.0 - smoothstep(0.5, 0.66, wIceV + (vnoise(wp.xz * 2.6 + 3.0) - 0.5) * 0.2));
+	// ice: a crisp lobed outline from the soft vertex weight (the patch shape itself is irregular, PopIceShapes), ragged by noise
+	// (round zones ramp over 1.6 m, so these move the edge by up to ~0.4 m: small bays and points along the lobes)
+	float iceV = wIceV + (vnoise(wp.xz * 0.85) - 0.5) * 0.34 + (vnoise(wp.xz * 2.4 + 1.3) - 0.5) * 0.18 + (vnoise(wp.xz * 6.3 + 4.1) - 0.5) * 0.08;
+	float wIce = smoothstep(0.4, 0.6, iceV);
+	// frost: feathered, not a ring -- the band is wide in some places and missing in others, breaks into fern-like fingers
+	// toward the clear middle, and a few frosted flecks drift inside the patch
+	float feather = vnoise(wp.xz * vec2(7.0, 2.6) + 5.0) * 0.5 + vnoise(wp.xz * vec2(2.4, 9.0) + 9.0) * 0.3 + vnoise(wp.xz * 17.0) * 0.2;
+	float band = mix(0.52, 0.86, vnoise(wp.xz * 0.5 + 11.0));
+	float rimT = iceV + (vnoise(wp.xz * 2.6 + 3.0) - 0.5) * 0.12;     // follows the ragged edge
+	float edge = 1.0 - smoothstep(band - 0.16, band, rimT);
+	float frost = clamp(edge * 1.4 - (1.0 - feather) * 0.75 * (1.0 - edge * edge), 0.0, 1.0);
+	frost = max(frost, smoothstep(0.70, 0.86, vnoise(wp.xz * 0.6 + 31.0)) * smoothstep(0.45, 0.8, feather) * 0.55);
+	frost *= wIce;
 	wSnow *= 1.0 - max(max(wIce, wWood), wBisc);
 	wRock *= (1.0 - max(wWood, wBisc)) * (1.0 - wIce * 0.8);
 

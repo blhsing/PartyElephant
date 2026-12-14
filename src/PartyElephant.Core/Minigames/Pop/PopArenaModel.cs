@@ -400,7 +400,7 @@ public sealed class PopArenaModel
     {
         var s = g.Has ? g.Surface : RallySurface.Road;
         foreach (var z0 in Zones)
-            if (y >= z0.YMin && y <= z0.YMax && PopGeom.Contains(z0, x, z)) s = z0.Surface;
+            if (y >= z0.YMin && y <= z0.YMax && PopOutline.ZoneContains(z0, x, z)) s = z0.Surface;     // ice discs: their natural lobed outline
         return s;
     }
 

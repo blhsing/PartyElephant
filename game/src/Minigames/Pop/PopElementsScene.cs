@@ -87,30 +87,15 @@ public sealed partial class PopArenaScene
         int n = plates.Length;
         var slot = new Dictionary<int, int>();
         for (int i = 0; i < n; i++) slot[plates[i].Index] = i;
-        var disc = new CylinderMesh { TopRadius = 1f, BottomRadius = 0.96f, Height = 0.34f, RadialSegments = 36, Rings = 1 };
-        var plateMm = AddMulti(_geo, "IcePlates", disc, PbrLib.Mat("frozenPondIcePlate", false, false), n, true);
-        // cracks: radial dark fissures on the plate
-        var cm = new MgMesh();
-        var rnd = new Random(31);
-        for (int k = 0; k < 9; k++)
-        {
-            float a = MathF.Tau * k / 9f + (float)rnd.NextDouble() * 0.3f;
-            float len = 0.55f + 0.4f * (float)rnd.NextDouble();
-            var prev = Vector3.Zero;
-            for (int s = 1; s <= 4; s++)
-            {
-                float rr = len * s / 4f, aa = a + (float)(rnd.NextDouble() - 0.5) * 0.35f;
-                var cur = new Vector3(MathF.Cos(aa) * rr, 0, MathF.Sin(aa) * rr);
-                var d = (cur - prev).Normalized(); var side = new Vector3(-d.Z, 0, d.X) * (0.035f * (1.2f - s * 0.2f));
-                cm.Quad(prev - side, prev + side, cur + side * 0.6f, cur - side * 0.6f, new Color("0C1A2A"), true, Vector3.Up);
-                prev = cur;
-            }
-        }
+        // a natural lobed outline (PopIceShapes.Plate, turned per plate) and cracks that spread from an off-centre impact (PopIceShapes.Cracks)
+        var plateMm = AddMulti(_geo, "IcePlates", PopIceShapes.Plate(PopIceShapes.PlateSeed), PbrLib.Mat("frozenPondIcePlate", false, false), n, true);
+        var cm = PopIceShapes.Cracks(PopIceShapes.PlateSeed);
         var crackMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
-        var crackMm = AddMulti(_geo, "PlateCracks", cm.Build(), crackMat, n, false);
+        var crackMm = AddMulti(_geo, "PlateCracks", cm, crackMat, n, false);
         var brokenAt = new double[n];
         Array.Fill(brokenAt, double.NaN);
         float lastCk = 0;
+        int? reviewCrack = Args.Int("pop-crack");     // review: every plate at this crack level (9 = broken look)
         _updaters.Add((f, age, dt) =>
         {
             if (f.Ck < lastCk - 1f) { Array.Clear(_plateCrack); Array.Fill(brokenAt, double.NaN); }
@@ -119,13 +104,14 @@ public sealed partial class PopArenaScene
             for (int i = 0; i < n; i++)
             {
                 var e = plates[i];
-                float r = e.Data.R + 0.55f;
+                float r = e.Data.R + 0.3f;     // the drawn outline wobbles 9 % round the sim's disc
                 float y = Gy(e) - 0.15f;
-                int cr = _plateCrack[e.Index];
-                var basis = Basis.FromScale(new Vector3(r, 1f, r));
+                int cr = reviewCrack ?? _plateCrack[e.Index];
+                var turn = new Basis(Vector3.Up, -PopIceShapes.PlateYaw(e.X, e.Z));
+                var basis = turn * Basis.FromScale(new Vector3(r, 1f, r));
                 var pos = new Vector3(e.X, y, e.Z);
                 var tint = Colors.White.Lerp(new Color(0.55f, 0.65f, 0.75f), Math.Min(1f, cr * 0.18f));
-                bool isBroken = broken.Contains(e.Index);
+                bool isBroken = broken.Contains(e.Index) || reviewCrack >= 9;
                 if (isBroken)
                 {
                     // broken: the plate shatters in place into crazed, frosted ice (still solid ground, still slippery), it never sinks or opens a hole
@@ -137,8 +123,9 @@ public sealed partial class PopArenaScene
                 else brokenAt[i] = double.NaN;
                 plateMm.Multimesh.SetInstanceTransform(i, new Transform3D(basis, pos));
                 plateMm.Multimesh.SetInstanceColor(i, tint);
-                float cs = isBroken ? 1.12f : cr == 0 ? 0f : MathF.Min(1f, 0.4f + 0.13f * cr);
-                crackMm.Multimesh.SetInstanceTransform(i, cs <= 0f ? Mg.Hidden : new Transform3D(new Basis(Vector3.Up, isBroken ? 0.7f : 0f).Scaled(new Vector3(r * cs, 1f, r * cs)), new Vector3(e.X, y + 0.2f - (isBroken ? 0.06f : 0f), e.Z)));
+                float cs = isBroken ? 1f : cr == 0 ? 0f : MathF.Min(1f, 0.4f + 0.13f * cr);
+                var co = turn * new Vector3(PopIceShapes.CrackOrigin.X * r, 0, PopIceShapes.CrackOrigin.Y * r);
+                crackMm.Multimesh.SetInstanceTransform(i, cs <= 0f ? Mg.Hidden : new Transform3D(turn * Basis.FromScale(new Vector3(r * cs, 1f, r * cs)), new Vector3(e.X, y + 0.2f - (isBroken ? 0.06f : 0f), e.Z) + co));
                 crackMm.Multimesh.SetInstanceColor(i, Colors.White);
             }
         });

@@ -19,6 +19,22 @@ const fr = (x) => x - Math.floor(x);
 export const wrap = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU; return a; };
 
 /** PopGeom.Contains: a point in a disc, rect (x z hx hz heading) or ring (r0..r1), grown by `pad`. */
+/** The natural outline of round ice (PopOutline.cs): radius multiplier 1 + k * (lobes in -1.06..1.06) at angle `a` (0 north, clockwise:
+ * x + sin a * r, z - cos a * r). k = 0.085 (within 9 %) for the plates and the rink, which stay sim discs; OUTLINE_ZONE_K for the ice zones. */
+const OUT_F = [2, 3, 5, 7, 11], OUT_A = [0.42, 0.28, 0.18, 0.12, 0.06];
+export const OUTLINE_ZONE_K = 0.19;
+export function popOutline(seed, a, k = 0.085) {
+  let s = 0;
+  for (let i = 0; i < 5; i++) { const h = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453; s += OUT_A[i] * Math.sin(OUT_F[i] * a + (h - Math.floor(h)) * Math.PI * 2); }
+  return 1 + k * s;
+}
+export const popOutlineSeed = (x, z) => x * 0.173 + z * 0.311 + 0.5;
+/** PopOutline.ZoneContains: an ice disc zone has the lobed outline; every other zone is its plain shape. */
+export function zoneContains(z0, x, z) {
+  if (z0.surface !== 'ice' || z0.shape !== 'disc') return contains(z0, x, z);
+  const dx = x - z0.x, dz = z - z0.z, r = z0.r * popOutline(popOutlineSeed(z0.x, z0.z), Math.atan2(dx, -dz), OUTLINE_ZONE_K);
+  return dx * dx + dz * dz <= r * r;
+}
 export function contains(a, x, z, pad = 0) {
   const dx = x - a.x, dz = z - a.z;
   if (a.shape === 'rect') {
@@ -293,7 +309,7 @@ export class PopModel {
   /** The surface the kart drives on at (x, z, y): a zone that lies over it wins. */
   surfaceAt(x, z, y, g) {
     let s = g.has ? g.surface : 0;
-    for (const z0 of this.zones) if (y >= z0.yMin && y <= z0.yMax && contains(z0, x, z)) s = surf(z0.surface);
+    for (const z0 of this.zones) if (y >= z0.yMin && y <= z0.yMax && zoneContains(z0, x, z)) s = surf(z0.surface);
     return s;
   }
   solidPose(s, t) {

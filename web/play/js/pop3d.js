@@ -14,7 +14,7 @@ import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, co
 import { wrapAngle, SURF } from './rallytrack.js';
 import { WheelTracker, SnowSpray } from './kartfx.js';
 import { buildKartGeo, CAR_LOOK, buildWheelGeo } from './rally3d.js';
-import { contains, bounds, armAngleOf, armRadius, armCount, pressStamping, trainCarAngles } from './popmodel.js';
+import { popOutline, popOutlineSeed, zoneContains, OUTLINE_ZONE_K, contains, bounds, armAngleOf, armRadius, armCount, pressStamping, trainCarAngles } from './popmodel.js';
 import { icicleState } from './rallyelements.js';
 import { TY, FX, fxOrbit } from './popdrive.js';
 import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
@@ -98,7 +98,7 @@ const rectPt = (a, u, v, y) => { const s = Math.sin(a.heading), c = Math.cos(a.h
 /** Surface of the ground patch at (x, z, y): the zones that lie over it win (PopArenaModel.SurfaceAt). */
 function surfaceOf(model, name, x, z, y) {
   let s = surf(name);
-  for (const z0 of model.zones) if (y >= z0.yMin && y <= z0.yMax && contains(z0, x, z)) s = surf(z0.surface);
+  for (const z0 of model.zones) if (y >= z0.yMin && y <= z0.yMax && zoneContains(z0, x, z)) s = surf(z0.surface);
   return s;
 }
 
@@ -136,13 +136,30 @@ function annulus(g, cx, cz, r0, r1, y, color, dash = 0) {
     quad(g, p(r0, a0), p(r0, a1), p(r1, a1), p(r1, a0), [0, 1, 0], color);
   }
 }
-/** The clear ice patches (a smooth disc with a frosted rim) and the painted arena markings on the asphalt (as the TV's pop_terrain shader:
+export { popOutline, popOutlineSeed };
+/** A flat patch with the natural outline round (cx, cz): `inner` colour inside, a frost band feathered in to `rim` x r at the edge.
+ * `wob` is the wobble (popOutline: 0.085 for the plates / rink, OUTLINE_ZONE_K for the ice zones). */
+function outlinePatch(g, cx, cz, r, seed, y, inner, rimCol, rim = 0.86, n = 72, wob = 0.085) {
+  const b = g.count, ring = (k, c, jag) => {
+    for (let j = 0; j < n; j++) {
+      const a = (j / n) * Math.PI * 2, f = k * (jag ? 1 + 0.035 * Math.sin(11 * a + seed * 7) + 0.025 * Math.sin(19 * a + seed * 3) + 0.015 * Math.sin(37 * a + seed) : 1), rr = r * popOutline(seed, a, wob) * f;
+      g.pos.push(cx + Math.sin(a) * rr, y, cz - Math.cos(a) * rr); g.nrm.push(0, 1, 0); g.col.push(...c);
+    }
+  };
+  g.pos.push(cx, y, cz); g.nrm.push(0, 1, 0); g.col.push(...inner);
+  ring(rim, inner, true); ring(rim, rimCol, true); ring(1, rimCol, false);
+  for (let j = 0; j < n; j++) {
+    const j1 = (j + 1) % n;
+    g.idx.push(b, b + 1 + j, b + 1 + j1);
+    for (const ri of [1]) { const o = b + 1 + ri * n; g.idx.push(o + j, o + n + j, o + j1, o + j1, o + n + j, o + n + j1); }
+  }
+}
+/** The clear ice patches (a natural lobed outline with a feathered frost rim) and the painted arena markings on the asphalt (as the TV's pop_terrain shader:
  * a ring round the carousel, a dashed lane at 30 m (and 46 m in the bigger arena), a double yellow edge line inside the glass). */
 function iceAndMarkings(g, model) {
   for (const z of model.zones) {
     if (surf(z.surface) !== SURF.ice || z.shape !== 'disc') continue;
-    annulus(g, z.x, z.z, Math.max(0, z.r - 0.7), z.r, 0.03, col(P.frost));
-    annulus(g, z.x, z.z, 0, z.r - 0.7, 0.03, col(P.ice));
+    outlinePatch(g, z.x, z.z, z.r, popOutlineSeed(z.x, z.z), 0.03, col(P.ice), col(P.frost), 0.86, 96, OUTLINE_ZONE_K);
   }
   if (!model.floors.some((f) => f.y === 0 && !f.liftPeriod)) return;
   const R = model.rimRadius;
@@ -461,12 +478,29 @@ function unitMeshes(gl) {
   const jh = new Geo(); jh.sphere(0.32, [0, 0, 0], col(hex('F6D2B0')), [1, 1, 1], 8); jh.sphere(0.09, [0, 0, -0.32], col(P.red), [1, 1, 1], 5); jh.cyl(0.0, 0.26, 0.42, [0, 0.42, 0], col(P.red), 8);
   jh.cyl(0.12, 0.12, 0.6, [0, -0.5, 0], col(P.gold), 6); u.jackHead = mk(jh);
   u.eggnog = mk(eggnogGeo());
+  // an ice plate (unit radius, as the TV's PopElementsScene plate: the natural outline of seed PLATE_SEED, 0.24 thick, a glossy top) and the rink item
+  const ip = new Geo(), ipn = 48;
+  for (let j = 0; j < ipn; j++) {
+    const a0 = (j / ipn) * Math.PI * 2, a1 = ((j + 1) / ipn) * Math.PI * 2, r0 = popOutline(PLATE_SEED, a0), r1 = popOutline(PLATE_SEED, a1);
+    const P0 = [Math.sin(a0) * r0, -Math.cos(a0) * r0], P1 = [Math.sin(a1) * r1, -Math.cos(a1) * r1], top = [1, 1, 1, T1], side = col(hex('B9E6F7'));
+    ip.pos.push(0, 0.12, 0, P0[0], 0.12, P0[1], P1[0], 0.12, P1[1]); ip.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0); ip.col.push(...top, ...top, ...top);
+    let b = ip.count - 3; ip.idx.push(b, b + 1, b + 2);
+    const nx = Math.sin((a0 + a1) / 2), nz = -Math.cos((a0 + a1) / 2);
+    ip.pos.push(P0[0], 0.12, P0[1], P1[0], 0.12, P1[1], P1[0] * 0.97, -0.12, P1[1] * 0.97, P0[0] * 0.97, -0.12, P0[1] * 0.97);
+    for (let k = 0; k < 4; k++) { ip.nrm.push(nx, 0.3, nz); ip.col.push(...side); }
+    b = ip.count - 4; ip.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  u.icePlate = mk(ip);
+  const rk = new Geo(); outlinePatch(rk, 0, 0, 1, RINK_SEED, 0, col(hex('A9DDF6')), col(hex('EAF4FB')), 0.9); u.rink = mk(rk);
   return u;
 }
 
 // The Eggnog Slick's spill, as the TV's PopEggnog: an irregular cream puddle (same outline: lobes and splash fingers, mean radius 2.4 m, fingers
 // to 2.95 m, inside the sim's 3 m spin radius), a warmer raised meniscus at the edge, a few droplets, wet highlights, and the tipped glass bottle it poured
 // from (mouth toward -x, the pour landing near the centre).
+// the ice plate's and the rink's outline seeds and a plate's heading (PopElementsScene.PlateSeed / PlateYaw, PopProjectiles.RinkSeed)
+const PLATE_SEED = 7.3, RINK_SEED = 3.1;
+const plateYaw = (x, z) => { const s = popOutlineSeed(x, z); return (s - Math.floor(s)) * Math.PI * 2; };
 const EGG_BLOBS = [0, 0, 1.45, 1.15, 0.55, 1.05, -0.75, 1.05, 1, -1.25, -0.55, 1.1, 0.55, -1.2, 1.05, 0.35, 1.45, 0.75, 1.6, -0.45, 0.8, -1.85, 0.45, 0.62, -0.45, -1.75, 0.62, 1.25, 1.45, 0.5];
 const EGG_FINGERS = [[0.42, 2.25, 0.3, 2.55, 0.2, 2.78, 0.17], [1.95, 2.15, 0.26, 2.45, 0.16, 2.68, 0.14], [3.35, 2.2, 0.28, 2.55, 0.18, 2.8, 0.16],
   [4.25, 2.2, 0.24, 2.5, 0.15, 2.7, 0.12], [5.45, 2.15, 0.3, 2.5, 0.2, 2.77, 0.15], [2.75, 2, 0.2, 2.25, 0.13], [6.05, 2.2, 0.18, 2.42, 0.12]];
@@ -711,8 +745,10 @@ export function createPop3D(opts) {
         case 'icePlate': {
           const r = e.r > 0 ? e.r : 4;
           if (!vis(p.cx, p.y, p.cz, r + 1)) break;
-          if (dyn.plateBroken[i]) drawAt(meshes.u.cyl, [p.cx, p.y + 0.05, p.cz], 0, 0, [r + 0.2, 0.08, r + 0.2], C.cracked);   // shattered ice on solid ground, never a hole
-          else { drawAt(meshes.u.cyl, [p.cx, p.y + 0.12, p.cz], 0, 0, [r, 0.24, r], C.ice); drawAt(meshes.u.cyl, [p.cx, p.y + 0.26, p.cz], 0.3, 0, [r * 0.82, 0.04, r * 0.82], tc(hex('C9F0FF')), 0.25); }
+          // the natural outline turned per plate as on the TV (plateYaw); shattered: frosted ice on solid ground, never a hole
+          const yaw = plateYaw(p.cx, p.cz), rr = r + 0.3;
+          if (dyn.plateBroken[i]) drawAt(meshes.u.icePlate, [p.cx, p.y + 0.02, p.cz], yaw, 0, [rr, 0.4, rr], C.cracked);
+          else drawAt(meshes.u.icePlate, [p.cx, p.y + 0.12, p.cz], yaw, 0, [rr, 1, rr], C.ice, 0.1);
           break;
         }
         case 'trapdoor': {
@@ -876,7 +912,7 @@ export function createPop3D(opts) {
           break;
         }
         case TY.cannon: drawAt(meshes.u.sphere, [p.x, p.y, p.z], 0, 0, [0.9, 0.9, 0.9], C.dark); break;
-        case TY.rink: drawAt(meshes.u.cyl, [p.x, p.y + 0.06, p.z], 0, 0, [7.5, 0.06, 7.5], C.ice, 0.15, 0.7); break;
+        case TY.rink: { const f = Math.min(1, p.a * 14); drawAt(meshes.u.rink, [p.x, p.y + 0.06, p.z], (p.o * 2.4) % 6.283, 0, [7.5 * f, 1, 7.5 * f], NEUTRAL, 0.15, 0.8); break; }
         case TY.jack: {
           // a blue box with a crank; when it springs (end of its life) the clown head pops out
           const pop = p.a > 0.97 ? 1 : 0;

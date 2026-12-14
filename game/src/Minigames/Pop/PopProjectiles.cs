@@ -186,22 +186,32 @@ public sealed partial class PopProjectileLayer : Node3D
             case 7: Mi(s.Node, new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 18, Rings = 10 }, M("cannonball", () => Std(new Color("23242B"), 0.35f, 0.9f)), null, true); break;
             case 8:
             {
-                var d = Mi(s.Node, new CylinderMesh { TopRadius = 1.5f, BottomRadius = 1.5f, Height = 0.04f, RadialSegments = 28, Rings = 1, CapBottom = false }, M("frost", () =>
+                // frost: a natural lobed patch with a feathered rim (PopIceShapes.Patch), not a disc
+                var d = Mi(s.Node, PopIceShapes.Patch(PopIceShapes.RinkSeed + 1.7, new Color(0.82f, 0.93f, 1f, 0.55f), new Color(0.95f, 0.98f, 1f, 0.75f)), M("frost", () =>
                 {
-                    var m = Std(new Color(0.82f, 0.93f, 1f, 0.55f), 0.1f); m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.EmissionEnabled = true; m.Emission = new Color("9FD6FF"); m.EmissionEnergyMultiplier = 0.4f; return m;
+                    var m = Std(Colors.White, 0.1f, vertex: true); m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.CullMode = BaseMaterial3D.CullModeEnum.Disabled; m.VertexColorIsSrgb = true;
+                    m.EmissionEnabled = true; m.Emission = new Color("9FD6FF"); m.EmissionEnergyMultiplier = 0.4f; return m;
                 }));
+                d.Scale = new Vector3(1.5f, 1f, 1.5f);
                 s.Parts = [d];
                 break;
             }
             case 9:
             {
-                var d = Mi(s.Node, new CylinderMesh { TopRadius = 7.5f, BottomRadius = 7.5f, Height = 0.08f, RadialSegments = 56, Rings = 1, CapBottom = false }, M("rink", () =>
+                // an ice rink: clear ice with the natural outline (within 9 % of the sim's 7.5 m) and a feathered frost rim instead of a white ring
+                var d = Mi(s.Node, PopIceShapes.Patch(PopIceShapes.RinkSeed, new Color(0.72f, 0.88f, 1f, 0.82f), new Color(0.93f, 0.97f, 1f, 0.95f), 0.12f), M("rink", () =>
                 {
                     var m = NearFade((StandardMaterial3D)PbrLib.Mat("frozenPondIcePlate", world: true).Duplicate());
-                    m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.AlbedoColor = new Color(0.72f, 0.88f, 1f, 0.82f); m.Roughness = 0.04f; return m;
+                    m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.AlbedoColor = Colors.White; m.VertexColorUseAsAlbedo = true; m.VertexColorIsSrgb = true; m.Roughness = 0.04f;
+                    m.CullMode = BaseMaterial3D.CullModeEnum.Disabled; return m;
                 }));
-                var rim = Mi(s.Node, new TorusMesh { InnerRadius = 7.3f, OuterRadius = 7.6f, Rings = 56, RingSegments = 6 }, M("rinkrim", () => Std(new Color("F4FAFF"), 0.5f)));
-                rim.Position = new Vector3(0, 0.04f, 0); rim.Scale = new Vector3(1, 0.3f, 1);
+                d.Scale = new Vector3(7.5f, 1f, 7.5f);
+                // the feathered frost rim on top (untextured white: the ice photo under it is too dark to frost)
+                var rim = Mi(s.Node, PopIceShapes.Patch(PopIceShapes.RinkSeed, new Color(1f, 1f, 1f, 0f), new Color(0.93f, 0.97f, 1f, 0.9f), 0.12f), M("rinkfrost", () =>
+                {
+                    var m = Std(Colors.White, 0.6f, vertex: true); m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.CullMode = BaseMaterial3D.CullModeEnum.Disabled; m.VertexColorIsSrgb = true; return m;
+                }), new Vector3(0, 0.012f, 0));
+                rim.Scale = new Vector3(7.5f, 1f, 7.5f);
                 s.Parts = [d, rim];
                 break;
             }
@@ -461,6 +471,7 @@ public sealed partial class PopProjectileLayer : Node3D
                 break;
             case 9:
                 n.Position = new Vector3(pos.X, pos.Y + 0.05f, pos.Z);
+                n.Rotation = new Vector3(0, -((s.Owner * 2.4f) % Mathf.Tau), 0);   // same heading as the phone (pop3d.js: owner * 2.4)
                 n.Scale = Vector3.One * Mg.EaseOutBack(Mathf.Min(1f, p.A * 14f)) * (0.3f + 0.7f * fadeEnd);
                 if (s.TrailAt < age - 0.12) { s.TrailAt = age; float r = Rng.RandfRange(0, 7f), a2 = Rng.RandfRange(0, Mathf.Tau); _fx.Emit(MgParticles.Shape.Sparkle, pos + new Vector3(Mathf.Sin(a2) * r, 0.2f, Mathf.Cos(a2) * r), Vector3.Up * 0.3f, Colors.White, 0.5f, 0.22f, 0.03f); }
                 break;

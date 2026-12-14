@@ -39,7 +39,12 @@ void fragment() {
 	} else if (kind == 1 || kind == 3) {
 		vec2 q = p * 0.35;
 		float blob = vnoise(q + wobble * TIME * 0.4) * 0.7 + vnoise(q * 2.3 - 3.1) * 0.3;
-		float shape = smoothstep(1.0, 0.45, length(e) * (0.85 + 0.35 * blob));
+		// lobed, per-patch outline (seeded by where the puddle sits) so it never reads as a disc
+		vec2 v = (UV - 0.5) * 2.0;
+		float ang = atan(v.x, v.y);
+		float sd = fract(sin(dot(NODE_POSITION_WORLD.xz, vec2(12.9898, 78.233))) * 43758.5453) * 6.2832;
+		float lobe = 0.08 * sin(2.0 * ang + sd) + 0.055 * sin(3.0 * ang + sd * 1.7) + 0.035 * sin(5.0 * ang + sd * 2.3) + 0.02 * sin(9.0 * ang + sd * 3.1);
+		float shape = smoothstep(1.0, 0.55, length(v) * (0.92 + 0.3 * blob) / (0.9 + lobe));
 		vec3 col = base * (0.7 + 0.5 * blob);
 		if (kind == 3) col += 0.35 * vec3(0.5 + 0.5 * sin(blob * 18.0), 0.5 + 0.5 * sin(blob * 18.0 + 2.1), 0.5 + 0.5 * sin(blob * 18.0 + 4.2)) * 0.6;
 		ALBEDO = col;
