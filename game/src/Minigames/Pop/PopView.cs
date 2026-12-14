@@ -33,6 +33,8 @@ public partial class PopView : MgView
         public Vector3 Pos, Vel, Fwd = new(0, 0, -1);
         /// <summary>The point cameras aim at: the kart with its height low-passed, so bounces, hops and terrain bumps do not shake a shot.</summary>
         public Vector3 CamPos; public bool CamInit; public Vector2 AbV; public float AbVy; public bool TeleHold; public double TeleSince;
+        /// <summary>In the air the camera point holds near the take-off height instead of riding up with the kart, so a jump rises and drops through the picture.</summary>
+        public readonly PartyElephant.Game.Highlights.AirHold Hold = new();
         /// <summary>The heading follow cameras use: the direction of travel, held while the kart spins, slides or crawls, with its own rate limit.</summary>
         public float CamYaw, CamYawV; public bool CamYawInit;
         public float Yaw, PrevYaw, Pitch, Roll, Speed, YawRate;
@@ -549,7 +551,8 @@ public partial class PopView : MgView
             bool doReset = !k.CamInit;
             if (jumped) { if (!k.TeleHold) { k.TeleHold = true; k.TeleSince = Age; } if (Age - _lastCutAt > 1.05 || Age - k.TeleSince > 1.6) { doReset = true; k.TeleHold = false; } }
             else k.TeleHold = false;
-            if (doReset) { k.CamPos = pos; k.CamInit = true; k.AbV = Vector2.Zero; k.AbVy = 0; }
+            float holdY = k.Hold.Step(k.Id, pos.Y, k.State == 2, float.NaN, dtf);
+            if (doReset) { k.CamPos = pos; k.CamPos.Y = holdY; k.CamInit = true; k.AbV = Vector2.Zero; k.AbVy = 0; }
             else if (k.TeleHold) { }
             else
             {
@@ -559,7 +562,7 @@ public partial class PopView : MgView
                 var rs = new Vector2(pos.X, pos.Z) - pr;
                 // height: its own alpha-beta filter at about 1.3 Hz (no lag on a steady slope, suspension and step noise above 3 Hz removed): the camera never bobs with the kart
                 float thy = MathF.Exp(-dtf * 8f), gay = 1f - thy * thy, hby = (1f - thy) * (1f - thy);
-                float pry = k.CamPos.Y + k.AbVy * dtf, rsy = pos.Y - pry;
+                float pry = k.CamPos.Y + k.AbVy * dtf, rsy = holdY - pry;
                 k.CamPos = new Vector3(pr.X + ga * rs.X, pry + gay * rsy, pr.Y + ga * rs.Y);
                 k.AbVy = Mathf.Clamp(k.AbVy + rsy * (hby / dtf), -16f, 16f);
                 k.AbV += rs * (hb / dtf);

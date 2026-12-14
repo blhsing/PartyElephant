@@ -239,6 +239,19 @@ public sealed class ReplayDirector
 
     private static double Peak0(ReplayClip c) => c.Event.Time;
 
+    /// <summary>
+    /// Where the slow motion of a clip is centred. A jump is reported on landing (its value is the time in the air): its slow motion sits over the
+    /// flight (just past the apex) and is back to normal speed for the drop into the landing, so the fall keeps its weight instead of floating down at 0.35.
+    /// </summary>
+    public static double SlowAt(ReplayClip c) => IsJump(c) ? c.Event.Time - 0.6 * c.Event.Value : c.Event.Time;
+
+    private static bool IsJump(ReplayClip c) => c.Event.Kind == HlKind.Jump && c.Event.Value > 0.2f;
+
+    /// <summary>The slow-motion model of a clip at <paramref name="slow"/>: a jump's slow stretch is short and ends before the landing.</summary>
+    public static SpeedModel SpeedFor(ReplayClip c, double slow) => IsJump(c)
+        ? new SpeedModel(slow, Math.Clamp(0.6 * c.Event.Value - 0.3, 0.1, SlowHalf), 0.2, false)      // back to full speed 0.1 s before the landing at the latest
+        : new SpeedModel(slow, SlowHalf, SlowRamp, false);
+
     /// <summary>Offers an event. Returns true when a clip is going to be made (for a replay or for the reel).</summary>
     public bool Offer(in HlEvent e, int priority, bool reelOnly = false)
     {
@@ -287,7 +300,7 @@ public sealed class ReplayDirector
             var c = clips[i];
             double pk = Peak0(c);
             double half = secondsEach * 0.55 * 0.5;            // real seconds * speed 0.55 = clip seconds
-            segs.Add(new ReplaySegment(c, Math.Max(c.T0, pk - half * 0.9), Math.Min(c.T1, pk + half * 1.1), RigFor(c, 0), 1, new SpeedModel(0.55, 0, 0, true), null, $"{i + 1}/{clips.Count}"));
+            segs.Add(new ReplaySegment(c, Math.Max(c.T0, pk - half * 0.9), Math.Min(c.T1, pk + half * 1.1), RigFor(c, 0), 1, IsJump(c) ? SpeedFor(c, 0.55) : new SpeedModel(0.55, 0, 0, true), null, $"{i + 1}/{clips.Count}"));
         }
         _segs = segs.ToArray();
         Info = new ReplayInfo(clips[0].Event, clips[0].Priority, false, true, 0, clips.Count);
@@ -335,7 +348,7 @@ public sealed class ReplayDirector
     /// <summary>Real seconds a segment takes at its speed model (what the player will need).</summary>
     public static double RealLength(ReplaySegment s)
     {
-        double t = s.T0, real = 0, peak = Peak0(s.Clip);
+        double t = s.T0, real = 0, peak = SlowAt(s.Clip);
         while (t < s.T1) { double sp = Math.Max(0.1, s.Speed.At(t, peak)); real += 0.02; t += 0.02 * sp; }
         return real;
     }
@@ -414,10 +427,12 @@ public sealed class ReplayDirector
         var prof = HlTable.Of(c.Event.Kind);
         var list = new List<ReplaySegment>
         {
-            new(c, Math.Max(c.T0, pk - prof.LeadIn), Math.Min(c.T1, pk + prof.Tail), RigFor(c, 0), 1, new SpeedModel(SlowFactor, SlowHalf, SlowRamp, false), null, "A"),
+            new(c, Math.Max(c.T0, pk - prof.LeadIn), Math.Min(c.T1, pk + prof.Tail), RigFor(c, 0), 1, SpeedFor(c, SlowFactor), null, "A"),
         };
         if (c.Priority >= TwoAngleMin)
-            list.Add(new(c, Math.Max(c.T0, pk - 0.9), Math.Min(c.T1, pk + 0.9), RigFor(c, 1), -1, new SpeedModel(SlowFactor, 0, 0, true), null, "B"));
+            list.Add(IsJump(c)
+                ? new(c, Math.Max(c.T0, SlowAt(c) - 0.9), Math.Min(c.T1, pk + 0.7), RigFor(c, 1), -1, SpeedFor(c, SlowFactor), null, "B")      // the second angle of a jump lands at full speed too
+                : new(c, Math.Max(c.T0, pk - 0.9), Math.Min(c.T1, pk + 0.9), RigFor(c, 1), -1, new SpeedModel(SlowFactor, 0, 0, true), null, "B"));
         _segs = list.ToArray();
     }
 
@@ -425,7 +440,7 @@ public sealed class ReplayDirector
     {
         var s = _segs[_seg];
         double pk = Peak0(s.Clip);
-        double sp = s.Speed.At(_clipT, pk);
+        double sp = s.Speed.At(_clipT, SlowAt(s.Clip));
         double before = _clipT;
         _clipT += dt * sp;
         _segReal += dt;
