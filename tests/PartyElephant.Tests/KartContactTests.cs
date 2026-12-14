@@ -421,6 +421,40 @@ public class KartContactTests
         Assert.Equal(3, g.GetKart(me).Balloons);
     }
 
+    [Theory]
+    [InlineData(0.3f)]
+    [InlineData(-0.3f)]
+    [InlineData(1.2f)]
+    public void The_locomotives_cowcatcher_throws_a_kart_on_the_rails_aside_instead_of_pushing_it_along(float off)
+    {
+        var g = Pop(10);
+        var tr = Train(g);
+        float R = tr.Data.V("radius", 50f), omega = tr.Data.V("omega", 0.16f), hw = (tr.Data.V("width", 5f) - 0.8f) * 0.5f;     // the cars' half width
+        var ids = People(10).Select(p => p.PlayerId).ToList();
+        int me = ids[0];
+        // parked along the rails just ahead of the locomotive, `off` m outside the middle line
+        float a0 = TrainHead(tr, g.ClockSeconds) + 0.25f * MathF.Sign(omega), x = MathF.Sin(a0) * (R + off), z = -MathF.Cos(a0) * (R + off);
+        var gg = g.Model.GroundAt(x, z, 2f, null);
+        g.DebugPlace(me, x, z, a0 + MathF.PI * 0.5f * MathF.Sign(omega), 0f, gg.Has ? gg.Y : 0f);
+        int metAt = -1, clearAt = -1; float carried = 0f;
+        for (int t = 1; t <= 8 * 60 && clearAt < 0; t++)
+        {
+            g.Tick(Inputs(ids, t));
+            var k = g.GetKart(me);
+            float rad = MathF.Sqrt(k.X * k.X + k.Z * k.Z) - R, ang = MathF.Atan2(k.X, -k.Z);
+            if (metAt < 0 && MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz) > 1f) metAt = t;
+            if (metAt >= 0) carried = MathF.Max(carried, MathF.Abs(MathF.IEEERemainder(ang - a0, MathF.Tau)) * R);
+            if (metAt >= 0 && MathF.Abs(rad) > hw + 0.85f) clearAt = t;     // beside the train, out of its way
+        }
+        _out.WriteLine($"offset {off} m: met at {metAt / 60f:F2} s, off the track after {(clearAt - metAt) / 60f:F2} s, carried {carried:F1} m; balloons {g.GetKart(me).Balloons}");
+        Assert.True(metAt > 0, "the train met the kart");
+        Assert.True(clearAt > 0 && clearAt - metAt < 90, "thrown out of the train's way within 1.5 s");
+        Assert.True(carried < 12f, $"carried {carried} m along");
+        Assert.Equal(3, g.GetKart(me).Balloons);
+    }
+
+    private static float TrainHead(PopElementRt tr, float t) => JinglePop.TrainCarAngles(tr.Data, t)[0];
+
     // ---------------- scenery: solids, raised ground, landmarks ----------------
 
     /// <summary>Deepest overlap of a kart with the scenery items that stop it (gates and breakables left out: their state is the sim's).</summary>

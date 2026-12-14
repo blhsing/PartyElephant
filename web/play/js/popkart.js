@@ -30,6 +30,24 @@ const TIERS = [0, 0.8, 1.6, 2.6];
 export const RINK_RADIUS = 7.5;
 /** JinglePop.TrainClear: a kart this far above the track clears the train's roof. */
 export const TRAIN_CLEAR = 2.9;
+/** JinglePop.PlowAngle and PlowBounce: the locomotive's cowcatcher. */
+export const PLOW_ANGLE = 0.7, PLOW_BOUNCE = 0.3, PLOW_LIFT = 0.75, PLOW_LIFT_MAX = 7.5, PLOW_LIFT_MIN = 2;
+
+/** JinglePop.Cowcatcher: a kart at the front of the locomotive body `t` is thrown aside along the plough's normal. Returns [vx, vz, lift] or null. */
+export function cowcatcher(t, kx, kz, pvx, pvz) {
+  const tv = t.vx * t.fx + t.vz * t.fz;
+  if (Math.abs(tv) < 0.5) return null;
+  const dir = tv > 0 ? 1 : -1, fx = t.fx * dir, fz = t.fz * dir, rx = -fz, rz = fx;
+  const ox = kx - t.x, oz = kz - t.z, along = ox * fx + oz * fz, lat = ox * rx + oz * rz;
+  if (along < t.il - 0.5) return null;
+  const side = lat < 0 ? -1 : 1;
+  const c = Math.cos(PLOW_ANGLE), s = Math.sin(PLOW_ANGLE);
+  const nx = fx * c + rx * side * s, nz = fz * c + rz * side * s, tx = -fx * s + rx * side * c, tz = -fz * s + rz * side * c;
+  const target = t.vx * nx + t.vz * nz, vn0 = pvx * nx + pvz * nz;
+  if (vn0 >= target) return null;
+  const vn = target + PLOW_BOUNCE * (target - vn0), vt = pvx * tx + pvz * tz;
+  return [nx * vn + tx * vt, nz * vn + tz * vt, Math.min(PLOW_LIFT_MAX, PLOW_LIFT * (vn - vn0))];
+}
 
 export class PopKartSim {
   /** @param model PopModel, @param dyn PopDyn (shared: the phone's copy of the broken plates, smashed solids, shut gates and the element clock) */
@@ -163,8 +181,10 @@ export class PopKartSim {
       const above = this.y - e.y;
       if (above >= TRAIN_CLEAR || above <= -1.6) continue;
       const d = e.data, v = d.values || {}, R = v.radius ?? 50, omega = v.omega ?? 0.16, len = v.carLength ?? 7, hw = ((v.width ?? 5) - 0.8) * 0.5;
-      for (const a of trainCarAngles(d, t)) {
-        const s = Math.sin(a), c = Math.cos(a), b = bodyKinematic(len * 0.5, hw, s * R, -c * R, a + Math.PI * 0.5, omega * R * c, omega * R * s, omega);
+      const angs = trainCarAngles(d, t);
+      for (let n = 0; n < angs.length; n++) {
+        const a = angs[n], s = Math.sin(a), c = Math.cos(a), b = bodyKinematic(len * 0.5, hw, s * R, -c * R, a + Math.PI * 0.5, omega * R * c, omega * R * s, omega);
+        if (n === 0) b.trainLead = true;     // car 0 is the locomotive (its cowcatcher)
         const dx = this.x - b.x, dz = this.z - b.z, br = b.bound + own + TRAIN_PAIR_MARGIN;
         if (dx * dx + dz * dz < br * br) out.push(b);
       }
@@ -279,7 +299,7 @@ export class PopKartSim {
    *  in the solve's copy). Rivals: {x,y,z,h,w,vx,vz,car,mass}; trains: kinematic bodies; scenery: tagged static bodies; arms: capsules tagged `arm`. */
   _collide(list, trains, scen = [], arms = []) {
     const near = list.filter((o) => Math.abs(this.y - o.y) <= 1.5);
-    const b = this.body, w0 = this.om + b.yk;
+    const b = this.body, w0 = this.om + b.yk, pvx = this.vx, pvz = this.vz;
     const self = { x: this.x, z: this.z, psi: this.psi, vx: this.vx, vz: this.vz, w: w0 };
     const movers = arms.length ? [...trains, ...arms] : trains;
     const cs = collideOwn(self, b.shape, this.car.mass, near, [...movers, ...scen], this.contactMinClosing, this.contactMargin);
@@ -312,7 +332,18 @@ export class PopKartSim {
         continue;
       }
       if (c.o && c.o.scenery) { if (this.drifting && c.aInto > 5) this._endDrift(false); if (c.aInto > 2.5) this.events.push('bump'); continue; }
-      if (!c.o) { if (closing > 2.5) this.events.push('train'); if (this.drifting && closing > 8) this._endDrift(false); continue; }
+      if (!c.o || c.o.trainLead) {
+        if (c.o && (this.state === 'alive' || this.state === 'gremlin')) {
+          const v = cowcatcher(c.o, this.x, this.z, pvx, pvz);
+          if (v) {
+            const dvx = v[0] - this.vx, dvz = v[1] - this.vz; this.vx = v[0]; this.vz = v[1];
+            if (!b.tumbling && this.state === 'alive') {
+              b.kick(dvx, dvz, this.psi, this.grounded);
+              if (v[2] > PLOW_LIFT_MIN && this.grounded) { this.grounded = false; this.vy = v[2]; this.airTicks = 0; this.airStartY = this.y; b.takeOff(); if (this.drifting) this._endDrift(false); }
+            }
+          }
+        }
+        if (this.drifting && closing > 8) this._endDrift(false); continue; }
       if (closing <= 0) continue;
       if (closing > 3.5) this.events.push('bump');
       if (this.drifting && closing > 8) this._endDrift(false);

@@ -353,7 +353,7 @@ export function collideOwn(self, selfShape, selfMass, rivals, extra = [], minClo
     if (minClosing > 0 && -((self.vx - o.vx) * m.nx + (self.vz - o.vz) * m.nz) < minClosing) continue;
     pairs.push([0, bodies.length]); bodies.push(b); src.push(o);
   }
-  for (const b of extra) { pairs.push([0, bodies.length]); bodies.push(b); src.push(b.scenery || b.arm >= 0 ? b : null); }
+  for (const b of extra) { pairs.push([0, bodies.length]); bodies.push(b); src.push(b.scenery || b.arm >= 0 || b.trainLead ? b : null); }
   if (!pairs.length) return [];
   const cs = solveAll(bodies, pairs), me = bodies[0];
   self.bodies = bodies; self.pairs = pairs;

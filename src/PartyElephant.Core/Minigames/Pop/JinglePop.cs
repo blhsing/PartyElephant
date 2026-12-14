@@ -144,7 +144,8 @@ public partial class JinglePop : SimBase, IKartGround
     private readonly List<(int A, int B)> _cand = new();
     private readonly List<KartContact.Contact> _contacts = new();
     private KartContact.Body[] _cb = [];
-    private float[] _cbW = [];
+    private float[] _cbW = [], _cbVx = [], _cbVz = [];
+    private readonly List<int> _trainLead = new();
     private int _trainCars, _armCount;
     /// <summary>The element index of each arm body (in the order of <see cref="ArmBodies"/>).</summary>
     private int[] _armElem = Array.Empty<int>();
@@ -223,7 +224,7 @@ public partial class JinglePop : SimBase, IKartGround
         _armCount = 0;
         foreach (var e in _m.Elements) if (e.Code is PopEl.Blade or PopEl.Arm) _armCount += ArmCount(e.Rt);
         _armElem = new int[_armCount];
-        _cb = new KartContact.Body[N + _trainCars + _armCount + _m.Scenery.Items.Length]; _cbW = new float[N];
+        _cb = new KartContact.Body[N + _trainCars + _armCount + _m.Scenery.Items.Length]; _cbW = new float[N]; _cbVx = new float[N]; _cbVz = new float[N];
         _sceneBody = new int[_m.Scenery.Items.Length]; _sceneItem = new int[_m.Scenery.Items.Length];
         _aliveCount = N;
         Rank();
@@ -982,7 +983,7 @@ public partial class JinglePop : SimBase, IKartGround
         {
             var k = _k[i];
             float w = k.B.Tumbling ? -k.B.Wy : k.Om + k.B.Yk;
-            _cbW[i] = w;
+            _cbW[i] = w; _cbVx[i] = k.Vx; _cbVz[i] = k.Vz;
             _cb[i] = k.State == KS.Gremlin ? KartContact.Body.Circle(GremlinRadius, GremlinMass, k.X, k.Z, k.Vx, k.Vz)
                                            : KartContact.Body.Kart(k.B.Shape, k.Car.Weight_, k.X, k.Z, k.Psi, k.Vx, k.Vz, w);
         }
@@ -1066,8 +1067,18 @@ public partial class JinglePop : SimBase, IKartGround
             }
             if (bi >= N)
             {
-                // the train: a shove, no damage
+                // the train: a shove, no damage; the locomotive's cowcatcher throws a kart in front of it aside
                 var kt = _k[a];
+                if (_trainLead.Contains(bi) && kt.State is KS.Alive or KS.Gremlin)
+                {
+                    float vx0 = kt.Vx, vz0 = kt.Vz;
+                    if (Cowcatcher(cb[bi], kt.X, kt.Z, _cbVx[a], _cbVz[a], ref kt.Vx, ref kt.Vz, out float lift) && !kt.B.Tumbling && kt.State == KS.Alive)
+                    {
+                        kt.B.Kick(kt.Vx - vx0, kt.Vz - vz0, kt.Psi, kt.Grounded);
+                        // the raked plough scoops the kart up too: off its tyres, the sideways throw carries it clear (over a snow bank beside the rails)
+                        if (lift > PlowLiftMin && kt.Grounded) { kt.Grounded = false; kt.Vy = lift; kt.AirTicks = 0; kt.AirStartY = kt.Y; kt.B.TakeOff(); if (kt.Drifting) EndDrift(a, false); }
+                    }
+                }
                 if (kt.Drifting && closing > 8f) EndDrift(a, false);
                 if (closing > 2.5f && kt.TrainCd == 0)
                 {
@@ -1105,7 +1116,7 @@ public partial class JinglePop : SimBase, IKartGround
     /// <summary>Train cars as kinematic boxes after the karts in <see cref="_cb"/>, and the (kart, car) pairs that may touch. Returns the number of cars.</summary>
     private int TrainBodies()
     {
-        _trainPairs.Clear();
+        _trainPairs.Clear(); _trainLead.Clear();
         if (_trainCars == 0) return 0;
         int nb = 0;
         foreach (var e in _m.Elements)
@@ -1113,6 +1124,7 @@ public partial class JinglePop : SimBase, IKartGround
             if (e.Code != PopEl.Train) continue;
             int first = N + nb;
             nb += TrainCars(e.Data, _clock, _cb.AsSpan(first));
+            _trainLead.Add(first);      // car 0 is the locomotive
             for (int i = 0; i < N; i++)
             {
                 var k = _k[i];
@@ -1361,6 +1373,37 @@ public partial class JinglePop : SimBase, IKartGround
             into[c] = KartContact.Body.Kinematic(len * 0.5f, hw, s * R, -co * R, a + MathF.PI * 0.5f, omega * R * co, omega * R * s, omega);
         }
         return ang.Length;
+    }
+
+    /// <summary>Half angle (rad) of the locomotive's V-shaped cowcatcher against the track's normal plane, and the restitution of a kart off it.</summary>
+    public const float PlowAngle = 0.7f, PlowBounce = 0.3f;
+    /// <summary>Upward speed (m/s) the raked cowcatcher gives per m/s of speed it adds along its normal, at most <see cref="PlowLiftMax"/>; below <see cref="PlowLiftMin"/> the kart stays on its wheels.</summary>
+    public const float PlowLift = 0.75f, PlowLiftMax = 7.5f, PlowLiftMin = 2f;
+
+    /// <summary>
+    /// The locomotive's cowcatcher: a kart at the front of the lead car (<paramref name="t"/>) meets a plough angled <see cref="PlowAngle"/> back from
+    /// the train's nose on its side of the track, not a flat face, so it is thrown aside: its velocity before the contact (<paramref name="pvx"/>,
+    /// <paramref name="pvz"/>) keeps its part along the plough (no friction) and takes at least the plough's own speed along the plough's normal, plus
+    /// <see cref="PlowBounce"/> of the difference. Returns false when the kart is not at the front. The phone has the same (popkart.js cowcatcher).
+    /// </summary>
+    public static bool Cowcatcher(in KartContact.Body t, float kx, float kz, float pvx, float pvz, ref float vx, ref float vz, out float lift)
+    {
+        lift = 0f;
+        float tv = t.Vx * t.Fx + t.Vz * t.Fz;
+        if (MathF.Abs(tv) < 0.5f) return false;
+        float dir = tv > 0f ? 1f : -1f, fx = t.Fx * dir, fz = t.Fz * dir, rx = -fz, rz = fx;
+        float ox = kx - t.X, oz = kz - t.Z, along = ox * fx + oz * fz, lat = ox * rx + oz * rz;
+        if (along < t.Il - 0.5f) return false;
+        float side = lat < 0f ? -1f : 1f;
+        float c = MathF.Cos(PlowAngle), s = MathF.Sin(PlowAngle);
+        float nx = fx * c + rx * side * s, nz = fz * c + rz * side * s;      // the plough's outward normal on the kart's side
+        float tx = -fx * s + rx * side * c, tz = -fz * s + rz * side * c;    // along the plough, outward and back
+        float target = t.Vx * nx + t.Vz * nz, vn0 = pvx * nx + pvz * nz;
+        if (vn0 >= target) return false;
+        float vn = target + PlowBounce * (target - vn0), vt = pvx * tx + pvz * tz;
+        vx = nx * vn + tx * vt; vz = nz * vn + tz * vt;
+        lift = MathF.Min(PlowLiftMax, PlowLift * (vn - vn0));
+        return true;
     }
 
     private bool TryStomp(int a, int b, float d2)
