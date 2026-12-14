@@ -48,7 +48,9 @@ public partial class RallyHud : Control
     /// <summary>Split screen: the cells carry place and lap, so the pill and the standings tower are left out (the finish countdown stays).</summary>
     public bool Compact;
 
-    private const float W = 1920, H = 1080;
+    private const float W = 1920, H = 1080, MapW = 420, MapH = 360;
+    /// <summary>Top of the replay inset under the map and the camera label (1080p layout).</summary>
+    public const float PipTop = 128 + MapH + 12 + 44 + 12;
     private static readonly Color Panel = new(0.17f, 0.12f, 0.28f, 0.82f), Rim = new(1, 1, 1, 0.9f);
 
     public RallyHud()
@@ -92,6 +94,21 @@ public partial class RallyHud : Control
         var font = Mg.Font;
         if (outline > 0) DrawStringOutline(font, baseline, s, align, width, size, outline, new Color(Mg.Ink, 0.9f));
         DrawString(font, baseline, s, align, width, size, col);
+    }
+
+    private readonly Dictionary<int, string> _tags = new();
+    private string _tagKey = "";
+
+    /// <summary>Recomputes the minimap tags when the field (ids and names) changes.</summary>
+    private void UpdateTags()
+    {
+        var field = Rows.OrderBy(r => r.Seat).ToArray();
+        string key = string.Join("\u0001", field.Select(r => r.Id + ":" + r.Name));
+        if (key == _tagKey) return;
+        _tagKey = key;
+        var t = PartyElephant.Core.MapTags.Build(field.Select(r => r.Name).ToArray(), field.Select(r => r.Seat + 1).ToArray());
+        _tags.Clear();
+        for (int i = 0; i < field.Length; i++) _tags[field[i].Id] = t[i];
     }
 
     private static string Fit(string s, int size, float avail)
@@ -169,7 +186,7 @@ public partial class RallyHud : Control
         // ---- track map (right)
         if (ShowMap && Track.Length > 2)
         {
-            float mw = 300, mh = 270, mx = w - mw - 24, my = 128;
+            float mw = MapW, mh = MapH, mx = w - mw - 24, my = 128;
             Box(new Rect2(mx, my, mw, mh), Panel, 20, 3, Rim);
             var size = BoundsMax - BoundsMin;
             float sc = Math.Min((mw - 36) / Math.Max(1, size.X), (mh - 36) / Math.Max(1, size.Y));
@@ -182,15 +199,30 @@ public partial class RallyHud : Control
             DrawPolyline(pts, new Color("B9B2D6"), 6, true);
             DrawCircle(pts[0], 7, Mg.Snow);
             DrawCircle(pts[0], 4, Mg.Ink);
+            UpdateTags();
             for (int i = Rows.Count - 1; i >= 0; i--)
             {
                 var r = Rows[i];
                 if (r.State == 6) continue;
                 var p = M(r.Map);
-                float rad = r.IsLeader ? 9 : 6.5f;
+                // a circled tag per driver (a Chinese character or two letters, MapTags): colours alone don't say who is who
+                float rad = r.IsLeader ? 17 : 15;
+                bool out_ = r.State is 3 or 4;
+                var fill = out_ ? Mg.SlotColor(r.Seat).Lerp(Colors.Gray, 0.5f) : Mg.SlotColor(r.Seat);
                 DrawCircle(p, rad + 2, Mg.Ink);
-                DrawCircle(p, rad, r.State is 3 or 4 ? Mg.SlotColor(r.Seat).Lerp(Colors.Gray, 0.5f) : Mg.SlotColor(r.Seat));
-                if (r.IsLeader) DrawArc(p, rad + 4, 0, Mathf.Tau, 20, Mg.Gold, 3, true);
+                DrawCircle(p, rad, fill);
+                if (r.IsLeader) DrawArc(p, rad + 4, 0, Mathf.Tau, 24, Mg.Gold, 3, true);
+                string tag = _tags.TryGetValue(r.Id, out var tg) ? tg : "";
+                if (tag.Length > 0)
+                {
+                    int fs = tag.Length == 1 ? (int)(rad * 1.25f) : (int)(rad * 1.0f);
+                    var font = Mg.Font;
+                    var tsz = font.GetStringSize(tag, HorizontalAlignment.Left, -1, fs);
+                    var tp = new Vector2(p.X - tsz.X / 2, p.Y + font.GetAscent(fs) - font.GetHeight(fs) / 2 + 1);
+                    bool white = Mg.SlotTextWhite(r.Seat);
+                    if (white) DrawStringOutline(font, tp, tag, HorizontalAlignment.Left, -1, fs, 3, new Color(Mg.Ink, 0.85f));
+                    DrawString(font, tp, tag, HorizontalAlignment.Left, -1, fs, white ? Colors.White : Mg.Ink);
+                }
             }
         }
 
@@ -199,7 +231,7 @@ public partial class RallyHud : Control
         {
             var font = Mg.Font;
             float cw = font.GetStringSize(CamLabel, HorizontalAlignment.Left, -1, 26).X;
-            var r = new Rect2(w - cw - 24 - 36, (ShowMap && Track.Length > 2 ? 128 + 270 + 12 : 128), cw + 36, 44);
+            var r = new Rect2(w - cw - 24 - 36, (ShowMap && Track.Length > 2 ? 128 + MapH + 12 : 128), cw + 36, 44);
             Box(r, new Color(Mg.Berry, 0.9f), 22, 3, Rim);
             Text(CamLabel, new Vector2(r.Position.X + 18, r.Position.Y + 32), 26, Colors.White, outline: 4);
         }

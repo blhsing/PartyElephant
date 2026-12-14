@@ -564,7 +564,7 @@ public partial class RallyView
         if (replayPip) { _ov.PipLabel = I18n.T("mgScenes.hl.live"); _ov.PipColor = Mg.Red; }
         else if (_hl.Pip is { } pp) { _ov.PipLabel = HlLabel(pp.Cause.Kind); _ov.PipColor = HlColor(pp.Cause.Kind); }
         if (_pipVp is not null) _pipVp.RenderTargetUpdateMode = _ov.PipOn || _ov.PipVisible ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
-        _ov.PipPos = new Vector2(1920 - 24 - _ov.PipSize.X, _hud.ShowMap ? 466 : 140);
+        _ov.PipPos = new Vector2(1920 - 24 - _ov.PipSize.X, _hud.ShowMap ? RallyHud.PipTop : 140);
 
         // speed lines and the lens flare on the subject of the shot
         if (!shown && !_split)
