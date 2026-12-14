@@ -8,11 +8,13 @@ namespace PartyElephant.Game.Minigames;
 /// Skid marks: dark rubber ribbons on road, boost and icing whenever a tyre slips (lateral slip, a drift, or hard braking with the tyres locking up), a faint
 /// pale scuff on ice. Drifts lay curved paired arcs behind the rear wheels, braking four straight lines that fade in as the tyres lock. Opacity follows the slip
 /// intensity. Strips follow the ground (bank and slope) and live in one ring-buffered MultiMesh (<see cref="RallySprayFx"/>), laid for every kart, so the
-/// marks stay for the whole race and a replay (which drives the same karts) leaves them too. Test hook <c>--rally-no-skid</c>.
+/// marks stay for about a minute (SkidLife) and a replay (which drives the same karts) leaves them too. Test hook <c>--rally-no-skid</c>.
 /// </summary>
 public partial class RallyView
 {
-    private const float SkidStep = 0.55f, SkidLife = 360f;
+    /// <summary>Seconds a mark lasts (it fades over the last 40 %): long enough to read a corner's story, short enough that a dozen karts on the same
+    /// line do not rubber two black bands round the whole lap. A slide leaves rubber from <see cref="SkidSlip"/> rad of slip angle (normal cornering stays clean).</summary>
+    private const float SkidStep = 0.55f, SkidLife = 70f, SkidSlip = 0.24f;
     private int _skidFrameBudget;
     private double _skidLogAt;
 
@@ -39,7 +41,7 @@ public partial class RallyView
                 continue;
             }
             // lateral slip, a drift (with its tier) and hard braking, each as 0..1
-            float slip = Mathf.Clamp((Math.Abs(k.Slip) - 0.16f) / 0.5f, 0f, 1f);
+            float slip = Mathf.Clamp((Math.Abs(k.Slip) - SkidSlip) / 0.45f, 0f, 1f);
             bool drifting = k.State == 1;
             float drift = drifting ? Mathf.Clamp(0.45f + 0.2f * k.Tier, 0f, 1f) : 0f;
             k.SkDriftT = drifting || slip > 0.05f ? k.SkDriftT + fdt : 0f;
