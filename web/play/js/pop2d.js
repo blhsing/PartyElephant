@@ -2,6 +2,7 @@
 // Same interface as pop3d.js. The arena floors, ramps, spirals and the moving hazards are drawn flat; karts carry their balloon count.
 import { drawSanta2D } from './santa.js';
 import { slotInfo, slotMarkerImage } from './widgets.js';
+import { tagOfSlot } from './store.js';
 import { SURF } from './rallytrack.js';
 import { armEndOf, trainCarAngles, pressStamping, popOutline, popOutlineSeed, OUTLINE_ZONE_K } from './popmodel.js';
 
@@ -29,11 +30,11 @@ export function createPop2D(opts) {
   const dot = (c, x, y, r, slot, b) => {
     const s = slotInfo(slot);
     c.fillStyle = s.color; c.strokeStyle = '#3A2348'; c.lineWidth = Math.max(2, r * 0.22);
-    // the slot marker with the player's tag (as on the TV); a numbered disc until the image has loaded
+    // the slot marker with the player's tag (as on the TV); a plain disc with the tag until the image has loaded
     const im = slotMarkerImage(slot);
     if (im.complete && im.naturalWidth) { const d = r * 2.5; c.drawImage(im, x - d / 2, y - d / 2, d, d); }
     else { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.stroke();
-      c.fillStyle = s.textOn; c.font = `700 ${Math.round(r * 1.1)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(s.n), x, y + 1); }
+      c.fillStyle = s.textOn; c.font = `700 ${Math.round(r * 1.1)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(tagOfSlot(slot) ?? s.n), x, y + 1); }
     for (let i = 0; i < Math.min(5, b | 0); i++) { c.fillStyle = s.color; c.beginPath(); c.arc(x - (Math.min(5, b) - 1) * r * 0.35 + i * r * 0.7, y - r * 1.5, r * 0.34, 0, Math.PI * 2); c.fill(); c.stroke(); }
   };
   function render(state) {

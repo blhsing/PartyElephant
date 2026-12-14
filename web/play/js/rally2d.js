@@ -2,6 +2,7 @@
 // player's kart. Same interface as rally3d.js; the screen says "2D view" on it (like the Sizzle 3D diagnostic line).
 import { drawSanta2D } from './santa.js';
 import { slotInfo, slotMarkerImage } from './widgets.js';
+import { tagOfSlot } from './store.js';
 
 const SURF = ['#6B6784', '#EEF6FF', '#CFE3F4', '#8FD8FF', '#FF9FC4', '#FFC93C', '#F4F9FF', '#8A6A4A', '#C9D6DC', '#2E2A3A', '#FF7BAC'];
 const EL_COL = { launchPad: '#FFC93C', boostRing: '#45D6FF', conveyor: '#7A7490', rotatingDisc: '#8E5CF2', movingPlatform: '#FF8A1F', drawbridge: '#9A6A3C', trapdoor: '#15121F', spinBlade: '#F2364B', swingArm: '#F2364B', snowballCannon: '#FFFFFF', icicle: '#BFE9FF', giftBox: '#2EC4B6', boostStrip: '#45D6FF', slowStrip: '#D0487A' };
@@ -25,14 +26,14 @@ export function createRally2D(opts) {
     if (w !== W || h !== H) { W = w; H = h; canvas.width = w; canvas.height = h; }
   }
   const dotShape = (c, x, y, r, slot) => {
-    // the slot marker with the player's tag (as on the TV); a numbered disc until the image has loaded
+    // the slot marker with the player's tag (as on the TV); a plain disc with the tag until the image has loaded
     const im = slotMarkerImage(slot);
     if (im.complete && im.naturalWidth) { const d = r * 2.5; c.drawImage(im, x - d / 2, y - d / 2, d, d); return; }
     const s = slotInfo(slot);
     c.fillStyle = s.color; c.strokeStyle = '#3A2348'; c.lineWidth = Math.max(2, r * 0.22);
     c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); c.stroke();
     c.fillStyle = s.textOn; c.font = `700 ${Math.round(r * 1.1)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(String(s.n), x, y + 1);
+    c.fillText(String(tagOfSlot(slot) ?? s.n), x, y + 1);
   };
   function render(state) {
     const t0 = performance.now();
