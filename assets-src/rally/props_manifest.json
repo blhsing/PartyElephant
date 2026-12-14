@@ -3488,11 +3488,11 @@
     0.442
    ],
    "design_size": [
-    1.6,
-    0.7,
+    2.0,
+    1.1,
     0.45
    ],
-   "attach": "Jingle Pop eggnog slick (projectile type 4): root at the puddle centre, on the ground.",
+   "attach": "Jingle Pop eggnog slick (projectile type 4, PopEggnog.cs): on the ground near the puddle centre, scaled 1.4.",
    "animated": {},
    "animated_objects": [],
    "nodes": {},
