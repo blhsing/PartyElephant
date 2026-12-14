@@ -8,6 +8,7 @@ import { initPhotos, onPhotoChunk, onPhotoAck, resetPhotoTransfers } from './pho
 import { joinScreen, roomScreen, connectScreen, handoffScreen, byeScreen, openBrowserSheet } from './screens-join.js';
 import { makeHeader, makeOverlays, lobbyScreen, waitScreen, playScreen, resultsScreen, podiumScreen, openUplink, rankList, settingsIsOpen, tellSettings } from './screens-game.js';
 import { weScreen, giftGrid } from './screens-we.js';
+import { kartPickScreen } from './pickscreen.js';
 
 const $ = (id) => document.getElementById(id);
 let header, overlays, cur = null, curKey = '';
@@ -27,7 +28,7 @@ function finishedScreen() {
 }
 const SCREENS = {
   room: roomScreen, connect: connectScreen, handoff: handoffScreen, bye: byeScreen, join: joinScreen, lobby: lobbyScreen,
-  wait: waitScreen, play: playScreen, results: resultsScreen, podium: () => podiumScreen(false), we: weScreen, finished: finishedScreen,
+  wait: waitScreen, play: playScreen, results: resultsScreen, pick: kartPickScreen, podium: () => podiumScreen(false), we: weScreen, finished: finishedScreen,
 };
 function pickScreen() {
   if (!S.room && !env.dev) return 'room';
@@ -38,6 +39,8 @@ function pickScreen() {
   if (S.you && S.you.left && S.phase !== 'finished') return 'bye';
   switch (S.phase) {
     case 'lobby': return 'lobby';
+    case 'pick': // kart pick before a kart game's practice (pickscreen.js); a player sitting the round out waits
+      return S.st && S.st.playing && S.st.minigame ? 'pick:' + S.st.minigame.id + ':' + S.st.round : 'wait';
     case 'practice': case 'countdown': case 'playing':
       return S.st && S.st.playing && S.st.minigame ? 'play:' + S.st.minigame.id + ':' + S.st.round : 'wait';
     case 'roundResults': return S.st && S.st.lastResults ? 'results:' + S.st.round : 'wait';
@@ -65,7 +68,7 @@ function render() {
   try { cur.update(); } catch (e) { console.error(e); }
   header.update();
   overlays.update();
-  keepAwake(S.registered && !S.bye && (inMinigame() || (S.phase === 'whiteElephant' && S.we && S.we.turn !== 'done')));
+  keepAwake(S.registered && !S.bye && (inMinigame() || S.phase === 'pick' || (S.phase === 'whiteElephant' && S.we && S.we.turn !== 'done')));
 }
 
 // ---------------------------------------------------------------- messages

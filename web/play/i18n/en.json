@@ -327,6 +327,8 @@
   "toast.settingsChanged": "The host changed the game settings",
   "toast.weNotAllowed": "You cannot do that right now",
   "toast.locked": "Names and characters are locked once the game starts",
+  "toast.pickTaken": "That colour is taken.",
+  "toast.pickInvalid": "Can't pick that now.",
 
   "we.starting": "The gift exchange is about to start…",
   "we.order": "Turn order",
@@ -531,5 +533,26 @@
   "pop.talent.iceRink": "Ice Rink",
   "pop.talent.towHook": "Tow Hook",
   "pop.talent.sootCloud": "Soot Cloud",
-  "pop.talent.switcheroo": "Switcheroo"
+  "pop.talent.switcheroo": "Switcheroo",
+
+  "pick.title": "Pick your kart",
+  "pick.colour": "Colour",
+  "pick.talent": "Talent",
+  "pick.ready": "Ready!",
+  "pick.change": "Change",
+  "pick.waiting": "Waiting for others…",
+  "pick.seconds": "{n} s",
+  "pick.recharge": "All talents recharge in 40 s.",
+  "pick.desc.pop.sugarRush": "1.6 s turbo; ramming a rival steals a balloon.",
+  "pick.desc.pop.groupHug": "Rivals near you swerve into each other for 2 s.",
+  "pick.desc.pop.iceRink": "Drops an ice patch; only you keep your grip.",
+  "pick.desc.pop.towHook": "Reels the aimed rival in; contact steals a balloon.",
+  "pick.desc.pop.sootCloud": "Puffs soot over rivals within 12 m for 3 s.",
+  "pick.desc.pop.switcheroo": "Swap places with the rival you aim at.",
+  "pick.desc.rally.sugarRush": "1.6 s turbo that shoves aside any kart you hit.",
+  "pick.desc.rally.groupHug": "Rivals near you swerve off their line into each other.",
+  "pick.desc.rally.iceRink": "Leaves an ice patch behind you for 8 s.",
+  "pick.desc.rally.towHook": "Hooks the kart ahead (60 m): it slows, you slingshot.",
+  "pick.desc.rally.sootCloud": "Puffs soot over rivals within 12 m for 3 s.",
+  "pick.desc.rally.switcheroo": "Swap places with the kart right ahead, within 30 m."
 }
