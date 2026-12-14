@@ -536,4 +536,52 @@ public class GameHighlightTests
         Assert.InRange(m.At(10.7, 10), 0.35, 1.0);
         Assert.Equal(0.5, new SpeedModel(0.5, 0, 0, true).At(99, 10), 3);
     }
+
+    [Theory]
+    [InlineData(0.9f)]
+    [InlineData(1.3f)]
+    [InlineData(2.0f)]
+    public void A_jump_replay_is_slow_over_the_flight_and_lands_at_full_speed(float airTime)
+    {
+        // the jump event comes on landing (t = 20) with the time in the air as its value
+        var c = new ReplayClip(E(HlKind.Jump, 20, 1, value: airTime), 70, Array.Empty<ReplayFrame>());
+        double slow = ReplayDirector.SlowAt(c);
+        var m = ReplayDirector.SpeedFor(c, ReplayDirector.SlowFactor);
+        Assert.InRange(slow, 20 - airTime, 20 - airTime * 0.4);          // over the flight, past take-off
+        Assert.Equal(ReplayDirector.SlowFactor, m.At(slow, slow), 3);
+        Assert.Equal(1.0, m.At(20, slow), 3);                               // the landing itself at normal speed
+        Assert.Equal(1.0, m.At(20 - 0.05, slow), 3);
+        // other moments keep their slow motion centred on the event
+        var crash = new ReplayClip(E(HlKind.Crash, 20, 1), 70, Array.Empty<ReplayFrame>());
+        Assert.Equal(20, ReplayDirector.SlowAt(crash), 6);
+        Assert.Equal(ReplayDirector.SlowFactor, ReplayDirector.SpeedFor(crash, ReplayDirector.SlowFactor).At(20, 20), 3);
+    }
+
+    [Fact]
+    public void A_camera_holds_near_the_take_off_height_while_its_kart_flies_and_never_jumps()
+    {
+        var h = new AirHold();
+        const double dt = 1 / 60.0;
+        float prev = h.Step(1, 0, false, 0, dt), y = 0, vy = 12, maxRef = 0, maxStep = 0;
+        // take-off at 12 m/s up, 22 m/s^2 gravity, over a gap (the ground drops 3 m halfway), landing on the lower ground
+        bool air = true; int frames = 0;
+        while (air && frames++ < 600)
+        {
+            float y0 = y; vy -= 22f * (float)dt; y += vy * (float)dt;
+            float ground = frames < 30 ? 0 : -3f;
+            if (y <= ground) { y = ground; air = false; }
+            float r = h.Step(1, y, air, ground, dt);
+            maxStep = Math.Max(maxStep, Math.Abs(r - prev) - Math.Abs(y - y0)); prev = r;       // how much faster than the kart itself the reference moved
+            if (air && y > 0) Assert.True(r > -0.05f, $"the lens dove toward the floor of the gap: {r}");     // holds the take-off height over the gap
+            maxRef = Math.Max(maxRef, r);
+        }
+        Assert.False(air);
+        Assert.InRange(maxRef, 0f, 3.3f * 0.45f);           // the kart rose 3.3 m; the reference far less
+        Assert.True(maxStep < 0.12f, $"step {maxStep}");     // never a jump (at most an easing step beyond the kart's own motion), even where the ground dropped away
+        Assert.True(prev - y <= h.MaxAbove + 0.01f, $"{prev - y}");   // dropping below the take-off height, the lens stayed close over the kart
+        for (int i = 0; i < 120; i++) prev = h.Step(1, y, false, y, dt);
+        Assert.Equal(y, prev, 2);                            // back on the kart once landed
+        // a new kart starts afresh
+        Assert.Equal(5f, h.Step(2, 5, false, 5, dt), 3);
+    }
 }

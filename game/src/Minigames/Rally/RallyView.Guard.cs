@@ -38,13 +38,7 @@ public sealed partial class RallyView
     }
 
     /// <summary>The smallest vertical field of view that keeps the subject inside the middle 70 % of the frame height for a lens aimed at <paramref name="look"/>.</summary>
-    private static float KeepInFrameFov(Vector3 cam, Vector3 look, Vector3 subject)
-    {
-        var a = (look - cam); var b = (subject - cam);
-        if (a.LengthSquared() < 0.01f || b.LengthSquared() < 0.01f) return 0;
-        float ang = a.Normalized().AngleTo(b.Normalized());
-        return Math.Min(80f, Mathf.RadToDeg(2f * MathF.Atan(MathF.Tan(ang) / 0.7f)));
-    }
+    private static float KeepInFrameFov(Vector3 cam, Vector3 look, Vector3 subject) => Minigames.Shared.FrameKeep.Fov(cam, look, subject);
 
     /// <summary>The subject the picture is about right now (the highlight shot's, else the director's).</summary>
     private K? GuardSubject(bool hlNow) => hlNow && _hl.Current is { } hs ? Find(hs.Subject) : _dir.Kind == ShotKind.Overview ? OverviewLeader() ?? Find(_dir.Target) : Find(_dir.Target);
@@ -258,19 +252,34 @@ public sealed partial class RallyView
         if (OldCam || _split) return;
         var s = GuardSubject(hlNow);
         if (s is null) { _stHas = false; return; }
-        float y = s.Pos.Y;
-        if (!_stHas || cut || !_camPlaced) { _stY = y; _stId = s.Id; _stHas = true; }
+        float ky = s.Pos.Y;
+        // in the air the lens holds near the take-off height (AirHold) instead of riding up and down with it, so the jump and the drop read on screen
+        float gu = GroundUnder(s), y = _airHold.Step(s.Id, ky, s.State == 2, gu, dt);
+        // a kart dropping below its take-off height: the lens stays up to 4 m over it while its aim follows closer (1.5 m), tilting down after the kart
+        float aimDrop = _airHoldAim.Step(s.Id, ky, s.State == 2, gu, dt) - y;
+        if (!_stHas || cut || !_camPlaced) { _stY = y; _stYr = ky; _stId = s.Id; _stHas = true; }
         else
         {
             // a new subject within the shot (a new leader under the helicopter, a highlight handing back) carries the current offset over and lets it
             // settle, instead of dropping it in one frame
-            if (s.Id != _stId) { _stY = y + (_stY - _stLastY); _stId = s.Id; }
-            _stY += (y - _stY) * Mg.Damp(4f, dt);
+            if (s.Id != _stId) { _stY = y + (_stY - _stLastY); _stYr = ky + (_stYr - _stLastYr); _stId = s.Id; }
+            // in the air the held height is smooth already (AirHold eases every step): a quicker filter, so the lens does not trail a kart dropping below its take-off
+            _stY += (y - _stY) * Mg.Damp(_airHold.Airborne ? 12f : 4f, dt);
+            _stYr += (ky - _stYr) * Mg.Damp(4f, dt);
         }
-        _stLastY = y;
-        float off = _stY - y;
-        pos.Y += off; look.Y += off;
+        _stLastY = y; _stLastYr = ky;
+        float off = _stY - ky, offRaw = _stYr - ky;
+        bool fixedRig = FixedRigOnAir(hlNow);
+        // a fixed rig stays where it stands (its height smoothed as before); its aim holds half as low, as an operator on a tripod tilts after a kart
+        // it cannot keep in a wider lens from so far away. A following rig keeps the held height; the lens widens (KeepInFrameFov) so the kart flies up
+        // through the picture instead of out of it.
+        if (fixedRig) { pos.Y += offRaw; look.Y += 0.5f * (off + aimDrop + offRaw); }
+        else { pos.Y += off; look.Y += off + aimDrop; }
+        _stBelow = _airHold.Airborne ? MathF.Abs(ky - _stY) : 0f;
     }
+    private readonly AirHold _airHold = new() { MaxAbove = 4f }, _airHoldAim = new();
+    private float _stYr, _stLastYr;
+    private float _stBelow;
 
     /// <summary>Pan and tilt are rate-limited (150 degrees per second) except on a cut or a trackside rail camera, which must sweep past a fast kart.</summary>
     private void LimitPan(bool hlNow, bool cut, double dt, Vector3 eye, ref Vector3 lookOut)

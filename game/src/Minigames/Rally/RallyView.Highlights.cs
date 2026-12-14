@@ -6,6 +6,7 @@ using PartyElephant.Core;
 using PartyElephant.Core.Minigames;
 using PartyElephant.Game.Commentary;
 using PartyElephant.Game.Highlights;
+using PartyElephant.Game.Minigames.Shared;
 using SNum = System.Numerics;
 
 namespace PartyElephant.Game.Minigames;
@@ -437,6 +438,7 @@ public partial class RallyView
             _seenSeg = _rd.SegmentIndex;
             _repPeakFx = false;
             _repRigs.Reset();
+            _repHold.Reset(); _repHoldO.Reset();
             _rcPlaced = false;
             var tmp = new HlKartState[_repState.Length];
             clip.Sample(ev.Time, tmp);
@@ -444,8 +446,11 @@ public partial class RallyView
             if (_ov is not null && _rd.Info is { Reel: true } ri) HlReelCard(ri, _rd.SegmentIndex);
             if (_seenSeg > 0) _cutFlash = 1;
         }
-        var sub = ToHlKart(sa.Value);
-        HlKart? other = so is { } os ? ToHlKart(os) : null;
+        // the angle frames the height the kart flies from, not the kart itself (AirHold): the jump rises and drops through the picture
+        float holdY = _repHold.Step(sa.Value.Id, sa.Value.Y, sa.Value.S == 2, GroundBelow(sa.Value), dt);
+        if (seg.Rig is CamRig.Rail or CamRig.LowTight or CamRig.LongLens or CamRig.Crane or CamRig.Finish) holdY = 0.5f * (holdY + sa.Value.Y);       // a fixed rig holds its aim half as low (as live)
+        var sub = ToHlKart(sa.Value with { Y = holdY });
+        HlKart? other = so is { } os ? ToHlKart(os with { Y = _repHoldO.Step(os.Id, os.Y, os.S == 2, GroundBelow(os), dt) }) : null;
         var sf = _scene.StartDir.Normalized();
         var rin = new RigIn(seg.Rig, _rd.SegmentReal, sub, other, ev.Pos, new SNum.Vector3(_repFwd0.X, _repFwd0.Y, _repFwd0.Z), seg.Side, null,
             new SNum.Vector3(_scene.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z), new SNum.Vector3(sf.X, sf.Y, sf.Z), _scene.StartHalf, _scene.GroundY);
@@ -462,17 +467,19 @@ public partial class RallyView
         }
         var look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
         float repFov = FrameFov(pos2, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), pose.Fov);
+        if (AirHold.DefaultFollow < 1f) repFov = Math.Max(repFov, KeepInFrameFov(pos2, _rcPlaced ? _rcLook : look, new Vector3(sa.Value.X, sa.Value.Y + 0.8f, sa.Value.Z)));       // a kart in the air stays in the picture
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = repFov; _rcPlaced = true; }
         else
         {
             _rcPos = pose.PosRate <= 0 || pose.PosRate >= 40 ? pos2 : _rcPos.Lerp(pos2, Mg.Damp(pose.PosRate, dt));
             _rcLook = pose.LookRate >= 40 ? look : _rcLook.Lerp(look, Mg.Damp(Math.Max(pose.LookRate, 3), dt));
-            _rcFov = Mathf.Lerp(_rcFov, repFov, Mg.Damp(4, dt));
+            _rcFov = Mathf.Lerp(_rcFov, repFov, Mg.Damp(repFov > _rcFov && sa.Value.S == 2 ? 9 : 4, dt));
         }
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, up);
         _hud.CamLabel = I18n.T("mgScenes.hl.cam." + seg.Rig);
         _sky.GlobalPosition = _cam.GlobalPosition;
+        if (AirCheck.On) _airCheck.Sample("replay", "HL." + seg.Rig, sa.Value.Id, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.S == 2, GroundBelow(sa.Value), _cam, Hud2D.Size, Age);
         HlReplayTags(dt, ev);
     }
 

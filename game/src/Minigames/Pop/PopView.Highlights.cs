@@ -7,6 +7,7 @@ using PartyElephant.Core.Minigames;
 using PartyElephant.Game.Commentary;
 using PartyElephant.Game.Highlights;
 using PartyElephant.Game.Pop;
+using PartyElephant.Game.Minigames.Shared;
 using SNum = System.Numerics;
 
 namespace PartyElephant.Game.Minigames;
@@ -385,6 +386,7 @@ public partial class PopView
         {
             _seenSeg = _rd.SegmentIndex; segCut = true;
             _repRigs.Reset();
+            _repHold.Reset(); _repHoldO.Reset();
             _repTracks?.Reset();
             _rcPlaced = false;
             _repBad = 0; _repFb = false;
@@ -403,12 +405,14 @@ public partial class PopView
         HlKartState? sa = null, so = null;
         foreach (var s in _repState) { if (s.Id == actor) sa = s; if (s.Id == ev.Other) so = s; }
         if (sa is null) return;
-        var sub = ToHlKart(sa.Value);
-        HlKart? other = so is { } os ? ToHlKart(os) : null;
+        float holdY = _repHold.Step(sa.Value.Id, sa.Value.Y, sa.Value.S == 2, float.NaN, dt);       // the angle frames the take-off height, not the kart in the air (AirHold)
+        if (seg.Rig is CamRig.Rail or CamRig.LowTight or CamRig.LongLens or CamRig.Crane or CamRig.Finish) holdY = 0.5f * (holdY + sa.Value.Y);       // a fixed rig holds its aim half as low
+        var sub = ToHlKart(sa.Value with { Y = holdY });
+        HlKart? other = so is { } os ? ToHlKart(os with { Y = _repHoldO.Step(os.Id, os.Y, os.S == 2, float.NaN, dt) }) : null;
         var rin = new RigIn(seg.Rig, _rd.SegmentReal, sub, other, ev.Pos, new SNum.Vector3(_repFwd0.X, _repFwd0.Y, _repFwd0.Z), seg.Side, null,
             ev.Pos, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sa.Value.X, sa.Value.Z));
         var pose2 = _repRigs.Compute(rin, dt);
-        _repSy = !_rcPlaced ? sa.Value.Y : _repSy + (sa.Value.Y - _repSy) * (NoStab ? 1f : (1f - MathF.Exp(-(float)dt * 3.2f)));
+        _repSy = !_rcPlaced ? holdY : _repSy + (holdY - _repSy) * (NoStab ? 1f : (1f - MathF.Exp(-(float)dt * 3.2f)));
         var subjPt = new Vector3(sa.Value.X, _repSy + 1.2f, sa.Value.Z);
         ProbeSubject(new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.H, "Replay");
         var look = ClampLook(new Vector3(pose2.Look.X, pose2.Look.Y, pose2.Look.Z), subjPt, 3.2f);
@@ -424,13 +428,15 @@ public partial class PopView
         }
         else pos2 = KeepInGlobe(pos2);
 
+        float rfov = pose2.Fov;       // a kart in the air stays in the picture (the angle frames its take-off height)
+        if (sa.Value.Y - holdY > 0.3f && AirHold.DefaultFollow < 1f) rfov = Math.Max(rfov, FrameKeep.Fov(pos2, look, new Vector3(sa.Value.X, sa.Value.Y + 0.8f, sa.Value.Z)));
         bool rcPlacedBefore = _rcPlaced;
-        if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = pose2.Fov; _rcPlaced = true; }
+        if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = rfov; _rcPlaced = true; }
         else
         {
             _rcPos = pose2.PosRate <= 0 || pose2.PosRate >= 40 ? pos2 : _rcPos.Lerp(pos2, Mg.Damp(pose2.PosRate, dt));
             _rcLook = pose2.LookRate >= 40 ? look : _rcLook.Lerp(look, Mg.Damp(Math.Max(pose2.LookRate, 3), dt));
-            _rcFov = Mathf.Lerp(_rcFov, pose2.Fov, Mg.Damp(4, dt));
+            _rcFov = Mathf.Lerp(_rcFov, rfov, Mg.Damp(rfov > _rcFov && sa.Value.S == 2 ? 9 : 4, dt));
         }
 
         if (_hlStats && _rd.Info is { } dbg) Log.Info("pop", $"replay cam rig={seg.Rig} actor=({sa.Value.X:0.0},{sa.Value.Y:0.0},{sa.Value.Z:0.0}) cam=({_rcPos.X:0.0},{_rcPos.Y:0.0},{_rcPos.Z:0.0}) dist={(_rcPos - subjPt).Length():0.0} fov={_rcFov:0}");
@@ -446,8 +452,11 @@ public partial class PopView
             else _repBad += (float)dt;   // a blocked view in a replay is not a reason to cut: the occluder fades
         }
         _hud.CamLabel = I18n.T("mgScenes.hl.cam." + seg.Rig);
+        if (AirCheck.On) _airCheck.Sample("replay", "HL." + seg.Rig, sa.Value.Id, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.S == 2, _scene.HeightAt(sa.Value.X, sa.Value.Z), _cam, Hud2D.Size, Age);
         HlReplayTags(dt, ev);
     }
+
+    private readonly AirHold _repHold = new(), _repHoldO = new();
 
     private static HlKart ToHlKart(HlKartState s) => new(s.Id, new SNum.Vector3(s.X, s.Y, s.Z), s.Pt, s.Sp, s.S, s.Pl);
 

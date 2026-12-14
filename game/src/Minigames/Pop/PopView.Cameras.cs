@@ -5,6 +5,7 @@ using Godot;
 using PartyElephant.Core;
 using PartyElephant.Core.Minigames;
 using PartyElephant.Game.Pop;
+using PartyElephant.Game.Minigames.Shared;
 
 namespace PartyElephant.Game.Minigames;
 
@@ -310,6 +311,10 @@ public partial class PopView
 
         if (follow && _camPlaced && !cut && (pos - _cPos).Length() > 6f) { cut = true; NoteCut($"auto-6m:{(pos - _cPos).Length():0}m/hl={_hl.Current?.No ?? -1}/last={_hlLastShot?.No ?? -1}/slot={_liveMount.Slot}/lift={_liveMount.Lift:0.0}"); _cutFlash = Math.Max(_cutFlash, 0.4f); }   // a rigid mount never moves 6 m in one frame: the shot re-targeted, so cut
         { bool carried = _cutCarry; _cutCarry = cut || !_camPlaced; cut |= carried; }   // a cut is held for two frames: a shot that re-targets one frame after its cut (fallback kart swap, highlight subject) is placed again instead of sliding
+        // a kart in the air flies up through the picture (its camera point holds near the take-off height): the lens widens so it stays in, and the landing too
+        bool airWide = false;
+        if (hasSubject && Find(_fbT > 0 ? _fbId : _dbgTarget) is { } ak && PartyElephant.Game.Highlights.AirHold.DefaultFollow < 1f && ak.State == 2 && ak.Pos.Y - ak.CamPos.Y > 0.3f && statKind is not ("Celebrate" or "Winner" or "Intro"))
+        { fov = Math.Max(fov, FrameKeep.Fov(pos, look, ak.Pos + up * 0.8f)); airWide = true; }
         if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; _cPosV = _cLookV = Vector3.Zero; }
         else
         {
@@ -320,7 +325,7 @@ public partial class PopView
                 _cPos = posRate <= 0 ? _cPos : posRate >= 40 ? pos : SmoothDamp(_cPos, pos, ref _cPosV, Mathf.Clamp(1.05f / posRate, 0.09f, 0.7f), 40f, (float)dt);
                 _cLook = posRate >= 40 && lookRate >= 40 ? look : SmoothDamp(_cLook, look, ref _cLookV, Mathf.Clamp(0.95f / lookRate, 0.07f, 0.5f), 80f, (float)dt);
             }
-            _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(3, dt));
+            _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(airWide && fov > _cFov ? 9 : 3, dt));
         }
         if (hasSubject)
         {
@@ -335,6 +340,7 @@ public partial class PopView
         if ((follow || !wide || statKind == "Overview") && !NoStab && statKind is not ("Celebrate" or "Winner" or "Intro")) StabiliseVertical(ref _cPos, ref _cLook, cut || !_placedBefore, dt); else { _pitchPrev = float.NaN; _camYPrev = float.NaN; }
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
+        if (AirCheck.On && !ReplayShown && Find(_dbgTarget) is { } airK) _airCheck.Sample("live", statKind, airK.Id, airK.Pos, airK.State == 2, _scene.HeightAt(airK.Pos.X, airK.Pos.Z), _cam, Hud2D.Size, Age);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
         if (ReplayShown) _cutWhy.Clear(); else JitterSample(statKind, dt, cut || !_placedBefore);
         FlushCuts(statKind);
@@ -421,6 +427,7 @@ public partial class PopView
 
     private sealed class JitterStat { public int N, Over; public double SumAng, SumY; public readonly List<float> Ang = new(), Y = new(), HfAng = new(), HfY = new(); public readonly List<float> PitchRate = new(), Vy = new(); public float MaxAng, MaxY, MaxRot, MaxMove; }
     private readonly Dictionary<string, JitterStat> _jit = new();
+    private readonly AirCheck _airCheck = new("pop", 0.5f);
     private Vector3 _dbgRawPos, _dbgRawLook, _dbgPrevCorr; private int _dbgTarget, _dbgPrevTarget; private double _dbgShotAge; private int _jWorst;
     private readonly List<Vector3> _hfD = new(); private readonly List<float> _hfY = new();
     private string _jKind = ""; private int _jTgt, _jFb; private float _jMv1;

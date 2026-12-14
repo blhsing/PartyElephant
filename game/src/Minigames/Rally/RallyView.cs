@@ -6,6 +6,7 @@ using Godot;
 using PartyElephant.Core;
 using PartyElephant.Core.Minigames;
 using PartyElephant.Game.Rally;
+using PartyElephant.Game.Minigames.Shared;
 
 namespace PartyElephant.Game.Minigames;
 
@@ -688,6 +689,7 @@ public partial class RallyView : MgView
                 // the pair's middle is kept as a sprung offset from the shot's own kart (Target): when the director pairs it with a new rival mid-shot, the
                 // framing glides over instead of jumping, and the heading follower keeps its state (keyed on the shot's kart, not on the pair)
                 var halfRaw = (t2.Pos - t1.Pos) / 2;
+                if ((t1.State == 2 || t2.State == 2) && PartyElephant.Game.Highlights.AirHold.DefaultFollow < 1f && !cut && _camPlaced && _bT1 == t1.Id) halfRaw.Y = _bHalf.Y;       // a kart in the air does not lift the pair's middle (the lens holds its height, AirHold)
                 if (!cut && _camPlaced && _bT1 == t1.Id && _bHalf.DistanceTo(halfRaw) > 30f) CamCut(ref cut, "battle-pair");        // too far to glide: cut
                 if (cut || !_camPlaced || _bT1 != t1.Id) { _bHalf = halfRaw; _bHalfV = Vector3.Zero; _bT1 = t1.Id; }
                 else Spring(ref _bHalf, ref _bHalfV, halfRaw, 5f, dt, 12f);
@@ -805,7 +807,7 @@ public partial class RallyView : MgView
             _cPos = posRate <= 0 ? _cPos : posRate >= 40 ? pos : _cPos.Lerp(pos, Mg.Damp(posRate, dt));
             if (posRate <= 0 && _dir.Kind == ShotKind.FinishLine) _cPos = pos;
             _cLook = posRate >= 40 && lookRate >= 40 ? look : _cLook.Lerp(look, Mg.Damp(lookRate, dt));
-            _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(fov < _cFov ? 12 : 3, dt));       // zooming in follows quickly, zooming out slowly
+            _cFov = Mathf.Lerp(_cFov, fov, Mg.Damp(fov < _cFov ? (JustLanded ? 3 : 12) : _stBelow > 0.2f ? 9 : 3, dt));       // zooming in follows quickly (gently after a landing), zooming out slowly (quickly for a kart in the air)
         }
         if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
         _cPos.Y = Math.Max(_cPos.Y, _scene.MassFloor(_cPos, 1.2f));
@@ -814,6 +816,7 @@ public partial class RallyView : MgView
         var (eye, lookOut) = Continuity(hlNow, ref cut, dt, _cPos, _cLook);
         if (cut && !cutBefore) { _cPos = eye = pos; _cLook = lookOut = look; _cFov = fov; }       // a jump too big to glide became a cut: the lens takes its new place at once
         LimitPan(hlNow, cut, dt, eye, ref lookOut);
+        if (!_split) { float dip = LandingDip(hlNow, cut, dt); eye.Y += dip; lookOut.Y += dip * 0.6f; }       // the landing thump
         _cEye = eye; _cAim = lookOut;
         var shake = ShakeOffset((eye - lookOut).Length(), _cFov);
         if (!OldCam) { shake *= 0.2f; if (shake.Length() > 0.03f) shake = shake.Normalized() * 0.03f; }       // a few centimetres at most
@@ -824,6 +827,7 @@ public partial class RallyView : MgView
         RallyOcclusion.SetCamera(_cam.GlobalPosition, lookOut);
         GuardEvaluate(dt, hlNow, started);
         _guardWasForced = _guardForced;
+        if (AirCheck.On && !ReplayShown && GuardSubject(hlNow) is { } airK) _airCheck.Sample("live", SpKind(hlNow), airK.Id, airK.Pos, airK.State == 2, GroundUnder(airK), _cam, Hud2D.Size, Age);
         UpdateFade(dt, hlNow);
         if (Args.Has("rally-occ-check") && _scene is not null)
         {
