@@ -236,7 +236,7 @@ public sealed partial class RallyTrackScene
             // so the cells show the section's own surface)
             for (int j = 0; j < b.Length - 1 && sec.Trail == ""; j++)
             {
-                float l0 = b[j], l1 = b[j + 1], lm = (l0 + l1) / 2;
+                float l0 = b[j], l1 = b[j + 1];
                 var surf = sec.Surface;
                 bool edgeCell = j == 0 || j == b.Length - 2;
                 var (col, layer) = PavedCell(surf, i, j, b, s0, s1, main, 0);
@@ -258,16 +258,6 @@ public sealed partial class RallyTrackScene
                     continue;
                 }
                 mesh.Quad(P(m, s0, l0 * h0) + yb, P(m, s0, l1 * h0) + yb, P(m, s1, l1 * h1) + yb, P(m, s1, l0 * h1) + yb, col, false, up);
-                if (surf == RallySurface.Road && !edgeCell && Math.Abs(lm) > 0.2f && Math.Abs(lm) < 0.4f)
-                {
-                    // worn tyre tracks: two darker strips along each lane
-                    var yt = up * 0.012f;
-                    foreach (float tc in new[] { lm - 0.07f, lm + 0.07f })
-                    {
-                        var tcol = new Color("1E1B2B") with { A = 0.62f };
-                        mesh.Quad(P(m, s0, (tc - 0.022f) * h0) + yb + yt, P(m, s0, (tc + 0.022f) * h0) + yb + yt, P(m, s1, (tc + 0.022f) * h1) + yb + yt, P(m, s1, (tc - 0.022f) * h1) + yb + yt, tcol, false, up);
-                    }
-                }
             }
 
             // verge, cornice, slab sides and underside
