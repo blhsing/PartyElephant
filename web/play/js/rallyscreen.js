@@ -9,7 +9,7 @@
 // makeDrive(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
 import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage, drawNameLabel } from './widgets.js';
-import { S, send, slotOf, playerById, players, changed, nameOnlyLabels } from './store.js';
+import { S, send, slotOf, paintOf, playerById, players, changed, nameOnlyLabels } from './store.js';
 import { motion, requestMotion, probeMotion } from './sensors.js';
 import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
@@ -438,23 +438,25 @@ export function makeDrive(mg, helpers = {}) {
       ce: pr.serverOwned && st.serverMe ? st.serverMe.ce || 0 : (k.tp ? k.m.ceilingAt(k.tp) : 0) };
     const om = st.others.sample(now, 100);
     const list = [];
-    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot: slotOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
+    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot: slotOf(id), paint: paintOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
     // victory lap: every other phone's camera rides with the winner; the own kart joins the field
     let myslot = slotOf(S.playerId);
+    let mypaint = paintOf(S.playerId);
     const wo = st.cel >= 0 && st.win >= 0 && st.win !== S.playerId ? om.get(st.win) : null;
     if (wo) {
       const i = list.findIndex((o) => o.id === st.win);
       if (i >= 0) list.splice(i, 1);
-      list.unshift({ id: S.playerId, x: me.x, y: me.y, z: me.z, h: me.psi, s: me.s, car: me.car, slot: myslot, d: 0 });
+      list.unshift({ id: S.playerId, x: me.x, y: me.y, z: me.z, h: me.psi, s: me.s, car: me.car, slot: myslot, paint: mypaint, d: 0 });
       Object.assign(me, { x: wo.x, y: wo.y, z: wo.z, psi: wo.h, pitch: 0, vx: 0, vz: 0, car: wo.car || 0, tier: 0, boost: 0, s: wo.s, ce: 0 });
       myslot = slotOf(st.win);
+      mypaint = paintOf(st.win);
       for (const o of list) o.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2;
       list.sort((a, b) => a.d - b.d);
     }
     st.ownSlot = myslot;
     const roll = touchMode() ? 0 : lands.rollRad();     // the world turns back by the wheel angle: its horizon stays level with the real one
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk }, dt);
+    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk }, dt);
     drawOverlay(now, om);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

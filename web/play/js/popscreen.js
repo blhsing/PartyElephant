@@ -10,7 +10,7 @@
 // makePop(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
 import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage, drawNameLabel } from './widgets.js';
-import { S, send, slotOf, playerById, changed, nameOnlyLabels } from './store.js';
+import { S, send, slotOf, paintOf, playerById, changed, nameOnlyLabels } from './store.js';
 import { motion, requestMotion, probeMotion } from './sensors.js';
 import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
@@ -530,17 +530,19 @@ export function makePop(mg, helpers = {}) {
     const me = { x: sh ? sh.x : k.x, y: sh ? sh.y : k.y, z: sh ? sh.z : k.z, psi: sh ? sh.psi : k.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode, surf: k.surface,
       ...meStatus(sm), id: -1 };
     const om = st.others.sample(now, 100), list = [];
-    for (const [id, o] of om) { const r = rivalState(id, o, slotOf(id)); r.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2; list.push(r); }
+    for (const [id, o] of om) { const r = rivalState(id, o, slotOf(id)); r.paint = paintOf(id); r.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2; list.push(r); }
     list.sort((a, b) => a.d - b.d);
     // victory cruise: every other phone's camera rides with the winner; the own kart (or gremlin) joins the field
     let myslot = slotOf(S.playerId);
+    let mypaint = paintOf(S.playerId);
     const wo = st.cel >= 0 && st.win >= 0 && st.win !== S.playerId ? om.get(st.win) : null;
     if (wo) {
       const i = list.findIndex((o) => o.id === st.win);
       if (i >= 0) list.splice(i, 1);
-      list.unshift({ id: S.playerId, x: me.x, y: me.y, z: me.z, h: me.psi, s: me.s, car: me.car, slot: myslot, b: me.b, iv: me.iv, sh: me.sh, ho: me.ho, gh: me.gh, d: 0 });
+      list.unshift({ id: S.playerId, x: me.x, y: me.y, z: me.z, h: me.psi, s: me.s, car: me.car, slot: myslot, paint: mypaint, b: me.b, iv: me.iv, sh: me.sh, ho: me.ho, gh: me.gh, d: 0 });
       Object.assign(me, { x: wo.x, y: wo.y, z: wo.z, psi: wo.h, pitch: 0, vx: 0, vz: 0, car: wo.car || 0, tier: 0, boost: 0, s: wo.s, b: wo.b ?? 3, iv: wo.iv || 0, gh: wo.gh || 0, sh: wo.sh || 0, mi: 0, ho: wo.ho || 0 });
       myslot = slotOf(st.win);
+      mypaint = paintOf(st.win);
       for (const o of list) o.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2;
       list.sort((a, b) => a.d - b.d);
     }
@@ -548,7 +550,7 @@ export function makePop(mg, helpers = {}) {
     const roll = touchMode() ? 0 : lands.rollRad();     // the world turns back by the wheel angle: its horizon stays level with the real one
     const zr = sm && sm.zr > 0 ? sm.zr : 0;
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, pj: st.pj, bd: st.bd, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, zr }, dt);
+    st.renderer.render({ me, others: list, pj: st.pj, bd: st.bd, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, zr }, dt);
     drawOverlay(now);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();
