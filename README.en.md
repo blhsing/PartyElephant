@@ -232,7 +232,7 @@ comfortably.
 | Tilt&nbsp;/&nbsp;Stick | Glide&nbsp;Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. Both steer the same way in the game. |
 | Stick&nbsp;+&nbsp;shove | Trapdoor&nbsp;Twirl | A floating on-screen stick (touch anywhere and drag) and a **Shove** button: a quick push on the nearest player, with a 2 s cooldown ring. |
 | Stick&nbsp;+&nbsp;charge&nbsp;dash | Bumper&nbsp;Bash | Stick to roll. **Hold** Dash to charge (the ring fills, FULL after 1 s; you roll slower meanwhile) and **release** to launch; a bigger charge hits harder and cools down longer. When a hit pops your ball into the air, the phone shows **Airborne!** and the controls rest until you land. |
-| Drive | Jingle&nbsp;Rally, Jingle&nbsp;Pop | Hold the phone sideways like a steering wheel (either way round) and **turn** it to steer; the picture turns back by the same angle, so its horizon stays level with the real one (the place, buttons and other HUD stay put). Hold the right half of the screen for gas and the left half to brake (reverse from a standstill). Hold both while turning to **drift**: the sparks go blue, gold, then red, and letting go of the brake shoots you out with a boost. Two **item slots** sit in the top-right corner: tap a slot to use that item (Jingle Rally has no items yet). Jingle Pop has a smaller **Talent** button beside them: dimmed while it recharges, its ring filling like a dial, usable again when the ring is full. Phones without motion sensors steer by sliding the right thumb instead. |
+| Drive | Jingle&nbsp;Rally, Jingle&nbsp;Pop | Hold the phone sideways like a steering wheel (either way round) and **turn** it to steer; the picture turns back by the same angle, so its horizon stays level with the real one (the place, buttons and other HUD stay put). Hold the right half of the screen for gas and the left half to brake (reverse from a standstill). Hold both while turning to **drift**: the sparks go blue, gold, then red, and letting go of the brake shoots you out with a boost. Two **item slots** sit in the top-right corner: tap a slot to use that item. Jingle Pop has a smaller **Talent** button beside them: dimmed while it recharges, its ring filling like a dial, usable again when the ring is full. Phones without motion sensors steer by sliding the right thumb instead. |
 
 <p align="center">
   <img src="docs/media/en/phone-glide-pick.jpg" width="240" alt="Glide Academy rules: choose Tilt or Stick">
@@ -399,11 +399,37 @@ starts on pole.
 - **A solid world.** Trees, lamp posts, snowmen and presents by the road are solid, and the swinging arms and spinning
   blades shove a kart aside. Karts are rigid bodies that bump and shove without damage; their bodies squat and bob on
   the suspension after a jump or a hit, a hard T-bone can roll a light car over, and the exhaust is a short, subtle
-  flame. Gift and item boxes vanish when a kart takes one and come back later.
+  flame. Gift and item boxes sit on the road; they vanish when a kart takes one and pop back two seconds later.
 - **Santa's flyover.** Two or three times a race Santa's sleigh flies over the track, the reindeer following one
   another round the turns like a real team, and drops presents on the road ahead; whoever picks one up gets a boost.
 - **Victory lap.** When the race is decided the winner drives on for a victory lap: the TV opens on the driver's face,
   swings around the passing car, then the director moves on before the results.
+- **Items.** Rows of gift boxes across the road hand out one of 18 items into the two slots (the slot spins like a
+  roulette for a second first). What you get depends on your place: the leader gets mostly defence and traps, the
+  back of the field the big catch-up items, and the Snow Owl, which hunts the leader, is rare and never goes to the top
+  four. A hit spins a kart out or slows it, then it is safe from items for a little over a second; a kart in the air,
+  or about to take a jump, is only slowed so nobody is knocked into a ravine. Bots use their items too.
+
+| Item | What it does | Who gets it |
+|---|---|---|
+| Snowball | thrown straight ahead, curving a little toward a kart; spins out the kart it hits | mostly the front |
+| Curling Stone | slides ahead and bounces off the road edges for five seconds | everyone |
+| Snowball Trio | three snowballs orbit the kart and block a hit; throw them one by one | middle |
+| Homing Robin | flies to the kart one place ahead and spins it out | not the leader |
+| Snow Owl | flies down the track, knocking aside anyone in its path, and dives on the leader | rare, 5th place and back only |
+| Candy Cane Boomerang | flies out, hits up to three karts and comes back to you | everyone |
+| Cocoa Turbo | one strong boost | everyone |
+| Triple Cocoa | three boosts | middle and back |
+| Eggnog Slick | a puddle dropped behind you; spins out up to three karts | mostly the front |
+| Prank Present | a fake item box dropped behind; it bursts and bounces the kart up | mostly the front |
+| Jack-in-the-Box | a spring trap dropped behind; it throws the kart high | mostly the front |
+| Pudding Splat | splats the screens of everyone ahead for four seconds | middle and back |
+| Blizzard | everyone else is frosted: slower and a little dizzy for about two seconds | back half only |
+| Shooting Star | five seconds of autopilot at speed, invincible, shoving karts aside | back half only, mostly last |
+| Golden Bell | six seconds of invincibility with a boost, knocking karts aside | back half only |
+| Gift Swap | swaps places with a kart one to three places ahead | rare, back half only |
+| Mistletoe Magnet | tows you toward the kart one place ahead, then slingshots you past | not the leader |
+| Bauble Shield | blocks one hit for twelve seconds | mostly the front |
 
 | Ice patch with a natural edge | Tunnel portal under a hill |
 |---|---|

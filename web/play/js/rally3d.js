@@ -1,7 +1,7 @@
 // Party Elephant phone page: Jingle Rally chase-camera renderer on the shared plain-WebGL module (gl3d.js, also used by
 // sizzle3d.js). Draws the track from the model baked from the track JSON (rallytrack.js: the same samples the server's
 // physics uses), the player's own kart and the nearest rivals as low-poly karts built in code (the Blender glb cars are
-// not wired yet), item boxes, a stable horizon (the camera rolls against the phone's wheel angle) and a few effects.
+// not wired yet), item boxes, the race items in play and the item effects on the karts (rallyitems3d.js), a stable horizon (the camera rolls against the phone's wheel angle) and a few effects.
 // Only the nearest rivals are drawn (no minimap on the phone; the TV broadcast has one). The static track is uploaded in 40 m chunks
 // (gl3d.chunkGeo) and only the chunks inside the view frustum and nearer than the fog's end are drawn (beyond it everything is fog colour);
 // element parts and item boxes are tested against the same frustum. `?nocull` (opts.noCull) draws everything, for comparisons;
@@ -16,7 +16,9 @@ const SURF_IDX_OF = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
 import { WheelTracker, SnowSpray } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
+import { itemBoxSpots, boxDown, boxScale, boxAngles, BOX_SPIN } from './rallyboxes.js';
 import { renderDpr, onResolutionChange } from './gpucaps.js';
+import { createRallyItems3D } from './rallyitems3d.js';
 
 const taken = new Map();       // item box / gift key -> time it was taken (s)
 const smooth01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -452,7 +454,8 @@ export function createRally3D(opts) {
   const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: () => { lowerDpr(); if (opts.onDemote) opts.onDemote(); }, onSlow: opts.onSlow });
   const avatarOf = opts.avatarOf || (() => null);          // player id (-1: this phone's player) -> avatar id
   const santaTeam = full && { ready: () => full.has('sleigh'), scale: full.scaleOf('sleigh'), draw: (team) => full.fitTeam('sleigh', team) };
-  if (full) { meshes.driver = geoMesh(gl, buildDriverGeo()); full.prefetch(['itemBox']); }
+  const boxSpots = itemBoxSpots(model), boxAnim = [];
+  if (full) { meshes.driver = geoMesh(gl, buildDriverGeo()); full.prefetch([...new Set(boxSpots.map((b) => b.key))]); }
   if (gl.isContextLost()) throw new Error('context lost');
 
   let enabled = new Set();
@@ -464,6 +467,7 @@ export function createRally3D(opts) {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib);
   }
   const draw = (m) => { bind(m); gl.drawElements(gl.TRIANGLES, m.count, m.type, 0); };
+  const items = createRallyItems3D(gl, { drawAt, geoMesh });     // the race items and the kart effects (rallyitems3d.js)
 
   const FOG = night ? hex('1B1840') : hex('CFE6FF');
   const LIGHT = v3.norm(night ? [-0.3, 0.8, 0.5] : [0.45, 0.85, 0.35]);
@@ -522,7 +526,7 @@ export function createRally3D(opts) {
 
   /**
    * state: { me: {x,y,z,psi,pitch,vx,vz,car,tier(0..3),boost,s}, others: [{id,x,y,z,h,s,car,slot}], myslot, roll (rad),
-   *          t (s), horizon }
+   *          t (s), horizon, ib (boxes down), pj (items in play) }; me.fx / others[].fx: the item effect bits (rallyitems.js FX)
    */
   function render(state, dt) {
     if (destroyed || lost) return;
@@ -550,6 +554,8 @@ export function createRally3D(opts) {
       if (gu != null && camPos[1] < gu + 1.1) camPos[1] = gu + 1.1;
     }
     const at = [me.x + fx * 5, cam.y + 1.3 + (me.pitch || 0) * 3, me.z + fz * 5];
+    const shk = items.shake(state, Math.min(dt, 0.1));                          // a small shake when an item hits my kart
+    if (shk) for (let i = 0; i < 3; i++) { camPos[i] += shk[i]; at[i] += shk[i] * 0.4; }
     // stable horizon: roll the camera by the phone's wheel angle (clockwise positive), so the picture turns back by exactly that
     // angle about the screen centre and its horizon stays level with the real one (the HUD is not part of this canvas)
     const roll = state.horizon === false ? 0 : Math.max(-Math.PI, Math.min(Math.PI, state.roll || 0));
@@ -600,20 +606,24 @@ export function createRally3D(opts) {
       return q >= 1 ? 1 : smooth01(q) * (1 + 0.25 * Math.sin(Math.PI * q));
     };
 
-    // item boxes near the kart
-    const boxes = model.data.itemBoxes;
-    for (let i = 0; i < boxes.length; i++) {
-      const b = boxes[i];
-      if (!b._p) { const p = model.positionAt(model.sAtU(b.u), b.lateral * model.Half[Math.min(model.count - 1, Math.floor(model.sAtU(b.u) / (model.length / model.count)))]); b._p = p; }
-      const p = b._p;
-      if (Math.abs(p.x - me.x) > 150 || Math.abs(p.z - me.z) > 150) continue;
-      if (cull && !sphereVisible(cull, p.x, p.y + 1.3, p.z, 1.3)) continue;
+    // item boxes near the kart (rallyboxes.js): seated on the road and tilted to it, a slow turn about the road normal, a contact shadow;
+    // the sim's `ib` says which are down (a quick bulge and shrink when taken, a pop with overshoot when back), as on the TV
+    for (const b of boxSpots) {
+      if (Math.abs(b.x - me.x) > 150 || Math.abs(b.z - me.z) > 150) continue;
+      if (cull && !sphereVisible(cull, b.x, b.y + 0.6, b.z, 1)) continue;
+      const sc = boxScale(boxAnim, b.i, boxDown(state.ib, b.i), state.t);
+      if (sc < 0.01) continue;
       seen.boxes++;
-      const a = state.t * 1.6 + i;
-      const ts = takeScale('b' + i, p.x, p.y + 0.6, p.z, 1.7, state.t, 6);
-      if (ts < 0.01) continue;
-      const bp = [p.x, p.y + 0.75 + (0.5 + 0.5 * Math.sin(a * 1.5)) * 0.07, p.z];
-      if (!(full && full.fit('itemBox', bp, a, 0.08, 1.3 * ts))) drawAt(meshes.box, bp, a, 0.08, ts, neutral);   // just clear of the road, as on the TV
+      const n = b.n, g = [b.x + n[0] * 0.04, b.y + n[1] * 0.04, b.z + n[2] * 0.04];
+      const flat = boxAngles(b, 0), ang = boxAngles(b, state.t * BOX_SPIN + b.i * 1.3);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      drawAt(meshes.shadow, g, flat.yaw, flat.pitch, [0.66 * sc, 1, 0.37 * sc], { a: [0.02, 0.02, 0.06], b: [0.02, 0.02, 0.06] }, 1, 0.3, flat.roll);
+      gl.depthMask(true); gl.disable(gl.BLEND);
+      const base = [b.x - n[0] * 0.01, b.y - n[1] * 0.01, b.z - n[2] * 0.01];
+      if (!(full && full.fit(b.key, base, ang.yaw, ang.pitch, sc, { roll: ang.roll }))) {
+        const h = 0.46 * sc;            // the light cube is 1.3 m, centred: scaled to the GLB's 0.92 m and lifted onto the road
+        drawAt(meshes.box, [base[0] + n[0] * h, base[1] + n[1] * h, base[2] + n[2] * h], ang.yaw, ang.pitch, 0.7 * sc, neutral, 0, 1, ang.roll);
+      }
     }
 
     // Santa's sleigh and the presents he drops (santa.js, at the server tick of the shown kart)
@@ -656,6 +666,7 @@ export function createRally3D(opts) {
     };
     const wdt = Math.min(dt, 0.1);
     const drawKart = (kt, own) => {
+      if (items.hidden(kt, state.t)) return;                         // blinking after an item hit
       const c = slotCol(kt.slot);
       const L = CAR_LOOK[kt.car] || CAR_LOOK[0];
       const pitch = kt.pitch || 0;
@@ -690,6 +701,7 @@ export function createRally3D(opts) {
     }
     drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot }, true);
     project(me.x, me.y + 2.8, me.z, -1, 0, true);
+    items.draw(state, { U, vis: (x, y, z, r) => Math.hypot(x - me.x, z - me.z) - r < fogFar && (!cull || sphereVisible(cull, x, y, z, r)) });
 
     // snow thrown up by the wheels: own kart and the nearest rivals (one pooled point draw)
     {
@@ -766,7 +778,7 @@ export function createRally3D(opts) {
     resetCamera() { cam.init = false; },
     stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
       chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, propChunks: seen.propChunks, tris: seen.tris, trisTotal: meshes.track.tris + meshes.props.tris, verts: seen.verts, vertsTotal: meshes.track.verts + meshes.props.verts, spray: spray.drawn, els: seen.els, boxes: seen.boxes, cull: !noCull,
-      models: full ? full.stats() : { mode: 'light' } }),
+      models: full ? full.stats() : { mode: 'light' }, items: items.stats() }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() {
       destroyed = true; if (ro) ro.disconnect(); offRes();

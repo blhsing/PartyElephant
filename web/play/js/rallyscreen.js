@@ -2,10 +2,13 @@
 // lock: the screen is turned to however the phone is held, drivepad.js, so it also works in the Wi-Fi sign-in popup).
 //   - input (drivepad.js): turn the phone like a steering wheel (level = straight ahead; the world view turns back by the same
 //     angle, so the horizon stays level), hold the right half for gas and the left half for brake (both while steering: drift),
-//     two item slots top right (empty: Rally has no items yet; the taps still send C / E), auto-accelerate, touch-steer
+//     two item slots top right (slot 1 sends C: the first ready item; slot 2 sends E), auto-accelerate, touch-steer
 //     fallback only without motion sensors, keyboard
 //   - view: the server's `view` stream -> own-kart prediction + interpolated rivals -> chase camera (rally3d.js) or the
 //     2D fallback (rally2d.js), HUD (place, lap, speed / boost meter, drift sparks, wrong way, respawn)
+//   - items (rallyitems.js): the held items in the slots (glyph, name, charges, the roulette spin), haptics and flashes from what changed
+//     between two views (used, hit, splat, frost, warnings), the pudding splat over the screen, the robin / owl warning with a red edge,
+//     the Shooting Star's autopilot hint; the items in play and the kart effects are drawn by rally3d.js (rallyitems3d.js)
 // makeDrive(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
 import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage, drawNameLabel } from './widgets.js';
@@ -18,6 +21,7 @@ import { TrackModel, mirrorTrack, SURF } from './rallytrack.js';
 import { CARS } from './rallykart.js';
 import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial } from './rallydrive.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
+import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN } from './rallyitems.js';
 
 const DATA = (id) => new URL('../data/rally/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -66,13 +70,14 @@ export function makeDrive(mg, helpers = {}) {
   const fill = h('i.ra-fill'), boostFill = h('i.ra-boostfill');
   const sparks = [0, 1, 2].map((i) => h('i.ra-spark.s' + (i + 1)));
   const meter = h('div.ra-meter', h('div.ra-bar', fill, boostFill), h('div.ra-sparks', sparks), h('div.ra-speed', speedNum, speedUnit));
-  // the same top-right cluster as Jingle Pop's: two item slots (empty: Rally has no items yet) and the talent (hidden: the view has no talent yet)
+  // the same top-right cluster as Jingle Pop's: two item slots (rallyitems.js slotLook) and the talent (hidden: the view has no talent yet)
   const items = makeItemCluster({ labels: { item: t('rally.item'), talent: t('rally.talent') }, onTap: () => vibrate('tap', 0.5) });
   const gearBtn = h('button.ra-mini.gear', { type: 'button', 'aria-label': t('rally.menu.title') }, icon('gear'));
   // FrameWatch with a manual Graphics choice: a small hint (tap: settings), never a forced change
   const slowHint = h('button.ra-slowhint', { type: 'button' }, icon('gfx'), h('span', t('gfx.slowHint'))); slowHint.hidden = true;
   const count = h('div.ra-count');
   const diag = h('div.ra-diag');
+  const warnEl = h('div.ri-warn'); warnEl.hidden = true;     // robin / owl after me, a Star or Bell kart near
   const card = h('div.ra-card'); card.hidden = true;
   const finishEl = h('div.ra-finish'); finishEl.hidden = true;
   const readyBtn = btn({ label: '', kind: 'cream', cls: 'ready', small: true, block: false, quiet: true, onclick: () => { const r = !(S.you && S.you.ready); send({ t: 'ready', ready: r }); play(r ? 'ready' : 'tap', 0.8); vibrate('tap'); } });
@@ -80,7 +85,7 @@ export function makeDrive(mg, helpers = {}) {
   const practice = h('div.ra-practice', rulesBtn, readyBtn);
   let rules = null;
   const root = h('div.ra-root', stage, over, zoneL, zoneR,
-    h('div.ra-hud', posEl, lapEl, h('div.ra-topbtns', gearBtn, slowHint), h('div.ra-topmid', banner, practice), meter, items.el, count, finishEl, diag),
+    h('div.ra-hud', posEl, lapEl, h('div.ra-topbtns', gearBtn, slowHint), h('div.ra-topmid', banner, practice), meter, items.el, warnEl, count, finishEl, diag),
     card);
   root.setAttribute('data-scheme', 'drive');
   const el = h('div.screen.play.ra-screen', { 'data-scheme': 'drive' }, root);
@@ -201,6 +206,26 @@ export function makeDrive(mg, helpers = {}) {
     diag.textContent = t('rally.view2d', { why });
   }
 
+  // ------------------------------------------------------------ items: haptics, flashes and sounds from what changed between two views
+  function itemFeedback(me, prev, now) {
+    if (me.sx > 0) { if (!(st.sx > 0) || !st.splat) st.splat = { blobs: splatBlobs((now | 0) + 1, over.width / Math.max(1, over.height) || 2), at: now }; st.sx = me.sx; st.sxAt = now; } else st.sx = 0;
+    for (const e of itemEvents(me, prev)) {
+      switch (e) {
+        case 'use': vibrate('itemUse', 0.8); play('tap', 0.7); break;
+        case 'roll': play('tap', 0.5); break;
+        case 'land': vibrate('tick', 0.4); play('ready', 0.45); break;
+        case 'hit': vibrate('hit', 1); flash('#F2364B', 0.8); play('hit', 0.7); break;
+        case 'launch': vibrate('bump', 1); break;
+        case 'splat': vibrate('hit', 0.6); play('hit', 0.4); break;
+        case 'frost': vibrate('bump', 0.7); flash('#8FD8FF', 0.8); break;
+        case 'robin': case 'owl': vibrate('warning', 1); play('tap', 0.8); break;
+        case 'star': case 'bell': vibrate('boost', 1); flash('#FFC93C', 0.7); play('go', 0.6); break;
+        case 'shieldOn': flash('#8FD8FF', 0.5); break;
+        default: break;
+      }
+    }
+  }
+
   // ------------------------------------------------------------ the controller the page calls
   const ctl = {
     el,
@@ -217,6 +242,8 @@ export function makeDrive(mg, helpers = {}) {
       if (!st.full && S.st && S.st.minigame) { /* first message was missed: ask nothing, the server resends on reconnect */ }
       st.serverMe = v.me;
       st.cel = v.cel != null && v.cel >= 0 ? v.cel : -1; st.win = v.w != null ? v.w : -1;
+      st.ib = v.ib; st.pj = v.pj;
+      itemFeedback(v.me, st.prevMe, now); st.prevMe = v.me;
       st.others.feed(v, now);
       st.predictor.rttMs = (S.conn && S.conn.rtt) || st.predictor.rttMs;
       st.predictor.onServer(v.me, v.k, now);
@@ -306,6 +333,25 @@ export function makeDrive(mg, helpers = {}) {
   }
 
   // ------------------------------------------------------------ HUD
+  const glyph = (name, bg) => h('span.po-ic', { style: { background: bg } }, icon(name));
+  function paintSlots(sm, now) {
+    const spinning = sm.it[2] > 0 || sm.it[5] > 0;
+    const key = sm.it.join(',') + '|' + getLang();
+    if (key === items.el.dataset.k && !spinning) return;
+    items.el.dataset.k = key;
+    for (let n = 0; n < 2; n++) {
+      const sl = items.slots[n], L = slotLook(sm.it, n, now);
+      if (L.empty) { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
+      else {
+        const g = glyph(L.icon, L.bg); if (L.spin) g.classList.add('spin');
+        sl.glyph.replaceChildren(g); sl.name.textContent = L.spin ? '?' : t(L.key);
+      }
+      sl.charge.textContent = L.charge;
+      sl.el.classList.toggle('empty', L.empty); sl.el.classList.toggle('dim', L.dim && !L.empty);
+      const rl = sm.it[n * 3 + 2], was = sl.rl || 0; sl.rl = rl;
+      if (was > 0 && rl <= 0 && !L.empty) { sl.el.classList.remove('land'); void sl.el.offsetWidth; sl.el.classList.add('land'); setTimeout(() => sl.el.classList.remove('land'), 450); }   // the roulette stopped: a pop
+    }
+  }
   function hud(now) {
     const sm = st.serverMe, k = st.predictor && st.predictor.kart;
     if (!sm || !k) { return; }
@@ -329,6 +375,7 @@ export function makeDrive(mg, helpers = {}) {
     if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); if (wp) who = st.win; text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; } else
     if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; }
     else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; }
+    else if (sm.fx & FX.star) { text = t('rally.autopilot'); cls = 'good'; }      // the Shooting Star: the server steers
     else if (sm.wr) { text = '⚠ ' + t('rally.wrongWay') + ' ⚠'; cls = 'bad'; }
     else if (now - st.giftAt < 1200) { text = t('rally.santaGift'); cls = 'good'; }
     else if (now - st.santaAt < 3000) { text = t('rally.santa'); cls = 'good'; }
@@ -342,7 +389,17 @@ export function makeDrive(mg, helpers = {}) {
       if (done) { finishEl.replaceChildren(h('b', t('rally.finished', { n: sm.pl })), h('span', t('rally.watch'))); play('ready'); confetti(24); }
     }
     root.classList.toggle('wrong', !!sm.wr);
-    // the item slots stay empty (Rally items come in a later step); the talent button follows the view (none yet: hidden)
+    // the two item slots: the held item (glyph, name, charges), the roulette spinning while it runs
+    paintSlots(sm, now);
+    // warnings: a homing robin or the Snow Owl after me (red edge, its glyph), a Shooting Star / Golden Bell kart near (orange)
+    const wk = sm.wn & WN.owl ? 'owl' : sm.wn & WN.robin ? 'robin' : sm.wn & WN.star ? 'star' : '';
+    if (warnEl.dataset.k !== wk + getLang()) {
+      warnEl.dataset.k = wk + getLang(); warnEl.hidden = !wk;
+      warnEl.className = 'ri-warn' + (wk === 'star' ? ' soft' : '');
+      if (wk) warnEl.replaceChildren(h('span.po-ic', { style: { background: wk === 'owl' ? '#C6B0FB' : wk === 'robin' ? '#FFE59A' : '#E24BD6' } }, icon(wk === 'star' ? 'star' : wk)), h('b', t(wk === 'owl' ? 'rally.warnOwl' : wk === 'robin' ? 'rally.warnRobin' : 'rally.warnStar')));
+    }
+    root.classList.toggle('ri-danger', (sm.wn & (WN.robin | WN.owl)) !== 0);
+    // the talent button follows the view (none yet: hidden)
     paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(icon('star')); items.talent.name.textContent = ''; void id; }, getLang());
   }
 
@@ -376,6 +433,12 @@ export function makeDrive(mg, helpers = {}) {
       }
       octx.globalAlpha = 1;
     }
+    // pudding splat over my screen (Pudding Splat): fades out in its last second
+    if (st.sx > 0 && st.splat) {
+      const left = st.sx - (now - st.sxAt) / 1000;
+      if (left > 0) drawSplat(octx, W, H, st.splat.blobs, Math.min(1, left), (now - st.splat.at) / 1000);
+      else { st.sx = 0; st.splat = null; }
+    } else st.splat = null;
     // speed lines while boosting
     const k = st.predictor && st.predictor.kart;
     if (k && k.boostTicks > 0) {
@@ -425,18 +488,18 @@ export function makeDrive(mg, helpers = {}) {
     st.pitch += (pitchT - st.pitch) * 0.25;
     const sCode = pr.serverOwned && st.serverMe ? st.serverMe.s : !k.grounded ? 2 : k.drifting ? 1 : 0;
     const me = { x: sh ? sh.x : k.x, y: sh ? sh.y : k.y, z: sh ? sh.z : k.z, psi: sh ? sh.psi : k.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode, surf: k.surface,
-      ce: pr.serverOwned && st.serverMe ? st.serverMe.ce || 0 : (k.tp ? k.m.ceilingAt(k.tp) : 0) };
+      ce: pr.serverOwned && st.serverMe ? st.serverMe.ce || 0 : (k.tp ? k.m.ceilingAt(k.tp) : 0), fx: st.serverMe ? st.serverMe.fx | 0 : 0, tg: st.serverMe ? st.serverMe.tg : null };
     const om = st.others.sample(now, 100);
     const list = [];
-    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot: slotOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
+    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, fx: o.fx | 0, tg: o.tg, slot: slotOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
     // victory lap: every other phone's camera rides with the winner; the own kart joins the field
     let myslot = slotOf(S.playerId);
     const wo = st.cel >= 0 && st.win >= 0 && st.win !== S.playerId ? om.get(st.win) : null;
     if (wo) {
       const i = list.findIndex((o) => o.id === st.win);
       if (i >= 0) list.splice(i, 1);
-      list.unshift({ id: S.playerId, x: me.x, y: me.y, z: me.z, h: me.psi, s: me.s, car: me.car, slot: myslot, d: 0 });
-      Object.assign(me, { x: wo.x, y: wo.y, z: wo.z, psi: wo.h, pitch: 0, vx: 0, vz: 0, car: wo.car || 0, tier: 0, boost: 0, s: wo.s, ce: 0 });
+      list.unshift({ id: S.playerId, x: me.x, y: me.y, z: me.z, h: me.psi, s: me.s, car: me.car, fx: me.fx, slot: myslot, d: 0 });
+      Object.assign(me, { x: wo.x, y: wo.y, z: wo.z, psi: wo.h, pitch: 0, vx: 0, vz: 0, car: wo.car || 0, tier: 0, boost: 0, s: wo.s, ce: 0, fx: wo.fx | 0 });
       myslot = slotOf(st.win);
       for (const o of list) o.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2;
       list.sort((a, b) => a.d - b.d);
@@ -444,7 +507,7 @@ export function makeDrive(mg, helpers = {}) {
     st.ownSlot = myslot;
     const roll = touchMode() ? 0 : lands.rollRad();     // the world turns back by the wheel angle: its horizon stays level with the real one
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer }, dt);
+    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, ib: st.ib, pj: st.pj }, dt);
     drawOverlay(now, om);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

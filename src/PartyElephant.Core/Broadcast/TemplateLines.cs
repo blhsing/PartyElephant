@@ -55,6 +55,11 @@ public static class TemplateLines
         ["rally.fell"] = ["{name}飛出賽道了！等小精靈接回來！", "啊！{name}掉下去了！好可惜！", "{name}衝過頭掉出去了！"],
         ["rally.santaStart"] = ["呵呵呵！聖誕老公公駕著雪橇飛過來了！", "抬頭看！馴鹿拉著雪橇從天上飛過，禮物要掉下來囉！"],
         ["rally.santaGift"] = ["{name}撿到聖誕老公公的禮物，加速衝出去！", "{name}接住天上掉下來的禮物！"],
+        ["rally.itemHit"] = ["{name}被道具打中，原地轉圈圈！", "砰！{name}中招了！", "{name}被打個正著，速度掉下來了！"],
+        ["rally.itemUse"] = ["{name}出招了！大絕招來囉！", "{name}放出秘密武器！"],
+        ["rally.owlDive"] = ["雪鴞俯衝！領先的{name}被擊中了！", "小心頭上！雪鴞一口氣撲向{name}！"],
+        ["rally.swap"] = ["交換禮物！{name}瞬間換到別的位置！", "{name}用交換禮物，名次大洗牌！"],
+        ["rally.block"] = ["{name}的護盾擋下來了！", "擋住了！{name}毫髮無傷！"],
         ["rally.idle"] = ["小提醒：轉彎時同時按油門和煞車，就會漂移喔！", "漂移放開的時候會加速，記得抓時機！", "別貼著邊邊跑，掉下去會浪費好幾秒！"],
 
         ["pop.start"] = ["叮噹爆爆樂開打！守好你的三顆氣球！", "氣球大戰開始！戳破別人，保護自己！"],
@@ -134,6 +139,11 @@ public static class TemplateLines
         ["rally.fell"] = ["{name} flies off the track! The elves are coming!", "Oh! {name} has fallen off! So close!", "{name} overcooks it and drops off the edge!"],
         ["rally.santaStart"] = ["Ho ho ho! Santa's sleigh is flying over the track!", "Look up! The reindeer are pulling Santa across the sky, and the presents are coming down!"],
         ["rally.santaGift"] = ["{name} grabs one of Santa's presents and rockets away!", "{name} catches a present straight from the sky!"],
+        ["rally.itemHit"] = ["{name} gets hit and spins out!", "Bang! {name} takes an item!", "Direct hit on {name}, the speed is gone!"],
+        ["rally.itemUse"] = ["{name} unleashes a big one!", "{name} fires off the secret weapon!"],
+        ["rally.owlDive"] = ["The Snow Owl dives! The leader {name} is hit!", "Look out above! The owl swoops onto {name}!"],
+        ["rally.swap"] = ["Gift Swap! {name} trades places in a flash!", "{name} swaps a gift and the order is shuffled!"],
+        ["rally.block"] = ["{name}'s shield takes it!", "Blocked! {name} is untouched!"],
         ["rally.idle"] = ["Tip: hold gas and brake while turning to drift!", "Let go of a drift to get a boost, so time it well!", "Keep off the edges, a fall costs you seconds!"],
 
         ["pop.start"] = ["Jingle Pop is on! Guard your three balloons!", "Balloon battle begins! Pop theirs, protect yours!"],

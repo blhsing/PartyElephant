@@ -19,7 +19,7 @@ public partial class JingleRally
         return m.SpeedProfile(aLat, vTop, 13f, 6f);
     }
 
-    public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
+    private PlayerInput BotDrive(int playerId, Random rng, BotSkill level)
     {
         if (!Index.TryGetValue(playerId, out int i)) return PlayerInput.Idle;
         var k = _k[i];

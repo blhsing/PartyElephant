@@ -51,8 +51,8 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
    while steering for the drift (A + B). Multi-touch through touch events: each finger counts on the area it went down on (`holdArea`), so
    gas can be held with one thumb while the other taps an item; mouse and pen use pointer events (desktop tests).
 4. **Items.** Two item slots in the top-right corner (`makeItemCluster`): slot 1 sends C, slot 2 sends E (`Buttons.E` = 16). A touch on a
-   slot (or on the talent) is never gas or brake. In Rally the slots are drawn empty (no items yet; the taps still reach the
-   `OnItemPressed(i, slot)` hook). The **talent** (D) is a smaller button left of the slots, mode-agnostic (`talentDial`: the view's
+   slot (or on the talent) is never gas or brake. In Rally the slots show the held items (glyph, name, charges, the roulette
+   spinning: `rallyitems.js slotLook`; see "Items on the phone" under "Phone side"). The **talent** (D) is a smaller button left of the slots, mode-agnostic (`talentDial`: the view's
    `tal` / `tc`): hidden (no gap) when there is no talent (Rally's view has none yet; a Pop gremlin or knocked-out kart), otherwise shown;
    while it recharges it is dimmed, taps are ignored and its border fills clockwise from 12 o'clock like a dial; a full ring is ready.
 5. **Removed:** the bottom ITEM / TALENT buttons, the calibration card and Re-centre button, the "Keep the horizon level" and
@@ -134,7 +134,59 @@ these kinds wired in and the significance above is a suggestion.
 
 `ApplyBoost(playerId, seconds, strength)`, `ApplySpin(playerId, ...)`, the virtual `OnItemPressed` / `OnTalentPressed`, the public read-out
 `GetKart(playerId)` (position, velocity, place, state), `Model` (the baked track: item boxes are in `Model.Data.ItemBoxes`), and the
-`Buttons.C/D` edges. Items and talents themselves are not implemented.
+`Buttons.C/D/E` edges. Talents are not implemented here.
+
+## Items
+
+Code: `Core/Minigames/Rally/JingleRally.Items.cs` (`RallyItems` table, boxes, use, projectiles, hits, wire) and
+`JingleRallyBots.Items.cs` (bots' item use, wrapped around `BotDrive`). On by default; `RallyOptions.Items = false` leaves them out
+(old physics tests). Deterministic: no RNG, every draw is `Trait(kart, sequence)`; fixed 60 Hz.
+
+- **Boxes**: every `itemBoxes` entry of every piece (main loop first, then each route piece: the order of `RallyFrame.Ib`). Picked up
+  within 1.9 m when a slot is free (event `item`, p kart, v item); back after 2 s. The slot spins a 1-s roulette (`RouletteTicks` 60)
+  before the item can be used. C uses slot 1, E slot 2; slot 2 moves up when slot 1 empties. Triple Cocoa and the Snowball Trio have 3 charges.
+- **Odds** by place (`RallyItems.Odds`, columns front / second / third / back quarter of the racing field; weights):
+
+| Item | Front | 2nd | 3rd | Back | Effect |
+|---|---|---|---|---|---|
+| snowball | 16 | 14 | 9 | 5 | thrown at v+32 m/s, 1.8 s, mild homing; spin 0.9 s, keeps 70 % speed |
+| curlingStone | 8 | 10 | 8 | 5 | slides 5 s, bounces off the road edges up to 6 times; spin 1.0 s, 65 % |
+| snowballTrio | 6 | 8 | 7 | 4 | 3 snowballs orbit (each blocks a hit), thrown one by one |
+| robin | 0 | 7 | 10 | 10 | homes on the kart one place ahead (within 200 m); spin 1.1 s, 60 % |
+| snowOwl | 0 | 0 | 2 | 4 | never to places 1 to 4 or fields under 5; flies the main loop at 62 m/s knocking karts in its path, dives on the leader (spin 1.6 s, 40 %, launched); event `owlDive` |
+| candyCane | 6 | 8 | 8 | 6 | boomerang: out 0.8 s, back to the owner, hits up to 3 karts; event `catch` |
+| cocoaTurbo | 10 | 12 | 10 | 8 | boost 1.6 s |
+| tripleCocoa | 0 | 5 | 10 | 12 | 3 boosts of 1.0 s |
+| eggnogSlick | 16 | 10 | 5 | 2 | dropped 3 m behind, r 2.3 m, up to 3 hits; spin 0.9 s, 80 % |
+| prankPresent | 12 | 8 | 4 | 2 | decoy box dropped behind; spin 1.0 s, 60 %, launched 3.5 |
+| jackInBox | 10 | 7 | 4 | 2 | spring trap dropped behind; launched 10 |
+| puddingSplat | 0 | 4 | 7 | 7 | splats every kart ahead within 300 m for 4 s (phone overlay; bots wobble); event `splat` |
+| blizzard | 0 | 0 | 3 | 5 | every other kart frosted 1.8 s (sticky) and a short dizzy spin; event `frost` |
+| shootingStar | 0 | 0 | 4 | 11 | 5 s autopilot on the racing line, invincible, shoves karts aside |
+| goldenBell | 0 | 0 | 4 | 8 | 6 s invincible with a boost, shoves karts aside |
+| giftSwap | 0 | 0 | 2 | 3 | swaps places with a kart 1 to 3 places ahead within 90 m; event `swap` |
+| mistletoe | 0 | 4 | 8 | 8 | tows toward the kart one place ahead for up to 2.4 s, then a slingshot boost; event `slingshot` |
+| baubleShield | 14 | 8 | 3 | 2 | blocks one hit for 12 s; event `block` |
+
+  The robin, swap and mistletoe never go to the leader. Measured share (8 karts): defence 59 % for 1st, 12 % for last; catch-up 0 % for 1st, 65 % for last.
+- **Hits**: spin and speed loss as above, then 1.25 s of item immunity (`InvulnTicks` 75 after the spin) and a short dizzy phase in which
+  the kart is kept on the road and its heading eased back down the road. A kart in the air or within 110 m before a jump is only slowed
+  (keeps 96 %, no spin, no launch), and the frost thaws within 220 m of a jump, so items never knock anyone into a ravine.
+- **Events**: `itemUse` (p user, q target or null, v item, r range m) and `itemHit` (p victim, q attacker, v item, r range m), plus
+  `item`, `owlDive`, `swap`, `block`, `frost`, `splat`, `catch`, `slingshot`. `FrameEvent.R` is new (omitted when null).
+- **Wire**: `RallyFrame.ib` (down boxes, 30-bit words), `pj` (projectiles and traps `{ty, o, x, y, z, h, a, tg?}`), per kart `fx`
+  (bits: 1 shield, 2 bell, 4 star, 8 frost, 16 splat, 32 tow, 64 immune, 128 dizzy, 1024 launched, 2048 item boost, orbit count in bits
+  8 and 9), `it` (slot-1 item), `tg` (tow target). Phone `me.it` = [item, charges, roulette ticks] x 2, `fx`, `sx` (splat s), `wn`
+  (warning: 1 robin, 2 owl, 4 star or bell near), `tg`; `near[].fx/tg`; `pj` within 90 m; `ib`.
+- **Bots** use an item after a patience of (9 + 5 trait) s times their reaction (Easy 2.2, Normal 1.3, Hard and Expert 0.9) or earlier when
+  it fits: throws with a target in range, boosts on a straight, traps with a rival close behind (never before a jump), the shield when
+  something is incoming. 8 bots in 90 s: about 58 pickups, 57 uses, 38 hits.
+- **Broadcast**: `EventFeed` scores `itemHit` (owl 0.75, swap 0.55, jack/prank/star/bell 0.45, else 0.35), `itemUse` (big items 0.4),
+  `owlDive`, `swap`, `block`; host lines in `TemplateLines` (`rally.itemHit`, `rally.itemUse`, `rally.owlDive`, `rally.swap`, `rally.block`).
+- **TV**: `RallyItemsLayer` (projectiles and traps), `RallyKartFx` (auras, shield, star, bell, frost, tow line), `RallyItemArt`,
+  `RallyView.Items.cs`, highlight and sound mapping in `Logic/RallyItemMap.cs` (tests `GameRallyItemTvTests`); dev shots
+  `--rally-itemshots=DIR`, `--rally-itemfollow=DIR`.
+- Tests: `RallyItemsTests` (every item, odds, bots, determinism, wire size, races with items finish without long stalls).
 
 ## Deviations from the plan
 
@@ -156,8 +208,19 @@ mirrored on the phone when `mir` is set). Regenerate it and the parity vectors w
 `cd tools/rally-phone && dotnet run -- ../..` after any track change.
 
 There is no minimap on the phone drive screen (decision): the HUD is place, lap, speed/boost meter, drift sparks, wrong-way
-and respawn messages, the two (empty) item slots top right and the talent button (hidden until the view has talents); the other racers show only as the nearest 12 in the 3D view (kart tags with
+and respawn messages, the two item slots top right and the talent button (hidden until the view has talents); the other racers show only as the nearest 12 in the 3D view (kart tags with
 slot colour, shape and number). The TV broadcast keeps its minimap.
+
+Items on the phone: `rallyitems.js` (no DOM: item ids and i18n keys `rally.items.<id>`, slot glyphs and colours, the wire `me.it` / `fx` /
+`sx` / `wn` and `pj`, `slotLook`, `itemEvents`, the Mistletoe's tow target, the pudding splat painter; tests `web/test/rallyitems-test.mjs`),
+`rallyitems3d.js` (the items in play and the kart effects in the 3D view, hooked into `rally3d.js` with a few lines; Pop's item meshes
+are shared through `itemgeo.js`), dots in `rally2d.js`. The slots show the held item, its charges (×3) and the roulette (glyphs cycling,
+slowing toward the end); haptics and flashes come from what changed between two views (used: `itemUse`; hit: `hit` and a small
+camera shake; pudding, frost, the robin / owl warning, own Star / Bell). While spun out, launched or on the Shooting Star's autopilot
+(`fx` bits 128, 1024, 4) the phone shows the server's kart instead of predicting it (`ap` in `parseView`). The pudding is drawn over the
+overlay canvas while `me.sx` > 0 and fades out in its last second. The robin / owl warning (`wn` 1 / 2) is a red pill and a pulsing red
+screen edge; `wn` 4 (a Star / Bell kart near) an orange pill. The phone view has no tow target id: the tow line goes to the nearest kart
+ahead within 90 m (the sim's target is the kart one place ahead). Screenshots: `node web/test/rally-items-shots.mjs`.
 
 Try it (desktop browser, real sim, bots):
 `dotnet run --project src/PartyElephant.Server -- --dev --no-network --fresh --data <dir> --dev-port 47811 --display-port 47810 --web web/play`,
@@ -218,7 +281,7 @@ portal sign-in popup, performance and heat with 36 racers on a real phone, hapti
 
 On top of the broadcast cut the TV has a live highlight layer (`RallyView.Highlights.cs`, `game/src/Broadcast/HighlightOverlay.cs`, Godot-free logic in `game/src/Broadcast/Logic/Highlight*.cs` and `ReplayLogic.cs`, tests `GameHighlightTests`, `CoreReplayCommentaryTests`). Full description: `docs/BROADCAST_HIGHLIGHTS.md`.
 
-- Sim events that drive it (`RallyFrame.ev`): `overtake` (leader change becomes a lower third, last lap lead change gets its own call), `crash`, `bump` (big hit when v >= 9), `jump` (on landing; the view also detects take-off to cut to a long lens), `fell`, `respawn`, `boost` (3 in 8 s is a boost chain), `finish` (photo finish when the gap is small). Forward compatible kinds the sim does not send yet: `pickup item itemHit shortcut pop elim steal`.
+- Sim events that drive it (`RallyFrame.ev`): `overtake` (leader change becomes a lower third, last lap lead change gets its own call), `crash`, `bump` (big hit when v >= 9), `jump` (on landing; the view also detects take-off to cut to a long lens), `fell`, `respawn`, `boost` (3 in 8 s is a boost chain), `finish` (photo finish when the gap is small). Item events (`item`, `itemUse`, `itemHit`, `owlDive`, `swap`, `block`) are mapped in `Logic/RallyItemMap.cs`; forward compatible kinds the sim does not send yet: `pickup shortcut pop elim steal`.
 - The race never waits for a replay. Replays are played from a 20 s ring buffer of kart poses, with kart copies on their own 3D layer, while the live race continues in a corner inset.
 - Split screen (1 to 4 humans): no highlight shots, replays, inset or reel; the players need their own view.
 - `IMinigame.ExtraFinaleSeconds` (JingleRally: 11 s when not practice) lengthens the finale so the reel plays before the results.
@@ -405,7 +468,7 @@ Cars carry NO baked driver: place the player avatar (about 1 unit tall) with its
 - Props: `RallyProps.Alias` maps the sim's names to the `wk_*` art set; Santa is seven pieces on one origin; firs have `_b/_c/_lit` variants and `_lod` far models (near range 26-44 m by height).
 - Surfaces: eight ambientCG layers in `surf_*.webp` (lossy sources, VRAM-compressed on import) plus Rock030 as three single textures (layer 8, `RallySurfaces.Rock`). Licences: `textures/LICENSES.md`.
 - Tunnels and galleries: outer faces are Rock030 strata with snow ledges (`RockSkin`), interiors are brick courses; no flat painted walls.
-- Item boxes: seven wrapping styles plus a red-and-white risky box, each with a bow; one MultiMesh per style.
+- Item boxes (`RallyItemBoxes.cs`, phone `rallyboxes.js`): Blender presents `rally_itembox_0..6` (seven wrapping papers) and `rally_itembox_risky` (red and white, shortcuts), built by `assets-src/rally/rally_itembox_kit.py` (bevelled carton, overlapping lid, satin ribbons with thickness, looped bow, script-drawn paper prints with the CC0 paper and silk maps), installed by `install_itemboxes.ps1`. Every box (main loop, then each shortcut, the order of `RallyFrame.Ib`) sits on the road at its spot, tilted to the road normal, with a soft contact shadow; it only turns slowly about the normal. Down boxes come from the sim (`Ib`): a taken box bulges and shrinks with sparkles, a returning one pops in with an overshoot. One MultiMesh per style; dev close-ups: `--rally-boxshots=DIR`.
 - Debug switches: `--rally-hide=<node path part>`, `--rally-dump-big`, `--rally-tour-only=a,b`, `--rally-night=0|1`, `--rally-track=<id>`.
 - Scenery screenshots: `--rally-spots=DIR` places fixed cameras on the off-road trails, the ice patches and the tunnel mouths and shoots (HUD hidden) when a kart drives through; `--rally-spots-only=a,b` filters by label, `--rally-spots-max=N` (default 3) caps shots per spot. With `--seed=N` the same moments repeat in each language.
 

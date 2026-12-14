@@ -12,7 +12,7 @@ public class RallyStripTests
 
     internal static double LapTime(RallyTrack track, BotSkill level, int seed = 3, int laps = 2, bool mirror = false)
     {
-        var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, Mirrored = mirror } };
+        var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, Mirrored = mirror, Items = false } };     // the bots' own driving (no items)
         var players = MinigameSimTests.MakePlayers(1);
         var rng = new Random(seed);
         g.Start(players, seed, false);

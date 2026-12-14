@@ -36,6 +36,8 @@ public sealed record RallyOptions
     public bool NoObstacles { get; init; }
     /// <summary>Victory lap: once the race is decided every kart cruises on autopilot this long before the results (0 = the race ends at once).</summary>
     public float CelebrateSeconds { get; init; } = JingleRally.DefaultCelebrateSeconds;
+    /// <summary>Item boxes and items (JingleRally.Items.cs); tests and tools may turn them off.</summary>
+    public bool Items { get; init; } = true;
 }
 
 /// <summary>Public read-out of one kart (tests, TV, hooks for items and talents).</summary>
@@ -58,7 +60,8 @@ public readonly record struct RallyKartInfo(
 /// <param name="Sa">Santa's flyover: the sleigh's path and the gifts falling or on the road (null when the sky and the road are empty).</param>
 /// <param name="W">The winner's player id once someone has finished first (-1 before). Cel: seconds left of the victory lap after the race was decided
 /// (every kart on autopilot, the results are fixed; "win" event at its start), -1 while racing.</param>
-public sealed record RallyFrame(int T, float Tm, int Laps, string Trk, bool Night, bool Mir, float Fc, RallyKart[] K, FrameEvent[] Ev, SantaWire? Sa = null, int W = -1, float Cel = -1f);
+public sealed record RallyFrame(int T, float Tm, int Laps, string Trk, bool Night, bool Mir, float Fc, RallyKart[] K, FrameEvent[] Ev, SantaWire? Sa = null, int W = -1, float Cel = -1f,
+    int[]? Ib = null, RallyProj[]? Pj = null);
 
 /// <param name="H">Heading in radians (0 = north/-Z, + clockwise); Pt body pitch (nose up +); Sp speed; Sl slip (heading minus travel direction).
 /// Rl: body roll (right side down +, null = 0); the pose is Ry(-H) Rx(Pt) Rz(-Rl) about the kart's floor centre (X, Y, Z). Tb: 1 while tumbling (rolled over).</param>
@@ -68,14 +71,15 @@ public sealed record RallyFrame(int T, float Tm, int Laps, string Trk, bool Nigh
 /// <param name="Pl">Place now. Ft: finish time in seconds (0 = not finished). Car: index into RallyCars.All. Gh: 1 = ghost (passes through karts).
 /// Rt: the road piece the kart is on (0 = main loop, 1.. = the shortcuts in file order). Tk: trick charge 0..1 while airborne.</param>
 public readonly record struct RallyKart(int Id, float X, float Y, float Z, float H, float Pt, float Sp, float Sl, int S, int Dt, int Bo,
-    int Lp, int Pl, float Ft, int Car, int Gh, int Rt = 0, float Tk = 0f, int St = 0, float? Rl = null, int? Tb = null);
+    int Lp, int Pl, float Ft, int Car, int Gh, int Rt = 0, float Tk = 0f, int St = 0, float? Rl = null, int? Tb = null, int? Fx = null, int? It = null, int? Tg = null);
 
 /// <summary>Phone view (PROTOCOL "Phone views"): own kart in full, the 12 nearest at the call rate, the rest at 1/12 of it.</summary>
 /// <remarks>Sd: the match seed (full messages only): the phone predicts the deterministic gift box surprise from it.
 /// Sa: Santa's flyover (the sleigh's path and the gifts within 140 m), null when there is none.
 /// W: the winner's player id once someone finished first (null before); Cel: seconds left of the victory lap (null while racing). During the victory lap the
 /// winner is always in <c>Near</c>, so every phone can follow the winner's kart.</remarks>
-public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, string? Trk, int? Laps, bool? Night, bool? Mir, int? Sd = null, SantaWire? Sa = null, int? W = null, float? Cel = null);
+public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, string? Trk, int? Laps, bool? Night, bool? Mir, int? Sd = null, SantaWire? Sa = null, int? W = null, float? Cel = null,
+    RallyProj[]? Pj = null, int[]? Ib = null);
 
 /// <param name="Vx">World velocity; Om yaw rate; Gr 1 on the ground; Dr signed drift tier (0 none; the sign is the direction);
 /// Bo boost seconds left; Sf surface (0 road, 1 snow, 2 deepSnow, 3 ice, 4 icing, 5 boost); D lateral offset from the centreline; Hf half road width.</param>
@@ -83,9 +87,10 @@ public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, s
 /// tumbling (the server owns the kart until it is back on its wheels). Null when zero (compact).</param>
 public readonly record struct RallyOwn(float X, float Y, float Z, float H, float Vx, float Vy, float Vz, float Om, int Gr, int Dr, float Bo,
     int Sf, int S, int Lp, int Pl, float S_, float D, float Hf, int Car, int Wr, int Gh = 0, int Rt = 0, float Ce = 0f, int St = 0, int Gc = 0,
-    float? Pt = null, float? Rl = null, float? Pv = null, float? Rv = null, float? Yk = null, int? Tb = null);
+    float? Pt = null, float? Rl = null, float? Pv = null, float? Rv = null, float? Yk = null, int? Tb = null,
+    int[]? It = null, int? Fx = null, float? Sx = null, int? Wn = null, int? Tg = null);
 /// <param name="Car">Car index (RallyCars.All); Gh 1 while the kart is a ghost (no kart-against-kart contact). Pt / Rl body pitch and roll (null = 0).</param>
-public readonly record struct RallyNear(int Id, float X, float Y, float Z, float H, float Sp, int S, int Car = 0, int Gh = 0, float? Pt = null, float? Rl = null);
+public readonly record struct RallyNear(int Id, float X, float Y, float Z, float H, float Sp, int S, int Car = 0, int Gh = 0, float? Pt = null, float? Rl = null, int? Fx = null, int? Tg = null);
 public readonly record struct RallyFar(int Id, float X, float Z);
 
 public partial class JingleRally : SimBase, IKartGround
@@ -274,6 +279,7 @@ public partial class JingleRally : SimBase, IKartGround
         _cb = new KartContact.Body[N]; _cbW = new float[N];
         _order = Enumerable.Range(0, N).OrderBy(i => _k[i].GridSlot).ToArray();
         SantaInit();
+        ItemsInit();
     }
 
     /// <summary>Surface code on the phone wire (RallyOwn.Sf): the verge is reported as deep snow (2) so older phone views keep working.</summary>
@@ -344,8 +350,8 @@ public partial class JingleRally : SimBase, IKartGround
     }
 
     /// <summary>Called once per tick for a new press of the item (C) / talent (D) button. Overridden in step 4.</summary>
-    /// <summary>Item slot `slot` (0 = button C, 1 = button E) pressed; Rally has no items yet.</summary>
-    protected virtual void OnItemPressed(int i, int slot) { }
+    /// <summary>Item slot `slot` (0 = button C, 1 = button E) pressed (JingleRally.Items.cs).</summary>
+    protected virtual void OnItemPressed(int i, int slot) => UseItemSlot(i, slot);
     protected virtual void OnTalentPressed(int i) { }
 
     /// <summary>Dev/test only: put a kart <paramref name="rel"/> metres past the start line, <paramref name="d"/> m right of the centre, going forward at <paramref name="speed"/>.</summary>
@@ -382,6 +388,7 @@ public partial class JingleRally : SimBase, IKartGround
     protected override void OnTick(PlayerInput[] inputs)
     {
         _t = TickNo * Dt;
+        ItemsBeforeInput(inputs);
         for (int i = 0; i < N; i++) ReadInput(i, inputs[i]);
 
         const int sub = 2;
@@ -394,6 +401,7 @@ public partial class JingleRally : SimBase, IKartGround
         for (int i = 0; i < N; i++) PostKart(i);
         SantaTick();
         Rank();
+        ItemsTick();
         if (!Practice) CheckEnd();
     }
 
@@ -1375,7 +1383,7 @@ public partial class JingleRally : SimBase, IKartGround
                 Opt(R2(k.B.Roll)), k.B.Tumbling ? 1 : null);
         }
         float fc = _endTick >= 0 && !IsFinished && _celebEnd < 0 ? R2(MathF.Max(0, (_endTick - TickNo) * Dt)) : -1f;
-        return new RallyFrame(TickNo, R2(TickNo * Dt), _laps, _m.Data.Id, _night, _mirrored, fc, ks, RecentEvents(), SantaFrameWire(), WinnerId, CelebLeft);
+        return WithItems(new RallyFrame(TickNo, R2(TickNo * Dt), _laps, _m.Data.Id, _night, _mirrored, fc, ks, RecentEvents(), SantaFrameWire(), WinnerId, CelebLeft));
     }
 
     /// <summary>Player id of the winner (the first kart home; -1 before anyone finished).</summary>
@@ -1420,8 +1428,8 @@ public partial class JingleRally : SimBase, IKartGround
             far = new RallyFar[cand.Count - nn];
             for (int c = nn; c < cand.Count; c++) { var o = _k[cand[c].J]; far[c - nn] = new RallyFar(P[cand[c].J].PlayerId, R2(o.X), R2(o.Z)); }
         }
-        return new RallyView(me, near, far, full ? _m.Data.Id : null, full ? _laps : null, full ? _night : null, full ? _mirrored : null, full ? Seed : null, SantaPhoneWire(full, k.X, k.Z),
-            _firstId >= 0 ? P[_firstId].PlayerId : null, _celebEnd >= 0 ? CelebLeft : null);
+        return WithItems(i, new RallyView(me, near, far, full ? _m.Data.Id : null, full ? _laps : null, full ? _night : null, full ? _mirrored : null, full ? Seed : null, SantaPhoneWire(full, k.X, k.Z),
+            _firstId >= 0 ? P[_firstId].PlayerId : null, _celebEnd >= 0 ? CelebLeft : null));
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)

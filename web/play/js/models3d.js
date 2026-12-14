@@ -65,6 +65,10 @@ export const MODEL_SPECS = {
   gift0: { url: DIR('wk_gift_box_spin.glb'), height: 1, anchor: 'center', center: true, yaw: Math.PI },
   gift1: { url: DIR('wk_gift_box_boost.glb'), height: 1, anchor: 'center', center: true, yaw: Math.PI },
   gift2: { url: DIR('wk_gift_box_sticky.glb'), height: 1, anchor: 'center', center: true, yaw: Math.PI },
+  // Jingle Rally's item boxes (RallyItemBoxes.cs, rallyboxes.js): the seven wrapping styles and the red / white risky box of the shortcuts, at their
+  // own size (0.92 m, 1.1 m with the bow), origin on the road at the footprint centre
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => ['rallyBox' + i, { url: DIR(`rally_itembox_${i}.glb`), anchor: 'bottom', yaw: 0 }])),
+  rallyBoxRisky: { url: DIR('rally_itembox_risky.glb'), anchor: 'bottom', yaw: 0 },
   // the Pop train (PopElementsScene.BuildTrain / ModelRegistry trainLoco: 4.6 m tall, 0.3 m above the track): wagons keep their light box until a model is set
   trainLoco: { url: DIR('prop_locomotive.glb'), height: 4.6, anchor: 'bottom', yaw: Math.PI },
   trainWagon: { url: null, height: 4.0, anchor: 'bottom', yaw: Math.PI },

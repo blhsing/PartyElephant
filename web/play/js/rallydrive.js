@@ -9,6 +9,7 @@
 import { KartSim, HZ, CARS } from './rallykart.js';
 import { wrapAngle } from './rallytrack.js';
 import { parseSanta } from './santa.js';
+import { parseItemsMe, parsePj, FX_SERVER_OWNED } from './rallyitems.js';
 
 const DEG = Math.PI / 180;
 
@@ -175,19 +176,24 @@ export function talentDial(me, full = 40) {
 export function parseView(m) {
   if (!m || typeof m.k !== 'number' || !m.me || typeof m.me.x !== 'number') return null;
   const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-  const me = m.me;
+  const me = m.me, items = parseItemsMe(me);
   return {
     k: m.k,
     me: { x: n(me.x), y: n(me.y), z: n(me.z), h: n(me.h), vx: n(me.vx), vy: n(me.vy), vz: n(me.vz), om: n(me.om), gr: n(me.gr), dr: n(me.dr), bo: n(me.bo), sf: n(me.sf),
       s: n(me.s), st: n(me.st), gc: n(me.gc), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr), gh: n(me.gh), rt: n(me.rt), ce: n(me.ce),
       pt: n(me.pt), rl: n(me.rl), pv: n(me.pv), rv: n(me.rv), yk: n(me.yk), tb: n(me.tb),
-      tal: typeof me.tal === 'number' ? me.tal : -1, tc: n(me.tc) },   // talent id (-1: none; Rally's view has none yet) and recharge s left
-    near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh), pt: n(o.pt), rl: n(o.rl) })),
+      tal: typeof me.tal === 'number' ? me.tal : -1, tc: n(me.tc),     // talent id (-1: none; Rally's view has none yet) and recharge s left
+      // items (rallyitems.js): the two slots [item, charges, roulette ticks] x 2, effect bits, pudding seconds, warning bits; ap: the server
+      // steers or throws the kart (Shooting Star autopilot, spun out or launched by an item), so the phone shows the server's kart
+      it: items.it, fx: items.fx, sx: items.sx, wn: items.wn, tg: typeof me.tg === 'number' ? me.tg : null, ap: (items.fx & FX_SERVER_OWNED) ? 1 : 0 },
+    near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh), pt: n(o.pt), rl: n(o.rl), fx: n(o.fx) | 0, tg: typeof o.tg === 'number' ? o.tg : null })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z) })) : null,
     full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir, sd: typeof m.sd === 'number' ? m.sd : null } : null,
     sa: parseSanta(m.sa),          // Santa's flyover: undefined = unchanged (santa.js)
     w: typeof m.w === 'number' ? m.w : -1,                  // the winner's player id once someone finished first (-1 before)
     cel: typeof m.cel === 'number' ? m.cel : -1,            // seconds left of the victory lap (-1 while racing): every phone follows the winner
+    ib: Array.isArray(m.ib) ? m.ib.map(n) : null,           // item boxes that are down (30-bit words, rallyboxes.js boxDown); null = all up
+    pj: parsePj(m.pj),                                      // items in play within 90 m (rallyitems.js parsePj); null = none
   };
 }
 
@@ -241,7 +247,7 @@ export class OthersStream {
     return out;
   }
 
-  /** Karts at playback time: Map id -> {x,y,z,h,sp,s}. */
+  /** Karts at playback time: Map id -> {x,y,z,h,sp,s,car,fx}. */
   sample(nowMs, delayMs = 100) {
     const out = new Map();
     if (!this.buf.length) return out;
@@ -255,7 +261,7 @@ export class OthersStream {
     for (const [id, p] of b.near) {
       const q = a.near.get(id);
       if (!q || f >= 1) { out.set(id, p); continue; }
-      out.set(id, { x: q.x + (p.x - q.x) * f, y: q.y + (p.y - q.y) * f, z: q.z + (p.z - q.z) * f, h: q.h + wrapAngle(p.h - q.h) * f, sp: q.sp + (p.sp - q.sp) * f, s: f < 0.5 ? q.s : p.s, car: p.car });
+      out.set(id, { x: q.x + (p.x - q.x) * f, y: q.y + (p.y - q.y) * f, z: q.z + (p.z - q.z) * f, h: q.h + wrapAngle(p.h - q.h) * f, sp: q.sp + (p.sp - q.sp) * f, s: f < 0.5 ? q.s : p.s, car: p.car, fx: p.fx | 0, tg: p.tg });
     }
     return out;
   }

@@ -7,6 +7,8 @@ import { tagOfSlot } from './store.js';
 const SURF = ['#6B6784', '#EEF6FF', '#CFE3F4', '#8FD8FF', '#FF9FC4', '#FFC93C', '#F4F9FF', '#8A6A4A', '#C9D6DC', '#2E2A3A', '#FF7BAC'];
 const EL_COL = { launchPad: '#FFC93C', boostRing: '#45D6FF', conveyor: '#7A7490', rotatingDisc: '#8E5CF2', movingPlatform: '#FF8A1F', drawbridge: '#9A6A3C', trapdoor: '#15121F', spinBlade: '#F2364B', swingArm: '#F2364B', snowballCannon: '#FFFFFF', icicle: '#BFE9FF', giftBox: '#2EC4B6', boostStrip: '#45D6FF', slowStrip: '#D0487A' };
 const M_PER_PX = 4.2;          // pixels per metre at 1x
+// items in play by type (1 snowball, 2 curling stone, 3 robin, 4 snow owl, 5 candy cane, 6 eggnog slick, 7 prank present, 8 jack-in-the-box)
+const PJ_COL = [null, '#FFFFFF', '#8E8AA3', '#E8622C', '#ECEFF6', '#F2364B', '#F7E6B0', '#8A5CF6', '#2F6FD8'];
 
 export function createRally2D(opts) {
   const { model } = opts;
@@ -108,6 +110,14 @@ export function createRally2D(opts) {
       ctx.beginPath(); ctx.arc(sx, sy, (e.kind === 'rotatingDisc' ? e.radius : e.kind === 'spinBlade' ? e.length : 2.2) * px, 0, Math.PI * 2); ctx.globalAlpha = 0.7; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();
     }
     drawSanta2D(ctx, state.santa, toScr, px, sc);
+    // the race items in play (rallyitems.js PJ): the eggnog slick as its spin area, everything else a dot in the item's colour
+    for (const p of state.pj || []) {
+      if (Math.abs(p.x - me.x) > range || Math.abs(p.z - me.z) > range) continue;
+      const [sx, sy] = toScr(p.x, p.z), big = p.ty === 4;
+      ctx.fillStyle = PJ_COL[p.ty] || '#FFFFFF'; ctx.strokeStyle = '#3A2348'; ctx.lineWidth = 2 * sc;
+      ctx.beginPath(); ctx.arc(sx, sy, p.ty === 6 ? 2.3 * px : (big ? 7 : 4.5) * sc, 0, Math.PI * 2);
+      if (p.ty === 6) { ctx.globalAlpha = 0.75; ctx.fill(); ctx.globalAlpha = 1; } else { ctx.fill(); ctx.stroke(); }
+    }
     tags.length = 0;
     for (const o of state.others) {
       const [sx, sy] = toScr(o.x, o.z);

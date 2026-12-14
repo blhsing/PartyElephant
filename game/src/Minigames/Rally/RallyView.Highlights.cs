@@ -186,8 +186,8 @@ public partial class RallyView
         if (a || b) { _hot[ev.Actor] = Age + 3.2; if (ev.Other >= 0) _hot[ev.Other] = Age + 3.2; }
     }
 
-    /// <summary>Maps one sim event onto the highlight vocabulary. The sim does not send items, balloons or shortcuts yet: those kinds
-    /// (<c>itemPickup</c>, <c>item</c>, <c>itemHit</c>, <c>shortcut</c>, <c>pop</c>, <c>elim</c>, <c>steal</c>) are accepted already (docs/BROADCAST_HIGHLIGHTS.md).</summary>
+    /// <summary>Maps one sim event onto the highlight vocabulary. The item events go through <see cref="PartyElephant.Game.Rally.RallyItemMap"/> (<see cref="HlItem"/>); the sim
+    /// does not send balloons or shortcuts yet: those kinds (<c>shortcut</c>, <c>pop</c>, <c>elim</c>, <c>steal</c>) are accepted already (docs/BROADCAST_HIGHLIGHTS.md).</summary>
     private void HlOnEvent(FrameEvent e, RallyFrame f)
     {
         if (_ov is null || !_hlOn) return;
@@ -232,8 +232,7 @@ public partial class RallyView
                 break;
             // not in the sim yet: the item and battle layers will send these
             case "pickup": HlPush(new HlEvent(HlKind.ItemPickup, t, k.Id, -1, pos, v, place), true, false); break;
-            case "item": HlPush(new HlEvent(HlKind.ItemUse, t, k.Id, Find((int)v) is { } tgt ? tgt.Id : -1, pos, v, place), true, false); break;
-            case "itemHit": HlPush(new HlEvent(HlKind.ItemHit, t, k.Id, -1, pos, Math.Max(v, 12), place), true, true); break;
+            case "item" or "itemUse" or "itemHit" or "owlDive" or "swap" or "block": HlItem(e, k, place, pos, t); break;      // the items (RallyItemMap)
             case "shortcut": HlPush(new HlEvent(HlKind.Shortcut, t, k.Id, -1, pos, v, place), true, true); break;
             case "pop": HlPush(new HlEvent(HlKind.BalloonPop, t, k.Id, -1, pos, v, place), true, true); break;
             case "elim": HlPush(new HlEvent(HlKind.Elimination, t, k.Id, -1, pos, v, place), true, true); break;
