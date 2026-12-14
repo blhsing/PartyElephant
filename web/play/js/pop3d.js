@@ -19,6 +19,7 @@ import { icicleState } from './rallyelements.js';
 import { TY, FX, fxOrbit } from './popdrive.js';
 import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
+import { renderDpr, onResolutionChange } from './gpucaps.js';
 
 // a surprise gift a kart drives through is gone in a blink and pops back when it respawns (the TV does the same)
 let kartsNow = [];
@@ -696,7 +697,7 @@ export function createPop3D(opts) {
   function resize() {
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, dprCap) * res;
+    const dpr = renderDpr(dprCap, res);
     const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
     if (w !== W || h !== H) { W = w; H = h; canvas.width = w; canvas.height = h; }
   }
@@ -704,6 +705,7 @@ export function createPop3D(opts) {
   function lowerDpr() { if (dprCap > LOW_DPR) { dprCap = LOW_DPR; resize(); } }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(canvas);
+  const offRes = onResolutionChange(() => resize());
 
   const slotCache = new Map();
   const slotCol = (n) => { let v = slotCache.get(n); if (!v) { const c = slotColors(n || SLOT_FIRST); v = { a: c.c, b: c.c2, tone: c.tone }; slotCache.set(n, v); } return v; };
@@ -1258,6 +1260,6 @@ export function createPop3D(opts) {
       chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, vertsTotal: meshes.track.verts + meshes.props.verts, trisTotal: meshes.track.tris + meshes.props.tris, spray: spray.drawn, cull: !noCull, frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
       models: full ? full.stats() : { mode: 'light' } }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
-    destroy() { destroyed = true; if (ro) ro.disconnect(); if (full) full.destroy(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
+    destroy() { destroyed = true; if (ro) ro.disconnect(); offRes(); if (full) full.destroy(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
   };
 }

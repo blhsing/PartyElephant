@@ -9,7 +9,7 @@ import { createController, needsMotion } from './controllers.js';
 import { openBrowserSheet, portalCard } from './screens-join.js';
 import { makeDrive } from './rallyscreen.js';
 import { makePop } from './popscreen.js';
-import { GRAPHICS, graphicsPref, setGraphicsPref, graphicsStatus, probeModels } from './gpucaps.js';
+import { GRAPHICS, graphicsPref, setGraphicsPref, graphicsStatus, probeModels, RESOLUTIONS, resolutionPref, setResolutionPref } from './gpucaps.js';
 
 export const mgName = (mg) => (mg ? (getLang() === 'zh-TW' ? mg.nameZh : mg.nameEn) : '');
 const scheme = (mg) => String((mg && mg.controls) || 'stick').toLowerCase();
@@ -108,6 +108,25 @@ function graphicsRow(row) {
   return row('gfx', t('gfx.title'), badge, [h('div.segs.gfx-segs', segs), status, desc]);
 }
 
+/** Resolution: Auto | Native | 75 % | 50 % of the screen's pixels (gpucaps.js renderDpr); applies at once. */
+function resolutionRow(row) {
+  const desc = h('p.fine');
+  const segs = RESOLUTIONS.map((r) => h('button.seg', { type: 'button', 'data-r': r, onclick: () => {
+    if (resolutionPref() === r) return;
+    play('tap', 0.6); vibrate('tap');
+    setResolutionPref(r);
+    paint();
+  } }, t('res.pref.' + r)));
+  function paint() {
+    const p = resolutionPref();
+    segs.forEach((b) => b.classList.toggle('on', b.dataset.r === p));
+    const d = window.devicePixelRatio || 1;
+    desc.textContent = t('res.desc.' + p, { w: Math.round(screen.width * d), h: Math.round(screen.height * d) });
+  }
+  paint();
+  return row('gfx', t('res.title'), null, [h('div.segs.gfx-segs', segs), desc]);
+}
+
 // ---------------------------------------------------------------- settings sheet (any screen, any time; pauses a running minigame)
 let settingsOpen = null, settingsOpts = {}, settingsPauseEl = null, settingsReopening = false;
 /** The sheet is open (app.js says so again after a reconnect). */
@@ -150,6 +169,7 @@ export function openSettings(opts = {}) {
   const rows = [
     ...extra,
     graphicsRow(row),
+    resolutionRow(row),
     row('lang', t('settings.language'), h('div.segs', seg('zh-TW', '繁體中文'), seg('en', 'English'))),
     row('volume', t('settings.sfx'), toggle(prefs.sfxOn, (v) => { savePrefs({ sfxOn: v }); applyVolumes(); if (v) play('ready'); }, t('settings.sfx')),
       slider(prefs.sfxVol, (v) => { savePrefs({ sfxVol: v }); applyVolumes(); }, t('settings.sfxVol'))),

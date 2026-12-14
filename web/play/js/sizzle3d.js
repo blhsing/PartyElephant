@@ -12,7 +12,7 @@
 // Battery: ≤ 30 fps, nothing drawn while the page is hidden, pixel ratio ≤ 2 (lower on weak phones, and lowered
 // further when frames run slow).
 import { inflate } from './inflate.js';
-import { sizzleQuality, onGraphicsChange } from './gpucaps.js';
+import { sizzleQuality, onGraphicsChange, renderDpr, onResolutionChange } from './gpucaps.js';
 import { DEG, lin1, hex, mIdent, mMul, mTRS, mPersp, v3, mLookAt, qRot, qConj, qAxis, qNorm, qSlerp, qEuler, qMul, clamp, lerp, rand, Geo, ATTR, compile, upload, geoMesh, slotColors } from './gl3d.js';
 
 const ASSET = (p) => new URL('../sizzle3d/' + p, import.meta.url).href;
@@ -972,13 +972,14 @@ export async function createSizzle3D(opts = {}) {
   let W = 0, H = 0;
   function resize() {
     const r = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
+    const dpr = renderDpr(dprCap);
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
     if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; }
     W = w; H = h;
   }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(canvas);
+  const offRes = onResolutionChange(() => resize());
   let raf = 0, lastDraw = 0, destroyed = false, slowFrames = 0, frames = 0, drawMs = 0, lost = false;
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (opts.onLost) opts.onLost(); });
 
@@ -1259,6 +1260,7 @@ export async function createSizzle3D(opts = {}) {
       offGfx();
       cancelAnimationFrame(raf);
       if (ro) ro.disconnect();
+      offRes();
       const ext = gl.getExtension('WEBGL_lose_context');
       if (ext) ext.loseContext();
       canvas.remove();

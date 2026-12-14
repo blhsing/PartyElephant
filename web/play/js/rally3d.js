@@ -16,6 +16,7 @@ const SURF_IDX_OF = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
 import { WheelTracker, SnowSpray } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
+import { renderDpr, onResolutionChange } from './gpucaps.js';
 
 const taken = new Map();       // item box / gift key -> time it was taken (s)
 const smooth01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -480,7 +481,7 @@ export function createRally3D(opts) {
   function resize() {
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, dprCap) * res;
+    const dpr = renderDpr(dprCap, res);
     const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
     if (w !== W || h !== H) { W = w; H = h; canvas.width = w; canvas.height = h; }
   }
@@ -488,6 +489,7 @@ export function createRally3D(opts) {
   function lowerDpr() { if (dprCap > LOW_DPR) { dprCap = LOW_DPR; resize(); } }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(canvas);
+  const offRes = onResolutionChange(() => resize());
 
   const colors = (slot) => { const c = slotColors(slot || SLOT_FIRST); return { a: c.c, b: c.c2, tone: c.tone }; };
   const slotCache = new Map();
@@ -765,7 +767,7 @@ export function createRally3D(opts) {
       models: full ? full.stats() : { mode: 'light' } }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() {
-      destroyed = true; if (ro) ro.disconnect();
+      destroyed = true; if (ro) ro.disconnect(); offRes();
       if (full) full.destroy();
       const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
     },

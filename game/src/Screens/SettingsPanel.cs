@@ -138,6 +138,19 @@ public partial class SettingsPanel : ScrollContainer
         return chip;
     }
 
+    private Stepper _res = null!;
+
+    private static string ResolutionLabel(string id) =>
+        App.ParseResolution(id) is { } r ? $"{r.X} × {r.Y}" : T("settings.resNative", ("size", $"{App.NativeSize.X} × {App.NativeSize.Y}"));
+
+    private void RefreshResolution()
+    {
+        var choices = App.ResolutionChoices();
+        int i = Array.IndexOf(choices, App.Instance.Resolution);
+        _res.Text = ResolutionLabel(App.Instance.Resolution);
+        _res.SetLimits(i != 0, i < choices.Length - 1);
+    }
+
     private void Build()
     {
         // sub-tabs (the most used page first) and, on the same row, the reset that applies to every page
@@ -230,6 +243,17 @@ public partial class SettingsPanel : ScrollContainer
         dL.AddChild(Row(T("settings.language"), langRow));
         _full = new CandyToggle(App.Instance.IsFullscreen, _ => App.Instance.ToggleFullscreen());
         dL.AddChild(Row(T("settings.fullscreen"), Kit.H(12, _full, Widgets.KeyCap("F11"))));
+        _res = new Stepper(ResolutionLabel(App.Instance.Resolution), 26, 300);
+        _res.Step += d =>
+        {
+            var choices = App.ResolutionChoices();
+            int i = Math.Max(0, Array.IndexOf(choices, App.Instance.Resolution));
+            int j = Math.Clamp(i + d, 0, choices.Length - 1);
+            if (j == i) return;
+            App.Instance.SetResolution(choices[j]);
+            RefreshResolution();
+        };
+        dL.AddChild(Row(T("settings.resolution"), _res));
         // floating player labels above avatars and karts in the minigames (TV and phones): the name alone (default) or badge + name
         var (labelRow, labelSel) = Widgets.Segmented([T("settings.labelName"), T("settings.labelBadge")], 0,
             i => Change(x => x with { LabelStyle = i == 0 ? LabelStyle.Name : LabelStyle.Badge }), 26);
@@ -658,6 +682,7 @@ public partial class SettingsPanel : ScrollContainer
         _langSel(st.Language == I18n.En ? 1 : 0);
         _labelSel(st.LabelStyle == LabelStyle.Badge ? 1 : 0);
         _full.SetOn(App.Instance.IsFullscreen);
+        RefreshResolution();
         if (st.TotalPlayers is { } tp) _lastTotal = tp;
         _botsOn.SetOn(st.TotalPlayers is not null);
         _bots.Visible = st.TotalPlayers is not null;
