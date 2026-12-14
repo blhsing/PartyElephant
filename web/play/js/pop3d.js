@@ -18,7 +18,7 @@ import { popOutline, popOutlineSeed, zoneContains, OUTLINE_ZONE_K, contains, bou
 import { icicleState } from './rallyelements.js';
 import { TY, FX, fxOrbit } from './popdrive.js';
 import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
-import { createFullModels, buildDriverGeo } from './models3d.js';
+import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
 
 // a surprise gift a kart drives through is gone in a blink and pops back when it respawns (the TV does the same)
 let kartsNow = [];
@@ -662,7 +662,7 @@ export function createPop3D(opts) {
   meshes.rimCurb = mk(wallGeo(model.rimRadius, 1.2));
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
-  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: opts.onDemote, onSlow: opts.onSlow });
+  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: () => { lowerDpr(); if (opts.onDemote) opts.onDemote(); }, onSlow: opts.onSlow });
   const avatarOf = opts.avatarOf || (() => null);          // player id (-1: this phone's player) -> avatar id
   const santaTeam = full && { ready: () => full.has('sleigh'), scale: full.scaleOf('sleigh'), draw: (team) => full.fitTeam('sleigh', team) };
   if (full) { meshes.driver = mk(buildDriverGeo()); full.prefetch(['itemBox']); }
@@ -690,7 +690,7 @@ export function createPop3D(opts) {
   const cam = { yaw: 0, y: 0, init: false, fov: 64 * DEG, dist: 6.6 };
   const tags = [];
   const inflateT = new Map();             // a rival's spare balloon: when it started to blow up (the wire has only the bit)
-  let W = 0, H = 0, dprCap = opts.weak ? 1.5 : 2, res = 1, destroyed = false, lost = false, sweepT = 0;
+  let W = 0, H = 0, dprCap = opts.weak || (full && full.lite) ? LOW_DPR : 2, res = 1, destroyed = false, lost = false, sweepT = 0;
   const perf = { frames: 0, slow: 0, fast: 0, last: 0, avgInterval: 16.7, drawMs: 0, jsMs: 0 };
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (opts.onLost) opts.onLost(); });
   function resize() {
@@ -700,6 +700,8 @@ export function createPop3D(opts) {
     const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
     if (w !== W || h !== H) { W = w; H = h; canvas.width = w; canvas.height = h; }
   }
+  /** The models switched to Low while playing (FrameWatch): the Low pixel-ratio cap from now on. */
+  function lowerDpr() { if (dprCap > LOW_DPR) { dprCap = LOW_DPR; resize(); } }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(canvas);
 
@@ -1136,7 +1138,7 @@ export function createPop3D(opts) {
       } else {
         const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
         const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]), { alpha: kt.gh ? 0.55 : 1, fade: own ? [0, 0] : [3.5, 8] });
-        if (seat) {                                                 // the textured car and its driver: the player's avatar (High), else the simple one
+        if (seat) {                                                 // the car glb and its driver: the player's avatar (the simple one only while it loads)
           if (!full.avatar(avatarOf(own ? -1 : kt.id), seat, kt.h, pitch, roll2, { alpha: kt.gh ? 0.55 : 1, fade: own ? [0, 0] : [3.5, 8] }))
             drawAt(meshes.driver, [seat.x, seat.y, seat.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.55 : 1, roll2);
         }

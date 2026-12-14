@@ -1,7 +1,10 @@
 // Dev harness: screenshots and frame timing of the phone's 3D views in full and light model mode (web/test/models-view.html) with headless
 // Chrome or Edge over the DevTools protocol (no library). Needs web/test/models-serve.mjs running.
 //   node web/test/models-shots.mjs [outDir=.local/shots] [base=http://127.0.0.1:47820] [cases...]   cases: rally-full rally-light pop-full pop-light (rally-auto / pop-auto: auto-detect, then the join-time benchmark;
-//   rally-high / pop-high: full with the 1024 px tier, i.e. High with the avatars in the karts; rally-standard / pop-standard: full, 512 px)
+//   rally-high / pop-high: full with the 1024 px tier; rally-standard / pop-standard: full, 512 px; rally-low / pop-low: the Low level (untextured LODs,
+//   lite shader, pixel ratio 1.5); rally-light / pop-light: the procedural meshes (the manual Basic choice). The avatars drive on every level but light.)
+//   A case may carry models-view.html flags after '+': rally-low+close (two rivals close up, turned to the camera).
+//   Env: THROTTLE=4 slows the page's CPU fourfold (DevTools CPU throttling, ~ a mid-range phone's JS); DPR=2.625 sets the device pixel ratio (default 2).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,13 +38,15 @@ const call = (method, params = {}, sessionId) => new Promise((res, rej) => { con
 
 const results = {};
 for (const c of cases) {
-  const [game, models] = c.split('-');
+  const [name, ...flags] = c.split('+');               // rally-low+close: extra models-view.html flags (?close=1)
+  const [game, models] = name.split('-');
   const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
   await call('Page.enable', {}, sessionId); await call('Runtime.enable', {}, sessionId);
-  await call('Emulation.setDeviceMetricsOverride', { width: 412, height: 860, deviceScaleFactor: 2, mobile: true }, sessionId);
+  await call('Emulation.setDeviceMetricsOverride', { width: 412, height: 860, deviceScaleFactor: +(process.env.DPR || 2), mobile: true }, sessionId);
+  if (+process.env.THROTTLE > 1) await call('Emulation.setCPUThrottlingRate', { rate: +process.env.THROTTLE }, sessionId);
   const mq = models === 'high' ? 'full&tex=1024' : models === 'standard' ? 'full&tex=512' : models;
-  await call('Page.navigate', { url: `${base}/test/models-view.html?game=${game}&models=${mq}&nohud` }, sessionId);
+  await call('Page.navigate', { url: `${base}/test/models-view.html?game=${game}&models=${mq}&nohud${flags.map((x) => '&' + x + '=1').join('')}` }, sessionId);
   let r = null;
   for (let i = 0; i < 240; i++) {
     await sleep(500);
@@ -50,7 +55,7 @@ for (const c of cases) {
     if (r && r.ready) break;
   }
   const shot = await call('Page.captureScreenshot', { format: 'png' }, sessionId);
-  const file = path.join(out, `${c}.png`);
+  const file = path.join(out, `${c.replace(/\+/g, '_')}.png`);
   fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
   const gpu = await call('Runtime.evaluate', { expression: "(() => { const g = document.createElement('canvas').getContext('webgl2'); const d = g && g.getExtension('WEBGL_debug_renderer_info'); return d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : ''; })()", returnByValue: true }, sessionId);
   if (models === 'auto') { // the join-time probe: benchmark, stored decision, texture size

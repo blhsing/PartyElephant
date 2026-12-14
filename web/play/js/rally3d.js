@@ -15,7 +15,7 @@ import { wrapAngle, SURF } from './rallytrack.js';
 const SURF_IDX_OF = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
 import { WheelTracker, SnowSpray } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
-import { createFullModels, buildDriverGeo } from './models3d.js';
+import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
 
 const taken = new Map();       // item box / gift key -> time it was taken (s)
 const smooth01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -448,7 +448,7 @@ export function createRally3D(opts) {
   const sh = new Geo(); sh.pos.push(-1, 0, -1.8, 1, 0, -1.8, 1, 0, 1.8, -1, 0, 1.8); sh.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0); sh.col.push(...Array(16).fill(0)); sh.idx.push(0, 2, 1, 0, 3, 2);
   meshes.shadow = geoMesh(gl, sh);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
-  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: opts.onDemote, onSlow: opts.onSlow });
+  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: () => { lowerDpr(); if (opts.onDemote) opts.onDemote(); }, onSlow: opts.onSlow });
   const avatarOf = opts.avatarOf || (() => null);          // player id (-1: this phone's player) -> avatar id
   const santaTeam = full && { ready: () => full.has('sleigh'), scale: full.scaleOf('sleigh'), draw: (team) => full.fitTeam('sleigh', team) };
   if (full) { meshes.driver = geoMesh(gl, buildDriverGeo()); full.prefetch(['itemBox']); }
@@ -473,7 +473,7 @@ export function createRally3D(opts) {
   const camPos = [0, 5, 10];
   const cam = { yaw: 0, y: 0, init: false, fov: 62 * DEG, dist: 6.3 };
   const tags = [];
-  let W = 0, H = 0, dprCap = opts.weak ? 1.5 : 2, res = 1, destroyed = false, lost = false;
+  let W = 0, H = 0, dprCap = opts.weak || (full && full.lite) ? LOW_DPR : 2, res = 1, destroyed = false, lost = false;
   const perf = { frames: 0, slow: 0, fast: 0, ms: 0, last: 0, avgInterval: 16.7, drawMs: 0 };
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (opts.onLost) opts.onLost(); });
 
@@ -484,6 +484,8 @@ export function createRally3D(opts) {
     const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
     if (w !== W || h !== H) { W = w; H = h; canvas.width = w; canvas.height = h; }
   }
+  /** The models switched to Low while playing (FrameWatch): the Low pixel-ratio cap from now on. */
+  function lowerDpr() { if (dprCap > LOW_DPR) { dprCap = LOW_DPR; resize(); } }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(canvas);
 
@@ -655,7 +657,7 @@ export function createRally3D(opts) {
       const pitch = kt.pitch || 0;
       const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
       const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]));
-      if (seat) {                                                    // the textured car and its driver: the player's avatar (High), else the simple one
+      if (seat) {                                                    // the car glb and its driver: the player's avatar (the simple one only while it loads)
         if (!full.avatar(avatarOf(own ? -1 : kt.id), seat, kt.h, pitch, roll2)) drawAt(meshes.driver, [seat.x, seat.y, seat.z], kt.h, pitch, 1, c, 0, 1, roll2);
       }
       else {

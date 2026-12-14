@@ -23,8 +23,12 @@
     <Content Include="..\..\game\assets\minigames\rally\car_*.glb;..\..\game\assets\minigames\rally\sky_santa_sleigh.glb;..\..\game\assets\minigames\rally\wk_gift_box_*.glb;..\..\game\assets\minigames\rally\prop_locomotive.glb;..\..\game\assets\minigames\rally\prop_gift_chute.glb"
              Exclude="..\..\game\assets\minigames\rally\*_lod.glb" LinkBase="play\models\rally" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\game\assets\minigames\rally\sky_santa_sleigh_lod.glb" LinkBase="play\models\rally" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <!-- the players' avatars in the phone's karts on High quality (models3d.js AVATAR_DIR) -->
+    <!-- the Low graphics level (and far karts): the cars' far LODs and the library textures' mean colours -->
+    <Content Include="..\..\game\assets\minigames\rally\car_*_lod.glb" LinkBase="play\models\rally" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\minigames\rally\textures\flat_colors.json" LinkBase="play\models\rally\textures" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- the players' avatars in the phone's karts (models3d.js AVATAR_DIR) and their decimated, pre-posed low variants (AVATAR_LOD_DIR) -->
     <Content Include="..\..\game\assets\characters\?-*-??.glb" LinkBase="play\models\characters" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\characters\lod\?-*-??.glb" LinkBase="play\models\characters\lod" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\game\assets\minigames\rally\textures\lib\*.jpg;..\..\game\assets\minigames\rally\textures\lib\*.png" LinkBase="play\models\rally\textures\lib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\game\assets\minigames\rally\textures\lib_512\*.jpg;..\..\game\assets\minigames\rally\textures\lib_512\*.png" LinkBase="play\models\rally\textures\lib_512" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
