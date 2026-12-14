@@ -460,7 +460,75 @@ function unitMeshes(gl) {
   jk.cyl(0.05, 0.05, 0.3, [0.62, 0.1, 0], col(P.gold), 6, [0, 0, 90]); jk.box([0.08, 0.3, 0.08], [0.78, 0.2, 0], col(P.gold)); u.jack = mk(jk);
   const jh = new Geo(); jh.sphere(0.32, [0, 0, 0], col(hex('F6D2B0')), [1, 1, 1], 8); jh.sphere(0.09, [0, 0, -0.32], col(P.red), [1, 1, 1], 5); jh.cyl(0.0, 0.26, 0.42, [0, 0.42, 0], col(P.red), 8);
   jh.cyl(0.12, 0.12, 0.6, [0, -0.5, 0], col(P.gold), 6); u.jackHead = mk(jh);
+  u.eggnog = mk(eggnogGeo());
   return u;
+}
+
+// The Eggnog Slick's spill, as the TV's PopEggnog: an irregular cream puddle (same outline: lobes and splash fingers, mean radius 2.4 m, fingers
+// to 2.95 m, inside the sim's 3 m spin radius), a warmer raised meniscus at the edge, a few droplets, wet highlights, and the tipped glass bottle it poured
+// from (mouth toward -x, the pour landing near the centre).
+const EGG_BLOBS = [0, 0, 1.45, 1.15, 0.55, 1.05, -0.75, 1.05, 1, -1.25, -0.55, 1.1, 0.55, -1.2, 1.05, 0.35, 1.45, 0.75, 1.6, -0.45, 0.8, -1.85, 0.45, 0.62, -0.45, -1.75, 0.62, 1.25, 1.45, 0.5];
+const EGG_FINGERS = [[0.42, 2.25, 0.3, 2.55, 0.2, 2.78, 0.17], [1.95, 2.15, 0.26, 2.45, 0.16, 2.68, 0.14], [3.35, 2.2, 0.28, 2.55, 0.18, 2.8, 0.16],
+  [4.25, 2.2, 0.24, 2.5, 0.15, 2.7, 0.12], [5.45, 2.15, 0.3, 2.5, 0.2, 2.77, 0.15], [2.75, 2, 0.2, 2.25, 0.13], [6.05, 2.2, 0.18, 2.42, 0.12]];
+function eggnogEdges(n) {
+  // the shape is a smooth union of discs (lobes and finger chains, as PopEggnog.cs); the edge on each ray is the farthest point inside it
+  const d = EGG_BLOBS.slice();
+  for (const f of EGG_FINGERS) for (let i = 1; i + 1 < f.length; i += 2) d.push(Math.cos(f[0]) * f[i], Math.sin(f[0]) * f[i], f[i + 1]);
+  const sdf = (x, z) => {
+    let r = Infinity;
+    for (let i = 0; i < d.length; i += 3) {
+      const v = Math.hypot(x - d[i], z - d[i + 1]) - d[i + 2];
+      if (r === Infinity) { r = v; continue; }
+      const h = Math.max(0.3 - Math.abs(r - v), 0) / 0.3;
+      r = Math.min(r, v) - h * h * 0.3 * 0.25;
+    }
+    return r;
+  };
+  const out = [];
+  for (let j = 0; j < n; j++) {
+    const a = (j / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+    let t = 3.4;
+    while (t > 0 && sdf(c * t, s * t) > 0) t -= 0.02;
+    out.push(t + 0.01);
+  }
+  return out;
+}
+function eggnogGeo() {
+  const g = new Geo(), cream = col(hex('F7E6B0')), warm = col(hex('EBC27E')), n = 96;   // the TV shader's cream and meniscus colours
+  // puddle: centre, film rings, meniscus; per-vertex colours (the TV's puddle space: angle from +x toward +z)
+  const rings = [[0, 0.03, cream], [0.6, 0.03, cream], [0.9, 0.035, cream], [0.96, 0.05, warm], [1, 0.012, warm]];
+  const b0 = g.count, edge = eggnogEdges(n), edgeAt = (a) => edge[Math.round((((a / (Math.PI * 2)) % 1 + 1) % 1) * n) % n];
+  for (const [k, h, c] of rings) for (let j = 0; j < n; j++) {
+    const a = (j / n) * Math.PI * 2, r = edge[j] * k;
+    g.pos.push(Math.cos(a) * r, h, Math.sin(a) * r); g.nrm.push(0, 1, 0); g.col.push(...c);
+  }
+  for (let ri = 0; ri < rings.length - 1; ri++) for (let j = 0; j < n; j++) {
+    const a0 = b0 + ri * n + j, a1 = b0 + ri * n + ((j + 1) % n);
+    g.idx.push(a0, a1, a1 + n, a0, a1 + n, a0 + n);
+  }
+  // droplets past the finger tips
+  for (const f of EGG_FINGERS) {
+    const fa = f[0], d = edgeAt(fa) + 0.18;
+    g.cyl(0.08, 0.08, 0.04, [Math.cos(fa) * d, 0.03, Math.sin(fa) * d], warm, 8);
+    if (f[2] > 0.25) g.cyl(0.05, 0.05, 0.04, [Math.cos(fa) * (d + 0.25), 0.03, Math.sin(fa) * (d + 0.25)], warm, 6);
+  }
+  // wet highlights: thin white streaks lying on the film
+  for (const [x, z, sx, sz] of [[-1.0, 0.6, 0.55, 0.1], [0.7, 1.1, 0.4, 0.08], [-0.3, -1.2, 0.6, 0.09], [1.4, -0.5, 0.3, 0.07]]) g.sphere(1, [x, 0.04, z], col(hex('FFFFFF')), [sx, 0.008, sz], 8);
+  // the bottle (bottle space: mouth at x -0.62, base at x 0.78, lying on its body), moved to the TV's offset
+  const at = (x, y, z) => [x, y, z], v0 = g.count;
+  const glass = col(hex('F3EFE6')), red = col(hex('B3162C')), gold = col(hex('E8B53A'));
+  g.cyl(0.21, 0.21, 0.78, at(0.39, 0.21, 0), glass, 16, [0, 0, 90]);
+  g.cyl(0.085, 0.2, 0.36, at(-0.22, 0.21, 0), glass, 16, [0, 0, 90]);
+  g.cyl(0.085, 0.085, 0.24, at(-0.52, 0.21, 0), glass, 12, [0, 0, 90]);
+  g.cyl(0.215, 0.215, 0.42, at(0.37, 0.21, 0), red, 16, [0, 0, 90]);
+  g.cyl(0.22, 0.22, 0.02, at(0.18, 0.21, 0), gold, 16, [0, 0, 90]); g.cyl(0.22, 0.22, 0.02, at(0.56, 0.21, 0), gold, 16, [0, 0, 90]);
+  g.sphere(1, at(0.37, 0.425, 0), col(hex('FFF3DA')), [0.12, 0.01, 0.1], 10);
+  g.cyl(0.1, 0.1, 0.03, at(-0.48, 0.21, 0), red, 10, [0, 0, 90]);
+  g.sphere(1, at(-0.7, 0.08, 0), cream, [0.1, 0.09, 0.09], 8);   // the pour curling out of the mouth onto the ground
+  g.sphere(1, at(-0.85, 0.02, 0), cream, [0.25, 0.03, 0.22], 10);
+  g.cyl(0.075, 0.075, 0.06, at(-0.92, 0.075, 0.5), gold, 10, [90, 0, 0]);   // the cap, rolled away
+  for (let i = v0 * 3; i < g.pos.length; i += 3) { g.pos[i] = 0.8 + g.pos[i] * 1.4; g.pos[i + 1] *= 1.4; g.pos[i + 2] = -0.35 + g.pos[i + 2] * 1.4; }   // the TV's offset and 1.4x scale
+  return g;
 }
 
 /** A flat ring (radius a..b, y 0) with n segments: the cocoa flood and its edge. */
@@ -621,7 +689,6 @@ export function createPop3D(opts) {
   const NEUTRAL = tc([1, 1, 1]);
   const C = { ice: tc(P.ice), wood: tc(P.wood), steel: tc(P.steel), red: tc(P.red), white: tc(P.white), gold: tc(P.gold), dark: tc(P.dark), ginger: tc(P.ginger), orange: tc(hex('FF9F43')), rock: tc(P.rock), pit: tc(hex('15122E')), cracked: tc(hex('DCEBF5')), warn: tc(hex('FF5A36')), cocoa: tc(P.cocoa), rail: tc(P.rail), pink: tc(P.pink), snow: tc(P.white) };
   const TRAIN = tc(hex('D8483A')), TRAIN2 = tc(hex('2F8F5B'));
-  const SLICK = tc(hex('F5CC6B')), SLICK2 = tc(hex('DB9E45'));   // eggnog custard and a nutmeg patch, as the TV's slick
   // which way a robin or a fruitcake travels (the view has no heading for items): from the last position of the same type and owner
   const projLast = new Map();
   const projYaw = (p) => {
@@ -790,7 +857,7 @@ export function createPop3D(opts) {
           drawAt(meshes.u.spark, [p.x + 0.3, p.y + 1.15 + 0.05 * Math.sin(t * 40), p.z], t * 20, 0, [1.3, 1.3, 1.3], C.gold, 1);
           break;
         }
-        case TY.slick: drawAt(meshes.u.cyl, [p.x, p.y + 0.05, p.z], 0, 0, [2.2, 0.08, 2.2], SLICK, 0.15, 0.85); drawAt(meshes.u.cyl, [p.x + 0.5, p.y + 0.07, p.z - 0.3], 0, 0, [0.9, 0.08, 0.7], SLICK2, 0.25, 0.8); break;
+        case TY.slick: { const f = Math.min(1, 0.25 + p.a * 20) * (p.a > 0.85 ? 0.85 + 0.15 * (1 - p.a) / 0.15 : 1); drawAt(meshes.u.eggnog, [p.x, p.y + 0.01, p.z], (p.o * 2.4) % 6.283, 0, [f, 1, f], NEUTRAL, 0.3); break; }
         case TY.fruitcake: drawAt(meshes.u.fruitcake, [p.x, p.y + 0.8, p.z], projYaw(p), -t * 9, [1, 1, 1], NEUTRAL); break;
         case TY.firecrackers: {
           // the sim's string goes off at 30 of its 50 ticks (a = 0.6): the fuse spark runs along it before, the crackers flash after

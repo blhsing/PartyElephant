@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-13",
+ "generated": "2026-12-14",
  "units": "metres, Z up in Blender (glTF +Y up), -Y(Blender)/+Z(glTF) = direction of travel",
  "props": {
   "car_big_stocking": {
@@ -3465,6 +3465,45 @@
     "paint",
     "snow",
     "wood"
+   ]
+  },
+  "wk_eggnog_bottle": {
+   "glb": "wk_eggnog_bottle.glb",
+   "bytes": 1077496,
+   "vertices": 1940,
+   "budget": 3200,
+   "size": [
+    1.983,
+    1.075,
+    0.458
+   ],
+   "bbox_min": [
+    -1.203,
+    -0.545,
+    -0.016
+   ],
+   "bbox_max": [
+    0.78,
+    0.53,
+    0.442
+   ],
+   "design_size": [
+    1.6,
+    0.7,
+    0.45
+   ],
+   "attach": "Jingle Pop eggnog slick (projectile type 4): root at the puddle centre, on the ground.",
+   "animated": {},
+   "animated_objects": [],
+   "nodes": {},
+   "notes": "Tipped glass bottle, mouth at -X, eggnog tongue to the ground.",
+   "textures": [
+    "bark",
+    "fabric",
+    "metal",
+    "paint",
+    "paper",
+    "plaster"
    ]
   },
   "wk_embankment_snow": {

@@ -12,7 +12,9 @@ namespace PartyElephant.Game.Minigames;
 /// the cocoa closing, the Shake). Run:
 /// <code>tools\godot\run.ps1 -EngineArgs "res://src/Minigames/Pop/PopArenaReview.tscn" -GameArgs "--win --mute --pop-players=36 --pop-cam=2 --shot=C:\tmp\a.png --shot-at=3 --quit-at=5"</code>
 /// <c>--pop-cam=0..11</c> picks a camera preset (default: a flight through them), <c>--pop-zone=R</c> pins the open radius, <c>--pop-shake</c> shakes, <c>--pop-clock=S</c> offsets the element clock,
-/// <c>--pop-train-cam=car,out,up,ahead</c> rides beside a train car (out > 0: outside the ring) looking at it.
+/// <c>--pop-train-cam=car,out,up,ahead</c> rides beside a train car (out > 0: outside the ring) looking at it. <c>--pop-proj=ty@x,y,z;...</c> places items in play
+/// (PopProjectileLayer types, e.g. 4 = eggnog slick) to judge them in the arena's light; <c>--pop-look=px,py,pz,lx,ly,lz[;...]</c> is a free camera (several: 2 s each,
+/// with <c>--pop-look-shots=C:\dir\name</c> a screenshot <c>name_&lt;i&gt;.png</c> of each).
 /// </summary>
 public partial class PopArenaReview : Node3D
 {
@@ -25,6 +27,10 @@ public partial class PopArenaReview : Node3D
     private double _clockOffset;
     private readonly List<(Vector3 Pos, Vector3 Look)> _presets = new();
     private double _perf; private int _frames;
+    private PopProjectileLayer? _proj;
+    private PopProj[] _projList = [];
+    private double _lookT = -1;
+    private int _lookShot;
 
     public override void _Ready()
     {
@@ -65,6 +71,19 @@ public partial class PopArenaReview : Node3D
         if (Args.Has("pop-nolights")) foreach (var n in _scene.Root.GetChildren().OfType<OmniLight3D>()) n.Visible = false;
         if (Args.Value("pop-hide") is { } hide) foreach (var nm in hide.Split(',')) foreach (var n in _scene.Root.FindChildren(nm, "", true, false)) if (n is Node3D n3) n3.Visible = false;
         if (Args.Has("pop-noshadow")) _scene.Sun.ShadowEnabled = false;
+        if (Args.Value("pop-proj") is { } pj)
+        {
+            var list = new List<PopProj>();
+            foreach (var item in pj.Split(';', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = item.Split('@');
+                var v = parts[1].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                list.Add(new PopProj(int.Parse(parts[0]), list.Count, v[0], v[1], v[2], 0.3f, 0, 0));
+            }
+            _projList = list.ToArray();
+            _proj = new PopProjectileLayer(PopLayers.Live);
+            AddChild(_proj);
+        }
         float R = model.Radius;
         _presets.Add((new Vector3(0, 19, 74), new Vector3(0, 0, -6)));
         _presets.Add((new Vector3(0, 14, 34), new Vector3(0, 3, 0)));
@@ -116,6 +135,17 @@ public partial class PopArenaReview : Node3D
             pos = p + outw * v[1] + Vector3.Up * v[2] + fwd * (v.Length > 3 ? v[3] : 0f);
             look = p + Vector3.Up * 2.2f;
         }
+        if (Args.Value("pop-look") is { } lk)
+        {
+            var cams = lk.Split(';', StringSplitOptions.RemoveEmptyEntries);
+            _lookT = _lookT < 0 ? 0 : _lookT + Math.Min(delta, 0.1);
+            int ci = Math.Min(cams.Length - 1, (int)(_lookT / 2.0));
+            var v = cams[ci].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            pos = new Vector3(v[0], v[1], v[2]); look = new Vector3(v[3], v[4], v[5]);
+            if (Args.Value("pop-look-shots") is { } ls && _lookShot < cams.Length && _lookT > _lookShot * 2.0 + 1.8)
+                Screenshot.Instance.SaveTo($"{ls}_{_lookShot++}.png");
+        }
+        _proj?.Update(_projList, _t, delta);
         if (Args.Has("pop-push")) pos = _scene.PushOut(pos, look, 1.2f);
         _cam.Position = pos;
         _cam.LookAt(look, Vector3.Up);
