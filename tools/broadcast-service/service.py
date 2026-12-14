@@ -5,8 +5,9 @@
 A small HTTP front for vLLM-Omni running Qwen3-TTS 1.7B. At runtime only the **Base (clone) model server** is needed: every
 line is a clone of a reference clip that ships with the repo (refs/, rendered once with the VoiceDesign model, synthetic voices).
 A VoiceDesign server is optional: it is only used for mode=design, to render a missing/changed reference, and by `render-refs`.
-Dependencies: aiohttp (already present in a vLLM venv) and, optionally, opencc (traditional -> simplified for spoken
-lines; without it a character table t2s_map.json is used if present, else the text is sent unchanged: /health says "t2s").
+Dependencies: aiohttp (already present in a vLLM venv). Spoken Chinese is converted from Taiwan Traditional to Simplified with
+OpenCC (tw2s: Qwen3-TTS pronounces Simplified more accurately): the opencc package if installed, else opencc_tw2s.py with
+OpenCC's own dictionaries in opencc/ (pure Python, no install); /health says which ("t2s_engine").
 
   GET  /health   JSON: models ready, voices, references, version, warm-up state          (open, no key)
   GET  /voices   JSON: the approved entries of voices.json
@@ -65,20 +66,17 @@ REF_SEED = 7
 HERE = os.path.dirname(os.path.abspath(__file__))
 log = logging.getLogger("broadcast")
 
-try:  # optional
+_t2s, T2S_ENGINE = None, None
+try:  # the OpenCC library, if installed
     from opencc import OpenCC
-    _t2s = OpenCC("t2s").convert
+    _t2s, T2S_ENGINE = OpenCC("tw2s").convert, "opencc"
 except Exception:  # pragma: no cover
-    _t2s = None
-    # fallback without opencc: a character table (t2s_map.json beside the service or PE_T2S_MAP), single characters only
-    _map_path = os.environ.get("PE_T2S_MAP") or os.path.join(HERE, "t2s_map.json")
-    if os.path.exists(_map_path):
-        try:
-            with open(_map_path, encoding="utf-8") as _f:
-                _tbl = str.maketrans(json.load(_f))
-            _t2s = lambda s: s.translate(_tbl)  # noqa: E731
-        except Exception:
-            pass
+    try:  # OpenCC's dictionaries beside the service (opencc/, or PE_OPENCC_DIR), pure Python
+        sys.path.insert(0, HERE)
+        from opencc_tw2s import Tw2s
+        _t2s, T2S_ENGINE = Tw2s().convert, "opencc-dicts"
+    except Exception as _e:
+        logging.getLogger("broadcast").warning("traditional to simplified conversion unavailable: %s", _e)
 
 
 def to_simplified(text):
@@ -477,7 +475,7 @@ async def health(request):
     return web.json_response(dict(
         status="ok" if (b and refs["missing"] == 0 and d is not False) else "degraded", version=VERSION,
         models=dict(base=b, design=d), models_ready=bool(b), voices=sorted(voices), voices_version=cat.data.get("version"),
-        t2s=_t2s is not None, levels=list(LEVELS), references=refs, active_streams=app["active"][0],
+        t2s=_t2s is not None, t2s_engine=T2S_ENGINE, levels=list(LEVELS), references=refs, active_streams=app["active"][0],
         warm=dict(running=w["running"], refs_loaded=w["refs_loaded"], refs_total=w["refs_total"], dummy_requests=w["dummy_requests"], errors=w["errors"]),
         auth=bool(app["cfg"].key)))
 
@@ -666,7 +664,7 @@ def main():
     if cfg.host not in ("127.0.0.1", "localhost", "::1") and not cfg.key:
         log.warning("listening on %s without PE_KEY: anyone on the network can use the GPU", cfg.host)
     if _t2s is None:
-        log.warning("opencc not installed and no t2s_map.json: Chinese lines are sent as written")
+        log.warning("no OpenCC library and no opencc/ dictionaries: Chinese lines are sent as written")
     web.run_app(make_app(cfg), host=cfg.host, port=cfg.port, access_log=log if os.environ.get("PE_ACCESS_LOG") == "1" else None, print=lambda *_: None)
 
 

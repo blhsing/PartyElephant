@@ -45,9 +45,9 @@ What decides the numbers (found by trying):
 
 | File | What |
 |---|---|
-| `service.py` | the service. Needs **aiohttp** (in the vLLM venv); `opencc` is optional (traditional to simplified conversion of spoken Chinese; without it the service uses `t2s_map.json`). Everything else is the standard library. Also a CLI: `python service.py render-refs ...`. |
+| `service.py` | the service. Needs **aiohttp** (in the vLLM venv); Spoken Chinese is converted from Taiwan Traditional to Simplified with OpenCC (`tw2s`), because Qwen3-TTS pronounces Simplified more accurately: the `opencc` package if installed, else `opencc_tw2s.py` with OpenCC's dictionaries. Everything else is the standard library. Also a CLI: `python service.py render-refs ...`. |
 | `refs/` | `manifest.json` and 16 reference clips `<voice>__<lang>__<level>.wav`. The manifest records per clip: voice, language, level, `ref_text`, `description_sha256` (hash of the instruction text used), seconds, seed, how it was rendered. |
-| `t2s_map.json` | character fallback for traditional to simplified when opencc is missing |
+| `opencc_tw2s.py`, `opencc/` | OpenCC's `tw2s` conversion in pure Python with OpenCC's own dictionaries (release ver.1.4.2, Apache-2.0, see `opencc/README.md`); same output as the OpenCC library on all 2,425 Chinese strings of the game, except that a few rare characters OpenCC maps to Extension-B glyphs are left as written. `test_opencc_tw2s.py` checks it. |
 | `test_service.py` | live test (health, errors, clone mode for every voice and level, sample/seed, `/warm`, 1/2/4/8 simultaneous streams), ASR read-back, and `--selftest` against a fake model server (needs aiohttp). Client side is standard library only. |
 
 ## API
@@ -74,7 +74,7 @@ Limits: text 1 to 400 characters (`PE_MAX_TEXT`).
 
 Environment of the service: `PE_VOICES, PE_REFS, PE_CACHE, PE_BASE_URL` (default `http://127.0.0.1:8192`), `PE_VD_URL`
 (default none), `PE_UPSTREAM_KEY`, `PE_KEY`, `PE_HOST`/`PE_PORT` (8190), `PE_WARM` (1 = warm at start, waiting for the Base
-server), `PE_MAX_TEXT`, `PE_VD_CONC`, `PE_T2S_MAP`, `PE_ACCESS_LOG`.
+server), `PE_MAX_TEXT`, `PE_VD_CONC`, `PE_OPENCC_DIR` (default `opencc/` beside the service), `PE_ACCESS_LOG`.
 
 ## Deployment on aiml03 (as built, 2026-12-13)
 
@@ -85,7 +85,7 @@ Everything lives in `/homeTMC/m902216/pe_broadcast/` (user m902216, no root need
 |---|---|
 | venv | `venv/` = copy of MeetingPal's `/opt/meetingpal-tts/venv` (vLLM 0.34.0, vLLM-Omni 0.34.0, torch 2.14.0+cu130; 9.9 GB; the original was only read) |
 | weights | `models/Qwen3-TTS-12Hz-1.7B-Base` (4.3 GB, copied from `/opt/meetingpal-tts/models/`) |
-| service files | `service.py`, `t2s_map.json`, `voices.json`, `refs/`, `test_service.py` |
+| service files | `service.py`, `opencc_tw2s.py`, `opencc/`, `voices.json`, `refs/`, `test_service.py` |
 | key | `service.env` (0600), `PE_KEY=...`, generated on the box, never printed |
 | deploy overlay | `pe_hc.yaml` (also in `venv/lib/python3.12/site-packages/vllm_omni/deploy/pe_hc.yaml`, which is the copy the unit reads because `base_config` resolves beside the overlay) |
 | units | `~/.config/systemd/user/pe-broadcast-base.service` (Base server, 127.0.0.1:8192, GPU0) and `pe-broadcast.service` (the service, 0.0.0.0:8190, `EnvironmentFile=service.env`, `PE_WARM=1`) |
@@ -153,7 +153,7 @@ across reboots.
 1. On the box: `mkdir ~/pe_broadcast; cp -a /opt/meetingpal-tts/venv ~/pe_broadcast/venv` (the venv's shebangs are
    rewritten only if you call `venv/bin/python`, which is what the units do), copy the Base model folder to `models/`.
    aiml03 has no internet, so nothing was installed with pip.
-2. Upload `service.py`, `t2s_map.json`, `voices.json`, `refs/`, `test_service.py`; write `pe_hc.yaml` into the venv's
+2. Upload `service.py`, `opencc_tw2s.py`, `opencc/`, `voices.json`, `refs/`, `test_service.py`; write `pe_hc.yaml` into the venv's
    `vllm_omni/deploy/` and copy it to `~/pe_broadcast/pe_hc.yaml`.
 3. Generate `service.env` (`umask 077; echo PE_KEY=$(python -c 'import secrets;print(secrets.token_urlsafe(32))') > service.env`).
 4. Write the two unit files, `systemctl --user daemon-reload; systemctl --user enable --now pe-broadcast-base pe-broadcast`;

@@ -365,7 +365,7 @@ def selftest(a):
     shutil.copy(os.path.join(here, "..", "..", "game", "data", "voices.json"), voices_copy)
     refs_dir = os.path.join(tmp, "refs")
     key = "selftest-secret"
-    base_env = dict(os.environ, PE_VOICES=voices_copy, PE_BASE_URL=f"http://127.0.0.1:{ports['base']}", PE_HOST="127.0.0.1", PE_T2S_MAP=os.path.join(here, "t2s_map.json"))
+    base_env = dict(os.environ, PE_VOICES=voices_copy, PE_BASE_URL=f"http://127.0.0.1:{ports['base']}", PE_HOST="127.0.0.1")
     base_env.pop("PE_VD_URL", None)
     code = 1
     procs = []
