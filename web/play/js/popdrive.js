@@ -3,7 +3,7 @@
 // and the own-kart predictor on the Pop arena physics (popkart.js, the same Predictor class as Rally with another kart and another
 // "the server owns this state" rule).
 import { parseSanta } from './santa.js';
-import { OthersStream, Predictor } from './rallydrive.js';
+import { OthersStream, Predictor, talentDial } from './rallydrive.js';
 import { PopKartSim } from './popkart.js';
 import { PopModel, PopDyn } from './popmodel.js';
 
@@ -81,6 +81,21 @@ export function makePopWorld(data, pc) {
 }
 
 /** Item name key for the i18n table (`pop.item.<id>`), and the talent's. */
+/**
+ * The item buttons of PROTOCOL `in` from the two slot taps (popscreen.js). Slot 1 sends C only while it holds a ready item (C alone
+ * falls back to slot 2 on the server: kept for the bots and old phones), slot 2 sends E; a gremlin dashes with either slot (C).
+ * `it` = the view's [item0, charges0, roulette0, item1, charges1, roulette1]. Returns { item (C), item2 (E) }.
+ */
+export function slotButtons(tap0, tap1, it, gremlin) {
+  if (gremlin) return { item: !!(tap0 || tap1), item2: false };
+  const ready0 = !!it && it[0] >= 0 && it[2] <= 0;
+  return { item: !!tap0 && ready0, item2: !!tap1 };
+}
+/** Talent recharge in Jingle Pop (s; docs/POP.md "Talents"). */
+export const POP_TALENT_CD = 40;
+/** The talent button (rallydrive.js talentDial: null = hidden, else {id, ready, frac}); a knocked-out kart or gremlin has none. */
+export const popTalent = (sm) => (sm && sm.s < 5 ? talentDial(sm, POP_TALENT_CD) : null);
+
 export const itemKey = (id) => (id >= 0 && id < ITEM_IDS.length ? 'pop.item.' + ITEM_IDS[id] : '');
 export const talentKey = (id) => (id >= 0 && id < TALENT_IDS.length ? 'pop.talent.' + TALENT_IDS[id] : '');
 

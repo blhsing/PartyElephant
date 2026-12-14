@@ -133,7 +133,7 @@ function onMessage(m) {
       return;
     case 'view': // Jingle Rally: this player's own kart and the nearest karts, 20-30/s, straight to the drive view
       if (cur && cur.ctl && cur.ctl.driveView) { S.fullView = null; cur.ctl.driveView(m); }
-      else if (m.trk != null) S.fullView = m;  // the full first message can beat the drive screen (page reload mid-race): keep it for the screen
+      else if (m.trk != null || m.arena != null) S.fullView = m;  // the full first message (Rally: trk, Pop: arena) can beat the drive screen (page reload mid-race): keep it for the screen
       return;
     case 'fb': {
       if (env.dev && globalThis.__peFreezeFb && !m.test) break; // dev screenshots: hold an injected cue

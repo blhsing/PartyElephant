@@ -776,10 +776,21 @@ html.drive-on body { background: #CFE6FF; }
 .ra-spark.s1.on { background: #38B6FF; } .ra-spark.s2.on { background: #FFC93C; } .ra-spark.s3.on { background: #F2364B; }
 .ra-speed { color: #fff; font-weight: 700; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; line-height: 1; }
 .ra-speed b { font-size: 26px; } .ra-speed span { font-size: 12px; margin-left: 4px; }
-.ra-btn { position: absolute; bottom: 62px; width: 68px; height: 68px; border-radius: 50%; border: 4px solid var(--ink); display: grid; place-items: center; align-content: center; gap: 0; color: var(--ink); font-weight: 700; font-size: 10px; letter-spacing: .5px; pointer-events: auto; touch-action: none; box-shadow: inset 0 -6px 0 rgba(58, 35, 72, .2); }
-.ra-btn .ic { width: 30px; height: 30px; }
-.ra-btn.item { right: 14px; background: var(--gold); } .ra-btn.talent { left: 14px; background: var(--pink); }
-.ra-btn.on { transform: scale(.93); } .ra-btn.dim { filter: grayscale(.7); opacity: .55; }
+/* top right (drivepad.js makeItemCluster): Jingle Pop's talent (small, only while ready) and the two item slots; a touch there is never gas or brake */
+.dr-items { position: absolute; right: 12px; top: 8px; display: flex; align-items: flex-start; gap: 10px; pointer-events: none; }
+.dr-slot { position: relative; width: 70px; height: 70px; border-radius: 50%; border: 4px solid var(--ink); background: var(--gold); display: grid; place-items: center; color: var(--ink); pointer-events: auto; touch-action: none; box-shadow: inset 0 -6px 0 rgba(58, 35, 72, .2); }
+.dr-slot.empty { background: rgba(255, 255, 255, .55); box-shadow: inset 0 -6px 0 rgba(58, 35, 72, .12); }
+.dr-slot.dim .po-glyph { filter: grayscale(.5); opacity: .7; }
+.dr-slot.on, .dr-talent.on:not(.cooling) { transform: scale(.93); }
+.dr-num { position: absolute; left: -5px; top: -5px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: var(--ink); color: #fff; font: 700 12px/18px var(--font); font-style: normal; text-align: center; }
+.dr-empty { display: none; } .dr-slot.empty .dr-empty { display: grid; opacity: .3; filter: grayscale(1); } .dr-empty .ic { width: 30px; height: 30px; }
+.dr-slot .po-glyph { display: grid; place-items: center; }
+/* the talent: its border is a dial, gold filling clockwise from 12 o'clock as it recharges (--p 0..1); dimmed, taps ignored until full */
+.dr-talent { position: relative; width: 56px; height: 56px; margin-top: 7px; border-radius: 50%; border: 3px solid var(--ink); background: conic-gradient(var(--gold) calc(var(--p, 1) * 360deg), rgba(58, 35, 72, .6) 0); display: grid; place-items: center; pointer-events: auto; touch-action: none; }
+.dr-talent[hidden] { display: none; }
+.dr-tal-in { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--pink); box-shadow: inset 0 -4px 0 rgba(58, 35, 72, .2); font-style: normal; }
+.dr-talent.cooling .dr-tal-in { filter: grayscale(.9); opacity: .55; } .dr-talent.cooling .po-itemname { opacity: .55; }
+.dr-talent .po-ic { width: 26px; height: 26px; border-width: 2px; } .dr-talent .po-ic .ic { width: 16px; height: 16px; }
 .ra-count { position: absolute; inset: 0; display: none; place-items: center; font-size: 150px; font-weight: 700; color: var(--gold); -webkit-text-stroke: 12px var(--ink); paint-order: stroke fill; text-shadow: 0 8px 0 var(--ink); line-height: 1; pointer-events: none; }
 .ra-count.show { display: grid; } .ra-count.punch { animation: punch 500ms var(--pop); } .ra-count.go { color: var(--pine); font-size: 110px; }
 .ra-finish { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); padding: 8px 20px; border-radius: 22px; border: 3px solid var(--ink); background: var(--gold); color: var(--ink); text-align: center; display: grid; }
@@ -790,7 +801,9 @@ html.drive-on body { background: #CFE6FF; }
 @keyframes ra-wheel { 0%, 100% { transform: rotate(-90deg) rotate(-14deg); } 50% { transform: rotate(-90deg) rotate(14deg); } }
 .ra-card .btn { min-height: 54px; }
 html.rot90 #sheets, html.rot90 #pause, html.rot90 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
-html.rot90 .sheet { max-height: calc(100dvw - var(--sat) - 34px); }
+html.rot270 #sheets, html.rot270 #pause, html.rot270 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateY(100vh) rotate(-90deg); }
+html.rot180 #sheets, html.rot180 #pause, html.rot180 #link { transform: rotate(180deg); }
+html.rot90 .sheet, html.rot270 .sheet { max-height: calc(100dvw - var(--sat) - 34px); }
 /* Jingle Pop (popscreen.js): balloons, item and talent buttons, radar ring overlay, zone arrow, Shake, knock-out */
 .po-balbox { position: absolute; left: 12px; top: 6px; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border-radius: 26px; border: 3px solid var(--ink); background: rgba(255, 255, 255, .78); }
 .po-balbox.hide { display: none; } .po-bals { display: flex; gap: 4px; } .po-balcount { font-size: 22px; color: var(--ink); }
@@ -798,18 +811,17 @@ html.rot90 .sheet { max-height: calc(100dvw - var(--sat) - 34px); }
 .po-balloon::after { content: ""; position: absolute; left: 4px; top: 4px; width: 6px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .6); }
 .po-balbox.last { animation: ra-blink .4s steps(2) infinite; border-color: var(--red); }
 .po-place { position: absolute; left: 12px; top: 62px; color: #fff; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; font-weight: 700; line-height: 1; } .po-place b { font-size: 34px; } .po-place span { font-size: 14px; margin-left: 6px; }
-.po-time { position: absolute; right: 12px; top: 6px; padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; } .po-time:empty { display: none; }
-.po-zonechip { position: absolute; right: 12px; top: 38px; padding: 3px 12px; border-radius: 14px; background: var(--orange); color: var(--ink); font-weight: 700; font-size: 14px; } .po-zonechip.soon { background: var(--red); color: #fff; }
+.po-time { position: absolute; right: 12px; top: 104px; padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; } .po-time:empty { display: none; }
+.po-zonechip { position: absolute; right: 12px; top: 136px; padding: 3px 12px; border-radius: 14px; background: var(--orange); color: var(--ink); font-weight: 700; font-size: 14px; } .po-zonechip.soon { background: var(--red); color: #fff; }
 .po-zonearrow { position: absolute; left: 50%; top: 22%; width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%; border: 4px solid var(--ink); background: var(--red); color: #fff; z-index: 5; }
 .po-zonearrow .ic { width: 30px; height: 30px; } .po-zonearrow[hidden] { display: none; }
 .po-topbtns { top: 98px; }
 .po-fx { position: absolute; left: 12px; top: 148px; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
 .po-chip { padding: 1px 9px; border-radius: 12px; border: 2px solid var(--ink); background: #fff; font-size: 12px; font-weight: 700; } .po-chip.shield { background: #A5DDFF; } .po-chip.mirror { background: #D9DEE8; } .po-chip.holly { background: #8FE0B4; } .po-chip.soot, .po-chip.love { background: #FFB1C9; } .po-chip.magnet { background: #B9E8A8; } .po-chip.inv { background: #FFE59A; }
 .po-inflate { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); width: 120px; height: 10px; border-radius: 6px; border: 2px solid var(--ink); background: rgba(58, 35, 72, .5); overflow: hidden; } .po-inflate i { display: block; height: 100%; background: var(--pink); transform-origin: 0 50%; }
-.po-item { width: 82px; height: 82px; bottom: 54px; } .po-item .po-glyph { display: grid; place-items: center; } .po-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--ink); } .po-ic .ic { width: 24px; height: 24px; } .po-ic.spin { animation: ra-blink .18s steps(2) infinite; }
+.po-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--ink); } .po-ic .ic { width: 24px; height: 24px; } .po-ic.spin { animation: ra-blink .18s steps(2) infinite; }
 .po-itemname { position: absolute; left: 50%; bottom: -17px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 700; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
-.po-charge { position: absolute; right: 2px; top: 0; font-size: 15px; color: #fff; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; } .po-next { position: absolute; left: -12px; top: -8px; transform: scale(.6); }
-.po-talent { width: 68px; height: 68px; background: conic-gradient(rgba(58, 35, 72, .55) calc(var(--cd, 0) * 360deg), var(--pink) 0); } .po-talent[hidden] { display: none; } .po-talent .po-ic { width: 32px; height: 32px; } .po-talent .po-ic .ic { width: 20px; height: 20px; }
+.po-charge { position: absolute; right: -2px; top: -4px; font-size: 15px; color: #fff; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
 .po-shake { position: absolute; inset: 0; box-shadow: inset 0 0 0 6px var(--orange); pointer-events: none; } .po-shake[hidden] { display: none; }
 .po-root.shaking .ra-stage { animation: po-shake .14s linear infinite; } @keyframes po-shake { 0% { transform: translate(2px, 1px); } 50% { transform: translate(-2px, -1px); } 100% { transform: translate(1px, -2px); } }
 .po-root.inv .ra-stage { filter: saturate(1.25) brightness(1.05); }

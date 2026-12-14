@@ -19,7 +19,8 @@ export function createRally2D(opts) {
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(canvas);
   function resize() {
-    const r = canvas.getBoundingClientRect();
+    // layout size (before the drive screen's CSS rotation of its landscape UI; a bounding rect would be turned)
+    const r = { width: canvas.clientWidth, height: canvas.clientHeight };
     if (!r.width || !r.height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
@@ -50,6 +51,9 @@ export function createRally2D(opts) {
     };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#DCEBFA'; ctx.fillRect(0, 0, W, H);
+    // stable horizon: the whole picture turns back by the phone's wheel angle about the screen centre (as the 3D view's camera roll)
+    const roll = state.horizon === false ? 0 : Math.max(-Math.PI, Math.min(Math.PI, state.roll || 0));
+    if (roll) { ctx.translate(W / 2, H / 2); ctx.rotate(-roll); ctx.translate(-W / 2, -H / 2); }
     const range = 130, jobs = [];
     // every road piece (main loop and shortcuts) near the kart, as segment jobs sorted by height so a higher deck is drawn over the one below
     for (const pc of model.pieces) {
@@ -107,7 +111,7 @@ export function createRally2D(opts) {
     tags.length = 0;
     for (const o of state.others) {
       const [sx, sy] = toScr(o.x, o.z);
-      if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
+      if (Math.hypot(sx - W / 2, sy - H / 2) > Math.hypot(W, H) / 2 + 20) continue;
       dotShape(ctx, sx, sy, 11 * sc, o.slot);
     }
     ctx.save(); ctx.translate(cx, cy);

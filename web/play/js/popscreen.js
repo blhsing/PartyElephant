@@ -1,6 +1,8 @@
 // Party Elephant phone page: the Jingle Pop drive screen (ControlScheme.Drive for the balloon battle), landscape, drawn by us.
-//   - input: the Rally drive input (rallydrive.js: gravity-vector steering with a calibration tap, gas / brake touch zones, auto-accelerate,
-//     touch-steer fallback, keyboard for desktop tests) plus the item button (C; the gremlin's dash) and the talent button (D)
+//   - input: the Rally drive input (drivepad.js: turn the phone like a steering wheel, the world view turns back so the horizon stays
+//     level; right half gas, left half brake, both while steering drift; auto-accelerate, touch-steer fallback only without motion
+//     sensors, keyboard for desktop tests) plus the two item slots top right (slot 1 sends C, slot 2 sends E; a gremlin's dash) and
+//     the smaller talent button beside them (D: dimmed with a filling dial while it recharges, hidden without a talent)
 //   - view: the server's `view` stream -> own-kart prediction on the arena physics (popkart.js) + interpolated rivals -> chase camera
 //     (pop3d.js) or the 2D fallback (pop2d.js); HUD: balloons (big, colour coded, flashing on the last), item slots, talent cooldown,
 //     status chips, the radar ring of rival directions (no minimap on the phone), the closing-zone arrow and timer, the Shake warning,
@@ -13,12 +15,12 @@ import { motion, requestMotion, probeMotion } from './sensors.js';
 import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 import { onGraphicsChange } from './gpucaps.js';
-import { Steering, TouchSteer, packButtons, planeFromOrientation, G, BTN } from './rallydrive.js';
-import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, radarAlive, ITEM_IDS, meStatus, rivalState } from './popdrive.js';
+import { TouchSteer, packButtons, BTN } from './rallydrive.js';
+import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
+import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, radarAlive, ITEM_IDS, meStatus, rivalState, slotButtons, popTalent } from './popdrive.js';
 
 const DATA = (id) => new URL('../data/pop/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const TALENT_CD = 40;
 // item and talent glyphs from the shared icon set (the names say what they do; the real art is a later step)
 const ITEM_ICON = ['bolt', 'bolt', 'circle', 'glider', 'gift', 'puff', 'square', 'lock', 'star', 'giftOpen', 'heart', 'heart', 'flame', 'steal', 'gear', 'bumper'];
 const TALENT_ICON = ['bolt', 'heart', 'puff', 'steal', 'cloud', 'swap'];
@@ -38,19 +40,15 @@ const mmss = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) +
 
 export function makePop(mg, helpers = {}) {
   // ------------------------------------------------------------ state
-  const steering = new Steering();
   const touch = new TouchSteer(76);
   const pad = { steer: 0, b: 0, accelHeld: false, brakeHeld: false, item: false };
-  const itemHold = { until: 0 }, talentHold = { until: 0 };
   const st = {
     model: null, dyn: null, loading: false, loadErr: null, full: null, predictor: null, others: new PopOthers(), renderer: null, rendererWhy: '',
-    src: '', gx: 0, gy: 0, haveG: false, calibrated: false, destroyed: false, lastHud: 0, fps: 60, frames: 0, t0: 0, pitch: 0, shown: null, pending: null,
-    sens: prefs.rallySens ?? 1, auto: !!prefs.rallyAuto, horizon: prefs.rallyHorizon !== false, touchPref: !!prefs.rallyTouch,
+    destroyed: false, lastHud: 0, fps: 60, frames: 0, t0: 0, pitch: 0, shown: null, pending: null,
+    sens: prefs.rallySens ?? 1, auto: !!prefs.rallyAuto,
     santa: new SantaState(), santaAt: -1e9,
     viewCount: 0, serverMe: null, pj: [], bd: null, prev: null, lastWn: 0, gremSince: 0, outShown: false, shakeShown: false, zoneWarned: false,
   };
-  steering.sens = st.sens;
-
   // ------------------------------------------------------------ DOM
   const stage = h('div.ra-stage');
   const over = h('canvas.ra-over');
@@ -72,12 +70,9 @@ export function makePop(mg, helpers = {}) {
   const fill = h('i.ra-fill'), boostFill = h('i.ra-boostfill');
   const sparks = [0, 1, 2].map((i) => h('i.ra-spark.s' + (i + 1)));
   const meter = h('div.ra-meter', h('div.ra-bar', fill, boostFill), h('div.ra-sparks', sparks), h('div.ra-speed', speedNum, h('span', t('rally.kmh'))));
-  const itemGlyph = h('span.po-glyph'), itemName = h('span.po-itemname'), itemCharge = h('b.po-charge'), nextGlyph = h('span.po-next');
-  const itemBtn = h('div.ra-btn.item.po-item', { role: 'button', 'aria-label': t('rally.item') }, itemGlyph, itemCharge, nextGlyph, itemName);
-  const talentGlyph = h('span.po-glyph'), talentName = h('span.po-itemname');
-  const talentBtn = h('div.ra-btn.talent.po-talent', { role: 'button', 'aria-label': t('rally.talent') }, talentGlyph, talentName);
+  // top right: the talent (small; a dial while it recharges, hidden without one) and the two item slots
+  const items = makeItemCluster({ labels: { item: t('rally.item'), talent: t('rally.talent') }, onTap: () => vibrate('tap', 0.5) });
   const gearBtn = h('button.ra-mini.gear', { type: 'button', 'aria-label': t('rally.menu.title') }, icon('gear'));
-  const recenterBtn = h('button.ra-mini.recenter', { type: 'button' }, icon('phone'), h('span', t('rally.recenter')));
   // FrameWatch with a manual Graphics choice: a small hint (tap: settings), never a forced change
   const slowHint = h('button.ra-slowhint', { type: 'button' }, icon('gfx'), h('span', t('gfx.slowHint'))); slowHint.hidden = true;
   const count = h('div.ra-count');
@@ -89,61 +84,31 @@ export function makePop(mg, helpers = {}) {
   const practice = h('div.ra-practice', rulesBtn, readyBtn);
   let rules = null;
   const root = h('div.ra-root.po-root', stage, over, zoneL, zoneR,
-    h('div.ra-hud', balEl, placeEl, timeEl, zoneChip, h('div.ra-topbtns.po-topbtns', recenterBtn, gearBtn, slowHint), banner, practice, fxRow, inflateBar, meter, itemBtn, talentBtn, zoneArrow, shakeEl, count, outEl, diag),
+    h('div.ra-hud', balEl, placeEl, timeEl, zoneChip, h('div.ra-topbtns.po-topbtns', gearBtn, slowHint), banner, practice, fxRow, inflateBar, meter, items.el, zoneArrow, shakeEl, count, outEl, diag),
     card);
   root.setAttribute('data-scheme', 'drive');
   const el = h('div.screen.play.ra-screen', { 'data-scheme': 'drive' }, root);
 
-  // ------------------------------------------------------------ landscape layout (drawn by us, no orientation lock)
-  let rot = false;
-  function layout() {
-    const w = window.innerWidth, hh = window.innerHeight;
-    rot = hh > w;
-    document.documentElement.classList.toggle('rot90', rot);
-    root.classList.toggle('rot', rot);
-    if (rot) { root.style.width = hh + 'px'; root.style.height = w + 'px'; root.style.transform = `translateX(${w}px) rotate(90deg)`; }
-    else { root.style.width = '100%'; root.style.height = '100%'; root.style.transform = ''; }
-    const r = over.getBoundingClientRect();
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    const cw = Math.round((rot ? r.height : r.width) * dpr), ch = Math.round((rot ? r.width : r.height) * dpr);
-    if (cw && (over.width !== cw || over.height !== ch)) { over.width = cw; over.height = ch; }
-  }
+  // ------------------------------------------------------------ landscape layout (drawn by us, no orientation lock) and the wheel
+  const lands = makeLandscape(root, over);
+  const steering = lands.steering;
+  steering.sens = st.sens;
+  const layout = () => lands.relayout();
   document.documentElement.classList.add('drive-on');
   addEventListener('resize', layout);
   if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', layout);
   addEventListener('keydown', onKeyDown); addEventListener('keyup', onKeyUp); addEventListener('blur', onBlur);
 
-  // ------------------------------------------------------------ touch zones, buttons
-  const uiX = (e) => (rot ? e.clientY : e.clientX);
-  function zone(elz, kind) {
-    const ids = new Set();
-    const down = (e) => {
-      if (ids.has(e.pointerId)) return;
-      ids.add(e.pointerId);
-      try { elz.setPointerCapture(e.pointerId); } catch { }
-      elz.classList.add('on');
-      if (kind === 'right' && touchMode() && ids.size === 1) touch.down(uiX(e));
-      e.preventDefault();
-    };
-    const move = (e) => { if (kind === 'right' && ids.has(e.pointerId) && touchMode()) touch.move(uiX(e)); };
-    const up = (e) => { if (!ids.delete(e.pointerId)) return; if (!ids.size) { elz.classList.remove('on'); if (kind === 'right') touch.up(); } };
-    elz.addEventListener('pointerdown', down); elz.addEventListener('pointermove', move);
-    elz.addEventListener('pointerup', up); elz.addEventListener('pointercancel', up); elz.addEventListener('lostpointercapture', up);
-    return { get held() { return ids.size > 0; } };
-  }
-  const zL = zone(zoneL, 'left'), zR = zone(zoneR, 'right');
-  function tapButton(elb, hold) {
-    elb.addEventListener('pointerdown', (e) => { hold.until = performance.now() + 110; hold.down = true; elb.classList.add('on'); vibrate('tap', 0.5); try { elb.setPointerCapture(e.pointerId); } catch { } e.preventDefault(); e.stopPropagation(); });
-    const up = () => { hold.down = false; elb.classList.remove('on'); };
-    elb.addEventListener('pointerup', up); elb.addEventListener('pointercancel', up); elb.addEventListener('lostpointercapture', up);
-  }
-  tapButton(itemBtn, itemHold); tapButton(talentBtn, talentHold);
-
-  recenterBtn.addEventListener('click', () => { doCalibrate(); toastLite(t('rally.recenter')); });
-  function doCalibrate() { steering.calibrate(); st.calibrated = true; play('ready', 0.7); vibrate('tap'); card.hidden = true; }
-  const prevOnCal = motion.onCalibrate;
-  motion.onCalibrate = () => { steering.calibrate(); st.calibrated = true; };
-  const toastLite = (s) => { banner.textContent = s; banner.className = 'ra-banner show info'; clearTimeout(toastLite.t); toastLite.t = setTimeout(() => { banner.className = 'ra-banner'; banner.dataset.t = ''; }, 900); };
+  // ------------------------------------------------------------ touch: right half gas, left half brake, item slots and talent (multi-touch)
+  // The touch-steer fallback (no motion sensors) slides the first gas thumb left and right.
+  let steerId = null;
+  const zL = holdArea(zoneL);
+  const zR = holdArea(zoneR, {
+    down: (id, x, y) => { if (touchMode() && steerId == null) { steerId = id; touch.down(lands.uiX(x, y)); } },
+    move: (id, x, y) => { if (id === steerId && touchMode()) touch.move(lands.uiX(x, y)); },
+    up: (id) => { if (id === steerId) { steerId = null; touch.up(); } },
+  });
+  const slotTap = items.slots.map((sl) => tapArea(sl.el, () => vibrate('tap', 0.5)));
 
   // ------------------------------------------------------------ settings sheet
   const tgl = (on, onchange, label) => { const i = h('input', { type: 'checkbox', checked: !!on, 'aria-label': label, onchange: () => { play('tap', 0.6); onchange(i.checked); } }); if (env.isIOS) i.setAttribute('switch', ''); return h('label.tgl', i, h('i')); };
@@ -153,8 +118,6 @@ export function makePop(mg, helpers = {}) {
     return [
       row(t('rally.sens'), null, h('div.segs', segs)),
       row(t('rally.auto'), t('rally.autoSub'), tgl(st.auto, (v) => { st.auto = v; savePrefs({ rallyAuto: v }); }, t('rally.auto'))),
-      row(t('rally.horizon'), t('rally.horizonSub'), tgl(st.horizon, (v) => { st.horizon = v; savePrefs({ rallyHorizon: v }); }, t('rally.horizon'))),
-      row(t('rally.touchSteer'), t('rally.touchSteerSub'), tgl(st.touchPref, (v) => { st.touchPref = v; savePrefs({ rallyTouch: v }); paintCard(); }, t('rally.touchSteer'))),
     ];
   }
   const openMenu = () => { slowHint.hidden = true; if (helpers.openSettings) helpers.openSettings({ extra: driveRows(), extraTitle: t('rally.menu.title') }); else sheet(driveRows(), { title: t('rally.menu.title'), tab: 'green', cls: 'rally-menu' }); };
@@ -162,20 +125,11 @@ export function makePop(mg, helpers = {}) {
   slowHint.addEventListener('click', openMenu);
 
   // ------------------------------------------------------------ input
-  const touchMode = () => st.touchPref || !sensorUsable();
+  const touchMode = () => !sensorUsable();          // the touch-steer fallback: only without motion sensors
   function sensorUsable() { const now = performance.now(); return motion.status === 'granted' && ((motion.acc && now - motion.accAt < 600) || now - motion.rawAt < 600); }
-  function pollSensors(now) {
-    let gx = null, gy = null;
-    if (motion.acc && now - motion.accAt < 400 && st.src !== 'ori') { st.src = 'acc'; gx = motion.acc[0] / G; gy = motion.acc[1] / G; }
-    else if (now - motion.rawAt < 400 && st.src !== 'acc') { st.src = 'ori'; [gx, gy] = planeFromOrientation(motion.raw.beta, motion.raw.gamma); }
-    else if (st.src && now - Math.max(motion.accAt, motion.rawAt) > 1500) st.src = '';
-    if (gx == null) return;
-    if (!st.haveG) { st.gx = gx; st.gy = gy; st.haveG = true; } else { st.gx += (gx - st.gx) * 0.6; st.gy += (gy - st.gy) * 0.6; }
-    steering.feed(st.gx, st.gy);
-  }
   let keySteer = 0;
   function updatePad(now) {
-    pollSensors(now);
+    lands.tick(now);
     const k = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
     const kx = k('arrowright', 'd') - k('arrowleft', 'a');
     keySteer += (kx - keySteer) * 0.3; if (Math.abs(keySteer) < 0.02 && !kx) keySteer = 0;
@@ -187,9 +141,10 @@ export function makePop(mg, helpers = {}) {
     const grem = !!(st.serverMe && st.serverMe.s === 7);
     const accel = zR.held || !!k('arrowup', 'w') || drift || grem;       // a gremlin auto-accelerates
     const brake = zL.held || !!k('arrowdown', 's') || drift;
-    const item = now < itemHold.until || keys.has('z') || !!itemHold.down;
-    pad.steer = s; pad.accelHeld = accel; pad.brakeHeld = brake; pad.item = item;
-    pad.b = packButtons({ accel, brake, auto: st.auto, item, talent: now < talentHold.until || keys.has('x') || !!talentHold.down });
+    // slot 1 sends C (only while it holds a ready item), slot 2 sends E; a gremlin dashes with either (popdrive.js slotButtons)
+    const { item, item2 } = slotButtons(slotTap[0].on || keys.has('z'), slotTap[1].on || keys.has('c'), st.serverMe && st.serverMe.it, grem);
+    pad.steer = s; pad.accelHeld = accel; pad.brakeHeld = brake; pad.item = item || item2;
+    pad.b = packButtons({ accel, brake, auto: st.auto, item, item2, talent: items.talent.tap.on || keys.has('x') });
     return pad;
   }
   const padForPredictor = () => ({ steer: pad.steer, accel: !!(pad.b & BTN.A), brake: !!(pad.b & BTN.B), item: pad.item });
@@ -226,7 +181,7 @@ export function makePop(mg, helpers = {}) {
     if (!r) { const m = await import('./pop2d.js'); r = m.createPop2D({ model: st.model, dyn: st.dyn }); st.rendererWhy = why; }
     st.renderer = r; stage.replaceChildren(r.el);
     diag.textContent = r.kind === '2d' ? t('rally.view2d', { why: st.rendererWhy }) : '';
-    if (env.dev) globalThis.__pePop = { st, steering, pad, ctl };
+    if (env.dev) globalThis.__pePop = { st, steering, lands, pad, ctl };
   }
   function showSlowHint() {
     if (st.destroyed) return;
@@ -304,8 +259,7 @@ export function makePop(mg, helpers = {}) {
       st.destroyed = true; cancelAnimationFrame(raf); offGfx(); clearTimeout(showSlowHint.t);
       removeEventListener('resize', layout); removeEventListener('keydown', onKeyDown); removeEventListener('keyup', onKeyUp); removeEventListener('blur', onBlur);
       if (screen.orientation && screen.orientation.removeEventListener) screen.orientation.removeEventListener('change', layout);
-      document.documentElement.classList.remove('drive-on', 'rot90');
-      motion.onCalibrate = prevOnCal;
+      document.documentElement.classList.remove('drive-on'); lands.destroy();
       if (st.renderer) st.renderer.destroy();
       if (rules) rules.close();
       if (globalThis.__pePop && globalThis.__pePop.ctl === ctl) delete globalThis.__pePop;
@@ -320,10 +274,10 @@ export function makePop(mg, helpers = {}) {
   }
   function paintCard() {
     if (!(S.phase === 'practice' || S.phase === 'countdown')) { card.hidden = true; return; }
-    const portrait = window.innerHeight > window.innerWidth, mode = touchMode();
+    // "turn your phone sideways": the phone is held upright (from gravity; without sensors: a portrait page)
+    const portrait = sensorUsable() ? Math.abs(steering.degrees()) > 55 : window.innerHeight > window.innerWidth, mode = touchMode();
     let kind = '';
-    if (env.needsMotionTap && motion.status === 'unknown' && !st.touchPref) kind = 'motion';
-    else if (!mode && !st.calibrated) kind = 'calibrate';
+    if (env.needsMotionTap && motion.status === 'unknown') kind = 'motion';
     else if (mode && S.phase === 'practice' && !st.touchShown) kind = 'touch';
     if (!kind && portrait && !st.turnDismissed && S.phase === 'practice') kind = 'turn';
     const key = kind + '|' + getLang() + '|' + portrait;
@@ -331,9 +285,7 @@ export function makePop(mg, helpers = {}) {
     card.dataset.key = key; card.hidden = !kind;
     if (!kind) return;
     const phone = h('div.ra-phone', { html: icon('phone').outerHTML });
-    if (kind === 'motion') card.replaceChildren(phone, h('p', t('motion.holdSteer')), btn({ label: t('motion.enable'), kind: 'gold', icon: 'phone', block: false, onclick: async () => { await requestMotion(); if (motion.status === 'granted') doCalibrate(); changed(); } }),
-      btn({ label: t('rally.touchSteer'), kind: 'cream', small: true, block: false, onclick: () => { st.touchPref = true; savePrefs({ rallyTouch: true }); st.touchShown = true; paintCard(); } }));
-    else if (kind === 'calibrate') card.replaceChildren(phone, h('p', t('rally.calibrate.title')), btn({ label: t('rally.calibrate.btn'), kind: 'green', icon: 'check', block: false, onclick: () => doCalibrate() }));
+    if (kind === 'motion') card.replaceChildren(phone, h('p', t('motion.holdSteer')), btn({ label: t('motion.enable'), kind: 'gold', icon: 'phone', block: false, onclick: async () => { await requestMotion(); play('ready', 0.7); vibrate('tap'); changed(); } }));
     else if (kind === 'touch') card.replaceChildren(h('p', t('rally.calibrate.touch')), btn({ label: t('rules.gotIt'), kind: 'green', small: true, block: false, onclick: () => { st.touchShown = true; paintCard(); } }));
     else card.replaceChildren(phone, h('p', t('rally.turn')), h('p.fine', t('rally.turnTip')), btn({ label: t('rules.gotIt'), kind: 'green', small: true, block: false, onclick: () => { st.turnDismissed = true; paintCard(); } }));
   }
@@ -416,27 +368,26 @@ export function makePop(mg, helpers = {}) {
     const tier = k.drifting ? k.driftTier : 0;
     sparks.forEach((s, i) => s.classList.toggle('on', tier > i));
     meter.classList.toggle('drifting', k.drifting);
-    // item slots and the talent
+    // the two item slots (each shows its own item; a gremlin's slot 1 is the dash) and the talent (shown only while it is ready)
     const key = [sm.it.join(','), grem ? 1 : 0, getLang()].join('|');
-    if (grem) { itemBtn.classList.remove('dim'); itemGlyph.replaceChildren(glyph('bolt', '#FFC93C')); itemName.textContent = t('pop.dash'); itemCharge.textContent = ''; nextGlyph.replaceChildren(); }
-    else {
-      const first = sm.it[0] >= 0 && sm.it[2] <= 0 ? 0 : sm.it[3] >= 0 && sm.it[5] <= 0 ? 1 : (sm.it[0] >= 0 ? 0 : sm.it[3] >= 0 ? 1 : -1);
-      const cur = first === 0 ? sm.it.slice(0, 3) : first === 1 ? sm.it.slice(3, 6) : [-1, 0, 0], nxt = first === 0 ? sm.it.slice(3, 6) : [-1, 0, 0];
-      if (sm.it.some((v) => v > 0) || key !== itemBtn.dataset.k || (cur[2] > 0)) {
-        paintItem(itemGlyph, itemName, cur[0], cur[2], cur[1]);
-        itemCharge.textContent = cur[0] >= 0 && cur[2] <= 0 && cur[1] > 1 ? '×' + cur[1] : '';
-        nextGlyph.replaceChildren(...(nxt[0] >= 0 ? [glyph(ITEM_ICON[nxt[0]] || 'gift', ITEM_BG[nxt[0]])] : []));
+    const spinning = sm.it[2] > 0 || sm.it[5] > 0;
+    if (key !== items.el.dataset.k || spinning) {
+      items.el.dataset.k = key;
+      for (let n = 0; n < 2; n++) {
+        const sl = items.slots[n];
+        if (grem) {
+          if (n === 0) { sl.glyph.replaceChildren(glyph('bolt', '#FFC93C')); sl.name.textContent = t('pop.dash'); } else { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
+          sl.charge.textContent = '';
+          sl.el.classList.toggle('empty', n === 1); sl.el.classList.toggle('dim', n === 1); continue;
+        }
+        const id = sm.it[n * 3], ch = sm.it[n * 3 + 1], rl = sm.it[n * 3 + 2];
+        paintItem(sl.glyph, sl.name, id, rl, ch);
+        sl.charge.textContent = id >= 0 && rl <= 0 && ch > 1 ? '×' + ch : '';
+        sl.el.classList.toggle('empty', id < 0); sl.el.classList.toggle('dim', id < 0 || rl > 0);
       }
-      itemBtn.dataset.k = key;
-      itemBtn.classList.toggle('dim', cur[0] < 0 || cur[2] > 0);
     }
-    talentBtn.hidden = grem;
-    if (!grem) {
-      const tk = 'tal' + sm.tal + getLang();
-      if (talentBtn.dataset.k !== tk) { talentBtn.dataset.k = tk; talentGlyph.replaceChildren(glyph(TALENT_ICON[sm.tal] || 'star', '#FF6FA3')); talentName.textContent = t(talentKey(sm.tal)); }
-      talentBtn.style.setProperty('--cd', clamp(sm.tc / TALENT_CD, 0, 1).toFixed(3));
-      talentBtn.classList.toggle('cooling', sm.tc > 0.05); talentBtn.classList.toggle('dim', sm.tc > 0.05);
-    }
+    // the talent: dimmed with a filling dial while it recharges, normal when ready, hidden (no gap) without one (a gremlin has none)
+    paintTalent(items.talent, popTalent(sm), (id) => { items.talent.glyph.replaceChildren(glyph(TALENT_ICON[id] || 'star', '#FF6FA3')); items.talent.name.textContent = t(talentKey(id)); }, getLang());
     // status chips (guards, effects)
     const chips = [];
     if (sm.sh > 0) chips.push(['shield', sm.sh]); if (sm.mi > 0) chips.push(['mirror', sm.mi]); if (sm.ho > 0) chips.push(['holly', sm.ho]); if (sm.or > 0) chips.push(['orbit', sm.or]);
@@ -485,7 +436,7 @@ export function makePop(mg, helpers = {}) {
   function drawOverlay(now) {
     const Wd = over.width, Hd = over.height;
     if (!Wd) return;
-    const dpr = Wd / (rot ? over.getBoundingClientRect().height : over.getBoundingClientRect().width) || 1;
+    const dpr = lands.overScale();
     octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, Wd, Hd);
     const pr = st.predictor, k = pr && pr.kart;
     if (st.renderer && st.renderer.kind === 'webgl') {
@@ -594,21 +545,21 @@ export function makePop(mg, helpers = {}) {
       list.sort((a, b) => a.d - b.d);
     }
     st.ownSlot = myslot;
-    const roll = (steering.deg || 0) * Math.PI / 180;
+    const roll = touchMode() ? 0 : lands.rollRad();     // the world turns back by the wheel angle: its horizon stays level with the real one
     const zr = sm && sm.zr > 0 ? sm.zr : 0;
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, pj: st.pj, bd: st.bd, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, roll: touchMode() ? 0 : roll, horizon: st.horizon, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, zr }, dt);
+    st.renderer.render({ me, others: list, pj: st.pj, bd: st.bd, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, zr }, dt);
     drawOverlay(now);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();
-      diag.textContent = (st.renderer.kind === '2d' ? t('rally.view2d', { why: st.rendererWhy }) + ' · ' : '') + `${(st.fpsMeasured || 0).toFixed(0)}fps cap ${wantFps} · js ${rs.jsMs}ms draws ${rs.draws} verts ${rs.verts}${rs.res ? ' res ' + rs.res : ''} · miss ${ps.mean.toFixed(2)}/${ps.p95.toFixed(2)} m snaps ${ps.snaps} · ${touchMode() ? 'touch' : st.src}`;
+      diag.textContent = (st.renderer.kind === '2d' ? t('rally.view2d', { why: st.rendererWhy }) + ' · ' : '') + `${(st.fpsMeasured || 0).toFixed(0)}fps cap ${wantFps} · js ${rs.jsMs}ms draws ${rs.draws} verts ${rs.verts}${rs.res ? ' res ' + rs.res : ''} · miss ${ps.mean.toFixed(2)}/${ps.p95.toFixed(2)} m snaps ${ps.snaps} · ${touchMode() ? 'touch' : lands.src} rot ${lands.rot} wheel ${steering.degrees().toFixed(0)}`;
     }
     st.fpsMeasured = (st.fpsMeasured || 60) * 0.98 + (1000 / Math.max(1, dtMs)) * 0.02;
   }
   layout();
   if (S.fullView) { const fv = S.fullView; S.fullView = null; ctl.driveView(fv); }
   raf = requestAnimationFrame(frame);
-  if (!st.touchPref && !sensorUsable()) probeMotion();
+  if (!sensorUsable()) probeMotion();
 
   void ITEM_IDS;
   return { el, ctl, onFb: (fb) => ctl.feedback(fb), update, destroy: () => ctl.destroy() };

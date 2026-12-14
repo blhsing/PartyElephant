@@ -1,7 +1,8 @@
 // Party Elephant phone page: Jingle Rally drive input logic and view stream handling (no DOM: runs under node).
-//   - Steering from the gravity vector in the screen plane (KART_BROADCAST_PLAN 1.1): works at any pitch, one
-//     calibration tap, dead zone 2 deg, full lock 35 deg (3 sensitivity steps).
-//   - Touch steering fallback, auto-accelerate, the packed button bits of PROTOCOL `in`.
+//   - Steering wheel from the gravity vector in the plane of the landscape UI (KART_BROADCAST_PLAN 1.1): works at any pitch,
+//     level = straight ahead (no calibration; the world view turns back by the same angle), dead zone 2 deg, full lock 35 deg
+//     (3 sensitivity steps); which way up the landscape UI is drawn (UiPose) and the sensor source (GravitySource).
+//   - Touch steering fallback (no motion sensors), auto-accelerate, the packed button bits of PROTOCOL `in`, the talent dial.
 //   - Parsing of the server's `view` message and the interpolated stream of the other karts.
 //   - The own-kart predictor: runs the JS kart port (rallykart.js) on the player's own inputs and reconciles with the
 //     server's own-kart view by replaying the inputs sent since (KART_BROADCAST_PLAN 1.6).
@@ -36,20 +37,25 @@ export function steerFromDegrees(deg, sens = 1) {
   return Math.sign(deg) * Math.min(1, (a - STEER_DEAD_DEG) / (full - STEER_DEAD_DEG));
 }
 
+/**
+ * Steering wheel from the up vector in the plane of the (landscape) UI: x = UI right, y = UI up (screenGravity() below).
+ * Straight ahead is the UI held level with the real world (`ref` = +90 degrees: up is straight up the screen), so the wheel
+ * angle is also the angle the scene turns by to keep the horizon level; no calibration tap. `calibrate()` (tests, tools)
+ * can still make another pose straight ahead.
+ */
 export class Steering {
-  constructor() { this.ref = null; this.angle = null; this.mag = 0; this.sens = 1; this.out = 0; this.deg = 0; this.have = false; this.smoothMs = 28; this._last = 0; }
-  /** A gravity sample in the screen plane (units of g, any sign convention, consistent). */
+  constructor() { this.ref = Math.PI / 2; this.angle = null; this.mag = 0; this.sens = 1; this.out = 0; this.deg = 0; this.have = false; this.smoothMs = 28; this._last = 0; }
+  /** A gravity (up) sample in the UI plane (units of g). */
   feed(gx, gy) {
     const mag = Math.hypot(gx, gy);
     this.mag = mag; this.have = true;
     if (mag < FLAT_G) return;                       // flat: hold the last angle
     this.angle = Math.atan2(gy, gx);
-    if (this.ref == null) this.ref = this.angle;    // never calibrated: the pose of the first sample
   }
-  /** "Hold the phone level, tap": the current pose is straight ahead. */
+  /** The current pose is straight ahead (not used by the drive screens: level is straight ahead). */
   calibrate() { if (this.angle != null) this.ref = this.angle; this.out = 0; this.deg = 0; }
   get calibrated() { return this.ref != null; }
-  /** Degrees the phone is turned clockwise from the calibrated pose (-180..180); also drives the stable horizon. */
+  /** Degrees the phone is turned clockwise from level (-180..180); the scene turns back by the same angle (stable horizon). */
   degrees() { return this.angle == null || this.ref == null ? 0 : wrapAngle(this.angle - this.ref) / DEG; }
   /** Steer -1..1 (right positive), lightly smoothed; `nowMs` for the smoothing clock. */
   read(nowMs) {
@@ -64,7 +70,80 @@ export class Steering {
   }
 }
 
-/** Touch steering fallback: slide the thumb left/right of where it went down. */
+// ---------------------------------------------------------------- landscape on any phone, held either way
+// Vectors in "math" axes (x right, y up). Device axes: x to the right edge, y to the top edge of the phone in its natural
+// (portrait) orientation. The browser turns its viewport by the screen orientation angle (the phone turned that many degrees
+// counter-clockwise); the drive screens then turn their landscape UI by a CSS rotation of 0, 90 (clockwise), -90 or 180.
+/** Rotates (x, y) counter-clockwise by `deg` degrees. */
+export function rotVec(x, y, deg) {
+  const a = deg * DEG, c = Math.cos(a), s = Math.sin(a);
+  return [x * c - y * s, x * s + y * c];
+}
+/**
+ * The up vector in UI axes from the up vector in device axes: into the viewport by the screen angle (`screen.orientation.angle`,
+ * counter-clockwise turn of the phone), then into the UI by its CSS rotation (`uiRot`, clockwise on the screen: UI up is
+ * viewport right for 90). Both are the same turn: x' = R(screenAngle + uiRot) x.
+ */
+export function deviceToUi(dx, dy, screenAngleDeg, uiRotDeg) { return rotVec(dx, dy, (screenAngleDeg || 0) + (uiRotDeg || 0)); }
+
+/**
+ * Which way up the landscape UI is drawn. A portrait viewport (rotation lock, or a browser that does not turn) is turned 90 degrees
+ * either way, a landscape viewport 0 or 180, always so that the UI's top edge is the phone's upper long edge (from gravity). The
+ * choice flips only past 107 degrees of tilt held for 250 ms, so steering never flips it. Without sensors: 90 / 0.
+ */
+export class UiPose {
+  constructor() { this.rot = null; this._wrongSince = 0; }
+  /** @param portrait the viewport is taller than wide; @param up up vector in viewport axes (or null); returns the CSS rotation. */
+  pick(portrait, up, nowMs = 0) {
+    const cands = portrait ? [90, -90] : [0, 180];
+    const ok = up && Math.hypot(up[0], up[1]) >= FLAT_G * 1.5;
+    const dotUp = (r) => { const u = rotVec(up[0], up[1], r); return u[1] / Math.hypot(u[0], u[1]); };
+    if (this.rot == null || !cands.includes(this.rot)) {
+      this.rot = ok ? (dotUp(cands[0]) >= dotUp(cands[1]) ? cands[0] : cands[1]) : cands[0];
+      this._wrongSince = 0;
+      return this.rot;
+    }
+    if (ok && dotUp(this.rot) < -0.3) {
+      if (!this._wrongSince) this._wrongSince = nowMs || 1;
+      else if (nowMs - this._wrongSince >= 250) { this.rot = cands[0] === this.rot ? cands[1] : cands[0]; this._wrongSince = 0; }
+    } else this._wrongSince = 0;
+    return this.rot;
+  }
+}
+/** CSS for the UI root turned by `rot` inside a viewport of w x h: { width, height, transform } (transform-origin 0 0). */
+export function uiTransform(rot, w, h) {
+  if (rot === 90) return { width: h, height: w, transform: `translateX(${w}px) rotate(90deg)` };
+  if (rot === -90) return { width: h, height: w, transform: `translateY(${h}px) rotate(-90deg)` };
+  if (rot === 180) return { width: w, height: h, transform: `translate(${w}px, ${h}px) rotate(180deg)` };
+  return { width: w, height: h, transform: '' };
+}
+/** A pointer position (client px) along the UI's x axis, for the touch-steer fallback (only differences matter). */
+export function uiXOf(rot, clientX, clientY) { return rot === 90 ? clientY : rot === -90 ? -clientY : rot === 180 ? -clientX : clientX; }
+
+/**
+ * Up vector in device axes from the motion sensors. `deviceorientation` (beta, gamma) has one sign convention everywhere and is
+ * preferred; `accelerationIncludingGravity` alone has two (Android reports the reaction to gravity, up; iOS reports gravity, down),
+ * so its sign is learnt from deviceorientation while both arrive and guessed from the platform otherwise.
+ */
+export class GravitySource {
+  constructor(isIOS = false) { this.accSign = isIOS ? -1 : 1; this.src = ''; }
+  /** @param ori [beta, gamma] or null (stale); @param acc [x, y, z] m/s2 or null (stale); returns [x, y] in g or null. */
+  read(ori, acc) {
+    let o = null, a = null;
+    if (ori) o = planeFromOrientation(ori[0], ori[1]);
+    if (acc) a = [acc[0] / G, acc[1] / G];
+    if (o && a && Math.hypot(...o) > 0.4 && Math.hypot(...a) > 0.4) {
+      const d = o[0] * a[0] + o[1] * a[1];
+      if (Math.abs(d) > 0.2) this.accSign = d > 0 ? 1 : -1;
+    }
+    if (o) { this.src = 'ori'; return o; }
+    if (a) { this.src = 'acc'; return [a[0] * this.accSign, a[1] * this.accSign]; }
+    this.src = '';
+    return null;
+  }
+}
+
+/** Touch steering fallback (phones without motion sensors): slide the thumb left/right of where it went down. */
 export class TouchSteer {
   constructor(range = 72) { this.range = range; this.x0 = null; this.out = 0; }
   down(x) { this.x0 = x; this.out = 0; }
@@ -72,12 +151,23 @@ export class TouchSteer {
   up() { this.x0 = null; this.out = 0; }
 }
 
-export const BTN = { A: 1, B: 2, C: 4, D: 8 };
-/** Buttons bits of PROTOCOL `in`: A accelerate (also automatic), B brake, C item, D talent. */
-export function packButtons({ accel, brake, item, talent, auto }) {
+export const BTN = { A: 1, B: 2, C: 4, D: 8, E: 16 };
+/** Buttons bits of PROTOCOL `in`: A accelerate (also automatic), B brake, C item slot 1, E item slot 2, D talent. */
+export function packButtons({ accel, brake, item, item2, talent, auto }) {
   // auto-accelerate (small children): the brake simply brakes, so A is dropped while it is held (no drift in this mode)
   const a = auto ? !brake : accel;
-  return (a ? BTN.A : 0) | (brake ? BTN.B : 0) | (item ? BTN.C : 0) | (talent ? BTN.D : 0);
+  return (a ? BTN.A : 0) | (brake ? BTN.B : 0) | (item ? BTN.C : 0) | (talent ? BTN.D : 0) | (item2 ? BTN.E : 0);
+}
+
+/**
+ * The talent button from a view's own record, for any drive game (Jingle Pop now; Jingle Rally once its view carries `tal` / `tc`):
+ * null = no talent (the button is hidden, no gap); else { id, ready, frac } with `frac` the recharge done 0..1 (1 = ready), from
+ * `tc` (seconds left) over `full` seconds of recharge.
+ */
+export function talentDial(me, full = 40) {
+  if (!me || typeof me.tal !== 'number' || me.tal < 0) return null;
+  const tc = Math.max(0, +me.tc || 0), ready = tc <= 0.05;
+  return { id: me.tal, ready, frac: ready ? 1 : Math.max(0, Math.min(1, 1 - tc / full)) };
 }
 
 // ---------------------------------------------------------------- the view message
@@ -90,7 +180,8 @@ export function parseView(m) {
     k: m.k,
     me: { x: n(me.x), y: n(me.y), z: n(me.z), h: n(me.h), vx: n(me.vx), vy: n(me.vy), vz: n(me.vz), om: n(me.om), gr: n(me.gr), dr: n(me.dr), bo: n(me.bo), sf: n(me.sf),
       s: n(me.s), st: n(me.st), gc: n(me.gc), lp: n(me.lp) || 1, pl: n(me.pl) || 1, s_: n(me.s_), d: n(me.d), hf: n(me.hf) || 6, car: n(me.car), wr: n(me.wr), gh: n(me.gh), rt: n(me.rt), ce: n(me.ce),
-      pt: n(me.pt), rl: n(me.rl), pv: n(me.pv), rv: n(me.rv), yk: n(me.yk), tb: n(me.tb) },
+      pt: n(me.pt), rl: n(me.rl), pv: n(me.pv), rv: n(me.rv), yk: n(me.yk), tb: n(me.tb),
+      tal: typeof me.tal === 'number' ? me.tal : -1, tc: n(me.tc) },   // talent id (-1: none; Rally's view has none yet) and recharge s left
     near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), car: n(o.car), gh: n(o.gh), pt: n(o.pt), rl: n(o.rl) })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z) })) : null,
     full: m.trk != null ? { trk: String(m.trk), laps: m.laps | 0, night: !!m.night, mir: !!m.mir, sd: typeof m.sd === 'number' ? m.sd : null } : null,

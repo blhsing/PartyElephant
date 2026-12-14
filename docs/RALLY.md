@@ -18,14 +18,47 @@ works) but **not** in `MinigameRegistry.Builtin`, so it is not in the menu until
 
 Tests: `tests/PartyElephant.Tests/MinigameRallyTests.cs`, `RallyToylandCircuitTests.cs`, `RallyVergeTests.cs` (verge physics, corner-cut margin, respawn distance, bots); `RallyHarness.cs` is the opt-in bot race report.
 
-Contract additions: `ControlScheme.Drive`, `Buttons.C` (item, 4) and `Buttons.D` (talent, 8), `Haptics.Boost/Drift/Bell`,
+Contract additions: `ControlScheme.Drive`, `Buttons.C` (item slot 1, 4), `Buttons.D` (talent, 8) and `Buttons.E` (item slot 2, 16), `Haptics.Boost/Drift/Bell`,
 `GameSettings.RallyLaps` (2..5, default 3). The wire shapes are in `PROTOCOL.md` ("rally - RallyFrame").
 
 ## Controls (phone)
 
 Tilt (or stick) steers, A accelerates, B brakes and reverses at a standstill, **A + B while steering = drift** (starts above 10 m/s,
-direction = steering side). Releasing either button ends the drift and pays the boost. C and D are read as edges and call the virtual hooks
-`OnItemPressed(i)` / `OnTalentPressed(i)` (empty in this step).
+direction = steering side). Releasing either button ends the drift and pays the boost. C, E and D are read as edges and call the virtual hooks
+`OnItemPressed(i, 0)` (C, slot 1), `OnItemPressed(i, 1)` (E, slot 2) / `OnTalentPressed(i)` (empty in this step). How the phone makes
+these is in "Phone controls" below.
+
+## Phone controls (both drive games: `web/play/js/drivepad.js`)
+
+The user's control scheme, the same in Jingle Rally and Jingle Pop:
+
+1. **Landscape on every phone, held either way.** No orientation lock: the screen's root is turned 0, 90, -90 or 180 degrees
+   (`rallydrive.js UiPose`, `uiTransform`) so its top edge is the phone's upper long edge, from gravity: a portrait page (rotation
+   lock, sign-in popup) is turned 90 one way or the other, a landscape page the browser turned the wrong way round is turned 180. The
+   choice flips only after the phone is turned past 107 degrees for 250 ms, so steering never flips it; without sensors 90 / 0 as before.
+   Sheets and the pause card follow (`html.rot90 / rot270 / rot180`). The "turn your phone sideways" card appears when the phone is held
+   upright (wheel angle beyond 55 degrees; without sensors: a portrait page).
+2. **Steering wheel.** The wheel angle is the angle of gravity in the plane of the landscape UI (device vector -> viewport by
+   `screen.orientation.angle` -> UI by its CSS turn, `deviceToUi`); level is straight ahead, so there is no calibration tap and no
+   re-centre button. `deviceorientation` (beta, gamma) is the source (one sign convention on every platform); the accelerometer is the
+   fallback, its sign learnt from deviceorientation while both arrive (`GravitySource`). Dead zone 2 degrees, full lock 45 / 35 / 28
+   degrees (Driving settings: sensitivity). **Stable horizon:** the 3D views roll the camera by exactly the wheel angle (`rally3d.js`,
+   `pop3d.js`; up to +-180 degrees), the 2D fallbacks turn their canvas by it about the screen centre (`rally2d.js`, `pop2d.js`), so a
+   phone turned 20 degrees clockwise shows the scene turned 20 degrees counter-clockwise and the horizon stays level with the real one.
+   Only the world view turns: the HUD, the kart tags' overlay positions and the touch areas stay put. The renderers size their canvas from
+   the layout size (`clientWidth`), so a turned UI is not stretched.
+3. **Gas and brake.** Hold the right half of the screen for gas (A), the left half for brake (B; at a standstill it keeps reversing), both
+   while steering for the drift (A + B). Multi-touch through touch events: each finger counts on the area it went down on (`holdArea`), so
+   gas can be held with one thumb while the other taps an item; mouse and pen use pointer events (desktop tests).
+4. **Items.** Two item slots in the top-right corner (`makeItemCluster`): slot 1 sends C, slot 2 sends E (`Buttons.E` = 16). A touch on a
+   slot (or on the talent) is never gas or brake. In Rally the slots are drawn empty (no items yet; the taps still reach the
+   `OnItemPressed(i, slot)` hook). The **talent** (D) is a smaller button left of the slots, mode-agnostic (`talentDial`: the view's
+   `tal` / `tc`): hidden (no gap) when there is no talent (Rally's view has none yet; a Pop gremlin or knocked-out kart), otherwise shown;
+   while it recharges it is dimmed, taps are ignored and its border fills clockwise from 12 o'clock like a dial; a full ring is ready.
+5. **Removed:** the bottom ITEM / TALENT buttons, the calibration card and Re-centre button, the "Keep the horizon level" and
+   "Touch steering" settings. **Kept:** the keyboard dev controls (arrows / WASD, Shift drift, Z slot 1, C slot 2, X talent),
+   auto-accelerate (setting), the sensitivity setting, and the touch-steer fallback (slide the first gas thumb) only when the phone has no
+   usable motion sensors (none, denied, or not yet allowed on iOS).
 
 ## Rules as built
 
@@ -110,11 +143,11 @@ these kinds wired in and the significance above is a suggestion.
 - Grid order is an option (`RallyOptions.GridOrder`, pole first). `Session.CreateGame` passes the reverse of the overall ranking (last place on pole; the first race keeps the seeded order); test `RallySessionWiringTests`.
 - The brief said "do not confine the track with guardrails": all walls and shoulders are gone from the circuit (verge edges), the `crash` event no longer happens there. The phone view reports the verge as surface 2 (deepSnow).
 - `Session.CreateGame` sets `Laps = settings.RallyLaps` and `RandomVariant = true` (mirrored and night variants chosen from the seed).
-- Auto-accelerate and touch-steer fallbacks belong to the phone and are not in the sim.
+- Auto-accelerate and the touch-steer fallback (phones without motion sensors) belong to the phone and are not in the sim.
 
 ## Phone side (Jingle Rally drive screen)
 
-Files: `web/play/js/rallyscreen.js` (screen, HUD, input), `rallydrive.js` (steering, buttons, `view` parsing, predictor),
+Files: `web/play/js/rallyscreen.js` (screen, HUD), `drivepad.js` (the controls both drive screens share, see "Phone controls"), `rallydrive.js` (steering, landscape pose, buttons, `view` parsing, predictor),
 `rallykart.js` + `rallytrack.js` (JS port of the kart sim and track queries), `rally3d.js` (WebGL chase camera on the
 shared `gl3d.js`, extracted from `sizzle3d.js`), `rally2d.js` (2D top-down fallback, diag line `rally.view2d`).
 
@@ -123,14 +156,14 @@ mirrored on the phone when `mir` is set). Regenerate it and the parity vectors w
 `cd tools/rally-phone && dotnet run -- ../..` after any track change.
 
 There is no minimap on the phone drive screen (decision): the HUD is place, lap, speed/boost meter, drift sparks, wrong-way
-and respawn messages and the item/talent buttons; the other racers show only as the nearest 12 in the 3D view (kart tags with
+and respawn messages, the two (empty) item slots top right and the talent button (hidden until the view has talents); the other racers show only as the nearest 12 in the 3D view (kart tags with
 slot colour, shape and number). The TV broadcast keeps its minimap.
 
 Try it (desktop browser, real sim, bots):
 `dotnet run --project src/PartyElephant.Server -- --dev --no-network --fresh --data <dir> --dev-port 47811 --display-port 47810 --web web/play`,
 open `http://localhost:47811/?room=DEV&hud`, join, then
 `node web/test/drive-host.mjs 47810 newgame rally bots35 start force` (portable Node in `.local/tools`). Keys: arrows or WASD
-steer/gas/brake, Shift drift, Z item, X talent. `?no3d` forces the 2D fallback. Tests: `node web/test/rally-test.mjs`.
+steer/gas/brake, Shift drift, Z item slot 1, C item slot 2, X talent. `?no3d` forces the 2D fallback. Tests: `node web/test/rally-test.mjs`.
 
 Prediction (choice): the phone runs the JS kart sim on its own inputs at 60 Hz, plus a shadow kart fed the same inputs
 delayed by the up-trip. Each server sample is compared with the shadow state at its own time (tick alignment search,
@@ -169,7 +202,8 @@ Speed strips (ported): `rallyelements.js` has the `boostStrip` / `slowStrip` kin
 
 Track mesh culling: `rally3d.js` uploads the static track (road, verge, tunnels, element bases, landmarks, trees) with `gl3d.chunkGeo` in 40 m cells (`TRACK_CELL`) and draws only the chunks inside the view frustum whose nearest point is within the fog end (`fogFar`, 190 m at detail 1; past it everything is fog colour); the moving element parts and item boxes are tested against the same frustum, the ground box stays one draw. `stats()` reports `chunks/chunksTotal`, `tris/trisTotal`, `verts/vertsTotal`; `?nocull` (or `opts.noCull`) draws everything. Measured at detail 1 (headless node with the real camera matrices at every 10 m of every piece; 30/40/50/60 m cells drew 20/22/25/27 % of Santa's triangles in 33/21/15/12 draws, so 40 m): Santa's Workshop Run 53,264 triangles / 95,868 vertices (98,007 in chunks: shared edges are duplicated) in 112 chunks, drawn per frame avg 11,900 triangles (22 %), min 2,900, max 24,200, avg 21 chunks (7 to 38); Toyland Circuit 21,378 triangles in 91 chunks, avg 7,400 (34 %), min 2,600, max 11,600, avg 28 chunks (7 to 44). In a browser (headless Edge, ANGLE D3D11 on the laptop's Radeon 8060S, 844x390 canvas, 150 Santa and 69 Toyland camera spots, forwards and backwards, with roll) the same: Santa avg 11,600 triangles, 21 chunks; `drawMs` (CPU submit) 0.18 ms against 0.38 ms unculled (with `gl.finish` 0.22 against 0.42 ms; the timer has 0.1 ms steps). Output against `?nocull`: frustum culling alone is pixel-identical in all 219 frames; the fog distance cut leaves at most 4 single pixels per frame in 11 of 219 frames, each within 15/255 of the fog colour (multisampling evaluates the fog of a far triangle's edge pixel with an extrapolated distance); `opts.cullMargin` 40 m would bring that to one pixel in 3 frames at 15 % more triangles. Not measured on a phone.
 
-Untested on hardware: tilt feel and axis signs on real iOS and Android, the iOS motion permission flow, the captive
+Untested on hardware: tilt feel and axis signs on real iOS and Android (the absolute wheel angle relies on `screen.orientation.angle`
+being the phone's counter-clockwise turn, as Android's `Surface.ROTATION_*` and iOS's `window.orientation` define it), the iOS motion permission flow, the captive
 portal sign-in popup, performance and heat with 36 racers on a real phone, haptic feel.
 
 ## TV side (kart step 3)

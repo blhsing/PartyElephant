@@ -344,7 +344,8 @@ public partial class JingleRally : SimBase, IKartGround
     }
 
     /// <summary>Called once per tick for a new press of the item (C) / talent (D) button. Overridden in step 4.</summary>
-    protected virtual void OnItemPressed(int i) { }
+    /// <summary>Item slot `slot` (0 = button C, 1 = button E) pressed; Rally has no items yet.</summary>
+    protected virtual void OnItemPressed(int i, int slot) { }
     protected virtual void OnTalentPressed(int i) { }
 
     /// <summary>Dev/test only: put a kart <paramref name="rel"/> metres past the start line, <paramref name="d"/> m right of the centre, going forward at <paramref name="speed"/>.</summary>
@@ -408,7 +409,8 @@ public partial class JingleRally : SimBase, IKartGround
         if (k.State == KS.Gone) { k.Steer = 0; k.Accel = false; k.Brake = k.Vx * MathF.Sin(k.Psi) - k.Vz * MathF.Cos(k.Psi) > 0.5f; return; }
         if (k.State != KS.Finished && _celebEnd < 0)
         {
-            if (Pressed(i, inp, Buttons.C)) OnItemPressed(i);
+            if (Pressed(i, inp, Buttons.C)) OnItemPressed(i, 0);
+            if (Pressed(i, inp, Buttons.E)) OnItemPressed(i, 1);
             if (Pressed(i, inp, Buttons.D)) OnTalentPressed(i);
         }
         if (k.GhostTicks > 0) k.GhostTicks--;
