@@ -34,7 +34,6 @@ public partial class SettingsPanel : ScrollContainer
     private Stepper _bots = null!;
     private Stepper _laps = null!;
     private CandyToggle _rallySplit = null!;
-    private bool OptInSelected() => Client.Session?.Settings.Minigames.Any(MinigameRegistry.OptIn.Contains) == true;
     private Action<int> _skillSel = _ => { };
     private GameSettings? _cur;
 
@@ -162,8 +161,8 @@ public partial class SettingsPanel : ScrollContainer
         var games = new GridContainer { Columns = 2 };
         games.AddThemeConstantOverride("h_separation", 12);
         games.AddThemeConstantOverride("v_separation", 8);
-        bool devServer = Client.Hello?.Dev == true;
-        foreach (var id in MinigameRegistry.Menu(devServer || OptInSelected()))
+
+        foreach (var id in MinigameRegistry.Menu(true))   // every minigame, the kart games included (their phone side is built)
         {
             string gid = id;
             var b = new CandyButton(T($"mg.{id}.name"), Candy.Neutral, 26, "check") { ToggleMode = false };

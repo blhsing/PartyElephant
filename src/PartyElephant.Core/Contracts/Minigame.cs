@@ -153,8 +153,8 @@ public static class MinigameRegistry
     /// <summary>Ids of the first build, in menu order.</summary>
     public static readonly string[] Builtin = ["sizzle", "glide", "trapdoor", "bumper"];
 
-    /// <summary>Minigames that exist but are not in the default set: the host switches them on in the settings (only on a dev
-    /// server until their phone side is built). They are never part of <see cref="Builtin"/>, so every default and every test of
+    /// <summary>Minigames that are not in the default set: the host switches them on in the settings (always offered in the menu).
+    /// They are never part of <see cref="Builtin"/>, so every default and every test of
     /// "all minigames" is unchanged.</summary>
     public static readonly string[] OptIn = ["rally", "pop"];
 

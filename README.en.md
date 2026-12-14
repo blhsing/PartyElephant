@@ -296,8 +296,8 @@ reads "Relay".*
 ## The six minigames
 
 Every minigame supports 1–36 players. Each one has its own music, sound, camera and character reactions, and is
-practised before it counts. The two kart games, Jingle Rally and Jingle Pop, are still **opt-in**: they are not in the
-default set, and the settings offer them on a development server (`--dev`) or once one of them is selected.
+practised before it counts. The two kart games, Jingle Rally and Jingle Pop, are **opt-in**: they are listed with the others in the host
+menu's settings but are not in the default set, so the host switches them on.
 
 ### Sizzle Cube 滋滋骰子牛
 

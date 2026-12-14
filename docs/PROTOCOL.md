@@ -602,7 +602,7 @@ frame small (≈ 6.6 KB).
 - Events: `hit` (`p` = the player knocked harder), `dash`, `pop` (`p` popped, `v` = apex height m), `land`
   (`v` = impact speed m/s), `fell`, `spawn`.
 
-### rally — `RallyFrame` (Jingle Rally, 叮噹飆車; registered and opt-in: not in `MinigameRegistry.Builtin`, so off by default; the settings list offers it only on a dev server or when already selected, `MinigameRegistry.OptIn` and `Menu`)
+### rally — `RallyFrame` (Jingle Rally, 叮噹飆車; registered and opt-in: not in `MinigameRegistry.Builtin`, so off by default; the settings list always offers it, `MinigameRegistry.OptIn` and `Menu`)
 ```
 { t, tm, laps, trk, night, mir, fc, k: [ { id, x, y, z, h, pt, sp, sl, s, dt, bo, lp, pl, ft, car, gh, rt, tk, st } ], ev }
 ```
