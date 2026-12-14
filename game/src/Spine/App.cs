@@ -155,19 +155,16 @@ public partial class App : Node
     /// </summary>
     public void ApplyResolution()
     {
-        var root = GetTree().Root;
         var native = NativeSize;
         var target = ParseResolution(Resolution);
         if (IsFullscreen)
         {
-            float scale = target is { } t ? Math.Clamp(Math.Min((float)t.X / native.X, (float)t.Y / native.Y), 0.25f, 1f) : 1f;
-            root.Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
-            root.Scaling3DScale = scale;
-            Log.Info("boot", $"resolution {Resolution}: 3D at {scale:0.###} of {native.X}x{native.Y}");
+            RenderScale.SetTarget(target);   // 3D at the chosen size, FSR 1 up to the screen (RenderScale)
+            Log.Info("boot", $"resolution {Resolution} on a {native.X}x{native.Y} screen");
         }
         else
         {
-            root.Scaling3DScale = 1f;
+            RenderScale.SetTarget(target);   // the window takes that size below, so the 3D renders 1:1
             if (target is { } t && !Args.Windowed)
             {
                 var screen = DisplayServer.ScreenGetUsableRect();
