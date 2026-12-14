@@ -33,8 +33,8 @@ public partial class SlotMarker : Control
         var c = rect.GetCenter();
         var col = Pal.Slot(slot);
         int shape = Pal.Shape(slot);
-        // a small marker grows a little (up to a fifth) rather than shrinking its tag below 13 px
-        if (number) r = Math.Min(r * 1.2f, Math.Max(r, BadgeText.MinRadius(shape, tag ??= PlayerTags.Label(slot), 13) * 1.12f));
+        // a small marker grows a little (up to a fifth) rather than shrinking its tag below 15 px
+        if (number) r = Math.Min(r * 1.2f, Math.Max(r, BadgeText.MinRadius(shape, tag ??= PlayerTags.Label(slot), 15) * 1.12f));
         float ink = Math.Max(2.5f, r * 0.16f);
         var pts = ShapePoints(shape, c, r - ink * 0.6f);
         // white sticker edge, ink outline, fill

@@ -151,7 +151,7 @@ public partial class RallyHud : Control
                 if (r.Place == 1) Box(row, new Color(Mg.Gold, 0.28f), 12, 0, Colors.Transparent);
                 if (Hot.Contains(r.Id)) Box(row, new Color(Mg.Ice, 0.26f + 0.12f * Mathf.Sin((float)Time.GetTicksMsec() / 160f)), 12, 3, Mg.Ice);
                 Text(r.Place.ToString(), new Vector2(px + 14, y + rh * 0.72f), fs, r.Place <= 3 ? Mg.Gold : Mg.Cream, HorizontalAlignment.Left, 34, 4);
-                MgBadge.Draw(this, new Vector2(px + 68, y + (rh - 4) / 2f), (rh - 8) * 0.5f, r.Seat, minText: 14);
+                MgBadge.Draw(this, new Vector2(px + 68, y + (rh - 4) / 2f), (rh - 8) * 0.5f, r.Seat, minText: 16);
                 string gap = r.Finished ? FormatTime(r.FinishTime) : r.Place == 1 ? "" : r.State == 6 ? "-" : "+" + r.GapSeconds.ToString("0.0");
                 float gw = Mg.Font.GetStringSize(gap, HorizontalAlignment.Left, -1, fs - 4).X;
                 float nameW = pw - 116 - (gap.Length > 0 ? gw + 12 : 0) - 14;

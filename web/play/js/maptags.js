@@ -1,14 +1,31 @@
 // Party Elephant phone page: player tags (no DOM: runs under node for the parity test). A JavaScript port of MapTags.cs
 // (src/PartyElephant.Core/Players): one Chinese character from a Chinese name, last character first (小明 → 明), or two capital
-// letters from a Latin name (initials when there are two words, else the first letter and a later one); every tag in the field is
-// unique, a name whose first choices are taken falls back to its other characters / letter pairs, and a name with nothing usable gets
+// letters from a Latin name (initials when there are two words, else the first letter and a later one; accented letters count as their
+// plain letter, ß æ ø ł đ œ þ fold, camelCase splits words); every tag in the field is unique, the names with the fewest options choose
+// first, a name whose first choices are taken falls back to its other characters / letter pairs, and a name with nothing usable gets
 // its seat number. The tag stands inside the player's slot marker on the TV and the phones, so both must agree: change both, and the
 // golden cases in web/test/maptags-vectors.json (checked by MapTagsTests.cs and web/test/maptags-test.mjs).
 
 /** MapTags.IsCjk: one UTF-16 code unit in CJK Extension A + Unified Ideographs, or the Compatibility Ideographs. */
 export const isCjk = (code) => (code >= 0x3400 && code <= 0x9FFF) || (code >= 0xF900 && code <= 0xFAFF);
 
-/** MapTags.Candidates: the tags a name could have, best first. */
+/** MapTags.Fold: letters that do not decompose under NFKD, folded to plain ones (change both). */
+const MARK = /^\p{M}$/u;     // combining marks: Mn, Mc, Me (C#: NonSpacingMark, SpacingCombiningMark, EnclosingMark)
+const FOLD = { 'ß': 'ss', 'ẞ': 'SS', 'æ': 'ae', 'Æ': 'AE', 'ø': 'o', 'Ø': 'O', 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'œ': 'oe', 'Œ': 'OE', 'þ': 'th', 'Þ': 'TH' };
+
+/** MapTags.LatinWords: decomposed (NFKD), combining marks dropped, the non-decomposing letters folded, and a space before a capital that
+ *  follows a lowercase letter (camelCase: MotorMo → Motor Mo; a run of capitals stays one word). Case is kept. */
+export function latinWords(name) {
+  let s = '';
+  const d = String(name).normalize('NFKD');
+  for (let i = 0; i < d.length; i++) {          // per UTF-16 code unit, like the C# chars (a surrogate half is not a mark)
+    const ch = d[i];
+    if (!MARK.test(ch)) s += FOLD[ch] ?? ch;
+  }
+  return s.replace(/([a-z])(?=[A-Z])/g, '$1 ');
+}
+
+/** MapTags.Candidates: the tags a name could have, best first. Latin words: see latinWords; anything that is not A-Z splits words. */
 export function candidates(name) {
   name = name == null ? '' : String(name);
   const cjk = [];
@@ -18,7 +35,7 @@ export function candidates(name) {
     for (let i = cjk.length - 1; i >= 0; i--) if (!out.includes(cjk[i])) out.push(cjk[i]);   // the last characters (the given name) first
     return out;
   }
-  const words = name.normalize('NFKC').split(/[^A-Za-z]+/).filter((w) => w.length > 0).map((w) => w.toUpperCase());
+  const words = latinWords(name).split(/[^A-Za-z]+/).filter((w) => w.length > 0).map((w) => w.toUpperCase());
   if (!words.length) return [];
   const out = [], seen = new Set();
   const add = (s) => { if (!seen.has(s)) { seen.add(s); out.push(s); } };

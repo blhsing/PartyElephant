@@ -155,6 +155,84 @@
    ]
   },
   {
+   "why": "accented letters count as their plain letter (NFKD, marks dropped): José → JO, Zoë → ZO then ZE, Ève → EV, Øyvind → OY",
+   "names": [
+    "José",
+    "Zoë",
+    "Zoey",
+    "Ève",
+    "Øyvind"
+   ],
+   "tags": [
+    "JO",
+    "ZO",
+    "ZE",
+    "EV",
+    "OY"
+   ]
+  },
+  {
+   "why": "letters that do not decompose fold: ß → SS, æ → AE, ø → O, ł → L, đ → D, œ → OE, þ → TH",
+   "names": [
+    "Straße",
+    "Ærø",
+    "Łukasz",
+    "Đorđe",
+    "Œdipe",
+    "Þór",
+    "ẞIG"
+   ],
+   "tags": [
+    "ST",
+    "AE",
+    "LU",
+    "DO",
+    "OE",
+    "TH",
+    "SS"
+   ]
+  },
+  {
+   "why": "a capital after a lowercase letter starts a word (camelCase); a run of capitals stays one word",
+   "names": [
+    "MotorMo",
+    "TinCan",
+    "McQueen",
+    "ABC",
+    "DJ Kat",
+    "iPhone"
+   ],
+   "tags": [
+    "MM",
+    "TC",
+    "MQ",
+    "AB",
+    "DK",
+    "IP"
+   ]
+  },
+  {
+   "why": "accents and camelCase together; marks alone are nothing",
+   "names": [
+    "ZoëMcKay",
+    "́̂",
+    "Åsa",
+    "ﬁona"
+   ],
+   "seats": [
+    5,
+    6,
+    7,
+    8
+   ],
+   "tags": [
+    "ZM",
+    "6",
+    "AS",
+    "FI"
+   ]
+  },
+  {
    "why": "dev-names list",
    "names": [
     "WWWWWW",

@@ -40,6 +40,23 @@ public class MapTagsTests
         Assert.Equal(["明", "陳"], MapTags.Build(["小明", "陳明"]));     // the second 明 falls back to its earlier character
     }
 
+    [Fact]
+    public void Accented_letters_count_as_plain_letters_and_camel_case_splits_words()
+    {
+        Assert.Equal("JO", MapTags.Candidates("José").First());
+        Assert.Equal(["ZO", "ZE"], MapTags.Candidates("Zoë").Take(2));
+        Assert.Equal("EV", MapTags.Candidates("Ève").First());
+        Assert.Equal("OY", MapTags.Candidates("Øyvind").First());
+        Assert.Equal("ST", MapTags.Candidates("Straße").First());
+        Assert.Equal("Strasse", MapTags.LatinWords("Straße"));
+        Assert.Equal("TH", MapTags.Candidates("Þór").First());
+        Assert.Equal("MM", MapTags.Candidates("MotorMo").First());
+        Assert.Equal("TC", MapTags.Candidates("TinCan").First());
+        Assert.Equal("MQ", MapTags.Candidates("McQueen").First());
+        Assert.Equal(["AB", "AC", "BC"], MapTags.Candidates("ABC"));
+        Assert.Equal("DK", MapTags.Candidates("DJ Kat").First());
+    }
+
     private static System.Text.Json.JsonElement Vectors()
     {
         var dir = AppContext.BaseDirectory;

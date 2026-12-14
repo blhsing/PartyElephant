@@ -83,12 +83,12 @@ export function slotInfo(n) {
 /** Where the tag sits in each shape (viewBox 64): font size for a Chinese character / two letters / one letter or digit, the centre
  *  line, the widest the text may be. The TV's BadgeText (game/src/Ui/PlayerTags.cs) uses the same proportions. */
 const TAG_LAYOUT = {
-  circle: { cjk: 28, two: 24, one: 29, cy: 32, w: 42 },
-  triangle: { cjk: 20, two: 17.5, one: 22, cy: 39, w: 29 },
-  square: { cjk: 28, two: 24, one: 29, cy: 32, w: 41 },
-  diamond: { cjk: 24, two: 21, one: 25, cy: 32, w: 33 },
-  star: { cjk: 23, two: 19.5, one: 24, cy: 34.5, w: 34 },
-  heart: { cjk: 25, two: 21, one: 25.5, cy: 30, w: 37 },
+  circle: { cjk: 31, two: 25, one: 29, cy: 32, w: 43 },
+  triangle: { cjk: 23.5, two: 18.5, one: 22, cy: 39, w: 30 },
+  square: { cjk: 30, two: 25, one: 29, cy: 32, w: 42 },
+  diamond: { cjk: 26, two: 22, one: 25, cy: 32, w: 34 },
+  star: { cjk: 26, two: 21, one: 24, cy: 34.5, w: 36 },
+  heart: { cjk: 27, two: 22, one: 25.5, cy: 30, w: 38 },
 };
 const glyphW = (ch) => (isCjk(ch.charCodeAt(0)) ? 1 : /[WM]/.test(ch) ? 0.92 : /[IJ1]/.test(ch) ? 0.42 : 0.66);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

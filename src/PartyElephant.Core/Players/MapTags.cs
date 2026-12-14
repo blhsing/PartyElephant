@@ -1,11 +1,20 @@
 namespace PartyElephant.Core;
 
 /// <summary>
-/// Short tags that tell drivers apart on a small map: one Chinese character from a Chinese name, last character first (小明 → 明: the given name tells people apart, a surname or 小 does not), or two capital letters
-/// from a Latin name (initials when there are two words, else the first letter and a later one). Every tag in a field is unique: a name whose
-/// first choices are taken falls back to its other characters / letter pairs, and a name with nothing usable gets its seat number.
-/// The tag stands inside every player badge (slot marker) on the TV and the phones; web/play/js/maptags.js is the phone's port: change
-/// both, and keep the golden cases in web/test/maptags-vectors.json passing on both sides (MapTagsTests, web/test/maptags-test.mjs).
+/// The player tags inside every player badge (slot marker) on the TV and the phones: short tags that tell players apart.
+/// <list type="bullet">
+/// <item>A name with Chinese characters (CJK Extension A, Unified and Compatibility Ideographs) gets one of them, last character first
+/// (小明 → 明: the given name tells people apart, a surname or 小 does not), then the earlier ones; Chinese wins over any letters in the name.</item>
+/// <item>Otherwise two capital letters from its Latin letters: initials when there are two or more words, else the first letter and a later
+/// one, then the other pairs in order. Words: the name is decomposed (NFKD, so full-width and accented letters count as their plain letter:
+/// José → JO, Zoë → ZO then ZE, Ève → EV), combining marks are dropped, ß æ ø ł đ œ þ fold to SS AE O L D OE TH (Øyvind → OY), a capital
+/// after a lowercase letter starts a new word (MotorMo → MM, McQueen → MQ; a run of capitals stays one word: ABC → AB, DJ Kat → DK), and
+/// anything that is not A-Z splits words. A one-letter name gets that letter.</item>
+/// <item>Every tag in a field is unique: names with the fewest options choose first, a name whose choices are taken falls back to its next
+/// one, and a name with nothing usable (or nothing left) gets its seat number (the next free number on a clash).</item>
+/// </list>
+/// web/play/js/maptags.js is the phone's port: change both, and keep the golden cases in web/test/maptags-vectors.json passing on both
+/// sides (MapTagsTests, web/test/maptags-test.mjs).
 /// </summary>
 public static class MapTags
 {
@@ -36,7 +45,7 @@ public static class MapTags
     /// <summary>
     /// The one tag source of a game: every registered player of the session view (<paramref name="players"/>, any order), each on the
     /// seat the TV and the phones use (PlayerView.Slot, else the position in join order), built over the whole field in seat order with
-    /// seat + 1 as the fallback number. Seat (0-based) → tag. The phone's port (web/play/js/maptags.js tagsBySeat) must give the same.
+    /// seat + 1 as the fallback number. Seat (0-based) → tag. The phone's port (web/play/js/maptags.js tagsForPlayers) must give the same.
     /// </summary>
     public static Dictionary<int, string> ForPlayers(IEnumerable<PlayerView> players) =>
         ForSeats(players.OrderBy(p => p.JoinSeq).Select((p, i) => (p.Slot >= 0 ? p.Slot : i, p.Name)));
@@ -51,6 +60,28 @@ public static class MapTags
         return d;
     }
 
+    /// <summary>Letters that do not decompose under NFKD, folded to plain ones (maptags.js FOLD: change both).</summary>
+    private static readonly Dictionary<char, string> Fold = new()
+    {
+        ['ß'] = "ss", ['ẞ'] = "SS", ['æ'] = "ae", ['Æ'] = "AE", ['ø'] = "o", ['Ø'] = "O", ['ł'] = "l", ['Ł'] = "L",
+        ['đ'] = "d", ['Đ'] = "D", ['œ'] = "oe", ['Œ'] = "OE", ['þ'] = "th", ['Þ'] = "TH",
+    };
+
+    /// <summary>The name ready to split into words: decomposed (NFKD), combining marks dropped, the non-decomposing letters folded, and a
+    /// space before a capital that follows a lowercase letter (camelCase). Case is kept (the caller upper-cases after splitting).</summary>
+    public static string LatinWords(string name)
+    {
+        var sb = new System.Text.StringBuilder(name.Length);
+        foreach (char c in name.Normalize(System.Text.NormalizationForm.FormKD))
+        {
+            var cat = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c);
+            if (cat is System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark
+                or System.Globalization.UnicodeCategory.EnclosingMark) continue;
+            if (Fold.TryGetValue(c, out var f)) sb.Append(f); else sb.Append(c);
+        }
+        return System.Text.RegularExpressions.Regex.Replace(sb.ToString(), "(?<=[a-z])(?=[A-Z])", " ");
+    }
+
     /// <summary>The tags a name could have, best first.</summary>
     public static IEnumerable<string> Candidates(string name)
     {
@@ -60,7 +91,7 @@ public static class MapTags
             foreach (char c in cjk.Reverse().Distinct()) yield return c.ToString();   // the last characters (the given name) tell people apart best
             yield break;
         }
-        var words = System.Text.RegularExpressions.Regex.Split(name.Normalize(System.Text.NormalizationForm.FormKC), "[^A-Za-z]+")
+        var words = System.Text.RegularExpressions.Regex.Split(LatinWords(name), "[^A-Za-z]+")
             .Where(w => w.Length > 0).Select(w => w.ToUpperInvariant()).ToArray();
         if (words.Length == 0) yield break;
         var seen = new HashSet<string>();

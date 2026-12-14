@@ -276,6 +276,7 @@ public partial class PodiumScreen : PeScreen
         chip.SetPad(6, 2, top ? 18 : 12, 4);
         var row = Kit.H(6);
         row.AddChild(top ? Widgets.PlaceBadge(p.Rank, 60) : new SlotMarker(slot, 34));
+        if (top) row.AddChild(new SlotMarker(slot, 46));      // the player's badge (shape + tag) next to the place, as everywhere else
         // crowd labels: names shrink to fit (FitLabel, down to 60 %) instead of being cut off
         Label name = top ? Kit.Text(p.Name, 34, p.Left ? Pal.InkSoft : Pal.Ink, true) : Kit.Name(p.Name, 24, p.Left ? Pal.InkSoft : Pal.Ink, 110);
         row.AddChild(name);
