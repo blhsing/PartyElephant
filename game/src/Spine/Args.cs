@@ -16,7 +16,7 @@ public static class Args
 
     /// <summary>Switches whose value may follow as the next argument (<c>--bots 8</c>).</summary>
     private static readonly HashSet<string> TakesValue = ["bots", "data", "server", "shot", "shot-at", "quit-at", "shot-dir",
-        "rounds", "blur-at", "focus-at", "screens", "lang", "display-port", "autoplay-games", "prtsc-at", "hostmenu-at"];
+        "rounds", "blur-at", "focus-at", "screens", "lang", "display-port", "autoplay-games", "prtsc-at", "hostmenu-at", "seed"];
 
     private static Dictionary<string, string> Map
     {

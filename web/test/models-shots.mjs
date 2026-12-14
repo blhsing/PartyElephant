@@ -1,6 +1,7 @@
 // Dev harness: screenshots and frame timing of the phone's 3D views in full and light model mode (web/test/models-view.html) with headless
 // Chrome or Edge over the DevTools protocol (no library). Needs web/test/models-serve.mjs running.
-//   node web/test/models-shots.mjs [outDir=.local/shots] [base=http://127.0.0.1:47820] [cases...]   cases: rally-full rally-light pop-full pop-light (rally-auto / pop-auto: auto-detect, then the join-time benchmark)
+//   node web/test/models-shots.mjs [outDir=.local/shots] [base=http://127.0.0.1:47820] [cases...]   cases: rally-full rally-light pop-full pop-light (rally-auto / pop-auto: auto-detect, then the join-time benchmark;
+//   rally-high / pop-high: full with the 1024 px tier, i.e. High with the avatars in the karts; rally-standard / pop-standard: full, 512 px)
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,7 +40,8 @@ for (const c of cases) {
   const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
   await call('Page.enable', {}, sessionId); await call('Runtime.enable', {}, sessionId);
   await call('Emulation.setDeviceMetricsOverride', { width: 412, height: 860, deviceScaleFactor: 2, mobile: true }, sessionId);
-  await call('Page.navigate', { url: `${base}/test/models-view.html?game=${game}&models=${models}&nohud` }, sessionId);
+  const mq = models === 'high' ? 'full&tex=1024' : models === 'standard' ? 'full&tex=512' : models;
+  await call('Page.navigate', { url: `${base}/test/models-view.html?game=${game}&models=${mq}&nohud` }, sessionId);
   let r = null;
   for (let i = 0; i < 240; i++) {
     await sleep(500);

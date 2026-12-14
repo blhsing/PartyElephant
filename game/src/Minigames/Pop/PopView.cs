@@ -111,7 +111,7 @@ public partial class PopView : MgView
         _world = new Node3D { Name = "PopWorld" };
         _probe = new PopVisProbe(_world);
         AddChild(_probe);
-        _cam = new Camera3D { Name = "Camera", Fov = 55, Near = 0.3f, Far = 900, Current = !_split };
+        _cam = new Camera3D { Name = "Camera", Fov = 55, Near = 0.3f, Far = 900, Current = !_split, CullMask = PopLayers.World | PopLayers.Live };   // never the probe card (layer 9) nor the replay karts, also with --hl-off
         _hud = new PopHud { Players = N, ArenaRadius = 60 };
 
         var arena = PopArenas.Get(null);

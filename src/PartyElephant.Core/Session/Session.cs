@@ -65,7 +65,8 @@ public sealed partial class Session
     private void Emit(string name, object? data = null) { _events.Add(new SessionEvent(name, data)); Touch(); }
 
     /// <summary>A new deterministic Random for one decision (shuffle etc.), derived from the session seed.</summary>
-    private Random NextRng() => new(HashCode.Combine(State.Seed, ++State.RngCounter));
+    // A plain integer mix, not HashCode.Combine (randomised per process), so a fixed seed repeats across runs.
+    private Random NextRng() => new(unchecked(State.Seed * (int)0x9E3779B1 + ++State.RngCounter * 0x7FEB352D));
 
     private static string NewGameId(DateTimeOffset now) =>
         $"{now:yyyyMMdd-HHmmss}-{Convert.ToHexString(BitConverter.GetBytes(Random.Shared.Next()))[..4].ToLowerInvariant()}";

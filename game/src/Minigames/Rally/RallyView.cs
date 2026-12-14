@@ -210,6 +210,7 @@ public partial class RallyView : MgView
         _sky.MaterialOverride = _atmos.SkyMaterial();
         if (Args.Has("rally-perf")) _perf = new RallyPerf(GetViewport());
         TourStart();
+        SpotsStart();
         Log.Info("rally", $"track '{f.Trk}' mirrored={f.Mir} night={f.Night}: model + mesh in {(Log.Now - t0) * 1000:0} ms");
 
         _shadows = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(new Color(Mg.Ink, 0.34f), soft: 0.6f), "Shadows");
@@ -464,6 +465,7 @@ public partial class RallyView : MgView
         }
 
         TourUpdate();
+        SpotsUpdate(started);
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);
         _perf?.Tick(dt);
         UpdateEffects();

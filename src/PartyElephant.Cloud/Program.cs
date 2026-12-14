@@ -110,6 +110,7 @@ if (webRoot is not null)
         OnPrepareResponse = CacheHeaders,
     });
     if (modelsRoot is not null)
+    {
         app.UseStaticFiles(new StaticFileOptions
         {
             RequestPath = "/models",
@@ -117,6 +118,17 @@ if (webRoot is not null)
             ContentTypeProvider = types,
             OnPrepareResponse = CacheHeaders,
         });
+        // the avatars drawn in the phone's karts on High quality (published inside play/models/characters; from the source tree: game/assets/characters)
+        var chars = Path.Combine(Path.GetDirectoryName(modelsRoot)!, "characters");
+        if (Directory.Exists(chars))
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                RequestPath = "/models/characters",
+                FileProvider = new PhysicalFileProvider(chars),
+                ContentTypeProvider = new FileExtensionContentTypeProvider(new Dictionary<string, string> { [".glb"] = "model/gltf-binary" }),
+                OnPrepareResponse = CacheHeaders,
+            });
+    }
 }
 
 app.MapPartyElephantApi();

@@ -21,6 +21,8 @@ public sealed record ServerOptions
     public string? WebRoot { get; init; }
     /// <summary>--pop-itemtest: Jingle Pop matches run the item play-test (every item and talent in turn; dev and screenshots).</summary>
     public bool PopItemTest { get; init; }
+    /// <summary>--seed N (dev only): fixed session seed so autoplay matches repeat (screenshots in several languages).</summary>
+    public int? Seed { get; init; }
 
     public static string DefaultDataDir() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PartyElephant");
@@ -40,6 +42,7 @@ public sealed record ServerOptions
                 "--no-network" => o with { NoNetwork = true },
                 "--fresh" => o with { Fresh = true },
                 "--pop-itemtest" => o with { PopItemTest = true },
+                "--seed" => o with { Seed = int.Parse(Next()!) },
                 "--display-port" => o with { DisplayPort = int.Parse(Next()!) },
                 "--dev-port" => o with { DevPort = int.Parse(Next()!) },
                 "--web" => o with { WebRoot = Path.GetFullPath(Next()!) },

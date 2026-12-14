@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>models harness</title>
 <!-- Dev harness (web/test/models-serve.mjs): the phone's Rally / Pop 3D view on a fixed scene, in full or light model mode, for screenshots and
-     frame timing. ?game=rally|pop  ?models=full|light (omit: auto, gpucaps.js)  ?w=&h= canvas size (CSS px)  ?move=1 karts drive
+     frame timing. ?game=rally|pop  ?models=full|light (omit: auto, gpucaps.js)  ?tex=1024 High (the avatars in the karts)  ?w=&h= canvas size (CSS px)  ?move=1 karts drive
      window.__result: { ready, mode, stats, timing: { meanMs, p95Ms, fps } } once the models are in and 3 s were timed. -->
 <style>html, body { margin: 0; background: #000; } #stage { position: relative; } .ra3d { width: 100%; height: 100%; display: block; } #hud { position: fixed; left: 4px; top: 4px; font: 12px monospace; color: #fff; background: #0008; padding: 2px 4px; white-space: pre; }</style>
 <div id="stage"></div><div id="hud"></div>
@@ -17,12 +17,19 @@ const R = (globalThis.__result = { ready: false });
 const { modelsMode } = await import('/js/gpucaps.js');
 R.decision = modelsMode();
 let view, scene;
+// the drivers' avatars (drawn on High): this phone's player and the five rivals
+const AVATARS = { '-1': 'f-cute-03', 2: 'm-cool-05', 3: 'f-evil-02', 4: 'm-cute-08', 5: 'f-cool-11', 6: 'm-evil-04' };
+const avatarOf = (id) => AVATARS[id] || null;
+if (q.has('avscale') || q.has('avlift')) {          // tuning the seated avatar: ?avscale=0.7&avlift=-0.2
+  const { AVATAR_SEAT } = await import('/js/models3d.js');
+  for (const k of Object.keys(AVATAR_SEAT)) { if (q.has('avscale')) AVATAR_SEAT[k].scale = +q.get('avscale'); if (q.has('avlift')) AVATAR_SEAT[k].lift = +q.get('avlift'); }
+}
 if (game === 'rally') {
   const { TrackModel } = await import('/js/rallytrack.js');
   const { createRally3D } = await import('/js/rally3d.js');
   const json = await (await fetch('/data/rally/' + (q.get('track') || 'toyland-circuit') + '.json')).json();
   const model = new TrackModel(json);
-  view = createRally3D({ model, night: q.has('night') });
+  view = createRally3D({ model, night: q.has('night'), avatarOf });
   const at = (s, lat) => { const p = model.positionAt(s, lat * model.positionAt(s, 0).half); return { x: p.x, y: p.y, z: p.z, psi: Math.atan2(p.tx, -p.tz) }; };
   const s0 = model.startS + (+q.get('s') || 40);
   const { SantaCurve } = await import('/js/santa.js');
@@ -55,7 +62,7 @@ if (game === 'rally') {
   const { createPop3D } = await import('/js/pop3d.js');
   const json = await (await fetch('/data/pop/snow-globe.json')).json();
   const { model, dyn } = makePopWorld(json, 12);
-  view = createPop3D({ model, dyn });
+  view = createPop3D({ model, dyn, avatarOf });
   const train = model.elements.find((e) => e.data.kind === 'train');
   const gy = (x, z) => { const g = model.groundAt(x, z, 30, dyn); return g.has ? g.y : 0; };
   const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));

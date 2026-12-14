@@ -449,6 +449,7 @@ export function createRally3D(opts) {
   meshes.shadow = geoMesh(gl, sh);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
   const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: opts.onDemote, onSlow: opts.onSlow });
+  const avatarOf = opts.avatarOf || (() => null);          // player id (-1: this phone's player) -> avatar id
   const santaTeam = full && { ready: () => full.has('sleigh'), scale: full.scaleOf('sleigh'), draw: (team) => full.fitTeam('sleigh', team) };
   if (full) { meshes.driver = geoMesh(gl, buildDriverGeo()); full.prefetch(['itemBox']); }
   if (gl.isContextLost()) throw new Error('context lost');
@@ -654,7 +655,9 @@ export function createRally3D(opts) {
       const pitch = kt.pitch || 0;
       const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
       const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]));
-      if (seat) drawAt(meshes.driver, [seat.x, seat.y, seat.z], kt.h, pitch, 1, c, 0, 1, roll2);      // the textured car and its driver
+      if (seat) {                                                    // the textured car and its driver: the player's avatar (High), else the simple one
+        if (!full.avatar(avatarOf(own ? -1 : kt.id), seat, kt.h, pitch, roll2)) drawAt(meshes.driver, [seat.x, seat.y, seat.z], kt.h, pitch, 1, c, 0, 1, roll2);
+      }
       else {
         drawAt(meshes.kart[kt.car] || meshes.kart[0], [kt.x, kt.y, kt.z], kt.h, pitch, 1, c, 0, 1, roll2);
         if (L.wheel > 0) drawWheels(kt, L, pitch, own);

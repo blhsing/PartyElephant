@@ -297,7 +297,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         }
         if (s is null)
         {
-            s = new Session(settings, _sessionOptions);
+            s = new Session(settings, _sessionOptions, _options.Dev ? _options.Seed : null);
         }
         _data.SaveSettings(s.Settings);
         // --bots N = a player total of N, bots filling the places humans do not take (PLAN §3 "Bots").
