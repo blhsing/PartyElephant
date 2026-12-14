@@ -28,7 +28,7 @@ public abstract partial class MgView : MinigameViewBase
     protected int N => Participants.Count;
 
     private float _shake;
-    private double _fpsT, _worst, _sum;
+    private double _worst, _sum;
     private int _fpsN;
     private readonly RandomNumberGenerator _rng = new();
 
@@ -189,14 +189,42 @@ public abstract partial class MgView : MinigameViewBase
             try { GameOver(_overIds); } catch (Exception e) { Log.Error("mg", $"{Info.Id}: game over failed", e); }
         }
         EndShotStep();
+        PerfStep(delta);
+    }
+
+    // ---- frame-rate log ("mg" perf line every 4 s of wall-clock time) and frame spikes (> 250 ms between two frames)
+    private ulong _wallLast, _wallStart;
+    private double _wallWorst;
+    private long _pipeDrawLast = -1, _pipeAllLast = -1;
+    private bool _measureOn;
+
+    private static long Pipe(Performance.Monitor m) => (long)Performance.GetMonitor(m);
+    private static long PipeAll() => Pipe(Performance.Monitor.PipelineCompilationsCanvas) + Pipe(Performance.Monitor.PipelineCompilationsMesh)
+        + Pipe(Performance.Monitor.PipelineCompilationsSurface) + Pipe(Performance.Monitor.PipelineCompilationsDraw) + Pipe(Performance.Monitor.PipelineCompilationsSpecialization);
+
+    private void PerfStep(double delta)
+    {
+        ulong now = Time.GetTicksUsec();
+        var vp = GetViewport().GetViewportRid();
+        if (!_measureOn) { _measureOn = true; RenderingServer.ViewportSetMeasureRenderTime(vp, true); }
+        long pipeDraw = Pipe(Performance.Monitor.PipelineCompilationsDraw), pipeAll = PipeAll();
+        if (_wallLast == 0) { _wallLast = _wallStart = now; _pipeDrawLast = pipeDraw; _pipeAllLast = pipeAll; return; }
+        double wall = (now - _wallLast) / 1e6;
+        _wallLast = now;
+        if (wall > _wallWorst) _wallWorst = wall;
+        if (wall > 0.25)
+            Log.Info("mg", $"{Info.Id} frame spike: {wall * 1000:0} ms at age {Age:0.0}s (delta {delta * 1000:0} ms), pipelines compiled draw-time {pipeDraw - _pipeDrawLast} / all {pipeAll - _pipeAllLast} since last perf line");
         _sum += delta; _fpsN++;
         if (delta > _worst) _worst = delta;
-        _fpsT += delta;
-        if (_fpsT >= 4)
+        double span = (now - _wallStart) / 1e6;
+        if (span >= 4)
         {
             Log.Info("mg", $"{Info.Id} perf: n={N} fps={Engine.GetFramesPerSecond():0} avg={_sum / _fpsN * 1000:0.0}ms worst={_worst * 1000:0.0}ms " +
-                $"draws={Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0} prims={Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):0} fx={Fx.Alive}");
-            _fpsT = 0; _sum = 0; _fpsN = 0; _worst = 0;
+                $"draws={Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0} prims={Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame):0} fx={Fx.Alive} " +
+                $"wall={span:0.0}s frames={_fpsN} wallWorst={_wallWorst * 1000:0}ms process={Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0.0}ms " +
+                $"rcpu={RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp):0.0}ms gpu={RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp):0.0}ms pipelines draw={pipeDraw - _pipeDrawLast} all={pipeAll - _pipeAllLast}");
+            _wallStart = now; _sum = 0; _fpsN = 0; _worst = 0; _wallWorst = 0;
+            _pipeDrawLast = pipeDraw; _pipeAllLast = pipeAll;
         }
     }
 
