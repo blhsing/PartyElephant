@@ -346,6 +346,7 @@ public partial class PopView
         }
         if (!NoStab && !cut && !(hasSubject && !wide)) LimitPan(ref _cLook, _cPos, dt, 150f); else _prevFwdCam = Vector3.Zero;
         if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
+        _cPos = _scene.KeepOutOfTree(_cPos);      // never inside the centre tree's branches
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         if (shake.Length() > 0.04f) shake = shake.Normalized() * 0.04f;   // a few cm at most
         if ((follow || !wide || statKind == "Overview") && !NoStab && statKind is not ("Celebrate" or "Winner" or "Intro")) StabiliseVertical(ref _cPos, ref _cLook, cut || !_placedBefore, dt); else { _pitchPrev = float.NaN; _camYPrev = float.NaN; }
@@ -699,7 +700,7 @@ public partial class PopView
             if (fall) c.Recover = 0.8f;       // after a fall the camera glides back onto its mount instead of snapping
             var p = ClearCamera(c.Pos, k.Pos + up * 1.2f);
             c.Cam.Fov = 62 + Mathf.Clamp(k.Speed - 18, 0, 14) * 0.5f + (k.Boost ? 5 : 0);
-            c.Cam.LookAtFromPosition(KeepInGlobe(_santa?.KeepOut(p) ?? p), c.Look, up);
+            c.Cam.LookAtFromPosition(_scene.KeepOutOfTree(KeepInGlobe(_santa?.KeepOut(p) ?? p)), c.Look, up);
             var h = c.Hud;
             h.Balloons = k.Balloons; h.Pops = k.Pops; h.Alive = _cur?.Al ?? 0; h.State = k.State; h.Place = k.Place; h.Left = _cur?.Left ?? 0; h.Sk = _cur?.Sk ?? 0;
             h.ZoneWarn = _cur is { } cf && cf.Zt >= 0 && cf.Zt < 8 ? 1 - cf.Zt / 8f : -1;

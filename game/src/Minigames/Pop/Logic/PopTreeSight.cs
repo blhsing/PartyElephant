@@ -32,12 +32,13 @@ public sealed class PopTreeShape
 
     /// <summary>The profile from model points (world space): per band the <paramref name="quantile"/> of the horizontal distance from the axis
     /// (a few stray needle tips or a dangling ornament do not make the tree wider than it looks).</summary>
-    public static PopTreeShape FromPoints(IEnumerable<Vector3> points, float x, float z, int bands = 20, float quantile = 0.93f)
+    public static PopTreeShape FromPoints(IEnumerable<Vector3> points, float x, float z, float bandHeight = 0.25f, float quantile = 0.93f)
     {
         float y0 = float.MaxValue, y1 = float.MinValue;
         var pts = new List<Vector3>();
         foreach (var p in points) { pts.Add(p); y0 = Math.Min(y0, p.Y); y1 = Math.Max(y1, p.Y); }
-        if (pts.Count == 0) return new PopTreeShape(x, z, 0, 1, new float[bands]);
+        if (pts.Count == 0) return new PopTreeShape(x, z, 0, 1, new float[1]);
+        int bands = Math.Max(1, (int)MathF.Ceiling((y1 - y0) / bandHeight));
         var lists = new List<float>[bands];
         for (int i = 0; i < bands; i++) lists[i] = new List<float>();
         float h = Math.Max(0.1f, y1 - y0);
@@ -51,22 +52,28 @@ public sealed class PopTreeShape
         for (int i = 0; i < bands; i++)
         {
             var l = lists[i];
-            if (l.Count == 0) { r[i] = i > 0 ? r[i - 1] : 0f; continue; }
+            if (l.Count == 0) { r[i] = -1f; continue; }
             l.Sort();
             r[i] = l[Math.Min(l.Count - 1, (int)(l.Count * quantile))];
         }
+        // a band without samples (only possible between sparse points) takes the larger of its neighbours
+        for (int i = 0; i < bands; i++) if (r[i] < 0f) { float a = 0f, b = 0f; for (int j = i - 1; j >= 0; j--) if (r[j] >= 0f) { a = r[j]; break; } for (int j = i + 1; j < bands; j++) if (r[j] >= 0f) { b = r[j]; break; } r[i] = Math.Max(a, b); }
         return new PopTreeShape(x, z, y0, y1, r);
     }
 
-    /// <summary>The silhouette radius at height <paramref name="y"/> (0 above the star or below the ground), linear between band centres.</summary>
+    /// <summary>The silhouette radius at height <paramref name="y"/> (0 above the star or below the ground), per band (no smearing: the hollow under
+    /// the lowest skirt of branches, where the karts drive, stays open up to the rim).</summary>
     public float RadiusAt(float y)
     {
         if (y < Y0 || y > Y1) return 0f;
-        float f = (y - Y0) / _band - 0.5f;
-        int i = (int)MathF.Floor(f);
-        float t = f - i;
-        float a = _r[Math.Clamp(i, 0, _r.Length - 1)], b = _r[Math.Clamp(i + 1, 0, _r.Length - 1)];
-        return a + (b - a) * t;
+        return _r[Math.Clamp((int)((y - Y0) / _band), 0, _r.Length - 1)];
+    }
+
+    /// <summary>The height of the lowest branches (the first band wider than <paramref name="minRadius"/>): below it only the trunk stands.</summary>
+    public float CanopyBottom(float minRadius = 4f)
+    {
+        for (int i = 0; i < _r.Length; i++) if (_r[i] > minRadius) return Y0 + i * _band;
+        return Y1;
     }
 
     /// <summary>

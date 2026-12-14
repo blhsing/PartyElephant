@@ -67,6 +67,25 @@ public class GamePopTreeTests
     }
 
     [Fact]
+    public void Shape_KeepsTheHollowUnderTheLowestBranches()
+    {
+        // the arena tree's shape: a trunk (r 2) up to the skirt at 3 m, a 10 m skirt there tapering to the star
+        var pts = new List<Vector3>();
+        for (int i = 0; i <= 30; i++) for (int a = 0; a < 16; a++) { float an = a * MathF.Tau / 16; pts.Add(new Vector3(MathF.Sin(an) * 2f, i * 0.1f, MathF.Cos(an) * 2f)); }
+        for (int i = 30; i <= 240; i++)
+        {
+            float y = i * 0.1f, r = 10f * (1f - (y - 3f) / 21f);
+            for (int a = 0; a < 24; a++) { float an = a * MathF.Tau / 24; pts.Add(new Vector3(MathF.Sin(an) * r, y, MathF.Cos(an) * r)); }
+        }
+        var t = PopTreeShape.FromPoints(pts, 0, 0);
+        Assert.InRange(t.RadiusAt(1.5f), 1.8f, 2.2f);
+        Assert.InRange(t.CanopyBottom(), 2.7f, 3.1f);
+        var kart = new Vector3(0, 1.2f, 4);   // deep under the skirt
+        Assert.False(t.Blocks(new Vector3(5, 2.4f, 12), kart));   // a camera below the branches sees it
+        Assert.True(t.Blocks(new Vector3(0, 8, 15), kart));        // from above the skirt the branches hide it
+    }
+
+    [Fact]
     public void Orbit_RotationMatchesGodotsSense()
     {
         // Godot's Vector3.Rotated(Vector3.Up, +90 deg) takes +Z to +X

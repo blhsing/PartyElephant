@@ -19,7 +19,7 @@ public partial class PopView
         public int Slot, Key = int.MinValue, FailCycles;
         public float Hold, Bad, Grace, HiddenT, Lift, WantLift, Good;
         // the orbit round the subject that keeps the centre tree out of the line of sight (radians about +Y), its target, rate and side
-        public float Turn, WantTurn, TurnV, HomeT, Stuck;
+        public float Turn, WantTurn, TurnV, HomeT, Stuck, Drop, WantDrop;
         public int Side, Tick;
         public Vector3 Prev; public bool PrevSet;
     }
@@ -61,6 +61,7 @@ public partial class PopView
         if (c.Y < _scene.HeightAt(c.X, c.Z) + 1.1f || c.Y < _scene.CameraSafeY(c.X, c.Z) - 0.05f) return false;
         if (new Vector2(c.X, c.Z).Length() > _scene.Radius * 0.985f || c.Y > _scene.CeilingAt(c.X, c.Z) - 1.5f) return false;
         if ((_scene.PushOut(c, sp, 0.8f) - c).LengthSquared() > 0.09f) return false;
+        if (_scene.InsideTree(c)) return false;   // never inside the branches (the tree's camera solids are thinner than its skirt)
         if (_scene.Tree is null || PopArenaScene.TreeLegacy) { if (!LineOfSight(c, sp)) return false; }
         else
         {
@@ -86,7 +87,7 @@ public partial class PopView
         if (key != st.Key)
         {
             st.Key = key; st.Slot = 0; st.Lift = 0; st.Bad = 0; st.Good = 0;
-            st.Turn = st.WantTurn = st.TurnV = st.HomeT = st.Stuck = 0; st.Side = 0; st.PrevSet = false;
+            st.Turn = st.WantTurn = st.TurnV = st.HomeT = st.Stuck = st.Drop = st.WantDrop = 0; st.Side = 0; st.PrevSet = false;
             // maxYaw: a choreographed orbit (the celebration) only takes small nudges; first a slot that also clears the tree, else any clear slot
             bool found = false;
             for (int pass = 0; pass < 2 && !found; pass++)
@@ -126,19 +127,27 @@ public partial class PopView
             var pts = new List<System.Numerics.Vector3> { N(sp), N(sp + ahead) };
             if (others is not null) foreach (var o in others) { pts.Add(N(o)); pts.Add(N(o + ahead)); }
             float R = _scene.Radius;
-            bool Spot(System.Numerics.Vector3 c) => c.Y > _scene.HeightAt(c.X, c.Z) + 1.1f && MathF.Sqrt(c.X * c.X + c.Z * c.Z) < R * 0.97f;
+            bool Spot(System.Numerics.Vector3 c) => c.Y > _scene.HeightAt(c.X, c.Z) + 1.1f && !_scene.InsideTree(new Vector3(c.X, c.Y, c.Z)) && c.Y >= _scene.CameraSafeY(c.X, c.Z) - 0.05f && MathF.Sqrt(c.X * c.X + c.Z * c.Z) < R * 0.97f;
             var off = N(cur - subject);
             var pivot = N(subject);
-            float? sol = PopTreeOrbit.Solve(tree, pivot, off, pts, st.WantTurn, st.Side, 1.0f, Spot);
+            // under the skirt: the camera may come down below the lowest branches (never below the subject's chest), where it sees the karts that drive there
+            float low = MathF.Max(tree.CanopyBottom() - 0.5f, sp.Y + 0.6f);
+            float drop = MathF.Max(0f, cur.Y - low);
+            var offLow = off with { Y = off.Y - drop };
+            float? sol = null; bool lowNow = false;
+            if (st.WantDrop > 0f && drop > 0.3f) { sol = PopTreeOrbit.Solve(tree, pivot, offLow, pts, st.WantTurn, st.Side, 0.6f, Spot); lowNow = sol is not null; }
+            sol ??= PopTreeOrbit.Solve(tree, pivot, off, pts, st.WantTurn, st.Side, 1.0f, Spot);
+            if (sol is null && drop > 0.3f) { sol = PopTreeOrbit.Solve(tree, pivot, offLow, pts, st.WantTurn, st.Side, 0.6f, Spot); lowNow = sol is not null; }
             if (sol is { } t)
             {
                 st.Stuck = 0;
                 if (MathF.Abs(t - st.WantTurn) > 1e-4f) { st.Side = MathF.Sign(t - st.WantTurn); st.WantTurn = t; st.HomeT = 0; }
-                // back to the shot's own angle once that has been clear for a while
-                if (st.WantTurn != 0f)
+                st.WantDrop = lowNow ? drop : 0f;
+                // back to the shot's own angle and height once that has been clear for a while
+                if (st.WantTurn != 0f || st.WantDrop > 0f)
                 {
                     st.HomeT = PopTreeOrbit.Solve(tree, pivot, off, pts, 0f, 0, 1.6f, Spot) == 0f ? st.HomeT + 3 * d : 0;
-                    if (st.HomeT > 2.5f) { st.WantTurn = 0; st.Side = 0; st.HomeT = 0; }
+                    if (st.HomeT > 2.5f) { st.WantTurn = 0; st.Side = 0; st.HomeT = 0; st.WantDrop = 0; }
                 }
             }
             else
@@ -147,6 +156,8 @@ public partial class PopView
                 if (TreePen(cur, sp) > 0f) st.Stuck += 3 * d; else st.Stuck = 0;
             }
         }
+        st.Drop = Mathf.MoveToward(st.Drop, st.WantDrop, 2.5f * d);   // a glide down under the branches and back up
+        cur.Y -= st.Drop;
         st.Turn = DampScalar(st.Turn, st.WantTurn, ref st.TurnV, 0.55f, Mathf.DegToRad(45f), d);
         if (MathF.Abs(st.Turn) < 1e-4f) return cur;
         return subject + (cur - subject).Rotated(Vector3.Up, st.Turn);

@@ -24,10 +24,13 @@ float pop_see_cone(vec3 p, vec3 s) {
 }
 
 float pop_see_visible(vec3 wpos, vec3 camw) {
-	if (pop_see_amt.x + pop_see_amt.y < 0.002 || distance(camw, pop_see_cam) > 0.6) return 1.0;
+	if (distance(camw, pop_see_cam) > 0.6) return 1.0;
+	// branches right in front of the lens (a camera beside or under the skirt) are a ghost too
+	float near_v = smoothstep(2.2, 5.0, distance(wpos, pop_see_cam));
+	if (pop_see_amt.x + pop_see_amt.y < 0.002) return max(near_v, POP_SEE_FLOOR);
 	float va = mix(1.0, pop_see_cone(wpos, pop_see_a), pop_see_amt.x);
 	float vb = mix(1.0, pop_see_cone(wpos, pop_see_b), pop_see_amt.y);
-	return max(min(va, vb), POP_SEE_FLOOR);
+	return max(min(min(va, vb), near_v), POP_SEE_FLOOR);
 }
 
 float pop_see_dither(vec2 frag) {

@@ -9,6 +9,7 @@
 |---|---|
 | `PopView.cs` | build, frames, interpolation, events, HUD, tags, music, game over |
 | `PopView.Cameras.cs` | the broadcast director's shots, camera clearance, split screen, camera statistics |
+| `PopView.Mount.cs`, `PopView.TreeSight.cs`, `PopTreeSeeThrough.cs` | mount guard and the tree orbit; the tree's see-through window and the `tree sight` statistics; the tree's silhouette and see-through materials |
 | `PopView.Highlights.cs` | highlight layer: event director, replay buffer, replays, reel, inset, test hooks |
 | `PopArenaScene*.cs`, `PopTerrain.cs`, `PopLandmarks.cs`, `PopElementsScene.cs`, `PopZoneFx.cs` | the Snow Globe (layered terrain, dome, dressing, animated elements) |
 | `PopKartRig.cs`, `PopKartWheels.cs`, `PopTracks.cs`, `PopBalloons.cs`, `PopFx.cs`, `PopGremlin.cs`, `PopProjectiles.cs` | kart with the player's avatar, turning wheels, balloons, spray, tyre tracks, gremlin |
@@ -51,13 +52,13 @@ is replaced by a chase view of the nearest kart (once per 7 s).
 ## The centre tree
 
 The 24 m Christmas tree in the middle of the globe is the one obstacle a camera cannot rise over. Its real silhouette is measured from the model at build
-(`PopTreeShape`, `Logic/PopTreeSight.cs`: a radius per height band from the vertices, trunk, skirt, ornaments and star) and every follow shot (director,
+(`PopTreeShape`, `Logic/PopTreeSight.cs`: a radius per 0.25 m band from points spread over every triangle of the trunk, the tiers of branches, ornaments and star; bands are not smeared, so the hollow under the lowest skirt, about 3 m up, where the karts drive round the carousel, stays open) and every follow shot (director,
 highlight and replay mounts) treats it so:
 - **Side.** When a shot starts, `GuardMount` takes the first mount slot whose sight lines to the subject and to the other kart of the action (the rival of a
   duel, the victim of a hit) clear the tree by 1 m; only when none does, any clear slot.
 - **Orbit.** Inside the shot (`TreeOrbit`, every third frame) the sight lines now and 0.8 s ahead are tested; when one runs into the tree the mount orbits round
   the subject to the nearest clear angle (`PopTreeOrbit.Solve`, 6-degree steps up to 120 degrees, the side it already turned to first so it never swings back
-  and forth), eased and at most 45 degrees a second. It eases back to the shot's own angle once that has been clear for 2.5 s. No cut.
+  and forth), eased and at most 45 degrees a second. When no angle clears it and the kart is under the branches, the camera glides down (2.5 m/s) to just below the lowest branches, where it sees under the skirt. It eases back to the shot's own angle and height once that has been clear for 2.5 s. No cut.
 - **Moving on.** When no angle clears the tree for 0.9 s (`MountState.Stuck`), the director gets `ViewBlocked`: once the shot's minimum length is up it cuts to
   the best shot of something else without the 0.8 s challenge hold (the one-cut-per-second gate still holds).
 - **Trackside spots.** `RailSet.Blocked` drops camera spots whose line to the kart (where it is and 10 m ahead, from where the shot really puts the camera)
@@ -66,8 +67,19 @@ highlight and replay mounts) treats it so:
   garlands, star, glass) gets a copy of its material with `pop_see.gdshaderinc` (`PopTreeSeeThrough.cs`). Inside a soft-edged cone from the camera to a
   3.4 m disc round each kart of the action (on screen a circle the size of the kart and its balloons) the tree keeps 30 percent of its pixels in a screen-door
   dither, in the opaque pass (exact depth, no sorting, no z-fighting); the window opens and closes in about 0.3 s (`pop_see_amt`), and shadow and inset cameras
-  see the whole tree. Nothing is scaled or hidden. The textured CC0 materials are rebuilt as shaders (`StdSee`: albedo, alpha scissor with alpha to coverage,
-  normal, roughness, metallic, AO, emission), because Godot does not hand out the code it generates for a StandardMaterial3D at run time.
+  see the whole tree. Nothing is scaled or hidden. The tree's StandardMaterial3Ds (the PbrLib CC0 sets and the bauble, light and gold
+  finishes) are rebuilt as shaders (`StdSee`: albedo and vertex colour, world or object triplanar mapping, alpha scissor with alpha to coverage, normal,
+  roughness, metallic, AO, emission, clear coat), because Godot does not hand out the code it generates for a StandardMaterial3D at run time.
+- **Never inside the branches.** The conservative occluder solids are thinner than the 9.5 m skirt, so every TV camera (director, replay, picture-in-picture,
+  split cells) also passes `KeepOutOfTree` last: a camera inside the measured silhouette is pushed out sideways, or just below the branches when it is under
+  the skirt. Mount slots and orbit angles inside the silhouette are refused. Branches within 2.2-5 m of the lens dither out as well (always on), so a camera
+  grazing the tree never fills the screen with needles.
+
+`--pop-see` with `--pop-look` (arena review) opens the window toward the look point on every second camera, for before/after stills of the see-through.
+
+Measured on 2 demo rounds, 12 bots, seed 7 (`tree sight:` and the probe): the subject behind the tree fell from 10.4 to 6.2 percent of on-air time
+(highlight shots 8.3 to 0.1 percent), probes hidden by the tree from 4.5 to 1.2 percent, stretches behind the tree from 12 to 6; frame rate 56.4 to 58.7 fps.
+Replays and the last stand still often have the line through the tree (karts under the skirt or on the carousel); there the window keeps them visible.
 
 `--pop-tree-legacy` restores the old behaviour (whole-tree fade, no tree-aware cameras) for comparisons. The match logs `tree sight:` with the camera statistics:
 the share of on-air time the subject (and the subject or its rival) is behind the tree by the silhouette test, the stretches behind it, per shot kind, and the

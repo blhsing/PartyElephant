@@ -473,7 +473,10 @@ In the kart games the TV is a live sports broadcast rather than a fixed camera.
 - **Calm cuts.** A shot holds for a few seconds unless something urgent happens, and props, hills and tunnel portals
   between the camera and its kart turn see-through instead of forcing a cut. In Jingle Pop the whole picture cuts at
   most once a second, a camera rises over an obstacle rather than cutting away, and a kart that is carried back is
-  followed with one clean cut instead of a slide across the arena.
+  followed with one clean cut instead of a slide across the arena. The big Christmas tree in the middle is kept out of
+  the way: the cameras film from the side of the tree where the karts can be seen, step round the kart (or duck under
+  the branches) when the tree comes between them, move on to other action when there is no way round, and wherever
+  the tree still stands between the camera and the karts it turns semi-transparent in a soft circle around them.
 
 With one to four human players and split screen on, there are no highlights, replays or inset: the players need their
 own views.

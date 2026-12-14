@@ -456,6 +456,7 @@ public partial class PopView
         if (_hlStats && _rd.Info is { } dbg) Log.Info("pop", $"replay cam rig={seg.Rig} actor=({sa.Value.X:0.0},{sa.Value.Y:0.0},{sa.Value.Z:0.0}) cam=({_rcPos.X:0.0},{_rcPos.Y:0.0},{_rcPos.Z:0.0}) dist={(_rcPos - subjPt).Length():0.0} fov={_rcFov:0}");
         { var sp0 = _pitchPrev; var sy0 = _camYPrev; _pitchPrev = _repPitch; _camYPrev = _repCamY; if (!NoStab) StabiliseVertical(ref _rcPos, ref _rcLook, !rcPlacedBefore || segCut, dt); _repPitch = _pitchPrev; _repCamY = _camYPrev; _pitchPrev = sp0; _camYPrev = sy0; }   // the replay camera pitches at most 25 deg/s too
         _cam.Fov = _rcFov;
+        _rcPos = _scene.KeepOutOfTree(_rcPos);
         _cam.LookAtFromPosition(_rcPos, _rcLook, Vector3.Up);
         if (segCut && _jKind == "Replay") NoteCut("replay-segment"); else if (!rcPlacedBefore && _jKind == "Replay") NoteCut("replay-reposition");
         JitterSample("Replay", dt, !rcPlacedBefore || segCut || _cutFlash > 0.95f);
@@ -598,7 +599,7 @@ public partial class PopView
             var pose = _pipRigs.Compute(rin, dt);
             var cp = ClearCamera(new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z), new Vector3(sub.Pos.X, sub.Pos.Y + 1.2f, sub.Pos.Z));
             _pipCam.Fov = pose.Fov;
-            _pipCam.LookAtFromPosition(KeepInGlobe(cp), new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), up);
+            _pipCam.LookAtFromPosition(_scene.KeepOutOfTree(KeepInGlobe(cp)), new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), up);
         }
     }
 
