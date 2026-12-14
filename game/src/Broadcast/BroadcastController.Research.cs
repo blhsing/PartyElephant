@@ -34,8 +34,8 @@ public partial class BroadcastController
         if (now < _nextResearchCheck) return;
         _nextResearchCheck = now + 2;
         var st = s.Settings;
-        if (!st.CommentaryOn || s.Demo) return;
-        if (Research.Due(HostsConfigured(st), ResearchSlotReady(), Lang, PartySetup.From(st), s.Demo)) StartResearch(s, force: false);
+        if (!st.CommentaryOn) return;
+        if (Research.Due(HostsConfigured(st), ResearchSlotReady(), Lang, PartySetup.From(st), false)) StartResearch(s, force: false);
     }
 
     /// <summary>Starts a research run in the background. False when nothing can run (commentary off, slot off, no city, hosts not configured).</summary>
@@ -45,7 +45,7 @@ public partial class BroadcastController
         if (s is null) return false;
         var st = s.Settings;
         var setup = PartySetup.From(st);
-        if (!st.CommentaryOn || s.Demo || !HostsConfigured(st) || setup.City is null) return false;
+        if (!st.CommentaryOn || !HostsConfigured(st) || setup.City is null) return false;
         var store = EndpointService.Store;
         if (store.Config.ResearchWriter() is not { } slot || TextModels.CreateSearch(store, slot, EndpointService.Http) is not { } model) return false;
         var names = s.Players.Select(p => p.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToList();

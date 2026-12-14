@@ -288,6 +288,36 @@ public sealed class CoreResearchTests : IDisposable
     }
 
     [Fact]
+    public async Task The_openai_slot_streams_and_reads_the_final_response_of_the_stream()
+    {
+        using var srv = new FakeModelServer();
+        var done = JsonSerializer.Serialize(new
+        {
+            type = "response.completed",
+            response = new
+            {
+                status = "completed",
+                output = new object[] { new { type = "message", content = new[] { new { type = "output_text", text = "聖誕快樂，衝啊！" } } } },
+                usage = new { input_tokens = 29, output_tokens = 46 },
+            },
+        });
+        srv.Handler = r => new FakeModelServer.Reply(200,
+            "event: response.created\ndata: {\"type\":\"response.created\"}\n\n" +
+            "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"聖誕\"}\n\n" +
+            "event: response.completed\ndata: " + done + "\n\n");
+        var m = new OpenAiResponsesModel(_http, srv.Base, "gpt-6-luna", "low", null, TimeSpan.FromSeconds(10));
+        var reply = await m.CompleteAsync("host", "line", 200, default);
+        Assert.True(reply.Ok);
+        Assert.Equal("聖誕快樂，衝啊！", reply.Text);
+        Assert.Equal(46, reply.OutputTokens);
+        using var body = JsonDocument.Parse(Assert.Single(srv.Seen_()).Body);
+        Assert.True(body.RootElement.GetProperty("stream").GetBoolean());
+
+        srv.Handler = r => new FakeModelServer.Reply(200, "event: response.created\ndata: {\"type\":\"response.created\"}\n\n");
+        Assert.Equal(ModelFailure.BadReply, (await m.CompleteAsync("host", "line", 200, default)).Failure);   // cut off before the end
+    }
+
+    [Fact]
     public void Search_slots_force_thinking_off_for_haiku()
     {
         var store = new EndpointStore(Path.Combine(_dir, "e.json"), new DpapiKeyProtector());

@@ -460,16 +460,16 @@ In the kart games the TV is a live sports broadcast rather than a fixed camera.
   duels, hunted karts with one balloon left, item hits, pops, gremlin attacks, knock-outs, the closing cocoa and the
   winner.
 - **Highlights and replays.** Overtakes, lead changes, big hits, jumps, falls, pops and steals become highlight
-  shots. The best moments are replayed in slow motion from another angle, between a snowflake-and-ribbon wipe, while
-  the race goes on in a **picture-in-picture inset** marked LIVE; the game never waits for a replay.
+  shots. The best moments are replayed from another angle, between a snowflake-and-ribbon wipe, while the race goes
+  on in a **picture-in-picture inset** marked LIVE; the game never waits for a replay. Replays run at normal speed;
+  only close calls (a pass or lead change fought wheel to wheel, a photo finish) slow down around the peak.
 - **Callouts.** A REPLAY stamp with the move, the driver and the speed, an event bug in the corner, lower thirds for
   lead changes, a last-lap lead change and the finish, a ticker of race events, the standings tower and the minimap,
   where every driver is their own tagged badge (the replay inset sits under it). In Jingle Pop the balloon list on the
   left is the ranking.
 - **Jumps.** The cameras don't ride up with a flying kart: they hold near take-off height, so the kart visibly rises
-  and drops through the frame, with a small dip as it lands. A jump replay slows down over the flight and lands at
-  full speed.
-- **The reel.** Before the results the three best moments of the race play once more in slow motion.
+  and drops through the frame, with a small dip as it lands.
+- **The reel.** Before the results the three best moments of the race play once more.
 - **Calm cuts.** A shot holds for a few seconds unless something urgent happens, and props, hills and tunnel portals
   between the camera and its kart turn see-through instead of forcing a cut. In Jingle Pop the whole picture cuts at
   most once a second, a camera rises over an obstacle rather than cutting away, and a kart that is carried back is
