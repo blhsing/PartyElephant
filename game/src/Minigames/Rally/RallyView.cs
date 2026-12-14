@@ -201,18 +201,19 @@ public partial class RallyView : MgView
         double t0 = Log.Now;
         var track = RallyTracks.ForFrame(f.Trk, f.Mir);
         _model = RallyTracks.Model(track, false);
-        bool night = Args.Value("rally-night") is { } nv ? nv == "1" : f.Night;
+        var tod = TimeOfDayOf(f);         // RallyView.Dusk.cs: day, sunset run or night (and the debug switches)
+        bool night = tod == PartyElephant.Core.RallyTimeOfDay.Night;
         _scene = new RallyTrackScene(_model, night, N);
         _world.AddChild(_scene.Root);
         _scene.UpdateLanguage();
-        _atmos = new RallyAtmosphere(_scene, night);
+        _atmos = new RallyAtmosphere(_scene, tod);
         _atmos.Attach(_world);
         _atmos.Apply(_cam);
         _sky.MaterialOverride = _atmos.SkyMaterial();
         if (Args.Has("rally-perf")) _perf = new RallyPerf(GetViewport());
         TourStart();
         SpotsStart();
-        Log.Info("rally", $"track '{f.Trk}' mirrored={f.Mir} night={f.Night}: model + mesh in {(Log.Now - t0) * 1000:0} ms");
+        Log.Info("rally", $"track '{f.Trk}' mirrored={f.Mir} night={f.Night} time={tod}: model + mesh in {(Log.Now - t0) * 1000:0} ms");
 
         _shadows = Mg.Multi(Mg.GroundQuad(), N, Mg.Flat(new Color(Mg.Ink, 0.34f), soft: 0.6f), "Shadows");
         _world.AddChild(_shadows);
@@ -281,7 +282,8 @@ public partial class RallyView : MgView
         _hud.Laps = f.Laps;
 
         if (_split) BuildCells(f);
-        _santa = new PartyElephant.Game.Minigames.Shared.SantaFlyover(Fx, LiveLayer, "rally", 1.7f); _world.AddChild(_santa);
+        DuskStart(tod);
+        _santa =new PartyElephant.Game.Minigames.Shared.SantaFlyover(Fx, LiveLayer, "rally", 1.7f); _world.AddChild(_santa);
         HlSceneReady();
         Log.Info("rally", $"scene ready in {(Log.Now - t0) * 1000:0} ms: {_scene.Root.GetChildCount()} track nodes, {N} karts");
     }
@@ -414,6 +416,9 @@ public partial class RallyView : MgView
                 // the race is decided: the victory lap starts (a quick return to the winner when its celebration was a while ago)
                 if (k is not null && !Practice) { _winId = k.Id; if (Age - _celebAt > 12) CelebStart(k); }
                 break;
+            case "lightsOn":          // a sunset run's lamps come on (the final lap is a night race)
+                Callout(I18n.T("mgScenes.rally.lightsOn"), Mg.Gold);
+                break;
             case "lastCall":
                 if (!_lastCallShown && k is not null)
                 {
@@ -467,6 +472,7 @@ public partial class RallyView : MgView
 
         TourUpdate();
         SpotsUpdate(started);
+        DuskUpdate(dt);
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);
         _perf?.Tick(dt);
         UpdateEffects();

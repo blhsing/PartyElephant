@@ -140,7 +140,7 @@ SessionView: `version`, `gameId`, `phase` (`lobby`\|`practice`\|`countdown`\|`pl
 `finished`), `settings` (GameSettings), `takenAvatars` (human-held), `endedByTimeLimit`, `demo`.
 
 GameSettings: `minigames`, `rounds`, `timeLimitMinutes?`, `timeLimitMode` (`abort`\|`finish`), `whiteElephant`,
-`rallyLaps` (2..5, default 3: laps of a Jingle Rally race), `rallySplitScreen` (default true: with 1 to 4 humans the TV shows their chase cameras in a split screen instead of the director cut; bots never split), `labelStyle` (`name`|`badge`, default `name`: the floating player labels above avatars and karts in the minigames, on the TV and the phones, show the name alone, whole and never folded, overlapping ones simply overlap with the nearest on top; `badge` = the slot badge with the player's tag plus the name, folding to the badge where labels overlap; lists, the minimap, podiums and the lobby keep their badges either way), `stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `totalPlayers?` (1..36; null = off: bots fill the places humans do not take, PLAN §3 "Bots"), `botSkill` (`easy`|`normal`|`hard`|`expert`, default `normal`), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`, `commentaryOn` (default true), `commentaryVolume` (0..1, default 0.8; the hosts' voices of KART_BROADCAST_PLAN), `crowdVolume` (0..1, default 0.8; crowd noise, separate from the hosts), `duckUnderHosts` (default true: while a host speaks the music steps back 9 dB and the sound effects 6 dB, from the Commentary bus level), `hostVoicePlayByPlay` (default `pbp_hotblood`) and `hostVoiceColour` (default `col_cheery`): voice ids of `game/data/voices.json`, an unknown id falls back to the seat's default, `broadcastUrl?` (address of the broadcast speech service; empty/null = none),
+`rallyLaps` (2..5, default 3: laps of a Jingle Rally race), `rallyTimeOfDay` (`random`|`day`|`sunset`|`night`, default `random`: the light of a Jingle Rally race; `random` picks day, sunset run or night with equal odds from the match seed, the mirrored track stays its own 50/50; `sunset` = the light follows the race from afternoon to night, docs/RALLY.md "Time of day"), `rallySplitScreen` (default true: with 1 to 4 humans the TV shows their chase cameras in a split screen instead of the director cut; bots never split), `labelStyle` (`name`|`badge`, default `name`: the floating player labels above avatars and karts in the minigames, on the TV and the phones, show the name alone, whole and never folded, overlapping ones simply overlap with the nearest on top; `badge` = the slot badge with the player's tag plus the name, folding to the badge where labels overlap; lists, the minimap, podiums and the lobby keep their badges either way), `stealLimit`, `stealLimitScope`, `jumpInSeconds` (0..60, default 5, 0 = off), `totalPlayers?` (1..36; null = off: bots fill the places humans do not take, PLAN §3 "Bots"), `botSkill` (`easy`|`normal`|`hard`|`expert`, default `normal`), `language` (`zh-TW`\|`en`), `musicOn`, `musicVolume` (0..1), `sfxOn`, `commentaryOn` (default true), `commentaryVolume` (0..1, default 0.8; the hosts' voices of KART_BROADCAST_PLAN), `crowdVolume` (0..1, default 0.8; crowd noise, separate from the hosts), `duckUnderHosts` (default true: while a host speaks the music steps back 9 dB and the sound effects 6 dB, from the Commentary bus level), `hostVoicePlayByPlay` (default `pbp_hotblood`) and `hostVoiceColour` (default `col_cheery`): voice ids of `game/data/voices.json`, an unknown id falls back to the seat's default, `broadcastUrl?` (address of the broadcast speech service; empty/null = none),
 `partyCity?`, `partyGroup?`, `partyGroupSpelling?` (free text, at most 40 characters, one line; city and group are never defaulted, the spelling is what the speech model says instead of the group name), `nameJokes` (default true: gentle name jokes by the hosts), `partySetupDone` (the first-time party-setup step was answered), `sfxVolume`, `hotspotName`, `hotspotPassword`, `roomCode`, `uplink?`, `display` ({string: string}, free-form
 window/display preferences owned by the Godot game).
 
@@ -606,12 +606,13 @@ frame small (≈ 6.6 KB).
 
 ### rally — `RallyFrame` (Jingle Rally, 叮噹飆車; registered and on by default like every minigame: `MinigameRegistry.All` = `Builtin` + `OptIn`)
 ```
-{ t, tm, laps, trk, night, mir, fc, k: [ { id, x, y, z, h, pt, sp, sl, s, dt, bo, lp, pl, ft, car, gh, rt, tk, st } ], ev }
+{ t, tm, laps, trk, night, mir, dk?, fc, k: [ { id, x, y, z, h, pt, sp, sl, s, dt, bo, lp, pl, ft, car, gh, rt, tk, st } ], ev }
 ```
 - World as elsewhere: X right, Z down on the map (north = −Z), Y up. `h` heading in radians (0 = north, clockwise
   positive), `pt` pitch (nose up positive), `sp` speed m/s, `sl` slip = heading minus travel direction.
 - `trk` = track id (the TV builds the road from the track JSON, see `RALLY_TRACK.md`; `mir` mirrors it left-right,
-  `night` is a lighting variant), `laps` = race length, `fc` = seconds left of the finish countdown (−1 while nobody has
+  `night` is a lighting variant; `dk` 0..255 = the sunset run's light, present only in sunset runs, every frame: 0 afternoon, about 128 golden
+  hour, 255 night with all lamps and headlights on; it never goes down), `laps` = race length, `fc` = seconds left of the finish countdown (−1 while nobody has
   finished). Karts are in player order, not race order: `pl` is the place now (1 = leading).
 - `s` kart state: 0 racing, 1 drifting, 2 airborne, 3 falling, 4 carried back by an elf, 5 finished, 6 gone (quit).
   `dt` drift tier 0..3, negative when drifting left. `bo` 1 while boosting. `lp` current lap (1-based, capped at
@@ -621,7 +622,7 @@ frame small (≈ 6.6 KB).
   `lastLap` (final lap begins), `finish` (`v` = finishing place), `lastCall` (first finisher; the countdown starts),
   `overtake` (`v` = the new place; only when held for 0.75 s, 3 s cooldown per kart), `crash` (wall hit; only on tracks that still have walls, `v` impact m/s,
   only ≥ 9), `bump` (kart–kart, `v` closing speed ≥ 3.5, `p` the lighter kart), `boost` (`v` drift tier 1..3, 0 = pad or
-  landing), `jump` (`v` air seconds), `landHard` (`v` impact), `fell`, `respawn`, `quit`, `end`, `strip` (a speed strip took effect: `v` 1 = boost strip, 2 = slow strip; once per entry, 60 tick cooldown).
+  landing), `jump` (`v` air seconds), `landHard` (`v` impact), `fell`, `respawn`, `quit`, `end`, `lightsOn` (sunset run only, once: the lamps come on; `p` the leader, `v` the leader's lap), `strip` (a speed strip took effect: `v` 1 = boost strip, 2 = slow strip; once per entry, 60 tick cooldown).
 - **Santa's flyover**: `sa` on `RallyFrame`/`PopFrame` (every frame, null when empty) and on both phone views (full messages, every 12th, and 20 ticks after a change; absent = unchanged, an empty one = clear): `{i, t0, t1, p?, g}`, `i` pass in the sky (0 none), `p` path x y z triples flown at constant speed from tick `t0` to `t1`, `g` 7 numbers per present that left the sleigh (id, x, y, z, drop tick, land tick, expire tick; Rally: within 140 m). Events `santaStart` (v pass), `giftDrop` (v id), `santaEnd` (v pass), `santaGift` (p taker, v id). Rules: docs/RALLY.md "Santa's flyover".
 - **Speed strips**: `st` on every kart of the frame and `St` in the own record of the phone view (`st`): 0 none, 1 boost strip (top speed x 1.15..1.45 while on it plus 0.5 s), 2 slow strip (x 0.45..0.85, plus 0.3 s). Haptics on entry: `boost` 0.4 (boost strip), `bump` 0.3 (slow strip). Both fields are additive and default 0.
 - Haptics: `boost` on a drift release, `drift` at each tier, `hit` on a wall, `bump` on a kart, `land` on a hard landing, `tap` on a respawn, `bell` when the final lap begins and at the flag,
@@ -629,12 +630,13 @@ frame small (≈ 6.6 KB).
   `spectate`; `progress` = race progress 0..1, `level` = speed / top speed, `detail` = [place, lap, laps, signed drift
   tier, boosting 0/1, wrongWay 0/1]. Hint keys: `mg.rally.hint`, `mg.rally.wrongWay`, `mg.common.respawning`,
   `mg.common.watch`.
-- **Phone view** (message `view` = `{ t:"view", k, me, near, far?, trk?, laps?, night?, mir? }`): `me` = your own kart in
+- **Phone view** (message `view` = `{ t:"view", k, me, near, far?, trk?, laps?, night?, mir?, dk? }`): `me` = your own kart in
   full (`x y z h vx vy vz om gr dr bo sf s lp pl s_ d hf car wr gh`: world velocity, yaw rate, grounded, signed drift tier,
   boost seconds left, surface 0 road 1 snow 2 deepSnow (also the soft verge beside the road) 3 ice 4 icing 5 boost, state as `s` above, lap, place, `s_`
   distance along the track, `d` lateral offset, `hf` half road width, car, wrong-way 0/1, `gh` 1 while a ghost: no kart-against-kart contact); `near` = the 12 nearest karts
   (`id x y z h sp s car gh`: car index into the six cars, ghost flag) at the full view rate; `far` = everyone else (`id x z`), sent about every 12th message; `trk laps night mir`
-  only in the first (full) message of a connection. `sd` (full message only) = the match seed and `gc` in `me` = the gift boxes this kart has opened so far (additive, default 0): together they let the phone reproduce the deterministic gift box surprise `Trait(seed, playerId, 0xA11CE + box * 31 + gc * 7)` (40 % boost, 30 % spin, 30 % sticky).
+  only in the first (full) message of a connection. `dk` (sunset runs only, same scale as on the frame) on the full message, for 20 ticks after it
+  changed and on 3 of every 60 ticks; absent = unchanged. A full message carrying `dk` tells the phone it is a sunset run. `sd` (full message only) = the match seed and `gc` in `me` = the gift boxes this kart has opened so far (additive, default 0): together they let the phone reproduce the deterministic gift box surprise `Trait(seed, playerId, 0xA11CE + box * 31 + gc * 7)` (40 % boost, 30 % spin, 30 % sticky).
 
 ### Jingle Pop (`pop`, on by default)
 

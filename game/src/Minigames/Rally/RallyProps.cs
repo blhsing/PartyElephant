@@ -233,6 +233,16 @@ public static class RallyProps
     private static ShaderMaterial? _farProp;
     private static ShaderMaterial FarMatProp => _farProp ??= Mg.Mat("rally_prop", ("snow_dust", 0.0f));
 
+    private static float _lampLevel = -1f;
+    /// <summary>Emission of every prop lamp, window and bulb (<c>emission_boost</c> of the shared prop materials): 1 = as modelled (day and night variants),
+    /// lower while a sunset run's lights are still off. The materials are shared by every race: each scene sets it.</summary>
+    public static void SetLampLevel(float k)
+    {
+        if (Math.Abs(k - _lampLevel) < 0.004f) return;
+        _lampLevel = k;
+        foreach (var m in new[] { PropMat, GlassMat, FarMatProp }) m.SetShaderParameter("emission_boost", k);
+    }
+
     // ------------------------------------------------------------------ models with animated parts
 
     /// <summary>A model whose named nodes move: the static rest plus each part as its own mesh and pivot (see <see cref="RallyGlb.Load"/> with parts).</summary>
