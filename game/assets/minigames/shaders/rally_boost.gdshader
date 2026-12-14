@@ -51,7 +51,7 @@ void fragment() {
 		along = mod(cell, 2.0) < 1.0 ? p.y : (2.0 * cell + 1.0) * period - p.y;
 		run = 0.0;
 	}
-	float y = along - abs(p.x) * 0.75 - run;
+	float y = along + abs(p.x) * 0.75 - run;      // the tip (centre line) leads, the arms trail at the rim
 	float f = fract(y / period);
 	float band = smoothstep(0.0, 0.06, f) * (1.0 - smoothstep(0.30, 0.36, f));
 	float inset = 1.0 - smoothstep(0.78, 0.86, ax);
