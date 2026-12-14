@@ -280,6 +280,15 @@ public sealed class RallyTrackModel
     /// <summary>Shortcut: arc length on this road to the equivalent arc length on the main loop (the span it replaces, stretched evenly). Main loop: identity.</summary>
     public float MasterS(float s) => Parent is null ? s : FromS + Math.Clamp(s / Length, 0f, 1f) * (ToS - FromS);
 
+    /// <summary>Main-loop arc length of a point on <paramref name="piece"/> (the road the kart is on: 0 = this loop, a shortcut = projected onto that
+    /// shortcut and mapped with <see cref="MasterS"/>), wrapped to 0..Length. For the race order on the TV: projected onto the main loop, a kart on a
+    /// shortcut jumped to whatever main-loop stretch lay nearest.</summary>
+    public float ProgressS(RallyTrackModel piece, float x, float z, float y = float.NaN)
+    {
+        if (piece.Parent is null || piece.Length <= 1f) return Project(x, z, -1, y).S;
+        return WrapS(piece.MasterS(piece.Project(x, z, -1, y).S));
+    }
+
     /// <summary>Inverse of <see cref="MasterS"/> (clamped to this road).</summary>
     public float LocalS(float masterS) => Parent is null ? masterS : Math.Clamp((masterS - FromS) / MathF.Max(ToS - FromS, 1e-3f), 0f, 1f) * Length;
 

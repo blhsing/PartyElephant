@@ -1,7 +1,7 @@
 namespace PartyElephant.Core.Minigames;
 
 // The item play-test (PopOptions.ItemTest, or the server's --pop-itemtest switch through DevItemTest): every few seconds one kart is handed the
-// next item (all 16) or talent (all 6) at a moment it can use it well, and uses it a second later, so the TV and the phone can be checked for
+// next item (all 17, and the Snowball once more thrown backward) or talent (all 6) at a moment it can use it well, and uses it a second later, so the TV and the phone can be checked for
 // every effect in one match. The steps are announced with an "itemTest" event (P = the kart, V = item id, or 100 + talent index) a second before
 // the use, so the TV can frame the kart first. Other karts keep driving and fighting but do not use their own items. Off in practice.
 public partial class JinglePop
@@ -11,14 +11,22 @@ public partial class JinglePop
 
     /// <summary>Ticks between two test steps, and from the announcement to the use.</summary>
     public const int ItemTestStepTicks = 5 * Hz + Hz / 2, ItemTestLeadTicks = Hz;
-    /// <summary>The order of the test: items, then the talents (100 + index), then the wind-up key (it needs a gremlin, so it comes last).</summary>
+    /// <summary>Step code of the snowball thrown backward (the tester brakes as it throws at a rival behind it).</summary>
+    public const int ItemTestBackThrow = 90;
+
+    /// <summary>The order of the test: items, then the talents (100 + index), then the wind-up key (it needs a gremlin, so it comes last).
+    /// <see cref="ItemTestBackThrow"/> = a Snowball thrown backward.</summary>
     public static readonly int[] ItemTestSteps =
     [
-        PopItems.Snowball, PopItems.Robin, PopItems.CocoaTurbo, PopItems.PresentBomb, PopItems.EggnogSlick, PopItems.Fruitcake, PopItems.BaubleShield,
-        PopItems.MirrorStar, PopItems.JackInBox, PopItems.HollyWreath, PopItems.SpareBalloon, PopItems.Firecrackers, PopItems.MistletoeMagnet,
+        PopItems.Snowball, ItemTestBackThrow, PopItems.TripleSnowball, PopItems.Robin, PopItems.CocoaTurbo, PopItems.PresentBomb, PopItems.EggnogSlick, PopItems.Fruitcake,
+        PopItems.BaubleShield, PopItems.MirrorStar, PopItems.JackInBox, PopItems.HollyWreath, PopItems.SpareBalloon, PopItems.Firecrackers, PopItems.MistletoeMagnet,
         PopItems.SnowCannon, PopItems.TripleCocoa,
         100, 101, 102, 103, 104, 105, PopItems.WindUpKey,
     ];
+
+    /// <summary>Name of a step code (an item name, "snowballBack", or "talent-" + the talent).</summary>
+    public static string ItemTestName(int code) => code == ItemTestBackThrow ? "snowballBack"
+        : code >= 100 ? "talent-" + (code - 100 < PopTalents.Ids.Length ? PopTalents.Ids[code - 100] : "?") : ItemName(code);
 
     private bool _itOn;
     private int _itStep, _itNext, _itKart = -1, _itUseAt, _itPresses, _itRetries, _itMisses;
@@ -68,9 +76,16 @@ public partial class JinglePop
                 }
                 return;
             }
-            // multi-charge items: one press every 0.6 s until the slot is empty (at most three)
-            if (k.Item[0] == code && _itPresses < 3 && (TickNo - _itUseAt) % (int)(0.6f * Hz) == 0) { OnItemPressed(_itKart); _itPresses++; }
-            if (k.Item[0] != code || _itPresses >= 3) EndStep();
+            // multi-charge items: one press every 0.6 s until the slot is empty (at most three); the backward throw brakes as it throws
+            int item = code == ItemTestBackThrow ? PopItems.Snowball : code;
+            // (a slot 2 holding the same item moves up after the use: the step still ends after the item's own charges)
+            int charges = ItemCharges(item);
+            if (k.Item[0] == item && _itPresses < charges && (TickNo - _itUseAt) % (int)(0.6f * Hz) == 0)
+            {
+                if (code == ItemTestBackThrow) { k.Brake = true; k.Accel = false; }
+                OnItemPressed(_itKart); _itPresses++;
+            }
+            if (k.Item[0] != item || _itPresses >= charges) EndStep();
             return;
         }
         if (TickNo < _itNext) return;
@@ -91,8 +106,9 @@ public partial class JinglePop
         else
         {
             if (kt.Item[0] >= 0 && kt.Item[1] < 0) { kt.Item[1] = kt.Item[0]; kt.Charges[1] = kt.Charges[0]; kt.Roulette[1] = kt.Roulette[0]; }
-            kt.Item[0] = code; kt.Roulette[0] = 0;
-            kt.Charges[0] = code is PopItems.TripleCocoa or PopItems.Snowball or PopItems.SnowCannon ? 3 : 1;
+            int item = code == ItemTestBackThrow ? PopItems.Snowball : code;
+            kt.Item[0] = item; kt.Roulette[0] = 0;
+            kt.Charges[0] = ItemCharges(item);
             if (code == PopItems.SpareBalloon && kt.Balloons >= MaxBalloons) kt.Balloons = MaxBalloons - 1;
         }
         _itUseAt = TickNo + ItemTestLeadTicks;
@@ -133,7 +149,11 @@ public partial class JinglePop
             else if (any) d = NearestRival(i, out _);
             else switch (code)
             {
-                case PopItems.Snowball: case PopItems.SnowCannon: case PopItems.CocoaTurbo: case PopItems.TripleCocoa:
+                case PopItems.Snowball:
+                    { int t = FindTargetDir(i, k.Psi, SnowballAssist, 30f); d = t >= 0 ? DistTo(k, t) : float.MaxValue; if (d < 6f) d = float.MaxValue; break; }
+                case ItemTestBackThrow:
+                    { int t = FindTargetDir(i, k.Psi + MathF.PI, SnowballAssist, 25f); d = t >= 0 ? DistTo(k, t) : float.MaxValue; if (d < 4f) d = float.MaxValue; break; }
+                case PopItems.TripleSnowball: case PopItems.SnowCannon: case PopItems.CocoaTurbo: case PopItems.TripleCocoa:
                     { int t = FindTarget(i, 0.3f, 30f); d = t >= 0 ? DistTo(k, t) : float.MaxValue; if (d < 6f) d = float.MaxValue; break; }
                 case PopItems.Robin: case 103:
                     { int t = FindTarget(i, 0.6f, 40f); d = t >= 0 && DistTo(k, t) > 12f ? DistTo(k, t) : float.MaxValue; break; }

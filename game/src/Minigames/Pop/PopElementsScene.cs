@@ -326,7 +326,7 @@ public sealed partial class PopArenaScene
     private void BuildBoostStrip(PopElementRt e)
     {
         var d = e.Data;
-        Decal("Boost_" + d.Id, new Vector3(e.X, Gy(e) + 0.05f, e.Z), -d.Heading, new Vector2(d.Hx * 2, d.Hz * 2), DecalMat(0, new Color("FFB81F"), Colors.White, new Vector2(d.Hx * 2, d.Hz * 2), 1.2f * (d.V("dir", 1f) >= 0f ? 1f : -1f), 0.95f));      // a calm glide the way the strip boosts (values.dir, as the phone)
+        Decal("Boost_" + d.Id, new Vector3(e.X, Gy(e) + 0.05f, e.Z), -d.Heading, new Vector2(d.Hx * 2, d.Hz * 2), DecalMat(0, new Color("3CF06E"), Colors.White, new Vector2(d.Hx * 2, d.Hz * 2), 1.2f * (d.V("dir", 1f) >= 0f ? 1f : -1f), 0.95f));      // green chevrons; a calm glide the way the strip boosts (values.dir, as the phone)
     }
 
     private void BuildSlowStrip(PopElementRt e)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using PartyElephant.Game.Pop;
 
 namespace PartyElephant.Game.Minigames;
 
@@ -17,6 +18,10 @@ public partial class PopView
     {
         public int Slot, Key = int.MinValue, FailCycles;
         public float Hold, Bad, Grace, HiddenT, Lift, WantLift, Good;
+        // the orbit round the subject that keeps the centre tree out of the line of sight (radians about +Y), its target, rate and side
+        public float Turn, WantTurn, TurnV, HomeT, Stuck, Drop, WantDrop;
+        public int Side, Tick;
+        public Vector3 Prev; public bool PrevSet;
     }
 
     private readonly MountState _liveMount = new(), _repMount = new();
@@ -44,43 +49,118 @@ public partial class PopView
         return sp;
     }
 
-    private bool MountClear(Vector3 c, Vector3 sp, System.Collections.Generic.IReadOnlyList<Vector3> karts)
+    /// <summary>
+    /// A mount spot that works: above the ground and the subject, not hugging a slope, inside the globe, out of every solid, with a clear line of sight.
+    /// <paramref name="tree"/>: judge the centre tree by its real silhouette, with a margin, for the sight lines to <paramref name="sp"/> and <paramref name="other"/>
+    /// (choosing a side); false: leave the tree out (the lift over low obstacles: no lift clears a 24 m tree, the orbit and the see-through handle it).
+    /// </summary>
+    private bool MountClear(Vector3 c, Vector3 sp, System.Collections.Generic.IReadOnlyList<Vector3> karts, bool tree = true, IReadOnlyList<Vector3>? others = null)
     {
         if (c.Y < sp.Y + 0.4f) return false;   // never a worm's-eye view from below a ledge
         for (int a = 0; a < 8; a++) { float an = a * Mathf.Tau / 8; if (_scene.HeightAt(c.X + Mathf.Sin(an) * 2.2f, c.Z + Mathf.Cos(an) * 2.2f) > c.Y - 0.8f) return false; }   // not hugging a slope or a cliff
         if (c.Y < _scene.HeightAt(c.X, c.Z) + 1.1f || c.Y < _scene.CameraSafeY(c.X, c.Z) - 0.05f) return false;
         if (new Vector2(c.X, c.Z).Length() > _scene.Radius * 0.985f || c.Y > _scene.CeilingAt(c.X, c.Z) - 1.5f) return false;
         if ((_scene.PushOut(c, sp, 0.8f) - c).LengthSquared() > 0.09f) return false;
-        if (!LineOfSight(c, sp) || !_scene.ConeClear(c, sp, 1.0f)) return false;
+        if (_scene.InsideTree(c)) return false;   // never inside the branches (the tree's camera solids are thinner than its skirt)
+        if (_scene.Tree is null || PopArenaScene.TreeLegacy) { if (!LineOfSight(c, sp)) return false; }
+        else
+        {
+            if (!_scene.LineClearBesidesTree(c, sp)) return false;
+            if (tree && TreePen(c, sp) > -1.0f) return false;
+            if (tree && others is not null) foreach (var o in others) if (TreePen(c, o) > -1.0f) return false;
+        }
+        if (!_scene.ConeClear(c, sp, 1.0f, _scene.Tree is null || PopArenaScene.TreeLegacy)) return false;
             foreach (var kp in karts)
                 if ((kp - sp).LengthSquared() > 2.5f && new Vector2(c.X - kp.X, c.Z - kp.Z).Length() < 3.0f && c.Y < kp.Y + 5f) return false;
         return true;
     }
 
     /// <summary>Returns the mount to use this frame. <paramref name="switched"/> is true when the slot changed (the caller cuts). <paramref name="exhausted"/> when no slot is clear.</summary>
-    private Vector3 GuardMount(MountState st, int key, Vector3 pos, Vector3 subject, float size, double dt, bool hidden, System.Collections.Generic.IReadOnlyList<Vector3> karts, out bool switched, out bool exhausted, float maxYaw = 180f)
+    private Vector3 GuardMount(MountState st, int key, Vector3 pos, Vector3 subject, float size, double dt, bool hidden, System.Collections.Generic.IReadOnlyList<Vector3> karts, out bool switched, out bool exhausted, float maxYaw = 180f, IReadOnlyList<Vector3>? others = null)
     {
-        // Broadcast discipline: a blocked view never causes a cut. The side (slot) is chosen once, when the shot starts (that is a cut anyway); inside the shot the
-        // camera only glides upward over what is in the way (and back down once the way is clear for a while), and whatever stays in front fades semi-transparent.
+        // Broadcast discipline: a blocked view never causes a cut. The side (slot) is chosen once, when the shot starts (that is a cut anyway), on the side of the
+        // centre tree where the subject (and the other kart of the action) can be seen; inside the shot the camera orbits smoothly round the subject when the
+        // tree comes between them, glides upward over lower things in the way, and whatever stays in front turns semi-transparent.
         switched = false; exhausted = false;
         var sp = MountSubjectPoint(subject, size);
         float d = (float)dt;
         if (key != st.Key)
         {
             st.Key = key; st.Slot = 0; st.Lift = 0; st.Bad = 0; st.Good = 0;
-            for (int s = 0; s < MountSlots.Length; s++) if (MathF.Abs(MountSlots[s].Yaw) <= maxYaw && MountClear(MountAt(pos, subject, s), sp, karts)) { st.Slot = s; break; }   // maxYaw: a choreographed orbit (the celebration) only takes small nudges
+            st.Turn = st.WantTurn = st.TurnV = st.HomeT = st.Stuck = st.Drop = st.WantDrop = 0; st.Side = 0; st.PrevSet = false;
+            // maxYaw: a choreographed orbit (the celebration) only takes small nudges; first a slot that also clears the tree, else any clear slot
+            bool found = false;
+            for (int pass = 0; pass < 2 && !found; pass++)
+                for (int s = 0; s < MountSlots.Length; s++)
+                    if (MathF.Abs(MountSlots[s].Yaw) <= maxYaw && MountClear(MountAt(pos, subject, s), sp, karts, pass == 0, others)) { st.Slot = s; found = true; break; }
         }
         var cur = MountAt(pos, subject, st.Slot);
-        bool ok = MountClear(cur + Vector3.Up * st.Lift, sp, karts);
+        cur = TreeOrbit(st, cur, subject, sp, others, d, maxYaw);
+        bool ok = MountClear(cur + Vector3.Up * st.Lift, sp, karts, false);
         if (ok) { st.Bad = 0; st.Good += d; } else { st.Good = 0; st.Bad += d; }
         if (st.Bad > 0.2f)
         {
             // the smallest extra height that gives a clear view
-            for (float l = st.Lift + 1.2f; l <= (maxYaw < 100f ? 1.5f : 7f); l += 1.2f) if (MountClear(cur + Vector3.Up * l, sp, karts)) { st.WantLift = l; break; }
+            for (float l = st.Lift + 1.2f; l <= (maxYaw < 100f ? 1.5f : 7f); l += 1.2f) if (MountClear(cur + Vector3.Up * l, sp, karts, false)) { st.WantLift = l; break; }
             st.Bad = 0.1f;
         }
         st.Lift = Mathf.MoveToward(st.Lift, st.WantLift, 3.0f * d);   // a glide, never a snap
         return cur + Vector3.Up * st.Lift;
+    }
+
+    /// <summary>
+    /// Keeps the centre tree out of a follow shot: when the sight line to the subject (or to the other kart of the action), now or 0.8 s ahead, runs through the
+    /// tree, the mount orbits round the subject to the nearest angle that clears it (<see cref="PopTreeOrbit"/>; the side it already turned to first, so it never
+    /// swings back and forth), at most 45 degrees a second and eased, so the move reads as a camera operator stepping aside rather than a cut. Once the shot's own
+    /// angle has been clear for 2.5 s it eases back. <see cref="MountState.Stuck"/> counts the time no angle clears the tree (the director then moves on).
+    /// </summary>
+    private Vector3 TreeOrbit(MountState st, Vector3 cur, Vector3 subject, Vector3 sp, IReadOnlyList<Vector3>? others, float d, float maxYaw)
+    {
+        if (_scene.Tree is not { } tree || PopArenaScene.TreeLegacy || maxYaw < 100f) { st.Stuck = 0; return cur; }
+        var vel = st.PrevSet && d > 1e-4f ? (subject - st.Prev) / d : Vector3.Zero;
+        if (vel.Length() > 30f) vel = Vector3.Zero;   // a respawn or a re-target, not motion
+        st.Prev = subject; st.PrevSet = true;
+        if (st.Tick++ % 3 == 0)
+        {
+            static System.Numerics.Vector3 N(Vector3 v) => new(v.X, v.Y, v.Z);
+            var ahead = new Vector3(vel.X, 0, vel.Z) * 0.8f;
+            var pts = new List<System.Numerics.Vector3> { N(sp), N(sp + ahead) };
+            if (others is not null) foreach (var o in others) { pts.Add(N(o)); pts.Add(N(o + ahead)); }
+            float R = _scene.Radius;
+            bool Spot(System.Numerics.Vector3 c) => c.Y > _scene.HeightAt(c.X, c.Z) + 1.1f && !_scene.InsideTree(new Vector3(c.X, c.Y, c.Z)) && c.Y >= _scene.CameraSafeY(c.X, c.Z) - 0.05f && MathF.Sqrt(c.X * c.X + c.Z * c.Z) < R * 0.97f;
+            var off = N(cur - subject);
+            var pivot = N(subject);
+            // under the skirt: the camera may come down below the lowest branches (never below the subject's chest), where it sees the karts that drive there
+            float low = MathF.Max(tree.CanopyBottom() - 0.5f, sp.Y + 0.6f);
+            float drop = MathF.Max(0f, cur.Y - low);
+            var offLow = off with { Y = off.Y - drop };
+            float? sol = null; bool lowNow = false;
+            if (st.WantDrop > 0f && drop > 0.3f) { sol = PopTreeOrbit.Solve(tree, pivot, offLow, pts, st.WantTurn, st.Side, 0.6f, Spot); lowNow = sol is not null; }
+            sol ??= PopTreeOrbit.Solve(tree, pivot, off, pts, st.WantTurn, st.Side, 1.0f, Spot);
+            if (sol is null && drop > 0.3f) { sol = PopTreeOrbit.Solve(tree, pivot, offLow, pts, st.WantTurn, st.Side, 0.6f, Spot); lowNow = sol is not null; }
+            if (sol is { } t)
+            {
+                st.Stuck = 0;
+                if (MathF.Abs(t - st.WantTurn) > 1e-4f) { st.Side = MathF.Sign(t - st.WantTurn); st.WantTurn = t; st.HomeT = 0; }
+                st.WantDrop = lowNow ? drop : 0f;
+                // back to the shot's own angle and height once that has been clear for a while
+                if (st.WantTurn != 0f || st.WantDrop > 0f)
+                {
+                    st.HomeT = PopTreeOrbit.Solve(tree, pivot, off, pts, 0f, 0, 1.6f, Spot) == 0f ? st.HomeT + 3 * d : 0;
+                    if (st.HomeT > 2.5f) { st.WantTurn = 0; st.Side = 0; st.HomeT = 0; st.WantDrop = 0; }
+                }
+            }
+            else
+            {
+                // no angle clears it: stay where we are (the see-through window shows the kart) and let the director know
+                if (TreePen(cur, sp) > 0f) st.Stuck += 3 * d; else st.Stuck = 0;
+            }
+        }
+        st.Drop = Mathf.MoveToward(st.Drop, st.WantDrop, 2.5f * d);   // a glide down under the branches and back up
+        cur.Y -= st.Drop;
+        st.Turn = DampScalar(st.Turn, st.WantTurn, ref st.TurnV, 0.55f, Mathf.DegToRad(45f), d);
+        if (MathF.Abs(st.Turn) < 1e-4f) return cur;
+        return subject + (cur - subject).Rotated(Vector3.Up, st.Turn);
     }
 }
 

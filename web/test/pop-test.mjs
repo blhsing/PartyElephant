@@ -55,7 +55,8 @@ test('partial view has no full block; junk is rejected; missing fields default',
   assert.equal(parsePopView(null), null); assert.equal(parsePopView({ k: 1 }), null); assert.equal(parsePopView({ k: 1, me: { x: 'a' } }), null);
 });
 test('names exist for all 16 items and 6 talents', () => {
-  for (let i = 0; i < 16; i++) assert.ok(itemKey(i).startsWith('pop.item.')); assert.equal(itemKey(16), ''); assert.equal(itemKey(-1), '');
+  for (let i = 0; i < 17; i++) assert.ok(itemKey(i).startsWith('pop.item.')); assert.equal(itemKey(17), ''); assert.equal(itemKey(-1), '');
+  assert.equal(itemKey(2), 'pop.item.tripleSnowball'); assert.equal(itemKey(16), 'pop.item.snowball');   // the wire ids of the Core's PopItems
   for (let i = 0; i < 6; i++) assert.ok(talentKey(i).startsWith('pop.talent.'));
 });
 

@@ -302,7 +302,7 @@ public sealed partial class Session
         _inputs.Remove(p.Id);
         if (State.Participants.Contains(p.Id))
         {
-            if (State.Phase == Phase.Practice)
+            if (State.Phase is Phase.Practice or Phase.Pick)
             {
                 State.Participants.Remove(p.Id);
                 SafeEliminate(p.Id);

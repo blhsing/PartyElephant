@@ -50,6 +50,9 @@ export const ICONS = {
   bumper: svg(`<circle ${S} fill="#38B6FF" cx="21" cy="38" r="16"/><circle ${S} fill="#F2364B" cx="45" cy="38" r="14"/><path fill="#FFC93C" ${S} stroke-width="3" d="M34 4l3 8 8 1-6 6 2 8-7-4-7 4 2-8-6-6 8-1z"/>`),
   puff: svg(`<path ${S} fill="#fff" d="M14 50a12 12 0 01-1-24 14 14 0 0126-6 12 12 0 0116 12 9 9 0 01-3 18z"/><path fill="none" stroke="${INK}" stroke-opacity=".3" stroke-width="3" stroke-linecap="round" d="M22 40c4 2 8 2 12 0M38 32c3 1 6 1 8-1"/>`, '0 0 64 60'),
   swap: svg(`<path fill="none" stroke="${INK}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M10 22h40M40 10l12 12-12 12M54 44H14M24 32L12 44l12 12"/>`),
+  // a packed snowball flying (speed lines), and three of them (Jingle Pop's Snowball and Triple Snowball)
+  snowball: svg(`<path fill="none" stroke="${INK}" stroke-opacity=".35" stroke-width="4" stroke-linecap="round" d="M4 24h12M2 34h12M6 44h10"/><circle ${S} fill="#FFFFFF" cx="38" cy="34" r="20"/><path fill="#C9E4FF" d="M24 42a16 16 0 0028 0 18 18 0 01-28 0z"/><circle fill="#C9E4FF" cx="44" cy="27" r="3"/><circle fill="#C9E4FF" cx="33" cy="36" r="2.4"/>`),
+  snowballs: svg(`<circle ${S} fill="#FFFFFF" cx="20" cy="42" r="14"/><circle ${S} fill="#FFFFFF" cx="44" cy="42" r="14"/><circle ${S} fill="#FFFFFF" cx="32" cy="20" r="14"/><circle fill="#C9E4FF" cx="24" cy="46" r="2.5"/><circle fill="#C9E4FF" cx="48" cy="46" r="2.5"/><circle fill="#C9E4FF" cx="36" cy="23" r="2.5"/>`),
   book: svg(`<path ${S} fill="#38B6FF" d="M6 12c10-4 18-2 26 4 8-6 16-8 26-4v38c-10-4-18-2-26 4-8-6-16-8-26-4z"/><path stroke="${INK}" stroke-width="4" stroke-linecap="round" d="M32 16v38"/><path stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".8" d="M13 22c5-1 9 0 13 2M13 31c5-1 9 0 13 2M38 24c4-2 8-3 13-2M38 33c4-2 8-3 13-2"/>`),
 };
 export const icon = (name, cls = '') => h('span.ic' + (cls ? '.' + cls : ''), { html: ICONS[name] || '' });

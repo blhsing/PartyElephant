@@ -152,7 +152,7 @@ network, copy the screen, and quit. Opening it during a game pauses the game. Th
 - **Settings** (changeable at any time, also mid-game; every change is announced on the TV and recorded), on three
   pages that each fit on one screen without scrolling, with Reset to defaults beside the page tabs:
   - **Game**: minigames and number of rounds, optional time limit (abort the current game or let it finish), Jingle
-    Rally options, white elephant on or off, steal limit and whether it counts per player or per gift, jump-in
+    Rally options (laps, **Time of day**: Random, Day, Sunset run or Night, split screen), white elephant on or off, steal limit and whether it counts per player or per gift, jump-in
     countdown, and bots (total players and skill).
   - **Display & sound**: language, fullscreen, **Player labels** (Name only or Badge + name), music, sound effects,
     live commentary and crowd noise, lowering music and sound while the hosts speak (on by default), and the hotspot name and password.
@@ -239,7 +239,7 @@ comfortably.
 | Tilt&nbsp;/&nbsp;Stick | Glide&nbsp;Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. Both steer the same way in the game. |
 | Stick&nbsp;+&nbsp;shove | Trapdoor&nbsp;Twirl | A floating on-screen stick (touch anywhere and drag) and a **Shove** button: a quick push on the nearest player, with a 2 s cooldown ring. |
 | Stick&nbsp;+&nbsp;charge&nbsp;dash | Bumper&nbsp;Bash | Stick to roll. **Hold** Dash to charge (the ring fills, FULL after 1 s; you roll slower meanwhile) and **release** to launch; a bigger charge hits harder and cools down longer. When a hit pops your ball into the air, the phone shows **Airborne!** and the controls rest until you land. |
-| Drive | Jingle&nbsp;Rally, Jingle&nbsp;Pop | Hold the phone sideways like a steering wheel (either way round) and **turn** it to steer; the picture turns back by the same angle, so its horizon stays level with the real one (the place, buttons and other HUD stay put). Hold the right half of the screen for gas and the left half to brake (reverse from a standstill). Hold both while turning to **drift**: the sparks go blue, gold, then red, and letting go of the brake shoots you out with a boost. Two **item slots** sit in the top-right corner: tap a slot to use that item (Jingle Rally has no items yet). Jingle Pop has a smaller **Talent** button beside them: dimmed while it recharges, its ring filling like a dial, usable again when the ring is full. Phones without motion sensors steer by sliding the right thumb instead. |
+| Drive | Jingle&nbsp;Rally, Jingle&nbsp;Pop | Hold the phone sideways like a steering wheel (either way round) and **turn** it to steer; the picture turns back by the same angle, so its horizon stays level with the real one (the place, buttons and other HUD stay put). Hold the right half of the screen for gas and the left half to brake (reverse from a standstill). Hold both while turning to **drift**: the sparks go blue, gold, then red, and letting go of the brake shoots you out with a boost. Two **item slots** sit in the top-right corner: tap a slot to use that item (Jingle Rally has no items, so its slots stay empty). Both games have a smaller **Talent** button beside them, showing the talent picked before practice: dimmed while it recharges, its ring filling like a dial, usable again when the ring is full. Phones without motion sensors steer by sliding the right thumb instead. |
 
 <p align="center">
   <img src="docs/media/en/phone-glide-pick.jpg" width="240" alt="Glide Academy rules: choose Tilt or Stick">
@@ -383,7 +383,7 @@ Players rank in reverse order of falling off.
 ![Jingle Rally on Santa's Workshop Run: the chase cam on a lead change on lap 2, with name labels over both karts, a LEAD CHANGE lower third and inset, the standings tower on the left and the minimap of tagged badges on the right](docs/media/en/rally-race.jpg)
 
 A 3D kart race for up to 36 players, two to five laps (three by default) of **Santa's Workshop Run** or **Toyland
-Circuit**, by day or by night, sometimes mirrored. There are six festive cars with different speed, acceleration,
+Circuit**, by day, by night or as a sunset run, sometimes mirrored. There are six festive cars with different speed, acceleration,
 grip, weight and drift (players drive the all-round Dasher for now; the bots use all six), each driven by the player's
 own character, who leans into the turns and cheers or sulks with the race. Drift through
 corners for a boost, take the boost pads and the jumps, and stay on the road: there are no guard rails, the snowy verge
@@ -409,6 +409,15 @@ starts on pole.
   flame. Gift and item boxes vanish when a kart takes one and come back later.
 - **Santa's flyover.** Two or three times a race Santa's sleigh flies over the track, the reindeer following one
   another round the turns like a real team, and drops presents on the road ahead; whoever picks one up gets a boost.
+- **Sunset run.** Besides plain day and night races, the light can follow the race: lap 1 is a sunny afternoon, the
+  middle laps run through the golden hour (a low orange sun, long shadows, a pink sky, warm haze), and early in the final
+  lap the sun goes down, the stars come out, and the lamps, lanterns and kart headlights switch on, so the last lap is a
+  night race. The hosts call it when the lights come on. The light follows the leader and never goes back. The host
+  setting **Time of day** picks Random (the default: day, sunset run or night with equal odds), Day, Sunset run or Night.
+- **Talents, no items.** Every kart has the talent its player picked before practice (see "Kart pick and talents"
+  below): a turbo that shoves, a hug that swerves rivals into each other, an ice patch, a tow hook with a slingshot, a
+  soot cloud, or a swap with the kart ahead. Rally has **no items**: the two item slots on the phone stay empty, and
+  a gift box on the road gives an instant surprise instead (a boost, a spin or a sticky slowdown).
 - **Victory lap.** When the race is decided the winner drives on for a victory lap: the TV opens on the driver's face,
   swings around the passing car, then the director moves on before the results.
 
@@ -436,15 +445,59 @@ patches, a turning **carousel** round a giant Christmas tree, a **train** circli
 and cottages, with snowy peaks and a lit village beyond. The arena grows with the number of players (three rings for
 up to 8, 20 and 36). Every kart carries **three balloons** (four at most).
 
-- **Popping and stealing.** Pop rivals' balloons with items, or ram them while boosting to **steal** one; landing on a
-  kart from above steals too. Plain bumps pop nothing.
+- **Throwing is how you pop.** The most common item is a single **Snowball**: about a third of all gift boxes. Tap
+  it to throw it forward (hold the brake to throw it backward at a chaser); a light aim assist bends it toward a
+  rival just off your line, and it can bounce once off a wall.
+- **Stealing.** Some boosts give your kart the **ram flag** for a moment: Cocoa Turbo, Triple Cocoa, the strongest
+  drift boost and the Sugar Rush talent. Hit a rival while it is on, closing faster than about 3.5 m/s (12 km/h),
+  and you **steal** a balloon: they lose one and you gain one (up to four). Landing on a kart from above (a
+  **stomp**) steals the same way. A Tow Hook that reels a rival into you counts as a ram too, at any speed. Plain
+  bumps pop and steal nothing.
 - **Gremlins.** A player who loses the last balloon comes back as a small, fast wind-up **gremlin** that bursts a
   balloon of whoever it touches, until a ram, an item or a holly wreath stops it.
-- **Items and talents.** Gift boxes give one of 16 items into two slots (Cocoa Turbo, snowballs, a homing robin, a
-  present bomb, an eggnog slick, a rolling fruitcake, the Bauble Shield, the Mirror Star, a jack-in-the-box, the holly
-  wreath, a spare balloon, firecrackers, the mistletoe magnet, the wind-up key, the snow cannon and more); trailing
-  players get more defensive items. Each kart also has a talent with a recharge (Sugar Rush, Group Hug, Ice Rink, Tow
-  Hook, Soot Cloud, Switcheroo).
+
+**How balloons are popped**
+
+- **Throwing**, the everyday way: the Snowball, and the three balls of the Triple Snowball.
+- **Ramming with the ram flag** (a steal) and **stomping** from above (a steal).
+- **Items that pop:** the Snowball, the homing Robin, the Snow Cannon's heavy ball, the rolling Fruitcake, the Present
+  Bomb's blast, the Jack-in-the-Box trap, the Firecrackers' string, and touching someone wearing the Holly Wreath.
+- **Gremlins** that touch you.
+- **The arena:** the spinning blade arms, the nutcracker's swinging arm, the presses, the falling icicles and the cannon
+  balls.
+- **Falling off** the arena and **staying outside the closing zone** (the rising hot cocoa). These two ignore
+  invulnerability and every guard.
+- **What does not pop:** plain slow bumps, the train (it shoves and can roll you, but never pops), and the Eggnog Slick
+  (it only spins you out).
+- **What protects you:** the orbiting balls of the Triple Snowball (each blocks one hit), the Bauble Shield (one hit),
+  the Mirror Star (sends thrown and fired attacks back) and the Spare Balloon (an extra balloon if you finish blowing it
+  up). After any pop you blink for 1.5 s and cannot be hit.
+
+**Items.** Gift boxes stand in short rows across the main lanes and come back 3 seconds after they are taken. A box
+fills one of two item slots; what you get depends on how many balloons you have: karts that are ahead get more
+attacking items, karts down to their last balloon get more defence and comeback items.
+
+| Item | What it does | Who tends to get it |
+|---|---|---|
+| Snowball | One throw: forward, or backward while braking. Bounces once off a wall, pops what it hits | Everyone: about a third of all boxes |
+| Cocoa Turbo | A 1.2 s boost with the ram flag | Leaders, a bit more |
+| Triple Cocoa | Three short boosts with the ram flag | Karts that are behind |
+| Triple Snowball | Three snowballs circle your kart, each blocks one hit; tap to throw one | Leaders (rare on the last balloon) |
+| Robin | A bird that homes in on the rival ahead; a hop dodges it | Karts that are behind |
+| Present Bomb | Dropped behind you; goes off after 2 s or when driven over | Everyone, about equally |
+| Eggnog Slick | A puddle behind you that spins karts out (no pop) | Leaders, a bit more |
+| Fruitcake | Rolls ahead and pops whoever it runs into | Leaders, a bit more |
+| Bauble Shield | Blocks the next hit (8 s) | Mostly karts on their last balloon |
+| Mirror Star | Sends thrown and fired attacks back to the sender (6 s) | Mostly karts on their last balloon |
+| Jack-in-the-Box | A trap behind you that springs on the next kart | Everyone, a little more when behind |
+| Holly Wreath | Anyone who touches you pops (6 s) | Karts that are behind |
+| Spare Balloon | Blow up an extra balloon (3 s, slower while you do) | Only karts with one or two balloons |
+| Firecrackers | A string of firecrackers ahead that goes off a moment later | Everyone, a little less for leaders |
+| Mistletoe Magnet | Pulls in gift boxes around you (8 s) | Everyone, a little more when behind |
+| Wind-Up Key | Winds every gremlin down for 4 s | Only while a gremlin is out |
+| Snow Cannon | Three fast, heavy shots straight ahead | Karts that are behind |
+
+Each kart also has a **talent** (see "Kart pick and talents" below).
 - **The arena fights back.** Hot cocoa rises from the rim in stages and costs a balloon every few seconds to anyone
   left outside. Twice a match a **blizzard** (the Shake) whirls in from the hills: gravity and grip drop, everything
   is pulled toward the centre and the item boxes empty. The train and the swinging arms are solid: the locomotive's
@@ -455,6 +508,25 @@ up to 8, 20 and 36). Every kart carries **three balloons** (four at most).
 | A balloon pop | Blizzard whirlwind |
 |---|---|
 | ![A balloon pop at the reindeer carousel: "Disky loses a balloon", the BALLOON POP tag and its inset, karts with their balloons on the turning carousel](docs/media/en/pop-items.jpg) | ![The BLIZZARD WHIRLWIND banner as the white-out sweeps over a boost strip and a kart beside a cracked ice patch with a natural, lobed edge](docs/media/en/pop-blizzard.jpg) |
+
+### Kart pick and talents (Jingle Rally and Jingle Pop)
+
+Before the practice of either kart game, every phone shows a **kart pick**: choose your kart's colour (every player's
+colour is unique; colours others have taken are crossed out) and one of six talents, then tap Ready. The TV shows
+everyone's colour, talent and who is ready. Practice starts when everyone is ready, after 40 seconds, or when the host
+starts it; anyone who does not choose keeps the colour and talent they were given, and the picks carry over to the next
+round. Press the talent button to use it; it then recharges for 40 seconds.
+
+| Talent | In Jingle Pop | In Jingle Rally | Recharge |
+|---|---|---|---|
+| Sugar Rush | A 1.6 s turbo with the ram flag: ram a rival to steal a balloon | A 1.6 s turbo that shoves aside any kart you hit | 40 s |
+| Group Hug | Rivals within 14 m steer into each other for 2 s (never into you); a rival on its own wobbles | The same: nearby rivals swerve off their line into each other for 2 s (the pull lets go near the road's edge) | 40 s |
+| Ice Rink | A patch of ice at your kart (6 s); only you keep your grip | An ice patch behind you (8 s); only you keep your grip | 40 s |
+| Tow Hook | Reels the rival you aim at toward you for about 1 s; when you meet, you steal a balloon | Hooks the kart ahead (up to 60 m): it is held to three-quarter speed for 1.2 s while you are pulled along, then you slingshot past | 40 s |
+| Soot Cloud | Rivals within 12 m are covered in soot for 3 s (their phone view goes dark) | The same | 40 s |
+| Switcheroo | Swap places with the rival you aim at | Swap places with the kart directly ahead, if it is within 30 m | 40 s |
+
+A Tow Hook or Switcheroo with nobody to reach is not used up.
 
 ## Live broadcast
 
@@ -467,20 +539,23 @@ In the kart games the TV is a live sports broadcast rather than a fixed camera.
   duels, hunted karts with one balloon left, item hits, pops, gremlin attacks, knock-outs, the closing cocoa and the
   winner.
 - **Highlights and replays.** Overtakes, lead changes, big hits, jumps, falls, pops and steals become highlight
-  shots. The best moments are replayed in slow motion from another angle, between a snowflake-and-ribbon wipe, while
-  the race goes on in a **picture-in-picture inset** marked LIVE; the game never waits for a replay.
+  shots. The best moments are replayed from another angle, between a snowflake-and-ribbon wipe, while the race goes
+  on in a **picture-in-picture inset** marked LIVE; the game never waits for a replay. Replays run at normal speed;
+  only close calls (a pass or lead change fought wheel to wheel, a photo finish) slow down around the peak.
 - **Callouts.** A REPLAY stamp with the move, the driver and the speed, an event bug in the corner, lower thirds for
   lead changes, a last-lap lead change and the finish, a ticker of race events, the standings tower and the minimap,
   where every driver is their own tagged badge (the replay inset sits under it). In Jingle Pop the balloon list on the
   left is the ranking.
 - **Jumps.** The cameras don't ride up with a flying kart: they hold near take-off height, so the kart visibly rises
-  and drops through the frame, with a small dip as it lands. A jump replay slows down over the flight and lands at
-  full speed.
-- **The reel.** Before the results the three best moments of the race play once more in slow motion.
+  and drops through the frame, with a small dip as it lands.
+- **The reel.** Before the results the three best moments of the race play once more.
 - **Calm cuts.** A shot holds for a few seconds unless something urgent happens, and props, hills and tunnel portals
   between the camera and its kart turn see-through instead of forcing a cut. In Jingle Pop the whole picture cuts at
   most once a second, a camera rises over an obstacle rather than cutting away, and a kart that is carried back is
-  followed with one clean cut instead of a slide across the arena.
+  followed with one clean cut instead of a slide across the arena. The big Christmas tree in the middle is kept out of
+  the way: the cameras film from the side of the tree where the karts can be seen, step round the kart (or duck under
+  the branches) when the tree comes between them, move on to other action when there is no way round, and wherever
+  the tree still stands between the camera and the karts it turns semi-transparent in a soft circle around them.
 
 With one to four human players and split screen on, there are no highlights, replays or inset: the players need their
 own views.

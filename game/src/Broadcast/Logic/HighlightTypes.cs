@@ -45,22 +45,22 @@ public static class HlTable
     {
         [HlKind.Finish] = new(HlKind.Finish, 90, 4, 6.0, [CamRig.Finish], 80, 2.2, 1.5, "finish"),
         [HlKind.PhotoFinish] = new(HlKind.PhotoFinish, 100, 6, 6.0, [CamRig.Finish], 0, 2.4, 1.2, "finish"),
-        [HlKind.LeadChange] = new(HlKind.LeadChange, 82, 4, 4.2, [CamRig.Battle, CamRig.Chase, CamRig.Rail], 70, 3.0, 1.6, "overtake"),
-        [HlKind.LastLapLead] = new(HlKind.LastLapLead, 84, 5, 4.2, [CamRig.Battle, CamRig.Orbit], 70, 3.0, 1.6, "overtake"),
-        [HlKind.Crash] = new(HlKind.Crash, 62, 3, 3.2, [CamRig.LowTight, CamRig.Rail, CamRig.Crane], 62, 2.4, 1.6, "crash"),
-        [HlKind.BigHit] = new(HlKind.BigHit, 66, 3, 3.2, [CamRig.LowTight, CamRig.Rail], 64, 2.4, 1.6, "crash"),
-        [HlKind.Overtake] = new(HlKind.Overtake, 50, 3, 3.8, [CamRig.Chase, CamRig.Battle, CamRig.Rail], 66, 2.6, 1.4, "overtake"),
-        [HlKind.Jump] = new(HlKind.Jump, 38, 4, 3.4, [CamRig.LongLens, CamRig.Rail, CamRig.Chase], 60, 2.0, 1.6, "jump"),
+        [HlKind.LeadChange] = new(HlKind.LeadChange, 82, 4, 4.2, [CamRig.Battle, CamRig.Chase, CamRig.Rail], 76, 3.0, 1.6, "overtake"),
+        [HlKind.LastLapLead] = new(HlKind.LastLapLead, 84, 5, 4.2, [CamRig.Battle, CamRig.Orbit], 76, 3.0, 1.6, "overtake"),
+        [HlKind.Crash] = new(HlKind.Crash, 62, 3, 3.2, [CamRig.LowTight, CamRig.Rail, CamRig.Crane], 74, 2.4, 1.6, "crash"),
+        [HlKind.BigHit] = new(HlKind.BigHit, 66, 3, 3.2, [CamRig.LowTight, CamRig.Rail], 74, 2.4, 1.6, "crash"),
+        [HlKind.Overtake] = new(HlKind.Overtake, 50, 3, 3.8, [CamRig.Chase, CamRig.Battle, CamRig.Rail], 74, 2.6, 1.4, "overtake"),
+        [HlKind.Jump] = new(HlKind.Jump, 38, 4, 3.4, [CamRig.LongLens, CamRig.Rail, CamRig.Chase], 74, 2.0, 1.6, "jump"),
         [HlKind.Shortcut] = new(HlKind.Shortcut, 52, 6, 3.6, [CamRig.Crane, CamRig.Heli], 999, 2.0, 1.5, "jump"),
         [HlKind.ItemPickup] = new(HlKind.ItemPickup, 34, 5, 2.2, [CamRig.Chase], 999, 1.5, 1.0, "item"),
         [HlKind.ItemUse] = new(HlKind.ItemUse, 50, 3, 2.6, [CamRig.ItemLaunch, CamRig.Chase], 999, 1.5, 1.2, "item"),
-        [HlKind.ItemHit] = new(HlKind.ItemHit, 68, 3, 3.0, [CamRig.LowTight, CamRig.Chase], 64, 2.2, 1.6, "crash"),
-        [HlKind.Fall] = new(HlKind.Fall, 58, 4, 3.4, [CamRig.Crane, CamRig.Orbit], 62, 2.4, 1.8, "fell"),
+        [HlKind.ItemHit] = new(HlKind.ItemHit, 68, 3, 3.0, [CamRig.LowTight, CamRig.Chase], 74, 2.2, 1.6, "crash"),
+        [HlKind.Fall] = new(HlKind.Fall, 58, 4, 3.4, [CamRig.Crane, CamRig.Orbit], 72, 2.4, 1.8, "fell"),
         [HlKind.Respawn] = new(HlKind.Respawn, 20, 8, 1.8, [CamRig.Chase], 999, 1.0, 1.0, "fell"),
         [HlKind.BoostChain] = new(HlKind.BoostChain, 46, 6, 3.0, [CamRig.Onboard, CamRig.Chase], 999, 2.0, 1.0, "boost"),
-        [HlKind.BalloonPop] = new(HlKind.BalloonPop, 60, 2, 3.0, [CamRig.LowTight, CamRig.Orbit], 62, 2.2, 1.4, "pop"),
-        [HlKind.Elimination] = new(HlKind.Elimination, 76, 3, 3.6, [CamRig.Orbit, CamRig.LowTight], 70, 2.6, 1.6, "pop"),
-        [HlKind.Steal] = new(HlKind.Steal, 64, 3, 3.2, [CamRig.Battle, CamRig.Chase], 62, 2.4, 1.4, "steal"),
+        [HlKind.BalloonPop] = new(HlKind.BalloonPop, 60, 2, 3.0, [CamRig.LowTight, CamRig.Orbit], 72, 2.2, 1.4, "pop"),
+        [HlKind.Elimination] = new(HlKind.Elimination, 76, 3, 3.6, [CamRig.Orbit, CamRig.LowTight], 74, 2.6, 1.6, "pop"),
+        [HlKind.Steal] = new(HlKind.Steal, 64, 3, 3.2, [CamRig.Battle, CamRig.Chase], 72, 2.4, 1.4, "steal"),
     };
 
     public static HlProfile Of(HlKind k) => Map[k];
@@ -127,6 +127,10 @@ public sealed class RailSet
         }
     }
 
+    /// <summary>Optional (set by a game): true when something big stands between a camera spot and a kart position (Jingle Pop's centre tree). Such
+    /// spots are not picked for the kart, neither for where it is nor for where it will be a moment later.</summary>
+    public Func<Vector3, Vector3, bool>? Blocked { get; set; }
+
     /// <summary>The rail ahead of a kart (in its direction of travel) at a good filming distance, or null.</summary>
     public Rail? Pick(Vector3 pos, Vector3 fwd, float minDist = 24, float maxDist = 85, int avoid = -1)
     {
@@ -136,6 +140,7 @@ public sealed class RailSet
             var d = r.Pos - pos; d.Y = 0;
             float dist = d.Length();
             if (dist < minDist || dist > maxDist || r.Index == avoid) continue;
+            if (Blocked is { } bl && (bl(r.Pos, pos) || bl(r.Pos, pos + fwd * 10f))) continue;
             float ahead = Vector3.Dot(Vector3.Normalize(d), fwd);
             if (ahead < 0.55f) continue;
             float score = ahead * 2 - MathF.Abs(dist - 45f) / 45f;
@@ -300,9 +305,16 @@ public sealed class CamRigs
             }
             case CamRig.Heli:
             {
+                // a chase from the helicopter (the director only picks it with a second kart close by, HighlightDirector.PackMate): a high oblique
+                // view, about 36 degrees down to the pair, from behind and beside it, looking well ahead so the road ahead, the scenery and a
+                // strip of horizon fill the upper part of the frame (before: 20 m up, 11 m back, straight down on one kart)
                 float yaw = Smooth(s, 1.4f, dt);
                 var fw = Fwd(yaw);
-                return new CamPose(s.Pos - fw * 11 + up * 20, s.Pos + fw * 6, 52, 2.6f, 3.4f);
+                var o = r.Other ?? s;
+                var mid = (s.Pos + o.Pos) / 2;
+                float gap = (s.Pos - o.Pos).Length();
+                float h = Math.Clamp(12f + gap * 0.4f, 12f, 30f), back = h / 0.75f;
+                return new CamPose(mid - fw * back + Right(fw) * side * back * 0.32f + up * h, mid + fw * (16f + gap * 0.5f) + up * 0.5f, 56, 2.6f, 3.4f);
             }
             case CamRig.Rail:
             {

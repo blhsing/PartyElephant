@@ -3,7 +3,7 @@
 //   node web/test/models-shots.mjs [outDir=.local/shots] [base=http://127.0.0.1:47820] [cases...]   cases: rally-full rally-light pop-full pop-light (rally-auto / pop-auto: auto-detect, then the join-time benchmark;
 //   rally-high / pop-high: full with the 1024 px tier; rally-standard / pop-standard: full, 512 px; rally-low / pop-low: the Low level (untextured LODs,
 //   lite shader, pixel ratio 1.5); rally-light / pop-light: the procedural meshes (the manual Basic choice). The avatars drive on every level but light.)
-//   A case may carry models-view.html flags after '+': rally-low+close (two rivals close up, turned to the camera).
+//   A case may carry models-view.html flags after '+': rally-low+close (two rivals close up, turned to the camera); a flag with '=' keeps its value (pop-full+at=31,8,0).
 //   Env: THROTTLE=4 slows the page's CPU fourfold (DevTools CPU throttling, ~ a mid-range phone's JS); DPR=2.625 sets the device pixel ratio (default 2).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -46,7 +46,7 @@ for (const c of cases) {
   await call('Emulation.setDeviceMetricsOverride', { width: 412, height: 860, deviceScaleFactor: +(process.env.DPR || 2), mobile: true }, sessionId);
   if (+process.env.THROTTLE > 1) await call('Emulation.setCPUThrottlingRate', { rate: +process.env.THROTTLE }, sessionId);
   const mq = models === 'high' ? 'full&tex=1024' : models === 'standard' ? 'full&tex=512' : models;
-  await call('Page.navigate', { url: `${base}/test/models-view.html?game=${game}&models=${mq}&nohud${flags.map((x) => '&' + x + '=1').join('')}` }, sessionId);
+  await call('Page.navigate', { url: `${base}/test/models-view.html?game=${game}&models=${mq}&nohud${flags.map((x) => '&' + (x.includes('=') ? x : x + '=1')).join('')}` }, sessionId);
   let r = null;
   for (let i = 0; i < 240; i++) {
     await sleep(500);

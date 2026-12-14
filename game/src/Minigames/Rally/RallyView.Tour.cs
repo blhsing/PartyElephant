@@ -59,6 +59,27 @@ public partial class RallyView
             Directory.CreateDirectory(_tourDir); _tourDwell = Args.Seconds("rally-tour-sec") ?? 2.2; _tourT = 3.0; _tourIx = 0;
             Log.Info("rally", $"tour: {stops.Count} tunnel stops -> {_tourDir}"); return;
         }
+        if (Args.Value("rally-tour-at") is { Length: > 0 } at)
+        {
+            // chosen spots of the main loop, "s:d[:route]" (arc length, lateral offset; route = a shortcut's id, s along it): a chase view 7 m behind
+            // and 2.6 m up, a kart's-eye view, and a high side view (to check what the road looks like there, e.g. a reported slab over the lane)
+            foreach (var spec in at.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = spec.Split(':');
+                float s = float.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), d = parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 0f;
+                var pm = parts.Length > 2 ? m.Pieces.FirstOrDefault(p => p.RouteId == parts[2]) ?? m : m;
+                Vector3 Q(float ss, float dd, float y) { var p = pm.PositionAt(ss, dd); return new Vector3(p.X, p.Y + y, p.Z); }
+                var rt = Q(s, d + 1f, 0) - Q(s, d, 0); rt = new Vector3(rt.X, 0, rt.Z).Normalized();
+                string lb = $"at_{(pm == m ? "" : parts[2] + "_")}{s:0}_{d:0.#}";
+                stops.Add(new(lb + "_chase", Q(s - 7f, d, 2.6f), Q(s + 6f, d, 0.8f), 55));
+                stops.Add(new(lb + "_low", Q(s - 6f, d, 1.0f), Q(s + 10f, d, 0.7f), 60));
+                stops.Add(new(lb + "_side", Q(s - 10f, d, 9f) + rt * 22f, Q(s, d, 0), 55));
+                if (Args.Has("rally-tour-air")) stops.Add(new(lb + "_air", Q(s - 11f, d, 20f), Q(s + 2f, d, 0), 60));   // the old top-down helicopter view
+            }
+            _tour = stops; _tourDir = Args.Value("rally-tour-dir") ?? Path.Combine(Path.GetTempPath(), "rally_tour");
+            Directory.CreateDirectory(_tourDir); _tourDwell = Args.Seconds("rally-tour-sec") ?? 2.2; _tourT = Args.Seconds("rally-tour-delay") ?? 3.0; _tourIx = 0;
+            Log.Info("rally", $"tour: {stops.Count} chosen stops -> {_tourDir}"); return;
+        }
         stops.Add(new("start", P(m.StartS - 38, m.PositionAt(m.StartS, 0).Half + 7, 3.2f), P(m.StartS + 6, 0, 3f), 62));
         {
             // the drivers: a close look at the grid from the front-left
@@ -147,6 +168,13 @@ public partial class RallyView
                 stops.Add(new($"zone_{z.Surface.ToString().ToLowerInvariant()}_{zi}", P(sa - 15f, dc * 0.5f, 3.4f), P(sa + 5f, dc, 0.2f), 58));
             else if (z.Surface == RallySurface.Boost)
                 stops.Add(new($"boost_{zi}", P(sa - 9f, dc - 2.5f, 2.6f), P(sa + 3f, dc, 0.1f), 55));
+        }
+        // every speed strip of the main loop (green chevrons boost, red chevrons slow), from behind and a little above
+        foreach (var e in m.Elements.Where(e => e.Kind is RallyElementKind.BoostStrip or RallyElementKind.SlowStrip))
+        {
+            float dc = (e.LatMin + e.LatMax) * 0.5f * e.Half;
+            string kind = e.Kind == RallyElementKind.BoostStrip ? "boost" : "slow";
+            stops.Add(new($"strip_{kind}_{e.Data.Id}", P(e.S0 - 9f, dc - 2.5f, 3.0f), P(e.S0 + 4f, dc, 0.1f), 55));
         }
         // an aerial of the whole circuit
         var mid = new Vector3((_scene.Min.X + _scene.Max.X) / 2, 0, (_scene.Min.Y + _scene.Max.Y) / 2);

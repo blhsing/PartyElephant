@@ -540,6 +540,7 @@ A small state machine in the TV game decides what is said and when. No model dec
 | Lobby fills up | rivalries from history, predictions, a countdown to the first game | roster, history, round list |
 | Before a minigame | what the game is, who is good at it, one thing to watch | rules summary, history, standings |
 | During, significant action | play-by-play (layer A) | event feed |
+| During, a good use of an item or talent (Pop; Rally talents later) | play-by-play names the player and the item (`play.*`), the colour host may review it; a wasted throw is teased lightly now and then | `PlayJudge` from the event feed and kart positions (BROADCAST_HIGHLIGHTS.md "Good plays") |
 | During, quiet | a strategy one player could use now, a recap of someone's recent bad luck, a running joke | "story so far" per player, standings |
 | Round result | winner call, a surprise or comeback, the standings change | results, deltas |
 | Gift mode (white elephant) | announce the picker, react to steals, tease the stolen-from player gently | gift-mode state |

@@ -13,6 +13,10 @@ namespace PartyElephant.Game.Minigames.Shared;
 /// </summary>
 public static class KartAvatarSeat
 {
+    /// <summary>Test hook <c>--kart-fit-old</c>: the karts as before the fit fixes (tyres not following the ground, Rally replays without roll, the small
+    /// drivers, the Santa belt ramp as modelled), for before/after screenshots.</summary>
+    public static readonly bool FitOld = Args.Has("kart-fit-old");
+
     /// <summary>Metres from the camera beyond which the animation is frozen / the avatar is hidden.</summary>
     public const float FreezeDist = 70f, HideDist = 150f;
 

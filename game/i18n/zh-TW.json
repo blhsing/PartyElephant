@@ -5,7 +5,7 @@
     "points": "{n} 分", "pts": "分", "appName": "派對大象", "alreadyRunning": "派對大象已在執行中。", "serverAlreadyRunning": "這台電腦上已經有另一個派對大象遊戲伺服器在執行（可能在另一個 Windows 工作階段）。請先關閉它，再按「重試」。"
   },
   "phase": {
-    "lobby": "大廳", "practice": "練習", "countdown": "倒數", "playing": "遊戲中", "roundResults": "回合結果",
+    "lobby": "大廳", "pick": "選車", "practice": "練習", "countdown": "倒數", "playing": "遊戲中", "roundResults": "回合結果",
     "podium": "頒獎台", "whiteElephant": "交換禮物", "finished": "遊戲結束"
   },
   "lobby": {
@@ -37,7 +37,7 @@
     "practice": "練習中"
   },
   "settings": {
-    "rally": "叮噹飆車", "rallyLaps": "圈數", "rallySplit": "1至4位玩家時分割畫面", "game": "遊戲", "minigames": "小遊戲", "rounds": "回合數", "roundsPlayed": "已進行 {n} 回合",
+    "rally": "叮噹飆車", "rallyLaps": "圈數", "rallySplit": "1至4位玩家時分割畫面", "rallyTime": "時段", "rallyTimeRandom": "隨機", "rallyTimeDay": "白天", "rallyTimeSunset": "黃昏賽", "rallyTimeNight": "夜晚", "game": "遊戲", "minigames": "小遊戲", "rounds": "回合數", "roundsPlayed": "已進行 {n} 回合",
     "timeLimit": "時間限制", "whenTimeUp": "時間到時", "limitAbort": "中止目前遊戲", "limitFinish": "讓這回合玩完",
     "whiteElephant": "交換禮物", "weOn": "遊戲後交換禮物", "stealLimit": "搶奪上限", "stealScope": "上限計算方式",
     "perOwner": "每位玩家", "perGift": "每份禮物", "jumpIn": "插隊倒數",
@@ -134,6 +134,20 @@
     "title": "練習時間", "ready": "準備好了 {n} / {total}", "allReady": "全員準備完成！", "forceStart": "直接開始",
     "howToPlay": "怎麼玩", "controls": "操作方式", "hint": "在手機上練習一下，準備好就按「準備」！", "waitingFor": "還在等：", "more": "還有 {n} 位"
   },
+  "pick": {
+    "_note": "Kart pick before Jingle Rally / Jingle Pop practice (game/src/Screens/PickScreen.cs); talent names are mgScenes.pop.talent.N",
+    "title": "挑選賽車", "hint": "在手機上挑好顏色和才藝，選好就按「準備」！", "talents": "才藝",
+    "desc": {
+      "pop": {
+        "0": "1.6 秒加速，撞上對手可偷走一顆氣球。", "1": "附近的對手互相撞成一團，持續 2 秒。", "2": "在地上鋪一片冰，只有你不會打滑。",
+        "3": "把瞄準的對手拉過來，撞上就偷走一顆氣球。", "4": "讓 12 公尺內的對手滿臉煤灰 3 秒。", "5": "和你瞄準的對手瞬間交換位置。"
+      },
+      "rally": {
+        "0": "1.6 秒加速，撞到的車會被推開。", "1": "附近的對手偏離路線，互相撞成一團。", "2": "在身後留下一片冰，持續 8 秒。",
+        "3": "勾住前方 60 公尺內的車：它減速，你彈射加速。", "4": "讓 12 公尺內的對手滿臉煤灰 3 秒。", "5": "和正前方 30 公尺內的車交換位置。"
+      }
+    }
+  },
   "countdown": { "go": "開始！", "getReady": "預備…" },
   "pause": {
     "title": "暫停", "resume": "繼續遊戲", "menu": "主持人選單", "kick": "踢出", "kickConfirm": "確定要把 {name} 踢出遊戲嗎？",
@@ -192,7 +206,7 @@
     "settingsChanged": "設定已變更：{list}", "adjusted": "部分設定已依目前進度調整", "copied": "畫面已複製到剪貼簿", "screenshotCopied": "畫面已複製到剪貼簿", "screenshotFailed": "無法複製畫面",
     "setting": {
       "minigames": "小遊戲", "rounds": "回合數", "timeLimitMinutes": "時間限制", "timeLimitMode": "時間到的處理", "whiteElephant": "交換禮物",
-      "rallyLaps": "飆車圈數", "rallySplitScreen": "飆車分割畫面", "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "totalPlayers": "總人數", "botSkill": "機器人強度", "language": "語言", "labelStyle": "頭上標籤", "musicOn": "音樂",
+      "rallyLaps": "飆車圈數", "rallySplitScreen": "飆車分割畫面", "rallyTimeOfDay": "飆車時段", "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "totalPlayers": "總人數", "botSkill": "機器人強度", "language": "語言", "labelStyle": "頭上標籤", "musicOn": "音樂",
       "musicVolume": "音樂音量", "sfxOn": "音效", "sfxVolume": "音效音量", "commentaryOn": "現場轉播", "commentaryVolume": "現場轉播音量", "crowdVolume": "觀眾聲音量", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼",
       "roomCode": "房間代碼", "uplink": "網路來源", "display": "畫面"
     }
@@ -263,8 +277,9 @@
     },
     "rally": {
       "lap": "第 {n}/{total} 圈", "finishIn": "{s} 秒後比賽結束", "finished": "完賽 {time}", "fell": "掉下去了！", "wrongWay": "跑反了！",
-      "crash": "{a} 撞車了！", "fellOff": "{a} 掉進深谷！", "lapStart": "{a} 進入第 {n} 圈", "lastLap": "最後一圈！", "santa": "呵呵呵！聖誕老公公把禮物撒在賽道上！",
+      "crash": "{a} 撞車了！", "fellOff": "{a} 掉進深谷！", "lapStart": "{a} 進入第 {n} 圈", "lastLap": "最後一圈！", "lightsOn": "燈亮了！最後一圈是夜間賽！", "santa": "呵呵呵！聖誕老公公把禮物撒在賽道上！",
       "passes": "{a} 超過 {b}", "finishPlace": "{a} 第 {n} 名過線", "lastCall": "{a} 已到終點，最後機會！",
+      "talentUse": "{a} 使出 {talent}", "switch": "{a} 和 {b} 瞬間換位！", "tow": "{a} 勾住了 {b}！", "talentReady": "可使用",
       "cam": { "grid": "起跑線", "leader": "領先者", "battle": "貼身肉搏", "crash": "撞車", "finish": "終點線", "winner": "冠軍", "heli": "空拍" }
     },
     "pop": {
@@ -273,10 +288,12 @@
       "popBy": "{a} 戳破了 {b} 的氣球", "popLoses": "{b} 少了一顆氣球", "steals": "{a} 搶走 {b} 的氣球", "outBy": "{a} 淘汰了 {b}", "out1": "{b} 出局了！",
       "lastBalloon": "{a} 只剩最後一顆氣球！", "gremlinNow": "{a} 變成發條小怪了！", "burst": "發條小怪撞向 {b}！", "fell": "{a} 掉下去了！",
       "zoneWarn": "熱可可漲上來了！", "shake": "暴風雪捲進來了！", "wins": "{a} 獲勝！", "finalN": "最後 {n} 強！", "itemUse": "{a} 使用 {item}", "gremKill": "{a} 壓扁了一隻小怪",
+      "snowBack": "{a} 頭也不回，往後一丟就砸中 {b}！", "snowBank": "{a} 的雪球撞牆反彈，命中 {b}！",
+      "snowTrick": "{a} 往後丟、撞牆反彈，打中 {b}！", "snowLong": "{a} 遠距離狙擊 {b}！",
       "you": "你", "youOut": "你出局了", "youGremlin": "你是發條小怪：去撞別人！", "gremlinKey": "小怪",
       "cam": { "intro": "開場", "overview": "全景", "hunt": "追逐", "duel": "對決", "item": "道具鏡頭", "pop": "爆破鏡頭", "lastStand": "決戰時刻", "gremlin": "小怪鏡頭", "knockout": "淘汰", "closing": "逼近", "shake": "暴風雪鏡頭", "winner": "冠軍" },
       "cause": { "1": "雪球", "2": "知更鳥", "3": "禮物炸彈", "4": "鞭炮", "5": "冬青花環", "6": "水果蛋糕", "7": "機關", "8": "可可", "9": "墜落", "10": "發條小怪", "11": "衝撞", "12": "踩踏", "13": "雪球砲" },
-      "item": { "0": "可可加速", "1": "三連可可", "2": "雪球", "3": "知更鳥", "4": "禮物炸彈", "5": "蛋酒滑溜", "6": "水果蛋糕", "7": "裝飾球護盾", "8": "魔鏡星", "9": "彈跳小丑盒", "10": "冬青花環", "11": "備用氣球", "12": "鞭炮", "13": "槲寄生磁鐵", "14": "發條鑰匙", "15": "雪球砲" },
+      "item": { "0": "可可加速", "1": "三連可可", "2": "三連雪球", "3": "知更鳥", "4": "禮物炸彈", "5": "蛋酒滑溜", "6": "水果蛋糕", "7": "裝飾球護盾", "8": "魔鏡星", "9": "彈跳小丑盒", "10": "冬青花環", "11": "備用氣球", "12": "鞭炮", "13": "槲寄生磁鐵", "14": "發條鑰匙", "15": "雪球砲", "16": "雪球" },
       "talent": { "0": "糖果衝刺", "1": "大擁抱", "2": "溜冰場", "3": "拖鉤", "4": "煤灰雲", "5": "大風吹" },
       "map": "場地地圖"
     }

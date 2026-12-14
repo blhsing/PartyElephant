@@ -5,7 +5,7 @@
     "points": "{n} pts", "pts": "pts", "appName": "Party Elephant", "alreadyRunning": "Party Elephant is already running.", "serverAlreadyRunning": "Another Party Elephant game server is already running on this computer (perhaps in another Windows session). Close it, then choose Retry."
   },
   "phase": {
-    "lobby": "Lobby", "practice": "Practice", "countdown": "Countdown", "playing": "Playing", "roundResults": "Round results",
+    "lobby": "Lobby", "pick": "Kart pick", "practice": "Practice", "countdown": "Countdown", "playing": "Playing", "roundResults": "Round results",
     "podium": "Podium", "whiteElephant": "White elephant", "finished": "Game over"
   },
   "lobby": {
@@ -37,7 +37,7 @@
     "practice": "Practice"
   },
   "settings": {
-    "game": "Game", "rally": "Jingle Rally", "rallyLaps": "Laps", "rallySplit": "Split screen for 1-4 players", "minigames": "Minigames", "rounds": "Rounds", "roundsPlayed": "{n} played",
+    "game": "Game", "rally": "Jingle Rally", "rallyLaps": "Laps", "rallySplit": "Split screen for 1-4 players", "rallyTime": "Time of day", "rallyTimeRandom": "Random", "rallyTimeDay": "Day", "rallyTimeSunset": "Sunset run", "rallyTimeNight": "Night", "minigames": "Minigames", "rounds": "Rounds", "roundsPlayed": "{n} played",
     "timeLimit": "Time limit", "whenTimeUp": "When time is up", "limitAbort": "Abort the game", "limitFinish": "Let it finish",
     "whiteElephant": "White elephant", "weOn": "Gift exchange after the game", "stealLimit": "Steal limit", "stealScope": "Limit counts",
     "perOwner": "Per player", "perGift": "Per gift", "jumpIn": "Jump-in countdown",
@@ -134,6 +134,20 @@
     "title": "Practice time", "ready": "Ready {n} / {total}", "allReady": "Everyone is ready!", "forceStart": "Start now",
     "howToPlay": "How to play", "controls": "Controls", "hint": "Try it on your phone, then tap Ready!", "waitingFor": "Still waiting for:", "more": "+{n} more"
   },
+  "pick": {
+    "_note": "Kart pick before Jingle Rally / Jingle Pop practice (game/src/Screens/PickScreen.cs); talent names are mgScenes.pop.talent.N",
+    "title": "Pick your kart", "hint": "Choose a colour and a talent on your phone, then tap Ready!", "talents": "Talents",
+    "desc": {
+      "pop": {
+        "0": "1.6 s turbo; ramming a rival steals a balloon.", "1": "Rivals near you swerve into each other for 2 s.", "2": "Drops an ice patch; only you keep your grip.",
+        "3": "Reels the aimed rival in; contact steals a balloon.", "4": "Puffs soot over rivals within 12 m for 3 s.", "5": "Swap places with the rival you aim at."
+      },
+      "rally": {
+        "0": "1.6 s turbo that shoves aside any kart you hit.", "1": "Rivals near you swerve off their line into each other.", "2": "Leaves an ice patch behind you for 8 s.",
+        "3": "Hooks the kart ahead (60 m): it slows, you slingshot.", "4": "Puffs soot over rivals within 12 m for 3 s.", "5": "Swap places with the kart right ahead, within 30 m."
+      }
+    }
+  },
   "countdown": { "go": "GO!", "getReady": "Get ready…" },
   "pause": {
     "title": "Paused", "resume": "Resume", "menu": "Host menu", "kick": "Kick", "kickConfirm": "Kick {name} out of the game?",
@@ -192,7 +206,7 @@
     "settingsChanged": "Settings changed: {list}", "adjusted": "Some settings were adjusted to fit the game in progress", "copied": "Screen copied to the clipboard", "screenshotCopied": "Screen copied to the clipboard", "screenshotFailed": "Could not copy the screen",
     "setting": {
       "minigames": "minigames", "rounds": "rounds", "timeLimitMinutes": "time limit", "timeLimitMode": "time-up rule", "whiteElephant": "white elephant",
-      "rallyLaps": "rally laps", "rallySplitScreen": "rally split screen", "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "labelStyle": "player labels", "musicOn": "music",
+      "rallyLaps": "rally laps", "rallySplitScreen": "rally split screen", "rallyTimeOfDay": "rally time of day", "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "labelStyle": "player labels", "musicOn": "music",
       "musicVolume": "music volume", "sfxOn": "sound", "sfxVolume": "sound volume", "commentaryOn": "live commentary", "commentaryVolume": "live commentary volume", "crowdVolume": "crowd noise volume", "hotspotName": "hotspot name", "hotspotPassword": "hotspot password",
       "roomCode": "room code", "uplink": "internet source", "display": "display"
     }
@@ -263,8 +277,9 @@
     },
     "rally": {
       "lap": "Lap {n}/{total}", "finishIn": "Race ends in {s}", "finished": "Finished {time}", "fell": "Fell off!", "wrongWay": "Wrong way!",
-      "crash": "{a} crashes!", "fellOff": "{a} falls in the ravine!", "lapStart": "{a} starts lap {n}", "lastLap": "Last lap!", "santa": "Ho ho ho! Santa drops presents on the track!",
+      "crash": "{a} crashes!", "fellOff": "{a} falls in the ravine!", "lapStart": "{a} starts lap {n}", "lastLap": "Last lap!", "lightsOn": "Lights on! The final lap is a night race!", "santa": "Ho ho ho! Santa drops presents on the track!",
       "passes": "{a} passes {b}", "finishPlace": "{a} finishes {n}", "lastCall": "{a} is home - last chance!",
+      "talentUse": "{a} uses {talent}", "switch": "{a} swaps places with {b}!", "tow": "{a} hooks {b}!", "talentReady": "Ready",
       "cam": { "grid": "Starting grid", "leader": "Leader", "battle": "Close fight", "crash": "Crash", "finish": "Finish line", "winner": "Winner", "heli": "Overview" }
     },
     "pop": {
@@ -273,10 +288,12 @@
       "popBy": "{a} pops {b}", "popLoses": "{b} loses a balloon", "steals": "{a} steals from {b}", "outBy": "{a} knocks out {b}", "out1": "{b} is out!",
       "lastBalloon": "{a} is down to the last balloon!", "gremlinNow": "{a} is a gremlin now!", "burst": "A gremlin bursts on {b}!", "fell": "{a} falls!",
       "zoneWarn": "The cocoa is rising!", "shake": "A blizzard sweeps in!", "wins": "{a} wins!", "finalN": "Final {n}!", "itemUse": "{a} uses {item}", "gremKill": "{a} squashes a gremlin",
+      "snowBack": "{a} lobs one over the shoulder at {b}!", "snowBank": "{a} banks a snowball off the wall into {b}!",
+      "snowTrick": "{a} banks one backward into {b}!", "snowLong": "{a} snipes {b} from way downfield!",
       "you": "You", "youOut": "You are out", "youGremlin": "You are a gremlin: burst on someone!", "gremlinKey": "Gremlin",
       "cam": { "intro": "Opening", "overview": "Overview", "hunt": "The hunt", "duel": "Duel", "item": "Item cam", "pop": "Pop cam", "lastStand": "Final showdown", "gremlin": "Gremlin cam", "knockout": "Knock-out", "closing": "Closing in", "shake": "Blizzard cam", "winner": "Winner" },
       "cause": { "1": "snowball", "2": "robin", "3": "present bomb", "4": "firecrackers", "5": "holly wreath", "6": "fruitcake", "7": "hazard", "8": "cocoa", "9": "fall", "10": "gremlin", "11": "ram", "12": "stomp", "13": "snow cannon" },
-      "item": { "0": "Cocoa Turbo", "1": "Triple Cocoa", "2": "Snowball", "3": "Robin", "4": "Present Bomb", "5": "Eggnog Slick", "6": "Fruitcake", "7": "Bauble Shield", "8": "Mirror Star", "9": "Jack-in-the-Box", "10": "Holly Wreath", "11": "Spare Balloon", "12": "Firecrackers", "13": "Mistletoe Magnet", "14": "Wind-Up Key", "15": "Snow Cannon" },
+      "item": { "0": "Cocoa Turbo", "1": "Triple Cocoa", "2": "Triple Snowball", "3": "Robin", "4": "Present Bomb", "5": "Eggnog Slick", "6": "Fruitcake", "7": "Bauble Shield", "8": "Mirror Star", "9": "Jack-in-the-Box", "10": "Holly Wreath", "11": "Spare Balloon", "12": "Firecrackers", "13": "Mistletoe Magnet", "14": "Wind-Up Key", "15": "Snow Cannon", "16": "Snowball" },
       "talent": { "0": "Sugar Rush", "1": "Group Hug", "2": "Ice Rink", "3": "Tow Hook", "4": "Soot Cloud", "5": "Switcheroo" },
       "map": "Arena map"
     }

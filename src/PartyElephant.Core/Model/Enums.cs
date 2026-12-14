@@ -1,7 +1,8 @@
 namespace PartyElephant.Core;
 
-/// <summary>Session phases (PLAN §3). Serialized camelCase: "lobby", "practice", …</summary>
-public enum Phase { Lobby, Practice, Countdown, Playing, RoundResults, Podium, WhiteElephant, Finished }
+/// <summary>Session phases (PLAN §3). Serialized camelCase: "lobby", "practice", …. <see cref="Pick"/> ("pick") comes before the practice of a kart
+/// game (Jingle Rally, Jingle Pop): every player picks a kart colour and a talent on the phone (appended last so saved numbers keep their meaning).</summary>
+public enum Phase { Lobby, Practice, Countdown, Playing, RoundResults, Podium, WhiteElephant, Finished, Pick }
 
 /// <summary>Why the game is paused. Several can be active at once.</summary>
 public enum PauseReason
@@ -56,6 +57,10 @@ public enum WeTurnState
 
 /// <summary>Reasons a phone request is rejected (PROTOCOL §2.2 `reject`).</summary>
 public enum RejectReason { NameTaken, AvatarTaken, Kicked, Full, Locked, Invalid, NameTooLong }
+
+/// <summary>Jingle Rally's light (host setting <c>rallyTimeOfDay</c>): a race in daylight, a sunset run (the light follows the race: afternoon,
+/// golden hour, the final lap at night) or a night race. Random (the default) picks one of the three with equal odds from the race seed.</summary>
+public enum RallyTimeOfDay { Random, Day, Sunset, Night }
 
 /// <summary>What the floating player labels above avatars and karts in the minigames show (host setting <c>labelStyle</c>).
 /// Lists, the minimap, podiums, the lobby and every other badge keep their name-tag badges either way.</summary>

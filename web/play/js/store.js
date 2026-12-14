@@ -58,6 +58,14 @@ export function slotOf(id) {
   const i = players().findIndex((x) => x.id === id);
   return i < 0 ? 1 : i + 1;
 }
+
+/** Colour of a kart body (1-based like slotOf): the kart paint picked before a kart game (PlayerView.paint 0..35), else the slot colour. */
+export function paintOf(id) {
+  const p = playerById(id) || (isMe(id) ? S.you : null);
+  if (p && Number.isInteger(p.paint) && p.paint >= 0 && p.paint < 36) return p.paint + 1;
+  return slotOf(id);
+}
+
 /**
  * The player's tag inside every slot marker (a Chinese character from the name, last character first, or two letters; unique in the
  * game): MapTags over every registered player in seat order (maptags.js tagsForPlayers, the same rule and the same player list as the

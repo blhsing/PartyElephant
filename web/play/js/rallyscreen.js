@@ -9,7 +9,7 @@
 // makeDrive(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
 import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage, drawNameLabel } from './widgets.js';
-import { S, send, slotOf, playerById, players, changed, nameOnlyLabels } from './store.js';
+import { S, send, slotOf, paintOf, playerById, players, changed, nameOnlyLabels } from './store.js';
 import { motion, requestMotion, probeMotion } from './sensors.js';
 import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
@@ -17,7 +17,12 @@ import { onGraphicsChange } from './gpucaps.js';
 import { TrackModel, mirrorTrack, SURF } from './rallytrack.js';
 import { CARS } from './rallykart.js';
 import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial } from './rallydrive.js';
+import { LIGHTS_ON } from './rallydusk.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
+import { talentKey } from './popdrive.js';
+
+/** Talent glyphs (KartTalents order), the same as Jingle Pop's. */
+const TALENT_ICON = ['bolt', 'heart', 'puff', 'steal', 'cloud', 'swap'];
 
 const DATA = (id) => new URL('../data/rally/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -44,7 +49,7 @@ export function makeDrive(mg, helpers = {}) {
   const touch = new TouchSteer(76);
   const pad = { steer: 0, b: 0, accelHeld: false, brakeHeld: false };
   const st = {
-    model: null, loading: false, loadErr: null, full: null, laps: 3, mir: false, night: false,
+    model: null, loading: false, loadErr: null, full: null, laps: 3, mir: false, night: false, sunset: false, dk: null, lightsAt: -1e9,
     predictor: null, others: new OthersStream(), me: null, renderer: null, rendererWhy: '',
     destroyed: false,
     lastDraw: 0, lastHud: 0, fps: 60, frames: 0, t0: 0, pitch: 0, shown: null, lastView: 0, pending: null,
@@ -169,7 +174,7 @@ export function makeDrive(mg, helpers = {}) {
     else if (!webglOk()) why = t('rally.noWebgl');
     let r = null;
     if (!why) {
-      try { const m = await import('./rally3d.js'); r = m.createRally3D({ model, night: st.night, weak: false, avatarOf: (id) => (id < 0 ? S.you && S.you.avatarId : playerById(id)?.avatarId) || null, onLost: () => dropTo2D('context lost'), onSlow: showSlowHint }); }
+      try { const m = await import('./rally3d.js'); r = m.createRally3D({ model, night: st.night, sunset: st.sunset, weak: false, avatarOf: (id) => (id < 0 ? S.you && S.you.avatarId : playerById(id)?.avatarId) || null, onLost: () => dropTo2D('context lost'), onSlow: showSlowHint }); }
       catch (e) { console.warn('rally3d unavailable', e); why = String((e && e.message) || e).slice(0, 120); }
     }
     if (st.destroyed) { if (r) r.destroy(); return; }
@@ -212,7 +217,11 @@ export function makeDrive(mg, helpers = {}) {
       if (!v) return;
       const now = performance.now();
       st.viewCount++;
-      if (v.full) { st.full = v.full; st.laps = v.full.laps || st.laps; st.night = v.full.night; st.mir = v.full.mir; loadTrack(v.full); }
+      if (v.full) { st.full = v.full; st.laps = v.full.laps || st.laps; st.night = v.full.night; st.sunset = v.full.sunset; st.mir = v.full.mir; loadTrack(v.full); }
+      if (v.dk != null) {                    // a sunset run's light (rallydusk.js); the banner when the lamps come on (not when joining after it)
+        if (st.dk != null && st.dk < LIGHTS_ON && v.dk >= LIGHTS_ON) st.lightsAt = now;
+        st.dk = v.dk;
+      }
       if (!st.model) { st.pending = m; return; }
       if (!st.full && S.st && S.st.minigame) { /* first message was missed: ask nothing, the server resends on reconnect */ }
       st.serverMe = v.me;
@@ -332,6 +341,7 @@ export function makeDrive(mg, helpers = {}) {
     else if (sm.wr) { text = '⚠ ' + t('rally.wrongWay') + ' ⚠'; cls = 'bad'; }
     else if (now - st.giftAt < 1200) { text = t('rally.santaGift'); cls = 'good'; }
     else if (now - st.santaAt < 3000) { text = t('rally.santa'); cls = 'good'; }
+    else if (now - st.lightsAt < 3000) { text = t('rally.lightsOn'); cls = 'good'; }
     else if (now - st.flashLap < 2500 && sm.lp >= st.laps) { text = t('rally.lastLap'); cls = 'good'; }
     else if (S.phase !== 'playing' && S.fb && S.fb.hint) { text = t(S.fb.hint); cls = 'info'; }
     if (text !== banner.dataset.t) { banner.dataset.t = text; if (who != null) banner.replaceChildren(slotMarker(slotOf(who), 24), ' ' + text); else banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
@@ -342,8 +352,8 @@ export function makeDrive(mg, helpers = {}) {
       if (done) { finishEl.replaceChildren(h('b', t('rally.finished', { n: sm.pl })), h('span', t('rally.watch'))); play('ready'); confetti(24); }
     }
     root.classList.toggle('wrong', !!sm.wr);
-    // the item slots stay empty (Rally items come in a later step); the talent button follows the view (none yet: hidden)
-    paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(icon('star')); items.talent.name.textContent = ''; void id; }, getLang());
+    // the item slots stay empty (Rally items come in a later step); the talent button follows the view's tal / tc (the same talents as Jingle Pop)
+    paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(h('span.po-ic', { style: { background: '#FF6FA3' } }, icon(TALENT_ICON[id] || 'star'))); items.talent.name.textContent = t(talentKey(id)); }, getLang());
   }
 
   // ------------------------------------------------------------ overlay: kart tags, speed lines (no minimap on the phone: the TV has it)
@@ -428,23 +438,25 @@ export function makeDrive(mg, helpers = {}) {
       ce: pr.serverOwned && st.serverMe ? st.serverMe.ce || 0 : (k.tp ? k.m.ceilingAt(k.tp) : 0) };
     const om = st.others.sample(now, 100);
     const list = [];
-    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot: slotOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
+    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, slot: slotOf(id), paint: paintOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
     // victory lap: every other phone's camera rides with the winner; the own kart joins the field
     let myslot = slotOf(S.playerId);
+    let mypaint = paintOf(S.playerId);
     const wo = st.cel >= 0 && st.win >= 0 && st.win !== S.playerId ? om.get(st.win) : null;
     if (wo) {
       const i = list.findIndex((o) => o.id === st.win);
       if (i >= 0) list.splice(i, 1);
-      list.unshift({ id: S.playerId, x: me.x, y: me.y, z: me.z, h: me.psi, s: me.s, car: me.car, slot: myslot, d: 0 });
+      list.unshift({ id: S.playerId, x: me.x, y: me.y, z: me.z, h: me.psi, s: me.s, car: me.car, slot: myslot, paint: mypaint, d: 0 });
       Object.assign(me, { x: wo.x, y: wo.y, z: wo.z, psi: wo.h, pitch: 0, vx: 0, vz: 0, car: wo.car || 0, tier: 0, boost: 0, s: wo.s, ce: 0 });
       myslot = slotOf(st.win);
+      mypaint = paintOf(st.win);
       for (const o of list) o.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2;
       list.sort((a, b) => a.d - b.d);
     }
     st.ownSlot = myslot;
     const roll = touchMode() ? 0 : lands.rollRad();     // the world turns back by the wheel angle: its horizon stays level with the real one
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer }, dt);
+    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk }, dt);
     drawOverlay(now, om);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

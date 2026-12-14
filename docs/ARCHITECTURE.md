@@ -268,7 +268,7 @@ public partial class BumperView : MinigameViewBase
   `EventFeed` (minigame `FrameEvent` → `BroadcastEvent` with a significance score), `TemplateLines` (checked zh-TW and
   English lines per game and event kind), `LineValidator` (no Latin letters or digits in zh-TW lines except roster
   names, length budgets, unkind-word and Hokkien-spelling blocklist) and `Director` (priority, staleness, excitement →
-  delivery, dead air, talk budget, repeat memory; time is the caller's clock). The TV game plays the speech, the
+  delivery, dead air, talk budget, repeat memory; time is the caller's clock); `PlayJudge` (good use of items and talents from the frame events: `play.*` calls, colour reviews, light teasing of a wasted item; docs/BROADCAST_HIGHLIGHTS.md "Good plays"). The TV game plays the speech, the
   speech comes from `tools/broadcast-service/` (a small HTTP service next to Qwen3-TTS on a GPU server; outside the
   installer). Nothing is generated or sent while `commentaryOn` is false or no `broadcastUrl` is set.
   Banter and moments (built): server `PlayerHistoryStore` (`playerhistory.json`, updated on game end, host commands `playerHistory`/`clearPlayerHistory`);
@@ -427,6 +427,6 @@ Event-driven shots, instant replay, lower thirds and the moments reel for the ra
 Jingle Pop: `docs/BROADCAST_HIGHLIGHTS.md`. Test hooks (times are seconds of view age, i.e. since the race started on the TV):
 `--hl-force=kind@S,...` fires a highlight event (kinds: `crash bighit jump overtake leadchange lastlaplead fall itemhit itemuse pickup shortcut boostchain finish photo pop elim steal`),
 `--hl-reel-at=S` starts the "top moments" reel, `--hl-shots=name@S,...` with `--hl-shot-dir=DIR` saves screenshots `name_<lang>.png`,
-`--hl-rshots=name@offset,...` the same, but the offset is seconds after the first replay started, `--hl-stats` logs every highlight event with priority and whether it was shot or replayed,
+`--hl-rshots=name@offset,...` the same, but the offset is seconds after the first replay started, `--hl-replay-shots=N` two pictures (1.6 s and 4.2 s in) of each of the first N replays, `--hl-stats` logs every highlight event with priority and whether it was shot or replayed,
 `--hl-off` switches the layer off (baseline for frame time measurements).
 Jingle Pop (`docs/POP_TV.md`) uses the same hooks plus `--autoplay-humans=0` (director cameras instead of split screen), `--pop-snap=name@S,...` and `--pop-event-snap=pop,steal,elim,...` (screenshot 1.2 s after the first such event); files land in `.local/screens/pop_tv` as `name_<N>p_<lang>.png`.

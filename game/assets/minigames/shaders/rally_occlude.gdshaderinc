@@ -26,3 +26,22 @@ float rally_visible(vec3 wpos, vec3 camw, vec2 frag) {
 float rally_dither(vec2 frag) {
 	return fract(52.9829189 * fract(dot(frag, vec2(0.06711056, 0.00583715))));
 }
+
+// Ground (the terrain, road decks and verges): it never dissolves where it lies below the sight line (the road the kart drives on, the snow
+// in front of the lens), only where it rises above the line from the lens to the subject (a crest, a drift, another road's deck or verge
+// over the kart), and then only to semi-transparent (occlude_floor of 0.28 at most), never gone. Off (0) on every other material.
+uniform float occlude_ground = 0.0;
+
+float rally_visible_ground(vec3 wpos, vec3 camw) {
+	if (occlude_ground < 0.5 || distance(camw, rally_cam) > 0.6) return 1.0;
+	vec3 d = rally_subject - rally_cam;
+	float len = max(length(d), 0.001);
+	vec3 dir = d / len;
+	vec3 p = wpos - rally_cam;
+	float t = dot(p, dir);
+	if (t < 0.5 || t > len - 0.8) return 1.0;
+	vec3 on_line = dir * t;
+	float above = smoothstep(0.1, 0.45, p.y - on_line.y);
+	float off = length(p - on_line);
+	return mix(1.0, max(smoothstep(2.0, 4.5, off), 0.28), above);
+}
