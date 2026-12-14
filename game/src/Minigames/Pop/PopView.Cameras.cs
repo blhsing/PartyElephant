@@ -497,6 +497,10 @@ public partial class PopView
     private readonly Dictionary<string, (int N, int Ok)> _visKind = new();
     private float _visMin = 1f;
 
+    /// <summary>Screenshots of hidden-subject moments are a development aid (<c>--dev</c>; <c>--pop-hidden-shots=0</c> turns them off): each one is a
+    /// synchronous read of the whole frame from the GPU, and an installed game must not write into a source folder.</summary>
+    private static bool HiddenShots => Args.Dev && Args.Value("pop-hidden-shots") != "0";
+
     private void ProbeSubject(Vector3 pos, float yaw, string kind) { _probePos = pos; _probeYaw = yaw; _probeKind = kind; _probeOn = true; }
 
     private void ProbeTick()
@@ -510,7 +514,7 @@ public partial class PopView
                 _visN++; if (ok) _visOk++;
                 _visMin = Math.Min(_visMin, _probe.Fraction);
                 _visKind.TryGetValue(_probeKind, out var vk); _visKind[_probeKind] = (vk.N + 1, vk.Ok + (ok ? 1 : 0));
-                if (!ok && _probe.Fraction < 0.25f && _lowShots < 8) { _lowShots++; Log.Info("pop", $"hidden subject: kind={_probeKind} vis={_probe.Fraction:0.00} cam=({_cam.GlobalPosition.X:0.0},{_cam.GlobalPosition.Y:0.0},{_cam.GlobalPosition.Z:0.0}) subj=({_probePos.X:0.0},{_probePos.Y:0.0},{_probePos.Z:0.0}) replay={ReplayShown}"); TakeShot($"hidden{_lowShots}_{_probeKind}", false); }
+                if (!ok && _probe.Fraction < 0.25f && _lowShots < 8) { _lowShots++; Log.Info("pop", $"hidden subject: kind={_probeKind} vis={_probe.Fraction:0.00} cam=({_cam.GlobalPosition.X:0.0},{_cam.GlobalPosition.Y:0.0},{_cam.GlobalPosition.Z:0.0}) subj=({_probePos.X:0.0},{_probePos.Y:0.0},{_probePos.Z:0.0}) replay={ReplayShown}"); if (HiddenShots) TakeShot($"hidden{_lowShots}_{_probeKind}", false); }
                 if (ok) _visBadSince = -1; else if (_visBadSince < 0) _visBadSince = Age;
             }
         }
