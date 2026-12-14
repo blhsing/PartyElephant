@@ -375,7 +375,7 @@ public class MinigameRallyTests
         Assert.Contains("rally", MinigameRegistry.Ids);
         // settings still validate, with and without the new id known
         var s = new GameSettings { Minigames = ["rally", "bumper", "nope"], RallyLaps = 99 };
-        var n = s.Normalized();
+        var n = s.Normalized([.. MinigameRegistry.Builtin]);
         Assert.Equal(["bumper"], n.Minigames);
         Assert.Equal(5, n.RallyLaps);
         var n2 = s.Normalized([.. MinigameRegistry.Builtin, "rally"]);
@@ -1203,11 +1203,12 @@ public class RallySessionWiringTests
     }
 
     [Fact]
-    public void Rally_is_opt_in_not_in_the_default_set_and_the_split_screen_setting_defaults_on()
+    public void Every_minigame_is_on_by_default_and_the_split_screen_setting_defaults_on()
     {
-        Assert.DoesNotContain("rally", GameSettings.Default().Minigames);
+        Assert.Equal(MinigameRegistry.All, GameSettings.Default().Minigames);
+        Assert.Contains("rally", GameSettings.Default().Minigames);
+        Assert.Contains("pop", GameSettings.Default().Minigames);
         Assert.Contains("rally", MinigameRegistry.Menu(true));
-        Assert.DoesNotContain("rally", MinigameRegistry.Menu(false));
         Assert.True(GameSettings.Default().RallySplitScreen);
         var off = CoreJson.Deserialize<GameSettings>("{\"rallySplitScreen\":false}")!;
         Assert.False(off.RallySplitScreen);

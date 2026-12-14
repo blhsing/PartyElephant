@@ -602,7 +602,7 @@ frame small (≈ 6.6 KB).
 - Events: `hit` (`p` = the player knocked harder), `dash`, `pop` (`p` popped, `v` = apex height m), `land`
   (`v` = impact speed m/s), `fell`, `spawn`.
 
-### rally — `RallyFrame` (Jingle Rally, 叮噹飆車; registered and opt-in: not in `MinigameRegistry.Builtin`, so off by default; the settings list always offers it, `MinigameRegistry.OptIn` and `Menu`)
+### rally — `RallyFrame` (Jingle Rally, 叮噹飆車; registered and on by default like every minigame: `MinigameRegistry.All` = `Builtin` + `OptIn`)
 ```
 { t, tm, laps, trk, night, mir, fc, k: [ { id, x, y, z, h, pt, sp, sl, s, dt, bo, lp, pl, ft, car, gh, rt, tk, st } ], ev }
 ```
@@ -634,7 +634,7 @@ frame small (≈ 6.6 KB).
   (`id x y z h sp s car gh`: car index into the six cars, ghost flag) at the full view rate; `far` = everyone else (`id x z`), sent about every 12th message; `trk laps night mir`
   only in the first (full) message of a connection. `sd` (full message only) = the match seed and `gc` in `me` = the gift boxes this kart has opened so far (additive, default 0): together they let the phone reproduce the deterministic gift box surprise `Trait(seed, playerId, 0xA11CE + box * 31 + gc * 7)` (40 % boost, 30 % spin, 30 % sticky).
 
-### Jingle Pop (`pop`, opt-in)
+### Jingle Pop (`pop`, on by default)
 
 Details and rules: `docs/POP.md`; arena: `docs/POP_ARENA.md`. World as Rally (X right, Z down, Y up, heading 0 = north, clockwise). Frame events carry an optional `q` (the second player: the attacker of a `pop`, the victim of a `steal`).
 

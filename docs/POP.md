@@ -1,6 +1,6 @@
 # Jingle Pop 叮噹爆爆樂 (id `pop`)
 
-Balloon battle on the shared kart (same cars and physics as Jingle Rally, see `docs/RALLY.md`). Opt-in like Rally (`MinigameRegistry.OptIn = ["rally", "pop"]`),
+Balloon battle on the shared kart (same cars and physics as Jingle Rally, see `docs/RALLY.md`). On by default like every minigame (`MinigameRegistry.All`; the kart games are `MinigameRegistry.OptIn = ["rally", "pop"]`),
 1 to 36 players, shared TV screen, `ControlScheme.Drive`: tilt steers, A gas, B brake/reverse, A+B while steering drift, C item, D talent.
 Code: `src/PartyElephant.Core/Minigames/Pop/` (`JinglePop.cs` core and wire records, `JinglePopItems.cs`, `JinglePopWorld.cs`, `JinglePopBots.cs`, `PopArena*.cs`, `PopNav.cs`).
 Arena data: `docs/POP_ARENA.md`. Props and PBR materials: `docs/POP_PROPS.md`. Wire format: `docs/PROTOCOL.md` ("Jingle Pop").

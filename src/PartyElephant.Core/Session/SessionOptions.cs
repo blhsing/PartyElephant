@@ -34,9 +34,9 @@ public sealed record SessionOptions
 
     /// <summary>Creates minigame instances by id. Default: MinigameRegistry.Create.</summary>
     public Func<string, IMinigame> MinigameFactory { get; init; } = MinigameRegistry.Create;
-    /// <summary>Valid minigame ids for settings. Default: registered ids, or the builtin ids if none registered.</summary>
+    /// <summary>Valid minigame ids for settings. Default: registered ids, or every minigame id if none registered.</summary>
     public Func<IReadOnlyCollection<string>> KnownMinigames { get; init; } =
-        () => MinigameRegistry.Ids.Count > 0 ? MinigameRegistry.Ids : MinigameRegistry.Builtin;
+        () => MinigameRegistry.Ids.Count > 0 ? MinigameRegistry.Ids : MinigameRegistry.All;
     /// <summary>Minigame metadata by id (for views). Default: create an instance and read Info.</summary>
     public Func<string, MinigameInfo?>? InfoLookup { get; init; }
     public Func<DateTimeOffset> Clock { get; init; } = () => DateTimeOffset.Now;

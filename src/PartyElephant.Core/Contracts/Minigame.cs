@@ -153,10 +153,12 @@ public static class MinigameRegistry
     /// <summary>Ids of the first build, in menu order.</summary>
     public static readonly string[] Builtin = ["sizzle", "glide", "trapdoor", "bumper"];
 
-    /// <summary>Minigames that are not in the default set: the host switches them on in the settings (always offered in the menu).
-    /// They are never part of <see cref="Builtin"/>, so every default and every test of
-    /// "all minigames" is unchanged.</summary>
+    /// <summary>The kart games, added after the first build. Like every minigame they are on by default
+    /// (see <see cref="All"/>); <see cref="Builtin"/> keeps the first four for tests that sweep the classic games.</summary>
     public static readonly string[] OptIn = ["rally", "pop"];
+
+    /// <summary>Every minigame in menu order: the default set of new settings.</summary>
+    public static readonly string[] All = [.. Builtin, .. OptIn];
 
     /// <summary>Menu order of every minigame the settings can offer: the built-in ones, then the opt-in ones.</summary>
     public static IEnumerable<string> Menu(bool includeOptIn) => includeOptIn ? Builtin.Concat(OptIn) : Builtin;

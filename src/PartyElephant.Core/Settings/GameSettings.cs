@@ -11,7 +11,7 @@ public sealed record GameSettings
 {
     // ---- game ----
     /// <summary>Minigame ids to play (subset of MinigameRegistry ids). Never empty.</summary>
-    public string[] Minigames { get; init; } = [.. MinigameRegistry.Builtin];
+    public string[] Minigames { get; init; } = [.. MinigameRegistry.All];
     public int Rounds { get; init; } = 8;
     /// <summary>Optional time limit in minutes of play (paused time does not count). Null = none.</summary>
     public int? TimeLimitMinutes { get; init; }
@@ -93,7 +93,7 @@ public sealed record GameSettings
     /// <summary>Clamp values into valid ranges; unknown minigames are dropped (falls back to all if empty).</summary>
     public GameSettings Normalized(IReadOnlyCollection<string>? knownMinigames = null)
     {
-        var known = knownMinigames is { Count: > 0 } ? knownMinigames : MinigameRegistry.Builtin;
+        var known = knownMinigames is { Count: > 0 } ? knownMinigames : MinigameRegistry.All;
         var games = (Minigames ?? []).Where(known.Contains).Distinct().ToArray();
         if (games.Length == 0) games = [.. known];
         return this with
