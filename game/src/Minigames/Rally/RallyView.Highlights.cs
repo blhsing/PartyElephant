@@ -414,7 +414,8 @@ public partial class RallyView
             rk.Root.Transform = new Transform3D(basis, pos);
             rk.Root.Visible = s.S != 6;
             rk.Balloon.Visible = s.S == 4;
-            UpdateWheels(rk.Rig, s.Sp, s.H, (pos - _cam.GlobalPosition).Length(), dt, ct, s.Id, s.S is 0 or 1 or 5, rollDt);
+            // (distance from the replay camera: _cam still stands where the live director put it this frame)
+            UpdateWheels(rk.Rig, s.Sp, s.H, _rcPlaced ? (pos - _rcPos).Length() : 0f, dt, ct, s.Id, s.S is 0 or 1 or 5, rollDt);
             rk.Body.Rotation = new Vector3(0, 0, s.S == 3 ? Mathf.Sin((float)(ct * 5)) * 0.6f : 0);
             if (mm is not null && si < mm.InstanceCount)
             {
