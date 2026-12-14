@@ -51,6 +51,14 @@ public sealed class RallyTunnelRock
     public string[] Tags { get; private set; } = [];
     /// <summary>Blocks left out because a road crosses them (debug: what and where).</summary>
     public string[] Dropped { get; private set; } = [];
+    /// <summary>Where a road runs through a tunnel's rock as the TV draws it: a mouth's block (headwall, wing wall, the hill's end face, a natural
+    /// face, the adit posts) over some road's surface, or the hill cut back by a neighbouring road to less than <see cref="MinHillBeside"/> outside the
+    /// bore (the TV would draw its rock face in or at the bore). A track must have none (RallyTrackValidator).</summary>
+    public string[] Conflicts { get; private set; } = [];
+    /// <summary>The least rock (m) a hill keeps beside its bore's edge where a neighbouring road cuts it back.</summary>
+    public const float MinHillBeside = 0.5f;
+    /// <summary>The raw blocks of the mouths, before the parts over roads are cut away (debug, drawings).</summary>
+    public RallyRock[] MouthBlocks { get; private set; } = [];
     private readonly Dictionary<long, int[]> _cells = new();
     private static readonly int[] None = [];
     public static readonly RallyTunnelRock Empty = new([], []);
@@ -127,11 +135,15 @@ public sealed class RallyTunnelRock
         {
             var plain = new Gen(new RallyTrackModel(main.Data.Mirrored()));
             plain.Run();
-            return new RallyTunnelRock(plain.Out.Select(o => o with { X = -o.X, Psi = -o.Psi }).ToArray(), plain.BoreList.ToArray()) { Tags = plain.Tags.ToArray(), Dropped = plain.Dropped.ToArray() };
+            return new RallyTunnelRock(plain.Out.Select(o => o with { X = -o.X, Psi = -o.Psi }).ToArray(), plain.BoreList.ToArray())
+            {
+                Tags = plain.Tags.ToArray(), Dropped = plain.Dropped.ToArray(), Conflicts = plain.Conflicts.ToArray(),
+                MouthBlocks = plain.Raw.Select(o => o with { X = -o.X, Psi = -o.Psi }).ToArray(),
+            };
         }
         var g = new Gen(main);
         g.Run();
-        return new RallyTunnelRock(g.Out.ToArray(), g.BoreList.ToArray()) { Tags = g.Tags.ToArray(), Dropped = g.Dropped.ToArray() };
+        return new RallyTunnelRock(g.Out.ToArray(), g.BoreList.ToArray()) { Tags = g.Tags.ToArray(), Dropped = g.Dropped.ToArray(), Conflicts = g.Conflicts.ToArray(), MouthBlocks = g.Raw.ToArray() };
     }
 
     // ------------------------------------------------------------------ the TV's tunnel numbers (RallyTunnels.cs)
@@ -193,22 +205,35 @@ public sealed class RallyTunnelRock
         public readonly List<string> Dropped = new();
         private string _why = "";
         /// <summary>Adds a block; where a road crosses it, only the parts clear of the road (halves along its length, down to 0.8 m).</summary>
-        private void Emit(in RallyRock r)
+        public readonly List<string> Conflicts = new();
+        public readonly List<RallyRock> Raw = new();
+        private bool _mouth;
+        private int _ownPiece = -1;
+        private float _ownS;
+        private const float OwnReach = 12f;
+        private void Emit(in RallyRock r, bool top = true)
         {
+            if (top && _mouth)
+            {
+                Raw.Add(r);
+                if (OnRoad(r, true)) Conflicts.Add($"{_tag} over the road ({_why})");
+            }
             if (!OnRoad(r)) { Out.Add(r); Tags.Add(_tag); return; }
             if (r.HalfLength < 0.4f) { Dropped.Add(_tag + " on " + _why); return; }
             float fx = MathF.Sin(r.Psi), fz = -MathF.Cos(r.Psi), h = r.HalfLength * 0.5f;
-            Emit(r with { X = r.X - fx * h, Z = r.Z - fz * h, HalfLength = h });
-            Emit(r with { X = r.X + fx * h, Z = r.Z + fz * h, HalfLength = h });
+            Emit(r with { X = r.X - fx * h, Z = r.Z - fz * h, HalfLength = h }, false);
+            Emit(r with { X = r.X + fx * h, Z = r.Z + fz * h, HalfLength = h }, false);
         }
 
         /// <summary>True when the block covers some road's surface (bores included) at its height.</summary>
-        private bool OnRoad(in RallyRock b)
+        private bool OnRoad(in RallyRock b, bool others = false)
         {
             float fx = MathF.Sin(b.Psi), fz = -MathF.Cos(b.Psi);
             foreach (var o in RoadsNear(b.X, b.Z, Bound(b) + 12f))
             {
                 if (o.Y < b.Y0 - BelowReach - 0.5f || o.Y > b.Top) continue;
+                // a conflict is another road (or this road away from this mouth): the mouth's own road meets its blocks at the bore's edge
+                if (others && o.Piece == _ownPiece && MathF.Abs(o.S - _ownS) < OwnReach) continue;
                 for (float a = -1f; a <= 1.001f; a += 0.5f)          // the samples are 2 m apart: between them too
                     for (float f = -1f; f <= 1.001f; f += 0.125f)
                     {
@@ -264,8 +289,14 @@ public sealed class RallyTunnelRock
             {
                 BoreList.Add(new RallyBore(r.M.PieceIndex, r.SA, r.SB));
                 var stations = Hill(r);
+                _mouth = true;
                 if (r.PortalA) Mouth(r, r.SA, true, stations.Count > 0 ? stations[0] : null);
                 if (r.PortalB) Mouth(r, r.SB, false, stations.Count > 0 ? stations[^1] : null);
+                _mouth = false;
+                foreach (var st in stations)
+                    for (int sd = -1; sd <= 1; sd += 2)
+                        if (st.Clip(sd) < st.H + MinHillBeside)
+                            Conflicts.Add($"piece {r.M.PieceIndex} {r.SA:F0}..{r.SB:F0} hill {(sd < 0 ? "left" : "right")} at s {st.S:F0}: cut back by a road to {st.Clip(sd) - st.H:F1} m beside the bore (at least {MinHillBeside} m)");
                 Flanks(r, stations);
             }
         }
@@ -391,6 +422,7 @@ public sealed class RallyTunnelRock
         private void Mouth(Run r, float s, bool entry, Station? stn)
         {
             var m = r.M; float c = r.C;
+            _ownPiece = m.PieceIndex; _ownS = s;
             var pl = m.PositionAt(s, 0);
             float tl = MathF.Sqrt(pl.Tx * pl.Tx + pl.Tz * pl.Tz);
             float ox = pl.Tx / tl * (entry ? -1 : 1), oz = pl.Tz / tl * (entry ? -1 : 1);

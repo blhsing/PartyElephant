@@ -149,7 +149,7 @@ t.ramps.push({u0:94,u1:95,pitch:.28})
 t.gaps.push({u0:95,u1:96})
 el('giftBox','bonbon',101.3,{radius:1.2,respawn:6},-.65,-.65)
 el('giftBox','truffle',111.8,{radius:1.1,respawn:7},.63,.63)
-t.checkpoints=gates([1,8,10.6,17,22.9,37.1,41,46,50,65,70,76,78.7,89.3,90,94,97.6,108.6,115])
+t.checkpoints=gates([1,8,10.6,17,20.9,36.05,41,46,50,65,70,76,78.7,89.3,90,94,97.6,108.6,115])
 t.respawns=gates([5.5,10,17,23,29,35,41,48,54,60,66,71,75,79,84,89,93,98,104,109,115])
 for(const u of [6.2,14,21,32,39,45,51,62,72,80,88.5,93,100,107,116]){
  for(const lateral of [-.57,0,.57])t.itemBoxes.push({u,lateral,risky:false})
@@ -159,20 +159,23 @@ for(const u of [6.2,14,21,32,39,45,51,62,72,80,88.5,93,100,107,116]){
 // Coordinates are absolute x,z,width. The profile shares the main road's two endpoint heights.
 // Shortcuts are never paved: each is an unexpectedly drivable path (surface 'trail', a little less grip and top speed than
 // asphalt) whose look is the trail style: dirt (rutted logging track), snowmobile (packed sled track), creek (frozen creek bed), gravel.
-function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,note,bands,ceiling=0,lights='cool',trail='dirt'){
+// cave: the control points [a, b] the roof spans (default [2, n - 2]: open aprons of two spans at the ends).
+function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,note,bands,ceiling=0,lights='cool',trail='dirt',cave){
  const r={...road(),id,nameEn,nameZh,kind,sign,fromU,toU,risk,gainMin:1,gainMax:4}
  r.points=coords.map(([x,z,w=9])=>({x,y:0,z,w,bank:0}))
  const n=r.points.length-1
  // Keep both surfaces level until they separate to avoid switching roads over a step.
  profile(r.points,[[0,P[fromU].y],[2,P[fromU].y],[n,P[toU].y]])
- // The veil rejoins 6 m beside the banked main road at u37: its last point takes the road surface's height and bank there, so a kart
- // crossing over does not meet a step (Rally step limit).
- if(id==='veil'){r.points[n].y=16.38;r.points[n].bank=-.169}
+ // A shortcut rejoins 6 m beside the main road: its last point takes the main road's surface height and bank there, so a kart crossing
+ // over does not meet a step (Rally step limit). The veil meets the main road climbing at 7 %: its last span climbs with it.
+ if(id==='veil'){r.points[n-1].y=13.75;r.points[n].y=14.11;r.points[n].bank=0}
+ if(id==='floe'){r.points[n].y=4.31;r.points[n].bank=-.102}
  const opts={vergeLimit:11,surface:'trail',trail}
  if(ceiling){
-  section(id+'In',nameEn+' Approach',nameZh+'入口',2,ground,support,note,[
+  const [ca,cb]=cave??[2,n-2]
+  section(id+'In',nameEn+' Approach',nameZh+'入口',ca,ground,support,note,[
    ['flags',id==='sugar'?R:L,7,9,.65,1],['snowBank',B,0,10,.65,1]],opts,r)
-  section(id,nameEn,nameZh,n-2,ground,support,note,bands,{...opts,ceiling,lights},r)
+  section(id,nameEn,nameZh,cb,ground,support,note,bands,{...opts,ceiling,lights},r)
   section(id+'Out',nameEn+' Exit',nameZh+'出口',n,ground,support,note,[
    ['lanterns',id==='sugar'?R:L,7,9,0,.35],['bushes',B,0,10,0,.28]],opts,r)
  }else section(id,nameEn,nameZh,n,ground,support,note,bands,opts,r)
@@ -182,15 +185,15 @@ function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,no
  t.routes.push(r)
  return r
 }
-const veil=fork('veil','Silver Veil','銀瀑密道','frozenWaterfall','VEIL • ICE CAVE',23,37,.98,[
- [-101,-295,10],[-115,-279],[-128,-264],[-136,-252],[-140,-242],[-139,-233],[-133,-228],[-117,-223],[-91,-217,11]
+const veil=fork('veil','Silver Veil','銀瀑密道','frozenWaterfall','VEIL • ICE CAVE',21,36,.98,[
+ [-69,-310,10],[-83,-297],[-92,-281],[-106,-270],[-121,-261],[-133,-251],[-136,-238],[-133,-226],[-125,-219],[-116,-214],[-108,-212,11]
 ],'snow','hillside','Follow the frozen creek that feeds the falls: a glassy creek bed over pebbles, snowy banks with frozen reeds, then a blue ice cave behind the inner frozen curtain. Leave open aprons on both sides of the bore.',[
- ['frozenWaterfall',R,0,9],['iceCaveMouth',B,0,8],['lights',L,8,9]],6,'cool','creek')
-zone('slush',2.5,4.6,.43,1,veil)
-el('icicle','veilShard',3.8,{period:3.2,warn:1.1,radius:1.6,phase:.4},.64,.64,undefined,veil.id)
+ ['frozenWaterfall',R,0,9],['iceCaveMouth',B,0,8],['lights',L,8,9]],6,'cool','creek',[6,8])
+zone('slush',3.5,5.6,.43,1,veil)
+el('icicle','veilShard',6.4,{period:3.2,warn:1.1,radius:1.6,phase:.4},.64,.64,undefined,veil.id)
 
-const floe=fork('floe','Floe Hop','浮冰跳台','jump','FLOE • JUMP',79,89,.96,[
- [233,-111,11],[252,-99],[271,-87],[286,-74],[296,-65],[308,-54],[318,-42],[323,-29],[324,-16,11]
+const floe=fork('floe','Floe Hop','浮冰跳台','jump','FLOE • JUMP',79,88,.96,[
+ [233,-111,11],[252,-99],[271,-87],[286,-74],[296,-65],[307,-57],[317,-49],[324,-41],[328,-31,11]
 ],'frozen','iceLedge','The ice fishers\' snowmobile track across the lake: packed sled ruts and marker poles out to a timber jetty that kicks off over the open lead, two jagged floes with open water from u3 to u4. Keep the entire gap clear.',[
  ['iceShore',R,0,8,.19,.37],['flags',R,7,8,.21,.36],['iceShore',R,0,9,.52,.76],['lights',R,6,8,.54,.73]],0,'cool','snowmobile')
 floe.ramps.push({u0:2.2,u1:3,pitch:.31})
@@ -209,7 +212,7 @@ el('giftBox','toffee',3.6,{radius:1.2,respawn:6},-.69,-.69,undefined,alley.id)
 // The wind carries loose snow along the ice chute and through the narrow pass.
 el('conveyor','flurry',5.25,{speed:8},-1,1,8,floe.id,'Tailwind off the lake, drawn with spindrift.')
 el('conveyor','wind',0,{speed:11.6},-1,1,8,alley.id,'Downhill gust through the pass, drawn with snow streaks.')
-el('conveyor','mist',4,{speed:11},-1,1,8,veil.id,'Wind at the ice tunnel exit.')
+el('conveyor','mist',6,{speed:11},-1,1,10,veil.id,'Wind at the ice tunnel exit.')
 const dest=process.argv[2]??'.local/work/santa2.json'
 mkdirSync(dirname(dest),{recursive:true})
 // Speed strips (shared strip element): placements from the design note.

@@ -608,6 +608,9 @@ public static partial class RallyTrackValidator
 
         ValidateVerge(t, m, Err);
         ValidateRoutesBaked(t, m, Err);
+        // no road through a tunnel's rock as the TV draws it: a headwall, a wing wall, a natural face or the hill's end over a road, or a hill cut
+        // back by a road into its bore (RallyTunnelRock.Conflicts; move the road or the tunnel)
+        foreach (var c in RallyTunnelRock.Of(m).Conflicts) Err($"tunnel rock: {c}");
         return e;
     }
 

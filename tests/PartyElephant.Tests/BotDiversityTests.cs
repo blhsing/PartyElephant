@@ -191,7 +191,10 @@ public class BotDiversityTests(ITestOutputHelper output)
 
         Assert.All(rally, r => Assert.True(r.Finished >= r.N - 1, r.ToString()));
         double TrainOf(bool plain) => rally.Where(r => r.Plain == plain).Average(r => r.Train);
-        Assert.True(TrainOf(false) < 0.25 && TrainOf(false) < TrainOf(true) * 0.6, $"train index {TrainOf(false):P1} (plain {TrainOf(true):P1})");
+        // 0.65: since Santa's Workshop Run's shortcuts stopped running through the tunnel rock, its personality field no longer crashes apart
+        // there (crashes + falls 0.96 -> about 0.1 per kart-lap), so it stays together a little more (train 10.9 % -> 12 to 14 %, moving by a
+        // couple of points with any small change to the shortcuts); Toyland Circuit is unchanged
+        Assert.True(TrainOf(false) < 0.25 && TrainOf(false) < TrainOf(true) * 0.65, $"train index {TrainOf(false):P1} (plain {TrainOf(true):P1})");
         Assert.True(rally.Where(r => !r.Plain).Average(r => r.LatStd) > rally.Where(r => r.Plain).Average(r => r.LatStd), "the personalities spread the bots across the road");
         var forks = rally.Where(r => !r.Plain && r.ShortcutShare > 0).ToList();
         if (forks.Count > 0) Assert.True(forks.Average(r => r.ForkSplit) > 0.3, "the field splits at the forks");
