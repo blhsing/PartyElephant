@@ -96,26 +96,30 @@ public sealed partial class RallyTrackScene
             {
                 // Santa: seven pieces sharing one origin (body, boots, chimney, sack tunnel, sleeve arm, waving arm, belt ramp)
                 bool any = false;
-                foreach (var piece in SantaPieces)
+                // the pieces are fitted to the road's plan: on the mirrored track they are mirrored with it (RallyMirrorMesh)
+                bool mir = Model.Data.Id.EndsWith("-mirror", StringComparison.Ordinal);
+                foreach (var basePiece in SantaPieces)
                 {
+                    if (!RallyProps.Get(basePiece).FromGlb) continue;
+                    string piece = RallyMirrorMesh.Name(basePiece, mir);
                     var pa = RallyProps.Get(piece);
-                    if (!pa.FromGlb) continue;
                     any = true;
                     float pyaw = -l.Heading + Mathf.Pi;
                     // Santa's waving arm rocks at the shoulder (the Arm node of the art, +-0.29 rad)
-                    if (piece == "wk_santa_wave_arm" && RallyProps.GetParts(piece, "Arm") is { } pm && pm.Parts.TryGetValue("Arm", out var arm))
+                    if (basePiece == "wk_santa_wave_arm" && RallyProps.GetParts(basePiece, "Arm") is { } pm && pm.Parts.TryGetValue("Arm", out var arm))
                     {
                         var root = new Node3D { Name = "SantaWave", Position = new Vector3(l.X, gy, l.Z), Rotation = new Vector3(0, pyaw, 0) };
                         Root.AddChild(root);
-                        if (pm.Static is not null) root.AddChild(new MeshInstance3D { Mesh = pm.Static, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
-                        var armNode = new MeshInstance3D { Name = "Arm", Mesh = arm.Mesh, Transform = arm.Pivot, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
+                        var stat = pm.Static is null ? null : mir ? RallyMirrorMesh.Mirror(pm.Static) : pm.Static;
+                        if (stat is not null) root.AddChild(new MeshInstance3D { Mesh = stat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
+                        var pivot = mir ? RallyMirrorMesh.Pivot(arm.Pivot) : arm.Pivot;
+                        var armNode = new MeshInstance3D { Name = "Arm", Mesh = mir ? RallyMirrorMesh.Mirror(arm.Mesh) : arm.Mesh, Transform = pivot, CastShadow = GeometryInstance3D.ShadowCastingSetting.On };
                         root.AddChild(armNode);
-                        var pivot = arm.Pivot;
                         _elementUpdaters.Add(t => armNode.Transform = pivot * new Transform3D(new Basis(Vector3.Right, 0.29f * MathF.Sin(3f * t)), Vector3.Zero));
                         PutLandmarkPiece(piece, pa, l.X, gy, l.Z, pyaw, instance: false);
                         continue;
                     }
-                    if (piece == "wk_santa_belt_ramp" && !PartyElephant.Game.Minigames.Shared.KartAvatarSeat.FitOld)
+                    if (basePiece == "wk_santa_belt_ramp" && !PartyElephant.Game.Minigames.Shared.KartAvatarSeat.FitOld)
                     {
                         // the deck was modelled on the first layout of the road: drape it onto the ground the karts drive on (SantaBeltDrape)
                         string draped = piece + "_draped";
@@ -128,6 +132,7 @@ public sealed partial class RallyTrackScene
                 }
                 if (any) { LandmarkCount++; continue; }
             }
+            if (l.Kind == "gingerbreadWindmill" && BuildWindmill(l)) { LandmarkCount++; continue; }     // RallyCritterViews.cs: turning sails
             var art = RallyProps.Get(stem);
             if (art.FromGlb)
             {

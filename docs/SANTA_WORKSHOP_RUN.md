@@ -1,6 +1,6 @@
 # Santa's Workshop Run · 聖誕老公公的玩具工廠
 
-**2,109 m · 18 main sections · 3 signed cuts · 2 bridges · 27 elements (14 hazards and jumps, 13 speed strips) · 7 landmarks**
+**3,376 m · 24 main sections · 3 signed cuts · 2 bridges · 39 elements (14 hazards and jumps, 7 critters, 18 speed strips) · 8 landmarks**
 
 A sleigh bell rings twice on the first climb. The first time you hear it, look up through the timbers at the racers crossing Bellrope Glen. The next time, you’re on those timbers. Ahead, the gold star on the fir marks both the foot of the climb and the crest. Once over the stone arch, follow the rocket exhaust to the ice, dive into Santa’s sack and fly through his buckle toward the gingerbread market.
 
@@ -14,7 +14,7 @@ Metres are rounded from the baked spline, relative to the line. Heights are cent
 
 | Section | u | m from line | Y | Grade | Driving line, support and TV scenery |
 |---|---|---|---|---|---|
-| Midnight Send-Off · 午夜歡送大道 | 0–7 | 1,999–2,109 then 0–25 | 5 → 4.3 | flat then −5% | Low snow embankment. Crowd, flags and striped lamps frame the meadow. Let the crowd thin as the road dips. |
+| Midnight Send-Off · 午夜歡送大道 | 0–7 | 3,266–3,376 then 0–25 | 5 → 4.3 | flat then −5% | Low snow embankment. Crowd, flags and striped lamps frame the meadow. Let the crowd thin as the road dips. |
 | Bellrope Glen · 鈴索溪谷 | 7–12 | 25–102 | 4.3 → 2 | −5% then flat | Follow the creek bed below the timber bridge. Leave daylight between granite faces, with small lanterns in the cuts. |
 | Blue Hour Bend · 藍冰長彎 | 12–23 | 102–290 | 2 → 15 | +9% then +2% | Long left sweep on a glacial ledge. Blue strata, snow dust and fir boughs outside. Follow the flags toward the fork. |
 | Behind the Falls · 冰瀑迴音洞 | 23–28 | 290–377 | 15 → 11.9 | flat then −9% | Wide gallery bored through the hillside. Ice curtains over skylights, 8 m cool roof and an icicle shadow on the right. |
@@ -31,7 +31,13 @@ Metres are rounded from the baked spline, relative to the line. Heights are cent
 | Santa’s Buckle Leap · 聖誕老公公的金帶扣 | 92–98 | 1,454–1,553 | 10 → 13 ⇣ 11 | +11.5% then flat | Avoid the left mitten, square up on the belt and jump 11.8 m through the buckle. A snow embankment between the boots catches the landing. |
 | Gingerbread Crescent · 薑餅村月牙灣 | 98–108 | 1,553–1,751 | 11 → 3 | flat, −9%, flat | Broad snowy right on a hillside. Cut bakery gardens into the outer slope. Gumdrop clock tower, candy canes and a market crowd beyond the jelly spill. |
 | Carolers’ Esses · 頌歌連彎 | 108–114 | 1,751–1,897 | 3 → 8 | +4.6% then flat | Swap sides through an orchard on a low snow embankment. Alternate carolers left and right, with cottages behind them. |
-| Starlight Return · 星光歸途 | 114–120 | 1,897–1,999 | 8 → 5 | −4.8% then flat | Cut back down through spruce to the meadow. Bunting opens out to reveal the parade straight. |
+| Sleigh Bell Straight · 雪橇鈴長直道 | 114–128 | 1,897–2,094 | 8 → 0 | −4% | Turn south off the orchard and let it run between spruce rows. The reindeer herd crosses from the fenced pasture on the left; amber crossing lamps blink before it. |
+| Penguin Point · 企鵝角 | 128–140 | 2,094–2,244 | 0 | flat | A wide right hairpin round a frozen pond, ice on the right. The penguin colony waddles over the exit from the pond shore. |
+| Snowman Sweep · 雪人大彎 | 140–150 | 2,244–2,369 | 0 → 13 | +10% | One long climbing left sweeper out of the hollow. The snowman on the inside bank bowls snowballs across. |
+| Yeti Ridge · 雪怪山脊 | 150–164 | 2,369–2,541 | 13 → 20 | +4% | Wind-packed esses on the high ridge with deep powder on the left. When the yeti on the right roars, the cornice slides across part of the road. |
+| Toy Soldier Parade · 玩具兵大道 | 164–178 | 2,541–2,727 | 20 → 7.8 | −6.6% | Broad avenue falling north between bunting. The candy-cane gate swings its bauble over the middle, then the soldiers march across at the drum roll. |
+| Elf Workshop · 精靈工坊 | 178–203 | 2,727–3,081 | 7.8 → 5 | gentle | Swing east past the workshop yard and the gingerbread windmill. An elf on a present pile lobs gifts at a ring on the road. |
+| Last Light Hairpin · 最後燈火髮夾彎 | 203–217 | 3,081–3,266 | 5 | flat | Down to the meadow and one last left hairpin (33 m radius) onto the start straight. |
 
 ### Crossings
 
@@ -41,6 +47,8 @@ These are the two centreline intersections in the baked plan. Clearance here is 
 |---|---|---|---|---|---|
 | Bellrope Trestle u42.08, 619 m | Bellrope Glen u10.21, 71 m | −6.59, −180.58 | 19.00 / 1.95 | 17.05 m | Timber truss with short trestle bents only at the two rock abutments. Leave the channel clear. |
 | Starstone Arch u68, 1,040 m | Under the Star u47, 711 m | 84.00, −182.99 | 35.00 / 15.98 | 19.02 m | One stone arch with springings beyond the lower verges. Blend the ends into the carved hill. |
+
+The main road is flat (no bank) at u20–25, where the Silver Veil runs beside it at the same height for its first spans: a kart sliding across from one deck to the other stays on the road it is over instead of passing under the other deck (test: `RallyOverlapGroundTests`).
 
 Every section, including each fork apron, starts its dressing list with a two-sided support band. Extend the underlying terrain to meet the road and its soft verges. The 7 m offset describes the visible scenery band. Mask all tall props within 7 m of **any** pavement, including the adjacent fork, and beyond the drivable verge where it is wider. Clip bands against gaps, openings, sightlines and other routes. Leave the bridge edges open. Avoid columns beneath the hills. Mirror lateral positions and signs with the road.
 
@@ -55,6 +63,22 @@ Use the wide, uninterrupted road as the default reading. Put a small amber arrow
 | Silver Veil · 銀瀑密道 · VEIL • ICE CAVE | 21–36 · 254–510 | 143 / 256 m | 9–11 m · 0.98 | Peel left 35 m before the falls tunnel, well clear of its headwall, and follow the frozen creek round the back of the falls hill. Flags in the snow at u0–6, a 6 m ice cave roof at u6–8 on the turn back east, and blue lanterns at u8–10. Hold left past the slush and the falling shard before the tailwind catches you. |
 | Floe Hop · 浮冰跳台 · FLOE • JUMP | 79–88 · 1,238–1,392 | 126 / 154 m | 9–11 m · 0.96 | Fork right after the rocket landing. Stay off the slush, clear open water and straighten before the icy landing. Dress broken floe edges with short flags before the gap and pin lights after it. It rejoins at u88, 17 m before the sack's mouth, clear of its headwall. |
 | Sugar Snow Alley · 糖雪小巷 · SUGAR • HILL TUNNEL | 98–108 · 1,553–1,751 | 134 / 198 m | 9–11 m · 0.87 | Turn right after Santa. A snowy garden alley at u0–2 leads under Sugar Hill at u2–6, with a 7 m roof, frosty rock and cool lamps. Exit between lanterns at u6–8. The left side catches the gift, snow and sticky jelly. |
+
+### Critter Country
+
+Seven deterministic critters live on the new second half of the lap (u114–203). Each is a pure function of the race clock (`RallyCritters.cs`), shows a telegraph before it acts and emits `critter` (the telegraph), `hazard` (a kart is hit, with the kind code) and `dodge` (a kart passes close without a hit); the yeti also emits `roar`. Bots see them and steer round, better with skill (Easy is hit more than twice as often as Expert).
+
+| Critter | Where | Rhythm | Telegraph | Hit |
+|---|---|---|---|---|
+| Reindeer crossing (3) | Sleigh Bell Straight, u123 | every 11 s | crossing lamps blink 1.6 s ahead; the herd walks out from the left | spin |
+| Penguin parade (5) | Penguin Point exit, u139 | every 17 s | the colony gathers on the shore 1.5 s ahead | spin |
+| Snowman roller | Snowman Sweep, u145.6 inside | every 5.5 s | the snowman winds up 1.3 s, then pushes a growing snowball across | spin |
+| Yeti | Yeti Ridge, u155.9 on the right | every 13 s, snow holds 3.2 s | the yeti rears up and roars 1.7 s ahead; a glowing edge marks the slide | slowed in the snow band (55 % of the width) |
+| Pendulum gate | Toy Soldier Parade, u171.9 | 3.6 s swing | the bauble's shadow sweeps the road | spin |
+| Toy soldiers (6) | Toy Soldier Parade, u175 | every 16 s | drum roll, 1.6 s | spin |
+| Elf thrower | Elf Workshop, u193.5 on the right | every 3.4 s | the elf winds up and a red ring marks the landing 1.25 s ahead | spin |
+
+The gingerbread windmill beside the workshop yard (landmark) turns its sails but is decoration only. Props and trees keep out of each critter's footprint (`RallyCritters.Footprint`). Mirrored, the critters change sides with the road.
 
 ### Hazards and air
 
@@ -73,7 +97,7 @@ The three gusts use the existing `conveyor` motion on outdoor snow or ice. Draw 
 
 ## Speed strips
 
-The 13 placements below are in the JSON as `boostStrip` (mult 1.3, 1.25 within 60 m of a jump) and `slowStrip` (mult 0.65) elements, each 12 m long from the listed u0 (the validator needs 6 m or more; the route ones are in the route's own units). Lateral limits are fractions of half width and mirror with the track.
+The 18 placements below are in the JSON as `boostStrip` (mult 1.3, 1.25 within 60 m of a jump) and `slowStrip` (mult 0.65) elements, each 12 m long from the listed u0 (the validator needs 6 m or more; the route ones are in the route's own units). Lateral limits are fractions of half width and mirror with the track.
 
 | road | u0 | u1 | latMin | latMax | kind | why |
 |---|---:|---:|---:|---:|---|---|
@@ -90,21 +114,26 @@ The 13 placements below are in the JSON as `boostStrip` (mult 1.3, 1.25 within 6
 | main | 93.25 | 93.65 | −0.35 | 0.55 | speed-up | Recover after the mitten before the buckle ramp. |
 | sugar | 1.15 | 1.45 | 0.05 | 0.65 | speed-up | Commit to the clean alley entry. |
 | main | 109.3 | 109.8 | −0.5 | 0.25 | speed-up | Climb from the market toward the orchard. |
+| main | 116.5 | 117.2 | −0.5 | 0.1 | speed-up | Launch down the sleigh bell straight. |
+| main | 148.7 | 149.3 | −0.2 | 0.5 | speed-up | Carry the sweep up onto the ridge. |
+| main | 160.5 | 161.1 | −1 | −0.45 | slow-down | Deep powder on the ridge's inside. |
+| main | 165.9 | 166.6 | 0 | 0.6 | speed-up | Into the parade avenue. |
+| main | 189.6 | 190.3 | −0.4 | 0.2 | speed-up | Past the windmill toward the elf. |
 
 ## Race check
 
-Validator: clean for the track, the mirror, night and mirrored night (`dotnet run --project tools/rally_check -- check santa-workshop-run`). Bots of every skill finished every kart-lap at 1, 12 and 36 karts with zero falls, crashes, roof bumps and stalls of 1 s or more (13 strips included).
+Validator: clean for the track and the mirror (`dotnet run -c Release --project tools/rally_check -- check santa-workshop-run`). Bots of every skill finish all three laps at 1 and 12 karts (`sim santa-workshop-run 3 1,12`); critter hits and dodges are counted.
 
-| Skill | 1 kart lap | 12 karts: first finish, median lap | 36 karts: first finish | 36-kart ms/tick |
-|---|---:|---|---:|---:|
-| Easy | 108.4 | 294.9 s, 98.3 s | 296.6 s | 0.089 |
-| Normal | 94.0 | 236.7 s, 78.9 s | 247.9 s | 0.088 |
-| Hard | 81.8 | 224.7 s, 74.9 s | 220.2 s | 0.092 |
-| Expert | 80.6 | 227.9 s, 76.0 s | 220.2 s | 0.086 |
+| Skill | 1 kart lap | 12 karts: first finish, median lap | Critter hits / dodges (12 karts, 3 laps) |
+|---|---:|---|---:|
+| Easy | 177.4 | 500.7 s, 172.1 s | 35 / 22 |
+| Normal | 144.7 | 411.4 s, 144.4 s | 21 / 13 |
+| Hard | 137.4 | 391.3 s, 139.4 s | 19 / 17 |
+| Expert | 133.9 | 393.2 s, 135.2 s | 14 / 12 |
 
-Three laps take about 3.7 min for the Hard and Expert packs and 4.1 to 5.6 min for the last Normal and Easy kart. The old track was 0.133 ms/tick for the Normal pack of 36. Mirrored Expert and Normal packs of 12 also finish clean.
+Three laps now take about 6.5 min for the Hard and Expert packs and 7 to 9 min for the last Normal and Easy kart (the 2,109 m layout took 3.7 and 4.1 to 5.6 min). A few karts fall after a critter spins them near the edge; that is part of the game.
 
-### Forced-route gains (Dasher, second lap, positive is faster)
+### Forced-route gains (Dasher, second lap, positive is faster; measured on the 2,109 m layout)
 
 | Skill | Main only | Silver Veil | Floe Hop | Sugar Snow Alley |
 |---|---:|---:|---:|---:|
@@ -113,4 +142,4 @@ Three laps take about 3.7 min for the Hard and Expert packs and 4.1 to 5.6 min f
 | Hard | 85.2 | +0.3 | +1.2 | +3.7 |
 | Expert | 83.3 | +2.0 | +1.3 | +3.8 |
 
-Skilled estimates from the validator: +2.9, +1.5, +3.8 s. The Hard bot barely gains on the Silver Veil in this run. Regenerate with `node tools/rally_map/gen_santa_workshop_run.mjs <out.json>`.
+Skilled estimates from the validator on the current layout: +2.8, +1.5, +3.8 s. The Hard bot barely gains on the Silver Veil in this run. Regenerate with `node tools/rally_map/gen_santa_workshop_run.mjs <out.json>`.

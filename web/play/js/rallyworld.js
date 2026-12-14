@@ -5,6 +5,7 @@
 // No GL here: it fills a `Geo` (gl3d.js) and returns plain objects, so it also runs under node. The realistic art replaces it later.
 import { DEG, hex, Geo } from './gl3d.js';
 import { cycle, deckDown, trapOpen, platformCentre, armAngle, armLength, armRadius, ball, icicleState } from './rallyelements.js';
+import { critterPhase, critterBeings, critterWorld, snowball, present, snowCover, CR } from './rallycritters.js';
 
 const C = {
   roof: hex('4A4466'), roofTop: hex('6C6590'), post: hex('8A84AE'), lampWarm: hex('FFD27A'), lampCool: hex('9FD8FF'),
@@ -355,9 +356,211 @@ export function addElementsGeo(g, main, detail = 1) {
         case 'spinBlade': g.cyl(0.55, 0.7, 1.2, [e.cx, e.cy + 0.6, e.cz], col(C.steel), 10); break;
         case 'swingArm': g.cyl(0.5, 0.65, 3.4, [e.cx, e.cy + 1.7, e.cz], col(C.steel), 8); break;
         case 'icicle': g.cyl(0.4, 0.4, 0.3, [e.cx, e.cy + 8.4, e.cz], col(C.ice), 6); break;
+        case 'pendulumGate': {
+          // two candy-striped posts outside the road edges and a gold beam over it, the bauble's pivot in the middle (the rope and bauble move)
+          const c = e.critter, H = c.beamHeight + 0.5, P = (lat) => { const [x, z] = critterWorld(c, lat, 0); return [x, m.positionAt(e.smid, lat).y, z]; };
+          for (const sd of [-1, 1]) {
+            const [x, y, z] = P(sd * (c.half + CR.gatePostOut));
+            for (let i = 0, n = 6; i < n; i++) g.box([0.6, H / n, 0.6], [x, y + (i + 0.5) * H / n, z], col(i % 2 ? C.white : C.red), [0, yawDeg, 0]);
+            g.sphere(0.45, [x, y + H + 0.3, z], col(C.gold), [1, 1, 1], 6);
+          }
+          const [bx, , bz] = P(0);
+          g.box([2 * (c.half + CR.gatePostOut) + 0.6, 0.5, 0.5], [bx, c.oy + H - 0.1, bz], col(C.gold), [0, yawDeg + 90, 0]);
+          break;
+        }
+        case 'elfThrower': {
+          // the elf's perch: a pile of presents as tall as it stands (CritterBeing.Height 1.2)
+          const c = e.critter, lat = c.side * (c.half + CR.elfOut), [x, z] = critterWorld(c, lat, 0), y = m.positionAt(e.smid, lat).y;
+          g.box([1.5, 0.7, 1.5], [x, y + 0.35, z], col(C.red), [0, yawDeg + 20, 0]);
+          g.box([1.1, 0.5, 1.1], [x, y + 0.95, z], col(C.teal), [0, yawDeg - 15, 0]);
+          g.box([1.12, 0.52, 0.2], [x, y + 0.95, z], col(C.gold), [0, yawDeg - 15, 0]);
+          break;
+        }
+        case 'yeti': {
+          // the yeti's rock (it stands 0.6 m up, CritterBeing.Height)
+          const c = e.critter, lat = c.side * (c.half + CR.yetiOut), [x, z] = critterWorld(c, lat, 0), y = m.positionAt(e.smid, lat).y;
+          g.sphere(1.6, [x, y + 0.1, z], col(C.post), [1.3, 0.45, 1.1], 7);
+          break;
+        }
         default: break;
       }
     }
+  }
+}
+
+// ---------------------------------------------------------------- critters (rallycritters.js): stylised beings in metres, feet at the origin,
+// facing -Z (heading 0 = north, as the karts)
+const CC = {
+  deer: hex('8A5A36'), deerD: hex('5E3B22'), antler: hex('D9C29A'), nose: hex('E2283C'), black: hex('1E1E26'), belly: hex('F7F7F2'), beak: hex('FF9A1F'),
+  coat: hex('D7262E'), navy: hex('1F2B5C'), hat: hex('15151C'), skin: hex('F2C9A0'), gold: hex('FFC93C'), elf: hex('2E9E4F'), elfD: hex('1F6E37'),
+  fur: hex('F4F7FB'), furB: hex('DCE5EF'), face: hex('7F93B4'), snow: hex('F3F8FF'), carrot: hex('FF7A1A'), coal: hex('2A2433'), stick: hex('6B4A2E'),
+  bauble: hex('E0243A'), sign: hex('FFC93C'), signR: hex('F2364B'), rope: hex('B89A55'), present: hex('2EC4B6'), ribbon: hex('FF7BAC'),
+};
+const CRITTER_MESHES = {
+  reindeer: (g) => {
+    g.box([0.7, 0.72, 1.6], [0, 1.15, 0], col(CC.deer));
+    g.box([0.36, 0.6, 0.38], [0, 1.6, -0.72], col(CC.deer), [-30, 0, 0]);
+    g.box([0.34, 0.34, 0.58], [0, 1.95, -1.02], col(CC.deer));
+    g.sphere(0.1, [0, 1.92, -1.33], col(CC.nose), [1, 1, 1], 6);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) g.box([0.15, 0.82, 0.15], [sx * 0.24, 0.41, sz * 0.6], col(CC.deerD));
+      g.box([0.07, 0.6, 0.07], [sx * 0.2, 2.35, -0.92], col(CC.antler), [0, 0, -sx * 28]);
+      g.box([0.06, 0.32, 0.06], [sx * 0.33, 2.5, -1.05], col(CC.antler), [35, 0, -sx * 10]);
+      g.box([0.12, 0.18, 0.05], [sx * 0.22, 2.08, -0.86], col(CC.deerD), [0, 0, -sx * 40]);      // ears
+    }
+    g.box([0.2, 0.2, 0.14], [0, 1.4, 0.82], col(CC.belly));                                       // tail
+    return g;
+  },
+  penguin: (g) => {
+    g.sphere(0.38, [0, 0.56, 0], col(CC.black), [1, 1.35, 0.9], 10);
+    g.sphere(0.31, [0, 0.52, -0.12], col(CC.belly), [0.95, 1.3, 0.6], 10);
+    g.sphere(0.24, [0, 1.06, 0], col(CC.black), [1, 1, 1], 8);
+    g.sphere(0.08, [0, 1.08, -0.2], col(CC.belly), [1.6, 1, 0.5], 6);
+    g.box([0.1, 0.07, 0.2], [0, 1.03, -0.29], col(CC.beak));
+    for (const sx of [-1, 1]) {
+      g.box([0.07, 0.44, 0.2], [sx * 0.39, 0.62, 0], col(CC.black), [0, 0, sx * 18]);
+      g.box([0.14, 0.05, 0.22], [sx * 0.12, 0.03, -0.06], col(CC.beak));
+    }
+    return g;
+  },
+  soldier: (g) => {
+    for (const sx of [-1, 1]) { g.box([0.16, 0.66, 0.18], [sx * 0.11, 0.33, 0], col(CC.navy)); g.box([0.13, 0.5, 0.13], [sx * 0.33, 1.0, 0], col(CC.coat), [0, 0, sx * 6]); }
+    g.box([0.48, 0.62, 0.3], [0, 0.98, 0], col(CC.coat));
+    g.box([0.5, 0.08, 0.32], [0, 0.72, 0], col(CC.belly));
+    g.box([0.08, 0.62, 0.32], [0, 0.98, 0], col(CC.belly), [0, 0, 35]);                           // cross belt
+    g.sphere(0.17, [0, 1.42, 0], col(CC.skin), [1, 1, 1], 8);
+    g.cyl(0.18, 0.18, 0.46, [0, 1.76, 0], col(CC.hat), 8);                                        // tall black hat
+    g.box([0.06, 0.22, 0.06], [0.12, 2.0, -0.08], col(CC.gold));
+    g.box([0.05, 1.2, 0.05], [0.38, 1.1, -0.1], col(CC.coal));                                    // rifle
+    return g;
+  },
+  snowman: (g) => {
+    g.sphere(0.85, [0, 0.8, 0], col(CC.snow), [1, 0.95, 1], 12);
+    g.sphere(0.6, [0, 1.95, 0], col(CC.snow), [1, 1, 1], 10);
+    g.sphere(0.42, [0, 2.78, 0], col(CC.snow), [1, 1, 1], 10);
+    g.cyl(0.01, 0.08, 0.42, [0, 2.78, -0.58], col(CC.carrot), 6, [90, 0, 0]);
+    for (const sx of [-1, 1]) { g.sphere(0.05, [sx * 0.14, 2.9, -0.37], col(CC.coal), [1, 1, 1], 4); g.box([0.06, 0.06, 1.0], [sx * 0.85, 2.05, 0], col(CC.stick), [0, 90, sx * 30]); }
+    g.cyl(0.46, 0.46, 0.14, [0, 2.38, 0], col(CC.coat), 10);                                       // scarf
+    g.cyl(0.3, 0.3, 0.5, [0, 3.3, 0], col(CC.hat), 10); g.cyl(0.45, 0.45, 0.05, [0, 3.07, 0], col(CC.hat), 10);
+    return g;
+  },
+  snowball: (g) => { g.sphere(1, [0, 0, 0], col(CC.snow), [1, 1, 1], 10); g.cyl(1.01, 1.01, 0.18, [0, 0, 0], col(CC.furB), 12, [90, 0, 0]); return g; },          // the band shows the roll
+  elf: (g) => {
+    g.cyl(0.12, 0.34, 0.66, [0, 0.55, 0], col(CC.elf), 8);
+    g.box([0.42, 0.07, 0.42], [0, 0.45, 0], col(CC.hat));
+    for (const sx of [-1, 1]) { g.box([0.1, 0.24, 0.1], [sx * 0.1, 0.12, 0], col(CC.elfD)); g.box([0.08, 0.36, 0.08], [sx * 0.24, 0.78, 0], col(CC.elf), [0, 0, sx * 30]); g.box([0.05, 0.16, 0.08], [sx * 0.2, 1.1, 0], col(CC.skin), [0, 0, -sx * 50]); }
+    g.sphere(0.19, [0, 1.06, 0], col(CC.skin), [1, 1, 1], 8);
+    g.cyl(0.02, 0.2, 0.5, [0, 1.42, 0.04], col(CC.coat), 8, [-12, 0, 0]);
+    g.sphere(0.06, [0, 1.66, 0.1], col(CC.belly), [1, 1, 1], 4);
+    return g;
+  },
+  present: (g) => { g.box([1, 1, 1], [0, 0, 0], col(CC.present)); g.box([0.22, 1.03, 1.03], [0, 0, 0], col(CC.ribbon)); g.box([1.03, 1.03, 0.22], [0, 0, 0], col(CC.ribbon)); return g; },
+  yeti: (g) => {
+    g.sphere(1.0, [0, 1.55, 0], col(CC.fur), [1.1, 1.3, 0.9], 10);
+    g.sphere(0.55, [0, 2.75, -0.05], col(CC.fur), [1, 1, 1], 8);
+    g.box([0.6, 0.45, 0.2], [0, 2.7, -0.5], col(CC.face));
+    for (const sx of [-1, 1]) {
+      g.sphere(0.07, [sx * 0.14, 2.8, -0.61], col(CC.coal), [1, 1, 1], 4);
+      g.cyl(0.3, 0.24, 1.5, [sx * 1.15, 1.6, 0], col(CC.furB), 8, [0, 0, sx * 12]);               // arms
+      g.cyl(0.32, 0.36, 0.7, [sx * 0.45, 0.35, 0], col(CC.furB), 8);
+      g.box([0.12, 0.22, 0.12], [sx * 0.3, 3.2, -0.05], col(CC.antler), [0, 0, sx * 25]);          // horns
+    }
+    return g;
+  },
+  bauble: (g) => { g.sphere(1, [0, 0, 0], col(CC.bauble), [1, 1, 1], 12); g.cyl(0.28, 0.28, 0.3, [0, 1.05, 0], col(CC.gold), 8); g.sphere(0.35, [0.4, 0.4, -0.6], col(CC.belly), [1, 1, 1], 5); return g; },
+  bead: (g) => g.sphere(0.14, [0, 0, 0], col(CC.rope), [1, 1, 1], 5),
+  sign: (g) => {
+    g.box([0.12, 1.7, 0.12], [0, 0.85, 0], col(CC.coal));
+    g.box([1.05, 1.05, 0.08], [0, 2.0, 0], col(CC.signR), [0, 0, 45]);
+    g.box([0.8, 0.8, 0.1], [0, 2.0, 0], col(CC.sign), [0, 0, 45]);
+    g.box([0.1, 0.36, 0.12], [0, 2.06, 0], col(CC.coal)); g.box([0.1, 0.1, 0.12], [0, 1.78, 0], col(CC.coal));
+    return g;
+  },
+  snowband: (g) => { g.pos.push(-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5); g.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0); for (let i = 0; i < 4; i++) g.col.push(...col(CC.snow)); g.idx.push(0, 2, 1, 0, 3, 2); return g; },
+};
+const HERD_MESH = { reindeerCrossing: 'reindeer', penguinParade: 'penguin', toySoldiers: 'soldier' };
+const _cBeings = [];
+/** Only the critters this near the kart are drawn (m); their beings are cheap, but there are up to eight per critter. */
+export const CRITTER_RANGE = 110;
+
+/** The draws of one critter at clock t (rallycritters.js, the TV's timing): the beings by state (telegraph: a blinking warning sign and the
+ *  being rearing, flapping or winding up; active: walking, rolling, throwing, the snow slide), the snowball, the bauble on its rope, the present. */
+function critterDraws(m, e, t, push) {
+  const c = e.critter, yAt = (lat, along) => m.positionAt(e.smid + along, lat).y;
+  const [ph, into] = critterPhase(c, t);
+  if (ph === 1 && c.kind !== 'pendulumGate') {                      // the telegraph: warning signs at the road edges before the critter, blinking
+    const blink = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 14));
+    for (const sd of c.kind === 'snowmanRoller' || c.kind === 'elfThrower' || c.kind === 'yeti' ? [c.side] : [-1, 1]) {
+      const lat = sd * (c.half + 1.2), [x, z] = critterWorld(c, lat, -9);
+      push('sign', x, yAt(lat, -9), z, e.heading, 0, 1, 1, 1, undefined, 0, blink);
+    }
+  }
+  const be = critterBeings(c, t, _cBeings);
+  switch (c.kind) {
+    case 'reindeerCrossing': case 'penguinParade': case 'toySoldiers': {
+      const mesh = HERD_MESH[c.kind];
+      for (let i = 0; i < be.length; i++) {
+        const b = be[i], ph2 = i * 1.7;
+        let y = yAt(b.lat, b.along), pitch = 0, roll = 0;
+        if (b.state === 2) {                                           // walking: a trot, a waddle, a march
+          const g = b.gait + ph2;
+          if (mesh === 'reindeer') { y += 0.12 * Math.abs(Math.sin(g * 2.2)); pitch = 0.06 * Math.sin(g * 2.2); }
+          else if (mesh === 'penguin') { roll = 0.22 * Math.sin(g * 5); y += 0.03 * Math.abs(Math.sin(g * 5)); }
+          else { y += 0.05 * Math.abs(Math.sin(g * 4)); roll = 0.05 * Math.sin(g * 4); }
+        } else if (b.state === 1) {                                    // gathering: the reindeer paw and rear, penguins flap, the drums roll
+          const w = t * 9 + ph2;
+          if (mesh === 'reindeer') { pitch = 0.18 + 0.14 * Math.sin(w); y += 0.1 * Math.max(0, Math.sin(w)); }
+          else if (mesh === 'penguin') roll = 0.3 * Math.sin(w * 1.6);
+          else y += 0.06 * Math.abs(Math.sin(w * 2.5));
+        }
+        push(mesh, b.x, y, b.z, b.heading, pitch, 1, 1, 1, undefined, roll);
+      }
+      break;
+    }
+    case 'snowmanRoller': {
+      const b = be[0], y = yAt(b.lat, 0);
+      push('snowman', b.x, y, b.z, b.heading, ph === 1 ? 0.25 * Math.min(1, into / c.warn) : 0, 1, 1, 1);      // winds up: leans back
+      if (ph === 1) {                                                  // the wind-up: the next ball grows on the bank
+        const f = Math.min(1, into / Math.max(c.warn, 0.05)), r = c.radius * (0.35 + 0.65 * f), lat = c.side * (c.half + CR.ballStartOut), [x, z] = critterWorld(c, lat, 0);
+        push('snowball', x, yAt(lat, 0) + r, z, b.heading, 0, r, r, r);
+      }
+      const s = snowball(c, t);
+      if (s) { const [x, z] = critterWorld(c, s.lat, s.along); push('snowball', x, yAt(s.lat, s.along) + c.radius, z, b.heading, -s.rolled / c.radius, c.radius, c.radius, c.radius); }
+      break;
+    }
+    case 'elfThrower': {
+      const b = be[0], y = yAt(b.lat, 0) + b.height;
+      const p = present(c, t), hop = p.state === 1 ? 0.15 * Math.abs(Math.sin(t * 10)) : 0;
+      push('elf', b.x, y + hop, b.z, b.heading, p.state === 1 ? -0.2 : 0, 1, 1, 1);
+      if (p.state) {
+        const [tx, tz] = critterWorld(c, p.lat, p.along), ty = yAt(p.lat, p.along), s = c.radius * 0.75;
+        if (p.state === 1) {                                           // in flight from the elf's hand, its landing spot marked on the road
+          const hx = b.x, hy = y + CR.elfHand, hz = b.z, f = p.f;
+          push('present', hx + (tx - hx) * f, hy + (ty + s / 2 - hy) * f + 4 * f * (1 - f), hz + (tz - hz) * f, t * 6, t * 4, s, s, s);
+          push('warn', tx, ty + 0.06, tz, 0, 0, c.radius * (0.4 + 0.6 * f), 1, c.radius * (0.4 + 0.6 * f), 0.5);
+        } else if (p.state === 2) push('present', tx, ty + s / 2, tz, e.heading + 0.4, 0, s, s, s);
+        else { const k = 1 + 0.6 * p.f; push('present', tx, ty + s / 2 * k, tz, e.heading + 0.4, 0, s * k, s * k, s * k, 1 - p.f); }
+      }
+      break;
+    }
+    case 'yeti': {
+      const b = be[0], y = yAt(b.lat, 0) + b.height;
+      const roar = ph === 1 ? Math.min(1, into / 0.4) : ph === 2 && into < CR.yetiSlide ? 1 - into / CR.yetiSlide : 0;   // rears up, then slams the snow down
+      push('yeti', b.x, y + 0.2 * roar, b.z, b.heading, 0.3 * roar, 1, 1 + 0.12 * roar, 1);
+      const cov = snowCover(c, t);
+      if (cov > 0) {                                                   // the snow slide: from the yeti's edge across `cov` of the road, s0..s1
+        const w = 2 * c.half * cov, lat = c.side * (c.half - w / 2), len = c.s1 - c.s0, along = (c.s0 + c.s1) / 2 - e.smid, [x, z] = critterWorld(c, lat, along);
+        push('snowband', x, yAt(lat, along) + 0.09, z, e.heading, 0, w, 1, len);
+      }
+      break;
+    }
+    case 'pendulumGate': {
+      const b = be[0], [px, pz] = critterWorld(c, 0, 0), pivotY = c.oy + c.beamHeight, by = c.oy + b.height;
+      for (let i = 1; i <= 5; i++) { const f = i / 6; push('bead', px + (b.x - px) * f, pivotY + (by - pivotY) * f, pz + (b.z - pz) * f, 0, 0, 1, 1, 1); }
+      push('bauble', b.x, by, b.z, e.heading, 0, c.radius, c.radius, c.radius, undefined, -b.gait);
+      break;
+    }
+    default: break;
   }
 }
 
@@ -373,19 +576,22 @@ export const ELEMENT_MESHES = {
   cone: (g) => g.cyl(0.02, 1, 1, [0, 0, 0], col(C.ice), 8),
   gift: (g) => { g.box([1.3, 1.3, 1.3], [0, 0, 0], col(C.teal)); g.box([0.28, 1.34, 1.34], [0, 0, 0], col(C.pink)); g.box([1.34, 1.34, 0.28], [0, 0, 0], col(C.pink)); return g; },
   warn: (g) => { g.pos.push(-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1); g.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0); for (let i = 0; i < 4; i++) g.col.push(...col(C.red)); g.idx.push(0, 2, 1, 0, 3, 2); return g; },
+  ...CRITTER_MESHES,
 };
 
 const _draws = [];
 /**
- * The moving elements near (x,z) at clock t (seconds) as draws {mesh, x, y, z, yaw, pitch, sx, sy, sz, alpha?}.
+ * The moving elements near (x,z) at clock t (seconds) as draws {mesh, x, y, z, yaw, pitch, sx, sy, sz, alpha?, roll, emit}; the critters
+ * (rallycritters.js) only within CRITTER_RANGE.
  * `range` metres around the kart; the array is reused between calls.
  */
 export function elementDraws(main, t, x, z, range = 170) {
   _draws.length = 0;
-  const push = (mesh, px, py, pz, yaw, pitch, sx, sy, sz, alpha) => _draws.push({ mesh, x: px, y: py, z: pz, yaw, pitch, sx, sy, sz, alpha });
+  const push = (mesh, px, py, pz, yaw, pitch, sx, sy, sz, alpha, roll = 0, emit = 0) => _draws.push({ mesh, x: px, y: py, z: pz, yaw, pitch, sx, sy, sz, alpha, roll, emit });
   for (const m of main.pieces) {
     for (const e of m.elements) {
       if (Math.abs(e.cx - x) > range + e.reach || Math.abs(e.cz - z) > range + e.reach) continue;
+      if (e.critter) { if (Math.hypot(e.cx - x, e.cz - z) < Math.min(range, CRITTER_RANGE) + e.reach) critterDraws(m, e, t, push); continue; }
       switch (e.kind) {
         case 'rotatingDisc': push('disc', e.cx, e.cy, e.cz, e.omega * t, 0, e.radius, 1, e.radius); break;
         case 'spinBlade':
@@ -509,6 +715,16 @@ export function addLandmarks(g, main, detail = 1) {
           g.cyl(0.05, 5.6 * s, 3 * s, [hx, y + 6.4 * s, hz], col(C.icing), 4, [0, 45 + i * 37, 0]);
           g.box([1.4 * s, 2.4 * s, 0.3], [hx, y + 1.2 * s, hz], col(C.red), [0, i * 37, 0]);
         }
+        break;
+      }
+      case 'gingerbreadWindmill': {
+        // a gingerbread tower with an icing cap and four wafer sails (still: a static stand-in, the TV turns them)
+        const fx = Math.sin(lm.heading || 0), fz = -Math.cos(lm.heading || 0), hub = [x + fx * h * 0.2, y + h * 0.78, z + fz * h * 0.2];
+        g.cyl(h * 0.16, h * 0.24, h * 0.75, [x, y + h * 0.375, z], col(C.brown), 8);
+        g.cyl(0.05, h * 0.22, h * 0.25, [x, y + h * 0.87, z], col(C.icing), 8);
+        g.box([h * 0.1, h * 0.16, 0.4], [x + fx * h * 0.24, y + h * 0.08, z + fz * h * 0.24], col(C.red), [0, yawDeg, 0]);
+        for (let i = 0; i < 4; i++) g.box([h * 0.09, h * 0.5, 0.25], [hub[0] - fz * Math.cos(i * Math.PI / 2) * h * 0.26, hub[1] + Math.sin(i * Math.PI / 2) * h * 0.26, hub[2] + fx * Math.cos(i * Math.PI / 2) * h * 0.26], col(i % 2 ? C.icing : C.gold), [0, yawDeg, 90 * (i + 1)]);
+        g.sphere(h * 0.05, hub, col(C.red), [1, 1, 1], 6);
         break;
       }
       default: g.box([4, h || 8, 4], [x, y + (h || 8) / 2, z], col(C.post)); break;

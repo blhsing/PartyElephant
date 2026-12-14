@@ -3,12 +3,13 @@
 // kart ahead of the 20 to 30 Hz server view (KART_BROADCAST_PLAN 1.6). No DOM: runs under node for the parity test
 // (web/test/rally-test.mjs compares it with the C# sim's own-kart view, vectors from tools/rally-phone).
 // Pieces (main loop, shortcut roads), height-aware projection, slopes, banks, tricks, ceilings, the timed ground and the elements
-// (pads, rings, belts, discs, platforms, blades, arms, cannons, icicles, speed strips) are ported; they read the clock (`clock`, server ticks).
+// (pads, rings, belts, discs, platforms, blades, arms, cannons, icicles, speed strips, critters) are ported; they read the clock (`clock`, server ticks).
 // Not predicted (the server decides, the phone snaps or blends to it): gift box surprises, falls, the elf's carry, items. Constants below are copies of the C# ones: change both.
 import { touching, TAKE_COOLDOWN } from './santa.js';
 import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF, VERGE, MOUTH_LENGTH, OBSTACLE_BELOW, ROCK_BELOW, ROCK_CORNER, ROCK_PASSES, ROCK_BORE_REACH } from './rallytrack.js';
 import { KartBody, shapeFor, collideOwn, KB, bodyKart, bodyCircle, bodyKinematic, manifold } from './kartbody.js';
 import { inZone, inCircle, discVelocity, platformCentre, platformVelocity, armAngle, armRadius, armLength, armRate, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
+import { critterBodies, inSnow, HARM, CRIT_HIT } from './rallycritters.js';
 
 export const HZ = 60;
 export const DT = 1 / HZ;
@@ -45,6 +46,7 @@ export function trait(seed, playerId, salt) {
 }
 
 const ticksOf = (s) => Math.floor(s * HZ + 1e-6);
+const _critBodies = [];                       // scratch for the critter bodies of one element
 
 export class KartSim {
   constructor(model, car = 0) {
@@ -390,6 +392,7 @@ export class KartSim {
     const pcs = this.main.pieces;
     if (pcs.length < 2 || !this.grounded) return;
     const cur = this.m, tpc = cur.project(this.x, this.z, this.seg), sMaster = cur.masterS(tpc.s);
+    if (Math.abs(tpc.d) > tpc.half && this._ontoHigherPiece(cur, tpc)) return;
     if (cur === this.main) {
       for (let r = 1; r < pcs.length; r++) {
         const p = pcs[r];
@@ -402,13 +405,37 @@ export class KartSim {
     }
   }
 
+  /** JingleRally.OntoHigherPiece: a kart on the verge of its piece that is on another piece's road lying a little higher (within a step)
+   *  drives on that road (it switches piece instead of sinking under the other road's deck). */
+  _ontoHigherPiece(cur, tpc) {
+    const t = this.clock * DT;
+    if (!cur.hasGroundAt(tpc, t)) return false;
+    const gc = cur.groundHeight(tpc);
+    for (const p of this.main.pieces) {
+      if (p === cur) continue;
+      const tpo = p.project(this.x, this.z, -1, this.y);
+      if (Math.abs(tpo.d) > tpo.half || tpo.dist > p.maxVerge || !p.hasGroundAt(tpo, t)) continue;
+      const g = p.groundHeight(tpo);
+      if (g <= gc + 0.03 || g > this.y + STEP_UP) continue;
+      this._switchPiece(p, tpo);
+      return true;
+    }
+    return false;
+  }
+
   _consider(tpc, other) {
     const t = this.clock * DT, tpo = other.project(this.x, this.z, -1, this.y);
     if (Math.abs(tpo.d) > tpo.half || !other.hasGroundAt(tpo, t)) return false;
     if (Math.abs(other.groundHeight(tpo) - this.y) > STEP_UP) return false;     // a step too tall to drive onto: stay on this road
     const nCur = Math.abs(tpc.d) / Math.max(tpc.half, 0.1), nOther = Math.abs(tpo.d) / Math.max(tpo.half, 0.1);
-    if (nCur > 1 || nOther + 0.25 < nCur) { this._switchPiece(other, tpo); return true; }
-    return false;
+    if (!(nCur > 1 || nOther + 0.25 < nCur)) return false;
+    // in a shortcut's entry mouth with level decks side by side, a kart still heading along the shortcut stays on it until it leaves its road
+    if (this.m !== this.main && other === this.main && tpc.s <= MOUTH_LENGTH && nCur <= 1) {
+      const fx = Math.sin(this.psi), fz = -Math.cos(this.psi);
+      if (fx * tpc.tx + fz * tpc.tz > fx * tpo.tx + fz * tpo.tz) return false;
+    }
+    this._switchPiece(other, tpo);
+    return true;
   }
 
   // ---- elements ----
@@ -461,7 +488,9 @@ export class KartSim {
         case 'giftBox':
           if ((this.giftReady[e.index] || 0) <= this.clock && above < 1.8 && inCircle(e, this.x, this.z, e.radius + K.kartRadius * 0.6)) this._gift(e);
           break;
-        default: break;
+        default:
+          if (e.critter) this._critterTouch(e, tp, t, above);
+          break;
       }
     }
   }
@@ -482,6 +511,43 @@ export class KartSim {
     this.hazardCd = K.hazardCooldown;
     this.spinTicks = ticksOf(0.9); this.spinRate = this.om >= 0 ? 9 : -9;
     this.vx *= 0.55; this.vz *= 0.55; this.boostTicks = 0; this.boostStr = 0;
+    if (this.drifting) this._endDrift(false);
+    this.events.push('hit');
+  }
+
+  /** JingleRally.CritterTouch (JingleRally.Critters.cs): the yeti's snow slide is a slow strip while the kart is in it; any other critter's
+   *  bodies (rallycritters.js) spin out or slow a kart that touches them (the dodge and telegraph events are the server's). */
+  _critterTouch(e, tp, t, above) {
+    const c = e.critter;
+    if (c.kind === 'yeti') {
+      if (this.grounded && inSnow(c, t, tp.s, tp.d, tp.half) && stripTouch(this, CRIT_HIT.yetiSnowMult)) this.stripCd = STRIP.eventCd;
+      return;
+    }
+    const bodies = critterBodies(c, t, _critBodies);
+    for (const b of bodies) {
+      if (above >= b.top || above + CRIT_HIT.kartHeight <= b.bottom) continue;
+      const dx = this.x - b.x, dz = this.z - b.z, r = b.r + K.kartRadius;
+      if (dx * dx + dz * dz < r * r) { if (this.hazardCd === 0 && this.state === 'racing') this._critterHit(b, dx, dz); return; }
+    }
+  }
+
+  /** JingleRally.CritterHit: spin (reindeer, snowball, bauble, present: 0.9 s, x0.55, knocked along by the being and away from it, capped at
+   *  4 m/s) or slow (penguins, toy soldiers: a 0.3 s wobble, x0.68, a small push away). */
+  _critterHit(b, dx, dz) {
+    this.hazardCd = K.hazardCooldown;
+    const d = Math.max(Math.sqrt(dx * dx + dz * dz), 0.01);
+    if (b.harm === HARM.spin) {
+      this.spinTicks = ticksOf(0.9); this.spinRate = this.om >= 0 ? 9 : -9;
+      this.vx *= 0.55; this.vz *= 0.55; this.boostTicks = 0; this.boostStr = 0;
+      let kx = b.vx * 0.45 + dx / d * 2.5, kz = b.vz * 0.45 + dz / d * 2.5;
+      const kl = Math.sqrt(kx * kx + kz * kz);
+      if (kl > CRIT_HIT.maxKnock) { kx *= CRIT_HIT.maxKnock / kl; kz *= CRIT_HIT.maxKnock / kl; }
+      this.vx += kx; this.vz += kz;
+    } else {
+      this.spinTicks = ticksOf(0.3); this.spinRate = this.om >= 0 ? 4.5 : -4.5;
+      this.vx *= 0.68; this.vz *= 0.68;
+      this.vx += dx / d * 1.2; this.vz += dz / d * 1.2;
+    }
     if (this.drifting) this._endDrift(false);
     this.events.push('hit');
   }

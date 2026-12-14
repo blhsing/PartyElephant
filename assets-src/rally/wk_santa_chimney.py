@@ -9,7 +9,8 @@ ASSET = "wk_santa_chimney"
 BUDGET = 20500
 MANIFEST = {
     "size": [28.53, 62.96, 77.83], "attach": k.ANCHOR, "animated": {},
-    "notes": "u91..95, Y=45..116. Roof 7 m above banked road. West side opens at u92 to Molasses Mill. "
+    "notes": "Y=41..119 (u97.3..100.4). Modelled on the first layout (wkkit_santa.road) and re-laid onto the current road by "
+             "wkkit_santa.relay: walls and piers 2.5 m or more outside each road edge, roof 7 m above the road. West side open up to Y=91. "
              "Does not include falling hazard frost (u93.5)."
 }
 BRICKS = ("NickBrick", "NickBrick", "NickBrickClay", "NickBrick", "NickCinderBrick")
@@ -25,6 +26,10 @@ c.define("NickStone", "EBC794", .82, coat=0)
 
 c.define("NickSmoke", "DCE5ED", 1, coat=0, alpha=.29)
 c.define("NickHearth", "FF8126", .51, glow=3.9)
+
+# Re-layout onto the current road. The flue stack is one rigid block: it moves with the road at its middle (no shear).
+PAD = .3
+FLUE_Y = 52.5
 
 
 def bond(m, p, angle, width, height, rows, columns, seed):
@@ -146,6 +151,7 @@ def flue(root):
     for j in range(start,len(m.verts)):
         x,y,z = m.verts[j]
         m.verts[j] = (.846*x,52.5+.867*(y-52.5),z+15.57)
+    k.relay(m, PAD, yref=FLUE_Y)
     m.emit("RunningBondAndSnowCap", root)
     smoke = Mesh()
     for i,(x,y,z,r) in enumerate(((0,52,50.56,3.74),(-1,52.46,54.47,3.08),
@@ -154,6 +160,7 @@ def flue(root):
         smoke.ball((x,y,z),(r*1.19,r,r*.96),"NickSmoke",9,4)
         if i<4:
             smoke.ball((x+r*.68,y-.46*r,z+.36*r),(.79*r,.84*r,.67*r),"NickSmoke",8,3)
+    k.relay(smoke, PAD, yref=FLUE_Y)
     smoke.emit("HearthSmoke",root)
 
     m = Mesh()
@@ -194,6 +201,7 @@ def flue(root):
     d.wreath(m, (0, 42.25, 29.38), 3.04, 16)
     d.star(m, (0, 41.94, 29.43), 1.91, angle=0)
     m.rod((0,42.49,29.36),(0,44.96,29.36),.24,"Brass")
+    k.relay(m, PAD, yref=FLUE_Y)
     m.emit("MantelAndStockings", root)
 
 
@@ -255,6 +263,7 @@ def nameplate(root):
     for i in range(11):
         k.powder(m,((i-5)*1.92,43.02,35.94+.09*sin(i*4)),
                  (1.43,.83,.54+.24*cos(i*2)),i,8)
+    k.relay(m, PAD, yref=FLUE_Y)
     m.emit("ChimneyExpress",root)
 
 
@@ -282,6 +291,7 @@ def passage(root):
                 path = [(s*(10.2-1.9),y+v,z+.94+i*.0) for v in (-step/2+.8, 0, step/2-.8)]
                 for j, p in enumerate(path):
                     m.bead(p, .233, d.LIGHTS[(j+i) % 4], 6)
+    k.relay(m, PAD)
     m.emit("FluePiers", root)
 
     m = Mesh()
@@ -339,10 +349,10 @@ def passage(root):
             d.patch(m, [(x+u, y+v, 7.001) for u, v in
                      ((-1.43, .19), (1.43, .19), (1.43, -.19), (-1.43, -.19))],
                     "NickBlue" if (i+round(x/5.83)) % 3 else "Lamp")
-    # Bank is lateral distance positive RIGHT (west) in this southbound section.
+    # (The first layout banked this stretch; the current road under the roof is level across, so the roof is too.)
     for i, (x, y, z) in enumerate(m.verts):
-        t = max(0, min(1, (y-97.333)/18.667))
-        m.verts[i] = x, y, z+k.road(y)+x*tan(.09*t*t*(3-2*t))
+        m.verts[i] = x, y, z+k.road(y)
+    k.relay(m, PAD)
     m.emit("BlueSoffitAndIce", root)
 
 

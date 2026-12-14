@@ -223,3 +223,45 @@ All placeholder boxes are static today; animate from `RallyElementRt` functions 
 | `sky_santa_sleigh_lod` | 9220 | 2.244 x 17.348 x 2.537 | fly_loop (91 nodes) |
 
 GLBs reference shared textures in `textures/lib/` (44 MB for everything). All animated parts are static in the GLB; animate them from `RallyElementRt` functions (same maths as the sim, clock = `ElementClock`).
+
+## Track critters (`critter_*`, animated by the game)
+
+Built by `assets-src/rally/critter_*.py` (kit `rally_real_critters.py`). Pivots are node translations in glTF axes (Y up, +Z front); each part
+rotates about its own origin. Size is X x Y x Z in glTF metres.
+
+| GLB | Vertices | Size | Parts (pivot) |
+|---|---|---|---|
+| `critter_reindeer` | 6777 | 0.69 x 2.12 x 1.84 | Head (0, 1.105, 0.522), Leg_FL (0.139, 0.87, 0.391), Leg_FR (-0.139, 0.87, 0.391), Leg_RL (0.131, 0.87, -0.452), Leg_RR (-0.131, 0.87, -0.452), Tail (0, 1.114, -0.609) |
+| `critter_reindeer_lod` | 1855 | same | same |
+| `critter_snowman` | 5060 | 3.0 x 2.59 x 2.03 | Head (0, 1.73, 0.028), Arm_L (0.435, 1.544, 0.019), Arm_R (-0.435, 1.544, 0.019) |
+| `critter_snowball` | 1614 | 2.34 x 3.07 x 2.5 | none (`Ball`); origin at the ball centre, radius 1.1 |
+| `critter_penguin` | 2825 | 0.46 x 1.08 x 0.52 | Head (0, 0.7, 0.01), Flipper_L (0.165, 0.63, 0.01), Flipper_R (-0.165, 0.63, 0.01) |
+| `critter_penguin_lod` | 849 | same | same |
+| `critter_toy_soldier` | 4465 | 0.67 x 1.8 x 0.49 | Leg_L (0.1, 0.82, 0), Leg_R (-0.1, 0.82, 0) at the hips; Arm_L (0.245, 1.12, 0), Arm_R (-0.245, 1.12, 0) at the shoulders (rifle in Arm_R) |
+| `critter_toy_soldier_lod` | 1195 | same | same |
+| `critter_elf` | 4350 | 0.49 x 1.15 x 0.51 | Head (0, 0.7, 0), Arm_L (0.13, 0.655, 0), Arm_R (-0.13, 0.655, 0) (throwing arm, empty hand) |
+| `critter_gate_post` | 3192 | 2.63 x 9.43 x 2.26 | none (`Post`); pole radius 0.3, top 9.34 |
+| `critter_bauble` | 2508 | 2.64 x 3.12 x 2.64 | none (`Bauble`); origin at the hook top, centre (0, -1.6, 0) |
+| `critter_windmill` | 10073 | 11.7 x 14.05 x 5.22 | Sails (0, 8.2, 2.45): spin about glTF Z (the hub axis) |
+| `critter_yeti` | 9530 | 2.77 x 3.32 x 1.62 | Head (0, 2.5, 0.12) at the neck, Arm_L (0.74, 2.36, -0.05), Arm_R (-0.74, 2.36, -0.05) at the shoulders |
+
+## Santa's landmark re-laid onto the current road (2026-12-15)
+
+`wk_santa_chimney`, `wk_santa_sack_tunnel` and `wk_santa_belt_ramp` were modelled on the first layout of Santa's Workshop Run
+(`wkkit_santa.road`, road centre on X = 0, about 6.12 m half width). Their scripts still model on that template and then call
+`wkkit_santa.relay`, which maps it onto the current road, read from `assets-src/rally/santa_road_local.json` (main road u85..u100 in the
+landmark's local frame, Blender axes). Inside the template road the section is stretched edge onto edge. Outside it the shape is carried
+along unchanged, a pad further out. Heights move to the current centreline: anything above the template road keeps its height over the road,
+and anything below it is stretched between the ground and the road.
+
+- **Sack tunnel (u89.1..90.7):** pad 0.5 m. The bore walls are 1.74 m outside each road edge and the fairy lights on the lining 1.39 m
+  outside. Heights over the road are stretched by 9.5 / 7.36, so the lining is 9.5 m up and the lowest point over the road (the canopy
+  lamps) is 9.07 m up, clear of the section's 9 m ceiling. Nothing stands on the road (no floor). The toys stand on the ground: plan only.
+- **Chimney (Y 41..119, u97.3..100.4):** pad 0.3 m. The piers, walls, brackets and lamps are at least 2.25 m outside each road edge
+  (the open west side is 5.1 m). The roof soffit is 7.0 m over the road; the first layout's bank was dropped, so the roof is level across.
+  The flue stack moves rigidly with the road at Y 52.5, so it does not shear.
+- **Belt ramp:** plan only (pad 0.05 m). The heights stay on `wkkit_santa.road`, because `SantaBeltDrape` drapes the deck onto the sim's
+  ground at load. The worn centre spans the road from edge to edge. The welt rises (relief over 2 cm) only from 0.18 m outside each road edge.
+  Inside the edges the relief is at most 2 cm; the buckle's pivot caps now follow the grade (they stood 10 cm proud on the lip).
+- **Review:** `assets-src/rally/fitcheck_santa.py` appends the built pieces, drapes the belt like the game does and draws the current road
+  (a grey ribbon with yellow left and cyan right edge lines; `LINES_UP=1` for top views, `YR=a,b` to limit the road drawn).

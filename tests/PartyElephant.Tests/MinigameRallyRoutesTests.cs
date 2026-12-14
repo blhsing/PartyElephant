@@ -152,9 +152,10 @@ public class MinigameRallyRoutesTests
         Assert.Empty(RallyTrackValidator.Validate(RallyTracks.ForFrame(RallyTracks.DefaultId, true)));
         var m = RallyTracks.Model(t, false);
         Assert.InRange(m.Routes.Count(), 3, 5);
-        Assert.InRange(t.Sections.Length, 12, 24);
+        Assert.InRange(t.Sections.Length, 12, 28);
         Assert.Contains(t.Landmarks, l => l.Kind.Contains("santa", StringComparison.OrdinalIgnoreCase));
-        Assert.InRange(m.Length, 1400f, 2300f);
+        // about 3.4 km since Critter Country (the long straights, sweepers and hairpins after the carol stretch): 3 laps of 6.5 to 9 minutes
+        Assert.InRange(m.Length, 3100f, 3600f);
         Assert.Empty(RallyTrackValidator.Validate(RallyTracks.Get(RallyTracks.ToylandId)));
         Assert.Equal(RallyTracks.DefaultId, new GameSettings { RallyTrack = "nonsense" }.Normalized().RallyTrack);
     }

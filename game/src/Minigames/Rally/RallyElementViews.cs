@@ -128,6 +128,7 @@ public sealed partial class RallyTrackScene
             case RallyElementKind.SnowballCannon: BuildCannon(e, nm); break;
             case RallyElementKind.Icicle: BuildIcicle(e, centre, nm); break;
             case RallyElementKind.GiftBox: BuildGift(e, centre, nm); break;
+            default: if (e.Critter is not null) BuildCritter(m, e, nm); break;     // RallyCritterViews.cs
         }
     }
 

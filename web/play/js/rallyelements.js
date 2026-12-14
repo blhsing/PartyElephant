@@ -2,17 +2,20 @@
 // A JavaScript port of RallyElements.cs (src/PartyElephant.Core/Minigames/Rally): the element kinds of docs/RALLY_TRACK.md "Elements"
 // baked onto a road piece, with the deterministic motion of every moving thing as a pure function of the clock t (seconds = tick / 60).
 // The phone kart sim (rallykart.js) and the renderer (rally3d.js) both read these; the numbers are copies of the C# ones: change both.
-// The speed strips (boostStrip, slowStrip) port Minigames/Common/SpeedStrips.cs too.
+// The speed strips (boostStrip, slowStrip) port Minigames/Common/SpeedStrips.cs too; the critters (reindeerCrossing ... yeti) are in rallycritters.js.
+import { isCritter, initCritter } from './rallycritters.js';
 
 export const EL = {
   launchPad: 'launchPad', boostRing: 'boostRing', conveyor: 'conveyor', rotatingDisc: 'rotatingDisc', movingPlatform: 'movingPlatform',
   drawbridge: 'drawbridge', trapdoor: 'trapdoor', spinBlade: 'spinBlade', swingArm: 'swingArm', snowballCannon: 'snowballCannon', icicle: 'icicle', giftBox: 'giftBox',
   boostStrip: 'boostStrip', slowStrip: 'slowStrip',
+  reindeerCrossing: 'reindeerCrossing', snowmanRoller: 'snowmanRoller', penguinParade: 'penguinParade', pendulumGate: 'pendulumGate',
+  toySoldiers: 'toySoldiers', elfThrower: 'elfThrower', yeti: 'yeti',
 };
-const ZONE = new Set(['launchPad', 'conveyor', 'movingPlatform', 'drawbridge', 'trapdoor', 'boostStrip', 'slowStrip']);
+const ZONE = new Set(['launchPad', 'conveyor', 'movingPlatform', 'drawbridge', 'trapdoor', 'boostStrip', 'slowStrip', 'yeti']);
 export const isStrip = (kind) => kind === 'boostStrip' || kind === 'slowStrip';
 export const isTimedGround = (kind) => kind === 'movingPlatform' || kind === 'drawbridge' || kind === 'trapdoor';
-export const isHazard = (kind) => kind === 'spinBlade' || kind === 'swingArm' || kind === 'snowballCannon' || kind === 'icicle';
+export const isHazard = (kind) => kind === 'spinBlade' || kind === 'swingArm' || kind === 'snowballCannon' || kind === 'icicle' || isCritter(kind);
 export const KART_R = 0.85;
 const TAU = Math.PI * 2;
 
@@ -51,6 +54,8 @@ export function buildElement(m, e, index) {
     : kind === 'snowballCannon' ? rt.half * 2 + 10
     : kind === 'rotatingDisc' ? rt.radius + 4
     : (rt.s1 - rt.s0) * 0.5 + rt.radius + 6;
+  rt.critter = null;
+  if (isCritter(kind)) initCritter(m, rt);               // RallyCritters.Init: rt.critter, and the critter's own reach
   return rt;
 }
 

@@ -69,3 +69,13 @@ No AI-generated imagery.
 | `santa_deer*`, `santa_body*` | Cycles bakes of our sculpted reindeer and Santa from the sets above | ours |
 
 Santa's present (`prop_santa_present`) uses the library sets `wrap_plaid_red`, `wrap_kraft` (gift tag), `fabric` (twine) and `silk` above.
+
+## Track critters (`critter_*`, built by `rally_real_critters.py`)
+
+No AI-generated imagery; no new downloads (every set derives from the CC0 or own sets above).
+
+| Set in `real/` | Source | Licence |
+|---|---|---|
+| `critter_deer*`, `critter_penguin*`, `critter_elf_*`, `critter_yeti_*` | Cycles bakes of our sculpted critters (fur from `deerfur`, skin and feathers procedural) | ours |
+| `paintwood` | ambientCG Wood066 grain (the `lacquer` set) with the colour neutralised, for tinted nutcracker paint | CC0 1.0 source |
+| `wafer` | drawn procedurally inside Blender (numpy waffle grid with toasting) | ours |

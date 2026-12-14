@@ -80,6 +80,25 @@ public partial class RallyView
             spots.Add(new($"tun{n}_inside", t.Pos - o * 12f + rt * (h * 0.35f) + up * 1.9f, t.Pos + o * 6f + up * 2.4f, 66, t.Pos + o * 2f, h + 1f));
             n++;
         }
+        // the critters (RallyCritters): from the bank a little before the crossing, and from the road ahead looking back at the karts coming through
+        foreach (var e in m.Elements)
+        {
+            if (e.Critter is not { } cr) continue;
+            string lab = $"crit_{e.Data.Kind}";
+            float half = cr.Half, sd = cr.Kind is RallyElementKind.SnowmanRoller or RallyElementKind.ElfThrower or RallyElementKind.Yeti ? -cr.Side : 1f;
+            Vector3 W(float lat, float along, float y) { var (x, z) = cr.World(lat, along); return new Vector3(x, cr.Oy + y, z); }
+            spots.Add(new($"{lab}_bank", W(sd * (half + 9f), -16f, 4.5f), W(0f, 1f, 1.2f), 60, P(e.Smid - 9f, 0), half + 2f));
+            spots.Add(new($"{lab}_ahead", W(sd * 0.3f * half, 30f, 5f), W(0f, -2f, 1.2f), 56, P(e.Smid - 4f, 0), half + 2f));
+        }
+        // the new stretch from high above (Critter Country, sections after the carol stretch)
+        foreach (var sec in new[] { "bells", "ridge", "workshop" })
+        {
+            var sc = m.Data.Sections.FirstOrDefault(x => x.Id == sec);
+            if (sc is null) continue;
+            float s0 = m.SAtU(sc.U0), s1 = sc.U1 >= m.Data.Points.Length ? m.Length : m.SAtU(sc.U1);
+            var mid = P((s0 + s1) * 0.5f, 0);
+            spots.Add(new($"overview_{sec}", mid + new Vector3(60f, 95f, 70f), mid, 60, P(s0 + 10f, 0), 12f));
+        }
         if (Args.Value("rally-spots-only") is { } only)
         {
             var keep = only.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

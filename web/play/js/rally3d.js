@@ -639,7 +639,7 @@ export function createRally3D(opts) {
       }
       if (full && !blend && d.mesh === 'gift' && full.fit('gift' + (Math.abs(Math.round(d.x * 7 + d.z * 13)) % 3), [d.x, d.y, d.z], d.yaw, d.pitch, 1.3 * d.sx)) continue;   // the TV's gift boxes (by element)
       if (blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
-      drawAt(mesh, [d.x, d.y, d.z], d.yaw, d.pitch, [d.sx, d.sy, d.sz], neutral, 0, d.alpha ?? 1);
+      drawAt(mesh, [d.x, d.y, d.z], d.yaw, d.pitch, [d.sx, d.sy, d.sz], neutral, d.emit || 0, d.alpha ?? 1, d.roll || 0);
       if (blend) { gl.depthMask(true); gl.disable(gl.BLEND); }
     }
 

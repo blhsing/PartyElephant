@@ -4,6 +4,8 @@ namespace PartyElephant.Core.Minigames;
 public enum RallyElementKind
 {
     LaunchPad, BoostRing, Conveyor, RotatingDisc, MovingPlatform, Drawbridge, Trapdoor, SpinBlade, SwingArm, SnowballCannon, Icicle, GiftBox, BoostStrip, SlowStrip,
+    // critters (RallyCritters.cs): keep them last and together (IsCritter tests the range)
+    ReindeerCrossing, SnowmanRoller, PenguinParade, PendulumGate, ToySoldiers, ElfThrower, Yeti,
 }
 
 public static class RallyElementKinds
@@ -15,17 +17,18 @@ public static class RallyElementKinds
         ["drawbridge"] = RallyElementKind.Drawbridge, ["trapdoor"] = RallyElementKind.Trapdoor, ["spinBlade"] = RallyElementKind.SpinBlade,
         ["swingArm"] = RallyElementKind.SwingArm, ["snowballCannon"] = RallyElementKind.SnowballCannon, ["icicle"] = RallyElementKind.Icicle,
         ["giftBox"] = RallyElementKind.GiftBox, ["boostStrip"] = RallyElementKind.BoostStrip, ["slowStrip"] = RallyElementKind.SlowStrip,
-    };
+    }.Concat(RallyCritters.ByName).ToDictionary(kv => kv.Key, kv => kv.Value);
 
     /// <summary>Kinds that span a stretch of road (u0 &lt; u1); the others sit at u0.</summary>
     public static bool IsZone(RallyElementKind k) => k is RallyElementKind.LaunchPad or RallyElementKind.Conveyor or RallyElementKind.MovingPlatform
-        or RallyElementKind.Drawbridge or RallyElementKind.Trapdoor or RallyElementKind.BoostStrip or RallyElementKind.SlowStrip;
+        or RallyElementKind.Drawbridge or RallyElementKind.Trapdoor or RallyElementKind.BoostStrip or RallyElementKind.SlowStrip or RallyElementKind.Yeti;
 
     /// <summary>Kinds whose ground comes and goes (the kart needs the time to know whether there is road).</summary>
     public static bool IsTimedGround(RallyElementKind k) => k is RallyElementKind.MovingPlatform or RallyElementKind.Drawbridge or RallyElementKind.Trapdoor;
 
     /// <summary>Kinds that hurt a kart that touches them (spin out and slow down).</summary>
-    public static bool IsHazard(RallyElementKind k) => k is RallyElementKind.SpinBlade or RallyElementKind.SwingArm or RallyElementKind.SnowballCannon or RallyElementKind.Icicle;
+    public static bool IsHazard(RallyElementKind k) => k is RallyElementKind.SpinBlade or RallyElementKind.SwingArm or RallyElementKind.SnowballCannon or RallyElementKind.Icicle
+        || RallyCritters.IsCritter(k);
 }
 
 /// <summary>
@@ -48,6 +51,8 @@ public sealed class RallyElementRt
     public float Mult = 1f, Dir = 1f;
     public float Period, Phase, Radius, Length, Omega, Amp, Speed, Cross, Down, Open, Warn, Life, Strength, Vy, Height, Clear, BaseAngle, Side, Thick, Seconds;
     public int Arms;
+    /// <summary>The baked numbers of a critter kind (null for the other kinds), see <see cref="RallyCritters"/>.</summary>
+    public RallyCritter? Critter;
 
     public const float KartR = JingleRally.KartRadius;
 
@@ -212,6 +217,7 @@ public sealed class RallyElementRt
             RallyElementKind.RotatingDisc => rt.Radius + 4f,
             _ => (rt.S1 - rt.S0) * 0.5f + rt.Radius + 6f,
         };
+        if (RallyCritters.IsCritter(kind)) RallyCritters.Init(m, rt);
         return rt;
     }
 

@@ -132,3 +132,20 @@ Supersedes the "no textures" and "Characters in the cars" notes above.
   same node names and clip): nine reindeer (`Deer1..8`, `Rudolph`; parts `Body_*` > `Head_*`, `Leg??_*` > `Shin??_*`), `Sleigh`, `Sack`, `Santa`,
   `WaveArm`, `Harness`, and the empty `Trail` behind the sleigh (0, 0.55, -1.85 in glTF axes). 0.8 s gallop, 21 sampled frames; root motion zero.
   Forward is glTF +Z, the sleigh floor centre is the origin, the team reaches 15.8 m ahead. Not wired into the game yet.
+
+## Track critters (2026-12-15): `critter_*.py`
+
+- **Kit.** `rally_real_critters.py` holds every critter builder (reindeer, snowman, snowball, penguin, toy soldier, elf, gate post, bauble,
+  windmill, yeti) plus shared helpers: `as_part` (moves a part's origin to its pivot and parents it to the root), jingle bells, holly sprigs,
+  ribbon bows, eye catch-lights, `flat_uv` (one UV for untextured materials, so box-projection seams do not inflate the GLB vertex count).
+  The `critter_<name>.py` scripts are three-line wrappers (`TEXTURES = False`). Herd critters have a `_lod` twin (about 25 % of the vertices,
+  same part names and pivots).
+- **Parts.** Every animated part is a direct child of the root, named exactly, origin at its pivot, in rest pose; the rest is `Body` (or a
+  single static object for the gate post, bauble and snowball). Front faces Blender -Y (glTF +Z); origin on the ground at the footprint centre,
+  except the snowball (ball centre) and the bauble (top of the hook, centre 1.6 m below).
+- **Fur and skin** are metaball sculpts with per-vertex colour zones baked by `rally_real_santa.bake` into `textures\real\critter_*_{d,n,orm}.jpg`
+  (from the own `deerfur` hair swatch). Hair cards use `card_mat` (alpha MASK, per-material tint, since the game ignores vertex colours).
+- **Pose check.** `posecheck_critters.py` appends the built `_build\critter_*.blend` files side by side and rotates each part (env `CRITTERS`
+  selects). Render it with `build.ps1 -Previews <dir> posecheck_critters.py`, then delete `_build\posecheck_critters.*` (junk).
+- **Install.** Copy only the `critter_*.glb` files to a temp folder and run `share_textures.mjs <temp> game\assets\minigames\rally`, then
+  `tools\godot\import.ps1 -NoBuild`.

@@ -136,3 +136,75 @@ def powder(m, p, radii, phase=0, n=10):
                         z+height*(h-sag+.078*cos(t*2+phase))))
         rows.append(row)
     m.stack(rows, "Powder")
+
+
+# ---------------------------------------------------------------------------- the CURRENT road (re-layout, 2026-12-15)
+# `road(y)` above is the FIRST layout of Santa's Workshop Run. The landmark has moved and turned since, so the chimney, sack tunnel and
+# belt ramp are still modelled on `road` (template coordinates: road centre on X = 0, about 6.12 m half width) and then re-laid onto the
+# current road by `relay`: the plan (X) follows the real road edges, the heights (Z) follow the real centreline. The current road comes from
+# santa_road_local.json (main road u85..u100 in the Santa landmark's local frame, Blender axes; exported from santa_workshop_run.json).
+import json as _json
+import os as _os
+
+TEMPLATE_HALF = 6.12        # the template road's half width (the belt's worn centre)
+with open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "santa_road_local.json"), encoding="utf-8") as _fh:
+    _ROWS = _json.load(_fh)["rows"]
+_CEN = sorted((r["centre"]["y"], r["centre"]["x"], r["centre"]["z"]) for r in _ROWS)
+_LEFT = sorted((r["leftEdge"]["y"], r["leftEdge"]["x"]) for r in _ROWS)
+_RIGHT = sorted((r["rightEdge"]["y"], r["rightEdge"]["x"]) for r in _ROWS)
+
+
+def _lerp_rows(rows, y, k):
+    """Value k of the polyline at Y = y (linear, extrapolated past both ends)."""
+    if y <= rows[0][0]:
+        a, b = rows[0], rows[1]
+    elif y >= rows[-1][0]:
+        a, b = rows[-2], rows[-1]
+    else:
+        lo, hi = 0, len(rows)-1
+        while hi-lo > 1:
+            mid = (lo+hi)//2
+            if rows[mid][0] <= y:
+                lo = mid
+            else:
+                hi = mid
+        a, b = rows[lo], rows[hi]
+    t = (y-a[0])/(b[0]-a[0])
+    return a[k]+(b[k]-a[k])*t
+
+
+def road_now(y):
+    """Centreline height of the CURRENT sim road at Blender Y = y (metres above the landmark origin)."""
+    return _lerp_rows(_CEN, y, 2)
+
+
+def edges_now(y):
+    """X of the current road's left (-X) and right (+X) edges at Blender Y = y."""
+    return _lerp_rows(_LEFT, y, 1), _lerp_rows(_RIGHT, y, 1)
+
+
+def xmap(x, y, pad=0.0, h0=TEMPLATE_HALF):
+    """Template X (road centre at 0, edges at +-h0) -> current X. Inside the template road the section is stretched onto the real road
+    (edge onto edge); outside it is carried along unchanged in shape, `pad` metres further out (ramped in over the first metre)."""
+    xl, xr = edges_now(y)
+    xc, hl = (xl+xr)/2, (xr-xl)/2
+    a = abs(x)
+    if a <= h0:
+        return xc+x*hl/h0
+    out = a-h0
+    return xc+(1 if x > 0 else -1)*(hl+out+pad*min(1.0, out))
+
+
+def zmap(z, y, stretch=1.0, yref=None):
+    """Template height -> current height: anything above the template road keeps its height over the road (times `stretch`), anything
+    between the ground (Z = 0) and the template road is stretched to fit between the ground and the current road."""
+    yy = y if yref is None else yref
+    ro, rn = road(yy), road_now(yy)
+    if z >= ro:
+        return rn+(z-ro)*stretch
+    return z*rn/ro
+
+
+def relay(m, pad=0.0, stretch=1.0, yref=None, heights=True):
+    """Re-lay a template mesh onto the current road (in place, before emit)."""
+    m.verts = [(xmap(x, y, pad), y, zmap(z, y, stretch, yref) if heights else z) for x, y, z in m.verts]

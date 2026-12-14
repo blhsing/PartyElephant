@@ -400,6 +400,12 @@ starts on pole.
   blades shove a kart aside. Karts are rigid bodies that bump and shove without damage; their bodies squat and bob on
   the suspension after a jump or a hit, a hard T-bone can roll a light car over, and the exhaust is a short, subtle
   flame. Gift and item boxes vanish when a kart takes one and come back later.
+- **Critter Country.** Santa's Workshop Run is 60 % longer (about 3.4 km a lap): its second half adds long straights,
+  hairpins, S-bends and a ridge climb, and seven living hazards: a **reindeer herd** crossing the road, a waddling
+  **penguin parade**, a **snowman** bowling snowballs, a **yeti** whose roar slides snow across half the road, a giant
+  **bauble** swinging under a candy-cane gate, **toy soldiers** marching over at the drum roll and an **elf** lobbing
+  presents. Each one warns first (blinking lamps, a wind-up, a target ring, a roar); a hit spins the kart, the snow slows
+  it. Bots dodge them too, worse the lower their skill, and the phone shows them in step with the TV.
 - **Santa's flyover.** Two or three times a race Santa's sleigh flies over the track, the reindeer following one
   another round the turns like a real team, and drops presents on the road ahead; whoever picks one up gets a boost.
 - **Sunset run.** Besides plain day and night races, the light can follow the race: lap 1 is a sunny afternoon, the

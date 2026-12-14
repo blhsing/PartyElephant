@@ -399,6 +399,7 @@ public partial class JingleRally : SimBase, IKartGround
             Collide();
         }
         for (int i = 0; i < N; i++) PostKart(i);
+        CritterTick();
         SantaTick();
         Rank();
         DuskTick();

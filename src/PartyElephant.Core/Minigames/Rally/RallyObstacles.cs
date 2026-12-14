@@ -379,7 +379,14 @@ public sealed class RallyObstacles
             }
         foreach (var (zx, zz, zr) in c.Zones) { float dx = p.X - zx, dz = p.Z - zz; if (dx * dx + dz * dz < (zr + r) * (zr + r)) return; }
         foreach (var piece in c.Main.Pieces)
-            foreach (var e in piece.Elements) { float dx = p.X - e.CenterX, dz = p.Z - e.CenterZ; if (dx * dx + dz * dz < 36f) return; }
+            foreach (var e in piece.Elements)
+            {
+                float dx = p.X - e.CenterX, dz = p.Z - e.CenterZ;
+                if (dx * dx + dz * dz < 36f) return;
+                // a critter's banks (RallyCritters.Footprint): the herd's queue, the snowman, the elf, the yeti, the gate's posts
+                if (e.Critter is not null && dx * dx + dz * dz < 60f * 60f)
+                    foreach (var (fx, fz, fr) in RallyCritters.Footprint(e.Critter)) { float ex = p.X - fx, ez = p.Z - fz; if (ex * ex + ez * ez < (fr + r) * (fr + r)) return; }
+            }
         foreach (var o in c.Out) { float dx = p.X - o.X, dz = p.Z - o.Z, need = o.R + r + Gap; if (dx * dx + dz * dz < need * need && MathF.Abs(o.Y - y) < 4f) return; }
         float yaw = yawRnd;
         if (float.IsNaN(yaw))
