@@ -59,6 +59,7 @@ public partial class App : Node
     public override void _Ready()
     {
         Engine.MaxFps = MaxFps;
+        RenderScale.Attach(GetTree().Root);
         if (Quitting) return;
         // GameClient is the next autoload: it exists after this frame's tree setup.
         Callable.From(LateInit).CallDeferred();
