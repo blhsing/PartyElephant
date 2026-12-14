@@ -50,6 +50,33 @@ export class Obstacles {
   near(x, z) { return this.cells.get(Math.floor(x / OBSTACLE_CELL) + ',' + Math.floor(z / OBSTACLE_CELL)) || []; }
 }
 
+/** RallyTunnelRock: the solid rock and masonry of the tunnel mouths and hills the server builds (change both); the track JSON carries the
+ *  blocks as `rocks` [x, z, psi, halfLength, halfWidth, y0, top] (boxes, long axis along (sin psi, -cos psi), corners rounded by ROCK_CORNER)
+ *  and the bores as `bores` [piece, s0, s1] (inside a bore the road edges are walls). */
+export const ROCK_CELL = 8, ROCK_BELOW = 1, ROCK_CORNER = 0.02, ROCK_PASSES = 3, ROCK_BORE_REACH = 2;
+export class TunnelRock {
+  constructor(rocks, bores) {
+    this.items = (rocks || []).map((a) => ({ x: a[0], z: a[1], psi: a[2], hl: a[3], hw: a[4], y0: a[5], top: a[6], bound: Math.hypot(a[3], a[4]) }));
+    this.bores = (bores || []).map((b) => ({ piece: b[0], s0: b[1], s1: b[2] }));
+    this.cells = new Map();
+    const cell = (v) => Math.floor(v / ROCK_CELL);
+    this.items.forEach((o, i) => {
+      const b = o.bound + 2;
+      for (let cx = cell(o.x - b); cx <= cell(o.x + b); cx++)
+        for (let cz = cell(o.z - b); cz <= cell(o.z + b); cz++) {
+          const k = cx + ',' + cz;
+          let l = this.cells.get(k);
+          if (!l) this.cells.set(k, l = []);
+          l.push(i);
+        }
+    });
+  }
+  /** Indices (ascending) of the blocks a kart centred at (x, z) may touch. */
+  near(x, z) { return this.cells.get(Math.floor(x / ROCK_CELL) + ',' + Math.floor(z / ROCK_CELL)) || []; }
+  /** True when arc length s of the piece lies in a bore. */
+  inBore(piece, s) { return this.bores.some((b) => b.piece === piece && s >= b.s0 && s <= b.s1); }
+}
+
 /** RallyTrack.Mirrored(): x negated, left and right swap everywhere (routes, elements and landmarks too). */
 export function mirrorTrack(t) {
   const pts = (a) => a.map((p) => ({ ...p, x: -p.x, bank: -(p.bank || 0) }));
@@ -67,6 +94,7 @@ export function mirrorTrack(t) {
     }),
     landmarks: (t.landmarks || []).map((l) => ({ ...l, x: -l.x, heading: -(l.heading || 0) })),
     obstacles: (t.obstacles || []).map((o) => [o[0], o[1], -o[2], o[3], o[4], o[5], o[6], o[7], -o[8]]),
+    rocks: (t.rocks || []).map((o) => [-o[0], o[1], -o[2], o[3], o[4], o[5], o[6]]),
   };
 }
 
@@ -79,7 +107,7 @@ export const MOUTH_LENGTH = 46;
 export class TrackModel {
   constructor(track, parent = null, route = null, pieceIndex = 0) {
     this.parent = parent; this.route = route; this.pieceIndex = pieceIndex; this.pieces = [this];
-    if (!parent) this.obstacles = new Obstacles(track.obstacles);
+    if (!parent) { this.obstacles = new Obstacles(track.obstacles); this.rock = new TunnelRock(track.rocks, track.bores); }
     this.routeId = route ? route.id : '';
     const open = this.isOpen = !!track.open;
     const D = this.data = {

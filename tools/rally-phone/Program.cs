@@ -31,6 +31,14 @@ static string PhoneJson(RallyTrack t)
     foreach (var o in RallyObstacles.Of(RallyTracks.Model(t, false)).Items)
         obs.Add(new JsonArray((int)o.Kind, o.Variant, o.X, o.Y, o.Z, o.R, o.Top, o.Height, o.Yaw));
     n["obstacles"] = obs;
+    // the tunnel rock (RallyTunnelRock): blocks [x, z, psi, halfLength, halfWidth, y0, top] and bores [piece, s0, s1]
+    var tr = RallyTunnelRock.Of(RallyTracks.Model(t, false));
+    var rocks = new JsonArray();
+    foreach (var o in tr.Items) rocks.Add(new JsonArray(o.X, o.Z, o.Psi, o.HalfLength, o.HalfWidth, o.Y0, o.Top));
+    n["rocks"] = rocks;
+    var bores = new JsonArray();
+    foreach (var b in tr.Bores) bores.Add(new JsonArray(b.Piece, b.S0, b.S1));
+    n["bores"] = bores;
     return n.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
 }
 
@@ -279,6 +287,13 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         .Where(q => Enumerable.Range(-6, 8).All(j => MathF.Abs(M.PositionAt(q.Tp.S + j * 4f, 0).Curvature) < 0.004f)).Take(2).ToArray();
     if (trunks.Length > 0) scenarios.Add(Drive("trunk_head_on", "dasher", M.RelToStart(trunks[0].Tp.S) - 20f, trunks[0].Tp.D, 16, 0, [(75, 0f, A)]));
     if (trunks.Length > 1) scenarios.Add(Drive("trunk_glance", "snowplow", M.RelToStart(trunks[1].Tp.S) - 20f, trunks[1].Tp.D - MathF.Sign(trunks[1].Tp.D) * 1.1f, 18, 0, [(90, 0f, A)]));
+    // the tunnel rock (RallyTunnelRock): from the verge straight into the headwall beside a mouth, and a slide into the jamb from the road
+    foreach (var (bore, bi) in probe.Rock.Bores.Where(b => b.Piece == 0).Select((b, j) => (b, j)).Take(2))
+    {
+        float half = M.PositionAt(bore.S0, 0).Half;
+        scenarios.Add(Drive($"tunnel_headwall_{bi}", "dasher", M.RelToStart(bore.S0) - 16f, -(half + 2.6f), 18, 0, [(80, 0f, A)]));
+        scenarios.Add(Drive($"tunnel_jamb_{bi}", "cometsled", M.RelToStart(bore.S0) - 18f, half - 2f, 20, 0.3f, [(40, 0f, A), (50, 0.5f, A), (40, 0f, A)]));
+    }
     // Santa's gifts: one taken, the next too soon after it (3 s cooldown), a later one taken again, one beside the line missed
     scenarios.Add(Auto("santa_gifts", "dasher", OnRoad(R0, 0, 18), 600, gifts: [(100, 0f), (150, 0.4f), (330, -0.5f), (420, 4.5f)]));
     scenarios.Add(Auto("santa_gifts_fast", "cometsled", OnRoad(R0, 0, 26), 300, gifts: [(60, 1f), (240, -1f)]));
@@ -411,7 +426,10 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     {
         var rp = P[r];
         float rel = WrapRel(rp.FromRel - 45f);
-        scenarios.Add(Auto("route_" + rp.RouteId, "dasher", OnRoad(rel, 0, 20), (int)((rp.Length + 70f) / 18f * 60f), route: r));
+        // through a narrow bore (RallyTunnelRock: its lining is a wall) the autopilot looks less far ahead, so it keeps off the lining in the bends
+        // (a scrape along it turns the float32 difference of the first touch into metres by the rejoin)
+        float look = probe.Rock.Bores.Any(b => b.Piece == r) ? 5f : 8f;
+        scenarios.Add(Auto("route_" + rp.RouteId, "dasher", OnRoad(rel, 0, 20), (int)((rp.Length + 70f) / 18f * 60f), route: r, look: look));
         scenarios.Add(Auto("route_" + rp.RouteId + "_heavy", "snowplow", OnRoad(rel, 0, 18), (int)((rp.Length + 70f) / 16f * 60f), route: r));
         scenarios.Add(Auto("route_" + rp.RouteId + "_placed", "dasher", OnRoute(rp.RouteId, 3f, 0, 18), (int)((rp.Length + 60f) / 18f * 60f), route: r));
         scenarios.Add(Auto("fork_pass_" + rp.RouteId, "dasher", OnRoad(rel, 0, 20), 330));            // stays on the main road past the fork
