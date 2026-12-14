@@ -29,7 +29,7 @@ public partial class PopView
     private Vector3 _rcPosV, _rcLookV; private float _repSy;
     private HighlightOverlay? _ov;
     private SubViewport? _pipVp;
-    private Viewport.Msaa MainMsaa => GetViewport().Msaa3D;
+    private Viewport.Msaa MainMsaa => GetViewport()?.Msaa3D ?? (Viewport.Msaa)(int)ProjectSettings.GetSetting("rendering/anti_aliasing/quality/msaa_3d");   // no viewport while the pipeline warm-up builds this view off the tree
     private Camera3D? _pipCam;
     private RailSet? _rails;
     private readonly Dictionary<int, HlKart> _hlField = new();

@@ -10,7 +10,8 @@
 #                icon and version stamped; sanity check: `--pe-net-setup` must answer (exit 2) without starting the
 #                server, because the installer runs that switch elevated.
 #   3. game      Godot console exe: --headless --import, then --export-release "Windows Desktop" into
-#                build\game\PartyElephant.exe (needs game\export_presets.cfg with that preset).
+#                build\game\PartyElephant.exe (needs game\export_presets.cfg with that preset). With the preset's shader baker on
+#                the export runs with the Vulkan driver instead of --headless (the baker needs the GPU).
 #                -ServerOnly: no Godot; a small placeholder PartyElephant.exe (installer\stub\StubGame.cs) instead.
 #   4. app       build\app = game export + server\ + PartyElephant.ico  (= the install layout, docs\ARCHITECTURE.md)
 #   5. installer ISCC installer\PartyElephant.iss -> dist\PartyElephant-<version>-Setup.exe
@@ -178,14 +179,22 @@ if ($SkipGame) {
     Step 'game: Godot import (headless)'
     $code = Invoke-Tool $godot @('--headless', '--path', $gameDir, '--import') 'godot-import' ($GodotTimeoutMinutes * 60)
     if ($code -ne 0) { Get-Content (Join-Path $logs 'godot-import.err.log') -Tail 30; Fail "Godot import failed ($code)" }
-    Step 'game: Godot export "Windows Desktop" (headless)'
-    $code = Invoke-Tool $godot @('--headless', '--path', $gameDir, '--export-release', 'Windows Desktop', $gameExe) 'godot-export' ($GodotTimeoutMinutes * 60)
+    # The shader baker (preset option shader_baker/enabled) compiles the engine's and the project's shaders into the .pck, so a new
+    # build does not compile them on the player's first run. It needs the GPU: a --headless export skips it ("Godot cannot access the
+    # GPU when running in headless mode"), so a baking export runs with the Vulkan driver (the editor window shows briefly).
+    $bake = $presetText -match 'shader_baker/enabled\s*=\s*true'
+    $exportArgs = if ($bake) { @('--rendering-driver', 'vulkan', '--audio-driver', 'Dummy', '--path', $gameDir) } else { @('--headless', '--path', $gameDir) }
+    Step ('game: Godot export "Windows Desktop"' + $(if ($bake) { ' (shader baker on: Vulkan, not headless)' } else { ' (headless)' }))
+    $code = Invoke-Tool $godot ($exportArgs + @('--export-release', 'Windows Desktop', $gameExe)) 'godot-export' ($GodotTimeoutMinutes * 60)
     if ($code -ne 0 -or -not (Test-Path -LiteralPath $gameExe)) {
         Get-Content (Join-Path $logs 'godot-export.err.log') -Tail 40
         Fail "Godot export failed ($code); see build\logs\godot-export.*.log"
     }
     # Godot exits 0 even when the C# part of the export fails; the game then has no scripts. Catch that.
     $exportLog = (Get-Content (Join-Path $logs 'godot-export.out.log'), (Join-Path $logs 'godot-export.err.log') -ErrorAction SilentlyContinue) -join "`n"
+    if ($bake -and $exportLog -notmatch 'baking_shaders') {
+        Fail 'the shader baker did not run during the export (no "baking_shaders" step in build\logs\godot-export.out.log)'
+    }
     $dotnetErrors = $exportLog -split "`n" | Where-Object { $_ -match 'ERROR: .*(Export \.NET|\.NET Project|solution file|Build failed|dotnet)' } | Select-Object -Unique
     if (Get-ChildItem -LiteralPath $gameDir -Filter '*.csproj' -File) {
         if ($dotnetErrors -or -not (Get-ChildItem -LiteralPath $gameOut -Directory -Filter 'data_*')) {

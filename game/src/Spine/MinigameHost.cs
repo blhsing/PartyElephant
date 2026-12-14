@@ -61,6 +61,8 @@ public partial class MinigameHost : Node3D
             return;
         }
         EndView("next run");
+        // a hidden warm-up scene in the lobby stops now (its build shares the minigames' static caches with this one)
+        PipelineWarmup.Instance?.Suspend("minigame " + s.Minigame.Id);
         _runKey = key;
         MinigameId = s.Minigame.Id;
         Practice = practice;

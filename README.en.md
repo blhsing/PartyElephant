@@ -115,6 +115,13 @@ The host controls everything from the laptop with mouse and keyboard; players on
 the right with their badges, the minigames and number of rounds at the bottom, and the Start button.
 A chip warns when the laptop is offline.
 
+**Warming up the graphics**: the first time a new version (or a new graphics driver) runs, the graphics driver has to
+prepare each 3D effect once, which used to freeze the first minigame for a second or more at a time. While the lobby
+waits for players, the game now quietly plays every minigame once out of sight (Jingle Rally's two tracks, one of them also by
+night, and Jingle Pop with every car and Santa's flyover), silently and one at a time, and stops the moment a game
+starts (it carries on later in the lobby). It remembers when it is done for this version, GPU and driver, so later
+starts skip it. On a fresh install the lobby can still hitch now and then while it runs.
+
 **Player badges**: each player has a coloured shape that marks them in the lists on the TV and the phones (the lobby,
 the standings, the rankings and the white elephant) and on the kart minimap. The badge carries a short
 **name tag** taken from the player's name instead of a seat number: a single wide character if the name has one, the
@@ -691,7 +698,9 @@ powershell -ExecutionPolicy Bypass -File tools\build.ps1
 
 You can also open `game/` in the Godot editor. The game starts the server from the source tree (`dotnet run`) when
 there is no installed copy. Useful game switches: `--win` (window instead of fullscreen), `--mute`, `--dev`,
-`--bots N`, `--lang=en|zh-TW`, `--autoplay`. The full list is in the
+`--bots N`, `--lang=en|zh-TW`, `--autoplay`, `--warmup` (warm up the graphics for every minigame without starting the
+server, then quit). The release export runs Godot's shader baker (on in the export preset), which needs the GPU, so
+`tools\build.ps1` exports with the Vulkan driver instead of `--headless` and an editor window shows briefly. The full list is in the
 [engineering contract](docs/ARCHITECTURE.md) §5.1. The Azure app (`src/PartyElephant.Cloud`) is deployed with
 `deploy\deploy-azure.ps1`, which needs access to the Azure App Service.
 
