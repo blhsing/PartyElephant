@@ -317,7 +317,7 @@ phones, not the TV.
 
 ### Glide Academy 滑翔學園
 
-![Glide Academy with 36 gliders](docs/media/en/mg-glide.jpg)
+![Glide Academy: six gliders flying down the candy-ring tunnel, each with its name tag](docs/media/en/mg-glide.jpg)
 
 All gliders fly together down one tunnel, seen from behind. **Steer** through the gaps in swarms of obstacles,
 using Tilt or Stick, whichever each player picked on their phone. Later in the run, moving obstacles appear: sliding and bobbing gaps, orbits, spinning walls, spirals,
