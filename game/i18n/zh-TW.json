@@ -136,7 +136,7 @@
   },
   "pick": {
     "_note": "Kart pick before Jingle Rally / Jingle Pop practice (game/src/Screens/PickScreen.cs); talent names are mgScenes.pop.talent.N",
-    "title": "挑選賽車", "hint": "在手機上挑好顏色和絕技，選好就按「準備」！", "talents": "絕技",
+    "title": "挑選賽車", "hint": "在手機上挑好顏色和才藝，選好就按「準備」！", "talents": "才藝",
     "desc": {
       "pop": {
         "0": "1.6 秒加速，撞上對手可偷走一顆氣球。", "1": "附近的對手互相撞成一團，持續 2 秒。", "2": "在地上鋪一片冰，只有你不會打滑。",
