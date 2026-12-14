@@ -338,7 +338,7 @@ export function openRules(mg, onDone) {
     if (st === 'granted' && sensorsUsable()) {
       stage = 'calibrate';
       status.replaceChildren(icon('check'), h('span', t('motion.on') + ' ' + t(sc === 'panflick' ? 'motion.holdPan' : sc === 'drive' ? 'motion.holdSteer' : 'motion.holdFlat')));
-      primary.setLabel(t('motion.calibrate'));
+      primary.setLabel(t(sc === 'drive' ? 'rules.gotIt' : 'motion.calibrate'));   // the drive screens need no calibration: level is straight ahead
       skip.hidden = true;
     } else if (st === 'unknown') {
       stage = 'ask';

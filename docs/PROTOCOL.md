@@ -39,7 +39,7 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 | `setName` | `name` | lobby, waiting late joiner, or before first registering; must fit the width budget (below) |
 | `setAvatar` | `avatarId` | same (ids starting `bot:` are reserved for bots) |
 | `ready` | `ready` (bool) | practice |
-| `in` | `sx`,`sy`,`b`,`tx`,`ty`,`f`,`seq` (= `PlayerInput`; `b` bits: 1 = A, 2 = B, 4 = C item, 8 = D talent; Drive scheme: tilt `tx` steers, A accelerate, B brake, A+B while steering = drift) | while a minigame runs (≤60/s; may be dropped/unreliable; an older `seq` is ignored) |
+| `in` | `sx`,`sy`,`b`,`tx`,`ty`,`f`,`seq` (= `PlayerInput`; `b` bits: 1 = A, 2 = B, 4 = C item (Drive: item slot 1; the sim falls back to slot 2 when slot 1 has no ready item), 8 = D talent, 16 = E item slot 2 (Drive only, additive); Drive scheme: `tx` = the phone's wheel angle (turned like a steering wheel in the landscape plane, level = 0) steers, A accelerate (right half of the screen), B brake (left half), A+B while steering = drift) | while a minigame runs (≤60/s; may be dropped/unreliable; an older `seq` is ignored) |
 | `vis` | `visible` (bool) | page visibility / focus change |
 | `quit` | — | player quits (after confirmation on the phone); answered with `bye{reason:"quit"}` |
 | `rejoin` | — | a player who quit comes back (also automatic on their next `hello`) |

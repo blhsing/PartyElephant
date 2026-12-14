@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { PopModel, PopDyn } from '../play/js/popmodel.js';
 import { SURF } from '../play/js/rallytrack.js';
 import { PopKartSim } from '../play/js/popkart.js';
-import { parsePopView, boxDown, PopOthers, makePopPredictor, applyWorld, radarAlive, itemKey, talentKey, TY } from '../play/js/popdrive.js';
+import { parsePopView, boxDown, PopOthers, makePopPredictor, applyWorld, radarAlive, itemKey, talentKey, TY, slotButtons, popTalent } from '../play/js/popdrive.js';
 import { buildArenaGeo } from '../play/js/pop3d.js';
 import { popOutline, popOutlineSeed, OUTLINE_ZONE_K, zoneContains } from '../play/js/popmodel.js';
 import { V, ARENA, F, CAR, modelProbeError, elementProbeError, runScenario, modelOf } from './pop-parity.mjs';
@@ -19,6 +19,28 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 console.log('view parsing');
 const me0 = { x: 1, y: 0.4, z: -2, h: 0.5, vx: 3, vy: 0, vz: -4, om: 0, gr: 1, dr: 0, bo: 0, sf: 0, s: 0, b: 3, iv: 0, gh: 0, it: [2, 3, 0, -1, 0, 0], zr: 34, zt: 12.5, zw: -1, sk: 0, tg: 4, tal: 2, tc: 0, sh: 0, mi: 0, ho: 0, lv: 0, so: 0, wn: 0, inf: 0, pl: 5, al: 12, left: 150, or: 3, st: 0, gc: 1 };
+test('item slots: slot 1 sends C (only with a ready item), slot 2 sends E, a gremlin dashes with either', () => {
+  const it = [2, 3, 0, 7, 1, 0];
+  assert.deepEqual(slotButtons(true, false, it, false), { item: true, item2: false });
+  assert.deepEqual(slotButtons(false, true, it, false), { item: false, item2: true });
+  assert.deepEqual(slotButtons(true, true, it, false), { item: true, item2: true });
+  assert.deepEqual(slotButtons(true, false, [-1, 0, 0, 7, 1, 0], false), { item: false, item2: false });   // empty slot 1: no fall back to slot 2
+  assert.deepEqual(slotButtons(true, false, [2, 1, 30, -1, 0, 0], false), { item: false, item2: false });  // slot 1 still in its roulette
+  assert.deepEqual(slotButtons(false, true, null, true), { item: true, item2: false });
+  assert.deepEqual(slotButtons(false, false, it, false), { item: false, item2: false });
+});
+test('talent button: a dial while it recharges, ready when full, hidden without a talent (a gremlin has none)', () => {
+  assert.deepEqual(popTalent({ s: 0, tal: 2, tc: 0 }), { id: 2, ready: true, frac: 1 });
+  assert.deepEqual(popTalent({ s: 2, tal: 0, tc: 0.03 }), { id: 0, ready: true, frac: 1 });
+  const c = popTalent({ s: 0, tal: 2, tc: 30 });                    // recharging: shown, not ready, a quarter of the 40 s done
+  assert.equal(c.ready, false); assert.ok(Math.abs(c.frac - 0.25) < 1e-9);
+  assert.equal(popTalent({ s: 0, tal: 2, tc: 40 }).frac, 0);
+  assert.equal(popTalent({ s: 3, tal: 1, tc: 5 }).ready, false);     // falling: still shown
+  assert.equal(popTalent({ s: 7, tal: 2, tc: 0 }), null);           // a gremlin
+  assert.equal(popTalent({ s: 5, tal: 2, tc: 0 }), null);           // knocked out
+  assert.equal(popTalent({ s: 0, tal: -1, tc: 0 }), null);          // no talent
+  assert.equal(popTalent(null), null);
+});
 test('full view: arena, tl, sd, pc, lists', () => {
   const v = parsePopView({ k: 77, me: me0, near: [{ id: 3, x: 5, y: 0, z: 6, h: 1, sp: 9, s: 0, b: 2, car: 1, iv: 1.2, sh: 0, ho: 0 }], far: [{ id: 9, x: 40, z: 40, b: 1, s: 0 }], pj: [{ ty: 9, o: 3, x: 1, y: 0, z: 1, a: 0.2, x2: 0, z2: 0 }],
     arena: 'snow-globe', tl: 210, sd: 99, pc: 12, bd: [5], br: [2], sg: [4, 5], gs: [0] });
