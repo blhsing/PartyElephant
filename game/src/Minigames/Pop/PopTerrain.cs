@@ -381,7 +381,9 @@ public sealed partial class PopArenaScene
                 verts[k] = new Vector3(x, _h[k], z);
                 float ice = 0;
                 foreach (var zn in Model.Zones)
-                    if (zn.Surface == RallySurface.Ice)
+                    if (zn.Surface == RallySurface.Ice && zn.Shape == "disc")
+                        ice = MathF.Max(ice, PopIceShapes.Weight(zn, x, z, 1.6f));     // a disc gets its natural lobed outline as a soft ramp (the shader adds the small bays)
+                    else if (zn.Surface == RallySurface.Ice)
                         for (int s = 0; s < 5; s++)
                         {
                             float ox = s == 1 ? 0.5f : s == 2 ? -0.5f : 0, oz = s == 3 ? 0.5f : s == 4 ? -0.5f : 0;

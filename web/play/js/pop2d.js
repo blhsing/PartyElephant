@@ -3,7 +3,7 @@
 import { drawSanta2D } from './santa.js';
 import { slotInfo } from './widgets.js';
 import { SURF } from './rallytrack.js';
-import { armEndOf, trainCarAngles, pressStamping } from './popmodel.js';
+import { armEndOf, trainCarAngles, pressStamping, popOutline, popOutlineSeed, OUTLINE_ZONE_K } from './popmodel.js';
 
 const SURF_COL = ['#3E4149', '#F4F9FF', '#CFE3F4', '#8FD8FF', '#FF9FC4', '#FFC93C', '#F4F9FF', '#8A6A4A', '#C9D6DC', '#2E2A3A', '#FF7BAC'];
 const EL_COL = { rotatingDisc: '#8E5CF2', icePlate: '#BFEFFF', spinBlade: '#F2364B', swingArm: '#F2364B', snowballCannon: '#2A2433', icicle: '#8FD8FF', press: '#B7C2D6', conveyor: '#5B5470', launchPad: '#FF8A1F', drum: '#F2364B', boostStrip: '#FFC93C', slowStrip: '#9A6A3C', giftBox: '#38B6FF', switchPlate: '#FFC93C', trapdoor: '#8B5A34', train: '#D8483A' };
@@ -58,7 +58,11 @@ export function createPop2D(opts) {
     for (const z of model.zones) {
       if (z.id === 'drift') continue;
       const c = SURF_COL[surf(z.surface)];
-      if (z.shape === 'disc') circ(z.x, z.z, z.r, c, null, 0.55);
+      if (z.shape === 'disc' && z.surface === 'ice') {     // the ice zones' natural lobed outline (the sim uses it too)
+        const sd = popOutlineSeed(z.x, z.z); ctx.globalAlpha = 0.55; ctx.beginPath();
+        for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2, r = z.r * popOutline(sd, a, OUTLINE_ZONE_K), [qx, qy] = toScr(z.x + Math.sin(a) * r, z.z - Math.cos(a) * r); if (i) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy); }
+        ctx.closePath(); ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1;
+      } else if (z.shape === 'disc') circ(z.x, z.z, z.r, c, null, 0.55);
       else if (z.shape === 'ring') { const [sx, sy] = toScr(z.x, z.z); ctx.beginPath(); ctx.arc(sx, sy, z.r1 * px, 0, Math.PI * 2); ctx.arc(sx, sy, z.r0 * px, 0, Math.PI * 2, true); ctx.globalAlpha = 0.5; ctx.fillStyle = c; ctx.fill('evenodd'); ctx.globalAlpha = 1; }
     }
     for (const sp of model.spirals) { ctx.strokeStyle = '#E8D9A8'; ctx.lineWidth = sp.width * px; ctx.beginPath(); const [sx, sy] = toScr(sp.cx, sp.cz), a0 = sp.a0; const n = 24; for (let i = 0; i <= n; i++) { const an = a0 + (sp.sweep * i) / n, [qx, qy] = toScr(sp.cx + Math.sin(an) * sp.radius, sp.cz - Math.cos(an) * sp.radius); if (i) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy); } void sx; void sy; ctx.stroke(); }

@@ -9,6 +9,7 @@ import { SURF } from '../play/js/rallytrack.js';
 import { PopKartSim } from '../play/js/popkart.js';
 import { parsePopView, boxDown, PopOthers, makePopPredictor, applyWorld, radarAlive, itemKey, talentKey, TY } from '../play/js/popdrive.js';
 import { buildArenaGeo } from '../play/js/pop3d.js';
+import { popOutline, popOutlineSeed, OUTLINE_ZONE_K, zoneContains } from '../play/js/popmodel.js';
 import { V, ARENA, F, CAR, modelProbeError, elementProbeError, runScenario, modelOf } from './pop-parity.mjs';
 
 let passed = 0, failed = 0;
@@ -154,6 +155,16 @@ test('a kart the server owns (carried back, knocked out) is loaded as is; a grem
   pr.onServer({ ...me0, s: 5, x: 5, z: 5 }, 13, 30); assert.ok(pr.serverOwned);
   pr.onServer({ ...me0, s: 7, x: 5, z: 5 }, 14, 40); assert.ok(!pr.serverOwned); assert.equal(pr.kart.state, 'gremlin');
   pr.onServer({ ...me0, s: 5, x: 5, z: 5 }, 16, 60); assert.ok(pr.serverOwned);
+});
+test('the natural ice outline matches the C# PopOutline (golden values of PopOutlineTests) and stays within 9 % of the disc', () => {
+  const s = popOutlineSeed(21, 0); near(s, 4.133, 1e-9);
+  near(popOutline(s, 0), 0.949113, 1e-5); near(popOutline(s, 1), 1.033572, 1e-5); near(popOutline(s, 2.5), 0.953183, 1e-5); near(popOutline(s, 4), 1.020827, 1e-5);
+  near(popOutline(7.3, 1), 0.986636, 1e-5); near(popOutline(3.1, 5), 0.964624, 1e-5);
+  for (let i = 0; i < 360; i++) assert.ok(Math.abs(popOutline(s, i * Math.PI / 180) - 1) <= 0.09);
+  // the ice zones are lobed in the sim (PopOutline.ZoneContains): a lobe and a bay of iceE
+  near(popOutline(s, 73 * Math.PI / 180, OUTLINE_ZONE_K), 1.145736, 1e-5); near(popOutline(s, 156 * Math.PI / 180, OUTLINE_ZONE_K), 0.820436, 1e-5);
+  const iceE = MODEL.zones.find((z) => z.id === 'iceE'), at = (deg, d) => [iceE.x + Math.sin(deg * Math.PI / 180) * d, iceE.z - Math.cos(deg * Math.PI / 180) * d];
+  assert.ok(zoneContains(iceE, ...at(73, iceE.r * 1.1)) && !zoneContains(iceE, ...at(156, iceE.r * 0.9)));
 });
 if (process.argv.includes('--report')) for (const [l, s, r] of report) console.log(JSON.stringify({ net: l, scenario: s, shownVsServer: { mean: +r.mean.toFixed(3), p95: +r.p95.toFixed(3), max: +r.max.toFixed(3) }, replayMiss: r.miss }));
 
