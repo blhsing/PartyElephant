@@ -80,7 +80,7 @@ export function makeDrive(mg, helpers = {}) {
   const practice = h('div.ra-practice', rulesBtn, readyBtn);
   let rules = null;
   const root = h('div.ra-root', stage, over, zoneL, zoneR,
-    h('div.ra-hud', posEl, lapEl, h('div.ra-topbtns', gearBtn, slowHint), banner, practice, meter, items.el, count, finishEl, diag),
+    h('div.ra-hud', posEl, lapEl, h('div.ra-topbtns', gearBtn, slowHint), h('div.ra-topmid', banner, practice), meter, items.el, count, finishEl, diag),
     card);
   root.setAttribute('data-scheme', 'drive');
   const el = h('div.screen.play.ra-screen', { 'data-scheme': 'drive' }, root);

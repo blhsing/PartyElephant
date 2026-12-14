@@ -758,14 +758,18 @@ html.drive-on body { background: #CFE6FF; }
 .ra-topbtns { position: absolute; left: 10px; top: 98px; display: flex; gap: 8px; pointer-events: auto; }
 .ra-mini { display: inline-flex; align-items: center; gap: 6px; height: 38px; min-width: 38px; padding: 0 8px; border-radius: 19px; border: 3px solid var(--ink); background: var(--cream); color: var(--ink); font-weight: 600; font-size: 13px; box-shadow: inset 0 -4px 0 rgba(58, 35, 72, .16); }
 .ra-mini .ic { width: 22px; height: 22px; }
-.ra-banner { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); max-width: 44%; padding: 5px 16px; border-radius: 20px; border: 3px solid var(--ink); background: var(--ink); color: #fff; font-weight: 700; font-size: 19px; text-align: center; line-height: 1.2; display: none; }
+/* top middle: the banner with the practice buttons under it, in the gap between the left HUD and the top-right item cluster (never over the slots or the talent dial) */
+.ra-topmid { position: absolute; top: 8px; left: var(--mid-l, 128px); right: var(--mid-r, 178px); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.ra-topmid.po-mid { --mid-l: 162px; --mid-r: 244px; }
+.ra-banner { max-width: 100%; padding: 4px 14px; border-radius: 20px; border: 3px solid var(--ink); background: var(--ink); color: #fff; font-weight: 700; font-size: 17px; text-align: center; line-height: 1.2; display: none; }
 .ra-banner.show { display: block; }
 .ra-banner.bad { background: var(--red); animation: ra-blink .5s steps(2) infinite; } .ra-banner.warn { background: var(--orange); color: var(--ink); } .ra-banner.good { background: var(--pine); } .ra-banner.info { background: var(--ink); }
 .ra-banner .slot { vertical-align: middle; margin: -4px 4px -2px -6px; }
 @keyframes ra-blink { 50% { filter: brightness(1.35); } }
 .ra-root.wrong .ra-stage::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 8px var(--red), inset 0 0 60px 10px rgba(242, 54, 75, .5); pointer-events: none; }
-.ra-practice { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); display: flex; gap: 10px; pointer-events: auto; }
-.ra-practice .btn { min-height: 44px; font-size: 16px; padding: 4px 14px 8px; }
+.ra-practice { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 10px; pointer-events: auto; }
+.ra-practice .btn { min-height: 42px; font-size: 16px; padding: 4px 14px 8px; }
+.ra-root.narrow .ra-banner { font-size: 15px; padding: 3px 12px; } .ra-root.narrow .ra-practice .btn { min-height: 40px; font-size: 15px; padding: 3px 10px 7px; }
 .ra-meter { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(34%, 260px); display: grid; gap: 3px; justify-items: center; }
 .ra-bar { position: relative; width: 100%; height: 16px; border-radius: 9px; border: 3px solid var(--ink); background: rgba(58, 35, 72, .55); overflow: hidden; }
 .ra-fill { position: absolute; inset: 0; background: linear-gradient(90deg, var(--pine), var(--gold)); transform-origin: 0 50%; transform: scaleX(0); }

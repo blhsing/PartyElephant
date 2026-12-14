@@ -84,7 +84,7 @@ export function makePop(mg, helpers = {}) {
   const practice = h('div.ra-practice', rulesBtn, readyBtn);
   let rules = null;
   const root = h('div.ra-root.po-root', stage, over, zoneL, zoneR,
-    h('div.ra-hud', balEl, placeEl, timeEl, zoneChip, h('div.ra-topbtns.po-topbtns', gearBtn, slowHint), banner, practice, fxRow, inflateBar, meter, items.el, zoneArrow, shakeEl, count, outEl, diag),
+    h('div.ra-hud', balEl, placeEl, timeEl, zoneChip, h('div.ra-topbtns.po-topbtns', gearBtn, slowHint), h('div.ra-topmid.po-mid', banner, practice), fxRow, inflateBar, meter, items.el, zoneArrow, shakeEl, count, outEl, diag),
     card);
   root.setAttribute('data-scheme', 'drive');
   const el = h('div.screen.play.ra-screen', { 'data-scheme': 'drive' }, root);

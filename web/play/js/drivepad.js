@@ -123,6 +123,7 @@ export function makeLandscape(root, over) {
       const html = document.documentElement;
       html.classList.toggle('rot90', rot === 90); html.classList.toggle('rot270', rot === -90); html.classList.toggle('rot180', rot === 180);
       root.classList.toggle('rot', rot !== 0);
+      root.classList.toggle('narrow', t.width < 760);          // small phones (667x375): smaller banner and practice buttons
       const dpr = Math.min(devicePixelRatio || 1, 2);
       const cw = Math.round(over.clientWidth * dpr), ch = Math.round(over.clientHeight * dpr);
       if (!cw) key = '';                                        // not in the page yet: again next frame
