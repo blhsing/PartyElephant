@@ -2,7 +2,7 @@
 // round results, podium, finished, internet-provider flow.
 import { h, t, has, env, prefs, savePrefs, getLang, setLang, clamp } from './base.js';
 import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
-import { S, send, changed, players, playerById, slotOf, ranking, isMe, setBusy, demoRunning } from './store.js';
+import { S, send, changed, players, playerById, slotOf, tagOfSlot, ranking, isMe, setBusy, demoRunning } from './store.js';
 import { play, vibrate, applyVolumes, audioInfo, confetti, flash, loopSound, stopLoops, preloadSound } from './fx.js';
 import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './sensors.js';
 import { createController, needsMotion } from './controllers.js';
@@ -29,7 +29,7 @@ export function makeHeader(el) {
       const me = S.registered && S.you && !S.bye;
       const n = me ? slotOf(S.playerId) : 0;
       const quiet = !!S.bye || !!S.handoff || (!S.room && !env.dev); // not trying to connect: no connection badge
-      const s = [me, n, me && S.you.name, me && S.you.avatarId, me && S.you.points, me && S.you.rank, S.link, S.phase, getLang(), me && S.you.isProvider, quiet].join('|');
+      const s = [me, n, me && tagOfSlot(n), me && S.you.name, me && S.you.avatarId, me && S.you.points, me && S.you.rank, S.link, S.phase, getLang(), me && S.you.isProvider, quiet].join('|');
       if (s === sig) return;
       sig = s;
       const gear = iconBtn('gear', openSettings, t('settings.title'), 'gear');
@@ -524,7 +524,7 @@ function podiumBlock(r, top) {
     if (!p) { el.append(h('div.pod.empty')); return; }
     el.append(h('div.pod.p' + (i + 1) + (isMe(p.id) ? '.me' : ''),
       i === 0 && h('span.crown', icon('crown')),
-      avatarFull(p.avatarId), tag([p.isBot && icon('bot', 'tagbot'), h('b.name', p.name)]), h('div.step', h('b', String(i + 1)), h('span', t('common.points', { n: p.points || 0 })))));
+      avatarFull(p.avatarId), tag([slotMarker(slotOf(p.id), 24), p.isBot && icon('bot', 'tagbot'), h('b.name', p.name)]), h('div.step', h('b', String(i + 1)), h('span', t('common.points', { n: p.points || 0 })))));
   });
   void r;
   return el;

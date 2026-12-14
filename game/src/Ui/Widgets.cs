@@ -46,13 +46,14 @@ public static class Widgets
 
     /// <summary>Compact horizontal player tag: slot marker, portrait, name (gift-tag look).</summary>
     /// <param name="stretch">The chip fills the width it is given and the name takes the rest (shrinks, then ellipsis).</param>
-    public static PanelBox PlayerChip(PlayerView p, int slot, int fontSize = 30, bool marker = true, float maxNameWidth = 0, bool stretch = false)
+    /// <param name="tag">The badge's tag when it is not the live game's (a past game's record).</param>
+    public static PanelBox PlayerChip(PlayerView p, int slot, int fontSize = 30, bool marker = true, float maxNameWidth = 0, bool stretch = false, string? tag = null)
     {
         float h = fontSize * 1.5f;
         var chip = new PanelBox().Fill(Pal.Snow, Pal.Cream).Radius(h * 0.45f).Border(4, p.Left ? Pal.InkSoft : Pal.Slot(slot).Darker(0.35f)).Ring(0).Shadow(6, 4, 0.25f);
         chip.SetPad(8, 5, 18, 5);
         var row = Kit.H(8);
-        if (marker) row.AddChild(new SlotMarker(slot, h));
+        if (marker) row.AddChild(new SlotMarker(slot, h) { Tag = tag });
         row.AddChild(Picture(Kit.Portrait(p.AvatarId), h, 0.2f, p.Left));
         // names shrink to fit maxNameWidth (FitLabel, down to 60 %) instead of being cut off
         Label name = stretch ? Kit.Name(p.Name, fontSize, p.Left ? Pal.InkSoft : Pal.Ink).Expand()

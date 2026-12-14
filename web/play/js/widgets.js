@@ -1,5 +1,7 @@
 // Party Elephant phone page: icons, candy buttons, avatar tiles, slot markers, sheets, toasts.
 import { h, t, env, prefs, getLang } from './base.js';
+import { tagOfSlot } from './store.js';
+import { isGlyph, isEmoji, clusters } from './maptags.js';
 
 const INK = '#3A2348';
 const S = `stroke="${INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"`;
@@ -78,15 +80,56 @@ export function slotInfo(n) {
     shape: SHAPE_ORDER[((n - 1) + 2 * tone) % 6], textOn: whiteText ? '#FFFFFF' : INK,
   };
 }
-/** Marker: shape in the slot colour carrying the slot number. */
-export function slotMarker(n, size = 28) {
+/** Where the tag sits in each shape (viewBox 64): font size for a single glyph (Chinese character, kana, emoji) / two letters / one letter or digit, the centre
+ *  line, the widest the text may be. The TV's BadgeText (game/src/Ui/PlayerTags.cs) uses the same proportions. */
+const TAG_LAYOUT = {
+  circle: { cjk: 31, two: 25, one: 29, cy: 32, w: 43 },
+  triangle: { cjk: 23.5, two: 18.5, one: 22, cy: 39, w: 30 },
+  square: { cjk: 30, two: 25, one: 29, cy: 32, w: 42 },
+  diamond: { cjk: 26, two: 22, one: 25, cy: 32, w: 34 },
+  star: { cjk: 26, two: 21, one: 24, cy: 34.5, w: 36 },
+  heart: { cjk: 27, two: 22, one: 25.5, cy: 30, w: 38 },
+};
+const glyphW = (ch) => (isGlyph(ch) ? 1 : /[WM]/.test(ch) ? 0.92 : /[IJ1]/.test(ch) ? 0.42 : 0.66);
+const EMOJI_FONTS = "'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+/** Marker: shape in the slot colour carrying the player's tag (store.js tagOfSlot: one glyph such as a Chinese character or an emoji, or two characters, the same as on the
+ *  TV; the slot number when there is no game). `tag` overrides it. Too small for its tag, the badge grows (up to a quarter) instead. */
+export function slotMarker(n, size = 28, tag = null) {
   const s = slotInfo(n);
+  const text = String(tag ?? tagOfSlot(s.n) ?? s.n);
+  const L = TAG_LAYOUT[s.shape];
+  const parts = clusters(text);
+  const glyph = parts.length === 1 && isGlyph(text);
+  const emoji = glyph && isEmoji(text);           // drawn in its own colours, a little smaller so it stays inside the shape
+  let fs = glyph ? (emoji ? L.cjk * 0.9 : L.cjk) : parts.length > 1 ? L.two : L.one;
+  const grow = Math.min(1.25, Math.max(1, (8.5 * 64) / (fs * size)));     // the tag stays 8.5 css px or more
+  const est = parts.reduce((a, ch) => a + glyphW(ch), 0) * fs;
+  const squeeze = !emoji && est > L.w ? ` textLength="${L.w}" lengthAdjust="spacingAndGlyphs"` : '';
+  const white = s.textOn !== INK;
   const pattern = s.tone === 1
     ? `<g fill="#fff" opacity=".8"><circle cx="20" cy="22" r="3"/><circle cx="44" cy="22" r="3"/><circle cx="20" cy="44" r="3"/><circle cx="44" cy="44" r="3"/></g>` : '';
-  const el = h('span.slot', { style: { width: size + 'px', height: size + 'px' }, title: '#' + s.n });
-  el.innerHTML = `<svg viewBox="0 0 64 64"><g fill="${s.color}" stroke="${INK}" stroke-width="5" stroke-linejoin="round">${SHAPES[s.shape]}</g>${pattern}` +
-    `<text x="32" y="${s.shape === 'triangle' ? 47 : 42}" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="${s.n > 9 ? 24 : 28}" fill="${s.textOn}">${s.n}</text></svg>`;
+  const el = h('span.slot', { style: { width: size + 'px', height: size + 'px' }, title: text });
+  el.innerHTML = `<svg viewBox="0 0 64 64"><g${grow > 1 ? ` transform="translate(32 32) scale(${grow.toFixed(3)}) translate(-32 -32)"` : ''}>` +
+    `<g fill="${s.color}" stroke="${INK}" stroke-width="5" stroke-linejoin="round">${SHAPES[s.shape]}</g>${pattern}` +
+    (emoji
+      ? `<text x="32" y="${(L.cy + fs * 0.36).toFixed(1)}" text-anchor="middle" font-family="${EMOJI_FONTS}" font-size="${fs}">${esc(text)}</text></g></svg>`
+      : `<text x="32" y="${(L.cy + fs * 0.36).toFixed(1)}" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="${fs}"${squeeze}` +
+    ` fill="${s.textOn}" stroke="${white ? INK : s.color}" stroke-width="${(fs * (white ? 0.24 : 0.2)).toFixed(1)}" stroke-linejoin="round" paint-order="stroke">${esc(text)}</text></g></svg>`);
   return el;
+}
+/** The marker as an image for a canvas (kart tags over the 3D view, the 2D fallback), cached per slot and tag. */
+const markerImages = new Map();
+export function slotMarkerImage(n) {
+  const key = n + '|' + (tagOfSlot(n) ?? '');
+  let im = markerImages.get(key);
+  if (im) return im;
+  const svg = slotMarker(n, 64).querySelector('svg');
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', '64'); svg.setAttribute('height', '64');
+  im = new Image();
+  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.outerHTML.replace(/font-family="Fredoka,sans-serif"/g, 'font-family="sans-serif"'));
+  markerImages.set(key, im);
+  return im;
 }
 
 // ---------------------------------------------------------------- avatars

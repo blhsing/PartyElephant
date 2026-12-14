@@ -271,7 +271,8 @@ public partial class PopView
             case HlKind.Steal: title = I18n.T("mgScenes.hl.steal", ("a", a.Name)); sub = b?.Name; break;
             case HlKind.BalloonPop: title = I18n.T("mgScenes.pop.popLoses", ("a", a.Name), ("b", b?.Name ?? "")); break;
         }
-        if (title is not null) _ov.ShowLowerThird(title, sub ?? "", col, a.Seat);
+        // the badge belongs to the player the headline is about: the one who lost the balloon, for a pop
+        if (title is not null) _ov.ShowLowerThird(title, sub ?? "", col, ev.Kind == HlKind.BalloonPop && b is not null ? b.Seat : a.Seat);
     }
 
     // ------------------------------------------------------------------ the replay on screen
@@ -519,6 +520,7 @@ public partial class PopView
             _ov.ReplayLabel = _ov.ReelMode ? I18n.T("mgScenes.hl.reel") : I18n.T("mgScenes.hl.replay");
             var a = Find(ev.Actor);
             _ov.ReplayDetail = HlLabel(ev.Kind) + (a is null ? "" : " - " + a.Name);
+            _ov.ReplaySeat = a?.Seat ?? -1;
             _ov.ReplaySpeed = (float)seg.Speed.At(_rd.ClipTime, ev.Time);
             _ov.ReplayProgress = _rd.Progress;
             _ov.SpeedLines = 0;

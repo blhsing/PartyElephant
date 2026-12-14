@@ -7,7 +7,7 @@
 //     gremlin mode, the knock-out overlay; haptics from the changes between views
 // makePop(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
-import { icon, sheet, btn, slotInfo, slotMarker } from './widgets.js';
+import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage } from './widgets.js';
 import { S, send, slotOf, playerById, changed } from './store.js';
 import { motion, requestMotion, probeMotion } from './sensors.js';
 import { SantaState } from './santa.js';
@@ -30,17 +30,7 @@ const onKeyDown = (e) => { if (e.target && e.target.closest && e.target.closest(
 const onKeyUp = (e) => keys.delete(e.key.toLowerCase());
 const onBlur = () => keys.clear();
 
-const markerCache = new Map();
-function markerImg(n) {
-  let im = markerCache.get(n);
-  if (im) return im;
-  const svg = slotMarker(n, 64).querySelector('svg');
-  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', '64'); svg.setAttribute('height', '64');
-  im = new Image();
-  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.outerHTML.replace(/font-family="Fredoka,sans-serif"/g, 'font-family="sans-serif"'));
-  markerCache.set(n, im);
-  return im;
-}
+const markerImg = (n) => slotMarkerImage(n);   // shape + slot colour + the player's tag, as on the TV (widgets.js)
 const webglOk = () => {
   try { const c = document.createElement('canvas'); const g = c.getContext('webgl2') || c.getContext('webgl'); const x = g && g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!g; } catch { return false; }
 };
@@ -455,8 +445,8 @@ export function makePop(mg, helpers = {}) {
     if (ck !== fxRow.dataset.k) { fxRow.dataset.k = ck; fxRow.replaceChildren(...chips.map((c) => h('span.po-chip.' + c[0], t('pop.fx.' + c[0])))); }
     inflateBar.hidden = !(sm.inf > 0); if (sm.inf > 0) inflateBar.firstChild.style.transform = `scaleX(${sm.inf.toFixed(3)})`;
     // banner: the most urgent line
-    let text = '', cls = '';
-    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; } else
+    let text = '', cls = '', who = null;
+    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); if (wp) who = st.win; text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; } else
     if (sm.s === 5 || sm.s === 6) { /* out: the overlay says it */ } else
     if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; }
     else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; }
@@ -470,7 +460,7 @@ export function makePop(mg, helpers = {}) {
     else if (sm.b === 1) { text = t('pop.lastBalloon'); cls = 'bad'; }
     else if (S.phase !== 'playing' && S.fb && S.fb.hint) { text = t(S.fb.hint); cls = 'info'; }
     if (sm.s !== 7) st.gremSince = 0;
-    if (text !== banner.dataset.t) { banner.dataset.t = text; banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
+    if (text !== banner.dataset.t) { banner.dataset.t = text; if (who != null) banner.replaceChildren(slotMarker(slotOf(who), 24), ' ' + text); else banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
     root.classList.toggle('wrong', sm.sk > 0 || sm.zw >= 0 || (sm.wn & 1) !== 0);
     shakeEl.hidden = !(sm.sk > 0); root.classList.toggle('shaking', sm.sk > 0);
     // the knock-out overlay and the final placement

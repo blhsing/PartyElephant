@@ -194,18 +194,7 @@ public partial class PopHud : Control
         ci.DrawRect(new Rect2(kc + new Vector2(r * 0.15f, -r * 0.3f), new Vector2(r * 0.14f, r * 0.6f)), new Color(Mg.Gold, alpha));
     }
 
-    private void Badge(Vector2 c, float rad, int seat)
-    {
-        var slot = Mg.SlotColor(seat);
-        MgNameTag.DrawMarker(this, Mg.SlotMarker(seat), c, rad, slot, Mg.Ink, Mg.SlotTone(seat));
-        string num = (seat + 1).ToString();
-        int ns = Math.Max(10, (int)(rad * 0.84f));
-        var nsz = Mg.Font.GetStringSize(num, HorizontalAlignment.Left, -1, ns);
-        bool white = Mg.SlotTextWhite(seat);
-        var np = new Vector2(c.X - nsz.X / 2, c.Y + Mg.Font.GetAscent(ns) - Mg.Font.GetHeight(ns) / 2 + 1);
-        if (white) DrawStringOutline(Mg.Font, np, num, HorizontalAlignment.Left, -1, ns, 3, new Color(Mg.Ink, 0.85f));
-        DrawString(Mg.Font, np, num, HorizontalAlignment.Left, -1, ns, white ? Colors.White : Mg.Ink);
-    }
+    private void Badge(Vector2 c, float rad, int seat) => MgBadge.Draw(this, c, rad, seat);
 
     // ------------------------------------------------------------------ main draw
 

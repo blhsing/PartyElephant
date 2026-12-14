@@ -78,8 +78,9 @@ public partial class MgNameTag : Control
         Measure();
     }
 
-    /// <summary>Badge diameter: 40 design px or more (the art review's TV-distance minimum), a quarter more than the name.</summary>
-    private float MarkerSize => Marker ? Mathf.Max(40, TextSize * 1.25f) : 0;
+    /// <summary>Badge diameter: 40 design px or more (the art review's TV-distance minimum), a quarter more than the name; a little
+    /// more in a shape where the player's tag would be under 15 px (MgBadge.Radius).</summary>
+    private float MarkerSize => Marker ? 2 * MgBadge.Radius(Slot, Mathf.Max(40, TextSize * 1.25f) / 2, 15) : 0;
     private const float Frame = 7;      // 3 px plum outline + 4 px slot-colour border
 
     private void Measure()
@@ -186,22 +187,9 @@ public partial class MgNameTag : Control
         }
         else DrawStyle(inner, bg, r - Frame);
         float ms = MarkerSize;
-        // numbered badge, pinned over the left end of the tag (left out on name-only tags)
+        // the player's badge (shape + slot colour + tag), pinned over the left end of the tag (left out on name-only tags)
         if (Marker)
-        {
-            var mc = new Vector2(h / 2, h / 2);
-            int shape = Mg.SlotMarker(Slot);
-            DrawMarker(this, shape, mc, ms * 0.5f, slot, ink, Mg.SlotTone(Slot));
-            string num = (Slot + 1).ToString();
-            int ns = (int)Mathf.Round(ms * (num.Length > 1 ? 0.55f : 0.65f));      // 26 px in the 40 px badge
-            var nsz = Mg.Font.GetStringSize(num, HorizontalAlignment.Left, -1, ns);
-            bool white = Dimmed || Mg.SlotTextWhite(Slot);
-            Color numCol = white ? Colors.White : Mg.Ink;
-            Vector2 off = shape == 1 ? new Vector2(0, ms * 0.1f) : shape == 5 ? new Vector2(0, -ms * 0.03f) : Vector2.Zero;
-            var np = mc + off + new Vector2(-nsz.X / 2, Mg.Font.GetAscent(ns) - Mg.Font.GetHeight(ns) / 2 + 0.5f);
-            if (white) DrawStringOutline(Mg.Font, np, num, HorizontalAlignment.Left, -1, ns, Mathf.Max(3, ns / 7), new Color(Mg.Ink, 0.85f));
-            DrawString(Mg.Font, np, num, HorizontalAlignment.Left, -1, ns, numCol);
-        }
+            MgBadge.Draw(this, new Vector2(h / 2, h / 2), ms * 0.5f, Slot, 1, slot, Dimmed, 0, ink);
         // name (fades out while the tag shrinks to its badge)
         float fade = 1 - Mathf.Clamp(_k * 2.2f, 0, 1);
         if (fade > 0.01f && PlayerName.Length > 0)

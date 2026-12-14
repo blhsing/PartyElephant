@@ -3,7 +3,8 @@ using Godot;
 
 namespace PartyElephant.Game.Ui;
 
-/// <summary>Player slot marker (docs/DESIGN.md §6): slot colour + one of six shapes + the slot number.</summary>
+/// <summary>Player slot marker (docs/DESIGN.md §6): slot colour + one of six shapes + the player's tag (PlayerTags; the seat number
+/// when there is no session).</summary>
 public partial class SlotMarker : Control
 {
     private int _slot;
@@ -21,16 +22,20 @@ public partial class SlotMarker : Control
     public SlotMarker() : this(0) { }
 
     public int Slot { get => _slot; set { _slot = value; QueueRedraw(); } }
+    /// <summary>The tag to show instead of the live game's (a past game's record); null = PlayerTags.</summary>
+    public string? Tag { get; set; }
 
-    public override void _Draw() => Draw(this, new Rect2(Vector2.Zero, Size), _slot, ShowNumber);
+    public override void _Draw() => Draw(this, new Rect2(Vector2.Zero, Size), _slot, ShowNumber, Tag);
 
-    public static void Draw(CanvasItem ci, Rect2 rect, int slot, bool number = true)
+    public static void Draw(CanvasItem ci, Rect2 rect, int slot, bool number = true, string? tag = null)
     {
         float r = Math.Min(rect.Size.X, rect.Size.Y) / 2f;
         var c = rect.GetCenter();
         var col = Pal.Slot(slot);
-        float ink = Math.Max(2.5f, r * 0.16f);
         int shape = Pal.Shape(slot);
+        // a small marker grows a little (up to a fifth) rather than shrinking its tag below 15 px
+        if (number) r = Math.Min(r * 1.2f, Math.Max(r, BadgeText.MinRadius(shape, tag ??= PlayerTags.Label(slot), 15) * 1.12f));
+        float ink = Math.Max(2.5f, r * 0.16f);
         var pts = ShapePoints(shape, c, r - ink * 0.6f);
         // white sticker edge, ink outline, fill
         Outline(ci, pts, Pal.Snow, ink * 2.6f);
@@ -43,11 +48,9 @@ public partial class SlotMarker : Control
                 ci.DrawCircle(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r * 0.52f, r * 0.07f, new Color(1, 1, 1, 0.75f), true, -1, true);
             }
         if (!number) return;
-        string text = (slot + 1).ToString();
-        int fs = (int)(r * (text.Length > 1 ? 0.92f : 1.08f));
-        var off = shape == 1 ? new Vector2(0, r * 0.16f) : shape == 5 ? new Vector2(0, -r * 0.06f) : Vector2.Zero;
+        // the player's tag (PlayerTags: a Chinese character or two letters, unique in the game), laid out for the shape
         var tc = Pal.TextOn(slot);
-        Kit.DrawTextCentered(ci, Fonts.Black, c + off, text, fs, tc, tc == Pal.Snow ? Math.Max(3, fs / 5) : 0, Pal.Ink);
+        BadgeText.Draw(ci, Fonts.Black, shape, c, r - ink * 0.6f, tag ?? PlayerTags.Label(slot), tc == Pal.Snow, col, Pal.Ink, 1, Pal.Snow);
     }
 
     private static void Outline(CanvasItem ci, Vector2[] pts, Color col, float width)

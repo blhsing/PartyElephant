@@ -25,6 +25,8 @@ public partial class HighlightOverlay : Control
     // ---- replay stamp
     public bool ReplayOn;
     public string ReplayLabel = "", ReplayDetail = "";
+    /// <summary>Seat of the player the replay is about (their badge leads the detail line); -1 = none.</summary>
+    public int ReplaySeat = -1;
     /// <summary>Right edge of the replay stamp (design pixels, 1920 wide); a game with a wide clock pill in the middle moves it left.</summary>
     public float StampRight = 830;
     public float ReplaySpeed = 1;
@@ -162,14 +164,14 @@ public partial class HighlightOverlay : Control
         float slide = (1 - a) * 40;
         var font = Mg.Font;
         float tw = font.GetStringSize(_bug, HorizontalAlignment.Left, -1, 34).X;
-        float bw = tw + 44 + (_bugSeat >= 0 ? 44 : 0);
+        float bw = tw + 44 + (_bugSeat >= 0 ? 48 : 0);
         var r = new Rect2(w - 24 - bw + slide, 20, bw, 58);
         Box(r, new Color(_bugCol.Darkened(0.45f), 0.94f * a), 29, 4, new Color(Rim, a));
         float x = r.Position.X + 22;
         if (_bugSeat >= 0)
         {
-            MgNameTag.DrawMarker(this, Mg.SlotMarker(_bugSeat), new Vector2(x + 14, r.Position.Y + 29), 15, Mg.SlotColor(_bugSeat), Mg.Ink, Mg.SlotTone(_bugSeat));
-            x += 44;
+            MgBadge.Draw(this, new Vector2(x + 16, r.Position.Y + 29), 18, _bugSeat, a, minText: 14);
+            x += 48;
         }
         Text(_bug, new Vector2(x, r.Position.Y + 41), 34, new Color(Colors.White, a), 5);
     }
@@ -189,12 +191,7 @@ public partial class HighlightOverlay : Control
         float x = r.Position.X + 40;
         if (_ltSeat >= 0)
         {
-            MgNameTag.DrawMarker(this, Mg.SlotMarker(_ltSeat), new Vector2(x + 26, r.Position.Y + r.Size.Y / 2), 28, Mg.SlotColor(_ltSeat), Mg.Ink, Mg.SlotTone(_ltSeat));
-            string num = (_ltSeat + 1).ToString();
-            var nsz = font.GetStringSize(num, HorizontalAlignment.Left, -1, 28);
-            var np = new Vector2(x + 26 - nsz.X / 2, r.Position.Y + r.Size.Y / 2 + font.GetAscent(28) - font.GetHeight(28) / 2 + 1);
-            if (Mg.SlotTextWhite(_ltSeat)) DrawStringOutline(font, np, num, HorizontalAlignment.Left, -1, 28, 3, new Color(Mg.Ink, 0.85f * a));
-            DrawString(font, np, num, HorizontalAlignment.Left, -1, 28, new Color(Mg.SlotTextWhite(_ltSeat) ? Colors.White : Mg.Ink, a));
+            MgBadge.Draw(this, new Vector2(x + 26, r.Position.Y + r.Size.Y / 2), 28, _ltSeat, a, minText: 20);
             x += 70;
         }
         float avail = r.Position.X + r.Size.X - x - 24;
@@ -215,7 +212,7 @@ public partial class HighlightOverlay : Control
         Text(_cardTop, new Vector2(x, r.Position.Y + 42), 34, new Color(_cardCol, a), 5);
         if (_cardSeat >= 0)
         {
-            MgNameTag.DrawMarker(this, Mg.SlotMarker(_cardSeat), new Vector2(x + 28, r.Position.Y + 88), 28, Mg.SlotColor(_cardSeat), Mg.Ink, Mg.SlotTone(_cardSeat));
+            MgBadge.Draw(this, new Vector2(x + 28, r.Position.Y + 88), 28, _cardSeat, a, minText: 20);
             x += 76;
         }
         Text(Fit(_cardTitle, 56, r.Position.X + r.Size.X - x - 30), new Vector2(x, r.Position.Y + 102), 56, new Color(Mg.Cream, a), 7);
@@ -249,9 +246,11 @@ public partial class HighlightOverlay : Control
         if (det.Length > 0)
         {
             float dw = font.GetStringSize(det, HorizontalAlignment.Left, -1, 28).X;
-            var r2 = new Rect2(StampRight - (dw + 40), 104, dw + 40, 44);
+            float bx = ReplaySeat >= 0 ? 44 : 0;      // the badge of the player the replay is about, before the line
+            var r2 = new Rect2(StampRight - (dw + 40 + bx), 104, dw + 40 + bx, 44);
             Box(r2, new Color(Panel, 0.9f), 22, 3, Rim);
-            Text(det, new Vector2(r2.Position.X + 20, r2.Position.Y + 32), 28, Mg.Cream, 4);
+            if (ReplaySeat >= 0) MgBadge.Draw(this, new Vector2(r2.Position.X + 30, r2.Position.Y + 22), 17, ReplaySeat, minText: 14);
+            Text(det, new Vector2(r2.Position.X + 20 + bx, r2.Position.Y + 32), 28, Mg.Cream, 4);
         }
         // progress bar along the top edge
         DrawRect(new Rect2(0, 0, w * Mathf.Clamp(ReplayProgress, 0, 1), 6), new Color(col.Lightened(0.2f), 0.95f));

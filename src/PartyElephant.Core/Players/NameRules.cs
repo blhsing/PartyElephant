@@ -81,7 +81,7 @@ public static class NameRules
     }
 
     /// <summary>East-Asian Wide / Fullwidth characters and emoji.</summary>
-    private static bool IsWide(int cp) =>
+    public static bool IsWide(int cp) =>
         cp is >= 0x1100 and <= 0x115F            // Hangul Jamo
         or >= 0x2600 and <= 0x27BF                // misc symbols, dingbats (emoji)
         or >= 0x2E80 and <= 0x303E                // CJK radicals, punctuation
