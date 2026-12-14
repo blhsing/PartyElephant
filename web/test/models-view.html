@@ -70,8 +70,10 @@ if (game === 'rally') {
   // look at the locomotive from inside the ring: T0 = a fixed element clock, the camera ~17 m from the engine
   const T0 = +(q.get('t0') || 6), la = trainCarAngles(train.data, T0)[0], side = +(q.get('side') || 0.75), dist = +(q.get('d') || 17);
   const lx = Math.sin(la) * 58, lz = -Math.cos(la) * 58, ia = Math.atan2(-lx, lz) + side;           // inward, turned
-  const mx = lx + Math.sin(ia) * dist, mz = lz - Math.cos(ia) * dist;
-  const psi = Math.atan2(lx - mx, -(lz - mz)) + (+q.get('yaw') || 0.3);
+  // ?at=x,z,psi: the camera kart stands there instead (e.g. ?at=31,8,0 behind the east boost strip)
+  const at = q.get('at') ? q.get('at').split(',').map(Number) : null;
+  const mx = at ? at[0] : lx + Math.sin(ia) * dist, mz = at ? at[1] : lz - Math.cos(ia) * dist;
+  const psi = at ? at[2] : Math.atan2(lx - mx, -(lz - mz)) + (+q.get('yaw') || 0.3);
   scene = (t) => {
     const ec = move ? T0 + t : T0;
     const fx = Math.sin(psi), fz = -Math.cos(psi), rx = Math.cos(psi), rz = Math.sin(psi);

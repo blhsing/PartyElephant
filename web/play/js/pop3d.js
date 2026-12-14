@@ -247,7 +247,7 @@ export function buildArenaGeo(model, detail = 1) {
   for (const rt of model.elements) {
     const e = rt.data, y = rt.y + 0.04;
     switch (e.kind) {
-      case 'boostStrip': rectDecal(g, e, y, col(shade(P.boost, 0.9))); chevrons(g, e, y + 0.02, col(P.white), e.values.dir ?? 1); break;
+      case 'boostStrip': rectDecal(g, e, y, col(hex('34403A'))); chevrons(g, e, y + 0.02, col(hex('3CF06E')), e.values.dir ?? 1); break;      // green chevrons on dark asphalt
       case 'slowStrip': rectDecal(g, e, y, col(hex('9A6A3C'))); rectDecal(g, { ...e, hx: e.hx * 0.7, hz: e.hz * 0.7 }, y + 0.02, col(hex('C98A5A'))); break;
       case 'launchPad': rectDecal(g, e, y + 0.02, col(hex('FF8A1F'))); chevrons(g, { ...e, hx: e.hx * 0.7 }, y + 0.05, col(P.white), 1); break;
       case 'conveyor': rectDecal(g, e, y + 0.02, col(P.rail)); break;

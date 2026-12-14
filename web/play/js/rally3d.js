@@ -71,7 +71,7 @@ const TRAIL_COL = {
   dirt: [hex('76604A'), hex('8E7458'), hex('4E3E31')], snowmobile: [hex('DCE6F1'), hex('C7D4E4'), hex('B5C5D9')],
   creek: [hex('8D877D'), hex('726C64'), hex('6F6A63')], gravel: [hex('A09A90'), hex('857F76'), hex('8C867D')],
 };
-const CREEK_ICE = hex('8CC7EA'), FRESH = hex('F3F7FD'), BOOST_GLOW = hex('FFC24A'), BOOST_CORE = hex('FFF0B8');
+const CREEK_ICE = hex('8CC7EA'), FRESH = hex('F3F7FD'), BOOST_GLOW = hex('3CF06E'), BOOST_CORE = hex('B8FFCC');      // boost pads: green chevrons and rim
 // how far a surface zone's natural edge wanders (m), its noise scale along / across (m) and the wet ring where it melts onto asphalt (m)
 const ZONE_LOOK = { 1: [2, 0.95, 3.2, 1], 2: [2, 0.95, 3.2, 1], 3: [1.7, 1.5, 1.3, 1.4], 4: [0.6, 0.9, 0.9, 0], 7: [1.3, 1.1, 1.2, 1.2], 8: [1.5, 1.3, 1.6, 1.6], 9: [0.9, 0.9, 0.9, 0], 10: [0.7, 0.8, 0.8, 0], 0: [1, 1.2, 1.2, 0], 11: [1.2, 1.2, 1.2, 0] };
 const hash01 = (x, y, s) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h & 0xffffff) / 16777215; };
