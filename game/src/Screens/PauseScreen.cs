@@ -10,9 +10,11 @@ namespace PartyElephant.Game.Screens;
 /// <summary>
 /// Pause overlay: why the game is paused, which players it is waiting for (with a Kick button each), Resume and
 /// host-menu buttons, and the 3-2-1 countdown when the game is about to continue.
-/// When the only reason is players adjusting their phone settings (PauseReason.PhoneSettings), a calmer variant:
-/// "Waiting for {name}" with their live avatars, when the game continues by itself, and whether the other players may
-/// skip the wait; the host's Resume becomes "Don't wait". The music is ducked while paused.
+/// When the only reasons are players adjusting their phone settings (PauseReason.PhoneSettings) or their graphics in a
+/// kart game (PauseReason.GraphicsAdjust), a calmer variant: "Waiting for {name}" with their live avatars and what each
+/// is doing, when the game continues by itself, and whether the other players may skip the wait; the host's Resume
+/// becomes "Don't wait" (hidden when only graphics adjustments hold the game: those end with the players' Ready or
+/// after a minute). The music is ducked while paused.
 /// </summary>
 [Screen(ScreenKeys.Pause)]
 public partial class PauseScreen : PeScreen
@@ -104,7 +106,9 @@ public partial class PauseScreen : PeScreen
         if (Session is { } s) OnSession(s);
     }
 
-    private static bool IsPhone(PauseReason r) => r is PauseReason.PhoneDisconnected or PauseReason.PhoneHidden or PauseReason.PhoneSettings;
+    private static bool IsPhone(PauseReason r) => r is PauseReason.PhoneDisconnected or PauseReason.PhoneHidden or PauseReason.PhoneSettings or PauseReason.GraphicsAdjust;
+    /// <summary>A player adjusting something on their phone: no reason to kick, shown in the calm variant.</summary>
+    private static bool IsAdjusting(PauseReason r) => r is PauseReason.PhoneSettings or PauseReason.GraphicsAdjust;
 
     public override void OnSession(SessionView s)
     {
@@ -119,14 +123,16 @@ public partial class PauseScreen : PeScreen
         _resumeAt = -1;
         _shown = -1;
 
-        var settings = s.PauseReasons.Where(r => r.Reason == PauseReason.PhoneSettings).ToList();
+        var settings = s.PauseReasons.Where(r => IsAdjusting(r.Reason)).ToList();
         bool mode = settings.Count > 0 && settings.Count == s.PauseReasons.Count;
+        bool gfxOnly = mode && settings.All(r => r.Reason == PauseReason.GraphicsAdjust);
         // structure only (time and skip lines change every second without rebuilding the live avatars)
         string sig = mode + "|" + string.Join('|', s.PauseReasons.Select(r => $"{r.Reason}{r.PlayerId}" + (mode ? "" : $"{r.SecondsLeft}"))) + "|" +
                      string.Join(',', s.Players.Select(p => $"{p.Id}{p.Left}{p.Connected}{p.Hidden}{p.Name}{p.AvatarId}")) + I18n.Language;
         if (sig == _sig) { UpdateSettingsLines(settings); return; }
         _sig = sig;
         _settingsMode = mode;
+        _resume.Visible = !gfxOnly; // graphics adjustments end with the players' Ready or the minute, not the host
         _reasons.Visible = !mode;
         _settingsBox.Visible = mode;
         Kit.Clear(_reasons);
@@ -135,22 +141,33 @@ public partial class PauseScreen : PeScreen
 
         if (mode)
         {
-            var who = settings.Select(r => Players.Find(s, r.PlayerId)).Where(p => p is not null).Select(p => p!).ToList();
+            var who = settings.Select(r => (r, p: Players.Find(s, r.PlayerId))).Where(x => x.p is not null).Select(x => (x.r, p: x.p!)).ToList();
             _title.FontSize = 92;
-            _title.Text = who.Count == 1 ? T("pause.settings.title1", ("name", who[0].Name)) : T("pause.settings.titleN", ("n", who.Count));
+            _title.Text = who.Count == 1 ? T("pause.settings.title1", ("name", who[0].p.Name)) : T("pause.settings.titleN", ("n", who.Count));
             float face = who.Count <= 1 ? 190 : who.Count == 2 ? 160 : 120;
             float nameW = who.Count <= 1 ? 520 : who.Count == 2 ? 360 : 240;
-            foreach (var p in who.Take(4))
+            foreach (var (r, p) in who.Take(4))
             {
                 var tile = Widgets.LiveFace(p.AvatarId, face, out _, Situation.Waiting);
                 var name = Kit.Name(p.Name, 40, Pal.Slot(slots.GetValueOrDefault(p.Id)).Darker(0.35f), nameW, HorizontalAlignment.Center);
-                var doing = Kit.Text(T("pause.settings.doing"), 26, Pal.InkSoft, false, 0, null, HorizontalAlignment.Center);
+                bool gfx = r.Reason == PauseReason.GraphicsAdjust;
+                var doing = Kit.Text(T(gfx ? "pause.gfx.doing" : "pause.settings.doing"), 26, Pal.InkSoft, false, 0, null, HorizontalAlignment.Center);
                 var card = Kit.V(8, tile, name, doing);
+                if (gfx) // "not ready yet" chip under the name: the game waits for their Ready
+                {
+                    var chip = PanelBox.Chip(Pal.Gold, 12, 3);
+                    var chipRow = Kit.H(8, new Bubble("star", Pal.Pink, 34), Kit.Text(T("pause.gfx.notReady"), 24, Pal.Ink, true));
+                    chipRow.Alignment = BoxContainer.AlignmentMode.Center;
+                    chip.AddChild(chipRow);
+                    chip.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
+                    card.AddChild(chip);
+                }
                 card.Alignment = BoxContainer.AlignmentMode.Center;
                 _faces.AddChild(card);
             }
             if (who.Count > 4) _faces.AddChild(Kit.Text($"+{who.Count - 4}", 44, Pal.InkSoft, true));
-            _hint.Text = T("pause.settings.hint");
+            bool anyGfx = settings.Any(r => r.Reason == PauseReason.GraphicsAdjust);
+            _hint.Text = T(gfxOnly ? "pause.gfx.hint" : anyGfx ? "pause.gfx.hintMixed" : "pause.settings.hint");
             _resume.Text = T("pause.dontWait");
             _hint.Visible = true;
             UpdateSettingsLines(settings);
@@ -171,6 +188,7 @@ public partial class PauseScreen : PeScreen
                 PauseReason.PhoneDisconnected => ("wifiOff", Pal.Tangerine),
                 PauseReason.PhoneHidden => ("eye", Pal.Gold),
                 PauseReason.PhoneSettings => ("gear", Pal.Ice),
+                PauseReason.GraphicsAdjust => ("star", Pal.Pink),
                 PauseReason.HostUnfocused => ("info", Pal.Ice),
                 _ => ("pause", Pal.Grape),
             };
@@ -182,7 +200,7 @@ public partial class PauseScreen : PeScreen
                 string name = p.Name;
                 row.AddChild(Widgets.PlayerChip(p, slots.GetValueOrDefault(p.Id), 28, true, 240));
                 row.AddChild(Kit.Wrap(T(key.Replace("pause.reason.", "pause.short."), ("time", Kit.Time(r.SecondsLeft ?? 0))), 28, Pal.Ink));
-                if (r.Reason != PauseReason.PhoneSettings) // adjusting settings is no reason to kick anyone
+                if (!IsAdjusting(r.Reason)) // adjusting settings or graphics is no reason to kick anyone
                 {
                     var kick = new CandyButton(T("pause.kick"), Candy.Danger, 26, "door", () =>
                         Modal.Confirm(this, T("pause.kick"), T("pause.kickConfirm", ("name", name)), T("pause.kick"), () => Client.Kick(id), Candy.Danger, null, "door"));
@@ -202,7 +220,7 @@ public partial class PauseScreen : PeScreen
         if (!_settingsMode || settings.Count == 0) return;
         int left = settings.Min(r => r.SecondsLeft ?? 0);
         _autoLabel.Text = T("pause.settings.auto", ("time", Kit.Time(left)));
-        bool skip = settings.Any(r => r.CanSkip);
+        bool skip = settings.Any(r => r.CanSkip); // only settings sheets can be skipped, never a graphics adjustment
         _skipLabel.Text = T("pause.settings.skip");
         _skipLabel.Visible = skip;
     }

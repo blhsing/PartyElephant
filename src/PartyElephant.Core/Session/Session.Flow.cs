@@ -30,6 +30,7 @@ public sealed partial class Session
             if (p.PauseWaived) continue;
             if (!p.Connected) list.Add(new(PauseReason.PhoneDisconnected, p.Id));
             else if (p.Hidden) list.Add(new(PauseReason.PhoneHidden, p.Id));
+            else if (HoldsForGfx(p)) list.Add(new(PauseReason.GraphicsAdjust, p.Id, GfxSecondsLeft())); // Session.GraphicsPause.cs
             else if (HoldsForSettings(p))
                 list.Add(new(PauseReason.PhoneSettings, p.Id, SettingsTicksLeft(p) is var left && left > 0 ? (left + SessionOptions.TickRate - 1) / SessionOptions.TickRate : 0,
                     p.SettingsTicks >= SessionOptions.Ticks(_opt.SettingsSkipSeconds)));
@@ -43,8 +44,9 @@ public sealed partial class Session
     /// itself. Practice, results, podium, white elephant and the lobby carry on (nothing there runs against the clock).</summary>
     private bool SettingsPausePhase => State.Phase is Phase.Countdown or Phase.Playing;
 
-    /// <summary>The player's open settings sheet holds the game now (connection and visibility reasons come first).</summary>
-    private bool HoldsForSettings(PlayerState p) => SettingsPausePhase && p.InSettings && !p.SettingsWaived && p.Connected && !p.Hidden && !p.PauseWaived;
+    /// <summary>The player's open settings sheet holds the game now (connection and visibility reasons come first; a
+    /// graphics adjustment of theirs stands for it, so its clock stops meanwhile).</summary>
+    private bool HoldsForSettings(PlayerState p) => SettingsPausePhase && p.InSettings && !p.SettingsWaived && p.Connected && !p.Hidden && !p.PauseWaived && !HoldsForGfx(p);
 
     /// <summary>Ticks until this opening stops holding the game: the per-opening limit or what is left of the round budget.</summary>
     private int SettingsTicksLeft(PlayerState p) =>
@@ -200,6 +202,7 @@ public sealed partial class Session
         }
 
         TickSettingsPause();
+        TickGraphicsPause();
         if (Paused)
         {
             if (st.ResumeTicks != 0) { st.ResumeTicks = 0; Touch(); }

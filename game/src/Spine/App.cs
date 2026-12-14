@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 using PartyElephant.Core;
 
@@ -59,6 +60,7 @@ public partial class App : Node
     public override void _Ready()
     {
         Engine.MaxFps = MaxFps;
+        RenderScale.Attach(GetTree().Root);
         if (Quitting) return;
         // GameClient is the next autoload: it exists after this frame's tree setup.
         Callable.From(LateInit).CallDeferred();
@@ -90,7 +92,9 @@ public partial class App : Node
         if (!_displayPrefsApplied)
         {
             _displayPrefsApplied = true;
+            if (s.Settings.Display.TryGetValue("resolution", out var res) && ParseResolution(res) is not null) Resolution = res;
             if (!Args.Windowed && s.Settings.Display.TryGetValue("fullscreen", out var fs) && fs == "false") ApplyWindowMode(false);
+            else ApplyResolution();
         }
     }
 
@@ -107,9 +111,8 @@ public partial class App : Node
         if (fullscreen)
         {
             if (!IsFullscreen) DisplayServer.WindowSetMode(DisplayServer.WindowMode.Fullscreen);
-            return;
         }
-        if (IsFullscreen || DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Maximized)
+        else if (IsFullscreen || DisplayServer.WindowGetMode() == DisplayServer.WindowMode.Maximized)
         {
             DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
             var screen = DisplayServer.ScreenGetUsableRect();
@@ -117,6 +120,73 @@ public partial class App : Node
             DisplayServer.WindowSetSize(size);
             DisplayServer.WindowSetPosition(screen.Position + (screen.Size - size) / 2);
         }
+        ApplyResolution();
+    }
+
+    // ---------------- resolution (settings.display["resolution"]: "native" or "WxH"; this computer's preference)
+
+    private static readonly Vector2I[] StandardResolutions =
+        [new(3840, 2160), new(3200, 1800), new(2560, 1440), new(1920, 1080), new(1600, 900), new(1280, 720), new(960, 540)];
+
+    /// <summary>The chosen resolution: "native" (default, the screen's own size) or "WxH".</summary>
+    public string Resolution { get; private set; } = "native";
+
+    /// <summary>The size of the screen the window is on.</summary>
+    public static Vector2I NativeSize => DisplayServer.ScreenGetSize(DisplayServer.WindowGetCurrentScreen());
+
+    /// <summary>"native" first, then the standard 16:9 sizes smaller than the screen.</summary>
+    public static string[] ResolutionChoices()
+    {
+        var n = NativeSize;
+        return ["native", .. StandardResolutions.Where(r => r.X <= n.X && r.Y <= n.Y && r != n).Select(r => $"{r.X}x{r.Y}")];
+    }
+
+    public static Vector2I? ParseResolution(string? id)
+    {
+        if (id is null) return null;
+        var p = id.Split('x');
+        return p.Length == 2 && int.TryParse(p[0], out int w) && int.TryParse(p[1], out int h) && w >= 320 && h >= 240 ? new Vector2I(w, h) : null;
+    }
+
+    /// <summary>
+    /// Full screen: the window always covers the whole screen (borderless), and the 3D picture is rendered at the
+    /// chosen resolution and scaled up to fill it, while text and the 2D overlays stay sharp at the screen's own
+    /// size. Windowed: the window takes the chosen size (fitted to the screen).
+    /// </summary>
+    public void ApplyResolution()
+    {
+        var native = NativeSize;
+        var target = ParseResolution(Resolution);
+        if (IsFullscreen)
+        {
+            RenderScale.SetTarget(target);   // 3D at the chosen size, FSR 1 up to the screen (RenderScale)
+            Log.Info("boot", $"resolution {Resolution} on a {native.X}x{native.Y} screen");
+        }
+        else
+        {
+            RenderScale.SetTarget(target);   // the window takes that size below, so the 3D renders 1:1
+            if (target is { } t && !Args.Windowed)
+            {
+                var screen = DisplayServer.ScreenGetUsableRect();
+                var size = new Vector2I(Math.Min(t.X, screen.Size.X), Math.Min(t.Y, screen.Size.Y));
+                DisplayServer.WindowSetSize(size);
+                DisplayServer.WindowSetPosition(screen.Position + (screen.Size - size) / 2);
+                Log.Info("boot", $"resolution {Resolution}: window {size.X}x{size.Y}");
+            }
+        }
+    }
+
+    /// <summary>Settings page: applies and remembers the resolution in settings.display["resolution"].</summary>
+    public void SetResolution(string id)
+    {
+        if (id != "native" && ParseResolution(id) is null) return;
+        Resolution = id;
+        ApplyResolution();
+        GameClient.Instance?.ChangeSettings(s =>
+        {
+            var d = new System.Collections.Generic.Dictionary<string, string>(s.Display) { ["resolution"] = id };
+            return s with { Display = d };
+        });
     }
 
     /// <summary>F11: toggles and remembers the choice in settings.display["fullscreen"].</summary>

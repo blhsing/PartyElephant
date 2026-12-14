@@ -138,7 +138,12 @@ public partial class Autoplay : Node
             if (t > 1.5 && Once("settings"))
             {
                 int rounds = Args.Int("rounds") ?? 2;
-                Do($"settings: rounds={rounds}", () => c.ChangeSettings(x => x with { Rounds = rounds, TimeLimitMinutes = null }));
+                // --autoplay-games=a,b limits the demo's minigames too (e.g. a Pop-only demo for the frame-rate checks)
+                var games = (Args.Value("autoplay-games") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                Do($"settings: rounds={rounds} games={(games.Length > 0 ? string.Join(',', games) : "as set")}", () => c.ChangeSettings(x => x with
+                {
+                    Rounds = rounds, TimeLimitMinutes = null, Minigames = games.Length > 0 ? games : x.Minigames,
+                }));
                 return;
             }
             if (t > 5 && s.Players.Any(p => !p.Left) && Once("start")) Do("start (demo: no phones, bots only)", c.StartGame);

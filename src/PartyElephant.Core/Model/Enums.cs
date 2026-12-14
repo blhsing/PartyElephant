@@ -18,6 +18,10 @@ public enum PauseReason
     /// <summary>An active player opened the settings sheet on their phone during the minigame (countdown or play).
     /// Ends when they close it, after <see cref="SessionOptions.SettingsPauseSeconds"/>, or when the wait is skipped.</summary>
     PhoneSettings,
+    /// <summary>During a pause of a Jingle Rally or Jingle Pop round, the player changed Graphics or Resolution on their
+    /// phone and has not pressed Ready yet. Ends with their Ready, their disconnect, or
+    /// <see cref="SessionOptions.GraphicsAdjustSeconds"/> after the first graphics change of this pause (for everyone).</summary>
+    GraphicsAdjust,
 }
 
 /// <summary>What happens when the optional time limit passes during a minigame.</summary>

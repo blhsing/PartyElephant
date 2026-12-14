@@ -116,6 +116,33 @@ export function setGraphicsPref(v) {
 /** Subscribe to graphics changes; returns the unsubscribe function. */
 export function onGraphicsChange(f) { gfxListeners.add(f); return () => gfxListeners.delete(f); }
 
+// ---------------------------------------------------------------- the player's resolution choice (settings sheet "Resolution", localStorage pe.res)
+// 'auto' (default: the Graphics level's pixel-ratio cap, lowered on its own while frames run slow) | 'native' (every pixel of the screen,
+// fixed) | '75' | '50' (that share of the screen's pixels in each direction, fixed). Applies at once to the running 3D view.
+export const RESOLUTIONS = ['auto', 'native', '75', '50'];
+const RES_KEY = 'pe.res';
+let resMem = null;
+const resListeners = new Set();
+export function resolutionPref() {
+  let v = resMem;
+  try { v = localStorage.getItem(RES_KEY) || resMem; } catch { /* */ }
+  return RESOLUTIONS.includes(v) ? v : 'auto';
+}
+export function setResolutionPref(v) {
+  if (!RESOLUTIONS.includes(v) || v === resolutionPref()) return;
+  resMem = v;
+  try { localStorage.setItem(RES_KEY, v); } catch { /* */ }
+  for (const f of [...resListeners]) { try { f(v); } catch (e) { console.warn('resolution listener', e); } }
+}
+/** Subscribe to resolution changes; returns the unsubscribe function. */
+export function onResolutionChange(f) { resListeners.add(f); return () => resListeners.delete(f); }
+/** A 3D view's canvas pixel ratio: Auto = min(devicePixelRatio, cap) x the view's adaptive scale; otherwise the fixed choice. */
+export function renderDpr(cap, adaptive = 1) {
+  const d = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, p = resolutionPref();
+  if (p === 'auto') return Math.min(d, cap) * adaptive;
+  return p === 'native' ? d : d * (+p / 100);
+}
+
 /** The level a decision amounts to: 'high' | 'standard' | 'low' | 'light'. */
 export const levelOf = (d) => (d.mode !== 'full' ? 'light' : d.lite ? 'low' : d.tex === 1024 ? 'high' : 'standard');
 

@@ -19,6 +19,7 @@ import { icicleState } from './rallyelements.js';
 import { TY, FX, fxOrbit } from './popdrive.js';
 import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
+import { renderDpr, onResolutionChange } from './gpucaps.js';
 
 // a surprise gift a kart drives through is gone in a blink and pops back when it respawns (the TV does the same)
 let kartsNow = [];
@@ -694,9 +695,10 @@ export function createPop3D(opts) {
   const perf = { frames: 0, slow: 0, fast: 0, last: 0, avgInterval: 16.7, drawMs: 0, jsMs: 0 };
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (opts.onLost) opts.onLost(); });
   function resize() {
-    const r = canvas.getBoundingClientRect();
+    // layout size (before the drive screen's CSS rotation of its landscape UI; a bounding rect would be turned)
+    const r = { width: canvas.clientWidth, height: canvas.clientHeight };
     if (!r.width || !r.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, dprCap) * res;
+    const dpr = renderDpr(dprCap, res);
     const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
     if (w !== W || h !== H) { W = w; H = h; canvas.width = w; canvas.height = h; }
   }
@@ -704,6 +706,7 @@ export function createPop3D(opts) {
   function lowerDpr() { if (dprCap > LOW_DPR) { dprCap = LOW_DPR; resize(); } }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(canvas);
+  const offRes = onResolutionChange(() => resize());
 
   const slotCache = new Map();
   const slotCol = (n) => { let v = slotCache.get(n); if (!v) { const c = slotColors(n || SLOT_FIRST); v = { a: c.c, b: c.c2, tone: c.tone }; slotCache.set(n, v); } return v; };
@@ -1029,7 +1032,9 @@ export function createPop3D(opts) {
       if (g2.has && camPos[1] < g2.y + 0.9) camPos[1] = g2.y + 0.9;
     }
     const at = [me.x + fx * 5, cam.y + 1.3 + (me.pitch || 0) * 3, me.z + fz * 5];
-    const roll = state.horizon === false ? 0 : Math.max(-0.8, Math.min(0.8, state.roll || 0));
+    // stable horizon: roll the camera by the phone's wheel angle (clockwise positive), so the picture turns back by exactly that
+    // angle about the screen centre and its horizon stays level with the real one (the HUD is not part of this canvas)
+    const roll = state.horizon === false ? 0 : Math.max(-Math.PI, Math.min(Math.PI, state.roll || 0));
     const fwd = v3.norm(v3.sub(at, camPos)), right0 = v3.norm(v3.cross(fwd, [0, 1, 0]));
     const up = v3.norm(v3.add(v3.scale(v3.cross(right0, fwd), Math.cos(roll)), v3.scale(right0, Math.sin(roll))));
     mLookAt(view, camPos, at, up);
@@ -1258,6 +1263,6 @@ export function createPop3D(opts) {
       chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, vertsTotal: meshes.track.verts + meshes.props.verts, trisTotal: meshes.track.tris + meshes.props.tris, spray: spray.drawn, cull: !noCull, frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
       models: full ? full.stats() : { mode: 'light' } }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
-    destroy() { destroyed = true; if (ro) ro.disconnect(); if (full) full.destroy(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
+    destroy() { destroyed = true; if (ro) ro.disconnect(); offRes(); if (full) full.destroy(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
   };
 }

@@ -111,11 +111,13 @@ public partial class JinglePop
 
     // ---------------- using ----------------
 
-    private void OnItemPressed(int i)
+    /// <summary>Uses an item. `want` -1 (button C, bots, the item test): slot 1 if it holds a ready item, else slot 2; 1 (button E): slot 2 only.</summary>
+    private void OnItemPressed(int i, int want = -1)
     {
         var k = _k[i];
         if (k.State != KS.Alive) return;
-        int slot = k.Item[0] >= 0 && k.Roulette[0] == 0 ? 0 : k.Item[1] >= 0 && k.Roulette[1] == 0 ? 1 : -1;
+        int slot = want == 1 ? (k.Item[1] >= 0 && k.Roulette[1] == 0 ? 1 : -1)
+            : k.Item[0] >= 0 && k.Roulette[0] == 0 ? 0 : k.Item[1] >= 0 && k.Roulette[1] == 0 ? 1 : -1;
         if (slot < 0) return;
         int item = k.Item[slot];
         if (item == PopItems.SpareBalloon && k.Inflate > 0) return;

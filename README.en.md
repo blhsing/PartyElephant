@@ -148,7 +148,7 @@ network, copy the screen, and quit. Opening it during a game pauses the game. Th
     Rally options, white elephant on or off, steal limit and whether it counts per player or per gift, jump-in
     countdown, and bots (total players and skill).
   - **Display & sound**: language, fullscreen, **Player labels** (Name only or Badge + name), music, sound effects,
-    live commentary and crowd noise, and the hotspot name and password.
+    live commentary and crowd noise, lowering music and sound while the hosts speak (on by default), and the hotspot name and password.
   - **Live hosts & party**: the live hosts and their speech and model servers, clearing the player history, and the
     party setup.
 - **Network**: the internet source (A or B), hotspot state, nearby Wi-Fi networks to switch to, other adapters, and
@@ -165,6 +165,18 @@ that player's avatar, the time until the game resumes by itself, and a "Don't wa
 turns down while the game is paused.
 
 ![Pause while a player is in their phone settings](docs/media/en/tv-wait.jpg)
+
+**Adjusting graphics during a pause (kart games)**: while a Jingle Rally or Jingle Pop round (practice included) is
+paused for any reason, every player may open the settings and change **Graphics** or **Resolution**. Just opening the
+settings adds no wait, but whoever changes one of them must press **Ready**: after closing the settings they see the
+frozen race with the new look and a Ready card over it ("How does it look?", Change again, Ready; the settings sheet
+offers Ready too). The game resumes only when every other reason is gone and everyone who changed their graphics is
+ready, or at the latest **one minute after the first graphics change of that pause** (later changes in the same pause
+no longer hold the game). The TV lists who is still adjusting with "Not ready yet" and the time left; the other phones
+say "Waiting for … to finish adjusting their graphics" with the same countdown. The host's Resume ends the host's own
+pause but not these adjustments, and nobody can skip them; a phone that disconnects drops its hold (the disconnect
+then pauses the game as usual) and bots never hold. Outside a pause a graphics change applies at once as before; if a
+player's own settings sheet is what paused the game and they change the graphics, the same Ready rule applies.
 
 **Victory moment**: when a minigame ends, the TV stays on it for about 4 s while the winners cheer (or taunt) to
 the camera and the losers nearby grieve. In Glide Academy the camera swings round to the front of the winners.
@@ -220,7 +232,7 @@ comfortably.
 | Tilt&nbsp;/&nbsp;Stick | Glide&nbsp;Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. Both steer the same way in the game. |
 | Stick&nbsp;+&nbsp;shove | Trapdoor&nbsp;Twirl | A floating on-screen stick (touch anywhere and drag) and a **Shove** button: a quick push on the nearest player, with a 2 s cooldown ring. |
 | Stick&nbsp;+&nbsp;charge&nbsp;dash | Bumper&nbsp;Bash | Stick to roll. **Hold** Dash to charge (the ring fills, FULL after 1 s; you roll slower meanwhile) and **release** to launch; a bigger charge hits harder and cools down longer. When a hit pops your ball into the air, the phone shows **Airborne!** and the controls rest until you land. |
-| Drive | Jingle&nbsp;Rally, Jingle&nbsp;Pop | Hold the phone sideways like a steering wheel and **tilt** to steer (or switch on **Touch steering** and slide your right thumb). Hold the right half of the screen for gas and the left half to brake (reverse from a standstill). Hold both while turning to **drift**: the sparks go blue, gold, then red, and letting go of the brake shoots you out with a boost. Jingle Pop adds an **Item** and a **Talent** button. |
+| Drive | Jingle&nbsp;Rally, Jingle&nbsp;Pop | Hold the phone sideways like a steering wheel (either way round) and **turn** it to steer; the picture turns back by the same angle, so its horizon stays level with the real one (the place, buttons and other HUD stay put). Hold the right half of the screen for gas and the left half to brake (reverse from a standstill). Hold both while turning to **drift**: the sparks go blue, gold, then red, and letting go of the brake shoots you out with a boost. Two **item slots** sit in the top-right corner: tap a slot to use that item (Jingle Rally has no items yet). Jingle Pop has a smaller **Talent** button beside them: dimmed while it recharges, its ring filling like a dial, usable again when the ring is full. Phones without motion sensors steer by sliding the right thumb instead. |
 
 <p align="center">
   <img src="docs/media/en/phone-glide-pick.jpg" width="240" alt="Glide Academy rules: choose Tilt or Stick">
@@ -246,7 +258,7 @@ Low models too. Basic draws boxy karts with blob drivers.
 (steering sensitivity, auto-accelerate, touch steering) on top. **Graphics** can be Auto, High, Standard, Low or
 Basic. Auto picks a level from a short benchmark, lands on Low on a weak or slow phone, and steps down to Low if the
 phone cannot keep up while playing. It never picks Basic: that is only a manual choice, or what a phone without WebGL 2
-gets. A change applies at once, without reloading. Opening the settings while a minigame is running (in any game, not only the kart games) **pauses the game for everyone**: the phone says so and offers
+gets. A change applies at once, without reloading (while the game is paused it holds the game until you press Ready, see "Adjusting graphics during a pause" above). Opening the settings while a minigame is running (in any game, not only the kart games) **pauses the game for everyone**: the phone says so and offers
 "Back to the game", the game resumes by itself after 60 s, and the others can choose not to wait after 15 s. The TV
 shows who it is waiting for (see the pause screen above), and phones and TV count down 3-2-1 when play resumes.
 
@@ -317,7 +329,7 @@ phones, not the TV.
 
 ### Glide Academy 滑翔學園
 
-![Glide Academy with 36 gliders](docs/media/en/mg-glide.jpg)
+![Glide Academy: six gliders flying down the candy-ring tunnel, each with its name tag](docs/media/en/mg-glide.jpg)
 
 All gliders fly together down one tunnel, seen from behind. **Steer** through the gaps in swarms of obstacles,
 using Tilt or Stick, whichever each player picked on their phone. Later in the run, moving obstacles appear: sliding and bobbing gaps, orbits, spinning walls, spirals,

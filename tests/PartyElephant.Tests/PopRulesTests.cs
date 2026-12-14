@@ -147,6 +147,58 @@ public class PopRulesTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Button_E_uses_the_second_item_slot_and_C_the_first()
+    {
+        var r = new Rig();
+        r.G.DebugGrant(r.Id(0), 0, "baubleShield");
+        r.G.DebugGrant(r.Id(0), 1, "hollyWreath");
+        r.Tick(5);
+        r.Press(0, Buttons.E); r.Tick();                         // the phone's slot 2: the wreath, the shield stays in slot 1
+        Assert.Equal("baubleShield", r.K(0).Item0);
+        Assert.Equal("", r.K(0).Item1);
+        Assert.Equal(0f, r.K(0).ShieldSeconds);
+        Assert.Contains(r.Frame.Ev, e => e.K == "itemUse" && e.V == Array.IndexOf(PopItems.Names, "hollyWreath"));
+        r.Press(0, Buttons.E); r.Tick();                         // slot 2 empty: E does not fall back to slot 1
+        Assert.Equal("baubleShield", r.K(0).Item0);
+        r.Press(0, Buttons.C); r.Tick();                         // slot 1
+        Assert.Equal("", r.K(0).Item0);
+        Assert.True(r.K(0).ShieldSeconds > 7f);
+    }
+
+    [Fact]
+    public void Button_C_falls_back_to_the_second_slot_and_E_waits_for_its_roulette()
+    {
+        var r = new Rig();
+        r.G.DebugGrant(r.Id(0), 1, "baubleShield");              // slot 1 empty (an orbit used up), slot 2 holds an item
+        r.Tick(5);
+        r.Press(0, Buttons.C); r.Tick();                         // bots and old phones: C uses the first ready item
+        Assert.Equal("", r.K(0).Item1);
+        Assert.True(r.K(0).ShieldSeconds > 7f);
+        var r2 = new Rig();
+        r2.G.DebugGrant(r2.Id(0), 0, "mirrorStar");
+        r2.G.DebugGrant(r2.Id(0), 1, "hollyWreath");
+        r2.G.DebugRoulette(r2.Id(0), 1, 30);
+        r2.Press(0, Buttons.E); r2.Tick();                       // slot 2 still rolling: nothing, and slot 1 is not used instead
+        Assert.Equal("mirrorStar", r2.K(0).Item0);
+        Assert.Equal("hollyWreath", r2.K(0).Item1);
+    }
+
+    [Fact]
+    public void A_gremlin_dashes_with_either_item_slot()
+    {
+        foreach (var b in new[] { Buttons.C, Buttons.E })
+        {
+            var r = new Rig();
+            r.G.DebugMakeGremlin(r.Id(0), 20f, 20f);
+            r.Tick(61);                                          // the first dash cooldown after becoming a gremlin
+            Assert.Equal("gremlin", r.K(0).State);
+            Assert.False(r.G.DebugGremlinDashing(r.Id(0)));
+            r.Press(0, b); r.Tick();
+            Assert.True(r.G.DebugGremlinDashing(r.Id(0)), b.ToString());
+        }
+    }
+
+    [Fact]
     public void Orbiting_snowballs_block_one_hit_each()
     {
         var r = new Rig();

@@ -108,7 +108,8 @@ public partial class ScreenRouter : Node
             else if (!open && _pausedByMenu)
             {
                 _pausedByMenu = false;
-                if (s.PauseReasons.All(r => r.Reason == PauseReason.Manual)) GameClient.Instance.Resume();
+                // a graphics adjustment made meanwhile keeps holding the game on its own (it ends with Ready or after a minute)
+                if (s.PauseReasons.All(r => r.Reason is PauseReason.Manual or PauseReason.GraphicsAdjust)) GameClient.Instance.Resume();
             }
         }
         AudioService.Sfx(open ? "ui_pause" : "ui_resume");

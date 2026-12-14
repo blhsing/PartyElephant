@@ -16,6 +16,7 @@ const SURF_IDX_OF = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
 import { WheelTracker, SnowSpray } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
+import { renderDpr, onResolutionChange } from './gpucaps.js';
 
 const taken = new Map();       // item box / gift key -> time it was taken (s)
 const smooth01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -478,9 +479,10 @@ export function createRally3D(opts) {
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (opts.onLost) opts.onLost(); });
 
   function resize() {
-    const r = canvas.getBoundingClientRect();
+    // layout size (before the drive screen's CSS rotation of its landscape UI; a bounding rect would be turned)
+    const r = { width: canvas.clientWidth, height: canvas.clientHeight };
     if (!r.width || !r.height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, dprCap) * res;
+    const dpr = renderDpr(dprCap, res);
     const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
     if (w !== W || h !== H) { W = w; H = h; canvas.width = w; canvas.height = h; }
   }
@@ -488,6 +490,7 @@ export function createRally3D(opts) {
   function lowerDpr() { if (dprCap > LOW_DPR) { dprCap = LOW_DPR; resize(); } }
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(canvas);
+  const offRes = onResolutionChange(() => resize());
 
   const colors = (slot) => { const c = slotColors(slot || SLOT_FIRST); return { a: c.c, b: c.c2, tone: c.tone }; };
   const slotCache = new Map();
@@ -547,8 +550,9 @@ export function createRally3D(opts) {
       if (gu != null && camPos[1] < gu + 1.1) camPos[1] = gu + 1.1;
     }
     const at = [me.x + fx * 5, cam.y + 1.3 + (me.pitch || 0) * 3, me.z + fz * 5];
-    // stable horizon: roll the camera's up vector against the phone's wheel angle
-    const roll = state.horizon === false ? 0 : Math.max(-0.8, Math.min(0.8, state.roll || 0));
+    // stable horizon: roll the camera by the phone's wheel angle (clockwise positive), so the picture turns back by exactly that
+    // angle about the screen centre and its horizon stays level with the real one (the HUD is not part of this canvas)
+    const roll = state.horizon === false ? 0 : Math.max(-Math.PI, Math.min(Math.PI, state.roll || 0));
     const fwd = v3.norm(v3.sub(at, camPos));
     const right0 = v3.norm(v3.cross(fwd, [0, 1, 0]));
     const up = v3.norm(v3.add(v3.scale(v3.cross(right0, fwd), Math.cos(roll)), v3.scale(right0, Math.sin(roll))));
@@ -765,7 +769,7 @@ export function createRally3D(opts) {
       models: full ? full.stats() : { mode: 'light' } }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() {
-      destroyed = true; if (ro) ro.disconnect();
+      destroyed = true; if (ro) ro.disconnect(); offRes();
       if (full) full.destroy();
       const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
     },

@@ -8,8 +8,9 @@ public enum Buttons : uint
     None = 0,
     A = 1,      // primary action: dash (bumper), flap/boost (glide), drop/serve (sizzle)
     B = 2,      // secondary action
-    C = 4,      // drive: item button (rally)
-    D = 8,      // drive: talent button (rally)
+    C = 4,      // drive: item slot 1 (falls back to slot 2 when slot 1 has no ready item)
+    D = 8,      // drive: talent button
+    E = 16,     // drive: item slot 2 (additive: the phones' two item slots)
 }
 
 /// <summary>
@@ -27,7 +28,7 @@ public readonly record struct PlayerInput(
 
 public enum ScreenLayout { Split, Shared }
 
-/// <summary>Drive (additive): landscape phone, tilt steers, A = accelerate, B = brake, A+B while steering = drift, C = item, D = talent.</summary>
+/// <summary>Drive (additive): landscape phone, tilt steers, A = accelerate, B = brake, A+B while steering = drift, C = item slot 1, E = item slot 2, D = talent.</summary>
 public enum ControlScheme { Stick, StickDash, Tilt, PanFlick, Drive }
 
 public sealed record MinigameInfo(

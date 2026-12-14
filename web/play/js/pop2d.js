@@ -22,7 +22,8 @@ export function createPop2D(opts) {
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(canvas);
   function resize() {
-    const r = canvas.getBoundingClientRect();
+    // layout size (before the drive screen's CSS rotation of its landscape UI; a bounding rect would be turned)
+    const r = { width: canvas.clientWidth, height: canvas.clientHeight };
     if (!r.width || !r.height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5), w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
     if (w !== W || h !== H) { W = w; H = h; canvas.width = w; canvas.height = h; }
@@ -47,6 +48,9 @@ export function createPop2D(opts) {
     const circ = (x, z, r, fill, stroke, al = 1) => { const [sx, sy] = toScr(x, z); ctx.globalAlpha = al; ctx.beginPath(); ctx.arc(sx, sy, r * px, 0, Math.PI * 2); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2 * sc; ctx.stroke(); } ctx.globalAlpha = 1; };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#232A52'; ctx.fillRect(0, 0, W, H);
+    // stable horizon: the whole picture turns back by the phone's wheel angle about the screen centre (as the 3D view's camera roll)
+    const roll = state.horizon === false ? 0 : Math.max(-Math.PI, Math.min(Math.PI, state.roll || 0));
+    if (roll) { ctx.translate(W / 2, H / 2); ctx.rotate(-roll); ctx.translate(-W / 2, -H / 2); }
     // floors, lowest first (a higher deck is drawn over the one below)
     const floors = model.floors.map((f, i) => ({ f, y: f.liftPeriod > 0 ? model.floorY(i, t) : f.y })).sort((p, q) => p.y - q.y);
     for (const { f } of floors) {
@@ -98,7 +102,7 @@ export function createPop2D(opts) {
     for (const p of state.pj || []) circ(p.x, p.z, p.ty === 9 ? 7.5 : 0.7, p.ty === 9 ? '#8FD8FF' : '#FFFFFF', '#3A2348', p.ty === 9 ? 0.4 : 1);
     drawSanta2D(ctx, state.santa, toScr, px, sc);
     tags.length = 0;
-    for (const o of state.others) { if (o.s >= 5 && o.s !== 7) continue; const [sx, sy] = toScr(o.x, o.z); if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue; dot(ctx, sx, sy, 11 * sc, o.slot, o.b); }
+    for (const o of state.others) { if (o.s >= 5 && o.s !== 7) continue; const [sx, sy] = toScr(o.x, o.z); if (Math.hypot(sx - W / 2, sy - H / 2) > Math.hypot(W, H) / 2 + 20) continue; dot(ctx, sx, sy, 11 * sc, o.slot, o.b); }
     ctx.save(); ctx.translate(cx, cy);
     ctx.fillStyle = '#FFC93C'; ctx.strokeStyle = '#3A2348'; ctx.lineWidth = 3 * sc;
     ctx.beginPath(); ctx.moveTo(0, -16 * sc); ctx.lineTo(11 * sc, 12 * sc); ctx.lineTo(0, 6 * sc); ctx.lineTo(-11 * sc, 12 * sc); ctx.closePath(); ctx.fill(); ctx.stroke();

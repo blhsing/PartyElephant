@@ -139,6 +139,7 @@ public static class DebugUi
         PauseReason.HostUnfocused => T("The game window lost focus", "遊戲視窗失去焦點"),
         PauseReason.Manual => T("Paused by the host", "主持人暫停"),
         PauseReason.PhoneSettings => T($"{Name(s, r.PlayerId)} is adjusting settings ({r.SecondsLeft} s)", $"{Name(s, r.PlayerId)} 正在調整設定（{r.SecondsLeft} 秒）"),
+        PauseReason.GraphicsAdjust => T($"{Name(s, r.PlayerId)} is adjusting graphics, not ready ({r.SecondsLeft} s)", $"{Name(s, r.PlayerId)} 正在調整畫質，還沒按準備好（{r.SecondsLeft} 秒）"),
         _ => r.Reason.ToString(),
     };
 

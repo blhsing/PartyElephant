@@ -297,6 +297,8 @@ public partial class JinglePop : SimBase, IKartGround
     /// <summary>Velocity and yaw rate (steering plus contact yaw) of a kart.</summary>
     public (float Vx, float Vz, float W) DebugMotion(int playerId) { var k = _k[Index[playerId]]; return (k.Vx, k.Vz, k.B.Tumbling ? -k.B.Wy : k.Om + k.B.Yk); }
     public void DebugGrant(int playerId, int slot, string item, int charges = 1) { var k = _k[Index[playerId]]; k.Item[slot] = ItemIndex(item); k.Charges[slot] = charges; k.Roulette[slot] = 0; }
+    public void DebugRoulette(int playerId, int slot, int ticks) => _k[Index[playerId]].Roulette[slot] = ticks;
+    public bool DebugGremlinDashing(int playerId) => _k[Index[playerId]].DashTicks > 0;
     public void DebugTalentCooldown(int playerId, int ticks) => _k[Index[playerId]].TalentCd = ticks;
     public void DebugSetTalent(int playerId, string talent) => _k[Index[playerId]].Talent = Math.Max(0, Array.IndexOf(PopTalents.Ids, talent));
     public bool DebugHit(int victim, int attacker, int cause, bool reflectable = true) => Hit(Index[victim], attacker < 0 ? -1 : Index[attacker], cause, reflectable);
@@ -385,13 +387,14 @@ public partial class JinglePop : SimBase, IKartGround
                 if (k.Wound > 0) { k.Wound--; k.Steer = 0; }
                 if (k.DashCd > 0) k.DashCd--;
                 if (k.DashTicks > 0) k.DashTicks--;
-                if (k.Wound == 0 && k.DashCd == 0 && (Pressed(i, inp, Buttons.A) || Pressed(i, inp, Buttons.B) || Pressed(i, inp, Buttons.C)))
+                if (k.Wound == 0 && k.DashCd == 0 && (Pressed(i, inp, Buttons.A) || Pressed(i, inp, Buttons.B) || Pressed(i, inp, Buttons.C) || Pressed(i, inp, Buttons.E)))
                 { k.DashTicks = 30; k.DashCd = 3 * Hz; Haptic(i, Haptics.Dash, 0.5f); }
                 return;
             case KS.Alive: break;
             default: return;
         }
         if (Pressed(i, inp, Buttons.C)) OnItemPressed(i);
+        if (Pressed(i, inp, Buttons.E)) OnItemPressed(i, 1);
         if (Pressed(i, inp, Buttons.D)) OnTalentPressed(i);
         if (k.SpinTicks > 0 || k.B.Tumbling) { k.Steer = 0; k.Accel = false; k.Brake = false; }
         else if (k.NoSteerTicks > 0) k.Steer = 0;

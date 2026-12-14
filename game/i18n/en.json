@@ -41,8 +41,8 @@
     "timeLimit": "Time limit", "whenTimeUp": "When time is up", "limitAbort": "Abort the game", "limitFinish": "Let it finish",
     "whiteElephant": "White elephant", "weOn": "Gift exchange after the game", "stealLimit": "Steal limit", "stealScope": "Limit counts",
     "perOwner": "Per player", "perGift": "Per gift", "jumpIn": "Jump-in countdown",
-    "display": "Language & display", "language": "Language", "fullscreen": "Full screen", "labelStyle": "Player labels", "labelName": "Name only", "labelBadge": "Badge + name", "page": { "game": "Game", "display": "Display & sound", "hosts": "Live hosts & party" },
-    "music": "Music", "sfx": "Sound", "commentary": "Live commentary", "crowd": "Crowd noise",
+    "display": "Language & display", "language": "Language", "fullscreen": "Full screen", "resolution": "Resolution", "resNative": "Native ({size})", "labelStyle": "Player labels", "labelName": "Name only", "labelBadge": "Badge + name", "page": { "game": "Game", "display": "Display & sound", "hosts": "Live hosts & party" },
+    "music": "Music", "sfx": "Sound", "commentary": "Live commentary", "crowd": "Crowd noise", "duck": "Lower music and sound while hosts speak",
     "hotspot": "Wi-Fi hotspot", "hotspotName": "Hotspot name", "hotspotPassword": "Hotspot password", "applyHotspot": "Apply & restart hotspot",
     "hotspotRestartNote": "The hotspot restarts when applied.", "hotspotConfirmTitle": "Restart the hotspot?",
     "hotspotConfirm": "{n} phone(s) are connected. After changing the hotspot name or password every phone has to rejoin. Continue?",
@@ -155,13 +155,18 @@
     "reason": {
       "phoneDisconnected": "{name}'s phone lost its connection", "phoneHidden": "{name} left the game page",
       "hostUnfocused": "The game window is not in front", "manual": "The host paused the game",
-      "phoneSettings": "{name} is adjusting their phone settings"
+      "phoneSettings": "{name} is adjusting their phone settings", "graphicsAdjust": "{name} is adjusting their graphics and is not ready yet"
     },
-    "short": { "phoneDisconnected": "lost the connection", "phoneHidden": "left the game page", "phoneSettings": "adjusting settings ({time})" },
+    "short": { "phoneDisconnected": "lost the connection", "phoneHidden": "left the game page", "phoneSettings": "adjusting settings ({time})", "graphicsAdjust": "adjusting graphics, not ready ({time})" },
     "settings": {
       "title1": "Waiting for {name}", "titleN": "Waiting for {n} players", "doing": "is adjusting their phone settings…",
       "auto": "The game continues by itself in {time}", "skip": "Other players can skip the wait on their phones",
       "hint": "The game continues as soon as the settings are closed."
+    },
+    "gfx": {
+      "doing": "is adjusting their graphics…", "notReady": "Not ready yet",
+      "hint": "The game continues when everyone who changed their graphics presses Ready, or after a minute.",
+      "hintMixed": "The game continues when the settings are closed and everyone who changed their graphics presses Ready (at most a minute)."
     },
     "dontWait": "Don't wait",
     "hint": "The game continues when the phones are back, or when the host presses Resume."

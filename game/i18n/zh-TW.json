@@ -41,8 +41,8 @@
     "timeLimit": "時間限制", "whenTimeUp": "時間到時", "limitAbort": "中止目前遊戲", "limitFinish": "讓這回合玩完",
     "whiteElephant": "交換禮物", "weOn": "遊戲後交換禮物", "stealLimit": "搶奪上限", "stealScope": "上限計算方式",
     "perOwner": "每位玩家", "perGift": "每份禮物", "jumpIn": "插隊倒數",
-    "display": "語言與畫面", "language": "語言", "fullscreen": "全螢幕", "labelStyle": "頭上標籤", "labelName": "只顯示名字", "labelBadge": "徽章加名字", "page": { "game": "遊戲", "display": "畫面與聲音", "hosts": "主持人與派對" },
-    "music": "音樂", "sfx": "音效", "commentary": "現場轉播", "crowd": "觀眾聲",
+    "display": "語言與畫面", "language": "語言", "fullscreen": "全螢幕", "resolution": "解析度", "resNative": "原生（{size}）", "labelStyle": "頭上標籤", "labelName": "只顯示名字", "labelBadge": "徽章加名字", "page": { "game": "遊戲", "display": "畫面與聲音", "hosts": "主持人與派對" },
+    "music": "音樂", "sfx": "音效", "commentary": "現場轉播", "crowd": "觀眾聲", "duck": "主持人說話時調低音樂和音效",
     "hotspot": "Wi-Fi 熱點", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼", "applyHotspot": "套用並重啟熱點",
     "hotspotRestartNote": "套用後熱點會重新啟動。", "hotspotConfirmTitle": "重新啟動熱點？",
     "hotspotConfirm": "目前有 {n} 支手機連線中。變更熱點名稱或密碼後，每支手機都必須重新連線。要繼續嗎？",
@@ -155,13 +155,18 @@
     "reason": {
       "phoneDisconnected": "{name} 的手機斷線了", "phoneHidden": "{name} 離開了遊戲頁面",
       "hostUnfocused": "遊戲視窗不在最前面", "manual": "主持人暫停了遊戲",
-      "phoneSettings": "{name} 正在調整手機設定"
+      "phoneSettings": "{name} 正在調整手機設定", "graphicsAdjust": "{name} 正在調整畫質，還沒準備好"
     },
-    "short": { "phoneDisconnected": "手機斷線了", "phoneHidden": "離開了遊戲頁面", "phoneSettings": "正在調整設定（{time}）" },
+    "short": { "phoneDisconnected": "手機斷線了", "phoneHidden": "離開了遊戲頁面", "phoneSettings": "正在調整設定（{time}）", "graphicsAdjust": "正在調整畫質，還沒準備好（{time}）" },
     "settings": {
       "title1": "正在等 {name}", "titleN": "正在等 {n} 位玩家", "doing": "正在調整手機設定…",
       "auto": "{time} 後自動繼續遊戲", "skip": "其他玩家可以在手機上選擇不再等待",
       "hint": "設定關閉後遊戲就會馬上繼續。"
+    },
+    "gfx": {
+      "doing": "正在調整畫質…", "notReady": "還沒準備好",
+      "hint": "調整過畫質的玩家都按下「準備好了」，或過了一分鐘，遊戲就會繼續。",
+      "hintMixed": "設定關閉、而且調整過畫質的玩家都按下「準備好了」後遊戲就會繼續（最多一分鐘）。"
     },
     "dontWait": "不等了",
     "hint": "手機重新連上後會自動繼續，或由主持人按「繼續遊戲」。"

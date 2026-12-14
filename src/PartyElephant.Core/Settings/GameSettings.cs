@@ -55,6 +55,8 @@ public sealed record GameSettings
     public double CommentaryVolume { get; init; } = 0.8;
     /// <summary>Crowd noise (cheers, boos, laughs) of the live commentary, 0..1; 0 = no crowd. Muted too when <see cref="CommentaryOn"/> is off.</summary>
     public double CrowdVolume { get; init; } = 0.8;
+    /// <summary>While a host speaks, the music and the sound effects step back so the voice is clear (default on).</summary>
+    public bool DuckUnderHosts { get; init; } = true;
     /// <summary>Voice of the play-by-play host: an id from game/data/voices.json (an unknown id falls back to the seat's default).</summary>
     public string HostVoicePlayByPlay { get; init; } = "pbp_hotblood";
     /// <summary>Voice of the colour host (the second voice).</summary>
@@ -107,6 +109,7 @@ public sealed record GameSettings
         CommentaryOn = machine.CommentaryOn,
         CommentaryVolume = machine.CommentaryVolume,
         CrowdVolume = machine.CrowdVolume,
+        DuckUnderHosts = machine.DuckUnderHosts,
         HostVoicePlayByPlay = machine.HostVoicePlayByPlay,
         HostVoiceColour = machine.HostVoiceColour,
         BroadcastUrl = machine.BroadcastUrl,
