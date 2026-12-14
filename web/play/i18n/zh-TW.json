@@ -448,6 +448,7 @@
   "mg.rally.wrongWay": "逆向了！快掉頭！",
   "rally.lap": "第 {n}/{of} 圈",
   "rally.lastLap": "最後一圈！",
+  "rally.lightsOn": "燈亮了！最後一圈是夜間賽",
   "rally.santa": "呵呵呵！聖誕老公公撒禮物了，開過去撿就能加速！",
   "rally.santaGift": "聖誕老公公的禮物！加速！",
   "rally.place": "{n}",

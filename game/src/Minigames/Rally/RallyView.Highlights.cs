@@ -136,6 +136,7 @@ public partial class RallyView
         {
             var rk = new RK { Root = new Node3D { Name = "ReplayKart" + k.Index, Visible = false } };
             rk.Rig = BuildKartRig(rk.Root, k.Model, k.Paint, ReplayLayer, kartMat, slotMat, hullMat);
+            var rrig = rk.Rig; rrig.Ground = (x, z, y) => DrawnGround(rrig, x, z, y);
             rk.Body = rk.Rig.Body;
             rk.Balloon = new Node3D { Name = "Balloon", Visible = false };
             var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Paint) };
@@ -164,7 +165,7 @@ public partial class RallyView
         for (int i = 0; i < f.K.Length; i++)
         {
             var r = f.K[i];
-            var s = new HlKartState { Id = r.Id, X = r.X, Y = r.Y, Z = r.Z, H = r.H, Pt = r.Pt, Sp = r.Sp, Sl = r.Sl, S = r.S, Dt = r.Dt, Bo = r.Bo, Car = r.Car, Gh = r.Gh, Pl = r.Pl };
+            var s = new HlKartState { Id = r.Id, X = r.X, Y = r.Y, Z = r.Z, H = r.H, Pt = r.Pt, Rl = r.Rl ?? 0f, Sp = r.Sp, Sl = r.Sl, S = r.S, Dt = r.Dt, Bo = r.Bo, Car = r.Car, Gh = r.Gh, Pl = r.Pl };
             _frameBuf[i] = s;
             if (_lastStates.TryGetValue(r.Id, out var prev) && s.S == 2 && prev.S != 2 && s.Sp >= 15 && Math.Abs(s.Pt) > 0.1f && s.Y > prev.Y + 0.02f && _hlOn)
             {
@@ -416,13 +417,14 @@ public partial class RallyView
         {
             if (!_rk.TryGetValue(s.Id, out var rk)) continue;
             var pos = new Vector3(s.X, s.Y, s.Z);
-            var basis = new Basis(up, -s.H) * new Basis(Vector3.Right, s.Pt);
+            var basis = new Basis(up, -s.H) * new Basis(Vector3.Right, s.Pt) * new Basis(Vector3.Back, KartFitOld ? 0f : -s.Rl);   // Ry(-H) Rx(Pt) Rz(-Rl), as live
             rk.Root.Transform = new Transform3D(basis, pos);
             rk.Root.Visible = s.S != 6;
             rk.Balloon.Visible = s.S == 4;
             // (distance from the replay camera: _cam still stands where the live director put it this frame)
-            UpdateWheels(rk.Rig, s.Sp, s.H, _rcPlaced ? (pos - _rcPos).Length() : 0f, dt, ct, s.Id, s.S is 0 or 1 or 5, rollDt);
             rk.Body.Rotation = new Vector3(0, 0, s.S == 3 ? Mathf.Sin((float)(ct * 5)) * 0.6f : 0);
+            float rcDist = _rcPlaced ? (pos - _rcPos).Length() : 0f;
+            UpdateWheels(rk.Rig, s.Sp, s.H, rcDist, dt, ct, s.Id, s.S is 0 or 1 or 5, rollDt, rk.Rig.Ground, s.S is 0 or 1 or 5 && rcDist < 90f);
             if (mm is not null && si < mm.InstanceCount)
             {
                 float air = Mathf.Clamp(s.Y - (_scene.GroundY + 0.2f), 0, 6);

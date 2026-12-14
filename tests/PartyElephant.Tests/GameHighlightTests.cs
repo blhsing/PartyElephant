@@ -355,7 +355,7 @@ public class GameHighlightTests
     }
 
     [Fact]
-    public void A_replay_starts_after_the_tail_is_recorded_plays_slow_around_the_peak_and_returns_to_idle()
+    public void A_replay_starts_after_the_tail_is_recorded_plays_a_crash_at_normal_speed_and_returns_to_idle()
     {
         var r = Race(20);
         double sim = 20;
@@ -376,10 +376,39 @@ public class GameHighlightTests
             if (r.Phase == ReplayPhase.Play && r.ClipTime > before && r.ClipTime - before < 1 / 60.0 * 0.5) sawSlow = true;
             if (r.ShowingReplay) sawShow = true;
         }
-        Assert.True(sawSlow && sawShow);
+        Assert.True(sawShow);
+        Assert.False(sawSlow, "a crash is not a close call: no slow motion");
         Assert.Equal(ReplayPhase.Idle, r.Phase);
         Assert.Equal(1, peaks);
         Assert.Equal(1, ended);
+    }
+
+    /// <summary>Plays one replay of <paramref name="ev"/> over karts <paramref name="gap"/> metres apart; true if any frame ran slow.</summary>
+    private static bool PlaysSlow(HlEvent ev, float gap)
+    {
+        HlKartState[] F(double t) => Enumerable.Range(0, 4).Select(i => new HlKartState { Id = i + 1, X = (float)(t * 10) + i * gap, Pl = i + 1 }).ToArray();
+        var r = new ReplayDirector();
+        for (double t = 0; t <= 20 + 1e-9; t += 1 / 30.0) r.Record(t, F(t));
+        double sim = 20;
+        r.Offer(ev, HlTable.Priority(ev) + 20);
+        bool slow = false;
+        for (int i = 0; i < 60 * 20 && (i < 60 * 3 || r.Busy); i++)
+        {
+            double before = r.ClipTime;
+            sim += 1 / 60.0; r.Record(sim, F(sim)); r.Update(1 / 60.0, sim, true);
+            if (r.Phase == ReplayPhase.Play && r.ClipTime > before && r.ClipTime - before < 1 / 60.0 * 0.5) slow = true;
+        }
+        return slow;
+    }
+
+    [Fact]
+    public void Slow_motion_is_kept_for_close_calls_a_wheel_to_wheel_pass_or_a_photo_finish()
+    {
+        Assert.True(PlaysSlow(E(HlKind.Overtake, 19, 1, place: 3, value: 4, other: 2), gap: 1.5f));
+        Assert.False(PlaysSlow(E(HlKind.Overtake, 19, 1, place: 3, value: 4, other: 2), gap: 25f), "a clean pass plays at normal speed");
+        Assert.False(PlaysSlow(E(HlKind.Overtake, 19, 1, place: 3, value: 4), gap: 1.5f), "a pass with no rival named is not a close call");
+        Assert.True(PlaysSlow(E(HlKind.PhotoFinish, 19, 1, place: 1, value: 1), gap: 25f));
+        Assert.False(PlaysSlow(E(HlKind.Jump, 19, 1, place: 1, value: 8), gap: 1.5f));
     }
 
     [Fact]
@@ -428,7 +457,7 @@ public class GameHighlightTests
         foreach (var (k, id) in kinds)
         {
             var e = E(k, 18.2, id, place: 3, value: k == HlKind.Jump ? 1.8f : 15, other: -1);
-            r.Offer(e, HlTable.Priority(e));
+            r.Offer(e, 80);                                              // all worth a replay
         }
         double sim = 20;
         int played = 0; r.Started += _ => played++;
@@ -443,7 +472,7 @@ public class GameHighlightTests
     {
         var r = Race(20);
         double sim = 20;
-        var a = E(HlKind.Overtake, 19, 1, place: 4, value: 4);
+        var a = E(HlKind.Overtake, 19, 1, place: 4, value: 4, other: 2);   // wheel to wheel (1 m apart): slow motion
         r.Offer(a, HlTable.Priority(a) + 20);                          // enough for a replay
         Run(r, ref sim, 3.5);
         Assert.True(r.Busy);

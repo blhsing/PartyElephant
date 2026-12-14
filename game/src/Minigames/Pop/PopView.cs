@@ -199,7 +199,7 @@ public partial class PopView : MgView
             int car = pk.Id == p.Id ? pk.Car : 0;
             var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car };
             k.Paint = pk.Id == p.Id && pk.Pa is >= 0 and < 36 ? pk.Pa : k.Seat;      // the kart paint picked before practice (body and balloons; tags keep the seat colour)
-            k.Rig = new PopKartRig(p.Id, k.Seat, p.Name, p.AvatarId, car, PopLayers.Live, _world, paint: k.Paint) { Fx = _pfx, Tracks = _tracks };
+            k.Rig = new PopKartRig(p.Id, k.Seat, p.Name, p.AvatarId, car, PopLayers.Live, _world, paint: k.Paint) { Fx = _pfx, Tracks = _tracks, Ground = DrawnGround };
             k.Rig.BalloonLost += (pos, col, idx) => OnBalloonLost(k, pos, col);
             _list.Add(k);
             _byId[k.Id] = k;
@@ -617,6 +617,13 @@ public partial class PopView : MgView
     private static readonly System.Text.RegularExpressions.Regex IceWords = new("ice|glacier|frozen|frost", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>What a point of the arena is made of for tyre marks: surface 0..3 as <see cref="SurfaceOf"/>, <paramref name="hard"/> for road, wood, biscuit and platforms, <paramref name="moving"/> for discs and conveyors.</summary>
+    /// <summary>The arena ground under (x, z) for a kart at height y (its tyres stand on it), NaN where there is none.</summary>
+    private float DrawnGround(float x, float z, float y)
+    {
+        var g = _model.GroundAt(x, z, y + 0.6f, null);
+        return g.Has ? g.Y : float.NaN;
+    }
+
     private static readonly bool SpinTest = Args.Has("pop-spintest");
     private int _spinFrames;
     private int SurfaceAt(Vector3 pos, int state, out bool hard, out bool moving)

@@ -37,7 +37,7 @@
     "practice": "Practice"
   },
   "settings": {
-    "game": "Game", "rally": "Jingle Rally", "rallyLaps": "Laps", "rallySplit": "Split screen for 1-4 players", "minigames": "Minigames", "rounds": "Rounds", "roundsPlayed": "{n} played",
+    "game": "Game", "rally": "Jingle Rally", "rallyLaps": "Laps", "rallySplit": "Split screen for 1-4 players", "rallyTime": "Time of day", "rallyTimeRandom": "Random", "rallyTimeDay": "Day", "rallyTimeSunset": "Sunset run", "rallyTimeNight": "Night", "minigames": "Minigames", "rounds": "Rounds", "roundsPlayed": "{n} played",
     "timeLimit": "Time limit", "whenTimeUp": "When time is up", "limitAbort": "Abort the game", "limitFinish": "Let it finish",
     "whiteElephant": "White elephant", "weOn": "Gift exchange after the game", "stealLimit": "Steal limit", "stealScope": "Limit counts",
     "perOwner": "Per player", "perGift": "Per gift", "jumpIn": "Jump-in countdown",
@@ -206,7 +206,7 @@
     "settingsChanged": "Settings changed: {list}", "adjusted": "Some settings were adjusted to fit the game in progress", "copied": "Screen copied to the clipboard", "screenshotCopied": "Screen copied to the clipboard", "screenshotFailed": "Could not copy the screen",
     "setting": {
       "minigames": "minigames", "rounds": "rounds", "timeLimitMinutes": "time limit", "timeLimitMode": "time-up rule", "whiteElephant": "white elephant",
-      "rallyLaps": "rally laps", "rallySplitScreen": "rally split screen", "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "labelStyle": "player labels", "musicOn": "music",
+      "rallyLaps": "rally laps", "rallySplitScreen": "rally split screen", "rallyTimeOfDay": "rally time of day", "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "labelStyle": "player labels", "musicOn": "music",
       "musicVolume": "music volume", "sfxOn": "sound", "sfxVolume": "sound volume", "commentaryOn": "live commentary", "commentaryVolume": "live commentary volume", "crowdVolume": "crowd noise volume", "hotspotName": "hotspot name", "hotspotPassword": "hotspot password",
       "roomCode": "room code", "uplink": "internet source", "display": "display"
     }
@@ -277,7 +277,7 @@
     },
     "rally": {
       "lap": "Lap {n}/{total}", "finishIn": "Race ends in {s}", "finished": "Finished {time}", "fell": "Fell off!", "wrongWay": "Wrong way!",
-      "crash": "{a} crashes!", "fellOff": "{a} falls in the ravine!", "lapStart": "{a} starts lap {n}", "lastLap": "Last lap!", "santa": "Ho ho ho! Santa drops presents on the track!",
+      "crash": "{a} crashes!", "fellOff": "{a} falls in the ravine!", "lapStart": "{a} starts lap {n}", "lastLap": "Last lap!", "lightsOn": "Lights on! The final lap is a night race!", "santa": "Ho ho ho! Santa drops presents on the track!",
       "passes": "{a} passes {b}", "finishPlace": "{a} finishes {n}", "lastCall": "{a} is home - last chance!",
       "talentUse": "{a} uses {talent}", "switch": "{a} swaps places with {b}!", "tow": "{a} hooks {b}!", "talentReady": "Ready",
       "cam": { "grid": "Starting grid", "leader": "Leader", "battle": "Close fight", "crash": "Crash", "finish": "Finish line", "winner": "Winner", "heli": "Overview" }

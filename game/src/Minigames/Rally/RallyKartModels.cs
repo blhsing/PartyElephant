@@ -28,7 +28,7 @@ public sealed class RallyWheel
 {
     public Mesh Mesh = null!;
     public Vector3 Hub;
-    public float Radius;
+    public float Radius, HalfWidth;
     public bool Front;
 }
 
@@ -94,7 +94,7 @@ public static class RallyKartModels
             {
                 var w = near.Wheels[i];
                 w.ApplyMaterials(kartMat, null, kart: true);
-                ws[i] = new RallyWheel { Mesh = w.Body, Hub = w.Hub, Radius = Math.Max(0.15f, w.Radius), Front = w.Hub.Z < 0 };
+                ws[i] = new RallyWheel { Mesh = w.Body, Hub = w.Hub, Radius = Math.Max(0.15f, w.Radius), HalfWidth = KartFit.SideReach(w.Bounds.Position.X, w.Bounds.End.X), Front = w.Hub.Z < 0 };
             }
             model.Wheels = ws;
             if (far.Wheels.Count == 4)
@@ -104,7 +104,7 @@ public static class RallyKartModels
                 {
                     var w = far.Wheels[i];
                     w.ApplyMaterials(kartMat, null, kart: true);
-                    fw[i] = new RallyWheel { Mesh = w.Body, Hub = w.Hub, Radius = Math.Max(0.15f, w.Radius), Front = w.Hub.Z < 0 };
+                    fw[i] = new RallyWheel { Mesh = w.Body, Hub = w.Hub, Radius = Math.Max(0.15f, w.Radius), HalfWidth = KartFit.SideReach(w.Bounds.Position.X, w.Bounds.End.X), Front = w.Hub.Z < 0 };
                 }
                 model.FarWheels = fw;
             }

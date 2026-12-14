@@ -109,7 +109,7 @@ Tick cost at 36 karts: 0.11 to 0.27 ms average (test budget 0.3 ms); bots about 
 
 Cause codes (`PopCause`): 1 snowball, 2 robin, 3 bomb, 4 firecracker, 5 holly, 6 fruitcake, 7 hazard, 8 zone, 9 fall, 10 gremlin, 11 ram, 12 stomp, 13 cannon.
 
-Highlight mapping (`docs/BROADCAST_HIGHLIGHTS.md`): `pop` Pop, `elim` Elim, `steal` Steal, `itemUse` ItemUse, `itemHit` ItemHit (a snowball's through `snowHit` instead: weighted plain < long shot < backward or bank < both; the TV adds bit 4 for a throw of 25 m or more; callouts `snowBack`, `snowBank`, `snowTrick`, `snowLong` in `mgScenes.pop`), a bomb, cannon or stomp pop BigHit, `fall` Fall. The single Snowball's `itemUse` feeds no item camera; its `throw` does when it is backward or aimed at a rival (`PopView.Snowball.cs`). `EventFeed` scores them by cause (`PopSignificance`); template keys `pop.*` in `TemplateLines`.
+Highlight mapping (`docs/BROADCAST_HIGHLIGHTS.md`): `pop` Pop, `elim` Elim, `steal` Steal, `itemUse` ItemUse, `itemHit` ItemHit (a snowball's through `snowHit` instead: weighted plain < long shot < backward or bank < both; the TV adds bit 4 for a throw of 25 m or more; callouts `snowBack`, `snowBank`, `snowTrick`, `snowLong` in `mgScenes.pop`), a bomb, cannon or stomp pop BigHit, `fall` Fall. The single Snowball's `itemUse` feeds no item camera; its `throw` does when it is backward or aimed at a rival (`PopView.Snowball.cs`). `EventFeed` scores them by cause (`PopSignificance`); template keys `pop.*` in `TemplateLines`. Good use of items and talents (a long-range or leader hit, a save, a reflect, a talent that pays off, an escape; a wasted throw for teasing) is judged from these events by `PlayJudge` (docs/BROADCAST_HIGHLIGHTS.md "Good plays").
 
 ## What the phone and TV helpers need
 

@@ -24,7 +24,7 @@ public static class EventFeed
         [("rally", "lastCall")] = 0.9f, [("rally", "finish")] = 0.3f, [("rally", "lastLap")] = 0.55f, [("rally", "lap")] = 0.2f,
         [("rally", "overtake")] = 0.3f, [("rally", "crash")] = 0.45f, [("rally", "boost")] = 0.15f, [("rally", "fell")] = 0.6f,
         [("rally", "strip")] = 0.1f, [("rally", "bump")] = 0.1f, [("rally", "jump")] = 0.1f, [("rally", "landHard")] = 0.15f, [("rally", "respawn")] = 0.1f,
-        [("rally", "santaStart")] = 0.7f, [("rally", "santaGift")] = 0.3f,
+        [("rally", "santaStart")] = 0.7f, [("rally", "santaGift")] = 0.3f, [("rally", "lightsOn")] = 0.6f,
         // Jingle Pop (docs/POP.md "Events"); PopSignificance() refines pops and eliminations by cause
         [("pop", "pop")] = 0.3f, [("pop", "steal")] = 0.5f, [("pop", "elim")] = 0.6f, [("pop", "fall")] = 0.5f, [("pop", "zone")] = 0.5f, [("pop", "shake")] = 0.6f,
         [("pop", "gremlin")] = 0.3f, [("pop", "reflect")] = 0.45f, [("pop", "bang")] = 0.3f, [("pop", "block")] = 0.15f, [("pop", "shield")] = 0.15f,

@@ -141,6 +141,9 @@ public static class RallyProps
 
     public static bool HasArt(string name) => Get(name).FromGlb;
 
+    /// <summary>Registers a prop made at run time (a copy of a glb fitted to the track, see <c>SantaBeltDrape</c>) under <paramref name="name"/>.</summary>
+    public static void Register(string name, RallyProp p) => Cache[name] = p;
+
     private static readonly HashSet<string> Semi = new();
 
     /// <summary>Gives the prop its own copies of its materials whose camera line-of-sight dissolve stops at <paramref name="floor"/> (the big
@@ -232,6 +235,16 @@ public static class RallyProps
     }
     private static ShaderMaterial? _farProp;
     private static ShaderMaterial FarMatProp => _farProp ??= Mg.Mat("rally_prop", ("snow_dust", 0.0f));
+
+    private static float _lampLevel = -1f;
+    /// <summary>Emission of every prop lamp, window and bulb (<c>emission_boost</c> of the shared prop materials): 1 = as modelled (day and night variants),
+    /// lower while a sunset run's lights are still off. The materials are shared by every race: each scene sets it.</summary>
+    public static void SetLampLevel(float k)
+    {
+        if (Math.Abs(k - _lampLevel) < 0.004f) return;
+        _lampLevel = k;
+        foreach (var m in new[] { PropMat, GlassMat, FarMatProp }) m.SetShaderParameter("emission_boost", k);
+    }
 
     // ------------------------------------------------------------------ models with animated parts
 

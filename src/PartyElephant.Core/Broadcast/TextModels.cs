@@ -54,6 +54,18 @@ public abstract class HttpTextModel(HttpClient http, Uri baseUri, string model, 
     protected sealed record SearchSpec(int MaxUses, string? City);
     protected abstract void AddHeaders(HttpRequestMessage req, string? key);
     protected abstract (string? text, int? inTok, int? outTok) Parse(JsonElement root);
+    /// <summary>
+    /// The final reply object of a streamed (server-sent events) answer, as JSON, or null when the stream has none. The base class
+    /// has no streaming; <see cref="OpenAiResponsesModel"/> streams because the corporate gateway only accepts streamed Responses calls.
+    /// </summary>
+    protected virtual string? FinalOfStream(string sse) => null;
+
+    /// <summary>True when the reply text is a server-sent event stream rather than one JSON object.</summary>
+    internal static bool LooksLikeStream(string body)
+    {
+        var t = body.AsSpan().TrimStart();
+        return t.StartsWith("event:") || t.StartsWith("data:");
+    }
 
     public Task<ModelReply> CompleteAsync(string system, string user, int maxOutputTokens, CancellationToken ct) => SendAsync(system, user, maxOutputTokens, null, ct);
 
@@ -75,6 +87,11 @@ public abstract class HttpTextModel(HttpClient http, Uri baseUri, string model, 
             using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseContentRead, cts.Token).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode) return ModelReply.Fail(FailureOf(resp.StatusCode), ((int)resp.StatusCode).ToString(), sw.ElapsedMilliseconds);
             string json = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            if (LooksLikeStream(json))
+            {
+                if (FinalOfStream(json) is not { } final) return ModelReply.Fail(ModelFailure.BadReply, "stream", sw.ElapsedMilliseconds);
+                json = final;
+            }
             using var doc = JsonDocument.Parse(json);
             var (text, i, o) = Parse(doc.RootElement);
             (IReadOnlyList<string> urls, int searches) si = search is null ? ([], 0) : SearchInfo(doc.RootElement);
@@ -113,11 +130,38 @@ public sealed class OpenAiResponsesModel(HttpClient http, Uri baseUri, string mo
     public override string SlotId => SlotIds.OpenAi;
     protected override string Path => "responses";
 
+    /// <summary>
+    /// The request streams (<c>"stream": true</c>: the corporate gateway refuses anything else, and OpenAI itself accepts both). The
+    /// stream is read whole, then the <c>response</c> object of its last <c>response.completed</c> (or <c>response.incomplete</c>)
+    /// event is parsed exactly like a plain reply.
+    /// </summary>
+    protected override string? FinalOfStream(string sse)
+    {
+        string? last = null;
+        foreach (var raw in sse.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r');
+            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+            var data = line.AsSpan(5).Trim();
+            if (data.Length == 0 || data[0] != '{') continue;
+            try
+            {
+                using var d = JsonDocument.Parse(data.ToString());
+                var r = d.RootElement;
+                if (r.TryGetProperty("type", out var t) && t.GetString() is "response.completed" or "response.incomplete"
+                    && r.TryGetProperty("response", out var resp) && resp.ValueKind == JsonValueKind.Object)
+                    last = resp.GetRawText();
+            }
+            catch (JsonException) { }
+        }
+        return last;
+    }
+
     protected override object Body(string system, string user, int maxOutputTokens, SearchSpec? search)
     {
         var body = new Dictionary<string, object?>
         {
-            ["model"] = Model, ["instructions"] = system, ["store"] = false, ["max_output_tokens"] = maxOutputTokens,
+            ["model"] = Model, ["instructions"] = system, ["store"] = false, ["stream"] = true, ["max_output_tokens"] = maxOutputTokens,
             ["input"] = new object[] { new { role = "user", content = new object[] { new { type = "input_text", text = user } } } },
             ["reasoning"] = new { effort = Reasoning == "off" ? "none" : Reasoning },
         };

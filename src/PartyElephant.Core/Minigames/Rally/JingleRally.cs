@@ -22,8 +22,11 @@ public sealed record RallyOptions
     public bool Mirrored { get; init; }
     /// <summary>Night variant (a flag in the frame for the renderers; no effect on physics).</summary>
     public bool Night { get; init; }
-    /// <summary>Pick <see cref="Mirrored"/> and <see cref="Night"/> from the seed (the plan's random variants).</summary>
+    /// <summary>Pick <see cref="Mirrored"/> from the seed (50/50), and the time of day when <see cref="TimeOfDay"/> is Random (Day, Sunset run, Night with equal odds).</summary>
     public bool RandomVariant { get; init; }
+    /// <summary>Light of the race (setting <c>rallyTimeOfDay</c>). Random: picked from the seed with <see cref="RandomVariant"/>, else <see cref="Night"/> decides.
+    /// Sunset: the light follows the leader's progress (afternoon, golden hour, the final lap at night; <see cref="JingleRally.Dusk"/>).</summary>
+    public RallyTimeOfDay TimeOfDay { get; init; } = RallyTimeOfDay.Random;
     /// <summary>Player ids, pole position first. Missing players follow in a seeded order. Null = seeded order.</summary>
     public IReadOnlyList<int>? GridOrder { get; init; }
     /// <summary>Car id per player id (default: Dasher for people, a seeded car for bots).</summary>
@@ -60,12 +63,14 @@ public readonly record struct RallyKartInfo(
 /// "fell", "respawn", "jump" (V = air time s, on landing), "landHard" (V = impact m/s), "lastCall" (V = seconds), "quit", "end",
 /// "hit" (V = element kind code: a blade, arm, snowball or icicle spun the kart out), "pad" (a launch pad), "ring" (a boost ring), "trick" (V = trick seconds, landed with a trick),
 /// "gift" (V = 1 boost, 2 spin, 3 sticky: a gift box opened), "roof" (a jump bumped the tunnel ceiling), "route" (V = route index 1.. entered, 0 = back on the main road),
-/// "santaStart" (V = pass), "giftDrop" (V = gift id), "santaEnd" (V = pass), "santaGift" (P = the kart that took it, V = gift id).</param>
+/// "santaStart" (V = pass), "giftDrop" (V = gift id), "santaEnd" (V = pass), "santaGift" (P = the kart that took it, V = gift id), "lightsOn" (sunset run: the lamps come on, P = the leader, V = the lap).</param>
 /// <param name="Sa">Santa's flyover: the sleigh's path and the gifts falling or on the road (null when the sky and the road are empty).</param>
 /// <param name="W">The winner's player id once someone has finished first (-1 before). Cel: seconds left of the victory lap after the race was decided
 /// (every kart on autopilot, the results are fixed; "win" event at its start), -1 while racing.</param>
+/// <param name="Dk">Sunset run only (null otherwise, every frame): the light 0..255 (0 afternoon, about 128 golden hour, 255 night), from the leader's
+/// progress, never going back (<see cref="JingleRally.Dusk"/>). Event "lightsOn" (P = the leader, V = the lap) when the lamps come on.</param>
 /// <param name="Ri">Ice rinks on the road (the Ice Rink talent), null when there are none.</param>
-public sealed record RallyFrame(int T, float Tm, int Laps, string Trk, bool Night, bool Mir, float Fc, RallyKart[] K, FrameEvent[] Ev, SantaWire? Sa = null, int W = -1, float Cel = -1f,
+public sealed record RallyFrame(int T, float Tm, int Laps, string Trk, bool Night, bool Mir, float Fc, RallyKart[] K, FrameEvent[] Ev, SantaWire? Sa = null, int W = -1, float Cel = -1f, int? Dk = null,
     RallyRink[]? Ri = null);
 
 /// <summary>An ice patch dropped by the Ice Rink talent: O owner id (it does not slide on its own ice), centre X Y Z, radius R (m), A age 0..1 of its life.</summary>
@@ -89,9 +94,12 @@ public readonly record struct RallyKart(int Id, float X, float Y, float Z, float
 /// <remarks>Sd: the match seed (full messages only): the phone predicts the deterministic gift box surprise from it.
 /// Sa: Santa's flyover (the sleigh's path and the gifts within 140 m), null when there is none.
 /// W: the winner's player id once someone finished first (null before); Cel: seconds left of the victory lap (null while racing). During the victory lap the
-/// winner is always in <c>Near</c>, so every phone can follow the winner's kart.</remarks>
+/// winner is always in <c>Near</c>, so every phone can follow the winner's kart.
+/// Dk: the sunset run's light 0..255 as in <see cref="RallyFrame.Dk"/>; in every full message of a sunset run (its presence there marks the run), else only
+/// while it changes (within 20 ticks of a change of at least 2) and once a second as a refresher; absent = unchanged.
 /// Ri: the ice rinks on the road (Ice Rink talent; every message, null = none).
-public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, string? Trk, int? Laps, bool? Night, bool? Mir, int? Sd = null, SantaWire? Sa = null, int? W = null, float? Cel = null,
+/// </remarks>
+public sealed record RallyView(RallyOwn Me, RallyNear[] Near, RallyFar[]? Far, string? Trk, int? Laps, bool? Night, bool? Mir, int? Sd = null, SantaWire? Sa = null, int? W = null, float? Cel = null, int? Dk = null,
     RallyRink[]? Ri = null);
 
 /// <param name="Vx">World velocity; Om yaw rate; Gr 1 on the ground; Dr signed drift tier (0 none; the sign is the direction);
@@ -232,7 +240,7 @@ public partial class JingleRally : SimBase, IKartGround
     private int _firstId = -1, _celebEnd = -1;
     private List<Placement>? _pending;
     private int _capTick;
-    private bool _night, _mirrored;
+    private bool _night, _mirrored, _sunset;
     private readonly SpatialHash _hash = new(KartContact.BroadCell);
     private readonly List<(int A, int B)> _pairs = new();
     private readonly List<(int A, int B)> _cand = new();
@@ -254,9 +262,9 @@ public partial class JingleRally : SimBase, IKartGround
     {
         var o = Options;
         _laps = Math.Clamp(o.Laps, 1, 9);
-        bool mir = o.Mirrored, night = o.Night;
-        if (o.RandomVariant) { var vr = new Random(Seed ^ 0x5DEECE6); mir = vr.Next(2) == 1; night = vr.Next(2) == 1; }
-        _mirrored = mir; _night = night;
+        var (mir, tod) = PickVariant(o, Seed);
+        _mirrored = mir; _night = tod == RallyTimeOfDay.Night; _sunset = tod == RallyTimeOfDay.Sunset;
+        DuskReset();
         var chosen = o.Track ?? (o.TrackId is { } tid ? RallyTracks.Get(tid) : null);
         _m = chosen is { } t ? RallyTracks.Model(t, mir) : mir ? DefaultMirror.Value : DefaultModel.Value;
         _pieces = _m.Pieces;
@@ -421,6 +429,7 @@ public partial class JingleRally : SimBase, IKartGround
         for (int i = 0; i < N; i++) PostKart(i);
         SantaTick();
         Rank();
+        DuskTick();
         if (!Practice) CheckEnd();
     }
 
@@ -1406,7 +1415,7 @@ public partial class JingleRally : SimBase, IKartGround
                 Opt(R2(k.B.Roll)), k.B.Tumbling ? 1 : null, TalentFx(k), k.Paint, k.TowTicks > 0 && k.TowTarget >= 0 ? P[k.TowTarget].PlayerId : null, k.Talent, R2(k.TalentCd * Dt));
         }
         float fc = _endTick >= 0 && !IsFinished && _celebEnd < 0 ? R2(MathF.Max(0, (_endTick - TickNo) * Dt)) : -1f;
-        return new RallyFrame(TickNo, R2(TickNo * Dt), _laps, _m.Data.Id, _night, _mirrored, fc, ks, RecentEvents(), SantaFrameWire(), WinnerId, CelebLeft, RinkWire());
+        return new RallyFrame(TickNo, R2(TickNo * Dt), _laps, _m.Data.Id, _night, _mirrored, fc, ks, RecentEvents(), SantaFrameWire(), WinnerId, CelebLeft, DuskFrameWire(), RinkWire());
     }
 
     /// <summary>Player id of the winner (the first kart home; -1 before anyone finished).</summary>
@@ -1453,7 +1462,7 @@ public partial class JingleRally : SimBase, IKartGround
             for (int c = nn; c < cand.Count; c++) { var o = _k[cand[c].J]; far[c - nn] = new RallyFar(P[cand[c].J].PlayerId, R2(o.X), R2(o.Z)); }
         }
         return new RallyView(me, near, far, full ? _m.Data.Id : null, full ? _laps : null, full ? _night : null, full ? _mirrored : null, full ? Seed : null, SantaPhoneWire(full, k.X, k.Z),
-            _firstId >= 0 ? P[_firstId].PlayerId : null, _celebEnd >= 0 ? CelebLeft : null, RinkWire());
+            _firstId >= 0 ? P[_firstId].PlayerId : null, _celebEnd >= 0 ? CelebLeft : null, DuskPhoneWire(full), RinkWire());
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)

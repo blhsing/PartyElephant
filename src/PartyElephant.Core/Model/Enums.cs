@@ -58,6 +58,10 @@ public enum WeTurnState
 /// <summary>Reasons a phone request is rejected (PROTOCOL §2.2 `reject`).</summary>
 public enum RejectReason { NameTaken, AvatarTaken, Kicked, Full, Locked, Invalid, NameTooLong }
 
+/// <summary>Jingle Rally's light (host setting <c>rallyTimeOfDay</c>): a race in daylight, a sunset run (the light follows the race: afternoon,
+/// golden hour, the final lap at night) or a night race. Random (the default) picks one of the three with equal odds from the race seed.</summary>
+public enum RallyTimeOfDay { Random, Day, Sunset, Night }
+
 /// <summary>What the floating player labels above avatars and karts in the minigames show (host setting <c>labelStyle</c>).
 /// Lists, the minimap, podiums, the lobby and every other badge keep their name-tag badges either way.</summary>
 public enum LabelStyle
