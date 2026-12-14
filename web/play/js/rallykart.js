@@ -6,7 +6,7 @@
 // (pads, rings, belts, discs, platforms, blades, arms, cannons, icicles, speed strips) are ported; they read the clock (`clock`, server ticks).
 // Not predicted (the server decides, the phone snaps or blends to it): gift box surprises, falls, the elf's carry, items. Constants below are copies of the C# ones: change both.
 import { touching, TAKE_COOLDOWN } from './santa.js';
-import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF, VERGE, MOUTH_LENGTH, OBSTACLE_BELOW } from './rallytrack.js';
+import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF, VERGE, MOUTH_LENGTH, OBSTACLE_BELOW, ROCK_BELOW, ROCK_CORNER, ROCK_PASSES, ROCK_BORE_REACH } from './rallytrack.js';
 import { KartBody, shapeFor, collideOwn, KB, bodyKart, bodyCircle, bodyKinematic, manifold } from './kartbody.js';
 import { inZone, inCircle, discVelocity, platformCentre, platformVelocity, armAngle, armRadius, armLength, armRate, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
 
@@ -158,7 +158,7 @@ export class KartSim {
     this.x = self.x; this.z = self.z; this.vx = self.vx; this.vz = self.vz;
     this.om = b.addContactYaw(this.om, self.w - w0);
     if (self.jx !== 0 || self.jz !== 0) b.kick(dvx, dvz, this.psi, this.grounded);
-    if (moved) { const tp = this.m.project(this.x, this.z, this.seg); this.seg = tp.seg; if (this.grounded || this.y < this.m.groundHeight(tp) + 1.5) this._wall(tp); this._trunks(tp); this._arms(tp, this.clock * DT); this.tp = tp; }
+    if (moved) { const tp = this.m.project(this.x, this.z, this.seg); this.seg = tp.seg; if (this.grounded || this.y < this.m.groundHeight(tp) + 1.5) this._wall(tp); this._trunks(tp); this._rocks(tp); this._arms(tp, this.clock * DT); this.tp = tp; }
     for (const c of cs) {
       const closing = c.closing;
       if (Math.round(closing * 100) / 100 <= 3.5) continue;
@@ -271,6 +271,7 @@ export class KartSim {
     this.seg = tp2.seg;
     if (this.grounded || this.y < m.groundHeight(tp2) + 1.5) this._wall(tp2);
     this._trunks(tp2);
+    this._rocks(tp2);
     this._arms(tp2, t);
 
     let hasG = m.hasGroundAt(tp2, t);
@@ -314,7 +315,15 @@ export class KartSim {
     }
     this.tp = tp2;
     if (this.state !== 'racing') return;      // landed badly (a roll-over: the server's)
+    const ex = this.x, ez = this.z;
     this._applyElements(m, tp2, dt, t);
+    // a conveyor (or a disc, a platform) carries the kart after the collisions: it may not carry it into the tunnel rock
+    const rock = this.m.pieces[0].rock;
+    if ((this.x !== ex || this.z !== ez) && rock && rock.near(this.x, this.z).length) {
+      const tp3 = m.project(this.x, this.z, this.seg), cx = this.x, cz = this.z;
+      this._rocks(tp3);
+      if (this.x !== cx || this.z !== cz) { this.seg = tp3.seg; this.tp = tp3; }
+    }
     this._bodyStep(wasGrounded, vx0, vz0, vyG0, dt);
   }
 
@@ -535,7 +544,22 @@ export class KartSim {
   }
 
   _wall(tp) {
-    const [lo, hi] = this.m.wallLimits(tp), r = K.kartRadius;
+    let [lo, hi] = this.m.wallLimits(tp);
+    const r = K.kartRadius;
+    // a tunnel (JingleRally.WallCollide): the bore's lining stands at the road edge, a wall from both sides (a kart that was outside it, beside a
+    // mouth or on a shortcut that leaves through the side of one, is kept out)
+    const rock = this.m.pieces[0].rock, prev = this.tp;
+    if (rock && rock.bores.length && Math.abs(tp.d) < tp.half + ROCK_BORE_REACH && rock.inBore(this.m.pieceIndex, tp.s)) {
+      if (!prev || Math.abs(prev.d) <= prev.half) { lo = Math.max(lo, -tp.half); hi = Math.min(hi, tp.half); }
+      else if (Math.abs(tp.d) < tp.half + r) {
+        const sg = Math.sign(prev.d), want = sg * (tp.half + r), push = want - tp.d;
+        if (push * sg > 0) {
+          this.x += tp.nx * push; this.z += tp.nz * push; tp.d = want;
+          this._wallResponse(tp.nx * sg, tp.nz * sg);
+        }
+        return;
+      }
+    }
     let pen = 0, nx = 0, nz = 0;
     if (tp.d > hi - r) { pen = tp.d - (hi - r); nx = -tp.nx; nz = -tp.nz; }
     else if (tp.d < lo + r) { pen = lo + r - tp.d; nx = tp.nx; nz = tp.nz; }
@@ -562,6 +586,34 @@ export class KartSim {
       this.x += mf.nx * mf.depth; this.z += mf.nz * mf.depth;
       tp.d += (mf.nx * tp.nx + mf.nz * tp.nz) * mf.depth;
       this._wallResponse(mf.nx, mf.nz);
+    }
+  }
+
+  /** JingleRally.RockCollide: the kart's footprint against the tunnel rock (rallytrack.js TunnelRock: headwalls, wing walls, rock faces,
+   *  hill flanks), pushed out and bounced like off a wall; a few passes (a corner between two blocks). */
+  _rocks(tp) {
+    const rock = this.m.pieces[0].rock;
+    if (!rock) return;
+    const near = rock.near(this.x, this.z);
+    if (!near.length) return;
+    const shape = this.body.shape;
+    for (let pass = 0; pass < ROCK_PASSES; pass++) {
+      let any = false;
+      for (const n of near) {
+        const o = rock.items[n];
+        if (this.y < o.y0 - ROCK_BELOW || this.y > o.top) continue;
+        const dx = this.x - o.x, dz = this.z - o.z, br = o.bound + shape.bound;
+        if (dx * dx + dz * dz >= br * br) continue;
+        const ob = bodyKinematic(o.hl, o.hw, o.x, o.z, o.psi, 0, 0, 0);
+        ob.r = ROCK_CORNER; ob.il = Math.max(0, o.hl - ROCK_CORNER); ob.iw = Math.max(0, o.hw - ROCK_CORNER);
+        const mf = manifold(bodyKart(shape, 1, this.x, this.z, this.psi, 0, 0, 0), ob);
+        if (!mf) continue;
+        this.x += mf.nx * mf.depth; this.z += mf.nz * mf.depth;
+        tp.d += (mf.nx * tp.nx + mf.nz * tp.nz) * mf.depth;
+        this._wallResponse(mf.nx, mf.nz);
+        any = true;
+      }
+      if (!any) break;
     }
   }
 

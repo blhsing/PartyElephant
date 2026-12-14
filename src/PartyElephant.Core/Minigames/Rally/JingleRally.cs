@@ -193,6 +193,9 @@ public partial class JingleRally : SimBase, IKartGround
     private RallyObstacles _obs = RallyObstacles.Empty;
     /// <summary>The solid roadside props of this race (trunks, posts, snowmen, present piles).</summary>
     public RallyObstacles Obstacles => _obs;
+    private RallyTunnelRock _rock = RallyTunnelRock.Empty;
+    /// <summary>The solid rock and masonry of the tunnels (bore walls, mouths, hill flanks).</summary>
+    public RallyTunnelRock Rock => _rock;
     private RallyTrackModel[] _pieces = [];
     private int[] _giftReady = [];
     private float _t;
@@ -233,6 +236,7 @@ public partial class JingleRally : SimBase, IKartGround
         _m = chosen is { } t ? RallyTracks.Model(t, mir) : mir ? DefaultMirror.Value : DefaultModel.Value;
         _pieces = _m.Pieces;
         _obs = o.NoObstacles ? RallyObstacles.Empty : RallyObstacles.Of(_m);
+        _rock = RallyTunnelRock.Of(_m);
         _giftReady = new int[_m.Data.Elements.Length];
         _capTick = (int)(o.RaceCapSeconds * Hz);
         _endTick = -1; _finishCount = 0; _firstId = -1; _celebEnd = -1; _pending = null;
@@ -297,14 +301,14 @@ public partial class JingleRally : SimBase, IKartGround
     public float ElementClock => _t;
 
     /// <summary>Dev/test only: put a kart on shortcut <paramref name="routeId"/> at arc length <paramref name="s"/> (on that road), <paramref name="d"/> m right of its centre.</summary>
-    public void DebugPlaceOnRoute(int playerId, string routeId, float s, float d, float speed)
+    public void DebugPlaceOnRoute(int playerId, string routeId, float s, float d, float speed, float headingOffset = 0f)
     {
         int i = Index[playerId]; var k = _k[i];
         var m = _pieces.First(p => p.RouteId == routeId);
         var pl = m.PositionAt(s, d);
         k.M = m;
         k.X = pl.X; k.Z = pl.Z; k.Y = pl.Y;
-        k.Psi = MathF.Atan2(pl.Tx, -pl.Tz);
+        k.Psi = MathF.Atan2(pl.Tx, -pl.Tz) + headingOffset;
         k.Vx = MathF.Sin(k.Psi) * speed; k.Vz = -MathF.Cos(k.Psi) * speed; k.Vy = 0; k.Om = 0; k.B.Reset();
         k.Grounded = true; k.VyG = 0; k.State = KS.Racing; k.Drifting = false;
         k.Tp = m.Project(k.X, k.Z, -1, k.Y); k.Seg = k.Tp.Seg; k.PrevS = m.MasterS(k.Tp.S);
@@ -359,6 +363,9 @@ public partial class JingleRally : SimBase, IKartGround
         k.NextCp = 0; while (markCheckpoints && k.NextCp < _cpRel.Length && _cpRel[k.NextCp] <= rel) k.NextCp++;
         k.StuckRef = k.Tot; k.StuckTicks = 0;
     }
+
+    /// <summary>Dev/test only: set a kart's ground velocity (a slide: the velocity need not follow the nose).</summary>
+    public void DebugVelocity(int playerId, float vx, float vz) { var k = _k[Index[playerId]]; k.Vx = vx; k.Vz = vz; }
 
     /// <summary>Dev/test only: make a kart a ghost for <paramref name="ticks"/>, or solid (0).</summary>
     public void DebugGhost(int playerId, int ticks) => _k[Index[playerId]].GhostTicks = ticks;
@@ -618,6 +625,7 @@ public partial class JingleRally : SimBase, IKartGround
         k.Seg = tp2.Seg;
         if (k.Grounded || k.Y < m.GroundHeight(tp2) + 1.5f) WallCollide(i, k, m, ref tp2);
         TrunkCollide(i, k, ref tp2);
+        RockCollide(i, k, ref tp2);
         ArmCollide(i, k, ref tp2);
 
         // ground, take-off, landing, falling
@@ -666,7 +674,16 @@ public partial class JingleRally : SimBase, IKartGround
         }
         k.Tp = tp2;
         if (k.B.Tumbling) return;      // landed badly
+        float ex = k.X, ez = k.Z;
         ApplyElements(i, k, m, tp2, dt);
+        // a conveyor (or a disc, a platform) carries the kart after the collisions: it may not carry it into the tunnel rock
+        if ((k.X != ex || k.Z != ez) && _rock.Near(k.X, k.Z).Length > 0)
+        {
+            var tp3 = m.Project(k.X, k.Z, k.Seg);
+            float cx = k.X, cz = k.Z;
+            RockCollide(i, k, ref tp3);
+            if (k.X != cx || k.Z != cz) { k.Seg = tp3.Seg; k.Tp = tp3; }
+        }
         BodyStep(i, k, wasGrounded, vx0, vz0, vyG0, dt);
     }
 
@@ -740,6 +757,7 @@ public partial class JingleRally : SimBase, IKartGround
         {
             float ox = k.X, oz = k.Z, opsi = k.Psi;
             TrunkCollide(i, k, ref tp);
+            RockCollide(i, k, ref tp);
             ArmCollide(i, k, ref tp);
             b.Cx += k.X - ox; b.Cz += k.Z - oz; k.Psi = opsi;
         }
@@ -937,6 +955,23 @@ public partial class JingleRally : SimBase, IKartGround
     {
         var (lo, hi) = m.WallLimits(tp);
         float r = KartRadius;
+        // a tunnel: the bore's lining stands at the road edge, a wall from both sides (a kart that was outside it, beside a mouth or on a
+        // shortcut that leaves through the side of one, is kept out)
+        if (_rock.Bores.Length > 0 && MathF.Abs(tp.D) < tp.Half + RallyTunnelRock.BoreReach && _rock.InBore(m.PieceIndex, tp.S))
+        {
+            if (k.M != m || MathF.Abs(k.Tp.D) <= k.Tp.Half) { lo = MathF.Max(lo, -tp.Half); hi = MathF.Min(hi, tp.Half); }
+            else if (MathF.Abs(tp.D) < tp.Half + r)
+            {
+                float sg = MathF.Sign(k.Tp.D), want = sg * (tp.Half + r), push = want - tp.D;
+                if (push * sg > 0f)
+                {
+                    float px = tp.Nx * sg, pz = tp.Nz * sg;
+                    k.X += tp.Nx * push; k.Z += tp.Nz * push; tp.D = want;
+                    WallResponse(i, k, px, pz);
+                }
+                return;
+            }
+        }
         float pen = 0, nx = 0, nz = 0;
         if (tp.D > hi - r) { pen = tp.D - (hi - r); nx = -tp.Nx; nz = -tp.Nz; }          // pushed back to the left
         else if (tp.D < lo + r) { pen = (lo + r) - tp.D; nx = tp.Nx; nz = tp.Nz; }       // pushed back to the right
@@ -1000,6 +1035,35 @@ public partial class JingleRally : SimBase, IKartGround
         }
     }
 
+    /// <summary>The kart's footprint against the tunnel rock around it (<see cref="RallyTunnelRock"/>: headwalls, wing walls, rock faces and
+    /// skirts, hill flanks): pushed out along the contact normal and bounced like off a wall (<see cref="WallResponse"/>).</summary>
+    private void RockCollide(int i, Kart k, ref TrackPos tp)
+    {
+        var near = _rock.Near(k.X, k.Z);
+        if (near.Length == 0) return;
+        var items = _rock.Items;
+        // a few passes: in a corner (two faces, a face and the bore's edge) one push can leave the kart in the other block
+        for (int pass = 0; pass < RallyTunnelRock.Passes; pass++)
+        {
+            bool any = false;
+            foreach (int n in near)
+            {
+                ref readonly var o = ref items[n];
+                if (k.Y < o.Y0 - RallyTunnelRock.BelowReach || k.Y > o.Top) continue;
+                float dx = k.X - o.X, dz = k.Z - o.Z, br = RallyTunnelRock.Bound(o) + k.B.Shape.Bound;
+                if (dx * dx + dz * dz >= br * br) continue;
+                var kb = KartContact.Body.Kart(k.B.Shape, 1f, k.X, k.Z, k.Psi, 0f, 0f, 0f);
+                var ob = RallyTunnelRock.Body(o);
+                if (!KartContact.Manifold(kb, ob, out float nx, out float nz, out float depth, out _, out _)) continue;
+                k.X += nx * depth; k.Z += nz * depth;
+                tp.D += (nx * tp.Nx + nz * tp.Nz) * depth;
+                WallResponse(i, k, nx, nz);
+                any = true;
+            }
+            if (!any) break;
+        }
+    }
+
     // ---------------- kart against kart ----------------
 
     private void Collide()
@@ -1054,6 +1118,7 @@ public partial class JingleRally : SimBase, IKartGround
                 k.Seg = tp.Seg;
                 if (k.Grounded || k.Y < k.M.GroundHeight(tp) + 1.5f) WallCollide(i, k, k.M, ref tp);
                 TrunkCollide(i, k, ref tp);
+                RockCollide(i, k, ref tp);
                 ArmCollide(i, k, ref tp);
                 k.Tp = tp;
             }
