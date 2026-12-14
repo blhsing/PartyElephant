@@ -84,7 +84,7 @@ public sealed partial class RallyTrackScene
         Terrain = new RallyTerrain(model, Seed);
         double tA = Log.Now;
         foreach (var piece in model.Pieces) BuildPiece(piece);
-        foreach (var piece in model.Pieces) { BuildTrailGround(piece); BuildZoneGround(piece); }
+        foreach (var piece in model.Pieces) { BuildTrailGround(piece); BuildZoneGround(piece); BuildSpeedStrips(piece); }
         double tB = Log.Now;
         foreach (var piece in model.Pieces) BuildSupports(piece);
         double tC = Log.Now;

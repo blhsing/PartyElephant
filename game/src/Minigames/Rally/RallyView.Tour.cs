@@ -148,6 +148,13 @@ public partial class RallyView
             else if (z.Surface == RallySurface.Boost)
                 stops.Add(new($"boost_{zi}", P(sa - 9f, dc - 2.5f, 2.6f), P(sa + 3f, dc, 0.1f), 55));
         }
+        // every speed strip of the main loop (green chevrons boost, red chevrons slow), from behind and a little above
+        foreach (var e in m.Elements.Where(e => e.Kind is RallyElementKind.BoostStrip or RallyElementKind.SlowStrip))
+        {
+            float dc = (e.LatMin + e.LatMax) * 0.5f * e.Half;
+            string kind = e.Kind == RallyElementKind.BoostStrip ? "boost" : "slow";
+            stops.Add(new($"strip_{kind}_{e.Data.Id}", P(e.S0 - 9f, dc - 2.5f, 3.0f), P(e.S0 + 4f, dc, 0.1f), 55));
+        }
         // an aerial of the whole circuit
         var mid = new Vector3((_scene.Min.X + _scene.Max.X) / 2, 0, (_scene.Min.Y + _scene.Max.Y) / 2);
         float ext = Math.Max(_scene.Max.X - _scene.Min.X, _scene.Max.Y - _scene.Min.Y);
