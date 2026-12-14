@@ -233,9 +233,17 @@ Done (see "Phone side": points 1, 2, 3 and 5; point 4 has the chevron strip and 
   - Karts driven, steered and slid into every mouth of Santa's Workshop Run at 16 to 24 m/s bounce off, less than 3 cm inside a block.
   - A kart driven through every bore near either edge never touches the mouths.
 
-  Known TV conflicts (the sim lets the road win):
-  - The veil route leaves the falls tunnel through its left headwall and lining.
-  - The floe route rejoins through the sack tunnel's right headwall.
+  No road may run through a tunnel's rock. This is the validator rule "tunnel rock" (`RallyTunnelRock.Conflicts`, `RallyTunnelRockTests`), and it fails on:
+  - a mouth block (headwall, wing wall, natural face, adit posts, or the hill's end face) over another road's surface, or over the tunnel's own road away from that mouth;
+  - a hill cut back by a neighbouring road to less than 0.5 m beside its bore (`MinHillBeside`), where the TV would draw the rock face inside the tunnel.
+
+  Two layout rules follow from it:
+  - A road beside a tunnel keeps about 20 m from the tunnel's centreline at the mouth: the headwall's half width (12/7 of the bore's half width) plus the road's own half width.
+  - A second tunnel near a first must not point the end face of its mouth across the first bore. A hill over two bores is one hill, and its end face runs across both.
+
+  On Santa's Workshop Run:
+  - The Silver Veil forks at u21, 35 m before the falls tunnel, and passes 22 m clear of its left headwall. Its short ice cave sits on the return leg (veil u6 to u8, heading south-east), so the cave's ends face away from the falls bore.
+  - Floe Hop rejoins at u88, 17 m before the sack's mouth.
 - **Bots** look ahead along their aim and their motion (`TrunkAhead`, 5 to 18 m) and steer past the nearest trunk in the way on a side they keep (hysteresis), braking when it is close.
 - **Arms** (`JingleRally.ArmCollide`): every arm of a blade (`spinBlade`) or a swinging arm (`swingArm`) is a solid capsule at its drawn size (`ArmRadius` 0.6 x thick for the cane, 0.85 x thick for the sleeve; `ArmLength` to the cane's hook or the mitten's fingers) turning at `ArmRate`. A kart it touches (below `clear`) is pushed out along the normal every tick and takes the arm's velocity at the contact (no bounce on top: `ArmRestitution` 0, so the result does not depend on the substep of first contact), a little spin and a bump haptic; the hazard penalty (spin 0.9 s, speed x0.55, `hit`) comes on contact, once per 75-tick cooldown. The hub post is solid too (an `ElementPost` obstacle, radius thick + 0.5). The phone draws the arms at the capsule size. Measured: a kart parked in each arm's sweep is shoved 1.9 to 6 m by every pass, with no overlap left after a tick (`RallyArmTests`).
 - **Smooth ground** (`RallyTrackModel.Search`): the projection is the exact inverse of `PositionAt` (the centre point plus the offset along the normal of the interpolated tangent): the owning segment is the one with `(P - A).T_A >= 0 >= (P - B).T_B`, and `(P - C(t)).T(t) = 0` is solved on it (a quadratic). The old polyline projection jumped forward (inside a bend) or stalled (outside it) at every 2 m sample when the kart was off the centre line, and the ground height read with it stepped by 1 to 3 cm: 7 % of grounded ticks on Santa's Workshop Run had a height second difference over 1 cm (rms 5 mm). Now 0.16 % (rms 2.4 mm), the rest being the real kinks (a ramp's foot, the step where a shortcut joins); up/down reversals 0.03 per kart-second (`RallySmoothGroundTests`). The TV camera already low-passes the subject's height (`StabilizeY`).

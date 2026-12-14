@@ -48,12 +48,12 @@ Santa’s anchor at (302, −2, 59) locates the centre of the split buckle in pl
 
 ## Shortcuts
 
-Use the wide, uninterrupted road as the default reading. Put a small amber arrow on the fork side before each split. The forks combine five settings into three distinct choices. Each has two gates at local u1.6 and u6.4, respawns at u0.8 and u6.8 and a risky box on the right at u5.6, lateral +0.44. The common gates stay outside all three spans. The entrances share the level main road before their profiles diverge.
+Use the wide, uninterrupted road as the default reading. Put a small amber arrow on the fork side before each split. The forks combine five settings into three distinct choices. Each has two gates at local u1.6 and n − 1.6, respawns at u0.8 and n − 1.2 and a risky box on the right at n − 2.4, lateral +0.44 (n = 8; the veil has n = 10). The common gates stay outside all three spans. The entrances share the level main road before their profiles diverge.
 
 | Fork and sign | Main u and metres | Length vs main | Width · risk | Driving line and TV treatment |
 |---|---|---|---|---|
-| Silver Veil · 銀瀑密道 · VEIL • ICE CAVE | 23–37 · 290–528 | 127 / 238 m | 9–11 m · 0.98 | Peel left behind the frozen waterfall. Flags in the snow at u0–2, a 6 m ice cave roof at u2–6 and blue lanterns at u6–8. Hold left past the slush and falling shard before the tailwind catches you. |
-| Floe Hop · 浮冰跳台 · FLOE • JUMP | 79–89 · 1,238–1,410 | 137 / 172 m | 9–11 m · 0.96 | Fork right after the rocket landing. Stay off the slush, clear open water and straighten before the icy landing. Dress broken floe edges with short flags before the gap and pin lights after it. |
+| Silver Veil · 銀瀑密道 · VEIL • ICE CAVE | 21–36 · 254–510 | 143 / 256 m | 9–11 m · 0.98 | Peel left 35 m before the falls tunnel, well clear of its headwall, and follow the frozen creek round the back of the falls hill. Flags in the snow at u0–6, a 6 m ice cave roof at u6–8 on the turn back east, and blue lanterns at u8–10. Hold left past the slush and the falling shard before the tailwind catches you. |
+| Floe Hop · 浮冰跳台 · FLOE • JUMP | 79–88 · 1,238–1,392 | 126 / 154 m | 9–11 m · 0.96 | Fork right after the rocket landing. Stay off the slush, clear open water and straighten before the icy landing. Dress broken floe edges with short flags before the gap and pin lights after it. It rejoins at u88, 17 m before the sack's mouth, clear of its headwall. |
 | Sugar Snow Alley · 糖雪小巷 · SUGAR • HILL TUNNEL | 98–108 · 1,553–1,751 | 134 / 198 m | 9–11 m · 0.87 | Turn right after Santa. A snowy garden alley at u0–2 leads under Sugar Hill at u2–6, with a 7 m roof, frosty rock and cool lamps. Exit between lanterns at u6–8. The left side catches the gift, snow and sticky jelly. |
 
 ### Hazards and air
@@ -65,7 +65,7 @@ Use the wide, uninterrupted road as the default reading. Put a small amber arrow
 | Main | 88.45–88.77 | Cracking outer ice on the left. Blue fissures warn 1.1 s before the pan opens for 0.8 s of its 5 s cycle. |
 | Main | 92.35, 94–95, 95–96 | The 5.4 m mitten sweeps from the left every 4.8 s. A 0.28 rad belt lip launches through the gap to a 2 m lower drift. |
 | Main | 101.3, 111.8 | Two surprise gifts, left then right. A boost, spin or sticky tape can change the exit. |
-| Silver Veil | 3.8, 4–8 | The shard falls near the right side. A gust carries karts along at an extra 11 m/s. A late correction puts the kart into spray. |
+| Silver Veil | 6.4, 6–10 | The shard falls near the right side. A gust carries karts along at an extra 11 m/s. A late correction puts the kart into spray. |
 | Floe Hop | 2.2–3, 3–4, 5.25–8 | A 0.31 rad lip clears a 13.7 m gap. Missing costs a recovery and run-up. A gust adds 8 m/s on the far ice. |
 | Sugar Snow Alley | 0–8, 3.6 | A following wind adds 11.6 m/s. The left-hand gift can spin or tape the kart before the jelly. Show snow blowing through the tunnel mouth. |
 
@@ -108,9 +108,9 @@ Three laps take about 3.7 min for the Hard and Expert packs and 4.1 to 5.6 min f
 
 | Skill | Main only | Silver Veil | Floe Hop | Sugar Snow Alley |
 |---|---:|---:|---:|---:|
-| Easy | 105.5 | +6.2 | +8.3 | +6.9 |
-| Normal | 89.7 | +4.5 | +5.7 | +4.6 |
-| Hard | 86.4 | -7.2 | +4.3 | +1.1 |
-| Expert | 84.7 | +1.6 | +4.2 | +3.8 |
+| Easy | 104.2 | +3.1 | +2.1 | +5.9 |
+| Normal | 89.5 | +3.6 | +3.0 | +4.2 |
+| Hard | 85.2 | +0.3 | +1.2 | +3.7 |
+| Expert | 83.3 | +2.0 | +1.3 | +3.8 |
 
-Skilled estimates from the validator: +3.1, +3.2, +3.9 s. A botched Silver Veil costs about 7 s (Hard bot), which is the intended punishment. Regenerate with `node tools/rally_map/gen_santa_workshop_run.mjs <out.json>`.
+Skilled estimates from the validator: +2.9, +1.5, +3.8 s. The Hard bot barely gains on the Silver Veil in this run. Regenerate with `node tools/rally_map/gen_santa_workshop_run.mjs <out.json>`.

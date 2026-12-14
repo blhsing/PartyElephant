@@ -62,6 +62,56 @@ public class RallyTunnelRockTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>No road runs through the rock the TV draws at a tunnel: no road's centreline or edge (or any point across it) lies in a mouth's
+    /// headwall, wing wall, rock face or the hill's end, except the tunnel's own road meeting its mouth at the bore's edge; and no road cuts a
+    /// hill back into its bore (<see cref="RallyTunnelRock.Conflicts"/>, a validator rule).</summary>
+    [Theory]
+    [MemberData(nameof(Tracks))]
+    public void No_road_runs_through_a_tunnels_rock(string id, bool mirrored)
+    {
+        var m = RallyTracks.Model(RallyTracks.Get(id), mirrored);
+        var rock = RallyTunnelRock.Of(m);
+        Assert.True(rock.Conflicts.Length == 0, string.Join("\n", rock.Conflicts));
+        int checkedPoints = 0;
+        foreach (var p in m.Pieces)
+            for (int i = 0; i < p.Count; i++)
+            {
+                if (!p.HasGroundAtU(p.U[i])) continue;
+                // the tunnel's own road at its mouths: its edge is the bore's edge, where the headwall starts
+                if (rock.Bores.Any(b => b.Piece == p.PieceIndex && (MathF.Abs(p.S[i] - b.S0) < 12f || MathF.Abs(p.S[i] - b.S1) < 12f))) continue;
+                for (float f = -1f; f <= 1.001f; f += 0.25f)
+                {
+                    var q = p.PositionAt(p.S[i], f * p.Half[i]);
+                    checkedPoints++;
+                    foreach (var o in rock.MouthBlocks)
+                        if (q.Y >= o.Y0 - RallyTunnelRock.BelowReach && q.Y <= o.Top)
+                            Assert.False(InBlock(o, q.X, q.Z, 0.05f), $"piece {p.PieceIndex} at s {p.S[i]:F0}, {f * p.Half[i]:+0.0;-0.0} m off its centreline, is inside a mouth's rock");
+                }
+            }
+        _out.WriteLine($"{id}{(mirrored ? " mirrored" : "")}: {rock.MouthBlocks.Length} mouth blocks, {checkedPoints} road points clear");
+    }
+
+    /// <summary>The rule catches a road through a mouth: Floe Hop moved back to rejoin at the mouth of the sack (u89, where it used to run through
+    /// the right headwall) is reported, by the rock and by the validator.</summary>
+    [Fact]
+    public void A_shortcut_through_a_headwall_is_a_conflict_and_fails_validation()
+    {
+        var t = RallyTracks.Get(RallyTracks.DefaultId);
+        int fi = Array.FindIndex(t.Routes, r => r.Id == "floe");
+        var floe = t.Routes[fi];
+        var pts = floe.Points.ToArray();
+        int n = pts.Length - 1;
+        pts[n - 1] = pts[n - 1] with { X = 323f, Z = -29f };
+        pts[n] = pts[n] with { X = 324f, Z = -16f, Y = t.Points[89].Y, Bank = 0f };
+        var routes = t.Routes.ToArray();
+        routes[fi] = floe with { ToU = 89f, Points = pts };
+        var bad = t with { Routes = routes };
+        var rock = RallyTunnelRock.Of(new RallyTrackModel(bad));
+        foreach (var c in rock.Conflicts) _out.WriteLine(c);
+        Assert.Contains(rock.Conflicts, c => c.Contains("headwall over the road (piece 2"));
+        Assert.Contains(RallyTrackValidator.Validate(bad), e => e.StartsWith("tunnel rock:"));
+    }
+
     [Fact]
     public void A_mirrored_track_has_the_plain_tracks_rock_mirrored()
     {
