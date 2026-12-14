@@ -220,6 +220,9 @@ public partial class BroadcastController
         if (m is { Kind: MomentKind.GiftSteal }) evidence.Add("steal");
         if (m is { Kind: MomentKind.PodiumThird or MomentKind.PodiumSecond or MomentKind.PodiumFirst or MomentKind.SignOff })
             facts[en ? "night_highlights" : "今晚亮點"] = _story.Highlights(lang, GameName);
+        // clever plays (and the odd wasted item) of the round being played: the writer may mention one, a waste only as a light tease
+        if (s.Phase == Phase.Playing && _story.RecentPlays(lang) is { Count: > 0 } plays)
+            facts[en ? "clever_plays_this_round" : "這一局的妙招"] = plays;
         string? gameId = m?.GameId ?? s.Minigame?.Id;
         string? gameName = gameId is null ? null : GameName(gameId);
         string? rules = gameId is null ? null : I18n.T($"mg.{gameId}.goal");
