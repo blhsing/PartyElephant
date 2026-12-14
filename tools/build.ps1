@@ -170,6 +170,11 @@ if ($SkipGame) {
         $null = & dotnet sln (Join-Path $gameDir "$asm.sln") add $gameProj.FullName 2>&1
         if ($LASTEXITCODE -ne 0) { Fail "could not generate $asm.sln in the snapshot" }
     }
+    # The kept import cache's file-system cache remembers each file's UID; when a tool rewrote a .import with a new UID the scan
+    # trusted the old one, so uid_cache.bin (exported into the .pck) missed the new UIDs and the installed game printed ~180
+    # "invalid UID" warnings, each with a C# backtrace, while building the Pop scene. Without it the import rescans every UID
+    # (seconds; nothing is re-imported).
+    Get-ChildItem (Join-Path $gameDir '.godot\editor') -Filter 'filesystem_cache*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
     Step 'game: Godot import (headless)'
     $code = Invoke-Tool $godot @('--headless', '--path', $gameDir, '--import') 'godot-import' ($GodotTimeoutMinutes * 60)
     if ($code -ne 0) { Get-Content (Join-Path $logs 'godot-import.err.log') -Tail 30; Fail "Godot import failed ($code)" }
