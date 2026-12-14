@@ -48,6 +48,31 @@ A blocked view never causes a cut (`PopView.Mount.cs`, `GuardMount`): the mount 
 upward (3 m/s, never back down) over what is in the way, and the occluder fades semi-transparent (never shrunk or hidden). A subject out of the frame for 1.2 s
 is replaced by a chase view of the nearest kart (once per 7 s).
 
+## The centre tree
+
+The 24 m Christmas tree in the middle of the globe is the one obstacle a camera cannot rise over. Its real silhouette is measured from the model at build
+(`PopTreeShape`, `Logic/PopTreeSight.cs`: a radius per height band from the vertices, trunk, skirt, ornaments and star) and every follow shot (director,
+highlight and replay mounts) treats it so:
+- **Side.** When a shot starts, `GuardMount` takes the first mount slot whose sight lines to the subject and to the other kart of the action (the rival of a
+  duel, the victim of a hit) clear the tree by 1 m; only when none does, any clear slot.
+- **Orbit.** Inside the shot (`TreeOrbit`, every third frame) the sight lines now and 0.8 s ahead are tested; when one runs into the tree the mount orbits round
+  the subject to the nearest clear angle (`PopTreeOrbit.Solve`, 6-degree steps up to 120 degrees, the side it already turned to first so it never swings back
+  and forth), eased and at most 45 degrees a second. It eases back to the shot's own angle once that has been clear for 2.5 s. No cut.
+- **Moving on.** When no angle clears the tree for 0.9 s (`MountState.Stuck`), the director gets `ViewBlocked`: once the shot's minimum length is up it cuts to
+  the best shot of something else without the 0.8 s challenge hold (the one-cut-per-second gate still holds).
+- **Trackside spots.** `RailSet.Blocked` drops camera spots whose line to the kart (where it is and 10 m ahead, from where the shot really puts the camera)
+  runs through the tree.
+- **See-through.** Whatever still stands between the camera and the karts turns semi-transparent: every surface of the tree (needles, trunk, ornaments,
+  garlands, star, glass) gets a copy of its material with `pop_see.gdshaderinc` (`PopTreeSeeThrough.cs`). Inside a soft-edged cone from the camera to a
+  3.4 m disc round each kart of the action (on screen a circle the size of the kart and its balloons) the tree keeps 30 percent of its pixels in a screen-door
+  dither, in the opaque pass (exact depth, no sorting, no z-fighting); the window opens and closes in about 0.3 s (`pop_see_amt`), and shadow and inset cameras
+  see the whole tree. Nothing is scaled or hidden. The textured CC0 materials are rebuilt as shaders (`StdSee`: albedo, alpha scissor with alpha to coverage,
+  normal, roughness, metallic, AO, emission), because Godot does not hand out the code it generates for a StandardMaterial3D at run time.
+
+`--pop-tree-legacy` restores the old behaviour (whole-tree fade, no tree-aware cameras) for comparisons. The match logs `tree sight:` with the camera statistics:
+the share of on-air time the subject (and the subject or its rival) is behind the tree by the silhouette test, the stretches behind it, per shot kind, and the
+visibility probes split by cause (`tree`, `terrain`, `solid`, `unmodelled`). With `--dev`, the first moments behind the tree are saved as screenshots (`tree1_...`).
+
 Broadcast discipline, one cut per second for the whole picture:
 - `PopShotDirector`: a shot stays at least 3 s; urgent shots (knock-out, gremlin, shake, closing) may cut in after 1.5 s, at most one per 3 s; a challenger
   must keep winning for 0.8 s; a kart the camera just left is penalised 25 percent for 4 s; `GateOpen` (set by the view) holds every cut until a second has

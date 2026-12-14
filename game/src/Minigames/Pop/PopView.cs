@@ -107,6 +107,8 @@ public partial class PopView : MgView
     {
         KartSeeThrough.Clear();
         KartSeeThrough.Register(Fx);
+        RallyOcclusion.Ensure(); RallyOcclusion.Disable();      // the shared prop shader declares Rally's occlusion globals (its fade is off in Pop: props fade through OccluderFade)
+        PopArenaScene.EnsureSeeGlobals();
         Mg.Music("pop_lobby");
         int humans = Participants.Count(p => !p.IsBot);
         _split = Session.Settings.RallySplitScreen && humans is >= 1 and <= 4;
@@ -487,6 +489,7 @@ public partial class PopView : MgView
             HlReplayCamera(dt);
             HlPipCamera(dt);
         }
+        SightSample(dt, started);
         PoseKarts(dt);
         UpdateHud(f, order, started);
         _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended && !ItFeaturing);   // an item play-test step keeps the camera

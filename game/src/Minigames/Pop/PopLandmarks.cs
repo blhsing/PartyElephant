@@ -94,11 +94,16 @@ public sealed partial class PopArenaScene
 
         // the tree and the carousel
         var treeN = Prop("christmasTree", new Vector3(0, 0.38f, 0));
-        _fade.AddNode(treeN, new Vector3(0, 12f, 0), 9.5f);
+        MeasureTree(treeN);
+        // the parts between the camera and the karts it films turn see-through in the tree's own shaders (PopTreeSeeThrough); the legacy
+        // comparison (--pop-tree-legacy) fades the whole tree as before
+        if (TreeLegacy) _fade.AddNode(treeN, new Vector3(0, 12f, 0), 9.5f); else MakeTreeSeeThrough(treeN);
+        _treeOcc0 = _occ.Count;
         _occ.Add(OccluderVolume.Cylinder(0, 0, 4.2f, 0f, 24f));
         // the tree's skirt of branches tapers up to the star: cameras keep out of the whole cone, not only the trunk
         var tb = AabbOf(treeN);
         if (tb.Size.Y > 2f) AddConeSolids(0f, 0f, MathF.Min(tb.Size.X, tb.Size.Z) * 0.5f, tb.Position.Y, tb.End.Y);
+        _treeOcc1 = _occ.Count;
         BuildCarousel();
 
         // gingerbread house on the hill crest

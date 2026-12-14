@@ -86,13 +86,14 @@ public sealed partial class PopArenaScene
     /// toward <paramref name="target"/> (the width tapers to 0.25 m; the last 2 m around the target are not tested, so a subject beside a wall still counts).
     /// Use it to accept camera spots and cuts: a camera that passes sees its subject without a tree, drift, shelf or wall filling the frame.
     /// </summary>
-    public bool ConeClear(Vector3 cam, Vector3 target, float radius)
+    public bool ConeClear(Vector3 cam, Vector3 target, float radius, bool withTree = true)
     {
         float len = cam.DistanceTo(target);
         float end = len - 2f;
         if (end <= 0.2f) return true;
         var dir = (target - cam) / len;
         var vols = NearVolumes(cam, cam + dir * end, radius + 0.5f);
+        if (!withTree && _treeOcc0 >= 0) vols = vols.Where(v => !IsTreeVolume(v)).ToList();
         const int Parts = 4;
         for (int i = 0; i < Parts; i++)
         {

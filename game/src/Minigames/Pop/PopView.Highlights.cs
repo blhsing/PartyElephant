@@ -101,6 +101,18 @@ public partial class PopView
         if (_hlSceneReady || _ov is null) return;
         _hlSceneReady = true;
         _rails = new RailSet(_scene.CameraSpots.Select(ToNum).ToList());
+        if (_scene.Tree is { } tree && !PopArenaScene.TreeLegacy)
+        {
+            // a trackside spot on the far side of the centre tree is never picked: tested from where the shot really puts the camera (the highlight
+            // post-processing pulls it to within 9.5 m of the kart along the same line)
+            _rails.Blocked = (spot, kart) =>
+            {
+                var chest = kart + new SNum.Vector3(0, 1.2f, 0);
+                var d = spot - chest; float len = d.Length();
+                var cam = len > 9.5f ? chest + d / len * 9.5f : spot;
+                return tree.Penetration(cam, chest) > -1.0f;
+            };
+        }
         _hl.Rails = _rails;
         _frameBuf = new HlKartState[_list.Count];
         _repState = new HlKartState[_list.Count];
@@ -406,6 +418,7 @@ public partial class PopView
         HlKartState? sa = null, so = null;
         foreach (var s in _repState) { if (s.Id == actor) sa = s; if (s.Id == ev.Other) so = s; }
         if (sa is null) return;
+        SetOnAir(new Vector3(sa.Value.X, sa.Value.Y + 1.2f, sa.Value.Z), so is { } so1 ? new Vector3(so1.X, so1.Y + 1.2f, so1.Z) : null, "Replay");
         float holdY = _repHold.Step(sa.Value.Id, sa.Value.Y, sa.Value.S == 2, float.NaN, dt);       // the angle frames the take-off height, not the kart in the air (AirHold)
         if (seg.Rig is CamRig.Rail or CamRig.LowTight or CamRig.LongLens or CamRig.Crane or CamRig.Finish) holdY = 0.5f * (holdY + sa.Value.Y);       // a fixed rig holds its aim half as low
         var sub = ToHlKart(sa.Value with { Y = holdY });
@@ -419,7 +432,7 @@ public partial class PopView
         var look = ClampLook(new Vector3(pose2.Look.X, pose2.Look.Y, pose2.Look.Z), subjPt, 3.2f);
         var pos2 = LimitElevation(LimitMin(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, 10f), subjPt, 5.2f), subjPt, 38);
         var repKarts = _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)).ToList();
-        pos2 = GuardMount(_repMount, HashCode.Combine(_rd.SegmentIndex, actor), pos2, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), 1.9f, dt, SubjectHidden, repKarts, out bool rsw, out _);
+        pos2 = GuardMount(_repMount, HashCode.Combine(_rd.SegmentIndex, actor), pos2, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), 1.9f, dt, SubjectHidden, repKarts, out bool rsw, out _, 180f, so is { } so2 ? new[] { new Vector3(so2.X, so2.Y + 1.2f, so2.Z) } : null);
         if (rsw) { NoteCut("replay-mount-switch"); _rcPlaced = false; _cutFlash = Math.Max(_cutFlash, 0.45f); _visBadSince = -1; }
         if (_repFb)
         {
