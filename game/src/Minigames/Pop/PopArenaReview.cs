@@ -14,7 +14,7 @@ namespace PartyElephant.Game.Minigames;
 /// <c>--pop-cam=0..11</c> picks a camera preset (default: a flight through them), <c>--pop-zone=R</c> pins the open radius, <c>--pop-shake</c> shakes, <c>--pop-clock=S</c> offsets the element clock,
 /// <c>--pop-train-cam=car,out,up,ahead</c> rides beside a train car (out > 0: outside the ring) looking at it. <c>--pop-proj=ty@x,y,z;...</c> places items in play
 /// (PopProjectileLayer types, e.g. 4 = eggnog slick) to judge them in the arena's light; <c>--pop-look=px,py,pz,lx,ly,lz[;...]</c> is a free camera (several: 2 s each,
-/// with <c>--pop-look-shots=C:\dir\name</c> a screenshot <c>name_&lt;i&gt;.png</c> of each).
+/// with <c>--pop-look-shots=C:\dir\name</c> a screenshot <c>name_&lt;i&gt;.png</c> of each; <c>--pop-see</c> opens the tree's see-through window toward the look point on every second camera).
 /// </summary>
 public partial class PopArenaReview : Node3D
 {
@@ -30,6 +30,7 @@ public partial class PopArenaReview : Node3D
     private PopProjectileLayer? _proj;
     private PopProj[] _projList = [];
     private double _lookT = -1;
+    private bool _seeOn;
     private int _lookShot;
 
     public override void _Ready()
@@ -140,6 +141,7 @@ public partial class PopArenaReview : Node3D
             var cams = lk.Split(';', StringSplitOptions.RemoveEmptyEntries);
             _lookT = _lookT < 0 ? 0 : _lookT + Math.Min(delta, 0.1);
             int ci = Math.Min(cams.Length - 1, (int)(_lookT / 2.0));
+            _seeOn = ci % 2 == 1;
             var v = cams[ci].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             pos = new Vector3(v[0], v[1], v[2]); look = new Vector3(v[3], v[4], v[5]);
             if (Args.Value("pop-look-shots") is { } ls && _lookShot < cams.Length && _lookT > _lookShot * 2.0 + 1.8)
@@ -150,6 +152,8 @@ public partial class PopArenaReview : Node3D
         _cam.Position = pos;
         _cam.LookAt(look, Vector3.Up);
         if (!Args.Has("pop-noocc")) _scene.SetOcclusion([pos], [look]);
+        // --pop-see: the centre tree's see-through window toward the look point on every second --pop-look camera (the same view with and without it)
+        if (Args.Has("pop-see")) PopArenaScene.SetSee(pos, look, look, _seeOn ? new Vector2(1, 0) : Vector2.Zero);
         _frames++; _perf += delta;
         if (_perf > 2)
         {

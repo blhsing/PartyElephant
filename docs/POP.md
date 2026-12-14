@@ -101,7 +101,7 @@ Files in `web/play/js`: `popscreen.js` (drive screen: the shared drive controls 
 
 ## TV side
 
-Built as `PopView`; see `docs/POP_TV.md` (cameras, highlights, test hooks, music).
+Built as `PopView`; see `docs/POP_TV.md` (cameras, highlights, test hooks, music). The broadcast cameras keep the 24 m centre tree out of the shot (mount side, orbit round the kart, down under the branches, moving on, trackside spots) and the part of the tree that still stands between the camera and the filmed karts turns semi-transparent (a dithered window in its own shaders); see "The centre tree" there.
 
 ## Item play-test
 
