@@ -271,7 +271,8 @@ public partial class PopView
             case HlKind.Steal: title = I18n.T("mgScenes.hl.steal", ("a", a.Name)); sub = b?.Name; break;
             case HlKind.BalloonPop: title = I18n.T("mgScenes.pop.popLoses", ("a", a.Name), ("b", b?.Name ?? "")); break;
         }
-        if (title is not null) _ov.ShowLowerThird(title, sub ?? "", col, a.Seat);
+        // the badge belongs to the player the headline is about: the one who lost the balloon, for a pop
+        if (title is not null) _ov.ShowLowerThird(title, sub ?? "", col, ev.Kind == HlKind.BalloonPop && b is not null ? b.Seat : a.Seat);
     }
 
     // ------------------------------------------------------------------ the replay on screen

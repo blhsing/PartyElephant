@@ -63,9 +63,11 @@ public static class BadgeText
     private static float Factor(int shape, string text)
     {
         shape = Mathf.Clamp(shape, 0, 5);
-        if (text.Length > 0 && MapTags.IsCjk(text[0])) return Cjk[shape];
-        return text.Length > 1 ? Two[shape] : One[shape];
+        if (IsGlyph(text)) return MapTags.IsEmoji(text) ? Cjk[shape] * 1.1f : Cjk[shape];   // emoji ink sits inside a smaller box
+        return new System.Globalization.StringInfo(text).LengthInTextElements > 1 ? Two[shape] : One[shape];
     }
+
+    private static bool IsGlyph(string text) => text.Length > 0 && new System.Globalization.StringInfo(text).LengthInTextElements == 1 && MapTags.IsGlyph(text);
 
     /// <summary>The smallest marker radius that gives <paramref name="text"/> at least <paramref name="minSize"/> px in this shape.</summary>
     public static float MinRadius(int shape, string text, float minSize) => minSize / Factor(shape, text);
@@ -87,10 +89,47 @@ public static class BadgeText
     public static void Draw(CanvasItem ci, Font font, int shape, Vector2 c, float r, string text, bool white, Color fill, Color ink, float alpha = 1, Color? whiteCol = null)
     {
         if (text.Length == 0) return;
+        GlyphCheck(font);
         var (fs, at) = Layout(font, shape, c, r, text);
+        if (MapTags.IsEmoji(text))
+        {
+            // an emoji in its own colours: no outline, no tint (a monochrome fallback glyph is drawn in the text colour)
+            ci.DrawString(font, at, text, HorizontalAlignment.Left, -1, fs, new Color(1, 1, 1, alpha));
+            return;
+        }
         int outline = Mathf.Max(2, (int)Mathf.Round(fs * (white ? 0.22f : 0.16f)));
         var oc = white ? new Color(ink, 0.9f * alpha) : new Color(fill, alpha);
         ci.DrawStringOutline(font, at, text, HorizontalAlignment.Left, -1, fs, outline, oc);
         ci.DrawString(font, at, text, HorizontalAlignment.Left, -1, fs, new Color(white ? whiteCol ?? Colors.White : ink, alpha));
+    }
+
+    private static bool _checked;
+    /// <summary>--tag-glyph-check: prints, per badge font, the punctuation and symbols (U+0021 to U+25FF) it carries in the form of
+    /// MapTags.SymbolTable, and whether it carries a few sample glyphs. HasChar does not see the system fallback fonts, which draw emoji
+    /// and Hangul on Windows.</summary>
+    private static void GlyphCheck(Font font)
+    {
+        if (_checked || !Args.Has("tag-glyph-check")) return;
+        _checked = true;
+        foreach (var (name, f) in new[] { ("Mg.Font", font), ("Fonts.Black", Fonts.Black) })
+        {
+            var ranges = new List<string>();
+            int start = -1, n = 0;
+            for (int cp = 0x21; cp <= 0x2600; cp++)
+            {
+                bool ok = cp < 0x2600 && !(cp is >= 0x7F and <= 0xA0) && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(cp) is
+                    not (System.Globalization.UnicodeCategory.Control or System.Globalization.UnicodeCategory.Format or
+                         System.Globalization.UnicodeCategory.OtherNotAssigned or System.Globalization.UnicodeCategory.SpaceSeparator or
+                         System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark or
+                         System.Globalization.UnicodeCategory.EnclosingMark)
+                    && !System.Text.Rune.IsLetterOrDigit(new System.Text.Rune(cp)) && f.HasChar(cp);
+                if (ok) { n++; if (start < 0) start = cp; continue; }
+                if (start >= 0) ranges.Add(start == cp - 1 ? $"{start:x}" : $"{start:x}-{cp - 1:x}");
+                start = -1;
+            }
+            Log.Info("tags", $"glyph check {name}: {n} symbols: {string.Join(" ", ranges)}");
+            foreach (var e in new[] { "🐘", "👨‍🍳", "🇹🇼", "👍🏽", "明", "ら", "준", "И", "Ω", "★", "☃" })
+                Log.Info("tags", $"glyph check {name}: {e} has={f.HasChar(char.ConvertToUtf32(e, 0))}");
+        }
     }
 }

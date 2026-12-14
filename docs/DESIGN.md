@@ -136,13 +136,17 @@ Twelve hues × three tones. Tone also changes the pattern, hue-neighbours never 
 
 Slot `n` (1-36): hue row `((n-1) mod 12) + 1`, tone `(n-1) div 12` (0 vivid, 1 light, 2 deep).
 Marker shape: `[circle, triangle, square, diamond, star, heart][((n-1) + 2·tone) mod 6]`; the marker carries the
-player's **tag** in Fredoka 700 (ink on vivid/light, white on deep, with an outline): one Chinese character from the name, last
-character first (小明 → 明, an earlier one on a clash), or two capital letters from a Latin name (initials for two words, else the
-first letter and a later one), unique in the game; a name with nothing usable keeps its slot number. `MapTags.ForPlayers`
+player's **tag** in Fredoka 700 (ink on vivid/light, white on deep, with an outline), unique in the game. In order of
+preference: one glyph, last in the name first (a Chinese character, kana, Hangul or other wide character, or a whole emoji with its
+skin tone, ZWJ parts or flag; 小明🐘 → 🐘, then 明; emoji are drawn in their own colours without an outline, and 👍🏻 and 👍🏿 count
+as the same tag); else two characters from the words (runs of letters or digits, split on anything else, camelCase and letter/digit
+changes; accents dropped, any script upper-cased: José → JO, MotorMo → MM, Bot 12 → B1, R2D2 → R2, 007 → 00, Иван → ИВ);
+else two punctuation marks or symbols the TV fonts carry (`MapTags.SymbolTable`; "!?" → !?); and only a name with nothing
+printable (or whose every candidate is taken) keeps its slot number. `MapTags.ForPlayers`
 (src/PartyElephant.Core/Players/MapTags.cs) builds them over every registered player in seat order, the TV reads them through
 `Ui.PlayerTags`, the phones through `store.js tagOfSlot` (`maptags.js`, the same golden cases in `web/test/maptags-vectors.json`),
 so one badge means one player on every screen and device. The text is sized per shape (`BadgeText`, `widgets.js TAG_LAYOUT`): two
-letters fit the triangle and the star, and a badge too small for its tag grows a little rather than shrinking the text. The seat
+characters fit the triangle and the star, and a badge too small for its tag grows a little rather than shrinking the text. The seat
 number is not shown anywhere else.
 The row order above is chosen so the first six players are maximally distinct (red, sky, amber, green, violet,
 orange) and confusable pairs (red/green, blue/violet, pink/orange) differ in marker shape.

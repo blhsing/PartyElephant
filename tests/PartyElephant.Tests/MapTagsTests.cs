@@ -24,12 +24,13 @@ public class MapTagsTests
     }
 
     [Fact]
-    public void Names_without_letters_get_their_seat_number_and_every_tag_is_unique()
+    public void Names_without_usable_characters_get_their_seat_number_and_every_tag_is_unique()
     {
         var names = Enumerable.Range(0, 24).Select(i => i % 3 == 0 ? "Bot " + i : i % 3 == 1 ? "🎄🎄" : "AA").ToArray();
         var t = MapTags.Build(names, Enumerable.Range(1, 24).ToArray());
         Assert.Equal(24, t.Distinct().Count());
-        Assert.Equal("2", t[1]);
+        Assert.Equal("🎄", t[1]);              // an emoji is a tag; the other 🎄🎄 names fall back to their seat numbers
+        Assert.Equal("5", t[4]);
         Assert.All(t, s => Assert.InRange(s.Length, 1, 2));
     }
 
@@ -48,7 +49,7 @@ public class MapTagsTests
         Assert.Equal("EV", MapTags.Candidates("Ève").First());
         Assert.Equal("OY", MapTags.Candidates("Øyvind").First());
         Assert.Equal("ST", MapTags.Candidates("Straße").First());
-        Assert.Equal("Strasse", MapTags.LatinWords("Straße"));
+        Assert.Equal(["STRASSE"], MapTags.Words("Straße"));
         Assert.Equal("TH", MapTags.Candidates("Þór").First());
         Assert.Equal("MM", MapTags.Candidates("MotorMo").First());
         Assert.Equal("TC", MapTags.Candidates("TinCan").First());
@@ -91,6 +92,22 @@ public class MapTagsTests
             n++;
         }
         Assert.True(n >= 10);
+    }
+
+    /// <summary>The phone's SYMBOL_TABLE is the same string as MapTags.SymbolTable (the symbols both TV fonts draw).</summary>
+    [Fact]
+    public void Symbol_table_matches_the_phone_port()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "web", "play", "js", "maptags.js"))) dir = Path.GetDirectoryName(dir);
+        Assert.NotNull(dir);
+        var js = File.ReadAllText(Path.Combine(dir!, "web", "play", "js", "maptags.js"));
+        var m = System.Text.RegularExpressions.Regex.Match(js, @"export const SYMBOL_TABLE =((?:\s*'[^']*'\s*\+?)+);");
+        Assert.True(m.Success);
+        var table = string.Concat(System.Text.RegularExpressions.Regex.Matches(m.Groups[1].Value, "'([^']*)'").Select(x => x.Groups[1].Value));
+        Assert.Equal(MapTags.SymbolTable, table);
+        Assert.True(MapTags.DrawableSymbol('!') && MapTags.DrawableSymbol(0x25EF) && MapTags.DrawableSymbol(0x2190));
+        Assert.False(MapTags.DrawableSymbol(0x203D) || MapTags.DrawableSymbol(0x20) || MapTags.DrawableSymbol(0x25F0) || MapTags.DrawableSymbol(0x1D11E));
     }
 
     [Fact]

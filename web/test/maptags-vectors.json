@@ -40,7 +40,7 @@
    ]
   },
   {
-   "why": "CJK range edges (U+3400, U+9FFF, U+F900, U+FAFF); hiragana and an Extension B surrogate pair are not CJK",
+   "why": "CJK range edges (U+3400, U+9FFF, U+F900, U+FAFF); hiragana (wide) and an Extension B surrogate pair are single glyphs too",
    "names": [
     "㐀",
     "鿿",
@@ -62,8 +62,8 @@
     "鿿",
     "豈",
     "﫿",
-    "5",
-    "6"
+    "ぃ",
+    "𠀀"
    ]
   },
   {
@@ -110,12 +110,12 @@
    "tags": [
     "WO",
     "MJ",
-    "XY",
+    "X2",
     "K"
    ]
   },
   {
-   "why": "names with nothing usable get their seat number, the next free one on a clash",
+   "why": "digits and symbols are tags; only names with nothing printable get their seat number, the next free one on a clash",
    "names": [
     "🎄🎄",
     "",
@@ -133,10 +133,10 @@
     2
    ],
    "tags": [
+    "🎄",
     "3",
-    "4",
-    "5",
-    "1",
+    "!!",
+    "12",
     "AA",
     "A"
    ]
@@ -230,6 +230,164 @@
     "6",
     "AS",
     "FI"
+   ]
+  },
+  {
+   "why": "emoji: a whole grapheme cluster (ZWJ, skin tone, keycap, flag), single glyphs before letters, the last first",
+   "names": [
+    "小明🐘",
+    "🐘小明",
+    "Ben🐘",
+    "👨‍🍳",
+    "🇹🇼",
+    "1️⃣",
+    "👍🏽",
+    "©️ok"
+   ],
+   "tags": [
+    "明",
+    "小",
+    "🐘",
+    "👨‍🍳",
+    "🇹🇼",
+    "1️⃣",
+    "👍🏽",
+    "©️"
+   ]
+  },
+  {
+   "why": "emoji compared without skin tones and variation selectors; each player shows their own",
+   "names": [
+    "👍🏻",
+    "👍🏿 Al",
+    "👍",
+    "❤️",
+    "❤"
+   ],
+   "seats": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "tags": [
+    "👍🏻",
+    "2",
+    "3",
+    "❤️",
+    "5"
+   ]
+  },
+  {
+   "why": "🎄🎄: the first gets 🎄, later ones fall back",
+   "names": [
+    "🎄🎄",
+    "🎄🎄",
+    "🎄"
+   ],
+   "seats": [
+    7,
+    8,
+    9
+   ],
+   "tags": [
+    "🎄",
+    "8",
+    "9"
+   ]
+  },
+  {
+   "why": "digits are word characters; words break between letters and digits",
+   "names": [
+    "Bot 12",
+    "Bot 13",
+    "R2D2",
+    "007",
+    "Agent47",
+    "1"
+   ],
+   "tags": [
+    "B1",
+    "BO",
+    "R2",
+    "00",
+    "A4",
+    "1"
+   ]
+  },
+  {
+   "why": "any script upper-cased; wide kana and Hangul are single glyphs",
+   "names": [
+    "Иван",
+    "Ωmega",
+    "Ελένη",
+    "さくら",
+    "김민준"
+   ],
+   "tags": [
+    "ИВ",
+    "ΩM",
+    "ΕΛ",
+    "ら",
+    "준"
+   ]
+  },
+  {
+   "why": "punctuation only when nothing else: the same pairs; symbols the TV cannot draw are skipped",
+   "names": [
+    "!?",
+    "...",
+    "?",
+    "★",
+    "",
+    "​\t",
+    "☃ok",
+    "𝄞x"
+   ],
+   "seats": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "tags": [
+    "!?",
+    "..",
+    "?",
+    "★",
+    "5",
+    "6",
+    "☃",
+    "X"
+   ]
+  },
+  {
+   "why": "a symbol missing from both TV fonts is skipped (the interrobang); compatibility forms decompose to letters (Roman twelve, trade mark)",
+   "names": [
+    "‽!",
+    "‽",
+    "Ⅻ",
+    "™x",
+    "¥€"
+   ],
+   "seats": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "tags": [
+    "!",
+    "2",
+    "XI",
+    "TM",
+    "¥€"
    ]
   },
   {
@@ -451,7 +609,7 @@
    "bySeat": {
     "0": "AD",
     "2": "明",
-    "3": "4",
+    "3": "🎄",
     "5": "AL",
     "7": "陳"
    }
