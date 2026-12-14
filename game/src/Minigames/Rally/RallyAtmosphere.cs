@@ -34,9 +34,6 @@ public sealed class RallyAtmosphere
 
     public static bool Shadows = !Args.Has("rally-no-shadow");
     public static bool Snowfall = !Args.Has("rally-no-snow");
-    /// <summary>Test switches for the lamp lights (the pool of omni lights at the nearest light sites): <c>--rally-lamp-spec=X</c> their specular
-    /// (default 0.25), <c>--rally-lamp-energy=X</c> a factor on their energy (default 1).</summary>
-    public static readonly float LampSpecular = (float)(Args.Seconds("rally-lamp-spec") ?? 0.25), LampEnergy = (float)(Args.Seconds("rally-lamp-energy") ?? 1.0);
 
     public Color Horizon { get; private set; }
     /// <summary>The blend shown now, 0 afternoon .. 1 night (sunset run; 0 for day, 1 for night).</summary>
@@ -153,6 +150,9 @@ public sealed class RallyAtmosphere
             ShadowBias = 0.06f,
             ShadowNormalBias = 1.6f,
             ShadowBlur = 1.4f,
+            // light only: in the reflection sky (the procedural one above; the sky on screen is the mg_sky dome) the sun or moon was a bright disc,
+            // and the glossy frozen lake mirrored it into a huge blown-out white blob for a lens looking down at the right angle (the helicopter)
+            SkyMode = Args.Has("rally-sky-disc") ? DirectionalLight3D.SkyModeEnum.LightAndSky : DirectionalLight3D.SkyModeEnum.LightOnly,
         };
         Sun.LookAtFromPosition(Vector3.Zero, -l.ToLight, Vector3.Up);
         // the props' lamps and the glow strips: full in the day and night variants, off-ish in the sunset run until the lights come on
@@ -223,8 +223,7 @@ public sealed class RallyAtmosphere
         world.AddChild(Sun);
         for (int i = 0; i < PoolSize; i++)
         {
-            var l = new OmniLight3D { Name = "Warm" + i, OmniRange = 16f, OmniAttenuation = 1.4f, LightEnergy = 0f, ShadowEnabled = false, Visible = false, LightColor = new Color("FFC27A"),
-                LightSpecular = LampSpecular };      // a lamp lights its pool; at full specular glossy ice mirrored it into a blown-out white blob (worst seen from above)
+            var l = new OmniLight3D { Name = "Warm" + i, OmniRange = 16f, OmniAttenuation = 1.4f, LightEnergy = 0f, ShadowEnabled = false, Visible = false, LightColor = new Color("FFC27A") };
             world.AddChild(l);
             _pool.Add(l);
         }
@@ -319,7 +318,7 @@ public sealed class RallyAtmosphere
             if (k < best.Count)
             {
                 var s = sites[best[k].I];
-                l.GlobalPosition = s.Pos; l.LightColor = s.Color; l.OmniRange = s.Range; l.LightEnergy = s.Energy * factor * LampEnergy; l.Visible = true;
+                l.GlobalPosition = s.Pos; l.LightColor = s.Color; l.OmniRange = s.Range; l.LightEnergy = s.Energy * factor; l.Visible = true;
             }
             else { l.Visible = false; l.LightEnergy = 0; }
         }
