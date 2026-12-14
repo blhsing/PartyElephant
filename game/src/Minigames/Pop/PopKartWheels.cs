@@ -28,9 +28,10 @@ internal sealed class PopWheelRig
     private readonly MeshInstance3D[] _tyre = new MeshInstance3D[4];
     private readonly MeshInstance3D?[] _hull = new MeshInstance3D?[4];
     private readonly Vector3[] _hub = new Vector3[4];
-    private readonly float[] _radius = new float[4], _width = new float[4];
+    private readonly float[] _radius = new float[4], _width = new float[4], _side = new float[4];
     private readonly float[] _spin = new float[4];
     private readonly bool _plow;
+    private float _onGround;
     private float _spinVel, _steer, _prevYaw, _lastVy, _accTail, _accSide, _accPlow, _accGlitter;
     private int _prevState = -1;
     private float _prevSpd = -1f, _decelF;
@@ -53,7 +54,7 @@ internal sealed class PopWheelRig
             for (int i = 0; i < 4; i++)
             {
                 var w = model.Wheels[i];
-                _hub[i] = w.Hub; _radius[i] = w.Radius; _width[i] = w.Width;
+                _hub[i] = w.Hub; _radius[i] = w.Radius; _width[i] = w.Width; _side[i] = w.Side;
                 _pivot[i] = new Node3D { Name = "Wheel" + w.Name, Position = w.Hub, Visible = false };
                 _tyre[i] = new MeshInstance3D { Name = "Tyre", Mesh = w.Tyre, MaterialOverride = model.NeedsOverride ? paint : null, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
                 initParams(_tyre[i]);
@@ -71,7 +72,7 @@ internal sealed class PopWheelRig
             float hw = model.HalfWidth * 0.85f, hl = model.HalfLength * 0.55f;
             _hub[0] = new Vector3(-hw, 0.3f, -hl); _hub[1] = new Vector3(hw, 0.3f, -hl);   // front first, like the glb order FL FR RL RR
             _hub[2] = new Vector3(-hw, 0.3f, hl); _hub[3] = new Vector3(hw, 0.3f, hl);
-            for (int i = 0; i < 4; i++) { _radius[i] = 0.3f; _width[i] = 0.25f; }
+            for (int i = 0; i < 4; i++) { _radius[i] = 0.3f; _width[i] = 0.25f; _side[i] = 0.125f; }
         }
     }
 
@@ -86,7 +87,9 @@ internal sealed class PopWheelRig
 
     // ------------------------------------------------------------------ rolling and steering
 
-    public void Animate(in PopKartPose p, float dt)
+    /// <param name="ground">The drawn ground under a point (x, z, the kart's height) or NaN; the tyres of a grounded kart are put on it
+    /// (<see cref="KartFit.WheelLift"/>: the pose's pitch and roll rotate the whole car about its origin). Call after the root is posed.</param>
+    public void Animate(in PopKartPose p, float dt, Func<float, float, float, float>? ground = null)
     {
         float yawRate = _init ? Mathf.AngleDifference(_prevYaw, p.Yaw) / Math.Max(dt, 1e-3f) : 0f;
         _prevYaw = p.Yaw; _init = true;
@@ -121,6 +124,27 @@ internal sealed class PopWheelRig
             _tyre[i].Rotation = new Vector3(-_spin[i], 0, 0);
             _pivot[i].Position = new Vector3(_hub[i].X, _hub[i].Y, _hub[i].Z * stretch);
             _pivot[i].Rotation = front ? new Vector3(0, -_steer, 0) : Vector3.Zero;
+        }
+        _onGround = Mathf.MoveToward(_onGround, grounded && ground is not null ? 1f : 0f, dt * 8f);
+        if (_onGround <= 0 || ground is null) return;
+        var rt = _root.Transform;
+        var inv = rt.Basis.Inverse();
+        // the ground under each hub, and its normal fitted through the four
+        Span<System.Numerics.Vector3> contact = stackalloc System.Numerics.Vector3[4];
+        for (int i = 0; i < 4; i++)
+        {
+            var h = rt * _pivot[i].Position;
+            contact[i] = new(h.X, ground(h.X, h.Z, rt.Origin.Y), h.Z);
+        }
+        var n = KartFit.GroundNormal(contact);
+        for (int i = 0; i < 4; i++)
+        {
+            var hub = rt * _pivot[i].Position;
+            var axle = rt.Basis * (_pivot[i].Basis * Vector3.Right);
+            float g = contact[i].Y;
+            if (float.IsNaN(g)) continue;
+            float lift = _onGround * KartFit.WheelLift(new(hub.X, hub.Y, hub.Z), new(axle.X, axle.Y, axle.Z), _radius[i], g, n, _side[i]);
+            _pivot[i].Position += inv * new Vector3(0, lift, 0);
         }
     }
 

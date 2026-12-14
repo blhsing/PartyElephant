@@ -80,6 +80,37 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
 - **Contact** (`Common/KartContact.cs`, phone `web/play/js/kartbody.js`): each kart is a rounded box of its car's footprint (corner radius 0.3 m) with mass and yaw inertia. Pairs from a broad-phase grid (3.1 m cells) and a height check (1.5 m), then 6 sequential impulse passes (restitution 0.38 above 1 m/s, Coulomb friction 0.45, spin from off-centre hits) and 8 position passes: no overlap (36-kart grid start 0.3 cm, race 1.5 cm; before: up to 1.1 m), momentum kept (the heavier or faster kart shoves further), no damage. Ghosts pass through; the wall re-clamp runs after a push; a hit above 8 m/s ends a drift; `bump` above 3.5 m/s. Below `SpinMinClosing` 2.5 m/s a contact gives no spin (resting pushes in a pack). A light kart hit hard by a heavier one can ride up (`RideUpSpeed` 18 m/s).
 - **Bodies** (`Common/KartBody.cs`): four wheels sample the ground, a spring-damper suspension follows them with a little lean; a mount taken at an angle climbs one wheel at a time. A sideways shove, a fast step lip or a bad landing lifts two wheels; past the tip angle (57 to 59 degrees) the kart rolls over and tumbles as a rigid box, then rights itself (`flip`, `righting`, `upright`; `Tb` 1 while tumbling: the phone leaves it to the server). Cornering alone cannot roll a car; a nose-to-tail tap never does; a T-bone by a heavier car rolls a light one. Wire: `Pt` / `Rl` (pitch, roll), own kart also `Pv`, `Rv`, `Yk`; the TV poses the karts Ry(-H) Rx(Pt) Rz(-Rl). A switch to another road piece is not a lip (`GroundChanged`). Bots over 100 s: 0 flips in 12- and 36-kart races (21 and 175 bumps).
 
+## Kart fit (tyres on the road, drivers in the seat; Rally and Pop, TV and phone)
+
+- **Tyres.** The car glbs are right: every tyre's lowest point is the kart's origin (all 12 near and LOD files). The pose was not: the TV turns the
+  whole car about its origin by the sim's pitch and roll (which include the suspension's lean: nose up under throttle, body rolled out of a corner)
+  through a tilt spring, then the body bounce, and the wheels went with it; so did a wheel "bob" of up to 1.4 cm. At 0.05 rad of squat the Wind-Up's
+  rear tyre was 3.7 cm under the road; replays posed no roll at all, the phone's own kart had a fake roll of 0.12 rad. Now every wheel is moved up or
+  down like a suspension (`KartFit.WheelLift`, phone `kartfx.js` `wheelLift`; travel 0.75 m): the drawn ground is sampled under each hub
+  (`RallyView.DrawnGround`: the sim's ground on the kart's own road piece, plus the 3.5 cm a shortcut road and the -2 cm a verge are drawn at; Pop:
+  `PopView.DrawnGround`), its normal fitted through the four (`KartFit.GroundNormal`), and the tyre, a cylinder of its radius reaching
+  `KartFit.SideReach` from the hub along the axle, is put on it. Only for grounded karts (states 0, 1, 5) within 90 m of the camera (phone 40 m);
+  airborne wheels hang at their modelled place. Replays carry the roll (`HlKartState.Rl`).
+- **Drivers.** The players' chibi avatars are about 1 m tall (hips 0.26, chest 0.40, neck 0.50, a big head to 1.0). They sat at scale 0.5 with the
+  feet under the seat, the head top about 0.72 m up, i.e. under the 0.68 to 0.79 m cockpit rims: invisible. Now scale `KartFit.DriverScale` 1.0
+  (phone `DRIVER_SCALE`) with the feet at `KartFit.DriverFeet(car)` = rim + 0.05 - 0.45 (shoulders 5 cm above the rim; feet 0.32, 0.28, 0.38,
+  0.33, 0.34, 0.39 m for Dasher, Gingersnap, Snowplow, Comet Sled, Wind-Up, Big Stocking): head and shoulders stand clear, the legs stay in the cab.
+  Same in Pop (`PopKartRig`) and on the phone (`models3d.js` `DRIVER_RIM`, `driverFeet`).
+- **Santa's belt ramp.** `wk_santa_belt_ramp.glb` was modelled on the first layout of Santa's Workshop Run (`wkkit_santa.road`, a 4 m to 19.45 m
+  profile); the landmark has moved and turned since, so the deck stood up to 2.3 m above the ramp the karts drive on and 3.6 m below the run-up:
+  karts were drawn buried in it. `SantaBeltDrape` re-heights each vertex at load onto the sim's ground (both directions of the track); the
+  Blender script got rings every metre up the incline (every half metre at its foot), more seams across the worn centre and flush inlays (the
+  buckle castings, crossbar and tongues stood up to 28 cm on the drive line). The welted edge (`|x|` over 6.12 m) still reaches into the outer
+  metres of the road where the belt sits off the road's centre (up to 2.9 m at its start); the chimney and sack tunnel pieces were modelled on the
+  same old layout (their walls touch the road edges) and want the same re-layout in Blender.
+- **Checks.** `GameKartGroundContactTests`: tyre bottoms on the origin (12 files); 3240 poses per car (slopes, banks, lean, bounce at its limits,
+  steering, spin) never under the ground, at most 2.5 cm over it at the limits; a driver seat check per car (rim measured from the glb against the
+  table, 72 LOD avatars: head top 0.4 m over the rim, shoulders over it, nothing wider than the bodywork below it); the road over every ramp is the
+  sim's ground (both tracks, mirrored); the belt deck within 5.5 cm over the sim's ground (relief and inlays) and never under it.
+  `web/test/kart-fit-test.mjs`: the phone's tables match `KartFit.cs`, `wheelLift` and `groundNormal` on sloped, banked ground.
+- **Shots.** `--rally-car-shots=DIR` (with `--autoplay-humans=0`: no split screen) saves a chase, road-level side and three-quarter front view
+  of each car look in a race, then side and chase views of a kart on each jump ramp; `--kart-fit-old` draws the old fit for before/after shots.
+
 ## Parameters (in `JingleRally.cs` and `RallyCars.cs`)
 
 | parameter | value | effect |

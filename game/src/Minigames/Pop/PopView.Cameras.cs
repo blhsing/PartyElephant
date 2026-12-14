@@ -53,6 +53,7 @@ public partial class PopView
         }
         var arena = new PopArenaInfo(_scene.Radius, f.Zr > 0 ? f.Zr : _scene.Radius, System.Numerics.Vector3.Zero);
         _dir.GateOpen = Age - _lastCutAt > 1.05 && !_rd.Busy;
+        _dir.ViewBlocked = !PopArenaScene.TreeLegacy && _liveMount.Stuck > 0.9f;
         _dir.Update(dt, started, Ended, dk, arena, f.Left, f.Sk > 0);
     }
 
@@ -285,6 +286,16 @@ public partial class PopView
             pos = fk.CamPos - ffw * 7.5f + up * 3.4f; look = fk.CamPos + ffw * 3f + up * 1.4f;
             subject = fk.CamPos; hasSubject = true; subjectSize = KartHeight; wide = false; fov = 56; posRate = 10; lookRate = 12; statKind = "Fallback"; hlNow = false;
         }
+        if (hasSubject && !wide && !ReplayShown)
+        {
+            // the karts of the action, for the tree's line-of-sight test (a duel films the midpoint: test both karts)
+            K? pa, pb = null;
+            if (statKind == "Fallback") pa = Find(_fbId);
+            else if (hlNow && _hlLastShot is { } hx) { pa = Find(hx.Subject); pb = hx.Other >= 0 ? Find(hx.Other) : null; }
+            else if (_dir.Kind is PopShot.Duel or PopShot.Hunt && t1 is not null && t2 is not null) { pa = t1; pb = t2; }
+            else { pa = NearestKart(subject) ?? t1; pb = t2 is not null && t2 != pa ? t2 : null; }
+            if (pa is { Has: true }) SetOnAir(pa.CamPos + up * 1.2f, pb is { Has: true } ? pb.CamPos + up * 1.2f : null, statKind);
+        }
         _placedBefore = _camPlaced;
         _dbgRawPos = pos; _dbgRawLook = look; _dbgTarget = hlNow && _hlLastShot is { } hsT ? hsT.Subject : _dir.Target; _dbgShotAge = _dir.ShotAge;
         // a shot that follows a kart is mounted rigidly: fixed distance, no position spring or lag (only the heading and the height are smoothed in the kart and the shot)
@@ -299,7 +310,7 @@ public partial class PopView
         {
             // rigid mount with a clear view: when blocked, another mount slot at the same distance (hard cut), never a spring or a per-frame push
             int mkey = HashCode.Combine(statKind, hlNow ? 0 : _dir.ShotNo, hlNow && _hlLastShot is { } hc ? hc.No : 0, _fbT > 0 ? _fbId : hlNow && _hlLastShot is { } hc2 ? hc2.Subject : _dir.Target);
-            pos = GuardMount(_liveMount, mkey, pos, subject, subjectSize, dt, SubjectHidden, _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos).ToList(), out bool sw, out bool ex, statKind is "Celebrate" or "Winner" ? 35f : 180f);
+            pos = GuardMount(_liveMount, mkey, pos, subject, subjectSize, dt, SubjectHidden, _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos).ToList(), out bool sw, out bool ex, statKind is "Celebrate" or "Winner" ? 35f : 180f, ActionPoints());
             if (sw) { NoteCut("mount-switch"); if (_mountLogs++ < 30) Log.Info("pop", $"mount switch kind={statKind} slot={_liveMount.Slot} subj=({subject.X:0.0},{subject.Y:0.0},{subject.Z:0.0})"); cut = true; _cutFlash = Math.Max(_cutFlash, 0.45f); _visBadSince = -1; }
             if (ex && NearestKartExcluding(subject, _fbT > 0 ? _fbId : _dir.Target) is { } alt) { NoteCut("mount-exhausted-fallback"); _fbId = alt.Id; _fbT = Math.Max(_fbT, 2.2f); _liveMount.Key = int.MinValue; cut = true; _cutFlash = 0.5f; _fbCount++; _visBadSince = -1; }
             pos = KeepInGlobe(pos);
@@ -335,6 +346,7 @@ public partial class PopView
         }
         if (!NoStab && !cut && !(hasSubject && !wide)) LimitPan(ref _cLook, _cPos, dt, 150f); else _prevFwdCam = Vector3.Zero;
         if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
+        _cPos = _scene.KeepOutOfTree(_cPos);      // never inside the centre tree's branches
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         if (shake.Length() > 0.04f) shake = shake.Normalized() * 0.04f;   // a few cm at most
         if ((follow || !wide || statKind == "Overview") && !NoStab && statKind is not ("Celebrate" or "Winner" or "Intro")) StabiliseVertical(ref _cPos, ref _cLook, cut || !_placedBefore, dt); else { _pitchPrev = float.NaN; _camYPrev = float.NaN; }
@@ -514,6 +526,7 @@ public partial class PopView
                 _visN++; if (ok) _visOk++;
                 _visMin = Math.Min(_visMin, _probe.Fraction);
                 _visKind.TryGetValue(_probeKind, out var vk); _visKind[_probeKind] = (vk.N + 1, vk.Ok + (ok ? 1 : 0));
+                SightProbe(_probe.Fraction);
                 if (!ok && _probe.Fraction < 0.25f && _lowShots < 8) { _lowShots++; Log.Info("pop", $"hidden subject: kind={_probeKind} vis={_probe.Fraction:0.00} cam=({_cam.GlobalPosition.X:0.0},{_cam.GlobalPosition.Y:0.0},{_cam.GlobalPosition.Z:0.0}) subj=({_probePos.X:0.0},{_probePos.Y:0.0},{_probePos.Z:0.0}) replay={ReplayShown}"); if (HiddenShots) TakeShot($"hidden{_lowShots}_{_probeKind}", false); }
                 if (ok) _visBadSince = -1; else if (_visBadSince < 0) _visBadSince = Age;
             }
@@ -660,6 +673,7 @@ public partial class PopView
         Log.Info("pop", YReport());
         Log.Info("pop", "camera jitter (second difference): " + JitterReport() + (SpinTest ? $" [spin test frames: {_spinFrames}]" : ""));
         Log.Info("pop", $"subject visibility (offscreen ID pass): probes={_visN} visible>=60%={_visOk * 100.0 / Math.Max(1, _visN):0.0}% min={_visMin:0.00} | " + string.Join(", ", _visKind.OrderByDescending(x => x.Value.N).Select(x => $"{x.Key} {x.Value.Ok * 100 / Math.Max(1, x.Value.N)}% ({x.Value.N})")));
+        Log.Info("pop", SightReport());
     }
 
     // ------------------------------------------------------------------ split screen
@@ -686,7 +700,7 @@ public partial class PopView
             if (fall) c.Recover = 0.8f;       // after a fall the camera glides back onto its mount instead of snapping
             var p = ClearCamera(c.Pos, k.Pos + up * 1.2f);
             c.Cam.Fov = 62 + Mathf.Clamp(k.Speed - 18, 0, 14) * 0.5f + (k.Boost ? 5 : 0);
-            c.Cam.LookAtFromPosition(KeepInGlobe(_santa?.KeepOut(p) ?? p), c.Look, up);
+            c.Cam.LookAtFromPosition(_scene.KeepOutOfTree(KeepInGlobe(_santa?.KeepOut(p) ?? p)), c.Look, up);
             var h = c.Hud;
             h.Balloons = k.Balloons; h.Pops = k.Pops; h.Alive = _cur?.Al ?? 0; h.State = k.State; h.Place = k.Place; h.Left = _cur?.Left ?? 0; h.Sk = _cur?.Sk ?? 0;
             h.ZoneWarn = _cur is { } cf && cf.Zt >= 0 && cf.Zt < 8 ? 1 - cf.Zt / 8f : -1;

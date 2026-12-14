@@ -36,6 +36,8 @@ public sealed class PopKartRig
     public int Surface { get; set; }
     /// <summary>The floor under the kart is hard (road, wood, biscuit, platform: rubber skid marks) and whether it moves with the kart (disc, conveyor: marks vanish fast).</summary>
     public bool Hard { get; set; }
+    /// <summary>The drawn ground under a point (x, z, the kart's height) or NaN: the tyres follow it (<see cref="KartFit.WheelLift"/>). Null: they stay on the model.</summary>
+    public Func<float, float, float, float>? Ground { get; set; }
     public bool Moving { get; set; }
     public AvatarActor? Avatar => _avatar;
     public Color BalloonColor { get; }
@@ -60,6 +62,7 @@ public sealed class PopKartRig
     public event Action<Vector3, Color, int>? BalloonLost;
 
     private readonly KartWheelModel _model;
+    private readonly int _car;
     private readonly PopWheelRig _wheels;
     private readonly MeshInstance3D? _hullMi;
     private readonly Dictionary<string, Variant> _paint = new();
@@ -92,7 +95,7 @@ public sealed class PopKartRig
         Id = id; Seat = seat; PlayerName = name; Layer = layer; _parent = parent;
         BalloonColor = Mg.SlotColor(seat);
         var wm = KartWheelModels.Get(car);
-        _model = wm;
+        _model = wm; _car = car;
         Root = new Node3D { Name = "PopKart" + id + (layer == PopLayers.Replay ? "_r" : "") };
         var paint = Mg.Mat("pop_kart");
         void InitParams(MeshInstance3D mi)
@@ -216,7 +219,7 @@ public sealed class PopKartRig
         // wheels: real turning wheels near the camera, the baked one-mesh body further away
         bool nearWheels = !grem && _wheels.HasMeshes && camDist < PopWheelRig.WheelsNear + (_wheels.Shown ? 8f : 0f);
         if (nearWheels != _wheels.Shown) SwapWheels(nearWheels);
-        _wheels.Animate(p, fdt);
+        _wheels.Animate(p, fdt, KartAvatarSeat.FitOld ? null : Ground);
         if (!grem && p.State != 5 && !teleport) _wheels.Emit(p, Id + (Layer == PopLayers.Replay ? 1000 : 0), Fx, Tracks, Surface, camDist, fdt, age, p.Boost ? 1.07f : 1f, Hard, Moving);
         else if (teleport) Tracks?.Lift(Id + (Layer == PopLayers.Replay ? 1000 : 0));
 
@@ -269,8 +272,10 @@ public sealed class PopKartRig
         }
         else
         {
-            _avatar.Position = new Vector3(_model.Seat.X, _model.Seat.Y - 0.2f + _bounce.Heave * 0.9f, _model.Seat.Z);
-            _avatar.Scale = Vector3.One * 0.85f;
+            // the shoulders just above the cockpit rim (KartFit.DriverFeet); a primitive kart keeps the old seat
+            bool fit = _model.HasWheels && !KartAvatarSeat.FitOld;
+            _avatar.Position = new Vector3(_model.Seat.X, (fit ? KartFit.DriverFeet(_car) : _model.Seat.Y - 0.2f) + _bounce.Heave * 0.9f, _model.Seat.Z);
+            _avatar.Scale = Vector3.One * (fit ? KartFit.DriverScale : 0.85f);
             float lean = Mathf.Clamp(p.Roll * 0.9f + p.Tier * 0.07f, -0.6f, 0.6f);
             KartAvatarSeat.Lean(_avatar, lean, p.Pitch);
         }

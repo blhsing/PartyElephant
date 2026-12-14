@@ -107,6 +107,8 @@ public partial class PopView : MgView
     {
         KartSeeThrough.Clear();
         KartSeeThrough.Register(Fx);
+        RallyOcclusion.Ensure(); RallyOcclusion.Disable();      // the shared prop shader declares Rally's occlusion globals (its fade is off in Pop: props fade through OccluderFade)
+        PopArenaScene.EnsureSeeGlobals();
         Mg.Music("pop_lobby");
         int humans = Participants.Count(p => !p.IsBot);
         _split = Session.Settings.RallySplitScreen && humans is >= 1 and <= 4;
@@ -198,7 +200,7 @@ public partial class PopView : MgView
             var pk = f.K.FirstOrDefault(x => x.Id == p.Id);
             int car = pk.Id == p.Id ? pk.Car : 0;
             var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car };
-            k.Rig = new PopKartRig(p.Id, k.Seat, p.Name, p.AvatarId, car, PopLayers.Live, _world) { Fx = _pfx, Tracks = _tracks };
+            k.Rig = new PopKartRig(p.Id, k.Seat, p.Name, p.AvatarId, car, PopLayers.Live, _world) { Fx = _pfx, Tracks = _tracks, Ground = DrawnGround };
             k.Rig.BalloonLost += (pos, col, idx) => OnBalloonLost(k, pos, col);
             _list.Add(k);
             _byId[k.Id] = k;
@@ -487,6 +489,7 @@ public partial class PopView : MgView
             HlReplayCamera(dt);
             HlPipCamera(dt);
         }
+        SightSample(dt, started);
         PoseKarts(dt);
         UpdateHud(f, order, started);
         _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended && !ItFeaturing);   // an item play-test step keeps the camera
@@ -598,6 +601,13 @@ public partial class PopView : MgView
     private static readonly System.Text.RegularExpressions.Regex IceWords = new("ice|glacier|frozen|frost", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>What a point of the arena is made of for tyre marks: surface 0..3 as <see cref="SurfaceOf"/>, <paramref name="hard"/> for road, wood, biscuit and platforms, <paramref name="moving"/> for discs and conveyors.</summary>
+    /// <summary>The arena ground under (x, z) for a kart at height y (its tyres stand on it), NaN where there is none.</summary>
+    private float DrawnGround(float x, float z, float y)
+    {
+        var g = _model.GroundAt(x, z, y + 0.6f, null);
+        return g.Has ? g.Y : float.NaN;
+    }
+
     private static readonly bool SpinTest = Args.Has("pop-spintest");
     private int _spinFrames;
     private int SurfaceAt(Vector3 pos, int state, out bool hard, out bool moving)

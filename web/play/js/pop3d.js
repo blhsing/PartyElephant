@@ -1088,7 +1088,10 @@ export function createPop3D(opts) {
     // ---- karts
     tags.length = 0;
     const wdt = Math.min(dt, 0.1);
+    // the tyres of a kart on the ground stand on the arena under each wheel (models3d kart(): wheelLift); null in the air
+    const groundFor = (kt) => (kt.s === 0 || kt.s === 1) ? (x, z) => { const g = model.groundAt(x, z, kt.y + 0.6, dyn); return g.has ? g.y : null; } : null;
     const drawWheels = (kt, L, pitch, own) => {
+      const ground = groundFor(kt);
       const w = wheels.step(own ? -1 : kt.id, kt.x, kt.z, kt.h, wdt, L.wheel);
       const [bw, , bl] = L.body, sy = Math.sin(pitch), cy = Math.cos(pitch), rx = Math.cos(kt.h), rz = Math.sin(kt.h), bx = -Math.sin(kt.h), bz = Math.cos(kt.h);
       gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1); tint(NEUTRAL.a, NEUTRAL.b);
@@ -1097,6 +1100,8 @@ export function createPop3D(opts) {
         const lx = sx * (bw / 2 + 0.02), lz = sz * bl * 0.33;
         const py = L.wheel * cy - lz * sy, pz = lz * cy + L.wheel * sy;
         const tt = [kt.x + rx * lx + bx * pz, kt.y + py, kt.z + rz * lx + bz * pz];
+        const g = ground && ground(tt[0], tt[2]);
+        if (g != null) tt[1] = g + L.wheel;
         let q = sz < 0 ? qMul(qk, qAxis(0, 1, 0, -w.steer)) : qk;
         q = qMul(q, qAxis(1, 0, 0, w.spin));
         mTRS(model4, tt, q, [0.34, L.wheel, L.wheel]);
@@ -1142,7 +1147,7 @@ export function createPop3D(opts) {
         drawAt(meshes.u.gremlin, [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.6 : 1);
       } else {
         const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
-        const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]), { alpha: kt.gh ? 0.55 : 1, fade: own ? [0, 0] : [3.5, 8] });
+        const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]), { alpha: kt.gh ? 0.55 : 1, fade: own ? [0, 0] : [3.5, 8], ground: groundFor(kt) });
         if (seat) {                                                 // the car glb and its driver: the player's avatar (the simple one only while it loads)
           if (!full.avatar(avatarOf(own ? -1 : kt.id), seat, kt.h, pitch, roll2, { alpha: kt.gh ? 0.55 : 1, fade: own ? [0, 0] : [3.5, 8] }))
             drawAt(meshes.driver, [seat.x, seat.y, seat.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.55 : 1, roll2);

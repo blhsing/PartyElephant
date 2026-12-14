@@ -141,6 +141,9 @@ public static class RallyProps
 
     public static bool HasArt(string name) => Get(name).FromGlb;
 
+    /// <summary>Registers a prop made at run time (a copy of a glb fitted to the track, see <c>SantaBeltDrape</c>) under <paramref name="name"/>.</summary>
+    public static void Register(string name, RallyProp p) => Cache[name] = p;
+
     private static readonly HashSet<string> Semi = new();
 
     /// <summary>Gives the prop its own copies of its materials whose camera line-of-sight dissolve stops at <paramref name="floor"/> (the big

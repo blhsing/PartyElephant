@@ -48,6 +48,9 @@ public sealed class PopShotDirector
     public int Alive { get; private set; }
     /// <summary>False while the broadcast has just cut (less than a second ago): the director waits, except for the celebration. Set by the view before each Update.</summary>
     public bool GateOpen { get; set; } = true;
+    /// <summary>Set by the view: the shot on air cannot see its subject (the centre tree is in the way and the camera found no way round it). The shot
+    /// then counts as spent: once its minimum length is up, the best other shot takes over without the usual challenge hold.</summary>
+    public bool ViewBlocked { get; set; }
 
     private readonly Dictionary<PopShot, double> _restUntil = new();
     private readonly List<(PopIncident Inc, double At, int Seq)> _incidents = new();
@@ -243,6 +246,14 @@ public sealed class PopShotDirector
 
         Cand best = cands[0];
         foreach (var c in cands) if (c.Score > best.Score) best = c;
+        if (ViewBlocked)
+        {
+            // the shot on air cannot see its subject: the best shot of something else
+            Cand? other = null;
+            foreach (var c in cands)
+                if ((c.Kind != Kind || c.T1 != Target && c.T1 != Target2) && (other is null || c.Score > other.Value.Score)) other = c;
+            if (other is { } ob) best = ob;
+        }
 
         // ---- stay or cut
         if (Kind is PopShot.Intro or PopShot.Winner) { Switch(best); return; }
@@ -261,7 +272,7 @@ public sealed class PopShotDirector
         }
         bool expired = ShotAge >= MaxDwell(Kind);
         if (expired) _restUntil[Kind] = _now + 10;
-        double curScore = current is { } c2 ? c2.Score * (expired ? 0.3 : 1.15) : 0;
+        double curScore = current is { } c2 ? c2.Score * (expired ? 0.3 : ViewBlocked ? 0.5 : 1.15) : 0;
         // urgent shots (knock-out, gremlin, shake, closing) may cut in after 1.5 s, at most one per MinDwell; everything else waits out the 3 s and must keep winning for 0.8 s
         bool celebrate = best.Kind == PopShot.Celebrate && Kind != PopShot.Celebrate;      // the winner's celebration takes the picture at once, once
         bool urgent = celebrate || best.Kind is PopShot.KnockOut or PopShot.Gremlin or PopShot.Shake or PopShot.Closing && Kind != best.Kind && ShotAge > UrgentDwell && _now - _lastUrgent > MinDwell;
@@ -269,7 +280,7 @@ public sealed class PopShotDirector
         if (!GateOpen && !celebrate) return;      // one cut per second for the whole broadcast: only the winner's celebration may cut inside the gate
         if (best.Score > curScore)
         {
-            if (!urgent && !expired && current is not null)
+            if (!urgent && !expired && !ViewBlocked && current is not null)
             {
                 if (_chKind == best.Kind && _chT1 == best.T1) _chT += dt; else { _chKind = best.Kind; _chT1 = best.T1; _chT = 0; }
                 if (_chT < ChallengeHold) return;
