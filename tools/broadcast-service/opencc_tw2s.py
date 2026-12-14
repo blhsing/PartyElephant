@@ -6,7 +6,7 @@ then in each segment (a phrase, or a run of unmatched characters) two conversion
 short-circuit policy (the first dictionary in the group that matches at a position wins, with its longest key):
   1. TWVariantsRevPhrases, TWVariantsRev (TWVariants with keys and values swapped)
   2. TSPhrases, TSCharacters
-Every entry maps to its first value, as OpenCC does. The dictionaries are in opencc/ beside this file (see its README).
+Every entry maps to its first value, as OpenCC does. The dictionaries are in opencc_dicts/ beside this file (see its README).
 """
 import os
 
@@ -72,7 +72,7 @@ def _convert_group(group, text):
 
 class Tw2s:
     def __init__(self, folder=None):
-        folder = folder or os.environ.get("PE_OPENCC_DIR") or os.path.join(HERE, "opencc")
+        folder = folder or os.environ.get("PE_OPENCC_DIR") or os.path.join(HERE, "opencc_dicts")
         p = lambda name: os.path.join(folder, name)  # noqa: E731
         norm = _read(p("CJK_Compatibility_Ideographs.txt"))
         self._norm = str.maketrans({k: v[0] for k, v in norm.items() if len(k) == 1})

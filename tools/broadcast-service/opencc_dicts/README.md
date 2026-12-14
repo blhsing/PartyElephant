@@ -16,3 +16,5 @@ installed, the service uses it instead.
 
 OpenCC's generated `TSCharactersExt` (characters whose simplified form may show as tofu) is left out: the
 service wants the common form, which `TSCharacters.txt` gives.
+
+The folder is not called `opencc/` on purpose: beside `service.py` that name would shadow the `opencc` package.

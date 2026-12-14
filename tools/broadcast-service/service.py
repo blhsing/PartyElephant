@@ -7,7 +7,7 @@ line is a clone of a reference clip that ships with the repo (refs/, rendered on
 A VoiceDesign server is optional: it is only used for mode=design, to render a missing/changed reference, and by `render-refs`.
 Dependencies: aiohttp (already present in a vLLM venv). Spoken Chinese is converted from Taiwan Traditional to Simplified with
 OpenCC (tw2s: Qwen3-TTS pronounces Simplified more accurately): the opencc package if installed, else opencc_tw2s.py with
-OpenCC's own dictionaries in opencc/ (pure Python, no install); /health says which ("t2s_engine").
+OpenCC's own dictionaries in opencc_dicts/ (pure Python, no install); /health says which ("t2s_engine").
 
   GET  /health   JSON: models ready, voices, references, version, warm-up state          (open, no key)
   GET  /voices   JSON: the approved entries of voices.json
@@ -71,7 +71,7 @@ try:  # the OpenCC library, if installed
     from opencc import OpenCC
     _t2s, T2S_ENGINE = OpenCC("tw2s").convert, "opencc"
 except Exception:  # pragma: no cover
-    try:  # OpenCC's dictionaries beside the service (opencc/, or PE_OPENCC_DIR), pure Python
+    try:  # OpenCC's dictionaries beside the service (opencc_dicts/, or PE_OPENCC_DIR), pure Python
         sys.path.insert(0, HERE)
         from opencc_tw2s import Tw2s
         _t2s, T2S_ENGINE = Tw2s().convert, "opencc-dicts"
@@ -664,7 +664,7 @@ def main():
     if cfg.host not in ("127.0.0.1", "localhost", "::1") and not cfg.key:
         log.warning("listening on %s without PE_KEY: anyone on the network can use the GPU", cfg.host)
     if _t2s is None:
-        log.warning("no OpenCC library and no opencc/ dictionaries: Chinese lines are sent as written")
+        log.warning("no OpenCC library and no opencc_dicts/ dictionaries: Chinese lines are sent as written")
     web.run_app(make_app(cfg), host=cfg.host, port=cfg.port, access_log=log if os.environ.get("PE_ACCESS_LOG") == "1" else None, print=lambda *_: None)
 
 
