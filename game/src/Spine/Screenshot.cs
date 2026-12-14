@@ -8,7 +8,7 @@ using Godot;
 namespace PartyElephant.Game;
 
 /// <summary>
-/// PrtSc → the TV picture on the clipboard as a bitmap (PLAN §7), with a short white flash and a shutter sound.
+/// PrtSc → the TV picture on the clipboard as a bitmap (PLAN §7), with a shutter sound (the menu's Copy button also flashes white).
 /// Hooks for designers: <see cref="ShutterSfx"/> (audio id, null = silent), <see cref="ShowFlash"/>, and the
 /// <see cref="Taken"/> event (raised on the main thread after the frame was grabbed). Also saves PNG files for the
 /// test harness (<c>--shot</c>, autoplay).
@@ -106,7 +106,8 @@ public partial class Screenshot : Node
         if (ok)
         {
             if (ShutterSfx is { } id) AudioService.Sfx(id);
-            if (ShowFlash) Flash();
+            // no flash for PrtSc: Windows' own capture (the Snipping Tool freezes the screen a moment later) would picture the frame under the white flash
+            if (ShowFlash && !prtsc) Flash();
         }
         Taken?.Invoke(ok);
     }
