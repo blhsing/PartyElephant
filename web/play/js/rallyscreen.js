@@ -18,6 +18,10 @@ import { TrackModel, mirrorTrack, SURF } from './rallytrack.js';
 import { CARS } from './rallykart.js';
 import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial } from './rallydrive.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
+import { talentKey } from './popdrive.js';
+
+/** Talent glyphs (KartTalents order), the same as Jingle Pop's. */
+const TALENT_ICON = ['bolt', 'heart', 'puff', 'steal', 'cloud', 'swap'];
 
 const DATA = (id) => new URL('../data/rally/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -342,8 +346,8 @@ export function makeDrive(mg, helpers = {}) {
       if (done) { finishEl.replaceChildren(h('b', t('rally.finished', { n: sm.pl })), h('span', t('rally.watch'))); play('ready'); confetti(24); }
     }
     root.classList.toggle('wrong', !!sm.wr);
-    // the item slots stay empty (Rally items come in a later step); the talent button follows the view (none yet: hidden)
-    paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(icon('star')); items.talent.name.textContent = ''; void id; }, getLang());
+    // the item slots stay empty (Rally items come in a later step); the talent button follows the view's tal / tc (the same talents as Jingle Pop)
+    paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(h('span.po-ic', { style: { background: '#FF6FA3' } }, icon(TALENT_ICON[id] || 'star'))); items.talent.name.textContent = t(talentKey(id)); }, getLang());
   }
 
   // ------------------------------------------------------------ overlay: kart tags, speed lines (no minimap on the phone: the TV has it)

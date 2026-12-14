@@ -10,7 +10,7 @@ Arena data: `docs/POP_ARENA.md`. Props and PBR materials: `docs/POP_PROPS.md`. W
 
 - **Balloons.** 3 each, at most 4. A pop costs one balloon, then 1.5 s (90 ticks) of invulnerability (blinking) and a 0.5 s pop spin. Start grace: 4 s of ghost (nobody can hit or be hit, karts pass through each other).
 - **Falls and the closing zone ignore invulnerability and guards.** A fall costs a balloon, then the kart is carried back (about 2.5 s) with 1.5 s invulnerability and 1.5 s ghost.
-- **Steal.** A ram steals when the rammer has the ram flag (Cocoa Turbo, top-tier drift boost, Sugar Rush, Tow Hook) and closes at more than 3.5 m/s: the victim loses one, the rammer gains one (up to 4; the victim still loses one at 4). A stomp (airborne, Vy below -2, at least 14 ticks of air, 0.25..3.4 m above, a hop or a drop of 1.2 m, closer than 1.9 m horizontally) steals the same way and bounces the stomper. Plain bumps steal nothing.
+- **Steal.** A ram steals when the rammer has the ram flag (Cocoa Turbo, Triple Cocoa, top-tier drift boost, Sugar Rush) and closes at more than 3.5 m/s: the victim loses one, the rammer gains one (up to 4; the victim still loses one at 4). A stomp (airborne, Vy below -2, at least 14 ticks of air, 0.25..3.4 m above, a hop or a drop of 1.2 m, closer than 1.9 m horizontally) steals the same way and bounces the stomper. Plain bumps steal nothing. A Tow Hook that reels its rival in steals when the two meet, whatever the closing speed (the guards and invulnerability still apply).
 - **Guards.** Orbiting snowballs (one hit each, from the Snowball item), the Bauble Shield (one hit, 8 s) block projectiles, bombs, gremlins and rams. The Mirror Star (6 s) sends projectile-type attacks back to the sender; a ram is not reflected. Holly Wreath (6 s): a kart that touches you pops, a gremlin that touches you is destroyed.
 - **Knock-out.** The last balloon gone: 2 s knocked, then the kart is a **gremlin**: small (0.5 m), top 27 m/s, auto-accelerates, A/B/C dash (30 ticks, 3 s cooldown). On touching a living kart it bursts and pops one balloon (once per touch) and rests 4 s. A ram, an item hit or Holly destroys it (6 s out). Wound Up Key winds all gremlins down for 4 s. The bots keep at most 3 gremlins on one victim.
 - **Ranking.** Survivors by balloons, then pops; knocked-out karts by the order they went out (later is better; same tick = ties broken by player index). Points through `Scoring.RoundPoints` (the party table).
@@ -60,7 +60,18 @@ Item pick is deterministic: `Trait(kart, 0x17E3 + pickupSeq * 977)`.
 
 ### Talents (button D, recharge 40 s)
 
-Sugar Rush (1.6 s ram boost), Group Hug (rivals within 14 m steer toward you 2 s), Ice Rink (a 7.5 m patch of ice for 6 s that does not hurt its owner), Tow Hook (pulls you 1.1 s toward the aimed rival, ram flag), Soot Cloud (rivals within 12 m: soot 3 s), Switcheroo (swap places with the aimed rival).
+The six talents are shared with Jingle Rally (`Common/KartTalents.cs`; each player picks one before practice, docs/PROTOCOL.md "pick"; Rally's versions: docs/RALLY.md "Talents").
+
+| talent | effect in Pop |
+|---|---|
+| Sugar Rush | 1.6 s boost at full strength with the ram flag (a ram steals). |
+| Group Hug | The rivals within 14 m (not the caster, not ghosts) steer for 2 s toward the nearest **other** rival caught in the same hug, so they clump and bump into each other; the caster is never a target and stays free. A hug that caught one rival only makes it wobble. Two of them that touch closing faster than 1 m/s are shoved apart (3 m/s each) and wobble for 0.4 s (event `hugBump`); a plain bump, no steal. |
+| Ice Rink | A 7.5 m patch of ice for 6 s at the kart (grip x0.25) that does not hurt its owner. |
+| Tow Hook | An attack: the aimed rival (cone 0.5 rad, 40 m) is reeled in toward the tower for 1.1 s (45 m/s2 along the line), the tower keeps full control. When the two meet it counts as a ram by the tower: a steal under the normal rules (guards, invulnerability) whatever the closing speed. A ghost or invulnerable rival is still pulled but loses nothing. TV frame `tw` = the hooked rival, Fx 4096 on the rival. |
+| Soot Cloud | Rivals within 12 m are sooted for 3 s (a smudge on the TV and on their phone; no effect on the physics). |
+| Switcheroo | Instant swap of position, heading and motion with the aimed rival (cone 0.6 rad, 35 m); no steal, no slowdown. |
+
+The talent recharges in 40 s; a Tow Hook or Switcheroo with no rival in its cone is not spent. Bots (not Easy) use them by simple rules: Group Hug and Soot Cloud with two rivals near, Tow Hook on a rival 12 to 40 m ahead in the cone.
 
 ### Scaling decision (36 players)
 
