@@ -68,4 +68,27 @@ public class PopOutlineTests
         Assert.Equal(0.986636, PopOutline.Scale(7.3, 1), 5);
         Assert.Equal(0.964624, PopOutline.Scale(3.1, 5), 5);
     }
+    [Theory]
+    [InlineData(1)]
+    [InlineData(9)]
+    [InlineData(21)]
+    public void No_boost_strip_or_launch_pad_lies_on_the_ice(int players)
+    {
+        // A chevron decal over the lobed ice reads as floating and mixes two surfaces: keep a 0.75 m gap.
+        var a = PopArenaLoader.Load(PopArenas.Read("PartyElephant.Core.Pop.snow_globe.json"));
+        var m = new PopArenaModel(a, players);
+        var ice = m.Zones.Where(z => z.Surface == RallySurface.Ice).ToArray();
+        var bad = new List<string>();
+        foreach (var e in a.Elements.Where(e => e.MinPlayers <= players && e.Kind is "boostStrip" or "launchPad"))
+        {
+            var b = PopGeom.Bounds(e);
+            for (float x = b.Item1 - 1; x <= b.Item3 + 1; x += 0.25f)
+                for (float z = b.Item2 - 1; z <= b.Item4 + 1; z += 0.25f)
+                    if (PopGeom.Contains(e, x, z, 0.75f))
+                        foreach (var zn in ice)
+                            if (PopOutline.ZoneContains(zn, x, z)) { bad.Add($"{e.Id} on {zn.Id} at ({x:0.0},{z:0.0})"); goto next; }
+            next:;
+        }
+        Assert.True(bad.Count == 0, string.Join("; ", bad));
+    }
 }

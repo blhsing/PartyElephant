@@ -93,7 +93,7 @@
     { "id": "drum2", "kind": "drum", "shape": "disc", "x": -70, "z": 14, "r": 3.2, "minPlayers": 21, "values": { "vy": 17 }, "material": "paintedToyDrumSkin" },
     { "id": "drum3", "kind": "drum", "shape": "disc", "x": -67.5, "z": 0, "r": 3.2, "minPlayers": 21, "values": { "vy": 13 }, "material": "paintedToyDrumSkin" },
     { "id": "drumCar", "kind": "drum", "shape": "disc", "x": 64, "z": 23, "r": 3, "minPlayers": 21, "values": { "vy": 15 }, "material": "paintedToyDrumSkin" },
-    { "id": "boostCoreE", "kind": "boostStrip", "shape": "rect", "x": 28, "z": -4, "hx": 3, "hz": 8, "heading": 0, "values": { "mult": 1.3, "dir": 1 }, "material": "chevronBoostDecal" },
+    { "id": "boostCoreE", "kind": "boostStrip", "shape": "rect", "x": 31, "z": -4, "hx": 3, "hz": 8, "heading": 0, "values": { "mult": 1.3, "dir": 1 }, "material": "chevronBoostDecal" },
     { "id": "boostCoreW", "kind": "boostStrip", "shape": "rect", "x": -32, "z": 0, "hx": 3, "hz": 8, "heading": 3.1416, "values": { "mult": 1.3, "dir": 1 }, "material": "chevronBoostDecal" },
     { "id": "boostHill", "kind": "boostStrip", "shape": "rect", "x": -29, "z": -41, "hx": 1.75, "hz": 3.5, "heading": 1.5708, "minPlayers": 9, "values": { "mult": 1.25, "dir": 1 }, "material": "chevronBoostDecal" },
     { "id": "syrup", "kind": "slowStrip", "shape": "rect", "x": -3, "z": 35.5, "hx": 4, "hz": 3, "heading": 0, "minPlayers": 9, "values": { "mult": 0.6, "dir": 0 }, "material": "maplesyrupPuddle", "note": "Syrup puddle in front of the maze door." },
