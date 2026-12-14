@@ -9,13 +9,15 @@ namespace PartyElephant.Game.Minigames;
 /// Test hook <c>--rally-car-shots=DIR</c>: during a normal race, for every car look on the grid, a close chase from behind, a side view at road
 /// level (the tyres on the road) and a three-quarter front view (the driver in the seat), then side and chase views of a kart on each jump ramp;
 /// saves "<c>&lt;lang&gt;_car&lt;n&gt;_&lt;view&gt;.png</c>" / "<c>&lt;lang&gt;_ramp&lt;n&gt;_&lt;view&gt;.png</c>" without the HUD and quits when done
-/// (or after <c>--rally-car-shots-sec</c>, default 150 s). Never active in a normal game.
+/// (or after <c>--rally-car-shots-sec</c>, default 150 s). Waits out Santa's flyover cut (it takes the camera); pass <c>--hl-off</c> so no replay
+/// runs, and <c>--autoplay-humans=0</c> (no split screen). Never active in a normal game.
 /// </summary>
 public partial class RallyView
 {
     private string? _csDir;
     private int _csCar, _csView, _csFrames, _csRamp = -1, _csRampShots;
     private double _csWait;
+    private K? _csKart;
     private static readonly string[] CsViews = ["chase", "side", "driver"];
 
     private void CarShotsUpdate(bool started)
@@ -29,6 +31,7 @@ public partial class RallyView
         }
         if (_csDir == "") return;
         if (!started || _rd.Busy) return;
+        if (_santa is { CutActive: true }) { _csFrames = 0; return; }
         if (Age > (Args.Seconds("rally-car-shots-sec") ?? 150)) { CarShotsDone(); return; }
         if (_csWait > 0) { _csWait -= GetProcessDeltaTime(); return; }
         Hud2D.Visible = false;
@@ -38,7 +41,10 @@ public partial class RallyView
         string label;
         if (_csCar < 6)
         {
-            k = _list.Where(x => x.Has && x.Car == _csCar && x.State is 0 or 1 && x.Speed > 4f).OrderBy(x => x.Place).FirstOrDefault();
+            // the same kart for the three views of a car
+            k = _csKart is { Has: true, State: 0 or 1 } ck && ck.Car == _csCar ? ck
+                : _list.Where(x => x.Has && x.Car == _csCar && x.State is 0 or 1 && x.Speed > 4f).OrderBy(x => x.Place).FirstOrDefault();
+            _csKart = k;
             if (k is null && _list.All(x => x.Car != _csCar)) { _csCar++; _csView = 0; return; }   // no kart has this look
             if (k is null) return;
             var fw = new Vector3(Mathf.Sin(k.Yaw), 0, -Mathf.Cos(k.Yaw)); var rt = new Vector3(-fw.Z, 0, fw.X);
@@ -71,7 +77,7 @@ public partial class RallyView
         _cam.Fov = fov;
         _cam.LookAtFromPosition(cam, look, Vector3.Up);
         _cPos = cam; _cLook = look;
-        if (++_csFrames < (_csCar < 6 ? 10 : 2)) return;
+        if (++_csFrames < (_csCar < 6 ? 12 : 3)) return;
         string lang = I18n.Pick("en", "zh");
         Screenshot.Instance.SaveTo(Path.Combine(_csDir, $"{lang}_{label}.png"));
         Log.Info("rally", $"car shot {label}: kart {k.Name} car {k.Car} at {k.Pos}");

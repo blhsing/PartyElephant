@@ -20,10 +20,6 @@ let view, scene;
 // the drivers' avatars (drawn on High): this phone's player and the five rivals
 const AVATARS = { '-1': 'f-cute-03', 2: 'm-cool-05', 3: 'f-evil-02', 4: 'm-cute-08', 5: 'f-cool-11', 6: 'm-evil-04' };
 const avatarOf = (id) => AVATARS[id] || null;
-if (q.has('avscale') || q.has('avlift')) {          // tuning the seated avatar: ?avscale=0.7&avlift=-0.2
-  const { AVATAR_SEAT } = await import('/js/models3d.js');
-  for (const k of Object.keys(AVATAR_SEAT)) { if (q.has('avscale')) AVATAR_SEAT[k].scale = +q.get('avscale'); if (q.has('avlift')) AVATAR_SEAT[k].lift = +q.get('avlift'); }
-}
 if (game === 'rally') {
   const { TrackModel } = await import('/js/rallytrack.js');
   const { createRally3D } = await import('/js/rally3d.js');
