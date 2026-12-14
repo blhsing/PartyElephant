@@ -251,7 +251,7 @@ public partial class PopHud : Control
             }
         }
 
-        // ---- balloon strip (left) and standings (right) and radar
+        // ---- balloon strip (left, ranked: the standings) and radar
         if (!Compact && Rows.Count > 0)
         {
             _in.Clear();
@@ -259,7 +259,6 @@ public partial class PopHud : Control
             _order = PopStrip.Order(_in);
             var lay = PopStrip.Layout(Rows.Count);
             if (lay.Compact) DrawChips(lay, ms); else DrawRows(lay, ms);
-            DrawStandings(w, h);
         }
         if (!Compact && ShowMap && Map.Radius > 1) DrawMap(w, zone, ms);
 
@@ -371,27 +370,6 @@ public partial class PopHud : Control
             if (r.Group == PopGroup.Alive)
                 for (int b = 0; b < Math.Min(4, r.Balloons); b++) DrawBalloon(this, new Vector2(bx + b * 15.5f, by - 1), 6.4f, Mg.SlotColor(r.Seat));
             else DrawGremlin(this, new Vector2(bx + 52, by), 8, a, r.State == 9);
-        }
-    }
-
-    private void DrawStandings(float w, float h)
-    {
-        int n = Math.Min(5, _order.Count(r => r.Group == PopGroup.Alive));
-        if (n <= 0) return;
-        float pw = 300, px = w - pw - 24, py = 724, rh = 34;
-        Box(new Rect2(px, py, pw, 40 + n * rh), Panel, 18, 3, Rim);
-        Text(I18n.T("mgScenes.pop.standings"), new Vector2(px + 18, py + 28), 22, new Color(Mg.Frost, 0.9f), outline: 3);
-        int shown = 0;
-        foreach (var r in _order)
-        {
-            if (r.Group != PopGroup.Alive) continue;
-            float y = py + 38 + shown * rh;
-            Text(r.Rank.ToString(), new Vector2(px + 14, y + 25), 24, r.Rank <= 3 ? Mg.Gold : Mg.Cream, HorizontalAlignment.Left, 26, 3);
-            Badge(new Vector2(px + 56, y + 16), 12, r.Seat);
-            Text(Fit(r.Name, 24, 110), new Vector2(px + 78, y + 25), 24, Mg.Cream);
-            for (int b = 0; b < Math.Min(4, r.Balloons); b++) DrawBalloon(this, new Vector2(px + 204 + b * 18, y + 15), 7, Mg.SlotColor(r.Seat));
-            Text(r.Pops.ToString(), new Vector2(px + pw - 44, y + 25), 22, new Color(Mg.Frost, 0.9f), HorizontalAlignment.Right, 28);
-            if (++shown >= n) break;
         }
     }
 

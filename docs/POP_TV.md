@@ -12,7 +12,7 @@
 | `PopView.Highlights.cs` | highlight layer: event director, replay buffer, replays, reel, inset, test hooks |
 | `PopArenaScene*.cs`, `PopTerrain.cs`, `PopLandmarks.cs`, `PopElementsScene.cs`, `PopZoneFx.cs` | the Snow Globe (layered terrain, dome, dressing, animated elements) |
 | `PopKartRig.cs`, `PopKartWheels.cs`, `PopTracks.cs`, `PopBalloons.cs`, `PopFx.cs`, `PopGremlin.cs`, `PopProjectiles.cs` | kart with the player's avatar, turning wheels, balloons, spray, tyre tracks, gremlin |
-| `PopHud.cs` | balloon strip, standings, map, ticker |
+| `PopHud.cs` | balloon strip (ranked, so it is the standings), map, ticker |
 | `Logic/*` (Godot free, tested in `GamePopTvTests`) | shot director, music, highlight mapping, strip layout, zone maths |
 | `Shared/` | `PbrLib`, `ModelRegistry`, `Snowfall`, `KartAvatarSeat`, `KartWheelModels`, `CameraOcclusion`, `OccluderFade` |
 
