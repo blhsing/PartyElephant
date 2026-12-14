@@ -190,6 +190,26 @@ public sealed class CamRigs
         return new Vector3(subject.X + d.X * max, p.Y, subject.Z + d.Z * max);
     }
 
+    /// <summary>
+    /// <see cref="KeepOff"/> for a camera beside the road: the lens slides out sideways (along <paramref name="side"/>, keeping the side it is on) instead of
+    /// being pushed away from the kart, so a kart driving close past slides it out and back; the radial push swung it round the kart as it passed (a whip
+    /// pan of 30 to 50 degrees a frame).
+    /// </summary>
+    private static Vector3 KeepOffSide(Vector3 p, Vector3 subject, Vector3 side, float min)
+    {
+        var d = new Vector3(p.X - subject.X, 0, p.Z - subject.Z);
+        float b = Vector3.Dot(d, side);
+        var along = d - side * b;
+        // the clearance it needs is a smooth bump over the kart's distance along the road (full at the kart, none 2 x min ahead or behind): a hard
+        // circle would fling the lens sideways at several times the kart's speed where the kart enters it
+        float u = MathF.Sqrt(along.LengthSquared()) / (2f * min);
+        if (u >= 1f) return p;
+        float need = min * (1f - u * u) * (1f - u * u);
+        if (MathF.Abs(b) >= need) return p;
+        float nb = (b < 0 ? -1f : 1f) * need;
+        return p + side * (nb - b);
+    }
+
     private static Vector3 KeepOff(Vector3 p, Vector3 subject, float min)
     {
         var d = new Vector3(p.X - subject.X, 0, p.Z - subject.Z);
@@ -303,7 +323,7 @@ public sealed class CamRigs
                 float t = (float)Math.Min(r.Age, 6);
                 var f0 = r.Fwd0;
                 var p = r.Anchor - f0 * (11 - t * 1.2f) + Right(f0) * side * (8 + t * 0.8f) + up * (2.6f + t * 2.6f);
-                return new CamPose(Leash(KeepOff(p, s.Pos, 7f), s.Pos, 26f), s.Pos + up * 0.6f, 52, 0, 8f);
+                return new CamPose(Leash(KeepOffSide(p, s.Pos, Right(f0) * side, 7f), s.Pos, 26f), s.Pos + up * 0.6f, 52, 0, 8f);
             }
             case CamRig.LongLens:
             {
@@ -318,7 +338,7 @@ public sealed class CamRigs
             {
                 var f0 = r.Fwd0;
                 var p = r.Anchor + f0 * 13 + Right(f0) * side * 3.2f + up * 1.7f;
-                                p = Leash(KeepOff(p, s.Pos, 6f), s.Pos, 22f);
+                p = Leash(KeepOffSide(p, s.Pos, Right(f0) * side, 6f), s.Pos, 22f);
                 return new CamPose(p, s.Pos + up * 0.9f, 44, 0, 10f);
             }
             case CamRig.ItemLaunch:

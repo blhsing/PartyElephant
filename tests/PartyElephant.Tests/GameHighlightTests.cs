@@ -217,6 +217,26 @@ public class GameHighlightTests
         Assert.True(new Vector2(q.Pos.X - onTop.Pos.X, q.Pos.Z - onTop.Pos.Z).Length() >= 5.9f);
     }
 
+    [Fact]
+    public void A_kart_driving_close_past_a_fixed_camera_slides_it_aside_without_a_jump_or_a_whip_pan()
+    {
+        // the kart drives straight through the event, 1.5 m to the camera's side of the line, at 25 m/s (0.42 m a frame)
+        foreach (var rig in new[] { CamRig.LowTight, CamRig.Crane })
+        {
+            var rigs = new CamRigs();
+            Vector3? prev = null; Vector3? prevDir = null;
+            for (float z = 5; z > -40; z -= 25f / 60f)
+            {
+                var k = K(1, 1.5f, z);
+                var p = rigs.Compute(new RigIn(rig, 0.5, k, null, Vector3.Zero, new Vector3(0, 0, -1), 1, null, default, default, 6, 0), 1 / 60.0);
+                var dir = Vector3.Normalize(p.Look - p.Pos);
+                if (prev is { } q) Assert.True((p.Pos - q).Length() < 1.0f, $"{rig}: the lens jumped {(p.Pos - q).Length():0.00} m at z={z:0.0}");
+                if (prevDir is { } pd) Assert.True(MathF.Acos(Math.Clamp(Vector3.Dot(pd, dir), -1f, 1f)) * 180f / MathF.PI < 12f, $"{rig}: whip pan at z={z:0.0}");
+                prev = p.Pos; prevDir = dir;
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- rails and rigs
 
     [Fact]

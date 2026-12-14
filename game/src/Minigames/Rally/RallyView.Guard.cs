@@ -112,20 +112,22 @@ public sealed partial class RallyView
     }
 
     private static readonly (float Yaw, float Up)[] ClearOffsets = [(0, 2.5f), (22, 0), (-22, 0), (22, 3f), (-22, 3f), (0, 6f), (45, 2f), (-45, 2f), (45, 6f), (-45, 6f), (70, 3f), (-70, 3f), (0, 11f), (100, 2f), (-100, 2f), (140, 2.5f), (-140, 2.5f), (0, 18f)];
-    private int _clrSel = -1; private float _clrKeep; private int _clrShot = -1;
+    private int _clrSel = -1; private float _clrKeep, _clrBlocked; private int _clrShot = -1;
 
     /// <summary>
-    /// A follow lens whose line to the subject is blocked by a tall prop or a hill swings round the kart or rises to the first clear candidate angle. The
+    /// A follow lens whose line to the subject is blocked by a hill or a landmark (what cannot fade; props, trees and spectators fade to semi-transparent instead) swings round the kart or rises to the first clear candidate angle. The
     /// choice has hysteresis: it is kept until the original angle has been clear for over a second.
     /// </summary>
     private Vector3 ClearView(K s, Vector3 pos, double dt)
     {
         var target = s.Pos + Vector3.Up * 0.8f;
         int shot = hlShotKey();
-        if (shot != _clrShot) { _clrShot = shot; _clrSel = -1; }
-        bool baseClear = ViewClear(pos, target, out _);
-        if (baseClear) { _clrKeep += (float)dt; if (_clrKeep > 1.2f) _clrSel = -1; }
-        else _clrKeep = 0;
+        if (shot != _clrShot) { _clrShot = shot; _clrSel = -1; _clrBlocked = 0; }
+        // only what cannot fade moves the lens (terrain, landmarks): a prop, tree or spectator in the way turns semi-transparent instead (RallyFade)
+        bool hard = !OldCam;
+        bool baseClear = ViewClear(pos, target, out _, hard);
+        if (baseClear) { _clrKeep += (float)dt; _clrBlocked = 0; if (_clrKeep > 1.2f) _clrSel = -1; }
+        else { _clrKeep = 0; _clrBlocked += (float)dt; }
         Vector3 Cand(int i)
         {
             var (yaw, up) = ClearOffsets[i];
@@ -136,14 +138,14 @@ public sealed partial class RallyView
         if (_clrSel >= 0)
         {
             var c = Cand(_clrSel);
-            if (ViewClear(c, target, out _)) return c;
+            if (ViewClear(c, target, out _, hard)) return c;
             _clrSel = -1;
         }
-        if (baseClear) return pos;
+        if (baseClear || (!OldCam && _clrBlocked < 0.15f)) return pos;       // a blink of a crest or a landmark corner does not swing the lens
         for (int i = 0; i < ClearOffsets.Length; i++)
         {
             var c = Cand(i);
-            if (ViewClear(c, target, out _)) { _clrSel = i; _clrKeep = 0; return c; }
+            if (ViewClear(c, target, out _, hard)) { _clrSel = i; _clrKeep = 0; return c; }
         }
         return pos;
     }
@@ -192,10 +194,15 @@ public sealed partial class RallyView
 public sealed partial class RallyView
 {
     private static readonly bool OldCam = Args.Has("rally-cam-old");
-    private float _stY; private int _stId = -1; private bool _stHas;
+    private float _stY, _stLastY; private int _stId = -1; private bool _stHas;
     private Vector3 _panDir; private bool _panHas;
-    private bool ClearMoved; private string _spShot = ""; private Vector3 _spS; private bool _spHasS;
+    private bool ClearMoved; private string _spShot = ""; private Vector3 _spS; private bool _spHasS; private int _spSId = -1;
     private Vector3 _spP, _spD; private bool _spHas; private bool _spHold; private string _spFov = ""; private float _spFovPrev; private int _spCount; private double _spLogT;
+
+    private readonly Vector3[] _spSt = new Vector3[5], _spStP = new Vector3[5]; private bool _spStHas;
+    private readonly Dictionary<string, int> _spKinds = new();
+    /// <summary>Records the camera position after a stage of the broadcast pipeline (for the spike detector's diagnosis).</summary>
+    private void SpStage(int i, Vector3 p) => _spSt[i] = p;
 
     /// <summary>Spike detector (<c>--rally-perf</c> or <c>--rally-spike-check</c>): logs a frame where the camera turns over 20 degrees or moves over 1 m without a cut, with the shot kind and the suspected cause.</summary>
     private void SpikeCheck(bool hlNow, bool cut, double dt, Vector3 target, bool clearMoved)
@@ -207,25 +214,39 @@ public sealed partial class RallyView
         if (diag && _spHas && !cut && !newShot && _camPlaced && !_split && dt < 0.1)
         {
             var sj = GuardSubject(hlNow); var sjp = sj?.Pos ?? Vector3.Zero;
-            // movement relative to the filmed kart: a rigid mount follows the kart, only the difference is a jolt
-            bool fixedRig = hlNow && !_guardForced && _hl.Current is { Rig: CamRig.Rail or CamRig.LowTight or CamRig.LongLens or CamRig.Crane or CamRig.Finish };
-            float mv = _spHasS && sj is not null && !fixedRig ? ((p - _spP) - (sjp - _spS)).Length() : (p - _spP).Length(), turn = Mathf.RadToDeg(_spD.AngleTo(d));
-            if (mv > 1f || turn > 20f)
+            // movement relative to the filmed kart: a rigid mount follows the kart, only the difference is a jolt; when the subject changed hands
+            // (a new leader under the helicopter) the old and the new kart are not the same point, so the plain move counts, less what a kart drives in a frame
+            bool fixedRig = FixedRigOnAir(hlNow);
+            bool sameSubject = _spHasS && sj is not null && sj.Id == _spSId;
+            float mv = sameSubject && !fixedRig ? ((p - _spP) - (sjp - _spS)).Length() : Math.Max(0f, (p - _spP).Length() - (sameSubject ? 0f : (sj?.Speed ?? 0f) * (float)dt)), turn = Mathf.RadToDeg(_spD.AngleTo(d));
+            // a jump is over 1 m (or 20 degrees) in a frame of 1/60 s; a longer frame (a hitch) allows the same speed, 60 m/s or 1200 deg/s
+            float steps = Math.Max(1f, (float)dt * 60f);
+            if (mv > 1f * steps || turn > 20f * steps)
             {
                 _spCount++;
                 string kind = _guardForced ? "Guard." + (_guardRig == 0 ? "Chase" : "Heli") : hlNow && _hl.Current is { } hk ? "HL." + hk.Rig : "Dir." + _dir.Kind;
+                _spKinds[kind + (clearMoved ? "+clr" : "")] = _spKinds.GetValueOrDefault(kind + (clearMoved ? "+clr" : "")) + 1;
                 var why = new List<string>();
                 if (clearMoved) why.Add("clearview");
                 if (_guardForced != _spHold) why.Add("guard-hold-toggle");
                 if (Math.Abs(_cFov - _spFovPrev) > 6f) why.Add($"fov {_spFovPrev:0}->{_cFov:0}");
                 if (mv > 1f) why.Add($"moved {mv:0.0} m relative to the kart (kart speed {sj?.Speed:0}, dt {dt * 1000:0} ms)");
                 if (turn > 20f) why.Add($"turned {turn:0} deg");
-                if (_spCount <= 40) Log.Info("rally", $"cam spike #{_spCount} t={Age:0.0} {kind}: {string.Join(", ", why)}");
+                if (_spStHas)
+                {
+                    // where in the pipeline the jump appears: the move relative to the kart after each stage (rig, clear view, height filter, floors, smoothing)
+                    var ks = sameSubject && !fixedRig ? sjp - _spS : Vector3.Zero;
+                    why.Add("stages " + string.Join(" ", Enumerable.Range(0, 5).Select(i => { var m = _spSt[i] - _spStP[i] - ks; return $"{m.Length():0.0}(dy{m.Y:+0.0;-0.0})"; })) + $" clr={_clrSel}");
+                }
+                if (_spCount <= 200) Log.Info("rally", $"cam spike #{_spCount} t={Age:0.0} {kind}: {string.Join(", ", why)}");
             }
         }
-        _spS = GuardSubject(hlNow)?.Pos ?? Vector3.Zero; _spHasS = GuardSubject(hlNow) is not null;
+        var sNow = GuardSubject(hlNow);
+        _spS = sNow?.Pos ?? Vector3.Zero; _spHasS = sNow is not null; _spSId = sNow?.Id ?? -1;
+        Array.Copy(_spSt, _spStP, 5); _spStHas = true;
         _spP = p; _spD = d; _spHas = true; _spHold = _guardForced; _spFovPrev = _cFov;
-        if (diag && Age - _spLogT > 15) { _spLogT = Age; Log.Info("rally", $"cam spikes so far: {_spCount}"); }
+        if (diag && cut && _dir.Cut) _camStats["cut:director"] = _camStats.GetValueOrDefault("cut:director") + 1;
+        if (diag && Age - _spLogT > 15) { _spLogT = Age; Log.Info("rally", $"cam spikes so far: {_spCount} (" + string.Join(", ", _spKinds.Select(kv => $"{kv.Key} {kv.Value}")) + "); camera " + string.Join(", ", _camStats.Select(kv => $"{kv.Key} {kv.Value}"))); }
     }
 
     /// <summary>
@@ -238,27 +259,132 @@ public sealed partial class RallyView
         var s = GuardSubject(hlNow);
         if (s is null) { _stHas = false; return; }
         float y = s.Pos.Y;
-        if (!_stHas || s.Id != _stId || cut || !_camPlaced) { _stY = y; _stId = s.Id; _stHas = true; }
-        else _stY += (y - _stY) * Mg.Damp(4f, dt);
+        if (!_stHas || cut || !_camPlaced) { _stY = y; _stId = s.Id; _stHas = true; }
+        else
+        {
+            // a new subject within the shot (a new leader under the helicopter, a highlight handing back) carries the current offset over and lets it
+            // settle, instead of dropping it in one frame
+            if (s.Id != _stId) { _stY = y + (_stY - _stLastY); _stId = s.Id; }
+            _stY += (y - _stY) * Mg.Damp(4f, dt);
+        }
+        _stLastY = y;
         float off = _stY - y;
         pos.Y += off; look.Y += off;
     }
 
     /// <summary>Pan and tilt are rate-limited (150 degrees per second) except on a cut or a trackside rail camera, which must sweep past a fast kart.</summary>
-    private void LimitPan(bool hlNow, bool cut, double dt)
+    private void LimitPan(bool hlNow, bool cut, double dt, Vector3 eye, ref Vector3 lookOut)
     {
         if (OldCam || _split) return;
-        var d = _cLook - _cPos; float len = d.Length();
+        var d = lookOut - eye; float len = d.Length();
         if (len < 0.5f) { _panHas = false; return; }
         d /= len;
         bool rail = hlNow && _hl.Current is { Rig: CamRig.Rail or CamRig.LowTight };
         if (_panHas && !cut && !rail && _camPlaced)
         {
             float ang = _panDir.AngleTo(d), max = Mathf.DegToRad(150f) * (float)dt;
-            if (ang > max && ang > 1e-4f) { d = _panDir.Slerp(d, max / ang).Normalized(); _cLook = _cPos + d * len; }
+            if (ang > max && ang > 1e-4f) { d = _panDir.Slerp(d, max / ang).Normalized(); var nl = eye + d * len; _cLook += nl - lookOut; lookOut = nl; }
         }
         _panDir = d; _panHas = true;
     }
+
+    // ---- continuity of the live picture within a shot
+    private bool _guardWasForced;
+    private Vector3 _cEye, _cAim;                                   // where the lens really is and what it aims at (_cPos, _cLook plus the continuity glide)
+    private Vector3 _bHalf, _bHalfV; private int _bT1 = -1;          // battle: half the pair's offset, sprung
+    private Vector3 _ovOff, _ovOffV; private int _ovLead = -1; private float _ovH = float.NaN;      // overview: focus offset from the leader, sprung
+    private Vector3 _cvOffV; private double _cvCutAt = -100;        // clear view: the glide's velocity, the last cut it asked for
+    private Vector3 _ctOff, _ctVel, _ctPrev, _ctPrevSub; private int _ctSubId = -1; private bool _ctHas;
+    private Vector3 _tpPos; private int _tpId = -1;
+
+    private readonly Dictionary<string, int> _camStats = new();
+
+    /// <summary>Turns this frame into a cut (the flash, every smoothing reset downstream), counted by cause for the spike report.</summary>
+    private void CamCut(ref bool cut, string why)
+    {
+        if (!cut) _camStats["cut:" + why] = _camStats.GetValueOrDefault("cut:" + why) + 1;
+        cut = true; _cutFlash = 1;
+    }
+
+    /// <summary>Critically damped spring step of <paramref name="x"/> toward <paramref name="target"/> (angular frequency <paramref name="w"/>; speed capped).</summary>
+    private static void Spring(ref Vector3 x, ref Vector3 v, Vector3 target, float w, double dt, float maxSpeed)
+    {
+        float h = Math.Min((float)dt, 0.05f);
+        v += ((target - x) * (w * w) - v * (2f * w)) * h;
+        if (v.LengthSquared() > maxSpeed * maxSpeed) v = v.Normalized() * maxSpeed;
+        x += v * h;
+    }
+
+    /// <summary>True for the shots whose lens stands still in the world (the trackside rail, crane, long lens, low tight and finish highlight rigs; the
+    /// director's crash and finish-line cameras): their movement is measured in the world, not relative to the kart.</summary>
+    private bool FixedRigOnAir(bool hlNow) => !_guardForced && (hlNow
+        ? _hl.Current is { Rig: CamRig.Rail or CamRig.LowTight or CamRig.LongLens or CamRig.Crane or CamRig.Finish }
+        : _dir.Kind is ShotKind.Crash or ShotKind.FinishLine);
+
+    /// <summary>True when the subject of the picture jumped over 4 m in one frame (a respawn; a kart drives under 1 m a frame): the follow rigs would teleport with it, so it is a cut.</summary>
+    private bool SubjectTeleported(bool hlNow, double dt)
+    {
+        var s = GuardSubject(hlNow);
+        bool jumped = s is not null && s.Id == _tpId && _camPlaced && (s.Pos - _tpPos).Length() > Math.Max(4f, 3f * s.Speed * (float)dt);
+        _tpId = s?.Id ?? -1; _tpPos = s?.Pos ?? Vector3.Zero;
+        return jumped;
+    }
+
+    /// <summary>
+    /// The last line of defence against a jump within a shot (inertialization): when the lens the pipeline asks for moves more in one frame than a camera
+    /// can (relative to its kart; a fixed rig in the world), the jump is absorbed into an offset that keeps the picture where it was, and the offset springs
+    /// back to zero over about 0.6 s, so the change becomes a short glide. Typical sources: a floor that switches on (the hill over a tunnel), a new kart under a
+    /// rig, the end of a highlight. The aim point gets the same treatment (relative to the kart), so the old view blends into the new one as a whole and the kart
+    /// stays framed during the glide. A jump too large to glide (over 18 m) is a cut. Never below the terrain.
+    /// </summary>
+    private (Vector3 Eye, Vector3 Look) Continuity(bool hlNow, ref bool cut, double dt, Vector3 raw, Vector3 rawLook)
+    {
+        if (OldCam || _split) return (raw, rawLook);
+        var s = GuardSubject(hlNow);
+        var sp = s?.Pos ?? Vector3.Zero;
+        bool reset = cut || !_ctHas || dt > 0.1 || dt < 1e-5 || (!hlNow && !_guardForced && _dir.Kind == ShotKind.Grid);     // the grid sweep is a fast crane move by design
+        if (!reset)
+        {
+            bool same = s is not null && s.Id == _ctSubId, fixedRig = FixedRigOnAir(hlNow);
+            var kartMove = same ? sp - _ctPrevSub : Vector3.Zero;
+            var jump = raw - _ctPrev - (fixedRig ? Vector3.Zero : kartMove);
+            var lookJump = rawLook - _ctLookPrev - kartMove;        // every rig aims at (or just ahead of) its kart
+            // about 0.45 m at 60 fps (27 m/s relative to the kart); a fixed rig on a leash (crane, long lens) may also travel with its kart, and a lens
+            // whose kart is in the air, falling or carried holds its height (StabilizeY) while the kart drops or rises past it
+            if (s is { State: 2 or 3 or 4 } && !fixedRig) { float ky = MathF.Abs(kartMove.Y); jump.Y -= Math.Clamp(jump.Y, -ky, ky); }
+            float allow = 0.3f + 10f * (float)dt + (fixedRig ? 2f * kartMove.Length() : 0f);
+            if (jump.Length() > 18f || (_ctOff - jump).Length() > 18f)
+            {
+                if (_ctLogs++ < 40 && (Args.Has("rally-spike-check") || Args.Has("rally-perf")))
+                    Log.Info("rally", $"cam jump made a cut t={Age:0.0} {SpKind(hlNow)}: {jump.Length():0.0} m, glide to carry {(_ctOff - jump).Length():0.0} m (subject {(same ? "same" : "changed")}, prev shot {_spShot})");
+                CamCut(ref cut, "continuity"); reset = true;
+            }
+            else
+            {
+                if (jump.Length() > allow)
+                {
+                    if (_ctOff.LengthSquared() < 0.01f) _camStats["glide"] = _camStats.GetValueOrDefault("glide") + 1;
+                    if (_ctLogs++ < 40 && (Args.Has("rally-spike-check") || Args.Has("rally-perf")))
+                        Log.Info("rally", $"cam glide t={Age:0.0} {SpKind(hlNow)}: the lens asked to jump {jump.Length():0.0} m (dy {jump.Y:+0.0;-0.0}) after shot {_spShot}, stages " +string.Join(" ", Enumerable.Range(0, 5).Select(i => $"{(_spSt[i] - _spStP[i] - (FixedRigOnAir(hlNow) ? Vector3.Zero : kartMove)).Length():0.0}")));
+                    _ctOff -= jump;
+                }
+                if (lookJump.Length() > allow * 2f) _ctLookOff -= lookJump;
+            }
+        }
+        if (reset) { _ctOff = _ctVel = _ctLookOff = _ctLookVel = Vector3.Zero; }
+        else
+        {
+            Spring(ref _ctOff, ref _ctVel, Vector3.Zero, 6f, dt, 30f);
+            Spring(ref _ctLookOff, ref _ctLookVel, Vector3.Zero, 6f, dt, 40f);
+            if (_ctLookOff.Length() > 30f) _ctLookOff = _ctLookOff.Normalized() * 30f;
+        }
+        _ctPrev = raw; _ctLookPrev = rawLook; _ctPrevSub = sp; _ctSubId = s?.Id ?? -1; _ctHas = true;
+        var eye = raw + _ctOff;
+        if (_scene is not null) eye.Y = Math.Max(eye.Y, Math.Max(_scene.Terrain.Height(eye.X, eye.Z) + 1.0f, _scene.GroundY + 1.0f));
+        return (eye, rawLook + _ctLookOff);
+    }
+    private Vector3 _ctLookOff, _ctLookVel, _ctLookPrev; private int _ctLogs;
+    private string SpKind(bool hlNow) => _guardForced ? "Guard." + (_guardRig == 0 ? "Chase" : "Heli") : hlNow && _hl.Current is { } hk ? "HL." + hk.Rig : "Dir." + _dir.Kind;
 
     // jitter metric: second difference (acceleration) of the camera position and of the look direction, per shot kind
     private Vector3 _jP1, _jP2, _jD1, _jD2; private double _jDt1; private int _jN;
