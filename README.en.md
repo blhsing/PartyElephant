@@ -112,8 +112,17 @@ brings the running game to the front.
 The host controls everything from the laptop with mouse and keyboard; players only use their phones.
 
 **Lobby**: join instructions on the left (Wi-Fi, password, address, room code), the roster of up to 36 players on
-the right with their slot colour and number, the minigames and number of rounds at the bottom, and the Start button.
+the right with their badges, the minigames and number of rounds at the bottom, and the Start button.
 A chip warns when the laptop is offline.
+
+**Player badges**: each player has a coloured shape that marks them in the lists on the TV and the phones (the lobby,
+the standings, the rankings and the white elephant), on the kart minimap and on the phone screens. The badge carries a short
+**name tag** taken from the player's name instead of a seat number: a single wide character if the name has one, the
+last one first (小明 → 明; an emoji, kana or Hangul counts too: 小明🐘 → 🐘), otherwise two letters from the words,
+with accents dropped and camelCase or letters and digits starting a new word (Ada Lovelace → AL, Cubix → CU, MotorMo →
+MM, Bot 12 → B1). No two players in a game share a tag; the seat number is used only when nothing printable is left.
+The floating labels above karts and characters in the games show the full name in the player's colour by default; in
+the host menu the host can switch them to badge + name, which shrinks to just the badge when players crowd together.
 
 ![Lobby with 36 players](docs/media/en/tv-lobby.jpg)
 
@@ -217,9 +226,10 @@ the nearest rivals and Santa's sleigh overhead, and it predicts your kart's move
 over Wi-Fi. The HUD shows your place, lap or balloons, speed and the boost meter. In Jingle Pop it also shows your item
 slots and talent, status chips (shield, mirror, holly, invulnerable), a radar ring with the rivals' bearing and
 balloons, the closing-zone timer, and banners for item hits, the blizzard and Santa's presents. When you are knocked
-out you keep playing as a gremlin. After the race the phone follows the winner's victory lap. On High graphics each
-kart carries its player's real avatar, with hair, face and hat, posed holding the wheel; Standard and Light draw a
-simple driver figure.
+out you keep playing as a gremlin. After the race the phone follows the winner's victory lap. On every graphics level
+but Basic each kart carries its player's real avatar, with hair, face and hat, posed holding the wheel. Low draws
+simpler, untextured cars and lighter avatars that keep their faces, and on High and Standard distant rivals use those
+Low models too. Basic draws boxy karts with blob drivers.
 
 <p align="center">
   <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone: 3D chase view in the pack on lap 1, the players' avatars in the karts, place 10 of 12, speed and boost meter">
@@ -227,15 +237,16 @@ simple driver figure.
 </p>
 
 **Graphics and settings in the kart games**: the gear button opens the settings sheet with the driving options
-(steering sensitivity, auto-accelerate, touch steering) on top. **Graphics** can be Auto, High, Standard or Light; Auto
-picks a level from a short benchmark and steps down if the phone cannot keep up, and a change applies at once,
-without reloading. Opening the settings while a minigame is running (in any game, not only the kart games) **pauses the game for everyone**: the phone says so and offers
+(steering sensitivity, auto-accelerate, touch steering) on top. **Graphics** can be Auto, High, Standard, Low or
+Basic. Auto picks a level from a short benchmark, lands on Low on a weak or slow phone, and steps down to Low if the
+phone cannot keep up while playing. It never picks Basic: that is only a manual choice, or what a phone without WebGL 2
+gets. A change applies at once, without reloading. Opening the settings while a minigame is running (in any game, not only the kart games) **pauses the game for everyone**: the phone says so and offers
 "Back to the game", the game resumes by itself after 60 s, and the others can choose not to wait after 15 s. The TV
 shows who it is waiting for (see the pause screen above), and phones and TV count down 3-2-1 when play resumes.
 
 <p align="center">
   <img src="docs/media/en/phone-settings.jpg" width="420" alt="Settings sheet during a race: the game is paused for everyone, Back to the game, driving settings">
-  <img src="docs/media/en/phone-graphics.jpg" width="420" alt="Graphics setting: Auto, High, Standard, Light, with Your choice: High">
+  <img src="docs/media/en/phone-graphics.jpg" width="420" alt="Graphics setting: Auto, High, Standard, Low, Basic, with Your choice: High">
 </p>
 
 *The kart screenshots come from the real phone page in a headless browser at 844×390 (landscape), racing against 11
@@ -411,8 +422,8 @@ up to 8, 20 and 36). Every kart carries **three balloons** (four at most).
   Hook, Soot Cloud, Switcheroo).
 - **The arena fights back.** Hot cocoa rises from the rim in stages and costs a balloon every few seconds to anyone
   left outside. Twice a match a **blizzard** (the Shake) whirls in from the hills: gravity and grip drop, everything
-  is pulled toward the centre and the item boxes empty. The train and the swinging arms are solid and shove karts
-  aside; Santa's sleigh drops presents that hold an item.
+  is pulled toward the centre and the item boxes empty. The train and the swinging arms are solid: the locomotive's
+  cowcatcher throws a kart aside and the arms shove karts away; Santa's sleigh drops presents that hold an item.
 - **The winner** is the last kart with balloons, or the one with the most balloons when time runs out (3½ minutes by
   default, 2 to 5 in the settings). The winner then cruises a victory circle on the TV and on every phone.
 
@@ -434,7 +445,12 @@ In the kart games the TV is a live sports broadcast rather than a fixed camera.
   shots. The best moments are replayed in slow motion from another angle, between a snowflake-and-ribbon wipe, while
   the race goes on in a **picture-in-picture inset** marked LIVE; the game never waits for a replay.
 - **Callouts.** A REPLAY stamp with the move, the driver and the speed, an event bug in the corner, lower thirds for
-  lead changes, a last-lap lead change and the finish, a ticker of race events, the standings tower and the minimap.
+  lead changes, a last-lap lead change and the finish, a ticker of race events, the standings tower and the minimap,
+  where every driver is their own tagged badge (the replay inset sits under it). In Jingle Pop the balloon list on the
+  left is the ranking.
+- **Jumps.** The cameras don't ride up with a flying kart: they hold near take-off height, so the kart visibly rises
+  and drops through the frame, with a small dip as it lands. A jump replay slows down over the flight and lands at
+  full speed.
 - **The reel.** Before the results the three best moments of the race play once more in slow motion.
 - **Calm cuts.** A shot holds for a few seconds unless something urgent happens, and props, hills and tunnel portals
   between the camera and its kart turn see-through instead of forcing a cut. In Jingle Pop the whole picture cuts at

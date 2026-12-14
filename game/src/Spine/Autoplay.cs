@@ -15,7 +15,7 @@ namespace PartyElephant.Game;
 /// (<c>--rounds N</c>, default 4) and minigames (<c>--autoplay-games=a,b</c>, default all), white elephant on, start.
 /// Practice: the humans ready up, force start after 4 s. Round 1: pause (kicks the last bot while paused, from round 2
 /// on when there are ≥ 3 players), resume; host menu open/close during round 1 results; results and podium are
-/// skipped with <c>next</c>. White elephant (humans only, bots never take part): each scripted human makes its
+/// skipped with <c>next</c> (<c>--autoplay-results-hold=S</c> keeps the results from round 2 on up for S s). White elephant (humans only, bots never take part): each scripted human makes its
 /// choice and sends the gift photo from its own phone, and one of them jumps in during a jump-in countdown.
 /// Finished: quits after 6 s (unless <c>--autoplay-stay</c>). <c>--shot-dir=DIR</c> saves a PNG on every phase
 /// (and mid-minigame).
@@ -242,7 +242,9 @@ public partial class Autoplay : Node
             if (t > 6 && !s.Paused && Once("next1")) Do("next (skip results)", c.Next);
             return;
         }
-        if (t > 4 && !s.Paused && Once($"next{s.Round}")) Do("next (skip results)", c.Next);
+        // --autoplay-results-hold=S (screenshots): leave the results (from round 2 on) on screen for S seconds before pressing next
+        double hold = Args.Seconds("autoplay-results-hold") ?? 4;
+        if (t > hold && !s.Paused && Once($"next{s.Round}")) Do("next (skip results)", c.Next);
     }
 
     private void WhiteElephant(SessionView s)
