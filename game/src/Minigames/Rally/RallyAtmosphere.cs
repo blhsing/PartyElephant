@@ -150,9 +150,12 @@ public sealed class RallyAtmosphere
             ShadowBias = 0.06f,
             ShadowNormalBias = 1.6f,
             ShadowBlur = 1.4f,
-            // light only: in the reflection sky (the procedural one above; the sky on screen is the mg_sky dome) the sun or moon was a bright disc,
-            // and the glossy frozen lake mirrored it into a huge blown-out white blob for a lens looking down at the right angle (the helicopter)
+            // light only: no sun/moon disc in the reflection sky (the procedural one above; the sky on screen is the mg_sky dome), so glossy ice
+            // never mirrors one. --rally-sky-disc puts it back (test switch)
             SkyMode = Args.Has("rally-sky-disc") ? DirectionalLight3D.SkyModeEnum.LightAndSky : DirectionalLight3D.SkyModeEnum.LightOnly,
+            // the blob itself was this light's direct GGX highlight on near-mirror ice (A/B: gone at 0): a softer specular plus the roughness floor in
+            // rally_world keep a glint without the blow-out. --rally-sun-spec=X overrides (test switch)
+            LightSpecular = (float)(Args.Seconds("rally-sun-spec") ?? 0.2),
         };
         Sun.LookAtFromPosition(Vector3.Zero, -l.ToLight, Vector3.Up);
         // the props' lamps and the glow strips: full in the day and night variants, off-ish in the sunset run until the lights come on

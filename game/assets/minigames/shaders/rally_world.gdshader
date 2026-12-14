@@ -63,7 +63,8 @@ void fragment() {
 		}
 	}
 	ALBEDO = c;
-	ROUGHNESS = rough;
+	// floor for non-metal gloss: on near-mirror ice (roughness ~0.1) the sun's or moon's GGX highlight spiked into a huge blown-out bloom seen from above
+	ROUGHNESS = max(rough, 0.22 * (1.0 - metal));
 	METALLIC = metal;
 	AO = ao; AO_LIGHT_AFFECT = 0.6;
 	SPECULAR = 0.5;

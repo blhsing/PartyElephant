@@ -33,6 +33,7 @@ public partial class RallyView
     private void DuskStart(RallyTimeOfDay tod)
     {
         if (tod == RallyTimeOfDay.Day) return;            // no headlights in daylight: nothing to draw
+        if (Args.Has("rally-no-headlights")) return;      // test switch (A/B of the night look)
         _headlights = new RallyHeadlights(_world, N);
     }
 
