@@ -123,12 +123,16 @@ public partial class AvatarActor : Node3D
 
     private void Build(string id)
     {
-        if (!Scenes.TryGetValue(id, out var scene))
+        PackedScene? scene;
+        lock (Scenes)   // the pipeline warm-up (PipelineWarmup) builds minigame scenes on a worker thread while the lobby shows avatars
         {
-            string path = AvatarFaces.Dir + id + ".glb";
-            scene = ResourceLoader.Exists(path) ? ResourceLoader.Load<PackedScene>(path) : null;
-            if (scene is null) Log.Warn("avatar", "character not found: " + path);
-            Scenes[id] = scene;
+            if (!Scenes.TryGetValue(id, out scene))
+            {
+                string path = AvatarFaces.Dir + id + ".glb";
+                scene = ResourceLoader.Exists(path) ? ResourceLoader.Load<PackedScene>(path) : null;
+                if (scene is null) Log.Warn("avatar", "character not found: " + path);
+                Scenes[id] = scene;
+            }
         }
         if (scene is null) return;
         _model = scene.Instantiate<Node3D>();

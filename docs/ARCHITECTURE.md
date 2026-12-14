@@ -153,7 +153,9 @@ Game switches (user args after `--` with the Godot executable; the exported `Par
 `--win`, `--mute`, `--dev`, `--bots N`, `--data DIR`, `--fresh`, `--no-network`, `--server=EXE`, `--attach`,
 `--display-port N`, `--lang=en|zh-TW` (forced for this run; also written once to the session language so bot names match), `--screens=debug` (debug screens win everywhere),
 `--verbose`, `--ignore-focus`; harness: `--shot=PNG --shot-at=S[,S…]`, `--quit-at=S`, `--prtsc-at=S`,
-`--hostmenu-at=S`, `--blur-at=S`, `--focus-at=S`; `--autoplay` (with `--rounds N`, `--autoplay-games=a,b`,
+`--hostmenu-at=S`, `--blur-at=S`, `--focus-at=S`; pipeline warm-up (§5.6): `--warmup` (warm every minigame's pipelines, no server,
+then quit), `--warmup-force` (ignore the marker), `--no-warmup` (no lobby warm-up), `--warmup-lobby` (lobby warm-up also in harness
+runs, which skip it otherwise); `--autoplay` (with `--rounds N`, `--autoplay-games=a,b`,
 `--shot-dir=DIR`, `--autoplay-stay`, `--autoplay-humans=N`, `--autoplay-demo`, `--autoplay-results-hold=S` keeps the results from round 2 on up for S s instead of 4, for screenshots); `--lang=zh-TW|en`;
 `--label-style=name|badge` (passed to the server as `--label-style`: sets the host setting `labelStyle` at start, for screenshots of both looks; it is saved like any setting change);
 `--seed=N` (dev only: passed to the server as `--seed N` for a fixed session seed, and seeds the broadcast director, so
@@ -330,7 +332,24 @@ public partial class BumperView : MinigameViewBase
 - Export: preset "Windows Desktop" → `PartyElephant.exe` + `PartyElephant.pck` + `data_PartyElephant.Game_windows_x86_64\`
   (default path `build/game/`), icon `res://assets/branding/app.ico`:
   `Godot_v4.7.2-stable_mono_win64_console.exe --headless --path game --export-release "Windows Desktop" <abs>\PartyElephant.exe`.
-  The installer puts the server publish in `server\` next to the exe.
+  The installer puts the server publish in `server\` next to the exe. The preset's **shader baker** is on: the engine's and the
+  project's shaders go into the `.pck` already compiled. It needs the GPU, so `tools\build.ps1` runs that export with
+  `--rendering-driver vulkan` instead of `--headless` (a headless export silently skips the baking).
+- **Pipeline warm-up** (`src/Spine/PipelineWarmup.cs`): the driver still builds each pipeline on the first run of a new build or
+  after a driver update. While the TV sits in the lobby (4 s after it shows; `--warmup` runs it at once without a server and quits),
+  each minigame scene in turn (Sizzle, Glide, Trapdoor, Bumper, Rally: Santa's Workshop by day and by night and Toyland, Pop with
+  all six cars and Santa's flyover) is built by its real view on a worker thread outside the tree (`MinigameViewBase.HudOverride`
+  takes its HUD), put in a hidden `SubViewport` with its own world and the main view's MSAA, screen-space AA, 3D scaling and shadow
+  atlas, left unrendered until Godot's background pipeline compilations stand still, then rendered for a few seconds while a local
+  copy of the simulation (Core, bot inputs) feeds it frames. The view and its children process as in a game, between two
+  `WarmupQuietGate` nodes (first and last child of the hidden viewport) that open and close `AudioService.Quiet()` in the
+  processing order, so no sound, music change or broadcast-host call escapes; a lobby frame slower than 22 ms makes it skip a
+  render. `MinigameHost` calls `PipelineWarmup.Suspend` before it builds a real view (an off-tree build in flight is waited for:
+  the minigames' static caches are not thread-safe); unfinished scenes resume in the lobby. The marker
+  `<data>\pipeline_warmup.json` holds the key (version, `.pck` size and time or the dev assembly's MVID, GPU, driver version,
+  renderer, MSAA) and the scenes done; another key runs it again. Log category `warmup`: per scene the build time, pipelines
+  compiled, frames rendered and the lobby's fps and worst frame. The Vulkan caches it fills: Godot's
+  `%APPDATA%\PartyElephant\vulkan\pipelines.*.cache` and `shader_cache\`, and the AMD driver's own `%LOCALAPPDATA%\AMD\VkCache`.
 
 ## 6. Avatar API
 

@@ -50,6 +50,7 @@ public partial class App : Node
         AddChild(new HostInput { Name = "HostInput" });
         AddChild(new Harness { Name = "Harness" });
         if (Args.Autoplay) AddChild(new Autoplay { Name = "Autoplay" });
+        AddChild(new PipelineWarmup { Name = "PipelineWarmup" });   // lobby (or --warmup) pipeline warm-up
         WinKeys.Start();
     }
 
@@ -64,6 +65,7 @@ public partial class App : Node
         if (Quitting) return;
         // GameClient is the next autoload: it exists after this frame's tree setup.
         Callable.From(LateInit).CallDeferred();
+        if (PipelineWarmup.CliMode) { Log.Info("boot", "--warmup: no server; warming the pipelines, then quitting"); return; }
         _ = Server.StartAsync();
     }
 
@@ -82,7 +84,7 @@ public partial class App : Node
             if (Server.HasExited || Log.Now > _quitDeadline) FinishQuit();
             return;
         }
-        if (!Quitting && GameClient.Instance is { IsConnected: false }) Server.CheckTimeout();
+        if (!Quitting && !PipelineWarmup.CliMode && GameClient.Instance is { IsConnected: false }) Server.CheckTimeout();
     }
 
     private void OnSession(SessionView s)
