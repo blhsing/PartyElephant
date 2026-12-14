@@ -50,13 +50,15 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 | `prefs` | `lang?`, `vibration?` (bool) | language / vibration change (the phone also persists both locally) |
 | `settings` | `open` (bool) | the settings sheet opened / closed. During `countdown`/`playing` an open sheet pauses the minigame for everyone (reason `phoneSettings`) until closed, 60 s per opening, 120 s per round; ignored for bots. Resent after a reconnect while the sheet is open |
 | `skipWait` | | stop waiting for the phones in settings whose wait passed 15 s (`canSkip`); refused with toast `settings.skipNotYet` earlier. The host `resume` command skips at once |
+| `gfxAdjust` | | the player changed Graphics or Resolution. While a Jingle Rally or Jingle Pop round (practice, countdown or run) they take part in is paused for any reason, they now hold the game (reason `graphicsAdjust`) until `gfxReady`; the first change of a pause starts a 60-s clock, after which every such hold drops and further changes in the same pause hold nothing. Ignored outside such a pause (the change just applies) and for bots. A disconnect drops the hold. The phone sends it after any change during a kart game; the server decides |
+| `gfxReady` | | the player is happy with their graphics: their `graphicsAdjust` hold ends (an open settings sheet of theirs stops holding too). Sent from the Ready card over the frozen game or from the settings sheet |
 
 ### 2.2 Server → phone
 | t | fields |
 |---|---|
 | `welcome` | `playerId`, `you` (PlayerView), `registered` (name and avatar set), `canEdit` (may rename / re-pick now), `taken` (avatarIds held by humans; bot-held ones are free to pick), `phase`, `lang`, `room`, `demo`, `nameBudget` (10.0), `nameWidth` (width of your current name), `nameUnits` (the width table, below) |
 | `reject` | `reason` (`nameTaken`\|`avatarTaken`\|`kicked`\|`full`\|`locked`\|`invalid`\|`nameTooLong`), `detail?` (`name`\|`avatar`\|`claim`\|`playerKey`). `kicked`/`full` are followed by the connection closing. A `hello` whose name/avatar is taken still gets `welcome` (unregistered) followed by the `reject`s |
-| `state` | `phase`, `you`, `registered`, `canEdit`, `labelStyle` (host setting: `name`\|`badge`, what the kart and avatar labels of the drive views show), `playing` (you take part in the current minigame), `players` (PlayerView[]), `minigame?` (MinigameInfo + `rulesKey` = `mg.<id>.rules`), `paused`, `pauseReason?`, `pauseReasons` ([{`reason`, `playerId?`, `secondsLeft?`, `canSkip?`}]; the last two only for `phoneSettings`: seconds until the game goes on by itself, and whether `skipWait` is allowed yet), `resumeIn?` (whole seconds), `round`, `rounds`, `lastRound`, `phaseEndsIn?` (whole seconds: countdown, round results), `lastResults?` (during `roundResults`), `taken`, `room`, `demo` (every player is a bot: the game plays itself). Sent only when changed (≤ 10/s) |
+| `state` | `phase`, `you`, `registered`, `canEdit`, `labelStyle` (host setting: `name`\|`badge`, what the kart and avatar labels of the drive views show), `playing` (you take part in the current minigame), `players` (PlayerView[]), `minigame?` (MinigameInfo + `rulesKey` = `mg.<id>.rules`), `paused`, `pauseReason?`, `pauseReasons` ([{`reason`, `playerId?`, `secondsLeft?`, `canSkip?`}]; `secondsLeft` for `phoneSettings` and `graphicsAdjust`: seconds until the game goes on by itself; `canSkip` only for `phoneSettings`: whether `skipWait` is allowed yet), `resumeIn?` (whole seconds), `round`, `rounds`, `lastRound`, `phaseEndsIn?` (whole seconds: countdown, round results), `lastResults?` (during `roundResults`), `taken`, `room`, `demo` (every player is a bot: the game plays itself). Sent only when changed (≤ 10/s) |
 | `fb` | `state?`, `progress?`, `lives?`, `hint?` — the current minigame cue (an `fb` with none of them = clear); `haptic?`, `strength?` (0..1). Cue fields ≤ 20/s, on change. **Haptics are one-shot events**: never coalesced away, at most one per `fb`, at most one per 66 ms per phone (later ones queue), not sent to players with vibration off |
 | `sz` | Sizzle Cube live view of **your own pan only** (see "Phone views" under Minigame frames): `k` (tick), `s`, `f`, `q`, `p`, `pa`, `c`, `nd`, `oi` (%), `ev?`, `geo?`. ~30/s on the direct channel (unreliable `in` channel: drop stale `k`), ~20/s on the relay; the first one per connection and minigame carries `geo` and is sent reliably |
 | `we` | `view`: WhiteElephantView (whole, on change) |
@@ -131,7 +133,7 @@ Server → display:
 
 SessionView: `version`, `gameId`, `phase` (`lobby`\|`practice`\|`countdown`\|`playing`\|`roundResults`\|`podium`\|
 `whiteElephant`\|`finished`), `paused`, `pauseReasons` ([{`reason`: `phoneDisconnected`\|`phoneHidden`\|
-`hostUnfocused`\|`manual`\|`phoneSettings`, `playerId?`, `secondsLeft?`, `canSkip?`}]), `resumeIn?` (seconds left of the 3-s resume countdown; only while a minigame is played, phase `Playing`), `round`
+`hostUnfocused`\|`manual`\|`phoneSettings`\|`graphicsAdjust`, `playerId?`, `secondsLeft?`, `canSkip?`}]), `resumeIn?` (seconds left of the 3-s resume countdown; only while a minigame is played, phase `Playing`), `round`
 (1-based), `rounds`, `roundsPlayed`, `minigameOrder`, `minigame?` (MinigameInfo), `rulesKey?`, `phaseEndsIn?`,
 `lastRound`, `playSeconds`, `timeLeftSeconds?`, `players` (PlayerView[], join order), `lastResults?` ({`round`,
 `minigameId`, `placements`: [{`playerId`, `place`, `points`}]}), `whiteElephant?` (WhiteElephantView, kept in
@@ -146,7 +148,7 @@ Events (`event.name` → `data`): `phase` {phase, round}, `gameStarted` {order},
 restart}, `roundResults` (RoundResultView), `ready` {playerId, ready}, `playerJoined` {playerId, late},
 `playerUpdated`, `playerLeft` {playerId, removed}, `playerReturned`, `playerKicked`, `playerClaimed`,
 `playerConnected`, `playerDisconnected`, `eliminated` {playerId, quit}, `paused` {reasons}, `resuming` {seconds},
-`resumed`, `timeLimitAbort` {round}, `settingsChanged` {changes: SettingsChange[], adjusted: setting keys clamped by
+`resumed`, `gfxAdjusting` {playerId, secondsLeft}, `gfxReady` {playerId}, `gfxTimeout` {playerIds}, `timeLimitAbort` {round}, `settingsChanged` {changes: SettingsChange[], adjusted: setting keys clamped by
 the mid-game rules}, `whiteElephantStarted` {order}, `weTurn` {playerId, robbed?, cancelled?}, `weSkipped`,
 `unwrap` {playerId, giftId}, `steal` {playerId, giftId, fromPlayerId}, `photoRequest` {giftId?, forPlayerId,
 retake?}, `photoAdded` {giftId, retake, photoVersion}, `historyChanged` {gameId, giftId, cropped} (a saved history record was updated), `giftCropped` {giftId, cropped, auto, crop, photoVersion} (auto-crop applied, or the host toggled it), `photoProblem` {problem: `photo.crop.noModel`|`photo.crop.failed`} (once; photos stay uncropped), `weJumpWindow` {nextPlayerId, eligible, seconds}, `weJumped`
@@ -159,7 +161,7 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `start` | — | lobby → first practice (needs ≥ 1 player). Registered phones that are not connected become `late` (join at the next minigame once back; they never pause the game) |
 | `forceStart` | — | practice → countdown without waiting for Ready |
 | `next` | — | skip round results; leave the podium (→ white elephant or finished) |
-| `pause` / `resume` | — | resume also waives phones that are still away (they pause the game again on their next drop) |
+| `pause` / `resume` | — | resume also waives phones that are still away (they pause the game again on their next drop) and skips settings waits; it does not end `graphicsAdjust` holds (those end with the players' `gfxReady` or after 60 s) |
 | `focus` | `focused` | Godot window focus (unfocused → auto pause) |
 | `kick` | `playerId` | only while paused (`error: "notPaused"`); the phone is banned until the host unblocks it |
 | `unkick` | `kickId` | unblock a kicked player (any time; `kickId` from SessionView `kicked[]`): a player kicked mid-game rejoins as themselves on their next hello, one kicked in the lobby joins as new |

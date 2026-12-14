@@ -10,6 +10,7 @@ import { openBrowserSheet, portalCard } from './screens-join.js';
 import { makeDrive } from './rallyscreen.js';
 import { makePop } from './popscreen.js';
 import { GRAPHICS, graphicsPref, setGraphicsPref, graphicsStatus, probeModels, RESOLUTIONS, resolutionPref, setResolutionPref } from './gpucaps.js';
+import { noteGfxAdjust, myGfxHold, sendGfxReady, gfxReadyCard } from './gfxready.js';
 
 export const mgName = (mg) => (mg ? (getLang() === 'zh-TW' ? mg.nameZh : mg.nameEn) : '');
 const scheme = (mg) => String((mg && mg.controls) || 'stick').toLowerCase();
@@ -91,6 +92,7 @@ function graphicsRow(row) {
     if (graphicsPref() === g) return;
     play('tap', 0.6); vibrate('tap');
     setGraphicsPref(g);            // the running 3D view rebuilds with it (rallyscreen / popscreen / sizzle3d listen)
+    noteGfxAdjust();               // a kart game paused: the game now waits for my Ready (gfxready.js)
     paint();
     toast(t('gfx.applied', { level: t('gfx.level.' + graphicsStatus().level) }), 'good');
   } }, t('gfx.pref.' + g)));
@@ -115,6 +117,7 @@ function resolutionRow(row) {
     if (resolutionPref() === r) return;
     play('tap', 0.6); vibrate('tap');
     setResolutionPref(r);
+    noteGfxAdjust();
     paint();
   } }, t('res.pref.' + r)));
   function paint() {
@@ -138,10 +141,21 @@ const mmss = (s) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) 
 function paintSettingsPause() {
   const el = settingsPauseEl;
   if (!el || !el.isConnected) return;
+  const gfx = myGfxHold();
   const mine = S.st && (S.st.pauseReasons || []).find((r) => r.reason === 'phoneSettings' && isMe(r.playerId));
-  const s = sigOf(!!mine && holdingGame(), mine && mine.secondsLeft, getLang());
+  const s = sigOf(!!mine && holdingGame(), mine && mine.secondsLeft, gfx && gfx.secondsLeft, getLang());
   if (el.dataset.sig === s) return;
   el.dataset.sig = s;
+  if (gfx) {
+    // I changed the graphics during a kart game's pause: the game waits for my Ready (gfxready.js); I can close the
+    // sheet first to look at the game with the new settings
+    el.hidden = false;
+    el.replaceChildren(icon('gfx'), h('div', h('b', t('gfxPause.sheetTitle')),
+      h('span', t('gfxPause.auto', { time: mmss(gfx.secondsLeft ?? 0) }))),
+    btn({ label: t('gfxPause.look'), icon: 'zoom', kind: 'cream', small: true, block: false, onclick: () => settingsOpen && settingsOpen.close() }),
+    btn({ label: t('gfxPause.ready'), icon: 'check', kind: 'green', small: true, block: false, quiet: true, onclick: () => { if (settingsOpen) settingsOpen.close(); sendGfxReady(); } }));
+    return;
+  }
   el.hidden = !(mine && holdingGame());
   if (el.hidden) { el.replaceChildren(); return; }
   el.replaceChildren(icon('hourglass'), h('div', h('b', t('settings.pausedForAll')),
@@ -610,16 +624,31 @@ export function makeOverlays(pauseEl, linkEl) {
       const st = S.st;
       const paused = !!(st && (st.paused || st.resumeIn != null)) && S.registered && !S.bye && S.welcomed;
       const reasonsAll = (st && st.pauseReasons) || [];
+      const adjusting = (r) => r.reason === 'phoneSettings' || r.reason === 'graphicsAdjust';
       // my own open settings sheet is what holds the game: the sheet says so itself (no veil under it)
-      const onlyMine = paused && st.resumeIn == null && settingsIsOpen() && reasonsAll.length > 0 && reasonsAll.every((r) => r.reason === 'phoneSettings' && isMe(r.playerId));
-      const s = sigOf(paused, onlyMine, reasonsAll, st && st.resumeIn, getLang(), settingsIsOpen());
+      const onlyMine = paused && st.resumeIn == null && settingsIsOpen() && reasonsAll.length > 0 && reasonsAll.every((r) => adjusting(r) && isMe(r.playerId));
+      // I changed the graphics during a kart game's pause and closed the sheet: the frozen game shows through, with Ready on it
+      const gfx = paused && st.resumeIn == null && !settingsIsOpen() ? myGfxHold() : null;
+      const s = sigOf(paused, onlyMine, reasonsAll, st && st.resumeIn, getLang(), settingsIsOpen(), !!gfx);
       if (s !== sig) {
         sig = s;
         pauseEl.hidden = !paused || onlyMine;
-        if (paused && !onlyMine) {
+        pauseEl.classList.toggle('gfx', !!gfx);
+        if (gfx) {
+          // built once per hold (and language); the seconds update in place so it does not pop in again every second
+          const card = pauseEl.firstChild;
+          if (card && card.update && card.dataset.lang === getLang()) card.update(gfx);
+          else {
+            const c = gfxReadyCard(gfx, { onChange: () => openSettings(settingsOpts) });
+            c.dataset.lang = getLang();
+            pauseEl.replaceChildren(c);
+          }
+        }
+        else if (paused && !onlyMine) {
           const resume = st.resumeIn;
-          const others = reasonsAll.filter((r) => !(r.reason === 'phoneSettings' && isMe(r.playerId)));
-          const settingsOnly = others.length > 0 && others.every((r) => r.reason === 'phoneSettings');
+          const others = reasonsAll.filter((r) => !(adjusting(r) && isMe(r.playerId)));
+          const settingsOnly = others.length > 0 && others.every(adjusting);
+          const gfxOnly = settingsOnly && others.every((r) => r.reason === 'graphicsAdjust');
           const skippable = others.some((r) => r.reason === 'phoneSettings' && r.canSkip) && !settingsIsOpen();
           const skipBtn = skippable && btn({ label: t('pause.skipWait'), icon: 'bolt', kind: 'gold', small: true, block: false, onclick: () => { send({ t: 'skipWait' }); play('tap', 0.8); vibrate('tap'); } });
           let body;
@@ -631,14 +660,15 @@ export function makeOverlays(pauseEl, linkEl) {
             body = [
               h('div.pause-avs', ps.slice(0, 4).map((p) => h('span.rost-av', { style: { '--c': slotInfo(slotOf(p.id)).color } }, avatarTile(p.avatarId, ps.length > 1 ? 74 : 104), slotMarker(slotOf(p.id), 28)))),
               h('span.pause-title', ps.length === 1 ? t('pause.waitingFor', { name: ps[0].name }) : t('pause.waitingForN', { n: ps.length })),
-              h('p.pause-sub', icon('gear'), t(ps.length === 1 ? 'pause.adjusting' : 'pause.adjustingN')),
+              // graphics: "…to finish adjusting their graphics", and no skipping (they press Ready, or a minute passes)
+              h('p.pause-sub', icon(gfxOnly ? 'gfx' : 'gear'), t(gfxOnly ? (ps.length === 1 ? 'pause.adjustingGfx' : 'pause.adjustingGfxN') : ps.length === 1 ? 'pause.adjusting' : 'pause.adjustingN')),
               h('p.pause-time', t('pause.autoResume', { time: mmss(left) })),
-              skipBtn || h('p.fine', t('pause.skipLater')),
+              skipBtn || h('p.fine', t(gfxOnly ? 'pause.gfxWaitReady' : 'pause.skipLater')),
             ];
           } else {
             const reasons = others.slice(0, 3).map((r) => {
               const p = r.playerId != null ? playerById(r.playerId) : null;
-              return h('li', icon(r.reason === 'phoneDisconnected' ? 'offline' : r.reason === 'phoneHidden' ? 'phone' : r.reason === 'hostUnfocused' ? 'tv' : r.reason === 'phoneSettings' ? 'gear' : 'hourglass'),
+              return h('li', icon(r.reason === 'phoneDisconnected' ? 'offline' : r.reason === 'phoneHidden' ? 'phone' : r.reason === 'hostUnfocused' ? 'tv' : r.reason === 'phoneSettings' ? 'gear' : r.reason === 'graphicsAdjust' ? 'gfx' : 'hourglass'),
                 t('pause.' + r.reason, { name: p ? p.name : '' }).replace(/\s+/g, ' ').trim());
             });
             body = [pao('bob'), h('span.pause-title', toyTitle(t('pause.title'))), h('ul.pause-why', reasons), skipBtn || h('p.fine', t('pause.wait'))];

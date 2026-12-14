@@ -18,6 +18,9 @@ public sealed record SessionOptions
     /// <summary>Total settings pause one player may cause per round (several short openings add up); once spent,
     /// opening settings no longer pauses that round.</summary>
     public double SettingsBudgetSeconds { get; init; } = 120;
+    /// <summary>Graphics adjustments during a pause of a kart game (PauseReason.GraphicsAdjust) hold the game at most this
+    /// long, counted from the first graphics change of that pause; then every such hold drops.</summary>
+    public double GraphicsAdjustSeconds { get; init; } = 60;
     /// <summary>Finale at the start of round results: the TV keeps the finished minigame on screen this long (winners
     /// celebrate, nearby losers grieve) before the ranking board appears.</summary>
     public const double RoundFinaleSeconds = 4;

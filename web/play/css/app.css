@@ -853,6 +853,18 @@ html.rot90 .sheet, html.rot270 .sheet { max-height: calc(100dvw - var(--sat) - 3
 .pause-sub .ic { width: 26px; height: 26px; animation: spin 3s linear infinite; }
 .pause-time { padding: 5px 14px; border-radius: 16px; background: #fff; color: var(--ink); border: 2.5px solid var(--ink); font-weight: 700; font-size: 15px; }
 html.drive-on .veil { top: 0; }
+/* graphics changed during a kart game's pause (gfxready.js): the frozen game shows through, the Ready card sits at the bottom */
+.veil.pause.gfx { background: linear-gradient(to top, rgba(46, 38, 86, .55), transparent 55%); place-items: end center; pointer-events: none; padding: 12px; }
+.gfx-ready { pointer-events: auto; display: flex; flex-direction: column; gap: 6px; width: min(46em, 100%); padding: 8px 14px; border-radius: 18px; border: 3px solid var(--ink); background: var(--cream, #FFF6E5); color: var(--ink); text-align: left; box-shadow: 0 6px 0 rgba(0, 0, 0, .25); animation: punch 400ms var(--pop); }
+.gfx-ready-head { display: flex; align-items: center; gap: 10px; }
+.gfx-ready-head > .ic { width: 36px; height: 36px; flex: none; }
+.gfx-ready-head > div { display: flex; flex-direction: column; line-height: 1.25; }
+.gfx-ready-head b { font-size: 17px; } .gfx-ready-head span { font-size: 14px; font-weight: 600; }
+.gfx-ready-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.gfx-ready-time { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; font-weight: 700; font-size: 14px; }
+.gfx-ready-time .ic { width: 22px; height: 22px; }
+.gfx-ready-btn { min-width: 8em; }
+.gfx-ready .btn { margin: 0; }
 .ra-slowhint { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 10px 0 6px; border-radius: 19px; border: 3px solid var(--ink); background: var(--gold); color: var(--ink); font-weight: 700; font-size: 13px; box-shadow: inset 0 -4px 0 var(--caramel); animation: punch 400ms var(--pop); }
 .ra-slowhint[hidden] { display: none; }
 .ra-slowhint .ic { width: 22px; height: 22px; }

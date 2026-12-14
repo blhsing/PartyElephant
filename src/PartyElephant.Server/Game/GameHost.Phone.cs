@@ -239,6 +239,13 @@ public sealed partial class GameHost
                 // "Don't wait": another player ends a settings pause that has lasted long enough
                 if (!Session.SkipSettingsWait(pid)) SendPhone(c.ConnId, new { t = "toast", key = "settings.skipNotYet", args = new { } });
                 break;
+            case "gfxAdjust":
+                // Graphics or Resolution changed: while a kart game is paused, this player holds it until `gfxReady` (≤ 60 s per pause)
+                Session.AdjustGraphics(pid);
+                break;
+            case "gfxReady":
+                Session.GraphicsReady(pid);
+                break;
             case "prefs":
                 if (Str(m, "lang") is { } lang) Session.SetLang(pid, lang);
                 if (Bool(m, "vibration") is { } vib) Session.SetVibration(pid, vib);
