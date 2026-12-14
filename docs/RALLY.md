@@ -437,8 +437,10 @@ emits `lightsOn` once (not in practice) and the hosts say a line. Wire: `dk` byt
   headlights are additive point sprites (`LampGlow`, one draw), also in the night variant. `models-view.html?golden`, `?dusknight`, `?dusk=X`.
 - **Readability.** Karts keep their paint lit by the sun tint (never below the night look), headlights mark each kart at night, name tags are
   unchanged (unlit UI).
-- **Cost** (laptop, Radeon 8060S iGPU): see the measurements in the commit; the phone at 1080x2400 headless Edge, Toyland, full models,
-  frame cost mean / p95: day 4.9 / 9.9 ms, golden hour 5.5 / 9.6 ms, sunset run at night 6.7 / 10.6 ms, night variant 5.9 / 11.0 ms.
+- **Cost** (laptop, Radeon 8060S iGPU, Toyland, 8 bots, director cut, 1600x900, `--rally-perf` GPU ms averaged over a race): day 3.5 ms,
+  night 3.5 ms, sunset run 3.1 ms (another run: afternoon 4.5, golden hour 3.9, night 5.0 ms); 58..60 fps in all (capped at 60). The
+  4-second samples swing 1.2..7 ms with the camera shot, so the variants are within noise of each other. The phone (headless Edge, ANGLE
+  D3D11, Toyland, full models), frame cost mean / p95: day 4.9 / 9.9 ms, golden hour 5.5 / 9.6 ms, sunset run at night 6.7 / 10.6 ms, night variant 5.9 / 11.0 ms.
 - Tests: `tests/PartyElephant.Tests/RallyTimeOfDayTests.cs`, `web/test/rally-test.mjs` (dk parsing, looks, easing).
 
 ## Santa's flyover (Rally and Pop)
