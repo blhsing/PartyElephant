@@ -29,6 +29,7 @@ public partial class PopView
     private Vector3 _rcPosV, _rcLookV; private float _repSy;
     private HighlightOverlay? _ov;
     private SubViewport? _pipVp;
+    private Viewport.Msaa MainMsaa => GetViewport().Msaa3D;
     private Camera3D? _pipCam;
     private RailSet? _rails;
     private readonly Dictionary<int, HlKart> _hlField = new();
@@ -73,7 +74,7 @@ public partial class PopView
             Hud2D.AddChild(_ov);
             _pipVp = new SubViewport
             {
-                Name = "PipViewport", Size = new Vector2I(448, 252), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, Msaa3D = Viewport.Msaa.Disabled,
+                Name = "PipViewport", Size = new Vector2I(448, 252), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, Msaa3D = MainMsaa,   // the main view's sample count: the same pipelines, none compiled for the inset when it first shows
                 AudioListenerEnable3D = false, HandleInputLocally = false, GuiDisableInput = true, OwnWorld3D = false,
             };
             _pipCam = new Camera3D { Name = "PipCam", Fov = 55, Near = 0.4f, Far = 900, CullMask = PopLayers.World | PopLayers.Live, Current = true };
