@@ -163,7 +163,7 @@ screenshot helpers from the screen modules: `--mg-end-shot=DIR`, `--menu-tab=…
 Live broadcast (docs/KART_BROADCAST_PLAN.md 4.5, 4.9; code in `game/src/Broadcast`): `--broadcast-url=URL` (overrides the settings address for this run),
 `--broadcast-sample-at=S[,S…]` (speaks a voice sample), `--broadcast-cancel-at=S` (cancels it), `--broadcast-caption-at=S` (shows a long caption),
 the crowd: `--crowd-event-at=S[,S…]` (fires the next of eight feed events through the crowd: overtake, crash, fell, steal, done, hit, steal, winner), `--crowd-voice-at=S[,S…]` (plays a spoken sample on the Commentary bus, so the ducking reacts to its real level),
-`--settings-scroll=PX` (host menu settings, 9999 = bottom), `--settings-sample-at=S[,S…]` (presses the Sample buttons), `--settings-pick=pbp|col` (opens a voice picker);
+`--settings-page=game|display|hosts` (host menu settings: opens that page), `--settings-scroll=PX` (host menu settings, 9999 = bottom), `--settings-sample-at=S[,S…]` (presses the Sample buttons), `--settings-pick=pbp|col` (opens a voice picker);
 the speech service key, if it needs one, is read from the environment variable `PE_BROADCAST_KEY` (never stored or logged).
 Speech clip cache and prefetch (plan 4.9; `SpeechClipCache`, `ClipKey`, `PrefetchPlanner`, `PrefetchScheduler` in Core, `SpeechCacheService`, `BroadcastClient.Cache.cs`, `PrefetchService` in `game/src/Broadcast`):
 clips are PCM files in `<data>\speech_cache` (cap 512 MB, `PE_SPEECH_CACHE_MB` overrides; least recently used go first), keyed by sha256 of voice, level, language, exact text and the voice description version;

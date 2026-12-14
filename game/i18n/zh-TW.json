@@ -41,7 +41,7 @@
     "timeLimit": "時間限制", "whenTimeUp": "時間到時", "limitAbort": "中止目前遊戲", "limitFinish": "讓這回合玩完",
     "whiteElephant": "交換禮物", "weOn": "遊戲後交換禮物", "stealLimit": "搶奪上限", "stealScope": "上限計算方式",
     "perOwner": "每位玩家", "perGift": "每份禮物", "jumpIn": "插隊倒數",
-    "display": "語言與畫面", "language": "語言", "fullscreen": "全螢幕", "labelStyle": "頭上標籤", "labelName": "只顯示名字", "labelBadge": "徽章加名字",
+    "display": "語言與畫面", "language": "語言", "fullscreen": "全螢幕", "labelStyle": "頭上標籤", "labelName": "只顯示名字", "labelBadge": "徽章加名字", "page": { "game": "遊戲", "display": "畫面與聲音", "hosts": "主持人與派對" },
     "music": "音樂", "sfx": "音效", "commentary": "現場轉播", "crowd": "觀眾聲",
     "hotspot": "Wi-Fi 熱點", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼", "applyHotspot": "套用並重啟熱點",
     "hotspotRestartNote": "套用後熱點會重新啟動。", "hotspotConfirmTitle": "重新啟動熱點？",

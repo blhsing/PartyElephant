@@ -43,7 +43,6 @@ public partial class SettingsPanel : ScrollContainer
     private static string T(string k, params (string, object?)[] a) => I18n.T(k, a);
 
     // ---- live hosts (Hosts section)
-    private readonly HBoxContainer _cols = new();
     private CandyButton _pbpPick = null!, _colPick = null!, _pbpSample = null!, _colSample = null!, _urlTest = null!;
     private Label _pbpBlurb = null!, _colBlurb = null!, _urlNote = null!, _hostNote = null!, _prefetchNote = null!;
     private Control _pbpStar = null!, _colStar = null!;
@@ -60,12 +59,45 @@ public partial class SettingsPanel : ScrollContainer
         FollowFocus = true;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
-        _cols.AddThemeConstantOverride("separation", 36);
-        _cols.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        _cols.SizeFlagsVertical = SizeFlags.ExpandFill;
-        AddChild(_cols);
+        _root.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _root.SizeFlagsVertical = SizeFlags.ExpandFill;
+        AddChild(_root);
         Build();
+        if (Args.Value("settings-page") is { } sp && Enum.TryParse<Page>(sp, true, out var forced)) _page = forced;   // test hook
+        ShowPage(_page);
     }
+
+    // ---- pages (so each fits a 1080p screen without scrolling): the sub-tab bar on top, one two-column page below
+    public enum Page { Game, Display, Hosts }
+    private static Page _page = Page.Game;     // remembered while the game runs (the menu reopens on the last page)
+    private readonly VBoxContainer _root = Kit.V(10);
+    private readonly Dictionary<Page, HBoxContainer> _pages = new();
+    private Action<int> _pageSel = _ => { };
+
+    private (VBoxContainer left, VBoxContainer right) NewPage(Page page)
+    {
+        var cols = Kit.H(36);
+        cols.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        cols.SizeFlagsVertical = SizeFlags.ExpandFill;
+        var left = Kit.V(6).Expand();
+        var right = Kit.V(6).Expand();
+        cols.AddChild(left);
+        cols.AddChild(right);
+        _pages[page] = cols;
+        _root.AddChild(cols);
+        return (left, right);
+    }
+
+    private void ShowPage(Page page)
+    {
+        _page = page;
+        foreach (var (p, c) in _pages) c.Visible = p == page;
+        _pageSel((int)page);
+        ScrollVertical = 0;
+    }
+
+    /// <summary>The page on show (the test hook's size log).</summary>
+    private HBoxContainer _cols => _pages[_page];
 
     public override void _EnterTree()
     {
@@ -109,13 +141,24 @@ public partial class SettingsPanel : ScrollContainer
 
     private void Build()
     {
-        var left = Kit.V(6).Expand();
-        var right = Kit.V(6).Expand();
-        _cols.AddChild(left);
-        _cols.AddChild(right);
+        // sub-tabs (the most used page first) and, on the same row, the reset that applies to every page
+        var (pageRow, pageSel) = Widgets.Segmented([T("settings.page.game"), T("settings.page.display"), T("settings.page.hosts")], (int)_page,
+            i => { ShowPage((Page)i); AudioService.Sfx("ui_click"); }, 28);
+        _pageSel = pageSel;
+        var reset = new CandyButton(T("settings.reset"), Candy.Neutral, 26, "refresh", () =>
+            Modal.Confirm(_modalHost, T("settings.reset"), T("settings.resetConfirm"), T("settings.reset"), () => Client.ResetSettings(), Candy.Danger));
+        reset.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        _root.AddChild(Kit.H(12, pageRow, Kit.Spacer(0, 0).Expand(), reset));
+
+        // Game: what is played (left) and who plays it, the gift exchange and the bots (right)
+        var (gL, gR) = NewPage(Page.Game);
+        // Display & sound: language, screen, player labels, audio (left); the Wi-Fi hotspot (right)
+        var (dL, dR) = NewPage(Page.Display);
+        // Live hosts & party: the commentary hosts (left) and the party setup they use (right)
+        var (hL, hR) = NewPage(Page.Hosts);
 
         // ---------------- game
-        left.AddChild(Section(T("settings.game"), Pal.Red, "star"));
+        gL.AddChild(Section(T("settings.game"), Pal.Red, "star"));
         var games = new GridContainer { Columns = 2 };
         games.AddThemeConstantOverride("h_separation", 12);
         games.AddThemeConstantOverride("v_separation", 8);
@@ -135,77 +178,77 @@ public partial class SettingsPanel : ScrollContainer
             _games[id] = b;
             games.AddChild(b);
         }
-        left.AddChild(games);
+        gL.AddChild(games);
 
         _rounds = new Stepper("8");
         _rounds.Step += d => Change(x => x with { Rounds = Math.Clamp(x.Rounds + d, 1, GameSettings.MaxRounds) });
         _roundsNote = Kit.Text("", 24, Pal.InkSoft);
-        left.AddChild(Row(T("settings.rounds"), Kit.H(12, _rounds, _roundsNote)));
+        gL.AddChild(Row(T("settings.rounds"), Kit.H(12, _rounds, _roundsNote)));
 
         _limitOn = new CandyToggle(false, on => Change(x => x with { TimeLimitMinutes = on ? _lastLimit : null }));
         _limit = new Stepper("30", 32, 150);
         _limit.Step += d => Change(x => x with { TimeLimitMinutes = Math.Clamp((x.TimeLimitMinutes ?? _lastLimit) + d * 5, 5, 600) });
-        left.AddChild(Row(T("settings.timeLimit"), Kit.H(12, _limitOn, _limit)));
+        gL.AddChild(Row(T("settings.timeLimit"), Kit.H(12, _limitOn, _limit)));
         var (modeRow, modeSel) = Widgets.Segmented([T("settings.limitAbort"), T("settings.limitFinish")], 1,
             i => Change(x => x with { TimeLimitMode = i == 0 ? TimeLimitMode.Abort : TimeLimitMode.Finish }), 26);
         _modeSel = modeSel;
         _modeRow = Row(T("settings.whenTimeUp"), modeRow);
-        left.AddChild(_modeRow);
+        gL.AddChild(_modeRow);
 
-        left.AddChild(Kit.Spacer(0, 4));
-        left.AddChild(Section(T("settings.whiteElephant"), Pal.Grape, "gift"));
+        // ---------------- white elephant and bots (right column of the Game page)
+        gR.AddChild(Section(T("settings.whiteElephant"), Pal.Grape, "gift"));
         _we = new CandyToggle(true, on => Change(x => x with { WhiteElephant = on }));
-        left.AddChild(Row(T("settings.weOn"), _we));
+        gR.AddChild(Row(T("settings.weOn"), _we));
         _steal = new Stepper("2");
         _steal.Step += d => Change(x => x with { StealLimit = Math.Clamp(x.StealLimit + d, 0, GameSettings.MaxStealLimit) });
         _stealRow = Row(T("settings.stealLimit"), _steal);
-        left.AddChild(_stealRow);
+        gR.AddChild(_stealRow);
         var (scopeRow, scopeSel) = Widgets.Segmented([T("settings.perOwner"), T("settings.perGift")], 0,
             i => Change(x => x with { StealLimitScope = i == 0 ? StealLimitScope.PerOwner : StealLimitScope.PerGift }), 26);
         _scopeSel = scopeSel;
         _scopeRow = Row(T("settings.stealScope"), scopeRow);
-        left.AddChild(_scopeRow);
+        gR.AddChild(_scopeRow);
         _jump = new Stepper("5", 32, 150);
         _jump.Step += d => Change(x => x with { JumpInSeconds = Math.Clamp(x.JumpInSeconds + d, 0, 60) });
         _jumpRow = Row(T("settings.jumpIn"), _jump);
-        left.AddChild(_jumpRow);
+        gR.AddChild(_jumpRow);
 
-        left.AddChild(Kit.Spacer(0, 4));
-        left.AddChild(Section(T("settings.rally"), Pal.Tangerine, "star"));
+        gL.AddChild(Kit.Spacer(0, 4));
+        gL.AddChild(Section(T("settings.rally"), Pal.Tangerine, "star"));
         _laps = new Stepper("3");
         _laps.Step += d => Change(x => x with { RallyLaps = Math.Clamp(x.RallyLaps + d, 2, 5) });
-        left.AddChild(Row(T("settings.rallyLaps"), _laps));
+        gL.AddChild(Row(T("settings.rallyLaps"), _laps));
         _rallySplit = new CandyToggle(true, on => Change(x => x with { RallySplitScreen = on }));
-        left.AddChild(Row(T("settings.rallySplit"), _rallySplit));
+        gL.AddChild(Row(T("settings.rallySplit"), _rallySplit));
 
-        BuildHosts(left);
-        BuildParty(left);
+        BuildHosts(hL);
+        BuildParty(hR, hL);
 
         // ---------------- display & sound
-        right.AddChild(Section(T("settings.display"), Pal.Ice, "lang"));
+        dL.AddChild(Section(T("settings.display"), Pal.Ice, "lang"));
         var (langRow, langSel) = Widgets.Segmented(["繁體中文", "English"], I18n.IsZh ? 0 : 1, i => I18n.SetLanguage(i == 0 ? I18n.ZhTw : I18n.En), 28);
         _langSel = langSel;
-        right.AddChild(Row(T("settings.language"), langRow));
+        dL.AddChild(Row(T("settings.language"), langRow));
         _full = new CandyToggle(App.Instance.IsFullscreen, _ => App.Instance.ToggleFullscreen());
-        right.AddChild(Row(T("settings.fullscreen"), Kit.H(12, _full, Widgets.KeyCap("F11"))));
+        dL.AddChild(Row(T("settings.fullscreen"), Kit.H(12, _full, Widgets.KeyCap("F11"))));
         // floating player labels above avatars and karts in the minigames (TV and phones): the name alone (default) or badge + name
         var (labelRow, labelSel) = Widgets.Segmented([T("settings.labelName"), T("settings.labelBadge")], 0,
             i => Change(x => x with { LabelStyle = i == 0 ? LabelStyle.Name : LabelStyle.Badge }), 26);
         _labelSel = labelSel;
-        right.AddChild(Row(T("settings.labelStyle"), labelRow));
+        dL.AddChild(Row(T("settings.labelStyle"), labelRow));
 
         _music = new CandyToggle(true, on => Change(x => x with { MusicOn = on }));
         _musicVol = new CandySlider(0.8f) { Fill = Pal.Pink };
         _musicVol.Expand();
         _musicVol.Changing += v => SetBus(AudioService.MusicBus, v);
         _musicVol.Committed += v => Change(x => x with { MusicVolume = Math.Round(v, 2) });
-        right.AddChild(Row(T("settings.music"), Kit.H(12, _music, _musicVol).Expand(), "music"));
+        dL.AddChild(Row(T("settings.music"), Kit.H(12, _music, _musicVol).Expand(), "music"));
         _sfx = new CandyToggle(true, on => Change(x => x with { SfxOn = on }));
         _sfxVol = new CandySlider(0.8f) { Fill = Pal.Gold };
         _sfxVol.Expand();
         _sfxVol.Changing += v => SetBus(AudioService.SfxBus, v);
         _sfxVol.Committed += v => { Change(x => x with { SfxVolume = Math.Round(v, 2) }); AudioService.Sfx("score_up"); };
-        right.AddChild(Row(T("settings.sfx"), Kit.H(12, _sfx, _sfxVol).Expand(), "sound"));
+        dL.AddChild(Row(T("settings.sfx"), Kit.H(12, _sfx, _sfxVol).Expand(), "sound"));
         _comm = new CandyToggle(true, on =>
         {
             Change(x => x with { CommentaryOn = on });
@@ -215,42 +258,37 @@ public partial class SettingsPanel : ScrollContainer
         _commVol.Expand();
         _commVol.Changing += v => SetBus(AudioService.CommentaryBus, v);
         _commVol.Committed += v => Change(x => x with { CommentaryVolume = Math.Round(v, 2) });
-        right.AddChild(Row(T("settings.commentary"), Kit.H(12, _comm, _commVol).Expand(), "sound"));
+        dL.AddChild(Row(T("settings.commentary"), Kit.H(12, _comm, _commVol).Expand(), "sound"));
         _crowdVol = new CandySlider(0.8f) { Fill = Pal.Tangerine };
         _crowdVol.Expand();
         _crowdVol.Changing += v => SetBus(AudioService.CrowdBus, v);
         _crowdVol.Committed += v => Change(x => x with { CrowdVolume = Math.Round(v, 2) });
-        right.AddChild(Row(T("settings.crowd"), _crowdVol, "sound"));
+        dL.AddChild(Row(T("settings.crowd"), _crowdVol, "sound"));
 
-        right.AddChild(Kit.Spacer(0, 4));
-        right.AddChild(Section(T("bots.title"), Pal.Gold.Darker(0.12f), "bot"));
+        gR.AddChild(Kit.Spacer(0, 4));
+        gR.AddChild(Section(T("bots.title"), Pal.Gold.Darker(0.12f), "bot"));
         _botsOn = new CandyToggle(false, on => Change(x => x with { TotalPlayers = on ? Math.Max(_lastTotal, 2) : null }));
         _bots = new Stepper("8", 32, 110);
         _bots.Step += d => Change(x => x with { TotalPlayers = Math.Clamp((x.TotalPlayers ?? _lastTotal) + d, 1, 36) });
-        right.AddChild(Row(T("bots.totalPlayers"), Kit.H(12, _botsOn, _bots)));
+        gR.AddChild(Row(T("bots.totalPlayers"), Kit.H(12, _botsOn, _bots)));
         var skills = Enum.GetValues<BotSkill>();
         var (skillRow, skillSel) = Widgets.Segmented(skills.Select(BotUi.SkillName).ToArray(), 1, i => Change(x => x with { BotSkill = skills[i] }), 22);
         _skillSel = skillSel;
-        right.AddChild(Row(T("bots.skillLabel"), skillRow));
+        gR.AddChild(Row(T("bots.skillLabel"), skillRow));
 
-        right.AddChild(Section(T("settings.hotspot"), Pal.Pine, "wifi"));
+        dR.AddChild(Section(T("settings.hotspot"), Pal.Pine, "wifi"));
         _ssid = new LineEdit { MaxLength = 32, SelectAllOnFocus = true }.Expand();
         _pass = new LineEdit { MaxLength = 63, SelectAllOnFocus = true }.Expand();
         _ssid.TextChanged += _ => HotspotDirty();
         _pass.TextChanged += _ => HotspotDirty();
         _ssid.TextSubmitted += _ => ApplyHotspot();
         _pass.TextSubmitted += _ => ApplyHotspot();
-        right.AddChild(Row(T("settings.hotspotName"), _ssid));
-        right.AddChild(Row(T("settings.hotspotPassword"), _pass));
+        dR.AddChild(Row(T("settings.hotspotName"), _ssid));
+        dR.AddChild(Row(T("settings.hotspotPassword"), _pass));
         _apply = new CandyButton(T("settings.applyHotspot"), Candy.Confirm, 28, "check", ApplyHotspot);
         _hotspotNote = Kit.Wrap("", 24, Pal.InkSoft);
-        right.AddChild(Kit.H(14, _apply, _hotspotNote));
+        dR.AddChild(Kit.H(14, _apply, _hotspotNote));
 
-        right.AddChild(Kit.Spacer(0, 0, true));
-        var reset = new CandyButton(T("settings.reset"), Candy.Neutral, 26, "refresh", () =>
-            Modal.Confirm(_modalHost, T("settings.reset"), T("settings.resetConfirm"), T("settings.reset"), () => Client.ResetSettings(), Candy.Danger));
-        reset.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
-        right.AddChild(reset);
     }
 
     // ------------------------------------------------------------------ party setup
@@ -265,9 +303,8 @@ public partial class SettingsPanel : ScrollContainer
         if (_cur is { } c && IsInsideTree()) PartySetupModal.Open(_modalHost, c);
     }
 
-    private void BuildParty(Control left)
+    private void BuildParty(Control left, Control memory)
     {
-        left.AddChild(Kit.Spacer(0, 4));
         left.AddChild(Section(T("setup.title"), Pal.Pine, "star"));
         left.AddChild(_party);
         var clear = new CandyButton(T("setup.clearHistory"), Candy.Neutral, 26, "refresh", () =>
@@ -277,7 +314,7 @@ public partial class SettingsPanel : ScrollContainer
                 Notify.Show(r.Ok ? T("setup.historyCleared") : T("common.failed"), r.Ok ? NotifyKind.Success : NotifyKind.Error);
             }, Candy.Danger));
         clear.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        left.AddChild(Kit.H(14, clear, Kit.Wrap(T("setup.historyNote"), 24, Pal.InkSoft).Expand()));
+        memory.AddChild(Kit.H(14, clear, Kit.Wrap(T("setup.historyNote"), 24, Pal.InkSoft).Expand()));   // what the hosts remember: with the hosts (the party column is full)
     }
 
     // ------------------------------------------------------------------ live hosts
@@ -286,7 +323,6 @@ public partial class SettingsPanel : ScrollContainer
 
     private void BuildHosts(Control left)
     {
-        left.AddChild(Kit.Spacer(0, 4));
         left.AddChild(Section(T("settings.hosts.title"), Pal.Tangerine.Darker(0.08f), "sound"));
 
         left.AddChild(HostRow(HostSeat.PlayByPlay, T("settings.hosts.playByPlay"), out _pbpPick, out _pbpSample, out _pbpBlurb, out _pbpStar));
