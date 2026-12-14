@@ -247,13 +247,14 @@ public partial class RallyView : MgView
             var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car, Model = model };
             k.Root = new Node3D { Name = "Kart" + i };
             k.Rig = BuildKartRig(k.Root, model, k.Seat, 1, kartMat, slotMat, hullMat);
+            var rig0 = k.Rig; rig0.Ground = (x, z, y) => DrawnGround(rig0, x, z, y);
             k.Body = k.Rig.Body;
             // the driver: the player's own avatar sits in the seat (shoulders and head above the cockpit rim, legs hidden in the cab)
             if (!Args.Has("rally-no-drivers"))
             {
                 k.Driver = MgChibi.Create(p.AvatarId, i, 0f, emotes: false);
-                k.Driver.Scale = Vector3.One * DriverScale;
-                k.Driver.Position = model.Seat + new Vector3(0, DriverLift, 0);
+                k.Driver.Scale = Vector3.One * DriverSize(model);
+                k.Driver.Position = DriverSpot(model, car);
                 k.Driver.Rotation = new Vector3(0, Mathf.Pi, 0);
                 k.Driver.Base("hold");
                 k.Root.AddChild(k.Driver);
@@ -473,6 +474,7 @@ public partial class RallyView : MgView
         TourUpdate();
         SpotsUpdate(started);
         DuskUpdate(dt);
+        CarShotsUpdate(started);
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);
         _perf?.Tick(dt);
         UpdateEffects();
@@ -531,7 +533,7 @@ public partial class RallyView : MgView
             k.Body.Position = new Vector3(0, k.Bounce.Heave, 0);
             k.Body.Rotation = new Vector3(k.Bounce.Pitch, 0, Mathf.Sin(k.Tumble) * 0.6f + k.Bounce.Roll);
             k.Rig.Heave = k.Bounce.Heave;
-            if (k.Driver is { } drv) drv.Position = k.Model.Seat + new Vector3(0, DriverLift + k.Bounce.Heave * 0.9f, 0);
+            if (k.Driver is { } drv) drv.Position = DriverSpot(k.Model, k.Car) + new Vector3(0, k.Bounce.Heave * 0.9f, 0);
             k.Body.Visible = k.State != 6;
             UpdateDriver(k, dt);
             k.Balloon.Visible = k.State == 4;
@@ -539,7 +541,8 @@ public partial class RallyView : MgView
             // body blink while it passes through other karts after a respawn (not at the start: everyone is a ghost then)
             float blink = k.Ghost && _cur!.Tm > 6f && k.State != 5 ? (Mathf.Sin((float)Age * 22f) > 0 ? 0.35f : 0f) : 0f;
             SetFlash(k.Rig, blink);
-            UpdateWheels(k.Rig, k.Speed, k.Yaw, CamDist(k.Pos), dt, Age, k.Index, k.State is 0 or 1 or 5);
+            k.Rig.Piece = b.Rt;
+            UpdateWheels(k.Rig, k.Speed, k.Yaw, CamDist(k.Pos), dt, Age, k.Index, k.State is 0 or 1 or 5, -1, k.Rig.Ground, k.State is 0 or 1 or 5 && CamDist(k.Pos) < 90f);
             // progress along the race (for the standings gap and the director)
             var tp = _model!.Project(pos.X, pos.Z, k.Seg);
             k.Seg = tp.Seg;
@@ -571,7 +574,12 @@ public partial class RallyView : MgView
         k.RollV += (w * w * (tr - k.VisRoll) - 2f * w * k.RollV) * h; k.VisRoll += k.RollV * h;
     }
 
-    private const float DriverScale = 0.5f, DriverLift = -0.1f;
+    private const float DriverScale = 0.5f, DriverLift = -0.1f;      // primitive karts (and --kart-fit-old)
+
+    /// <summary>The driver's origin (between the feet) in a kart: a glb car seats the avatar at <see cref="KartFit.DriverScale"/> with the shoulders
+    /// just above its cockpit rim (<see cref="KartFit.DriverFeet"/>).</summary>
+    private static Vector3 DriverSpot(RallyKartModel m, int car) => m.FromGlb && !KartFitOld ? new Vector3(m.Seat.X, KartFit.DriverFeet(car), m.Seat.Z) : m.Seat + new Vector3(0, DriverLift, 0);
+    private static float DriverSize(RallyKartModel m) => m.FromGlb && !KartFitOld ? KartFit.DriverScale : DriverScale;
 
     /// <summary>The driver leans into turns, reacts to what happens to the kart, freezes when far away and disappears beyond 110 m.</summary>
     private void UpdateDriver(K k, double dt)
