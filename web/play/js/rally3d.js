@@ -671,7 +671,7 @@ export function createRally3D(opts) {
     const lit = [];                               // karts drawn this frame (their headlights)
     const drawKart = (kt, own) => {
       if (kt.s !== 6) lit.push(kt);
-      const c = slotCol(kt.slot);
+      const c = slotCol(kt.paint || kt.slot);                       // the body in the kart paint picked before the race (tags keep the slot colour)
       const L = CAR_LOOK[kt.car] || CAR_LOOK[0];
       const pitch = kt.pitch || 0;
       const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
@@ -703,7 +703,7 @@ export function createRally3D(opts) {
       drawKart(o, false);
       project(o.x, o.y + 2.6, o.z, o.id, d, false);
     }
-    drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot }, true);
+    drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot, paint: state.mypaint }, true);
     project(me.x, me.y + 2.8, me.z, -1, 0, true);
 
     // snow thrown up by the wheels: own kart and the nearest rivals (one pooled point draw)

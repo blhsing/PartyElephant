@@ -151,7 +151,7 @@ public sealed partial class Session
                 for (int i = bots.Count - 1; i >= want; i--) { st.Players.Remove(bots[i]); Emit("playerLeft", new { playerId = bots[i].Id, removed = true, bot = true }); }
                 for (int i = bots.Count; i < want; i++) if (AddBot() is null) break;
             }
-            else if (st.Phase is Phase.Practice or Phase.Countdown or Phase.Playing or Phase.RoundResults)
+            else if (st.Phase is Phase.Pick or Phase.Practice or Phase.Countdown or Phase.Playing or Phase.RoundResults)
             {
                 int active = st.Players.Count(p => p.Registered && !p.Left);
                 for (; active < target; active++) if (AddBot() is null) break;

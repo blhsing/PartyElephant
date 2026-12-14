@@ -16,7 +16,7 @@ public sealed partial class Session
 
         var reasons = PauseReasons();
         string? mgId = st.RoundIndex >= 0 && st.RoundIndex < st.Order.Count && st.Phase != Phase.Lobby ? st.Order[st.RoundIndex] : null;
-        double? phaseEndsIn = st.Phase is Phase.Countdown or Phase.RoundResults || (st.Phase == Phase.Podium && _opt.PodiumSeconds is not null)
+        double? phaseEndsIn = st.Phase is Phase.Countdown or Phase.RoundResults or Phase.Pick || (st.Phase == Phase.Podium && _opt.PodiumSeconds is not null)
             ? st.PhaseTicks / (double)SessionOptions.TickRate : null;
         double? timeLeft = st.Settings.TimeLimitMinutes is { } m
             ? Math.Max(0, m * 60.0 - st.PlayTicks / (double)SessionOptions.TickRate) : null;
@@ -69,7 +69,7 @@ public sealed partial class Session
             Connected: p.Connected, Ready: p.Ready, Left: p.Left, Late: p.Late, IsProvider: p.IsProvider,
             IsBot: p.IsBot, Hidden: p.Hidden, Kicked: p.Kicked, Playing: playing,
             SquaredPoints: p.SquaredPoints, JoinSeq: p.JoinSeq, Slot: p.Slot, RoundPoints: rp, Lang: p.Lang, Vibration: p.Vibration,
-            BotSkill: p.IsBot ? EffectiveSkill(p) : null, BotSkillOverride: p.IsBot ? p.BotSkillOverride : null);
+            BotSkill: p.IsBot ? EffectiveSkill(p) : null, BotSkillOverride: p.IsBot ? p.BotSkillOverride : null, Paint: p.Paint, Talent: p.Talent);
     }
 
     public WhiteElephantView? GetWhiteElephantView()

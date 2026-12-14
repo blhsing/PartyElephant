@@ -135,11 +135,11 @@ public partial class RallyView
         foreach (var k in _list)
         {
             var rk = new RK { Root = new Node3D { Name = "ReplayKart" + k.Index, Visible = false } };
-            rk.Rig = BuildKartRig(rk.Root, k.Model, k.Seat, ReplayLayer, kartMat, slotMat, hullMat);
+            rk.Rig = BuildKartRig(rk.Root, k.Model, k.Paint, ReplayLayer, kartMat, slotMat, hullMat);
             var rrig = rk.Rig; rrig.Ground = (x, z, y) => DrawnGround(rrig, x, z, y);
             rk.Body = rk.Rig.Body;
             rk.Balloon = new Node3D { Name = "Balloon", Visible = false };
-            var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Seat) };
+            var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Paint) };
             rk.Balloon.AddChild(new MeshInstance3D { Mesh = balloonMesh, MaterialOverride = bm, Position = new Vector3(0, 4.6f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer });
             rk.Balloon.AddChild(new MeshInstance3D { Mesh = stringMesh, MaterialOverride = stringMat, Position = new Vector3(0, 2.4f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer });
             rk.Root.AddChild(rk.Balloon);
@@ -231,6 +231,11 @@ public partial class RallyView
                 else if ((int)v == 2 && _firstFinishId >= 0 && _simNow - _firstFinishAt < 1.2 && Find(_firstFinishId) is { } w)
                     HlPush(new HlEvent(HlKind.PhotoFinish, t, w.Id, k.Id, new SNum.Vector3(w.Pos.X, w.Pos.Y, w.Pos.Z), (float)(_simNow - _firstFinishAt), 1), true, true);
                 break;
+            // kart talents (JingleRally.Talents): a top-3 kart using one, a switcheroo (a two-kart place swap), a tow hook, a hard Sugar Rush shove
+            case "talent": if (place <= 3 && (int)v is not (3 or 5)) HlPush(new HlEvent(HlKind.ItemUse, t, k.Id, -1, pos, 100 + v, place), true, false); break;
+            case "switch": HlPush(new HlEvent(HlKind.Overtake, t, k.Id, Find(e.Q ?? -1) is { } sw ? sw.Id : -1, pos, v, place), true, true); break;
+            case "tow": HlPush(new HlEvent(HlKind.ItemUse, t, k.Id, Find(e.Q ?? -1) is { } th ? th.Id : -1, pos, 103, place), true, false); break;
+            case "shove": if (v >= 6) HlPush(new HlEvent(HlKind.BigHit, t, k.Id, Find(e.Q ?? -1) is { } rm ? rm.Id : -1, pos, Math.Max(v, 9), place), true, true); break;
             // not in the sim yet: the item and battle layers will send these
             case "pickup": HlPush(new HlEvent(HlKind.ItemPickup, t, k.Id, -1, pos, v, place), true, false); break;
             case "item": HlPush(new HlEvent(HlKind.ItemUse, t, k.Id, Find((int)v) is { } tgt ? tgt.Id : -1, pos, v, place), true, false); break;

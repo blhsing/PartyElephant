@@ -13,7 +13,8 @@ namespace PartyElephant.Game;
 /// as a host would. Lobby: up to three scripted human players join through the dev phone transport
 /// (<c>--autoplay-humans=N</c>, default 3; bots fill the rest of the <c>--bots</c> total), sets rounds
 /// (<c>--rounds N</c>, default 4) and minigames (<c>--autoplay-games=a,b</c>, default all), white elephant on, start.
-/// Practice: the humans ready up, force start after 4 s. Round 1: pause (kicks the last bot while paused, from round 2
+/// Kart pick (before Rally / Pop practice): the humans pick a colour and a talent and ready up, force start after 5 s
+/// (<c>--pick-hold=S</c> adds S s). Practice: the humans ready up, force start after 4 s. Round 1: pause (kicks the last bot while paused, from round 2
 /// on when there are ≥ 3 players), resume; host menu open/close during round 1 results; results and podium are
 /// skipped with <c>next</c> (<c>--autoplay-results-hold=S</c> keeps the results from round 2 on up for S s). White elephant (humans only, bots never take part): each scripted human makes its
 /// choice and sends the gift photo from its own phone, and one of them jumps in during a jump-in countdown.
@@ -91,7 +92,7 @@ public partial class Autoplay : Node
             Log.Info("autoplay", $"phase {s.Phase} round {s.Round}/{s.Rounds}{(s.Demo ? " (demo)" : "")}");
             // bots ready up after ~1-2 s, so practice is short with bots only: shoot it early
             string prefix = s.Demo ? $"demo{Math.Max(1, _demoGames.Count)}_" : "";
-            Shot($"{prefix}{s.Phase}_{s.Round}", s.Phase switch { Phase.Lobby => 3, Phase.Practice => 0.6, Phase.Countdown => 0.5, _ => 2 });
+            Shot($"{prefix}{s.Phase}_{s.Round}", s.Phase switch { Phase.Lobby => 3, Phase.Pick => 2.6 + (Args.Seconds("pick-hold") ?? 0) * 0.5, Phase.Practice => 0.6, Phase.Countdown => 0.5, _ => 2 });
             if (s.Phase == Phase.Playing) Shot($"{prefix}{s.Phase}_{s.Round}_mid", 11);
         }
         if (_busy) return;
@@ -106,6 +107,7 @@ public partial class Autoplay : Node
         switch (s.Phase)
         {
             case Phase.Lobby: Lobby(s, t); break;
+            case Phase.Pick: Pick(s, t); break;
             case Phase.Practice:
                 if (s.Paused) break;
                 // --practice-hold=S keeps practice going S seconds longer (to look at the practice screen)
@@ -184,6 +186,39 @@ public partial class Autoplay : Node
         // wait (up to 20 s) for the scripted humans to be registered
         int humans = s.Players.Count(p => !p.IsBot && !p.Left && !p.Hidden);
         if (t > 5 && (humans >= HumansWanted || t > 20) && s.Players.Any(p => !p.Left && !p.Hidden) && Once("start")) Do($"start ({humans} humans)", c.StartGame);
+    }
+
+    /// <summary>
+    /// Kart pick (phase pick, before a kart game's practice): each scripted human picks a free colour and a talent from its phone, the first
+    /// half tap Ready at once, the rest a little later (<c>--pick-hold=S</c> holds them S seconds longer, for screenshots); a force start
+    /// follows in case anything still waits, so the run never blocks here.
+    /// </summary>
+    private void Pick(SessionView s, double t)
+    {
+        if (s.Paused) return;
+        var c = GameClient.Instance;
+        double hold = Args.Seconds("pick-hold") ?? 0;
+        var mine = _humans.Where(h => h.Phone.Open && h.Id is not null).ToList();
+        if (t > 0.6 && Once($"pick{s.GameId}{s.Round}"))
+        {
+            var used = new HashSet<int>(s.Players.Where(p => p.Playing && !p.Left && p.Paint is not null).Select(p => p.Paint!.Value));
+            for (int i = 0; i < mine.Count; i++)
+            {
+                var me = s.Players.FirstOrDefault(p => p.Id == mine[i].Id);
+                if (me is not null && me.Paint is { } own) used.Remove(own);
+                int paint = (7 + i * 13 + s.Round * 5) % Core.Minigames.KartPaints.Count;
+                while (used.Contains(paint)) paint = (paint + 1) % Core.Minigames.KartPaints.Count;
+                used.Add(paint);
+                string talent = Core.Minigames.KartTalents.Ids[(i * 2 + s.Round) % Core.Minigames.KartTalents.Ids.Length];
+                Say(mine[i], $"picks colour {paint} and {talent}", new { t = "pick", paint, talent });
+            }
+            return;
+        }
+        if (t > 1.2 && Once($"pickReadyA{s.Round}"))
+            foreach (var h in mine.Take((mine.Count + 1) / 2)) Say(h, "ready (pick)", new { t = "pick", ready = true });
+        if (t > 3.0 + hold && Once($"pickReadyB{s.Round}"))
+            foreach (var h in mine.Skip((mine.Count + 1) / 2)) Say(h, "ready (pick)", new { t = "pick", ready = true });
+        if (t > 5.0 + hold && Once($"pickForce{s.Round}")) Do("force start (pick)", c.ForceStart);
     }
 
     private void Playing(SessionView s, double t)

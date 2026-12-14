@@ -173,8 +173,8 @@ public partial class PopView
                 _camYaw = t1.CamYaw;
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
                 var kp = ChaseMount(t1.CamPos, cut, dt);       // rigid at a fixed distance, from the filtered kart point (never the raw height)
-                // a bomb, slick or jack-in-the-box lands behind the kart: look back over its shoulder at it instead of ahead
-                bool rear = _lastUse.TryGetValue(t1.Id, out var lu) && Age - lu.At < 3.0 && lu.Item is 4 or 5 or 9;
+                // a bomb, slick or jack-in-the-box lands behind the kart, a snowball thrown backward flies there: look back over its shoulder instead of ahead
+                bool rear = _lastUse.TryGetValue(t1.Id, out var lu) && Age - lu.At < 3.0 && lu.Item is 4 or 5 or 9 || ThrewBackRecently(t1.Id);
                 if (rear)
                 {
                     pos = kp + fw * 3.0f + Right(fw) * 4.0f + up * 5.5f;      // high (over the props) and to the side (the line back passes beside the balloons)
@@ -703,6 +703,7 @@ public partial class PopView
             c.Cam.LookAtFromPosition(_scene.KeepOutOfTree(KeepInGlobe(_santa?.KeepOut(p) ?? p)), c.Look, up);
             var h = c.Hud;
             h.Balloons = k.Balloons; h.Pops = k.Pops; h.Alive = _cur?.Al ?? 0; h.State = k.State; h.Place = k.Place; h.Left = _cur?.Left ?? 0; h.Sk = _cur?.Sk ?? 0;
+            h.Paint = k.Paint; h.Talent = k.B.Tal; h.TalentCd = k.B.Tc;
             h.ZoneWarn = _cur is { } cf && cf.Zt >= 0 && cf.Zt < 8 ? 1 - cf.Zt / 8f : -1;
         }
     }

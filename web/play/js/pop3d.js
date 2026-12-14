@@ -1126,7 +1126,7 @@ export function createPop3D(opts) {
         if (!inflateT.has(id)) inflateT.set(id, t);
         const p = own && kt.inf > 0 ? kt.inf : Math.min(1, (t - inflateT.get(id)) / 3);
         const sx = Math.cos(kt.h || kt.psi || 0), sz = Math.sin(kt.h || kt.psi || 0);   // beside the driver, below the bunch (which hid it from the chase camera)
-        drawAt(u.sphere, [x + sx * 0.85, y + 1.35 + p * 0.6, z + sz * 0.85], 0, 0, [0.2 + p * 0.34, 0.24 + p * 0.42, 0.2 + p * 0.34], slotCol(kt.slot), 0.15);
+        drawAt(u.sphere, [x + sx * 0.85, y + 1.35 + p * 0.6, z + sz * 0.85], 0, 0, [0.2 + p * 0.34, 0.24 + p * 0.42, 0.2 + p * 0.34], slotCol(kt.paint || kt.slot), 0.15);
       } else inflateT.delete(id);
       if (fx & FX.love) for (let i = 0; i < 3; i++) { const a = t * 2 + (i * Math.PI * 2) / 3; drawAt(u.heart, [x + Math.sin(a) * 0.8, y + 2.3 + 0.15 * Math.sin(t * 5 + i), z + Math.cos(a) * 0.8], a, 0, [0.6, 0.6, 0.6], tc(P.pink), 0.45); }
       if (fx & FX.soot) {
@@ -1142,7 +1142,7 @@ export function createPop3D(opts) {
     const drawKart = (kt, own) => {
       if (kt.s >= 5 && kt.s !== 7 && kt.s !== 9) return;           // knocked out, gone, a wound-down gremlin: nothing to see
       if (kt.iv > 0 && ((state.t * 12) | 0) % 2 === 0) return;      // invulnerable: blinks
-      const c = slotCol(kt.slot), L = CAR_LOOK[kt.car] || CAR_LOOK[0], pitch = kt.pitch || 0;
+      const c = slotCol(kt.paint || kt.slot), L = CAR_LOOK[kt.car] || CAR_LOOK[0], pitch = kt.pitch || 0;
       if (kt.s === 7) {                                             // a gremlin: a small imp, the owner's colour as a bobble
         drawAt(meshes.u.gremlin, [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.6 : 1);
       } else {
@@ -1190,7 +1190,7 @@ export function createPop3D(opts) {
       gl.uniform2f(U.uFade, 0, 0);
       project(o.x, o.y + 3.2, o.z, o.id, d, false, o.b);
     }
-    drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot }, true);
+    drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot, paint: state.mypaint }, true);
     project(me.x, me.y + 3.4, me.z, -1, 0, true, me.b);
 
     // snow thrown up by the wheels: own kart and the nearest rivals

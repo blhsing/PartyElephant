@@ -11,6 +11,8 @@ public static class ScreenKeys
 {
     // ---- phase screens (one at a time, layer "phase") ----
     public const string Lobby = "lobby";
+    /// <summary>Kart pick before a kart game's practice (colour and talent per player; no minigame runs, the screen is opaque).</summary>
+    public const string Pick = "pick";
     /// <summary>Practice overlay (rules, controls, ready list) drawn over the running practice minigame.</summary>
     public const string Practice = "practice";
     /// <summary>3-2-1 overlay over the minigame.</summary>
@@ -41,6 +43,7 @@ public static class ScreenKeys
     public static string ForPhase(Phase p) => p switch
     {
         Phase.Lobby => Lobby,
+        Phase.Pick => Pick,
         Phase.Practice => Practice,
         Phase.Countdown => Countdown,
         Phase.Playing => Playing,

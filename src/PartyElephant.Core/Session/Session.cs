@@ -72,7 +72,9 @@ public sealed partial class Session
         $"{now:yyyyMMdd-HHmmss}-{Convert.ToHexString(BitConverter.GetBytes(Random.Shared.Next()))[..4].ToLowerInvariant()}";
 
     public static bool IsMinigamePhase(Phase p) => p is Phase.Practice or Phase.Countdown or Phase.Playing;
-    public static bool IsRoundPhase(Phase p) => p is Phase.Practice or Phase.Countdown or Phase.Playing or Phase.RoundResults;
+    public static bool IsRoundPhase(Phase p) => p is Phase.Pick or Phase.Practice or Phase.Countdown or Phase.Playing or Phase.RoundResults;
+    /// <summary>A round is under way and not scored yet (kart pick, practice, countdown, playing).</summary>
+    public static bool IsRoundRunning(Phase p) => p == Phase.Pick || IsMinigamePhase(p);
 
     public bool TimeUp => State.Settings.TimeLimitMinutes is { } m && State.PlayTicks >= (long)m * 60 * SessionOptions.TickRate;
 

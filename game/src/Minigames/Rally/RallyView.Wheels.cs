@@ -25,21 +25,21 @@ public partial class RallyView
         public MeshInstance3D[] FlashParts = [];
     }
 
-    private static void SetSlotParams(GeometryInstance3D m, int seat)
+    private static void SetSlotParams(GeometryInstance3D m, int paint)
     {
-        m.SetInstanceShaderParameter("color", Mg.SlotColor(seat));
-        m.SetInstanceShaderParameter("color2", Mg.SlotColor2(seat));
-        m.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(seat));
+        m.SetInstanceShaderParameter("color", Mg.SlotColor(paint));
+        m.SetInstanceShaderParameter("color2", Mg.SlotColor2(paint));
+        m.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(paint));
     }
 
     /// <summary>Builds the body (near, wheel-less), the wheels and the far body of a kart under <paramref name="root"/> on the given render layers.</summary>
-    private static KartRig BuildKartRig(Node3D root, RallyKartModel model, int seat, uint layers, Material kartMat, Material slotMat, Material hullMat)
+    private static KartRig BuildKartRig(Node3D root, RallyKartModel model, int paint, uint layers, Material kartMat, Material slotMat, Material hullMat)
     {
         var rig = new KartRig { Model = model, Root = root };
         bool split = model.BodyNear is not null;
         Material? over = model.Textured || split ? null : model.FromGlb ? kartMat : slotMat;
         var body = new MeshInstance3D { Name = "Body", Mesh = split ? model.BodyNear : model.Body, MaterialOverride = over, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = layers };
-        SetSlotParams(body, seat);
+        SetSlotParams(body, paint);
         root.AddChild(body);
         rig.Body = body;
         var flash = new System.Collections.Generic.List<MeshInstance3D> { body };
@@ -49,7 +49,7 @@ public partial class RallyView
         {
             body.VisibilityRangeEnd = RallyKartModel.NearRange; body.VisibilityRangeEndMargin = 3f;
             var far = new MeshInstance3D { Name = "BodyFar", Mesh = model.Body, MaterialOverride = model.Textured ? null : kartMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = layers, VisibilityRangeBegin = RallyKartModel.NearRange, VisibilityRangeBeginMargin = 3f };
-            SetSlotParams(far, seat);
+            SetSlotParams(far, paint);
             body.AddChild(far);
             rig.Far = far; flash.Add(far);
             rig.Wheels = new MeshInstance3D[model.Wheels.Length];
@@ -67,7 +67,7 @@ public partial class RallyView
                 {
                     var w = model.FarWheels[i];
                     var fw = new MeshInstance3D { Name = "WheelFar" + i, Mesh = w.Mesh, MaterialOverride = model.Textured ? null : kartMat, Position = w.Hub, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = layers, VisibilityRangeBegin = RallyKartModel.NearRange, VisibilityRangeBeginMargin = 3f, VisibilityRangeEnd = FarWheelRange };
-                    SetSlotParams(fw, seat);
+                    SetSlotParams(fw, paint);
                     body.AddChild(fw);
                     rig.FarWheels[i] = fw; flash.Add(fw);
                 }

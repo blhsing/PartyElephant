@@ -74,8 +74,8 @@ public sealed class PlayJudge
     /// <summary>The item ids of a game (the <c>itemUse</c> value indexes them); empty when it has none.</summary>
     public static IReadOnlyList<string> ItemIds(string gameId) => gameId == "pop" ? PopItems.Names : [];
 
-    /// <summary>The talent ids of a game (the <c>talent</c> value indexes them). Rally adds its list here when its talents land.</summary>
-    public static IReadOnlyList<string> TalentIds(string gameId) => gameId == "pop" ? PopTalents.Ids : [];
+    /// <summary>The talent ids of a game (the <c>talent</c> value indexes them): Jingle Pop and Jingle Rally share the kart talents.</summary>
+    public static IReadOnlyList<string> TalentIds(string gameId) => gameId is "pop" or "rally" ? KartTalents.Ids : [];
 
     public static string? IdOf(string gameId, int itemId, bool talent)
     {

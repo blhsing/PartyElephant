@@ -167,9 +167,11 @@ public sealed partial class Session
         return true;
     }
 
-    /// <summary>Host force start: practice → countdown without waiting for Ready.</summary>
+    /// <summary>Host force start: practice → countdown without waiting for Ready; kart pick → practice at once (everyone keeps the
+    /// colour and talent they hold now).</summary>
     public bool ForceStart()
     {
+        if (State.Phase == Phase.Pick) { EndPick(); return true; }
         if (State.Phase != Phase.Practice) return false;
         BeginCountdown();
         return true;
@@ -231,7 +233,7 @@ public sealed partial class Session
         if (IsRoundPhase(st.Phase)) st.PlayTicks++;
         st.PhaseElapsed++;
 
-        if (TimeUp && st.Settings.TimeLimitMode == TimeLimitMode.Abort && IsMinigamePhase(st.Phase))
+        if (TimeUp && st.Settings.TimeLimitMode == TimeLimitMode.Abort && IsRoundRunning(st.Phase))
         {
             AbortRoundForTimeLimit();
             return;
@@ -239,6 +241,7 @@ public sealed partial class Session
 
         switch (st.Phase)
         {
+            case Phase.Pick: TickPick(); break;
             case Phase.Practice: TickPractice(); break;
             case Phase.Countdown:
                 if (--st.PhaseTicks <= 0) BeginPlaying();
@@ -291,14 +294,32 @@ public sealed partial class Session
         if (st.Participants.Count == 0) { GoPodium(); return; }
 
         st.MinigameSeed = NextRng().Next();
-        _game = CreateGame(st.Order[index]);
+        _game = null;
+        if (UsesKartPick(st.Order[index]))
+        {
+            AssignPicks();          // everyone holds a free colour and a talent from the start (the demo keeps them)
+            if (!st.Demo)
+            {
+                SetPhase(Phase.Pick, SessionOptions.Ticks(_opt.PickSeconds));
+                Emit("roundStarting", new { round = index + 1, minigame = st.Order[index], restart });
+                return;
+            }
+        }
+        BeginPractice();
+        Emit("roundStarting", new { round = index + 1, minigame = st.Order[index], restart });
+        if (st.Demo) BeginCountdown(); // demo: practice is skipped
+    }
+
+    /// <summary>The practice run of the current round (after the kart pick for a kart game).</summary>
+    private void BeginPractice()
+    {
+        var st = State;
+        _game = CreateGame(st.Order[st.RoundIndex]);
         _gameIsPractice = true;
         _gameTicks = 0;
         _botRng = new Random(st.MinigameSeed ^ 0x2F6B1C3);
         _game.Start(ParticipantList(), st.MinigameSeed ^ 0x1234567, practice: true);
         SetPhase(Phase.Practice);
-        Emit("roundStarting", new { round = index + 1, minigame = st.Order[index], restart });
-        if (st.Demo) BeginCountdown(); // demo: practice is skipped
     }
 
     private IMinigame CreateGame(string id)
@@ -306,7 +327,11 @@ public sealed partial class Session
         var game = _opt.MinigameFactory(id);
         // Jingle Rally takes its lap count and time of day from the settings (and picks a mirrored variant, and a random time of day, from the seed)
         if (game is PartyElephant.Core.Minigames.JingleRally rally)
-            rally.Options = rally.Options with { Laps = State.Settings.RallyLaps, TrackId = State.Settings.RallyTrack, RandomVariant = true, TimeOfDay = State.Settings.RallyTimeOfDay, GridOrder = RallyGridOrder(), Cars = RallyGarage.Count == 0 ? null : RallyGarage };
+            rally.Options = rally.Options with { Laps = State.Settings.RallyLaps, TrackId = State.Settings.RallyTrack, RandomVariant = true, TimeOfDay = State.Settings.RallyTimeOfDay, GridOrder = RallyGridOrder(), Cars = RallyGarage.Count == 0 ? null : RallyGarage,
+                Talents = PickedTalents(), Paints = PickedPaints() };
+        // the kart pick: colour and talent of every participant (Jingle Pop takes its own options from the server; only these two are set here)
+        else if (game is PartyElephant.Core.Minigames.JinglePop pop)
+            pop.Options = pop.Options with { Talents = PickedTalents(), Paints = PickedPaints() };
         return game;
     }
 

@@ -24,7 +24,7 @@ public partial class RallyView : MgView
     // ---- one kart on screen
     private sealed class K
     {
-        public int Id, Index, Seat;
+        public int Id, Index, Seat, Paint;
         public string Name = "";
         public bool Human, WarnedPos;
         public MgChibi? Driver;
@@ -245,8 +245,9 @@ public partial class RallyView : MgView
             int car = rk.Id == p.Id ? rk.Car : 0;
             var model = RallyKartModels.Get(car);
             var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car, Model = model };
+            k.Paint = rk.Id == p.Id && rk.Pa is >= 0 and < 36 ? rk.Pa : k.Seat;      // the kart paint picked before practice (the body; tags, badges, map and standings keep the seat colour)
             k.Root = new Node3D { Name = "Kart" + i };
-            k.Rig = BuildKartRig(k.Root, model, k.Seat, 1, kartMat, slotMat, hullMat);
+            k.Rig = BuildKartRig(k.Root, model, k.Paint, 1, kartMat, slotMat, hullMat);
             var rig0 = k.Rig; rig0.Ground = (x, z, y) => DrawnGround(rig0, x, z, y);
             k.Body = k.Rig.Body;
             // the driver: the player's own avatar sits in the seat (shoulders and head above the cockpit rim, legs hidden in the cab)
@@ -261,7 +262,7 @@ public partial class RallyView : MgView
             }
             // the balloon of the elf that carries a fallen kart back
             k.Balloon = new Node3D { Name = "Balloon", Visible = false };
-            var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Seat) };
+            var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Paint) };
             k.Balloon.AddChild(new MeshInstance3D { Mesh = balloonMesh, MaterialOverride = bm, Position = new Vector3(0, 4.6f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             k.Balloon.AddChild(new MeshInstance3D { Mesh = stringMesh, MaterialOverride = stringMat, Position = new Vector3(0, 2.4f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             k.Root.AddChild(k.Balloon);
@@ -341,6 +342,7 @@ public partial class RallyView : MgView
         var k = Find(e.P);
         var up = Vector3.Up;
         float v = e.V ?? 0;
+        if (OnTalentEvent(e, k)) return;
         switch (e.K)
         {
             case "end":
@@ -478,6 +480,7 @@ public partial class RallyView : MgView
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);
         _perf?.Tick(dt);
         UpdateEffects();
+        UpdateTalents(dt);
         UpdateSpray(dt);
         UpdateSkids(dt);
         UpdateHud(f, order, started);
@@ -888,6 +891,7 @@ public partial class RallyView : MgView
             var h = c.Hud;
             h.Place = k.Place; h.Total = _list.Count(x => x.State != 6); h.Lap = k.Lap; h.Laps = _cur?.Laps ?? 3; h.State = k.State; h.Speed = k.Speed;
             h.FinishTime = k.FinishTime; h.WrongWay = k.WrongWay; h.FinishCountdown = _cur?.Fc ?? -1;
+            h.Talent = k.Has ? k.B.Tal : -1; h.TalentCd = k.B.Tc;
         }
     }
 

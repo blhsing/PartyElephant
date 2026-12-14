@@ -334,7 +334,7 @@ public partial class PopView
         if (!force || !_byId.TryGetValue(id, out var k)) return null;
         var p = Participants.FirstOrDefault(x => x.Id == id);
         if (p is null) return null;
-        r = new PopKartRig(id, k.Seat, k.Name, p.AvatarId, k.Car, PopLayers.Replay, _world) { Fx = _repFx, Tracks = _repTracks, Ground = DrawnGround };
+        r = new PopKartRig(id, k.Seat, k.Name, p.AvatarId, k.Car, PopLayers.Replay, _world, paint: k.Paint) { Fx = _repFx, Tracks = _repTracks, Ground = DrawnGround };
         r.BalloonLost += (pos, col, idx) => { if (!_repPrime) _repFx?.Burst(pos, col, false); };
         r.Root.Visible = false;
         _repRig[id] = r;
