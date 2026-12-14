@@ -1,7 +1,7 @@
 namespace PartyElephant.Core;
 
 /// <summary>
-/// Short tags that tell drivers apart on a small map: one Chinese character taken from a Chinese name (drawn in a circle), or two capital letters
+/// Short tags that tell drivers apart on a small map: one Chinese character from a Chinese name, last character first (小明 → 明: the given name tells people apart, a surname or 小 does not), or two capital letters
 /// from a Latin name (initials when there are two words, else the first letter and a later one). Every tag in a field is unique: a name whose
 /// first choices are taken falls back to its other characters / letter pairs, and a name with nothing usable gets its seat number.
 /// </summary>
@@ -37,7 +37,7 @@ public static class MapTags
         var cjk = name.Where(IsCjk).ToArray();
         if (cjk.Length > 0)
         {
-            foreach (char c in cjk.Distinct()) yield return c.ToString();
+            foreach (char c in cjk.Reverse().Distinct()) yield return c.ToString();   // the last characters (the given name) tell people apart best
             yield break;
         }
         var words = System.Text.RegularExpressions.Regex.Split(name.Normalize(System.Text.NormalizationForm.FormKC), "[^A-Za-z]+")

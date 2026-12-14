@@ -10,7 +10,7 @@ public class MapTagsTests
     public void Chinese_names_get_a_character_and_latin_names_two_letters()
     {
         var t = MapTags.Build(["小明", "Ada Lovelace", "Ben", "王大同"]);
-        Assert.Equal(["小", "AL", "BE", "王"], t);
+        Assert.Equal(["明", "AL", "BE", "同"], t);
     }
 
     [Fact]
@@ -31,5 +31,12 @@ public class MapTagsTests
         Assert.Equal(24, t.Distinct().Count());
         Assert.Equal("2", t[1]);
         Assert.All(t, s => Assert.InRange(s.Length, 1, 2));
+    }
+
+    [Fact]
+    public void Chinese_names_prefer_their_last_character_then_earlier_ones()
+    {
+        Assert.Equal(["明", "華", "小"], MapTags.Build(["小明", "小華", "明小"]));
+        Assert.Equal(["明", "陳"], MapTags.Build(["小明", "陳明"]));     // the second 明 falls back to its earlier character
     }
 }
