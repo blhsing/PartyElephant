@@ -163,7 +163,7 @@ public sealed record ReplayInfo(HlEvent Event, int Priority, bool TwoAngles, boo
 /// <item><b>Offer</b>: events under the kind's replay threshold are not replayed (but a clip is kept for the end reel when
 /// <see cref="ReelMin"/> is reached); the same kind and kart within <see cref="DuplicateWindow"/> seconds merges; at most
 /// <see cref="MaxQueued"/> clips wait, the lowest priority loses.</item>
-/// <item><b>Start</b>: when idle and <see cref="MinGap"/> seconds (1 for priority 85 or more) after the last replay; a clip older than
+/// <item><b>Start</b>: when idle and <see cref="MinGap"/> seconds (8 for priority 85 or more, 1 for 95 or more) after the last replay, so the broadcast stays mostly live; a clip older than
 /// <see cref="MaxWait"/> is dropped (no replay of something long past).</item>
 /// <item><b>Skip</b>: a queued clip that outranks the playing one by <see cref="SkipMargin"/> (past 35 % of it), or any clip of priority 95 or
 /// more, ends the playing one early.</item>
@@ -174,7 +174,7 @@ public sealed record ReplayInfo(HlEvent Event, int Priority, bool TwoAngles, boo
 /// </summary>
 public sealed class ReplayDirector
 {
-    public const double MinGap = 8.0, MinGapUrgent = 1.0, MaxWait = 12, DuplicateWindow = 4.0, CoverSeconds = 0.42, SlowFactor = 0.35;
+    public const double MinGap = 22.0, MinGapUrgent = 8.0, MinGapCritical = 1.0, MaxWait = 12, DuplicateWindow = 4.0, CoverSeconds = 0.42, SlowFactor = 0.35;
     public const int MaxQueued = 3, SkipMargin = 20, TwoAngleMin = 80, ReelMin = 55, MaxClips = 8;
     public const double SlowHalf = 0.55, SlowRamp = 0.35;
     /// <summary>A pass is a close call when the two karts ran within <see cref="CloseMeters"/> of each other for at least
@@ -406,7 +406,7 @@ public sealed class ReplayDirector
                 if (!Enabled || !canStart || _ready.Count == 0) break;
                 var next = Best();
                 if (next is null) break;
-                double gap = next.Clip.Priority >= 85 ? MinGapUrgent : MinGap;
+                double gap = next.Clip.Priority >= 95 ? MinGapCritical : next.Clip.Priority >= 85 ? MinGapUrgent : MinGap;   // mostly live: a replay at most every ~22 s
                 if (_wall - _lastEnd < gap) break;
                 BuildSegments(next.Clip);
                 next.Played = true;

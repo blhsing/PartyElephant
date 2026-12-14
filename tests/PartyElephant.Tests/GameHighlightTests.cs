@@ -457,7 +457,7 @@ public class GameHighlightTests
         foreach (var (k, id) in kinds)
         {
             var e = E(k, 18.2, id, place: 3, value: k == HlKind.Jump ? 1.8f : 15, other: -1);
-            r.Offer(e, HlTable.Priority(e));
+            r.Offer(e, 80);                                              // all worth a replay
         }
         double sim = 20;
         int played = 0; r.Started += _ => played++;
