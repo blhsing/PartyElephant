@@ -80,6 +80,33 @@ public partial class SantaFlyover : Node3D
         Name = "SantaFlyover";
     }
 
+    private static readonly HashSet<string> Requested = new();
+
+    /// <summary>The sleigh, its far model and the present load on the loader's threads while the round starts: loaded on first use (the
+    /// pass starts some 20 s in) they held the main thread for about a second and a half in the middle of play.</summary>
+    public override void _Ready()
+    {
+        var paths = new List<string> { ModelPath, LodPath };
+        if (Array.Find(new[] { "prop_santa_present", "wk_gift_box_boost", "prop_present" }, GlbProp.Exists) is { } stem) paths.Add(GlbProp.Dir + stem + ".glb");
+        if (GlbProp.Exists("prop_gift_chute")) paths.Add(GlbProp.Dir + "prop_gift_chute.glb");
+        foreach (var p in paths)
+        {
+            if (Requested.Contains(p) || ResourceLoader.HasCached(p) || !ResourceLoader.Exists(p)) continue;
+            if (ResourceLoader.LoadThreadedRequest(p, "", true) == Error.Ok) Requested.Add(p);
+        }
+    }
+
+    /// <summary>A scene requested in <see cref="_Ready"/> (waits for its thread if it is not done yet), else a plain load.</summary>
+    private static PackedScene? LoadScene(string path)
+    {
+        if (Requested.Remove(path))
+        {
+            try { if (ResourceLoader.LoadThreadedGet(path) is PackedScene ps) return ps; }
+            catch (Exception e) { Log.Warn("santa", $"threaded load {path}: {e.Message}"); }
+        }
+        return ResourceLoader.Load<PackedScene>(path);
+    }
+
     /// <summary>True while the sky shot holds the screen (the view hides its kart tags).</summary>
     public bool CutActive => _cut is not null && _cut.Current;
 
@@ -615,7 +642,7 @@ public partial class SantaFlyover : Node3D
         if (!ResourceLoader.Exists(path)) return null;
         try
         {
-            var model = ResourceLoader.Load<PackedScene>(path)?.Instantiate<Node3D>();
+            var model = LoadScene(path)?.Instantiate<Node3D>();
             if (model is null) return null;
             if (model.FindChild("AnimationPlayer", true, false) is AnimationPlayer ap && ap.GetAnimationList() is { Length: > 0 } names)
             {
