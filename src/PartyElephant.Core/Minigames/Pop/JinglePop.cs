@@ -871,7 +871,7 @@ public partial class JinglePop : SimBase, IKartGround
         }
         k.AirTicks = 0;
         if (k.State == KS.Alive && drop > 3f) k.HopTicks = Math.Max(k.HopTicks, 20);
-        if (k.State != KS.Gremlin && k.B.Land(this, i, k.X, k.Y, k.Z, k.Psi)) StartTumble(i, k, gy);
+        if (k.State != KS.Gremlin && k.B.Land(this, i, k.X, k.Y, k.Z, k.Psi, MathF.Max(0f, impact))) StartTumble(i, k, gy);
     }
 
     // ---------------- walls of steps and steep slopes ----------------

@@ -46,6 +46,8 @@ public sealed class KartBody
     public const float WheelDroop = 0.3f, WheelTouch = 0.12f;
     public const float AirControl = 9f, AirLevelHz = 1f, AirPitchMax = 0.5f;
     public const float LandTumble = 0.9f;
+    /// <summary>Landing this far (rad) off the ground plane or more counts as coming down on one end or side (<see cref="Land"/>).</summary>
+    public const float LandAngle = 0.03f;
     public const float TumbleRestitution = 0.2f, TumbleFriction = 0.55f;
     public const float RightAfterSeconds = 1f, RightHop = 6.2f, TumbleMaxSeconds = 7f;
     /// <summary>Contact closing speed (m/s) above which the lighter kart is lifted (rides up), and the lift per m/s over it.</summary>
@@ -261,14 +263,31 @@ public sealed class KartBody
     private static bool Touch(bool has, float ground, float wheel) => has && ground >= wheel - 0.02f && ground <= wheel + WheelTouch;
 
     /// <summary>Touch-down: true when the kart lands more than <see cref="LandTumble"/> off the ground plane (start a tumble). Otherwise the
-    /// difference becomes a lift that gravity settles (a nose-first landing drops the tail).</summary>
-    public bool Land(IKartGround g, int i, float x, float y, float z, float psi)
+    /// difference becomes a lift about the wheels that touched first. <paramref name="closing"/> (m/s) is how fast the kart came down onto the
+    /// ground: those wheels stop, so the fall turns into rotation about them (angular momentum about the contact line is kept) and a nose-first
+    /// landing throws the nose straight back up while the tail slams down.</summary>
+    public bool Land(IKartGround g, int i, float x, float y, float z, float psi, float closing = 0f)
     {
         Wheels(g, i, x, y, z, psi);
         TerrainPlane(out float tp, out float tr);
         float dp = SPitch - tp, dr = SRoll - tr;
         if (MathF.Abs(dp) > LandTumble || MathF.Abs(dr) > LandTumble) return true;
         LPitch = dp; LPitchV = SPitchV; LRoll = dr; LRollV = SRollV;
+        if (closing > 0f)
+        {
+            float h = Shape.CgHeight;
+            if (MathF.Abs(dp) > LandAngle)
+            {
+                bool nose = dp < 0f;
+                float arm = MathF.Max(0f, (nose ? Shape.AxleFront : Shape.AxleRear) * MathF.Cos(dp) - h * MathF.Sin(MathF.Abs(dp)));
+                LPitchV = (Shape.K2Pitch * SPitchV + (nose ? 1f : -1f) * arm * closing) / (nose ? K2PitchFront : K2PitchRear);
+            }
+            if (MathF.Abs(dr) > LandAngle)
+            {
+                float arm = MathF.Max(0f, Shape.HalfTrack * MathF.Cos(dr) - h * MathF.Sin(MathF.Abs(dr)));
+                LRollV = (Shape.K2Roll * SRollV - MathF.Sign(dr) * arm * closing) / K2RollPivot;
+            }
+        }
         SPitch = tp; SRoll = tr; SPitchV = SRollV = 0f;
         _gValid = false;
         return false;

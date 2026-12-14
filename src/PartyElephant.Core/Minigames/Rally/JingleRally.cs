@@ -841,7 +841,7 @@ public partial class JingleRally : SimBase, IKartGround
             }
         }
         k.AirTicks = 0; k.TrickCharge = 0; k.RoofBumped = false;
-        if (k.B.Land(this, i, k.X, k.Y, k.Z, k.Psi)) StartTumble(i, k, gy);     // came down on its side or roof
+        if (k.B.Land(this, i, k.X, k.Y, k.Z, k.Psi, MathF.Max(0f, impact + k.VyG))) StartTumble(i, k, gy);     // came down on its side or roof
     }
 
     private void StartFall(int i, Kart k, in TrackPos tp)

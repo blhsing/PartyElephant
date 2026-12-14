@@ -186,7 +186,7 @@ export const KB = {
   gravity: 22, suspensionHz: 2.2, suspensionDamping: 0.7, leanLateral: 0.0035, leanLongitudinal: 0.003,
   tripLateral: 0.5, tripLongitudinal: 0.2, tripAir: 0.25, liftBounce: 0.3, yawGrip: 2,
   wheelRadius: 0.25, lipTravel: 0.08, lipSteep: 1, lipGain: 0.45, lipMax: 16, hopMin: 2, wheelDroop: 0.3, wheelTouch: 0.12,
-  airControl: 9, airLevelHz: 1, airPitchMax: 0.5, landTumble: 0.9, rideUpSpeed: 18, rideUpGain: 0.3, rideUpMax: 4,
+  airControl: 9, airLevelHz: 1, airPitchMax: 0.5, landTumble: 0.9, landAngle: 0.03, rideUpSpeed: 18, rideUpGain: 0.3, rideUpMax: 4,
 };
 
 /** Pose of one kart. ground(x, z, yRef) -> height or null (no ground). */
@@ -305,11 +305,23 @@ export class KartBody {
   }
 
   /** Touch-down: true = it lands too far off the ground plane (a tumble). */
-  land(ground, x, y, z, psi) {
+  land(ground, x, y, z, psi, closing = 0) {
     this._wheels(ground, x, y, z, psi);
     const [tp, tr] = this._plane(), dp = this.sp - tp, dr = this.sr - tr;
     if (Math.abs(dp) > KB.landTumble || Math.abs(dr) > KB.landTumble) return true;
     this.lp = dp; this.lpv = this.spv; this.lr = dr; this.lrv = this.srv;
+    if (closing > 0) {
+      // the wheels that touch first stop: the fall turns into rotation about them (KartBody.Land)
+      const s = this.shape, h = s.cg;
+      if (Math.abs(dp) > KB.landAngle) {
+        const nose = dp < 0, arm = Math.max(0, (nose ? s.af : s.ar) * Math.cos(dp) - h * Math.sin(Math.abs(dp)));
+        this.lpv = (s.k2Pitch * this.spv + (nose ? 1 : -1) * arm * closing) / (nose ? this._k2PitchFront : this._k2PitchRear);
+      }
+      if (Math.abs(dr) > KB.landAngle) {
+        const arm = Math.max(0, s.ht * Math.cos(dr) - h * Math.sin(Math.abs(dr)));
+        this.lrv = (s.k2Roll * this.srv - Math.sign(dr) * arm * closing) / this._k2RollPivot;
+      }
+    }
     this.sp = tp; this.sr = tr; this.spv = this.srv = 0; this.gValid = false;
     return false;
   }

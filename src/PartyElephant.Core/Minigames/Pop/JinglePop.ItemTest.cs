@@ -79,6 +79,8 @@ public partial class JinglePop
         {
             _itRetries++;
             _itNext = TickNo + Hz / 4;
+            // nobody has been knocked out yet: the kart with the fewest balloons turns gremlin so the wind-up key has someone to wind up
+            if (code == PopItems.WindUpKey && _itRetries == 8 && !_k.Any(g => g.State == KS.Gremlin)) MakeTestGremlin();
             // the wind-up key needs a gremlin: wait for one up to 20 s, then skip it
             if (_itRetries > (code == PopItems.WindUpKey ? 80 : 16)) { Emit("itemTestSkip", -1, code); _itStep++; _itRetries = 0; }
             return;
@@ -105,6 +107,20 @@ public partial class JinglePop
 
     /// <summary>The kart that can show the item best right now: alive, not a ghost, with a rival where the item works (ahead for throws and boosts, behind
     /// for traps, near for guards and talents); the closest such rival wins. <paramref name="any"/>: after a few misses, any alive kart with a rival near.</summary>
+    private void MakeTestGremlin()
+    {
+        int w = -1, alive = 0;
+        for (int i = 0; i < N; i++)
+        {
+            if (_k[i].State != KS.Alive) continue;
+            alive++;
+            if (w < 0 || _k[i].Balloons <= _k[w].Balloons) w = i;
+        }
+        if (w < 0 || alive < 3) return;
+        var k = _k[w];
+        k.Balloons = 0; Knockout(w, -1, PopCause.Zone); BecomeGremlin(w, k);
+    }
+
     private int PickTester(int code, bool any)
     {
         int best = -1; float bestD = float.MaxValue;

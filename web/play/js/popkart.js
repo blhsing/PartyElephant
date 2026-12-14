@@ -532,7 +532,7 @@ export class PopKartSim {
       this.events.push('land');
     }
     this.airTicks = 0;
-    if (this.state === 'alive' && this.body.land(this._ground, this.x, this.y, this.z, this.psi)) this._tumble();
+    if (this.state === 'alive' && this.body.land(this._ground, this.x, this.y, this.z, this.psi, Math.max(0, impact))) this._tumble();
   }
 
   // ---------------- walls: solids and the glass rim ----------------

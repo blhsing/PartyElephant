@@ -491,7 +491,7 @@ export class KartSim {
       if (impact > 18) { const lose = Math.min(0.3, Math.max(0, (impact - 18) * 0.02)); this.vx *= 1 - lose; this.vz *= 1 - lose; }
     }
     this.airTicks = 0; this.trickCharge = 0; this.roofBumped = false;
-    if (this.body.land(this._ground, this.x, this.y, this.z, this.psi)) this._tumble();
+    if (this.body.land(this._ground, this.x, this.y, this.z, this.psi, Math.max(0, impact + this.vyG))) this._tumble();
   }
 
   _fall() { this.state = 'lost'; this.drifting = false; this.boostTicks = 0; this.trickCharge = 0; this.stripMult = 1; this.stripTicks = 0; this.events.push('fell'); }
