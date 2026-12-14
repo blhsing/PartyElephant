@@ -15,6 +15,18 @@ public readonly record struct DirKart(int Id, Vector3 Pos, float Heading, float 
 /// <summary>Facts about the track the director needs.</summary>
 public readonly record struct DirTrack(float Length, int Laps, Vector3 FinishPos);
 
+/// <summary>Which karts carry a name tag on the broadcast, live and in a replay: every kart still in the race within <see cref="Range"/> of
+/// the lens, and a replay's own karts (the event's actor and other kart) wherever they are. Before, a replay tagged only those two, so a third
+/// kart in the shot, or the one ahead in a tunnel, drove without a name.</summary>
+public static class RallyTagRule
+{
+    public const float Range = 78f;
+    /// <summary>The tag's anchor over the kart's floor point (the cars are 0.7 to 1.2 m tall); the overlay lifts it a few pixels more.</summary>
+    public const float Anchor = 1.3f;
+
+    public static bool Shows(int state, float camDist, bool eventKart = false, float range = Range) => state != 6 && (eventKart || camDist < range);
+}
+
 /// <summary>
 /// Chooses the shot of the broadcast camera (docs/KART_BROADCAST_PLAN 2.2: start-grid sweep, leader cam, battle cam on the
 /// closest fight, helicopter view, crash cam, finish-line camera). It only decides what to film and when to cut; the camera
@@ -149,7 +161,8 @@ public sealed class RallyShotDirector
         if (expired) _restUntil[Kind] = _now + 9;
         double curScore = current is { } c2 ? c2.Score * (expired ? 0.3 : 1.15) : 0;     // a bit of loyalty to the shot on air
         if (Kind == ShotKind.Overview && current is null) curScore = 0;
-        bool urgent = Kind != best.Kind && (best.Kind is ShotKind.FinishLine or ShotKind.Crash && ShotAge > 1.5 || best.Kind == ShotKind.Celebrate);
+        bool urgent = Kind != best.Kind && (best.Kind is ShotKind.FinishLine or ShotKind.Crash && ShotAge > 1.5 || best.Kind == ShotKind.Celebrate
+            || Kind == ShotKind.Overview && current is null);      // the pack broke up: the helicopter never stays on a lone kart
         if (ShotAge < MinDwell && !urgent) return;
         if (best.Score > curScore) Switch(best);
     }

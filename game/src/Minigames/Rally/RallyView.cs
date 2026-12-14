@@ -547,13 +547,7 @@ public partial class RallyView : MgView
             // a kart on a shortcut (Rt > 0) is measured along its own route, mapped onto the main loop between fork and rejoin: projected onto
             // the main loop it jumped to whatever stretch lay nearest (a fake 40 m "pack" for the helicopter, a wrong gap in the standings)
             float sMain = tp.S;
-            if (k.B.Rt > 0 && k.B.Rt < _model.Pieces.Length && _model.Pieces[k.B.Rt] is { Length: > 1f } rp)
-            {
-                var rtp = rp.Project(pos.X, pos.Z, -1, pos.Y);
-                float span = rp.ToS - rp.FromS; if (span < 0) span += _model.Length;
-                sMain = rp.FromS + span * Math.Clamp(rtp.S / rp.Length, 0f, 1f);
-                if (sMain >= _model.Length) sMain -= _model.Length;
-            }
+            if (k.B.Rt > 0 && k.B.Rt < _model.Pieces.Length) sMain = _model.ProgressS(_model.Pieces[k.B.Rt], pos.X, pos.Z, pos.Y);
             float rel = _model.RelToStart(sMain);
             if (k.B.Lp <= 1 && rel > _model.Length * 0.75f) rel -= _model.Length;        // still on the grid behind the line
             float prog = (k.Lap - 1) * _model.Length + rel;
@@ -981,12 +975,12 @@ public partial class RallyView : MgView
         if ((ReplayShown || _santa?.CutActive == true) && _bcastTags is not null) { foreach (var t in _bcastTags.Tags.Values) t.Visible = false; return; }
         if (_repTags is not null) foreach (var t in _repTags.Tags.Values) t.Visible = false;
         if (_split) { foreach (var c in _cells) DriveTags(c.Tags, 52, dt); }
-        else DriveTags(_bcastTags!, 78, dt);
+        else DriveTags(_bcastTags!, RallyTagRule.Range, dt);
     }
 
     /// <summary>Name tags sit just over the kart (the cars are 0.7 to 1.2 m tall, a driver's head about 1 m) and a few pixels higher: with the old 2.3 m a
     /// close lens (side by side, orbit, a replay) showed the tag a metre of sky above its kart, nearer the kart behind it than its own.</summary>
-    internal const float TagAnchor = 1.3f, TagLift = 6f;
+    internal const float TagAnchor = RallyTagRule.Anchor, TagLift = 6f;
 
     private void DriveTags(TagLayer layer, float range, double dt)
     {
@@ -995,7 +989,7 @@ public partial class RallyView : MgView
         var camPos = cam.GlobalPosition;
         foreach (var k in _list)
         {
-            bool show = k.Has && k.State != 6 && (k.Pos - camPos).Length() < range;
+            bool show = k.Has && RallyTagRule.Shows(k.State, (k.Pos - camPos).Length(), range: range);
             if (!layer.Tags.TryGetValue(k.Id, out var tag))
             {
                 if (!show) continue;

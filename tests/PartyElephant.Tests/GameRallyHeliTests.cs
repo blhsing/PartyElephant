@@ -53,6 +53,23 @@ public class GameRallyHeliTests
     }
 
     [Fact]
+    public void The_helicopter_leaves_at_once_when_its_pack_breaks_up()
+    {
+        var d = new RallyShotDirector();
+        // two karts close together at the front, six more each alone far behind
+        var f = new List<DirKart> { K(1, 1, 2900), K(2, 2, 2880) };
+        for (int q = 0; q < 6; q++) f.Add(K(3 + q, 3 + q, 2400 - q * 150));
+        int i = 0;
+        for (; i < 30 * 120 && d.Kind != ShotKind.Overview; i++) d.Update(1 / 30.0, 30 + i / 30.0, true, false, f, Track);
+        Assert.Equal(ShotKind.Overview, d.Kind);
+        // one second in, kart 2 is carried back 300 m: no pack any more, the shot cuts away well before its 3.5 s minimum
+        for (int k = 0; k < 30; k++, i++) d.Update(1 / 30.0, 30 + i / 30.0, true, false, f, Track);
+        f[1] = K(2, 2, 2580);
+        d.Update(1 / 30.0, 30 + i / 30.0, true, false, f, Track);
+        Assert.NotEqual(ShotKind.Overview, d.Kind);
+    }
+
+    [Fact]
     public void The_pack_is_the_front_most_group_of_two_or_more()
     {
         var f = new List<DirKart> { K(1, 1, 900), K(2, 2, 700), K(3, 3, 680), K(4, 4, 650), K(5, 5, 300), K(6, 6, 290) };

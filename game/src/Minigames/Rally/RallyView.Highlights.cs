@@ -525,7 +525,7 @@ public partial class RallyView
         {
             if (!_byId.TryGetValue(s.Id, out var k)) continue;
             var pos = new Vector3(s.X, s.Y, s.Z);
-            bool show = s.S != 6 && (s.Id == ev.Actor || s.Id == ev.Other || (pos - camPos).Length() < 78f);
+            bool show = RallyTagRule.Shows(s.S, (pos - camPos).Length(), s.Id == ev.Actor || s.Id == ev.Other);
             if (!_repTags.Tags.TryGetValue(s.Id, out var tag))
             {
                 if (!show) continue;
