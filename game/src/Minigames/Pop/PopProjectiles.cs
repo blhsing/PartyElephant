@@ -176,24 +176,9 @@ public sealed partial class PopProjectileLayer : Node3D
             case 3: BuildBomb(s); break;
             case 4:
             {
-                var puddle = Mi(s.Node, new CylinderMesh { TopRadius = 2.4f, BottomRadius = 2.4f, Height = 0.05f, RadialSegments = 40, Rings = 1, CapBottom = false }, M("slick", () =>
-                {
-                    var m = Std(new Color(0.97f, 0.8f, 0.42f, 0.9f), 0.05f); m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.ClearcoatEnabled = true; m.Clearcoat = 1f; m.RimEnabled = true; m.Rim = 0.3f; return m;
-                }));
-                // a darker custard edge and nutmeg specks so the cream puddle stands out on white snow
-                var edge = Mi(s.Node, new TorusMesh { InnerRadius = 2.25f, OuterRadius = 2.5f, Rings = 40, RingSegments = 6 }, M("slickEdge", () =>
-                {
-                    var m = Std(new Color(0.86f, 0.62f, 0.26f, 0.85f), 0.1f); m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.ClearcoatEnabled = true; m.Clearcoat = 1f; return m;
-                }));
-                edge.Scale = new Vector3(1, 0.25f, 1); edge.Position = new Vector3(0, 0.02f, 0);
-                var nut = new MgMesh(); var rng = new Random(11);
-                for (int i = 0; i < 22; i++)
-                {
-                    float a = (float)rng.NextDouble() * Mathf.Tau, r = 0.3f + (float)rng.NextDouble() * 1.8f;
-                    nut.Sphere(0.06f + 0.04f * (float)rng.NextDouble(), new Vector3(Mathf.Sin(a) * r, 0.03f, Mathf.Cos(a) * r), new Color("7A4A26"), new Vector3(1, 0.2f, 1), 6);
-                }
-                MgPart(s.Node, nut, Vcol("nutmeg", 0.8f));
-                s.Parts = [puddle];
+                // spilled eggnog: an irregular glossy puddle with splash fingers and droplets, and the knocked-over bottle it poured from
+                var (puddle, bottle) = PopEggnog.Create(s.Node, _layer);
+                s.Parts = bottle is null ? [puddle] : [puddle, bottle];
                 break;
             }
             case 5: BuildFruitcake(s); break;
@@ -410,10 +395,19 @@ public sealed partial class PopProjectileLayer : Node3D
                 break;
             }
             case 4:
-                n.Position = new Vector3(pos.X, pos.Y + 0.05f, pos.Z);
-                n.Scale = new Vector3(1f + 0.03f * Mathf.Sin((float)age * 2f), 1f, 1f - 0.03f * Mathf.Sin((float)age * 2f)) * Mathf.Min(1f, 0.2f + p.A * 20f) * (0.4f + 0.6f * fadeEnd);
-                n.Rotation = new Vector3(0, (float)age * 0.2f, 0);
+            {
+                // the spill runs out to full size in under half a second, then sits still (heading from the owner, as on the phone) and fades away at the end
+                n.Position = new Vector3(pos.X, pos.Y + 0.01f, pos.Z);
+                n.Rotation = new Vector3(0, -((s.Owner * 2.4f) % Mathf.Tau), 0);   // same heading as the phone (pop3d.js: owner * 2.4)
+                float grow = Mathf.Min(1f, 0.25f + p.A * 20f);
+                if (s.Parts.Length > 0 && s.Parts[0] is MeshInstance3D pud)
+                {
+                    pud.Scale = new Vector3(grow, 1f, grow) * (0.85f + 0.15f * fadeEnd);
+                    pud.SetInstanceShaderParameter("fade", fadeEnd);
+                }
+                if (s.Parts.Length > 1) s.Parts[1].Scale = Vector3.One * PopEggnog.BottleScale * Mathf.Max(0.01f, Mathf.Min(1f, fadeEnd * 1.5f));
                 break;
+            }
             case 5:
             {
                 n.Position = pos;

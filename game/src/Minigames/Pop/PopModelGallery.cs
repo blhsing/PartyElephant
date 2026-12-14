@@ -9,7 +9,8 @@ namespace PartyElephant.Game.Minigames;
 /// Review scene for the Pop prop registry (not part of the game flow): the named models side by side on snow, in the size and orientation the arena
 /// uses (front = -Z faces the camera). Run:
 /// <code>tools\godot\run.ps1 -EngineArgs "res://src/Minigames/Pop/PopModelGallery.tscn" -GameArgs "--win --gal=firTree,snowman,rally:prop_cottage --shot=C:\tmp\g.png --shot-at=2 --quit-at=3"</code>
-/// <c>rally:stem</c> shows a raw glb (as loaded by <see cref="GlbProp"/>); <c>--gal-probe</c> logs the glb node trees; <c>--gal-yaw=deg</c> turns the camera round.
+/// <c>rally:stem</c> shows a raw glb (as loaded by <see cref="GlbProp"/>); <c>pop:eggnog</c> the Eggnog Slick spill (<see cref="PopEggnog"/>); <c>--gal-probe</c> logs the glb
+/// node trees; <c>--gal-yaw=deg</c> turns the camera round; <c>--gal-pitch=deg</c> (with <c>--gal-dist=m</c>) looks down at the ground centre from that elevation.
 /// </summary>
 public partial class PopModelGallery : Node3D
 {
@@ -33,7 +34,13 @@ public partial class PopModelGallery : Node3D
         {
             string nm = raw.Trim();
             Node3D n;
-            if (nm.StartsWith("rally:"))
+            if (nm == "pop:eggnog")
+            {
+                n = new Node3D { Name = "EggnogSlick" };
+                var (pud, _) = PopEggnog.Create(n, 1);
+                pud.SetInstanceShaderParameter("fade", 1f);
+            }
+            else if (nm.StartsWith("rally:"))
             {
                 string stem = nm[6..];
                 if (Args.Has("gal-probe")) GlbProp.Probe(stem);
@@ -68,6 +75,12 @@ public partial class PopModelGallery : Node3D
         var target = new Vector3(0, maxH * 0.45f, 0);
         cam.Position = target + new Basis(Vector3.Up, yaw) * new Vector3(0, maxH * 0.35f + dist * 0.18f, dist);
         if (Args.Seconds("gal-top") is { } top) cam.Position = target + new Basis(Vector3.Up, yaw) * new Vector3(0, (float)top, 0.01f);
+        if (Args.Seconds("gal-pitch") is { } pitch)
+        {
+            float d = (float)(Args.Seconds("gal-dist") ?? dist), pr = Mathf.DegToRad((float)pitch);
+            target = new Vector3(0, 0, 0);
+            cam.Position = target + new Basis(Vector3.Up, yaw) * new Vector3(0, MathF.Sin(pr) * d, MathF.Cos(pr) * d);
+        }
         cam.LookAt(target, Vector3.Up);
     }
 

@@ -106,6 +106,7 @@ All placeholder boxes are static today; animate from `RallyElementRt` functions 
 | Spinning blade (candy cane) | Done: `wk_spin_blade` (`Spin` with `Blade_1..3`) |
 | Swinging arm (Santa's sleeve) | Done: `wk_swing_arm` (`Arm`) |
 | Snowball cannon / snowball | Done: `wk_snowball_cannon` (`Barrel`), `wk_snowball` |
+| Eggnog Slick source (Jingle Pop) | Done: `wk_eggnog_bottle` (tipped bottle pouring into the spill that `PopEggnog.cs` draws) |
 | Falling icicle | Done: `wk_icicle`, `wk_icicle_warn`, `wk_icicle_shards` (`Shard_1..6`) |
 | Gift box hazard (3 variants) | Done: `wk_gift_box_boost`, `wk_gift_box_spin`, `wk_gift_box_sticky` (`Lid` pops) |
 | Surfaces | Flat decals `wk_surface_mud`, `_slush`, `_oil`, `_jelly` (`Jelly`), `_icing`, `_thin_ice` exist but are no longer laid: square 8 m tiles cut the natural zone outline, which `RallyTrackScene.Ground.cs` now paints with noisy edges and texture layers |
@@ -134,6 +135,7 @@ All placeholder boxes are static today; animate from `RallyElementRt` functions 
 | `wk_cliff_lip` | 3655 | 12 x 3 x 2 | - |
 | `wk_conveyor` | 4276 | 9 x 20 x 0.3 | Belt |
 | `wk_drawbridge` | 7356 | 15.076 x 16 x 7.869 | Leaf, ChainL, ChainR |
+| `wk_eggnog_bottle` | 1940 | 1.983 x 1.075 x 0.458 | - |
 | `wk_embankment_snow` | 8419 | 7.63 x 8 x 4.879 | - |
 | `wk_embankment_snow_corner` | 7054 | 8 x 8 x 4.609 | - |
 | `wk_embankment_snow_tall` | 10279 | 7.63 x 8 x 9.943 | - |
