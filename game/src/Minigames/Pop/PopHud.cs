@@ -194,7 +194,7 @@ public partial class PopHud : Control
         ci.DrawRect(new Rect2(kc + new Vector2(r * 0.15f, -r * 0.3f), new Vector2(r * 0.14f, r * 0.6f)), new Color(Mg.Gold, alpha));
     }
 
-    private void Badge(Vector2 c, float rad, int seat) => MgBadge.Draw(this, c, rad, seat);
+    private void Badge(Vector2 c, float rad, int seat, float minText = 12) => MgBadge.Draw(this, c, rad, seat, minText: minText);
 
     // ------------------------------------------------------------------ main draw
 
@@ -319,7 +319,7 @@ public partial class PopHud : Control
             if (Hot.Contains(r.Id)) Box(row, new Color(Mg.Ice, 0.26f + 0.12f * Mathf.Sin((float)ms / 160f)), 12, 3, Mg.Ice);
             float a = dim ? 0.55f : 1f;
             Text(r.Group == PopGroup.Alive ? r.Rank.ToString() : "", new Vector2(px + 14, y + rh * 0.7f), fs, r.Rank <= 3 && !dim ? Mg.Gold : Mg.Cream, HorizontalAlignment.Left, 34, 4);
-            Badge(new Vector2(px + 62, y + (rh - 4) / 2f), (rh - 12) * 0.5f, r.Seat);
+            Badge(new Vector2(px + 62, y + (rh - 4) / 2f), (rh - 8) * 0.5f, r.Seat, 15);    // as large as the Rally tower's: a tag stays legible
             Text(Fit(r.Name, fs, 118), new Vector2(px + 92, y + rh * 0.7f), fs, new Color(Mg.Cream, a));
             float bx = px + 224, by = y + (rh - 4) / 2f;
             if (r.Group == PopGroup.Alive)
