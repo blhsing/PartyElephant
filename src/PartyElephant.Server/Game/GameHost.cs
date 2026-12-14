@@ -291,6 +291,13 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
                 {
                     s = restored;
                     _log.LogInformation("Restored autosave of game {GameId} at {Phase}", s.State.GameId, s.Phase);
+                    // the autosave's settings are as old as the save: this computer's preferences (speech server, sound,
+                    // language, ...) come from settings.json, which may have changed since
+                    if (_data.LoadSettings() is { } machine)
+                    {
+                        var merged = s.Settings.WithMachinePreferencesFrom(machine);
+                        if (!merged.SameAs(s.Settings)) s.ChangeSettings(merged);
+                    }
                 }
             }
             catch (Exception ex) { _log.LogWarning(ex, "autosave.json unreadable; starting fresh"); }

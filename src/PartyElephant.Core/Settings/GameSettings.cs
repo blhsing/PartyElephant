@@ -90,6 +90,37 @@ public sealed record GameSettings
 
     public static GameSettings Default() => new();
 
+    /// <summary>
+    /// These settings with this computer's own preferences taken from <paramref name="machine"/> (settings.json): language,
+    /// player labels, sound and commentary, host voices, the speech server, the party setup (city, group, name jokes),
+    /// hotspot, uplink and display. The game's rules and the room code stay as they are. Used when an autosaved game is resumed: its settings date from
+    /// when it was saved and must not undo preferences changed since (the speech server address, for one).
+    /// </summary>
+    public GameSettings WithMachinePreferencesFrom(GameSettings machine) => this with
+    {
+        Language = machine.Language,
+        LabelStyle = machine.LabelStyle,
+        MusicOn = machine.MusicOn,
+        MusicVolume = machine.MusicVolume,
+        SfxOn = machine.SfxOn,
+        SfxVolume = machine.SfxVolume,
+        CommentaryOn = machine.CommentaryOn,
+        CommentaryVolume = machine.CommentaryVolume,
+        CrowdVolume = machine.CrowdVolume,
+        HostVoicePlayByPlay = machine.HostVoicePlayByPlay,
+        HostVoiceColour = machine.HostVoiceColour,
+        BroadcastUrl = machine.BroadcastUrl,
+        PartyCity = machine.PartyCity,
+        PartyGroup = machine.PartyGroup,
+        PartyGroupSpelling = machine.PartyGroupSpelling,
+        NameJokes = machine.NameJokes,
+        PartySetupDone = machine.PartySetupDone,
+        HotspotName = machine.HotspotName,
+        HotspotPassword = machine.HotspotPassword,
+        Uplink = machine.Uplink,
+        Display = new Dictionary<string, string>(machine.Display ?? []),
+    };
+
     /// <summary>Clamp values into valid ranges; unknown minigames are dropped (falls back to all if empty).</summary>
     public GameSettings Normalized(IReadOnlyCollection<string>? knownMinigames = null)
     {

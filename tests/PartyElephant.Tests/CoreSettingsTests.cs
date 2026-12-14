@@ -253,4 +253,32 @@ public class CoreOrderTests
         Assert.Equal(LabelStyle.Badge, ServerOptions.Parse(["--label-style", "badge"]).LabelStyle);
         Assert.Null(ServerOptions.Parse(["--dev"]).LabelStyle);
     }
+
+    [Fact]
+    public void A_resumed_game_takes_this_computers_preferences_from_settings_json_and_keeps_its_rules()
+    {
+        var saved = new GameSettings { Rounds = 4, Minigames = ["glide", "pop"], StealLimit = 1, RoomCode = "ABCD", Language = "en", BroadcastUrl = null, PartyCity = null };
+        var machine = new GameSettings { Rounds = 9, Minigames = ["sizzle"], StealLimit = 5, RoomCode = "ZZZZ", Language = "zh-TW",
+            BroadcastUrl = "http://127.0.0.1:8190", CommentaryOn = true, CommentaryVolume = 0.5, HostVoiceColour = "col_x",
+            PartyCity = "竹北", PartyGroup = "台灣光罩", PartySetupDone = true, LabelStyle = LabelStyle.Badge, HotspotName = "Mine" };
+        var m = saved.WithMachinePreferencesFrom(machine);
+        // the game's own rules and room code stay
+        Assert.Equal(4, m.Rounds);
+        Assert.Equal(["glide", "pop"], m.Minigames);
+        Assert.Equal(1, m.StealLimit);
+        Assert.Equal("ABCD", m.RoomCode);
+        // this computer's preferences come from settings.json
+        Assert.Equal("zh-TW", m.Language);
+        Assert.Equal("http://127.0.0.1:8190", m.BroadcastUrl);
+        Assert.Equal(0.5, m.CommentaryVolume);
+        Assert.Equal("col_x", m.HostVoiceColour);
+        Assert.Equal(("竹北", "台灣光罩", true), (m.PartyCity, m.PartyGroup, m.PartySetupDone));
+        Assert.Equal(LabelStyle.Badge, m.LabelStyle);
+        Assert.Equal("Mine", m.HotspotName);
+        // and a running session accepts the merge without touching its rules
+        var sess = CoreKit.NewSession(4, settings: saved); sess.Join("P0"); sess.Join("P1");
+        sess.ChangeSettings(sess.Settings.WithMachinePreferencesFrom(machine));
+        Assert.Equal("http://127.0.0.1:8190", sess.Settings.BroadcastUrl);
+        Assert.Equal(4, sess.Settings.Rounds);
+    }
 }
