@@ -116,13 +116,14 @@ the right with their badges, the minigames and number of rounds at the bottom, a
 A chip warns when the laptop is offline.
 
 **Player badges**: each player has a coloured shape that marks them in the lists on the TV and the phones (the lobby,
-the standings, the rankings and the white elephant), on the kart minimap and on the phone screens. The badge carries a short
+the standings, the rankings and the white elephant) and on the kart minimap. The badge carries a short
 **name tag** taken from the player's name instead of a seat number: a single wide character if the name has one, the
 last one first (小明 → 明; an emoji, kana or Hangul counts too: 小明🐘 → 🐘), otherwise two letters from the words,
 with accents dropped and camelCase or letters and digits starting a new word (Ada Lovelace → AL, Cubix → CU, MotorMo →
 MM, Bot 12 → B1). No two players in a game share a tag; the seat number is used only when nothing printable is left.
-The floating labels above karts and characters in the games show the full name in the player's colour by default; in
-the host menu the host can switch them to badge + name, which shrinks to just the badge when players crowd together.
+The floating labels above karts and characters in the games, on the TV and on the phones, show the full name in the
+player's colour by default. The **Player labels** setting can switch them to Badge + name, which shrinks to just the
+badge when players crowd together; in Glide Academy and Jingle Pop that badge also shows the lives left as a dial.
 
 ![Lobby with 36 players](docs/media/en/tv-lobby.jpg)
 
@@ -139,12 +140,17 @@ network, copy the screen, and quit. Opening it during a game pauses the game. Th
 
 | Settings | Network |
 |---|---|
-| ![Host menu, settings tab](docs/media/en/tv-settings.jpg) | ![Host menu, network tab](docs/media/en/tv-network.jpg) |
+| ![Host menu, settings tab: the Game page, with the Display & sound and Live hosts & party page tabs beside it](docs/media/en/tv-settings.jpg) | ![Host menu, network tab](docs/media/en/tv-network.jpg) |
 
-- **Settings** (changeable at any time, also mid-game; every change is announced on the TV and recorded):
-  minigames and number of rounds, optional time limit (abort the current game or let it finish), white elephant
-  on or off, steal limit and whether it counts per player or per gift, jump-in countdown, bots (total players and
-  skill), language, fullscreen, music and sound effects, hotspot name and password, and reset to defaults.
+- **Settings** (changeable at any time, also mid-game; every change is announced on the TV and recorded), on three
+  pages that each fit on one screen without scrolling, with Reset to defaults beside the page tabs:
+  - **Game**: minigames and number of rounds, optional time limit (abort the current game or let it finish), Jingle
+    Rally options, white elephant on or off, steal limit and whether it counts per player or per gift, jump-in
+    countdown, and bots (total players and skill).
+  - **Display & sound**: language, fullscreen, **Player labels** (Name only or Badge + name), music, sound effects,
+    live commentary and crowd noise, and the hotspot name and password.
+  - **Live hosts & party**: the live hosts and their speech and model servers, clearing the player history, and the
+    party setup.
 - **Network**: the internet source (A or B), hotspot state, nearby Wi-Fi networks to switch to, other adapters, and
   which player's phone provides internet. *The screenshot shows made-up scan data from a test switch (`--net-wifi-demo`).*
 
@@ -232,8 +238,8 @@ simpler, untextured cars and lighter avatars that keep their faces, and on High 
 Low models too. Basic draws boxy karts with blob drivers.
 
 <p align="center">
-  <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone: 3D chase view in the pack on lap 1, the players' avatars in the karts, place 10 of 12, speed and boost meter">
-  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone: three balloons, the radar ring, the closing-zone timer and two karts side by side at the start">
+  <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone: 3D chase view in the pack just after the start, the players' avatars in the karts, name labels over the rivals ahead, place 9 of 12, speed and boost meter">
+  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone: three balloons, the radar ring, the closing-zone timer and the rivals' name labels with their balloon dots, a few seconds after the start">
 </p>
 
 **Graphics and settings in the kart games**: the gear button opens the settings sheet with the driving options
@@ -355,7 +361,7 @@ Players rank in reverse order of falling off.
 
 ### Jingle Rally 叮噹飆車
 
-![Jingle Rally on Santa's Workshop Run: four karts in a close fight on lap 2, the standings tower on the left, the minimap and a live overtake inset on the right](docs/media/en/rally-race.jpg)
+![Jingle Rally on Santa's Workshop Run: the chase cam on a lead change on lap 2, with name labels over both karts, a LEAD CHANGE lower third and inset, the standings tower on the left and the minimap of tagged badges on the right](docs/media/en/rally-race.jpg)
 
 A 3D kart race for up to 36 players, two to five laps (three by default) of **Santa's Workshop Run** or **Toyland
 Circuit**, by day or by night, sometimes mirrored. There are six festive cars with different speed, acceleration,
@@ -393,7 +399,7 @@ starts on pole.
 
 | Santa's sleigh team over the track | The winner's face cam |
 |---|---|
-| ![Santa's sleigh and reindeer flying over the track as a chain, with the "Ho ho ho!" banner](docs/media/en/rally-santa.jpg) | ![Victory lap: the camera faces the winner in the car under the finish arch, right after the line](docs/media/en/rally-victory.jpg) |
+| ![Santa's sleigh and reindeer flying over the track as a chain, with the "Ho ho ho!" banner, a lead-change lower third and the drivers' tagged badges on the minimap](docs/media/en/rally-santa.jpg) | ![Victory lap: the camera faces the winner in the car under the finish arch, right after the line](docs/media/en/rally-victory.jpg) |
 
 ![Toyland Circuit: a replay of an overtake in the pack, the live race in the corner inset](docs/media/en/rally-toyland.jpg)
 
@@ -404,7 +410,7 @@ broadcast.
 
 ### Jingle Pop 叮噹爆爆樂
 
-![Jingle Pop: the impact cam on a direct hit at the reindeer carousel, two karts side by side with popped balloons drifting off, the balloon standings on the left and the arena radar on the right](docs/media/en/pop-battle.jpg)
+![Jingle Pop: the chase cam on two karts with their balloons and a "Disky STEALS" lower third; on the left the balloon list, which is the ranking, with a knocked-out player as a gremlin at the bottom; on the right the arena radar and a DIRECT HIT inset](docs/media/en/pop-battle.jpg)
 
 A balloon battle on the same karts, in an outdoor winter arena late on a winter afternoon: a hill with ramps, ice
 patches, a turning **carousel** round a giant Christmas tree, a **train** circling on its track, gift stacks, snowmen
@@ -427,9 +433,9 @@ up to 8, 20 and 36). Every kart carries **three balloons** (four at most).
 - **The winner** is the last kart with balloons, or the one with the most balloons when time runs out (3½ minutes by
   default, 2 to 5 in the settings). The winner then cruises a victory circle on the TV and on every phone.
 
-| The item cam | Blizzard whirlwind |
+| A balloon pop | Blizzard whirlwind |
 |---|---|
-| ![The item cam right after a hit: a kart with green balloons in a burst of snow beside the carousel, the ITEM LAUNCH tag](docs/media/en/pop-items.jpg) | ![The BLIZZARD WHIRLWIND banner as the white-out sweeps over the Christmas tree in the middle of the arena](docs/media/en/pop-blizzard.jpg) |
+| ![A balloon pop at the reindeer carousel: "Disky loses a balloon", the BALLOON POP tag and its inset, karts with their balloons on the turning carousel](docs/media/en/pop-items.jpg) | ![The BLIZZARD WHIRLWIND banner as the white-out sweeps over a boost strip and a kart beside a cracked ice patch with a natural, lobed edge](docs/media/en/pop-blizzard.jpg) |
 
 ## Live broadcast
 
