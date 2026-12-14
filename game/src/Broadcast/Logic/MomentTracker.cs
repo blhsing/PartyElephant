@@ -10,7 +10,7 @@ namespace PartyElephant.Game.Commentary;
 /// Reads the stream of session views and says when a moment of plan 4.6 happens: the TV opens with nobody in the lobby (greeting),
 /// a player joins (welcome by name, joiners within a moment are welcomed together), a minigame is about to start (practice),
 /// a round result shows, a gift is to be picked or stolen, the podium is revealed (third, second, first) and the game ends
-/// (sign-off). No Godot types: the unit tests drive it with plain views. Demo games and bots never cause a moment.
+/// (sign-off). No Godot types: the unit tests drive it with plain views. Bots never cause a moment of their own (a demo game has its moments like any game).
 /// </summary>
 public sealed class MomentTracker
 {
@@ -37,7 +37,6 @@ public sealed class MomentTracker
     public List<Moment> Observe(SessionView s, double now, bool allowed)
     {
         var result = new List<Moment>();
-        if (s.Demo) { _primed = false; _phase = s.Phase; return result; }
 
         bool newGame = s.GameId != _gameId;
         if (newGame || (_phase != Phase.Lobby && s.Phase == Phase.Lobby))

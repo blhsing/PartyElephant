@@ -349,6 +349,32 @@ public class CoreBroadcastTests
     }
 
     [Fact]
+    public void The_same_phrase_never_comes_twice_in_a_row_whatever_name_fills_it_and_tips_wait_before_coming_back()
+    {
+        for (int seed = 0; seed < 20; seed++)
+        {
+            var d = NewDirector(seed: seed, names: "小明");
+            string? last = null;
+            for (int i = 0; i < 12; i++)
+            {
+                double t = i * 4.0;
+                d.Push(Ev("fell", t, player: i + 1), t);
+                var r = d.Poll(t, false, false);
+                if (r is null) continue;
+                string phrase = System.Text.RegularExpressions.Regex.Replace(r.Text, "小明|某位玩家", "");
+                Assert.NotEqual(last, phrase);
+                last = phrase;
+            }
+        }
+        var idle = NewDirector(seed: 3);
+        idle.GameId = "rally";
+        var tips = new List<string>();
+        for (double t = 0; t < Director.IdleRepeatSeconds; t += 0.5)
+            if (idle.Poll(t, false, false) is { } r) { Assert.DoesNotContain(r.Text, tips); tips.Add(r.Text); idle.Spoken(t, 2); }
+        Assert.NotEmpty(tips);
+    }
+
+    [Fact]
     public void English_games_get_english_lines()
     {
         var d = NewDirector("en", names: "Amy");

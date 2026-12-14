@@ -336,6 +336,7 @@ public partial class BroadcastController : Node
         {
             if (l.Tag is LineTracker t && !t.Start(_clock.Now)) { l.Cancel(); return; }
             if (_current == l) CapShow(who, text);
+            Log.Info("broadcast", $"say {(req.IsPlayByPlay ? "pbp" : "colour")}: {text}");
         };
         line.Ended += l =>
         {

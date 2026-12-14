@@ -71,7 +71,7 @@ public partial class BroadcastController
             _picker.Reset();
             _researchBanterCount = 0;
         }
-        if (s.Settings.CommentaryOn && !s.Demo && EndpointService.Store.Config.BanterWriter() is not null)
+        if (s.Settings.CommentaryOn && EndpointService.Store.Config.BanterWriter() is not null)
             RefreshHistory(s);
     }
 
