@@ -23,6 +23,8 @@ public sealed record ServerOptions
     public bool PopItemTest { get; init; }
     /// <summary>--seed N (dev only): fixed session seed so autoplay matches repeat (screenshots in several languages).</summary>
     public int? Seed { get; init; }
+    /// <summary>--label-style name|badge: sets the host setting labelStyle at start (screenshots of both looks; it is remembered like any setting change).</summary>
+    public PartyElephant.Core.LabelStyle? LabelStyle { get; init; }
 
     public static string DefaultDataDir() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PartyElephant");
@@ -43,6 +45,7 @@ public sealed record ServerOptions
                 "--fresh" => o with { Fresh = true },
                 "--pop-itemtest" => o with { PopItemTest = true },
                 "--seed" => o with { Seed = int.Parse(Next()!) },
+                "--label-style" => o with { LabelStyle = Enum.TryParse<PartyElephant.Core.LabelStyle>(Next(), true, out var ls) ? ls : null },
                 "--display-port" => o with { DisplayPort = int.Parse(Next()!) },
                 "--dev-port" => o with { DevPort = int.Parse(Next()!) },
                 "--web" => o with { WebRoot = Path.GetFullPath(Next()!) },

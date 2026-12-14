@@ -24,7 +24,7 @@ public partial class SettingsPanel : ScrollContainer
     private Stepper _rounds = null!, _limit = null!, _steal = null!, _jump = null!;
     private CandyToggle _limitOn = null!, _we = null!, _music = null!, _sfx = null!, _comm = null!, _full = null!;
     private CandySlider _musicVol = null!, _sfxVol = null!, _commVol = null!, _crowdVol = null!;
-    private Action<int> _modeSel = _ => { }, _scopeSel = _ => { }, _langSel = _ => { };
+    private Action<int> _modeSel = _ => { }, _scopeSel = _ => { }, _langSel = _ => { }, _labelSel = _ => { };
     private LineEdit _ssid = null!, _pass = null!;
     private CandyButton _apply = null!;
     private Label _hotspotNote = null!, _roundsNote = null!;
@@ -188,6 +188,11 @@ public partial class SettingsPanel : ScrollContainer
         right.AddChild(Row(T("settings.language"), langRow));
         _full = new CandyToggle(App.Instance.IsFullscreen, _ => App.Instance.ToggleFullscreen());
         right.AddChild(Row(T("settings.fullscreen"), Kit.H(12, _full, Widgets.KeyCap("F11"))));
+        // floating player labels above avatars and karts in the minigames (TV and phones): the name alone (default) or badge + name
+        var (labelRow, labelSel) = Widgets.Segmented([T("settings.labelName"), T("settings.labelBadge")], 0,
+            i => Change(x => x with { LabelStyle = i == 0 ? LabelStyle.Name : LabelStyle.Badge }), 26);
+        _labelSel = labelSel;
+        right.AddChild(Row(T("settings.labelStyle"), labelRow));
 
         _music = new CandyToggle(true, on => Change(x => x with { MusicOn = on }));
         _musicVol = new CandySlider(0.8f) { Fill = Pal.Pink };
@@ -614,6 +619,7 @@ public partial class SettingsPanel : ScrollContainer
         _jump.Text = st.JumpInSeconds == 0 ? T("common.off") : T("common.seconds", ("n", st.JumpInSeconds));
         _jump.SetLimits(st.JumpInSeconds > 0, st.JumpInSeconds < 60);
         _langSel(st.Language == I18n.En ? 1 : 0);
+        _labelSel(st.LabelStyle == LabelStyle.Badge ? 1 : 0);
         _full.SetOn(App.Instance.IsFullscreen);
         if (st.TotalPlayers is { } tp) _lastTotal = tp;
         _botsOn.SetOn(st.TotalPlayers is not null);

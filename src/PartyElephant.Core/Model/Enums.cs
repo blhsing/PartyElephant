@@ -52,3 +52,13 @@ public enum WeTurnState
 
 /// <summary>Reasons a phone request is rejected (PROTOCOL §2.2 `reject`).</summary>
 public enum RejectReason { NameTaken, AvatarTaken, Kicked, Full, Locked, Invalid, NameTooLong }
+
+/// <summary>What the floating player labels above avatars and karts in the minigames show (host setting <c>labelStyle</c>).
+/// Lists, the minimap, podiums, the lobby and every other badge keep their name-tag badges either way.</summary>
+public enum LabelStyle
+{
+    /// <summary>The name alone in its slot-colour pill, always in full: overlapping labels overlap (nearest on top), none folds to a badge.</summary>
+    Name,
+    /// <summary>The slot-shape badge with the player's name tag, plus the name; overlapping labels fold to the badge alone.</summary>
+    Badge,
+}

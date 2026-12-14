@@ -828,7 +828,7 @@ public partial class PopView : MgView
             {
                 if (!show) continue;
                 float size = N <= 12 ? 30 : 26;
-                tag = MgNameTag.Create(k.Seat, k.Name, size, N > 12);
+                tag = MgNameTag.Create(k.Seat, k.Name, size, N > 12, marker: !NameOnlyTags);
                 tag.LifeFill = false;
                 layer.Parent.AddChild(tag);
                 layer.Tags[k.Id] = tag;

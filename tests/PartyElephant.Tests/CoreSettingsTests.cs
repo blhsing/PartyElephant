@@ -1,3 +1,5 @@
+using PartyElephant.Server.Persistence;
+using PartyElephant.Server.Hosting;
 using PartyElephant.Core;
 
 namespace PartyElephant.Tests;
@@ -218,5 +220,37 @@ public class CoreOrderTests
         s.ChangeSettings(s.Settings with { CommentaryOn = false, CommentaryVolume = 0.3 });
         Assert.Contains(s.State.SettingsLog, c => c.Key == "commentaryOn");
         Assert.Contains(s.State.SettingsLog, c => c.Key == "commentaryVolume" && c.NewValue == "0.3");
+    }
+
+    [Fact]
+    public void Label_style_defaults_to_name_is_logged_and_persists()
+    {
+        Assert.Equal(LabelStyle.Name, GameSettings.Default().LabelStyle);
+        Assert.Equal(LabelStyle.Name, CoreJson.Deserialize<GameSettings>("{\"rounds\":3}")!.LabelStyle);     // old settings files
+        Assert.Equal(LabelStyle.Badge, CoreJson.Deserialize<GameSettings>("{\"labelStyle\":\"badge\"}")!.LabelStyle);
+        Assert.Contains("\"labelStyle\":\"name\"", CoreJson.Serialize(GameSettings.Default()));
+        Assert.Equal(LabelStyle.Name, (GameSettings.Default() with { LabelStyle = (LabelStyle)7 }).Normalized().LabelStyle);
+
+        // a change mid-game goes to the settings log (history) like every other setting
+        var s = CoreKit.NewSession();
+        s.Join("A");
+        s.Start();
+        var r = s.ChangeSettings(s.Settings with { LabelStyle = LabelStyle.Badge });
+        Assert.Equal(LabelStyle.Badge, r.Effective.LabelStyle);
+        Assert.Contains(s.State.SettingsLog, c => c.Key == "labelStyle" && c.OldValue == "\"name\"" && c.NewValue == "\"badge\"");
+        Assert.Equal(LabelStyle.Badge, Session.FromJson(s.ToJson(), CoreKit.Options()).Settings.LabelStyle);   // saves
+
+        // settings.json on disk
+        var dir = Path.Combine(Path.GetTempPath(), "pe_settings_tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            new DataStore(dir).SaveSettings(r.Effective);
+            Assert.Equal(LabelStyle.Badge, new DataStore(dir).LoadSettings()!.LabelStyle);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+
+        // the dev switch for screenshots
+        Assert.Equal(LabelStyle.Badge, ServerOptions.Parse(["--label-style", "badge"]).LabelStyle);
+        Assert.Null(ServerOptions.Parse(["--dev"]).LabelStyle);
     }
 }

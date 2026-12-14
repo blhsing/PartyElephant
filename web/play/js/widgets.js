@@ -93,9 +93,29 @@ const TAG_LAYOUT = {
 const glyphW = (ch) => (isGlyph(ch) ? 1 : /[WM]/.test(ch) ? 0.92 : /[IJ1]/.test(ch) ? 0.42 : 0.66);
 const EMOJI_FONTS = "'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+/** The dark, desaturated slot colour of the lost part of a dial (as the TV's MgBadge.LostColor). */
+function lostColor(hex) {
+  const v = parseInt(hex.slice(1), 16), r = (v >> 16) / 255, g = ((v >> 8) & 255) / 255, b = (v & 255) / 255;
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const ch = (c) => Math.round((l + (c - l) * 0.35) * 0.55 * 255).toString(16).padStart(2, '0');
+  return '#' + ch(r) + ch(g) + ch(b);
+}
+let dialId = 0;
+/** A badge that doubles as a life meter (TV: MgBadge.DrawDial): the slot colour covers `lives` (0..1) of the shape as a clock wedge
+ *  from 12 o'clock, clockwise; the rest is the dark lost colour; the ink outline goes over both. */
+function dialShape(s, lives) {
+  const f = Math.max(0, Math.min(1, lives)), shape = SHAPES[s.shape], id = 'dl' + (++dialId);
+  let wedge = '';
+  if (f >= 0.999) wedge = `<g fill="${s.color}">${shape}</g>`;
+  else if (f > 0.001) {
+    const a = -Math.PI / 2 + Math.PI * 2 * f, x = (32 + 72 * Math.cos(a)).toFixed(2), y = (32 + 72 * Math.sin(a)).toFixed(2);
+    wedge = `<clipPath id="${id}">${shape}</clipPath><path clip-path="url(#${id})" fill="${s.color}" d="M32 32L32 -40A72 72 0 ${f > 0.5 ? 1 : 0} 1 ${x} ${y}Z"/>`;
+  }
+  return `<g fill="${lostColor(s.color)}">${shape}</g>${wedge}<g fill="none" stroke="${INK}" stroke-width="5" stroke-linejoin="round">${shape}</g>`;
+}
 /** Marker: shape in the slot colour carrying the player's tag (store.js tagOfSlot: one glyph such as a Chinese character or an emoji, or two characters, the same as on the
  *  TV; the slot number when there is no game). `tag` overrides it. Too small for its tag, the badge grows (up to a quarter) instead. */
-export function slotMarker(n, size = 28, tag = null) {
+export function slotMarker(n, size = 28, tag = null, lives = null) {
   const s = slotInfo(n);
   const text = String(tag ?? tagOfSlot(s.n) ?? s.n);
   const L = TAG_LAYOUT[s.shape];
@@ -111,25 +131,52 @@ export function slotMarker(n, size = 28, tag = null) {
     ? `<g fill="#fff" opacity=".8"><circle cx="20" cy="22" r="3"/><circle cx="44" cy="22" r="3"/><circle cx="20" cy="44" r="3"/><circle cx="44" cy="44" r="3"/></g>` : '';
   const el = h('span.slot', { style: { width: size + 'px', height: size + 'px' }, title: text });
   el.innerHTML = `<svg viewBox="0 0 64 64"><g${grow > 1 ? ` transform="translate(32 32) scale(${grow.toFixed(3)}) translate(-32 -32)"` : ''}>` +
-    `<g fill="${s.color}" stroke="${INK}" stroke-width="5" stroke-linejoin="round">${SHAPES[s.shape]}</g>${pattern}` +
+    (lives == null ? `<g fill="${s.color}" stroke="${INK}" stroke-width="5" stroke-linejoin="round">${SHAPES[s.shape]}</g>` : dialShape(s, lives)) + pattern +
     (emoji
       ? `<text x="32" y="${(L.cy + fs * 0.36).toFixed(1)}" text-anchor="middle" font-family="${EMOJI_FONTS}" font-size="${fs}">${esc(text)}</text></g></svg>`
       : `<text x="32" y="${(L.cy + fs * 0.36).toFixed(1)}" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="${fs}"${squeeze}` +
     ` fill="${s.textOn}" stroke="${white ? INK : s.color}" stroke-width="${(fs * (white ? 0.24 : 0.2)).toFixed(1)}" stroke-linejoin="round" paint-order="stroke">${esc(text)}</text></g></svg>`);
   return el;
 }
-/** The marker as an image for a canvas (kart tags over the 3D view, the 2D fallback), cached per slot and tag. */
+/** The marker as an image for a canvas (kart tags over the 3D view, the 2D fallback), cached per slot and tag; `lives` (0..1) makes it a dial. */
 const markerImages = new Map();
-export function slotMarkerImage(n) {
-  const key = n + '|' + (tagOfSlot(n) ?? '');
+export function slotMarkerImage(n, lives = null) {
+  const key = n + '|' + (tagOfSlot(n) ?? '') + '|' + (lives == null ? '' : Math.round(lives * 1000));
   let im = markerImages.get(key);
   if (im) return im;
-  const svg = slotMarker(n, 64).querySelector('svg');
+  const svg = slotMarker(n, 64, null, lives).querySelector('svg');
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', '64'); svg.setAttribute('height', '64');
   im = new Image();
   im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.outerHTML.replace(/font-family="Fredoka,sans-serif"/g, 'font-family="sans-serif"'));
   markerImages.set(key, im);
   return im;
+}
+
+/** A floating name label for a canvas (labelStyle 'name', as on the TV's name-only MgNameTag): the name in full on a cream pill
+ *  with the slot-colour border and an ink outline, its bottom centre at (x, y). `px` is the text size in canvas pixels; a name
+ *  wider than `maxW` (canvas px, 0 = no limit) shrinks down to 70 % and is never cut. */
+const NAME_FONT = '"Fredoka","PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif';
+export function drawNameLabel(c, x, y, name, slot, px, alpha = 1, maxW = 0) {
+  const s = slotInfo(slot), text = String(name ?? '');
+  if (!text) return;
+  let fs = px;
+  c.font = `700 ${fs}px ${NAME_FONT}`;
+  let tw = c.measureText(text).width;
+  if (maxW > 0 && tw + px * 1.1 > maxW) { fs = Math.max(px * 0.7, fs * (maxW - px * 1.1) / tw); c.font = `700 ${fs}px ${NAME_FONT}`; tw = c.measureText(text).width; }
+  const hgt = px * 1.5, w = tw + px * 1.1, r = hgt / 2, x0 = x - w / 2, y0 = y - hgt;
+  const pill = (i) => {                                              // a stadium (no roundRect on older phones)
+    const rr = Math.max(1, r - i), l = x0 + i + rr, rt = x0 + w - i - rr, cy = y0 + hgt / 2;
+    c.beginPath(); c.arc(l, cy, rr, Math.PI / 2, Math.PI * 1.5); c.arc(Math.max(l, rt), cy, rr, -Math.PI / 2, Math.PI / 2); c.closePath();
+  };
+  const fr = Math.max(1.5, px * 0.09), br = Math.max(2, px * 0.13);       // ink outline, slot-colour border (TV: 3 + 4 of 48)
+  c.save();
+  c.globalAlpha = alpha;
+  pill(0); c.fillStyle = INK; c.fill();
+  pill(fr); c.fillStyle = s.color; c.fill();
+  pill(fr + br); c.fillStyle = '#FFF6E5'; c.fill();
+  c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(text, x, y0 + hgt / 2 + fs * 0.04);
+  c.restore();
 }
 
 // ---------------------------------------------------------------- avatars

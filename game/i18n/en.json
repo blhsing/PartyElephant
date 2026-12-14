@@ -41,7 +41,7 @@
     "timeLimit": "Time limit", "whenTimeUp": "When time is up", "limitAbort": "Abort the game", "limitFinish": "Let it finish",
     "whiteElephant": "White elephant", "weOn": "Gift exchange after the game", "stealLimit": "Steal limit", "stealScope": "Limit counts",
     "perOwner": "Per player", "perGift": "Per gift", "jumpIn": "Jump-in countdown",
-    "display": "Language & display", "language": "Language", "fullscreen": "Full screen",
+    "display": "Language & display", "language": "Language", "fullscreen": "Full screen", "labelStyle": "Player labels", "labelName": "Name only", "labelBadge": "Badge + name",
     "music": "Music", "sfx": "Sound", "commentary": "Live commentary", "crowd": "Crowd noise",
     "hotspot": "Wi-Fi hotspot", "hotspotName": "Hotspot name", "hotspotPassword": "Hotspot password", "applyHotspot": "Apply & restart hotspot",
     "hotspotRestartNote": "The hotspot restarts when applied.", "hotspotConfirmTitle": "Restart the hotspot?",
@@ -187,7 +187,7 @@
     "settingsChanged": "Settings changed: {list}", "adjusted": "Some settings were adjusted to fit the game in progress", "copied": "Screen copied to the clipboard", "screenshotCopied": "Screen copied to the clipboard", "screenshotFailed": "Could not copy the screen",
     "setting": {
       "minigames": "minigames", "rounds": "rounds", "timeLimitMinutes": "time limit", "timeLimitMode": "time-up rule", "whiteElephant": "white elephant",
-      "rallyLaps": "rally laps", "rallySplitScreen": "rally split screen", "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "musicOn": "music",
+      "rallyLaps": "rally laps", "rallySplitScreen": "rally split screen", "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "labelStyle": "player labels", "musicOn": "music",
       "musicVolume": "music volume", "sfxOn": "sound", "sfxVolume": "sound volume", "commentaryOn": "live commentary", "commentaryVolume": "live commentary volume", "crowdVolume": "crowd noise volume", "hotspotName": "hotspot name", "hotspotPassword": "hotspot password",
       "roomCode": "room code", "uplink": "internet source", "display": "display"
     }

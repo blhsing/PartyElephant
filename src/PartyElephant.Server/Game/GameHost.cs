@@ -303,6 +303,12 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         // --bots N = a player total of N, bots filling the places humans do not take (PLAN §3 "Bots").
         if (_options.Bots > 0 && s.Phase == Phase.Lobby && s.Settings.TotalPlayers != _options.Bots)
             s.ChangeSettings(s.Settings with { TotalPlayers = _options.Bots });
+        // --label-style name|badge: the floating player labels of the minigames (screenshots of both looks)
+        if (_options.LabelStyle is { } ls && s.Settings.LabelStyle != ls)
+        {
+            s.ChangeSettings(s.Settings with { LabelStyle = ls });
+            _data.SaveSettings(s.Settings);
+        }
         return s;
     }
 

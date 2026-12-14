@@ -957,7 +957,7 @@ public partial class RallyView : MgView
             {
                 if (!show) continue;
                 float size = N <= 12 ? 30 : 26;
-                tag = MgNameTag.Create(k.Seat, k.Name, size, N > 12);
+                tag = MgNameTag.Create(k.Seat, k.Name, size, N > 12, marker: !NameOnlyTags);
                 layer.Parent.AddChild(tag);
                 layer.Tags[k.Id] = tag;
             }

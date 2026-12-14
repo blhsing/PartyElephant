@@ -503,11 +503,12 @@ public partial class RallyView
             if (st is null) continue;
             if (!_repTags.Tags.TryGetValue(id, out var tag))
             {
-                tag = MgNameTag.Create(k.Seat, k.Name, N <= 12 ? 30 : 26, N > 12);
+                tag = MgNameTag.Create(k.Seat, k.Name, N <= 12 ? 30 : 26, N > 12, marker: !NameOnlyTags);
                 _repTags.Parent.AddChild(tag);
                 _repTags.Tags[id] = tag;
             }
             tag.Visible = true;
+            tag.SetMarker(!NameOnlyTags);   // host setting labelStyle, also after a live change
             tag.Follow(_cam, new Vector3(st.Value.X, st.Value.Y + 2.3f, st.Value.Z), 0, dt, 0);
         }
     }

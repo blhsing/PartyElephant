@@ -40,6 +40,8 @@ public sealed record GameSettings
     // ---- language / audio (TV) ----
     /// <summary>"zh-TW" or "en".</summary>
     public string Language { get; init; } = DefaultLanguage();
+    /// <summary>Floating player labels above avatars and karts in the minigames (TV and phones): the name alone (default) or the badge plus the name.</summary>
+    public LabelStyle LabelStyle { get; init; } = LabelStyle.Name;
     public bool MusicOn { get; init; } = true;
     /// <summary>0..1</summary>
     public double MusicVolume { get; init; } = 0.8;
@@ -108,6 +110,7 @@ public sealed record GameSettings
             TotalPlayers = TotalPlayers is { } tp ? Math.Clamp(tp, 1, 36) : null,
             BotSkill = Enum.IsDefined(BotSkill) ? BotSkill : BotSkill.Normal,
             Language = Language is "en" ? "en" : "zh-TW",
+            LabelStyle = Enum.IsDefined(LabelStyle) ? LabelStyle : LabelStyle.Name,
             MusicVolume = Math.Clamp(double.IsFinite(MusicVolume) ? MusicVolume : 0.8, 0, 1),
             SfxVolume = Math.Clamp(double.IsFinite(SfxVolume) ? SfxVolume : 0.8, 0, 1),
             CommentaryVolume = Math.Clamp(double.IsFinite(CommentaryVolume) ? CommentaryVolume : 0.8, 0, 1),

@@ -72,6 +72,9 @@ export function tagOfSlot(n) {
   return tagMap.get((n | 0) - 1) ?? null;
 }
 export const tagOf = (id) => tagOfSlot(slotOf(id));
+/** Host setting labelStyle (state message): the floating labels above karts and avatars show the name alone ('name', the default)
+ *  or the slot badge ('badge'). Lists and every other badge are not affected. */
+export const nameOnlyLabels = () => !(S.st && S.st.labelStyle === 'badge');
 /** Avatar ids a human may not pick: held by another HUMAN. A bot's avatar is free — the bot moves to another one. */
 export function avatarTaken(id) {
   if (!id || (S.you && S.you.avatarId === id)) return false;

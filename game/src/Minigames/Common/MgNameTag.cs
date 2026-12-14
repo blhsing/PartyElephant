@@ -88,11 +88,11 @@ public partial class MgNameTag : Control
         _nameSize = (int)TextSize;      // (a text-size change re-fits from the full size)
         if (Compact && PlayerName.Length > 0)
             _nameSize = Ui.Kit.FitSize(PlayerName, (int)TextSize, WidestAt((int)Mathf.Round(TextSize * 0.8f)) + 1, Mg.NameFont);
-        if (MaxWidth > 0 && PlayerName.Length > 0 && Marker)
-            _nameSize = Ui.Kit.FitSize(PlayerName, _nameSize, MaxWidth - (MarkerSize + 10 + TextSize * 0.55f), Mg.NameFont, 0.7f);
+        if (MaxWidth > 0 && PlayerName.Length > 0)
+            _nameSize = Ui.Kit.FitSize(PlayerName, _nameSize, MaxWidth - (Marker ? MarkerSize + 10 + TextSize * 0.55f : TextSize * 1.1f), Mg.NameFont, 0.7f);
         var ts = Mg.NameFont.GetStringSize(PlayerName, HorizontalAlignment.Left, -1, _nameSize);
         float h = Marker ? MarkerSize + 8 : TextSize * 1.5f;
-        _badgeW = h + 4;
+        _badgeW = h + 4;      // collapsed: the badge alone (with lives it is a dial, see _Draw)
         _fullW = Mini ? _badgeW : Marker ? MarkerSize + 10 + ts.X + TextSize * 0.55f : ts.X + TextSize * 1.1f;
         if (Pips >= 0 && !LifeFill) _fullW += MaxPips * TextSize * 0.62f + 4;
         _size = new Vector2(Mathf.Lerp(_fullW, _badgeW, _k), h);
@@ -108,12 +108,23 @@ public partial class MgNameTag : Control
         _kTarget = c ? 1 : 0;
     }
 
+    /// <summary>Badge + name (true) or the name alone (false), switched live when the host changes the label setting;
+    /// a name-only tag is always whole (never collapsed).</summary>
+    public void SetMarker(bool marker)
+    {
+        marker |= Mini;
+        if (marker == Marker) return;
+        Marker = marker;
+        if (!marker) { _k = 0; _kTarget = 0; }
+        Measure();
+    }
+
     public void SetPips(int n)
     {
         if (n == Pips) return;
         bool lost = Pips >= 0 && n < Pips;
         Pips = n;
-        if (lost) _punch = 1;
+        if (lost) { _punch = 1; _flash = 1; }
         Measure();
     }
 
@@ -125,6 +136,13 @@ public partial class MgNameTag : Control
     }
 
     public void Punch() => _punch = 1;
+
+    /// <summary>Lives shown by the badge's dial (0..1 of the shape, eased towards Pips / MaxPips over about 0.3 s) and the
+    /// flash of a life just lost.</summary>
+    private float _dial = -1, _flash;
+    private float DialTarget => Mathf.Clamp(Pips / (float)Mathf.Max(1, MaxPips), 0, 1);
+    /// <summary>The badge doubles as the life meter (a dial) while the tag is folded to it: badge + name mode, with lives.</summary>
+    private bool DialShown => Marker && Pips >= 0 && _k > 0.5f;
 
     /// <summary>Puts the tag's bottom centre above the projected 3D point; hides it behind the camera.</summary>
     public void Follow(Camera3D cam, Vector3 world, float lift = 0, double dt = 0.016, float smooth = 0)
@@ -153,6 +171,17 @@ public partial class MgNameTag : Control
             _punch = Mathf.Max(0, _punch - (float)delta * 4f);
             float s = 1 + 0.35f * Mathf.Sin(_punch * Mathf.Pi);
             Scale = new Vector2(s, s);
+        }
+        if (Pips >= 0)
+        {
+            float want = DialTarget;
+            if (_dial < 0) _dial = want;
+            if (!Mathf.IsEqualApprox(_dial, want) || _flash > 0)
+            {
+                _dial = Mathf.MoveToward(_dial, want, (float)delta / 0.3f / Mathf.Max(1, MaxPips));   // one life in 0.3 s
+                _flash = Mathf.Max(0, _flash - (float)delta * 3.3f);
+                if (DialShown) QueueRedraw();
+            }
         }
         if (!Mathf.IsEqualApprox(_k, _kTarget))
         {
@@ -195,7 +224,9 @@ public partial class MgNameTag : Control
         DrawStyle(rect, new Color(Mg.Ink, 0.95f), r);
         DrawStyle(rect.Grow(-3), slot, r - 3);
         var inner = rect.Grow(-Frame);
-        if (LifeFill && Pips >= 0)
+        // (a fill-meter tag folded to its badge has no room for the fill: the badge's dial shows the lives then)
+        bool dial = DialShown;
+        if (LifeFill && Pips >= 0 && !dial)
         {
             // lives: tinted fill for what is left, white for what is lost (from the right)
             DrawStyle(inner, Colors.White, r - Frame);
@@ -205,13 +236,17 @@ public partial class MgNameTag : Control
         else DrawStyle(inner, bg, r - Frame);
         float ms = MarkerSize;
         // the player's badge (shape + slot colour + tag), pinned over the left end of the tag (left out on name-only tags)
-        if (Marker)
+        // folded with lives (badge + name mode), the badge is the life meter: its colour sweeps clockwise from 12 o'clock over
+        // lives / max of the shape, the lost part dark; out (dimmed) keeps the knocked-out look
+        if (Marker && dial && !Dimmed)
+            MgBadge.DrawDial(this, new Vector2(h / 2, h / 2), ms * 0.5f, Slot, _dial < 0 ? DialTarget : _dial, _flash, 0, ink);
+        else if (Marker)
             MgBadge.Draw(this, new Vector2(h / 2, h / 2), ms * 0.5f, Slot, 1, slot, Dimmed, 0, ink);
         // name and lives: while the tag shrinks to its badge (or grows back) the lives stay pinned right as long as they clear
         // the badge, and the name shows as much of itself as the pill has room for, fading on the way (never an empty pill)
         float fade = 1 - Mathf.Clamp(_k, 0, 1);
         float left = Marker ? ms + 10 : TextSize * 0.55f;
-        bool pips = Pips >= 0 && !LifeFill && fade > 0.01f;
+        bool pips = Pips >= 0 && !LifeFill && fade > 0.01f && !dial;
         float px = _size.X - TextSize * 0.4f - MaxPips * TextSize * 0.62f + TextSize * 0.3f;
         if (pips && _k > 0.001f && px - TextSize * 0.3f < left - 6) pips = false;
         if (fade > 0.01f && PlayerName.Length > 0)

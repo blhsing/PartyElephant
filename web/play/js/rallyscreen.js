@@ -6,8 +6,8 @@
 //     2D fallback (rally2d.js), HUD (place, lap, speed / boost meter, drift sparks, wrong way, respawn)
 // makeDrive(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
-import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage } from './widgets.js';
-import { S, send, slotOf, playerById, players, changed } from './store.js';
+import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage, drawNameLabel } from './widgets.js';
+import { S, send, slotOf, playerById, players, changed, nameOnlyLabels } from './store.js';
 import { motion, requestMotion, probeMotion, sensorsUsable } from './sensors.js';
 import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
@@ -397,10 +397,20 @@ export function makeDrive(mg, helpers = {}) {
     if (!W) return;
     const dpr = W / (rot ? over.getBoundingClientRect().height : over.getBoundingClientRect().width) || 1;
     octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, W, H);
-    // kart tags (slot marker: colour + shape + number) above the nearest rivals and the own kart
+    // kart tags above the nearest rivals and the own kart: the name alone (host setting labelStyle 'name', the default; farthest
+    // drawn first, so the nearest is on top) or the slot marker (colour + shape + the player's tag)
     if (st.renderer && st.renderer.kind === 'webgl') {
-      for (const tg of st.renderer.tags) {
+      const names = nameOnlyLabels();
+      const tags = names ? [...st.renderer.tags].sort((a, b) => b.dist - a.dist) : st.renderer.tags;
+      for (const tg of tags) {
         const slot = tg.id === -1 ? (st.ownSlot ?? slotOf(S.playerId)) : slotOf(tg.id);
+        if (names) {
+          const p = playerById(tg.id === -1 ? S.playerId : tg.id);
+          const x = tg.sx * W, y = tg.sy * H;
+          if (p) drawNameLabel(octx, x, y, p.name, slot, (tg.own ? 15 : Math.max(11, 14 * tg.scale)) * dpr, tg.own ? 0.95 : 0.9);
+          if (tg.own) { octx.fillStyle = '#FFC93C'; octx.beginPath(); octx.moveTo(x - 5 * dpr, y + 3 * dpr); octx.lineTo(x + 5 * dpr, y + 3 * dpr); octx.lineTo(x, y + 9 * dpr); octx.fill(); }
+          continue;
+        }
         const im = markerImg(slot);
         if (!im.complete || !im.naturalWidth) continue;
         const s = (tg.own ? 30 : 26 * tg.scale) * dpr;

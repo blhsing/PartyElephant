@@ -7,8 +7,8 @@
 //     gremlin mode, the knock-out overlay; haptics from the changes between views
 // makePop(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
-import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage } from './widgets.js';
-import { S, send, slotOf, playerById, changed } from './store.js';
+import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage, drawNameLabel } from './widgets.js';
+import { S, send, slotOf, playerById, changed, nameOnlyLabels } from './store.js';
 import { motion, requestMotion, probeMotion } from './sensors.js';
 import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
@@ -489,12 +489,26 @@ export function makePop(mg, helpers = {}) {
     octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, Wd, Hd);
     const pr = st.predictor, k = pr && pr.kart;
     if (st.renderer && st.renderer.kind === 'webgl') {
-      for (const tg of st.renderer.tags) {
-        const slot = tg.id === -1 ? (st.ownSlot ?? slotOf(S.playerId)) : slotOf(tg.id), im = markerImg(slot);
-        if (!im.complete || !im.naturalWidth) continue;
-        const s = (tg.own ? 28 : 26 * tg.scale) * dpr, x = tg.sx * Wd, y = tg.sy * Hd;
-        octx.globalAlpha = tg.own ? 0.95 : 0.9; octx.drawImage(im, x - s / 2, y - s, s, s);
-        if (!tg.own && tg.b != null) {                                  // balloons left, over the marker
+      // the name alone (host setting labelStyle 'name', the default; farthest drawn first, so the nearest is on top) or the slot marker
+      const names = nameOnlyLabels();
+      const tags = names ? [...st.renderer.tags].sort((a, b) => b.dist - a.dist) : st.renderer.tags;
+      for (const tg of tags) {
+        const slot = tg.id === -1 ? (st.ownSlot ?? slotOf(S.playerId)) : slotOf(tg.id), x = tg.sx * Wd, y = tg.sy * Hd;
+        let s;
+        if (names) {
+          const p = playerById(tg.id === -1 ? S.playerId : tg.id);
+          if (!p) continue;
+          const px = (tg.own ? 15 : Math.max(11, 14 * tg.scale)) * dpr;
+          drawNameLabel(octx, x, y, p.name, slot, px, tg.own ? 0.95 : 0.9);
+          s = px * 1.5; octx.globalAlpha = tg.own ? 0.95 : 0.9;
+        } else {
+          // badge mode: a rival's badge doubles as its life meter (a dial over its balloons of the start 3, as the TV's folded tags)
+          const dial = !tg.own && tg.b != null, im = dial ? slotMarkerImage(slot, Math.min(3, Math.max(0, tg.b | 0)) / 3) : markerImg(slot);
+          if (!im.complete || !im.naturalWidth) continue;
+          s = (tg.own ? 28 : 26 * tg.scale) * dpr;
+          octx.globalAlpha = tg.own ? 0.95 : 0.9; octx.drawImage(im, x - s / 2, y - s, s, s);
+        }
+        if (names && !tg.own && tg.b != null) {                       // name labels: balloons left, over the label
           const n = Math.min(5, tg.b | 0), c = slotInfo(slot).color;
           for (let i = 0; i < n; i++) { octx.fillStyle = c; octx.strokeStyle = '#3A2348'; octx.lineWidth = 1.5 * dpr; octx.beginPath(); octx.arc(x + (i - (n - 1) / 2) * 8 * dpr, y - s - 5 * dpr, 3.6 * dpr, 0, Math.PI * 2); octx.fill(); octx.stroke(); }
         }

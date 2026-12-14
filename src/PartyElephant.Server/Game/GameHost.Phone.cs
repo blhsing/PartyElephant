@@ -364,6 +364,7 @@ public sealed partial class GameHost
                 taken = view.TakenAvatars,
                 room = view.Settings.RoomCode,
                 demo = view.Demo,
+                labelStyle = view.Settings.LabelStyle,
             };
             var el = JsonSerializer.SerializeToElement(state, CoreJson.Options);
             var json = el.GetRawText();

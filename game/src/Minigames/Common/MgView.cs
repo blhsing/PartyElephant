@@ -247,12 +247,16 @@ public abstract partial class MgView : MinigameViewBase
         return new Vector3(_rng.RandfRange(-a, a), _rng.RandfRange(-a, a), 0);
     }
 
-    /// <summary>The name tag above a player (numbered badge + name, even for 36 players; crowded scenes
-    /// get compact tags; <see cref="DeclutterTags"/> folds overlapping ones to the numbered badge).</summary>
+    /// <summary>Host setting <c>labelStyle</c>: the floating labels above avatars and karts show the name alone (the default),
+    /// whole and never folded; false = badge + name, folding to the badge where they overlap (<see cref="DeclutterTags"/>).</summary>
+    protected bool NameOnlyTags => Session?.Settings?.LabelStyle != LabelStyle.Badge;
+
+    /// <summary>The name tag above a player (the name alone, or numbered badge + name with <c>labelStyle</c> = badge, even
+    /// for 36 players; crowded scenes get compact tags; <see cref="DeclutterTags"/> keeps them in the current style).</summary>
     protected MgNameTag AddTag(int slot, int playerId, bool pips = false)
     {
         float size = N <= 12 ? 32 : 28;      // art review: 32 px names in shared-camera games, 28 px with a crowd
-        var tag = MgNameTag.Create(slot, NameOf(playerId), size, N > 12);   // numbered badge + name; the badge alone when tags overlap (DeclutterTags)
+        var tag = MgNameTag.Create(slot, NameOf(playerId), size, N > 12, marker: !NameOnlyTags);
         if (pips) tag.SetPips(3);
         Hud2D.AddChild(tag);
         return tag;
@@ -263,12 +267,20 @@ public abstract partial class MgView : MinigameViewBase
     /// screen): one whose full rectangle comes within the exclusion margin (12 px) of a rectangle already kept
     /// collapses to its numbered badge (the number is never hidden); it grows back when the room is free again.
     /// Players for whom <paramref name="keepFull"/> is true (winners) are never collapsed.
+    /// With <c>labelStyle</c> = name (<see cref="NameOnlyTags"/>, the default) nothing collapses: every tag is the name
+    /// alone, overlapping tags simply overlap and the nearest is drawn on top. Also applies a live change of the setting.
     /// </summary>
     protected void DeclutterTags(IEnumerable<MgNameTag> tags, Func<MgNameTag, bool>? keepFull = null)
     {
+        bool nameOnly = NameOnlyTags;
         _declutter.Clear();
-        foreach (var t in tags) if (t.Visible) _declutter.Add(t);
+        foreach (var t in tags)
+        {
+            t.SetMarker(!nameOnly);
+            if (t.Visible) _declutter.Add(t);
+        }
         _declutter.Sort((x, y) => y.Anchor.Y.CompareTo(x.Anchor.Y));
+        if (nameOnly) { StackNearestOnTop(_declutter); return; }
         _declutterKept.Clear();
         const float Margin = 6;
         foreach (var t in _declutter)
@@ -286,6 +298,33 @@ public abstract partial class MgView : MinigameViewBase
     }
     private readonly List<MgNameTag> _declutter = new();
     private readonly List<Rect2> _declutterKept = new();
+
+    /// <summary>Draw order of overlapping name-only tags: <paramref name="nearestFirst"/> (sorted nearest first) is
+    /// re-ordered among the sibling positions the tags already hold, farthest first, so the nearest is drawn last (on
+    /// top). Other children of the HUD (banners, toasts placed above the tags) keep their places. No moves when in order.</summary>
+    private void StackNearestOnTop(List<MgNameTag> nearestFirst)
+    {
+        if (nearestFirst.Count < 2) return;
+        var parent = nearestFirst[0].GetParent();
+        if (parent is null) return;
+        _stack.Clear();
+        for (int i = nearestFirst.Count - 1; i >= 0; i--) if (nearestFirst[i].GetParent() == parent) _stack.Add(nearestFirst[i]);
+        _slots.Clear();
+        foreach (var t in _stack) _slots.Add(t.GetIndex());
+        _slots.Sort();
+        for (int i = 0; i < _stack.Count; i++)
+        {
+            var want = _stack[i];
+            var here = parent.GetChild(_slots[i]);
+            if (here == want) continue;
+            // swap the two (each MoveChild shifts the nodes between; the pair of moves leaves them where they were)
+            int a = _slots[i], b = want.GetIndex();
+            parent.MoveChild(want, a);
+            parent.MoveChild(here, b);
+        }
+    }
+    private readonly List<MgNameTag> _stack = new();
+    private readonly List<int> _slots = new();
 
     /// <summary>Winner reveal: confetti and sparkles stay out of a 240 x 240 px square (<paramref name="halfPx"/> = 120 design px
     /// each way) centred on every winner, seen through <paramref name="cam"/> (art review item 4).</summary>

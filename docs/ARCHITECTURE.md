@@ -155,6 +155,7 @@ Game switches (user args after `--` with the Godot executable; the exported `Par
 `--verbose`, `--ignore-focus`; harness: `--shot=PNG --shot-at=S[,S…]`, `--quit-at=S`, `--prtsc-at=S`,
 `--hostmenu-at=S`, `--blur-at=S`, `--focus-at=S`; `--autoplay` (with `--rounds N`, `--autoplay-games=a,b`,
 `--shot-dir=DIR`, `--autoplay-stay`, `--autoplay-humans=N`, `--autoplay-demo`); `--lang=zh-TW|en`;
+`--label-style=name|badge` (passed to the server as `--label-style`: sets the host setting `labelStyle` at start, for screenshots of both looks; it is saved like any setting change);
 `--seed=N` (dev only: passed to the server as `--seed N` for a fixed session seed, and seeds the broadcast director, so
 an autoplay match repeats run to run and across languages; timed TV camera choices can still drift late in a match);
 screenshot helpers from the screen modules: `--mg-end-shot=DIR`, `--menu-tab=…`, `--history-open`, `--we-hover=N`,
