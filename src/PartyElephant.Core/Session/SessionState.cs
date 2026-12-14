@@ -46,7 +46,11 @@ public sealed class PlayerState
     /// <summary>The open settings sheet no longer holds the game (timed out, skipped, host resumed or budget spent).</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool SettingsWaived { get; set; }
 
-    internal void ClearSettings() { InSettings = false; SettingsTicks = 0; SettingsWaived = false; }
+    /// <summary>Changed Graphics or Resolution during a pause of a kart game and has not pressed Ready (`gfxAdjust` / `gfxReady`).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool GfxAdjusting { get; set; }
+
+    /// <summary>A dropped or restored phone: its settings sheet is closed and its graphics hold is gone.</summary>
+    internal void ClearSettings() { InSettings = false; SettingsTicks = 0; SettingsWaived = false; GfxAdjusting = false; }
 
     public bool Registered => Name is not null && AvatarId is not null;
     public int TotalPoints => RoundPoints.Values.Sum();

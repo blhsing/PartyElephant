@@ -166,6 +166,18 @@ turns down while the game is paused.
 
 ![Pause while a player is in their phone settings](docs/media/en/tv-wait.jpg)
 
+**Adjusting graphics during a pause (kart games)**: while a Jingle Rally or Jingle Pop round (practice included) is
+paused for any reason, every player may open the settings and change **Graphics** or **Resolution**. Just opening the
+settings adds no wait, but whoever changes one of them must press **Ready**: after closing the settings they see the
+frozen race with the new look and a Ready card over it ("How does it look?", Change again, Ready; the settings sheet
+offers Ready too). The game resumes only when every other reason is gone and everyone who changed their graphics is
+ready, or at the latest **one minute after the first graphics change of that pause** (later changes in the same pause
+no longer hold the game). The TV lists who is still adjusting with "Not ready yet" and the time left; the other phones
+say "Waiting for … to finish adjusting their graphics" with the same countdown. The host's Resume ends the host's own
+pause but not these adjustments, and nobody can skip them; a phone that disconnects drops its hold (the disconnect
+then pauses the game as usual) and bots never hold. Outside a pause a graphics change applies at once as before; if a
+player's own settings sheet is what paused the game and they change the graphics, the same Ready rule applies.
+
 **Victory moment**: when a minigame ends, the TV stays on it for about 4 s while the winners cheer (or taunt) to
 the camera and the losers nearby grieve. In Glide Academy the camera swings round to the front of the winners.
 
@@ -246,7 +258,7 @@ Low models too. Basic draws boxy karts with blob drivers.
 (steering sensitivity, auto-accelerate, touch steering) on top. **Graphics** can be Auto, High, Standard, Low or
 Basic. Auto picks a level from a short benchmark, lands on Low on a weak or slow phone, and steps down to Low if the
 phone cannot keep up while playing. It never picks Basic: that is only a manual choice, or what a phone without WebGL 2
-gets. A change applies at once, without reloading. Opening the settings while a minigame is running (in any game, not only the kart games) **pauses the game for everyone**: the phone says so and offers
+gets. A change applies at once, without reloading (while the game is paused it holds the game until you press Ready, see "Adjusting graphics during a pause" above). Opening the settings while a minigame is running (in any game, not only the kart games) **pauses the game for everyone**: the phone says so and offers
 "Back to the game", the game resumes by itself after 60 s, and the others can choose not to wait after 15 s. The TV
 shows who it is waiting for (see the pause screen above), and phones and TV count down 3-2-1 when play resumes.
 
