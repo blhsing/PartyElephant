@@ -274,8 +274,11 @@ public abstract partial class MgView : MinigameViewBase
         foreach (var t in _declutter)
         {
             var full = t.FullRect.Grow(Margin);
+            // a collapsed tag grows back only with room to spare, so a tag at the edge of a clash does not flicker
+            // between the two (each flip restarts the shrink animation, leaving a half-width pill on screen)
+            var test = t.Collapsed ? t.FullRect.Grow(Margin + 10) : full;
             bool clash = false;
-            foreach (var k in _declutterKept) if (k.Intersects(full)) { clash = true; break; }
+            foreach (var k in _declutterKept) if (k.Intersects(test)) { clash = true; break; }
             bool collapse = clash && !(keepFull?.Invoke(t) ?? false);
             t.SetCollapsed(collapse);
             _declutterKept.Add(collapse ? t.BadgeRect.Grow(Margin) : full);

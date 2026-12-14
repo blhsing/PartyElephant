@@ -165,6 +165,23 @@ public partial class MgNameTag : Control
         }
     }
 
+    /// <summary>The longest start of <paramref name="text"/> (whole grapheme clusters: an emoji is never split) at most
+    /// <paramref name="width"/> wide.</summary>
+    private static string FitPrefix(Font font, string text, int size, float width)
+    {
+        if (width <= 0) return "";
+        if (font.GetStringSize(text, HorizontalAlignment.Left, -1, size).X <= width) return text;
+        var e = System.Globalization.StringInfo.GetTextElementEnumerator(text);
+        int end = 0;
+        while (e.MoveNext())
+        {
+            int next = e.ElementIndex + e.GetTextElement().Length;
+            if (font.GetStringSize(text[..next], HorizontalAlignment.Left, -1, size).X > width) break;
+            end = next;
+        }
+        return text[..end];
+    }
+
     public override void _Draw()
     {
         var font = Mg.NameFont;
@@ -190,17 +207,22 @@ public partial class MgNameTag : Control
         // the player's badge (shape + slot colour + tag), pinned over the left end of the tag (left out on name-only tags)
         if (Marker)
             MgBadge.Draw(this, new Vector2(h / 2, h / 2), ms * 0.5f, Slot, 1, slot, Dimmed, 0, ink);
-        // name (fades out while the tag shrinks to its badge)
-        float fade = 1 - Mathf.Clamp(_k * 2.2f, 0, 1);
+        // name and lives: while the tag shrinks to its badge (or grows back) the lives stay pinned right as long as they clear
+        // the badge, and the name shows as much of itself as the pill has room for, fading on the way (never an empty pill)
+        float fade = 1 - Mathf.Clamp(_k, 0, 1);
+        float left = Marker ? ms + 10 : TextSize * 0.55f;
+        bool pips = Pips >= 0 && !LifeFill && fade > 0.01f;
+        float px = _size.X - TextSize * 0.4f - MaxPips * TextSize * 0.62f + TextSize * 0.3f;
+        if (pips && _k > 0.001f && px - TextSize * 0.3f < left - 6) pips = false;
         if (fade > 0.01f && PlayerName.Length > 0)
         {
-            float x = Marker ? ms + 10 : TextSize * 0.55f;
             float baseY = h / 2 + font.GetAscent(_nameSize) - font.GetHeight(_nameSize) / 2;
-            DrawString(font, new Vector2(x, baseY), PlayerName, HorizontalAlignment.Left, -1, _nameSize, new Color(ink, fade));
+            float room = (pips ? px - TextSize * 0.3f - 4 : _size.X - TextSize * 0.4f) - left;
+            string shown = _k > 0.001f ? FitPrefix(font, PlayerName, _nameSize, room) : PlayerName;
+            if (shown.Length > 0) DrawString(font, new Vector2(left, baseY), shown, HorizontalAlignment.Left, -1, _nameSize, new Color(ink, fade));
         }
-        if (Pips >= 0 && !LifeFill && fade > 0.01f)
+        if (pips)
         {
-            float px = _size.X - TextSize * 0.4f - MaxPips * TextSize * 0.62f + TextSize * 0.3f;
             for (int i = 0; i < MaxPips; i++)
             {
                 var c = new Vector2(px + i * TextSize * 0.62f, h / 2);

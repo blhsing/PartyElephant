@@ -84,7 +84,7 @@ export function slotInfo(n) {
  *  line, the widest the text may be. The TV's BadgeText (game/src/Ui/PlayerTags.cs) uses the same proportions. */
 const TAG_LAYOUT = {
   circle: { cjk: 31, two: 25, one: 29, cy: 32, w: 43 },
-  triangle: { cjk: 23.5, two: 18.5, one: 22, cy: 39, w: 30 },
+  triangle: { cjk: 25, two: 19.5, one: 23.5, cy: 40, w: 31 },
   square: { cjk: 30, two: 25, one: 29, cy: 32, w: 42 },
   diamond: { cjk: 26, two: 22, one: 25, cy: 32, w: 34 },
   star: { cjk: 26, two: 21, one: 24, cy: 34.5, w: 36 },

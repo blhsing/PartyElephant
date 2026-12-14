@@ -54,11 +54,11 @@ public static class PlayerTags
 public static class BadgeText
 {
     //                                        circle triangle square diamond star  heart
-    private static readonly float[] Cjk    = [1.20f, 0.95f, 1.16f, 1.00f, 1.00f, 1.05f];
-    private static readonly float[] Two    = [0.95f, 0.74f, 0.95f, 0.84f, 0.82f, 0.86f];
-    private static readonly float[] One    = [1.12f, 0.86f, 1.10f, 0.96f, 0.92f, 0.98f];
-    private static readonly float[] Dy     = [0f, 0.22f, 0f, 0f, 0.07f, -0.08f];
-    private static readonly float[] MaxW   = [1.66f, 1.16f, 1.60f, 1.30f, 1.40f, 1.44f];
+    private static readonly float[] Cjk    = [1.20f, 1.02f, 1.16f, 1.00f, 1.00f, 1.05f];
+    private static readonly float[] Two    = [0.95f, 0.78f, 0.95f, 0.84f, 0.82f, 0.86f];
+    private static readonly float[] One    = [1.12f, 0.92f, 1.10f, 0.96f, 0.92f, 0.98f];
+    private static readonly float[] Dy     = [0f, 0.25f, 0f, 0f, 0.07f, -0.08f];
+    private static readonly float[] MaxW   = [1.66f, 1.22f, 1.60f, 1.30f, 1.40f, 1.44f];
 
     private static float Factor(int shape, string text)
     {
