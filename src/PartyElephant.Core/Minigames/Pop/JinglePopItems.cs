@@ -456,7 +456,15 @@ public partial class JinglePop
                 {
                     var o = _k[t];
                     float dx = k.X - o.X, dz = k.Z - o.Z, d = MathF.Sqrt(dx * dx + dz * dz);
-                    if (d > 1.2f && !o.B.Tumbling) { o.Vx += dx / d * TowReel * Dt; o.Vz += dz / d * TowReel * Dt; }
+                    if (d > 1.2f && !o.B.Tumbling)
+                    {
+                        // pulled up to a closing speed of TowReelMax (fast enough to meet within the second, not so fast that it flies past)
+                        float ux = dx / d, uz = dz / d, vc = o.Vx * ux + o.Vz * uz;
+                        float add = MathF.Min(TowReel * Dt, MathF.Max(0f, TowReelMax - vc));
+                        // the rope keeps it on the line to the tower: its sideways drift dies away
+                        float px = o.Vx - ux * vc, pz = o.Vz - uz * vc;
+                        o.Vx += ux * add - px * 0.15f; o.Vz += uz * add - pz * 0.15f;
+                    }
                 }
                 else EndTow(i);
             }

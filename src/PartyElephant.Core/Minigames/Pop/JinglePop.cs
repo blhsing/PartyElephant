@@ -96,7 +96,7 @@ public partial class JinglePop : SimBase, IKartGround
     public const float BumpRestitution = KartContact.Restitution;
     public const float GremlinTop = 27f, GremlinAcc = 17f, GremlinYaw = 3.3f;
     /// <summary>Tow Hook: pull on the hooked rival toward the tower (m/s2).</summary>
-    public const float TowReel = 45f;
+    public const float TowReel = 45f, TowReelMax = 16f;
 
     public PopOptions Options { get; set; } = new();
 
@@ -301,6 +301,10 @@ public partial class JinglePop : SimBase, IKartGround
     public bool DebugGremlinDashing(int playerId) => _k[Index[playerId]].DashTicks > 0;
     public void DebugTalentCooldown(int playerId, int ticks) => _k[Index[playerId]].TalentCd = ticks;
     public void DebugSetTalent(int playerId, string talent) => _k[Index[playerId]].Talent = Math.Max(0, Array.IndexOf(PopTalents.Ids, talent));
+    /// <summary>Test only: the player id a Group Hug steers this kart toward (-1 none: free, or a lone rival that wobbles).</summary>
+    public int DebugHugPartner(int playerId) { int i = Index[playerId]; if (_k[i].Love <= 0) return -1; int j = HugPartner(i); return j >= 0 ? P[j].PlayerId : -1; }
+    /// <summary>Test only: the Group Hug on this kart (the caster's player id, -1 none) and whether a Tow Hook holds it.</summary>
+    public (int HugBy, bool Towed) DebugTalentState(int playerId) { var k = _k[Index[playerId]]; return (k.Love > 0 && k.HugBy >= 0 ? P[k.HugBy].PlayerId : -1, k.TowedBy >= 0); }
     public bool DebugHit(int victim, int attacker, int cause, bool reflectable = true) => Hit(Index[victim], attacker < 0 ? -1 : Index[attacker], cause, reflectable);
     public void DebugSteal(int attacker, int victim, int how) => Steal(Index[attacker], Index[victim], how);
     public void DebugMakeGremlin(int playerId, float x, float z)
