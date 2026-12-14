@@ -3,7 +3,8 @@ namespace PartyElephant.Core.Broadcast;
 /// <summary>
 /// Checked template lines (plan 4.8): the start, finish and every play-by-play call are too important to leave to a
 /// model, so they use these with the name filled in. Also the fallback bank when no server is reachable.
-/// Keys are <c>game.kind</c> or <c>*.kind</c>. Chinese lines hold no Latin letters or digits; {name} is the player.
+/// Keys are <c>game.kind</c> or <c>*.kind</c>. Chinese lines hold no Latin letters or digits; {name} is the player, {item} the item or
+/// talent of a good play (<c>play.*</c>, <see cref="PlayJudge"/>; every play kind also has lines without {item}, used when the name is unknown).
 /// Kinds used by the director besides event kinds: start, winner, idle (a tip in quiet moments), react (the colour
 /// host's one-clause answer to a big moment) and interrupt (said when play-by-play cuts banter).
 /// </summary>
@@ -50,6 +51,7 @@ public static class TemplateLines
         ["rally.boost"] = ["{name}漂移加速！噴出火花！", "{name}一個漂亮的甩尾，加速衝出去！"],
         ["rally.lap"] = ["{name}又跑完一圈了！", "{name}過線，繼續往前衝！"],
         ["rally.lastLap"] = ["最後一圈了！{name}衝進最後一圈！", "最後一圈！大家拚了！"],
+        ["rally.lightsOn"] = ["太陽下山，路燈都亮了！最後一圈變成夜間賽！", "燈亮了！{name}領頭衝進夜色裡！", "天黑了，最後一圈在燈光下決勝負！"],
         ["rally.finish"] = ["{name}衝過終點線了！", "{name}完賽！太精彩了！", "終點線到了，{name}跑完全程！"],
         ["rally.lastCall"] = ["有人衝過終點了！倒數開始，大家快追！", "第一名衝線！其他人還剩三十秒！"],
         ["rally.fell"] = ["{name}飛出賽道了！等小精靈接回來！", "啊！{name}掉下去了！好可惜！", "{name}衝過頭掉出去了！"],
@@ -84,6 +86,26 @@ public static class TemplateLines
         ["*.review.steal"] = ["這一搶來得又快又準。", "下手很俐落，對手根本來不及反應。"],
         ["*.review.pop"] = ["氣球一個接一個，真的是防不勝防。", "這個爆破的位置抓得太好了。"],
         ["*.review.finish"] = ["這個衝線真的是差一點點。", "最後的直線全力衝刺，值得掌聲。"],
+        // good use of items and talents (PlayJudge): the play-by-play call names the player and the item; the colour host may review it; a waste is teased lightly
+        ["*.play.far"] = ["{name}的{item}從老遠丟過來，正中目標！", "超遠距離！{name}這發{item}神準！", "{name}隔著半個雪花球，{item}直接命中！", "哇！{name}遠遠一發{item}，打中了！", "{name}超遠距離狙擊成功！準到不行！"],
+        ["*.play.leader"] = ["{name}的{item}直接打中第一名！", "瞄準龍頭！{name}這發{item}打得好！", "{name}專挑老大下手，{item}命中！", "第一名也躲不掉！{name}出手命中！"],
+        ["*.play.finish"] = ["{name}一發{item}，戳破最後一顆氣球！", "收尾！{name}用{item}送對手出局！", "{name}的{item}補上最後一擊！", "最後一顆也破了！{name}漂亮收掉！"],
+        ["*.play.multi"] = ["一石二鳥！{name}的{item}一次爆好幾顆！", "{name}的{item}連中好幾個，賺翻了！", "{name}一次戳破好幾顆！氣球啪啪啪！", "全中！{name}這個{item}太划算了！"],
+        ["*.play.save"] = ["{name}的{item}剛好擋下來！好險！", "時機超準！{name}一開{item}就擋掉攻擊！", "差一點點！{name}用{item}及時保住氣球！", "{name}擋下來了！反應超快！"],
+        ["*.play.reflect"] = ["{name}的{item}把攻擊原封不動彈回去！", "反彈成功！{name}讓對手自己吃下去！", "{name}借力使力，彈回去打中了！", "鏡子一照，{name}把攻擊還給你！"],
+        ["*.play.talent"] = ["{name}的{item}用得太漂亮，馬上有收穫！", "{name}一開{item}就得手！", "好時機！{name}的{item}立刻見效！", "{name}的絕招一出，馬上就賺到！"],
+        ["*.play.ram"] = ["{name}開了{item}直接撞過去，搶到氣球！", "{name}的{item}衝刺一撞，氣球到手！", "加速撞人！{name}一口氣搶過來！"],
+        ["*.play.escape"] = ["{name}一開{item}就甩掉追兵！", "追不到啦！{name}靠{item}溜走了！", "{name}腳底抹油，{item}一開就跑遠了！", "漂亮脫身！{name}把後面的人甩開了！"],
+        ["*.play.waste"] = ["{name}的{item}飛去哪了？寄給聖誕老公公喔？", "{name}這發{item}，只有空氣受傷。", "沒關係啦{name}，就當放煙火慶祝！", "{name}，下次瞄準一點，禮物才送得到！", "{name}的{item}打到雪花，雪人也嚇一跳！"],
+        ["*.review.play.far"] = ["這個距離還打得中，手感真的燙。", "出手前先看準路線，難怪丟得這麼準。", "距離這麼遠，對手根本沒想到。"],
+        ["*.review.play.leader"] = ["打第一名最划算，排名馬上洗牌。", "專挑老大下手，這個戰術很聰明。", "龍頭被打，後面的人都在偷笑。"],
+        ["*.review.play.finish"] = ["最後一顆最難打，他一發就收掉。", "看準對手只剩一顆才出手，很冷靜。", "收尾收得乾淨俐落。"],
+        ["*.review.play.multi"] = ["大家擠在一起，就是道具最好的目標。", "一個道具賺好幾顆，這筆生意太划算。", "人多的地方丟下去，準沒錯。"],
+        ["*.review.play.save"] = ["晚一秒就來不及了，反應真快。", "等攻擊來了才出手，這個判斷很老練。", "防守也是一門學問，這下學到了。"],
+        ["*.review.play.reflect"] = ["對手大概還搞不清楚發生什麼事。", "反彈的時機抓得剛剛好，太高明了。", "自己丟出去的自己吃回來，好尷尬。"],
+        ["*.review.play.talent"] = ["絕招不是亂開，要等對的時機。", "這個絕招配這個時機，剛剛好。", "算準了才出手，這次用得很值得。"],
+        ["*.review.play.ram"] = ["加速撞人最直接，氣球就這樣搶來了。", "看準對手才加速，不是亂衝。"],
+        ["*.review.play.escape"] = ["被追的時候加速最有用，聰明。", "追的人只能在後面乾瞪眼了。", "逃得好，保住氣球比什麼都重要。"],
         ["*.interrupt"] = ["等等！", "哇！", "快看！"],
         ["*.idle"] = ["各位加油喔，好戲還在後面！", "大家玩得開心嗎？"],
     };
@@ -129,6 +151,7 @@ public static class TemplateLines
         ["rally.boost"] = ["{name} drifts and the sparks fly!", "A beautiful slide, and {name} rockets out of the corner!"],
         ["rally.lap"] = ["{name} finishes another lap!", "{name} crosses the line and keeps going!"],
         ["rally.lastLap"] = ["Final lap! {name} starts it now!", "Last lap, everyone, give it all!"],
+        ["rally.lightsOn"] = ["The sun is down and the lamps are on, the final lap is a night race!", "Lights on! {name} leads the way into the dark!", "Night falls on the track, it's the final lap under the lights!"],
         ["rally.finish"] = ["{name} crosses the finish line!", "{name} is home! What a race!", "The flag falls for {name}!"],
         ["rally.lastCall"] = ["Someone is over the line! The countdown is on, chase!", "First across! Everyone else has thirty seconds!"],
         ["rally.fell"] = ["{name} flies off the track! The elves are coming!", "Oh! {name} has fallen off! So close!", "{name} overcooks it and drops off the edge!"],
@@ -162,6 +185,25 @@ public static class TemplateLines
         ["*.review.steal"] = ["A quick and clean steal.", "Neat work, and nobody had time to react."],
         ["*.review.pop"] = ["Balloon after balloon, hard to defend against.", "Great position for that pop."],
         ["*.review.finish"] = ["That finish really was close.", "A full-on sprint to the line, well worth the applause."],
+        ["*.play.far"] = ["{name} lands the {item} from way downtown!", "What a shot! {name}'s {item} from distance!", "{name} picks them off from across the globe with the {item}!", "Long range, dead on target! Brilliant from {name}!"],
+        ["*.play.leader"] = ["{name} hits the leader with the {item}!", "Straight at the top! {name}'s {item} connects!", "{name} takes aim at first place, and the {item} lands!", "Nobody is safe up front! {name} tags the leader!"],
+        ["*.play.finish"] = ["{name} pops the last balloon with the {item}!", "That's the finisher! {name}'s {item} knocks them out!", "{name} seals it with the {item}!", "Last balloon gone! {name} finishes the job!"],
+        ["*.play.multi"] = ["Two for one! {name}'s {item} pops a whole bunch!", "{name} catches a crowd with the {item}!", "Pop, pop, pop! {name} hits several at once!", "What a haul! {name}'s {item} takes out a cluster!"],
+        ["*.play.save"] = ["{name}'s {item} goes up just in time!", "Saved! {name} blocks it with the {item}!", "Perfect timing! The {item} saves {name}'s balloons!", "Blocked! {name} saw that one coming!"],
+        ["*.play.reflect"] = ["{name}'s {item} sends it straight back!", "Return to sender! {name} bounces it with the {item}!", "{name} turns the attack around, beautiful!", "Reflected! A taste of their own medicine from {name}!"],
+        ["*.play.talent"] = ["{name} uses {item} and it pays off right away!", "Great call! {name}'s {item} does the trick!", "{name} fires off {item} and cashes in!", "{name}'s talent comes good at once!"],
+        ["*.play.ram"] = ["{name} hits the {item} and rams a balloon away!", "Boost and bash! {name}'s {item} grabs a balloon!", "{name} charges in and snatches one!"],
+        ["*.play.escape"] = ["{name} hits the {item} and leaves the chaser behind!", "Catch me if you can! {name} escapes with the {item}!", "{name} slips away with the {item}, so long!", "Clean getaway! {name} shakes off the pursuit!"],
+        ["*.play.waste"] = ["Where did {name}'s {item} go? Special delivery to the North Pole.", "{name}'s {item} only hit thin air. The air is fine, thanks.", "Don't worry {name}, call it a festive warning shot.", "{name}, aim a little closer, those presents need delivering!", "{name}'s {item} hit a snowflake. The snowman is shaken."],
+        ["*.review.play.far"] = ["From that distance? That's a proper throwing arm.", "Lined it up early, and the range did not matter.", "The target never expected it from that far out."],
+        ["*.review.play.leader"] = ["Hitting the leader is the smartest shot there is.", "Shake up the top, and everyone else gains.", "The leader's balloons are the prize, and they know it."],
+        ["*.review.play.finish"] = ["Saved it for the last balloon, ice cool.", "Waited for the right moment and closed it out.", "A clean finish, no hesitation at all."],
+        ["*.review.play.multi"] = ["Never bunch up when items are flying around.", "One item, several balloons, that's good business.", "Aim for the crowd and something always pops."],
+        ["*.review.play.save"] = ["A second later and that balloon was gone.", "Waited for the attack, then defended, very calm.", "Defence wins games, and that was textbook."],
+        ["*.review.play.reflect"] = ["The thrower is still wondering what just happened.", "Perfect timing on the bounce back.", "Throw it at a mirror and that's what you get."],
+        ["*.review.play.talent"] = ["Talents are all about timing, and that was spot on.", "Right talent, right moment.", "Saved it for the right chance, and it paid off."],
+        ["*.review.play.ram"] = ["Boost straight into them, the simplest plan works.", "Picked the target first, then hit the gas."],
+        ["*.review.play.escape"] = ["Using it to get away was the smart move.", "The chaser is left in a cloud of snow.", "Keeping your balloons is half the game."],
         ["*.interrupt"] = ["Hold on!", "Wow!", "Look!"],
         ["*.idle"] = ["Keep going everyone, the best is yet to come!", "Everyone having fun?"],
     };

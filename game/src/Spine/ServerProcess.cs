@@ -59,6 +59,7 @@ public sealed class ServerProcess
         if (Args.Has("pop-itemtest")) a.Add("--pop-itemtest");
         if (Args.Int("seed") is { } seed) { a.Add("--seed"); a.Add(seed.ToString()); }
         if (Args.Value("label-style") is { } ls) { a.Add("--label-style"); a.Add(ls); }
+        if (Args.Value("rally-time") is { } rt) { a.Add("--rally-time"); a.Add(rt); }
         return a;
     }
 

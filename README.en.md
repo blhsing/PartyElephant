@@ -145,7 +145,7 @@ network, copy the screen, and quit. Opening it during a game pauses the game. Th
 - **Settings** (changeable at any time, also mid-game; every change is announced on the TV and recorded), on three
   pages that each fit on one screen without scrolling, with Reset to defaults beside the page tabs:
   - **Game**: minigames and number of rounds, optional time limit (abort the current game or let it finish), Jingle
-    Rally options, white elephant on or off, steal limit and whether it counts per player or per gift, jump-in
+    Rally options (laps, **Time of day**: Random, Day, Sunset run or Night, split screen), white elephant on or off, steal limit and whether it counts per player or per gift, jump-in
     countdown, and bots (total players and skill).
   - **Display & sound**: language, fullscreen, **Player labels** (Name only or Badge + name), music, sound effects,
     live commentary and crowd noise, lowering music and sound while the hosts speak (on by default), and the hotspot name and password.
@@ -376,7 +376,7 @@ Players rank in reverse order of falling off.
 ![Jingle Rally on Santa's Workshop Run: the chase cam on a lead change on lap 2, with name labels over both karts, a LEAD CHANGE lower third and inset, the standings tower on the left and the minimap of tagged badges on the right](docs/media/en/rally-race.jpg)
 
 A 3D kart race for up to 36 players, two to five laps (three by default) of **Santa's Workshop Run** or **Toyland
-Circuit**, by day or by night, sometimes mirrored. There are six festive cars with different speed, acceleration,
+Circuit**, by day, by night or as a sunset run, sometimes mirrored. There are six festive cars with different speed, acceleration,
 grip, weight and drift (players drive the all-round Dasher for now; the bots use all six), each driven by the player's
 own character, who leans into the turns and cheers or sulks with the race. Drift through
 corners for a boost, take the boost pads and the jumps, and stay on the road: there are no guard rails, the snowy verge
@@ -402,6 +402,11 @@ starts on pole.
   flame. Gift and item boxes vanish when a kart takes one and come back later.
 - **Santa's flyover.** Two or three times a race Santa's sleigh flies over the track, the reindeer following one
   another round the turns like a real team, and drops presents on the road ahead; whoever picks one up gets a boost.
+- **Sunset run.** Besides plain day and night races, the light can follow the race: lap 1 is a sunny afternoon, the
+  middle laps run through the golden hour (a low orange sun, long shadows, a pink sky, warm haze), and early in the final
+  lap the sun goes down, the stars come out, and the lamps, lanterns and kart headlights switch on, so the last lap is a
+  night race. The hosts call it when the lights come on. The light follows the leader and never goes back. The host
+  setting **Time of day** picks Random (the default: day, sunset run or night with equal odds), Day, Sunset run or Night.
 - **Victory lap.** When the race is decided the winner drives on for a victory lap: the TV opens on the driver's face,
   swings around the passing car, then the director moves on before the results.
 
@@ -460,16 +465,16 @@ In the kart games the TV is a live sports broadcast rather than a fixed camera.
   duels, hunted karts with one balloon left, item hits, pops, gremlin attacks, knock-outs, the closing cocoa and the
   winner.
 - **Highlights and replays.** Overtakes, lead changes, big hits, jumps, falls, pops and steals become highlight
-  shots. The best moments are replayed in slow motion from another angle, between a snowflake-and-ribbon wipe, while
-  the race goes on in a **picture-in-picture inset** marked LIVE; the game never waits for a replay.
+  shots. The best moments are replayed from another angle, between a snowflake-and-ribbon wipe, while the race goes
+  on in a **picture-in-picture inset** marked LIVE; the game never waits for a replay. Replays run at normal speed;
+  only close calls (a pass or lead change fought wheel to wheel, a photo finish) slow down around the peak.
 - **Callouts.** A REPLAY stamp with the move, the driver and the speed, an event bug in the corner, lower thirds for
   lead changes, a last-lap lead change and the finish, a ticker of race events, the standings tower and the minimap,
   where every driver is their own tagged badge (the replay inset sits under it). In Jingle Pop the balloon list on the
   left is the ranking.
 - **Jumps.** The cameras don't ride up with a flying kart: they hold near take-off height, so the kart visibly rises
-  and drops through the frame, with a small dip as it lands. A jump replay slows down over the flight and lands at
-  full speed.
-- **The reel.** Before the results the three best moments of the race play once more in slow motion.
+  and drops through the frame, with a small dip as it lands.
+- **The reel.** Before the results the three best moments of the race play once more.
 - **Calm cuts.** A shot holds for a few seconds unless something urgent happens, and props, hills and tunnel portals
   between the camera and its kart turn see-through instead of forcing a cut. In Jingle Pop the whole picture cuts at
   most once a second, a camera rises over an obstacle rather than cutting away, and a kart that is carried back is

@@ -291,4 +291,33 @@ public class GameBroadcastLogicTests
         Assert.True(r!.IsPlayByPlay);
         Assert.Contains("小明", r.Text);
     }
+
+    [Fact]
+    public void Frame_feed_judges_a_long_range_item_hit_from_a_real_pop_frame_and_the_director_calls_it()
+    {
+        var feed = new FrameFeed { Judge = new PlayJudge("pop"), Lang = "en" };
+        static PartyElephant.Core.Minigames.PopKart K(int id, float z, int place) => new(id, 0, 0, z, 0, 10, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, 0, place);
+        JsonElement F(int t, params PartyElephant.Core.Minigames.FrameEvent[] ev) => JsonSerializer.SerializeToElement(
+            new PartyElephant.Core.Minigames.PopFrame(t, t / 60f, "snow-globe", 100, 0, 0, 0, 0, 3, 0, [K(1, 0, 3), K(2, -36, 2), K(3, 80, 1)], [], [], [], [], [], ev),
+            PartyElephant.Core.CoreJson.Options);
+        string? Name(int id) => id switch { 1 => "Ada", 2 => "Tom", _ => "Bo" };
+        int snowball = PartyElephant.Core.Minigames.PopItems.Snowball;
+        Assert.DoesNotContain(feed.Take("pop", F(100, new PartyElephant.Core.Minigames.FrameEvent(100, "itemUse", 1, snowball)), Name), e => e.IsPlay);
+        var events = feed.Take("pop", F(130, new PartyElephant.Core.Minigames.FrameEvent(130, "pop", 2, 1, 1), new PartyElephant.Core.Minigames.FrameEvent(130, "itemHit", 2, 1, 1)), Name);
+        var play = Assert.Single(events, e => e.IsPlay);
+        Assert.Equal("play.far", play.Kind);
+        Assert.Equal("Ada", play.Name);
+        Assert.Equal("Snowball", play.Item);
+        Assert.Equal(events[^1], play);                       // after the frame's own events
+
+        var v = new LineValidator("en");
+        v.SetRoster(["Ada", "Tom"]);
+        var d = new Director("en", new Random(2), v) { GameId = "pop" };
+        d.ResetGame("pop", 0);
+        foreach (var e in events) d.Push(e, 2.2);
+        var r = d.Poll(2.25, false, false);
+        Assert.NotNull(r);
+        Assert.Contains("Ada", r!.Text);
+        Assert.Contains("Snowball", r.Text);
+    }
 }

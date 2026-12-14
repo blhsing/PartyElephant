@@ -17,6 +17,7 @@ import { onGraphicsChange } from './gpucaps.js';
 import { TrackModel, mirrorTrack, SURF } from './rallytrack.js';
 import { CARS } from './rallykart.js';
 import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial } from './rallydrive.js';
+import { LIGHTS_ON } from './rallydusk.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
 
 const DATA = (id) => new URL('../data/rally/' + id + '.json', import.meta.url).href;
@@ -44,7 +45,7 @@ export function makeDrive(mg, helpers = {}) {
   const touch = new TouchSteer(76);
   const pad = { steer: 0, b: 0, accelHeld: false, brakeHeld: false };
   const st = {
-    model: null, loading: false, loadErr: null, full: null, laps: 3, mir: false, night: false,
+    model: null, loading: false, loadErr: null, full: null, laps: 3, mir: false, night: false, sunset: false, dk: null, lightsAt: -1e9,
     predictor: null, others: new OthersStream(), me: null, renderer: null, rendererWhy: '',
     destroyed: false,
     lastDraw: 0, lastHud: 0, fps: 60, frames: 0, t0: 0, pitch: 0, shown: null, lastView: 0, pending: null,
@@ -169,7 +170,7 @@ export function makeDrive(mg, helpers = {}) {
     else if (!webglOk()) why = t('rally.noWebgl');
     let r = null;
     if (!why) {
-      try { const m = await import('./rally3d.js'); r = m.createRally3D({ model, night: st.night, weak: false, avatarOf: (id) => (id < 0 ? S.you && S.you.avatarId : playerById(id)?.avatarId) || null, onLost: () => dropTo2D('context lost'), onSlow: showSlowHint }); }
+      try { const m = await import('./rally3d.js'); r = m.createRally3D({ model, night: st.night, sunset: st.sunset, weak: false, avatarOf: (id) => (id < 0 ? S.you && S.you.avatarId : playerById(id)?.avatarId) || null, onLost: () => dropTo2D('context lost'), onSlow: showSlowHint }); }
       catch (e) { console.warn('rally3d unavailable', e); why = String((e && e.message) || e).slice(0, 120); }
     }
     if (st.destroyed) { if (r) r.destroy(); return; }
@@ -212,7 +213,11 @@ export function makeDrive(mg, helpers = {}) {
       if (!v) return;
       const now = performance.now();
       st.viewCount++;
-      if (v.full) { st.full = v.full; st.laps = v.full.laps || st.laps; st.night = v.full.night; st.mir = v.full.mir; loadTrack(v.full); }
+      if (v.full) { st.full = v.full; st.laps = v.full.laps || st.laps; st.night = v.full.night; st.sunset = v.full.sunset; st.mir = v.full.mir; loadTrack(v.full); }
+      if (v.dk != null) {                    // a sunset run's light (rallydusk.js); the banner when the lamps come on (not when joining after it)
+        if (st.dk != null && st.dk < LIGHTS_ON && v.dk >= LIGHTS_ON) st.lightsAt = now;
+        st.dk = v.dk;
+      }
       if (!st.model) { st.pending = m; return; }
       if (!st.full && S.st && S.st.minigame) { /* first message was missed: ask nothing, the server resends on reconnect */ }
       st.serverMe = v.me;
@@ -332,6 +337,7 @@ export function makeDrive(mg, helpers = {}) {
     else if (sm.wr) { text = '⚠ ' + t('rally.wrongWay') + ' ⚠'; cls = 'bad'; }
     else if (now - st.giftAt < 1200) { text = t('rally.santaGift'); cls = 'good'; }
     else if (now - st.santaAt < 3000) { text = t('rally.santa'); cls = 'good'; }
+    else if (now - st.lightsAt < 3000) { text = t('rally.lightsOn'); cls = 'good'; }
     else if (now - st.flashLap < 2500 && sm.lp >= st.laps) { text = t('rally.lastLap'); cls = 'good'; }
     else if (S.phase !== 'playing' && S.fb && S.fb.hint) { text = t(S.fb.hint); cls = 'info'; }
     if (text !== banner.dataset.t) { banner.dataset.t = text; if (who != null) banner.replaceChildren(slotMarker(slotOf(who), 24), ' ' + text); else banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
@@ -444,7 +450,7 @@ export function makeDrive(mg, helpers = {}) {
     st.ownSlot = myslot;
     const roll = touchMode() ? 0 : lands.rollRad();     // the world turns back by the wheel angle: its horizon stays level with the real one
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer }, dt);
+    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk }, dt);
     drawOverlay(now, om);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

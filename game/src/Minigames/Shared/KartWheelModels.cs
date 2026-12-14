@@ -13,6 +13,8 @@ public sealed class KartWheelPart
     public bool Front, Left;
     public Vector3 Hub;
     public float Radius = 0.3f, Width = 0.2f;
+    /// <summary>How far the tyre reaches from its hub along the axle (<see cref="KartFit.SideReach"/>).</summary>
+    public float Side = 0.1f;
     public Mesh Tyre = null!;
     public Mesh? Outline;
 }
@@ -141,7 +143,7 @@ public static class KartWheelModels
             parts.Add(new KartWheelPart
             {
                 Name = key, Front = key[0] == 'F', Left = key[1] == 'L', Hub = w.Hub,
-                Radius = Math.Max(aabb.Size.Y, aabb.Size.Z) / 2f, Width = aabb.Size.X, Tyre = tyre,
+                Radius = Math.Max(aabb.Size.Y, aabb.Size.Z) / 2f, Width = aabb.Size.X, Side = KartFit.SideReach(aabb.Position.X, aabb.End.X), Tyre = tyre,
             });
         }
         var body = near.Build(out int nv);

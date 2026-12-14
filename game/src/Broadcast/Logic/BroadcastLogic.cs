@@ -187,19 +187,31 @@ public sealed class SubtitleState
 
 /// <summary>
 /// Reads the new frame events out of a minigame frame (the "ev" array every TV frame has, each event stays 20 ticks)
-/// and turns them into broadcast events, once each.
+/// and turns them into broadcast events, once each. With a <see cref="Judge"/> it also judges good use of items and
+/// talents (<see cref="PlayJudge"/>) and appends those plays (<c>play.*</c>) after the frame's own events, so they can
+/// replace the plain calls of the same moment.
 /// </summary>
 public sealed class FrameFeed
 {
     private int _last = -1;
 
-    public void Reset() => _last = -1;
+    /// <summary>Judges good plays when set (null = off).</summary>
+    public PlayJudge? Judge { get; set; }
+
+    /// <summary>The language of the item names (when <see cref="ItemName"/> has none).</summary>
+    public string Lang { get; set; } = "zh-TW";
+
+    /// <summary>The spoken name of an item or talent (game, id, talent?), e.g. from the TV's i18n; null falls back to <see cref="PlayNames"/>.</summary>
+    public Func<string, int, bool, string?>? ItemName { get; set; }
+
+    public void Reset() { _last = -1; Judge?.Reset(Judge.GameId); }
 
     public List<BroadcastEvent> Take(string gameId, JsonElement frame, Func<int, string?> nameOf)
     {
         var result = new List<BroadcastEvent>();
         if (frame.ValueKind != JsonValueKind.Object || !frame.TryGetProperty("ev", out var ev) || ev.ValueKind != JsonValueKind.Array) return result;
         int max = _last;
+        var fresh = Judge is null ? null : new List<FrameEvent>();
         foreach (var e in ev.EnumerateArray())
         {
             FrameEvent fe;
@@ -208,10 +220,41 @@ public sealed class FrameFeed
             if (fe.K is null) continue;
             if (fe.T > max) max = fe.T;
             if (fe.T <= _last) continue;
+            fresh?.Add(fe);
             if (EventFeed.From(gameId, fe, nameOf) is { } be) result.Add(be);
         }
         _last = max;
         result.Sort((a, b) => a.Tick.CompareTo(b.Tick));
+
+        if (Judge is { } judge && fresh is not null && (fresh.Count > 0 || judge.Waiting))
+        {
+            if (judge.GameId != gameId) judge.Reset(gameId);
+            fresh.Sort((a, b) => a.T.CompareTo(b.T));
+            int tick = frame.TryGetProperty("t", out var t) && t.ValueKind == JsonValueKind.Number ? t.GetInt32() : max;
+            foreach (var p in judge.Feed(fresh, tick, States(gameId, frame)))
+            {
+                string? item = p.ItemId < 0 ? null : ItemName?.Invoke(gameId, p.ItemId, p.IsTalent) ?? PlayNames.Of(Lang, gameId, p.ItemId, p.IsTalent);
+                result.Add(PlayJudge.ToEvent(gameId, p, nameOf, item));
+            }
+        }
         return result;
+    }
+
+    /// <summary>Every kart's position, heading, place and balloons from the frame's "k" array (Pop and Rally frames), by player id.</summary>
+    public static Dictionary<int, PlayState>? States(string gameId, JsonElement frame)
+    {
+        if (!frame.TryGetProperty("k", out var k) || k.ValueKind != JsonValueKind.Array) return null;
+        var d = new Dictionary<int, PlayState>();
+        static float F(JsonElement o, string n) => o.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetSingle() : 0f;
+        static int I(JsonElement o, string n, int def) => o.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number ? (int)v.GetDouble() : def;
+        foreach (var o in k.EnumerateArray())
+        {
+            if (o.ValueKind != JsonValueKind.Object || !o.TryGetProperty("id", out var idv) || idv.ValueKind != JsonValueKind.Number) continue;
+            int balloons = gameId == "pop" ? I(o, "b", 0) : -1;
+            // Pop: states 0..2 drive (3+ fall, carried, out, gremlin ...); other games: always in play
+            bool active = gameId != "pop" || (I(o, "s", 0) <= 2 && balloons > 0);
+            d[idv.GetInt32()] = new PlayState(F(o, "x"), F(o, "z"), F(o, "h"), I(o, "pl", 0), balloons, active);
+        }
+        return d;
     }
 }

@@ -146,7 +146,8 @@ public class CoreBroadcastTests
             foreach (var (l, key, text) in TemplateLines.All().Where(t => t.Lang == lang))
             {
                 bool pbp = !(key.EndsWith(".idle") || key.EndsWith(".react"));
-                var filled = text.Replace("{name}", lang == "en" ? "Tom" : "小明");
+                // {item}: the longest item name (good plays), so the length budget holds for every item
+                var filled = text.Replace("{name}", lang == "en" ? "Tom" : "小明").Replace("{item}", lang == "en" ? "Mistletoe Magnet" : "裝飾球護盾");
                 if (lang == "en") v.SetRoster(["Tom"]);
                 var r = v.Check(filled, pbp);
                 Assert.True(r.Ok, $"{lang} {key}: {filled} ({r.Reason})");
@@ -346,6 +347,32 @@ public class CoreBroadcastTests
             said.Add(d3.Poll(t, false, false)!.Text.Replace("小明", ""));
         }
         Assert.True(said.Distinct().Count() >= 2);
+    }
+
+    [Fact]
+    public void The_same_phrase_never_comes_twice_in_a_row_whatever_name_fills_it_and_tips_wait_before_coming_back()
+    {
+        for (int seed = 0; seed < 20; seed++)
+        {
+            var d = NewDirector(seed: seed, names: "小明");
+            string? last = null;
+            for (int i = 0; i < 12; i++)
+            {
+                double t = i * 4.0;
+                d.Push(Ev("fell", t, player: i + 1), t);
+                var r = d.Poll(t, false, false);
+                if (r is null) continue;
+                string phrase = System.Text.RegularExpressions.Regex.Replace(r.Text, "小明|某位玩家", "");
+                Assert.NotEqual(last, phrase);
+                last = phrase;
+            }
+        }
+        var idle = NewDirector(seed: 3);
+        idle.GameId = "rally";
+        var tips = new List<string>();
+        for (double t = 0; t < Director.IdleRepeatSeconds; t += 0.5)
+            if (idle.Poll(t, false, false) is { } r) { Assert.DoesNotContain(r.Text, tips); tips.Add(r.Text); idle.Spoken(t, 2); }
+        Assert.NotEmpty(tips);
     }
 
     [Fact]

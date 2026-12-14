@@ -5,6 +5,42 @@
 //    slip. The pool is capped (default 160 particles); emitters beyond it are dropped, so 36 racers cost the same as 6.
 import { compile } from './gl3d.js';
 
+/** The most a wheel moves away from its modelled place (m), up or down (KartFit.MaxTravel). */
+export const WHEEL_TRAVEL = 0.75;
+/**
+ * KartFit.WheelLift (game/src/Minigames/Common/Logic/KartFit.cs): the world-space height to add to a wheel so its tyre touches the ground.
+ * hubY: the posed wheel centre's height; a: its unit spin axis [x, y, z] in world space; radius: its rolling radius; groundY: the ground under the
+ * hub; n: the ground's unit normal (groundNormal); halfWidth: how far the tyre reaches from its hub along the axle (a tilted tyre rests on one
+ * edge). The pose's pitch and
+ * roll (the suspension's lean included) turn the whole car about its origin, which pushes some tyres into the road and lifts others.
+ */
+export function wheelLift(hubY, a, radius, groundY, n = [0, 1, 0], halfWidth = 0) {
+  const na = n[0] * a[0] + n[1] * a[1] + n[2] * a[2];
+  const reach = radius * Math.hypot(n[0] - na * a[0], n[1] - na * a[1], n[2] - na * a[2]) + halfWidth * Math.abs(na);
+  return Math.max(-WHEEL_TRAVEL, Math.min(WHEEL_TRAVEL, groundY - hubY + reach / Math.max(0.2, n[1])));
+}
+
+/**
+ * KartFit.GroundNormal: the ground's unit normal under a kart, fitted through contacts [[x, groundY, z], ...] (the ground under each hub, any
+ * order; a null groundY is left out). Straight up with fewer than three.
+ */
+export function groundNormal(contacts) {
+  const p = contacts.filter((c) => c[1] != null && !Number.isNaN(c[1]));
+  if (p.length < 3) return [0, 1, 0];
+  let cx = 0, cz = 0;
+  for (const c of p) { cx += c[0]; cz += c[2]; }
+  cx /= p.length; cz /= p.length;
+  p.sort((a, b) => Math.atan2(a[2] - cz, a[0] - cx) - Math.atan2(b[2] - cz, b[0] - cx));
+  let nx = 0, ny = 0, nz = 0;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length];
+    nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+  const l = Math.hypot(nx, ny, nz);
+  return ny > 1e-6 ? [nx / l, ny / l, nz / l] : [0, 1, 0];
+}
+
 export class WheelTracker {
   constructor() { this.m = new Map(); }
   /** Advance and return {spin, speed} for a kart; id -1 is the own kart. dt in seconds. */
