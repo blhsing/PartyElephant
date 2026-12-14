@@ -23,7 +23,7 @@ public partial class PopView : MgView
 {
     private sealed class K
     {
-        public int Id, Index, Seat, Car;
+        public int Id, Index, Seat, Car, Paint;
         public string Name = "";
         public bool Human;
         public PopKart A, B;
@@ -198,7 +198,8 @@ public partial class PopView : MgView
             var pk = f.K.FirstOrDefault(x => x.Id == p.Id);
             int car = pk.Id == p.Id ? pk.Car : 0;
             var k = new K { Id = p.Id, Index = i, Seat = Seat(i), Name = p.Name, Human = !p.IsBot, Car = car };
-            k.Rig = new PopKartRig(p.Id, k.Seat, p.Name, p.AvatarId, car, PopLayers.Live, _world) { Fx = _pfx, Tracks = _tracks };
+            k.Paint = pk.Id == p.Id && pk.Pa is >= 0 and < 36 ? pk.Pa : k.Seat;      // the kart paint picked before practice (body and balloons; tags keep the seat colour)
+            k.Rig = new PopKartRig(p.Id, k.Seat, p.Name, p.AvatarId, car, PopLayers.Live, _world, paint: k.Paint) { Fx = _pfx, Tracks = _tracks };
             k.Rig.BalloonLost += (pos, col, idx) => OnBalloonLost(k, pos, col);
             _list.Add(k);
             _byId[k.Id] = k;
@@ -297,7 +298,7 @@ public partial class PopView : MgView
                 if (k is null) break;
                 k.OutOrder = ++_outCounter;
                 k.Rig.OnKnockedOut();
-                _pfx.KnockOut(k.Pos + up * 1.0f, Mg.SlotColor(k.Seat));
+                _pfx.KnockOut(k.Pos + up * 1.0f, k.Rig.BalloonColor);
                 _dir.Incident(new PopIncident(PopIncidentKind.KnockOut, k.Id, q?.Id ?? -1, ToNum(k.Pos), v));
                 if (Near(k.Pos, 70)) { Mg.Sfx("player_out", -3, 1f, 0.2); Shake(0.3f); }
                 q?.Rig.OnSteal(true);
@@ -306,7 +307,7 @@ public partial class PopView : MgView
                 if (k is null || q is null) break;
                 // p = thief, q = victim: the victim's balloon flies over to the thief (its burst is suppressed)
                 _noBurst[q.Id] = Age + 0.35;
-                _pfx.StealFlight(q.Rig.BalloonWorldPos(Math.Max(0, q.Balloons)), k.Rig.BalloonWorldPos(Math.Min(3, k.Balloons)), Mg.SlotColor(q.Seat));
+                _pfx.StealFlight(q.Rig.BalloonWorldPos(Math.Max(0, q.Balloons)), k.Rig.BalloonWorldPos(Math.Min(3, k.Balloons)), q.Rig.BalloonColor);
                 k.Rig.OnSteal(true); q.Rig.OnSteal(false);
                 _dir.Incident(new PopIncident(PopIncidentKind.Steal, k.Id, q.Id, ToNum(k.Pos), v));
                 if (Near(k.Pos, 70)) Mg.Sfx("steal_whoosh", -4, 1f, 0.2);
@@ -326,13 +327,23 @@ public partial class PopView : MgView
                 if (k is null) break;
                 k.Rig.OnItemUse();
                 _dir.Incident(new PopIncident(PopIncidentKind.ItemUse, k.Id, -1, ToNum(k.Pos), 100 + v));
-                if (Near(k.Pos, 70)) TalentSfx((int)v);
+                if (Near(k.Pos, 70)) KartTalentFx.TalentSfx((int)v);
                 if ((int)v == 1) Fx.Sparks(k.Pos + up * 1.6f, new Color("FF6F91"), 10, 2.5f, 0.2f, 0.7f);          // group hug: a ring of pink sparkles
                 else if ((int)v == 4) Fx.Puff(k.Pos + up * 1.0f, 1.8f, 8, new Color(0.36f, 0.34f, 0.34f));   // soot cloud: one grey puff that thins out, not a wall
                 break;
             case "tow":
+                // the hook flies out and bites: the tether is drawn while the frame says the tower holds it (PopView.Talents.cs)
                 if (k is null || q is null) break;
-                _pfx.StealFlight(k.Pos + up * 0.8f, q.Pos + up * 0.8f, Mg.Gold);
+                TowThrown(k.Id);
+                Fx.Sparks(q.Pos + up * 0.8f, Mg.Gold, 8, 3f, 0.16f, 0.4f);
+                if (Near(k.Pos, 80)) Mg.Sfx("trapdoor_clunk", -6, 1.3f, 0.15);
+                break;
+            case "hugBump":
+                // two group-hug victims knocked into each other: a small puff and a boing between them
+                if (k is null || q is null) break;
+                { var mid = (k.Pos + q.Pos) / 2 + up * 0.7f; Fx.Puff(mid, 0.8f, 5, new Color("FFD6E2")); Fx.Sparks(mid, new Color("FF6F91"), 6, 2.5f, 0.16f, 0.5f); }
+                k.Rig.OnBlocked(); q.Rig.OnBlocked();
+                if (Near(k.Pos, 70)) Mg.Sfx("boing", -7, 1.2f, 0.15);
                 break;
             case "switch":
                 if (k is null || q is null) break;
@@ -346,7 +357,7 @@ public partial class PopView : MgView
                 break;
             case "inflate":
                 if (k is null) break;
-                Fx.Sparks(k.Rig.BalloonWorldPos(Math.Max(0, k.Balloons - 1)), Mg.SlotColor(k.Seat), 8, 2f, 0.2f, 0.5f);
+                Fx.Sparks(k.Rig.BalloonWorldPos(Math.Max(0, k.Balloons - 1)), k.Rig.BalloonColor, 8, 2f, 0.2f, 0.5f);
                 if (Near(k.Pos, 70)) Mg.Sfx("ui_join_pop", -6, 1f, 0.2);
                 break;
             case "itemHit":
@@ -418,17 +429,6 @@ public partial class PopView : MgView
         Mg.Sfx(id, db, pitch, 0.12);
     }
 
-    /// <summary>The sound of a talent (PopTalents order).</summary>
-    private static void TalentSfx(int talent)
-    {
-        var (id, db, pitch) = talent switch
-        {
-            0 => ("speed_up", -6f, 1.25f), 1 => ("cheer_small", -8f, 1.1f), 2 => ("danger_freeze", -6f, 1f), 3 => ("glider_out", -6f, 0.8f),
-            4 => ("crowd_ooh", -12f, 0.9f), 5 => ("steal_whoosh", -6f, 1.2f), _ => ("dash_whoosh", -6f, 1f),
-        };
-        Mg.Sfx(id, db, pitch, 0.12);
-    }
-
     private void MakeCallout(in PopEv pev, K? k, K? q)
     {
         if (Practice) return;
@@ -488,6 +488,7 @@ public partial class PopView : MgView
             HlPipCamera(dt);
         }
         PoseKarts(dt);
+        UpdateTethers(dt);
         UpdateHud(f, order, started);
         _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended && !ItFeaturing);   // an item play-test step keeps the camera
         _santa?.Fade(Cams(), Subjects(), dt);

@@ -71,7 +71,7 @@ public sealed class MomentTracker
         foreach (var p in humans.Where(p => !_known.Contains(p.Id) && p.Connected))
         {
             _known.Add(p.Id);
-            if (allowed && s.Phase is Phase.Lobby or Phase.Practice) { _joinPending.Add(p.Name); if (double.IsNaN(_joinSince)) _joinSince = now; }
+            if (allowed && s.Phase is Phase.Lobby or Phase.Pick or Phase.Practice) { _joinPending.Add(p.Name); if (double.IsNaN(_joinSince)) _joinSince = now; }
         }
         if (_joinPending.Count > 0 && allowed && (now - _joinSince >= JoinSettle || _joinPending.Count >= 3) && now - _lastWelcome >= WelcomeGap)
         {

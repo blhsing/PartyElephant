@@ -198,20 +198,8 @@ public sealed partial class PopProjectileLayer : Node3D
             }
             case 9:
             {
-                // an ice rink: clear ice with the natural outline (within 9 % of the sim's 7.5 m) and a feathered frost rim instead of a white ring
-                var d = Mi(s.Node, PopIceShapes.Patch(PopIceShapes.RinkSeed, new Color(0.72f, 0.88f, 1f, 0.82f), new Color(0.93f, 0.97f, 1f, 0.95f), 0.12f), M("rink", () =>
-                {
-                    var m = NearFade((StandardMaterial3D)PbrLib.Mat("frozenPondIcePlate", world: true).Duplicate());
-                    m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.AlbedoColor = Colors.White; m.VertexColorUseAsAlbedo = true; m.VertexColorIsSrgb = true; m.Roughness = 0.04f;
-                    m.CullMode = BaseMaterial3D.CullModeEnum.Disabled; return m;
-                }));
-                d.Scale = new Vector3(7.5f, 1f, 7.5f);
-                // the feathered frost rim on top (untextured white: the ice photo under it is too dark to frost)
-                var rim = Mi(s.Node, PopIceShapes.Patch(PopIceShapes.RinkSeed, new Color(1f, 1f, 1f, 0f), new Color(0.93f, 0.97f, 1f, 0.9f), 0.12f), M("rinkfrost", () =>
-                {
-                    var m = Std(Colors.White, 0.6f, vertex: true); m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.CullMode = BaseMaterial3D.CullModeEnum.Disabled; m.VertexColorIsSrgb = true; return m;
-                }), new Vector3(0, 0.012f, 0));
-                rim.Scale = new Vector3(7.5f, 1f, 7.5f);
+                // an ice rink: clear ice with the natural outline (within 9 % of the sim's 7.5 m) and a feathered frost rim (KartTalentFx.Rink, shared with Jingle Rally)
+                var (d, rim) = KartTalentFx.Rink(s.Node, _layer, 7.5f);
                 s.Parts = [d, rim];
                 break;
             }

@@ -24,6 +24,8 @@ public sealed class PopKartRig
     public Node3D Root { get; }
     public int Id { get; }
     public int Seat { get; }
+    /// <summary>Kart paint (KartPaints index 0..35): the body, balloons and gremlin colour. The seat stays the identity (name tag).</summary>
+    public int KartPaint { get; }
     public string PlayerName { get; }
     public uint Layer { get; }
     /// <summary>Optional effects sink for dust, gremlin trails and knock-out smoke (the view sets it; null = none).</summary>
@@ -87,21 +89,23 @@ public sealed class PopKartRig
 
     private static readonly Dictionary<string, Material> MatCache = new();
 
-    public PopKartRig(int id, int seat, string name, string avatarId, int car, uint layer, Node3D parent, bool withAvatar = true)
+    public PopKartRig(int id, int seat, string name, string avatarId, int car, uint layer, Node3D parent, bool withAvatar = true, int paint = -1)
     {
         Id = id; Seat = seat; PlayerName = name; Layer = layer; _parent = parent;
-        BalloonColor = Mg.SlotColor(seat);
+        if (paint < 0) paint = seat;      // the kart paint (KartPaints, picked before practice): body, balloons and gremlin; the name tag keeps the seat
+        KartPaint = paint;
+        BalloonColor = Mg.SlotColor(paint);
         var wm = KartWheelModels.Get(car);
         _model = wm;
         Root = new Node3D { Name = "PopKart" + id + (layer == PopLayers.Replay ? "_r" : "") };
-        var paint = Mg.Mat("pop_kart");
+        var paintMat = Mg.Mat("pop_kart");
         void InitParams(MeshInstance3D mi)
         {
-            mi.SetInstanceShaderParameter("color", Mg.SlotColor(seat));
-            mi.SetInstanceShaderParameter("color2", Mg.SlotColor2(seat));
-            mi.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(seat));
+            mi.SetInstanceShaderParameter("color", Mg.SlotColor(paint));
+            mi.SetInstanceShaderParameter("color2", Mg.SlotColor2(paint));
+            mi.SetInstanceShaderParameter("pattern", (float)Mg.SlotTone(paint));
         }
-        _body = new MeshInstance3D { Name = "Body", Mesh = _model.Far, MaterialOverride = _model.NeedsOverride ? paint : null, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _body = new MeshInstance3D { Name = "Body", Mesh = _model.Far, MaterialOverride = _model.NeedsOverride ? paintMat : null, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         InitParams(_body);
         Root.AddChild(_body);
         var hullMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color("3A2348") };
@@ -110,8 +114,8 @@ public sealed class PopKartRig
             _hullMi = new MeshInstance3D { Name = "Hull", Mesh = _model.Outline, MaterialOverride = hullMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             _body.AddChild(_hullMi);
         }
-        _wheels = new PopWheelRig(Root, wm, paint, hullMat, car, InitParams);
-        _grem = new PopGremlinVisual(Mg.SlotColor(seat), Mg.SlotColor2(seat), Mg.SlotTone(seat), layer) { Visible = false };
+        _wheels = new PopWheelRig(Root, wm, paintMat, hullMat, car, InitParams);
+        _grem = new PopGremlinVisual(Mg.SlotColor(paint), Mg.SlotColor2(paint), Mg.SlotTone(paint), layer) { Visible = false };
         Root.AddChild(_grem);
         if (withAvatar)
         {
@@ -553,39 +557,9 @@ public sealed class PopKartRig
         return Add(new MeshInstance3D { Name = name, Mesh = new TorusMesh { InnerRadius = 0.94f, OuterRadius = 1f, Rings = 40, RingSegments = 4 }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
-    private MeshInstance3D MakeHearts()
-    {
-        var m = new MgMesh();
-        var pink = new Color("FF4F7B");
-        for (int i = 0; i < 3; i++)
-        {
-            float a = i * Mathf.Tau / 3;
-            var c = new Vector3(Mathf.Sin(a) * 0.75f, 0.1f * i, Mathf.Cos(a) * 0.75f);
-            var side = new Vector3(Mathf.Cos(a), 0, -Mathf.Sin(a)) * 0.075f;
-            m.Sphere(0.09f, c + side + new Vector3(0, 0.05f, 0), pink, null, 10);
-            m.Sphere(0.09f, c - side + new Vector3(0, 0.05f, 0), pink, null, 10);
-            m.Cyl(0.15f, 0.0f, 0.2f, c - new Vector3(0, 0.07f, 0), pink, 10);
-        }
-        var mat = (StandardMaterial3D)Shared("hearts", () => new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.35f, EmissionEnabled = true, Emission = new Color("FF6F91"), EmissionEnergyMultiplier = 0.5f });
-        return Add(new MeshInstance3D { Name = "Hearts", Mesh = m.Build(), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-    }
-
-    private MeshInstance3D MakeSoot()
-    {
-        // a few loose grey puffs around the driver: thin (a third opaque), so the kart and its balloons still show through
-        var m = new MgMesh();
-        for (int i = 0; i < 6; i++)
-        {
-            float a = i * Mathf.Tau / 6 + (i % 2) * 0.3f;
-            m.Sphere(0.32f + 0.08f * (i % 3), new Vector3(Mathf.Sin(a) * 0.9f, 0.25f * (i % 3) - 0.1f, Mathf.Cos(a) * 0.9f), new Color(0.24f, 0.22f, 0.22f), null, 10);
-        }
-        var mat = (StandardMaterial3D)Shared("soot", () => new StandardMaterial3D
-        {
-            VertexColorUseAsAlbedo = true, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            AlbedoColor = new Color(1, 1, 1, 0.3f), DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-        });
-        return Add(new MeshInstance3D { Name = "Soot", Mesh = m.Build(), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-    }
+    /// <summary>Group Hug hearts and the soot cloud: the shared talent pieces (KartTalentFx), on this rig's layer.</summary>
+    private MeshInstance3D MakeHearts() => Add(KartTalentFx.Hearts());
+    private MeshInstance3D MakeSoot() => Add(KartTalentFx.Soot());
 
     private MeshInstance3D Add(MeshInstance3D m) { Root.AddChild(m); SetLayers(m, Layer); return m; }
 

@@ -5,7 +5,7 @@
     "points": "{n} pts", "pts": "pts", "appName": "Party Elephant", "alreadyRunning": "Party Elephant is already running.", "serverAlreadyRunning": "Another Party Elephant game server is already running on this computer (perhaps in another Windows session). Close it, then choose Retry."
   },
   "phase": {
-    "lobby": "Lobby", "practice": "Practice", "countdown": "Countdown", "playing": "Playing", "roundResults": "Round results",
+    "lobby": "Lobby", "pick": "Kart pick", "practice": "Practice", "countdown": "Countdown", "playing": "Playing", "roundResults": "Round results",
     "podium": "Podium", "whiteElephant": "White elephant", "finished": "Game over"
   },
   "lobby": {
@@ -134,6 +134,20 @@
     "title": "Practice time", "ready": "Ready {n} / {total}", "allReady": "Everyone is ready!", "forceStart": "Start now",
     "howToPlay": "How to play", "controls": "Controls", "hint": "Try it on your phone, then tap Ready!", "waitingFor": "Still waiting for:", "more": "+{n} more"
   },
+  "pick": {
+    "_note": "Kart pick before Jingle Rally / Jingle Pop practice (game/src/Screens/PickScreen.cs); talent names are mgScenes.pop.talent.N",
+    "title": "Pick your kart", "hint": "Choose a colour and a talent on your phone, then tap Ready!", "talents": "Talents",
+    "desc": {
+      "pop": {
+        "0": "1.6 s turbo; ramming a rival steals a balloon.", "1": "Rivals near you swerve into each other for 2 s.", "2": "Drops an ice patch; only you keep your grip.",
+        "3": "Reels the aimed rival in; contact steals a balloon.", "4": "Puffs soot over rivals within 12 m for 3 s.", "5": "Swap places with the rival you aim at."
+      },
+      "rally": {
+        "0": "1.6 s turbo that shoves aside any kart you hit.", "1": "Rivals near you swerve off their line into each other.", "2": "Leaves an ice patch behind you for 8 s.",
+        "3": "Hooks the kart ahead (60 m): it slows, you slingshot.", "4": "Puffs soot over rivals within 12 m for 3 s.", "5": "Swap places with the kart right ahead, within 30 m."
+      }
+    }
+  },
   "countdown": { "go": "GO!", "getReady": "Get ready…" },
   "pause": {
     "title": "Paused", "resume": "Resume", "menu": "Host menu", "kick": "Kick", "kickConfirm": "Kick {name} out of the game?",
@@ -260,6 +274,7 @@
       "lap": "Lap {n}/{total}", "finishIn": "Race ends in {s}", "finished": "Finished {time}", "fell": "Fell off!", "wrongWay": "Wrong way!",
       "crash": "{a} crashes!", "fellOff": "{a} falls in the ravine!", "lapStart": "{a} starts lap {n}", "lastLap": "Last lap!", "santa": "Ho ho ho! Santa drops presents on the track!",
       "passes": "{a} passes {b}", "finishPlace": "{a} finishes {n}", "lastCall": "{a} is home - last chance!",
+      "talentUse": "{a} uses {talent}", "switch": "{a} swaps places with {b}!", "tow": "{a} hooks {b}!", "talentReady": "Ready",
       "cam": { "grid": "Starting grid", "leader": "Leader", "battle": "Close fight", "crash": "Crash", "finish": "Finish line", "winner": "Winner", "heli": "Overview" }
     },
     "pop": {

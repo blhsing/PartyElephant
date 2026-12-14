@@ -121,6 +121,7 @@ public static class DebugUi
     public static string PhaseName(Phase p) => p switch
     {
         Phase.Lobby => T("Lobby", "大廳"),
+        Phase.Pick => T("Kart pick", "選車"),
         Phase.Practice => T("Practice", "練習"),
         Phase.Countdown => T("Countdown", "倒數"),
         Phase.Playing => T("Playing", "遊戲中"),

@@ -5,7 +5,7 @@
     "points": "{n} 分", "pts": "分", "appName": "派對大象", "alreadyRunning": "派對大象已在執行中。", "serverAlreadyRunning": "這台電腦上已經有另一個派對大象遊戲伺服器在執行（可能在另一個 Windows 工作階段）。請先關閉它，再按「重試」。"
   },
   "phase": {
-    "lobby": "大廳", "practice": "練習", "countdown": "倒數", "playing": "遊戲中", "roundResults": "回合結果",
+    "lobby": "大廳", "pick": "選車", "practice": "練習", "countdown": "倒數", "playing": "遊戲中", "roundResults": "回合結果",
     "podium": "頒獎台", "whiteElephant": "交換禮物", "finished": "遊戲結束"
   },
   "lobby": {
@@ -134,6 +134,20 @@
     "title": "練習時間", "ready": "準備好了 {n} / {total}", "allReady": "全員準備完成！", "forceStart": "直接開始",
     "howToPlay": "怎麼玩", "controls": "操作方式", "hint": "在手機上練習一下，準備好就按「準備」！", "waitingFor": "還在等：", "more": "還有 {n} 位"
   },
+  "pick": {
+    "_note": "Kart pick before Jingle Rally / Jingle Pop practice (game/src/Screens/PickScreen.cs); talent names are mgScenes.pop.talent.N",
+    "title": "挑選賽車", "hint": "在手機上挑好顏色和絕技，選好就按「準備」！", "talents": "絕技",
+    "desc": {
+      "pop": {
+        "0": "1.6 秒加速，撞上對手可偷走一顆氣球。", "1": "附近的對手互相撞成一團，持續 2 秒。", "2": "在地上鋪一片冰，只有你不會打滑。",
+        "3": "把瞄準的對手拉過來，撞上就偷走一顆氣球。", "4": "讓 12 公尺內的對手滿臉煤灰 3 秒。", "5": "和你瞄準的對手瞬間交換位置。"
+      },
+      "rally": {
+        "0": "1.6 秒加速，撞到的車會被推開。", "1": "附近的對手偏離路線，互相撞成一團。", "2": "在身後留下一片冰，持續 8 秒。",
+        "3": "勾住前方 60 公尺內的車：它減速，你彈射加速。", "4": "讓 12 公尺內的對手滿臉煤灰 3 秒。", "5": "和正前方 30 公尺內的車交換位置。"
+      }
+    }
+  },
   "countdown": { "go": "開始！", "getReady": "預備…" },
   "pause": {
     "title": "暫停", "resume": "繼續遊戲", "menu": "主持人選單", "kick": "踢出", "kickConfirm": "確定要把 {name} 踢出遊戲嗎？",
@@ -260,6 +274,7 @@
       "lap": "第 {n}/{total} 圈", "finishIn": "{s} 秒後比賽結束", "finished": "完賽 {time}", "fell": "掉下去了！", "wrongWay": "跑反了！",
       "crash": "{a} 撞車了！", "fellOff": "{a} 掉進深谷！", "lapStart": "{a} 進入第 {n} 圈", "lastLap": "最後一圈！", "santa": "呵呵呵！聖誕老公公把禮物撒在賽道上！",
       "passes": "{a} 超過 {b}", "finishPlace": "{a} 第 {n} 名過線", "lastCall": "{a} 已到終點，最後機會！",
+      "talentUse": "{a} 使出 {talent}", "switch": "{a} 和 {b} 瞬間換位！", "tow": "{a} 勾住了 {b}！", "talentReady": "可使用",
       "cam": { "grid": "起跑線", "leader": "領先者", "battle": "貼身肉搏", "crash": "撞車", "finish": "終點線", "winner": "冠軍", "heli": "空拍" }
     },
     "pop": {
