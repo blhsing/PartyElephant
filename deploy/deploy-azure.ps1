@@ -78,9 +78,13 @@ if ($StaticOnly) {
         Get-ChildItem -LiteralPath $src -Filter $pat | Where-Object { $_.Name -notlike "*_lod.glb" } | Copy-Item -Destination $dst
     }
     Copy-Item -LiteralPath (Join-Path $src "sky_santa_sleigh_lod.glb") -Destination $dst
-    # the players' avatars in the phone's karts on High quality (models3d.js AVATAR_DIR)
-    $cdst = Join-Path $stage "models\characters"; New-Item -ItemType Directory -Force -Path $cdst | Out-Null
+    # the Low graphics level (and far karts): the cars' far LODs and the library textures' mean colours
+    Get-ChildItem -LiteralPath $src -Filter "car_*_lod.glb" | Copy-Item -Destination $dst
+    Copy-Item -LiteralPath (Join-Path $src "textures\flat_colors.json") -Destination (Join-Path $dst "textures")
+    # the players' avatars in the phone's karts (models3d.js AVATAR_DIR) and their decimated, pre-posed low variants (AVATAR_LOD_DIR)
+    $cdst = Join-Path $stage "models\characters"; New-Item -ItemType Directory -Force -Path (Join-Path $cdst "lod") | Out-Null
     Get-ChildItem -LiteralPath (Join-Path $repo "game\assets\characters") -Filter "?-*-??.glb" | Copy-Item -Destination $cdst
+    Get-ChildItem -LiteralPath (Join-Path $repo "game\assets\characters\lod") -Filter "?-*-??.glb" | Copy-Item -Destination (Join-Path $cdst "lod")
     foreach ($t in "lib", "lib_512") { Get-ChildItem -LiteralPath (Join-Path $src "textures\$t") -File | Where-Object { $_.Extension -in ".jpg", ".png" } | Copy-Item -Destination (Join-Path $dst "textures\$t") }
     $zip = Join-Path $repo "publish\partyelephant-static.zip"
     New-Zip $stage $zip

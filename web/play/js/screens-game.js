@@ -74,8 +74,8 @@ function slider(value, oninput, label) {
   setFill();
   return r;
 }
-// ---------------------------------------------------------------- Graphics (gpucaps.js: Auto | High | Standard | Light)
-const GFX_ICON = { high: 'star', standard: 'gfx', light: 'bolt' };
+// ---------------------------------------------------------------- Graphics (gpucaps.js: Auto | High | Standard | Low | Basic = 'light')
+const GFX_ICON = { high: 'star', standard: 'gfx', low: 'gfx', light: 'bolt' };
 /** "Auto: High (benchmark 6 ms)" / "Your choice: Standard" for the current decision. */
 export function graphicsLine(st = graphicsStatus()) {
   const level = t('gfx.level.' + st.level);

@@ -1,7 +1,12 @@
 // Party Elephant phone page: the "full models" of the Rally and Pop views — the TV's own textured Blender glb files (cars with turning
 // wheels, Santa's sleigh team with its fly_loop, presents, gift and item boxes, the Pop train) drawn with glb.js's PBR program in place of
-// the procedural meshes, on phones that gpucaps.js finds capable. The light meshes stay the fallback: a model is drawn only once it has
-// loaded (until then, and when anything fails, the view draws its own mesh), and a view that runs too slowly drops back to light for good.
+// the procedural meshes, on every phone with WebGL2 unless the player picked the Basic level (gpucaps.js). Two variants of every model:
+//   full  the TV's glb with its textures (High: 1024 px, Standard: the 512 px copies) and the avatars posed from their skinned glb
+//   low   (key suffix '@low') the TV's far-LOD glb where there is one (cars, sleigh), the decimated pre-posed avatars (characters/lod/), all
+//         drawn untextured in their textures' mean colours (textures/flat_colors.json) with glb.js's cheaper lite program
+// The Low graphics level draws only the low variant; High and Standard draw it for rivals beyond KART_FULL_RANGE and while a full model
+// loads. A view that runs too slowly on High / Standard switches to low in place (stored). The procedural mesh is drawn only for a
+// model that is not on the GPU yet in either variant (the first seconds) or failed to load.
 //
 // Placement follows the procedural meshes and the TV (ModelRegistry / KartWheelModels / SantaFlyover): a model is fitted by MODEL_SPECS
 // (height or box, anchored at its bottom or centre, the glb's +Z front turned to the scene's -Z) and then drawn with the exact transform the
@@ -16,6 +21,14 @@ import { modelsMode, demoteModels, FrameWatch } from './gpucaps.js';
 const DIR = (f) => new URL('../models/rally/' + f, import.meta.url).href;
 /** The TV's avatar models (game/assets/characters/<id>.glb, served at /models/characters/). */
 const AVATAR_DIR = (id) => new URL('../models/characters/' + id + '.glb', import.meta.url).href;
+/** The low variant of an avatar: posed in hold_loop's first frame, decimated to ~2k triangles, 256 px atlas (assets-src/characters/phone_lod.py). */
+const AVATAR_LOD_DIR = (id) => new URL('../models/characters/lod/' + id + '.glb', import.meta.url).href;
+/** Mean colour / ORM of every library texture (tools/phone_texture_means.py): the low variant's flat colours. */
+const FLAT_URL = DIR('textures/flat_colors.json');
+let flatColors = null;
+function loadFlatColors() {
+  return (flatColors ||= fetch(FLAT_URL).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+}
 const AVATAR_ID = /^[fm]-(cool|cute|evil)-\d\d$/;
 /**
  * The avatar in the driver's seat (origin on the car's DriverSeat, the avatar's +Z front turned to the car's front), posed once in the TV's "hold"
@@ -25,8 +38,10 @@ const AVATAR_ID = /^[fm]-(cool|cute|evil)-\d\d$/;
 export const AVATAR_SEAT = { rally: { scale: 0.85, lift: -0.15 }, pop: { scale: 0.85, lift: -0.15 } };
 const CAR_FILES = ['car_dasher', 'car_gingersnap', 'car_snowplow', 'car_comet_sled', 'car_windup', 'car_big_stocking'];
 const WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'];
-/** Beyond this distance (m) a rival kart is drawn light (the fog is near; ~ the TV's 38 m near range plus margin). */
+/** Beyond this distance (m) a rival kart and its driver are drawn in the low variant (the fog is near; ~ the TV's 38 m near range plus margin). */
 export const KART_FULL_RANGE = 55;
+/** The pixel-ratio cap of the views on the Low level (High / Standard: 2). */
+export const LOW_DPR = 1.5;
 
 /**
  * Model specs. url: the glb (null: no model yet, the light mesh is kept — the Pop train wagon until its model lands; set `url` and it plugs in).
@@ -34,11 +49,12 @@ export const KART_FULL_RANGE = 55;
  * yaw: turn of the glb (default half a turn: glb +Z front -> scene -Z); split / root / opaqueGlass: glb.js load options.
  */
 export const MODEL_SPECS = {
+  // the low variant: the TV's far LOD (car_<name>_lod.glb, ~2.1k triangles instead of ~6.5k, same Wheel_* / DriverSeat nodes)
   car: { files: CAR_FILES, split: WHEELS, root: 'exhaust', opaqueGlass: true, skip: ['Outline'] },
-  // a player's avatar (key 'av:<avatar id>'): the TV's skinned chibi baked in the first frame of hold_loop; High quality only (opts.avatars)
+  // a player's avatar (key 'av:<avatar id>'): the TV's skinned chibi baked in the first frame of hold_loop, on every level (opts.avatars: false to hide)
   avatar: { skinPose: { clip: 'hold_loop', t: 0 }, yaw: Math.PI },
   // SantaFlyover: the sleigh glb at 1.7 (Rally) / 1.3 (Pop) scale, origin at the sleigh, the team ahead along glTF +Z, clip fly_loop
-  // the 512 px tier takes the TV's far LOD (same nodes and fly_loop; ~45k drawn triangles instead of ~174k with the reindeer instanced)
+  // the 512 px tier and the low variant take the TV's far LOD (same nodes and fly_loop; ~45k drawn triangles instead of ~174k with the reindeer instanced)
   // the static Harness is its own part so the team can hide it: the reindeer pairs follow the curve one by one (fitTeam) and the straps are drawn between them
   sleigh: { url: DIR('sky_santa_sleigh.glb'), lite: DIR('sky_santa_sleigh_lod.glb'), scale: { rally: 1.7, pop: 1.3 }, yaw: Math.PI, clip: 'fly_loop', split: ['Harness'] },
   // SantaFlyover.Present: the boost gift box fitted to 1.3 m (largest side), footprint centred, bottom on the origin
@@ -68,25 +84,28 @@ export function buildDriverGeo() {
 }
 
 const M1 = new Float32Array(16), M2 = new Float32Array(16), M3 = new Float32Array(16);
+const LOW = '@low';
 
 /**
  * The full-model set of one view, or null when this phone draws the light meshes (gpucaps.modelsMode, `opts.mode` to force).
  * opts: { game: 'rally'|'pop', mode, log(msg) }
  */
 export function createFullModels(gl, opts = {}) {
-  const decision = opts.mode ? { ...modelsMode(), mode: opts.mode, why: 'option' } : modelsMode();
+  const base = modelsMode();
+  const decision = opts.mode === 'low' ? { ...base, mode: 'full', lite: true, tex: 512, why: 'option' } : opts.mode ? { ...base, mode: opts.mode, lite: false, why: 'option' } : base;
   const isGl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
   if (decision.mode !== 'full' || !isGl2) return null;
   const game = opts.game || 'rally';
-  // the players' own avatars in the cars: on High (the 1024 px tier) unless the view says otherwise; Standard keeps the simple driver
-  const avatarsOn = opts.avatars ?? decision.tex === 1024;
+  // the players' own avatars in the cars, on every level (the low variant on Low and for far karts) unless the view says otherwise
+  const avatarsOn = opts.avatars ?? true;
   const log = opts.log || ((m) => console.info('[models]', m));
+  let lite = !!decision.lite;          // the Low level: every model in its low variant, the lite program
   let r;
-  try { r = glbRenderer(gl); } catch (e) { log('PBR program failed: ' + e.message); return null; }
+  try { r = glbRenderer(gl, { lite }); } catch (e) { log('PBR program failed: ' + e.message); return null; }
   const models = new Map();        // key -> { state: 'queued'|'loading'|'ready'|'failed', model, fit }
   const queue = [];
   let busy = false, off = false, time = 0, frameSet = false, slowHinted = false;
-  const watch = new FrameWatch(4);
+  let watch = new FrameWatch(4);
   const t0 = performance.now();
   const loadLog = [];
 
@@ -98,11 +117,16 @@ export function createFullModels(gl, opts = {}) {
     busy = true; e.state = 'loading';
     const spec = specOf(key);
     const started = performance.now(), bytes0 = glbStats.bytes;
-    loadGlb(gl, spec.url, { split: spec.split, root: spec.root, opaqueGlass: spec.opaqueGlass, skip: spec.skip, skinPose: spec.skinPose, texSize: decision.tex })
+    (spec.low ? loadFlatColors() : Promise.resolve(null))
+      .then((flat) => loadGlb(gl, spec.url, { split: spec.split, root: spec.root, opaqueGlass: spec.opaqueGlass, skip: spec.skip, skinPose: spec.skinPose,
+        texSize: spec.low ? 512 : decision.tex, flat: flat || undefined }))
       .then((m) => {
+        if (off) { m.destroy(); return; }
         e.model = m; e.fit = fitMatrix(m, spec); e.state = 'ready';
         if (spec.split === WHEELS) e.car = carInfo(m);
         watch.hold(3);
+        // Low after a demotion: the full variant this one replaces leaves the GPU
+        if (spec.low && lite) { const fe = models.get(key.slice(0, -LOW.length)); if (fe && fe.model) { fe.model.destroy(); fe.model = null; fe.state = 'failed'; } }
         const kb = Math.round((glbStats.bytes - bytes0) / 1024);
         loadLog.push({ key, kb, ms: Math.round(performance.now() - started), tris: m.tris, draws: m.draws });
         log(`${key}: ${m.tris} tris in ${m.draws} draws, ${kb} KB new, ${Math.round(performance.now() - started)} ms`);
@@ -111,10 +135,15 @@ export function createFullModels(gl, opts = {}) {
       .finally(() => { busy = false; pump(); });
   }
   function specOf(key) {
-    if (key.startsWith('car')) { const i = +key.slice(3); return { ...MODEL_SPECS.car, url: DIR(CAR_FILES[i] + '.glb') }; }
-    if (key.startsWith('av:')) { const id = key.slice(3); return { ...MODEL_SPECS.avatar, url: AVATAR_ID.test(id) ? AVATAR_DIR(id) : null }; }
-    const spec = MODEL_SPECS[key];
-    return spec && spec.lite && decision.tex !== 1024 ? { ...spec, url: spec.lite } : spec;
+    const low = key.endsWith(LOW), k = low ? key.slice(0, -LOW.length) : key;
+    if (k.startsWith('car')) { const i = +k.slice(3); return { ...MODEL_SPECS.car, low, url: CAR_FILES[i] ? DIR(CAR_FILES[i] + (low ? '_lod.glb' : '.glb')) : null }; }
+    if (k.startsWith('av:')) {
+      const id = k.slice(3), ok = AVATAR_ID.test(id);
+      return low ? { ...MODEL_SPECS.avatar, skinPose: undefined, low, url: ok ? AVATAR_LOD_DIR(id) : null } : { ...MODEL_SPECS.avatar, url: ok ? AVATAR_DIR(id) : null };
+    }
+    const spec = MODEL_SPECS[k];
+    if (!spec) return spec;
+    return spec.lite && (low || decision.tex !== 1024) ? { ...spec, low, url: spec.lite } : { ...spec, low };
   }
   /** The model of a key once it is on the GPU (null before; the first ask queues it, `first` puts it at the front). */
   function get(key, first = false) {
@@ -128,21 +157,39 @@ export function createFullModels(gl, opts = {}) {
     }
     return e.state === 'ready' ? e : null;
   }
+  /**
+   * The model to draw for a key: its low variant when `low` (the Low level or a far kart), else the full one; while the wanted variant loads
+   * (or when it failed) the other one if that is on the GPU, so the procedural mesh only ever fills the first seconds.
+   */
+  function pick(key, low = lite, first = false) {
+    const want = low ? key + LOW : key, other = low ? key : key + LOW;
+    const e = get(want, first);
+    if (e) return e;
+    const w = models.get(want), o = models.get(other);
+    if (o && o.state === 'ready') return o;
+    if (w && w.state === 'failed' && !o) get(other, first);     // a variant that cannot load: ask for the other one
+    return null;
+  }
 
-  /** Per-frame lighting (glbRenderer.setFrame) and the frame-time watch: too slow for WATCH_SECONDS -> light for good (stored). */
+  /** Per-frame lighting (glbRenderer.setFrame) and the frame-time watch: too slow for WATCH_SECONDS on High / Standard -> Low (stored). */
   function frame(f, dt, t) {
     time = t;
     r.setFrame(f); frameSet = true;
     if (!off && !slowHinted && watch.feed(dt)) {
-      if (decision.manual) {
-        // the player chose this level: keep it, only suggest a lower one (opts.onSlow shows a small hint)
+      if (decision.manual || lite) {
+        // the player chose this level, or it is already Low (automatic choices never go below): keep it, only suggest a lower one (opts.onSlow shows a small hint)
         slowHinted = true;
-        log(`slow (${(1000 / watch.avg).toFixed(0)} fps) with the chosen level: kept, hint shown`);
+        log(`slow (${(1000 / watch.avg).toFixed(0)} fps) on ${lite ? 'Low' : 'the chosen level'}: kept, hint shown`);
         if (opts.onSlow) opts.onSlow();
       } else {
-        off = true;
+        // automatic High / Standard: the low variants from now on, swapped in place (each full model stays until its low one is on the GPU)
+        log(`too slow (${(1000 / watch.avg).toFixed(0)} fps): Low from now on`);
         demoteModels('slow');
-        log(`too slow (${(1000 / watch.avg).toFixed(0)} fps): light models from now on`);
+        lite = true;
+        decision.lite = true; decision.tex = 512; decision.why = 'slow';
+        try { r = glbRenderer(gl, { lite: true }); } catch (e) { log('lite program failed: ' + e.message); }
+        r.setFrame(f);
+        watch = new FrameWatch(6);
         if (opts.onDemote) opts.onDemote();
       }
     }
@@ -170,20 +217,22 @@ export function createFullModels(gl, opts = {}) {
   return {
     decision,
     get off() { return off; },
+    /** The Low level (low variants, lite program): the views lower their pixel ratio. */
+    get lite() { return lite; },
     get loaded() { return [...models.entries()].filter(([, e]) => e.state === 'ready').map(([k]) => k); },
     loadLog,
     get time() { return time; },
-    renderer: r,
+    get renderer() { return r; },
     frame,
     /** Starts loading the given keys in order (e.g. ['car0', 'sleigh']). */
-    prefetch(keys) { for (const k of keys) get(k); },
-    has(key) { return !!get(key); },
+    prefetch(keys) { for (const k of keys) pick(k); },
+    has(key) { return !!pick(key); },
     /**
      * A model in place of the view's own mesh drawn with drawAt(mesh, t, yaw, pitch, scale, …, roll): false when it is not ready (the view
      * draws its mesh). o: glbRenderer options (alpha, fade, time, tint) plus `scaleOverride` (number: the spec's own scale wins).
      */
     fit(key, t, yaw, pitch, scale, o = {}) {
-      const e = get(key);
+      const e = pick(key);
       if (!e) return false;
       const spec = specOf(key);
       const s = typeof spec.scale === 'object' ? spec.scale[game] ?? 1 : spec.scale ?? (o.ownScale === false ? 1 : scale);
@@ -198,7 +247,7 @@ export function createFullModels(gl, opts = {}) {
      * heading, the rest (sleigh, Santa, sack) from group 0; the static Harness is hidden (the view draws the straps). False when not ready.
      */
     fitTeam(key, team, o = {}) {
-      const e = get(key);
+      const e = pick(key);
       if (!e) return false;
       if (!e.groupOf) {
         // part index -> team group, from the nearest ancestor-or-self node named in the spec
@@ -215,11 +264,12 @@ export function createFullModels(gl, opts = {}) {
     },
     /**
      * A car: kt {x, y, z, h, car, id}, slot colours {a, b, tone}, pitch, roll; the wheels turn with the view's WheelTracker. Returns the driver seat
-     * in world space ({x, y, z}) when drawn, else null (not loaded, too far, or light mode: the view draws its light kart).
+     * in world space ({x, y, z, low, own}: pass it to avatar()) when drawn, else null (neither variant loaded yet: the view draws its light kart).
+     * Rivals beyond KART_FULL_RANGE take the low variant on every level.
      */
     kart(kt, colors, pitch, roll, wheels, own, wdt, camDist, o = {}) {
-      if (!own && camDist > KART_FULL_RANGE) return null;
-      const e = get('car' + (kt.car | 0), own);
+      const low = lite || (!own && camDist > KART_FULL_RANGE);
+      const e = pick('car' + (kt.car | 0), low, own);
       if (!e) return null;
       const c = e.car;
       const w = wheels.step(own ? -1 : kt.id, kt.x, kt.z, kt.h, wdt, c.radius);
@@ -230,17 +280,18 @@ export function createFullModels(gl, opts = {}) {
       if (!drawModel(e, M2, { tint: colors.a, tint2: colors.b, pattern: colors.tone || 0, pose, ...o })) return null;
       const s = c.seat;
       const x = M2[0] * s[0] + M2[4] * s[1] + M2[8] * s[2] + M2[12], y = M2[1] * s[0] + M2[5] * s[1] + M2[9] * s[2] + M2[13], z = M2[2] * s[0] + M2[6] * s[1] + M2[10] * s[2] + M2[14];
-      return { x, y, z };
+      return { x, y, z, low, own: !!own };
     },
-    /** Whether this view draws the players' avatars (High quality). */
+    /** Whether this view draws the players' avatars (every level unless opts.avatars is false). */
     get avatars() { return avatarsOn; },
     /**
-     * A player's avatar in the seat that kart() returned (world space), turned and tilted with the car: false when avatars are off, the id has
-     * no model or it is not loaded yet (the view draws its simple driver). o: glbRenderer options (alpha, fade).
+     * A player's avatar in the seat that kart() returned (world space), turned and tilted with the car, in the seat's variant (low for Low and far
+     * karts): false when avatars are off, the id has no model or neither variant is loaded yet (the view draws its simple driver). o: glbRenderer
+     * options (alpha, fade).
      */
     avatar(avatarId, seat, yaw, pitch, roll, o = {}) {
       if (!avatarsOn || !avatarId) return false;
-      const e = get('av:' + avatarId);
+      const e = pick('av:' + avatarId, lite || !!seat.low, !!seat.own);
       if (!e) return false;
       const st = AVATAR_SEAT[game] || AVATAR_SEAT.rally;
       viewMatrix(M1, [seat.x, seat.y + st.lift, seat.z], yaw, pitch, st.scale, roll);
@@ -248,7 +299,7 @@ export function createFullModels(gl, opts = {}) {
       return drawModel(e, M2, o);
     },
     stats() {
-      return { mode: 'full', why: decision.why, tex: decision.tex, off, loaded: this.loaded.length, queued: queue.length + (busy ? 1 : 0), draws: r.drawn, tris: Math.round(r.tris), kb: Math.round(glbStats.bytes / 1024), sinceMs: Math.round(performance.now() - t0) };
+      return { mode: 'full', level: lite ? 'low' : decision.tex === 1024 ? 'high' : 'standard', why: decision.why, tex: decision.tex, off, loaded: this.loaded.length, queued: queue.length + (busy ? 1 : 0), draws: r.drawn, tris: Math.round(r.tris), kb: Math.round(glbStats.bytes / 1024), sinceMs: Math.round(performance.now() - t0) };
     },
     resetStats() { r.resetStats(); },
     destroy() { off = true; for (const e of models.values()) if (e.model) e.model.destroy(); models.clear(); },

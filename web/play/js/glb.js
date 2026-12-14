@@ -195,6 +195,11 @@ function loadTexture(gl, url, srgb, sampler, maxSize) {
  *  opts.opaqueGlass  BLEND materials become dark glossy opaque ones (karts, as on the TV: no sorting)
  *  opts.texSize 512: the half-size copies of the shared library (textures/lib/ -> textures/lib_512/, tools/godot/phone_textures.gd)
  *  opts.maxTex  cap on the texture size (px): resized after decoding (any other texture)
+ *  opts.flat    { '<file name>': mean } (textures/flat_colors.json, tools/phone_texture_means.py): the Low graphics level draws the shared
+ *               library textures as flat colours. A base colour map becomes its mean colour (x baseColorFactor), the ORM map scales roughness
+ *               and metalness by its means, an emissive map its mean; normal and occlusion maps are dropped. Nothing of the library is
+ *               fetched. Kept as textures: maps embedded in the glb (the avatars' face atlas), base maps of MASK / BLEND materials
+ *               (cut-out cards) and any file without a mean. A model left with no texture merges into one draw per alpha mode.
  */
 export async function loadGlb(gl, url, opts = {}) {
   if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) throw new Error('glb needs WebGL2');
@@ -308,10 +313,21 @@ export async function loadGlb(gl, url, opts = {}) {
       const pbr = mat.pbrMetallicRoughness || {};
       const ext = mat.extensions || {};
       const texOf = (ti) => (ti ? { ...imageUrl(ti.index), scale: ti.scale, strength: ti.strength, tt: ti.extensions?.KHR_texture_transform, tc: ti.texCoord || 0 } : null);
-      const tb = texOf(pbr.baseColorTexture), tn = texOf(mat.normalTexture), tm = texOf(pbr.metallicRoughnessTexture), te = texOf(mat.emissiveTexture), to = texOf(mat.occlusionTexture);
+      let tb = texOf(pbr.baseColorTexture), tn = texOf(mat.normalTexture), tm = texOf(pbr.metallicRoughnessTexture), te = texOf(mat.emissiveTexture), to = texOf(mat.occlusionTexture);
       let alphaMode = mat.alphaMode || 'OPAQUE';
       let bc = pbr.baseColorFactor || [1, 1, 1, 1];
       let rough = pbr.roughnessFactor ?? 1, metal = pbr.metallicFactor ?? 1;
+      let emScale = [1, 1, 1];
+      if (opts.flat) {                                      // Low: the library maps as their mean values (see opts.flat)
+        const mean = (t) => (t && t.url ? opts.flat[decodeURIComponent(t.url.slice(t.url.lastIndexOf('/') + 1))] : null);
+        const mb = mean(tb), mm = mean(tm), me = mean(te);
+        // SLOT_BODY: the shader paints the slot colours over the paint map alone (not its factor), so its flat stand-in is the map's mean alone
+        if (mb && alphaMode === 'OPAQUE') { bc = slotNames.has(mat.name) ? [mb[0], mb[1], mb[2], bc[3]] : [bc[0] * mb[0], bc[1] * mb[1], bc[2] * mb[2], bc[3]]; tb = null; }
+        if (mm) { rough *= mm[1]; metal *= mm[2]; tm = null; }
+        if (me) { emScale = me; te = null; }
+        if (tn && tn.url) tn = null;
+        if (to && to.url) to = null;
+      }
       if (alphaMode === 'BLEND' && opts.opaqueGlass) { alphaMode = 'OPAQUE'; bc = [bc[0] * 0.5, bc[1] * 0.55, bc[2] * 0.6, 1]; rough = 0.05; metal = 0.2; }
       const textured = !!(tb || tn || tm || te || to);
       const tkey = (t) => (t ? (t.url || t.key) + (t.sampler ? `@${t.sampler.wrapS},${t.sampler.wrapT}` : '') : '-');
@@ -336,8 +352,9 @@ export async function loadGlb(gl, url, opts = {}) {
       // KHR_texture_transform of the base colour map (the art uses one transform per material): baked into the UVs
       const tt = (tb || tn || tm)?.tt;
       const off = tt?.offset || [0, 0], rot = tt?.rotation || 0, sc = tt?.scale || [1, 1], cr = Math.cos(rot), sr = Math.sin(rot);
-      const em = (mat.emissiveFactor || [0, 0, 0]).map((v) => v * (ext.KHR_materials_emissive_strength?.emissiveStrength ?? 1));
+      const em = (mat.emissiveFactor || [0, 0, 0]).map((v, k) => v * emScale[k] * (ext.KHR_materials_emissive_strength?.emissiveStrength ?? 1));
       const slot = slotNames.has(mat.name) ? 1 : 0, coat = ext.KHR_materials_clearcoat?.clearcoatFactor ?? 0;
+      if (slot && !tb && !opts.flat) bc = [0.75, 0.75, 0.75, bc[3]];       // an unpainted slot body: plain mid grey under the slot colours
       const start = g.count;
       for (let v = 0; v < nv; v++) {
         const p = xform(B, P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
@@ -548,7 +565,7 @@ void main() {
   if (uHasOcc > 0.5 && uHasOcc < 1.5) ao = texture(tOcc, vUv).r;
   ao = mix(1.0, ao, uOccStr);
   if (body > 0.5) {                                       // SLOT_BODY: the slot colour and pattern over the paint map (pop_kart_tex.gdshader)
-    vec3 tex = uHas.x > 0.5 ? texture(tBase, vUv).rgb : vec3(0.75);
+    vec3 tex = uHas.x > 0.5 ? texture(tBase, vUv).rgb : vC.rgb;                   // untextured (Low): the paint map's mean colour
     float pat = 0.0; vec2 pc = vL.xz + vL.y * vec2(0.37, 0.93);
     if (uPattern > 1.5) pat = step(0.5, fract((pc.x + pc.y) * 2.4));
     else if (uPattern > 0.5) { vec2 q = fract(pc * 3.0 + 0.5) - 0.5; pat = 1.0 - smoothstep(0.2, 0.24, length(q)); }
@@ -558,6 +575,7 @@ void main() {
   rough = clamp(rough, 0.05, 1.0);
   vec3 n = normalize(vN);
   if (!gl_FrontFacing) n = -n;
+#ifndef LITE
   if (uHas.y > 0.5) {
     vec3 tn = texture(tNrm, vUv).xyz * 2.0 - 1.0; tn.xy *= uNrmScale;
     vec3 t, b;
@@ -569,16 +587,26 @@ void main() {
     } else { t = normalize(vT.xyz - n * dot(n, vT.xyz)); b = cross(n, t) * (vT.w < 0.0 ? -1.0 : 1.0); }
     n = normalize(t * tn.x + b * tn.y + n * tn.z);
   }
+#endif
   vec3 v = normalize(uCam - vW), l = uSun, h = normalize(l + v);
   float nl = max(dot(n, l), 0.0), nv = max(dot(n, v), 1e-4), nh = max(dot(n, h), 0.0), vh = max(dot(v, h), 0.0);
   vec3 albedo = base.rgb;
   albedo = mix(albedo, vec3(dot(albedo, vec3(0.299, 0.587, 0.114)) * 0.55), uDull);
   vec3 f0 = mix(vec3(0.04), albedo, metal), diff = albedo * (1.0 - metal);
+  vec3 hemi = mix(uGround, uSky, n.y * 0.5 + 0.5);
+#ifdef LITE
+  // Low: Lambert + hemisphere + one Blinn-Phong lobe and a flat sky reflection (no GGX / Smith / split-sum, no clear coat)
+  vec3 c = diff * (hemi * uAmb * ao + uSunCol * nl * (1.0 - uAmb + 0.15));
+  float sp = exp2((1.0 - rough) * 10.0 + 1.0);
+  vec3 Fl = f0 + (1.0 - f0) * pow(1.0 - nv, 5.0) * (1.0 - rough);
+  c += Fl * uSunCol * pow(nh, sp) * nl * (sp + 8.0) / 25.0;
+  vec3 env = mix(uGround, uSky, clamp(reflect(-v, n).y * 1.4 + 0.35, 0.0, 1.0));
+  c += env * Fl * ao * mix(0.35, 0.9, 1.0 - rough) * (1.0 + body * 0.4);
+#else
   float a = rough * rough, a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0, D = a2 / (3.14159 * d * d);
   float k = (rough + 1.0) * (rough + 1.0) / 8.0, G = nl / (nl * (1.0 - k) + k) * nv / (nv * (1.0 - k) + k) / max(4.0 * nl * nv, 1e-4);
   vec3 F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
   // hemisphere ambient (sky above, snow below) at the views' ambient level, plus the sun
-  vec3 hemi = mix(uGround, uSky, n.y * 0.5 + 0.5);
   vec3 c = diff * (hemi * uAmb * ao + uSunCol * nl * (1.0 - uAmb + 0.15));
   c += D * G * F * uSunCol * nl * (1.0 - uAmb + 0.15);
   // environment specular: the sky / ground gradient along the reflection, through an analytic BRDF fit (Karis, mobile)
@@ -594,6 +622,7 @@ void main() {
     float ca2 = 0.0036, cd = nh * nh * (ca2 - 1.0) + 1.0, Fc = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
     c += coat * (ca2 / (3.14159 * cd * cd) * 0.25 * uSunCol * nl * 0.04 + env * Fc * 0.6);
   }
+#endif
   vec3 e = vE;
   if (uHas.w > 0.5) e *= texture(tEmi, vUv).rgb;
   c += e + uGlow;
@@ -604,11 +633,17 @@ void main() {
 }`;
 
 const renderers = new WeakMap();
-/** The PBR program of a context (compiled once). */
-export function glbRenderer(gl) {
-  let r = renderers.get(gl);
+/**
+ * The PBR program of a context (compiled once per variant). opts.lite: the Low graphics level's cheaper fragment shader (no normal mapping,
+ * Blinn-Phong in place of GGX + split-sum environment, no clear coat lobe); same uniforms and draw options.
+ */
+export function glbRenderer(gl, opts = {}) {
+  let byGl = renderers.get(gl);
+  if (!byGl) renderers.set(gl, byGl = new Map());
+  const variant = opts.lite ? 'lite' : 'full';
+  let r = byGl.get(variant);
   if (r) return r;
-  const prog = compile(gl, VS, FS);
+  const prog = compile(gl, VS, opts.lite ? FS.replace('#version 300 es\n', '#version 300 es\n#define LITE\n') : FS);
   const U = prog.u;
   const white = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, white);
@@ -619,6 +654,7 @@ export function glbRenderer(gl) {
   const units = ['tBase', 'tNrm', 'tMr', 'tEmi', 'tOcc'];
   r = {
     prog,
+    lite: !!opts.lite,
     get drawn() { return drawn; },
     get tris() { return tris; },
     resetStats() { drawn = 0; tris = 0; },
@@ -698,6 +734,6 @@ export function glbRenderer(gl) {
       if (!wasActive) r.end();
     },
   };
-  renderers.set(gl, r);
+  byGl.set(variant, r);
   return r;
 }

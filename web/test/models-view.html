@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>models harness</title>
 <!-- Dev harness (web/test/models-serve.mjs): the phone's Rally / Pop 3D view on a fixed scene, in full or light model mode, for screenshots and
-     frame timing. ?game=rally|pop  ?models=full|light (omit: auto, gpucaps.js)  ?tex=1024 High (the avatars in the karts)  ?w=&h= canvas size (CSS px)  ?move=1 karts drive
+     frame timing. ?game=rally|pop  ?models=full|light (omit: auto, gpucaps.js)  ?tex=1024 High (the avatars in the karts)  ?w=&h= canvas size (CSS px)  ?move=1 karts drive  ?close=1 (rally) two rivals 4.5 m ahead turned to the camera (the drivers' faces)
      window.__result: { ready, mode, stats, timing: { meanMs, p95Ms, fps } } once the models are in and 3 s were timed. -->
 <style>html, body { margin: 0; background: #000; } #stage { position: relative; } .ra3d { width: 100%; height: 100%; display: block; } #hud { position: fixed; left: 4px; top: 4px; font: 12px monospace; color: #fff; background: #0008; padding: 2px 4px; white-space: pre; }</style>
 <div id="stage"></div><div id="hud"></div>
@@ -40,6 +40,7 @@ if (game === 'rally') {
     const others = [[7, -0.45, 1, 2], [11, 0.4, 2, 3], [16, -0.1, 3, 4], [22, 0.5, 4, 5], [28, -0.5, 5, 6]].map(([d, lat, car, slot], i) => {
       const p = at(s0 + d + ds * (0.9 + i * 0.03), lat); return { id: i + 2, x: p.x, y: p.y, z: p.z, h: p.psi, s: 0, car, slot };
     });
+    if (q.has('close')) [[4.5, -0.32, 0], [4.5, 0.42, 1]].forEach(([d, lat, i]) => { const p = at(s0 + d, lat); Object.assign(others[i], { x: p.x, y: p.y, z: p.z, h: p.psi + Math.PI * 0.82 }); });
     const sk = { x: me.x + Math.sin(me.psi) * 42 - Math.cos(me.psi) * 6, y: me.y, z: me.z - Math.cos(me.psi) * 42 - Math.sin(me.psi) * 6, psi: me.psi };
     const gp = at(s0 + 13 + ds, -0.75), gp2 = at(s0 + 20, 0.8);
     // ?turn=1: the team mid-way round a tight turn ahead of the camera (the chain: the lead turns first, the pairs follow)
