@@ -74,6 +74,7 @@ public partial class RallyView
                 stops.Add(new(lb + "_chase", Q(s - 7f, d, 2.6f), Q(s + 6f, d, 0.8f), 55));
                 stops.Add(new(lb + "_low", Q(s - 6f, d, 1.0f), Q(s + 10f, d, 0.7f), 60));
                 stops.Add(new(lb + "_side", Q(s - 10f, d, 9f) + rt * 22f, Q(s, d, 0), 55));
+                if (Args.Has("rally-tour-air")) stops.Add(new(lb + "_air", Q(s - 11f, d, 20f), Q(s + 2f, d, 0), 60));   // the old top-down helicopter view
             }
             _tour = stops; _tourDir = Args.Value("rally-tour-dir") ?? Path.Combine(Path.GetTempPath(), "rally_tour");
             Directory.CreateDirectory(_tourDir); _tourDwell = Args.Seconds("rally-tour-sec") ?? 2.2; _tourT = Args.Seconds("rally-tour-delay") ?? 3.0; _tourIx = 0;

@@ -538,7 +538,17 @@ public partial class RallyView : MgView
             var tp = _model!.Project(pos.X, pos.Z, k.Seg);
             k.Seg = tp.Seg;
             if (_split || CamDist(k.Pos) < 100f) k.Surf = _model.SurfaceAt(tp);
-            float rel = _model.RelToStart(tp.S);
+            // a kart on a shortcut (Rt > 0) is measured along its own route, mapped onto the main loop between fork and rejoin: projected onto
+            // the main loop it jumped to whatever stretch lay nearest (a fake 40 m "pack" for the helicopter, a wrong gap in the standings)
+            float sMain = tp.S;
+            if (k.B.Rt > 0 && k.B.Rt < _model.Pieces.Length && _model.Pieces[k.B.Rt] is { Length: > 1f } rp)
+            {
+                var rtp = rp.Project(pos.X, pos.Z, -1, pos.Y);
+                float span = rp.ToS - rp.FromS; if (span < 0) span += _model.Length;
+                sMain = rp.FromS + span * Math.Clamp(rtp.S / rp.Length, 0f, 1f);
+                if (sMain >= _model.Length) sMain -= _model.Length;
+            }
+            float rel = _model.RelToStart(sMain);
             if (k.B.Lp <= 1 && rel > _model.Length * 0.75f) rel -= _model.Length;        // still on the grid behind the line
             float prog = (k.Lap - 1) * _model.Length + rel;
             if (k.State == 5) prog = Math.Max(prog, _cur!.Laps * _model.Length);
@@ -657,6 +667,7 @@ public partial class RallyView : MgView
         if (SubjectTeleported(hlNow, dt)) CamCut(ref cut, "respawn");                      // a respawned kart (carried back to the road) is a new picture
         if (cut && !_dir.Cut) { _cutFlash = 1; _camYaw = float.NaN; _hdLead.Reset(); _hdBattle.Reset(); _hdOv.Reset(); }
         _hlWas = hlNow; if (hlNow && _hl.Current is { } hs) _hlLastSubject = hs.Subject;
+        AerialShotCheck(hlNow);
         if (!hlNow)
         switch (_dir.Kind)
         {
@@ -967,6 +978,10 @@ public partial class RallyView : MgView
         else DriveTags(_bcastTags!, 78, dt);
     }
 
+    /// <summary>Name tags sit just over the kart (the cars are 0.7 to 1.2 m tall, a driver's head about 1 m) and a few pixels higher: with the old 2.3 m a
+    /// close lens (side by side, orbit, a replay) showed the tag a metre of sky above its kart, nearer the kart behind it than its own.</summary>
+    internal const float TagAnchor = 1.3f, TagLift = 6f;
+
     private void DriveTags(TagLayer layer, float range, double dt)
     {
         var cam = layer.Cam;
@@ -984,7 +999,7 @@ public partial class RallyView : MgView
                 layer.Tags[k.Id] = tag;
             }
             if (!show) { tag.Visible = false; continue; }
-            tag.Follow(cam, k.Pos + new Vector3(0, 2.3f, 0), 0, dt, 0);
+            tag.Follow(cam, k.Pos + new Vector3(0, TagAnchor, 0), TagLift, dt, 0);
             tag.SetDimmed(k.State == 5);
         }
         DeclutterTags(layer.Tags.Values, t => t.Slot == (Find(_dir.Target)?.Seat ?? -1) || (_list.FirstOrDefault(x => x.Seat == t.Slot)?.Place ?? 99) == 1);

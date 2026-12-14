@@ -348,11 +348,29 @@ public partial class RallyView
 
     private string ReviewOf(HlKind k) => HlTable.Of(k).Review;
 
+    private static readonly int AerialShots = Args.Int("rally-aerial-shots") ?? 0;
+    private int _aerialShotsTaken, _aerialSeen = -1;
+
+    /// <summary>Test switch <c>--rally-aerial-shots=N</c> (with <c>--hl-shot-dir</c>): a picture 1.2 s into each of the first N aerial shots
+    /// (the live overview and the highlight helicopter), to check their framing.</summary>
+    private void AerialShotCheck(bool hlNow)
+    {
+        if (_aerialShotsTaken >= AerialShots) return;
+        int key = hlNow ? (_hl.Current is { Rig: CamRig.Heli } h ? 100000 + h.No : -1) : _dir.Kind == PartyElephant.Game.Rally.ShotKind.Overview ? _dir.ShotNo : -1;
+        if (key < 0 || key == _aerialSeen) return;
+        _aerialSeen = key; _aerialShotsTaken++;
+        _shotsAt.Add((Age + 1.2, $"aerial{_aerialShotsTaken:00}_{(hlNow ? "heli" : "overview")}"));
+        _shotsAt.Sort((a, b) => a.At.CompareTo(b.At));
+    }
+
     private void OnReplayStarted(ReplayInfo info)
     {
         _statReplays++;
         foreach (var (at, name) in _relShots) { _shotsAt.Add((Age + at, name)); }
         _relShots.Clear();
+        // test switch: two pictures of each of the first N replays (to check the tags and framing of every rig)
+        if (Args.Int("hl-replay-shots") is { } nrs && _statReplays <= nrs)
+            foreach (double dt in new[] { 1.6, 4.2 }) _shotsAt.Add((Age + dt, $"rep{_statReplays:00}_{info.Event.Kind}_{dt:0.0}"));
         _shotsAt.Sort((a, b) => a.At.CompareTo(b.At));
         _seenSeg = -1;
         HlBuildReplayKarts();
@@ -479,6 +497,9 @@ public partial class RallyView
         _rcPos = AboveGround(_rcPos);       // the glide between two clear places can still cut through a hill
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, up);
+        // the see-through fade follows the replay lens (BroadcastCamera set it for the live lens earlier this frame: a fir beside the replay
+        // camera stayed solid and filled the picture)
+        RallyOcclusion.SetCamera(_cam.GlobalPosition, new Vector3(sa.Value.X, sa.Value.Y + 0.8f, sa.Value.Z));
         _hud.CamLabel = I18n.T("mgScenes.hl.cam." + seg.Rig);
         _sky.GlobalPosition = _cam.GlobalPosition;
         if (AirCheck.On) _airCheck.Sample("replay", "HL." + seg.Rig, sa.Value.Id, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.S == 2, GroundBelow(sa.Value), _cam, Hud2D.Size, Age);
@@ -513,7 +534,7 @@ public partial class RallyView
                 _repTags.Tags[s.Id] = tag;
             }
             if (!show) { tag.Visible = false; continue; }
-            tag.Follow(_cam, pos + new Vector3(0, 2.3f, 0), 0, dt, 0);       // the same anchor as the live tags (DriveTags)
+            tag.Follow(_cam, pos + new Vector3(0, TagAnchor, 0), TagLift, dt, 0);       // the same anchor as the live tags (DriveTags)
             tag.SetDimmed(s.S == 5);
         }
         // overlapping tags fold to their badge (host setting labelStyle too, also after a live change); the event's karts keep their names
