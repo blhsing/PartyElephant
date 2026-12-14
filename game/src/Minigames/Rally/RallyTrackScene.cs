@@ -420,6 +420,7 @@ public sealed partial class RallyTrackScene
     {
         var chunks = Terrain.BuildChunks();
         var mat = RallySurfaces.Apply(Mg.Mat("rally_snow", ("occlude_ground", 1f)));     // a crest or drift over the sight line turns semi-transparent (rally_occlude)
+        _snowMat = mat;
         if (_night) { mat.SetShaderParameter("snow", new Color("B8C6EA")); mat.SetShaderParameter("shade", new Color("5C6BA8")); }
         var tnode = new Node3D { Name = "Terrain" };
         Root.AddChild(tnode);
@@ -635,6 +636,25 @@ public sealed partial class RallyTrackScene
 
     // ------------------------------------------------------------------ finishing
 
+    private (ShaderMaterial Mat, float Energy)[] _glowMats = [];
+    private ShaderMaterial? _snowMat;
+    private float _glowLevel = 1f;
+
+    /// <summary>Energy of the glow and twinkle strips (tunnel lamps, fairy lights) as a share of their own (1 = as built; a sunset run before its lights come on: less).</summary>
+    public void SetGlowLevel(float k)
+    {
+        if (Math.Abs(k - _glowLevel) < 0.004f) return;
+        _glowLevel = k;
+        foreach (var (m, e) in _glowMats) m.SetShaderParameter("energy", e * k);
+    }
+
+    /// <summary>Colours of the snow field (lit side and shade; the sunset run blends them from day to night).</summary>
+    public void SetSnowColours(Color snow, Color shade)
+    {
+        if (_snowMat is null) return;
+        _snowMat.SetShaderParameter("snow", snow); _snowMat.SetShaderParameter("shade", shade);
+    }
+
     /// <summary>Turns every merged chunk into a node (shadows on for the road and decor, off for glow).</summary>
     private void FinishChunks()
     {
@@ -642,6 +662,7 @@ public sealed partial class RallyTrackScene
         var decor = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f)));
         var glow = Mg.Mat("rally_glow", ("energy", 2.4f));
         var twinkle = Mg.Mat("rally_glow", ("energy", 2.6f), ("twinkle", 0.55f));
+        _glowMats = [(glow, 2.4f), (twinkle, 2.6f)];
         var mass = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f), ("occlude_floor", 0.28f)));     // tunnel hills and linings: semi-transparent at most
         var holder = new Node3D { Name = "Chunks" };
         Root.AddChild(holder);

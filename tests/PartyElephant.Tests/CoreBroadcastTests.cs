@@ -146,7 +146,8 @@ public class CoreBroadcastTests
             foreach (var (l, key, text) in TemplateLines.All().Where(t => t.Lang == lang))
             {
                 bool pbp = !(key.EndsWith(".idle") || key.EndsWith(".react"));
-                var filled = text.Replace("{name}", lang == "en" ? "Tom" : "小明");
+                // {item}: the longest item name (good plays), so the length budget holds for every item
+                var filled = text.Replace("{name}", lang == "en" ? "Tom" : "小明").Replace("{item}", lang == "en" ? "Mistletoe Magnet" : "裝飾球護盾");
                 if (lang == "en") v.SetRoster(["Tom"]);
                 var r = v.Check(filled, pbp);
                 Assert.True(r.Ok, $"{lang} {key}: {filled} ({r.Reason})");

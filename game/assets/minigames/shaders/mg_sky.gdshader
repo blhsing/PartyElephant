@@ -10,6 +10,10 @@ uniform float stars = 1.0;
 uniform float aurora = 1.0;
 uniform vec3 aurora_a : source_color = vec3(0.15, 0.90, 0.60);
 uniform vec3 aurora_b : source_color = vec3(0.54, 0.36, 0.96);
+// a low sun (Jingle Rally's sunset run): a warm glow round the sun's direction, brightest along the horizon, and the disc; 0 = none
+uniform float sun_glow = 0.0;
+uniform vec3 sun_dir = vec3(-0.8, 0.15, 0.55);
+uniform vec3 sun_col : source_color = vec3(1.0, 0.7, 0.35);
 
 varying vec3 dir;
 
@@ -25,6 +29,15 @@ void fragment() {
 	vec3 col = mix(mid, top, smoothstep(0.0, 0.8, h));
 	col = mix(col, bottom, smoothstep(0.0, -0.55, h));
 	col = mix(col, mix(mid, bottom, 0.35), (1.0 - smoothstep(0.0, 0.22, abs(h))) * 0.5);
+	if (sun_glow > 0.0) {
+		vec3 s = normalize(sun_dir);
+		float c = max(dot(d, s), 0.0);
+		vec2 dh = normalize(d.xz + vec2(1e-4)), sh = normalize(s.xz + vec2(1e-4));
+		float side = max(dot(dh, sh), 0.0);                        // the half of the sky toward the sun
+		float band = 1.0 - smoothstep(0.0, 0.35, abs(h - s.y * 0.5));
+		col += sun_col * sun_glow * (0.55 * pow(c, 6.0) + 0.35 * band * pow(side, 3.0) + 0.9 * pow(c, 90.0));
+		col = mix(col, vec3(1.0, 0.93, 0.78) * 1.6, smoothstep(0.99955, 0.9998, c) * sun_glow * step(-0.02, d.y));   // the disc
+	}
 	float az = atan(d.z, d.x);
 	if (stars > 0.0 && h > 0.0) {
 		vec2 g = vec2(az * 40.0, h * 60.0);

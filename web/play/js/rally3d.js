@@ -7,7 +7,8 @@
 // element parts and item boxes are tested against the same frustum. `?nocull` (opts.noCull) draws everything, for comparisons;
 // opts.cullMargin (m) moves the distance cut past the fog end.
 //
-//   const v = createRally3D({ model, night, onLost });   // throws when WebGL or a shader fails (caller falls back to 2D)
+//   const v = createRally3D({ model, night, sunset, onLost });   // throws when WebGL or a shader fails (caller falls back to 2D)
+//   sunset: a sunset run, its light from state.dusk (0..1, the view's dk / 255; rallydusk.js)
 //   host.append(v.el);  v.render(state, dtSec);  v.tags  // projected kart tags of the last frame
 import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, ATTR, compile, geoMesh, slotColors, frustumPlanes, sphereVisible, chunkGeo } from './gl3d.js';
@@ -17,6 +18,7 @@ import { WheelTracker, SnowSpray } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
 import { renderDpr, onResolutionChange } from './gpucaps.js';
+import { duskLook, DuskEase, LampGlow } from './rallydusk.js';
 
 const taken = new Map();       // item box / gift key -> time it was taken (s)
 const smooth01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -37,7 +39,7 @@ precision highp float;
 precision mediump float;
 #endif
 uniform vec2 uFade;
-uniform vec3 uLight; uniform vec3 uTint; uniform vec3 uTint2; uniform vec3 uFog; uniform vec2 uFogR; uniform float uAmb; uniform float uEmit; uniform float uAlpha;
+uniform vec3 uLight; uniform vec3 uTint; uniform vec3 uTint2; uniform vec3 uFog; uniform vec2 uFogR; uniform float uAmb; uniform float uEmit; uniform float uAlpha; uniform vec3 uSunC;
 varying vec3 vN; varying vec4 vC; varying float vD;
 void main() {
   if (uFade.y > uFade.x) {                                           // close props dissolve (screen-door dither) so they never block the view
@@ -49,7 +51,7 @@ void main() {
   vec3 base = vC.a < 0.55 ? uTint : (vC.a < 0.85 ? uTint2 : vC.rgb);
   float l = max(dot(normalize(vN), uLight), 0.0);
   l = mix(l, floor(l * 3.0 + 0.5) / 3.0, 0.5);                       // soft toon bands
-  vec3 c = base * (uAmb + (1.0 - uAmb) * l);
+  vec3 c = base * (uAmb + (1.0 - uAmb) * l) * uSunC;                 // uSunC: the time of day's light colour (1 by day and night)
   c = mix(c, base, uEmit);
   float f = clamp((vD - uFogR.x) / (uFogR.y - uFogR.x), 0.0, 1.0);
   c = mix(c, uFog, f * f);
@@ -423,7 +425,10 @@ export function createRally3D(opts) {
   const ctxOpts = { antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots };
   const gl = canvas.getContext('webgl2', ctxOpts) || canvas.getContext('webgl', ctxOpts);
   if (!gl) throw new Error('no WebGL');
-  const night = !!opts.night;
+  // time of day (rallydusk.js): day and night are fixed looks; a sunset run (opts.sunset) follows state.dusk (0 afternoon .. 1 night)
+  const sunset = !!opts.sunset, night = !sunset && !!opts.night;
+  const ease = new DuskEase();
+  let look = duskLook(night ? 1 : 0);
   const prog = compile(gl, VS, FS);
   const U = prog.u;
   const meshes = { track: null, kart: [], box: null, quad: null, flame: null, spark: null, ground: null, shadow: null, el: {} };
@@ -434,7 +439,7 @@ export function createRally3D(opts) {
     meshes.props = chunkGeo(gl, pg, TRACK_CELL);
     let minY = 0; for (const p of model.pieces) for (let k = 0; k < p.count; k++) minY = Math.min(minY, p.Y[k]);
     meshes.minY = minY;
-    const ground = new Geo(); ground.box([4000, 1, 4000], [0, -0.5, 0], col(night ? PAL.groundN : PAL.ground));
+    const ground = new Geo(); ground.box([4000, 1, 4000], [0, -0.5, 0], [1, 1, 1, T1]);     // tinted per frame by the time of day's ground colour
     meshes.ground = geoMesh(gl, ground);
   };
   buildStatic();
@@ -466,8 +471,7 @@ export function createRally3D(opts) {
   }
   const draw = (m) => { bind(m); gl.drawElements(gl.TRIANGLES, m.count, m.type, 0); };
 
-  const FOG = night ? hex('1B1840') : hex('CFE6FF');
-  const LIGHT = v3.norm(night ? [-0.3, 0.8, 0.5] : [0.45, 0.85, 0.35]);
+  const glow = new LampGlow(gl, model.obstacles);           // lamp posts, lanterns and headlights as glow sprites (night, and a sunset run's final lap)
   const fogFar = [150, 190, 240][detail] ?? 190;
   const noCull = opts.noCull ?? (typeof location !== 'undefined' && /[?&]nocull\b/.test(location.search));
   const planes = new Float32Array(24), seen = { chunks: 0, tris: 0, verts: 0, els: 0, boxes: 0 };
@@ -563,6 +567,8 @@ export function createRally3D(opts) {
     frustumPlanes(VP, planes);
     const cull = noCull ? null : planes;
 
+    if (sunset) look = duskLook(ease.step(state.dusk, dt));
+    const FOG = look.fog, LIGHT = look.light, groundT = { a: look.ground, b: look.ground };
     gl.viewport(0, 0, W, H);
     gl.clearColor(...FOG.slice(0, 3).map((c) => Math.pow(c, 1 / 2.2)), 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -573,12 +579,13 @@ export function createRally3D(opts) {
     gl.uniform3f(U.uLight, LIGHT[0], LIGHT[1], LIGHT[2]);
     gl.uniform3f(U.uFog, FOG[0], FOG[1], FOG[2]);
     gl.uniform2f(U.uFogR, fogFar * 0.35, fogFar);
-    gl.uniform1f(U.uAmb, night ? 0.5 : 0.6);
+    gl.uniform1f(U.uAmb, look.amb);
+    gl.uniform3f(U.uSunC, look.tint[0], look.tint[1], look.tint[2]);
     const neutral = { a: [1, 1, 1], b: [1, 1, 1] };
-    if (full) { full.resetStats(); full.frame({ VP, cam: camPos, sun: LIGHT, sunCol: night ? [0.75, 0.8, 1] : [1, 0.97, 0.92], sky: FOG.slice(0, 3), ground: (night ? PAL.groundN : PAL.ground).slice(0, 3), amb: night ? 0.5 : 0.6, fog: FOG.slice(0, 3), fogR: [fogFar * 0.35, fogFar] }, dt, state.t); }
+    if (full) { full.resetStats(); full.frame({ VP, cam: camPos, sun: LIGHT, sunCol: look.sunCol, sky: FOG.slice(0, 3), ground: look.ground.slice(0, 3), amb: look.amb, fog: FOG.slice(0, 3), fogR: [fogFar * 0.35, fogFar] }, dt, state.t); }
 
     // ---- world
-    drawAt(meshes.ground, [0, (meshes.minY || 0) - 9, 0], 0, 0, 1, neutral);
+    drawAt(meshes.ground, [0, (meshes.minY || 0) - 9, 0], 0, 0, 1, groundT);
     gl.uniformMatrix4fv(U.uModel, false, ident); setTint(neutral.a, neutral.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
     const tr = meshes.track.draw(draw, cull, camPos[0], camPos[1], camPos[2], noCull ? Infinity : fogFar + (opts.cullMargin ?? 0));
     gl.uniform2f(U.uFade, 2.5, 6.5);                                          // trees and landmarks dissolve when the camera is close to them
@@ -656,7 +663,9 @@ export function createRally3D(opts) {
       }
     };
     const wdt = Math.min(dt, 0.1);
+    const lit = [];                               // karts drawn this frame (their headlights)
     const drawKart = (kt, own) => {
+      if (kt.s !== 6) lit.push(kt);
       const c = slotCol(kt.slot);
       const L = CAR_LOOK[kt.car] || CAR_LOOK[0];
       const pitch = kt.pitch || 0;
@@ -707,7 +716,11 @@ export function createRally3D(opts) {
         spray.emit(o.id, wdt, o.x, o.y, o.z, o.h, ow.v, Math.min(0.5, Math.abs(ow.steer) * 1.2), 0.7, 0.8, 1.1);
       }
       spray.update(wdt);
-      spray.draw(VP, H, night ? [0.55, 0.6, 0.8] : [0.97, 0.99, 1]);
+      spray.draw(VP, H, look.spray);
+      // lamps and headlights (the night variant, and a sunset run as its lights come on): one additive point draw
+      glow.begin(me.x, me.z, fogFar, look.lamps);
+      if (look.head > 0.005) for (const kt of lit) { const L = CAR_LOOK[kt.car] || CAR_LOOK[0]; glow.headlights(kt.x, kt.y, kt.z, kt.h, look.head, L.body[0] * 0.33, L.body[2] / 2 + 0.1); }
+      glow.draw(VP, H, [fogFar * 0.35, fogFar]);
       gl.useProgram(prog.p);                     // the spray has its own program: the flame and sparks below need ours back
       sweepT += wdt; if (sweepT > 1) { sweepT = 0; wheels.sweep(); }
     }
@@ -766,7 +779,7 @@ export function createRally3D(opts) {
     render,
     resetCamera() { cam.init = false; },
     stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
-      chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, propChunks: seen.propChunks, tris: seen.tris, trisTotal: meshes.track.tris + meshes.props.tris, verts: seen.verts, vertsTotal: meshes.track.verts + meshes.props.verts, spray: spray.drawn, els: seen.els, boxes: seen.boxes, cull: !noCull,
+      chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, propChunks: seen.propChunks, tris: seen.tris, trisTotal: meshes.track.tris + meshes.props.tris, verts: seen.verts, vertsTotal: meshes.track.verts + meshes.props.verts, spray: spray.drawn, glow: glow.drawn, dusk: +look.d.toFixed(3), els: seen.els, boxes: seen.boxes, cull: !noCull,
       models: full ? full.stats() : { mode: 'light' } }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() {
