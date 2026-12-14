@@ -217,6 +217,8 @@ public sealed partial class RallyTrackScene
             return m.HasGroundAtU((m.U[idx] + uu1) * 0.5f);
         }
         bool prevGround = m.IsOpen || GroundSeg(segs - 1);
+        // the drawn verge stops short of another road it would lie over (a shortcut beside the main road near its fork or rejoin): RallyVergeDraw
+        var (drawL, drawR) = RallyVergeDraw.Of(m);
         for (int i = 0; i < segs; i++)
         {
             float s0 = m.S[i], s1 = i + 1 < m.Count ? m.S[i + 1] : m.Length;
@@ -271,6 +273,8 @@ public sealed partial class RallyTrackScene
                 if (edge == RallyEdge.Verge && !tunnel)
                 {
                     float lim0 = m.VergeLimit(secIx, h0), lim1 = m.VergeLimit(secIx, h1);
+                    var dl = side < 0 ? drawL : drawR;
+                    lim0 = Math.Min(lim0, dl[i]); lim1 = Math.Min(lim1, dl[(i + 1) % m.Count]);
                     var vc = Verge(sec.VergeGround, i);
                     var yb = up * (bias - 0.02f);
                     mesh.Surf = sec.VergeGround == "frozen" ? RallySurfaces.Ice : sec.VergeGround == "rock" ? RallySurfaces.Cobbles : RallySurfaces.Snow;
@@ -415,7 +419,7 @@ public sealed partial class RallyTrackScene
     private void BuildTerrainNode()
     {
         var chunks = Terrain.BuildChunks();
-        var mat = RallySurfaces.Apply(Mg.Mat("rally_snow"));
+        var mat = RallySurfaces.Apply(Mg.Mat("rally_snow", ("occlude_ground", 1f)));     // a crest or drift over the sight line turns semi-transparent (rally_occlude)
         _snowMat = mat;
         if (_night) { mat.SetShaderParameter("snow", new Color("B8C6EA")); mat.SetShaderParameter("shade", new Color("5C6BA8")); }
         var tnode = new Node3D { Name = "Terrain" };
@@ -654,7 +658,7 @@ public sealed partial class RallyTrackScene
     /// <summary>Turns every merged chunk into a node (shadows on for the road and decor, off for glow).</summary>
     private void FinishChunks()
     {
-        var road = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.09f), ("occlude_on", 0f)));
+        var road = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.09f), ("occlude_on", 0f), ("occlude_ground", 1f)));     // the road never dissolves, but a deck or verge over the sight line turns semi-transparent
         var decor = RallySurfaces.Apply(Mg.Mat("rally_world", ("grain", 0.05f)));
         var glow = Mg.Mat("rally_glow", ("energy", 2.4f));
         var twinkle = Mg.Mat("rally_glow", ("energy", 2.6f), ("twinkle", 0.55f));

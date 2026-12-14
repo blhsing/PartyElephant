@@ -32,6 +32,7 @@ void vertex() {
 
 void fragment() {
 	if (occlude_on > 0.5 && rally_visible(wp, CAMERA_POSITION_WORLD, FRAGCOORD.xy) < rally_dither(FRAGCOORD.xy)) discard;
+	if (occlude_ground > 0.5 && rally_visible_ground(wp, CAMERA_POSITION_WORLD) < rally_dither(FRAGCOORD.xy)) discard;
 	vec3 c = COLOR.rgb;
 	float n = vn(wp.xz * 1.3) * 0.55 + vn(wp.xz * 6.1 + wp.y) * 0.45;
 	c *= 1.0 + (n - 0.5) * grain * 2.0;
@@ -62,7 +63,8 @@ void fragment() {
 		}
 	}
 	ALBEDO = c;
-	ROUGHNESS = rough;
+	// floor for non-metal gloss: on near-mirror ice (roughness ~0.1) the sun's or moon's GGX highlight spiked into a huge blown-out bloom seen from above
+	ROUGHNESS = max(rough, 0.22 * (1.0 - metal));
 	METALLIC = metal;
 	AO = ao; AO_LIGHT_AFFECT = 0.6;
 	SPECULAR = 0.5;
