@@ -25,7 +25,7 @@ Contract additions: `ControlScheme.Drive`, `Buttons.C` (item slot 1, 4), `Button
 
 Tilt (or stick) steers, A accelerates, B brakes and reverses at a standstill, **A + B while steering = drift** (starts above 10 m/s,
 direction = steering side). Releasing either button ends the drift and pays the boost. C, E and D are read as edges and call the virtual hooks
-`OnItemPressed(i, 0)` (C, slot 1), `OnItemPressed(i, 1)` (E, slot 2) / `OnTalentPressed(i)` (empty in this step). How the phone makes
+`OnItemPressed(i, 0)` (C, slot 1), `OnItemPressed(i, 1)` (E, slot 2) / `OnTalentPressed(i)` (the talent, see "Talents"). How the phone makes
 these is in "Phone controls" below.
 
 ## Phone controls (both drive games: `web/play/js/drivepad.js`)
@@ -53,7 +53,7 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
 4. **Items.** Two item slots in the top-right corner (`makeItemCluster`): slot 1 sends C, slot 2 sends E (`Buttons.E` = 16). A touch on a
    slot (or on the talent) is never gas or brake. In Rally the slots are drawn empty (no items yet; the taps still reach the
    `OnItemPressed(i, slot)` hook). The **talent** (D) is a smaller button left of the slots, mode-agnostic (`talentDial`: the view's
-   `tal` / `tc`): hidden (no gap) when there is no talent (Rally's view has none yet; a Pop gremlin or knocked-out kart), otherwise shown;
+   `tal` / `tc`): hidden (no gap) when there is no talent (a Pop gremlin or knocked-out kart), otherwise shown with the talent's icon and name;
    while it recharges it is dimmed, taps are ignored and its border fills clockwise from 12 o'clock like a dial; a full ring is ready.
 5. **Removed:** the bottom ITEM / TALENT buttons, the calibration card and Re-centre button, the "Keep the horizon level" and
    "Touch steering" settings. **Kept:** the keyboard dev controls (arrows / WASD, Shift drift, Z slot 1, C slot 2, X talent),
@@ -158,15 +158,54 @@ Wind-Up 2/4/5/2/5/2, Big Stocking 3/3/2/4/3/4 with +15 % jump lift). People get 
 | `jump`, `landHard` | air seconds, impact | low (high when it is the leader at the ski jump) |
 | `fell`, `respawn` | - | high when the kart was in the top 3, medium otherwise |
 | `strip` | 1 boost strip, 2 slow strip | low (0.1) |
+| `talent` | talent index (`KartTalents.Ids`); `p` = the user | judged by `PlayJudge` (a talent followed by a pass is a good play) |
+| `switch` | -; `p` = the user, `q` = the kart it swapped with | medium (0.55, host line `rally.switch`) |
+| `tow` | -; `p` = the tower, `q` = the hooked kart | medium (0.4, `rally.tow`) |
+| `slingshot` | -; `p` = the tower on release | not called |
+| `shove` | closing speed; `p` = the kart shoved, `q` = the Sugar Rush kart | 0.3 (`rally.shove`) |
+| `hugBump` | -; `p`, `q` = two karts of one Group Hug that met | not called |
 
-`Broadcast/EventFeed.cs` and `TemplateLines.cs` are **not** edited in this step (they are being changed by the broadcast work). They need
-these kinds wired in and the significance above is a suggestion.
+`Broadcast/EventFeed.cs` scores these kinds; host lines are `rally.*` in `TemplateLines.cs`.
 
-## Hooks for items and talents (step 4 and later)
+## Talents (`JingleRally.Talents.cs`, shared definitions in `Minigames/Common/KartTalents.cs`)
+
+Every kart has one of Jingle Pop's six talents (the same ids, `KartTalents.Ids`; picked before practice, see "Kart pick"; without a pick a
+seeded one). Button D uses it; it then recharges for **40 s** (`KartTalents.CooldownSeconds`, as in Pop). Only a racing kart on its wheels
+can use it. A talent that finds nothing to act on (Tow Hook, Switcheroo with nobody in range ahead) is **not spent**. `RallyOptions.NoTalents`
+turns them off (the driving-quality tests use it: the talents knock karts about on purpose).
+
+| Talent | Rally effect |
+|---|---|
+| Sugar Rush | A 1.6 s turbo (`Boost`, strength 1). Any kart it drives into (at 2 m/s or more into it) is **shoved** 7 m/s along the hit and wobbles for a moment; event `shove`. |
+| Group Hug | Every rival within 14 m (same level, not ghosts) steers for 2 s toward the **nearest other** kart of the same hug; the user is never a target. A rival alone in the hug wobbles instead. Two hugged karts that meet bump apart (3 m/s each way, a short wobble; event `hugBump`). The pull takes 60 % of the wheel (`HugPull`) and lets go within 2.5 m of a road edge or when the kart would reach it within a second (`HugEdgeMargin`, `HugLookAhead`), so it never steers anyone off a bridge. |
+| Ice Rink | Drops an ice patch 5 m behind the kart (radius 4.5 m, 8 s). Other karts on it keep a quarter of their grip (`RinkGrip`); its owner is unaffected. Wire: `ri` in the frame and the phone view. |
+| Tow Hook | Hooks the kart directly ahead (smallest lead on the road, at most **60 m**; event `tow`). For 1.2 s that kart is held to **75 %** of its speed (on the ground only, and never below the speed that clears a jump it is running up to) while the tower is pulled forward along its own heading. On release (time out, or the tower draws level) the tower gets a **slingshot** boost (0.8 s; event `slingshot`). TV: a tether between the two karts. |
+| Soot Cloud | Every rival within 12 m is covered in soot for 3 s: the TV shows the cloud, the phone darkens the view (`so` in the own-kart view, bit 8 of `fx`). |
+| Switcheroo | Swaps places with the kart **directly ahead, within 30 m** of road (position, heading, motion, road piece and race progress; nothing else). Event `switch`. |
+
+Bots (not Easy) use the talent by a simple rule: Sugar Rush on a straight, Group Hug and Soot Cloud with two or more rivals close, Ice Rink
+with a kart 2-16 m behind, Tow Hook and Switcheroo when a kart ahead is in range (and not right alongside). Read-outs for tests and tools:
+`TalentInfo(playerId)`, `Rinks`, `DebugSetTalent`, `DebugTalentCooldown`, `DebugUseTalent`. Tests: `MinigameRallyTalentTests`.
+
+Wire (`PROTOCOL.md`): every frame kart has `pa` (paint), `tal` (talent index), `tc` (recharge seconds left), `fx` (status bits:
+4 hugged, 8 sooty, 16 towing, 128 Sugar Rush ram, 4096 held by a Tow Hook) and `tw` (the towed kart while towing); the frame and the phone view
+carry `ri` (ice rinks); the phone's own kart has `tal`, `tc`, `lv` (hug seconds left), `so` (soot seconds left) and `fx`, the near karts `fx`.
+
+## Kart pick (Rally and Pop)
+
+Before the practice of a kart game the session runs the phase **`pick`** (`Session.Pick.cs`): every participant chooses a kart colour (one
+of the 36 player colours, unique in the round; taken ones are shown as unavailable) and a talent on the phone (`web/play/js/pickscreen.js`),
+and taps Ready; the TV shows everyone's colour, talent and ready state (`game/src/Screens/PickScreen.cs`). Everyone holds a free colour and a
+talent from the start (the last pick, else the own slot colour and a seeded talent), so nobody blocks: practice starts when everyone is
+ready, after `SessionOptions.PickSeconds` (40 s), or on the host's force start. Bots are ready after `BotReadySeconds`; the demo (all bots)
+skips the phase. The picks go into `RallyOptions.Talents` / `Paints` (and `PopOptions.Talents` / `Paints`) and are kept for the next round.
+Tests: `SessionPickTests`.
+
+## Hooks for items (step 4 and later)
 
 `ApplyBoost(playerId, seconds, strength)`, `ApplySpin(playerId, ...)`, the virtual `OnItemPressed` / `OnTalentPressed`, the public read-out
 `GetKart(playerId)` (position, velocity, place, state), `Model` (the baked track: item boxes are in `Model.Data.ItemBoxes`), and the
-`Buttons.C/D` edges. Items and talents themselves are not implemented.
+`Buttons.C/D` edges. Items are not implemented (Rally has no items; the two slots stay empty).
 
 ## Deviations from the plan
 
@@ -188,7 +227,7 @@ mirrored on the phone when `mir` is set). Regenerate it and the parity vectors w
 `cd tools/rally-phone && dotnet run -- ../..` after any track change.
 
 There is no minimap on the phone drive screen (decision): the HUD is place, lap, speed/boost meter, drift sparks, wrong-way
-and respawn messages, the two (empty) item slots top right and the talent button (hidden until the view has talents); the other racers show only as the nearest 12 in the 3D view (kart tags with
+and respawn messages, the two (empty) item slots top right and the talent button (the kart's talent from the view's `tal` / `tc`); the other racers show only as the nearest 12 in the 3D view (kart tags with
 slot colour, shape and number). The TV broadcast keeps its minimap.
 
 Try it (desktop browser, real sim, bots):
