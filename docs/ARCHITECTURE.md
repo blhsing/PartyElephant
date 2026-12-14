@@ -266,7 +266,7 @@ public partial class BumperView : MinigameViewBase
   `EventFeed` (minigame `FrameEvent` → `BroadcastEvent` with a significance score), `TemplateLines` (checked zh-TW and
   English lines per game and event kind), `LineValidator` (no Latin letters or digits in zh-TW lines except roster
   names, length budgets, unkind-word and Hokkien-spelling blocklist) and `Director` (priority, staleness, excitement →
-  delivery, dead air, talk budget, repeat memory; time is the caller's clock). The TV game plays the speech, the
+  delivery, dead air, talk budget, repeat memory; time is the caller's clock); `PlayJudge` (good use of items and talents from the frame events: `play.*` calls, colour reviews, light teasing of a wasted item; docs/BROADCAST_HIGHLIGHTS.md "Good plays"). The TV game plays the speech, the
   speech comes from `tools/broadcast-service/` (a small HTTP service next to Qwen3-TTS on a GPU server; outside the
   installer). Nothing is generated or sent while `commentaryOn` is false or no `broadcastUrl` is set.
   Banter and moments (built): server `PlayerHistoryStore` (`playerhistory.json`, updated on game end, host commands `playerHistory`/`clearPlayerHistory`);

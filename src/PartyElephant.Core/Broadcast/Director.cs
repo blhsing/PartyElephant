@@ -27,6 +27,12 @@ public sealed class Director
     public const int NoRepeatLines = 2;
     /// <summary>Seconds before the same tip, reaction or review template may come back (calls only follow the line rule).</summary>
     public const double IdleRepeatSeconds = 120, ColourRepeatSeconds = 30;
+    /// <summary>Good plays (<see cref="PlayJudge"/>): at most one call per <see cref="PlayGapSeconds"/> (<see cref="PlayGapBig"/> for a big one), so the hosts pick the good ones.</summary>
+    public const double PlayGapSeconds = 8, PlayGapBig = 3;
+    /// <summary>The colour host follows a play call with a short review this often.</summary>
+    public const double PlayReviewChance = 0.5;
+    /// <summary>A wasted item is teased by the colour host now and then: this often, at most once per <see cref="TeaseGapSeconds"/>, and only within <see cref="TeasePatience"/> s of it.</summary>
+    public const double TeaseChance = 0.4, TeaseGapSeconds = 45, TeasePatience = 4;
 
     private readonly string _lang;
     private readonly Random _rng;
@@ -44,6 +50,8 @@ public sealed class Director
     private bool _replayActive;
     private string? _reviewKind;
     private double _reviewAt = -1, _reviewExpires = -1;
+    private double _lastPlayCall = double.NegativeInfinity, _lastTease = double.NegativeInfinity;
+    private (BroadcastEvent E, double At)? _playReview, _tease;
 
     public Director(string lang, Random rng, LineValidator validator)
     {
@@ -73,6 +81,8 @@ public sealed class Director
         _pending.Clear(); _recent.Clear(); _lastCall.Clear();
         _replayActive = false; _reviewKind = null; _reviewAt = -1;
         _reactAt = -1;
+        _playReview = null; _tease = null;
+        _lastPlayCall = _lastTease = double.NegativeInfinity;
         _lastSpeechEnd = now;       // the first banter waits for a quiet spell, not for the game start
     }
 
@@ -95,6 +105,7 @@ public sealed class Director
         _replayActive = true;
         _reviewKind = reviewKind is not null && Array.IndexOf(ReviewKinds, reviewKind) >= 0 ? reviewKind : null;
         _reviewAt = -1;
+        _playReview = null; _tease = null;          // no colour talk over the replay
         _pending.RemoveAll(p => !p.E.Big && p.E.Kind != "replay");
         _pending.Add((new BroadcastEvent(GameId, "replay", 0, playerId, name, null, 0.6f), now));
     }
@@ -108,8 +119,30 @@ public sealed class Director
 
     public void Push(BroadcastEvent e, double now)
     {
+        if (e.IsPlay) { PushPlay(e, now); return; }
         Observe(e, now);
         if (e.Significance >= EventFeed.MinSignificance || e.Kind is "start" or "winner") _pending.Add((e, now));
+    }
+
+    /// <summary>
+    /// A good play (<see cref="PlayJudge"/>, kind <c>play.*</c>): it replaces the plain calls of the same moment (the pop, the
+    /// steal, the block of the players involved) and is called by the play-by-play host, at most one per <see cref="PlayGapSeconds"/>.
+    /// A waste is not called: the colour host may tease it lightly when things are quiet.
+    /// </summary>
+    private void PushPlay(BroadcastEvent e, double now)
+    {
+        if (e.Play?.Waste == true || e.Kind == "play.waste")
+        {
+            if (_replayActive || _tease is not null || now - _lastTease < TeaseGapSeconds || _rng.NextDouble() >= TeaseChance) return;
+            _tease = (e, now);
+            return;
+        }
+        // rate limit: too soon after the last play call, the plain calls stay (the excitement already counted the raw events)
+        if (e.Significance < EventFeed.MinSignificance || now - _lastPlayCall < (e.Big ? PlayGapBig : PlayGapSeconds)) return;
+        int other = e.Play?.OtherId ?? -1;
+        _pending.RemoveAll(p => !p.E.IsPlay && p.E.Kind is not ("start" or "winner" or "replay") && Math.Abs(p.E.Tick - e.Tick) <= 2
+            && (p.E.PlayerId == e.PlayerId || (other >= 0 && p.E.PlayerId == other)));
+        _pending.Add((e, now));
     }
 
     /// <summary>0..1, recent significance summed with an exponential fade.</summary>
@@ -146,7 +179,7 @@ public sealed class Director
 
     /// <summary>The writer should be asked for banter now: quiet long enough, calm, and under the talk budget.</summary>
     public bool WantsBanter(double now, bool speaking) =>
-        UseWriter && !speaking && !_replayActive && _reviewKind is null && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
+        UseWriter && !speaking && !_replayActive && _reviewKind is null && _playReview is null && _tease is null && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
         && Excitement(now) < 0.6 && TalkShare(now) < BudgetMax;
 
     /// <summary>
@@ -167,10 +200,11 @@ public sealed class Director
                 if (speaking && !(e.Big || e.Significance >= 0.5f)) continue;          // a small call waits for the banter to end
                 if (_lastCall.TryGetValue((e.Kind, e.PlayerId), out double last) && now - last < SameEventCooldown
                     && e.Kind is not ("start" or "winner")) { _pending.Remove(p); continue; }
+                if (e.IsPlay && now - _lastPlayCall < (e.Big ? PlayGapBig : PlayGapSeconds)) { _pending.Remove(p); continue; }
                 string? text = null;
                 for (int attempt = 0; attempt < 3 && text is null; attempt++)
                 {
-                    var t = PickFresh(e.GameId, e.Kind, e.Name, now, 0);
+                    var t = PickFresh(e.GameId, e.Kind, e.Name, now, 0, e.Item);
                     if (t is not null && _validator.Check(t, playByPlay: true).Ok) text = t;
                 }
                 _pending.Remove(p);
@@ -180,7 +214,13 @@ public sealed class Director
                 _lastCall[(e.Kind, e.PlayerId)] = now;
                 _lastCallStart = now;
                 _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
-                if (e.Big && _rng.NextDouble() < 0.5) _reactAt = now + ReactDelay;
+                if (e.IsPlay)
+                {
+                    _lastPlayCall = now;
+                    // the colour host may add a short review of the play (instead of the generic reaction)
+                    if (_rng.NextDouble() < PlayReviewChance) _playReview = (e, now + ReactDelay);
+                }
+                else if (e.Big && _rng.NextDouble() < 0.5) _reactAt = now + ReactDelay;
                 string? phrase = speaking ? PickFresh(e.GameId, "interrupt", null, now, 0) : null;
                 return new SpeechRequest(HostSeat.PlayByPlay, text, delivery, true, speaking, phrase) { CreatedAt = p.At };
             }
@@ -223,6 +263,43 @@ public sealed class Director
             }
         }
 
+        if (_playReview is { } pr)
+        {
+            if (_replayActive || now > pr.At + ReactPatience) _playReview = null;
+            else if (now >= pr.At && _pending.Count == 0)
+            {
+                _playReview = null;
+                if (TalkShare(now) < BudgetMax)
+                {
+                    var t = PickFresh(GameId, "review." + pr.E.Kind, pr.E.Name, now, ColourRepeatSeconds, pr.E.Item);
+                    if (t is not null && _validator.Check(t, playByPlay: false).Ok)
+                    {
+                        Remember(t);
+                        _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
+                        return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now };
+                    }
+                }
+            }
+        }
+
+        // a wasted item: a light tease by the colour host, only in a calm moment
+        if (_tease is { } tz)
+        {
+            if (_replayActive || now > tz.At + TeasePatience) _tease = null;
+            else if (_pending.Count == 0 && _playReview is null && _reviewKind is null && TalkShare(now) < BudgetMax)
+            {
+                _tease = null;
+                var t = PickFresh(GameId, tz.E.Kind, tz.E.Name, now, ColourRepeatSeconds, tz.E.Item);
+                if (t is not null && _validator.Check(t, playByPlay: false).Ok)
+                {
+                    _lastTease = now;
+                    Remember(t);
+                    _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
+                    return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now, Laugh = true };
+                }
+            }
+        }
+
         if (!UseWriter && !_replayActive && _reviewKind is null && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
             && Excitement(now) < 0.6 && TalkShare(now) < BudgetMax)
         {
@@ -243,9 +320,14 @@ public sealed class Director
     /// choice exists, and not one used less than <paramref name="minGap"/> seconds ago; among the rest the ones not used for longest come first. Null (say nothing) when every choice is too
     /// recent: silence beats a repeated phrase.
     /// </summary>
-    private string? PickFresh(string gameId, string kind, string? name, double now, double minGap)
+    private string? PickFresh(string gameId, string kind, string? name, double now, double minGap, string? item = null)
     {
         var pool = TemplateLines.Candidates(_lang, gameId, kind);
+        // an item slot needs an item name: without one only the lines that do not name it
+        // and with one, the lines that name it (the others are for an unknown item)
+        if (string.IsNullOrWhiteSpace(item)) pool = pool.Where(t => !t.Contains("{item}", StringComparison.Ordinal)).ToArray();
+        else if (pool.Any(t => t.Contains("{item}", StringComparison.Ordinal)) && pool.Any(t => !t.Contains("{item}", StringComparison.Ordinal)))
+            pool = pool.Where(t => t.Contains("{item}", StringComparison.Ordinal)).ToArray();
         if (pool.Length == 0) return null;
         bool GapOk(string t) => !(_templateUsedAt.TryGetValue(t, out double at) && now - at < minGap);
         var ok = pool.Where(t => !_recentTemplates.Contains(t) && GapOk(t)).ToArray();
@@ -260,15 +342,22 @@ public sealed class Director
         if (_recentTemplates.Count > NoRepeatLines) _recentTemplates.RemoveAt(0);
         _templateUsedAt[tpl] = now;
         string who = string.IsNullOrWhiteSpace(name) ? (_lang == "en" ? "a player" : "某位玩家") : name;
-        return tpl.Replace("{name}", who);
+        var text = tpl.Replace("{name}", who);
+        return item is null ? text : text.Replace("{item}", item);
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Text.RegularExpressions.Regex> TemplateShapes = new();
+
+    /// <summary>The line was made from this template, whatever name (and item) fills it.</summary>
     private static bool SameTemplate(string line, string template)
     {
-        int i = template.IndexOf("{name}", StringComparison.Ordinal);
-        if (i < 0) return line == template;
-        string head = template[..i], tail = template[(i + 6)..];
-        return line.Length >= head.Length + tail.Length && line.StartsWith(head, StringComparison.Ordinal) && line.EndsWith(tail, StringComparison.Ordinal);
+        if (!template.Contains('{')) return line == template;
+        var rx = TemplateShapes.GetOrAdd(template, t =>
+        {
+            var parts = System.Text.RegularExpressions.Regex.Split(t, @"\{(?:name|item)\}").Select(System.Text.RegularExpressions.Regex.Escape);
+            return new System.Text.RegularExpressions.Regex("^" + string.Join(".+", parts) + "$", System.Text.RegularExpressions.RegexOptions.Singleline);
+        });
+        return rx.IsMatch(line);
     }
 
     /// <summary>Record a line (also one written by the live writer) so it is not repeated soon.</summary>
