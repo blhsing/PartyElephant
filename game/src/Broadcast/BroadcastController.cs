@@ -43,7 +43,7 @@ public partial class BroadcastController : Node
     private bool _bandOn, _layoutSplit, _results;
     private CenterContainer _stripHolder = null!;
 
-    private readonly Random _rng = new();
+    private readonly Random _rng = Args.Int("seed") is { } seed ? new(seed) : new(); // --seed: repeatable director (screenshots)
     private readonly GameClock _clock = new();
     private readonly FrameFeed _feed = new();
     private readonly HealthSchedule _health = new();

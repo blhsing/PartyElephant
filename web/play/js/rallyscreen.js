@@ -222,7 +222,7 @@ export function makeDrive(mg, helpers = {}) {
     else if (!webglOk()) why = t('rally.noWebgl');
     let r = null;
     if (!why) {
-      try { const m = await import('./rally3d.js'); r = m.createRally3D({ model, night: st.night, weak: false, onLost: () => dropTo2D('context lost'), onSlow: showSlowHint }); }
+      try { const m = await import('./rally3d.js'); r = m.createRally3D({ model, night: st.night, weak: false, avatarOf: (id) => (id < 0 ? S.you && S.you.avatarId : playerById(id)?.avatarId) || null, onLost: () => dropTo2D('context lost'), onSlow: showSlowHint }); }
       catch (e) { console.warn('rally3d unavailable', e); why = String((e && e.message) || e).slice(0, 120); }
     }
     if (st.destroyed) { if (r) r.destroy(); return; }

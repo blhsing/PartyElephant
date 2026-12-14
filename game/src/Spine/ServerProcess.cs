@@ -57,6 +57,7 @@ public sealed class ServerProcess
         if (Args.Has("fresh")) a.Add("--fresh");
         if (Args.Has("no-network")) a.Add("--no-network");
         if (Args.Has("pop-itemtest")) a.Add("--pop-itemtest");
+        if (Args.Int("seed") is { } seed) { a.Add("--seed"); a.Add(seed.ToString()); }
         return a;
     }
 

@@ -155,6 +155,8 @@ Game switches (user args after `--` with the Godot executable; the exported `Par
 `--verbose`, `--ignore-focus`; harness: `--shot=PNG --shot-at=S[,S…]`, `--quit-at=S`, `--prtsc-at=S`,
 `--hostmenu-at=S`, `--blur-at=S`, `--focus-at=S`; `--autoplay` (with `--rounds N`, `--autoplay-games=a,b`,
 `--shot-dir=DIR`, `--autoplay-stay`, `--autoplay-humans=N`, `--autoplay-demo`); `--lang=zh-TW|en`;
+`--seed=N` (dev only: passed to the server as `--seed N` for a fixed session seed, and seeds the broadcast director, so
+an autoplay match repeats run to run and across languages; timed TV camera choices can still drift late in a match);
 screenshot helpers from the screen modules: `--mg-end-shot=DIR`, `--menu-tab=…`, `--history-open`, `--we-hover=N`,
 `--ui-click=…`, `--net-wifi`, `--net-wifi-demo`, `--dev-names` (TV shows worst-case player names for layout checks).
 Live broadcast (docs/KART_BROADCAST_PLAN.md 4.5, 4.9; code in `game/src/Broadcast`): `--broadcast-url=URL` (overrides the settings address for this run),

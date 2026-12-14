@@ -125,6 +125,20 @@ public sealed class DevLinkModule : IServerModule
                     OnPrepareResponse = c => c.Context.Response.Headers.CacheControl =
                         c.Context.Request.Path.Value!.Contains("/textures/lib") ? "public, max-age=31536000, immutable" : "no-cache",
                 });
+                // the avatars drawn in the phone's karts on High quality: game/assets/characters/<id>.glb at /models/characters/ (glb only)
+                var chars = Path.Combine(Path.GetDirectoryName(modelsRoot)!, "characters");
+                if (Directory.Exists(chars))
+                {
+                    var glbOnly = new FileExtensionContentTypeProvider(new Dictionary<string, string> { [".glb"] = "model/gltf-binary" });
+                    branch.UseStaticFiles(new StaticFileOptions
+                    {
+                        RequestPath = "/models/characters",
+                        FileProvider = new PhysicalFileProvider(chars),
+                        ContentTypeProvider = glbOnly,
+                        ServeUnknownFileTypes = false,
+                        OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache",
+                    });
+                }
             }
             if (webRoot is not null)
             {

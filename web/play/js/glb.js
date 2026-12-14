@@ -5,7 +5,9 @@
 // Supported: triangle meshes (POSITION, NORMAL, TEXCOORD_0, TANGENT, COLOR_0, any index type, sparse accessors), the node hierarchy (TRS or
 // matrix), PBR metallic-roughness materials (base colour, normal, metallic-roughness, occlusion and emissive textures, factors, alpha
 // OPAQUE / MASK / BLEND, double sided), KHR_texture_transform (baked into the UVs), KHR_materials_emissive_strength, KHR_materials_clearcoat
-// (factor only), node TRS animation clips (LINEAR, STEP, CUBICSPLINE; looped). Not supported: skins and morph targets (drawn in the bind pose),
+// (factor only), node TRS animation clips (LINEAR, STEP, CUBICSPLINE; looped), skins posed once at load time (`skinPose: { clip, t }`: the vertices are
+// skinned on the CPU to that frame of the clip and then baked like static geometry; the avatars' seated pose). Not supported: animated skins and
+// morph targets (drawn in the bind pose),
 // KTX2 / Basis textures (none of the game's models use them), cameras and lights.
 //
 // Draw cost: every primitive is baked at load time into the space of its "part" and merged per texture set across the whole model, so a car
@@ -231,6 +233,26 @@ export async function loadGlb(gl, url, opts = {}) {
     }
     clips.set(a.name || 'clip' + clips.size, { name: a.name, duration: dur, channels: ch });
   }
+  // skinned meshes (opts.skinPose): the joints' model-space matrices at one frame of a clip, root fix included
+  let skinWorld = null;
+  if (opts.skinPose && j.skins) {
+    const clip = clips.get(opts.skinPose.clip), trs = new Map();
+    if (clip) {
+      const t = Math.max(0, Math.min(opts.skinPose.t || 0, clip.duration));
+      for (const c of clip.channels) {
+        let e = trs.get(c.node);
+        if (!e) { const n = nodes[c.node]; e = { t: (n.translation || [0, 0, 0]).slice(), r: (n.rotation || [0, 0, 0, 1]).slice(), s: (n.scale || [1, 1, 1]).slice() }; trs.set(c.node, e); }
+        sampleChannel(c, t, c.path === 'translation' ? e.t : c.path === 'rotation' ? e.r : e.s);
+      }
+    }
+    const memo = new Array(nodes.length);
+    skinWorld = (i) => {
+      if (memo[i]) return memo[i];
+      const e = trs.get(i), l = e ? mTRS(new Float32Array(16), e.t, e.r, e.s) : local[i];
+      return (memo[i] = mMul(new Float32Array(16), parent[i] >= 0 ? skinWorld(parent[i]) : fix, l));
+    };
+    animated.clear();                      // posed into the geometry: no animated parts
+  }
   const skip = new Set((opts.skip || []).map((n) => byName.get(n)).filter((i) => i != null));
   const splitIdx = new Set((opts.split || []).map((n) => byName.get(n)).filter((i) => i != null));
   // the part of each node: its nearest animated / split ancestor-or-self, else the root (-1)
@@ -271,7 +293,14 @@ export async function loadGlb(gl, url, opts = {}) {
   nodes.forEach((n, ni) => {
     if (n.mesh == null || dropped[ni] || !fixed[ni]) return;
     const part = partFor(partOf[ni]);
-    const B = mMul(new Float32Array(16), part.toPart, fixed[ni]);
+    // a posed skin: the joint matrices carry the vertices into model space (the mesh node's own transform does not apply, per glTF)
+    const skin = skinWorld && n.skin != null ? j.skins[n.skin] : null;
+    let jointM = null;
+    if (skin) {
+      const ibm = skin.inverseBindMatrices != null ? readAccessor(j, bin, skin.inverseBindMatrices) : null;
+      jointM = skin.joints.map((ji, k) => mMul(new Float32Array(16), skinWorld(ji), ibm ? ibm.subarray(k * 16, k * 16 + 16) : mIdent()));
+    }
+    const B = skin ? Float32Array.from(part.toPart) : mMul(new Float32Array(16), part.toPart, fixed[ni]);
     const N = mNormal(new Float32Array(9), B), flip = det3(B) < 0;
     for (const pr of j.meshes[n.mesh].primitives) {
       if ((pr.mode ?? 4) !== 4 || pr.attributes.POSITION == null) continue;
@@ -293,9 +322,11 @@ export async function loadGlb(gl, url, opts = {}) {
           nrmScale: tn?.scale ?? 1, occStr: to?.strength ?? 1, f: [], idx: [], count: 0, hasTan: true };
         groups.set(key, g);
       }
-      const P = readAccessor(j, bin, pr.attributes.POSITION);
+      let P = readAccessor(j, bin, pr.attributes.POSITION);
       const nv = P.length / 3;
-      const Nm = pr.attributes.NORMAL != null ? readAccessor(j, bin, pr.attributes.NORMAL) : null;
+      let Nm = pr.attributes.NORMAL != null ? readAccessor(j, bin, pr.attributes.NORMAL) : null;
+      if (jointM && pr.attributes.JOINTS_0 != null && pr.attributes.WEIGHTS_0 != null)
+        ({ P, Nm } = skinVerts(P, Nm, readAccessor(j, bin, pr.attributes.JOINTS_0, true), readAccessor(j, bin, pr.attributes.WEIGHTS_0), jointM));
       const uvSet = tb?.tc || 0;
       const UV = pr.attributes['TEXCOORD_' + uvSet] != null ? readAccessor(j, bin, pr.attributes['TEXCOORD_' + uvSet]) : null;
       const TG = pr.attributes.TANGENT != null ? readAccessor(j, bin, pr.attributes.TANGENT) : null;
@@ -407,6 +438,28 @@ export async function loadGlb(gl, url, opts = {}) {
 }
 
 // ================================================================ animation
+/** Linear blend skinning of positions and normals (4 influences) with the given joint matrices. */
+function skinVerts(P, Nm, J, W, jm) {
+  const nv = P.length / 3, oP = new Float32Array(P.length), oN = Nm ? new Float32Array(Nm.length) : null;
+  for (let v = 0; v < nv; v++) {
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+    const a = Nm ? Nm[v * 3] : 0, b = Nm ? Nm[v * 3 + 1] : 0, c = Nm ? Nm[v * 3 + 2] : 0;
+    let px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0, ws = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = W[v * 4 + k];
+      if (!w) continue;
+      const m = jm[J[v * 4 + k]];
+      if (!m) continue;
+      ws += w;
+      px += w * (m[0] * x + m[4] * y + m[8] * z + m[12]); py += w * (m[1] * x + m[5] * y + m[9] * z + m[13]); pz += w * (m[2] * x + m[6] * y + m[10] * z + m[14]);
+      nx += w * (m[0] * a + m[4] * b + m[8] * c); ny += w * (m[1] * a + m[5] * b + m[9] * c); nz += w * (m[2] * a + m[6] * b + m[10] * c);
+    }
+    if (ws > 0) { oP[v * 3] = px / ws; oP[v * 3 + 1] = py / ws; oP[v * 3 + 2] = pz / ws; } else { oP[v * 3] = x; oP[v * 3 + 1] = y; oP[v * 3 + 2] = z; }
+    if (oN) { const l = Math.hypot(nx, ny, nz); if (l > 0) { oN[v * 3] = nx / l; oN[v * 3 + 1] = ny / l; oN[v * 3 + 2] = nz / l; } else { oN[v * 3] = a; oN[v * 3 + 1] = b; oN[v * 3 + 2] = c; } }
+  }
+  return { P: oP, Nm: oN };
+}
+
 function sampleChannel(c, t, out) {
   const T = c.times, n = c.n, last = T.length - 1;
   const cubic = c.interp === 'CUBICSPLINE', vstride = cubic ? n * 3 : n, voff = cubic ? n : 0;

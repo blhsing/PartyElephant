@@ -229,7 +229,7 @@ export function makePop(mg, helpers = {}) {
     if (!want3d) why = 'no3d'; else if (!webglOk()) why = t('rally.noWebgl');
     let r = null;
     if (!why) {
-      try { const m = await import('./pop3d.js'); r = m.createPop3D({ model: st.model, dyn: st.dyn, weak: false, onLost: () => dropTo2D('context lost'), onSlow: showSlowHint }); }
+      try { const m = await import('./pop3d.js'); r = m.createPop3D({ model: st.model, dyn: st.dyn, weak: false, avatarOf: (id) => (id < 0 ? S.you && S.you.avatarId : playerById(id)?.avatarId) || null, onLost: () => dropTo2D('context lost'), onSlow: showSlowHint }); }
       catch (e) { console.warn('pop3d unavailable', e); why = String((e && e.message) || e).slice(0, 120); }
     }
     if (st.destroyed) { if (r) r.destroy(); return; }

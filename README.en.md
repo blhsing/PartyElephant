@@ -217,11 +217,13 @@ the nearest rivals and Santa's sleigh overhead, and it predicts your kart's move
 over Wi-Fi. The HUD shows your place, lap or balloons, speed and the boost meter. In Jingle Pop it also shows your item
 slots and talent, status chips (shield, mirror, holly, invulnerable), a radar ring with the rivals' bearing and
 balloons, the closing-zone timer, and banners for item hits, the blizzard and Santa's presents. When you are knocked
-out you keep playing as a gremlin. After the race the phone follows the winner's victory lap.
+out you keep playing as a gremlin. After the race the phone follows the winner's victory lap. On High graphics each
+kart carries its player's real avatar, with hair, face and hat, posed holding the wheel; Standard and Light draw a
+simple driver figure.
 
 <p align="center">
-  <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone: 3D chase view at the start, the pack ahead, place 9 of 12, speed and boost meter">
-  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone: BLIZZARD! banner, three balloons, the radar ring, Santa's sleigh in the sky and the train behind">
+  <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone: 3D chase view in the pack on lap 1, the players' avatars in the karts, place 10 of 12, speed and boost meter">
+  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone: three balloons, the radar ring, the closing-zone timer and two karts side by side at the start">
 </p>
 
 **Graphics and settings in the kart games**: the gear button opens the settings sheet with the driving options
@@ -238,6 +240,14 @@ shows who it is waiting for (see the pause screen above), and phones and TV coun
 
 *The kart screenshots come from the real phone page in a headless browser at 844×390 (landscape), racing against 11
 bots on a local development server with Touch steering and High graphics.*
+
+Item effects on the phone, from the Jingle Pop item harness (`web/test/pop-items-shots.mjs`) in the outdoor arena on High:
+
+| Snowball orbit | Cocoa Turbo boost |
+|---|---|
+| ![Three snowballs circling a kart beside the train track](docs/media/phone-item-snowball.jpg) | ![A kart with the orange Cocoa Turbo flame behind it, chasing two rivals](docs/media/phone-item-boost.jpg) |
+| **Bauble Shield** | **Holly Wreath** |
+| ![A blue bauble shield bubble around a kart, with snowballs orbiting](docs/media/phone-item-shield.jpg) | ![The green holly wreath ring on the ground around a kart](docs/media/phone-item-wreath.jpg) |
 
 **Vibration** adds feel on Android (Chrome, Edge, Samsung Internet, Firefox): a soft rumble while a face cooks, a
 strong buzz to flip, a tick when a dash is fully charged and a kick scaled by its power, bumps scaled by collision
@@ -334,7 +344,7 @@ Players rank in reverse order of falling off.
 
 ### Jingle Rally 叮噹飆車
 
-![Jingle Rally on Santa's Workshop Run: a close fight on the TV, with the standings tower and the minimap](docs/media/en/rally-race.jpg)
+![Jingle Rally on Santa's Workshop Run: four karts in a close fight on lap 2, the standings tower on the left, the minimap and a live overtake inset on the right](docs/media/en/rally-race.jpg)
 
 A 3D kart race for up to 36 players, two to five laps (three by default) of **Santa's Workshop Run** or **Toyland
 Circuit**, by day or by night, sometimes mirrored. There are six festive cars with different speed, acceleration,
@@ -352,7 +362,7 @@ starts on pole.
 
 | Frozen creek into the ice cave | Snowmobile track | Dirt track and rock tunnel |
 |---|---|---|
-| ![The frozen creek trail running into an ice cave](docs/media/en/rally-trail-creek.jpg) | ![The snowmobile trail with marker poles](docs/media/en/rally-trail-snowmobile.jpg) | ![The rutted dirt trail running into a timber-propped tunnel through a rock hill](docs/media/en/rally-trail-dirt.jpg) |
+| ![A kart on the frozen creek trail, heading into the ice cave](docs/media/en/rally-trail-creek.jpg) | ![A kart flying off the jetty jump at the end of the snowmobile trail](docs/media/en/rally-trail-snowmobile.jpg) | ![A kart on the dirt trail racing through the timber-propped rock tunnel, kicking up snow](docs/media/en/rally-trail-dirt.jpg) |
 
 - **The road itself.** Patches of ice and snow have natural, ragged edges instead of painted rectangles, and there is
   always a clear lane of plain road beside them. Boost pads glow with slow chevrons and never cover the full width of
@@ -366,15 +376,15 @@ starts on pole.
 - **Victory lap.** When the race is decided the winner drives on for a victory lap: the TV opens on the driver's face,
   swings around the passing car, then the director moves on before the results.
 
-| Ice patch with a natural edge | Stone tunnel portal under a hill |
+| Ice patch with a natural edge | Tunnel portal under a hill |
 |---|---|
-| ![An ice patch with a ragged natural edge and a clear lane of road beside it](docs/media/en/rally-ice.jpg) | ![A thick stone tunnel portal with a wreath and lanterns under a snowy hill](docs/media/en/rally-tunnel.jpg) |
+| ![A kart beside an ice patch with a ragged natural edge, with a clear lane of road next to it](docs/media/en/rally-ice.jpg) | ![Karts racing past a thick tunnel portal with a wreath, garlands and lanterns under a snowy hill](docs/media/en/rally-tunnel.jpg) |
 
 | Santa's sleigh team over the track | The winner's face cam |
 |---|---|
-| ![Santa's sleigh and reindeer flying over the track as a chain, with the "Ho ho ho!" banner](docs/media/en/rally-santa.jpg) | ![Victory lap: the camera faces the winner in the car right after the finish](docs/media/en/rally-victory.jpg) |
+| ![Santa's sleigh and reindeer flying over the track as a chain, with the "Ho ho ho!" banner](docs/media/en/rally-santa.jpg) | ![Victory lap: the camera faces the winner in the car under the finish arch, right after the line](docs/media/en/rally-victory.jpg) |
 
-![Toyland Circuit: a replay of a lead change over a boost pad with glowing chevrons, the live race in the corner inset](docs/media/en/rally-toyland.jpg)
+![Toyland Circuit: a replay of an overtake in the pack, the live race in the corner inset](docs/media/en/rally-toyland.jpg)
 
 *Toyland Circuit, in a replay: a boost pad with its chevrons, and the live race in the corner inset.*
 
@@ -383,7 +393,7 @@ broadcast.
 
 ### Jingle Pop 叮噹爆爆樂
 
-![Jingle Pop: a replay of a direct hit by the carousel, the live arena in the corner inset, the balloon standings on the left](docs/media/en/pop-battle.jpg)
+![Jingle Pop: the impact cam on a direct hit at the reindeer carousel, two karts side by side with popped balloons drifting off, the balloon standings on the left and the arena radar on the right](docs/media/en/pop-battle.jpg)
 
 A balloon battle on the same karts, in an outdoor winter arena late on a winter afternoon: a hill with ramps, ice
 patches, a turning **carousel** round a giant Christmas tree, a **train** circling on its track, gift stacks, snowmen
@@ -406,15 +416,15 @@ up to 8, 20 and 36). Every kart carries **three balloons** (four at most).
 - **The winner** is the last kart with balloons, or the one with the most balloons when time runs out (3½ minutes by
   default, 2 to 5 in the settings). The winner then cruises a victory circle on the TV and on every phone.
 
-| A direct hit bursts the balloons | Blizzard whirlwind |
+| The item cam | Blizzard whirlwind |
 |---|---|
-| ![A snowball direct hit: balloons bursting into pieces around two karts](docs/media/en/pop-items.jpg) | ![The BLIZZARD WHIRLWIND banner, a kart with the Ice Rink talent and the cocoa standings](docs/media/en/pop-blizzard.jpg) |
+| ![The item cam right after a hit: a kart with green balloons in a burst of snow beside the carousel, the ITEM LAUNCH tag](docs/media/en/pop-items.jpg) | ![The BLIZZARD WHIRLWIND banner as the white-out sweeps over the Christmas tree in the middle of the arena](docs/media/en/pop-blizzard.jpg) |
 
 ## Live broadcast
 
 In the kart games the TV is a live sports broadcast rather than a fixed camera.
 
-![A replay of an overtake on the TV: the REPLAY stamp with the move and the driver, the live race in the corner inset](docs/media/en/tv-replay.jpg)
+![A replay of a big hit on the TV: the REPLAY stamp with the move and the driver, the live race in the corner inset](docs/media/en/tv-replay.jpg)
 
 - **The director** picks the shots by itself: the start-grid sweep, the leader, the closest battle, a helicopter view,
   trackside and long-lens cameras for big air, a crash camera, the finish line and the winner. In Jingle Pop it goes to

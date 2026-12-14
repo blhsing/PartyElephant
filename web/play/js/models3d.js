@@ -14,6 +14,15 @@ import { loadGlb, glbRenderer, mTranslate, glbStats } from './glb.js';
 import { modelsMode, demoteModels, FrameWatch } from './gpucaps.js';
 
 const DIR = (f) => new URL('../models/rally/' + f, import.meta.url).href;
+/** The TV's avatar models (game/assets/characters/<id>.glb, served at /models/characters/). */
+const AVATAR_DIR = (id) => new URL('../models/characters/' + id + '.glb', import.meta.url).href;
+const AVATAR_ID = /^[fm]-(cool|cute|evil)-\d\d$/;
+/**
+ * The avatar in the driver's seat (origin on the car's DriverSeat, the avatar's +Z front turned to the car's front), posed once in the TV's "hold"
+ * clip (hands on the wheel). Larger than on the TV (Rally 0.5, Pop 0.8 with the legs sunk into the hull): the phone's chase camera sits low behind
+ * the car, where a TV-sized driver hides behind the seat back; at 0.85 the head and hair clear it, as the simple driver's head does.
+ */
+export const AVATAR_SEAT = { rally: { scale: 0.85, lift: -0.15 }, pop: { scale: 0.85, lift: -0.15 } };
 const CAR_FILES = ['car_dasher', 'car_gingersnap', 'car_snowplow', 'car_comet_sled', 'car_windup', 'car_big_stocking'];
 const WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'];
 /** Beyond this distance (m) a rival kart is drawn light (the fog is near; ~ the TV's 38 m near range plus margin). */
@@ -26,6 +35,8 @@ export const KART_FULL_RANGE = 55;
  */
 export const MODEL_SPECS = {
   car: { files: CAR_FILES, split: WHEELS, root: 'exhaust', opaqueGlass: true, skip: ['Outline'] },
+  // a player's avatar (key 'av:<avatar id>'): the TV's skinned chibi baked in the first frame of hold_loop; High quality only (opts.avatars)
+  avatar: { skinPose: { clip: 'hold_loop', t: 0 }, yaw: Math.PI },
   // SantaFlyover: the sleigh glb at 1.7 (Rally) / 1.3 (Pop) scale, origin at the sleigh, the team ahead along glTF +Z, clip fly_loop
   // the 512 px tier takes the TV's far LOD (same nodes and fly_loop; ~45k drawn triangles instead of ~174k with the reindeer instanced)
   // the static Harness is its own part so the team can hide it: the reindeer pairs follow the curve one by one (fitTeam) and the straps are drawn between them
@@ -67,6 +78,8 @@ export function createFullModels(gl, opts = {}) {
   const isGl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
   if (decision.mode !== 'full' || !isGl2) return null;
   const game = opts.game || 'rally';
+  // the players' own avatars in the cars: on High (the 1024 px tier) unless the view says otherwise; Standard keeps the simple driver
+  const avatarsOn = opts.avatars ?? decision.tex === 1024;
   const log = opts.log || ((m) => console.info('[models]', m));
   let r;
   try { r = glbRenderer(gl); } catch (e) { log('PBR program failed: ' + e.message); return null; }
@@ -85,7 +98,7 @@ export function createFullModels(gl, opts = {}) {
     busy = true; e.state = 'loading';
     const spec = specOf(key);
     const started = performance.now(), bytes0 = glbStats.bytes;
-    loadGlb(gl, spec.url, { split: spec.split, root: spec.root, opaqueGlass: spec.opaqueGlass, skip: spec.skip, texSize: decision.tex })
+    loadGlb(gl, spec.url, { split: spec.split, root: spec.root, opaqueGlass: spec.opaqueGlass, skip: spec.skip, skinPose: spec.skinPose, texSize: decision.tex })
       .then((m) => {
         e.model = m; e.fit = fitMatrix(m, spec); e.state = 'ready';
         if (spec.split === WHEELS) e.car = carInfo(m);
@@ -99,6 +112,7 @@ export function createFullModels(gl, opts = {}) {
   }
   function specOf(key) {
     if (key.startsWith('car')) { const i = +key.slice(3); return { ...MODEL_SPECS.car, url: DIR(CAR_FILES[i] + '.glb') }; }
+    if (key.startsWith('av:')) { const id = key.slice(3); return { ...MODEL_SPECS.avatar, url: AVATAR_ID.test(id) ? AVATAR_DIR(id) : null }; }
     const spec = MODEL_SPECS[key];
     return spec && spec.lite && decision.tex !== 1024 ? { ...spec, url: spec.lite } : spec;
   }
@@ -217,6 +231,21 @@ export function createFullModels(gl, opts = {}) {
       const s = c.seat;
       const x = M2[0] * s[0] + M2[4] * s[1] + M2[8] * s[2] + M2[12], y = M2[1] * s[0] + M2[5] * s[1] + M2[9] * s[2] + M2[13], z = M2[2] * s[0] + M2[6] * s[1] + M2[10] * s[2] + M2[14];
       return { x, y, z };
+    },
+    /** Whether this view draws the players' avatars (High quality). */
+    get avatars() { return avatarsOn; },
+    /**
+     * A player's avatar in the seat that kart() returned (world space), turned and tilted with the car: false when avatars are off, the id has
+     * no model or it is not loaded yet (the view draws its simple driver). o: glbRenderer options (alpha, fade).
+     */
+    avatar(avatarId, seat, yaw, pitch, roll, o = {}) {
+      if (!avatarsOn || !avatarId) return false;
+      const e = get('av:' + avatarId);
+      if (!e) return false;
+      const st = AVATAR_SEAT[game] || AVATAR_SEAT.rally;
+      viewMatrix(M1, [seat.x, seat.y + st.lift, seat.z], yaw, pitch, st.scale, roll);
+      mMul(M2, M1, e.fit);
+      return drawModel(e, M2, o);
     },
     stats() {
       return { mode: 'full', why: decision.why, tex: decision.tex, off, loaded: this.loaded.length, queued: queue.length + (busy ? 1 : 0), draws: r.drawn, tris: Math.round(r.tris), kb: Math.round(glbStats.bytes / 1024), sinceMs: Math.round(performance.now() - t0) };

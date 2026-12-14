@@ -7,6 +7,7 @@ The phone's Rally and Pop 3D views (`web/play/js/rally3d.js`, `pop3d.js`) draw t
 - `web/play/js/glb.js` is a GLB loader and PBR renderer for WebGL2 with no libraries. It handles:
   - meshes and materials (metallic-roughness, normal, occlusion and emissive maps, clearcoat, emissive strength), with KHR_texture_transform baked into the UVs
   - node TRS animation (the sleigh's `fly_loop`)
+  - a static skin pose (`skinPose: { clip, t }`): a skinned mesh is posed once on the CPU (linear blend skinning, four influences) and then drawn like any rigid part. The avatars use this with `hold_loop` at t = 0, the TV's hands-on-the-wheel pose.
   - slot paint that mirrors the TV's `pop_kart_tex.gdshader`
 
   Primitives are merged per material across the whole model. Each vertex carries a part index into a per-draw matrix palette, which gives rigid skinning for animated nodes and wheels. A car is about 10 draws and the sleigh with its 9 reindeer is 9. Textures are external and shared between models (`textures/lib/`), decoded with `createImageBitmap` and uploaded one per task. KTX2 is not used.
@@ -14,6 +15,7 @@ The phone's Rally and Pop 3D views (`web/play/js/rally3d.js`, `pop3d.js`) draw t
   - `fit()` for props
   - `kart()` for cars: wheel spin and steer through the shared WheelTracker, plus the DriverSeat socket
   - per-frame light and fog taken from the view
+  - `avatar()` for drivers: on the 1024 px tier (or `opts.avatars`), each kart's DriverSeat holds the player's real avatar (`game/assets/characters/<id>.glb`, about 6.8k triangles and one draw each) at `AVATAR_SEAT` (scale 0.85, lift -0.15; larger than the TV's 0.5 so the head shows above the seat back in the chase camera). The views get the avatar id from the player list through `opts.avatarOf`. The 512 px tier and light mode keep the procedural driver figure.
 
   Models load lazily, one at a time, when first drawn. The light mesh is shown until the GLB is ready. The train is generic: `trainLoco` and `trainWagon` take any GLB, and a spec with a `null` url (the wagon for now) falls back to the procedural mesh. The gift chute is `prop_gift_chute.glb`. On the 512 px tier the sleigh uses the TV's far LOD, `sky_santa_sleigh_lod.glb`.
 - `web/play/js/gpucaps.js` decides the mode with no prompt.
@@ -39,6 +41,8 @@ The GLBs and textures are served at `/models/` by:
 - the cloud host: published into `play/models/rally` by `PartyElephant.Cloud.csproj` and `deploy/deploy-azure.ps1`
 - the dev phone transport: straight from `game/assets/minigames`
 
+The avatars are served at `/models/characters/` (GLBs only) from `game/assets/characters`, by both hosts.
+
 GLBs are brotli/gzip compressed. Textures have content-hashed names and are cached immutable. GLBs are `no-cache`, so a re-export is picked up.
 
 Per minigame download (512 px textures, brotli GLBs, the sleigh LOD): about 4.8 MB for Rally and 4.9 MB for Pop. The 1024 px tier (originals and the full sleigh) is about 14 MB.
@@ -47,4 +51,4 @@ When a minigame gets a new model, add it to `MODEL_SPECS` and to the GLB lists i
 
 ## Testing
 
-`node web/test/models-serve.mjs` starts a static server on port 47820. `node web/test/models-shots.mjs .local/shots` then takes real-GPU headless Chrome screenshots and frame times for `rally-full rally-light pop-full pop-light`. The `rally-auto` case also runs the join-time benchmark.
+`node web/test/models-serve.mjs` starts a static server on port 47820. `node web/test/models-shots.mjs .local/shots` then takes real-GPU headless Chrome screenshots and frame times for `rally-full rally-light pop-full pop-light`, plus `rally-high pop-high` (1024 px tier with avatars) and `rally-standard pop-standard`. On the Radeon 8060S, Pop with 12 avatars renders in about 4.2 ms per frame (p95 5.5 ms) against 2.5 ms on Standard. The `rally-auto` case also runs the join-time benchmark.
