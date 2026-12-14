@@ -42,7 +42,7 @@
     "whiteElephant": "White elephant", "weOn": "Gift exchange after the game", "stealLimit": "Steal limit", "stealScope": "Limit counts",
     "perOwner": "Per player", "perGift": "Per gift", "jumpIn": "Jump-in countdown",
     "display": "Language & display", "language": "Language", "fullscreen": "Full screen", "labelStyle": "Player labels", "labelName": "Name only", "labelBadge": "Badge + name", "page": { "game": "Game", "display": "Display & sound", "hosts": "Live hosts & party" },
-    "music": "Music", "sfx": "Sound", "commentary": "Live commentary", "crowd": "Crowd noise",
+    "music": "Music", "sfx": "Sound", "commentary": "Live commentary", "crowd": "Crowd noise", "duck": "Lower music and sound while hosts speak",
     "hotspot": "Wi-Fi hotspot", "hotspotName": "Hotspot name", "hotspotPassword": "Hotspot password", "applyHotspot": "Apply & restart hotspot",
     "hotspotRestartNote": "The hotspot restarts when applied.", "hotspotConfirmTitle": "Restart the hotspot?",
     "hotspotConfirm": "{n} phone(s) are connected. After changing the hotspot name or password every phone has to rejoin. Continue?",

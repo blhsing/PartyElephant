@@ -189,13 +189,15 @@ public partial class BroadcastController : Node
             _runKey is not null, s.Paused, suspended);
     }
 
-    /// <summary>The hosts may talk in any phase of the party (greeting, moments, banter), not only while a round is played.</summary>
+    /// <summary>The hosts may talk in any phase of the party (greeting, moments, banter), not only while a round is played.
+    /// A demo game has its hosts and crowd too (it shows what the party sounds like); only the hosted-model banter writer and the
+    /// research stay off in a demo, and the moment tracker skips the party moments of the self-looping demo.</summary>
     private bool AllowedShow()
     {
         if (_s is not { } s) return false;
         bool suspended = AudioService.Instance?.IsSuspended ?? false;
         return BroadcastGate.Allowed(s.Settings.CommentaryOn, Catalogue is not null, Client.State == SpeechServerState.Connected,
-            true, s.Paused, suspended) && !s.Demo;
+            true, s.Paused, suspended);
     }
 
     private void StartRun(string key, string gameId)
@@ -299,7 +301,7 @@ public partial class BroadcastController : Node
         BanterTick(s, speaking);
     }
 
-    private bool CrowdOn(SessionView s) => !s.Demo && CrowdGate.Enabled(s.Settings.CommentaryOn, s.Settings.CrowdVolume);
+    private bool CrowdOn(SessionView s) => CrowdGate.Enabled(s.Settings.CommentaryOn, s.Settings.CrowdVolume);   // demo games too
 
     /// <summary>Every frame: the crowd follows the settings, the phase and the director's excitement (also with no speech server).</summary>
     private void DriveCrowd(SessionView s, double delta)

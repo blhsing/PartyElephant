@@ -289,7 +289,7 @@ public partial class BumperView : MinigameViewBase
 - **Crowd** (KART_BROADCAST_PLAN 4.10; `game/src/Broadcast/CrowdMixer.cs` + `Logic/CrowdLogic.cs`, samples in `game/assets/audio/crowd/`
   listed by `crowd.json`, sources in AUDIO.md). Runs on the laptop with no model and no speech server: `BroadcastController` owns a
   `CrowdMixer` child and drives it every frame (`DriveCrowd`), also in Fallback and crowd-only mode.
-  - *Gate*: `CrowdGate.Enabled(commentaryOn, crowdVolume)` (and not the attract demo). Off means nothing is loaded and no player exists
+  - *Gate*: `CrowdGate.Enabled(commentaryOn, crowdVolume)` (demo games included). Off means nothing is loaded and no player exists
     (the mixer frees its players and drops the streams; log line `crowd off`); on starts a threaded load of the 3 beds and 37 takes.
     The Crowd bus (`AudioService`) has a hard limiter at -1 dB, volume `crowdVolume`, muted by `commentaryOn = false`.
   - *Beds* (`BedBlender`): murmur, lively and roaring play together as looped WAVs, their levels follow `Director.Excitement(now)`

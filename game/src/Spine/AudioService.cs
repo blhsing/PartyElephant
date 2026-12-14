@@ -274,6 +274,7 @@ public partial class AudioService : Node
 
     public override void _Process(double delta)
     {
+        SpeechDuck(delta);
         EaseDuck(delta);
         if (_xfade is null || _suspended) return;
         _xfade.Advance(delta);
@@ -321,8 +322,10 @@ public partial class AudioService : Node
     {
         SetBus(MusicBus, s.MusicOn, s.MusicVolume);
         _musicBaseDb = Mathf.LinearToDb((float)Math.Clamp(s.MusicVolume, 0.001, 1));
-        if (_duckDb != 0) ApplyDuck();
         SetBus(SfxBus, s.SfxOn, s.SfxVolume);
+        _sfxBaseDb = Mathf.LinearToDb((float)Math.Clamp(s.SfxVolume, 0.001, 1));
+        _duckUnderHosts = s.DuckUnderHosts;
+        if (_duckDb != 0 || _speechDuck != 0) ApplyDuck();
         SetBus(CommentaryBus, s.CommentaryOn, s.CommentaryVolume);
         SetBus(CrowdBus, s.CommentaryOn, s.CrowdVolume);
     }
@@ -362,7 +365,32 @@ public partial class AudioService : Node
     private void ApplyDuck()
     {
         int i = AudioServer.GetBusIndex(MusicBus);
-        if (i >= 0) AudioServer.SetBusVolumeDb(i, _musicBaseDb + _duckDb);
+        if (i >= 0) AudioServer.SetBusVolumeDb(i, _musicBaseDb + _duckDb + _speechDuck * SpeechDuckMusicDb);
+        int j = AudioServer.GetBusIndex(SfxBus);
+        if (j >= 0) AudioServer.SetBusVolumeDb(j, _sfxBaseDb + _speechDuck * SpeechDuckSfxDb);
+    }
+
+    // ---- speech duck (setting duckUnderHosts, default on): while a host speaks, music and sound effects step back ----
+    public const float SpeechDuckMusicDb = -9f, SpeechDuckSfxDb = -6f;
+    private const float SpeechOnDb = -48f, SpeechHoldSeconds = 0.35f, SpeechDownSeconds = 0.25f, SpeechUpSeconds = 0.8f;
+    private float _sfxBaseDb, _speechDuck, _speechHold;   // _speechDuck: 0 = full volume .. 1 = fully ducked
+    private bool _duckUnderHosts = true, _speechDucking;
+    private int _commentaryBusIndex = -1;
+
+    private void SpeechDuck(double delta)
+    {
+        if (_commentaryBusIndex < 0) _commentaryBusIndex = AudioServer.GetBusIndex(CommentaryBus);
+        float db = _commentaryBusIndex >= 0 && !AudioServer.IsBusMute(_commentaryBusIndex)
+            ? Math.Max(AudioServer.GetBusPeakVolumeLeftDb(_commentaryBusIndex, 0), AudioServer.GetBusPeakVolumeRightDb(_commentaryBusIndex, 0)) : -80f;
+        if (_duckUnderHosts && !_suspended && db > SpeechOnDb) _speechHold = SpeechHoldSeconds;
+        else _speechHold = Math.Max(0, _speechHold - (float)delta);
+        bool on = _speechHold > 0;
+        if (on != _speechDucking) { _speechDucking = on; Log.Info("audio", on ? "music and sfx ducked under the hosts" : "music and sfx back (hosts quiet)"); }
+        float target = on ? 1f : 0f;
+        if (_speechDuck == target) return;
+        float step = (float)delta / (on ? SpeechDownSeconds : SpeechUpSeconds);
+        _speechDuck = on ? Math.Min(1f, _speechDuck + step) : Math.Max(0f, _speechDuck - step);
+        ApplyDuck();
     }
 
     /// <summary>The window lost focus: every bus is routed to Silence (the live commentary stops talking while this is true).</summary>

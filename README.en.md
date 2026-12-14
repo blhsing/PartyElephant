@@ -148,7 +148,7 @@ network, copy the screen, and quit. Opening it during a game pauses the game. Th
     Rally options, white elephant on or off, steal limit and whether it counts per player or per gift, jump-in
     countdown, and bots (total players and skill).
   - **Display & sound**: language, fullscreen, **Player labels** (Name only or Badge + name), music, sound effects,
-    live commentary and crowd noise, and the hotspot name and password.
+    live commentary and crowd noise, lowering music and sound while the hosts speak (on by default), and the hotspot name and password.
   - **Live hosts & party**: the live hosts and their speech and model servers, clearing the player history, and the
     party setup.
 - **Network**: the internet source (A or B), hotspot state, nearby Wi-Fi networks to switch to, other adapters, and

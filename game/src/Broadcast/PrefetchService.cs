@@ -78,7 +78,7 @@ public partial class PrefetchService : Node
     public void OnSession(SessionView s, HostVoice? pbp, HostVoice? col, string lang, PartySetup setup)
     {
         var cat = BroadcastData.Voices;
-        _enabled = cat is not null && pbp is not null && col is not null && s.Settings.CommentaryOn && !s.Demo && _client.BaseUri is not null;
+        _enabled = cat is not null && pbp is not null && col is not null && s.Settings.CommentaryOn && _client.BaseUri is not null;   // demo games too
         if (!_enabled || cat is null || pbp is null || col is null) { _wanted = null; _wantedKey = ""; return; }
 
         var names = s.Players.Where(p => !p.Left && !p.Hidden).Select(p => p.Name).ToList();

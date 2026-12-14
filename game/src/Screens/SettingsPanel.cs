@@ -22,7 +22,7 @@ public partial class SettingsPanel : ScrollContainer
     private readonly Node _modalHost;
     private readonly Dictionary<string, CandyButton> _games = new();
     private Stepper _rounds = null!, _limit = null!, _steal = null!, _jump = null!;
-    private CandyToggle _limitOn = null!, _we = null!, _music = null!, _sfx = null!, _comm = null!, _full = null!;
+    private CandyToggle _limitOn = null!, _we = null!, _music = null!, _sfx = null!, _comm = null!, _full = null!, _duck = null!;
     private CandySlider _musicVol = null!, _sfxVol = null!, _commVol = null!, _crowdVol = null!;
     private Action<int> _modeSel = _ => { }, _scopeSel = _ => { }, _langSel = _ => { }, _labelSel = _ => { };
     private LineEdit _ssid = null!, _pass = null!;
@@ -263,6 +263,8 @@ public partial class SettingsPanel : ScrollContainer
         _crowdVol.Changing += v => SetBus(AudioService.CrowdBus, v);
         _crowdVol.Committed += v => Change(x => x with { CrowdVolume = Math.Round(v, 2) });
         dL.AddChild(Row(T("settings.crowd"), _crowdVol, "sound"));
+        _duck = new CandyToggle(true, on => Change(x => x with { DuckUnderHosts = on }));
+        dL.AddChild(Row(T("settings.duck"), _duck, "sound"));
 
         gR.AddChild(Kit.Spacer(0, 4));
         gR.AddChild(Section(T("bots.title"), Pal.Gold.Darker(0.12f), "bot"));
@@ -665,6 +667,7 @@ public partial class SettingsPanel : ScrollContainer
         _music.SetOn(st.MusicOn);
         _sfx.SetOn(st.SfxOn);
         _comm.SetOn(st.CommentaryOn);
+        _duck.SetOn(st.DuckUnderHosts);
         if (!_musicVol.Dragging) _musicVol.Value = (float)st.MusicVolume;
         if (!_sfxVol.Dragging) _sfxVol.Value = (float)st.SfxVolume;
         if (!_commVol.Dragging) _commVol.Value = (float)st.CommentaryVolume;
