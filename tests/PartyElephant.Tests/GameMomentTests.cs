@@ -37,7 +37,7 @@ public class GameMomentTests
     }
 
     [Fact]
-    public void Players_already_there_are_not_welcomed_bots_never_are_and_a_demo_is_silent()
+    public void Players_already_there_are_not_welcomed_and_a_demo_opened_with_them_is_not_either()
     {
         var s = Lobby();
         s.Join("小艾");

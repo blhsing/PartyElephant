@@ -163,19 +163,49 @@ public sealed record ReplayInfo(HlEvent Event, int Priority, bool TwoAngles, boo
 /// <item><b>Offer</b>: events under the kind's replay threshold are not replayed (but a clip is kept for the end reel when
 /// <see cref="ReelMin"/> is reached); the same kind and kart within <see cref="DuplicateWindow"/> seconds merges; at most
 /// <see cref="MaxQueued"/> clips wait, the lowest priority loses.</item>
-/// <item><b>Start</b>: when idle and <see cref="MinGap"/> seconds (1 for priority 85 or more) after the last replay; a clip older than
+/// <item><b>Start</b>: when idle and <see cref="MinGap"/> seconds (8 for priority 85 or more, 1 for 95 or more) after the last replay, so the broadcast stays mostly live; a clip older than
 /// <see cref="MaxWait"/> is dropped (no replay of something long past).</item>
 /// <item><b>Skip</b>: a queued clip that outranks the playing one by <see cref="SkipMargin"/> (past 35 % of it), or any clip of priority 95 or
 /// more, ends the playing one early.</item>
-/// <item><b>Speed</b>: normal speed lead-in, slow motion (0.35) around the peak; the biggest moments (<see cref="TwoAngleMin"/>) get a second angle
-/// that replays the peak alone.</item>
+/// <item><b>Speed</b>: replays run at normal speed; only a close call (<see cref="IsCloseCall"/>: a photo finish, or a pass or a lead
+/// change fought wheel to wheel) gets slow motion (0.35) around the peak. The biggest moments (<see cref="TwoAngleMin"/>) get a second
+/// angle that replays the peak alone.</item>
 /// </list>
 /// </summary>
 public sealed class ReplayDirector
 {
-    public const double MinGap = 8.0, MinGapUrgent = 1.0, MaxWait = 12, DuplicateWindow = 4.0, CoverSeconds = 0.42, SlowFactor = 0.35;
+    public const double MinGap = 22.0, MinGapUrgent = 8.0, MinGapCritical = 1.0, MaxWait = 12, DuplicateWindow = 4.0, CoverSeconds = 0.42, SlowFactor = 0.35;
     public const int MaxQueued = 3, SkipMargin = 20, TwoAngleMin = 80, ReelMin = 55, MaxClips = 8;
     public const double SlowHalf = 0.55, SlowRamp = 0.35;
+    /// <summary>A pass is a close call when the two karts ran within <see cref="CloseMeters"/> of each other for at least
+    /// <see cref="CloseSeconds"/> in the <see cref="CloseWindow"/> seconds either side of the peak.</summary>
+    public const double CloseMeters = 3.0, CloseSeconds = 0.8, CloseWindow = 1.5;
+
+    /// <summary>
+    /// Slow motion is kept for close calls: a photo finish, or an overtake / lead change where the two karts fought side by side
+    /// (within <see cref="CloseMeters"/> for <see cref="CloseSeconds"/> around the peak, from the recorded frames). Everything else
+    /// (crashes, jumps, pops, items, a clean pass) replays at normal speed.
+    /// </summary>
+    public static bool IsCloseCall(ReplayClip c)
+    {
+        var e = c.Event;
+        if (e.Kind == HlKind.PhotoFinish) return true;
+        if (e.Kind is not (HlKind.Overtake or HlKind.LeadChange or HlKind.LastLapLead) || e.Other == e.Actor || c.Frames.Count == 0) return false;
+        int ia = -1, ib = -1;
+        var k0 = c.Frames[0].K;
+        for (int i = 0; i < k0.Length; i++) { if (k0[i].Id == e.Actor) ia = i; else if (k0[i].Id == e.Other) ib = i; }
+        if (ia < 0 || ib < 0) return false;
+        double close = 0;
+        for (int f = 1; f < c.Frames.Count; f++)
+        {
+            var fr = c.Frames[f];
+            if (fr.T < e.Time - CloseWindow || fr.T > e.Time + CloseWindow || fr.K.Length <= Math.Max(ia, ib)) continue;
+            var a = fr.K[ia]; var b = fr.K[ib];
+            float dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
+            if (dx * dx + dy * dy + dz * dz <= CloseMeters * CloseMeters) close += fr.T - c.Frames[f - 1].T;
+        }
+        return close >= CloseSeconds;
+    }
 
     private sealed class Pending { public HlEvent E = default; public int P; public double ReadyAt, Created; public double LeadIn, Tail; public bool Replay; }
     private sealed class Ready { public ReplayClip Clip = null!; public double ReadyWall; public bool Replay; public bool Played; }
@@ -376,7 +406,7 @@ public sealed class ReplayDirector
                 if (!Enabled || !canStart || _ready.Count == 0) break;
                 var next = Best();
                 if (next is null) break;
-                double gap = next.Clip.Priority >= 85 ? MinGapUrgent : MinGap;
+                double gap = next.Clip.Priority >= 95 ? MinGapCritical : next.Clip.Priority >= 85 ? MinGapUrgent : MinGap;   // mostly live: a replay at most every ~22 s
                 if (_wall - _lastEnd < gap) break;
                 BuildSegments(next.Clip);
                 next.Played = true;
@@ -425,14 +455,15 @@ public sealed class ReplayDirector
     {
         double pk = Peak0(c);
         var prof = HlTable.Of(c.Event.Kind);
+        double slow = IsCloseCall(c) ? SlowFactor : 1.0;       // slow motion only for close calls
         var list = new List<ReplaySegment>
         {
-            new(c, Math.Max(c.T0, pk - prof.LeadIn), Math.Min(c.T1, pk + prof.Tail), RigFor(c, 0), 1, SpeedFor(c, SlowFactor), null, "A"),
+            new(c, Math.Max(c.T0, pk - prof.LeadIn), Math.Min(c.T1, pk + prof.Tail), RigFor(c, 0), 1, SpeedFor(c, slow), null, "A"),
         };
         if (c.Priority >= TwoAngleMin)
             list.Add(IsJump(c)
-                ? new(c, Math.Max(c.T0, SlowAt(c) - 0.9), Math.Min(c.T1, pk + 0.7), RigFor(c, 1), -1, SpeedFor(c, SlowFactor), null, "B")      // the second angle of a jump lands at full speed too
-                : new(c, Math.Max(c.T0, pk - 0.9), Math.Min(c.T1, pk + 0.9), RigFor(c, 1), -1, new SpeedModel(SlowFactor, 0, 0, true), null, "B"));
+                ? new(c, Math.Max(c.T0, SlowAt(c) - 0.9), Math.Min(c.T1, pk + 0.7), RigFor(c, 1), -1, SpeedFor(c, slow), null, "B")      // the second angle of a jump lands at full speed too
+                : new(c, Math.Max(c.T0, pk - 0.9), Math.Min(c.T1, pk + 0.9), RigFor(c, 1), -1, new SpeedModel(slow, 0, 0, true), null, "B"));
         _segs = list.ToArray();
     }
 

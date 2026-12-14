@@ -23,6 +23,10 @@ public sealed class Director
     public const double ReactDelay = 1.4, ReactPatience = 1.5;
     public const double ReviewPatience = 6.0;
     private const int MemorySize = 12;
+    /// <summary>A template is never used again within this many lines (whatever name fills it): no phrase twice in a row.</summary>
+    public const int NoRepeatLines = 2;
+    /// <summary>Seconds before the same tip, reaction or review template may come back (calls only follow the line rule).</summary>
+    public const double IdleRepeatSeconds = 120, ColourRepeatSeconds = 30;
 
     private readonly string _lang;
     private readonly Random _rng;
@@ -30,6 +34,8 @@ public sealed class Director
     private readonly List<(BroadcastEvent E, double At)> _pending = [];
     private readonly List<(double At, float Sig)> _recent = [];
     private readonly List<string> _memory = [];
+    private readonly List<string> _recentTemplates = [];
+    private readonly Dictionary<string, double> _templateUsedAt = [];
     private readonly List<(double Start, double Duration)> _spoken = [];
     private readonly Dictionary<(string Kind, int Player), double> _lastCall = [];
     private double _lastSpeechEnd = double.NegativeInfinity;
@@ -164,7 +170,7 @@ public sealed class Director
                 string? text = null;
                 for (int attempt = 0; attempt < 3 && text is null; attempt++)
                 {
-                    var t = TemplateLines.Pick(_lang, e.GameId, e.Kind, e.Name, _rng, _memory);
+                    var t = PickFresh(e.GameId, e.Kind, e.Name, now, 0);
                     if (t is not null && _validator.Check(t, playByPlay: true).Ok) text = t;
                 }
                 _pending.Remove(p);
@@ -175,7 +181,7 @@ public sealed class Director
                 _lastCallStart = now;
                 _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
                 if (e.Big && _rng.NextDouble() < 0.5) _reactAt = now + ReactDelay;
-                string? phrase = speaking ? TemplateLines.Pick(_lang, e.GameId, "interrupt", null, _rng) : null;
+                string? phrase = speaking ? PickFresh(e.GameId, "interrupt", null, now, 0) : null;
                 return new SpeechRequest(HostSeat.PlayByPlay, text, delivery, true, speaking, phrase) { CreatedAt = p.At };
             }
         }
@@ -191,7 +197,7 @@ public sealed class Director
                 _reviewKind = null;
                 if (TalkShare(now) < BudgetMax)
                 {
-                    var t = TemplateLines.Pick(_lang, GameId, "review." + kind, null, _rng, _memory);
+                    var t = PickFresh(GameId, "review." + kind, null, now, ColourRepeatSeconds);
                     if (t is not null && _validator.Check(t, playByPlay: false).Ok)
                     {
                         Remember(t);
@@ -208,7 +214,7 @@ public sealed class Director
             else if (now >= _reactAt)
             {
                 _reactAt = -1;
-                var t = TemplateLines.Pick(_lang, GameId, "react", null, _rng, _memory);
+                var t = PickFresh(GameId, "react", null, now, ColourRepeatSeconds);
                 if (t is not null && _validator.Check(t, playByPlay: false).Ok)
                 {
                     Remember(t);
@@ -220,7 +226,7 @@ public sealed class Director
         if (!UseWriter && !_replayActive && _reviewKind is null && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
             && Excitement(now) < 0.6 && TalkShare(now) < BudgetMax)
         {
-            var t = TemplateLines.Pick(_lang, GameId, "idle", null, _rng, _memory);
+            var t = PickFresh(GameId, "idle", null, now, IdleRepeatSeconds);
             if (t is not null && _validator.Check(t, playByPlay: false).Ok)
             {
                 Remember(t);
@@ -229,6 +235,40 @@ public sealed class Director
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// A template line for this kind with the name filled in, never the template of the line before (so "X's balloon
+    /// popped!" is not followed by "Y's balloon popped!"), not one of the last <see cref="NoRepeatLines"/> while another
+    /// choice exists, and not one used less than <paramref name="minGap"/> seconds ago; among the rest the ones not used for longest come first. Null (say nothing) when every choice is too
+    /// recent: silence beats a repeated phrase.
+    /// </summary>
+    private string? PickFresh(string gameId, string kind, string? name, double now, double minGap)
+    {
+        var pool = TemplateLines.Candidates(_lang, gameId, kind);
+        if (pool.Length == 0) return null;
+        bool GapOk(string t) => !(_templateUsedAt.TryGetValue(t, out double at) && now - at < minGap);
+        var ok = pool.Where(t => !_recentTemplates.Contains(t) && GapOk(t)).ToArray();
+        // a small pool: anything but the very last template (never the same phrase twice in a row)
+        if (ok.Length == 0) ok = pool.Where(t => (_recentTemplates.Count == 0 || t != _recentTemplates[^1]) && GapOk(t)).ToArray();
+        if (ok.Length == 0) return null;
+        double Last(string t) => _templateUsedAt.TryGetValue(t, out double at) ? at : double.NegativeInfinity;
+        double oldest = ok.Min(Last);
+        var best = ok.Where(t => Last(t) == oldest || !_memory.Any(m => SameTemplate(m, t))).ToArray();
+        string tpl = best[_rng.Next(best.Length)];
+        _recentTemplates.Add(tpl);
+        if (_recentTemplates.Count > NoRepeatLines) _recentTemplates.RemoveAt(0);
+        _templateUsedAt[tpl] = now;
+        string who = string.IsNullOrWhiteSpace(name) ? (_lang == "en" ? "a player" : "某位玩家") : name;
+        return tpl.Replace("{name}", who);
+    }
+
+    private static bool SameTemplate(string line, string template)
+    {
+        int i = template.IndexOf("{name}", StringComparison.Ordinal);
+        if (i < 0) return line == template;
+        string head = template[..i], tail = template[(i + 6)..];
+        return line.Length >= head.Length + tail.Length && line.StartsWith(head, StringComparison.Ordinal) && line.EndsWith(tail, StringComparison.Ordinal);
     }
 
     /// <summary>Record a line (also one written by the live writer) so it is not repeated soon.</summary>
