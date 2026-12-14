@@ -172,8 +172,8 @@ public partial class PopView
                 _camYaw = t1.CamYaw;
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
                 var kp = ChaseMount(t1.CamPos, cut, dt);       // rigid at a fixed distance, from the filtered kart point (never the raw height)
-                // a bomb, slick or jack-in-the-box lands behind the kart: look back over its shoulder at it instead of ahead
-                bool rear = _lastUse.TryGetValue(t1.Id, out var lu) && Age - lu.At < 3.0 && lu.Item is 4 or 5 or 9;
+                // a bomb, slick or jack-in-the-box lands behind the kart, a snowball thrown backward flies there: look back over its shoulder instead of ahead
+                bool rear = _lastUse.TryGetValue(t1.Id, out var lu) && Age - lu.At < 3.0 && lu.Item is 4 or 5 or 9 || ThrewBackRecently(t1.Id);
                 if (rear)
                 {
                     pos = kp + fw * 3.0f + Right(fw) * 4.0f + up * 5.5f;      // high (over the props) and to the side (the line back passes beside the balloons)

@@ -155,7 +155,15 @@ public partial class JinglePop
         // ----- items and talents -----
         Buttons btn = (acc ? Buttons.A : Buttons.None) | (brake ? Buttons.B : Buttons.None);
         if (k.BotUseCd > 0) k.BotUseCd--;
-        else if (!_itOn && WantsItem(i, k, level, skill, prey, rng)) { btn |= Buttons.C; k.BotUseCd = 40 + rng.Next(20) + (DebugPlainBots ? 0 : (int)(40 * k.Pers.Patience)); }
+        else if (!_itOn && WantsItem(i, k, level, skill, prey, rng, out bool back))
+        {
+            btn |= Buttons.C;
+            // a snowball at a chaser: brake (B without A) on the throw tick, so it flies backward
+            if (back) btn = (btn & ~Buttons.A) | Buttons.B;
+            bool snow = ReadyItem(k) is PopItems.Snowball or PopItems.TripleSnowball;
+            k.BotUseCd = snow ? 70 + rng.Next(40) + (DebugPlainBots ? 0 : (int)(40 * k.Pers.Patience))
+                : 40 + rng.Next(20) + (DebugPlainBots ? 0 : (int)(40 * k.Pers.Patience));
+        }
         else if (!_itOn && level != BotSkill.Easy && k.TalentCd == 0 && WantsTalent(i, k, prey, threat, threatD)) { btn |= Buttons.D; k.BotUseCd = 40; }
         return new PlayerInput(steer, 0f, btn, 0f, 0f, 0f, TickNo + 1);
     }
@@ -203,12 +211,26 @@ public partial class JinglePop
         return true;
     }
 
-    private bool WantsItem(int i, Kart k, BotSkill level, float skill, int prey, Random rng)
+    /// <summary>The item button C would use (slot 1 when ready, else slot 2), or -1.</summary>
+    private static int ReadyItem(Kart k) => k.Item[0] >= 0 && k.Roulette[0] == 0 ? k.Item[0] : k.Item[1] >= 0 && k.Roulette[1] == 0 ? k.Item[1] : -1;
+
+    private bool WantsItem(int i, Kart k, BotSkill level, float skill, int prey, Random rng, out bool back)
     {
-        int slot = k.Item[0] >= 0 && k.Roulette[0] == 0 ? 0 : k.Item[1] >= 0 && k.Roulette[1] == 0 ? 1 : -1;
-        if (slot < 0) return false;
-        int item = k.Item[slot];
+        back = false;
+        int item = ReadyItem(k);
+        if (item < 0) return false;
         if (level == BotSkill.Easy && rng.NextDouble() > 0.35) return false;
+        if (item is PopItems.Snowball or PopItems.TripleSnowball)
+        {
+            // throw often: at a rival in the aim assist's cone ahead, backward at a chaser close behind, and (the plain snowball) now and then at
+            // anyone roughly ahead; the Triple Snowball keeps its orbit as a guard unless a shot is good
+            bool single = item == PopItems.Snowball;
+            int fwd = FindTargetDir(i, k.Psi, SnowballAssist * 1.2f, single ? 36f : 30f);
+            if (fwd >= 0) return true;
+            int chaser = FindTargetDir(i, k.Psi + MathF.PI, SnowballAssist * 1.4f, single ? 22f : 14f);
+            if (chaser >= 0 && k.Grounded) { back = true; return true; }
+            return single && FindTargetDir(i, k.Psi, 0.4f, 24f) >= 0 && rng.NextDouble() < 0.1;
+        }
         float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
         int ahead = FindTarget(i, 0.3f, 40f), wide = FindTarget(i, 0.6f, 70f);
         float r = ItemReach(k), guard = DebugPlainBots ? 1f : k.Pers.Style == PopBotStyle.Evader ? 1.35f : k.Pers.Style == PopBotStyle.Hunter ? 0.8f : 1f;
@@ -225,7 +247,6 @@ public partial class JinglePop
         {
             case PopItems.CocoaTurbo:
             case PopItems.TripleCocoa: return ahead >= 0 && DistTo(k, ahead) < 24f * r;
-            case PopItems.Snowball: return ahead >= 0 && DistTo(k, ahead) < MathF.Min(38f * r, 40f);
             case PopItems.Robin: return wide >= 0;
             case PopItems.SnowCannon: return ahead >= 0 && DistTo(k, ahead) < MathF.Min(34f * r, 40f);
             case PopItems.Fruitcake: return ahead >= 0 && DistTo(k, ahead) < 20f * r;

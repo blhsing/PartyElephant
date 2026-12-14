@@ -65,7 +65,8 @@ public class PopBotsTests(ITestOutputHelper output)
     {
         var known = new HashSet<string> { "pop", "steal", "elim", "fall", "respawn", "block", "shield", "reflect", "smash", "boost", "jump", "landHard", "item", "itemUse", "itemHit", "bang", "hazard",
             "zone", "zoneWarn", "shake", "shakeEnd", "gate", "gateShut", "gateOpen", "plateBreak", "plateCrack", "gift", "pad", "drum", "strip", "gremlin", "gremlinBack", "gremFell", "gremKill",
-            "burst", "ramGremlin", "wound", "inflate", "talent", "switch", "tow", "end", "train", "flip", "righting", "upright", "santaStart", "giftDrop", "santaEnd", "santaGift", "win" };
+            "burst", "ramGremlin", "wound", "inflate", "talent", "switch", "tow", "end", "train", "flip", "righting", "upright", "santaStart", "giftDrop", "santaEnd", "santaGift", "win",
+            "hugBump", "throw", "snowBounce", "snowSplat", "snowHit" };
         var m = new Match(16, 7);
         var seen = new HashSet<string>();
         for (int t = 0; t < 60 * 120 && !m.G.IsFinished; t++)
@@ -100,7 +101,8 @@ public class PopBotsTests(ITestOutputHelper output)
                 else if (e.K == "itemTestSkip") skipped.Add((int)(e.V ?? -1));
                 else if (e.K is "itemUse" or "talent")
                 {
-                    if (e.P == tester && (e.K == "itemUse" ? (int)(e.V ?? -1) == code : code == 100 + (int)(e.V ?? -1))) used.Add(code);
+                    int item = code == JinglePop.ItemTestBackThrow ? PopItems.Snowball : code;     // the backward throw is a Snowball
+                    if (e.P == tester && (e.K == "itemUse" ? (int)(e.V ?? -1) == item : code == 100 + (int)(e.V ?? -1))) used.Add(code);
                     else botUses++;
                 }
             }

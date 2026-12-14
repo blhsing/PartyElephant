@@ -267,6 +267,7 @@ public partial class PopView : MgView
     {
         var k = Find(e.P);
         var q = Find(e.Q ?? -1);
+        if (e.K == "snowHit") e = SnowHitWithRange(e, k, q);   // + the long-shot bit (PopView.Snowball.cs)
         float v = e.V ?? 0;
         var pos = k?.Pos ?? Vector3.Zero;
         var up = Vector3.Up;
@@ -277,6 +278,7 @@ public partial class PopView : MgView
         MakeCallout(pev, k, q);
         if (e.K is "pop" or "steal" or "elim" or "end") Sting(e.K == "end" ? "win" : e.K);
         _scene.OnEvent(e, pos);
+        if (SnowOnEvent(e, k, q)) { PopEventSnap(e.K); return; }
         switch (e.K)
         {
             case "win":
@@ -320,7 +322,8 @@ public partial class PopView : MgView
                 if (k is null) break;
                 k.Rig.OnItemUse();
                 _lastUse[k.Id] = ((int)v, Age);
-                _dir.Incident(new PopIncident(PopIncidentKind.ItemUse, k.Id, -1, ToNum(k.Pos), v));
+                // the staple snowball is thrown constantly: no item camera for it (a backward throw feeds one from "throw", PopView.Snowball.cs)
+                if ((int)v != PopHighlightMap.Item.Snowball) _dir.Incident(new PopIncident(PopIncidentKind.ItemUse, k.Id, -1, ToNum(k.Pos), v));
                 if (Near(k.Pos, 70)) ItemSfx((int)v);
                 break;
             case "talent":
@@ -364,6 +367,7 @@ public partial class PopView : MgView
                 if (k is null) break;
                 _dir.Incident(new PopIncident(PopIncidentKind.ItemHit, k.Id, q?.Id ?? -1, ToNum(k.Pos), v));
                 if (Near(k.Pos, 70)) { Fx.Hit(k.Pos + up * 1.2f, 1.0f, 5); Mg.Sfx("bump_big", -4, 1f, 0.1); Shake(0.25f); }
+                if ((int)v == PopHighlightMap.Cause.Snowball) SnowSplash(k);
                 break;
             case "block": case "shield": case "reflect":
                 k?.Rig.OnBlocked();
@@ -415,12 +419,14 @@ public partial class PopView : MgView
 
     private static System.Numerics.Vector3 ToNum(Vector3 v) => new(v.X, v.Y, v.Z);
 
-    /// <summary>A sound of its own for each item when it is used (PopItems order), so the TV tells a thrown snowball from a dropped bomb by ear.</summary>
+    /// <summary>A sound of its own for each item when it is used (PopItems order), so the TV tells a thrown snowball from a dropped bomb by ear.
+    /// The snowballs (2 Triple Snowball, 16 Snowball) sound on their "throw" event instead (PopView.Snowball.cs).</summary>
     private static void ItemSfx(int item)
     {
+        if (item is PopHighlightMap.Item.TripleSnowball or PopHighlightMap.Item.Snowball) return;
         var (id, db, pitch) = item switch
         {
-            0 => ("speed_up", -6f, 1f), 1 => ("speed_up", -7f, 1.15f), 2 => ("glider_whoosh", -6f, 1.4f), 3 => ("glider_out", -6f, 1.3f),
+            0 => ("speed_up", -6f, 1f), 1 => ("speed_up", -7f, 1.15f), 3 => ("glider_out", -6f, 1.3f),
             4 => ("trapdoor_clunk", -6f, 1.2f), 5 => ("cube_land", -5f, 0.7f), 6 => ("cube_flyoff", -5f, 0.9f), 7 => ("dash_ready", -6f, 1f),
             8 => ("dash_ready", -6f, 1.4f), 9 => ("trapdoor_clunk", -6f, 0.9f), 10 => ("gift_ribbon", -5f, 0.9f), 11 => ("ui_join_pop", -6f, 0.8f),
             12 => ("danger_tick", -5f, 1.3f), 13 => ("santa_bells", -9f, 1.3f), 14 => ("danger_tock", -6f, 1f), 15 => ("bump_big", -4f, 1.5f),
@@ -434,13 +440,25 @@ public partial class PopView : MgView
         if (Practice) return;
         var c = PopHighlightMap.Callout(pev, N);
         if (c is not { } co) return;
+        // a multi-charge item (Triple Snowball, Triple Cocoa, Snow Cannon) is named once, not on every press
+        if (co.Key == "itemUse")
+        {
+            if (_itemCall.TryGetValue(co.A, out var ic) && ic.Item == co.Item && Age - ic.At < 4.0) return;
+            _itemCall[co.A] = (co.Item, Age);
+        }
         string NameOf(int id) => Find(id)?.Name ?? "";
         var args = new List<(string, object)> { ("a", NameOf(co.A)), ("b", NameOf(co.B)) };
         if (co.Item >= 0 && co.Key == "itemUse") args.Add(("item", I18n.T(co.Item >= 100 ? "mgScenes.pop.talent." + (co.Item - 100) : "mgScenes.pop.item." + co.Item)));
         var col = co.Tone switch { PopTone.Bad => Mg.Red, PopTone.Good => Mg.Pine, PopTone.Gold => Mg.Gold, _ => Mg.Cream };
         int seat = (Find(co.A) ?? Find(co.B))?.Seat ?? -1;
+        // a snowball trick shot comes in the same tick as its plain "A pops B": the trick line replaces it
+        if (co.Key.StartsWith("snow") && _popCall is { } pc && pc.A == co.A && pc.B == co.B && Age - pc.At < 0.05) _hud.Ticker.Remove(pc.Item);
         _hud.Call(I18n.T("mgScenes.pop." + co.Key, args.ToArray()), col, seat);
+        _popCall = co.Key == "popBy" ? (Age, co.A, co.B, _hud.Ticker[^1]) : null;
     }
+
+    private (double At, int A, int B, PopTickerItem Item)? _popCall;
+    private readonly Dictionary<int, (int Item, double At)> _itemCall = new();
 
     private void Sting(string kind)
     {

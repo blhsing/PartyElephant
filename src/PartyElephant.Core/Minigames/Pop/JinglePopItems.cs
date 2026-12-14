@@ -7,24 +7,25 @@ public static class PopTalents
     public static readonly string[] Ids = KartTalents.Ids;
 }
 
-/// <summary>The 16 battle items (ids are the wire numbers It0/It1; docs/POP.md).</summary>
+/// <summary>The 17 battle items (ids are the wire numbers It0/It1; docs/POP.md).</summary>
 public static class PopItems
 {
-    public const int CocoaTurbo = 0, TripleCocoa = 1, Snowball = 2, Robin = 3, PresentBomb = 4, EggnogSlick = 5, Fruitcake = 6, BaubleShield = 7, MirrorStar = 8, JackInBox = 9,
-        HollyWreath = 10, SpareBalloon = 11, Firecrackers = 12, MistletoeMagnet = 13, WindUpKey = 14, SnowCannon = 15;
+    public const int CocoaTurbo = 0, TripleCocoa = 1, TripleSnowball = 2, Robin = 3, PresentBomb = 4, EggnogSlick = 5, Fruitcake = 6, BaubleShield = 7, MirrorStar = 8, JackInBox = 9,
+        HollyWreath = 10, SpareBalloon = 11, Firecrackers = 12, MistletoeMagnet = 13, WindUpKey = 14, SnowCannon = 15, Snowball = 16;
 
     public static readonly string[] Names =
     [
-        "cocoaTurbo", "tripleCocoa", "snowball", "robin", "presentBomb", "eggnogSlick", "fruitcake", "baubleShield", "mirrorStar", "jackInBox", "hollyWreath", "spareBalloon",
-        "firecrackers", "mistletoeMagnet", "windUpKey", "snowCannon",
+        "cocoaTurbo", "tripleCocoa", "tripleSnowball", "robin", "presentBomb", "eggnogSlick", "fruitcake", "baubleShield", "mirrorStar", "jackInBox", "hollyWreath", "spareBalloon",
+        "firecrackers", "mistletoeMagnet", "windUpKey", "snowCannon", "snowball",
     ];
 
-    /// <summary>Weights per item for a kart with 3-4 balloons, 2 balloons, 1 balloon (trailing karts get defence and comeback items, leaders get attack items).</summary>
+    /// <summary>Weights per item for a kart with 3-4 balloons, 2 balloons, 1 balloon (trailing karts get defence and comeback items, leaders get attack items).
+    /// The single Snowball is the staple: about a third of all draws in every column, with or without the Wind-Up Key (tests: MinigamePopSnowballTests).</summary>
     public static readonly int[][] Odds =
     [
         [14, 12, 8],    // cocoaTurbo
         [4, 8, 12],     // tripleCocoa
-        [16, 14, 10],   // snowball
+        [14, 10, 6],    // tripleSnowball (three orbit and guard; less common for trailing karts)
         [6, 10, 14],    // robin
         [10, 10, 8],    // presentBomb
         [10, 8, 6],     // eggnogSlick
@@ -38,6 +39,7 @@ public static class PopItems
         [5, 6, 8],      // mistletoeMagnet
         [4, 5, 6],      // windUpKey (only while a gremlin is out)
         [3, 7, 12],     // snowCannon
+        [50, 60, 72],   // snowball (single throw; the staple)
     ];
 }
 
@@ -59,10 +61,16 @@ public partial class JinglePop
 
     // ---------------- picking up ----------------
 
+    /// <summary>An item box comes back this long after it is taken (3 s).</summary>
+    public const int BoxRespawnTicks = 3 * Hz;
+
+    /// <summary>Charges an item comes with.</summary>
+    public static int ItemCharges(int item) => item is PopItems.TripleCocoa or PopItems.TripleSnowball or PopItems.SnowCannon ? 3 : 1;
+
     private void PickUp(int i, int box, int slot)
     {
         var k = _k[i];
-        if (box >= 0) _boxReady[box] = TickNo + 6 * Hz;
+        if (box >= 0) _boxReady[box] = TickNo + BoxRespawnTicks;
         int col = k.Balloons >= 3 ? 0 : k.Balloons == 2 ? 1 : 2;
         bool grem = GremlinCount > 0;
         int total = 0;
@@ -78,7 +86,7 @@ public partial class JinglePop
             if (r < w) break;
             r -= w;
         }
-        k.Item[slot] = pick; k.Charges[slot] = pick switch { PopItems.TripleCocoa => 3, PopItems.Snowball => 3, PopItems.SnowCannon => 3, _ => 1 };
+        k.Item[slot] = pick; k.Charges[slot] = ItemCharges(pick);
         k.Roulette[slot] = Hz;
         Emit("item", i, pick);
         Haptic(i, Haptics.Tap, 0.6f);
@@ -95,14 +103,14 @@ public partial class JinglePop
     private int OrbitCount(Kart k)
     {
         int n = 0;
-        for (int s = 0; s < 2; s++) if (k.Item[s] == PopItems.Snowball && k.Roulette[s] == 0) n += k.Charges[s];
+        for (int s = 0; s < 2; s++) if (k.Item[s] == PopItems.TripleSnowball && k.Roulette[s] == 0) n += k.Charges[s];
         return n;
     }
 
     private void ConsumeOrbit(Kart k)
     {
         for (int s = 0; s < 2; s++)
-            if (k.Item[s] == PopItems.Snowball && k.Roulette[s] == 0 && k.Charges[s] > 0)
+            if (k.Item[s] == PopItems.TripleSnowball && k.Roulette[s] == 0 && k.Charges[s] > 0)
             {
                 if (--k.Charges[s] <= 0) { k.Item[s] = -1; }
                 return;
@@ -138,11 +146,9 @@ public partial class JinglePop
             case PopItems.CocoaTurbo: Boost(k, 1.2f, 0.9f); k.RamTicks = Math.Max(k.RamTicks, (int)(1.2f * Hz)); Haptic(i, Haptics.Boost, 0.8f); return true;
             case PopItems.TripleCocoa: Boost(k, 0.8f, 0.8f); k.RamTicks = Math.Max(k.RamTicks, (int)(0.8f * Hz)); Haptic(i, Haptics.Boost, 0.6f); return true;
             case PopItems.Snowball:
-                {
-                    int t = FindTarget(i, 0.45f, 45f);
-                    Spawn(TySnowball, i, k.X + fx * 1.4f, k.Y + 0.7f, k.Z + fz * 1.4f, fx * 30f + k.Vx * 0.3f, fz * 30f + k.Vz * 0.3f, 120, t);
-                    return true;
-                }
+            case PopItems.TripleSnowball:
+                ThrowSnowball(i, k);
+                return true;
             case PopItems.Robin:
                 {
                     int t = FindTarget(i, 0.7f, 70f);
@@ -185,6 +191,150 @@ public partial class JinglePop
         var p = new Proj { Id = _nextProjId++, Type = type, Owner = owner, X = x, Y = y, Z = z, Vx = vx, Vz = vz, Life = life, Target = target, X2 = x, Z2 = z };
         _projs.Add(p);
         return p;
+    }
+
+    // ---------------- the thrown snowball ----------------
+
+    /// <summary>A thrown snowball (the Snowball item, and each ball fired from the Triple Snowball's orbit): speed (m/s, plus 0.3 of the kart's own speed
+    /// along the throw), reach (m, its life), the aim assist cone (half-angle, rad: 12 degrees) and its range, the hit radius (m, plus the kart's).</summary>
+    public const float SnowballSpeed = 38f, SnowballRange = 40f, SnowballAssist = 0.21f, SnowballHitRadius = 1.0f;
+    public const int SnowballLifeTicks = (int)(SnowballRange / SnowballSpeed * Hz);
+
+    /// <summary>Throws one snowball forward, or backward while the kart brakes (B held without A). The aim assist nudges it toward the nearest
+    /// rival inside a 12 degree cone of the throw (leading a moving one). Event <c>throw</c> (P thrower, Q the assisted target or -1, V 1 backward / 0 forward).</summary>
+    private void ThrowSnowball(int i, Kart k)
+    {
+        bool back = k.Brake && !k.Accel;
+        float h = k.Psi + (back ? MathF.PI : 0f);
+        float dx = MathF.Sin(h), dz = -MathF.Cos(h);
+        float along = MathF.Max(SnowballSpeed * 0.6f, SnowballSpeed + 0.3f * (k.Vx * dx + k.Vz * dz));
+        int t = FindTargetDir(i, h, SnowballAssist, SnowballRange);
+        float sx = k.X + dx * 1.5f, sz = k.Z + dz * 1.5f;
+        if (t >= 0)
+        {
+            // lead the target: where it will be when the ball gets there (two passes), the turn kept inside the cone and a little more
+            var o = _k[t];
+            float ax = o.X, az = o.Z;
+            for (int it = 0; it < 2; it++)
+            {
+                float tt = MathF.Sqrt((ax - sx) * (ax - sx) + (az - sz) * (az - sz)) / along;
+                ax = o.X + o.Vx * tt; az = o.Z + o.Vz * tt;
+            }
+            float want = MathF.Atan2(ax - sx, -(az - sz));
+            h += Math.Clamp(PopGeom.Wrap(want - h), -SnowballAssist * 1.5f, SnowballAssist * 1.5f);
+            dx = MathF.Sin(h); dz = -MathF.Cos(h);
+        }
+        var p = Spawn(TySnowball, i, sx, k.Y + 0.7f, sz, dx * along, dz * along, SnowballLifeTicks, t);
+        p.Aux = back ? 1f : 0f;
+        Emit2("throw", i, t, back ? 1 : 0);
+    }
+
+    /// <summary>The nearest standing rival inside the cone (half-angle <paramref name="cone"/>) round the heading <paramref name="h"/> and within <paramref name="range"/> m.</summary>
+    private int FindTargetDir(int i, float h, float cone, float range)
+    {
+        var k = _k[i];
+        float fx = MathF.Sin(h), fz = -MathF.Cos(h), cmin = MathF.Cos(cone);
+        int best = -1; float bd = float.MaxValue;
+        for (int j = 0; j < N; j++)
+        {
+            var o = _k[j];
+            if (j == i || !Standing(o) || o.State != KS.Alive || MathF.Abs(o.Y - k.Y) > 2.4f) continue;
+            float dx = o.X - k.X, dz = o.Z - k.Z, d = MathF.Sqrt(dx * dx + dz * dz);
+            if (d > range || d < 1f || (dx * fx + dz * fz) / d < cmin) continue;
+            if (d < bd) { bd = d; best = j; }
+        }
+        return best;
+    }
+
+    /// <summary>One tick of a thrown snowball: two half steps against the walls (the glass rim, the solids and everything else that stops a kart:
+    /// raised ground, landmarks, the dressing). The first wall bounces it (mirrored about the wall's normal, event <c>snowBounce</c>), the second ends it.
+    /// A kart touched on the way (swept, so a fast closing chaser is not skipped) is hit: Hit applies the guards; the ball is gone either way.</summary>
+    private bool StepSnowball(Proj p)
+    {
+        float x0 = p.X, z0 = p.Z;
+        for (int s = 0; s < 2; s++)
+        {
+            float nx = p.X + p.Vx * Dt * 0.5f, nz = p.Z + p.Vz * Dt * 0.5f;
+            if (SnowWall(nx, nz, p.Y, out float wx, out float wz))
+            {
+                if (p.Bounces > 0) { Emit2("snowSplat", p.Owner, -1, p.Id); return false; }
+                p.Bounces = 1;
+                float vn = p.Vx * wx + p.Vz * wz;
+                if (vn < 0f) { p.Vx -= 2f * vn * wx; p.Vz -= 2f * vn * wz; }
+                else { p.Vx = -p.Vx; p.Vz = -p.Vz; }
+                Emit2("snowBounce", p.Owner, -1, p.Id);
+                continue;
+            }
+            p.X = nx; p.Z = nz;
+        }
+        // follow the ground up a ramp (never down: off a ledge it flies level), gone after a while over the void
+        var g = _m.GroundAt(p.X, p.Z, p.Y + 0.2f, _dyn);
+        if (g.Has && g.Y + 0.7f > p.Y) p.Y = g.Y + 0.7f;
+        if (!g.Has && p.Age > 20) return false;
+        for (int j = 0; j < N; j++)
+        {
+            if (j == p.Owner) continue;
+            var o = _k[j];
+            if (MathF.Abs(o.Y + 0.6f - p.Y) > 2.4f) continue;
+            bool grem = o.State == KS.Gremlin;
+            if (!grem && o.State != KS.Alive) continue;
+            float reach = SnowballHitRadius + (grem ? GremlinRadius : KartRadius);
+            if (RallyElementRt.DistPointSegment(o.X, o.Z, x0, z0, p.X, p.Z) >= reach) continue;
+            if (grem) { DestroyGremlin(j, p.Owner); return false; }
+            if (Hit(j, p.Owner, PopCause.Snowball))
+            {
+                o.Vx += p.Vx * 0.12f; o.Vz += p.Vz * 0.12f;
+                Emit2("itemHit", j, p.Owner, PopCause.Snowball);
+                Emit2("snowHit", j, p.Owner, (p.Aux > 0.5f ? 1 : 0) | (p.Bounces > 0 ? 2 : 0));
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>True when a snowball at (x, z), flying at height y, meets a wall; (nx, nz) = the wall's outward normal (unit).</summary>
+    private bool SnowWall(float x, float z, float y, out float nx, out float nz)
+    {
+        nx = nz = 0f;
+        if (_m.Data.Rim.Kind == "wall" && y < 3.5f + 0.7f)
+        {
+            float rim = _m.RimRadius - 0.4f, l2 = x * x + z * z;
+            if (l2 > rim * rim) { float l = MathF.Sqrt(l2); nx = -x / l; nz = -z / l; return true; }
+        }
+        if (!SnowBlocked(x, z, y)) return false;
+        // the normal: away from the blocked probes round the point
+        const int probes = 8; const float r = 0.6f;
+        for (int d = 0; d < probes; d++)
+        {
+            float a = MathF.Tau * d / probes, sx = MathF.Sin(a), sz = -MathF.Cos(a);
+            if (SnowBlocked(x + sx * r, z + sz * r, y)) { nx -= sx; nz -= sz; }
+        }
+        float n = MathF.Sqrt(nx * nx + nz * nz);
+        if (n < 1e-3f) return true;          // buried in it: the caller reverses the ball
+        nx /= n; nz /= n;
+        return true;
+    }
+
+    private bool SnowBlocked(float x, float z, float y)
+    {
+        if (HitsSolid(x, z, y)) return true;
+        float gy = y - 0.7f;
+        var items = _m.Scenery.Items;
+        foreach (int n in _m.Scenery.Near(x, z))
+        {
+            var it = items[n];
+            if (it.Solid >= 0) continue;                         // the solids move: HitsSolid has their pose
+            float dx = x - it.X, dz = z - it.Z;
+            if (dx * dx + dz * dz > (it.Bound + 0.3f) * (it.Bound + 0.3f)) continue;
+            if (it.Hl == 0f && it.Hw == 0f) { if (dx * dx + dz * dz > (it.R + 0.3f) * (it.R + 0.3f)) continue; }
+            else
+            {
+                float sn = MathF.Sin(it.Psi), c = MathF.Cos(it.Psi);
+                if (MathF.Abs(dx * sn - dz * c) > it.Hl + 0.3f || MathF.Abs(dx * c + dz * sn) > it.Hw + 0.3f) continue;
+            }
+            if (_m.Scenery.Stops(it, gy, x, z, x, z)) return true;
+        }
+        return false;
     }
 
     /// <summary>The rival the item is aimed at: inside a forward cone (half-angle <paramref name="cone"/> rad) and <paramref name="range"/> m, best score = closeness and alignment.</summary>
@@ -327,28 +477,25 @@ public partial class JinglePop
         switch (p.Type)
         {
             case TySnowball:
+                return StepSnowball(p);
             case TyCannon:
             case TyFruitcake:
                 {
                     p.X += p.Vx * dt; p.Z += p.Vz * dt;
-                    float rad = p.Type == TyCannon ? 1.5f : p.Type == TyFruitcake ? 1.3f : 1.0f;
-                    if (HitsSolid(p.X, p.Z, p.Y))
-                    {
-                        if (p.Type == TySnowball && p.Bounces == 0) { p.Bounces = 1; p.Vx = -p.Vx; p.Vz = -p.Vz; p.X += p.Vx * dt * 2; p.Z += p.Vz * dt * 2; }
-                        else return false;
-                    }
+                    float rad = p.Type == TyCannon ? 1.5f : 1.3f;
+                    if (HitsSolid(p.X, p.Z, p.Y)) return false;
                     var g = _m.GroundAt(p.X, p.Z, p.Y + 1.2f, _dyn);
                     if (!g.Has && p.Age > 30) return false;
-                    if (g.Has && p.Type != TySnowball) p.Y = g.Y + (p.Type == TyCannon ? 0.9f : 0.5f);
-                    int cause = p.Type == TySnowball ? PopCause.Snowball : p.Type == TyCannon ? PopCause.Cannon : PopCause.Fruitcake;
+                    if (g.Has) p.Y = g.Y + (p.Type == TyCannon ? 0.9f : 0.5f);
+                    int cause = p.Type == TyCannon ? PopCause.Cannon : PopCause.Fruitcake;
                     for (int j = 0; j < N; j++)
                     {
                         if (j == p.Owner || p.Age < 4) continue;
                         var o = _k[j];
-                        if (o.State == KS.Gremlin && Near(p, o, rad + GremlinRadius)) { DestroyGremlin(j, p.Owner); if (p.Type == TySnowball) return false; continue; }
+                        if (o.State == KS.Gremlin && Near(p, o, rad + GremlinRadius)) { DestroyGremlin(j, p.Owner); continue; }
                         if (o.State != KS.Alive || !Near(p, o, rad + KartRadius)) continue;
                         if (Hit(j, p.Owner, cause)) { o.Vx += p.Vx * 0.12f; o.Vz += p.Vz * 0.12f; Emit2("itemHit", j, p.Owner, cause); }
-                        if (p.Type != TyFruitcake || _k[j].Invuln > 0) { if (p.Type != TyFruitcake) return false; }
+                        if (p.Type != TyFruitcake) return false;
                     }
                     return true;
                 }
@@ -519,7 +666,11 @@ public partial class JinglePop
             if (o.State == KS.Alive && o.RamTicks > 0 && d2 < 12f * 12f) wn |= 4;
         }
         if (zw >= 0) wn |= 8;
-        int tg = k.State == KS.Alive ? FindTarget(i, 0.45f, 45f) : -1;
+        // the ringed target: for a snowball in hand the one its aim assist would take (behind while braking), else the item cone ahead
+        int ready = k.Item[0] >= 0 && k.Roulette[0] == 0 ? k.Item[0] : k.Item[1] >= 0 && k.Roulette[1] == 0 ? k.Item[1] : -1;
+        int tg = k.State != KS.Alive ? -1
+            : ready is PopItems.Snowball or PopItems.TripleSnowball ? FindTargetDir(i, k.Psi + (k.Brake && !k.Accel ? MathF.PI : 0f), SnowballAssist, SnowballRange)
+            : FindTarget(i, 0.45f, 45f);
         var me = new PopOwn(R2(k.X), R2(k.Y), R2(k.Z), R3(k.Psi), R2(k.Vx), R2(k.Vy), R2(k.Vz), R2(k.Om), k.Grounded ? 1 : 0, k.Drifting ? k.DriftTier * k.DriftDir : 0, R2(k.BoostTicks * Dt),
             (int)k.Surface, StateCode(k), k.Balloons, R2(k.Invuln * Dt), k.GhostTicks > 0 ? 1 : 0,
             [k.Item[0], k.Charges[0], R2(k.Roulette[0] * Dt), k.Item[1], k.Charges[1], R2(k.Roulette[1] * Dt)],

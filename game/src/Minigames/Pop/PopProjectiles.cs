@@ -135,7 +135,7 @@ public sealed partial class PopProjectileLayer : Node3D
     public Vector3? CameraPos { get; set; }
     public const float CullMargin = 0.6f;
 
-    private static float CullRadius(int ty) => ty switch { 1 => 0.45f, 2 => 0.45f, 3 => 0.7f, 5 => 0.9f, 7 => 0.55f, 10 => 0.8f, _ => -1f };
+    private static float CullRadius(int ty) => ty switch { 1 => 0.55f, 2 => 0.45f, 3 => 0.7f, 5 => 0.9f, 7 => 0.55f, 10 => 0.8f, _ => -1f };
 
     private static StandardMaterial3D Std(Color c, float rough = 0.5f, float metal = 0f, bool vertex = false, float emit = 0f)
     {
@@ -171,7 +171,7 @@ public sealed partial class PopProjectileLayer : Node3D
         _root.AddChild(s.Node);
         switch (ty)
         {
-            case 1: Mi(s.Node, SnowballMesh(0.42f), SnowballMaterial, null, true); break;
+            case 1: Mi(s.Node, SnowballMesh(0.52f), SnowballMaterial, null, true); break;
             case 2: BuildRobin(s); break;
             case 3: BuildBomb(s); break;
             case 4:
@@ -358,9 +358,9 @@ public sealed partial class PopProjectileLayer : Node3D
         {
             case 1:
                 n.Position = pos;
-                s.Roll += delta.Length() / 0.42f;
+                s.Roll += delta.Length() / 0.52f;
                 n.Rotation = new Vector3(s.Roll, 0, 0);
-                Trail(s, pos, age, new Color("F4F8FF"), 0.04, 0.35f);
+                SnowTrail(s, pos, delta, age);
                 break;
             case 7:
                 n.Position = pos; n.Rotation = new Vector3(s.Roll += delta.Length() / 0.5f, yaw, 0);
@@ -474,6 +474,20 @@ public sealed partial class PopProjectileLayer : Node3D
                 break;
             }
             default: n.Position = pos; break;
+        }
+    }
+
+    /// <summary>The thrown snowball's trail: a short, dense streak of snow dust (two puffs between this frame's and the last frame's position every
+    /// 25 ms, gone in 0.3 s, so about 4 m behind a 38 m/s ball) that shows the throw's line from the broadcast cameras; about a dozen live puffs a ball.</summary>
+    private void SnowTrail(Slot s, Vector3 pos, Vector3 delta, double age)
+    {
+        if (s.TrailAt > age - 0.025 || delta.LengthSquared() > 25f) return;   // (a jump of > 5 m is a re-match, not a flight)
+        s.TrailAt = age;
+        for (int i = 0; i < 2; i++)
+        {
+            var at = pos - delta * (0.25f + 0.5f * i);
+            _fx.Emit(MgParticles.Shape.Puff, at, new Vector3(Rng.RandfRange(-0.25f, 0.25f), Rng.RandfRange(0.05f, 0.35f), Rng.RandfRange(-0.25f, 0.25f)),
+                new Color("F4F8FF"), 0.3f, 0.36f, 0.62f, -0.2f, 2.5f, 0, 0.75f);
         }
     }
 

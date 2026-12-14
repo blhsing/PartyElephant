@@ -202,7 +202,7 @@ public class PopRulesTests(ITestOutputHelper output)
     public void Orbiting_snowballs_block_one_hit_each()
     {
         var r = new Rig();
-        r.G.DebugGrant(r.Id(0), 0, "snowball", 3);
+        r.G.DebugGrant(r.Id(0), 0, "tripleSnowball", 3);
         Assert.False(r.G.DebugHit(r.Id(0), r.Id(1), PopCause.Robin));
         r.Tick(20);
         Assert.False(r.G.DebugHit(r.Id(0), r.Id(1), PopCause.Robin));
@@ -421,10 +421,10 @@ public class PopRulesTests(ITestOutputHelper output)
     // ---------------- items ----------------
 
     [Fact]
-    public void The_odds_table_has_sixteen_items_and_the_wind_up_key_needs_a_gremlin()
+    public void The_odds_table_has_seventeen_items_and_the_wind_up_key_needs_a_gremlin()
     {
-        Assert.Equal(16, PopItems.Names.Length);
-        Assert.Equal(16, PopItems.Odds.Length);
+        Assert.Equal(17, PopItems.Names.Length);
+        Assert.Equal(17, PopItems.Odds.Length);
         Assert.Equal(0, JinglePop.Weight(PopItems.WindUpKey, 0, false));
         Assert.True(JinglePop.Weight(PopItems.WindUpKey, 0, true) > 0);
         // the trailing karts get the defensive and comeback items more often

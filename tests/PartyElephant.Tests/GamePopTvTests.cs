@@ -264,7 +264,7 @@ private static List<PopDirKart> Spread(int n, float speed = 3) { var l = new Lis
         Assert.Equal(HlKind.Elimination, PopHighlightMap.Map(Ev("elim", 1, left: 0), 5)!.Value.Kind);
         Assert.Equal(HlKind.Steal, PopHighlightMap.Map(Ev("steal", 1, p: 4, q: 5), 5)!.Value.Kind);
         Assert.Equal(HlKind.ItemUse, PopHighlightMap.Map(Ev("itemUse", 2), 5)!.Value.Kind);
-        Assert.Equal(HlKind.ItemHit, PopHighlightMap.Map(Ev("itemHit", 1), 5)!.Value.Kind);
+        Assert.Equal(HlKind.ItemHit, PopHighlightMap.Map(Ev("itemHit", 2), 5)!.Value.Kind);     // a robin (a snowball's: snowHit, GamePopSnowballTvTests)
         Assert.Equal(HlKind.Fall, PopHighlightMap.Map(Ev("fall", 9), 5)!.Value.Kind);
     }
 

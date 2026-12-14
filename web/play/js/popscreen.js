@@ -22,9 +22,9 @@ import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, it
 const DATA = (id) => new URL('../data/pop/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // item and talent glyphs from the shared icon set (the names say what they do; the real art is a later step)
-const ITEM_ICON = ['bolt', 'bolt', 'circle', 'glider', 'gift', 'puff', 'square', 'lock', 'star', 'giftOpen', 'heart', 'heart', 'flame', 'steal', 'gear', 'bumper'];
+const ITEM_ICON = ['bolt', 'bolt', 'snowballs', 'glider', 'gift', 'puff', 'square', 'lock', 'star', 'giftOpen', 'heart', 'heart', 'flame', 'steal', 'gear', 'bumper', 'snowball'];
 const TALENT_ICON = ['bolt', 'heart', 'puff', 'steal', 'cloud', 'swap'];
-const ITEM_BG = ['#FF8A1F', '#FF8A1F', '#E8F2FF', '#F2364B', '#FFC93C', '#8A5C3C', '#7A4B2B', '#38B6FF', '#C6B0FB', '#FFC93C', '#27B36A', '#FF6FA3', '#F2364B', '#FF6FA3', '#B7C2D6', '#8FD8FF'];
+const ITEM_BG = ['#FF8A1F', '#FF8A1F', '#E8F2FF', '#F2364B', '#FFC93C', '#8A5C3C', '#7A4B2B', '#38B6FF', '#C6B0FB', '#FFC93C', '#27B36A', '#FF6FA3', '#F2364B', '#FF6FA3', '#B7C2D6', '#8FD8FF', '#8FD0FF'];
 
 // ---------------------------------------------------------------- keyboard (desktop tests)
 const keys = new Set();
@@ -326,7 +326,7 @@ export function makePop(mg, helpers = {}) {
   const glyph = (name, bg) => { const s = h('span.po-ic', { style: { background: bg } }, icon(name)); return s; };
   function paintItem(slotEl, nameEl, id, roulette, charges, bg) {
     if (id < 0) { slotEl.replaceChildren(); nameEl.textContent = ''; return; }
-    if (roulette > 0) { const g = glyph(ITEM_ICON[Math.floor(performance.now() / 90) % 16], ITEM_BG[Math.floor(performance.now() / 90) % 16]); g.classList.add('spin'); slotEl.replaceChildren(g); nameEl.textContent = '?'; return; }
+    if (roulette > 0) { const g = glyph(ITEM_ICON[Math.floor(performance.now() / 90) % ITEM_ICON.length], ITEM_BG[Math.floor(performance.now() / 90) % ITEM_BG.length]); g.classList.add('spin'); slotEl.replaceChildren(g); nameEl.textContent = '?'; return; }
     slotEl.replaceChildren(glyph(ITEM_ICON[id] || 'gift', bg || ITEM_BG[id] || '#FFC93C')); nameEl.textContent = t(itemKey(id));
     void charges;
   }
