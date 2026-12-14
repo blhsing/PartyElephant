@@ -242,8 +242,9 @@ function addPiece(g, model, isMain, detail, pg = g) {
       if (edge === 'verge') {
         // no wall: soft ground out to the limit (past it the kart falls and is carried back), then a drop
         const vc = VERGE_COL[sec.vergeGround] || VERGE_COL.snow;
-        const lim0 = model.vergeLimit(model.section[k], h0), lim1 = model.vergeLimit(model.section[k2], h1);
-        const rim0 = lim0 - 1.6, rim1 = lim1 - 1.6;
+        // drawn only as far as RallyVergeDraw allows (never over another road it would lie above: a shortcut's verge at its fork or rejoin)
+        const lim0 = Math.min(model.vergeLimit(model.section[k], h0), model.drawnVerge(k, sgn)), lim1 = Math.min(model.vergeLimit(model.section[k2], h1), model.drawnVerge(k2, sgn));
+        const rim0 = Math.max(h0, lim0 - 1.6), rim1 = Math.max(h1, lim1 - 1.6);
         const q4 = (da0, da1, db0, db1, color) => {
           const A = posG(k, sgn * da0), B = posG(k, sgn * db0), C = posG(k2, sgn * db1), E = posG(k2, sgn * da1);
           quad(sgn < 0 ? B : A, sgn < 0 ? A : B, sgn < 0 ? E : C, sgn < 0 ? C : E, UP, color);

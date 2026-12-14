@@ -95,6 +95,7 @@ export function mirrorTrack(t) {
     landmarks: (t.landmarks || []).map((l) => ({ ...l, x: -l.x, heading: -(l.heading || 0) })),
     obstacles: (t.obstacles || []).map((o) => [o[0], o[1], -o[2], o[3], o[4], o[5], o[6], o[7], -o[8]]),
     rocks: (t.rocks || []).map((o) => [-o[0], o[1], -o[2], o[3], o[4], o[5], o[6]]),
+    vergeDraw: (t.vergeDraw || []).map((v) => [v[0], v[1], -v[2], v[3]]),
   };
 }
 
@@ -107,7 +108,11 @@ export const MOUTH_LENGTH = 46;
 export class TrackModel {
   constructor(track, parent = null, route = null, pieceIndex = 0) {
     this.parent = parent; this.route = route; this.pieceIndex = pieceIndex; this.pieces = [this];
-    if (!parent) { this.obstacles = new Obstacles(track.obstacles); this.rock = new TunnelRock(track.rocks, track.bores); }
+    if (!parent) {
+      this.obstacles = new Obstacles(track.obstacles); this.rock = new TunnelRock(track.rocks, track.bores);
+      // where the renderer stops a verge short (RallyVergeDraw): [piece, sample, side (-1 left, 1 right), metres from the centreline]
+      this.vergeDraw = new Map((track.vergeDraw || []).map((v) => [`${v[0]}:${v[1]}:${v[2]}`, v[3]]));
+    }
     this.routeId = route ? route.id : '';
     const open = this.isOpen = !!track.open;
     const D = this.data = {
@@ -321,6 +326,8 @@ export class TrackModel {
 
   /** Distance from the centreline (m) where the verge of a section ends (RallyTrackModel.VergeLimit). */
   vergeLimit(section, half) { return Math.max(this.data.sections[section].vergeLimit ?? this.data.vergeMaxDistance, half + VERGE.minWidth); }
+  /** How far the verge of sample k is drawn on side sgn (drawing only; the physics keeps vergeLimit). Infinity = to the verge limit. */
+  drawnVerge(k, sgn) { return (this.parent || this).vergeDraw?.get(`${this.pieceIndex}:${k}:${sgn}`) ?? Infinity; }
 
   /** Lateral extent of the drivable ground [left (negative), right]: wall at the road edge, the verge limit, +-Infinity for an open edge.
    *  For the renderer. */

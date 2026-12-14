@@ -457,6 +457,7 @@ public partial class RallyView
         var pose = _repRigs.Compute(rin, dt);
         var pos2 = new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, _scene.GroundY + 1.2f), pose.Pos.Z);
         pos2 = LiftOverProps(pos2);
+        pos2 = AboveGround(pos2);
         // never sit inside (or right behind) another kart: lift the camera out of any kart within 4 m
         foreach (var ks in _repState)
         {
@@ -475,6 +476,7 @@ public partial class RallyView
             _rcLook = pose.LookRate >= 40 ? look : _rcLook.Lerp(look, Mg.Damp(Math.Max(pose.LookRate, 3), dt));
             _rcFov = Mathf.Lerp(_rcFov, repFov, Mg.Damp(repFov > _rcFov && sa.Value.S == 2 ? 9 : 4, dt));
         }
+        _rcPos = AboveGround(_rcPos);       // the glide between two clear places can still cut through a hill
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, up);
         _hud.CamLabel = I18n.T("mgScenes.hl.cam." + seg.Rig);
@@ -492,25 +494,30 @@ public partial class RallyView
         return _model.HasGround(tp) ? _model.GroundHeight(tp) : s.Y;
     }
 
+    /// <summary>Name tags over the replay karts: every kart of the clip in range of the replay lens, like the live picture (before, only the
+    /// event's actor and other kart had one, so a third kart in the shot, or the one ahead in a tunnel, drove without a name).</summary>
     private void HlReplayTags(double dt, HlEvent ev)
     {
         if (_repTags is null) return;
-        foreach (int id in new[] { ev.Actor, ev.Other })
+        var camPos = _cam.GlobalPosition;
+        foreach (var s in _repState)
         {
-            if (id < 0 || !_byId.TryGetValue(id, out var k)) continue;
-            HlKartState? st = null;
-            foreach (var s in _repState) if (s.Id == id) st = s;
-            if (st is null) continue;
-            if (!_repTags.Tags.TryGetValue(id, out var tag))
+            if (!_byId.TryGetValue(s.Id, out var k)) continue;
+            var pos = new Vector3(s.X, s.Y, s.Z);
+            bool show = s.S != 6 && (s.Id == ev.Actor || s.Id == ev.Other || (pos - camPos).Length() < 78f);
+            if (!_repTags.Tags.TryGetValue(s.Id, out var tag))
             {
+                if (!show) continue;
                 tag = MgNameTag.Create(k.Seat, k.Name, N <= 12 ? 30 : 26, N > 12, marker: !NameOnlyTags);
                 _repTags.Parent.AddChild(tag);
-                _repTags.Tags[id] = tag;
+                _repTags.Tags[s.Id] = tag;
             }
-            tag.Visible = true;
-            tag.SetMarker(!NameOnlyTags);   // host setting labelStyle, also after a live change
-            tag.Follow(_cam, new Vector3(st.Value.X, st.Value.Y + 2.3f, st.Value.Z), 0, dt, 0);
+            if (!show) { tag.Visible = false; continue; }
+            tag.Follow(_cam, pos + new Vector3(0, 2.3f, 0), 0, dt, 0);       // the same anchor as the live tags (DriveTags)
+            tag.SetDimmed(s.S == 5);
         }
+        // overlapping tags fold to their badge (host setting labelStyle too, also after a live change); the event's karts keep their names
+        DeclutterTags(_repTags.Tags.Values, t => _byId.TryGetValue(ev.Actor, out var a) && a.Seat == t.Slot || _byId.TryGetValue(ev.Other, out var o) && o.Seat == t.Slot);
     }
 
     // ------------------------------------------------------------------ the reel before the results
@@ -608,6 +615,16 @@ public partial class RallyView
         return p;
     }
 
+    /// <summary>The replay and inset lenses keep the live camera's floor (BroadcastCamera): 1.5 m over the terrain (hills, drifts, banks) and
+    /// out of the hill over a tunnel; before, a replay rig only kept 1.2 m over the track's lowest point and could film from inside the snow.</summary>
+    private Vector3 AboveGround(Vector3 p)
+    {
+        if (_scene is null) return p;
+        p.Y = Math.Max(p.Y, _scene.Terrain.Height(p.X, p.Z) + 1.5f);
+        p.Y = Math.Max(p.Y, _scene.MassFloor(p));
+        return p;
+    }
+
     /// <summary>Narrows the lens so the subject (a kart about 1.5 m tall) fills at least about 20 % of the frame height, never below 11 degrees.</summary>
     private static float FrameFov(Vector3 cam, Vector3 subject, float fov, float want = 0.25f)
     {
@@ -682,7 +699,7 @@ public partial class RallyView
             if (rig == CamRig.Rail && p.Rail is { } prl && new Vector3(sub.Pos.X - prl.Pos.X, sub.Pos.Y - prl.Pos.Y, sub.Pos.Z - prl.Pos.Z).Length() > RailLiveRange) rig = CamRig.Chase;
             rin = new RigIn(rig, rin.Age, sub, other, p.Anchor, p.Fwd0, p.Side, rig == p.Rig ? p.Rail?.Pos : null, SNum.Vector3.Zero, SNum.Vector3.UnitZ, 8, _scene?.GroundY ?? 0);
             var pose = _pipRigs.Compute(rin, dt);
-            var ppos = new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, (_scene?.GroundY ?? 0) + 1.2f), pose.Pos.Z);
+            var ppos = AboveGround(new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, (_scene?.GroundY ?? 0) + 1.2f), pose.Pos.Z));
             _pipCam.Fov = FrameFov(ppos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov);
             _pipCam.LookAtFromPosition(ppos, new Vector3(sub.Pos.X, sub.Pos.Y + 0.8f, sub.Pos.Z).Lerp(new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), 0.5f), up);
         }

@@ -300,9 +300,16 @@ public sealed class CamRigs
             }
             case CamRig.Heli:
             {
+                // a chase from the helicopter (the director only picks it with a second kart close by, HighlightDirector.PackMate): a high oblique
+                // view, about 36 degrees down to the pair, from behind and beside it, looking well ahead so the road ahead, the scenery and a
+                // strip of horizon fill the upper part of the frame (before: 20 m up, 11 m back, straight down on one kart)
                 float yaw = Smooth(s, 1.4f, dt);
                 var fw = Fwd(yaw);
-                return new CamPose(s.Pos - fw * 11 + up * 20, s.Pos + fw * 6, 52, 2.6f, 3.4f);
+                var o = r.Other ?? s;
+                var mid = (s.Pos + o.Pos) / 2;
+                float gap = (s.Pos - o.Pos).Length();
+                float h = Math.Clamp(12f + gap * 0.4f, 12f, 30f), back = h / 0.75f;
+                return new CamPose(mid - fw * back + Right(fw) * side * back * 0.32f + up * h, mid + fw * (16f + gap * 0.5f) + up * 0.5f, 56, 2.6f, 3.4f);
             }
             case CamRig.Rail:
             {

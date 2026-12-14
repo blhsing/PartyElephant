@@ -735,21 +735,35 @@ public partial class RallyView : MgView
             }
             default: // overview, or a shot whose karts are not there
             {
-                var top = _list.Where(k => k.Has && k.State != 6 && k.Place <= 12).ToList();
-                if (top.Count == 0) top = _list;
+                // the pack the director chose (Target = its front kart, Target2 = its last): every racing kart between them; a shot without its
+                // karts falls back to the front of the field
+                List<K> top;
+                if (_dir.Kind == ShotKind.Overview && t1 is not null && t2 is not null)
+                {
+                    float p0 = Math.Min(t1.Progress, t2.Progress) - 3f, p1 = Math.Max(t1.Progress, t2.Progress) + 3f;
+                    top = _list.Where(k => k.Has && k.State is not (5 or 6) && k.Progress >= p0 && k.Progress <= p1).ToList();
+                    if (!top.Contains(t1)) top.Add(t1);
+                    if (!top.Contains(t2)) top.Add(t2);
+                }
+                else
+                {
+                    top = _list.Where(k => k.Has && k.State != 6 && k.Place <= 12).ToList();
+                    if (top.Count == 0) top = _list;
+                }
                 var c = Vector3.Zero;
                 foreach (var k in top) c += k.Pos;
                 c /= Math.Max(1, top.Count);
-                var lead = OverviewLeader() ?? t1 ?? top[0];
+                var lead = _dir.Kind == ShotKind.Overview && t1 is not null ? t1 : OverviewLeader() ?? t1 ?? top[0];
                 float spread = 0;
                 foreach (var k in top) spread = Math.Max(spread, (k.Pos - c).Length());
-                float height = Mathf.Clamp(11 + spread * 0.28f, 11, 34);       // a follow helicopter: low enough that the leader stays a real subject
+                // a high oblique helicopter (about 37 degrees down to the pack) behind and beside the chase, far enough back to hold every kart of it
+                float height = Mathf.Clamp(12 + spread * 0.75f, 12, 34);
                 // the spread jumps when a kart falls off or is carried back: the helicopter climbs and sinks at most 5 m/s
                 _ovH = cut || !_camPlaced || float.IsNaN(_ovH) ? height : Mathf.MoveToward(_ovH, Mathf.Lerp(_ovH, height, Mg.Damp(2f, dt)), 5f * (float)dt);
                 height = _ovH;
                 // the focus rides on the leader as a sprung offset: a change of leader re-expresses the offset from the new leader (no jump) and the
                 // helicopter glides over; a new leader too far away for a glide is a cut. The heading follower is keyed on the shot, not on the leader.
-                var focusRaw = c.Lerp(lead.Pos, 0.85f);
+                var focusRaw = c.Lerp(lead.Pos, 0.35f);
                 if (!cut && _camPlaced && _ovLead != lead.Id && (focusRaw - _ovFocus).Length() > 40f) { CamCut(ref cut, "overview-leader"); _hdOv.Reset(); }
                 if (cut || !_camPlaced || _ovLead < 0) { _ovOff = focusRaw - lead.Pos; _ovOffV = Vector3.Zero; }
                 else
@@ -762,9 +776,12 @@ public partial class RallyView : MgView
                 var focus = _ovFocus;
                 _camYaw = Hd(_hdOv, -1, focus, lead.Yaw, 1.2f, lead.State == 3, dt);
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                pos = focus - fw * (height * 0.7f) + up * height;
-                look = focus + fw * 4;
-                fov = 54; posRate = 9f; lookRate = 12f;
+                // behind the pack and a little to the side (the side alternates per shot), looking well ahead along the road: the karts sit in the
+                // lower half, the road ahead, the scenery and a strip of horizon fill the rest (before: 11 m up, 8 m back, almost straight down)
+                float back = height / 0.75f, side = (_dir.ShotNo % 2 == 0 ? 1f : -1f) * back * 0.32f;
+                pos = focus - fw * back + Right(fw) * side + up * height;
+                look = lead.Pos + fw * (16f + spread * 0.6f) + up * 0.5f;
+                fov = 56; posRate = 9f; lookRate = 12f;
                 label = I18n.T("mgScenes.rally.cam.heli");
                 break;
             }
@@ -798,7 +815,7 @@ public partial class RallyView : MgView
         pos.Y = Math.Max(pos.Y, _scene.Terrain.Height(pos.X, pos.Z) + 1.5f);       // never inside a hill or a drift
         pos.Y = Math.Max(pos.Y, _scene.MassFloor(pos));                              // nor inside the hill over a tunnel (the bore itself is fine)
         SpStage(3, pos);
-        if (!hlNow && _dir.Kind != ShotKind.Grid && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);       // every shot is zoomed to its subject
+        if (!hlNow && _dir.Kind is not (ShotKind.Grid or ShotKind.Overview) && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);       // every shot is zoomed to its subject (not the helicopter: it shows the pack and the road ahead)
         if (!_split && _dir.Kind != ShotKind.Grid && started && GuardSubject(hlNow) is { } ks)
             fov = Math.Max(fov, KeepInFrameFov(pos, look, ks.Pos + up * 0.8f));       // a zoomed lens never pushes the subject out of the picture
         if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; }
@@ -931,7 +948,12 @@ public partial class RallyView : MgView
             var r = _hud.Rows[i];
             r.Id = k.Id; r.Seat = k.Seat; r.Place = k.Place; r.Lap = k.Lap; r.State = k.State; r.Name = k.Name;
             r.Finished = k.FinishTime > 0; r.FinishTime = k.FinishTime;
-            r.GapSeconds = leader is null ? 0 : Math.Max(0, (leader.Progress - k.Progress) / Math.Max(14f, k.Speed));
+            // once the leader is home its progress stops at the line (the victory lap does not count), so the old distance gap shrank to +0.0 for a
+            // kart about to finish: after the first finish the gap is the projected finish time (now plus the distance left at its pace) minus the winner's
+            float speed = Math.Max(14f, k.Speed);
+            r.GapSeconds = leader is null ? 0 : leader.FinishTime > 0 && k.FinishTime <= 0
+                ? Math.Max(0, f.Tm + Math.Max(0, f.Laps * _model!.Length - k.Progress) / speed - leader.FinishTime)
+                : Math.Max(0, (leader.Progress - k.Progress) / speed);
             r.Map = new Vector2(k.Pos.X, k.Pos.Z);
         }
         if (_split) _hud.CamLabel = "";

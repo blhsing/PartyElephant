@@ -84,10 +84,15 @@ public sealed class RallyShotDirector
 
         // ---- candidates
         var cands = new List<Cand> { new(ShotKind.Leader, 1.0 * Rest(ShotKind.Leader), lead.Id, -1, lead.Pos) };
-        // a crowd on the grid reads best from above; later a look from the helicopter now and then
-        if (karts.Count > 10 && raceTime < 12) cands.Add(new(ShotKind.Overview, 1.7, lead.Id, -1, lead.Pos));
-        else if (Kind == ShotKind.Overview && ShotAge < MaxDwell(ShotKind.Overview)) cands.Add(new(ShotKind.Overview, 1.15, lead.Id, -1, lead.Pos));
-        else if (karts.Count > 6 && _now - _lastOverview > 20) cands.Add(new(ShotKind.Overview, 1.15 * Rest(ShotKind.Overview), lead.Id, -1, lead.Pos));
+        // the helicopter films a chase: a pack of at least two karts still racing close together (never a lone kart, never the finishers on
+        // their victory lap). Target = the pack's front kart, Target2 = its last kart; the camera frames them all from a high oblique angle.
+        // A crowd on the grid reads best from above; later a look from the helicopter now and then, while there is a pack to show.
+        if (Pack(karts) is { } pack)
+        {
+            if (karts.Count > 10 && raceTime < 12) cands.Add(new(ShotKind.Overview, 1.7, pack.Front, pack.Rear, pack.Centre));
+            else if (Kind == ShotKind.Overview && ShotAge < MaxDwell(ShotKind.Overview)) cands.Add(new(ShotKind.Overview, 1.15, pack.Front, pack.Rear, pack.Centre));
+            else if (karts.Count > 6 && _now - _lastOverview > 20) cands.Add(new(ShotKind.Overview, 1.15 * Rest(ShotKind.Overview), pack.Front, pack.Rear, pack.Centre));
+        }
 
         // the closest fight among neighbours in the standings (the front of the field counts more)
         var byPlace = new List<DirKart>(karts);
@@ -147,6 +152,28 @@ public sealed class RallyShotDirector
         bool urgent = Kind != best.Kind && (best.Kind is ShotKind.FinishLine or ShotKind.Crash && ShotAge > 1.5 || best.Kind == ShotKind.Celebrate);
         if (ShotAge < MinDwell && !urgent) return;
         if (best.Score > curScore) Switch(best);
+    }
+
+    /// <summary>Largest gap (m of progress) between two karts of one pack: about 2.5 s at a slow 16 m/s.</summary>
+    public const float PackGap = 40f;
+
+    /// <summary>The front-most pack: karts still racing (not finished, not falling or carried) whose neighbours in progress are at most
+    /// <see cref="PackGap"/> apart, at least two of them (at most 8, the front of a longer queue). Null when every kart drives alone.</summary>
+    public static (int Front, int Rear, int Count, Vector3 Centre)? Pack(IReadOnlyList<DirKart> karts)
+    {
+        var racing = new List<DirKart>();
+        foreach (var k in karts) if (!k.Finished && k.State <= 2) racing.Add(k);
+        racing.Sort((a, b) => b.Progress.CompareTo(a.Progress));
+        for (int i = 0; i + 1 < racing.Count; i++)
+        {
+            int j = i;
+            while (j + 1 < racing.Count && j - i < 7 && racing[j].Progress - racing[j + 1].Progress <= PackGap) j++;
+            if (j == i) continue;
+            var c = Vector3.Zero;
+            for (int q = i; q <= j; q++) c += racing[q].Pos;
+            return (racing[i].Id, racing[j].Id, j - i + 1, c / (j - i + 1));
+        }
+        return null;
     }
 
     private void Switch(Cand c)
