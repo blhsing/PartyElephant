@@ -1,5 +1,6 @@
 // Party Elephant phone page: shared state and helpers used by every screen.
 import { env } from './base.js';
+import { tagsForPlayers } from './maptags.js';
 
 export const MG_PHASES = ['practice', 'countdown', 'playing'];
 
@@ -57,6 +58,20 @@ export function slotOf(id) {
   const i = players().findIndex((x) => x.id === id);
   return i < 0 ? 1 : i + 1;
 }
+/**
+ * The player's tag inside every slot marker (a Chinese character from the name, last character first, or two letters; unique in the
+ * game): MapTags over every registered player in seat order (maptags.js tagsForPlayers, the same rule and the same player list as the
+ * TV's PlayerTags), so the TV and every phone show the same badge for a player. `n` is the 1-based slot (slotOf); null when unknown.
+ */
+let tagKey = '', tagMap = new Map();
+export function tagOfSlot(n) {
+  const list = players();
+  let key = '';
+  for (const p of list) key += p.id + ':' + p.slot + ':' + p.joinSeq + ':' + p.name + '\u0001';
+  if (key !== tagKey) { tagKey = key; tagMap = tagsForPlayers(list); }
+  return tagMap.get((n | 0) - 1) ?? null;
+}
+export const tagOf = (id) => tagOfSlot(slotOf(id));
 /** Avatar ids a human may not pick: held by another HUMAN. A bot's avatar is free — the bot moves to another one. */
 export function avatarTaken(id) {
   if (!id || (S.you && S.you.avatarId === id)) return false;

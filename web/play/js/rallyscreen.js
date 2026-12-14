@@ -6,7 +6,7 @@
 //     2D fallback (rally2d.js), HUD (place, lap, speed / boost meter, drift sparks, wrong way, respawn)
 // makeDrive(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
-import { icon, sheet, btn, slotInfo, slotMarker } from './widgets.js';
+import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage } from './widgets.js';
 import { S, send, slotOf, playerById, players, changed } from './store.js';
 import { motion, requestMotion, probeMotion, sensorsUsable } from './sensors.js';
 import { SantaState } from './santa.js';
@@ -26,17 +26,7 @@ const onKeyUp = (e) => keys.delete(e.key.toLowerCase());
 const onBlur = () => keys.clear();
 
 // ---------------------------------------------------------------- slot marker images for the canvas overlay
-const markerCache = new Map();
-function markerImg(n) {
-  let im = markerCache.get(n);
-  if (im) return im;
-  const svg = slotMarker(n, 64).querySelector('svg');
-  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); svg.setAttribute('width', '64'); svg.setAttribute('height', '64');
-  im = new Image();
-  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.outerHTML.replace(/font-family="Fredoka,sans-serif"/g, 'font-family="sans-serif"'));
-  markerCache.set(n, im);
-  return im;
-}
+const markerImg = (n) => slotMarkerImage(n);   // shape + slot colour + the player's tag, as on the TV (widgets.js)
 
 const webglOk = () => {
   try {
@@ -381,8 +371,8 @@ export function makeDrive(mg, helpers = {}) {
     sparks.forEach((s, i) => s.classList.toggle('on', tier > i));
     meter.classList.toggle('drifting', k.drifting);
     // banner: wrong way, respawn, final lap
-    let text = '', cls = '';
-    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; } else
+    let text = '', cls = '', who = null;
+    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); if (wp) who = st.win; text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; } else
     if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; }
     else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; }
     else if (sm.wr) { text = '⚠ ' + t('rally.wrongWay') + ' ⚠'; cls = 'bad'; }
@@ -390,7 +380,7 @@ export function makeDrive(mg, helpers = {}) {
     else if (now - st.santaAt < 3000) { text = t('rally.santa'); cls = 'good'; }
     else if (now - st.flashLap < 2500 && sm.lp >= st.laps) { text = t('rally.lastLap'); cls = 'good'; }
     else if (S.phase !== 'playing' && S.fb && S.fb.hint) { text = t(S.fb.hint); cls = 'info'; }
-    if (text !== banner.dataset.t) { banner.dataset.t = text; banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
+    if (text !== banner.dataset.t) { banner.dataset.t = text; if (who != null) banner.replaceChildren(slotMarker(slotOf(who), 24), ' ' + text); else banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
     // finish overlay
     const done = sm.s === 5;
     if (done !== !finishEl.hidden) {

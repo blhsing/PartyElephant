@@ -425,13 +425,15 @@ public partial class HostMenuScreen : PeScreen
         body.AddChild(header);
         int slot = 0;
         var slotOf = h.Ranking.OrderBy(p => p.JoinedAt).ToDictionary(p => p.Id, _ => slot++);
+        // that game's own tags (the live game's PlayerTags belong to other players)
+        var tagOf = MapTags.ForSeats(h.Ranking.Select(p => (slotOf[p.Id], p.Name)));
         foreach (var p in h.Ranking.OrderBy(p => p.Rank))
         {
             var row = Kit.H(6);
             row.AddChild(Kit.Center(Widgets.PlaceBadge(p.Rank, 46)).Min(56, 0));
             var pv = new PlayerView(p.Id, p.Name, p.AvatarId, p.Points, p.Rank, true, false, p.Left, false, false, p.IsBot, false, p.Kicked, false,
                 p.SquaredPoints, 0, slotOf[p.Id], p.RoundPoints, "", false);
-            var chip = Widgets.PlayerChip(pv, slotOf[p.Id], 26, true, 220);
+            var chip = Widgets.PlayerChip(pv, slotOf[p.Id], 26, true, 220, tag: tagOf.GetValueOrDefault(slotOf[p.Id]));
             row.AddChild(Kit.H(0, chip, Kit.Spacer(0, 0, true)).Min(368, 0));
             for (int i = 0; i < rounds; i++)
             {

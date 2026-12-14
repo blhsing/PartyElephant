@@ -761,6 +761,7 @@ html.drive-on body { background: #CFE6FF; }
 .ra-banner { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); max-width: 44%; padding: 5px 16px; border-radius: 20px; border: 3px solid var(--ink); background: var(--ink); color: #fff; font-weight: 700; font-size: 19px; text-align: center; line-height: 1.2; display: none; }
 .ra-banner.show { display: block; }
 .ra-banner.bad { background: var(--red); animation: ra-blink .5s steps(2) infinite; } .ra-banner.warn { background: var(--orange); color: var(--ink); } .ra-banner.good { background: var(--pine); } .ra-banner.info { background: var(--ink); }
+.ra-banner .slot { vertical-align: middle; margin: -4px 4px -2px -6px; }
 @keyframes ra-blink { 50% { filter: brightness(1.35); } }
 .ra-root.wrong .ra-stage::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 8px var(--red), inset 0 0 60px 10px rgba(242, 54, 75, .5); pointer-events: none; }
 .ra-practice { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); display: flex; gap: 10px; pointer-events: auto; }

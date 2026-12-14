@@ -1,0 +1,382 @@
+{
+ "build": [
+  {
+   "why": "Chinese: one character; Latin: initials or first + later letter",
+   "names": [
+    "小明",
+    "Ada Lovelace",
+    "Ben",
+    "王大同"
+   ],
+   "tags": [
+    "明",
+    "AL",
+    "BE",
+    "同"
+   ]
+  },
+  {
+   "why": "last character first, then earlier ones on a clash",
+   "names": [
+    "小明",
+    "小華",
+    "明小"
+   ],
+   "tags": [
+    "明",
+    "華",
+    "小"
+   ]
+  },
+  {
+   "why": "the second 明 falls back to its earlier character",
+   "names": [
+    "小明",
+    "陳明"
+   ],
+   "tags": [
+    "明",
+    "陳"
+   ]
+  },
+  {
+   "why": "CJK range edges (U+3400, U+9FFF, U+F900, U+FAFF); hiragana and an Extension B surrogate pair are not CJK",
+   "names": [
+    "㐀",
+    "鿿",
+    "豈",
+    "﫿",
+    "ぁぃ",
+    "𠀀"
+   ],
+   "seats": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "tags": [
+    "㐀",
+    "鿿",
+    "豈",
+    "﫿",
+    "5",
+    "6"
+   ]
+  },
+  {
+   "why": "a Chinese character wins over Latin letters in the same name",
+   "names": [
+    "Ann 安",
+    "安安",
+    "Ann"
+   ],
+   "seats": [
+    4,
+    9,
+    2
+   ],
+   "tags": [
+    "安",
+    "9",
+    "AN"
+   ]
+  },
+  {
+   "why": "letter clashes: the name with the fewest options chooses first",
+   "names": [
+    "Benny",
+    "Bella",
+    "Be",
+    "Bo B"
+   ],
+   "tags": [
+    "BN",
+    "BL",
+    "BE",
+    "BB"
+   ]
+  },
+  {
+   "why": "full-width letters are folded (NFKC); digits and punctuation split words",
+   "names": [
+    "Ｗｏｌｆ",
+    "Mary-Jane",
+    "x2y",
+    "K"
+   ],
+   "tags": [
+    "WO",
+    "MJ",
+    "XY",
+    "K"
+   ]
+  },
+  {
+   "why": "names with nothing usable get their seat number, the next free one on a clash",
+   "names": [
+    "🎄🎄",
+    "",
+    "!!",
+    "123",
+    "AA",
+    "A"
+   ],
+   "seats": [
+    3,
+    3,
+    4,
+    1,
+    1,
+    2
+   ],
+   "tags": [
+    "3",
+    "4",
+    "5",
+    "1",
+    "AA",
+    "A"
+   ]
+  },
+  {
+   "why": "no seats given: index + 1",
+   "names": [
+    "",
+    "",
+    "Zed"
+   ],
+   "tags": [
+    "1",
+    "2",
+    "ZE"
+   ]
+  },
+  {
+   "why": "dev-names list",
+   "names": [
+    "WWWWWW",
+    "微笑熊",
+    "Samantha",
+    "MMMWWW",
+    "Elizabeth",
+    "Ann 安",
+    "WOMBAT",
+    "Wolfgang",
+    "WWWWWo",
+    "MMMMMa"
+   ],
+   "tags": [
+    "WW",
+    "熊",
+    "SA",
+    "MW",
+    "EL",
+    "安",
+    "WM",
+    "WL",
+    "WO",
+    "MM"
+   ]
+  },
+  {
+   "why": "the first 36 zh bot names (Session.BotNames): clashes such as 電電 and 電池",
+   "names": [
+    "嗶嗶",
+    "齒輪",
+    "螺絲釘",
+    "電電",
+    "小方",
+    "滴答",
+    "鐵罐",
+    "晶片",
+    "天線",
+    "馬達",
+    "像素",
+    "位元",
+    "雷達",
+    "轉轉",
+    "燈泡",
+    "咕嚕機",
+    "彈簧",
+    "鉚釘",
+    "電池",
+    "開關",
+    "伺服",
+    "迴路",
+    "訊號",
+    "扳手",
+    "磁鐵",
+    "雷射",
+    "編碼",
+    "核心",
+    "軸承",
+    "渦輪",
+    "霓虹",
+    "焊點",
+    "風扇",
+    "光碟",
+    "按鈕",
+    "記憶體"
+   ],
+   "tags": [
+    "嗶",
+    "輪",
+    "絲",
+    "電",
+    "方",
+    "答",
+    "罐",
+    "片",
+    "線",
+    "達",
+    "素",
+    "元",
+    "雷",
+    "轉",
+    "泡",
+    "機",
+    "簧",
+    "釘",
+    "池",
+    "關",
+    "服",
+    "路",
+    "號",
+    "手",
+    "鐵",
+    "射",
+    "碼",
+    "心",
+    "承",
+    "渦",
+    "虹",
+    "點",
+    "扇",
+    "碟",
+    "鈕",
+    "體"
+   ]
+  },
+  {
+   "why": "the first 36 en bot names",
+   "names": [
+    "Beepo",
+    "Cogs",
+    "Bolt",
+    "Sparky",
+    "Cubix",
+    "Ticktock",
+    "Tin Can",
+    "Chip",
+    "Antenna",
+    "Motor Mo",
+    "Pixel",
+    "Bitsy",
+    "Radar",
+    "Whirly",
+    "Bulby",
+    "Gizmo",
+    "Springy",
+    "Rivet",
+    "Batty",
+    "Switch",
+    "Servo",
+    "Loopy",
+    "Signal",
+    "Wrench",
+    "Magnet",
+    "Lazer",
+    "Cody",
+    "Core",
+    "Bearing",
+    "Turbo",
+    "Neon",
+    "Solder",
+    "Fanfan",
+    "Disky",
+    "Buttons",
+    "Memo"
+   ],
+   "tags": [
+    "BE",
+    "CO",
+    "BO",
+    "SP",
+    "CU",
+    "TI",
+    "TC",
+    "CH",
+    "AN",
+    "MM",
+    "PI",
+    "BI",
+    "RA",
+    "WH",
+    "BU",
+    "GI",
+    "SR",
+    "RI",
+    "BA",
+    "SW",
+    "SE",
+    "LO",
+    "SI",
+    "WR",
+    "MA",
+    "LA",
+    "CD",
+    "CR",
+    "BR",
+    "TU",
+    "NE",
+    "SO",
+    "FA",
+    "DI",
+    "BT",
+    "ME"
+   ]
+  }
+ ],
+ "players": [
+  {
+   "why": "seat = slot, built in seat order whatever the join order; a player without a slot takes its join position",
+   "players": [
+    {
+     "joinSeq": 5,
+     "slot": 2,
+     "name": "小明"
+    },
+    {
+     "joinSeq": 1,
+     "slot": 7,
+     "name": "陳明"
+    },
+    {
+     "joinSeq": 3,
+     "slot": 0,
+     "name": "Ada Lovelace"
+    },
+    {
+     "joinSeq": 4,
+     "slot": -1,
+     "name": "🎄"
+    },
+    {
+     "joinSeq": 2,
+     "slot": 5,
+     "name": "Al"
+    }
+   ],
+   "bySeat": {
+    "0": "AD",
+    "2": "明",
+    "3": "4",
+    "5": "AL",
+    "7": "陳"
+   }
+  }
+ ]
+}

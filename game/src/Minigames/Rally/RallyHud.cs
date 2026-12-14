@@ -96,21 +96,6 @@ public partial class RallyHud : Control
         DrawString(font, baseline, s, align, width, size, col);
     }
 
-    private readonly Dictionary<int, string> _tags = new();
-    private string _tagKey = "";
-
-    /// <summary>Recomputes the minimap tags when the field (ids and names) changes.</summary>
-    private void UpdateTags()
-    {
-        var field = Rows.OrderBy(r => r.Seat).ToArray();
-        string key = string.Join("\u0001", field.Select(r => r.Id + ":" + r.Name));
-        if (key == _tagKey) return;
-        _tagKey = key;
-        var t = PartyElephant.Core.MapTags.Build(field.Select(r => r.Name).ToArray(), field.Select(r => r.Seat + 1).ToArray());
-        _tags.Clear();
-        for (int i = 0; i < field.Length; i++) _tags[field[i].Id] = t[i];
-    }
-
     private static string Fit(string s, int size, float avail)
     {
         var font = Mg.NameFont;
@@ -166,15 +151,7 @@ public partial class RallyHud : Control
                 if (r.Place == 1) Box(row, new Color(Mg.Gold, 0.28f), 12, 0, Colors.Transparent);
                 if (Hot.Contains(r.Id)) Box(row, new Color(Mg.Ice, 0.26f + 0.12f * Mathf.Sin((float)Time.GetTicksMsec() / 160f)), 12, 3, Mg.Ice);
                 Text(r.Place.ToString(), new Vector2(px + 14, y + rh * 0.72f), fs, r.Place <= 3 ? Mg.Gold : Mg.Cream, HorizontalAlignment.Left, 34, 4);
-                var slot = Mg.SlotColor(r.Seat);
-                MgNameTag.DrawMarker(this, Mg.SlotMarker(r.Seat), new Vector2(px + 68, y + (rh - 4) / 2f), (rh - 12) * 0.5f, slot, Mg.Ink, Mg.SlotTone(r.Seat));
-                string num = (r.Seat + 1).ToString();
-                int ns = (int)((rh - 12) * 0.42f);
-                var nsz = Mg.Font.GetStringSize(num, HorizontalAlignment.Left, -1, ns);
-                bool white = Mg.SlotTextWhite(r.Seat);
-                var np = new Vector2(px + 68 - nsz.X / 2, y + (rh - 4) / 2f + Mg.Font.GetAscent(ns) - Mg.Font.GetHeight(ns) / 2 + 1);
-                if (white) DrawStringOutline(Mg.Font, np, num, HorizontalAlignment.Left, -1, ns, 3, new Color(Mg.Ink, 0.85f));
-                DrawString(Mg.Font, np, num, HorizontalAlignment.Left, -1, ns, white ? Colors.White : Mg.Ink);
+                MgBadge.Draw(this, new Vector2(px + 68, y + (rh - 4) / 2f), (rh - 8) * 0.5f, r.Seat, minText: 14);
                 string gap = r.Finished ? FormatTime(r.FinishTime) : r.Place == 1 ? "" : r.State == 6 ? "-" : "+" + r.GapSeconds.ToString("0.0");
                 float gw = Mg.Font.GetStringSize(gap, HorizontalAlignment.Left, -1, fs - 4).X;
                 float nameW = pw - 116 - (gap.Length > 0 ? gw + 12 : 0) - 14;
@@ -199,30 +176,16 @@ public partial class RallyHud : Control
             DrawPolyline(pts, new Color("B9B2D6"), 6, true);
             DrawCircle(pts[0], 7, Mg.Snow);
             DrawCircle(pts[0], 4, Mg.Ink);
-            UpdateTags();
             for (int i = Rows.Count - 1; i >= 0; i--)
             {
                 var r = Rows[i];
                 if (r.State == 6) continue;
                 var p = M(r.Map);
-                // a circled tag per driver (a Chinese character or two letters, MapTags): colours alone don't say who is who
+                // each driver's badge (shape + slot colour + tag, MgBadge): the same badge as in the tower and over the kart
                 float rad = r.IsLeader ? 17 : 15;
                 bool out_ = r.State is 3 or 4;
-                var fill = out_ ? Mg.SlotColor(r.Seat).Lerp(Colors.Gray, 0.5f) : Mg.SlotColor(r.Seat);
-                DrawCircle(p, rad + 2, Mg.Ink);
-                DrawCircle(p, rad, fill);
-                if (r.IsLeader) DrawArc(p, rad + 4, 0, Mathf.Tau, 24, Mg.Gold, 3, true);
-                string tag = _tags.TryGetValue(r.Id, out var tg) ? tg : "";
-                if (tag.Length > 0)
-                {
-                    int fs = tag.Length == 1 ? (int)(rad * 1.25f) : (int)(rad * 1.0f);
-                    var font = Mg.Font;
-                    var tsz = font.GetStringSize(tag, HorizontalAlignment.Left, -1, fs);
-                    var tp = new Vector2(p.X - tsz.X / 2, p.Y + font.GetAscent(fs) - font.GetHeight(fs) / 2 + 1);
-                    bool white = Mg.SlotTextWhite(r.Seat);
-                    if (white) DrawStringOutline(font, tp, tag, HorizontalAlignment.Left, -1, fs, 3, new Color(Mg.Ink, 0.85f));
-                    DrawString(font, tp, tag, HorizontalAlignment.Left, -1, fs, white ? Colors.White : Mg.Ink);
-                }
+                if (r.IsLeader) DrawCircle(p, MgBadge.Radius(r.Seat, rad, 14) + 6, new Color(Mg.Gold, 0.9f));
+                MgBadge.Draw(this, p, rad, r.Seat, 1, out_ ? Mg.SlotColor(r.Seat).Lerp(Colors.Gray, 0.5f) : null, minText: 14);
             }
         }
 

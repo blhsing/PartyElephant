@@ -4,6 +4,8 @@ namespace PartyElephant.Core;
 /// Short tags that tell drivers apart on a small map: one Chinese character from a Chinese name, last character first (小明 → 明: the given name tells people apart, a surname or 小 does not), or two capital letters
 /// from a Latin name (initials when there are two words, else the first letter and a later one). Every tag in a field is unique: a name whose
 /// first choices are taken falls back to its other characters / letter pairs, and a name with nothing usable gets its seat number.
+/// The tag stands inside every player badge (slot marker) on the TV and the phones; web/play/js/maptags.js is the phone's port: change
+/// both, and keep the golden cases in web/test/maptags-vectors.json passing on both sides (MapTagsTests, web/test/maptags-test.mjs).
 /// </summary>
 public static class MapTags
 {
@@ -29,6 +31,24 @@ public static class MapTags
             tags[i] = t;
         }
         return tags;
+    }
+
+    /// <summary>
+    /// The one tag source of a game: every registered player of the session view (<paramref name="players"/>, any order), each on the
+    /// seat the TV and the phones use (PlayerView.Slot, else the position in join order), built over the whole field in seat order with
+    /// seat + 1 as the fallback number. Seat (0-based) → tag. The phone's port (web/play/js/maptags.js tagsBySeat) must give the same.
+    /// </summary>
+    public static Dictionary<int, string> ForPlayers(IEnumerable<PlayerView> players) =>
+        ForSeats(players.OrderBy(p => p.JoinSeq).Select((p, i) => (p.Slot >= 0 ? p.Slot : i, p.Name)));
+
+    /// <summary>Seat (0-based) and name of every driver → tag per seat (built in seat order, seat + 1 as the fallback number).</summary>
+    public static Dictionary<int, string> ForSeats(IEnumerable<(int Seat, string Name)> field)
+    {
+        var f = field.GroupBy(x => x.Seat).Select(g => g.First()).OrderBy(x => x.Seat).ToArray();
+        var t = Build(f.Select(x => x.Name ?? "").ToArray(), f.Select(x => x.Seat + 1).ToArray());
+        var d = new Dictionary<int, string>();
+        for (int i = 0; i < f.Length; i++) d[f[i].Seat] = t[i];
+        return d;
     }
 
     /// <summary>The tags a name could have, best first.</summary>

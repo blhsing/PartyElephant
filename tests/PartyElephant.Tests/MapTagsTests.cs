@@ -39,4 +39,47 @@ public class MapTagsTests
         Assert.Equal(["明", "華", "小"], MapTags.Build(["小明", "小華", "明小"]));
         Assert.Equal(["明", "陳"], MapTags.Build(["小明", "陳明"]));     // the second 明 falls back to its earlier character
     }
+
+    private static System.Text.Json.JsonElement Vectors()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "web", "test", "maptags-vectors.json"))) dir = Path.GetDirectoryName(dir);
+        Assert.NotNull(dir);
+        return System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(dir!, "web", "test", "maptags-vectors.json"))).RootElement;
+    }
+
+    /// <summary>The golden cases the phone's port (web/play/js/maptags.js) is checked against by web/test/maptags-test.mjs: both pass = same tags.</summary>
+    [Fact]
+    public void Golden_cases_shared_with_the_phone_port()
+    {
+        var v = Vectors();
+        int n = 0;
+        foreach (var c in v.GetProperty("build").EnumerateArray())
+        {
+            var names = c.GetProperty("names").EnumerateArray().Select(x => x.GetString()!).ToArray();
+            int[]? seats = c.TryGetProperty("seats", out var s) ? s.EnumerateArray().Select(x => x.GetInt32()).ToArray() : null;
+            var want = c.GetProperty("tags").EnumerateArray().Select(x => x.GetString()!).ToArray();
+            Assert.True(want.SequenceEqual(MapTags.Build(names, seats)), c.GetProperty("why").GetString() + ": " + string.Join(",", MapTags.Build(names, seats)));
+            n++;
+        }
+        foreach (var c in v.GetProperty("players").EnumerateArray())
+        {
+            var players = c.GetProperty("players").EnumerateArray().Select((p, i) => new PlayerView(
+                Id: i + 1, Name: p.GetProperty("name").GetString()!, AvatarId: "a", Points: 0, Rank: 0, Connected: true, Ready: false, Left: false, Late: false,
+                IsProvider: false, IsBot: false, Hidden: false, Kicked: false, Playing: true, SquaredPoints: 0, JoinSeq: p.GetProperty("joinSeq").GetInt64(),
+                Slot: p.GetProperty("slot").GetInt32(), RoundPoints: [], Lang: "en", Vibration: true)).ToList();
+            var want = c.GetProperty("bySeat").EnumerateObject().ToDictionary(x => int.Parse(x.Name), x => x.Value.GetString()!);
+            var got = MapTags.ForPlayers(players);
+            Assert.Equal(want.OrderBy(x => x.Key), got.OrderBy(x => x.Key));
+            n++;
+        }
+        Assert.True(n >= 10);
+    }
+
+    [Fact]
+    public void Cjk_range_edges()
+    {
+        Assert.False(MapTags.IsCjk('\u33FF')); Assert.True(MapTags.IsCjk('\u3400')); Assert.True(MapTags.IsCjk('\u9FFF')); Assert.False(MapTags.IsCjk('\uA000'));
+        Assert.False(MapTags.IsCjk('\uF8FF')); Assert.True(MapTags.IsCjk('\uF900')); Assert.True(MapTags.IsCjk('\uFAFF')); Assert.False(MapTags.IsCjk('\uFB00'));
+    }
 }

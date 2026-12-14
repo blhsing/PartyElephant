@@ -115,7 +115,7 @@ Spacing unit 8 px; panel padding 32 px; gaps 16/24 px. Icons and text never touc
 
 Avatars have their own signature colour (`data/avatars.json` → `color`) used for their tile. **Player slots** are
 separate: slot = join order (reused when a lobby slot frees up). A slot is always shown as **colour + marker shape
-+ number**, never colour alone, so it survives colour-blindness and TV colour shifts.
++ the player's tag**, never colour alone, so it survives colour-blindness and TV colour shifts.
 
 Twelve hues × three tones. Tone also changes the pattern, hue-neighbours never share a marker shape:
 
@@ -136,13 +136,20 @@ Twelve hues × three tones. Tone also changes the pattern, hue-neighbours never 
 
 Slot `n` (1-36): hue row `((n-1) mod 12) + 1`, tone `(n-1) div 12` (0 vivid, 1 light, 2 deep).
 Marker shape: `[circle, triangle, square, diamond, star, heart][((n-1) + 2·tone) mod 6]`; the marker carries the
-slot number in Fredoka 700 (ink on vivid/light, white on deep).
+player's **tag** in Fredoka 700 (ink on vivid/light, white on deep, with an outline): one Chinese character from the name, last
+character first (小明 → 明, an earlier one on a clash), or two capital letters from a Latin name (initials for two words, else the
+first letter and a later one), unique in the game; a name with nothing usable keeps its slot number. `MapTags.ForPlayers`
+(src/PartyElephant.Core/Players/MapTags.cs) builds them over every registered player in seat order, the TV reads them through
+`Ui.PlayerTags`, the phones through `store.js tagOfSlot` (`maptags.js`, the same golden cases in `web/test/maptags-vectors.json`),
+so one badge means one player on every screen and device. The text is sized per shape (`BadgeText`, `widgets.js TAG_LAYOUT`): two
+letters fit the triangle and the star, and a badge too small for its tag grows a little rather than shrinking the text. The seat
+number is not shown anywhere else.
 The row order above is chosen so the first six players are maximally distinct (red, sky, amber, green, violet,
 orange) and confusable pairs (red/green, blue/violet, pink/orange) differ in marker shape.
 Pattern: vivid = solid fill; light = solid with a ring of white dots; deep = diagonal lighter stripes. Use the
 pattern on larger surfaces (bumper ball shell, glider wings, pan handle, floor ring under the feet, roster chip).
 
-In 3D every player gets: a name tag (opaque cream gift tag, name in plum ink, a 40 px numbered slot badge pinned on the left, 3 px plum outline + 4 px slot-colour border; names 32 px in shared-camera games, 28 px with more than 12 players; Fredoka 600, 粉圓 emboldened 0.8; when tags overlap the tag collapses to its numbered badge, the number is never hidden),
+In 3D every player gets: a name tag (opaque cream gift tag, name in plum ink, a 40 px slot badge with the player's tag pinned on the left, 3 px plum outline + 4 px slot-colour border; names 32 px in shared-camera games, 28 px with more than 12 players; Fredoka 600, 粉圓 emboldened 0.8; when tags overlap the tag collapses to its badge, the badge is never hidden),
 a ground ring or shell in slot colour + pattern, and the same marker on the phone header so players find
 themselves. Text on a slot colour: ink on vivid and light tones except Blue/Violet/Red vivid (white); white on deep.
 
