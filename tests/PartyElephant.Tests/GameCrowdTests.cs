@@ -439,6 +439,7 @@ public class GameCrowdTests
         Assert.True(CrowdGate.BedPhase(Phase.Countdown));
         Assert.True(CrowdGate.BedPhase(Phase.Podium));
         Assert.False(CrowdGate.BedPhase(Phase.Lobby));
+        Assert.False(CrowdGate.BedPhase(Phase.RoundResults));       // the ranking between minigames has no crowd noise
         Assert.False(CrowdGate.BedPhase(Phase.Practice));
     }
 
