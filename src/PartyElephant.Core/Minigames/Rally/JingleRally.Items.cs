@@ -78,7 +78,10 @@ public partial class JingleRally
     // ---------------- tuning ----------------
     public const int RouletteTicks = 60;
     public const int BoxRespawnTicks = 1 * Hz;   // a taken box is back after 1 s (the user's call: rows refill fast enough for the pack behind)
-    public const float BoxPickRadius = 1.9f;
+    /// <summary>A box is taken only when the kart's body touches it: the kart's footprint (its car's half length and half width, turned
+    /// with the kart) within this distance of the box centre: the 0.88 m carton's half size plus a few centimetres. (A 1.9 m circle round
+    /// the kart's centre used to take both boxes of a pair a kart drove between.)</summary>
+    public const float BoxTouchRadius = 0.5f;
     /// <summary>Blinking invulnerability after an item hit, on top of the hit itself.</summary>
     public const int InvulnTicks = 75;
     private const int MaxTraps = 30;
@@ -188,7 +191,7 @@ public partial class JingleRally
             if (_boxReady[b] > TickNo) continue;
             var (bx, by, bz, _) = _boxes[b];
             float dx = k.X - bx, dz = k.Z - bz;
-            if (dx * dx + dz * dz > BoxPickRadius * BoxPickRadius || MathF.Abs(k.Y - by) > 2.2f) continue;
+            if (MathF.Abs(k.Y - by) > 2.2f || !KartTouch.Footprint(k.B.Shape, k.X, k.Z, k.Psi, bx, bz, BoxTouchRadius)) continue;
             _boxReady[b] = TickNo + BoxRespawnTicks;
             int slot = q.Item[0] < 0 ? 0 : q.Item[1] < 0 ? 1 : -1;
             if (slot >= 0) PickUp(i, slot);
