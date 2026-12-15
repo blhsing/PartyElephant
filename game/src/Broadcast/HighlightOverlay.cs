@@ -48,6 +48,9 @@ public partial class HighlightOverlay : Control
     private string _bug = "", _ltTitle = "", _ltSub = "", _cardTop = "", _cardTitle = "", _cardSub = "";
     private Color _bugCol = Mg.Gold, _ltCol = Mg.Gold, _cardCol = Mg.Gold;
     private int _bugSeat = -1, _ltSeat = -1, _cardSeat = -1;
+    private Ui.Icons3D.Ref? _bugIcon, _ltIcon, _cardIcon;
+    /// <summary>The 3D icon of the replay detail line (the highlight's kind), or none.</summary>
+    public Ui.Icons3D.Ref? ReplayIcon;
     private double _bugAge = 99, _bugLen, _ltAge = 99, _ltLen, _cardAge = 99, _cardLen;
 
     // ---- post effects
@@ -61,13 +64,23 @@ public partial class HighlightOverlay : Control
         Name = "HighlightOverlay";
         MouseFilter = MouseFilterEnum.Ignore;
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        TextureFilter = TextureFilterEnum.LinearWithMipmaps;     // the 3D icons are drawn well below their 512 px
     }
 
     private float K => Mathf.Clamp(Math.Min(Size.X / W, Size.Y / H), 0.4f, 1.4f);
 
-    public void ShowBug(string text, Color c, int seat, double seconds = 3.4) { _bug = text; _bugCol = c; _bugSeat = seat; _bugAge = 0; _bugLen = seconds; }
-    public void ShowLowerThird(string title, string sub, Color c, int seat, double seconds = 4.2) { _ltTitle = title; _ltSub = sub; _ltCol = c; _ltSeat = seat; _ltAge = 0; _ltLen = seconds; }
-    public void ShowCard(string top, string title, string sub, Color c, int seat, double seconds) { _cardTop = top; _cardTitle = title; _cardSub = sub; _cardCol = c; _cardSeat = seat; _cardAge = 0; _cardLen = seconds; }
+    /// <summary>The 3D icon of a highlight kind (Icons3D event set) for the bug, lower third, reel card and replay line.</summary>
+    public static Ui.Icons3D.Ref? IconOf(HlKind k) => Ui.Icons3D.Ref.Event(k switch
+    {
+        HlKind.Overtake => "overtake", HlKind.LeadChange or HlKind.LastLapLead => "leadChange", HlKind.Crash or HlKind.BigHit or HlKind.ItemHit => "crash",
+        HlKind.Jump => "jump", HlKind.Shortcut => "shortcut", HlKind.ItemPickup or HlKind.ItemUse => "itemBox", HlKind.Fall => "fall", HlKind.Respawn => "respawn",
+        HlKind.BoostChain => "boost", HlKind.Finish => "finish", HlKind.PhotoFinish => "photoFinish", HlKind.BalloonPop or HlKind.Elimination => "pop", HlKind.Steal => "steal",
+        _ => "overtake",
+    });
+
+    public void ShowBug(string text, Color c, int seat, double seconds = 3.4, Ui.Icons3D.Ref? icon = null) { _bugIcon = icon; _bug = text; _bugCol = c; _bugSeat = seat; _bugAge = 0; _bugLen = seconds; }
+    public void ShowLowerThird(string title, string sub, Color c, int seat, double seconds = 4.2, Ui.Icons3D.Ref? icon = null) { _ltIcon = icon; _ltTitle = title; _ltSub = sub; _ltCol = c; _ltSeat = seat; _ltAge = 0; _ltLen = seconds; }
+    public void ShowCard(string top, string title, string sub, Color c, int seat, double seconds, Ui.Icons3D.Ref? icon = null) { _cardIcon = icon; _cardTop = top; _cardTitle = title; _cardSub = sub; _cardCol = c; _cardSeat = seat; _cardAge = 0; _cardLen = seconds; }
     public void HideCard() => _cardAge = 99;
     public void HideLowerThird() => _ltAge = 99;
     public bool LowerThirdOn => _ltAge < _ltLen;
@@ -164,10 +177,12 @@ public partial class HighlightOverlay : Control
         float slide = (1 - a) * 40;
         var font = Mg.Font;
         float tw = font.GetStringSize(_bug, HorizontalAlignment.Left, -1, 34).X;
-        float bw = tw + 44 + (_bugSeat >= 0 ? 48 : 0);
+        float ic = _bugIcon is { } ? 50 : 0;
+        float bw = tw + 44 + (_bugSeat >= 0 ? 48 : 0) + ic;
         var r = new Rect2(w - 24 - bw + slide, 20, bw, 58);
         Box(r, new Color(_bugCol.Darkened(0.45f), 0.94f * a), 29, 4, new Color(Rim, a));
         float x = r.Position.X + 22;
+        if (_bugIcon is { } bi && bi.Draw(this, new Vector2(x + 20, r.Position.Y + 29), 50, a)) x += ic;
         if (_bugSeat >= 0)
         {
             MgBadge.Draw(this, new Vector2(x + 16, r.Position.Y + 29), 18, _bugSeat, a, minText: 14);
@@ -183,12 +198,14 @@ public partial class HighlightOverlay : Control
         float slide = (1 - Mg.Smooth(a)) * 120;
         var font = Mg.Font;
         float tw = Math.Max(font.GetStringSize(_ltTitle, HorizontalAlignment.Left, -1, 44).X, font.GetStringSize(_ltSub, HorizontalAlignment.Left, -1, 30).X);
-        float bw = Math.Min(Math.Max(tw + 70 + (_ltSeat >= 0 ? 70 : 0), 420), 820);
+        float lic = _ltIcon is { } ? 78 : 0;
+        float bw = Math.Min(Math.Max(tw + 70 + (_ltSeat >= 0 ? 70 : 0) + lic, 420), 900);
         var r = new Rect2(700 - slide, h - 262, bw, 100);
         Box(new Rect2(r.Position.X + 6, r.Position.Y + 8, r.Size.X, r.Size.Y), new Color(0, 0, 0, 0.25f * a), 22, 0, Colors.Transparent);
         Box(r, new Color(Panel, 0.95f * a), 22, 4, new Color(_ltCol, a));
         DrawRect(new Rect2(r.Position.X + 14, r.Position.Y + 14, 10, r.Size.Y - 28), new Color(_ltCol, a));
         float x = r.Position.X + 40;
+        if (_ltIcon is { } li && li.Draw(this, new Vector2(x + 30, r.Position.Y + r.Size.Y / 2), 76, a)) x += lic;
         if (_ltSeat >= 0)
         {
             MgBadge.Draw(this, new Vector2(x + 26, r.Position.Y + r.Size.Y / 2), 28, _ltSeat, a, minText: 20);
@@ -205,11 +222,13 @@ public partial class HighlightOverlay : Control
         float a = Fade(_cardAge, _cardLen, 0.3, 0.3);
         var font = Mg.Font;
         float tw = Math.Max(font.GetStringSize(_cardTitle, HorizontalAlignment.Left, -1, 56).X, font.GetStringSize(_cardTop, HorizontalAlignment.Left, -1, 34).X);
-        float bw = Math.Min(Math.Max(tw + 90 + (_cardSeat >= 0 ? 76 : 0), 560), 1000);
+        float cic = _cardIcon is { } ? 84 : 0;
+        float bw = Math.Min(Math.Max(tw + 90 + (_cardSeat >= 0 ? 76 : 0) + cic, 560), 1080);
         var r = new Rect2((w - bw) / 2, h - 300, bw, 130);
         Box(r, new Color(Panel, 0.95f * a), 28, 5, new Color(_cardCol, a));
         float x = r.Position.X + 40;
         Text(_cardTop, new Vector2(x, r.Position.Y + 42), 34, new Color(_cardCol, a), 5);
+        if (_cardIcon is { } ci && ci.Draw(this, new Vector2(x + 34, r.Position.Y + 84), 80, a)) x += cic;
         if (_cardSeat >= 0)
         {
             MgBadge.Draw(this, new Vector2(x + 28, r.Position.Y + 88), 28, _cardSeat, a, minText: 20);
@@ -247,10 +266,12 @@ public partial class HighlightOverlay : Control
         {
             float dw = font.GetStringSize(det, HorizontalAlignment.Left, -1, 28).X;
             float bx = ReplaySeat >= 0 ? 44 : 0;      // the badge of the player the replay is about, before the line
-            var r2 = new Rect2(StampRight - (dw + 40 + bx), 104, dw + 40 + bx, 44);
+            float rx = ReplayIcon is { } ? 42 : 0;     // and the highlight's icon
+            var r2 = new Rect2(StampRight - (dw + 40 + bx + rx), 104, dw + 40 + bx + rx, 44);
             Box(r2, new Color(Panel, 0.9f), 22, 3, Rim);
-            if (ReplaySeat >= 0) MgBadge.Draw(this, new Vector2(r2.Position.X + 30, r2.Position.Y + 22), 17, ReplaySeat, minText: 14);
-            Text(det, new Vector2(r2.Position.X + 20 + bx, r2.Position.Y + 32), 28, Mg.Cream, 4);
+            if (ReplayIcon is { } ri && !ri.Draw(this, new Vector2(r2.Position.X + 30, r2.Position.Y + 22), 42)) rx = 0;
+            if (ReplaySeat >= 0) MgBadge.Draw(this, new Vector2(r2.Position.X + 30 + rx, r2.Position.Y + 22), 17, ReplaySeat, minText: 14);
+            Text(det, new Vector2(r2.Position.X + 20 + bx + rx, r2.Position.Y + 32), 28, Mg.Cream, 4);
         }
         // progress bar along the top edge
         DrawRect(new Rect2(0, 0, w * Mathf.Clamp(ReplayProgress, 0, 1), 6), new Color(col.Lightened(0.2f), 0.95f));
