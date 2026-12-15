@@ -135,7 +135,7 @@ static double ForcedLap(RallyTrack track, BotSkill skill, IReadOnlySet<string> r
 
 static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSkill skill, int laps, int seed, IReadOnlySet<string>? force)
 {
-    var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, Mirrored = mirror, FinishCountdownSeconds = 150f }, DebugForceRoutes = force };
+    var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, Mirrored = mirror, FinishCountdownSeconds = 150f, Items = Environment.GetEnvironmentVariable("RALLY_ITEMS") != "0", NoTalents = Environment.GetEnvironmentVariable("RALLY_TALENTS") == "0" }, DebugForceRoutes = force };
     var players = Enumerable.Range(0, n).Select(i => new MinigamePlayer(100 + i * 3, i, $"Bot{i}", $"av{i}", true)).ToList();
     var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(seed * 31 + p.PlayerId));
     g.Start(players, seed, false);

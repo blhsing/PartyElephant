@@ -1,0 +1,118 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rally items (phone)</title>
+<link rel="stylesheet" href="/css/app.css">
+<!-- Dev harness (web/test/models-serve.mjs, shots: web/test/rally-items-shots.mjs): Jingle Rally's items on the phone on fixed scenes, without a game:
+     the 3D view (rally3d.js + rallyitems3d.js) or the 2D fallback (?no3d), with the drive screen's item HUD on top (the two slots through
+     drivepad.js makeItemCluster + rallyitems.js slotLook, the warning pill, the autopilot banner, the pudding splat painter).
+     ?models=full|light  ?w=&h= view size (CSS px)  ?lang=en|zh-TW  ?track=toyland-circuit
+     window.__items = { ready, names }, window.__show(i) -> Promise<{ name, frames }> plays scene i (a few 30 Hz views) and holds its last frame. -->
+<style>html, body { margin: 0; background: #000; overflow: hidden; } #stage { position: relative; } .ra-root { position: relative !important; } .ra3d { width: 100%; height: 100%; display: block; }
+#cap { position: fixed; left: 6px; bottom: 4px; font: 12px sans-serif; color: #fff; background: #0009; padding: 2px 6px; border-radius: 4px; z-index: 9; }</style>
+<div id="stage"></div><div id="cap"></div>
+<script type="module">
+globalThis.__peShots = true;
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || 860, H = +q.get('h') || 412;
+const R = (globalThis.__items = { ready: false });
+const { h, t, loadI18n, setLang } = await import('/js/base.js');
+await loadI18n(); setLang(q.get('lang') || 'en');
+const { icon } = await import('/js/widgets.js');
+const { makeItemCluster } = await import('/js/drivepad.js');
+const { slotLook, splatBlobs, drawSplat, FX, WN, PJ, parsePj } = await import('/js/rallyitems.js');
+const { TrackModel } = await import('/js/rallytrack.js');
+const json = await (await fetch('/data/rally/' + (q.get('track') || 'toyland-circuit') + '.json')).json();
+const model = new TrackModel(json);
+let view;
+if (q.has('no3d')) { const { createRally2D } = await import('/js/rally2d.js'); view = createRally2D({ model }); }
+else { const { createRally3D } = await import('/js/rally3d.js'); view = createRally3D({ model, ...(q.get('models') ? { models: q.get('models') } : { models: 'light' }) }); }
+
+// the drive screen's DOM (the same classes as rallyscreen.js)
+const stage = document.getElementById('stage'), cap = document.getElementById('cap');
+const over = h('canvas.ra-over'), octx = over.getContext('2d');
+const items = makeItemCluster({ labels: { item: 'item', talent: 'talent' } });
+const banner = h('div.ra-banner'), warnEl = h('div.ri-warn'); warnEl.hidden = true;
+const root = h('div.ra-root', h('div.ra-stage', view.el), over, h('div.ra-hud', h('div.ra-topmid', banner), items.el, warnEl));
+root.style.width = W + 'px'; root.style.height = H + 'px'; stage.style.width = W + 'px'; stage.style.height = H + 'px';
+stage.append(root);
+over.width = W; over.height = H;
+const glyph = (name, bg) => h('span.po-ic', { style: { background: bg } }, icon(name));
+function hud(me, now) {
+  for (let n = 0; n < 2; n++) {
+    const sl = items.slots[n], L = slotLook(me.it, n, now);
+    if (L.empty) { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
+    else { const g = glyph(L.icon, L.bg); if (L.spin) g.classList.add('spin'); sl.glyph.replaceChildren(g); sl.name.textContent = L.spin ? '?' : t(L.key); }
+    sl.charge.textContent = L.charge; sl.el.classList.toggle('empty', L.empty); sl.el.classList.toggle('dim', L.dim && !L.empty);
+  }
+  const wk = me.wn & WN.owl ? 'owl' : me.wn & WN.robin ? 'robin' : me.wn & WN.star ? 'star' : '';
+  warnEl.hidden = !wk; warnEl.className = 'ri-warn' + (wk === 'star' ? ' soft' : '');
+  if (wk) warnEl.replaceChildren(h('span.po-ic', { style: { background: wk === 'owl' ? '#C6B0FB' : wk === 'robin' ? '#FFE59A' : '#E24BD6' } }, icon(wk === 'star' ? 'star' : wk)), h('b', t(wk === 'owl' ? 'rally.warnOwl' : wk === 'robin' ? 'rally.warnRobin' : 'rally.warnStar')));
+  root.classList.toggle('ri-danger', (me.wn & (WN.robin | WN.owl)) !== 0);
+  const text = me.fx & FX.star ? t('rally.autopilot') : '';
+  banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show good' : '');
+  octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, W, H);
+  if (me.sx > 0) drawSplat(octx, W, H, splatBlobs(7, W / H), Math.min(1, me.sx), 0.9);
+}
+
+// ---------------------------------------------------------------- scenes
+const S0 = model.startS + (+q.get('s') || 40);
+const at = (d, lat = 0) => { const s = S0 + d, p = model.positionAt(s, lat * model.positionAt(s, 0).half); return { x: p.x, y: p.y, z: p.z, psi: Math.atan2(p.tx, -p.tz) }; };
+const pj = (ty, d, lat, up, rev = false, o = 3, a = 0.2) => { const p = at(d, lat); return { ty, o, x: p.x, y: p.y + up, z: p.z, h: p.psi + (rev ? Math.PI : 0), a, tg: -1 }; };
+const kart = (id, d, lat, fx = 0, car = id % 6) => { const p = at(d, lat); return { id, x: p.x, y: p.y, z: p.z, h: p.psi, s: 0, car, slot: id, fx }; };
+const empty = [-1, 0, 0, -1, 0, 0];
+// each scene: frames f = 0..n-1 at 30 Hz -> { me: {fx, it, sx, wn, d?}, others, pj }
+const SCENES = {
+  throws: { n: 9, f: (f) => ({ me: { fx: 2 << 8, it: [2, 2, 0, 3, 1, 0] },
+    pj: [pj(PJ.snowball, 3 + 1.1 * f, 0.1, 0.8), pj(PJ.curling, 6 + 0.8 * f, 0.55, 0.3), pj(PJ.cane, 6 + 0.6 * f, -0.6, 1), pj(PJ.robin, 14 + 0.8 * f, 0.25, 1.6, false, 5), pj(PJ.owl, 24 + 1 * f, -0.3, 3.2, false, 6)],
+    others: [kart(2, 26, 0.3), kart(4, 31, -0.4)] }) },
+  traps: { n: 6, f: (f) => ({ me: { fx: 0, it: [5, 1, 30 - f, 8, 1, 0] },
+    pj: [pj(PJ.slick, 10, -0.45, 0, false, 3, 0.1), pj(PJ.prank, 9, 0.5, 0, false, 4, 0.1), pj(PJ.jack, 15, -0.05, 0, false, 5, 0.1)],
+    others: [kart(3, 26, 0.1)] }) },
+  shields: { n: 6, f: (f) => ({ me: { fx: FX.shield, it: [7, 3, 0, -1, 0, 0], wn: WN.star },
+    others: [kart(2, 7, -0.55, FX.bell), kart(3, 9, 0.55, (3 << 8) | FX.boost), kart(4, 15, -0.05, FX.star)] }) },
+  star: { n: 6, f: (f) => ({ me: { fx: FX.star, it: [-1, 0, 0, -1, 0, 0] },
+    others: [kart(2, 7, 0.55, FX.dizzy), kart(3, 8, -0.55, FX.frost), kart(4, 14, 0.1, FX.splat)] }) },
+  tow: { n: 6, f: (f) => ({ me: { fx: FX.tow, it: [16, 1, 0, 12, 1, 0], wn: WN.robin },
+    pj: [pj(PJ.robin, -7 + 0.5 * f, -0.3, 1.5, false, 4)], others: [kart(2, 16, 0.3), kart(5, 6, -0.6)] }) },
+  hit: { n: 8, f: (f) => ({ me: { fx: f >= 4 ? FX.dizzy : 0, it: [-1, 0, 0, 0, 1, 0] },
+    pj: f < 4 ? [pj(PJ.snowball, 6 - 1.3 * f, 0.05, 0.8, true, 2)] : null, others: [kart(2, 14, 0.3)] }) },
+  pudding: { n: 4, f: (f) => ({ me: { fx: FX.splat, it: [11, 1, 0, -1, 0, 0], sx: 3.4 }, others: [kart(2, 12, 0.3)] }) },
+  rouletteEnd: { n: 3, f: (f) => ({ me: { fx: 0, it: [0, 1, 2, 9, 1, 0] }, others: [kart(2, 12, 0.3)] }) },
+  owl: { n: 8, f: (f) => ({ me: { fx: 0, it: [13, 1, 0, 14, 1, 0], wn: WN.owl }, pj: [pj(PJ.owl, 9 - 0.8 * f, 0.1, 4.5 - 0.3 * f, true, 6)], others: [kart(3, 16, -0.4)] }) },
+};
+// ?icons: one more scene, every slot glyph big with its name (both languages), as the slots draw them
+if (q.has('icons')) {
+  const { ITEM_ICON, ITEM_BG, ITEM_IDS, itemKey } = await import('/js/rallyitems.js');
+  const zh = await (await fetch('/i18n/zh-TW.json')).json();
+  const sheet = h('div', { style: { position: 'absolute', inset: '0', zIndex: '8', background: '#CFE6FF', display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '6px', padding: '8px', font: '700 12px sans-serif', color: '#3A2348' } });
+  ITEM_IDS.forEach((id, i) => sheet.append(h('div', { style: { display: 'grid', justifyItems: 'center', gap: '2px', textAlign: 'center' } },
+    h('div.dr-slot', { style: { position: 'relative', width: '70px', height: '70px' } }, h('span.po-glyph', glyph(ITEM_ICON[i], ITEM_BG[i]))), h('span', t(itemKey(i))), h('span', zh[itemKey(i)]))));
+  sheet.hidden = true; root.append(sheet);
+  SCENES.icons = { n: 1, f: () => { sheet.hidden = false; return { me: { fx: 0, it: empty }, others: [] }; } };
+}
+R.names = Object.keys(SCENES);
+globalThis.__viewStats = () => { const m = (view.stats && view.stats().models) || {}; return { mode: m.mode, loaded: m.loaded, queued: m.queued }; };
+R.ready = true;
+
+globalThis.__show = async (i) => {
+  const name = R.names[i], sc = SCENES[name];
+  if (view.resetCamera) view.resetCamera();
+  let frames = 0, lastPj = undefined;
+  for (let f = 0; f < sc.n; f++) {
+    const fr = sc.f(f), p = at(0, 0.05);
+    const me = { x: p.x, y: p.y, z: p.z, psi: p.psi, pitch: 0, vx: Math.sin(p.psi) * 12, vz: -Math.cos(p.psi) * 12, car: 0, tier: 0, boost: 0, s: 0, surf: 0, ce: 0, fx: fr.me.fx | 0 };
+    const sm = { it: fr.me.it || empty, fx: fr.me.fx | 0, sx: fr.me.sx || 0, wn: fr.me.wn | 0 };
+    const pjNow = fr.pj === undefined ? null : fr.pj === null ? null : parsePj(fr.pj);
+    lastPj = pjNow;
+    const tt = 100 + i * 10 + f / 30;            // every scene on its own clock: the last scene's bursts are over
+    const state = { me, others: fr.others || [], pj: lastPj, myslot: 1, roll: 0, horizon: true, t: tt, eclock: tt, steer: 0, santa: { sleigh: null, gifts: [] }, ib: null };
+    view.render(state, 1 / 30);
+    hud(sm, f * 33.3);
+    frames++;
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+  cap.textContent = name + (q.has('no3d') ? ' (2D)' : '');
+  return { name, frames };
+};
+</script>

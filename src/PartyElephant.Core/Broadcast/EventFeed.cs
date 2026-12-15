@@ -27,6 +27,9 @@ public static class EventFeed
         [("rally", "santaStart")] = 0.7f, [("rally", "santaGift")] = 0.3f, [("rally", "lightsOn")] = 0.6f,
         // the critters of Critter Country (RallyCritters): a hit (v = the critter kind), a close dodge, a herd or a thrower about to go, the yeti's roar
         [("rally", "hazard")] = 0.45f, [("rally", "dodge")] = 0.3f, [("rally", "critter")] = 0.3f, [("rally", "roar")] = 0.5f,
+        // Rally items (JingleRally.Items.cs): uses and hits; RallySignificance() raises the big ones (the Snow Owl, a Gift Swap, the catch-up items)
+        [("rally", "itemHit")] = 0.35f, [("rally", "itemUse")] = 0.15f, [("rally", "owlDive")] = 0.8f, [("rally", "swap")] = 0.6f, [("rally", "block")] = 0.2f,
+        [("rally", "frost")] = 0.05f, [("rally", "splat")] = 0.05f,
         // kart talents in Rally (P = the user; a shove names the kart that was shoved)
         [("rally", "switch")] = 0.55f, [("rally", "tow")] = 0.4f, [("rally", "shove")] = 0.3f,
         // Jingle Pop (docs/POP.md "Events"); PopSignificance() refines pops and eliminations by cause
@@ -57,7 +60,9 @@ public static class EventFeed
         if (e.K is "hit" or "shoved" or "pop" && gameId != "pop" && e.V is { } v) sig = Math.Clamp(sig + Math.Min(v / 20f, 0.2f), 0, 1);
         if (gameId == "rally") sig = RallySignificance(e, sig);
         if (gameId == "pop") sig = PopSignificance(e, sig);
-        return new BroadcastEvent(gameId, e.K, e.T, e.P, e.P >= 0 ? nameOf(e.P) : null, null, sig);
+        // Rally items name the other kart too (itemHit: the thrower; itemUse: the target; swap: the kart swapped with)
+        string? other = gameId == "rally" && e.Q is int q && q >= 0 ? nameOf(q) : null;
+        return new BroadcastEvent(gameId, e.K, e.T, e.P, e.P >= 0 ? nameOf(e.P) : null, other, sig);
     }
 
     /// <summary>Pop: the value of a pop or an elimination is the cause code (PopCause): a boss-hit like a bomb or a stomp is a better story than a zone tick.</summary>
@@ -84,6 +89,9 @@ public static class EventFeed
             case "overtake": return v == 1 ? 0.8f : v <= 3 ? 0.6f : v <= 10 ? 0.3f : 0.2f;
             case "crash": return (e.V ?? 0f) >= 14f ? 0.8f : 0.45f;
             case "boost": return v >= 3 ? 0.35f : v >= 1 ? 0.15f : 0.1f;
+            // V = the item (RallyItems): the leader-hunting owl, the swap and the launch traps are the stories; the catch-up items are worth a call when used
+            case "itemHit": return v == RallyItems.SnowOwl ? 0.75f : v == RallyItems.GiftSwap ? 0.55f : v is RallyItems.JackInBox or RallyItems.PrankPresent or RallyItems.ShootingStar or RallyItems.GoldenBell ? 0.45f : 0.35f;
+            case "itemUse": return v is RallyItems.SnowOwl or RallyItems.Blizzard or RallyItems.ShootingStar or RallyItems.GoldenBell or RallyItems.GiftSwap ? 0.4f : 0.15f;
             default: return sig;
         }
     }

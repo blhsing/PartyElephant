@@ -454,8 +454,8 @@ public class RallyVergeTests
     [InlineData(12, true)]
     public void Bots_finish_three_laps_without_stalls(int n, bool mirrored)
     {
-        // Santa's gift boosts are left out: this measures the bots' own driving (a fall resets progress a little, which reads as a stall)
-        var g = new JingleRally { Options = new RallyOptions { Laps = 3, Track = Toy, Mirrored = mirrored, FinishCountdownSeconds = 150f, Santa = false, NoTalents = true } };   // the bots' own driving (the talents knock karts about on purpose)
+        // Santa's gift boosts and the items are left out: this measures the bots' own driving (a fall resets progress a little, which reads as a stall)
+        var g = new JingleRally { Options = new RallyOptions { Laps = 3, Track = Toy, Mirrored = mirrored, FinishCountdownSeconds = 150f, Santa = false, NoTalents = true, Items = false } };   // the bots' own driving (the talents knock karts about on purpose)
         var players = MinigameSimTests.MakePlayers(n);
         var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(31 * n + p.PlayerId));
         g.Start(players, 100 + n, false);

@@ -10,7 +10,9 @@ public readonly record struct FrameEvent(int T, string K, int P,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     float? V = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    int? Q = null);
+    int? Q = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    float? R = null);
 
 /// <summary>
 /// Shared plumbing for the four simulations: participants, seeded RNG, tick counter, quit handling,
@@ -130,8 +132,9 @@ public abstract class SimBase : IMinigame
         _events.Add(new FrameEvent(TickNo, kind, playerIndex >= 0 && playerIndex < N ? P[playerIndex].PlayerId : -1, value));
 
     /// <summary>An event between two players (Q = the other one, e.g. the attacker of a pop); the value is the cause or size.</summary>
-    protected void Emit2(string kind, int playerIndex, int otherIndex, float? value = null) =>
-        _events.Add(new FrameEvent(TickNo, kind, playerIndex >= 0 && playerIndex < N ? P[playerIndex].PlayerId : -1, value, otherIndex >= 0 && otherIndex < N ? P[otherIndex].PlayerId : -1));
+    /// <param name="range">The distance in metres for item events (thrower to target, R); omitted when null.</param>
+    protected void Emit2(string kind, int playerIndex, int otherIndex, float? value = null, float? range = null) =>
+        _events.Add(new FrameEvent(TickNo, kind, playerIndex >= 0 && playerIndex < N ? P[playerIndex].PlayerId : -1, value, otherIndex >= 0 && otherIndex < N ? P[otherIndex].PlayerId : -1, range));
 
     protected FrameEvent[] RecentEvents() => _events.Count == 0 ? [] : _events.ToArray();
 

@@ -122,7 +122,7 @@ The 18 placements below are in the JSON as `boostStrip` (mult 1.3, 1.25 within 6
 
 ## Race check
 
-Validator: clean for the track and the mirror (`dotnet run -c Release --project tools/rally_check -- check santa-workshop-run`). Bots of every skill finish all three laps at 1 and 12 karts (`sim santa-workshop-run 3 1,12`); critter hits and dodges are counted.
+Validator: clean for the track and the mirror (`dotnet run -c Release --project tools/rally_check -- check santa-workshop-run`). Bots of every skill finish all three laps at 1 and 12 karts (`sim santa-workshop-run 3 1,12`); critter hits and dodges are counted. The table is a driving check with items and talents off (`RALLY_ITEMS=0 RALLY_TALENTS=0` for `rally_check sim`). With them on, every kart still finishes, but item hits all round the lap add falls and stalls in the 12-kart packs (0.17 to 0.42 falls per kart-lap against 0 to 0.06), and lap times stay within a few seconds.
 
 | Skill | 1 kart lap | 12 karts: first finish, median lap | Critter hits / dodges (12 karts, 3 laps) |
 |---|---:|---|---:|

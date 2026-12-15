@@ -23,7 +23,7 @@ public sealed record GoodPlay(string Kind, int PlayerId, int OtherId, int Tick, 
 /// <summary>
 /// Judges good use of items and talents from a minigame's frame events (docs/BROADCAST_HIGHLIGHTS.md "Good plays"). Generic: it
 /// keys on event kinds and fields, never on a fixed list of items, so new items (and Rally talents) feed it as long as the sim emits
-/// <c>itemUse</c> (p user, v item id), <c>talent</c> (p user, v talent index) and the outcome events: <c>pop</c>/<c>elim</c>
+/// <c>itemUse</c> (p user, v item id), <c>talent</c> (p user, v talent index) and the outcome events: <c>pop</c>/<c>elim</c> (Pop) or <c>itemHit</c> (Rally: p victim, q attacker, v item, r range)
 /// (p victim, q attacker, v cause), <c>steal</c>/<c>overtake</c> (p the one gaining), <c>block</c>/<c>shield</c>/<c>reflect</c>
 /// (p defender, q attacker). Positions (<see cref="PlayState"/>) are optional: without them range, leader and escape are not judged.
 /// <para>A play is returned when its score reaches <see cref="MinScore"/>; a waste comes back with a low score and is the director's to tease or ignore.</para>
@@ -46,7 +46,7 @@ public sealed class PlayJudge
         [PopCause.Firecracker] = ["firecracker"], [PopCause.Holly] = ["holly"], [PopCause.Fruitcake] = ["fruitcake"], [PopCause.Cannon] = ["cannon"],
     };
     // items thrown at someone: a miss is a waste
-    private static readonly string[] ThrownWords = ["snowball", "robin", "cannon", "fruitcake", "firecracker"];
+    private static readonly string[] ThrownWords = ["snowball", "robin", "cannon", "fruitcake", "firecracker", "curling", "candyCane"];
 
     private sealed class Use(int player, int item, bool talent, int tick, PlayState? at, int[] chasers)
     {
@@ -72,7 +72,7 @@ public sealed class PlayJudge
     public bool Waiting => _uses.Any(u => !u.Credited && (!u.EscapeChecked || (!u.Talent && !u.WasteChecked)));
 
     /// <summary>The item ids of a game (the <c>itemUse</c> value indexes them); empty when it has none.</summary>
-    public static IReadOnlyList<string> ItemIds(string gameId) => gameId == "pop" ? PopItems.Names : [];
+    public static IReadOnlyList<string> ItemIds(string gameId) => gameId switch { "pop" => PopItems.Names, "rally" => RallyItems.Names, _ => [] };
 
     /// <summary>The talent ids of a game (the <c>talent</c> value indexes them): Jingle Pop and Jingle Rally share the kart talents.</summary>
     public static IReadOnlyList<string> TalentIds(string gameId) => gameId is "pop" or "rally" ? KartTalents.Ids : [];
@@ -97,6 +97,8 @@ public sealed class PlayJudge
 
         // item pops of this batch, grouped by attacker, so one bomb that pops three is one play
         var itemPops = new Dictionary<int, List<(FrameEvent E, bool Elim)>>();
+        // Rally item hits (p victim, q attacker, v item, r range from the user at the hit), grouped by attacker like the pops
+        var itemHits = new Dictionary<int, List<FrameEvent>>();
         foreach (var e in events)
         {
             if (e.P < 0) continue;
@@ -114,6 +116,12 @@ public sealed class PlayJudge
                     bool elim = events.Any(x => x.K == "elim" && x.P == e.P && Same(x, e));
                     if (!itemPops.TryGetValue(a, out var l)) itemPops[a] = l = [];
                     if (l.All(x => x.E.P != e.P)) l.Add((e, elim));
+                    break;
+                }
+                case "itemHit" when e.Q is int h && h >= 0 && h != e.P:
+                {
+                    if (!itemHits.TryGetValue(h, out var l)) itemHits[h] = l = [];
+                    if (l.All(x => x.P != e.P)) l.Add(e);
                     break;
                 }
                 case "block" or "shield":
@@ -163,6 +171,28 @@ public sealed class PlayJudge
             if (elim) score += 0.2f;
             string kind = elim ? "finish" : leader ? "leader" : "far";
             if (score >= MinScore) plays.Add(new GoodPlay(kind, attacker, pe.P, pe.T, Math.Min(0.95f, score), item, false, range));
+        }
+
+        // Rally: the hit names its item and range itself; one item that hits two or more is a multi, a hit on the leader or from far a play
+        foreach (var (attacker, hits) in itemHits)
+        {
+            var first = hits[0];
+            int item = first.V is float v ? (int)MathF.Round(v) : -1;
+            foreach (var u in _uses.Where(u => u.Player == attacker && !u.Talent)) u.Credited = true;
+            if (hits.Count >= 2)
+            {
+                plays.Add(new GoodPlay("multi", attacker, first.P, first.T, Math.Min(0.95f, 0.62f + 0.1f * (hits.Count - 2)), item, false, Victims: hits.Count));
+                continue;
+            }
+            var me = S(attacker); var them = S(first.P);
+            // range only counts for a shot in flight (a throw or a homing item used moments ago), not for a trap someone drove into later
+            float? range = Thrown(item) && LastUse(attacker, first.T, W(ShotWindow), talent: false) is not null ? first.R : null;
+            bool leader = them is { Place: 1 } && me is not { Place: 1 };
+            float score = 0.42f;
+            if (range >= FarRange) score += 0.18f;
+            if (range >= VeryFarRange) score += 0.1f;
+            if (leader) score += 0.15f;
+            if (score >= MinScore) plays.Add(new GoodPlay(leader ? "leader" : "far", attacker, first.P, first.T, Math.Min(0.95f, score), item, false, range));
         }
 
         // a talent (or a boost item) that leads to a pop, a steal or a pass a moment later
@@ -302,10 +332,22 @@ public static class PlayNames
         ["towHook"] = ("拖鉤", "Tow Hook"), ["sootCloud"] = ("煤灰雲", "Soot Cloud"), ["switcheroo"] = ("大風吹", "Switcheroo"),
     };
 
+    // Jingle Rally's items (RallyItems.Names): some share an id with a Pop item but have their own Rally names
+    private static readonly Dictionary<string, (string Zh, string En)> RallyTable = new()
+    {
+        ["snowball"] = ("雪球", "Snowball"), ["curlingStone"] = ("冰壺", "Curling Stone"), ["snowballTrio"] = ("三顆雪球", "Snowball Trio"),
+        ["robin"] = ("追蹤知更鳥", "Homing Robin"), ["snowOwl"] = ("雪鴞", "Snow Owl"), ["candyCane"] = ("拐杖糖迴旋鏢", "Candy Cane Boomerang"),
+        ["cocoaTurbo"] = ("熱可可噴射", "Cocoa Turbo"), ["tripleCocoa"] = ("三連熱可可", "Triple Cocoa"), ["eggnogSlick"] = ("蛋酒油漬", "Eggnog Slick"),
+        ["prankPresent"] = ("惡作劇禮物", "Prank Present"), ["jackInBox"] = ("彈簧盒", "Jack-in-the-Box"), ["puddingSplat"] = ("布丁糊臉", "Pudding Splat"),
+        ["blizzard"] = ("暴風雪", "Blizzard"), ["shootingStar"] = ("流星", "Shooting Star"), ["goldenBell"] = ("金鈴", "Golden Bell"),
+        ["giftSwap"] = ("交換禮物", "Gift Swap"), ["mistletoe"] = ("槲寄生磁鐵", "Mistletoe Magnet"), ["baubleShield"] = ("彩球護盾", "Bauble Shield"),
+    };
+
     public static string? Of(string lang, string gameId, int itemId, bool talent)
     {
         if (PlayJudge.IdOf(gameId, itemId, talent) is not { } id) return null;
         bool en = lang == "en";
+        if (gameId == "rally" && !talent && RallyTable.TryGetValue(id, out var r)) return en ? r.En : r.Zh;
         if (Table.TryGetValue(id, out var n)) return en ? n.En : n.Zh;
         if (!en) return null;
         var sb = new System.Text.StringBuilder();

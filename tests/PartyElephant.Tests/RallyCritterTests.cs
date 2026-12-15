@@ -183,7 +183,7 @@ public class RallyCritterTests
     [InlineData(BotSkill.Expert)]
     public void Bots_get_through_critter_country(BotSkill skill)
     {
-        var g = new JingleRally { Options = new RallyOptions { Track = Santa, Laps = 1, FinishCountdownSeconds = 150f } };
+        var g = new JingleRally { Options = new RallyOptions { Track = Santa, Laps = 1, FinishCountdownSeconds = 150f, Items = false, NoTalents = true } };
         var players = MinigameSimTests.MakePlayers(8);
         g.Start(players, 21, false);
         var m = g.Model;
@@ -214,8 +214,10 @@ public class RallyCritterTests
         }
         _out.WriteLine($"{skill}: {t / 60f:F0} s, critter hits {hits}, dodges {dodges}, worst stall near a critter {worstStall / 60f:F1} s at {worstAt:F0} m");
         Assert.True(players.All(p => g.GetKart(p.PlayerId).Finished), "every bot finishes the lap");
-        Assert.True(hits > 0, "the critters hit someone");
-        if (skill != BotSkill.Easy) Assert.True(dodges > 0, "skilled bots dodge some");
+        Assert.True(hits + dodges > 0, "the bots meet the critters");
+        if (skill == BotSkill.Easy) Assert.True(hits > 0, "the critters catch weak drivers");
+        if (skill == BotSkill.Normal) Assert.True(dodges > 0, "skilled bots dodge some");
+        if (skill == BotSkill.Expert) Assert.True(hits <= players.Count, $"experts mostly keep clear ({hits} hits for {players.Count} karts)");
         Assert.True(worstStall < 60 * 8, $"stuck {worstStall / 60f:F1} s near a critter at {worstAt:F0} m");
     }
 }

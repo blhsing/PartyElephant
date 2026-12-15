@@ -449,7 +449,7 @@ public class MinigameRallyTests
         const int laps = 3;
         // a 60 s finish countdown: this checks that every bot completes the laps and nobody gets stuck, not how tightly a 36-kart field of
         // personalities finishes (with the default 30 s the tail of a big field may be ranked by progress, as in the game)
-        var r = new Race(n, 100 + n, new RallyOptions { Laps = laps, FinishCountdownSeconds = 60f });
+        var r = new Race(n, 100 + n, new RallyOptions { Laps = laps, FinishCountdownSeconds = 60f, Items = false });     // the bots' own driving (RallyItemsTests races with items)
         var lastGain = new float[n]; var lastProgress = new float[n]; var maxStall = new int[n];
         var stallStart = new int[n];
         int worstStall = 0;
@@ -1061,7 +1061,7 @@ public class MinigameRallyTests
     [Fact]
     public void Snapshot_phone_view_and_feedback_have_the_agreed_shape()
     {
-        var r = new Race(14, 8, new RallyOptions { Laps = 2 });
+        var r = new Race(14, 8, new RallyOptions { Laps = 2, Items = false });     // the bare race (RallyItemsTests checks the size with items)
         r.Run(20 * 60);
         var doc = JsonSerializer.SerializeToElement(r.G.Snapshot(), Json);
         Assert.Equal(14, doc.GetProperty("k").GetArrayLength());
@@ -1082,7 +1082,7 @@ public class MinigameRallyTests
         var lean = JsonSerializer.SerializeToElement(r.G.PhoneView(me, false), Json);
         Assert.True(!lean.TryGetProperty("trk", out var trkv) || trkv.ValueKind == JsonValueKind.Null);
         _out.WriteLine($"phone view: {lean.GetRawText().Length} bytes (full {full.GetRawText().Length})");
-        Assert.InRange(lean.GetRawText().Length, 100, 2400);   // (12 near rivals carry their body pitch and roll since the kart bodies; talents add tal/tc and fx flags)
+        Assert.InRange(PartyElephant.Core.CoreJson.Serialize(r.G.PhoneView(me, false)).Length, 100, 2400);   // as sent, nulls omitted (12 near rivals carry their body pitch and roll since the kart bodies; talents add tal/tc and fx flags)
         // the near list is the nearest karts, the far list is the rest, nobody twice, never myself
         var ids = full.GetProperty("near").EnumerateArray().Select(n => n.GetProperty("id").GetInt32())
             .Concat(full.GetProperty("far").EnumerateArray().Select(n => n.GetProperty("id").GetInt32())).ToList();
@@ -1108,7 +1108,7 @@ public class MinigameRallyTests
         {
             foreach (var e in f.Ev) if (seen.Add((e.T, e.K, e.P))) { if (!kinds.TryGetValue(e.K, out var l)) kinds[e.K] = l = []; l.Add(e); }
         }
-        var rr = new Race(24, 15, new RallyOptions { Laps = 3 });
+        var rr = new Race(24, 15, new RallyOptions { Laps = 3, FinishCountdownSeconds = 90f });     // every kart finishes (items spread the field)
         var seen = new HashSet<(int, string, int)>();
         rr.Run(400 * 60, _ => Collect((RallyFrame)rr.G.Snapshot(), seen));
         // fell and respawn come from a hand-driven kart
