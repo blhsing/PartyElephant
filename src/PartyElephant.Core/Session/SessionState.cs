@@ -32,6 +32,9 @@ public sealed class PlayerState
     public int? Paint { get; set; }
     /// <summary>Kart talent picked for the kart games (KartTalents id; null = never picked). Kept between rounds.</summary>
     public string? Talent { get; set; }
+    /// <summary>The car (RallyCars id) this player races in the current kart round: chosen with the colours at the start of the kart pick (the
+    /// garage, else the Dasher for humans and a seeded car for bots), so the pick screens show the kart the race will use. Null before.</summary>
+    public string? Car { get; set; }
     public bool IsProvider { get; set; }
 
     /// <summary>Points per round index (absent = did not take part in that round).</summary>

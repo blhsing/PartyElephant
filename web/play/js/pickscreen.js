@@ -9,7 +9,7 @@ import { S, send, players, isMe } from './store.js';
 import { play, vibrate } from './fx.js';
 import { TALENT_IDS, TALENT_COLOR, icon3d, talentDisc } from './icons3d.js';
 import { mgName } from './screens-game.js';
-import { pickKart } from './pickkart.js';
+import { pickKart, miniKart } from './pickkart.js';
 
 const PAINTS = 36;
 /** Kart paint (0..35, KartPaints) → CSS colour: the 1-based slot colour of the same index. */
@@ -110,12 +110,12 @@ export function kartPickScreen() {
     const mine = curPaint(), tal = curTalent(), ready = !!(S.you && S.you.ready);
     const tk = taken();
     const part = players().filter((p) => p.playing && !p.left);
-    const s = JSON.stringify([mine, tal, ready, [...tk.keys()], part.map((p) => [p.id, p.paint, p.talent, p.ready, p.name, p.avatarId]), getLang()]);
+    const s = JSON.stringify([mine, tal, ready, [...tk.keys()], part.map((p) => [p.id, p.paint, p.talent, p.ready, p.name, p.avatarId, p.car]), getLang()]);
     if (s === sig) return;
     sig = s;
     el.classList.toggle('is-ready', ready);
     if (mine != null) el.style.setProperty('--mine', paintColor(mine));
-    kart.set(mine, ready);
+    kart.set(mine, ready, S.you && S.you.car);
     swatches.forEach((b, p) => {
       const isTaken = tk.has(p);
       b.classList.toggle('on', p === mine);
@@ -127,7 +127,7 @@ export function kartPickScreen() {
     talChip.replaceChildren(...(tal && TALENT_IDS.includes(tal) ? [talentDisc(tal), h('b', t('pop.talent.' + tal))] : [h('b', t('pick.talent'))]), h('span.pk-chev', icon('back')));
     roster.replaceChildren(...part.map((p) => h('div.pk-who' + (isMe(p.id) ? '.me' : '') + (p.ready ? '.ready' : ''),
       { style: { '--c': Number.isInteger(p.paint) ? paintColor(p.paint) : '#C9D3E6' } },
-      h('span.pk-dot'), avatarTile(p.avatarId, 30), h('b.name', isMe(p.id) ? t('common.you') : p.name),
+      Number.isInteger(p.paint) ? miniKart(p.car || 'dasher', p.paint, 'pk-who-kart') : h('span.pk-dot'), avatarTile(p.avatarId, 30), h('b.name', isMe(p.id) ? t('common.you') : p.name),
       p.talent && TALENT_IDS.includes(p.talent) && h('span.pk-who-tal', { title: t('pop.talent.' + p.talent) }, icon3d('talent', p.talent)),
       h('span.pk-tick', icon(p.ready ? 'check' : 'hourglass')))));
     el.querySelector('.pk-count').textContent = t('play.readyCount', { n: part.filter((p) => p.ready).length, of: part.length });

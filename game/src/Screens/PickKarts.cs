@@ -6,11 +6,12 @@ using PartyElephant.Game.Minigames;
 namespace PartyElephant.Game.Screens;
 
 /// <summary>
-/// The real 3D karts of the kart pick board (<see cref="PickBoard"/>): the Rally Dasher (<see cref="RallyKartModels"/>, car 0: every human drives it
-/// in Rally and Pop) in each card's picked paint and pattern, as a studio miniature on the cream card (art direction: astra, job A of stage 3).
+/// The real 3D karts of the kart pick board (<see cref="PickBoard"/>): the car each player will race (<see cref="RallyKartModels"/>: the Dasher
+/// for people, the seeded car for bots; PlayerView.Car, chosen at the start of the pick) in the card's picked paint and pattern, as a studio miniature on the cream card (art direction: astra, job A of stage 3).
 /// ONE transparent SubViewport over the whole board with one orthographic camera (22° above, the karts' noses towards screen right at the 54° hero
 /// angle), three shadowless directional lights (warm key, cool front fill, warm rear edge), a flat cool ambient and a soft contact shadow under
-/// each kart. Every kart sits in the plane facing the camera at the place of its card's kart area, so 36 karts are one render pass.
+/// each kart. Every kart sits in the plane facing the camera at the place of its card's kart area, so 36 karts are one render pass. One scale for the
+/// whole board (the union of the bounds of the cars on it), so a Big Stocking stays bigger than a Gingersnap.
 /// The karts sweep together between 38° and 70° (12 s), hop on a paint change, settle at 54° when their player is ready; the viewport renders at
 /// 30 fps while anything moves and not at all once the whole board stands still.
 /// </summary>
@@ -21,6 +22,8 @@ public partial class PickKarts : Control
     {
         public Vector2 Centre, CardCentre;
         public float K = 1;
+        /// <summary>The car this player races (index into RallyCars.All; PlayerView.Car): bots drive their seeded car, people the Dasher.</summary>
+        public int Car;
         public int Paint;
         public bool Ready;
         /// <summary>false: the card is not on the board yet (its entry animation starts later).</summary>
@@ -31,6 +34,7 @@ public partial class PickKarts : Control
         internal double ChangedAt = -10, ReadyAt = -10, UnreadyAt = -10;
         internal float YawAtReady = HeroYaw, YawAtUnready = HeroYaw;
         internal int ShownPaint = -1;
+        internal int BuiltCar = -1;
         internal bool ShownReady;
         internal float Yaw = HeroYaw;
     }
@@ -45,16 +49,17 @@ public partial class PickKarts : Control
     private Camera3D _cam = null!;
     private Node3D _world = null!;
     private TextureRect _rect = null!;
-    private RallyKartModel? _model;
-    private ShaderMaterial? _shadowMat;
+    /// <summary>Per car: the model, its measured fit and its contact-shadow material (made on first use).</summary>
+    private static readonly Dictionary<int, CarFit> Fits = new();
+    private readonly Dictionary<int, ShaderMaterial> _shadowMats = new();
     private readonly Dictionary<int, Slot> _slots = new();
     private double _t, _sinceFrame = 1;
     /// <summary>Metres per board pixel (the fit of the kart into the card's kart area).</summary>
     private float _mpp = 0.01f;
     private Vector2 _area;
     private bool _dirty = true;
-    // the projected bounds of the kart over its whole sweep (u: screen right, v: screen up; metres), measured once
-    private static Rect2? _bounds;
+    /// <summary>The union of the sweep bounds of the cars on the board: one scale for every card, so the cars keep their sizes.</summary>
+    private Rect2? _union;
     private static readonly Vector3 Right = new(-1, 0, 0);
     private static readonly Vector3 Up = new(0, Mathf.Cos(Mathf.DegToRad(Elevation)), Mathf.Sin(Mathf.DegToRad(Elevation)));
     private static readonly Vector3 Back = new(0, Mathf.Sin(Mathf.DegToRad(Elevation)), -Mathf.Cos(Mathf.DegToRad(Elevation)));
@@ -100,10 +105,7 @@ public partial class PickKarts : Control
         };
         _rect.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         AddChild(_rect);
-        double t0 = Log.Now;
-        _model = RallyKartModels.Get(0);
-        _bounds ??= Measure(_model);
-        Log.Info("pick", $"pick karts: Dasher ready in {(Log.Now - t0) * 1000:0} ms, sweep bounds {_bounds}, footprint {ShadowSize / new Vector2(1.15f, 1.10f)}, hubs {string.Join(" ", Array.ConvertAll(_model.Wheels, w => $"({w.Hub.X:0.00},{w.Hub.Z:0.00})"))}");
+        FitOf(0);
     }
 
     private void Light(Vector3 toSource, string col, float energy, float spec, string name)
@@ -126,9 +128,23 @@ public partial class PickKarts : Control
     public void Sync(IReadOnlyDictionary<int, Slot> want)
     {
         foreach (var id in new List<int>(_slots.Keys))
-            if (!want.ContainsKey(id)) { _slots[id].Pivot.QueueFree(); _slots.Remove(id); }
-        foreach (var (id, s) in want)
-            if (!_slots.ContainsKey(id)) { Build(s); _slots[id] = s; }
+            if (!want.ContainsKey(id)) { if (_slots[id].BuiltCar >= 0) _slots[id].Pivot.QueueFree(); _slots.Remove(id); }
+        foreach (var (id, s) in want) _slots.TryAdd(id, s);
+        Refresh();
+    }
+
+    /// <summary>Builds the karts whose car is loaded and recomputes the board's common scale. A car not loaded yet is loaded in _Process, one per
+    /// frame (a glb takes 0.2 to 1.6 s on the laptop: six at once would freeze the screen); its cards stay empty until then.</summary>
+    private void Refresh()
+    {
+        Rect2? u = null;
+        foreach (var s in _slots.Values)
+        {
+            if (!Fits.TryGetValue(Math.Clamp(s.Car, 0, 5), out var f)) continue;
+            if (s.BuiltCar != s.Car) { if (s.BuiltCar >= 0) s.Pivot.QueueFree(); Build(s); }
+            u = u is { } r ? r.Merge(f.Bounds) : f.Bounds;
+        }
+        _union = u;
         _dirty = true;
     }
 
@@ -139,12 +155,14 @@ public partial class PickKarts : Control
 
     private void Build(Slot s)
     {
-        var m = _model ??= RallyKartModels.Get(0);
+        var f = FitOf(s.Car);
+        var m = f.Model;
+        s.BuiltCar = s.Car;
         s.Pivot = new Node3D { Name = "Kart" };
         s.Visual = new Node3D { Name = "Visual" };
         s.Pivot.AddChild(s.Visual);
         var painted = new List<MeshInstance3D>();
-        var lift = new Vector3(0, -BottomY, 0);
+        var lift = new Vector3(0, -f.Bottom, 0);
         bool split = m.BodyNear is not null;
         var body = new MeshInstance3D
         {
@@ -162,10 +180,10 @@ public partial class PickKarts : Control
             }
         s.Painted = painted.ToArray();
         // the soft contact shadow: on the card's floor, turning with the kart but not hopping with it
-        _shadowMat ??= ShadowMaterial(m);
+        if (!_shadowMats.TryGetValue(s.Car, out var shadowMat)) _shadowMats[s.Car] = shadowMat = ShadowMaterial(f);
         s.Shadow = new MeshInstance3D
         {
-            Name = "Shadow", Mesh = new PlaneMesh { Size = new Vector2(ShadowSize.X, ShadowSize.Y) }, MaterialOverride = _shadowMat,
+            Name = "Shadow", Mesh = new PlaneMesh { Size = f.Shadow }, MaterialOverride = shadowMat,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = new Vector3(0, 0.006f, 0),
         };
         s.Pivot.AddChild(s.Shadow);
@@ -174,14 +192,26 @@ public partial class PickKarts : Control
         s.ShownReady = s.Ready;
     }
 
-    private static float BottomY;
-    private static Vector2 ShadowSize = new(1.65f, 2.65f);
+    /// <summary>A car on the board: its model, the union of its projected bounds over the sweep (u: screen right, v: screen up; metres, the
+    /// tyres on y = 0), how far its model reaches below its origin, and its contact shadow size.</summary>
+    private sealed record CarFit(RallyKartModel Model, Rect2 Bounds, float Bottom, Vector2 Shadow);
+
+    private static CarFit FitOf(int car)
+    {
+        car = Math.Clamp(car, 0, 5);
+        if (Fits.TryGetValue(car, out var f)) return f;
+        double t0 = Log.Now;
+        var m = RallyKartModels.Get(car);
+        f = Measure(m);
+        Log.Info("pick", $"pick karts: car {car} ready in {(Log.Now - t0) * 1000:0} ms, sweep bounds {f.Bounds}, footprint {f.Shadow / new Vector2(1.15f, 1.10f)}, hubs {string.Join(" ", Array.ConvertAll(m.Wheels, w => $"({w.Hub.X:0.00},{w.Hub.Z:0.00})"))}");
+        return Fits[car] = f;
+    }
 
     /// <summary>
     /// The union of the kart's projected bounds over its sweep (38° to 70°, every degree): the camera fit, so the kart never seems to breathe.
     /// Uses the real vertices (body and the four wheels at their hubs); also measures the floor (bottom of the tyres) and the shadow size.
     /// </summary>
-    private static Rect2 Measure(RallyKartModel m)
+    private static CarFit Measure(RallyKartModel m)
     {
         var boxes = new List<Aabb>();
         if (m.BodyNear is not null)
@@ -192,8 +222,8 @@ public partial class PickKarts : Control
         else boxes.Add(m.Body.GetAabb());
         var all = boxes[0];
         foreach (var b in boxes) all = all.Merge(b);
-        BottomY = all.Position.Y;
-        ShadowSize = new Vector2(all.Size.X * 1.15f, all.Size.Z * 1.10f);
+        float bottomY = all.Position.Y;
+        var shadow = new Vector2(all.Size.X * 1.15f, all.Size.Z * 1.10f);
         // the real vertices (a box's corners overshoot the rounded body by a lot): every 3rd one of the body, all of the wheels
         var pts = new List<Vector3>();
         void Add(Mesh mesh, Vector3 at, int step)
@@ -201,7 +231,7 @@ public partial class PickKarts : Control
             for (int s = 0; s < mesh.GetSurfaceCount(); s++)
             {
                 if (mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].As<Vector3[]>() is not { } vs) continue;
-                for (int i = 0; i < vs.Length; i += step) pts.Add(vs[i] + at - new Vector3(0, BottomY, 0));
+                for (int i = 0; i < vs.Length; i += step) pts.Add(vs[i] + at - new Vector3(0, bottomY, 0));
             }
         }
         if (m.BodyNear is not null) { Add(m.BodyNear, Vector3.Zero, 3); foreach (var w in m.Wheels) Add(w.Mesh, w.Hub, 2); }
@@ -217,11 +247,12 @@ public partial class PickKarts : Control
                 if (u < minU) minU = u; if (u > maxU) maxU = u; if (v < minV) minV = v; if (v > maxV) maxV = v;
             }
         }
-        return new Rect2(minU, minV, maxU - minU, maxV - minV);
+        return new CarFit(m, new Rect2(minU, minV, maxU - minU, maxV - minV), bottomY, shadow);
     }
 
-    private static ShaderMaterial ShadowMaterial(RallyKartModel m)
+    private static ShaderMaterial ShadowMaterial(CarFit f)
     {
+        var m = f.Model;
         var sh = new Shader
         {
             Code = """
@@ -253,7 +284,7 @@ public partial class PickKarts : Control
         };
         var mat = new ShaderMaterial { Shader = sh };
         mat.SetShaderParameter("shadow_color", new Color("493333"));
-        mat.SetShaderParameter("size", ShadowSize);
+        mat.SetShaderParameter("size", f.Shadow);
         if (m.Wheels.Length == 4)
         {
             // PlaneMesh UV: u along +X, v along +Z
@@ -274,7 +305,9 @@ public partial class PickKarts : Control
     {
         _t += delta;
         _sinceFrame += delta;
-        if (_vp is null || _bounds is not { } bounds || Size.X < 4 || Size.Y < 4) return;
+        foreach (var s in _slots.Values)
+            if (!Fits.ContainsKey(Math.Clamp(s.Car, 0, 5))) { FitOf(s.Car); Refresh(); break; }      // one car a frame
+        if (_vp is null || _union is not { } bounds || Size.X < 4 || Size.Y < 4) return;
         var px = new Vector2I(Math.Clamp((int)(Size.X * Supersample), 16, 3200), Math.Clamp((int)(Size.Y * Supersample), 16, 2000));
         if (_vp.Size != px) { _vp.Size = px; _dirty = true; }
 
@@ -291,6 +324,7 @@ public partial class PickKarts : Control
         float sweep = HeroYaw + Sweep * Mathf.Sin(Mathf.Tau * (float)(_t / Period));
         foreach (var s in _slots.Values)
         {
+            if (s.BuiltCar < 0) continue;              // its car is still loading
             if (s.Ready != s.ShownReady)
             {
                 s.ShownReady = s.Ready;
@@ -338,8 +372,9 @@ public partial class PickKarts : Control
             // the place: the card's kart area centre (the card's scale about its own centre), the sweep's bounds centred in it, 2 % of the height high
             var c = s.CardCentre + (s.Centre - s.CardCentre) * s.K;
             float ah = Math.Max(4, _area.Y - 4);
-            float u0 = (c.X - Size.X / 2) * _mpp - bounds.GetCenter().X * s.K;
-            float v0 = (Size.Y / 2 - c.Y) * _mpp - bounds.GetCenter().Y * s.K + 0.02f * ah * _mpp * s.K;
+            var own = FitOf(s.Car).Bounds;            // each car centred on its own bounds, at the board's common scale
+            float u0 = (c.X - Size.X / 2) * _mpp - own.GetCenter().X * s.K;
+            float v0 = (Size.Y / 2 - c.Y) * _mpp - own.GetCenter().Y * s.K + 0.02f * ah * _mpp * s.K;
             s.Pivot.Transform = new Transform3D(new Basis(Vector3.Up, Mathf.DegToRad(yaw)).Scaled(Vector3.One * s.K), Right * u0 + Up * v0);
         }
         if ((moving || _dirty) && _sinceFrame >= FrameStep)

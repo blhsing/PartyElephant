@@ -461,8 +461,10 @@ marker poles, reeds) were the TV's dressing only. Now the sim knows them, and th
   with its mass and yaw inertia. Karts meet the props in the kart contact solver, in the same pass as kart against kart (`Collide`): the impulses
   share the momentum by the masses, so a heavy log moves little and the kart loses speed by the mass ratio (it is not stopped dead), a light
   present flies; a hit off the centre turns the body (its inertia); restitution 0.12 (logs, stones), 0.25 (presents) through `Body.E`. Critters
-  (reindeer, the rolling snowball, the bauble, penguins, toy soldiers, the elf's present) shove props by their own mass (`PropCritterMass`: the
-  snowball 4, reindeer 2.5, penguins 0.3) through `PropsTouchBody` / `KartContact.ResolvePair`; thrown items (snowball 0.05, curling stone 0.35,
+  (reindeer, the rolling snowball, the bauble, penguins, toy soldiers, the elf's present) and props shove each other both ways (`PropsCritters`):
+  each being where it really is (its route plus its knock) meets the props as two bodies by their masses (the critter physics' `PhysOf`) through
+  `KartContact.ResolvePair`; the prop keeps its side, the being's side goes through the critter physics' own hook `PushCritters` at the contact
+  point (a rolling log bowls penguins over; a present only nudges a reindeer). Thrown items (snowball 0.05, curling stone 0.35,
   the rest 0.1) hit a prop as they hit a trunk and give it their momentum. Every substep an awake prop moves, then slows by ground friction:
   `GroundFriction(surface)` x `Gravity` x the kind's factor along / across its axis: asphalt 0.55, packed snow 0.45, the soft verge and deep snow
   0.8 (ploughing), trail 0.6, mud 0.9, ice, icing and oil 0.1; a log 1.0 along its length and 0.3 across it (it rolls: about three times as far

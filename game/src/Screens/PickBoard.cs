@@ -91,6 +91,7 @@ public partial class PickBoard : Control
             var c = _cards[id];
             if (!_kartSlots.TryGetValue(id, out var ks)) _kartSlots[id] = ks = new PickKarts.Slot { Shown = false };
             ks.Paint = c.Paint; ks.Ready = c.Ready;
+            ks.Car = Math.Max(0, RallyCars.All.ToList().FindIndex(x => x.Id == c.P.Car));        // the car the race will use (null: the Dasher)
         }
         _karts.Sync(_kartSlots);
         _first = false;
