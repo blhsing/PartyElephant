@@ -441,8 +441,9 @@ public partial class PopView
             pos2 = KeepInGlobe(pos2);
         }
         else pos2 = KeepInGlobe(pos2);
+        (pos2, look) = ReplaySight(pos2, look, sa.Value, so, dt);       // another kart hiding the subject: orbit to a clear angle (PopView.Sight.cs)
 
-        float rfov = pose2.Fov;       // a kart in the air stays in the picture (the angle frames its take-off height)
+        float rfov = Mathf.Lerp(pose2.Fov, 52f, _repSight.Weight);       // a kart in the air stays in the picture (the angle frames its take-off height)
         if (sa.Value.Y - holdY > 0.3f && AirHold.DefaultFollow < 1f) rfov = Math.Max(rfov, FrameKeep.Fov(pos2, look, new Vector3(sa.Value.X, sa.Value.Y + 0.8f, sa.Value.Z)));
         bool rcPlacedBefore = _rcPlaced;
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = rfov; _rcPlaced = true; }
@@ -457,6 +458,7 @@ public partial class PopView
         { var sp0 = _pitchPrev; var sy0 = _camYPrev; _pitchPrev = _repPitch; _camYPrev = _repCamY; if (!NoStab) StabiliseVertical(ref _rcPos, ref _rcLook, !rcPlacedBefore || segCut, dt); _repPitch = _pitchPrev; _repCamY = _camYPrev; _pitchPrev = sp0; _camYPrev = sy0; }   // the replay camera pitches at most 25 deg/s too
         _cam.Fov = _rcFov;
         _rcPos = _scene.KeepOutOfTree(_rcPos);
+        _rcPos.Y = Mathf.Max(_rcPos.Y, LensFloor(_rcPos));       // never under the ground (PopView.Sight.cs)
         _cam.LookAtFromPosition(_rcPos, _rcLook, Vector3.Up);
         if (segCut && _jKind == "Replay") NoteCut("replay-segment"); else if (!rcPlacedBefore && _jKind == "Replay") NoteCut("replay-reposition");
         JitterSample("Replay", dt, !rcPlacedBefore || segCut || _cutFlash > 0.95f);
@@ -469,6 +471,7 @@ public partial class PopView
         _hud.CamLabel = I18n.T("mgScenes.hl.cam." + seg.Rig);
         if (AirCheck.On) _airCheck.Sample("replay", "HL." + seg.Rig, sa.Value.Id, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.S == 2, _scene.HeightAt(sa.Value.X, sa.Value.Z), _cam, Hud2D.Size, Age);
         HlReplayTags(dt, ev);
+        ReplaySightCheck(sa.Value, so);
     }
 
     private readonly AirHold _repHold = new(), _repHoldO = new();

@@ -492,6 +492,7 @@ public partial class RallyView : MgView
             BroadcastCamera(dt, started, BuildDirKarts(), f);
             HlReplayCamera(dt);
             HlPipCamera(dt);
+            LensCheck();
             HlSide();
         }
 
@@ -854,12 +855,14 @@ public partial class RallyView : MgView
                 fov = FrameFov(pos, gs.Pos, Math.Min(fov, Mathf.Lerp(fov, 60f, w)), 0.22f);
             }
         }
+        if (started) LiveSight(dt, hlNow, cut, ref pos, ref look, ref fov, ref posRate);       // another kart hiding the subject: orbit to a clear angle (RallyView.Sight.cs)
         SpStage(1, pos);
         StabilizeY(hlNow, cut, dt, ref pos, ref look);
         SpStage(2, pos);
         pos.Y = Math.Max(pos.Y, _scene.GroundY + 1.4f);
         pos.Y = Math.Max(pos.Y, _scene.Terrain.Height(pos.X, pos.Z) + 1.5f);       // never inside a hill or a drift
         pos.Y = Math.Max(pos.Y, _scene.MassFloor(pos));                              // nor inside the hill over a tunnel (the bore itself is fine)
+        pos.Y = Math.Max(pos.Y, RoadFloor(pos));                                     // and 1 m over the road under it: a ramp, a bank, a raised road (RallyView.Sight.cs)
         SpStage(3, pos);
         if (!hlNow && _dir.Kind is not (ShotKind.Grid or ShotKind.Overview) && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);       // every shot is zoomed to its subject (not the helicopter: it shows the pack and the road ahead)
         if (!_split && _dir.Kind != ShotKind.Grid && started && GuardSubject(hlNow) is { } ks)
@@ -874,12 +877,14 @@ public partial class RallyView : MgView
         }
         if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
         _cPos.Y = Math.Max(_cPos.Y, _scene.MassFloor(_cPos, 1.2f));
+        _cPos.Y = Math.Max(_cPos.Y, RoadFloor(_cPos));
         SpStage(4, _cPos);
         bool cutBefore = cut;
         var (eye, lookOut) = Continuity(hlNow, ref cut, dt, _cPos, _cLook);
         if (cut && !cutBefore) { _cPos = eye = pos; _cLook = lookOut = look; _cFov = fov; }       // a jump too big to glide became a cut: the lens takes its new place at once
         LimitPan(hlNow, cut, dt, eye, ref lookOut);
         if (!_split) { float dip = LandingDip(hlNow, cut, dt); eye.Y += dip; lookOut.Y += dip * 0.6f; }       // the landing thump
+        if (!_split) eye.Y = Math.Max(eye.Y, Math.Max(RoadFloor(eye, 0.7f), _scene.Terrain.Height(eye.X, eye.Z) + 0.7f));       // the glide and the dip never take the lens under the surface
         _cEye = eye; _cAim = lookOut;
         var shake = ShakeOffset((eye - lookOut).Length(), _cFov);
         if (!OldCam) { shake *= 0.2f; if (shake.Length() > 0.03f) shake = shake.Normalized() * 0.03f; }       // a few centimetres at most
