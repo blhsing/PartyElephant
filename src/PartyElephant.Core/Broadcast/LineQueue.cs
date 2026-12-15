@@ -20,7 +20,11 @@ public sealed class LineQueue
         public int Token;
     }
 
-    public const double LineGap = 0.25;
+    /// <summary>Silence after a line ends before the next line of the same item (a quick back-and-forth) or of a moment; before a new banter exchange <see cref="ItemGap"/>.</summary>
+    public const double LineGap = 0.4, ItemGap = 1.5;
+    private double _endedAt = double.NegativeInfinity;
+    private bool _wasSpeaking;
+    private Item? _current;
     private readonly List<Item> _items = [];
     private double _notBefore;
     private int _next = 1;
@@ -28,6 +32,9 @@ public sealed class LineQueue
     public int BanterWaiting => _items.Count(i => i.Kind == ItemKind.Banter);
     public int Count => _items.Count;
     public bool MomentWaiting => _items.Any(i => i.Kind == ItemKind.Moment);
+
+    /// <summary>A moment is waiting, or an item has been started and has lines left: the director holds its calls (but a key one) and starts no banter of its own.</summary>
+    public bool Busy => MomentWaiting || (_current is not null && _items.Contains(_current));
 
     /// <summary>The kind of item the last line <see cref="Next"/> gave came from.</summary>
     public ItemKind LastKind { get; private set; }
@@ -77,15 +84,20 @@ public sealed class LineQueue
         _items.RemoveAll(i => now > i.ExpiresAt);
         foreach (var i in _items.Where(i => i.Pending && now >= i.Deadline)) { i.Pending = false; i.Lines = [.. i.Fallback]; }
         _items.RemoveAll(i => !i.Pending && i.Lines.Count == 0);
-        if (speaking || now < _notBefore) return null;
+        if (speaking) { _wasSpeaking = true; return null; }
+        if (_wasSpeaking) { _wasSpeaking = false; _endedAt = now; }
+        if (now < _notBefore) return null;
         // a moment goes first and blocks what comes after it only while it is still waiting for its writer
         foreach (var it in _items.OrderBy(i => i.Kind == ItemKind.Moment ? 0 : 1))
         {
             if (it.Pending) { if (it.Kind == ItemKind.Moment) return null; continue; }
-            if (it.Kind == ItemKind.Banter && !banterAllowed) continue;
+            bool sameItem = it == _current;
+            if (it.Kind == ItemKind.Banter && !banterAllowed && !sameItem) continue;      // an exchange once started runs on
+            if (now < _endedAt + (sameItem || it.Kind == ItemKind.Moment ? LineGap : ItemGap)) return null;
             var line = it.Lines[0];
             it.Lines.RemoveAt(0);
             LastKind = it.Kind;
+            _current = it;
             if (it.Lines.Count == 0) _items.Remove(it);
             _notBefore = now + LineGap;
             return line;
@@ -96,5 +108,5 @@ public sealed class LineQueue
     /// <summary>Play-by-play cut in: the banter waiting is dropped (moments stay).</summary>
     public void Interrupted() => _items.RemoveAll(i => i.Kind == ItemKind.Banter);
 
-    public void Clear() { _items.Clear(); _notBefore = 0; }
+    public void Clear() { _items.Clear(); _notBefore = 0; _current = null; }
 }

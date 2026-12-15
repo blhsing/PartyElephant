@@ -120,6 +120,17 @@ public sealed class StoryTracker
         return list.Take(3).ToList();
     }
 
+    /// <summary>One player's placements of the night (round, game, place).</summary>
+    public IReadOnlyList<(int Round, string Game, int Place)> ResultsOf(int playerId) =>
+        _players.TryGetValue(playerId, out var s) ? s.Results : [];
+
+    /// <summary>One player's best good play of the night as a short phrase without the name ("hit Tom with the Snowball from about 30 m away"), or null.</summary>
+    public string? BestMoment(int playerId, string lang)
+    {
+        var best = _plays.Where(p => p.E.PlayerId == playerId && !p.E.Play!.Waste).OrderByDescending(p => p.E.Significance).FirstOrDefault();
+        return best.E is null ? null : PlayPhrase(best.E, lang == "en");
+    }
+
     /// <summary>The good plays of the round being played, latest first (a wasted item at most once), as short facts for the writer: "Ada: hit Tom with the Snowball from about 32 m".</summary>
     public IReadOnlyList<string> RecentPlays(string lang, int max = 3)
     {

@@ -253,18 +253,18 @@ public class CoreBroadcastTests
     }
 
     [Fact]
-    public void A_big_event_cuts_banter_with_an_interruption_phrase_but_a_small_one_waits()
+    public void A_key_event_cuts_banter_with_an_interruption_phrase_but_a_major_one_waits()
     {
         var d = NewDirector(names: "小明");
-        d.Push(Ev("fell", 1.0), 1.0);
+        d.Push(Ev("fell", 1.0, sig: 0.95f), 1.0);
         var cut = d.Poll(1.1, speaking: true, speakingBanter: true);
         Assert.NotNull(cut);
         Assert.True(cut!.Interrupt);
         Assert.False(string.IsNullOrEmpty(cut.InterruptPhrase));
 
         var d2 = NewDirector(names: "小明");
-        d2.Push(Ev("cooked", 1.0, game: "sizzle", sig: 0.35f), 1.0);
-        Assert.Null(d2.Poll(1.1, speaking: true, speakingBanter: true));     // waits
+        d2.Push(Ev("fell", 1.0), 1.0);
+        Assert.Null(d2.Poll(1.1, speaking: true, speakingBanter: true));     // waits for the banter line to end
         Assert.NotNull(d2.Poll(1.3, false, false));                           // banter ended, still fresh
     }
 
@@ -276,8 +276,9 @@ public class CoreBroadcastTests
         Assert.NotNull(d.Poll(1.0, false, false));
         d.Push(Ev("fell", 2.0), 2.0);
         Assert.Null(d.Poll(2.0, false, false));                              // same kind, same player, 1 s later
-        d.Push(Ev("fell", 4.0), 4.0);
-        Assert.NotNull(d.Poll(4.0, false, false));
+        double t = 1.0 + Director.SameEventCooldown + 0.5;
+        d.Push(Ev("fell", t), t);
+        Assert.NotNull(d.Poll(t, false, false));
     }
 
     [Fact]
@@ -293,16 +294,20 @@ public class CoreBroadcastTests
     }
 
     [Fact]
-    public void Dead_air_brings_a_tip_from_the_colour_host_and_the_talk_budget_caps_it()
+    public void Dead_air_brings_banter_between_the_hosts_and_the_talk_budget_caps_it()
     {
         var d = NewDirector(names: "小明");
         d.ResetGame("bumper", 0);
         Assert.Null(d.Poll(1.0, false, false));
-        var tip = d.Poll(Director.QuietSeconds + 0.1, false, false);
-        Assert.NotNull(tip);
-        Assert.Equal(HostSeat.Colour, tip!.Seat);
-        Assert.False(tip.IsPlayByPlay);
-        Assert.Null(d.Poll(Director.QuietSeconds + 0.5, false, false));      // the tip restarts the quiet timer
+        var opener = d.Poll(Director.QuietSeconds + 0.1, false, false);
+        Assert.NotNull(opener);
+        Assert.Equal(LineKind.Banter, opener!.Kind);
+        Assert.False(opener.IsPlayByPlay);
+        Assert.Null(d.Poll(Director.QuietSeconds + 0.5, true, true));        // while it is spoken nothing follows
+        d.Spoken(Director.QuietSeconds + 0.6, 2);
+        var answer = d.Poll(Director.QuietSeconds + 3.1, false, false);      // then the other host answers
+        Assert.NotNull(answer);
+        Assert.NotEqual(opener.Seat, answer!.Seat);
 
         var d2 = NewDirector(names: "小明");
         d2.ResetGame("bumper", 0);
@@ -342,7 +347,7 @@ public class CoreBroadcastTests
         var said = new List<string>();
         for (int i = 0; i < 6; i++)
         {
-            double t = i * 4.0;
+            double t = i * (Director.KindCooldown + 1);
             d3.Push(Ev("fell", t, player: i + 1), t);
             said.Add(d3.Poll(t, false, false)!.Text.Replace("小明", ""));
         }

@@ -102,8 +102,15 @@ public static class PrefetchPlanner
         foreach (var level in new[] { Delivery.Shouting, Delivery.Lively })
             foreach (var (t, v) in TemplateVariants(lang, game, "start"))
                 add(HostSeat.PlayByPlay, level, t, 100 - v * 0.1 - (level == Delivery.Shouting ? 0 : 1), game + ".start", true);
-        foreach (var (t, v) in TemplateVariants(lang, game, "idle"))
-            add(HostSeat.Colour, Delivery.Lively, t, 4.0 - v * 0.05, game + ".idle", false);
+        // the hosts' own banter exchanges (tips asked and answered, jokes, chat) and the summaries of a busy stretch: either host may say them
+        int b = 0;
+        foreach (var ex in BanterPool.Exchanges(lang, game, BanterPool.Setting.Round))
+            foreach (var l in ex)
+                foreach (var seat in new[] { HostSeat.PlayByPlay, HostSeat.Colour })
+                    add(seat, Delivery.Lively, l.Text, 4.0 - b++ * 0.001, game + ".banter", false);
+        foreach (var (t, v) in TemplateVariants(lang, game, "summary"))
+            foreach (var seat in new[] { HostSeat.PlayByPlay, HostSeat.Colour })
+                add(seat, Delivery.Shouting, t, 3.0 - v * 0.05, game + ".summary", false);
         foreach (var level in new[] { Delivery.Shouting, Delivery.Lively })
             foreach (var (t, v) in TemplateVariants(lang, game, "react"))
                 add(HostSeat.Colour, level, t, (level == Delivery.Shouting ? 6.5 : 5.0) - v * 0.05, game + ".react", false);
