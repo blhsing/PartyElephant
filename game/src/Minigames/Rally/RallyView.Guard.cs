@@ -32,7 +32,7 @@ public sealed partial class RallyView
         _guardYaw = Hd(_hdGuard, s.Id, s.Pos, s.Yaw, 3.2f, s.State == 3, dt);
         var fw = new Vector3(Mathf.Sin(_guardYaw), 0, -Mathf.Cos(_guardYaw));
         var kp = ChaseMount(s.Pos, cut, dt, 2);       // rigid at a fixed distance, smoothed heading and height
-        return _guardRig == 0
+        return _guardRig == 0 || InTunnelBore(s.Pos)       // in a tunnel bore the helicopter would film the hill: the chase down the bore
             ? (kp - fw * 14f + up * 4.4f, kp + fw * 10f + up * 1.0f, 62f)
             : (kp - fw * 17f + Right(fw) * 4f + up * 12f, kp + fw * 6f, 58f);       // a high oblique follow, about 32 degrees down (before: 15 m up, 9 m back, 58 degrees onto the roof)
     }
@@ -337,7 +337,7 @@ public sealed partial class RallyView
     /// <summary>True for the shots whose lens stands still in the world (the trackside rail, crane, long lens, low tight and finish highlight rigs; the
     /// director's crash and finish-line cameras): their movement is measured in the world, not relative to the kart.</summary>
     private bool FixedRigOnAir(bool hlNow) => !_guardForced && (hlNow
-        ? _hl.Current is { Rig: CamRig.Rail or CamRig.LowTight or CamRig.LongLens or CamRig.Crane or CamRig.Finish }
+        ? !_hlTunnelChase && _hl.Current is { Rig: CamRig.Rail or CamRig.LowTight or CamRig.LongLens or CamRig.Crane or CamRig.Finish }
         : _dir.Kind is ShotKind.Crash or ShotKind.FinishLine);
 
     /// <summary>True when the subject of the picture jumped over 4 m in one frame (a respawn; a kart drives under 1 m a frame): the follow rigs would teleport with it, so it is a cut.</summary>

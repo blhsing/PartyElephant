@@ -97,6 +97,25 @@ The talent recharges in 40 s; a Tow Hook or Switcheroo with no rival in its cone
 
 Rings: core r34 for 1 to 8 players, middle r62 for 9 to 20, full globe r88 for 21 to 36. More objects and 73 item boxes (in rows; 21 / 40 / 73 by ring) switch on with the rings (the box count is at least a third of the players). Gremlins are capped by the bots at 3 per victim, a pop gives 1.5 s of peace and a start grace of 4 s keeps the first seconds fair. Per-arena lobby splitting is not done; if play tests disagree the plan says to split into two globes with a final.
 
+## Loose objects
+
+The small physical things an item leaves on the floor are bodies (`JinglePop.Loose.cs` on the shared `Common/LooseBodies.cs`, the same module
+as Rally's logs and presents, docs/RALLY.md "Loose props"): karts, the other bodies and thrown items shove them by the masses in the kart
+contact solver; floor friction by surface (`RallyLooseProps.GroundFriction`: the cracked ice plates hardly hold anything); they sleep at rest.
+
+- **Eggnog Slick bottle**: a light capsule (2.8 m x 0.62 m as drawn, mass 0.08 kart units) that skids and rolls away (0.15 of its sliding
+  friction across its length); it starts where the TV used to draw it beside the spill (`BottleOffX/Z`, turned with the spill). The spill
+  stays where it was dropped. Gone with the spill, or at once when it is pushed off the floor.
+- **Present Bomb and Jack-in-the-Box**: boxes (mass 0.4 and 0.5) while they sit unarmed (the bomb for 0.6 s, the jack for 1 s): a kart
+  or a snowball can shove them; once armed they stay where they lie (their trigger follows the body until then). One pushed off the floor:
+  the bomb blows where it fell, the jack is lost.
+- **Fixed**: everything else (dressing, solids, the gift-mound bank, elements); item boxes, gift boxes and Santa's presents stay pickups.
+- **Scenery**: a body is held by the scenery as a kart is; a very light one (under 0.3) caught against it squirts out instead of pinning a
+  kart. Snowballs (0.05), cannon balls (1) and the fruitcake (0.6) shove the bodies they run into.
+- **Wire**: `PopProj` gains `bx by bz ba br` (the bottle's collider centre, art yaw and roll) and `ba` for an unarmed bomb or jack (its x, z
+  are where the body lies); absent = no body. TV `PopProjectiles` (eased toward the pose), phone `pop3d.js` (`eggnogBottleGeo`).
+- **Pool**: 32 slots (`LooseCapacity`), taken in order; deterministic. Tests: `PopLooseTests`.
+
 ## Bots
 
 `BotInput` for all skill levels, nav grid `PopNav` (3 m cells, one node per level, BFS distance fields re-planned about every half second, hazards avoided, open edges kept 1.5 m away): hunt the weakest visible rival (balloons, invulnerability, shield and holly weigh in), flee when down to one balloon and a threat is within 32 m, fetch an item box while a slot is free, stay inside the next closing zone, use items by simple rules (aim cone, bomb when someone is behind; a Snowball is thrown at a rival in the 12 degree assist cone up to 36 m ahead, or backward (B on the throw tick) at a chaser within 22 m behind, and now and then at anyone roughly ahead; a Triple Snowball only on a good shot, 30 m ahead or 14 m behind; 1.2 to 2.5 s between two throws), use talents (not Easy), drive gremlins at the rival with the fewest gremlins on him. Easy lapses and noise more and uses items a third of the time; Expert has no noise.

@@ -81,6 +81,9 @@ if ($StaticOnly) {
     # the Low graphics level (and far karts): the cars' far LODs and the library textures' mean colours
     Get-ChildItem -LiteralPath $src -Filter "car_*_lod.glb" | Copy-Item -Destination $dst
     Copy-Item -LiteralPath (Join-Path $src "textures\flat_colors.json") -Destination (Join-Path $dst "textures")
+    # the textured scenery of the Rally view on Standard and High (web/play/js/rallyscenery.js): ground texture arrays, the roadside prop pack and its atlas
+    New-Item -ItemType Directory -Force -Path (Join-Path $dst "phone") | Out-Null
+    Get-ChildItem -LiteralPath (Join-Path $src "phone") -File | Where-Object { $_.Extension -in ".glb", ".json", ".jpg", ".webp" } | Copy-Item -Destination (Join-Path $dst "phone")
     # the players' avatars in the phone's karts (models3d.js AVATAR_DIR) and their decimated, pre-posed low variants (AVATAR_LOD_DIR)
     $cdst = Join-Path $stage "models\characters"; New-Item -ItemType Directory -Force -Path (Join-Path $cdst "lod") | Out-Null
     Get-ChildItem -LiteralPath (Join-Path $repo "game\assets\characters") -Filter "?-*-??.glb" | Copy-Item -Destination $cdst

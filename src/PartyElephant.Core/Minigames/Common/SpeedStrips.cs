@@ -57,10 +57,12 @@ public static class SpeedStrips
         public readonly int Code => Ticks <= 0 ? CodeNone : Mult > 1f ? CodeBoost : CodeSlow;
 
         /// <summary>The kart is on a strip this tick. A slow strip wins over a boost strip; between two of a kind the stronger wins.</summary>
+        /// <param name="speedScale">How much faster this game's karts run than the karts the afterglow was tuned for (Jingle Rally:
+        /// <see cref="JingleRally.SpeedScale"/>): the afterglow is that much shorter in ticks, so it lasts the same stretch of road.</param>
         /// <returns>True when this is a new effect (nothing was active, or the kind changed): the sim emits the <c>strip</c> event and the haptic.</returns>
-        public bool Touch(float mult)
+        public bool Touch(float mult, float speedScale = 1f)
         {
-            int glow = mult > 1f ? BoostGlowTicks : SlowGlowTicks;
+            int glow = (int)((mult > 1f ? BoostGlowTicks : SlowGlowTicks) / speedScale);
             bool fresh = Ticks <= 0 || (Mult > 1f) != (mult > 1f);
             if (Ticks > 0 && Mult < 1f && mult > 1f && Ticks > 0) { return false; }       // slow beats boost while it lasts
             if (fresh || (mult > 1f ? mult > Mult : mult < Mult)) Mult = mult;

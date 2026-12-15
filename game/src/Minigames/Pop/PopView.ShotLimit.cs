@@ -58,7 +58,8 @@ public partial class PopView
     /// <summary>The field of view widened so the whole kart is in the frame and fills at most <see cref="ShotLimit.MaxFill"/> of its height.</summary>
     private float CapFov(string kind, float fov, Vector3 lens, Vector3 look, Vector3 kartPos, float yaw)
     {
-        float min = ShotLimit.MinFov(N3(lens), N3(look), SlBox(kartPos, yaw));
+        // the winner's moment in Pop stays a medium shot too (29 %): the round is short, its celebration was a sixth of the broadcast
+        float min = ShotLimit.MinFov(N3(lens), N3(look), SlBox(kartPos, yaw), kind is "Celebrate" or "Winner" ? 0.29f : ShotLimit.MaxFill);
         if (fov >= min - 0.05f) return fov;
         SlGet(kind).Fov++;
         return min;
@@ -110,7 +111,7 @@ public partial class PopView
             _slShots++; _slLiveShotAt = Age;
             System.IO.Directory.CreateDirectory(SightShotDir);
             Screenshot.Instance.SaveTo(System.IO.Path.Combine(SightShotDir, $"{(steep ? "steep" : zoom ? "zoom" : "near")}_pop_{_list.Count}k_{_slShots:00}_{kind}_e{el:0}_f{fill:0.00}_d{dist:0.0}.png"));
-            Log.Info("pop", $"shot limit over: {kind} elevation {el:0.0} deg fill {fill:0.00} distance {dist:0.0} m at t={Age:0.0}");
+            Log.Info("pop", $"shot limit over: {kind} elevation {el:0.0} deg fill {fill:0.00} distance {dist:0.0} m fov {cam.Fov:0.0} cam {p} kart {kartPos} hl={_hl.Current?.Rig} at t={Age:0.0}");
         }
         else if (Age - _slLiveShotAt > 4.0)
         {

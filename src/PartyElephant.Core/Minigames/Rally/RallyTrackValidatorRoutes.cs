@@ -3,11 +3,12 @@ namespace PartyElephant.Core.Minigames;
 /// <summary>Flight arithmetic shared by the validator, the tests and the tools: how far a kart flies off a ramp or a launch pad.</summary>
 public static class RallyJump
 {
-    /// <summary>Approach speed (m/s) the slowest car (top 24 m/s) holds into a jump. Every jump must be clearable at this speed.</summary>
-    public const float MinSpeed = 22f;
-    /// <summary>The fastest approach we plan for: top speed 30 m/s with a boost (+30 %), capped.</summary>
-    public const float MaxSpeed = 36f;
-    public const float AirDrag = 0.08f;
+    /// <summary>Approach speed (m/s) the slowest car (top 43 m/s) holds into a jump. Every jump must be clearable at this speed.</summary>
+    public const float MinSpeed = 39.5f;
+    /// <summary>The fastest approach we plan for: top speed 53.5 m/s with a boost (+30 %), capped.</summary>
+    public const float MaxSpeed = 64.8f;
+    /// <summary>Air drag (1/s): the jumps are short at rally gravity, so it bites harder per second (the same share of the speed over a flight).</summary>
+    public const float AirDrag = 0.144f;
 
     /// <summary>Horizontal distance (m) flown from take-off at speed <paramref name="v"/> with vertical speed <paramref name="vy"/>, starting <paramref name="h0"/> metres above the landing ground.</summary>
     public static float Distance(float v, float vy, float h0, out float airTime)
@@ -32,8 +33,8 @@ public static class RallyTiming
     {
         float g = gripUse;
         float aLat = JingleRally.TyreGrip * car.Grip * g * g * 0.92f;
-        float vTop = car.Top * topFrac;
-        var prof = m.SpeedProfile(aLat, vTop, 13f, 6f);
+        float vTop = car.RallyTop * topFrac;
+        var prof = m.SpeedProfile(aLat, vTop, JingleRally.BotBrake, JingleRally.BotAccel);
         float t = 0, ds = 1.5f;
         for (float s = s0; s < s1; s += ds)
         {
@@ -72,7 +73,7 @@ public static class RallyTiming
                 case RallyElementKind.SnowballCannon: case RallyElementKind.Icicle: t += skilled ? 0.2f : 0.5f; break;
                 case RallyElementKind.Conveyor:
                     {
-                        float len = e.S1 - e.S0, v = 22f;
+                        float len = e.S1 - e.S0, v = 40f;
                         t += len / MathF.Max(v + e.Speed, 6f) - len / v; break;
                     }
                 case RallyElementKind.LaunchPad: t -= 0.1f * e.Strength; break;
@@ -80,13 +81,13 @@ public static class RallyTiming
                     {
                         // the time a driver gains on the strip: length at 22 m/s times (1 - 1/mult); a partial-width strip is a choice, the sloppy driver gets half
                         float share = Math.Clamp((e.LatMax - e.LatMin) * 0.75f, 0.3f, 1f);
-                        t -= (e.S1 - e.S0) / 22f * (1f - 1f / e.Mult) * (skilled ? share : 0.5f * share); break;
+                        t -= (e.S1 - e.S0) / 40f * (1f - 1f / e.Mult) * (skilled ? share : 0.5f * share); break;
                     }
                 case RallyElementKind.SlowStrip:
                     {
                         // a partial-width strip is avoided by a skilled driver (a little lost to the line change); a sloppy one drives through
                         bool full = e.LatMax - e.LatMin >= 1.8f;
-                        float cost = (e.S1 - e.S0) / 22f * (1f / e.Mult - 1f);
+                        float cost = (e.S1 - e.S0) / 40f * (1f / e.Mult - 1f);
                         t += full ? cost : skilled ? 0.1f * cost + 0.1f : 0.7f * cost; break;
                     }
                 case RallyElementKind.BoostRing: t -= 0.3f * e.Strength * e.Seconds * 0.25f; break;
@@ -115,7 +116,7 @@ public static partial class RallyTrackValidator
 {
     public const float MinRouteWidth = 5f;
     public const float MaxGrade = 0.25f;
-    public const float MinSaving = 0.8f, MaxSaving = 6f;
+    public const float MinSaving = 0.45f, MaxSaving = 3.4f;     // seconds at rally speed (0.8..6 s when the karts were 1.8 times slower)
     public const float MinBridgeClearance = 5f;     // height between two roads that cross (kart 1.3 m + deck + margin)
     public const float MinRouteRatio = 0.45f, MaxRouteRatio = 2.6f;
 
@@ -253,7 +254,7 @@ public static partial class RallyTrackValidator
         Rng("phase", 0f, 1f, 0f);
         switch (kind)
         {
-            case RallyElementKind.LaunchPad: Rng("vy", 6f, 18f, 10f); Rng("boost", 0f, 1f, 0.5f); Rng("boostSec", 0.2f, 2f, 0.8f); break;
+            case RallyElementKind.LaunchPad: Rng("vy", 10f, 33f, 18f); Rng("boost", 0f, 1f, 0.5f); Rng("boostSec", 0.2f, 2f, 0.8f); break;
             case RallyElementKind.BoostRing: Rng("height", 1f, 14f, 3f); Rng("radius", 2f, 6f, 3f); Rng("boost", 0f, 1f, 0.9f); Rng("boostSec", 0.3f, 2.5f, 1.2f); break;
             case RallyElementKind.Conveyor: Rng("speed", -14f, 14f, 6f); Rng("cross", -6f, 6f, 0f); break;
             case RallyElementKind.RotatingDisc: Rng("radius", 4f, 14f, 7f); Rng("omega", -1.3f, 1.3f, 0.5f); if (MathF.Abs(el.V("omega", 0.5f)) < 0.15f) err($"{at}.values.omega: at least 0.15 rad/s in either direction"); break;

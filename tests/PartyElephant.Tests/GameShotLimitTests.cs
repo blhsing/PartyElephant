@@ -189,22 +189,26 @@ public class GameShotLimitTests
         Assert.False(HlTable.CloseUp(HlKind.Overtake));
         Assert.False(HlTable.CloseUp(HlKind.ItemUse));
         Assert.False(HlTable.CloseUp(HlKind.LeadChange));
-        Assert.True(HlTable.CloseUp(HlKind.ItemHit));
+        Assert.False(HlTable.CloseUp(HlKind.ItemHit));
+        Assert.True(HlTable.MediumUp(HlKind.ItemHit));
+        Assert.True(HlTable.MediumUp(HlKind.BalloonPop));
+        Assert.True(HlTable.CloseUp(HlKind.Elimination));
         Assert.True(HlTable.CloseUp(HlKind.Crash));
         Assert.True(HlTable.CloseUp(HlKind.PhotoFinish));
         var kart = new SightKart(1, Vector3.Zero, 0);
         foreach (var rig in new[] { CamRig.Chase, CamRig.Battle, CamRig.Orbit, CamRig.ItemLaunch })
         {
-            float Fill(bool close)
+            float Fill(bool close, bool medium = false)
             {
                 var cr = new CamRigs();
                 CamPose pose = default;
                 for (int i = 0; i < 30; i++)
                     pose = cr.Compute(new RigIn(rig, i * Dt, new HlKart(1, Vector3.Zero, 0, 20, 0, 1), rig == CamRig.Battle ? new HlKart(2, new Vector3(2.5f, 0, 3f), 0, 20, 0, 2) : null,
-                        Vector3.Zero, new Vector3(0, 0, -1), 1, null, default, new Vector3(0, 0, -1), 8f, 0f, close), Dt);
+                        Vector3.Zero, new Vector3(0, 0, -1), 1, null, default, new Vector3(0, 0, -1), 8f, 0f, close, medium), Dt);
                 return ShotLimit.Fill(pose.Pos, pose.Look, pose.Fov, kart);
             }
-            float wide = Fill(false), near = Fill(true);
+            float wide = Fill(false), near = Fill(true), mid = Fill(false, true);
+            Assert.True(mid > wide && mid < near, $"{rig}: the medium framing ({mid:0.00}) is between the wide ({wide:0.00}) and the close one ({near:0.00})");
             Assert.True(wide < 0.17f, $"{rig}: the wide framing fills {wide:0.00} of the frame height");
             Assert.True(near > wide, $"{rig}: the close-up is closer");
             Assert.True(near <= 0.40f, $"{rig}: the close-up fills {near:0.00}");

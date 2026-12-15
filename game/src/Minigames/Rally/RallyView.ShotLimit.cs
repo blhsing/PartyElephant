@@ -28,6 +28,25 @@ public partial class RallyView
     private readonly Dictionary<string, SlStat> _slStats = new();
     private readonly SlStat _slLive = new(), _slReplay = new();
     private int _slShots; private double _slLiveShotAt;
+    private readonly Dictionary<string, double> _slMomentAt = new();
+    private readonly Dictionary<string, int> _slMomentN = new();
+
+    private bool _hlTunnelChase;
+
+    /// <summary>True when <paramref name="p"/> is inside a tunnel bore (under its roof, within the road's width).</summary>
+    private bool InTunnelBore(Vector3 p)
+    {
+        if (_model is null) return false;
+        var tp = _model.Project(p.X, p.Z);
+        return _model.CeilingAt(tp) > 0f && MathF.Abs(tp.D) < tp.Half + 1f;
+    }
+
+    /// <summary>"jump" for a kart in the air, "tunnel" for one under a tunnel's roof, else null (the dev pictures of <c>--sight-shots</c>).</summary>
+    private string? SlMoment(K k)
+    {
+        if (k.State == 2) return "jump";
+        return InTunnelBore(k.Pos) ? "tunnel" : null;
+    }
 
     private static SightKart SlBox(Vector3 pos, float yaw) => new(0, new SNum.Vector3(pos.X, pos.Y, pos.Z), yaw);
     private static Vector3 SlAim(Vector3 kartPos) => kartPos + Vector3.Up * 0.8f;
@@ -90,7 +109,7 @@ public partial class RallyView
 
     /// <summary>After a camera is placed: the angle over its subject, its distance, whether the whole kart is in the frame and the share of the frame height
     /// the kart fills, per shot kind (<paramref name="pov"/>: an onboard lens, outside the limits).</summary>
-    private void ShotLimitSample(string kind, Camera3D cam, Vector3 kartPos, float yaw, bool exempt, bool main, bool pov = false)
+    private void ShotLimitSample(string kind, Camera3D cam, Vector3 kartPos, float yaw, bool exempt, bool main, bool pov = false, string? moment = null)
     {
         if (!Args.Has("sight-stats") && SightShotDir is null) return;
         if (exempt) kind += "(wide shot)";       // (the inset shows the live picture: its helicopter frames are counted apart)
@@ -113,6 +132,13 @@ public partial class RallyView
         if (near) st.Near++;
         if (!whole && !exempt && dist < 25f) st.Crop++;
         if (!main || SightShotDir is null) return;
+        // the moments worth a look (the kart in the air, in a tunnel): a picture every 2 s, 20 of each at most
+        if (moment is not null && Age - _slMomentAt.GetValueOrDefault(moment, -10) > 2.0 && _slMomentN.GetValueOrDefault(moment) < 20)
+        {
+            _slMomentAt[moment] = Age; _slMomentN[moment] = _slMomentN.GetValueOrDefault(moment) + 1;
+            System.IO.Directory.CreateDirectory(SightShotDir);
+            Screenshot.Instance.SaveTo(System.IO.Path.Combine(SightShotDir, $"{moment}_rally_{N}k_{Age:0000}_{kind}_e{el:0}_f{fill:0.00}_d{dist:0.0}.png"));
+        }
         if ((steep || zoom || near) && !exempt && _slShots < 40 && Age - _slLiveShotAt > 0.5)
         {
             _slShots++; _slLiveShotAt = Age;

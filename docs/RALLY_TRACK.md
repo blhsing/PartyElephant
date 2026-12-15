@@ -216,7 +216,7 @@ One record per element: `kind`, `id`, `route` ("" = main road), `u0` (and `u1` f
 | kind | spans | values (default) | effect |
 |---|---|---|---|
 | `launchPad` | zone | `vy` 6..18 (10) m/s up, `boost` 0..1 (0.5), `boostSec` (0.8) | a grounded kart in the zone is thrown up at `vy` and boosted; event `pad`. A pad before a gap is a planned jump (validated like a ramp, approach 22 x (1 + 0.15 boost) m/s) |
-| `boostRing` | point | `height` 1..8 (3) m above the road, `radius` 2..6 (3), `boost` (0.9), `boostSec` (1.2) | a kart within `radius` of the ring centre when it passes `u0` is boosted; event `ring` |
+| `boostRing` | point | `height` 1..14 (3) m above the road, `radius` 2..6 (3), `boost` (0.9), `boostSec` (1.2) | a kart within `radius` of the ring centre when it passes `u0` is boosted; event `ring`. Santa's aurora ring (12 m, radius 5.5, after the liftoff pad) is flown through by every class at every bot skill; karts cross 0.5 m below to 1.7 m above its centre at 38..57 m/s (test `RallyBoostRingTests`) |
 | `conveyor` | zone | `speed` -14..14 (6) m/s along the road (negative = against), `cross` -6..6 (0) m/s to the right | carries a grounded kart: its position moves with the belt |
 | `rotatingDisc` | point | `radius` 4..14 (7), `omega` +-0.15..1.3 (0.5) rad/s, clockwise seen from above when positive | carries a grounded kart tangentially (a turntable). It is part of the road |
 | `movingPlatform` | zone = a gap | `length` 8..40 (10) m, `period` 3..20, `phase` | a platform slides back and forth in the gap (`gaps[]` must hold the same `u0`/`u1`): ground only under the platform; the kart rides along. Bots wait for the platform at the near edge |

@@ -21,7 +21,7 @@ public static class RallyDemoTrack
         RallySection Sec(string id, string en, float u0, float u1, RallySurface s = RallySurface.Road) => new() { Id = id, NameEn = en, NameZh = en, U0 = u0, U1 = u1, Surface = s };
         var route = new RallyRoute
         {
-            Id = "bypass", NameEn = "Clean Bypass", NameZh = "乾淨便道", Kind = "jump", Sign = "BYPASS", FromU = 16, ToU = 21, Risk = 0.7f, GainMin = 1f, GainMax = 5.5f,
+            Id = "bypass", NameEn = "Clean Bypass", NameZh = "乾淨便道", Kind = "jump", Sign = "BYPASS", FromU = 16, ToU = 21, Risk = 0.7f, GainMin = 0.55f, GainMax = 3f,
             Points =
             [
                 new RallyPoint { X = 140, Z = -227.5f, W = 12 }, new RallyPoint { X = 152, Z = -205, W = 9 }, new RallyPoint { X = 156, Z = -180, W = 9 },

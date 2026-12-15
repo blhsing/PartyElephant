@@ -21,6 +21,7 @@ import { itemBoxSpots, boxDown, boxScale, boxAngles, BOX_SPIN } from './rallybox
 import { renderDpr, onResolutionChange } from './gpucaps.js';
 import { createRallyItems3D } from './rallyitems3d.js';
 import { duskLook, DuskEase, LampGlow } from './rallydusk.js';
+import { createRallyScenery, skinCol, skinTunnels, SURF_NAMES, TRAIL_NAMES, VERGE_NAMES, FAR_DIST } from './rallyscenery.js';
 
 const taken = new Map();       // item box / gift key -> time it was taken (s)
 const smooth01 = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
@@ -97,21 +98,25 @@ export const TRACK_CELL = 40;
 const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k, 1];
 
 // ---------------------------------------------------------------- static track mesh
-/** The static world. With `props` (a Geo) the trees, presents and landmarks go there instead, so the renderer can fade them near the camera. */
-export function buildTrackGeo(main, detail = 1, props = null) {
+/** The static world. With `props` (a Geo) the trees, presents and landmarks go there instead, so the renderer can fade them near the camera.
+ *  With `skin` (the textured levels, rallyscenery.js) the ground takes the look's colours with a texture layer in each vertex colour's alpha, and
+ *  the roadside trees and the obstacles' procedural shapes are left out (the prop pack stands there). */
+export function buildTrackGeo(main, detail = 1, props = null, skin = false) {
   const g = new Geo(), pg = props || g;
-  for (const piece of main.pieces) { addPiece(g, piece, piece === main, detail, pg); addTunnels(g, piece, detail); }
+  for (const piece of main.pieces) { addPiece(g, piece, piece === main, detail, pg, skin); const t0 = g.count; addTunnels(g, piece, detail); if (skin) skinTunnels(g, t0); }
   addElementsGeo(g, main, detail);
   addLandmarks(pg, main, detail);
-  addObstacles(pg, main, detail);
+  addObstacles(pg, main, detail, skin);
   return g;
 }
 
 /** The server's solid roadside props (rallytrack.js obstacles: the colliders the kart hits), drawn where they stand: a trunk the size of the
  *  collider under a fir's tiers, posts, a snowman of three balls, present piles. Cheaper shapes at low detail. */
-function addObstacles(g, main, detail) {
+function addObstacles(g, main, detail, skin = false) {
   const obs = main.obstacles;
   if (!obs) return;
+  // textured levels: the prop pack draws these kinds (rallylook.js OBSTACLES); only the hub posts of the elements stay procedural
+  if (skin) { for (const o of obs.items) if (o.kind === 10) { g.cyl(o.r - 0.15, o.r + 0.1, 1.5, [o.x, o.y + 0.75, o.z], col(PAL.dark), 10); g.cyl(o.r, o.r, 0.3, [o.x, o.y + 1.5, o.z], col(PAL.gold), 10); } return; }
   const seg = detail >= 2 ? 10 : detail === 1 ? 8 : 6;
   for (const o of obs.items) {
     const at = (y) => [o.x, o.y + y, o.z], h = o.height;
@@ -162,7 +167,10 @@ function addObstacles(g, main, detail) {
 }
 
 /** One road piece (the main loop, closed, or a shortcut, open): road cells, edges, verge, cliffs; the main loop adds the start line and trees. */
-function addPiece(g, model, isMain, detail, pg = g) {
+function addPiece(g, model, isMain, detail, pg = g, skin = false) {
+  // the textured levels' colour of a look name ([r, g, b, 2 + layer]), else the flat colour
+  const K = (name, flat) => (skin && skinCol(name)) || col(flat);
+  const lay = (c, k) => [c[0], c[1], c[2], k[3]];
   const M = model.count, D = model.data;
   const traps = model.elements.filter((e) => e.kind === 'trapdoor');
   const inGap = (u) => D.gaps.some((q) => u > q.u0 && u < q.u1);
@@ -176,7 +184,7 @@ function addPiece(g, model, isMain, detail, pg = g) {
   const posG = (k, d) => { const h = model.Half[k], dc = Math.min(Math.max(d, -h - 8), h + 8); return [model.X[k] - model.Tz[k] * d, model.Y[k] + model.Bank[k] * dc + rampAt(model, k), model.Z[k] + model.Tx[k] * d]; };
   const quadC = (a, b, c, d, n, ca, cb, cc, cd) => {
     const base = g.count;
-    for (const [p, cl] of [[a, ca], [b, cb], [c, cc], [d, cd]]) { g.pos.push(p[0], p[1], p[2]); g.nrm.push(n[0], n[1], n[2]); g.col.push(cl[0], cl[1], cl[2], 1); }
+    for (const [p, cl] of [[a, ca], [b, cb], [c, cc], [d, cd]]) { g.pos.push(p[0], p[1], p[2]); g.nrm.push(n[0], n[1], n[2]); g.col.push(cl[0], cl[1], cl[2], skin ? cl[3] ?? 1 : 1); }
     g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
   const UP = [0, 1, 0];
@@ -196,7 +204,8 @@ function addPiece(g, model, isMain, detail, pg = g) {
     return sd + L[0] * fbm(s / L[1], d / L[2], seed0 + zz.i * 13);
   };
   const trailCol = (style, s, d, half) => {
-    const tc = TRAIL_COL[style] || TRAIL_COL.dirt;
+    let tc = TRAIL_COL[style] || TRAIL_COL.dirt;
+    if (skin) { const k = K(TRAIL_NAMES[style] || 'trailDirt', tc[0]); tc = [shade(k, 0.92), shade(k, 1.07), shade(k, 0.7)]; }
     let c = mix3(tc[0], tc[1], 0.5 + 0.5 * fbm(s * 0.13, d * 0.35, seed0 + 31));
     const dust = smoothR(0.3, 0.75, fbm(s * 0.55 + 3, d * 0.8, seed0 + 37));
     c = mix3(c, FRESH, dust * (style === 'snowmobile' ? 0.5 : 0.6));
@@ -212,15 +221,17 @@ function addPiece(g, model, isMain, detail, pg = g) {
   const look = (k, lat) => {
     const s = model.S[k], half = model.Half[k], d = lat * half, sec = D.sections[model.section[k]];
     const sSurf = SURF_IDX_OF(sec.surface);
-    let base = sec.trail ? trailCol(sec.trail, s, d, half) : shade(SURF_COL[sSurf], 1 + 0.03 * (k % 2));
-    let c = base;
+    const sc = (i) => (skin ? K(SURF_NAMES[i] || 'road', SURF_COL[i]) : SURF_COL[i]);
+    const baseK = sec.trail ? K(TRAIL_NAMES[sec.trail] || 'trailDirt', PAL.road) : sc(sSurf);
+    let base = sec.trail ? trailCol(sec.trail, s, d, half) : shade(sc(sSurf), 1 + 0.03 * (k % 2));
+    let c = base, layer = baseK;
     for (const zz of zones) {
       if (zz.surf === SURF.boost || s < zz.sA - 5 || s > zz.sB + 5) continue;
       const f = zoneField(zz, s, d, half), L = ZONE_LOOK[zz.surf] || [1, 1, 1, 0];
-      if (f < 0) c = mix3(SURF_COL[zz.surf], hex('FFFFFF'), (zz.surf === SURF.ice ? 0.35 : 0.12) * smoothR(-1.2, 0, f));
+      if (f < 0) { c = mix3(sc(zz.surf), hex('FFFFFF'), (zz.surf === SURF.ice ? 0.35 : 0.12) * smoothR(-1.2, 0, f)); layer = sc(zz.surf); }
       else if (L[3] > 0 && f < L[3] && (sSurf === SURF.road || sec.trail)) c = mix3(shade(base, zz.surf === SURF.mud ? 0.8 : 0.6), c, smoothR(0, L[3], f));
     }
-    return c;
+    return skin ? lay(c, layer) : c;
   };
   for (let k = 0; k < lastK; k++) {
     const k2 = (k + 1) % M;
@@ -241,19 +252,19 @@ function addPiece(g, model, isMain, detail, pg = g) {
         for (const sgn of [-1, 1]) {
           const c0 = sgn * lat * h0 + 0.35 * Math.sin(model.S[k] * 0.045 + sgn * 1.7), c1 = sgn * lat * h1 + 0.35 * Math.sin(model.S[k2] * 0.045 + sgn * 1.7);
           const lift = (p) => [p[0], p[1] + 0.015, p[2]];
-          quad(lift(pos(k, c0 - w)), lift(pos(k, c0 + w)), lift(pos(k2, c1 + w)), lift(pos(k2, c1 - w)), UP, col(rc));
+          quad(lift(pos(k, c0 - w)), lift(pos(k, c0 + w)), lift(pos(k2, c1 + w)), lift(pos(k2, c1 - w)), UP, skin ? lay(rc, K(TRAIL_NAMES[sec.trail] || 'trailDirt', rc)) : col(rc));
         }
       }
-    } else if (k % 4 < 2 && !inTrap(0)) quad(pos(k, -0.22), pos(k, 0.22), pos(k2, 0.22), pos(k2, -0.22), UP, col(PAL.line));   // centre dashes
-    const rum = k % 4 < 2 ? PAL.red : PAL.white;
+    } else if (k % 4 < 2 && !inTrap(0)) quad(pos(k, -0.22), pos(k, 0.22), pos(k2, 0.22), pos(k2, -0.22), UP, K('centreLine', PAL.line));   // centre dashes
+    const rum = k % 4 < 2 ? PAL.red : PAL.white, rumK = K(k % 4 < 2 ? 'kerbRed' : 'kerbWhite', rum);
     for (const sgn of [-1, 1]) {
       const e0 = sgn * h0, e1 = sgn * h1, w = 0.9 * sgn;
       const edge = sgn < 0 ? sec.leftEdge : sec.rightEdge;
       const lift = (p) => [p[0], p[1] + 0.02, p[2]];
-      if (edge !== 'open' && !trail) quad(lift(pos(k, e0)), lift(pos(k, e0 - w)), lift(pos(k2, e1 - w)), lift(pos(k2, e1)), UP, col(rum));   // rumble strips
+      if (edge !== 'open' && !trail) quad(lift(pos(k, e0)), lift(pos(k, e0 - w)), lift(pos(k2, e1 - w)), lift(pos(k2, e1)), UP, rumK);   // rumble strips
       if (edge === 'verge') {
         // no wall: soft ground out to the limit (past it the kart falls and is carried back), then a drop
-        const vc = VERGE_COL[sec.vergeGround] || VERGE_COL.snow;
+        const vc = skin ? K(VERGE_NAMES[sec.vergeGround] || 'vergeSnow', VERGE_COL.snow) : VERGE_COL[sec.vergeGround] || VERGE_COL.snow;
         // drawn only as far as RallyVergeDraw allows (never over another road it would lie above: a shortcut's verge at its fork or rejoin)
         const lim0 = Math.min(model.vergeLimit(model.section[k], h0), model.drawnVerge(k, sgn)), lim1 = Math.min(model.vergeLimit(model.section[k2], h1), model.drawnVerge(k2, sgn));
         const rim0 = Math.max(h0, lim0 - 1.6), rim1 = Math.max(h1, lim1 - 1.6);
@@ -262,11 +273,11 @@ function addPiece(g, model, isMain, detail, pg = g) {
           quad(sgn < 0 ? B : A, sgn < 0 ? A : B, sgn < 0 ? E : C, sgn < 0 ? C : E, UP, color);
         };
         const shade2 = 1 + 0.03 * (k % 2);
-        q4(h0, h1, rim0, rim1, shade(vc, shade2));
-        q4(rim0, rim1, lim0, lim1, shade(vc, 0.9));          // the last metres darken: the end of the ground
-        const a = posG(k, sgn * lim0), b = posG(k2, sgn * lim1), dn = 2.2;
+        q4(h0, h1, rim0, rim1, skin ? lay(shade(vc, shade2), vc) : shade(vc, shade2));
+        q4(rim0, rim1, lim0, lim1, skin ? lay(shade(vc, 0.9), vc) : shade(vc, 0.9));          // the last metres darken: the end of the ground
+        const a = posG(k, sgn * lim0), b = posG(k2, sgn * lim1), dn = skin ? 3.2 : 2.2;     // textured: the cornice reaches down into the terrain's snow
         const [p, q, r, s2] = sgn < 0 ? [b, a, [a[0], a[1] - dn, a[2]], [b[0], b[1] - dn, b[2]]] : [a, b, [b[0], b[1] - dn, b[2]], [a[0], a[1] - dn, a[2]]];
-        quad(p, q, r, s2, [sgn * -model.Tz[k], 0, sgn * model.Tx[k]], col(PAL.cliff));
+        quad(p, q, r, s2, [sgn * -model.Tz[k], 0, sgn * model.Tx[k]], skin ? lay(shade(vc, 0.82), vc) : col(PAL.cliff));
         continue;
       }
       // wall (candy stripes) / shoulder + wall / open cliff
@@ -274,21 +285,21 @@ function addPiece(g, model, isMain, detail, pg = g) {
       if (edge === 'shoulder') {
         const sw = sec.shoulderWidth;
         const a = pos(k, e0), b = pos(k, e0 + sgn * sw), c = pos(k2, e1 + sgn * sw), d = pos(k2, e1);
-        quad(sgn < 0 ? b : a, sgn < 0 ? a : b, sgn < 0 ? d : c, sgn < 0 ? c : d, UP, col(PAL.deepSnow));
+        quad(sgn < 0 ? b : a, sgn < 0 ? a : b, sgn < 0 ? d : c, sgn < 0 ? c : d, UP, K('shoulder', PAL.deepSnow));
         wallD0 = e0 + sgn * sw; wallD1 = e1 + sgn * sw;
       }
       if (edge === 'open') {
         const a = pos(k, e0), b = pos(k2, e1), dn = 1.6;
         const [p, q, r, s2] = sgn < 0 ? [b, a, [a[0], a[1] - dn, a[2]], [b[0], b[1] - dn, b[2]]] : [a, b, [b[0], b[1] - dn, b[2]], [a[0], a[1] - dn, a[2]]];
-        quad(p, q, r, s2, [sgn * -model.Tz[k], 0, sgn * model.Tx[k]], col(PAL.cliff));
+        quad(p, q, r, s2, [sgn * -model.Tz[k], 0, sgn * model.Tx[k]], K('cliff', PAL.cliff));
       } else {
         const a = pos(k, wallD0), b = pos(k2, wallD1), H = 1.3;
         const up = (p) => [p[0], p[1] + H, p[2]];
         const nx = -sgn * -model.Tz[k], nz = -sgn * model.Tx[k];
-        const stripe = Math.floor(k / 2) % 2 ? PAL.red : PAL.white;
+        const stripe = Math.floor(k / 2) % 2 ? PAL.red : PAL.white, stripeK = K(Math.floor(k / 2) % 2 ? 'wallStripeRed' : 'wallStripeWhite', stripe);
         const flip = sgn < 0;
-        quad(flip ? b : a, flip ? a : b, flip ? up(a) : up(b), flip ? up(b) : up(a), [nx, 0, nz], col(stripe));
-        quad(up(a), up(b), [b[0] + nx * -0.5, b[1] + H, b[2] + nz * -0.5], [a[0] + nx * -0.5, a[1] + H, a[2] + nz * -0.5], UP, col(PAL.white));
+        quad(flip ? b : a, flip ? a : b, flip ? up(a) : up(b), flip ? up(b) : up(a), [nx, 0, nz], stripeK);
+        quad(up(a), up(b), [b[0] + nx * -0.5, b[1] + H, b[2] + nz * -0.5], [a[0] + nx * -0.5, a[1] + H, a[2] + nz * -0.5], UP, K('wallTop', PAL.white));
       }
     }
   }
@@ -321,7 +332,7 @@ function addPiece(g, model, isMain, detail, pg = g) {
     for (const [k, dir] of [[kA, 1], [kB, -1]]) {
       const kk = (k + M) % M, h = model.Half[kk];
       const a = pos(kk, -h), b = pos(kk, h);
-      quad([a[0], a[1] - 5, a[2]], [b[0], b[1] - 5, b[2]], b, a, [model.Tx[kk] * dir, 0, model.Tz[kk] * dir], col(PAL.cliff));
+      quad([a[0], a[1] - 5, a[2]], [b[0], b[1] - 5, b[2]], b, a, [model.Tx[kk] * dir, 0, model.Tz[kk] * dir], K('cliff', PAL.cliff));
     }
   }
   // start / finish line and its gantry
@@ -346,7 +357,7 @@ function addPiece(g, model, isMain, detail, pg = g) {
     g.box([2 * h + 4.4, 0.5, 1.0], [p0[0], p0[1] + 7.0, p0[2]], col(PAL.red), [0, -yaw / DEG, 0]);
     void q;
   }
-  if (!isMain) return;
+  if (!isMain || skin) return;
   // trees and presents along the road (denser at higher detail)
   const step = detail >= 2 ? 10 : detail === 1 ? 14 : 24;
   let seed = 7;
@@ -443,9 +454,18 @@ export function createRally3D(opts) {
   const U = prog.u;
   const meshes = { track: null, kart: [], box: null, quad: null, flame: null, spark: null, ground: null, shadow: null, el: {} };
   let detail = opts.detail ?? 1;
+  // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes below only
+  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: () => { lowerDpr(); if (scen) scen.lite = true; if (opts.onDemote) opts.onDemote(); }, onSlow: opts.onSlow });
+  // the textured scenery (rallyscenery.js) on Standard and High: ground textures, the TV's terrain, a sky dome and the roadside prop pack.
+  // ?scenery=0 (opts.scenery: false) keeps the flat world for comparisons. A live demotion to Low keeps its meshes but drops the texturing and sky.
+  const scenOff = opts.scenery === false || (typeof location !== 'undefined' && /[?&]scenery=0\b/.test(location.search));
+  let scen = null;
+  if (full && !full.lite && !scenOff) {
+    try { scen = createRallyScenery(gl, { model, level: full.decision.tex === 1024 ? 'high' : 'standard', full }); } catch (e) { console.warn('[scenery] off:', e && e.message); scen = null; }
+  }
   const buildStatic = () => {
     const pg = new Geo();
-    meshes.track = chunkGeo(gl, buildTrackGeo(model, detail, pg), TRACK_CELL);
+    meshes.track = chunkGeo(gl, buildTrackGeo(model, detail, pg, !!scen), TRACK_CELL);
     meshes.props = chunkGeo(gl, pg, TRACK_CELL);
     let minY = 0; for (const p of model.pieces) for (let k = 0; k < p.count; k++) minY = Math.min(minY, p.Y[k]);
     meshes.minY = minY;
@@ -473,8 +493,6 @@ export function createRally3D(opts) {
   meshes.spark = geoMesh(gl, new Geo().box([0.14, 0.14, 0.14], [0, 0, 0], [1, 1, 1, T1]));
   const sh = new Geo(); sh.pos.push(-1, 0, -1.8, 1, 0, -1.8, 1, 0, 1.8, -1, 0, 1.8); sh.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0); sh.col.push(...Array(16).fill(0)); sh.idx.push(0, 2, 1, 0, 3, 2);
   meshes.shadow = geoMesh(gl, sh);
-  // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
-  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: () => { lowerDpr(); if (opts.onDemote) opts.onDemote(); }, onSlow: opts.onSlow });
   const avatarOf = opts.avatarOf || (() => null);          // player id (-1: this phone's player) -> avatar id
   const santaTeam = full && { ready: () => full.has('sleigh'), scale: full.scaleOf('sleigh'), draw: (team) => full.fitTeam('sleigh', team) };
   const boxSpots = itemBoxSpots(model), boxAnim = [];
@@ -621,7 +639,7 @@ export function createRally3D(opts) {
     const right0 = v3.norm(v3.cross(fwd, [0, 1, 0]));
     const up = v3.norm(v3.add(v3.scale(v3.cross(right0, fwd), Math.cos(roll)), v3.scale(right0, Math.sin(roll))));
     mLookAt(view, camPos, at, up);
-    mPersp(proj, cam.fov, W / H, 0.4, fogFar + 40);
+    mPersp(proj, cam.fov, W / H, 0.4, scen ? FAR_DIST + 50 : fogFar + 40);
     mMul(VP, proj, view);
     frustumPlanes(VP, planes);
     const cull = noCull ? null : planes;
@@ -632,6 +650,7 @@ export function createRally3D(opts) {
     gl.clearColor(...FOG.slice(0, 3).map((c) => Math.pow(c, 1 / 2.2)), 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);   // meshes are double sided: no winding assumptions
+    if (scen && !scen.lite) scen.drawSky({ VP, cam: camPos, sun: LIGHT, fog: FOG, d: look.d }, bind);
     gl.useProgram(prog.p);
     gl.uniformMatrix4fv(U.uVP, false, VP);
     gl.uniform3f(U.uCam, camPos[0], camPos[1], camPos[2]);
@@ -644,13 +663,25 @@ export function createRally3D(opts) {
     if (full) { full.resetStats(); full.frame({ VP, cam: camPos, sun: LIGHT, sunCol: look.sunCol, sky: FOG.slice(0, 3), ground: look.ground.slice(0, 3), amb: look.amb, fog: FOG.slice(0, 3), fogR: [fogFar * 0.35, fogFar] }, dt, state.t); }
 
     // ---- world
-    drawAt(meshes.ground, [0, (meshes.minY || 0) - 9, 0], 0, 0, 1, groundT);
-    gl.uniformMatrix4fv(U.uModel, false, ident); setTint(neutral.a, neutral.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
+    let terr = null, pk = null;
+    if (scen && !scen.lite) {
+      // the textured world: terrain, road and verges with the ground textures (rallyscenery.js), same uniforms as ours
+      const W2 = scen.useWorld({ VP, cam: camPos, light: LIGHT, fog: FOG, fogR: [fogFar * 0.35, fogFar], amb: look.amb, tint: look.tint, d: look.d });
+      gl.uniformMatrix4fv(W2.uModel, false, ident);
+      terr = scen.drawTerrain(draw, cull, camPos, fogFar);
+      gl.useProgram(prog.p);
+    } else if (scen) { gl.uniformMatrix4fv(U.uModel, false, ident); terr = scen.drawTerrain(draw, cull, camPos, fogFar, U); }
+    else drawAt(meshes.ground, [0, (meshes.minY || 0) - 9, 0], 0, 0, 1, groundT);
+    if (scen && !scen.lite) { const W2 = scen.useWorld({ VP, cam: camPos, light: LIGHT, fog: FOG, fogR: [fogFar * 0.35, fogFar], amb: look.amb, tint: look.tint, d: look.d }); gl.uniformMatrix4fv(W2.uModel, false, ident); }
+    else { gl.uniformMatrix4fv(U.uModel, false, ident); setTint(neutral.a, neutral.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1); }
+    const WU = scen && !scen.lite ? scen.prog.u : U;
     const tr = meshes.track.draw(draw, cull, camPos[0], camPos[1], camPos[2], noCull ? Infinity : fogFar + (opts.cullMargin ?? 0));
-    gl.uniform2f(U.uFade, 2.5, 6.5);                                          // trees and landmarks dissolve when the camera is close to them
+    gl.uniform2f(WU.uFade, 2.5, 6.5);                                         // trees and landmarks dissolve when the camera is close to them
     const tp = meshes.props.draw(draw, cull, camPos[0], camPos[1], camPos[2], noCull ? Infinity : fogFar + (opts.cullMargin ?? 0));
-    gl.uniform2f(U.uFade, 0, 0);
+    gl.uniform2f(WU.uFade, 0, 0);
+    if (scen) { gl.useProgram(prog.p); pk = scen.drawProps(cull, camPos, fogFar); gl.useProgram(prog.p); }
     seen.chunks = tr.drawn + tp.drawn; seen.tris = tr.tris + tp.tris; seen.verts = tr.verts + tp.verts; seen.els = 0; seen.boxes = 0; seen.propChunks = tp.drawn;
+    seen.scenery = scen ? { ...scen.stats, lite: !!scen.lite, terrainDrawn: terr, propsDrawn: pk } : null;
 
     // a box a kart drives through is taken: gone in a blink, back with a little pop (the TV does the same)
     const takeScale = (key, x, y, z, r, now, respawn) => {
@@ -869,10 +900,11 @@ export function createRally3D(opts) {
     resetCamera() { cam.init = false; },
     stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
       chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, propChunks: seen.propChunks, tris: seen.tris, trisTotal: meshes.track.tris + meshes.props.tris, verts: seen.verts, vertsTotal: meshes.track.verts + meshes.props.verts, spray: spray.drawn, glow: glow.drawn, dusk: +look.d.toFixed(3), els: seen.els, boxes: seen.boxes, cull: !noCull,
-      models: full ? full.stats() : { mode: 'light' }, items: items.stats() }),
+      models: full ? full.stats() : { mode: 'light' }, items: items.stats(), scenery: seen.scenery || null }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() {
       destroyed = true; if (ro) ro.disconnect(); offRes();
+      if (scen) scen.destroy();
       if (full) full.destroy();
       const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();
     },

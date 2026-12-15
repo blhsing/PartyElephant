@@ -74,8 +74,16 @@ public partial class JingleRally
     {
         var b = _lb[p];
         b.X = x; b.Z = z; b.Psi = psi; b.Vx = b.Vz = b.W = 0f; b.Seg = -1;
+        // the road piece under the new place (the nearest one with ground there)
+        float best = float.MaxValue;
+        foreach (var q in _pieces)
+        {
+            var tq = q.Project(x, z, -1, b.Y);
+            if (q.HasGroundAt(tq, _t) && tq.Dist < best) { best = tq.Dist; b.Tag = q; }
+        }
         float g = PropGround(b);
         if (!float.IsNaN(g)) b.Y = g + b.YOff;
+        _lbs.Placed(p);
         b.Moved = true; b.Rest = 0;
     }
 
@@ -123,7 +131,7 @@ public partial class JingleRally
         {
             var k = _k[i];
             if (k.State is not (KS.Racing or KS.Finished)) continue;
-            var near = _loose.Near(k.X, k.Z);
+            var near = _lbs.Near(k.X, k.Z);
             foreach (int p in near)
             {
                 var b = _lb[p]; var d = items[p];
@@ -137,7 +145,7 @@ public partial class JingleRally
         foreach (int p in _lbs.Awake)
         {
             var b = _lb[p]; var d = items[p];
-            foreach (int q in _loose.Near(b.X, b.Z))
+            foreach (int q in _lbs.Near(b.X, b.Z))
             {
                 if (q == p || (q < p && _lb[q].Awake)) continue;          // each pair once
                 var c = _lb[q]; var e = items[q];
@@ -209,13 +217,6 @@ public partial class JingleRally
         if (closing >= 4f) Emit("prop", i, R2(closing));
     }
 
-    /// <summary>Mass (kart units) of a critter being when it walks or rolls into a prop (it is not pushed back: its path is a function of the clock).</summary>
-    private static float PropCritterMass(RallyElementKind k) => k switch
-    {
-        RallyElementKind.ReindeerCrossing => 2.5f, RallyElementKind.SnowmanRoller => 4f, RallyElementKind.PendulumGate => 3f,
-        RallyElementKind.PenguinParade => 0.3f, RallyElementKind.ToySoldiers => 0.5f, _ => 0.6f,
-    };
-
     /// <summary>Once per tick: critters (reindeer, the rolling snowball, the bauble, penguins...) shove the props in their way; then the reset
     /// policy: a moved prop is put back on its spot once it has lain still <see cref="PropQuietSeconds"/> with nobody near, after
     /// <see cref="PropBlockSeconds"/> when it lies on a road, after <see cref="PropMaxAwaySeconds"/> in any case, and when it strayed past
@@ -276,24 +277,43 @@ public partial class JingleRally
     /// <summary>Puts a prop back on its spot, at rest.</summary>
     private void PropHome(int p) => _lbs.Home(p);
 
-    /// <summary>The critters shove the props in their way, by their masses (<see cref="PropCritterMass"/>). The critters themselves keep to their paths
-    /// for now (their side of the contact is dropped); see <see cref="PropsTouchBody"/>.</summary>
+    /// <summary>Critters and props, both ways, once per tick: every critter being (where it really is: its route plus its knock, the critter physics'
+    /// <c>SlotAt</c> and knock state, read only) against the props round it, as two bodies by their masses (<see cref="PhysOf"/>) through
+    /// <see cref="KartContact.ResolvePair"/>. The prop keeps its side of the contact (it is shoved, it turns); the being's side goes through the critter
+    /// physics' own hook (<see cref="PushCritters"/> at the contact point, with the prop's velocity and mass), so a rolling log bowls penguins over and a
+    /// walking reindeer shoves a present aside. The yeti's snow is not a body.</summary>
     private void PropsCritters()
     {
-        Span<CritterBody> bodies = stackalloc CritterBody[8];
-        foreach (var piece in _pieces)
-            foreach (var e in piece.Elements)
+        if (_lb.Length == 0) return;
+        var items = _loose.Items;
+        foreach (var cb in CBodies())
+        {
+            var c = cb.E.Critter!;
+            if (c.Kind == RallyElementKind.Yeti) continue;
+            for (int s = 0; s < cb.K.Length; s++)
             {
-                if (e.Critter is not { } c || c.Kind == RallyElementKind.Yeti) continue;
-                int n = RallyCritters.Bodies(c, _t, bodies);
-                float mc = PropCritterMass(c.Kind);
-                for (int j = 0; j < n; j++)
+                if (!SlotAt(cb, _t, s, out float bx, out float bz, out float bvx, out float bvz)) continue;
+                var kn = cb.K[s];
+                var ph = PhysOf(c.Kind, s);
+                float x = bx + kn.Dx, z = bz + kn.Dz;
+                float bottom = kn.Dy, top = (RallyCritters.IsHerd(c.Kind) ? RallyCritters.BeingTop(c.Kind) : 2.2f) + kn.Dy;
+                foreach (int p in _lbs.Near(x, z))
                 {
-                    var cb = bodies[j];
-                    var me = KartContact.Body.Circle(cb.R, mc, cb.X, cb.Z, cb.Vx, cb.Vz);
-                    PropsTouchBody(ref me, float.NaN, cb.Bottom, cb.Top);
+                    var d = items[p]; var b = _lb[p];
+                    float above = b.Y - c.Oy;
+                    if (bottom - above >= d.Height || top - above <= 0f || MathF.Abs(above) > 6f) continue;
+                    float dx = b.X - x, dz = b.Z - z, br = d.Bound + ph.Radius;
+                    if (dx * dx + dz * dz >= br * br) continue;
+                    var pb = PropBody(p);
+                    var being = KartContact.Body.Circle(ph.Radius, ph.Mass, x, z, bvx + kn.Vx, bvz + kn.Vz);
+                    float pvx = b.Vx, pvz = b.Vz;
+                    if (!KartContact.ResolvePair(ref pb, ref being, out var ct)) continue;
+                    if (_lbs.Take(p, pb)) PropFixed(p);
+                    // the being's side through the critter physics' hook: the prop (its mass, its speed before the contact) touching it at the contact point
+                    PushCritters(ct.Px, ct.Pz, b.Y + 0.3f, 0.05f, pvx, pvz, d.Mass);
                 }
             }
+        }
     }
 
     /// <summary>
@@ -312,7 +332,7 @@ public partial class JingleRally
         if (_lb.Length == 0) return false;
         var items = _loose.Items;
         float m = pj.Type switch { RallyItems.PjSnowball => 0.05f, RallyItems.PjCurling => 0.35f, _ => 0.1f };
-        foreach (int p in _loose.Near(pj.X, pj.Z))
+        foreach (int p in _lbs.Near(pj.X, pj.Z))
         {
             var b = _lb[p]; var d = items[p];
             if (pj.Y < b.Y - 0.5f || pj.Y > b.Y + d.Height + 0.3f) continue;
@@ -392,7 +412,7 @@ public partial class JingleRally
         int n = 0;
         if (_lb.Length == 0) return 0;
         var items = _loose.Items;
-        foreach (int p in _loose.Near(x, z))
+        foreach (int p in _lbs.Near(x, z))
         {
             var b = _lb[p]; var d = items[p];
             float ax = MathF.Sin(b.Psi), az = -MathF.Cos(b.Psi), r = d.Radius + d.HalfWidth;

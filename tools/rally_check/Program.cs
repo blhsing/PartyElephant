@@ -210,7 +210,7 @@ static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSk
     var lastLaps = new int[n]; var lastLapTick = new int[n];
     var lastProg = Enumerable.Repeat(-1e6f, n).ToArray(); var stallStart = new int[n]; var stallAt = new float[n];
     var stalls = new List<(int Kart, float Sec, float At, string Cause)>();
-    var falls = new List<(int Kart, float At, string Route)>(); int crashes = 0, hits = 0, critHits = 0, dodges = 0, jumps = 0, tricks = 0, pads = 0, rings = 0, roofs = 0, items = 0, gifts = 0, boostStrips = 0, slowStrips = 0;
+    var falls = new List<(int Kart, float At, string Route)>(); int crashes = 0, flips = 0, hits = 0, critHits = 0, dodges = 0, jumps = 0, tricks = 0, pads = 0, rings = 0, roofs = 0, items = 0, gifts = 0, boostStrips = 0, slowStrips = 0;
     var routeEnter = new int[Math.Max(1, g.Pieces.Count)];
     var seen = new HashSet<(int, string, int)>();
     var perRouteLap = new Dictionary<string, List<double>>();
@@ -231,11 +231,13 @@ static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSk
         for (int i = 0; i < n; i++)
         {
             int pid = players[i].PlayerId; var k = g.GetKart(pid);
+            if (Environment.GetEnvironmentVariable("RALLY_WATCH2") is { } watchV && watchV.Split(',') is [var wp, var wa, var wb] && int.Parse(wp) == pid && tick >= float.Parse(wa) * 60 && tick <= float.Parse(wb) * 60 && tick % 4 == 0)
+                Console.WriteLine($"  watch {pid} t={tick / 60.0:F2} S={k.S:F1} D={k.D:F1} Y={k.Y:F2} v={k.Speed:F1} fwd={k.Forward:F1} lat={k.Lateral:F1} {k.State} gr={k.Grounded} {k.Surface} drift={k.Drifting} boost={k.Boosting} route={k.Route} in={inputs[pid].StickX:F2},{inputs[pid].Buttons}");
             if (k.LapsDone > lastLaps[i]) { lapT[pid].Add((tick - lastLapTick[i]) / 60.0); lastLapTick[i] = tick; lastLaps[i] = k.LapsDone; }
             if (k.Progress > lastProg[i] + 0.05f || k.Finished)
             {
                 float secs = (tick - stallStart[i]) / 60f;
-                if (secs >= 1f && stallStart[i] > 0 && lastLaps[i] < laps) stalls.Add((i, secs, stallAt[i], k.State));
+                if (secs >= 1f && stallStart[i] > 0 && lastLaps[i] < laps) { stalls.Add((i, secs, stallAt[i], k.State)); if (secs >= 4f && Environment.GetEnvironmentVariable("RALLY_TRACE") != null) Console.WriteLine($"  stall: kart {pid} {secs:F1} s from t={stallStart[i] / 60.0:F1} at {stallAt[i]:F0} m"); }
                 lastProg[i] = MathF.Max(lastProg[i], k.Progress); stallStart[i] = tick; stallAt[i] = Loc(pid);
             }
             if (k.State is "drive" or "drift" or "air" && !k.Finished && string.IsNullOrEmpty(k.Route) && tick > 60)
@@ -254,7 +256,8 @@ static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSk
             switch (e.K)
             {
                 case "crash": crashes++; break;
-                case "fell": { var fk = g.GetKart(e.P); falls.Add((e.P, Loc(e.P), fk.Route)); if (Environment.GetEnvironmentVariable("RALLY_TRACE") != null) Console.WriteLine($"  fell: kart {e.P} t={tick / 60.0:F1}s at ({fk.X:F1},{fk.Y:F1},{fk.Z:F1}) v={fk.Speed:F1} prog={fk.Progress:F0} lap={fk.LapsDone} state={fk.State} route=\"{fk.Route}\" D={fk.Lateral:F1}"); break; }
+                case "flip": flips++; break;
+                case "fell": { var fk = g.GetKart(e.P); falls.Add((e.P, Loc(e.P), fk.Route)); if (Environment.GetEnvironmentVariable("RALLY_TRACE") != null) Console.WriteLine($"  fell: kart {e.P} t={tick / 60.0:F1}s at ({fk.X:F1},{fk.Y:F1},{fk.Z:F1}) v={fk.Speed:F1} prog={fk.Progress:F0} S={fk.S:F0} lap={fk.LapsDone} state={fk.State} route=\"{fk.Route}\" D={fk.Lateral:F1}"); break; }
                 case "jump": if ((e.V ?? 0) > 0.3f) jumps++; break;
                 case "hit": hits++; break;
                 case "hazard": critHits++; break;
@@ -287,7 +290,7 @@ static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSk
     var big = stalls.Where(s => s.Sec >= 2f).OrderByDescending(s => s.Sec).Take(6).ToList();
     sb.AppendLine($"  stalls >=1 s: {stalls.Count} (worst {stalls.Select(s => s.Sec).DefaultIfEmpty(0).Max():F1} s); >=2 s: " + (big.Count == 0 ? "none" : string.Join("; ", big.Select(s => $"{s.Sec:F1}s at {s.At:F0} m [{s.Cause}] kart {s.Kart}"))));
     int lapsRun = Math.Max(1, all.Sum(x => x.Count));
-    sb.AppendLine($"  crashes {crashes}, falls {falls.Count} ({(double)falls.Count / lapsRun:F2}/kart-lap), hits {hits}, critter hits {critHits}, dodges {dodges}, jumps landed {jumps}, tricks {tricks}, pads {pads}, rings {rings}, roof bumps {roofs}");
+    sb.AppendLine($"  crashes {crashes}, flips {flips}, falls {falls.Count} ({(double)falls.Count / lapsRun:F2}/kart-lap), hits {hits}, critter hits {critHits}, dodges {dodges}, jumps landed {jumps}, tricks {tricks}, pads {pads}, rings {rings}, roof bumps {roofs}");
     sb.AppendLine($"  item pickups {items} ({(double)items / lapsRun:F2}/kart-lap), gift boxes opened {gifts}, strips entered: boost {boostStrips} ({(double)boostStrips / lapsRun:F2}/kart-lap), slow {slowStrips} ({(double)slowStrips / lapsRun:F2}/kart-lap)");
     sb.AppendLine($"  box rows crossed with a free slot {rowChances}, an item from it {rowHits} ({100.0 * rowHits / Math.Max(1, rowChances):F0} %)");
     if (falls.Count > 0) sb.AppendLine("  falls at (m from line): " + string.Join(" ", falls.GroupBy(f => ((int)(f.At / 40f) * 40, f.Route)).OrderBy(x => x.Key.Item1).Select(x => $"{x.Key.Item1}{(x.Key.Item2 == "" ? "" : "/" + x.Key.Item2)}:{x.Count()}")));

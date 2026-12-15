@@ -66,7 +66,7 @@ public sealed class PopShotDirector
 
     private static double MaxDwell(PopShot k) => k switch
     {
-        PopShot.Hunt => 8, PopShot.Duel => 8, PopShot.Overview => 6.5, PopShot.ItemCam => 3.2, PopShot.PopCam => 3.2, PopShot.LastStand => 9, PopShot.Gremlin => 4,
+        PopShot.Hunt => 8, PopShot.Duel => 8, PopShot.Overview => 9, PopShot.ItemCam => 3.2, PopShot.PopCam => 3.2, PopShot.LastStand => 9, PopShot.Gremlin => 4,
         PopShot.KnockOut => 3.6, PopShot.Closing => 5, PopShot.Shake => 5.5, PopShot.Intro => 4.5, PopShot.Celebrate => PartyElephant.Game.Highlights.CamRigs.CelebrateSeconds, _ => 1e9,
     };
 
@@ -146,8 +146,8 @@ public sealed class PopShotDirector
             var (cid, cpos, cnt) = DensestCluster(living, 24f);
             double s = 1.0 * Rest(PopShot.Overview);
             if (Kind == PopShot.Overview && ShotAge < MaxDwell(PopShot.Overview)) s = 1.3;
-            // the arena is mostly seen wide: an overview every 10 s at least (14 s before, and only in a field over 10), close-ups are for the pops and hits
-            if (_now - _lastOverview > (living.Count > 10 ? 8 : 10)) s = Math.Max(s, 1.6 * Rest(PopShot.Overview));
+            // the arena is mostly seen wide: an overview every 7 s at least (14 s before, and only in a field over 10), closer shots are for the pops and hits
+            if (_now - _lastOverview > 5) s = Math.Max(s, 1.8 * Rest(PopShot.Overview));
             cands.Add(new Cand(PopShot.Overview, s, cid >= 0 ? cid : lead.Id, -1, cnt > 1 ? cpos : arena.Centre));
         }
 

@@ -24,6 +24,10 @@ public class RallyLoosePropTests(ITestOutputHelper output)
 
     private static int LogIndex(JingleRally g) => Array.FindIndex(g.Loose.Items, p => p.Kind == RallyLooseKind.Log);
 
+    /// <summary>The hit speed: 14 m/s at the arena pace the props were tuned at, in rally terms (the rally karts and gravity run JingleRally.SpeedScale
+    /// and its square times faster, so the same hit throws a prop the same distance).</summary>
+    private const float HitSpeed = 14f * JingleRally.SpeedScale;
+
     /// <summary>Puts the kart <paramref name="back"/> m from the prop's centre on its piece's road, aimed at the prop (plus <paramref name="aimOff"/> m
     /// sideways), at <paramref name="speed"/>.</summary>
     private static void AimAt(JingleRally g, int p, float back, float speed, float aimOff = 0f, float fromD = float.NaN, float along = 0f)
@@ -105,8 +109,8 @@ public class RallyLoosePropTests(ITestOutputHelper output)
         var g = Race();
         int p = LogIndex(g);
         var d = g.Loose.Items[p];
-        AimAt(g, p, 2.9f, 14f, along: -0.9f);     // the log's free half (its west end lies against the adit's hill; a conveyor runs past it)
-        float before = 14f, after = float.NaN, minSp = 99f;
+        AimAt(g, p, 2.9f, HitSpeed, along: -0.9f);     // the log's free half (its west end lies against the adit's hill; a conveyor runs past it)
+        float before = HitSpeed, after = float.NaN, minSp = 99f;
         bool touched = false;
         for (int t = 0; t < 60 && !touched; t++)
         {
@@ -137,7 +141,7 @@ public class RallyLoosePropTests(ITestOutputHelper output)
     {
         var g = Race();
         int p = LogIndex(g);
-        AimAt(g, p, 2.9f, 14f, along: -1.9f);     // its free end
+        AimAt(g, p, 2.9f, HitSpeed, along: -1.9f);     // its free end
         Drive(g, 90, gas: false);
         float turn = MathF.Abs(RallyTrackModel.Wrap(g.LoosePose(p).Psi - g.Loose.Items[p].Psi));
         float logMoved = Moved(g, p);
@@ -147,10 +151,12 @@ public class RallyLoosePropTests(ITestOutputHelper output)
         var h = Race();
         int pr = Array.FindIndex(h.Loose.Items, x => x.Kind == RallyLooseKind.Present && x.Piece == 0);
         Assert.True(pr >= 0);
-        AimAt(h, pr, 6f, 14f);
-        Drive(h, 90, gas: false);
-        float presentMoved = Moved(h, pr);
-        _out.WriteLine($"a present (mass {h.Loose.Items[pr].Mass}) hit at 14 m/s flew {presentMoved:F2} m");
+        AimAt(h, pr, 6f, HitSpeed);
+        // the farthest it flew: this present lies near the road's edge and the kart comes in from the road, so a hard hit throws it off the edge,
+        // and a prop with no ground under it goes straight back to its spot
+        float presentMoved = 0f;
+        for (int t = 0; t < 90; t++) { Drive(h, 1, gas: false); presentMoved = MathF.Max(presentMoved, Moved(h, pr)); }
+        _out.WriteLine($"a present (mass {h.Loose.Items[pr].Mass}) hit at {HitSpeed:F1} m/s flew {presentMoved:F2} m");
         Assert.True(presentMoved > logMoved * 2f && presentMoved > 3f, "light things scatter");
     }
 
@@ -297,5 +303,47 @@ public class RallyLoosePropTests(ITestOutputHelper output)
         string a = Run(), b = Run();
         _out.WriteLine(a);
         Assert.Equal(a, b);
+    }
+
+    /// <summary>Critters and props both ways: the log put in a herd's way is shoved when the herd walks into it, and the beings that
+    /// meet it are knocked (the critter physics' side, <c>RallyFrame.Cr</c>), with the kart parked far away.</summary>
+    [Theory]
+    [InlineData(RallyElementKind.ReindeerCrossing)]
+    [InlineData(RallyElementKind.PenguinParade)]
+    public void A_herd_and_a_prop_shove_each_other(RallyElementKind kind)
+    {
+        var g = Race();
+        var e = g.Pieces.SelectMany(pc => pc.Elements).FirstOrDefault(x => x.Critter?.Kind == kind);
+        Assert.NotNull(e);
+        var c = e!.Critter!;
+        int p = LogIndex(g);         // heavy enough to knock a being over (a present only nudges a reindeer: by the masses)
+        g.DebugPlace(100, g.Model.RelToStart(g.Model.WrapS(e.Smid + 200f)), 0f, 0f);
+        // wait for a being on the move, then put the log 0.7 m in front of it, on its way (a prop's reset rests 3 s first: they meet before)
+        var bodies = new CritterBody[8];
+        float px = 0f, pz = 0f;
+        for (int t = 0; t < 60 * 60; t++)
+        {
+            Drive(g, 1, gas: false);
+            int n = RallyCritters.Bodies(c, g.ElementClock, bodies);
+            int k = -1;
+            for (int j = 0; j < n; j++) if (bodies[j].Vx * bodies[j].Vx + bodies[j].Vz * bodies[j].Vz > 0.09f) { k = j; break; }
+            if (k < 0) continue;
+            var bd = bodies[k]; float v = MathF.Sqrt(bd.Vx * bd.Vx + bd.Vz * bd.Vz);
+            px = bd.X + bd.Vx / v * (bd.R + 0.7f); pz = bd.Z + bd.Vz / v * (bd.R + 0.7f);
+            g.DebugPlaceProp(p, px, pz, MathF.Atan2(bd.Vx, -bd.Vz) + MathF.PI / 2f);       // the log square across its way
+            break;
+        }
+        Assert.True(px != 0f || pz != 0f, "a being on the move");
+        bool knocked = false; float moved = 0f;
+        for (int t = 0; t < 3 * 60 && !(knocked && moved > 0.5f); t++)
+        {
+            Drive(g, 1, gas: false);
+            var q = g.LoosePose(p);
+            if (q.Moved) moved = MathF.Max(moved, MathF.Sqrt((q.X - px) * (q.X - px) + (q.Z - pz) * (q.Z - pz)));
+            if (((RallyFrame)g.Snapshot()).Cr is { Length: > 0 }) knocked = true;
+        }
+        _out.WriteLine($"{kind}: the log moved {moved:F2} m, beings knocked: {knocked}");
+        Assert.True(moved > 0.5f, "the herd shoved the log");
+        Assert.True(knocked, "and the log knocked the beings that met it");
     }
 }

@@ -21,11 +21,11 @@ namespace PartyElephant.Game.Minigames;
 /// </summary>
 public partial class PopView
 {
-    private readonly HighlightDirector _hl = new() { MinShotSeconds = 2.8, UrgentMinShotSeconds = 1.5, RestSeconds = 6.0 };       // the arena is mostly seen wide between the pops
+    private readonly HighlightDirector _hl = new() { MinShotSeconds = 2.8, UrgentMinShotSeconds = 1.5, ShotScale = 0.75 };       // every pop is filmed: a short beat on it, then wide
     private HlShot? _hlLastShot;
     private readonly ReplayDirector _rd = new(20);
-    // a live close-up holds 1 s, then the picture opens up to the wide framing (a replay is built round its peak and keeps it)
-    private readonly CamRigs _pipRigs = new() { CloseHold = 1.0 }, _repRigs = new(), _hlRigs = new() { CloseHold = 1.0 };
+    // a pop gets a short medium beat (0.3 s held, eased out over 0.4 s; the eliminating pop a close one), then the shot opens wide: every pop is seen
+    private readonly CamRigs _pipRigs = new() { CloseHold = 0.3, EaseSeconds = 0.4 }, _repRigs = new(), _hlRigs = new() { CloseHold = 0.3, EaseSeconds = 0.4 };
     private PopTrackLayer? _repTracks;
     private Vector3 _rcPosV, _rcLookV; private float _repSy;
     private HighlightOverlay? _ov;
@@ -425,13 +425,13 @@ public partial class PopView
         var sub = ToHlKart(sa.Value with { Y = holdY });
         HlKart? other = so is { } os ? ToHlKart(os with { Y = _repHoldO.Step(os.Id, os.Y, os.S == 2, float.NaN, dt) }) : null;
         var rin = new RigIn(seg.Rig, _rd.SegmentReal, sub, other, ev.Pos, new SNum.Vector3(_repFwd0.X, _repFwd0.Y, _repFwd0.Z), seg.Side, null,
-            ev.Pos, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sa.Value.X, sa.Value.Z), HlTable.CloseUp(ev.Kind));
+            ev.Pos, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sa.Value.X, sa.Value.Z), HlTable.CloseUp(ev.Kind), HlTable.MediumUp(ev.Kind));
         var pose2 = _repRigs.Compute(rin, dt);
         _repSy = !_rcPlaced ? holdY : _repSy + (holdY - _repSy) * (NoStab ? 1f : (1f - MathF.Exp(-(float)dt * 3.2f)));
         var subjPt = new Vector3(sa.Value.X, _repSy + 1.2f, sa.Value.Z);
         ProbeSubject(new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.H, "Replay");
         var look = ClampLook(new Vector3(pose2.Look.X, pose2.Look.Y, pose2.Look.Z), subjPt, 3.2f);
-        var pos2 = LimitElevation(LimitMin(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, rin.Close ? 10f : 18f), subjPt, 5.2f), subjPt, 38);       // a wide angle keeps its distance
+        var pos2 = LimitElevation(LimitMin(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, rin.Close ? 10f : 26f), subjPt, 5.2f), subjPt, 38);       // a wide angle keeps its distance
         var repKarts = _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)).ToList();
         pos2 = GuardMount(_repMount, HashCode.Combine(_rd.SegmentIndex, actor), pos2, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), 1.9f, dt, SubjectHidden, repKarts, out bool rsw, out _, 180f, so is { } so2 ? new[] { new Vector3(so2.X, so2.Y + 1.2f, so2.Z) } : null);
         if (rsw) { NoteCut("replay-mount-switch"); _rcPlaced = false; _cutFlash = Math.Max(_cutFlash, 0.45f); _visBadSince = -1; }
@@ -582,11 +582,12 @@ public partial class PopView
         var shotOnAir = _hl.Current ?? (_hlLastShot is { } ls && _hl.Now - ls.End < 1.4 ? ls : null);
         if (_ov is null || shotOnAir is not { } s || !_hlField.TryGetValue(s.Subject, out var sub)) { _hlRigs.Reset(); return false; }
         HlKart? other = s.Other >= 0 && _hlField.TryGetValue(s.Other, out var o) ? o : null;
-        var rin = new RigIn(s.Rig, Math.Min(_hl.Now, s.End) - s.Start, sub, other, s.Anchor, s.Fwd0, s.Side, s.Rail?.Pos, s.Anchor, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sub.Pos.X, sub.Pos.Z), HlTable.CloseUp(s.Cause.Kind));
+        var rin = new RigIn(s.Rig, Math.Min(_hl.Now, s.End) - s.Start, sub, other, s.Anchor, s.Fwd0, s.Side, s.Rail?.Pos, s.Anchor, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sub.Pos.X, sub.Pos.Z), HlTable.CloseUp(s.Cause.Kind), HlTable.MediumUp(s.Cause.Kind));
         var pose = _hlRigs.Compute(rin, dt);
         pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z);
         look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
-        fov = pose.Fov;
+        // the arena is small: a highlight's wide phase opens the lens to 72 degrees, so the kart is a tenth of the picture
+        fov = Math.Max(pose.Fov, Mathf.Lerp(72f, pose.Fov, _hlRigs.CloseWeight(rin)));
         posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;
         lookRate = pose.LookRate;
         label = I18n.T("mgScenes.hl.cam." + s.Rig);
@@ -608,12 +609,12 @@ public partial class PopView
         else if (_hl.Pip is { } p && _hlField.TryGetValue(p.Subject, out var sub))
         {
             HlKart? other = p.Other >= 0 && _hlField.TryGetValue(p.Other, out var o) ? o : null;
-            var rin = new RigIn(p.Rig, _hl.Now - p.Start, sub, other, p.Anchor, p.Fwd0, p.Side, p.Rail?.Pos, p.Anchor, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sub.Pos.X, sub.Pos.Z), HlTable.CloseUp(p.Cause.Kind));
+            var rin = new RigIn(p.Rig, _hl.Now - p.Start, sub, other, p.Anchor, p.Fwd0, p.Side, p.Rail?.Pos, p.Anchor, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sub.Pos.X, sub.Pos.Z), HlTable.CloseUp(p.Cause.Kind), HlTable.MediumUp(p.Cause.Kind));
             var pose = _pipRigs.Compute(rin, dt);
             var cp = ClearCamera(new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z), new Vector3(sub.Pos.X, sub.Pos.Y + 1.2f, sub.Pos.Z));
             var subPos = new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z);
             var pp = CapLens("Pip." + p.Rig, LensUp(_scene.KeepOutOfTree(KeepInGlobe(cp))), subPos, true);       // shot limits (PopView.ShotLimit.cs)
-            var pl = (subPos + Vector3.Up * 1.0f).Lerp(new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), 0.5f);       // half way to the kart (as Rally's inset): a look far ahead left the kart at the edge of the small frame
+            var pl = subPos + Vector3.Up * 1.0f;       // at the kart: a look ahead of it left the kart at the edge of the small frame, beyond what the field of view can fix
             _pipCam.Fov = CapFov("Pip." + p.Rig, pose.Fov, pp, pl, subPos, sub.Heading);
             _pipCam.LookAtFromPosition(pp, pl, up);
             ShotLimitSample("Pip." + p.Rig, _pipCam, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), sub.Heading, false);

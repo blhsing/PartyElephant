@@ -136,8 +136,9 @@ public class MinigameRallyTalentTests
     {
         var r = new Rig(2);
         r.Talent(0, "sugarRush");
-        r.Place(0, -110f, 0f, 22f);
-        r.Place(1, -102f, 0.4f, 10f);
+        const float S = JingleRally.SpeedScale;
+        r.Place(0, -110f, 0f, 22f * S);
+        r.Place(1, -102f, 0.4f, 10f * S);
         r.Hold(0, Buttons.A);
         r.Use(0);
         bool boosted = false;
@@ -146,7 +147,7 @@ public class MinigameRallyTalentTests
         Assert.True(r.Saw("shove", 1), "the slower kart ahead is shoved");
         var shove = r.Seen.First(e => e.K == "shove");
         Assert.Equal(r.Id(0), shove.Q);
-        Assert.True(r.K(1).Speed > 10f + JingleRally.ShoveSpeed * 0.6f, $"knocked away at {r.K(1).Speed:F1} m/s");     // along the hit (here: a rear-end, forward and aside)
+        Assert.True(r.K(1).Speed > 10f * S + JingleRally.ShoveSpeed * 0.6f, $"knocked away at {r.K(1).Speed:F1} m/s");     // along the hit (here: a rear-end, forward and aside)
     }
 
     [Fact]
@@ -237,15 +238,16 @@ public class MinigameRallyTalentTests
     {
         var r = new Rig(2);
         r.Talent(0, "towHook");
-        r.Place(0, -110f, 0f, 18f);
-        r.Place(1, -75f, 0f, 24f);
+        const float S = JingleRally.SpeedScale;
+        r.Place(0, -130f, 0f, 18f * S);
+        r.Place(1, -67f, 0f, 24f * S);
         r.Hold(0, Buttons.A); r.Hold(1, Buttons.A);
         r.Use(0); r.Step();
         Assert.True(r.Saw("tow", 0));
         Assert.Equal(r.Id(1), r.Seen.First(e => e.K == "tow").Q);
         Assert.True(r.T(0).Towing && r.T(1).Towed);
         r.Step(20);
-        Assert.InRange(r.K(1).Speed, 0f, 24f * JingleRally.TowHold + 0.6f);
+        Assert.InRange(r.K(1).Speed, 0f, 24f * S * JingleRally.TowHold + 0.6f);
         for (int t = 0; t < 90 && !r.Saw("slingshot", 0); t++) r.Step();
         Assert.True(r.Saw("slingshot", 0));
         Assert.False(r.T(1).Towed);
