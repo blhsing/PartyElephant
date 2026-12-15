@@ -223,8 +223,9 @@ Code: `Core/Minigames/Rally/JingleRally.Items.cs` (`RallyItems` table, boxes, us
 `JingleRallyBots.Items.cs` (bots' item use, wrapped around `BotDrive`). On by default; `RallyOptions.Items = false` leaves them out
 (old physics tests). Deterministic: no RNG, every draw is `Trait(kart, sequence)`; fixed 60 Hz.
 
-- **Boxes**: every `itemBoxes` entry of every piece (main loop first, then each route piece: the order of `RallyFrame.Ib`). Picked up
-  within 1.9 m when a slot is free (event `item`, p kart, v item); back after 2 s. The slot spins a 1-s roulette (`RouletteTicks` 60)
+- **Boxes**: every `itemBoxes` entry of every piece (main loop first, then each route piece: the order of `RallyFrame.Ib`). Taken only
+  when the kart's body touches it (`KartTouch.Footprint` within `BoxTouchRadius` 0.5 m), and gives an item when a slot is free (event
+  `item`, p kart, v item); back after 1 s. Santa's Workshop Run has rows of four to six across the road (docs/SANTA_WORKSHOP_RUN.md). The slot spins a 1-s roulette (`RouletteTicks` 60)
   before the item can be used. C uses slot 1, E slot 2; slot 2 moves up when slot 1 empties. Triple Cocoa and the Snowball Trio have 3 charges.
 - **Odds** by place (`RallyItems.Odds`, columns front / second / third / back quarter of the racing field; weights):
 
@@ -261,7 +262,9 @@ Code: `Core/Minigames/Rally/JingleRally.Items.cs` (`RallyItems` table, boxes, us
   (warning: 1 robin, 2 owl, 4 star or bell near), `tg`; `near[].ix/tg`; `pj` within 90 m; `ib`.
 - **Bots** use an item after a patience of (9 + 5 trait) s times their reaction (Easy 2.2, Normal 1.3, Hard and Expert 0.9) or earlier when
   it fits: throws with a target in range, boosts on a straight, traps with a rival close behind (never before a jump), the shield when
-  something is incoming. 8 bots in 90 s: about 58 pickups, 57 uses, 38 hits.
+  something is incoming. 8 bots in 90 s: about 58 pickups, 57 uses, 38 hits. A bot with a free slot lines up for the next row of boxes
+  (`BoxAimPlan`, `BoxNudge`): within 45 m it bends its planned line (lane, pass and strips included) through the box nearest it that will be
+  back when it arrives, avoiding boxes in a slow patch or out by the edge, and eases back after the row.
 - **Broadcast**: `EventFeed` scores `itemHit` (owl 0.75, swap 0.55, jack/prank/star/bell 0.45, else 0.35), `itemUse` (big items 0.4),
   `owlDive`, `swap`, `block`; host lines in `TemplateLines` (`rally.itemHit`, `rally.itemUse`, `rally.owlDive`, `rally.swap`, `rally.block`).
   `PlayJudge` judges Rally item plays from `itemHit` (a hit on the leader, from 25 m or more, or on two karts at once), saves (`block` just

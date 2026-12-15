@@ -112,7 +112,9 @@ public class RallyItemsTests
                 if (!between && gap > bestGap) { bestGap = gap; a = i; b = j; }
             }
         Assert.True(a >= 0, "a row with two boxes side by side");
-        Assert.True(bestGap > 3.0f, $"neighbouring boxes {bestGap:F2} m apart: room for a kart between them");
+        // room for the kart's body between them, clear of both touch radii (the rows are five or six across: a narrow slot, but there is one)
+        var shape = KartShapes.For(0);
+        Assert.True(bestGap > 2f * (shape.HalfWidth + JingleRally.BoxTouchRadius) + 0.2f, $"neighbouring boxes {bestGap:F2} m apart: room for a kart between them");
 
         // 1. straight down the middle between the two: neither box is taken
         var r = new Rig(1);
@@ -133,8 +135,8 @@ public class RallyItemsTests
         Assert.True(!Down(f, b), "the neighbouring box was taken too");
     }
 
-    /// <summary>Box <paramref name="i"/> is down in the frame (32 boxes per word of <see cref="RallyFrame.Ib"/>).</summary>
-    private static bool Down(RallyFrame f, int i) => f.Ib is { } w && i / 32 < w.Length && ((w[i / 32] >> (i % 32)) & 1) != 0;
+    /// <summary>Box <paramref name="i"/> is down in the frame (30 boxes per word of <see cref="RallyFrame.Ib"/>).</summary>
+    private static bool Down(RallyFrame f, int i) => f.Ib is { } w && i / 30 < w.Length && ((w[i / 30] >> (i % 30)) & 1) != 0;
 
     [Fact]
     public void A_snowball_hits_the_kart_ahead_and_spins_it_out()

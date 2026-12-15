@@ -99,4 +99,71 @@ public partial class JingleRally
         }
         return false;
     }
+
+    // ---------------- lining up for a box ----------------
+    // A box is taken only when the kart's body touches it, so a bot with a free item slot bends its line through the box of the next row that
+    // lies nearest its own line (the lane it drives, its passes and strips included), one that will be back by the time it gets there, and
+    // preferably not in a slow patch or out by the road edge. The shift eases in over the last 45 m before the row and out after it.
+
+    /// <summary>Once per tick: the row and shift this bot lines up for (none when items are off, both slots are full or no row is near).</summary>
+    private void BoxAimPlan(int i, Kart k)
+    {
+        k.BotBoxM = null;
+        if (!ItemsOn || _boxRows.Length == 0 || DebugPlainBots) return;
+        var q = _ki[i];
+        if (q.Item[0] >= 0 && q.Item[1] >= 0) return;
+        var m = k.M; float s = k.Tp.S;
+        int row = -1; float ahead = BoxAimReach;
+        for (int r = 0; r < _boxRows.Length; r++)
+        {
+            if (_boxRows[r].Piece != m.PieceIndex) continue;
+            float a = RelAhead(m, _boxRows[r].S, s);
+            if (a > 1.5f && a < ahead) { ahead = a; row = r; }
+        }
+        if (row < 0) return;
+        var (_, rs, first, count) = _boxRows[row];
+        var c = m.PositionAt(rs, 0f);
+        var (px, pz) = BotLinePointRaw(k, m, rs);
+        float plan = (px - c.X) * -c.Tz + (pz - c.Z) * c.Tx;          // the bot's planned offset at the row (+ right)
+        var band = m.LineBand(rs);
+        int eta = (int)(ahead / MathF.Max(Speed(k), 6f) * Hz);
+        float best = float.NaN, cost = float.MaxValue;
+        for (int b = first; b < first + count; b++)
+        {
+            if (_boxReady[b] > TickNo + eta) continue;                 // still down when the kart gets there
+            float d = _boxSd[b].D, cst = MathF.Abs(d - plan);
+            if (d < band.Lo - 0.6f || d > band.Hi + 0.6f) cst += 2.5f;   // out by the edge, where the lanes do not go
+            if (InSlowPatch(m, rs, d, c.Half)) cst += 3f;
+            if (cst < cost) { cost = cst; best = d; }
+        }
+        if (float.IsNaN(best) || MathF.Abs(best - plan) > 4.5f) return;
+        float w = ahead <= 12f ? 1f : 1f - (ahead - 12f) / (BoxAimReach - 12f);
+        k.BotBoxM = m; k.BotBoxS = rs; k.BotBoxShift = (best - plan) * w * w * (3f - 2f * w);
+    }
+
+    /// <summary>How far ahead (m) a bot starts lining up for a row of boxes.</summary>
+    private const float BoxAimReach = 45f;
+
+    /// <summary>A point of the bot's line moved sideways toward the box it lines up for (fully up to 6 m past the row, then easing back over 25 m).</summary>
+    private (float X, float Z) BoxNudge(Kart k, RallyTrackModel m, float s, (float X, float Z) p)
+    {
+        if (k.BotBoxM != m) return p;
+        float past = RelAhead(m, s, k.BotBoxS);
+        float w = past <= 6f ? 1f : MathF.Max(0f, 1f - (past - 6f) / 25f);
+        if (w <= 0f) return p;
+        var c = m.PositionAt(s, 0f);
+        float nx = -c.Tz, nz = c.Tx;
+        float off = (p.X - c.X) * nx + (p.Z - c.Z) * nz, lim = c.Half - 1.1f;
+        float to = Math.Clamp(off + k.BotBoxShift * w, -lim, lim) - off;
+        return (p.X + nx * to, p.Z + nz * to);
+    }
+
+    /// <summary>A slow patch (slow strip or a slow surface zone) covers lateral offset <paramref name="d"/> within 4 m of <paramref name="s"/>.</summary>
+    private bool InSlowPatch(RallyTrackModel m, float s, float d, float half)
+    {
+        float lat = d / MathF.Max(half, 0.01f);
+        foreach (var e in StripsOf(m))
+            if (!e.Boost && RelAhead(m, e.S0, s) < 4f && RelAhead(m, e.S1, s) > -4f && lat >= e.LatMin - 0.1f && lat <= e.LatMax + 0.1f) return true;
+        return false;
+    }
 }
