@@ -601,7 +601,7 @@ public partial class PopView
             var pose = _pipRigs.Compute(rin, dt);
             var cp = ClearCamera(new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z), new Vector3(sub.Pos.X, sub.Pos.Y + 1.2f, sub.Pos.Z));
             _pipCam.Fov = pose.Fov;
-            _pipCam.LookAtFromPosition(_scene.KeepOutOfTree(KeepInGlobe(cp)), new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), up);
+            _pipCam.LookAtFromPosition(LensUp(_scene.KeepOutOfTree(KeepInGlobe(cp))), new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), up);
         }
     }
 
