@@ -287,6 +287,18 @@ public sealed partial class RallyTrackScene
                     mesh.Quad(t0, c0, c1, t1, vc.Darkened(0.04f), false, outward);
                     e0 = lim0 + 0.45f; e1 = lim1 + 0.45f;
                     if (sec.VergeGround == "frozen") mesh.Quad(c0, c0 - up * 0.6f, c1 - up * 0.6f, c1, new Color("9FD4F2"), false, outward);
+                    // the snow skirt: where the terrain falls away from a raised edge (an embankment on a ridge), the cornice continues down into the
+                    // snow instead of leaving the gingerbread slab and a slit of sky under the road (RallyTerrainField.SkirtBottom; the 4 m terrain
+                    // mesh is met at its own drawn height, so no graphics setting opens a gap)
+                    float slab0 = c0.Y - (slab - 0.55f), slab1 = c1.Y - (slab - 0.55f);
+                    var out0 = P(m, s0, side * (lim0 + 0.85f)); var out1 = P(m, s1, side * (lim1 + 0.85f));
+                    if (Terrain.Field.SkirtEdge(out0.X, out0.Z, slab0, out1.X, out1.Z, slab1, out float b0, out float b1))
+                    {
+                        var k0 = new Vector3(out0.X, b0, out0.Z); var k1 = new Vector3(out1.X, b1, out1.Z);
+                        var sc = sec.VergeGround == "rock" ? vc.Darkened(0.12f) : vc.Darkened(0.07f);
+                        mesh.Quad(c0, k0, k1, c1, sc, false, outward);
+                        SkirtQuads++;
+                    }
                 }
                 else if (edge is RallyEdge.Wall or RallyEdge.Shoulder) { LegacyWall(m, s0, s1, h0, h1, side, edge, sec, i); }
                 if (side < 0) { outerL = e0; oL1 = e1; } else { outerR = e0; oR1 = e1; }
@@ -337,6 +349,9 @@ public sealed partial class RallyTrackScene
     }
 
     // ------------------------------------------------------------------ pylons under raised roads
+
+    /// <summary>Segment sides whose drop under the cornice is closed by a snow skirt (diagnostic).</summary>
+    public int SkirtQuads { get; private set; }
 
     /// <summary>Support columns built under bridges (crossings and spans); raised road elsewhere sits on a snow embankment.</summary>
     public int SupportCount { get; private set; }
