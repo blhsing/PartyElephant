@@ -120,6 +120,12 @@ The 18 placements below are in the JSON as `boostStrip` (mult 1.3, 1.25 within 6
 | main | 165.9 | 166.6 | −0.05 | 0.65 | speed-up | Into the parade avenue. |
 | main | 189.6 | 190.3 | −0.45 | 0.25 | speed-up | Past the windmill toward the elf. |
 
+## Item boxes
+
+Twenty rows on the main loop (u 6.2, 14, 21, 32, 39, 45, 51, 62, 72, 80, 88.5, 93, 100, 107 and six in Critter Country) span the road: six boxes across (lateral ±0.15, ±0.45, ±0.75) where the road is 17 m or wider, five (0, ±0.36, ±0.72) where it is narrower (four under 13 m), at the centres of equal lanes over 90 % of the width. A box is taken only when the kart's body touches it (`KartTouch.Footprint`, 0.5 m), so a row is a line to pick: on the 21.6 m start straight a kart can still slip between two boxes. Each shortcut keeps its single risky box. A bot with a free item slot bends its line through the box of the next row nearest its own line (one that is back by the time it arrives, preferably not in a slow patch or out by the edge), easing in over the last 45 m (`JingleRallyBots.Items.cs`).
+
+Measured (`rally_check sim santa-workshop-run 3 8`, items on, seed 108), three across before, six across after: item pickups per kart-lap Easy 8.4 → 12.8, Normal 8.1 → 11.4, Hard 9.5 → 12.7, Expert 9.5 → 12.9; rows passed with a free slot that gave an item 48 → 82 %, 56 → 87 %, 53 → 84 %, 56 → 80 % (the misses are boxes a kart just ahead took). A lone bot takes a box from every row it passes with a free slot (19 of 19 Easy, 20 of 20 Normal; 81 % for Easy without lining up). More items in play mean more item hits: 0.29 to 0.38 falls per kart-lap against 0.08 to 0.25 before (with items off the bots fall 0 to 0.08 times per kart-lap, as before).
+
 ## Race check
 
 Validator: clean for the track and the mirror (`dotnet run -c Release --project tools/rally_check -- check santa-workshop-run`). Bots of every skill finish all three laps at 1 and 12 karts (`sim santa-workshop-run 3 1,12`); critter hits and dodges are counted. The table is a driving check with items and talents off (`RALLY_ITEMS=0 RALLY_TALENTS=0` for `rally_check sim`). With them on, every kart still finishes, but item hits all round the lap add falls and stalls in the 12-kart packs (0.17 to 0.42 falls per kart-lap against 0 to 0.06), and lap times stay within a few seconds.

@@ -221,6 +221,8 @@ public partial class JingleRally : SimBase, IKartGround
         public RallyBotTraits Pers;
         public float BotLat, BotMistakeOff, BotCommit = 0.8f; public bool BotDodge, BotYield;     // BotCommit: share of the way from the racing line to its own lane
         public int BotBehind, BotPassTicks, BotPassWho, BotPassSide, BotMistake, BotMistakeKind;
+        /// <summary>The item box row a bot with a free slot is lining up for (piece, arc length; null when none) and its sideways shift there.</summary>
+        public RallyTrackModel? BotBoxM; public float BotBoxS, BotBoxShift;
         /// <summary>Roll, pitch, contact yaw and tumbling (shared with Jingle Pop).</summary>
         // talents (JingleRally.Talents.cs)
         public int Talent, TalentCd, Paint, RamTicks, Love, HugBy = -1, Wobble, HugKnockCd, Soot, ShoveCd, TowTicks, TowTarget = -1, TowedBy = -1;

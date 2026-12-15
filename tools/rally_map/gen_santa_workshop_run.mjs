@@ -244,8 +244,12 @@ extResp.push(Math.round(ud(EXTW.d-12)*100)/100)
 for(const [id,f] of [['bells',.3],['sweep',.2],['ridge',.85],['parade',.25],['workshop',.3],['lastlight',.15]])extBoxes.push(su(id,f))
 t.checkpoints=gates([1,8,10.6,17,20.9,36.05,41,46,50,65,70,76,78.7,89.3,90,94,97.6,108.6,...extGates])
 t.respawns=gates([5.5,10,17,23,29,35,41,48,54,60,66,71,75,79,84,89,93,98,104,109,...extResp])
+// A row of boxes spans the road: six across (five where the road is under 17 m, four under 13 m), evenly spaced at the centres of equal
+// lanes over 90 % of the width. A box is taken only when the kart's body touches it, so a row is a line to pick, not a sweep.
+const widthAtU=u=>{const i=Math.floor(u)%P.length,j=(i+1)%P.length,f=u-Math.floor(u);return P[i].w+(P[j].w-P[i].w)*f}
 for(const u of [6.2,14,21,32,39,45,51,62,72,80,88.5,93,100,107,...extBoxes]){
- for(const lateral of [-.57,0,.57])t.itemBoxes.push({u,lateral,risky:false})
+ const w=widthAtU(u),n=w>=17?6:w>=13?5:4
+ for(let j=0;j<n;j++)t.itemBoxes.push({u,lateral:Math.round(.9*(-1+(2*j+1)/n)*1000)/1000,risky:false})
 }
 // Critter Country: the beings (elements of the critter kinds, docs/RALLY_TRACK.md "Critters"), patches and strips
 crit('reindeerCrossing','herd',su('bells',.62),{count:3,period:11,warn:1.6,speed:5.5,phase:.1})

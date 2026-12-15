@@ -53,6 +53,7 @@ public partial class JingleRally
         var tp = k.Tp;
         DecideRoutes(i, k, skill, level);
         PlanLane(i, k, level, skill, rng);
+        BoxAimPlan(i, k);
         // slid into the mouth of a shortcut it did not choose (decks lying level side by side): it aims back at the main line (AimOnPlan), so it
         // also steers and paces by the main road's curves, not by the shortcut's, which bend away from it
         // (once nearer the shortcut's line than the main road's it takes the shortcut after all: cutting back across the gap at speed meets the rock
