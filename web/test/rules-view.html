@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>rules sheet over a drive screen (phone)</title>
+<!-- Dev harness (web/test/models-serve.mjs; checked by web/test/rules-sheet-test.mjs): the rules sheet (screens-game.js openRules) over the
+     real drive screen of a minigame (Jingle Pop: popscreen.js makePop, Jingle Rally: rallyscreen.js makeDrive, the others: the play screen),
+     in the practice phase, as the phone opens it on its own. No game and no server.
+     ?game=pop|rally|sizzle|glide|trapdoor|bumper  ?lang=en|zh-TW
+     window.__rules = { ready, sheet() (the open sheet's element or null), screen }. -->
+<link rel="stylesheet" href="/css/app.css">
+<body>
+<header id="hdr" class="hdr plain"></header>
+<main id="screen"></main>
+<div id="pause" class="veil pause" hidden></div>
+<div id="link" class="veil link" hidden></div>
+<div id="sheets"></div>
+<div id="flash" aria-hidden="true"></div>
+<div id="confetti" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module">
+globalThis.__peShots = true;
+const q = new URLSearchParams(location.search);
+const R = (globalThis.__rules = { ready: false, sheet: () => document.querySelector('#sheets .sheet-wrap') });
+const base = await import('/js/base.js');
+await base.loadI18n(); base.setLang(q.get('lang') || 'en');
+// a fresh player: the rules were never seen
+base.savePrefs({ seenRules: {} });
+const { S } = await import('/js/store.js');
+const id = q.get('game') || 'pop';
+const CONTROLS = { pop: 'Drive', rally: 'Drive', sizzle: 'Tilt', glide: 'Tilt', trapdoor: 'PanFlick', bumper: 'StickDash' };
+const NAMES = { pop: ['Jingle Pop', '叮噹泡泡'], rally: ['Jingle Rally', '叮噹拉力賽'], sizzle: ['Sizzle Cube', '滋滋方塊'], glide: ['Glide Academy', '滑翔學院'], trapdoor: ['Trapdoor Twirl', '活板門'], bumper: ['Bumper Bash', '碰碰球'] };
+const mg = { id, nameEn: NAMES[id][0], nameZh: NAMES[id][1], controls: CONTROLS[id] || 'Stick', rulesKey: `mg.${id}.rules` };
+const me = { id: 1, name: 'Ada', avatarId: 'f-cute-03', slot: 0, joinSeq: 0, playing: true, left: false, paint: 4, talent: 'sugarRush', car: 'dasher', ready: false };
+S.playerId = 1; S.registered = true; S.welcomed = true; S.phase = 'practice'; S.you = me; S.link = 'direct';
+S.st = { phase: 'practice', round: 1, rounds: 4, playing: true, minigame: mg, players: [me], phaseEndsIn: null };
+const game = await import('/js/screens-game.js');
+const scr = game.playScreen ? game.playScreen() : null;
+document.getElementById('screen').replaceChildren(scr.el);
+document.body.dataset.screen = 'play';
+scr.update();
+R.screen = scr;
+setInterval(() => { try { scr.update(); } catch (e) { console.error(e); } }, 100);
+R.ready = true;
+</script>
+</body>
+</html>

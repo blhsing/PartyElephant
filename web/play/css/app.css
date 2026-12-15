@@ -315,8 +315,8 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .play-top { flex: none; display: flex; align-items: center; gap: 9px; min-height: 44px; }
 .mg-badge { flex: none; width: 44px; height: 44px; border-radius: 50%; border: var(--bw) solid var(--ink); background: var(--gold); display: grid; place-items: center; }
 .mg-badge .ic { width: 30px; height: 30px; }
-.mg-badge3d { flex: none; width: 44px; height: 44px; filter: drop-shadow(0 1.5px 1.5px rgba(41, 26, 64, .25)); }
-.rules-badge { flex: none; width: 56px; height: 56px; filter: drop-shadow(0 2px 2px rgba(41, 26, 64, .25)); }
+.ic3d.mg-badge3d { flex: none; width: 44px; height: 44px; filter: drop-shadow(0 1.5px 1.5px rgba(41, 26, 64, .25)); }
+.ic3d.rules-badge { flex: none; width: 56px; height: 56px; filter: drop-shadow(0 2px 2px rgba(41, 26, 64, .25)); }
 .mg-badge.sizzle { background: #FF9A5A; } .mg-badge.glide { background: #8FD0FF; } .mg-badge.trapdoor { background: #B79CFA; } .mg-badge.bumper { background: var(--gold); }
 .mg-title { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
 .mg-title b { font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -426,7 +426,7 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 
 /* ---------- rules sheet ---------- */
 .rules-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.rules-head .toy { font-size: 29px; flex-wrap: wrap; }
+.rules-head .toy { font-size: 29px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
 .rules-text { font-size: 17px; line-height: 1.45; }
 .howto { background: var(--frost); border: 2.5px solid var(--ink); border-radius: 14px; padding: 10px 12px; font-size: 16px; line-height: 1.4; }
 .howto b { display: block; font-size: 14px; color: var(--ice-d); margin-bottom: 2px; }
@@ -580,7 +580,9 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .viewer-foot .dots-steal i.on { background: var(--grape); }
 
 /* ---------- sheets ---------- */
-#sheets { position: relative; z-index: 60; }
+#sheets { position: relative; z-index: 60; pointer-events: none; }
+/* an empty #sheets must never catch taps: on the turned drive screens (html.rot90 / rot270 below) it is a fixed full-screen box */
+#sheets > * { pointer-events: auto; }
 .sheet-wrap { position: fixed; inset: 0; display: flex; align-items: flex-end; background: rgba(46, 38, 86, .55); animation: fade 160ms ease-out; }
 .sheet-wrap.out { opacity: 0; transition: opacity 160ms ease-in; }
 .sheet { position: relative; width: 100%; max-height: calc(100dvh - var(--sat) - 34px); margin: 0; display: flex; flex-direction: column; background: var(--cream); border: var(--bw) solid var(--ink); border-bottom: 0; border-radius: 28px 28px 0 0; padding: 0; animation: sheet-in 300ms var(--pop); box-shadow: none; }
@@ -588,7 +590,8 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .sheet-wrap.out .sheet { transform: translateY(40%); transition: transform 160ms ease-in; }
 .sheet .tab { top: -19px; left: 20px; height: 38px; line-height: 31px; font-size: 18px; }
 .sheet-x { position: absolute; right: 12px; top: -22px; z-index: 2; }
-.sheet-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 30px 16px calc(var(--sab) + 18px); display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
+.sheet { min-width: 0; max-width: 100%; }
+.sheet-body { overflow-y: auto; overflow-x: hidden; min-width: 0; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 30px 16px calc(var(--sab) + 18px); display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
 .sheet-text { font-size: 17.5px; font-weight: 600; text-align: center; line-height: 1.4; }
 .sheet-icon { display: grid; place-items: center; }
 .sheet-icon .ic { width: 76px; height: 76px; }
@@ -950,7 +953,7 @@ html.drive-on .veil { top: 0; }
 .tal-disc > .ic3d { width: 91%; height: 91%; }
 .pk-tal-ic > .ic3d { width: 42px; height: 42px; }
 .pk-who-tal > .ic3d { width: 20px; height: 20px; }
-.pk-top > .pk-badge { flex: none; width: 44px; height: 44px; filter: drop-shadow(0 1.5px 1.5px rgba(41, 26, 64, .25)); }
+.pk-top > .ic3d.pk-badge { flex: none; width: 44px; height: 44px; filter: drop-shadow(0 1.5px 1.5px rgba(41, 26, 64, .25)); }
 .pk-sec.talents { scroll-margin-top: 52px; }
 .pk-talchip { display: inline-flex; align-items: center; gap: 5px; height: 34px; max-width: 58%; padding: 0 8px 0 3px; border-radius: 17px; border: 2px solid var(--ink); background: #fff; font-size: 14px; align-self: center; }
 .pk-talchip .tal-disc { width: 26px; height: 26px; border-width: 1.5px; }
