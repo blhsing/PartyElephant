@@ -78,8 +78,29 @@ public sealed class LooseBodies
     private static int Cell(float v) => (int)MathF.Floor(v / CellSize);
     private static long Key(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
 
-    /// <summary>Indices (ascending) of the bodies whose spot is within the reach (plus their size and 2 m) of the point.</summary>
-    public int[] Near(float x, float z) => _cells.TryGetValue(Key(Cell(x), Cell(z)), out var l) ? l : None;
+    private readonly List<int> _stray = new();          // ascending: bodies further than the reach (less 3 m) from their spots, which the grid may miss
+
+    /// <summary>Indices (ascending) of the bodies whose spot is within the reach (plus their size and 2 m) of the point, then any body that strayed
+    /// further than that from its spot (a rare few, until the game puts them back).</summary>
+    public int[] Near(float x, float z)
+    {
+        var g = _cells.TryGetValue(Key(Cell(x), Cell(z)), out var l) ? l : None;
+        if (_stray.Count == 0) return g;
+        var all = new List<int>(g);
+        foreach (int i in _stray) if (Array.BinarySearch(g, i) < 0) all.Add(i);
+        return all.ToArray();
+    }
+
+    /// <summary>Keeps the stray list up to date for body <paramref name="i"/> (after it moved or was placed).</summary>
+    public void Placed(int i)
+    {
+        var b = S[i]; var p = Spots[i];
+        float dx = b.X - p.X, dz = b.Z - p.Z, r = Reach - 3f;
+        bool far = dx * dx + dz * dz > r * r;
+        int at = _stray.BinarySearch(i);
+        if (far && at < 0) _stray.Insert(~at, i);
+        else if (!far && at >= 0) _stray.RemoveAt(at);
+    }
 
     public static float Toward0(float v, float d) => MathF.Abs(v) <= d ? 0f : v - MathF.Sign(v) * d;
 
@@ -129,6 +150,7 @@ public sealed class LooseBodies
         if (b.Awake) Sleep(i);
         b.X = p.X; b.Z = p.Z; b.Y = p.Y; b.Psi = p.Psi; b.Roll = 0f; b.Vx = b.Vz = b.W = 0f;
         b.Moved = false; b.Rest = 0; b.Calm = 0; b.Seg = -1;
+        Placed(i);
     }
 
     /// <summary>True when body <paramref name="i"/> rests within 5 cm and 0.02 rad of its spot.</summary>
@@ -161,6 +183,7 @@ public sealed class LooseBodies
             va = Toward0(va, mu * d.Along); vc = Toward0(vc, mu * d.Across);
             b.Vx = ax * va + rx * vc; b.Vz = az * va + rz * vc;
             b.W = Toward0(b.W, mu * d.Along * 1.5f / MathF.Max(0.3f, d.HalfLength + d.Radius));
+            Placed(i);
             if (b.Vx * b.Vx + b.Vz * b.Vz < SleepSpeed * SleepSpeed && MathF.Abs(b.W) < SleepSpin)
             {
                 if (++b.Calm >= calmMax) Sleep(i);
