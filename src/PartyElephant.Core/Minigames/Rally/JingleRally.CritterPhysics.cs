@@ -46,6 +46,8 @@ public partial class JingleRally
     }
 
     private CritterBodies[]? _cbod;
+    /// <summary>Seconds after its reaction by which a knocked being is home whatever happened (it is eased back onto its route after that).</summary>
+    public const float RecoverCap = 6f;
     /// <summary>A being thrown this hard (m/s) counts as knocked (a lighter touch only nudges it on its way).</summary>
     public const float KnockMin = 1.2f;
     private const float CritG = 22f;           // the sim's gravity (Gravity)
@@ -220,9 +222,11 @@ public partial class JingleRally
                 kn.Since += dt;
                 if (ph.Spring > 0f)
                 {
-                    // the bauble: a damped spring back onto its swing
-                    kn.Vx += (-ph.Spring * kn.Dx - 1.1f * kn.Vx) * dt; kn.Vz += (-ph.Spring * kn.Dz - 1.1f * kn.Vz) * dt;
+                    // the bauble: a damped spring back onto its swing (damping 2.4/s: a few wild swings, settled within about 3 s); after its
+                    // reaction the rest is eased out, so a slow wobble never keeps it off its swing (it rang on for 10 s with a weaker damping)
+                    kn.Vx += (-ph.Spring * kn.Dx - 2.4f * kn.Vx) * dt; kn.Vz += (-ph.Spring * kn.Dz - 2.4f * kn.Vz) * dt;
                     kn.Dx += kn.Vx * dt; kn.Dz += kn.Vz * dt;
+                    if (kn.Since > ph.React) { float k = MathF.Max(0f, 1f - 4f * dt); kn.Dx *= k; kn.Dz *= k; kn.Vx *= k; kn.Vz *= k; }
                     if (kn.Since > ph.React && kn.Dx * kn.Dx + kn.Dz * kn.Dz < 0.003f && kn.Vx * kn.Vx + kn.Vz * kn.Vz < 0.01f) Calm(kn);
                     continue;
                 }
@@ -258,6 +262,13 @@ public partial class JingleRally
                     float d = MathF.Sqrt(kn.Dx * kn.Dx + kn.Dz * kn.Dz), step = ph.WalkBack * dt;
                     if (d <= step) { kn.Dx = kn.Dz = 0f; if (kn.Tumble == 0f && kn.Dy == 0f) Calm(kn); }
                     else { kn.Dx -= kn.Dx / d * step; kn.Dz -= kn.Dz / d * step; }
+                }
+                // a being that has not made it back long after its reaction (pinned, or its way back blocked) is eased home over half a second
+                if (kn.Since > ph.React + RecoverCap)
+                {
+                    float k = MathF.Max(0f, 1f - 6f * dt);
+                    kn.Dx *= k; kn.Dz *= k; kn.Dy *= k; kn.Tumble *= k; kn.Vx = kn.Vz = kn.Vy = kn.Spin = 0f; kn.Back = true;
+                    if (kn.Dx * kn.Dx + kn.Dz * kn.Dz < 0.0025f) Calm(kn);
                 }
                 KeepOnGround(cb, b, kn);
             }
