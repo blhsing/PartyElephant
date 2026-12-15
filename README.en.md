@@ -195,14 +195,24 @@ the camera and the losers nearby grieve. In Glide Academy the camera swings roun
 
 **Round results and ranking**: placements and points earned, then the running total re-sorts with arrows for who
 moved up or down. Characters cheer, clap or slump. After the last round the screen is titled "Final ranking" and
-its button reads "To the podium".
+its button reads "To the podium". With the live hosts on, the two hosts trade a quick exchange here (the round's
+winner, then the standings: a lead change, a climber, a close race) that always ends before the countdown. The crowd
+stays silent on this screen.
 
 ![Round results](docs/media/en/tv-results.jpg)
 
 **Podium**: a 3D snowy island with the top three on gift-box steps, revealed one by one. The winner does a
-victory dance, and the last place cries comically.
+victory dance, and the last place cries comically. With the live hosts on, the podium waits for each reveal's
+build-up line; then one host reacts with the player's name and a stat (rounds won, a comeback, their best play or
+their points), and the hosts banter and celebrate at the end.
 
 ![Podium](docs/media/en/tv-podium.jpg)
+
+**Live hosts** (optional, host menu › Live hosts & party): two hosts commentate the whole party, every minigame
+included. They pace it like a real broadcast: only the big moments are called (the start, a lead change, a big crash,
+a fall or knock-out, the last lap, the winner, a great play), routine events are summed up now and then, there are
+real silences, quiet stretches are filled with banter between the two of them (a tip asked and answered, a joke,
+chat about the game or the standings), and they take even turns, the other host answering.
 
 ## The phone controller
 
@@ -254,7 +264,11 @@ the nearest rivals and Santa's sleigh overhead, and it predicts your kart's move
 over Wi-Fi. The HUD shows your place, lap or balloons, speed and the boost meter, your two item slots and your talent,
 all with the same 3D-rendered icons as the TV. In Jingle Rally the phone draws the items, the critters and the loose
 props in step with the TV, and on High and Standard the scenery is textured: the TV's rolling terrain with mountains,
-a sky for the time of day and the roadside props. In Jingle Pop it also shows status chips (shield, mirror, holly,
+a sky for the time of day and the roadside props. Jingle Pop's arena is textured as well on High, Standard and Low
+(lighter copies of the TV's models, the same ground textures, a panorama of the TV's backdrop, the gingerbread
+house on the hill). In Jingle Rally the phone shows the TV's turbo plume in the colour of its source; in both games
+the items move as on the TV (the robin's and the owl's wings beat, the jack-in-the-box springs up and bobs, the
+Golden Bell swings, the prank present hops and wiggles) and the karts cast soft round shadows. In Jingle Pop it also shows status chips (shield, mirror, holly,
 invulnerable), a radar ring with the rivals' bearing and balloons, the closing-zone timer, and banners for item hits,
 the blizzard and Santa's presents. When you are knocked
 out you keep playing as a gremlin. After the race the phone follows the winner's victory lap. On every graphics level
@@ -264,7 +278,7 @@ Low models too. Basic draws boxy karts with blob drivers.
 
 <p align="center">
   <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone: the 3D chase view on the textured road beside a frozen lake, a rival and a rolling snowball just ahead, an item box on the road, name labels, the talent and two item slots with their 3D icons (Tow Hook, Golden Bell, Mistletoe Magnet)">
-  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone: rivals with their balloons and balloon dots close ahead, the radar ring, the closing-zone timer, the train and item boxes, and the talent and item slots with their 3D icons">
+  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone in the textured arena: a snow bank and a big stack of wrapped gifts, rivals with their balloons and balloon dots ahead, the radar ring, the closing-zone timer, an item box, and the talent and item slots with their 3D icons">
 </p>
 
 In Jingle Rally the phone draws the same critters and items as the TV (from the phone test pages in `web/test/`):
@@ -293,7 +307,7 @@ Item effects on the phone, from the Jingle Pop item harness (`web/test/pop-items
 
 | Snowball orbit | Cocoa Turbo boost |
 |---|---|
-| ![Three snowballs circling a kart beside the train track](docs/media/phone-item-snowball.jpg) | ![A kart with the orange Cocoa Turbo flame behind it, chasing two rivals](docs/media/phone-item-boost.jpg) |
+| ![Three snowballs circling a kart, with the textured Christmas tree and a brick cottage behind](docs/media/phone-item-snowball.jpg) | ![A kart with the orange Cocoa Turbo flame behind it, a rival beside it and gift walls behind](docs/media/phone-item-boost.jpg) |
 | **Bauble Shield** | **Holly Wreath** |
 | ![A blue bauble shield bubble around a kart, with snowballs orbiting](docs/media/phone-item-shield.jpg) | ![The green holly wreath ring on the ground around a kart](docs/media/phone-item-wreath.jpg) |
 
@@ -396,7 +410,7 @@ Players rank in reverse order of falling off.
 
 A 3D kart race for up to 36 players, two to five laps (three by default) of **Santa's Workshop Run** or **Toyland
 Circuit**, by day, by night or as a sunset run, sometimes mirrored. There are six festive cars with different speed, acceleration,
-grip, weight and drift (players drive the all-round Dasher for now; the bots use all six), each driven by the player's
+grip, weight and drift (every player picks one before practice, see "Kart pick and talents" below; the bots have their own), each driven by the player's
 own character, who leans into the turns and cheers or sulks with the race. Drift through
 corners for a boost, take the boost pads and the jumps, and stay on the road: there are no guard rails, the snowy verge
 is slow, and a kart that drives off the edge or into a ravine is carried back by an elf. Whoever finishes first starts
@@ -438,8 +452,11 @@ Run, so picking a line is part of the race. The item boxes stand in rows of five
   the yeti rearing up). They are rigged, textured models that walk, wind up and react, and they are real bodies: a
   kart, an item or another critter knocks them about by weight, and they tumble with a comic hit reaction (hats and
   rifles fly off, the snowman loses his head, the elf's present its lid, with dizzy stars, feathers and confetti)
-  before they pick themselves up and walk back to their route. Hitting
-  one still spins the kart, and the yeti's snow slows it. Bots dodge them, worse the lower their skill, and the phone
+  before they pick themselves up and walk back to their route. The snowman, the elf and the yeti stand their ground
+  as solid bodies: the snowman (six karts' weight) and the yeti (eight) throw a kart back or turn it round them, though
+  a hard hit still knocks the snowman's head off, and a kart bowls the light elf flat. The bauble gate's posts, the
+  yeti's boulder and the elf's present pile are solid too, so nothing a kart can reach is a ghost. Running
+  into a reindeer, a penguin or a toy soldier spins the kart, and the yeti's snow slows it. Bots dodge them, worse the lower their skill, and the phone
   shows them in step with the TV.
 
 | A kart shoves the fallen log | Reindeer knocked aside | Toy soldiers bowled over |
@@ -501,10 +518,17 @@ broadcast.
 
 ![Jingle Pop: the chase cam on karts with their balloons by the train track, item boxes and a boost strip; on the left the balloon list, which is the ranking, with the gremlins at the bottom; on the right the snow-globe radar with every driver's initials badge](docs/media/en/pop-battle.jpg)
 
-A balloon battle on the same karts, in an outdoor winter arena late on a winter afternoon: a hill with ramps, ice
+A balloon battle on the same karts, in an outdoor winter arena late on a winter afternoon: a hill with ramps crowned
+by a **gingerbread house** (a round gingerbread cottage built into the crest, with piped icing, sugar-glass windows,
+a candy-cane doorway and a smoking chimney; karts drive on its roof), ice
 patches, a turning **carousel** round a giant Christmas tree, a **train** circling on its track, gift stacks, snowmen
 and cottages, with snowy peaks and a lit village beyond. The arena grows with the number of players (three rings for
-up to 8, 20 and 36). Every kart carries **three balloons** (four at most).
+up to 8, 20 and 36; the gingerbread house's roof is part of the arena from nine players up). Every kart carries **three
+balloons** (four at most).
+
+![The gingerbread house on Pop's hill: a round gingerbread cottage set into the snowy crest, with lit sugar-glass windows, piped icing, a candy-cane doorway, a chimney and an item box on its iced roof; the train passes on the left](docs/media/pop-house.jpg)
+
+*The gingerbread house on the hill, from the arena review scene (no karts).*
 
 - **Throwing is how you pop.** The most common item is a single **Snowball**: about a third of all gift boxes. Tap
   it to throw it forward (hold the brake to throw it backward at a chaser); a light aim assist bends it toward a
@@ -586,18 +610,28 @@ their split-screen cell, soot darkens the picture, a hug glows pink with hearts 
 
 ### Kart pick and talents (Jingle Rally and Jingle Pop)
 
-Before the practice of either kart game, every phone shows a **kart pick**: choose your kart's colour (every player's
-colour is unique; colours others have taken are crossed out) and one of six talents, then tap Ready. The phone shows
-your own kart in real-time 3D, repainted as you pick (a rendered picture on a phone without WebGL). The TV shows a
-card for every player with their real 3D race car in the colour they chose, their talent and whether they are
-ready. Practice starts when everyone is ready, after 40 seconds, or when the host
-starts it; anyone who does not choose keeps the colour and talent they were given, and the picks carry over to the next
-round. Press the talent button to use it; it then recharges for 40 seconds.
+Before the practice of either kart game, every phone shows a **kart pick**: choose your car, its colour (every
+player's colour is unique; colours others have taken are crossed out) and one of six talents, then tap Ready.
 
-![The kart pick on the TV: a card per player with their avatar, their real 3D race car in the colour they picked, their talent and a tick once they are ready; the talents with their 3D icons on the right, Ready 8 / 12 and Start now at the bottom](docs/media/en/tv-pick.jpg)
+- **The car.** Six cars, shown as thumbnails in your paint: the all-round Dasher, the Gingersnap, the Snowplow, the
+  Comet Sled, the Wind-Up and the Big Stocking. The chosen car's card shows its name, the car itself in real-time 3D
+  (a rendered picture on a phone without WebGL), six bars (speed, acceleration, handling, weight, drift and
+  off-road, with a tick at the Dasher's level), any special trait (better or worse grip on ice, higher jumps) and its
+  pros and cons in words. Everything on the card comes from the numbers the physics uses, separately for Jingle Rally
+  and Jingle Pop, and the pros and cons are its biggest gains and losses against the Dasher. Your car races in both
+  kart games and stays yours for the rest of the session.
+- **The TV** shows a card for every player with their real 3D car in the colour they chose, the car's name, their
+  talent and whether they are ready; when there is room on the card it adds the car's top gain and loss
+  ("+ Speed  - Ice"). A car that is changed hops on its card.
+
+Practice starts when everyone is ready, after 40 seconds, or when the host starts it; anyone who does not choose
+keeps the car, colour and talent they were given, and the picks carry over to the next round. Press the talent button
+to use it; it then recharges for 40 seconds.
+
+![The kart pick on the TV: a card per player with their avatar, their real 3D car in the colour they picked with its name (Comet Sled, Wind-Up, Snowplow, Gingersnap, Dasher, Big Stocking), their talent and a tick once they are ready; the talents with their 3D icons on the right, Ready 8 / 12 and Start now at the bottom](docs/media/en/tv-pick.jpg)
 
 <p align="center">
-  <img src="docs/media/en/phone-pick.jpg" width="260" alt="The kart pick on the phone: the player's own kart in live 3D above the colour grid (taken colours crossed out), the chosen talent, the countdown and the Ready button">
+  <img src="docs/media/en/phone-pick.jpg" width="260" alt="The kart pick on the phone: the six car thumbnails and the chosen car's card, the Snowplow in live 3D with its six stat bars (weight and off-road at 5) and its pros (heavy, shoves rivals; barely slows on snow) and cons (low top speed, slow off the line), then the colour grid and the Ready button">
 </p>
 
 | Talent | In Jingle Pop | In Jingle Rally | Recharge |
