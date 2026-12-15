@@ -83,7 +83,7 @@ public partial class SplitScreenGrid : Control
             // cell (with a 1920×1080 canvas on a bigger screen a stretched cell was rendered small and blown up: blurry)
             var c = new SubViewportContainer { Stretch = false, MouseFilter = MouseFilterEnum.Ignore };
             c.AddChild(vp);
-            var overlay = new Control { MouseFilter = MouseFilterEnum.Ignore };
+            var overlay = new Control { MouseFilter = MouseFilterEnum.Ignore, ClipContents = true };   // clip: a name tag near the edge must not spill into the next cell or the empty space
             AddChild(c);
             AddChild(overlay);
             _containers.Add(c);
