@@ -53,6 +53,7 @@ public partial class JingleRally
             return;
         }
         float kvx = k.Vx, kvz = k.Vz;
+        bool hitNow = false;
         Span<CritterBody> bodies = stackalloc CritterBody[8];
         int n = RallyCritters.Bodies(c, _t, bodies);
         for (int b = 0; b < n; b++)
@@ -62,7 +63,7 @@ public partial class JingleRally
             float dx = k.X - body.X, dz = k.Z - body.Z, r = body.R + KartRadius, d2 = dx * dx + dz * dz;
             if (d2 < r * r)
             {
-                if (k.HazardCd == 0 && k.State == KS.Racing && !k.B.Tumbling) CritterHit(i, k, e, body, dx, dz);
+                if (k.HazardCd == 0 && k.State == KS.Racing && !k.B.Tumbling) { CritterHit(i, k, e, body, dx, dz); hitNow = true; }
                 ck.Near = null;
                 break;
             }
@@ -70,7 +71,7 @@ public partial class JingleRally
             if (d2 < rn * rn && k.HazardCd == 0 && ck.Near is null) ck.Near = e;
         }
         // the kart pushes (and may knock) the beings it touches, by its mass and its speed before the hit (JingleRally.CritterPhysics.cs)
-        PushByKart(i, k, e, above, kvx, kvz);
+        PushByKart(i, k, e, above, kvx, kvz, hitNow);
     }
 
     /// <summary>The share of its speed a kart keeps when a critter or a hazard hits it: a heavy kart (the Snowplow) shoulders through and keeps

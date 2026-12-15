@@ -31,7 +31,7 @@ const MIRRORED_VALUE_KEYS = ['side', 'baseAngle', 'omega', 'cross', 'swing0'];
  *  JSON carries them as [kind, variant, x, y, z, r, top, height, yaw]. Kinds: 0 fir, 1 small fir, 2 candy-cane tree, 3 lamp post, 4 lantern, 5 banner
  *  pole, 6 snowman, 7 present pile, 8 present (now a loose prop: rallyloose.js), 9 a landmark's trunk, 10 an arm's hub post, 11 one circle of a
  *  split-rail fence bay (variant 0..4 along it, 2 the middle), 12 a trail marker pole. */
-export const OBSTACLE_KINDS = ['fir', 'smallFir', 'candyCane', 'lampPost', 'lantern', 'bannerPole', 'snowman', 'giftPile', 'present', 'landmarkTrunk', 'elementPost', 'trailFence', 'trailMarker'];
+export const OBSTACLE_KINDS = ['fir', 'smallFir', 'candyCane', 'lampPost', 'lantern', 'bannerPole', 'snowman', 'giftPile', 'present', 'landmarkTrunk', 'elementPost', 'trailFence', 'trailMarker', 'critterFixture'];
 export const OBSTACLE_CELL = 8, OBSTACLE_BELOW = 1;
 export class Obstacles {
   constructor(list) {

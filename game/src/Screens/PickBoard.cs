@@ -31,6 +31,8 @@ public partial class PickBoard : Control
     private readonly List<int> _order = new();
     private double _t, _animUntil;
     private bool _first = true;
+    /// <summary>The kart game of the pick ("rally" or "pop"): the car sheets differ (Rally's own speed tables and scales).</summary>
+    private string _game = "rally";
     private Vector2 _cell;
     private int _cols = 1;
     public float Gap { get; set; } = 14;
@@ -59,6 +61,7 @@ public partial class PickBoard : Control
     public void Sync(SessionView s, IEnumerable<PlayerView> players)
     {
         var slots = Players.Slots(s);
+        _game = s.Minigame?.Id == "pop" ? "pop" : "rally";
         NewlyReady = 0;
         var list = players.ToList();
         foreach (var gone in _cards.Keys.Where(id => list.All(p => p.Id != id)).ToList()) _cards.Remove(gone);
@@ -186,11 +189,15 @@ public partial class PickBoard : Control
         var font = Fonts.Bold;
         var kart = new Rect2();
 
+        var car = RallyCars.Get(c.P.Car);
+        string carName = I18n.IsZh ? car.NameZh : car.NameEn;
         float a; Vector2 ap;
+        float talentRow = Mathf.Clamp(h * 0.22f, 34, 50);
         if (!compact)
         {
-            a = Math.Min(h - 2 * pad, w * 0.34f);
-            ap = o + new Vector2(pad, (h - a) / 2);
+            // the avatar column: the portrait with the talent under it (the right column is the player's and the car's)
+            a = Math.Min(w * 0.34f, h - 2 * pad - talentRow - 4);
+            ap = o + new Vector2(pad, pad);
         }
         else
         {
@@ -212,18 +219,29 @@ public partial class PickBoard : Control
             DrawString(font, new Vector2(x0, ny), c.P.Name, HorizontalAlignment.Left, rw - bub * 0.5f, fs, Pal.Ink);
             float nameW = Math.Min(font.GetStringSize(c.P.Name, HorizontalAlignment.Left, -1, fs).X, rw - bub * 0.5f);
             Swatch(c.Paint, new Vector2(x0 + nameW + 8, ny - font.GetAscent(fs) * 0.36f), h, x0 + rw - bub * 0.5f);
-            // talent (bottom): disc and its name
-            float tr = Mathf.Clamp(h * 0.11f, 16, 30);
-            float ty = o.Y + h - pad - tr;
-            var tc = new Vector2(x0 + tr, ty);
-            TalentArt.Disc(this, c.Talent, tc, tr);
-            int tfs = (int)Mathf.Clamp(h * 0.12f, 24, 32);
+            // talent under the avatar: its disc and its name (the disc alone when the name does not fit at 15 px)
+            float tr = Mathf.Clamp(talentRow * 0.36f, 13, 18);
+            float ty = ap.Y + a + 4 + talentRow / 2;
             string tn = TalentArt.Name(c.Talent);
-            float tx = tc.X + tr + 8, tw = o.X + w - pad - tx;
-            int tf = Kit.FitSize(tn, tfs, tw, font, 0.75f);
-            DrawString(font, new Vector2(tx, ty + (font.GetAscent(tf) - font.GetDescent(tf)) / 2), tn, HorizontalAlignment.Left, tw, tf, TalentArt.ColorOf(c.Talent).Darkened(0.35f));
-            // the kart between them (PickKarts draws it in 3D over the card)
-            float ky0 = ny + pad * 0.4f, ky1 = ty - tr - pad * 0.3f;
+            int tf = Kit.FitSize(tn, 17, a - 2 * tr - 5, font, 0.75f);
+            bool label = tf >= 15 && font.GetStringSize(tn, HorizontalAlignment.Left, -1, tf).X <= a - 2 * tr - 5;
+            float tw = label ? 2 * tr + 5 + font.GetStringSize(tn, HorizontalAlignment.Left, -1, tf).X : 2 * tr;
+            var tc = new Vector2(ap.X + (a - tw) / 2 + tr, ty);
+            TalentArt.Disc(this, c.Talent, tc, tr);
+            if (label) DrawString(font, new Vector2(tc.X + tr + 5, ty + (font.GetAscent(tf) - font.GetDescent(tf)) / 2), tn, HorizontalAlignment.Left, -1, tf, TalentArt.ColorOf(c.Talent).Darkened(0.35f));
+            // the car's name under the kart, and its biggest gain and loss when the card is big enough
+            int cfs = (int)Mathf.Clamp(h * 0.105f, 17, 28);
+            bool cmp = h >= 200 && rw >= 205;
+            float bottom = o.Y + h - pad;
+            if (cmp)
+            {
+                DrawComparison(RallyCarSheet.For(car, _game), new Vector2(x0 + rw / 2, bottom - 4), font, 16);
+                bottom -= 22;
+            }
+            int cf = Kit.FitSize(carName, cfs, rw, font, 0.8f);
+            DrawString(font, new Vector2(x0, bottom - font.GetDescent(cf)), carName, HorizontalAlignment.Center, rw, cf, Pal.Ink);
+            // the kart between the name and the car's name (PickKarts draws it in 3D over the card)
+            float ky0 = ny + pad * 0.4f, ky1 = bottom - font.GetAscent(cf) - font.GetDescent(cf) - 2;
             if (ky1 - ky0 > 16) kart = new Rect2(x0, ky0, rw, ky1 - ky0);
         }
         else
@@ -232,14 +250,18 @@ public partial class PickBoard : Control
             float kx0 = ap.X + a + pad * 0.6f, kx1 = o.X + w - pad * 0.6f;
             if (kx1 - kx0 > 16) kart = new Rect2(kx0, ap.Y, kx1 - kx0, a);
             float by = ap.Y + a + pad * 0.3f, bh = o.Y + h - pad * 0.6f - by;
-            float tr = Mathf.Clamp(bh * 0.46f, 11, 22);
+            bool small = h < 120;
+            float tr = small ? 17 : 20;
             var tc = new Vector2(o.X + w - pad - tr, by + bh / 2);
             TalentArt.Disc(this, c.Talent, tc, tr);
-            int nfs = (int)Mathf.Clamp(bh * 0.8f, 22, 34);
+            // the player's name over the car's name, centred left of the talent disc
             float nw = tc.X - tr - pad * 0.5f - (o.X + pad);
-            int fs = Kit.FitSize(c.P.Name, nfs, nw, font);
-            float nameY = by + (bh + font.GetAscent(fs) - font.GetDescent(fs)) / 2;
-            DrawString(font, new Vector2(o.X + pad, nameY), c.P.Name, HorizontalAlignment.Center, nw, fs, Pal.Ink);
+            int fs = Kit.FitSize(c.P.Name, small ? 21 : 25, nw, font, 18f / 25f);
+            int cf = Kit.FitSize(carName, small ? 14 : 16, nw, font, 14f / 16f);
+            float lh = font.GetAscent(fs) + font.GetDescent(fs), ch = font.GetAscent(cf) + font.GetDescent(cf);
+            float top = by + (bh - lh - ch - 1) / 2;
+            DrawString(font, new Vector2(o.X + pad, top + font.GetAscent(fs)), c.P.Name, HorizontalAlignment.Center, nw, fs, Pal.Ink);
+            DrawString(font, new Vector2(o.X + pad, top + lh + 1 + font.GetAscent(cf)), carName, HorizontalAlignment.Center, nw, cf, new Color("634D70"));
             // the paint swatch on the avatar tile's bottom border (every card has one, whatever the name's length)
             Swatch(c.Paint, new Vector2(ap.X + a / 2 - 9, ap.Y + a - 1), h, float.MaxValue);
         }
@@ -248,6 +270,24 @@ public partial class PickBoard : Control
         float bs = Mathf.Clamp(h * 0.26f, 30, 56);
         Bubble.Draw(this, new Rect2(o + new Vector2(w - bs * 0.78f, -bs * 0.22f), new Vector2(bs, bs)), c.Ready ? "check" : "hourglass", c.Ready ? Pal.Pine : new Color("C9BEDD"));
         return kart;
+    }
+
+    /// <summary>The car's biggest gain and loss against the Dasher (RallyCarSheet, from the physics) as "+ Speed   − Accel" in pine and berry, centred
+    /// on <paramref name="c"/>.X with the baseline at its Y; the Dasher reads "All-rounder".</summary>
+    private void DrawComparison(RallyCarSheet.Sheet s, Vector2 c, Font font, int fs)
+    {
+        var parts = new List<(string Text, Color Col)>();
+        if (s.Pros.Length > 0) parts.Add(("+ " + I18n.T("pick.stat." + s.Pros[0]), new Color("147A47")));
+        if (s.Cons.Length > 0) parts.Add(("− " + I18n.T("pick.stat." + s.Cons[0]), new Color("B81F3A")));
+        if (parts.Count == 0) parts.Add((I18n.T("pick.allround"), new Color("634D70")));
+        const float gap = 14;
+        float total = parts.Sum(p => font.GetStringSize(p.Text, HorizontalAlignment.Left, -1, fs).X) + gap * (parts.Count - 1);
+        float x = c.X - total / 2;
+        foreach (var (text, col) in parts)
+        {
+            DrawString(font, new Vector2(x, c.Y), text, HorizontalAlignment.Left, -1, fs, col);
+            x += font.GetStringSize(text, HorizontalAlignment.Left, -1, fs).X + gap;
+        }
     }
 
     /// <summary>The exact paint as a small capsule (dots for the light tones, stripes for the deep ones), left edge at <paramref name="at"/>.X, centred on its Y; skipped when it would pass <paramref name="maxX"/>.</summary>

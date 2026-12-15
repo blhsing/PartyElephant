@@ -176,8 +176,8 @@ public sealed partial class GameHost
                 break;
             case "pick":
             {
-                // kart pick (phase "pick"): colour and/or talent and/or ready; a refused colour (taken by someone else) is told with a toast
-                var res = Session.SetPick(pid, Int(m, "paint"), Str(m, "talent"), Bool(m, "ready"));
+                // kart pick (phase "pick"): colour and/or talent and/or car and/or ready; a refused colour (taken by someone else) is told with a toast
+                var res = Session.SetPick(pid, Int(m, "paint"), Str(m, "talent"), Bool(m, "ready"), Str(m, "car"));
                 if (res is PickResult.Taken or PickResult.Invalid)
                     SendPhone(c.ConnId, new { t = "toast", key = res == PickResult.Taken ? "toast.pickTaken" : "toast.pickInvalid", args = new { } });
                 break;

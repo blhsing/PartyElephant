@@ -206,6 +206,18 @@ public sealed class RallyLooseProps
             };
             if (!solid) bad.Add($"{RallyTrailProps.Art(t.Kind)} at ({t.X:F1}, {t.Z:F1}) on piece {t.Piece} lies on drivable ground without a collider");
         }
+        // the critters' fixed parts the critter views draw (gate posts, the yeti's boulder, the elf's presents) are colliders wherever a kart can reach
+        foreach (var f in RallyObstacles.CritterFixtures(main))
+        {
+            if (!RallyObstacles.OnAnyDrivable(main, f.X, f.Y, f.Z, f.R + 1f)) continue;
+            if (!obs.Items.Any(o => o.Kind == RallyObstacleKind.CritterFixture && MathF.Abs(o.X - f.X) < 0.01f && MathF.Abs(o.Z - f.Z) < 0.01f))
+                bad.Add($"critter fixture {f.Variant} at ({f.X:F1}, {f.Z:F1}) is drawn on drivable ground without a collider");
+        }
+        // and every critter being is a body (JingleRally.CritterPhysics: none is passable but when knocked flat)
+        foreach (var p in main.Pieces)
+            foreach (var e in p.Elements)
+                if (e.Critter is { } c && !(JingleRally.PhysOf(c.Kind).Mass > 0f && JingleRally.PhysOf(c.Kind).Radius > 0.3f))
+                    bad.Add($"critter {c.Kind} at u {e.Data.U0:F1} has no body");
         // and a loose prop rests clear of every fixed solid on its spot
         var rock = RallyTunnelRock.Of(main);
         foreach (var l in loose.Items)

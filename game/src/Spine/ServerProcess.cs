@@ -60,7 +60,8 @@ public sealed class ServerProcess
         if (Args.Int("seed") is { } seed) { a.Add("--seed"); a.Add(seed.ToString()); }
         if (Args.Value("label-style") is { } ls) { a.Add("--label-style"); a.Add(ls); }
         if (Args.Value("rally-time") is { } rt) { a.Add("--rally-time"); a.Add(rt); }
-        if (Args.Value("rally-propshots-at") is { } ps) { a.Add("--rally-propshow"); a.Add(ps); }       // dev: the server drives a kart into the log then (RallyView.Loose.cs)
+        if (Args.Value("rally-propshots-at") is { } ps) { a.Add("--rally-propshow"); a.Add(ps); }
+        if (Args.Value("rally-critshots-at") is { } cs) { a.Add("--rally-critshow"); a.Add(cs); }       // dev: the server drives a kart into the snowman then (--rally-knock-shots pictures it)       // dev: the server drives a kart into the log then (RallyView.Loose.cs)
         return a;
     }
 

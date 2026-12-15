@@ -7,7 +7,7 @@ namespace PartyElephant.Core;
 public enum PickResult { Ok, NotNow, Taken, Invalid }
 
 // Kart pick (phase "pick", PROTOCOL §2 "pick"): before the practice of a kart game (Jingle Rally, Jingle Pop) every participant picks a kart
-// colour (KartPaints: one of the 36 player colours, unique in the round) and a talent (KartTalents) on the phone and taps Ready. Everyone
+// colour (KartPaints: one of the 36 player colours, unique in the round), a talent (KartTalents) and a car (RallyCars; kept for the session) on the phone and taps Ready. Everyone
 // holds a free colour and a talent from the start (the last pick, else the own slot colour and a seeded talent), so nobody blocks: practice
 // starts when every participant is ready, after SessionOptions.PickSeconds, or on the host's force start. Bots pick at once and are ready after
 // BotReadySeconds. The demo (all bots) skips the phase with the assigned picks. The picks go into RallyOptions / PopOptions (Talents, Paints), with the car of every participant (Cars: the garage, else the Dasher for
@@ -50,21 +50,24 @@ public sealed partial class Session
         State.Participants.Select(Player).FirstOrDefault(p => p is { Left: false } && p.Id != except && p.Paint == paint);
 
     /// <summary>
-    /// Phone <c>pick</c>: change the kart colour and/or the talent, and/or set Ready, during the kart pick. A colour another participant holds is
+    /// Phone <c>pick</c>: change the kart colour and/or the talent and/or the car, and/or set Ready, during the kart pick. The car (a RallyCars id)
+    /// goes into <see cref="RallyGarage"/> as well, so it stays the player's car in the next kart rounds of this session. A colour another participant holds is
     /// refused (<see cref="PickResult.Taken"/>); an unknown colour or talent is <see cref="PickResult.Invalid"/>. Ready may be taken back.
     /// </summary>
-    public PickResult SetPick(int playerId, int? paint, string? talent, bool? ready)
+    public PickResult SetPick(int playerId, int? paint, string? talent, bool? ready, string? car = null)
     {
         var p = Player(playerId);
         if (p is null || State.Phase != Phase.Pick || !State.Participants.Contains(playerId) || p.Left) return PickResult.NotNow;
         if (paint is { } pa && !KartPaints.IsValid(pa)) return PickResult.Invalid;
         if (talent is not null && !KartTalents.IsValid(talent)) return PickResult.Invalid;
+        if (car is not null && !RallyCars.All.Any(c => c.Id == car)) return PickResult.Invalid;
         if (paint is { } want && want != p.Paint && PaintHolder(want, playerId) is not null) return PickResult.Taken;
         bool changed = false;
         if (paint is { } np && np != p.Paint) { p.Paint = np; changed = true; }
         if (talent is not null && talent != p.Talent) { p.Talent = talent; changed = true; }
+        if (car is not null) { RallyGarage[playerId] = car; if (car != p.Car) { p.Car = car; changed = true; } }
         if (ready is { } r && r != p.Ready) { p.Ready = r; changed = true; }
-        if (changed) Emit("pick", new { playerId, paint = p.Paint, talent = p.Talent, ready = p.Ready });
+        if (changed) Emit("pick", new { playerId, paint = p.Paint, talent = p.Talent, car = p.Car, ready = p.Ready });
         return PickResult.Ok;
     }
 
@@ -89,7 +92,7 @@ public sealed partial class Session
         foreach (var p in st.Players) p.Ready = false;
         Emit("pickDone", new
         {
-            picks = st.Participants.Select(Player).Where(p => p is not null).Select(p => new { playerId = p!.Id, paint = p.Paint, talent = p.Talent }).ToArray(),
+            picks = st.Participants.Select(Player).Where(p => p is not null).Select(p => new { playerId = p!.Id, paint = p.Paint, talent = p.Talent, car = p.Car }).ToArray(),
         });
         BeginPractice();
     }

@@ -359,9 +359,10 @@ public static class CrowdGate
     /// <summary>Switched off by <c>commentaryOn</c> or a crowd volume of 0, and silent while the window is unfocused: then nothing is loaded or played.</summary>
     public static bool Enabled(bool commentaryOn, double crowdVolume) => commentaryOn && crowdVolume > 0.001;
 
-    /// <summary>The bed runs while a round is counted down, played or shown, at the podium and in the gift game.</summary>
+    /// <summary>The crowd (bed and reactions) is heard while a round is counted down or played, at the podium and in the gift game; the ranking between
+    /// minigames (RoundResults) is quiet.</summary>
     public static bool BedPhase(PartyElephant.Core.Phase p) =>
-        p is PartyElephant.Core.Phase.Countdown or PartyElephant.Core.Phase.Playing or PartyElephant.Core.Phase.RoundResults
+        p is PartyElephant.Core.Phase.Countdown or PartyElephant.Core.Phase.Playing
             or PartyElephant.Core.Phase.Podium or PartyElephant.Core.Phase.WhiteElephant;
 }
 

@@ -9,6 +9,25 @@ blender -b --factory-startup --python-exit-code 1 -P assets-src/pop/build_radar.
 
 Copy `out/fx/pop_debris.png` to `game/assets/minigames/pop/fx/` and `out/ui/pop_radar_*.png` to `game/assets/minigames/pop/ui/`. The existing `build_decals.py` independently produces the five ground marks in `out/fx/`.
 
+## Gingerbread Hill house
+
+`build_hill_house.py` (astra, standalone) builds the gingerbread house set into the hill crest: `pop_hill_house.glb` (TV) and
+`pop_hill_house_lod.glb` (phone), `pop_hill_house.json` (counts, bounds, materials, anchors) and Cycles previews with a mock of the hill.
+Textures: the CC0 sets in `assets-src/rally/textures` (`real/house_cookie|icing|candy`, built by `textures/build_house_textures.py`, plus
+`real/snowpack`, `real/powder`, `1024/stone`).
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File C:\source\PartyElephant\.local\aiml\blender_remote.ps1 -Script assets-src\pop\build_hill_house.py `
+      -Args '--tex','assets-src/rally/textures','--out','C:/tmp/hh/build','--previews','C:/tmp/hh/prev' -Inputs assets-src/rally/textures/real,assets-src/rally/textures/1024 -OutDir C:/tmp/hh
+
+Install: copy the two GLBs to a temp folder, `node assets-src\rally\share_textures.mjs <temp> game\assets\minigames\rally`, then
+`textures\phone_lib_512.py` and `tools\phone_texture_means.py` (as `install_pop.ps1` does) and `tools\godot\import.ps1`.
+
+Frame: origin on the plateau at the house centre (world 0, 4.5, -41), front (Blender -Y, glTF +Z) toward the arena. The gameplay shapes it
+must fit (the script asserts them): the roof deck is the sim's `hillSummit` disc (r 5.8, flat at 4.52 inside it, flush on the roof entrance
+arc where the `summitPath` spiral arrives, phi 318..345 degrees), the walls stand in the summit block's skirt (r 5.8..6.5, decoration to
+6.65) and go down under the spiral, the rim trim stays under 0.32 m above the deck, and the `Chimney` stands inside the `ridgeRockN` solid
+(smoke from the `SmokeAnchor` empty). TV: `PopLandmarks.BuildGlbHillHouse`; phone: `models3d.js` `hillHouse`, drawn by `pop3d.js`.
+
 ## Debris
 
 The atlas is 1024 × 1024 with eight columns and eight rows. For index i, the 128 × 128 source rectangle starts at (128 × (i % 8), 128 × floor(i / 8)) from the top left. Pick one cell per particle at spawn and keep that cell through its lifetime. Use straight alpha with lighting on 0–51 and additive blending on 52–63. Keep modulation white to preserve the photographed material colours.

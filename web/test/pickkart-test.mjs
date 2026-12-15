@@ -8,6 +8,13 @@ import path from 'node:path';
 
 const { HERO, SWEEP, PERIOD, ELEV, DASHER, SHEET, CAR_IDS, CAR_FIT, carIndex, pickFit, sweepYaw, sheetTile } = await import('../play/js/pickkart.js');
 
+// pickcars.js (DOM-free helpers) needs base.js, which reads the page at import: a minimal fake browser
+globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true });
+globalThis.location = { search: '', href: 'http://x/' };
+globalThis.document = { createElement: () => ({ getContext: () => null }), documentElement: { dataset: {} }, querySelector: () => null };
+const { barFill, barText } = await import('../play/js/pickcars.js');
+
 let passed = 0, failed = 0;
 const test = (name, fn) => { try { fn(); passed++; console.log('  ok  ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + e.message); } };
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -71,6 +78,22 @@ test('cars: the game\'s order, a fit for each, the roster thumbnail sheets', () 
     assert.equal(b.toString('ascii', 8, 12), 'WEBP');
     assert.ok(b.length < 80 * 1024, `${id}: ${b.length} bytes`);
   }
+});
+
+test('car sheets (data/cars.json, from RallyCarSheet: SessionPickTests keeps them equal): both games, six bars, wording for every trait', () => {
+  const d = JSON.parse(fs.readFileSync(path.join(here, '../play/data/cars.json'), 'utf8'));
+  assert.deepEqual(d.bars, ['speed', 'accel', 'handling', 'weight', 'drift', 'offroad']);
+  const en = JSON.parse(fs.readFileSync(path.join(here, '../play/i18n/en.json'), 'utf8')), zh = JSON.parse(fs.readFileSync(path.join(here, '../play/i18n/zh-TW.json'), 'utf8'));
+  for (const game of ['rally', 'pop']) {
+    assert.deepEqual(d[game].map((c) => c.id), CAR_IDS);
+    for (const c of d[game]) {
+      assert.equal(c.bars.length, 6);
+      assert.ok(c.bars.every((v) => v >= 0.5 && v <= 5.5), c.id);
+      for (const k of [...c.pros.map((x) => 'pick.car.pro.' + x), ...c.cons.map((x) => 'pick.car.con.' + x)]) { assert.ok(en[k], 'en ' + k); assert.ok(zh[k], 'zh ' + k); }
+    }
+  }
+  for (const k of d.bars) { assert.ok(en['pick.stat.' + k] && zh['pick.stat.' + k], k); }
+  assert.equal(barFill(5.5), 1); assert.equal(barFill(0), 0); assert.equal(barText(3), '3'); assert.equal(barText(4.44), '4.4');
 });
 
 console.log(`pickkart: ${passed} passed, ${failed} failed`);

@@ -39,7 +39,7 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 | `setName` | `name` | lobby, waiting late joiner, or before first registering; must fit the width budget (below) |
 | `setAvatar` | `avatarId` | same (ids starting `bot:` are reserved for bots) |
 | `ready` | `ready` (bool) | practice |
-| `pick` | `paint?` (0..35, an index into the 36 player colours), `talent?` (`sugarRush`\|`groupHug`\|`iceRink`\|`towHook`\|`sootCloud`\|`switcheroo`), `ready?` (bool) — any subset | kart pick (phase `pick`, Jingle Rally / Jingle Pop): change your kart colour (must be free: another participant's colour is refused with `toast.pickTaken`), your talent, and/or Ready (may be taken back); a bad value or the wrong phase answers `toast.pickInvalid` |
+| `pick` | `paint?` (0..35, an index into the 36 player colours), `talent?` (`sugarRush`\|`groupHug`\|`iceRink`\|`towHook`\|`sootCloud`\|`switcheroo`), `car?` (`dasher`\|`gingersnap`\|`snowplow`\|`cometsled`\|`windup`\|`bigstocking`, RallyCars), `ready?` (bool) — any subset | kart pick (phase `pick`, Jingle Rally / Jingle Pop): change your kart colour (must be free: another participant's colour is refused with `toast.pickTaken`), your talent, your car (cars are shared; it stays your car for the next kart rounds of the session), and/or Ready (may be taken back); a bad value or the wrong phase answers `toast.pickInvalid` |
 | `in` | `sx`,`sy`,`b`,`tx`,`ty`,`f`,`seq` (= `PlayerInput`; `b` bits: 1 = A, 2 = B, 4 = C item (Drive: item slot 1; the sim falls back to slot 2 when slot 1 has no ready item), 8 = D talent, 16 = E item slot 2 (Drive only, additive); Drive scheme: `tx` = the phone's wheel angle (turned like a steering wheel in the landscape plane, level = 0) steers, A accelerate (right half of the screen), B brake (left half), A+B while steering = drift) | while a minigame runs (≤60/s; may be dropped/unreliable; an older `seq` is ignored) |
 | `vis` | `visible` (bool) | page visibility / focus change |
 | `quit` | — | player quits (after confirmation on the phone); answered with `bye{reason:"quit"}` |
@@ -89,7 +89,7 @@ the item and talent steps); `PhoneFeedback.Vibrate` without a name is sent as `t
 PlayerView: `id`, `name`, `avatarId` (bots get a real, exclusive avatar from `data/avatars.json`, chosen deterministically; `bot:N` only if none is free), `points`, `rank` (1-based and unique; 0 in the lobby),
 `connected`, `ready`, `left` (quit or kicked; stays in the ranking), `late` (waits for the next minigame),
 `isProvider`, `isBot`, `hidden`, `kicked`, `playing`, `squaredPoints`, `joinSeq`, `slot` (stable 0..35 seat for colours / numbers / split cells: lowest free at registration, kept for the whole game — also while away or after quitting — freed only by leaving in the lobby, re-packed by join order on `newGame`; equals `MinigamePlayer.Slot`, which may therefore have gaps), `roundPoints` (int or null per
-round index), `lang`, `vibration`, `botSkill?` (bots: effective skill `easy`|`normal`|`hard`|`expert`), `botSkillOverride?` (bots: per-bot override, null = global), `paint?` (kart colour 0..35 picked for the kart games; from the first kart pick on), `talent?` (kart talent id, likewise).
+round index), `lang`, `vibration`, `botSkill?` (bots: effective skill `easy`|`normal`|`hard`|`expert`), `botSkillOverride?` (bots: per-bot override, null = global), `paint?` (kart colour 0..35 picked for the kart games; from the first kart pick on), `talent?` (kart talent id, likewise), `car?` (the RallyCars id this player races in the current kart round: chosen on the phone, else the Dasher for people and a seeded car for bots; null outside a kart round).
 
 WhiteElephantView: `order` (turn order, worst-ranked first; quitters excluded), `queue` (still to get a fresh turn),
 `currentPlayerId?` (null during the jump-in window), `turn` (`jumpWindow`\|`choosing`\|`awaitingPhoto`\|`done`),
@@ -146,7 +146,7 @@ GameSettings: `minigames`, `rounds`, `timeLimitMinutes?`, `timeLimitMode` (`abor
 window/display preferences owned by the Godot game).
 
 Events (`event.name` → `data`): `phase` {phase, round}, `gameStarted` {order}, `roundStarting` {round, minigame,
-restart}, `roundResults` (RoundResultView), `ready` {playerId, ready}, `pick` {playerId, paint, talent, ready}, `pickDone` {picks: [{playerId, paint, talent}]} (the kart pick ended, practice begins), `playerJoined` {playerId, late},
+restart}, `roundResults` (RoundResultView), `ready` {playerId, ready}, `pick` {playerId, paint, talent, car, ready}, `pickDone` {picks: [{playerId, paint, talent, car}]} (the kart pick ended, practice begins), `playerJoined` {playerId, late},
 `playerUpdated`, `playerLeft` {playerId, removed}, `playerReturned`, `playerKicked`, `playerClaimed`,
 `playerConnected`, `playerDisconnected`, `eliminated` {playerId, quit}, `paused` {reasons}, `resuming` {seconds},
 `resumed`, `gfxAdjusting` {playerId, secondsLeft}, `gfxReady` {playerId}, `gfxTimeout` {playerIds}, `timeLimitAbort` {round}, `settingsChanged` {changes: SettingsChange[], adjusted: setting keys clamped by

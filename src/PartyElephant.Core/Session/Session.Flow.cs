@@ -337,7 +337,7 @@ public sealed partial class Session
     }
 
     /// <summary>The garage hook: car id (RallyCars) per player id. Empty = humans drive the default car (Dasher) and bots a seeded one (SeededCar, chosen at the kart pick).
-    /// The car-choice screen of a later step fills it; nothing else needs to change for the sim to use it.</summary>
+    /// The phone's car choice on the kart pick fills it (SetPick); it lasts for the session, so a chosen car stays for the next kart rounds.</summary>
     public Dictionary<int, string> RallyGarage { get; } = new();
 
     /// <summary>Jingle Rally grid (docs/KART_BROADCAST_PLAN 2.3): the reverse of the overall ranking, so the leaders start at the back and the

@@ -291,11 +291,13 @@ export function buildArenaGeo(model, detail = 1) {
     addSolid(kg, model, s, false);
   }
   // the rim: open snow fields beyond it (the plain and the sky are drawn round the camera), a low frosted curb drawn translucent
-  addLandmarks(kg, model, data, pg);
+  const hg = new Geo();
+  addLandmarks(kg, model, data, hg);
   addDressing(pg, model, data, detail);
   addDecor(kg, model);
-  // props: what stays procedural on every level (knolls, drifts, the gingerbread house); kit: what the textured scenery (popscenery.js) replaces
-  return { main: g, props: pg, kit: kg };
+  // props: what stays procedural on every level (knolls, drifts); kit: what the textured scenery (popscenery.js) replaces; house: the hill-top
+  // gingerbread house (its own glb, MODEL_SPECS hillHouse, where full models are drawn)
+  return { main: g, props: pg, kit: kg, house: hg };
 }
 
 function addSolid(g, model, s, withCol) {
@@ -313,10 +315,10 @@ function tree(g, x, y, z, s, snow = true) {
   g.cyl(0.05, 1.2 * s, 1.8 * s, [x, y + 4.0 * s, z], col(P.pine2), 8);
   if (snow) g.cyl(0.04, 0.6 * s, 0.9 * s, [x, y + 5.0 * s, z], col(P.white), 8);
 }
-function addLandmarks(kitG, model, data, keepG) {
+function addLandmarks(kitG, model, data, hg = kitG) {
   for (const l of data.landmarks || []) {
     if ((l.minPlayers ?? 1) > model.players) continue;
-    const g = l.kind === 'gingerbreadHouse' ? keepG : kitG;
+    const g = kitG;
     switch (l.kind) {
       case 'christmasTree': {                    // the big tree at the middle: tiers over the trunk solid, a star on top
         const h = l.height || 24, top = h;
@@ -326,10 +328,16 @@ function addLandmarks(kitG, model, data, keepG) {
         break;
       }
       case 'gingerbreadHouse': {
-        const x = l.x ?? 0, z = l.z ?? 0, y = Math.max(l.y ?? 0, 9);
-        g.box([8, 4.5, 7], [x, y + 2.25, z], col(P.ginger)); g.cyl(0.05, 6, 3.5, [x, y + 6.2, z], col(P.red), 4, [0, 45, 0]);
-        g.box([1.6, 2.6, 0.2], [x, y + 1.3, z + 3.6], col(P.wood));
-        for (let i = 0; i < 6; i++) g.sphere(0.3, [x - 3 + i * 1.2, y + 4.6, z + 3.55], col(i % 2 ? P.white : P.pink), [1, 1, 1], 5);
+        // the house built into the hill crest (the TV's pop_hill_house): its roof is the drivable summit disc, its walls stand round it in
+        // the summit block (r 5.8..6.5) down to the plateau. Its own mesh (hg): the view draws the glb (MODEL_SPECS hillHouse) in its place.
+        const sum = model.floors.find((f) => f.id === 'hillSummit');
+        if (!sum) break;
+        const x = l.x ?? 0, z = l.z ?? 0, y0 = l.y ?? 0, top = sum.y, h = top - y0;
+        hg.cyl(6.35, 6.35, h + 0.6, [x, y0 + (h - 0.6) / 2, z], col(P.ginger), 12);
+        hg.cyl(6.42, 6.42, 0.05, [x, top + 0.02, z], col(P.ginger), 24);
+        hg.cyl(6.5, 6.5, 0.28, [x, top - 0.1, z], col(P.white), 24);
+        hg.box([1.5, 2.3, 0.3], [x, y0 + 1.6 + 1.15, z + 6.3], col(P.wood));
+        for (let i = 0; i < 10; i++) { const a = (i + 0.5) / 10 * Math.PI * 2; hg.box([1.0, 0.9, 0.2], [x + Math.sin(a) * 6.4, top - 1.1, z - Math.cos(a) * 6.4], col(hex('FFB45A')), [0, -a / DEG, 0]); }
         break;
       }
       case 'trainTunnel': {
@@ -593,6 +601,10 @@ export function createPop3D(opts) {
   const meshes = { track: chunkGeo(gl, built.main, POP_CELL), props: chunkGeo(gl, built.props, POP_CELL), u: unitMeshes(gl), kart: [], wheel: mk(buildWheelGeo()), rimWall: mk(wallGeo(model.rimRadius, model.rim.height || 14)), flood: new Map(),
     sleigh: mk(buildSleighGeo()), pair: mk(buildDeerPairGeo()), rudolph: mk(buildRudolphGeo()), strap: mk(buildStrapGeo()), gift: mk(buildGiftGeo()), chute: mk(buildChuteGeo()) };
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(mk(buildKartGeo(i)));
+  // the gingerbread house in the hill crest: the TV's glb (MODEL_SPECS hillHouse) where full models are drawn, else its light mesh
+  const houseLm = built.house.count > 0 ? (model.data.landmarks || []).find((l) => l.kind === 'gingerbreadHouse') : null;
+  const houseAt = houseLm ? [houseLm.x ?? 0, houseLm.y ?? 0, houseLm.z ?? 0] : null;
+  if (houseAt) meshes.house = mk(built.house);
   const groundG = new Geo(); groundG.box([4000, 1, 4000], [0, -0.5, 0], col(P.ground)); meshes.ground = mk(groundG);
   // the snow fields beyond the rim (out past the fog) and the low frosted curb that marks the rim
   const plainG = new Geo(); annulus(plainG, 0, 0, model.rimRadius, model.rimRadius + 260, -0.03, matCol(P.deepSnow, MAT.powder)); meshes.plain = mk(plainG);
@@ -1204,6 +1216,7 @@ export function createPop3D(opts) {
       gl.uniform2f(U.uFade, 0, 0);
     }
     seen.chunks = tr.drawn + tp.drawn + tk.drawn; seen.verts += tr.verts + tp.verts + tk.verts; seen.tris += tr.tris + tp.tris + tk.tris + sc.tris; seen.staticDraws = tr.drawn + tp.drawn + tk.drawn + sc.draws; seen.draws += sc.draws;
+    if (houseAt && vis(houseAt[0], houseAt[1] + 3, houseAt[2], 12) && !fit('hillHouse', houseAt, 0, 0, 1)) drawAt(meshes.house, [0, 0, 0], 0, 0, [1, 1, 1], NEUTRAL);
     const meBd = { bd: state.bd || null };
     kartsNow = [me, ...state.others];
     drawWorld(eclock, meBd, vis);

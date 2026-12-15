@@ -97,7 +97,7 @@ public class SessionPickTests
     {
         var (s, _, a, _) = Rally();
         int free = Enumerable.Range(0, KartPaints.Count).Last(c => s.State.Players.All(p => p.Paint != c));
-        s.SetPick(a.Id, free, "sootCloud", null);
+        s.SetPick(a.Id, free, "sootCloud", null, "cometsled");
         s.ForceStart();
         // (a whole one-lap race of Santa's Workshop Run, 3.4 km: the bots finish in about 2.5 to 3 min, the idle people after the countdown)
         s.RunUntil(x => { if (x.Phase == Phase.Practice) x.ReadyAll(); return x.Phase == Phase.RoundResults; }, maxTicks: 60 * 60 * 10);
@@ -105,6 +105,7 @@ public class SessionPickTests
         s.RunUntil(x => x.Phase == Phase.Pick, maxTicks: 600);
         Assert.Equal(free, a.Paint);
         Assert.Equal("sootCloud", a.Talent);
+        Assert.Equal("cometsled", a.Car);                                         // the chosen car stays (the session's garage)
     }
 
     [Fact]
@@ -152,6 +153,69 @@ public class SessionPickTests
         var seen = Enumerable.Range(0, 400).Select(i => Session.SeededCar(i * 7919, 3)).ToHashSet();
         Assert.Equal(RallyCars.All.Count, seen.Count);
         Assert.Equal(Session.SeededCar(42, 5), Session.SeededCar(42, 5));
+    }
+
+    [Fact]
+    public void A_player_chooses_a_car_it_races_and_keeps_it_for_the_next_kart_round()
+    {
+        foreach (var game in new[] { "rally", "pop" })
+        {
+            var (s, games, a, b) = Rally(game: game);
+            Assert.Equal(PickResult.Invalid, s.SetPick(a.Id, null, null, null, "rocket"));
+            Assert.Equal("dasher", a.Car);
+            s.DrainEvents();
+            Assert.Equal(PickResult.Ok, s.SetPick(a.Id, null, null, null, "snowplow"));
+            Assert.Equal("snowplow", a.Car);
+            Assert.Equal("snowplow", s.GetView().Players.Single(p => p.Id == a.Id).Car);
+            Assert.Contains(s.DrainEvents(), e => e.Name == "pick");
+            Assert.Equal("snowplow", s.RallyGarage[a.Id]);
+            // a bot keeps its seeded car
+            var bot = s.State.Players.First(p => p.IsBot);
+            Assert.Equal(Session.SeededCar(s.State.MinigameSeed, bot.Id), bot.Car);
+            s.ForceStart();
+            var cars = games.Single() switch { JingleRally r => r.Options.Cars, JinglePop pp => pp.Options.Cars, _ => null };
+            Assert.Equal("snowplow", cars![a.Id]);
+            Assert.Equal("dasher", cars[b.Id]);
+            // outside the pick it is refused
+            Assert.Equal(PickResult.NotNow, s.SetPick(a.Id, null, null, null, "windup"));
+        }
+        // the next kart round starts with the same car: The_next_round_keeps_the_picks
+    }
+
+    [Fact]
+    public void Car_sheets_come_from_the_physics_and_the_phone_has_the_same()
+    {
+        var dasher = RallyCarSheet.For(RallyCars.Dasher, "rally");
+        Assert.All(dasher.Bars, v => Assert.Equal(3f, v));
+        Assert.Empty(dasher.Pros); Assert.Empty(dasher.Cons);
+        // Rally-only scales change the picture: the Comet Sled starts slowly, the Snowplow grips on ice, the Big Stocking jumps higher
+        var comet = RallyCarSheet.For(RallyCars.CometSled, "rally");
+        Assert.True(comet.Bars[1] < RallyCarSheet.For(RallyCars.CometSled, "pop").Bars[1]);
+        Assert.Contains("speed", comet.Pros); Assert.Contains("accel", comet.Cons);
+        Assert.True(comet.Ice < 1f);
+        Assert.True(RallyCarSheet.For(RallyCars.Snowplow, "rally").Ice > RallyCarSheet.For(RallyCars.Snowplow, "pop").Ice);
+        Assert.Equal(1.15f, RallyCarSheet.For(RallyCars.BigStocking, "rally").Jump);
+        Assert.Equal(1f, RallyCarSheet.For(RallyCars.BigStocking, "pop").Jump);
+        Assert.Equal(3f, RallyCarSheet.Place(RallyCar.TopSpeed, 26f));
+        Assert.Equal(0.5f, RallyCarSheet.Place(RallyCar.RallyAcceleration, 26.25f), 3);
+        // every car has at least one pro and one con (a car worth choosing and a reason not to), except the all-round Dasher
+        foreach (var c in RallyCars.All.Skip(1))
+            foreach (var g in new[] { "rally", "pop" })
+            {
+                var sh = RallyCarSheet.For(c, g);
+                Assert.NotEmpty(sh.Pros); Assert.NotEmpty(sh.Cons);
+            }
+        // the phone's copy (web/play/data/cars.json); PE_WRITE_CARS=1 rewrites it
+        var file = Path.Combine(RepoRoot(), "web", "play", "data", "cars.json");
+        if (Environment.GetEnvironmentVariable("PE_WRITE_CARS") == "1") File.WriteAllText(file, RallyCarSheet.Json());
+        Assert.Equal(RallyCarSheet.Json().ReplaceLineEndings("\n"), File.ReadAllText(file).ReplaceLineEndings("\n"));
+    }
+
+    private static string RepoRoot()
+    {
+        var d = new DirectoryInfo(AppContext.BaseDirectory);
+        while (d is not null && !File.Exists(Path.Combine(d.FullName, "PartyElephant.sln"))) d = d.Parent;
+        return d?.FullName ?? throw new InvalidOperationException("repo root not found");
     }
 
     [Fact]

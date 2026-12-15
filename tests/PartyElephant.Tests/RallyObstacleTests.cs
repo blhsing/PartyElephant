@@ -23,7 +23,7 @@ public class RallyObstacleTests(ITestOutputHelper output)
         float minEdge = 99f, minLine = 99f, minSpot = 99f, minTrail = 99f;
         foreach (var o in obs)
         {
-            if (o.Kind is RallyObstacleKind.LandmarkTrunk or RallyObstacleKind.ElementPost) continue;      // a landmark's trunk, an arm's hub post: placed by those
+            if (o.Kind is RallyObstacleKind.LandmarkTrunk or RallyObstacleKind.ElementPost or RallyObstacleKind.CritterFixture) continue;      // a landmark's trunk, an arm's hub post, a critter's fixed part: placed by those
             if (o.Kind is RallyObstacleKind.TrailFence or RallyObstacleKind.TrailMarker) continue;        // a trail's own fence and marker poles line its edge (RallyTrailProps; RallyLoosePropTests)
             Assert.InRange(o.R, 0.25f, 1.4f);
             Assert.True(o.Top > o.Y + 0.3f, $"{o.Kind} collider {o.Top - o.Y:F2} m tall");

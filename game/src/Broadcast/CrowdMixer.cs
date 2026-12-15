@@ -104,7 +104,7 @@ public partial class CrowdMixer : Node
             double now = Log.Now;
             if (now >= _nextBedLog) { _nextBedLog = now + 5; LogBed(excitement); }
         }
-        if (_brain is not null) foreach (var p in _brain.Tick(Log.Now)) PlayShot(p);
+        if (_brain is not null) foreach (var p in _brain.Tick(Log.Now)) if (bedWanted) PlayShot(p);       // no reactions outside a crowd phase (the ranking between minigames is quiet)
     }
 
     public void Event(BroadcastEvent e) { if (_loaded) _brain?.Event(e.Kind, e.Significance, Log.Now); }

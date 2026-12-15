@@ -5,8 +5,10 @@ namespace PartyElephant.Core.Minigames;
 /// <summary>What a roadside obstacle is (the renderers pick the model; the sim only uses the collider).</summary>
 /// <remarks><see cref="Present"/> spots are placed with the rest but are loose bodies (<see cref="RallyObstacles.Presents"/>, <see cref="RallyLooseProps"/>),
 /// never in <see cref="RallyObstacles.Items"/>. <see cref="TrailFence"/> (one circle of a split-rail fence bay; Variant = the circle's place 0..4 along
-/// the bay, 2 the middle) and <see cref="TrailMarker"/> are the fixed trail props of <see cref="RallyTrailProps"/> (the TV draws those from that list).</remarks>
-public enum RallyObstacleKind : byte { Fir, SmallFir, CandyCane, LampPost, Lantern, BannerPole, Snowman, GiftPile, Present, LandmarkTrunk, ElementPost, TrailFence, TrailMarker }
+/// the bay, 2 the middle) and <see cref="TrailMarker"/> are the fixed trail props of <see cref="RallyTrailProps"/> (the TV draws those from that list).
+/// <see cref="CritterFixture"/> (<see cref="RallyObstacles.CritterFixtures"/>) is the fixed part of a critter the critter views draw: the bauble gate's
+/// two posts (Variant 0), the yeti's boulder (1) and the elf's present pile (2); the critters themselves are dynamic bodies (JingleRally.CritterPhysics).</remarks>
+public enum RallyObstacleKind : byte { Fir, SmallFir, CandyCane, LampPost, Lantern, BannerPole, Snowman, GiftPile, Present, LandmarkTrunk, ElementPost, TrailFence, TrailMarker, CritterFixture }
 
 /// <summary>
 /// One solid prop beside a road: a trunk (or post, snowman, present pile) the karts hit like a wall. (X, Z) is the centre, <see cref="Y"/> the ground
@@ -142,6 +144,14 @@ public sealed class RallyObstacles
         return lat <= ext + margin;
     }
 
+    /// <summary>How far (m) beyond the ground a kart can reach the TV keeps a drawn decor prop of this dressing kind that has no collider: a kart at the
+    /// edge reaches about 1 m past it, plus the prop's own drawn radius (a 3.6 m snowman is 1.3 m round, a cottage 4 m). Closer spots are the sim's
+    /// solid props (<see cref="Of"/>) or stay empty, so no big drawn prop near drivable ground is a ghost (validator rule 28).</summary>
+    public static float DrawClear(string kind) => kind switch
+    {
+        "snowmen" => 2.5f, "giftStacks" => 2.3f, "cottages" => 5.2f, "candyCanes" => 2f, _ => 1.5f,
+    };
+
     /// <summary>True when the point lies on (or within <paramref name="margin"/> m of) ground a kart can reach on any road piece at about that height.</summary>
     public static bool OnAnyDrivable(RallyTrackModel main, float x, float y, float z, float margin = 1.5f)
     {
@@ -238,6 +248,7 @@ public sealed class RallyObstacles
         foreach (var l in main.Data.Landmarks)
             if (l.Kind == "christmasTree")
                 c.Out.Add(new RallyObstacle(RallyObstacleKind.LandmarkTrunk, 0, l.X, l.Y - 40f, l.Z, 3.4f, l.Y + l.Height * 0.18f, l.Height, 0f, -1));
+        c.Out.AddRange(CritterFixtures(main));
         // the hub posts of the blades and swinging arms (the static part; the TV and the phone draw them with the element, the arms collide in
         // JingleRally.ArmCollide)
         foreach (var piece in main.Pieces)
@@ -245,6 +256,32 @@ public sealed class RallyObstacles
                 if (e.Kind is RallyElementKind.SpinBlade or RallyElementKind.SwingArm)
                     c.Out.Add(new RallyObstacle(RallyObstacleKind.ElementPost, 0, e.CenterX, e.CenterY, e.CenterZ, e.PostRadius, e.CenterY + 1.65f, 1.65f, 0f, piece.PieceIndex));
         return c.Out.ToArray();
+    }
+
+    /// <summary>The fixed parts of the critters, as the critter views draw them (RallyCritterViews): the bauble gate's posts (0.45 m, up to the beam), the
+    /// yeti's boulder (2 m round, 1 m high: the yeti stands on it) and the elf's pile of presents (1.2 m, 1.5 m high). Before these were drawn with no
+    /// collider and a kart on the verge drove through them.</summary>
+    public static IEnumerable<RallyObstacle> CritterFixtures(RallyTrackModel main)
+    {
+        foreach (var piece in main.Pieces)
+            foreach (var e in piece.Elements)
+            {
+                if (e.Critter is not { } c) continue;
+                RallyObstacle At(int variant, float lat, float along, float r, float height)
+                {
+                    var (x, z) = c.World(lat, along);
+                    float y = piece.PositionAt(e.Smid + along, lat).Y;
+                    return new RallyObstacle(RallyObstacleKind.CritterFixture, variant, x, y, z, r, y + height, height, 0f, piece.PieceIndex);
+                }
+                switch (c.Kind)
+                {
+                    case RallyElementKind.PendulumGate:
+                        foreach (int sd in new[] { -1, 1 }) yield return At(0, sd * (c.Half + RallyCritters.GatePostOut), 0f, 0.45f, c.Oy + c.BeamHeight + 0.5f - piece.PositionAt(e.Smid, sd * (c.Half + RallyCritters.GatePostOut)).Y);
+                        break;
+                    case RallyElementKind.Yeti: yield return At(1, c.Side * (c.Half + RallyCritters.YetiOut), 0f, 2f, 1f); break;
+                    case RallyElementKind.ElfThrower: yield return At(2, c.Side * (c.Half + RallyCritters.ElfOut + 1.6f), 1.2f, 1.2f, 1.5f); break;
+                }
+            }
     }
 
     // the TV's landmark footprints (RallyLandmarks): nothing stands inside them
