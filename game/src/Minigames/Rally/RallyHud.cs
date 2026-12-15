@@ -232,6 +232,8 @@ public partial class RallyCellHud : Control
     public int Seat;
     public bool WrongWay;
     public float FinishCountdown = -1;
+    public int Talent = -1;       // the kart talent (KartTalents index; -1 = none) and its recharge seconds left (0 = ready)
+    public float TalentCd;
 
     public RallyCellHud()
     {
@@ -260,6 +262,8 @@ public partial class RallyCellHud : Control
         float lw = font.GetStringSize(lap, HorizontalAlignment.Left, -1, 40).X;
         DrawStringOutline(font, new Vector2(w - lw - 18, 48), lap, HorizontalAlignment.Left, -1, 40, 6, new Color(Mg.Ink, 0.9f));
         DrawString(font, new Vector2(w - lw - 18, 48), lap, HorizontalAlignment.Left, -1, 40, Mg.Cream);
+        // the talent, top left: its disc with the recharge ring, its name and "Ready" or the seconds left
+        if (Talent >= 0 && State is 0 or 1 or 2) KartTalentFx.DrawCellTalent(this, new Vector2(14, KartTalentFx.CellTop(this, k)), Talent, TalentCd, Time.GetTicksMsec() / 1000.0);
         // speed bar, bottom right
         float bw = 150, bx = w - bw - 22, by = h - 30;
         DrawRect(new Rect2(bx - 3, by - 3, bw + 6, 20), new Color(Mg.Ink, 0.85f));

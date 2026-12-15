@@ -23,7 +23,10 @@ public partial class MinigameViewBase : Node3D, IMinigameView
     /// <summary>Plays frame events once: <c>foreach (var e in Events.Take(frame.Ev)) …</c></summary>
     public FrameEventTracker Events { get; } = new();
     /// <summary>A full-screen Control above the 3D world and below the phase screens: HUDs, split grids.</summary>
-    public Control Hud => MinigameHost.Instance.Hud;
+    public Control Hud => HudOverride ?? MinigameHost.Instance.Hud;
+    /// <summary>Set before <see cref="Begin"/> by the pipeline warm-up (<see cref="PipelineWarmup"/>): the view's HUD goes there instead of
+    /// the minigame host's (a hidden copy of the view, built off the tree).</summary>
+    internal Control? HudOverride { get; set; }
 
     private readonly Dictionary<int, int> _slots = new();
 

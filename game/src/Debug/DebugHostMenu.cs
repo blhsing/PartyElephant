@@ -78,7 +78,7 @@ public partial class DebugHostMenu : DebugScreen
         var row = HBox();
         row.AddChild(s.Paused ? Button(T("Resume", "繼續"), () => c.Resume()) : Button(T("Pause", "暫停"), () => c.Pause()));
         if (s.Phase == Phase.Lobby) row.AddChild(Button(T("Start", "開始"), async () => Reply("start", await c.StartGame())));
-        if (s.Phase == Phase.Practice) row.AddChild(Button(T("Force start", "強制開始"), () => c.ForceStart()));
+        if (s.Phase is Phase.Practice or Phase.Pick) row.AddChild(Button(T("Force start", "強制開始"), () => c.ForceStart()));
         if (s.Phase is Phase.RoundResults or Phase.Podium) row.AddChild(Button(T("Next", "下一步"), () => c.Next()));
         if (s.Phase == Phase.WhiteElephant) row.AddChild(Button(T("Cancel / skip turn", "取消／略過此輪"), () => c.WeCancelTurn()));
         row.AddChild(Button(T("New game", "新遊戲"), async () => Reply("newGame", await c.NewGame())));

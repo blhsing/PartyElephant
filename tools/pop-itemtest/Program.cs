@@ -39,7 +39,7 @@ JsonNode ViewMsg(int id, bool full)
     return msg;
 }
 
-string Name(int c) => c >= 100 ? "talent-" + PopTalents.Ids[c - 100] : JinglePop.ItemName(c);
+string Name(int c) => JinglePop.ItemTestName(c);
 
 void Capture(int who, string role)
 {
@@ -109,7 +109,7 @@ for (int t = 0; t < maxTicks && !g.IsFinished; t++)
                 pending.Add((g.TickNo + 108, tester, "c"));
                 if (NearestBehind(tester) is int w and >= 0) pending.Add((g.TickNo + 54, w, "w"));
                 break;
-            case "itemHit" or "pop" or "steal" or "block" or "shield" or "reflect" or "bang" or "wound" or "inflate" or "switch" or "elim" or "tow":
+            case "itemHit" or "pop" or "steal" or "block" or "shield" or "reflect" or "bang" or "wound" or "inflate" or "switch" or "elim" or "tow" or "snowBounce" or "snowSplat":
                 if (useTick < 0 || g.TickNo - useTick > 360) break;
                 if (e.P != tester && e.Q != tester) break;
                 log.Add($"{e.K}(p={e.P} q={e.Q} v={v})@+{(g.TickNo - useTick) / 60.0:0.00}s");

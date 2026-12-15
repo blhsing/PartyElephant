@@ -291,6 +291,13 @@ function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,no
  // over does not meet a step (Rally step limit). The veil meets the main road climbing at 7 %: its last span climbs with it.
  if(id==='veil'){r.points[n-1].y=13.75;r.points[n].y=14.11;r.points[n].bank=0}
  if(id==='floe'){r.points[n].y=4.31;r.points[n].bank=-.102}
+ // Wherever a shortcut already lies over the main road's lane (the last or first ~15 m of a mouth) it is flush with it (within 0.42 m: the
+ // validator's mouth rule). Before this the floe and sugar exits came down onto the main road 1.7 m above its kerb: a slab of trail the
+ // karts on the main road drove under. Each override [point, y, bank] follows the main road's surface (and its bank) under the shortcut.
+ // (the veil's entry needs none here: the main road is flat at VEIL_FLAT and the veil's first points take its height, above)
+ const flush={veil:[[n-2,13.5,0],[n-1,13.18,-.05]],floe:[[n-3,8.6,0],[n-2,6.1,0],[n-1,4.55,-.09]],
+  sugar:[[1,10.97,0],[n-4,7.72,0],[n-3,5.87,0],[n-2,4.14,0],[n-1,2.5,0]]}[id]??[]
+ for(const [k,y,bank] of flush){r.points[k].y=y;r.points[k].bank=bank}
  const opts={vergeLimit:11,surface:'trail',trail}
  if(ceiling){
   const [ca,cb]=cave??[2,n-2]

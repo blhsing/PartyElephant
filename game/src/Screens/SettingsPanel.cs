@@ -666,7 +666,7 @@ public partial class SettingsPanel : ScrollContainer
         _laps.SetLimits(st.RallyLaps > 2, st.RallyLaps < 5);
         _rallySplit.SetOn(st.RallySplitScreen);
         _todSel((int)st.RallyTimeOfDay);
-        bool inRound = s.Phase is Phase.Practice or Phase.Countdown or Phase.Playing;
+        bool inRound = s.Phase is Phase.Pick or Phase.Practice or Phase.Countdown or Phase.Playing;
         int minRounds = Math.Max(1, s.RoundsPlayed + (inRound ? 1 : 0));
         _rounds.Text = st.Rounds.ToString();
         _rounds.SetLimits(st.Rounds > minRounds, st.Rounds < GameSettings.MaxRounds);

@@ -179,6 +179,7 @@ public class RallyTimeOfDayTests
         {
             CountdownSeconds = 0.1, RoundResultsSeconds = 0.1, BotReadySeconds = 0.1,
             MinigameFactory = id => { var g = MinigameRegistry.Create(id); if (g is JingleRally r) games.Add(r); return g; },
+            InfoLookup = id => MinigameRegistry.Create(id).Info,              // info probes (the kart pick check) are not races
             KnownMinigames = () => [.. MinigameRegistry.Builtin, "rally"],
         }, seed: 5);
         for (int i = 0; i < 3; i++) s.AddBot();

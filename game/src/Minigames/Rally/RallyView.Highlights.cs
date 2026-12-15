@@ -135,11 +135,11 @@ public partial class RallyView
         foreach (var k in _list)
         {
             var rk = new RK { Root = new Node3D { Name = "ReplayKart" + k.Index, Visible = false } };
-            rk.Rig = BuildKartRig(rk.Root, k.Model, k.Seat, ReplayLayer, kartMat, slotMat, hullMat);
+            rk.Rig = BuildKartRig(rk.Root, k.Model, k.Paint, ReplayLayer, kartMat, slotMat, hullMat);
             var rrig = rk.Rig; rrig.Ground = (x, z, y) => DrawnGround(rrig, x, z, y);
             rk.Body = rk.Rig.Body;
             rk.Balloon = new Node3D { Name = "Balloon", Visible = false };
-            var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Seat) };
+            var bm = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Mg.SlotColor(k.Paint) };
             rk.Balloon.AddChild(new MeshInstance3D { Mesh = balloonMesh, MaterialOverride = bm, Position = new Vector3(0, 4.6f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer });
             rk.Balloon.AddChild(new MeshInstance3D { Mesh = stringMesh, MaterialOverride = stringMat, Position = new Vector3(0, 2.4f, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = ReplayLayer });
             rk.Root.AddChild(rk.Balloon);
@@ -231,6 +231,11 @@ public partial class RallyView
                 else if ((int)v == 2 && _firstFinishId >= 0 && _simNow - _firstFinishAt < 1.2 && Find(_firstFinishId) is { } w)
                     HlPush(new HlEvent(HlKind.PhotoFinish, t, w.Id, k.Id, new SNum.Vector3(w.Pos.X, w.Pos.Y, w.Pos.Z), (float)(_simNow - _firstFinishAt), 1), true, true);
                 break;
+            // kart talents (JingleRally.Talents): a top-3 kart using one, a switcheroo (a two-kart place swap), a tow hook, a hard Sugar Rush shove
+            case "talent": if (place <= 3 && (int)v is not (3 or 5)) HlPush(new HlEvent(HlKind.ItemUse, t, k.Id, -1, pos, 100 + v, place), true, false); break;
+            case "switch": HlPush(new HlEvent(HlKind.Overtake, t, k.Id, Find(e.Q ?? -1) is { } sw ? sw.Id : -1, pos, v, place), true, true); break;
+            case "tow": HlPush(new HlEvent(HlKind.ItemUse, t, k.Id, Find(e.Q ?? -1) is { } th ? th.Id : -1, pos, 103, place), true, false); break;
+            case "shove": if (v >= 6) HlPush(new HlEvent(HlKind.BigHit, t, k.Id, Find(e.Q ?? -1) is { } rm ? rm.Id : -1, pos, Math.Max(v, 9), place), true, true); break;
             // not in the sim yet: the item and battle layers will send these
             case "pickup": HlPush(new HlEvent(HlKind.ItemPickup, t, k.Id, -1, pos, v, place), true, false); break;
             case "item": HlPush(new HlEvent(HlKind.ItemUse, t, k.Id, Find((int)v) is { } tgt ? tgt.Id : -1, pos, v, place), true, false); break;
@@ -349,11 +354,29 @@ public partial class RallyView
 
     private string ReviewOf(HlKind k) => HlTable.Of(k).Review;
 
+    private static readonly int AerialShots = Args.Int("rally-aerial-shots") ?? 0;
+    private int _aerialShotsTaken, _aerialSeen = -1;
+
+    /// <summary>Test switch <c>--rally-aerial-shots=N</c> (with <c>--hl-shot-dir</c>): a picture 1.2 s into each of the first N aerial shots
+    /// (the live overview and the highlight helicopter), to check their framing.</summary>
+    private void AerialShotCheck(bool hlNow)
+    {
+        if (_aerialShotsTaken >= AerialShots) return;
+        int key = hlNow ? (_hl.Current is { Rig: CamRig.Heli } h ? 100000 + h.No : -1) : _dir.Kind == PartyElephant.Game.Rally.ShotKind.Overview ? _dir.ShotNo : -1;
+        if (key < 0 || key == _aerialSeen) return;
+        _aerialSeen = key; _aerialShotsTaken++;
+        _shotsAt.Add((Age + 1.2, $"aerial{_aerialShotsTaken:00}_{(hlNow ? "heli" : "overview")}"));
+        _shotsAt.Sort((a, b) => a.At.CompareTo(b.At));
+    }
+
     private void OnReplayStarted(ReplayInfo info)
     {
         _statReplays++;
         foreach (var (at, name) in _relShots) { _shotsAt.Add((Age + at, name)); }
         _relShots.Clear();
+        // test switch: two pictures of each of the first N replays (to check the tags and framing of every rig)
+        if (Args.Int("hl-replay-shots") is { } nrs && _statReplays <= nrs)
+            foreach (double dt in new[] { 1.6, 4.2 }) _shotsAt.Add((Age + dt, $"rep{_statReplays:00}_{info.Event.Kind}_{dt:0.0}"));
         _shotsAt.Sort((a, b) => a.At.CompareTo(b.At));
         _seenSeg = -1;
         HlBuildReplayKarts();
@@ -459,6 +482,7 @@ public partial class RallyView
         var pose = _repRigs.Compute(rin, dt);
         var pos2 = new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, _scene.GroundY + 1.2f), pose.Pos.Z);
         pos2 = LiftOverProps(pos2);
+        pos2 = AboveGround(pos2);
         // never sit inside (or right behind) another kart: lift the camera out of any kart within 4 m
         foreach (var ks in _repState)
         {
@@ -477,8 +501,12 @@ public partial class RallyView
             _rcLook = pose.LookRate >= 40 ? look : _rcLook.Lerp(look, Mg.Damp(Math.Max(pose.LookRate, 3), dt));
             _rcFov = Mathf.Lerp(_rcFov, repFov, Mg.Damp(repFov > _rcFov && sa.Value.S == 2 ? 9 : 4, dt));
         }
+        _rcPos = AboveGround(_rcPos);       // the glide between two clear places can still cut through a hill
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, up);
+        // the see-through fade follows the replay lens (BroadcastCamera set it for the live lens earlier this frame: a fir beside the replay
+        // camera stayed solid and filled the picture)
+        RallyOcclusion.SetCamera(_cam.GlobalPosition, new Vector3(sa.Value.X, sa.Value.Y + 0.8f, sa.Value.Z));
         _hud.CamLabel = I18n.T("mgScenes.hl.cam." + seg.Rig);
         _sky.GlobalPosition = _cam.GlobalPosition;
         if (AirCheck.On) _airCheck.Sample("replay", "HL." + seg.Rig, sa.Value.Id, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.S == 2, GroundBelow(sa.Value), _cam, Hud2D.Size, Age);
@@ -494,25 +522,30 @@ public partial class RallyView
         return _model.HasGround(tp) ? _model.GroundHeight(tp) : s.Y;
     }
 
+    /// <summary>Name tags over the replay karts: every kart of the clip in range of the replay lens, like the live picture (before, only the
+    /// event's actor and other kart had one, so a third kart in the shot, or the one ahead in a tunnel, drove without a name).</summary>
     private void HlReplayTags(double dt, HlEvent ev)
     {
         if (_repTags is null) return;
-        foreach (int id in new[] { ev.Actor, ev.Other })
+        var camPos = _cam.GlobalPosition;
+        foreach (var s in _repState)
         {
-            if (id < 0 || !_byId.TryGetValue(id, out var k)) continue;
-            HlKartState? st = null;
-            foreach (var s in _repState) if (s.Id == id) st = s;
-            if (st is null) continue;
-            if (!_repTags.Tags.TryGetValue(id, out var tag))
+            if (!_byId.TryGetValue(s.Id, out var k)) continue;
+            var pos = new Vector3(s.X, s.Y, s.Z);
+            bool show = PartyElephant.Game.Rally.RallyTagRule.Shows(s.S, (pos - camPos).Length(), s.Id == ev.Actor || s.Id == ev.Other);
+            if (!_repTags.Tags.TryGetValue(s.Id, out var tag))
             {
+                if (!show) continue;
                 tag = MgNameTag.Create(k.Seat, k.Name, N <= 12 ? 30 : 26, N > 12, marker: !NameOnlyTags);
                 _repTags.Parent.AddChild(tag);
-                _repTags.Tags[id] = tag;
+                _repTags.Tags[s.Id] = tag;
             }
-            tag.Visible = true;
-            tag.SetMarker(!NameOnlyTags);   // host setting labelStyle, also after a live change
-            tag.Follow(_cam, new Vector3(st.Value.X, st.Value.Y + 2.3f, st.Value.Z), 0, dt, 0);
+            if (!show) { tag.Visible = false; continue; }
+            tag.Follow(_cam, pos + new Vector3(0, TagAnchor, 0), TagLift, dt, 0);       // the same anchor as the live tags (DriveTags)
+            tag.SetDimmed(s.S == 5);
         }
+        // overlapping tags fold to their badge (host setting labelStyle too, also after a live change); the event's karts keep their names
+        DeclutterTags(_repTags.Tags.Values, t => _byId.TryGetValue(ev.Actor, out var a) && a.Seat == t.Slot || _byId.TryGetValue(ev.Other, out var o) && o.Seat == t.Slot);
     }
 
     // ------------------------------------------------------------------ the reel before the results
@@ -610,6 +643,16 @@ public partial class RallyView
         return p;
     }
 
+    /// <summary>The replay and inset lenses keep the live camera's floor (BroadcastCamera): 1.5 m over the terrain (hills, drifts, banks) and
+    /// out of the hill over a tunnel; before, a replay rig only kept 1.2 m over the track's lowest point and could film from inside the snow.</summary>
+    private Vector3 AboveGround(Vector3 p)
+    {
+        if (_scene is null) return p;
+        p.Y = Math.Max(p.Y, _scene.Terrain.Height(p.X, p.Z) + 1.5f);
+        p.Y = Math.Max(p.Y, _scene.MassFloor(p));
+        return p;
+    }
+
     /// <summary>Narrows the lens so the subject (a kart about 1.5 m tall) fills at least about 20 % of the frame height, never below 11 degrees.</summary>
     private static float FrameFov(Vector3 cam, Vector3 subject, float fov, float want = 0.25f)
     {
@@ -684,7 +727,7 @@ public partial class RallyView
             if (rig == CamRig.Rail && p.Rail is { } prl && new Vector3(sub.Pos.X - prl.Pos.X, sub.Pos.Y - prl.Pos.Y, sub.Pos.Z - prl.Pos.Z).Length() > RailLiveRange) rig = CamRig.Chase;
             rin = new RigIn(rig, rin.Age, sub, other, p.Anchor, p.Fwd0, p.Side, rig == p.Rig ? p.Rail?.Pos : null, SNum.Vector3.Zero, SNum.Vector3.UnitZ, 8, _scene?.GroundY ?? 0);
             var pose = _pipRigs.Compute(rin, dt);
-            var ppos = new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, (_scene?.GroundY ?? 0) + 1.2f), pose.Pos.Z);
+            var ppos = AboveGround(new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, (_scene?.GroundY ?? 0) + 1.2f), pose.Pos.Z));
             _pipCam.Fov = FrameFov(ppos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov);
             _pipCam.LookAtFromPosition(ppos, new Vector3(sub.Pos.X, sub.Pos.Y + 0.8f, sub.Pos.Z).Lerp(new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), 0.5f), up);
         }

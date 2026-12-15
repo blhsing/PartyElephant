@@ -73,7 +73,7 @@ const TRAIL_COL = {
   dirt: [hex('76604A'), hex('8E7458'), hex('4E3E31')], snowmobile: [hex('DCE6F1'), hex('C7D4E4'), hex('B5C5D9')],
   creek: [hex('8D877D'), hex('726C64'), hex('6F6A63')], gravel: [hex('A09A90'), hex('857F76'), hex('8C867D')],
 };
-const CREEK_ICE = hex('8CC7EA'), FRESH = hex('F3F7FD'), BOOST_GLOW = hex('FFC24A'), BOOST_CORE = hex('FFF0B8');
+const CREEK_ICE = hex('8CC7EA'), FRESH = hex('F3F7FD'), BOOST_GLOW = hex('3CF06E'), BOOST_CORE = hex('B8FFCC');      // boost pads: green chevrons and rim
 // how far a surface zone's natural edge wanders (m), its noise scale along / across (m) and the wet ring where it melts onto asphalt (m)
 const ZONE_LOOK = { 1: [2, 0.95, 3.2, 1], 2: [2, 0.95, 3.2, 1], 3: [1.7, 1.5, 1.3, 1.4], 4: [0.6, 0.9, 0.9, 0], 7: [1.3, 1.1, 1.2, 1.2], 8: [1.5, 1.3, 1.6, 1.6], 9: [0.9, 0.9, 0.9, 0], 10: [0.7, 0.8, 0.8, 0], 0: [1, 1.2, 1.2, 0], 11: [1.2, 1.2, 1.2, 0] };
 const hash01 = (x, y, s) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h & 0xffffff) / 16777215; };
@@ -244,8 +244,9 @@ function addPiece(g, model, isMain, detail, pg = g) {
       if (edge === 'verge') {
         // no wall: soft ground out to the limit (past it the kart falls and is carried back), then a drop
         const vc = VERGE_COL[sec.vergeGround] || VERGE_COL.snow;
-        const lim0 = model.vergeLimit(model.section[k], h0), lim1 = model.vergeLimit(model.section[k2], h1);
-        const rim0 = lim0 - 1.6, rim1 = lim1 - 1.6;
+        // drawn only as far as RallyVergeDraw allows (never over another road it would lie above: a shortcut's verge at its fork or rejoin)
+        const lim0 = Math.min(model.vergeLimit(model.section[k], h0), model.drawnVerge(k, sgn)), lim1 = Math.min(model.vergeLimit(model.section[k2], h1), model.drawnVerge(k2, sgn));
+        const rim0 = Math.max(h0, lim0 - 1.6), rim1 = Math.max(h1, lim1 - 1.6);
         const q4 = (da0, da1, db0, db1, color) => {
           const A = posG(k, sgn * da0), B = posG(k, sgn * db0), C = posG(k2, sgn * db1), E = posG(k2, sgn * da1);
           quad(sgn < 0 ? B : A, sgn < 0 ? A : B, sgn < 0 ? E : C, sgn < 0 ? C : E, UP, color);
@@ -671,7 +672,7 @@ export function createRally3D(opts) {
     const lit = [];                               // karts drawn this frame (their headlights)
     const drawKart = (kt, own) => {
       if (kt.s !== 6) lit.push(kt);
-      const c = slotCol(kt.slot);
+      const c = slotCol(kt.paint || kt.slot);                       // the body in the kart paint picked before the race (tags keep the slot colour)
       const L = CAR_LOOK[kt.car] || CAR_LOOK[0];
       const pitch = kt.pitch || 0;
       const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
@@ -703,7 +704,7 @@ export function createRally3D(opts) {
       drawKart(o, false);
       project(o.x, o.y + 2.6, o.z, o.id, d, false);
     }
-    drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot }, true);
+    drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot, paint: state.mypaint }, true);
     project(me.x, me.y + 2.8, me.z, -1, 0, true);
 
     // snow thrown up by the wheels: own kart and the nearest rivals (one pooled point draw)

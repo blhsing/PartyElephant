@@ -124,6 +124,7 @@ public sealed class HighlightDirector
             var rig = prof.Rigs[(start + i) % prof.Rigs.Length];
             Rail? rail = null;
             if (rig == CamRig.Battle && !hasOther) continue;
+            if (rig == CamRig.Heli && PackMate(e, a, field) < 0) continue;        // the helicopter films a chase, never one kart alone
             if (rig == CamRig.Rail)
             {
                 rail = Rails?.Pick(a.Pos, a.Fwd, avoid: _lastRail);
@@ -136,12 +137,31 @@ public sealed class HighlightDirector
         return (CamRig.Chase, null);
     }
 
+    /// <summary>Metres within which another kart makes a chase worth the helicopter (about 2.5 s at a slow 16 m/s).</summary>
+    public const float HeliPackRange = 40f;
+
+    /// <summary>The kart the helicopter frames with the actor: the event's other kart if it is close, else the nearest kart still racing
+    /// within <see cref="HeliPackRange"/>; -1 = the actor drives alone.</summary>
+    public static int PackMate(in HlEvent e, HlKart a, IReadOnlyDictionary<int, HlKart> field)
+    {
+        if (e.Other >= 0 && e.Other != e.Actor && field.TryGetValue(e.Other, out var eo) && (eo.Pos - a.Pos).Length() <= HeliPackRange) return e.Other;
+        int best = -1; float bd = HeliPackRange;
+        foreach (var (id, k) in field)
+        {
+            if (id == e.Actor || k.State >= 3) continue;
+            float d = (k.Pos - a.Pos).Length();
+            if (d <= bd) { bd = d; best = id; }
+        }
+        return best;
+    }
+
     private bool Start(in HlEvent e, int priority, IReadOnlyDictionary<int, HlKart> field)
     {
         if (!field.TryGetValue(e.Actor, out var a)) return false;
         var (rig, rail) = ChooseRig(e, a, field)!.Value;
         var prof = HlTable.Of(e.Kind);
         int other = e.Other >= 0 && field.ContainsKey(e.Other) && e.Other != e.Actor ? e.Other : -1;
+        if (rig == CamRig.Heli) other = PackMate(e, a, field);
         bool chaseLike = rig is CamRig.Chase or CamRig.Battle or CamRig.ItemLaunch or CamRig.Onboard or CamRig.Orbit;
         bool blend = chaseLike && _prev is { } pv && Now - pv.End < 0.6 && pv.Subject == e.Actor
                      && pv.Rig is CamRig.Chase or CamRig.Battle or CamRig.ItemLaunch or CamRig.Onboard or CamRig.Orbit && Current is null;
@@ -159,6 +179,7 @@ public sealed class HighlightDirector
         var (rig, rail) = ChooseRig(e, a, field)!.Value;
         int other = e.Other >= 0 && field.ContainsKey(e.Other) && e.Other != e.Actor ? e.Other : -1;
         if (rig == CamRig.Finish) rig = CamRig.Chase;
+        if (rig == CamRig.Heli) other = PackMate(e, a, field);
         Pip = new HlPip(rig, e, e.Actor, other, e.Pos, a.Fwd, -LastCamSide, Now, Now + PipSeconds, rail);
         return true;
     }

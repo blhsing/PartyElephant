@@ -345,6 +345,27 @@ public static partial class RallyTrackValidator
                     if (step > JingleRally.StepUp)
                         err($"{at}: at its {end} the road is {step:F2} m above or below the main road's surface {(side == 0 ? "on its centreline" : side < 0 ? "at its left edge" : "at its right edge")} (at most {JingleRally.StepUp} m: match the main road's height and bank there)");
                 }
+                // and flush wherever it lies over the main road on the way in or out: a shortcut that comes down onto the main road (or climbs away from
+                // it) while already over its lane is a slab the karts on the main road drive under (the kerb counts as lane)
+                for (int i = 0; i < p.Count; i++)
+                {
+                    if (atEnd ? p.S[i] < p.Length - RallyTrackModel.MouthLength - 40f : p.S[i] > RallyTrackModel.MouthLength + 40f) continue;
+                    if (!p.HasGroundAtU(p.U[i])) continue;
+                    float worst = 0, worstD = 0;
+                    for (float f = -1f; f <= 1.001f; f += 0.25f)
+                    {
+                        var q = p.PositionAt(p.S[i], f * p.Half[i]);
+                        var tq = m.Project(q.X, q.Z, -1, q.Y);
+                        if (MathF.Abs(tq.D) > tq.Half || !m.HasGround(tq)) continue;
+                        float dy = q.Y - m.GroundHeight(tq);
+                        if (MathF.Abs(dy) > MathF.Abs(worst)) { worst = dy; worstD = f * p.Half[i]; }
+                    }
+                    if (MathF.Abs(worst) > JingleRally.StepUp && MathF.Abs(worst) < MinBridgeClearance + 1f)
+                    {
+                        err($"{at}: near its {end} (u={p.U[i]:F2}, {worstD:+0.0;-0.0} m from its centreline) it lies {MathF.Abs(worst):F2} m {(worst > 0 ? "above" : "below")} the main road's lane under it (at most {JingleRally.StepUp} m, or {MinBridgeClearance + 1f} m clear as a bridge): bring it down to the main road's height before it reaches the lane");
+                        break;
+                    }
+                }
                 if (p.Data.Gaps.Any(g => atEnd ? g.U1 >= p.Data.Points.Length - 1.01f : g.U0 <= 0.01f)) err($"{at}: a gap at its {end}: keep solid road in the mouth");
                 if (!atEnd && p.Elements.Any(e => e.S0 < RallyTrackModel.MouthLength * 0.7f && (RallyElementKinds.IsHazard(e.Kind) || RallyElementKinds.IsTimedGround(e.Kind))))
                     err($"{at}: no hazard or timed ground in the first {RallyTrackModel.MouthLength * 0.7f:F0} m (the mouth where karts change road)");

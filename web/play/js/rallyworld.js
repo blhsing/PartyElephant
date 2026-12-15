@@ -13,7 +13,8 @@ const C = {
   red: hex('F2364B'), white: hex('FFF6E5'), pit: hex('15121F'), wood: hex('9A6A3C'), gold: hex('FFC93C'), green: hex('1F9A5A'), greenD: hex('176E43'),
   trunk: hex('7A4B2B'), skin: hex('F2C9A0'), brown: hex('B07A4A'), icing: hex('FFF6E5'), glass: hex('9FD8FF'), ice: hex('BFE9FF'), teal: hex('2EC4B6'), pink: hex('FF7BAC'),
   discA: hex('8E5CF2'), discB: hex('FFF6E5'), plat: hex('FF8A1F'), road: hex('6B6784'),
-  boostA: hex('1E8FD0'), boostB: hex('2FA4E6'), boostC: hex('FFF6E5'), slowA: hex('B23E6A'), slowB: hex('C24C78'), slowC: hex('FF9EC0'),
+  // speed strips: dark asphalt bands (a green or a syrup-red tint) under bright chevrons, green on a boost strip, red on a slow strip
+  boostA: hex('34403A'), boostB: hex('3C4A42'), boostC: hex('3CF06E'), slowA: hex('4E2A26'), slowB: hex('5A302B'), slowC: hex('FF3A2E'),
 };
 const col = (c, a = 1) => [c[0], c[1], c[2], a];
 const UP = [0, 1, 0];

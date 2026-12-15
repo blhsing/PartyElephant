@@ -8,7 +8,7 @@ import { PopKartSim } from './popkart.js';
 import { PopModel, PopDyn } from './popmodel.js';
 
 export const POP_STATE = { drive: 0, drift: 1, air: 2, falling: 3, carried: 4, knocked: 5, gone: 6, gremlin: 7, gremlinOut: 8, wound: 9 };
-export const ITEM_IDS = ['cocoaTurbo', 'tripleCocoa', 'snowball', 'robin', 'presentBomb', 'eggnogSlick', 'fruitcake', 'baubleShield', 'mirrorStar', 'jackInBox', 'hollyWreath', 'spareBalloon', 'firecrackers', 'mistletoeMagnet', 'windUpKey', 'snowCannon'];
+export const ITEM_IDS = ['cocoaTurbo', 'tripleCocoa', 'tripleSnowball', 'robin', 'presentBomb', 'eggnogSlick', 'fruitcake', 'baubleShield', 'mirrorStar', 'jackInBox', 'hollyWreath', 'spareBalloon', 'firecrackers', 'mistletoeMagnet', 'windUpKey', 'snowCannon', 'snowball'];
 export const TALENT_IDS = ['sugarRush', 'groupHug', 'iceRink', 'towHook', 'sootCloud', 'switcheroo'];
 export const TY = { snowball: 1, robin: 2, bomb: 3, slick: 4, fruitcake: 5, firecrackers: 6, cannon: 7, rink: 9, jack: 10 };
 

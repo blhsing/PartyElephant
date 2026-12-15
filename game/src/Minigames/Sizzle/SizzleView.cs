@@ -195,9 +195,8 @@ public partial class SizzleView : MgView
                 vp.UseDebanding = false;
             }
         // nothing lives in the main 3D world during this game: skip its render pass
-        _main = GetViewport();
-        _mainHad3D = !_main.Disable3D;
-        _main.Disable3D = true;
+        _main = GetViewport();   // null while the pipeline warm-up builds this view off the tree (PipelineWarmup)
+        if (_main is not null) { _mainHad3D = !_main.Disable3D; _main.Disable3D = true; }
         root.AddChild(Fx);
         // no sizzle loop on the TV: each phone plays its own pan sizzle (TV keeps flip, land, fly-off, done and the music)
     }

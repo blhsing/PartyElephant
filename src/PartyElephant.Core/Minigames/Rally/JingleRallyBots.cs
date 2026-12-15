@@ -21,6 +21,15 @@ public partial class JingleRally
 
     public override PlayerInput BotInput(int playerId, Random rng, BotSkill level)
     {
+        var inp = BotDrive(playerId, rng, level);
+        // the talent (not Easy bots): a simple rule per talent (JingleRally.Talents.cs), pressed on top of the driving
+        if (!Options.NoTalents && level != BotSkill.Easy && Index.TryGetValue(playerId, out int ti) && _k[ti].State == KS.Racing && BotWantsTalent(ti, _k[ti]))
+            inp = inp with { Buttons = inp.Buttons | Buttons.D };
+        return inp;
+    }
+
+    private PlayerInput BotDrive(int playerId, Random rng, BotSkill level)
+    {
         if (!Index.TryGetValue(playerId, out int i)) return PlayerInput.Idle;
         var k = _k[i];
         if (k.State != KS.Racing || Gone[i]) return PlayerInput.Idle;

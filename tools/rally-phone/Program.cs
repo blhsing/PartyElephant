@@ -39,6 +39,21 @@ static string PhoneJson(RallyTrack t)
     var bores = new JsonArray();
     foreach (var b in tr.Bores) bores.Add(new JsonArray(b.Piece, b.S0, b.S1));
     n["bores"] = bores;
+    // where the renderers stop a verge short of another road (RallyVergeDraw): [piece, sample, side -1 left / 1 right, metres from the centreline]
+    var vd = new JsonArray();
+    var model = RallyTracks.Model(t, false);
+    var cuts = RallyVergeDraw.All(model);
+    for (int p = 0; p < model.Pieces.Length; p++)
+    {
+        var pc = model.Pieces[p];
+        for (int k = 0; k < pc.Count; k++)
+        {
+            float lim = pc.VergeLimit(pc.SectionAt(k), pc.Half[k]);
+            if (cuts[p].Left[k] < lim - 0.01f) vd.Add(new JsonArray(p, k, -1, MathF.Round(cuts[p].Left[k], 2)));
+            if (cuts[p].Right[k] < lim - 0.01f) vd.Add(new JsonArray(p, k, 1, MathF.Round(cuts[p].Right[k], 2)));
+        }
+    }
+    n["vergeDraw"] = vd;
     return n.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
 }
 

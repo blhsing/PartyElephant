@@ -37,6 +37,22 @@ public partial class AudioService : Node
     private string? _musicId;
     private readonly Random _rng = new();
 
+    // ---- quiet scope (PipelineWarmup): code that runs a hidden minigame view must not play anything or change the music
+    [ThreadStatic] private static int _quiet;
+
+    /// <summary>True inside <see cref="Quiet"/> on this thread: every play call does nothing (sfx, loops, stings, music, intensity) and
+    /// <see cref="GetSfxStream"/> returns null.</summary>
+    public static bool IsQuiet => _quiet > 0;
+
+    /// <summary>Silences this service for the calling thread until the returned scope is disposed (nested scopes count).</summary>
+    public static IDisposable Quiet() { _quiet++; return new QuietScope(); }
+
+    private sealed class QuietScope : IDisposable
+    {
+        private bool _done;
+        public void Dispose() { if (_done) return; _done = true; _quiet--; }
+    }
+
     public string? CurrentMusic => _musicId;
 
     public override void _EnterTree()
@@ -141,6 +157,7 @@ public partial class AudioService : Node
     /// <summary>A stream for an SFX id (random pick when the id has several files); null when missing.</summary>
     public AudioStream? GetSfxStream(string id)
     {
+        if (IsQuiet) return null;
         if (!_sfx.TryGetValue(id, out var e) || e.Files.Length == 0) { WarnId("sfx", id); return null; }
         return Load(e.Files[_rng.Next(e.Files.Length)], e.Loop, e.LoopOffset);
     }
@@ -156,6 +173,7 @@ public partial class AudioService : Node
     /// <summary>Plays a one-shot sound on the SFX bus.</summary>
     public void PlaySfx(string id, float volumeDb = 0, float pitch = 1)
     {
+        if (IsQuiet) return;
         var s = GetSfxStream(id);
         if (s is null) return;
         AudioStreamPlayer? p = null;
@@ -174,6 +192,7 @@ public partial class AudioService : Node
     /// <summary>Starts a looping SFX (e.g. "sizzle_loop") and returns its player; the caller stops and frees it.</summary>
     public AudioStreamPlayer? PlayLoop(string id, float volumeDb = 0)
     {
+        if (IsQuiet) return null;
         if (!_sfx.TryGetValue(id, out var e) || e.Files.Length == 0) { WarnId("sfx", id); return null; }
         var s = Load(e.Files[0], true, e.LoopOffset);
         if (s is null) return null;
@@ -187,6 +206,7 @@ public partial class AudioService : Node
     /// <summary>Plays music by id (crossfade). The same id again keeps the current track playing.</summary>
     public void PlayMusic(string id, float fadeSeconds = 0.6f)
     {
+        if (IsQuiet) return;
         if (_musicId == id && (_musicA.Playing || _musicB.Playing)) return;
         if (!_music.TryGetValue(id, out var e) || e.Files.Length == 0) { WarnId("music", id); return; }
         var s = Load(e.Files[0], e.Loop, e.LoopOffset);
@@ -258,6 +278,7 @@ public partial class AudioService : Node
     /// </summary>
     public bool SetMusicIntensity(bool final, float fadeSeconds = 1.2f)
     {
+        if (IsQuiet) return false;
         if (_musicId is null) return false;
         string target = final ? MusicVariants.FinalOf(_musicId) : MusicVariants.BaseOf(_musicId);
         if (target == _musicId) return true;
@@ -287,6 +308,7 @@ public partial class AudioService : Node
     /// Music bus, on top of the loop that is playing (the loop is not touched).</summary>
     public void PlaySting(string id, float volumeDb = 0)
     {
+        if (IsQuiet) return;
         if (!_music.TryGetValue(id, out var e) || e.Files.Length == 0) { WarnId("music", id); return; }
         var s = Load(e.Files[0], false, 0);
         if (s is null) return;

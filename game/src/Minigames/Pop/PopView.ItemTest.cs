@@ -19,13 +19,13 @@ public partial class PopView
 {
     private bool _itOn, _itFollow = true, _itParsed;
     private string? _itDir;
-    private int _itStep = -1, _itKart = -1, _itCode = -1, _itResults, _itFocus = -1;   // focus: the kart the camera should show (the tester, or whom its item hit)
+    private int _itStep = -1, _itKart = -1, _itCode = -1, _itResults, _itThrows, _itFocus = -1;   // focus: the kart the camera should show (the tester, or whom its item hit)
     private double _itAnnAt = -1, _itUseAt = -1;
     private readonly List<(double At, string Phase)> _itShots = new();
     private readonly List<string> _itLog = new();
     private int _itInFrame, _itChecks;
 
-    private static string ItName(int code) => code >= 100 ? "talent-" + (code - 100 < PopTalents.Ids.Length ? PopTalents.Ids[code - 100] : "?") : JinglePop.ItemName(code);
+    private static string ItName(int code) => JinglePop.ItemTestName(code);
 
     /// <summary>True while a test step wants the camera on its kart (announcement to 3.4 s after the use).</summary>
     private bool ItFeaturing => _itOn && _itFollow && _itKart >= 0 && (_itUseAt < 0 ? Age - _itAnnAt < 3.0 : Age - _itUseAt < 3.4);
@@ -50,7 +50,7 @@ public partial class PopView
         {
             case "itemTest":
                 ItFlush();
-                _itStep++; _itKart = e.P; _itFocus = e.P; _itCode = v; _itAnnAt = Age; _itUseAt = -1; _itResults = 0; _itShots.Clear(); _itLog.Clear(); _itInFrame = 0; _itChecks = 0;
+                _itStep++; _itKart = e.P; _itFocus = e.P; _itCode = v; _itAnnAt = Age; _itUseAt = -1; _itResults = 0; _itThrows = 0; _itShots.Clear(); _itLog.Clear(); _itInFrame = 0; _itChecks = 0;
                 if (_itFollow) { _dir.Feature(e.P, 1.2 + 3.4); if (_rd.Busy && _rd.Info is { Reel: false }) _rd.Skip(); }   // a running replay gives way to the step
                 _itLog.Add($"by {Find(e.P)?.Name ?? e.P.ToString()}");
                 break;
@@ -62,7 +62,14 @@ public partial class PopView
                 foreach (var (dt, ph) in new[] { (0.25, "a"), (0.9, "b"), (1.8, "c") }) _itShots.Add((Age + dt, ph));
                 _itLog.Add($"use@{Age - _itAnnAt:0.00}s");
                 break;
-            case "itemHit" or "pop" or "steal" or "block" or "shield" or "reflect" or "bang" or "wound" or "inflate" or "switch" or "tow" or "elim" or "burst":
+            case "throw" or "snowHit" when e.P == _itKart || e.Q == _itKart:
+                // logged only: a snowHit comes in the same tick as its pop and itemHit, which already take the result shots
+                if (_itKart < 0) break;
+                _itLog.Add($"{e.K}(p={Find(e.P)?.Name ?? "-"} q={Find(e.Q ?? -1)?.Name ?? "-"} v={v})@{(_itUseAt < 0 ? 0 : Age - _itUseAt):0.00}s");
+                // the ball in flight: two shots of each of the tester's (first two) throws, at the hand with its launch puff and a few metres out with its trail
+                if (e.K == "throw" && e.P == _itKart && _itThrows++ < 2) { _itShots.Add((Age + 0.07, $"t{_itThrows}a")); _itShots.Add((Age + 0.2, $"t{_itThrows}b")); }
+                break;
+            case "itemHit" or "pop" or "steal" or "block" or "shield" or "reflect" or "bang" or "wound" or "inflate" or "switch" or "tow" or "elim" or "burst" or "snowBounce" or "snowSplat":
                 if (_itKart < 0 || (_itUseAt < 0 ? Age - _itAnnAt > 4 : Age - _itUseAt > 6)) break;   // a wound comes in the same tick just before the itemUse
                 bool mine = e.P == _itKart || e.Q == _itKart || e.K == "inflate" && e.P == _itKart;
                 if (!mine) break;

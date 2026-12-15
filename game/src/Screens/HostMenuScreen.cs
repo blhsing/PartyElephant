@@ -191,7 +191,7 @@ public partial class HostMenuScreen : PeScreen
                     ScreenRouter.Instance.SetHostMenu(false);
                 }));
                 break;
-            case Phase.Practice:
+            case Phase.Practice or Phase.Pick:
                 actions.AddChild(new CandyButton(T("practice.forceStart"), Candy.Primary, 34, "flag", () => { c2.ForceStart(); ScreenRouter.Instance.SetHostMenu(false); }));
                 break;
             case Phase.RoundResults or Phase.Podium:
