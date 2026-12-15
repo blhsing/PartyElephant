@@ -19,13 +19,10 @@ import { TouchSteer, packButtons, BTN } from './rallydrive.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
 import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, radarAlive, ITEM_IDS, meStatus, rivalState, slotButtons, popTalent } from './popdrive.js';
 import { PopScreenFx } from './popfx.js';
+import { icon3d, preload, TALENT_IDS, TALENT_COLOR } from './icons3d.js';      // items and talents: the Blender renders shared with the TV
 
 const DATA = (id) => new URL('../data/pop/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-// item and talent glyphs from the shared icon set (the names say what they do; the real art is a later step)
-const ITEM_ICON = ['bolt', 'bolt', 'snowballs', 'glider', 'gift', 'puff', 'square', 'lock', 'star', 'giftOpen', 'heart', 'heart', 'flame', 'steal', 'gear', 'bumper', 'snowball'];
-const TALENT_ICON = ['bolt', 'heart', 'puff', 'steal', 'cloud', 'swap'];
-const ITEM_BG = ['#FF8A1F', '#FF8A1F', '#E8F2FF', '#F2364B', '#FFC93C', '#8A5C3C', '#7A4B2B', '#38B6FF', '#C6B0FB', '#FFC93C', '#27B36A', '#FF6FA3', '#F2364B', '#FF6FA3', '#B7C2D6', '#8FD8FF', '#8FD0FF'];
 
 // ---------------------------------------------------------------- keyboard (desktop tests)
 const keys = new Set();
@@ -340,11 +337,14 @@ export function makePop(mg, helpers = {}) {
   }
 
   // ------------------------------------------------------------ HUD
-  const glyph = (name, bg) => { const s = h('span.po-ic', { style: { background: bg } }, icon(name)); return s; };
-  function paintItem(slotEl, nameEl, id, roulette, charges, bg) {
+  const itemPic = (i) => icon3d('pop', ITEM_IDS[i] || ITEM_IDS[0], 'item');
+  preload('pop', ITEM_IDS);           // the roulette cycles through all of them
+  function paintItem(slotEl, nameEl, id, roulette, charges) {
+    const box = slotEl.closest('.dr-slot');
+    if (box) box.classList.toggle('has3d', id >= 0);
     if (id < 0) { slotEl.replaceChildren(); nameEl.textContent = ''; return; }
-    if (roulette > 0) { const g = glyph(ITEM_ICON[Math.floor(performance.now() / 90) % ITEM_ICON.length], ITEM_BG[Math.floor(performance.now() / 90) % ITEM_BG.length]); g.classList.add('spin'); slotEl.replaceChildren(g); nameEl.textContent = '?'; return; }
-    slotEl.replaceChildren(glyph(ITEM_ICON[id] || 'gift', bg || ITEM_BG[id] || '#FFC93C')); nameEl.textContent = t(itemKey(id));
+    if (roulette > 0) { const g = itemPic(Math.floor(performance.now() / 90) % ITEM_IDS.length); g.classList.add('spin'); slotEl.replaceChildren(g); nameEl.textContent = '?'; return; }
+    slotEl.replaceChildren(itemPic(id)); nameEl.textContent = t(itemKey(id));
     void charges;
   }
   let balKey = '';
@@ -393,7 +393,8 @@ export function makePop(mg, helpers = {}) {
       for (let n = 0; n < 2; n++) {
         const sl = items.slots[n];
         if (grem) {
-          if (n === 0) { sl.glyph.replaceChildren(glyph('bolt', '#FFC93C')); sl.name.textContent = t('pop.dash'); } else { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
+          if (n === 0) { sl.glyph.replaceChildren(icon3d('event', 'boost', 'item')); sl.name.textContent = t('pop.dash'); } else { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
+          sl.el.classList.toggle('has3d', n === 0);
           sl.charge.textContent = '';
           sl.el.classList.toggle('empty', n === 1); sl.el.classList.toggle('dim', n === 1); continue;
         }
@@ -404,7 +405,7 @@ export function makePop(mg, helpers = {}) {
       }
     }
     // the talent: dimmed with a filling dial while it recharges, normal when ready, hidden (no gap) without one (a gremlin has none)
-    paintTalent(items.talent, popTalent(sm), (id) => { items.talent.glyph.replaceChildren(glyph(TALENT_ICON[id] || 'star', '#FF6FA3')); items.talent.name.textContent = t(talentKey(id)); }, getLang());
+    paintTalent(items.talent, popTalent(sm), (id) => { items.talent.glyph.replaceChildren(icon3d('talent', TALENT_IDS[id] || TALENT_IDS[0])); items.talent.el.style.setProperty('--tc', TALENT_COLOR[id] || TALENT_COLOR[0]); items.talent.name.textContent = t(talentKey(id)); }, getLang());
     // status chips (guards, effects)
     const chips = [];
     if (sm.sh > 0) chips.push(['shield', sm.sh]); if (sm.mi > 0) chips.push(['mirror', sm.mi]); if (sm.ho > 0) chips.push(['holly', sm.ho]); if (sm.or > 0) chips.push(['orbit', sm.or]);
