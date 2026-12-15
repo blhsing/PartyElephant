@@ -510,6 +510,7 @@ public partial class RallyView : MgView
         SpotsUpdate(started);
         DuskUpdate(dt);
         CarShotsUpdate(started);
+        MomentShotsUpdate(started);
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);
         _perf?.Tick(dt);
         UpdateEffects();
