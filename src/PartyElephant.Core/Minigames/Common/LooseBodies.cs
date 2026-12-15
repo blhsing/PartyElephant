@@ -33,6 +33,8 @@ public sealed class LooseBodies
     {
         public float X, Z, Y, Psi, Vx, Vz, W, Roll, YOff;
         public bool Awake, Moved;
+        /// <summary>False for an empty slot of a pool (<see cref="LooseBodies(int)"/>): it takes part in nothing.</summary>
+        public bool Active = true;
         /// <summary>Substeps below the sleep thresholds; ticks at rest while moved (the game's reset policy reads it).</summary>
         public int Calm, Rest, Seg = -1;
         public object? Tag;
@@ -51,6 +53,45 @@ public sealed class LooseBodies
     private static readonly int[] None = [];
     public readonly float Reach;
     public int Count => S.Length;
+    /// <summary>A pool (bodies that come and go with the game's objects, <see cref="Spawn"/>): no grid, <see cref="Near"/> lists every live body.</summary>
+    public bool Pooled { get; }
+    private readonly List<int> _live = new();
+    private int[] _liveArr = [];
+
+    /// <summary>A pool of <paramref name="capacity"/> empty slots for bodies that come and go (Jingle Pop's dropped items): a small arena, so no grid.</summary>
+    public LooseBodies(int capacity)
+    {
+        Pooled = true; Reach = float.MaxValue;
+        Shapes = new LooseShape[capacity]; Spots = new (float, float, float, float)[capacity];
+        S = new State[capacity];
+        for (int i = 0; i < capacity; i++) S[i] = new State { Active = false };
+    }
+
+    /// <summary>A body of <paramref name="shape"/> at rest at (x, y, z) with heading <paramref name="psi"/> (also its spot) in the first empty slot of a
+    /// pool; -1 when the pool is full. <paramref name="tag"/>: the game's own reference.</summary>
+    public int Spawn(LooseShape shape, float x, float y, float z, float psi, object? tag = null)
+    {
+        for (int i = 0; i < S.Length; i++)
+        {
+            if (S[i].Active) continue;
+            Shapes[i] = shape; Spots[i] = (x, y, z, psi);
+            S[i] = new State { X = x, Y = y, Z = z, Psi = psi, Active = true, Tag = tag };
+            int at = _live.BinarySearch(i); if (at < 0) _live.Insert(~at, i);
+            _liveArr = _live.ToArray();
+            return i;
+        }
+        return -1;
+    }
+
+    /// <summary>Empties slot <paramref name="i"/> of a pool.</summary>
+    public void Despawn(int i)
+    {
+        if (i < 0 || i >= S.Length || !S[i].Active) return;
+        if (S[i].Awake) Sleep(i);
+        S[i].Active = false;
+        int at = _live.BinarySearch(i); if (at >= 0) _live.RemoveAt(at);
+        _liveArr = _live.ToArray();
+    }
     public IReadOnlyList<int> Awake => _awake;
 
     /// <param name="reach">A body never strays further than this from its spot while it can be found (its grid reach).</param>
@@ -84,6 +125,7 @@ public sealed class LooseBodies
     /// further than that from its spot (a rare few, until the game puts them back).</summary>
     public int[] Near(float x, float z)
     {
+        if (Pooled) return _liveArr;
         var g = _cells.TryGetValue(Key(Cell(x), Cell(z)), out var l) ? l : None;
         if (_stray.Count == 0) return g;
         var all = new List<int>(g);
@@ -94,6 +136,7 @@ public sealed class LooseBodies
     /// <summary>Keeps the stray list up to date for body <paramref name="i"/> (after it moved or was placed).</summary>
     public void Placed(int i)
     {
+        if (Pooled) return;
         var b = S[i]; var p = Spots[i];
         float dx = b.X - p.X, dz = b.Z - p.Z, r = Reach - 3f;
         bool far = dx * dx + dz * dz > r * r;

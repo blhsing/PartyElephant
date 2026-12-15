@@ -17,7 +17,7 @@ import { buildKartGeo, CAR_LOOK, buildWheelGeo } from './rally3d.js';
 import { popOutline, popOutlineSeed, zoneContains, OUTLINE_ZONE_K, contains, bounds, armAngleOf, armRadius, armCount, pressStamping, trainCarAngles } from './popmodel.js';
 import { icicleState } from './rallyelements.js';
 import { TY, FX, fxOrbit } from './popdrive.js';
-import { robinGeo, robinWingGeo, bowGeo, giftGeo, jackGeo, jackHeadGeo, eggnogGeo, starGeo, mistletoeGeo } from './itemgeo.js';
+import { robinGeo, robinWingGeo, bowGeo, giftGeo, jackGeo, jackHeadGeo, eggnogGeo, eggnogBottleGeo, starGeo, mistletoeGeo } from './itemgeo.js';
 import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
 import { PopDebris, PopDecals, DECAL_RING } from './popart.js';
@@ -466,6 +466,7 @@ function unitMeshes(gl) {
   u.jack = mk(jackGeo());               // a jack-in-the-box: blue box with gold trim, a crank on the side
   u.jackHead = mk(jackHeadGeo());
   u.eggnog = mk(eggnogGeo());
+  u.eggnogPuddle = mk(eggnogGeo(false)); u.eggnogBottle = mk(eggnogBottleGeo());
   // an ice plate (unit radius, as the TV's PopElementsScene plate: the natural outline of seed PLATE_SEED, 0.24 thick, a glossy top) and the rink item
   const ip = new Geo(), ipn = 48;
   for (let j = 0; j < ipn; j++) {
@@ -833,7 +834,16 @@ export function createPop3D(opts) {
           drawAt(meshes.u.spark, [p.x + 0.3, p.y + 1.15 + 0.05 * Math.sin(t * 40), p.z], t * 20, 0, [1.3, 1.3, 1.3], C.gold, 1);
           break;
         }
-        case TY.slick: { const f = Math.min(1, 0.25 + p.a * 20) * (p.a > 0.85 ? 0.85 + 0.15 * (1 - p.a) / 0.15 : 1); drawAt(meshes.u.eggnog, [p.x, p.y + 0.01, p.z], (p.o * 2.4) % 6.283, 0, [f, 1, f], NEUTRAL, 0.3); break; }
+        case TY.slick: {
+          const f = Math.min(1, 0.25 + p.a * 20) * (p.a > 0.85 ? 0.85 + 0.15 * (1 - p.a) / 0.15 : 1);
+          if (p.bx == null) { drawAt(meshes.u.eggnog, [p.x, p.y + 0.01, p.z], (p.o * 2.4) % 6.283, 0, [f, 1, f], NEUTRAL, 0.3); break; }
+          // the bottle is a body on the server (JinglePop.Loose.cs): the spill stays put, the bottle lies where the server has it (its art
+          // origin 0.29 m ahead of the collider centre along its axis, which lies 0.29 m up), rolled about its axis
+          drawAt(meshes.u.eggnogPuddle, [p.x, p.y + 0.01, p.z], (p.o * 2.4) % 6.283, 0, [f, 1, f], NEUTRAL, 0.3);
+          const ax = Math.cos(p.ba), az = -Math.sin(p.ba), off = -0.21 * 1.4;
+          drawAt(meshes.u.eggnogBottle, [p.bx - ax * off, p.by + 0.294, p.bz - az * off], -p.ba, p.br, Math.min(1, f * 1.5), NEUTRAL, 0.3);
+          break;
+        }
         case TY.fruitcake: if (fit('popFruitcake', [p.x, p.y + 0.8, p.z], projYaw(p), -t * 9, 1)) break; drawAt(meshes.u.fruitcake, [p.x, p.y + 0.8, p.z], projYaw(p), -t * 9, [1, 1, 1], NEUTRAL); break;
         case TY.firecrackers: {
           // the sim's string goes off at 30 of its 50 ticks (a = 0.6): the fuse spark runs along it before, the crackers flash after

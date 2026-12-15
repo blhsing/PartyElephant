@@ -124,6 +124,9 @@ public partial class JinglePop
         bool alive = k.State == KS.Alive;
         if (k.State is not (KS.Alive or KS.Gremlin)) return;
         float t = _clock;
+        // the victory cruise is a calm lap on autopilot: no launch pad, drum or boost strip throws a cruising kart about (a winner launched off a pad
+        // at the start of its cruise used to land on its roof and spend the celebration righting itself)
+        bool cruising = _celebEnd >= 0 && k.State == KS.Alive;
         for (int n = 0; n < els.Length; n++)
         {
             var e = els[n];
@@ -146,7 +149,7 @@ public partial class JinglePop
                     }
                     break;
                 case PopEl.Pad:
-                    if (k.Grounded && k.PadCd == 0 && MathF.Abs(k.Y - e.Y) < 1f && PopGeom.Contains(d, k.X, k.Z))
+                    if (!cruising && k.Grounded && k.PadCd == 0 && MathF.Abs(k.Y - e.Y) < 1f && PopGeom.Contains(d, k.X, k.Z))
                     {
                         float push = d.V("push", 0f);
                         k.Grounded = false; k.Vy = e.Rt.Vy; k.Y += 0.05f; k.AirTicks = 0; k.AirStartY = k.Y; k.PadCd = 40; k.HopTicks = 75;
@@ -157,7 +160,7 @@ public partial class JinglePop
                     }
                     break;
                 case PopEl.Drum:
-                    if (k.Grounded && k.PadCd == 0 && MathF.Abs(k.Y - e.Y) < 1f && e.Rt.InCircle(k.X, k.Z, d.R))
+                    if (!cruising && k.Grounded && k.PadCd == 0 && MathF.Abs(k.Y - e.Y) < 1f && e.Rt.InCircle(k.X, k.Z, d.R))
                     {
                         k.Grounded = false; k.Vy = d.V("vy", 14f); k.Y += 0.05f; k.AirTicks = 0; k.AirStartY = k.Y; k.PadCd = 30; k.HopTicks = 90;
                         if (k.Drifting) EndDrift(i, false);
@@ -166,7 +169,7 @@ public partial class JinglePop
                     break;
                 case PopEl.Boost:
                 case PopEl.Slow:
-                    if (k.Grounded && MathF.Abs(k.Y - e.Y) < 1.2f && PopGeom.Contains(d, k.X, k.Z))
+                    if ((!cruising || e.Code == PopEl.Slow) && k.Grounded && MathF.Abs(k.Y - e.Y) < 1.2f && PopGeom.Contains(d, k.X, k.Z))
                     {
                         float dir = d.V("dir", 1f), mult = d.V("mult", SpeedStrips.DefaultMult(e.Kind));
                         if (SpeedStrips.DirectionMatches(dir, k.Vx, k.Vz, MathF.Sin(d.Heading), -MathF.Cos(d.Heading)) && k.Strip.Touch(mult))

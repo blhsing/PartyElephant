@@ -54,7 +54,10 @@ public sealed record PopFrame(int T, float Tm, string Arena, float Left, float Z
 public readonly record struct PopKart(int Id, float X, float Y, float Z, float H, float Sp, int S, int B, int Car, int Iv, int Gh, int Bo, int Rm, int Sh, int Mi, int Ho, int Or,
     int It0, int It1, int Dt, int Pl, float? Pt = null, float? Rl = null, int? Tb = null, int? Fx = null, int Pa = 0, int? Tw = null, int Tal = 0, float Tc = 0f);
 /// <param name="Ty">Kind: 1 snowball, 2 robin, 3 bomb, 4 slick, 5 fruitcake, 6 firecrackers, 7 cannon ball, 8 frost, 9 rink. O: owner id. A: age 0..1 of its life. X2, Z2: the far end of a firecracker string.</param>
-public readonly record struct PopProj(int Ty, int O, float X, float Y, float Z, float A, float X2, float Z2);
+/// <param name="Bx">Its loose body (JinglePop.Loose.cs, null when it has none): a slick's bottle as Bx, By, Bz (the collider centre), Ba (the art's yaw,
+/// Godot) and Br (its roll about its length); an unarmed bomb or jack-in-the-box as Ba (its X, Z are where the body lies).</param>
+public readonly record struct PopProj(int Ty, int O, float X, float Y, float Z, float A, float X2, float Z2,
+    float? Bx = null, float? By = null, float? Bz = null, float? Ba = null, float? Br = null);
 
 /// <summary>Phone view: own kart in full, the 12 nearest at the call rate, everyone else at 1/12 of it.</summary>
 /// <remarks>All trailing fields are additive. <c>Sd</c> match seed and <c>Pc</c> player count (full messages only: the phone bakes the arena for that count and predicts gift boxes from the seed).
@@ -237,6 +240,7 @@ public partial class JinglePop : SimBase, IKartGround
         foreach (var e in _m.Elements) if (e.Code is PopEl.Blade or PopEl.Arm) _armCount += ArmCount(e.Rt);
         _armElem = new int[_armCount];
         _cb = new KartContact.Body[N + _trainCars + _armCount + _m.Scenery.Items.Length]; _cbW = new float[N]; _cbVx = new float[N]; _cbVz = new float[N];
+        LooseInit();                 // the loose bodies' pool (and room for them in the solver)
         _sceneBody = new int[_m.Scenery.Items.Length]; _sceneItem = new int[_m.Scenery.Items.Length];
         _aliveCount = N;
         Rank();
@@ -335,10 +339,12 @@ public partial class JinglePop : SimBase, IKartGround
         for (int s = 0; s < sub; s++)
         {
             for (int i = 0; i < N; i++) StepKart(i, dt);
+            LooseStep(dt);
             Collide();
         }
         for (int i = 0; i < N; i++) PostKart(i);
         UpdateItems();
+        LooseTick();
         UpdateWorldPost();
         Rank();
         if (!Practice) CheckEnd();
@@ -1212,14 +1218,17 @@ public partial class JinglePop : SimBase, IKartGround
         int nb = TrainBodies();
         int na = ArmBodies(N + nb);
         int ns = SceneryBodies(N + nb + na);
+        int nl = LoosePairs(N + nb + na + ns);       // the loose bodies (JinglePop.Loose.cs), after the scenery
         _moverPairs.Clear(); _moverPairs.AddRange(_trainPairs); _moverPairs.AddRange(_armPairs);
-        if (_cand.Count == 0 && _moverPairs.Count == 0 && _scenePairs.Count == 0) return;
+        if (_cand.Count == 0 && _moverPairs.Count == 0 && _scenePairs.Count == 0 && _plPairs.Count == 0) return;
         _cand.AddRange(_moverPairs);
         _cand.AddRange(_scenePairs);
-        var cb = _cb.AsSpan(0, N + nb + na + ns);
+        _cand.AddRange(_plPairs);
+        var cb = _cb.AsSpan(0, N + nb + na + ns + nl);
         KartContact.Solve(cb, _cand, _contacts);
         for (int it = 0; it < KartContact.PositionIterations; it++)
             if (KartContact.Project(cb, _cand) < KartContact.PositionTarget) break;
+        LooseAfterSolve(cb, N + nb + na + ns);
         bool moved = false;
         for (int i = 0; i < N; i++)
         {
@@ -1270,6 +1279,13 @@ public partial class JinglePop : SimBase, IKartGround
         {
             int a = c.A, bi = c.B;
             float closing = c.Closing;
+            if (a >= N) continue;                                // a loose body against another
+            if (bi >= N + nb + na + ns)
+            {
+                // a loose body (a bottle, a bomb, a jack-in-the-box): the solver shared the push by the masses; a knock to feel
+                if (closing > 2.5f) Haptic(a, Haptics.Bump, Math.Clamp(closing / 14f, 0.15f, 0.5f));
+                continue;
+            }
             if (bi >= N + nb + na)
             {
                 // scenery: a solid, the side of raised ground, a landmark (no damage)
@@ -1893,7 +1909,9 @@ public partial class JinglePop : SimBase, IKartGround
         _winner = -1;
         foreach (var r in results)
             if (r.Place == 1 && Index.TryGetValue(r.PlayerId, out int wi) && Standing(_k[wi])) { _winner = wi; break; }
-        foreach (var k in _k) k.ZoneTicks = 0;
+        // the cruise is a calm lap: a boost still running from the match (a cocoa, a pad, a strip) ends here (a winner boosted to 25 m/s used to fly
+        // off a raised edge at the start of its cruise and spend the celebration righting itself)
+        foreach (var k in _k) { k.ZoneTicks = 0; k.BoostTicks = 0; k.BoostStr = 0f; k.Strip.Clear(); }
         Emit("win", _winner, Options.CelebrateSeconds);
         if (_winner >= 0) Haptic(_winner, Haptics.Win);
     }
