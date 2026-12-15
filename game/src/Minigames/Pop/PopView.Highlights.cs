@@ -486,12 +486,12 @@ public partial class PopView
             if (st is null) continue;
             if (!_repTags.Tags.TryGetValue(id, out var tag))
             {
-                tag = MgNameTag.Create(k.Seat, k.Name, N <= 12 ? 30 : 26, N > 12, marker: !NameOnlyTags);
+                tag = MgNameTag.Create(k.Seat, k.Name, N <= 12 ? 30 : 26, N > 12, marker: TagBadges);
                 _repTags.Parent.AddChild(tag);
                 _repTags.Tags[id] = tag;
             }
             tag.Visible = true;
-            tag.SetMarker(!NameOnlyTags);   // host setting labelStyle, also after a live change
+            tag.SetMarker(TagBadges);
             tag.Follow(_cam, new Vector3(st.Value.X, st.Value.Y + TagAnchor, st.Value.Z), TagLift, dt, 0);
             if (InHudPanel(tag)) tag.Visible = false;
         }
@@ -555,7 +555,7 @@ public partial class PopView
         if (replayPip) { _ov.PipLabel = I18n.T("mgScenes.hl.live"); _ov.PipColor = Mg.Red; }
         else if (_hl.Pip is { } pp) { _ov.PipLabel = HlLabel(pp.Cause.Kind); _ov.PipColor = HlColor(pp.Cause.Kind); }
         if (_pipVp is not null) _pipVp.RenderTargetUpdateMode = _ov.PipOn || _ov.PipVisible ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
-        _ov.PipPos = new Vector2(1920 - 24 - _ov.PipSize.X, _hud.ShowMap ? 466 : 140);
+        _ov.PipPos = new Vector2(1920 - 24 - _ov.PipSize.X, _hud.ShowMap ? PopHud.PipTop : 140);
         if (!shown) _ov.SpeedLines = Mathf.Lerp(_ov.SpeedLines, 0, Mg.Damp(4, dt));
     }
 
