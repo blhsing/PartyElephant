@@ -257,7 +257,10 @@ public partial class JingleRally
 
     /// <summary>The point at <paramref name="s"/> on the line this bot drives: the planned line (<see cref="StripLinePoint"/>: the racing line, bent for
     /// speed strips) moved sideways by its own shift.</summary>
-    private (float X, float Z) BotLinePoint(Kart k, RallyTrackModel m, float s)
+    private (float X, float Z) BotLinePoint(Kart k, RallyTrackModel m, float s) => BoxNudge(k, m, s, BotLinePointRaw(k, m, s));
+
+    /// <summary><see cref="BotLinePoint"/> without the nudge toward an item box (JingleRallyBots.Items.cs).</summary>
+    private (float X, float Z) BotLinePointRaw(Kart k, RallyTrackModel m, float s)
     {
         var (bx, bz) = StripLinePoint(k, m, s);
         if (DebugPlainBots) return (bx, bz);

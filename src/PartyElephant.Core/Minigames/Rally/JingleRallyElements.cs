@@ -158,7 +158,7 @@ public partial class JingleRally
                     }
                     break;
                 case RallyElementKind.GiftBox:
-                    if (_giftReady[e.Index] <= TickNo && above < 1.8f && e.InCircle(k.X, k.Z, e.Radius + KartRadius * 0.6f)) OpenGift(i, k, e);
+                    if (_giftReady[e.Index] <= TickNo && k.GiftCd == 0 && above < 1.8f && e.InCircle(k.X, k.Z, e.Radius + KartRadius * 0.6f)) OpenGift(i, k, e);
                     break;
                 default:
                     if (e.Critter is not null) CritterTouch(i, k, e, tp, above);      // JingleRally.Critters.cs
@@ -212,6 +212,13 @@ public partial class JingleRally
     /// <summary>Bounce of a kart off an arm (the arm keeps moving: the kart leaves at the arm's speed plus this share of its speed into it).</summary>
     public const float ArmRestitution = 0f;
 
+    /// <summary>Seconds a gift box element is gone after a kart opens it (element value <c>respawn</c> when it has none): back as fast as an item
+    /// box, so the karts close behind get their surprise too.</summary>
+    public const float GiftRespawnSeconds = 1f;
+
+    /// <summary>Ticks after opening a gift box in which a kart opens none: one spun out or taped on the box is not surprised again when it comes back.</summary>
+    public const int GiftKartCooldownTicks = 2 * Hz;
+
     private void Hit(int i, Kart k, RallyElementRt e)
     {
         k.HazardCd = HazardCooldownTicks;
@@ -226,7 +233,8 @@ public partial class JingleRally
     /// <summary>A gift box: a deterministic surprise (seeded by the box, the kart and how many it opened): 40 % boost, 30 % spin out, 30 % sticky tape.</summary>
     private void OpenGift(int i, Kart k, RallyElementRt e)
     {
-        _giftReady[e.Index] = TickNo + (int)(e.Data.V("respawn", 8f) * Hz);
+        _giftReady[e.Index] = TickNo + (int)(e.Data.V("respawn", GiftRespawnSeconds) * Hz);
+        k.GiftCd = GiftKartCooldownTicks;
         float r = Trait(i, (uint)(0xA11CE + e.Index * 31 + k.GiftCount * 7));
         k.GiftCount++;
         int outcome = r < 0.4f ? 1 : r < 0.7f ? 2 : 3;

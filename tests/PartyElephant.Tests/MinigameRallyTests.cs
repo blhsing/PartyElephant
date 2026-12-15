@@ -530,7 +530,7 @@ public class MinigameRallyTests
     {
         double Lap(BotSkill level, int seed)
         {
-            var r = new Race(1, seed, new RallyOptions { Laps = 2, Santa = false }) { Skill = level };   // no Santa: his gift boosts would blur the skill levels
+            var r = new Race(1, seed, new RallyOptions { Laps = 2, Santa = false, Items = false }) { Skill = level };   // no Santa, no items: their boosts and hits would blur the skill levels
             r.Run(500 * 60);
             Assert.True(r.G.IsFinished, level.ToString());
             return ((RallyFrame)r.G.Snapshot()).K[0].Ft / 2.0;

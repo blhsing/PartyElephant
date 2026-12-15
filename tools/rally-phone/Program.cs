@@ -502,7 +502,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             }
             else
             {
-                scenarios.Add(Auto($"strip_{id}_fast", "cometsled", OnRoad(StartBefore(e.S0, 35f), aimD * 0.5f, 48), tk, aimD: aimD, stride: 2, withEv: true));
+                scenarios.Add(Auto($"strip_{id}_fast", "cometsled", OnRoad(StartBefore(e.S0, 35f), aimD, 48), Math.Min(tk, 150), aimD: aimD, stride: 2, withEv: true));     // 2.5 s: at 48 m/s it is far past the strip by then
                 scenarios.Add(Auto($"strip_{id}_plow", "snowplow", OnRoad(StartBefore(e.S0, 50f), aimD * 0.5f, 20), tk, aimD: aimD, stride: 2, withEv: true));
             }
             scenarios.Add(Drive($"strip_{id}_against", "dasher", M.RelToStart(e.S1) + 6f, aimD, 12, MathF.PI, [(60 + (int)(len * 4f), 0f, A)], withEv: true, stride: 2));

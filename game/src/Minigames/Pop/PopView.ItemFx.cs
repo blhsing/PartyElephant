@@ -39,6 +39,22 @@ public partial class PopView
         11 => new Color("FF6FA3"), 12 => new Color("FF8A1F"), 13 => new Color("8DDB6A"), 14 => Mg.Gold, 15 => new Color("4F8FCF"), _ => Mg.Cream,
     };
 
+    // ------------------------------------------------------------------ debris (astra's Blender-rendered atlas; the procedural shapes without it)
+
+    private PopDebris? _debris;
+    /// <summary>The view's item debris (PopDebris), made on first use; null when the atlas is not installed.</summary>
+    private PopDebris? Deb
+    {
+        get
+        {
+            if (_debris is not null) return _debris;
+            if (!PopDebris.Available) return null;
+            _debris = new PopDebris(PopLayers.Live);
+            _world.AddChild(_debris);
+            return _debris;
+        }
+    }
+
     // ------------------------------------------------------------------ use labels
 
     private sealed class UseTag { public int Kart; public string Text = ""; public Color Col; public int Talent = -1; public double At; }
@@ -137,6 +153,7 @@ public partial class PopView
                     Fx.Emit(MgParticles.Shape.Ring, mid, Vector3.Zero, Love, 0.35f, 0.4f, 3.2f, alpha: 0.9f);
                     Fx.Puff(mid, 0.9f, 6, new Color("FFD6E2"));
                     Fx.Sparks(mid, Love, 10, 3.5f, 0.2f, 0.5f);
+                    Deb?.Burst(PopDebris.Kind.Heart, mid, 5, 3f, 0.38f, 1.0f, 2.5f, 4f, 1.5f);
                     k.Rig.Punch(0.35f); q.Rig.Punch(0.35f);
                 }
                 break;
@@ -145,7 +162,8 @@ public partial class PopView
                 {
                     Fx.Emit(MgParticles.Shape.Ring, k.Pos + Vector3.Up * 0.8f, Vector3.Zero, Mg.Gold, 0.4f, 0.5f, 3.5f, alpha: 0.9f);
                     Fx.Sparks(k.Pos + Vector3.Up * 0.8f, Mg.Gold, 12, 3.5f, 0.2f, 0.6f);
-                    for (int i = 0; i < 6; i++) Fx.Emit(MgParticles.Shape.Star, k.Pos + Vector3.Up * 1.1f, Fx.RandDir() * 2f + Vector3.Up * 2.5f, Mg.Gold, 0.8f, 0.35f, 0.08f, 3f, 1.2f, Fx.Rand(-8, 8));
+                    Deb?.Burst(PopDebris.Kind.Glint, k.Pos + Vector3.Up * 1.1f, 10, 3f, 0.45f, 0.8f, 2.5f, 3f, 1.2f);
+                    if (Deb is null) for (int i = 0; i < 6; i++) Fx.Emit(MgParticles.Shape.Star, k.Pos + Vector3.Up * 1.1f, Fx.RandDir() * 2f + Vector3.Up * 2.5f, Mg.Gold, 0.8f, 0.35f, 0.08f, 3f, 1.2f, Fx.Rand(-8, 8));
                 }
                 break;
             case "inflate":
@@ -183,7 +201,8 @@ public partial class PopView
                 KartFireSmoke.Of(Fx).Backfire(tail, -k.Fwd, vel);
                 break;
             case PopItems.Robin:
-                for (int i = 0; i < 10; i++) Fx.Emit(MgParticles.Shape.Confetti, nose + up * 0.6f, Fx.RandDir() * Fx.Rand(1.5f, 3.5f) + up * 1.5f + vel * 0.6f, i % 2 == 0 ? new Color("C8452E") : new Color("6B4A3A"), 1.0f, 0.2f, 0.14f, 2.5f, 2f, Fx.Rand(-10, 10));
+                if (Deb is { } dr) dr.Burst(PopDebris.Kind.Feather, nose + up * 0.6f, 9, 3f, 0.36f, 1.4f, 1.5f, 2f, 2.2f, vel * 0.6f);
+                else for (int i = 0; i < 10; i++) Fx.Emit(MgParticles.Shape.Confetti, nose + up * 0.6f, Fx.RandDir() * Fx.Rand(1.5f, 3.5f) + up * 1.5f + vel * 0.6f, i % 2 == 0 ? new Color("C8452E") : new Color("6B4A3A"), 1.0f, 0.2f, 0.14f, 2.5f, 2f, Fx.Rand(-10, 10));
                 Fx.Sparks(nose + up * 0.6f, new Color("FFD9A0"), 8, 3f, 0.2f, 0.4f);
                 break;
             case PopItems.PresentBomb or PopItems.JackInBox:
@@ -191,27 +210,33 @@ public partial class PopView
                 Fx.Emit(MgParticles.Shape.GroundRing, new Vector3(tail.X, k.Pos.Y + 0.1f, tail.Z), Vector3.Zero, item == PopItems.PresentBomb ? PaperRed : new Color("8A5CF6"), 0.45f, 0.5f, 3.5f, alpha: 0.8f);
                 break;
             case PopItems.EggnogSlick:
-                for (int i = 0; i < 14; i++) Fx.Emit(MgParticles.Shape.Drop, tail, -k.Fwd * Fx.Rand(1f, 3f) + Fx.RandDir() * 1.5f + up * Fx.Rand(1.5f, 3.5f), new Color("F6EBC8"), 0.7f, 0.24f, 0.16f, 9f, 0.5f);
+                if (Deb is { } de) for (int i = 0; i < 12; i++) de.Emit(PopDebris.Kind.Eggnog, tail, -k.Fwd * de.Rand(1f, 3f) + de.RandDir() * 1.5f + up * de.Rand(1.5f, 3.5f), 0.24f, 0.7f, 9f, 0.5f);
+                else for (int i = 0; i < 14; i++) Fx.Emit(MgParticles.Shape.Drop, tail, -k.Fwd * Fx.Rand(1f, 3f) + Fx.RandDir() * 1.5f + up * Fx.Rand(1.5f, 3.5f), new Color("F6EBC8"), 0.7f, 0.24f, 0.16f, 9f, 0.5f);
                 break;
             case PopItems.Fruitcake:
-                for (int i = 0; i < 12; i++) Fx.Emit(MgParticles.Shape.Dot, nose, k.Fwd * Fx.Rand(4f, 9f) + Fx.RandDir() * 2f + up * 2f, i % 3 == 0 ? new Color("B01E2E") : new Color("4A2A18"), 0.6f, 0.16f, 0.1f, 9f, 0.5f);
+                if (Deb is { } dc) for (int i = 0; i < 12; i++) dc.Emit(i % 3 == 0 ? PopDebris.Kind.Fruit : PopDebris.Kind.Crumb, nose, k.Fwd * dc.Rand(4f, 9f) + dc.RandDir() * 2f + up * 2f, 0.22f, 0.7f, 9f, 0.5f);
+                else for (int i = 0; i < 12; i++) Fx.Emit(MgParticles.Shape.Dot, nose, k.Fwd * Fx.Rand(4f, 9f) + Fx.RandDir() * 2f + up * 2f, i % 3 == 0 ? new Color("B01E2E") : new Color("4A2A18"), 0.6f, 0.16f, 0.1f, 9f, 0.5f);
                 Fx.Puff(nose, 0.8f, 5, SnowWhite);
                 break;
             case PopItems.Firecrackers:
                 Fx.Sparks(nose, new Color("FFC040"), 14, 5f, 0.2f, 0.45f);
+                Deb?.Burst(PopDebris.Kind.Spark, nose, 10, 5f, 0.3f, 0.45f, 2f, 6f, 1f);
                 break;
             case PopItems.SpareBalloon:
                 Fx.Sparks(k.Pos + up * 1.8f, k.Rig.BalloonColor, 10, 2.5f, 0.2f, 0.6f);
                 break;
             case PopItems.WindUpKey:
+                k.Rig.ShowWindKey(Age);
                 Fx.Emit(MgParticles.Shape.Ring, k.Pos + up * 1.2f, Vector3.Zero, Mg.Gold, 0.4f, 0.6f, 4.5f, alpha: 0.9f);
                 Fx.Sparks(k.Pos + up * 1.4f, Mg.Gold, 12, 3f, 0.22f, 0.6f);
+                Deb?.Burst(PopDebris.Kind.Glint, k.Pos + up * 3.6f, 12, 3.5f, 0.45f, 0.9f, 2f, 2f, 1.2f);
                 break;
             case PopItems.SnowCannon:
                 // the muzzle blast: a ring and a burst of powder snow at the nose, the kart kicks back
                 Fx.Emit(MgParticles.Shape.Ring, nose, Vector3.Zero, Colors.White, 0.25f, 0.5f, 3.6f, alpha: 0.9f);
                 KartFireSmoke.Of(Fx).SnowPuff(nose - up * 0.3f, 0.7f);
                 Fx.Sparks(nose, SnowSpark, 12, 6f, 0.2f, 0.35f);
+                Deb?.Burst(PopDebris.Kind.SnowChunk, nose, 8, 6f, 0.26f, 0.6f, 1.5f, 9f, 0.8f, k.Fwd * 6f);
                 k.Rig.Wobble(1.4f);
                 break;
         }
@@ -230,6 +255,7 @@ public partial class PopView
                 _sugarUntil[k.Id] = Age + KartTalents.SugarRushSeconds;
                 Fx.Emit(MgParticles.Shape.Ring, k.Pos + up, Vector3.Zero, Candy, 0.35f, 0.5f, 4.5f, alpha: 0.9f);
                 Fx.Sparks(k.Pos + up * 1.0f, Candy, 14, 4.5f, 0.24f, 0.5f); Fx.Sparks(k.Pos + up * 1.0f, Mg.Cream, 10, 4f, 0.2f, 0.5f);
+                Deb?.Burst(PopDebris.Kind.Candy, k.Pos + up * 1.0f, 14, 4.5f, 0.4f, 0.7f, 2f, 2f, 1.2f);
                 KartFireSmoke.Of(Fx).Backfire(k.Pos - k.Fwd * 1.9f + up * 0.5f, -k.Fwd, k.Fwd * k.Speed);
                 break;
             case KartTalents.GroupHug:
@@ -243,9 +269,11 @@ public partial class PopView
                     Fx.Emit(MgParticles.Shape.Sparkle, k.Pos + up * 1.2f + d, d * 9f + up * 1.5f, i % 2 == 0 ? Love : LoveLight, 0.7f, 0.42f, 0.08f, 0f, 1.6f, 3f);
                 }
                 Fx.Sparks(k.Pos + up * 1.8f, Love, 12, 2.5f, 0.24f, 0.8f);
+                Deb?.Burst(PopDebris.Kind.Heart, k.Pos + up * 1.6f, 10, 6f, 0.45f, 1.2f, 3f, 3f, 1.6f);
                 break;
             case KartTalents.IceRink:
                 Fx.Emit(MgParticles.Shape.GroundRing, ground, Vector3.Zero, Mg.IceLight, 0.6f, 1f, 7.5f * 2.1f, alpha: 0.9f);
+                Deb?.Burst(PopDebris.Kind.IceChunk, k.Pos + up * 0.6f, 10, 5f, 0.3f, 0.8f, 2f, 9f, 0.6f);
                 for (int i = 0; i < 18; i++) { var d = Fx.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.6f + 0.2f; Fx.Emit(MgParticles.Shape.Flake, k.Pos + up * 0.6f, d.Normalized() * Fx.Rand(3f, 7f), new Color("EAF6FF"), Fx.Rand(0.7f, 1.2f), 0.32f, 0.18f, 1.5f, 1.5f, Fx.Rand(-5, 5)); }
                 break;
             case KartTalents.SootCloud:
@@ -260,7 +288,8 @@ public partial class PopView
                         Fx.Emit(MgParticles.Shape.Puff, k.Pos + up * 1.0f + d * 1.2f, d * Fx.Rand(9f, 13f) + up * Fx.Rand(0.3f, 1.2f), new Color(0.16f, 0.15f, 0.15f), Fx.Rand(0.8f, 1.1f), 0.9f, 2.6f, -0.3f, 2.2f, 0, 0.8f);
                         if (i % 2 == 0) smoke.Damage(k.Pos + up * 1.0f + d * 2f, d * 5f);
                     }
-                    for (int i = 0; i < 16; i++) { var d = Fx.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.8f + 0.3f; Fx.Emit(MgParticles.Shape.Dot, k.Pos + up * 1.4f, d.Normalized() * Fx.Rand(3f, 7f), new Color(0.1f, 0.09f, 0.09f), 0.9f, 0.2f, 0.12f, 6f, 0.6f); }
+                    if (Deb is { } dsoot) dsoot.Burst(PopDebris.Kind.Soot, k.Pos + up * 1.4f, 16, 7f, 0.26f, 0.9f, 2f, 6f, 0.6f);
+                    else for (int i = 0; i < 16; i++) { var d = Fx.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.8f + 0.3f; Fx.Emit(MgParticles.Shape.Dot, k.Pos + up * 1.4f, d.Normalized() * Fx.Rand(3f, 7f), new Color(0.1f, 0.09f, 0.09f), 0.9f, 0.2f, 0.12f, 6f, 0.6f); }
                     break;
                 }
             case KartTalents.TowHook or KartTalents.Switcheroo:
@@ -281,34 +310,43 @@ public partial class PopView
         switch (cause)
         {
             case 2:
-                for (int i = 0; i < 18; i++) Fx.Emit(MgParticles.Shape.Confetti, hp, Fx.RandDir() * Fx.Rand(2f, 5f) + up * 2f, i % 3 == 0 ? new Color("F2A25C") : i % 3 == 1 ? new Color("C8452E") : new Color("6B4A3A"), 1.3f, 0.24f, 0.16f, 3f, 2f, Fx.Rand(-10, 10));
+                if (Deb is { } hr) hr.Burst(PopDebris.Kind.Feather, hp, 16, 5f, 0.42f, 1.6f, 2f, 2f, 2.2f);
+                else for (int i = 0; i < 18; i++) Fx.Emit(MgParticles.Shape.Confetti, hp, Fx.RandDir() * Fx.Rand(2f, 5f) + up * 2f, i % 3 == 0 ? new Color("F2A25C") : i % 3 == 1 ? new Color("C8452E") : new Color("6B4A3A"), 1.3f, 0.24f, 0.16f, 3f, 2f, Fx.Rand(-10, 10));
                 break;
             case 3:
                 Fx.Confetti(hp, 18, 6f, 0.9f, 1.1f);
-                for (int i = 0; i < 10; i++) Fx.Emit(MgParticles.Shape.Confetti, hp, Fx.RandDir() * Fx.Rand(3f, 6f) + up * 3f, i % 2 == 0 ? PaperRed : Mg.Gold, 1.2f, 0.32f, 0.22f, 6f, 1.5f, Fx.Rand(-12, 12));
+                if (Deb is { } hb) hb.Burst(PopDebris.Kind.Paper, hp, 12, 6f, 0.45f, 1.4f, 3f, 5f, 1.5f);
+                else for (int i = 0; i < 10; i++) Fx.Emit(MgParticles.Shape.Confetti, hp, Fx.RandDir() * Fx.Rand(3f, 6f) + up * 3f, i % 2 == 0 ? PaperRed : Mg.Gold, 1.2f, 0.32f, 0.22f, 6f, 1.5f, Fx.Rand(-12, 12));
                 break;
             case 4:
                 KartFireSmoke.Of(Fx).Fireball(hp, 0.45f);
                 Fx.Sparks(hp, new Color("FFC040"), 16, 6f, 0.22f, 0.45f);
+                Deb?.Burst(PopDebris.Kind.CrackerPaper, hp, 10, 6f, 0.36f, 1.2f, 3f, 5f, 1.4f);
+                Deb?.Burst(PopDebris.Kind.Spark, hp, 10, 7f, 0.32f, 0.45f, 2f, 6f, 1f);
                 break;
             case 5:
-                for (int i = 0; i < 16; i++) Fx.Emit(MgParticles.Shape.Drop, k.Pos + up * 0.3f, Fx.RandDir() * Fx.Rand(2f, 4f) + up * 3.5f, new Color("F6EBC8"), 0.7f, 0.26f, 0.16f, 9f, 0.5f);
+                if (Deb is { } hg) for (int i = 0; i < 14; i++) hg.Emit(PopDebris.Kind.Eggnog, k.Pos + up * 0.3f, hg.RandDir() * hg.Rand(2f, 4f) + up * 3.5f, 0.26f, 0.7f, 9f, 0.5f);
+                else for (int i = 0; i < 16; i++) Fx.Emit(MgParticles.Shape.Drop, k.Pos + up * 0.3f, Fx.RandDir() * Fx.Rand(2f, 4f) + up * 3.5f, new Color("F6EBC8"), 0.7f, 0.26f, 0.16f, 9f, 0.5f);
                 for (int i = 0; i < 10; i++) { float a = i * Mathf.Tau / 10; Fx.Emit(MgParticles.Shape.Sparkle, k.Pos + up * 0.5f + new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * 1.6f, new Vector3(Mathf.Cos(a), 0.6f, -Mathf.Sin(a)) * 4f, new Color("FFF4D8"), 0.5f, 0.3f, 0.05f, 0f, 1f, 4f); }
                 break;
             case 6:
-                for (int i = 0; i < 20; i++) Fx.Emit(MgParticles.Shape.Dot, hp, Fx.RandDir() * Fx.Rand(2.5f, 6f) + up * 2.5f, (i % 4) switch { 0 => new Color("B01E2E"), 1 => new Color("2C8A44"), 2 => new Color("F0B53A"), _ => new Color("4A2A18") }, 0.8f, 0.2f, 0.12f, 9f, 0.5f);
+                if (Deb is { } hf) { hf.Burst(PopDebris.Kind.Crumb, hp, 14, 6f, 0.24f, 0.8f, 2.5f, 9f, 0.5f); hf.Burst(PopDebris.Kind.Fruit, hp, 8, 5f, 0.2f, 0.8f, 2.5f, 9f, 0.5f); }
+                else for (int i = 0; i < 20; i++) Fx.Emit(MgParticles.Shape.Dot, hp, Fx.RandDir() * Fx.Rand(2.5f, 6f) + up * 2.5f, (i % 4) switch { 0 => new Color("B01E2E"), 1 => new Color("2C8A44"), 2 => new Color("F0B53A"), _ => new Color("4A2A18") }, 0.8f, 0.2f, 0.12f, 9f, 0.5f);
                 Fx.Puff(hp, 1.0f, 6, new Color("C9A27A"));
                 break;
             case 9:
-                for (int i = 0; i < 12; i++) Fx.Emit(MgParticles.Shape.Star, hp, Fx.RandDir() * 3f + up * Fx.Rand(4f, 8f), i % 2 == 0 ? Mg.Gold : new Color("B79CFF"), 1f, 0.55f, 0.1f, 9f, 1f, Fx.Rand(-8, 8));
+                if (Deb is { } hj) { hj.Burst(PopDebris.Kind.ToyStar, hp, 8, 3f, 0.4f, 1.0f, 6f, 9f, 1f); hj.Burst(PopDebris.Kind.Spring, hp, 3, 3f, 0.35f, 1.0f, 5f, 9f, 1f); hj.Burst(PopDebris.Kind.Confetti, hp, 12, 4f, 0.3f, 1.4f, 4f, 3f, 2f); }
+                else for (int i = 0; i < 12; i++) Fx.Emit(MgParticles.Shape.Star, hp, Fx.RandDir() * 3f + up * Fx.Rand(4f, 8f), i % 2 == 0 ? Mg.Gold : new Color("B79CFF"), 1f, 0.55f, 0.1f, 9f, 1f, Fx.Rand(-8, 8));
                 Fx.Emit(MgParticles.Shape.Ring, k.Pos + up * 0.4f, Vector3.Zero, new Color("B79CFF"), 0.4f, 0.5f, 4f, alpha: 0.9f);
                 Fx.Puff(k.Pos + up * 0.2f, 1.4f, 6, SnowWhite);
                 break;
             case 13:
                 KartFireSmoke.Of(Fx).SnowPuff(k.Pos + up * 0.2f, 1.1f);
-                for (int i = 0; i < 18; i++) Fx.Emit(MgParticles.Shape.Dot, hp, Fx.RandDir() * Fx.Rand(3f, 8f) + up * 2.5f, Colors.White, 0.7f, 0.24f, 0.12f, 12f, 0.5f);
+                if (Deb is { } hc) hc.Burst(PopDebris.Kind.IceChunk, hp, 16, 7f, 0.3f, 0.8f, 2.5f, 12f, 0.5f);
+                else for (int i = 0; i < 18; i++) Fx.Emit(MgParticles.Shape.Dot, hp, Fx.RandDir() * Fx.Rand(3f, 8f) + up * 2.5f, Colors.White, 0.7f, 0.24f, 0.12f, 12f, 0.5f);
                 break;
         }
+        if (cause == 1) Deb?.Burst(PopDebris.Kind.SnowChunk, hp, 12, 5f, 0.28f, 0.7f, 2f, 10f, 0.6f);
         k.Rig.Punch(power);
         HlFlare(hp, 0.6f);
         if (Near(k.Pos, 35)) Shake(0.22f + 0.12f * power);
@@ -326,13 +364,15 @@ public partial class PopView
             case "block":
                 Fx.Emit(MgParticles.Shape.Ring, hp, Vector3.Zero, Colors.White, 0.3f, 0.5f, 3.4f, alpha: 0.9f);
                 Fx.Puff(hp, 1.1f, 8, SnowWhite);
-                for (int i = 0; i < 12; i++) Fx.Emit(MgParticles.Shape.Dot, hp, Fx.RandDir() * Fx.Rand(3f, 6f) + up * 2f, Colors.White, 0.6f, 0.2f, 0.12f, 10f, 0.5f);
+                if (Deb is { } gb) gb.Burst(PopDebris.Kind.SnowChunk, hp, 12, 5f, 0.28f, 0.7f, 2f, 10f, 0.6f);
+                else for (int i = 0; i < 12; i++) Fx.Emit(MgParticles.Shape.Dot, hp, Fx.RandDir() * Fx.Rand(3f, 6f) + up * 2f, Colors.White, 0.6f, 0.2f, 0.12f, 10f, 0.5f);
                 break;
             case "shield":
                 // the glass bauble shatters
                 Fx.Emit(MgParticles.Shape.Sparkle, hp, Vector3.Zero, Colors.White, 0.22f, 0.8f, 4.4f);
                 Fx.Emit(MgParticles.Shape.Ring, hp, Vector3.Zero, new Color("9FE0FF"), 0.4f, 1f, 5.5f, alpha: 0.95f);
-                for (int i = 0; i < 30; i++) Fx.Emit(MgParticles.Shape.Confetti, hp + Fx.RandDir() * 1.5f, Fx.RandDir() * Fx.Rand(3f, 7f) + up * 2f, i % 3 == 0 ? Colors.White : GlassBlue, 1.0f, 0.26f, 0.16f, 8f, 1.2f, Fx.Rand(-14, 14));
+                if (Deb is { } gs) for (int i = 0; i < 26; i++) { var d = gs.RandDir(); gs.Emit(PopDebris.Kind.Glass, hp + d * 1.6f, d * gs.Rand(3f, 7f) + up * 2f, 0.34f, 1.0f, 8f, 0.8f); }
+                else for (int i = 0; i < 30; i++) Fx.Emit(MgParticles.Shape.Confetti, hp + Fx.RandDir() * 1.5f, Fx.RandDir() * Fx.Rand(3f, 7f) + up * 2f, i % 3 == 0 ? Colors.White : GlassBlue, 1.0f, 0.26f, 0.16f, 8f, 1.2f, Fx.Rand(-14, 14));
                 if (Near(k.Pos, 70)) Mg.Sfx("platform_crumble", -7, 1.6f, 0.1);
                 k.Rig.Punch(0.4f);
                 break;
@@ -342,7 +382,8 @@ public partial class PopView
                     var star = k.Pos + up * 3.8f;
                     Fx.Emit(MgParticles.Shape.Sparkle, star, Vector3.Zero, Colors.White, 0.3f, 1f, 4.5f);
                     Fx.Emit(MgParticles.Shape.Ring, hp, Vector3.Zero, new Color("DDE8F6"), 0.4f, 0.8f, 5f, alpha: 0.95f);
-                    for (int i = 0; i < 10; i++) Fx.Emit(MgParticles.Shape.Star, star, Fx.RandDir() * Fx.Rand(3f, 6f), i % 2 == 0 ? Colors.White : new Color("BFD8FF"), 0.7f, 0.45f, 0.08f, 2f, 1.2f, Fx.Rand(-8, 8));
+                    Deb?.Burst(PopDebris.Kind.Glint, star, 10, 4f, 0.5f, 0.7f, 1f, 1f, 1.5f);
+                    if (Deb is null) for (int i = 0; i < 10; i++) Fx.Emit(MgParticles.Shape.Star, star, Fx.RandDir() * Fx.Rand(3f, 6f), i % 2 == 0 ? Colors.White : new Color("BFD8FF"), 0.7f, 0.45f, 0.08f, 2f, 1.2f, Fx.Rand(-8, 8));
                     if (by is not null && by.Id != k.Id)
                     {
                         var a = hp + up * 0.4f; var b = by.Pos + up * 1.2f;
@@ -362,6 +403,7 @@ public partial class PopView
         Fx.Emit(MgParticles.Shape.Ring, q.Pos + up * 0.9f, Vector3.Zero, Mg.Gold, 0.35f, 0.5f, 4f, alpha: 0.95f);
         Fx.Sparks(q.Pos + up * 0.9f, Mg.Gold, 14, 4.5f, 0.22f, 0.45f);
         Fx.Sparks(q.Pos + up * 0.9f, Colors.White, 6, 3f, 0.18f, 0.35f);
+        Deb?.Burst(PopDebris.Kind.Glint, q.Pos + up * 0.9f, 8, 4f, 0.4f, 0.6f, 1.5f, 2f, 1.5f);
         q.Rig.Punch(0.5f);
     }
 
@@ -377,6 +419,7 @@ public partial class PopView
             Fx.Emit(MgParticles.Shape.Ring, x.Pos + up, Vector3.Zero, Mg.Gold, 0.45f, 1f, 6f, alpha: 0.9f);
             Fx.Emit(MgParticles.Shape.GroundRing, x.Pos + up * 0.12f, Vector3.Zero, Mg.Gold, 0.6f, 1f, 8f, alpha: 0.8f);
             Fx.Puff(x.Pos + up * 0.6f, 1.2f, 6, new Color("FFF4DA"));
+            Deb?.Burst(PopDebris.Kind.Glint, x.Pos + up * 1.5f, 10, 3f, 0.45f, 1.0f, 1.5f, 1f, 1.2f);
             for (int i = 0; i < 8; i++) smoke.Glitter(x.Pos + up * Fx.Rand(1f, 3f) + Fx.RandDir() * 1.2f, Vector3.Down * 0.8f, Mg.Gold, 0.45f);
             x.Rig.Wobble(1.6f);
         }
@@ -400,7 +443,8 @@ public partial class PopView
         Fx.Emit(MgParticles.Shape.GroundRing, bp + up * 0.12f, Vector3.Zero, new Color("FFB060"), 0.55f, 1.5f, 13f, alpha: 0.95f);
         Fx.Emit(MgParticles.Shape.Ring, bp + up * 0.8f, Vector3.Zero, new Color("FFE0B0"), 0.35f, 1f, 7f, alpha: 0.9f);
         Fx.Sparks(bp + up * 0.6f, new Color("FF9A3C"), 18, 8f, 0.22f, 0.45f);
-        for (int i = 0; i < 24; i++) Fx.Emit(MgParticles.Shape.Confetti, bp + up * 0.8f, Fx.RandDir() * Fx.Rand(4f, 9f) + up * 4f, i % 3 == 0 ? Mg.Gold : PaperRed, Fx.Rand(1.2f, 1.8f), 0.36f, 0.24f, 6f, 1.4f, Fx.Rand(-12, 12));
+        if (Deb is { } bd) { bd.Burst(PopDebris.Kind.Paper, bp + up * 0.8f, 20, 8f, 0.5f, 1.8f, 4f, 4f, 1.4f); bd.Burst(PopDebris.Kind.Confetti, bp + up * 0.8f, 16, 7f, 0.3f, 1.8f, 4f, 3f, 1.8f); }
+        else for (int i = 0; i < 24; i++) Fx.Emit(MgParticles.Shape.Confetti, bp + up * 0.8f, Fx.RandDir() * Fx.Rand(4f, 9f) + up * 4f, i % 3 == 0 ? Mg.Gold : PaperRed, Fx.Rand(1.2f, 1.8f), 0.36f, 0.24f, 6f, 1.4f, Fx.Rand(-12, 12));
         Fx.Puff(bp + up * 0.4f, 2.2f, 8, new Color(0.55f, 0.52f, 0.5f));
         HlFlare(bp + up, 0.9f);
         if (Near(bp, 40)) Shake(0.45f);

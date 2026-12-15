@@ -6,9 +6,10 @@ namespace PartyElephant.Game.Minigames;
 
 public partial class PopView
 {
-    // Tow Hook (an attack in Jingle Pop): while a kart's frame entry carries Tw (the hooked rival), a tether (KartTether) runs from its nose to that
-    // rival as it is reeled in; it fades out over a fifth of a second when the hook lets go (met, timed out, or one of them went down).
-    private readonly Dictionary<int, (KartTether Rope, float Alpha, int Target)> _tethers = new();
+    // Tow Hook (an attack in Jingle Pop): while a kart's frame entry carries Tw (the hooked rival), a tether runs from its nose to that rival as it is
+    // reeled in; it fades out over a fifth of a second when the hook lets go (met, timed out, or one of them went down). Pop's own textured rope and
+    // iron hook (PopTether); the shared KartTether only while that art is missing.
+    private readonly Dictionary<int, (Node3D Rope, float Alpha, int Target)> _tethers = new();
     private readonly Dictionary<int, double> _towThrown = new();
 
     private void TowThrown(int tower) => _towThrown[tower] = Age;
@@ -22,9 +23,9 @@ public partial class PopView
             if (!on && !_tethers.ContainsKey(k.Id)) continue;
             if (!_tethers.TryGetValue(k.Id, out var t))
             {
-                var rope = new KartTether(PopLayers.Live);
+                Node3D rope = PopTether.Available ? new PopTether(PopLayers.Live) : new KartTether(PopLayers.Live);
                 _world.AddChild(rope);
-                if (_towThrown.TryGetValue(k.Id, out double at) && Age - at < 0.5) rope.Shoot(Age);
+                if (_towThrown.TryGetValue(k.Id, out double at) && Age - at < 0.5) { if (rope is PopTether pt) pt.Shoot(Age); else ((KartTether)rope).Shoot(Age); }
                 t = (rope, 0f, tw ?? -1);
             }
             if (on) t.Target = tw!.Value;
@@ -33,7 +34,7 @@ public partial class PopView
             if (q is null || t.Alpha <= 0.01f) { t.Rope.QueueFree(); _tethers.Remove(k.Id); continue; }
             var from = k.Pos + k.Fwd * 1.2f + Vector3.Up * 0.65f;
             var to = q.Pos - q.Fwd * 0.2f + Vector3.Up * 0.75f;
-            t.Rope.Lay(from, to, 1f, Age, t.Alpha);
+            if (t.Rope is PopTether pr) pr.Lay(from, to, 1f, Age, t.Alpha); else ((KartTether)t.Rope).Lay(from, to, 1f, Age, t.Alpha);
             _tethers[k.Id] = t;
         }
     }

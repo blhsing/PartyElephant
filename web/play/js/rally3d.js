@@ -644,7 +644,7 @@ export function createRally3D(opts) {
       seen.els++;
       const blend = d.alpha != null && d.alpha < 1;
       if (d.mesh === 'gift') {
-        const ts = takeScale('g' + Math.round(d.x * 10) + ',' + Math.round(d.z * 10), d.x, d.y - 1.2, d.z, 2.4, eclock, 8);
+        const ts = takeScale('g' + Math.round(d.x * 10) + ',' + Math.round(d.z * 10), d.x, d.y - 1.2, d.z, 2.4, eclock, d.respawn ?? 1);
         if (ts < 0.01) continue;
         if (ts < 1) d.sx *= ts, d.sy *= ts, d.sz *= ts;
       }

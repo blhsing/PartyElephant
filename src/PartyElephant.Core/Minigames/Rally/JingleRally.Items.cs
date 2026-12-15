@@ -106,6 +106,9 @@ public partial class JingleRally
     private int _nextProjId = 1, _pickSeq;
     private (float X, float Y, float Z, int Piece)[] _boxes = [];
     private int[] _boxReady = [];
+    /// <summary>Each box's place on its piece (arc length, metres right of the centre line), and the rows: boxes of one piece at one place along it.</summary>
+    private (float S, float D)[] _boxSd = [];
+    private (int Piece, float S, int First, int Count)[] _boxRows = [];
 
     /// <summary>Items are on (RallyOptions.Items) and the race is running (not the victory lap).</summary>
     private bool ItemsOn => Options.Items;
@@ -121,6 +124,7 @@ public partial class JingleRally
         for (int i = 0; i < N; i++) _ki[i] = new KItems { BotCd = 60 + (int)(Trait(i, 0xB07C) * 60) };
         _projs.Clear(); _nextProjId = 1; _pickSeq = 0;
         var list = new List<(float, float, float, int)>();
+        var sd = new List<(float, float)>();
         if (ItemsOn)
             foreach (var p in _pieces)
                 foreach (var b in p.Data.ItemBoxes)
@@ -129,9 +133,18 @@ public partial class JingleRally
                     float half = p.PositionAt(s, 0).Half;
                     var pl = p.PositionAt(s, b.Lateral * half);
                     list.Add((pl.X, pl.Y, pl.Z, p.PieceIndex));
+                    sd.Add((s, b.Lateral * half));
                 }
         _boxes = list.ToArray();
         _boxReady = new int[_boxes.Length];
+        _boxSd = sd.ToArray();
+        var rows = new List<(int, float, int, int)>();
+        for (int b = 0; b < _boxes.Length; b++)
+        {
+            if (rows.Count > 0 && rows[^1].Item1 == _boxes[b].Piece && MathF.Abs(rows[^1].Item2 - _boxSd[b].S) < 0.5f) { var r = rows[^1]; rows[^1] = (r.Item1, r.Item2, r.Item3, r.Item4 + 1); }
+            else rows.Add((_boxes[b].Piece, _boxSd[b].S, b, 1));
+        }
+        _boxRows = rows.ToArray();
     }
 
     // ---------------- public read-outs (tests, tools) ----------------
