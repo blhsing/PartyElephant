@@ -27,6 +27,9 @@ public partial class Screenshot : Node
     private readonly List<Task> _tasks = new();
     private bool _capturing;
     private int _copyIndex;
+    /// <summary>The pending clipboard copy came from PrtSc: no "copied" toast then (the shutter sound confirms it). Windows' own capture
+    /// (the Snipping Tool, Win+Shift+S) freezes the screen a moment after the key, by when the toast would be on screen and in the picture.</summary>
+    private bool _quietToast;
 
     public override void _EnterTree()
     {
@@ -47,7 +50,7 @@ public partial class Screenshot : Node
             if (c.ok)
             {
                 Log.Info("shot", $"screenshot copied to the clipboard ({c.w}x{c.h})");
-                Notify.Show(I18n.T("toast.screenshotCopied", I18n.Pick("Picture copied to the clipboard", "畫面已複製到剪貼簿")), NotifyKind.Success);
+                if (!_quietToast) Notify.Show(I18n.T("toast.screenshotCopied", I18n.Pick("Picture copied to the clipboard", "畫面已複製到剪貼簿")), NotifyKind.Success);
             }
             else
             {
@@ -66,7 +69,8 @@ public partial class Screenshot : Node
     /// <remarks>
     /// The menu's Copy button pictures the game itself: the host menu (and the pause screen it holds), toasts and the flash are hidden
     /// for the captured frame (<see cref="ScreenRouter.SetCaptureMode"/>), then restored before the flash, the shutter
-    /// sound and the "copied" toast. PrtSc pictures what is on screen (only toasts and the flash are hidden). Test hook <c>--copy-save=DIR</c> also saves each copied picture as PNG.
+    /// sound and the "copied" toast. PrtSc pictures what is on screen (only toasts and the flash are hidden), and shows no "copied" toast
+    /// (only the shutter sound), so Windows' own capture of the same key press does not picture it. Test hook <c>--copy-save=DIR</c> also saves each copied picture as PNG.
     /// </remarks>
     public async void CopyToClipboard(bool prtsc)
     {
@@ -99,6 +103,7 @@ public partial class Screenshot : Node
                 _tasks.Add(Task.Run(() => { var err = copy.SavePng(path); _saved.Enqueue((path, err == Error.Ok, err.ToString())); }));
             }
             IntPtr owner = (IntPtr)DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.WindowHandle);
+            _quietToast = prtsc;
             ok = img is not null && !img.IsEmpty() && ScreenClipboard.CopyLater(img, owner, prtsc ? 350 : 0);
             if (!ok) Log.Warn("shot", "no frame for the clipboard");
         }
