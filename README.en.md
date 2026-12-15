@@ -408,7 +408,7 @@ starts on pole.
 - **A solid world.** Trees, lamp posts, snowmen and presents by the road are solid, and the swinging arms and spinning
   blades shove a kart aside. Karts are rigid bodies that bump and shove without damage; their bodies squat and bob on
   the suspension after a jump or a hit, a hard T-bone can roll a light car over, and the exhaust is a short, subtle
-  flame. Gift and item boxes sit on the road; they vanish when a kart takes one and pop back two seconds later.
+  flame. Gift and item boxes sit on the road; they vanish when a kart takes one and pop back a second later.
 - **Critter Country.** Santa's Workshop Run is 60 % longer (about 3.4 km a lap): its second half adds long straights,
   hairpins, S-bends and a ridge climb, and seven living hazards: a **reindeer herd** crossing the road, a waddling
   **penguin parade**, a **snowman** bowling snowballs, a **yeti** whose roar slides snow across half the road, a giant
