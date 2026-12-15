@@ -29,6 +29,7 @@ public partial class PopView
     private int _sightCuts;
     private int _sightRepBase, _sightRepN, _sightRepBlocked, _sightRepOtherN, _sightRepOtherBlocked, _sightLiveN, _sightLiveBlocked, _sightShotNo;
     private double _sightShotAt, _sightLogAt;
+    private bool _sightFinalLog;
     private static readonly string? SightShotDir = Args.Value("sight-shots");
     private static readonly double SightEvery = Args.Seconds("sight-every") ?? 0.6;
     private const float SightHeight = 1.9f;      // the kart with its driver (the balloons above do not count)
@@ -125,10 +126,13 @@ public partial class PopView
     private void SightLog()
     {
         if (!Args.Has("sight-stats") && SightShotDir is null) return;
-        if (Age - _sightLogAt < 20) return;
+        bool final = Ended && !_sightFinalLog && EndAge > 10;       // once more in the finale, so the end of the round is in the log
+        if (Age - _sightLogAt < 20 && !final) return;
+        if (final) _sightFinalLog = true;
         _sightLogAt = Age;
         Log.Info("pop", $"sight: {(SightOff ? "OFF" : "on")} replay frames {_sightRepN}, subject >=50% hidden by karts {_sightRepBlocked} (rig pose alone: {_sightRepBase}) ({100.0 * _sightRepBlocked / Math.Max(1, _sightRepN):0.0}%), " +
             $"second kart {_sightRepOtherBlocked}/{_sightRepOtherN}; live subject frames {_sightLiveN}, hidden {_sightLiveBlocked}; picker switches replay {_repSight.Switches} live {_liveSight.Switches}; " +
             $"lens frames {_lensN}, under 0.3 m over the surface {_lensUnder}, lowest {(_lensN > 0 ? _lensMin : 0):0.00} m");
+        Log.Info("pop", ShotLimitReport());
     }
 }

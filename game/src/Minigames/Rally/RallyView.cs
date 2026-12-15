@@ -895,6 +895,7 @@ public partial class RallyView : MgView
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
         RallyOcclusion.SetCamera(_cam.GlobalPosition, lookOut);
         GuardEvaluate(dt, hlNow, started);
+        if (started && !ReplayShown && !_split && GuardSubject(hlNow) is { } slk) ShotLimitSample(SpKind(hlNow), _cam, slk.Pos, slk.Yaw, SlExempt(hlNow), true);
         _guardWasForced = _guardForced;
         if (AirCheck.On && !ReplayShown && GuardSubject(hlNow) is { } airK) _airCheck.Sample("live", SpKind(hlNow), airK.Id, airK.Pos, airK.State == 2, GroundUnder(airK), _cam, Hud2D.Size, Age);
         UpdateFade(dt, hlNow);

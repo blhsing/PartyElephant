@@ -460,6 +460,7 @@ public partial class PopView
         _rcPos = _scene.KeepOutOfTree(_rcPos);
         _rcPos.Y = Mathf.Max(_rcPos.Y, LensFloor(_rcPos));       // never under the ground (PopView.Sight.cs)
         _cam.LookAtFromPosition(_rcPos, _rcLook, Vector3.Up);
+        ShotLimitSample("Replay." + seg.Rig, _cam, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.H, true);
         if (segCut && _jKind == "Replay") NoteCut("replay-segment"); else if (!rcPlacedBefore && _jKind == "Replay") NoteCut("replay-reposition");
         JitterSample("Replay", dt, !rcPlacedBefore || segCut || _cutFlash > 0.95f);
         FlushCuts("Replay");
@@ -593,6 +594,7 @@ public partial class PopView
         {
             _pipCam.Fov = _cFov;
             _pipCam.LookAtFromPosition(_cPos, _cLook, up);
+            if (Find(_slLiveKart) is { Has: true } pk) ShotLimitSample("Pip.live", _pipCam, pk.Pos, pk.Yaw, false);
         }
         else if (_hl.Pip is { } p && _hlField.TryGetValue(p.Subject, out var sub))
         {
@@ -602,6 +604,7 @@ public partial class PopView
             var cp = ClearCamera(new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z), new Vector3(sub.Pos.X, sub.Pos.Y + 1.2f, sub.Pos.Z));
             _pipCam.Fov = pose.Fov;
             _pipCam.LookAtFromPosition(LensUp(_scene.KeepOutOfTree(KeepInGlobe(cp))), new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), up);
+            ShotLimitSample("Pip." + p.Rig, _pipCam, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), sub.Heading, false);
         }
     }
 
