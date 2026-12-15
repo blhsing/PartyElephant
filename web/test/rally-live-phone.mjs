@@ -15,17 +15,20 @@
 //   --frames <n> --every <ms>  burst length and spacing near a target (default 24 x 100 ms); --before <m> --after <m> burst window (40 / 8 m)
 //   --overview <seconds>   also a screenshot every this many seconds while driving (<out>/_drive_<s>.png)
 //   --max-s <seconds>      give up after this long (default 420)       --query <q>  extra phone page parameters (e.g. "hud")
-//   --name <name>          the player's name (default Livecam)
+//   --name <name>          the player's name (default Livecam)      --status-ms <ms>  the status line every this many ms (default 3000)
+//   --check                exit code 3 when the desync check fired: the server had its kart on the verge or deep snow (sf 2, grounded, racing)
+//                          where the phone's road has it inside the road (the phone predicting on another road than the server's; the final
+//                          'desync check' line reports it either way)
 //   --eval <file.js>       extra page script run once the rally screen is up (globalThis.__peRally is there), e.g. to aim at items
 //   --trace-knocks         record, every drawn frame, the knock records the renderer gets (<out>/trace.json: at, ec, key p:e:b, dx, dz, dy, ta, s)
 //   --smooth-knocks        feed the renderer the knocks through rallydrive.js KnockStream (wrapping st.renderer.render in the page), i.e. preview
 //                          the rallyscreen.js wiring without editing it
 //   (headless Chrome measures under 40 fps at the start, so the page caps its frames at 30; "fps=60" in --query lifts the cap)
-// Known trouble (December 2026, Santa's Workshop Run): in some games the server reports the kart on the snow verge (sf 2, d -12..-14 m) ~60 m
-// after the start and on the climb at ~150-210 m, where the phone has it mid-road at the same x,z: the server's kart stops dead there and is
-// too slow for the jump at ~210 m (it falls, is carried back, and falls again). The autopilot backs off when the server's kart stands still,
-// but such a game may never reach Critter Country: stop and run again (the next game usually drives clean). The status lines print the
-// server's kart (speed, x,z, surface) next to the phone's so it shows. "--laps 1" did not shorten the race (2 laps were raced).
+// Fixed trouble (December 2026, Santa's Workshop Run): in about half the games the server reported the kart on the snow verge ~60 m after
+// the start and on the climb at ~150-210 m, where the phone had it mid-road at the same x,z: the phone kept the practice's track model for
+// the race, and the two games' mirroring differed (it is drawn from each game's seed). rallyscreen.js now rebuilds on a full view of another
+// road; the desync check (--check) guards it. The autopilot still backs off when the server's kart stands still while racing. The status
+// lines print the server's kart (speed, x,z, surface, state) next to the phone's. "--laps 1" did not shorten the race (2 laps were raced).
 // What it does: joins through the real join UI (name, avatar, Go), the host selects only Jingle Rally and starts; the phone readies at the
 // kart pick, the host forces practice -> countdown; the autopilot (patched __peRally.steering.read + held ArrowUp; see AUTOPILOT below) follows
 // the centreline and, with --hunt, aims at the beings of the next critter (coasting while a herd is off the road). Bursts are written as
@@ -114,7 +117,22 @@ const AUTOPILOT = String.raw`(async () => {
   const { motion } = await import('/js/sensors.js');
   const { critterBeings, critterPhase, isHerd } = await import('/js/rallycritters.js');
   const st = R.st;
-  const ap = globalThis.__peAuto = { hunt: HUNT, aimD: 0, steer: 0, accel: true, held: false, targets: [], seg: -1, note: '' };
+  const ap = globalThis.__peAuto = { hunt: HUNT, aimD: 0, steer: 0, accel: true, held: false, targets: [], seg: -1, note: '', desync: 0, desyncAt: null };
+  // The desync check: every view, the server's own kart racing, grounded and (by the server) on the verge or deep snow (sf 2) while the
+  // phone's road has it well inside the road at the same x,z: the phone predicts on another road than the server races on (December 2026:
+  // the race kept the practice's model, mirrored the other way). Counted in ap.desync; --check fails the run on it.
+  {
+    const dvw = R.ctl.driveView.bind(R.ctl);
+    R.ctl.driveView = (m) => {
+      dvw(m);
+      const sm = st.serverMe, mdl = st.model;
+      if (!sm || !mdl || sm.s !== 0 || !sm.gr || sm.sf !== 2 || !globalThis.__pe || __pe.S.phase !== 'playing') { ap.desyncRun = 0; return; }
+      const p = (mdl.pieces[sm.rt || 0] || mdl), tp = p.project(sm.x, sm.z, -1, sm.y);
+      // two views in a row (one view right after a carry back can still carry the surface it had off the road)
+      if (Math.abs(tp.d) >= tp.half - 1.5) { ap.desyncRun = 0; return; }
+      if (Math.abs(tp.d) < tp.half - 1.5) { if (++ap.desyncRun < 2) return; ap.desync++; if (!ap.desyncAt) ap.desyncAt = { x: sm.x, z: sm.z, y: sm.y, rel: p.relToStart ? p.relToStart(tp.s) : tp.s, d: tp.d, half: tp.half, full: st.full }; }
+    };
+  }
   const live = globalThis.__peLive = { views: [] };
   const ctl = R.ctl, dv = ctl.driveView.bind(ctl);
   ctl.driveView = (m) => {
@@ -145,14 +163,17 @@ const AUTOPILOT = String.raw`(async () => {
     const pr = st.predictor; if (!pr || !pr.have) return null;
     const k = pr.kart, { m, tp, best } = next(k);
     return { x: k.x, z: k.z, psi: k.psi, sp: Math.hypot(k.vx, k.vz), piece: m.pieceIndex, s: tp.s, rel: m.relToStart ? m.relToStart(tp.s) : tp.s, d: tp.d, lap: st.serverMe ? st.serverMe.lp : 0, sm: st.serverMe ? st.serverMe.s : 0,
-      owned: pr.serverOwned, ec: pr.elementClock(), target: best ? best.t.label : null, dist: best ? best.d : null, aimD: ap.aimD, accel: ap.accel, note: ap.note,
+      owned: pr.serverOwned, desync: ap.desync, hold: !!st.hold, sent: (globalThis.__peIn || []).slice(-1)[0] || null, ec: pr.elementClock(), target: best ? best.t.label : null, dist: best ? best.d : null, aimD: ap.aimD, accel: ap.accel, note: ap.note,
       cr: (st.cr || []).filter((c) => best && c.p === best.t.piece && c.e === best.t.e), crAll: (st.cr || []).length, views: st.viewCount,
       pad: R.pad.b, steer: R.pad.steer, srvSp: st.serverMe ? Math.hypot(st.serverMe.vx, st.serverMe.vz) : null, srvS: st.serverMe ? st.serverMe.s_ : null, srvX: st.serverMe ? st.serverMe.x : null, srvZ: st.serverMe ? st.serverMe.z : null,
-      srv: st.serverMe ? { car: st.serverMe.car, sf: st.serverMe.sf, fx: st.serverMe.fx, st: st.serverMe.st, bo: st.serverMe.bo, pl: st.serverMe.pl } : null };
+      srv: st.serverMe ? { car: st.serverMe.car, sf: st.serverMe.sf, fx: st.serverMe.fx, st: st.serverMe.st, bo: st.serverMe.bo, pl: st.serverMe.pl, rt: st.serverMe.rt, gr: st.serverMe.gr, s: st.serverMe.s, y: st.serverMe.y, h: st.serverMe.h, tb: st.serverMe.tb, ky: k.y, kgr: k.grounded, km: (k.m || main).pieceIndex } : null };
   };
   const after = AFTER;
   function steerNow() {
     const pr = st.predictor; if (!pr || !pr.have) return 0;
+    // the countdown: wheels straight (the prediction rolls the kart forward on the held throttle while the server holds it on the grid, and
+    // a lock steered there was still in the server's last input at GO when the page stalled; the laptop's headless page stalls for seconds)
+    if (globalThis.__pe && __pe.S.phase === 'countdown') return 0;
     const k = pr.kart, { m, tp, best } = next(k);
     const sp = Math.hypot(k.vx, k.vz), half = tp.half || 5;
     let aimD = 0, accel = true; ap.note = '';
@@ -180,7 +201,7 @@ const AUTOPILOT = String.raw`(async () => {
     // the server's kart standing still while this one drives (seen on Santa's Workshop Run ~60 m after the start: the server had the kart on
     // the snow verge 12-14 m left of the centre, the phone mid-road): back off for a second, then on
     const sm = st.serverMe, srvSp = sm ? Math.hypot(sm.vx, sm.vz) : 99;
-    if (!pr.serverOwned && srvSp < 0.5 && sp > 1.5) { if (!ap.stillSince) ap.stillSince = nowMs; else if (nowMs - ap.stillSince > 2500) { ap.reverseUntil = nowMs + 1200; ap.stillSince = 0; } } else ap.stillSince = 0;
+    if (!pr.serverOwned && srvSp < 0.5 && sp > 1.5 && globalThis.__pe && __pe.S.phase === 'playing') { if (!ap.stillSince) ap.stillSince = nowMs; else if (nowMs - ap.stillSince > 2500) { ap.reverseUntil = nowMs + 1200; ap.stillSince = 0; } } else ap.stillSince = 0;
     if (nowMs < (ap.reverseUntil || 0)) { ap.accel = false; ap.reverse = true; ap.note = 'backing off'; return sm && sm.d < 0 ? -0.8 : 0.8; }
     ap.reverse = false;
     const aim = (look) => { const p = m.positionAt(tp.s + look, Math.max(-half - 3, Math.min(half + 3, aimD))); return wrap(Math.atan2(p.x - k.x, -(p.z - k.z)) - k.psi); };
@@ -301,7 +322,7 @@ try {
       const s = await evalJs('globalThis.__peAuto && __peAuto.status()').catch(() => null);
       if (!s) { await sleep(200); continue; }
       if (args.overview && Date.now() - lastOverview > Number(args.overview) * 1000) { lastOverview = Date.now(); await shoot(path.join(out, `_drive_${String(Math.round((Date.now() - t0) / 1000)).padStart(4, '0')}.png`)).catch(() => {}); }
-      if (Date.now() - lastStatus > 3000) { lastStatus = Date.now(); say(`lap ${s.lap} piece ${s.piece} rel ${s.rel.toFixed(0)} sp ${s.sp.toFixed(1)} d ${s.d.toFixed(1)} -> ${s.target} ${s.dist != null ? s.dist.toFixed(0) : ''} ${s.note} cr ${s.crAll} owned ${s.owned} pad ${s.pad} steer ${(+s.steer).toFixed(2)} server sp ${s.srvSp != null ? s.srvSp.toFixed(1) : '-'} phone/server x,z ${s.x.toFixed(1)},${s.z.toFixed(1)} / ${s.srvX},${s.srvZ} ${JSON.stringify(s.srv)}`); }
+      if (Date.now() - lastStatus > (Number(args['status-ms']) || 3000)) { lastStatus = Date.now(); say(`${s.hold ? 'HOLD ' : ''}sent ${s.sent ? s.sent.b + '/' + s.sent.tx : '-'} lap ${s.lap} piece ${s.piece} rel ${s.rel.toFixed(0)} sp ${s.sp.toFixed(1)} d ${s.d.toFixed(1)} -> ${s.target} ${s.dist != null ? s.dist.toFixed(0) : ''} ${s.note} cr ${s.crAll} owned ${s.owned} pad ${s.pad} steer ${(+s.steer).toFixed(2)} server sp ${s.srvSp != null ? s.srvSp.toFixed(1) : '-'} phone/server x,z ${s.x.toFixed(1)},${s.z.toFixed(1)} / ${s.srvX},${s.srvZ} ${JSON.stringify(s.srv)}`); }
       // the server's kart standing still while the phone drives: dump what the phone knows once (a screenshot and the state)
       if (ph === 'playing' && s.srvSp != null && s.srvSp < 0.3 && !s.owned) { if (!stuckAt) stuckAt = Date.now(); else if (Date.now() - stuckAt > 4000 && !stuckDumped) {
         stuckDumped = true; say('server kart standing still: _stuck.png / _stuck.json');
@@ -345,7 +366,10 @@ try {
   fs.writeFileSync(path.join(out, 'index.html'), '<!doctype html><meta charset="utf-8"><style>body{background:#111;color:#eee;font:13px sans-serif} figure{display:inline-block;margin:4px} img{width:430px}</style>'
     + index.map((n) => `<figure><img src="${n}.png"><figcaption>${n}</figcaption></figure>`).join(''));
   say(`${index.length} frames in ${out}`);
-  cleanup(0);
+  const ds = await evalJs('globalThis.__peAuto ? JSON.stringify({ n: __peAuto.desync, at: __peAuto.desyncAt }) : "null"').catch(() => 'null');
+  const dj = JSON.parse(ds || 'null');
+  say(dj && dj.n ? `DESYNC: ${dj.n} views had the server's kart on the verge where the phone's road has it on the road, first ${JSON.stringify(dj.at)}` : 'desync check: clean');
+  cleanup(args.check && dj && dj.n ? 3 : 0);
 } catch (e) {
   say('error', e.message);
   try { await shoot(path.join(out, '_error.png')); } catch { /* */ }

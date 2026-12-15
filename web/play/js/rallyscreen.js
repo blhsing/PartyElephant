@@ -154,24 +154,50 @@ export function makeDrive(mg, helpers = {}) {
   const padForPredictor = () => ({ steer: pad.steer, accel: !!(pad.b & BTN.A), brake: !!(pad.b & BTN.B) });
 
   // ------------------------------------------------------------ track + renderer
+  // The road this screen's model, prediction and renderer were built for: the track, its mirroring, night and sunset. The practice and the
+  // race are separate games with their own seeds (this screen stays up from one to the other) and the mirroring is drawn from the seed: a
+  // full view of another road rebuilds all of it. Otherwise the prediction drives the race on the practice's road (where the two roads part,
+  // the server's kart ran off its own road onto the verge, stalled or fell). The same road with a new seed only takes the seed (a rebuild
+  // costs the phone a second or more, right in the countdown).
+  const trackKey = (full) => [String(full.trk).replace(/[-_]mirror$/, '').replace(/_/g, '-'), full.mir ? 1 : 0, full.night ? 1 : 0, full.sunset ? 1 : 0].join('|');
   function loadTrack(full) {
-    if (st.model || st.loading) return;
-    st.loading = true;
+    const key = trackKey(full);
+    if (st.model && st.modelKey !== key) {
+      // another road: first the neutral inputs go out for a few frames (sample), then the old road goes and the new one is built from the
+      // newest full view. Building holds the page for a second or more, and the server keeps the last input meanwhile: no throttle or lock
+      // is left held through it (it comes in the countdown, and may last into the start)
+      st.hold = true;
+      if (!st.dropTimer) st.dropTimer = setTimeout(() => { st.dropTimer = 0; if (st.destroyed) return; dropTrack(); loadTrack(st.full); }, 150);
+      return;
+    }
+    if (st.model && st.predictor) st.predictor.identity(full.sd ?? 0, S.playerId);
+    if (st.model || (st.loading && st.loadingKey === key)) return;
+    st.loading = true; st.loadingKey = key;
     const id = String(full.trk).replace(/[-_]mirror$/, '').replace(/_/g, '-');
     fetch(DATA(id)).then((r) => { if (!r.ok) throw new Error('track ' + r.status); return r.json(); })
       .then((json) => {
         if (st.destroyed) return;
-        st.model = new TrackModel(full.mir ? mirrorTrack(json) : json);
+        if (st.loadingKey !== key) return;          // superseded by a view of another road while this one loaded
+        st.loading = false; st.modelKey = key;
+        const model = st.model = new TrackModel(full.mir ? mirrorTrack(json) : json);
         st.predictor = new Predictor(st.model);
         st.predictor.rttMs = (S.conn && S.conn.rtt) || 40;
         if (!env.qs.has('nobump')) st.predictor.rivals = st.others;
-        st.predictor.identity(full.sd ?? 0, S.playerId);
+        st.predictor.identity((st.full || full).sd ?? 0, S.playerId);      // the newest full view's seed (the same road may have come again)
         st.predictor.setLoose(st.model.loose);
-        makeRenderer();
+        makeRenderer().finally(() => { if (st.model === model) st.hold = false; });
         if (st.pending) { const m = st.pending; st.pending = null; ctl.driveView(m); }
         changed();
       })
-      .catch((e) => { st.loadErr = e; console.warn('rally track', e); banner.textContent = t('rally.loadFailed'); banner.className = 'ra-banner show warn'; });
+      .catch((e) => { if (st.loadingKey !== key) return; st.loading = false; st.hold = false; st.loadErr = e; console.warn('rally track', e); banner.textContent = t('rally.loadFailed'); banner.className = 'ra-banner show warn'; });
+  }
+  /** Forgets the model, the prediction and the renderer of the previous road (loadTrack builds the new one); the phone sends no throttle and
+   *  no steering (st.hold) until the new road is up. */
+  function dropTrack() {
+    st.hold = true;
+    const old = st.renderer; st.renderer = null; if (old) old.destroy();
+    st.model = null; st.predictor = null; st.modelKey = null; st.pending = null; st.serverMe = null;
+    st.others = new OthersStream(); st.knocks = new KnockStream(); st.santa = new SantaState();
   }
   async function makeRenderer() {
     const model = st.model;
@@ -184,8 +210,9 @@ export function makeDrive(mg, helpers = {}) {
       try { const m = await import('./rally3d.js'); r = m.createRally3D({ model, night: st.night, sunset: st.sunset, weak: false, avatarOf: (id) => (id < 0 ? S.you && S.you.avatarId : playerById(id)?.avatarId) || null, onLost: () => dropTo2D('context lost'), onSlow: showSlowHint }); }
       catch (e) { console.warn('rally3d unavailable', e); why = String((e && e.message) || e).slice(0, 120); }
     }
-    if (st.destroyed) { if (r) r.destroy(); return; }
+    if (st.destroyed || st.model !== model) { if (r) r.destroy(); return; }       // destroyed, or another road came in meanwhile
     if (!r) { const m = await import('./rally2d.js'); r = m.createRally2D({ model }); st.rendererWhy = why; }
+    if (st.destroyed || st.model !== model) { r.destroy(); return; }
     st.renderer = r; stage.replaceChildren(r.el);
     diag.textContent = r.kind === '2d' ? t('rally.view2d', { why: st.rendererWhy }) : '';
     if (env.dev) globalThis.__peRally = { st, steering, lands, pad, ctl };
@@ -240,7 +267,7 @@ export function makeDrive(mg, helpers = {}) {
   const ctl = {
     el,
     /** Called by the 60/s input loop of app.js: the packet fields. */
-    sample() { updatePad(performance.now()); return { sx: 0, sy: 0, b: pad.b, tx: pad.steer, ty: 0, f: 0 }; },
+    sample() { updatePad(performance.now()); return st.hold ? { sx: 0, sy: 0, b: 0, tx: 0, ty: 0, f: 0 } : { sx: 0, sy: 0, b: pad.b, tx: pad.steer, ty: 0, f: 0 }; },
     feedback(fb) { onFb(fb); },
     driveView(m) {
       const v = parseView(m);
