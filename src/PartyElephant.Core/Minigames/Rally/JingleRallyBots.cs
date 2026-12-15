@@ -41,7 +41,7 @@ public partial class JingleRally
 
         var m = k.M;
         float skill = SkillFor(i, level);
-        float topFrac = level switch { BotSkill.Easy => 0.78f + 0.1f * skill, BotSkill.Normal => 0.86f + 0.12f * skill, BotSkill.Hard => 0.97f, _ => 1f };
+        float topFrac = level switch { BotSkill.Easy => 0.83f + 0.1f * skill, BotSkill.Normal => 0.86f + 0.12f * skill, BotSkill.Hard => 0.97f, _ => 1f };
         float gripUse = 0.66f + 0.31f * Math.Clamp(skill, 0f, 1f);
         (topFrac, gripUse) = PersonalPace(k, level, topFrac, gripUse);
         var pr = k.Pers;
@@ -276,6 +276,29 @@ public partial class JingleRally
         return (Math.Clamp(err * 3f, -1f, 1f), best < MathF.Max(4f, speed * 0.35f));
     }
 
+    /// <summary>True when the straight way from the kart to (<paramref name="x"/>, <paramref name="z"/>) runs into a block of tunnel rock
+    /// (<see cref="RallyTunnelRock"/>) at the kart's height, with the kart's half width to spare.</summary>
+    private bool RockBetween(Kart k, float x, float z)
+    {
+        if (_rock.Items.Length == 0) return false;
+        float dx = x - k.X, dz = z - k.Z, len = MathF.Sqrt(dx * dx + dz * dz);
+        if (len < 1e-3f) return false;
+        float hw = k.B.Shape.HalfWidth + 0.3f;
+        int steps = (int)MathF.Ceiling(len / 2f);
+        for (int j = 0; j <= steps; j++)
+        {
+            float px = k.X + dx * j / steps, pz = k.Z + dz * j / steps;
+            foreach (int n in _rock.Near(px, pz))
+            {
+                ref readonly var o = ref _rock.Items[n];
+                if (k.Y < o.Y0 - RallyTunnelRock.BelowReach || k.Y > o.Top) continue;
+                float ax = MathF.Sin(o.Psi), az = -MathF.Cos(o.Psi), ox = px - o.X, oz = pz - o.Z;
+                if (MathF.Abs(ox * ax + oz * az) < o.HalfLength + hw && MathF.Abs(ox * -az + oz * ax) < o.HalfWidth + hw) return true;
+            }
+        }
+        return false;
+    }
+
     private PlayerInput Drive(float steer, bool accel, bool brake) =>
         new(Math.Clamp(steer, -1f, 1f), 0f, (accel ? Buttons.A : Buttons.None) | (brake ? Buttons.B : Buttons.None), 0, 0, 0, TickNo + 1);
 
@@ -315,7 +338,11 @@ public partial class JingleRally
                 if (toFork <= 0f && -toFork < RallyTrackModel.MouthLength * 0.9f)
                 {
                     var tr = rt.Project(k.X, k.Z, -1, k.Y);
-                    return rt.LinePoint(tr.S + ld);
+                    var a = rt.LinePoint(tr.S + ld);
+                    // still on the main road where the shortcut has parted from it behind the rock between them (the ice cave's mouth): it
+                    // missed the turn in, so it stays on the main road this time rather than drive into the rock
+                    if (!RockBetween(k, a.X, a.Z)) return a;
+                    k.BotChoice[r] = -1;
                 }
             }
             return BotLinePoint(k, m, s + ld);
