@@ -37,6 +37,13 @@ test('icons exist for every slot glyph', () => {
   const w = read('../play/js/widgets.js');
   for (const name of new Set(ITEM_ICON)) assert.ok(new RegExp('\\n  ' + name + ': svg\\(').test(w), 'icon ' + name);
 });
+test('every item has its 3D icon (the slots and the roulette: icons3d.js rally set), and slotLook names the item pictured', () => {
+  for (const id of ITEM_IDS) assert.ok(fs.existsSync(new URL(`../play/img/icons3d/rally/${id}.webp`, import.meta.url)), 'webp ' + id);
+  assert.equal(slotLook([4, 1, 0, -1, 0, 0], 0).item, 4);
+  assert.equal(slotLook([4, 1, 0, -1, 0, 0], 1).item, -1);
+  const spin = slotLook([4, 1, 30, -1, 0, 0], 0, 1234);
+  assert.ok(spin.spin && spin.item >= 0 && spin.item < ITEM_COUNT);
+});
 
 test('parse: own items, effects, splat, warnings, items in play', () => {
   const none = parseItemsMe({ x: 0 });

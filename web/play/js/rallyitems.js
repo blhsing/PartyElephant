@@ -9,7 +9,7 @@
 export const ITEM_IDS = ['snowball', 'curlingStone', 'snowballTrio', 'robin', 'snowOwl', 'candyCane', 'cocoaTurbo', 'tripleCocoa',
   'eggnogSlick', 'prankPresent', 'jackInBox', 'puddingSplat', 'blizzard', 'shootingStar', 'goldenBell', 'giftSwap', 'mistletoe', 'baubleShield'];
 export const ITEM_COUNT = ITEM_IDS.length;
-/** Slot glyphs (widgets.js ICONS) and the coloured disc behind each: every item its own colour. */
+/** SVG slot glyphs (widgets.js ICONS) and the coloured disc behind each (the dev previews; the phone screens show the 3D renders, icons3d.js rally set). */
 export const ITEM_ICON = ['snowball', 'curling', 'snowball3', 'robin', 'owl', 'cane', 'cocoa', 'cocoa', 'eggnog', 'gift', 'jack', 'pudding',
   'snowflake', 'star', 'bell', 'swap', 'mistletoe', 'bauble'];
 export const ITEM_BG = ['#8FD8FF', '#B7C2D6', '#3D6BFF', '#FFE59A', '#C6B0FB', '#8FE0B4', '#DDB892', '#B5733C', '#F2A8EC', '#8A5CF6', '#14C8B8', '#FFC48A',
@@ -49,18 +49,18 @@ export function parsePj(a) {
 }
 
 /**
- * What item slot `n` (0, 1) shows: { id, empty, spin, icon, bg, key, charge, dim }. While the roulette runs the glyph cycles through the
+ * What item slot `n` (0, 1) shows: { id, item (the item pictured: the held one, or the roulette's current one), empty, spin, icon, bg, key, charge, dim }. While the roulette runs the glyph cycles through the
  * items, slowing down toward its end (`nowMs`: the clock of the animation); a held item shows its glyph, name and the charges left (×3).
  */
 export function slotLook(it, n, nowMs = 0) {
   const id = it ? it[n * 3] : -1, ch = it ? it[n * 3 + 1] : 0, rl = it ? it[n * 3 + 2] : 0;
-  if (!(id >= 0 && id < ITEM_COUNT)) return { id: -1, empty: true, spin: false, icon: '', bg: '', key: '', charge: '', dim: true };
+  if (!(id >= 0 && id < ITEM_COUNT)) return { id: -1, item: -1, empty: true, spin: false, icon: '', bg: '', key: '', charge: '', dim: true };
   if (rl > 0) {
     const period = 70 + 110 * (1 - Math.min(1, rl / ROULETTE_TICKS));     // 70 ms per glyph at first, 180 ms at the end
     const f = (Math.floor(nowMs / period) + n * 7) % ITEM_COUNT;
-    return { id, empty: false, spin: true, icon: ITEM_ICON[f], bg: ITEM_BG[f], key: '', charge: '', dim: true };
+    return { id, item: f, empty: false, spin: true, icon: ITEM_ICON[f], bg: ITEM_BG[f], key: '', charge: '', dim: true };
   }
-  return { id, empty: false, spin: false, icon: ITEM_ICON[id], bg: ITEM_BG[id], key: itemKey(id), charge: ch > 1 ? '×' + ch : '', dim: false };
+  return { id, item: id, empty: false, spin: false, icon: ITEM_ICON[id], bg: ITEM_BG[id], key: itemKey(id), charge: ch > 1 ? '×' + ch : '', dim: false };
 }
 
 const readyCharges = (it) => { let s = 0; for (let n = 0; n < 2; n++) if (it[n * 3] >= 0 && it[n * 3 + 2] <= 0) s += Math.max(1, it[n * 3 + 1]); return s; };

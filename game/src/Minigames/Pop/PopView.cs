@@ -452,6 +452,17 @@ public partial class PopView : MgView
         Mg.Sfx(id, db, pitch, 0.12);
     }
 
+    /// <summary>The 3D icon of a ticker line: the item or talent used, a popped balloon, a fall.</summary>
+    private static Ui.Icons3D.Ref? CalloutIcon(string key, int item) => key switch
+    {
+        "itemUse" when item >= 100 => Ui.Icons3D.Ref.Talent(item - 100),
+        "itemUse" when item >= 0 && item < PopItems.Names.Length => new Ui.Icons3D.Ref("pop", PopItems.Names[item]),
+        "popBy" or "popLoses" or "burst" or "lastBalloon" or "outBy" or "out1" => Ui.Icons3D.Ref.Event("pop"),
+        _ when key.StartsWith("snow") => new Ui.Icons3D.Ref("pop", "snowball"),        // the snowball trick shots
+        "fell" => Ui.Icons3D.Ref.Event("fall"),
+        _ => null,
+    };
+
     private void MakeCallout(in PopEv pev, K? k, K? q)
     {
         if (Practice) return;
@@ -470,7 +481,7 @@ public partial class PopView : MgView
         int seat = (Find(co.A) ?? Find(co.B))?.Seat ?? -1;
         // a snowball trick shot comes in the same tick as its plain "A pops B": the trick line replaces it
         if (co.Key.StartsWith("snow") && _popCall is { } pc && pc.A == co.A && pc.B == co.B && Age - pc.At < 0.05) _hud.Ticker.Remove(pc.Item);
-        _hud.Call(I18n.T("mgScenes.pop." + co.Key, args.ToArray()), col, seat);
+        _hud.Call(I18n.T("mgScenes.pop." + co.Key, args.ToArray()), col, seat, CalloutIcon(co.Key, co.Item));
         _popCall = co.Key == "popBy" ? (Age, co.A, co.B, _hud.Ticker[^1]) : null;
     }
 

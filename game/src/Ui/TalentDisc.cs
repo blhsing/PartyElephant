@@ -12,6 +12,7 @@ public partial class TalentDisc : Control
         _talent = talent;
         CustomMinimumSize = new Vector2(size, size);
         MouseFilter = MouseFilterEnum.Ignore;
+        TextureFilter = TextureFilterEnum.LinearWithMipmaps;     // the 3D icons (Icons3D) are drawn well below their 512 px
         SizeFlagsVertical = SizeFlags.ShrinkCenter;
         SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
     }

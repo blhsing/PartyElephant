@@ -20,7 +20,8 @@ const { h, t, loadI18n, setLang } = await import('/js/base.js');
 await loadI18n(); setLang(q.get('lang') || 'en');
 const { icon } = await import('/js/widgets.js');
 const { makeItemCluster } = await import('/js/drivepad.js');
-const { slotLook, splatBlobs, drawSplat, FX, WN, PJ, parsePj } = await import('/js/rallyitems.js');
+const { slotLook, splatBlobs, drawSplat, FX, WN, PJ, parsePj, ITEM_IDS } = await import('/js/rallyitems.js');
+const { icon3d } = await import('/js/icons3d.js');
 const { TrackModel } = await import('/js/rallytrack.js');
 const json = await (await fetch('/data/rally/' + (q.get('track') || 'toyland-circuit') + '.json')).json();
 const model = new TrackModel(json);
@@ -37,17 +38,17 @@ const root = h('div.ra-root', h('div.ra-stage', view.el), over, h('div.ra-hud', 
 root.style.width = W + 'px'; root.style.height = H + 'px'; stage.style.width = W + 'px'; stage.style.height = H + 'px';
 stage.append(root);
 over.width = W; over.height = H;
-const glyph = (name, bg) => h('span.po-ic', { style: { background: bg } }, icon(name));
+const itemPic = (i) => icon3d('rally', ITEM_IDS[i] || ITEM_IDS[0], 'item');     // as rallyscreen.js
 function hud(me, now) {
   for (let n = 0; n < 2; n++) {
     const sl = items.slots[n], L = slotLook(me.it, n, now);
     if (L.empty) { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
-    else { const g = glyph(L.icon, L.bg); if (L.spin) g.classList.add('spin'); sl.glyph.replaceChildren(g); sl.name.textContent = L.spin ? '?' : t(L.key); }
-    sl.charge.textContent = L.charge; sl.el.classList.toggle('empty', L.empty); sl.el.classList.toggle('dim', L.dim && !L.empty);
+    else { const g = itemPic(L.item); if (L.spin) g.classList.add('spin'); sl.glyph.replaceChildren(g); sl.name.textContent = L.spin ? '?' : t(L.key); }
+    sl.charge.textContent = L.charge; sl.el.classList.toggle('empty', L.empty); sl.el.classList.toggle('has3d', !L.empty); sl.el.classList.toggle('dim', L.dim && !L.empty);
   }
   const wk = me.wn & WN.owl ? 'owl' : me.wn & WN.robin ? 'robin' : me.wn & WN.star ? 'star' : '';
   warnEl.hidden = !wk; warnEl.className = 'ri-warn' + (wk === 'star' ? ' soft' : '');
-  if (wk) warnEl.replaceChildren(h('span.po-ic', { style: { background: wk === 'owl' ? '#C6B0FB' : wk === 'robin' ? '#FFE59A' : '#E24BD6' } }, icon(wk === 'star' ? 'star' : wk)), h('b', t(wk === 'owl' ? 'rally.warnOwl' : wk === 'robin' ? 'rally.warnRobin' : 'rally.warnStar')));
+  if (wk) warnEl.replaceChildren(icon3d('rally', wk === 'owl' ? 'snowOwl' : wk === 'robin' ? 'robin' : 'shootingStar', 'warn'), h('b', t(wk === 'owl' ? 'rally.warnOwl' : wk === 'robin' ? 'rally.warnRobin' : 'rally.warnStar')));
   root.classList.toggle('ri-danger', (me.wn & (WN.robin | WN.owl)) !== 0);
   const text = me.fx & FX.star ? t('rally.autopilot') : '';
   banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show good' : '');
@@ -81,13 +82,13 @@ const SCENES = {
   rouletteEnd: { n: 3, f: (f) => ({ me: { fx: 0, it: [0, 1, 2, 9, 1, 0] }, others: [kart(2, 12, 0.3)] }) },
   owl: { n: 8, f: (f) => ({ me: { fx: 0, it: [13, 1, 0, 14, 1, 0], wn: WN.owl }, pj: [pj(PJ.owl, 9 - 0.8 * f, 0.1, 4.5 - 0.3 * f, true, 6)], others: [kart(3, 16, -0.4)] }) },
 };
-// ?icons: one more scene, every slot glyph big with its name (both languages), as the slots draw them
+// ?icons: one more scene, every slot's 3D icon with its name (both languages), as the slots draw them
 if (q.has('icons')) {
-  const { ITEM_ICON, ITEM_BG, ITEM_IDS, itemKey } = await import('/js/rallyitems.js');
+  const { itemKey } = await import('/js/rallyitems.js');
   const zh = await (await fetch('/i18n/zh-TW.json')).json();
   const sheet = h('div', { style: { position: 'absolute', inset: '0', zIndex: '8', background: '#CFE6FF', display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '6px', padding: '8px', font: '700 12px sans-serif', color: '#3A2348' } });
   ITEM_IDS.forEach((id, i) => sheet.append(h('div', { style: { display: 'grid', justifyItems: 'center', gap: '2px', textAlign: 'center' } },
-    h('div.dr-slot', { style: { position: 'relative', width: '70px', height: '70px' } }, h('span.po-glyph', glyph(ITEM_ICON[i], ITEM_BG[i]))), h('span', t(itemKey(i))), h('span', zh[itemKey(i)]))));
+    h('div.dr-slot.has3d', { style: { position: 'relative', width: '70px', height: '70px' } }, h('span.po-glyph', itemPic(i))), h('span', t(itemKey(i))), h('span', zh[itemKey(i)]))));
   sheet.hidden = true; root.append(sheet);
   SCENES.icons = { n: 1, f: () => { sheet.hidden = false; return { me: { fx: 0, it: empty }, others: [] }; } };
 }
