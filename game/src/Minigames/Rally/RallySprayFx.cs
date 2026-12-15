@@ -21,7 +21,9 @@ public sealed partial class RallySprayFx : Node3D
     private ShaderMaterial _rutMat = null!;
     private int _rutNext;
     private const int RutPool = 3200;
-    public int RutsLive;
+    public int RutsLive, RutsLaid;
+    /// <summary>Rut strips asked for and the longest of them (m; diagnostics for --rally-skid-check: a stale point would show as a long one).</summary>
+    public float RutLongest;
     private MultiMeshInstance3D _skids = null!;
     private ShaderMaterial _skidMat = null!;
     private int _skidNext;
@@ -102,7 +104,8 @@ public sealed partial class RallySprayFx : Node3D
     public void Rut(Vector3 a, Vector3 b, float width, double now, float life, float depth, Color tint)
     {
         var d = b - a; float len = d.Length();
-        if (len < 0.05f) return;
+        RutsLaid++; RutLongest = Math.Max(RutLongest, len);                     // (asked for: the diagnostic sees a caller that would stretch one)
+        if (len < 0.05f || len > 6f) return;                                 // (the caller never lays a strip across a gap)
         d /= len;
         var bz = d;
         var bx = Vector3.Up.Cross(bz); if (bx.LengthSquared() < 1e-4f) return; bx = bx.Normalized();
