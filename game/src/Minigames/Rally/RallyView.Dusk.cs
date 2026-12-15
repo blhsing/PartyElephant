@@ -34,7 +34,7 @@ public partial class RallyView
     {
         if (tod == RallyTimeOfDay.Day) return;            // no headlights in daylight: nothing to draw
         if (Args.Has("rally-no-headlights")) return;      // test switch (A/B of the night look)
-        _headlights = new RallyHeadlights(_world, N);
+        _headlights = new RallyHeadlights(_world, N, WorldLayer);
     }
 
     /// <summary>Per frame, after the karts moved.</summary>
