@@ -10,7 +10,7 @@
 //     stars when a kart is spun out; a small camera shake when my kart is hit or launched (shake()).
 // Budget: at most 24 items and 16 bursts drawn, trails only on the 10 nearest; everything is unit meshes built once.
 //
-//   const items = createRallyItems3D(gl, { drawAt, geoMesh });   // drawAt(mesh, t, yaw, pitch, scale, tint, emit, alpha, roll) of rally3d.js
+//   const items = createRallyItems3D(gl, { drawAt, geoMesh, fit });   // fit(key, t, yaw, pitch, scale): the TV's model (models3d.js), false while it loads   // drawAt(mesh, t, yaw, pitch, scale, tint, emit, alpha, roll) of rally3d.js
 //   items.shake(state, dt) -> [dx, dy, dz]; items.hidden(kart, t); items.draw(state, { vis, dt })
 import { hex, Geo } from './gl3d.js';
 import { FX, PJ, fxOrbit, towTarget } from './rallyitems.js';
@@ -104,7 +104,8 @@ const MAX_PJ = 24, MAX_TRAILS = 10, MAX_BURSTS = 16;
 const MATCH = { [PJ.snowball]: 6, [PJ.curling]: 5, [PJ.robin]: 6, [PJ.owl]: 9, [PJ.cane]: 6, [PJ.slick]: 0.5, [PJ.prank]: 0.5, [PJ.jack]: 0.5 };
 const FLYING = (ty) => ty === PJ.snowball || ty === PJ.curling || ty === PJ.robin || ty === PJ.owl || ty === PJ.cane;
 
-export function createRallyItems3D(gl, { drawAt, geoMesh }) {
+export function createRallyItems3D(gl, { drawAt, geoMesh, fit = null }) {
+  const F = (key, t, yaw, pitch, s = 1) => !!fit && fit(key, t, yaw, pitch, s);       // the textured model when this phone draws full models
   const mk = (g) => geoMesh(gl, g);
   const m = {
     sphere: mk(new Geo().sphere(1, [0, 0, 0], [1, 1, 1, T1], [1, 1, 1], 10)),
@@ -195,33 +196,37 @@ export function createRallyItems3D(gl, { drawAt, geoMesh }) {
     const fx = Math.sin(p.h), fz = -Math.cos(p.h);
     switch (p.ty) {
       case PJ.snowball: {
-        drawAt(m.sphere, [x, y, z], 0, 0, [0.6, 0.6, 0.6], tc(C.white), 0.25);
+        if (!F('itSnowball', [x, y - 0.3, z], t * 6, 0)) drawAt(m.sphere, [x, y, z], 0, 0, [0.6, 0.6, 0.6], tc(C.white), 0.25);
         if (trail) { blendOn(); for (let i = 1; i <= 4; i++) { const s = 0.5 - i * 0.09; drawAt(m.sphere, [x - fx * i * 0.9, y + 0.04 * i, z - fz * i * 0.75], 0, 0, [s, s, s], tc(C.snow), 0.6, 0.5 - i * 0.1); } blendOff(); }
         break;
       }
       case PJ.curling: {
-        drawAt(m.curling, [x, y - 0.3, z], p.h + t * 3, 0, [1.6, 1.6, 1.6], NEUTRAL);
+        if (!F('itCurling', [x, y - 0.3, z], p.h + t * 3, 0)) drawAt(m.curling, [x, y - 0.3, z], p.h + t * 3, 0, [1.6, 1.6, 1.6], NEUTRAL);
         if (trail) { blendOn(); drawAt(m.line, [x - fx * 0.6, y - 0.28, z - fz * 0.6], p.h + Math.PI, 0, [1.2, 0.02, 3.6], tc(C.ice), 0.6, 0.4); blendOff(); }
         break;
       }
       case PJ.robin: {
         const fl = Math.sin(t * 28) * 0.7, s = [2.1, 2.1, 2.1];
-        drawAt(m.robin, [x, y, z], p.h, 0, s, NEUTRAL, 0.1);
-        drawAt(m.wing, [x, y + 0.14, z], p.h, 0, s, NEUTRAL, 0, 1, fl);
-        drawAt(m.wing, [x, y + 0.14, z], p.h + Math.PI, 0, s, NEUTRAL, 0, 1, -fl);
+        if (!F('itRobin', [x, y - 0.2, z], p.h, 0)) {
+          drawAt(m.robin, [x, y, z], p.h, 0, s, NEUTRAL, 0.1);
+          drawAt(m.wing, [x, y + 0.14, z], p.h, 0, s, NEUTRAL, 0, 1, fl);
+          drawAt(m.wing, [x, y + 0.14, z], p.h + Math.PI, 0, s, NEUTRAL, 0, 1, -fl);
+        }
         if (trail) for (let i = 1; i <= 3; i++) drawAt(m.spark, [x - fx * i * 0.6, y + 0.1 * Math.sin(t * 20 + i), z - fz * i * 0.6], t * 6 + i, 0, [1.3 - i * 0.25, 1.3 - i * 0.25, 1.3 - i * 0.25], tc(C.orange), 1);
         break;
       }
       case PJ.owl: {
         const sp = Math.hypot(p.vx, p.vz), pitch = Math.max(-0.6, Math.min(0.3, Math.atan2(p.vy, Math.max(sp, 1)))), fl = Math.sin(t * 9) * 0.55, s = [2.4, 2.4, 2.4];
-        drawAt(m.owl, [x, y, z], p.h, pitch, s, NEUTRAL, 0.15);
-        drawAt(m.owlWing, [x, y + 0.2, z], p.h, pitch, s, NEUTRAL, 0.15, 1, fl);
-        drawAt(m.owlWing, [x, y + 0.2, z], p.h + Math.PI, -pitch, s, NEUTRAL, 0.15, 1, -fl);
+        if (!F('itOwl', [x, y - 0.3, z], p.h, pitch)) {
+          drawAt(m.owl, [x, y, z], p.h, pitch, s, NEUTRAL, 0.15);
+          drawAt(m.owlWing, [x, y + 0.2, z], p.h, pitch, s, NEUTRAL, 0.15, 1, fl);
+          drawAt(m.owlWing, [x, y + 0.2, z], p.h + Math.PI, -pitch, s, NEUTRAL, 0.15, 1, -fl);
+        }
         if (trail) { blendOn(); for (let i = 1; i <= 4; i++) drawAt(m.sphere, [x - fx * i * 1.1, y + 0.2, z - fz * i * 1.1], 0, 0, [0.7 - i * 0.12, 0.25, 0.7 - i * 0.12], tc(C.snow), 0.7, 0.45 - i * 0.09); blendOff(); }
         break;
       }
       case PJ.cane: {
-        drawAt(m.cane, [x, y, z], t * 14, Math.PI / 2, [2, 2, 2], NEUTRAL, 0.15);
+        if (!F('itCane', [x, y - 0.1, z], t * 14, 0)) drawAt(m.cane, [x, y, z], t * 14, Math.PI / 2, [2, 2, 2], NEUTRAL, 0.15);
         if (trail) for (let i = 1; i <= 4; i++) { const a = t * 14 + i * 1.3; drawAt(m.spark, [x - fx * i * 0.55 + Math.cos(a) * 0.4, y, z - fz * i * 0.55 + Math.sin(a) * 0.4], a, 0, [1.2 - i * 0.2, 1.2 - i * 0.2, 1.2 - i * 0.2], tc(i % 2 ? C.white : C.red), 0.8); }
         break;
       }
@@ -242,6 +247,7 @@ export function createRallyItems3D(gl, { drawAt, geoMesh }) {
       }
       case PJ.jack: {
         const pop = p.a > 0.97 ? 1 : 0;
+        if (F('itJack', [x, y, z], p.h + t * 0.5, 0)) break;
         drawAt(m.jack, [x, y + 0.6, z], p.h + t * 0.5, 0, [1.2, 1.2, 1.2], NEUTRAL);
         drawAt(m.jackHead, [x, y + 1.32 + pop * 1.1 + 0.05 * Math.sin(t * 5), z], p.h + t * 0.5, 0, [1.2, 1.2, 1.2], NEUTRAL);
         break;
@@ -258,19 +264,22 @@ export function createRallyItems3D(gl, { drawAt, geoMesh }) {
     const fwd = [Math.sin(h), -Math.cos(h)];
     // orbiting snowballs (Snowball Trio held)
     const orb = fxOrbit(fx);
-    for (let i = 0; i < orb; i++) { const a = t * 2.6 + (i * Math.PI * 2) / orb; drawAt(m.sphere, [x + Math.sin(a) * 1.75, y + 0.9 + 0.1 * Math.sin(a * 2), z + Math.cos(a) * 1.75], 0, 0, [0.3, 0.3, 0.3], tc(C.white), 0.2); }
-    if (fx & FX.dizzy) for (let i = 0; i < 3; i++) { const a = t * 5 + (i * Math.PI * 2) / 3; drawAt(m.star, [x + Math.sin(a) * 0.75, y + 2.25 + 0.1 * Math.sin(t * 9 + i), z + Math.cos(a) * 0.75], a, 0, [0.32, 0.32, 0.32], tc(C.gold), 0.8); }
+    for (let i = 0; i < orb; i++) {
+      const a = t * 2.6 + (i * Math.PI * 2) / orb, ox = x + Math.sin(a) * 1.75, oy = y + 0.9 + 0.1 * Math.sin(a * 2), oz = z + Math.cos(a) * 1.75;
+      if (!F('itSnowball', [ox, oy - 0.2, oz], a, 0, 0.62)) drawAt(m.sphere, [ox, oy, oz], 0, 0, [0.3, 0.3, 0.3], tc(C.white), 0.2);
+    }
+    if (fx & FX.dizzy) for (let i = 0; i < 3; i++) { const a = t * 5 + (i * Math.PI * 2) / 3; if (F('itStar', [x + Math.sin(a) * 0.75, y + 2.1 + 0.1 * Math.sin(t * 9 + i), z + Math.cos(a) * 0.75], a, 0, 0.36)) continue; drawAt(m.star, [x + Math.sin(a) * 0.75, y + 2.25 + 0.1 * Math.sin(t * 9 + i), z + Math.cos(a) * 0.75], a, 0, [0.32, 0.32, 0.32], tc(C.gold), 0.8); }
     if (fx & FX.splat && !own) { drawAt(m.sphere, [x + fwd[0] * 0.5, y + 1.15, z + fwd[1] * 0.5], h, 0, [0.55, 0.3, 0.2], tc(C.brown), 0.1); drawAt(m.sphere, [x + fwd[0] * 0.62, y + 1.3, z + fwd[1] * 0.62], h, 0, [0.3, 0.1, 0.12], tc(hex('FFF1C9')), 0.2); }
     if (fx & FX.bell) {
       const sw = Math.sin(t * 9) * 0.45;
-      drawAt(m.bell, [x, y + 3.1, z], h, 0, [1.2, 1.2, 1.2], NEUTRAL, 0.35, 1, sw);
+      if (!F('itBell', [x, y + 2.6, z], h, 0)) drawAt(m.bell, [x, y + 3.1, z], h, 0, [1.2, 1.2, 1.2], NEUTRAL, 0.35, 1, sw);
     }
     if (fx & FX.star) {
-      drawAt(m.star, [x, y + 2.7 + 0.1 * Math.sin(t * 6), z], t * 4, 0, [0.85, 0.85, 0.85], tc(STAR_CYCLE[((t * 8) | 0) % 4]), 1);
+      if (!F('itStar', [x, y + 2.3 + 0.1 * Math.sin(t * 6), z], t * 4, 0)) drawAt(m.star, [x, y + 2.7 + 0.1 * Math.sin(t * 6), z], t * 4, 0, [0.85, 0.85, 0.85], tc(STAR_CYCLE[((t * 8) | 0) % 4]), 1);
       for (let i = 0; i < 6; i++) { const ph = (t * 3 + i / 6) % 1, sd = i % 2 ? 1 : -1; drawAt(m.spark, [x - fwd[0] * (1.4 + ph * 3) + fwd[1] * sd * 0.6 * -1, y + 0.4 + ph * 1.2, z - fwd[1] * (1.4 + ph * 3) + fwd[0] * sd * 0.6], t * 9 + i, 0, [2 - ph * 1.6, 2 - ph * 1.6, 2 - ph * 1.6], tc(STAR_CYCLE[i % 4]), 1); }
     }
     if (fx & FX.tow) {
-      drawAt(m.mistletoe, [x, y + 2.5 + 0.08 * Math.sin(t * 4), z], t * 1.5, 0, [1.3, 1.3, 1.3], NEUTRAL, 0.25);
+      if (!F('itMistletoe', [x, y + 2.0 + 0.08 * Math.sin(t * 4), z], t * 1.5, 0)) drawAt(m.mistletoe, [x, y + 2.5 + 0.08 * Math.sin(t * 4), z], t * 1.5, 0, [1.3, 1.3, 1.3], NEUTRAL, 0.25);
       const tid = typeof kt.tg === 'number' ? kt.tg : towTarget(kt, h, own ? others : [me, ...others]);     // the view names the target (tg); the guess is for older servers
       const tg = tid == null ? null : tid === -1 ? me : others.find((o) => o.id === tid) || (me && me.id === tid ? me : null);
       if (tg) {

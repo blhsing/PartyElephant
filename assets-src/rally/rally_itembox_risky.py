@@ -8,4 +8,4 @@ MANIFEST = {"size": [0.92, 0.92, 1.1], "attach": "Seated on the road at the item
 
 
 def build():
-    build_box(ASSET, 7)
+    return build_box(ASSET, 7)

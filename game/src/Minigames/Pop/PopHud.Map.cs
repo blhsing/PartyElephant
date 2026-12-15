@@ -84,6 +84,7 @@ public partial class PopHud
     /// landmark icons, the glass's shine and the star.</summary>
     internal void DrawMapBase(CanvasItem ci)
     {
+        if (RadarArt.Ready) { DrawMapBaseArt(ci); return; }
         float k = K;
         ci.DrawSetTransform(Vector2.Zero, 0, new Vector2(k, k));
         float w = Size.X / k, mw = MapW, mh = MapH;
@@ -197,6 +198,124 @@ public partial class PopHud
         ci.DrawArc(cen, R - 14, Mathf.Pi * 1.18f, Mathf.Pi * 1.3f, 10, new Color(1, 1, 1, 0.3f), 3f, true);
         Star(ci, new Vector2(cen.X, cen.Y - R - 9), 11, Mg.Gold);
         ci.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+    }
+
+    /// <summary>astra's Blender-rendered snow-globe radar (pop/ui/pop_radar_*.png, assets-src/pop/build_radar.py): the photo-snow floor (the
+    /// cocoa flood outside the open ring, its swirls fixed to the panel), the rings, track, raised ground as before, rendered gift and landmark
+    /// icons, then the brass globe frame (glass glints, turned walnut base, star) and holly sprigs in the corners. Art laid out on a 360 x 330
+    /// panel with the globe's centre at (180, 165), radius 139.</summary>
+    private void DrawMapBaseArt(CanvasItem ci)
+    {
+        float k = K;
+        ci.DrawSetTransform(Vector2.Zero, 0, new Vector2(k, k));
+        float w = Size.X / k, mw = MapW, mh = MapH;
+        MapLayout(w, out float mx, out float my, out var cen, out float R, out float sc);
+        float rad = Math.Max(1, Map.Radius);
+        var zone = PopZoneLogic.Compute(Zr, Zn, Zt, Sk, ArenaRadius);
+        Vector2 M(Vector2 p) => cen + p * sc;
+        var o = cen - new Vector2(180, 165);             // the art's panel origin
+        var full = new Rect2(o, new Vector2(360, 330));
+
+        Sb.BgColor = Panel; Sb.BorderColor = Rim; Sb.SetCornerRadiusAll(20); Sb.SetBorderWidthAll(3);
+        ci.DrawStyleBox(Sb, new Rect2(mx, my, mw, mh));
+        if (zone.Closed)
+        {
+            ci.DrawTextureRect(RadarArt.Tex("cocoa")!, full, false);
+            float open = Math.Max(2, zone.OpenRadius * sc);
+            var snow = RadarArt.Tex("snow")!;
+            for (int i = 0; i < 64; i++) { DiscPts[i] = cen + Unit64[i] * open; DiscUv[i] = (DiscPts[i] - o) / new Vector2(360, 330); }
+            One[0] = Colors.White;
+            ci.DrawPolygon(DiscPts, One, DiscUv, snow);
+            ci.DrawArc(cen, open, 0, Mathf.Tau, 48, new Color(CocoaDark, 0.8f), 2.5f, true);
+        }
+        else ci.DrawTextureRect(RadarArt.Tex("snow")!, full, false);
+        foreach (var r in Map.Rings)
+            if (r < rad - 0.5f)
+            {
+                const int dashes = 36;
+                for (int i = 0; i < dashes; i += 2) ci.DrawArc(cen, r * sc, Mathf.Tau * i / dashes, Mathf.Tau * (i + 1) / dashes, 3, new Color(Mg.Ink, 0.18f), 1.4f, true);
+            }
+        if (Map.TrackR > 1 && Map.TrackR < rad + 2)
+        {
+            float tr = Map.TrackR * sc, tw = Math.Max(4f, Map.TrackW * sc);
+            ci.DrawArc(cen, tr, 0, Mathf.Tau, 72, new Color("9A8F86"), tw, true);
+            for (int i = 0; i < 64; i++) { var u = Unit64[i]; ci.DrawLine(cen + u * (tr - tw * 0.55f), cen + u * (tr + tw * 0.55f), new Color("5C3A22"), 2f); }
+            ci.DrawArc(cen, tr - tw * 0.25f, 0, Mathf.Tau, 72, new Color("C7CCD4"), 1.2f, true);
+            ci.DrawArc(cen, tr + tw * 0.25f, 0, Mathf.Tau, 72, new Color("C7CCD4"), 1.2f, true);
+        }
+        foreach (var s in Map.Shapes.OrderBy(s => s.Height))
+        {
+            float lift = Mathf.Clamp(s.Height / 9f, 0f, 1f);
+            Color c = s.Kind switch
+            {
+                1 => new Color("8FC4EC").Lerp(new Color("BFE0F8"), lift),
+                2 => new Color("B9A58E").Lerp(new Color("D8CBB8"), lift),
+                _ => new Color("E4EDF8").Lerp(new Color("FFFFFF"), lift),
+            };
+            if (s.Height < 0.3f && s.Kind == 0) continue;
+            if (s.Poly is { } poly)
+            {
+                var mid = Vector2.Zero; foreach (var q in poly) mid += q;
+                if ((mid / poly.Length).Length() > rad) continue;
+                var pts = new Vector2[poly.Length];
+                if (s.Height > 0.5f)
+                {
+                    var sh = new Vector2(2f, 3f) * (0.6f + lift);
+                    for (int i = 0; i < poly.Length; i++) pts[i] = M(poly[i]) + sh;
+                    ci.DrawColoredPolygon(pts, new Color(Mg.Ink, 0.22f));
+                }
+                for (int i = 0; i < poly.Length; i++) pts[i] = M(poly[i]);
+                ci.DrawColoredPolygon(pts, new Color(c.Darkened(0.1f * (1 - lift)), 0.85f));
+                var closed = new Vector2[pts.Length + 1]; pts.CopyTo(closed, 0); closed[^1] = pts[0];
+                ci.DrawPolyline(closed, new Color(Mg.Ink, 0.5f), 1.5f, true);
+            }
+            else if (s.R0 < rad)
+            {
+                float mid = (s.R0 + s.R1) / 2 * sc, wid = (s.R1 - s.R0) * sc;
+                ci.DrawArc(M(s.Centre), Math.Max(1, mid), 0, Mathf.Tau, 64, new Color(c, 0.85f), Math.Max(2, wid), true);
+                ci.DrawArc(M(s.Centre), Math.Max(1, mid - wid * 0.2f), Mathf.Pi * 1.1f, Mathf.Pi * 1.45f, 16, new Color(1, 1, 1, 0.7f), 2f, true);
+            }
+        }
+        var gift = RadarArt.Tex("gift")!;
+        for (int i = 0; i < Map.Boxes.Length; i++)
+        {
+            bool up = i >= Map.BoxUp.Length || Map.BoxUp[i];
+            var p = M(Map.Boxes[i]);
+            if (!up) { ci.DrawCircle(p, 1.6f, new Color(Mg.Ink, 0.25f)); continue; }
+            ci.DrawTextureRect(gift, new Rect2(p - new Vector2(5, 5), new Vector2(10, 10)), false);
+        }
+        float ik = Math.Clamp(R / 140f, 0.7f, 1.2f);
+        foreach (var ic in Map.Icons)
+        {
+            if (ic.At.Length() >= rad + 6) continue;
+            var tex = RadarArt.Tex(ic.Kind switch { PopMapIconKind.Tree => "tree", PopMapIconKind.House => "house", PopMapIconKind.Tunnel => "tunnel", PopMapIconKind.Workshop => "workshop", _ => "cannon" });
+            float sz = 20f * ik * (ic.Kind == PopMapIconKind.Tree ? 1.25f : 1f);
+            if (tex is not null) ci.DrawTextureRect(tex, new Rect2(M(ic.At) - new Vector2(sz, sz) / 2, new Vector2(sz, sz)), false);
+            else MapIcon(ci, M(ic.At), ic.Kind, ic.Heading, ik);
+        }
+        ci.DrawTextureRect(RadarArt.Tex("frame")!, full, false);
+        var holly = RadarArt.Tex("holly")!;
+        // the sprig mirrored into the other corners (a flip about each corner rect's centre)
+        foreach (var (x, y, fx, fy) in new[] { (8f, 24f, 1f, 1f), (320f, 24f, -1f, 1f), (8f, 290f, 1f, -1f), (320f, 290f, -1f, -1f) })
+        {
+            var c = o + new Vector2(x + 16, y + 16);
+            ci.DrawSetTransformMatrix(new Transform2D(new Vector2(k * fx, 0), new Vector2(0, k * fy), c * k));
+            ci.DrawTextureRect(holly, new Rect2(-16, -16, 32, 32), false);
+        }
+        ci.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+    }
+
+    /// <summary>The radar art textures (pop/ui/pop_radar_*.png), loaded once per process; Ready when the frame, snow, cocoa, holly and gift exist.</summary>
+    private static class RadarArt
+    {
+        private const string Dir = "res://assets/minigames/pop/ui/pop_radar_";
+        private static readonly Dictionary<string, Texture2D?> Cache = new();
+        public static Texture2D? Tex(string n)
+        {
+            if (Cache.TryGetValue(n, out var t) && (t is null || GodotObject.IsInstanceValid(t))) return t;
+            return Cache[n] = ResourceLoader.Exists(Dir + n + ".png") ? GD.Load<Texture2D>(Dir + n + ".png") : null;
+        }
+        public static bool Ready => Tex("frame") is not null && Tex("snow") is not null && Tex("cocoa") is not null && Tex("holly") is not null && Tex("gift") is not null;
     }
 
     // ------------------------------------------------------------------ the live part, every frame

@@ -73,6 +73,19 @@ export const MODEL_SPECS = {
   // own size (0.92 m, 1.1 m with the bow), origin on the road at the footprint centre
   ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => ['rallyBox' + i, { url: DIR(`rally_itembox_${i}.glb`), anchor: 'bottom', yaw: 0 }])),
   rallyBoxRisky: { url: DIR('rally_itembox_risky.glb'), anchor: 'bottom', yaw: 0 },
+  // Jingle Rally's items and kart effects (RallyItemsLayer / RallyKartFx): the TV's textured Blender models at their own size (metres, the base on
+  // the origin, the front along glTF +Z like the TV's rigs); rallyitems3d.js draws its light mesh while one loads or on the light level
+  ...Object.fromEntries(Object.entries({ itSnowball: 'it_snowball', itCurling: 'it_curling_stone', itRobin: 'it_robin', itOwl: 'it_snow_owl', itCane: 'it_candy_cane',
+    itJack: 'it_jack_box', itBell: 'it_golden_bell', itStar: 'it_star_lod', itMistletoe: 'it_mistletoe', itPudding: 'it_pudding' })
+    .map(([k, f]) => [k, { url: DIR(f + '.glb'), yaw: Math.PI }])),
+  // Jingle Pop's items, guards and talent pieces (PopProjectiles / PopKartRig / PopItemArt, assets-src/rally/pop_*.py): the TV's textured Blender
+  // models at their own size (metres, the front along glTF +Z); bottom-anchored ones stand on the origin, the rest are centred on it. pop3d.js draws
+  // its light mesh while one loads or on the light level
+  ...Object.fromEntries(Object.entries({ popSnowball: 'pop_snowball', popRobin: 'pop_robin', popFruitcake: 'pop_fruitcake', popCracker: 'pop_firecracker',
+    popCannon: 'pop_cannonball', popStar: 'pop_mirror_star', popHeart: 'pop_heart', popMistletoe: 'pop_mistletoe', popKey: 'pop_windup_key' })
+    .map(([k, f]) => [k, { url: DIR(f + '.glb'), anchor: 'center', yaw: Math.PI }])),
+  ...Object.fromEntries(Object.entries({ popBomb: 'pop_present_bomb', popJack: 'pop_jack_box', popHolly: 'pop_holly_wreath', popCap: 'pop_bauble_cap' })
+    .map(([k, f]) => [k, { url: DIR(f + '.glb'), anchor: 'bottom', yaw: Math.PI }])),
   // the Pop train (PopElementsScene.BuildTrain / ModelRegistry trainLoco: 4.6 m tall, 0.3 m above the track): wagons keep their light box until a model is set
   trainLoco: { url: DIR('prop_locomotive.glb'), height: 4.6, anchor: 'bottom', yaw: Math.PI },
   trainWagon: { url: null, height: 4.0, anchor: 'bottom', yaw: Math.PI },

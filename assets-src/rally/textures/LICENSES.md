@@ -79,3 +79,16 @@ No AI-generated imagery; no new downloads (every set derives from the CC0 or own
 | `critter_deer*`, `critter_penguin*`, `critter_elf_*`, `critter_yeti_*` | Cycles bakes of our sculpted critters (fur from `deerfur`, skin and feathers procedural) | ours |
 | `paintwood` | ambientCG Wood066 grain (the `lacquer` set) with the colour neutralised, for tinted nutcracker paint | CC0 1.0 source |
 | `wafer` | drawn procedurally inside Blender (numpy waffle grid with toasting) | ours |
+
+## Rally items, talents and item boxes (`it_*`, `tl_*`, `rally_itembox_*`, built by `build_item_textures.py` and `itkit_items.py`)
+
+Designed by the art model (astra) in Blender; no AI-generated imagery; no new downloads.
+
+| Set | Source | Licence |
+|---|---|---|
+| `real/item_*` (brass, gilt, chrome, enamel, granite, glacier ice, snow, sugar, cake, custard, cocoa, cream, cloth, satin, feather, down, holly, berry, coal...) | ambientCG Metal032, Rock030, Snow006, Ice002 and Fabric030 (unmodified JPG sets under `.local/tex*`), recoloured and re-derived (colour, tangent normal, packed ORM) by numpy inside Blender, with procedural patterns | CC0 1.0 source |
+| `itembox/itembox_midnight_d` (the risky box wrap) | the existing `itembox_risky_d` question-mark plate re-inked in navy and gold over the library `paper_d` fibre scan | as its sources |
+
+## Effect sheets (`game/assets/minigames/fx/`: `items_atlas`, `bauble_glass`, `frost_glaze`, `frost_glaze_n`, `boost_fx`, `speedlines`; phone `web/play/img/rally_speedlines.webp`)
+
+Cycles renders of our own Blender geometry and shaders (`assets-src/fx/fx_particles.py`, `fx_shells.py`, `fx_boost.py`), no photographs: ours.

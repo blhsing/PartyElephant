@@ -169,6 +169,7 @@ public sealed partial class PopProjectileLayer : Node3D
     {
         var s = new Slot { Ty = ty, Owner = owner, Node = new Node3D { Name = "Proj" + ty, Visible = false } };
         _root.AddChild(s.Node);
+        if (BuildArt(s, ty)) { _pools.TryAdd(ty, new List<Slot>()); _pools[ty].Add(s); return s; }
         switch (ty)
         {
             case 1: Mi(s.Node, SnowballMesh(0.52f), SnowballMaterial, null, true); break;
@@ -209,6 +210,97 @@ public sealed partial class PopProjectileLayer : Node3D
         _pools.TryAdd(ty, new List<Slot>());
         _pools[ty].Add(s);
         return s;
+    }
+
+    /// <summary>Radius of the thrown snowball as drawn (the sim's ball; the glb is fitted to it).</summary>
+    public const float SnowballRadius = 0.52f;
+    /// <summary>Height of the jack-in-the-box's clown above its spring base when fully out (pop_jack_box Head); it sinks this far into the box when hidden.</summary>
+    private const float JackHeadTravel = 0.85f;
+
+    /// <summary>The astra-made textured Blender model of a projectile type (PopItemArt; false: the glb is missing, use the procedural stand-in).
+    /// Parts are laid out as the stand-ins' (Animate drives both): robin wings in Parts[0..1], the bomb's fuse spark, the cake, the crackers, the
+    /// jack's head and lid.</summary>
+    private bool BuildArt(Slot s, int ty)
+    {
+        var n = s.Node;
+        switch (ty)
+        {
+            case 1:
+            {
+                if (PopItemArt.Whole(n, "pop_snowball", _layer, true) is not { } mi) return false;
+                mi.Scale = Vector3.One * (SnowballRadius / Math.Max(0.1f, PopItemArt.Bounds("pop_snowball").Size.Y * 0.5f));
+                return true;
+            }
+            case 2:
+            {
+                if (!PopItemArt.Has("pop_robin")) return false;
+                var holder = new Node3D { Name = "Robin", Scale = Vector3.One * 1.2f };
+                n.AddChild(holder);
+                PopItemArt.Part(holder, "pop_robin", "Body", _layer, true);
+                var wl = PopItemArt.Part(holder, "pop_robin", "Wing_L", _layer);
+                var wr = PopItemArt.Part(holder, "pop_robin", "Wing_R", _layer);
+                // Animate flaps Parts[0] by -flap and Parts[1] by +flap about the forward axis: the scene's -X wing first
+                s.Parts = wl is null || wr is null ? [] : wl.Position.X < wr.Position.X ? [wl, wr] : [wr, wl];
+                return true;
+            }
+            case 3:
+            {
+                var holder = new Node3D { Name = "Bomb" };
+                n.AddChild(holder);
+                if (PopItemArt.Whole(holder, "pop_present_bomb", _layer, true) is not { } mi) { holder.QueueFree(); return false; }
+                var bb = PopItemArt.Bounds("pop_present_bomb");
+                mi.Position = new Vector3(0, -bb.Position.Y, 0);   // its bottom on the ground
+                var spark = new Node3D { Name = "Spark", Position = new Vector3(bb.GetCenter().X, bb.Size.Y + 0.02f, bb.GetCenter().Z) };
+                holder.AddChild(spark);
+                s.Parts = [spark];
+                return true;
+            }
+            case 5:
+            {
+                var roll = new Node3D { Name = "Roll" };
+                n.AddChild(roll);
+                if (PopItemArt.Whole(roll, "pop_fruitcake", _layer, true) is null) { roll.QueueFree(); return false; }
+                s.Parts = [roll];
+                return true;
+            }
+            case 6:
+            {
+                if (GlbProp.Load("pop_firecracker") is not { } g) return false;
+                var parts = new Node3D[14];
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    parts[i] = new MeshInstance3D { Mesh = g.Mesh, Layers = _layer, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+                    n.AddChild(parts[i]);
+                }
+                s.Parts = parts;
+                return true;
+            }
+            case 7:
+                return PopItemArt.Whole(n, "pop_cannonball", _layer, true) is not null;
+            case 9:
+            {
+                // the Ice Rink: astra's clear-ice shader on a 16 m quad (its outline mask averages the sim's 7.5 m), Pop's own (the shared
+                // KartTalentFx.Rink stays Rally's)
+                if (PopFxArt.Rink() is not { } mat) return false;
+                var d = Mi(n, new PlaneMesh { Size = new Vector2(16f, 16f) }, mat);
+                d.SetMeta("art", true);
+                s.Parts = [d];
+                return true;
+            }
+            case 10:
+            {
+                if (!PopItemArt.Has("pop_jack_box")) return false;
+                PopItemArt.Part(n, "pop_jack_box", "Box", _layer, true);
+                var lid = PopItemArt.Part(n, "pop_jack_box", "Lid", _layer, true);
+                var head = PopItemArt.Part(n, "pop_jack_box", "Head", _layer, true);
+                if (lid is null || head is null) return false;
+                head.SetMeta("rest", head.Position);
+                s.Parts = [head, lid];
+                n.SetMeta("art", true);
+                return true;
+            }
+        }
+        return false;
     }
 
     private void BuildRobin(Slot s)
@@ -460,7 +552,12 @@ public sealed partial class PopProjectileLayer : Node3D
             case 9:
                 n.Position = new Vector3(pos.X, pos.Y + 0.05f, pos.Z);
                 n.Rotation = new Vector3(0, -((s.Owner * 2.4f) % Mathf.Tau), 0);   // same heading as the phone (pop3d.js: owner * 2.4)
-                n.Scale = Vector3.One * Mg.EaseOutBack(Mathf.Min(1f, p.A * 14f)) * (0.3f + 0.7f * fadeEnd);
+                if (s.Parts.Length > 0 && s.Parts[0].HasMeta("art"))
+                {
+                    n.Scale = Vector3.One * Mg.EaseOutBack(Mathf.Min(1f, p.A * 14f));
+                    ((MeshInstance3D)s.Parts[0]).SetInstanceShaderParameter("coverage", fadeEnd);
+                }
+                else n.Scale = Vector3.One * Mg.EaseOutBack(Mathf.Min(1f, p.A * 14f)) * (0.3f + 0.7f * fadeEnd);
                 if (s.TrailAt < age - 0.12) { s.TrailAt = age; float r = Rng.RandfRange(0, 7f), a2 = Rng.RandfRange(0, Mathf.Tau); _fx.Emit(MgParticles.Shape.Sparkle, pos + new Vector3(Mathf.Sin(a2) * r, 0.2f, Mathf.Cos(a2) * r), Vector3.Up * 0.3f, Colors.White, 0.5f, 0.22f, 0.03f); }
                 break;
             case 10:
@@ -469,6 +566,19 @@ public sealed partial class PopProjectileLayer : Node3D
                 n.Rotation = new Vector3(0, s.Phase, 0);
                 n.Scale = Vector3.One * 1.35f;             // readable as a trap from the broadcast distance
                 bool armed = p.A > 0.1f;
+                if (n.HasMeta("art") && s.Parts.Length == 2)
+                {
+                    // the textured tin box: the clown peeks out every couple of seconds once armed (lid lifts, head rises on its spring), and is
+                    // out all the way when it springs at the end of its life
+                    float peek = armed ? Mathf.Pow(Mathf.Max(0f, Mathf.Sin((float)age * 2.2f + s.Phase)), 6f) * 0.55f : 0f;
+                    float k = p.A > 0.97f ? 1f : peek;
+                    var rest = s.Parts[0].GetMeta("rest").AsVector3();
+                    s.Parts[0].Position = rest - Vector3.Up * (1f - k) * JackHeadTravel;
+                    s.Parts[0].Visible = k > 0.02f;
+                    s.Parts[0].Rotation = new Vector3(0, Mathf.Sin((float)age * 3f) * 0.3f * k, 0);
+                    s.Parts[1].Rotation = new Vector3(Mathf.Min(1f, k * 2.5f) * 1.9f, 0, 0);
+                    break;
+                }
                 float pop = armed ? 0.5f + 0.5f * Mathf.Sin((float)age * 4f + s.Phase) : 0f;
                 if (s.Parts.Length > 0) { s.Parts[0].Position = new Vector3(0, 0.7f, 0); s.Parts[0].Scale = new Vector3(1, Mathf.Max(0.05f, 0.25f + pop * 0.75f), 1); s.Parts[0].Rotation = new Vector3(0, Mathf.Sin((float)age * 3f) * 0.3f, 0); }
                 break;

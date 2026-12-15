@@ -5,14 +5,19 @@ namespace PartyElephant.Game.Minigames;
 
 /// <summary>
 /// Kart headlights for the dark (the night variant and a sunset run's final lap), with no real lights: two warm flares on each kart's nose
-/// (camera-facing sprites, bright enough to bloom) and the beams on the road ahead (an additive quad): a V of light that widens forward from
-/// each lamp and fades out before every edge of the quad, so it never shows a square. All karts are two multimeshes,
-/// so 36 karts cost two draw calls; <see cref="Level"/> 0 hides both.
+/// (camera-facing sprites, bright enough to bloom) and the beams on the road ahead: a V of light that widens forward from each lamp and fades
+/// out before every edge, so it never shows a square. The beams are projected decals (one per kart, emission only, on the world layer), so
+/// they lie on whatever surface is ahead (a crest, a dip, banking, the snow beside a bend) instead of a flat quad that sank under the road or
+/// hung over it; the flares are one multimesh. <see cref="Level"/> 0 hides everything.
 /// </summary>
 public sealed class RallyHeadlights
 {
-    private readonly MultiMeshInstance3D _flares, _pools;
-    private readonly StandardMaterial3D _flareMat, _poolMat;
+    private readonly MultiMeshInstance3D _flares;
+    private readonly StandardMaterial3D _flareMat;
+    private readonly Decal[] _pools;
+    /// <summary>Height of the decal's projection box (m): the surface may be this far above or below the kart's floor plane at the far end.</summary>
+    private const float PoolH = 5f;
+    private static readonly Color PoolTint = new(1f, 0.86f, 0.62f);
     private readonly int _n;
     /// <summary>Size of the beam quad on the road (width across the kart, length ahead of the nose), metres.</summary>
     private const float PoolW = 8f, PoolL = 13f;
@@ -21,7 +26,7 @@ public sealed class RallyHeadlights
     private const float FlareSize = 0.42f;
     public float Level { get; private set; } = -1f;
 
-    public RallyHeadlights(Node3D world, int karts)
+    public RallyHeadlights(Node3D world, int karts, uint surfaceLayers = 1)
     {
         _n = karts;
         _flareMat = new StandardMaterial3D
@@ -34,15 +39,21 @@ public sealed class RallyHeadlights
             // they fade out inside a few metres of the camera
             DistanceFadeMode = BaseMaterial3D.DistanceFadeModeEnum.PixelAlpha, DistanceFadeMinDistance = 1.5f, DistanceFadeMaxDistance = 7f,
         };
-        _poolMat = new StandardMaterial3D
-        {
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add,
-            AlbedoTexture = PoolTexture(), DisableReceiveShadows = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-            AlbedoColor = new Color(1f, 0.86f, 0.62f, 0f),
-        };
         _flares = Mg.Multi(new QuadMesh { Size = new Vector2(FlareSize, FlareSize) }, karts * 2, _flareMat, "HeadlightFlares");
-        _pools = Mg.Multi(new PlaneMesh { Size = new Vector2(PoolW, PoolL) }, karts, _poolMat, "HeadlightPools");
-        foreach (var m in new[] { _flares, _pools }) { m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; m.Visible = false; world.AddChild(m); }
+        _flares.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; _flares.Visible = false; world.AddChild(_flares);
+        var tex = PoolTexture();
+        _pools = new Decal[karts];
+        for (int i = 0; i < karts; i++)
+        {
+            // emission only: the beam adds light to the road, it does not paint it; only the world (road, terrain, props) takes it, never a kart
+            _pools[i] = new Decal
+            {
+                Name = "HeadlightPool" + i, Size = new Vector3(PoolW, PoolH, PoolL), TextureEmission = tex, EmissionEnergy = 0f, Modulate = PoolTint,
+                CullMask = surfaceLayers, NormalFade = 0.35f, UpperFade = 0.15f, LowerFade = 0.4f,
+                DistanceFadeEnabled = true, DistanceFadeBegin = 90f, DistanceFadeLength = 30f, Visible = false,
+            };
+            world.AddChild(_pools[i]);
+        }
     }
 
     private static Texture2D PoolTexture()
@@ -70,7 +81,7 @@ public sealed class RallyHeadlights
                 float near = Smooth(0f, 1.0f, d), far = 1f - Smooth(PoolL * 0.35f, PoolL * 0.92f, d);
                 float edge = Smooth(0f, 0.08f, MathF.Min((px + 0.5f) / w, 1f - (px + 0.5f) / w));
                 a *= near * far * edge * 0.6f;
-                img.SetPixel(px, py, new Color(1, 1, 1, a));
+                img.SetPixel(px, py, new Color(a, a, a, a));       // a decal's emission ignores alpha: the shape is in the colour
             }
         }
         return ImageTexture.CreateFromImage(img);
@@ -85,25 +96,27 @@ public sealed class RallyHeadlights
         if (Math.Abs(level - Level) < 0.004f) return;
         Level = level;
         bool on = level > 0.005f;
-        _flares.Visible = on; _pools.Visible = on;
+        _flares.Visible = on;
+        foreach (var d in _pools) { d.EmissionEnergy = 1.1f * level; if (!on) d.Visible = false; }
         _flareMat.AlbedoColor = new Color(FlareHdr.R, FlareHdr.G, FlareHdr.B, 0.85f * level);
-        _poolMat.AlbedoColor = new Color(1f, 0.86f, 0.62f, 0.5f * level);
     }
 
     /// <summary>Per frame: kart <paramref name="i"/>'s pose (its root: floor centre, forward -Z), its half width and length; <paramref name="show"/> false hides it.</summary>
     public void Place(int i, in Transform3D pose, float halfWidth, float halfLength, bool show)
     {
         if (i < 0 || i >= _n || Level <= 0.005f) return;
-        var fm = _flares.Multimesh; var pm = _pools.Multimesh;
+        var fm = _flares.Multimesh; var pool = _pools[i];
         if (!show)
         {
-            fm.SetInstanceTransform(i * 2, Mg.Hidden); fm.SetInstanceTransform(i * 2 + 1, Mg.Hidden); pm.SetInstanceTransform(i, Mg.Hidden);
+            fm.SetInstanceTransform(i * 2, Mg.Hidden); fm.SetInstanceTransform(i * 2 + 1, Mg.Hidden); pool.Visible = false;
             return;
         }
         float x = halfWidth * 0.55f, z = -halfLength * 0.98f;
         fm.SetInstanceTransform(i * 2, new Transform3D(Basis.Identity, pose * new Vector3(-x, 0.55f, z)));
         fm.SetInstanceTransform(i * 2 + 1, new Transform3D(Basis.Identity, pose * new Vector3(x, 0.55f, z)));
-        // the pool lies on the kart's floor plane, starting at the nose
-        pm.SetInstanceTransform(i, new Transform3D(pose.Basis, pose * new Vector3(0, 0.07f, -halfLength * 0.98f - PoolL * 0.5f)));
+        // the beam's box starts at the nose, centred a little over the kart's floor plane; it projects straight down the kart's up axis onto
+        // whatever lies under it within PoolH / 2 either way
+        pool.GlobalTransform = new Transform3D(pose.Basis.Orthonormalized(), pose * new Vector3(0, 0.4f, -halfLength * 0.98f - PoolL * 0.5f));
+        pool.Visible = true;
     }
 }

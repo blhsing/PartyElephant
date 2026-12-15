@@ -22,6 +22,52 @@ public static class RallyItemArt
         return v;
     }
 
+    // ------------------------------------------------------------------ the Blender item models (assets-src/rally/it_*.py, tl_*.py)
+
+    /// <summary>A posed item model: <see cref="Root"/> (turned so the model's front is -Z, as the item code expects) and each moving part with its
+    /// rest pivot. Parts are posed relative to their rest pose.</summary>
+    public sealed class Rig
+    {
+        public Node3D Root = null!;
+        public readonly Dictionary<string, (MeshInstance3D Node, Transform3D Pivot)> Parts = new();
+        public Aabb Bounds;
+
+        public bool Has(string part) => Parts.ContainsKey(part);
+
+        /// <summary>Rotates a part about its pivot (part-local axes) and moves it by <paramref name="offset"/> (model space).</summary>
+        public void Pose(string part, Basis b, Vector3 offset = default)
+        {
+            if (Parts.TryGetValue(part, out var p)) p.Node.Transform = new Transform3D(p.Pivot.Basis * b, p.Pivot.Origin + offset);
+        }
+
+        public void Scale(string part, Vector3 s)
+        {
+            if (Parts.TryGetValue(part, out var p)) p.Node.Transform = new Transform3D(p.Pivot.Basis.Scaled(s), p.Pivot.Origin);
+        }
+
+        public Node3D? Node(string part) => Parts.TryGetValue(part, out var p) ? p.Node : null;
+    }
+
+    /// <summary>The item model <paramref name="glb"/> (res://assets/minigames/rally/{glb}.glb) under <paramref name="parent"/>, or null when the
+    /// file is not there (the caller draws its code-built stand-in). Its glTF front (+Z) is turned to -Z.</summary>
+    public static Rig? Model(Node3D parent, string glb, uint layer, bool shadow, params string[] parts)
+    {
+        if (!RallyGlb.Exists(glb)) return null;
+        var pm = RallyProps.GetParts(glb, parts);
+        if (pm is null) return null;
+        var rig = new Rig { Root = new Node3D { Name = glb, Rotation = new Vector3(0, Mathf.Pi, 0) }, Bounds = pm.Bounds };
+        parent.AddChild(rig.Root);
+        var cast = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+        if (pm.Static is not null) rig.Root.AddChild(new MeshInstance3D { Name = "Body", Mesh = pm.Static, Layers = layer, CastShadow = cast });
+        foreach (var (pn, (mesh, pivot, _)) in pm.Parts)
+        {
+            var n = new MeshInstance3D { Name = pn, Mesh = mesh, Transform = pivot, Layers = layer, CastShadow = cast };
+            rig.Root.AddChild(n);
+            rig.Parts[pn] = (n, pivot);
+        }
+        return rig;
+    }
+
     /// <summary>Near-camera dissolve (dithered): gone closer than 0.8 m, whole from 2.5 m (as Pop's projectiles).</summary>
     public static T NearFade<T>(T m) where T : BaseMaterial3D
     {
@@ -51,7 +97,32 @@ public static class RallyItemArt
         Mg.Mat("pop_aura", ("col", c), ("strength", strength), ("power", power)));
 
     /// <summary>The body overlays (shaders/rally_item_overlay): 0 frost, 1 gold, 2 shooting star.</summary>
-    public static ShaderMaterial Overlay(int mode) => Get("o:" + mode, () => Mg.Mat("rally_item_overlay", ("mode", mode)));
+    public static ShaderMaterial Overlay(int mode) => Get("o:" + mode, () =>
+    {
+        var m = Mg.Mat("rally_item_overlay", ("mode", mode));
+        var frost = FxTex("frost_glaze"); var frostN = FxTex("frost_glaze_n"); var glitter = FxTex("glitter");
+        var gold = LibTex("goldleaf_d_c4f4c2af.jpg");
+        if (frost is not null && frostN is not null && gold is not null && glitter is not null)
+        {
+            m.SetShaderParameter("has_tex", true);
+            m.SetShaderParameter("frost_tex", frost); m.SetShaderParameter("frost_n", frostN);
+            m.SetShaderParameter("gold_tex", gold); m.SetShaderParameter("glitter_tex", glitter);
+        }
+        return m;
+    });
+
+    /// <summary>A texture of game/assets/minigames/fx (the Blender-rendered effect maps), or null.</summary>
+    public static Texture2D? FxTex(string name)
+    {
+        string p = "res://assets/minigames/fx/" + name + ".png";
+        return ResourceLoader.Exists(p) ? GD.Load<Texture2D>(p) : null;
+    }
+
+    private static Texture2D? LibTex(string file)
+    {
+        string p = PbrLib.LibDir + file;
+        return ResourceLoader.Exists(p) ? GD.Load<Texture2D>(p) : null;
+    }
 
     // ------------------------------------------------------------------ the curling stone
 
