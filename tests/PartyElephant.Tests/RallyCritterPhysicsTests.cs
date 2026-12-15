@@ -108,6 +108,12 @@ public class RallyCritterPhysicsTests(ITestOutputHelper log)
         var inputs = new Dictionary<int, PlayerInput>();
         var since = new Dictionary<(int, int, int), int>();
         int knocks = 0, worstStay = 0, worstRun = 0;
+        string worstStayWhat = "", worstRunWhat = "";
+        // what a being off its route has around it: its critter, slot, knock, and the karts within 30 m (for the failure message)
+        string What(RallyCritter c, RallyCritKnock k, int run) => $"{c.Kind} being {k.B} (run {run / 60f:F1} s, {k.S:F1} s since its knock, off by ({k.Dx:F1}, {k.Dz:F1}) m, " +
+            $"{(k.Bk == 1 ? "walking back" : "reacting")}) at t {g.ElementClock:F1} s; karts within 30 m: " +
+            string.Join(", ", players.Select(p => g.GetKart(p.PlayerId)).Where(x => (x.X - c.Ox) * (x.X - c.Ox) + (x.Z - c.Oz) * (x.Z - c.Oz) < 900f)
+                .Select(x => $"{x.PlayerId} lat {x.D:F1} v {x.Speed:F1} {x.State}"));
         Span<CritterBeing> bs = stackalloc CritterBeing[16];
         for (int t = 0; t < 60 * 240 && !g.IsFinished; t++)
         {
@@ -121,8 +127,9 @@ public class RallyCritterPhysicsTests(ITestOutputHelper log)
                 var key = (k.P, k.E, k.B);
                 now.Add(key);
                 if (!since.ContainsKey(key)) { since[key] = t; knocks++; }
-                worstStay = Math.Max(worstStay, (int)(k.S * 60f));          // seconds since its last knock (a being knocked again and again by the field is not stuck)
-                worstRun = Math.Max(worstRun, t - since[key]);
+                // seconds since its last knock (a being knocked again and again by the field is not stuck), and the whole run of knocks
+                if ((int)(k.S * 60f) > worstStay) { worstStay = (int)(k.S * 60f); worstStayWhat = What(c, k, t - since[key]); }
+                if (t - since[key] > worstRun) { worstRun = t - since[key]; if (worstRun % 30 == 0 || worstRun > 60 * 25) worstRunWhat = What(c, k, worstRun); }
                 Assert.True(k.Dy >= 0f, $"under the ground: {k}");
                 if (k.B >= RallyCritters.BeingCount(c) || c.Kind == RallyElementKind.PendulumGate) continue;
                 int n = RallyCritters.Beings(c, g.ElementClock, bs);
@@ -136,8 +143,10 @@ public class RallyCritterPhysicsTests(ITestOutputHelper log)
         }
         log.WriteLine($"{(mirrored ? "mirrored" : "track")}, {bots} bots: {knocks} knocks, longest off its route after a knock {worstStay / 60f:F1} s, longest run of knocks {worstRun / 60f:F1} s");
         Assert.True(knocks > 0, "the field knocks some critters");
-        Assert.True(worstStay < 60 * 10, $"a being stayed off its route {worstStay / 60f:F1} s after its last knock");
+        log.WriteLine($"  longest after a knock: {worstStayWhat}");
+        log.WriteLine($"  longest run: {worstRunWhat}");
+        Assert.True(worstStay < 60 * 10, $"a being stayed off its route {worstStay / 60f:F1} s after its last knock: {worstStayWhat}");
         // knocked again and again by the field it may stay off its route longer, but not for ever
-        Assert.True(worstRun < 60 * 30, $"a being stayed off its route {worstRun / 60f:F1} s");
+        Assert.True(worstRun < 60 * 30, $"a being stayed off its route {worstRun / 60f:F1} s: {worstRunWhat}");
     }
 }

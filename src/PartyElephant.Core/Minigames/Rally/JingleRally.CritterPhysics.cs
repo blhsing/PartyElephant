@@ -50,6 +50,8 @@ public partial class JingleRally
     private CritterBodies[]? _cbod;
     /// <summary>Seconds after its reaction by which a knocked being is home whatever happened (it is eased back onto its route after that).</summary>
     public const float RecoverCap = 6f;
+    /// <summary>Seconds after a knock in which a being is only shoved (at <see cref="GraceShare"/> of the push) and not knocked again.</summary>
+    public const float KnockGrace = 1.25f, GraceShare = 0.35f;
     /// <summary>A being thrown this hard (m/s) counts as knocked (a lighter touch only nudges it on its way).</summary>
     public const float KnockMin = 1.2f;
     private const float CritG = 22f;           // the sim's gravity (Gravity)
@@ -185,6 +187,14 @@ public partial class JingleRally
         float sp = MathF.Sqrt(vx * vx + vz * vz);
         float fx = nx, fz = nz;
         if (sp > 1f) { fx = 0.65f * nx + 0.35f * vx / sp; fz = 0.65f * nz + 0.35f * vz / sp; float l = MathF.Sqrt(fx * fx + fz * fz); fx /= l; fz /= l; }
+        // a being knocked moments ago (KnockGrace) is only shoved, at a third of the push, and its reaction is not started again: a stream of karts
+        // cannot juggle a penguin round the road for a minute
+        if (kn.Since >= 0f && kn.Since < KnockGrace && !kn.Back && ph.Spring == 0f)
+        {
+            kn.Vx += fx * dv * GraceShare; kn.Vz += fz * dv * GraceShare;
+            kn.Cd = 12;
+            return false;
+        }
         kn.Vx += fx * dv; kn.Vz += fz * dv;
         kn.Cd = 12;
         if (dv < KnockMin && kn.Since < 0f) { kn.Since = ph.React * 0.6f; kn.Back = false; return false; }    // a nudge: it steps aside and walks back
@@ -364,7 +374,7 @@ public partial class JingleRally
                 ka.Vx -= j * nx; ka.Vz -= j * nz; kb.Vx += j * nx; kb.Vz += j * nz;
                 float sep = (rr - d) * 0.5f;
                 ka.Dx -= nx * sep; ka.Dz -= nz * sep; kb.Dx += nx * sep; kb.Dz += nz * sep;
-                if (j >= KnockMin && (kb.Since < 0f || kb.Back))
+                if (j >= KnockMin && (kb.Since < 0f || kb.Back || kb.Since >= KnockGrace))
                 {
                     kb.Since = 0f; kb.Back = false;
                     kb.Vy = MathF.Max(kb.Vy, MathF.Min(6f, ph.Pop * j));
