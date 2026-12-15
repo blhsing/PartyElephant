@@ -431,7 +431,7 @@ public partial class PopView
         var subjPt = new Vector3(sa.Value.X, _repSy + 1.2f, sa.Value.Z);
         ProbeSubject(new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.H, "Replay");
         var look = ClampLook(new Vector3(pose2.Look.X, pose2.Look.Y, pose2.Look.Z), subjPt, 3.2f);
-        var pos2 = LimitElevation(LimitMin(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, rin.Close ? 10f : 18f), subjPt, 5.2f), subjPt, 38);       // a wide angle keeps its distance
+        var pos2 = LimitElevation(LimitMin(LimitDist(new Vector3(pose2.Pos.X, pose2.Pos.Y, pose2.Pos.Z), subjPt, rin.Close ? 10f : 26f), subjPt, 5.2f), subjPt, 38);       // a wide angle keeps its distance
         var repKarts = _repState.Where(s => s.S < 6).Select(s => new Vector3(s.X, s.Y, s.Z)).ToList();
         pos2 = GuardMount(_repMount, HashCode.Combine(_rd.SegmentIndex, actor), pos2, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), 1.9f, dt, SubjectHidden, repKarts, out bool rsw, out _, 180f, so is { } so2 ? new[] { new Vector3(so2.X, so2.Y + 1.2f, so2.Z) } : null);
         if (rsw) { NoteCut("replay-mount-switch"); _rcPlaced = false; _cutFlash = Math.Max(_cutFlash, 0.45f); _visBadSince = -1; }

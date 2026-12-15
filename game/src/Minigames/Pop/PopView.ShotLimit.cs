@@ -111,7 +111,7 @@ public partial class PopView
             _slShots++; _slLiveShotAt = Age;
             System.IO.Directory.CreateDirectory(SightShotDir);
             Screenshot.Instance.SaveTo(System.IO.Path.Combine(SightShotDir, $"{(steep ? "steep" : zoom ? "zoom" : "near")}_pop_{_list.Count}k_{_slShots:00}_{kind}_e{el:0}_f{fill:0.00}_d{dist:0.0}.png"));
-            Log.Info("pop", $"shot limit over: {kind} elevation {el:0.0} deg fill {fill:0.00} distance {dist:0.0} m at t={Age:0.0}");
+            Log.Info("pop", $"shot limit over: {kind} elevation {el:0.0} deg fill {fill:0.00} distance {dist:0.0} m fov {cam.Fov:0.0} cam {p} kart {kartPos} hl={_hl.Current?.Rig} at t={Age:0.0}");
         }
         else if (Age - _slLiveShotAt > 4.0)
         {

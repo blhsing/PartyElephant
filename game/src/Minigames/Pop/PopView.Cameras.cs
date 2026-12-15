@@ -161,7 +161,8 @@ public partial class PopView
                 float gap = (t1.CamPos - t2.CamPos).Length();
                 float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
                 float yaw = YawFromTo(t1.CamPos, t2.CamPos) + Mathf.Pi / 2 * side + 0.35f * side;
-                pos = FramePos(mid + up * 1.5f, gap, yaw, 0.3f, 54, 0.62f, 24f, 30, out _);
+                // both karts close together: a wide pack framing from a little higher (still far under the 40 degree cap), the arena round them in the picture
+                pos = gap < 22f ? FramePos(mid + up * 1.5f, gap, yaw, 0.5f, 58, 0.62f, 30f, 34, out _) : FramePos(mid + up * 1.5f, gap, yaw, 0.3f, 54, 0.62f, 24f, 30, out _);
                 look = mid + up * 1.7f;
                 subject = mid; hasSubject = true;
                 fov = 54; posRate = 4.5f; lookRate = 7;
@@ -306,7 +307,7 @@ public partial class PopView
         bool gremShot = statKind == "Gremlin" && subjectSize < 1.2f;
         // a close-up only for a moment that earns one (a pop, a knock-out, a hit, the winner); every other shot keeps the arena round its kart in the picture
         bool closeShot = statKind is "KnockOut" or "Celebrate" or "Winner" || hlNow && _hlLastShot is { } hcs && PartyElephant.Game.Highlights.HlTable.CloseUp(hcs.Cause.Kind) && _hl.Now - hcs.Start < _hlRigs.CloseHold + 0.6;
-        if (hasSubject && !wide) { pos = LimitElevation(LimitMin(LimitDist(pos, subject + up * 1.0f, gremShot ? 6f : closeShot ? 9.5f : 18f), subject + up * 1.0f, gremShot ? 2.6f : 5.2f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, closeShot ? 3.2f : 6f); }
+        if (hasSubject && !wide) { pos = LimitElevation(LimitMin(LimitDist(pos, subject + up * 1.0f, gremShot ? 6f : closeShot ? 9.5f : 30f), subject + up * 1.0f, gremShot ? 2.6f : 5.2f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, closeShot ? 3.2f : 6f); }
         float subjY = hasSubject ? subject.Y : 0;
         if (follow)
         {
