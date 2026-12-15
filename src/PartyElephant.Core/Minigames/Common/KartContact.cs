@@ -69,6 +69,8 @@ public static class KartContact
         public float Il, Iw, R, Bound;
         /// <summary>Sum of the impulses this step (mass units, world), for the roll and pitch response.</summary>
         public float Jx, Jz;
+        /// <summary>Restitution of the contacts this body takes part in (0 = <see cref="Restitution"/>; the larger of two wins): a loose prop's dull knock.</summary>
+        public float E;
 
         public static Body Kart(KartShape s, float mass, float x, float z, float psi, float vx, float vz, float w)
         {
@@ -227,7 +229,8 @@ public static class KartContact
             c.Kt = a.InvM + b.InvM + c.Spin * (raT * raT * a.InvI + rbT * rbT * b.InvI);
             c.Closing = -vn;
             c.AInto = -(a.Vx * nx + a.Vz * nz); c.BInto = b.Vx * nx + b.Vz * nz;
-            c.Bias = vn < -RestitutionThreshold ? -Restitution * vn : 0f;
+            float e = a.E > 0f || b.E > 0f ? MathF.Max(a.E, b.E) : Restitution;
+            c.Bias = vn < -RestitutionThreshold ? -e * vn : 0f;
             contacts.Add(c);
         }
         if (contacts.Count == 0) return;
@@ -261,6 +264,31 @@ public static class KartContact
             bodies[c.A].Jx += jx; bodies[c.A].Jz += jz;
             bodies[c.B].Jx -= jx; bodies[c.B].Jz -= jz;
         }
+    }
+
+    [ThreadStatic] private static List<(int A, int B)>? _onePair;
+    [ThreadStatic] private static List<Contact>? _oneContact;
+
+    /// <summary>
+    /// Resolves the contact between two bodies on their own, with the same impulses (masses, yaw inertia, friction, restitution: <see cref="Body.E"/>)
+    /// and positional projection as <see cref="Solve"/> and <see cref="Project"/>: a reusable two-body contact for anything that is not in a solver
+    /// pass of its own (a critter against a loose prop, a thrown item...). Build each side with <see cref="Body.Kart"/>, <see cref="Body.Circle"/>,
+    /// <see cref="Body.Kinematic"/> or by hand (a loose prop: JingleRally.Props.cs); a body with InvM 0 is not moved. Both are updated in place.
+    /// Returns true when they touched, with the contact (normal from <paramref name="b"/> to <paramref name="a"/>, closing speed, impulses).
+    /// </summary>
+    public static bool ResolvePair(ref Body a, ref Body b, out Contact contact)
+    {
+        var pairs = _onePair ??= [(0, 1)];
+        var cs = _oneContact ??= new List<Contact>(1);
+        Span<Body> two = stackalloc Body[2];
+        two[0] = a; two[1] = b;
+        Solve(two, pairs, cs);
+        if (cs.Count == 0) { contact = default; return false; }
+        for (int it = 0; it < PositionIterations; it++)
+            if (Project(two, pairs) < PositionTarget) break;
+        a = two[0]; b = two[1];
+        contact = cs[0];
+        return true;
     }
 
     /// <summary>One positional projection pass over the candidate pairs (translation only, split by inverse mass). Returns the largest overlap found.</summary>
