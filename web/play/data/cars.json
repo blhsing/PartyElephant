@@ -1,0 +1,274 @@
+{
+  "bars": [
+    "speed",
+    "accel",
+    "handling",
+    "weight",
+    "drift",
+    "offroad"
+  ],
+  "rally": [
+    {
+      "id": "dasher",
+      "zh": "達舍號",
+      "en": "Dasher",
+      "bars": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "ice": 1,
+      "jump": 1,
+      "pros": [],
+      "cons": []
+    },
+    {
+      "id": "gingersnap",
+      "zh": "薑餅快車",
+      "en": "Gingersnap",
+      "bars": [
+        3,
+        4.4,
+        4,
+        1,
+        3,
+        2
+      ],
+      "ice": 1,
+      "jump": 1,
+      "pros": [
+        "accel",
+        "handling"
+      ],
+      "cons": [
+        "weight",
+        "offroad"
+      ]
+    },
+    {
+      "id": "snowplow",
+      "zh": "鏟雪霸王",
+      "en": "Snowplow",
+      "bars": [
+        2,
+        3.4,
+        2,
+        5,
+        2,
+        5
+      ],
+      "ice": 1.3,
+      "jump": 1,
+      "pros": [
+        "ice",
+        "weight"
+      ],
+      "cons": [
+        "speed",
+        "handling"
+      ]
+    },
+    {
+      "id": "cometsled",
+      "zh": "彗星雪橇",
+      "en": "Comet Sled",
+      "bars": [
+        5,
+        0.5,
+        2,
+        2,
+        2,
+        1
+      ],
+      "ice": 0.7,
+      "jump": 1,
+      "pros": [
+        "speed"
+      ],
+      "cons": [
+        "ice",
+        "accel"
+      ]
+    },
+    {
+      "id": "windup",
+      "zh": "發條小子",
+      "en": "Wind-Up",
+      "bars": [
+        2,
+        4,
+        5,
+        2,
+        5,
+        2
+      ],
+      "ice": 1,
+      "jump": 1,
+      "pros": [
+        "handling",
+        "drift"
+      ],
+      "cons": [
+        "speed",
+        "weight"
+      ]
+    },
+    {
+      "id": "bigstocking",
+      "zh": "大襪怪",
+      "en": "Big Stocking",
+      "bars": [
+        3,
+        3,
+        2,
+        4,
+        3,
+        4
+      ],
+      "ice": 1,
+      "jump": 1.15,
+      "pros": [
+        "jump",
+        "weight"
+      ],
+      "cons": [
+        "handling"
+      ]
+    }
+  ],
+  "pop": [
+    {
+      "id": "dasher",
+      "zh": "達舍號",
+      "en": "Dasher",
+      "bars": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "ice": 1,
+      "jump": 1,
+      "pros": [],
+      "cons": []
+    },
+    {
+      "id": "gingersnap",
+      "zh": "薑餅快車",
+      "en": "Gingersnap",
+      "bars": [
+        3,
+        5,
+        4,
+        1,
+        3,
+        2
+      ],
+      "ice": 1,
+      "jump": 1,
+      "pros": [
+        "accel",
+        "handling"
+      ],
+      "cons": [
+        "weight",
+        "offroad"
+      ]
+    },
+    {
+      "id": "snowplow",
+      "zh": "鏟雪霸王",
+      "en": "Snowplow",
+      "bars": [
+        2,
+        2,
+        2,
+        5,
+        2,
+        5
+      ],
+      "ice": 1,
+      "jump": 1,
+      "pros": [
+        "weight",
+        "offroad"
+      ],
+      "cons": [
+        "speed",
+        "accel"
+      ]
+    },
+    {
+      "id": "cometsled",
+      "zh": "彗星雪橇",
+      "en": "Comet Sled",
+      "bars": [
+        5,
+        2,
+        2,
+        2,
+        2,
+        1
+      ],
+      "ice": 0.7,
+      "jump": 1,
+      "pros": [
+        "speed"
+      ],
+      "cons": [
+        "ice",
+        "offroad"
+      ]
+    },
+    {
+      "id": "windup",
+      "zh": "發條小子",
+      "en": "Wind-Up",
+      "bars": [
+        2,
+        4,
+        5,
+        2,
+        5,
+        2
+      ],
+      "ice": 1,
+      "jump": 1,
+      "pros": [
+        "handling",
+        "drift"
+      ],
+      "cons": [
+        "speed",
+        "weight"
+      ]
+    },
+    {
+      "id": "bigstocking",
+      "zh": "大襪怪",
+      "en": "Big Stocking",
+      "bars": [
+        3,
+        3,
+        2,
+        4,
+        3,
+        4
+      ],
+      "ice": 1,
+      "jump": 1,
+      "pros": [
+        "weight",
+        "offroad"
+      ],
+      "cons": [
+        "handling"
+      ]
+    }
+  ]
+}

@@ -210,7 +210,8 @@ public partial class Autoplay : Node
                 while (used.Contains(paint)) paint = (paint + 1) % Core.Minigames.KartPaints.Count;
                 used.Add(paint);
                 string talent = Core.Minigames.KartTalents.Ids[(i * 2 + s.Round) % Core.Minigames.KartTalents.Ids.Length];
-                Say(mine[i], $"picks colour {paint} and {talent}", new { t = "pick", paint, talent });
+                string car = Core.Minigames.RallyCars.All[(i * 5 + 3 + s.Round) % Core.Minigames.RallyCars.All.Count].Id;      // each scripted human its own car
+                Say(mine[i], $"picks colour {paint}, {talent} and the {car}", new { t = "pick", paint, talent, car });
             }
             return;
         }

@@ -141,7 +141,13 @@ public partial class PickKarts : Control
         foreach (var s in _slots.Values)
         {
             if (!Fits.TryGetValue(Math.Clamp(s.Car, 0, 5), out var f)) continue;
-            if (s.BuiltCar != s.Car) { if (s.BuiltCar >= 0) s.Pivot.QueueFree(); Build(s); }
+            if (s.BuiltCar != s.Car)
+            {
+                bool swap = s.BuiltCar >= 0;           // the player chose another car: the new one hops in (220 ms)
+                if (swap) s.Pivot.QueueFree();
+                Build(s);
+                if (swap) s.ChangedAt = _t;
+            }
             u = u is { } r ? r.Merge(f.Bounds) : f.Bounds;
         }
         _union = u;
