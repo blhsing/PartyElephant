@@ -524,11 +524,24 @@ A small state machine in the TV game decides what is said and when. No model dec
   picks the tone tag sent to the speech model, the layer mix (high excitement means only A) and the crowd level.
 - **Dead air**: after about 4 s of silence with nothing significant, the director requests banter. A short silence
   is fine; constant talk is tiring, so a talk budget caps speech at roughly 60 to 70% of the time.
+  *Built (2026-12-15, pacing for every minigame and the framing between them):* the budget is now under half the time
+  (calls stop at 48 % of the last 45 s, banter starts under 38 %, a key call goes on to 65 %), the rest after a burst of
+  talk grows with it (0.9 of its length, 3.5 to 8 s), and only the big events are called one by one: key events (the
+  start, the winner, a finish for first, the last-call countdown, anything scored 0.9 or more) may cut banter; major ones
+  (a lead change, a big crash, a fall, an elimination, the first final lap, a strong good play) wait for a free moment
+  and are dropped when stale, at most one per 10 s, a kind once per 18 s, the same kind and player once per 30 s;
+  routine ones (passes in the pack, hits, item uses, boosts) are counted and summed up now and then (`*.summary`, one per
+  45 s at most). When several events compete only the best is called. Without a writer the hosts' own exchanges fill
+  the quiet stretches (`BanterPool`: a tip asked and answered, a joke, chat about the game; standings chat between
+  rounds). Measured with `--commentary-stats` (docs/ARCHITECTURE.md §5).
 - **Memory**: a rolling list of topics, jokes and facts already used in this party, sent with every banter request
   and enforced by the validator (no repeated joke, no repeated fact within a set time).
 - **Turn-taking**: banter is requested as a 2 to 4 line exchange with speaker labels; each line is spoken by its
   host's voice. A layer-A line is always the play-by-play host, optionally followed by a one-clause reaction from the
-  colour host.
+  colour host. *Changed 2026-12-15 (equal turns):* either host calls an event, the one with less airtime so far
+  (`Airtime.Lead`: seconds plus one per line, the other host when within 1.5 s), and the other one answers (reactions,
+  reviews); banter exchanges and moments are opened by the host whose turn it is, so both hosts get about the same time
+  and the same number of lines.
 - **Never blocks the game**: speech is decoration. Round timers, countdowns and results never wait for a line.
 
 ### 4.6 Moments

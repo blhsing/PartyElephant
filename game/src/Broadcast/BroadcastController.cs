@@ -155,6 +155,7 @@ public partial class BroadcastController : Node
         var names = s.Players.Where(p => !p.Left && !p.Hidden).Select(p => p.Name).ToList();
         EnsureDirector(names, PartySetup.From(st));
         BanterOnSession(s);
+        ShowOnSession(s);
         Prefetch.OnSession(s, _pbp, _col, Lang, _setup);
         UpdateBand(s);
 
@@ -183,7 +184,7 @@ public partial class BroadcastController : Node
         if (_director is null || _directorLang != lang)
         {
             _validator = new LineValidator(lang);
-            _director = new Director(lang, new Random(_rng.Next()), _validator);
+            _director = new Director(lang, new Random(_rng.Next()), _validator) { Outcome = o => StatsEvent(o) };
             _directorLang = lang;
             if (_runGame is not null) _director.ResetGame(_runGame, _clock.Now);
         }
@@ -224,7 +225,6 @@ public partial class BroadcastController : Node
         _director.ResetGame(gameId, _clock.Now);
         Crowd.NewRound();
         if (Allowed()) _director.Push(EventFeed.Start(gameId, 0), _clock.Now);
-        StatsRunBegin($"{gameId} round {_s?.Round ?? 0} {_s?.Players.Count(p => !p.Left && !p.Hidden) ?? 0}p");
         Log.Info("broadcast", $"run {key} ({Lang}); hosts {_pbp?.Id}/{_col?.Id}; server {Client.State}");
     }
 
@@ -234,7 +234,6 @@ public partial class BroadcastController : Node
         Log.Info("broadcast", $"run {_runKey} over");
         _runKey = null; _runGame = null;
         CancelCommentary();
-        StatsRunEnd();
     }
 
     private void PushWinner(SessionView s)
@@ -254,8 +253,10 @@ public partial class BroadcastController : Node
             if (CrowdOn(s)) Crowd.Event(win);
             return;
         }
-        if (CrowdOn(s)) Crowd.Event(EventFeed.Winner(_runGame, (int)GameClient.Instance.FrameTick, id, name));
-        _director.Push(EventFeed.Winner(_runGame, (int)GameClient.Instance.FrameTick, id, name), _clock.Now);
+        var winner = EventFeed.Winner(_runGame, (int)GameClient.Instance.FrameTick, id, name);
+        if (CrowdOn(s)) Crowd.Event(winner);
+        // the ranking screen's exchange names the winner (RankingLines), timed to fit its countdown: no separate call here
+        _director.Observe(winner, _clock.Now);
     }
 
     // ------------------------------------------------------------------ frames
@@ -308,12 +309,16 @@ public partial class BroadcastController : Node
         }
         if (_director is null || _pbp is null || _col is null) return;
         bool speaking = _current is { Active: true };
-        if (_runKey is not null)
-        {
-            _director.UseWriter = WriterUsable();
-            var req = _director.Poll(_clock.Now, speaking, speaking && _speakingBanter);
-            if (req is not null) { if (req.IsPlayByPlay) _queue.Interrupted(); Say(req); return; }
-        }
+        // one director paces the whole show (every minigame and the framing between them): calls, banter, the budget, the turns
+        int humans = s.Players.Count(p => !p.IsBot && !p.Left && !p.Hidden);
+        _director.UseWriter = WriterUsable();
+        _director.QueueBusy = _queue.Busy;
+        _director.BanterOn = PhaseWantsBanter(s, humans);
+        _director.BanterSetting = s.Phase == Phase.Playing && _runKey is not null ? BanterPool.Setting.Round : BanterPool.Setting.Between;
+        var req = _director.Poll(_clock.Now, speaking, speaking && _speakingBanter);
+        if (req is not null) { if (req.IsPlayByPlay) _queue.Interrupted(); Say(req); return; }
+        PodiumTick(s, speaking);
+        if (_current is { Active: true } && !speaking) return;      // the podium just spoke
         BanterTick(s, speaking);
     }
 
@@ -364,7 +369,7 @@ public partial class BroadcastController : Node
                     case LineStatus.Cancelled: t.Cancel(l.AudioSeconds); break;
                     default: t.Fail(); break;
                 }
-                if (t.WasHeard) { _director?.Spoken(t.StartedAt, t.Duration); StatsLine(t.StartedAt, t.Duration, req.Seat, req.Kind); }
+                if (t.WasHeard) { _director?.Spoken(t.StartedAt, t.Duration, req.Seat); StatsLine(t.StartedAt, t.Duration, req.Seat, req.Kind); }
             }
             if (l.Status == LineStatus.Finished && req.Laugh && _s is { } cs && CrowdOn(cs)) Crowd.JokeTag();      // the writer tagged this line as a joke
             if (_current == l) { _current = null; _speakingBanter = false; _lastLineEnd = Log.Now; CapEnded(); }

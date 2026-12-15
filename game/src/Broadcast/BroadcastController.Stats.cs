@@ -1,63 +1,64 @@
+using System.Linq;
+using PartyElephant.Core;
 using PartyElephant.Core.Broadcast;
 
 namespace PartyElephant.Game.Commentary;
 
 /// <summary>
-/// Airtime stats of the live hosts (<c>--commentary-stats</c>, dev): each minigame round and each stretch of the party
-/// framing between rounds logs its talk time, silence share and longest silence, canned lines against banter, and each host's
-/// time and line count (<see cref="CommentaryStats"/>). Times are the director's clock, so a pause does not count.
+/// Airtime stats of the live hosts (<c>--commentary-stats</c>, dev): each phase of the party logs its talk time, silence
+/// share and longest silence, canned lines against banter and moments, each host's time and line count, and what became of
+/// the events (<see cref="CommentaryStats"/>): a minigame round (<c>rally round 2 8p</c>), its ranking screen
+/// (<c>ranking after rally round 2</c>), the podium, the gift exchange and the framing before a round. Times are the
+/// director's clock, so a pause does not count.
 /// </summary>
 public partial class BroadcastController
 {
     private static readonly bool StatsOn = Args.Has("commentary-stats");
-    private readonly CommentaryStats _runStats = new(), _showStats = new();
-    private int _showStretch;
+    private readonly CommentaryStats _stats = new();
+    private string _statsKey = "";
 
-    private CommentaryStats ActiveStats => _runKey is not null ? _runStats : _showStats;
-
-    private void StatsShowBegin(string label)
+    /// <summary>A new phase (or a new round of it): the stretch so far is logged and a new one begins.</summary>
+    private void StatsPhase(SessionView s)
     {
         if (!StatsOn) return;
-        StatsLog(_showStats);
-        _showStats.Begin($"party#{++_showStretch} {label}", _clock.Now);
+        int n = s.Players.Count(p => !p.Left && !p.Hidden);
+        string label = s.Phase switch
+        {
+            Phase.Playing => $"{s.Minigame?.Id ?? "?"} round {s.Round} {n}p",
+            Phase.RoundResults => $"ranking after {s.LastResults?.MinigameId ?? "?"} round {s.Round}",
+            Phase.Podium => "podium",
+            Phase.WhiteElephant => "gift exchange",
+            Phase.Finished => "finished",
+            Phase.Lobby => "lobby",
+            _ => $"before round {s.Round + (s.Phase == Phase.Pick ? 1 : 0)} ({s.Phase})",
+        };
+        // pick, practice and countdown are one stretch of framing before a round
+        string key = s.Phase is Phase.Pick or Phase.Practice or Phase.Countdown ? $"pre|{s.GameId}|{s.Round}|{s.RoundsPlayed}" : $"{s.Phase}|{s.GameId}|{s.Round}";
+        if (key == _statsKey) return;
+        _statsKey = key;
+        StatsLog();
+        _stats.Begin(label, _clock.Now);
     }
 
-    private void StatsRunBegin(string label)
+    private void StatsLog()
     {
-        if (!StatsOn) return;
-        StatsLog(_showStats);
-        _runStats.Begin(label, _clock.Now);
-    }
-
-    private void StatsRunEnd()
-    {
-        if (!StatsOn) return;
-        StatsLog(_runStats);
-        StatsShowBegin("between rounds");
-    }
-
-    private void StatsLog(CommentaryStats st)
-    {
-        if (!st.Open) return;
-        st.End(_clock.Now);
-        Log.Info("commentary", "stats " + st.Format(_clock.Now));
+        if (!_stats.Open) return;
+        _stats.End(_clock.Now);
+        Log.Info("commentary", "stats " + _stats.Format(_clock.Now));
     }
 
     private void StatsLine(double start, double duration, HostSeat seat, LineKind kind)
     {
-        if (!StatsOn) return;
-        if (!_showStats.Open && _runKey is null) _showStats.Begin($"party#{++_showStretch} lobby", start);
-        ActiveStats.Line(start, duration, seat, kind);
+        if (StatsOn) _stats.Line(start, duration, seat, kind);
     }
 
     private void StatsEvent(string outcome, int count = 1)
     {
-        if (StatsOn && _runKey is not null) _runStats.Event(outcome, count);
+        if (StatsOn && _stats.Open) _stats.Event(outcome, count);
     }
 
     private void StatsQuit()
     {
-        if (!StatsOn) return;
-        StatsLog(_runKey is not null ? _runStats : _showStats);
+        if (StatsOn) StatsLog();
     }
 }

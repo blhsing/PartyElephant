@@ -100,9 +100,8 @@ public partial class BroadcastController
             _nextMomentPoll = now + 0.1;
             foreach (var m in Moments.Observe(s, now, true)) EnqueueMoment(s, m);
         }
-        bool banterOk = _runKey is not null
-            ? _director is not null && _director.WantsBanter(_clock.Now, speaking)
-            : now - _lastLineEnd >= 7 && s.Phase is Phase.Lobby or Phase.RoundResults;
+        // the writer's banter starts when the director says it is quiet enough (the same budget in a round and between rounds)
+        bool banterOk = _director is not null && _director.WantsBanter(_clock.Now, speaking);
         if (_queue.Next(now, speaking, banterOk) is { } line) SayLine(line);
         MaybeRequestBanter(s, speaking);
     }
@@ -110,6 +109,7 @@ public partial class BroadcastController
     private void SayLine(BanterLine line)
     {
         if (_validator is null || !_validator.Check(line.Text, playByPlay: false).Ok) { Log.Info("broadcast", "a queued line failed the check and was skipped"); return; }
+        if (!FitsPhase(line.Text)) { Log.Info("broadcast", "a queued line would run past the ranking screen and was skipped"); return; }
         _director?.Remember(line.Text);
         Say(new SpeechRequest(line.Seat, line.Text, line.Delivery ?? Delivery.Lively, false) { CreatedAt = _clock.Now, Laugh = line.Laugh, Kind = _queue.LastKind == LineQueue.ItemKind.Moment ? LineKind.Moment : LineKind.Banter });
     }
@@ -120,7 +120,7 @@ public partial class BroadcastController
     {
         Phase.Lobby => humans >= 2,
         Phase.Playing => true,
-        Phase.RoundResults => true,
+        // the ranking screen (about ten seconds) has its own quick exchange (RankingLines); the podium its show (PodiumShow)
         _ => false,
     };
 
@@ -130,7 +130,8 @@ public partial class BroadcastController
         if (_banterInFlight || _queue.BanterWaiting > 0 || now < _nextBanterAt || !WriterUsable()) return;
         int humans = s.Players.Count(p => !p.IsBot && !p.Left && !p.Hidden);
         if (!PhaseWantsBanter(s, humans)) return;
-        if (_runKey is not null && _director is not null && (_director.Excitement(_clock.Now) >= 0.6 || _director.TalkShare(_clock.Now) >= Director.BudgetMax)) return;
+        // written a few seconds ahead: asked for while the talk budget leaves room (busy races included), started by WantsBanter
+        if (_director is null || _director.TalkShare(_clock.Now) >= Director.BanterStartShare) return;
         if (MakeWriter() is not { } writer) return;
 
         bool en = Lang == "en";
@@ -146,7 +147,9 @@ public partial class BroadcastController
             Phase.RoundResults => en ? "the break between rounds: the standings and who is chasing whom" : "兩局之間的休息：聊排名和誰在追誰",
             _ => en ? "a strategy tip one player could use now, a recap of someone's recent bad luck, or a running joke" : "給某位玩家一個現在能用的策略、回顧誰最近運氣不好，或延續之前的玩笑",
         };
-        var input = BuildFacts(s, moment, new Dictionary<string, object?> { [en ? "note" : "說明"] = note }, null, BanterNotes(s));
+        // equal turns: the host who has talked less opens the exchange
+        string opens = _director.Air.Lead() == HostSeat.PlayByPlay ? "pbp" : "colour";
+        var input = BuildFacts(s, moment, new Dictionary<string, object?> { [en ? "note" : "說明"] = note, [en ? "first_speaker" : "先開口"] = opens }, null, BanterNotes(s));
         RunBanterAsync(writer, input, s.Players.Where(p => !p.Left && !p.Hidden).Select(p => p.Name).ToList(), PartySetup.From(s.Settings));
     }
 
@@ -177,9 +180,18 @@ public partial class BroadcastController
         var greetingNotes = m.Kind == MomentKind.LobbyGreeting
             ? ResearchNotes(1, ResearchTopics.Christmas, ResearchTopics.Local, ResearchTopics.Weather)
             : [];
-        var plan = MomentPlans.Plan(m, Lang, setup, FactsSheet.DaysToChristmas(DateTimeOffset.Now), _rng, greetingNotes.Count > 0 ? greetingNotes[0].Text : null);
+        if (m.Kind is MomentKind.PodiumThird or MomentKind.PodiumSecond or MomentKind.PodiumFirst)
+        {
+            // the podium show (PodiumTick) builds up to each reveal and reacts to it; the crowd still marks the reveal
+            if (CrowdOn(s)) Crowd.Moment(m.Kind);
+            return;
+        }
+        var plan = m.Kind == MomentKind.RoundResult
+            ? RankingPlan(s, m)            // a quick exchange that fits the ranking screen's countdown
+            : MomentPlans.Plan(m, Lang, setup, FactsSheet.DaysToChristmas(DateTimeOffset.Now), _rng, greetingNotes.Count > 0 ? greetingNotes[0].Text : null);
+        if (_director is not null && m.Kind != MomentKind.RoundResult) plan = MomentPlans.Orient(plan, _director.Air.Lead());      // either host may open a moment: equal turns
         MakeWriterFor(plan, out var writer);
-        if (CrowdOn(s)) Crowd.Moment(m.Kind);
+        if (CrowdOn(s) && m.Kind != MomentKind.RoundResult) Crowd.Moment(m.Kind);       // the ranking screen is crowd-silent
         int token = _queue.AddMoment(plan, Log.Now, writer is not null);
         Log.Info("broadcast", $"moment {m.Kind}{(writer is not null ? " (writer)" : "")}");
         if (writer is null || token == 0) return;

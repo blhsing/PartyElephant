@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -126,7 +127,25 @@ public partial class BroadcastClient : Node
             AddChild(p);
             _slots[s] = new Slot { Player = p };
         }
-        _key = System.Environment.GetEnvironmentVariable("PE_BROADCAST_KEY");   // never logged, never stored
+        _key = EnvKey();   // never logged, never stored
+    }
+
+    /// <summary>
+    /// The key from the environment (<c>PE_BROADCAST_KEY</c>) or, for test runs on the machine that hosts the speech service,
+    /// from the file named by <c>--broadcast-key-file=PATH</c> (a <c>PE_KEY=...</c> line, or the key alone). Never logged, never stored.
+    /// </summary>
+    private static string? EnvKey()
+    {
+        if (System.Environment.GetEnvironmentVariable("PE_BROADCAST_KEY") is { Length: > 0 } env) return env;
+        if (Args.Value("broadcast-key-file") is not { Length: > 0 } path) return null;
+        try
+        {
+            var lines = System.IO.File.ReadAllLines(path);
+            var line = lines.FirstOrDefault(l => l.StartsWith("PE_KEY=", StringComparison.Ordinal));
+            string? key = line is not null ? line["PE_KEY=".Length..].Trim() : lines.Length == 1 ? lines[0].Trim() : null;
+            return string.IsNullOrEmpty(key) ? null : key;
+        }
+        catch (Exception e) { Log.Warn("broadcast", "--broadcast-key-file: not readable (" + e.GetType().Name + ")"); return null; }
     }
 
     public override void _ExitTree()
@@ -136,7 +155,7 @@ public partial class BroadcastClient : Node
     }
 
     /// <summary>The GPU slot's key (from the encrypted endpoint settings); null or empty falls back to the PE_BROADCAST_KEY environment variable. Never logged.</summary>
-    public void SetKey(string? key) => _key = string.IsNullOrEmpty(key) ? System.Environment.GetEnvironmentVariable("PE_BROADCAST_KEY") : key;
+    public void SetKey(string? key) => _key = string.IsNullOrEmpty(key) ? EnvKey() : key;
 
     /// <summary>Sets the service address (empty = none). A new address starts as <see cref="SpeechServerState.Unknown"/>.</summary>
     public bool Configure(string? url)

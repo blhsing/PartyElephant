@@ -291,6 +291,7 @@ public partial class PodiumScreen : PeScreen
     {
         if (!_top.TryGetValue(rank, out var e)) return;
         e.Shown = true;
+        Commentary.BroadcastController.Instance?.PodiumRevealed(rank);      // the hosts react to the place now
         var tw = e.Avatar.CreateTween();
         tw.TweenProperty(e.Avatar, "scale", new Vector3(1.0f, 1.42f, 1.0f), 0.12).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.Out);
         tw.TweenProperty(e.Avatar, "scale", Vector3.One * 1.12f, 0.3).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
@@ -407,6 +408,11 @@ public partial class PodiumScreen : PeScreen
         if (Session is { Paused: false }) _t += delta;
         var px = GetWindowPixels();
         if (_vp.Size != px) _vp.Size = px;
+        // with live hosts each reveal waits (frozen on the timeline) until their build-up to it has been said (at most a few seconds)
+        static bool Held(int place) => Commentary.BroadcastController.Instance?.PodiumHoldsReveal(place) ?? false;
+        if (_stage == 0 && _t > 1.0 && Held(3)) _t = 1.0;
+        else if (_stage == 1 && _t > 2.3 && Held(2)) _t = 2.3;
+        else if (_stage == 2 && _t > 3.9 && Held(1)) _t = 3.9;
         if (_stage == 0 && _t > 1.0) { _stage = 1; Reveal(3); if (!_top.ContainsKey(3)) _t += 0.8; }
         else if (_stage == 1 && _t > 2.3) { _stage = 2; Reveal(2); if (!_top.ContainsKey(2)) _t += 0.8; }
         else if (_stage == 2 && _t > 3.9)
