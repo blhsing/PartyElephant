@@ -43,7 +43,7 @@ public static class ShotLimit
     {
         float tanMax = MathF.Tan(Deg(maxDeg)), target = Deg(maxDeg - 0.5f), tanT = MathF.Tan(target);
         var p = cam;
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < 12; i++)
         {
             var d = p - aim;
             float hl = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
@@ -57,9 +57,10 @@ public static class ShotLimit
                 float len = d.Length();
                 p = aim + (dir * MathF.Cos(target) + Vector3.UnitY * MathF.Sin(target)) * len;
             }
-            else if (i <= 3)
+            else if (i <= 3 || i % 2 == 1)
             {
-                float need = d.Y / tanT;
+                // back along the ground (a little further each round: the ground the floor follows may rise behind it)
+                float need = d.Y / tanT * (1f + 0.08f * MathF.Max(0, i - 3));
                 p = new Vector3(aim.X + dir.X * need, p.Y, aim.Z + dir.Z * need);
             }
             else p = new Vector3(p.X, aim.Y + hl * tanT, p.Z);
@@ -122,7 +123,9 @@ public static class ShotLimit
     /// field of view of <paramref name="fovDeg"/> (the part inside the frame; 1 when the lens is inside or right against the kart).</summary>
     public static float Fill(Vector3 cam, Vector3 look, float fovDeg, in SightKart k)
     {
-        if (!Bounds(cam, look, k, out _, out _, out float lo, out float hi)) return 1f;
+        if (!Bounds(cam, look, k, out _, out _, out float lo, out float hi))
+            // the lens in the kart or right against it fills the frame
+            return (k.Centre - cam).Length() < k.Radius + 1f ? 1f : 0f;       // (a kart partly behind a lens further off is mostly out of the picture)
         float t = MathF.Tan(Deg(fovDeg) * 0.5f);
         return Math.Clamp((Math.Clamp(hi, -t, t) - Math.Clamp(lo, -t, t)) / (2f * t), 0f, 1f);
     }
@@ -151,12 +154,22 @@ public static class ShotLimit
     /// <summary>The nearest a lens may be to the middle of its subject kart on a follow or chase shot (m).</summary>
     public const float MinDistance = 5f;
 
+    /// <summary>The nearest a lens at <paramref name="cam"/> may be to <paramref name="aim"/>: <paramref name="min"/> level with the kart, up to 3 m more
+    /// looking down (the roof is seen as well as the side; nearer, no field of view under 90 degrees keeps the kart under the fill limit).</summary>
+    public static float MinDistanceAt(Vector3 cam, Vector3 aim, float min = MinDistance)
+    {
+        var d = cam - aim;
+        float l = d.Length();
+        return l > 1e-3f ? min + 3f * Math.Clamp(d.Y / l, 0f, 1f) : min;
+    }
+
     /// <summary>Pushes a lens nearer than <paramref name="min"/> to <paramref name="aim"/> (the kart's middle) out to that distance, on its own bearing (or
     /// <paramref name="away"/> when straight over it) and at its own elevation, kept between 5 degrees and the limit; the caller's floor last.</summary>
     public static Vector3 KeepDistance(Vector3 cam, Vector3 aim, float min = MinDistance, Func<Vector3, Vector3>? floor = null, Vector3? away = null)
     {
         var d = cam - aim;
         float l = d.Length();
+        min = MinDistanceAt(cam, aim, min);
         if (l >= min) return cam;
         float hl = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
         Vector3 dir;
