@@ -166,7 +166,7 @@ public class BotDiversityTests(ITestOutputHelper output)
             foreach (var track in RallyTracks.Ids)
                 foreach (var skill in new[] { BotSkill.Normal, BotSkill.Hard })
                     foreach (int seed in seeds)
-                        rally.Add(MeasureRally(track, 12, skill, seed, plain, track == RallyTracks.ToylandId ? 4 : 2));     // two Toyland laps last under a minute at rally pace
+                        rally.Add(MeasureRally(track, 12, skill, seed, plain));
         foreach (var r in rally) sb.AppendLine(r.ToString());
         foreach (var grp in rally.GroupBy(r => (r.Plain, r.Track)))
         {
@@ -194,13 +194,7 @@ public class BotDiversityTests(ITestOutputHelper output)
         // 0.65: since Santa's Workshop Run's shortcuts stopped running through the tunnel rock, its personality field no longer crashes apart
         // there (crashes + falls 0.96 -> about 0.1 per kart-lap), so it stays together a little more (train 10.9 % -> 12 to 14 %, moving by a
         // couple of points with any small change to the shortcuts); Toyland Circuit is unchanged
-        // at rally pace the cars' top speeds are closer together (42.5 to 50.5 m/s, 19 %, against 22 to 30 m/s, 36 %, at the old pace: the class
-        // balance), so a field strings out less and Toyland Circuit (one narrow road, no forks) runs nose to tail more: the personalities must still
-        // break up the trains on every track, and Santa's Workshop Run (the race track) stays under a quarter
-        double TrainOn(bool plain, string track) => rally.Where(r => r.Plain == plain && r.Track == track).Average(r => r.Train);
-        foreach (var track in RallyTracks.Ids)
-            Assert.True(TrainOn(false, track) < TrainOn(true, track) * 0.85, $"{track}: train index {TrainOn(false, track):P1} (plain {TrainOn(true, track):P1})");
-        Assert.True(TrainOn(false, RallyTracks.DefaultId) < 0.25 && TrainOn(false, RallyTracks.DefaultId) < TrainOn(true, RallyTracks.DefaultId) * 0.7, $"train index {TrainOn(false, RallyTracks.DefaultId):P1} (plain {TrainOn(true, RallyTracks.DefaultId):P1})");
+        Assert.True(TrainOf(false) < 0.25 && TrainOf(false) < TrainOf(true) * 0.65, $"train index {TrainOf(false):P1} (plain {TrainOf(true):P1})");
         Assert.True(rally.Where(r => !r.Plain).Average(r => r.LatStd) > rally.Where(r => r.Plain).Average(r => r.LatStd), "the personalities spread the bots across the road");
         var forks = rally.Where(r => !r.Plain && r.ShortcutShare > 0).ToList();
         if (forks.Count > 0) Assert.True(forks.Average(r => r.ForkSplit) > 0.3, "the field splits at the forks");

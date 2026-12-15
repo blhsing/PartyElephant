@@ -137,6 +137,15 @@ public partial class JingleRally
         float rb = N > 1 ? (DebugPlainBots ? 0.985f + 0.04f * (k.Place - 1) / (N - 1) : 0.975f + 0.065f * (k.Place - 1) / (N - 1)) : 1f;
         float look = DebugPlainBots ? 0.25f : 0.31f - 0.12f * pr.Brake;                 // late brakers look less far down the road
         float vt = MathF.Max(m.ProfileAt(prof, s + look * speed) * rb, JumpFloor(k, m, s));
+        // on a shortcut, its own profile ends at its exit: the main road's corners just after the rejoin count too (at rally pace a kart that
+        // leaves a shortcut flat out cannot make the bend behind it)
+        if (m != _m && m.Length - s < 150f && JumpFloor(k, m, s) <= 0f)
+        {
+            var pm = ProfileFor(_m, k, gripUse, topFrac);
+            float left = MathF.Max(m.Length - s, 0f);
+            for (float j = 0f; j <= 80f; j += 8f)
+                vt = MathF.Min(vt, MathF.Sqrt(Sq(_m.ProfileAt(pm, _m.WrapS(m.ToS + j)) * rb) + 2f * BotBrake * (left + j)));
+        }
         if (!DebugPlainBots)
         {
             // off the racing line in a corner costs a little speed; a pass on a straight earns a little; a late-braking mistake carries too much
@@ -148,12 +157,14 @@ public partial class JingleRally
             vt = MathF.Max(vt, JumpFloor(k, m, s));     // nothing (a yield, an off-line corner) takes a kart under the speed a jump needs
         }
         if (!DebugPlainBots) vt = MathF.Min(vt, MathF.Max(OwnPathSpeed(k, m, s, gripUse), JumpFloor(k, m, s)));     // before the shortcuts: those set their own speeds
+        float vMain = vt;
         vt = RouteSpeed(k, m, s, vt, gripUse, topFrac);
+        bool forRoute = vt < vMain - 0.01f;      // slowing for the turn into a chosen shortcut: a boost or a strip's left-over speed must not carry it past the mouth
         vt = ElementSpeed(k, m, s, vf, vt, skill, level, out bool hold);
         // speed strips: while on a boost strip (and its afterglow) the target rises to the raised cap, as far as the corners ahead allow; the speed that is left
         // over afterwards is coasted off instead of braked unless a corner needs it. Never near a jump (those have their own floor).
         if (k.Strip.Ticks > 0) k.BotStripMem = 150; else if (k.BotStripMem > 0) k.BotStripMem--;
-        if (k.BotStripMem > 0 && JumpFloor(k, m, s) <= 0f)
+        if (k.BotStripMem > 0 && JumpFloor(k, m, s) <= 0f && !forRoute)
         {
             float env = BrakeEnvelope(m, prof, s);
             if (k.Strip.Boosting) vt = MathF.Max(vt, MathF.Min(vt * k.Strip.Mult, env));
@@ -161,7 +172,7 @@ public partial class JingleRally
         }
         bool acc = vf < vt && !hold;
         float slack = DebugPlainBots ? 1.08f : 1.05f + 0.06f * pr.Brake;
-        bool brake = (vf > vt * slack && vf > 16f) || (hold && vf > 0.6f);
+        bool brake = (vf > vt * (forRoute ? 1.02f : slack) && vf > 16f) || (hold && vf > 0.6f);
         if (hold && vf <= 0.6f) { acc = false; brake = false; }
         if (k.BotLapse > 0) { acc = true; brake = false; }
         if (k.BotMistake > 0 && k.BotMistakeKind == 2 && !hold) acc = false;          // a lift
@@ -346,23 +357,35 @@ public partial class JingleRally
             float vr = toFork > 0 ? MathF.Sqrt(v0 * v0 + 2f * BotBrake * toFork) : v0;
             // coming in far too fast to make the turn into it (on a boost, or landing off a jump right at its mouth): it stays on the main road this time
             float vk = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
-            if (toFork > 0f && toFork < 45f && vk > vr * 1.12f + 2f) { k.BotChoice[r] = -1; continue; }
-            if (toFork < 45f && vk > 20f && !CanTurnInto(k, rt, MathF.Max(local, 0f) + 25f, vk)) { k.BotChoice[r] = -1; continue; }
+            float vIn = MathF.Max(v0, JumpFloorOn(k, rt, 0f));
+            if (toFork > 0f && toFork < 45f && vk * vk - vIn * vIn > 2f * BrakeDecel * (toFork + 8f)) { k.BotChoice[r] = -1; continue; }      // landing or boosted too fast to brake for its mouth
+            // the turn into its mouth (the arc onto its line 25 m in): brake for it in time; only when even that is too late it stays on the main road
+            if (toFork < 60f && vk > 20f)
+            {
+                float vTurn = TurnSpeedInto(k, rt, MathF.Max(local, 0f) + 25f, out float dist);
+                if (vTurn < vk)
+                {
+                    if (vk * vk - vTurn * vTurn > 2f * BotBrake * 0.8f * dist) { k.BotChoice[r] = -1; continue; }
+                    vr = MathF.Min(vr, vTurn);
+                }
+            }
             vt = MathF.Max(vr, JumpFloorOn(k, rt, toFork > 0 ? -toFork : local));      // the shortcut's profile counts from here on, not the main road's beyond the fork
         }
         return vt;
     }
 
-    /// <summary>Whether the kart can bend its path onto the shortcut's line point at route distance <paramref name="at"/> with the grip it has:
-    /// the arc through that point tangent to its motion needs 2 v² off / d² of lateral grip.</summary>
-    private static bool CanTurnInto(Kart k, RallyTrackModel rt, float at, float v)
+    /// <summary>The fastest speed at which the kart can bend its path onto the shortcut's line point at route distance <paramref name="at"/> with the
+    /// grip it has (the arc through that point tangent to its motion needs 2 v² off / d² of lateral grip); <paramref name="dist"/>: how far that point is.</summary>
+    private static float TurnSpeedInto(Kart k, RallyTrackModel rt, float at, out float dist)
     {
         var (px, pz) = rt.LinePoint(at);
         float dx = px - k.X, dz = pz - k.Z, d2 = dx * dx + dz * dz;
-        if (d2 < 1f) return true;
-        float ux = k.Vx / v, uz = k.Vz / v;
-        float off = MathF.Abs(ux * dz - uz * dx);
-        return 2f * v * v * off / d2 <= 0.8f * TyreGrip * k.Car.Grip;
+        dist = MathF.Sqrt(d2);
+        float v = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
+        if (d2 < 1f || v < 1f) return float.MaxValue;
+        float off = MathF.Abs(k.Vx / v * dz - k.Vz / v * dx);
+        if (off < 0.05f) return float.MaxValue;
+        return MathF.Sqrt(0.8f * TyreGrip * k.Car.Grip * d2 / (2f * off));
     }
 
     private readonly Dictionary<RallyTrackModel, float[]> _jumpS = new();
