@@ -278,4 +278,28 @@ public sealed class RallyTerrainField
         float hp = Hc(i, j), hq = Hc(i + 1, j), hr = Hc(i, j + 1), ht = Hc(i + 1, j + 1);
         return fx + fz <= 1f ? hp + fx * (hq - hp) + fz * (hr - hp) : ht + (1 - fx) * (hr - ht) + (1 - fz) * (hq - ht);
     }
+
+    /// <summary>How far (m) the flat far plane lies under the lowest drivable surface.</summary>
+    public const float FarPlaneMargin = 1.5f;
+
+    /// <summary>
+    /// Height of the flat snow plane drawn beyond the terrain mesh (so the horizon is never bare): <see cref="FarPlaneMargin"/> under the
+    /// lowest road or drivable verge of any piece, and never above -0.2 m. It used to lie at -0.2 m everywhere, so a road at height 0 banked
+    /// into a hairpin (Santa's Workshop Run, Penguin Point: the inside lane 1.9 m down, its verge 3.4 m) ran under a sheet of snow that
+    /// buried the karts to their seats.
+    /// </summary>
+    public static float FarPlaneY(RallyTrackModel main)
+    {
+        float lo = -0.2f;
+        foreach (var p in main.Pieces)
+            for (float s = 0; s < p.Length; s += 2f)
+            {
+                var c = p.PositionAt(s, 0);
+                if (!c.HasGround) continue;
+                float lim = p.VergeLimit(p.SectionAt(Math.Min(p.Count - 1, (int)(s / p.Length * p.Count))), c.Half);
+                foreach (float d in new[] { -lim, -c.Half, 0f, c.Half, lim })
+                    lo = MathF.Min(lo, p.PositionAt(s, d).Y - FarPlaneMargin);
+            }
+        return lo;
+    }
 }

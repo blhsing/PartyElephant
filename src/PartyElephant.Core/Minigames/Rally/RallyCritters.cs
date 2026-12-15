@@ -62,17 +62,17 @@ public static class RallyCritters
     /// <summary>Radius (m) of one being's hit circle.</summary>
     public static float BeingRadius(RallyElementKind k) => k switch
     {
-        RallyElementKind.ReindeerCrossing => 0.95f, RallyElementKind.PenguinParade => 0.5f, RallyElementKind.ToySoldiers => 0.55f, _ => 1f,
+        RallyElementKind.ReindeerCrossing => 1.25f, RallyElementKind.PenguinParade => 0.7f, RallyElementKind.ToySoldiers => 0.75f, _ => 1f,
     };
     /// <summary>Height (m) of a being (a kart jumping higher passes over).</summary>
     public static float BeingTop(RallyElementKind k) => k switch
     {
-        RallyElementKind.ReindeerCrossing => 2f, RallyElementKind.PenguinParade => 1f, RallyElementKind.ToySoldiers => 1.8f, _ => 2f,
+        RallyElementKind.ReindeerCrossing => 2.7f, RallyElementKind.PenguinParade => 1.7f, RallyElementKind.ToySoldiers => 2.5f, _ => 2f,
     };
     /// <summary>How far beyond the road edge a herd waits (m).</summary>
     public static float WaitMargin(RallyElementKind k) => k switch
     {
-        RallyElementKind.ReindeerCrossing => 4.5f, RallyElementKind.PenguinParade => 2.6f, _ => 3f,
+        RallyElementKind.ReindeerCrossing => 5.5f, RallyElementKind.PenguinParade => 3.2f, _ => 3.4f,
     };
 
     /// <summary>Snowman stands this far outside the road edge (m); its ball starts 2 m outside the edge and rolls until it is 4 m past the far edge.</summary>
@@ -101,7 +101,7 @@ public static class RallyCritters
             Radius = e.V("radius", k == RallyElementKind.PendulumGate ? 1.3f : k == RallyElementKind.ElfThrower ? 1.3f : 1.1f),
             Slant = e.V("slant", 0.25f), Hold = e.V("hold", 3.2f), Cover = e.V("cover", 0.55f), Amp = e.V("amp", 0.95f),
             Length = e.V("length", 7.6f), BeamHeight = e.V("height", 9.2f), Side = e.V("side", 1f) >= 0 ? 1f : -1f,
-            Spacing = k switch { RallyElementKind.ReindeerCrossing => 2.7f, RallyElementKind.PenguinParade => 1.25f, _ => 1.7f },
+            Spacing = k switch { RallyElementKind.ReindeerCrossing => 3.5f, RallyElementKind.PenguinParade => 1.9f, _ => 2.1f },
             S0 = rt.S0, S1 = rt.S1,
         };
         c.Wait = c.Half + WaitMargin(k);

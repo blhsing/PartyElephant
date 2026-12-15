@@ -14,6 +14,7 @@ public class PopCelebrateBotsTests
 
     [Theory]
     [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)] [InlineData(6)]
+    [InlineData(7)] [InlineData(8)] [InlineData(9)] [InlineData(10)] [InlineData(11)] [InlineData(12)]
     public void In_a_bot_match_the_winner_keeps_cruising_through_the_celebration(int seed)
     {
         var m = new PopBotsTests.Match(12, seed);
@@ -33,6 +34,34 @@ public class PopCelebrateBotsTests
             worstSlow = Math.Max(worstSlow, slow);
         }
         _out.WriteLine($"seed {seed}: winner {w} start ({k0.X:0.0},{k0.Z:0.0}) path {path:0.0} m in {ticks / 60f:0.0} s, longest slow spell {worstSlow / 60f:0.00} s");
+        Assert.True(path > 18f, $"the winner drove {path:0.0} m");
+        Assert.True(worstSlow < 90, $"stuck for {worstSlow / 60f:0.00} s");
+    }
+
+    [Fact]
+    public void A_winner_in_a_walled_pocket_drives_out_through_its_gap_instead_of_spinning_against_the_wall()
+    {
+        // seed 6's arena has a pocket of maze walls (x -9..9, z 40.6..48; open only at its two 3 m corner gaps to the north) too small for any cruise
+        // circle: the winner used to pick a circle beyond the south wall and spin against it for the whole celebration
+        var m = new PopBotsTests.Match(12, 6);
+        for (int t = 0; t < 60 * 240 && !m.G.Celebrating && !m.G.IsFinished; t++) m.Step();
+        Assert.True(m.G.Celebrating, "the match ends with a celebration");
+        int w = m.G.WinnerId;
+        Assert.Contains(m.G.Model.Solids, s => s.Shape == "rect" && s.X == 0f && s.Z == 40f && s.Hx == 6f);   // (the pocket's south wall)
+        m.G.DebugPlace(w, -2f, 44f, MathF.PI * 0.75f, 5f);         // in the pocket, heading for its south wall
+        float px = -2f, pz = 44f, path = 0; int slow = 0, worstSlow = 0, ticks = 0; bool outside = false;
+        while (m.G.Celebrating && !m.G.IsFinished)
+        {
+            m.Step(); ticks++;
+            var k = m.G.GetKart(w);
+            float d = MathF.Sqrt((k.X - px) * (k.X - px) + (k.Z - pz) * (k.Z - pz));
+            path += d; px = k.X; pz = k.Z;
+            slow = ticks > 30 && d * 60 < 2.5f ? slow + 1 : 0;
+            worstSlow = Math.Max(worstSlow, slow);
+            if (k.Z > 50.5f || MathF.Abs(k.X) > 11.5f) outside = true;
+        }
+        _out.WriteLine($"path {path:0.0} m in {ticks / 60f:0.0} s, longest slow spell {worstSlow / 60f:0.00} s, left the pocket {outside}");
+        Assert.True(outside, "the winner never left the pocket");
         Assert.True(path > 18f, $"the winner drove {path:0.0} m");
         Assert.True(worstSlow < 90, $"stuck for {worstSlow / 60f:0.00} s");
     }

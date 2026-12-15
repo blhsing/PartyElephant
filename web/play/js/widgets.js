@@ -173,11 +173,11 @@ export function slotMarkerImage(n, lives = null) {
 
 /** A floating name label for a canvas (labelStyle 'name', as on the TV's name-only MgNameTag): the name in full on a cream pill
  *  with the slot-colour border and an ink outline, its bottom centre at (x, y). `px` is the text size in canvas pixels; a name
- *  wider than `maxW` (canvas px, 0 = no limit) shrinks down to 70 % and is never cut. */
+ *  wider than `maxW` (canvas px, 0 = no limit) shrinks down to 70 % and is never cut. Returns the pill's width (canvas px). */
 const NAME_FONT = '"Fredoka","PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif';
 export function drawNameLabel(c, x, y, name, slot, px, alpha = 1, maxW = 0) {
   const s = slotInfo(slot), text = String(name ?? '');
-  if (!text) return;
+  if (!text) return 0;
   let fs = px;
   c.font = `700 ${fs}px ${NAME_FONT}`;
   let tw = c.measureText(text).width;
@@ -196,6 +196,7 @@ export function drawNameLabel(c, x, y, name, slot, px, alpha = 1, maxW = 0) {
   c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(text, x, y0 + hgt / 2 + fs * 0.04);
   c.restore();
+  return w;
 }
 
 // ---------------------------------------------------------------- avatars

@@ -491,7 +491,8 @@ public partial class RallyView
             if (dxz.Length() < 4f && pos2.Y < kp.Y + 3.2f) pos2.Y = kp.Y + 3.2f;
         }
         var look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
-        float repFov = FrameFov(pos2, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), pose.Fov);
+        (pos2, look) = ReplaySight(pos2, look, sa.Value, so, dt);       // another kart hiding the subject: orbit to a clear angle (RallyView.Sight.cs)
+        float repFov = FrameFov(pos2, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), Mathf.Lerp(pose.Fov, 52f, _repSight.Weight));
         if (AirHold.DefaultFollow < 1f) repFov = Math.Max(repFov, KeepInFrameFov(pos2, _rcPlaced ? _rcLook : look, new Vector3(sa.Value.X, sa.Value.Y + 0.8f, sa.Value.Z)));       // a kart in the air stays in the picture
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = repFov; _rcPlaced = true; }
         else
@@ -510,6 +511,7 @@ public partial class RallyView
         _sky.GlobalPosition = _cam.GlobalPosition;
         if (AirCheck.On) _airCheck.Sample("replay", "HL." + seg.Rig, sa.Value.Id, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.S == 2, GroundBelow(sa.Value), _cam, Hud2D.Size, Age);
         HlReplayTags(dt, ev);
+        ReplaySightCheck(sa.Value, so);
     }
 
     private static HlKart ToHlKart(HlKartState s) => new(s.Id, new SNum.Vector3(s.X, s.Y, s.Z), s.H, s.Sp, s.S, s.Pl);
@@ -649,6 +651,7 @@ public partial class RallyView
         if (_scene is null) return p;
         p.Y = Math.Max(p.Y, _scene.Terrain.Height(p.X, p.Z) + 1.5f);
         p.Y = Math.Max(p.Y, _scene.MassFloor(p));
+        p.Y = Math.Max(p.Y, RoadFloor(p));       // and 1 m over a raised road, a ramp or a banked bend under it (RallyView.Sight.cs)
         return p;
     }
 
@@ -727,6 +730,7 @@ public partial class RallyView
             rin = new RigIn(rig, rin.Age, sub, other, p.Anchor, p.Fwd0, p.Side, rig == p.Rig ? p.Rail?.Pos : null, SNum.Vector3.Zero, SNum.Vector3.UnitZ, 8, _scene?.GroundY ?? 0);
             var pose = _pipRigs.Compute(rin, dt);
             var ppos = AboveGround(new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, (_scene?.GroundY ?? 0) + 1.2f), pose.Pos.Z));
+            if (_scene is not null) ppos.Y = Math.Max(ppos.Y, _scene.MassFloor(ppos, 0.7f));   // never inside a tunnel hill
             _pipCam.Fov = FrameFov(ppos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov);
             _pipCam.LookAtFromPosition(ppos, new Vector3(sub.Pos.X, sub.Pos.Y + 0.8f, sub.Pos.Z).Lerp(new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), 0.5f), up);
         }

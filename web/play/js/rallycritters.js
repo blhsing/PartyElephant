@@ -13,9 +13,9 @@ export const isCritter = (kind) => KIND_SET.has(kind);
 export const isHerd = (kind) => kind === 'reindeerCrossing' || kind === 'penguinParade' || kind === 'toySoldiers';
 export const harmOf = (kind) => (kind === 'penguinParade' || kind === 'toySoldiers' ? HARM.slow : kind === 'yeti' ? HARM.snow : HARM.spin);
 
-export const beingRadius = (k) => (k === 'reindeerCrossing' ? 0.95 : k === 'penguinParade' ? 0.5 : k === 'toySoldiers' ? 0.55 : 1);
-export const beingTop = (k) => (k === 'reindeerCrossing' ? 2 : k === 'penguinParade' ? 1 : k === 'toySoldiers' ? 1.8 : 2);
-const waitMargin = (k) => (k === 'reindeerCrossing' ? 4.5 : k === 'penguinParade' ? 2.6 : 3);
+export const beingRadius = (k) => (k === 'reindeerCrossing' ? 1.25 : k === 'penguinParade' ? 0.7 : k === 'toySoldiers' ? 0.75 : 1);
+export const beingTop = (k) => (k === 'reindeerCrossing' ? 2.7 : k === 'penguinParade' ? 1.7 : k === 'toySoldiers' ? 2.5 : 2);
+const waitMargin = (k) => (k === 'reindeerCrossing' ? 5.5 : k === 'penguinParade' ? 3.2 : 3.4);
 
 /** RallyCritters constants. */
 export const CR = {
@@ -42,7 +42,7 @@ export function initCritter(m, rt) {
     radius: v('radius', k === 'pendulumGate' || k === 'elfThrower' ? 1.3 : 1.1),
     slant: v('slant', 0.25), hold: v('hold', 3.2), cover: v('cover', 0.55), amp: v('amp', 0.95),
     length: v('length', 7.6), beamHeight: v('height', 9.2), side: v('side', 1) >= 0 ? 1 : -1,
-    spacing: k === 'reindeerCrossing' ? 2.7 : k === 'penguinParade' ? 1.25 : 1.7,
+    spacing: k === 'reindeerCrossing' ? 3.5 : k === 'penguinParade' ? 1.9 : 2.1,
     s0: rt.s0, s1: rt.s1, wait: 0,
   };
   c.wait = c.half + waitMargin(k);

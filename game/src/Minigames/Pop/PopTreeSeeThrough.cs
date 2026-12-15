@@ -33,6 +33,17 @@ public sealed partial class PopArenaScene
         return CameraClearance.LineClear(ToN(a), ToN(b), HeightAt, _noTree, 1.0f, 0.15f);
     }
 
+    /// <summary>The surface a camera at (<paramref name="x"/>, <paramref name="z"/>) must stay above: the terrain, or the top of a solid prop it is over.
+    /// The tree's camera solids do not count (a lens may stand under its lowest branches; <see cref="KeepOutOfTree"/> keeps it out of them).</summary>
+    public float SurfaceBesidesTree(float x, float z)
+    {
+        float y = HeightAt(x, z);
+        var p = new Vector3(x, 0, z);
+        foreach (var v in NearVolumes(p, p, 0.5f))
+            if ((_treeOcc0 < 0 || !IsTreeVolume(v)) && v.Contains(new System.Numerics.Vector3(x, v.CenterY, z))) y = MathF.Max(y, v.Y1);
+        return y;
+    }
+
     /// <summary>True when a camera at <paramref name="p"/> would sit inside the tree's real silhouette (or within <paramref name="pad"/> of it). Under the
     /// lowest branches only the trunk counts.</summary>
     public bool InsideTree(Vector3 p, float pad = 0.8f)

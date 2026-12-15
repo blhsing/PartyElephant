@@ -866,10 +866,12 @@ export function createPop3D(opts) {
    *          roll, horizon, t (s, wall), eclock (s, server element clock), zr (open radius, 0 = none), steer }
    */
   // ---- one-shot effects the phone sees for itself: a rival's balloon popping (or one coming back), a present bomb going off, a snowball,
-  // cannon ball or fruitcake breaking up, a robin's feathers, a jack-in-the-box springing. Detected from what changed between two views.
-  const bursts = [], lastB = new Map();
+  // cannon ball or fruitcake breaking up, a robin's feathers, a jack-in-the-box springing; and the talents and guards landing on a kart (as the
+  // TV): a burst of hearts (Group Hug), a cloud of soot, the gold snap of a Tow Hook biting, a Bauble Shield shattering. Detected from what
+  // changed between two views.
+  const bursts = [], lastB = new Map(), lastFx = new Map();
   let lastPj = null;
-  const BURST_LIFE = { pop: 0.55, gain: 0.6, boom: 0.7, puff: 0.45, feather: 0.7, boing: 0.5 };
+  const BURST_LIFE = { pop: 0.55, gain: 0.6, boom: 0.7, puff: 0.45, feather: 0.7, boing: 0.5, heart: 0.9, soot: 0.8, hook: 0.5, shard: 0.6 };
   function addBurst(k, x, y, z, c, t) { if (bursts.length < 40) bursts.push({ k, x, y, z, c, t0: t }); }
   function detectBursts(state) {
     const t = state.t, me = state.me;
@@ -882,6 +884,19 @@ export function createPop3D(opts) {
     };
     check(-1, me.b, me.s, me.x, me.y, me.z, state.myslot);
     for (const o of state.others) check(o.id, o.b, o.s, o.x, o.y, o.z, o.slot);
+    // status bits rising (hug, soot, towed) and a shield going away (the own one only when it had time left: it broke on a hit)
+    const status = (id, fx, sh, s, x, y, z, own) => {
+      const was = lastFx.get(id);
+      lastFx.set(id, { fx, sh });
+      if (!was || s >= 3) return;
+      const rise = (bit) => (fx & bit) !== 0 && (was.fx & bit) === 0;
+      if (rise(FX.love)) addBurst('heart', x, y + 2.0, z, C.pink, t);
+      if (rise(FX.soot)) addBurst('soot', x, y + 1.3, z, C.dark, t);
+      if (rise(FX.towed)) addBurst('hook', x, y + 1.0, z, C.gold, t);
+      if (!(sh > 0) && (own ? was.sh > 0.3 : was.sh > 0)) addBurst('shard', x, y + 1.0, z, C.ice, t);
+    };
+    status(-1, me.fx | 0, me.sh || 0, me.s, me.x, me.y, me.z, true);
+    for (const o of state.others) status(o.id, o.fx | 0, o.sh || 0, o.s, o.x, o.y, o.z, false);
     const pj = state.pj || [];
     if (pj === lastPj) return;
     if (lastPj) {
@@ -910,6 +925,31 @@ export function createPop3D(opts) {
           const n = b.k === 'pop' ? 12 : 8, r = (b.k === 'pop' ? 0.4 : 0.2) + f * (b.k === 'pop' ? 2.6 : 1.6);
           for (let j = 0; j < n; j++) { const a = (j / n) * Math.PI * 2 + b.t0; drawAt(u.spark, [b.x + Math.sin(a) * r, b.y + Math.cos(a * 3) * r * 0.5 - f * f * 1.5, b.z + Math.cos(a) * r], a * 3 + t * 9, 0, [2 * fade + 0.5, 2 * fade + 0.5, 2 * fade + 0.5], j % 3 === 0 ? C.white : b.c, 0.8); }
           if (b.k === 'pop' && f < 0.35) { blendOn(); drawAt(u.sphere, [b.x, b.y, b.z], 0, 0, [0.5 + f * 3, 0.5 + f * 3, 0.5 + f * 3], C.white, 1, 0.5 * (1 - f / 0.35)); blendOff(); }
+          if (b.k === 'pop') { blendOn(); const gr = 1 + 3.5 * Math.sqrt(f); drawAt(u.cyl, [b.x, b.y - 2.92, b.z], 0, 0, [gr, 0.02, gr], b.c, 1, 0.4 * fade); blendOff(); }   // a shock ring on the ground under the kart
+          break;
+        }
+        case 'heart': {
+          // hearts burst up and out of the kart, a pink ring on the ground
+          for (let j = 0; j < 6; j++) { const a = (j / 6) * Math.PI * 2 + b.t0, d = 0.4 + f * 1.6, sc = 0.75 * (1 - f * 0.4); drawAt(u.heart, [b.x + Math.sin(a) * d, b.y + f * 1.8 - f * f * 0.6, b.z + Math.cos(a) * d], a + t * 3, 0, [sc, sc, sc], b.c, 0.6, 1); }
+          blendOn(); const gr = 0.8 + 3 * Math.sqrt(f); drawAt(u.cyl, [b.x, b.y - 1.93, b.z], 0, 0, [gr, 0.02, gr], b.c, 1, 0.45 * fade); blendOff();
+          break;
+        }
+        case 'soot': {
+          blendOn();
+          for (let j = 0; j < 6; j++) { const a = (j / 6) * Math.PI * 2 + b.t0, d = 0.3 + f * 1.4, r = 0.6 + 0.9 * f; drawAt(u.sphere, [b.x + Math.sin(a) * d, b.y + f * 0.8 + (j % 2) * 0.3, b.z + Math.cos(a) * d], 0, 0, [r, r * 0.8, r], b.c, 0, 0.55 * fade); }
+          blendOff();
+          for (let j = 0; j < 8; j++) { const a = (j / 8) * Math.PI * 2 + b.t0 * 3; drawAt(u.spark, [b.x + Math.sin(a) * f * 2.4, b.y + 1.2 * f - 2.4 * f * f, b.z + Math.cos(a) * f * 2.4], t * 5 + j, 0, [1.2, 1.2, 1.2], C.dark, 0); }
+          break;
+        }
+        case 'hook': {
+          for (let j = 0; j < 10; j++) { const a = (j / 10) * Math.PI * 2 + b.t0, r = 0.3 + f * 1.8; drawAt(u.spark, [b.x + Math.sin(a) * r, b.y + Math.cos(a * 2) * 0.3, b.z + Math.cos(a) * r], a + t * 9, 0, [1.8 * fade + 0.4, 1.8 * fade + 0.4, 1.8 * fade + 0.4], j % 2 ? C.gold : C.white, 1); }
+          blendOn(); const gr = 0.8 + 2.4 * Math.sqrt(f); drawAt(u.cyl, [b.x, b.y - 0.93, b.z], 0, 0, [gr, 0.02, gr], b.c, 1, 0.5 * fade); blendOff();
+          break;
+        }
+        case 'shard': {
+          // the bauble shatters: a white flash and pale glass shards flying out and falling
+          if (f < 0.25) { blendOn(); drawAt(u.sphere, [b.x, b.y, b.z], 0, 0, [1.8 + f * 3, 1.5 + f * 3, 1.8 + f * 3], C.white, 1, 0.45 * (1 - f / 0.25)); blendOff(); }
+          for (let j = 0; j < 12; j++) { const a = (j / 12) * Math.PI * 2 + b.t0, d = 1.6 + f * 2.6; drawAt(u.box, [b.x + Math.sin(a) * d, b.y + (j % 3) * 0.4 + 1.5 * f - 3 * f * f, b.z + Math.cos(a) * d], a + t * 8, t * 6 + j, [0.28, 0.05, 0.2], j % 3 ? b.c : C.white, 0.6); }
           break;
         }
         case 'boom': {
@@ -1055,6 +1095,13 @@ export function createPop3D(opts) {
         blendOn();
         for (let i = 0; i < 4; i++) { const a = t * 0.8 + i * 1.6; drawAt(u.sphere, [x + Math.sin(a) * 0.6, y + 1.5 + 0.2 * Math.sin(t * 2 + i), z + Math.cos(a) * 0.6], 0, 0, [0.55, 0.45, 0.55], tc(hex('3A3440')), 0, 0.32); }
         blendOff();
+      }
+      // the target marks of the talents that caught this kart (as the TV's): a pulsing disc on the ground, pink for a hug, soot grey, gold on a tow line
+      const mark = (c, a) => { const rr = 2.0 + 0.18 * Math.sin(t * 7); blendOn(); drawAt(u.cyl, [x, y + 0.07, z], 0, 0, [rr, 0.02, rr], c, 0.8, a); blendOff(); };
+      if (!own) {
+        if (fx & FX.love) mark(tc(P.pink), 0.3 + 0.12 * Math.sin(t * 8));
+        if (fx & FX.soot) mark(tc(hex('2A2630')), 0.4);
+        if (fx & FX.towed) mark(C.gold, 0.35 + 0.15 * Math.sin(t * 12));
       }
       if (!own && (fx & FX.boost) && kt.s < 3) {
         const bx = -Math.sin(kt.h), bz = Math.cos(kt.h);

@@ -45,7 +45,7 @@ public sealed class PopMapShape
     public static PopMapShape Ring(float x, float z, float r0, float r1, float height, int kind = 1) => new() { Centre = new Vector2(x, z), R0 = r0, R1 = r1, Height = height, Kind = kind };
 }
 
-/// <summary>What the radar draws besides the karts: the arena radius, the land forms, the item boxes.</summary>
+/// <summary>What the radar draws besides the karts: the arena radius, the land forms, the landmarks, the train track, the item boxes.</summary>
 public sealed class PopMapData
 {
     public float Radius = 60;
@@ -55,6 +55,10 @@ public sealed class PopMapData
     public Vector2[] Boxes = [];
     /// <summary>Per box: true while the box is up (gold), false while it is down (dim). Same order as <see cref="Boxes"/>.</summary>
     public bool[] BoxUp = [];
+    /// <summary>The centre tree and the other landmarks, drawn as small icons (PopHud.Map.cs).</summary>
+    public List<PopMapIcon> Icons = new();
+    /// <summary>The toy train's circular track (radius and width in metres; 0 = no train at this player count).</summary>
+    public float TrackR, TrackW;
 }
 
 /// <summary>An entry of the event ticker.</summary>
@@ -112,6 +116,7 @@ public partial class PopHud : Control
             Ticker[i].Age += delta;
             if (Ticker[i].Age > 7) Ticker.RemoveAt(i);
         }
+        MapBaseStep();
         QueueRedraw();
     }
 
@@ -255,7 +260,7 @@ public partial class PopHud : Control
         if (CamLabel.Length > 0)
         {
             float cw = font.GetStringSize(CamLabel, HorizontalAlignment.Left, -1, 26).X;
-            var r = new Rect2(w - cw - 24 - 36, !Compact && ShowMap && Map.Radius > 1 ? 128 + 270 + 12 : 128, cw + 36, 44);
+            var r = new Rect2(w - cw - 24 - 36, !Compact && ShowMap && Map.Radius > 1 ? 128 + MapH + 12 : 128, cw + 36, 44);
             Box(r, new Color(Mg.Berry, 0.9f), 22, 3, Rim);
             Text(CamLabel, new Vector2(r.Position.X + 18, r.Position.Y + 32), 26, Colors.White, outline: 4);
         }
@@ -362,90 +367,6 @@ public partial class PopHud : Control
         }
     }
 
-    private void DrawMap(float w, in PopZoneState zone, double ms)
-    {
-        float mw = 300, mh = 270, mx = w - mw - 24, my = 128;
-        Box(new Rect2(mx, my, mw, mh), Panel, 20, 3, Rim);
-        float rad = Math.Max(1, Map.Radius);
-        float sc = Math.Min(mw - 28, mh - 28) / (2 * rad);
-        var cen = new Vector2(mx + mw / 2, my + mh / 2);
-        Vector2 M(Vector2 p) => cen + p * sc;
-        // the arena disc: closed ground is cocoa, the open radius is snow
-        DrawCircle(cen, rad * sc + 2, Mg.Ink);
-        DrawCircle(cen, rad * sc, zone.Closed ? Cocoa : new Color("DCE8F6"));
-        if (zone.Closed) DrawCircle(cen, Math.Max(2, zone.OpenRadius * sc), new Color("DCE8F6"));
-        foreach (var r in Map.Rings) if (r < rad - 0.5f) DrawArc(cen, r * sc, 0, Mathf.Tau, 48, new Color(Mg.Ink, 0.12f), 1.2f, true);
-        foreach (var s in Map.Shapes.OrderBy(s => s.Height))
-        {
-            float lift = Mathf.Clamp(s.Height / 9f, 0f, 1f);
-            Color c = s.Kind switch
-            {
-                1 => new Color("8FC4EC").Lerp(new Color("BFE0F8"), lift),
-                2 => new Color("A9B0BD").Lerp(new Color("D4D8E0"), lift),
-                _ => new Color("EEF4FC").Lerp(new Color("FFFFFF"), lift),
-            };
-            c.A = s.Height < 0.3f && s.Kind == 0 ? 0.0f : 1f;
-            if (s.Poly is { } poly && c.A > 0)
-            {
-                var pts = new Vector2[poly.Length];
-                for (int i = 0; i < poly.Length; i++) pts[i] = M(poly[i]);
-                DrawColoredPolygon(pts, c.Darkened(0.12f * (1 - lift)));
-                var closed = new Vector2[pts.Length + 1]; pts.CopyTo(closed, 0); closed[^1] = pts[0];
-                DrawPolyline(closed, new Color(Mg.Ink, 0.45f), 1.5f, true);
-            }
-            else if (s.Poly is null)
-            {
-                float mid = (s.R0 + s.R1) / 2 * sc, wid = (s.R1 - s.R0) * sc;
-                DrawArc(M(s.Centre), Math.Max(1, mid), 0, Mathf.Tau, 48, c, Math.Max(2, wid), true);
-            }
-        }
-        // next ring, dashed
-        if (zone.NextRadius > 0 && zone.NextRadius < rad)
-        {
-            float pulse = zone.Warning > 0 ? 0.5f + 0.5f * Mathf.Sin((float)ms / 120f) : 0.35f;
-            var col = Cocoa.Lerp(Mg.Red, zone.Warning).Lightened(0.1f * pulse);
-            const int dashes = 40;
-            for (int i = 0; i < dashes; i += 2) DrawArc(cen, zone.NextRadius * sc, Mathf.Tau * i / dashes, Mathf.Tau * (i + 1) / dashes, 4, col, 2.6f, true);
-        }
-        // item boxes
-        for (int i = 0; i < Map.Boxes.Length; i++)
-        {
-            bool up = i >= Map.BoxUp.Length || Map.BoxUp[i];
-            var p = M(Map.Boxes[i]);
-            DrawRect(new Rect2(p - new Vector2(3, 3), new Vector2(6, 6)), up ? Mg.Gold : new Color(Mg.Ink, 0.3f));
-        }
-        // camera cone
-        if (CamValid)
-        {
-            var p = M(CamPos);
-            var f = new Vector2(Mathf.Sin(CamHeading), -Mathf.Cos(CamHeading));
-            var rt = new Vector2(-f.Y, f.X);
-            DrawColoredPolygon([p, p + f * 26 + rt * 12, p + f * 26 - rt * 12], new Color(1, 1, 1, 0.35f));
-            DrawCircle(p, 3.5f, Colors.White);
-        }
-        // karts
-        PopRow? leader = null;
-        foreach (var r in Rows) if (r.Balloons > 0 && r.State is not (5 or 6 or 7 or 8 or 9) && (leader is null || r.Balloons > leader.Balloons || (r.Balloons == leader.Balloons && r.Pops > leader.Pops))) leader = r;
-        foreach (var r in Rows)
-        {
-            if (r.State is 5 or 6 or 8) continue;
-            var p = M(r.Map);
-            var col = Mg.SlotColor(r.Seat);
-            if (r.State is 7 or 9)
-            {
-                float d = 4.2f;
-                DrawColoredPolygon([p + new Vector2(0, -d - 1.5f), p + new Vector2(d + 1.5f, 0), p + new Vector2(0, d + 1.5f), p + new Vector2(-d - 1.5f, 0)], Mg.Ink);
-                DrawColoredPolygon([p + new Vector2(0, -d), p + new Vector2(d, 0), p + new Vector2(0, d), p + new Vector2(-d, 0)], new Color(0.62f, 0.85f, 0.7f));
-                continue;
-            }
-            float rd = 4.2f + 1.0f * Math.Min(4, r.Balloons);
-            bool lead = leader == r;
-            DrawCircle(p, rd + 2, Mg.Ink);
-            DrawCircle(p, rd, col);
-            if (Hot.Contains(r.Id)) DrawArc(p, rd + 5, 0, Mathf.Tau, 20, Mg.Ice, 2.5f, true);
-            if (lead) DrawArc(p, rd + 4, 0, Mathf.Tau, 20, Mg.Gold, 3, true);
-        }
-    }
 }
 
 /// <summary>The HUD of one split-screen cell: the player's balloons, the match clock, a banner for knock-out, gremlin and the closing cocoa.</summary>

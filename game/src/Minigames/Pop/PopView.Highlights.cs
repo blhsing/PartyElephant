@@ -441,8 +441,9 @@ public partial class PopView
             pos2 = KeepInGlobe(pos2);
         }
         else pos2 = KeepInGlobe(pos2);
+        (pos2, look) = ReplaySight(pos2, look, sa.Value, so, dt);       // another kart hiding the subject: orbit to a clear angle (PopView.Sight.cs)
 
-        float rfov = pose2.Fov;       // a kart in the air stays in the picture (the angle frames its take-off height)
+        float rfov = Mathf.Lerp(pose2.Fov, 52f, _repSight.Weight);       // a kart in the air stays in the picture (the angle frames its take-off height)
         if (sa.Value.Y - holdY > 0.3f && AirHold.DefaultFollow < 1f) rfov = Math.Max(rfov, FrameKeep.Fov(pos2, look, new Vector3(sa.Value.X, sa.Value.Y + 0.8f, sa.Value.Z)));
         bool rcPlacedBefore = _rcPlaced;
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = rfov; _rcPlaced = true; }
@@ -457,6 +458,7 @@ public partial class PopView
         { var sp0 = _pitchPrev; var sy0 = _camYPrev; _pitchPrev = _repPitch; _camYPrev = _repCamY; if (!NoStab) StabiliseVertical(ref _rcPos, ref _rcLook, !rcPlacedBefore || segCut, dt); _repPitch = _pitchPrev; _repCamY = _camYPrev; _pitchPrev = sp0; _camYPrev = sy0; }   // the replay camera pitches at most 25 deg/s too
         _cam.Fov = _rcFov;
         _rcPos = _scene.KeepOutOfTree(_rcPos);
+        _rcPos.Y = Mathf.Max(_rcPos.Y, LensFloor(_rcPos));       // never under the ground (PopView.Sight.cs)
         _cam.LookAtFromPosition(_rcPos, _rcLook, Vector3.Up);
         if (segCut && _jKind == "Replay") NoteCut("replay-segment"); else if (!rcPlacedBefore && _jKind == "Replay") NoteCut("replay-reposition");
         JitterSample("Replay", dt, !rcPlacedBefore || segCut || _cutFlash > 0.95f);
@@ -469,6 +471,7 @@ public partial class PopView
         _hud.CamLabel = I18n.T("mgScenes.hl.cam." + seg.Rig);
         if (AirCheck.On) _airCheck.Sample("replay", "HL." + seg.Rig, sa.Value.Id, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.S == 2, _scene.HeightAt(sa.Value.X, sa.Value.Z), _cam, Hud2D.Size, Age);
         HlReplayTags(dt, ev);
+        ReplaySightCheck(sa.Value, so);
     }
 
     private readonly AirHold _repHold = new(), _repHoldO = new();
@@ -486,12 +489,12 @@ public partial class PopView
             if (st is null) continue;
             if (!_repTags.Tags.TryGetValue(id, out var tag))
             {
-                tag = MgNameTag.Create(k.Seat, k.Name, N <= 12 ? 30 : 26, N > 12, marker: !NameOnlyTags);
+                tag = MgNameTag.Create(k.Seat, k.Name, N <= 12 ? 30 : 26, N > 12, marker: TagBadges);
                 _repTags.Parent.AddChild(tag);
                 _repTags.Tags[id] = tag;
             }
             tag.Visible = true;
-            tag.SetMarker(!NameOnlyTags);   // host setting labelStyle, also after a live change
+            tag.SetMarker(TagBadges);
             tag.Follow(_cam, new Vector3(st.Value.X, st.Value.Y + TagAnchor, st.Value.Z), TagLift, dt, 0);
             if (InHudPanel(tag)) tag.Visible = false;
         }
@@ -555,7 +558,7 @@ public partial class PopView
         if (replayPip) { _ov.PipLabel = I18n.T("mgScenes.hl.live"); _ov.PipColor = Mg.Red; }
         else if (_hl.Pip is { } pp) { _ov.PipLabel = HlLabel(pp.Cause.Kind); _ov.PipColor = HlColor(pp.Cause.Kind); }
         if (_pipVp is not null) _pipVp.RenderTargetUpdateMode = _ov.PipOn || _ov.PipVisible ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
-        _ov.PipPos = new Vector2(1920 - 24 - _ov.PipSize.X, _hud.ShowMap ? 466 : 140);
+        _ov.PipPos = new Vector2(1920 - 24 - _ov.PipSize.X, _hud.ShowMap ? PopHud.PipTop : 140);
         if (!shown) _ov.SpeedLines = Mathf.Lerp(_ov.SpeedLines, 0, Mg.Damp(4, dt));
     }
 
@@ -598,7 +601,7 @@ public partial class PopView
             var pose = _pipRigs.Compute(rin, dt);
             var cp = ClearCamera(new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z), new Vector3(sub.Pos.X, sub.Pos.Y + 1.2f, sub.Pos.Z));
             _pipCam.Fov = pose.Fov;
-            _pipCam.LookAtFromPosition(_scene.KeepOutOfTree(KeepInGlobe(cp)), new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), up);
+            _pipCam.LookAtFromPosition(LensUp(_scene.KeepOutOfTree(KeepInGlobe(cp))), new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), up);
         }
     }
 
