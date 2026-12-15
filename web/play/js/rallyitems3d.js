@@ -5,14 +5,18 @@
 //     between two views, so the 20-30 views a second move smoothly.
 //   - kart effects from the `fx` bits (own kart and the rivals near): Bauble Shield bubble, Golden Bell glow and bell, Shooting Star aura,
 //     star and sparkle trail, Blizzard ice shell, pudding on a rival's windscreen, Mistletoe sprig and tow line to the kart ahead, the hit blink
-//     (rally3d skips the kart on alternate frames: hidden()), dizzy stars, orbiting snowballs, a rival's item boost flame
+//     (rally3d skips the kart on alternate frames: hidden()), dizzy stars, orbiting snowballs (a rival's item boost plume: boostfx.js)
+//   - the TV's textured models move as on the TV (RallyItemsLayer / RallyKartFx): the robin's and the Snow Owl's wings beat (the owl's sweep
+//     back in its dive), the jack-in-the-box pops up, opens its lid, turns its crank and bobs its jester on the spring, the Golden Bell swings
+//     with its clapper, the prank present hops and wiggles, the candy cane spins tilted; their parts are the glb nodes (models3d ITEM_PARTS)
 //   - one-shot bursts: snow puffs where a snowball or stone breaks, feathers, the jack's and the prank's pop, candy shards, a shield shattering,
 //     stars when a kart is spun out; a small camera shake when my kart is hit or launched (shake()).
 // Budget: at most 24 items and 16 bursts drawn, trails only on the 10 nearest; everything is unit meshes built once.
 //
 //   const items = createRallyItems3D(gl, { drawAt, geoMesh, fit });   // fit(key, t, yaw, pitch, scale): the TV's model (models3d.js), false while it loads   // drawAt(mesh, t, yaw, pitch, scale, tint, emit, alpha, roll) of rally3d.js
 //   items.shake(state, dt) -> [dx, dy, dz]; items.hidden(kart, t); items.draw(state, { vis, dt })
-import { hex, Geo } from './gl3d.js';
+import { hex, Geo, qMul } from './gl3d.js';
+import { partMatrix, qX, qY, qZ } from './models3d.js';
 import { FX, PJ, fxOrbit, towTarget } from './rallyitems.js';
 import { T1, robinGeo, robinWingGeo, jackGeo, jackHeadGeo, eggnogGeo, starGeo, mistletoeGeo, bowGeo } from './itemgeo.js';
 
@@ -24,6 +28,9 @@ const C = {
   orange: hex('FF8A1F'), magenta: hex('E24BD6'), feather: hex('6B4A3A'), owl: hex('ECEFF6'), shadow: [0.02, 0.02, 0.06],
 };
 const STAR_CYCLE = [C.gold, C.pink, C.blue, C.lime];
+/** The jack's spring: its head's rest height above the spring's base (it_jack_box.glb Head 1.91 - Spring 0.10 m). */
+const JACK_LEN = 1.81;
+const easeOutBack = (x) => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
 
 // ---------------------------------------------------------------- the item meshes not shared with Jingle Pop (itemgeo.js has the rest)
 /** A curling stone: grey granite with a dark striking band, a red top and a gold handle (bottom at y 0). */
@@ -105,13 +112,12 @@ const MATCH = { [PJ.snowball]: 6, [PJ.curling]: 5, [PJ.robin]: 6, [PJ.owl]: 9, [
 const FLYING = (ty) => ty === PJ.snowball || ty === PJ.curling || ty === PJ.robin || ty === PJ.owl || ty === PJ.cane;
 
 export function createRallyItems3D(gl, { drawAt, geoMesh, fit = null }) {
-  const F = (key, t, yaw, pitch, s = 1) => !!fit && fit(key, t, yaw, pitch, s);       // the textured model when this phone draws full models
+  const F = (key, t, yaw, pitch, s = 1, o) => !!fit && fit(key, t, yaw, pitch, s, o);       // the textured model when this phone draws full models (o: roll, pose, hide)
   const mk = (g) => geoMesh(gl, g);
   const m = {
     sphere: mk(new Geo().sphere(1, [0, 0, 0], [1, 1, 1, T1], [1, 1, 1], 10)),
     cyl: mk(new Geo().cyl(1, 1, 1, [0, 0, 0], [1, 1, 1, T1], 20)),
     spark: mk(new Geo().box([0.14, 0.14, 0.14], [0, 0, 0], [1, 1, 1, T1])),
-    flame: mk(new Geo().cyl(0.02, 0.35, 1.6, [0, 0, 0], [1, 1, 1, T1], 8, [90, 0, 0])),
     line: mk(new Geo().box([1, 1, 1], [0, 0, -0.5], [1, 1, 1, T1])),        // a unit bar from the origin toward -z (stretched by its scale)
     curling: mk(curlingGeo()), owl: mk(owlGeo()), owlWing: mk(owlWingGeo()), cane: mk(caneGeo()), prank: mk(prankGeo()), bell: mk(bellGeo()), bauble: mk(baubleGeo()),
     robin: mk(robinGeo()), wing: mk(robinWingGeo()), jack: mk(jackGeo()), jackHead: mk(jackHeadGeo()), eggnog: mk(eggnogGeo()), star: mk(starGeo()), mistletoe: mk(mistletoeGeo()), bow: mk(bowGeo()),
@@ -119,6 +125,20 @@ export function createRallyItems3D(gl, { drawAt, geoMesh, fit = null }) {
   const NEUTRAL = tc([1, 1, 1]);
   const blendOn = () => { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); };
   const blendOff = () => { gl.depthMask(true); gl.disable(gl.BLEND); };
+
+  // ---- per item: a steady animation phase (from its owner, as the TV's random phase per slot) and, for the traps that sit still, when it first
+  // showed up (the pop as it lands, the jack's lid flying open)
+  const phaseOf = (p) => ((((p.o | 0) * 2.399) % 6.283) + 6.283) % 6.283;
+  const born = new Map();
+  let bornSweep = 0;
+  function bornOf(p, t) {
+    const key = p.ty + ':' + p.o + ':' + Math.round(p.x * 2) + ':' + Math.round(p.z * 2);
+    let b = born.get(key);
+    if (!b) { b = { t: p.a > 0.05 ? t - 1 : t, seen: t }; born.set(key, b); }      // one already lying there when it came into view: no pop
+    b.seen = t;
+    if (t - bornSweep > 5) { bornSweep = t; for (const [k, v] of born) if (t - v.seen > 3) born.delete(k); }
+    return b.t;
+  }
 
   // ---- the stream of items in play: velocity from the last view, bursts where one vanished
   let lastPj = null, lastAt = 0;
@@ -206,8 +226,10 @@ export function createRallyItems3D(gl, { drawAt, geoMesh, fit = null }) {
         break;
       }
       case PJ.robin: {
-        const fl = Math.sin(t * 28) * 0.7, s = [2.1, 2.1, 2.1];
-        if (!F('itRobin', [x, y - 0.2, z], p.h, 0)) {
+        // the TV's flight (RallyItemsLayer.Animate): quick wing beats about the shoulders, a little bob
+        const ph = phaseOf(p), flap = Math.sin(t * 26 + ph) * 0.95, fl = Math.sin(t * 28) * 0.7, s = [2.1, 2.1, 2.1];
+        const bob = Math.sin(t * 13 + ph) * 0.08;
+        if (!F('itRobin', [x, y - 0.2 + bob, z], p.h, 0, 1, { pose: (nm) => partMatrix(qZ(nm === 'WingL' ? flap : -flap)) })) {
           drawAt(m.robin, [x, y, z], p.h, 0, s, NEUTRAL, 0.1);
           drawAt(m.wing, [x, y + 0.14, z], p.h, 0, s, NEUTRAL, 0, 1, fl);
           drawAt(m.wing, [x, y + 0.14, z], p.h + Math.PI, 0, s, NEUTRAL, 0, 1, -fl);
@@ -217,7 +239,11 @@ export function createRallyItems3D(gl, { drawAt, geoMesh, fit = null }) {
       }
       case PJ.owl: {
         const sp = Math.hypot(p.vx, p.vz), pitch = Math.max(-0.6, Math.min(0.3, Math.atan2(p.vy, Math.max(sp, 1)))), fl = Math.sin(t * 9) * 0.55, s = [2.4, 2.4, 2.4];
-        if (!F('itOwl', [x, y - 0.3, z], p.h, pitch)) {
+        // slow deep beats while it glides; in the dive the wings sweep back and fold (RallyItemsLayer.Animate)
+        const ph = phaseOf(p), diving = pitch < -0.25, beat = diving ? -0.7 : Math.sin(t * 6.5 + ph) * 0.55 + 0.1;
+        const bob = diving ? 0 : Math.sin(t * 6.5 + ph - 1) * 0.12;
+        const owlPose = (nm) => partMatrix(nm === 'WingL' ? qMul(qY(diving ? -0.5 : 0), qZ(beat)) : qMul(qY(diving ? 0.5 : 0), qZ(-beat)));
+        if (!F('itOwl', [x, y - 0.3 + bob, z], p.h, pitch, 1, { roll: Math.sin(t * 1.3) * 0.12, pose: owlPose })) {
           drawAt(m.owl, [x, y, z], p.h, pitch, s, NEUTRAL, 0.15);
           drawAt(m.owlWing, [x, y + 0.2, z], p.h, pitch, s, NEUTRAL, 0.15, 1, fl);
           drawAt(m.owlWing, [x, y + 0.2, z], p.h + Math.PI, -pitch, s, NEUTRAL, 0.15, 1, -fl);
@@ -226,7 +252,7 @@ export function createRallyItems3D(gl, { drawAt, geoMesh, fit = null }) {
         break;
       }
       case PJ.cane: {
-        if (!F('itCane', [x, y - 0.1, z], t * 14, 0)) drawAt(m.cane, [x, y, z], t * 14, Math.PI / 2, [2, 2, 2], NEUTRAL, 0.15);
+        if (!F('itCane', [x, y - 0.1, z], t * 15 - phaseOf(p), 0.18)) drawAt(m.cane, [x, y, z], t * 14, Math.PI / 2, [2, 2, 2], NEUTRAL, 0.15);
         if (trail) for (let i = 1; i <= 4; i++) { const a = t * 14 + i * 1.3; drawAt(m.spark, [x - fx * i * 0.55 + Math.cos(a) * 0.4, y, z - fz * i * 0.55 + Math.sin(a) * 0.4], a, 0, [1.2 - i * 0.2, 1.2 - i * 0.2, 1.2 - i * 0.2], tc(i % 2 ? C.white : C.red), 0.8); }
         break;
       }
@@ -238,6 +264,13 @@ export function createRallyItems3D(gl, { drawAt, geoMesh, fit = null }) {
         break;
       }
       case PJ.prank: {
+        // the TV's fake box (RallyItemsLayer): a real item box's wrapping with a sly face, turning slowly, it hops and wiggles now and then
+        {
+          const ph = phaseOf(p), cyc = (((t + ph) % 1.7) + 1.7) % 1.7, hop = cyc < 0.35 ? Math.sin((cyc / 0.35) * Math.PI) * 0.35 : 0;
+          const wig = cyc < 0.5 ? Math.sin(cyc * 40) * 0.12 * (1 - cyc / 0.5) : 0, fade = Math.max(0, Math.min(1, (1 - p.a) / 0.12));
+          const sc = easeOutBack(Math.min(1, (t - bornOf(p, t)) * 4)) * (0.4 + 0.6 * fade), yaw = -(t * 0.5 + ph), style = Math.abs(p.o) % 7;
+          if (F('rallyBox' + style, [x, y + hop, z], yaw, 0, sc, { roll: wig })) { F('itPrankFace', [x, y + hop, z], yaw, 0, sc, { roll: wig }); break; }
+        }
         const bob = 0.07 * Math.sin(t * 2.4 + p.x), yaw = t * 1.1 + p.z;
         drawAt(m.prank, [x, y + 0.72 + bob, z], yaw, 0.05, [1, 1, 1], NEUTRAL);
         drawAt(m.bow, [x, y + 1.33 + bob, z], yaw, 0, [1.6, 1.6, 1.6], NEUTRAL);
@@ -247,7 +280,15 @@ export function createRallyItems3D(gl, { drawAt, geoMesh, fit = null }) {
       }
       case PJ.jack: {
         const pop = p.a > 0.97 ? 1 : 0;
-        if (F('itJack', [x, y, z], p.h + t * 0.5, 0)) break;
+        {
+          // the TV's jack (RallyItemsLayer.Animate): it pops up as it lands, the lid flies open, the jester rides the spring up and down
+          // nodding, the crank keeps turning
+          const ph = phaseOf(p), age = t - bornOf(p, t), fade = Math.max(0, Math.min(1, (1 - p.a) / 0.12));
+          const sc = easeOutBack(Math.min(1, age * 4)) * (0.4 + 0.6 * fade), bob = 0.5 + 0.5 * Math.sin(t * 4 + ph), k = 0.3 + bob * 0.7, open = Math.min(1, age * 5);
+          const jackPose = (nm) => nm === 'Lid' ? partMatrix(qX(-1.9 * open)) : nm === 'Crank' ? partMatrix(qX(t * 7)) : nm === 'Spring' ? partMatrix(undefined, undefined, [1, k, 1])
+            : nm === 'Head' ? partMatrix(qMul(qY(Math.sin(t * 3) * 0.4), qZ(Math.sin(t * 5) * 0.12)), [0, JACK_LEN * (k - 1), 0]) : null;
+          if (F('itJack', [x, y, z], p.h + ph, 0, sc, { pose: jackPose })) break;
+        }
         drawAt(m.jack, [x, y + 0.6, z], p.h + t * 0.5, 0, [1.2, 1.2, 1.2], NEUTRAL);
         drawAt(m.jackHead, [x, y + 1.32 + pop * 1.1 + 0.05 * Math.sin(t * 5), z], p.h + t * 0.5, 0, [1.2, 1.2, 1.2], NEUTRAL);
         break;
@@ -272,7 +313,9 @@ export function createRallyItems3D(gl, { drawAt, geoMesh, fit = null }) {
     if (fx & FX.splat && !own) { drawAt(m.sphere, [x + fwd[0] * 0.5, y + 1.15, z + fwd[1] * 0.5], h, 0, [0.55, 0.3, 0.2], tc(C.brown), 0.1); drawAt(m.sphere, [x + fwd[0] * 0.62, y + 1.3, z + fwd[1] * 0.62], h, 0, [0.3, 0.1, 0.12], tc(hex('FFF1C9')), 0.2); }
     if (fx & FX.bell) {
       const sw = Math.sin(t * 9) * 0.45;
-      if (!F('itBell', [x, y + 2.6, z], h, 0)) drawAt(m.bell, [x, y + 3.1, z], h, 0, [1.2, 1.2, 1.2], NEUTRAL, 0.35, 1, sw);
+      // the TV's bell (RallyKartFx): it hangs from a point over the kart, turning slowly and swinging, its clapper swinging a beat behind
+      const bellPose = (nm) => (nm === 'Clapper' ? partMatrix(qZ(-0.7 * Math.sin(t * 7.5 - 0.6))) : null);
+      if (!F('itBell', [x, y + 3.3, z], h - t * 1.2, 0.15 * Math.sin(t * 5.3), 1, { roll: 0.55 * Math.sin(t * 7.5), pose: bellPose })) drawAt(m.bell, [x, y + 3.1, z], h, 0, [1.2, 1.2, 1.2], NEUTRAL, 0.35, 1, sw);
     }
     if (fx & FX.star) {
       if (!F('itStar', [x, y + 2.3 + 0.1 * Math.sin(t * 6), z], t * 4, 0)) drawAt(m.star, [x, y + 2.7 + 0.1 * Math.sin(t * 6), z], t * 4, 0, [0.85, 0.85, 0.85], tc(STAR_CYCLE[((t * 8) | 0) % 4]), 1);
@@ -291,9 +334,7 @@ export function createRallyItems3D(gl, { drawAt, geoMesh, fit = null }) {
         }
       }
     }
-    if (!own && (fx & FX.boost) && !(fx & (FX.star | FX.bell))) {
-      blendOn(); drawAt(m.flame, [x - fwd[0] * 1.9, y + 0.65, z - fwd[1] * 1.9], h, 0, [0.8, 0.8, 0.7 + 0.25 * Math.sin(t * 50 + (kt.id | 0))], { a: hex('FF8A1F'), b: hex('FFC93C') }, 1, 0.7); blendOff();
-    }
+    // (a rival's item boost: its cocoa plume is drawn by rally3d.js with the boost effects, boostfx.js)
     // the see-through ones last (no depth writes)
     if (fx & (FX.shield | FX.bell | FX.star | FX.frost)) {
       blendOn();

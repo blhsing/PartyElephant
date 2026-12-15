@@ -48,6 +48,23 @@ export const KART_FULL_RANGE = 55;
 export const LOW_DPR = 1.5;
 
 /**
+ * The moving parts of the item models (their own nodes in the glb, the TV's RallyItemArt.Rig / PopItemArt.Part): each is drawn about its node's
+ * origin and posed by the view (fit(..., { pose(name) -> 4x4 about the pivot, in the glb's own axes })): wings flap, the jack's lid, crank,
+ * spring and head, the bell's clapper.
+ */
+export const ITEM_PARTS = {
+  itRobin: ['WingL', 'WingR'], itOwl: ['WingL', 'WingR'], itJack: ['Lid', 'Crank', 'Spring', 'Head'], itBell: ['Clapper'],
+  popRobin: ['Wing_L', 'Wing_R'], popJack: ['Lid', 'Head'],
+};
+
+const PM = new Float32Array(16), Q0 = [0, 0, 0, 1], O0 = [0, 0, 0];
+/** A part's pose for fit(..., { pose }): the quaternion q about its pivot, then moved by off (m) and scaled by s (number or [x, y, z]). The
+ *  matrix is reused: glb.js uses it at once. */
+export const partMatrix = (q = Q0, off = O0, s = 1) => mTRS(PM, off, q, s);
+/** A rotation of `a` rad about the glb's own X, Y or Z axis (quaternion). */
+export const qX = (a) => qAxis(1, 0, 0, a), qY = (a) => qAxis(0, 1, 0, a), qZ = (a) => qAxis(0, 0, 1, a);
+
+/**
  * Model specs. url: the glb (null: no model yet, the light mesh is kept — the Pop train wagon until its model lands; set `url` and it plugs in).
  * height: uniform scale to this height (m) | fit: [x, y, z] box | scale: plain factor; anchor: 'bottom' (origin on the ground) or 'center';
  * yaw: turn of the glb (default half a turn: glb +Z front -> scene -Z); split / root / opaqueGlass: glb.js load options.
@@ -76,16 +93,16 @@ export const MODEL_SPECS = {
   // Jingle Rally's items and kart effects (RallyItemsLayer / RallyKartFx): the TV's textured Blender models at their own size (metres, the base on
   // the origin, the front along glTF +Z like the TV's rigs); rallyitems3d.js draws its light mesh while one loads or on the light level
   ...Object.fromEntries(Object.entries({ itSnowball: 'it_snowball', itCurling: 'it_curling_stone', itRobin: 'it_robin', itOwl: 'it_snow_owl', itCane: 'it_candy_cane',
-    itJack: 'it_jack_box', itBell: 'it_golden_bell', itStar: 'it_star_lod', itMistletoe: 'it_mistletoe', itPudding: 'it_pudding' })
-    .map(([k, f]) => [k, { url: DIR(f + '.glb'), yaw: Math.PI }])),
+    itJack: 'it_jack_box', itBell: 'it_golden_bell', itStar: 'it_star_lod', itMistletoe: 'it_mistletoe', itPudding: 'it_pudding', itPrankFace: 'it_prank_face' })
+    .map(([k, f]) => [k, { url: DIR(f + '.glb'), yaw: Math.PI, split: ITEM_PARTS[k] }])),
   // Jingle Pop's items, guards and talent pieces (PopProjectiles / PopKartRig / PopItemArt, assets-src/rally/pop_*.py): the TV's textured Blender
   // models at their own size (metres, the front along glTF +Z); bottom-anchored ones stand on the origin, the rest are centred on it. pop3d.js draws
   // its light mesh while one loads or on the light level
   ...Object.fromEntries(Object.entries({ popSnowball: 'pop_snowball', popRobin: 'pop_robin', popFruitcake: 'pop_fruitcake', popCracker: 'pop_firecracker',
     popCannon: 'pop_cannonball', popStar: 'pop_mirror_star', popHeart: 'pop_heart', popMistletoe: 'pop_mistletoe', popKey: 'pop_windup_key', popHook: 'pop_tow_hook' })
-    .map(([k, f]) => [k, { url: DIR(f + '.glb'), anchor: 'center', yaw: Math.PI }])),
+    .map(([k, f]) => [k, { url: DIR(f + '.glb'), anchor: 'center', yaw: Math.PI, split: ITEM_PARTS[k] }])),
   ...Object.fromEntries(Object.entries({ popBomb: 'pop_present_bomb', popJack: 'pop_jack_box', popHolly: 'pop_holly_wreath', popCap: 'pop_bauble_cap' })
-    .map(([k, f]) => [k, { url: DIR(f + '.glb'), anchor: 'bottom', yaw: Math.PI }])),
+    .map(([k, f]) => [k, { url: DIR(f + '.glb'), anchor: 'bottom', yaw: Math.PI, split: ITEM_PARTS[k] }])),
   // the Pop train (PopElementsScene.BuildTrain / ModelRegistry trainLoco: 4.6 m tall, 0.3 m above the track): wagons keep their light box until a model is set
   trainLoco: { url: DIR('prop_locomotive.glb'), height: 4.6, anchor: 'bottom', yaw: Math.PI },
   trainWagon: { url: null, height: 4.0, anchor: 'bottom', yaw: Math.PI },

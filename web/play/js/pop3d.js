@@ -12,14 +12,14 @@
 //   host.append(v.el); v.render(state, dtSec); v.tags; v.stats()
 import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, compile, geoMesh, slotColors, frustumPlanes, sphereVisible, chunkGeo } from './gl3d.js';
 import { wrapAngle, SURF } from './rallytrack.js';
-import { WheelTracker, SnowSpray } from './kartfx.js';
+import { WheelTracker, SnowSpray, SoftShadows } from './kartfx.js';
 import { buildKartGeo, CAR_LOOK, buildWheelGeo } from './rally3d.js';
 import { popOutline, popOutlineSeed, zoneContains, OUTLINE_ZONE_K, contains, bounds, armAngleOf, armRadius, armCount, pressStamping, trainCarAngles } from './popmodel.js';
 import { icicleState } from './rallyelements.js';
 import { TY, FX, fxOrbit } from './popdrive.js';
 import { robinGeo, robinWingGeo, bowGeo, giftGeo, jackGeo, jackHeadGeo, eggnogGeo, eggnogBottleGeo, starGeo, mistletoeGeo } from './itemgeo.js';
 import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
-import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
+import { createFullModels, buildDriverGeo, LOW_DPR, partMatrix, qX, qY, qZ } from './models3d.js';
 import { PopDebris, PopDecals, DECAL_RING } from './popart.js';
 import { renderDpr, onResolutionChange } from './gpucaps.js';
 
@@ -582,12 +582,14 @@ export function createPop3D(opts) {
   // the snow fields beyond the rim (out past the fog) and the low frosted curb that marks the rim
   const plainG = new Geo(); annulus(plainG, 0, 0, model.rimRadius, model.rimRadius + 260, -0.03, col(P.deepSnow)); meshes.plain = mk(plainG);
   meshes.rimCurb = mk(wallGeo(model.rimRadius, 1.2));
-  const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
+  const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160), shadows = new SoftShadows(gl);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
   const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: () => { lowerDpr(); if (opts.onDemote) opts.onDemote(); }, onSlow: opts.onSlow });
   // the TV's textured Pop item / guard models (models3d MODEL_SPECS pop*) where this phone draws full models; false: draw the light mesh
   const fit = (key, pos, yaw, pitch, scale, o) => !!full && full.fit(key, pos, yaw, pitch, scale, o);
   const JACK_HIDE = new Set(['Head']);
+  const POP_JACK_TRAVEL = 0.85;                  // PopProjectiles.JackHeadTravel: how far the clown sinks into the box when hidden
+  const popPhase = (p) => ((((p.o | 0) * 2.399) % 6.283) + 6.283) % 6.283;     // a steady phase per item (the TV's random one per slot)
   // astra's effect art (popart.js) on every level that draws the full models: debris sprites for the hits and uses, textured ground decals
   // (talent marks, pull ring, item-box glow, the ice rink); Basic keeps the light shapes
   const debris = full ? new PopDebris(gl, opts.weak || full.lite ? 140 : 220) : null;
@@ -819,7 +821,9 @@ export function createPop3D(opts) {
         case TY.snowball: if (!fit('popSnowball', [p.x, p.y, p.z], t * 7, 0, 0.85)) drawAt(meshes.u.sphere, [p.x, p.y, p.z], 0, 0, [0.42, 0.42, 0.42], C.white); break;
         case TY.robin: {
           const yaw = projYaw(p), fl = Math.sin(t * 28) * 0.7;
-          if (fit('popRobin', [p.x, p.y, p.z], yaw, 0, 1.3, { roll: fl * 0.15 })) break;
+          // the TV's robin (PopProjectiles.Animate): quick wing beats about its shoulders (the glb's Wing_L / Wing_R nodes), a little bob
+          const ph = popPhase(p), flap = Math.sin(t * 26 + ph) * 0.9, bob = Math.sin(t * 13 + ph) * 0.06;
+          if (fit('popRobin', [p.x, p.y + bob, p.z], yaw, 0, 1.3, { pose: (nm) => partMatrix(qZ(nm === 'Wing_L' ? flap : -flap)) })) break;
           drawAt(meshes.u.robin, [p.x, p.y, p.z], yaw, 0, [1.5, 1.5, 1.5], NEUTRAL);
           drawAt(meshes.u.wing, [p.x, p.y + 0.12, p.z], yaw, 0, [1.5, 1.5, 1.5], NEUTRAL, 0, 1, fl);
           drawAt(meshes.u.wing, [p.x, p.y + 0.12, p.z], yaw + Math.PI, 0, [1.5, 1.5, 1.5], NEUTRAL, 0, 1, -fl);
@@ -867,7 +871,13 @@ export function createPop3D(opts) {
         case TY.jack: {
           // a blue box with a crank; when it springs (end of its life) the clown head pops out
           const pop = p.a > 0.97 ? 1 : 0;
-          if (fit('popJack', [p.x, p.y, p.z], t * 0.5, 0, 1.35, pop ? {} : { hide: JACK_HIDE })) break;
+          {
+            // the TV's tin box (PopProjectiles.Animate): once armed the clown peeks out every couple of seconds (the lid lifts, the head rises
+            // on its spring, turning), all the way out when it springs at the end of its life
+            const ph = popPhase(p), peek = p.a > 0.1 ? Math.pow(Math.max(0, Math.sin(t * 2.2 + ph)), 6) * 0.55 : 0, k = pop ? 1 : peek;
+            const jackPose = (nm) => nm === 'Lid' ? partMatrix(qX(-Math.min(1, k * 2.5) * 1.9)) : nm === 'Head' ? partMatrix(qY(Math.sin(t * 3) * 0.3 * k), [0, -(1 - k) * POP_JACK_TRAVEL, 0]) : null;
+            if (fit('popJack', [p.x, p.y, p.z], -ph, 0, 1.35, { pose: jackPose, hide: k > 0.02 ? undefined : JACK_HIDE })) break;
+          }
           drawAt(meshes.u.jack, [p.x, p.y + 0.5, p.z], t * 0.5, 0, [1, 1, 1], NEUTRAL);
           drawAt(meshes.u.jackHead, [p.x, p.y + 1.1 + pop * 0.9 + 0.04 * Math.sin(t * 5), p.z], t * 0.5, 0, [1, 1, 1], NEUTRAL);
           break;
@@ -1243,12 +1253,13 @@ export function createPop3D(opts) {
         statusPieces(kt, own, fx, mirror, t);
       }
       const gy = kt.s === 2 ? (() => { const g = model.groundAt(kt.x, kt.z, kt.y + 0.6, dyn); return g.has ? g.y : null; })() : kt.y;
+      // a soft oval contact shadow a little larger than the footprint (kartfx.js SoftShadows, one draw after the karts); fainter and wider in the air
       if (gy != null && kt.s !== 3) {
-        blendOn();
-        drawAt(meshes.u.shadow, [kt.x, gy + 0.05, kt.z], kt.h, 0, [1, 1, 1], tc([0.02, 0.02, 0.06]), 1, 0.38);
-        blendOff();
+        const L = CAR_LOOK[kt.car] || CAR_LOOK[0], small = kt.s === 9 ? 0.6 : 1;
+        shadows.add(kt.x, gy + 0.04, kt.z, kt.h, (L.body[0] / 2 + 0.4) * small, (L.body[2] / 2 + 0.5) * small, kt.y - gy, 0.55);
       }
     };
+    shadows.begin();
     const maxOthers = [6, 10, 14][detail] ?? 10;
     let n = 0;
     for (const o of state.others) {
@@ -1263,6 +1274,8 @@ export function createPop3D(opts) {
     }
     drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot, paint: state.mypaint }, true);
     project(me.x, me.y + TAG_ANCHOR, me.z, -1, 0, true, me.b);
+    shadows.draw(VP);
+    gl.useProgram(prog.p);
 
     // snow thrown up by the wheels: own kart and the nearest rivals
     {
