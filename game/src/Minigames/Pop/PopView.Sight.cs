@@ -126,7 +126,7 @@ public partial class PopView
     private void SightLog()
     {
         if (!Args.Has("sight-stats") && SightShotDir is null) return;
-        bool final = Ended && !_sightFinalLog && EndAge > 10;       // once more in the finale, so the end of the round is in the log
+        bool final = Ended && !_sightFinalLog && EndAge > 4;       // once more in the finale, so the end of the round is in the log
         if (Age - _sightLogAt < 20 && !final) return;
         if (final) _sightFinalLog = true;
         _sightLogAt = Age;

@@ -35,7 +35,8 @@ public partial class PopView
         if (statKind == "Fallback") return Find(_fbId);
         if (hlNow && _hlLastShot is { } h && Find(h.Subject) is { Has: true } hk) return hk;
         var n = NearestKart(subject);
-        return n is not null && new Vector2(n.Pos.X - subject.X, n.Pos.Z - subject.Z).Length() < 4f ? n : null;
+        if (n is not null && new Vector2(n.Pos.X - subject.X, n.Pos.Z - subject.Z).Length() < 4f) return n;
+        return Find(_dir.Target) is { Has: true } t ? t : null;       // a pair shot (the duel, the hunt) films the middle: its first kart
     }
 
     /// <summary>The lens floor of the final placement (the globe, the centre tree, 0.9 m over the terrain or a solid prop).</summary>
@@ -46,7 +47,7 @@ public partial class PopView
     {
         var aim = SlAim(kartPos);
         var r = lens;
-        if (minDist > 0f && (r - aim).Length() < minDist - 0.01f) { r = V(ShotLimit.KeepDistance(N3(r), N3(aim), minDist, p => N3(SlFloor(V(p))))); SlGet(kind).Push++; }
+        if (minDist > 0f && (r - aim).Length() < ShotLimit.MinDistanceAt(N3(r), N3(aim), minDist) - 0.01f) { r = V(ShotLimit.KeepDistance(N3(r), N3(aim), minDist, p => N3(SlFloor(V(p))))); SlGet(kind).Push++; }
         if (ShotLimit.ElevationDeg(N3(r), N3(aim)) <= ShotLimit.MaxElevationDeg) return r;
         r = V(ShotLimit.CapElevation(N3(r), N3(aim), ShotLimit.MaxElevationDeg, p => N3(SlFloor(V(p)))));
         var st = SlGet(kind);

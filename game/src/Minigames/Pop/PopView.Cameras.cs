@@ -140,13 +140,13 @@ public partial class PopView
                 {
                     var mid = (t1.CamPos + other.CamPos) / 2;
                     float gap = (t1.CamPos - other.CamPos).Length();
-                    pos = FramePos(mid + up * 1.0f, gap, _camYaw + Mathf.Pi, 0.42f, 56, 0.62f, 9f, 34, out _);
+                    pos = FramePos(mid + up * 1.0f, gap, _camYaw + Mathf.Pi, 0.42f, 56, 0.62f, 16f, 34, out _);       // wide: a frame 16 m high at the pair
                     look = mid + up * 1.0f;
                     subject = mid; subjectSize = KartHeight;
                 }
                 else
                 {
-                    pos = FramePos(t1.CamPos + up * 1.0f, 0, _camYaw + Mathf.Pi, 0.36f, 58, 0.5f, 8.5f, 20, out _);
+                    pos = FramePos(t1.CamPos + up * 1.0f, 0, _camYaw + Mathf.Pi, 0.36f, 58, 0.5f, 16f, 20, out _);       // wide: the kart about an eighth of the frame
                     look = t1.CamPos + new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw)) * 4 + up * 1.0f;
                     subject = t1.CamPos;
                 }
@@ -161,7 +161,7 @@ public partial class PopView
                 float gap = (t1.CamPos - t2.CamPos).Length();
                 float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
                 float yaw = YawFromTo(t1.CamPos, t2.CamPos) + Mathf.Pi / 2 * side + 0.35f * side;
-                pos = FramePos(mid + up * 1.5f, gap, yaw, 0.3f, 54, 0.62f, 9.5f, 30, out _);
+                pos = FramePos(mid + up * 1.5f, gap, yaw, 0.3f, 54, 0.62f, 16f, 30, out _);
                 look = mid + up * 1.7f;
                 subject = mid; hasSubject = true;
                 fov = 54; posRate = 4.5f; lookRate = 7;
@@ -177,12 +177,12 @@ public partial class PopView
                 bool rear = _lastUse.TryGetValue(t1.Id, out var lu) && Age - lu.At < 3.0 && lu.Item is 4 or 5 or 9 || ThrewBackRecently(t1.Id);
                 if (rear)
                 {
-                    pos = kp + fw * 3.0f + Right(fw) * 4.0f + up * 5.5f;      // high (over the props) and to the side (the line back passes beside the balloons)
+                    pos = kp + fw * 5.0f + Right(fw) * 7.0f + up * 5.5f;      // high (over the props) and to the side (the line back passes beside the balloons), about 30 degrees down
                     look = kp - fw * 7;
                 }
                 else
                 {
-                    pos = kp - fw * 5.2f + Right(fw) * 2.0f + up * 2.5f;
+                    pos = kp - fw * 10f + Right(fw) * 3.0f + up * 4.0f;       // wide: the item flies off into the arena in front of the kart
                     look = kp + fw * 13 + up * 1.2f;
                 }
                 subject = t1.CamPos; hasSubject = true;
@@ -223,7 +223,7 @@ public partial class PopView
                 bool near = kb is not null && (kb.Pos - ka.Pos).Length() < 28f;
                 float want = near ? YawFromTo(kb!.CamPos, ka.CamPos) : ka.CamYaw + Mathf.Pi;
                 _camYaw = float.IsNaN(_camYaw) ? want : Mathf.LerpAngle(_camYaw, want, Mg.Damp(2.2f, dt));
-                pos = FramePos(ka.CamPos + up * 1.1f, 0, _camYaw, 0.38f, 56, 0.5f, 8f, 9f, out _);
+                pos = FramePos(ka.CamPos + up * 1.1f, 0, _camYaw, 0.38f, 56, 0.5f, 15f, 15f, out _);
                 look = near ? ka.CamPos.Lerp(kb!.CamPos, 0.3f) + up * 1.2f : ka.CamPos + up * 1.2f;
                 subject = ka.CamPos; hasSubject = true; wide = false;
                 fov = 56; posRate = 40; lookRate = 40;
@@ -283,8 +283,8 @@ public partial class PopView
             _fbT -= (float)dt;
             _fbYaw = fk.CamYaw; _fbYawSet = true;
             var ffw = new Vector3(Mathf.Sin(_fbYaw), 0, -Mathf.Cos(_fbYaw));
-            pos = fk.CamPos - ffw * 7.5f + up * 3.4f; look = fk.CamPos + ffw * 3f + up * 1.4f;
-            subject = fk.CamPos; hasSubject = true; subjectSize = KartHeight; wide = false; fov = 56; posRate = 10; lookRate = 12; statKind = "Fallback"; hlNow = false;
+            pos = fk.CamPos - ffw * 12f + up * 4.4f; look = fk.CamPos + ffw * 5f + up * 1.4f;
+            subject = fk.CamPos; hasSubject = true; subjectSize = KartHeight; wide = false; fov = 60; posRate = 10; lookRate = 12; statKind = "Fallback"; hlNow = false;
         }
         if (hasSubject && !wide && !ReplayShown)
         {
@@ -304,7 +304,9 @@ public partial class PopView
         if (_fbT <= 0) _fbYawSet = false;
         // clearance: never inside terrain or props, never blocked
         bool gremShot = statKind == "Gremlin" && subjectSize < 1.2f;
-        if (hasSubject && !wide) { pos = LimitElevation(LimitMin(LimitDist(pos, subject + up * 1.0f, gremShot ? 6f : 9.5f), subject + up * 1.0f, gremShot ? 2.6f : 5.2f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, 3.2f); }
+        // a close-up only for a moment that earns one (a pop, a knock-out, a hit, the winner); every other shot keeps the arena round its kart in the picture
+        bool closeShot = statKind is "PopCam" or "KnockOut" or "Celebrate" or "Winner" || hlNow && _hlLastShot is { } hcs && PartyElephant.Game.Highlights.HlTable.CloseUp(hcs.Cause.Kind) && _hl.Now - hcs.Start < _hlRigs.CloseHold + 0.6;
+        if (hasSubject && !wide) { pos = LimitElevation(LimitMin(LimitDist(pos, subject + up * 1.0f, gremShot ? 6f : closeShot ? 9.5f : 18f), subject + up * 1.0f, gremShot ? 2.6f : 5.2f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, closeShot ? 3.2f : 6f); }
         float subjY = hasSubject ? subject.Y : 0;
         if (follow)
         {
@@ -326,6 +328,11 @@ public partial class PopView
             int oid = _fbT > 0 ? -1 : hlNow && _hlLastShot is { } hsO ? hsO.Other : _dir.Kind is PopShot.Duel or PopShot.Hunt && t2 is not null ? t2.Id : -1;
             LiveSight(dt, cut, sid, oid, ref pos, ref look, ref fov);
         }
+        // shot limits (PopView.ShotLimit.cs): a mount lift or a clear spot over 40 degrees above the kart comes down onto the limit or steps back, and the
+        // lens never fills the frame with one kart
+        var slk = started ? SlSubject(hasSubject, wide, statKind, hlNow, subject) : null;
+        float slMin = statKind is "Celebrate" or "Winner" ? 4.4f : ShotLimit.MinDistance;       // the winner's moment opens on the driver's face
+        if (slk is not null) { pos = CapLens(statKind, pos, slk.Pos, false, slMin); fov = CapFov(statKind, fov, pos, look, slk.Pos, slk.Yaw); }
 
         if (follow && _camPlaced && !cut && (pos - _cPos).Length() > 6f) { cut = true; NoteCut($"auto-6m:{(pos - _cPos).Length():0}m/hl={_hl.Current?.No ?? -1}/last={_hlLastShot?.No ?? -1}/slot={_liveMount.Slot}/lift={_liveMount.Lift:0.0}"); _cutFlash = Math.Max(_cutFlash, 0.4f); }   // a rigid mount never moves 6 m in one frame: the shot re-targeted, so cut
         { bool carried = _cutCarry; _cutCarry = cut || !_camPlaced; cut |= carried; }   // a cut is held for two frames: a shot that re-targets one frame after its cut (fallback kart swap, highlight subject) is placed again instead of sliding
@@ -349,7 +356,7 @@ public partial class PopView
         {
             var sp = subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f);
             if (!follow) _cPos = AvoidKarts(KeepInGlobe(ClearCamera(_cPos, sp)), _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos));
-            if (!wide && !follow) _cPos = LimitElevation(_cPos, sp, 42);
+            if (!wide && !follow) _cPos = LimitElevation(_cPos, sp, 38);
         }
         if (!NoStab && !cut && !(hasSubject && !wide)) LimitPan(ref _cLook, _cPos, dt, 150f); else _prevFwdCam = Vector3.Zero;
         if (_santa is not null) _cPos = _santa.KeepOut(_cPos);      // never inside one of Santa's presents
@@ -358,9 +365,9 @@ public partial class PopView
         if (shake.Length() > 0.04f) shake = shake.Normalized() * 0.04f;   // a few cm at most
         if ((follow || !wide || statKind == "Overview") && !NoStab && statKind is not ("Celebrate" or "Winner" or "Intro")) StabiliseVertical(ref _cPos, ref _cLook, cut || !_placedBefore, dt); else { _pitchPrev = float.NaN; _camYPrev = float.NaN; }
         _cPos.Y = Mathf.Max(_cPos.Y, LensFloor(_cPos));       // the springs and the stabiliser never take the lens under the ground (PopView.Sight.cs)
+        if (slk is not null) { _cPos = CapLens(statKind, _cPos, slk.Pos, true, slMin); _cFov = CapFov(statKind, _cFov, _cPos, _cLook, slk.Pos, slk.Yaw); }       // the safety net
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
-        var slk = started ? SlSubject(hasSubject, wide, statKind, hlNow, subject) : null;
         _slLiveKart = slk?.Id ?? -1;
         if (slk is not null && !ReplayShown) ShotLimitSample(statKind, _cam, slk.Pos, slk.Yaw, true);
         else if (started && !ReplayShown) ShotLimitWide(statKind);
