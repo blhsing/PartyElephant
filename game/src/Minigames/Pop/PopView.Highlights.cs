@@ -612,7 +612,7 @@ public partial class PopView
             var cp = ClearCamera(new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z), new Vector3(sub.Pos.X, sub.Pos.Y + 1.2f, sub.Pos.Z));
             var subPos = new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z);
             var pp = CapLens("Pip." + p.Rig, LensUp(_scene.KeepOutOfTree(KeepInGlobe(cp))), subPos, true);       // shot limits (PopView.ShotLimit.cs)
-            var pl = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
+            var pl = (subPos + Vector3.Up * 1.0f).Lerp(new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), 0.5f);       // half way to the kart (as Rally's inset): a look far ahead left the kart at the edge of the small frame
             _pipCam.Fov = CapFov("Pip." + p.Rig, pose.Fov, pp, pl, subPos, sub.Heading);
             _pipCam.LookAtFromPosition(pp, pl, up);
             ShotLimitSample("Pip." + p.Rig, _pipCam, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), sub.Heading, false);
