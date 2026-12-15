@@ -40,7 +40,6 @@ public partial class RallyView : MgView
         public bool SkSeen;
         public readonly bool[] SkHasW = new bool[4];
         public readonly Vector3[] SkLast = new Vector3[4];
-        public bool RutHas;
         public readonly bool[] RutHasW = new bool[2];
         public readonly Vector3[] RutLast = new Vector3[2];
         public readonly float[] Acc = new float[4], AccD = new float[4], AccG = new float[4], AccM = new float[4];
@@ -833,6 +832,7 @@ public partial class RallyView : MgView
                 break;
             }
         }
+        LeaderCamHold(started);
         GuardOverride(dt, hlNow, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
         SpStage(0, pos);
         ClearMoved = false;
