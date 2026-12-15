@@ -3,6 +3,8 @@
 //    for rivals: it is taken from the change in position), so the wheels turn at the road speed and reverse when backing up.
 //  - SnowSpray: one pooled point-sprite draw (a single drawArrays) for snow thrown up by the wheels, by speed, surface and
 //    slip. The pool is capped (default 160 particles); emitters beyond it are dropped, so 36 racers cost the same as 6.
+//  - SoftShadows: the karts' contact shadows, soft ovals a little larger than the footprint with a radial falloff (no texture: the falloff is
+//    computed per pixel), lighter and wider as a kart rises off the ground, gone 4 m up. One draw for all of them.
 import { compile } from './gl3d.js';
 
 /** The most a wheel moves away from its modelled place (m), up or down (KartFit.MaxTravel). */
@@ -165,5 +167,73 @@ export class SnowSpray {
     gl.drawArrays(gl.POINTS, 0, n);
     gl.depthMask(true); gl.disable(gl.BLEND);
     gl.disableVertexAttribArray(2);
+  }
+}
+
+const SH_VS = `
+attribute vec3 aPos; attribute vec2 aUv; attribute vec4 aCol;
+uniform mat4 uVP;
+varying vec2 vUv; varying float vA;
+void main() { gl_Position = uVP * vec4(aPos, 1.0); vUv = aUv; vA = aCol.x; }`;
+const SH_FS = `
+precision mediump float;
+uniform vec3 uCol;
+varying vec2 vUv; varying float vA;
+void main() {
+  float r = length(vUv);
+  if (r >= 1.0) discard;
+  float k = 1.0 - r * r;
+  gl_FragColor = vec4(uCol, vA * k * k * (0.55 + 0.45 * smoothstep(0.0, 0.6, 1.0 - r)));
+}`;
+/**
+ * Soft oval contact shadows (one draw). Per frame: begin(), add(x, groundY, z, heading, halfWidth, halfLength, height above the ground, alpha),
+ * draw(VP). heading: 0 = north (-z), as the karts. A kart in the air casts a fainter, wider shadow, none from 4 m up.
+ */
+export class SoftShadows {
+  constructor(gl, max = 48) {
+    this.gl = gl; this.max = max; this.n = 0; this.drawn = 0;
+    this.data = new Float32Array(max * 4 * 6);
+    this.prog = compile(gl, SH_VS, SH_FS);
+    this.buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
+    const idx = new Uint16Array(max * 6);
+    for (let i = 0; i < max; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+    this.ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  }
+  begin() { this.n = 0; }
+  add(x, y, z, heading, hw, hl, h = 0, alpha = 0.5) {
+    if (this.n >= this.max) return;
+    const up = Math.max(0, h), a = alpha * Math.max(0, 1 - up / 4);
+    if (a < 0.01) return;
+    const grow = 1 + Math.min(0.5, up * 0.12), w = hw * grow, l = hl * grow;
+    const fx = Math.sin(heading), fz = -Math.cos(heading), rx = Math.cos(heading), rz = Math.sin(heading);
+    const d = this.data, o = this.n * 24;
+    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    for (let i = 0; i < 4; i++) {
+      const [u, v] = c[i], k = o + i * 6;
+      d[k] = x + rx * u * w + fx * v * l; d[k + 1] = y; d[k + 2] = z + rz * u * w + fz * v * l;
+      d[k + 3] = u; d[k + 4] = v; d[k + 5] = a;
+    }
+    this.n++;
+  }
+  /** Draws them (blended, no depth writes) and leaves the program and the attributes 2 and 3 unbound: the caller rebinds its own program. */
+  draw(vp, col = [0.02, 0.02, 0.06]) {
+    const gl = this.gl, n = this.n;
+    this.drawn = n;
+    if (!n) return;
+    gl.useProgram(this.prog.p);
+    gl.uniformMatrix4fv(this.prog.u.uVP, false, vp);
+    gl.uniform3f(this.prog.u.uCol, col[0], col[1], col[2]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data.subarray(0, n * 24));
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ib);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 24, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 24, 20);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -2);
+    gl.drawElements(gl.TRIANGLES, n * 6, gl.UNSIGNED_SHORT, 0);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.depthMask(true); gl.disable(gl.BLEND);
+    gl.disableVertexAttribArray(2); gl.disableVertexAttribArray(3);
   }
 }

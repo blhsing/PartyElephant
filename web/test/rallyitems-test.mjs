@@ -128,5 +128,40 @@ test('pudding blobs: seeded, on screen, drawn without errors', () => {
   fills = 0; drawSplat(ctx, 800, 400, a, 0, 0.5); assert.equal(fills, 0, 'faded out: nothing');
 });
 
+// ---- the boost effects (boostfx.js): the TV's palettes, the source of my kart's boost
+const { BSRC, BOOST_PALETTES, BoostSource, exhaustOf } = await import('../play/js/boostfx.js');
+test('boost palettes and sources match the TV (RallyBoostFx.Palettes, Src)', () => {
+  const cs = read('../../game/src/Minigames/Rally/RallyBoostFx.cs');
+  const tv = [...cs.match(/Palettes =\s*\[([\s\S]*?)\];/)[1].matchAll(/\("(\w{6})", "(\w{6})", "(\w{6})", ([\d.]+)f\)/g)].map((m) => [m[1], m[2], m[3], +m[4]]);
+  assert.deepEqual(BOOST_PALETTES, tv);
+  const src = cs.match(/enum Src \{([^}]*)\}/)[1].split(',').map((s) => s.trim().split(' ')[0].toLowerCase());
+  assert.deepEqual(Object.keys(BSRC), src);
+  assert.ok(fs.existsSync(new URL('../play/img/rally_boost_fx.webp', import.meta.url)), 'the exported sheet');
+});
+test('boost source: strip, pad, ring, drift tiers, landing, cocoa, Sugar Rush, Tow Hook', () => {
+  const b = new BoostSource();
+  assert.deepEqual(b.frame(['pad'], 0, false, true, 1), { fired: BSRC.pad, src: BSRC.pad });
+  assert.equal(b.frame([], 0, false, true, 1.1).fired, null, 'a boost going on fires nothing');
+  b.frame([], 0, false, false, 2);
+  b.frame([], 3, false, false, 3);                                     // drifting at tier 3 ...
+  assert.equal(b.frame(['boost'], 0, false, true, 3.1).src, BSRC.drift3, '... and released');
+  b.frame([], 0, false, false, 4); b.frame([], 1, false, false, 4.1);
+  assert.equal(b.frame(['boost'], 0, false, true, 4.2).src, BSRC.drift1);
+  b.frame([], 0, false, false, 5);
+  assert.equal(b.frame(['boost'], 0, true, true, 5.1).src, BSRC.strip, 'on a strip');
+  b.frame([], 0, false, false, 6);
+  assert.equal(b.frame(['ring'], 0, false, true, 6.1).src, BSRC.ring);
+  b.frame([], 0, false, false, 7); b.item(6, 7.1);
+  assert.equal(b.frame([], 0, false, true, 7.3).src, BSRC.cocoa, 'the server boosts after a cocoa');
+  b.frame([], 0, false, false, 8); b.talent(0, 8.1);
+  assert.equal(b.frame([], 0, false, true, 8.2).src, BSRC.sugar);
+  b.frame([], 0, false, false, 9); b.talent(3, 9.1);
+  assert.equal(b.frame([], 0, false, true, 12).src, BSRC.slingshot, 'the slingshot comes after the reel-in');
+  b.frame([], 0, false, false, 30);
+  assert.equal(b.frame([], 0, false, true, 31).src, BSRC.generic, 'a Santa gift or a landing');
+  const e = exhaustOf({ x: 0, y: 0, z: 0, fx: 0, fz: -1, car: 0 });
+  assert.ok(e.z > 1.2 && e.z < 1.3 && e.y > 0.5 && e.y < 0.7, 'the pipe behind the kart: ' + JSON.stringify(e));
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

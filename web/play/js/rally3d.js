@@ -14,12 +14,14 @@ import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, build
 import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, ATTR, compile, geoMesh, slotColors, frustumPlanes, sphereVisible, chunkGeo } from './gl3d.js';
 import { wrapAngle, SURF } from './rallytrack.js';
 const SURF_IDX_OF = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
-import { WheelTracker, SnowSpray } from './kartfx.js';
+import { WheelTracker, SnowSpray, SoftShadows } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES, critterCast } from './rallyworld.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
 import { itemBoxSpots, boxDown, boxScale, boxAngles, BOX_SPIN } from './rallyboxes.js';
 import { renderDpr, onResolutionChange } from './gpucaps.js';
 import { createRallyItems3D } from './rallyitems3d.js';
+import { FX } from './rallyitems.js';
+import { createBoostFx, BSRC } from './boostfx.js';
 import { duskLook, DuskEase, LampGlow } from './rallydusk.js';
 import { createRallyScenery, skinCol, skinTunnels, SURF_NAMES, TRAIL_NAMES, VERGE_NAMES, FAR_DIST } from './rallyscenery.js';
 
@@ -489,7 +491,7 @@ export function createRally3D(opts) {
   meshes.sleigh = geoMesh(gl, buildSleighGeo()); meshes.pair = geoMesh(gl, buildDeerPairGeo()); meshes.rudolph = geoMesh(gl, buildRudolphGeo()); meshes.strap = geoMesh(gl, buildStrapGeo()); meshes.gift = geoMesh(gl, buildGiftGeo()); meshes.chute = geoMesh(gl, buildChuteGeo());
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
   let sweepT = 0;
-  meshes.flame = geoMesh(gl, new Geo().cyl(0.02, 0.35, 1.6, [0, 0, 0], [1, 1, 1, T1], 8, [90, 0, 0]));
+  const shadows = new SoftShadows(gl), boostFx = createBoostFx(gl);
   meshes.spark = geoMesh(gl, new Geo().box([0.14, 0.14, 0.14], [0, 0, 0], [1, 1, 1, T1]));
   const sh = new Geo(); sh.pos.push(-1, 0, -1.8, 1, 0, -1.8, 1, 0, 1.8, -1, 0, 1.8); sh.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0); sh.col.push(...Array(16).fill(0)); sh.idx.push(0, 2, 1, 0, 3, 2);
   meshes.shadow = geoMesh(gl, sh);
@@ -508,7 +510,7 @@ export function createRally3D(opts) {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib);
   }
   const draw = (m) => { bind(m); gl.drawElements(gl.TRIANGLES, m.count, m.type, 0); };
-  const items = createRallyItems3D(gl, { drawAt, geoMesh, fit: full ? (key, t, yaw, pitch, s) => full.fit(key, t, yaw, pitch, s) : null });     // the race items and the kart effects (rallyitems3d.js)
+  const items = createRallyItems3D(gl, { drawAt, geoMesh, fit: full ? (key, t, yaw, pitch, s, o) => full.fit(key, t, yaw, pitch, s, o) : null });     // the race items and the kart effects (rallyitems3d.js)
 
   const glow = new LampGlow(gl, model.obstacles);           // lamp posts, lanterns and headlights as glow sprites (night, and a sunset run's final lap)
   const fogFar = [150, 190, 240][detail] ?? 190;
@@ -797,15 +799,11 @@ export function createRally3D(opts) {
         drawAt(meshes.kart[kt.car] || meshes.kart[0], [kt.x, kt.y, kt.z], kt.h, pitch, 1, c, 0, 1, roll2);
         if (L.wheel > 0) drawWheels(kt, L, pitch, own);
       }
-      // blob shadow
+      // a soft oval contact shadow a little larger than the footprint (kartfx.js SoftShadows, drawn with the others below); fainter and wider in the air
       const gy = kt.s === 2 ? groundUnder(kt.x, kt.z, kt.y, eclock) : kt.y;
-      if (gy != null) {
-        gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-        drawAt(meshes.shadow, [kt.x, gy + 0.05, kt.z], kt.h, 0, [1, 1, 1], { a: [0.02, 0.02, 0.06], b: [0.02, 0.02, 0.06] }, 1, 0.38);
-        gl.depthMask(true); gl.disable(gl.BLEND);
-      }
-      void L;
+      if (gy != null) shadows.add(kt.x, gy + 0.04, kt.z, kt.h, L.body[0] / 2 + 0.4, L.body[2] / 2 + 0.5, kt.y - gy, 0.55);
     };
+    shadows.begin();
     // others first (nearest 12 or fewer by detail), own last
     const maxOthers = [5, 8, 12][detail] ?? 12;
     let n = 0;
@@ -819,6 +817,8 @@ export function createRally3D(opts) {
     }
     drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot, paint: state.mypaint }, true);
     project(me.x, me.y + 2.8, me.z, -1, 0, true);
+    shadows.draw(VP);
+    gl.useProgram(prog.p);
     items.draw(state, { U, vis: (x, y, z, r) => Math.hypot(x - me.x, z - me.z) - r < fogFar && (!cull || sphereVisible(cull, x, y, z, r)) });
 
     // snow thrown up by the wheels: own kart and the nearest rivals (one pooled point draw)
@@ -851,16 +851,32 @@ export function createRally3D(opts) {
       drawAt(meshes.spark, [x, y, z], 0, 0, s, { a: colr, b: colr }, 1);
     };
     const back = [-Math.sin(me.psi), Math.cos(me.psi)], side = [Math.cos(me.psi), Math.sin(me.psi)];
-    if (me.boost > 0 && me.s !== 3) {
-      const flick = 0.8 + 0.4 * Math.sin(state.t * 60);
-      drawAt(meshes.flame, [me.x + back[0] * 1.9, me.y + 0.7, me.z + back[1] * 1.9], me.psi, me.pitch || 0, [1, 1, flick], { a: hex('FF8A1F'), b: hex('FFC93C') }, 1);
-    }
     if (me.tier > 0 && me.s !== 3) {
       const tc = [null, hex('38B6FF'), hex('FFC93C'), hex('F2364B')][me.tier];
       for (let i = 0; i < 8; i++) {
         const ph = (state.t * 9 + i * 0.37) % 1, sd = i % 2 ? 1 : -1;
         fxw(me.x + back[0] * (1.1 + ph * 0.9) + side[0] * sd * (0.9 + ph * 0.5), me.y + 0.25 + ph * 0.6, me.z + back[1] * (1.1 + ph * 0.9) + side[1] * sd * (0.9 + ph * 0.5), 1.4 - ph, tc);
       }
+    }
+    // the turbo plume (boostfx.js, the TV's rendered flipbook in the source's colours): my kart from the prediction (its source from what fired it),
+    // the rivals near from their item-boost bit (Cocoa Turbo); the flash, chevrons, streaks and steam with them. Last: it blends over everything.
+    {
+      const mk = { on: me.boost > 0, x: me.x, y: me.y, z: me.z, fx: -back[0], fz: -back[1], speed, car: me.car, pitch: me.pitch || 0, s: me.s, src: me.bsrc, seed: 0 };
+      if (me.bfire != null) boostFx.fire(-1, me.bfire, mk, state.t);
+      boostFx.kart(-1, mk, state.t);
+      let nb = 0;
+      for (const o of state.others) {
+        if (nb >= 6) break;
+        const on = ((o.fx | 0) & FX.boost) !== 0 && !((o.fx | 0) & (FX.star | FX.bell));
+        if (!on && !boostFx.has(o.id)) continue;
+        if (Math.hypot(o.x - me.x, o.z - me.z) > 70) continue;
+        nb++;
+        const ok = { on, x: o.x, y: o.y, z: o.z, fx: Math.sin(o.h), fz: -Math.cos(o.h), speed: o.sp ?? 20, car: o.car, pitch: o.pitch || 0, s: o.s, src: BSRC.cocoa, seed: o.id | 0, streaks: false };
+        if (on && !boostFx.was(o.id)) boostFx.fire(o.id, BSRC.cocoa, ok, state.t);
+        boostFx.kart(o.id, ok, state.t);
+      }
+      boostFx.draw(VP, view, camPos, wdt);
+      gl.useProgram(prog.p);
     }
     perf.drawMs = performance.now() - t0;
     framePacing(t0, dt);
@@ -900,7 +916,7 @@ export function createRally3D(opts) {
     resetCamera() { cam.init = false; },
     stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
       chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, propChunks: seen.propChunks, tris: seen.tris, trisTotal: meshes.track.tris + meshes.props.tris, verts: seen.verts, vertsTotal: meshes.track.verts + meshes.props.verts, spray: spray.drawn, glow: glow.drawn, dusk: +look.d.toFixed(3), els: seen.els, boxes: seen.boxes, cull: !noCull,
-      models: full ? full.stats() : { mode: 'light' }, items: items.stats(), scenery: seen.scenery || null }),
+      models: full ? full.stats() : { mode: 'light' }, items: items.stats(), boost: boostFx.stats(), shadows: shadows.drawn, scenery: seen.scenery || null }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() {
       destroyed = true; if (ro) ro.disconnect(); offRes();

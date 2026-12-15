@@ -26,6 +26,7 @@ import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN, ITEM_IDS } from '.
 import { talentKey } from './popdrive.js';
 import { icon3d, preload, TALENT_IDS, TALENT_COLOR, iconKey, CHIP_ICON } from './icons3d.js';      // items and talents: the Blender renders shared with the TV
 import { createSpeedLines } from './rallyspeedlines.js';
+import { BoostSource } from './boostfx.js';
 
 const DATA = (id) => new URL('../data/rally/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -58,7 +59,7 @@ export function makeDrive(mg, helpers = {}) {
     lastDraw: 0, lastHud: 0, fps: 60, frames: 0, t0: 0, pitch: 0, shown: null, lastView: 0, pending: null,
     sens: prefs.rallySens ?? 1, auto: !!prefs.rallyAuto,
     lastPlace: 0, lastLap: 0, finishedShown: false, flashLap: 0, viewCount: 0, serverMe: null,
-    santa: new SantaState(), santaAt: -1e9, giftAt: -1e9, knocks: new KnockStream(),
+    santa: new SantaState(), santaAt: -1e9, giftAt: -1e9, knocks: new KnockStream(), boostSrc: new BoostSource(),
   };
   // ------------------------------------------------------------ DOM
   const stage = h('div.ra-stage');
@@ -215,6 +216,9 @@ export function makeDrive(mg, helpers = {}) {
   // ------------------------------------------------------------ items: haptics, flashes and sounds from what changed between two views
   function itemFeedback(me, prev, now) {
     if (me.sx > 0) { if (!(st.sx > 0) || !st.splat) st.splat = { blobs: splatBlobs((now | 0) + 1, over.width / Math.max(1, over.height) || 2), at: now }; st.sx = me.sx; st.sxAt = now; } else st.sx = 0;
+    // the boost's source (boostfx.js): a cocoa just used, the talent just fired (its recharge starts)
+    if (me && prev && me.it && prev.it) for (let n = 0; n < 2; n++) if (prev.it[n * 3] >= 0 && prev.it[n * 3 + 2] <= 0 && (me.it[n * 3] !== prev.it[n * 3] || me.it[n * 3 + 1] < prev.it[n * 3 + 1])) st.boostSrc.item(prev.it[n * 3], now / 1000);
+    if (me && prev && me.tal >= 0 && me.tc > 1 && !(prev.tc > 0.05)) st.boostSrc.talent(me.tal, now / 1000);
     for (const e of itemEvents(me, prev)) {
       switch (e) {
         case 'use': vibrate('itemUse', 0.8); play('tap', 0.7); break;
@@ -469,6 +473,8 @@ export function makeDrive(mg, helpers = {}) {
     if (pr) {
       pr.setFrozen(frozenNow(), now);
       pr.advance(now, padForPredictor);
+      // the boost source of my kart (boostfx.js): what fired it this frame, for the plume's colours
+      if (pr.have) { const kk = pr.kart, b = st.boostSrc.frame(pr.events, kk.drifting ? kk.driftTier : 0, kk.surface === SURF.boost, kk.boostTicks > 0, now / 1000); if (b.fired != null) st.bfire = b.fired; st.bsrc = b.src; }
       if (pr.events.length) { if (pr.events.includes('santaGift')) { st.giftAt = now; play('ready', 0.8); } pr.events.length = 0; }
     }
     if (!st.t0) st.t0 = now;
@@ -495,10 +501,12 @@ export function makeDrive(mg, helpers = {}) {
     st.pitch += (pitchT - st.pitch) * 0.25;
     const sCode = pr.serverOwned && st.serverMe ? st.serverMe.s : !k.grounded ? 2 : k.drifting ? 1 : 0;
     const me = { x: sh ? sh.x : k.x, y: sh ? sh.y : k.y, z: sh ? sh.z : k.z, psi: sh ? sh.psi : k.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode, surf: k.surface,
-      ce: pr.serverOwned && st.serverMe ? st.serverMe.ce || 0 : (k.tp ? k.m.ceilingAt(k.tp) : 0), fx: st.serverMe ? st.serverMe.fx | 0 : 0, tg: st.serverMe ? st.serverMe.tg : null };
+      ce: pr.serverOwned && st.serverMe ? st.serverMe.ce || 0 : (k.tp ? k.m.ceilingAt(k.tp) : 0), fx: st.serverMe ? st.serverMe.fx | 0 : 0, tg: st.serverMe ? st.serverMe.tg : null,
+      bsrc: st.bsrc ?? 0, bfire: st.bfire ?? null };
+    st.bfire = null;
     const om = st.others.sample(now, 100);
     const list = [];
-    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, s: o.s, car: o.car || 0, fx: o.fx | 0, tg: o.tg, slot: slotOf(id), paint: paintOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
+    for (const [id, o] of om) list.push({ id, x: o.x, y: o.y, z: o.z, h: o.h, sp: o.sp, s: o.s, car: o.car || 0, fx: o.fx | 0, tg: o.tg, slot: slotOf(id), paint: paintOf(id), d: (o.x - me.x) ** 2 + (o.z - me.z) ** 2 });
     // victory lap: every other phone's camera rides with the winner; the own kart joins the field
     let myslot = slotOf(S.playerId);
     let mypaint = paintOf(S.playerId);
