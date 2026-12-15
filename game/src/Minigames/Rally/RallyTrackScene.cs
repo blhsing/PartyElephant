@@ -431,11 +431,12 @@ public sealed partial class RallyTrackScene
             // snow receives the shadows of the drifts, props and pylons, and the tall ground casts onto the road below
             tnode.AddChild(new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.On, GIMode = GeometryInstance3D.GIModeEnum.Disabled });
         }
-        // beyond the terrain mesh: a flat plane so the horizon is never bare
+        // beyond the terrain mesh: a flat plane so the horizon is never bare, under the lowest road (RallyTerrainField.FarPlaneY: at -0.2 m it
+        // covered the inside lane of a road banked down below it, and the karts drove under the snow)
         var plane = new MeshInstance3D
         {
             Name = "FarSnow", Mesh = new PlaneMesh { Size = new Vector2(6000, 6000) }, MaterialOverride = mat,
-            Position = new Vector3((Terrain.MinX + Terrain.MaxX) / 2, -0.2f, (Terrain.MinZ + Terrain.MaxZ) / 2), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 4000,
+            Position = new Vector3((Terrain.MinX + Terrain.MaxX) / 2, RallyTerrainField.FarPlaneY(Model), (Terrain.MinZ + Terrain.MaxZ) / 2), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 4000,
         };
         Root.AddChild(plane);
     }

@@ -232,11 +232,12 @@ public sealed partial class RallyTrackScene
 
     private static ZoneLook LookOf(RallySurface s) => s switch
     {
-        RallySurface.Ice => new(1.7f, 1.5f, 1.3f, 1.4f, RallySurfaces.Ice),
-        RallySurface.Snow => new(2.0f, 0.95f, 3.2f, 1.0f, RallySurfaces.Packed),
-        RallySurface.DeepSnow => new(2.0f, 0.95f, 3.2f, 1.0f, RallySurfaces.Snow),
-        RallySurface.Slush => new(1.5f, 1.3f, 1.6f, 1.6f, RallySurfaces.Packed),
-        RallySurface.Mud => new(1.3f, 1.1f, 1.2f, 1.2f, RallySurfaces.Dirt),
+        RallySurface.Ice => new(1.5f, 3.6f, 1.8f, 1.4f, RallySurfaces.Ice),
+        // long soft tongues along the road (a short wavelength along it drew a row of teeth that read as tears in the asphalt); snow has no wet ring
+        RallySurface.Snow => new(1.6f, 4.2f, 2.4f, 0f, RallySurfaces.Packed),
+        RallySurface.DeepSnow => new(1.6f, 4.2f, 2.4f, 0f, RallySurfaces.Snow),
+        RallySurface.Slush => new(1.4f, 3.8f, 2.0f, 1.6f, RallySurfaces.Packed),
+        RallySurface.Mud => new(1.2f, 3.2f, 1.6f, 1.2f, RallySurfaces.Dirt),
         RallySurface.Oil => new(0.9f, 0.9f, 0.9f, 0f, 0),
         RallySurface.Jelly => new(0.7f, 0.8f, 0.8f, 0f, 0),
         RallySurface.Icing => new(0.6f, 0.9f, 0.9f, 0f, 0),
@@ -301,8 +302,12 @@ public sealed partial class RallyTrackScene
             float hMin = float.MaxValue;
             for (float s = sA; s <= sB; s += 4f) hMin = Math.Min(hMin, m.PositionAt(s, 0).Half);
             hMin = Math.Max(1f, Math.Min(hMin, m.PositionAt(sB, 0).Half));
-            float qa = z.LatMin <= -0.999f ? -1f : Math.Max(-1f, z.LatMin - reach / hMin);
-            float qb = z.LatMax >= 0.999f ? 1f : Math.Min(1f, z.LatMax + reach / hMin);
+            // on a paved road the paint stops inside the kerb: the red and white edge stays one clean line where the road meets its shoulder (a zone
+            // reaching the edge used to cover the kerb, and its ragged outline read as tears in the road's edge)
+            bool paved = data.Sections[SectionIndexAt(data, (z.U0 + z.U1) * 0.5f)].Trail == "";
+            float qEdge = paved ? (m.Parent is null ? MainCells[^2] : RouteCells[^2]) : 1f;
+            float qa = z.LatMin <= -0.999f ? -qEdge : Math.Max(-qEdge, z.LatMin - reach / hMin);
+            float qb = z.LatMax >= 0.999f ? qEdge : Math.Min(qEdge, z.LatMax + reach / hMin);
             float A = look.Amp;
             GroundField field = (s, d) =>
             {
