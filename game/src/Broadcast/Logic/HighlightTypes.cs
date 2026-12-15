@@ -289,6 +289,9 @@ public sealed class CamRigs
 
     private static float L(float wide, float close, float w) => wide + (close - wide) * w;
 
+    /// <summary>The farthest a second kart may be for a pair framing (m); further, the rig films its subject alone.</summary>
+    public const float MaxPairGap = 30f;
+
     public CamPose Compute(in RigIn r, double dt)
     {
         var s = r.Subject; var up = Vector3.UnitY;
@@ -296,13 +299,16 @@ public sealed class CamRigs
         // wide by default (the kart about a tenth to a sixth of the frame height, the road, the karts round it and the scenery in the picture); the close
         // framings only for a moment that earns one (RigIn.Close: a hit, a crash, a fall, a pop, a landing, the finish)
         float w = CloseWeight(r);       // 1 on the close framing, 0 on the wide one (eased out after CloseHold)
+        // the second kart counts only when it is near: a hit from far away (a homing item) put the middle of the pair, and the lens, 100 to 250 m from
+        // the kart the shot is about
+        HlKart? other = r.Other is { } ro && (ro.Pos - s.Pos).Length() <= MaxPairGap ? ro : null;
         switch (r.Rig)
         {
             case CamRig.Chase:
             {
                 float yaw = Smooth(s, 3.6f, dt);
                 var fw = Fwd(yaw);
-                if (r.Other is { } o)
+                if (other is { } o)
                 {
                     // the pass in frame: pull back and aim between the two karts
                     var mid = (s.Pos + o.Pos) / 2;
@@ -317,8 +323,8 @@ public sealed class CamRigs
             }
             case CamRig.Battle:
             {
-                var o = r.Other ?? s;
-                var lead = r.Other is not null && Vector3.Dot(s.Pos - o.Pos, s.Fwd) < 0 ? o : s;
+                var o = other ?? s;
+                var lead = other is not null && Vector3.Dot(s.Pos - o.Pos, s.Fwd) < 0 ? o : s;
                 float yaw = Yaw = Head.Follow(Math.Min(s.Id, o.Id), (s.Pos + o.Pos) / 2, lead.Heading, 2.8f, s.State == 3 || o.State == 3, dt);
                 var fw = Fwd(yaw);
                 var mid = Mount((s.Pos + o.Pos) / 2, dt);
@@ -338,7 +344,7 @@ public sealed class CamRigs
                 // strip of horizon fill the upper part of the frame (before: 20 m up, 11 m back, straight down on one kart)
                 float yaw = Smooth(s, 1.4f, dt);
                 var fw = Fwd(yaw);
-                var o = r.Other ?? s;
+                var o = other ?? s;
                 var mid = (s.Pos + o.Pos) / 2;
                 float gap = (s.Pos - o.Pos).Length();
                 float h = Math.Clamp(12f + gap * 0.4f, 12f, 30f), back = h / 0.75f;

@@ -170,6 +170,20 @@ public class GameShotLimitTests
     }
 
     [Fact]
+    public void A_second_kart_far_away_does_not_drag_the_pair_framing_off_the_subject()
+    {
+        // a homing item from 200 m away: the chase, battle and helicopter rigs film the hit kart, not the middle of the track between the two
+        foreach (var rig in new[] { CamRig.Chase, CamRig.Battle, CamRig.Heli })
+        {
+            var cr = new CamRigs();
+            var s = new HlKart(1, Vector3.Zero, 0, 20, 0, 1);
+            var far = new HlKart(2, new Vector3(150f, 0, 140f), 0, 20, 0, 2);
+            var pose = cr.Compute(new RigIn(rig, 0.5, s, far, Vector3.Zero, new Vector3(0, 0, -1), 1, null, default, new Vector3(0, 0, -1), 8f, 0f), Dt);
+            Assert.True((pose.Pos - s.Pos).Length() < 40f, $"{rig}: the lens is {(pose.Pos - s.Pos).Length():0} m from its kart");
+        }
+    }
+
+    [Fact]
     public void Ordinary_shots_are_wide_and_only_a_moment_that_earns_it_gets_a_close_up()
     {
         Assert.False(HlTable.CloseUp(HlKind.Overtake));
