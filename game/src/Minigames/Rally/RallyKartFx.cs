@@ -21,10 +21,10 @@ public sealed class RallyKartFx
     private readonly Vector3 _seat, _exhaust;
     private Node3D? _shield, _bell, _bellPivot, _star, _pud, _sprig, _dizzy;
     private MeshInstance3D? _beam, _bellAura, _starAura, _frostAura;
-    private readonly MeshInstance3D?[] _orbit = new MeshInstance3D?[3];
+    private readonly Node3D?[] _orbit = new Node3D?[3];
     private int _overlay = -1, _prevFx;
     private double _emitAt, _ringAt, _trailAt, _flakeAt, _steamAt;
-    private float _shieldIn, _pudIn;
+    private float _shieldIn, _pudIn, _pudScale = 1.45f;
 
     /// <param name="root">The kart's root node (moves and turns with the kart).</param>
     /// <param name="world">A node in world space for the parts that span two karts (the tow line).</param>
@@ -32,6 +32,18 @@ public sealed class RallyKartFx
     public RallyKartFx(Node3D root, Node3D world, uint layer, MgParticles particles, GeometryInstance3D[] body, Vector3 seat, Vector3 exhaust)
     {
         _root = root; _world = world; _layer = layer; _p = particles; _body = body; _seat = seat; _exhaust = exhaust;
+    }
+
+    private RallyItemArt.Rig? _bellRig;
+
+    /// <summary>The Blender model <paramref name="glb"/> under <paramref name="parent"/> (front -Z), or null when its glb is missing.</summary>
+    private RallyItemArt.Rig? Glb(Node3D parent, string glb, Vector3 pos, float scale = 1f, params string[] parts)
+    {
+        var rig = RallyItemArt.Model(parent, glb, _layer, false, parts);
+        if (rig is null) return null;
+        rig.Root.Position = pos;
+        rig.Root.Scale = Vector3.One * scale;
+        return rig;
     }
 
     private MeshInstance3D Mi(Node3D parent, Mesh mesh, Material mat, Vector3? pos = null)
@@ -96,8 +108,15 @@ public sealed class RallyKartFx
                     AlbedoColor = new Color(0.78f, 0.92f, 1f, 0.1f), Roughness = 0.02f, Metallic = 0.1f, MetallicSpecular = 1f, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                     DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled, ClearcoatEnabled = true, Clearcoat = 1f, ClearcoatRoughness = 0.02f, RimEnabled = true, Rim = 0.6f,
                 });
+                if (RallyItemArt.FxTex("bauble_glass") is { } skin)
+                {
+                    // the Blender-rendered blown-glass skin: etched snowflakes, a glitter band, faint thickness variation (alpha = how much it occludes)
+                    glass.AlbedoTexture = skin; glass.AlbedoColor = new Color(1f, 1f, 1f, 0.95f);
+                    glass.TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+                }
                 Mi(_shield, sph, glass).Scale = new Vector3(1.75f, 1.45f, 2.05f);
-                Mi(_shield, RallyItemArt.BaubleCap, RallyItemArt.Vcol("baubleCap", 0.25f, 0.9f), new Vector3(0, 1.38f, 0));
+                if (Glb(_shield, "it_bauble_cap", new Vector3(0, 1.4f, 0)) is null)
+                    Mi(_shield, RallyItemArt.BaubleCap, RallyItemArt.Vcol("baubleCap", 0.25f, 0.9f), new Vector3(0, 1.38f, 0));
                 _shieldIn = 0;
             }
             if (!_shield.Visible && emit) { _p.Emit(MgParticles.Shape.Ring, pos + up * 0.8f, Vector3.Zero, new Color("9FE0FF"), 0.35f, 1f, 4.2f, alpha: 0.9f); _p.Sparks(pos + up * 1.6f, new Color("CFF0FF"), 12, 3.5f, 0.2f, 0.5f); }
@@ -125,13 +144,18 @@ public sealed class RallyKartFx
                 _bell = Group("Bell");
                 _bellPivot = new Node3D { Position = new Vector3(0, 3.6f, 0) };
                 _bell.AddChild(_bellPivot);
-                var b = Mi(_bellPivot, RallyItemArt.Bell, RallyItemArt.Vcol("bell", 0.22f, 0.95f, 0.4f, new Color("FFB830"), 0.25f), new Vector3(0, -1.05f, 0));
-                b.Scale = Vector3.One * 1.15f;
+                _bellRig = Glb(_bellPivot, "it_golden_bell", Vector3.Zero, 1f, "Clapper");
+                if (_bellRig is null)
+                {
+                    var b = Mi(_bellPivot, RallyItemArt.Bell, RallyItemArt.Vcol("bell", 0.22f, 0.95f, 0.4f, new Color("FFB830"), 0.25f), new Vector3(0, -1.05f, 0));
+                    b.Scale = Vector3.One * 1.15f;
+                }
                 _bellAura = Mi(_bell, new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 24, Rings = 12 }, RallyItemArt.Aura("bell", new Color(1f, 0.78f, 0.25f), 1.1f, 1.8f), new Vector3(0, 0.75f, 0));
                 _bellAura.Scale = new Vector3(1.8f, 1.5f, 2.1f);
             }
             Show(_bell, true);
             _bellPivot!.Rotation = new Vector3(0.15f * Mathf.Sin(t * 5.3f), t * 1.2f, 0.55f * Mathf.Sin(t * 7.5f));
+            _bellRig?.Pose("Clapper", new Basis(Vector3.Back, -0.7f * Mathf.Sin(t * 7.5f - 0.6f)));
             _bellAura!.Scale = new Vector3(1.8f, 1.5f, 2.1f) * (1f + 0.05f * Mathf.Sin(t * 15f));
             if (emit && age - _ringAt > 0.38)
             {
@@ -155,8 +179,11 @@ public sealed class RallyKartFx
             if (_star is null)
             {
                 _star = Group("Star");
-                var sm = Mi(_star, RallyItemArt.Star(0.75f, "FFD84A"), RallyItemArt.Vcol("starBig", 0.2f, 0.3f, 0f, new Color("FFC830"), 1.6f), new Vector3(0, 2.9f, 0));
-                sm.Name = "StarMesh";
+                if (Glb(_star, "it_star", new Vector3(0, 2.9f, 0)) is null)
+                {
+                    var sm = Mi(_star, RallyItemArt.Star(0.75f, "FFD84A"), RallyItemArt.Vcol("starBig", 0.2f, 0.3f, 0f, new Color("FFC830"), 1.6f), new Vector3(0, 2.9f, 0));
+                    sm.Name = "StarMesh";
+                }
                 _starAura = Mi(_star, new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 24, Rings = 12 }, RallyItemArt.Aura("star", new Color(1f, 0.92f, 0.55f), 1.3f, 1.6f), new Vector3(0, 0.75f, 0));
                 _starAura.Scale = new Vector3(1.8f, 1.5f, 2.2f);
             }
@@ -207,19 +234,24 @@ public sealed class RallyKartFx
             if (_pud is null)
             {
                 _pud = Group("Pudding");
-                Mi(_pud, RallyItemArt.Pudding, RallyItemArt.Vcol("pudding", 0.35f, 0f, 0.5f, new Color("F6E6B0"), 0.12f));
+                _pudScale = 1f;
+                if (Glb(_pud, "it_pudding", Vector3.Zero) is null)
+                {
+                    Mi(_pud, RallyItemArt.Pudding, RallyItemArt.Vcol("pudding", 0.35f, 0f, 0.5f, new Color("F6E6B0"), 0.12f));
+                    _pudScale = 1.45f;
+                }
                 _pudIn = 0;
             }
             if (!_pud.Visible)
             {
                 _pudIn = 0;
-                if (emit) for (int i = 0; i < 16; i++) { var d = _p.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.7f + 0.2f; _p.Emit(MgParticles.Shape.Dot, pos + up * 1.0f, vel + d * _p.Rand(2f, 5f), i % 3 == 0 ? new Color("F6E6B0") : new Color("4A2716"), _p.Rand(0.5f, 0.9f), 0.2f, 0.12f, 9f, 0.5f); }
+                if (emit) for (int i = 0; i < 16; i++) { var d = _p.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.7f + 0.2f; _p.Emit(MgParticles.Shape.Drop, pos + up * 1.0f, vel + d * _p.Rand(2f, 5f), i % 3 == 0 ? new Color("F6E6B0") : new Color("4A2716"), _p.Rand(0.5f, 0.9f), 0.2f, 0.12f, 9f, 0.5f); }
             }
             Show(_pud, true);
             _pudIn = Math.Min(1f, _pudIn + dt * 6f);
             float sq = _pudIn < 1f ? Mg.EaseOutBack(_pudIn) : 1f + 0.03f * Mathf.Sin(t * 6f);
             _pud.Position = new Vector3(0, _seat.Y + 0.42f, _seat.Z - 0.62f);
-            _pud.Scale = new Vector3(1.45f * sq, 1.45f * (2f - sq), 1.45f * sq);
+            _pud.Scale = new Vector3(_pudScale * sq, _pudScale * (2f - sq), _pudScale * sq);
             if (emit && age - _steamAt > 0.22)
             {
                 _steamAt = age;
@@ -269,7 +301,13 @@ public sealed class RallyKartFx
             if (_dizzy is null)
             {
                 _dizzy = Group("Dizzy");
-                for (int i = 0; i < 4; i++) Mi(_dizzy, RallyItemArt.Star(0.26f, "FFD24A"), RallyItemArt.Vcol("dizzyStar", 0.3f, 0.4f, 0f, new Color("FFC020"), 1.4f));
+                for (int i = 0; i < 4; i++)
+                {
+                    var holder = new Node3D();
+                    _dizzy.AddChild(holder);
+                    if (Glb(holder, RallyGlb.Exists("it_star_lod") ? "it_star_lod" : "it_star", Vector3.Zero, 0.36f) is null)
+                        Mi(holder, RallyItemArt.Star(0.26f, "FFD24A"), RallyItemArt.Vcol("dizzyStar", 0.3f, 0.4f, 0f, new Color("FFC020"), 1.4f));
+                }
             }
             Show(_dizzy, true);
             _dizzy.Position = new Vector3(0, _seat.Y + 1.2f, _seat.Z);
@@ -290,7 +328,7 @@ public sealed class RallyKartFx
             bool on = i < orbit;
             if (on)
             {
-                _orbit[i] ??= Mi(_root, PopProjectileLayer.SnowballMesh(0.34f), PopProjectileLayer.SnowballMaterial);
+                _orbit[i] ??= OrbitBall();
                 float a = t * 3.2f + i * Mathf.Tau / Math.Max(1, orbit);
                 _orbit[i]!.Position = new Vector3(Mathf.Sin(a) * 1.85f, 0.75f + 0.12f * Mathf.Sin(a * 2f), Mathf.Cos(a) * 2.05f);
                 _orbit[i]!.Rotation = new Vector3(t * 4f, a, 0);
@@ -305,7 +343,7 @@ public sealed class RallyKartFx
             _steamAt = age;
             var ex = _root.ToGlobal(_exhaust);
             var back = basis * new Vector3(0, 0, 1);
-            _p.Emit(MgParticles.Shape.Puff, ex + up * 0.15f, vel * 0.4f + back * 3f + up * 1.2f, _p.Rand(0, 1) < 0.5f ? new Color("A8704A") : new Color("FFF1DC"), 0.8f, 0.5f, 1.6f, -1.2f, 2f, 0, 0.9f);
+            _p.Emit(MgParticles.Shape.Smoke, ex + up * 0.15f, vel * 0.4f + back * 3f + up * 1.2f, _p.Rand(0, 1) < 0.5f ? new Color("A8704A") : new Color("FFF1DC"), 0.8f, 0.5f, 1.6f, -1.2f, 2f, 0, 0.9f);
             if (_p.Rand(0, 1) < 0.35f) _p.Emit(MgParticles.Shape.Dot, ex, vel * 0.5f + back * 4f + up * 2f, new Color("FFF8EC"), 0.5f, 0.16f, 0.14f, 8f, 0.5f);
         }
 
@@ -315,6 +353,14 @@ public sealed class RallyKartFx
             _flakeAt = age;
             _p.Emit(MgParticles.Shape.Star, pos + up * 0.8f, vel * 0.3f + _p.RandDir() * 1.5f, Mg.Gold, 0.5f, 0.32f, 0.06f, 2f, 1f, _p.Rand(-6, 6));
         }
+    }
+
+    private Node3D OrbitBall()
+    {
+        var n = new Node3D { Name = "OrbitBall" };
+        _root.AddChild(n);
+        if (Glb(n, "it_snowball", Vector3.Zero, 0.62f) is null) Mi(n, PopProjectileLayer.SnowballMesh(0.34f), PopProjectileLayer.SnowballMaterial);
+        return n;
     }
 
     private MeshInstance3D MakeFrostAura()
@@ -328,7 +374,7 @@ public sealed class RallyKartFx
     private Node3D MakeSprig()
     {
         var n = Group("Mistletoe");
-        Mi(n, RallyItemArt.Mistletoe, RallyItemArt.Vcol("mistletoe", 0.45f)).Scale = Vector3.One * 1.8f;
+        if (Glb(n, "it_mistletoe", new Vector3(0, 0.5f, 0)) is null) Mi(n, RallyItemArt.Mistletoe, RallyItemArt.Vcol("mistletoe", 0.45f)).Scale = Vector3.One * 1.8f;
         Mi(n, new SphereMesh { Radius = 0.6f, Height = 1.2f, RadialSegments = 14, Rings = 7 }, RallyItemArt.Aura("sprig", new Color(0.6f, 1f, 0.45f), 0.8f, 1.6f));
         return n;
     }

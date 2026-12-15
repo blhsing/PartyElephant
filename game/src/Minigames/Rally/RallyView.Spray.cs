@@ -10,6 +10,8 @@ public partial class RallyView
     private RallySprayFx? _spray;
     private readonly List<K> _sprayOrder = new();
     private const float SprayRange = 80f;
+    /// <summary>The longest step (m) between two rut points laid as one strip: a longer one (the kart was out of range, flew, respawned) starts the rut afresh.</summary>
+    private const float RutMaxGap = 4f;
 
     private static readonly Color PowderCol = new("F4F9FF"), SlushCol = new("A9B6C4"), DustCol = new("B9B3A8"), MudCol = new("3E2B1D"), MudPuff = new("6B5037"), GlitterCol = new("E6F7FF");
     private static readonly Color SnowRut = new("6B80A3"), MudRut = new("3D2A1A");
@@ -49,6 +51,7 @@ public partial class RallyView
         {
             k.CamDist = k.Has ? CamDist(k.Pos) : 999f;
             if (k.Has && k.CamDist < SprayRange) _sprayOrder.Add(k);
+            else k.RutHasW[0] = k.RutHasW[1] = false;         // out of range: its next rut starts afresh (not a strip from where it left)
         }
         _sprayOrder.Sort((a, b) => a.CamDist.CompareTo(b.CamDist));          // the nearest karts get the budget first
         var up = Vector3.Up;
@@ -57,7 +60,7 @@ public partial class RallyView
             bool air = k.State == 2;
             bool landed = k.PrevState == 2 && !air;
             k.PrevState = k.State;
-            if (k.State is 3 or 4 or 6) { k.RutHas = false; continue; }
+            if (k.State is 3 or 4 or 6) { k.RutHasW[0] = k.RutHasW[1] = false; continue; }
             float sp = k.Speed;
             float lod = k.CamDist < 40 ? 1f : k.CamDist < 60 ? 0.6f : 0.3f;
             var surf = k.Surf;
@@ -72,10 +75,12 @@ public partial class RallyView
             var back = -k.Fwd;
             var slideOut = k.Slip > 0 ? -right : right;                       // thrown to the outside of the slide
             var baseCol = surf == RallySurface.Slush ? SlushCol : PowderCol;
+            int rear = 0;                                                     // the rut of each rear wheel: 0 and 1 in wheel order
             for (int w = 0; w < 4; w++)
             {
                 bool front = WheelFront(k, w);
                 bool driven = !front;
+                int ri = driven ? Math.Min(rear++, 1) : -1;
                 if (front && !drift) continue;
                 var hub = k.Root.ToGlobal(WheelLocal(k, w) + new Vector3(0, -WheelRadius(k, w) + 0.06f, 0));
                 if (!air)
@@ -128,13 +133,13 @@ public partial class RallyView
                     }
                 }
                 // ruts: two strips behind the rear wheels, laid every 1.6 m while the tyres are in snow or mud
-                if (driven && !air && (snowy || mud > 0) && sp > 3f && k.CamDist < 90f)
+                if (!driven) continue;                                        // (a front wheel spraying in a drift lays no rut, and leaves the rear ruts alone)
+                if (!air && (snowy || mud > 0) && sp > 3f && k.CamDist < 90f)
                 {
-                    int ri = w % 2;
                     var p = k.Root.ToGlobal(new Vector3(WheelLocal(k, w).X, 0.0f, WheelLocal(k, w).Z)) + up * 0.035f;
-
-                    if (!k.RutHasW[ri]) { k.RutLast[ri] = p; k.RutHasW[ri] = true; }
-                    else if ((p - k.RutLast[ri]).Length() >= 1.5f)
+                    float gap = (p - k.RutLast[ri]).Length();
+                    if (!k.RutHasW[ri] || gap > RutMaxGap) { k.RutLast[ri] = p; k.RutHasW[ri] = true; }     // a jump, a teleport or a stale point: no strip across it
+                    else if (gap >= 1.5f)
                     {
                         float life = surf switch { RallySurface.DeepSnow => 16f, RallySurface.Snow => 11f, RallySurface.Verge => 12f, RallySurface.Mud => 18f, _ => 8f };
                         float depth = surf switch { RallySurface.DeepSnow => 1f, RallySurface.Snow => 0.8f, RallySurface.Verge => 0.9f, RallySurface.Mud => 1f, _ => 0.7f };
@@ -142,7 +147,7 @@ public partial class RallyView
                         k.RutLast[ri] = p;
                     }
                 }
-                else k.RutHasW[w % 2] = false;
+                else k.RutHasW[ri] = false;
             }
             // landing: a ring of powder / dust thrown out from the kart
             if (landed && sp > 6f && k.CamDist < 60f)

@@ -40,7 +40,7 @@ export function buildElement(m, e, index) {
   rt.speed = v('speed', kind === 'snowballCannon' ? 16 : 6);
   rt.cross = v('cross', 0);
   rt.down = v('down', 0.6); rt.open = v('open', 0.35); rt.warn = v('warn', kind === 'icicle' ? 1.2 : 1);
-  rt.life = v('life', 1.6); rt.respawn = v('respawn', 8);
+  rt.life = v('life', 1.6); rt.respawn = v('respawn', 1);   // gift box: JingleRally.GiftRespawnSeconds
   rt.strength = v('boost', kind === 'launchPad' ? 0.5 : 0.9);
   rt.seconds = v('boostSec', kind === 'boostRing' ? 1.2 : 0.8);
   rt.vy = v('vy', 10); rt.height = v('height', 3); rt.clear = v('clear', 1.6);

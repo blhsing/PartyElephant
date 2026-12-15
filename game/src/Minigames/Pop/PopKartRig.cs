@@ -423,7 +423,7 @@ public sealed class PopKartRig
         // shield bubble
         if (p.Shield && alive)
         {
-            _shield ??= MakeAura("Shield", 1.75f, new Color(0.45f, 0.85f, 1f), 0.9f);
+            _shield ??= MakeShield() ?? MakeAura("Shield", 1.75f, new Color(0.45f, 0.85f, 1f), 0.9f);
             if (!_prevShield) { _shieldIn = 0f; Burst(pos0 + Vector3.Up * (h + 0.1f), new Color("9FE0FF"), new Color("E6F8FF"), 4.8f); }
             _shield.Visible = true; _shield.Position = new Vector3(0, h + 0.1f, 0);
             _shield.Scale = Vector3.One * Pop(ref _shieldIn) * (1f + 0.025f * Mathf.Sin((float)age * 5f));
@@ -475,6 +475,7 @@ public sealed class PopKartRig
         }
         else if (_flame is not null) _flame.Visible = false;
         UpdateFxBits(p.Fx, alive, age, dt);
+        UpdateKey(p, grem, age);
         // the carry-back balloon (state 4)
         if (p.State == 4)
         {
@@ -514,6 +515,16 @@ public sealed class PopKartRig
         {
             _sootSmokeAt = age;
             KartFireSmoke.Of(Fx.Particles).Damage(pos + Vector3.Up * 1.1f + Root.GlobalBasis.X * Fx.Particles.Rand(-0.6f, 0.6f), Vector3.Up * 0.4f);
+            if (_soot is not null && _soot.Mesh is null)
+            {
+                // Pop's soot has no shell: three staggered puffs curl up round the top of the kart instead (astra's direction), the kart stays in view
+                float a = (float)age * 2.3f;
+                for (int i = 1; i < 3; i++)
+                {
+                    var d = new Vector3(Mathf.Sin(a + i * 2.1f), 0, Mathf.Cos(a + i * 2.1f));
+                    KartFireSmoke.Of(Fx.Particles).Damage(pos + Vector3.Up * (1.4f + 0.3f * i) + d * 1.1f, Vector3.Up * 0.6f + d * 0.3f);
+                }
+            }
         }
         UpdateMark(fx, alive, t);
         bool magnet = alive && (fx & 1) != 0;
@@ -544,9 +555,23 @@ public sealed class PopKartRig
             float k = Mathf.Clamp((float)(age - _spareAt) / 3f, 0f, 1f);     // the sim blows it up over 3 s
             _spare.Visible = true;
             _spare.Position = new Vector3(0.5f, 1.3f + 0.5f * k, 0.2f);
+            // astra's brass hand pump on the deck beside it, its piston working
+            if (_pump is null && GlbProp.Exists("pop_balloon_pump"))
+            {
+                _pump = new Node3D { Name = "Pump", Position = new Vector3(0.62f, 0.55f, 0.35f), Scale = Vector3.One * 1.4f };
+                Root.AddChild(_pump);
+                PopItemArt.Part(_pump, "pop_balloon_pump", "Barrel", Layer);
+                _piston = PopItemArt.Part(_pump, "pop_balloon_pump", "Piston", Layer);
+                _pistonRest = _piston?.Position ?? Vector3.Zero;
+            }
+            if (_pump is not null)
+            {
+                _pump.Visible = true;
+                if (_piston is not null) _piston.Position = _pistonRest + Vector3.Up * 0.07f * (1f + Mathf.Sin(t * 9f));
+            }
             _spare.Scale = Vector3.One * BalloonScale * (0.25f + 0.8f * k) * (1f + 0.05f * Mathf.Sin(t * 9f));
         }
-        else { _spareAt = -1; if (_spare is not null) _spare.Visible = false; }
+        else { _spareAt = -1; if (_spare is not null) _spare.Visible = false; if (_pump is not null) _pump.Visible = false; }
 
         bool love = alive && (fx & 4) != 0;
         if (love)
@@ -572,8 +597,39 @@ public sealed class PopKartRig
         else if (_soot is not null) _soot.Visible = false;
     }
 
+    private Node3D? _pump, _piston, _key;
+    private Vector3 _pistonRest;
+    private double _keyUntil = -1, _keyAt = -1;
+
+    /// <summary>The Wind-Up Key was used by this kart: its big brass key shows over the kart for a moment (also in replays of the moment).</summary>
+    public void ShowWindKey(double now, double seconds = 1.8) { _keyAt = now; _keyUntil = now + seconds; }
+
+    /// <summary>astra's brass wind-up key (pop_windup_key), turning: over a gremlin that is wound down (state 9), and over the kart that used the
+    /// Wind-Up Key (<see cref="ShowWindKey"/>), spinning in fast.</summary>
+    private void UpdateKey(in PopKartPose p, bool grem, double age)
+    {
+        bool wound = p.State == 9, used = age < _keyUntil && p.State is 0 or 1 or 2;
+        if (!wound && !used) { if (_key is not null) _key.Visible = false; return; }
+        if (_key is null)
+        {
+            if (GlbProp.Load("pop_windup_key") is not { } g) return;
+            _key = new Node3D { Name = "WindKey" };
+            Root.AddChild(_key);
+            var mi = new MeshInstance3D { Mesh = g.Mesh, Basis = PopItemArt.Turn, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            _key.AddChild(mi);
+            SetLayers(mi, Layer);
+        }
+        float t = (float)age;
+        _key.Visible = true;
+        // a wound-down gremlin carries a smaller key in its back, turning slowly as it runs down; the user's key floats over the balloons
+        _key.Position = wound ? new Vector3(0, 1.05f, 0.35f) : new Vector3(0, 4.3f + 0.08f * Mathf.Sin(t * 3f), 0.2f);
+        _key.Scale = Vector3.One * (wound ? 0.75f : 1.1f * Math.Max(0.01f, Mg.EaseOutBack(Mathf.Clamp((float)(age - _keyAt) / 0.3f, 0f, 1f))));
+        _key.Rotation = wound ? new Vector3(Mathf.Pi / 2, 0, t * 1.2f) : new Vector3(0, t * 6f, 0);
+    }
+
     private MeshInstance3D MakeSprig()
     {
+        if (ArtPiece("pop_mistletoe", "Mistletoe", 1.15f) is { } art) return art;
         // mistletoe: a bunch of pale green leaf pairs with white berries, tied with a red ribbon bow on top
         var m = new MgMesh();
         var leaf = new Color("6E9E3A"); var leaf2 = new Color("8DB84E"); var berry = new Color("F4F1E4"); var ribbon = new Color("C8202E");
@@ -595,6 +651,9 @@ public sealed class PopKartRig
 
     private MeshInstance3D MakeRing(string name, Color c)
     {
+        // astra's rendered pull ring (holly sprigs on a green ring), sized so its ring sits at radius 1 like the torus
+        if (PopFxArt.Decal("pop_pull_ring") is { } dm)
+            return Add(new MeshInstance3D { Name = name, Mesh = new PlaneMesh { Size = Vector2.One * (2f / PopFxArt.DecalRing) }, MaterialOverride = dm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         var mat = (ShaderMaterial)Shared("pullRing", () =>
         {
             var sh = new Shader { Code = """
@@ -660,7 +719,16 @@ public sealed class PopKartRig
         _mark.Visible = true;
         _mark.Position = new Vector3(0, 0.1f, 0);
         _mark.Scale = new Vector3(4.6f, 1f, 4.6f) * (1f + 0.05f * Mathf.Sin(t * 7f));
-        _mark.SetInstanceShaderParameter("tint", col.SrgbToLinear());
+        string decal = (fx & KartTowed) != 0 ? "pop_mark_tow" : (fx & 4) != 0 ? "pop_mark_hug" : "pop_mark_soot";
+        if (PopFxArt.Decal(decal) is { } dm)
+        {
+            // astra's rendered marks (gold hooks, pink hearts, soot smudges on a ring), turning slowly; the quad is wider so the ring keeps its 2.3 m
+            if (_mark.MaterialOverride != dm) _mark.MaterialOverride = dm;
+            _mark.Scale = new Vector3(4.6f, 1f, 4.6f) / PopFxArt.DecalRing * (1f + 0.04f * Mathf.Sin(t * 5f));
+            _mark.SetInstanceShaderParameter("spin", t * 0.6f);
+            _mark.SetInstanceShaderParameter("fade", 1f);
+        }
+        else _mark.SetInstanceShaderParameter("tint", col.SrgbToLinear());
     }
 
     private MeshInstance3D MakeMark()
@@ -691,8 +759,50 @@ public sealed class PopKartRig
     }
 
     /// <summary>Group Hug hearts and the soot cloud: the shared talent pieces (KartTalentFx), on this rig's layer.</summary>
-    private MeshInstance3D MakeHearts() => Add(KartTalentFx.Hearts());
-    private MeshInstance3D MakeSoot() => Add(KartTalentFx.Soot());
+    private MeshInstance3D MakeHearts()
+    {
+        // three of astra's velvet hearts circling the kart, facing out (Pop's own; the shared KartTalentFx.Hearts stays Rally's)
+        if (GlbProp.Load("pop_heart") is not { } g) return Add(KartTalentFx.Hearts());
+        var holder = Add(new MeshInstance3D { Name = "Hearts", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        for (int i = 0; i < 3; i++)
+        {
+            float a = i * Mathf.Tau / 3;
+            var h = new MeshInstance3D { Mesh = g.Mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = new Vector3(Mathf.Sin(a) * 0.8f, 0.1f * i, Mathf.Cos(a) * 0.8f) };
+            h.Basis = new Basis(Vector3.Up, a) * PopItemArt.Turn.Scaled(Vector3.One * 1.1f);
+            holder.AddChild(h);
+            SetLayers(h, Layer);
+        }
+        return holder;
+    }
+
+    /// <summary>The soot over a sooted kart: Pop draws no shell (the kart stays in full view); the smoke flipbook puffs (UpdateFxBits) carry it.
+    /// Without the Pop art the shared KartTalentFx cloud is used.</summary>
+    private MeshInstance3D MakeSoot() => PopItemArt.Has("pop_heart") ? Add(new MeshInstance3D { Name = "Soot" }) : Add(KartTalentFx.Soot());
+
+    /// <summary>One of astra's textured status models (PopItemArt) as a mesh node on this rig, turned to face -Z; null when it is missing.</summary>
+    private MeshInstance3D? ArtPiece(string stem, string name, float scale)
+    {
+        if (GlbProp.Load(stem) is not { } g) return null;
+        var mi = Add(new MeshInstance3D { Name = name, Mesh = g.Mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        mi.SetMeta("art_basis", PopItemArt.Turn.Scaled(Vector3.One * scale));
+        mi.Basis = PopItemArt.Turn.Scaled(Vector3.One * scale);
+        return mi;
+    }
+
+    /// <summary>The Bauble Shield as astra's glass bauble: the etched glass shell (pop_bauble_shield) round the kart and the gold crown and hook on
+    /// its top (pop_bauble_cap, origin at the shell's north pole). Null without the art.</summary>
+    private MeshInstance3D? MakeShield()
+    {
+        if (PopFxArt.Shield() is not { } mat) return null;
+        var mi = Add(new MeshInstance3D { Name = "Shield", Mesh = new SphereMesh { Radius = 1.75f, Height = 3.5f, RadialSegments = 32, Rings = 16 }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        if (GlbProp.Load("pop_bauble_cap") is { } cap)
+        {
+            var c = new MeshInstance3D { Name = "Cap", Mesh = cap.Mesh, Position = new Vector3(0, 1.75f, 0), Basis = PopItemArt.Turn, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            mi.AddChild(c);
+            SetLayers(c, Layer);
+        }
+        return mi;
+    }
 
     private MeshInstance3D Add(MeshInstance3D m) { Root.AddChild(m); SetLayers(m, Layer); return m; }
 
@@ -705,6 +815,7 @@ public sealed class PopKartRig
 
     private MeshInstance3D MakeStar()
     {
+        if (ArtPiece("pop_mirror_star", "MirrorStar", 1f) is { } art) return art;
         var m = new MgMesh();
         m.Star(0.5f, 0.22f, 0.12f, Vector3.Zero, new Color("EAF2FA"), 5);      // upright (it spins about Y): lying flat it was a sliver from the chase cameras
         var mat = (StandardMaterial3D)Shared("mirrorStar", () => new StandardMaterial3D { VertexColorUseAsAlbedo = true, Metallic = 1f, Roughness = 0.08f, EmissionEnabled = true, Emission = new Color("9FD6FF"), EmissionEnergyMultiplier = 0.9f });
@@ -714,6 +825,7 @@ public sealed class PopKartRig
 
     private MeshInstance3D MakeHolly()
     {
+        if (ArtPiece("pop_holly_wreath", "Holly", 1f) is { } art) return art;
         var m = new MgMesh();
         m.Torus(0.1f, 1.35f, Vector3.Zero, new Color("1E7A3C"), null, 28, 10);
         for (int i = 0; i < 9; i++)
@@ -728,7 +840,9 @@ public sealed class PopKartRig
 
     private MeshInstance3D MakeSnowball()
     {
-        // the same packed-snow ball as the thrown ones (relief, no blown-out white, dissolves near the camera)
+        // the same packed-snow ball as the thrown ones (astra's textured pop_snowball, 0.3 m), else the procedural one (relief, dissolves near the camera)
+        if (GlbProp.Load("pop_snowball") is { } g)
+            return Add(new MeshInstance3D { Name = "Orbit", Mesh = g.Mesh, Scale = Vector3.One * (0.3f / Math.Max(0.1f, g.Bounds.Size.Y * 0.5f)), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         return Add(new MeshInstance3D { Name = "Orbit", Mesh = PopProjectileLayer.SnowballMesh(0.3f), MaterialOverride = PopProjectileLayer.SnowballMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 

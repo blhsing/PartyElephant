@@ -593,7 +593,7 @@ public sealed partial class RallyTrackScene
         float baseY = centre.Y + 0.08f - bottom;
         node.Position = new Vector3(centre.X, baseY, centre.Z);
         int idx = e.Index;
-        var slot = new GiftSlot { C = centre, Respawn = e.Data.V("respawn", 8f) };
+        var slot = new GiftSlot { C = centre, Respawn = e.Data.V("respawn", JingleRally.GiftRespawnSeconds) };
         _gifts.Add(slot);
         _elementUpdaters.Add(t =>
         {

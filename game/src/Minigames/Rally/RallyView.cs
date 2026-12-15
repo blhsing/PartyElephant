@@ -40,7 +40,6 @@ public partial class RallyView : MgView
         public bool SkSeen;
         public readonly bool[] SkHasW = new bool[4];
         public readonly Vector3[] SkLast = new Vector3[4];
-        public bool RutHas;
         public readonly bool[] RutHasW = new bool[2];
         public readonly Vector3[] RutLast = new Vector3[2];
         public readonly float[] Acc = new float[4], AccD = new float[4], AccG = new float[4], AccM = new float[4];
@@ -56,6 +55,10 @@ public partial class RallyView : MgView
         public int Seg = -1;
         public float RelS;
         public double DustAt, SparkAt, FlameAt;
+        /// <summary>What fired the current boost (the look of its flames, streaks and burst), when, and the emitters' clocks.</summary>
+        public RallyBoostFx.Src BoostSrc;
+        public double BoostSrcAt = -10, StreakAt, SprayAt, BoostOnAt = -10, BoostOffAt = -10;
+        public bool WasBoost;
         public RallyKartModel Model = null!;
         public float FinishTime;
         public bool WrongWay;
@@ -71,6 +74,7 @@ public partial class RallyView : MgView
         public readonly PartyElephant.Game.Highlights.HeadingFollower Head = new();
         public bool Placed;
         public TagLayer Tags = null!;
+        public RallySpeedLines? Lines;
     }
 
     private sealed class TagLayer
@@ -159,9 +163,12 @@ public partial class RallyView : MgView
     {
         KartSeeThrough.Clear();
         KartSeeThrough.Register(Fx);
+        Fx.UseAtlas();       // the Blender-rendered sprites (snow volumes, real sparkles, feathers, chips...) for every rally effect
         Mg.Music("rally");
         int humans = Participants.Count(p => !p.IsBot);
-        _split = Session.Settings.RallySplitScreen && humans is >= 1 and <= 4;
+        int splitBots = Math.Clamp(Args.Int("rally-split-bots") ?? 0, 0, 4);       // dev: split-screen cells that follow bots (the chase-camera look in autoplay)
+        if (splitBots > 0) humans = splitBots;
+        _split = (Session.Settings.RallySplitScreen || splitBots > 0) && humans is >= 1 and <= 4;
         _world = new Node3D { Name = "RallyWorld" };
         _sky = Mg.SkyDome(1400, Mg.Mat("mg_sky", ("horizon", -0.08f), ("aurora", 0f), ("stars", 0f)));
         _world.AddChild(_sky);
@@ -188,6 +195,7 @@ public partial class RallyView : MgView
         _wipe.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         Hud2D.AddChild(_wipe);
         _bcastTags = new TagLayer { Parent = Hud2D, Cam = _cam };
+        if (!_split) _bcastLines = LinesUnder(Hud2D, _hud);
         _world.AddChild(Fx);
         _cPos = new Vector3(0, 40, 60);
         _cLook = Vector3.Zero;
@@ -293,7 +301,7 @@ public partial class RallyView : MgView
 
     private void BuildCells(RallyFrame f)
     {
-        var humans = _list.Where(k => k.Human).Take(4).ToList();
+        var humans = Args.Int("rally-split-bots") is > 0 and var sb ? _list.Take(Math.Min(4, sb)).ToList() : _list.Where(k => k.Human).Take(4).ToList();
         for (int i = 0; i < humans.Count; i++)
         {
             var cam = new Camera3D { Name = "Cam" + i, Fov = 62, Near = 0.4f, Far = 3200 };
@@ -302,7 +310,7 @@ public partial class RallyView : MgView
             var hud = new RallyCellHud { PlayerName = humans[i].Name, Seat = humans[i].Seat, Laps = f.Laps };
             _grid.CellOverlay(i).AddChild(hud);
             var layer = new TagLayer { Parent = _grid.CellOverlay(i), Cam = cam };
-            _cells.Add(new Cell { Kart = humans[i], Cam = cam, Hud = hud, Tags = layer });
+            _cells.Add(new Cell { Kart = humans[i], Cam = cam, Hud = hud, Tags = layer, Lines = LinesUnder(_grid.CellOverlay(i), hud) });
         }
     }
 
@@ -344,6 +352,7 @@ public partial class RallyView : MgView
         HlOnEvent(e, f);
         ItemsOnEvent(e, f);
         LooseOnEvent(e);
+        BoostOnEvent(e);
         var k = Find(e.P);
         var up = Vector3.Up;
         float v = e.V ?? 0;
@@ -509,6 +518,7 @@ public partial class RallyView : MgView
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);
         _perf?.Tick(dt);
         UpdateEffects();
+        BoostStep(dt);
         ItemsDraw(dt);             // items, item effects on the karts, their replays (RallyView.Items.cs)
         UpdateTalents(dt);
         UpdateSpray(dt);
@@ -838,6 +848,7 @@ public partial class RallyView : MgView
                 break;
             }
         }
+        LeaderCamHold(started);
         GuardOverride(dt, hlNow, ref pos, ref look, ref fov, ref posRate, ref lookRate, ref label, ref cut);
         SpStage(0, pos);
         ClearMoved = false;
@@ -894,7 +905,8 @@ public partial class RallyView : MgView
         _cEye = eye; _cAim = lookOut;
         var shake = ShakeOffset((eye - lookOut).Length(), _cFov);
         if (!OldCam) { shake *= 0.2f; if (shake.Length() > 0.03f) shake = shake.Normalized() * 0.03f; }       // a few centimetres at most
-        _cam.Fov = _cFov;
+        _cam.Fov = _cFov + BroadcastBoostPunch(hlNow, eye);
+        BroadcastLines(hlNow, eye);
         _cam.LookAtFromPosition(eye, lookOut, up);
         SpikeCheck(hlNow, cut, dt, pos, ClearMoved);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
@@ -943,7 +955,8 @@ public partial class RallyView : MgView
             else { c.Pos = wantPos; c.Look = wantLook; }
             if (fall) c.Recover = 0.8f;       // after a fall the camera glides back onto its mount instead of snapping
             var p = c.Pos; p.Y = Math.Max(p.Y, (_scene?.GroundY ?? 0) + 1.2f);
-            c.Cam.Fov = 62 + Mathf.Clamp(k.Speed - 18, 0, 14) * 0.6f + (k.Boost ? 6 : 0);
+            c.Cam.Fov = 62 + Mathf.Clamp(k.Speed - 18, 0, 14) * 0.6f + BoostPunch(k);
+            if (c.Lines is { } cl) DriveLines(cl, k, 1f);
             c.Cam.LookAtFromPosition(_santa?.KeepOut(p) ?? p, c.Look, up);
             var h = c.Hud;
             h.Place = k.Place; h.Total = _list.Count(x => x.State != 6); h.Lap = k.Lap; h.Laps = _cur?.Laps ?? 3; h.State = k.State; h.Speed = k.Speed;
@@ -975,8 +988,9 @@ public partial class RallyView : MgView
                         Fx.Rand(0.25f, 0.45f), 0.26f + 0.06f * tier, 0.05f, 7f, 1f, Fx.Rand(-6, 6));
                 if (Fx.Rand(0, 1) < 0.35f + 0.15f * tier) KartFireSmoke.Of(Fx).Tyre(k.Pos + back * 1.0f + rs * (Fx.Rand(0, 1) < 0.5f ? -0.8f : 0.8f), k.Fwd * k.Speed * 0.35f + back * 1.5f, 0.4f + 0.2f * tier);
             }
-            // boost flame
-            if (k.Boost && now - k.FlameAt > 0.03)
+            if (BoostDraw(k, now)) { }
+            // boost flame (the plain sprite when the rendered boost sheet is missing)
+            else if (k.Boost && now - k.FlameAt > 0.03)
             {
                 k.FlameAt = now;
                 var back = -k.Fwd;

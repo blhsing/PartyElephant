@@ -24,6 +24,8 @@ public sealed partial class RallyItemsLayer : Node3D
         public bool Active, Used;
         public double TrailAt, MarkAt, Born;
         public Node3D[] Parts = [];
+        /// <summary>The Blender model (null: the code-built stand-in in <see cref="Parts"/>).</summary>
+        public RallyItemArt.Rig? Rig;
     }
 
     private readonly Dictionary<int, List<Slot>> _pools = new();
@@ -51,6 +53,7 @@ public sealed partial class RallyItemsLayer : Node3D
         P = new MgParticles(particles) { Layers = layer };
         KartSeeThrough.Register(P);
         PopFx.NearFade(P);
+        P.UseAtlas();
         AddChild(P);
     }
 
@@ -85,6 +88,7 @@ public sealed partial class RallyItemsLayer : Node3D
     {
         var s = new Slot { Ty = ty, Owner = owner, Node = new Node3D { Name = "Item" + ty, Visible = false } };
         _root.AddChild(s.Node);
+        if (BuildModel(s, ty)) { AddToPool(s); return s; }
         switch (ty)
         {
             case RallyItems.PjSnowball:
@@ -174,9 +178,44 @@ public sealed partial class RallyItemsLayer : Node3D
             }
             default: Mi(s.Node, new SphereMesh { Radius = 0.4f, Height = 0.8f }, RallyItemArt.Vcol("unknown")); break;
         }
-        if (!_pools.TryGetValue(ty, out var list)) _pools[ty] = list = new List<Slot>();
-        list.Add(s);
+        AddToPool(s);
         return s;
+    }
+
+    private void AddToPool(Slot s)
+    {
+        if (!_pools.TryGetValue(s.Ty, out var list)) _pools[s.Ty] = list = new List<Slot>();
+        list.Add(s);
+    }
+
+    /// <summary>The Blender model of an item (assets-src/rally/it_*.py), at its drawn size; false when its glb is missing (the code-built
+    /// stand-in is used). The animation code finds the model in <see cref="Slot.Rig"/> and its spinning holder in <see cref="Slot.Parts"/>[0].</summary>
+    private bool BuildModel(Slot s, int ty)
+    {
+        string? glb = ty switch
+        {
+            RallyItems.PjSnowball => "it_snowball", RallyItems.PjCurling => "it_curling_stone", RallyItems.PjRobin => "it_robin", RallyItems.PjOwl => "it_snow_owl",
+            RallyItems.PjCandyCane => "it_candy_cane", RallyItems.PjJack => "it_jack_box", RallyItems.PjPrank => "it_prank_face", _ => null,
+        };
+        if (glb is null || !RallyGlb.Exists(glb)) return false;
+        var holder = new Node3D { Name = "Holder" };
+        s.Node.AddChild(holder);
+        string[] parts = ty switch
+        {
+            RallyItems.PjRobin or RallyItems.PjOwl => ["WingL", "WingR"],
+            RallyItems.PjJack => ["Lid", "Crank", "Spring", "Head"],
+            _ => [],
+        };
+        if (ty == RallyItems.PjPrank)
+        {
+            s.Style = Math.Abs(s.Owner) % 7;
+            Mi(holder, RallyProps.Get("rally_itembox_" + s.Style).Near, null, null, true);
+        }
+        var rig = RallyItemArt.Model(holder, glb, _layer, ty != RallyItems.PjPrank, parts);
+        if (rig is null) { holder.QueueFree(); return false; }
+        s.Rig = rig;
+        s.Parts = [holder];
+        return true;
     }
 
     // ------------------------------------------------------------------ per frame
@@ -277,12 +316,13 @@ public sealed partial class RallyItemsLayer : Node3D
                 float flap = Mathf.Sin(t * 26f + s.Phase) * 0.95f;
                 n.Position = pos + up * (Mathf.Sin(t * 13f + s.Phase) * 0.08f);
                 n.Basis = new Basis(up, -yaw);
-                if (s.Parts.Length == 2) { s.Parts[0].Rotation = new Vector3(0, 0, -flap); s.Parts[1].Rotation = new Vector3(0, 0, flap); }
+                if (s.Rig is { } rr) { rr.Pose("WingL", new Basis(Vector3.Back, flap)); rr.Pose("WingR", new Basis(Vector3.Back, -flap)); }
+                else if (s.Parts.Length == 2) { s.Parts[0].Rotation = new Vector3(0, 0, -flap); s.Parts[1].Rotation = new Vector3(0, 0, flap); }
                 if (fx && s.TrailAt < age - 0.045)
                 {
                     s.TrailAt = age;
                     P.Emit(MgParticles.Shape.Sparkle, pos, Vector3.Zero, new Color("FF7A5A"), 0.35f, 0.45f, 0.05f);
-                    if (_rng.Randf() < 0.3f) P.Emit(MgParticles.Shape.Confetti, pos, new Vector3(_rng.RandfRange(-1, 1), 0.5f, _rng.RandfRange(-1, 1)), new Color("B4442E"), 0.9f, 0.16f, 0.12f, 2f, 2f, _rng.RandfRange(-8, 8));
+                    if (_rng.Randf() < 0.3f) P.Emit(MgParticles.Shape.Feather, pos, new Vector3(_rng.RandfRange(-1, 1), 0.5f, _rng.RandfRange(-1, 1)), new Color("B4442E"), 0.9f, 0.16f, 0.12f, 2f, 2f, _rng.RandfRange(-8, 8));
                 }
                 if (fx) TargetRing(s, age, new Color("FF4A3A"), 0.3, 3.2f);
                 break;
@@ -296,7 +336,12 @@ public sealed partial class RallyItemsLayer : Node3D
                 float beat = diving ? -0.7f : Mathf.Sin(t * 6.5f + s.Phase) * 0.55f + 0.1f;
                 n.Position = pos + up * (diving ? 0 : Mathf.Sin(t * 6.5f + s.Phase - 1f) * 0.12f);
                 n.Basis = new Basis(up, -yaw) * new Basis(Vector3.Right, s.Pitch) * new Basis(Vector3.Back, Mathf.Sin(t * 1.3f) * 0.12f);
-                if (s.Parts.Length >= 2) { s.Parts[0].Rotation = new Vector3(0, diving ? 0.5f : 0, -beat); s.Parts[1].Rotation = new Vector3(0, diving ? -0.5f : 0, beat); }
+                if (s.Rig is { } ro)
+                {
+                    ro.Pose("WingL", new Basis(Vector3.Up, diving ? -0.5f : 0) * new Basis(Vector3.Back, beat));
+                    ro.Pose("WingR", new Basis(Vector3.Up, diving ? 0.5f : 0) * new Basis(Vector3.Back, -beat));
+                }
+                else if (s.Parts.Length >= 2) { s.Parts[0].Rotation = new Vector3(0, diving ? 0.5f : 0, -beat); s.Parts[1].Rotation = new Vector3(0, diving ? -0.5f : 0, beat); }
                 if (fx && s.TrailAt < age - 0.03)
                 {
                     s.TrailAt = age;
@@ -304,7 +349,7 @@ public sealed partial class RallyItemsLayer : Node3D
                     foreach (float sd in new[] { -1f, 1f })
                         P.Emit(MgParticles.Shape.Puff, pos + side * sd * 2f, up * 0.2f, new Color("E8F4FF"), 0.6f, 0.25f, 0.8f, -0.2f, 1.5f, 0, 0.55f);
                     P.Emit(MgParticles.Shape.Flake, pos + new Vector3(_rng.RandfRange(-1.5f, 1.5f), 0, _rng.RandfRange(-1.5f, 1.5f)), up * -0.6f, Colors.White, 1.0f, 0.24f, 0.14f, 0.6f, 1f, _rng.RandfRange(-4, 4));
-                    if (_rng.Randf() < 0.25f) P.Emit(MgParticles.Shape.Confetti, pos, new Vector3(_rng.RandfRange(-1, 1), 0.3f, _rng.RandfRange(-1, 1)), new Color("F4F6F8"), 1.2f, 0.22f, 0.16f, 1.5f, 2f, _rng.RandfRange(-6, 6));
+                    if (_rng.Randf() < 0.25f) P.Emit(MgParticles.Shape.Feather, pos, new Vector3(_rng.RandfRange(-1, 1), 0.3f, _rng.RandfRange(-1, 1)), new Color("F4F6F8"), 1.2f, 0.22f, 0.16f, 1.5f, 2f, _rng.RandfRange(-6, 6));
                 }
                 if (fx) TargetRing(s, age, new Color("7FD0FF"), 0.25, 5.5f);
                 break;
@@ -362,7 +407,20 @@ public sealed partial class RallyItemsLayer : Node3D
                 float pop = Mg.EaseOutBack(Mathf.Min(1f, (float)(age - s.Born) * 4f));
                 n.Scale = Vector3.One * pop * (0.4f + 0.6f * fadeEnd);
                 float bob = 0.5f + 0.5f * Mathf.Sin(t * 4f + s.Phase);
-                if (s.Parts.Length > 0) { s.Parts[0].Scale = new Vector3(1, Mathf.Max(0.05f, 0.3f + bob * 0.7f), 1); s.Parts[0].Rotation = new Vector3(0, Mathf.Sin(t * 3f) * 0.4f, Mathf.Sin(t * 5f) * 0.12f); }
+                if (s.Rig is { } rj)
+                {
+                    // the lid flies open, the jester rides the spring up and down, the crank keeps turning
+                    float k = 0.3f + bob * 0.7f, open = Mathf.Min(1f, (float)(age - s.Born) * 5f);
+                    rj.Pose("Lid", new Basis(Vector3.Right, -1.9f * open));
+                    rj.Pose("Crank", new Basis(Vector3.Right, t * 7f));
+                    rj.Scale("Spring", new Vector3(1, k, 1));
+                    if (rj.Parts.TryGetValue("Head", out var hd) && rj.Parts.TryGetValue("Spring", out var sp))
+                    {
+                        float len = hd.Pivot.Origin.Y - sp.Pivot.Origin.Y;
+                        rj.Pose("Head", new Basis(Vector3.Up, Mathf.Sin(t * 3f) * 0.4f) * new Basis(Vector3.Back, Mathf.Sin(t * 5f) * 0.12f), Vector3.Up * (len * (k - 1f)));
+                    }
+                }
+                else if (s.Parts.Length > 0) { s.Parts[0].Scale = new Vector3(1, Mathf.Max(0.05f, 0.3f + bob * 0.7f), 1); s.Parts[0].Rotation = new Vector3(0, Mathf.Sin(t * 3f) * 0.4f, Mathf.Sin(t * 5f) * 0.12f); }
                 break;
             }
             default: n.Position = pos; break;
@@ -395,13 +453,13 @@ public sealed partial class RallyItemsLayer : Node3D
                 break;
             case RallyItems.PjRobin:
                 P.Emit(MgParticles.Shape.Ring, pos, Vector3.Zero, new Color("FF8A6A"), 0.3f, 0.4f, 2.6f, alpha: 0.85f);
-                for (int i = 0; i < 10; i++) P.Emit(MgParticles.Shape.Confetti, pos, RandV(3f) + up, i % 2 == 0 ? new Color("C8452E") : new Color("F2A25C"), 1.0f, 0.18f, 0.12f, 3f, 2f, _rng.RandfRange(-10, 10));
+                for (int i = 0; i < 10; i++) P.Emit(MgParticles.Shape.Feather, pos, RandV(3f) + up, i % 2 == 0 ? new Color("C8452E") : new Color("F2A25C"), 1.0f, 0.18f, 0.12f, 3f, 2f, _rng.RandfRange(-10, 10));
                 break;
             case RallyItems.PjOwl:
                 P.Emit(MgParticles.Shape.Sparkle, pos, Vector3.Zero, Colors.White, 0.25f, 1f, 4f);
                 P.Emit(MgParticles.Shape.Ring, pos, Vector3.Zero, new Color("9FDCFF"), 0.45f, 0.8f, 6f, alpha: 0.9f);
                 for (int i = 0; i < 18; i++) P.Emit(MgParticles.Shape.Flake, pos, RandV(4f) + up * 2f, Colors.White, 1.2f, 0.32f, 0.16f, 1.5f, 1.5f, _rng.RandfRange(-5, 5));
-                for (int i = 0; i < 10; i++) P.Emit(MgParticles.Shape.Confetti, pos, RandV(3f) + up, new Color("F4F6F8"), 1.4f, 0.26f, 0.18f, 1.5f, 2f, _rng.RandfRange(-6, 6));
+                for (int i = 0; i < 10; i++) P.Emit(MgParticles.Shape.Feather, pos, RandV(3f) + up, new Color("F4F6F8"), 1.4f, 0.26f, 0.18f, 1.5f, 2f, _rng.RandfRange(-6, 6));
                 break;
             case RallyItems.PjSlick:
                 for (int i = 0; i < 12; i++) P.Emit(MgParticles.Shape.Drop, pos + up * 0.6f, RandV(2.5f) + up * 2f, new Color("F6EBC8"), 0.6f, 0.2f, 0.14f, 9f, 0.5f);
@@ -430,11 +488,11 @@ public sealed partial class RallyItemsLayer : Node3D
             case RallyItems.PjCurling:
                 P.Emit(MgParticles.Shape.Ring, pos, Vector3.Zero, new Color("C8CCD4"), 0.3f, 0.6f, 3.4f, alpha: 0.85f);
                 P.Sparks(pos, Colors.White, 10, 6f, 0.2f, 0.4f);
-                for (int i = 0; i < 10; i++) P.Emit(MgParticles.Shape.Dot, pos, RandV(5f) + up * 2.5f, i % 3 == 0 ? new Color("C8202E") : new Color("8E9196"), 0.8f, 0.18f, 0.14f, 14f, 0.4f);
+                for (int i = 0; i < 10; i++) P.Emit(MgParticles.Shape.Shard, pos, RandV(5f) + up * 2.5f, i % 3 == 0 ? new Color("C8202E") : new Color("8E9196"), 0.8f, 0.18f, 0.14f, 14f, 0.4f);
                 for (int i = 0; i < 6; i++) P.Emit(MgParticles.Shape.Puff, pos, RandV(2.5f), new Color("E4ECF4"), 0.6f, 0.4f, 1.1f, 0.5f, 2.5f, 0, 0.7f);
                 break;
             case RallyItems.PjRobin:
-                for (int i = 0; i < 18; i++) P.Emit(MgParticles.Shape.Confetti, pos, RandV(4.5f) + up * 1.5f, i % 3 == 0 ? new Color("F2A25C") : i % 3 == 1 ? new Color("C8452E") : new Color("6B4A3A"), 1.3f, 0.2f, 0.14f, 3f, 2f, _rng.RandfRange(-10, 10));
+                for (int i = 0; i < 18; i++) P.Emit(MgParticles.Shape.Feather, pos, RandV(4.5f) + up * 1.5f, i % 3 == 0 ? new Color("F2A25C") : i % 3 == 1 ? new Color("C8452E") : new Color("6B4A3A"), 1.3f, 0.2f, 0.14f, 3f, 2f, _rng.RandfRange(-10, 10));
                 P.Emit(MgParticles.Shape.Ring, pos, Vector3.Zero, new Color("FF7A5A"), 0.3f, 0.4f, 3f, alpha: 0.8f);
                 break;
             case RallyItems.PjOwl:
@@ -442,7 +500,7 @@ public sealed partial class RallyItemsLayer : Node3D
                 P.Emit(MgParticles.Shape.Ring, pos, Vector3.Zero, new Color("9FDCFF"), 0.5f, 1f, 8f, alpha: 0.9f);
                 P.Emit(MgParticles.Shape.GroundRing, pos - up * 0.6f, Vector3.Zero, new Color("CFEFFF"), 0.6f, 2f, 11f, alpha: 0.9f);
                 for (int i = 0; i < 16; i++) P.Emit(MgParticles.Shape.Puff, pos, RandV(6f), new Color("F6FAFF"), 0.8f, 0.6f, 1.8f, 0.5f, 2f, 0, 0.85f);
-                for (int i = 0; i < 24; i++) P.Emit(MgParticles.Shape.Confetti, pos, RandV(6f) + up * 2f, new Color("F4F6F8"), 1.6f, 0.28f, 0.2f, 2f, 2f, _rng.RandfRange(-8, 8));
+                for (int i = 0; i < 24; i++) P.Emit(MgParticles.Shape.Feather, pos, RandV(6f) + up * 2f, new Color("F4F6F8"), 1.6f, 0.28f, 0.2f, 2f, 2f, _rng.RandfRange(-8, 8));
                 break;
             case RallyItems.PjCandyCane:
                 P.Sparks(pos, new Color("FF4058"), 10, 4f, 0.24f, 0.5f);
