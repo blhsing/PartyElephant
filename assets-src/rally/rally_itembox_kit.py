@@ -1,195 +1,250 @@
-"""Jingle Rally item boxes: a wrapped present that sits on the road (rally_itembox_0..6, rally_itembox_risky).
-
-A 0.88 m carton with rolled (bevelled) edges, a 0.92 m lid that overlaps it (the seam shows as a shadow line), two satin ribbons with real
-thickness crossing over the lid and running down every side to the road, a full looped bow (twisted six-sided loops, a cinched knot) and two
-flared tails that drape over the front edge. Origin at the centre of the footprint on the ground (z = 0); the game seats that point on the
-road and tilts the box to the road normal, so the base must stay flat at z = 0.
-
-Materials (wired here, so the pipeline's texture pass is off):
-  ItemWrap<n>   textures/itembox/itembox_<style>_d.jpg (full-colour print, script-drawn) + the CC0 paper normal / ORM (textures/1024/paper_*)
-  ItemSatin<n>  the CC0 silk set (textures/real/silk_*) x the ribbon colour; low roughness, a sheen layer (KHR_materials_sheen)
-  ItemBow<n>    the same silk x the bow colour
-The UVs are box-projected (one 0.9 m tile per face for the paper, so each face shows one full print repeat).
-Built by assets-src/rally/build.ps1 (Blender only through tools/run_blender.ps1); installed with assets-src/rally/install_itemboxes.ps1.
+"""Road pickup in metres. Paper, rolled lid, two bound satin bands and a six-loop rosette.
+The prank insert shares the front/back ribbon surface defined below.
 """
-import os
-from math import cos, sin, pi, hypot, sqrt
-
+from pathlib import Path
+from math import pi, sin, cos, sqrt
 import bpy
-import rally_common as c
-import rally_deco_kit as d
-import rally_texture as rt
-import wkkit_gifts as g
-from rally_props_kit import Mesh
+from itkit_items import Part, V, X, Y, Z, finish
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-TEX = os.path.join(HERE, "textures")
-
-# style: (print name, ribbon hex, bow hex)  -- same order and colours as RallyTrackScene.BoxStyles; 7 = the risky shortcut box
+TEX = Path(__file__).resolve().parent / "textures"
 STYLES = [
-    ("red_gold", "E8B23A", "F4C44C"),
-    ("green_holly", "D8262C", "E8352F"),
-    ("blue_snow", "E4EAF4", "FFFFFF"),
-    ("purple_dots", "FF9EC8", "FFB3D6"),
-    ("candy", "C9202B", "D8362F"),
-    ("orange_dots", "2B6CC4", "3A83E0"),
-    ("teal_stripes", "E8B23A", "F4C44C"),
-    ("risky", "FFFFFF", "FFFFFF"),
+    ("red_gold", "E8AB30", "FFC64A"),
+    ("green_holly", "C51B28", "E52932"),
+    ("blue_snow", "D5E1F1", "F6FAFF"),
+    ("purple_dots", "F98DBB", "FFB0D2"),
+    ("candy", "C10C21", "EF2F39"),
+    ("orange_dots", "2056AA", "357CDD"),
+    ("teal_stripes", "EDAF39", "FFD067"),
+    ("risky", "FFB10D", "EC1A27"),
 ]
-
-BODY = .88          # carton width
-LID = .92           # lid width (overlaps the carton by 2 cm a side)
-LID_LOW, TOP = .705, .895
-THICK, WIDTH = .009, .115     # ribbon section
-
-
-def band(m, mat, lift):
-    """One ribbon around the box in the XZ plane (crossing the lid along X), from the road up one side, over the lid, down the other."""
-    o = THICK / 2 + .002 + lift
-    hb, hl, r = BODY / 2, LID / 2, .03
-    half = [(-hb - o, .004), (-hb - o, .45), (-hb - o, .672), (-(hb + hl) / 2 - o, LID_LOW + .004), (-hl - o, LID_LOW + .03), (-hl - o, TOP - r)]
-    for k in range(1, 6):
-        a = pi - k * (pi / 2) / 6
-        half.append((-hl + r + (r + o) * cos(a), TOP - r + (r + o) * sin(a)))
-    half.append((-hl + r, TOP + o))
-    half.append((-.2, TOP + o + .002))
-    path = half + [(-x, z) for x, z in reversed(half)]
-    m.sweep([(x, 0, z) for x, z in path], c.rounded(THICK, WIDTH, THICK * .45, 2), mat)
+BODY, LID, TOP = .88, .916, .862
+LID_LOW = .678
+BAND_HALF = .073
+# The ribbon centre line on the vertical faces is 6 mm above the wrap.
+FACE_PAPER = BODY/2
+FACE_BAND = FACE_PAPER + .012
 
 
-def tail(m, mat, s):
-    """A flared satin tail from the knot across the lid and over the front edge; s = -1 / +1 for the two sides."""
-    hl = LID / 2
-    pts = [(.02, -.03, TOP + .03), (.07, -.12, TOP + .016), (.12, -.22, TOP + .012), (.165, -.33, TOP + .011), (.19, -.41, TOP + .009),
-           (.2, -hl - .004, TOP - .025), (.205, -hl - .008, TOP - .085), (.215, -hl - .008, TOP - .15)]
-    rows = []
-    n = len(pts)
-    for i, (x, y, z) in enumerate(pts):
-        a, b = pts[max(0, i - 1)], pts[min(n - 1, i + 1)]
-        tx, ty, tz = b[0] - a[0], b[1] - a[1], b[2] - a[2]
-        L = sqrt(tx * tx + ty * ty + tz * tz); tx, ty, tz = tx / L, ty / L, tz / L
-        # surface normal: up on the lid, forward (-Y) once over the edge
-        f = min(1, max(0, (TOP - .005 - z) / .03))
-        nx, ny, nz = 0, -f, 1 - f
-        nl = sqrt(ny * ny + nz * nz); ny, nz = ny / nl, nz / nl
-        wx, wy, wz = ny * tz - nz * ty, nz * tx - nx * tz, nx * ty - ny * tx      # width direction = N x T
-        wl = sqrt(wx * wx + wy * wy + wz * wz); wx, wy, wz = wx / wl, wy / wl, wz / wl
-        t = i / (n - 1)
-        w = .036 + .026 * t                         # flares toward the cut end
-        lift = .003 + .002 * sin(t * pi * 2)       # a gentle ripple
-        row = []
-        for u, v in ((-1, 0), (1, 0), (1, 1), (-1, 1)):
-            hh = v * THICK * .8 + lift
-            row.append((s * (x + wx * u * w + nx * hh), y + wy * u * w + ny * hh, z + wz * u * w + nz * hh))
-        rows.append(row)
-    m.stack(rows, mat)
-
-
-def build_box(asset, style):
-    name, rib, bowc = STYLES[style]
-    root = c.new_root(asset)
-    wrap, satin, bowm = "ItemWrap%d" % style, "ItemSatin%d" % style, "ItemBow%d" % style
-    c.define(wrap, "FFFFFF", .62, coat=0)
-    c.define(satin, rib, .3, coat=0)
-    c.define(bowm, bowc, .3, coat=0)
-    m = Mesh()
-    # carton and lid: rounded corners and rolled top / bottom edges
-    m.box((0, 0, (LID_LOW + .02) / 2), (BODY, BODY, LID_LOW + .02), wrap, bevel=.022, corner=.03, steps=3)
-    m.box((0, 0, (LID_LOW + TOP) / 2), (LID, LID, TOP - LID_LOW), wrap, bevel=.024, corner=.034, steps=3)
-    # the two ribbons (the second one rides on the first where they cross)
-    band(m, satin, 0)
-    start = len(m.verts)
-    band(m, satin, THICK * .95)
-    d.turned(m, start, (0, 0, 0), pi / 2)
-    # the bow: two twisted loops and the cinched knot (wkkit_gifts.bow), then thick tails
-    start = len(m.verts)
-    g.bow(m, (0, .02, TOP + 2 * THICK), .38, bowm, angle=0, fine=False, tails=False, segments=22)
-    for s in (-1, 1):
-        tail(m, bowm, s)
-    obj = m.emit("Box", root)
-    finish(obj, style)
-    return root
-
-
-def _img(path, name, srgb):
-    img = bpy.data.images.load(path, check_existing=True)
-    img.name = name
-    img.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'
+def _image(folder, stem, colour=False):
+    img = bpy.data.images.load(str(TEX/folder/(stem+".jpg")),check_existing=True)
+    img.colorspace_settings.name = "sRGB" if colour else "Non-Color"
     return img
 
 
-def wire(mat, d_img, n_img, orm_img, colour=None, sheen=0.0, normal_strength=1.0):
-    nt = mat.node_tree
-    bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
-    uv = nt.nodes.new('ShaderNodeUVMap'); uv.uv_map = "UVMap"
-    td = nt.nodes.new('ShaderNodeTexImage'); td.image = d_img
-    to = nt.nodes.new('ShaderNodeTexImage'); to.image = orm_img
-    tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = n_img
-    for t in (td, to, tn):
-        nt.links.new(uv.outputs['UV'], t.inputs['Vector'])
-    if colour is None:
-        nt.links.new(td.outputs['Color'], bsdf.inputs['Base Color'])
+def _risk_print():
+    """Re-ink the existing question-mark plate on the CC0 fibre scan."""
+    import numpy as np
+    from os import getpid
+    path = TEX/"itembox"/"itembox_midnight_d.jpg"
+    if not path.exists():
+        def pixels(folder,stem):
+            im = bpy.data.images.load(str(TEX/folder/(stem+".jpg")),check_existing=False)
+            try:
+                im.colorspace_settings.name = "Non-Color"
+                im.scale(1024,1024)
+                p = np.empty(1024*1024*4,np.float32)
+                im.pixels.foreach_get(p)
+                return p.reshape(1024,1024,4)
+            finally:
+                bpy.data.images.remove(im)
+        ink = pixels("itembox","itembox_risky_d")
+        fibres = pixels("1024","paper_d")
+        mark = np.clip((ink[:,:,1:2]-.35)*2.4,0,1)
+        ink[:,:,:3] = ((1-mark)*np.array([.051,.061,.111])+mark*np.array([1.,.696,.104]))*fibres[:,:,:3]
+        ink[:,:,3] = 1.
+        out = bpy.data.images.new("Midnight plate",1024,1024,alpha=False)
+        try:
+            out.colorspace_settings.name = "Non-Color"
+            out.pixels.foreach_set(ink.ravel())
+            out.update()
+            tmp = path.with_name(f".midnight-{getpid()}.jpg")
+            out.filepath_raw = str(tmp)
+            out.file_format = "JPEG"
+            out.save()
+            tmp.replace(path)
+        finally:
+            bpy.data.images.remove(out)
+    return _image("itembox","itembox_midnight_d",True)
+
+
+def fabric(style,label,colour=None):
+    mat = bpy.data.materials.new("Item"+label+str(style))
+    mat.use_nodes = True
+    tree = mat.node_tree
+    node,link = tree.nodes.new,tree.links.new
+    shader = next(n for n in tree.nodes if n.type=="BSDF_PRINCIPLED")
+    silk = colour is not None
+    folder,stem = ("real","silk") if silk else ("1024","paper")
+    def sample(img,y):
+        tex = node("ShaderNodeTexImage")
+        tex.image = img
+        tex.location = (-835,y)
+        return tex.outputs["Color"]
+    if silk:
+        c = tuple((ch/255.)**2.2 for ch in bytes.fromhex(colour))
+        mix = node("ShaderNodeMix")
+        mix.location = (-440,435)
+        mix.data_type = "RGBA"
+        mix.blend_type = "MULTIPLY"
+        mix.inputs[0].default_value = 1.
+        mix.inputs[7].default_value = (*c,1.)
+        link(sample(_image("real","silk_d",True),420),mix.inputs[6])
+        link(mix.outputs[2],shader.inputs["Base Color"])
+        if "Sheen Weight" in shader.inputs:
+            shader.inputs["Sheen Weight"].default_value = .33
+            shader.inputs["Sheen Roughness"].default_value = .36
     else:
-        mix = nt.nodes.new('ShaderNodeMix'); mix.name = mix.label = "TintMix"
-        mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs[0].default_value = 1.0
-        mix.inputs[7].default_value = colour
-        nt.links.new(td.outputs['Color'], mix.inputs[6])
-        nt.links.new(mix.outputs[2], bsdf.inputs['Base Color'])
-    sep = nt.nodes.new('ShaderNodeSeparateColor')
-    nt.links.new(to.outputs['Color'], sep.inputs['Color'])
-    nt.links.new(sep.outputs['Green'], bsdf.inputs['Roughness'])
-    nt.links.new(sep.outputs['Blue'], bsdf.inputs['Metallic'])
-    nm = nt.nodes.new('ShaderNodeNormalMap'); nm.uv_map = "UVMap"; nm.inputs['Strength'].default_value = normal_strength
-    nt.links.new(tn.outputs['Color'], nm.inputs['Color'])
-    nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
-    if sheen and 'Sheen Weight' in bsdf.inputs:
-        bsdf.inputs['Sheen Weight'].default_value = sheen
-        bsdf.inputs['Sheen Roughness'].default_value = .35
-        bsdf.inputs['Sheen Tint'].default_value = (1, 1, 1, 1)
-    for k in ('Coat Weight',):
-        if k in bsdf.inputs:
-            bsdf.inputs[k].default_value = 0
+        d = _risk_print() if style==7 else _image("itembox","itembox_"+STYLES[style][0]+"_d",True)
+        link(sample(d,420),shader.inputs["Base Color"])
+    channels = node("ShaderNodeSeparateColor")
+    channels.location = (-415,70)
+    link(sample(_image(folder,stem+"_orm"),70),channels.inputs[0])
+    link(channels.outputs[1],shader.inputs["Roughness"])
+    link(channels.outputs[2],shader.inputs["Metallic"])
+    bump = node("ShaderNodeNormalMap")
+    bump.location = (-415,-275)
+    bump.inputs["Strength"].default_value = .78 if silk else .64
+    link(sample(_image(folder,stem+"_n"),-280),bump.inputs["Color"])
+    link(bump.outputs["Normal"],shader.inputs["Normal"])
+    return mat
 
 
-def finish(obj, style):
-    name = STYLES[style][0]
-    # UVs: box projection, one 0.9 m tile per face for the print, 0.35 m for the satin weave
-    classes = {}
-    for ms in obj.material_slots:
-        mn = ms.material.name
-        classes[mn] = "wrap_item" if "Wrap" in mn else "felt"
-    rt.TILE["felt"] = .35
-    rt.project_uvs(obj, classes, 1.0)
-    # the paper again, unmirrored: seen from outside every side face reads left to right, upright (the shared box projection mirrors
-    # two of the four sides, which shows on the question marks of the risky box)
-    me = obj.data
-    layer = me.uv_layers["UVMap"]
-    for poly in me.polygons:
-        if "Wrap" not in me.materials[poly.material_index].name:
-            continue
-        for li in poly.loop_indices:
-            p = me.vertices[me.loops[li].vertex_index].co
-            nrm = me.vertices[me.loops[li].vertex_index].normal if poly.use_smooth else poly.normal
-            ax = max(range(3), key=lambda i: abs(nrm[i]))
-            sg = 1 if nrm[ax] >= 0 else -1
-            if ax == 0:
-                u, v = p.y * sg, p.z
-            elif ax == 1:
-                u, v = -p.x * sg, p.z
-            else:
-                u, v = p.x, p.y * sg
-            layer.data[li].uv = (u / .9 + .5, v / .9)
-    paper_n = _img(os.path.join(TEX, "1024", "paper_n.jpg"), "paper_n", False)
-    paper_orm = _img(os.path.join(TEX, "1024", "paper_orm.jpg"), "paper_orm", False)
-    silk_d = _img(os.path.join(TEX, "real", "silk_d.jpg"), "silk_d", True)
-    silk_n = _img(os.path.join(TEX, "real", "silk_n.jpg"), "silk_n", False)
-    silk_orm = _img(os.path.join(TEX, "real", "silk_orm.jpg"), "silk_orm", False)
-    wrap_d = _img(os.path.join(TEX, "itembox", "itembox_%s_d.jpg" % name), "itembox_%s_d" % name, True)
-    for ms in obj.material_slots:
-        mat = ms.material
-        bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-        col = tuple(bsdf.inputs['Base Color'].default_value)
-        if "Wrap" in mat.name:
-            wire(mat, wrap_d, paper_n, paper_orm, None, 0, .6)
-        else:
-            wire(mat, silk_d, silk_n, silk_orm, col, .5, .8)
+def carton(g,wrap,trim,style,lid):
+    # The tucked lower roll is narrower than the lid skirt. The shadow line
+    # and the thin foil rule above it continue around all four rounded corners.
+    if lid:
+        profile = [(.027,.678),(.012,.68),(.004,.685),(0,.692),(0,.699),
+                   (0,.710),(0,.837),(.003,.849),(.01,.857),(.022,TOP)]
+        half,corner = LID/2,.032
+    else:
+        profile = [(.021,0),(.009,.003),(.003,.009),(0,.02),(0,.65),
+                   (.002,.663),(.007,.671),(.009,.684)]
+        half,corner = BODY/2,.027
+    rows = []
+    for inset,z in profile:
+        row = []
+        for i in range(4):
+            u = (X,Y,-X,-Y)[i]
+            v = Z.cross(u)
+            for j in range(5):
+                angle = j*pi/8
+                row.append((u+v)*(half-corner)+(u*cos(angle)+v*sin(angle))*(corner-inset)+Z*z)
+        rows.append(row)
+    def ink(j,i):
+        if lid and (j==4 or (style==7 and j==5)):
+            return trim
+        if not lid and j==6:
+            return "ink"
+        return wrap
+    start = len(g.uv)
+    g.skin(rows,ink,v=[h for r,h in profile])
+    # Perimeter UVs give the straight panels almost the full tile width.
+    # Never stretch the face artwork round the narrow radiused corners.
+    tiles = .77 if style not in (4,6) else .98
+    for k in range(start,len(g.uv)-40):
+        u,v = g.uv[k]
+        i = round(u*20)
+        f = i//5 + (i%5)*.014
+        g.uv[k] = (.5+(f-.528)*tiles,.05+v*tiles/.88)
+    for k in range(40):
+        # The bottom cap's winding is reversed by skin().
+        p = rows[0][19-k] if k<20 else rows[-1][k-20]
+        g.uv[start+4*20*(len(profile)-1)+k] = (.5+p.x*tiles,.5+p.y*tiles)
+
+
+def ribbon(g,mat,points,widths,across,rolls=None,fork=False,hem=None):
+    """Double-faced satin with rolled edges, a shallow central flute and a cut end."""
+    rows,dist = [],[0.]
+    path = list(map(V,points))
+    for j,p in enumerate(path):
+        if j:
+            dist.append(dist[-1]+(p-path[j-1]).length)
+        t = (path[min(j+1,len(path)-1)]-path[max(0,j-1)]).normalized()
+        n = t.cross(across).normalized()
+        w = n.cross(t)
+        angle = rolls[j] if rolls else 0
+        a,b = w*cos(angle)+n*sin(angle),n*cos(angle)-w*sin(angle)
+        width = widths[j] if isinstance(widths,list) else widths
+        row = []
+        for x,y in [(1,0),(.954,1),(.84,1),(0,1),(-.84,1),(-.954,1),(-1,0),
+                    (-.92,-1),(0,-1),(.92,-1)]:
+            lift = (.006 if rolls else .0015)*(1-x*x)
+            cut = .048*(1-abs(x)) if fork and j==len(path)-1 else 0.
+            row.append(p+a*x*width+b*(lift+y*.0036)-t*cut)
+        rows.append(row)
+    def colour(j,i):
+        return hem if hem and i in (1,4) else mat
+    g.skin(rows,colour,v=[d/.35 for d in dist],repeat=(.87,1))
+
+
+def band(g,mat,trim,direction,upper):
+    cross = Z.cross(direction)
+    half = [(.432,.006),(.442,.011),(.446,.023),(.446,.628),(.45,.655),
+            (.464,.687),(.464,.829)]
+    for i in range(1,6):
+        t = i*pi/10
+        half.append((.425+.039*cos(t),.829+.039*sin(t)))
+    half += [(.21,.868),(.092,.868+.011*upper)]
+    path = [-direction*x+Z*z for x,z in half]+[direction*x+Z*z for x,z in reversed(half)]
+    ribbon(g,mat,path,BAND_HALF,cross,hem=trim)
+
+
+def flower(g,mat):
+    # Paired outer ears and two smaller loops nest against the rolled knot.
+    for i in range(6):
+        angle = .13+i*pi/3
+        a = X*cos(angle)+Y*sin(angle)
+        b = Z.cross(a)
+        length = (.361,.267,.304,.352,.246,.307)[i]
+        high = (1.032,1.065,1.036,1.046,1.054,1.036)[i]
+        path,w,roll = [],[],[]
+        for j in range(17):
+            t = j/16
+            q = sin(pi*t)
+            r = .022+(length-.022)*(1-(1-q)**.78)
+            h = .932+(high-.932)*q**1.1*(1+.61*cos(t*pi))-.05*t**3
+            path.append(a*r+b*(.032*sin(2*pi*t))+Z*h)
+            w.append(.027+.054*q**.72)
+            roll.append(.46*sin(2*pi*t+.73*i)+.11)
+        ribbon(g,mat,path,w,b,roll)
+    g.tube(mat,[(-.079,0,.946),(-.067,0,.952),(-.058,0,.954),(-.047,0,.956),
+                (.006,0,.962),(.051,0,.959),(.064,0,.956),(.078,0,.951)],
+           [(.067,.051),(.082,.071),(.079,.065),(.082,.073),(.078,.082),
+            (.082,.073),(.079,.069),(.065,.052)],16,Y)
+
+
+def tail(g,mat,s):
+    # Fork-cut ends remain above the prank insert.
+    pts = [(s*x,y,z) for x,y,z in [(.016,-.012,.926),(.093,-.121,.902),
+           (.141,-.223,.888),(.204,-.351,.879),(.226,-.423,.879),
+           (.232,-.45,.87),(.237,-.467,.853),(.239,-.474,.831),
+           (.241,-.475,.787),(.245,-.478,.718 if s<0 else .688)]]
+    ribbon(g,mat,pts,[.031,.045,.054,.061,.062,.064,.065,.067,.069,.072],X,fork=True)
+
+
+def build_box(asset, style):
+    _,colour,bow_colour = STYLES[style]
+    g = Part("Box")
+    wrap = fabric(style,"Wrap")
+    satin = fabric(style,"Satin",colour)
+    bow = fabric(style,"Bow",bow_colour)
+    trim = "chrome" if style in (2,3,5) else "gilt"
+    carton(g,wrap,trim,style,False)
+    carton(g,wrap,trim,style,True)
+    for i,direction in enumerate((X,Y)):
+        band(g,satin,trim,direction,i)
+    for s in (-1,1):
+        tail(g,bow,s)
+    flower(g,bow)
+    if style==7:
+        # Black slashes on a continuous gold warning stripe. Keep the short
+        # straight panels off the curved corners, underneath the vertical tie.
+        for d in (X,Y,-X,-Y):
+            w = Z.cross(d)
+            for k in range(-4,5):
+                if k==0:
+                    continue
+                g.panel([d*.460+w*(.087*k+x)+Z*z for x,z in
+                         [(-.045,.714),(-.003,.714),(.046,.829),(.004,.829)]],"ink",d)
+    assert min(p[2] for p in g.points) == 0., "Pickup must sit on the road"
+    return finish(asset,g)

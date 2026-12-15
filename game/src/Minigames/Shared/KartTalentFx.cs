@@ -34,6 +34,22 @@ public static class KartTalentFx
     /// <summary>Group Hug (status bit 4): three little pink hearts in a ring, to circle over the driver (spin it about Y).</summary>
     public static MeshInstance3D Hearts()
     {
+        if (RallyGlb.Exists("tl_heart"))
+        {
+            // three of astra's glossy heart ornaments (assets-src/rally/tl_heart.py) on a ring; the parent spins them
+            var ring = new MeshInstance3D { Name = "Hearts", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+            var heart = RallyProps.Get("tl_heart").Near;
+            for (int i = 0; i < 3; i++)
+            {
+                float a = i * Mathf.Tau / 3;
+                ring.AddChild(new MeshInstance3D
+                {
+                    Mesh = heart, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Position = new Vector3(Mathf.Sin(a) * 0.75f, 0.1f * i, Mathf.Cos(a) * 0.75f),
+                    Rotation = new Vector3(0, a + Mathf.Pi, 0), Scale = Vector3.One * 0.85f,
+                });
+            }
+            return ring;
+        }
         var m = new MgMesh();
         var pink = new Color("FF4F7B");
         for (int i = 0; i < 3; i++)
