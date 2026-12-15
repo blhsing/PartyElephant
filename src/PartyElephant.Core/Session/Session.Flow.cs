@@ -285,6 +285,7 @@ public sealed partial class Session
         foreach (var p in st.Players)
         {
             p.Ready = false;
+            p.Car = null;                                                        // chosen again by the kart pick of a kart round
             p.SettingsRoundTicks = 0; p.SettingsTicks = 0; p.SettingsWaived = false; // a fresh settings budget each round
             // A late joiner who is not connected keeps waiting (restored rounds take everyone back).
             if (p.Registered && !p.Left && (restart || p.IsBot || p.Connected || !p.Late)) p.Late = false;
@@ -327,15 +328,15 @@ public sealed partial class Session
         var game = _opt.MinigameFactory(id);
         // Jingle Rally takes its lap count and time of day from the settings (and picks a mirrored variant, and a random time of day, from the seed)
         if (game is PartyElephant.Core.Minigames.JingleRally rally)
-            rally.Options = rally.Options with { Laps = State.Settings.RallyLaps, TrackId = State.Settings.RallyTrack, RandomVariant = true, TimeOfDay = State.Settings.RallyTimeOfDay, GridOrder = RallyGridOrder(), Cars = RallyGarage.Count == 0 ? null : RallyGarage,
+            rally.Options = rally.Options with { Laps = State.Settings.RallyLaps, TrackId = State.Settings.RallyTrack, RandomVariant = true, TimeOfDay = State.Settings.RallyTimeOfDay, GridOrder = RallyGridOrder(), Cars = PickedCars() ?? (RallyGarage.Count == 0 ? null : RallyGarage),
                 Talents = PickedTalents(), Paints = PickedPaints() };
         // the kart pick: colour and talent of every participant (Jingle Pop takes its own options from the server; only these two are set here)
         else if (game is PartyElephant.Core.Minigames.JinglePop pop)
-            pop.Options = pop.Options with { Talents = PickedTalents(), Paints = PickedPaints() };
+            pop.Options = pop.Options with { Talents = PickedTalents(), Paints = PickedPaints(), Cars = PickedCars() };
         return game;
     }
 
-    /// <summary>The garage hook: car id (RallyCars) per player id. Empty = everyone drives the default car (Dasher) and bots get a seeded one.
+    /// <summary>The garage hook: car id (RallyCars) per player id. Empty = humans drive the default car (Dasher) and bots a seeded one (SeededCar, chosen at the kart pick).
     /// The car-choice screen of a later step fills it; nothing else needs to change for the sim to use it.</summary>
     public Dictionary<int, string> RallyGarage { get; } = new();
 

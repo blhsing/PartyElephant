@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const { HERO, SWEEP, PERIOD, ELEV, DASHER, SHEET, pickFit, sweepYaw, sheetTile } = await import('../play/js/pickkart.js');
+const { HERO, SWEEP, PERIOD, ELEV, DASHER, SHEET, CAR_IDS, CAR_FIT, carIndex, pickFit, sweepYaw, sheetTile } = await import('../play/js/pickkart.js');
 
 let passed = 0, failed = 0;
 const test = (name, fn) => { try { fn(); passed++; console.log('  ok  ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + e.message); } };
@@ -56,6 +56,20 @@ test('the three fallback sheets exist at their size (assets-src/ui/icons3d build
     const b = fs.readFileSync(f);
     assert.equal(b.toString('ascii', 0, 4), 'RIFF'); assert.equal(b.toString('ascii', 8, 12), 'WEBP');
     assert.ok(b.length < 400 * 1024, `${name}: ${b.length} bytes`);
+  }
+});
+
+test('cars: the game\'s order, a fit for each, the roster thumbnail sheets', () => {
+  const rc = fs.readFileSync(path.join(here, '../../src/PartyElephant.Core/Minigames/Rally/RallyCars.cs'), 'utf8');
+  const ids = [...rc.matchAll(/public static readonly RallyCar \w+ = new\("(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(CAR_IDS, ids);
+  assert.equal(CAR_FIT.length, CAR_IDS.length);
+  for (const f of CAR_FIT) { assert.ok(f.u[1] > f.u[0] && f.v[1] > f.v[0] && f.foot.length === 2 && f.wheels.length === 4); }
+  assert.equal(carIndex('snowplow'), 2); assert.equal(carIndex(undefined), 0);
+  for (const id of CAR_IDS) {
+    const b = fs.readFileSync(path.join(here, `../play/img/pick/mini_${id}.webp`));
+    assert.equal(b.toString('ascii', 8, 12), 'WEBP');
+    assert.ok(b.length < 80 * 1024, `${id}: ${b.length} bytes`);
   }
 });
 

@@ -23,6 +23,15 @@ export function talentDisc(talent, cls = '') {
   return h('span.tal-disc' + (cls ? '.' + cls : ''), { style: { '--tc': TALENT_COLOR[Math.max(0, i)] } }, icon3d('talent', id));
 }
 
+/** Jingle Pop's status chips (popscreen.js: guards and effects on the own kart) -> [set, id] of their icon. */
+export const CHIP_ICON = {
+  shield: ['pop', 'baubleShield'], mirror: ['pop', 'mirrorStar'], holly: ['pop', 'hollyWreath'], orbit: ['pop', 'tripleSnowball'],
+  love: ['talent', 'groupHug'], soot: ['talent', 'sootCloud'], magnet: ['pop', 'mistletoeMagnet'], inv: ['event', 'safe'],
+};
+
+/** An icon from a 'set/id' key (the banners name theirs so), or null for none. */
+export const iconKey = (key, cls = '') => (key ? icon3d(...key.split('/'), cls) : null);
+
 /** Warm the browser cache for a set of icons (the roulette cycles through them, so they should be decoded before it starts). */
 export function preload(set, ids) {
   for (const id of ids) { const im = new Image(); im.decoding = 'async'; im.src = icon3dUrl(set, id); }

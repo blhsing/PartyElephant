@@ -10,7 +10,8 @@ public enum PickResult { Ok, NotNow, Taken, Invalid }
 // colour (KartPaints: one of the 36 player colours, unique in the round) and a talent (KartTalents) on the phone and taps Ready. Everyone
 // holds a free colour and a talent from the start (the last pick, else the own slot colour and a seeded talent), so nobody blocks: practice
 // starts when every participant is ready, after SessionOptions.PickSeconds, or on the host's force start. Bots pick at once and are ready after
-// BotReadySeconds. The demo (all bots) skips the phase with the assigned picks. The picks go into RallyOptions / PopOptions (Talents, Paints).
+// BotReadySeconds. The demo (all bots) skips the phase with the assigned picks. The picks go into RallyOptions / PopOptions (Talents, Paints), with the car of every participant (Cars: the garage, else the Dasher for
+// humans and a seeded car for bots), chosen here so the pick screens show the kart the race will use.
 public sealed partial class Session
 {
     /// <summary>The minigame is a kart game whose round starts with the kart pick (the Drive control scheme: Jingle Rally, Jingle Pop).</summary>
@@ -39,6 +40,7 @@ public sealed partial class Session
         foreach (var p in ps)
         {
             if (!KartTalents.IsValid(p.Talent)) p.Talent = KartTalents.Ids[rng.Next(KartTalents.Ids.Length)];
+            p.Car = RallyGarage.TryGetValue(p.Id, out var own) ? RallyCars.Get(own).Id : p.IsBot ? SeededCar(st.MinigameSeed, p.Id) : RallyCars.Dasher.Id;
             p.Ready = false;
         }
     }
@@ -90,6 +92,23 @@ public sealed partial class Session
             picks = st.Participants.Select(Player).Where(p => p is not null).Select(p => new { playerId = p!.Id, paint = p.Paint, talent = p.Talent }).ToArray(),
         });
         BeginPractice();
+    }
+
+    /// <summary>A bot's car for a kart round: one of RallyCars.All, from the round's seed and the player id (the same mix as SimBase.Trait), so it
+    /// is known from the start of the kart pick and is the same in the practice and the race.</summary>
+    public static string SeededCar(int seed, int playerId)
+    {
+        uint salt = 0xCA2u, h = unchecked((uint)seed * 0x9E3779B1u ^ (uint)playerId * 0x85EBCA77u ^ salt * 0xC2B2AE3Du);
+        h ^= h >> 16; h *= 0x7FEB352Du; h ^= h >> 15; h *= 0x846CA68Bu; h ^= h >> 16;
+        return RallyCars.All[(int)(h % (uint)RallyCars.All.Count)].Id;
+    }
+
+    /// <summary>Car id per participant for the kart game (assigned at the start of the kart pick; null when nobody has one).</summary>
+    private Dictionary<int, string>? PickedCars()
+    {
+        var d = new Dictionary<int, string>();
+        foreach (var id in State.Participants) if (Player(id) is { Car: { } c }) d[id] = c;
+        return d.Count == 0 ? null : d;
     }
 
     /// <summary>Talent id per participant for the kart game (null when nobody has one).</summary>

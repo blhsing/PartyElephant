@@ -12,7 +12,7 @@ globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: 
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en', deviceMemory: 8, hardwareConcurrency: 8 }, configurable: true });
 globalThis.location = { search: '', href: 'http://x/' };
 globalThis.document = { createElement: () => ({ getContext: () => null }), documentElement: { dataset: {} }, querySelector: () => null };
-const { TALENT_IDS, TALENT_COLOR } = await import('../play/js/icons3d.js');
+const { TALENT_IDS, TALENT_COLOR, CHIP_ICON } = await import('../play/js/icons3d.js');
 const { ITEM_IDS: POP_IDS, TALENT_IDS: DRIVE_TALENTS } = await import('../play/js/popdrive.js');
 const { ITEM_IDS: RALLY_IDS } = await import('../play/js/rallyitems.js');
 
@@ -27,7 +27,8 @@ const SETS = {
   talent: TALENT_IDS,
   pop: POP_IDS,
   rally: RALLY_IDS,
-  event: ['overtake', 'leadChange', 'finish', 'pop', 'fall', 'crash', 'critterHit', 'boost'],
+  event: ['overtake', 'leadChange', 'finish', 'pop', 'fall', 'crash', 'critterHit', 'boost', 'safe', 'respawn', 'wrongWay', 'santa', 'lightsOn', 'lastLap',
+    'gremlin', 'shake', 'zoneWarn', 'jump', 'shortcut', 'itemBox', 'photoFinish', 'steal'],
 };
 
 test('talent table: the game order, the TV colours', () => {
@@ -60,6 +61,14 @@ test('the TV imports every icon with mipmaps (small HUD sizes)', () => {
       assert.ok(fs.existsSync(f), f);
       assert.match(fs.readFileSync(f, 'utf8'), /mipmaps\/generate=true/, f);
     }
+});
+test('every Pop status chip, banner line and TV highlight kind has its icon', () => {
+  for (const [k, [set, id]] of Object.entries(CHIP_ICON)) assert.ok(SETS[set].includes(id), 'chip ' + k);
+  for (const f of ['web/play/js/popscreen.js', 'web/play/js/rallyscreen.js'])
+    for (const [, set, id] of read(f).matchAll(/ic = '(\w+)\/(\w+)'/g)) assert.ok(SETS[set] && SETS[set].includes(id), `${f}: ${set}/${id}`);
+  const ov = read('game/src/Broadcast/HighlightOverlay.cs');
+  const map = ov.slice(ov.indexOf('IconOf(HlKind k)'), ov.indexOf('public void ShowBug'));
+  for (const [, id] of map.matchAll(/=> "(\w+)"/g)) assert.ok(SETS.event.includes(id), 'highlight ' + id);
 });
 test('no screen keeps its own talent or item glyph table', () => {
   for (const f of ['web/play/js/pickscreen.js', 'web/play/js/popscreen.js', 'web/play/js/rallyscreen.js']) {

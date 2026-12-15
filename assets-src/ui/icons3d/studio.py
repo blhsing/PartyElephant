@@ -84,7 +84,7 @@ FINISH = {
     "leaf": "holly sage vein",
     "ice": "glaze glacier",
     "cake": "pudding dust",
-    "sugar": "cream pearl ruby cocoa peel raisin peppermint",
+    "sugar": "cream custard pearl ruby cocoa peel raisin peppermint",
 }
 SURFACE = {key: finish for finish, keys in FINISH.items() for key in keys.split()}
 
@@ -158,21 +158,21 @@ def emit(mesh, parent=None, matrix=None):
     return obj
 
 
-def projected(root):
-    """Vertices in the icon camera's basis, including all posed submeshes."""
+def projected(root, view=VIEW):
+    """Vertices in the supplied camera basis, including all posed submeshes."""
     bpy.context.view_layer.update()
     for ob in [root, *root.children_recursive]:
         if ob.type != 'MESH' or ob.hide_render or not ob.data.vertices:
             continue
         p = np.empty(len(ob.data.vertices)*3, dtype=np.float32)
         ob.data.vertices.foreach_get('co', p)
-        m = np.array(VIEW @ ob.matrix_world)
+        m = np.array(view @ ob.matrix_world)
         yield p.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
 
 
-def bounds(root):
+def bounds(root, view=VIEW):
     lo, hi = np.full(3, np.inf), np.full(3, -np.inf)
-    for q in projected(root):
+    for q in projected(root,view):
         lo = np.minimum(lo, q.min(axis=0))
         hi = np.maximum(hi, q.max(axis=0))
     if not np.isfinite(lo).all() or max((hi-lo)[:2]) < 1e-6:

@@ -764,6 +764,7 @@ html.drive-on body { background: #CFE6FF; }
 .ra-topmid { position: absolute; top: 8px; left: var(--mid-l, 128px); right: var(--mid-r, 178px); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
 .ra-topmid.po-mid { --mid-l: 162px; --mid-r: 244px; }
 .ra-banner { max-width: 100%; padding: 4px 14px; border-radius: 20px; border: 3px solid var(--ink); background: var(--ink); color: #fff; font-weight: 700; font-size: 17px; text-align: center; line-height: 1.2; display: none; }
+.ra-banner .ban-ic { display: inline-block; vertical-align: middle; width: 30px; height: 30px; margin: -7px 4px -6px -6px; }
 .ra-banner.show { display: block; }
 .ra-banner.bad { background: var(--red); animation: ra-blink .5s steps(2) infinite; } .ra-banner.warn { background: var(--orange); color: var(--ink); } .ra-banner.good { background: var(--pine); } .ra-banner.info { background: var(--ink); }
 .ra-banner .slot { vertical-align: middle; margin: -4px 4px -2px -6px; }
@@ -835,6 +836,7 @@ html.rot90 .sheet, html.rot270 .sheet { max-height: calc(100dvw - var(--sat) - 3
 .po-topbtns { top: 98px; }
 .po-fx { position: absolute; left: 12px; top: 148px; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
 .po-chip { padding: 1px 9px; border-radius: 12px; border: 2px solid var(--ink); background: #fff; font-size: 12px; font-weight: 700; } .po-chip.shield { background: #A5DDFF; } .po-chip.mirror { background: #D9DEE8; } .po-chip.holly { background: #8FE0B4; } .po-chip.soot, .po-chip.love { background: #FFB1C9; } .po-chip.magnet { background: #B9E8A8; } .po-chip.inv { background: #FFE59A; }
+.po-chip:has(.chip-ic) { display: inline-flex; align-items: center; gap: 3px; padding-left: 2px; } .po-chip .chip-ic { flex: none; width: 22px; height: 22px; margin: -3px 0; }
 .po-inflate { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); width: 120px; height: 10px; border-radius: 6px; border: 2px solid var(--ink); background: rgba(58, 35, 72, .5); overflow: hidden; } .po-inflate i { display: block; height: 100%; background: var(--pink); transform-origin: 0 50%; }
 .po-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--ink); } .po-ic .ic { width: 24px; height: 24px; } .po-ic.spin { animation: ra-blink .18s steps(2) infinite; }
 .po-itemname { position: absolute; left: 50%; bottom: -17px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 700; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
@@ -925,6 +927,9 @@ html.drive-on .veil { top: 0; }
 .pk-who { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 4px 2px 3px; border-radius: 18px; border: 2px solid var(--ink); background: #fff; font-size: 14.5px; }
 .pk-who.me { background: #FFF4CF; box-shadow: 0 0 0 2px var(--gold); }
 .pk-dot { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink); background: var(--c); }
+/* the kart a player races, in their paint (pickkart.js miniKart: a sprite of its car's thumbnail sheet) */
+.pk-mini { display: inline-block; flex: none; background-repeat: no-repeat; }
+.pk-who-kart { width: 42px; height: 24px; margin: -2px -2px -2px 0; }
 .pk-who .av { width: 26px !important; height: 26px !important; border-width: 2px; border-radius: 50%; }
 .pk-who .name { max-width: 7.5em; }
 .pk-who-tal { display: inline-flex; width: 18px; height: 18px; opacity: .75; }

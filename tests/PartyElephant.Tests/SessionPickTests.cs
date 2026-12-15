@@ -131,6 +131,30 @@ public class SessionPickTests
     }
 
     [Fact]
+    public void The_kart_each_player_races_is_known_at_the_pick_and_is_the_one_the_race_uses()
+    {
+        foreach (var game in new[] { "rally", "pop" })
+        {
+            var (s, games, a, b) = Rally(game: game);
+            Assert.Equal(Phase.Pick, s.Phase);
+            var ps = s.State.Participants.Select(id => s.State.Players.Single(p => p.Id == id)).ToList();
+            // people drive the Dasher, bots their seeded car; the views carry it for the pick screens
+            Assert.All(ps.Where(p => !p.IsBot), p => Assert.Equal("dasher", p.Car));
+            Assert.All(ps.Where(p => p.IsBot), p => Assert.Equal(Session.SeededCar(s.State.MinigameSeed, p.Id), p.Car));
+            var view = s.GetView();
+            Assert.All(ps, p => Assert.Equal(p.Car, view.Players.Single(v => v.Id == p.Id).Car));
+            s.ForceStart();
+            var cars = games.Single() switch { JingleRally r => r.Options.Cars, JinglePop pp => pp.Options.Cars, _ => null };
+            Assert.NotNull(cars);
+            Assert.All(ps, p => Assert.Equal(p.Car, cars![p.Id]));
+        }
+        // seeded: spread over the six cars, the same for the same seed and player
+        var seen = Enumerable.Range(0, 400).Select(i => Session.SeededCar(i * 7919, 3)).ToHashSet();
+        Assert.Equal(RallyCars.All.Count, seen.Count);
+        Assert.Equal(Session.SeededCar(42, 5), Session.SeededCar(42, 5));
+    }
+
+    [Fact]
     public void Games_with_other_controls_have_no_pick()
     {
         var s = CoreKit.NewSession(rounds: 1);
