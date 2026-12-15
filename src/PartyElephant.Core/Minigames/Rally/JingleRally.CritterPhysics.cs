@@ -1,3 +1,5 @@
+using PartyElephant.Core.Contracts;
+
 namespace PartyElephant.Core.Minigames;
 
 // Critters as dynamic bodies. Every being walks its scripted route (RallyCritters: a pure function of the clock) until something knocks it:
@@ -18,9 +20,9 @@ public partial class JingleRally
         RallyElementKind.ReindeerCrossing => new(1.8f, 1.05f, 0.85f, 0.1f, 0.18f, 4.5f, 1.9f, 3.2f),
         RallyElementKind.PenguinParade => new(0.25f, 0.55f, 0.22f, 0.35f, 0.32f, 10f, 2.4f, 3.4f),
         RallyElementKind.ToySoldiers => new(0.35f, 0.55f, 0.45f, 0.4f, 0.5f, 9f, 2.1f, 3.6f),
-        RallyElementKind.SnowmanRoller => new(0.9f, 0.9f, 0.7f, 0.15f, 0.25f, 5f, 2.4f, 2.4f),
+        RallyElementKind.SnowmanRoller => new(6f, 1.05f, 0.9f, 0.1f, 0.2f, 2.5f, 2.6f, 2.2f),       // a 3.3 m snowman: far heavier than a kart, a hard hit knocks its head off
         RallyElementKind.ElfThrower => slot == 0 ? new(0.4f, 0.45f, 0.5f, 0.35f, 0.5f, 9f, 2.0f, 3.6f) : new(0.3f, 0.9f, 0.4f, 0.4f, 0.65f, 12f, 1.4f, 40f),
-        RallyElementKind.Yeti => new(4f, 1.2f, 1.2f, 0f, 0f, 1.6f, 1.4f, 2f),
+        RallyElementKind.Yeti => new(8f, 1.2f, 1.2f, 0f, 0f, 1.2f, 1.4f, 2f),
         RallyElementKind.PendulumGate => new(0.7f, 1.3f, 0f, 0f, 0f, 7f, 2.5f, 0f, 7f),
         _ => new(1f, 1f, 1f, 0f, 0f, 3f, 1f, 2f),
     };
@@ -134,14 +136,32 @@ public partial class JingleRally
     }
 
     /// <summary>One contact: true when the being is knocked by it (not just nudged).</summary>
-    private bool PushSlot(CritterBodies cb, int b, float x, float z, float above, float r, float vx, float vz, float mass)
+    private bool PushSlot(CritterBodies cb, int b, float x, float z, float above, float r, float vx, float vz, float mass) =>
+        PushSlot(cb, b, x, z, above, r, vx, vz, mass, out _, out _, out _, out _);
+
+    /// <summary>The beings that are solid bodies to a kart itself (the kart is moved out of them and takes its side of the impulse): the snowman, the
+    /// elf and the yeti, which have no hit body of their own (RallyCritters.Bodies). The phone predicts the same contact (rallycritters.js standingContact).</summary>
+    public static bool StandsSolid(RallyElementKind k, int slot) => slot == 0 && k is RallyElementKind.SnowmanRoller or RallyElementKind.ElfThrower or RallyElementKind.Yeti;
+
+    /// <summary>Height (m) of a being's body over its ground: what a kart meets (a herd's animals as the sim's hit bodies; the standing ones as drawn).</summary>
+    private static float BeingTopOf(RallyElementKind k, int slot) => RallyCritters.IsHerd(k) ? RallyCritters.BeingTop(k) : k switch
     {
+        RallyElementKind.SnowmanRoller => 3.1f, RallyElementKind.Yeti => 3.3f, RallyElementKind.ElfThrower => slot == 0 ? 1.8f : 1.2f, _ => 2.2f,
+    };
+
+    /// <summary>One contact, with the pusher's side of it: <paramref name="kSepX"/>/<paramref name="kSepZ"/> how far the pusher is moved out of the being
+    /// (its share of the overlap by the masses: a heavy being stays put and the pusher goes round it) and <paramref name="kJx"/>/<paramref name="kJz"/> the
+    /// impulse on the pusher (its velocity change times its mass; zero when the being was not hit this time). True when the being is knocked.</summary>
+    private bool PushSlot(CritterBodies cb, int b, float x, float z, float above, float r, float vx, float vz, float mass,
+        out float kSepX, out float kSepZ, out float kJx, out float kJz)
+    {
+        kSepX = kSepZ = kJx = kJz = 0f;
         var c = cb.E.Critter!;
         var kn = cb.K[b];
         if (!SlotAt(cb, _t, b, out float bx, out float bz, out float bvx, out float bvz)) return false;
         var ph = PhysOf(c.Kind, b);
         float px = bx + kn.Dx, pz = bz + kn.Dz;
-        float top = RallyCritters.IsHerd(c.Kind) ? RallyCritters.BeingTop(c.Kind) : 2.2f, bottom = kn.Dy;
+        float top = BeingTopOf(c.Kind, b), bottom = kn.Dy;
         if (c.Kind == RallyElementKind.PendulumGate) { var (_, h, _) = RallyCritters.Bauble(c, _t); bottom = h - c.Radius; top = h + c.Radius; }
         if (above > top + kn.Dy || above + 1.3f < bottom) return false;
         float dx = px - x, dz = pz - z, rr = r + ph.Radius, d2 = dx * dx + dz * dz;
@@ -150,15 +170,17 @@ public partial class JingleRally
         float nx, nz;
         if (d < 1e-3f) { nx = vx; nz = vz; float l = MathF.Sqrt(nx * nx + nz * nz); if (l < 1e-3f) { nx = c.Nx; nz = c.Nz; } else { nx /= l; nz /= l; } }
         else { nx = dx / d; nz = dz / d; }
-        // the being out of the body that touched it
-        float sep = rr - d;
-        kn.Dx += nx * sep; kn.Dz += nz * sep;
+        // the two out of each other by their masses: a heavy being stays put and the pusher is moved round it (it cannot pass through)
+        float sep = rr - d, mb = ph.Mass, mp = MathF.Max(mass, 0.05f), shareB = mp / (mp + mb);
+        kn.Dx += nx * sep * shareB; kn.Dz += nz * sep * shareB;
+        kSepX = -nx * sep * (1f - shareB); kSepZ = -nz * sep * (1f - shareB);
         // the impulse along the contact normal by the two masses (restitution 0.3), the being's own velocity = its route's plus its knock's
         float wvx = bvx + kn.Vx, wvz = bvz + kn.Vz;
         float vrel = (vx - wvx) * nx + (vz - wvz) * nz;
         if (vrel <= 0f || kn.Cd > 0) return false;
-        float j = 1.3f * vrel / (1f / MathF.Max(mass, 0.05f) + 1f / ph.Mass);
-        float dv = MathF.Min(j / ph.Mass, ph.MaxKnock);
+        float j = 1.3f * vrel / (1f / mp + 1f / mb);
+        float dv = MathF.Min(j / mb, ph.MaxKnock);           // past this the being digs into the snow: the rest of the push goes into the ground
+        kJx = -nx * j; kJz = -nz * j;
         // the knock carries a little of the pusher's direction of travel too (a kart bowls a penguin ahead of it, not straight sideways)
         float sp = MathF.Sqrt(vx * vx + vz * vz);
         float fx = nx, fz = nz;
@@ -187,7 +209,7 @@ public partial class JingleRally
     }
 
     /// <summary>A kart touches the critter element: every being it overlaps is pushed by it (its mass, its speed). Called each substep with the kart.</summary>
-    private void PushByKart(int i, Kart k, RallyElementRt e, float above, float vx, float vz)
+    private void PushByKart(int i, Kart k, RallyElementRt e, float above, float vx, float vz, bool hitNow = false)
     {
         var all = CBodies();
         foreach (var cb in all)
@@ -195,7 +217,21 @@ public partial class JingleRally
             if (cb.E != e) continue;
             int hit = 0;
             for (int b = 0; b < cb.K.Length; b++)
-                if (PushSlot(cb, b, k.X, k.Z, above, KartRadius, vx, vz, k.Car.Weight_)) hit++;
+            {
+                if (PushSlot(cb, b, k.X, k.Z, above, KartRadius, vx, vz, k.Car.Weight_, out float sx, out float sz, out float jx, out float jz)) hit++;
+                // the kart's side: out of the being (never through it), and its velocity changed by the impulse (a snowman stops it and throws it
+                // back, a penguin costs it a little speed); a critter hit that already spun the kart out this substep leaves its speed to that
+                // only the standing critters (the snowman, the elf, the yeti) are bodies to the kart itself: a herd's animal meets it through its hit
+                // (RallyCritters.Bodies: the spin or the bump, which the phone predicts too) and is thrown aside by it, never driven through
+                if (!StandsSolid(e.Kind, b)) continue;
+                k.X += sx; k.Z += sz;
+                if (!hitNow && (jx != 0f || jz != 0f))
+                {
+                    float m = k.Car.Weight_;
+                    k.Vx += jx / m; k.Vz += jz / m;
+                    if (jx * jx + jz * jz > 64f) { if (k.Drifting) EndDrift(i, false); Haptic(i, Haptics.Bump, 0.8f); Emit("bump", i, (int)MathF.Sqrt(jx * jx + jz * jz)); }
+                }
+            }
             if (hit > 0) { cb.Any = true; Emit("knock", i, (int)e.Kind); }
             return;
         }
@@ -371,6 +407,43 @@ public partial class JingleRally
 
     /// <summary>The ground limit of a critter's knocked beings (m from the road centre), for tests.</summary>
     public float DebugKnockLimit(RallyElementRt e) => CBodies().First(cb => cb.E == e).Limit;
+
+    /// <summary>Dev only (screenshots: the TV's <c>--rally-critshots-at=S</c>, the server's <c>--rally-critshow S</c>): environment variable
+    /// <c>RALLY_CRIT_SHOW</c> = seconds into a race at which the first kart is put 7 m before the snowman on its line at 18 m/s and driven straight
+    /// into it with the gas held for 1.5 s. Unset (every real game): nothing.</summary>
+    public static float CritShowAt { get; set; } = float.TryParse(Environment.GetEnvironmentVariable("RALLY_CRIT_SHOW"), System.Globalization.NumberStyles.Float,
+        System.Globalization.CultureInfo.InvariantCulture, out float cs) ? cs : -1f;
+    private int _critShowUntil = -1;
+
+    private void CritShowcase(PlayerInput[] inputs)
+    {
+        if (CritShowAt < 0f || Practice || N == 0) return;
+        if (TickNo == (int)(CritShowAt * Hz))
+        {
+            foreach (var p in _pieces)
+                foreach (var e in p.Elements)
+                    if (e.Critter is { Kind: RallyElementKind.SnowmanRoller } c && p.Parent is null)
+                    {
+                        DebugPlace(P[0].PlayerId, p.RelToStart(e.Smid - 7f), c.Side * (c.Half + RallyCritters.SnowmanOut), 18f);
+                        Console.WriteLine($"[critshow] t={_t:F1} kart {P[0].PlayerId} placed 7 m before the snowman (s {e.Smid:F0}, lat {c.Side * (c.Half + RallyCritters.SnowmanOut):F1})");
+                        _critShowUntil = TickNo + (int)(1.5f * Hz);
+                    }
+        }
+        if (_critShowUntil > TickNo)
+        {
+            // steered at the snowman (the road curves there)
+            var k = _k[0];
+            float steer = 0f;
+            foreach (var p in _pieces)
+                foreach (var e in p.Elements)
+                    if (e.Critter is { Kind: RallyElementKind.SnowmanRoller } c && p.Parent is null)
+                    {
+                        var (sx, sz) = c.World(c.Side * (c.Half + RallyCritters.SnowmanOut), 0f);
+                        steer = Math.Clamp(RallyTrackModel.Wrap(MathF.Atan2(sx - k.X, -(sz - k.Z)) - k.Psi) * 2.5f, -1f, 1f);
+                    }
+            inputs[0] = new PlayerInput(steer, 0f, Buttons.A, 0f, 0f, 0f, inputs[0].Seq);
+        }
+    }
 
     /// <summary>A hit body of the critter where its being really is: moved by its knock (and lifted while it flies), at its route's plus its knock's velocity.</summary>
     private CritterBody KnockedBody(RallyElementRt e, in CritterBody body)

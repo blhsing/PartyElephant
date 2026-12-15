@@ -443,6 +443,7 @@ public partial class JingleRally : SimBase, IKartGround
     {
         _t = TickNo * Dt;
         PropShowcase(inputs);          // dev only (RALLY_PROP_SHOW): a kart driven into the log for screenshots
+        CritShowcase(inputs);          // dev only (RALLY_CRIT_SHOW): a kart driven into the snowman for screenshots
         ItemsBeforeInput(inputs);
         for (int i = 0; i < N; i++) ReadInput(i, inputs[i]);
 
