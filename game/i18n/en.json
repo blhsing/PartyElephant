@@ -136,7 +136,9 @@
   },
   "pick": {
     "_note": "Kart pick before Jingle Rally / Jingle Pop practice (game/src/Screens/PickScreen.cs); talent names are mgScenes.pop.talent.N",
-    "title": "Pick your kart", "hint": "Choose a colour and a talent on your phone, then tap Ready!", "talents": "Talents",
+    "title": "Pick your kart", "hint": "Choose a kart, a colour and a talent on your phone, then tap Ready!", "talents": "Talents",
+    "allround": "All-rounder",
+    "stat": { "speed": "Speed", "accel": "Accel", "handling": "Handling", "weight": "Weight", "drift": "Drift", "offroad": "Off-road", "ice": "Ice", "jump": "Jump" },
     "desc": {
       "pop": {
         "0": "1.6 s turbo; ramming a rival steals a balloon.", "1": "Rivals near you swerve into each other for 2 s.", "2": "Drops an ice patch; only you keep your grip.",

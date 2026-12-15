@@ -1,6 +1,7 @@
 // Party Elephant phone page: the kart pick (session phase "pick", PROTOCOL §2 "pick") before the practice of a kart game (Jingle Rally,
 // Jingle Pop). Every participant already holds a free colour and a talent (the server assigns them at the start of the phase), so the screen
-// shows the current pick: a 36-swatch colour grid (12 hues × 3 tones, colours another participant holds are crossed out), the six talents
+// shows the current pick: the car (six to choose from, the chosen one's live 3D kart, stats and pros and cons: pickcars.js; people start in
+// the Dasher, a choice stays for the session), a 36-swatch colour grid (12 hues × 3 tones, colours another participant holds are crossed out), the six talents
 // with a line about what each does in this game, the other players' picks, and a big Ready toggle. Each tap sends `pick` at once; the
 // server answers with the next state (or a toast: toast.pickTaken / toast.pickInvalid).
 import { h, t, getLang } from './base.js';
@@ -10,6 +11,7 @@ import { play, vibrate } from './fx.js';
 import { TALENT_IDS, TALENT_COLOR, icon3d, talentDisc } from './icons3d.js';
 import { mgName } from './screens-game.js';
 import { pickKart, miniKart } from './pickkart.js';
+import { carPicker } from './pickcars.js';
 
 const PAINTS = 36;
 /** Kart paint (0..35, KartPaints) → CSS colour: the 1-based slot colour of the same index. */
@@ -37,13 +39,16 @@ export function kartPickScreen() {
     }, h('i.pk-x'), icon('check'));
     swatches.push(b);
   }
-  // the own kart in 3D (pickkart.js), above the swatches (beside them in landscape)
-  const kart = pickKart();
-  // the picked talent as a chip in the colour heading (the talent list is below the fold on most phones): a tap scrolls to it
-  const talChip = h('button.pk-talchip', { type: 'button', onclick: () => talentBox.scrollIntoView({ behavior: 'smooth', block: 'start' }) });
   const colourBox = h('div.pk-sec.colours',
-    h('div.sec-head', h('h3', t('pick.colour')), talChip),
-    h('div.pk-colrow', kart.el, h('div.pk-grid', swatches)));
+    h('div.sec-head', h('h3', t('pick.colour'))),
+    h('div.pk-grid', swatches));
+
+  // ---- the car: six thumbnails and the chosen car's card with the own kart in 3D (pickkart.js) and its stats (pickcars.js)
+  const kart = pickKart();
+  const cars = carPicker({ game, kartEl: kart.el, onPick: (id) => pickCar(id) });
+  // the picked talent as a chip in the kart heading (the talent list is below the fold on most phones): a tap scrolls to it
+  const talChip = h('button.pk-talchip', { type: 'button', onclick: () => talentBox.scrollIntoView({ behavior: 'smooth', block: 'start' }) });
+  const kartBox = h('div.pk-sec.karts', h('div.sec-head', h('h3', t('pick.kart')), talChip), cars.el);
 
   // ---- talents
   const talents = TALENT_IDS.map((id, i) => h('button.pk-tal', { type: 'button', 'data-id': id, onclick: () => pickTalent(id) },
@@ -67,11 +72,11 @@ export function kartPickScreen() {
   } });
 
   const el = h('div.screen.pick', { 'data-game': game }, garland(),
-    h('div.scroll', top, h('div.pk-body', colourBox, talentBox, rosterBox), h('div.bar-space')),
+    h('div.scroll', top, h('div.pk-body', kartBox, colourBox, talentBox, rosterBox), h('div.bar-space')),
     h('div.bottombar', readyBtn));
 
   // optimistic local picks (shown until the server's state agrees, or for PENDING_MS)
-  let wantPaint = null, wantPaintAt = 0, wantTalent = null, wantTalentAt = 0;
+  let wantPaint = null, wantPaintAt = 0, wantTalent = null, wantTalentAt = 0, wantCar = null, wantCarAt = 0;
   let sig = '', lastReady = null, lastClock = null;
   const taken = () => {
     const m = new Map();
@@ -95,6 +100,19 @@ export function kartPickScreen() {
     play('tap', 0.6); vibrate('tap');
     paint();
   }
+  function pickCar(id) {
+    if (S.you && S.you.ready) return;
+    if (curCar() === id) return;
+    wantCar = id; wantCarAt = Date.now();
+    send({ t: 'pick', car: id });
+    play('tap', 0.6); vibrate('tap');
+    paint();
+  }
+  const curCar = () => {
+    const srv = (S.you && S.you.car) || 'dasher';
+    if (wantCar != null && (srv === wantCar || Date.now() - wantCarAt > PENDING_MS)) wantCar = null;
+    return wantCar ?? srv;
+  };
   const curPaint = () => {
     const srv = S.you && Number.isInteger(S.you.paint) ? S.you.paint : null;
     if (wantPaint != null && (srv === wantPaint || Date.now() - wantPaintAt > PENDING_MS)) wantPaint = null;
@@ -107,15 +125,16 @@ export function kartPickScreen() {
   };
 
   function paint() {
-    const mine = curPaint(), tal = curTalent(), ready = !!(S.you && S.you.ready);
+    const mine = curPaint(), tal = curTalent(), car = curCar(), ready = !!(S.you && S.you.ready);
     const tk = taken();
     const part = players().filter((p) => p.playing && !p.left);
-    const s = JSON.stringify([mine, tal, ready, [...tk.keys()], part.map((p) => [p.id, p.paint, p.talent, p.ready, p.name, p.avatarId, p.car]), getLang()]);
+    const s = JSON.stringify([mine, tal, car, wantCar != null, ready, [...tk.keys()], part.map((p) => [p.id, p.paint, p.talent, p.ready, p.name, p.avatarId, p.car]), getLang()]);
     if (s === sig) return;
     sig = s;
     el.classList.toggle('is-ready', ready);
     if (mine != null) el.style.setProperty('--mine', paintColor(mine));
-    kart.set(mine, ready, S.you && S.you.car);
+    kart.set(mine, ready, car);
+    cars.set({ car, paint: mine, ready, pending: wantCar != null });
     swatches.forEach((b, p) => {
       const isTaken = tk.has(p);
       b.classList.toggle('on', p === mine);
