@@ -46,6 +46,16 @@ public sealed partial class KartTether : Node3D
         }
         _hookMi = new MeshInstance3D { Mesh = _hook, MaterialOverride = _hookMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = layers, Scale = Vector3.One * 1.4f };
         AddChild(_hookMi);
+        if (RallyGlb.Exists("tl_tow_hook"))
+        {
+            // astra's forged steel hook (assets-src/rally/tl_tow_hook.py: origin at the eye, hanging down), turned to bite forward (-Z)
+            _hookMi.Mesh = null;
+            _hookMi.AddChild(new MeshInstance3D
+            {
+                Mesh = RallyProps.Get("tl_tow_hook").Near, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = layers,
+                Rotation = new Vector3(Mathf.Pi / 2, 0, 0), Position = new Vector3(0, 0, 0.38f), Scale = Vector3.One * 0.75f,
+            });
+        }
         TopLevel = true;
     }
 
