@@ -158,6 +158,18 @@ public class GameShotLimitTests
     }
 
     [Fact]
+    public void A_slope_behind_the_lens_never_sends_it_far_away()
+    {
+        // the ground rises 1 m per metre behind the kart (+Z): every step back along the ground lifts the lens again
+        Vector3 Floor(Vector3 v) => v with { Y = MathF.Max(v.Y, 1.5f + MathF.Max(0f, v.Z)) };
+        var start = new Vector3(0, 12f, 6f);
+        var r = ShotLimit.CapElevation(start, Aim, floor: Floor);
+        Assert.True((r - Aim).Length() < 30f, $"the lens went {(r - Aim).Length():0} m away");
+        // it found a spot round the kart where the ground is low instead
+        Assert.True(ShotLimit.ElevationDeg(r, Aim) <= Cap + 0.01f, $"{ShotLimit.ElevationDeg(r, Aim)}");
+    }
+
+    [Fact]
     public void Ordinary_shots_are_wide_and_only_a_moment_that_earns_it_gets_a_close_up()
     {
         Assert.False(HlTable.CloseUp(HlKind.Overtake));

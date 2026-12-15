@@ -33,40 +33,57 @@ public static class ShotLimit
     }
 
     /// <summary>
-    /// Moves a lens that is more than <paramref name="maxDeg"/> over <paramref name="aim"/> onto the limit: first down onto the cone at the same distance (the
-    /// framing stays the same size), then, when the floor (<paramref name="floor"/>: the caller's lens floor, it only ever lifts) put it back over the limit,
-    /// back along the ground away from the subject, and as the last resort down to the cone's height over where it stands. A lens straight over the subject
-    /// steps back along <paramref name="away"/> (the horizontal direction from the subject to the lens to use; default the rig's own bearing).
-    /// Returns the lens unchanged when it is within the limit.
+    /// Moves a lens that is more than <paramref name="maxDeg"/> over <paramref name="aim"/> onto the limit, never far: first down onto the cone at the same
+    /// distance (the framing stays the same size); when the floor (<paramref name="floor"/>: the caller's lens floor, it only ever lifts) puts it back over
+    /// the limit, back along the ground, at most to 1.6 times its distance (10 m more at least); then round the kart on the cone (45 to 180 degrees either way);
+    /// last, the lowest of those spots. A lens straight over the subject steps back along <paramref name="away"/> (the horizontal direction from the subject
+    /// to the lens to use). Returns the lens unchanged when it is within the limit.
     /// </summary>
+    /// <remarks>A pull-back that followed the floor up a slope behind it without a bound once carried a replay lens 170 m away.</remarks>
     public static Vector3 CapElevation(Vector3 cam, Vector3 aim, float maxDeg = MaxElevationDeg, Func<Vector3, Vector3>? floor = null, Vector3? away = null)
     {
         float tanMax = MathF.Tan(Deg(maxDeg)), target = Deg(maxDeg - 0.5f), tanT = MathF.Tan(target);
-        var p = cam;
-        for (int i = 0; i < 12; i++)
+        bool Ok(Vector3 q) { var e = q - aim; return e.Y <= MathF.Sqrt(e.X * e.X + e.Z * e.Z) * tanMax + 1e-3f; }
+        float Excess(Vector3 q) { var e = q - aim; return e.Y - MathF.Sqrt(e.X * e.X + e.Z * e.Z) * tanMax; }
+        Vector3 F(Vector3 q) => floor is null ? q : floor(q);
+        if (Ok(cam)) return cam;
+        var d0 = cam - aim;
+        float hl0 = MathF.Sqrt(d0.X * d0.X + d0.Z * d0.Z), len = MathF.Max(d0.Length(), 1f);
+        Vector3 dir;
+        if (hl0 > 0.05f) dir = new Vector3(d0.X / hl0, 0, d0.Z / hl0);
+        else if (away is { } a && a.X * a.X + a.Z * a.Z > 1e-4f) dir = Vector3.Normalize(new Vector3(a.X, 0, a.Z));
+        else dir = Vector3.UnitZ;
+        Vector3 OnCone(Vector3 dh, float r) => aim + (dh * MathF.Cos(target) + Vector3.UnitY * MathF.Sin(target)) * r;
+        Vector3 best = cam; float bestEx = Excess(cam);
+        bool Try(Vector3 q)
         {
-            var d = p - aim;
-            float hl = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
-            if (d.Y <= hl * tanMax + 1e-3f) return p;
-            Vector3 dir;
-            if (hl > 0.05f) dir = new Vector3(d.X / hl, 0, d.Z / hl);
-            else if (away is { } a && a.X * a.X + a.Z * a.Z > 1e-4f) dir = Vector3.Normalize(new Vector3(a.X, 0, a.Z));
-            else dir = Vector3.UnitZ;
-            if (i == 0)
-            {
-                float len = d.Length();
-                p = aim + (dir * MathF.Cos(target) + Vector3.UnitY * MathF.Sin(target)) * len;
-            }
-            else if (i <= 3 || i % 2 == 1)
-            {
-                // back along the ground (a little further each round: the ground the floor follows may rise behind it)
-                float need = d.Y / tanT * (1f + 0.08f * MathF.Max(0, i - 3));
-                p = new Vector3(aim.X + dir.X * need, p.Y, aim.Z + dir.Z * need);
-            }
-            else p = new Vector3(p.X, aim.Y + hl * tanT, p.Z);
-            if (floor is not null) p = floor(p);
+            if (Ok(q)) { best = q; return true; }
+            float ex = Excess(q);
+            if (ex < bestEx) { bestEx = ex; best = q; }
+            return false;
         }
-        return p;
+        // 1. down onto the cone at the same distance
+        var p = F(OnCone(dir, len));
+        if (Try(p)) return p;
+        // 2. back along the ground, a bounded distance
+        float maxH = MathF.Max(len * 1.6f, len + 10f) * MathF.Cos(target);
+        for (int i = 0; i < 4; i++)
+        {
+            var e = p - aim;
+            float need = MathF.Min(e.Y / tanT, maxH);
+            p = F(new Vector3(aim.X + dir.X * need, p.Y, aim.Z + dir.Z * need));
+            if (Try(p)) return p;
+            if (need >= maxH) break;
+        }
+        // 3. round the kart on the cone
+        foreach (float deg in new[] { 45f, -45f, 90f, -90f, 135f, -135f, 180f })
+        {
+            float c = MathF.Cos(Deg(deg)), s = MathF.Sin(Deg(deg));
+            var dh = new Vector3(dir.X * c + dir.Z * s, 0, -dir.X * s + dir.Z * c);
+            var q = F(OnCone(dh, len));
+            if (Try(q)) return q;
+        }
+        return best;
     }
 
     /// <summary>
