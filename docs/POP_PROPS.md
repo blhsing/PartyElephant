@@ -40,7 +40,7 @@ The look is a toy world seen as a real object: a glass dome with frost on a poli
 |---|---|---|
 | Christmas tree (carousel centre) | 4 x 24 x 4 | lit tree, glass baubles, star; trunk is the 1.8 m solid |
 | Carousel | 18 x 5 x 18 | turning deck r9 at 0.4 m, 6 brass poles, horses hanging from the tree, canopy-less so karts are visible |
-| Gingerbread house and hill | hill 24 x 4.5 x 18, house roof crest 9 m | a landform with the house on its crest; chimney smoke, icing windows, candy-cane flagpole, pine stands on the brow |
+| Gingerbread house and hill | hill 24 x 4.5 x 18, house r 6.5 x 4.5, roof deck 9 m | a landform with the house built into its crest (`pop_hill_house.glb`, `assets-src/pop/build_hill_house.py`): a 16-sided gingerbread rotunda whose walls go down under the spiral path, glowing sugar-glass windows, a candy-cane doorway toward the arena, the drivable roof an iced shingle-cookie deck (the `hillSummit` disc), the chimney on the north ridge rock with smoke; pine stands on the brow. Phone: `pop_hill_house_lod.glb` |
 | Gift mound | 12 x 4.5 x 12 | giant presents half buried in a drift, ribbon top |
 | Log bridge | 6 x 0.8 x 28 | between hill and mound, no props beneath |
 | Frozen waterfall and cave | 20 x 8 x 6 | east shelf at 4.5 m, a cave behind the ice curtain |

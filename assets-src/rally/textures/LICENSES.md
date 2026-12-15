@@ -55,6 +55,16 @@ All CC0 1.0 (public domain). Downloaded 2026-12-13 (1K-JPG); raw downloads are k
 | `train_metal` (greyscale iron/steel/brass, tinted per material) | ambientCG Metal027 | CC0 1.0 |
 | `train_planks` (gift wagon sides and deck) | ambientCG Planks037A | CC0 1.0 |
 
+## Jingle Pop Gingerbread Hill house (`textures/real/house_*`, built by `build_house_textures.py`)
+
+All CC0 1.0 (public domain). Downloaded 2026-12-16; raw downloads are kept outside the repo. No AI-generated imagery.
+
+| Set in `real/` | Source | Licence |
+|---|---|---|
+| `house_cookie` (baked crust: a seamless crop of the scan's texture atlas, recoloured to gingerbread) | ambientCG 3DBread011 (HQ 2K) | CC0 1.0 |
+| `house_icing` (royal icing, lifted to a warm sugar white) | ambientCG Plaster007 | CC0 1.0 |
+| `house_candy` (red and white peppermint) | ambientCG Candy001 | CC0 1.0 |
+
 ## Santa flyover (passes 4 and 5: `textures/real/`, built by `build_santa_textures.py` and baked by `rally_real_santa.py`)
 
 No AI-generated imagery.

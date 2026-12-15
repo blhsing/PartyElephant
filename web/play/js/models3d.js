@@ -91,6 +91,9 @@ export const MODEL_SPECS = {
   trainWagon: { url: null, height: 4.0, anchor: 'bottom', yaw: Math.PI },
   // the gift parachute (SantaFlyover.MakeGift): prop_gift_chute.glb as exported (attach point at its origin), 1.25 m above the present's root
   chute: { url: DIR('prop_gift_chute.glb'), yaw: 0, offset: [0, 1.25, 0] },
+  // the Pop gingerbread house in the hill crest (PopLandmarks.BuildGlbHillHouse): the phone LOD as exported, origin on the plateau at the
+  // house centre, its front (+Z) toward the arena centre like the TV's
+  hillHouse: { url: DIR('pop_hill_house_lod.glb'), yaw: 0 },
 };
 
 /** The driver drawn on a full car (the light kart's simplified driver, in the slot's second colour; origin on the car's DriverSeat). */

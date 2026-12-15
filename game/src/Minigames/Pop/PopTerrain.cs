@@ -368,6 +368,25 @@ public sealed partial class PopArenaScene
                 _h[k] = simV[k] + rel;
             }
         // ---- mesh
+        // the drawn surface: _h, except under the gingerbread house (its roof deck is the summit, its walls the summit's sides): there the mesh
+        // keeps the height of the ground around it (path or plateau), hidden inside the walls, so the 1 m grid's slope from the summit down to the
+        // path cannot poke out through the walls. _h (every height query: cameras, karts, placement) is unchanged.
+        var vh = _h;
+        var summit = Model.Floors.FirstOrDefault(f => f.Id == "hillSummit");
+        if (summit is not null && GlbProp.Exists(HillHouseGlb) && Model.Data.Landmarks.Any(l => l.Kind == "gingerbreadHouse"))
+        {
+            vh = (float[])_h.Clone();
+            for (int j = 0; j < N; j++)
+                for (int i = 0; i < N; i++)
+                {
+                    float x = -_ext + i * _cell, z = -_ext + j * _cell;
+                    if (!PopGeom.Contains(summit, x, z, 0.05f)) continue;
+                    float below = 0f;
+                    foreach (var f in Model.Floors) if (f != summit && f.Y > below && TerrainFloor(f) && PopGeom.Contains(f, x, z)) below = f.Y;
+                    foreach (var s in Model.Spirals) if (SpiralH(s, x, z, out float y) && y > below) below = y;
+                    vh[j * N + i] = MathF.Min(_h[j * N + i], below);
+                }
+        }
         var verts = new Vector3[N * N];
         var cols = new Color[N * N];
         var norms = new Vector3[N * N];
@@ -378,7 +397,7 @@ public sealed partial class PopArenaScene
             {
                 int k = j * N + i;
                 float x = -_ext + i * _cell, z = -_ext + j * _cell, rr = MathF.Sqrt(x * x + z * z);
-                verts[k] = new Vector3(x, _h[k], z);
+                verts[k] = new Vector3(x, vh[k], z);
                 float ice = 0;
                 foreach (var zn in Model.Zones)
                     if (zn.Surface == RallySurface.Ice && zn.Shape == "disc")
@@ -395,7 +414,7 @@ public sealed partial class PopArenaScene
                 if (fall is not null && PopGeom.Contains(fall, x, z)) ice = MathF.Max(ice, 0.45f);
                 cols[k] = new Color(ice, wood, bisc, snow[k]);
                 // normal from central differences of the visual surface
-                float hl = _h[j * N + Math.Max(i - 1, 0)], hr = _h[j * N + Math.Min(i + 1, N - 1)], hu = _h[Math.Max(j - 1, 0) * N + i], hd = _h[Math.Min(j + 1, N - 1) * N + i];
+                float hl = vh[j * N + Math.Max(i - 1, 0)], hr = vh[j * N + Math.Min(i + 1, N - 1)], hu = vh[Math.Max(j - 1, 0) * N + i], hd = vh[Math.Min(j + 1, N - 1) * N + i];
                 norms[k] = new Vector3(hl - hr, 2f * _cell, hu - hd).Normalized();
             }
         // steep faces (hill sides, ledge walls): jitter the vertices sideways so the outline reads as a natural, wind-shaped bank, not a blurred step
@@ -403,7 +422,7 @@ public sealed partial class PopArenaScene
             for (int i = 1; i < N - 1; i++)
             {
                 int k = j * N + i;
-                float gx = (_h[k + 1] - _h[k - 1]) / (2f * _cell), gz = (_h[k + N] - _h[k - N]) / (2f * _cell);
+                float gx = (vh[k + 1] - vh[k - 1]) / (2f * _cell), gz = (vh[k + N] - vh[k - N]) / (2f * _cell);
                 float g = MathF.Sqrt(gx * gx + gz * gz);
                 if (g < 0.6f) continue;
                 float x = verts[k].X, z = verts[k].Z;
