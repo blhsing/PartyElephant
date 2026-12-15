@@ -48,13 +48,13 @@ public static class HlTable
         [HlKind.LeadChange] = new(HlKind.LeadChange, 82, 4, 4.2, [CamRig.Battle, CamRig.Chase, CamRig.Rail], 76, 3.0, 1.6, "overtake"),
         [HlKind.LastLapLead] = new(HlKind.LastLapLead, 84, 5, 4.2, [CamRig.Battle, CamRig.Orbit], 76, 3.0, 1.6, "overtake"),
         [HlKind.Crash] = new(HlKind.Crash, 62, 3, 3.2, [CamRig.LowTight, CamRig.Rail, CamRig.Crane], 74, 2.4, 1.6, "crash"),
-        [HlKind.BigHit] = new(HlKind.BigHit, 66, 3, 3.2, [CamRig.LowTight, CamRig.Rail], 74, 2.4, 1.6, "crash"),
+        [HlKind.BigHit] = new(HlKind.BigHit, 66, 3, 3.2, [CamRig.Rail, CamRig.LowTight], 74, 2.4, 1.6, "crash"),
         [HlKind.Overtake] = new(HlKind.Overtake, 50, 3, 3.8, [CamRig.Chase, CamRig.Battle, CamRig.Rail], 74, 2.6, 1.4, "overtake"),
         [HlKind.Jump] = new(HlKind.Jump, 38, 4, 3.4, [CamRig.LongLens, CamRig.Rail, CamRig.Chase], 74, 2.0, 1.6, "jump"),
         [HlKind.Shortcut] = new(HlKind.Shortcut, 52, 6, 3.6, [CamRig.Crane, CamRig.Heli], 999, 2.0, 1.5, "jump"),
         [HlKind.ItemPickup] = new(HlKind.ItemPickup, 34, 5, 2.2, [CamRig.Chase], 999, 1.5, 1.0, "item"),
         [HlKind.ItemUse] = new(HlKind.ItemUse, 50, 3, 2.6, [CamRig.ItemLaunch, CamRig.Chase], 999, 1.5, 1.2, "item"),
-        [HlKind.ItemHit] = new(HlKind.ItemHit, 68, 3, 3.0, [CamRig.LowTight, CamRig.Chase], 74, 2.2, 1.6, "crash"),
+        [HlKind.ItemHit] = new(HlKind.ItemHit, 68, 3, 3.0, [CamRig.Chase, CamRig.LowTight], 74, 2.2, 1.6, "crash"),
         [HlKind.Fall] = new(HlKind.Fall, 58, 4, 3.4, [CamRig.Crane, CamRig.Orbit], 72, 2.4, 1.8, "fell"),
         [HlKind.Respawn] = new(HlKind.Respawn, 20, 8, 1.8, [CamRig.Chase], 999, 1.0, 1.0, "fell"),
         [HlKind.BoostChain] = new(HlKind.BoostChain, 46, 6, 3.0, [CamRig.Onboard, CamRig.Chase], 999, 2.0, 1.0, "boost"),
@@ -64,6 +64,14 @@ public static class HlTable
     };
 
     public static HlProfile Of(HlKind k) => Map[k];
+
+    /// <summary>
+    /// True for the moments that earn a close-up (<see cref="RigIn.Close"/>): a crash, a hit or an item impact, a fall, a balloon pop, an elimination or a
+    /// steal, a jump's landing, the finish line and a photo finish. Every other shot (an overtake, a lead change, a shortcut, an item pickup or use, a boost) is
+    /// framed wide: the subject small in the picture with the road, the karts round it and the scenery.
+    /// </summary>
+    public static bool CloseUp(HlKind k) => k is HlKind.Crash or HlKind.BigHit or HlKind.ItemHit or HlKind.Fall or HlKind.BalloonPop or HlKind.Elimination
+        or HlKind.Steal or HlKind.Jump or HlKind.Finish or HlKind.PhotoFinish;
 
     /// <summary>The priority of one event: the base of its kind, raised for the front of the field and for big numbers, lowered far back.</summary>
     public static int Priority(in HlEvent e)
@@ -154,10 +162,12 @@ public sealed class RailSet
 public readonly record struct CamPose(Vector3 Pos, Vector3 Look, float Fov, float PosRate, float LookRate);
 
 /// <summary>What a rig needs to know. <paramref name="Anchor"/> and <paramref name="Fwd0"/> are the event position and the heading of the
-/// subject when the shot began (fixed cameras are pure functions of those, so a replay of the shot looks the same as the live shot).</summary>
+/// subject when the shot began (fixed cameras are pure functions of those, so a replay of the shot looks the same as the live shot).
+/// <paramref name="Close"/>: the moment earns a close-up (<see cref="HlTable.CloseUp"/>); otherwise the rig frames wide, the kart about a tenth to a sixth of
+/// the frame height.</summary>
 public readonly record struct RigIn(
     CamRig Rig, double Age, HlKart Subject, HlKart? Other, Vector3 Anchor, Vector3 Fwd0, int Side, Vector3? RailPos,
-    Vector3 FinishPos, Vector3 FinishFwd, float FinishHalf, float GroundY);
+    Vector3 FinishPos, Vector3 FinishFwd, float FinishHalf, float GroundY, bool Close = false);
 
 /// <summary>Camera maths of every rig (also used by the replay and the picture-in-picture, which each own an instance for the smoothed heading).</summary>
 public sealed class CamRigs
@@ -265,43 +275,67 @@ public sealed class CamRigs
         return new CamPose(pos, look, 40f + 12f * u, 40f, 40f);
     }
 
+    /// <summary>How long (s of the shot) a close framing holds before it eases out to the wide one over about a second (<see cref="RigIn.Close"/>; the
+    /// live highlight and inset rigs: the close-up is for the moment, then the picture opens up again). Infinite: the whole shot (a replay, built round its peak).</summary>
+    public double CloseHold = double.PositiveInfinity;
+
+    /// <summary>1 while the shot is on its close framing, easing to 0 (the wide framing) after <see cref="CloseHold"/>; 0 for a shot without a reason for one.</summary>
+    public float CloseWeight(in RigIn r)
+    {
+        if (!r.Close) return 0f;
+        float u = (float)Math.Clamp((r.Age - CloseHold) / 1.2, 0, 1);
+        return 1f - u * u * (3f - 2f * u);
+    }
+
+    private static float L(float wide, float close, float w) => wide + (close - wide) * w;
+
+    /// <summary>The farthest a second kart may be for a pair framing (m); further, the rig films its subject alone.</summary>
+    public const float MaxPairGap = 30f;
+
     public CamPose Compute(in RigIn r, double dt)
     {
         var s = r.Subject; var up = Vector3.UnitY;
         var side = r.Side >= 0 ? 1f : -1f;
+        // wide by default (the kart about a tenth to a sixth of the frame height, the road, the karts round it and the scenery in the picture); the close
+        // framings only for a moment that earns one (RigIn.Close: a hit, a crash, a fall, a pop, a landing, the finish)
+        float w = CloseWeight(r);       // 1 on the close framing, 0 on the wide one (eased out after CloseHold)
+        // the second kart counts only when it is near: a hit from far away (a homing item) put the middle of the pair, and the lens, 100 to 250 m from
+        // the kart the shot is about
+        HlKart? other = r.Other is { } ro && (ro.Pos - s.Pos).Length() <= MaxPairGap ? ro : null;
         switch (r.Rig)
         {
             case CamRig.Chase:
             {
                 float yaw = Smooth(s, 3.6f, dt);
                 var fw = Fwd(yaw);
-                if (r.Other is { } o)
+                if (other is { } o)
                 {
                     // the pass in frame: pull back and aim between the two karts
                     var mid = (s.Pos + o.Pos) / 2;
                     float gap = (s.Pos - o.Pos).Length();
                     mid = Mount(mid, dt);
-                    float d = 8f + Math.Min(gap, 14f) * 0.45f;
-                    return new CamPose(mid - fw * d + Right(fw) * side * (0.8f + gap * 0.08f) + up * (3.2f + gap * 0.1f), mid + fw * 4 + up * 0.8f, 52, 40f, 40f);
+                    float d = L(13f, 8f, w) + Math.Min(gap, 14f) * 0.45f;
+                    return new CamPose(mid - fw * d + Right(fw) * side * (0.8f + gap * 0.08f) + up * (L(4.2f, 3.2f, w) + gap * 0.1f), mid + fw * L(8, 4, w) + up * 0.8f, L(58, 52, w), 40f, 40f);
                 }
                 // rigidly mounted at a fixed distance behind the kart (a smoothed follow lets the kart surge and drop back in the frame)
                 var sp = Mount(s.Pos, dt);
-                return new CamPose(sp - fw * 7f + up * 2.6f, sp + fw * 6 + up * 0.8f, 55, 40f, 40f);
+                return new CamPose(sp - fw * L(14f, 8f, w) + up * L(4.4f, 3.0f, w), sp + fw * L(10, 6, w) + up * L(1.0f, 0.8f, w), L(62, 55, w), 40f, 40f);
             }
             case CamRig.Battle:
             {
-                var o = r.Other ?? s;
-                var lead = r.Other is not null && Vector3.Dot(s.Pos - o.Pos, s.Fwd) < 0 ? o : s;
+                var o = other ?? s;
+                var lead = other is not null && Vector3.Dot(s.Pos - o.Pos, s.Fwd) < 0 ? o : s;
                 float yaw = Yaw = Head.Follow(Math.Min(s.Id, o.Id), (s.Pos + o.Pos) / 2, lead.Heading, 2.8f, s.State == 3 || o.State == 3, dt);
                 var fw = Fwd(yaw);
                 var mid = Mount((s.Pos + o.Pos) / 2, dt);
                 float gap = (s.Pos - o.Pos).Length();
-                return new CamPose(mid - fw * (8f + gap * 0.45f) + Right(fw) * side * (5f + gap * 0.3f) + up * 3.0f, mid + fw * 1.5f + up * 0.7f, 50, 40f, 40f);
+                return new CamPose(mid - fw * (L(13f, 8f, w) + gap * 0.45f) + Right(fw) * side * (L(6f, 5f, w) + gap * 0.3f) + up * L(4.4f, 3.0f, w), mid + fw * L(3f, 1.5f, w) + up * 0.7f, L(56, 50, w), 40f, 40f);
             }
             case CamRig.Orbit:
             {
                 float ang = s.Heading + (side > 0 ? 2.2f : -2.2f) + (float)r.Age * 0.7f * side;
-                return new CamPose(s.Pos + new Vector3(MathF.Sin(ang) * 7f, 2.6f, -MathF.Cos(ang) * 7f), s.Pos + up * 1.0f, 48, 4f, 7f);
+                float rad = L(13f, 7f, w);
+                return new CamPose(s.Pos + new Vector3(MathF.Sin(ang) * rad, L(3.6f, 2.6f, w), -MathF.Cos(ang) * rad), s.Pos + up * 1.0f, L(56, 54, w), 4f, 7f);
             }
             case CamRig.Heli:
             {
@@ -310,7 +344,7 @@ public sealed class CamRigs
                 // strip of horizon fill the upper part of the frame (before: 20 m up, 11 m back, straight down on one kart)
                 float yaw = Smooth(s, 1.4f, dt);
                 var fw = Fwd(yaw);
-                var o = r.Other ?? s;
+                var o = other ?? s;
                 var mid = (s.Pos + o.Pos) / 2;
                 float gap = (s.Pos - o.Pos).Length();
                 float h = Math.Clamp(12f + gap * 0.4f, 12f, 30f), back = h / 0.75f;
@@ -320,7 +354,8 @@ public sealed class CamRigs
             {
                 var rp = r.RailPos ?? (s.Pos + Right(s.Fwd) * 14 + up * 3.4f);
                 float dist = (s.Pos - rp).Length();
-                float fov = Math.Clamp(2f * MathF.Atan(5.5f / Math.Max(dist, 8f)) * 180f / MathF.PI, 14f, 48f);     // the kart stays about a fifth of the frame high
+                // the frame is 11 m high at the kart (close: a fifth of it), else 18 m (a tenth to an eighth)
+                float fov = Math.Clamp(2f * MathF.Atan(L(9f, 5.5f, w) / Math.Max(dist, 8f)) * 180f / MathF.PI, L(18f, 14f, w), L(62f, 48f, w));
                 return new CamPose(rp, s.Pos + s.Fwd * 2 + up * 0.7f, fov, 0, 14f);
             }
             case CamRig.Onboard:
@@ -331,11 +366,14 @@ public sealed class CamRigs
             }
             case CamRig.Crane:
             {
-                // low behind the event, rising and swinging over it
+                // low behind the event, rising and swinging round it; never steeper than 38 degrees over the kart (it rose to 18 m, 53 degrees onto the roof)
                 float t = (float)Math.Min(r.Age, 6);
                 var f0 = r.Fwd0;
-                var p = r.Anchor - f0 * (11 - t * 1.2f) + Right(f0) * side * (8 + t * 0.8f) + up * (2.6f + t * 2.6f);
-                return new CamPose(Leash(KeepOffSide(p, s.Pos, Right(f0) * side, 7f), s.Pos, 26f), s.Pos + up * 0.6f, 52, 0, 8f);
+                var p = r.Anchor - f0 * (11 - t * 1.2f) + Right(f0) * side * (8 + t * 0.8f) + up * (2.6f + t * 1.5f);
+                p = Leash(KeepOffSide(p, s.Pos, Right(f0) * side, 7f), s.Pos, 26f);
+                float hz = MathF.Sqrt((p.X - s.Pos.X) * (p.X - s.Pos.X) + (p.Z - s.Pos.Z) * (p.Z - s.Pos.Z));
+                p.Y = MathF.Min(p.Y, s.Pos.Y + 0.8f + hz * MathF.Tan(38f * MathF.PI / 180f));
+                return new CamPose(p, s.Pos + up * 0.6f, L(60, 52, w), 0, 8f);
             }
             case CamRig.LongLens:
             {
@@ -343,15 +381,16 @@ public sealed class CamRigs
                 var f0 = r.Fwd0;
                 var p = r.Anchor + Right(f0) * side * 32 - f0 * 10 + up * 5;
                 float dist = (s.Pos - p).Length();
-                float fov = Math.Clamp(2f * MathF.Atan(5f / Math.Max(dist, 10f)) * 180f / MathF.PI, 10f, 36f);
+                float fov = Math.Clamp(2f * MathF.Atan(L(9f, 5f, w) / Math.Max(dist, 10f)) * 180f / MathF.PI, 10f, L(50f, 36f, w));
                 return new CamPose(Leash(p, s.Pos, 55f), s.Pos + up * 0.7f, fov, 0, 12f);
             }
             case CamRig.LowTight:
             {
                 var f0 = r.Fwd0;
-                var p = r.Anchor + f0 * 13 + Right(f0) * side * 3.2f + up * 1.7f;
-                p = Leash(KeepOffSide(p, s.Pos, Right(f0) * side, 6f), s.Pos, 22f);
-                return new CamPose(p, s.Pos + up * 0.9f, 44, 0, 10f);
+                // close: low and tight beside the road 13 m ahead of the impact; wide: further ahead and out to the side, so the kart stays small as it comes
+                var p = r.Anchor + f0 * L(22f, 13f, w) + Right(f0) * side * L(7f, 3.2f, w) + up * L(3.0f, 1.7f, w);
+                p = Leash(KeepOffSide(p, s.Pos, Right(f0) * side, L(10f, 6f, w)), s.Pos, L(26f, 22f, w));
+                return new CamPose(p, s.Pos + up * 0.9f, L(62, 44, w), 0, 10f);
             }
             case CamRig.ItemLaunch:
             {
@@ -359,7 +398,7 @@ public sealed class CamRigs
                 var fw = Fwd(yaw);
                 float push = (float)Math.Min(r.Age, 1.0) * 1.4f;
                 var sp = Mount(s.Pos, dt);
-                return new CamPose(sp - fw * (5.6f - push) + Right(fw) * side * 1.7f + up * 2.3f, sp + fw * 16 + up * 1.2f, 64, 40f, 40f);
+                return new CamPose(sp - fw * (L(13f, 7.5f, w) - push) + Right(fw) * side * L(2.5f, 1.7f, w) + up * L(4.2f, 2.6f, w), sp + fw * 16 + up * 1.2f, 64, 40f, 40f);
             }
             case CamRig.Celebrate:
                 return Celebrate(s, r.Age, side, dt);
@@ -371,6 +410,6 @@ public sealed class CamRigs
                 return new CamPose(p, look, 46, 0, 5f);
             }
         }
-        return new CamPose(s.Pos + new Vector3(0, 20, 20), s.Pos, 55, 3, 4);
+        return new CamPose(s.Pos + new Vector3(0, 12, 20), s.Pos, 55, 3, 4);
     }
 }

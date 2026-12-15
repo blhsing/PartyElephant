@@ -23,9 +23,12 @@ public partial class RallyView
 {
     private const uint LiveLayer = 2, ReplayLayer = 4, WorldLayer = 1;
 
-    private readonly HighlightDirector _hl = new();
+    private readonly HighlightDirector _hl = new() { RestSeconds = 3.5 };       // the wide director shots between highlights (docs/BROADCAST_HIGHLIGHTS.md, shot limits and framing)
     private readonly ReplayDirector _rd = new(20);
-    private readonly CamRigs _pipRigs = new(), _repRigs = new(), _hlRigs = new() { SmoothHeight = false };       // the live picture smooths the height itself (StabilizeY)
+    // the live picture smooths the height itself (StabilizeY); a live close-up holds 1.2 s, then the picture opens up to the wide framing (a replay is built
+    // round its peak and keeps it)
+    private readonly CamRigs _pipRigs = new() { CloseHold = LiveCloseHold }, _repRigs = new(), _hlRigs = new() { SmoothHeight = false, CloseHold = LiveCloseHold };
+    private const double LiveCloseHold = 1.2;
     private HighlightOverlay? _ov;
     private SubViewport? _pipVp;
     private Camera3D? _pipCam;
@@ -477,7 +480,7 @@ public partial class RallyView
         HlKart? other = so is { } os ? ToHlKart(os with { Y = _repHoldO.Step(os.Id, os.Y, os.S == 2, GroundBelow(os), dt) }) : null;
         var sf = _scene.StartDir.Normalized();
         var rin = new RigIn(seg.Rig, _rd.SegmentReal, sub, other, ev.Pos, new SNum.Vector3(_repFwd0.X, _repFwd0.Y, _repFwd0.Z), seg.Side, null,
-            new SNum.Vector3(_scene.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z), new SNum.Vector3(sf.X, sf.Y, sf.Z), _scene.StartHalf, _scene.GroundY);
+            new SNum.Vector3(_scene.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z), new SNum.Vector3(sf.X, sf.Y, sf.Z), _scene.StartHalf, _scene.GroundY, HlTable.CloseUp(ev.Kind));
         var pose = _repRigs.Compute(rin, dt);
         var pos2 = new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, _scene.GroundY + 1.2f), pose.Pos.Z);
         pos2 = LiftOverProps(pos2);
@@ -492,8 +495,14 @@ public partial class RallyView
         }
         var look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
         (pos2, look) = ReplaySight(pos2, look, sa.Value, so, dt);       // another kart hiding the subject: orbit to a clear angle (RallyView.Sight.cs)
-        float repFov = FrameFov(pos2, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), Mathf.Lerp(pose.Fov, 52f, _repSight.Weight));
+        // shot limits (RallyView.ShotLimit.cs): never over 40 degrees above the kart, never filling the frame with it
+        var saPos = new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z); var saAway = -new Vector3(Mathf.Sin(sa.Value.H), 0, -Mathf.Cos(sa.Value.H));
+        string slKind = "Replay." + seg.Rig;
+        float slMin = seg.Rig == CamRig.Onboard ? 0f : seg.Rig == CamRig.Celebrate ? 4.4f : ShotLimit.MinDistance;       // (the onboard lens is a driver's view, outside the limits)
+        pos2 = CapLens(slKind, pos2, saPos, AboveGround, false, saAway, slMin);
+        float repFov = FrameFov(pos2, saPos, Mathf.Lerp(pose.Fov, 52f, _repSight.Weight), rin.Close ? 0.22f : WideFrame);
         if (AirHold.DefaultFollow < 1f) repFov = Math.Max(repFov, KeepInFrameFov(pos2, _rcPlaced ? _rcLook : look, new Vector3(sa.Value.X, sa.Value.Y + 0.8f, sa.Value.Z)));       // a kart in the air stays in the picture
+        if (slMin > 0) repFov = CapFov(slKind, repFov, pos2, look, saPos, sa.Value.H);
         if (!_rcPlaced) { _rcPos = pos2; _rcLook = look; _rcFov = repFov; _rcPlaced = true; }
         else
         {
@@ -502,6 +511,8 @@ public partial class RallyView
             _rcFov = Mathf.Lerp(_rcFov, repFov, Mg.Damp(repFov > _rcFov && sa.Value.S == 2 ? 9 : 4, dt));
         }
         _rcPos = AboveGround(_rcPos);       // the glide between two clear places can still cut through a hill
+        _rcPos = CapLens(slKind, _rcPos, saPos, AboveGround, true, saAway, slMin);       // the safety net after the glide and the floor
+        if (slMin > 0) _rcFov = CapFov(slKind, _rcFov, _rcPos, _rcLook, saPos, sa.Value.H);
         _cam.Fov = _rcFov;
         _cam.LookAtFromPosition(_rcPos, _rcLook, up);
         // the see-through fade follows the replay lens (BroadcastCamera set it for the live lens earlier this frame: a fir beside the replay
@@ -511,6 +522,7 @@ public partial class RallyView
         _sky.GlobalPosition = _cam.GlobalPosition;
         if (AirCheck.On) _airCheck.Sample("replay", "HL." + seg.Rig, sa.Value.Id, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.S == 2, GroundBelow(sa.Value), _cam, Hud2D.Size, Age);
         HlReplayTags(dt, ev);
+        ShotLimitSample("Replay." + seg.Rig, _cam, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.H, false, true, seg.Rig == CamRig.Onboard);
         ReplaySightCheck(sa.Value, so);
     }
 
@@ -655,6 +667,10 @@ public partial class RallyView
         return p;
     }
 
+    /// <summary>The least a wide shot zooms in to (<see cref="FrameFov"/>'s measure, a 1.5 m kart; the kart's whole box then fills about a tenth of the frame):
+    /// only a kart far away is brought up to it; a close-up asks 0.22.</summary>
+    private const float WideFrame = 0.06f;
+
     /// <summary>Narrows the lens so the subject (a kart about 1.5 m tall) fills at least about 20 % of the frame height, never below 11 degrees.</summary>
     private static float FrameFov(Vector3 cam, Vector3 subject, float fov, float want = 0.25f)
     {
@@ -697,7 +713,8 @@ public partial class RallyView
             pos = raw + _liftOff;
         }
         look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
-        fov = FrameFov(pos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov);
+        // a moment that earns a close-up zooms to its kart (within the shot limits); the others stay wide, zooming in only as far as a wide shot
+        fov = FrameFov(pos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov, Mathf.Lerp(WideFrame, 0.22f, _hlRigs.CloseWeight(rin)));
         posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;
         lookRate = pose.LookRate;
         label = I18n.T("mgScenes.hl.cam." + s.Rig);
@@ -707,7 +724,7 @@ public partial class RallyView
 
     private RigIn HlRigIn(HlShot s, HlKart sub, HlKart? other, double age) =>
         new(s.Rig, age, sub, other, s.Anchor, s.Fwd0, s.Side, s.Rail?.Pos,
-            new SNum.Vector3(_scene!.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z), new SNum.Vector3(_scene.StartDir.Normalized().X, 0, _scene.StartDir.Normalized().Z), _scene.StartHalf, _scene.GroundY);
+            new SNum.Vector3(_scene!.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z), new SNum.Vector3(_scene.StartDir.Normalized().X, 0, _scene.StartDir.Normalized().Z), _scene.StartHalf, _scene.GroundY, HlTable.CloseUp(s.Cause.Kind));
 
     /// <summary>The inset camera: the live broadcast camera while a replay fills the screen, or the second action's own rig.</summary>
     private void HlPipCamera(double dt)
@@ -719,20 +736,27 @@ public partial class RallyView
             // the live picture as the broadcast would show it (kept up to date in _cPos/_cLook/_cFov by BroadcastCamera)
             _pipCam.Fov = _cFov;
             _pipCam.LookAtFromPosition(_cEye, _cAim, up);
+            if (GuardSubject(_hlWas) is { } pk) ShotLimitSample("Pip.live", _pipCam, pk.Pos, pk.Yaw, SlExempt(_hlWas), false, _hlWas && _hl.Current is { Rig: CamRig.Onboard });
         }
         else if (_hl.Pip is { } p && _hlField.TryGetValue(p.Subject, out var sub))
         {
             HlKart? other = p.Other >= 0 && _hlField.TryGetValue(p.Other, out var o) ? o : null;
-            var rin = new RigIn(p.Rig, _hl.Now - p.Start, sub, other, p.Anchor, p.Fwd0, p.Side, p.Rail?.Pos, SNum.Vector3.Zero, SNum.Vector3.UnitZ, 8, _scene?.GroundY ?? 0);
+            var rin = new RigIn(p.Rig, _hl.Now - p.Start, sub, other, p.Anchor, p.Fwd0, p.Side, p.Rail?.Pos, SNum.Vector3.Zero, SNum.Vector3.UnitZ, 8, _scene?.GroundY ?? 0, HlTable.CloseUp(p.Cause.Kind));
             // the inset always shows the karts of the event: a trackside rig only while its subject is in range, else the chase rig; and it zooms to the framing rule
             var rig = p.Rig;
             if (rig == CamRig.Rail && p.Rail is { } prl && new Vector3(sub.Pos.X - prl.Pos.X, sub.Pos.Y - prl.Pos.Y, sub.Pos.Z - prl.Pos.Z).Length() > RailLiveRange) rig = CamRig.Chase;
-            rin = new RigIn(rig, rin.Age, sub, other, p.Anchor, p.Fwd0, p.Side, rig == p.Rig ? p.Rail?.Pos : null, SNum.Vector3.Zero, SNum.Vector3.UnitZ, 8, _scene?.GroundY ?? 0);
+            rin = new RigIn(rig, rin.Age, sub, other, p.Anchor, p.Fwd0, p.Side, rig == p.Rig ? p.Rail?.Pos : null, SNum.Vector3.Zero, SNum.Vector3.UnitZ, 8, _scene?.GroundY ?? 0, rin.Close);
             var pose = _pipRigs.Compute(rin, dt);
             var ppos = AboveGround(new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, (_scene?.GroundY ?? 0) + 1.2f), pose.Pos.Z));
             if (_scene is not null) ppos.Y = Math.Max(ppos.Y, _scene.MassFloor(ppos, 0.7f));   // never inside a tunnel hill
-            _pipCam.Fov = FrameFov(ppos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov);
-            _pipCam.LookAtFromPosition(ppos, new Vector3(sub.Pos.X, sub.Pos.Y + 0.8f, sub.Pos.Z).Lerp(new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), 0.5f), up);
+            var subPos = new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z);
+            float pMin = rig == CamRig.Onboard ? 0f : rig == CamRig.Celebrate ? 4.4f : ShotLimit.MinDistance;
+            ppos = CapLens("Pip." + rig, ppos, subPos, AboveGround, true, -new Vector3(sub.Fwd.X, 0, sub.Fwd.Z), pMin);       // shot limits (RallyView.ShotLimit.cs)
+            var plook = new Vector3(sub.Pos.X, sub.Pos.Y + 0.8f, sub.Pos.Z).Lerp(new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), 0.5f);
+            _pipCam.Fov = FrameFov(ppos, subPos, pose.Fov, Mathf.Lerp(WideFrame, 0.22f, _pipRigs.CloseWeight(rin)));
+            if (pMin > 0) _pipCam.Fov = CapFov("Pip." + rig, _pipCam.Fov, ppos, plook, subPos, sub.Heading);
+            _pipCam.LookAtFromPosition(ppos, plook, up);
+            ShotLimitSample("Pip." + rig, _pipCam, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), sub.Heading, false, false, rig == CamRig.Onboard);
         }
     }
 

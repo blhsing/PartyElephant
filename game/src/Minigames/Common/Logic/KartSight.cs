@@ -112,7 +112,8 @@ public static class KartSight
 /// <summary>
 /// Keeps the subject of a shot in view by choosing the camera's angle (docs/BROADCAST_HIGHLIGHTS.md, "Subject in view"). Each frame the rig's own pose is
 /// scored with <see cref="KartSight.Hidden"/>; when the subject (and, at half weight, the event's second kart) stays more than <see cref="Blocked"/> hidden for
-/// <see cref="Grace"/> seconds, a set of candidate angles round the subject is scored (both sides, high, overhead, front and rear three-quarter, a raised crane) and the
+/// <see cref="Grace"/> seconds, a set of candidate angles round the subject is scored (both sides, front and rear three-quarter, a raised crane, longer lenses from
+/// further back; none steeper than <see cref="MaxElevationDeg"/>) and the
 /// camera orbits to the clearest one: angles and distance about the subject glide with a critically damped spring (at most <see cref="MaxTurnDeg"/> deg/s),
 /// the aim slides over to the subject, so there is no cut (the first frame of a shot is a cut anyway: a blocked rig pose is replaced at once). A chosen angle is held at least <see cref="MinHold"/> s; once the rig's own angle has been
 /// clear for <see cref="ReturnAfter"/> s the camera orbits back onto it and hands over exactly. Karts are never faded or hidden.
@@ -135,15 +136,27 @@ public sealed class SightPicker
     public float Weight => _lw;
     public bool Active => _mode != 0;
 
-    /// <summary>Angle from behind the kart (deg, + = to its right), elevation (deg), distance factor; NaN angle = the rig's own angle.</summary>
+    /// <summary>The steepest angle the picker's lens may look down on the subject (<see cref="ShotLimit.MaxElevationDeg"/>): a candidate the lens floor lifts
+    /// over it is brought back down onto it, or further back.</summary>
+    public float MaxElevationDeg = ShotLimit.MaxElevationDeg;
+
+    /// <summary>Angle from behind the kart (deg, + = to its right), elevation (deg), distance factor; NaN angle = the rig's own angle. No candidate looks down
+    /// on the kart more than about 36 degrees (no top-down view of one kart): over a packed field the camera goes round, or back with a longer lens.</summary>
     private static readonly (string Name, float Theta, float Phi, float Dist)[] Candidates =
     [
         ("side-r", 90, 24, 1f), ("side-l", -90, 24, 1f),
-        ("high", float.NaN, 48, 1.1f), ("high-rear", 0, 40, 1.1f), ("overhead", float.NaN, 62, 1.2f),
+        ("high-rear", 0, 36, 1.2f),
         ("front34-r", 145, 26, 1f), ("front34-l", -145, 26, 1f),
         ("rear34-r", 40, 28, 1f), ("rear34-l", -40, 28, 1f),
-        ("crane-r", 65, 38, 1.25f), ("crane-l", -65, 38, 1.25f),
+        ("crane-r", 65, 36, 1.3f), ("crane-l", -65, 36, 1.3f),
+        ("far-rear", 0, 22, 1.8f), ("far-side-r", 90, 18, 1.7f), ("far-side-l", -90, 18, 1.7f), ("far-crane", 0, 34, 2.2f),
     ];
+
+    /// <summary>The candidate angles (for the tests).</summary>
+    public static IReadOnlyList<(string Name, float Theta, float Phi, float Dist)> CandidateAngles => Candidates;
+
+    private Vector3 Capped(Vector3 p, Vector3 pivot, Func<Vector3, Vector3>? place) =>
+        ShotLimit.ElevationDeg(p, pivot) <= MaxElevationDeg ? p : ShotLimit.CapElevation(p, pivot, MaxElevationDeg, place);
 
     private int _key = int.MinValue, _mode, _cand = -1;          // mode 0 the rig's pose, 1 on (or gliding to) a candidate, 2 gliding back to the rig's pose
     private float _bad, _good, _hold, _lw;
@@ -270,6 +283,7 @@ public sealed class SightPicker
         _r = Spring(_r, _rT, ref _rV, SmoothTime, 14f, d);
         var pos = pivot + Dir(_th, _ph) * _r;
         if (place is not null) pos = place(pos);
+        pos = Capped(pos, pivot, place);       // a floor's lift never turns an angle into a view down on the roof
         float ho = Score(pos, subject, other, karts, clear);
         OutHidden = ScoreNow(pos, subject, other, karts, null);
 
@@ -291,7 +305,7 @@ public sealed class SightPicker
         else if (_mode == 2)
         {
             if (hb >= Blocked && _cand >= 0) { _mode = 1; SetTarget(_cand, thB, rB); _hold = 0; }
-            else if (MathF.Abs(Wrap(thB - _th)) < Deg(3) && MathF.Abs(phB - _ph) < Deg(2.5f) && MathF.Abs(rB - _r) < 0.4f && _lw < 0.06f)
+            else if (MathF.Abs(Wrap(thB - _th)) < Deg(1.5f) && MathF.Abs(phB - _ph) < Deg(1.2f) && MathF.Abs(rB - _r) < 0.2f && _lw < 0.06f)       // the hand-over is a step of a few cm
             { _mode = 0; _cand = -1; Chosen = null; _lw = 0; OutHidden = BaseHidden; return (basePos, baseLook); }
         }
         _lw += ((_mode == 1 ? 1f : 0f) - _lw) * (1f - MathF.Exp(-6f * d));
@@ -320,10 +334,12 @@ public sealed class SightPicker
             float r = Math.Clamp(rB, MinDist, MaxDist) * df;
             var raw = pivot + Dir(th, Deg(ph0)) * r;
             var p = place is null ? raw : place(raw);
+            bool lifted = (p - raw).Length() > 2f;       // the spot needed a big lift (into a hill, a tunnel roof): not a usable angle
+            p = Capped(p, pivot, place);
             float s = Score(p, subject, other, karts, clear, candidate: true);
-            if ((p - raw).Length() > 2f) s += 1f;       // the spot needed a big lift (into a hill, a tunnel roof): not a usable angle
-            // the nearest clear angle wins (a short orbit), a high angle only when the low ones are blocked
-            float cost = s + 0.12f * MathF.Abs(Wrap(th - thNow)) / MathF.PI + (ph0 > 45 ? 0.05f : 0f) + (ph0 > 55 ? 0.05f : 0f);
+            if (lifted) s += 1f;
+            // the nearest clear angle wins (a short orbit), a raised or a far angle only when the low, near ones are blocked
+            float cost = s + 0.12f * MathF.Abs(Wrap(th - thNow)) / MathF.PI + (ph0 > 32 ? 0.05f : 0f) + (df > 1.5f ? 0.15f : 0f);
             if (cost < bestCost) { bestCost = cost; bestScore = s; best = i; }
         }
         return best >= 0;

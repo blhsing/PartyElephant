@@ -57,6 +57,9 @@ public sealed class HighlightDirector
     /// <summary>Minimum seconds a shot stays on air before a higher-priority event may take over (an urgent one, priority 95 or more, uses the second value). Games with a slower broadcast pace raise them.</summary>
     public double MinShotSeconds { get; set; } = MinShot;
     public double UrgentMinShotSeconds { get; set; } = UrgentMinShot;
+    /// <summary>Seconds after a highlight shot ends before the next one below priority 80 may start: the director's own (wide) shots get the picture in
+    /// between, so a busy stretch is not one close shot after another. 0: back to back.</summary>
+    public double RestSeconds { get; set; }
 
     /// <summary>Ids of the karts the picture is about (for the standings tower highlight).</summary>
     public IEnumerable<int> Involved()
@@ -100,6 +103,7 @@ public sealed class HighlightDirector
 
         if (Current is null)
         {
+            if (best.P < 80 && _prev is { } pv && Now - pv.End < RestSeconds) return;
             if (Start(best.E, best.P, field)) _cands.RemoveAt(bi);
             return;
         }
