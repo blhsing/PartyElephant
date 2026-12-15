@@ -21,11 +21,11 @@ namespace PartyElephant.Game.Minigames;
 /// </summary>
 public partial class PopView
 {
-    private readonly HighlightDirector _hl = new() { MinShotSeconds = 2.8, UrgentMinShotSeconds = 1.5, RestSeconds = 8.0, ShotScale = 0.75, BarBase = 44, BarPerShot = 12, BarMax = 80 };       // the arena is mostly seen wide between the pops
+    private readonly HighlightDirector _hl = new() { MinShotSeconds = 2.8, UrgentMinShotSeconds = 1.5, ShotScale = 0.75 };       // every pop is filmed: a short beat on it, then wide
     private HlShot? _hlLastShot;
     private readonly ReplayDirector _rd = new(20);
-    // a live close-up (or medium shot, nearer the wide framing in the small arena) holds 0.6 s, then the picture opens up to the wide framing (a replay is built round its peak and keeps it)
-    private readonly CamRigs _pipRigs = new() { CloseHold = 0.6, MediumPeak = 0.3f }, _repRigs = new(), _hlRigs = new() { CloseHold = 0.6, MediumPeak = 0.3f };
+    // a pop gets a short medium beat (0.3 s held, eased out over 0.4 s; the eliminating pop a close one), then the shot opens wide: every pop is seen
+    private readonly CamRigs _pipRigs = new() { CloseHold = 0.3, EaseSeconds = 0.4 }, _repRigs = new(), _hlRigs = new() { CloseHold = 0.3, EaseSeconds = 0.4 };
     private PopTrackLayer? _repTracks;
     private Vector3 _rcPosV, _rcLookV; private float _repSy;
     private HighlightOverlay? _ov;
@@ -586,8 +586,8 @@ public partial class PopView
         var pose = _hlRigs.Compute(rin, dt);
         pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z);
         look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
-        // the arena is small: a highlight's wide phase (and most of a medium one) opens the lens to 68 degrees, so the kart is a tenth of the picture
-        fov = Math.Max(pose.Fov, Mathf.Lerp(68f, pose.Fov, _hlRigs.CloseWeight(rin)));
+        // the arena is small: a highlight's wide phase opens the lens to 72 degrees, so the kart is a tenth of the picture
+        fov = Math.Max(pose.Fov, Mathf.Lerp(72f, pose.Fov, _hlRigs.CloseWeight(rin)));
         posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;
         lookRate = pose.LookRate;
         label = I18n.T("mgScenes.hl.cam." + s.Rig);
@@ -614,7 +614,7 @@ public partial class PopView
             var cp = ClearCamera(new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z), new Vector3(sub.Pos.X, sub.Pos.Y + 1.2f, sub.Pos.Z));
             var subPos = new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z);
             var pp = CapLens("Pip." + p.Rig, LensUp(_scene.KeepOutOfTree(KeepInGlobe(cp))), subPos, true);       // shot limits (PopView.ShotLimit.cs)
-            var pl = (subPos + Vector3.Up * 1.0f).Lerp(new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), 0.5f);       // half way to the kart (as Rally's inset): a look far ahead left the kart at the edge of the small frame
+            var pl = subPos + Vector3.Up * 1.0f;       // at the kart: a look ahead of it left the kart at the edge of the small frame, beyond what the field of view can fix
             _pipCam.Fov = CapFov("Pip." + p.Rig, pose.Fov, pp, pl, subPos, sub.Heading);
             _pipCam.LookAtFromPosition(pp, pl, up);
             ShotLimitSample("Pip." + p.Rig, _pipCam, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), sub.Heading, false);

@@ -140,13 +140,13 @@ public partial class PopView
                 {
                     var mid = (t1.CamPos + other.CamPos) / 2;
                     float gap = (t1.CamPos - other.CamPos).Length();
-                    pos = FramePos(mid + up * 1.0f, gap, _camYaw + Mathf.Pi, 0.42f, 56, 0.62f, 19f, 34, out _);       // wide: a frame 19 m high at the pair
+                    pos = FramePos(mid + up * 1.0f, gap, _camYaw + Mathf.Pi, 0.42f, 56, 0.62f, 24f, 34, out _);       // wide: a frame 24 m high at the pair
                     look = mid + up * 1.0f;
                     subject = mid; subjectSize = KartHeight;
                 }
                 else
                 {
-                    pos = FramePos(t1.CamPos + up * 1.0f, 0, _camYaw + Mathf.Pi, 0.36f, 58, 0.5f, 19f, 20, out _);       // wide: the kart about a tenth of the frame
+                    pos = FramePos(t1.CamPos + up * 1.0f, 0, _camYaw + Mathf.Pi, 0.36f, 58, 0.5f, 24f, 24, out _);       // wide: the kart about a tenth of the frame
                     look = t1.CamPos + new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw)) * 4 + up * 1.0f;
                     subject = t1.CamPos;
                 }
@@ -182,7 +182,7 @@ public partial class PopView
                 }
                 else
                 {
-                    pos = kp - fw * 10f + Right(fw) * 3.0f + up * 4.0f;       // wide: the item flies off into the arena in front of the kart
+                    pos = kp - fw * 13f + Right(fw) * 3.5f + up * 4.6f;       // wide: the item flies off into the arena in front of the kart
                     look = kp + fw * 13 + up * 1.2f;
                 }
                 subject = t1.CamPos; hasSubject = true;
@@ -206,7 +206,7 @@ public partial class PopView
             case PopShot.KnockOut when t1 is not null:
             {
                 float ang = (float)_dir.ShotAge * 0.6f + 1.2f;
-                pos = FramePos(t1.CamPos + up * 1.2f, 0, ang, 0.3f, 50, 0.5f, 7.5f, 14, out _);
+                pos = FramePos(t1.CamPos + up * 1.2f, 0, ang, 0.3f, 50, 0.5f, 9f, 14, out _);       // the knock-out: close, but the arena round it in the picture
                 look = t1.CamPos + up * 1.3f;
                 subject = t1.CamPos; hasSubject = true;
                 fov = 50; posRate = 4; lookRate = 8;

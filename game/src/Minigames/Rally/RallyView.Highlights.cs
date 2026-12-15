@@ -481,6 +481,8 @@ public partial class RallyView
         var sf = _scene.StartDir.Normalized();
         var rin = new RigIn(seg.Rig, _rd.SegmentReal, sub, other, ev.Pos, new SNum.Vector3(_repFwd0.X, _repFwd0.Y, _repFwd0.Z), seg.Side, null,
             new SNum.Vector3(_scene.StartPos.X, _scene.StartPos.Y, _scene.StartPos.Z), new SNum.Vector3(sf.X, sf.Y, sf.Z), _scene.StartHalf, _scene.GroundY, HlTable.CloseUp(ev.Kind), HlTable.MediumUp(ev.Kind));
+        if (rin.Rig is CamRig.Rail or CamRig.LowTight or CamRig.LongLens or CamRig.Crane or CamRig.Orbit or CamRig.Heli && InTunnelBore(new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z)))
+            rin = rin with { Rig = CamRig.Chase, Other = null };       // down the bore, not through the hill (as live)
         var pose = _repRigs.Compute(rin, dt);
         var pos2 = new Vector3(pose.Pos.X, Math.Max(pose.Pos.Y, _scene.GroundY + 1.2f), pose.Pos.Z);
         pos2 = LiftOverProps(pos2);
@@ -699,6 +701,9 @@ public partial class RallyView
             else if (d > RailLiveRange * 1.7f) { _hlRigs.Reset(); return false; }
         }
         var rin = HlRigIn(s, sub, other, _hl.Now - s.Start);
+        // a kart in a tunnel bore is filmed down the bore (the chase), not through the faded hill by a fixed camera outside
+        _hlTunnelChase = rin.Rig is CamRig.Rail or CamRig.LowTight or CamRig.LongLens or CamRig.Crane or CamRig.Orbit or CamRig.Heli && InTunnelBore(new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z));
+        if (_hlTunnelChase) rin = rin with { Rig = CamRig.Chase, Other = null };
         // the cut into the shot resets the rig before its first pose (a reset after it let the first frame use the last shot's heading and height,
         // and the second frame jumped)
         bool hlCut = railCut || (_hl.Cut && s.No == _hl.ShotNo && s.Rig != CamRig.Rail);
@@ -718,7 +723,7 @@ public partial class RallyView
         fov = FrameFov(pos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov, Mathf.Lerp(WideFrame, 0.22f, _hlRigs.CloseWeight(rin)));
         posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;
         lookRate = pose.LookRate;
-        label = I18n.T("mgScenes.hl.cam." + s.Rig);
+        label = I18n.T("mgScenes.hl.cam." + rin.Rig);
         if (hlCut) cut = true;
         return true;
     }

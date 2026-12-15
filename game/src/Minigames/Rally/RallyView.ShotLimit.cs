@@ -31,13 +31,21 @@ public partial class RallyView
     private readonly Dictionary<string, double> _slMomentAt = new();
     private readonly Dictionary<string, int> _slMomentN = new();
 
+    private bool _hlTunnelChase;
+
+    /// <summary>True when <paramref name="p"/> is inside a tunnel bore (under its roof, within the road's width).</summary>
+    private bool InTunnelBore(Vector3 p)
+    {
+        if (_model is null) return false;
+        var tp = _model.Project(p.X, p.Z);
+        return _model.CeilingAt(tp) > 0f && MathF.Abs(tp.D) < tp.Half + 1f;
+    }
+
     /// <summary>"jump" for a kart in the air, "tunnel" for one under a tunnel's roof, else null (the dev pictures of <c>--sight-shots</c>).</summary>
     private string? SlMoment(K k)
     {
         if (k.State == 2) return "jump";
-        if (_model is null) return null;
-        var tp = _model.Project(k.Pos.X, k.Pos.Z);
-        return _model.CeilingAt(tp) > 0f && MathF.Abs(tp.D) < tp.Half ? "tunnel" : null;
+        return InTunnelBore(k.Pos) ? "tunnel" : null;
     }
 
     private static SightKart SlBox(Vector3 pos, float yaw) => new(0, new SNum.Vector3(pos.X, pos.Y, pos.Z), yaw);
