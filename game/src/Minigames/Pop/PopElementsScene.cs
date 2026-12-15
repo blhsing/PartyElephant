@@ -548,7 +548,9 @@ public sealed partial class PopArenaScene
         var grad = new GradientTexture2D { Fill = GradientTexture2D.FillEnum.Radial, FillFrom = new Vector2(0.5f, 0.5f), FillTo = new Vector2(0.5f, 0f), Width = 64, Height = 64,
             Gradient = new Gradient { Colors = [new Color(1f, 0.85f, 0.45f, 0.85f), new Color(1f, 0.6f, 0.2f, 0f)], Offsets = [0f, 1f] } };
         var gmat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoTexture = grad, VertexColorUseAsAlbedo = true };
-        _boxGlow = AddMulti(_geo, "ItemBoxGlow", new QuadMesh { Size = new Vector2(3.6f, 3.6f), Orientation = PlaneMesh.OrientationEnum.Y }, gmat, n, false);
+        // astra's rendered gold glow ring (pop/fx/pop_box_glow.png) when installed, else the plain radial gradient
+        Material glowMat = PopFxArt.Decal("pop_box_glow", additive: true) is { } art ? art : gmat;
+        _boxGlow = AddMulti(_geo, "ItemBoxGlow", new QuadMesh { Size = new Vector2(3.6f, 3.6f), Orientation = PlaneMesh.OrientationEnum.Y }, glowMat, n, false);
         _updaters.Add(UpdateBoxes);
         UpdateBoxes(new PopFrame(0, 0, "", 0, 0, 0, -1, 0, 0, 0, [], Enumerable.Repeat((byte)1, n).ToArray(), [], [], [], [], []), 0, 0);
     }
