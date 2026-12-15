@@ -125,6 +125,13 @@ public partial class PopArenaReview : Node3D
         if (_t > 0.5 && (int)(ck * 2) % 6 == 0 && !_crackedThisSecond) { foreach (int p in plates.Skip(broken).Take(2)) _scene.OnEvent(new FrameEvent(0, "plateCrack", -1, p), _scene.ElementPos(p)); _crackedThisSecond = true; }
         if ((int)(ck * 2) % 6 != 0) _crackedThisSecond = false;
         _scene.Update(f, _t, delta);
+        // --pop-night: a review-only night (Pop plays in late-afternoon light) to judge the glowing windows and lights in the dark
+        if (Args.Has("pop-night"))
+        {
+            _scene.Sun.LightEnergy = 0.07f; _scene.Sun.LightColor = new Color("9DB4FF");
+            _scene.Env.AmbientLightEnergy = 0.16f; _scene.Env.BackgroundEnergyMultiplier = 0.12f; _scene.Env.FogLightColor = new Color("1C2436");
+            foreach (var l in _scene.Root.GetChildren().OfType<DirectionalLight3D>()) if (l != _scene.Sun) l.LightEnergy = 0.05f;
+        }
         int idx = _camFixed >= 0 ? Math.Min(_camFixed, _presets.Count - 1) : (int)(_t / 4.0) % _presets.Count;
         var (pos, look) = _presets[idx];
         if (_camFixed < 0) { float k = (float)((_t % 4.0) / 4.0); pos += new Vector3(MathF.Sin(k * 3f) * 4f, 0, 0); }
