@@ -1,0 +1,302 @@
+{
+  "encoding": {
+    "d": "sRGB, untinted. Decode once and multiply by tint in linear space.",
+    "p": "Linear RGB. xy=2*rg-1, z=sqrt(max(0,1-dot(xy,xy))). OpenGL +Y. B is final roughness.",
+    "sampling": "REPEAT, mipmaps. Floor uv=(world.x,-world.z)/tile_m, T=+X B=-Z N=+Y.",
+    "levels": {
+      "High": 512,
+      "Standard": 256,
+      "Low": 256
+    }
+  },
+  "shader": {
+    "glass": "d = metres inside glass. Add 0.42*(powder.r-0.5) plus broad 0.25 m drift noise. Mix road to packed with 1-smoothstep(0.45,2.5,d), then to powder with 1-smoothstep(0.05,1.1,d). Use powder on skirts. Cover paint with the same bank.",
+    "damp": "w=1-smoothstep(0.26,0.57,sample asphalt P.b at uv*0.23 remapped from its range to 0..1). Multiply linear albedo by 1-0.19*w. Mix roughness toward 0.23 by w.",
+    "ice": "Mix linear deepIce to tinted ice by 0.57, add sky specular. f=1-smoothstep(0.04,0.46,metres inside edge + 0.14*(powder.r-0.5)). Mix in powder by 0.88*f, roughness to 0.76. Repeat at 0.12 m on split lips.",
+    "deepIce": [
+      0.024,
+      0.083,
+      0.128
+    ],
+    "paintLinear": {
+      "white": [
+        0.86,
+        0.87,
+        0.85
+      ],
+      "yellow": [
+        0.92,
+        0.7,
+        0.16
+      ]
+    },
+    "paint": "Apply over damp asphalt with 0.9 coverage and retain road normal. Roughness 0.48.",
+    "railTop": {
+      "linear": [
+        0.49,
+        0.51,
+        0.54
+      ],
+      "metallic": 0.91,
+      "roughness": 0.24
+    }
+  },
+  "materials": {
+    "asphalt": {
+      "source": "asphalt031",
+      "tile_m": 3.8,
+      "tint": [
+        0.36,
+        0.37,
+        0.4
+      ],
+      "roughness": [
+        0.48,
+        0.89
+      ],
+      "notes": "Wet low spots use a second, slow sample of the roughness, never a uniform gloss.",
+      "files": {
+        "512": {
+          "d": "asphalt_d_512.webp",
+          "d_bytes": 88474,
+          "p": "asphalt_p_512.webp",
+          "p_bytes": 91000
+        },
+        "256": {
+          "d": "asphalt_d_256.webp",
+          "d_bytes": 17662,
+          "p": "asphalt_p_256.webp",
+          "p_bytes": 10392
+        }
+      }
+    },
+    "snow": {
+      "source": "snow006",
+      "tile_m": 3.2,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "roughness": [
+        0.62,
+        0.94
+      ],
+      "notes": "Compacted track and dirty inner edge of the bank.",
+      "files": {
+        "512": {
+          "d": "snow_d_512.webp",
+          "d_bytes": 7288,
+          "p": "snow_p_512.webp",
+          "p_bytes": 78890
+        },
+        "256": {
+          "d": "snow_d_256.webp",
+          "d_bytes": 2278,
+          "p": "snow_p_256.webp",
+          "p_bytes": 14260
+        }
+      }
+    },
+    "powder": {
+      "source": "snow010a",
+      "tile_m": 2.1,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "roughness": [
+        0.78,
+        0.99
+      ],
+      "notes": "Soft outer bank, snowy skirts and frost.",
+      "files": {
+        "512": {
+          "d": "powder_d_512.webp",
+          "d_bytes": 3180,
+          "p": "powder_p_512.webp",
+          "p_bytes": 48634
+        },
+        "256": {
+          "d": "powder_d_256.webp",
+          "d_bytes": 1162,
+          "p": "powder_p_256.webp",
+          "p_bytes": 12576
+        }
+      }
+    },
+    "ice": {
+      "source": "ice002",
+      "tile_m": 4.0,
+      "tint": [
+        0.56,
+        0.84,
+        0.92
+      ],
+      "roughness": [
+        0.075,
+        0.26
+      ],
+      "notes": "Thin clear centre over deep blue shadow.",
+      "files": {
+        "512": {
+          "d": "ice_d_512.webp",
+          "d_bytes": 43644,
+          "p": "ice_p_512.webp",
+          "p_bytes": 21538
+        },
+        "256": {
+          "d": "ice_d_256.webp",
+          "d_bytes": 15100,
+          "p": "ice_p_256.webp",
+          "p_bytes": 4698
+        }
+      }
+    },
+    "rock": {
+      "source": "rock030",
+      "tile_m": 2.4,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "roughness": [
+        0.58,
+        0.95
+      ],
+      "notes": "Use dominant-axis or triplanar UVs on cliffs.",
+      "files": {
+        "512": {
+          "d": "rock_d_512.webp",
+          "d_bytes": 77078,
+          "p": "rock_p_512.webp",
+          "p_bytes": 165702
+        },
+        "256": {
+          "d": "rock_d_256.webp",
+          "d_bytes": 17006,
+          "p": "rock_p_256.webp",
+          "p_bytes": 40700
+        }
+      }
+    },
+    "wood": {
+      "source": "wood035",
+      "tile_m": 2.5,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "roughness": [
+        0.42,
+        0.83
+      ],
+      "notes": "Orient grain along bridge planks and sleepers.",
+      "files": {
+        "512": {
+          "d": "wood_d_512.webp",
+          "d_bytes": 73566,
+          "p": "wood_p_512.webp",
+          "p_bytes": 75998
+        },
+        "256": {
+          "d": "wood_d_256.webp",
+          "d_bytes": 15244,
+          "p": "wood_p_256.webp",
+          "p_bytes": 11482
+        }
+      }
+    },
+    "gravel": {
+      "source": "gravel022",
+      "tile_m": 2.0,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "roughness": [
+        0.65,
+        0.98
+      ],
+      "notes": "Ballast under sleepers.",
+      "files": {
+        "512": {
+          "d": "gravel_d_512.webp",
+          "d_bytes": 82562,
+          "p": "gravel_p_512.webp",
+          "p_bytes": 167666
+        },
+        "256": {
+          "d": "gravel_d_256.webp",
+          "d_bytes": 24246,
+          "p": "gravel_p_256.webp",
+          "p_bytes": 43512
+        }
+      }
+    },
+    "rust": {
+      "source": "rust009",
+      "tile_m": 1.4,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "roughness": [
+        0.46,
+        0.88
+      ],
+      "notes": "Rail sides. Blend to bright rubbed steel on top.",
+      "files": {
+        "512": {
+          "d": "rust_d_512.webp",
+          "d_bytes": 37780,
+          "p": "rust_p_512.webp",
+          "p_bytes": 37486
+        },
+        "256": {
+          "d": "rust_d_256.webp",
+          "d_bytes": 9972,
+          "p": "rust_p_256.webp",
+          "p_bytes": 8072
+        }
+      }
+    },
+    "cardboard": {
+      "source": "cardboard002",
+      "tile_m": 1.6,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "roughness": [
+        0.62,
+        0.92
+      ],
+      "notes": "Lid and folded edges. Gloss only on tape.",
+      "files": {
+        "512": {
+          "d": "cardboard_d_512.webp",
+          "d_bytes": 5576,
+          "p": "cardboard_p_512.webp",
+          "p_bytes": 17900
+        },
+        "256": {
+          "d": "cardboard_d_256.webp",
+          "d_bytes": 1002,
+          "p": "cardboard_p_256.webp",
+          "p_bytes": 4056
+        }
+      }
+    }
+  },
+  "bytes": {
+    "512": 1123962,
+    "256": 253420
+  }
+}

@@ -195,6 +195,7 @@ function loadTexture(gl, url, srgb, sampler, maxSize) {
  *  opts.opaqueGlass  BLEND materials become dark glossy opaque ones (karts, as on the TV: no sorting)
  *  opts.texSize 512: the half-size copies of the shared library (textures/lib/ -> textures/lib_512/, tools/godot/phone_textures.gd)
  *  opts.maxTex  cap on the texture size (px): resized after decoding (any other texture)
+ *  opts.texUri  (uri) -> uri: rewrites every external texture uri (e.g. a kit's atlas_d.webp -> atlas_d_512.webp on the smaller levels)
  *  opts.cpu     keep the merged vertices and indices in memory (batch.cpu) so the model can be placed many times by bakeStatic
  *  opts.flat    { '<file name>': mean } (textures/flat_colors.json, tools/phone_texture_means.py): the Low graphics level draws the shared
  *               library textures as flat colours. A base colour map becomes its mean colour (x baseColorFactor), the ORM map scales roughness
@@ -290,7 +291,11 @@ export async function loadGlb(gl, url, opts = {}) {
   const imageUrl = (ti) => {
     const tex = j.textures[ti], src = tex.source ?? tex.extensions?.EXT_texture_webp?.source;
     const img = j.images[src];
-    if (img.uri) return { url: new URL(opts.texSize === 512 ? img.uri.replace(/(^|\/)textures\/lib\//, '$1textures/lib_512/') : img.uri, base).href, sampler: j.samplers?.[tex.sampler] };
+    if (img.uri) {
+      let u = opts.texSize === 512 ? img.uri.replace(/(^|\/)textures\/lib\//, '$1textures/lib_512/') : img.uri;
+      if (opts.texUri) u = opts.texUri(u);
+      return { url: new URL(u, base).href, sampler: j.samplers?.[tex.sampler] };
+    }
     return { view: img.bufferView, mime: img.mimeType, sampler: j.samplers?.[tex.sampler], key: abs + '#img' + src };
   };
   const slotNames = new Set([].concat(opts.slot || 'SLOT_BODY'));
@@ -554,7 +559,7 @@ export function bakeStatic(gl, instances, opts = {}) {
     });
     tris += c.tris;
     // a model as glbRenderer.draw expects it: one root part, no clips
-    return { cx: c.cx, cy: c.cy, cz: c.cz, r: c.r, tris: c.tris, model: { parts: [ROOT], batches, palTex: pal, palette: new Float32Array(16), clips: new Map(), _anim: noAnim } };
+    return { cx: c.cx, cy: c.cy, cz: c.cz, r: c.r, tris: c.tris, model: { parts: [ROOT], batches, palTex: pal, palette: new Float32Array(16), clips: new Map(), _anim: noAnim, staticPal: I4 } };
   });
   return {
     stats: { chunks: list.length, draws, tris, gpuBytes },
@@ -821,20 +826,24 @@ export function glbRenderer(gl, opts = {}) {
       gl.uniform2fv(U.uFade, o.fade || [0, 0]);
       const posed = model.clips.size && model._anim.chains.size ? poseAnimated(model, o.clip, o.time || 0) : null;
       const pal = model.palette;
-      for (const p of model.parts) {
-        if (o.hide && o.hide.has(p.name)) { pal.fill(0, p.index * 16, p.index * 16 + 16); continue; }
-        const Mp = (o.partBase && o.partBase(p)) || M;
-        if (p.kind === 'root') M2.set(Mp);
-        else if (p.kind === 'anim') mMul(M2, Mp, posed ? posed.get(p.node) : mIdent(P2));
-        else {
-          mMul(M2, Mp, mTranslate(p.pivot));
-          const L = o.pose ? o.pose(p.name, p) : null;
-          if (L) mMul(M2, M2, L);
+      // a baked static model (bakeStatic) with the identity matrix: its palette texture already holds it, no upload
+      if (model.staticPal && M === model.staticPal) { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, model.palTex); }
+      else {
+        for (const p of model.parts) {
+          if (o.hide && o.hide.has(p.name)) { pal.fill(0, p.index * 16, p.index * 16 + 16); continue; }
+          const Mp = (o.partBase && o.partBase(p)) || M;
+          if (p.kind === 'root') M2.set(Mp);
+          else if (p.kind === 'anim') mMul(M2, Mp, posed ? posed.get(p.node) : mIdent(P2));
+          else {
+            mMul(M2, Mp, mTranslate(p.pivot));
+            const L = o.pose ? o.pose(p.name, p) : null;
+            if (L) mMul(M2, M2, L);
+          }
+          pal.set(M2, p.index * 16);
         }
-        pal.set(M2, p.index * 16);
+        gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, model.palTex);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4, model.parts.length, gl.RGBA, gl.FLOAT, pal);
       }
-      gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, model.palTex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 4, model.parts.length, gl.RGBA, gl.FLOAT, pal);
       {
         for (const b of model.batches) {
           const t = b.t;

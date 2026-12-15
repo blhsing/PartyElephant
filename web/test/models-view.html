@@ -61,7 +61,7 @@ if (game === 'rally') {
   const { trainCarAngles } = await import('/js/popmodel.js');
   const { createPop3D } = await import('/js/pop3d.js');
   const json = await (await fetch('/data/pop/snow-globe.json')).json();
-  const { model, dyn } = makePopWorld(json, 12);
+  const { model, dyn } = makePopWorld(json, +q.get('players') || 12);
   view = createPop3D({ model, dyn, avatarOf });
   const train = model.elements.find((e) => e.data.kind === 'train');
   const gy = (x, z) => { const g = model.groundAt(x, z, 30, dyn); return g.has ? g.y : 0; };
@@ -102,6 +102,11 @@ function frame(now) {
     const s = [...costs].sort((a, b) => a - b), iv = intervals.reduce((a, b) => a + b, 0) / intervals.length;
     R.timing = { frames: costs.length, meanMs: +(costs.reduce((a, b) => a + b, 0) / costs.length).toFixed(2), p95Ms: +s[Math.floor(s.length * 0.95)].toFixed(2), fps: +(1000 / iv).toFixed(1) };
     R.stats = st; R.mode = st.models.mode; R.ready = true; document.title = 'ready';
+    // the download of the 3D assets (models, textures, scenery kit; the page's own scripts and data left out), by folder
+    const res = performance.getEntriesByType('resource').filter((e) => /\/models\/|\/img\//.test(e.name));
+    const by = {};
+    for (const e of res) { const k = e.name.replace(/^https?:\/\/[^/]+/, '').replace(/\/[^/]*$/, ''); by[k] = (by[k] || 0) + (e.encodedBodySize || e.transferSize || 0); }
+    R.payload = { kb: Math.round(res.reduce((a, e) => a + (e.encodedBodySize || e.transferSize || 0), 0) / 1024), files: res.length, byDir: Object.fromEntries(Object.entries(by).map(([k, v]) => [k, Math.round(v / 1024)])) };
   }
   hud.textContent = `${game} ${st.models.mode}${st.models.off ? ' (demoted)' : ''} ${st.models.why || ''}\nloaded ${st.models.loaded ?? '-'} glb draws ${st.models.draws ?? '-'} KB ${st.models.kb ?? '-'}\nframe ${cost.toFixed(1)} ms ${R.timing ? `mean ${R.timing.meanMs} p95 ${R.timing.p95Ms}` : ''}`;
   if (q.has('nohud')) hud.style.display = 'none';

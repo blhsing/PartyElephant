@@ -22,6 +22,7 @@ import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, build
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
 import { PopDebris, PopDecals, DECAL_RING } from './popart.js';
 import { renderDpr, onResolutionChange } from './gpucaps.js';
+import { MAT, matCol, createPopScenery, createGroundPass, createBackdrop } from './popscenery.js';
 
 // a surprise gift a kart drives through is gone in a blink and pops back when it respawns (the TV does the same)
 let kartsNow = [];
@@ -85,6 +86,10 @@ const SURF_COL = [P.road, P.snow, P.deepSnow, P.ice, P.icing, P.boost, P.snow, h
 const col = (c, a = 1) => [c[0], c[1], c[2], a];
 const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k, 1];
 const SUPPORT_COL = { terrain: P.deepSnow, bridge: P.wood, stack: P.red, cable: P.steel, ice: P.ice, rock: P.rock };
+// the textured ground's material of each surface (SURF order) and support (popscenery.js MAT; 0 keeps the flat colour)
+const SURF_MAT = [MAT.asphalt, MAT.snow, MAT.powder, MAT.ice, 0, 0, MAT.snow, 0, MAT.snow, 0, 0];
+const SUPPORT_MAT = { terrain: MAT.powder, bridge: MAT.wood, stack: 0, cable: 0, ice: MAT.ice, rock: MAT.rock, '': MAT.rock };
+const scol = (s, k = 1) => matCol(shade(SURF_COL[s], k), SURF_MAT[s] ?? 0);
 export const POP_CELL = 40;
 const surf = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
 
@@ -108,7 +113,7 @@ function surfaceOf(model, name, x, z, y) {
 /** The top of a floor as a checker of ~4 m cells, coloured by the surface (zones included). */
 function floorTop(g, model, f, y) {
   // the ice patches are drawn as smooth discs on top (iceAndMarkings); under them the cell keeps the floor's own surface
-  const cellCol = (x, z, i) => { let s = surfaceOf(model, f.surface, x, z, y); if (s === SURF.ice) s = surf(f.surface); return shade(SURF_COL[s], 1 + 0.05 * (i % 2 ? 1 : -1)); };
+  const cellCol = (x, z, i) => { let s = surfaceOf(model, f.surface, x, z, y); if (s === SURF.ice) s = surf(f.surface); return scol(s, 1 + 0.05 * (i % 2 ? 1 : -1)); };
   const lay = (x0, z0, x1, z1, x2, z2, x3, z3, i) => { const c = cellCol((x0 + x2) / 2, (z0 + z2) / 2, i); quad(g, [x0, y, z0], [x1, y, z1], [x2, y, z2], [x3, y, z3], [0, 1, 0], c); };
   if (f.shape === 'rect') {
     const nu = Math.max(1, Math.round(f.hx * 2 / 4)), nv = Math.max(1, Math.round(f.hz * 2 / 4));
@@ -162,7 +167,7 @@ function outlinePatch(g, cx, cz, r, seed, y, inner, rimCol, rim = 0.86, n = 72, 
 function iceAndMarkings(g, model) {
   for (const z of model.zones) {
     if (surf(z.surface) !== SURF.ice || z.shape !== 'disc') continue;
-    outlinePatch(g, z.x, z.z, z.r, popOutlineSeed(z.x, z.z), 0.03, col(P.ice), col(P.frost), 0.86, 96, OUTLINE_ZONE_K);
+    outlinePatch(g, z.x, z.z, z.r, popOutlineSeed(z.x, z.z), 0.03, matCol(P.ice, MAT.ice, 0), matCol(P.frost, MAT.ice, 1), 0.86, 96, OUTLINE_ZONE_K);
   }
   if (!model.floors.some((f) => f.y === 0 && !f.liftPeriod)) return;
   const R = model.rimRadius;
@@ -173,8 +178,10 @@ function iceAndMarkings(g, model) {
   annulus(g, 0, 0, R - 2.87, R - 2.63, 0.04, col(P.lineY));
 }
 /** Vertical sides of a floor slab from y down to `base`. */
-function floorSkirt(g, f, y, base, color) {
+function floorSkirt(g, f, y, base, color0, code = 0) {
   if (y - base < 0.05) return;
+  const color = matCol(color0, code);
+  const shade = (c, k) => matCol([c[0] * k, c[1] * k, c[2] * k], code);
   const ring = (r, inward) => {
     const n = Math.max(12, Math.round(Math.PI * 2 * r / 5));
     for (let j = 0; j < n; j++) {
@@ -198,19 +205,19 @@ function addRamp(g, r) {
   const pt = (v, u, y) => [r.x + v * s + u * c, y, r.z - v * c + u * s];
   const yv = (v) => r.y0 + (r.y1 - r.y0) * (v / r.length);
   for (let i = 0; i < n; i++) {
-    const v0 = (r.length * i) / n, v1 = (r.length * (i + 1)) / n, cc = shade(SURF_COL[surf(r.surface)], 1 + 0.035 * (i % 2 ? 1 : -1));
+    const v0 = (r.length * i) / n, v1 = (r.length * (i + 1)) / n, cc = scol(surf(r.surface), 1 + 0.035 * (i % 2 ? 1 : -1));
     const A = pt(v0, -hw, yv(v0) + 0.02), B = pt(v0, hw, yv(v0) + 0.02), C = pt(v1, hw, yv(v1) + 0.02), D = pt(v1, -hw, yv(v1) + 0.02);
     quad(g, A, B, C, D, v3.norm(v3.cross(v3.sub(B, A), v3.sub(D, A))).map((q, k) => (k === 1 ? Math.abs(q) : q)), cc);
-    for (const sg of [-1, 1]) wquad(g, pt(v0, sg * hw, yv(v0)), pt(v1, sg * hw, yv(v1)), pt(v1, sg * hw, Math.min(0, yv(v1)) - 0.5), pt(v0, sg * hw, Math.min(0, yv(v0)) - 0.5), P.deepSnow);
+    for (const sg of [-1, 1]) wquad(g, pt(v0, sg * hw, yv(v0)), pt(v1, sg * hw, yv(v1)), pt(v1, sg * hw, Math.min(0, yv(v1)) - 0.5), pt(v0, sg * hw, Math.min(0, yv(v0)) - 0.5), matCol(P.deepSnow, MAT.powder));
   }
 }
 function addSpiral(g, sp) {
   const n = Math.max(8, Math.round(Math.abs(sp.sweep) * sp.radius / 2.5)), hw = sp.width / 2, dir = sp.sweep >= 0 ? 1 : -1;
   const pt = (f, rr, y) => { const a = sp.a0 + dir * Math.abs(sp.sweep) * f; return [sp.cx + Math.sin(a) * rr, y, sp.cz - Math.cos(a) * rr]; };
   for (let i = 0; i < n; i++) {
-    const f0 = i / n, f1 = (i + 1) / n, y0 = sp.y0 + (sp.y1 - sp.y0) * f0, y1 = sp.y0 + (sp.y1 - sp.y0) * f1, cc = shade(SURF_COL[surf(sp.surface)], 1 + 0.035 * (i % 2 ? 1 : -1));
+    const f0 = i / n, f1 = (i + 1) / n, y0 = sp.y0 + (sp.y1 - sp.y0) * f0, y1 = sp.y0 + (sp.y1 - sp.y0) * f1, cc = scol(surf(sp.surface), 1 + 0.035 * (i % 2 ? 1 : -1));
     quad(g, pt(f0, sp.radius - hw, y0 + 0.02), pt(f0, sp.radius + hw, y0 + 0.02), pt(f1, sp.radius + hw, y1 + 0.02), pt(f1, sp.radius - hw, y1 + 0.02), [0, 1, 0], cc);
-    for (const sg of [-1, 1]) wquad(g, pt(f0, sp.radius + sg * hw, y0), pt(f1, sp.radius + sg * hw, y1), pt(f1, sp.radius + sg * hw, 0), pt(f0, sp.radius + sg * hw, 0), P.deepSnow);
+    for (const sg of [-1, 1]) wquad(g, pt(f0, sp.radius + sg * hw, y0), pt(f1, sp.radius + sg * hw, y1), pt(f1, sp.radius + sg * hw, 0), pt(f0, sp.radius + sg * hw, 0), matCol(P.deepSnow, MAT.powder));
   }
 }
 
@@ -232,15 +239,15 @@ function chevrons(g, a, y, color, dir = 1) {
 
 /** The static world of the arena: `main` (ground, ramps, decals, rim posts) and `props` (trees, rocks, landmarks: they dissolve near the camera). */
 export function buildArenaGeo(model, detail = 1) {
-  const g = new Geo(), pg = new Geo();
+  const g = new Geo(), pg = new Geo(), kg = new Geo();
   const data = model.data;
   // floors (moving lifts are drawn with the elements)
   for (const f of model.floors) {
     if (f.liftPeriod > 0) continue;
     floorTop(g, model, f, f.y);
     const base = f.y > 0.6 ? 0 : f.y - 2.5;
-    floorSkirt(g, f, f.y, f.support === 'bridge' ? f.y - 0.7 : base, SUPPORT_COL[f.support] || P.cliff);
-    if (f.support === 'bridge') for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = rectPt(f, u * (f.hx - 0.4), v * (f.hz - 1), 0); g.box([0.8, f.y, 0.8], [p[0], f.y / 2, p[2]], col(P.wood)); }
+    floorSkirt(g, f, f.y, f.support === 'bridge' ? f.y - 0.7 : base, SUPPORT_COL[f.support] || P.cliff, SUPPORT_MAT[f.support] ?? MAT.rock);
+    if (f.support === 'bridge') for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = rectPt(f, u * (f.hx - 0.4), v * (f.hz - 1), 0); g.box([0.8, f.y, 0.8], [p[0], f.y / 2, p[2]], matCol(P.wood, MAT.wood)); }
   }
   iceAndMarkings(g, model);
   for (const r of model.ramps) addRamp(g, r);
@@ -264,14 +271,14 @@ export function buildArenaGeo(model, detail = 1) {
         const crown = 2.65, foot = 3.6, top = 0.15;
         for (let j = 0; j < n; j++) {
           const a0 = (j / n) * Math.PI * 2, a1 = ((j + 1) / n) * Math.PI * 2;
-          quad(g, p(R - crown, a0, top), p(R - crown, a1, top), p(R + crown, a1, top), p(R + crown, a0, top), [0, 1, 0], shade(P.ballast, j % 3 ? 1 : 0.94));
-          quad(g, p(R - foot, a0, 0), p(R - foot, a1, 0), p(R - crown, a1, top), p(R - crown, a0, top), [0, 1, 0], col(P.ballastSnow));
-          quad(g, p(R + crown, a0, top), p(R + crown, a1, top), p(R + foot, a1, 0), p(R + foot, a0, 0), [0, 1, 0], col(P.ballastSnow));
-          for (const sg of [-1, 1]) quad(g, p(R + sg * 1.55 - 0.06, a0, 0.44), p(R + sg * 1.55 - 0.06, a1, 0.44), p(R + sg * 1.55 + 0.06, a1, 0.44), p(R + sg * 1.55 + 0.06, a0, 0.44), [0, 1, 0], col(P.railTop));
+          quad(g, p(R - crown, a0, top), p(R - crown, a1, top), p(R + crown, a1, top), p(R + crown, a0, top), [0, 1, 0], matCol(shade(P.ballast, j % 3 ? 1 : 0.94), MAT.gravel));
+          quad(g, p(R - foot, a0, 0), p(R - foot, a1, 0), p(R - crown, a1, top), p(R - crown, a0, top), [0, 1, 0], matCol(P.ballastSnow, MAT.powder));
+          quad(g, p(R + crown, a0, top), p(R + crown, a1, top), p(R + foot, a1, 0), p(R + foot, a0, 0), [0, 1, 0], matCol(P.ballastSnow, MAT.powder));
+          for (const sg of [-1, 1]) quad(g, p(R + sg * 1.55 - 0.06, a0, 0.44), p(R + sg * 1.55 - 0.06, a1, 0.44), p(R + sg * 1.55 + 0.06, a1, 0.44), p(R + sg * 1.55 + 0.06, a0, 0.44), [0, 1, 0], matCol(P.railTop, MAT.rust, 1));
         }
         for (let j = 0; j < ns; j++) {
           const a = (j / ns) * Math.PI * 2, da = 0.15 / R;
-          quad(g, p(R - 2.3, a - da, 0.2), p(R - 2.3, a + da, 0.2), p(R + 2.3, a + da, 0.2), p(R + 2.3, a - da, 0.2), [0, 1, 0], shade(P.sleeper, j % 5 === 2 ? 1.25 : 1));
+          quad(g, p(R - 2.3, a - da, 0.2), p(R - 2.3, a + da, 0.2), p(R + 2.3, a + da, 0.2), p(R + 2.3, a - da, 0.2), [0, 1, 0], matCol(shade(P.sleeper, j % 5 === 2 ? 1.25 : 1), MAT.wood));
         }
         break;
       }
@@ -281,12 +288,14 @@ export function buildArenaGeo(model, detail = 1) {
   // solids that stand still (the ones that move, break or open are drawn with the elements)
   for (const s of model.solids) {
     if (s.spin !== 0 || s.breakable || s._gi >= 0) continue;
-    addSolid(pg, model, s, false);
+    addSolid(kg, model, s, false);
   }
   // the rim: open snow fields beyond it (the plain and the sky are drawn round the camera), a low frosted curb drawn translucent
-  addLandmarks(pg, model, data);
+  addLandmarks(kg, model, data, pg);
   addDressing(pg, model, data, detail);
-  return { main: g, props: pg };
+  addDecor(kg, model);
+  // props: what stays procedural on every level (knolls, drifts, the gingerbread house); kit: what the textured scenery (popscenery.js) replaces
+  return { main: g, props: pg, kit: kg };
 }
 
 function addSolid(g, model, s, withCol) {
@@ -304,9 +313,10 @@ function tree(g, x, y, z, s, snow = true) {
   g.cyl(0.05, 1.2 * s, 1.8 * s, [x, y + 4.0 * s, z], col(P.pine2), 8);
   if (snow) g.cyl(0.04, 0.6 * s, 0.9 * s, [x, y + 5.0 * s, z], col(P.white), 8);
 }
-function addLandmarks(g, model, data) {
+function addLandmarks(kitG, model, data, keepG) {
   for (const l of data.landmarks || []) {
     if ((l.minPlayers ?? 1) > model.players) continue;
+    const g = l.kind === 'gingerbreadHouse' ? keepG : kitG;
     switch (l.kind) {
       case 'christmasTree': {                    // the big tree at the middle: tiers over the trunk solid, a star on top
         const h = l.height || 24, top = h;
@@ -364,18 +374,17 @@ function addDressing(g, model, data, detail) {
   const dens = detail === 0 ? 0.6 : 1;
   for (const d of data.dressing || []) {
     if (d.on === 'rim') {
-      if (d.kind === 'snowDrifts') { const R = model.rimRadius, n = Math.round(Math.PI * 2 * R / 6 * d.density * dens); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rnd() * 0.05, r = R - 1.6 + rnd() * 0.8; if (nearTrack(Math.sin(a) * r, -Math.cos(a) * r, 4.5)) continue; g.sphere(1.5 + rnd() * 1.2, [Math.sin(a) * r, 0.2, -Math.cos(a) * r], col(P.white), [1.6, 0.55, 1], 6); } }
+      if (d.kind === 'snowDrifts') { const R = model.rimRadius, n = Math.round(Math.PI * 2 * R / 6 * d.density * dens); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + rnd() * 0.05, r = R - 1.6 + rnd() * 0.8; if (nearTrack(Math.sin(a) * r, -Math.cos(a) * r, 4.5)) continue; g.sphere(1.5 + rnd() * 1.2, [Math.sin(a) * r, 0.2, -Math.cos(a) * r], matCol(P.white, MAT.powder), [1.6, 0.55, 1], 6); } }
       continue;
     }
     const area = find(d.on); if (!area || (area.minPlayers ?? 1) > model.players) continue;
     const n = Math.min(70, Math.round(areaOf(area) * d.density / 260 * dens)), hmin = d.heightMin || 2, hmax = d.heightMax || 5;
     switch (d.kind) {
-      case 'snowKnolls': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(2 + rnd() * 3, [x, y - 0.3, z], col(P.white), [1.5, (hmin + rnd() * (hmax - hmin)) / 3.5, 1.2], 7), 7.5); break;
-      case 'frozenWaterfall': { const a = area, hh = 4.5; g.box([a.hx * 1.4, hh + 1, 0.9], [a.x, a.y ?? 4.5, a.z - a.hz - 0.6], col(P.ice)); void hh; break; }
+      case 'snowKnolls': scatter(area, Math.round(n * 0.7), (x, y, z) => g.sphere(2 + rnd() * 3, [x, y - 0.3, z], matCol(P.white, MAT.powder), [1.5, (hmin + rnd() * (hmax - hmin)) / 3.5, 1.2], 7), 7.5); break;
+      case 'frozenWaterfall': { const a = area, hh = 4.5; g.box([a.hx * 1.4, hh + 1, 0.9], [a.x, a.y ?? 4.5, a.z - a.hz - 0.6], matCol(P.ice, MAT.ice, 0.35)); void hh; break; }
       default: break;
     }
   }
-  addDecor(g, model);
 }
 
 /** The dressing the sim places and collides with (model.decor, PopDecor.cs; the TV draws the same list): firs, pines and the decorated pond trees
@@ -467,6 +476,13 @@ function unitMeshes(gl) {
   u.jackHead = mk(jackHeadGeo());
   u.eggnog = mk(eggnogGeo());
   // an ice plate (unit radius, as the TV's PopElementsScene plate: the natural outline of seed PLATE_SEED, 0.24 thick, a glossy top) and the rink item
+  const ip = ipGeo();
+  u.icePlate = mk(ip);
+  const rk = new Geo(); outlinePatch(rk, 0, 0, 1, RINK_SEED, 0, col(hex('A9DDF6')), col(hex('EAF4FB')), 0.9); u.rink = mk(rk);
+  return u;
+}
+
+function ipGeo() {
   const ip = new Geo(), ipn = 48;
   for (let j = 0; j < ipn; j++) {
     const a0 = (j / ipn) * Math.PI * 2, a1 = ((j + 1) / ipn) * Math.PI * 2, r0 = popOutline(PLATE_SEED, a0), r1 = popOutline(PLATE_SEED, a1);
@@ -478,11 +494,8 @@ function unitMeshes(gl) {
     for (let k = 0; k < 4; k++) { ip.nrm.push(nx, 0.3, nz); ip.col.push(...side); }
     b = ip.count - 4; ip.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   }
-  u.icePlate = mk(ip);
-  const rk = new Geo(); outlinePatch(rk, 0, 0, 1, RINK_SEED, 0, col(hex('A9DDF6')), col(hex('EAF4FB')), 0.9); u.rink = mk(rk);
-  return u;
+  return ip;
 }
-
 // the ice plate's and the rink's outline seeds and a plate's heading (PopElementsScene.PlateSeed / PlateYaw, PopProjectiles.RinkSeed)
 const PLATE_SEED = 7.3, RINK_SEED = 3.1;
 const plateYaw = (x, z) => { const s = popOutlineSeed(x, z); return (s - Math.floor(s)) * Math.PI * 2; };
@@ -507,7 +520,7 @@ function wallGeo(r, h, n = 72) {
 // ---------------------------------------------------------------- the sky and the far landscape (as the TV's pop_winter_sky and PopBackdrop)
 // Late afternoon: the low sun in the west-north-west (azimuth from -Z toward +X), the village on a rise north-west of the hill.
 const SUN_AZ = Math.atan2(-0.83, 0.49), VILLAGE_AZ = -0.62;
-const SKY = { zenith: hex('6F90C9'), upper: hex('A9BEE0'), horizon: hex('F0E4E0'), glow: hex('FFD2A6'), haze: hex('DCE4F0'),
+const SKY0 = { zenith: hex('6F90C9'), upper: hex('A9BEE0'), horizon: hex('F0E4E0'), glow: hex('FFD2A6'), haze: hex('DCE4F0'),
   peaks: hex('B4C2DC'), peakSnow: hex('E4EAF4'), foot: hex('8C9DB8'), firs: hex('6E8197'), roof: hex('7A6A72'), window: hex('FFC46B') };
 const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, 1];
 const hash1 = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -516,7 +529,8 @@ const vnoise1 = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 
  * A sky dome of radius `rs` round the camera (drawn first, unlit and unfogged): the gradient from the warm horizon to the blue zenith with
  * the sun's glow low in the west, a hazy far range of snowy peaks, a darker forested ridge in front and the village's roofs with lit windows.
  */
-function skyGeo(rs) {
+function skyGeo(rs, pal = null) {
+  const SKY = pal ? { ...SKY0, ...pal } : SKY0, bands = !pal;
   const g = new Geo(), n = 96;
   const elev = [-0.35, -0.02, 0.03, 0.09, 0.2, 0.42, 0.8, 1.45];
   const at = (a, e, r = rs) => [Math.sin(a) * Math.cos(e) * r, Math.sin(e) * r, -Math.cos(a) * Math.cos(e) * r];
@@ -542,6 +556,7 @@ function skyGeo(rs) {
       g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
   };
+  if (!bands) return g;          // the textured levels: the panorama band (popscenery.js createBackdrop) stands in for the silhouettes
   const ridge = (a) => { const v = vnoise1(a * 5 + 3) * 0.6 + vnoise1(a * 13 + 7) * 0.3 + vnoise1(a * 31) * 0.1; return 1 - Math.abs(v * 2 - 1); };
   // high peaks, taller in the north (behind the hill), snow-capped, fading into the haze
   band(rs * 0.97, mix3(SKY.peaks, SKY.haze, 0.4), SKY.peakSnow, (a) => (0.035 + 0.11 * ridge(a) ** 2 * (0.65 + 0.35 * Math.cos(a - 0.35))), 288);
@@ -579,7 +594,7 @@ export function createPop3D(opts) {
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(mk(buildKartGeo(i)));
   const groundG = new Geo(); groundG.box([4000, 1, 4000], [0, -0.5, 0], col(P.ground)); meshes.ground = mk(groundG);
   // the snow fields beyond the rim (out past the fog) and the low frosted curb that marks the rim
-  const plainG = new Geo(); annulus(plainG, 0, 0, model.rimRadius, model.rimRadius + 260, -0.03, col(P.deepSnow)); meshes.plain = mk(plainG);
+  const plainG = new Geo(); annulus(plainG, 0, 0, model.rimRadius, model.rimRadius + 260, -0.03, matCol(P.deepSnow, MAT.powder)); meshes.plain = mk(plainG);
   meshes.rimCurb = mk(wallGeo(model.rimRadius, 1.2));
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160);
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
@@ -598,6 +613,22 @@ export function createPop3D(opts) {
   const avatarOf = opts.avatarOf || (() => null);          // player id (-1: this phone's player) -> avatar id
   const santaTeam = full && { ready: () => full.has('sleigh'), scale: full.scaleOf('sleigh'), draw: (team) => full.fitTeam('sleigh', team) };
   if (full) { meshes.driver = mk(buildDriverGeo()); full.prefetch(['itemBox']); }
+  // the textured scenery on every level that draws the full models (popscenery.js: astra's phone kit, the CC0 ground maps, the panorama band);
+  // Basic and the first seconds keep the light meshes. The level is the one the view starts on (a later demotion keeps the scenery).
+  const level = full ? (full.lite ? 'low' : full.decision.tex === 1024 ? 'high' : 'standard') : null;
+  const slog = opts.log || ((m) => console.info('[pop scenery]', m));
+  const textured = !!full && opts.scenery !== false;
+  // ?nosc=ground,band,kit leaves a part out (comparisons and debugging)
+  const nosc = typeof location !== 'undefined' ? (new URLSearchParams(location.search).get('nosc') || '') : '';
+  const scenery = textured && !nosc.includes('kit') ? createPopScenery(gl, model, { level, log: slog, ground: (x, z, y) => { const g = model.groundAt(x, z, (y ?? 0) + 30, null); return g.has ? g.y : 0; } }) : null;
+  const groundPass = textured && !nosc.includes('ground') ? createGroundPass(gl, { size: level === 'high' ? 512 : 256, lite: level === 'low', rimRadius: model.rimRadius, log: slog }) : null;
+  const backdrop = textured && !nosc.includes('band') ? createBackdrop(gl, { level, log: slog }) : null;
+  meshes.kitProps = chunkGeo(gl, built.kit, POP_CELL);
+  if (textured) {
+    // the ice plates in the ground materials: a clear top with a frosted lip, and once shattered frosted all over
+    const plate = (topPrm, rimPrm) => { const g = ipGeo(); for (let v = 0; v < g.count; v++) { const top = g.nrm[v * 3 + 1] > 0.99, centre = Math.hypot(g.pos[v * 3], g.pos[v * 3 + 2]) < 0.01; const c = matCol(top ? P.ice : hex('B9E6F7'), MAT.ice, top ? (centre ? topPrm : rimPrm) : 1); g.col.splice(v * 4, 4, ...c); } return mk(g); };
+    meshes.icePlateTex = plate(0, 0.55); meshes.icePlateBroken = plate(0.8, 1);
+  }
   if (gl.isContextLost()) throw new Error('context lost');
 
   let enabled = new Set();
@@ -619,6 +650,7 @@ export function createPop3D(opts) {
   const planes = new Float32Array(24);
   const ident = mIdent(), VP = new Float32Array(16), view = new Float32Array(16), proj = new Float32Array(16), model4 = new Float32Array(16);
   const camPos = [0, 5, 10];
+  let gframe = null;            // this frame's lighting for the glb renderer and the textured ground
   const cam = { yaw: 0, y: 0, init: false, fov: 64 * DEG, dist: 6.6 };
   const tags = [];
   const inflateT = new Map();             // a rival's spare balloon: when it started to blow up (the wire has only the bit)
@@ -683,6 +715,12 @@ export function createPop3D(opts) {
           if (!vis(p.cx, p.y, p.cz, r + 1)) break;
           // the natural outline turned per plate as on the TV (plateYaw); shattered: frosted ice on solid ground, never a hole
           const yaw = plateYaw(p.cx, p.cz), rr = r + 0.3;
+          if (groundPass && groundPass.ready) {
+            const br = dyn.plateBroken[i];
+            mTRS(model4, [p.cx, p.y + (br ? 0.02 : 0.12), p.cz], qAxis(0, 1, 0, -yaw), [rr, br ? 0.4 : 1, rr]);
+            groundPass.begin(gframe); groundPass.model(model4); drawDyn(br ? meshes.icePlateBroken : meshes.icePlateTex); gl.useProgram(prog.p);
+            break;
+          }
           if (dyn.plateBroken[i]) drawAt(meshes.u.icePlate, [p.cx, p.y + 0.02, p.cz], yaw, 0, [rr, 0.4, rr], C.cracked);
           else drawAt(meshes.u.icePlate, [p.cx, p.y + 0.12, p.cz], yaw, 0, [rr, 1, rr], C.ice, 0.1);
           break;
@@ -762,6 +800,7 @@ export function createPop3D(opts) {
             const ty = 0;     // the cars run on the rails round the ring, not at the ring centre's ground (the carousel deck)
             if (!vis(x, ty + 1.6, z, len)) continue;
             const yaw = a + (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+            if (scenery && scenery.ready) { const r = full.renderer; r.begin(); const ok = scenery.trainCar(r, c, a, R, dir); r.end(prog.p); if (ok) { seen.draws++; continue; } }
             if (full && full.fit(c === 0 ? 'trainLoco' : 'trainWagon', [x, ty + 0.3, z], yaw, 0, 1)) continue;     // the TV's locomotive (a wagon glb plugs in via MODEL_SPECS)
             drawAt(meshes.u.box, [x, ty + 1.7, z], yaw, 0, [w, 2.6, len], c === 0 ? TRAIN : c % 2 ? TRAIN2 : TRAIN);
             drawAt(meshes.u.box, [x, ty + 3.2, z], yaw, 0, [w * 0.9, 0.35, len * 0.95], C.white);
@@ -1101,27 +1140,53 @@ export function createPop3D(opts) {
     gl.uniform2f(U.uFogR, fogFar * 0.35, fogFar);
     gl.uniform1f(U.uAmb, 0.6);
     gl.uniform2f(U.uFade, 0, 0);
-    if (full) { full.resetStats(); full.frame({ VP, cam: camPos, sun: LIGHT, sunCol: [1, 0.97, 0.92], sky: FOG.slice(0, 3), ground: P.snow.slice(0, 3).map((v) => v * 0.8), amb: 0.6, fog: FOG.slice(0, 3), fogR: [fogFar * 0.35, fogFar] }, dt, state.t); }
+    gframe = { VP, cam: camPos, sun: LIGHT, sunCol: [1, 0.97, 0.92], sky: FOG.slice(0, 3), ground: P.snow.slice(0, 3).map((v) => v * 0.8), amb: 0.6, fog: FOG.slice(0, 3), fogR: [fogFar * 0.35, fogFar] };
+    if (full) { full.resetStats(); full.frame(gframe, dt, state.t); }
 
     // ---- sky and far landscape round the camera: unlit, unfogged, behind everything
     {
       if (!meshes.sky) meshes.sky = mk(skyGeo(fogFar + 40));
+      const band = backdrop && backdrop.ready;
+      if (band && !meshes.skyTex) { const k = backdrop.stats.sky || {}, h = (c, d) => (c ? hex(c) : d); meshes.skyTex = mk(skyGeo(fogFar + 40, { zenith: h(k.zenith, SKY0.zenith), upper: h(k.upper, SKY0.upper), horizon: h(k.horizon, SKY0.horizon), glow: h(k.sunGlow, SKY0.glow), haze: h(k.haze, SKY0.haze) })); }
       gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
       gl.uniform2f(U.uFogR, 1e6, 2e6);
-      drawAt(meshes.sky, [camPos[0], camPos[1] - 1.5, camPos[2]], 0, 0, [1, 1, 1], NEUTRAL, 1, 1, 0, false);
+      drawAt(band ? meshes.skyTex : meshes.sky, [camPos[0], camPos[1] - 1.5, camPos[2]], 0, 0, [1, 1, 1], NEUTRAL, 1, 1, 0, false);
+      if (band) { backdrop.draw(VP, [camPos[0], camPos[1] - 1.5, camPos[2]], fogFar + 30, FOG, 0.5); ourProg(); gl.depthMask(false); gl.disable(gl.DEPTH_TEST); }
       gl.uniform2f(U.uFogR, fogFar * 0.35, fogFar);
       gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
     }
     // ---- world
     drawAt(meshes.ground, [0, model.minY - 9, 0], 0, 0, [1, 1, 1], NEUTRAL, 0, 1, 0, false);
-    drawAt(meshes.plain, [0, 0, 0], 0, 0, [1, 1, 1], NEUTRAL, 0, 1, 0, false);
-    gl.uniformMatrix4fv(U.uModel, false, ident); tint(NEUTRAL.a, NEUTRAL.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
     const maxD = noCull ? Infinity : fogFar;
-    const tr = meshes.track.draw(draw, cull, camPos[0], camPos[1], camPos[2], maxD);
-    gl.uniform2f(U.uFade, 4, 10);
-    const tp = meshes.props.draw(draw, cull, camPos[0], camPos[1], camPos[2], maxD);
-    gl.uniform2f(U.uFade, 0, 0);
-    seen.chunks = tr.drawn + tp.drawn; seen.verts += tr.verts + tp.verts; seen.tris += tr.tris + tp.tris; seen.staticDraws = tr.drawn + tp.drawn;
+    let tr, tp, tk = { drawn: 0, verts: 0, tris: 0 }, sc = { draws: 0, tris: 0 };
+    if (groundPass && groundPass.ready) {
+      // the textured ground: floors, ramps, skirts, railway, ice patches, the snow plain and the kept props in astra's CC0 ground maps
+      groundPass.begin(gframe);
+      draw(meshes.plain);
+      tr = meshes.track.draw(draw, cull, camPos[0], camPos[1], camPos[2], maxD);
+      groundPass.fade([4, 10]);
+      tp = meshes.props.draw(draw, cull, camPos[0], camPos[1], camPos[2], maxD);
+      gl.useProgram(prog.p);
+      gl.uniformMatrix4fv(U.uModel, false, ident); tint(NEUTRAL.a, NEUTRAL.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
+    } else {
+      drawAt(meshes.plain, [0, 0, 0], 0, 0, [1, 1, 1], NEUTRAL, 0, 1, 0, false);
+      gl.uniformMatrix4fv(U.uModel, false, ident); tint(NEUTRAL.a, NEUTRAL.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
+      tr = meshes.track.draw(draw, cull, camPos[0], camPos[1], camPos[2], maxD);
+      gl.uniform2f(U.uFade, 4, 10);
+      tp = meshes.props.draw(draw, cull, camPos[0], camPos[1], camPos[2], maxD);
+      gl.uniform2f(U.uFade, 0, 0);
+    }
+    if (scenery && scenery.ready) {
+      // astra's phone kit, baked per texture set into chunks (the props dissolve near the camera, as the light ones)
+      const r = full.renderer;
+      r.begin(); sc = scenery.draw(r, { planes: cull, cam: camPos, maxDist: maxD, fade: [4, 10] }); r.end(prog.p);
+      ourProg();
+    } else {
+      gl.uniform2f(U.uFade, 4, 10);
+      tk = meshes.kitProps.draw(draw, cull, camPos[0], camPos[1], camPos[2], maxD);
+      gl.uniform2f(U.uFade, 0, 0);
+    }
+    seen.chunks = tr.drawn + tp.drawn + tk.drawn; seen.verts += tr.verts + tp.verts + tk.verts; seen.tris += tr.tris + tp.tris + tk.tris + sc.tris; seen.staticDraws = tr.drawn + tp.drawn + tk.drawn + sc.draws; seen.draws += sc.draws;
     const meBd = { bd: state.bd || null };
     kartsNow = [me, ...state.others];
     drawWorld(eclock, meBd, vis);
@@ -1331,8 +1396,9 @@ export function createPop3D(opts) {
     /** draws / verts / tris of the last frame (static chunks drawn + the dynamic meshes), the JS time of the last render call. */
     stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), jsMs: +perf.jsMs.toFixed(2), draws: seen.draws, staticDraws: seen.staticDraws, dynDraws: seen.dyn, verts: seen.verts, tris: seen.tris,
       chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, vertsTotal: meshes.track.verts + meshes.props.verts, trisTotal: meshes.track.tris + meshes.props.tris, spray: spray.drawn, cull: !noCull, frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
-      models: full ? full.stats() : { mode: 'light' } }),
+      models: full ? full.stats() : { mode: 'light' },
+      scenery: scenery ? { level, ready: scenery.ready, ground: !!(groundPass && groundPass.ready), band: !!(backdrop && backdrop.ready), ...scenery.stats, groundKb: groundPass ? groundPass.stats.kb : 0, bandKb: backdrop ? backdrop.stats.kb : 0 } : null }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
-    destroy() { destroyed = true; if (ro) ro.disconnect(); offRes(); if (full) full.destroy(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
+    destroy() { destroyed = true; if (ro) ro.disconnect(); offRes(); if (scenery) scenery.destroy(); if (groundPass) groundPass.destroy(); if (backdrop) backdrop.destroy(); if (full) full.destroy(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },
   };
 }

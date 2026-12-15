@@ -64,7 +64,8 @@ for (const c of cases) {
     console.log('  probe:', p.result.value);
   }
   results[c] = { file, gpu: gpu.result.value, ...r };
-  console.log(c, JSON.stringify({ ready: r && r.ready, mode: r && r.mode, timing: r && r.timing, models: r && r.stats && r.stats.models, decision: r && r.decision }));
+  const st = r && r.stats;
+  console.log(c, JSON.stringify({ ready: r && r.ready, mode: r && r.mode, timing: r && r.timing, draws: st && st.draws, tris: st && st.tris, scenery: st && st.scenery, payload: r && r.payload && r.payload.kb, models: st && st.models, decision: r && r.decision }));
   await call('Target.closeTarget', { targetId });
 }
 fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 1));
