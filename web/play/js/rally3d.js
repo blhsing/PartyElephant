@@ -15,7 +15,7 @@ import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, AT
 import { wrapAngle, SURF } from './rallytrack.js';
 const SURF_IDX_OF = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
 import { WheelTracker, SnowSpray } from './kartfx.js';
-import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
+import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES, critterCast } from './rallyworld.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
 import { itemBoxSpots, boxDown, boxScale, boxAngles, BOX_SPIN } from './rallyboxes.js';
 import { renderDpr, onResolutionChange } from './gpucaps.js';
@@ -506,6 +506,42 @@ export function createRally3D(opts) {
   const slotCol = (n) => { let v = slotCache.get(n); if (!v) { v = colors(n); slotCache.set(n, v); } return v; };
 
   function setTint(a, b) { gl.uniform3f(U.uTint, a[0], a[1], a[2]); gl.uniform3f(U.uTint2, b[0], b[1], b[2]); }
+  // the rigged critters: their part meshes uploaded once the cast has loaded (sRGB swatch colours to linear), one pose sampler per being
+  let critMeshes = null;
+  const critWorld = new Float32Array(16);
+  const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  function drawRig(d, tint) {
+    const cast = critterCast();
+    if (!cast) return;
+    if (!critMeshes) {
+      critMeshes = {};
+      for (const [kind, parts] of Object.entries(cast.meshes)) {
+        critMeshes[kind] = {};
+        for (const [name, pm] of Object.entries(parts)) {
+          const g = new Geo();
+          g.pos = Array.from(pm.positions); g.nrm = Array.from(pm.normals); g.idx = Array.from(pm.indices);
+          for (let i = 0; i < pm.colors.length; i += 3) g.col.push(lin(pm.colors[i]), lin(pm.colors[i + 1]), lin(pm.colors[i + 2]), 1);
+          critMeshes[kind][name] = geoMesh(gl, g);
+        }
+      }
+    }
+    const r = d.rig, parts = critMeshes[r.kind]; if (!parts) return;
+    let pose = cast.poses.get(r.key);
+    if (!pose) { pose = cast.createPose(cast.rigs[r.kind]); cast.poses.set(r.key, pose); }
+    // the knock's tumble about the axis (-sin th, 0, cos th), then the facing (the models look along +Z: a turn of pi - heading) and the size
+    let q = qAxis(0, 1, 0, Math.PI - d.yaw);
+    if (r.tumble) q = qMul(qAxis(-Math.sin(r.th), 0, Math.cos(r.th), r.tumble), q);
+    mTRS(critWorld, [d.x, d.y, d.z], q, [d.sx, d.sy, d.sz]);
+    const clip = cast.rigs[r.kind].clips[r.clip] ? r.clip : 'idle';
+    const mats = pose(clip, r.t, critWorld);
+    setTint(tint.a, tint.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
+    for (const [name, mesh] of Object.entries(parts)) {
+      const mtx = mats[name]; if (!mtx) continue;
+      gl.uniformMatrix4fv(U.uModel, false, mtx);
+      draw(mesh);
+    }
+  }
+
   function drawAt(mesh, t, yaw, pitch, scale, tint, emit = 0, alpha = 1, roll = 0) {
     let q = qAxis(0, 1, 0, -yaw);
     if (pitch) q = qMul(q, qAxis(1, 0, 0, pitch));
@@ -638,7 +674,14 @@ export function createRally3D(opts) {
     seen.santa = drawSanta(state.santa, meshes, full ? santaDraw : drawAt, neutral, state.t, (x, y, z, r) => Math.hypot(x - me.x, z - me.z) - r < fogFar && (!cull || sphereVisible(cull, x, y, z, r)), santaTeam);
 
     // moving parts of the elements, at the clock of the shown kart
-    for (const d of elementDraws(model, eclock, me.x, me.z, fogFar)) {
+    const knocks = state.cr && state.cr.length ? new Map(state.cr.map((k) => [`${k.p}:${k.e}:${k.b}`, k])) : null;
+    for (const d of elementDraws(model, eclock, me.x, me.z, fogFar, knocks)) {
+      if (d.mesh === 'rig') {                                          // a rigged critter (rallycritters.mjs): every part at its posed matrix
+        if (cull && !sphereVisible(cull, d.x, d.y + d.sy, d.z, 2.5 * d.sy + 0.5)) continue;
+        seen.els++;
+        drawRig(d, neutral);
+        continue;
+      }
       const mesh = meshes.el[d.mesh]; if (!mesh) continue;
       if (cull && !sphereVisible(cull, d.x, d.y, d.z, 1.5 * Math.max(d.sx, d.sy, d.sz) + 0.5)) continue;     // unit meshes reach 1.5 from their pivot (the deck)
       seen.els++;

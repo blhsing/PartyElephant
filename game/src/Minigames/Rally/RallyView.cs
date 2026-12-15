@@ -381,8 +381,11 @@ public partial class RallyView : MgView
             case "dodge":
                 if (k is not null && Near(k.Pos, 60)) { Fx.Sparks(k.Pos + up * 0.8f, Mg.Gold, 5, 3f, 0.14f, 0.35f); Mg.Sfx("near_miss", -10, 1f, 0.4); }
                 break;
-            case "critter":
-                if (k is not null && Near(k.Pos, 110)) Mg.Sfx("platform_warning", -12, 1.1f, 1.0);
+            case "critter":           // a herd gathers or a thrower winds up: no warning any more, the critters simply cross
+                break;
+            case "knock":             // a kart (or its item) knocked a critter flying: a thump (the reaction's own effects come from the scene)
+                KnockShotStart(k, (int)v);
+                if (k is not null && Near(k.Pos, 70)) Mg.Sfx((int)v is (int)RallyElementKind.PenguinParade or (int)RallyElementKind.ToySoldiers or (int)RallyElementKind.ElfThrower ? "boing" : "bump_big", -8, Fx.Rand(0.9f, 1.15f), 0.1);
                 break;
             case "roar":
                 if (k is not null && Near(k.Pos, 120)) { Mg.Sfx("danger_freeze", -6, 0.6f, 1.5); if (Near(k.Pos, 50)) Shake(0.25f); }
@@ -481,7 +484,9 @@ public partial class RallyView : MgView
         GroundCheck();
         _scene.ApplyBoxDown(BoxIb(f), Age, Fx);
         _scene.AnimateBoxes(Age);
+        _scene.SetCritterKnocks(f.Cr, f.T / 60f);
         _scene.UpdateElements((float)(Clock.RenderTick / 60.0));
+        CritterReactionFx();
         UpdateLamps(f);
         var order = _list.OrderBy(k => k.Place).ToList();
 
@@ -498,6 +503,8 @@ public partial class RallyView : MgView
 
         TourUpdate();
         BoxShotsUpdate();
+        CritterShotsUpdate();
+        KnockShotsUpdate();
         SpotsUpdate(started);
         DuskUpdate(dt);
         CarShotsUpdate(started);
