@@ -13,7 +13,7 @@ namespace PartyElephant.Game.Minigames;
 /// <code>tools\godot\run.ps1 -EngineArgs "res://src/Minigames/Pop/PopArenaReview.tscn" -GameArgs "--win --mute --pop-players=36 --pop-cam=2 --shot=C:\tmp\a.png --shot-at=3 --quit-at=5"</code>
 /// <c>--pop-cam=0..11</c> picks a camera preset (default: a flight through them), <c>--pop-zone=R</c> pins the open radius, <c>--pop-shake</c> shakes, <c>--pop-clock=S</c> offsets the element clock,
 /// <c>--pop-train-cam=car,out,up,ahead</c> rides beside a train car (out > 0: outside the ring) looking at it. <c>--pop-proj=ty@x,y,z;...</c> places items in play
-/// (PopProjectileLayer types, e.g. 4 = eggnog slick) to judge them in the arena's light; <c>--pop-look=px,py,pz,lx,ly,lz[;...]</c> is a free camera (several: 2 s each,
+/// (PopProjectileLayer types, e.g. 4 = eggnog slick; <c>ty@x,y,z@bx,by,bz,ba,br</c> adds its loose body's pose) to judge them in the arena's light; <c>--pop-look=px,py,pz,lx,ly,lz[;...]</c> is a free camera (several: 2 s each,
 /// with <c>--pop-look-shots=C:\dir\name</c> a screenshot <c>name_&lt;i&gt;.png</c> of each; <c>--pop-see</c> opens the tree's see-through window toward the look point on every second camera).
 /// </summary>
 public partial class PopArenaReview : Node3D
@@ -79,7 +79,10 @@ public partial class PopArenaReview : Node3D
             {
                 var parts = item.Split('@');
                 var v = parts[1].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                list.Add(new PopProj(int.Parse(parts[0]), list.Count, v[0], v[1], v[2], 0.3f, 0, 0));
+                var w = new PopProj(int.Parse(parts[0]), list.Count, v[0], v[1], v[2], 0.3f, 0, 0);
+                // ty@x,y,z@bx,by,bz,ba,br: its loose body's pose (a spill's bottle shoved aside: JinglePop.Loose.cs)
+                if (parts.Length > 2) { var b = parts[2].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); w = w with { Bx = b[0], By = b[1], Bz = b[2], Ba = b[3], Br = b.Length > 4 ? b[4] : 0f }; }
+                list.Add(w);
             }
             _projList = list.ToArray();
             _proj = new PopProjectileLayer(PopLayers.Live);

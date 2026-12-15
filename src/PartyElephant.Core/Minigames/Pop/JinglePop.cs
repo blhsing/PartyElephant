@@ -1909,7 +1909,9 @@ public partial class JinglePop : SimBase, IKartGround
         _winner = -1;
         foreach (var r in results)
             if (r.Place == 1 && Index.TryGetValue(r.PlayerId, out int wi) && Standing(_k[wi])) { _winner = wi; break; }
-        foreach (var k in _k) k.ZoneTicks = 0;
+        // the cruise is a calm lap: a boost still running from the match (a cocoa, a pad, a strip) ends here (a winner boosted to 25 m/s used to fly
+        // off a raised edge at the start of its cruise and spend the celebration righting itself)
+        foreach (var k in _k) { k.ZoneTicks = 0; k.BoostTicks = 0; k.BoostStr = 0f; k.Strip.Clear(); }
         Emit("win", _winner, Options.CelebrateSeconds);
         if (_winner >= 0) Haptic(_winner, Haptics.Win);
     }

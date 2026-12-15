@@ -15,12 +15,22 @@ public class PopCelebrateBotsTests
     [Theory]
     [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)] [InlineData(6)]
     [InlineData(7)] [InlineData(8)] [InlineData(9)] [InlineData(10)] [InlineData(11)] [InlineData(12)]
+    [InlineData(13)] [InlineData(14)] [InlineData(15)] [InlineData(16)]
     public void In_a_bot_match_the_winner_keeps_cruising_through_the_celebration(int seed)
     {
         var m = new PopBotsTests.Match(12, seed);
         for (int t = 0; t < 60 * 240 && !m.G.Celebrating && !m.G.IsFinished; t++) m.Step();
         Assert.True(m.G.Celebrating, "the match ends with a celebration");
         int w = m.G.WinnerId;
+        if (w < 0)
+        {
+            // a legitimate draw: the last karts went out together, nobody is left standing (JinglePop.EndMatch; the TV skips the winner's
+            // celebration and shows the results after the cruise time). Then there is no cruise to check.
+            var f = (PopFrame)m.G.Snapshot();
+            _out.WriteLine($"seed {seed}: nobody left standing (states {string.Join(",", f.K.Select(k => k.S))})");
+            Assert.DoesNotContain(f.K, k => k.S <= 4 && k.B > 0);
+            return;
+        }
         PopKart K() => ((PopFrame)m.G.Snapshot()).K.Single(k => k.Id == w);
         var k0 = K();
         float px = k0.X, pz = k0.Z, path = 0; int slow = 0, worstSlow = 0, ticks = 0;
