@@ -998,6 +998,9 @@ public partial class RallyView : MgView
     /// close lens (side by side, orbit, a replay) showed the tag a metre of sky above its kart, nearer the kart behind it than its own.</summary>
     internal const float TagAnchor = RallyTagRule.Anchor, TagLift = 6f;
 
+    /// <summary>Rally tags always carry the numbered badge: the minimap marks each kart with the same badge.</summary>
+    protected override bool TagBadges => true;
+
     private void DriveTags(TagLayer layer, float range, double dt)
     {
         var cam = layer.Cam;
@@ -1010,7 +1013,7 @@ public partial class RallyView : MgView
             {
                 if (!show) continue;
                 float size = N <= 12 ? 30 : 26;
-                tag = MgNameTag.Create(k.Seat, k.Name, size, N > 12, marker: !NameOnlyTags);
+                tag = MgNameTag.Create(k.Seat, k.Name, size, N > 12, marker: TagBadges);
                 layer.Parent.AddChild(tag);
                 layer.Tags[k.Id] = tag;
             }

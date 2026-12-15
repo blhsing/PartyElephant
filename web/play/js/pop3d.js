@@ -849,6 +849,9 @@ export function createPop3D(opts) {
     }
   }
 
+  // name tags sit just over the driver's head (about 1.2 to 1.3 m), in front of the balloon strings: above the balloons (3.2 m) a tag
+  // in a crowd was too far from its own kart to tell whose it was
+  const TAG_ANCHOR = 1.45;
   const project = (x, y, z, id, dist, own, b) => {
     const m = VP;
     const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
@@ -1107,10 +1110,10 @@ export function createPop3D(opts) {
       gl.uniform2f(U.uFade, 3.5, 8);                 // a rival right next to the camera dissolves instead of filling the screen
       drawKart(o, false);
       gl.uniform2f(U.uFade, 0, 0);
-      project(o.x, o.y + 3.2, o.z, o.id, d, false, o.b);
+      project(o.x, o.y + TAG_ANCHOR, o.z, o.id, d, false, o.b);
     }
     drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot, paint: state.mypaint }, true);
-    project(me.x, me.y + 3.4, me.z, -1, 0, true, me.b);
+    project(me.x, me.y + TAG_ANCHOR, me.z, -1, 0, true, me.b);
 
     // snow thrown up by the wheels: own kart and the nearest rivals
     {

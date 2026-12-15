@@ -168,7 +168,7 @@ public partial class SizzleView : MgView
             s.Cam = new Camera3D { Fov = _narrow ? 40 : 32, Near = 0.3f, Far = 30 };
             _grid.SetCamera(i, s.Cam);
 
-            s.Hud = new SizzleCellHud { Slot = seat, PlayerName = NameOf(p.Id) };   // name tag only (no portrait square)
+            s.Hud = new SizzleCellHud { Slot = seat, PlayerName = NameOf(p.Id), Badge = TagBadges };   // name tag only (no portrait square)
             _grid.CellOverlay(i).AddChild(s.Hud);
 
             _stalls[p.Id] = s;

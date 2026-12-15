@@ -21,6 +21,10 @@ namespace PartyElephant.Game.Minigames;
 [MinigameView("pop")]
 public partial class PopView : MgView
 {
+    /// <summary>Name tags sit just over the driver's head (heads end at about 1.2 to 1.3 m) and a few pixels higher, in front of the balloon
+    /// strings. Above the balloons (the old 3.7 m) a tag in a crowd was too far from its own kart to tell whose it was.</summary>
+    internal const float TagAnchor = 1.45f, TagLift = 6f;
+
     private sealed class K
     {
         public int Id, Index, Seat, Car, Paint;
@@ -863,9 +867,9 @@ public partial class PopView : MgView
                 layer.Tags[k.Id] = tag;
             }
             if (!show) { tag.Visible = false; continue; }
-            tag.Follow(cam, k.Pos + new Vector3(0, 3.7f, 0), 0, dt, 0);
+            tag.Follow(cam, k.Pos + new Vector3(0, TagAnchor, 0), TagLift, dt, 0);
             tag.SetDimmed(k.State is 5 or 7 or 9);
-            tag.SetPips(Math.Clamp(k.Balloons, 0, 4));
+            // no hearts: the balloons over the kart already show how many are left
             if (!_split && InHudPanel(tag)) tag.Visible = false;
         }
         DeclutterTags(layer.Tags.Values, t => t.Slot == (Find(_dir.Target)?.Seat ?? -1) || t.Slot == (Find(_dir.Target2)?.Seat ?? -1));

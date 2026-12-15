@@ -535,7 +535,7 @@ public partial class RallyView
             if (!_repTags.Tags.TryGetValue(s.Id, out var tag))
             {
                 if (!show) continue;
-                tag = MgNameTag.Create(k.Seat, k.Name, N <= 12 ? 30 : 26, N > 12, marker: !NameOnlyTags);
+                tag = MgNameTag.Create(k.Seat, k.Name, N <= 12 ? 30 : 26, N > 12, marker: TagBadges);
                 _repTags.Parent.AddChild(tag);
                 _repTags.Tags[s.Id] = tag;
             }

@@ -492,8 +492,7 @@ public partial class PopView
             }
             tag.Visible = true;
             tag.SetMarker(!NameOnlyTags);   // host setting labelStyle, also after a live change
-            tag.Follow(_cam, new Vector3(st.Value.X, st.Value.Y + 3.7f, st.Value.Z), 0, dt, 0);
-            tag.SetPips(Math.Clamp((int)Mathf.Round(st.Value.Aux), 0, 4));
+            tag.Follow(_cam, new Vector3(st.Value.X, st.Value.Y + TagAnchor, st.Value.Z), TagLift, dt, 0);
             if (InHudPanel(tag)) tag.Visible = false;
         }
     }

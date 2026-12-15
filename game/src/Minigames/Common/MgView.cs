@@ -279,6 +279,10 @@ public abstract partial class MgView : MinigameViewBase
     /// whole and never folded; false = badge + name, folding to the badge where they overlap (<see cref="DeclutterTags"/>).</summary>
     protected bool NameOnlyTags => Session?.Settings?.LabelStyle != LabelStyle.Badge;
 
+    /// <summary>Whether the floating tags carry the numbered badge beside the name: only with <c>labelStyle</c> = badge, except in games
+    /// whose minimap shows the same badges (Jingle Rally), where the badge is how a player finds a kart on the map.</summary>
+    protected virtual bool TagBadges => !NameOnlyTags;
+
     /// <summary>The name tag above a player (the name alone, or numbered badge + name with <c>labelStyle</c> = badge, even
     /// for 36 players; crowded scenes get compact tags; <see cref="DeclutterTags"/> keeps them in the current style).</summary>
     protected MgNameTag AddTag(int slot, int playerId, bool pips = false)
@@ -300,11 +304,12 @@ public abstract partial class MgView : MinigameViewBase
     /// </summary>
     protected void DeclutterTags(IEnumerable<MgNameTag> tags, Func<MgNameTag, bool>? keepFull = null)
     {
-        bool nameOnly = NameOnlyTags;
+        bool nameOnly = NameOnlyTags, badges = TagBadges;
         _declutter.Clear();
         foreach (var t in tags)
         {
-            t.SetMarker(!nameOnly);
+            t.SetMarker(badges);
+            if (nameOnly) t.SetCollapsed(false);   // badges kept for the minimap (Rally) but folding only with labelStyle = badge
             if (t.Visible) _declutter.Add(t);
         }
         _declutter.Sort((x, y) => y.Anchor.Y.CompareTo(x.Anchor.Y));

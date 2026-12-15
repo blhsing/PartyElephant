@@ -87,9 +87,12 @@ public partial class SizzleCellHud : Control
 
     private MgNameTag? _tag;
 
+    /// <summary>Numbered badge beside the name: only with <c>labelStyle</c> = badge.</summary>
+    public bool Badge { get; init; }
+
     public override void _Ready()
     {
-        _tag = MgNameTag.Create(Slot, PlayerName, 28);
+        _tag = MgNameTag.Create(Slot, PlayerName, 28, marker: Badge);
         AddChild(_tag);
         _tag.Visible = true;
     }
