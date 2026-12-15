@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kart HUD chips and banners (phone)</title>
+<!-- Dev harness (web/test/models-serve.mjs): Jingle Pop's status chips and the banner lines of the Rally / Pop drive screens with their 3D icons
+     (icons3d.js CHIP_ICON, the keys popscreen.js / rallyscreen.js give their banner lines), on the drive screen's own CSS, without a game.
+     http://127.0.0.1:47820/test/hud-icons.html   ?plain: without the icons (as before)   ?lang=zh-TW -->
+<link rel="stylesheet" href="/css/app.css">
+<style>body { margin: 0; padding: 12px; background: linear-gradient(#7FA6D8, #DCE8F5); font-family: sans-serif; } .row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
+.ra-banner { display: inline-block !important; animation: none !important; } h4 { margin: 6px 0; color: #3A2348; }</style>
+<body>
+<h4>Jingle Pop status chips</h4><div class="row" id="chips"></div>
+<h4>Banner lines</h4><div class="row" id="banners" style="flex-direction: column; align-items: flex-start"></div>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const base = await import('/js/base.js');
+await base.loadI18n(); base.setLang(q.get('lang') || 'en');
+const { h, t } = base;
+const { CHIP_ICON, iconKey, icon3d } = await import('/js/icons3d.js');
+const plain = q.has('plain');
+for (const k of Object.keys(CHIP_ICON))
+  document.getElementById('chips').append(h('span.po-chip.' + k, !plain && icon3d(...CHIP_ICON[k], 'chip-ic'), t('pop.fx.' + k)));
+// [text key, args, banner class, icon key] as the screens set them
+const LINES = [['rally.youWin', null, 'good', 'event/finish'], ['rally.fell', null, 'warn', 'event/fall'], ['rally.respawn', null, 'info', 'event/respawn'],
+  ['rally.autopilot', null, 'good', 'rally/shootingStar'], ['rally.wrongWay', null, 'bad', 'event/wrongWay'], ['rally.santaGift', null, 'good', 'event/santa'],
+  ['rally.lightsOn', null, 'good', 'event/lightsOn'], ['rally.lastLap', null, 'good', 'event/lastLap'], ['pop.gremlin', null, 'warn', 'event/gremlin'],
+  ['pop.shake', null, 'bad', 'event/shake'], ['pop.zoneWarn', { s: 5 }, 'bad', 'event/zoneWarn'], ['pop.robin', null, 'bad', 'pop/robin'],
+  ['pop.lastBalloon', null, 'bad', 'pop/spareBalloon'], ['pop.santa', null, 'good', 'event/santa']];
+for (const [k, a, cls, ic] of LINES)
+  document.getElementById('banners').append(h('div.ra-banner.show.' + cls, ...[!plain && iconKey(ic, 'ban-ic'), t(k, a || undefined)].filter(Boolean)));
+</script>
+</body>
+</html>

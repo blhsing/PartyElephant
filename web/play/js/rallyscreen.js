@@ -24,7 +24,7 @@ import { LIGHTS_ON } from './rallydusk.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
 import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN, ITEM_IDS } from './rallyitems.js';
 import { talentKey } from './popdrive.js';
-import { icon3d, preload, TALENT_IDS, TALENT_COLOR } from './icons3d.js';      // items and talents: the Blender renders shared with the TV
+import { icon3d, preload, TALENT_IDS, TALENT_COLOR, iconKey, CHIP_ICON } from './icons3d.js';      // items and talents: the Blender renders shared with the TV
 import { createSpeedLines } from './rallyspeedlines.js';
 
 const DATA = (id) => new URL('../data/rally/' + id + '.json', import.meta.url).href;
@@ -383,18 +383,18 @@ export function makeDrive(mg, helpers = {}) {
     sparks.forEach((s, i) => s.classList.toggle('on', tier > i));
     meter.classList.toggle('drifting', k.drifting);
     // banner: wrong way, respawn, final lap
-    let text = '', cls = '', who = null;
-    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); if (wp) who = st.win; text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; } else
-    if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; }
-    else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; }
-    else if (sm.fx & FX.star) { text = t('rally.autopilot'); cls = 'good'; }      // the Shooting Star: the server steers
-    else if (sm.wr) { text = '⚠ ' + t('rally.wrongWay') + ' ⚠'; cls = 'bad'; }
-    else if (now - st.giftAt < 1200) { text = t('rally.santaGift'); cls = 'good'; }
-    else if (now - st.santaAt < 3000) { text = t('rally.santa'); cls = 'good'; }
-    else if (now - st.lightsAt < 3000) { text = t('rally.lightsOn'); cls = 'good'; }
-    else if (now - st.flashLap < 2500 && sm.lp >= st.laps) { text = t('rally.lastLap'); cls = 'good'; }
+    let text = '', cls = '', who = null, ic = '';
+    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); if (wp) who = st.win; text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; ic = 'event/finish'; } else
+    if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; ic = 'event/fall'; }
+    else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; ic = 'event/respawn'; }
+    else if (sm.fx & FX.star) { text = t('rally.autopilot'); cls = 'good'; ic = 'rally/shootingStar'; }      // the Shooting Star: the server steers
+    else if (sm.wr) { text = '⚠ ' + t('rally.wrongWay') + ' ⚠'; cls = 'bad'; ic = 'event/wrongWay'; }
+    else if (now - st.giftAt < 1200) { text = t('rally.santaGift'); cls = 'good'; ic = 'event/santa'; }
+    else if (now - st.santaAt < 3000) { text = t('rally.santa'); cls = 'good'; ic = 'event/santa'; }
+    else if (now - st.lightsAt < 3000) { text = t('rally.lightsOn'); cls = 'good'; ic = 'event/lightsOn'; }
+    else if (now - st.flashLap < 2500 && sm.lp >= st.laps) { text = t('rally.lastLap'); cls = 'good'; ic = 'event/lastLap'; }
     else if (S.phase !== 'playing' && S.fb && S.fb.hint) { text = t(S.fb.hint); cls = 'info'; }
-    if (text !== banner.dataset.t) { banner.dataset.t = text; if (who != null) banner.replaceChildren(slotMarker(slotOf(who), 24), ' ' + text); else banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
+    if (text !== banner.dataset.t) { banner.dataset.t = text; banner.replaceChildren(...[iconKey(ic, 'ban-ic'), who != null && slotMarker(slotOf(who), 24), (who != null ? ' ' : '') + text].filter(Boolean)); banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
     // finish overlay
     const done = sm.s === 5;
     if (done !== !finishEl.hidden) {
