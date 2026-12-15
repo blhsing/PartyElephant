@@ -522,6 +522,7 @@ public partial class PopView : MgView
             HlReplayCamera(dt);
             HlPipCamera(dt);
         }
+        LensCheck();
         SightSample(dt, started);
         PoseKarts(dt);
         UpdateTethers(dt);

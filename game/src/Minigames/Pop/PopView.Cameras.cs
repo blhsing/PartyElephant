@@ -319,6 +319,13 @@ public partial class PopView
         if (hasSubject) pos = ClearCamera(pos, subject + up * Mathf.Min(subjectSize * 0.6f, 1.6f));
         else pos.Y = Mathf.Max(pos.Y, _scene.HeightAt(pos.X, pos.Z) + 1.6f);
         if (!follow) pos = AvoidKarts(KeepInGlobe(pos), _list.Where(k => k.Has && k.State < 6).Select(k => k.Pos));
+        if (hasSubject && !wide && statKind is not ("Celebrate" or "Winner" or "Intro"))
+        {
+            // another kart hiding the subject: orbit to a clear angle (PopView.Sight.cs)
+            int sid = _fbT > 0 ? _fbId : hlNow && _hlLastShot is { } hsS ? hsS.Subject : NearestKart(subject)?.Id ?? -1;
+            int oid = _fbT > 0 ? -1 : hlNow && _hlLastShot is { } hsO ? hsO.Other : _dir.Kind is PopShot.Duel or PopShot.Hunt && t2 is not null ? t2.Id : -1;
+            LiveSight(dt, cut, sid, oid, ref pos, ref look, ref fov);
+        }
 
         if (follow && _camPlaced && !cut && (pos - _cPos).Length() > 6f) { cut = true; NoteCut($"auto-6m:{(pos - _cPos).Length():0}m/hl={_hl.Current?.No ?? -1}/last={_hlLastShot?.No ?? -1}/slot={_liveMount.Slot}/lift={_liveMount.Lift:0.0}"); _cutFlash = Math.Max(_cutFlash, 0.4f); }   // a rigid mount never moves 6 m in one frame: the shot re-targeted, so cut
         { bool carried = _cutCarry; _cutCarry = cut || !_camPlaced; cut |= carried; }   // a cut is held for two frames: a shot that re-targets one frame after its cut (fallback kart swap, highlight subject) is placed again instead of sliding
@@ -350,6 +357,7 @@ public partial class PopView
         var shake = ShakeOffset((_cPos - _cLook).Length(), _cFov);
         if (shake.Length() > 0.04f) shake = shake.Normalized() * 0.04f;   // a few cm at most
         if ((follow || !wide || statKind == "Overview") && !NoStab && statKind is not ("Celebrate" or "Winner" or "Intro")) StabiliseVertical(ref _cPos, ref _cLook, cut || !_placedBefore, dt); else { _pitchPrev = float.NaN; _camYPrev = float.NaN; }
+        _cPos.Y = Mathf.Max(_cPos.Y, LensFloor(_cPos));       // the springs and the stabiliser never take the lens under the ground (PopView.Sight.cs)
         _cam.Fov = _cFov;
         _cam.LookAtFromPosition(_cPos, _cLook, up);
         if (AirCheck.On && !ReplayShown && Find(_dbgTarget) is { } airK) _airCheck.Sample("live", statKind, airK.Id, airK.Pos, airK.State == 2, _scene.HeightAt(airK.Pos.X, airK.Pos.Z), _cam, Hud2D.Size, Age);
