@@ -10,5 +10,5 @@ void fragment() {
     float c = cos(spin), s = sin(spin);
     vec4 t = texture(tex, vec2(c * q.x - s * q.y, s * q.x + c * q.y) + 0.5);
     ALBEDO = t.rgb;
-    ALPHA = t.a * fade;
+    ALPHA = t.a * fade * (1.0 - smoothstep(0.40, 0.49, length(q)));       // round marks: never a square edge on the floor
 }
