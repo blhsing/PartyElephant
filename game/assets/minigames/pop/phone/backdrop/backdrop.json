@@ -1,0 +1,37 @@
+{
+  "elevationDeg": [
+    -2,
+    14
+  ],
+  "sky": {
+    "zenith": "#3868A3",
+    "upper": "#87B4DE",
+    "horizon": "#FFE2C5",
+    "sunGlow": "#FFCC87",
+    "haze": "#DCE4F0",
+    "sunAzimuthRad": -1.0374941440655223,
+    "sunElevationDeg": 8.0,
+    "stopsDeg": {
+      "horizon": 0,
+      "upper": 22,
+      "zenith": 90
+    },
+    "notes": "Interpolate in linear light. Add a warm soft 16 degree halo and a 0.55 degree disc."
+  },
+  "villageAzimuthRad": -0.62,
+  "uv": "Top-left. u=fract(atan2(dir.x,-dir.z)/(2*pi)), v=(14-degrees(asin(dir.y)))/16. Normalise dir. Repeat U, clamp V. Composite straight sRGB alpha behind fogged geometry.",
+  "files": {
+    "High": {
+      "file": "backdrop_4096.webp",
+      "width": 4096,
+      "height": 512,
+      "bytes": 264532
+    },
+    "Standard": {
+      "file": "backdrop_2048.webp",
+      "width": 2048,
+      "height": 256,
+      "bytes": 81300
+    }
+  }
+}
