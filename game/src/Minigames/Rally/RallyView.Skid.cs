@@ -84,7 +84,7 @@ public partial class RallyView
         if ((Args.Has("rally-perf") || Args.Has("rally-skid-check")) && Age - _skidLogAt > 15)
         {
             _skidLogAt = Age;
-            Log.Info("rally", $"skids: {_spray.SkidsLaid} strips laid, {_spray.SkidsLive} live (pool ring buffer)");
+            Log.Info("rally", $"skids: {_spray.SkidsLaid} strips laid, {_spray.SkidsLive} live (pool ring buffer); ruts: {_spray.RutsLaid} strips laid, longest {_spray.RutLongest:0.00} m");
         }
     }
 }

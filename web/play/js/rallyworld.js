@@ -699,7 +699,7 @@ export function elementDraws(main, t, x, z, range = 170, knocks = null) {
           } else if (st === 2) push('cone', e.cx, e.cy + 8.2 - 8.0 * f * f, e.cz, 0, Math.PI, e.radius * 0.8, 3.6, e.radius * 0.8);
           break;
         }
-        case 'giftBox': push('gift', e.cx, e.cy + 1.5 + Math.sin(t * 2.4 + e.index) * 0.18, e.cz, t * 1.4 + e.index, 0.25, 1, 1, 1); break;
+        case 'giftBox': push('gift', e.cx, e.cy + 1.5 + Math.sin(t * 2.4 + e.index) * 0.18, e.cz, t * 1.4 + e.index, 0.25, 1, 1, 1); _draws[_draws.length - 1].respawn = e.respawn; break;
         default: break;
       }
     }

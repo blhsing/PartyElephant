@@ -283,7 +283,7 @@ public static partial class RallyTrackValidator
                     if (!(warn >= 0.8f && warn <= period - 0.4f)) err($"{at}.values.warn: 0.8 s up to period - 0.4 s");
                     break;
                 }
-            case RallyElementKind.GiftBox: Rng("radius", 0.8f, 2.5f, 1.3f); Rng("respawn", 3f, 30f, 8f); break;
+            case RallyElementKind.GiftBox: Rng("radius", 0.8f, 2.5f, 1.3f); Rng("respawn", 0.5f, 30f, JingleRally.GiftRespawnSeconds); break;
             case RallyElementKind.BoostStrip:
             case RallyElementKind.SlowStrip:
                 {

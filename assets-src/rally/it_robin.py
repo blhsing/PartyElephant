@@ -1,0 +1,10 @@
+from itkit_items import *
+
+ASSET = "it_robin"
+BUDGET = 3990
+MANIFEST = {}
+TEXTURES = False
+TEX_RES = 512
+
+def build():
+    return flight(ASSET,False)

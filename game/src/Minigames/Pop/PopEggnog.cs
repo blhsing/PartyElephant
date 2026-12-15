@@ -88,6 +88,24 @@ public static class PopEggnog
 
     public static ArrayMesh Mesh => _mesh ??= Build();
 
+    private static ShaderMaterial? _artMat;
+
+    /// <summary>astra's spill (pop_eggnog_puddle.glb, its custard CC0-derived maps) drawn by pop_eggnog_puddle.gdshader; null without the glb.</summary>
+    private static MeshInstance3D? ArtPuddle(uint layers)
+    {
+        if (GlbProp.Load("pop_eggnog_puddle", lods: false) is not { } g || PopItemArt.TexturedMaterial("pop_eggnog_puddle") is not { } src) return null;
+        if (_artMat is null || !GodotObject.IsInstanceValid(_artMat))
+        {
+            _artMat = new ShaderMaterial { Shader = GD.Load<Shader>(Mg.ShaderDir + "pop_eggnog_puddle.gdshader") };
+            _artMat.SetShaderParameter("custard_d", src.AlbedoTexture);
+            _artMat.SetShaderParameter("custard_n", src.NormalTexture);
+            _artMat.SetShaderParameter("custard_orm", src.RoughnessTexture ?? src.AOTexture ?? src.MetallicTexture);
+        }
+        var mi = new MeshInstance3D { Name = "EggnogSpill", Mesh = g.Mesh, MaterialOverride = _artMat, Layers = layers, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        mi.Basis = PopItemArt.Turn;
+        return mi;
+    }
+
     // rings of the film: (fraction of the edge radius, height m, UV.x); the last two are the damp halo outside the liquid
     private static readonly (float K, float H, float T)[] Rings =
     [
@@ -175,7 +193,7 @@ public static class PopEggnog
     /// <summary>The spill (puddle plus the bottle) under <paramref name="parent"/>; returns the puddle and the bottle (null without the glb).</summary>
     public static (MeshInstance3D Puddle, Node3D? Bottle) Create(Node3D parent, uint layers)
     {
-        var puddle = new MeshInstance3D { Name = "EggnogSpill", Mesh = Mesh, MaterialOverride = Material, Layers = layers, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        var puddle = ArtPuddle(layers) ?? new MeshInstance3D { Name = "EggnogSpill", Mesh = Mesh, MaterialOverride = Material, Layers = layers, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         parent.AddChild(puddle);
         Node3D? bottle = null;
         if (GlbProp.Load("wk_eggnog_bottle") is { } g)

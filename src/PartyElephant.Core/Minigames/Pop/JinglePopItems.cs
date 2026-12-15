@@ -63,6 +63,8 @@ public partial class JinglePop
 
     /// <summary>An item box comes back this long after it is taken (3 s).</summary>
     public const int BoxRespawnTicks = 2 * Hz;   // a taken box is back after 2 s
+    /// <summary>A box is taken when the kart's footprint comes this close to its centre: the 1.5 m carton's half size (0.75 m, as the TV draws it) and a few centimetres.</summary>
+    public const float BoxTouchRadius = 0.8f;
 
     /// <summary>Charges an item comes with.</summary>
     public static int ItemCharges(int item) => item is PopItems.TripleCocoa or PopItems.TripleSnowball or PopItems.SnowCannon ? 3 : 1;

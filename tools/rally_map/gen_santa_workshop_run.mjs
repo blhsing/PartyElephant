@@ -234,8 +234,8 @@ el('trapdoor','thinIce',88.45,{period:5,open:.16,warn:1.1,phase:.42},-1,-.59,88.
 el('swingArm','mitten',92.35,{length:5.4,amp:1.55,baseAngle:Math.PI/2,period:4.8,thick:.85,phase:.14},-1,-1)
 t.ramps.push({u0:94,u1:95,pitch:.28})
 t.gaps.push({u0:95,u1:96})
-el('giftBox','bonbon',101.3,{radius:1.2,respawn:6},-.65,-.65)
-el('giftBox','truffle',111.8,{radius:1.1,respawn:7},.63,.63)
+el('giftBox','bonbon',101.3,{radius:1.2,respawn:1},-.65,-.65)
+el('giftBox','truffle',111.8,{radius:1.1,respawn:1},.63,.63)
 // Critter Country gates, respawns and boxes are placed by distance along the extension (every 150 to 200 m), so they follow the layout.
 const extGates=[],extResp=[],extBoxes=[]
 for(let d=40;d<EXTW.d-30;d+=170)extGates.push(Math.round(ud(d)*100)/100)
@@ -244,8 +244,12 @@ extResp.push(Math.round(ud(EXTW.d-12)*100)/100)
 for(const [id,f] of [['bells',.3],['sweep',.2],['ridge',.85],['parade',.25],['workshop',.3],['lastlight',.15]])extBoxes.push(su(id,f))
 t.checkpoints=gates([1,8,10.6,17,20.9,36.05,41,46,50,65,70,76,78.7,89.3,90,94,97.6,108.6,...extGates])
 t.respawns=gates([5.5,10,17,23,29,35,41,48,54,60,66,71,75,79,84,89,93,98,104,109,...extResp])
+// A row of boxes spans the road: six across (five where the road is under 17 m, four under 13 m), evenly spaced at the centres of equal
+// lanes over 90 % of the width. A box is taken only when the kart's body touches it, so a row is a line to pick, not a sweep.
+const widthAtU=u=>{const i=Math.floor(u)%P.length,j=(i+1)%P.length,f=u-Math.floor(u);return P[i].w+(P[j].w-P[i].w)*f}
 for(const u of [6.2,14,21,32,39,45,51,62,72,80,88.5,93,100,107,...extBoxes]){
- for(const lateral of [-.57,0,.57])t.itemBoxes.push({u,lateral,risky:false})
+ const w=widthAtU(u),n=w>=17?6:w>=13?5:4
+ for(let j=0;j<n;j++)t.itemBoxes.push({u,lateral:Math.round(.9*(-1+(2*j+1)/n)*1000)/1000,risky:false})
 }
 // Critter Country: the beings (elements of the critter kinds, docs/RALLY_TRACK.md "Critters"), patches and strips
 crit('reindeerCrossing','herd',su('bells',.62),{count:3,period:11,warn:1.6,speed:5.5,phase:.1})
@@ -335,7 +339,7 @@ const alley=fork('sugar','Sugar Snow Alley','糖雪小巷','alley','SUGAR • HI
  ['tunnelPortal',B,0,8],['lanterns',R,7,8],['rocks',L,0,10]],7,'cool','dirt')
 zone('snow',2.2,4.7,-1,-.65,alley)
 zone('jelly',4.3,5.1,-1,-.66,alley)
-el('giftBox','toffee',3.6,{radius:1.2,respawn:6},-.69,-.69,undefined,alley.id)
+el('giftBox','toffee',3.6,{radius:1.2,respawn:1},-.69,-.69,undefined,alley.id)
 
 // The wind carries loose snow along the ice chute and through the narrow pass.
 el('conveyor','flurry',5.25,{speed:8},-1,1,8,floe.id,'Tailwind off the lake, drawn with spindrift.')
@@ -343,12 +347,13 @@ el('conveyor','wind',0,{speed:11.6},-1,1,8,alley.id,'Downhill gust through the p
 el('conveyor','mist',6,{speed:11},-1,1,10,veil.id,'Wind at the ice tunnel exit.')
 const dest=process.argv[2]??'.local/work/santa2.json'
 mkdirSync(dirname(dest),{recursive:true})
-// Speed strips (shared strip element): placements from the design note.
-const STRIPS=[['main',12.4,12.9,-.35,.55,'boost'],['veil',1.15,1.45,-.65,-.05,'boost'],['main',25.1,25.55,.1,.95,'slow'],['main',33.1,33.6,-.55,.25,'boost'],['main',51.4,51.9,-.55,.35,'boost'],
- ['main',56.8,57.2,.35,1,'slow'],['main',70.25,70.75,-.95,-.05,'slow'],['main',75.4,75.9,-.55,.55,'boost'],['floe',.9,1.2,-.55,.1,'boost'],['main',86.7,87.1,.45,1,'slow'],
- ['main',92.2,92.85,-.35,.55,'boost'],['sugar',1.15,1.45,.05,.65,'boost'],['main',109.3,109.8,-.5,.25,'boost']]
+// Speed strips (shared strip element): placements from the design note. Each covers 35 to 45 % of the road's width (lateral span 0.7 to 0.9),
+// so driving over one or round it is a choice.
+const STRIPS=[['main',12.4,12.9,-.35,.55,'boost'],['veil',1.15,1.45,-.75,-.05,'boost'],['main',25.1,25.55,.1,.95,'slow'],['main',33.1,33.6,-.55,.25,'boost'],['main',51.4,51.9,-.55,.35,'boost'],
+ ['main',56.8,57.2,.3,1,'slow'],['main',70.25,70.75,-.95,-.05,'slow'],['main',75.4,75.9,-.4,.4,'boost'],['floe',.9,1.2,-.6,.1,'boost'],['main',86.7,87.1,.3,1,'slow'],
+ ['main',92.2,92.85,-.35,.55,'boost'],['sugar',1.15,1.45,-.05,.65,'boost'],['main',109.3,109.8,-.5,.25,'boost']]
 // Critter Country strips (u from the stretch shares, so they follow the layout)
-for(const [id,f,lo,hi,k] of [['bells',.15,-.5,.1,'boost'],['sweep',.85,-.2,.5,'boost'],['ridge',.72,-1,-.45,'slow'],['parade',.12,0,.6,'boost'],['workshop',.45,-.4,.2,'boost']])
+for(const [id,f,lo,hi,k] of [['bells',.15,-.55,.15,'boost'],['sweep',.85,-.2,.5,'boost'],['ridge',.72,-1,-.3,'slow'],['parade',.12,-.05,.65,'boost'],['workshop',.45,-.45,.25,'boost']])
  STRIPS.push(['main',su(id,f),su(id,f)+.65,lo,hi,k])
 STRIPS.forEach(([road,a,b,lo,hi,k],i)=>t.elements.push({id:k+'Strip'+i,kind:k+'Strip',route:road==='main'?'':road,u0:a,u1:a+Math.max(b-a,.65),latMin:lo,latMax:hi,values:k==='boost'?{mult:(i===7||i===8||i===10)?1.25:1.3,dir:1}:{mult:.65,dir:1},note:'speed strip'}))
 writeFileSync(dest,JSON.stringify(t,(_,v)=>typeof v==='number'?round(v):v,2)+'\n')

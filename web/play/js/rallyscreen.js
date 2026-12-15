@@ -24,6 +24,7 @@ import { LIGHTS_ON } from './rallydusk.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
 import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN } from './rallyitems.js';
 import { talentKey } from './popdrive.js';
+import { createSpeedLines } from './rallyspeedlines.js';
 
 /** Talent glyphs (KartTalents order), the same as Jingle Pop's. */
 const TALENT_ICON = ['bolt', 'heart', 'puff', 'steal', 'cloud', 'swap'];
@@ -65,6 +66,7 @@ export function makeDrive(mg, helpers = {}) {
   const stage = h('div.ra-stage');
   const over = h('canvas.ra-over');
   const octx = over.getContext('2d');
+  const speedLines = createSpeedLines();
   const zoneL = h('div.ra-zone.left', h('span', t('rally.brake')));
   const zoneR = h('div.ra-zone.right', h('span', t('rally.gas')));
   const posNum = h('b'), posOf = h('span');
@@ -451,13 +453,7 @@ export function makeDrive(mg, helpers = {}) {
     } else st.splat = null;
     // speed lines while boosting
     const k = st.predictor && st.predictor.kart;
-    if (k && k.boostTicks > 0) {
-      octx.strokeStyle = 'rgba(255,255,255,.55)'; octx.lineWidth = 2 * dpr;
-      for (let i = 0; i < 14; i++) {
-        const a = ((i * 137.5 + now * 0.35) % 360) * Math.PI / 180, r0 = (0.34 + ((i * 0.37 + now * 0.002) % 0.3)) * H, r1 = r0 + (0.1 + 0.05 * (i % 3)) * H;
-        octx.beginPath(); octx.moveTo(W / 2 + Math.cos(a) * r0 * 1.7, H / 2 + Math.sin(a) * r0 * 0.9); octx.lineTo(W / 2 + Math.cos(a) * r1 * 1.7, H / 2 + Math.sin(a) * r1 * 0.9); octx.stroke();
-      }
-    }
+    speedLines.draw(octx, W, H, !!(k && k.boostTicks > 0), k ? Math.min(1.3, Math.max(0.75, k.boostStr || 0.85)) : 1, now);
   }
 
   // ------------------------------------------------------------ frame loop
