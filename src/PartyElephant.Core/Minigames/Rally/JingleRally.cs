@@ -229,7 +229,7 @@ public partial class JingleRally : SimBase, IKartGround
         public int[] BotChoiceLap = [];
         public int BotWait;
         public RallyBotTraits Pers;
-        public float BotLat, BotMistakeOff, BotCommit = 0.8f; public bool BotDodge, BotYield;     // BotCommit: share of the way from the racing line to its own lane
+        public float BotLat, BotMistakeOff, BotCommit = 0.8f; public bool BotDodge, BotYield; public float BotTailGap = 99f, BotTailV;     // BotCommit: share of the way from the racing line to its own lane
         public int BotBehind, BotPassTicks, BotPassWho, BotPassSide, BotMistake, BotMistakeKind;
         /// <summary>The item box row a bot with a free slot is lining up for (piece, arc length; null when none) and its sideways shift there.</summary>
         public RallyTrackModel? BotBoxM; public float BotBoxS, BotBoxShift;

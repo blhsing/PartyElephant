@@ -59,7 +59,7 @@ public partial class JingleRally
         var pr = k.Pers;
         // the spread narrows with the level: the top bots are all good, just differently good
         float range = level switch { BotSkill.Easy => 0.08f, BotSkill.Normal => 0.06f, BotSkill.Hard => 0.035f, _ => 0.02f };
-        float grip = level switch { BotSkill.Easy or BotSkill.Normal => 0.08f, BotSkill.Hard => 0.05f, _ => 0.03f };
+        float grip = level switch { BotSkill.Easy or BotSkill.Normal => 0.14f, BotSkill.Hard => 0.10f, _ => 0.06f };
         topFrac = MathF.Min(1f, topFrac * (1.02f + range * (pr.Pace - 0.5f)));     // 1.02: calibration (lanes and passes off the racing line cost a little)
         // + 0.025: calibration, so a field of personalities (who leave the racing line for their lanes and for traffic) keeps the level's average pace
         gripUse = Math.Clamp(gripUse + 0.025f + (pr.Corner - 0.5f) * grip, 0.6f, 0.99f);
@@ -101,6 +101,9 @@ public partial class JingleRally
             if (ds is > 0f and < 11f && MathF.Abs(dd) is > 0.8f and < 3.4f) alongAhead = true;
         }
 
+        // the kart right in front on my line (for the gap I keep behind it: JingleRallyBots.BotDrive)
+        k.BotTailGap = 99f;
+        if (ahead >= 0 && MathF.Abs(_k[ahead].Tp.D - myD) < 1.2f) { k.BotTailGap = aheadDs; k.BotTailV = Speed(_k[ahead]); }
         if (ahead >= 0) k.BotBehind++; else k.BotBehind = Math.Max(0, k.BotBehind - 3);
         int patience = (int)(10 + 80 * pr.Draft * (1f - 0.6f * pr.Aggression));
         if (k.BotPassTicks > 0)
@@ -138,6 +141,17 @@ public partial class JingleRally
             float dd = _k[behind].Tp.D - myD;
             want += Math.Clamp(dd, -1.2f, 1.2f) * (pr.Aggression - 0.6f) * 2.5f;
         }
+        bool peek = false;
+        if (k.BotPassTicks == 0 && ahead >= 0 && aheadDs < 12f)
+        {
+            peek = true;
+            // sat right behind a kart: pull half out of its wake (to see past it and line up a pass), to the side with room, the preferred one on a tie
+            var o = _k[ahead];
+            var (lo, hi, _) = m.LineBand(o.Tp.S);
+            float roomL = o.Tp.D - lo, roomR = hi - o.Tp.D;
+            int sd = MathF.Abs(roomR - roomL) < 1f ? pr.PassSide : (roomR > roomL ? 1 : -1);
+            want = Math.Clamp(o.Tp.D + sd * (1.2f + 0.6f * pr.Aggression), lo, hi) - m.LineOffset(s);
+        }
         if (side >= 0 && pr.Aggression > 0.72f && level != BotSkill.Easy && k.BotPassTicks == 0)
             want += MathF.Sign(_k[side].Tp.D - myD) * 0.9f * (pr.Aggression - 0.72f) / 0.28f;      // lean on the kart alongside
 
@@ -164,7 +178,7 @@ public partial class JingleRally
         float sp = Speed(k);
         k.BotYield = alongAhead && (m.LineBand(s + 0.5f * sp).Free < 0.3f || m.LineBand(s + 1.1f * sp).Free < 0.3f);
 
-        k.BotDodge = k.BotPassTicks > 0;
+        k.BotDodge = k.BotPassTicks > 0 || peek;
         // ease toward it (faster when a pass is on)
         float rate2 = k.BotDodge ? 0.07f : 0.04f;
         k.BotLat += Math.Clamp(want - k.BotLat, -rate2, rate2);

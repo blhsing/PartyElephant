@@ -151,6 +151,7 @@ public partial class JingleRally
             for (float j = 0f; j <= 80f; j += 8f)
                 vt = MathF.Min(vt, MathF.Sqrt(Sq(_m.ProfileAt(pm, _m.WrapS(m.ToS + j)) * rb) + 2f * BotBrake * (left + j)));
         }
+        bool tail = false;
         if (!DebugPlainBots)
         {
             // off the racing line in a corner costs a little speed; a pass on a straight earns a little; a late-braking mistake carries too much
@@ -159,6 +160,11 @@ public partial class JingleRally
             else if (k.BotPassTicks > 0) vt *= 1f + 0.035f * pr.Aggression;
             if (k.BotMistake > 0 && k.BotMistakeKind == 1) vt *= 1.07f;
             if (k.BotYield) vt *= 0.93f;
+            // right behind a kart in its line and not (yet) out of its wake: keep a gap of 12 to 22 m (about a third to half a second; the more
+            // patient hang back further) instead of running nose to tail, and brake for it when closing (a pass first pulls out of the wake)
+            float keep = 12f + 10f * pr.Draft;
+            tail = k.BotTailGap < keep;
+            if (tail) vt = MathF.Min(vt, k.BotTailV * (0.95f + 0.05f * k.BotTailGap / keep));
             vt = MathF.Max(vt, JumpFloor(k, m, s));     // nothing (a yield, an off-line corner) takes a kart under the speed a jump needs
         }
         if (!DebugPlainBots) vt = MathF.Min(vt, MathF.Max(OwnPathSpeed(k, m, s, gripUse), JumpFloor(k, m, s)));     // before the shortcuts: those set their own speeds
@@ -177,7 +183,7 @@ public partial class JingleRally
         }
         bool acc = vf < vt && !hold;
         float slack = DebugPlainBots ? 1.08f : 1.05f + 0.06f * pr.Brake;
-        bool brake = (vf > vt * (forRoute ? 1.02f : slack) && vf > 16f) || (hold && vf > 0.6f);
+        bool brake = (vf > vt * (forRoute || tail ? 1.02f : slack) && vf > 16f) || (hold && vf > 0.6f);
         if (hold && vf <= 0.6f) { acc = false; brake = false; }
         if (k.BotLapse > 0) { acc = true; brake = false; }
         if (k.BotMistake > 0 && k.BotMistakeKind == 2 && !hold) acc = false;          // a lift
