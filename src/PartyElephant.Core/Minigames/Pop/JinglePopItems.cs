@@ -49,6 +49,8 @@ public partial class JinglePop
     {
         public int Id, Type, Owner, Target = -1, Age, Life, Bounces;
         public float X, Y, Z, Vx, Vz, Vy, X2, Z2, Aux;
+        /// <summary>Its loose body (JinglePop.Loose.cs: a spill's bottle, an unarmed bomb or jack-in-the-box), -1 none.</summary>
+        public int Body = -1;
     }
 
     private readonly List<Proj> _projs = new();
@@ -192,6 +194,7 @@ public partial class JinglePop
     {
         var p = new Proj { Id = _nextProjId++, Type = type, Owner = owner, X = x, Y = y, Z = z, Vx = vx, Vz = vz, Life = life, Target = target, X2 = x, Z2 = z };
         _projs.Add(p);
+        LooseSpawn(p);
         return p;
     }
 
@@ -476,7 +479,7 @@ public partial class JinglePop
         {
             var p = _projs[n];
             p.Age++;
-            if (!StepProj(p) || p.Age >= p.Life) { if (p.Type is TyBomb) Explode(p); _projs.RemoveAt(n); }
+            if (!StepProj(p) || p.Age >= p.Life) { if (p.Type is TyBomb) Explode(p); LooseDespawn(p); _projs.RemoveAt(n); }
         }
     }
 
@@ -652,7 +655,7 @@ public partial class JinglePop
         for (int n = 0; n < a.Length; n++)
         {
             var p = _projs[n];
-            a[n] = new PopProj(p.Type, p.Owner < 0 ? -1 : P[p.Owner].PlayerId, R2(p.X), R2(p.Y), R2(p.Z), R2(Math.Clamp(p.Age / (float)Math.Max(1, p.Life), 0f, 1f)), R2(p.X2), R2(p.Z2));
+            a[n] = WithBody(p, new PopProj(p.Type, p.Owner < 0 ? -1 : P[p.Owner].PlayerId, R2(p.X), R2(p.Y), R2(p.Z), R2(Math.Clamp(p.Age / (float)Math.Max(1, p.Life), 0f, 1f)), R2(p.X2), R2(p.Z2)));
         }
         return a;
     }
@@ -721,7 +724,7 @@ public partial class JinglePop
         foreach (var p in _projs)
         {
             float dx = p.X - k.X, dz = p.Z - k.Z;
-            if (dx * dx + dz * dz < 60f * 60f) pj.Add(new PopProj(p.Type, p.Owner < 0 ? -1 : P[p.Owner].PlayerId, R2(p.X), R2(p.Y), R2(p.Z), R2(Math.Clamp(p.Age / (float)Math.Max(1, p.Life), 0f, 1f)), R2(p.X2), R2(p.Z2)));
+            if (dx * dx + dz * dz < 60f * 60f) pj.Add(WithBody(p, new PopProj(p.Type, p.Owner < 0 ? -1 : P[p.Owner].PlayerId, R2(p.X), R2(p.Y), R2(p.Z), R2(Math.Clamp(p.Age / (float)Math.Max(1, p.Life), 0f, 1f)), R2(p.X2), R2(p.Z2))));
         }
         return new PopView(me, near, far, pj.ToArray(), full ? _m.Data.Id : null, full ? TimeLimit : null, full ? Seed : null, full ? N : null,
             BoxesDownWords(), IndexList(_dyn.PlateBroken), IndexList(_dyn.SolidGone), IndexList(_dyn.GateShut), _santa.PhoneWire(TickNo, full, 0f, 0f, 0f),

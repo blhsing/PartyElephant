@@ -75,8 +75,9 @@ function eggnogEdges(n) {
   }
   return out;
 }
-/** The eggnog spill and its bottle (puddle mean radius 2.4 m, lying on y = 0). */
-export function eggnogGeo() {
+/** The eggnog spill and its bottle (puddle mean radius 2.4 m, lying on y = 0); `bottle` false: the puddle alone (the bottle is a body of its
+ *  own on the server, JinglePop.Loose.cs, drawn with eggnogBottleGeo at its pose). */
+export function eggnogGeo(bottle = true) {
   const g = new Geo(), cream = col(hex('F7E6B0')), warm = col(hex('EBC27E')), n = 96;   // the TV shader's cream and meniscus colours
   // puddle: centre, film rings, meniscus; per-vertex colours (the TV's puddle space: angle from +x toward +z)
   const rings = [[0, 0.03, cream], [0.6, 0.03, cream], [0.9, 0.035, cream], [0.96, 0.05, warm], [1, 0.012, warm]];
@@ -97,8 +98,26 @@ export function eggnogGeo() {
   }
   // wet highlights: thin white streaks lying on the film
   for (const [x, z, sx, sz] of [[-1.0, 0.6, 0.55, 0.1], [0.7, 1.1, 0.4, 0.08], [-0.3, -1.2, 0.6, 0.09], [1.4, -0.5, 0.3, 0.07]]) g.sphere(1, [x, 0.04, z], col(hex('FFFFFF')), [sx, 0.008, sz], 8);
+  if (!bottle) return g;
   // the bottle (bottle space: mouth at x -0.62, base at x 0.78, lying on its body), moved to the TV's offset
-  const at = (x, y, z) => [x, y, z], v0 = g.count;
+  const v0 = g.count;
+  addBottle(g);
+  for (let i = v0 * 3; i < g.pos.length; i += 3) { g.pos[i] = 0.8 + g.pos[i] * 1.4; g.pos[i + 1] *= 1.4; g.pos[i + 2] = -0.35 + g.pos[i + 2] * 1.4; }   // the TV's offset and 1.4x scale
+  return g;
+}
+
+/** The knocked-over bottle alone at the TV's 1.4x scale, lying along x with its axis on y = 0 (it rolls about it): the server's body
+ *  (JinglePop.BottleShape) is drawn with it at the view's bx, by + 0.29, bz, turned by ba and rolled by br. */
+export function eggnogBottleGeo() {
+  const g = new Geo();
+  addBottle(g);
+  for (let i = 0; i < g.pos.length; i += 3) { g.pos[i] *= 1.4; g.pos[i + 1] = (g.pos[i + 1] - 0.21) * 1.4; g.pos[i + 2] *= 1.4; }
+  return g;
+}
+
+/** The bottle in bottle space (mouth at x -0.62, base at x 0.78, its axis 0.21 m up), the pour and the cap beside it. */
+function addBottle(g) {
+  const at = (x, y, z) => [x, y, z], cream = col(hex('F7E6B0'));
   const glass = col(hex('F3EFE6')), red = col(hex('B3162C')), gold = col(hex('E8B53A'));
   g.cyl(0.21, 0.21, 0.78, at(0.39, 0.21, 0), glass, 16, [0, 0, 90]);
   g.cyl(0.085, 0.2, 0.36, at(-0.22, 0.21, 0), glass, 16, [0, 0, 90]);
@@ -110,8 +129,6 @@ export function eggnogGeo() {
   g.sphere(1, at(-0.7, 0.08, 0), cream, [0.1, 0.09, 0.09], 8);   // the pour curling out of the mouth onto the ground
   g.sphere(1, at(-0.85, 0.02, 0), cream, [0.25, 0.03, 0.22], 10);
   g.cyl(0.075, 0.075, 0.06, at(-0.92, 0.075, 0.5), gold, 10, [90, 0, 0]);   // the cap, rolled away
-  for (let i = v0 * 3; i < g.pos.length; i += 3) { g.pos[i] = 0.8 + g.pos[i] * 1.4; g.pos[i + 1] *= 1.4; g.pos[i + 2] = -0.35 + g.pos[i + 2] * 1.4; }   // the TV's offset and 1.4x scale
-  return g;
 }
 
 /** A five-pointed star (radius about 0.7, in the x/y plane, facing z), tinted (T1). */

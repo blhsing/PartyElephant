@@ -29,7 +29,9 @@ export function parsePopView(m) {
     },
     near: (Array.isArray(m.near) ? m.near : []).map((o) => ({ id: o.id, x: n(o.x), y: n(o.y), z: n(o.z), h: n(o.h), sp: n(o.sp), s: n(o.s), b: n(o.b, 3), car: n(o.car), gh: n(o.gh), iv: n(o.iv), sh: n(o.sh), ho: n(o.ho), pt: n(o.pt), rl: n(o.rl), fx: n(o.fx) })),
     far: Array.isArray(m.far) ? m.far.map((o) => ({ id: o.id, x: n(o.x), z: n(o.z), b: n(o.b, 3), s: n(o.s) })) : null,
-    pj: (Array.isArray(m.pj) ? m.pj : []).map((p) => ({ ty: n(p.ty), o: n(p.o, -1), x: n(p.x), y: n(p.y), z: n(p.z), a: n(p.a), x2: n(p.x2), z2: n(p.z2) })),
+    pj: (Array.isArray(m.pj) ? m.pj : []).map((p) => ({ ty: n(p.ty), o: n(p.o, -1), x: n(p.x), y: n(p.y), z: n(p.z), a: n(p.a), x2: n(p.x2), z2: n(p.z2),
+      // its loose body (JinglePop.Loose.cs): a slick's bottle (bx, by, bz, ba yaw, br roll), an unarmed bomb's or jack's yaw (ba); null = none
+      bx: typeof p.bx === 'number' ? p.bx : null, by: n(p.by), bz: n(p.bz), ba: typeof p.ba === 'number' ? p.ba : null, br: n(p.br) })),
     bd: Array.isArray(m.bd) ? m.bd : null, br: Array.isArray(m.br) ? m.br : null, sg: Array.isArray(m.sg) ? m.sg : null, gs: Array.isArray(m.gs) ? m.gs : null,
     full: m.arena != null ? { arena: String(m.arena), tl: n(m.tl, 210), sd: typeof m.sd === 'number' ? m.sd : null, pc: Math.max(1, n(m.pc, 1) | 0) } : null,
     sa: parseSanta(m.sa),          // Santa's flyover: undefined = unchanged (santa.js)
