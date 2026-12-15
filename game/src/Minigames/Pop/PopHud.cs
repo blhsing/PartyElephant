@@ -116,6 +116,7 @@ public partial class PopHud : Control
             Ticker[i].Age += delta;
             if (Ticker[i].Age > 7) Ticker.RemoveAt(i);
         }
+        MapBaseStep();
         QueueRedraw();
     }
 

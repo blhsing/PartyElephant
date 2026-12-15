@@ -111,7 +111,8 @@ public partial class PopView
                 }
             }
             if (ctl.Items.Count > 0 && ctl.GetIndex() < ctl.GetParent().GetChildCount() - 1) ctl.MoveToFront();   // over tags made later
-            ctl.QueueRedraw();
+            if (ctl.Items.Count > 0 || ctl.Drawn) ctl.QueueRedraw();   // nothing to draw and nothing on screen: no redraw
+            ctl.Drawn = ctl.Items.Count > 0;
         }
     }
 
@@ -495,6 +496,8 @@ public partial class PopUseTags : Control
     public readonly record struct Item(Vector2 At, string Text, Color Col, int Talent, float Age, float Life);
     public readonly List<Item> Items = new();
     public float FontSize = 28;
+    /// <summary>Labels were drawn last time (one more redraw clears them).</summary>
+    public bool Drawn;
     private readonly StyleBoxFlat _box = new() { BorderColor = Mg.Ink, AntiAliasing = true };
 
     public override void _Draw()
