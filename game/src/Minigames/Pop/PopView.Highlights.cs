@@ -21,11 +21,11 @@ namespace PartyElephant.Game.Minigames;
 /// </summary>
 public partial class PopView
 {
-    private readonly HighlightDirector _hl = new() { MinShotSeconds = 2.8, UrgentMinShotSeconds = 1.5, RestSeconds = 3.5 };       // the arena is mostly seen wide between the pops
+    private readonly HighlightDirector _hl = new() { MinShotSeconds = 2.8, UrgentMinShotSeconds = 1.5, RestSeconds = 6.0 };       // the arena is mostly seen wide between the pops
     private HlShot? _hlLastShot;
     private readonly ReplayDirector _rd = new(20);
-    // a live close-up holds 1.2 s, then the picture opens up to the wide framing (a replay is built round its peak and keeps it)
-    private readonly CamRigs _pipRigs = new() { CloseHold = 1.2 }, _repRigs = new(), _hlRigs = new() { CloseHold = 1.2 };
+    // a live close-up holds 1 s, then the picture opens up to the wide framing (a replay is built round its peak and keeps it)
+    private readonly CamRigs _pipRigs = new() { CloseHold = 1.0 }, _repRigs = new(), _hlRigs = new() { CloseHold = 1.0 };
     private PopTrackLayer? _repTracks;
     private Vector3 _rcPosV, _rcLookV; private float _repSy;
     private HighlightOverlay? _ov;

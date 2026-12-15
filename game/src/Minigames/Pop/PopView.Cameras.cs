@@ -140,13 +140,13 @@ public partial class PopView
                 {
                     var mid = (t1.CamPos + other.CamPos) / 2;
                     float gap = (t1.CamPos - other.CamPos).Length();
-                    pos = FramePos(mid + up * 1.0f, gap, _camYaw + Mathf.Pi, 0.42f, 56, 0.62f, 16f, 34, out _);       // wide: a frame 16 m high at the pair
+                    pos = FramePos(mid + up * 1.0f, gap, _camYaw + Mathf.Pi, 0.42f, 56, 0.62f, 19f, 34, out _);       // wide: a frame 19 m high at the pair
                     look = mid + up * 1.0f;
                     subject = mid; subjectSize = KartHeight;
                 }
                 else
                 {
-                    pos = FramePos(t1.CamPos + up * 1.0f, 0, _camYaw + Mathf.Pi, 0.36f, 58, 0.5f, 16f, 20, out _);       // wide: the kart about an eighth of the frame
+                    pos = FramePos(t1.CamPos + up * 1.0f, 0, _camYaw + Mathf.Pi, 0.36f, 58, 0.5f, 19f, 20, out _);       // wide: the kart about a tenth of the frame
                     look = t1.CamPos + new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw)) * 4 + up * 1.0f;
                     subject = t1.CamPos;
                 }
@@ -161,7 +161,7 @@ public partial class PopView
                 float gap = (t1.CamPos - t2.CamPos).Length();
                 float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
                 float yaw = YawFromTo(t1.CamPos, t2.CamPos) + Mathf.Pi / 2 * side + 0.35f * side;
-                pos = FramePos(mid + up * 1.5f, gap, yaw, 0.3f, 54, 0.62f, 16f, 30, out _);
+                pos = FramePos(mid + up * 1.5f, gap, yaw, 0.3f, 54, 0.62f, 19f, 30, out _);
                 look = mid + up * 1.7f;
                 subject = mid; hasSubject = true;
                 fov = 54; posRate = 4.5f; lookRate = 7;
@@ -223,7 +223,7 @@ public partial class PopView
                 bool near = kb is not null && (kb.Pos - ka.Pos).Length() < 28f;
                 float want = near ? YawFromTo(kb!.CamPos, ka.CamPos) : ka.CamYaw + Mathf.Pi;
                 _camYaw = float.IsNaN(_camYaw) ? want : Mathf.LerpAngle(_camYaw, want, Mg.Damp(2.2f, dt));
-                pos = FramePos(ka.CamPos + up * 1.1f, 0, _camYaw, 0.38f, 56, 0.5f, 15f, 15f, out _);
+                pos = FramePos(ka.CamPos + up * 1.1f, 0, _camYaw, 0.38f, 56, 0.5f, 19f, 18f, out _);
                 look = near ? ka.CamPos.Lerp(kb!.CamPos, 0.3f) + up * 1.2f : ka.CamPos + up * 1.2f;
                 subject = ka.CamPos; hasSubject = true; wide = false;
                 fov = 56; posRate = 40; lookRate = 40;
