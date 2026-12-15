@@ -549,7 +549,7 @@ public partial class PopCellFx : Control
 {
     public float SootTarget, LoveTarget;
     private float _soot, _love, _hit;
-    private static GradientTexture2D? _edge, _blob;
+    private GradientTexture2D? _edge, _blob;   // per overlay, freed with it (a static Godot resource outlives the engine at quit)
     private static readonly (float X, float Y, float R)[] Smudges = [(0.12f, 0.2f, 0.32f), (0.86f, 0.16f, 0.3f), (0.08f, 0.78f, 0.3f), (0.9f, 0.82f, 0.34f), (0.5f, 0.06f, 0.26f), (0.32f, 0.52f, 0.2f), (0.7f, 0.44f, 0.18f), (0.5f, 0.95f, 0.24f)];
 
     public void Hit() => _hit = 1f;

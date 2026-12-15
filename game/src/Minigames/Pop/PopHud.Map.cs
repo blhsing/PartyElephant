@@ -16,7 +16,7 @@ public readonly record struct PopMapIcon(Vector2 At, PopMapIconKind Kind, float 
 /// holly in the panel corners, a snow floor with a procedural frost texture and twinkling glints (cocoa where the ring has closed), the toy
 /// train's track, the raised ground with soft shadows, the centre tree and the other landmarks as small icons, the item boxes as little gifts, and
 /// every kart as its driver's badge (slot shape, slot colour, initials: the same badge as in the strip and over the kart). A kart that is out is
-/// hidden; a gremlin (a player whose balloons are gone) is a dimmed badge. Same look and badge sizes as the Rally map (RallyHud). The still
+/// hidden; a gremlin (a player whose balloons are gone) is its badge shape, dimmed, without the initials. Same look and badge sizes as the Rally map (RallyHud). The still
 /// part is drawn once on a base layer (<see cref="PopMapBase"/>) and redrawn only when it changes; a frame draws the badges and a few lines.
 /// </summary>
 public partial class PopHud
@@ -25,7 +25,7 @@ public partial class PopHud
     /// <summary>Top of the replay inset under the map and the camera label (1080p layout).</summary>
     public const float PipTop = 128 + MapH + 12 + 44 + 12;
 
-    private static NoiseTexture2D? _frost;
+    private NoiseTexture2D? _frost;   // per HUD, freed with it (a static Godot resource outlives the engine at quit)
     private static readonly Vector2[] Unit64 = MakeUnit(64);
     private static readonly Vector2[] DiscPts = new Vector2[64], DiscUv = new Vector2[64];
     private static readonly Color[] One = new Color[1];
@@ -34,7 +34,7 @@ public partial class PopHud
     private static (Vector2 P, float S, float Ph)[]? _glints;
 
     /// <summary>A procedural frost and snow-crust texture (cellular noise through a pale ramp), made once.</summary>
-    private static NoiseTexture2D Frost() => _frost ??= new NoiseTexture2D
+    private NoiseTexture2D Frost() => _frost ??= new NoiseTexture2D
     {
         Width = 256, Height = 256, Seamless = true,
         Noise = new FastNoiseLite { NoiseType = FastNoiseLite.NoiseTypeEnum.Cellular, Frequency = 0.045f, FractalType = FastNoiseLite.FractalTypeEnum.Fbm, FractalOctaves = 3, Seed = 11 },
@@ -42,7 +42,7 @@ public partial class PopHud
     };
 
     /// <summary>A disc filled with the frost texture tinted by <paramref name="mod"/>.</summary>
-    private static void FrostDisc(CanvasItem ci, Vector2 c, float r, Color mod)
+    private void FrostDisc(CanvasItem ci, Vector2 c, float r, Color mod)
     {
         for (int i = 0; i < 64; i++) { DiscPts[i] = c + Unit64[i] * r; DiscUv[i] = new Vector2(0.5f, 0.5f) + Unit64[i] * (0.5f * Math.Min(1f, r / 150f)); }
         One[0] = mod;
@@ -247,7 +247,8 @@ public partial class PopHud
         foreach (var r in Rows)
         {
             if (r.State is not (7 or 9)) continue;
-            MgBadge.Draw(this, M(r.Map), br * 0.85f, r.Seat, 0.6f, MgBadge.LostColor(Mg.SlotColor(r.Seat)), minText: 10);
+            // the badge's shape alone, dimmed: a gremlin still roams the arena, but its initials would cost a text draw for each of up to 30 gremlins a frame
+            MgNameTag.DrawMarker(this, Mg.SlotMarker(r.Seat), M(r.Map), br * 0.75f, new Color(MgBadge.LostColor(Mg.SlotColor(r.Seat)), 0.7f), new Color(Mg.Ink, 0.6f), Mg.SlotTone(r.Seat));
         }
         for (int pass = 0; pass < 2; pass++)
             foreach (var r in Rows)
