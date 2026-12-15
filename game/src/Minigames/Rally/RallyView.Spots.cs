@@ -19,6 +19,8 @@ public partial class RallyView
     private sealed record Spot(string Label, Vector3 Cam, Vector3 Look, float Fov, Vector3 Trigger, float Radius)
     {
         public int Shots;
+        /// <summary>Extra condition (a critter's moment), null = any time a kart is in the trigger circle.</summary>
+        public Func<bool>? When { get; init; }
         public double LastAt = -99;
     }
 
@@ -89,6 +91,15 @@ public partial class RallyView
             Vector3 W(float lat, float along, float y) { var (x, z) = cr.World(lat, along); return new Vector3(x, cr.Oy + y, z); }
             spots.Add(new($"{lab}_bank", W(sd * (half + 9f), -16f, 4.5f), W(0f, 1f, 1.2f), 60, P(e.Smid - 9f, 0), half + 2f));
             spots.Add(new($"{lab}_ahead", W(sd * 0.3f * half, 30f, 5f), W(0f, -2f, 1.2f), 56, P(e.Smid - 4f, 0), half + 2f));
+            if (cr.Kind == RallyElementKind.Yeti)
+            {
+                // karts driving through the snow slide, low from the side of the road it leaves clear (tyres on the road, not buried in it)
+                var crit = cr;
+                spots.Add(new($"{lab}_slide", P(e.Smid - 10f, -cr.Side * (half + 3f), 1.6f), P(e.Smid + 2f, cr.Side * half * 0.4f, 0.3f), 58, P(e.Smid - 3f, 0), half + 1f)
+                    { When = () => RallyCritters.SnowCover(crit, (float)(Clock.RenderTick / 60.0)) > crit.Cover * 0.9f });
+                spots.Add(new($"{lab}_slidelow", P(e.Smid + 14f, cr.Side * half * 0.1f, 0.9f), P(e.Smid - 2f, cr.Side * half * 0.5f, 0.3f), 52, P(e.Smid - 1f, 0), half + 1f)
+                    { When = () => RallyCritters.SnowCover(crit, (float)(Clock.RenderTick / 60.0)) > crit.Cover * 0.9f });
+            }
         }
         // the new stretch from high above (Critter Country, sections after the carol stretch)
         foreach (var sec in new[] { "bells", "ridge", "workshop" })
@@ -98,6 +109,34 @@ public partial class RallyView
             float s0 = m.SAtU(sc.U0), s1 = sc.U1 >= m.Data.Points.Length ? m.Length : m.SAtU(sc.U1);
             var mid = P((s0 + s1) * 0.5f, 0);
             spots.Add(new($"overview_{sec}", mid + new Vector3(60f, 95f, 70f), mid, 60, P(s0 + 10f, 0), 12f));
+        }
+        // where the road meets its shoulders on every section of the new stretch: every ~80 m from 22 m up and to the side (both edges in view),
+        // and at kart height a little off the centre line looking along the road; and each surface zone there from above and at kart height
+        float newFrom = m.Data.Sections.FirstOrDefault(x => x.Id == "bells") is { } bs ? bs.U0 : float.MaxValue;
+        foreach (var sc in m.Data.Sections)
+        {
+            if (sc.U0 < newFrom) continue;
+            float s0 = m.SAtU(sc.U0), s1 = sc.U1 >= m.Data.Points.Length ? m.Length : m.SAtU(sc.U1);
+            int k = 0;
+            for (float s = s0 + 20f; s < s1 - 10f; s += 80f, k++)
+            {
+                var a = m.PositionAt(s, 0); var fw = new Vector3(a.Tx, 0, a.Tz); var rt = new Vector3(-a.Tz, 0, a.Tx);
+                float sd = (k & 1) == 0 ? 1f : -1f;
+                spots.Add(new($"edge_{sc.Id}_{k}_top", P(s - 14f, 0, 22f) + rt * sd * (a.Half + 6f), P(s + 6f, 0), 58, P(s - 20f, 0), a.Half + 2f));
+                spots.Add(new($"edge_{sc.Id}_{k}_kart", P(s - 12f, -sd * a.Half * 0.4f, 1.6f), P(s + 20f, sd * a.Half * 0.6f, 0.4f), 64, P(s - 22f, 0), a.Half + 2f));
+                // the same stretch with a kart in the picture (the trigger a dozen metres in front of the lens): its tyres on the road, nothing over it
+                spots.Add(new($"edge_{sc.Id}_{k}_with", P(s - 16f, sd * a.Half * 0.45f, 1.5f), P(s + 6f, sd * a.Half * 0.45f, 0.4f), 60, P(s - 3f, 0), a.Half + 2f));
+            }
+        }
+        for (int zi = 0; zi < m.Data.SurfaceZones.Length; zi++)
+        {
+            var z = m.Data.SurfaceZones[zi];
+            if (z.U0 < newFrom || z.Surface == RallySurface.Boost) continue;
+            float sa = m.SAtU(z.U0), sb = m.SAtU(z.U1), sm = (sa + sb) * 0.5f;
+            var a = m.PositionAt(sm, 0); var rt = new Vector3(-a.Tz, 0, a.Tx);
+            float side = z.LatMin + z.LatMax >= 0 ? 1f : -1f;
+            spots.Add(new($"zone_{zi}_top", P(sm, 0, 30f) - rt * side * (a.Half + 10f), P(sm, side * a.Half * 0.7f), 56, P(sa - 15f, 0), a.Half + 2f));
+            spots.Add(new($"zone_{zi}_kart", P(sa - 16f, -side * a.Half * 0.3f, 1.6f), P(sm, side * a.Half * 0.85f, 0.3f), 62, P(sa - 26f, 0), a.Half + 2f));
         }
         if (Args.Value("rally-spots-only") is { } only)
         {
@@ -119,7 +158,7 @@ public partial class RallyView
         {
             foreach (var s in _spots)
             {
-                if (s.Shots >= _spotMax || Age - s.LastAt < 6) continue;
+                if (s.Shots >= _spotMax || Age - s.LastAt < 6 || s.When is { } w && !w()) continue;
                 // a kart in the trigger circle (at the trigger height: not on a road passing above or below)
                 if (_list.Any(k => k.Has && k.State != 6 && SpotFlat(k.Pos - s.Trigger) < s.Radius && Math.Abs(k.Pos.Y - s.Trigger.Y) < 4f))
                 {

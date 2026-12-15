@@ -76,4 +76,30 @@ public class RallySnowOverRoadTests(ITestOutputHelper log)
         Assert.Equal(field.GridHeight(probe.X, probe.Z), Mesh(probe.X, probe.Z), 3);
         Assert.Empty(bad);
     }
+
+    [Theory, MemberData(nameof(Tracks))]
+    public void The_far_snow_plane_stays_below_every_road_and_verge(string id, bool mirrored)
+    {
+        // the user's report: on Santa's Workshop Run the karts sank into the ground at Penguin Point (the hairpin round the frozen pond, road
+        // at height 0 banked 10.6 degrees): the flat plane drawn beyond the terrain lay at -0.2 m, over the inside lane and its verge
+        var m = RallyTracks.Model(RallyTracks.Get(id), mirrored);
+        float plane = RallyTerrainField.FarPlaneY(m);
+        float lowest = float.MaxValue; string where = "";
+        foreach (var p in m.Pieces)
+            for (float s = 0; s < p.Length; s += 1f)
+            {
+                var c = p.PositionAt(s, 0);
+                if (!c.HasGround) continue;
+                var tp = p.Project(c.X, c.Z);
+                float lim = p.VergeLimit(tp.Section, c.Half);
+                for (float d = -lim; d <= lim + 0.01f; d += 1f)
+                {
+                    float y = p.PositionAt(s, d).Y;
+                    if (y < lowest) { lowest = y; where = $"{(p.RouteId == "" ? "main" : p.RouteId)} s={s:0} d={d:0.0}"; }
+                }
+            }
+        log.WriteLine($"far plane {plane:0.00} m, lowest drivable ground {lowest:0.00} m at {where}");
+        Assert.True(plane < lowest - 1f, $"the far plane at {plane:0.00} m is less than 1 m under the ground at {where} ({lowest:0.00} m)");
+        if (id == RallyTracks.DefaultId) Assert.True(lowest < -0.2f - 1f, "Penguin Point's inside verge lies well under the old plane height (-0.2 m)");
+    }
 }

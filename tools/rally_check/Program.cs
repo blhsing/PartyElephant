@@ -45,6 +45,7 @@ if (cmd == "dump") { Dump(track, args[2]); return 0; }
 if (cmd == "json") { File.WriteAllText(args[2], RallyTrackLoader.ToJson(track)); return 0; }
 if (cmd == "sim") return Sim(track, args);
 if (cmd == "routes") return Routes(track);
+if (cmd == "classes") return Classes(track, args);
 return 2;
 
 static void Dump(RallyTrack t, string path)
@@ -92,6 +93,67 @@ static int Sim(RallyTrack track, string[] a)
             Report(sb, track, mirror, n, skill, laps, 100 + n, null);
             Console.Write(sb.ToString()); sb.Clear();
         }
+    return 0;
+}
+
+// classes LAPS N SKILLS RACES: N bots (a multiple of the six cars, each car fielded equally and the grid rotated every race), RACES races per
+// skill with items and talents as in a normal game (RALLY_ITEMS / RALLY_TALENTS as for sim): per car the win share, mean place, median race
+// time, best lap and falls per kart-lap
+static int Classes(RallyTrack track, string[] a)
+{
+    int laps = a.Length > 2 && int.TryParse(a[2], out var l) ? l : 3;
+    int n = a.Length > 3 ? int.Parse(a[3]) : 12;
+    var skills = (a.Length > 4 ? a[4] : "easy,normal,hard,expert").Split(',').Select(s => Enum.Parse<BotSkill>(s, true)).ToArray();
+    int races = a.Length > 5 ? int.Parse(a[5]) : 6;
+    int nc = RallyCars.All.Count;
+    foreach (var skill in skills)
+    {
+        var wins = new int[nc]; var ranks = new List<int>[nc]; var times = new List<double>[nc]; var laps1 = new List<double>[nc]; var fallsC = new int[nc]; var lapsC = new int[nc];
+        for (int c = 0; c < nc; c++) { ranks[c] = new(); times[c] = new(); laps1[c] = new(); }
+        var raceTimes = new List<double>(); var firstTimes = new List<double>(); var lastTimes = new List<double>(); int dnf = 0;
+        for (int r = 0; r < races; r++)
+        {
+            int seed = 500 + r * 7;
+            var players = Enumerable.Range(0, n).Select(i => new MinigamePlayer(100 + i * 3, i, $"Bot{i}", $"av{i}", true)).ToList();
+            var cars = players.Select((p, i) => (p.PlayerId, RallyCars.All[(i + r) % nc].Id)).ToDictionary(x => x.PlayerId, x => x.Id);
+            var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, FinishCountdownSeconds = 150f, Cars = cars, Items = Environment.GetEnvironmentVariable("RALLY_ITEMS") != "0", NoTalents = Environment.GetEnvironmentVariable("RALLY_TALENTS") == "0" } };
+            var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(seed * 31 + p.PlayerId));
+            g.Start(players, seed, false);
+            var inputs = new Dictionary<int, PlayerInput>();
+            var lastLaps = new int[n]; var lastLapTick = new int[n];
+            var seen = new HashSet<(int, string, int)>();
+            int tick = 0;
+            for (; tick < 900 * 60 && !g.IsFinished; tick++)
+            {
+                foreach (var p in players) inputs[p.PlayerId] = g.BotInput(p.PlayerId, rngs[p.PlayerId], skill);
+                g.Tick(inputs);
+                for (int i = 0; i < n; i++)
+                {
+                    var k = g.GetKart(players[i].PlayerId);
+                    if (k.LapsDone > lastLaps[i]) { int ci = RallyCars.All.ToList().FindIndex(c => c.Id == cars[players[i].PlayerId]); laps1[ci].Add((tick - lastLapTick[i]) / 60.0); lapsC[ci]++; lastLapTick[i] = tick; lastLaps[i] = k.LapsDone; }
+                }
+                foreach (var e in ((RallyFrame)g.Snapshot()).Ev)
+                {
+                    if (e.K != "fell" || e.P < 0 || !seen.Add((e.T, e.K, e.P))) continue;
+                    int ci = RallyCars.All.ToList().FindIndex(c => c.Id == cars[e.P]); fallsC[ci]++;
+                }
+            }
+            var fr = (RallyFrame)g.Snapshot();
+            var finishers = fr.K.Where(k => k.Ft > 0).OrderBy(k => k.Ft).ToList();
+            dnf += n - finishers.Count;
+            if (finishers.Count > 0) { firstTimes.Add(finishers[0].Ft); lastTimes.Add(finishers[^1].Ft); raceTimes.Add(finishers[finishers.Count / 2].Ft); }
+            for (int i = 0; i < finishers.Count; i++)
+            {
+                int ci = RallyCars.All.ToList().FindIndex(c => c.Id == cars[finishers[i].Id]);
+                ranks[ci].Add(i + 1); times[ci].Add(finishers[i].Ft);
+                if (i == 0) wins[ci]++;
+            }
+        }
+        double Med(List<double> v) => v.Count == 0 ? double.NaN : v.OrderBy(x => x).ElementAt(v.Count / 2);
+        Console.WriteLine($"== {skill} x{n}, {races} races, {laps} laps: race (median finisher) {Med(raceTimes) / 60:F2} min, winner {Med(firstTimes) / 60:F2} min, last {Med(lastTimes) / 60:F2} min, dnf {dnf}");
+        for (int c = 0; c < nc; c++)
+            Console.WriteLine($"  {RallyCars.All[c].Id,-12} wins {wins[c],2} ({100.0 * wins[c] / races,3:F0}%)  mean place {(ranks[c].Count > 0 ? ranks[c].Average() : 0),5:F2}  median race {Med(times[c]),6:F1} s  median lap {Med(laps1[c]),5:F1} s  best lap {(laps1[c].Count > 0 ? laps1[c].Min() : 0),5:F1} s  falls/kart-lap {(double)fallsC[c] / Math.Max(1, lapsC[c]):F3}");
+    }
     return 0;
 }
 

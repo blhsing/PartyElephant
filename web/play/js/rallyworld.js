@@ -551,7 +551,7 @@ function critterDraws(m, e, t, push) {
       const cov = snowCover(c, t);
       if (cov > 0) {                                                   // the snow slide: from the yeti's edge across `cov` of the road, s0..s1
         const w = 2 * c.half * cov, lat = c.side * (c.half - w / 2), len = c.s1 - c.s0, along = (c.s0 + c.s1) / 2 - e.smid, [x, z] = critterWorld(c, lat, along);
-        push('snowband', x, yAt(lat, along) + 0.09, z, e.heading, 0, w, 1, len);
+        push('snowband', x, yAt(lat, along) + 0.045, z, e.heading, 0, w, 1, len);
       }
       break;
     }

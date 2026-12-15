@@ -16,6 +16,10 @@ namespace PartyElephant.Game.Minigames;
 public sealed partial class RallyTrackScene
 {
     private const float CritterNear = 55f, CritterFar = 260f;
+    /// <summary>Model scale of the herds (the glbs are life size: a 2 m reindeer, a 1 m penguin, a 1.8 m soldier), matched by the sim's numbers.</summary>
+    private static float HerdScale(RallyElementKind k) => k switch { RallyElementKind.ReindeerCrossing => 1.35f, RallyElementKind.PenguinParade => 1.7f, _ => 1.4f };
+    /// <summary>The snowman and the elf stand on the verge (only their snowball and present hit), drawn larger to read from the road.</summary>
+    private const float SnowmanScale = 1.3f, ElfScale = 1.45f;
 
     /// <summary>A posed model: the root (placed and turned per being), each moving part with its rest pivot, and the far model.</summary>
     private sealed class CritterRig
@@ -67,11 +71,13 @@ public sealed partial class RallyTrackScene
         return rig;
     }
 
-    /// <summary>A plain mesh node culled beyond <see cref="CritterFar"/> m.</summary>
-    private MeshInstance3D CritterMesh(string name, Mesh mesh, Material? mat = null, bool shadow = true)
+    /// <summary>A plain mesh node culled beyond <see cref="CritterFar"/> m. <paramref name="worldSpace"/>: the mesh is built in world coordinates on a
+    /// node at the origin (the yeti's snow slide, a crossing's road band), which Godot's visibility range would measure from the world origin and
+    /// hide near critters far from it: never culled by distance.</summary>
+    private MeshInstance3D CritterMesh(string name, Mesh mesh, Material? mat = null, bool shadow = true, bool worldSpace = false)
     {
         var n = new MeshInstance3D { Name = name, Mesh = mesh, MaterialOverride = mat, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
-        n.VisibilityRangeEnd = CritterFar;
+        if (!worldSpace) n.VisibilityRangeEnd = CritterFar;
         Root.AddChild(n);
         return n;
     }
@@ -135,8 +141,10 @@ public sealed partial class RallyTrackScene
         var rigs = new CritterRig[n];
         for (int b = 0; b < n; b++) { rigs[b] = CritterModel(prop, lod, parts); rigs[b].Root.Name = $"{name}_{b}"; }
         var beings = new CritterBeing[n];
-        var lamps = CrossingLamps(c, ground, name);
+        var warn = CrossingWarning(c, ground, name);
         var kind = c.Kind;
+        // drawn larger than life so a herd reads at race distance; the sim's hit circles and heights (RallyCritters.BeingRadius, BeingTop) match
+        float scale = HerdScale(kind);
         _elementUpdaters.Add(t =>
         {
             int cnt = RallyCritters.Beings(c, t, beings);
@@ -190,36 +198,141 @@ public sealed partial class RallyTrackScene
                     }
                 }
                 rig.Root.Position = new Vector3(be.X, gy + bob, be.Z);
-                rig.Root.Basis = new Basis(Vector3.Up, CritterYaw(be.Heading)) * new Basis(Vector3.Back, roll);
+                rig.Root.Basis = (new Basis(Vector3.Up, CritterYaw(be.Heading)) * new Basis(Vector3.Back, roll)).Scaled(Vector3.One * scale);
             }
             int st = RallyCritters.Phase(c, t, out _);
-            bool on = st != 0 && (int)(t * 3f) % 2 == 0;
-            foreach (var l in lamps) l.Visible = on;
+            warn.Set(st != 0, t);
         });
     }
 
-    /// <summary>Warning lamps on posts at both edges of a crossing: they blink while a herd is about to cross and while it crosses.</summary>
-    private List<MeshInstance3D> CrossingLamps(RallyCritter c, Func<float, float, float> ground, string name)
+    /// <summary>The warning kit of a herd crossing (lit while it gathers and crosses, see <see cref="HerdWarning.Set"/>): a yellow crossing painted
+    /// on the road that glows amber and blinks, tall diamond signs with the herd's silhouette and two lamps that flash in turn like a level crossing at
+    /// both edges of the crossing, and the same signs 45 m before it.</summary>
+    private sealed class HerdWarning
     {
-        var lamps = new List<MeshInstance3D>();
-        var glow = Mg.Mat("rally_glow", ("energy", 2.4f), ("pulse", 0.0f));
-        var lampMesh = new MgMesh().Sphere(0.32f, Vector3.Zero, Mg.Tangerine, null, 10).Build();
-        foreach (int sd in new[] { -1, 1 })
-            foreach (float along in new[] { -5f, 5f })
+        public readonly List<MeshInstance3D> LampsA = new(), LampsB = new();
+        public MeshInstance3D? Band;
+        public void Set(bool on, float t)
+        {
+            bool odd = (int)(t * 2.6f) % 2 == 1;
+            foreach (var l in LampsA) l.Visible = on && !odd;
+            foreach (var l in LampsB) l.Visible = on && odd;
+            if (Band is not null) Band.Visible = on && (int)(t * 5.2f) % 2 == 0;
+        }
+    }
+
+    private HerdWarning CrossingWarning(RallyCritter c, Func<float, float, float> ground, string name)
+    {
+        var w = new HerdWarning();
+        var glow = Mg.Mat("rally_glow", ("energy", 2.6f), ("pulse", 0.0f));
+        var glowRed = Mg.Mat("rally_glow", ("energy", 2.8f), ("pulse", 0.0f));
+        var lampMesh = new MgMesh().Sphere(0.3f, Vector3.Zero, Mg.Tangerine, null, 10).Build();
+        var redMesh = new MgMesh().Sphere(0.3f, Vector3.Zero, new Color("FF3B2E"), null, 10).Build();
+        var up = Vector3.Up;
+        var fw = new Vector3(c.Tx, 0, c.Tz); var rt = new Vector3(c.Nx, 0, c.Nz);
+        float bw = RallyCritters.BeingRadius(c.Kind) + 1.4f;            // half the painted band along the road: the herd's file plus a margin
+        Vector3 G(float lat, float along, float lift) { var (x, z) = c.World(lat, along); return new Vector3(x, ground(lat, along) + lift, z); }
+
+        // ---- the painted crossing: two yellow stop lines across the road and zebra bars between them (road paint), and the same shapes glowing on top
+        var paint = new Color("FFC21A") with { A = 0.7f };
+        var band = new MgMesh();
+        void Strip(float l0, float l1, float a0, float a1, float lift, Color col, MgMesh mesh, MgMesh? road)
+        {
+            // split across the road in 1 m steps so the paint follows the road's bank and crown
+            int n = Math.Max(1, (int)MathF.Ceiling((l1 - l0) / 1f));
+            for (int i = 0; i < n; i++)
             {
-                float lat = sd * (c.Half + 0.9f);
-                var (x, z) = c.World(lat, along);
-                float gy = ground(lat, along);
-                var basePos = new Vector3(x, gy, z);
-                var deco = M(Layer.Decor, basePos);
-                deco.Cyl(0.07f, 0.09f, 2.4f, basePos + Vector3.Up * 1.2f, new Color("2A2140"), 8);
-                deco.Box(new Vector3(0.9f, 0.9f, 0.06f), basePos + Vector3.Up * 2.05f, Mg.Gold, new Vector3(0, Mathf.RadToDeg(MathF.Atan2(c.Tx, c.Tz)), 45));
-                var lamp = CritterMesh($"{name}_lamp", lampMesh, glow, false);
-                lamp.Position = basePos + Vector3.Up * 2.65f;
-                lamp.Visible = false;
-                lamps.Add(lamp);
+                float la = l0 + (l1 - l0) * i / n, lb = l0 + (l1 - l0) * (i + 1) / n;
+                var p0 = G(la, a0, lift); var p1 = G(lb, a0, lift); var p2 = G(lb, a1, lift); var p3 = G(la, a1, lift);
+                mesh.Quad(p0, p1, p2, p3, col, false, up);
+                road?.Quad(p0 + up * -0.008f, p1 + up * -0.008f, p2 + up * -0.008f, p3 + up * -0.008f, col, false, up);
             }
-        return lamps;
+        }
+        float h = c.Half - 0.4f;
+        var roadPaint = M(Layer.Road, G(0, 0, 0));
+        Strip(-h, h, -bw, -bw + 0.45f, 0.034f, paint, band, roadPaint);
+        Strip(-h, h, bw - 0.45f, bw, 0.034f, paint, band, roadPaint);
+        for (float l = -h + 0.3f; l + 0.7f <= h; l += 1.5f) Strip(l, l + 0.7f, -bw + 0.8f, bw - 0.8f, 0.034f, paint, band, roadPaint);
+        w.Band = CritterMesh($"{name}_band", band.Build(), glow, false, worldSpace: true);
+        w.Band.Visible = false;
+
+        // ---- the signs: at the crossing (both edges, facing the karts coming) and 45 m before it
+        foreach (float along in new[] { -bw - 2.5f, -45f })
+            foreach (int sd in new[] { -1, 1 })
+            {
+                float lat = sd * (c.Half + 1.6f);
+                var basePos = G(lat, along, 0f);
+                var face = new Basis(rt, up, -fw);                     // the board faces the karts coming (local +Z back down the road)
+                var deco = M(Layer.Decor, basePos);
+                float top = along < -20f ? 3.4f : 3.9f;
+                deco.Cyl(0.09f, 0.11f, top, basePos + up * (top * 0.5f), new Color("2A2140"), 8);
+                var sign = new Transform3D(face, basePos + up * top);
+                SignBoard(deco, sign, c.Kind, along < -20f ? 1.0f : 1.15f);
+                // two lamps over the board, flashing in turn
+                for (int k = 0; k < 2; k++)
+                {
+                    var lamp = CritterMesh($"{name}_lamp", k == 0 ? redMesh : lampMesh, k == 0 ? glowRed : glow, false);
+                    lamp.Position = sign * new Vector3(k == 0 ? -0.5f : 0.5f, 1.45f, 0.12f);
+                    lamp.Visible = false;
+                    (k == 0 ? w.LampsA : w.LampsB).Add(lamp);
+                    deco.Box(new Vector3(0.5f, 0.5f, 0.08f), sign * new Vector3(k == 0 ? -0.5f : 0.5f, 1.45f, -0.02f), new Color("1C1830"), null);
+                }
+            }
+        return w;
+    }
+
+    /// <summary>A yellow diamond warning sign (black rim, the herd's black silhouette) in the frame <paramref name="at"/> (board in its XY plane,
+    /// facing +Z), <paramref name="size"/> x 1.6 m across the flats.</summary>
+    private static void SignBoard(MgMesh mesh, Transform3D at, RallyElementKind kind, float size)
+    {
+        var black = new Color("16131F"); var yellow = new Color("FFC21A");
+        float s = size;
+        void Part(Vector3 boxSize, float x, float y, float rotZ, Color col, float z = 0.05f)
+        {
+            var t = at * new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad(rotZ)), new Vector3(x * s, y * s, z));
+            mesh.Add(new BoxMesh { Size = boxSize * new Vector3(s, s, 1) }, t, col);
+        }
+        void Blob(float rx, float ry, float x, float y, Color col, float z = 0.05f)
+        {
+            var t = at * new Transform3D(Basis.FromScale(new Vector3(rx * s, ry * s, 0.015f)), new Vector3(x * s, y * s, z));
+            mesh.Add(new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 14, Rings = 7 }, t, col);
+        }
+        Part(new Vector3(1.72f, 1.72f, 0.05f), 0, 0, 45, black, 0f);
+        Part(new Vector3(1.56f, 1.56f, 0.06f), 0, 0, 45, yellow, 0.01f);
+        switch (kind)
+        {
+            case RallyElementKind.ReindeerCrossing:         // a leaping reindeer, facing left
+                Blob(0.34f, 0.15f, 0.06f, -0.02f, black);
+                Part(new Vector3(0.11f, 0.30f, 0.02f), -0.24f, 0.12f, -35, black);
+                Blob(0.13f, 0.065f, -0.36f, 0.25f, black);
+                Part(new Vector3(0.06f, 0.34f, 0.02f), -0.20f, -0.26f, -32, black);
+                Part(new Vector3(0.06f, 0.34f, 0.02f), -0.10f, -0.27f, -18, black);
+                Part(new Vector3(0.06f, 0.34f, 0.02f), 0.24f, -0.25f, 38, black);
+                Part(new Vector3(0.06f, 0.34f, 0.02f), 0.33f, -0.22f, 52, black);
+                Part(new Vector3(0.035f, 0.26f, 0.02f), -0.34f, 0.42f, 22, black);
+                Part(new Vector3(0.035f, 0.13f, 0.02f), -0.42f, 0.47f, 70, black);
+                Part(new Vector3(0.035f, 0.24f, 0.02f), -0.26f, 0.42f, -18, black);
+                Part(new Vector3(0.035f, 0.12f, 0.02f), -0.20f, 0.49f, -62, black);
+                Blob(0.06f, 0.04f, 0.40f, 0.07f, black);
+                break;
+            case RallyElementKind.PenguinParade:            // a penguin, side on, waddling left
+                Blob(0.19f, 0.34f, 0.02f, -0.05f, black);
+                Blob(0.13f, 0.13f, -0.02f, 0.35f, black);
+                Part(new Vector3(0.13f, 0.045f, 0.02f), -0.18f, 0.33f, -8, black);
+                Part(new Vector3(0.07f, 0.30f, 0.02f), 0.16f, 0.0f, 28, black);
+                Part(new Vector3(0.16f, 0.05f, 0.02f), -0.06f, -0.40f, 0, black);
+                Part(new Vector3(0.16f, 0.05f, 0.02f), 0.10f, -0.40f, 0, black);
+                break;
+            default:                                        // a toy soldier marching left, rifle on the shoulder
+                Part(new Vector3(0.19f, 0.25f, 0.02f), 0.0f, 0.47f, 0, black);
+                Blob(0.09f, 0.09f, 0.0f, 0.28f, black);
+                Part(new Vector3(0.25f, 0.34f, 0.02f), 0.0f, 0.04f, 0, black);
+                Part(new Vector3(0.08f, 0.32f, 0.02f), -0.07f, -0.29f, -16, black);
+                Part(new Vector3(0.08f, 0.32f, 0.02f), 0.08f, -0.29f, 14, black);
+                Part(new Vector3(0.035f, 0.62f, 0.02f), 0.18f, 0.18f, -8, black);
+                Part(new Vector3(0.07f, 0.24f, 0.02f), -0.17f, 0.02f, 22, black);
+                break;
+        }
     }
 
     // ------------------------------------------------------------------ snowman and snowball
@@ -246,7 +359,7 @@ public sealed partial class RallyTrackScene
             float lean = 0f, raise = 0f, push = 0f;
             if (be.State == 1) { float f = Math.Clamp(be.Gait / c.Warn, 0f, 1f); raise = 1.1f * Mg.Smooth(f); lean = -0.12f * f; }
             else if (be.State == 2) { float f = Math.Clamp(be.Gait / 0.45f, 0f, 1f); raise = 1.1f * (1f - f); push = 1.1f * MathF.Sin(MathF.PI * f); lean = 0.15f * MathF.Sin(MathF.PI * f); }
-            rig.Root.Basis = new Basis(Vector3.Up, CritterYaw(be.Heading)) * new Basis(Vector3.Right, lean);
+            rig.Root.Basis = new Basis(Vector3.Up, CritterYaw(be.Heading)) * new Basis(Vector3.Right, lean) * Basis.FromScale(Vector3.One * SnowmanScale);
             rig.Pose("Arm_L", new Basis(Vector3.Back, raise) * new Basis(Vector3.Up, -push));
             rig.Pose("Arm_R", new Basis(Vector3.Back, -raise) * new Basis(Vector3.Up, push));
             rig.Pose("Head", Vector3.Right, be.State == 1 ? -0.15f : 0f);
@@ -308,7 +421,7 @@ public sealed partial class RallyTrackScene
             if (be.State == 1) arm = ps == 1 ? 2.4f - 3.0f * Math.Min(1f, f * 3f) : 2.4f * Mg.Smooth(Math.Clamp(be.Gait / MathF.Max(0.2f, c.Warn - 0.95f), 0f, 1f));
             else if (be.State == 2) { arm = -0.6f; hop = 0.25f * MathF.Sin(MathF.PI * Math.Clamp(be.Gait / 0.5f, 0f, 1f)); }
             rig.Root.Position = new Vector3(be.X, gy0 + hop, be.Z);
-            rig.Root.Basis = new Basis(Vector3.Up, CritterYaw(be.Heading));
+            rig.Root.Basis = new Basis(Vector3.Up, CritterYaw(be.Heading)) * Basis.FromScale(Vector3.One * ElfScale);
             rig.Pose("Arm_R", Vector3.Right, arm);
             rig.Pose("Arm_L", Vector3.Back, 0.3f + 0.1f * MathF.Sin(t * 3f));
             rig.Pose("Head", Vector3.Right, be.State == 1 ? -0.2f : 0f);
@@ -362,11 +475,11 @@ public sealed partial class RallyTrackScene
             NormalTexture = new NoiseTexture2D { Noise = grain, Width = 128, Height = 128, Seamless = true, AsNormalMap = true, BumpStrength = 5f },
             Uv1Scale = new Vector3(0.4f, 0.4f, 1),
         };
-        var band = CritterMesh(name + "_snow", new ArrayMesh(), snowMat, false);
+        var band = CritterMesh(name + "_snow", new ArrayMesh(), snowMat, false, worldSpace: true);
         var warnMat = Mg.Mat("rally_glow", ("energy", 1.6f), ("pulse", 0.0f));
-        var edge = CritterMesh(name + "_edge", new ArrayMesh(), warnMat, false);
+        var edge = CritterMesh(name + "_edge", new ArrayMesh(), warnMat, false, worldSpace: true);
         float lastCov = -1f;
-        BuildSnowBand(m, c, c.Cover, edge, 0.35f, 0.04f);              // where the slide will reach: a glowing line, shown while the yeti roars
+        BuildSnowBand(m, c, c.Cover, edge, 0.35f, 0.015f);            // where the slide will reach: a glowing line, shown while the yeti roars
         edge.Visible = false;
         var beings = new CritterBeing[1];
         _elementUpdaters.Add(t =>
@@ -395,6 +508,9 @@ public sealed partial class RallyTrackScene
     /// <summary>The snow slide's mesh over the element's stretch of road: from the yeti's edge to <paramref name="cov"/> of the width in, a soft
     /// mound up to <paramref name="depth"/> m deep that thins to nothing at its inner edge. With <paramref name="lineWidth"/> &gt; 0: only a thin line at the
     /// inner edge (the warning).</summary>
+    /// <summary>Thickness (m) of the yeti's snow slide over the road, where the karts drive through it.</summary>
+    private const float SlideSkin = 0.03f;
+
     private static void BuildSnowBand(RallyTrackModel m, RallyCritter c, float cov, MeshInstance3D node, float lineWidth, float depth)
     {
         var verts = new List<Vector3>(); var nrm = new List<Vector3>(); var uvs = new List<Vector2>(); var idx = new List<int>();
@@ -418,7 +534,11 @@ public sealed partial class RallyTrackScene
                 float d = a0 + (a1 - a0) * f;
                 var p = m.PositionAt(s, d);
                 float h = lineWidth > 0f ? depth : depth * endF * MathF.Sqrt(MathF.Max(0f, 1f - f * f)) * (0.85f + 0.15f * MathF.Sin(s * 1.7f + j));
-                verts.Add(new Vector3(p.X, p.Y + 0.05f + h, p.Z));
+                // the karts drive through the slide at the road's height (it only slows them): over the road it is a skin a few centimetres
+                // thick, so the tyres stay in sight; it heaps up only past the kerb (a mound over the road buried the karts to their seats)
+                float onRoad = Mg.Smooth(Math.Clamp((MathF.Abs(d) - half - 0.15f) / 0.45f, 0f, 1f));
+                h = MathF.Min(h, SlideSkin + onRoad * depth);
+                verts.Add(new Vector3(p.X, p.Y + 0.035f + h, p.Z));   // just over the surface-zone paint (up to 3.1 cm)
                 nrm.Add(Vector3.Up);
                 uvs.Add(new Vector2(d, s));
             }

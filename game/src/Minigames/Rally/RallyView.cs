@@ -374,7 +374,7 @@ public partial class RallyView : MgView
                     bool slow = (int)v is (int)RallyElementKind.PenguinParade or (int)RallyElementKind.ToySoldiers;
                     if ((int)v == (int)RallyElementKind.Yeti) { if (Near(k.Pos, 70)) Fx.Puff(k.Pos + up * 0.4f, 1.1f, 6, new Color("F2FBFF")); break; }
                     k.Bounce.Kick(slow ? -0.25f : -0.6f, slow ? 0.1f : 0.25f, Fx.Rand(-0.8f, 0.8f));
-                    if (Near(k.Pos, 90)) { Fx.Hit(k.Pos + up * 0.8f, slow ? 0.6f : 1.0f, slow ? 3 : 5); Fx.Puff(k.Pos + up * 0.3f, 0.9f, 5, new Color("F2FBFF")); }
+                    if (Near(k.Pos, 90)) CritterHitFx(k, (int)v);
                     if (Near(k.Pos, 70)) Mg.Sfx(slow ? "boing" : "obstacle_hit", -6, slow ? 1.3f : 1f, 0.12);
                 }
                 break;
@@ -951,6 +951,7 @@ public partial class RallyView : MgView
 
     private void UpdateEffects()
     {
+        UpdateDizzy();
         double now = Age;
         var up = Vector3.Up;
         foreach (var k in _list)
