@@ -19,7 +19,7 @@
 //   const r = glbRenderer(gl);                                   // one PBR program per context
 //   const m = await loadGlb(gl, url, { split: ['Wheel_FL', ...], root: 'exhaust' });
 //   r.begin({ VP, cam, sun, fog, fogR, amb, sky, ground });  r.draw(m, M, { tint, tint2, pattern, time, clip, pose }); r.end(prevProgram);
-import { mIdent, mMul, mTRS, qSlerp, compile } from './gl3d.js';
+import { mIdent, mMul, mTRS, qSlerp, compile, sphereVisible } from './gl3d.js';
 
 // ================================================================ small matrix helpers (column-major)
 /** General 4x4 inverse (null when singular). */
@@ -195,6 +195,7 @@ function loadTexture(gl, url, srgb, sampler, maxSize) {
  *  opts.opaqueGlass  BLEND materials become dark glossy opaque ones (karts, as on the TV: no sorting)
  *  opts.texSize 512: the half-size copies of the shared library (textures/lib/ -> textures/lib_512/, tools/godot/phone_textures.gd)
  *  opts.maxTex  cap on the texture size (px): resized after decoding (any other texture)
+ *  opts.cpu     keep the merged vertices and indices in memory (batch.cpu) so the model can be placed many times by bakeStatic
  *  opts.flat    { '<file name>': mean } (textures/flat_colors.json, tools/phone_texture_means.py): the Low graphics level draws the shared
  *               library textures as flat colours. A base colour map becomes its mean colour (x baseColorFactor), the ORM map scales roughness
  *               and metalness by its means, an emissive map its mean; normal and occlusion maps are dropped. Nothing of the library is
@@ -413,7 +414,9 @@ export async function loadGlb(gl, url, opts = {}) {
       gpuBytes += data.byteLength + I.byteLength;
       batches.push({ vao, vb, ib, count: I.length, type: I instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, alphaMode: g.alphaMode, cutoff: g.cutoff, doubleSided: g.doubleSided,
         nrmScale: g.nrmScale, occStr: g.occStr, hasTan: g.hasTan,
-        t: { base: texFor(g.tex.base, true), nrm: texFor(g.tex.nrm, false), mr: texFor(g.tex.mr, false), emi: texFor(g.tex.emi, true), occ: texFor(g.tex.occ, false) } });
+        t: { base: texFor(g.tex.base, true), nrm: texFor(g.tex.nrm, false), mr: texFor(g.tex.mr, false), emi: texFor(g.tex.emi, true), occ: texFor(g.tex.occ, false) },
+        // opts.cpu: the interleaved vertices and indices stay in memory for bakeStatic (the group key names the texture set it merges by)
+        cpu: opts.cpu ? { key: g.key, f: data, idx: I } : null });
       draws++;
       g.f = null; g.idx = null;
     }
@@ -444,13 +447,133 @@ export async function loadGlb(gl, url, opts = {}) {
   // the animated nodes' ancestor chains (root first), to pose them at draw time
   const chains = new Map();
   for (const p of partList) if (p.kind === 'anim') { const c = []; for (let i = p.node; i >= 0; i = parent[i]) c.unshift(i); chains.set(p.node, c); }
+  // each part's rest placement in model space (bakeStatic: a vertex of a pivot or animated part is carried by it)
+  const partRest = partList.map((p) => (p.kind === 'root' ? mIdent() : p.kind === 'pivot' ? mTranslate(p.pivot) : Float32Array.from(fixed[p.node])));
   return {
-    url: abs, parts: partList, partByName, batches, palTex, palette: new Float32Array(parts.size * 16), clips, tris, verts, draws, gpuBytes,
+    url: abs, parts: partList, partByName, partRest, batches, palTex, palette: new Float32Array(parts.size * 16), clips, tris, verts, draws, gpuBytes,
     bounds: { min, max, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], center: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2], radius: Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2 },
     /** A node's rest position in model space (sockets: Seat, DriverSeat, Exhaust, Trail). */
     socket(name) { const i = byName.get(name); return i == null || !fixed[i] ? null : [fixed[i][12], fixed[i][13], fixed[i][14]]; },
     _anim: { nodes, local, parent, chains, fix, scratch: new Float32Array(16) },
     destroy() { for (const b of batches) { gl.deleteVertexArray(b.vao); gl.deleteBuffer(b.vb); gl.deleteBuffer(b.ib); } gl.deleteTexture(palTex); },
+  };
+}
+
+// ================================================================ static instances (scenery placed many times)
+const VSTRIDE = 24;
+/**
+ * The CPU half of bakeStatic (no GL; tested by web/test/glb-bake-test.mjs). instances: [{ model (loaded with opts.cpu), M (4x4 world matrix),
+ * tint ([r, g, b] multiplied into the vertex colour, optional) }]. Every instance goes whole into the chunk of its origin (`cell` m in x / z,
+ * `cellY` in y), and inside a chunk the batches of every model that share a texture set (and alpha mode and sidedness) are merged into one.
+ * Returns [{ cx, cy, cz, r (bounding sphere), tris, verts, groups: [{ key, src (a source batch: textures, alpha, normal scale), f, idx, count }] }].
+ */
+export function bakeStaticGeometry(instances, opts = {}) {
+  const cell = opts.cell || 40, cellY = opts.cellY || cell * 25;
+  const chunks = new Map();
+  for (const inst of instances) {
+    const m = inst.model, M = inst.M;
+    if (!m || !m.batches) continue;
+    const ck = Math.floor(M[12] / cell) * 1e6 + Math.floor(M[14] / cell) * 1e3 + Math.floor(M[13] / cellY);
+    let c = chunks.get(ck);
+    if (!c) chunks.set(ck, c = { groups: new Map(), min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], tris: 0, verts: 0 });
+    const tint = inst.tint || null;
+    // the world matrix, normal matrix and handedness of each part of this instance
+    const per = (m.partRest || [mIdent()]).map((R) => { const Wp = mMul(new Float32Array(16), M, R); return { W: Wp, N: mNormal(new Float32Array(9), Wp), flip: det3(Wp) < 0 }; });
+    for (const b of m.batches) {
+      if (!b.cpu) throw new Error('bakeStatic: load the model with { cpu: true }');
+      let g = c.groups.get(b.cpu.key);
+      if (!g) c.groups.set(b.cpu.key, g = { key: b.cpu.key, src: b, f: [], idx: [], count: 0 });
+      const f = b.cpu.f, I = b.cpu.idx, nv = f.length / VSTRIDE, base = g.count;
+      let flipAny = false;
+      for (let v = 0; v < nv; v++) {
+        const o = v * VSTRIDE, pp = per[Math.min(per.length - 1, f[o + 23] | 0)], Wm = pp.W, Nm = pp.N;
+        flipAny = flipAny || pp.flip;
+        const x = f[o], y = f[o + 1], z = f[o + 2];
+        const px = Wm[0] * x + Wm[4] * y + Wm[8] * z + Wm[12], py = Wm[1] * x + Wm[5] * y + Wm[9] * z + Wm[13], pz = Wm[2] * x + Wm[6] * y + Wm[10] * z + Wm[14];
+        let nx = Nm[0] * f[o + 3] + Nm[3] * f[o + 4] + Nm[6] * f[o + 5], ny = Nm[1] * f[o + 3] + Nm[4] * f[o + 4] + Nm[7] * f[o + 5], nz = Nm[2] * f[o + 3] + Nm[5] * f[o + 4] + Nm[8] * f[o + 5];
+        const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+        let tx = Wm[0] * f[o + 12] + Wm[4] * f[o + 13] + Wm[8] * f[o + 14], ty = Wm[1] * f[o + 12] + Wm[5] * f[o + 13] + Wm[9] * f[o + 14], tz = Wm[2] * f[o + 12] + Wm[6] * f[o + 13] + Wm[10] * f[o + 14];
+        const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+        g.f.push(px, py, pz, nx, ny, nz,
+          f[o + 6] * (tint ? tint[0] : 1), f[o + 7] * (tint ? tint[1] : 1), f[o + 8] * (tint ? tint[2] : 1), f[o + 9],
+          f[o + 10], f[o + 11], tx, ty, tz, f[o + 15] * (pp.flip ? -1 : 1), f[o + 16], f[o + 17], f[o + 18], f[o + 19], f[o + 20], f[o + 21], f[o + 22], 0);
+        if (px < c.min[0]) c.min[0] = px; if (px > c.max[0]) c.max[0] = px; if (py < c.min[1]) c.min[1] = py; if (py > c.max[1]) c.max[1] = py; if (pz < c.min[2]) c.min[2] = pz; if (pz > c.max[2]) c.max[2] = pz;
+      }
+      // a mirrored instance (negative scale) turns its triangles round so they still face out
+      for (let t = 0; t + 2 < I.length; t += 3) {
+        const fl = flipAny && per[Math.min(per.length - 1, f[I[t] * VSTRIDE + 23] | 0)].flip;
+        if (fl) g.idx.push(base + I[t], base + I[t + 2], base + I[t + 1]); else g.idx.push(base + I[t], base + I[t + 1], base + I[t + 2]);
+      }
+      g.count += nv; c.tris += I.length / 3; c.verts += nv;
+    }
+  }
+  return [...chunks.values()].filter((c) => c.verts > 0).map((c) => ({
+    cx: (c.min[0] + c.max[0]) / 2, cy: (c.min[1] + c.max[1]) / 2, cz: (c.min[2] + c.max[2]) / 2,
+    r: Math.hypot(c.max[0] - c.min[0], c.max[1] - c.min[1], c.max[2] - c.min[2]) / 2, tris: c.tris, verts: c.verts,
+    groups: [...c.groups.values()].sort((a, b) => (a.src.alphaMode === 'BLEND') - (b.src.alphaMode === 'BLEND'))
+      .map((g) => ({ key: g.key, src: g.src, f: new Float32Array(g.f), idx: g.count > 65535 ? new Uint32Array(g.idx) : new Uint16Array(g.idx), count: g.count })),
+  }));
+}
+
+/**
+ * Many placed copies of glb models as static, chunked geometry drawn with glbRenderer (one draw per texture set per visible chunk, whatever
+ * the instance count). The models must be loaded with loadGlb(..., { cpu: true }); their textures are shared, not copied, so keep the models
+ * alive (not destroyed) while the bake is drawn. Game-agnostic: the caller decides the instances and the level of detail.
+ *   const bake = bakeStatic(gl, [{ model: fir, M: m4 }, ...], { cell: 40 });
+ *   per frame (inside or outside r.begin / r.end): bake.draw(r, { planes, cam: [x, y, z], range: [0, 90], maxDist: fogFar, fade: [4, 10] })
+ * draw options: planes (gl3d.frustumPlanes; null = no frustum test), cam, range ([min, max): the chunk centre's distance from the camera, for
+ * a near / far pair of bakes made with the same `cell`), maxDist (skip chunks whose nearest point is farther), plus glbRenderer.draw's own
+ * (alpha, fade, tint, glow, dull). Returns { chunks, draws, tris } drawn. stats: { chunks, draws (total batches), tris, gpuBytes }.
+ */
+export function bakeStatic(gl, instances, opts = {}) {
+  const chunks = bakeStaticGeometry(instances, opts);
+  const pal = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, pal);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, 1, 0, gl.RGBA, gl.FLOAT, mIdent());
+  for (const pn of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, pn, gl.NEAREST);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  const ROOT = { name: '', node: -1, kind: 'root', index: 0, pivot: [0, 0, 0] };
+  const noAnim = { chains: new Map() }, I4 = mIdent();
+  let gpuBytes = 0, draws = 0, tris = 0;
+  const list = chunks.map((c) => {
+    const batches = c.groups.map((g) => {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      const vb = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, g.f, gl.STATIC_DRAW);
+      const at = (loc, size, offF) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, VSTRIDE * 4, offF * 4); };
+      at(0, 3, 0); at(1, 3, 3); at(2, 4, 6); at(3, 2, 10); at(4, 4, 12); at(5, 4, 16); at(6, 3, 20); at(7, 1, 23);
+      const ib = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, g.idx, gl.STATIC_DRAW);
+      gl.bindVertexArray(null);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+      gpuBytes += g.f.byteLength + g.idx.byteLength; draws++;
+      const s = g.src;
+      return { vao, vb, ib, count: g.idx.length, type: g.idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, alphaMode: s.alphaMode, cutoff: s.cutoff,
+        doubleSided: s.doubleSided, nrmScale: s.nrmScale, occStr: s.occStr, hasTan: s.hasTan, t: s.t };
+    });
+    tris += c.tris;
+    // a model as glbRenderer.draw expects it: one root part, no clips
+    return { cx: c.cx, cy: c.cy, cz: c.cz, r: c.r, tris: c.tris, model: { parts: [ROOT], batches, palTex: pal, palette: new Float32Array(16), clips: new Map(), _anim: noAnim } };
+  });
+  return {
+    stats: { chunks: list.length, draws, tris, gpuBytes },
+    draw(r, o = {}) {
+      const { planes = null, cam = null, range = null, maxDist = Infinity, ...drawOpts } = o;
+      let n = 0, d = 0, t = 0;
+      for (const c of list) {
+        if (cam) {
+          const dist = Math.hypot(c.cx - cam[0], c.cy - cam[1], c.cz - cam[2]);
+          if (dist - c.r > maxDist) continue;
+          if (range && (dist < range[0] || dist >= range[1])) continue;
+        }
+        if (planes && !sphereVisible(planes, c.cx, c.cy, c.cz, c.r)) continue;
+        r.draw(c.model, I4, drawOpts);
+        n++; d += c.model.batches.length; t += c.tris;
+      }
+      return { chunks: n, draws: d, tris: t };
+    },
+    destroy() { for (const c of list) for (const b of c.model.batches) { gl.deleteVertexArray(b.vao); gl.deleteBuffer(b.vb); gl.deleteBuffer(b.ib); } gl.deleteTexture(pal); },
   };
 }
 

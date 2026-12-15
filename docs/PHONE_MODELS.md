@@ -50,6 +50,31 @@ On High and Standard, rival karts beyond `KART_FULL_RANGE` (55 m, in the fog) us
 
 `weakDevice()` (memory ≤ 3 GB or ≤ 4 cores) is the older Sizzle heuristic, now shared from the same module. Sizzle has no GLB models; its Low is a 1.25 pixel-ratio cap.
 
+## Scenery (Rally, Standard and High)
+
+On Standard and High the Rally view also draws the TV's scenery (`web/play/js/rallyscenery.js`); Low and Basic keep the flat vertex-coloured world. A live demotion to Low keeps the scenery meshes but drops the texturing and the sky. `?scenery=0` turns it off for comparisons.
+
+- **Ground**: the TV's CC0 surface sets (`RallySurfaces`: snow, packed snow, ice, planks, cobbles, steel, gingerbread, asphalt, rock, dirt, gravel) as one WebGL2 texture array. Standard uses 256 px albedo (145 KB). High uses 512 px albedo plus an RG normal map (1.4 MB). A vertex picks its layer through its colour alpha (2 + layer). As on the TV, the texture modulates the vertex colour around the layer's mean, triplanar, and fades out between 45 and 140 m. Asphalt and packed snow also get the TV's worn-road pass (patchy wear, grit, salt flecks). Tunnel bores and mouths take layers by their palette colour.
+- **Terrain**: a port of the TV's height field (`web/play/js/rallyterrain.js`, `RallyTerrainField.cs`, same seed and noise). It has rolling snow, a cornice drop past every verge, embankments under raised roads, ravines under gaps, frozen lakes and mountains at the rim. It replaces the flat ground plane. The near grid uses 6 m cells on High and 8 m on Standard, and the far grid out to the rim uses 24 or 32 m cells. Its fog thins with height, so the mountains show above the valley haze. The view's far plane reaches 750 m.
+- **Sky**: a dome drawn as one full-screen triangle, using the TV's dome colours by time of day, the sun's glow and stars at night. It meets the fog colour at the horizon.
+- **Props**: `game/assets/minigames/rally/phone/rally_phone_props.glb`, built by `assets-src/rally/phone_props_pack.py` in Blender. It holds 23 phone LODs of the TV's roadside art: six firs with snow (700–1,600 triangles each), their impostor cards, snowman, lamp post, lantern, banner, presents, candy-cane tree, rocks, snow mound, snowbank, cottage, and the trail fence, marker and stones. They share one baked 1024 px atlas plus a normal atlas. Each piece stands on the server's obstacles, or is scattered beyond the verges on the terrain. Upright pieces get a snow mound at the foot. `glb.js bakeStatic` merges them per 40 m chunk, giving one draw per material. Within 80 m the full models are drawn; beyond that, the firs are drawn as their impostor cards (scaled to the fir's height) and props under 2.4 m are dropped.
+- **Look**: `web/play/js/rallylook.js` sets the layer, colour and tiling of each surface, the sky key points, the scatter mix per level, the obstacle mapping and the mounds.
+
+Rebuild:
+- Ground textures: `tools/phone_surface_textures.py`, with any Python that has Pillow. It writes `phone/surf_*.jpg` and `surf_means.json` from the TV's `surf_*.webp`, `trail_*.webp` and `rock_*.jpg`.
+- Prop pack: `blender -b --factory-startup --python assets-src/rally/phone_props_pack.py -- outdir=<dir> sheet=<png>`. The script also renders a QA sheet. Remotely, use `.local/aiml/blender_remote.ps1 -Inputs game/assets/minigames/rally`.
+
+Tested by `web/test/rallyscenery-test.mjs`: the terrain stays under every road, and the props are deterministic and clear of the roads.
+
+Toyland Circuit, 6 karts, DPR 2.625, 4× CPU throttling on the Radeon 8060S. The table gives the frame cost in ms (mean, three runs on a loaded machine) with the scenery off → on:
+
+| | Standard | High |
+|---|---|---|
+| ms | 12.7–21.8 → 14.0–19.7 | 14.4–23.9 → 16.4–23.4 |
+| drawn scenery | terrain ~2k tris, props ~31k tris in 16 draws | terrain ~3.6k tris, props ~37k tris in 17 draws |
+| download added | 145 KB ground + 1.6 MB props (GLB 760 KB brotli, atlas 510 KB, normal atlas 315 KB) | 1.4 MB ground + 1.6 MB props |
+| GPU memory added | 3.7 MB ground arrays + props | 22 MB ground arrays + props |
+
 ## Building the Low assets
 
 - Avatar LODs: `powershell -ExecutionPolicy Bypass -Command "& .\tools\run_blender.ps1 -A @('-b','--factory-startup','--python','assets-src\characters\phone_lod.py','--')"` (options after `--`: `ids=a,b target=2000 tex=256`). For each of the 72 avatars, Blender poses the skinned chibi in the first frame of `hold_loop` (the pose the phone bakes for the full model), applies the armature, decimates it (collapse) to about 2,000 triangles from about 7,000, scales the face atlas to 256 px and exports a static GLB (no skin, no animation) to `game/assets/characters/lod/`. That folder has a `.gdignore`, so the TV never imports it. The LODs are about 66–77 KB each (54 KB brotli) against 370–500 KB (147 KB brotli). Together they add 5.0 MB to the repo. Re-run after the avatars are rebuilt.
