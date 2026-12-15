@@ -48,6 +48,9 @@ public partial class PopHudReview : Control
         _hud.Map.Shapes.Add(PopMapShape.Disc(0, -41, 5.8f, 9));
         _hud.Map.Shapes.Add(PopMapShape.Rect(36, -22, 6, 6, 0, 4.5f, 2));
         _hud.Map.Shapes.Add(PopMapShape.Disc(0, 0, 9, 0.4f, 2));
+        _hud.Map.Icons.AddRange([new PopMapIcon(new Vector2(0, -41), PopMapIconKind.House), new PopMapIcon(new Vector2(58, 0), PopMapIconKind.Tunnel), new PopMapIcon(new Vector2(-58, 0), PopMapIconKind.Tunnel),
+            new PopMapIcon(new Vector2(86, 10), PopMapIconKind.Workshop), new PopMapIcon(new Vector2(41, -22), PopMapIconKind.Cannon, -1.57f), new PopMapIcon(new Vector2(-9, -47.5f), PopMapIconKind.Cannon, 0), new PopMapIcon(Vector2.Zero, PopMapIconKind.Tree)]);
+        if (R > 40) { _hud.Map.TrackR = 58; _hud.Map.TrackW = 5; }
         var boxes = new Vector2[10]; for (int i = 0; i < 10; i++) boxes[i] = new Vector2(Mathf.Cos(i * 0.63f) * R * 0.6f, Mathf.Sin(i * 0.63f) * R * 0.6f);
         _hud.Map.Boxes = boxes; _hud.Map.BoxUp = new bool[10]; for (int i = 0; i < 10; i++) _hud.Map.BoxUp[i] = i % 3 != 0;
         _hud.CamPos = new Vector2(R * 0.3f, R * 0.4f); _hud.CamHeading = 3.9f; _hud.CamValid = true;

@@ -189,6 +189,22 @@ public partial class PopView : MgView
         foreach (var z in _model.Zones) if (z.Surface == RallySurface.Ice && z.Shape == "ring") m.Shapes.Insert(0, PopMapShape.Ring(z.X, z.Z, z.R0, z.R1, 0, 1));
         m.Boxes = _model.Boxes.Select(b => new Vector2(b.X, b.Z)).ToArray();
         m.BoxUp = new bool[m.Boxes.Length];
+        // the landmarks the players steer by, as icons; the toy train's track
+        foreach (var l in _model.Data.Landmarks)
+        {
+            PopMapIconKind? kind = l.Kind switch
+            {
+                "christmasTree" => PopMapIconKind.Tree, "gingerbreadHouse" => PopMapIconKind.House, "trainTunnel" => PopMapIconKind.Tunnel,
+                "elfWorkshop" => PopMapIconKind.Workshop, _ => null,
+            };
+            if (kind is { } kd) m.Icons.Add(new PopMapIcon(new Vector2(l.X, l.Z), kd, l.Heading));
+        }
+        foreach (var e in _model.Elements)
+        {
+            if (e.Kind == "snowballCannon") m.Icons.Add(new PopMapIcon(new Vector2(e.X, e.Z), PopMapIconKind.Cannon, e.Data.Heading));
+            else if (e.Kind == "train") { m.TrackR = e.Data.V("radius", 0); m.TrackW = e.Data.V("width", 5); }
+        }
+        m.Icons.Sort((a, b) => a.Kind == PopMapIconKind.Tree ? 1 : b.Kind == PopMapIconKind.Tree ? -1 : 0);   // the tree on top
         _hud.Map = m;
     }
 
@@ -285,6 +301,7 @@ public partial class PopView : MgView
         if (e.K is "pop" or "steal" or "elim" or "end") Sting(e.K == "end" ? "win" : e.K);
         _scene.OnEvent(e, pos);
         if (SnowOnEvent(e, k, q)) { PopEventSnap(e.K); return; }
+        ItemFxOnEvent(e, k, q);   // the item and talent visuals (PopView.ItemFx.cs)
         switch (e.K)
         {
             case "win":
@@ -337,47 +354,40 @@ public partial class PopView : MgView
                 k.Rig.OnItemUse();
                 _dir.Incident(new PopIncident(PopIncidentKind.ItemUse, k.Id, -1, ToNum(k.Pos), 100 + v));
                 if (Near(k.Pos, 70)) KartTalentFx.TalentSfx((int)v);
-                if ((int)v == 1) Fx.Sparks(k.Pos + up * 1.6f, new Color("FF6F91"), 10, 2.5f, 0.2f, 0.7f);          // group hug: a ring of pink sparkles
-                else if ((int)v == 4) Fx.Puff(k.Pos + up * 1.0f, 1.8f, 8, new Color(0.36f, 0.34f, 0.34f));   // soot cloud: one grey puff that thins out, not a wall
                 break;
             case "tow":
                 // the hook flies out and bites: the tether is drawn while the frame says the tower holds it (PopView.Talents.cs)
                 if (k is null || q is null) break;
                 TowThrown(k.Id);
-                Fx.Sparks(q.Pos + up * 0.8f, Mg.Gold, 8, 3f, 0.16f, 0.4f);
                 if (Near(k.Pos, 80)) Mg.Sfx("trapdoor_clunk", -6, 1.3f, 0.15);
                 break;
             case "hugBump":
                 // two group-hug victims knocked into each other: a small puff and a boing between them
                 if (k is null || q is null) break;
-                { var mid = (k.Pos + q.Pos) / 2 + up * 0.7f; Fx.Puff(mid, 0.8f, 5, new Color("FFD6E2")); Fx.Sparks(mid, new Color("FF6F91"), 6, 2.5f, 0.16f, 0.5f); }
                 k.Rig.OnBlocked(); q.Rig.OnBlocked();
                 if (Near(k.Pos, 70)) Mg.Sfx("boing", -7, 1.2f, 0.15);
                 break;
             case "switch":
                 if (k is null || q is null) break;
-                Fx.Sparks(k.Pos + up * 0.9f, Mg.Gold, 12, 3.5f, 0.2f, 0.5f); Fx.Sparks(q.Pos + up * 0.9f, Mg.Gold, 12, 3.5f, 0.2f, 0.5f);
                 if (Near(k.Pos, 80)) Mg.Sfx("steal_whoosh", -5, 0.8f, 0.2);
                 break;
             case "wound":
                 if (k is null) break;
-                Fx.Sparks(k.Pos + up * 0.8f, Mg.Gold, 8, 2.5f, 0.15f, 0.6f);
                 if (Near(k.Pos, 70)) Mg.Sfx("danger_tock", -8, 1.2f, 0.1);
                 break;
             case "inflate":
                 if (k is null) break;
-                Fx.Sparks(k.Rig.BalloonWorldPos(Math.Max(0, k.Balloons - 1)), k.Rig.BalloonColor, 8, 2f, 0.2f, 0.5f);
                 if (Near(k.Pos, 70)) Mg.Sfx("ui_join_pop", -6, 1f, 0.2);
                 break;
             case "itemHit":
                 if (k is null) break;
                 _dir.Incident(new PopIncident(PopIncidentKind.ItemHit, k.Id, q?.Id ?? -1, ToNum(k.Pos), v));
-                if (Near(k.Pos, 70)) { Fx.Hit(k.Pos + up * 1.2f, 1.0f, 5); Mg.Sfx("bump_big", -4, 1f, 0.1); Shake(0.25f); }
+                if (Near(k.Pos, 70)) Mg.Sfx("bump_big", -4, 1f, 0.1);
                 if ((int)v == PopHighlightMap.Cause.Snowball) SnowSplash(k);
                 break;
             case "block": case "shield": case "reflect":
                 k?.Rig.OnBlocked();
-                if (k is not null && Near(k.Pos, 60)) { Fx.Sparks(k.Pos + up * 1.2f, Mg.Ice, 10, 4f, 0.2f, 0.5f); Mg.Sfx("bump", -7, 1.4f, 0.1); }
+                if (k is not null && Near(k.Pos, 60)) Mg.Sfx("bump", -7, 1.4f, 0.1);
                 break;
             case "fall":
                 if (k is null) break;
@@ -389,7 +399,8 @@ public partial class PopView : MgView
                 if (k is null) break;
                 {
                     var bp = _proj.Where(3, e.P, out var at) ? at : k.Pos;   // the blast is where the bomb was, not at its owner
-                    if (Near(bp, 80)) { Fx.Hit(bp + up, 1.6f, 8); Fx.Sparks(bp + up * 0.6f, new Color("FF9A3C"), 16, 7f, 0.2f, 0.45f); Fx.Puff(bp + up * 0.4f, 2.0f, 6, new Color(0.62f, 0.58f, 0.54f)); Mg.Sfx("bump_big", -2, 0.8f, 0.15); Shake(0.35f); }
+                    ItemFxBang(bp);
+                    if (Near(bp, 80)) Mg.Sfx("bump_big", -2, 0.8f, 0.15);
                 }
                 break;
             case "gremlin": if (k is not null) k.Rig.OnKnockedOut(); break;
@@ -518,6 +529,7 @@ public partial class PopView : MgView
         _santa?.Update(dt, Clock.RenderTick, _split ? null : _cam, !_split && !_rd.Busy && !Ended && !ItFeaturing);   // an item play-test step keeps the camera
         _santa?.Fade(Cams(), Subjects(), dt);
         UpdateTags(dt);
+        ItemFxUpdate(dt);
         _scene.SetOcclusion(Cams(), Subjects());
         FadeKarts(dt);
         ProbeTick();
@@ -849,6 +861,10 @@ public partial class PopView : MgView
         return false;
     }
 
+    /// <summary>Pop tags always carry the numbered badge: the radar marks each kart with the same badge (PopHud.Map.cs). They fold to the
+    /// badge alone where they overlap only with labelStyle = badge (MgView.DeclutterTags).</summary>
+    protected override bool TagBadges => true;
+
     private void DriveTags(TagLayer layer, float range, double dt)
     {
         var cam = layer.Cam;
@@ -861,7 +877,7 @@ public partial class PopView : MgView
             {
                 if (!show) continue;
                 float size = N <= 12 ? 30 : 26;
-                tag = MgNameTag.Create(k.Seat, k.Name, size, N > 12, marker: !NameOnlyTags);
+                tag = MgNameTag.Create(k.Seat, k.Name, size, N > 12, marker: TagBadges);
                 tag.LifeFill = false;
                 layer.Parent.AddChild(tag);
                 layer.Tags[k.Id] = tag;

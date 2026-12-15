@@ -85,7 +85,11 @@ public sealed class PopKartRig
     private double _dustAt;
     private MeshInstance3D? _shield, _mirror, _holly, _flame, _rescue, _rescueLine;
     private MeshInstance3D? _sprig, _pull, _spare, _hearts, _soot;   // status bits (PopKartPose.Fx): magnet sprig + pull ring, inflating balloon, hearts, soot
-    private double _spareAt = -1;
+    private MeshInstance3D? _mark;                                   // the target mark on the ground under a kart a talent caught (hug, soot, tow)
+    private double _spareAt = -1, _sootSmokeAt;
+    private float _punchT, _punchPow, _shieldIn, _mirrorIn, _hollyIn, _heartsIn, _camDist;
+    private int _prevFx;
+    private bool _prevShield, _prevMirror, _prevHolly;
     private readonly MeshInstance3D?[] _orbit = new MeshInstance3D?[3];
     private bool _disposed;
     private Node3D? _avatarNode => _avatar;
@@ -157,6 +161,19 @@ public sealed class PopKartRig
     public void OnItemPickup() { _avatar?.SetExpression(Expression.Happy, 0.8f); }
     public void OnBlocked() { _avatar?.SetExpression(Expression.Surprised, 0.7f); Wobble(1.2f); }
 
+    /// <summary>An item lands on the kart: a white flash, the body squashes flat and springs back over about 0.4 s, the kart rocks on its springs
+    /// and the balloons whip (stronger with <paramref name="power"/>, 0.3 to 1.6).</summary>
+    public void Punch(float power = 1f)
+    {
+        _punchPow = Math.Clamp(power, 0.3f, 1.6f);
+        _punchT = 1f;
+        _flashT = Math.Max(_flashT, 0.3f);
+        _squash = 1f;
+        _bounce.Kick(-0.5f * _punchPow, (Id % 2 == 0 ? 1f : -1f) * 0.45f * _punchPow, (Id % 3 == 0 ? 1f : -1f) * 0.6f * _punchPow);
+        Wobble(2.2f * _punchPow);
+        _avatar?.SetExpression(Expression.Surprised, 0.8f);
+    }
+
     /// <summary>Kicks every balloon sideways (a hit, a bump).</summary>
     public void Wobble(float power)
     {
@@ -196,15 +213,20 @@ public sealed class PopKartRig
         if (p.Invuln && p.State != 5) flash = Mathf.Sin((float)age * 34f) > 0 ? 0.4f : 0f;
         if (_flashT > 0) { _flashT -= fdt; flash = Math.Max(flash, _flashT * 2.2f); }
         float ghost = p.Ghost && !p.Invuln ? 0.38f : 0f;
+        _camDist = camDist;
         if (!grem)
         {
             Paint("flash", flash);
             Paint("ghost", ghost);
-            Paint("dull", p.State == 5 ? 1f : 0f);
+            bool sooted = (p.Fx & 8) != 0 && p.State is 0 or 1 or 2;
+            Paint("dull", p.State == 5 ? 1f : sooted ? 0.55f : 0f);          // soot greys the paint while it lasts
             Color glow = p.Ram ? new Color(1f, 0.5f, 0.1f) * (0.45f + 0.25f * Mathf.Sin((float)age * 18f)) : p.Boost ? new Color(1f, 0.7f, 0.2f) * 0.3f : Colors.Black;
             Paint("glow", glow);
             float stretch = p.Boost ? 1.07f : 1f;
-            _body.Scale = new Vector3(1f / Mathf.Sqrt(stretch), 1f, stretch);
+            // an item hit (Punch): squashed flat at once, then a damped spring back through a stretch
+            float sq = 0f;
+            if (_punchT > 0f) { _punchT = Math.Max(0f, _punchT - fdt / 0.42f); sq = _punchPow * 0.2f * _punchT * Mathf.Cos((1f - _punchT) * 16f); }
+            _body.Scale = new Vector3(1f / Mathf.Sqrt(stretch) * (1f + sq * 0.55f), 1f - sq, stretch * (1f + sq * 0.55f));
             _bounce.Step(p.Pos, new Vector3(Mathf.Sin(p.Yaw), 0, -Mathf.Cos(p.Yaw)), dt, teleport || camDist > 110f || p.State is 3 or 5);
             _body.Position = new Vector3(0, _bounce.Heave, 0);
             _body.Rotation = new Vector3(_bounce.Pitch, 0, _bounce.Roll);
@@ -395,30 +417,41 @@ public sealed class PopKartRig
     {
         float h = grem ? 0.55f : 0.85f;
         bool alive = !grem && p.State is 0 or 1 or 2;
+        // the guards pop in with an overshoot and a burst the moment they go up (also in the replays: the rig sees the flag rise)
+        float Pop(ref float t) { t = Math.Min(1f, t + dt * 4.5f); return t < 1f ? Mg.EaseOutBack(t) : 1f; }
+        var pos0 = Root.GlobalPosition;
         // shield bubble
         if (p.Shield && alive)
         {
             _shield ??= MakeAura("Shield", 1.75f, new Color(0.45f, 0.85f, 1f), 0.9f);
+            if (!_prevShield) { _shieldIn = 0f; Burst(pos0 + Vector3.Up * (h + 0.1f), new Color("9FE0FF"), new Color("E6F8FF"), 4.8f); }
             _shield.Visible = true; _shield.Position = new Vector3(0, h + 0.1f, 0);
-            _shield.Scale = Vector3.One * (1f + 0.025f * Mathf.Sin((float)age * 5f));
+            _shield.Scale = Vector3.One * Pop(ref _shieldIn) * (1f + 0.025f * Mathf.Sin((float)age * 5f));
         }
         else if (_shield is not null) _shield.Visible = false;
+        _prevShield = p.Shield && alive;
         if (p.Mirror && alive)
         {
             _mirror ??= MakeStar();
+            var starAt = new Vector3(0, 3.75f + 0.1f * Mathf.Sin((float)age * 3f), 0.2f);   // above the balloons, which hid it at 2.55 m
+            if (!_prevMirror) { _mirrorIn = 0f; Burst(Root.ToGlobal(starAt), new Color("D8E8FF"), Colors.White, 3.6f); }
             _mirror.Visible = true;
-            _mirror.Position = new Vector3(0, 3.75f + 0.1f * Mathf.Sin((float)age * 3f), 0.2f);   // above the balloons, which hid it at 2.55 m
-            _mirror.Rotation = new Vector3(0, (float)age * 2.2f, 0);
-            _mirror.Scale = Vector3.One * 1.3f;
+            _mirror.Position = starAt;
+            _mirror.Rotation = new Vector3(0, (float)age * 2.2f + (1f - Math.Min(1f, _mirrorIn)) * 9f, 0);     // it spins in fast
+            _mirror.Scale = Vector3.One * 1.3f * Pop(ref _mirrorIn);
         }
         else if (_mirror is not null) _mirror.Visible = false;
+        _prevMirror = p.Mirror && alive;
         if (p.Holly && alive)
         {
             _holly ??= MakeHolly();
+            if (!_prevHolly) { _hollyIn = 0f; Burst(pos0 + Vector3.Up * 0.5f, new Color("2FA85A"), new Color("E8344A"), 5.4f, ground: true); }
             _holly.Visible = true; _holly.Position = new Vector3(0, 0.4f, 0);
             _holly.Rotation = new Vector3(0, (float)age * 1.6f, 0);
+            _holly.Scale = Vector3.One * Pop(ref _hollyIn);
         }
         else if (_holly is not null) _holly.Visible = false;
+        _prevHolly = p.Holly && alive;
         for (int i = 0; i < 3; i++)
         {
             bool on = alive && i < p.Orbit;
@@ -441,7 +474,7 @@ public sealed class PopKartRig
             _flame.Scale = new Vector3(0.9f, fl, 0.9f);
         }
         else if (_flame is not null) _flame.Visible = false;
-        UpdateFxBits(p.Fx, alive, age);
+        UpdateFxBits(p.Fx, alive, age, dt);
         // the carry-back balloon (state 4)
         if (p.State == 4)
         {
@@ -465,9 +498,24 @@ public sealed class PopKartRig
 
     /// <summary>The timed effects the sim reports as bits: mistletoe magnet (a sprig over the balloons and a faint green ring pulsing out),
     /// a spare balloon being blown up beside the driver, group-hug hearts and a thin soot cloud. All small and see-through so no kart is hidden.</summary>
-    private void UpdateFxBits(int fx, bool alive, double age)
+    private void UpdateFxBits(int fx, bool alive, double age, float dt)
     {
         float t = (float)age;
+        int rose = alive ? fx & ~_prevFx : 0;
+        _prevFx = alive ? fx : 0;
+        var pos = Root.GlobalPosition;
+        // the moment a talent or the magnet catches the kart: a burst in its colour (hearts pink, soot black, the tow hook gold)
+        if ((rose & 1) != 0) Burst(pos + Vector3.Up * 0.5f, new Color("8DDB6A"), new Color("F4F1E4"), 6f, ground: true);
+        if ((rose & 4) != 0) { _heartsIn = 0f; Burst(pos + Vector3.Up * 1.8f, new Color("FF4F7B"), new Color("FFC2D4"), 4.5f, ground: true); }
+        if ((rose & 8) != 0) SootBurst(pos);
+        if ((rose & KartTowed) != 0) Burst(pos + Vector3.Up * 1.0f, Mg.Gold, Colors.White, 4f);
+        // soot: dark smoke keeps curling off the kart while it lasts (the Blender smoke flipbook; rate-capped per view)
+        if (alive && (fx & 8) != 0 && Fx is not null && _camDist < 90f && age - _sootSmokeAt > 0.22)
+        {
+            _sootSmokeAt = age;
+            KartFireSmoke.Of(Fx.Particles).Damage(pos + Vector3.Up * 1.1f + Root.GlobalBasis.X * Fx.Particles.Rand(-0.6f, 0.6f), Vector3.Up * 0.4f);
+        }
+        UpdateMark(fx, alive, t);
         bool magnet = alive && (fx & 1) != 0;
         if (magnet)
         {
@@ -507,7 +555,8 @@ public sealed class PopKartRig
             _hearts.Visible = true;
             _hearts.Position = new Vector3(0, 2.0f + 0.08f * Mathf.Sin(t * 4f), 0);
             _hearts.Rotation = new Vector3(0, t * 2.4f, 0);
-            _hearts.Scale = Vector3.One * (1f + 0.08f * Mathf.Sin(t * 8f));
+            _heartsIn = Math.Min(1f, _heartsIn + dt * 4f);
+            _hearts.Scale = Vector3.One * 1.25f * (_heartsIn < 1f ? Mg.EaseOutBack(_heartsIn) : 1f + 0.08f * Mathf.Sin(t * 8f));
         }
         else if (_hearts is not null) _hearts.Visible = false;
 
@@ -560,6 +609,85 @@ public sealed class PopKartRig
             return sm;
         });
         return Add(new MeshInstance3D { Name = name, Mesh = new TorusMesh { InnerRadius = 0.94f, OuterRadius = 1f, Rings = 40, RingSegments = 4 }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+    }
+
+    /// <summary>Status bit of a kart held on a rival's Tow Hook (KartTalents.FxTowed).</summary>
+    private const int KartTowed = 4096;
+
+    /// <summary>A status going up on the kart (a guard, a talent landing): a white flash, a ring in its colour (and one along the ground), sparkles
+    /// and a little confetti in its two colours. Only within 85 m of the camera.</summary>
+    private void Burst(Vector3 at, Color c1, Color c2, float ring, bool ground = false)
+    {
+        if (Fx is null || _camDist > 85f) return;
+        var p = Fx.Particles;
+        p.Emit(MgParticles.Shape.Sparkle, at, Vector3.Zero, Colors.White, 0.2f, 0.6f, 2.8f);
+        p.Emit(MgParticles.Shape.Ring, at, Vector3.Zero, c1, 0.42f, 0.6f, ring, alpha: 0.9f);
+        if (ground) p.Emit(MgParticles.Shape.GroundRing, new Vector3(at.X, Root.GlobalPosition.Y + 0.12f, at.Z), Vector3.Zero, c1, 0.6f, 1f, ring * 1.35f, alpha: 0.85f);
+        for (int i = 0; i < 14; i++)
+        {
+            var d = p.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.8f + 0.2f;
+            p.Emit(MgParticles.Shape.Sparkle, at, d.Normalized() * p.Rand(2.5f, 5.5f), i % 2 == 0 ? c1 : c2, p.Rand(0.45f, 0.8f), 0.34f, 0.05f, 3f, 1.2f, 4f);
+        }
+        for (int i = 0; i < 10; i++)
+        {
+            var d = p.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.7f + 0.3f;
+            p.Emit(MgParticles.Shape.Confetti, at, d.Normalized() * p.Rand(2.5f, 5f), i % 2 == 0 ? c1 : c2, p.Rand(0.9f, 1.4f), 0.2f, 0.14f, 5f, 1.8f, p.Rand(-12, 12));
+        }
+    }
+
+    /// <summary>Soot Cloud catches the kart: a gust of black smoke (the Blender smoke flipbook) and soot flecks thrown off it.</summary>
+    private void SootBurst(Vector3 pos)
+    {
+        if (Fx is null || _camDist > 85f) return;
+        var p = Fx.Particles;
+        var smoke = KartFireSmoke.Of(p);
+        for (int i = 0; i < 5; i++) { var d = p.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.5f + 0.3f; smoke.Damage(pos + Vector3.Up * 1.0f + d * 0.7f, d * 1.8f); }
+        for (int i = 0; i < 16; i++)
+        {
+            var d = p.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.7f + 0.3f;
+            p.Emit(MgParticles.Shape.Dot, pos + Vector3.Up * 1.2f, d.Normalized() * p.Rand(2f, 5f), new Color(0.13f, 0.12f, 0.12f), p.Rand(0.6f, 1f), 0.22f, 0.12f, 6f, 0.8f);
+        }
+        p.Emit(MgParticles.Shape.GroundRing, pos + Vector3.Up * 0.12f, Vector3.Zero, new Color(0.2f, 0.18f, 0.2f), 0.6f, 1f, 6f, alpha: 0.75f);
+    }
+
+    /// <summary>The target mark of a talent that caught the kart: a dashed ring turning on the ground under it, gold on a tow line, pink in a
+    /// hug, soot grey (a white edge keeps it readable on dark asphalt and on white snow). The view sees whom a talent caught at a glance.</summary>
+    private void UpdateMark(int fx, bool alive, float t)
+    {
+        Color? c = !alive ? null : (fx & KartTowed) != 0 ? Mg.Gold : (fx & 4) != 0 ? new Color("FF4F7B") : (fx & 8) != 0 ? new Color("3A3440") : null;
+        _mark ??= MakeMark();   // made up front (hidden) so its pipeline compiles with the kart, not on the first talent of the match
+        if (c is not { } col) { _mark.Visible = false; return; }
+        _mark.Visible = true;
+        _mark.Position = new Vector3(0, 0.1f, 0);
+        _mark.Scale = new Vector3(4.6f, 1f, 4.6f) * (1f + 0.05f * Mathf.Sin(t * 7f));
+        _mark.SetInstanceShaderParameter("tint", col.SrgbToLinear());
+    }
+
+    private MeshInstance3D MakeMark()
+    {
+        var mat = (ShaderMaterial)Shared("statusMark", () => new ShaderMaterial
+        {
+            Shader = new Shader
+            {
+                Code = """
+                shader_type spatial;
+                render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+                instance uniform vec4 tint = vec4(1.0);
+                void fragment() {
+                    vec2 q = UV * 2.0 - 1.0;
+                    float r = length(q);
+                    float dash = step(0.35, fract(atan(q.y, q.x) / 6.2831853 * 10.0 - TIME * 0.5));
+                    float ring = smoothstep(0.72, 0.79, r) * (1.0 - smoothstep(0.92, 0.96, r)) * (0.55 + 0.45 * dash);
+                    float edge = smoothstep(0.955, 0.97, r) * (1.0 - smoothstep(0.985, 1.0, r));
+                    float fill = 0.14 * (1.0 - smoothstep(0.2, 0.8, r));
+                    ALBEDO = mix(tint.rgb, vec3(1.0), edge);
+                    ALPHA = clamp(ring * 0.9 + edge * 0.7 + fill, 0.0, 1.0);
+                }
+                """,
+            },
+            RenderPriority = 1,
+        });
+        return Add(new MeshInstance3D { Name = "TargetMark", Mesh = new PlaneMesh { Size = Vector2.One }, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
     /// <summary>Group Hug hearts and the soot cloud: the shared talent pieces (KartTalentFx), on this rig's layer.</summary>
