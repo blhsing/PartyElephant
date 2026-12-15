@@ -299,7 +299,7 @@ function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,no
  // validator's mouth rule). Before this the floe and sugar exits came down onto the main road 1.7 m above its kerb: a slab of trail the
  // karts on the main road drove under. Each override [point, y, bank] follows the main road's surface (and its bank) under the shortcut.
  // (the veil's entry needs none here: the main road is flat at VEIL_FLAT and the veil's first points take its height, above)
- const flush={veil:[[n-2,13.5,0],[n-1,13.18,-.05]],floe:[[n-3,8.6,0],[n-2,6.1,0],[n-1,4.55,-.09]],
+ const flush={veil:[[n-2,13.5,0],[n-1,13.18,-.05]],floe:[[n-3,8.0,0],[n-2,6.1,0],[n-1,4.85,-.09]],
   sugar:[[1,10.97,0],[n-4,7.72,0],[n-3,5.87,0],[n-2,4.14,0],[n-1,2.5,0]]}[id]??[]
  for(const [k,y,bank] of flush){r.points[k].y=y;r.points[k].bank=bank}
  const opts={vergeLimit:11,surface:'trail',trail}
@@ -325,13 +325,13 @@ zone('slush',3.5,5.6,.43,1,veil)
 el('icicle','veilShard',6.4,{period:3.2,warn:1.1,radius:1.6,phase:.4},.64,.64,undefined,veil.id)
 
 const floe=fork('floe','Floe Hop','浮冰跳台','jump','FLOE • JUMP',79,88,.96,[
- [233,-111,11],[252,-99],[271,-87],[286,-74],[296,-65],[307,-57],[317,-49],[324,-41],[328,-31,11]
+ [233,-111,11],[252,-99],[271,-87],[286,-74],[296,-65],[309,-57],[319,-49.5],[325.5,-41],[328,-31,11]
 ],'frozen','iceLedge','The ice fishers\' snowmobile track across the lake: packed sled ruts and marker poles out to a timber jetty that kicks off over the open lead, two jagged floes with open water from u3 to u4. Keep the entire gap clear.',[
  ['iceShore',R,0,8,.19,.37],['flags',R,7,8,.21,.36],['iceShore',R,0,9,.52,.76],['lights',R,6,8,.54,.73]],0,'cool','snowmobile')
 floe.ramps.push({u0:2.2,u1:3,pitch:.31})
 floe.gaps.push({u0:3,u1:4})
 zone('slush',1.7,2.3,.5,1,floe)
-zone('ice',4.3,6,-1,-.35,floe)
+zone('ice',4.5,5.4,-1,-.45,floe)
 
 const alley=fork('sugar','Sugar Snow Alley','糖雪小巷','alley','SUGAR • HILL TUNNEL',98,108,.87,[
  [284,122,10],[271,135],[256,141],[240,146],[222,147],[205,148],[189,147],[174,146],[159,139,11]

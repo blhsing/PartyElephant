@@ -55,6 +55,10 @@ public partial class JingleRally
         float vf = k.Vx * fx + k.Vz * fz;
         float s = k.Tp.S;
         var tp = k.Tp;
+        // just off a shortcut: remember where it joined the main road, so its line eases over from there (JingleRallyPersonality.BotLinePointRaw)
+        if (m == _m && k.BotLastM is { } lastM && lastM != _m) { k.BotExitS = s; k.BotExitD = tp.D; }
+        k.BotLastM = m;
+        if (k.BotExitS > -1e5f && m == _m) { float since = _m.WrapS(s - k.BotExitS); if (since > ExitBlend + 20f && since < _m.Length * 0.5f) k.BotExitS = -1e6f; }   // eased over: forget it (so it isn't replayed a lap later)
         DecideRoutes(i, k, skill, level);
         PlanLane(i, k, level, skill, rng);
         BoxAimPlan(i, k);
@@ -304,8 +308,30 @@ public partial class JingleRally
         if (k.BotChoice[m.PieceIndex] == -1 && s < RallyTrackModel.MouthLength)
             return _m.LinePoint(m.MasterS(s) + ld);       // wandered in by accident: back to the main line
         float target = s + ld;
-        if (target > m.Length) return _m.LinePoint(m.ToS + (target - m.Length));
+        // near the rejoin: aim down the main road from where the shortcut joins it (easing over to the racing line, as BotLinePointRaw does after
+        // the exit), not at the racing line across the road: a shortcut meets the main road at an angle, and at rally pace a kart that turns for
+        // the far side there slides over it
+        if (target > m.Length - 10f)
+        {
+            float over = MathF.Max(target - m.Length, 0f) + 10f, ms = _m.WrapS(m.ToS + over);
+            float w = Sq(1f - MathF.Min(over / ExitBlend, 1f));
+            var p = _m.PositionAt(ms, ExitLateral(m) * w + _m.LineOffset(ms) * (1f - w));
+            return (p.X, p.Z);
+        }
         return BotLinePoint(k, m, target);
+    }
+
+    private readonly Dictionary<RallyTrackModel, float> _exitLat = new();
+
+    /// <summary>How far right of the main road's centre a shortcut's end lies.</summary>
+    private float ExitLateral(RallyTrackModel rt)
+    {
+        lock (_exitLat)
+        {
+            if (_exitLat.TryGetValue(rt, out float d)) return d;
+            var pe = rt.PositionAt(rt.Length - 0.01f, 0f);
+            return _exitLat[rt] = Math.Clamp(_m.Project(pe.X, pe.Z, -1, pe.Y).D, -_m.Data.Points[0].W * 0.5f, _m.Data.Points[0].W * 0.5f);
+        }
     }
 
     /// <summary>Decides, once per pass, whether the bot takes each shortcut ahead: by skill and the shortcut's risk (Easy hardly ever, Expert most of the time), a boost in hand helps.</summary>

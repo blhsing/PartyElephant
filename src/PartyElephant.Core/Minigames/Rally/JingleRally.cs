@@ -219,6 +219,7 @@ public partial class JingleRally : SimBase, IKartGround
         public float LastCpRel;
         // bots
         public int BotMode, BotStuck, BotLapse, BotDriftCd, BotStripMem; public bool BotDrifting, BotAware;
+        public RallyTrackModel? BotLastM; public float BotExitS = -1e6f, BotExitD;      // where it came off a shortcut onto the main road, and how far right of its centre
         /// <summary>The obstacle a bot is steering round (-1 none) and the side it chose (kept while that obstacle is in the way).</summary>
         public int BotAvoid = -1; public float BotAvoidSide;
         public int BotSeed; public float BotSkillNow;
