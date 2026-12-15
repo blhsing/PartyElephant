@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pop items in motion (phone)</title>
+<!-- Dev harness without a recording: Jingle Pop's phone view (pop3d.js) on fixed scenes in the Snow Globe arena, for the moving parts of the TV's
+     item models (the robin's wings, the jack-in-the-box's lid and clown), the gift boxes' round floor glow and the karts' soft contact shadows.
+     Served by web/test/models-serve.mjs: http://127.0.0.1:47820/test/pop-anim.html?models=full   ?w=&h= view size (CSS px)
+     window.__items = { ready, names }, window.__show(i, onFrame?) -> Promise<{ name, frames }> plays scene i at 30 Hz (onFrame(f) after each frame). -->
+<style>html, body { margin: 0; background: #000; } #stage { position: relative; } .ra3d { width: 100%; height: 100%; display: block; }</style>
+<div id="stage"></div>
+<script type="module">
+globalThis.__peShots = true;
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || 860, H = +q.get('h') || 412;
+const stage = document.getElementById('stage');
+stage.style.width = W + 'px'; stage.style.height = H + 'px';
+const R = (globalThis.__items = { ready: false });
+const { makePopWorld, TY } = await import('/js/popdrive.js');
+const { createPop3D } = await import('/js/pop3d.js');
+const arena = await (await fetch('/data/pop/snow-globe.json')).json();
+const { model, dyn } = makePopWorld(arena, 8);
+const view = createPop3D({ model, dyn, avatarOf: () => 'f-cute-03', ...(q.get('models') ? { models: q.get('models') } : {}) });
+stage.append(view.el);
+globalThis.__view = view;
+// my kart 9 m behind the first gift box, facing it
+const b0 = model.boxes[0], [bx, bz] = model.boxPos(b0, 0);
+const psi = Math.atan2(bx, -bz) + Math.PI;            // facing the box from the arena side (the box lies toward the centre of the ring)
+const fx = Math.sin(psi), fz = -Math.cos(psi), rx = Math.cos(psi), rz = Math.sin(psi);
+const at = (d, lat) => ({ x: bx - fx * (9 - d) + rx * lat, z: bz - fz * (9 - d) + rz * lat });
+const y0 = b0.y;
+const P = (ty, d, lat, up, o, a, h = psi) => { const p = at(d, lat); return { ty, o, x: p.x, y: y0 + up, z: p.z, h, a, x2: p.x, z2: p.z }; };
+const kart = (id, d, lat, extra = {}) => { const p = at(d, lat); return { id, x: p.x, y: y0, z: p.z, h: psi, s: 0, car: id % 6, slot: id, b: 3, fx: 0, ...extra }; };
+const SCENES = {
+  // the robin flaps, the jack's clown peeks out (armed) and springs (end of its life), a rival in the air (lighter, wider shadow)
+  animate: { n: 30, f: (f) => ({ pj: [P(TY.robin, 6, -1.8, 2.2, 3, 0.3), P(TY.jack, 7, 2.6, 0, 4, f < 20 ? 0.5 : 0.98)], others: [kart(2, 4, 4.5), kart(3, 4, -4.5, { y: y0 + 0.2 + 0.12 * f, s: 2 })] }) },
+  glow: { n: 6, f: () => ({ pj: [], others: [] }) },
+  glowNear: { n: 6, meD: 5.5, f: () => ({ pj: [], others: [] }) },
+};
+R.names = Object.keys(SCENES);
+R.ready = true;
+globalThis.__show = async (i, onFrame = null) => {
+  const sc = SCENES[R.names[i]];
+  view.resetCamera();
+  let frames = 0;
+  for (let f = 0; f < sc.n; f++) {
+    const fr = sc.f(f), p = at(sc.meD || 0, 0), t = 200 + i * 10 + f / 30;
+    const me = { x: p.x, y: y0, z: p.z, psi, pitch: 0, vx: 0, vz: 0, car: 0, tier: 0, boost: 0, s: 0, surf: 1, id: -1, b: 3, fx: 0 };
+    view.render({ me, others: fr.others, pj: fr.pj, bd: null, santa: { sleigh: null, gifts: [] }, myslot: 1, roll: 0, horizon: true, t, eclock: t, steer: 0, zr: 999 }, 1 / 30);
+    frames++;
+    await new Promise((r) => requestAnimationFrame(r));
+    if (onFrame) await onFrame(f);
+  }
+  return { name: R.names[i], frames };
+};
+</script>

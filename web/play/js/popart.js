@@ -164,8 +164,10 @@ void main() {
     return;
   }
   vec4 t = texture2D(uTex, vUv);
-  if (uMode > 0.5) gl_FragColor = vec4(t.rgb * t.a * uAlpha, 1.0);   // added glow
-  else gl_FragColor = vec4(t.rgb, t.a * uAlpha);
+  // a soft round mask inside the quad (the TV's pop decal shaders): the rendered glows keep a faint halo to their corners, which showed a square
+  float r = length(vUv - 0.5);
+  if (uMode > 0.5) gl_FragColor = vec4(t.rgb * t.a * uAlpha * (1.0 - smoothstep(0.36, 0.48, r)), 1.0);   // added glow
+  else gl_FragColor = vec4(t.rgb, t.a * uAlpha * (1.0 - smoothstep(0.40, 0.49, r)));
 }`;
 
 /** The decal files, by key. */

@@ -197,7 +197,59 @@ export function parseView(m) {
     ib: Array.isArray(m.ib) ? m.ib.map(n) : null,           // item boxes that are down (30-bit words, rallyboxes.js boxDown); null = all up
     pj: parsePj(m.pj),                                      // items in play within 90 m (rallyitems.js parsePj); null = none
     loose: parseLp(m.lp),                                   // loose props away from their spots (rallyloose.js: six ints each); null = all home
+    cr: parseCr(m.cr),                                      // knocked critter beings within 160 m (RallyCritKnock); null = all on their routes
   };
+}
+
+/**
+ * The view's knocked critter beings (C# RallyCritKnock, JingleRally.CritterPhysics.cs): road piece p, element index e, slot b, displacement
+ * dx/dz and lift dy (m), tumble ta (rad) about the axis of heading th, s seconds since the hit, bk 1 while walking back, v the hit variant 0..2.
+ * Returns the sanitised records (rallyworld.js critterDraws keys them by `p:e:b`) or null when there are none.
+ */
+export function parseCr(cr) {
+  if (!Array.isArray(cr) || !cr.length) return null;
+  const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  const out = [];
+  for (const k of cr) {
+    if (!k || typeof k !== 'object' || typeof k.e !== 'number' || typeof k.b !== 'number') continue;
+    out.push({ p: n(k.p) | 0, e: k.e | 0, b: k.b | 0, dx: n(k.dx), dz: n(k.dz), dy: n(k.dy), ta: n(k.ta), th: n(k.th), s: Math.max(0, n(k.s)), bk: n(k.bk) ? 1 : 0, v: n(k.v) | 0 });
+  }
+  return out.length ? out : null;
+}
+
+/**
+ * The knocked critter beings between views: the view's `cr` arrives 20 to 30 times a second while the phone draws at up to 60, so a thrown
+ * penguin would jump a few decimetres per view and its hit clip would step. This plays them one view interval behind, eased from the
+ * previous view's record of the same being (p:e:b) to the newest one: displacement, lift and tumble interpolated, the clip time `s` running
+ * on continuously (a fresh knock eases out of its route position; a new hit restarts the clip). feed() with every view, at() each frame.
+ */
+export class KnockStream {
+  constructor() { this.prev = new Map(); this.cur = new Map(); this.list = null; this.at0 = 0; this.span = 50; this.lastK = -1; this.out = []; }
+  /** @param cr parseView(m).cr (null = nobody knocked) @param k the view's server tick @param nowMs its arrival (performance.now()) */
+  feed(cr, k, nowMs) {
+    if (typeof k === 'number' && this.lastK >= 0 && k > this.lastK) this.span = Math.max(16, Math.min(120, ((k - this.lastK) * 1000) / HZ));
+    if (typeof k === 'number') this.lastK = k;
+    // where each being is drawn now becomes the start of the next ease (no jump when a view comes early or late)
+    const shown = new Map(); for (const r of this.at(nowMs) || []) shown.set(`${r.p}:${r.e}:${r.b}`, r);
+    this.prev = shown;
+    this.cur = new Map(); this.list = cr;
+    if (cr) for (const r of cr) this.cur.set(`${r.p}:${r.e}:${r.b}`, r);
+    this.at0 = nowMs;
+  }
+  /** The knocks to draw at `nowMs` (the same record shape as parseView's cr; the array is reused), or null when nobody is knocked. */
+  at(nowMs) {
+    if (!this.list || !this.cur.size) return null;
+    const el = nowMs - this.at0, f = Math.max(0, Math.min(1, el / this.span)), out = this.out;
+    out.length = 0;
+    for (const [key, c] of this.cur) {
+      const a = this.prev.get(key) || { dx: 0, dz: 0, dy: 0, ta: 0, th: c.th };   // a fresh knock eases out of its route position
+      // the clip runs on at real time, one view interval behind (a new hit's record restarts it), at most 0.15 s past the newest record
+      const s = Math.max(0, Math.min(c.s + 0.15, c.s + (el - this.span) / 1000));
+      out.push({ p: c.p, e: c.e, b: c.b, dx: a.dx + (c.dx - a.dx) * f, dz: a.dz + (c.dz - a.dz) * f, dy: a.dy + (c.dy - a.dy) * f, ta: a.ta + (c.ta - a.ta) * f,
+        th: a.th + wrapAngle(c.th - a.th) * f, s, bk: c.bk, v: c.v });
+    }
+    return out;
+  }
 }
 
 /** The other karts, played back `delayMs` behind the newest data, interpolated (the stream clock as in sizzle3d.js). */

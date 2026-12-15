@@ -80,7 +80,11 @@ const SCENES = {
     pj: f < 4 ? [pj(PJ.snowball, 6 - 1.3 * f, 0.05, 0.8, true, 2)] : null, others: [kart(2, 14, 0.3)] }) },
   pudding: { n: 4, f: (f) => ({ me: { fx: FX.splat, it: [11, 1, 0, -1, 0, 0], sx: 3.4 }, others: [kart(2, 12, 0.3)] }) },
   rouletteEnd: { n: 3, f: (f) => ({ me: { fx: 0, it: [0, 1, 2, 9, 1, 0] }, others: [kart(2, 12, 0.3)] }) },
-  owl: { n: 8, f: (f) => ({ me: { fx: 0, it: [13, 1, 0, 14, 1, 0], wn: WN.owl }, pj: [pj(PJ.owl, 9 - 0.8 * f, 0.1, 4.5 - 0.3 * f, true, 6)], others: [kart(3, 16, -0.4)] }) },
+  // the moving parts of the TV's models (full models): wings, the jack's lid / crank / spring / head popping up, the prank's hop, the bell's swing
+  animate: { n: 24, meLat: -0.75, f: (f) => ({ me: { fx: 0, it: empty },
+    pj: [pj(PJ.robin, 3, -0.05, 1.5, false, 5), pj(PJ.owl, 10, 0.2, 3 - (f > 12 ? 0.25 * (f - 12) : 0), false, 6), pj(PJ.jack, 5, 0.35, 0, false, 4, 0.001), pj(PJ.prank, 8, 0.75, 0, false, 2, 0.001)],
+    others: [kart(2, 13, -0.4, FX.bell)] }) },
+  owl: { n: 8, f:(f) => ({ me: { fx: 0, it: [13, 1, 0, 14, 1, 0], wn: WN.owl }, pj: [pj(PJ.owl, 9 - 0.8 * f, 0.1, 4.5 - 0.3 * f, true, 6)], others: [kart(3, 16, -0.4)] }) },
 };
 // ?icons: one more scene, every slot's 3D icon with its name (both languages), as the slots draw them
 if (q.has('icons')) {
@@ -92,17 +96,33 @@ if (q.has('icons')) {
   sheet.hidden = true; root.append(sheet);
   SCENES.icons = { n: 1, f: () => { sheet.hidden = false; return { me: { fx: 0, it: empty }, others: [] }; } };
 }
+// ?boost: one scene per boost source (boostfx.js): my kart fires it at frame 1 and boosts on; a rival with the item boost bit beside
+if (q.has('boost')) {
+  const { BSRC } = await import('/js/boostfx.js');
+  for (const [name, src] of Object.entries(BSRC)) SCENES['boost_' + name] = { n: 16, boost: src, f: (f) => ({ me: { fx: 0, it: empty }, others: [kart(3, 9, 0.55, f >= 1 ? FX.boost : 0, 1)] }) };
+  SCENES.boost_release = { n: 16, boost: 5, off: 9, f: () => ({ me: { fx: 0, it: empty }, others: [] }) };
+}
 R.names = Object.keys(SCENES);
+globalThis.__view = view;
 globalThis.__viewStats = () => { const m = (view.stats && view.stats().models) || {}; return { mode: m.mode, loaded: m.loaded, queued: m.queued }; };
 R.ready = true;
 
-globalThis.__show = async (i) => {
+let warm = false;
+// onFrame(f): an optional hook after each frame (the shots script grabs frame sequences through it)
+globalThis.__show = async (i, onFrame = null) => {
   const name = R.names[i], sc = SCENES[name];
   if (view.resetCamera) view.resetCamera();
+  if (sc.boost != null && !warm) {          // the boost sheet loads on the first boost: fire one off-scene and give it a moment
+    warm = true; const p = at(0, 0.05);
+    view.render({ me: { x: p.x, y: p.y, z: p.z, psi: p.psi, pitch: 0, vx: 0, vz: 0, car: 0, tier: 0, boost: 1, s: 0, surf: 0, ce: 0, fx: 0, bfire: 0 }, others: [], pj: null, myslot: 1, roll: 0, horizon: true, t: 50, eclock: 50, steer: 0, santa: { sleigh: null, gifts: [] }, ib: null }, 1 / 30);
+    await new Promise((r) => setTimeout(r, 1200));
+  }
   let frames = 0, lastPj = undefined;
   for (let f = 0; f < sc.n; f++) {
-    const fr = sc.f(f), p = at(0, 0.05);
-    const me = { x: p.x, y: p.y, z: p.z, psi: p.psi, pitch: 0, vx: Math.sin(p.psi) * 12, vz: -Math.cos(p.psi) * 12, car: 0, tier: 0, boost: 0, s: 0, surf: 0, ce: 0, fx: fr.me.fx | 0 };
+    const fr = sc.f(f), p = at(sc.boost != null ? 0.45 * f : 0, sc.meLat ?? 0.05), sp = sc.boost != null ? 13.5 : 12;
+    const boosting = sc.boost != null && f >= 1 && !(sc.off && f >= sc.off);
+    const me = { x: p.x, y: p.y, z: p.z, psi: p.psi, pitch: 0, vx: Math.sin(p.psi) * sp, vz: -Math.cos(p.psi) * sp, car: 0, tier: 0, boost: boosting ? 1 : 0, s: 0, surf: 0, ce: 0, fx: fr.me.fx | 0,
+      bsrc: sc.boost ?? 0, bfire: sc.boost != null && f === 1 ? sc.boost : null };
     const sm = { it: fr.me.it || empty, fx: fr.me.fx | 0, sx: fr.me.sx || 0, wn: fr.me.wn | 0 };
     const pjNow = fr.pj === undefined ? null : fr.pj === null ? null : parsePj(fr.pj);
     lastPj = pjNow;
@@ -112,6 +132,7 @@ globalThis.__show = async (i) => {
     hud(sm, f * 33.3);
     frames++;
     await new Promise((r) => requestAnimationFrame(r));
+    if (onFrame) await onFrame(f);
   }
   cap.textContent = name + (q.has('no3d') ? ' (2D)' : '');
   return { name, frames };
