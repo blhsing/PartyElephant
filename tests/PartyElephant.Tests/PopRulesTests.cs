@@ -466,6 +466,17 @@ public class PopRulesTests(ITestOutputHelper output)
         // 3. a glancing touch with the kart's side takes it too
         var r3 = Drive(1.3f);
         Assert.False(Up(r3, a), "the box the kart's side brushed was not taken");
+
+        // 4. a kart with both slots full still breaks the box it drives through (it keeps its items): the user saw boxes left standing
+        //    after karts drove through them, and a full kart can now deny the box to the player behind, as in Rally
+        var r4 = new Rig(1);
+        r4.G.DebugGrant(r4.Id(0), 0, "baubleShield");
+        r4.G.DebugGrant(r4.Id(0), 1, "fruitcake");
+        r4.G.DebugPlace(r4.Id(0), A.X - px * 5f, A.Z - pz * 5f, psi, 12f, y: A.Y);
+        for (int t = 0; t < 50; t++) { r4.Press(0, Buttons.A); r4.Tick(); }
+        Assert.False(Up(r4, a), "a kart with both slots full drove through the box and left it standing");
+        Assert.Equal("baubleShield", r4.K(0).Item0);
+        Assert.Equal("fruitcake", r4.K(0).Item1);
     }
 
     [Fact]

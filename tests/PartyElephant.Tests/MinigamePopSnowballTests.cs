@@ -228,7 +228,7 @@ public class MinigamePopSnowballTests(ITestOutputHelper output)
         double holdSecs = holdTicks / 60.0;
         _out.WriteLine($"seed {seed}: {m.Ticks / 60.0:F0} s, {uses} item uses ({throws} throws, {back} backward, {snowHits} snowball pops), " +
             $"held {holdSecs:F0} kart-seconds = one use per {holdSecs / Math.Max(1, uses):F1} s held");
-        Assert.True(uses >= 35, $"only {uses} item uses in an 8-bot match");
+        Assert.True(uses >= 30, $"only {uses} item uses in an 8-bot match");   // a kart with both slots full breaks the boxes it drives through (denying the karts behind), so a little fewer
         Assert.True(holdSecs / uses <= 10.0, $"one use per {holdSecs / uses:F1} s held");
         Assert.True(throws >= 10, $"{throws} throws");   // 2 s boxes: more items, shorter matches (seed 11 ends at 39 s with 11 throws)
         Assert.True(back >= 1, "no backward throw");

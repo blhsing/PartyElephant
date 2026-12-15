@@ -100,14 +100,17 @@ public partial class JinglePop
             for (int i = 0; i < N; i++)
             {
                 var k = _k[i];
-                if (k.State != KS.Alive || k.Roulette[0] > 0 && k.Roulette[1] > 0) continue;
+                if (k.State != KS.Alive) continue;
                 int slot = k.Item[0] < 0 ? 0 : k.Item[1] < 0 ? 1 : -1;
-                if (slot < 0) continue;
                 float dx = k.X - bx, dz = k.Z - bz;
                 if (MathF.Abs(k.Y - box.Y) > 1.8f) continue;
-                // the Magnet pulls boxes from 14 m; otherwise the kart's body must touch the box (a 1.9 m circle round its centre took boxes it only passed)
-                if (k.Magnet > 0 ? dx * dx + dz * dz > 14f * 14f : !KartTouch.Footprint(k.B.Shape, k.X, k.Z, k.Psi, bx, bz, BoxTouchRadius)) continue;
-                PickUp(i, b, slot);
+                // the kart's body must touch the box (a 1.9 m circle round its centre took boxes it only passed); the Magnet pulls boxes from 14 m,
+                // but only into a free slot
+                bool touch = KartTouch.Footprint(k.B.Shape, k.X, k.Z, k.Psi, bx, bz, BoxTouchRadius);
+                bool pull = slot >= 0 && k.Magnet > 0 && dx * dx + dz * dz <= 14f * 14f;
+                if (!touch && !pull) continue;
+                // a box a kart drives through always breaks, as in Rally: with both slots full the kart gets nothing (it never stays standing in the kart)
+                if (slot >= 0) PickUp(i, b, slot); else _boxReady[b] = TickNo + BoxRespawnTicks;
                 break;
             }
         }
