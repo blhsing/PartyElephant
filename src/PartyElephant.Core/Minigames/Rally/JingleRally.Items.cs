@@ -824,7 +824,7 @@ public partial class JingleRally
             float dx = p.X - o.X, dz = p.Z - o.Z;
             if (dx * dx + dz * dz < (o.R + 0.3f) * (o.R + 0.3f)) return true;
         }
-        return false;
+        return ItemHitsProp(p);      // a log, a stone or a present takes the hit (and a push)
     }
 
     /// <summary>The first racing kart within <paramref name="r"/> of the item (not <paramref name="skip"/>), -1 none.</summary>

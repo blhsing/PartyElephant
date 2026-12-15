@@ -139,12 +139,12 @@
     "title": "Pick your kart", "hint": "Choose a colour and a talent on your phone, then tap Ready!", "talents": "Talents",
     "desc": {
       "pop": {
-        "0": "1.6 s turbo; ramming a rival steals a balloon.", "1": "Rivals near you swerve into each other for 2 s.", "2": "Drops an ice patch; only you keep your grip.",
-        "3": "Reels the aimed rival in; contact steals a balloon.", "4": "Puffs soot over rivals within 12 m for 3 s.", "5": "Swap places with the rival you aim at."
+        "0": "1.6 s turbo; ramming a rival steals a balloon.", "1": "Rivals near you swerve into each other for 2 s.", "2": "Drops an ice patch; only you keep your grip.",
+        "3": "Reels the aimed rival in; contact steals a balloon.", "4": "Puffs soot over rivals within 12 m for 3 s.", "5": "Swap places with the rival you aim at."
       },
       "rally": {
-        "0": "1.6 s turbo that shoves aside any kart you hit.", "1": "Rivals near you swerve off their line into each other.", "2": "Leaves an ice patch behind you for 8 s.",
-        "3": "Hooks the kart ahead (60 m): it slows, you slingshot.", "4": "Puffs soot over rivals within 12 m for 3 s.", "5": "Swap places with the kart right ahead, within 30 m."
+        "0": "1.6 s turbo that shoves aside any kart you hit.", "1": "Rivals near you swerve off their line into each other.", "2": "Leaves an ice patch behind you for 8 s.",
+        "3": "Hooks the kart ahead (60 m): it slows, you slingshot.", "4": "Puffs soot over rivals within 12 m for 3 s.", "5": "Swap places with the kart right ahead, within 30 m."
       }
     }
   },

@@ -282,3 +282,5 @@ Placement data only: the road through and around it is ordinary data (sections, 
     matters: a boost on the inside of a corner against the faster outside line, a slow patch that clips the racing line, patches on
     alternating sides, a boost behind a hazard. Bots take each boost and avoid each slow patch (deep snow, mud, slush, jelly) on a
     coin of their own per lap, weighted by skill.
+28. No ghost prop (`RallyLooseProps.Ghosts`, docs/RALLY.md "Loose props"): every trail prop (`RallyTrailProps`) on ground a kart can reach is a collider,
+    a loose body or soft vegetation (reeds), and no loose prop rests inside a fixed solid (trunks, posts, fences, tunnel rock).

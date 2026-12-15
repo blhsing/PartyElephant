@@ -232,7 +232,7 @@ public sealed partial class RallyTrackScene
                 }
             }
         }
-        foreach (var piece in Model.Pieces) BuildTrailProps(piece);
+        BuildTrailProps();
         PlaceObstacles();
         FlushInstances();
     }

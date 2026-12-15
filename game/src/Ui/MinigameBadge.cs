@@ -5,7 +5,8 @@ namespace PartyElephant.Game.Ui;
 
 /// <summary>
 /// Round minigame badge (docs/DESIGN.md §5), drawn in code: Sizzle Cube = steak die on a pan, Glide Academy = paper
-/// glider on sky, Trapdoor Twirl = ring floor with a missing wedge, Bumper Bash = two bumper balls and a star.
+/// glider on sky, Trapdoor Twirl = ring floor with a missing wedge, Bumper Bash = two bumper balls and a star; the kart games
+/// (Jingle Rally, Jingle Pop) show their Blender-rendered medallion (<see cref="Icons3D"/>, badge set).
 /// </summary>
 public partial class MinigameBadge : Control
 {
@@ -16,6 +17,7 @@ public partial class MinigameBadge : Control
         _id = id;
         CustomMinimumSize = new Vector2(size, size);
         MouseFilter = MouseFilterEnum.Ignore;
+        TextureFilter = TextureFilterEnum.LinearWithMipmaps;     // the 3D icons (Icons3D) are drawn well below their 512 px
         SizeFlagsVertical = SizeFlags.ShrinkCenter;
         SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
     }
@@ -26,6 +28,13 @@ public partial class MinigameBadge : Control
     {
         float r = Math.Min(Size.X, Size.Y) / 2;
         var c = Size / 2;
+        // the kart games: the Blender medallion (Icons3D badge set) with the same drop shadow
+        if (_id is "rally" or "pop" && Icons3D.Get("badge", _id) is { } medal)
+        {
+            DrawCircle(c + new Vector2(0, r * 0.06f), r * 0.98f, new Color(new Color("291A40"), 0.25f), true, -1, true);
+            DrawTextureRect(medal, new Rect2(c - new Vector2(r, r), new Vector2(2 * r, 2 * r)), false);
+            return;
+        }
         float u = r / 64f;
         Vector2 P(float x, float y) => c + new Vector2(x, y) * u;
         var bg = Widgets.MinigameColor(_id);

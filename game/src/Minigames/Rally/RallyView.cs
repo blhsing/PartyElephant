@@ -213,6 +213,7 @@ public partial class RallyView : MgView
         bool night = tod == PartyElephant.Core.RallyTimeOfDay.Night;
         _scene = new RallyTrackScene(_model, night, N);
         _world.AddChild(_scene.Root);
+        LooseInit();                 // the loose props at their sim poses (RallyView.Loose.cs)
         _scene.UpdateLanguage();
         _atmos = new RallyAtmosphere(_scene, tod);
         _atmos.Attach(_world);
@@ -327,6 +328,7 @@ public partial class RallyView : MgView
             _cur = f;
             HlRecord(f);
             ItemsRecord(f);            // the items in play and the kart effects (RallyView.Items.cs)
+            LooseRecord(f);            // the loose props (RallyView.Loose.cs)
             _placeOwner.Clear();
             foreach (var k in _list) _placeOwner[k.Place] = k.Id;       // the standings before this frame
             foreach (var rk in f.K)
@@ -349,6 +351,7 @@ public partial class RallyView : MgView
     {
         HlOnEvent(e, f);
         ItemsOnEvent(e, f);
+        LooseOnEvent(e);
         BoostOnEvent(e);
         var k = Find(e.P);
         var up = Vector3.Up;
@@ -367,7 +370,7 @@ public partial class RallyView : MgView
                 if (Near(k.Pos, 70)) Mg.Sfx("bump", -4, 0.9f, 0.1);
                 if (Near(k.Pos, 40)) Shake(Math.Clamp(v / 24f, 0.1f, 0.5f));
                 if (v >= 14) HlFlare(k.Pos + up, 0.7f);
-                if (v >= 14 && (k.Place <= 5 || N <= 12)) Callout(I18n.T("mgScenes.rally.crash", ("a", k.Name)), Mg.Red, k.Seat);
+                if (v >= 14 && (k.Place <= 5 || N <= 12)) Callout(I18n.T("mgScenes.rally.crash", ("a", k.Name)), Mg.Red, k.Seat, Ui.Icons3D.Ref.Event("crash"));
                 break;
             case "gift":
                 if (k is not null && _scene.TakeGift(k.Pos) is { } gc && Near(gc, 90))
@@ -413,7 +416,7 @@ public partial class RallyView : MgView
             case "fell":
                 if (k is null) break;
                 Fx.Puff(k.Pos, 1.4f, 8, Mg.IceLight);
-                if (k.Place <= 5 || N <= 12) Callout(I18n.T("mgScenes.rally.fellOff", ("a", k.Name)), Mg.Tangerine, k.Seat);
+                if (k.Place <= 5 || N <= 12) Callout(I18n.T("mgScenes.rally.fellOff", ("a", k.Name)), Mg.Tangerine, k.Seat, Ui.Icons3D.Ref.Event("fall"));
                 break;
             case "respawn":
                 if (k is not null) Fx.Sparks(k.Pos + up * 0.6f, Mg.Gold, 8, 3f, 0.2f, 0.6f);
@@ -432,7 +435,7 @@ public partial class RallyView : MgView
                     _placeOwner.TryGetValue((int)v, out int victim);
                     var other = Find(victim);
                     if (other is not null && other.Id != k.Id)
-                        Callout(I18n.T("mgScenes.rally.passes", ("a", k.Name), ("b", other.Name)), v == 1 ? Mg.Gold : Mg.Cream, k.Seat);
+                        Callout(I18n.T("mgScenes.rally.passes", ("a", k.Name), ("b", other.Name)), v == 1 ? Mg.Gold : Mg.Cream, k.Seat, Ui.Icons3D.Ref.Event(v == 1 ? "leadChange" : "overtake"));
                 }
                 break;
             case "finish":
@@ -440,7 +443,7 @@ public partial class RallyView : MgView
                 if (k is null) break;
                 if (v <= 3 || N <= 8)
                 {
-                    Callout(I18n.T("mgScenes.rally.finishPlace", ("a", k.Name), ("n", (int)v)), v == 1 ? Mg.Gold : Mg.Pine, k.Seat);
+                    Callout(I18n.T("mgScenes.rally.finishPlace", ("a", k.Name), ("n", (int)v)), v == 1 ? Mg.Gold : Mg.Pine, k.Seat, Ui.Icons3D.Ref.Event("finish"));
                     if (_scene is not null) Fx.Confetti(_scene.StartPos + new Vector3(0, 4, 0), v == 1 ? 44 : 20, 6.5f, 0.7f);
                     Mg.Sfx(v == 1 ? "cheer_big" : "cheer_small", -4, 1f, 0.5);
                 }
@@ -467,7 +470,7 @@ public partial class RallyView : MgView
         }
     }
 
-    private void Callout(string text, Color c, int seat = -1) { if (!Practice) _hud.Call(text, c, seat); }
+    private void Callout(string text, Color c, int seat = -1, Ui.Icons3D.Ref? icon = null) { if (!Practice) _hud.Call(text, c, seat, icon); }
 
     private static Color TierColor(int tier) => tier switch { 1 => Mg.Ice, 2 => Mg.Gold, _ => Mg.Red.Lightened(0.1f) };
 
@@ -496,6 +499,7 @@ public partial class RallyView : MgView
         _scene.SetCritterKnocks(f.Cr, f.T / 60f);
         _scene.UpdateElements((float)(Clock.RenderTick / 60.0));
         CritterReactionFx();
+        LooseDraw();
         UpdateLamps(f);
         var order = _list.OrderBy(k => k.Place).ToList();
 
@@ -515,6 +519,7 @@ public partial class RallyView : MgView
         CritterShotsUpdate();
         KnockShotsUpdate();
         SpotsUpdate(started);
+        LooseShotsUpdate(started);        // dev: --rally-propshots (RallyView.Loose.cs)
         DuskUpdate(dt);
         CarShotsUpdate(started);
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);

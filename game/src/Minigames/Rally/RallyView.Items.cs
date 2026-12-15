@@ -450,7 +450,7 @@ public partial class RallyView
         string itemName = c.Item >= 0 && c.Item < RallyItems.Names.Length ? I18n.T("mgScenes.rally.item." + RallyItems.Names[c.Item]) : "";
         var text = I18n.T("mgScenes.rally.items." + c.Key, ("a", NameOf(c.A)), ("b", NameOf(c.B)), ("item", itemName));
         var col = c.Tone switch { RallyItemTone.Bad => Mg.Red, RallyItemTone.Good => Mg.Pine, RallyItemTone.Gold => Mg.Gold, _ => Mg.Grape.Lightened(0.35f) };
-        Callout(text, col, Find(c.A)?.Seat ?? k.Seat);
+        Callout(text, col, Find(c.A)?.Seat ?? k.Seat, c.Item >= 0 && c.Item < RallyItems.Names.Length ? new Ui.Icons3D.Ref("rally", RallyItems.Names[c.Item]) : null);
     }
 
     /// <summary>The highlight for an item event (called from <see cref="HlOnEvent"/>).</summary>

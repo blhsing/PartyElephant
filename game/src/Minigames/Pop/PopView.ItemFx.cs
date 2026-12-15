@@ -57,17 +57,17 @@ public partial class PopView
 
     // ------------------------------------------------------------------ use labels
 
-    private sealed class UseTag { public int Kart; public string Text = ""; public Color Col; public int Talent = -1; public double At; }
+    private sealed class UseTag { public int Kart; public string Text = ""; public Color Col; public int Talent = -1, Item = -1; public double At; }
     private readonly List<UseTag> _useTags = new();
     private readonly Dictionary<(int Kart, int Item), double> _useTagAt = new();
     private PopUseTags? _useB;
     private readonly List<PopUseTags> _useCells = new();
     private const double UseTagLife = 1.5;
 
-    private void UseTagAdd(K k, string text, Color col, int talent)
+    private void UseTagAdd(K k, string text, Color col, int talent, int item = -1)
     {
         _useTags.RemoveAll(u => u.Kart == k.Id);
-        _useTags.Add(new UseTag { Kart = k.Id, Text = text, Col = col, Talent = talent, At = Age });
+        _useTags.Add(new UseTag { Kart = k.Id, Text = text, Col = col, Talent = talent, Item = item, At = Age });
         if (_useTags.Count > 8) _useTags.RemoveAt(0);
     }
 
@@ -123,7 +123,7 @@ public partial class PopView
                         if (vp.X > 0) p *= ctl.Size / vp;
                         p.Y -= TagLift + 40f;   // about where the tag top would be
                     }
-                    ctl.Items.Add(new PopUseTags.Item(p, u.Text, u.Col, u.Talent, (float)(Age - u.At), (float)UseTagLife));
+                    ctl.Items.Add(new PopUseTags.Item(p, u.Text, u.Col, u.Talent, (float)(Age - u.At), (float)UseTagLife, u.Item));
                 }
             }
             if (ctl.Items.Count > 0 && ctl.GetIndex() < ctl.GetParent().GetChildCount() - 1) ctl.MoveToFront();   // over tags made later
@@ -185,7 +185,7 @@ public partial class PopView
         {
             // a multi-charge item (Triple Snowball, Triple Cocoa, Snow Cannon) is labelled once, not on every press
             if (!_useTagAt.TryGetValue((k.Id, item), out double at) || Age - at > 4.0 || JinglePop.ItemCharges(item) == 1)
-                UseTagAdd(k, I18n.T("mgScenes.pop.item." + item), ItemTint(item), -1);
+                UseTagAdd(k, I18n.T("mgScenes.pop.item." + item), ItemTint(item), -1, item);
             _useTagAt[(k.Id, item)] = Age;
         }
         if (!Near(k.Pos, 90)) return;
@@ -537,7 +537,8 @@ public partial class PopView
 /// its name (and the talent's disc for a talent), an ink rim and a pointer down to the kart; it pops in with an overshoot, rises and fades.</summary>
 public partial class PopUseTags : Control
 {
-    public readonly record struct Item(Vector2 At, string Text, Color Col, int Talent, float Age, float Life);
+    public PopUseTags() { TextureFilter = TextureFilterEnum.LinearWithMipmaps; }     // the 3D item icons (Icons3D)
+    public readonly record struct Item(Vector2 At, string Text, Color Col, int Talent, float Age, float Life, int PopItem = -1);
     public readonly List<Item> Items = new();
     public float FontSize = 28;
     /// <summary>Labels were drawn last time (one more redraw clears them).</summary>
@@ -554,7 +555,7 @@ public partial class PopUseTags : Control
             float alpha = Mathf.Clamp((it.Life - it.Age) / 0.35f, 0f, 1f);
             if (alpha <= 0.01f || pop <= 0.01f) continue;
             var ts = font.GetStringSize(it.Text, HorizontalAlignment.Left, -1, fs);
-            float h = fs * 1.45f, icon = it.Talent >= 0 ? h * 0.92f : 0f, pad = fs * 0.5f;
+            float h = fs * 1.45f, icon = it.Talent >= 0 || it.PopItem >= 0 ? h * 0.92f : 0f, pad = fs * 0.5f;
             float w = ts.X + pad * 2 + (icon > 0 ? icon * 0.8f : 0f);
             var centre = it.At + new Vector2(0, -h * 0.5f - 10f - it.Age * 14f);
             DrawSetTransform(centre, 0f, Vector2.One * pop);
@@ -574,7 +575,8 @@ public partial class PopUseTags : Control
             float x = -w / 2 + pad;
             if (icon > 0)
             {
-                Ui.TalentArt.Disc(this, it.Talent, new Vector2(-w / 2 + icon * 0.42f, 0), icon * 0.58f, alpha);
+                if (it.Talent >= 0) Ui.TalentArt.Disc(this, it.Talent, new Vector2(-w / 2 + icon * 0.42f, 0), icon * 0.58f, alpha);
+                else if (it.PopItem < PopItems.Names.Length) Ui.Icons3D.Draw(this, "pop", PopItems.Names[it.PopItem], new Vector2(-w / 2 + icon * 0.42f, -h * 0.04f), icon * 1.3f, alpha);      // the 3D item pops out of the sticker
                 x += icon * 0.8f - pad * 0.4f;
             }
             bool light = it.Col.Luminance > 0.62f;

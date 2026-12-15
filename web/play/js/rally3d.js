@@ -144,6 +144,14 @@ function addObstacles(g, main, detail) {
         g.box([0.25, h * 1.02, s * 1.02], at(h / 2), col(PAL.white), [0, -o.yaw / DEG, 0]);
         break;
       }
+      case 11:                                            // a split-rail fence bay (five circles along it): a split post at each, the rails from the middle one
+        g.cyl(0.07, 0.08, 1.2, at(0.6), col(PAL.trunk), 6);
+        if (o.variant === 2) for (const y of [0.45, 0.88]) g.box([4.4, 0.11, 0.11], at(y), col(PAL.trunk), [0, o.yaw / DEG, 0]);
+        break;
+      case 12:                                            // a trail marker pole with its orange diamond
+        g.cyl(0.05, 0.06, h, at(h / 2), col(PAL.trunk), 6);
+        g.box([0.32, 0.32, 0.03], at(h * 0.76), col(PAL.gold), [0, o.yaw / DEG, 45]);
+        break;
       case 10:                                            // the hub post of a blade or a swinging arm (the collider)
         g.cyl(o.r - 0.15, o.r + 0.1, 1.5, at(0.75), col(PAL.dark), seg);
         g.cyl(o.r, o.r, 0.3, at(1.5), col(PAL.gold), seg);
@@ -447,6 +455,15 @@ export function createRally3D(opts) {
   buildStatic();
   for (const [name, fn] of Object.entries(ELEMENT_MESHES)) meshes.el[name] = geoMesh(gl, fn(new Geo()));
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(geoMesh(gl, buildKartGeo(i)));
+  // the loose props (rallyloose.js; JingleRally.Props.cs): a fallen log along X about its trunk's axis (the art's axis is 0.3 m up), a cluster of
+  // field stones, a wrapped present 1 m tall (scaled by its height)
+  meshes.loose = [
+    geoMesh(gl, new Geo().cyl(0.34, 0.34, 4.2, [0.1, 0, 0], col(PAL.trunk), 10, [0, 0, 90]).cyl(0.62, 0.62, 0.22, [-2.05, 0, 0], col(shade(PAL.trunk, 0.7)), 10, [0, 0, 90])
+      .box([3.6, 0.09, 0.3], [0.2, 0.33, 0], col(PAL.snow))),
+    geoMesh(gl, new Geo().sphere(0.5, [-0.42, 0.12, -0.08], col(hex('8A8C94')), [1, 0.75, 1], 8).sphere(0.38, [0.36, 0.1, -0.06], col(hex('6F7A6A')), [1, 0.8, 1], 8)
+      .sphere(0.3, [0.05, 0.08, 0.42], col(hex('9A9AA2')), [1, 0.7, 1], 8)),
+    geoMesh(gl, new Geo().box([1.2, 1, 1.2], [0, 0.5, 0], col(PAL.red)).box([0.2, 1.02, 1.22], [0, 0.5, 0], col(PAL.gold)).box([1.22, 1.02, 0.2], [0, 0.5, 0], col(PAL.gold))),
+  ];
   meshes.box = geoMesh(gl, new Geo().box([1.3, 1.3, 1.3], [0, 0, 0], col(PAL.red)).box([0.28, 1.34, 1.34], [0, 0, 0], col(PAL.gold)).box([1.34, 1.34, 0.28], [0, 0, 0], col(PAL.gold)));
   meshes.wheel = geoMesh(gl, buildWheelGeo());
   meshes.sleigh = geoMesh(gl, buildSleighGeo()); meshes.pair = geoMesh(gl, buildDeerPairGeo()); meshes.rudolph = geoMesh(gl, buildRudolphGeo()); meshes.strap = geoMesh(gl, buildStrapGeo()); meshes.gift = geoMesh(gl, buildGiftGeo()); meshes.chute = geoMesh(gl, buildChuteGeo());
@@ -668,6 +685,17 @@ export function createRally3D(opts) {
         const h = 0.46 * sc;            // the light cube is 1.3 m, centred: scaled to the GLB's 0.92 m and lifted onto the road
         drawAt(meshes.box, [base[0] + n[0] * h, base[1] + n[1] * h, base[2] + n[2] * h], ang.yaw, ang.pitch, 0.7 * sc, neutral, 0, 1, ang.roll);
       }
+    }
+
+    // the loose props where the server has them (rallyloose.js, eased between views as the TV does)
+    const loose = model.loose;
+    if (loose) for (let i = 0; i < loose.items.length; i++) {
+      const it = loose.items[i];
+      if (Math.abs(it.x - me.x) > 150 || Math.abs(it.z - me.z) > 150) continue;
+      const p = loose.drawPose(i, state.t * 1000);
+      if (cull && !sphereVisible(cull, p.x, p.y + 0.5, p.z, it.bound + 0.5)) continue;
+      if (it.kind === 0) drawAt(meshes.loose[0], [p.x, p.y + 0.3 * it.scale, p.z], -p.yaw, p.roll, it.scale, neutral);
+      else drawAt(meshes.loose[it.kind === 1 ? 1 : 2], [p.x, p.y, p.z], -p.yaw, 0, it.scale, neutral);
     }
 
     // Santa's sleigh and the presents he drops (santa.js, at the server tick of the shown kart)

@@ -24,6 +24,7 @@ public class RallyObstacleTests(ITestOutputHelper output)
         foreach (var o in obs)
         {
             if (o.Kind is RallyObstacleKind.LandmarkTrunk or RallyObstacleKind.ElementPost) continue;      // a landmark's trunk, an arm's hub post: placed by those
+            if (o.Kind is RallyObstacleKind.TrailFence or RallyObstacleKind.TrailMarker) continue;        // a trail's own fence and marker poles line its edge (RallyTrailProps; RallyLoosePropTests)
             Assert.InRange(o.R, 0.25f, 1.4f);
             Assert.True(o.Top > o.Y + 0.3f, $"{o.Kind} collider {o.Top - o.Y:F2} m tall");
             if (o.Kind is RallyObstacleKind.Fir or RallyObstacleKind.SmallFir or RallyObstacleKind.CandyCane) Assert.InRange(o.R, 0.3f, 0.6f);
@@ -47,7 +48,7 @@ public class RallyObstacleTests(ITestOutputHelper output)
             foreach (var b in p.Data.ItemBoxes) { float s = p.SAtU(b.U); var q = p.PositionAt(s, b.Lateral * p.PositionAt(s, 0).Half); spots.Add((q.X, q.Z)); }
         }
         foreach (var (x, z) in spots)
-            foreach (var o in obs) minSpot = MathF.Min(minSpot, MathF.Sqrt((x - o.X) * (x - o.X) + (z - o.Z) * (z - o.Z)) - o.R);
+            foreach (var o in obs.Where(o => o.Kind is not (RallyObstacleKind.TrailFence or RallyObstacleKind.TrailMarker))) minSpot = MathF.Min(minSpot, MathF.Sqrt((x - o.X) * (x - o.X) + (z - o.Z) * (z - o.Z)) - o.R);
         _out.WriteLine($"{id}{(mirrored ? " mirrored" : "")}: {obs.Length} props ({string.Join(", ", obs.GroupBy(o => o.Kind).Select(g => $"{g.Key} {g.Count()}"))}); " +
                        $"closest to a road edge {minEdge:F2} m, to the racing line {minLine:F2} m, to a grid slot, respawn or item box {minSpot:F2} m, to a trail's edge {minTrail:F2} m");
         Assert.True(minEdge >= 1.5f, "beside the road, never on it");

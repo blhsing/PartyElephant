@@ -230,7 +230,7 @@ public partial class RallyView
                     case 4: Fx.Puff(k.Pos + up * 1.0f, 2.2f, 9, SootGrey); break;
                 }
                 if (!Practice && (k.Place <= 3 || N <= 6) && tal is not (3 or 5))      // tow and switch get their own lines when they connect
-                    Callout(I18n.T("mgScenes.rally.talentUse", ("a", k.Name), ("talent", Ui.TalentArt.Name(tal))), Ui.TalentArt.ColorOf(tal), k.Seat);
+                    Callout(I18n.T("mgScenes.rally.talentUse", ("a", k.Name), ("talent", Ui.TalentArt.Name(tal))), Ui.TalentArt.ColorOf(tal), k.Seat, Ui.Icons3D.Ref.Talent(tal));
                 return true;
             case "tow":
                 if (k is null) return true;
@@ -238,14 +238,14 @@ public partial class RallyView
                 if (_tethers.TryGetValue(k.Id, out var tt)) tt.Rope.Shoot(Age);
                 if (q is not null) Fx.Sparks(q.Pos + up * 0.9f, Mg.Gold, 8, 3f, 0.18f, 0.4f);
                 if (Near(k.Pos, 70)) Mg.Sfx("trapdoor_clunk", -6, 1.15f, 0.15);
-                if (q is not null && (k.Place <= 3 || q.Place <= 3 || N <= 6)) Callout(I18n.T("mgScenes.rally.tow", ("a", k.Name), ("b", q.Name)), Mg.Gold, k.Seat);
+                if (q is not null && (k.Place <= 3 || q.Place <= 3 || N <= 6)) Callout(I18n.T("mgScenes.rally.tow", ("a", k.Name), ("b", q.Name)), Mg.Gold, k.Seat, Ui.Icons3D.Ref.Talent(3));
                 return true;
             case "switch":
                 if (k is null || q is null) return true;
                 Fx.Sparks(k.Pos + up * 0.9f, Mg.Gold, 14, 4f, 0.22f, 0.5f); Fx.Sparks(q.Pos + up * 0.9f, Mg.Gold, 14, 4f, 0.22f, 0.5f);
                 Fx.Puff(k.Pos + up * 0.6f, 1f, 5, new Color("FFF4D0")); Fx.Puff(q.Pos + up * 0.6f, 1f, 5, new Color("FFF4D0"));
                 if (Near(k.Pos, 80) || Near(q.Pos, 80)) Mg.Sfx("steal_whoosh", -5, 0.8f, 0.2);
-                if (k.Place <= 3 || q.Place <= 3 || N <= 6) Callout(I18n.T("mgScenes.rally.switch", ("a", k.Name), ("b", q.Name)), Mg.Gold, k.Seat);
+                if (k.Place <= 3 || q.Place <= 3 || N <= 6) Callout(I18n.T("mgScenes.rally.switch", ("a", k.Name), ("b", q.Name)), Mg.Gold, k.Seat, Ui.Icons3D.Ref.Talent(5));
                 return true;
             case "shove":
                 // Sugar Rush: P was shoved aside by Q; V = the closing speed

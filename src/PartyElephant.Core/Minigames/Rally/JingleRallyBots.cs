@@ -203,9 +203,10 @@ public partial class JingleRally
     /// Null when the way is clear.</summary>
     private (float Steer, bool Close)? TrunkAhead(Kart k, float speed, float ax, float az)
     {
-        if (_obs.Items.Length == 0) return null;
+        if (_obs.Items.Length == 0 && _lb.Length == 0) return null;
         float look = Math.Clamp(3f + speed * 0.75f, 5f, 18f), halfW = k.B.Shape.HalfWidth + 0.7f;
-        float best = float.MaxValue; int hit = -1; float hx = 0f, hz = 0f, hLat = 0f;
+        float best = float.MaxValue; int hit = -1; float hx = 0f, hz = 0f, hLat = 0f, hX = 0f, hZ = 0f, hR = 0f;
+        Span<(float X, float Z, float R, float Y, float Top, int Id)> loose = stackalloc (float, float, float, float, float, int)[24];
         for (int ray = 0; ray < 2; ray++)
         {
             float rx0, rz0;
@@ -224,18 +225,27 @@ public partial class JingleRally
                     if (k.Y < o.Y - RallyObstacles.BelowReach || k.Y > o.Top) continue;
                     float ox = o.X - k.X, oz = o.Z - k.Z, along = ox * dx + oz * dz, lat = ox * -dz + oz * dx;
                     if (along < -0.5f || along > reach + o.R || MathF.Abs(lat) > o.R + halfW || along >= best) continue;
-                    best = along; hit = n; hx = dx; hz = dz; hLat = lat;
+                    best = along; hit = n; hx = dx; hz = dz; hLat = lat; hX = o.X; hZ = o.Z; hR = o.R;
+                }
+                // the loose props (logs, stones, presents) where they lie now: steered round the same way
+                int nl = LooseCircles(k.X + dx * t, k.Z + dz * t, loose);
+                for (int c = 0; c < nl; c++)
+                {
+                    var o = loose[c];
+                    if (k.Y < o.Y - 1f || k.Y > o.Top) continue;
+                    float ox = o.X - k.X, oz = o.Z - k.Z, along = ox * dx + oz * dz, lat = ox * -dz + oz * dx;
+                    if (along < -0.5f || along > reach + o.R || MathF.Abs(lat) > o.R + halfW || along >= best) continue;
+                    best = along; hit = o.Id; hx = dx; hz = dz; hLat = lat; hX = o.X; hZ = o.Z; hR = o.R;
                 }
             }
         }
         if (hit < 0) { k.BotAvoid = -1; return null; }
-        var ob = _obs.Items[hit];
         // pass beside it, on the side of the line towards the aim point (the lateral offset of the trunk says which side is shorter); the side is kept
         // while the same trunk is in the way, so the bot does not dither
         float side = hit == k.BotAvoid ? k.BotAvoidSide : MathF.Abs(hLat) > 0.15f ? -MathF.Sign(hLat) : 1f;
         k.BotAvoid = hit; k.BotAvoidSide = side;
-        float clear = ob.R + halfW + 0.6f;
-        float px = ob.X + -hz * side * clear, pz = ob.Z + hx * side * clear;
+        float clear = hR + halfW + 0.6f;
+        float px = hX + -hz * side * clear, pz = hZ + hx * side * clear;
         float err = RallyTrackModel.Wrap(MathF.Atan2(px - k.X, -(pz - k.Z)) - k.Psi);
         return (Math.Clamp(err * 3f, -1f, 1f), best < MathF.Max(4f, speed * 0.35f));
     }
