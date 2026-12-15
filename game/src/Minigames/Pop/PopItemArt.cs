@@ -50,6 +50,27 @@ public static class PopItemArt
         return piv;
     }
 
+    /// <summary>Eases a near-perfect mirror metal off (the arena's sky gives little to reflect, so full metal at low roughness renders black: the
+    /// close-up check of the mirror star and the cannon ball): per-surface copies with metallic at most <paramref name="maxMetal"/>, roughness at
+    /// least <paramref name="minRough"/>, and optionally a glint of the surface's own texture as emission.</summary>
+    public static void Unmirror(MeshInstance3D mi, float maxMetal, float minRough, Color? glint = null, float glintEnergy = 0f)
+    {
+        if (mi.Mesh is not { } mesh) return;
+        for (int s = 0; s < mesh.GetSurfaceCount(); s++)
+        {
+            if (mesh.SurfaceGetMaterial(s) is not BaseMaterial3D src || src.Metallic <= maxMetal && src.Roughness >= minRough && glint is null) continue;
+            var m = (BaseMaterial3D)src.Duplicate();
+            m.Metallic = Math.Min(m.Metallic, maxMetal);
+            m.Roughness = Math.Max(m.Roughness, minRough);
+            if (glint is { } g)
+            {
+                m.EmissionEnabled = true; m.Emission = g; m.EmissionEnergyMultiplier = glintEnergy;
+                if (m.AlbedoTexture is { } tex) { m.EmissionTexture = tex; m.EmissionOperator = BaseMaterial3D.EmissionOperatorEnum.Multiply; }
+            }
+            mi.SetSurfaceOverrideMaterial(s, m);
+        }
+    }
+
     /// <summary>The model's bounds in the turned (scene) space.</summary>
     public static Aabb Bounds(string stem) => GlbProp.Load(stem) is { } g ? new Transform3D(Turn, Vector3.Zero) * g.Bounds : new Aabb();
 

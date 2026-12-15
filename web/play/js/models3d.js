@@ -82,7 +82,7 @@ export const MODEL_SPECS = {
   // models at their own size (metres, the front along glTF +Z); bottom-anchored ones stand on the origin, the rest are centred on it. pop3d.js draws
   // its light mesh while one loads or on the light level
   ...Object.fromEntries(Object.entries({ popSnowball: 'pop_snowball', popRobin: 'pop_robin', popFruitcake: 'pop_fruitcake', popCracker: 'pop_firecracker',
-    popCannon: 'pop_cannonball', popStar: 'pop_mirror_star', popHeart: 'pop_heart', popMistletoe: 'pop_mistletoe', popKey: 'pop_windup_key' })
+    popCannon: 'pop_cannonball', popStar: 'pop_mirror_star', popHeart: 'pop_heart', popMistletoe: 'pop_mistletoe', popKey: 'pop_windup_key', popHook: 'pop_tow_hook' })
     .map(([k, f]) => [k, { url: DIR(f + '.glb'), anchor: 'center', yaw: Math.PI }])),
   ...Object.fromEntries(Object.entries({ popBomb: 'pop_present_bomb', popJack: 'pop_jack_box', popHolly: 'pop_holly_wreath', popCap: 'pop_bauble_cap' })
     .map(([k, f]) => [k, { url: DIR(f + '.glb'), anchor: 'bottom', yaw: Math.PI }])),

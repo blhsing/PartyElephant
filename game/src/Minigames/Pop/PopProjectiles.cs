@@ -276,7 +276,11 @@ public sealed partial class PopProjectileLayer : Node3D
                 return true;
             }
             case 7:
-                return PopItemArt.Whole(n, "pop_cannonball", _layer, true) is not null;
+            {
+                if (PopItemArt.Whole(n, "pop_cannonball", _layer, true) is not { } mi) return false;
+                PopItemArt.Unmirror(mi, 0.6f, 0.32f);   // forged iron, not a black mirror (close-up check)
+                return true;
+            }
             case 9:
             {
                 // the Ice Rink: astra's clear-ice shader on a 16 m quad (its outline mask averages the sim's 7.5 m), Pop's own (the shared

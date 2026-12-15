@@ -815,7 +815,13 @@ public sealed class PopKartRig
 
     private MeshInstance3D MakeStar()
     {
-        if (ArtPiece("pop_mirror_star", "MirrorStar", 1f) is { } art) return art;
+        if (ArtPiece("pop_mirror_star", "MirrorStar", 1f) is { } art)
+        {
+            // astra's star is a near-perfect mirror: with little sky to reflect it rendered black (close-up check). Eased to polished silver
+            // with a cool glint of its own silvered maps, as the old star's emission
+            PopItemArt.Unmirror(art, 0.55f, 0.18f, new Color("BFD8FF"), 0.55f);
+            return art;
+        }
         var m = new MgMesh();
         m.Star(0.5f, 0.22f, 0.12f, Vector3.Zero, new Color("EAF2FA"), 5);      // upright (it spins about Y): lying flat it was a sliver from the chase cameras
         var mat = (StandardMaterial3D)Shared("mirrorStar", () => new StandardMaterial3D { VertexColorUseAsAlbedo = true, Metallic = 1f, Roughness = 0.08f, EmissionEnabled = true, Emission = new Color("9FD6FF"), EmissionEnergyMultiplier = 0.9f });
