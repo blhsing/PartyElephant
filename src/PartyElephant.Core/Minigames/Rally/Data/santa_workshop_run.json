@@ -4235,7 +4235,7 @@
       "latMax": -0.65,
       "values": {
         "radius": 1.2,
-        "respawn": 6
+        "respawn": 1
       }
     },
     {
@@ -4246,7 +4246,7 @@
       "latMax": 0.63,
       "values": {
         "radius": 1.1,
-        "respawn": 7
+        "respawn": 1
       }
     },
     {
@@ -4381,7 +4381,7 @@
       "latMax": -0.69,
       "values": {
         "radius": 1.2,
-        "respawn": 6
+        "respawn": 1
       },
       "route": "sugar"
     },

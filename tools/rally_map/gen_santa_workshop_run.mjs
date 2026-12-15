@@ -234,8 +234,8 @@ el('trapdoor','thinIce',88.45,{period:5,open:.16,warn:1.1,phase:.42},-1,-.59,88.
 el('swingArm','mitten',92.35,{length:5.4,amp:1.55,baseAngle:Math.PI/2,period:4.8,thick:.85,phase:.14},-1,-1)
 t.ramps.push({u0:94,u1:95,pitch:.28})
 t.gaps.push({u0:95,u1:96})
-el('giftBox','bonbon',101.3,{radius:1.2,respawn:6},-.65,-.65)
-el('giftBox','truffle',111.8,{radius:1.1,respawn:7},.63,.63)
+el('giftBox','bonbon',101.3,{radius:1.2,respawn:1},-.65,-.65)
+el('giftBox','truffle',111.8,{radius:1.1,respawn:1},.63,.63)
 // Critter Country gates, respawns and boxes are placed by distance along the extension (every 150 to 200 m), so they follow the layout.
 const extGates=[],extResp=[],extBoxes=[]
 for(let d=40;d<EXTW.d-30;d+=170)extGates.push(Math.round(ud(d)*100)/100)
@@ -339,7 +339,7 @@ const alley=fork('sugar','Sugar Snow Alley','糖雪小巷','alley','SUGAR • HI
  ['tunnelPortal',B,0,8],['lanterns',R,7,8],['rocks',L,0,10]],7,'cool','dirt')
 zone('snow',2.2,4.7,-1,-.65,alley)
 zone('jelly',4.3,5.1,-1,-.66,alley)
-el('giftBox','toffee',3.6,{radius:1.2,respawn:6},-.69,-.69,undefined,alley.id)
+el('giftBox','toffee',3.6,{radius:1.2,respawn:1},-.69,-.69,undefined,alley.id)
 
 // The wind carries loose snow along the ice chute and through the narrow pass.
 el('conveyor','flurry',5.25,{speed:8},-1,1,8,floe.id,'Tailwind off the lake, drawn with spindrift.')

@@ -46,6 +46,53 @@ public class RallySantaLayoutTests
         }
     }
 
+    [Fact]
+    public void A_gift_box_is_back_one_second_after_a_kart_opens_it()
+    {
+        Assert.Equal(1f, JingleRally.GiftRespawnSeconds);
+        var gifts = Santa.Elements.Where(e => e.Kind == "giftBox").ToArray();
+        Assert.NotEmpty(gifts);
+        Assert.All(gifts, e => Assert.Equal(1f, e.V("respawn", JingleRally.GiftRespawnSeconds)));
+
+        // two karts that pass through each other (ghosts): A opens the box, B comes through at once (nothing) and again a second later (back)
+        var g = new JingleRally { Options = new RallyOptions { Track = Santa, Laps = 3, GhostSeconds = 1000f, Santa = false, NoObstacles = true, Items = false, NoTalents = true } };
+        var players = MinigameSimTests.MakePlayers(2);
+        g.Start(players, 7, false);
+        int a = players[0].PlayerId, b = players[1].PlayerId;
+        var m = g.Model;
+        var gift = m.Elements.First(e => e.Data.Id == "bonbon");
+        float rel = m.RelToStart(gift.S0), d = gift.LatMid * gift.Half;
+        var seen = new HashSet<(int, string, int)>();
+        int opened = -1;
+        int Opens(int ticks, int who, float gasA = 1f)
+        {
+            int n = 0;
+            for (int t = 0; t < ticks; t++)
+            {
+                g.Tick(new Dictionary<int, PlayerInput> { [a] = new(0f, 0f, gasA > 0f ? Buttons.A : Buttons.None, 0f, 0f, 0f, t), [b] = new(0f, 0f, Buttons.A, 0f, 0f, 0f, t) });
+                foreach (var e in ((RallyFrame)g.Snapshot()).Ev) if (e.K == "gift" && seen.Add((e.T, e.K, e.P)) && e.P == who) { n++; opened = g.TickNo; }
+            }
+            return n;
+        }
+        g.DebugPlace(b, rel - 300f, 0f, 0f);
+        g.DebugPlace(a, rel - 4f, d, 12f);
+        Assert.Equal(1, Opens(30, a));                                // A opens it (within half a second)
+        int first = opened;
+        g.DebugPlace(a, rel + 300f, 0f, 0f);
+        g.DebugPlace(b, rel - 4f, d, 12f);
+        Assert.Equal(0, Opens(25, b));                                // B through it at once: still gone
+        Opens(Math.Max(0, first + SimBase.Hz - g.TickNo), b);        // a second after A opened it
+        g.DebugPlace(b, rel - 4f, d, 12f);
+        Assert.Equal(1, Opens(30, b));                                // back for B
+        Assert.InRange(opened - first, SimBase.Hz, SimBase.Hz + 30);
+
+        // a kart left standing on a box (spun out, taped) is not surprised again every second: 2 s between its gifts
+        g.DebugPlace(b, rel + 300f, 0f, 0f);
+        Opens(SimBase.Hz, a);
+        g.DebugPlace(a, rel, d, 0f);
+        Assert.InRange(Opens(3 * SimBase.Hz, a, 0f), 1, 2);
+    }
+
     [Theory]
     [InlineData(BotSkill.Easy)]
     [InlineData(BotSkill.Expert)]

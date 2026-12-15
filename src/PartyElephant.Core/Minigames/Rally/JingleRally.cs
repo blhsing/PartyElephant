@@ -203,7 +203,7 @@ public partial class JingleRally : SimBase, IKartGround
         public RallySurface Surface;
         /// <summary>The road piece the kart is on (the main loop or a shortcut); <see cref="Seg"/>, <see cref="Tp"/> and <see cref="PrevS"/> belong to it.</summary>
         public RallyTrackModel M = null!, ToM = null!;
-        public int HazardCd, StickyTicks, PadCd, RingCd, GiftCount;
+        public int HazardCd, StickyTicks, PadCd, RingCd, GiftCount, GiftCd;
         public SpeedStrips.Effect Strip;
         public float TrickCharge;
         public bool RoofBumped;
@@ -469,6 +469,7 @@ public partial class JingleRally : SimBase, IKartGround
         if (k.BoostTicks > 0) { k.BoostTicks--; if (k.BoostTicks == 0) k.BoostStr = 0; }
         if (k.SpinTicks > 0) k.SpinTicks--;
         if (k.HazardCd > 0) k.HazardCd--;
+        if (k.GiftCd > 0) k.GiftCd--;
         if (k.PadCd > 0) k.PadCd--;
         if (k.RingCd > 0) k.RingCd--;
         if (k.StickyTicks > 0) k.StickyTicks--;

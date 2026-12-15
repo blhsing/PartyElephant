@@ -88,7 +88,7 @@ The gingerbread windmill beside the workshop yard (landmark) turns its sails but
 | Main | 76.8–77, 77–78, 78.05 | Full-width pad throws the kart up at 16 m/s. The cleft opens immediately. One central ring hangs 8 m above the far terrace. |
 | Main | 88.45–88.77 | Cracking outer ice on the left. Blue fissures warn 1.1 s before the pan opens for 0.8 s of its 5 s cycle. |
 | Main | 92.35, 94–95, 95–96 | The 5.4 m mitten sweeps from the left every 4.8 s. A 0.28 rad belt lip launches through the gap to a 2 m lower drift. |
-| Main | 101.3, 111.8 | Two surprise gifts, left then right. A boost, spin or sticky tape can change the exit. |
+| Main | 101.3, 111.8 | Two surprise gifts, left then right. A boost, spin or sticky tape can change the exit. Each is back 1 s after a kart opens it, so the karts close behind get theirs too (a kart that opened one opens no other for 2 s). |
 | Silver Veil | 6.4, 6–10 | The shard falls near the right side. A gust carries karts along at an extra 11 m/s. A late correction puts the kart into spray. |
 | Floe Hop | 2.2–3, 3–4, 5.25–8 | A 0.31 rad lip clears a 13.7 m gap. Missing costs a recovery and run-up. A gust adds 8 m/s on the far ice. |
 | Sugar Snow Alley | 0–8, 3.6 | A following wind adds 11.6 m/s. The left-hand gift can spin or tape the kart before the jelly. Show snow blowing through the tunnel mouth. |
