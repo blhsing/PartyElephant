@@ -1,4 +1,4 @@
-"""Dasher fallback tiles. One fixed scene, three paint controls, no per-tile fit."""
+"""Dasher fallback and six-car roster. One camera scale per set, fixed per-car pose."""
 from math import pi, radians, sin, cos
 import re
 
@@ -14,6 +14,14 @@ V = (-.3677, 1.0333)
 HEIGHT = max((V[1]-V[0])/.86, (U[1]-U[0])/(.90*16/9))
 ELEV = radians(22)
 YAW = radians(54)
+CARS = {
+    "dasher": "car_dasher",
+    "gingersnap": "car_gingersnap",
+    "snowplow": "car_snowplow",
+    "cometsled": "car_comet_sled",
+    "windup": "car_windup",
+    "bigstocking": "car_big_stocking",
+}
 
 
 def palette():
@@ -135,7 +143,7 @@ def contact(car):
         if ob.name.startswith("Wheel_"):
             hubs.append(m.translation.xy)
     if len(hubs)!=4:
-        raise ValueError(f"Expected four Dasher wheels, got {len(hubs)}")
+        raise ValueError(f"Expected four wheels on {car.name}, got {len(hubs)}")
     lo = np.min(np.array(bounds),axis=0)
     hi = np.max(np.array(bounds),axis=0)
     car.location.z = -float(lo[2])
@@ -179,10 +187,10 @@ def contact(car):
     plane.visible_transmission = plane.visible_volume_scatter = False
 
 
-def prepare():
+def prepare(mini=False):
     root = studio.start(pick=True)
     scene = bpy.context.scene
-    scene.render.resolution_x,scene.render.resolution_y = 576,324
+    scene.render.resolution_x,scene.render.resolution_y = (384,216) if mini else (576,324)
     scene.render.use_persistent_data = True
     up = Y*sin(ELEV)+Z*cos(ELEV)
     eye = -Y*cos(ELEV)+Z*sin(ELEV)
@@ -208,26 +216,76 @@ def prepare():
         scene.collection.objects.link(ob)
         ob.location = Vector((-x,z,y))*5
         ob.rotation_euler = (-ob.location).to_track_quat('-Z','Y').to_euler()
-    car = studio.glb("car_dasher",root,Matrix.Rotation(YAW,4,'Z'))
+    return root
+
+
+def controls(car):
     mats = {m for o in car.children_recursive if o.type == 'MESH'
             for m in o.data.materials if m and m.name.partition('.')[0]=='SLOT_BODY'}
     if not mats:
-        raise ValueError("Missing SLOT_BODY paint on Dasher")
-    contact(car)
+        raise ValueError("Missing SLOT_BODY paint on " + car.name)
     return [paint(m,car) for m in mats]
+
+
+def render_paints(prefix, paints, table, sockets):
+    for index in paints:
+        tone = index//12
+        base,second = colors(table[index],tone)
+        for first,other,pattern in sockets:
+            first.default_value = (*base,1)
+            other.default_value = (*second,1)
+            pattern.default_value = tone
+        key = f"{prefix}_{index}"
+        print(f"ICON {key} #{table[index]} tone={tone}",flush=True)
+        studio.render_png(key)
+        print(f"ICON OK {key}",flush=True)
 
 
 def render_batch(paints):
     table = palette()
-    controls = prepare()
-    for index in paints:
-        tone = index//12
-        base,second = colors(table[index],tone)
-        for first,other,pattern in controls:
-            first.default_value = (*base,1)
-            other.default_value = (*second,1)
-            pattern.default_value = tone
-        key = f"pick/dasher_{index}"
-        print(f"ICON {key} #{table[index]} tone={tone}",flush=True)
-        studio.render_png(key)
-        print(f"ICON OK {key}",flush=True)
+    root = prepare()
+    car = studio.glb(CARS["dasher"],root,Matrix.Rotation(YAW,4,'Z'))
+    contact(car)
+    render_paints("pick/dasher",paints,table,controls(car))
+
+
+def roster_height(boxes):
+    """Union before centring. Use the same metres/pixel even for a one-tile run."""
+    w,h = (max(hi[i] for lo,hi in boxes)-min(lo[i] for lo,hi in boxes)
+           for i in (0,1))
+    return max(h/.86,w/(.90*16/9))
+
+
+def render_minis(requests):
+    table = palette()
+    root = prepare(mini=True)
+    camera = bpy.context.scene.camera
+    up = Y*sin(ELEV)+Z*cos(ELEV)
+    eye = -Y*cos(ELEV)+Z*sin(ELEV)
+    view = Matrix((X,up,eye)).to_4x4()
+    rigs, boxes = {}, {}
+    for key,stem in CARS.items():
+        holder = studio.group(key,root)
+        car = studio.glb(stem,holder,Matrix.Rotation(YAW,4,'Z'))
+        contact(car)
+        # The contact quad is a sibling. Its transparent corners must never
+        # contribute to either the scale or the optical centre.
+        boxes[key] = studio.bounds(car,view)
+        meshes = [ob for ob in holder.children_recursive if ob.type == 'MESH']
+        for ob in meshes:
+            ob.hide_render = True
+        rigs[key] = (car,meshes)
+    height = roster_height(list(boxes.values()))
+    camera.data.ortho_scale = height*16/9
+    print(f"PICKMINI common ortho height={height:.6f} m",flush=True)
+    for key,paints in requests.items():
+        car,meshes = rigs[key]
+        lo,hi = boxes[key]
+        mid = (lo+hi)*.5
+        camera.location = X*mid.x+up*mid.y+eye*6
+        for ob in meshes:
+            ob.hide_render = False
+        print(f"PICKMINI {key} bounds={tuple(lo)[:2]}..{tuple(hi)[:2]}",flush=True)
+        render_paints("pickmini/"+key,paints,table,controls(car))
+        for ob in meshes:
+            ob.hide_render = True

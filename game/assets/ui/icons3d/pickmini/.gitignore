@@ -1,0 +1,2 @@
+# intermediate renders (build_icons.py pickmini set): export_web.py packs them into web/play/img/pick/mini_<car>.webp
+*.png

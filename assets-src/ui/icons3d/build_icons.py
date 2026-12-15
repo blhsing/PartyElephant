@@ -4,7 +4,8 @@ From the checkout use tools/run_blender.ps1 with arguments
     -b --factory-startup --python assets-src/ui/icons3d/build_icons.py -- [set/id ...]
 Without selectors the whole manifest is built. Item and talent keys follow
 RallyItems.Names, PopItems.Names and KartTalents.Ids in wire order. The
-576 x 324 pick/dasher_0 .. pick/dasher_35 tiles share one final scene.
+576 x 324 pick/dasher_0 .. pick/dasher_35 tiles share one scene. The six
+pickmini/<car>_<paint> families share one scale and a 384 x 216 frame.
 """
 from functools import partial
 from pathlib import Path
@@ -18,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import studio
 import ornaments as art
 from events import EVENTS
+from holiday_events import HOLIDAY_EVENTS
 import pick
 
 
@@ -80,19 +82,26 @@ talent = {
 }
 
 SETS = {"badge": {"rally": art.rally_badge, "pop": art.pop_badge},
-        "rally": rally, "pop": pop, "talent": talent, "event": EVENTS}
+        "rally": rally, "pop": pop, "talent": talent, "event": {**EVENTS,**HOLIDAY_EVENTS}}
 ICONS = {f"{category}/{name}": fn for category,entries in SETS.items()
          for name,fn in entries.items()}
 PICKS = {f"pick/dasher_{index}": index for index in range(36)}
+MINIS = {f"pickmini/{car}_{index}": (car,index) for car in pick.CARS for index in range(36)}
 
 
 def main(args):
-    choices = list(dict.fromkeys(args or [*ICONS,*PICKS]))
-    unknown = [key for key in choices if key not in ICONS and key not in PICKS]
+    available = dict.fromkeys([*ICONS,*PICKS,*MINIS])
+    choices = list(dict.fromkeys(args or available))
+    unknown = [key for key in choices if key not in available]
     if unknown:
         raise SystemExit("Unknown icon(s): " + ", ".join(unknown)
-                         + "\nAvailable: " + " ".join([*ICONS,*PICKS]))
+                         + "\nAvailable: " + " ".join(available))
     paints = [PICKS[key] for key in choices if key in PICKS]
+    minis = {}
+    for key in choices:
+        if key in MINIS:
+            car,paint = MINIS[key]
+            minis.setdefault(car,[]).append(paint)
     rendered = {}
     start = time.monotonic()
     for i,key in enumerate((k for k in choices if k in ICONS),1):
@@ -112,7 +121,10 @@ def main(args):
         print(f"ICON OK {path} elapsed={time.monotonic()-start:.1f}s",flush=True)
     if paints:
         pick.render_batch(paints)
-    print(f"ICONS {len(choices)} PNGs, {len(rendered)+len(paints)} renders, "
+    if minis:
+        pick.render_minis(minis)
+    count = len(rendered)+len(paints)+sum(map(len,minis.values()))
+    print(f"ICONS {len(choices)} PNGs, {count} renders, "
           f"{time.monotonic()-start:.1f}s",flush=True)
 
 
