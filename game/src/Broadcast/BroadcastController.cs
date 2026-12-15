@@ -272,9 +272,9 @@ public partial class BroadcastController : Node
         StatsEvent("offered", events.Count);
         bool crowd = CrowdOn(s);
         if (crowd) foreach (var e in events) Crowd.Event(e);
-        if (!Allowed())
+        if (!Allowed() || s.Phase != Phase.Playing)
         {
-            // the hosts are not talking, but the crowd's excitement still follows the action
+            // the hosts are not talking (or the ranking screen has its own lines), but the crowd's excitement still follows the action
             if (crowd) foreach (var e in events) _director.Observe(e, _clock.Now);
             return;
         }
@@ -357,7 +357,7 @@ public partial class BroadcastController : Node
         {
             if (l.Tag is LineTracker t && !t.Start(_clock.Now)) { l.Cancel(); return; }
             if (_current == l) CapShow(who, text);
-            Log.Info("broadcast", $"say {(req.IsPlayByPlay ? "pbp" : "colour")}: {text}");
+            Log.Info("broadcast", $"say {(req.Seat == HostSeat.PlayByPlay ? "pbp" : "colour")} {req.Kind.ToString().ToLowerInvariant()}: {text}");
         };
         line.Ended += l =>
         {
