@@ -570,7 +570,8 @@ public partial class JingleRally
         {
             var p = _projs[n];
             p.Age++;
-            if (!StepProj(p) || p.Age >= p.Life) _projs.RemoveAt(n);
+            if (!StepProj(p) || p.Age >= p.Life) { _projs.RemoveAt(n); continue; }
+            PushCritters(p.X, p.Z, p.Y, 0.6f, p.Vx, p.Vz, 0.35f, p.Owner);       // an item in play bowls the critters it runs into (JingleRally.CritterPhysics.cs)
         }
     }
 

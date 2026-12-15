@@ -49,24 +49,28 @@ public partial class JingleRally
                 if (ck.SnowCd == 0) { Emit("hazard", i, (int)e.Kind); Haptic(i, Haptics.Bump, 0.5f); }
                 ck.SnowCd = 90;
             }
+            PushByKart(i, k, e, above, k.Vx, k.Vz);
             return;
         }
+        float kvx = k.Vx, kvz = k.Vz;
         Span<CritterBody> bodies = stackalloc CritterBody[8];
         int n = RallyCritters.Bodies(c, _t, bodies);
         for (int b = 0; b < n; b++)
         {
-            var body = bodies[b];
+            var body = KnockedBody(e, bodies[b]);
             if (above >= body.Top || above + CritKartHeight <= body.Bottom) continue;
             float dx = k.X - body.X, dz = k.Z - body.Z, r = body.R + KartRadius, d2 = dx * dx + dz * dz;
             if (d2 < r * r)
             {
                 if (k.HazardCd == 0 && k.State == KS.Racing && !k.B.Tumbling) CritterHit(i, k, e, body, dx, dz);
                 ck.Near = null;
-                return;
+                break;
             }
             float rn = r + DodgeMargin;
             if (d2 < rn * rn && k.HazardCd == 0 && ck.Near is null) ck.Near = e;
         }
+        // the kart pushes (and may knock) the beings it touches, by its mass and its speed before the hit (JingleRally.CritterPhysics.cs)
+        PushByKart(i, k, e, above, kvx, kvz);
     }
 
     private void CritterHit(int i, Kart k, RallyElementRt e, in CritterBody body, float dx, float dz)
@@ -99,6 +103,7 @@ public partial class JingleRally
     /// <summary>Once per tick: dodges (a kart that came close is now past the critter untouched), cooldowns, and the telegraph events.</summary>
     private void CritterTick()
     {
+        CritterPhysicsTick();
         bool any = false;
         foreach (var p in _pieces) foreach (var e in p.Elements) if (e.Critter is not null) { any = true; break; }
         if (!any) return;

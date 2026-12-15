@@ -80,6 +80,8 @@ Seven deterministic critters live on the new second half of the lap (u114–203)
 
 The gingerbread windmill beside the workshop yard (landmark) turns its sails but is decoration only. Props and trees keep out of each critter's footprint (`RallyCritters.Footprint`). Mirrored, the critters change sides with the road.
 
+Since 2026-12-15 the critters are dynamic bodies (karts and items knock them by mass, they tumble, slide and walk back onto their route; RALLY_TRACK.md "Critters") with rebuilt rigged models and choreographed hit reactions (critter_anims.json), and the crossing warnings are gone: the "telegraph" column is only the beings' own wind-up.
+
 ### Hazards and air
 
 | Road | u | Cue and consequence |
