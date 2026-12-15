@@ -8,7 +8,9 @@ namespace PartyElephant.Game.Minigames;
 public sealed class TexSet
 {
     public string Key = "";
-    public Texture2D? Albedo, Normal, Orm;
+    public Texture2D? Albedo, Normal, Orm, Emission;
+    /// <summary>Strength of the emission map (glTF emissive strength), lit lamps and glowing accents of the critters.</summary>
+    public float EmissionStrength = 1f;
     public Color Average = new(0.7f, 0.7f, 0.7f);
     public Vector2 UvScale = Vector2.One, UvOffset = Vector2.Zero;
     /// <summary>Alpha-tested cards (fir needles): the albedo alpha cuts the shape out.</summary>
@@ -28,10 +30,16 @@ public static class RallyTexMats
         if (set.Albedo is not null) m.SetShaderParameter("albedo_tex", set.Albedo);
         if (set.Normal is not null) { m.SetShaderParameter("normal_tex", set.Normal); m.SetShaderParameter("has_normal", true); }
         if (set.Orm is not null) { m.SetShaderParameter("orm_tex", set.Orm); m.SetShaderParameter("has_orm", true); }
+        if (set.Emission is not null) { m.SetShaderParameter("emission_tex", set.Emission); m.SetShaderParameter("has_emission", true); m.SetShaderParameter("emission_strength", set.EmissionStrength); m.SetShaderParameter("emission_boost", _boost); Glowing.Add(m); }
         m.SetShaderParameter("has_albedo", set.Albedo is not null);
         Cache[key] = m;
         return m;
     }
+
+    private static readonly List<ShaderMaterial> Glowing = new();
+    private static float _boost = 1f;
+    /// <summary>The night lamp level for the materials with an emission map (<see cref="RallyProps.SetLampLevel"/>).</summary>
+    public static void SetEmissionBoost(float k) { _boost = k; foreach (var m in Glowing) m.SetShaderParameter("emission_boost", k); }
 }
 
 /// <summary>A Blender model merged into one opaque surface (and one blended surface when it has glass), see <see cref="RallyGlb"/>.</summary>
@@ -220,14 +228,15 @@ public static class RallyGlb
                 // albedo colour baked into the vertex colours, so a 30-material car is a handful of draws instead of 30
                 bool cutout = mat is not null && mat.AlbedoTexture is not null && mat.Transparency is BaseMaterial3D.TransparencyEnum.AlphaScissor or BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass or BaseMaterial3D.TransparencyEnum.AlphaHash;
                 bool texd = mat is not null && (mat.AlbedoTexture is not null || mat.NormalTexture is not null) && (mat.Transparency == BaseMaterial3D.TransparencyEnum.Disabled || cutout)
-                            && !(mat.EmissionEnabled && mat.Emission.Luminance > 0.05f);
+                            && !(mat.EmissionEnabled && mat.Emission.Luminance > 0.05f && mat.EmissionTexture is null);      // an emission MAP stays textured (rally_tex: emission_tex)
                 if (texd && !_flatOnly)
                 {
                     var orm = (mat!.OrmTexture ?? mat.RoughnessTexture) as Texture2D;
-                    string key = $"{(cutout ? "cut|" : "")}{mat.AlbedoTexture?.ResourcePath}|{mat.NormalTexture?.ResourcePath}|{orm?.ResourcePath}|{mat.Uv1Scale.X:0.###},{mat.Uv1Scale.Y:0.###}";
+                    var emTex = mat.EmissionEnabled ? mat.EmissionTexture as Texture2D : null;
+                    string key = $"{(cutout ? "cut|" : "")}{mat.AlbedoTexture?.ResourcePath}|{mat.NormalTexture?.ResourcePath}|{orm?.ResourcePath}|{emTex?.ResourcePath}|{mat.Uv1Scale.X:0.###},{mat.Uv1Scale.Y:0.###}";
                     if (!tex.TryGetValue(key, out var tb))
                     {
-                        tex[key] = tb = new TexBuilder { Set = new TexSet { Key = key, Albedo = mat.AlbedoTexture, Normal = mat.NormalTexture, Orm = orm, UvScale = new Vector2(mat.Uv1Scale.X, mat.Uv1Scale.Y), UvOffset = new Vector2(mat.Uv1Offset.X, mat.Uv1Offset.Y), Cutout = cutout, Average = TexAverage(mat.AlbedoTexture) } };
+                        tex[key] = tb = new TexBuilder { Set = new TexSet { Key = key, Albedo = mat.AlbedoTexture, Normal = mat.NormalTexture, Orm = orm, Emission = emTex, EmissionStrength = emTex is null ? 1f : Math.Clamp(mat.EmissionEnergyMultiplier * mat.Emission.Luminance, 0.2f, 4f), UvScale = new Vector2(mat.Uv1Scale.X, mat.Uv1Scale.Y), UvOffset = new Vector2(mat.Uv1Offset.X, mat.Uv1Offset.Y), Cutout = cutout, Average = TexAverage(mat.AlbedoTexture) } };
                     }
                     var lin = mat.AlbedoColor.SrgbToLinear();
                     bool isBody = kart && mname == "SLOT_BODY";

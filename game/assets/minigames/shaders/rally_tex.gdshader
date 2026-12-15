@@ -11,6 +11,10 @@ uniform bool has_albedo = false;
 uniform bool cutout = false;
 uniform bool has_normal = false;
 uniform bool has_orm = false;
+uniform sampler2D emission_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool has_emission = false;
+uniform float emission_strength = 1.0;
+uniform float emission_boost = 1.0;     // the night lamp level (RallyProps.SetLampLevel)
 uniform float normal_strength = 1.0;
 uniform float snow_dust = 0.0;
 varying vec3 wn;
@@ -44,4 +48,5 @@ void fragment() {
 		NORMAL_MAP = texture(normal_tex, UV).xyz;
 		NORMAL_MAP_DEPTH = normal_strength;
 	}
+	if (has_emission) EMISSION = texture(emission_tex, UV).rgb * emission_strength * emission_boost;
 }

@@ -479,40 +479,88 @@ const CRITTER_MESHES = {
   },
   snowband: (g) => { g.pos.push(-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5); g.nrm.push(0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0); for (let i = 0; i < 4; i++) g.col.push(...col(CC.snow)); g.idx.push(0, 2, 1, 0, 3, 2); return g; },
 };
+
+// The rebuilt critter cast (rallycritters.mjs, the same rigs and clips as the TV: critter_anims.json): rigid parts with pivots, posed per being.
+// Until it has loaded (or where it cannot), the stylised one-piece meshes above stand in.
+let CAST = null;
+Object.defineProperty(CRITTER_MESHES, 'partsReady', {
+  value: import('./rallycritters.mjs')
+    .then(module => module.loadCritterCast())
+    .then(cast => {
+      // the rest height of each model (its tallest part's top over the ground): the drawn size below is a height, as on the TV
+      cast.height = {};
+      for (const [kind, parts] of Object.entries(cast.meshes)) {
+        let top = 0.2;
+        for (const [name, m] of Object.entries(parts)) { const pv = cast.rigs[kind].parts[name]; for (let i = 1; i < m.positions.length; i += 3) top = Math.max(top, m.positions[i] + pv[1]); }
+        cast.height[kind] = top;
+      }
+      cast.poses = new Map();
+      Object.defineProperty(CRITTER_MESHES, 'parts', { value: cast.meshes });
+      CAST = cast;
+      return cast;
+    })
+    .catch(error => {
+      console.warn('Jingle Rally critter meshes unavailable', error);
+      return null;
+    })
+});
+/** The rebuilt critter cast once loaded (rallycritters.mjs loadCritterCast, plus the rest height of each model and a pose sampler per being), else null. */
+export function critterCast() { return CAST; }
 const HERD_MESH = { reindeerCrossing: 'reindeer', penguinParade: 'penguin', toySoldiers: 'soldier' };
+/** Drawn height (m) of each rig (RallyCritterViews.CritterHeight on the TV). */
+const RIG_HEIGHT = { reindeer: 2.86, penguin: 1.84, soldier: 2.52, snowman: 3.3, elf: 1.75, yeti: 3.32 };
 const _cBeings = [];
 /** Only the critters this near the kart are drawn (m); their beings are cheap, but there are up to eight per critter. */
 export const CRITTER_RANGE = 110;
 
-/** The draws of one critter at clock t (rallycritters.js, the TV's timing): the beings by state (telegraph: a blinking warning sign and the
- *  being rearing, flapping or winding up; active: walking, rolling, throwing, the snow slide), the snowball, the bauble on its rope, the present. */
-function critterDraws(m, e, t, push) {
-  const c = e.critter, yAt = (lat, along) => m.positionAt(e.smid + along, lat).y;
-  const [ph, into] = critterPhase(c, t);
-  if (ph === 1 && c.kind !== 'pendulumGate') {                      // the telegraph: warning signs at the road edges before the critter, blinking
-    const blink = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 14));
-    for (const sd of c.kind === 'snowmanRoller' || c.kind === 'elfThrower' || c.kind === 'yeti' ? [c.side] : [-1, 1]) {
-      const lat = sd * (c.half + 1.2), [x, z] = critterWorld(c, lat, -9);
-      push('sign', x, yAt(lat, -9), z, e.heading, 0, 1, 1, 1, undefined, 0, blink);
-    }
+/** A rigged being: the clip for its state and knock (hit reaction, recovery, the walk back, else the calm clip), its place, facing, tumble and size. */
+function rigDraw(push, m, e, b, kind, x, z, heading, calm, calmT, knock, opts = {}) {
+  const c = e.critter, rig = CAST.rigs[kind];
+  const hitLen = rig.clips.hit?.length ?? 1.5, recLen = rig.clips.recover?.length ?? 0.5;
+  let clip = calm, ct = calmT, tumble = 0, th = 0, lift = 0;
+  if (knock) {
+    x += knock.dx; z += knock.dz; lift = knock.dy; th = knock.th;
+    const fade = opts.fade > 0 ? Math.max(0, Math.min(1, 1 - (knock.s - opts.fade) / 0.3)) : 1;
+    tumble = Math.max(-(opts.cap ?? 99), Math.min(opts.cap ?? 99, knock.ta)) * fade;
+    if (knock.s < hitLen && !knock.bk) { clip = 'hit'; ct = knock.s; }
+    else if (knock.s < hitLen + recLen) { clip = 'recover'; ct = knock.s - hitLen; }
+    else if (knock.bk && knock.dx * knock.dx + knock.dz * knock.dz > 0.01) { heading = Math.atan2(-knock.dx, knock.dz); clip = 'walk'; ct = walkTime(kind, knock.s * 3, opts.scale); }
   }
+  const dx = x - c.ox, dz = z - c.oz, lat = dx * c.nx + dz * c.nz, along = dx * c.tx + dz * c.tz;
+  const y = m.positionAt(e.smid + along, lat).y + lift + (opts.lift || 0);
+  const s = opts.scale ?? (RIG_HEIGHT[kind] || 1) / CAST.height[kind];
+  push('rig', x, y, z, heading, 0, s, s, s, undefined, 0, 0, { kind, clip, t: ct, th, tumble, key: `${m.pieceIndex}:${e.index}:${b}` });
+}
+function walkTime(kind, dist, scale) {
+  const w = CAST.rigs[kind].clips.walk, s = scale ?? (RIG_HEIGHT[kind] || 1) / CAST.height[kind];
+  return w && w.stride > 0.01 ? dist / (w.stride * s) * w.length : dist;
+}
+
+/** The draws of one critter at clock t (rallycritters.js, the TV's timing): the beings by state (idle, walking, the wind-ups), each moved and posed by
+ *  its knock from the server (`knocks`, RallyCritKnock: a kart or an item threw it), the snowball, the bauble on its rope, the present. No warnings:
+ *  the critters simply cross. */
+function critterDraws(m, e, t, push, knocks) {
+  const c = e.critter, yAt = (lat, along) => m.positionAt(e.smid + along, lat).y;
+  const kn = (b) => knocks && knocks.get(`${m.pieceIndex}:${e.index}:${b}`);
+  const [ph, into] = critterPhase(c, t);
   const be = critterBeings(c, t, _cBeings);
   switch (c.kind) {
     case 'reindeerCrossing': case 'penguinParade': case 'toySoldiers': {
       const mesh = HERD_MESH[c.kind];
       for (let i = 0; i < be.length; i++) {
         const b = be[i], ph2 = i * 1.7;
+        if (CAST) {
+          const walk = b.state === 2;
+          rigDraw(push, m, e, i, mesh, b.x, b.z, b.heading, walk ? 'walk' : 'idle', walk ? walkTime(mesh, b.gait) + i * 0.13 : t + i * 0.77, kn(i),
+            { cap: mesh === 'reindeer' ? 0.61 : 99, fade: mesh === 'penguin' ? 0.4 : -1 });
+          continue;
+        }
         let y = yAt(b.lat, b.along), pitch = 0, roll = 0;
         if (b.state === 2) {                                           // walking: a trot, a waddle, a march
           const g = b.gait + ph2;
           if (mesh === 'reindeer') { y += 0.12 * Math.abs(Math.sin(g * 2.2)); pitch = 0.06 * Math.sin(g * 2.2); }
           else if (mesh === 'penguin') { roll = 0.22 * Math.sin(g * 5); y += 0.03 * Math.abs(Math.sin(g * 5)); }
           else { y += 0.05 * Math.abs(Math.sin(g * 4)); roll = 0.05 * Math.sin(g * 4); }
-        } else if (b.state === 1) {                                    // gathering: the reindeer paw and rear, penguins flap, the drums roll
-          const w = t * 9 + ph2;
-          if (mesh === 'reindeer') { pitch = 0.18 + 0.14 * Math.sin(w); y += 0.1 * Math.max(0, Math.sin(w)); }
-          else if (mesh === 'penguin') roll = 0.3 * Math.sin(w * 1.6);
-          else y += 0.06 * Math.abs(Math.sin(w * 2.5));
         }
         push(mesh, b.x, y, b.z, b.heading, pitch, 1, 1, 1, undefined, roll);
       }
@@ -520,7 +568,9 @@ function critterDraws(m, e, t, push) {
     }
     case 'snowmanRoller': {
       const b = be[0], y = yAt(b.lat, 0);
-      push('snowman', b.x, y, b.z, b.heading, ph === 1 ? 0.25 * Math.min(1, into / c.warn) : 0, 1, 1, 1);      // winds up: leans back
+      const warn = CAST?.rigs.snowman.clips.warn;
+      if (CAST) rigDraw(push, m, e, 0, 'snowman', b.x, b.z, b.heading, ph === 1 && warn ? 'warn' : 'idle', ph === 1 && warn ? Math.min(1, into / c.warn) * warn.length : t, kn(0), { cap: 0.35 });
+      else push('snowman', b.x, y, b.z, b.heading, ph === 1 ? 0.25 * Math.min(1, into / c.warn) : 0, 1, 1, 1);      // winds up: leans back
       if (ph === 1) {                                                  // the wind-up: the next ball grows on the bank
         const f = Math.min(1, into / Math.max(c.warn, 0.05)), r = c.radius * (0.35 + 0.65 * f), lat = c.side * (c.half + CR.ballStartOut), [x, z] = critterWorld(c, lat, 0);
         push('snowball', x, yAt(lat, 0) + r, z, b.heading, 0, r, r, r);
@@ -532,22 +582,29 @@ function critterDraws(m, e, t, push) {
     case 'elfThrower': {
       const b = be[0], y = yAt(b.lat, 0) + b.height;
       const p = present(c, t), hop = p.state === 1 ? 0.15 * Math.abs(Math.sin(t * 10)) : 0;
-      push('elf', b.x, y + hop, b.z, b.heading, p.state === 1 ? -0.2 : 0, 1, 1, 1);
-      if (p.state) {
+      const warn = CAST?.rigs.elf.clips.warn;
+      if (CAST) rigDraw(push, m, e, 0, 'elf', b.x, b.z, b.heading, ph === 1 && warn ? 'warn' : 'idle', ph === 1 && warn ? Math.min(1, into / c.warn) * warn.length : t, kn(0), { lift: b.height + hop });
+      else push('elf', b.x, y + hop, b.z, b.heading, p.state === 1 ? -0.2 : 0, 1, 1, 1);
+      const pk = kn(1);
+      if (p.state || pk) {
         const [tx, tz] = critterWorld(c, p.lat, p.along), ty = yAt(p.lat, p.along), s = c.radius * 0.75;
-        if (p.state === 1) {                                           // in flight from the elf's hand, its landing spot marked on the road
+        if (p.state === 1) {                                           // in flight from the elf's hand
           const hx = b.x, hy = y + CR.elfHand, hz = b.z, f = p.f;
           push('present', hx + (tx - hx) * f, hy + (ty + s / 2 - hy) * f + 4 * f * (1 - f), hz + (tz - hz) * f, t * 6, t * 4, s, s, s);
-          push('warn', tx, ty + 0.06, tz, 0, 0, c.radius * (0.4 + 0.6 * f), 1, c.radius * (0.4 + 0.6 * f), 0.5);
-        } else if (p.state === 2) push('present', tx, ty + s / 2, tz, e.heading + 0.4, 0, s, s, s);
-        else { const k = 1 + 0.6 * p.f; push('present', tx, ty + s / 2 * k, tz, e.heading + 0.4, 0, s * k, s * k, s * k, 1 - p.f); }
+        } else if (CAST && pk) rigDraw(push, m, e, 1, 'present', tx, tz, e.heading + 0.4, 'idle', t, pk, { scale: 1.5 / 0.76, lift: 0.34 * 1.5 / 0.76 });
+        else if (p.state === 2) push('present', tx, ty + s / 2, tz, e.heading + 0.4, 0, s, s, s);
+        else if (p.state === 3) { const k = 1 + 0.6 * p.f; push('present', tx, ty + s / 2 * k, tz, e.heading + 0.4, 0, s * k, s * k, s * k, 1 - p.f); }
       }
       break;
     }
     case 'yeti': {
       const b = be[0], y = yAt(b.lat, 0) + b.height;
-      const roar = ph === 1 ? Math.min(1, into / 0.4) : ph === 2 && into < CR.yetiSlide ? 1 - into / CR.yetiSlide : 0;   // rears up, then slams the snow down
-      push('yeti', b.x, y + 0.2 * roar, b.z, b.heading, 0.3 * roar, 1, 1 + 0.12 * roar, 1);
+      const warn = CAST?.rigs.yeti.clips.warn;
+      if (CAST) rigDraw(push, m, e, 0, 'yeti', b.x, b.z, b.heading, ph === 1 && warn ? 'warn' : 'idle', ph === 1 && warn ? Math.min(1, into / c.warn) * warn.length : t, kn(0), { lift: b.height, cap: 0.31 });
+      else {
+        const roar = ph === 1 ? Math.min(1, into / 0.4) : ph === 2 && into < CR.yetiSlide ? 1 - into / CR.yetiSlide : 0;   // rears up, then slams the snow down
+        push('yeti', b.x, y + 0.2 * roar, b.z, b.heading, 0.3 * roar, 1, 1 + 0.12 * roar, 1);
+      }
       const cov = snowCover(c, t);
       if (cov > 0) {                                                   // the snow slide: from the yeti's edge across `cov` of the road, s0..s1
         const w = 2 * c.half * cov, lat = c.side * (c.half - w / 2), len = c.s1 - c.s0, along = (c.s0 + c.s1) / 2 - e.smid, [x, z] = critterWorld(c, lat, along);
@@ -556,9 +613,14 @@ function critterDraws(m, e, t, push) {
       break;
     }
     case 'pendulumGate': {
-      const b = be[0], [px, pz] = critterWorld(c, 0, 0), pivotY = c.oy + c.beamHeight, by = c.oy + b.height;
-      for (let i = 1; i <= 5; i++) { const f = i / 6; push('bead', px + (b.x - px) * f, pivotY + (by - pivotY) * f, pz + (b.z - pz) * f, 0, 0, 1, 1, 1); }
-      push('bauble', b.x, by, b.z, e.heading, 0, c.radius, c.radius, c.radius, undefined, -b.gait);
+      const b = be[0], [px, pz] = critterWorld(c, 0, 0), pivotY = c.oy + c.beamHeight;
+      let bx = b.x, bz = b.z, by = c.oy + b.height;
+      const k = kn(0);
+      if (k) { bx += k.dx; bz += k.dz; }                              // knocked off its swing (the rope keeps its length near enough)
+      for (let i = 1; i <= 5; i++) { const f = i / 6; push('bead', px + (bx - px) * f, pivotY + (by - pivotY) * f, pz + (bz - pz) * f, 0, 0, 1, 1, 1); }
+      if (CAST) push('rig', bx, by, bz, e.heading, 0, c.radius / 0.99, c.radius / 0.99, c.radius / 0.99, undefined, 0, 0,
+        { kind: 'bauble', clip: k && k.s < (CAST.rigs.bauble.clips.hit?.length ?? 2) ? 'hit' : 'idle', t: k ? k.s : t, th: 0, tumble: 0, key: `${m.pieceIndex}:${e.index}:0` });
+      else push('bauble', bx, by, bz, e.heading, 0, c.radius, c.radius, c.radius, undefined, -b.gait);
       break;
     }
     default: break;
@@ -586,13 +648,13 @@ const _draws = [];
  * (rallycritters.js) only within CRITTER_RANGE.
  * `range` metres around the kart; the array is reused between calls.
  */
-export function elementDraws(main, t, x, z, range = 170) {
+export function elementDraws(main, t, x, z, range = 170, knocks = null) {
   _draws.length = 0;
-  const push = (mesh, px, py, pz, yaw, pitch, sx, sy, sz, alpha, roll = 0, emit = 0) => _draws.push({ mesh, x: px, y: py, z: pz, yaw, pitch, sx, sy, sz, alpha, roll, emit });
+  const push = (mesh, px, py, pz, yaw, pitch, sx, sy, sz, alpha, roll = 0, emit = 0, rig = null) => _draws.push({ mesh, x: px, y: py, z: pz, yaw, pitch, sx, sy, sz, alpha, roll, emit, rig });
   for (const m of main.pieces) {
     for (const e of m.elements) {
       if (Math.abs(e.cx - x) > range + e.reach || Math.abs(e.cz - z) > range + e.reach) continue;
-      if (e.critter) { if (Math.hypot(e.cx - x, e.cz - z) < Math.min(range, CRITTER_RANGE) + e.reach) critterDraws(m, e, t, push); continue; }
+      if (e.critter) { if (Math.hypot(e.cx - x, e.cz - z) < Math.min(range, CRITTER_RANGE) + e.reach) critterDraws(m, e, t, push, knocks); continue; }
       switch (e.kind) {
         case 'rotatingDisc': push('disc', e.cx, e.cy, e.cz, e.omega * t, 0, e.radius, 1, e.radius); break;
         case 'spinBlade':

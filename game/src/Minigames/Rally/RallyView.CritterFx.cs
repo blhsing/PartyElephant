@@ -63,6 +63,79 @@ public partial class RallyView
         _dizzy.Add((k, Age + (soft ? 0.9 : 1.2), Fx.Rand(0f, Mathf.Tau)));
     }
 
+    private readonly List<(Vector3 At, double Until, float Phase)> _critStars = new();
+
+    /// <summary>The timed effects of the critters' hit reactions (critter_anims.json "effects", queued by the scene as each knocked being passes
+    /// them): powder and sprays off the snow, a penguin's down, the soldiers' wooden chips, the elf's and the present's confetti, frost and
+    /// stomps of the yeti, glints of the bauble, dizzy stars over a dazed reindeer, with a sound each where the game has one.</summary>
+    private void CritterReactionFx()
+    {
+        var q = _scene!.CritterFxQueue;
+        var up = Vector3.Up;
+        foreach (var e in q)
+        {
+            if (!Near(e.Pos, 110)) continue;
+            var p = e.Pos;
+            bool close = Near(p, 60);
+            switch (e.Action)
+            {
+                case "powder": case "hoof_spray": case "belly_spray": case "snow_burst": case "stomp":
+                    Fx.Puff(p - up * 0.4f, e.Action == "stomp" ? 2.4f : e.Action == "snow_burst" ? 1.8f : 1.2f, e.Action == "stomp" ? 12 : 8, new Color("F4F9FF"));
+                    if (e.Action == "stomp") { Fx.Emit(MgParticles.Shape.GroundRing, p with { Y = p.Y - 0.5f }, Vector3.Zero, new Color("EAF4FF"), 0.6f, 1.2f, 6f, alpha: 0.8f); if (close) { Mg.Sfx("bump_big", -6, 0.7f, 0.2); Shake(0.12f); } }
+                    else if (e.Action == "snow_burst" && close) Mg.Sfx("boing", -8, 0.8f, 0.15);
+                    break;
+                case "down":                 // a penguin's feathers
+                    for (int i = 0; i < 8; i++) Fx.Emit(MgParticles.Shape.Confetti, p, Fx.RandDir() * Fx.Rand(1.5f, 3f) + up * 1.5f, i % 3 == 0 ? new Color("2A2A33") : Colors.White, Fx.Rand(1.0f, 1.6f), 0.16f, 0.1f, 1.5f, 1.2f, Fx.Rand(-6, 6));
+                    if (close) Mg.Sfx("boing", -7, 1.35f, 0.1);
+                    break;
+                case "chips":                // painted wooden chips off a toy soldier
+                    for (int i = 0; i < 10; i++) Fx.Emit(MgParticles.Shape.Confetti, p, Fx.RandDir() * Fx.Rand(2f, 4.5f) + up * 2f, i % 3 == 0 ? Mg.Gold : i % 3 == 1 ? new Color("D7262E") : new Color("1C2246"), Fx.Rand(0.7f, 1.1f), 0.2f, 0.12f, 7f, 1.5f, Fx.Rand(-10, 10));
+                    if (close) Mg.Sfx("cube_land", -7, 1.2f, 0.12);
+                    break;
+                case "confetti": case "ribbon":
+                    Fx.Confetti(p, e.Action == "confetti" ? 30 : 12, 6f, 0.7f, 1f);
+                    if (close) Mg.Sfx(e.Action == "confetti" ? "confetti" : "gift_ribbon", -6, 1f, 0.2);
+                    break;
+                case "release":
+                    if (close) Mg.Sfx(e.Kind == RallyElementKind.ElfThrower ? "gift_paper_rip" : "cube_flyoff", -7, Fx.Rand(1f, 1.2f), 0.12);
+                    break;
+                case "catch":
+                    if (close) Mg.Sfx("cube_land", -10, 1.3f, 0.12);
+                    break;
+                case "ice_chips": case "frost": case "glints":
+                    Fx.Sparks(p, e.Action == "glints" ? Mg.Gold : new Color("DFF3FF"), 10, 4f, 0.18f, 0.45f);
+                    if (e.Action == "glints" && close) Mg.Sfx("santa_bells", -14, 1.6f, 0.3);
+                    break;
+                case "bell":
+                    Fx.Sparks(p, Mg.Gold, 4, 2f, 0.14f, 0.3f);
+                    if (close) Mg.Sfx("santa_bells", -12, 1.4f, 0.3);
+                    break;
+                case "breath":
+                    Fx.Puff(p + e.Dir * 0.6f, 0.9f, 6, new Color("E8F2FF"));
+                    if (close) Mg.Sfx("danger_freeze", -8, 0.75f, 1.0);
+                    break;
+                case "stars":                // a dazed reindeer: stars circling its head for a moment
+                    _critStars.Add((p + up * 0.5f, Age + 1.3, Fx.Rand(0f, Mathf.Tau)));
+                    if (close) Mg.Sfx("santa_bells", -12, 1.2f, 0.3);
+                    break;
+            }
+        }
+        q.Clear();
+        if (_critStars.Count == 0) return;
+        float t = (float)Age;
+        for (int i = _critStars.Count - 1; i >= 0; i--)
+        {
+            var (at, until, ph) = _critStars[i];
+            if (Age > until) { _critStars.RemoveAt(i); continue; }
+            for (int s = 0; s < 3; s++)
+            {
+                float a = ph + t * 7f + s * Mathf.Tau / 3f;
+                Fx.Emit(MgParticles.Shape.Star, at + new Vector3(Mathf.Cos(a) * 0.7f, 0.1f * Mathf.Sin(a * 2f), Mathf.Sin(a) * 0.7f), Vector3.Zero,
+                    s == 0 ? Mg.Gold : new Color("FFF6C8"), 0.07f, 0.34f, 0.3f, 0f, 0f, 3f);
+            }
+        }
+    }
+
     /// <summary>Called every frame from <see cref="UpdateEffects"/>: three stars circling over each dazed driver.</summary>
     private void UpdateDizzy()
     {

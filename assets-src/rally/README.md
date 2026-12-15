@@ -135,6 +135,8 @@ Supersedes the "no textures" and "Characters in the cars" notes above.
 
 ## Track critters (2026-12-15): `critter_*.py`
 
+**Rebuilt cast (2026-12-15, astra):** the game's `critter_*` GLBs (reindeer, penguin, toy_soldier, snowman, snowball, elf, present, bauble, gate_post, yeti, each with `_lod`) now come from `build_critter_cast.py` (geometry from `web/play/js/rallycritters.mjs`, shared with the phone; one baked photo-PBR atlas per model from the CC0 library; rigid parts with pivots and logical chains in `critter_anims.json`). Build: `tools\run_blender.ps1 -A @('-b','--factory-startup','--python','assets-src\rally\build_critter_cast.py','--','--out','<dir>','--node','<node.exe>')`, rename `<kind>.glb` to `critter_<kind>.glb` (soldier: `critter_toy_soldier`), `share_textures.mjs <dir> game\assets\minigames\rally`, copy `critter_anims.json` to `game\assets\minigames\rally\` and `web\play\`, then `tools\godot\import.ps1 -NoBuild`. The older `rally_real_critters.py` kit below still builds the windmill.
+
 - **Kit.** `rally_real_critters.py` holds every critter builder (reindeer, snowman, snowball, penguin, toy soldier, elf, gate post, bauble,
   windmill, yeti) plus shared helpers: `as_part` (moves a part's origin to its pivot and parents it to the root), jingle bells, holly sprigs,
   ribbon bows, eye catch-lights, `flat_uv` (one UV for untextured materials, so box-projection seams do not inflate the GLB vertex count).

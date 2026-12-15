@@ -106,8 +106,24 @@ public sealed partial class RallyTrackScene
                 mesh.Surf = surf;
                 if (allIn && groundAll)
                 {
-                    Emit(mesh, [g[bi, bj], g[bi, ej], g[ei, ej], g[ei, bj]], col);
-                    tris += 2; mesh.Surf = 0;
+                    // one fan through every grid point of the block's rim (not a 4-corner quad): the clipped cells beside it share those points,
+                    // so there is no T-junction, whose hairline cracks let the road show through the paint (thin dark tears in the snow zones)
+                    poly.Clear();
+                    for (int j = bj; j < ej; j++) poly.Add(g[bi, j]);
+                    for (int i = bi; i < ei; i++) poly.Add(g[i, ej]);
+                    for (int j = ej; j > bj; j--) poly.Add(g[ei, j]);
+                    for (int i = ei; i > bi; i--) poly.Add(g[i, bj]);
+                    var mid = g[(bi + ei) / 2, (bj + ej) / 2];
+                    var c0 = col(mid.S, mid.D, mid.F);
+                    var prev = col(poly[^1].S, poly[^1].D, poly[^1].F);
+                    var pp = poly[^1].P;
+                    foreach (var v in poly)
+                    {
+                        var cv = col(v.S, v.D, v.F);
+                        mesh.TriC(mid.P, pp, v.P, c0, prev, cv, Vector3.Up);
+                        pp = v.P; prev = cv;
+                    }
+                    tris += poly.Count; mesh.Surf = 0;
                     continue;
                 }
                 for (int i = bi; i < ei; i++)

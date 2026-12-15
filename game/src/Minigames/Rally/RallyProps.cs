@@ -244,6 +244,7 @@ public static class RallyProps
         if (Math.Abs(k - _lampLevel) < 0.004f) return;
         _lampLevel = k;
         foreach (var m in new[] { PropMat, GlassMat, FarMatProp }) m.SetShaderParameter("emission_boost", k);
+        RallyTexMats.SetEmissionBoost(k);
     }
 
     // ------------------------------------------------------------------ models with animated parts
