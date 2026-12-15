@@ -22,12 +22,10 @@ import { CARS } from './rallykart.js';
 import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial } from './rallydrive.js';
 import { LIGHTS_ON } from './rallydusk.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
-import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN } from './rallyitems.js';
+import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN, ITEM_IDS } from './rallyitems.js';
 import { talentKey } from './popdrive.js';
+import { icon3d, preload, TALENT_IDS, TALENT_COLOR, iconKey, CHIP_ICON } from './icons3d.js';      // items and talents: the Blender renders shared with the TV
 import { createSpeedLines } from './rallyspeedlines.js';
-
-/** Talent glyphs (KartTalents order), the same as Jingle Pop's. */
-const TALENT_ICON = ['bolt', 'heart', 'puff', 'steal', 'cloud', 'swap'];
 
 const DATA = (id) => new URL('../data/rally/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -167,6 +165,7 @@ export function makeDrive(mg, helpers = {}) {
         st.predictor.rttMs = (S.conn && S.conn.rtt) || 40;
         if (!env.qs.has('nobump')) st.predictor.rivals = st.others;
         st.predictor.identity(full.sd ?? 0, S.playerId);
+        st.predictor.setLoose(st.model.loose);
         makeRenderer();
         if (st.pending) { const m = st.pending; st.pending = null; ctl.driveView(m); }
         changed();
@@ -253,7 +252,8 @@ export function makeDrive(mg, helpers = {}) {
       if (!st.full && S.st && S.st.minigame) { /* first message was missed: ask nothing, the server resends on reconnect */ }
       st.serverMe = v.me;
       st.cel = v.cel != null && v.cel >= 0 ? v.cel : -1; st.win = v.w != null ? v.w : -1;
-      st.ib = v.ib; st.pj = v.pj;
+      st.ib = v.ib; st.pj = v.pj; st.cr = v.cr;
+      st.model.loose.apply(v.loose, now);      // the loose props where the server has them (rallyloose.js)
       itemFeedback(v.me, st.prevMe, now); st.prevMe = v.me;
       st.others.feed(v, now);
       st.predictor.rttMs = (S.conn && S.conn.rtt) || st.predictor.rttMs;
@@ -344,7 +344,8 @@ export function makeDrive(mg, helpers = {}) {
   }
 
   // ------------------------------------------------------------ HUD
-  const glyph = (name, bg) => h('span.po-ic', { style: { background: bg } }, icon(name));
+  const itemPic = (i) => icon3d('rally', ITEM_IDS[i] || ITEM_IDS[0], 'item');
+  preload('rally', ITEM_IDS);          // the roulette cycles through all of them
   function paintSlots(sm, now) {
     const spinning = sm.it[2] > 0 || sm.it[5] > 0;
     const key = sm.it.join(',') + '|' + getLang();
@@ -354,11 +355,11 @@ export function makeDrive(mg, helpers = {}) {
       const sl = items.slots[n], L = slotLook(sm.it, n, now);
       if (L.empty) { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
       else {
-        const g = glyph(L.icon, L.bg); if (L.spin) g.classList.add('spin');
+        const g = itemPic(L.item); if (L.spin) g.classList.add('spin');
         sl.glyph.replaceChildren(g); sl.name.textContent = L.spin ? '?' : t(L.key);
       }
       sl.charge.textContent = L.charge;
-      sl.el.classList.toggle('empty', L.empty); sl.el.classList.toggle('dim', L.dim && !L.empty);
+      sl.el.classList.toggle('empty', L.empty); sl.el.classList.toggle('has3d', !L.empty); sl.el.classList.toggle('dim', L.dim && !L.empty);
       const rl = sm.it[n * 3 + 2], was = sl.rl || 0; sl.rl = rl;
       if (was > 0 && rl <= 0 && !L.empty) { sl.el.classList.remove('land'); void sl.el.offsetWidth; sl.el.classList.add('land'); setTimeout(() => sl.el.classList.remove('land'), 450); }   // the roulette stopped: a pop
     }
@@ -382,18 +383,18 @@ export function makeDrive(mg, helpers = {}) {
     sparks.forEach((s, i) => s.classList.toggle('on', tier > i));
     meter.classList.toggle('drifting', k.drifting);
     // banner: wrong way, respawn, final lap
-    let text = '', cls = '', who = null;
-    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); if (wp) who = st.win; text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; } else
-    if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; }
-    else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; }
-    else if (sm.fx & FX.star) { text = t('rally.autopilot'); cls = 'good'; }      // the Shooting Star: the server steers
-    else if (sm.wr) { text = '⚠ ' + t('rally.wrongWay') + ' ⚠'; cls = 'bad'; }
-    else if (now - st.giftAt < 1200) { text = t('rally.santaGift'); cls = 'good'; }
-    else if (now - st.santaAt < 3000) { text = t('rally.santa'); cls = 'good'; }
-    else if (now - st.lightsAt < 3000) { text = t('rally.lightsOn'); cls = 'good'; }
-    else if (now - st.flashLap < 2500 && sm.lp >= st.laps) { text = t('rally.lastLap'); cls = 'good'; }
+    let text = '', cls = '', who = null, ic = '';
+    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); if (wp) who = st.win; text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; ic = 'event/finish'; } else
+    if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; ic = 'event/fall'; }
+    else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; ic = 'event/respawn'; }
+    else if (sm.fx & FX.star) { text = t('rally.autopilot'); cls = 'good'; ic = 'rally/shootingStar'; }      // the Shooting Star: the server steers
+    else if (sm.wr) { text = '⚠ ' + t('rally.wrongWay') + ' ⚠'; cls = 'bad'; ic = 'event/wrongWay'; }
+    else if (now - st.giftAt < 1200) { text = t('rally.santaGift'); cls = 'good'; ic = 'event/santa'; }
+    else if (now - st.santaAt < 3000) { text = t('rally.santa'); cls = 'good'; ic = 'event/santa'; }
+    else if (now - st.lightsAt < 3000) { text = t('rally.lightsOn'); cls = 'good'; ic = 'event/lightsOn'; }
+    else if (now - st.flashLap < 2500 && sm.lp >= st.laps) { text = t('rally.lastLap'); cls = 'good'; ic = 'event/lastLap'; }
     else if (S.phase !== 'playing' && S.fb && S.fb.hint) { text = t(S.fb.hint); cls = 'info'; }
-    if (text !== banner.dataset.t) { banner.dataset.t = text; if (who != null) banner.replaceChildren(slotMarker(slotOf(who), 24), ' ' + text); else banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
+    if (text !== banner.dataset.t) { banner.dataset.t = text; banner.replaceChildren(...[iconKey(ic, 'ban-ic'), who != null && slotMarker(slotOf(who), 24), (who != null ? ' ' : '') + text].filter(Boolean)); banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
     // finish overlay
     const done = sm.s === 5;
     if (done !== !finishEl.hidden) {
@@ -408,11 +409,11 @@ export function makeDrive(mg, helpers = {}) {
     if (warnEl.dataset.k !== wk + getLang()) {
       warnEl.dataset.k = wk + getLang(); warnEl.hidden = !wk;
       warnEl.className = 'ri-warn' + (wk === 'star' ? ' soft' : '');
-      if (wk) warnEl.replaceChildren(h('span.po-ic', { style: { background: wk === 'owl' ? '#C6B0FB' : wk === 'robin' ? '#FFE59A' : '#E24BD6' } }, icon(wk === 'star' ? 'star' : wk)), h('b', t(wk === 'owl' ? 'rally.warnOwl' : wk === 'robin' ? 'rally.warnRobin' : 'rally.warnStar')));
+      if (wk) warnEl.replaceChildren(icon3d('rally', wk === 'owl' ? 'snowOwl' : wk === 'robin' ? 'robin' : 'shootingStar', 'warn'), h('b', t(wk === 'owl' ? 'rally.warnOwl' : wk === 'robin' ? 'rally.warnRobin' : 'rally.warnStar')));
     }
     root.classList.toggle('ri-danger', (sm.wn & (WN.robin | WN.owl)) !== 0);
     // the talent button follows the view's tal / tc (the same talents as Jingle Pop)
-    paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(h('span.po-ic', { style: { background: '#FF6FA3' } }, icon(TALENT_ICON[id] || 'star'))); items.talent.name.textContent = t(talentKey(id)); }, getLang());
+    paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(icon3d('talent', TALENT_IDS[id] || TALENT_IDS[0])); items.talent.el.style.setProperty('--tc', TALENT_COLOR[id] || TALENT_COLOR[0]); items.talent.name.textContent = t(talentKey(id)); }, getLang());
   }
 
   // ------------------------------------------------------------ overlay: kart tags, speed lines (no minimap on the phone: the TV has it)
@@ -515,7 +516,7 @@ export function makeDrive(mg, helpers = {}) {
     st.ownSlot = myslot;
     const roll = touchMode() ? 0 : lands.rollRad();     // the world turns back by the wheel angle: its horizon stays level with the real one
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk, ib: st.ib, pj: st.pj }, dt);
+    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk, ib: st.ib, pj: st.pj, cr: st.cr }, dt);
     drawOverlay(now, om);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

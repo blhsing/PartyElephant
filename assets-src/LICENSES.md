@@ -19,6 +19,11 @@ No third-party assets. The decoration sprites in `game/assets/ui/props/` are ren
 code and shaders (`game/src/Ui/**`, `game/assets/ui/shaders/**`). Fonts are the two OFL fonts listed above. No AI image
 generation and nothing downloaded.
 
+The 3D icons of the kart games (`game/assets/ui/icons3d/**`, their phone copies in `web/play/img/icons3d/**` and the kart pick
+fallback sheets in `web/play/img/pick/`) are Blender 5.2 renders by `assets-src/ui/icons3d/build_icons.py` of the game's own models
+(`game/assets/minigames/rally/*.glb`) and of models built in that script, textured with the CC0 photo PBR maps already in the repository
+(`assets-src/rally/textures/`, ambientCG CC0; see `assets-src/rally/textures/LICENSES.md`). No AI image generation.
+
 ## Server: gift photo auto-crop model (core-server module)
 
 | Asset | Where | Source | Licence |

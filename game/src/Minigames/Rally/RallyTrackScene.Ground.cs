@@ -106,8 +106,24 @@ public sealed partial class RallyTrackScene
                 mesh.Surf = surf;
                 if (allIn && groundAll)
                 {
-                    Emit(mesh, [g[bi, bj], g[bi, ej], g[ei, ej], g[ei, bj]], col);
-                    tris += 2; mesh.Surf = 0;
+                    // one fan through every grid point of the block's rim (not a 4-corner quad): the clipped cells beside it share those points,
+                    // so there is no T-junction, whose hairline cracks let the road show through the paint (thin dark tears in the snow zones)
+                    poly.Clear();
+                    for (int j = bj; j < ej; j++) poly.Add(g[bi, j]);
+                    for (int i = bi; i < ei; i++) poly.Add(g[i, ej]);
+                    for (int j = ej; j > bj; j--) poly.Add(g[ei, j]);
+                    for (int i = ei; i > bi; i--) poly.Add(g[i, bj]);
+                    var mid = g[(bi + ei) / 2, (bj + ej) / 2];
+                    var c0 = col(mid.S, mid.D, mid.F);
+                    var prev = col(poly[^1].S, poly[^1].D, poly[^1].F);
+                    var pp = poly[^1].P;
+                    foreach (var v in poly)
+                    {
+                        var cv = col(v.S, v.D, v.F);
+                        mesh.TriC(mid.P, pp, v.P, c0, prev, cv, Vector3.Up);
+                        pp = v.P; prev = cv;
+                    }
+                    tris += poly.Count; mesh.Surf = 0;
                     continue;
                 }
                 for (int i = bi; i < ei; i++)
@@ -647,83 +663,17 @@ public sealed partial class RallyTrackScene
 
     // ------------------------------------------------------------------ trailside props
 
-    /// <summary>Props along the unpaved shortcuts: by style, fallen logs and stone clusters (dirt), marker poles (snowmobile), frozen reeds and
-    /// stones on the banks (creek), split-rail fences (gravel and dirt). Never in a tunnel, a gap, a jump, or on another road.</summary>
-    private void BuildTrailProps(RallyTrackModel m)
+    /// <summary>Props along the unpaved shortcuts (Core <see cref="RallyTrailProps"/>, the same spots the sim and the phone use): split-rail fences,
+    /// marker poles and frozen reeds are drawn here; the fallen logs and field stones are loose bodies drawn where the sim has them
+    /// (<see cref="RallyLooseLayer"/>).</summary>
+    private void BuildTrailProps()
     {
-        var data = m.Data;
-        var main = Model;
         int placed = 0;
-        for (int si = 0; si < data.Sections.Length; si++)
+        foreach (var t in RallyTrailProps.Of(Model))
         {
-            var sec = data.Sections[si];
-            if (sec.Trail == "" || sec.Ceiling > 0) continue;
-            float uEnd = m.IsOpen ? data.Points.Length - 1 : data.Points.Length;
-            float sA = m.SAtU(sec.U0), sB = m.SAtU(si == data.Sections.Length - 1 ? uEnd : Math.Min(sec.U1, uEnd));
-            var rng = new Random(unchecked(Seed + m.PieceIndex * 613 + si * 29));
-            bool Free(Vector3 p, float r)
-            {
-                if (m.Parent is null) return true;
-                var tp = main.Project(p.X, p.Z, -1, p.Y);
-                if (MathF.Abs(tp.D) < tp.Half + 2.5f + r && MathF.Abs(main.PositionAt(tp.S, tp.D).Y - p.Y) < 4f) return false;
-                return true;
-            }
-            bool OnJump(float s)
-            {
-                float u = UAtS(m, s);
-                foreach (var r in data.Ramps) if (u > r.U0 - 0.3f && u < r.U1 + 0.6f) return true;
-                foreach (var g in data.Gaps) if (u > g.U0 - 0.5f && u < g.U1 + 0.5f) return true;
-                return false;
-            }
-            void Place(string prop, float s, int side, float beyond, float yawOff, float scale, bool along)
-            {
-                var pl = m.PositionAt(s, 0);
-                float d = side * (pl.Half + beyond);
-                var pos = P(m, s, d) + Vector3.Up * ((m.Parent is null ? 0f : 0.035f) - 0.04f);
-                var info = RallyProps.Get(prop);
-                if (!Free(pos, info.Radius * scale) || OnJump(s)) return;
-                float yaw = along ? MathF.Atan2(-pl.Tz, pl.Tx) : MathF.Atan2(-pl.Tx, -pl.Tz);
-                if (along && side < 0) yaw += MathF.PI;
-                Put(prop, pos, yaw + yawOff, scale);
-                placed++;
-            }
-            float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
-            switch (sec.Trail)
-            {
-                case "dirt":
-                    for (float s = sA + R(4f, 10f); s < sB - 3f; s += R(9f, 15f))
-                    {
-                        int side = rng.Next(2) == 0 ? -1 : 1;
-                        double r = rng.NextDouble();
-                        if (r < 0.38) Place("wk_trail_log", s, side, R(1.4f, 2.6f), R(-0.25f, 0.25f), R(0.85f, 1.15f), true);
-                        else if (r < 0.75) Place("wk_trail_stones", s, side, R(0.5f, 1.8f), R(0f, 6.28f), R(0.7f, 1.2f), false);
-                        else Place("wk_trail_stones", s, -side, R(0.6f, 1.6f), R(0f, 6.28f), R(0.5f, 0.8f), false);
-                    }
-                    // a broken split-rail fence along part of one side, a couple of rails missing
-                    {
-                        int side = rng.Next(2) == 0 ? -1 : 1;
-                        float f0 = sA + (sB - sA) * R(0.15f, 0.35f), f1 = Math.Min(sB - 4f, f0 + R(18f, 30f));
-                        for (float s = f0; s < f1; s += 4.1f) if (rng.NextDouble() > 0.15) Place("wk_trail_fence", s + 2f, side, R(2.6f, 3.1f), R(-0.06f, 0.06f), 1f, true);
-                    }
-                    break;
-                case "gravel":
-                    for (float s = sA + 3f; s < sB - 3f; s += 4.1f) Place("wk_trail_fence", s + 2f, 1, 2.4f, R(-0.04f, 0.04f), 1f, true);
-                    for (float s = sA + R(5f, 10f); s < sB - 3f; s += R(10f, 16f)) Place("wk_trail_stones", s, -1, R(0.5f, 1.5f), R(0f, 6.28f), R(0.6f, 1.1f), false);
-                    break;
-                case "snowmobile":
-                    {
-                        int side = 1;
-                        for (float s = sA + R(6f, 10f); s < sB - 4f; s += R(16f, 21f)) { Place("wk_trail_marker", s, side, R(0.9f, 1.3f), R(-0.2f, 0.2f), R(0.95f, 1.1f), false); side = -side; }
-                        for (float s = sA + R(8f, 14f); s < sB - 4f; s += R(18f, 30f)) Place("wk_trail_stones", s, rng.Next(2) == 0 ? -1 : 1, R(1.2f, 2.5f), R(0f, 6.28f), R(0.5f, 0.9f), false);
-                    }
-                    break;
-                case "creek":
-                    for (float s = sA + R(1f, 4f); s < sB - 2f; s += R(3.5f, 6.5f))
-                        Place("wk_trail_reeds", s, rng.Next(2) == 0 ? -1 : 1, R(0.2f, 1.6f), R(0f, 6.28f), R(0.8f, 1.3f), false);
-                    for (float s = sA + R(4f, 9f); s < sB - 3f; s += R(8f, 14f))
-                        Place("wk_trail_stones", s, rng.Next(2) == 0 ? -1 : 1, R(0.4f, 1.4f), R(0f, 6.28f), R(0.6f, 1.2f), false);
-                    break;
-            }
+            if (t.Kind is RallyTrailKind.Log or RallyTrailKind.Stones) continue;
+            Put(RallyTrailProps.Art(t.Kind), new Vector3(t.X, t.Y, t.Z), t.Yaw, t.Scale);
+            placed++;
         }
         TrailProps += placed;
     }

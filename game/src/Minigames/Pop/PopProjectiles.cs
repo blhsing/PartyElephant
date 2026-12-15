@@ -22,6 +22,8 @@ public sealed partial class PopProjectileLayer : Node3D
         public float Roll, Phase;
         public bool Active, Used;
         public double TrailAt;
+        /// <summary>A spill's bottle as drawn (eased toward its sim pose, JinglePop.Loose.cs): collider centre, art yaw, roll; BodyHas once set.</summary>
+        public Vector3 BodyPos; public float BodyYaw, BodyRoll; public bool BodyHas;
         public Node3D[] Parts = [];
     }
 
@@ -276,7 +278,11 @@ public sealed partial class PopProjectileLayer : Node3D
                 return true;
             }
             case 7:
-                return PopItemArt.Whole(n, "pop_cannonball", _layer, true) is not null;
+            {
+                if (PopItemArt.Whole(n, "pop_cannonball", _layer, true) is not { } mi) return false;
+                PopItemArt.Unmirror(mi, 0.6f, 0.32f);   // forged iron, not a black mirror (close-up check)
+                return true;
+            }
             case 9:
             {
                 // the Ice Rink: astra's clear-ice shader on a 16 m quad (its outline mask averages the sim's 7.5 m), Pop's own (the shared
@@ -416,7 +422,7 @@ public sealed partial class PopProjectileLayer : Node3D
             bool isNew = false;
             if (best is null) { best = Build(p.Ty, p.O); isNew = true; }
             else if (!best.Active) isNew = true;
-            if (isNew) { best.Owner = p.O; best.Pos = pos; best.Dir = new Vector3(0, 0, -1); best.Phase = Rng.Randf() * 6f; best.Roll = 0; Spawned?.Invoke(pos, p.Ty); }
+            if (isNew) { best.Owner = p.O; best.Pos = pos; best.Dir = new Vector3(0, 0, -1); best.Phase = Rng.Randf() * 6f; best.Roll = 0; best.BodyHas = false; Spawned?.Invoke(pos, p.Ty); }
             best.Used = true; best.Active = true; active++;
             var delta = pos - best.Pos;
             Animate(best, p, pos, delta, age, fdt);
@@ -495,7 +501,24 @@ public sealed partial class PopProjectileLayer : Node3D
                     pud.Scale = new Vector3(grow, 1f, grow) * (0.85f + 0.15f * fadeEnd);
                     pud.SetInstanceShaderParameter("fade", fadeEnd);
                 }
-                if (s.Parts.Length > 1) s.Parts[1].Scale = Vector3.One * PopEggnog.BottleScale * Mathf.Max(0.01f, Mathf.Min(1f, fadeEnd * 1.5f));
+                if (s.Parts.Length > 1)
+                {
+                    float bs = PopEggnog.BottleScale * Mathf.Max(0.01f, Mathf.Min(1f, fadeEnd * 1.5f));
+                    if (p.Bx is { } bx)
+                    {
+                        // the bottle is a body (JinglePop.Loose.cs): drawn where the sim has it, eased between frames; the spill stays put
+                        var want = new Vector3(bx, p.By ?? pos.Y, p.Bz ?? pos.Z);
+                        float wy = p.Ba ?? 0f, wr = p.Br ?? 0f, k = s.BodyHas && want.DistanceTo(s.BodyPos) < 3f ? Mathf.Clamp(dt * 18f, 0f, 1f) : 1f;
+                        s.BodyPos = s.BodyPos.Lerp(want, k); s.BodyYaw += Mathf.Wrap(wy - s.BodyYaw, -Mathf.Pi, Mathf.Pi) * k; s.BodyRoll += Mathf.Wrap(wr - s.BodyRoll, -Mathf.Pi, Mathf.Pi) * k;
+                        s.BodyHas = true;
+                        var basis = new Basis(Vector3.Up, s.BodyYaw);
+                        float lift = 0.22f * bs;                                       // the bottle rolls about its own axis, 0.22 m up in the art
+                        var origin = s.BodyPos - basis.X * (JinglePop.BottleAxisOffset * bs / JinglePop.BottleScale);
+                        var rolled = basis * new Basis(Vector3.Right, s.BodyRoll);
+                        s.Parts[1].GlobalTransform = new Transform3D(rolled.Scaled(Vector3.One * bs), origin + Vector3.Up * lift - rolled * (Vector3.Up * lift));
+                    }
+                    else s.Parts[1].Scale = Vector3.One * bs;
+                }
                 break;
             }
             case 5:

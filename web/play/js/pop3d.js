@@ -17,9 +17,10 @@ import { buildKartGeo, CAR_LOOK, buildWheelGeo } from './rally3d.js';
 import { popOutline, popOutlineSeed, zoneContains, OUTLINE_ZONE_K, contains, bounds, armAngleOf, armRadius, armCount, pressStamping, trainCarAngles } from './popmodel.js';
 import { icicleState } from './rallyelements.js';
 import { TY, FX, fxOrbit } from './popdrive.js';
-import { robinGeo, robinWingGeo, bowGeo, giftGeo, jackGeo, jackHeadGeo, eggnogGeo, starGeo, mistletoeGeo } from './itemgeo.js';
+import { robinGeo, robinWingGeo, bowGeo, giftGeo, jackGeo, jackHeadGeo, eggnogGeo, eggnogBottleGeo, starGeo, mistletoeGeo } from './itemgeo.js';
 import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
+import { PopDebris, PopDecals, DECAL_RING } from './popart.js';
 import { renderDpr, onResolutionChange } from './gpucaps.js';
 
 // a surprise gift a kart drives through is gone in a blink and pops back when it respawns (the TV does the same)
@@ -465,6 +466,7 @@ function unitMeshes(gl) {
   u.jack = mk(jackGeo());               // a jack-in-the-box: blue box with gold trim, a crank on the side
   u.jackHead = mk(jackHeadGeo());
   u.eggnog = mk(eggnogGeo());
+  u.eggnogPuddle = mk(eggnogGeo(false)); u.eggnogBottle = mk(eggnogBottleGeo());
   // an ice plate (unit radius, as the TV's PopElementsScene plate: the natural outline of seed PLATE_SEED, 0.24 thick, a glossy top) and the rink item
   const ip = new Geo(), ipn = 48;
   for (let j = 0; j < ipn; j++) {
@@ -586,6 +588,14 @@ export function createPop3D(opts) {
   // the TV's textured Pop item / guard models (models3d MODEL_SPECS pop*) where this phone draws full models; false: draw the light mesh
   const fit = (key, pos, yaw, pitch, scale, o) => !!full && full.fit(key, pos, yaw, pitch, scale, o);
   const JACK_HIDE = new Set(['Head']);
+  // astra's effect art (popart.js) on every level that draws the full models: debris sprites for the hits and uses, textured ground decals
+  // (talent marks, pull ring, item-box glow, the ice rink); Basic keeps the light shapes
+  const debris = full ? new PopDebris(gl, opts.weak || full.lite ? 140 : 220) : null;
+  const decals = full ? new PopDecals(gl) : null;
+  const art = () => !!debris && debris.ready;
+  /** After a popart.js draw: our program back, and every attribute it may have left on is re-checked by the next bind. */
+  const ourProg = () => { gl.useProgram(prog.p); enabled = new Set([0, 1, 2, 3, 4, 5, 6]); };
+  const decal = (key, x, y, z, half, spin, alpha, mode = 0) => { if (!decals || !decals.draw(key, x, y, z, half, spin, alpha, mode)) return false; ourProg(); return true; };
   const avatarOf = opts.avatarOf || (() => null);          // player id (-1: this phone's player) -> avatar id
   const santaTeam = full && { ready: () => full.has('sleigh'), scale: full.scaleOf('sleigh'), draw: (team) => full.fitTeam('sleigh', team) };
   if (full) { meshes.driver = mk(buildDriverGeo()); full.prefetch(['itemBox']); }
@@ -797,6 +807,7 @@ export function createPop3D(opts) {
       const a = t * 1.6 + i;
       const bp = [bx, b.y + 0.75 + (0.5 + 0.5 * Math.sin(a * 1.5)) * 0.07, bz];
       if (!(full && full.fit('itemBox', bp, a, 0.05, 1.3))) drawAt(meshes.u.itemBox, bp, a, 0.05, [1, 1, 1], NEUTRAL);   // just clear of the floor
+      if (Math.hypot(bx - camPos[0], bz - camPos[2]) < 45) decal('box', bx, b.y + 0.06, bz, 1.8 * (1 + 0.08 * Math.sin(t * 3 + i)), t * 0.4 + i, 0.9, 1);   // the gold glow ring (TV: pop_box_glow)
     }
   }
 
@@ -823,7 +834,16 @@ export function createPop3D(opts) {
           drawAt(meshes.u.spark, [p.x + 0.3, p.y + 1.15 + 0.05 * Math.sin(t * 40), p.z], t * 20, 0, [1.3, 1.3, 1.3], C.gold, 1);
           break;
         }
-        case TY.slick: { const f = Math.min(1, 0.25 + p.a * 20) * (p.a > 0.85 ? 0.85 + 0.15 * (1 - p.a) / 0.15 : 1); drawAt(meshes.u.eggnog, [p.x, p.y + 0.01, p.z], (p.o * 2.4) % 6.283, 0, [f, 1, f], NEUTRAL, 0.3); break; }
+        case TY.slick: {
+          const f = Math.min(1, 0.25 + p.a * 20) * (p.a > 0.85 ? 0.85 + 0.15 * (1 - p.a) / 0.15 : 1);
+          if (p.bx == null) { drawAt(meshes.u.eggnog, [p.x, p.y + 0.01, p.z], (p.o * 2.4) % 6.283, 0, [f, 1, f], NEUTRAL, 0.3); break; }
+          // the bottle is a body on the server (JinglePop.Loose.cs): the spill stays put, the bottle lies where the server has it (its art
+          // origin 0.29 m ahead of the collider centre along its axis, which lies 0.29 m up), rolled about its axis
+          drawAt(meshes.u.eggnogPuddle, [p.x, p.y + 0.01, p.z], (p.o * 2.4) % 6.283, 0, [f, 1, f], NEUTRAL, 0.3);
+          const ax = Math.cos(p.ba), az = -Math.sin(p.ba), off = -0.21 * 1.4;
+          drawAt(meshes.u.eggnogBottle, [p.bx - ax * off, p.by + 0.294, p.bz - az * off], -p.ba, p.br, Math.min(1, f * 1.5), NEUTRAL, 0.3);
+          break;
+        }
         case TY.fruitcake: if (fit('popFruitcake', [p.x, p.y + 0.8, p.z], projYaw(p), -t * 9, 1)) break; drawAt(meshes.u.fruitcake, [p.x, p.y + 0.8, p.z], projYaw(p), -t * 9, [1, 1, 1], NEUTRAL); break;
         case TY.firecrackers: {
           // the sim's string goes off at 30 of its 50 ticks (a = 0.6): the fuse spark runs along it before, the crackers flash after
@@ -843,7 +863,7 @@ export function createPop3D(opts) {
           break;
         }
         case TY.cannon: if (fit('popCannon', [p.x, p.y, p.z], t * 5, 0, 1)) break; drawAt(meshes.u.sphere, [p.x, p.y, p.z], 0, 0, [0.9, 0.9, 0.9], C.dark); break;
-        case TY.rink: { const f = Math.min(1, p.a * 14); drawAt(meshes.u.rink, [p.x, p.y + 0.06, p.z], (p.o * 2.4) % 6.283, 0, [7.5 * f, 1, 7.5 * f], NEUTRAL, 0.15, 0.8); break; }
+        case TY.rink: { const f = Math.min(1, p.a * 14); if (decal('rink', p.x, p.y + 0.06, p.z, 8 * f, -((p.o * 2.4) % 6.283), Math.min(1, (1 - p.a) / 0.15), 2)) break; drawAt(meshes.u.rink, [p.x, p.y + 0.06, p.z], (p.o * 2.4) % 6.283, 0, [7.5 * f, 1, 7.5 * f], NEUTRAL, 0.15, 0.8); break; }
         case TY.jack: {
           // a blue box with a crank; when it springs (end of its life) the clown head pops out
           const pop = p.a > 0.97 ? 1 : 0;
@@ -879,8 +899,28 @@ export function createPop3D(opts) {
   // changed between two views.
   const bursts = [], lastB = new Map(), lastFx = new Map();
   let lastPj = null;
-  const BURST_LIFE = { pop: 0.55, gain: 0.6, boom: 0.7, puff: 0.45, feather: 0.7, boing: 0.5, heart: 0.9, soot: 0.8, hook: 0.5, shard: 0.6 };
-  function addBurst(k, x, y, z, c, t) { if (bursts.length < 40) bursts.push({ k, x, y, z, c, t0: t }); }
+  const BURST_LIFE = { pop: 0.55, gain: 0.6, boom: 0.7, puff: 0.45, feather: 0.7, boing: 0.5, heart: 0.9, soot: 0.8, hook: 0.5, shard: 0.6, cannon: 0.45, cake: 0.45, nog: 0.3, crack: 0.3, key: 0.3 };
+  function addBurst(k, x, y, z, c, t) { if (bursts.length < 40) bursts.push({ k, x, y, z, c, t0: t, art: art() }); if (art()) debrisFor(k, x, y, z); }
+  // the burst's debris from astra's sprite sheet (as the TV's PopView.ItemFx): about a dozen pieces each, the phone budget caps the rest
+  function debrisFor(k, x, y, z) {
+    const d = debris;
+    switch (k) {
+      case 'boom': d.burst('paper', x, y + 0.3, z, 12, 7, 0.5, 1.6, 4, 4, 1.4); d.burst('confetti', x, y + 0.3, z, 8, 6, 0.3, 1.6, 4, 3, 1.8); d.burst('spark', x, y, z, 8, 7, 0.4, 0.5, 2, 6, 1); break;
+      case 'puff': d.burst('snow', x, y, z, 8, 4.5, 0.3, 0.7, 2, 10, 0.6); break;
+      case 'cannon': d.burst('ice', x, y, z, 10, 6, 0.32, 0.8, 2.5, 12, 0.5); break;
+      case 'cake': d.burst('crumb', x, y, z, 9, 5, 0.26, 0.8, 2.5, 9, 0.5); d.burst('fruit', x, y, z, 5, 4, 0.22, 0.8, 2.5, 9, 0.5); break;
+      case 'feather': d.burst('feather', x, y, z, 10, 4, 0.42, 1.6, 1.5, 2, 2.2); break;
+      case 'boing': d.burst('toyStar', x, y, z, 6, 3, 0.42, 1.0, 5, 9, 1); d.burst('spring', x, y, z, 2, 3, 0.36, 1.0, 4, 9, 1); d.burst('confetti', x, y, z, 8, 4, 0.3, 1.4, 4, 3, 2); break;
+      case 'heart': d.burst('heart', x, y, z, 8, 4, 0.45, 1.1, 2.5, 3, 1.6); break;
+      case 'soot': d.burst('soot', x, y, z, 12, 5, 0.28, 0.9, 2, 6, 0.6); break;
+      case 'hook': d.burst('glint', x, y, z, 8, 4, 0.45, 0.6, 1.5, 2, 1.5); break;
+      case 'shard': d.burst('glass', x, y, z, 14, 6, 0.36, 1.0, 2, 8, 0.8); break;
+      case 'nog': d.burst('eggnog', x, y, z, 10, 3, 0.26, 0.7, 3, 9, 0.5); break;
+      case 'crack': d.burst('crackerPaper', x, y, z, 6, 5, 0.36, 1.2, 3, 5, 1.4); d.burst('spark', x, y, z, 6, 6, 0.35, 0.45, 2, 6, 1); break;
+      case 'key': d.burst('glint', x, y, z, 10, 3.5, 0.5, 0.9, 2, 2, 1.2); break;
+      default: break;
+    }
+  }
   function detectBursts(state) {
     const t = state.t, me = state.me;
     const check = (id, b, s, x, y, z, slot) => {
@@ -913,14 +953,26 @@ export function createPop3D(opts) {
         const still = pj.some((q) => q.ty === p.ty && q.o === p.o && Math.hypot(q.x - p.x, q.z - p.z) < (p.ty === TY.robin || p.ty === TY.snowball || p.ty === TY.cannon ? 4 : 1.5));
         if (still) continue;
         if (p.ty === TY.bomb) addBurst('boom', p.x, p.y + 0.6, p.z, C.orange, t);
-        else if (p.ty === TY.snowball || p.ty === TY.cannon) addBurst('puff', p.x, p.y, p.z, C.white, t);
-        else if (p.ty === TY.fruitcake) addBurst('puff', p.x, p.y + 0.4, p.z, C.cocoa, t);
+        else if (p.ty === TY.snowball) addBurst('puff', p.x, p.y, p.z, C.white, t);
+        else if (p.ty === TY.cannon) addBurst(art() ? 'cannon' : 'puff', p.x, p.y, p.z, C.white, t);
+        else if (p.ty === TY.fruitcake) addBurst(art() ? 'cake' : 'puff', p.x, p.y + 0.4, p.z, C.cocoa, t);
         else if (p.ty === TY.robin) addBurst('feather', p.x, p.y, p.z, tc(hex('6B4A3A')), t);
         else if (p.ty === TY.jack && p.a < 0.98) addBurst('boing', p.x, p.y + 1, p.z, C.gold, t);
       }
     }
+    // new on this view: an eggnog spill splashing down, a firecracker string going off (its age passes 0.6), a gremlin wound down
+    if (art()) {
+      for (const p of pj) {
+        if (Math.hypot(p.x - me.x, p.z - me.z) > 45) continue;
+        const before = lastPj && lastPj.find((q) => q.ty === p.ty && q.o === p.o && Math.hypot(q.x - p.x, q.z - p.z) < 3);
+        if (p.ty === TY.slick && !before) addBurst('nog', p.x, p.y + 0.3, p.z, C.white, t);
+        if (p.ty === TY.firecrackers && p.a >= 0.6 && before && before.a < 0.6) for (let k = 0; k <= 4; k++) addBurst('crack', p.x + (p.x2 - p.x) * k / 4, p.y + 0.5, p.z + (p.z2 - p.z) * k / 4, C.gold, t);
+      }
+      for (const o of state.others) { const w = wound.get(o.id); if (o.s === 9 && w !== 9 && Math.hypot(o.x - me.x, o.z - me.z) < 45) addBurst('key', o.x, o.y + 1.2, o.z, C.gold, t); wound.set(o.id, o.s); }
+    }
     lastPj = pj;
   }
+  const wound = new Map();
   function drawBursts(t, vis) {
     const u = meshes.u;
     for (let i = bursts.length - 1; i >= 0; i--) {
@@ -930,6 +982,7 @@ export function createPop3D(opts) {
       const fade = 1 - f;
       switch (b.k) {
         case 'pop': case 'gain': case 'boing': {
+          if (b.art && b.k === 'boing') break;   // the debris sheet's toy stars and springs (debrisFor)
           const n = b.k === 'pop' ? 12 : 8, r = (b.k === 'pop' ? 0.4 : 0.2) + f * (b.k === 'pop' ? 2.6 : 1.6);
           for (let j = 0; j < n; j++) { const a = (j / n) * Math.PI * 2 + b.t0; drawAt(u.spark, [b.x + Math.sin(a) * r, b.y + Math.cos(a * 3) * r * 0.5 - f * f * 1.5, b.z + Math.cos(a) * r], a * 3 + t * 9, 0, [2 * fade + 0.5, 2 * fade + 0.5, 2 * fade + 0.5], j % 3 === 0 ? C.white : b.c, 0.8); }
           if (b.k === 'pop' && f < 0.35) { blendOn(); drawAt(u.sphere, [b.x, b.y, b.z], 0, 0, [0.5 + f * 3, 0.5 + f * 3, 0.5 + f * 3], C.white, 1, 0.5 * (1 - f / 0.35)); blendOff(); }
@@ -938,7 +991,7 @@ export function createPop3D(opts) {
         }
         case 'heart': {
           // hearts burst up and out of the kart, a pink ring on the ground
-          for (let j = 0; j < 6; j++) { const a = (j / 6) * Math.PI * 2 + b.t0, d = 0.4 + f * 1.6, sc = 0.75 * (1 - f * 0.4); drawAt(u.heart, [b.x + Math.sin(a) * d, b.y + f * 1.8 - f * f * 0.6, b.z + Math.cos(a) * d], a + t * 3, 0, [sc, sc, sc], b.c, 0.6, 1); }
+          if (!b.art) for (let j = 0; j < 6; j++) { const a = (j / 6) * Math.PI * 2 + b.t0, d = 0.4 + f * 1.6, sc = 0.75 * (1 - f * 0.4); drawAt(u.heart, [b.x + Math.sin(a) * d, b.y + f * 1.8 - f * f * 0.6, b.z + Math.cos(a) * d], a + t * 3, 0, [sc, sc, sc], b.c, 0.6, 1); }
           blendOn(); const gr = 0.8 + 3 * Math.sqrt(f); drawAt(u.cyl, [b.x, b.y - 1.93, b.z], 0, 0, [gr, 0.02, gr], b.c, 1, 0.45 * fade); blendOff();
           break;
         }
@@ -946,18 +999,18 @@ export function createPop3D(opts) {
           blendOn();
           for (let j = 0; j < 6; j++) { const a = (j / 6) * Math.PI * 2 + b.t0, d = 0.3 + f * 1.4, r = 0.6 + 0.9 * f; drawAt(u.sphere, [b.x + Math.sin(a) * d, b.y + f * 0.8 + (j % 2) * 0.3, b.z + Math.cos(a) * d], 0, 0, [r, r * 0.8, r], b.c, 0, 0.55 * fade); }
           blendOff();
-          for (let j = 0; j < 8; j++) { const a = (j / 8) * Math.PI * 2 + b.t0 * 3; drawAt(u.spark, [b.x + Math.sin(a) * f * 2.4, b.y + 1.2 * f - 2.4 * f * f, b.z + Math.cos(a) * f * 2.4], t * 5 + j, 0, [1.2, 1.2, 1.2], C.dark, 0); }
+          if (!b.art) for (let j = 0; j < 8; j++) { const a = (j / 8) * Math.PI * 2 + b.t0 * 3; drawAt(u.spark, [b.x + Math.sin(a) * f * 2.4, b.y + 1.2 * f - 2.4 * f * f, b.z + Math.cos(a) * f * 2.4], t * 5 + j, 0, [1.2, 1.2, 1.2], C.dark, 0); }
           break;
         }
         case 'hook': {
-          for (let j = 0; j < 10; j++) { const a = (j / 10) * Math.PI * 2 + b.t0, r = 0.3 + f * 1.8; drawAt(u.spark, [b.x + Math.sin(a) * r, b.y + Math.cos(a * 2) * 0.3, b.z + Math.cos(a) * r], a + t * 9, 0, [1.8 * fade + 0.4, 1.8 * fade + 0.4, 1.8 * fade + 0.4], j % 2 ? C.gold : C.white, 1); }
+          if (!b.art) for (let j = 0; j < 10; j++) { const a = (j / 10) * Math.PI * 2 + b.t0, r = 0.3 + f * 1.8; drawAt(u.spark, [b.x + Math.sin(a) * r, b.y + Math.cos(a * 2) * 0.3, b.z + Math.cos(a) * r], a + t * 9, 0, [1.8 * fade + 0.4, 1.8 * fade + 0.4, 1.8 * fade + 0.4], j % 2 ? C.gold : C.white, 1); }
           blendOn(); const gr = 0.8 + 2.4 * Math.sqrt(f); drawAt(u.cyl, [b.x, b.y - 0.93, b.z], 0, 0, [gr, 0.02, gr], b.c, 1, 0.5 * fade); blendOff();
           break;
         }
         case 'shard': {
           // the bauble shatters: a white flash and pale glass shards flying out and falling
           if (f < 0.25) { blendOn(); drawAt(u.sphere, [b.x, b.y, b.z], 0, 0, [1.8 + f * 3, 1.5 + f * 3, 1.8 + f * 3], C.white, 1, 0.45 * (1 - f / 0.25)); blendOff(); }
-          for (let j = 0; j < 12; j++) { const a = (j / 12) * Math.PI * 2 + b.t0, d = 1.6 + f * 2.6; drawAt(u.box, [b.x + Math.sin(a) * d, b.y + (j % 3) * 0.4 + 1.5 * f - 3 * f * f, b.z + Math.cos(a) * d], a + t * 8, t * 6 + j, [0.28, 0.05, 0.2], j % 3 ? b.c : C.white, 0.6); }
+          if (!b.art) for (let j = 0; j < 12; j++) { const a = (j / 12) * Math.PI * 2 + b.t0, d = 1.6 + f * 2.6; drawAt(u.box, [b.x + Math.sin(a) * d, b.y + (j % 3) * 0.4 + 1.5 * f - 3 * f * f, b.z + Math.cos(a) * d], a + t * 8, t * 6 + j, [0.28, 0.05, 0.2], j % 3 ? b.c : C.white, 0.6); }
           break;
         }
         case 'boom': {
@@ -967,13 +1020,44 @@ export function createPop3D(opts) {
           if (f < 0.3) drawAt(u.sphere, [b.x, b.y, b.z], 0, 0, [r * 0.5, r * 0.45, r * 0.5], C.white, 1, 0.7 * (1 - f / 0.3));
           drawAt(u.cyl, [b.x, b.y - 0.5, b.z], 0, 0, [r * 1.15, 0.03, r * 1.15], tc(hex('3A3440')), 0, 0.3 * fade);
           blendOff();
-          for (let j = 0; j < 10; j++) { const a = (j / 10) * Math.PI * 2; drawAt(u.spark, [b.x + Math.sin(a) * r * 1.1, b.y + 1.5 * f - 2 * f * f + (j % 2) * 0.6, b.z + Math.cos(a) * r * 1.1], t * 7 + j, 0, [1.6 * fade + 0.4, 1.6 * fade + 0.4, 1.6 * fade + 0.4], j % 2 ? C.gold : C.red, 1); }
+          if (!b.art) for (let j = 0; j < 10; j++) { const a = (j / 10) * Math.PI * 2; drawAt(u.spark, [b.x + Math.sin(a) * r * 1.1, b.y + 1.5 * f - 2 * f * f + (j % 2) * 0.6, b.z + Math.cos(a) * r * 1.1], t * 7 + j, 0, [1.6 * fade + 0.4, 1.6 * fade + 0.4, 1.6 * fade + 0.4], j % 2 ? C.gold : C.red, 1); }
           break;
         }
         case 'puff': { blendOn(); const r = 0.5 + 1.3 * f; drawAt(u.sphere, [b.x, b.y + f * 0.6, b.z], 0, 0, [r, r * 0.8, r], b.c, 0.3, 0.5 * fade); blendOff(); break; }
-        case 'feather': for (let j = 0; j < 7; j++) { const a = (j / 7) * Math.PI * 2; drawAt(u.box, [b.x + Math.sin(a) * f * 1.4, b.y + 0.3 - f * 1.6 + 0.2 * Math.sin(t * 9 + j), b.z + Math.cos(a) * f * 1.4], a + t * 4, 0.4 * Math.sin(t * 6 + j), [0.12, 0.03, 0.34], b.c, 0.1); } break;
+        case 'cannon': case 'cake': { blendOn(); const r = 0.5 + 1.3 * f; drawAt(u.sphere, [b.x, b.y + f * 0.6, b.z], 0, 0, [r, r * 0.8, r], b.c, 0.3, 0.4 * fade); blendOff(); break; }
+        case 'feather': if (!b.art) for (let j = 0; j < 7; j++) { const a = (j / 7) * Math.PI * 2; drawAt(u.box, [b.x + Math.sin(a) * f * 1.4, b.y + 0.3 - f * 1.6 + 0.2 * Math.sin(t * 9 + j), b.z + Math.cos(a) * f * 1.4], a + t * 4, 0.4 * Math.sin(t * 6 + j), [0.12, 0.03, 0.34], b.c, 0.1); } break;
         default: break;
       }
+    }
+  }
+
+  // The Tow Hook on the phone (the view has no tow pair, only the bits: towing 16 on the tower, towed 4096 on the rival): each tower is joined
+  // to the nearest towed kart ahead of it within the hook's 45 m, by a sagging rope of short segments in the rope's laid hemp colours and
+  // astra's iron hook (pop_tow_hook) biting the towed kart (TV: PopTether)
+  const ROPE_A = tc(hex('B89466')), ROPE_B = tc(hex('8C6A43'));
+  function drawTowRopes(state, vis) {
+    const me = state.me, all = [{ ...me, h: me.psi, id: -1 }, ...state.others];
+    for (const a of all) {
+      if (!((a.fx | 0) & FX.tow) || a.s > 2) continue;
+      let best = null, bd = 45;
+      for (const b of all) {
+        if (b === a || !((b.fx | 0) & FX.towed)) continue;
+        const d = Math.hypot(b.x - a.x, b.z - a.z);
+        if (d < bd) { bd = d; best = b; }
+      }
+      if (!best || !vis((a.x + best.x) / 2, a.y + 1, (a.z + best.z) / 2, bd / 2 + 2)) continue;
+      const fx = -Math.sin(a.h || 0), fz = Math.cos(a.h || 0);   // the kart's nose (heading 0 = -z)
+      const A = [a.x - fx * 1.2, a.y + 0.65, a.z - fz * 1.2], B = [best.x, best.y + 0.75, best.z];
+      const n = 10, sag = 0.12 * Math.min(bd, 30) * 0.1 + 0.05;
+      let prev = A;
+      for (let i = 1; i <= n; i++) {
+        const u2 = i / n, bell = 4 * u2 * (1 - u2);
+        const q = [A[0] + (B[0] - A[0]) * u2, A[1] + (B[1] - A[1]) * u2 - sag * bell, A[2] + (B[2] - A[2]) * u2];
+        const dx = q[0] - prev[0], dy = q[1] - prev[1], dz = q[2] - prev[2], l = Math.hypot(dx, dy, dz) || 0.01;
+        drawAt(meshes.u.box, [(q[0] + prev[0]) / 2, (q[1] + prev[1]) / 2, (q[2] + prev[2]) / 2], Math.atan2(dx, -dz), Math.asin(dy / l), [0.11, 0.11, l * 1.04], i % 2 ? ROPE_A : ROPE_B, 0.1);
+        prev = q;
+      }
+      fit('popHook', B, Math.atan2(B[0] - A[0], -(B[2] - A[2])), Math.PI / 2, 1.6);
     }
   }
 
@@ -1010,6 +1094,7 @@ export function createPop3D(opts) {
     mLookAt(view, camPos, at, up);
     mPersp(proj, cam.fov, W / H, 0.4, fogFar + 60);
     mMul(VP, proj, view);
+    if (decals) decals.frame(VP);
     frustumPlanes(VP, planes);
     const cull = noCull ? null : planes;
     const vis = (x, y, z, r) => noCull || (Math.hypot(x - camPos[0], z - camPos[2]) - r < fogFar && sphereVisible(planes, x, y, z, r));
@@ -1091,7 +1176,8 @@ export function createPop3D(opts) {
       if (fx & FX.magnet) {
         const mp = [x, y + (mirror ? 4.9 : 4.2) + 0.08 * Math.sin(t * 4), z];
         if (!fit('popMistletoe', mp, t * 1.5, 0, 1.15)) drawAt(u.mistletoe, mp, t * 1.5, 0, [1.3, 1.3, 1.3], NEUTRAL, 0.2);
-        blendOn(); drawAt(u.cyl, [x, y + 0.08, z], 0, 0, [2.6 + 0.3 * Math.sin(t * 5), 0.03, 2.6 + 0.3 * Math.sin(t * 5)], tc(P.pine2), 0.6, 0.22); blendOff();
+        const ph = (t * 0.8) % 1;   // a ring every 1.25 s, growing from 1.5 to 5 m and fading (as the TV's)
+        if (!decal('pull', x, y + 0.08, z, (1.5 + 3.5 * ph) / DECAL_RING, t * 0.3, 1 - ph)) { blendOn(); drawAt(u.cyl, [x, y + 0.08, z], 0, 0, [2.6 + 0.3 * Math.sin(t * 5), 0.03, 2.6 + 0.3 * Math.sin(t * 5)], tc(P.pine2), 0.6, 0.22); blendOff(); }
       }
       const id = own ? -1 : kt.id;
       if (fx & FX.inflate) {
@@ -1107,11 +1193,15 @@ export function createPop3D(opts) {
         blendOff();
       }
       // the target marks of the talents that caught this kart (as the TV's): a pulsing disc on the ground, pink for a hug, soot grey, gold on a tow line
-      const mark = (c, a) => { const rr = 2.0 + 0.18 * Math.sin(t * 7); blendOn(); drawAt(u.cyl, [x, y + 0.07, z], 0, 0, [rr, 0.02, rr], c, 0.8, a); blendOff(); };
+      const mark = (c, a, key) => {
+        const rr = 2.0 + 0.18 * Math.sin(t * 7);
+        if (key && decal(key, x, y + 0.07, z, (rr + 0.3) / DECAL_RING, t * 0.6, 1)) return;   // astra's rendered marks (TV: pop_mark_*)
+        blendOn(); drawAt(u.cyl, [x, y + 0.07, z], 0, 0, [rr, 0.02, rr], c, 0.8, a); blendOff();
+      };
       if (!own) {
-        if (fx & FX.love) mark(tc(P.pink), 0.3 + 0.12 * Math.sin(t * 8));
-        if (fx & FX.soot) mark(tc(hex('2A2630')), 0.4);
-        if (fx & FX.towed) mark(C.gold, 0.35 + 0.15 * Math.sin(t * 12));
+        if (fx & FX.love) mark(tc(P.pink), 0.3 + 0.12 * Math.sin(t * 8), 'hug');
+        if (fx & FX.soot) mark(tc(hex('2A2630')), 0.4, 'soot');
+        if (fx & FX.towed) mark(C.gold, 0.35 + 0.15 * Math.sin(t * 12), 'tow');
       }
       if (!own && (fx & FX.boost) && kt.s < 3) {
         const bx = -Math.sin(kt.h), bz = Math.cos(kt.h);
@@ -1204,6 +1294,10 @@ export function createPop3D(opts) {
     }
 
     drawBursts(state.t, vis);
+    // wound-down gremlins carry astra's brass wind-up key, turning slowly (TV: PopKartRig.UpdateKey)
+    for (const o of state.others) if (o.s === 9 && vis(o.x, o.y + 1, o.z, 2)) fit('popKey', [o.x, o.y + 1.2, o.z], state.t * 1.2, Math.PI / 2, 0.8);
+    drawTowRopes(state, vis);
+    if (debris) { debris.update(wdt); debris.draw(VP, H, [1, 1, 1]); if (debris.drawn) ourProg(); }
 
     // translucent last: the frosted curb at the rim (only the stretch near the camera matters, but one ring is one draw) and the cocoa flood outside the open zone
     blendOn();

@@ -9,10 +9,10 @@ using PartyElephant.Game.Ui;
 namespace PartyElephant.Game.Screens;
 
 /// <summary>
-/// The kart pick roster (<see cref="PickScreen"/>): one card per participant with the avatar and slot marker, the name, the kart in the picked paint
-/// (<see cref="KartArt"/>), the talent (<see cref="TalentArt"/>) and a ready bauble. Drawn in code (36 cards stay cheap), laid out best-fit for 1 to 36
-/// players: roomy cards (avatar column, name, kart, talent with its name) down to compact ones (avatar, kart and talent disc over the name).
-/// A card punches when its player gets ready, its kart hops when the paint or the talent changes.
+/// The kart pick roster (<see cref="PickScreen"/>): one card per participant with the avatar and slot marker, the name, the real 3D kart in the picked paint
+/// (<see cref="PickKarts"/>, over the cards), the talent (<see cref="TalentArt"/>) and a ready bauble. Drawn in code (36 cards stay cheap), laid out best-fit for 1 to 36
+/// players: roomy cards (avatar column, name, kart, talent with its name) down to compact ones (avatar and kart over the name and talent disc).
+/// A card punches when its player gets ready, its kart hops when the paint changes and settles at the hero angle once ready.
 /// </summary>
 public partial class PickBoard : Control
 {
@@ -22,6 +22,7 @@ public partial class PickBoard : Control
         public int Slot, Paint, Talent;
         public bool Ready;
         public double Born = -1, Punch = -1, Changed = -1;
+        public double ReadyAt = -10;
         public Texture2D? Pic;
         public string Avatar = "";
     }
@@ -43,9 +44,16 @@ public partial class PickBoard : Control
     /// <summary>The card size the layout chose (compact below 150 px tall).</summary>
     public Vector2 CardSize => _cell;
 
+    /// <summary>The real 3D karts drawn over the cards (one viewport for the whole board).</summary>
+    private readonly PickKarts _karts = new();
+    private readonly Dictionary<int, PickKarts.Slot> _kartSlots = new();
+
     public PickBoard()
     {
         MouseFilter = MouseFilterEnum.Ignore;
+        TextureFilter = TextureFilterEnum.LinearWithMipmaps;     // the 3D icons (Icons3D) are drawn well below their 512 px
+        _karts.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_karts);
     }
 
     public void Sync(SessionView s, IEnumerable<PlayerView> players)
@@ -69,6 +77,7 @@ public partial class PickBoard : Control
             else
             {
                 if (p.Ready && !c.Ready) { c.Punch = _t; NewlyReady++; }
+                if (p.Ready != c.Ready) c.ReadyAt = _t;
                 if (paint != c.Paint || talent != c.Talent) c.Changed = _t;
             }
             if (c.Avatar != p.AvatarId) { c.Avatar = p.AvatarId; c.Pic = Kit.Portrait(p.AvatarId); }
@@ -76,6 +85,15 @@ public partial class PickBoard : Control
             _order.Add(p.Id);
             i++;
         }
+        foreach (var id in _kartSlots.Keys.Where(id => !_cards.ContainsKey(id)).ToList()) _kartSlots.Remove(id);
+        foreach (var id in _order)
+        {
+            var c = _cards[id];
+            if (!_kartSlots.TryGetValue(id, out var ks)) _kartSlots[id] = ks = new PickKarts.Slot { Shown = false };
+            ks.Paint = c.Paint; ks.Ready = c.Ready;
+            ks.Car = Math.Max(0, RallyCars.All.ToList().FindIndex(x => x.Id == c.P.Car));        // the car the race will use (null: the Dasher)
+        }
+        _karts.Sync(_kartSlots);
         _first = false;
         _animUntil = _t + 1.0;
         Arrange();
@@ -127,35 +145,46 @@ public partial class PickBoard : Control
         for (int i = 0; i < _order.Count; i++)
         {
             var c = _cards[_order[i]];
-            if (_t < c.Born) continue;
+            var ks = _kartSlots.GetValueOrDefault(_order[i]);
+            if (_t < c.Born) { if (ks is not null) ks.Shown = false; continue; }
             var rect = CellRect(i);
             float k = 1f;
             float u = (float)(_t - c.Born) / 0.32f;
             if (u < 1) { float e = u - 1; k = 0.6f + 0.4f * (1 + 2.70158f * e * e * e + 1.70158f * e * e); }
             if (c.Punch >= 0) { float pu = (float)(_t - c.Punch) / 0.4f; if (pu < 1) k *= 1 + 0.08f * Mathf.Sin(pu * Mathf.Pi); }
             DrawSetTransform(rect.GetCenter(), 0, new Vector2(k, k));
-            DrawCard(c, new Rect2(-rect.Size / 2, rect.Size));
+            var kart = DrawCard(c, new Rect2(-rect.Size / 2, rect.Size));
+            if (ks is not null)
+            {
+                ks.Shown = kart.Size.X > 16;
+                ks.CardCentre = rect.GetCenter(); ks.Centre = rect.GetCenter() + kart.GetCenter(); ks.K = k;
+                _karts.SetArea(kart.Size);
+            }
         }
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+        _karts.Touch();
     }
 
-    private void DrawCard(Card c, Rect2 r)
+    /// <summary>Draws a card around <paramref name="r"/> (centred on the origin) and returns its kart area, where <see cref="PickKarts"/> puts the 3D kart.</summary>
+    private Rect2 DrawCard(Card c, Rect2 r)
     {
         float w = r.Size.X, h = r.Size.Y;
         bool compact = h < 150;
         float pad = Mathf.Clamp(h * 0.08f, 7, 16);
         var o = r.Position;
-        // the card: cream (mint once ready), ink rim, soft shadow
+        // the card: cream (mint once ready, a 200 ms blend), ink rim, soft shadow
+        float rb = Math.Clamp((float)(_t - c.ReadyAt) / 0.2f, 0, 1);
+        var mint = new Color("DDF6E6");
         var sb = new StyleBoxFlat
         {
-            BgColor = c.Ready ? new Color("DDF6E6") : Pal.Cream, BorderColor = c.Ready ? Pal.DeepPine : Pal.Ink, AntiAliasing = true,
+            BgColor = c.Ready ? Pal.Cream.Lerp(mint, rb) : mint.Lerp(Pal.Cream, rb), BorderColor = c.Ready ? Pal.DeepPine : Pal.Ink, AntiAliasing = true,
             ShadowColor = new Color(Pal.Ink, 0.35f), ShadowSize = 6, ShadowOffset = new Vector2(0, 4),
         };
         sb.SetBorderWidthAll((int)Mathf.Clamp(h * 0.025f, 3, 5));
         sb.SetCornerRadiusAll((int)Mathf.Clamp(h * 0.13f, 12, 28));
         DrawStyleBox(sb, r);
-        float hop = c.Changed >= 0 && _t - c.Changed < 0.45 ? Mathf.Sin((float)(_t - c.Changed) / 0.45f * Mathf.Pi) : 0f;
         var font = Fonts.Bold;
+        var kart = new Rect2();
 
         float a; Vector2 ap;
         if (!compact)
@@ -181,6 +210,8 @@ public partial class PickBoard : Control
             int fs = Kit.FitSize(c.P.Name, nfs, rw - bub * 0.55f, font);
             float ny = o.Y + pad + font.GetAscent(fs);
             DrawString(font, new Vector2(x0, ny), c.P.Name, HorizontalAlignment.Left, rw - bub * 0.5f, fs, Pal.Ink);
+            float nameW = Math.Min(font.GetStringSize(c.P.Name, HorizontalAlignment.Left, -1, fs).X, rw - bub * 0.5f);
+            Swatch(c.Paint, new Vector2(x0 + nameW + 8, ny - font.GetAscent(fs) * 0.36f), h, x0 + rw - bub * 0.5f);
             // talent (bottom): disc and its name
             float tr = Mathf.Clamp(h * 0.11f, 16, 30);
             float ty = o.Y + h - pad - tr;
@@ -191,28 +222,55 @@ public partial class PickBoard : Control
             float tx = tc.X + tr + 8, tw = o.X + w - pad - tx;
             int tf = Kit.FitSize(tn, tfs, tw, font, 0.75f);
             DrawString(font, new Vector2(tx, ty + (font.GetAscent(tf) - font.GetDescent(tf)) / 2), tn, HorizontalAlignment.Left, tw, tf, TalentArt.ColorOf(c.Talent).Darkened(0.35f));
-            // the kart between them
+            // the kart between them (PickKarts draws it in 3D over the card)
             float ky0 = ny + pad * 0.4f, ky1 = ty - tr - pad * 0.3f;
-            if (ky1 - ky0 > 16) KartArt.Draw(this, new Rect2(x0, ky0, Math.Min(rw, (ky1 - ky0) * 2.6f), ky1 - ky0), c.Paint, 1f, hop);
+            if (ky1 - ky0 > 16) kart = new Rect2(x0, ky0, rw, ky1 - ky0);
         }
         else
         {
-            // top band: avatar | kart | talent disc; bottom band: the name over the whole width
-            float tr = Mathf.Clamp(a * 0.34f, 14, 26);
-            var tc = new Vector2(o.X + w - pad - tr, ap.Y + a / 2 + 2);
-            float kx0 = ap.X + a + pad, kx1 = tc.X - tr - pad * 0.6f;
-            if (kx1 - kx0 > 16) KartArt.Draw(this, new Rect2(kx0, ap.Y + a * 0.12f, kx1 - kx0, a * 0.82f), c.Paint, 1f, hop);
-            TalentArt.Disc(this, c.Talent, tc, tr);
+            // top band: avatar | kart (to the right edge, the 3D kart needs the room); bottom band: the name, the paint swatch and the talent disc
+            float kx0 = ap.X + a + pad * 0.6f, kx1 = o.X + w - pad * 0.6f;
+            if (kx1 - kx0 > 16) kart = new Rect2(kx0, ap.Y, kx1 - kx0, a);
             float by = ap.Y + a + pad * 0.3f, bh = o.Y + h - pad * 0.6f - by;
+            float tr = Mathf.Clamp(bh * 0.46f, 11, 22);
+            var tc = new Vector2(o.X + w - pad - tr, by + bh / 2);
+            TalentArt.Disc(this, c.Talent, tc, tr);
             int nfs = (int)Mathf.Clamp(bh * 0.8f, 22, 34);
-            float nw = w - 2 * pad;
+            float nw = tc.X - tr - pad * 0.5f - (o.X + pad);
             int fs = Kit.FitSize(c.P.Name, nfs, nw, font);
-            DrawString(font, new Vector2(o.X + pad, by + (bh + font.GetAscent(fs) - font.GetDescent(fs)) / 2), c.P.Name, HorizontalAlignment.Center, nw, fs, Pal.Ink);
+            float nameY = by + (bh + font.GetAscent(fs) - font.GetDescent(fs)) / 2;
+            DrawString(font, new Vector2(o.X + pad, nameY), c.P.Name, HorizontalAlignment.Center, nw, fs, Pal.Ink);
+            // the paint swatch on the avatar tile's bottom border (every card has one, whatever the name's length)
+            Swatch(c.Paint, new Vector2(ap.X + a / 2 - 9, ap.Y + a - 1), h, float.MaxValue);
         }
 
         // ready bauble on the top right corner
         float bs = Mathf.Clamp(h * 0.26f, 30, 56);
         Bubble.Draw(this, new Rect2(o + new Vector2(w - bs * 0.78f, -bs * 0.22f), new Vector2(bs, bs)), c.Ready ? "check" : "hourglass", c.Ready ? Pal.Pine : new Color("C9BEDD"));
+        return kart;
+    }
+
+    /// <summary>The exact paint as a small capsule (dots for the light tones, stripes for the deep ones), left edge at <paramref name="at"/>.X, centred on its Y; skipped when it would pass <paramref name="maxX"/>.</summary>
+    private void Swatch(int paint, Vector2 at, float cardH, float maxX)
+    {
+        var sz = cardH < 140 ? new Vector2(18, 8) : cardH < 220 ? new Vector2(24, 10) : new Vector2(32, 12);
+        if (at.X + sz.X > maxX) return;
+        var r = new Rect2(at - new Vector2(0, sz.Y / 2), sz);
+        var col = Pal.Slot(paint);
+        int tone = Pal.Tone(paint);
+        var sb = new StyleBoxFlat { BgColor = col, BorderColor = Pal.Ink, AntiAliasing = true };
+        sb.SetBorderWidthAll(1);
+        sb.SetCornerRadiusAll((int)(sz.Y / 2));
+        DrawStyleBox(sb, r);
+        float rr = sz.Y / 2;
+        if (tone == 1)
+            for (float x = r.Position.X + rr; x < r.End.X - rr * 0.6f; x += sz.Y * 0.9f) DrawCircle(new Vector2(x, r.GetCenter().Y), sz.Y * 0.18f, new Color(1, 1, 1, 0.9f), true, -1, true);
+        else if (tone == 2)
+        {
+            var c2 = col.Lightened(0.35f);
+            for (float x = r.Position.X + rr; x < r.End.X - rr; x += sz.Y * 0.8f)
+                DrawLine(new Vector2(x - sz.Y * 0.2f, r.End.Y - 2), new Vector2(x + sz.Y * 0.2f, r.Position.Y + 2), c2, Math.Max(1.5f, sz.Y * 0.2f), true);
+        }
     }
 
     private void DrawAvatar(Card c, Rect2 r)

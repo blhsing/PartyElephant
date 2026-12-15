@@ -31,6 +31,9 @@ if (cmd == "check")
 {
     if (errs.Count > 0) { Console.WriteLine($"{errs.Count} problem(s):"); foreach (var e in errs) Console.WriteLine("  " + e); return 1; }
     var m = new RallyTrackModel(track);
+    // rule 28 (docs/RALLY_TRACK.md): no ghost prop on drivable ground, no loose prop inside a fixed solid
+    var ghosts = RallyLooseProps.Ghosts(m);
+    if (ghosts.Count > 0) { Console.WriteLine($"{ghosts.Count} ghost prop(s):"); foreach (var e in ghosts) Console.WriteLine("  " + e); return 1; }
     Console.WriteLine($"OK  {track.Id}: lap {m.Length:F0} m, {track.Points.Length} points, {track.Sections.Length} sections, {track.Routes.Length} shortcuts, {track.Elements.Length} elements, {track.Landmarks.Length} landmarks");
     foreach (var s in track.Sections) Console.WriteLine($"  section {s.Id,-16} {m.SAtU(s.U0):F0}..{(s.U1 >= track.Points.Length ? m.Length : m.SAtU(s.U1)):F0} m  (from the finish line: {m.RelToStart(m.SAtU(s.U0)):F0})  ceiling {s.Ceiling}");
     foreach (var p in m.Pieces.Skip(1))

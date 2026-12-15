@@ -6,6 +6,7 @@
 // arc length onto the main loop (masterS), as in RallyTrackModel.cs. Elements (rallyelements.js) are baked per piece.
 // Conventions as in the docs: X right, Z down on the map (north = -Z), Y up; heading 0 = north, clockwise positive.
 
+import { LooseProps, mirrorLooseRow } from './rallyloose.js';
 import { buildElement, isTimedGround, deckDown, trapOpen, platformCentre, platformVelocity } from './rallyelements.js';
 
 export const SURF = { road: 0, snow: 1, deepSnow: 2, ice: 3, icing: 4, boost: 5, verge: 6, mud: 7, slush: 8, oil: 9, jelly: 10, trail: 11 };
@@ -26,10 +27,11 @@ export function wrapAngle(a) {
 
 const MIRRORED_VALUE_KEYS = ['side', 'baseAngle', 'omega', 'cross', 'swing0'];
 
-/** RallyObstacles: the solid roadside props (trunks, posts, snowmen, present piles) the server places; the track JSON carries them as
- *  [kind, variant, x, y, z, r, top, height, yaw]. Kinds: 0 fir, 1 small fir, 2 candy-cane tree, 3 lamp post, 4 lantern, 5 banner pole, 6 snowman,
- *  7 present pile, 8 present, 9 a landmark's trunk. */
-export const OBSTACLE_KINDS = ['fir', 'smallFir', 'candyCane', 'lampPost', 'lantern', 'bannerPole', 'snowman', 'giftPile', 'present', 'landmarkTrunk', 'elementPost'];
+/** RallyObstacles: the solid roadside props (trunks, posts, snowmen, present piles, a trail's fences and marker poles) the server places; the track
+ *  JSON carries them as [kind, variant, x, y, z, r, top, height, yaw]. Kinds: 0 fir, 1 small fir, 2 candy-cane tree, 3 lamp post, 4 lantern, 5 banner
+ *  pole, 6 snowman, 7 present pile, 8 present (now a loose prop: rallyloose.js), 9 a landmark's trunk, 10 an arm's hub post, 11 one circle of a
+ *  split-rail fence bay (variant 0..4 along it, 2 the middle), 12 a trail marker pole. */
+export const OBSTACLE_KINDS = ['fir', 'smallFir', 'candyCane', 'lampPost', 'lantern', 'bannerPole', 'snowman', 'giftPile', 'present', 'landmarkTrunk', 'elementPost', 'trailFence', 'trailMarker'];
 export const OBSTACLE_CELL = 8, OBSTACLE_BELOW = 1;
 export class Obstacles {
   constructor(list) {
@@ -77,6 +79,8 @@ export class TunnelRock {
   inBore(piece, s) { return this.bores.some((b) => b.piece === piece && s >= b.s0 && s <= b.s1); }
 }
 
+const mirrorYaw = (yaw) => { let a = (2 * Math.PI - yaw) % (2 * Math.PI); if (a < 0) a += 2 * Math.PI; return a - Math.PI; };   // wrap(pi - yaw)
+
 /** RallyTrack.Mirrored(): x negated, left and right swap everywhere (routes, elements and landmarks too). */
 export function mirrorTrack(t) {
   const pts = (a) => a.map((p) => ({ ...p, x: -p.x, bank: -(p.bank || 0) }));
@@ -93,7 +97,9 @@ export function mirrorTrack(t) {
       return { ...e, latMin: -(e.latMax ?? 1), latMax: -(e.latMin ?? -1), values };
     }),
     landmarks: (t.landmarks || []).map((l) => ({ ...l, x: -l.x, heading: -(l.heading || 0) })),
-    obstacles: (t.obstacles || []).map((o) => [o[0], o[1], -o[2], o[3], o[4], o[5], o[6], o[7], -o[8]]),
+    // a fence bay's yaw is its rail's direction (RallyTrailProps.MirrorYaw); the rest are turned the other way round
+    obstacles: (t.obstacles || []).map((o) => [o[0], o[1], -o[2], o[3], o[4], o[5], o[6], o[7], o[0] === 11 ? mirrorYaw(o[8]) : -o[8]]),
+    loose: (t.loose || []).map(mirrorLooseRow),
     rocks: (t.rocks || []).map((o) => [-o[0], o[1], -o[2], o[3], o[4], o[5], o[6]]),
     vergeDraw: (t.vergeDraw || []).map((v) => [v[0], v[1], -v[2], v[3]]),
   };
@@ -110,6 +116,7 @@ export class TrackModel {
     this.parent = parent; this.route = route; this.pieceIndex = pieceIndex; this.pieces = [this];
     if (!parent) {
       this.obstacles = new Obstacles(track.obstacles); this.rock = new TunnelRock(track.rocks, track.bores);
+      this.loose = new LooseProps(track.loose);      // the loose props (logs, stones, presents) the server moves: their spots and the poses from the views
       // where the renderer stops a verge short (RallyVergeDraw): [piece, sample, side (-1 left, 1 right), metres from the centreline]
       this.vergeDraw = new Map((track.vergeDraw || []).map((v) => [`${v[0]}:${v[1]}:${v[2]}`, v[3]]));
     }

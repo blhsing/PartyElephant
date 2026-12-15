@@ -41,7 +41,9 @@ public sealed record PlayerView(
     /// <summary>Kart games: the kart paint picked (KartPaints index 0..35 into the 36 player colours; null = never picked, the slot colour).</summary>
     int? Paint = null,
     /// <summary>Kart games: the talent picked (KartTalents id: sugarRush, groupHug, iceRink, towHook, sootCloud, switcheroo; null = never picked).</summary>
-    string? Talent = null);
+    string? Talent = null,
+    /// <summary>Kart games: the car (RallyCars id: dasher, gingersnap, snowplow, cometsled, windup, bigstocking) this player races this round; null outside a kart round.</summary>
+    string? Car = null);
 
 /// <summary>One reason the game is paused. PhoneSettings also carries the seconds until the wait ends by itself
 /// (<paramref name="SecondsLeft"/>) and whether the other players may skip it now (<paramref name="CanSkip"/>).</summary>

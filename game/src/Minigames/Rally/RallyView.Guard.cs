@@ -9,13 +9,13 @@ namespace PartyElephant.Game.Minigames;
 
 /// <summary>
 /// The hard per-frame rule of the live broadcast: the picture on air must contain its subject kart, unoccluded by the ground or a tall prop, inside the
-/// frame and at least about 15 % of the frame height. A shot that breaks the rule for more than 0.3 s is replaced by a chase or helicopter-follow rig for
+/// frame and at least about 7 % of the frame height (a speck; the shots are wide by default, the kart about a tenth of the frame). A shot that breaks the rule for more than 0.3 s is replaced by a chase or helicopter-follow rig for
 /// a few seconds (a cut), except a deliberate establishing shot of at most 3 s. Per shot kind the share of frames that passed is logged
 /// (<c>rally guard:</c>, target 98 %+).
 /// </summary>
 public sealed partial class RallyView
 {
-    private const float GuardMinFrac = 0.15f, GuardGrace = 0.3f, GuardHold = 3.0f, GuardEstablish = 3.0f;
+    private const float GuardMinFrac = 0.07f, GuardGrace = 0.3f, GuardHold = 3.0f, GuardEstablish = 3.0f;
     private float _guardFail, _guardHoldLeft, _guardShotAge;
     private int _guardRig;                         // 0 chase, 1 helicopter follow
     private string _guardKey = "";
@@ -33,8 +33,8 @@ public sealed partial class RallyView
         var fw = new Vector3(Mathf.Sin(_guardYaw), 0, -Mathf.Cos(_guardYaw));
         var kp = ChaseMount(s.Pos, cut, dt, 2);       // rigid at a fixed distance, smoothed heading and height
         return _guardRig == 0
-            ? (kp - fw * 7f + up * 2.6f, kp + fw * 5f + up * 0.8f, 55f)
-            : (kp - fw * 9f + up * 15f, kp + fw * 4f, 50f);
+            ? (kp - fw * 14f + up * 4.4f, kp + fw * 10f + up * 1.0f, 62f)
+            : (kp - fw * 17f + Right(fw) * 4f + up * 12f, kp + fw * 6f, 58f);       // a high oblique follow, about 32 degrees down (before: 15 m up, 9 m back, 58 degrees onto the roof)
     }
 
     /// <summary>The smallest vertical field of view that keeps the subject inside the middle 70 % of the frame height for a lens aimed at <paramref name="look"/>.</summary>
@@ -71,7 +71,7 @@ public sealed partial class RallyView
         if (s is null || GuardRigPose(s, _guardCut || cut, dt) is not { } g) return;
         (pos, look, fov) = g;
         posRate = 40f; lookRate = 40f;       // mounted at a fixed distance; heading and height are smoothed in GuardRigPose, so wobbles never reach the picture
-        fov = FrameFov(pos, s.Pos, fov, 0.22f);
+        fov = FrameFov(pos, s.Pos, fov, WideFrame);
         label = I18n.T("mgScenes.rally.cam." + (_guardRig == 0 ? "leader" : "heli"));
         _guardForced = true;
         if (_guardCut) { cut = true; _guardCut = false; }
@@ -121,12 +121,12 @@ public sealed partial class RallyView
         return true;
     }
 
-    private static readonly (float Yaw, float Up)[] ClearOffsets = [(0, 2.5f), (22, 0), (-22, 0), (22, 3f), (-22, 3f), (0, 6f), (45, 2f), (-45, 2f), (45, 6f), (-45, 6f), (70, 3f), (-70, 3f), (0, 11f), (100, 2f), (-100, 2f), (140, 2.5f), (-140, 2.5f), (0, 18f)];
     private int _clrSel = -1; private float _clrKeep, _clrBlocked; private int _clrShot = -1;
 
     /// <summary>
-    /// A follow lens whose line to the subject is blocked by a hill or a landmark (what cannot fade; props, trees and spectators fade to semi-transparent instead) swings round the kart or rises to the first clear candidate angle. The
-    /// choice has hysteresis: it is kept until the original angle has been clear for over a second.
+    /// A follow lens whose line to the subject is blocked by a hill or a landmark (what cannot fade; props, trees and spectators fade to semi-transparent instead) swings round the kart to the first clear
+    /// candidate angle (<see cref="ShotLimit.ClearViewAngles"/>: low and three-quarter angles, moderately raised cranes, longer lenses from further back; never
+    /// steeper than 40 degrees over the kart, never a lift straight up). The choice has hysteresis: it is kept until the original angle has been clear for over a second.
     /// </summary>
     private Vector3 ClearView(K s, Vector3 pos, double dt)
     {
@@ -138,13 +138,7 @@ public sealed partial class RallyView
         bool baseClear = ViewClear(pos, target, out _, hard);
         if (baseClear) { _clrKeep += (float)dt; _clrBlocked = 0; if (_clrKeep > 1.2f) _clrSel = -1; }
         else { _clrKeep = 0; _clrBlocked += (float)dt; }
-        Vector3 Cand(int i)
-        {
-            var (yaw, up) = ClearOffsets[i];
-            var rel = pos - s.Pos; rel.Y = 0;
-            var rot = rel.Rotated(Vector3.Up, Mathf.DegToRad(yaw));
-            return new Vector3(s.Pos.X + rot.X, pos.Y + up, s.Pos.Z + rot.Z);
-        }
+        Vector3 Cand(int i) => V(ShotLimit.ClearViewSpot(N3(target), N3(pos), i));
         if (_clrSel >= 0)
         {
             var c = Cand(_clrSel);
@@ -152,7 +146,7 @@ public sealed partial class RallyView
             _clrSel = -1;
         }
         if (baseClear || (!OldCam && _clrBlocked < 0.15f)) return pos;       // a blink of a crest or a landmark corner does not swing the lens
-        for (int i = 0; i < ClearOffsets.Length; i++)
+        for (int i = 0; i < ShotLimit.ClearViewAngles.Length; i++)
         {
             var c = Cand(i);
             if (ViewClear(c, target, out _, hard)) { _clrSel = i; _clrKeep = 0; return c; }

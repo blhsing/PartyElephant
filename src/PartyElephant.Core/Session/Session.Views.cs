@@ -69,7 +69,7 @@ public sealed partial class Session
             Connected: p.Connected, Ready: p.Ready, Left: p.Left, Late: p.Late, IsProvider: p.IsProvider,
             IsBot: p.IsBot, Hidden: p.Hidden, Kicked: p.Kicked, Playing: playing,
             SquaredPoints: p.SquaredPoints, JoinSeq: p.JoinSeq, Slot: p.Slot, RoundPoints: rp, Lang: p.Lang, Vibration: p.Vibration,
-            BotSkill: p.IsBot ? EffectiveSkill(p) : null, BotSkillOverride: p.IsBot ? p.BotSkillOverride : null, Paint: p.Paint, Talent: p.Talent);
+            BotSkill: p.IsBot ? EffectiveSkill(p) : null, BotSkillOverride: p.IsBot ? p.BotSkillOverride : null, Paint: p.Paint, Talent: p.Talent, Car: p.Car);
     }
 
     public WhiteElephantView? GetWhiteElephantView()

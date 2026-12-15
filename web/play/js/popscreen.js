@@ -19,13 +19,10 @@ import { TouchSteer, packButtons, BTN } from './rallydrive.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
 import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, radarAlive, ITEM_IDS, meStatus, rivalState, slotButtons, popTalent } from './popdrive.js';
 import { PopScreenFx } from './popfx.js';
+import { icon3d, preload, TALENT_IDS, TALENT_COLOR, iconKey, CHIP_ICON } from './icons3d.js';      // items and talents: the Blender renders shared with the TV
 
 const DATA = (id) => new URL('../data/pop/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-// item and talent glyphs from the shared icon set (the names say what they do; the real art is a later step)
-const ITEM_ICON = ['bolt', 'bolt', 'snowballs', 'glider', 'gift', 'puff', 'square', 'lock', 'star', 'giftOpen', 'heart', 'heart', 'flame', 'steal', 'gear', 'bumper', 'snowball'];
-const TALENT_ICON = ['bolt', 'heart', 'puff', 'steal', 'cloud', 'swap'];
-const ITEM_BG = ['#FF8A1F', '#FF8A1F', '#E8F2FF', '#F2364B', '#FFC93C', '#8A5C3C', '#7A4B2B', '#38B6FF', '#C6B0FB', '#FFC93C', '#27B36A', '#FF6FA3', '#F2364B', '#FF6FA3', '#B7C2D6', '#8FD8FF', '#8FD0FF'];
 
 // ---------------------------------------------------------------- keyboard (desktop tests)
 const keys = new Set();
@@ -340,11 +337,14 @@ export function makePop(mg, helpers = {}) {
   }
 
   // ------------------------------------------------------------ HUD
-  const glyph = (name, bg) => { const s = h('span.po-ic', { style: { background: bg } }, icon(name)); return s; };
-  function paintItem(slotEl, nameEl, id, roulette, charges, bg) {
+  const itemPic = (i) => icon3d('pop', ITEM_IDS[i] || ITEM_IDS[0], 'item');
+  preload('pop', ITEM_IDS);           // the roulette cycles through all of them
+  function paintItem(slotEl, nameEl, id, roulette, charges) {
+    const box = slotEl.closest('.dr-slot');
+    if (box) box.classList.toggle('has3d', id >= 0);
     if (id < 0) { slotEl.replaceChildren(); nameEl.textContent = ''; return; }
-    if (roulette > 0) { const g = glyph(ITEM_ICON[Math.floor(performance.now() / 90) % ITEM_ICON.length], ITEM_BG[Math.floor(performance.now() / 90) % ITEM_BG.length]); g.classList.add('spin'); slotEl.replaceChildren(g); nameEl.textContent = '?'; return; }
-    slotEl.replaceChildren(glyph(ITEM_ICON[id] || 'gift', bg || ITEM_BG[id] || '#FFC93C')); nameEl.textContent = t(itemKey(id));
+    if (roulette > 0) { const g = itemPic(Math.floor(performance.now() / 90) % ITEM_IDS.length); g.classList.add('spin'); slotEl.replaceChildren(g); nameEl.textContent = '?'; return; }
+    slotEl.replaceChildren(itemPic(id)); nameEl.textContent = t(itemKey(id));
     void charges;
   }
   let balKey = '';
@@ -393,7 +393,8 @@ export function makePop(mg, helpers = {}) {
       for (let n = 0; n < 2; n++) {
         const sl = items.slots[n];
         if (grem) {
-          if (n === 0) { sl.glyph.replaceChildren(glyph('bolt', '#FFC93C')); sl.name.textContent = t('pop.dash'); } else { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
+          if (n === 0) { sl.glyph.replaceChildren(icon3d('event', 'boost', 'item')); sl.name.textContent = t('pop.dash'); } else { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
+          sl.el.classList.toggle('has3d', n === 0);
           sl.charge.textContent = '';
           sl.el.classList.toggle('empty', n === 1); sl.el.classList.toggle('dim', n === 1); continue;
         }
@@ -404,31 +405,31 @@ export function makePop(mg, helpers = {}) {
       }
     }
     // the talent: dimmed with a filling dial while it recharges, normal when ready, hidden (no gap) without one (a gremlin has none)
-    paintTalent(items.talent, popTalent(sm), (id) => { items.talent.glyph.replaceChildren(glyph(TALENT_ICON[id] || 'star', '#FF6FA3')); items.talent.name.textContent = t(talentKey(id)); }, getLang());
+    paintTalent(items.talent, popTalent(sm), (id) => { items.talent.glyph.replaceChildren(icon3d('talent', TALENT_IDS[id] || TALENT_IDS[0])); items.talent.el.style.setProperty('--tc', TALENT_COLOR[id] || TALENT_COLOR[0]); items.talent.name.textContent = t(talentKey(id)); }, getLang());
     // status chips (guards, effects)
     const chips = [];
     if (sm.sh > 0) chips.push(['shield', sm.sh]); if (sm.mi > 0) chips.push(['mirror', sm.mi]); if (sm.ho > 0) chips.push(['holly', sm.ho]); if (sm.or > 0) chips.push(['orbit', sm.or]);
     if (sm.lv > 0) chips.push(['love', sm.lv]); if (sm.so > 0) chips.push(['soot', sm.so]); if (sm.fx & 1) chips.push(['magnet', 1]); if (sm.iv > 0 && !out) chips.push(['inv', sm.iv]);
     const ck = chips.map((c) => c[0]).join() + getLang();
-    if (ck !== fxRow.dataset.k) { fxRow.dataset.k = ck; fxRow.replaceChildren(...chips.map((c) => h('span.po-chip.' + c[0], t('pop.fx.' + c[0])))); }
+    if (ck !== fxRow.dataset.k) { fxRow.dataset.k = ck; fxRow.replaceChildren(...chips.map((c) => h('span.po-chip.' + c[0], CHIP_ICON[c[0]] && icon3d(...CHIP_ICON[c[0]], 'chip-ic'), t('pop.fx.' + c[0])))); }
     inflateBar.hidden = !(sm.inf > 0); if (sm.inf > 0) inflateBar.firstChild.style.transform = `scaleX(${sm.inf.toFixed(3)})`;
     // banner: the most urgent line
-    let text = '', cls = '', who = null;
-    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); if (wp) who = st.win; text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; } else
+    let text = '', cls = '', who = null, ic = '';
+    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); if (wp) who = st.win; text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; ic = 'event/finish'; } else
     if (sm.s === 5 || sm.s === 6) { /* out: the overlay says it */ } else
-    if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; }
-    else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; }
-    else if (sm.s === 7) { text = t('pop.gremlin'); cls = 'warn'; if (!st.gremSince) st.gremSince = now; }
-    else if (sm.s === 8 || sm.s === 9) { text = t(sm.s === 9 ? 'pop.wound' : 'pop.gremOut'); cls = 'info'; }
-    else if (sm.sk > 0) { text = t('pop.shake'); cls = 'bad'; }
-    else if (now - st.santaAt < 3000) { text = t('pop.santa'); cls = 'good'; }
-    else if (sm.zw >= 0) { text = t('pop.zoneWarn', { s: Math.ceil(sm.zw) }); cls = 'bad'; }
-    else if (sm.wn & 1) { text = t('pop.robin'); cls = 'bad'; }
-    else if (sm.wn & 2) { text = t('pop.gremlinNear'); cls = 'warn'; }
-    else if (sm.b === 1) { text = t('pop.lastBalloon'); cls = 'bad'; }
+    if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; ic = 'event/fall'; }
+    else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; ic = 'event/respawn'; }
+    else if (sm.s === 7) { text = t('pop.gremlin'); cls = 'warn'; ic = 'event/gremlin'; if (!st.gremSince) st.gremSince = now; }
+    else if (sm.s === 8 || sm.s === 9) { text = t(sm.s === 9 ? 'pop.wound' : 'pop.gremOut'); cls = 'info'; ic = 'event/gremlin'; }
+    else if (sm.sk > 0) { text = t('pop.shake'); cls = 'bad'; ic = 'event/shake'; }
+    else if (now - st.santaAt < 3000) { text = t('pop.santa'); cls = 'good'; ic = 'event/santa'; }
+    else if (sm.zw >= 0) { text = t('pop.zoneWarn', { s: Math.ceil(sm.zw) }); cls = 'bad'; ic = 'event/zoneWarn'; }
+    else if (sm.wn & 1) { text = t('pop.robin'); cls = 'bad'; ic = 'pop/robin'; }
+    else if (sm.wn & 2) { text = t('pop.gremlinNear'); cls = 'warn'; ic = 'event/gremlin'; }
+    else if (sm.b === 1) { text = t('pop.lastBalloon'); cls = 'bad'; ic = 'pop/spareBalloon'; }
     else if (S.phase !== 'playing' && S.fb && S.fb.hint) { text = t(S.fb.hint); cls = 'info'; }
     if (sm.s !== 7) st.gremSince = 0;
-    if (text !== banner.dataset.t) { banner.dataset.t = text; if (who != null) banner.replaceChildren(slotMarker(slotOf(who), 24), ' ' + text); else banner.textContent = text; banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
+    if (text !== banner.dataset.t) { banner.dataset.t = text; banner.replaceChildren(...[iconKey(ic, 'ban-ic'), who != null && slotMarker(slotOf(who), 24), (who != null ? ' ' : '') + text].filter(Boolean)); banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
     root.classList.toggle('wrong', sm.sk > 0 || sm.zw >= 0 || (sm.wn & 1) !== 0);
     shakeEl.hidden = !(sm.sk > 0); root.classList.toggle('shaking', sm.sk > 0);
     // the knock-out overlay and the final placement

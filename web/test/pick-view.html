@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kart pick (phone)</title>
+<!-- Dev harness: the phone's kart pick screen (pickscreen.js, the own kart in 3D from pickkart.js) on a made-up session, without a game.
+     Served by web/test/models-serve.mjs: http://127.0.0.1:47820/test/pick-view.html
+     ?paint=N (0..35, the own colour)  ?car=id (the own car)  ?ready=1  ?n=8 players  ?lang=zh-TW|en  ?game=rally|pop  ?models=full|light (light: the pre-rendered fallback)
+     window.__pick = { kart: 'gl'|'image'|'pending', drawn, set(paint, ready) }. -->
+<link rel="stylesheet" href="/css/app.css">
+<body>
+<header id="hdr" class="hdr plain"></header>
+<main id="screen"></main>
+<script type="module">
+globalThis.__peShots = true;
+const q = new URLSearchParams(location.search);
+const base = await import('/js/base.js');
+await base.loadI18n();
+base.setLang(q.get('lang') || 'en');
+const { S } = await import('/js/store.js');
+const AVATARS = ['f-cute-03', 'm-cool-05', 'f-evil-02', 'm-cute-08', 'f-cool-11', 'm-evil-04', 'f-cute-07', 'm-cool-01', 'f-evil-09', 'm-cute-02', 'f-cool-06', 'm-evil-10'];
+const NAMES = ['Ada', 'Ben', 'Coco', 'Dani', 'Eli', 'Fay', 'Gus', 'Hana', 'Ivo', 'Jo', 'Kit', 'Lu'];
+const TAL = ['sugarRush', 'groupHug', 'iceRink', 'towHook', 'sootCloud', 'switcheroo'];
+const n = Math.max(1, +q.get('n') || 8), mine = +(q.get('paint') ?? 4);
+const players = Array.from({ length: n }, (_, i) => ({ id: i + 1, name: NAMES[i % NAMES.length], avatarId: AVATARS[i % AVATARS.length], slot: i, joinSeq: i,
+  playing: true, left: false, paint: i === 0 ? mine : (i * 5 + 7) % 36, talent: TAL[i % 6], car: i === 0 ? (q.get('car') || 'dasher') : ['dasher', 'gingersnap', 'snowplow', 'cometsled', 'windup', 'bigstocking'][i % 6], ready: i === 0 ? q.get('ready') === '1' : i % 2 === 1 }));
+S.playerId = 1; S.registered = true; S.phase = 'pick';
+S.you = players[0];
+S.st = { phase: 'pick', round: 1, playing: true, minigame: { id: q.get('game') || 'rally' }, players, phaseEndsIn: 32 };
+const { kartPickScreen } = await import('/js/pickscreen.js');
+const scr = kartPickScreen();
+document.getElementById('screen').replaceChildren(scr.el);
+document.body.dataset.screen = 'pick';
+scr.update();
+const el = () => scr.el.querySelector('.pk-kart');
+globalThis.__pick = {
+  get kart() { return el().dataset.mode || 'pending'; },
+  get drawn() { return el().dataset.drawn === '1'; },
+  set(paint, ready) { S.you = { ...S.you, paint, ready: !!ready }; S.st.players[0] = S.you; scr.update(); },
+};
+</script>
+</body>
+</html>

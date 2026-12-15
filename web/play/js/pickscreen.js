@@ -7,11 +7,10 @@ import { h, t, getLang } from './base.js';
 import { btn, icon, slotInfo, avatarTile, garland } from './widgets.js';
 import { S, send, players, isMe } from './store.js';
 import { play, vibrate } from './fx.js';
-import { TALENT_IDS } from './popdrive.js';
+import { TALENT_IDS, TALENT_COLOR, icon3d, talentDisc } from './icons3d.js';
 import { mgName } from './screens-game.js';
+import { pickKart, miniKart } from './pickkart.js';
 
-const TALENT_ICON = ['bolt', 'heart', 'puff', 'steal', 'cloud', 'swap'];      // rallyscreen.js / popscreen.js, same order as TALENT_IDS
-const TALENT_COLOR = ['#FF8A1F', '#FF6FA3', '#38B6FF', '#8A5CF6', '#8D8496', '#27B36A'];
 const PAINTS = 36;
 /** Kart paint (0..35, KartPaints) → CSS colour: the 1-based slot colour of the same index. */
 export const paintColor = (p) => slotInfo((p | 0) + 1).color;
@@ -22,6 +21,7 @@ export function kartPickScreen() {
   const game = mg && mg.id === 'pop' ? 'pop' : 'rally';
   const clock = h('b.pk-clock-n');
   const top = h('div.pk-top',
+    icon3d('badge', game, 'pk-badge'),
     h('div.pk-title', h('b', t('pick.title')), h('span', mgName(mg))),
     h('div.pk-clock', icon('hourglass'), clock));
 
@@ -30,20 +30,24 @@ export function kartPickScreen() {
   for (let p = 0; p < PAINTS; p++) {
     const hue = p % 12, tone = (p / 12) | 0;
     const s = slotInfo(p + 1);
-    const b = h('button.pk-sw' + (tone === 1 ? '.light' : ''), {
+    const b = h('button.pk-sw' + (tone === 1 ? '.light' : tone === 2 ? '.deep' : ''), {
       type: 'button', 'aria-label': t('pick.colour') + ' ' + (p + 1),
       style: { '--c': s.color, '--pr': String((hue < 6 ? 0 : 3) + tone + 1), '--pc': String((hue % 6) + 1), '--lr': String(tone + 1), '--lc': String(hue + 1) },
       onclick: () => pickPaint(p),
     }, h('i.pk-x'), icon('check'));
     swatches.push(b);
   }
+  // the own kart in 3D (pickkart.js), above the swatches (beside them in landscape)
+  const kart = pickKart();
+  // the picked talent as a chip in the colour heading (the talent list is below the fold on most phones): a tap scrolls to it
+  const talChip = h('button.pk-talchip', { type: 'button', onclick: () => talentBox.scrollIntoView({ behavior: 'smooth', block: 'start' }) });
   const colourBox = h('div.pk-sec.colours',
-    h('div.sec-head', h('h3', t('pick.colour'))),
-    h('div.pk-grid', swatches));
+    h('div.sec-head', h('h3', t('pick.colour')), talChip),
+    h('div.pk-colrow', kart.el, h('div.pk-grid', swatches)));
 
   // ---- talents
   const talents = TALENT_IDS.map((id, i) => h('button.pk-tal', { type: 'button', 'data-id': id, onclick: () => pickTalent(id) },
-    h('span.pk-tal-ic', { style: { background: TALENT_COLOR[i] } }, icon(TALENT_ICON[i])),
+    h('span.pk-tal-ic', { style: { background: TALENT_COLOR[i] } }, icon3d('talent', id)),
     h('span.pk-tal-txt', h('b', t('pop.talent.' + id)), h('span', t(`pick.desc.${game}.${id}`))),
     h('span.pk-tal-on', icon('check'))));
   const talentBox = h('div.pk-sec.talents',
@@ -106,11 +110,12 @@ export function kartPickScreen() {
     const mine = curPaint(), tal = curTalent(), ready = !!(S.you && S.you.ready);
     const tk = taken();
     const part = players().filter((p) => p.playing && !p.left);
-    const s = JSON.stringify([mine, tal, ready, [...tk.keys()], part.map((p) => [p.id, p.paint, p.talent, p.ready, p.name, p.avatarId]), getLang()]);
+    const s = JSON.stringify([mine, tal, ready, [...tk.keys()], part.map((p) => [p.id, p.paint, p.talent, p.ready, p.name, p.avatarId, p.car]), getLang()]);
     if (s === sig) return;
     sig = s;
     el.classList.toggle('is-ready', ready);
     if (mine != null) el.style.setProperty('--mine', paintColor(mine));
+    kart.set(mine, ready, S.you && S.you.car);
     swatches.forEach((b, p) => {
       const isTaken = tk.has(p);
       b.classList.toggle('on', p === mine);
@@ -119,10 +124,11 @@ export function kartPickScreen() {
       b.title = isTaken ? tk.get(p).name : '';
     });
     talents.forEach((b) => b.classList.toggle('on', b.dataset.id === tal));
+    talChip.replaceChildren(...(tal && TALENT_IDS.includes(tal) ? [talentDisc(tal), h('b', t('pop.talent.' + tal))] : [h('b', t('pick.talent'))]), h('span.pk-chev', icon('back')));
     roster.replaceChildren(...part.map((p) => h('div.pk-who' + (isMe(p.id) ? '.me' : '') + (p.ready ? '.ready' : ''),
       { style: { '--c': Number.isInteger(p.paint) ? paintColor(p.paint) : '#C9D3E6' } },
-      h('span.pk-dot'), avatarTile(p.avatarId, 30), h('b.name', isMe(p.id) ? t('common.you') : p.name),
-      p.talent && TALENT_IDS.includes(p.talent) && h('span.pk-who-tal', { title: t('pop.talent.' + p.talent) }, icon(TALENT_ICON[TALENT_IDS.indexOf(p.talent)])),
+      Number.isInteger(p.paint) ? miniKart(p.car || 'dasher', p.paint, 'pk-who-kart') : h('span.pk-dot'), avatarTile(p.avatarId, 30), h('b.name', isMe(p.id) ? t('common.you') : p.name),
+      p.talent && TALENT_IDS.includes(p.talent) && h('span.pk-who-tal', { title: t('pop.talent.' + p.talent) }, icon3d('talent', p.talent)),
       h('span.pk-tick', icon(p.ready ? 'check' : 'hourglass')))));
     el.querySelector('.pk-count').textContent = t('play.readyCount', { n: part.filter((p) => p.ready).length, of: part.length });
     if (ready !== lastReady || readyBtn.dataset.l !== getLang()) {
@@ -144,5 +150,6 @@ export function kartPickScreen() {
       }
       paint();
     },
+    destroy() { kart.destroy(); },
   };
 }

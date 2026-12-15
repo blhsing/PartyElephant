@@ -15,7 +15,7 @@ import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, AT
 import { wrapAngle, SURF } from './rallytrack.js';
 const SURF_IDX_OF = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
 import { WheelTracker, SnowSpray } from './kartfx.js';
-import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES } from './rallyworld.js';
+import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES, critterCast } from './rallyworld.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
 import { itemBoxSpots, boxDown, boxScale, boxAngles, BOX_SPIN } from './rallyboxes.js';
 import { renderDpr, onResolutionChange } from './gpucaps.js';
@@ -144,6 +144,14 @@ function addObstacles(g, main, detail) {
         g.box([0.25, h * 1.02, s * 1.02], at(h / 2), col(PAL.white), [0, -o.yaw / DEG, 0]);
         break;
       }
+      case 11:                                            // a split-rail fence bay (five circles along it): a split post at each, the rails from the middle one
+        g.cyl(0.07, 0.08, 1.2, at(0.6), col(PAL.trunk), 6);
+        if (o.variant === 2) for (const y of [0.45, 0.88]) g.box([4.4, 0.11, 0.11], at(y), col(PAL.trunk), [0, o.yaw / DEG, 0]);
+        break;
+      case 12:                                            // a trail marker pole with its orange diamond
+        g.cyl(0.05, 0.06, h, at(h / 2), col(PAL.trunk), 6);
+        g.box([0.32, 0.32, 0.03], at(h * 0.76), col(PAL.gold), [0, o.yaw / DEG, 45]);
+        break;
       case 10:                                            // the hub post of a blade or a swinging arm (the collider)
         g.cyl(o.r - 0.15, o.r + 0.1, 1.5, at(0.75), col(PAL.dark), seg);
         g.cyl(o.r, o.r, 0.3, at(1.5), col(PAL.gold), seg);
@@ -447,6 +455,15 @@ export function createRally3D(opts) {
   buildStatic();
   for (const [name, fn] of Object.entries(ELEMENT_MESHES)) meshes.el[name] = geoMesh(gl, fn(new Geo()));
   for (let i = 0; i < CAR_LOOK.length; i++) meshes.kart.push(geoMesh(gl, buildKartGeo(i)));
+  // the loose props (rallyloose.js; JingleRally.Props.cs): a fallen log along X about its trunk's axis (the art's axis is 0.3 m up), a cluster of
+  // field stones, a wrapped present 1 m tall (scaled by its height)
+  meshes.loose = [
+    geoMesh(gl, new Geo().cyl(0.34, 0.34, 4.2, [0.1, 0, 0], col(PAL.trunk), 10, [0, 0, 90]).cyl(0.62, 0.62, 0.22, [-2.05, 0, 0], col(shade(PAL.trunk, 0.7)), 10, [0, 0, 90])
+      .box([3.6, 0.09, 0.3], [0.2, 0.33, 0], col(PAL.snow))),
+    geoMesh(gl, new Geo().sphere(0.5, [-0.42, 0.12, -0.08], col(hex('8A8C94')), [1, 0.75, 1], 8).sphere(0.38, [0.36, 0.1, -0.06], col(hex('6F7A6A')), [1, 0.8, 1], 8)
+      .sphere(0.3, [0.05, 0.08, 0.42], col(hex('9A9AA2')), [1, 0.7, 1], 8)),
+    geoMesh(gl, new Geo().box([1.2, 1, 1.2], [0, 0.5, 0], col(PAL.red)).box([0.2, 1.02, 1.22], [0, 0.5, 0], col(PAL.gold)).box([1.22, 1.02, 0.2], [0, 0.5, 0], col(PAL.gold))),
+  ];
   meshes.box = geoMesh(gl, new Geo().box([1.3, 1.3, 1.3], [0, 0, 0], col(PAL.red)).box([0.28, 1.34, 1.34], [0, 0, 0], col(PAL.gold)).box([1.34, 1.34, 0.28], [0, 0, 0], col(PAL.gold)));
   meshes.wheel = geoMesh(gl, buildWheelGeo());
   meshes.sleigh = geoMesh(gl, buildSleighGeo()); meshes.pair = geoMesh(gl, buildDeerPairGeo()); meshes.rudolph = geoMesh(gl, buildRudolphGeo()); meshes.strap = geoMesh(gl, buildStrapGeo()); meshes.gift = geoMesh(gl, buildGiftGeo()); meshes.chute = geoMesh(gl, buildChuteGeo());
@@ -506,6 +523,42 @@ export function createRally3D(opts) {
   const slotCol = (n) => { let v = slotCache.get(n); if (!v) { v = colors(n); slotCache.set(n, v); } return v; };
 
   function setTint(a, b) { gl.uniform3f(U.uTint, a[0], a[1], a[2]); gl.uniform3f(U.uTint2, b[0], b[1], b[2]); }
+  // the rigged critters: their part meshes uploaded once the cast has loaded (sRGB swatch colours to linear), one pose sampler per being
+  let critMeshes = null;
+  const critWorld = new Float32Array(16);
+  const lin = (v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+  function drawRig(d, tint) {
+    const cast = critterCast();
+    if (!cast) return;
+    if (!critMeshes) {
+      critMeshes = {};
+      for (const [kind, parts] of Object.entries(cast.meshes)) {
+        critMeshes[kind] = {};
+        for (const [name, pm] of Object.entries(parts)) {
+          const g = new Geo();
+          g.pos = Array.from(pm.positions); g.nrm = Array.from(pm.normals); g.idx = Array.from(pm.indices);
+          for (let i = 0; i < pm.colors.length; i += 3) g.col.push(lin(pm.colors[i]), lin(pm.colors[i + 1]), lin(pm.colors[i + 2]), 1);
+          critMeshes[kind][name] = geoMesh(gl, g);
+        }
+      }
+    }
+    const r = d.rig, parts = critMeshes[r.kind]; if (!parts) return;
+    let pose = cast.poses.get(r.key);
+    if (!pose) { pose = cast.createPose(cast.rigs[r.kind]); cast.poses.set(r.key, pose); }
+    // the knock's tumble about the axis (-sin th, 0, cos th), then the facing (the models look along +Z: a turn of pi - heading) and the size
+    let q = qAxis(0, 1, 0, Math.PI - d.yaw);
+    if (r.tumble) q = qMul(qAxis(-Math.sin(r.th), 0, Math.cos(r.th), r.tumble), q);
+    mTRS(critWorld, [d.x, d.y, d.z], q, [d.sx, d.sy, d.sz]);
+    const clip = cast.rigs[r.kind].clips[r.clip] ? r.clip : 'idle';
+    const mats = pose(clip, r.t, critWorld);
+    setTint(tint.a, tint.b); gl.uniform1f(U.uEmit, 0); gl.uniform1f(U.uAlpha, 1);
+    for (const [name, mesh] of Object.entries(parts)) {
+      const mtx = mats[name]; if (!mtx) continue;
+      gl.uniformMatrix4fv(U.uModel, false, mtx);
+      draw(mesh);
+    }
+  }
+
   function drawAt(mesh, t, yaw, pitch, scale, tint, emit = 0, alpha = 1, roll = 0) {
     let q = qAxis(0, 1, 0, -yaw);
     if (pitch) q = qMul(q, qAxis(1, 0, 0, pitch));
@@ -634,11 +687,29 @@ export function createRally3D(opts) {
       }
     }
 
+    // the loose props where the server has them (rallyloose.js, eased between views as the TV does)
+    const loose = model.loose;
+    if (loose) for (let i = 0; i < loose.items.length; i++) {
+      const it = loose.items[i];
+      if (Math.abs(it.x - me.x) > 150 || Math.abs(it.z - me.z) > 150) continue;
+      const p = loose.drawPose(i, state.t * 1000);
+      if (cull && !sphereVisible(cull, p.x, p.y + 0.5, p.z, it.bound + 0.5)) continue;
+      if (it.kind === 0) drawAt(meshes.loose[0], [p.x, p.y + 0.3 * it.scale, p.z], -p.yaw, p.roll, it.scale, neutral);
+      else drawAt(meshes.loose[it.kind === 1 ? 1 : 2], [p.x, p.y, p.z], -p.yaw, 0, it.scale, neutral);
+    }
+
     // Santa's sleigh and the presents he drops (santa.js, at the server tick of the shown kart)
     seen.santa = drawSanta(state.santa, meshes, full ? santaDraw : drawAt, neutral, state.t, (x, y, z, r) => Math.hypot(x - me.x, z - me.z) - r < fogFar && (!cull || sphereVisible(cull, x, y, z, r)), santaTeam);
 
     // moving parts of the elements, at the clock of the shown kart
-    for (const d of elementDraws(model, eclock, me.x, me.z, fogFar)) {
+    const knocks = state.cr && state.cr.length ? new Map(state.cr.map((k) => [`${k.p}:${k.e}:${k.b}`, k])) : null;
+    for (const d of elementDraws(model, eclock, me.x, me.z, fogFar, knocks)) {
+      if (d.mesh === 'rig') {                                          // a rigged critter (rallycritters.mjs): every part at its posed matrix
+        if (cull && !sphereVisible(cull, d.x, d.y + d.sy, d.z, 2.5 * d.sy + 0.5)) continue;
+        seen.els++;
+        drawRig(d, neutral);
+        continue;
+      }
       const mesh = meshes.el[d.mesh]; if (!mesh) continue;
       if (cull && !sphereVisible(cull, d.x, d.y, d.z, 1.5 * Math.max(d.sx, d.sy, d.sz) + 0.5)) continue;     // unit meshes reach 1.5 from their pivot (the deck)
       seen.els++;

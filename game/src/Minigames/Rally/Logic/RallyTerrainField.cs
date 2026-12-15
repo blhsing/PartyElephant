@@ -274,9 +274,58 @@ public sealed class RallyTerrainField
         int i = (int)MathF.Floor(gx), j = (int)MathF.Floor(gz);
         if (i < 0 || j < 0 || i >= nx - 1 || j >= nz - 1) return float.NaN;
         float fx = gx - i, fz = gz - j;
-        float Hc(int a, int b) => Height(x0 + a * Cell, z0 + b * Cell);
+        float Hc(int a, int b)
+        {
+            long key = ((long)a << 32) ^ (uint)b;
+            if (_corners.TryGetValue(key, out float h)) return h;
+            return _corners[key] = Height(x0 + a * Cell, z0 + b * Cell);
+        }
         float hp = Hc(i, j), hq = Hc(i + 1, j), hr = Hc(i, j + 1), ht = Hc(i + 1, j + 1);
         return fx + fz <= 1f ? hp + fx * (hq - hp) + fz * (hr - hp) : ht + (1 - fx) * (hr - ht) + (1 - fz) * (hq - ht);
+    }
+
+    private readonly Dictionary<long, float> _corners = new();
+
+    /// <summary>The deepest drop (m) under a road's edge that a snow skirt closes; deeper is a bridge, a ravine's lip or a deck over a lower road.</summary>
+    public const float SkirtMax = 8f;
+    /// <summary>How far (m) a skirt reaches into the drawn terrain, so the 4 m mesh between its columns never shows a slit under it.</summary>
+    public const float SkirtSink = 0.7f;
+
+    /// <summary>
+    /// The bottom of the snow skirt that closes the drop under a verge's cornice: a road edge whose slab bottom (<paramref name="slabY"/>) is above the
+    /// drawn terrain mesh at its foot (x, z) showed a band of the gingerbread slab and a slit of sky between the road and the snow, on raised
+    /// stretches like Yeti Ridge whose embankment falls away from the edge. NaN when none is needed (the terrain reaches the slab) or the drop is
+    /// deeper than <see cref="SkirtMax"/> (the road spans open air there).
+    /// </summary>
+    public float SkirtBottom(float x, float z, float slabY)
+    {
+        float g = GridHeight(x, z);
+        if (float.IsNaN(g) || g >= slabY - 0.02f || slabY - g > SkirtMax) return float.NaN;
+        return g - SkirtSink;
+    }
+
+    /// <summary>
+    /// The skirt of one segment of a road edge, from the cornice foot (slab bottoms <paramref name="slab0"/>, <paramref name="slab1"/>) down to a straight
+    /// bottom edge between the outer points (x0, z0) and (x1, z1): the terrain is sampled at nine points along it (the 4 m mesh bends between the
+    /// segment's ends), and the bottom runs <see cref="SkirtSink"/> under the lowest of them, so no slit opens anywhere along the segment. False when the
+    /// terrain reaches the slab all along (no skirt) or the edge spans open air (a bridge or a ravine's lip: deeper than <see cref="SkirtMax"/>).
+    /// </summary>
+    public bool SkirtEdge(float x0, float z0, float slab0, float x1, float z1, float slab1, out float bottom0, out float bottom1)
+    {
+        bottom0 = slab0; bottom1 = slab1;
+        float low = float.MaxValue;
+        bool need = false;
+        for (int k = 0; k <= 8; k++)
+        {
+            float f = k / 8f, g = GridHeight(x0 + (x1 - x0) * f, z0 + (z1 - z0) * f), slab = slab0 + (slab1 - slab0) * f;
+            if (float.IsNaN(g)) continue;
+            if (slab - g > SkirtMax) return false;
+            if (g < slab - 0.02f) need = true;
+            low = MathF.Min(low, g);
+        }
+        if (!need) return false;
+        bottom0 = MathF.Min(slab0, low - SkirtSink); bottom1 = MathF.Min(slab1, low - SkirtSink);
+        return true;
     }
 
     /// <summary>How far (m) the flat far plane lies under the lowest drivable surface.</summary>

@@ -6,38 +6,152 @@ using PartyElephant.Core.Minigames;
 namespace PartyElephant.Game.Minigames;
 
 /// <summary>
-/// The critters of Critter Country (Core <see cref="RallyCritters"/>: reindeer and penguin crossings, the snowman's snowballs, the bauble
-/// gate, toy soldiers, the present-throwing elf, the yeti's snow slide) drawn from the same pure functions of the element clock the sim
-/// collides with, so a being is where its hit circle is. The models are the Blender-made <c>critter_*</c> glbs with moving parts
-/// (legs, heads, arms, flippers, the windmill's sails), posed procedurally from each being's state and gait. Herds swap to a low-vertex
-/// model beyond <see cref="CritterNear"/> m and everything is culled beyond <see cref="CritterFar"/> m (Godot visibility ranges, per camera).
-/// The glb materials are the prop material, so the camera's occlusion dither makes a critter between the camera and the kart see-through.
+/// The critters of Critter Country (Core <see cref="RallyCritters"/>: reindeer, penguins and toy soldiers crossing, the snowman's snowballs, the
+/// bauble gate, the present-throwing elf, the yeti's snow slide) drawn from the same pure functions of the element clock the sim collides with,
+/// plus each being's knock from the frame (<see cref="RallyFrame.Cr"/>: a kart, an item or another knocked being threw it, JingleRally.CritterPhysics.cs).
+/// The models are the Blender-made <c>critter_*</c> glbs (assets-src/rally/build_critter_cast.py), each a flat set of rigid parts with their pivots;
+/// <c>critter_anims.json</c> gives the logical chain (shin under leg, head under neck...) and the clips: idle, walk (by distance walked, so feet do
+/// not skate), the wind-ups, the choreographed hit reactions (a penguin belly-slides, soldiers scatter like skittles and lose their hats, the
+/// snowman's head pops off) and the recovery. Herds swap to a low model beyond <see cref="CritterNear"/> m and everything is culled beyond
+/// <see cref="CritterFar"/> m. No crossing warnings: the critters simply cross. The timed effects of a reaction (powder, dizzy stars, confetti,
+/// chips) are queued in <see cref="CritterFxQueue"/> for the view's particles and sounds.
 /// </summary>
 public sealed partial class RallyTrackScene
 {
     private const float CritterNear = 55f, CritterFar = 260f;
-    /// <summary>Model scale of the herds (the glbs are life size: a 2 m reindeer, a 1 m penguin, a 1.8 m soldier), matched by the sim's numbers.</summary>
-    private static float HerdScale(RallyElementKind k) => k switch { RallyElementKind.ReindeerCrossing => 1.35f, RallyElementKind.PenguinParade => 1.7f, _ => 1.4f };
-    /// <summary>The snowman and the elf stand on the verge (only their snowball and present hit), drawn larger to read from the road.</summary>
-    private const float SnowmanScale = 1.3f, ElfScale = 1.45f;
+    /// <summary>Drawn height (m) of each kind: larger than life so a being reads at race distance; the sim's hit circles and heights (RallyCritters.BeingRadius, BeingTop) match.</summary>
+    private static float CritterHeight(string rig) => rig switch
+    {
+        "reindeer" => 2.86f, "penguin" => 1.84f, "soldier" => 2.52f, "snowman" => 3.3f, "elf" => 1.75f, "yeti" => 3.32f, _ => 1f,
+    };
 
-    /// <summary>A posed model: the root (placed and turned per being), each moving part with its rest pivot, and the far model.</summary>
+    private static Dictionary<string, CritterRigData>? _rigs;
+    private static Dictionary<string, CritterRigData> Rigs
+    {
+        get
+        {
+            if (_rigs is not null) return _rigs;
+            try
+            {
+                using var f = FileAccess.Open(RallyGlb.Dir + "critter_anims.json", FileAccess.ModeFlags.Read);
+                _rigs = f is null ? new() : CritterRigData.Parse(f.GetAsText());
+            }
+            catch (Exception e) { Log.Warn("rally", $"critter_anims.json: {e.Message}"); _rigs = new(); }
+            return _rigs;
+        }
+    }
+
+    // ------------------------------------------------------------------ knocks from the frame and effects to the view
+
+    private readonly Dictionary<(int P, int E, int B), RallyCritKnock> _knocks = new();
+    private float _knockAt;
+
+    /// <summary>The knocked beings of the current frame (<see cref="RallyFrame.Cr"/>) and its clock (s): poses follow them until the next frame.</summary>
+    public void SetCritterKnocks(RallyCritKnock[]? cr, float frameClock)
+    {
+        _knocks.Clear();
+        if (cr is not null) foreach (var k in cr) _knocks[(k.P, k.E, k.B)] = k;
+        _knockAt = frameClock;
+    }
+
+    /// <summary>A timed effect of a critter's reaction for the view to draw and sound: where, what (the action of critter_anims.json: powder, stars,
+    /// confetti, chips, release, catch...), which critter kind.</summary>
+    public readonly record struct CritterFxEvent(Vector3 Pos, string Action, RallyElementKind Kind, Vector3 Dir);
+    public readonly List<CritterFxEvent> CritterFxQueue = new();
+
+    // ------------------------------------------------------------------ a rigged model
+
+    /// <summary>A posed model: the root (placed and turned per being), each rigid part with the rig data, and the far model.</summary>
     private sealed class CritterRig
     {
         public Node3D Root = null!;
-        public readonly Dictionary<string, (MeshInstance3D Node, Transform3D Pivot)> Parts = new();
-        public void Pose(string part, Basis b)
+        public CritterRigData? Data;
+        public string Name = "";
+        public readonly Dictionary<string, MeshInstance3D> Parts = new();
+        public readonly Dictionary<string, Transform3D> Pose = new();
+        public float Scale = 1f;
+        public float LastHit = -1f;            // the knock's seconds at the last frame (effects fire as it passes their times)
+        public int Seed;
+
+        /// <summary>Poses every part for clip <paramref name="clip"/> at <paramref name="t"/> s (2nd clip blended in by <paramref name="w"/>), with the loose parts
+        /// flying off while <paramref name="hit"/> &gt;= 0 (seconds into the hit reaction).</summary>
+        public void Apply(string clip, float t, float hit = -1f, Vector3 away = default, string? clip2 = null, float t2 = 0f, float w = 0f)
         {
-            if (Parts.TryGetValue(part, out var p)) p.Node.Transform = p.Pivot * new Transform3D(b, Vector3.Zero);
+            if (Data is null || !Data.Clips.TryGetValue(clip, out var c)) return;
+            CritterRigData.Clip? c2 = clip2 is not null && w > 0.001f && Data.Clips.TryGetValue(clip2, out var cc) ? cc : null;
+            float ct = CritterRigData.ClipTime(c, t), ct2 = c2 is null ? 0f : CritterRigData.ClipTime(c2, t2);
+            Span<float> v = stackalloc float[6]; Span<float> v2 = stackalloc float[6];
+            var root = Local(c, "root", ct, c2, ct2, w, v, v2, true, Vector3.Zero);
+            foreach (var p in Data.Order)
+            {
+                var (px, py, pz) = Data.Parts[p];
+                var pivot = new Vector3(px, py, pz);
+                Transform3D parent;
+                if (Data.Chains.TryGetValue(p, out var pn) && Pose.TryGetValue(pn, out var pp))
+                {
+                    var (qx, qy, qz) = Data.Parts[pn];
+                    parent = pp; pivot -= new Vector3(qx, qy, qz);
+                }
+                else parent = root;
+                var x = parent * Local(c, p, ct, c2, ct2, w, v, v2, false, pivot);
+                if (hit >= 0f && Data.Loose.Contains(p)) x = Loose(p, x, hit, away);
+                Pose[p] = x;
+                if (Parts.TryGetValue(p, out var node)) node.Transform = x;
+            }
         }
-        public void Pose(string part, Vector3 axis, float angle) => Pose(part, new Basis(axis, angle));
+
+        private static Transform3D Local(CritterRigData.Clip c, string track, float t, CritterRigData.Clip? c2, float t2, float w, Span<float> v, Span<float> v2, bool root, Vector3 pivot)
+        {
+            int n = root ? 6 : 3;
+            for (int i = 0; i < 6; i++) v[i] = 0f;
+            CritterRigData.Sample(c, track, t, v);
+            if (c2 is not null)
+            {
+                for (int i = 0; i < 6; i++) v2[i] = 0f;
+                CritterRigData.Sample(c2, track, t2, v2);
+                for (int i = 0; i < n; i++) v[i] += (v2[i] - v[i]) * w;
+            }
+            int r = root ? 3 : 0;
+            var b = new Basis(Vector3.Back, v[r + 2]) * new Basis(Vector3.Up, v[r + 1]) * new Basis(Vector3.Right, v[r]);
+            return new Transform3D(b, root ? new Vector3(v[0], v[1], v[2]) : pivot);
+        }
+
+        /// <summary>A loose part (a hat, a rifle, the snowman's head, a present's lid) between its release and catch: thrown up and away, spinning,
+        /// it lands and rolls, then is pulled back onto its pivot in the last 0.25 s before the catch.</summary>
+        private Transform3D Loose(string p, Transform3D attached, float hit, Vector3 away)
+        {
+            float rel = Data!.Release(p), cat = Data.Catch(p);
+            if (rel < 0f || hit < rel) return attached;
+            if (cat < 0f) cat = 99f;
+            if (hit >= cat) return attached;
+            float tau = hit - rel;
+            float h = Seed * 0.37f + p.Length;
+            var side = new Vector3(MathF.Sin(h), 0f, MathF.Cos(h)) * 0.35f;
+            var dir = (away + side).Normalized();
+            float vy = 3.4f, g = 11f, up = vy * tau - g * tau * tau;
+            float floor = -attached.Origin.Y + 0.15f;
+            float tl = (vy + MathF.Sqrt(vy * vy + 4f * g * MathF.Max(0f, -floor))) / (2f * g);
+            float flyT = MathF.Min(tau, tl);
+            float roll = MathF.Max(0f, tau - tl);
+            var off = dir * (2.2f * flyT + 0.8f * (1f - MathF.Exp(-roll * 2f))) + Vector3.Up * MathF.Max(floor, up);
+            float spin = 9f * flyT + 3f * (1f - MathF.Exp(-roll * 2f));
+            var axis = new Vector3(dir.Z, 0f, -dir.X);
+            if (axis.LengthSquared() < 1e-4f) axis = Vector3.Right;
+            var t = new Transform3D(new Basis(axis.Normalized(), spin) * attached.Basis, attached.Origin + off);
+            float back = Math.Clamp((hit - (cat - 0.25f)) / 0.25f, 0f, 1f);
+            if (back <= 0f) return t;
+            back = Mg.Smooth(back);
+            return new Transform3D(t.Basis.Slerp(attached.Basis, back), t.Origin.Lerp(attached.Origin, back));
+        }
     }
 
-    private CritterRig CritterModel(string prop, string? lod, params string[] parts)
+    private CritterRig CritterModel(string prop, string? lod, string rigName)
     {
-        var rig = new CritterRig { Root = new Node3D { Name = prop } };
+        var rig = new CritterRig { Root = new Node3D { Name = prop }, Name = rigName };
+        Rigs.TryGetValue(rigName, out rig.Data);
         Root.AddChild(rig.Root);
-        var pm = RallyProps.GetParts(prop, parts);
+        var names = rig.Data is null ? Array.Empty<string>() : new List<string>(rig.Data.Parts.Keys).ToArray();
+        var pm = RallyProps.GetParts(prop, names);
         var lp = lod is null ? null : RallyProps.Get(lod);
         bool hasLod = lp is { FromGlb: true };
         float nearEnd = hasLod ? CritterNear : CritterFar;
@@ -50,17 +164,21 @@ public sealed partial class RallyTrackScene
         if (pm is null)
         {
             // the art is missing: a stand-in capsule so the hazard is still seen
+            Log.Error("rally", $"critter model {prop}.glb did not load (missing, or a stale import cache: run tools\\godot\\import.ps1): drawn as a red stand-in capsule");
             var n = new MeshInstance3D { Mesh = new MgMesh().Capsule(0.45f, 1.6f, new Vector3(0, 0.8f, 0), Mg.Red).Build(), MaterialOverride = RallyProps.WorldMat };
             Near(n); n.VisibilityRangeEnd = CritterFar; rig.Root.AddChild(n);
             return rig;
         }
-        if (pm.Static is not null) { var n = new MeshInstance3D { Name = "Body", Mesh = pm.Static }; Near(n); rig.Root.AddChild(n); }
+        if (pm.Static is not null) { var n = new MeshInstance3D { Name = "Static", Mesh = pm.Static }; Near(n); rig.Root.AddChild(n); }
         foreach (var (pn, (mesh, pivot, _)) in pm.Parts)
         {
             var n = new MeshInstance3D { Name = pn, Mesh = mesh, Transform = pivot };
             Near(n); rig.Root.AddChild(n);
-            rig.Parts[pn] = (n, pivot);
+            rig.Parts[pn] = n;
         }
+        float h = pm.Bounds.Size.Y;
+        float want = CritterHeight(rigName);
+        rig.Scale = want > 1.01f && h > 0.2f ? want / h : 1f;
         if (hasLod)
         {
             var far = new MeshInstance3D { Name = "Far", Mesh = lp!.Near, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -72,8 +190,7 @@ public sealed partial class RallyTrackScene
     }
 
     /// <summary>A plain mesh node culled beyond <see cref="CritterFar"/> m. <paramref name="worldSpace"/>: the mesh is built in world coordinates on a
-    /// node at the origin (the yeti's snow slide, a crossing's road band), which Godot's visibility range would measure from the world origin and
-    /// hide near critters far from it: never culled by distance.</summary>
+    /// node at the origin (the yeti's snow slide), which Godot's visibility range would measure from the world origin: never culled by distance.</summary>
     private MeshInstance3D CritterMesh(string name, Mesh mesh, Material? mat = null, bool shadow = true, bool worldSpace = false)
     {
         var n = new MeshInstance3D { Name = name, Mesh = mesh, MaterialOverride = mat, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off };
@@ -101,20 +218,24 @@ public sealed partial class RallyTrackScene
         };
     }
 
+    /// <summary>The ground under a world point near the critter (a knocked being off its route).</summary>
+    private static (float Lat, float Along) CritterLocal(RallyCritter c, float x, float z) { float dx = x - c.Ox, dz = z - c.Oz; return (dx * c.Nx + dz * c.Nz, dx * c.Tx + dz * c.Tz); }
+
     /// <summary>Called from <see cref="BuildElement"/> for a critter element.</summary>
     private void BuildCritter(RallyTrackModel m, RallyElementRt e, string name)
     {
         var c = e.Critter!;
         var ground = CritterGroundOf(m, c);
+        var key = (m.PieceIndex, e.Index);
         switch (c.Kind)
         {
             case RallyElementKind.ReindeerCrossing:
             case RallyElementKind.PenguinParade:
-            case RallyElementKind.ToySoldiers: BuildHerd(c, ground, name); break;
-            case RallyElementKind.SnowmanRoller: BuildSnowman(c, ground, name); break;
-            case RallyElementKind.ElfThrower: BuildElf(c, ground, name); break;
-            case RallyElementKind.Yeti: BuildYeti(m, c, ground, name); break;
-            case RallyElementKind.PendulumGate: BuildBaubleGate(c, ground, name); break;
+            case RallyElementKind.ToySoldiers: BuildHerd(c, ground, name, key); break;
+            case RallyElementKind.SnowmanRoller: BuildSnowman(c, ground, name, key); break;
+            case RallyElementKind.ElfThrower: BuildElf(c, ground, name, key); break;
+            case RallyElementKind.Yeti: BuildYeti(m, c, ground, name, key); break;
+            case RallyElementKind.PendulumGate: BuildBaubleGate(c, ground, name, key); break;
         }
     }
 
@@ -127,24 +248,93 @@ public sealed partial class RallyTrackScene
                     foreach (var (x, z, r) in RallyCritters.Footprint(c)) _zones.Add((new Vector3(x, c.Oy - 50f, z), r));
     }
 
+    /// <summary>The knock of a being now (seconds since the hit at the render clock), or null when it is calm on its route.</summary>
+    private RallyCritKnock? KnockOf((int P, int E) key, int b, float t)
+    {
+        if (!_knocks.TryGetValue((key.P, key.E, b), out var k)) return null;
+        return k with { S = k.S + MathF.Max(0f, t - _knockAt) };
+    }
+
+    /// <summary>Places a rig for a being: on its route plus its knock (lifted while it flies, tumbled about the knock's axis), facing its heading
+    /// (or the way back to its route while it walks back), and plays the clip: the hit reaction, the recovery, then the given calm clip. Returns the
+    /// world position. Fires the reaction's timed effects as the knock passes them.</summary>
+    private Vector3 PoseBeing(CritterRig rig, RallyCritter c, Func<float, float, float> ground, float x, float z, float heading, RallyCritKnock? kn,
+        string calm, float calmT, float extraY = 0f, float tumbleCap = 99f, float tumbleFade = -1f, string? calm2 = null, float calm2T = 0f, float calmW = 0f)
+    {
+        float px = x, pz = z, lift = 0f, tumble = 0f, th = 0f;
+        string clip = calm; float ct = calmT; float hit = -1f;
+        string? c2 = calm2; float t2 = calm2T, w = calmW;
+        var d = rig.Data;
+        float hitLen = d is not null && d.Clips.TryGetValue("hit", out var hc) ? hc.Length : 1.5f;
+        float recLen = d is not null && d.Clips.TryGetValue("recover", out var rc) ? rc.Length : 0.5f;
+        if (kn is { } k)
+        {
+            px += k.Dx; pz += k.Dz; lift = k.Dy; th = k.Th;
+            float fade = tumbleFade > 0f ? Math.Clamp(1f - (k.S - tumbleFade) / 0.3f, 0f, 1f) : 1f;
+            tumble = Math.Clamp(k.Ta, -tumbleCap, tumbleCap) * fade;
+            if (k.S < hitLen && k.Bk == 0) { clip = "hit"; ct = k.S; hit = k.S; c2 = null; }
+            else if (k.S < hitLen + recLen) { clip = "recover"; ct = MathF.Max(0f, k.S - hitLen); c2 = null; }
+            else if (k.Bk == 1 && k.Dx * k.Dx + k.Dz * k.Dz > 0.01f)
+            {
+                // walking back onto its route: the walk cycle, facing the way back
+                heading = MathF.Atan2(-k.Dx, k.Dz);
+                clip = "walk"; ct = WalkTime(rig, k.S * 3f); c2 = null;
+            }
+            // the reaction's timed effects, once each as the knock passes them (a new knock starts them again)
+            if (d is not null && k.S < hitLen + 0.2f)
+            {
+                if (rig.LastHit > k.S) rig.LastHit = -1f;
+                foreach (var (et, act, part) in d.Effects)
+                    if (et > rig.LastHit && et <= k.S && k.S - et < 0.5f)
+                    {
+                        var at = new Vector3(px, ground(CritterLocal(c, px, pz).Lat, CritterLocal(c, px, pz).Along) + lift, pz);
+                        if (part is not null && d.Parts.TryGetValue(part, out var pp)) at.Y += pp.Y * rig.Scale; else at.Y += 0.6f * rig.Scale;
+                        CritterFxQueue.Add(new CritterFxEvent(at, act, c.Kind, new Vector3(-MathF.Cos(th), 0f, -MathF.Sin(th))));
+                    }
+                rig.LastHit = k.S;
+            }
+        }
+        else rig.LastHit = -1f;
+        var (lat, along) = CritterLocal(c, px, pz);
+        float gy = ground(lat, along);
+        rig.Root.Position = new Vector3(px, gy + lift + extraY, pz);
+        // the tumble about the knock's horizontal axis (the sim's axis is (sin th, -cos th) = the push turned left: about its opposite the top tips the
+        // way the push went, it falls away from what hit it), then the facing and the drawn size
+        var axis = new Vector3(-MathF.Sin(th), 0f, MathF.Cos(th));
+        var bas = new Basis(Vector3.Up, CritterYaw(heading)).Scaled(Vector3.One * rig.Scale);
+        if (MathF.Abs(tumble) > 1e-3f) bas = new Basis(axis, tumble) * bas;
+        rig.Root.Basis = bas;
+        // the direction the loose parts fly: away from the hit, in the model's own space
+        var away = bas.Inverse() * new Vector3(-MathF.Cos(th), 0f, -MathF.Sin(th));
+        away.Y = 0f;
+        rig.Apply(clip, ct, hit, away.LengthSquared() > 1e-4f ? away.Normalized() : Vector3.Back, c2, t2, w);
+        return rig.Root.Position;
+    }
+
+    /// <summary>The walk cycle's clip time for <paramref name="dist"/> metres walked at drawn scale <paramref name="scale"/> (feet do not skate).</summary>
+    private static float WalkTime(CritterRig rig, float dist)
+    {
+        if (rig.Data is null || !rig.Data.Clips.TryGetValue("walk", out var w) || w.Stride <= 0.01f) return dist;
+        return dist / (w.Stride * rig.Scale) * w.Length;
+    }
+
     // ------------------------------------------------------------------ herds
 
-    private void BuildHerd(RallyCritter c, Func<float, float, float> ground, string name)
+    private void BuildHerd(RallyCritter c, Func<float, float, float> ground, string name, (int, int) key)
     {
-        var (prop, lod, parts) = c.Kind switch
+        var (prop, lod, rigName) = c.Kind switch
         {
-            RallyElementKind.ReindeerCrossing => ("critter_reindeer", "critter_reindeer_lod", new[] { "Head", "Leg_FL", "Leg_FR", "Leg_RL", "Leg_RR", "Tail" }),
-            RallyElementKind.PenguinParade => ("critter_penguin", "critter_penguin_lod", new[] { "Head", "Flipper_L", "Flipper_R" }),
-            _ => ("critter_toy_soldier", "critter_toy_soldier_lod", new[] { "Leg_L", "Leg_R", "Arm_L", "Arm_R" }),
+            RallyElementKind.ReindeerCrossing => ("critter_reindeer", "critter_reindeer_lod", "reindeer"),
+            RallyElementKind.PenguinParade => ("critter_penguin", "critter_penguin_lod", "penguin"),
+            _ => ("critter_toy_soldier", "critter_toy_soldier_lod", "soldier"),
         };
         int n = RallyCritters.BeingCount(c);
         var rigs = new CritterRig[n];
-        for (int b = 0; b < n; b++) { rigs[b] = CritterModel(prop, lod, parts); rigs[b].Root.Name = $"{name}_{b}"; }
+        for (int b = 0; b < n; b++) { rigs[b] = CritterModel(prop, lod, rigName); rigs[b].Root.Name = $"{name}_{b}"; rigs[b].Seed = c.Index * 13 + b; }
         var beings = new CritterBeing[n];
-        var warn = CrossingWarning(c, ground, name);
         var kind = c.Kind;
-        // drawn larger than life so a herd reads at race distance; the sim's hit circles and heights (RallyCritters.BeingRadius, BeingTop) match
-        float scale = HerdScale(kind);
+        // the reindeer rear within 35 degrees (the authored rear stays readable), a penguin's tumble gives way to its belly slide after 0.4 s
+        float cap = kind == RallyElementKind.ReindeerCrossing ? 0.61f : 99f, fade = kind == RallyElementKind.PenguinParade ? 0.4f : -1f;
         _elementUpdaters.Add(t =>
         {
             int cnt = RallyCritters.Beings(c, t, beings);
@@ -152,195 +342,20 @@ public sealed partial class RallyTrackScene
             {
                 var be = beings[b];
                 var rig = rigs[b];
-                float gy = ground(be.Lat, be.Along);
-                float bob = 0f, roll = 0f;
-                float wob = t * 7f + b * 1.7f;                                  // per-being clock offset: a herd does not move in step
-                switch (kind)
-                {
-                    case RallyElementKind.ReindeerCrossing:
-                    {
-                        float ph = be.Gait / 1.7f * Mathf.Tau + b;
-                        float sw = be.State == 2 ? 0.55f * MathF.Sin(ph) : 0f;
-                        float paw = be.State == 1 ? 0.7f * MathF.Max(0f, MathF.Sin(wob * 1.3f)) : 0f;
-                        rig.Pose("Leg_FL", Vector3.Right, sw - paw);
-                        rig.Pose("Leg_RR", Vector3.Right, sw);
-                        rig.Pose("Leg_FR", Vector3.Right, -sw);
-                        rig.Pose("Leg_RL", Vector3.Right, -sw);
-                        // resting: graze (nose down); telegraph: head up and tossing; walking: a nod with the stride
-                        float head = be.State == 0 ? 0.65f + 0.08f * MathF.Sin(t * 1.3f + b) : be.State == 1 ? -0.25f + 0.12f * MathF.Sin(wob * 2f) : 0.12f * MathF.Sin(ph * 2f);
-                        rig.Pose("Head", Vector3.Right, head);
-                        rig.Pose("Tail", Vector3.Right, -0.3f + 0.25f * MathF.Sin(t * 9f + b));
-                        bob = be.State == 2 ? 0.06f * MathF.Abs(MathF.Sin(ph)) : 0f;
-                        break;
-                    }
-                    case RallyElementKind.PenguinParade:
-                    {
-                        float ph = be.Gait / 0.55f * Mathf.Tau + b;
-                        roll = be.State == 2 ? 0.16f * MathF.Sin(ph) : be.State == 1 ? 0.06f * MathF.Sin(wob) : 0f;
-                        float flap = be.State == 1 ? 0.25f + 0.75f * MathF.Abs(MathF.Sin(wob * 2f)) : be.State == 2 ? 0.35f : 0.05f;
-                        rig.Pose("Flipper_L", Vector3.Back, flap);
-                        rig.Pose("Flipper_R", Vector3.Back, -flap);
-                        rig.Pose("Head", Vector3.Up, be.State == 0 ? 0.5f * MathF.Sin(t * 0.9f + b) : 0f);
-                        bob = be.State == 2 ? 0.04f * MathF.Abs(MathF.Sin(ph)) : 0f;
-                        break;
-                    }
-                    default:
-                    {
-                        // march: legs and the free arm swing with the stride; telegraph: marking time on the spot; resting: at attention
-                        float ph = be.State == 2 ? be.Gait / 1.1f * Mathf.Tau : be.State == 1 ? wob * 1.2f : 0f;
-                        float sw = be.State == 0 ? 0f : 0.5f * MathF.Sin(ph);
-                        rig.Pose("Leg_L", Vector3.Right, sw);
-                        rig.Pose("Leg_R", Vector3.Right, -sw);
-                        rig.Pose("Arm_L", Vector3.Right, -0.8f * sw);
-                        rig.Pose("Arm_R", Vector3.Right, 0f);
-                        bob = be.State == 0 ? 0f : 0.04f * MathF.Abs(MathF.Sin(ph));
-                        break;
-                    }
-                }
-                rig.Root.Position = new Vector3(be.X, gy + bob, be.Z);
-                rig.Root.Basis = (new Basis(Vector3.Up, CritterYaw(be.Heading)) * new Basis(Vector3.Back, roll)).Scaled(Vector3.One * scale);
+                // walking: the walk cycle by distance; gathering (the sim's telegraph) and resting: the idle loop, each being on its own clock
+                string clip = be.State == 2 ? "walk" : "idle";
+                float ct = be.State == 2 ? WalkTime(rig, be.Gait) + b * 0.13f : t + b * 0.77f;
+                PoseBeing(rig, c, ground, be.X, be.Z, be.Heading, KnockOf(key, b, t), clip, ct, 0f, cap, fade);
             }
-            int st = RallyCritters.Phase(c, t, out _);
-            warn.Set(st != 0, t);
         });
-    }
-
-    /// <summary>The warning kit of a herd crossing (lit while it gathers and crosses, see <see cref="HerdWarning.Set"/>): a yellow crossing painted
-    /// on the road that glows amber and blinks, tall diamond signs with the herd's silhouette and two lamps that flash in turn like a level crossing at
-    /// both edges of the crossing, and the same signs 45 m before it.</summary>
-    private sealed class HerdWarning
-    {
-        public readonly List<MeshInstance3D> LampsA = new(), LampsB = new();
-        public MeshInstance3D? Band;
-        public void Set(bool on, float t)
-        {
-            bool odd = (int)(t * 2.6f) % 2 == 1;
-            foreach (var l in LampsA) l.Visible = on && !odd;
-            foreach (var l in LampsB) l.Visible = on && odd;
-            if (Band is not null) Band.Visible = on && (int)(t * 5.2f) % 2 == 0;
-        }
-    }
-
-    private HerdWarning CrossingWarning(RallyCritter c, Func<float, float, float> ground, string name)
-    {
-        var w = new HerdWarning();
-        var glow = Mg.Mat("rally_glow", ("energy", 2.6f), ("pulse", 0.0f));
-        var glowRed = Mg.Mat("rally_glow", ("energy", 2.8f), ("pulse", 0.0f));
-        var lampMesh = new MgMesh().Sphere(0.3f, Vector3.Zero, Mg.Tangerine, null, 10).Build();
-        var redMesh = new MgMesh().Sphere(0.3f, Vector3.Zero, new Color("FF3B2E"), null, 10).Build();
-        var up = Vector3.Up;
-        var fw = new Vector3(c.Tx, 0, c.Tz); var rt = new Vector3(c.Nx, 0, c.Nz);
-        float bw = RallyCritters.BeingRadius(c.Kind) + 1.4f;            // half the painted band along the road: the herd's file plus a margin
-        Vector3 G(float lat, float along, float lift) { var (x, z) = c.World(lat, along); return new Vector3(x, ground(lat, along) + lift, z); }
-
-        // ---- the painted crossing: two yellow stop lines across the road and zebra bars between them (road paint), and the same shapes glowing on top
-        var paint = new Color("FFC21A") with { A = 0.7f };
-        var band = new MgMesh();
-        void Strip(float l0, float l1, float a0, float a1, float lift, Color col, MgMesh mesh, MgMesh? road)
-        {
-            // split across the road in 1 m steps so the paint follows the road's bank and crown
-            int n = Math.Max(1, (int)MathF.Ceiling((l1 - l0) / 1f));
-            for (int i = 0; i < n; i++)
-            {
-                float la = l0 + (l1 - l0) * i / n, lb = l0 + (l1 - l0) * (i + 1) / n;
-                var p0 = G(la, a0, lift); var p1 = G(lb, a0, lift); var p2 = G(lb, a1, lift); var p3 = G(la, a1, lift);
-                mesh.Quad(p0, p1, p2, p3, col, false, up);
-                road?.Quad(p0 + up * -0.008f, p1 + up * -0.008f, p2 + up * -0.008f, p3 + up * -0.008f, col, false, up);
-            }
-        }
-        float h = c.Half - 0.4f;
-        var roadPaint = M(Layer.Road, G(0, 0, 0));
-        Strip(-h, h, -bw, -bw + 0.45f, 0.034f, paint, band, roadPaint);
-        Strip(-h, h, bw - 0.45f, bw, 0.034f, paint, band, roadPaint);
-        for (float l = -h + 0.3f; l + 0.7f <= h; l += 1.5f) Strip(l, l + 0.7f, -bw + 0.8f, bw - 0.8f, 0.034f, paint, band, roadPaint);
-        w.Band = CritterMesh($"{name}_band", band.Build(), glow, false, worldSpace: true);
-        w.Band.Visible = false;
-
-        // ---- the signs: at the crossing (both edges, facing the karts coming) and 45 m before it
-        foreach (float along in new[] { -bw - 2.5f, -45f })
-            foreach (int sd in new[] { -1, 1 })
-            {
-                float lat = sd * (c.Half + 1.6f);
-                var basePos = G(lat, along, 0f);
-                var face = new Basis(rt, up, -fw);                     // the board faces the karts coming (local +Z back down the road)
-                var deco = M(Layer.Decor, basePos);
-                float top = along < -20f ? 3.4f : 3.9f;
-                deco.Cyl(0.09f, 0.11f, top, basePos + up * (top * 0.5f), new Color("2A2140"), 8);
-                var sign = new Transform3D(face, basePos + up * top);
-                SignBoard(deco, sign, c.Kind, along < -20f ? 1.0f : 1.15f);
-                // two lamps over the board, flashing in turn
-                for (int k = 0; k < 2; k++)
-                {
-                    var lamp = CritterMesh($"{name}_lamp", k == 0 ? redMesh : lampMesh, k == 0 ? glowRed : glow, false);
-                    lamp.Position = sign * new Vector3(k == 0 ? -0.5f : 0.5f, 1.45f, 0.12f);
-                    lamp.Visible = false;
-                    (k == 0 ? w.LampsA : w.LampsB).Add(lamp);
-                    deco.Box(new Vector3(0.5f, 0.5f, 0.08f), sign * new Vector3(k == 0 ? -0.5f : 0.5f, 1.45f, -0.02f), new Color("1C1830"), null);
-                }
-            }
-        return w;
-    }
-
-    /// <summary>A yellow diamond warning sign (black rim, the herd's black silhouette) in the frame <paramref name="at"/> (board in its XY plane,
-    /// facing +Z), <paramref name="size"/> x 1.6 m across the flats.</summary>
-    private static void SignBoard(MgMesh mesh, Transform3D at, RallyElementKind kind, float size)
-    {
-        var black = new Color("16131F"); var yellow = new Color("FFC21A");
-        float s = size;
-        void Part(Vector3 boxSize, float x, float y, float rotZ, Color col, float z = 0.05f)
-        {
-            var t = at * new Transform3D(new Basis(Vector3.Back, Mathf.DegToRad(rotZ)), new Vector3(x * s, y * s, z));
-            mesh.Add(new BoxMesh { Size = boxSize * new Vector3(s, s, 1) }, t, col);
-        }
-        void Blob(float rx, float ry, float x, float y, Color col, float z = 0.05f)
-        {
-            var t = at * new Transform3D(Basis.FromScale(new Vector3(rx * s, ry * s, 0.015f)), new Vector3(x * s, y * s, z));
-            mesh.Add(new SphereMesh { Radius = 1f, Height = 2f, RadialSegments = 14, Rings = 7 }, t, col);
-        }
-        Part(new Vector3(1.72f, 1.72f, 0.05f), 0, 0, 45, black, 0f);
-        Part(new Vector3(1.56f, 1.56f, 0.06f), 0, 0, 45, yellow, 0.01f);
-        switch (kind)
-        {
-            case RallyElementKind.ReindeerCrossing:         // a leaping reindeer, facing left
-                Blob(0.34f, 0.15f, 0.06f, -0.02f, black);
-                Part(new Vector3(0.11f, 0.30f, 0.02f), -0.24f, 0.12f, -35, black);
-                Blob(0.13f, 0.065f, -0.36f, 0.25f, black);
-                Part(new Vector3(0.06f, 0.34f, 0.02f), -0.20f, -0.26f, -32, black);
-                Part(new Vector3(0.06f, 0.34f, 0.02f), -0.10f, -0.27f, -18, black);
-                Part(new Vector3(0.06f, 0.34f, 0.02f), 0.24f, -0.25f, 38, black);
-                Part(new Vector3(0.06f, 0.34f, 0.02f), 0.33f, -0.22f, 52, black);
-                Part(new Vector3(0.035f, 0.26f, 0.02f), -0.34f, 0.42f, 22, black);
-                Part(new Vector3(0.035f, 0.13f, 0.02f), -0.42f, 0.47f, 70, black);
-                Part(new Vector3(0.035f, 0.24f, 0.02f), -0.26f, 0.42f, -18, black);
-                Part(new Vector3(0.035f, 0.12f, 0.02f), -0.20f, 0.49f, -62, black);
-                Blob(0.06f, 0.04f, 0.40f, 0.07f, black);
-                break;
-            case RallyElementKind.PenguinParade:            // a penguin, side on, waddling left
-                Blob(0.19f, 0.34f, 0.02f, -0.05f, black);
-                Blob(0.13f, 0.13f, -0.02f, 0.35f, black);
-                Part(new Vector3(0.13f, 0.045f, 0.02f), -0.18f, 0.33f, -8, black);
-                Part(new Vector3(0.07f, 0.30f, 0.02f), 0.16f, 0.0f, 28, black);
-                Part(new Vector3(0.16f, 0.05f, 0.02f), -0.06f, -0.40f, 0, black);
-                Part(new Vector3(0.16f, 0.05f, 0.02f), 0.10f, -0.40f, 0, black);
-                break;
-            default:                                        // a toy soldier marching left, rifle on the shoulder
-                Part(new Vector3(0.19f, 0.25f, 0.02f), 0.0f, 0.47f, 0, black);
-                Blob(0.09f, 0.09f, 0.0f, 0.28f, black);
-                Part(new Vector3(0.25f, 0.34f, 0.02f), 0.0f, 0.04f, 0, black);
-                Part(new Vector3(0.08f, 0.32f, 0.02f), -0.07f, -0.29f, -16, black);
-                Part(new Vector3(0.08f, 0.32f, 0.02f), 0.08f, -0.29f, 14, black);
-                Part(new Vector3(0.035f, 0.62f, 0.02f), 0.18f, 0.18f, -8, black);
-                Part(new Vector3(0.07f, 0.24f, 0.02f), -0.17f, 0.02f, 22, black);
-                break;
-        }
     }
 
     // ------------------------------------------------------------------ snowman and snowball
 
-    private void BuildSnowman(RallyCritter c, Func<float, float, float> ground, string name)
+    private void BuildSnowman(RallyCritter c, Func<float, float, float> ground, string name, (int, int) key)
     {
-        var rig = CritterModel("critter_snowman", null, "Head", "Arm_L", "Arm_R");
-        rig.Root.Name = name;
+        var rig = CritterModel("critter_snowman", "critter_snowman_lod", "snowman");
+        rig.Root.Name = name; rig.Seed = c.Index;
         var ballArt = RallyProps.Get("critter_snowball");
         float ballScale = ballArt.FromGlb ? c.Radius / MathF.Max(0.3f, ballArt.Size.X * 0.5f) : 1f;
         var ball = CritterMesh(name + "_ball", ballArt.FromGlb ? ballArt.Near : new SphereMesh { Radius = c.Radius, Height = 2f * c.Radius }, ballArt.FromGlb ? null : RallyProps.WorldMat);
@@ -350,19 +365,15 @@ public sealed partial class RallyTrackScene
         var dir = new Vector3(-c.Side * c.Nx + c.Slant * c.Tx, 0, -c.Side * c.Nz + c.Slant * c.Tz).Normalized();
         var axis = Vector3.Up.Cross(dir).Normalized();
         float startLat = c.Side * (c.Half + RallyCritters.BallStartOut);
+        float warnLen = rig.Data?.Clips.GetValueOrDefault("warn")?.Length ?? 1f;
         _elementUpdaters.Add(t =>
         {
             RallyCritters.Beings(c, t, beings);
             var be = beings[0];
-            rig.Root.Position = new Vector3(be.X, ground(be.Lat, 0f), be.Z);
-            // wind-up: arms up and leaning back; the push: arms forward and leaning in; then back to rest
-            float lean = 0f, raise = 0f, push = 0f;
-            if (be.State == 1) { float f = Math.Clamp(be.Gait / c.Warn, 0f, 1f); raise = 1.1f * Mg.Smooth(f); lean = -0.12f * f; }
-            else if (be.State == 2) { float f = Math.Clamp(be.Gait / 0.45f, 0f, 1f); raise = 1.1f * (1f - f); push = 1.1f * MathF.Sin(MathF.PI * f); lean = 0.15f * MathF.Sin(MathF.PI * f); }
-            rig.Root.Basis = new Basis(Vector3.Up, CritterYaw(be.Heading)) * new Basis(Vector3.Right, lean) * Basis.FromScale(Vector3.One * SnowmanScale);
-            rig.Pose("Arm_L", new Basis(Vector3.Back, raise) * new Basis(Vector3.Up, -push));
-            rig.Pose("Arm_R", new Basis(Vector3.Back, -raise) * new Basis(Vector3.Up, push));
-            rig.Pose("Head", Vector3.Right, be.State == 1 ? -0.15f : 0f);
+            // the wind-up clip across the sim's telegraph (its push lands as the ball leaves), the idle loop otherwise
+            string clip = be.State == 1 ? "warn" : "idle";
+            float ct = be.State == 1 ? Math.Clamp(be.Gait / MathF.Max(0.1f, c.Warn), 0f, 1f) * warnLen : t;
+            PoseBeing(rig, c, ground, be.X, be.Z, be.Heading, KnockOf(key, 0, t), clip, ct, 0f, 0.35f);
             if (RallyCritters.Snowball(c, t, out float lat, out float along, out float rolled))
             {
                 var (x, z) = c.World(lat, along);
@@ -389,17 +400,18 @@ public sealed partial class RallyTrackScene
 
     // ------------------------------------------------------------------ the elf and its presents
 
-    private void BuildElf(RallyCritter c, Func<float, float, float> ground, string name)
+    private void BuildElf(RallyCritter c, Func<float, float, float> ground, string name, (int, int) key)
     {
-        var rig = CritterModel("critter_elf", null, "Head", "Arm_L", "Arm_R");
-        rig.Root.Name = name;
-        var giftArt = RallyProps.Get("wk_gift_box_spin");
-        float giftScale = giftArt.FromGlb ? 1.0f / MathF.Max(0.3f, giftArt.Height) : 1f;
-        var present = CritterMesh(name + "_present", giftArt.FromGlb ? giftArt.Near : new MgMesh().Gift(new Vector3(0, 0.5f, 0), Vector3.One, Mg.Red, Mg.Gold).Build(), giftArt.FromGlb ? null : RallyProps.WorldMat);
+        var rig = CritterModel("critter_elf", "critter_elf_lod", "elf");
+        rig.Root.Name = name; rig.Seed = c.Index;
+        var present = CritterModel("critter_present", null, "present");
+        present.Root.Name = name + "_present"; present.Seed = c.Index + 5;
+        var giftArt = RallyProps.Get("critter_present");
+        // the present is drawn about 1.5 m across (the sim's hit circle is wider: the burst)
+        float giftScale = giftArt.FromGlb ? 1.5f / MathF.Max(0.3f, giftArt.Size.X) : 1f;
+        present.Scale = giftScale;
         float giftBottom = giftArt.FromGlb ? giftArt.Bounds.Position.Y * giftScale : 0f;
-        var warnMat = Mg.Mat("rally_glow", ("energy", 1.8f), ("pulse", 0.0f));
-        var ring = CritterMesh(name + "_target", new MgMesh().Torus(0.85f, 1.0f, Vector3.Zero, new Color("FF5A5A"), null, 32, 4).Build(), warnMat, false);
-        ring.Visible = present.Visible = false;
+        present.Root.Visible = false;
         // a pile of presents beside the elf (static, in the chunks)
         float pileLat = c.Side * (c.Half + RallyCritters.ElfOut + 1.6f);
         var (px, pz) = c.World(pileLat, 1.2f);
@@ -410,55 +422,50 @@ public sealed partial class RallyTrackScene
             deco.Gift(pile + new Vector3((k % 3 - 1) * 0.7f, (k / 3) * 0.6f, (k % 2) * 0.5f), Vector3.One * (0.6f - 0.06f * k), cols[k], Mg.Snow, k * 23f);
         var beings = new CritterBeing[1];
         float hand = RallyCritters.ElfHand;
+        float warnLen = rig.Data?.Clips.GetValueOrDefault("warn")?.Length ?? 1f;
         _elementUpdaters.Add(t =>
         {
             RallyCritters.Beings(c, t, beings);
             var be = beings[0];
             float gy0 = ground(be.Lat, 0f);
             int ps = RallyCritters.Present(c, t, out float lat, out float along, out float f);
-            // wind-up during the warning (arm back over the head), the throw as the present leaves, a hop of glee when it lands
-            float arm = 0f, hop = 0f;
-            if (be.State == 1) arm = ps == 1 ? 2.4f - 3.0f * Math.Min(1f, f * 3f) : 2.4f * Mg.Smooth(Math.Clamp(be.Gait / MathF.Max(0.2f, c.Warn - 0.95f), 0f, 1f));
-            else if (be.State == 2) { arm = -0.6f; hop = 0.25f * MathF.Sin(MathF.PI * Math.Clamp(be.Gait / 0.5f, 0f, 1f)); }
-            rig.Root.Position = new Vector3(be.X, gy0 + hop, be.Z);
-            rig.Root.Basis = new Basis(Vector3.Up, CritterYaw(be.Heading)) * Basis.FromScale(Vector3.One * ElfScale);
-            rig.Pose("Arm_R", Vector3.Right, arm);
-            rig.Pose("Arm_L", Vector3.Back, 0.3f + 0.1f * MathF.Sin(t * 3f));
-            rig.Pose("Head", Vector3.Right, be.State == 1 ? -0.2f : 0f);
+            // the throw clip across the telegraph (the present leaves the hand at its release), a hop of glee when it lands, the idle loop otherwise
+            string clip = be.State == 1 ? "warn" : "idle";
+            float ct = be.State == 1 ? Math.Clamp(be.Gait / MathF.Max(0.1f, c.Warn), 0f, 1f) * warnLen : t;
+            float hop = be.State == 2 ? 0.25f * MathF.Sin(MathF.PI * Math.Clamp(be.Gait / 0.5f, 0f, 1f)) : 0f;
+            PoseBeing(rig, c, ground, be.X, be.Z, be.Heading, KnockOf(key, 0, t), clip, ct, hop);
             var (tx, tz) = c.World(lat, along);
             float ty = ground(lat, along);
+            var pk = KnockOf(key, 1, t);
             if (ps == 1)
             {
-                // the arc from the elf's hand to the lane it aims at; the landing spot glows red
+                // the arc from the elf's hand to the lane it aims at
                 var from = new Vector3(be.X, gy0 + hand, be.Z);
                 var to = new Vector3(tx, ty - giftBottom, tz);
                 var p = from.Lerp(to, f) + Vector3.Up * (4.5f * 4f * f * (1f - f));
-                present.Visible = true;
-                present.Position = p;
-                present.Basis = new Basis(Vector3.Up, f * 7f).Rotated(Vector3.Right, f * 4f).Scaled(Vector3.One * giftScale);
-                ring.Visible = true;
-                ring.Position = new Vector3(tx, ty + 0.08f, tz);
-                float rr = c.Radius * (0.5f + 0.5f * f);
-                ring.Scale = new Vector3(rr, 0.05f, rr);
+                present.Root.Visible = true;
+                present.Root.Position = p;
+                present.Root.Basis = new Basis(Vector3.Up, f * 7f).Rotated(Vector3.Right, f * 4f).Scaled(Vector3.One * giftScale);
+                present.Apply("idle", t);
             }
-            else if (ps == 2 || ps == 3)
+            else if (ps is 2 or 3 || pk is not null)
             {
-                float s = ps == 3 ? 1f + 0.8f * f : 1f;                     // bursts open after its moment on the road
-                present.Visible = ps == 2 || f < 0.85f;
-                present.Position = new Vector3(tx, ty - giftBottom * s, tz);
-                present.Basis = Basis.Identity.Scaled(Vector3.One * giftScale * s);
-                ring.Visible = false;
+                // on the road; a kart that hits it sends it flying (its lid and bow pop off, confetti), else it bursts open after its moment
+                float s = ps == 3 && pk is null ? 1f + 0.8f * f : 1f;
+                present.Root.Visible = ps == 2 || pk is not null || f < 0.85f;
+                present.Scale = giftScale * s;
+                PoseBeing(present, c, ground, tx, tz, be.Heading + 0.4f, pk, "idle", t, -giftBottom * s);
             }
-            else ring.Visible = present.Visible = false;
+            else present.Root.Visible = false;
         });
     }
 
     // ------------------------------------------------------------------ the yeti and its snow slide
 
-    private void BuildYeti(RallyTrackModel m, RallyCritter c, Func<float, float, float> ground, string name)
+    private void BuildYeti(RallyTrackModel m, RallyCritter c, Func<float, float, float> ground, string name, (int, int) key)
     {
-        var rig = CritterModel("critter_yeti", null, "Head", "Arm_L", "Arm_R");
-        rig.Root.Name = name;
+        var rig = CritterModel("critter_yeti", "critter_yeti_lod", "yeti");
+        rig.Root.Name = name; rig.Seed = c.Index;
         // the yeti's boulder (it stands on it, above the snow it pushes down)
         float lat0 = c.Side * (c.Half + RallyCritters.YetiOut);
         var (bx, bz) = c.World(lat0, 0f);
@@ -476,25 +483,18 @@ public sealed partial class RallyTrackScene
             Uv1Scale = new Vector3(0.4f, 0.4f, 1),
         };
         var band = CritterMesh(name + "_snow", new ArrayMesh(), snowMat, false, worldSpace: true);
-        var warnMat = Mg.Mat("rally_glow", ("energy", 1.6f), ("pulse", 0.0f));
-        var edge = CritterMesh(name + "_edge", new ArrayMesh(), warnMat, false, worldSpace: true);
         float lastCov = -1f;
-        BuildSnowBand(m, c, c.Cover, edge, 0.35f, 0.015f);            // where the slide will reach: a glowing line, shown while the yeti roars
-        edge.Visible = false;
         var beings = new CritterBeing[1];
+        float warnLen = rig.Data?.Clips.GetValueOrDefault("warn")?.Length ?? 1f;
         _elementUpdaters.Add(t =>
         {
             RallyCritters.Beings(c, t, beings);
             var be = beings[0];
-            float rise = 0f, armsUp = 0f, armsFwd = 0f, head = 0f;
-            if (be.State == 1) { float f = Mg.Smooth(Math.Clamp(be.Gait / c.Warn, 0f, 1f)); rise = 0.25f * f; armsUp = 2.3f * f; head = -0.45f * f + 0.08f * MathF.Sin(t * 30f) * f; }
-            else if (be.State == 2 && be.Gait < RallyCritters.YetiSlide) { float f = be.Gait / RallyCritters.YetiSlide; armsUp = 2.3f * (1f - f); armsFwd = 1.3f * MathF.Sin(MathF.PI * f); rise = 0.25f * (1f - f); }
-            rig.Root.Position = new Vector3(be.X, by + 0.35f + rise, be.Z);
-            rig.Root.Basis = new Basis(Vector3.Up, CritterYaw(be.Heading)) * new Basis(Vector3.Right, be.State == 1 ? -0.1f : 0f);
-            rig.Pose("Arm_L", new Basis(Vector3.Back, armsUp) * new Basis(Vector3.Right, -armsFwd));
-            rig.Pose("Arm_R", new Basis(Vector3.Back, -armsUp) * new Basis(Vector3.Right, -armsFwd));
-            rig.Pose("Head", Vector3.Right, head + 0.05f * MathF.Sin(t * 1.4f));
-            edge.Visible = be.State == 1 && (int)(t * 5f) % 2 == 0;
+            // the roar across the telegraph (it rears up and slams the snow down), the idle loop otherwise
+            string clip = be.State == 1 ? "warn" : "idle";
+            float ct = be.State == 1 ? Math.Clamp(be.Gait / MathF.Max(0.1f, c.Warn), 0f, 1f) * warnLen : t;
+            var pos = PoseBeing(rig, c, ground, be.X, be.Z, be.Heading, KnockOf(key, 0, t), clip, ct, 0f, 0.31f);
+            rig.Root.Position = new Vector3(pos.X, MathF.Max(pos.Y, by + 0.35f), pos.Z);
             float cov = RallyCritters.SnowCover(c, t);
             if (MathF.Abs(cov - lastCov) > 0.004f || (cov <= 0f) != (lastCov <= 0f))
             {
@@ -505,12 +505,12 @@ public sealed partial class RallyTrackScene
         });
     }
 
-    /// <summary>The snow slide's mesh over the element's stretch of road: from the yeti's edge to <paramref name="cov"/> of the width in, a soft
-    /// mound up to <paramref name="depth"/> m deep that thins to nothing at its inner edge. With <paramref name="lineWidth"/> &gt; 0: only a thin line at the
-    /// inner edge (the warning).</summary>
     /// <summary>Thickness (m) of the yeti's snow slide over the road, where the karts drive through it.</summary>
     private const float SlideSkin = 0.03f;
 
+    /// <summary>The snow slide's mesh over the element's stretch of road: from the yeti's edge to <paramref name="cov"/> of the width in, a soft
+    /// mound up to <paramref name="depth"/> m deep that thins to nothing at its inner edge. With <paramref name="lineWidth"/> &gt; 0: only a thin line at the
+    /// inner edge.</summary>
     private static void BuildSnowBand(RallyTrackModel m, RallyCritter c, float cov, MeshInstance3D node, float lineWidth, float depth)
     {
         var verts = new List<Vector3>(); var nrm = new List<Vector3>(); var uvs = new List<Vector2>(); var idx = new List<int>();
@@ -567,7 +567,7 @@ public sealed partial class RallyTrackScene
 
     // ------------------------------------------------------------------ the bauble gate
 
-    private void BuildBaubleGate(RallyCritter c, Func<float, float, float> ground, string name)
+    private void BuildBaubleGate(RallyCritter c, Func<float, float, float> ground, string name, (int, int) key)
     {
         var up = Vector3.Up;
         var t3 = new Vector3(c.Tx, 0, c.Tz);
@@ -584,9 +584,10 @@ public sealed partial class RallyTrackScene
             posts.Add(p);
             if (postArt.FromGlb)
             {
+                // the post is modelled about 1 m tall: stretched to the beam, thickened to a 0.6 m pole
                 var n = CritterMesh($"{name}_post{sd}", postArt.Near);
-                n.Position = p; n.Rotation = new Vector3(0, yawRoad, 0);
-                n.Scale = Vector3.One * (c.Oy + c.BeamHeight + 0.2f - gy) / MathF.Max(1f, postTop);
+                float hh = (c.Oy + c.BeamHeight + 0.2f - gy) / MathF.Max(0.2f, postTop), ww = 0.6f / MathF.Max(0.05f, postArt.Size.X);
+                n.Transform = new Transform3D(new Basis(Vector3.Up, yawRoad).Scaled(new Vector3(ww, hh, ww)), p);
             }
             else M(Layer.Decor, p).Cyl(0.35f, 0.45f, c.Oy + c.BeamHeight - gy, p + up * (c.Oy + c.BeamHeight - gy) * 0.5f, Mg.Red, 12);
         }
@@ -605,31 +606,44 @@ public sealed partial class RallyTrackScene
         var beamNode = CritterMesh(name + "_beam", beam.Build(), RallyProps.WorldMat);
         beamNode.Position = pivot;
         beamNode.Basis = new Basis(up, MathF.Atan2(-a.Z, a.X));          // local +X along the beam
-        // the swinging part: a rope and the glass bauble on its hook, turned about the road's direction at the pivot
+        // the swinging part: a rope and the glass bauble on its ring, turned about the road's direction at the pivot (and knocked off its swing by a
+        // kart: the sim's knock is a sideways displacement on a spring, drawn as the rope's extra angle and a wild twist)
         var swing = new Node3D { Name = name + "_swing", Position = pivot };
         Root.AddChild(swing);
         var baubleArt = RallyProps.Get("critter_bauble");
         float bs = baubleArt.FromGlb ? c.Radius / MathF.Max(0.3f, baubleArt.Size.X * 0.5f) : 1f;
-        float hookToCentre = baubleArt.FromGlb ? -(baubleArt.Bounds.Position.Y + baubleArt.Size.X * 0.5f) * bs : 0f;
-        float rope = MathF.Max(0.5f, c.Length - hookToCentre);
+        float ring = baubleArt.FromGlb ? baubleArt.Bounds.End.Y * bs : 0f;           // the ring's top above the bauble's centre
+        float rope = MathF.Max(0.5f, c.Length - ring);
         var ropeNode = new MeshInstance3D { Name = "Rope", Mesh = new MgMesh().Cyl(0.06f, 0.06f, rope, new Vector3(0, -rope * 0.5f, 0), new Color("D9C9A0"), 6).Build(), MaterialOverride = RallyProps.WorldMat, VisibilityRangeEnd = CritterFar };
         swing.AddChild(ropeNode);
-        var bauble = baubleArt.FromGlb
-            ? new MeshInstance3D { Name = "Bauble", Mesh = baubleArt.Near, Position = new Vector3(0, -rope, 0), Scale = Vector3.One * bs }
-            : new MeshInstance3D { Name = "Bauble", Mesh = new SphereMesh { Radius = c.Radius, Height = 2f * c.Radius }, MaterialOverride = RallyProps.WorldMat, Position = new Vector3(0, -c.Length, 0) };
-        bauble.VisibilityRangeEnd = CritterFar; bauble.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
-        swing.AddChild(bauble);
+        var rig = CritterModel("critter_bauble", "critter_bauble_lod", "bauble");
+        rig.Root.Name = name + "_bauble"; rig.Seed = c.Index;
+        rig.Scale = bs;
+        Root.RemoveChild(rig.Root);
+        swing.AddChild(rig.Root);
         var shadow = CritterMesh(name + "_shadow", Mg.GroundQuad(1f), Mg.Flat(new Color(Mg.Ink, 0.45f), soft: 0.6f), false);
         var axis = t3.Normalized();
         _elementUpdaters.Add(t =>
         {
             float th = RallyCritters.PendulumAngle(c, t);
-            swing.Basis = new Basis(axis, -th);                         // + swings toward the right of the road (the sim's lateral)
-            var (lat, hgt, _) = RallyCritters.Bauble(c, t);
-            var (x, z) = c.World(lat, 0f);
-            float gy = ground(lat, 0f);
-            shadow.Position = new Vector3(x, gy + 0.06f, z);
-            float sz = c.Radius * 2.4f * Math.Clamp(1.6f - (hgt - c.Radius) / 6f, 0.4f, 1.2f);
+            var kn = KnockOf(key, 0, t);
+            float hit = -1f;
+            if (kn is { } k)
+            {
+                // the knock's sideways displacement as an extra rope angle, its push along the road as a tilt of the swing plane
+                float dl = k.Dx * c.Nx + k.Dz * c.Nz, da = k.Dx * c.Tx + k.Dz * c.Tz;
+                th += MathF.Atan2(dl, c.Length);
+                swing.Basis = new Basis(axis, -th) * new Basis(new Vector3(c.Nx, 0f, c.Nz), MathF.Atan2(da, c.Length));
+                if (k.S < (rig.Data?.Clips.GetValueOrDefault("hit")?.Length ?? 2f)) hit = k.S;
+            }
+            else swing.Basis = new Basis(axis, -th);                    // + swings toward the right of the road (the sim's lateral)
+            rig.Root.Transform = new Transform3D(Basis.Identity.Scaled(Vector3.One * bs), new Vector3(0, -c.Length, 0));
+            if (hit >= 0f) rig.Apply("hit", hit); else rig.Apply("idle", t);
+            var bp = rig.Root.GlobalPosition;
+            var (lat, along) = CritterLocal(c, bp.X, bp.Z);
+            float gy = ground(lat, along);
+            shadow.Position = new Vector3(bp.X, gy + 0.06f, bp.Z);
+            float sz = c.Radius * 2.4f * Math.Clamp(1.6f - (bp.Y - gy - c.Radius) / 6f, 0.4f, 1.2f);
             shadow.Scale = new Vector3(sz, 1, sz);
         });
         AddSite(pivot - up * 1f, new Color("FFD9A0"), 14f, 1.0f);

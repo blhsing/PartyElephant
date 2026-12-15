@@ -28,6 +28,7 @@ public partial class RallyView
     private int _lensN, _lensUnder, _lensShots;
     private float _lensMin = float.MaxValue;
     private double _sightShotAt, _sightLogAt;
+    private bool _sightFinalLog;
     private static readonly string? SightShotDir = Args.Value("sight-shots");
     private static readonly double SightEvery = Args.Seconds("sight-every") ?? 0.6;
     /// <summary>Seconds of look-ahead for the picker (real time).</summary>
@@ -220,10 +221,13 @@ public partial class RallyView
     private void SightLog()
     {
         if (!Args.Has("sight-stats") && SightShotDir is null) return;
-        if (Age - _sightLogAt < 20) return;
+        bool final = Ended && !_sightFinalLog && EndAge > 10;       // once more near the end of the finale, so the last stretch of the race is in the log
+        if (Age - _sightLogAt < 20 && !final) return;
+        if (final) _sightFinalLog = true;
         _sightLogAt = Age;
         Log.Info("rally", $"sight: {(SightOff ? "OFF" : "on")} replay frames {_sightRepN}, subject >=50% hidden by karts {_sightRepBlocked} (rig pose alone: {_sightRepBase}) ({100.0 * _sightRepBlocked / Math.Max(1, _sightRepN):0.0}%), " +
             $"second kart {_sightRepOtherBlocked}/{_sightRepOtherN}; live subject frames {_sightLiveN}, hidden {_sightLiveBlocked}; picker switches replay {_repSight.Switches} live {_liveSight.Switches}; " +
             $"lens frames {_lensN}, under 0.3 m over the surface {_lensUnder}, lowest {(_lensN > 0 ? _lensMin : 0):0.00} m");
+        Log.Info("rally", ShotLimitReport());
     }
 }

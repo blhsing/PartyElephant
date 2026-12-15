@@ -55,9 +55,9 @@ public partial class PopHudReview : Control
         _hud.Map.Boxes = boxes; _hud.Map.BoxUp = new bool[10]; for (int i = 0; i < 10; i++) _hud.Map.BoxUp[i] = i % 3 != 0;
         _hud.CamPos = new Vector2(R * 0.3f, R * 0.4f); _hud.CamHeading = 3.9f; _hud.CamValid = true;
         _hud.Hot.Add(1); _hud.Hot.Add(2);
-        _hud.Call(I18n.T("mgScenes.pop.steals", ("a", "Ada"), ("b", "Ben")), Mg.Gold, 3);
-        _hud.Call(I18n.T("mgScenes.pop.lastBalloon", ("a", "Cleo")), Mg.Red, 7);
-        _hud.Call(I18n.T("mgScenes.pop.outBy", ("a", "Dobby"), ("b", "Elsa")), Mg.Red, 9);
+        _hud.Call(I18n.T("mgScenes.pop.itemUse", ("a", "Ada"), ("item", I18n.T("mgScenes.pop.item." + PartyElephant.Core.Minigames.PopItems.Fruitcake))), Mg.Cream, 3, new Ui.Icons3D.Ref("pop", "fruitcake"));
+        _hud.Call(I18n.T("mgScenes.pop.lastBalloon", ("a", "Cleo")), Mg.Red, 7, Ui.Icons3D.Ref.Event("pop"));
+        _hud.Call(I18n.T("mgScenes.pop.outBy", ("a", "Dobby"), ("b", "Elsa")), Mg.Red, 9, Ui.Icons3D.Ref.Event("pop"));
         AddChild(_hud);
         if (Args.Has("pop-split"))
         {

@@ -7,7 +7,8 @@ namespace PartyElephant.Game.Ui;
 /// <summary>
 /// The six kart talents (KartTalents: 0 Sugar Rush, 1 Group Hug, 2 Ice Rink, 3 Tow Hook, 4 Soot Cloud, 5 Switcheroo) as TV graphics, drawn in
 /// code on a 64-unit grid like <see cref="Icon"/>: a lightning bolt, a heart, a snowflake, a hook on its rope, a cloud and two swapping arrows,
-/// each on a sticker disc in the talent's colour. Used by the kart pick screen and the kart HUDs (with the recharge ring).
+/// each on a sticker disc in the talent's colour; where the Blender render of the talent's piece exists (<see cref="Icons3D"/>, talent set:
+/// the same tl_* models as the kart effects) it replaces the glyph on the disc. Used by the kart pick screen and the kart HUDs (with the recharge ring).
 /// Names: <c>mgScenes.pop.talent.N</c> (shared by both kart games); one-line descriptions per game: <c>pick.desc.{rally|pop}.N</c>.
 /// </summary>
 public static class TalentArt
@@ -26,6 +27,19 @@ public static class TalentArt
     {
         var fill = ColorOf(talent);
         if (dim) fill = fill.Lerp(new Color("8C86A0"), 0.6f);
+        // the Blender render of the talent's piece (Icons3D talent set) on the disc: ink rim, the colour at 0.9 r, the picture at 1.82 r
+        if (Icons3D.Get("talent", KartTalents.Ids[Math.Clamp(talent, 0, Count - 1)]) is { } tex)
+        {
+            float rim = Math.Max(2f, r * 0.095f);
+            ci.DrawCircle(c + new Vector2(0, r * 0.12f), r, new Color(Pal.Ink, 0.3f * alpha), true, -1, true);
+            ci.DrawCircle(c, r, new Color(Pal.Ink, alpha), true, -1, true);
+            ci.DrawCircle(c, Math.Min(r * 0.9f, r - rim), new Color(fill, alpha), true, -1, true);
+            float s = r * 1.82f;
+            // recharging: the piece greyed (about 65 % towards grey) and at 65 %
+            var mod = dim ? new Color(0.62f, 0.6f, 0.66f, 0.65f * alpha) : new Color(1, 1, 1, alpha);
+            ci.DrawTextureRect(tex, new Rect2(c - new Vector2(s, s) / 2, new Vector2(s, s)), false, mod);
+            return;
+        }
         float ink = Math.Max(2.5f, r * 0.13f);
         ci.DrawCircle(c + new Vector2(0, r * 0.12f), r, new Color(Pal.Ink, 0.3f * alpha), true, -1, true);
         ci.DrawCircle(c, r, new Color(Pal.Ink, alpha), true, -1, true);

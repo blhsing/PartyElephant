@@ -145,8 +145,9 @@ public sealed class PopShotDirector
         {
             var (cid, cpos, cnt) = DensestCluster(living, 24f);
             double s = 1.0 * Rest(PopShot.Overview);
-            if (Kind == PopShot.Overview && ShotAge < MaxDwell(PopShot.Overview)) s = 1.2;
-            if (living.Count > 10 && _now - _lastOverview > 14) s = Math.Max(s, 1.25 * Rest(PopShot.Overview));
+            if (Kind == PopShot.Overview && ShotAge < MaxDwell(PopShot.Overview)) s = 1.3;
+            // the arena is mostly seen wide: an overview every 7 s at least (14 s before, and only in a field over 10), closer shots are for the pops and hits
+            if (_now - _lastOverview > 7) s = Math.Max(s, 1.6 * Rest(PopShot.Overview));
             cands.Add(new Cand(PopShot.Overview, s, cid >= 0 ? cid : lead.Id, -1, cnt > 1 ? cpos : arena.Centre));
         }
 

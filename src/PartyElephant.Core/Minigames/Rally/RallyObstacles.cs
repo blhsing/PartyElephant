@@ -3,7 +3,10 @@ using System.Runtime.CompilerServices;
 namespace PartyElephant.Core.Minigames;
 
 /// <summary>What a roadside obstacle is (the renderers pick the model; the sim only uses the collider).</summary>
-public enum RallyObstacleKind : byte { Fir, SmallFir, CandyCane, LampPost, Lantern, BannerPole, Snowman, GiftPile, Present, LandmarkTrunk, ElementPost }
+/// <remarks><see cref="Present"/> spots are placed with the rest but are loose bodies (<see cref="RallyObstacles.Presents"/>, <see cref="RallyLooseProps"/>),
+/// never in <see cref="RallyObstacles.Items"/>. <see cref="TrailFence"/> (one circle of a split-rail fence bay; Variant = the circle's place 0..4 along
+/// the bay, 2 the middle) and <see cref="TrailMarker"/> are the fixed trail props of <see cref="RallyTrailProps"/> (the TV draws those from that list).</remarks>
+public enum RallyObstacleKind : byte { Fir, SmallFir, CandyCane, LampPost, Lantern, BannerPole, Snowman, GiftPile, Present, LandmarkTrunk, ElementPost, TrailFence, TrailMarker }
 
 /// <summary>
 /// One solid prop beside a road: a trunk (or post, snowman, present pile) the karts hit like a wall. (X, Z) is the centre, <see cref="Y"/> the ground
@@ -31,13 +34,16 @@ public sealed class RallyObstacles
     public const float Gap = 2.4f;
 
     public RallyObstacle[] Items { get; }
+    /// <summary>The single presents placed with the props: loose bodies (<see cref="RallyLooseProps"/>), not colliders of this list.</summary>
+    public RallyObstacle[] Presents { get; }
     private readonly Dictionary<long, int[]> _cells = new();
     private static readonly int[] None = [];
     public static readonly RallyObstacles Empty = new([]);
 
-    public RallyObstacles(RallyObstacle[] items)
+    public RallyObstacles(RallyObstacle[] items, RallyObstacle[]? presents = null)
     {
         Items = items;
+        Presents = presents ?? [];
         var lists = new Dictionary<long, List<int>>();
         for (int i = 0; i < items.Length; i++)
         {
@@ -80,15 +86,42 @@ public sealed class RallyObstacles
 
     private static RallyObstacles Build(RallyTrackModel main)
     {
+        RallyObstacle[] all;
         if (main.Data.Id.EndsWith("-mirror", StringComparison.Ordinal))
         {
             // the plain track's list, mirrored: identical numbers to the phone's mirrored copy of the plain list
-            var plain = Generate(new RallyTrackModel(main.Data.Mirrored()));
-            var m = new RallyObstacle[plain.Length];
-            for (int i = 0; i < plain.Length; i++) { var o = plain[i]; m[i] = o with { X = -o.X, Yaw = -o.Yaw }; }
-            return new RallyObstacles(m);
+            var plainModel = new RallyTrackModel(main.Data.Mirrored());
+            var plain = Generate(plainModel).Concat(TrailSolids(plainModel)).ToArray();
+            all = new RallyObstacle[plain.Length];
+            for (int i = 0; i < plain.Length; i++)
+            {
+                var o = plain[i];
+                all[i] = o with { X = -o.X, Yaw = o.Kind is RallyObstacleKind.TrailFence or RallyObstacleKind.Present ? RallyTrailProps.MirrorYaw(o.Yaw) : -o.Yaw };
+            }
         }
-        return new RallyObstacles(Generate(main));
+        else all = Generate(main).Concat(TrailSolids(main)).ToArray();
+        return new RallyObstacles(all.Where(o => o.Kind != RallyObstacleKind.Present).ToArray(), all.Where(o => o.Kind == RallyObstacleKind.Present).ToArray());
+    }
+
+    /// <summary>The fixed trail props on drivable ground (<see cref="RallyTrailProps"/>): a split-rail fence bay is five circles along its rails (0.3 m,
+    /// 1 m apart: a kart cannot slip between them), a marker pole one circle. Reeds are soft; logs and stones are loose bodies.</summary>
+    private static IEnumerable<RallyObstacle> TrailSolids(RallyTrackModel main)
+    {
+        foreach (var t in RallyTrailProps.Of(main))
+        {
+            if (!OnAnyDrivable(main, t.X, t.Y, t.Z, 2.5f)) continue;
+            if (t.Kind == RallyTrailKind.Marker)
+                yield return new RallyObstacle(RallyObstacleKind.TrailMarker, 0, t.X, t.Y, t.Z, 0.2f, t.Y + 1.85f * t.Scale, 1.85f * t.Scale, t.Yaw, t.Piece);
+            else if (t.Kind == RallyTrailKind.Fence)
+            {
+                float ax = MathF.Cos(t.Yaw), az = -MathF.Sin(t.Yaw);
+                for (int c = 0; c < 5; c++)
+                {
+                    float off = (c - 2) * 1f * t.Scale;
+                    yield return new RallyObstacle(RallyObstacleKind.TrailFence, c, t.X + ax * off, t.Y, t.Z + az * off, 0.3f, t.Y + 1.22f, 1.22f, t.Yaw, t.Piece);
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------ placement

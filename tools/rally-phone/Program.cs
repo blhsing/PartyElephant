@@ -31,6 +31,12 @@ static string PhoneJson(RallyTrack t)
     foreach (var o in RallyObstacles.Of(RallyTracks.Model(t, false)).Items)
         obs.Add(new JsonArray((int)o.Kind, o.Variant, o.X, o.Y, o.Z, o.R, o.Top, o.Height, o.Yaw));
     n["obstacles"] = obs;
+    // the loose props (RallyLooseProps: logs, stones, single presents; the server moves them, frames carry the moved ones as lp):
+    // [kind 0 log / 1 stones / 2 present, variant, x, y, z (collider centre), yaw (art), scale, halfLength, halfWidth, radius, height, mass, axisOffset]
+    var loose = new JsonArray();
+    foreach (var l in RallyLooseProps.Of(RallyTracks.Model(t, false)).Items)
+        loose.Add(new JsonArray((int)l.Kind, l.Variant, l.X, l.Y, l.Z, l.Yaw, l.Scale, l.HalfLength, l.HalfWidth, l.Radius, l.Height, l.Mass, l.AxisOffset));
+    n["loose"] = loose;
     // the tunnel rock (RallyTunnelRock): blocks [x, z, psi, halfLength, halfWidth, y0, top] and bores [piece, s0, s1]
     var tr = RallyTunnelRock.Of(RallyTracks.Model(t, false));
     var rocks = new JsonArray();
@@ -69,7 +75,7 @@ var suites = new List<object>();
 object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = false, bool strips = false)
 {
     var scenarios = new List<object>();
-    var probe = new JingleRally { Options = new RallyOptions { Track = track } };
+    var probe = new JingleRally { Options = new RallyOptions { NoLooseProps = true, Track = track } };
     probe.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
     var M = probe.Model; var P = M.Pieces.ToArray();
     float RelOf(float u) => M.RelToStart(M.SAtU(u));
@@ -162,7 +168,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     // ---- one scripted drive: place (rel metres past the line, lateral d, speed, heading offset), runs of (ticks, steer, buttons) ----
     object Drive(string nm, string car, float rel, float d, float speed, float hOff, (int Ticks, float Steer, int Btn)[] runs, bool withEv = false, int stride = 2)
     {
-        var g = new JingleRally { Options = new RallyOptions { Track = track, NoObstacles = noObs, Cars = new Dictionary<int, string> { [100] = car } } };
+        var g = new JingleRally { Options = new RallyOptions { NoLooseProps = true, Track = track, NoObstacles = noObs, Cars = new Dictionary<int, string> { [100] = car } } };
         g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
         g.DebugGhost(100, 0);
         g.DebugPlace(100, WrapRel(rel), d, speed, hOff);
@@ -196,7 +202,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         // Santa's gifts are put where the same drive without them passes at those ticks (Side m to its right)
         List<float[]>? path = null;
         if (gifts is not null) { Auto(nm, car, place, ticks, route, aimD, trick, coastAfter, 1, look, over); path = lastAutoRows; }
-        var g = new JingleRally { Options = new RallyOptions { Track = track, NoObstacles = noObs, Cars = new Dictionary<int, string> { [100] = car } } };
+        var g = new JingleRally { Options = new RallyOptions { NoLooseProps = true, Track = track, NoObstacles = noObs, Cars = new Dictionary<int, string> { [100] = car } } };
         g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
         g.DebugGhost(100, 0);
         place(g);
@@ -249,7 +255,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     object Duel(string nm, string car, (float Rel, float D, float Speed, float H) me, string rcar, (float Rel, float D, float Speed, float H) rv,
         (int Ticks, float Steer, int Btn)[] runs, (int Ticks, float Steer, int Btn)[] rruns)
     {
-        var g = new DuelRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car, [101] = rcar } } };
+        var g = new DuelRally { Options = new RallyOptions { NoLooseProps = true, Track = track, Cars = new Dictionary<int, string> { [100] = car, [101] = rcar } } };
         g.Start([new MinigamePlayer(100, 0, "A", "av", false), new MinigamePlayer(101, 1, "B", "bv", false)], 4, true);
         g.DebugGhost(100, 0); g.DebugGhost(101, 0);
         g.DebugPlace(100, WrapRel(me.Rel), me.D, me.Speed, me.H);
@@ -636,13 +642,13 @@ int pi = Array.IndexOf(args, "--pileup");
 if (pi >= 0)
 {
     var track = RallyTracks.Get(RallyTracks.DefaultId);
-    var g0 = new JingleRally { Options = new RallyOptions { Track = track } };
+    var g0 = new JingleRally { Options = new RallyOptions { NoLooseProps = true, Track = track } };
     g0.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
     var M = g0.Model;
     int ticks = int.Parse(args[pi + 1]); int up = int.Parse(args[pi + 2]); float sign = args.Length > pi + 3 ? float.Parse(args[pi + 3]) : 1f; bool ram = args.Length > pi + 4 && args[pi + 4] == "ram";
     var players = new List<MinigamePlayer> { new(100, 0, "H", "av", false) };
     for (int b = 1; b < 36; b++) players.Add(new MinigamePlayer(100 + b, b, "B" + b, "bv", true));
-    var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = "dasher" } } };
+    var g = new JingleRally { Options = new RallyOptions { NoLooseProps = true, Track = track, Cars = new Dictionary<int, string> { [100] = "dasher" } } };
     g.Start(players, 4, false);
     var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(7 + p.PlayerId));
     var queue = new Queue<(float St, int Btn)>();

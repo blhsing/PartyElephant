@@ -101,7 +101,9 @@ public partial class PopView
         if (st.Bad > 0.2f)
         {
             // the smallest extra height that gives a clear view
-            for (float l = st.Lift + 1.2f; l <= (maxYaw < 100f ? 1.5f : 7f); l += 1.2f) if (MountClear(cur + Vector3.Up * l, sp, karts, false)) { st.WantLift = l; break; }
+            // (never so high that it looks down on the kart from over 40 degrees: ShotLimit)
+            for (float l = st.Lift + 1.2f; l <= (maxYaw < 100f ? 1.5f : 7f); l += 1.2f)
+                if (ShotLimit.ElevationDeg(N3(cur + Vector3.Up * l), N3(sp)) <= ShotLimit.MaxElevationDeg - 1f && MountClear(cur + Vector3.Up * l, sp, karts, false)) { st.WantLift = l; break; }
             st.Bad = 0.1f;
         }
         st.Lift = Mathf.MoveToward(st.Lift, st.WantLift, 3.0f * d);   // a glide, never a snap

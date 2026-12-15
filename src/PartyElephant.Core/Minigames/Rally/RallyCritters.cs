@@ -15,7 +15,8 @@ public enum CritterHarm { None = 0, Spin = 1, Slow = 2, Snow = 3 }
 public readonly record struct CritterBeing(float X, float Z, float Heading, int State, float Gait, float Lat, float Along, float Height = 0f);
 
 /// <summary>A part of a critter that hits: a circle in plan, between <see cref="Bottom"/> and <see cref="Top"/> metres above the road, moving at (Vx, Vz).</summary>
-public readonly record struct CritterBody(float X, float Z, float R, float Bottom, float Top, CritterHarm Harm, float Vx, float Vz);
+/// <param name="B">Which being of the critter (the index <see cref="RallyCritters.Beings"/> writes it at; 1 = the elf's present), -1 when it has none.</param>
+public readonly record struct CritterBody(float X, float Z, float R, float Bottom, float Top, CritterHarm Harm, float Vx, float Vz, int B = -1);
 
 /// <summary>The baked numbers of one critter element (on <see cref="RallyElementRt.Critter"/>).</summary>
 public sealed class RallyCritter
@@ -333,7 +334,7 @@ public static class RallyCritters
                         // a being counts where a kart can reach it: on the road or on the verge beside it
                         if (MathF.Abs(b[j].Lat) > c.Half + 3f) continue;
                         float v = b[j].State == 2 ? c.Speed * dir : 0f;
-                        out_[n++] = new CritterBody(b[j].X, b[j].Z, r, 0f, top, harm, c.Nx * v, c.Nz * v);
+                        out_[n++] = new CritterBody(b[j].X, b[j].Z, r, 0f, top, harm, c.Nx * v, c.Nz * v, j);
                     }
                     break;
                 }
@@ -342,7 +343,7 @@ public static class RallyCritters
                 {
                     var (x, z) = c.World(bl, ba);
                     float vl = -c.Side * c.Speed, va = c.Slant * c.Speed;
-                    out_[n++] = new CritterBody(x, z, c.Radius, 0f, 2f * c.Radius, harm, c.Nx * vl + c.Tx * va, c.Nz * vl + c.Tz * va);
+                    out_[n++] = new CritterBody(x, z, c.Radius, 0f, 2f * c.Radius, harm, c.Nx * vl + c.Tx * va, c.Nz * vl + c.Tz * va, 1);
                 }
                 break;
             case RallyElementKind.PendulumGate:
@@ -351,7 +352,7 @@ public static class RallyCritters
                     if (h - c.Radius < KartTop && out_.Length > 0)
                     {
                         var (x, z) = c.World(lat, 0f);
-                        out_[n++] = new CritterBody(x, z, c.Radius, h - c.Radius, h + c.Radius, harm, c.Nx * vl, c.Nz * vl);
+                        out_[n++] = new CritterBody(x, z, c.Radius, h - c.Radius, h + c.Radius, harm, c.Nx * vl, c.Nz * vl, 0);
                     }
                     break;
                 }
@@ -359,7 +360,7 @@ public static class RallyCritters
                 if (Present(c, t, out float pl, out float pa, out _) == 2 && out_.Length > 0)
                 {
                     var (x, z) = c.World(pl, pa);
-                    out_[n++] = new CritterBody(x, z, c.Radius, 0f, 2.5f, harm, 0f, 0f);
+                    out_[n++] = new CritterBody(x, z, c.Radius, 0f, 2.5f, harm, 0f, 0f, 1);
                 }
                 break;
         }
