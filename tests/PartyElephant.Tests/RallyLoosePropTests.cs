@@ -24,6 +24,10 @@ public class RallyLoosePropTests(ITestOutputHelper output)
 
     private static int LogIndex(JingleRally g) => Array.FindIndex(g.Loose.Items, p => p.Kind == RallyLooseKind.Log);
 
+    /// <summary>The hit speed: 14 m/s at the arena pace the props were tuned at, in rally terms (the rally karts and gravity run JingleRally.SpeedScale
+    /// and its square times faster, so the same hit throws a prop the same distance).</summary>
+    private const float HitSpeed = 14f * JingleRally.SpeedScale;
+
     /// <summary>Puts the kart <paramref name="back"/> m from the prop's centre on its piece's road, aimed at the prop (plus <paramref name="aimOff"/> m
     /// sideways), at <paramref name="speed"/>.</summary>
     private static void AimAt(JingleRally g, int p, float back, float speed, float aimOff = 0f, float fromD = float.NaN, float along = 0f)
@@ -105,8 +109,8 @@ public class RallyLoosePropTests(ITestOutputHelper output)
         var g = Race();
         int p = LogIndex(g);
         var d = g.Loose.Items[p];
-        AimAt(g, p, 2.9f, 14f, along: -0.9f);     // the log's free half (its west end lies against the adit's hill; a conveyor runs past it)
-        float before = 14f, after = float.NaN, minSp = 99f;
+        AimAt(g, p, 2.9f, HitSpeed, along: -0.9f);     // the log's free half (its west end lies against the adit's hill; a conveyor runs past it)
+        float before = HitSpeed, after = float.NaN, minSp = 99f;
         bool touched = false;
         for (int t = 0; t < 60 && !touched; t++)
         {
@@ -137,7 +141,7 @@ public class RallyLoosePropTests(ITestOutputHelper output)
     {
         var g = Race();
         int p = LogIndex(g);
-        AimAt(g, p, 2.9f, 14f, along: -1.9f);     // its free end
+        AimAt(g, p, 2.9f, HitSpeed, along: -1.9f);     // its free end
         Drive(g, 90, gas: false);
         float turn = MathF.Abs(RallyTrackModel.Wrap(g.LoosePose(p).Psi - g.Loose.Items[p].Psi));
         float logMoved = Moved(g, p);
@@ -147,10 +151,12 @@ public class RallyLoosePropTests(ITestOutputHelper output)
         var h = Race();
         int pr = Array.FindIndex(h.Loose.Items, x => x.Kind == RallyLooseKind.Present && x.Piece == 0);
         Assert.True(pr >= 0);
-        AimAt(h, pr, 6f, 14f);
-        Drive(h, 90, gas: false);
-        float presentMoved = Moved(h, pr);
-        _out.WriteLine($"a present (mass {h.Loose.Items[pr].Mass}) hit at 14 m/s flew {presentMoved:F2} m");
+        AimAt(h, pr, 6f, HitSpeed);
+        // the farthest it flew: this present lies near the road's edge and the kart comes in from the road, so a hard hit throws it off the edge,
+        // and a prop with no ground under it goes straight back to its spot
+        float presentMoved = 0f;
+        for (int t = 0; t < 90; t++) { Drive(h, 1, gas: false); presentMoved = MathF.Max(presentMoved, Moved(h, pr)); }
+        _out.WriteLine($"a present (mass {h.Loose.Items[pr].Mass}) hit at {HitSpeed:F1} m/s flew {presentMoved:F2} m");
         Assert.True(presentMoved > logMoved * 2f && presentMoved > 3f, "light things scatter");
     }
 

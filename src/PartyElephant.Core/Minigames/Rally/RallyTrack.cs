@@ -222,8 +222,8 @@ public sealed record RallyRoute
     /// <summary>What the sign at the fork says (the TV draws it before <c>FromU</c>).</summary>
     public string Sign { get; init; } = "";
     /// <summary>The time a skilled driver should save on this shortcut, in seconds ([min, max]); the validator estimates the saving and checks it lies in this band (and in the global 0.8..6 s band).</summary>
-    public float GainMin { get; init; } = 1f;
-    public float GainMax { get; init; } = 4f;
+    public float GainMin { get; init; } = 0.55f;
+    public float GainMax { get; init; } = 2.2f;
     public RallyPoint[] Points { get; init; } = [];
     public RallySection[] Sections { get; init; } = [];
     public RallySurfaceZone[] SurfaceZones { get; init; } = [];

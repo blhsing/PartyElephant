@@ -9,12 +9,14 @@ namespace PartyElephant.Core.Minigames;
 /// </summary>
 public partial class JingleRally
 {
-    /// <summary>Sleigh height above the highest road under it (m) and its speed (m/s).</summary>
-    public const float SantaAltitude = 24f, SantaSpeed = 32f;      // just ahead of the field, a stately pass rather than a streak
+    /// <summary>Sleigh height above the highest road under it (m) and its speed (m/s). The field drives 40 to 55 m/s: the sleigh flies about 79 m/s,
+    /// starting a little behind the kart it flies for, so even an Expert at full speed meets the first gift only after it has landed (it falls 1.5
+    /// to 2.5 s), and the last ones still lie there when the back of an Easy field arrives.</summary>
+    public const float SantaAltitude = 24f, SantaSpeed = 79f;
     /// <summary>The landing stretch, in metres ahead of the reference kart, and the path's span around it.</summary>
-    public const float SantaLandFrom = 180f, SantaLandTo = 400f, SantaPathBack = 40f, SantaPathAhead = 440f;
+    public const float SantaLandFrom = 430f, SantaLandTo = 790f, SantaPathBack = 36f, SantaPathAhead = 860f;
     /// <summary>No pass starts when the leader has less than this left to the flag, or less than this many seconds of the finish countdown.</summary>
-    public const float SantaMinLeft = 350f, SantaMinCountdown = 20f;
+    public const float SantaMinLeft = 630f, SantaMinCountdown = 20f;
     /// <summary>A Santa gift is always the gift box's boost (Santa only brings nice surprises).</summary>
     public const float GiftBoostSeconds = 1.4f, GiftBoostStrength = 0.9f;
 
@@ -35,9 +37,9 @@ public partial class JingleRally
         if (o.SantaAt is { } at) { _santaTimes = at.Select(s => Math.Max(1, (int)MathF.Round(s * Hz))).OrderBy(t => t).ToArray(); return; }
         if (Practice || !o.Santa) { _santaTimes = []; return; }
         int passes = SantaSky.U(Seed, 0x5A01) < 0.5f ? 3 : 2;
-        float est = _laps * _m.Length / 21f;
+        float est = _laps * _m.Length / 38f;     // the race's length in seconds, roughly (the field averages about 38 m/s)
         float first = 15f + SantaSky.U(Seed, 0x5A02) * 15f;
-        float last = MathF.Max(first, est - 30f);
+        float last = MathF.Max(first + 20f * (passes - 1), est - 30f);     // passes at least 20 s apart, also on a short race
         float step = passes > 1 ? (last - first) / (passes - 1) : 0f;
         var times = new int[passes];
         for (int j = 0; j < passes; j++)
@@ -83,8 +85,8 @@ public partial class JingleRally
         float sRef = rk.M.MasterS(rk.Tp.S);
         // the path: the main loop's centreline sampled every 10 m (and 50 m beyond either end), high above the road (the highest road within
         // 20 m, so hills and bridges stay below), its plan averaged over ±50 m so turns get wide radii (a hairpin is cut across rather than
-        // traced), one point every 40 m on the wire (13: the phone view stays small); the flown curve rounds the rest off (SantaCurve)
-        const int W = 5, inner = 49, every = 4, raw = inner + 2 * W, pts = (inner - 1) / every + 1;
+        // traced), one point every 40 m on the wire (23 over the long path); the flown curve rounds the rest off (SantaCurve)
+        const int W = 5, inner = 89, every = 4, raw = inner + 2 * W, pts = (inner - 1) / every + 1;
         var hs = new float[raw];
         var xs = new float[raw];
         var zs = new float[raw];
@@ -199,6 +201,6 @@ public partial class JingleRally
 
     private SantaWire? SantaFrameWire() => _santa.Wire(TickNo);
 
-    /// <summary>Phone view: the pass and the gifts within 140 m of the kart.</summary>
-    private SantaWire? SantaPhoneWire(bool full, float x, float z) => _santa.PhoneWire(TickNo, full, x, z, 140f);
+    /// <summary>Phone view: the pass and the gifts within 250 m of the kart (about 5 s ahead at race speed).</summary>
+    private SantaWire? SantaPhoneWire(bool full, float x, float z) => _santa.PhoneWire(TickNo, full, x, z, 250f);
 }

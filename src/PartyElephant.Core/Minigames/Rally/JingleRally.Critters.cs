@@ -14,7 +14,7 @@ public partial class JingleRally
     /// <summary>A kart that comes this close (m, between the edges of the kart and the being) and passes without a touch has dodged it.</summary>
     public const float DodgeMargin = 1.5f;
     /// <summary>The most a critter hit adds to the kart's velocity (m/s).</summary>
-    public const float MaxCritKnock = 4f;
+    public const float MaxCritKnock = 7.2f;
     /// <summary>Kart height used against a critter's hit height (m).</summary>
     private const float CritKartHeight = 1.3f;
 
@@ -45,7 +45,7 @@ public partial class JingleRally
         {
             if (k.Grounded && RallyCritters.InSnow(c, _t, tp.S, tp.D, tp.Half))
             {
-                if (k.Strip.Touch(YetiSnowMult)) k.Strip.MarkEvent();
+                if (k.Strip.Touch(YetiSnowMult, SpeedScale)) k.Strip.MarkEvent();
                 if (ck.SnowCd == 0) { Emit("hazard", i, (int)e.Kind); Haptic(i, Haptics.Bump, 0.5f); }
                 ck.SnowCd = 90;
             }
@@ -73,17 +73,25 @@ public partial class JingleRally
         PushByKart(i, k, e, above, kvx, kvz);
     }
 
+    /// <summary>The share of its speed a kart keeps when a critter or a hazard hits it: a heavy kart (the Snowplow) shoulders through and keeps
+    /// more, a light one (Gingersnap) loses more (by the square root of its mass; mass 1 keeps <paramref name="keep"/>).</summary>
+    internal static float HitKeep(RallyCar car, float keep) => 1f - (1f - keep) / MathF.Sqrt(car.Weight_);
+
+    /// <summary>Spin-out ticks of such a hit: shorter for a heavy kart, longer for a light one (mass 1 spins <paramref name="seconds"/>).</summary>
+    internal static int HitSpinTicks(RallyCar car, float seconds) => (int)(seconds / MathF.Sqrt(car.Weight_) * Hz);
+
     private void CritterHit(int i, Kart k, RallyElementRt e, in CritterBody body, float dx, float dz)
     {
         k.HazardCd = HazardCooldownTicks;
         float d = MathF.Max(MathF.Sqrt(dx * dx + dz * dz), 0.01f);
         if (body.Harm == CritterHarm.Spin)
         {
-            k.SpinTicks = (int)(0.9f * Hz); k.SpinRate = k.Om >= 0 ? 9f : -9f;
-            k.Vx *= 0.55f; k.Vz *= 0.55f; k.BoostTicks = 0; k.BoostStr = 0;
+            k.SpinTicks = HitSpinTicks(k.Car, 0.9f); k.SpinRate = k.Om >= 0 ? 9f : -9f;
+            float keep = HitKeep(k.Car, 0.55f);
+            k.Vx *= keep; k.Vz *= keep; k.BoostTicks = 0; k.BoostStr = 0;
             // the being's own motion knocks the kart along (a reindeer at a trot, the rolling snowball, the swinging bauble), and away from its centre
             // (capped, so a hit near the edge does not throw the kart off the road)
-            float kx = body.Vx * 0.45f + dx / d * 2.5f, kz = body.Vz * 0.45f + dz / d * 2.5f, kl = MathF.Sqrt(kx * kx + kz * kz);
+            float kx = body.Vx * 0.45f + dx / d * 4.5f, kz = body.Vz * 0.45f + dz / d * 4.5f, kl = MathF.Sqrt(kx * kx + kz * kz);
             if (kl > MaxCritKnock) { kx *= MaxCritKnock / kl; kz *= MaxCritKnock / kl; }
             k.Vx += kx; k.Vz += kz;
             Haptic(i, Haptics.Hit, 0.9f);
@@ -91,9 +99,10 @@ public partial class JingleRally
         else
         {
             // a bump and a wobble: penguins scatter, a toy soldier topples (the TV and phone draw that); the kart keeps going, slower
-            k.SpinTicks = (int)(0.3f * Hz); k.SpinRate = k.Om >= 0 ? 4.5f : -4.5f;
-            k.Vx *= 0.68f; k.Vz *= 0.68f;
-            k.Vx += dx / d * 1.2f; k.Vz += dz / d * 1.2f;
+            k.SpinTicks = HitSpinTicks(k.Car, 0.3f); k.SpinRate = k.Om >= 0 ? 4.5f : -4.5f;
+            float keep = HitKeep(k.Car, 0.68f);
+            k.Vx *= keep; k.Vz *= keep;
+            k.Vx += dx / d * 2.2f; k.Vz += dz / d * 2.2f;
             Haptic(i, Haptics.Bump, 0.75f);
         }
         if (k.Drifting) EndDrift(i, false);
@@ -119,15 +128,15 @@ public partial class JingleRally
                 if (!m.Elements.Contains(e)) { ck.Near = null; continue; }
                 float ds = k.Tp.S - e.Smid;
                 if (!m.IsOpen) ds -= MathF.Round(ds / m.Length) * m.Length;
-                if (ds > e.Critter!.Radius + 4f && ds < 40f)
+                if (ds > e.Critter!.Radius + 4f && ds < 72f)
                 {
                     ck.Near = null;
-                    if (ck.DodgeCd == 0 && Speed(k) > 8f) { ck.DodgeCd = 3 * Hz; Emit("dodge", i, (int)e.Kind); }
+                    if (ck.DodgeCd == 0 && Speed(k) > 14f) { ck.DodgeCd = 3 * Hz; Emit("dodge", i, (int)e.Kind); }
                 }
-                else if (MathF.Abs(ds) > 60f) ck.Near = null;
+                else if (MathF.Abs(ds) > 108f) ck.Near = null;
             }
         }
-        // telegraphs: when a critter starts to warn and a kart is within 120 m before it (or 20 m past), tell the broadcast who is about to meet it
+        // telegraphs: when a critter starts to warn and a kart is within 216 m before it (or 36 m past), tell the broadcast who is about to meet it
         foreach (var p in _pieces)
             foreach (var e in p.Elements)
             {
@@ -143,7 +152,7 @@ public partial class JingleRally
                     if (k.State != KS.Racing || k.M != p) continue;
                     float ds = e.Smid - k.Tp.S;
                     if (!p.IsOpen) ds -= MathF.Round(ds / p.Length) * p.Length;
-                    if (ds > -20f && ds < 120f && ds < bd) { bd = ds; best = i; }
+                    if (ds > -36f && ds < 216f && ds < bd) { bd = ds; best = i; }
                 }
                 if (best >= 0) Emit(c.Kind == RallyElementKind.Yeti ? "roar" : "critter", best, (int)e.Kind);
             }
@@ -160,8 +169,8 @@ public partial class JingleRally
         var ck = CK(i);
         float d = e.Smid - s;
         if (!m.IsOpen) d -= MathF.Round(d / m.Length) * m.Length;
-        float look = 16f + 34f * Math.Clamp(skill, 0f, 1f);
-        if (d < -4f || d > look + 20f) return vt;
+        float look = 29f + 61f * Math.Clamp(skill, 0f, 1f);
+        if (d < -4f || d > look + 36f) return vt;
         // decide once per critter and lap whether this bot reacts at all (the weaker ones often do not)
         if (ck.DecidedFor != e.Index || ck.DecidedLap != k.LapsDone)
         {
@@ -169,7 +178,7 @@ public partial class JingleRally
             ck.Dodges = Trait(i, (uint)(0xC417 + e.Index * 131 + k.LapsDone * 977)) < 0.3f + 0.65f * Math.Clamp(skill, 0f, 1f);
         }
         if (!ck.Dodges || d > look) return vt;
-        float ta = MathF.Max(0f, d) / MathF.Max(v, 6f);
+        float ta = MathF.Max(0f, d) / MathF.Max(v, 11f);
         float baseOff = BotOffset(k, m, e.Smid, true);
         float half = c.Half, lim = half - 1.9f;
         // blocked lateral spans at the critter around the arrival time
@@ -201,7 +210,7 @@ public partial class JingleRally
             }
         }
         // where the kart will really be: it lags its line, so close in it is nearer where it is now than where the line says
-        float lag = Math.Clamp(d / 30f, 0f, 1f);
+        float lag = Math.Clamp(d / 54f, 0f, 1f);
         var at = m.PositionAt(s, 0);
         float here = (k.X - at.X) * -at.Tz + (k.Z - at.Z) * at.Tx;
         float lo = MathF.Min(baseOff, here + (baseOff - here) * lag), hi = MathF.Max(baseOff, here + (baseOff - here) * lag);
@@ -236,8 +245,8 @@ public partial class JingleRally
             ck.Piece = m; ck.S = e.Smid; ck.Off = bestOff; ck.Until = TickNo + 30;
             return vt;
         }
-        float dare = DebugPlainBots ? 0f : 3f * k.Pers.Risk;
-        return MathF.Min(vt, d < 12f ? 5f + dare : 10f + dare);
+        float dare = DebugPlainBots ? 0f : 5.4f * k.Pers.Risk;
+        return MathF.Min(vt, d < 22f ? 9f + dare : 18f + dare);
     }
 
     /// <summary>Whether the bot has a live swerve round a critter on this piece.</summary>
@@ -247,8 +256,8 @@ public partial class JingleRally
         return i >= 0 && i < _ck.Length && _ck[i].Until >= TickNo && _ck[i].Piece == m;
     }
 
-    /// <summary>The sideways bend of the bot's line toward its critter swerve at <paramref name="s"/> (0 when it has none): eased in over the 30 m before
-    /// the critter, held across it, eased out over 16 m after.</summary>
+    /// <summary>The sideways bend of the bot's line toward its critter swerve at <paramref name="s"/> (0 when it has none): eased in over the 54 m before
+    /// the critter, held across it, eased out over 29 m after.</summary>
     private float CritterBend(Kart k, RallyTrackModel m, float s, float off)
     {
         if (_ck.Length == 0) return off;
@@ -258,7 +267,7 @@ public partial class JingleRally
         if (ck.Until < TickNo || ck.Piece != m) return off;
         float d = ck.S - s;
         if (!m.IsOpen) d -= MathF.Round(d / m.Length) * m.Length;
-        float w = d > 30f ? 0f : d > 6f ? 1f - (d - 6f) / 24f : d > -4f ? 1f : d > -20f ? 1f - (-4f - d) / 16f : 0f;
+        float w = d > 54f ? 0f : d > 11f ? 1f - (d - 11f) / 43f : d > -7f ? 1f : d > -36f ? 1f - (-7f - d) / 29f : 0f;
         if (w <= 0f) return off;
         w = w * w * (3f - 2f * w);
         return off + (ck.Off - off) * w;

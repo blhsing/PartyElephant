@@ -579,7 +579,9 @@ Count of columns, `--rally-old-supports` (the earlier rules) against now: Toylan
 
 Switches: `--rally-perf` (draws, primitives, CPU/GPU ms every 2 s), `--rally-tour` with `--rally-tour-dir=`, `--rally-tour-sec=`, `--rally-tour-only=a,b`, `--rally-tour-nohud` (screenshots at every section,
 landmark, route and an aerial, plus `snow_close`, `snow_bank`, `snowfall`), `--rally-night=0|1`, `--rally-dusk=0..1` (freeze a sunset run's light), `--rally-dusk-shots=DIR` (a sunset run's lap 1, golden hour and night), `--rally-view-track=toyland|santa_workshop_run` (the view draws another track than the sim), `--rally-no-shadow`, `--rally-no-snow`,
-`--rally-no-surf`, `--rally-old-supports`.
+`--rally-no-surf`, `--rally-old-supports`, `--rally-moment-shots=DIR` (a bot race: side views of karts flying through a boost ring, `hoop_<n>_<k>.png`,
+and chase views of karts driving into a landed Santa gift, `gift_<n>_<k>.png`; `--rally-moment-shots-max=N` moments of each, default 4; run with
+`--autoplay --autoplay-humans=0 --hl-off`).
 
 Numbers (36 karts, 1600x900 window, integrated GPU, vsync on): 60 fps, frame 16.7 ms; Santa 340 to 580 draws and 0.4 to 1.6 M primitives depending on the view, Toyland about 340 draws and 0.1 to 0.3 M; render GPU time 2 to 6 ms. Scene build 2 to 4 s (Santa), 0.7 s (Toyland).
 
@@ -694,7 +696,9 @@ practice. Code: `SantaSky` (`src/PartyElephant.Core/Minigames/Common/SantaSky.cs
   (strips allowed) within its reach + 4 m, timed ground (trapdoor, bridge) solid for its life, no other road above. Pop: along the chord with a
   lateral spread; topmost surface a plain floor (no lift, trapdoor, ice plate, element footprint, solid, carousel ring, item box within 3 m), inside
   the open zone at landing and at expiry minus 3 m. A present leaves the sleigh when it is nearest the landing spot, falls 1.5..2.5 s (seeded) and
-  waits 20 s on the ground.
+  waits 20 s on the ground. At race pace (test `Rally_gifts_land_ahead_of_the_kart_the_pass_flies_for_at_race_pace`, 6 bots, Easy to
+  Expert) every gift lands 20..770 m ahead of the kart its pass flies for, that kart reaches all but at most one before they expire, and karts
+  take 2 to 5 on every pass.
 - **Taking one.** Radius 1.9 m, height 1.8 m, after the landing tick; one per kart per 3 s (so one kart cannot sweep a drop). Rally: the gift
   box boost (1.4 s at 0.9) and haptic `boost`; Pop: an item exactly like an item box (a free slot needed). Everyone gets haptic `bell` (no buzz) when
   a pass starts.

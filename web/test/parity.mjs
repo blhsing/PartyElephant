@@ -85,7 +85,7 @@ export function runScenarios(suite, verbose = false) {
       if (i % stride) continue;
       const r = rows[i / stride];
       if (!r) break;
-      if (r.s >= 3) {                                             // the server's kart is falling or carried: not comparable any more
+      if (r.s >= 3 || r.tb === 1) {                               // the server's kart is falling, carried or rolling over: not comparable any more
         // a fall a tick or two apart is still the same fall: run the port on (same inputs) to see when it goes
         for (let j = i + 1; j <= Math.min(inputs.length, i + 4) && kart.state === 'racing'; j++) { kart.tick(...inputs[j - 1]); kart.events.length = 0; ticks = j; }
         break;
@@ -106,7 +106,7 @@ export function runScenarios(suite, verbose = false) {
       if (!kart.grounded) maxAir = Math.max(maxAir, kart.y);
     }
     // the tick the server's kart starts to fall (state 3) against the tick the port leaves 'racing'
-    const si = rows.findIndex((r) => r.s >= 3), srvFall = si < 0 ? -1 : si * stride;
+    const si = rows.findIndex((r) => r.s >= 3 || r.tb === 1), srvFall = si < 0 ? -1 : si * stride;
     const portFall = kart.state !== 'racing' ? ticks : -1;
     // strip event timing: each server event against the nearest port event (ticks apart, null = none); and the count of each
     const evDt = (sc.ev || []).filter((e) => e[0] <= ticks).map(([tk, code]) => {

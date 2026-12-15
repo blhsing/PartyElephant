@@ -177,6 +177,72 @@ public class MinigameSantaTests
         Assert.True(problems.Count == 0, string.Join("\n", problems.Distinct().Take(10)));
     }
 
+    /// <summary>At race pace the sleigh still drops its gifts ahead of the kart it flies for (pass 1 the middle of the field, 2 the leader,
+    /// 3 the last kart), at every skill: most gifts land before that kart gets there, and karts pick gifts up on every pass.</summary>
+    [Theory]
+    [InlineData(BotSkill.Easy)]
+    [InlineData(BotSkill.Normal)]
+    [InlineData(BotSkill.Expert)]
+    public void Rally_gifts_land_ahead_of_the_kart_the_pass_flies_for_at_race_pace(BotSkill skill)
+    {
+        var players = MinigameSimTests.MakePlayers(6);
+        var g = new JingleRally { Options = new RallyOptions { TrackId = RallyTracks.DefaultId, Laps = 3, SantaAt = [30f, 85f, 140f] } };
+        g.Start(players, 9, false);
+        var m = g.Model;
+        float L = m.Length;
+        var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(9 * 31 + p.PlayerId));
+        var inputs = new Dictionary<int, PlayerInput>();
+        var seen = new HashSet<(int, string, int, float?)>();
+        int pass = 0, refId = -1;
+        var ahead = new int[4]; var total = new int[4]; var taken = new int[4];
+        var gaps = new List<float>[4]; for (int p = 0; p < 4; p++) gaps[p] = [];
+        var landed = new HashSet<int>();
+        var reached = new int[4]; var due = new List<(int Pass, float At, int Expire)>();
+        for (int t = 0; t < 175 * SimBase.Hz && !g.IsFinished; t++)
+        {
+            foreach (var p in players) inputs[p.PlayerId] = g.BotInput(p.PlayerId, rngs[p.PlayerId], skill);
+            g.Tick(inputs);
+            foreach (var e in NewEvents(((RallyFrame)g.Snapshot()).Ev, seen))
+            {
+                if (e.K == "santaStart")
+                {
+                    pass = (int)e.V!;
+                    var order = players.Select(p => g.GetKart(p.PlayerId)).Where(k => k.State is not ("gone" or "finished")).OrderBy(k => k.Place).ToList();
+                    refId = ((pass - 1) % 3) switch { 0 => order[order.Count / 2].PlayerId, 1 => order[0].PlayerId, _ => order[^1].PlayerId };
+                }
+                if (e.K == "santaGift" && pass > 0) taken[pass]++;
+            }
+            if (pass == 0 || refId < 0) continue;
+            foreach (var gi in g.Santa.Gifts)
+            {
+                if (gi.Pass != pass || g.TickNo != gi.LandTick || !landed.Add(gi.Id)) continue;
+                var k = g.GetKart(refId);
+                float ds = m.Project(gi.X, gi.Z, -1, gi.Y).S - k.S;
+                ds -= MathF.Round(ds / L) * L;
+                total[pass]++; gaps[pass].Add(ds);
+                if (ds > 0f) { ahead[pass]++; due.Add((pass, k.Progress + ds, gi.ExpireTick)); }
+            }
+            // the kart it flew for drives past a gift that landed ahead of it before the gift expires (in reach, whether or not it takes it)
+            var rk = g.GetKart(refId);
+            for (int j = due.Count - 1; j >= 0; j--)
+            {
+                if (g.TickNo > due[j].Expire) { due.RemoveAt(j); continue; }
+                if (rk.Progress >= due[j].At) { reached[due[j].Pass]++; due.RemoveAt(j); }
+            }
+        }
+        for (int p = 1; p <= 3; p++)
+        {
+            _out.WriteLine($"{skill} pass {p}: {ahead[p]}/{total[p]} gifts landed ahead of the kart it flew for (m ahead at landing: {string.Join(" ", gaps[p].Select(x => x.ToString("0")))}), {reached[p]} reached by it in time, {taken[p]} taken");
+            // measured (seed 9, 6 players, 6 or 7 gifts a pass; Windows and Linux runs differ a little): every gift landed ahead (20..769 m),
+            // at most one expired before the kart got there (the slow Easy field on pass 1), 2..5 taken a pass
+            Assert.True(total[p] >= 5, $"pass {p}: {total[p]} gifts");
+            Assert.True(ahead[p] >= total[p] - 1, $"pass {p}: only {ahead[p]}/{total[p]} landed ahead");
+            Assert.True(reached[p] >= total[p] - 2, $"pass {p}: the kart reached only {reached[p]}/{total[p]} before they expired");
+            Assert.True(taken[p] >= 1, $"pass {p}: no gift taken");
+        }
+        Assert.True(taken.Sum() >= 6, $"only {taken.Sum()} gifts taken in three passes");
+    }
+
     [Theory]
     [InlineData(RallyTracks.DefaultId, false)]
     [InlineData(RallyTracks.DefaultId, true)]
