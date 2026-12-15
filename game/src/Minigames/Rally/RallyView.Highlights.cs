@@ -23,12 +23,12 @@ public partial class RallyView
 {
     private const uint LiveLayer = 2, ReplayLayer = 4, WorldLayer = 1;
 
-    private readonly HighlightDirector _hl = new() { RestSeconds = 2.5 };       // the wide director shots between highlights (docs/BROADCAST_HIGHLIGHTS.md, shot limits and framing)
+    private readonly HighlightDirector _hl = new() { RestSeconds = 3.5 };       // the wide director shots between highlights (docs/BROADCAST_HIGHLIGHTS.md, shot limits and framing)
     private readonly ReplayDirector _rd = new(20);
-    // the live picture smooths the height itself (StabilizeY); a live close-up holds 1.6 s, then the picture opens up to the wide framing (a replay is built
+    // the live picture smooths the height itself (StabilizeY); a live close-up holds 1.2 s, then the picture opens up to the wide framing (a replay is built
     // round its peak and keeps it)
     private readonly CamRigs _pipRigs = new() { CloseHold = LiveCloseHold }, _repRigs = new(), _hlRigs = new() { SmoothHeight = false, CloseHold = LiveCloseHold };
-    private const double LiveCloseHold = 1.6;
+    private const double LiveCloseHold = 1.2;
     private HighlightOverlay? _ov;
     private SubViewport? _pipVp;
     private Camera3D? _pipCam;

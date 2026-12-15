@@ -759,7 +759,7 @@ public partial class RallyView : MgView
                 float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
                 pos = mid - fw * (15f + gap * 0.45f) + Right(fw) * side * (7f + gap * 0.3f) + up * 5.0f;       // wide, as the leader shot
                 look = mid + fw * 3f + up * 0.7f;
-                fov = 56; posRate = 40; lookRate = 40;
+                fov = 60; posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.rally.cam.battle");
                 break;
             }
