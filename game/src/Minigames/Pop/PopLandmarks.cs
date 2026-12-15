@@ -108,8 +108,9 @@ public sealed partial class PopArenaScene
 
         // gingerbread house on the hill crest
         var house = ldata.FirstOrDefault(l => l.Kind == "gingerbreadHouse");
-        if (house is not null && Model.Floors.Any(f => f.Id == "hillSummit"))
+        if (house is not null && Model.Floors.Any(f => f.Id == "hillSummit") && !BuildGlbHillHouse(house))
         {
+            // stand-in when the art is missing: the procedural rotunda, the bakery shopfront, the iced disc and the chimney on the ridge
             _house = Prop("gingerbreadHouse", new Vector3(house.X, house.Y, house.Z));
             // the art's gingerbread bakery shopfront (wafer facade, sugar-glass windows, candy-cane pilasters) as the house's front toward the arena:
             // the summit path runs round the house at the front, so the shop door opens onto the path and the facade reaches the iced roof
@@ -200,6 +201,37 @@ public sealed partial class PopArenaScene
         BuildSolids();
     }
 
+    private const string HillHouseGlb = "pop_hill_house";
+
+    /// <summary>
+    /// The gingerbread house built into the hill crest (astra's art, <c>assets-src/pop/build_hill_house.py</c>): origin on the plateau at the
+    /// house centre, front (+Z) toward the arena. Its roof deck is the sim's <c>hillSummit</c> (r 5.8 at y 9, drawn 2 cm over the terrain top),
+    /// its walls stand in the summit block's skirt (r 5.8..6.5) and go down under the spiral path; the chimney stands on the north ridge rock
+    /// (inside <c>ridgeRockN</c>), smoking from its <c>SmokeAnchor</c>. False when the glb is missing (the procedural stand-in is built).
+    /// </summary>
+    private bool BuildGlbHillHouse(PopLandmark house)
+    {
+        if (!GlbProp.Exists(HillHouseGlb)) return false;
+        var at = new Vector3(house.X, house.Y, house.Z);
+        var root = new Node3D { Name = "HillHouse", Position = at };
+        _geo.AddChild(root);
+        if (GlbPart(HillHouseGlb, null, ["Chimney"], Transform3D.Identity, root, "House") is null) { root.Free(); return false; }
+        var chim = GlbPart(HillHouseGlb, "Chimney", null, Transform3D.Identity, root, "Chimney");
+        _house = root;
+        // the house is part of the hill (its roof is the drivable summit, its walls the summit's sides): it is not faded like a prop, which
+        // would dither the roof under every kart filmed on it; cameras keep out of it below the roof and out of the chimney, which does fade
+        _occ.Add(OccluderVolume.Cylinder(house.X, house.Z, 6.45f, 0f, house.Y + 4.45f));
+        if (chim is not null)
+        {
+            var cb = chim.Transform * chim.Mesh.GetAabb();
+            _fade.AddNode(chim, at + cb.GetCenter(), MathF.Max(cb.Size.X, cb.Size.Y) * 0.6f);
+            _occ.Add(OccluderVolume.Box(at.X + cb.GetCenter().X, at.Z + cb.GetCenter().Z, 0f, cb.Size.X * 0.5f, cb.Size.Z * 0.5f, 0f, at.Y + cb.End.Y));
+        }
+        var smoke = GlbEmpty(HillHouseGlb, "SmokeAnchor") ?? (chim is not null ? chim.Transform * (chim.Mesh.GetAabb().GetCenter() + new Vector3(0, chim.Mesh.GetAabb().Size.Y * 0.5f, 0)) : new Vector3(3.5f, 7.5f, -9.5f));
+        ChimneySmoke(at + smoke);
+        return true;
+    }
+
     /// <summary>The driveable roof of the house: cream royal icing with candy stripes and a ring of gumdrops, laid 3 cm over the terrain summit.</summary>
     private void BuildRoofIcing()
     {
@@ -243,10 +275,14 @@ public sealed partial class PopArenaScene
         SetLayers(n);
         _geo.AddChild(n);
         DrawStats += CountMeshes(n);
-        // smoke: soft puffs rising and fading
+        ChimneySmoke(new(cx, gy + 4.8f, cz));
+    }
+
+    /// <summary>Chimney smoke: soft puffs rising from <paramref name="top"/>, drifting and fading.</summary>
+    private void ChimneySmoke(Vector3 top)
+    {
         var puffMat = new StandardMaterial3D { AlbedoColor = new Color(0.92f, 0.9f, 0.9f, 0.5f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, VertexColorUseAsAlbedo = true };
         var mm = AddMulti(_geo, "ChimneySmoke", new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 10, Rings = 5 }, puffMat, 8, false);
-        Vector3 top = new(cx, gy + 4.8f, cz);
         _updaters.Add((f, age, dt) =>
         {
             for (int i = 0; i < 8; i++)
