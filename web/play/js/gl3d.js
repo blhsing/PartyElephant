@@ -228,6 +228,75 @@ export function geoMesh(gl, g, extra = []) {
   return upload(gl, attrs, n > 65535 ? new Uint32Array(g.idx) : new Uint16Array(g.idx));
 }
 
+// ================================================================ tiling textures (ground, walls, track: world-space UVs in the caller's shader)
+/**
+ * The URL of a texture at a graphics level's size. `texSize` 512 (the Standard / Low levels, gpucaps modelsMode().tex): the half-size copy
+ * of the shared library (`textures/lib/` -> `textures/lib_512/`, as glb.js), and `{size}` in the URL becomes '512' (else '1024'), so a
+ * set of your own can ship as `foo_{size}.webp`.
+ */
+export function tieredTextureUrl(url, texSize = 1024) {
+  const half = texSize && texSize <= 512;
+  let u = half ? url.replace(/(^|\/)textures\/lib\//, '$1textures/lib_512/') : url;
+  return u.replace(/\{size\}/g, half ? '512' : '1024');
+}
+const tiledCache = new WeakMap();
+/**
+ * Loads an image (WebP / JPEG / PNG) into a repeating, mipmapped texture: one per context, URL and colour space (cached; a failed load is
+ * retried by the next call). Resolves { tex, w, h, url } once it is on the GPU (null when the context was lost meanwhile); rejects when the
+ * fetch or the decode fails, so the caller keeps its untextured look.
+ *   opts: srgb (colour maps: SRGB8_ALPHA8 on WebGL2; WebGL1 stores the bytes as they are and the shader decodes), texSize (tieredTextureUrl),
+ *         maxSize (px: resized after decoding), wrap ('repeat' | 'clamp' | 'mirror'), aniso (max anisotropy, default 4)
+ *   const t = await loadTiledTexture(gl, new URL('../tex/asphalt_d_{size}.webp', import.meta.url).href, { srgb: true, texSize: 512 });
+ *   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t.tex);
+ */
+export function loadTiledTexture(gl, url, opts = {}) {
+  const src = tieredTextureUrl(url, opts.texSize);
+  let cache = tiledCache.get(gl);
+  if (!cache) tiledCache.set(gl, cache = new Map());
+  const key = src + '|' + (opts.srgb ? 's' : 'l') + '|' + (opts.maxSize || 0) + '|' + (opts.wrap || 'repeat');
+  let p = cache.get(key);
+  if (p) return p;
+  p = (async () => {
+    const r = await fetch(src, { cache: 'default' });
+    if (!r.ok) throw new Error(`${r.status} ${src}`);
+    const blob = await r.blob();
+    let bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const gl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+    let w = bmp.width, h = bmp.height;
+    const pot = (n) => (n & (n - 1)) === 0;
+    // the cap, and on WebGL1 the next lower power of two (mipmaps and REPEAT need it there)
+    let tw = w, th = h;
+    if (opts.maxSize && Math.max(w, h) > opts.maxSize) { const k = opts.maxSize / Math.max(w, h); tw = Math.max(1, Math.round(w * k)); th = Math.max(1, Math.round(h * k)); }
+    if (!gl2 && (!pot(tw) || !pot(th))) { tw = 2 ** Math.floor(Math.log2(tw)); th = 2 ** Math.floor(Math.log2(th)); }
+    if (tw !== w || th !== h) {
+      const small = await createImageBitmap(bmp, { resizeWidth: tw, resizeHeight: th, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+      bmp.close(); bmp = small; w = tw; h = th;
+    }
+    if (gl.isContextLost()) { bmp.close(); return null; }
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    if (gl2) gl.texImage2D(gl.TEXTURE_2D, 0, opts.srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    const wrap = opts.wrap === 'clamp' ? gl.CLAMP_TO_EDGE : opts.wrap === 'mirror' ? gl.MIRRORED_REPEAT : gl.REPEAT;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const an = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(opts.aniso ?? 4, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    bmp.close();
+    tiledTextureStats.textures++; tiledTextureStats.bytes += blob.size;
+    return { tex: t, w, h, url: src, srgb: !!opts.srgb && gl2 };
+  })();
+  p.catch(() => cache.delete(key));
+  cache.set(key, p);
+  return p;
+}
+/** Downloads by loadTiledTexture (textures, bytes), for the payload log. */
+export const tiledTextureStats = { textures: 0, bytes: 0 };
+
 // ================================================================ slot colours
 export const SLOT_HUES = [['F2364B', 'FF9AA5', 'A3182B'], ['38B6FF', 'A5DDFF', '1378B8'], ['FFC93C', 'FFE59A', 'B38600'], ['27B36A', '8FE0B4', '12754A'],
   ['8A5CF6', 'C6B0FB', '5330B0'], ['FF8A1F', 'FFC48A', 'B85A00'], ['FF6FA3', 'FFB9D2', 'C2356E'], ['14C8B8', '8BE6DC', '0B7F78'],
