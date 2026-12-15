@@ -486,7 +486,7 @@ up to 8, 20 and 36). Every kart carries **three balloons** (four at most).
   the Mirror Star (sends thrown and fired attacks back) and the Spare Balloon (an extra balloon if you finish blowing it
   up). After any pop you blink for 1.5 s and cannot be hit.
 
-**Items.** Gift boxes stand in short rows across the main lanes and come back 3 seconds after they are taken. A box
+**Items.** Gift boxes stand in short rows across the main lanes and come back 2 seconds after they are taken. A box
 fills one of two item slots; what you get depends on how many balloons you have: karts that are ahead get more
 attacking items, karts down to their last balloon get more defence and comeback items.
 
