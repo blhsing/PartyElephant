@@ -41,7 +41,23 @@ public sealed partial class RallyView
     private static float KeepInFrameFov(Vector3 cam, Vector3 look, Vector3 subject) => Minigames.Shared.FrameKeep.Fov(cam, look, subject);
 
     /// <summary>The subject the picture is about right now (the highlight shot's, else the director's).</summary>
-    private K? GuardSubject(bool hlNow) => hlNow && _hl.Current is { } hs ? Find(hs.Subject) : _dir.Kind == ShotKind.Overview ? Find(_dir.Target) ?? OverviewLeader() : Find(_dir.Target);       // the helicopter's subject is the front of its pack
+    private K? GuardSubject(bool hlNow) => LeaderCam && !hlNow ? OverviewLeader() : hlNow && _hl.Current is { } hs ? Find(hs.Subject) : _dir.Kind == ShotKind.Overview ? Find(_dir.Target) ?? OverviewLeader() : Find(_dir.Target);       // the helicopter's subject is the front of its pack
+
+    /// <summary>Test switch <c>--rally-leader-cam</c>: the live picture stays on the leader chase rig behind the race leader (the "Leader" camera) for the
+    /// whole race; with <c>--rally-leader-shots=DIR</c> a picture every 0.5 s from 8 s into the race (<c>leader_NNN.png</c>, 240 at most).</summary>
+    private static readonly bool LeaderCam = Args.Has("rally-leader-cam");
+    private static readonly string? LeaderShotDir = Args.Value("rally-leader-shots");
+    private double _leaderShotAt = -1; private int _leaderShotNo;
+    private void LeaderCamHold(bool started)
+    {
+        if (!LeaderCam || _split || !started || Ended) return;
+        _guardRig = 0; _guardHoldLeft = 1f;
+        if (_leaderShotAt < 0) _leaderShotAt = Age + 8;
+        if (LeaderShotDir is null || _leaderShotNo >= 240 || Age < _leaderShotAt) return;
+        _leaderShotAt = Age + 0.5;
+        System.IO.Directory.CreateDirectory(LeaderShotDir);
+        Screenshot.Instance.SaveTo(System.IO.Path.Combine(LeaderShotDir, $"leader_{_leaderShotNo++:000}.png"));
+    }
 
     /// <summary>The race leader on the road (the subject of the helicopter overview).</summary>
     private K? OverviewLeader() => _list.Where(k => k.Has && k.State != 6).OrderBy(k => k.Place).FirstOrDefault();

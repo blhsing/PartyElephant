@@ -184,9 +184,9 @@ public class MinigamePopSnowballTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void An_item_box_comes_back_three_seconds_after_it_is_taken()
+    public void An_item_box_comes_back_two_seconds_after_it_is_taken()
     {
-        Assert.Equal(3 * 60, JinglePop.BoxRespawnTicks);
+        Assert.Equal(2 * 60, JinglePop.BoxRespawnTicks);
         var r = new Rig();
         var boxes = r.G.Model.Boxes;
         int b = Array.FindIndex(boxes, x => x.Spin == 0f && x.Y < 0.5f);
@@ -199,7 +199,7 @@ public class MinigamePopSnowballTests(ITestOutputHelper output)
         r.G.DebugPlace(r.Id(0), -20f, 24f, 0f);              // away, so it does not take it again
         int up = -1;
         for (int t = 1; t <= 300 && up < 0; t++) { r.Tick(); if (((PopFrame)r.G.Snapshot()).Bx[b] == 1) up = t; }
-        Assert.InRange(up, 3 * 60 - 1, 3 * 60 + 1);
+        Assert.InRange(up, 2 * 60 - 1, 2 * 60 + 1);
     }
 
     [Theory]
@@ -228,9 +228,9 @@ public class MinigamePopSnowballTests(ITestOutputHelper output)
         double holdSecs = holdTicks / 60.0;
         _out.WriteLine($"seed {seed}: {m.Ticks / 60.0:F0} s, {uses} item uses ({throws} throws, {back} backward, {snowHits} snowball pops), " +
             $"held {holdSecs:F0} kart-seconds = one use per {holdSecs / Math.Max(1, uses):F1} s held");
-        Assert.True(uses >= 35, $"only {uses} item uses in an 8-bot match");
+        Assert.True(uses >= 30, $"only {uses} item uses in an 8-bot match");   // a kart with both slots full breaks the boxes it drives through (denying the karts behind), so a little fewer
         Assert.True(holdSecs / uses <= 10.0, $"one use per {holdSecs / uses:F1} s held");
-        Assert.True(throws >= 12, $"{throws} throws");
+        Assert.True(throws >= 10, $"{throws} throws");   // 2 s boxes: more items, shorter matches (seed 11 ends at 39 s with 11 throws)
         Assert.True(back >= 1, "no backward throw");
     }
 }

@@ -130,7 +130,9 @@ with accents dropped and camelCase or letters and digits starting a new word (Ad
 MM, Bot 12 → B1). No two players in a game share a tag; the seat number is used only when nothing printable is left.
 The floating labels above karts and characters in the games, on the TV and on the phones, show the full name in the
 player's colour by default. The **Player labels** setting can switch them to Badge + name, which shrinks to just the
-badge when players crowd together; in Glide Academy and Jingle Pop that badge also shows the lives left as a dial.
+badge when players crowd together; in Glide Academy and Jingle Pop that badge also shows the lives left as a dial. In
+Jingle Rally and Jingle Pop the labels always carry the badge, because the minimap and the arena radar mark each kart
+with it; they fold to the badge alone only with Badge + name.
 
 ![Lobby with 36 players](docs/media/en/tv-lobby.jpg)
 
@@ -406,7 +408,7 @@ starts on pole.
 - **A solid world.** Trees, lamp posts, snowmen and presents by the road are solid, and the swinging arms and spinning
   blades shove a kart aside. Karts are rigid bodies that bump and shove without damage; their bodies squat and bob on
   the suspension after a jump or a hit, a hard T-bone can roll a light car over, and the exhaust is a short, subtle
-  flame. Gift and item boxes sit on the road; they vanish when a kart takes one and pop back two seconds later.
+  flame. Gift and item boxes sit on the road; they vanish when a kart takes one and pop back a second later.
 - **Critter Country.** Santa's Workshop Run is 60 % longer (about 3.4 km a lap): its second half adds long straights,
   hairpins, S-bends and a ridge climb, and seven living hazards: a **reindeer herd** crossing the road, a waddling
   **penguin parade**, a **snowman** bowling snowballs, a **yeti** whose roar slides snow across half the road, a giant
@@ -484,7 +486,7 @@ up to 8, 20 and 36). Every kart carries **three balloons** (four at most).
   the Mirror Star (sends thrown and fired attacks back) and the Spare Balloon (an extra balloon if you finish blowing it
   up). After any pop you blink for 1.5 s and cannot be hit.
 
-**Items.** Gift boxes stand in short rows across the main lanes and come back 3 seconds after they are taken. A box
+**Items.** Gift boxes stand in short rows across the main lanes and come back 2 seconds after they are taken. A box
 fills one of two item slots; what you get depends on how many balloons you have: karts that are ahead get more
 attacking items, karts down to their last balloon get more defence and comeback items.
 
@@ -509,6 +511,15 @@ attacking items, karts down to their last balloon get more defence and comeback 
 | Snow Cannon | Three fast, heavy shots straight ahead | Karts that are behind |
 
 Each kart also has a **talent** (see "Kart pick and talents" below).
+
+**Seeing what happened.** When a kart uses an item or a talent, its name pops up over the kart in the item's colour.
+A hit flashes the kart white, squashes it flat for a moment and throws the item's own debris (robin feathers, gift
+paper, fruitcake crumbs, eggnog, firecracker sparks, cannon snow) over a shock ring on the ground. Guards answer in
+kind: an orbiting snowball bursts, the Bauble Shield shatters into glass and the Mirror Star flashes and sends a line
+of sparkle back to the thrower. A dropped Present Bomb's blast radius pulses red on the ground until it goes off, and
+a homing Robin rings the kart it is after. Group Hug, Ice Rink and Soot Cloud draw their reach on the ground; the
+karts they catch carry a mark (pink, sooty grey; gold for the one on a Tow Hook). On a player's own phone, and in
+their split-screen cell, soot darkens the picture, a hug glows pink with hearts and a hit flashes red.
 - **The arena fights back.** Hot cocoa rises from the rim in stages and costs a balloon every few seconds to anyone
   left outside. Twice a match a **blizzard** (the Shake) whirls in from the hills: gravity and grip drop, everything
   is pulled toward the centre and the item boxes empty. The train and the swinging arms are solid: the locomotive's
@@ -580,7 +591,9 @@ In the kart games the TV is a live sports broadcast rather than a fixed camera.
 - **Callouts.** A REPLAY stamp with the move, the driver and the speed, an event bug in the corner, lower thirds for
   lead changes, a last-lap lead change and the finish, a ticker of race events, the standings tower and the minimap,
   where every driver is their own tagged badge (the replay inset sits under it). In Jingle Pop the balloon list on the
-  left is the ranking.
+  left is the ranking, and the arena radar on the right is a snow globe: the centre tree, the gingerbread house, the
+  train tunnels, the cannons and the workshop as small icons, the train's track, the gift boxes, the closing cocoa, and
+  every driver as their badge (a gremlin's dimmed, a knocked-out kart gone).
 - **Jumps.** The cameras don't ride up with a flying kart: they hold near take-off height, so the kart visibly rises
   and drops through the frame, with a small dip as it lands.
 - **The reel.** Before the results the three best moments of the race play once more.

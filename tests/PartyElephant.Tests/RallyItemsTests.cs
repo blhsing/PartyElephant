@@ -87,6 +87,56 @@ public class RallyItemsTests
     }
 
     [Fact]
+    public void A_kart_driving_between_two_boxes_takes_neither_but_one_driving_into_a_box_takes_only_that_one()
+    {
+        // the user saw a kart take both boxes of a pair it drove between without touching either: a box is taken only by the kart's body
+        var r0 = new Rig(1);
+        var m = r0.G.Model;
+        var boxes = r0.G.ItemBoxes;
+        // the widest pair of neighbouring boxes in one row (same place along the road)
+        int a = -1, b = -1; float bestGap = 0f;
+        for (int i = 0; i < boxes.Count; i++)
+            for (int j = 0; j < boxes.Count; j++)
+            {
+                if (i == j) continue;
+                var ti = m.Project(boxes[i].X, boxes[i].Z, -1); var tj = m.Project(boxes[j].X, boxes[j].Z, -1);
+                if (MathF.Abs(ti.S - tj.S) > 0.5f || tj.D <= ti.D) continue;
+                bool between = false;
+                for (int q = 0; q < boxes.Count; q++)
+                {
+                    if (q == i || q == j) continue;
+                    var tq = m.Project(boxes[q].X, boxes[q].Z, -1);
+                    if (MathF.Abs(tq.S - ti.S) < 0.5f && tq.D > ti.D && tq.D < tj.D) between = true;
+                }
+                float gap = (tj.D - ti.D) * ti.Half;
+                if (!between && gap > bestGap) { bestGap = gap; a = i; b = j; }
+            }
+        Assert.True(a >= 0, "a row with two boxes side by side");
+        Assert.True(bestGap > 3.0f, $"neighbouring boxes {bestGap:F2} m apart: room for a kart between them");
+
+        // 1. straight down the middle between the two: neither box is taken
+        var r = new Rig(1);
+        var ta = r.G.Model.Project(boxes[a].X, boxes[a].Z, -1); var tb = r.G.Model.Project(boxes[b].X, boxes[b].Z, -1);
+        float rel = r.G.Model.RelToStart(ta.S);
+        r.G.DebugPlace(r.Id(0), rel - 4f, (ta.D + tb.D) * 0.5f, 12f);
+        r.Run(50);
+        var f = (RallyFrame)r.G.Snapshot();
+        Assert.True(!Down(f, a) && !Down(f, b), "a box between which the kart drove was taken");
+        Assert.Equal(-1, r.G.ItemsOf(r.Id(0)).Slot0);
+
+        // 2. straight at one of them: that one is taken, its neighbour is not
+        r = new Rig(1);
+        r.G.DebugPlace(r.Id(0), rel - 4f, ta.D, 12f);
+        r.Run(50);
+        f = (RallyFrame)r.G.Snapshot();
+        Assert.True(Down(f, a), "the box the kart drove into was not taken");
+        Assert.True(!Down(f, b), "the neighbouring box was taken too");
+    }
+
+    /// <summary>Box <paramref name="i"/> is down in the frame (32 boxes per word of <see cref="RallyFrame.Ib"/>).</summary>
+    private static bool Down(RallyFrame f, int i) => f.Ib is { } w && i / 32 < w.Length && ((w[i / 32] >> (i % 32)) & 1) != 0;
+
+    [Fact]
     public void A_snowball_hits_the_kart_ahead_and_spins_it_out()
     {
         var r = Line(40f, 60f);

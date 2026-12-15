@@ -16,7 +16,7 @@ public partial class RallyView
     private sealed class TalentBits
     {
         public MeshInstance3D? Hearts, Soot;
-        public double SugarAt;
+        public double SugarAt, SootAt;
     }
 
     private readonly Dictionary<int, TalentBits> _talentBits = new();
@@ -98,6 +98,18 @@ public partial class RallyView
                 b.Soot.Position = new Vector3(0, 1.4f, 0);
                 b.Soot.Rotation = new Vector3(0, -t * 0.9f, 0);
                 b.Soot.Scale = Vector3.One * 1.25f * (1f + 0.1f * Mathf.Sin(t * 2.2f));
+                if (MgParticles.ItemAtlas is not null)
+                {
+                    // rendered smoke wisps billow round the driver instead of the grey balls
+                    b.Soot.Visible = false;
+                    if (Age - b.SootAt > 0.09 && Near(k.Pos, 90))
+                    {
+                        b.SootAt = Age;
+                        var d = Fx.RandDir(); d.Y = Mathf.Abs(d.Y) * 0.5f;
+                        Fx.Emit(MgParticles.Shape.Smoke, k.Pos + Vector3.Up * 1.3f + d * 0.8f, k.Fwd * k.Speed * 0.85f + d * 0.6f + Vector3.Up * 0.4f, SootGrey.Darkened(0.35f),
+                            Fx.Rand(0.8f, 1.1f), 1.1f, 2.2f, -0.2f, 1.2f, Fx.Rand(-1f, 1f), 0.75f);
+                    }
+                }
             }
             else if (b.Soot is not null) b.Soot.Visible = false;
 

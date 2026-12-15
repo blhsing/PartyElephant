@@ -9,7 +9,7 @@ namespace PartyElephant.Game.Minigames;
 /// </summary>
 public partial class MgParticles : MultiMeshInstance3D
 {
-    public enum Shape { Puff = 0, Star = 1, Sparkle = 2, Confetti = 3, Ring = 4, Dot = 5, Flake = 6, GroundRing = 7, Foam = 8, Drop = 9 }
+    public enum Shape { Puff = 0, Star = 1, Sparkle = 2, Confetti = 3, Ring = 4, Dot = 5, Flake = 6, GroundRing = 7, Foam = 8, Drop = 9, Feather = 10, Shard = 11, Heart = 12, Smoke = 13, Splat = 14 }
 
     private struct P
     {
@@ -50,6 +50,30 @@ public partial class MgParticles : MultiMeshInstance3D
         CustomAabb = new Aabb(new Vector3(-5000, -5000, -5000), new Vector3(10000, 10000, 10000));
         _rng.Seed = 20261225;
         Name = "Particles";
+    }
+
+    private const string AtlasPath = "res://assets/minigames/fx/items_atlas.png";
+    private static Texture2D? _atlas;
+    private static bool _atlasTried;
+
+    /// <summary>The Blender-rendered sprite atlas of the item effects (assets-src/fx/fx_particles.py), or null when it is not there.</summary>
+    public static Texture2D? ItemAtlas
+    {
+        get
+        {
+            if (!_atlasTried) { _atlasTried = true; if (ResourceLoader.Exists(AtlasPath)) _atlas = GD.Load<Texture2D>(AtlasPath); }
+            return _atlas;
+        }
+    }
+
+    /// <summary>Draws the sprites from the rendered atlas (snow volumes, real stars, paper confetti, feathers...) instead of the flat toy
+    /// shapes; false or no atlas: the procedural shapes.</summary>
+    public void UseAtlas(bool on = true)
+    {
+        var tex = on ? ItemAtlas : null;
+        if (MaterialOverride is not ShaderMaterial m) return;
+        m.SetShaderParameter("use_atlas", tex is not null);
+        if (tex is not null) m.SetShaderParameter("atlas", tex);
     }
 
     public float Rand(float a, float b) => _rng.RandfRange(a, b);
@@ -160,7 +184,7 @@ public partial class MgParticles : MultiMeshInstance3D
             _buf[o + 4] = 0; _buf[o + 5] = size; _buf[o + 6] = 0; _buf[o + 7] = p.Pos.Y;
             _buf[o + 8] = 0; _buf[o + 9] = 0; _buf[o + 10] = size; _buf[o + 11] = p.Pos.Z;
             _buf[o + 12] = p.Col.R; _buf[o + 13] = p.Col.G; _buf[o + 14] = p.Col.B; _buf[o + 15] = p.Col.A;
-            _buf[o + 16] = p.Shape; _buf[o + 17] = rot; _buf[o + 18] = a; _buf[o + 19] = stretch;
+            _buf[o + 16] = p.Shape; _buf[o + 17] = rot; _buf[o + 18] = a; _buf[o + 19] = p.Shape == (int)Shape.Drop ? stretch : t;
             if (w != i) _p[w] = p;
             w++;
         }

@@ -46,7 +46,7 @@ public class RallySmoothGroundTests(ITestOutputHelper output)
     public void A_grounded_karts_height_does_not_jitter(string id)
     {
         const int n = 8;
-        var g = new JingleRally { Options = new RallyOptions { Laps = 2, TrackId = id, Santa = false, FinishCountdownSeconds = 30f, NoTalents = true, Items = false } };   // the ground under the wheels, not talent knocks or a Gift Swap
+        var g = new JingleRally { Options = new RallyOptions { Laps = 2, TrackId = id, Santa = false, FinishCountdownSeconds = 30f, NoTalents = true, Items = false } };   // the ground under the wheels, not talent or item knocks
         var players = MinigameSimTests.MakePlayers(n);
         var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(31 * n + p.PlayerId));
         g.Start(players, 100 + n, false);

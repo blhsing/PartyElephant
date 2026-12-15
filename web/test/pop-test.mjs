@@ -9,6 +9,7 @@ import { SURF } from '../play/js/rallytrack.js';
 import { PopKartSim } from '../play/js/popkart.js';
 import { parsePopView, boxDown, PopOthers, makePopPredictor, applyWorld, radarAlive, itemKey, talentKey, TY, slotButtons, popTalent } from '../play/js/popdrive.js';
 import { buildArenaGeo } from '../play/js/pop3d.js';
+import { popFxEvents, sootBlobs, PopScreenFx } from '../play/js/popfx.js';
 import { popOutline, popOutlineSeed, OUTLINE_ZONE_K, zoneContains } from '../play/js/popmodel.js';
 import { V, ARENA, F, CAR, modelProbeError, elementProbeError, runScenario, modelOf } from './pop-parity.mjs';
 
@@ -59,6 +60,47 @@ test('names exist for all 16 items and 6 talents', () => {
   assert.equal(itemKey(2), 'pop.item.tripleSnowball'); assert.equal(itemKey(16), 'pop.item.snowball');   // the wire ids of the Core's PopItems
   for (let i = 0; i < 6; i++) assert.ok(talentKey(i).startsWith('pop.talent.'));
 });
+
+console.log('item and talent cues on the own screen');
+{
+  const base = { s: 0, b: 3, sh: 0, mi: 0, ho: 0, lv: 0, so: 0, fx: 0, tc: 0, tal: 4 };
+  const ev = (me, prev) => popFxEvents({ ...base, ...me }, { ...base, ...prev });
+  test('cues: a balloon lost is a hit; soot, hug and the tow hook start their cues once', () => {
+    assert.deepEqual(ev({ b: 2 }, {}), ['hit']);
+    assert.deepEqual(ev({ so: 2.9 }, {}), ['soot']);
+    assert.deepEqual(ev({ so: 2.5 }, { so: 2.9 }), []);                        // still sooted: no new cue
+    assert.deepEqual(ev({ lv: 2 }, {}), ['love']);
+    assert.deepEqual(ev({ fx: 4096 }, {}), ['towed']);
+    assert.deepEqual(ev({ fx: 4096 }, { fx: 4096 }), []);
+    assert.deepEqual(ev({ tc: 40 }, { tc: 0 }), ['talent']);
+  });
+  test('cues: a shield that vanishes with time left broke (no balloon lost); one that ran out did not', () => {
+    assert.deepEqual(ev({ sh: 8 }, {}), ['shieldOn']);
+    assert.deepEqual(ev({ sh: 0 }, { sh: 5.2 }), ['shieldBreak']);
+    assert.deepEqual(ev({ sh: 0 }, { sh: 0.03 }), []);
+    assert.deepEqual(ev({ sh: 0, b: 2 }, { sh: 5 }), ['hit']);                   // a pop took it (no shield break shown on top)
+  });
+  test('cues: none while out or a gremlin, apart from the hit that put the kart out', () => {
+    assert.deepEqual(ev({ s: 7, so: 3, lv: 2 }, { s: 7 }), []);
+    assert.deepEqual(ev({ s: 5, b: 0 }, { s: 0, b: 1 }), ['hit']);
+    assert.deepEqual(popFxEvents(null, base), []);
+  });
+  test('cues: the soot smudges are the same every frame of a cloud and stay on the screen', () => {
+    const a = sootBlobs(17, 2.1), b = sootBlobs(17, 2.1);
+    assert.deepEqual(a, b);
+    assert.equal(a.length, 14);
+    for (const q of a) { assert.ok(q.x >= 0 && q.x <= 2.1 && q.y >= 0 && q.y <= 1 && q.r > 0, JSON.stringify(q)); }
+  });
+  test('cues: the soot and the hug last as long as the view says, then fade', () => {
+    const fx = new PopScreenFx();
+    fx.feed({ ...base, so: 3 }, base, 1000);
+    assert.ok(fx.live(1000));
+    fx.feed({ ...base, so: 0 }, { ...base, so: 0.02 }, 4100);
+    const ctx = { save() {}, restore() {}, createRadialGradient: () => ({ addColorStop() {} }), fillRect() {}, beginPath() {}, arc() {}, fill() {}, set fillStyle(v) {}, set globalAlpha(v) {} };
+    for (let i = 0; i < 60; i++) fx.draw(ctx, 800, 400, 4100 + i * 33, 1 / 30);
+    assert.ok(!fx.live(6200), 'gone two seconds after');
+  });
+}
 
 console.log('rivals and the radar');
 test('others keep balloons, everyone() merges near and far, knocked-out karts leave the radar', () => {

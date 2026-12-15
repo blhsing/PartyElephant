@@ -99,8 +99,8 @@ export const popTalent = (sm) => (sm && sm.s < 5 ? talentDial(sm, POP_TALENT_CD)
 export const itemKey = (id) => (id >= 0 && id < ITEM_IDS.length ? 'pop.item.' + ITEM_IDS[id] : '');
 export const talentKey = (id) => (id >= 0 && id < TALENT_IDS.length ? 'pop.talent.' + TALENT_IDS[id] : '');
 
-/** Status bits of a kart (`fx` of the view, PopNear.Fx / PopOwn.Fx): what the 3D view draws on it besides shield and holly. */
-export const FX = { magnet: 1, inflate: 2, love: 4, soot: 8, tow: 16, mirror: 32, boost: 64, ram: 128 };
+/** Status bits of a kart (`fx` of the view, PopNear.Fx / PopOwn.Fx): what the 3D view draws on it besides shield and holly. towed: held on a rival's Tow Hook. */
+export const FX = { magnet: 1, inflate: 2, love: 4, soot: 8, tow: 16, mirror: 32, boost: 64, ram: 128, towed: 4096 };
 /** Orbiting snowballs packed in the status bits. */
 export const fxOrbit = (fx) => ((fx | 0) >> 8) & 3;
 

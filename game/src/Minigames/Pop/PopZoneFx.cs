@@ -14,6 +14,9 @@ public sealed partial class PopArenaScene
     private MeshInstance3D _cocoa = null!, _warn = null!, _steam = null!;
     private MultiMeshInstance3D? _marsh;
     private float _zr = float.NaN;
+    /// <summary>Phase of the warning ring's blink, advanced by the current rate each frame. Sin(clock * rate) with a rising rate made the
+    /// effective rate rate + clock * d(rate)/dt: about 2 x the race clock (well over 30 Hz late in a round), a strobe instead of a quickening pulse.</summary>
+    private double _warnPhase;
     private const float CocoaY = 0.62f;
 
     private void BuildZoneFx()
@@ -65,7 +68,8 @@ public sealed partial class PopArenaScene
         if (warning)
         {
             float amt = Math.Clamp((8f - f.Zt) / 2f, 0f, 1f);
-            float fast = 0.5f + 0.5f * MathF.Sin(f.Ck * (6f + (8f - f.Zt) * 2f));
+            _warnPhase = (_warnPhase + dt * (6f + (8f - f.Zt) * 2f)) % (Math.PI * 2);   // 1 Hz rising to about 3.5 Hz as the closing nears
+            float fast = 0.5f + 0.5f * (float)Math.Sin(_warnPhase);
             _warnMat.SetShaderParameter("warn_r", f.Zn); _warnMat.SetShaderParameter("warn_amt", amt); _warnMat.SetShaderParameter("pulse", fast);
         }
         // marshmallows float in the open cocoa band
