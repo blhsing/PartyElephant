@@ -161,7 +161,7 @@ public partial class PopView
                 float gap = (t1.CamPos - t2.CamPos).Length();
                 float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
                 float yaw = YawFromTo(t1.CamPos, t2.CamPos) + Mathf.Pi / 2 * side + 0.35f * side;
-                pos = FramePos(mid + up * 1.5f, gap, yaw, 0.3f, 54, 0.62f, 19f, 30, out _);
+                pos = FramePos(mid + up * 1.5f, gap, yaw, 0.3f, 54, 0.62f, 24f, 30, out _);
                 look = mid + up * 1.7f;
                 subject = mid; hasSubject = true;
                 fov = 54; posRate = 4.5f; lookRate = 7;
@@ -196,7 +196,7 @@ public partial class PopView
                 float yaw = t1.CamYaw + (2.3f * side);
                 if (cut) _popCamYaw = yaw;
                 _popCamYaw = Mathf.LerpAngle(_popCamYaw, yaw + (float)_dir.ShotAge * 0.35f * side, Mg.Damp(3, dt));
-                pos = FramePos(t1.CamPos + up * 1.9f, 0, _popCamYaw, 0.22f, 48, 0.5f, 6.6f, 12, out _);
+                pos = FramePos(t1.CamPos + up * 1.9f, 0, _popCamYaw, 0.22f, 52, 0.5f, 11f, 16, out _);       // medium: the pop with the arena round it
                 look = t1.CamPos + up * 2.1f;
                 subject = t1.CamPos + up * 1.2f; hasSubject = true; subjectSize = 3.2f;
                 fov = 48; posRate = 6; lookRate = 9;
@@ -305,7 +305,7 @@ public partial class PopView
         // clearance: never inside terrain or props, never blocked
         bool gremShot = statKind == "Gremlin" && subjectSize < 1.2f;
         // a close-up only for a moment that earns one (a pop, a knock-out, a hit, the winner); every other shot keeps the arena round its kart in the picture
-        bool closeShot = statKind is "PopCam" or "KnockOut" or "Celebrate" or "Winner" || hlNow && _hlLastShot is { } hcs && PartyElephant.Game.Highlights.HlTable.CloseUp(hcs.Cause.Kind) && _hl.Now - hcs.Start < _hlRigs.CloseHold + 0.6;
+        bool closeShot = statKind is "KnockOut" or "Celebrate" or "Winner" || hlNow && _hlLastShot is { } hcs && PartyElephant.Game.Highlights.HlTable.CloseUp(hcs.Cause.Kind) && _hl.Now - hcs.Start < _hlRigs.CloseHold + 0.6;
         if (hasSubject && !wide) { pos = LimitElevation(LimitMin(LimitDist(pos, subject + up * 1.0f, gremShot ? 6f : closeShot ? 9.5f : 18f), subject + up * 1.0f, gremShot ? 2.6f : 5.2f), subject + up * 1.0f, 38); look = ClampLook(look, subject + up * 1.0f, closeShot ? 3.2f : 6f); }
         float subjY = hasSubject ? subject.Y : 0;
         if (follow)

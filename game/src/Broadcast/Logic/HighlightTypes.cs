@@ -66,12 +66,16 @@ public static class HlTable
     public static HlProfile Of(HlKind k) => Map[k];
 
     /// <summary>
-    /// True for the moments that earn a close-up (<see cref="RigIn.Close"/>): a crash, a hit or an item impact, a fall, a balloon pop, an elimination or a
-    /// steal, a jump's landing, the finish line and a photo finish. Every other shot (an overtake, a lead change, a shortcut, an item pickup or use, a boost) is
+    /// True for the few moments that earn a close-up (<see cref="RigIn.Close"/>), briefly: a crash, a fall, the eliminating pop and a photo finish.
+    /// </summary>
+    public static bool CloseUp(HlKind k) => k is HlKind.Crash or HlKind.Fall or HlKind.Elimination or HlKind.PhotoFinish;
+
+    /// <summary>
+    /// True for the moments framed medium (<see cref="RigIn.Medium"/>: the kart about a sixth to a quarter of the frame height): a hit or an item impact, a
+    /// balloon pop, a steal, a jump's landing, the finish line. Every other shot (an overtake, a lead change, a shortcut, an item pickup or use, a boost) is
     /// framed wide: the subject small in the picture with the road, the karts round it and the scenery.
     /// </summary>
-    public static bool CloseUp(HlKind k) => k is HlKind.Crash or HlKind.BigHit or HlKind.ItemHit or HlKind.Fall or HlKind.BalloonPop or HlKind.Elimination
-        or HlKind.Steal or HlKind.Jump or HlKind.Finish or HlKind.PhotoFinish;
+    public static bool MediumUp(HlKind k) => k is HlKind.BigHit or HlKind.ItemHit or HlKind.BalloonPop or HlKind.Steal or HlKind.Jump or HlKind.Finish;
 
     /// <summary>The priority of one event: the base of its kind, raised for the front of the field and for big numbers, lowered far back.</summary>
     public static int Priority(in HlEvent e)
@@ -167,7 +171,7 @@ public readonly record struct CamPose(Vector3 Pos, Vector3 Look, float Fov, floa
 /// the frame height.</summary>
 public readonly record struct RigIn(
     CamRig Rig, double Age, HlKart Subject, HlKart? Other, Vector3 Anchor, Vector3 Fwd0, int Side, Vector3? RailPos,
-    Vector3 FinishPos, Vector3 FinishFwd, float FinishHalf, float GroundY, bool Close = false);
+    Vector3 FinishPos, Vector3 FinishFwd, float FinishHalf, float GroundY, bool Close = false, bool Medium = false);
 
 /// <summary>Camera maths of every rig (also used by the replay and the picture-in-picture, which each own an instance for the smoothed heading).</summary>
 public sealed class CamRigs
@@ -282,12 +286,19 @@ public sealed class CamRigs
     /// <summary>1 while the shot is on its close framing, easing to 0 (the wide framing) after <see cref="CloseHold"/>; 0 for a shot without a reason for one.</summary>
     public float CloseWeight(in RigIn r)
     {
-        if (!r.Close) return 0f;
+        // a medium framing is a little under half way from the wide framing to the close one
+        float peak = r.Close ? 1f : r.Medium ? MediumPeak : 0f;
+        if (peak <= 0f) return 0f;
         float u = (float)Math.Clamp((r.Age - CloseHold) / 1.2, 0, 1);
-        return 1f - u * u * (3f - 2f * u);
+        return peak * (1f - u * u * (3f - 2f * u));
     }
 
     private static float L(float wide, float close, float w) => wide + (close - wide) * w;
+
+    /// <summary>Where a medium framing sits between the wide (0) and the close (1) one.</summary>
+    public const float MediumWeight = 0.45f;
+    /// <summary>This instance's medium framing (<see cref="MediumWeight"/> by default; Jingle Pop's small arena uses less).</summary>
+    public float MediumPeak = MediumWeight;
 
     /// <summary>The farthest a second kart may be for a pair framing (m); further, the rig films its subject alone.</summary>
     public const float MaxPairGap = 30f;
@@ -398,7 +409,7 @@ public sealed class CamRigs
                 var fw = Fwd(yaw);
                 float push = (float)Math.Min(r.Age, 1.0) * 1.4f;
                 var sp = Mount(s.Pos, dt);
-                return new CamPose(sp - fw * (L(13f, 7.5f, w) - push) + Right(fw) * side * L(2.5f, 1.7f, w) + up * L(4.2f, 2.6f, w), sp + fw * 16 + up * 1.2f, 64, 40f, 40f);
+                return new CamPose(sp - fw * (L(13f, 7.5f, w) - push) + Right(fw) * side * L(2.5f, 1.7f, w) + up * L(4.2f, 2.6f, w), sp + fw * 16 + up * 1.2f, L(72, 64, w), 40f, 40f);
             }
             case CamRig.Celebrate:
                 return Celebrate(s, r.Age, side, dt);

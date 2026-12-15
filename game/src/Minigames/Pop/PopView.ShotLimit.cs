@@ -58,7 +58,8 @@ public partial class PopView
     /// <summary>The field of view widened so the whole kart is in the frame and fills at most <see cref="ShotLimit.MaxFill"/> of its height.</summary>
     private float CapFov(string kind, float fov, Vector3 lens, Vector3 look, Vector3 kartPos, float yaw)
     {
-        float min = ShotLimit.MinFov(N3(lens), N3(look), SlBox(kartPos, yaw));
+        // the winner's moment in Pop stays a medium shot too (29 %): the round is short, its celebration was a sixth of the broadcast
+        float min = ShotLimit.MinFov(N3(lens), N3(look), SlBox(kartPos, yaw), kind is "Celebrate" or "Winner" ? 0.29f : ShotLimit.MaxFill);
         if (fov >= min - 0.05f) return fov;
         SlGet(kind).Fov++;
         return min;
