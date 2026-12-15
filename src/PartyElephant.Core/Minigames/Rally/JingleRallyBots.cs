@@ -163,7 +163,7 @@ public partial class JingleRally
             // right behind a kart in its line and not (yet) out of its wake: keep a gap of 12 to 22 m (about a third to half a second; the more
             // patient hang back further) instead of running nose to tail, and brake for it when closing (a pass first pulls out of the wake)
             float keep = 12f + 10f * pr.Draft;
-            tail = k.BotTailGap < keep;
+            tail = k.BotTailGap < keep && k.BotTailV > 15f;      // (not behind a kart that is stopped or spinning: that one is steered round)
             if (tail) vt = MathF.Min(vt, k.BotTailV * (0.95f + 0.05f * k.BotTailGap / keep));
             vt = MathF.Max(vt, JumpFloor(k, m, s));     // nothing (a yield, an off-line corner) takes a kart under the speed a jump needs
         }
