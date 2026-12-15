@@ -130,7 +130,7 @@ public partial class RallyView
             if (_lensShots < 12)
             {
                 _lensShots++;
-                Log.Warn("rally", $"lens under the surface: {what} clearance {c:0.00} m at {cam.GlobalPosition} ({(ReplayShown ? "replay " + _rd.Segment?.Rig : SpKind(false))})");
+                Log.Warn("rally", $"lens under the surface: {what} clearance {c:0.00} m at {cam.GlobalPosition} terrain {_scene.Terrain.Height(cam.GlobalPosition.X, cam.GlobalPosition.Z):0.00} road {RoadFloor(cam.GlobalPosition, 0.3f) - 0.3f:0.00} hill {_scene.MassFloor(cam.GlobalPosition, 0f):0.00} replay={ReplayShown} rig={_cPos} eye={_cEye} ({(ReplayShown ? "replay " + _rd.Segment?.Rig : SpKind(false))})");
                 if (SightShotDir is not null && what == "main") { System.IO.Directory.CreateDirectory(SightShotDir); Screenshot.Instance.SaveTo(System.IO.Path.Combine(SightShotDir, $"under_rally_{_lensShots:00}_{c:0.00}.png")); }
             }
         }

@@ -42,7 +42,7 @@ public partial class PopView
     private SNum.Vector3 SightPlace(SNum.Vector3 p) => N3(LensUp(_scene.KeepOutOfTree(KeepInGlobe(V(p)))));
 
     /// <summary>The lowest a lens may be at <paramref name="p"/>: <paramref name="margin"/> over the terrain or over the top of a solid prop it is above.</summary>
-    private float LensFloor(Vector3 p, float margin = 0.9f) => Mathf.Max(_scene.HeightAt(p.X, p.Z), _scene.CameraSafeY(p.X, p.Z) - 1.6f) + margin;
+    private float LensFloor(Vector3 p, float margin = 0.9f) => _scene.SurfaceBesidesTree(p.X, p.Z) + margin;
 
     private Vector3 LensUp(Vector3 p) { p.Y = Mathf.Max(p.Y, LensFloor(p)); return p; }
 
