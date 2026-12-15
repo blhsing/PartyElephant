@@ -24,6 +24,8 @@ public sealed class RallyCallout
     public Color Color = Mg.Gold;
     public double Age;
     public int Seat = -1;
+    /// <summary>The 3D icon at the pill's left (an event, the item or the talent), or none.</summary>
+    public PartyElephant.Game.Ui.Icons3D.Ref? Icon;
 }
 
 /// <summary>
@@ -57,6 +59,7 @@ public partial class RallyHud : Control
     {
         Name = "RallyHud";
         MouseFilter = MouseFilterEnum.Ignore;
+        TextureFilter = TextureFilterEnum.LinearWithMipmaps;     // the 3D icons (Icons3D) are drawn well below their 512 px
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
 
@@ -72,9 +75,9 @@ public partial class RallyHud : Control
         QueueRedraw();
     }
 
-    public void Call(string text, Color color, int seat = -1)
+    public void Call(string text, Color color, int seat = -1, PartyElephant.Game.Ui.Icons3D.Ref? icon = null)
     {
-        Ticker.Add(new RallyCallout { Text = text, Color = color, Seat = seat });
+        Ticker.Add(new RallyCallout { Text = text, Color = color, Seat = seat, Icon = icon });
         while (Ticker.Count > 5) Ticker.RemoveAt(0);
     }
 
@@ -208,9 +211,11 @@ public partial class RallyHud : Control
             if (a <= 0.01f) continue;
             var font = Mg.Font;
             float tw = font.GetStringSize(c.Text, HorizontalAlignment.Left, -1, 30).X;
-            var r = new Rect2(24, ty - (Ticker.Count - 1 - i) * 52, Math.Min(tw + 44, 640), 46);
+            float ic = c.Icon is null ? 0 : 31;          // room for the 3D icon (40 px, 5 px in, 6 px to the text)
+            var r = new Rect2(24, ty - (Ticker.Count - 1 - i) * 52, Math.Min(tw + 44 + ic, 640), 46);
             Box(r, new Color(Panel, 0.82f * a), 23, 3, new Color(c.Color, a));
-            Text(Fit(c.Text, 30, r.Size.X - 30), new Vector2(r.Position.X + 20, r.Position.Y + 34), 30, new Color(Mg.Cream, a));
+            if (c.Icon is { } icon && !icon.Draw(this, new Vector2(r.Position.X + 25, r.Position.Y + 23), 40, a)) ic = 0;
+            Text(Fit(c.Text, 30, r.Size.X - 30 - ic), new Vector2(r.Position.X + 20 + ic, r.Position.Y + 34), 30, new Color(Mg.Cream, a));
         }
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
@@ -238,6 +243,7 @@ public partial class RallyCellHud : Control
     public RallyCellHud()
     {
         MouseFilter = MouseFilterEnum.Ignore;
+        TextureFilter = TextureFilterEnum.LinearWithMipmaps;     // the 3D icons (Icons3D) are drawn well below their 512 px
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     }
 
