@@ -60,6 +60,13 @@ public sealed class HighlightDirector
     /// <summary>Seconds after a highlight shot ends before the next one below priority 80 may start: the director's own (wide) shots get the picture in
     /// between, so a busy stretch is not one close shot after another. 0: back to back.</summary>
     public double RestSeconds { get; set; }
+    /// <summary>Scales every kind's shot length (a game whose highlights come thick and fast shortens them, so its own wide shots keep the picture).</summary>
+    public double ShotScale { get; set; } = 1.0;
+    /// <summary>The busy bar (<see cref="Push"/>): the least priority with no shot in the last 15 s, what each shot there adds, and its ceiling (priority 80 or
+    /// more always passes). A game whose events come thick and fast raises them, so its own wide shots keep most of the picture.</summary>
+    public int BarBase { get; set; } = MinPriority;
+    public int BarPerShot { get; set; } = 7;
+    public int BarMax { get; set; } = 68;
 
     /// <summary>Ids of the karts the picture is about (for the standings tower highlight).</summary>
     public IEnumerable<int> Involved()
@@ -75,7 +82,7 @@ public sealed class HighlightDirector
         int p = HlTable.Priority(e);
         // a busy stretch raises the bar so the picture is not all highlights: each shot of the last 15 s adds 7, the very big ones always get through
         _starts.RemoveAll(x => Now - x > 15);
-        int bar = Math.Min(MinPriority + 7 * _starts.Count, 68);
+        int bar = Math.Min(BarBase + BarPerShot * _starts.Count, BarMax);
         if (p < bar && p < 80) { Dropped++; return false; }
         var prof = HlTable.Of(e.Kind);
         if (_lastKindActor.TryGetValue((e.Kind, e.Actor), out double last) && Now - last < prof.Cooldown) { Dropped++; return false; }
@@ -172,7 +179,7 @@ public sealed class HighlightDirector
         if (rail is { } r) _lastRail = r.Index;
         _starts.Add(Now);
         ShotNo++;
-        Current = new HlShot(ShotNo, rig, e, priority, e.Actor, other, e.Pos, a.Fwd, LastCamSide >= 0 ? 1 : -1, Now, Now + prof.ShotSeconds, rail, blend);
+        Current = new HlShot(ShotNo, rig, e, priority, e.Actor, other, e.Pos, a.Fwd, LastCamSide >= 0 ? 1 : -1, Now, Now + prof.ShotSeconds * ShotScale, rail, blend);
         Cut = !blend;
         return true;
     }

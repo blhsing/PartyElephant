@@ -21,11 +21,11 @@ namespace PartyElephant.Game.Minigames;
 /// </summary>
 public partial class PopView
 {
-    private readonly HighlightDirector _hl = new() { MinShotSeconds = 2.8, UrgentMinShotSeconds = 1.5, RestSeconds = 6.0 };       // the arena is mostly seen wide between the pops
+    private readonly HighlightDirector _hl = new() { MinShotSeconds = 2.8, UrgentMinShotSeconds = 1.5, RestSeconds = 8.0, ShotScale = 0.75, BarBase = 44, BarPerShot = 12, BarMax = 80 };       // the arena is mostly seen wide between the pops
     private HlShot? _hlLastShot;
     private readonly ReplayDirector _rd = new(20);
-    // a live close-up holds 1 s, then the picture opens up to the wide framing (a replay is built round its peak and keeps it)
-    private readonly CamRigs _pipRigs = new() { CloseHold = 1.0 }, _repRigs = new(), _hlRigs = new() { CloseHold = 1.0 };
+    // a live close-up (or medium shot, nearer the wide framing in the small arena) holds 0.6 s, then the picture opens up to the wide framing (a replay is built round its peak and keeps it)
+    private readonly CamRigs _pipRigs = new() { CloseHold = 0.6, MediumPeak = 0.3f }, _repRigs = new(), _hlRigs = new() { CloseHold = 0.6, MediumPeak = 0.3f };
     private PopTrackLayer? _repTracks;
     private Vector3 _rcPosV, _rcLookV; private float _repSy;
     private HighlightOverlay? _ov;
@@ -585,7 +585,8 @@ public partial class PopView
         var pose = _hlRigs.Compute(rin, dt);
         pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z);
         look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
-        fov = pose.Fov;
+        // the arena is small: a highlight's wide phase (and most of a medium one) opens the lens to 68 degrees, so the kart is a tenth of the picture
+        fov = Math.Max(pose.Fov, Mathf.Lerp(68f, pose.Fov, _hlRigs.CloseWeight(rin)));
         posRate = pose.PosRate <= 0 ? 40 : pose.PosRate;
         lookRate = pose.LookRate;
         label = I18n.T("mgScenes.hl.cam." + s.Rig);

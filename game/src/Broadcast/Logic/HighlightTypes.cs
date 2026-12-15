@@ -287,7 +287,7 @@ public sealed class CamRigs
     public float CloseWeight(in RigIn r)
     {
         // a medium framing is a little under half way from the wide framing to the close one
-        float peak = r.Close ? 1f : r.Medium ? MediumWeight : 0f;
+        float peak = r.Close ? 1f : r.Medium ? MediumPeak : 0f;
         if (peak <= 0f) return 0f;
         float u = (float)Math.Clamp((r.Age - CloseHold) / 1.2, 0, 1);
         return peak * (1f - u * u * (3f - 2f * u));
@@ -297,6 +297,8 @@ public sealed class CamRigs
 
     /// <summary>Where a medium framing sits between the wide (0) and the close (1) one.</summary>
     public const float MediumWeight = 0.45f;
+    /// <summary>This instance's medium framing (<see cref="MediumWeight"/> by default; Jingle Pop's small arena uses less).</summary>
+    public float MediumPeak = MediumWeight;
 
     /// <summary>The farthest a second kart may be for a pair framing (m); further, the rig films its subject alone.</summary>
     public const float MaxPairGap = 30f;
@@ -407,7 +409,7 @@ public sealed class CamRigs
                 var fw = Fwd(yaw);
                 float push = (float)Math.Min(r.Age, 1.0) * 1.4f;
                 var sp = Mount(s.Pos, dt);
-                return new CamPose(sp - fw * (L(13f, 7.5f, w) - push) + Right(fw) * side * L(2.5f, 1.7f, w) + up * L(4.2f, 2.6f, w), sp + fw * 16 + up * 1.2f, 64, 40f, 40f);
+                return new CamPose(sp - fw * (L(13f, 7.5f, w) - push) + Right(fw) * side * L(2.5f, 1.7f, w) + up * L(4.2f, 2.6f, w), sp + fw * 16 + up * 1.2f, L(72, 64, w), 40f, 40f);
             }
             case CamRig.Celebrate:
                 return Celebrate(s, r.Age, side, dt);
