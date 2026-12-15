@@ -25,13 +25,13 @@
       "file": "backdrop_4096.webp",
       "width": 4096,
       "height": 512,
-      "bytes": 296182
+      "bytes": 264532
     },
     "Standard": {
       "file": "backdrop_2048.webp",
       "width": 2048,
       "height": 256,
-      "bytes": 96448
+      "bytes": 81300
     }
   }
 }

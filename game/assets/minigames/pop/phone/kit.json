@@ -1,73 +1,73 @@
 {
   "atlases": {
     "atlas_d.webp": {
-      "bytes": 247584,
+      "bytes": 262928,
       "height": 2048,
       "quality": 81,
       "width": 2048
     },
     "atlas_d_512.webp": {
-      "bytes": 75234,
+      "bytes": 76850,
       "height": 1024,
       "quality": 81,
       "width": 1024
     },
     "atlas_e.webp": {
-      "bytes": 1602,
+      "bytes": 1654,
       "height": 2048,
       "quality": "lossless",
       "width": 2048
     },
     "atlas_e_512.webp": {
-      "bytes": 614,
+      "bytes": 622,
       "height": 1024,
       "quality": "lossless",
       "width": 1024
     },
     "atlas_n.webp": {
-      "bytes": 105498,
+      "bytes": 151848,
       "height": 2048,
       "quality": 82,
       "width": 2048
     },
     "atlas_n_512.webp": {
-      "bytes": 15218,
+      "bytes": 28678,
       "height": 1024,
       "quality": 82,
       "width": 1024
     },
     "atlas_orm.webp": {
-      "bytes": 94232,
+      "bytes": 94204,
       "height": 2048,
       "quality": 78,
       "width": 2048
     },
     "atlas_orm_512.webp": {
-      "bytes": 24196,
+      "bytes": 24088,
       "height": 1024,
       "quality": 78,
       "width": 1024
     },
     "cards_d.webp": {
-      "bytes": 487012,
+      "bytes": 510454,
       "height": 1024,
       "quality": 81,
       "width": 1024
     },
     "cards_d_512.webp": {
-      "bytes": 146050,
+      "bytes": 154248,
       "height": 512,
       "quality": 81,
       "width": 512
     },
     "cards_n.webp": {
-      "bytes": 159602,
+      "bytes": 190852,
       "height": 1024,
       "quality": 82,
       "width": 1024
     },
     "cards_n_512.webp": {
-      "bytes": 39356,
+      "bytes": 49400,
       "height": 512,
       "quality": 82,
       "width": 512
@@ -78,170 +78,160 @@
     "06876d827c4c1b6d4098": {
       "group": "atlas",
       "rect": [
-        1808,
-        1252,
-        224,
-        72
+        1804,
+        768,
+        100,
+        224
       ],
       "repeat": 3
     },
     "0f03fd0ebb3f7327e0b9": {
       "group": "atlas",
       "rect": [
-        1940,
-        1808,
-        92,
-        96
+        1936,
+        1816,
+        96,
+        92
       ],
       "repeat": 1
     },
     "1081d002a6380bf80087": {
       "group": "atlas",
       "rect": [
-        16,
-        1792,
-        240,
-        240
+        492,
+        1340,
+        244,
+        224
       ],
       "repeat": 3
     },
     "12c4dc68535f2222f3db": {
       "group": "atlas",
       "rect": [
-        1808,
-        1560,
-        68,
-        216
+        1536,
+        1832,
+        72,
+        200
       ],
       "repeat": 3
     },
     "159076b210970603314d": {
       "group": "atlas",
       "rect": [
-        1532,
-        796,
-        108,
-        216
+        1668,
+        768,
+        104,
+        224
       ],
       "repeat": 3
     },
     "16db8bfd4dbeca91b223": {
       "group": "atlas",
       "rect": [
-        1680,
-        1044,
-        96,
-        176
+        1168,
+        1024,
+        100,
+        212
       ],
       "repeat": 3
-    },
-    "17b12d4759add6381893": {
-      "group": "cards",
-      "rect": [
-        484,
-        304,
-        524,
-        244
-      ],
-      "repeat": 1
     },
     "182c94e86aa885ed70fd": {
       "group": "atlas",
       "rect": [
-        1540,
-        16,
-        144,
-        248
+        1532,
+        336,
+        240,
+        120
       ],
       "repeat": 3
     },
     "1d5b800021eaf888067b": {
       "group": "atlas",
       "rect": [
-        268,
-        596,
-        204,
-        404
+        624,
+        284,
+        376,
+        220
       ],
       "repeat": 3
     },
     "1dbf087013f162647664": {
       "group": "atlas",
       "rect": [
-        808,
-        1828,
-        208,
-        204
+        1032,
+        16,
+        220,
+        196
       ],
       "repeat": 3
     },
     "20ad2f0390a2fac06d77": {
       "group": "atlas",
       "rect": [
-        200,
-        1032,
-        316,
-        212
+        16,
+        1080,
+        444,
+        148
       ],
       "repeat": 3
     },
     "22044cc66fa0612335ae": {
       "group": "atlas",
       "rect": [
-        1936,
-        1044,
-        96,
-        176
+        1860,
+        1424,
+        172,
+        96
       ],
       "repeat": 3
     },
     "22ba3b98093786915cf2": {
       "group": "atlas",
       "rect": [
-        1304,
-        1560,
-        96,
-        172
+        1760,
+        1024,
+        72,
+        236
       ],
       "repeat": 3
     },
     "2ba88d62dbe20c1881c4": {
       "group": "atlas",
       "rect": [
-        16,
-        1032,
-        152,
-        444
+        788,
+        724,
+        212,
+        324
       ],
       "repeat": 3
     },
     "2d722c11864ff6d72d59": {
       "group": "atlas",
       "rect": [
-        688,
-        16,
-        328,
-        232
+        256,
+        1260,
+        204,
+        304
       ],
       "repeat": 3
     },
     "300ce3c19bcf7b990c47": {
       "group": "atlas",
       "rect": [
-        808,
-        1580,
-        208,
-        216
+        768,
+        1836,
+        232,
+        196
       ],
       "repeat": 3
     },
     "35a8623b57dd12b8f46c": {
       "group": "atlas",
       "rect": [
-        688,
-        788,
-        328,
-        212
+        540,
+        724,
+        216,
+        324
       ],
       "repeat": 3
     },
@@ -249,46 +239,46 @@
       "group": "atlas",
       "rect": [
         16,
-        368,
-        456,
-        196
+        720,
+        232,
+        328
       ],
       "repeat": 3
     },
     "407ed826f6cedad9227d": {
       "group": "atlas",
       "rect": [
-        1248,
-        1280,
-        68,
-        248
+        1936,
+        1684,
+        96,
+        100
       ],
-      "repeat": 3
+      "repeat": 1
     },
     "41a03e9fc6014f15179f": {
       "group": "atlas",
       "rect": [
-        1176,
-        1560,
-        96,
-        172
+        1032,
+        1552,
+        172,
+        100
       ],
       "repeat": 3
     },
     "47cb4cc5124a6b63e498": {
       "group": "atlas",
       "rect": [
-        800,
-        1312,
-        216,
-        236
+        492,
+        1596,
+        244,
+        208
       ],
       "repeat": 3
     },
     "484b6fb42b70ec6f4c50": {
       "group": "atlas",
       "rect": [
-        1048,
+        1284,
         16,
         216,
         196
@@ -298,240 +288,230 @@
     "4a11f4e588e619c2274f": {
       "group": "atlas",
       "rect": [
-        688,
-        536,
-        328,
-        220
+        1804,
+        172,
+        228,
+        128
       ],
       "repeat": 3
     },
     "4c1d0410de98789e2470": {
       "group": "atlas",
       "rect": [
-        1892,
-        296,
-        140,
-        220
+        1244,
+        872,
+        256,
+        120
       ],
       "repeat": 3
     },
     "4cc8be2ea75814decd9b": {
       "group": "atlas",
       "rect": [
-        284,
-        1508,
-        232,
-        252
+        180,
+        1596,
+        280,
+        208
       ],
       "repeat": 3
     },
     "4e6177ca6436470c6445": {
       "group": "atlas",
       "rect": [
-        1048,
-        1044,
-        96,
-        204
+        1032,
+        1268,
+        180,
+        112
       ],
       "repeat": 3
     },
     "4f4680e571d4ddacdca7": {
       "group": "atlas",
       "rect": [
-        1808,
-        804,
+        1300,
+        1024,
         96,
-        208
-      ],
-      "repeat": 3
-    },
-    "50c64f79ba8d4bb1f3ff": {
-      "group": "atlas",
-      "rect": [
-        1808,
-        548,
-        96,
-        224
+        212
       ],
       "repeat": 3
     },
     "510f1da144c21b0fd1af": {
       "group": "atlas",
       "rect": [
-        548,
-        1032,
-        224,
-        248
+        492,
+        1080,
+        244,
+        228
       ],
       "repeat": 3
     },
     "51bf307dd2748fb3aeca": {
       "group": "atlas",
       "rect": [
-        1048,
-        1560,
-        96,
-        172
+        1348,
+        1412,
+        172,
+        108
       ],
       "repeat": 3
     },
     "529aaff111f7e7683778": {
       "group": "atlas",
       "rect": [
-        1048,
-        808,
-        132,
-        204
+        1532,
+        488,
+        240,
+        108
       ],
       "repeat": 3
     },
     "53e61bc3a42df4ce041f": {
       "group": "atlas",
       "rect": [
-        1372,
-        808,
-        128,
-        204
+        1804,
+        488,
+        228,
+        112
       ],
       "repeat": 3
     },
     "5c31be534b11a5d50024": {
       "group": "atlas",
       "rect": [
-        1936,
-        1356,
-        96,
-        172
+        1860,
+        1292,
+        172,
+        100
       ],
       "repeat": 3
     },
     "5c6849861f11c2f2dcd1": {
       "group": "atlas",
       "rect": [
-        1048,
-        1864,
-        96,
-        168
+        1236,
+        1552,
+        68,
+        228
       ],
       "repeat": 3
     },
     "679d1afc2b3588aabda4": {
       "group": "atlas",
       "rect": [
-        1176,
-        1044,
-        92,
-        204
+        1032,
+        1412,
+        180,
+        108
       ],
       "repeat": 3
     },
     "6ba8c81bec2287858b1f": {
       "group": "atlas",
       "rect": [
-        200,
-        1276,
-        316,
-        200
+        16,
+        1260,
+        208,
+        304
       ],
       "repeat": 3
     },
     "76703814e7e15a56a80a": {
       "group": "atlas",
       "rect": [
-        1304,
-        1864,
-        96,
-        168
+        1032,
+        1940,
+        172,
+        92
       ],
       "repeat": 3
     },
     "7ad37fa5d5471cd116c9": {
       "group": "atlas",
       "rect": [
-        1296,
-        16,
-        212,
-        196
+        1032,
+        244,
+        148,
+        284
       ],
       "repeat": 3
     },
     "7c75730d8ab60519b39e": {
       "group": "cards",
       "rect": [
+        532,
         16,
-        660,
-        436,
-        348
+        476,
+        260
       ],
       "repeat": 1
     },
     "7cba815f441a12ab847d": {
       "group": "atlas",
       "rect": [
-        504,
         16,
-        152,
-        488
+        536,
+        492,
+        152
       ],
       "repeat": 3
     },
     "7e836d42792f33200021": {
       "group": "atlas",
       "rect": [
-        1048,
-        1420,
-        168,
-        108
+        1936,
+        1552,
+        96,
+        100
       ],
-      "repeat": 3
+      "repeat": 1
     },
     "7f0c4671ef215e21b105": {
       "group": "atlas",
       "rect": [
-        1672,
-        796,
+        1032,
+        1024,
         104,
-        216
+        212
       ],
       "repeat": 3
     },
     "80e84344db76d74ab704": {
       "group": "atlas",
       "rect": [
+        624,
         16,
-        596,
-        220,
-        404
+        376,
+        236
       ],
       "repeat": 3
     },
     "820674e9d21e79ccb5ce": {
       "group": "atlas",
       "rect": [
-        1936,
-        804,
-        96,
-        208
+        1428,
+        1024,
+        92,
+        212
       ],
       "repeat": 3
     },
     "8a4bab3ea5e5d9c33500": {
       "group": "atlas",
       "rect": [
-        1532,
-        548,
-        108,
-        216
+        1804,
+        632,
+        228,
+        104
       ],
       "repeat": 3
     },
     "8b06acc0a3b778574248": {
       "group": "atlas",
       "rect": [
-        1940,
         1936,
-        92,
-        96
+        1940,
+        96,
+        92
       ],
       "repeat": 1
     },
@@ -540,116 +520,116 @@
       "rect": [
         16,
         16,
-        456,
-        320
+        304,
+        488
       ],
       "repeat": 3
     },
     "8ead8d21467e066ab87f": {
       "group": "atlas",
       "rect": [
-        548,
-        1580,
-        228,
-        212
+        492,
+        1836,
+        244,
+        196
       ],
       "repeat": 3
     },
     "91a3827391b783585e23": {
       "group": "atlas",
       "rect": [
-        1716,
-        16,
-        144,
-        248
+        1032,
+        792,
+        180,
+        200
       ],
       "repeat": 3
     },
     "9219a1d60e520b9a32bc": {
       "group": "atlas",
       "rect": [
-        1300,
-        1044,
-        92,
-        204
+        1244,
+        1268,
+        72,
+        252
       ],
       "repeat": 3
     },
     "93a2158746037c7da6a0": {
       "group": "atlas",
       "rect": [
-        1432,
-        1864,
-        96,
-        168
+        1236,
+        1812,
+        68,
+        220
       ],
       "repeat": 3
     },
     "99682461067e10eecf44": {
       "group": "atlas",
       "rect": [
-        1680,
-        1356,
-        96,
-        172
+        1552,
+        1292,
+        172,
+        100
       ],
       "repeat": 3
     },
     "9a6aadb81e5c2038129d": {
       "group": "atlas",
       "rect": [
-        1540,
-        296,
-        144,
-        220
+        1244,
+        560,
+        256,
+        124
       ],
       "repeat": 3
     },
     "9aaa67b1ec02723e20af": {
       "group": "atlas",
       "rect": [
-        804,
-        1032,
-        212,
-        248
+        768,
+        1080,
+        232,
+        228
       ],
       "repeat": 3
     },
     "9bafddb92339c5d332a4": {
       "group": "atlas",
       "rect": [
-        1672,
-        548,
+        1532,
+        768,
         104,
-        216
+        224
       ],
       "repeat": 3
     },
     "a5f05b82ed7721e27a1e": {
       "group": "atlas",
       "rect": [
-        1716,
-        296,
-        144,
-        220
+        1244,
+        716,
+        256,
+        124
       ],
       "repeat": 3
     },
     "a6fb7184289c37de6676": {
       "group": "atlas",
       "rect": [
-        1560,
-        1864,
-        92,
-        168
+        1536,
+        1644,
+        104,
+        156
       ],
       "repeat": 3
     },
     "abc2dc6dc216ba611165": {
       "group": "atlas",
       "rect": [
-        1808,
-        1808,
+        1804,
+        1552,
         100,
         100
       ],
@@ -658,30 +638,30 @@
     "af3745dba9e9dceb8d79": {
       "group": "atlas",
       "rect": [
-        1892,
-        16,
-        140,
-        248
+        1532,
+        180,
+        240,
+        124
       ],
       "repeat": 3
     },
     "b487295b395f7f2656e4": {
       "group": "atlas",
       "rect": [
-        1348,
-        1420,
-        168,
-        108
+        1552,
+        1024,
+        176,
+        104
       ],
       "repeat": 3
     },
     "b666728748dc1bfa4570": {
       "group": "atlas",
       "rect": [
-        1424,
-        1044,
-        92,
-        204
+        1348,
+        1268,
+        172,
+        112
       ],
       "repeat": 3
     },
@@ -690,137 +670,137 @@
       "rect": [
         16,
         16,
-        436,
-        612
+        484,
+        544
       ],
       "repeat": 1
     },
     "bb3757d3959ecb206dba": {
       "group": "atlas",
       "rect": [
-        1684,
-        1560,
-        92,
-        172
+        1336,
+        1940,
+        168,
+        92
       ],
       "repeat": 3
     },
     "bb50d611ac59a51bb47f": {
       "group": "atlas",
       "rect": [
-        1548,
-        1356,
-        100,
-        172
+        1864,
+        1160,
+        168,
+        100
       ],
       "repeat": 3
     },
     "bd2a3355217fb62772dc": {
       "group": "atlas",
       "rect": [
-        1176,
-        1864,
-        96,
-        168
+        1336,
+        1552,
+        168,
+        100
       ],
       "repeat": 3
     },
     "bec9db303674aa814e88": {
       "group": "atlas",
       "rect": [
-        1376,
-        548,
-        124,
-        228
+        1804,
+        332,
+        228,
+        124
       ],
       "repeat": 3
     },
     "bfebb7641dbd063b4fd7": {
       "group": "atlas",
       "rect": [
-        1548,
-        1044,
-        100,
-        176
+        1552,
+        1160,
+        176,
+        100
       ],
       "repeat": 3
     },
     "c1d59e809453118ad65b": {
       "group": "atlas",
       "rect": [
-        1216,
+        1372,
         244,
-        132,
-        272
+        128,
+        284
       ],
       "repeat": 3
     },
     "c37dbdb5af4057a7196b": {
       "group": "atlas",
       "rect": [
-        1212,
-        808,
-        128,
-        204
+        1532,
+        628,
+        240,
+        108
       ],
       "repeat": 3
     },
     "c56f76abbdb48ed8a03a": {
       "group": "atlas",
       "rect": [
-        1220,
-        548,
-        124,
-        228
+        1804,
+        16,
+        228,
+        124
       ],
       "repeat": 3
     },
     "c6ab335b817fea471b5d": {
       "group": "atlas",
       "rect": [
-        1348,
-        1280,
-        168,
-        108
+        1804,
+        1684,
+        100,
+        100
       ],
-      "repeat": 3
+      "repeat": 1
     },
     "c795510cacbe4a0f6de6": {
       "group": "atlas",
       "rect": [
-        1432,
-        1560,
-        96,
-        172
+        1336,
+        1684,
+        168,
+        96
       ],
       "repeat": 3
     },
     "c8315d927c58cd1b5bdf": {
       "group": "atlas",
       "rect": [
-        1304,
-        1764,
-        224,
-        68
+        1032,
+        1812,
+        172,
+        96
       ],
       "repeat": 3
     },
     "cc3b6fa7bf9447b6d9e7": {
       "group": "atlas",
       "rect": [
-        1684,
-        1864,
-        92,
-        168
+        1672,
+        1644,
+        100,
+        156
       ],
       "repeat": 3
     },
     "cd2a3a1290b2c6ece266": {
       "group": "atlas",
       "rect": [
-        548,
-        1824,
-        228,
+        768,
+        1596,
+        232,
         208
       ],
       "repeat": 3
@@ -828,20 +808,20 @@
     "cd867fc07ed49938b2a8": {
       "group": "atlas",
       "rect": [
-        688,
         280,
-        328,
-        224
+        720,
+        228,
+        328
       ],
       "repeat": 3
     },
     "cf9213b3112224f3f26a": {
       "group": "atlas",
       "rect": [
-        1808,
-        1356,
-        96,
-        172
+        1756,
+        1292,
+        72,
+        228
       ],
       "repeat": 3
     },
@@ -849,46 +829,46 @@
       "group": "atlas",
       "rect": [
         16,
-        1508,
-        236,
-        252
+        1596,
+        132,
+        436
       ],
       "repeat": 3
     },
     "d54938be053fb4de0731": {
       "group": "atlas",
       "rect": [
-        1548,
-        1252,
-        228,
-        72
+        1864,
+        1024,
+        168,
+        104
       ],
       "repeat": 3
     },
     "d5ebbba8fce2f7f5884c": {
       "group": "atlas",
       "rect": [
-        1048,
-        548,
-        140,
-        228
+        1532,
+        16,
+        240,
+        132
       ],
       "repeat": 3
     },
     "d604cd65b7e30dd8c15a": {
       "group": "atlas",
       "rect": [
-        1048,
+        1212,
         244,
-        136,
-        272
+        128,
+        284
       ],
       "repeat": 3
     },
     "d94c09f67d031472a2b7": {
       "group": "atlas",
       "rect": [
-        1808,
+        1804,
         1940,
         100,
         92
@@ -898,40 +878,40 @@
     "dcf0e94ae1cf19c88a8a": {
       "group": "atlas",
       "rect": [
-        1380,
-        244,
-        128,
-        272
+        1032,
+        560,
+        180,
+        200
       ],
       "repeat": 3
     },
     "ddbfbeaff1ef75093716": {
       "group": "atlas",
       "rect": [
-        1048,
-        1280,
-        168,
-        108
+        1804,
+        1816,
+        100,
+        92
       ],
-      "repeat": 3
+      "repeat": 1
     },
     "deeb8fdac2c9b04f0be9": {
       "group": "atlas",
       "rect": [
-        1560,
-        1560,
-        92,
-        172
+        1336,
+        1812,
+        168,
+        96
       ],
       "repeat": 3
     },
     "e778b7f3e51e449b5f9a": {
       "group": "atlas",
       "rect": [
-        1808,
-        1044,
-        96,
-        176
+        1552,
+        1424,
+        172,
+        96
       ],
       "repeat": 3
     },
@@ -939,7 +919,7 @@
       "group": "atlas",
       "rect": [
         1936,
-        548,
+        768,
         96,
         224
       ],
@@ -948,100 +928,120 @@
     "eabde5e367f7eecf4b38": {
       "group": "atlas",
       "rect": [
-        1560,
-        1764,
-        216,
-        68
+        1536,
+        1552,
+        236,
+        60
       ],
       "repeat": 3
     },
     "eccfd225a2a7d70810cf": {
       "group": "atlas",
       "rect": [
-        1908,
-        1560,
-        124,
-        92
+        1640,
+        1832,
+        132,
+        84
       ],
       "repeat": 1
     },
     "ee73ce61f41b0a985a27": {
       "group": "atlas",
       "rect": [
-        1908,
-        1684,
-        124,
-        92
+        1640,
+        1948,
+        132,
+        84
       ],
       "repeat": 1
     },
     "f2f15bd0873f9bc6a4b3": {
       "group": "atlas",
       "rect": [
-        288,
-        1792,
-        228,
-        240
+        180,
+        1836,
+        280,
+        196
       ],
       "repeat": 3
     },
     "f3a7975ba2b2e1c4e9e0": {
       "group": "atlas",
       "rect": [
-        504,
+        540,
         536,
-        152,
-        464
+        460,
+        156
       ],
       "repeat": 3
     },
     "f7617707dc6199c245b2": {
       "group": "atlas",
       "rect": [
-        548,
-        1312,
-        220,
-        236
+        768,
+        1340,
+        232,
+        224
       ],
       "repeat": 3
     },
     "f9ebd85ee5ce74800ff1": {
       "group": "atlas",
       "rect": [
-        1048,
-        1764,
-        224,
-        68
+        1032,
+        1684,
+        172,
+        96
       ],
       "repeat": 3
+    },
+    "landmark_snow": {
+      "group": "cards",
+      "rect": [
+        16,
+        592,
+        484,
+        416
+      ],
+      "repeat": 1
     },
     "lining_37fa24c4dea85e37f7b2": {
       "group": "cards",
       "rect": [
-        484,
-        580,
-        276,
-        428
+        532,
+        308,
+        476,
+        252
       ],
       "repeat": 1
     },
     "lining_507df098ee1c681dbb8a": {
       "group": "cards",
       "rect": [
-        792,
-        580,
-        216,
-        428
+        828,
+        592,
+        180,
+        416
       ],
       "repeat": 1
     },
     "lining_7491a2c863a75e552c8d": {
       "group": "cards",
       "rect": [
-        484,
+        532,
+        592,
+        264,
+        416
+      ],
+      "repeat": 1
+    },
+    "pop_rock030_full": {
+      "group": "atlas",
+      "rect": [
+        352,
         16,
-        524,
-        256
+        240,
+        488
       ],
       "repeat": 1
     }
@@ -1072,7 +1072,7 @@
         null,
         7.5
       ],
-      "gzip_bytes": 54385,
+      "gzip_bytes": 54253,
       "notes": "Ground pivot, Y up, front -Z. Use source colours. Native dimensions, TV uniform scale 0.5.",
       "source": "wk_gingerbread_bakery",
       "target": 1760,
@@ -1092,14 +1092,14 @@
           -0.8974609375
         ]
       },
-      "bytes": 22744,
+      "bytes": 22600,
       "file": "pop_phone_boulder.glb",
       "fit": [
         2.1,
         1.45,
         2
       ],
-      "gzip_bytes": 8062,
+      "gzip_bytes": 7943,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "deco_snow_rock",
       "target": 248,
@@ -1121,7 +1121,7 @@
       },
       "bytes": 99536,
       "file": "pop_phone_candyCane.glb",
-      "gzip_bytes": 38086,
+      "gzip_bytes": 38128,
       "height_m": 3.4,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "prop_candy_cane_tree",
@@ -1149,7 +1149,7 @@
         3,
         0.5
       ],
-      "gzip_bytes": 4878,
+      "gzip_bytes": 4861,
       "notes": "Ground pivot, Y up, front -Z. Use source colours. Add taped lid in code.",
       "source": "globe_maze_wall_cardboard",
       "target": 196,
@@ -1169,14 +1169,14 @@
           -12.0
         ]
       },
-      "bytes": 371908,
+      "bytes": 530292,
       "file": "pop_phone_christmasTree.glb",
-      "gzip_bytes": 140886,
+      "gzip_bytes": 209870,
       "height_m": 24.5,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "wk_christmas_tree",
-      "target": 3900,
-      "tris": 3899
+      "target": 9000,
+      "tris": 8998
     },
     "cottage": {
       "alias": "cottage",
@@ -1199,7 +1199,7 @@
         null,
         5.5
       ],
-      "gzip_bytes": 25605,
+      "gzip_bytes": 25619,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "deco_cottage_lit",
       "target": 920,
@@ -1221,7 +1221,7 @@
       },
       "bytes": 68900,
       "file": "pop_phone_firLargeB.glb",
-      "gzip_bytes": 28821,
+      "gzip_bytes": 28859,
       "height_m": 8.4,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "wk_fir_large_b",
@@ -1244,7 +1244,7 @@
       },
       "bytes": 71660,
       "file": "pop_phone_firLargeC.glb",
-      "gzip_bytes": 29859,
+      "gzip_bytes": 29895,
       "height_m": 8.4,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "wk_fir_large_c",
@@ -1267,7 +1267,7 @@
       },
       "bytes": 51772,
       "file": "pop_phone_firMediumB.glb",
-      "gzip_bytes": 21400,
+      "gzip_bytes": 21377,
       "height_m": 5.4,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "wk_fir_medium_b",
@@ -1290,7 +1290,7 @@
       },
       "bytes": 52176,
       "file": "pop_phone_firMediumC.glb",
-      "gzip_bytes": 22054,
+      "gzip_bytes": 22041,
       "height_m": 5.4,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "wk_fir_medium_c",
@@ -1314,7 +1314,7 @@
       "bytes": 19500,
       "file": "pop_phone_giftBoxA.glb",
       "fit": "TV mound box dimensions",
-      "gzip_bytes": 5906,
+      "gzip_bytes": 5880,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "wk_gift_box_boost",
       "target": 244,
@@ -1337,7 +1337,7 @@
       "bytes": 19644,
       "file": "pop_phone_giftBoxB.glb",
       "fit": "TV mound box dimensions",
-      "gzip_bytes": 5959,
+      "gzip_bytes": 5939,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "wk_gift_box_spin",
       "target": 244,
@@ -1360,7 +1360,7 @@
       "bytes": 19644,
       "file": "pop_phone_giftBoxC.glb",
       "fit": "TV mound box dimensions",
-      "gzip_bytes": 5953,
+      "gzip_bytes": 5934,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "wk_gift_box_sticky",
       "target": 244,
@@ -1387,7 +1387,7 @@
         3,
         1
       ],
-      "gzip_bytes": 9994,
+      "gzip_bytes": 9969,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "globe_maze_wall_gift",
       "target": 296,
@@ -1410,7 +1410,7 @@
       "bytes": 17168,
       "file": "pop_phone_lantern.glb",
       "fit": "native, hang by top",
-      "gzip_bytes": 6431,
+      "gzip_bytes": 6428,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "deco_lantern",
       "target": 194,
@@ -1436,7 +1436,7 @@
       },
       "bytes": 32452,
       "file": "pop_phone_present.glb",
-      "gzip_bytes": 11839,
+      "gzip_bytes": 11824,
       "height_m": 2.4,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "prop_present",
@@ -1459,7 +1459,7 @@
       },
       "bytes": 33948,
       "file": "pop_phone_smallFir.glb",
-      "gzip_bytes": 13424,
+      "gzip_bytes": 13446,
       "height_m": 2.6,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "wk_fir_small_b",
@@ -1482,7 +1482,7 @@
       },
       "bytes": 49528,
       "file": "pop_phone_snowman.glb",
-      "gzip_bytes": 19564,
+      "gzip_bytes": 19572,
       "height_m": 3.4,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "prop_snowman",
@@ -1506,7 +1506,7 @@
       "bytes": 239152,
       "file": "pop_phone_trainCoach.glb",
       "fit": "native, TV carriage scale",
-      "gzip_bytes": 64128,
+      "gzip_bytes": 64196,
       "notes": "Ground pivot, Y up, front -Z. Use source colours. Place on rail head. Check source longitudinal axis against the TV path.",
       "source": "globe_train_coach",
       "target": 2450,
@@ -1529,7 +1529,7 @@
       "bytes": 152408,
       "file": "pop_phone_trainGifts.glb",
       "fit": "native, TV carriage scale",
-      "gzip_bytes": 46550,
+      "gzip_bytes": 46583,
       "notes": "Ground pivot, Y up, front -Z. Use source colours. Place on rail head. Check source longitudinal axis against the TV path.",
       "source": "globe_train_gifts",
       "target": 2450,
@@ -1549,10 +1549,10 @@
           -4.012939453125
         ]
       },
-      "bytes": 227752,
+      "bytes": 227392,
       "file": "pop_phone_trainLoco.glb",
       "fit": "native, TV carriage scale",
-      "gzip_bytes": 59495,
+      "gzip_bytes": 59476,
       "notes": "Ground pivot, Y up, front -Z. Use source colours. Place on rail head. Check source longitudinal axis against the TV path.",
       "source": "globe_train_loco",
       "target": 2450,
@@ -1598,7 +1598,7 @@
       "bytes": 52632,
       "file": "pop_phone_trainTunnel.glb",
       "fit": "native, centre on track",
-      "gzip_bytes": 14759,
+      "gzip_bytes": 14700,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "globe_train_tunnel",
       "target": 680,
@@ -1620,7 +1620,7 @@
       },
       "bytes": 183356,
       "file": "pop_phone_workshop.glb",
-      "gzip_bytes": 57316,
+      "gzip_bytes": 57371,
       "height_m": 6.6,
       "notes": "Ground pivot, Y up, front -Z. Use source colours.",
       "source": "wk_lake_lodge",
@@ -1634,17 +1634,17 @@
   },
   "totals": {
     "High": {
-      "bytes": 3435678,
-      "texture_bytes": 1095530,
-      "transfer_gzip": 1863818
+      "bytes": 3709968,
+      "texture_bytes": 1211940,
+      "transfer_gzip": 2049038
     },
     "Standard": {
-      "bytes": 2640816,
-      "texture_bytes": 300668,
-      "transfer_gzip": 1068956
+      "bytes": 2831914,
+      "texture_bytes": 333886,
+      "transfer_gzip": 1170984
     },
-    "gzip_mesh_bytes": 768288,
-    "mesh_bytes": 2340148,
-    "tris": 25426
+    "gzip_mesh_bytes": 837098,
+    "mesh_bytes": 2498028,
+    "tris": 30525
   }
 }

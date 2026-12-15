@@ -15,7 +15,7 @@ from urllib.parse import unquote
 import bpy
 import bmesh
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
@@ -40,7 +40,7 @@ MODELS = [
     ("boulder", "boulder", "deco_snow_rock", 248, [2.1, 1.45, 2]),
     ("cottage", "cottage", "deco_cottage_lit", 920, [6.8, None, 5.5]),
     ("bakery", "bakery", "wk_gingerbread_bakery", 1760, [10.5, None, 7.5]),
-    ("christmasTree", "christmasTree", "wk_christmas_tree", 3900, 24.5),
+    ("christmasTree", "christmasTree", "wk_christmas_tree", 9000, 24.5),
     ("trainTunnel", "trainTunnel", "globe_train_tunnel", 680, "native, centre on track"),
     ("workshop", "workshop", "wk_lake_lodge", 1760, 6.6),
     *[("train"+s.title(), "train"+s.title(), "globe_train_"+s, 2450, "native, TV carriage scale")
@@ -664,7 +664,21 @@ def parcel(rows, labels, budget):
     return np.concatenate(result)
 
 
-def snow_rock(rows, labels, budget):
+def rock_photo(root, images, surfaces, keys):
+    # Reserve a complete non-repeating tile for the roughly two-metre rock.
+    for suffix in ("color", "normal", "rough"):
+        filename = "rock030_"+suffix+".jpg"
+        images[filename] = root/POP/"textures"/filename
+    key = "pop_rock030_full"
+    surfaces[key] = dict(group="atlas", d="rock030_color.jpg", n="rock030_normal.jpg",
+                         rough_photo="rock030_rough.jpg", mr="", ao="", e="", grain=False,
+                         emission=[0, 0, 0], rough=1., metal=0., strength=1., scale=1.28,
+                         use=160.)
+    keys.append(key)
+    return len(keys)-1
+
+
+def snow_rock(rows, labels, budget, stone_slot):
     stone, snow = [], []
     for row in rows:
         label = labels[row[5]]
@@ -698,6 +712,16 @@ def snow_rock(rows, labels, budget):
         # source corner AO projected onto a much larger facet.
         tint = np.percentile(ref[:, :, 8:11], 80, axis=(0, 1))
         mesh[:, :, 8:11] = np.maximum(tint, .42 if rock else .8)
+        if rock:
+            # Photo colour is already the albedo. Do not multiply by grey TV AO.
+            mesh[:, :, 8:12] = 1.
+            mesh[:, :, 12] = stone_slot
+            extent = np.maximum(np.ptp(shell.reshape(-1, 3), axis=0), .001)
+            local = (shell-shell.min(axis=(0, 1)))/extent
+            for i, axis in enumerate(np.abs(face_vectors(shell)).argmax(axis=1)):
+                u, v = [(2, 1), (0, 2), (0, 1)][axis]
+                mesh[i, :, 6] = local[i, :, u]
+                mesh[i, :, 7] = 1-local[i, :, v]
         result.append(mesh)
     if not result:
         raise ValueError("No solid TV boulder volume")
@@ -804,6 +828,319 @@ def spruce(root, name, budget, solid, leaves, labels, lo, hi, images, surfaces, 
     return a, b
 
 
+def landmark_spruce(root, images, surfaces, keys):
+    """Use the TV's complete left-to-right spruce photo for the large outer boughs."""
+    glb = GLB(root/RALLY/"wk_fir_large_b.glb")
+    for m in glb.doc["materials"]:
+        original_key, desc, label, _ = surface(glb, m, images, root/POP)
+        if "spruce_card" in desc["d"].lower():
+            break
+    else:
+        original_key = "landmark_green"
+        lib = root/RALLY/"textures/lib"
+        base = "spruce_card_d_5d33d919.png"
+        images[base] = lib/base
+        normal = next(iter(sorted(lib.glob("spruce_card_n_*"))), None)
+        if normal:
+            images[normal.name] = normal
+        desc = dict(d=base, n=normal.name if normal else "", grain=False, scale=1.)
+    images["snow010a_color.jpg"] = root/POP/"textures"/"snow010a_color.jpg"
+    slots = []
+    for snowy in (False, True):
+        key = "landmark_snow" if snowy else original_key
+        surfaces.setdefault(key, dict(desc, group="cards", use=65. if snowy else 25.,
+                                      snow_photo="snow010a_color.jpg" if snowy else ""))
+        slots.append(len(keys))
+        keys.append(key)
+    return slots
+
+
+def tree_sprays(centre, bottom, top, radii, slots, budget):
+    """Six interleaved whole needle panels per branch. Stagger the starts and
+    tips in each whorl so there is foliage underneath when seen from a kart."""
+    rng = np.random.default_rng(1225)
+    up = np.array([0., 1., 0.])
+    levels = 20
+    count = budget//12
+    weights = np.linspace(1., .31, levels)
+    distribution = np.rint(np.cumsum(weights)*count/weights.sum()).astype(int)
+    cuts = np.diff(np.r_[0, distribution])
+    quads = []
+    def spray(start, end, tilt, snowy):
+        direction = end-start
+        lateral = unit(np.cross(up, direction))
+        width = lateral*math.cos(tilt) + unit(np.cross(direction, lateral))*math.sin(tilt)
+        width *= np.linalg.norm(direction)*rng.uniform(.21, .285)
+        quad = np.ones((4, 13), "f")
+        quad[:, :3] = [start+width, end+width, end-width, start-width]
+        # Soft radial normals keep the crossed sheets from reading as planes.
+        outward = quad[:, :3]-centre
+        outward[:, 1] = np.linalg.norm(outward[:, [0, 2]], axis=1)*.42
+        quad[:, 3:6] = unit(outward)
+        quad[:, 6:8] = [[0, 0], [1, 0], [1, 1], [0, 1]]
+        shade = rng.uniform(.82, 1.)
+        quad[:, 8:11] = [shade*.92, shade, shade*.98]
+        quad[:, 12] = slots[int(snowy)]
+        quads.append(quad)
+    for level, branches in enumerate(cuts):
+        t = (level+.46)/levels
+        radius = np.interp(t, np.linspace(0, 1, len(radii)), radii)
+        for k in range(branches):
+            a = level*2.39996 + (k+rng.uniform(-.19, .19))*math.tau/branches
+            radial = np.array([math.cos(a), 0., math.sin(a)])
+            across = np.cross(up, radial)
+            reach = radius*rng.uniform(.89, 1.035)
+            y = bottom+(top-bottom)*(t+rng.uniform(-.013, .013))
+            end = centre+radial*reach+up*y
+            start = centre+radial*reach*.23+up*(y+reach*rng.uniform(.10, .23))
+            half = start*.48+end*.52
+            # A dark interior, two forks, a crossed tip and a tuft below it.
+            spray(start, start*.17+end*.83, .31, False)
+            spray(start, start*.15+end*.85, 1.28, False)
+            for side in (-1, 1):
+                tip = end-.12*reach*radial+side*across*.20*reach
+                spray(.42*half+.58*start, tip, side*.58, rng.random() < .68)
+            spray(half, end, 1.02, True)
+            spray(half-up*reach*.048, end-up*reach*.05, -.48, rng.random() < .44)
+    return np.asarray(quads, "f")[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3, 13)
+
+
+def decoration_faces(points, normals, uv, indices, src):
+    table = np.ones((len(points), 13), "f")
+    table[:, :3] = points
+    table[:, 3:6] = normals
+    table[:, 6:8] = uv
+    table[:, 8:12] = np.median(src[:, :, 8:12], axis=(0, 1))
+    table[:, 12] = src[0, 0, 12]
+    t = table[np.asarray(indices)]
+    flip = (face_vectors(t[:, :, :3])*t[:, :, 3:6].mean(axis=1)).sum(axis=1) < 0
+    t[flip] = t[flip, ::-1]
+    return t
+
+
+def bauble(src, pos, radius, small):
+    sides, bands = (6, 3) if small else (8, 4)
+    directions, uv, faces = [], [], []
+    for i in range(bands+1):
+        phi = math.pi*i/bands
+        for j in range(sides+1):
+            theta = math.tau*j/sides
+            directions.append([math.cos(theta)*math.sin(phi), math.cos(phi),
+                               math.sin(theta)*math.sin(phi)])
+            uv.append([j/sides, i/bands])
+            if i and j:
+                b = i*(sides+1)+j
+                a = b-sides-1
+                if i > 1:
+                    faces.append((a-1, a, b))
+                if i < bands:
+                    faces.append((a-1, b, b-1))
+    n = np.asarray(directions)
+    return decoration_faces(pos+n*radius, n, uv, faces, src)
+
+
+def garland_fit(t, centre, height):
+    """Recover the phase, handedness, pitch and taper of the TV spiral directly
+    from its source points. Reject strands that don't make a coherent helix."""
+    p = t[:, :, :3].reshape(-1, 3)-centre
+    if len(p) < 30 or np.ptp(p[:, 1]) < .30*height:
+        return None
+    p = p[::max(1, len(p)//1800)]
+    y0, y1 = p[:, 1].min(), p[:, 1].max()
+    y = (p[:, 1]-y0)/(y1-y0)
+    phases = np.arctan2(p[:, 2], p[:, 0])
+    turns = np.arange(1., 12.01, .05)
+    speeds = np.r_[-turns, turns]*math.tau
+    coherence = np.exp(1j*(phases[None]-speeds[:, None]*y)).mean(axis=1)
+    i = np.argmax(np.abs(coherence))
+    if abs(coherence[i]) < .56:
+        return None
+    return float(abs(coherence[i])), float(speeds[i]), float(np.angle(coherence[i])), y0, y1, p
+
+
+def garland_tube(fit, src, centre, height):
+    _, speed, phase, y0, y1, p = fit
+    steps = int(np.clip(math.ceil(abs(speed)*5), 88, 152))
+    u = np.linspace(0, 1, steps+1)
+    y = y0+(y1-y0)*u
+    r = np.hypot(p[:, 0], p[:, 2])
+    # Fit the cone slope without inheriting the TV ribbon's triangulation.
+    slope, offset = np.polyfit(p[:, 1], r, 1)
+    radius = np.maximum(.016*height, offset+slope*y)
+    a = phase+speed*u
+    radial = np.column_stack((np.cos(a), np.zeros_like(a), np.sin(a)))
+    path = centre+radial*radius[:, None]
+    path[:, 1] = y
+    tangent = unit(np.gradient(path, axis=0))
+    side = unit(np.cross(tangent, radial))
+    out = unit(np.cross(side, tangent))
+    points, normals, uv, faces = [], [], [], []
+    thickness = np.clip(np.std(r-(offset+slope*p[:, 1])), .00245*height, .0041*height)
+    for i in range(steps+1):
+        for j in range(7):
+            angle = math.tau*j/6
+            n = math.cos(angle)*out[i]+math.sin(angle)*side[i]
+            points.append(path[i]+n*thickness)
+            normals.append(n)
+            uv.append([i/12, j/6])
+            if i and j:
+                b = 7*i+j
+                faces.extend(((b-8, b-7, b), (b-8, b, b-1)))
+    return decoration_faces(points, normals, uv, faces, src)
+
+
+def centre_tree(root, rows, labels, keys, surfaces, images, lo, hi, budget):
+    """Use the TV landmark as the layout, ornament palette and dimension reference."""
+    height = float(hi[1]-lo[1])
+    centre = (lo+hi)*.5
+    centre[1] = 0
+    width = float(max((hi-lo)[0], (hi-lo)[2]))
+    foliage, fittings, accents, balls, garlands = [], [], [], [], []
+    gold = []
+    for row in rows:
+        slot = row[5]
+        label = labels[slot]
+        desc = surfaces[keys[slot]]
+        t = source_faces(row)
+        if not len(t):
+            continue
+        points = t[:, :, :3].reshape(-1, 3)
+        ymin, ymax = (points[:, 1].min()-lo[1])/height, (points[:, 1].max()-lo[1])/height
+        colour = np.median(row[3][:, :3], axis=0)
+        glowing = max(desc["emission"]) > .01
+        light = np.asarray(desc["emission"]) if glowing else colour
+        if (re.search("garland|tinsel|ribbon", label) or
+                glowing and light[0] >= .65*light[1] and light[1] > .45*light[0]
+                and light[2] < .75*light[1]):
+            gold.append(t)
+        named = re.search("garland|bauble|ornament|light|star|bulb|bell|tinsel|ribbon", label)
+        green = colour[1] > 1.25*max(colour[0], colour[2])
+        if not glowing and not named and (
+                desc["group"] == "cards" or green or
+                re.search("spruce|bough|leaf|branch|powder|snow|needle|foliage", label)):
+            foliage.append(points)
+            continue
+        if re.search("bark|trunk|stand|base_wood", label) or ymax < .135:
+            fittings.append(row)
+            continue
+        for block in components(row):
+            xyz = block[:, :, :3].reshape(-1, 3)
+            a, b = xyz.min(axis=0), xyz.max(axis=0)
+            pos = (a+b)*.5
+            size = b-a
+            level = (pos[1]-lo[1])/height
+            distance = np.linalg.norm((pos-centre)[[0, 2]])
+            # Fit only long connected strands. A row of individual lamps may
+            # trace the same helix, and should retain its own round bulbs.
+            if size[1] > .30*height and size[0] > width*.22:
+                fit = garland_fit(block, centre, height)
+                if fit is not None:
+                    importance = 1+int(glowing)+int(bool(re.search("garland|ribbon|tinsel", label)))
+                    garlands.append((importance*fit[0], fit, block))
+                    continue
+            if (level > .91 and distance < width*.13) or "star" in label and level > .83:
+                accents.append(block)
+            elif (size.max() < height*.069 and size.min() > size.max()*.31
+                  and size.max() > .002*height and distance > .025*width):
+                balls.append((float(np.median(size))*.5, pos, block, glowing))
+            elif size.max() > .12*height and not named:
+                foliage.append(xyz)
+
+    # Preserve the TV tree's bottom clearance and measure the envelope in bands.
+    # Reject isolated snowbanks at the foot of the trunk.
+    canopy = np.concatenate(foliage) if foliage else np.empty((0, 3))
+    bottom, top = lo[1]+height*.13, lo[1]+height*.935
+    if len(canopy):
+        q = np.percentile(canopy[:, 1], 3)
+        bottom = np.clip(q, lo[1]+.09*height, lo[1]+.19*height)
+    levels = np.linspace(0, 1, 17)
+    radii = width*.5*(1-.93*levels)
+    if len(canopy):
+        radial = np.linalg.norm((canopy-centre)[:, [0, 2]], axis=1)
+        for i, f in enumerate(levels):
+            sample = radial[np.abs(canopy[:, 1]-(bottom+f*(top-bottom))) < height*.037]
+            if len(sample) > 8:
+                radii[i] = np.clip(np.percentile(sample, 96), .73*radii[i], 1.08*radii[i])
+    opaque = []
+    if fittings:
+        opaque.append(rigid_parts(fittings, labels, 300, "christmasTree"))
+    # Keep the source topper intact when possible. Only reduce the topper if it
+    # exceeds its own allocation, independently of the garland and foliage.
+    spare = 540
+    for block in sorted(accents, key=lambda t: -areas(t[:, :, :3]).sum()):
+        if spare < 4:
+            break
+        if len(block) > spare:
+            flat = block.reshape(-1, 13)
+            idx = np.arange(len(flat), dtype="i").reshape(-1, 3)
+            row = (flat[:, :3], idx, flat[:, 6:8], flat[:, 8:12], flat[:, 3:6],
+                   int(flat[0, 12]), 1.)
+            block = reduce_mesh([row], spare, True)
+        if len(block) <= spare:
+            opaque.append(block)
+            spare -= len(block)
+    if not garlands and gold:
+        # Some exports split the glowing strand by segment or group it with
+        # lights. Exclude the star and trunk before fitting the joined segments.
+        merged = np.concatenate(gold)
+        p = merged[:, :, :3].mean(axis=1)-centre
+        keep = ((p[:, 1] >= bottom-.04*height) & (p[:, 1] < top)
+                & (np.hypot(p[:, 0], p[:, 2]) > width*.035))
+        fit = garland_fit(merged[keep], centre, height)
+        source = max(gold, key=lambda v: areas(v[:, :, :3]).sum())
+        if fit is None:
+            # Match the visible TV wrap on the measured canopy if the source
+            # consists only of isolated highlights.
+            ref = np.column_stack((radii*1.03, bottom+levels*(top-bottom), np.zeros_like(levels)))
+            fit = (0., -math.tau*4.5, .0, bottom, top, ref)
+            print("Christmas garland using canopy fit", flush=True)
+        garlands.append((fit[0], fit, source))
+    if garlands:
+        _, fit, source = max(garlands, key=lambda v: v[0])
+        ribbon = garland_tube(fit, source, centre, height)
+        opaque.append(ribbon)
+        print("Christmas garland", round(fit[1]/math.tau, 2), "turns,", len(ribbon), "tris")
+        # Slight clearance around the outside coil keeps it readable in profile.
+        y = bottom+levels*(top-bottom)
+        slope, offset = np.polyfit(fit[5][:, 1], np.hypot(fit[5][:, 0], fit[5][:, 2]), 1)
+        inside = (y >= fit[3]) & (y <= fit[4])
+        radii[inside] = np.clip(.966*(slope*y[inside]+offset), radii[inside]*.84, radii[inside]*1.11)
+    else:
+        print("WARNING no continuous Christmas spiral detected in TV source", flush=True)
+    # Distribute original ornaments around the tree before spending the remaining
+    # vertices on a second ornament in the same angular/height bin.
+    buckets = {}
+    for radius, pos, block, lit in sorted(balls, key=lambda v: -v[0]):
+        d = pos-centre
+        key = (int((pos[1]-bottom)/(top-bottom)*7), int((math.atan2(d[2], d[0])+math.pi)*1.6))
+        buckets.setdefault(key, []).append((radius, pos, block, lit))
+    order = [(rank, -value[0], key, value) for key, group in buckets.items()
+             for rank, value in enumerate(group)]
+    available = min(2328, budget-4200-sum(map(len, opaque)))
+    kept = 0
+    for _, _, _, (radius, pos, block, lit) in sorted(order, key=lambda item: item[:3]):
+        small = radius < height*.007
+        cost = 24 if small else 48
+        if cost > available:
+            continue
+        radius = np.clip(radius, height*(.0026 if lit else .0045), height*.016)
+        sphere = bauble(block, pos, radius, small)
+        opaque.append(sphere)
+        kept += 1
+        available -= len(sphere)
+    liner_lo, liner_hi = lo.copy(), hi.copy()
+    liner_lo[1], liner_hi[1] = bottom, top
+    core = fir_lining(root, "firLargeB", liner_lo, liner_hi, images, surfaces, keys)
+    slots = landmark_spruce(root, images, surfaces, keys)
+    panels = tree_sprays(centre, bottom, top, radii, slots,
+                         budget-len(core)-sum(map(len, opaque)))
+    print("Christmas tree", len(panels)//2, "whole panels,", kept, "round ornaments,",
+          len(core), "inner cross tris,", sum(map(len, opaque)), "solid tris", flush=True)
+    solid = np.concatenate(opaque) if opaque else np.empty((0, 3, 13), "f")
+    return solid, np.concatenate((core, panels))
+
+
+
 def build_model(model, root, images, surfaces, layout):
     name, alias, source, budget, fit = model
     glb = GLB(root / RALLY / (source+".glb"))
@@ -838,14 +1175,16 @@ def build_model(model, root, images, surfaces, layout):
     focus = [row for row in solid if row[-1] < .5]
     body = [row for row in solid if row[-1] >= .5]
     # Keep small accents out of the competition with broad, high-error surfaces.
-    if name in FIRS:
+    if name == "christmasTree":
+        a, b = centre_tree(root, solid+leaves, labels, keys, surfaces, images, raw_lo, raw_hi, budget)
+    elif name in FIRS:
         a, b = spruce(root, name, budget, solid, leaves, labels, raw_lo, raw_hi,
                       images, surfaces, keys)
     elif name in RIGID:
         if name in BOXES:
             a = parcel(solid, labels, opaque_budget)
         elif name == "boulder":
-            a = snow_rock(solid, labels, opaque_budget)
+            a = snow_rock(solid, labels, opaque_budget, rock_photo(root, images, surfaces, keys))
         else:
             a = rigid_parts(solid, labels, opaque_budget, name)
         b = keep_panels(leaves, budget-len(a), raw_lo, raw_hi)
@@ -858,7 +1197,7 @@ def build_model(model, root, images, surfaces, layout):
         a = np.concatenate((base, accent))
     else:
         a = reduce_mesh(solid, opaque_budget, boxy)
-    if name not in FIRS and name not in RIGID:
+    if name != "christmasTree" and name not in FIRS and name not in RIGID:
         b = reduce_mesh(leaves, max(leaf_budget, budget-len(a)), False, True)
     data = np.concatenate((a, b))
     if not len(data) or not np.isfinite(data).all():
@@ -980,6 +1319,24 @@ def bake_tile(s, images, w, h, count):
     rgba = read(s["d"], "RGBA")
     card = s["group"] == "cards"
     rgb = linear(rgba[:, :, :3])
+    if s.get("snow_photo"):
+        # Deposit real powder colour along the upper, exposed needles. The source
+        # alpha stays untouched, including the small gaps in each branch.
+        ah, aw = rgb.shape[:2]
+        alpha = Image.fromarray(pixels(rgba[:, :, 3]))
+        blurred = np.asarray(alpha.filter(ImageFilter.GaussianBlur(max(1, ah*.025))), "f")/255
+        step = max(1, ah//12)
+        above = np.pad(blurred, ((step, 0), (0, 0)))[:ah]
+        powder = resize(linear(read(s["snow_photo"])), aw, ah)
+        grain = powder.mean(axis=2)
+        grain = (grain-grain.mean())/max(.015, float(grain.std()))
+        v = np.linspace(0, 1, ah)[:, None]
+        coat = np.clip(.10 + (.43-v)*.94 + (blurred-above)*2.9 + grain*.16, 0, .93)
+        coat = (coat**1.55)[..., None]
+        rgb = rgb*(1-coat)+powder*coat
+    if s.get("rough_photo"):
+        # Keep fine fissures present after downsampling into the opaque sheet.
+        rgb = np.clip(1.29*rgb + .32*(rgb-resize(resize(rgb, 64, 64), rgb.shape[1], rgb.shape[0])), 0, 1)
     if card:
         alpha = rgba[:, :, 3]
         coverage = np.mean(alpha >= .5)
@@ -1011,6 +1368,8 @@ def bake_tile(s, images, w, h, count):
         elif not s["ao"] and "orm" not in s["mr"].lower():
             orm[..., 0] = 1
         orm[..., 0] = 1 + (orm[..., 0]-1)*s["strength"]
+        if s.get("rough_photo"):
+            orm[..., 1] = .48+.49*scaled(read(s["rough_photo"], "L"))
         orm[..., 1] *= s["rough"]
         orm[..., 2] *= s["metal"]
         result["orm"] = tile(orm)

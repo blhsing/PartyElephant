@@ -45,15 +45,18 @@ def hill(a, r):
 def ridge(a, r, far):
     # Sloping spurs, asymmetrical glacial bowls, broken ridgelines.
     k = 1. if far else 2.3
-    u = a+.00064*r+.026*math.sin(a*8+k)
+    u = a+.00064*(r-(210 if far else 119))+.026*math.sin(a*8+k)
     crest = (8.45 + 2.04*math.cos(a-.2) + 1.25*math.sin(5*u+k)
              + 1.38*(1-abs(math.sin(9*u+k))*1.65) + .58*math.cos(24*u)
              + .32*math.sin(51*a+k) + .21*math.sin(116*u) + .085*math.cos(279*a)
              - 2.05*math.exp(-.5*(angle_delta(a, SUN)/.2)**2))
-    radius = (690 if far else 401)+34*math.sin(4*a+k)+16*math.sin(11*a)
+    # Keep two narrow northern summits and open the rest of the sky above the ring.
+    crest = (.69*crest+.12 + 1.53*math.exp(-.5*(angle_delta(a, -.18)/.09)**2)
+             + 1.4*math.exp(-.5*(angle_delta(a, .86)/.12)**2))
+    radius = (900 if far else 520)+34*math.sin(4*a+k)+16*math.sin(11*a)
     slope = (.58+.15*math.sin(14*u)+.16*math.cos(31*u+k))
     error = abs(r-radius)
-    z = radius*math.tan(math.radians(min(13.45, crest if far else crest*.68)))
+    z = radius*math.tan(math.radians(min(10.84, crest if far else crest*.68)))
     return z-error*slope+1.9*math.sin(u*74+r*.045)+.84*math.sin(155*u+r*.16)
 
 
@@ -118,8 +121,8 @@ def photo_surface(folder, stem, period, fog, tint, extra=0):
 
 def landscape(folder):
     for band, start, end, rows, cols, fog in [
-            ("far", 364, 778, 68, 1216, .54),
-            ("near", 238, 476, 48, 960, .35),
+            ("far", 500, 1010, 68, 1216, .58),
+            ("near", 274, 610, 48, 960, .39),
             ("hills", 82, 297, 32, 640, .13)]:
         low = band == "hills"
         rock = photo_surface(folder, "rock030", 5 if low else 17, fog, (.58, .65, .76), .13)
