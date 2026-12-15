@@ -511,7 +511,7 @@ public partial class RallyView
         _sky.GlobalPosition = _cam.GlobalPosition;
         if (AirCheck.On) _airCheck.Sample("replay", "HL." + seg.Rig, sa.Value.Id, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.S == 2, GroundBelow(sa.Value), _cam, Hud2D.Size, Age);
         HlReplayTags(dt, ev);
-        ShotLimitSample("Replay." + seg.Rig, _cam, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.H, false, true);
+        ShotLimitSample("Replay." + seg.Rig, _cam, new Vector3(sa.Value.X, sa.Value.Y, sa.Value.Z), sa.Value.H, false, true, seg.Rig == CamRig.Onboard);
         ReplaySightCheck(sa.Value, so);
     }
 
@@ -720,7 +720,7 @@ public partial class RallyView
             // the live picture as the broadcast would show it (kept up to date in _cPos/_cLook/_cFov by BroadcastCamera)
             _pipCam.Fov = _cFov;
             _pipCam.LookAtFromPosition(_cEye, _cAim, up);
-            if (GuardSubject(_hlWas) is { } pk) ShotLimitSample("Pip.live", _pipCam, pk.Pos, pk.Yaw, SlExempt(_hlWas), false);
+            if (GuardSubject(_hlWas) is { } pk) ShotLimitSample("Pip.live", _pipCam, pk.Pos, pk.Yaw, SlExempt(_hlWas), false, _hlWas && _hl.Current is { Rig: CamRig.Onboard });
         }
         else if (_hl.Pip is { } p && _hlField.TryGetValue(p.Subject, out var sub))
         {
@@ -735,7 +735,7 @@ public partial class RallyView
             if (_scene is not null) ppos.Y = Math.Max(ppos.Y, _scene.MassFloor(ppos, 0.7f));   // never inside a tunnel hill
             _pipCam.Fov = FrameFov(ppos, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), pose.Fov);
             _pipCam.LookAtFromPosition(ppos, new Vector3(sub.Pos.X, sub.Pos.Y + 0.8f, sub.Pos.Z).Lerp(new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z), 0.5f), up);
-            ShotLimitSample("Pip." + rig, _pipCam, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), sub.Heading, false, false);
+            ShotLimitSample("Pip." + rig, _pipCam, new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z), sub.Heading, false, false, rig == CamRig.Onboard);
         }
     }
 

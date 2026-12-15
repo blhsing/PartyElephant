@@ -68,46 +68,103 @@ public static class ShotLimit
         return p;
     }
 
-    /// <summary>The kart's box seen by a lens at <paramref name="cam"/> aimed at <paramref name="look"/>: its extent across the frame's vertical, in units of the
-    /// tangent of the angle (independent of the field of view); and the part of it inside a frame of <paramref name="fovDeg"/> when given. Infinite when a
-    /// corner is at or behind the lens.</summary>
-    private static (float Full, float Clipped) Extent(Vector3 cam, Vector3 look, in SightKart k, float fovDeg)
+    /// <summary>
+    /// The angles a follow lens tries, in this order, when a hill or a landmark hides its subject (Rally's clear view): a turn round the kart from the rig's
+    /// own bearing (degrees, about the vertical), the elevation over the subject's middle (degrees, never over the limit) and the distance as a
+    /// factor of the rig's own: low and three-quarter angles at the rig's distance first, then moderately raised cranes, then longer lenses from further
+    /// back. Never a lift straight up from the rig's pose (that looked down on the roof from 60 to 70 degrees).
+    /// </summary>
+    public static readonly (float Yaw, float ElevDeg, float Dist)[] ClearViewAngles =
+    [
+        (0, 24, 1f), (22, 16, 1f), (-22, 16, 1f), (22, 26, 1.15f), (-22, 26, 1.15f), (45, 18, 1.1f), (-45, 18, 1.1f), (0, 32, 1.5f),
+        (45, 30, 1.35f), (-45, 30, 1.35f), (70, 22, 1.2f), (-70, 22, 1.2f), (100, 18, 1.1f), (-100, 18, 1.1f), (0, 20, 2.4f), (0, 36, 2.2f),
+        (70, 34, 1.8f), (-70, 34, 1.8f), (140, 22, 1.1f), (-140, 22, 1.1f),
+    ];
+
+    /// <summary>Where clear-view candidate <paramref name="i"/> puts the lens for a rig at <paramref name="basePos"/> filming <paramref name="aim"/> (the
+    /// rig's distance, at least 6 m and at most 20 m, times the candidate's factor).</summary>
+    public static Vector3 ClearViewSpot(Vector3 aim, Vector3 basePos, int i)
     {
+        var (yaw, el, df) = ClearViewAngles[i];
+        var rel = basePos - aim;
+        var h = new Vector3(rel.X, 0, rel.Z);
+        h = h.LengthSquared() < 1e-4f ? Vector3.UnitZ : Vector3.Normalize(h);
+        float a = Deg(yaw), c = MathF.Cos(a), s = MathF.Sin(a);
+        var dir = new Vector3(h.X * c + h.Z * s, 0, -h.X * s + h.Z * c);       // turned about the vertical (as Godot's Rotated(Up, a))
+        float r = Math.Clamp(rel.Length(), 6f, 20f) * df, e = Deg(el);
+        return aim + (dir * MathF.Cos(e) + Vector3.UnitY * MathF.Sin(e)) * r;
+    }
+
+    /// <summary>The kart's corners in a lens at <paramref name="cam"/> aimed at <paramref name="look"/>: the bounds of their screen coordinates in units of the
+    /// tangent of the angle off the lens axis (independent of the field of view). False when a corner is at or behind the lens.</summary>
+    private static bool Bounds(Vector3 cam, Vector3 look, in SightKart k, out float xLo, out float xHi, out float yLo, out float yHi)
+    {
+        xLo = yLo = float.MaxValue; xHi = yHi = float.MinValue;
         var f = look - cam;
-        if (f.LengthSquared() < 1e-6f) return (float.PositiveInfinity, float.PositiveInfinity);
+        if (f.LengthSquared() < 1e-6f) return false;
         f = Vector3.Normalize(f);
         var r = Vector3.Cross(f, Vector3.UnitY);
         r = r.LengthSquared() < 1e-6f ? Vector3.UnitX : Vector3.Normalize(r);
         var u = Vector3.Cross(r, f);
-        float lo = float.MaxValue, hi = float.MinValue;
         for (int i = 0; i < 8; i++)
         {
             var c = k.Pos + k.Right * ((i & 1) == 0 ? -k.HalfWidth : k.HalfWidth) + new Vector3(0, (i & 2) == 0 ? 0f : k.Height, 0) + k.Fwd * ((i & 4) == 0 ? -k.HalfLength : k.HalfLength);
             var d = c - cam;
             float z = Vector3.Dot(d, f);
-            if (z < 0.05f) return (float.PositiveInfinity, float.PositiveInfinity);
-            float y = Vector3.Dot(d, u) / z;
-            lo = MathF.Min(lo, y); hi = MathF.Max(hi, y);
+            if (z < 0.05f) return false;
+            float x = Vector3.Dot(d, r) / z, y = Vector3.Dot(d, u) / z;
+            xLo = MathF.Min(xLo, x); xHi = MathF.Max(xHi, x); yLo = MathF.Min(yLo, y); yHi = MathF.Max(yHi, y);
         }
-        float t = MathF.Tan(Deg(fovDeg) * 0.5f);
-        return (hi - lo, Math.Clamp(hi, -t, t) - Math.Clamp(lo, -t, t));
+        return true;
     }
 
     /// <summary>The share of the frame height (0..1) the kart's box fills in a lens at <paramref name="cam"/> aimed at <paramref name="look"/> with a vertical
     /// field of view of <paramref name="fovDeg"/> (the part inside the frame; 1 when the lens is inside or right against the kart).</summary>
     public static float Fill(Vector3 cam, Vector3 look, float fovDeg, in SightKart k)
     {
-        var (full, clipped) = Extent(cam, look, k, fovDeg);
-        if (!float.IsFinite(full)) return 1f;
-        return Math.Clamp(clipped / (2f * MathF.Tan(Deg(fovDeg) * 0.5f)), 0f, 1f);
+        if (!Bounds(cam, look, k, out _, out _, out float lo, out float hi)) return 1f;
+        float t = MathF.Tan(Deg(fovDeg) * 0.5f);
+        return Math.Clamp((Math.Clamp(hi, -t, t) - Math.Clamp(lo, -t, t)) / (2f * t), 0f, 1f);
     }
 
-    /// <summary>The narrowest vertical field of view (degrees) at which the kart fills at most <paramref name="maxFill"/> of the frame height (at most
-    /// <paramref name="maxFov"/>).</summary>
-    public static float MinFov(Vector3 cam, Vector3 look, in SightKart k, float maxFill = MaxFill, float maxFov = 100f)
+    /// <summary>True when every corner of the kart is inside a frame of <paramref name="fovDeg"/> (vertical) and <paramref name="aspect"/> (width over height).</summary>
+    public static bool WholeInFrame(Vector3 cam, Vector3 look, float fovDeg, in SightKart k, float aspect = 16f / 9f)
     {
-        var (full, _) = Extent(cam, look, k, 60f);
-        if (!float.IsFinite(full)) return maxFov;
-        return MathF.Min(maxFov, ToDeg(2f * MathF.Atan(full / (2f * maxFill))));
+        if (!Bounds(cam, look, k, out float xLo, out float xHi, out float yLo, out float yHi)) return false;
+        float t = MathF.Tan(Deg(fovDeg) * 0.5f);
+        return yLo >= -t && yHi <= t && xLo >= -t * aspect && xHi <= t * aspect;
+    }
+
+    /// <summary>
+    /// The narrowest vertical field of view (degrees, at most <paramref name="maxFov"/>) at which the kart fills at most <paramref name="maxFill"/> of the frame
+    /// height and its whole box is inside the middle <paramref name="frameShare"/> of the frame (<paramref name="aspect"/> width over height). 0 (no limit)
+    /// when a corner is behind the lens: no field of view brings it in (<see cref="KeepDistance"/> keeps the lens off the kart).
+    /// </summary>
+    public static float MinFov(Vector3 cam, Vector3 look, in SightKart k, float maxFill = MaxFill, float aspect = 16f / 9f, float frameShare = 0.94f, float maxFov = 90f)
+    {
+        if (!Bounds(cam, look, k, out float xLo, out float xHi, out float yLo, out float yHi)) return 0f;
+        float fill = (yHi - yLo) / (2f * maxFill);
+        float frame = MathF.Max(MathF.Max(-yLo, yHi), MathF.Max(-xLo, xHi) / aspect) / frameShare;
+        return MathF.Min(maxFov, ToDeg(2f * MathF.Atan(MathF.Max(fill, frame))));
+    }
+
+    /// <summary>The nearest a lens may be to the middle of its subject kart on a follow or chase shot (m).</summary>
+    public const float MinDistance = 5f;
+
+    /// <summary>Pushes a lens nearer than <paramref name="min"/> to <paramref name="aim"/> (the kart's middle) out to that distance, on its own bearing (or
+    /// <paramref name="away"/> when straight over it) and at its own elevation, kept between 5 degrees and the limit; the caller's floor last.</summary>
+    public static Vector3 KeepDistance(Vector3 cam, Vector3 aim, float min = MinDistance, Func<Vector3, Vector3>? floor = null, Vector3? away = null)
+    {
+        var d = cam - aim;
+        float l = d.Length();
+        if (l >= min) return cam;
+        float hl = MathF.Sqrt(d.X * d.X + d.Z * d.Z);
+        Vector3 dir;
+        if (hl > 0.05f) dir = new Vector3(d.X / hl, 0, d.Z / hl);
+        else if (away is { } a && a.X * a.X + a.Z * a.Z > 1e-4f) dir = Vector3.Normalize(new Vector3(a.X, 0, a.Z));
+        else dir = Vector3.UnitZ;
+        float e = Math.Clamp(MathF.Atan2(d.Y, hl), Deg(5f), Deg(MaxElevationDeg - 0.5f));
+        var p = aim + (dir * MathF.Cos(e) + Vector3.UnitY * MathF.Sin(e)) * min;
+        return floor is null ? p : floor(p);
     }
 }

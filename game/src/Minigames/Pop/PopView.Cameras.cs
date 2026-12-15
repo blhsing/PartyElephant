@@ -363,6 +363,7 @@ public partial class PopView
         var slk = started ? SlSubject(hasSubject, wide, statKind, hlNow, subject) : null;
         _slLiveKart = slk?.Id ?? -1;
         if (slk is not null && !ReplayShown) ShotLimitSample(statKind, _cam, slk.Pos, slk.Yaw, true);
+        else if (started && !ReplayShown) ShotLimitWide(statKind);
         if (AirCheck.On && !ReplayShown && Find(_dbgTarget) is { } airK) _airCheck.Sample("live", statKind, airK.Id, airK.Pos, airK.State == 2, _scene.HeightAt(airK.Pos.X, airK.Pos.Z), _cam, Hud2D.Size, Age);
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
         if (ReplayShown) _cutWhy.Clear(); else JitterSample(statKind, dt, cut || !_placedBefore);
