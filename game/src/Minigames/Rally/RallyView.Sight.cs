@@ -62,7 +62,20 @@ public partial class RallyView
     /// ramps), falling off one metre per metre beyond the road's edge so the floor has no step. A road deck more than 3 m over a lens that is itself over the
     /// terrain (a bridge above, the lens on the ground below) does not count. Negative infinity when no road is near.
     /// </summary>
+    /// <remarks>A lift over a lower road can leave the lens under 3 m of an upper deck, which then counts: the floor is re-taken from the lifted height.</remarks>
     private float RoadFloor(Vector3 p, float margin = LensClear)
+    {
+        float need = RoadFloorOnce(p, margin);
+        for (int i = 0; i < 3 && float.IsFinite(need); i++)
+        {
+            float more = RoadFloorOnce(new Vector3(p.X, need, p.Z), margin);
+            if (!(more > need)) break;
+            need = more;
+        }
+        return need;
+    }
+
+    private float RoadFloorOnce(Vector3 p, float margin)
     {
         if (_model is null || _scene is null) return float.NegativeInfinity;
         Span<float> g = stackalloc float[8], fl = stackalloc float[8];
