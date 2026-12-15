@@ -62,7 +62,7 @@ public partial class JinglePop
     // ---------------- picking up ----------------
 
     /// <summary>An item box comes back this long after it is taken (3 s).</summary>
-    public const int BoxRespawnTicks = 3 * Hz;
+    public const int BoxRespawnTicks = 2 * Hz;   // a taken box is back after 2 s
 
     /// <summary>Charges an item comes with.</summary>
     public static int ItemCharges(int item) => item is PopItems.TripleCocoa or PopItems.TripleSnowball or PopItems.SnowCannon ? 3 : 1;

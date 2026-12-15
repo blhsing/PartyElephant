@@ -18,6 +18,7 @@ import { onGraphicsChange } from './gpucaps.js';
 import { TouchSteer, packButtons, BTN } from './rallydrive.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
 import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, radarAlive, ITEM_IDS, meStatus, rivalState, slotButtons, popTalent } from './popdrive.js';
+import { PopScreenFx } from './popfx.js';
 
 const DATA = (id) => new URL('../data/pop/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -225,6 +226,21 @@ export function makePop(mg, helpers = {}) {
     if (me.tc > prev.tc + 20 && prev.tc <= 0.1) vibrate('dash', 0.8);          // the talent was used (the cooldown restarted)
     if (me.gh === 0 && prev.gh > 0 && me.s <= 2 && me.iv > 0) vibrate('land', 0.5);
   }
+  // the items and talents landing on the own kart, on screen (popfx.js: soot over the picture, a pink hug glow, a red hit vignette...) and in the hand
+  const screenFx = new PopScreenFx();
+  let screenFxAt = 0;
+  function cueFeedback(me, prev, now) {
+    for (const e of screenFx.feed(me, prev, now)) {
+      switch (e) {
+        case 'soot': vibrate('bump', 0.6); play('hit', 0.35); break;
+        case 'love': vibrate('tick', 0.6); break;
+        case 'towed': vibrate('hit', 0.7); play('tap', 0.6); break;
+        case 'shieldBreak': vibrate('bump', 0.8); play('hit', 0.45); break;
+        case 'shieldOn': case 'mirrorOn': case 'hollyOn': play('ready', 0.4); break;
+        default: break;
+      }
+    }
+  }
 
   // ------------------------------------------------------------ the controller the page calls
   const ctl = {
@@ -247,6 +263,7 @@ export function makePop(mg, helpers = {}) {
       st.predictor.onServer(v.me, v.k, now);
       if (st.santa.feed(v.sa, v.k)) { st.santaAt = now; play('go', 0.7); }
       haptics(v.me, st.prev);
+      cueFeedback(v.me, st.prev, now);
       st.prev = v.me;
     },
     stats() {
@@ -438,9 +455,12 @@ export function makePop(mg, helpers = {}) {
     if (!Wd) return;
     const dpr = lands.overScale();
     octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, Wd, Hd);
+    // the cues of what hit the own kart go under the tags (soot darkens the picture, the labels stay readable)
+    screenFx.draw(octx, Wd, Hd, now, Math.min(0.1, Math.max(0, (now - screenFxAt) / 1000))); screenFxAt = now;
     const pr = st.predictor, k = pr && pr.kart;
     if (st.renderer && st.renderer.kind === 'webgl') {
-      // the name alone (host setting labelStyle 'name', the default; farthest drawn first, so the nearest is on top) or the slot marker
+      // badge + name (host setting labelStyle 'name', the default; farthest drawn first, so the nearest is on top) or the slot marker alone.
+      // As on the TV, Pop tags always carry the badge: it is how a kart is found on the TV's radar.
       const names = nameOnlyLabels();
       const tags = names ? [...st.renderer.tags].sort((a, b) => b.dist - a.dist) : st.renderer.tags;
       for (const tg of tags) {
@@ -449,9 +469,12 @@ export function makePop(mg, helpers = {}) {
         if (names) {
           const p = playerById(tg.id === -1 ? S.playerId : tg.id);
           if (!p) continue;
-          const px = (tg.own ? 15 : Math.max(11, 14 * tg.scale)) * dpr;
-          drawNameLabel(octx, x, y, p.name, slot, px, tg.own ? 0.95 : 0.9);
-          s = px * 1.5; octx.globalAlpha = tg.own ? 0.95 : 0.9;
+          const px = (tg.own ? 15 : Math.max(11, 14 * tg.scale)) * dpr, bs = px * 1.95, al = tg.own ? 0.95 : 0.9;
+          const w = drawNameLabel(octx, x + bs * 0.4, y, p.name, slot, px, al);   // the pair is centred on the kart: the badge sits on the pill's rounded left end
+          const im = markerImg(slot);
+          octx.globalAlpha = al;
+          if (w && im.complete && im.naturalWidth) octx.drawImage(im, x + bs * 0.4 - w / 2 - bs * 0.8, y - px * 0.75 - bs / 2, bs, bs);
+          s = Math.max(px * 1.5, px * 0.75 + bs / 2);
         } else {
           // badge mode: a rival's badge doubles as its life meter (a dial over its balloons of the start 3, as the TV's folded tags)
           const dial = !tg.own && tg.b != null, im = dial ? slotMarkerImage(slot, Math.min(3, Math.max(0, tg.b | 0)) / 3) : markerImg(slot);

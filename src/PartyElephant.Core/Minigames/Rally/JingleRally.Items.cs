@@ -77,7 +77,7 @@ public partial class JingleRally
 {
     // ---------------- tuning ----------------
     public const int RouletteTicks = 60;
-    public const int BoxRespawnTicks = 2 * Hz;
+    public const int BoxRespawnTicks = 1 * Hz;   // a taken box is back after 1 s (the user's call: rows refill fast enough for the pack behind)
     public const float BoxPickRadius = 1.9f;
     /// <summary>Blinking invulnerability after an item hit, on top of the hit itself.</summary>
     public const int InvulnTicks = 75;
