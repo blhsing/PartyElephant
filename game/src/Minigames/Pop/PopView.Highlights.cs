@@ -425,7 +425,7 @@ public partial class PopView
         var sub = ToHlKart(sa.Value with { Y = holdY });
         HlKart? other = so is { } os ? ToHlKart(os with { Y = _repHoldO.Step(os.Id, os.Y, os.S == 2, float.NaN, dt) }) : null;
         var rin = new RigIn(seg.Rig, _rd.SegmentReal, sub, other, ev.Pos, new SNum.Vector3(_repFwd0.X, _repFwd0.Y, _repFwd0.Z), seg.Side, null,
-            ev.Pos, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sa.Value.X, sa.Value.Z), HlTable.CloseUp(ev.Kind));
+            ev.Pos, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sa.Value.X, sa.Value.Z), HlTable.CloseUp(ev.Kind), HlTable.MediumUp(ev.Kind));
         var pose2 = _repRigs.Compute(rin, dt);
         _repSy = !_rcPlaced ? holdY : _repSy + (holdY - _repSy) * (NoStab ? 1f : (1f - MathF.Exp(-(float)dt * 3.2f)));
         var subjPt = new Vector3(sa.Value.X, _repSy + 1.2f, sa.Value.Z);
@@ -581,7 +581,7 @@ public partial class PopView
         var shotOnAir = _hl.Current ?? (_hlLastShot is { } ls && _hl.Now - ls.End < 1.4 ? ls : null);
         if (_ov is null || shotOnAir is not { } s || !_hlField.TryGetValue(s.Subject, out var sub)) { _hlRigs.Reset(); return false; }
         HlKart? other = s.Other >= 0 && _hlField.TryGetValue(s.Other, out var o) ? o : null;
-        var rin = new RigIn(s.Rig, Math.Min(_hl.Now, s.End) - s.Start, sub, other, s.Anchor, s.Fwd0, s.Side, s.Rail?.Pos, s.Anchor, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sub.Pos.X, sub.Pos.Z), HlTable.CloseUp(s.Cause.Kind));
+        var rin = new RigIn(s.Rig, Math.Min(_hl.Now, s.End) - s.Start, sub, other, s.Anchor, s.Fwd0, s.Side, s.Rail?.Pos, s.Anchor, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sub.Pos.X, sub.Pos.Z), HlTable.CloseUp(s.Cause.Kind), HlTable.MediumUp(s.Cause.Kind));
         var pose = _hlRigs.Compute(rin, dt);
         pos = new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z);
         look = new Vector3(pose.Look.X, pose.Look.Y, pose.Look.Z);
@@ -607,7 +607,7 @@ public partial class PopView
         else if (_hl.Pip is { } p && _hlField.TryGetValue(p.Subject, out var sub))
         {
             HlKart? other = p.Other >= 0 && _hlField.TryGetValue(p.Other, out var o) ? o : null;
-            var rin = new RigIn(p.Rig, _hl.Now - p.Start, sub, other, p.Anchor, p.Fwd0, p.Side, p.Rail?.Pos, p.Anchor, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sub.Pos.X, sub.Pos.Z), HlTable.CloseUp(p.Cause.Kind));
+            var rin = new RigIn(p.Rig, _hl.Now - p.Start, sub, other, p.Anchor, p.Fwd0, p.Side, p.Rail?.Pos, p.Anchor, new SNum.Vector3(0, 0, -1), 8, _scene.HeightAt(sub.Pos.X, sub.Pos.Z), HlTable.CloseUp(p.Cause.Kind), HlTable.MediumUp(p.Cause.Kind));
             var pose = _pipRigs.Compute(rin, dt);
             var cp = ClearCamera(new Vector3(pose.Pos.X, pose.Pos.Y, pose.Pos.Z), new Vector3(sub.Pos.X, sub.Pos.Y + 1.2f, sub.Pos.Z));
             var subPos = new Vector3(sub.Pos.X, sub.Pos.Y, sub.Pos.Z);
