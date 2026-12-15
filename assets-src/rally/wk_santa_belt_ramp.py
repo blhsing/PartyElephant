@@ -9,8 +9,9 @@ ASSET = "wk_santa_belt_ramp"
 BUDGET = 13200
 MANIFEST = {
     "size": [19.63, 17.16, 123], "attach": k.ANCHOR, "animated": {},
-    "notes": "Replaces 16 m road u83..91. Top begins at +4, reaches +15 at u87, lip +19.454 at u88. "
-             "Void Y=0..13 (u88..89), landing +15. Gold and stitches are surface inlays."
+    "notes": "Heights on the first layout (wkkit_santa.road; the game drapes the deck onto the sim ground, SantaBeltDrape). Plan re-laid "
+             "onto the current road (wkkit_santa.relay): the worn centre spans the road edge to edge, the welt rises just outside each edge. "
+             "Void Y=0..13 (u95..96). Gold and stitches are surface inlays."
 }
 c.define("NickBridle", "5C3225", .58, coat=.19)
 c.define("NickWornLeather", "B26635", .51, coat=.23)
@@ -18,6 +19,9 @@ c.define("NickLeatherRib", "99522F", .61, coat=.14)
 
 
 c.define("NickCreamLinen","FFEDBE",.66,coat=.09)
+
+# Plan re-layout only (heights stay on wkkit_santa.road: SantaBeltDrape maps them onto the sim ground at load).
+PAD = .05
 
 
 def applique(m, poly, mat, lift=.024):
@@ -139,7 +143,10 @@ def buckle(m, edge, sign):
                                   (3.58,.011,.869,.016),(4.28,.010,.708,.016),
                                   (4.74,.008,.356,.014),(4.81,.005,.184,.01))],
                 "Tinsel")
-        m.cyl((x,far,k.road(far)+.012),.268,.016,"Brass",n=8,rim=.006)
+        start = len(m.verts)
+        m.cyl((x,far,.012),.268,.016,"Brass",n=8,rim=.006)
+        # the pivot cap follows the grade (flat, it stood 10 cm proud on the steep lip)
+        m.verts[start:] = [(u, t, k.road(t)+h) for u, t, h in m.verts[start:]]
     for s in (-1, 1):
         for i in range(3):
             y = edge+sign*(1.25+2*i)
@@ -176,11 +183,14 @@ def build():
     m = Mesh()
     deck(m, -78, 0)
     deck(m, 13, 45)
+    k.relay(m, PAD, heights=False)
     m.emit("CantedLeatherAndCandy", root)
     m = Mesh()
     buckle(m, 0, -1)
     buckle(m, 13, 1)
+    k.relay(m, PAD, heights=False)
     m.emit("SplitGiltBuckle", root)
     m = Mesh()
     edge_lamps(m)
+    k.relay(m, PAD, heights=False)
     m.emit("BrassVergeLamps",root)

@@ -99,6 +99,7 @@ public sealed partial class RallyTrackScene
         PlantTunnelTrees();
         foreach (var (zc, zr) in _zones) { Occluders.Add((zc, zr, 14f)); HardOccluders.Add((zc, zr, 14f)); }
         double t2 = Log.Now;
+        AddCritterZones();
         BuildDressing();
         double t3 = Log.Now;
         BuildElementViews();

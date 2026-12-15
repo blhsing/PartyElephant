@@ -90,6 +90,7 @@ public static class RallyTiming
                         t += full ? cost : skilled ? 0.1f * cost + 0.1f : 0.7f * cost; break;
                     }
                 case RallyElementKind.BoostRing: t -= 0.3f * e.Strength * e.Seconds * 0.25f; break;
+                default: t += RallyCritters.ExpectedCost(e, skilled); break;
             }
         }
         foreach (var z in m.Data.SurfaceZones)
@@ -293,6 +294,9 @@ public static partial class RallyTrackValidator
                     if (dir != -1f && dir != 0f && dir != 1f) err($"{at}.values.dir: {dir} must be 1 (along the road), -1 (against) or 0 (both)");
                     break;
                 }
+            default:
+                if (RallyCritters.IsCritter(kind)) RallyCritters.ValidateValues(kind, el, at, err);
+                break;
         }
     }
 
@@ -721,6 +725,7 @@ public static partial class RallyTrackValidator
             }
             if (e.Kind == RallyElementKind.Conveyor && MathF.Abs(e.Speed) > 12f && e.S1 - e.S0 > 40f) err($"{at}: a belt faster than 12 m/s may not be longer than 40 m");
             if (e.Kind is RallyElementKind.BoostStrip or RallyElementKind.SlowStrip) ValidateStrip(t, p, e, at, err);
+            if (e.Critter is not null) RallyCritters.ValidateBaked(t, p, e, at, err);
         }
     }
 }

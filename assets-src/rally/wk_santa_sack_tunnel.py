@@ -9,13 +9,17 @@ ASSET = "wk_santa_sack_tunnel"
 BUDGET = 14400
 MANIFEST = {
     "size": [30.84, 20.15, 32.36], "attach": k.ANCHOR, "animated": {},
-    "notes": "Mouth at u83 (Y=-78), exit Y=-55. Opening 14 wide and 7 high above the ramp. "
-             "Sack is scenic, the Santa section in data has no ceiling."
+    "notes": "Mouth Y=-78 (u89.1), exit Y=-55 (u90.7). Modelled on the first layout (wkkit_santa.road) and re-laid onto the current "
+             "road by wkkit_santa.relay: bore walls 1.7 m outside each road edge, lining 9.5 m over the road (section ceiling 9 m)."
 }
 c.define("NickVelvet", "AD0C37", .87, coat=0)
 c.define("NickHessian", "B8723F", .95, coat=0)
 c.define("NickLining", "541930", .86, coat=0)
 c.define("NickFeltBear", "D78A4E", .95, coat=0)
+
+# Re-layout onto the current road: bore and lights clear of the road edges, the lining over the sack section's 9 m ceiling.
+PAD = .5
+STRETCH = 9.5/7.36
 
 
 def body(root):
@@ -118,6 +122,7 @@ def body(root):
             floor = k.road(y)+7.44
             if z < floor+.4:
                 m.verts[i] = x,y,floor+.4/(1+(floor+.4-z)*2.5)
+    k.relay(m, PAD, STRETCH)
     m.emit("GatheredVelvet", root)
 
 
@@ -141,6 +146,7 @@ def trim(root):
         z = k.road(y)+7.27
         m.box((0, y, z), (13.98, .47, .255), "Brass", .074)
         k.lights(m, [(i*1.28, y, z-.058) for i in range(-5, 6)], .16, phase=j)
+    k.relay(m, PAD, STRETCH)
     m.emit("LanternsAndFairyCanopy", root)
 
 
@@ -207,6 +213,7 @@ def toys(root):
                for i,(u,v) in enumerate(c.circle(12))]
         for i,p in enumerate(pts):
             m.rod(p,pts[i-1],.068,"NickLinenCord",4)
+    k.relay(m, PAD, heights=False)          # standing on the ground beside the road
     m.emit("TeddyAndParcels", root)
 
 

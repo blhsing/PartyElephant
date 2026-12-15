@@ -135,7 +135,7 @@ static double ForcedLap(RallyTrack track, BotSkill skill, IReadOnlySet<string> r
 
 static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSkill skill, int laps, int seed, IReadOnlySet<string>? force)
 {
-    var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, Mirrored = mirror, FinishCountdownSeconds = 150f }, DebugForceRoutes = force };
+    var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, Mirrored = mirror, FinishCountdownSeconds = 150f, Items = Environment.GetEnvironmentVariable("RALLY_ITEMS") != "0", NoTalents = Environment.GetEnvironmentVariable("RALLY_TALENTS") == "0" }, DebugForceRoutes = force };
     var players = Enumerable.Range(0, n).Select(i => new MinigamePlayer(100 + i * 3, i, $"Bot{i}", $"av{i}", true)).ToList();
     var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(seed * 31 + p.PlayerId));
     g.Start(players, seed, false);
@@ -145,7 +145,7 @@ static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSk
     var lastLaps = new int[n]; var lastLapTick = new int[n];
     var lastProg = Enumerable.Repeat(-1e6f, n).ToArray(); var stallStart = new int[n]; var stallAt = new float[n];
     var stalls = new List<(int Kart, float Sec, float At, string Cause)>();
-    var falls = new List<(int Kart, float At, string Route)>(); int crashes = 0, hits = 0, jumps = 0, tricks = 0, pads = 0, rings = 0, roofs = 0;
+    var falls = new List<(int Kart, float At, string Route)>(); int crashes = 0, hits = 0, critHits = 0, dodges = 0, jumps = 0, tricks = 0, pads = 0, rings = 0, roofs = 0;
     var routeEnter = new int[Math.Max(1, g.Pieces.Count)];
     var seen = new HashSet<(int, string, int)>();
     var perRouteLap = new Dictionary<string, List<double>>();
@@ -181,6 +181,8 @@ static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSk
                 case "fell": { var fk = g.GetKart(e.P); falls.Add((e.P, Loc(e.P), fk.Route)); if (Environment.GetEnvironmentVariable("RALLY_TRACE") != null) Console.WriteLine($"  fell: kart {e.P} t={tick / 60.0:F1}s at ({fk.X:F1},{fk.Y:F1},{fk.Z:F1}) v={fk.Speed:F1} prog={fk.Progress:F0} lap={fk.LapsDone} state={fk.State} route=\"{fk.Route}\" D={fk.Lateral:F1}"); break; }
                 case "jump": if ((e.V ?? 0) > 0.3f) jumps++; break;
                 case "hit": hits++; break;
+                case "hazard": critHits++; break;
+                case "dodge": dodges++; break;
                 case "trick": tricks++; break;
                 case "pad": pads++; break;
                 case "ring": rings++; break;
@@ -206,7 +208,7 @@ static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSk
     var big = stalls.Where(s => s.Sec >= 2f).OrderByDescending(s => s.Sec).Take(6).ToList();
     sb.AppendLine($"  stalls >=1 s: {stalls.Count} (worst {stalls.Select(s => s.Sec).DefaultIfEmpty(0).Max():F1} s); >=2 s: " + (big.Count == 0 ? "none" : string.Join("; ", big.Select(s => $"{s.Sec:F1}s at {s.At:F0} m [{s.Cause}] kart {s.Kart}"))));
     int lapsRun = Math.Max(1, all.Sum(x => x.Count));
-    sb.AppendLine($"  crashes {crashes}, falls {falls.Count} ({(double)falls.Count / lapsRun:F2}/kart-lap), hits {hits}, jumps landed {jumps}, tricks {tricks}, pads {pads}, rings {rings}, roof bumps {roofs}");
+    sb.AppendLine($"  crashes {crashes}, falls {falls.Count} ({(double)falls.Count / lapsRun:F2}/kart-lap), hits {hits}, critter hits {critHits}, dodges {dodges}, jumps landed {jumps}, tricks {tricks}, pads {pads}, rings {rings}, roof bumps {roofs}");
     if (falls.Count > 0) sb.AppendLine("  falls at (m from line): " + string.Join(" ", falls.GroupBy(f => ((int)(f.At / 40f) * 40, f.Route)).OrderBy(x => x.Key.Item1).Select(x => $"{x.Key.Item1}{(x.Key.Item2 == "" ? "" : "/" + x.Key.Item2)}:{x.Count()}")));
     if (routeEnter.Length > 1) sb.AppendLine("  shortcut entries: " + string.Join(", ", g.Pieces.Skip(1).Select((p, i) => $"{p.RouteId} x{routeEnter[i + 1]}" + (perRouteLap.TryGetValue(p.RouteId, out var lst) && lst.Count > 0 ? $" (median {lst.OrderBy(x => x).ElementAt(lst.Count / 2):F1} s)" : ""))));
 }

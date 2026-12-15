@@ -15,6 +15,7 @@ public partial class JingleRally
         var cur = k.M;
         var tpc = cur.Project(k.X, k.Z, k.Seg);
         float sMaster = cur.MasterS(tpc.S);
+        if (MathF.Abs(tpc.D) > tpc.Half && OntoHigherPiece(i, k, cur, tpc)) return;
         if (cur == _m)
         {
             for (int r = 1; r < _pieces.Length; r++)
@@ -36,6 +37,26 @@ public partial class JingleRally
         }
     }
 
+    /// <summary>A kart on the verge of its piece that is on another piece's road lying a little higher (a shortcut beside the main road, past the
+    /// mouth, overlapping its verge) drives on that road: it switches piece instead of sinking under the other road's deck. Only a road within a
+    /// step above it counts, so a bridge overhead or a road below never pulls it.</summary>
+    private bool OntoHigherPiece(int i, Kart k, RallyTrackModel cur, in TrackPos tpc)
+    {
+        if (!cur.HasGroundAt(tpc, _t)) return false;
+        float gc = cur.GroundHeight(tpc);
+        foreach (var p in _pieces)
+        {
+            if (p == cur) continue;
+            var tpo = p.Project(k.X, k.Z, -1, k.Y);
+            if (MathF.Abs(tpo.D) > tpo.Half || tpo.Dist > p.MaxVerge || !p.HasGroundAt(tpo, _t)) continue;
+            float g = p.GroundHeight(tpo);
+            if (g <= gc + 0.03f || g > k.Y + StepUp) continue;
+            SwitchPiece(i, k, p, tpo, false);
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>Switch to <paramref name="other"/> when the kart is clearly on its road rather than on the road it is projected on.</summary>
     private bool Consider(int i, Kart k, in TrackPos tpc, RallyTrackModel other)
     {
@@ -43,8 +64,16 @@ public partial class JingleRally
         if (MathF.Abs(tpo.D) > tpo.Half || !other.HasGroundAt(tpo, _t)) return false;
         if (MathF.Abs(other.GroundHeight(tpo) - k.Y) > StepUp) return false;     // a step too tall to drive onto: stay on this road
         float nCur = MathF.Abs(tpc.D) / MathF.Max(tpc.Half, 0.1f), nOther = MathF.Abs(tpo.D) / MathF.Max(tpo.Half, 0.1f);
-        if (nCur > 1f || nOther + 0.25f < nCur) { SwitchPiece(i, k, other, tpo, false); return true; }
-        return false;
+        if (!(nCur > 1f || nOther + 0.25f < nCur)) return false;
+        // in a shortcut's entry mouth the two decks can lie level side by side (Silver Veil): a kart still heading along the shortcut stays on it
+        // until it really leaves its road, so a slide toward the main road does not hand it to the main road's line (into the falls' headwall)
+        if (k.M != _m && other == _m && tpc.S <= RallyTrackModel.MouthLength && nCur <= 1f)
+        {
+            float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
+            if (fx * tpc.Tx + fz * tpc.Tz > fx * tpo.Tx + fz * tpo.Tz) return false;
+        }
+        SwitchPiece(i, k, other, tpo, false);
+        return true;
     }
 
     // ---------------- elements ----------------
@@ -128,6 +157,9 @@ public partial class JingleRally
                     break;
                 case RallyElementKind.GiftBox:
                     if (_giftReady[e.Index] <= TickNo && above < 1.8f && e.InCircle(k.X, k.Z, e.Radius + KartRadius * 0.6f)) OpenGift(i, k, e);
+                    break;
+                default:
+                    if (e.Critter is not null) CritterTouch(i, k, e, tp, above);      // JingleRally.Critters.cs
                     break;
             }
         }

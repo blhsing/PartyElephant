@@ -219,6 +219,8 @@ public class GameKartGroundContactTests(ITestOutputHelper output)
         var m = RallyTracks.Model(RallyTracks.Get(RallyTracks.DefaultId), mirror);
         var l = m.Data.Landmarks.First(x => x.Kind == "santa");
         var belt = GlbReader.Load(Rally("wk_santa_belt_ramp.glb"));
+        // the pieces are fitted to the road's plan, so the mirrored track places them mirrored (RallyLandmarks, RallyMirrorMesh)
+        if (mirror) foreach (var part in belt.Parts) for (int i = 0; i < part.Points.Length; i++) part.Points[i].X = -part.Points[i].X;
         var origin = new Vector3(l.X, l.Y, l.Z);
         float yaw = -l.Heading + MathF.PI;                                                    // RallyLandmarks: the Santa pieces' placement
         var place = Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(origin);

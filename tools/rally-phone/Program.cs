@@ -105,7 +105,34 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
                 var (ex, ez) = e.ArmEnd(t, 0);
                 return new { t, dd = e.DeckDown(t), to = e.TrapOpen(t), pc = e.PlatformCentre(t), pv = e.PlatformVelocity(t), ax = ex, az = ez, ball, bx, bz, ic, icf };
             }).ToArray();
-            elemProbes.Add(new { piece = p.PieceIndex, idx = e.Index, kind = e.Data.Kind, id = e.Data.Id, s0 = e.S0, s1 = e.S1, cx = e.CenterX, cy = e.CenterY, cz = e.CenterZ, heading = e.Heading, half = e.Half, reach = e.Reach, arms = e.Arms, mult = e.Mult, dir = e.Dir, latMin = e.LatMin, latMax = e.LatMax, at });
+            // critters (RallyCritters.cs): the beings, the bodies, the phase, the snow slide, the elf's present and the snowball at clocks over
+            // several cycles, for the JS port (web/play/js/rallycritters.js)
+            object? crit = null;
+            if (e.Critter is { } cr)
+            {
+                var bs = new CritterBeing[RallyCritters.BeingCount(cr)]; var bd = new CritterBody[RallyCritters.MaxBodies(cr)];
+                var times = new List<float>();
+                for (int q = 0; q < 48; q++) times.Add(0.137f + q * cr.Period * 0.0731f);                       // 3.5 periods in odd steps
+                crit = new
+                {
+                    ox = cr.Ox, oz = cr.Oz, half = cr.Half, wait = cr.Wait, side = cr.Side, period = cr.Period,
+                    at = times.Select(t =>
+                    {
+                        int nb = RallyCritters.Beings(cr, t, bs), nbd = RallyCritters.Bodies(cr, t, bd);
+                        int ph = RallyCritters.Phase(cr, t, out float into);
+                        int pr = RallyCritters.Present(cr, t, out float pl, out float pa, out float pf);
+                        bool sb = RallyCritters.Snowball(cr, t, out float sl, out float sa, out float sr);
+                        return new
+                        {
+                            t, ph, into, cov = RallyCritters.SnowCover(cr, t),
+                            be = bs.Take(nb).Select(b => new[] { b.X, b.Z, b.Heading, b.State, b.Gait, b.Lat, b.Along, b.Height }).ToArray(),
+                            bo = bd.Take(nbd).Select(b => new[] { b.X, b.Z, b.R, b.Bottom, b.Top, (float)b.Harm, b.Vx, b.Vz }).ToArray(),
+                            pr = new[] { pr, pl, pa, pf }, sb = sb ? new[] { sl, sa, sr } : null,
+                        };
+                    }).ToArray(),
+                };
+            }
+            elemProbes.Add(new { piece = p.PieceIndex, idx = e.Index, kind = e.Data.Kind, id = e.Data.Id, s0 = e.S0, s1 = e.S1, cx = e.CenterX, cy = e.CenterY, cz = e.CenterZ, heading = e.Heading, half = e.Half, reach = e.Reach, arms = e.Arms, mult = e.Mult, dir = e.Dir, latMin = e.LatMin, latMax = e.LatMax, at, crit });
         }
 
     List<float[]> rows;
@@ -113,6 +140,15 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     // a drift turns a centimetre of drift error into a different contact normal. The trunk hits have their own scenarios (trunk_*).
     bool noObs = false;
     object NoObs(object sc) { var n = JsonSerializer.SerializeToNode(sc)!; n["noObs"] = true; return n; }
+    // the exact start state of kart 100 (x, y, z, psi, vx, vy, vz, om; the view rows are rounded to 1 cm and 1 mrad): the port starts from it, so a
+    // contact decided by millimetres (a kart placed tangent to a trunk) is not decided by the rounding of the first row
+    var kField = typeof(JingleRally).GetField("_k", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+    float[] Raw(JingleRally g, int slot = 0)
+    {
+        var k = ((Array)kField.GetValue(g)!).GetValue(slot)!; var t = k.GetType();
+        return new[] { "X", "Y", "Z", "Psi", "Vx", "Vy", "Vz", "Om" }.Select(n => (float)t.GetField(n)!.GetValue(k)!).ToArray();
+    }
+    object WithX0(object sc, float[] x0) { var n = JsonSerializer.SerializeToNode(sc)!; n["x0"] = JsonSerializer.SerializeToNode(x0); return n; }
     float[] Row(RallyOwn m) => [m.X, m.Y, m.Z, m.H, m.Vx, m.Vy, m.Vz, m.Om, m.Gr, m.Dr, m.Bo, m.Sf, m.S, m.D, m.Rt, m.S_, m.Ce, m.St, m.Pt ?? 0f, m.Rl ?? 0f, m.Yk ?? 0f, m.Tb ?? 0];
     // the sim's `strip` events of kart 100 since the last call: [tick of the drive (1 = after the first tick), value]
     int lastEvT = -1;
@@ -129,6 +165,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
         g.DebugGhost(100, 0);
         g.DebugPlace(100, WrapRel(rel), d, speed, hOff);
+        var x0 = Raw(g);
         rows = new List<float[]>();
         int seq = 0; var inputs = new Dictionary<int, PlayerInput>();
         void Record() => rows.Add(Row(((RallyView)g.PhoneView(100, false)!).Me));
@@ -143,7 +180,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
                 if (seq % stride == 0) Record();
             }
         var rr = runs.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray();
-        return withEv ? new { name = nm, car, stride, runs = rr, rows, ev = evs } : new { name = nm, car, stride, runs = rr, rows };
+        return WithX0(withEv ? new { name = nm, car, stride, runs = rr, rows, ev = evs } : new { name = nm, car, stride, runs = rr, rows }, x0);
     }
 
     // ---- an autopilot drive: the inputs are decided from the sim's own view and recorded tick by tick; the JS port replays them ----
@@ -162,6 +199,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         g.Start([new MinigamePlayer(100, 0, "A", "av", false)], 4, true);
         g.DebugGhost(100, 0);
         place(g);
+        var x0 = Raw(g);
         // Santa's gifts on the road (ready from tick 0); the vector carries them in the wire form (SantaWire.G) for the JS port
         float[]? santa = null;
         if (gifts is not null)
@@ -199,8 +237,8 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             if (santa is not null) foreach (var ev in ((RallyFrame)g.Snapshot()).Ev) if (ev.K == "santaGift" && takenIds.Add((int)ev.V!.Value)) taken.Add([t + 1, ev.V!.Value]);
         }
         lastAutoRows = rr;
-        if (santa is not null) return new { name = nm, car, stride, runs, rows = rr, santa, santaTaken = taken };
-        return withEv ? new { name = nm, car, stride, runs, rows = rr, ev = evs } : new { name = nm, car, stride, runs, rows = rr };
+        if (santa is not null) return WithX0(new { name = nm, car, stride, runs, rows = rr, santa, santaTaken = taken }, x0);
+        return WithX0(withEv ? new { name = nm, car, stride, runs, rows = rr, ev = evs } : new { name = nm, car, stride, runs, rows = rr }, x0);
     }
     Action<JingleRally> OnRoad(float rel, float d, float speed) => g => g.DebugPlace(100, WrapRel(rel), d, speed);
     Action<JingleRally> OnRoute(string id, float s, float d, float speed) => g => g.DebugPlaceOnRoute(100, id, s, d, speed);
@@ -210,13 +248,25 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     object Duel(string nm, string car, (float Rel, float D, float Speed, float H) me, string rcar, (float Rel, float D, float Speed, float H) rv,
         (int Ticks, float Steer, int Btn)[] runs, (int Ticks, float Steer, int Btn)[] rruns)
     {
-        var g = new JingleRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car, [101] = rcar } } };
+        var g = new DuelRally { Options = new RallyOptions { Track = track, Cars = new Dictionary<int, string> { [100] = car, [101] = rcar } } };
         g.Start([new MinigamePlayer(100, 0, "A", "av", false), new MinigamePlayer(101, 1, "B", "bv", false)], 4, true);
         g.DebugGhost(100, 0); g.DebugGhost(101, 0);
         g.DebugPlace(100, WrapRel(me.Rel), me.D, me.Speed, me.H);
         g.DebugPlace(101, WrapRel(rv.Rel), rv.D, rv.Speed, rv.H);
-        var rw = new List<float[]>(); var rrw = new List<float[]>();
+        var x0 = Raw(g);
+        var rw = new List<float[]>(); var rrw = new List<float[]>(); var rx = new List<float[]>();
+        // rx: the rival's exact state as each substep's Collide meets it (two per tick, after both karts stepped, before the contact solve:
+        // x, y, z, psi, vx, vz, yaw rate incl. the contact yaw Yk). A light swipe is decided by millimetres of overlap: the rounded rows, or the
+        // rival's state after the tick (already pushed apart by the solve), would decide it differently
+        float[] RawRival()
+        {
+            var k = ((Array)kField.GetValue(g)!).GetValue(1)!; var t = k.GetType();
+            float F(string n) => (float)t.GetField(n)!.GetValue(k)!;
+            var b = (KartBody)t.GetField("B")!.GetValue(k)!;
+            return [F("X"), F("Y"), F("Z"), F("Psi"), F("Vx"), F("Vz"), F("Om") + b.Yk];
+        }
         void Record() { rw.Add(Row(((RallyView)g.PhoneView(100, false)!).Me)); rrw.Add(Row(((RallyView)g.PhoneView(101, false)!).Me)); }
+        g.BeforeCollide = _ => rx.Add(RawRival());
         Record();
         int seq = 0, T = Math.Max(runs.Sum(r => r.Ticks), rruns.Sum(r => r.Ticks));
         (int Ticks, float Steer, int Btn) At((int Ticks, float Steer, int Btn)[] rs, int t) { int c = 0; foreach (var r in rs) { c += r.Ticks; if (t < c) return r; } return (0, 0f, 0); }
@@ -226,7 +276,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             g.Tick(new Dictionary<int, PlayerInput> { [100] = new PlayerInput(0, 0, (Buttons)a.Btn, a.Steer, 0, 0, seq), [101] = new PlayerInput(0, 0, (Buttons)b.Btn, b.Steer, 0, 0, seq) });
             Record();
         }
-        return new { name = nm, car, rcar, runs = runs.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray(), rruns = rruns.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray(), rows = rw, rrows = rrw };
+        return new { name = nm, car, rcar, runs = runs.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray(), rruns = rruns.Select(r => new object[] { r.Ticks, r.Steer, r.Btn }).ToArray(), rows = rw, rrows = rrw, rx, x0 };
     }
 
     // ---- where to drive: the straightest stretch of plain road (no gap, zone, element, roof), for the scripted drives ----
@@ -374,7 +424,35 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             float aimD = !hazard || e.Kind == RallyElementKind.SnowballCannon ? 0f
                 : e.Kind is RallyElementKind.SpinBlade or RallyElementKind.SwingArm ? e.LatMid * MathF.Max(0f, e.Half - e.PostRadius - 1.8f) : e.LatMid * e.Half * 0.8f;
             scenarios.Add(Auto($"el_{grp.Key}{(c == 0 ? "" : "_" + c)}", "dasher", OnRoad(rel, aimD * 0.5f, 20), e.Kind == RallyElementKind.Icicle ? 250 : 330, aimD: aimD));
-            if (e.Kind is RallyElementKind.SnowballCannon or RallyElementKind.Icicle)
+            if (e.Critter is { } cr)
+            {
+                // critters: every start distance up to 80 m further back; the drives kept are from the middle of a run of hits (or of misses), so
+                // a graze (a few cm decide) is not one of them: the port must hit the same beings on the same tick
+                var runs = new List<(int Off, bool Hit, object Sc)>();
+                for (int off = 1; off <= 80; off++)
+                {
+                    var sc = Auto($"el_{grp.Key}{(c == 0 ? "" : "_" + c)}_o{off}", "gingersnap", OnRoad(StartBefore(e.S0, 45f + off), aimD * 0.5f, 20), 330, aimD: aimD);
+                    runs.Add((off, lastAutoDrops > 0, sc));
+                }
+                bool Steady(int i) => i >= 2 && i < runs.Count - 2 && Enumerable.Range(i - 2, 5).All(j => runs[j].Hit == runs[i].Hit);
+                int hitsKept = 0, missKept = 0, lastHit = -99, lastMiss = -99;
+                for (int i = 0; i < runs.Count; i++)
+                {
+                    if (!Steady(i)) continue;
+                    if (runs[i].Hit && hitsKept < 3 && i - lastHit > 4) { scenarios.Add(runs[i].Sc); hitsKept++; lastHit = i; }
+                    else if (!runs[i].Hit && missKept < 2 && i - lastMiss > 8) { scenarios.Add(runs[i].Sc); missKept++; lastMiss = i; }
+                }
+                Console.WriteLine($"{name}: {e.Data.Id} ({e.Data.Kind}) hits kept {hitsKept} of {runs.Count(r => r.Hit)}, misses kept {missKept}");
+                // the yeti's snow slide is a slow strip, not a hit: drives on its side of the road from further and further back, so they reach
+                // it while the snow lies, while it melts and after it has gone (every drive starts at clock 0)
+                if (cr.Kind == RallyElementKind.Yeti)
+                {
+                    float sd = cr.Side * e.Half * 0.6f;
+                    foreach (float back in new[] { 30f, 55f, 80f, 110f, 130f })
+                        scenarios.Add(Auto($"el_{grp.Key}{(c == 0 ? "" : "_" + c)}_snow{(int)back}", "dasher", OnRoad(StartBefore(e.S0, back), sd * 0.5f, 18), (int)((back + 40f) / 18f * 60f), aimD: sd, stride: 2));
+                }
+            }
+            else if (e.Kind is RallyElementKind.SnowballCannon or RallyElementKind.Icicle)
             {
                 // the timing decides: scan the start distance for drives that really get hit (and keep two that do, plus two that do not)
                 int hitsKept = 0, missKept = 0;
@@ -591,4 +669,34 @@ if (pi >= 0)
     }
     File.WriteAllText(Path.Combine(root, "web", "test", $"rally-pileup-u{up}{(ram ? "r" : "")}.json"), JsonSerializer.Serialize(new { up, frames }));
     Console.WriteLine($"pileup: {frames.Count} frames");
+}
+
+/// <summary>JingleRally with JingleRally.OnTick spelled out (private steps through reflection) so a duel can record the rival as each substep's
+/// Collide sees it: after both karts stepped, before the contact solve. The phone port collides against that state; the rival's state after
+/// the tick is already pushed apart, and replaying it would decide a light swipe by the solve's own separation. Keep in step with OnTick.</summary>
+sealed class DuelRally : JingleRally
+{
+    const System.Reflection.BindingFlags Priv = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    static System.Reflection.MethodInfo M(string n) => typeof(JingleRally).GetMethod(n, Priv)!;
+    static readonly System.Reflection.MethodInfo ReadInputM = M("ReadInput"), StepKartM = M("StepKart"), CollideM = M("Collide"), PostKartM = M("PostKart"),
+        CritterTickM = M("CritterTick"), SantaTickM = M("SantaTick"), RankM = M("Rank"), DuskTickM = M("DuskTick");
+    static readonly System.Reflection.FieldInfo TField = typeof(JingleRally).GetField("_t", Priv)!;
+    /// <summary>Called before each substep's Collide with the substep index.</summary>
+    public Action<int>? BeforeCollide;
+    protected override void OnTick(PlayerInput[] inputs)
+    {
+        TField.SetValue(this, TickNo * Dt);
+        for (int i = 0; i < N; i++) ReadInputM.Invoke(this, [i, inputs[i]]);
+        const int sub = 2;
+        float dt = Dt / sub;
+        for (int s = 0; s < sub; s++)
+        {
+            for (int i = 0; i < N; i++) StepKartM.Invoke(this, [i, dt]);
+            BeforeCollide?.Invoke(s);
+            CollideM.Invoke(this, null);
+        }
+        for (int i = 0; i < N; i++) PostKartM.Invoke(this, [i]);
+        CritterTickM.Invoke(this, null); SantaTickM.Invoke(this, null); RankM.Invoke(this, null); DuskTickM.Invoke(this, null);
+        if (!Practice) CheckEnd();
+    }
 }

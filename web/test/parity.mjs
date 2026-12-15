@@ -14,6 +14,8 @@ export const V = JSON.parse(fs.readFileSync(new URL('rally-vectors.json', root),
 export const F = ['x', 'y', 'z', 'h', 'vx', 'vy', 'vz', 'om', 'gr', 'dr', 'bo', 'sf', 's', 'd', 'rt', 's_', 'ce', 'st', 'pt', 'rl', 'yk', 'tb'];
 export const CAR = ['dasher', 'gingersnap', 'snowplow', 'cometsled', 'windup', 'bigstocking'];
 const row = (r) => Object.fromEntries(F.map((k, i) => [k, r[i]]));
+/** The exact start state of a drive (x0: x, y, z, psi, vx, vy, vz, om as the sim holds them; the rows are rounded to 1 cm), over its first row. */
+export const startOf = (sc) => { const r = row(sc.rows[0]), x = sc.x0; return x ? { ...r, x: x[0], y: x[1], z: x[2], h: x[3], vx: x[4], vy: x[5], vz: x[6], om: x[7] } : r; };
 
 const models = {};
 /** The track JSON of a suite: the shipped data file (the lab embeds its own). */
@@ -66,7 +68,7 @@ export function runScenarios(suite, verbose = false) {
     const stride = sc.stride || 1, rows = sc.rows.map(row), ci = CAR.indexOf(sc.car);
     const kart = new KartSim(model, ci); kart.seed = 4; kart.playerId = 100;
     if (sc.noObs) kart.noObstacles = true;                     // a drive the server ran without the roadside props
-    kart.load({ ...rows[0], car: ci, s: 0 });
+    kart.load({ ...startOf(sc), car: ci, s: 0 });
     if (sc.santa) kart.santa = parseSanta({ i: 0, t0: 0, t1: 0, p: null, g: sc.santa }).g;   // Santa's gifts on the road from tick 0
     let santaTaken = 0;
     const inputs = []; for (const [n, st, b] of sc.runs) for (let t = 0; t < n; t++) inputs.push([st, b & 1, b & 2]);
@@ -122,10 +124,15 @@ export function runDuels(suite, withBumps = true) {
   for (const sc of suite.duels || []) {
     const rows = sc.rows.map(row), rr = sc.rrows.map(row);
     const kart = new KartSim(model, CAR.indexOf(sc.car)); kart.seed = 4; kart.playerId = 100;
-    kart.load({ ...rows[0], car: CAR.indexOf(sc.car), s: 0 });
+    kart.load({ ...startOf(sc), car: CAR.indexOf(sc.car), s: 0 });
     const rc = CAR.indexOf(sc.rcar), mass = CARS[rc].mass;
     let t = 0, bumps = 0;
-    if (withBumps) kart.rivals = (sub) => {
+    // sc.rx: the rival exactly as each substep's Collide met it on the server (after both karts stepped, before the solve; two per tick)
+    if (withBumps && sc.rx) kart.rivals = (sub) => {
+      const [x, y, z, h, vx, vz, w] = sc.rx[2 * t + sub];
+      return [{ x, y, z, h, w, vx, vz, car: rc, mass }];
+    };
+    else if (withBumps) kart.rivals = (sub) => {
       // the rival as it was before this substep's contact: the C# step moves both, then separates them (its velocity: the tick's start for the
       // first substep, the tick's end for the second, which follows the first substep's contact)
       const a = rr[t], b = rr[Math.min(t + 1, rr.length - 1)], d = 1 / 120, v = sub === 0 ? a : b;

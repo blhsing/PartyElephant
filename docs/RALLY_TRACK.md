@@ -234,6 +234,22 @@ Placement rules the validator checks: a hazard or trapdoor stands at least 22 m 
 a snowball must cross the road (`life x speed >= width + 2`); a disc is no wider than the road; belts faster than 12 m/s no longer than 40 m; elements may not stand in a gap (except bridges and platforms, which need the matching gap).
 Hazards are **timing puzzles**: bots of skill 0.45 and up slow down to slip through when their own forecast says they would be hit; weaker bots drive on and get hit sometimes.
 
+#### Critters (`RallyCritters.cs`)
+
+Living hazards: point elements (`u0`, `latMin` = `latMax` = 0 unless noted) whose beings are pure functions of the clock like every other element. Each has a telegraph of `warn` s before it acts; a kart it touches is spun out (the yeti's snow slows instead). Events: `critter` (telegraph starts, V = kind code), `hazard` (a kart is hit, V = kind code), `dodge` (a kart came within 1.5 m of touching a being and passed it untouched at speed), `roar` (the yeti). The phone runs the same functions (`web/play/js/rallycritters.js`).
+
+| kind | values (default) | behaviour |
+|---|---|---|
+| `reindeerCrossing` | `count` 1..5 (3), `period` 6..30 (11), `speed` 2..9 (5.5) m/s, `warn` 0.8..3 (1.6), `phase` | a herd gathers at the left verge, then walks across the road in a file and rests on the far side; crossing lamps blink while it gathers |
+| `penguinParade` | `count` 2..8 (5), `period` 8..40 (17), `speed` 1.2..4 (2.4), `warn` 0.8..3 (1.5) | the same, a waddling file of penguins |
+| `toySoldiers` | `count` 2..8 (6), `period` 8..40 (16), `speed` 1.5..5 (2.8), `warn` 0.8..3 (1.6) | the same, a marching file (drum roll as the telegraph) |
+| `snowmanRoller` | `side` +-1, `period` 3..14 (5.5), `warn` 0.6..3 (1.3), `speed` 5..16 (10), `radius` 0.8..1.6 (1.1), `slant` -0.6..0.6 (0.25) | the snowman on the verge winds up, then pushes a snowball that rolls across (growing to `radius`), slanted along the road by `slant` |
+| `elfThrower` | `side` +-1, `period` 2..10 (3.4), `warn` 0.8..3 (1.25), `radius` 0.8..2 (1.3) | an elf on the verge lobs a present at a spot on the road (marked by a ring for `warn` s); it bursts there and hits a kart within `radius` |
+| `yeti` | `side` +-1, `period` 6..30 (13), `warn` 1..3 (1.7), `hold` 1..8 (3.2) s, `cover` 0.2..0.7 (0.55), `u1` | the yeti roars, then snow slides across `cover` of the width over `u0..u1` for `hold` s and melts back; a kart in it is slowed like deep snow |
+| `pendulumGate` | `period` 2.5..8 (3.6), `amp` 0.4..1.2 (0.95) rad, `length` 4..9 (7.6), `height` 7..12 (9.2), `radius` 0.8..1.8 (1.3) | a gate over the road swings a bauble across it; it must clear the road by 0.15 m and rise over a kart at the ends of its swing |
+
+Validator (rule 23): value ranges as above; a herd's period leaves time to gather, cross and rest; a snowball's period leaves its wind-up and roll; the yeti's snow leaves a clear lane of at least 3 m; the bauble misses its posts; critters stand at least 30 m apart (one puzzle at a time) and on solid road (no gap within 10 m). Trees and props keep out of each critter's footprint (`RallyCritters.Footprint`, used by `RallyObstacles` and the TV dressing). Bots see the beings ahead and pick an offset clear of them, with a reaction lag and a hit test that grow worse with lower skill, so Easy bots get hit more than twice as often as Expert ones. The route fairness estimate counts a critter's expected wait (`RallyCritters.ExpectedCost`).
+
 ### `landmarks[]` (for the TV art step)
 
 `id`, `kind` (`santa`, `nutcrackerBridge`, `snowGlobe`, `rocketSleigh`, `reindeerTeam`, `toyTrain`, `workshop`, `gingerbreadVillage`, `lakeLodge` ...), `x`, `y`, `z` (ground position of the figure's base), `heading` (the way its front faces), `height` (m), `note`, `values`.

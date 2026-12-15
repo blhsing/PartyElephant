@@ -99,7 +99,8 @@ public class SessionPickTests
         int free = Enumerable.Range(0, KartPaints.Count).Last(c => s.State.Players.All(p => p.Paint != c));
         s.SetPick(a.Id, free, "sootCloud", null);
         s.ForceStart();
-        s.RunUntil(x => { if (x.Phase == Phase.Practice) x.ReadyAll(); return x.Phase == Phase.RoundResults; }, maxTicks: 60 * 60 * 5);
+        // (a whole one-lap race of Santa's Workshop Run, 3.4 km: the bots finish in about 2.5 to 3 min, the idle people after the countdown)
+        s.RunUntil(x => { if (x.Phase == Phase.Practice) x.ReadyAll(); return x.Phase == Phase.RoundResults; }, maxTicks: 60 * 60 * 10);
         s.Next();
         s.RunUntil(x => x.Phase == Phase.Pick, maxTicks: 600);
         Assert.Equal(free, a.Paint);

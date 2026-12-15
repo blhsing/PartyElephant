@@ -3,10 +3,33 @@
 import { drawSanta2D } from './santa.js';
 import { slotInfo, slotMarkerImage } from './widgets.js';
 import { tagOfSlot } from './store.js';
+import { critterPhase, critterBeings, critterWorld, snowball, present, snowCover, isHerd, CR } from './rallycritters.js';
 
 const SURF = ['#6B6784', '#EEF6FF', '#CFE3F4', '#8FD8FF', '#FF9FC4', '#FFC93C', '#F4F9FF', '#8A6A4A', '#C9D6DC', '#2E2A3A', '#FF7BAC'];
 const EL_COL = { launchPad: '#FFC93C', boostRing: '#45D6FF', conveyor: '#7A7490', rotatingDisc: '#8E5CF2', movingPlatform: '#FF8A1F', drawbridge: '#9A6A3C', trapdoor: '#15121F', spinBlade: '#F2364B', swingArm: '#F2364B', snowballCannon: '#FFFFFF', icicle: '#BFE9FF', giftBox: '#2EC4B6', boostStrip: '#45D6FF', slowStrip: '#D0487A' };
 const M_PER_PX = 4.2;          // pixels per metre at 1x
+// critters (rallycritters.js): one dot per being in its colours, the snowball, the bauble, the present, the yeti's snow slide
+const CRIT_COL = { reindeerCrossing: ['#8A5A36', '#D9C29A'], penguinParade: ['#1E1E26', '#F7F7F2'], toySoldiers: ['#D7262E', '#15151C'], snowmanRoller: ['#F3F8FF', '#2A2433'], elfThrower: ['#2E9E4F', '#F2364B'], yeti: ['#F4F7FB', '#7F93B4'], pendulumGate: ['#E0243A', '#FFC93C'] };
+const _beings2d = [];
+function drawCritter2D(ctx, pc, e, t, toScr, px, sc) {
+  const c = e.critter, [fill, rim] = CRIT_COL[c.kind] || ['#FFFFFF', '#3A2348'];
+  const dot = (x, z, r, f, s, a = 1) => { const [qx, qy] = toScr(x, z); ctx.globalAlpha = a; ctx.fillStyle = f; ctx.strokeStyle = s; ctx.lineWidth = 2 * sc; ctx.beginPath(); ctx.arc(qx, qy, Math.max(2, r * px), 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1; };
+  const cov = c.kind === 'yeti' ? snowCover(c, t) : 0;
+  if (cov > 0) {                                     // the snow slide: from the yeti's edge across `cov` of the road
+    ctx.beginPath();
+    const n = Math.max(2, Math.ceil((c.s1 - c.s0) / 4));
+    for (let i = 0; i <= 2 * n + 1; i++) {
+      const up = i <= n, s = c.s0 + (c.s1 - c.s0) * (up ? i : 2 * n + 1 - i) / n, h = pc.positionAt(s, 0).half, p = pc.positionAt(s, c.side * (up ? h : h * (1 - 2 * cov)));
+      const [qx, qy] = toScr(p.x, p.z); if (i) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy);
+    }
+    ctx.closePath(); ctx.fillStyle = '#F3F8FF'; ctx.globalAlpha = 0.9; ctx.fill(); ctx.globalAlpha = 1;
+  }
+  const warn = critterPhase(c, t)[0] === 1 && c.kind !== 'pendulumGate';
+  for (const b of critterBeings(c, t, _beings2d)) dot(b.x, b.z, c.kind === 'pendulumGate' ? c.radius : isHerd(c.kind) ? 0.7 : 1.1, fill, warn && Math.sin(t * 14) > 0 ? '#FFC93C' : rim, c.kind === 'pendulumGate' && b.height - c.radius > CR.kartTop ? 0.45 : 1);
+  const s = c.kind === 'snowmanRoller' ? snowball(c, t) : null;
+  if (s) { const [x, z] = critterWorld(c, s.lat, s.along); dot(x, z, c.radius, '#FFFFFF', '#9AB0C8'); }
+  if (c.kind === 'elfThrower') { const p = present(c, t); if (p.state) { const [x, z] = critterWorld(c, p.lat, p.along); dot(x, z, p.state === 1 ? c.radius * (0.4 + 0.6 * p.f) : c.radius * 0.8, p.state === 1 ? '#F2364B' : '#2EC4B6', '#FF7BAC', p.state === 1 ? 0.45 : p.state === 3 ? 1 - p.f : 1); } }
+}
 // items in play by type (1 snowball, 2 curling stone, 3 robin, 4 snow owl, 5 candy cane, 6 eggnog slick, 7 prank present, 8 jack-in-the-box)
 const PJ_COL = [null, '#FFFFFF', '#8E8AA3', '#E8622C', '#ECEFF6', '#F2364B', '#F7E6B0', '#8A5CF6', '#2F6FD8'];
 
@@ -105,6 +128,7 @@ export function createRally2D(opts) {
         ctx.closePath(); ctx.fillStyle = EL_COL[e.kind]; ctx.globalAlpha = 0.75; ctx.fill(); ctx.globalAlpha = 1;
         continue;
       }
+      if (e.critter) { drawCritter2D(ctx, pc, e, state.eclock ?? state.t, toScr, px, sc); continue; }
       const [sx, sy] = toScr(e.cx, e.cz);
       ctx.fillStyle = EL_COL[e.kind] || '#FFFFFF'; ctx.strokeStyle = '#3A2348'; ctx.lineWidth = 2 * sc;
       ctx.beginPath(); ctx.arc(sx, sy, (e.kind === 'rotatingDisc' ? e.radius : e.kind === 'spinBlade' ? e.length : 2.2) * px, 0, Math.PI * 2); ctx.globalAlpha = 0.7; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke();

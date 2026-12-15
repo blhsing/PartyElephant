@@ -50,12 +50,23 @@ public partial class JingleRally
         float speed = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
         float vf = k.Vx * fx + k.Vz * fz;
         float s = k.Tp.S;
+        var tp = k.Tp;
         DecideRoutes(i, k, skill, level);
         PlanLane(i, k, level, skill, rng);
+        // slid into the mouth of a shortcut it did not choose (decks lying level side by side): it aims back at the main line (AimOnPlan), so it
+        // also steers and paces by the main road's curves, not by the shortcut's, which bend away from it
+        // (once nearer the shortcut's line than the main road's it takes the shortcut after all: cutting back across the gap at speed meets the rock
+        // between the roads)
+        if (m != _m && k.BotChoice[m.PieceIndex] == -1 && s < RallyTrackModel.MouthLength)
+        {
+            var tm = _m.Project(k.X, k.Z, -1, k.Y);
+            if (MathF.Abs(tp.D - m.LineOffset(s)) + 1f < MathF.Abs(tm.D - _m.LineOffset(tm.S))) k.BotChoice[m.PieceIndex] = 1;
+            else { tp = tm; m = _m; s = tm.S; }
+        }
 
         // aim at a point on the racing line (or on the shortcut it has chosen)
         float ld = Math.Clamp(5f + 0.38f * MathF.Max(vf, 0f), 6f, 28f) * (level == BotSkill.Easy ? 0.75f : 1f);
-        bool onVerge = MathF.Abs(k.Tp.D) > k.Tp.Half - 0.5f;     // on or at the edge of the soft verge: look closer to get back onto the road line
+        bool onVerge = MathF.Abs(tp.D) > tp.Half - 0.5f;     // on or at the edge of the soft verge: look closer to get back onto the road line
         if (onVerge && DebugAimOffset is null) ld = MathF.Min(ld, 4f + 0.45f * MathF.Max(vf, 0f) * 0.6f);
         var (tx, tz) = AimOnPlan(k, ld);
         float refPsi = k.Drifting && speed > 1f ? MathF.Atan2(k.Vx, -k.Vz) : k.Psi;     // in a drift the nose points off the path
@@ -81,7 +92,7 @@ public partial class JingleRally
         if (TickNo > 90 && !waiting && (speed < 1.8f || (MathF.Abs(err) > 2.3f && speed < 6f))) k.BotStuck++; else k.BotStuck = Math.Max(0, k.BotStuck - 2);
         if (k.BotStuck > 70) { k.BotStuck = 0; k.BotMode = 75; k.BotDrifting = false; return Drive(err >= 0 ? -1f : 1f, false, true); }
         // landed or spun round facing away and nearly stopped: turn round by reversing (a forward U-turn at full lock sweeps 15 m sideways, off the road)
-        if (!DebugPlainBots && TickNo > 90 && !waiting && (MathF.Abs(err) > 2.0f || fx * k.Tp.Tx + fz * k.Tp.Tz < -0.3f) && speed < 4f) { k.BotStuck = 0; k.BotMode = 45; k.BotDrifting = false; return Drive(err >= 0 ? -1f : 1f, false, true); }
+        if (!DebugPlainBots && TickNo > 90 && !waiting && (MathF.Abs(err) > 2.0f || fx * tp.Tx + fz * tp.Tz < -0.3f) && speed < 4f) { k.BotStuck = 0; k.BotMode = 45; k.BotDrifting = false; return Drive(err >= 0 ? -1f : 1f, false, true); }
         // a trunk or post ahead (off the road, after a shove or a wide line): steer round it, and ease off when it is close
         if (MathF.Abs(err) < 1.4f && TrunkAhead(k, speed, tx, tz) is { } av)
         {
@@ -90,7 +101,7 @@ public partial class JingleRally
         }
         // outside the band the bots' lanes keep to (clear of the road edges and the props beyond them): no lapse, no drift, back to the line
         var band = m.LineBand(s);
-        bool outBand = !DebugPlainBots && (k.Tp.D > MathF.Max(band.Hi, m.LineOffset(s)) + 0.8f || k.Tp.D < MathF.Min(band.Lo, m.LineOffset(s)) - 0.8f);
+        bool outBand = !DebugPlainBots && (tp.D > MathF.Max(band.Hi, m.LineOffset(s)) + 0.8f || tp.D < MathF.Min(band.Lo, m.LineOffset(s)) - 0.8f);
         if (outBand) { k.BotLapse = 0; if (k.BotMistakeKind == 0) k.BotMistake = 0; }
 
         // lapses of attention (weaker bots)
@@ -111,7 +122,7 @@ public partial class JingleRally
         float corr = RallyTrackModel.Wrap(err - errExpected);
         float lineHere = m.LineOffset(s);
         float myShift = PersonalShift(k, m, s, lineHere);
-        float dev = k.Tp.D - (lineHere + myShift);
+        float dev = tp.D - (lineHere + myShift);
         float steer = ff + corr * (2.2f + 4f / MathF.Max(speed, 6f)) - k.Om * 0.06f + k.BotNoise;
         if (k.BotLapse > 0 && !DebugPlainBots && MathF.Abs(corr) > 0.3f) k.BotLapse = 0;      // it wakes up once it is visibly off its line
         if (k.BotLapse > 0) steer *= 0.15f;
@@ -434,6 +445,9 @@ public partial class JingleRally
                         if (danger && d2 < 34f) vt = MathF.Min(vt, d2 < 12f ? 6f + dare : 11f + dare);
                         break;
                     }
+                default:
+                    if (e.Critter is not null && aware) vt = CritterSpeed(k, m, s, v, vt, e, skill);     // JingleRally.Critters.cs
+                    break;
             }
         }
         _ = pos;
@@ -570,10 +584,12 @@ public partial class JingleRally
     private (float X, float Z) StripLinePoint(Kart k, RallyTrackModel m, float s)
     {
         var strips = StripsOf(m);
-        if (strips.Length == 0) return m.LinePoint(s);
         bool aware = k.BotAware;
-        if (!aware) return m.LinePoint(s);
-        var p = m.PositionAt(s, BotOffset(k, m, s, true));
+        bool swerve = aware && CritterSwerving(k, m);                   // steering round a critter (JingleRally.Critters.cs)
+        if ((strips.Length == 0 || !aware) && !swerve) return m.LinePoint(s);
+        float off = strips.Length == 0 ? m.LineOffset(s) : BotOffset(k, m, s, true);
+        if (swerve) off = CritterBend(k, m, s, off);
+        var p = m.PositionAt(s, off);
         return (p.X, p.Z);
     }
 }

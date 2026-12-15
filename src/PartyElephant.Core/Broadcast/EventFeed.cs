@@ -25,6 +25,8 @@ public static class EventFeed
         [("rally", "overtake")] = 0.3f, [("rally", "crash")] = 0.45f, [("rally", "boost")] = 0.15f, [("rally", "fell")] = 0.6f,
         [("rally", "strip")] = 0.1f, [("rally", "bump")] = 0.1f, [("rally", "jump")] = 0.1f, [("rally", "landHard")] = 0.15f, [("rally", "respawn")] = 0.1f,
         [("rally", "santaStart")] = 0.7f, [("rally", "santaGift")] = 0.3f, [("rally", "lightsOn")] = 0.6f,
+        // the critters of Critter Country (RallyCritters): a hit (v = the critter kind), a close dodge, a herd or a thrower about to go, the yeti's roar
+        [("rally", "hazard")] = 0.45f, [("rally", "dodge")] = 0.3f, [("rally", "critter")] = 0.3f, [("rally", "roar")] = 0.5f,
         // Rally items (JingleRally.Items.cs): uses and hits; RallySignificance() raises the big ones (the Snow Owl, a Gift Swap, the catch-up items)
         [("rally", "itemHit")] = 0.35f, [("rally", "itemUse")] = 0.15f, [("rally", "owlDive")] = 0.8f, [("rally", "swap")] = 0.6f, [("rally", "block")] = 0.2f,
         [("rally", "frost")] = 0.05f, [("rally", "splat")] = 0.05f,

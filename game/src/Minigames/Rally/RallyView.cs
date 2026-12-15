@@ -367,6 +367,26 @@ public partial class RallyView : MgView
                     Fx.Puff(gc + up * 0.6f, 0.8f, 5, new Color("F2FBFF"));
                 }
                 break;
+            // the critters (RallyCritters): a hit (v = the element kind), a close dodge, a herd or thrower about to go, the yeti's roar
+            case "hazard":
+                if (k is null) break;
+                {
+                    bool slow = (int)v is (int)RallyElementKind.PenguinParade or (int)RallyElementKind.ToySoldiers;
+                    if ((int)v == (int)RallyElementKind.Yeti) { if (Near(k.Pos, 70)) Fx.Puff(k.Pos + up * 0.4f, 1.1f, 6, new Color("F2FBFF")); break; }
+                    k.Bounce.Kick(slow ? -0.25f : -0.6f, slow ? 0.1f : 0.25f, Fx.Rand(-0.8f, 0.8f));
+                    if (Near(k.Pos, 90)) { Fx.Hit(k.Pos + up * 0.8f, slow ? 0.6f : 1.0f, slow ? 3 : 5); Fx.Puff(k.Pos + up * 0.3f, 0.9f, 5, new Color("F2FBFF")); }
+                    if (Near(k.Pos, 70)) Mg.Sfx(slow ? "boing" : "obstacle_hit", -6, slow ? 1.3f : 1f, 0.12);
+                }
+                break;
+            case "dodge":
+                if (k is not null && Near(k.Pos, 60)) { Fx.Sparks(k.Pos + up * 0.8f, Mg.Gold, 5, 3f, 0.14f, 0.35f); Mg.Sfx("near_miss", -10, 1f, 0.4); }
+                break;
+            case "critter":
+                if (k is not null && Near(k.Pos, 110)) Mg.Sfx("platform_warning", -12, 1.1f, 1.0);
+                break;
+            case "roar":
+                if (k is not null && Near(k.Pos, 120)) { Mg.Sfx("danger_freeze", -6, 0.6f, 1.5); if (Near(k.Pos, 50)) Shake(0.25f); }
+                break;
             case "bump":
                 if (k is not null) k.Bounce.Kick(-Math.Min(v, 12f) * 0.04f, 0f, Fx.Rand(-0.5f, 0.5f));
                 if (k is not null && v >= 6 && Near(k.Pos, 50)) { Fx.Sparks(k.Pos + up * 0.8f, Mg.Gold, 3, 3f, 0.14f, 0.3f); Mg.Sfx("bump", -9, 1.2f, 0.12); }

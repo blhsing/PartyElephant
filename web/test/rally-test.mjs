@@ -6,12 +6,60 @@ globalThis.__noprobe = !!process.env.NP; if (process.env.DBGP) globalThis.__dbgp
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { TrackModel, mirrorTrack, wrapAngle } from '../play/js/rallytrack.js';
-import { KartSim } from '../play/js/rallykart.js';
+import { KartSim, K } from '../play/js/rallykart.js';
 import { stripTouch, stripStepSpeed, stripDirMatches, stripCode, STRIP } from '../play/js/rallyelements.js';
 import { Steering, TouchSteer, steerFromDegrees, planeFromOrientation, packButtons, BTN, parseView, OthersStream, Predictor, UiPose, GravitySource, rotVec, deviceToUi, uiTransform, uiXOf, G, talentDial } from '../play/js/rallydrive.js';
+import { critterPhase, critterBeings, critterBodies, snowCover, present, snowball, elfTarget } from '../play/js/rallycritters.js';
 import { duskLook, lampLevel, headLevel, DuskEase, LIGHTS_ON } from '../play/js/rallydusk.js';
 import { hex as hexC } from '../play/js/gl3d.js';
-import { V, F, CAR, modelProbeError, elementProbeError, runScenarios, runDuels, suiteByName, modelOf } from './parity.mjs';
+import { V, F, CAR, modelProbeError, elementProbeError, runScenarios, runDuels, suiteByName, modelOf, startOf } from './parity.mjs';
+
+/** The critter probes of tools/rally-phone (RallyCritters.cs at 48 clocks per critter) against rallycritters.js: positions (m), angles (rad),
+ *  other numbers, and `bad` for a different count, state, phase or harm (float32 against float64 may only move a boundary by microseconds). */
+function critterProbeError(suite) {
+  const model = modelOf(suite);
+  let n = 0, pos = 0, ang = 0, num = 0, bad = 0, samples = 0;
+  const why = [];
+  for (const ep of suite.elemProbes) {
+    if (!ep.crit) continue;
+    n++;
+    const e = model.pieces[ep.piece].elements.find((x) => x.index === ep.idx), c = e && e.critter;
+    if (!c) { bad++; why.push(ep.id + ' not built'); continue; }
+    const k = ep.crit;
+    pos = Math.max(pos, Math.abs(c.ox - k.ox), Math.abs(c.oz - k.oz), Math.abs(c.half - k.half), Math.abs(c.wait - k.wait));
+    if (c.side !== k.side || Math.abs(c.period - k.period) > 1e-6) { bad++; why.push(ep.id + ' numbers'); }
+    for (const a of k.at) {
+      samples++;
+      const [ph, into] = critterPhase(c, a.t);
+      if (ph !== a.ph) { bad++; why.push(`${ep.id} t ${a.t} phase ${ph}/${a.ph}`); continue; }
+      num = Math.max(num, Math.abs(into - a.into), Math.abs(snowCover(c, a.t) - a.cov));
+      const be = critterBeings(c, a.t);
+      if (be.length !== a.be.length) { bad++; why.push(`${ep.id} t ${a.t} beings ${be.length}/${a.be.length}`); continue; }
+      be.forEach((b, i) => {
+        const w = a.be[i];
+        pos = Math.max(pos, Math.abs(b.x - w[0]), Math.abs(b.z - w[1]), Math.abs(b.lat - w[5]), Math.abs(b.along - w[6]), Math.abs(b.height - w[7]));
+        ang = Math.max(ang, Math.abs(wrapAngle(b.heading - w[2])));
+        num = Math.max(num, Math.abs(b.gait - w[4]));
+        if (b.state !== w[3]) { bad++; why.push(`${ep.id} t ${a.t} being ${i} state`); }
+      });
+      const bo = critterBodies(c, a.t);
+      if (bo.length !== a.bo.length) { bad++; why.push(`${ep.id} t ${a.t} bodies ${bo.length}/${a.bo.length}`); continue; }
+      bo.forEach((b, i) => {
+        const w = a.bo[i];
+        pos = Math.max(pos, Math.abs(b.x - w[0]), Math.abs(b.z - w[1]), Math.abs(b.r - w[2]), Math.abs(b.bottom - w[3]), Math.abs(b.top - w[4]));
+        num = Math.max(num, Math.abs(b.vx - w[6]) / 10, Math.abs(b.vz - w[7]) / 10);
+        if (b.harm !== w[5]) { bad++; why.push(`${ep.id} t ${a.t} harm`); }
+      });
+      const p = present(c, a.t);
+      if (p.state !== a.pr[0]) { bad++; why.push(`${ep.id} t ${a.t} present ${p.state}/${a.pr[0]}`); }
+      pos = Math.max(pos, Math.abs(p.lat - a.pr[1]), Math.abs(p.along - a.pr[2])); num = Math.max(num, Math.abs(p.f - a.pr[3]));
+      const sb = snowball(c, a.t);
+      if (!!sb !== !!a.sb) { bad++; why.push(`${ep.id} t ${a.t} snowball`); }
+      else if (sb) pos = Math.max(pos, Math.abs(sb.lat - a.sb[0]), Math.abs(sb.along - a.sb[1]), Math.abs(sb.rolled - a.sb[2]));
+    }
+  }
+  return { n, samples, pos, ang, num, bad, why: why.slice(0, 6) };
+}
 
 let passed = 0, failed = 0;
 const test = (name, fn) => { try { fn(); passed++; console.log('  ok  ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + e.message); } };
@@ -209,6 +257,10 @@ for (const suite of V.suites) {
     const r = elementProbeError(suite);
     assert.ok(r.bad === 0 && r.pos < 0.05 && r.mot < 0.05, JSON.stringify(r));
   });
+  if (suite.elemProbes.some((ep) => ep.crit)) test(`critters match RallyCritters.cs (${suite.name}: beings, bodies, phase, snow slide, present, snowball over 3.5 periods)`, () => {
+    const r = critterProbeError(suite);
+    assert.ok(r.n >= 7 && r.bad === 0 && r.pos < 0.02 && r.ang < 1e-3 && r.num < 1e-3, JSON.stringify(r));
+  });
   parBy[suite.name] = runScenarios(suite);
 }
 // chaotic ones (heavy kart entering a narrow route, comet sled on oil): the first half-metre error has to come late
@@ -222,9 +274,13 @@ for (const suite of V.suites) {
 const lim = { zone_oil_comet: 5, route_chute: 1.0, route_mill: 1.2, route_chute_heavy: 100, zone_boost: 0.6, el_swingArm_p6: 0.45, el_boostStrip_1: 0.8, strip_trainRun_drift: 0.4,
   route_veil: 0.4, route_veil_heavy: 0.5, route_veil_placed: 0.4, route_floe: 3, route_floe_heavy: 3, route_floe_placed: 3, route_floe_late: 5, route_sugar: 2.5, route_sugar_heavy: 50, route_sugar_placed: 0.7, route_sugar_late: 3 };
 const loose = new Set(['zone_oil_comet', 'route_chute', 'route_mill', 'route_chute_heavy', 'route_floe', 'route_floe_heavy', 'route_floe_placed', 'route_floe_late', 'route_sugar', 'route_sugar_heavy', 'route_sugar_late']);
+// critter drives that end in a hit: the hit lands on the same tick (critter test below), but a spin-out turns the centimetres before it into
+// decimetres by the end of the drive, as after a blade or an arm
+const CRITTER_RUN = /^el_(reindeerCrossing|penguinParade|snowmanRoller|yeti|pendulumGate|toySoldiers|elfThrower)/;
+const limOf = (n) => lim[n] ?? (CRITTER_RUN.test(n) && /_o\d+$/.test(n) ? 1.0 : 0.3);
 for (const [sn, par] of Object.entries(parBy)) {
   for (const r of par) test(`parity ${sn} ${r.name} (max ${r.maxErr.toFixed(3)} m)`, () => {
-    assert.ok(r.maxErr < (lim[r.name] ?? 0.3), `max error ${r.maxErr}`);
+    assert.ok(r.maxErr < limOf(r.name), `max error ${r.maxErr}`);
     if (r.name === 'route_chute_heavy') assert.ok(r.firstOver50cm > 300 || r.firstOver50cm < 0, 'first over 50 cm at ' + r.firstOver50cm);
     else { if (!loose.has(r.name)) assert.ok(r.grBad <= 2 && r.sfBad <= 6 && r.rtBad <= 8, `gr ${r.grBad} sf ${r.sfBad} rt ${r.rtBad}`); if (!loose.has(r.name)) assert.ok(r.maxBo < 0.3, 'boost differs by ' + r.maxBo); }
     if ((r.srvFall >= 0 || r.portFall >= 0) && !loose.has(r.name)) { if (r.name !== 'straight') assert.ok(r.srvFall >= 0 && r.portFall >= 0 && Math.abs(r.srvFall - r.portFall) <= 2, `fall srv ${r.srvFall} port ${r.portFall}`); }
@@ -293,6 +349,29 @@ test('hazards: blades, arms, snowballs and icicles hit on the same tick as the s
   assert.ok(hits('el_spinBlade') >= 2 && hits('el_swingArm') >= 4, 'blades ' + hits('el_spinBlade') + ' arms ' + hits('el_swingArm'));
   assert.ok(hits('el_snowballCannon') >= 2, 'cannon ' + hits('el_snowballCannon') + ' icicle ' + hits('el_icicle'));
   for (const r of [...par, ...pt].filter((x) => /^el_(spinBlade|swingArm|snowballCannon|icicle)/.test(x.name))) assert.ok(r.maxErr < 0.45, r.name + ' ' + r.maxErr);
+});
+test('critters: the port is hit (spin or wobble) exactly when the server is, by every kind; the yeti\'s snow slows it like a slow strip, on the same ticks', () => {
+  const sc = SANTA.scenarios.filter((s) => CRITTER_RUN.test(s.name)), byName = Object.fromEntries(par.map((r) => [r.name, r]));
+  assert.ok(sc.length >= 30, 'critter drives ' + sc.length);
+  const kinds = new Set();
+  for (const s of sc) {
+    // the server's hits: a sample more than 15 % slower than the one before (braking alone takes 6 % in a stride of 3 ticks), the first after
+    // the hazard cooldown (the spin-out that follows a hit slows the kart too)
+    const st = s.stride || 1, sp = s.rows.map((w) => Math.hypot(w[4], w[6])), srv = [];
+    for (let i = 1; i < sp.length; i++) if (sp[i] < 0.85 * sp[i - 1] && sp[i - 1] > 4 && (!srv.length || i * st - srv[srv.length - 1] > K.hazardCooldown)) srv.push(i * st);
+    // the port's hits, tick by tick (the same replay as runScenarios)
+    const ci = CAR.indexOf(s.car), kart = new KartSim(modelOf(SANTA), ci), port = [];
+    kart.load({ ...startOf(s), car: ci, s: 0 });
+    let tick = 0;
+    for (const [n, steer, b] of s.runs) for (let j = 0; j < n && kart.state === 'racing'; j++) { kart.tick(steer, b & 1, b & 2); tick++; if (kart.events.includes('hit')) port.push(tick); kart.events.length = 0; }
+    assert.equal(port.length, srv.length, `${s.name}: port hits at ${port}, server at ${srv}`);
+    port.forEach((p, i) => assert.ok(p <= srv[i] && p > srv[i] - st, `${s.name}: port hit at tick ${p}, server in (${srv[i] - st}, ${srv[i]}]`));
+    const r = byName[s.name];
+    if (srv.length) kinds.add(s.name.split('_')[1]);
+    if (/_snow\d+$/.test(s.name)) assert.ok(r.stBad <= 1, `${s.name}: snow strip code differs in ${r.stBad} samples`);
+  }
+  assert.ok(kinds.size >= 6, 'kinds that hit: ' + [...kinds]);        // the yeti only snows
+  assert.ok(sc.filter((s) => /_snow\d+$/.test(s.name)).some((s) => byName[s.name].stSrv > 0), 'a drive through the snow slide');
 });
 test('belts, discs, platforms, pads, rings, trapdoors and the drawbridge (timed in all phases)', () => {
   // Santa v2 has its belts on the shortcuts only (covered by the route drives above); the other kinds come from either track
@@ -430,7 +509,9 @@ export function simulate(scName, { up, down, every = 2, jitter = 0, loss = 0, se
     srvAt.push([server.x, server.z]); predAt.push([pred.kart.x, pred.kart.z]);
   }
   // the shown kart at phone tick t should be where the server's kart is once it has consumed tick t's input (up ticks later)
-  for (let t = 0; t < predAt.length; t++) { const s = srvAt[Math.min(t + up, srvAt.length - 1)]; errs.push(Math.hypot(predAt[t][0] - s[0], predAt[t][1] - s[1])); }
+  // (only while the server has run that far: the last `up` phone ticks have no server truth yet, and comparing them with the server's final
+  // position measured the drive's speed, ~0.4 m per tick of shortfall, not the predictor)
+  for (let t = 0; t + up < srvAt.length; t++) { const s = srvAt[t + up]; errs.push(Math.hypot(predAt[t][0] - s[0], predAt[t][1] - s[1])); }
   void ideal;
   errs.sort((a, b) => a - b);
   return { mean: errs.reduce((a, b) => a + b, 0) / errs.length, p95: errs[Math.floor(errs.length * 0.95)], max: errs[errs.length - 1], miss: pred.errorStats(), n: errs.length };

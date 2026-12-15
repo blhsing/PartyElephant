@@ -157,35 +157,35 @@
       "y": 14,
       "z": -311,
       "w": 18,
-      "bank": 0.105
+      "bank": 0
     },
     {
       "x": -69,
       "y": 14.322,
       "z": -310,
       "w": 18,
-      "bank": 0.103
+      "bank": 0
     },
     {
       "x": -86,
       "y": 14.652,
       "z": -306,
       "w": 18,
-      "bank": 0.095
+      "bank": 0
     },
     {
       "x": -103,
       "y": 15,
       "z": -299,
       "w": 18,
-      "bank": 0.03
+      "bank": 0
     },
     {
       "x": -120,
       "y": 15,
       "z": -291,
       "w": 18,
-      "bank": -0.092
+      "bank": 0
     },
     {
       "x": -137,
@@ -814,42 +814,721 @@
       "x": 40,
       "y": 8,
       "z": 82,
-      "w": 20,
-      "bank": -0.166
+      "w": 17,
+      "bank": 0.118
     },
     {
-      "x": 26,
-      "y": 7.29,
-      "z": 77,
-      "w": 20,
-      "bank": -0.207
+      "x": 28.4,
+      "y": 8,
+      "z": 83.59,
+      "w": 18,
+      "bank": 0.21
     },
     {
-      "x": 14,
-      "y": 6.543,
-      "z": 67,
-      "w": 20,
-      "bank": -0.16
+      "x": 18.3,
+      "y": 8,
+      "z": 89.5,
+      "w": 18,
+      "bank": 0.21
     },
     {
-      "x": 5,
-      "y": 5.788,
-      "z": 54,
-      "w": 20,
-      "bank": -0.21
+      "x": 11.22,
+      "y": 8,
+      "z": 98.82,
+      "w": 18,
+      "bank": 0.21
     },
     {
-      "x": 1,
+      "x": 8.26,
+      "y": 7.937,
+      "z": 110.15,
+      "w": 18,
+      "bank": 0.117
+    },
+    {
+      "x": 7.36,
+      "y": 7.442,
+      "z": 125.12,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": 6.46,
+      "y": 6.558,
+      "z": 140.09,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": 5.56,
+      "y": 5.411,
+      "z": 155.07,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": 4.66,
+      "y": 4.126,
+      "z": 170.04,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": 3.76,
+      "y": 2.829,
+      "z": 185.01,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": 2.86,
+      "y": 1.645,
+      "z": 199.99,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": 1.96,
+      "y": 0.701,
+      "z": 214.96,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": 1.06,
+      "y": 0.121,
+      "z": 229.93,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": 0.16,
+      "y": 0,
+      "z": 244.9,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -0.74,
+      "y": 0,
+      "z": 259.88,
+      "w": 18,
+      "bank": -0.094
+    },
+    {
+      "x": -3.3,
+      "y": 0,
+      "z": 271.49,
+      "w": 20,
+      "bank": -0.185
+    },
+    {
+      "x": -9.32,
+      "y": 0,
+      "z": 281.74,
+      "w": 20,
+      "bank": -0.186
+    },
+    {
+      "x": -18.22,
+      "y": 0,
+      "z": 289.63,
+      "w": 20,
+      "bank": -0.186
+    },
+    {
+      "x": -29.12,
+      "y": 0,
+      "z": 294.38,
+      "w": 20,
+      "bank": -0.185
+    },
+    {
+      "x": -40.95,
+      "y": 0,
+      "z": 295.53,
+      "w": 20,
+      "bank": -0.185
+    },
+    {
+      "x": -52.56,
+      "y": 0,
+      "z": 292.97,
+      "w": 20,
+      "bank": -0.185
+    },
+    {
+      "x": -62.81,
+      "y": 0,
+      "z": 286.95,
+      "w": 20,
+      "bank": -0.186
+    },
+    {
+      "x": -70.7,
+      "y": 0,
+      "z": 278.05,
+      "w": 20,
+      "bank": -0.186
+    },
+    {
+      "x": -75.45,
+      "y": 0,
+      "z": 267.15,
+      "w": 20,
+      "bank": -0.185
+    },
+    {
+      "x": -76.6,
+      "y": 0,
+      "z": 255.32,
+      "w": 20,
+      "bank": -0.094
+    },
+    {
+      "x": -75.7,
+      "y": 0,
+      "z": 240.35,
+      "w": 20,
+      "bank": 0
+    },
+    {
+      "x": -74.8,
+      "y": 0,
+      "z": 225.37,
+      "w": 20,
+      "bank": 0.053
+    },
+    {
+      "x": -75.14,
+      "y": 0,
+      "z": 213.18,
+      "w": 18,
+      "bank": 0.103
+    },
+    {
+      "x": -77.58,
+      "y": 0.068,
+      "z": 201.22,
+      "w": 18,
+      "bank": 0.105
+    },
+    {
+      "x": -82.07,
+      "y": 0.878,
+      "z": 189.87,
+      "w": 18,
+      "bank": 0.104
+    },
+    {
+      "x": -88.45,
+      "y": 2.41,
+      "z": 179.48,
+      "w": 18,
+      "bank": 0.104
+    },
+    {
+      "x": -96.55,
+      "y": 4.417,
+      "z": 170.35,
+      "w": 18,
+      "bank": 0.104
+    },
+    {
+      "x": -106.11,
+      "y": 6.653,
+      "z": 162.76,
+      "w": 18,
+      "bank": 0.104
+    },
+    {
+      "x": -116.84,
+      "y": 8.873,
+      "z": 156.95,
+      "w": 18,
+      "bank": 0.104
+    },
+    {
+      "x": -128.41,
+      "y": 10.831,
+      "z": 153.09,
+      "w": 18,
+      "bank": 0.104
+    },
+    {
+      "x": -140.48,
+      "y": 12.279,
+      "z": 151.3,
+      "w": 18,
+      "bank": 0.052
+    },
+    {
+      "x": -155.45,
+      "y": 13,
+      "z": 150.4,
+      "w": 18,
+      "bank": -0.078
+    },
+    {
+      "x": -168.27,
+      "y": 13.274,
+      "z": 147.93,
+      "w": 16,
+      "bank": -0.156
+    },
+    {
+      "x": -180.01,
+      "y": 14.001,
+      "z": 142.22,
+      "w": 16,
+      "bank": -0.156
+    },
+    {
+      "x": -189.87,
+      "y": 15.039,
+      "z": 133.66,
+      "w": 16,
+      "bank": -0.011
+    },
+    {
+      "x": -198.19,
+      "y": 16.07,
+      "z": 126.17,
+      "w": 16,
+      "bank": 0.133
+    },
+    {
+      "x": -207.96,
+      "y": 17.137,
+      "z": 120.72,
+      "w": 16,
+      "bank": 0.134
+    },
+    {
+      "x": -218.71,
+      "y": 18.151,
+      "z": 117.58,
+      "w": 16,
+      "bank": 0.133
+    },
+    {
+      "x": -229.89,
+      "y": 19.022,
+      "z": 116.9,
+      "w": 16,
+      "bank": 0.134
+    },
+    {
+      "x": -240.93,
+      "y": 19.661,
+      "z": 118.74,
+      "w": 16,
+      "bank": 0.133
+    },
+    {
+      "x": -251.29,
+      "y": 19.98,
+      "z": 122.98,
+      "w": 16,
+      "bank": 0.133
+    },
+    {
+      "x": -260.45,
+      "y": 20,
+      "z": 129.42,
+      "w": 16,
+      "bank": -0.011
+    },
+    {
+      "x": -271.26,
+      "y": 20,
+      "z": 136.74,
+      "w": 16,
+      "bank": -0.156
+    },
+    {
+      "x": -283.6,
+      "y": 20,
+      "z": 141,
+      "w": 16,
+      "bank": -0.155
+    },
+    {
+      "x": -296.62,
+      "y": 20,
+      "z": 141.92,
+      "w": 16,
+      "bank": -0.078
+    },
+    {
+      "x": -311.59,
+      "y": 19.957,
+      "z": 141.02,
+      "w": 16,
+      "bank": -0.059
+    },
+    {
+      "x": -323.21,
+      "y": 19.818,
+      "z": 139.17,
+      "w": 18,
+      "bank": -0.117
+    },
+    {
+      "x": -334.24,
+      "y": 19.62,
+      "z": 135.09,
+      "w": 18,
+      "bank": -0.117
+    },
+    {
+      "x": -344.26,
+      "y": 19.4,
+      "z": 128.93,
+      "w": 18,
+      "bank": -0.117
+    },
+    {
+      "x": -352.89,
+      "y": 19.199,
+      "z": 120.94,
+      "w": 18,
+      "bank": -0.118
+    },
+    {
+      "x": -359.79,
+      "y": 19.052,
+      "z": 111.41,
+      "w": 18,
+      "bank": -0.116
+    },
+    {
+      "x": -364.71,
+      "y": 18.999,
+      "z": 100.73,
+      "w": 18,
+      "bank": -0.118
+    },
+    {
+      "x": -367.44,
+      "y": 18.585,
+      "z": 89.29,
+      "w": 18,
+      "bank": -0.117
+    },
+    {
+      "x": -367.89,
+      "y": 17.556,
+      "z": 77.53,
+      "w": 18,
+      "bank": -0.059
+    },
+    {
+      "x": -366.96,
+      "y": 15.573,
+      "z": 62.14,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -366.04,
+      "y": 13.237,
+      "z": 46.75,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -365.11,
+      "y": 10.944,
+      "z": 31.36,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -364.19,
+      "y": 9.094,
+      "z": 15.96,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -363.26,
+      "y": 8.082,
+      "z": 0.57,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -362.34,
+      "y": 7.834,
+      "z": -14.82,
+      "w": 18,
+      "bank": -0.067
+    },
+    {
+      "x": -360.23,
+      "y": 7.278,
+      "z": -26.95,
+      "w": 18,
+      "bank": -0.134
+    },
+    {
+      "x": -355.47,
+      "y": 6.52,
+      "z": -38.31,
+      "w": 18,
+      "bank": -0.133
+    },
+    {
+      "x": -348.31,
+      "y": 5.757,
+      "z": -48.33,
+      "w": 18,
+      "bank": -0.134
+    },
+    {
+      "x": -339.09,
+      "y": 5.187,
+      "z": -56.5,
+      "w": 18,
+      "bank": -0.133
+    },
+    {
+      "x": -328.29,
       "y": 5,
-      "z": 38,
+      "z": -62.42,
+      "w": 18,
+      "bank": -0.134
+    },
+    {
+      "x": -316.44,
+      "y": 5,
+      "z": -65.78,
+      "w": 18,
+      "bank": -0.133
+    },
+    {
+      "x": -304.14,
+      "y": 5,
+      "z": -66.42,
+      "w": 18,
+      "bank": -0.067
+    },
+    {
+      "x": -288.49,
+      "y": 5,
+      "z": -65.48,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -272.84,
+      "y": 5,
+      "z": -64.54,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -257.2,
+      "y": 5,
+      "z": -63.6,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -241.55,
+      "y": 5,
+      "z": -62.66,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -225.9,
+      "y": 5,
+      "z": -61.72,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -210.25,
+      "y": 5,
+      "z": -60.78,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -194.6,
+      "y": 5,
+      "z": -59.84,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -178.95,
+      "y": 5,
+      "z": -58.9,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -163.31,
+      "y": 5,
+      "z": -57.96,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -147.66,
+      "y": 5,
+      "z": -57.02,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -132.01,
+      "y": 5,
+      "z": -56.08,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -116.36,
+      "y": 5,
+      "z": -55.14,
+      "w": 18,
+      "bank": 0
+    },
+    {
+      "x": -100.71,
+      "y": 5,
+      "z": -54.2,
+      "w": 18,
+      "bank": -0.094
+    },
+    {
+      "x": -88.49,
+      "y": 5,
+      "z": -51.51,
+      "w": 18,
+      "bank": -0.186
+    },
+    {
+      "x": -77.7,
+      "y": 5,
+      "z": -45.17,
+      "w": 18,
+      "bank": -0.186
+    },
+    {
+      "x": -69.4,
+      "y": 5,
+      "z": -35.8,
+      "w": 18,
+      "bank": -0.185
+    },
+    {
+      "x": -64.4,
+      "y": 5,
+      "z": -24.33,
+      "w": 18,
+      "bank": -0.185
+    },
+    {
+      "x": -63.18,
+      "y": 5,
+      "z": -11.88,
+      "w": 18,
+      "bank": -0.094
+    },
+    {
+      "x": -64.08,
+      "y": 5,
+      "z": 3.1,
       "w": 20,
+      "bank": 0
+    },
+    {
+      "x": -64.98,
+      "y": 5,
+      "z": 18.07,
+      "w": 20,
+      "bank": 0
+    },
+    {
+      "x": -65.88,
+      "y": 5,
+      "z": 33.04,
+      "w": 20,
+      "bank": 0.104
+    },
+    {
+      "x": -64.57,
+      "y": 5,
+      "z": 44.43,
+      "w": 20,
+      "bank": 0.205
+    },
+    {
+      "x": -59.45,
+      "y": 5,
+      "z": 54.68,
+      "w": 20,
+      "bank": 0.206
+    },
+    {
+      "x": -51.12,
+      "y": 5,
+      "z": 62.56,
+      "w": 20,
+      "bank": 0.205
+    },
+    {
+      "x": -40.61,
+      "y": 5,
+      "z": 67.12,
+      "w": 20,
+      "bank": 0.206
+    },
+    {
+      "x": -29.17,
+      "y": 5,
+      "z": 67.8,
+      "w": 20,
+      "bank": 0.204
+    },
+    {
+      "x": -18.18,
+      "y": 5,
+      "z": 64.54,
+      "w": 20,
+      "bank": 0.206
+    },
+    {
+      "x": -8.98,
+      "y": 5,
+      "z": 57.71,
+      "w": 20,
+      "bank": 0
+    },
+    {
+      "x": -2.66,
+      "y": 5,
+      "z": 48.15,
+      "w": 22,
       "bank": 0
     },
     {
       "x": 0,
       "y": 5,
-      "z": 19,
-      "w": 20,
+      "z": 37,
+      "w": 22,
+      "bank": 0
+    },
+    {
+      "x": 0,
+      "y": 5,
+      "z": 18.5,
+      "w": 22,
       "bank": 0
     }
   ],
@@ -2053,11 +2732,458 @@
       "lights": ""
     },
     {
-      "id": "home",
-      "nameEn": "Starlight Return",
-      "nameZh": "星光歸途",
+      "id": "bells",
+      "nameEn": "Sleigh Bell Straight",
+      "nameZh": "雪橇鈴長直道",
       "u0": 114,
-      "u1": 120,
+      "u1": 128,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 17,
+      "vergeGround": "snow",
+      "dressing": [
+        {
+          "kind": "embankment",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Turn south off the orchard and let it run: a long, gently falling straight between spruce rows, the reindeer pasture fenced on the left. Keep both sightlines open for the herd."
+        },
+        {
+          "kind": "treeLine",
+          "side": "right",
+          "offset": 16,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 10,
+          "from": 0.15,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lampPosts",
+          "side": "both",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 24,
+          "from": 0.1,
+          "to": 0.95,
+          "clearMargin": 7
+        },
+        {
+          "kind": "bunting",
+          "side": "both",
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 30,
+          "from": 0,
+          "to": 0.2,
+          "clearMargin": 7
+        },
+        {
+          "kind": "snowBank",
+          "side": "left",
+          "offset": 9,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "flags",
+          "side": "left",
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 14,
+          "from": 0.4,
+          "to": 0.7,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "penguin",
+      "nameEn": "Penguin Point",
+      "nameZh": "企鵝角",
+      "u0": 128,
+      "u1": 140,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 16,
+      "vergeGround": "frozen",
+      "dressing": [
+        {
+          "kind": "iceLedge",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: A wide right hairpin round a frozen pond. The penguin colony waddles over the exit from the pond shore on the inside."
+        },
+        {
+          "kind": "iceShore",
+          "side": "right",
+          "offset": 10,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "snowmen",
+          "side": "left",
+          "offset": 11,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 12,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lanterns",
+          "side": "both",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 9,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "rocks",
+          "side": "left",
+          "offset": 14,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "sweep",
+      "nameEn": "Snowman Sweep",
+      "nameZh": "雪人大彎",
+      "u0": 140,
+      "u1": 150,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 16,
+      "vergeGround": "snow",
+      "dressing": [
+        {
+          "kind": "hillside",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Climb out of the pond hollow in one long left sweeper. The snowman stands on the bank above the inside and bowls snowballs across."
+        },
+        {
+          "kind": "treeLine",
+          "side": "right",
+          "offset": 18,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 10,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "snowBank",
+          "side": "left",
+          "offset": 10,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "boughs",
+          "side": "right",
+          "offset": 10,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 12,
+          "from": 0.2,
+          "to": 0.9,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lights",
+          "side": "right",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 7,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "ridge",
+      "nameEn": "Yeti Ridge",
+      "nameZh": "雪怪山脊",
+      "u0": 150,
+      "u1": 164,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 15,
+      "vergeGround": "snow",
+      "dressing": [
+        {
+          "kind": "cliffShelf",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Wind-packed esses along the high ridge in deep powder. The yeti lives on the rocks on the right; when it roars the cornice slides across the road."
+        },
+        {
+          "kind": "rocks",
+          "side": "both",
+          "offset": 12,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "snowBank",
+          "side": "both",
+          "offset": 9,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "flags",
+          "side": "left",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 9,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "cliffLip",
+          "side": "right",
+          "offset": 11,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0.3,
+          "to": 0.8,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "soldiers",
+      "nameEn": "Toy Soldier Parade",
+      "nameZh": "玩具兵大道",
+      "u0": 164,
+      "u1": 178,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 17,
+      "vergeGround": "snow",
+      "dressing": [
+        {
+          "kind": "embankment",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: A broad parade avenue falling north between bunting and drums. The toy soldiers march across at the drum roll; the candy-cane gate swings its bauble over the middle."
+        },
+        {
+          "kind": "bunting",
+          "side": "both",
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 14,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "flags",
+          "side": "both",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 10,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "crowd",
+          "side": "left",
+          "offset": 13,
+          "depth": 8,
+          "density": 0.72,
+          "spacing": 0,
+          "from": 0.2,
+          "to": 0.7,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lampPosts",
+          "side": "both",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 20,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "candyCanes",
+          "side": "right",
+          "offset": 10,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 12,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "workshop",
+      "nameEn": "Elf Workshop",
+      "nameZh": "精靈工坊",
+      "u0": 178,
+      "u1": 203,
+      "surface": "road",
+      "leftEdge": "verge",
+      "rightEdge": "verge",
+      "vergeLimit": 16,
+      "vergeGround": "snow",
+      "dressing": [
+        {
+          "kind": "hillside",
+          "side": "both",
+          "offset": 7,
+          "depth": 22,
+          "density": 1,
+          "clearMargin": 7,
+          "note": "support: Swing east past the elves' workshop yard and the gingerbread windmill. A cheeky elf on a present pile lobs gifts onto the road."
+        },
+        {
+          "kind": "cottages",
+          "side": "right",
+          "offset": 16,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 18,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "giftStacks",
+          "side": "both",
+          "offset": 10,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 11,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "lanterns",
+          "side": "both",
+          "offset": 8,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 8,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "candyCanes",
+          "side": "left",
+          "offset": 10,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 10,
+          "from": 0,
+          "to": 1,
+          "clearMargin": 7
+        },
+        {
+          "kind": "garland",
+          "side": "right",
+          "offset": 9,
+          "depth": 3,
+          "density": 0.9,
+          "spacing": 8,
+          "from": 0,
+          "to": 0.5,
+          "clearMargin": 7
+        }
+      ],
+      "ceiling": 0,
+      "lights": ""
+    },
+    {
+      "id": "home",
+      "nameEn": "Last Light Hairpin",
+      "nameZh": "最後燈火髮夾彎",
+      "u0": 203,
+      "u1": 217,
       "surface": "road",
       "leftEdge": "verge",
       "rightEdge": "verge",
@@ -2071,7 +3197,7 @@
           "depth": 22,
           "density": 1,
           "clearMargin": 7,
-          "note": "support: Ease down into the meadow through a shallow cut. Frame the grid with two stands of spruce."
+          "note": "support: Down to the meadow and one last left hairpin onto the start straight. Frame the grid with two stands of spruce."
         },
         {
           "kind": "treeLine",
@@ -2199,6 +3325,34 @@
       "surface": "snow",
       "latMin": 0.55,
       "latMax": 1
+    },
+    {
+      "u0": 129.251,
+      "u1": 133.631,
+      "surface": "ice",
+      "latMin": 0.45,
+      "latMax": 1
+    },
+    {
+      "u0": 151.578,
+      "u1": 154.101,
+      "surface": "deepSnow",
+      "latMin": -1,
+      "latMax": -0.62
+    },
+    {
+      "u0": 159.622,
+      "u1": 162.831,
+      "surface": "snow",
+      "latMin": 0.5,
+      "latMax": 1
+    },
+    {
+      "u0": 197.955,
+      "u1": 202.157,
+      "surface": "slush",
+      "latMin": -1,
+      "latMax": -0.55
     }
   ],
   "ramps": [
@@ -2274,7 +3428,28 @@
       "u": 108.6
     },
     {
-      "u": 115
+      "u": 117.4
+    },
+    {
+      "u": 129.08
+    },
+    {
+      "u": 142.74
+    },
+    {
+      "u": 156.5
+    },
+    {
+      "u": 170.49
+    },
+    {
+      "u": 182.84
+    },
+    {
+      "u": 194.14
+    },
+    {
+      "u": 206.15
     }
   ],
   "respawns": [
@@ -2339,7 +3514,37 @@
       "u": 109
     },
     {
-      "u": 115
+      "u": 116.38
+    },
+    {
+      "u": 125.73
+    },
+    {
+      "u": 136.45
+    },
+    {
+      "u": 147.08
+    },
+    {
+      "u": 158.1
+    },
+    {
+      "u": 169.05
+    },
+    {
+      "u": 178.62
+    },
+    {
+      "u": 188.59
+    },
+    {
+      "u": 197.2
+    },
+    {
+      "u": 207.27
+    },
+    {
+      "u": 216.35
     }
   ],
   "itemBoxes": [
@@ -2554,17 +3759,92 @@
       "risky": false
     },
     {
-      "u": 116,
+      "u": 118.801,
       "lateral": -0.57,
       "risky": false
     },
     {
-      "u": 116,
+      "u": 118.801,
       "lateral": 0,
       "risky": false
     },
     {
-      "u": 116,
+      "u": 118.801,
+      "lateral": 0.57,
+      "risky": false
+    },
+    {
+      "u": 142.046,
+      "lateral": -0.57,
+      "risky": false
+    },
+    {
+      "u": 142.046,
+      "lateral": 0,
+      "risky": false
+    },
+    {
+      "u": 142.046,
+      "lateral": 0.57,
+      "risky": false
+    },
+    {
+      "u": 162.174,
+      "lateral": -0.57,
+      "risky": false
+    },
+    {
+      "u": 162.174,
+      "lateral": 0,
+      "risky": false
+    },
+    {
+      "u": 162.174,
+      "lateral": 0.57,
+      "risky": false
+    },
+    {
+      "u": 167.963,
+      "lateral": -0.57,
+      "risky": false
+    },
+    {
+      "u": 167.963,
+      "lateral": 0,
+      "risky": false
+    },
+    {
+      "u": 167.963,
+      "lateral": 0.57,
+      "risky": false
+    },
+    {
+      "u": 186.245,
+      "lateral": -0.57,
+      "risky": false
+    },
+    {
+      "u": 186.245,
+      "lateral": 0,
+      "risky": false
+    },
+    {
+      "u": 186.245,
+      "lateral": 0.57,
+      "risky": false
+    },
+    {
+      "u": 204.857,
+      "lateral": -0.57,
+      "risky": false
+    },
+    {
+      "u": 204.857,
+      "lateral": 0,
+      "risky": false
+    },
+    {
+      "u": 204.857,
       "lateral": 0.57,
       "risky": false
     }
@@ -2688,6 +3968,116 @@
         "radius": 1.1,
         "respawn": 7
       }
+    },
+    {
+      "id": "herd",
+      "kind": "reindeerCrossing",
+      "u0": 123.006,
+      "latMin": -1,
+      "latMax": 1,
+      "values": {
+        "count": 3,
+        "period": 11,
+        "warn": 1.6,
+        "speed": 5.5,
+        "phase": 0.1
+      },
+      "note": "critter"
+    },
+    {
+      "id": "colony",
+      "kind": "penguinParade",
+      "u0": 139.004,
+      "latMin": -1,
+      "latMax": 1,
+      "values": {
+        "count": 5,
+        "period": 17,
+        "warn": 1.5,
+        "speed": 2.4,
+        "phase": 0.3
+      },
+      "note": "critter"
+    },
+    {
+      "id": "bowler",
+      "kind": "snowmanRoller",
+      "u0": 145.625,
+      "latMin": -1,
+      "latMax": 1,
+      "values": {
+        "side": -1,
+        "period": 5.5,
+        "warn": 1.3,
+        "speed": 10,
+        "radius": 1.1,
+        "slant": 0.25,
+        "phase": 0.2
+      },
+      "note": "critter"
+    },
+    {
+      "id": "yeti",
+      "kind": "yeti",
+      "u0": 155.941,
+      "u1": 158.395,
+      "latMin": -1,
+      "latMax": 1,
+      "values": {
+        "side": 1,
+        "period": 13,
+        "warn": 1.7,
+        "hold": 3.2,
+        "cover": 0.55,
+        "phase": 0.15
+      },
+      "note": "critter"
+    },
+    {
+      "id": "bauble",
+      "kind": "pendulumGate",
+      "u0": 171.927,
+      "latMin": -1,
+      "latMax": 1,
+      "values": {
+        "period": 3.6,
+        "amp": 0.95,
+        "length": 7.6,
+        "height": 9.2,
+        "radius": 1.3,
+        "phase": 0.05
+      },
+      "note": "critter"
+    },
+    {
+      "id": "guard",
+      "kind": "toySoldiers",
+      "u0": 175.578,
+      "latMin": -1,
+      "latMax": 1,
+      "values": {
+        "count": 6,
+        "period": 16,
+        "warn": 1.6,
+        "speed": 2.8,
+        "phase": 0.55
+      },
+      "note": "critter"
+    },
+    {
+      "id": "pixie",
+      "kind": "elfThrower",
+      "u0": 193.451,
+      "latMin": -1,
+      "latMax": 1,
+      "values": {
+        "side": 1,
+        "period": 3.4,
+        "warn": 1.25,
+        "radius": 1.3,
+        "phase": 0.4
+      },
+      "note": "critter"
     },
     {
       "id": "veilShard",
@@ -2935,6 +4325,76 @@
         "dir": 1
       },
       "note": "speed strip"
+    },
+    {
+      "id": "boostStrip13",
+      "kind": "boostStrip",
+      "route": "",
+      "u0": 116.51,
+      "u1": 117.16,
+      "latMin": -0.5,
+      "latMax": 0.1,
+      "values": {
+        "mult": 1.3,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "boostStrip14",
+      "kind": "boostStrip",
+      "route": "",
+      "u0": 148.694,
+      "u1": 149.344,
+      "latMin": -0.2,
+      "latMax": 0.5,
+      "values": {
+        "mult": 1.3,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "slowStrip15",
+      "kind": "slowStrip",
+      "route": "",
+      "u0": 160.465,
+      "u1": 161.115,
+      "latMin": -1,
+      "latMax": -0.45,
+      "values": {
+        "mult": 0.65,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "boostStrip16",
+      "kind": "boostStrip",
+      "route": "",
+      "u0": 165.902,
+      "u1": 166.552,
+      "latMin": 0,
+      "latMax": 0.6,
+      "values": {
+        "mult": 1.3,
+        "dir": 1
+      },
+      "note": "speed strip"
+    },
+    {
+      "id": "boostStrip17",
+      "kind": "boostStrip",
+      "route": "",
+      "u0": 189.623,
+      "u1": 190.273,
+      "latMin": -0.4,
+      "latMax": 0.2,
+      "values": {
+        "mult": 1.3,
+        "dir": 1
+      },
+      "note": "speed strip"
     }
   ],
   "routes": [
@@ -2942,56 +4402,56 @@
       "points": [
         {
           "x": -69,
-          "y": 14.322,
+          "y": 14.32,
           "z": -310,
           "w": 10,
-          "bank": 0.08
+          "bank": 0
         },
         {
           "x": -83,
-          "y": 13.9,
+          "y": 14.64,
           "z": -297,
           "w": 9,
-          "bank": 0.06
+          "bank": 0
         },
         {
           "x": -92,
-          "y": 14.322,
+          "y": 14.94,
           "z": -281,
           "w": 9,
           "bank": 0
         },
         {
           "x": -106,
-          "y": 14.266,
+          "y": 14.78,
           "z": -270,
           "w": 9,
           "bank": 0
         },
         {
           "x": -121,
-          "y": 14.212,
+          "y": 14.623,
           "z": -261,
           "w": 9,
           "bank": 0
         },
         {
           "x": -133,
-          "y": 14.163,
+          "y": 14.483,
           "z": -251,
           "w": 9,
           "bank": 0
         },
         {
           "x": -136,
-          "y": 14.121,
+          "y": 14.364,
           "z": -238,
           "w": 9,
           "bank": 0
         },
         {
           "x": -133,
-          "y": 14.082,
+          "y": 14.253,
           "z": -226,
           "w": 9,
           "bank": 0
@@ -3767,6 +5227,16 @@
       "heading": 0,
       "height": 21,
       "note": "Gumdrop clock tower, sugar-dusted gables and gingerbread stalls on a crescent."
+    },
+    {
+      "id": "mill",
+      "kind": "gingerbreadWindmill",
+      "x": -268.7,
+      "y": 5,
+      "z": -37.2,
+      "heading": -1.511,
+      "height": 14,
+      "note": "Gingerbread windmill of the elves' workshop, its wafer sails turning slowly beside the yard; decoration, not a hazard."
     }
   ]
 }

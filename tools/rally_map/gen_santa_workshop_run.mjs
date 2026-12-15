@@ -33,9 +33,55 @@ const plan=[
  [302,59],[298,70],[292,89],[284,119],[279,143],
  [273,163],[263,179],[249,191],[232,197],[214,196],
  [198,189],[183,177],[170,161],[158,143],[147,123],
- [132,103],[112,88],[77,81],[56,83],[40,82],
- [26,77],[14,67],[5,54],[1,38],[0,19]
+ [132,103],[112,88],[77,81],[56,83],[40,82]
 ]
+// Critter Country (2026-12-15): the lap no longer turns straight back to the line after the Carolers' Esses. From u114 it turns south down the
+// Sleigh Bell Straight, rounds Penguin Point, climbs the Snowman Sweep to Yeti Ridge, runs the Toy Soldier Parade north, turns east through
+// the Elf Workshop and back south to the Last Light Hairpin, which faces the start straight. All earlier u values are unchanged.
+// A turtle: [len] = straight, [deg, r] = arc (positive turns right). The east straight (marked 'x') is solved so the lap closes at x = 0.
+const EXT=[
+ {id:'bells',segs:[[-90,30],[30],[120]]},
+ {id:'penguin',segs:[[180,38],[30]]},
+ {id:'sweep',segs:[[-90,70],[15]]},
+ {id:'ridge',segs:[[45,50],[-90,50],[45,50],[15]]},
+ {id:'parade',segs:[[90,60],['g']]},
+ {id:'workshop',segs:[[90,55],['x'],[90,40]]},
+ {id:'lastlight',segs:[[45],[-180,33]]},
+]
+function walk(x,z,h,xLen,gLen){
+ const out=[],bounds=[]; let d=0
+ const put=()=>out.push({x,z,h,d})
+ for(const g of EXT){
+  bounds.push({id:g.id,d})
+  for(const sg of g.segs){
+   if(sg.length===1){
+    const L=sg[0]==='x'?xLen:sg[0]==='g'?gLen:sg[0], n=Math.max(1,Math.round(L/16))
+    for(let k=1;k<=n;k++){x+=Math.sin(h)*L/n;z-=Math.cos(h)*L/n;d+=L/n;put()}
+   }else{
+    const [deg,r]=sg, a=deg*Math.PI/180, L=Math.abs(a)*r, n=Math.max(2,Math.round(L/12)), sgn=Math.sign(a)
+    const cx=x+Math.sin(h+sgn*Math.PI/2)*r, cz=z-Math.cos(h+sgn*Math.PI/2)*r
+    for(let k=1;k<=n;k++){
+     const hk=h+a*k/n, ang=hk-sgn*Math.PI/2
+     out.push({x:cx+Math.sin(ang)*r,z:cz-Math.cos(ang)*r,h:hk,d:d+L*k/n})
+    }
+    x=out.at(-1).x;z=out.at(-1).z;h+=a;d+=L
+   }
+  }
+ }
+ return {out,bounds,x,z,h,d}
+}
+// solve the east straight so the end lands on x = 0 (heading north), then run straight up to the line at (0, 0)
+// the parade straight ('g') is solved so the last hairpin ends 37 m south of the line
+let xLen=250,gLen=180
+for(let it=0;it<60;it++){const w=walk(40,82,-Math.PI/2+.06,xLen,gLen);xLen-=w.x;gLen+=w.z-37}
+const EXTW=walk(40,82,-Math.PI/2+.06,xLen,gLen)
+{
+ const e=EXTW.out.at(-1), tail=e.z, n=Math.max(1,Math.round(tail/16))
+ for(let k=1;k<n;k++)EXTW.out.push({x:0,z:tail-tail*k/n,h:0,d:EXTW.d+tail*k/n})
+ EXTW.d+=tail
+}
+for(const p of EXTW.out)plan.push([Math.round(p.x*100)/100,Math.round(p.z*100)/100])
+const EXT0=115
 // Interpolate the profile by plan distance, so tighter knot spacing doesn't steepen a climb.
 function profile(points,keys){
  const s=[0]
@@ -49,18 +95,42 @@ function profile(points,keys){
  }
 }
 // Exclusive last index and full paved width in metres.
-const widths=[[7,22],[12,19],[25,18],[37,16],[50,18],[66,16],[75,18],[80,19],[91,17],[99,18],[114,17],[120,20]]
+// Critter Country widths by section (the hairpins are wide for passing, the ridge narrower).
+const EXTW_W={bells:18,penguin:20,sweep:18,ridge:16,parade:18,workshop:18,lastlight:20}
+const extSec=i=>{const d=EXTW.out[i-EXT0]?.d??EXTW.d;let id=EXTW.bounds[0].id;for(const b of EXTW.bounds)if(d>b.d+1e-6)id=b.id;return id}
+const widths=[[7,22],[12,19],[25,18],[37,16],[50,18],[66,16],[75,18],[80,19],[91,17],[99,18],[115,17]]
+const NP=plan.length
+const VEIL_FLAT=[20,25]
 const P=t.points=plan.map(([x,z],i)=>{
- const w=widths.find(([end])=>i<end)[1]
+ const w=i<EXT0?widths.find(([end])=>i<end)[1]:(i>=NP-3?22:EXTW_W[extSec(i)])
  const a=plan.at(i-1), b=plan[(i+1)%plan.length]
  const h=Math.atan2(z-a[1],x-a[0]), k=Math.atan2(b[1]-z,b[0]-x)
- const bank=i<=6||i>=118?0:Math.max(-.21,Math.min(.21,-.6*Math.sin(k-h)))
+ // level (no bank) where the Silver Veil forks off beside the road (u20-25): its deck overlaps the main road's verge there, and a banked verge
+ // would dip under it (a kart on that verge drove 0.7 m below the shortcut's road)
+ const bank=i<=6||i>=NP-4||(i>=VEIL_FLAT[0]&&i<=VEIL_FLAT[1])?0:Math.max(-.21,Math.min(.21,-.6*Math.sin(k-h)))
  return {x,y:0,z,w,bank}
 })
 profile(P,[[0,5],[6,5],[10,2],[12,2],[20,14],[23,15],[26,15],[30,9],[32,9],
  [40,19],[44,19],[48,15],[50,15],[63,34],[67,35],[69,35],
  [76,24],[77,24],[78,16],[79,16],[81,16],[88,5],[89,5],[94,13],[95,13],
- [96,11],[98,11],[100,11],[105,3],[108,3],[112,8],[114,8],[118,5],[119,5]])
+ [96,11],[98,11],[100,11],[105,3],[108,3],[112,8],[114,8]])
+// Critter Country heights by distance from u114 (eased between keys): down the bell straight to the pond, up the sweep to the ridge crest,
+// down the parade and level for the last hairpin and the grid.
+{
+ const sb=id=>EXTW.bounds.find(b=>b.id===id).d
+ const keys=[[0,8],[40,8],[sb('penguin')-20,0],[sb('sweep')+20,0],[sb('ridge'),13],[sb('ridge')+110,20],[sb('parade')-10,20],
+  [sb('parade')+70,19],[sb('workshop')-10,8],[sb('workshop')+60,5],[EXTW.d,5]]
+ const ease=f=>f*f*(3-2*f)
+ for(let i=EXT0;i<P.length;i++){
+  const d=EXTW.out[i-EXT0].d
+  let y=5
+  for(let k=1;k<keys.length;k++)if(d<=keys[k][0]){const [a,ya]=keys[k-1],[b,yb]=keys[k];y=ya+(yb-ya)*ease(Math.max(0,Math.min(1,(d-a)/(b-a))));break}
+  P[i].y=y
+ }
+}
+// control point index where a Critter Country stretch starts (by distance along it)
+const extU=d=>{for(let i=EXT0;i<P.length;i++)if(EXTW.out[i-EXT0].d>=d-1e-6)return i;return P.length}
+const extStart=id=>extU(EXTW.bounds.find(b=>b.id===id).d)
 
 const L='left',R='right',B='both'
 function section(id,nameEn,nameZh,u1,vergeGround,support,note,bands,
@@ -75,6 +145,7 @@ function section(id,nameEn,nameZh,u1,vergeGround,support,note,bands,
 function zone(surface,u0,u1,latMin,latMax,r=t){r.surfaceZones.push({u0,u1,surface,latMin,latMax})}
 function el(kind,id,u0,values,latMin=-1,latMax=1,u1,route,note){t.elements.push({id,kind,u0,u1,latMin,latMax,values,route,note})}
 function mark(id,kind,x,y,z,heading,height,note){t.landmarks.push({id,kind,x,y,z,heading,height,note})}
+function crit(kind,id,u0,values,u1){if(process.env.NOCRIT)return;el(kind,id,u0,values,-1,1,u1,undefined,'critter')}
 const gates=us=>us.map(u=>({u}))
 
 section('parade','Midnight Send-Off','午夜歡送大道',7,'snow','embankment','Low packed meadow with soft snow shoulders. Keep the sightline through the start flags open.',[
@@ -111,7 +182,23 @@ section('village','Gingerbread Crescent','薑餅村月牙灣',108,'snow','hillsi
  ['cottages',L,19,17],['bushes',L,0,10],['lampPosts',L,10,8],['candyCanes',L,9,12],['crowd',L,0,14,.45,.9]],{vergeLimit:18})
 section('carol','Carolers’ Esses','頌歌連彎',114,'snow','embankment','Sweep over a snowy orchard mound. Stagger the carolers along the outside of each bend.',[
  ['cottages',L,20,16,0,.5],['crowd',L,0,10,0,.49],['crowd',R,0,12,.56,1],['lanterns',B,8,9],['giftStacks',R,13,10,.18,.5]])
-section('home','Starlight Return','星光歸途',P.length,'snow','hillside','Ease down into the meadow through a shallow cut. Frame the grid with two stands of spruce.',[
+// Critter Country: fractional u at a distance (m) along the extension from u114, and at a share of one of its stretches
+const ud=d=>{if(d<=EXTW.out[0].d)return 114+d/EXTW.out[0].d;for(let i=1;i<EXTW.out.length;i++){const a=EXTW.out[i-1],b=EXTW.out[i];if(d<=b.d)return EXT0+i-1+(d-a.d)/(b.d-a.d)}const z=EXTW.out.at(-1);return Math.min(P.length,P.length-1+(d-z.d)/(EXTW.d-z.d))}
+const sd=(id,f)=>{const k=EXTW.bounds.findIndex(b=>b.id===id),a=EXTW.bounds[k].d,b=EXTW.bounds[k+1]?.d??EXTW.d;return a+(b-a)*f}
+const su=(id,f)=>Math.round(ud(sd(id,f))*1000)/1000
+section('bells','Sleigh Bell Straight','雪橇鈴長直道',extStart('penguin'),'snow','embankment','Turn south off the orchard and let it run: a long, gently falling straight between spruce rows, the reindeer pasture fenced on the left. Keep both sightlines open for the herd.',[
+ ['treeLine',R,10,16,.15,1],['lampPosts',B,24,8,.1,.95],['bunting',B,30,9,0,.2],['snowBank',L,0,9],['flags',L,14,9,.4,.7]],{vergeLimit:17})
+section('penguin','Penguin Point','企鵝角',extStart('sweep'),'frozen','iceLedge','A wide right hairpin round a frozen pond. The penguin colony waddles over the exit from the pond shore on the inside.',[
+ ['iceShore',R,0,10],['snowmen',L,12,11],['lanterns',B,9,8],['rocks',L,0,14]],{vergeLimit:16})
+section('sweep','Snowman Sweep','雪人大彎',extStart('ridge'),'snow','hillside','Climb out of the pond hollow in one long left sweeper. The snowman stands on the bank above the inside and bowls snowballs across.',[
+ ['treeLine',R,10,18],['snowBank',L,0,10],['boughs',R,12,10,.2,.9],['lights',R,7,8]],{vergeLimit:16})
+section('ridge','Yeti Ridge','雪怪山脊',extStart('parade'),'snow','cliffShelf','Wind-packed esses along the high ridge in deep powder. The yeti lives on the rocks on the right; when it roars the cornice slides across the road.',[
+ ['rocks',B,0,12],['snowBank',B,0,9],['flags',L,9,8],['cliffLip',R,0,11,.3,.8]],{vergeLimit:15})
+section('soldiers','Toy Soldier Parade','玩具兵大道',extStart('workshop'),'snow','embankment','A broad parade avenue falling north between bunting and drums. The toy soldiers march across at the drum roll; the candy-cane gate swings its bauble over the middle.',[
+ ['bunting',B,14,9],['flags',B,10,8],['crowd',L,0,13,.2,.7],['lampPosts',B,20,8],['candyCanes',R,12,10]],{vergeLimit:17})
+section('workshop','Elf Workshop','精靈工坊',extStart('lastlight'),'snow','hillside','Swing east past the elves\' workshop yard and the gingerbread windmill. A cheeky elf on a present pile lobs gifts onto the road.',[
+ ['cottages',R,18,16],['giftStacks',B,11,10],['lanterns',B,8,8],['candyCanes',L,10,10],['garland',R,8,9,0,.5]],{vergeLimit:16})
+section('home','Last Light Hairpin','最後燈火髮夾彎',P.length,'snow','hillside','Down to the meadow and one last left hairpin onto the start straight. Frame the grid with two stands of spruce.',[
  ['treeLine',L,10,17],['flags',B,9,8],['crowd',R,0,12],['bunting',B,15,10]],{vergeLimit:17})
 
 mark('falls','frozenWaterfall',-148,4,-315,2.9,34,'A fan of frozen spray hangs off the ridge. A blue side vein leads into the cut.')
@@ -149,23 +236,57 @@ t.ramps.push({u0:94,u1:95,pitch:.28})
 t.gaps.push({u0:95,u1:96})
 el('giftBox','bonbon',101.3,{radius:1.2,respawn:6},-.65,-.65)
 el('giftBox','truffle',111.8,{radius:1.1,respawn:7},.63,.63)
-t.checkpoints=gates([1,8,10.6,17,20.9,36.05,41,46,50,65,70,76,78.7,89.3,90,94,97.6,108.6,115])
-t.respawns=gates([5.5,10,17,23,29,35,41,48,54,60,66,71,75,79,84,89,93,98,104,109,115])
-for(const u of [6.2,14,21,32,39,45,51,62,72,80,88.5,93,100,107,116]){
+// Critter Country gates, respawns and boxes are placed by distance along the extension (every 150 to 200 m), so they follow the layout.
+const extGates=[],extResp=[],extBoxes=[]
+for(let d=40;d<EXTW.d-30;d+=170)extGates.push(Math.round(ud(d)*100)/100)
+for(let d=28;d<EXTW.d-60;d+=135)extResp.push(Math.round(ud(d)*100)/100)
+extResp.push(Math.round(ud(EXTW.d-12)*100)/100)
+for(const [id,f] of [['bells',.3],['sweep',.2],['ridge',.85],['parade',.25],['workshop',.3],['lastlight',.15]])extBoxes.push(su(id,f))
+t.checkpoints=gates([1,8,10.6,17,20.9,36.05,41,46,50,65,70,76,78.7,89.3,90,94,97.6,108.6,...extGates])
+t.respawns=gates([5.5,10,17,23,29,35,41,48,54,60,66,71,75,79,84,89,93,98,104,109,...extResp])
+for(const u of [6.2,14,21,32,39,45,51,62,72,80,88.5,93,100,107,...extBoxes]){
  for(const lateral of [-.57,0,.57])t.itemBoxes.push({u,lateral,risky:false})
 }
+// Critter Country: the beings (elements of the critter kinds, docs/RALLY_TRACK.md "Critters"), patches and strips
+crit('reindeerCrossing','herd',su('bells',.62),{count:3,period:11,warn:1.6,speed:5.5,phase:.1})
+crit('penguinParade','colony',su('penguin',.9),{count:5,period:17,warn:1.5,speed:2.4,phase:.3})
+crit('snowmanRoller','bowler',su('sweep',.55),{side:-1,period:5.5,warn:1.3,speed:10,radius:1.1,slant:.25,phase:.2})
+crit('yeti','yeti',su('ridge',.42),{side:1,period:13,warn:1.7,hold:3.2,cover:.55,phase:.15},su('ridge',.58))
+crit('pendulumGate','bauble',su('parade',.5),{period:3.6,amp:.95,length:7.6,height:9.2,radius:1.3,phase:.05})
+crit('toySoldiers','guard',su('parade',.8),{count:6,period:16,warn:1.6,speed:2.8,phase:.55})
+crit('elfThrower','pixie',su('workshop',.62),{side:1,period:3.4,warn:1.25,radius:1.3,phase:.4})
+mark('mill','gingerbreadWindmill',...(()=>{const u=su('workshop',.35),i=Math.floor(u),f=u-i,a=P[i],b=P[i+1]
+ const tx=b.x-a.x,tz=b.z-a.z,n=Math.hypot(tx,tz),x=a.x+tx*f,z=a.z+tz*f,off=(a.w/2)+18
+ return [Math.round((x-tz/n*off)*10)/10,Math.round(a.y*10)/10,Math.round((z+tx/n*off)*10)/10,Math.round(Math.atan2(-tx/n,tz/n)*1000)/1000]})(),14,'Gingerbread windmill of the elves\' workshop, its wafer sails turning slowly beside the yard; decoration, not a hazard.')
+zone('ice',su('penguin',.1),su('penguin',.45),.45,1)
+zone('deepSnow',su('ridge',.12),su('ridge',.3),-1,-.62)
+zone('snow',su('ridge',.66),su('ridge',.9),.5,1)
+zone('slush',su('workshop',.82),su('workshop',.97),-1,-.55)
 
 // Each fork has open aprons at the ends. Only the inner run can have a roof.
 // Coordinates are absolute x,z,width. The profile shares the main road's two endpoint heights.
 // Shortcuts are never paved: each is an unexpectedly drivable path (surface 'trail', a little less grip and top speed than
 // asphalt) whose look is the trail style: dirt (rutted logging track), snowmobile (packed sled track), creek (frozen creek bed), gravel.
 // cave: the control points [a, b] the roof spans (default [2, n - 2]: open aprons of two spans at the ends).
+// height of the main road's centreline nearest (x,z), between control points a and b (linear between the points)
+function mainYNear(x,z,a,b){
+ let best=1e9,y=0
+ for(let i=a;i<b;i++){
+  const p=P[i],q=P[i+1],dx=q.x-p.x,dz=q.z-p.z,f=Math.max(0,Math.min(1,((x-p.x)*dx+(z-p.z)*dz)/(dx*dx+dz*dz)))
+  const e=Math.hypot(p.x+dx*f-x,p.z+dz*f-z)
+  if(e<best){best=e;y=p.y+(q.y-p.y)*f}
+ }
+ return Math.round(y*100)/100
+}
 function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,note,bands,ceiling=0,lights='cool',trail='dirt',cave){
  const r={...road(),id,nameEn,nameZh,kind,sign,fromU,toU,risk,gainMin:1,gainMax:4}
  r.points=coords.map(([x,z,w=9])=>({x,y:0,z,w,bank:0}))
  const n=r.points.length-1
  // Keep both surfaces level until they separate to avoid switching roads over a step.
  profile(r.points,[[0,P[fromU].y],[2,P[fromU].y],[n,P[toU].y]])
+ // The veil runs beside the climbing main road for its first spans (its deck over the main road's level verge): those points take the main
+ // road's height where they lie, so neither surface sits under the other.
+ if(id==='veil'){for(const q of r.points.slice(0,3))q.y=mainYNear(q.x,q.z,fromU-2,fromU+6);profile(r.points,[[2,r.points[2].y],[n,P[toU].y]])}
  // A shortcut rejoins 6 m beside the main road: its last point takes the main road's surface height and bank there, so a kart crossing
  // over does not meet a step (Rally step limit). The veil meets the main road climbing at 7 %: its last span climbs with it.
  if(id==='veil'){r.points[n-1].y=13.75;r.points[n].y=14.11;r.points[n].bank=0}
@@ -173,7 +294,8 @@ function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,no
  // Wherever a shortcut already lies over the main road's lane (the last or first ~15 m of a mouth) it is flush with it (within 0.42 m: the
  // validator's mouth rule). Before this the floe and sugar exits came down onto the main road 1.7 m above its kerb: a slab of trail the
  // karts on the main road drove under. Each override [point, y, bank] follows the main road's surface (and its bank) under the shortcut.
- const flush={veil:[[0,14.322,.08],[1,13.9,.06],[n-2,13.5,0],[n-1,13.18,-.05]],floe:[[n-3,8.6,0],[n-2,6.1,0],[n-1,4.55,-.09]],
+ // (the veil's entry needs none here: the main road is flat at VEIL_FLAT and the veil's first points take its height, above)
+ const flush={veil:[[n-2,13.5,0],[n-1,13.18,-.05]],floe:[[n-3,8.6,0],[n-2,6.1,0],[n-1,4.55,-.09]],
   sugar:[[1,10.97,0],[n-4,7.72,0],[n-3,5.87,0],[n-2,4.14,0],[n-1,2.5,0]]}[id]??[]
  for(const [k,y,bank] of flush){r.points[k].y=y;r.points[k].bank=bank}
  const opts={vergeLimit:11,surface:'trail',trail}
@@ -225,5 +347,8 @@ mkdirSync(dirname(dest),{recursive:true})
 const STRIPS=[['main',12.4,12.9,-.35,.55,'boost'],['veil',1.15,1.45,-.65,-.05,'boost'],['main',25.1,25.55,.1,.95,'slow'],['main',33.1,33.6,-.55,.25,'boost'],['main',51.4,51.9,-.55,.35,'boost'],
  ['main',56.8,57.2,.35,1,'slow'],['main',70.25,70.75,-.95,-.05,'slow'],['main',75.4,75.9,-.55,.55,'boost'],['floe',.9,1.2,-.55,.1,'boost'],['main',86.7,87.1,.45,1,'slow'],
  ['main',92.2,92.85,-.35,.55,'boost'],['sugar',1.15,1.45,.05,.65,'boost'],['main',109.3,109.8,-.5,.25,'boost']]
+// Critter Country strips (u from the stretch shares, so they follow the layout)
+for(const [id,f,lo,hi,k] of [['bells',.15,-.5,.1,'boost'],['sweep',.85,-.2,.5,'boost'],['ridge',.72,-1,-.45,'slow'],['parade',.12,0,.6,'boost'],['workshop',.45,-.4,.2,'boost']])
+ STRIPS.push(['main',su(id,f),su(id,f)+.65,lo,hi,k])
 STRIPS.forEach(([road,a,b,lo,hi,k],i)=>t.elements.push({id:k+'Strip'+i,kind:k+'Strip',route:road==='main'?'':road,u0:a,u1:a+Math.max(b-a,.65),latMin:lo,latMax:hi,values:k==='boost'?{mult:(i===7||i===8||i===10)?1.25:1.3,dir:1}:{mult:.65,dir:1},note:'speed strip'}))
 writeFileSync(dest,JSON.stringify(t,(_,v)=>typeof v==='number'?round(v):v,2)+'\n')

@@ -100,14 +100,20 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
   profile); the landmark has moved and turned since, so the deck stood up to 2.3 m above the ramp the karts drive on and 3.6 m below the run-up:
   karts were drawn buried in it. `SantaBeltDrape` re-heights each vertex at load onto the sim's ground (both directions of the track); the
   Blender script got rings every metre up the incline (every half metre at its foot), more seams across the worn centre and flush inlays (the
-  buckle castings, crossbar and tongues stood up to 28 cm on the drive line). The welted edge (`|x|` over 6.12 m) still reaches into the outer
-  metres of the road where the belt sits off the road's centre (up to 2.9 m at its start); the chimney and sack tunnel pieces were modelled on the
-  same old layout (their walls touch the road edges) and want the same re-layout in Blender.
+  buckle castings, crossbar and tongues stood up to 28 cm on the drive line). The belt ramp, the chimney and the sack tunnel are now re-laid in
+  Blender on the current road (`assets-src/rally/santa_road_local.json`, checked by `fitcheck_santa.py`): the welted edge stays off the road and
+  the walls stand clear of its edges. On the mirrored track the Santa pieces are drawn mirrored (`RallyMirrorMesh`: x negated, winding and
+  tangents flipped; the arm's pivot too), so they fit the mirrored road the same way.
 - **Checks.** `GameKartGroundContactTests`: tyre bottoms on the origin (12 files); 3240 poses per car (slopes, banks, lean, bounce at its limits,
   steering, spin) never under the ground, at most 2.5 cm over it at the limits; a driver seat check per car (rim measured from the glb against the
   table, 72 LOD avatars: head top 0.4 m over the rim, shoulders over it, nothing wider than the bodywork below it); the road over every ramp is the
   sim's ground (both tracks, mirrored); the belt deck within 5.5 cm over the sim's ground (relief and inlays) and never under it.
   `web/test/kart-fit-test.mjs`: the phone's tables match `KartFit.cs`, `wheelLift` and `groundNormal` on sloped, banked ground.
+- **Overlapping decks.** Where a shortcut runs beside the main road at the same level for its first spans (Santa's Silver Veil), a kart on
+  the verge of its road that is over the other road's deck, within a step above it, switches to that road (`OntoHigherPiece`, phone
+  `_ontoHigherPiece`) instead of driving under it. In a shortcut's entry mouth a kart still heading along the shortcut stays on it until it
+  leaves its road, and a bot that slid into a shortcut it did not choose takes it once it is nearer its line than the main road's
+  (`RallyOverlapGroundTests`).
 - **Shots.** `--rally-car-shots=DIR` (with `--autoplay-humans=0`: no split screen) saves a chase, road-level side and three-quarter front view
   of each car look in a race, then side and chase views of a kart on each jump ramp; `--kart-fit-old` draws the old fit for before/after shots.
 
@@ -158,6 +164,10 @@ Wind-Up 2/4/5/2/5/2, Big Stocking 3/3/2/4/3/4 with +15 % jump lift). People get 
 | `jump`, `landHard` | air seconds, impact | low (high when it is the leader at the ski jump) |
 | `fell`, `respawn` | - | high when the kart was in the top 3, medium otherwise |
 | `strip` | 1 boost strip, 2 slow strip | low (0.1) |
+| `critter` | element kind; `p` = the nearest kart coming | low (0.3): a critter's telegraph starts (herd gathers, snowman winds up, elf aims, drums roll) |
+| `hazard` | element kind | medium (0.45): a critter hit the kart (spin) or the yeti's snow caught it (slow) |
+| `dodge` | element kind | low (0.3): the kart passed a critter within a hair at speed |
+| `roar` | element kind; `p` = the nearest kart coming | medium (0.5): the yeti roars, the snow slides (TV: a small shake) |
 | `talent` | talent index (`KartTalents.Ids`); `p` = the user | judged by `PlayJudge` (a talent followed by a pass is a good play) |
 | `switch` | -; `p` = the user, `q` = the kart it swapped with | medium (0.55, host line `rally.switch`) |
 | `tow` | -; `p` = the tower, `q` = the hooked kart | medium (0.4, `rally.tow`) |
@@ -547,7 +557,7 @@ Cars carry NO baked driver: place the player avatar (about 1 unit tall) with its
 - Tunnels and galleries: outer faces are Rock030 strata with snow ledges (`RockSkin`), interiors are brick courses; no flat painted walls.
 - Item boxes (`RallyItemBoxes.cs`, phone `rallyboxes.js`): Blender presents `rally_itembox_0..6` (seven wrapping papers) and `rally_itembox_risky` (red and white, shortcuts), built by `assets-src/rally/rally_itembox_kit.py` (bevelled carton, overlapping lid, satin ribbons with thickness, looped bow, script-drawn paper prints with the CC0 paper and silk maps), installed by `install_itemboxes.ps1`. Every box (main loop, then each shortcut, the order of `RallyFrame.Ib`) sits on the road at its spot, tilted to the road normal, with a soft contact shadow; it only turns slowly about the normal. Down boxes come from the sim (`Ib`): a taken box bulges and shrinks with sparkles, a returning one pops in with an overshoot. One MultiMesh per style; dev close-ups: `--rally-boxshots=DIR`.
 - Debug switches: `--rally-hide=<node path part>`, `--rally-dump-big`, `--rally-tour-only=a,b`, `--rally-night=0|1`, `--rally-dusk=0..1`, `--rally-track=<id>`; server: `--rally-time=day|sunset|night` (also passed on by the TV).
-- Scenery screenshots: `--rally-spots=DIR` places fixed cameras on the off-road trails, the ice patches and the tunnel mouths and shoots (HUD hidden) when a kart drives through; `--rally-spots-only=a,b` filters by label, `--rally-spots-max=N` (default 3) caps shots per spot. With `--seed=N` the same moments repeat in each language.
+- Scenery screenshots: `--rally-spots=DIR` places fixed cameras on the off-road trails, the ice patches and the tunnel mouths and shoots (HUD hidden) when a kart drives through; `--rally-spots-only=a,b` filters by label, `--rally-spots-max=N` (default 3) caps shots per spot. Labels: `crit_<kind>_bank` and `crit_<kind>_ahead` for each critter (shot while a kart is near it), `overview_bells|ridge|workshop` for high views over the new stretch, `tun…` for the tunnel mouths. With `--seed=N` the same moments repeat in each language.
 
 ## Time of day (day, sunset run, night)
 

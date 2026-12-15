@@ -110,11 +110,16 @@ public class RallyObstacleTests(ITestOutputHelper output)
         g.DebugPlace(100, m.RelToStart(tp0.S), 0f, speed, RallyTrackModel.Wrap(want - pick.tangent));
         var shape = KartShapes.For(Array.IndexOf(RallyCars.All.Select(c => c.Id).ToArray(), car));
         float worst = 0f;
-        bool crash = false, haptic = false; int seq = 0;
+        bool crash = false, haptic = false, through = false; int seq = 0;
+        float prevAlong = 0f;
         for (int t = 0; t < 120; t++)
         {
             g.Tick(new Dictionary<int, PlayerInput> { [100] = new PlayerInput(0, 0, Buttons.A, 0, 0, 0, ++seq) });
             var k = g.GetKart(100);
+            // through it: the kart's centre passes the trunk's station closer to its line than the trunk and the kart's half width allow
+            float al = (k.X - pick.sx) * ux + (k.Z - pick.sz) * uz, ac = (k.X - pick.sx) * -uz + (k.Z - pick.sz) * ux;
+            if (prevAlong < dist && al >= dist && MathF.Abs(ac) < o.R + shape.HalfWidth - 0.1f) through = true;
+            prevAlong = al;
             var kb = KartContact.Body.Kart(shape, 1f, k.X, k.Z, k.Heading, 0, 0, 0);
             var ob = KartContact.Body.Circle(o.R, 1f, o.X, o.Z, 0, 0);
             if (k.Y < o.Top && KartContact.Manifold(kb, ob, out _, out _, out float depth, out _, out _)) worst = MathF.Max(worst, depth);
@@ -127,7 +132,7 @@ public class RallyObstacleTests(ITestOutputHelper output)
                        $"crash {crash}, haptic {haptic}; ends {along - dist:+0.0;-0.0} m past it, {across:+0.00;-0.00} m off the line, at {e.Speed:F1} m/s");
         Assert.True(worst < 0.02f, $"inside the trunk by {worst} m");
         Assert.True(haptic, "the hit is felt");
-        Assert.False(along > dist + 2f && MathF.Abs(across) < o.R + shape.HalfWidth - 0.1f, "never through it");
+        Assert.False(through, "never through it");
         if (MathF.Abs(offset) < 0.5f && speed >= 12f) Assert.True(crash, "a hard hit is a crash");
     }
 
