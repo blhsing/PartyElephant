@@ -3300,7 +3300,7 @@
     },
     {
       "u0": 85.1,
-      "u1": 88.8,
+      "u1": 87.7,
       "surface": "ice",
       "latMin": -1,
       "latMax": -0.1
@@ -4208,7 +4208,7 @@
         "period": 5,
         "open": 0.16,
         "warn": 1.1,
-        "phase": 0.42
+        "phase": 0.47
       },
       "note": "Outer ice pan cracks over a spring. Signal with blue fissures."
     },
