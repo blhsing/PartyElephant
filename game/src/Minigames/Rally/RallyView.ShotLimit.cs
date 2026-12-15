@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using PartyElephant.Game.Highlights;
 using PartyElephant.Game.Rally;
 using SNum = System.Numerics;
 
@@ -34,6 +35,9 @@ public partial class RallyView
     /// <summary>The wide establishing shots (the start grid, the pack helicopter) are not shots of one kart.</summary>
     private bool SlExempt(bool hlNow) => !hlNow && !_guardForced && _dir.Kind is ShotKind.Grid or ShotKind.Overview;
 
+    /// <summary>The nearest the live lens may be to its kart: the winner's celebration opens on the driver's face (4.4 m), every other shot 5 m.</summary>
+    private float SlMinDist(bool hlNow) => (hlNow ? _hl.Current is { Rig: CamRig.Celebrate } : !_guardForced && _dir.Kind is ShotKind.Celebrate or ShotKind.Winner) ? 4.4f : ShotLimit.MinDistance;
+
     private SlStat SlGet(string kind) { if (!_slStats.TryGetValue(kind, out var s)) _slStats[kind] = s = new SlStat(); return s; }
 
     /// <summary>
@@ -46,7 +50,7 @@ public partial class RallyView
         if (minDist <= 0f) return lens;
         var aim = SlAim(kartPos);
         var r = lens;
-        if ((r - aim).Length() < minDist - 0.01f)
+        if ((r - aim).Length() < ShotLimit.MinDistanceAt(N3(r), N3(aim), minDist) - 0.01f)
         {
             r = V(ShotLimit.KeepDistance(N3(r), N3(aim), minDist, p => N3(floor(V(p))), away is { } a0 ? N3(a0) : null));
             SlGet(kind).Push++;
@@ -89,6 +93,7 @@ public partial class RallyView
     private void ShotLimitSample(string kind, Camera3D cam, Vector3 kartPos, float yaw, bool exempt, bool main, bool pov = false)
     {
         if (!Args.Has("sight-stats") && SightShotDir is null) return;
+        if (exempt) kind += "(wide shot)";       // (the inset shows the live picture: its helicopter frames are counted apart)
         var p = cam.GlobalPosition; var fwd = -cam.GlobalBasis.Z;
         var aim = SlAim(kartPos);
         float el = ShotLimit.ElevationDeg(N3(p), N3(aim)), dist = (p - aim).Length();
@@ -135,7 +140,7 @@ public partial class RallyView
         return "shot limits (frames: max elevation deg / max fill / min distance m / frames over 40.5 deg / over 0.40 fill / under 4.4 m / kart cut by the frame edge / " +
             "caps: distance, pose, net, fov / wide-medium-close-onboard frames): " +
             string.Join(", ", _slStats.OrderByDescending(kv => kv.Value.Frames).Select(kv =>
-                $"{kv.Key}{(kv.Value.Exempt ? "(wide shot)" : "")} {kv.Value.Frames}: {kv.Value.MaxElev:0.0}/{kv.Value.MaxFill:0.00}/{(kv.Value.MinDist < 1e6f ? kv.Value.MinDist : 0):0.0}/" +
+                $"{kv.Key} {kv.Value.Frames}: {kv.Value.MaxElev:0.0}/{kv.Value.MaxFill:0.00}/{(kv.Value.MinDist < 1e6f ? kv.Value.MinDist : 0):0.0}/" +
                 $"{kv.Value.OverElev}/{kv.Value.OverFill}/{kv.Value.Near}/{kv.Value.Crop}/caps {kv.Value.Push},{kv.Value.Pose},{kv.Value.Net},{kv.Value.Fov}/{kv.Value.Wide}-{kv.Value.Medium}-{kv.Value.Close}-{kv.Value.Pov}")) +
             $"; kart-shot frames over: elevation {kart.Sum(s => s.OverElev)}, fill {kart.Sum(s => s.OverFill)}, near {kart.Sum(s => s.Near)}, cut by the frame edge {kart.Sum(s => s.Crop)}" +
             $"; screen time on the main picture: live {SlShare(_slLive)}; replay {SlShare(_slReplay)}";

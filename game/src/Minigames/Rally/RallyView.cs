@@ -733,10 +733,12 @@ public partial class RallyView : MgView
             {
                 _camYaw = Hd(_hdLead, t1.Id, t1.Pos, t1.Yaw, 3.2f, t1.State == 3, dt);       // the direction of travel, not the spinning body
                 var fw = new Vector3(Mathf.Sin(_camYaw), 0, -Mathf.Cos(_camYaw));
-                var kp = ChaseMount(t1.Pos, cut, dt);       // rigidly mounted 7 m behind the kart: it never surges or drops back in the frame
-                pos = kp - fw * 7f + up * 2.6f;
-                look = kp + fw * 6 + up * 0.8f;
-                fov = 55; posRate = 40; lookRate = 40;
+                var kp = ChaseMount(t1.Pos, cut, dt);       // rigidly mounted 14 m behind the kart: it never surges or drops back in the frame
+                // wide (the kart about an eighth of the frame height): the road ahead, the karts round it and the scenery are the picture (before: 7 m
+                // back at 55 degrees, then zoomed to the kart)
+                pos = kp - fw * 14f + up * 4.4f;
+                look = kp + fw * 10 + up * 1.0f;
+                fov = 62; posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.rally.cam.leader");
                 break;
             }
@@ -755,9 +757,9 @@ public partial class RallyView : MgView
                 var mid = ChaseMount(t1.Pos + _bHalf, cut, dt, 1);
                 float gap = _bHalf.Length() * 2f;
                 float side = _dir.ShotNo % 2 == 0 ? 1 : -1;
-                pos = mid - fw * (8f + gap * 0.45f) + Right(fw) * side * (5f + gap * 0.3f) + up * 3.0f;
-                look = mid + fw * 1.5f + up * 0.7f;
-                fov = 50; posRate = 40; lookRate = 40;
+                pos = mid - fw * (15f + gap * 0.45f) + Right(fw) * side * (7f + gap * 0.3f) + up * 5.0f;       // wide, as the leader shot
+                look = mid + fw * 3f + up * 0.7f;
+                fov = 56; posRate = 40; lookRate = 40;
                 label = I18n.T("mgScenes.rally.cam.battle");
                 break;
             }
@@ -863,7 +865,7 @@ public partial class RallyView : MgView
                 pos += _cvOff;
                 float w = Mathf.Clamp(_cvOff.Length() / 0.6f, 0f, 1f);
                 look = look.Lerp(gs.Pos + up * 0.8f, w);       // the displaced lens re-aims at the kart
-                fov = FrameFov(pos, gs.Pos, Math.Min(fov, Mathf.Lerp(fov, 60f, w)), 0.22f);
+                fov = FrameFov(pos, gs.Pos, Math.Min(fov, Mathf.Lerp(fov, 60f, w)), WideFrame);       // a lens further back zooms in only as far as a wide shot
             }
         }
         if (started) LiveSight(dt, hlNow, cut, ref pos, ref look, ref fov, ref posRate);       // another kart hiding the subject: orbit to a clear angle (RallyView.Sight.cs)
@@ -874,10 +876,18 @@ public partial class RallyView : MgView
         pos.Y = Math.Max(pos.Y, _scene.Terrain.Height(pos.X, pos.Z) + 1.5f);       // never inside a hill or a drift
         pos.Y = Math.Max(pos.Y, _scene.MassFloor(pos));                              // nor inside the hill over a tunnel (the bore itself is fine)
         pos.Y = Math.Max(pos.Y, RoadFloor(pos));                                     // and 1 m over the road under it: a ramp, a bank, a raised road (RallyView.Sight.cs)
+        // shot limits (RallyView.ShotLimit.cs): a lens the floors or a lift took over 40 degrees above its kart comes down onto the limit or steps back
+        // (not the onboard lens: a driver's view along the road, not a view of the kart)
+        K? slk = !_split && started && !SlExempt(hlNow) && !(hlNow && _hl.Current is { Rig: PartyElephant.Game.Highlights.CamRig.Onboard }) ? GuardSubject(hlNow) : null;
+        string slKind = SpKind(hlNow);
+        float slMin = SlMinDist(hlNow);
+        if (slk is not null) pos = CapLens(slKind, pos, slk.Pos, p => { p.Y = Math.Max(p.Y, _scene.GroundY + 1.4f); return AboveGround(p); }, false, -slk.Fwd, slMin);
         SpStage(3, pos);
-        if (!hlNow && _dir.Kind is not (ShotKind.Grid or ShotKind.Overview) && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);       // every shot is zoomed to its subject (not the helicopter: it shows the pack and the road ahead)
+        // the crash and finish-line cameras (a moment that earns a close-up) zoom to their kart; the leader and battle shots stay wide, the helicopter shows the pack
+        if (!hlNow && !_guardForced && _dir.Kind is ShotKind.Crash or ShotKind.FinishLine && Find(_dir.Target) is { } fk) fov = FrameFov(pos, fk.Pos, fov, 0.22f);
         if (!_split && _dir.Kind != ShotKind.Grid && started && GuardSubject(hlNow) is { } ks)
             fov = Math.Max(fov, KeepInFrameFov(pos, look, ks.Pos + up * 0.8f));       // a zoomed lens never pushes the subject out of the picture
+        if (slk is not null) fov = CapFov(slKind, fov, pos, look, slk.Pos, slk.Yaw);       // and never fills the frame with one kart
         if (cut || !_camPlaced) { _cPos = pos; _cLook = look; _cFov = fov; _camPlaced = true; }
         else
         {
@@ -897,6 +907,13 @@ public partial class RallyView : MgView
         LimitPan(hlNow, cut, dt, eye, ref lookOut);
         if (!_split) { float dip = LandingDip(hlNow, cut, dt); eye.Y += dip; lookOut.Y += dip * 0.6f; }       // the landing thump
         if (!_split) eye.Y = Math.Max(eye.Y, Math.Max(Math.Max(RoadFloor(eye, 0.7f), _scene.MassFloor(eye, 0.7f)), _scene.Terrain.Height(eye.X, eye.Z) + 0.7f));       // the glide and the dip never take the lens under the surface
+        if (slk is not null)
+        {
+            // the safety net (counted as "net caps" under --sight-stats): whatever the glide, the hold in the air or the floors did, the picture never looks
+            // down on its kart from over 40 degrees nor fills the frame with it
+            eye = CapLens(slKind, eye, slk.Pos, FinalFloor, true, -slk.Fwd, slMin);
+            _cFov = CapFov(slKind, _cFov, eye, lookOut, slk.Pos, slk.Yaw);
+        }
         _cEye = eye; _cAim = lookOut;
         var shake = ShakeOffset((eye - lookOut).Length(), _cFov);
         if (!OldCam) { shake *= 0.2f; if (shake.Length() > 0.03f) shake = shake.Normalized() * 0.03f; }       // a few centimetres at most
@@ -907,7 +924,7 @@ public partial class RallyView : MgView
         if (shake != Vector3.Zero) _cam.GlobalPosition += _cam.GlobalBasis * shake;
         RallyOcclusion.SetCamera(_cam.GlobalPosition, lookOut);
         GuardEvaluate(dt, hlNow, started);
-        if (started && !ReplayShown && !_split && GuardSubject(hlNow) is { } slk) ShotLimitSample(SpKind(hlNow), _cam, slk.Pos, slk.Yaw, SlExempt(hlNow), true, hlNow && _hl.Current is { Rig: PartyElephant.Game.Highlights.CamRig.Onboard });
+        if (started && !ReplayShown && !_split && GuardSubject(hlNow) is { } sk2) ShotLimitSample(SpKind(hlNow), _cam, sk2.Pos, sk2.Yaw, SlExempt(hlNow), true, hlNow && _hl.Current is { Rig: PartyElephant.Game.Highlights.CamRig.Onboard });
         _guardWasForced = _guardForced;
         if (AirCheck.On && !ReplayShown && GuardSubject(hlNow) is { } airK) _airCheck.Sample("live", SpKind(hlNow), airK.Id, airK.Pos, airK.State == 2, GroundUnder(airK), _cam, Hud2D.Size, Age);
         UpdateFade(dt, hlNow);

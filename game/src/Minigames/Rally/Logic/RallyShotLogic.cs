@@ -49,14 +49,14 @@ public sealed class RallyShotDirector
     public bool Cut { get; private set; }
 
     private readonly Dictionary<ShotKind, double> _restUntil = new();
-    private double _now, _lastOverview = -100, _incidentShownAt = -100;
+    private double _now, _lastOverview = -100, _incidentShownAt = -100, _goAt = -1;
     private (int Player, Vector3 Pos, double At)? _incident;
 
     private readonly record struct Cand(ShotKind Kind, double Score, int T1, int T2, Vector3 Anchor);
 
     private static double MaxDwell(ShotKind k) => k switch
     {
-        ShotKind.Leader => 9, ShotKind.Battle => 9, ShotKind.Overview => 6, ShotKind.Crash => 3.2, ShotKind.FinishLine => 6,
+        ShotKind.Leader => 9, ShotKind.Battle => 9, ShotKind.Overview => 8, ShotKind.Crash => 3.2, ShotKind.FinishLine => 6,
         ShotKind.Celebrate => PartyElephant.Game.Highlights.CamRigs.CelebrateSeconds, _ => 1e9,
     };
 
@@ -81,6 +81,7 @@ public sealed class RallyShotDirector
         Cut = false;
         if (karts.Count == 0) return;
         if (!started) { Switch(new Cand(ShotKind.Grid, 1, -1, -1, track.FinishPos)); return; }
+        if (_goAt < 0) _goAt = _now;
 
         DirKart? leader = null;
         foreach (var k in karts) if (k.State != 6 && (leader is null || k.Place < leader.Value.Place)) leader = k;
@@ -103,7 +104,8 @@ public sealed class RallyShotDirector
         {
             if (karts.Count > 10 && raceTime < 12) cands.Add(new(ShotKind.Overview, 1.7, pack.Front, pack.Rear, pack.Centre));
             else if (Kind == ShotKind.Overview && ShotAge < MaxDwell(ShotKind.Overview)) cands.Add(new(ShotKind.Overview, 1.15, pack.Front, pack.Rear, pack.Centre));
-            else if (karts.Count > 6 && _now - _lastOverview > 20) cands.Add(new(ShotKind.Overview, 1.15 * Rest(ShotKind.Overview), pack.Front, pack.Rear, pack.Centre));
+            // the pack from the helicopter every 12 s (20 s before, and only in a field over 6): the broadcast is mostly wide
+            else if (karts.Count > 3 && _now - _lastOverview > 12 && _now - _goAt > 6) cands.Add(new(ShotKind.Overview, 1.15 * Rest(ShotKind.Overview), pack.Front, pack.Rear, pack.Centre));
         }
 
         // the closest fight among neighbours in the standings (the front of the field counts more)
