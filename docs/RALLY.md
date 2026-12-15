@@ -174,6 +174,7 @@ Wind-Up 2/4/5/2/5/2, Big Stocking 3/3/2/4/3/4 with +15 % jump lift). People get 
 | `slingshot` | -; `p` = the tower on release | not called |
 | `shove` | closing speed; `p` = the kart shoved, `q` = the Sugar Rush kart | 0.3 (`rally.shove`) |
 | `hugBump` | -; `p`, `q` = two karts of one Group Hug that met | not called |
+| `prop` | closing speed (4 m/s or more); `p` = the kart that shoved a loose prop | not called (the TV's knock) |
 
 `Broadcast/EventFeed.cs` scores these kinds; host lines are `rally.*` in `TemplateLines.cs`.
 
@@ -402,8 +403,9 @@ Done (see "Phone side": points 1, 2, 3 and 5; point 4 has the chevron strip and 
 
 ## Solid props and arms
 
-- **Roadside props** (`RallyObstacles.cs`): every tree trunk (firs, small firs, candy-cane trees), lamp post, lantern, banner pole, snowman and present pile that stands on drivable ground (on a verge, within its limit) is placed in Core from the track's dressing hints plus the ambient layer, deterministically (seeded per piece, section, hint and side), so the sim, the TV (`RallyDressing.PlaceObstacles`) and the phone (`obstacles` in the track JSON, `rallytrack.js Obstacles`, drawn by `rally3d.js addObstacles`) use the same list; a mirrored track uses the plain list with x and yaw negated. Colliders: a circle (fir trunk 0.035 x height + 0.1, 0.3 to 0.6 m; small fir 0.3; candy cane 0.3 to 0.5; lamp post 0.3; lantern 0.25; banner pole 0.3; snowman 0.36 x height; presents 0.62 to 0.66 x height) up to a top (fir trunks 4 m at most: a kart jumping over a canopy passes). Placement keeps 2.2 m from every road edge (racing line 4.8 m, grid slots, respawns and item boxes 4.6 m), off gaps, landmarks and elements, and 2.4 m of free gap between colliders so a kart is never wedged. Santa's Workshop Run has 239 (plus the giant Christmas tree's trunk), Toyland Circuit 124. Props the TV draws beyond the drivable ground stay visual (no kart reaches them); crowd and string-light poles are not solid. `RallyOptions.NoObstacles` leaves them out (tests).
+- **Roadside props** (`RallyObstacles.cs`): every tree trunk (firs, small firs, candy-cane trees), lamp post, lantern, banner pole, snowman and present pile that stands on drivable ground (on a verge, within its limit) is placed in Core from the track's dressing hints plus the ambient layer, deterministically (seeded per piece, section, hint and side), so the sim, the TV (`RallyDressing.PlaceObstacles`) and the phone (`obstacles` in the track JSON, `rallytrack.js Obstacles`, drawn by `rally3d.js addObstacles`) use the same list; a mirrored track uses the plain list with x and yaw negated. Colliders: a circle (fir trunk 0.035 x height + 0.1, 0.3 to 0.6 m; small fir 0.3; candy cane 0.3 to 0.5; lamp post 0.3; lantern 0.25; banner pole 0.3; snowman 0.36 x height; presents 0.62 to 0.66 x height) up to a top (fir trunks 4 m at most: a kart jumping over a canopy passes). Placement keeps 2.2 m from every road edge (racing line 4.8 m, grid slots, respawns and item boxes 4.6 m), off gaps, landmarks and elements, and 2.4 m of free gap between colliders so a kart is never wedged. Santa's Workshop Run has 239 (plus the giant Christmas tree's trunk), Toyland Circuit 124. Props the TV draws beyond the drivable ground stay visual (no kart reaches them); crowd and string-light poles are not solid. `RallyOptions.NoObstacles` leaves them out (tests), the loose props too. The single presents of those spots are loose bodies now (`RallyObstacles.Presents`, "Loose props" below); present piles stay fixed. The trail's split-rail fences (five 0.3 m circles 1 m apart along each bay: a kart cannot slip between them; kind `TrailFence`) and marker poles (`TrailMarker`, 0.2 m) are fixed colliders too, placed with the trail props (`RallyTrailProps`).
 - **Contact** (`JingleRally.TrunkCollide`): the kart's footprint (rounded box) against the circle; pushed out along the contact normal and bounced like off a wall (`WallResponse`: restitution 0.2, speed scrubbed along it, the nose swung by `0.125 sin(2a)` so no angle is a knife edge, a drift ends above 5 m/s, `crash` from 9 m/s with the hit haptic, a bump haptic from 2.5 m/s). Measured: a kart driven head on into a trunk at 9 to 24 m/s stops against it, a glancing hit deflects it, never more than the contact slop inside (`RallyObstacleTests`).
+- **Loose props**: see the next section.
 - **Tunnel rock** (`RallyTunnelRock.cs`): rock that looks solid is solid. Built in Core from the numbers the TV builds the tunnels with (`RallyTunnels.cs`, `wkkit_tunnel.py`), so a kart meets the rock where it sees it:
   - **Bores.** Inside a bore (`Bores`: piece, s range) the road edges are walls from both sides (`WallCollide`). A kart inside stays in. A kart that was outside (beside a mouth, or on a shortcut leaving through the side of one) is kept out.
   - **Masonry mouths.** The headwall, its face 0.62 m in front of the mouth, reaching from the bore's edge to `WallHalf`. The wing walls, 8.2 m at 35 degrees, only where the TV places them. The hill's rock end and the skirt sloping out over the ground, measured at kart height (0.3 m) against the TV's ground under a verge (road - 1.3 m).
@@ -430,6 +432,74 @@ Done (see "Phone side": points 1, 2, 3 and 5; point 4 has the chevron strip and 
 - **Bots** look ahead along their aim and their motion (`TrunkAhead`, 5 to 18 m) and steer past the nearest trunk in the way on a side they keep (hysteresis), braking when it is close.
 - **Arms** (`JingleRally.ArmCollide`): every arm of a blade (`spinBlade`) or a swinging arm (`swingArm`) is a solid capsule at its drawn size (`ArmRadius` 0.6 x thick for the cane, 0.85 x thick for the sleeve; `ArmLength` to the cane's hook or the mitten's fingers) turning at `ArmRate`. A kart it touches (below `clear`) is pushed out along the normal every tick and takes the arm's velocity at the contact (no bounce on top: `ArmRestitution` 0, so the result does not depend on the substep of first contact), a little spin and a bump haptic; the hazard penalty (spin 0.9 s, speed x0.55, `hit`) comes on contact, once per 75-tick cooldown. The hub post is solid too (an `ElementPost` obstacle, radius thick + 0.5). The phone draws the arms at the capsule size. Measured: a kart parked in each arm's sweep is shoved 1.9 to 6 m by every pass, with no overlap left after a tick (`RallyArmTests`).
 - **Smooth ground** (`RallyTrackModel.Search`): the projection is the exact inverse of `PositionAt` (the centre point plus the offset along the normal of the interpolated tangent): the owning segment is the one with `(P - A).T_A >= 0 >= (P - B).T_B`, and `(P - C(t)).T(t) = 0` is solved on it (a quadratic). The old polyline projection jumped forward (inside a bend) or stalled (outside it) at every 2 m sample when the kart was off the centre line, and the ground height read with it stepped by 1 to 3 cm: 7 % of grounded ticks on Santa's Workshop Run had a height second difference over 1 cm (rms 5 mm). Now 0.16 % (rms 2.4 mm), the rest being the real kinks (a ramp's foot, the step where a shortcut joins); up/down reversals 0.03 per kart-second (`RallySmoothGroundTests`). The TV camera already low-passes the subject's height (`StabilizeY`).
+
+## Loose props (logs, stones, presents)
+
+A fallen log lay across the Sugar lane's verge where the karts drive, and they drove through it: the trail props (logs, field stones, fences,
+marker poles, reeds) were the TV's dressing only. Now the sim knows them, and the loose ones move.
+
+- **Placement** (`RallyTrailProps.cs`): the TV's old trail layout moved to Core with the same random streams, so nothing moved on screen: dirt lanes
+  get fallen logs, stone clusters and a broken split-rail fence; gravel lanes a fence and stones; the snowmobile run marker poles and stones; the
+  creek frozen reeds and stones. Two fixes: a fence bay or a stone cluster is no longer placed through a log or a stone cluster placed before it
+  (the old layout ran a fence through the log), and a loose prop's spot is eased out of any fixed solid it reached into (the log lay 0.34 m inside
+  the Sugar adit's hill). A mirrored track gets the plain list mirrored (x negated, the axis turned: `MirrorYaw`). The TV draws the trail props from
+  this list, the phone from the track JSON (`loose`, and the fence and marker colliders in `obstacles`).
+- **What is what** (Santa's Workshop Run: 1 log, 11 stone clusters, 10 presents loose; 3 fence bays, 3 marker poles fixed; 16 reed clumps soft.
+  Toyland Circuit: 4 presents loose):
+
+| prop | sim | collider | mass (kart units: a Dasher is 1) |
+|---|---|---|---|
+| fallen log (`wk_trail_log`) | loose | capsule along the trunk, 4.7 m x 0.8 m (x scale), 0.75 m tall | 3 x scale^3 (the Sugar log: 2.2) |
+| field stones (`wk_trail_stones`) | loose | rounded box 1.8 x 1.3 m (x scale), 0.5 m tall | 1 x scale^3 (0.1 to 1.7) |
+| single present (`prop_present`, the `giftStacks` spots) | loose | box 1.2 x height square, its height tall | 0.25 |
+| present pile, snowman, trees, posts, lamps, banners | fixed | circles (`RallyObstacles`) | - |
+| split-rail fence bay, marker pole | fixed | five circles / one circle | - |
+| frozen reeds | soft (no collider) | - | - |
+| tunnel rock, landmarks | fixed | boxes (`RallyTunnelRock`) | - |
+
+- **Physics** (`JingleRally.Props.cs`). Each loose prop is a rigid body in the ground plane, a rounded box (`KartContact.Body`, a log a capsule)
+  with its mass and yaw inertia. Karts meet the props in the kart contact solver, in the same pass as kart against kart (`Collide`): the impulses
+  share the momentum by the masses, so a heavy log moves little and the kart loses speed by the mass ratio (it is not stopped dead), a light
+  present flies; a hit off the centre turns the body (its inertia); restitution 0.12 (logs, stones), 0.25 (presents) through `Body.E`. Critters
+  (reindeer, the rolling snowball, the bauble, penguins, toy soldiers, the elf's present) shove props by their own mass (`PropCritterMass`: the
+  snowball 4, reindeer 2.5, penguins 0.3) through `PropsTouchBody` / `KartContact.ResolvePair`; thrown items (snowball 0.05, curling stone 0.35,
+  the rest 0.1) hit a prop as they hit a trunk and give it their momentum. Every substep an awake prop moves, then slows by ground friction:
+  `GroundFriction(surface)` x `Gravity` x the kind's factor along / across its axis: asphalt 0.55, packed snow 0.45, the soft verge and deep snow
+  0.8 (ploughing), trail 0.6, mud 0.9, ice, icing and oil 0.1; a log 1.0 along its length and 0.3 across it (it rolls: about three times as far
+  across as along, and its drawn roll follows), stones 1.3, presents 0.9; its spin slows the same way. Props are kept out of the fixed solids
+  (trunks, posts, fences, tunnel rock) and ride the ground of their road piece; one pushed off the ground (over a verge's end, into a ravine) is
+  back on its spot at once. Below 0.2 m/s and 0.08 rad/s for 0.35 s a prop sleeps: a sleeping prop costs a grid lookup per kart and nothing else
+  (`RallyLooseProps.Near`, 8 m cells listing the props whose spot is within 20 m). 36 karts: 0.49 ms a tick (Toyland, the timing test).
+- **Reset policy** (`PropsTick`): a moved prop goes back to its spot, at rest, once it has lain still
+  - 3 s (`PropBlockSeconds`) when any part of it lies on a road's surface (inside a road's edges, any piece): a lane is never left blocked;
+  - 6 s (`PropQuietSeconds`) with no racing kart within 30 m of it or of its spot (nobody sees it go);
+  - 25 s (`PropMaxAwaySeconds`) in any case, or at once when it strayed more than 20 m (`RallyLooseProps.Reach`);
+  but never while a kart is on its spot or on it (bound + 2.5 m). A prop nudged back within 5 cm and 0.02 rad of its spot is simply home. The TV
+  puts a puff of snow at both places. Measured (`RallyLoosePropTests`): a log left across a lane is home after 3.0 s; with 12 bots racing the Sugar
+  lane and the log rolled square across it every 20 s, the longest it stayed on the road was the 3 s, and every bot got through.
+- **Bots** see the props where they lie (`TrunkAhead`: up to three circles along a log) and steer round them as round a trunk.
+- **Wire**: `RallyFrame.Lp` and `RallyView.Lp` (PROTOCOL.md "Loose props"): only the props away from their spots, six integers each (offsets in cm,
+  yaw change in mrad, a log's roll in crad); absent when all are home. Event `prop` (p kart, v closing speed from 4 m/s) for the TV's knock.
+- **TV** (`RallyLooseLayer.cs`, `RallyView.Loose.cs`): one MultiMesh per kind, every prop at its spot until `Lp` moves it, eased between the two
+  frames round the render tick (position, yaw, the log's roll about its trunk's axis); a put-back snaps home with a puff at both places; a hard
+  shove a puff and a knock. Shots: `--rally-propshots=DIR --rally-propshots-at=S` (the TV passes `--rally-propshow S` to the server, which drives the
+  lightest kart into the log's free half at S seconds into the race; dev only, through `RALLY_PROP_SHOW`): a fixed lens beyond the log's free end,
+  16 pictures 0.2 s apart from 0.5 s before; `--rally-propshots-quit` quits after them.
+- **Phone** (`rallyloose.js`): the track JSON's `loose` rows, the view's `lp` eased over one view interval (a put-back snaps), drawn as a log, a
+  stone cluster and a present (`rally3d.js`); the trail fences and marker poles from `obstacles` (kinds 11, 12). The kart predictor meets the logs
+  and stones where the server last had them (`rallykart.js _loose`: pushed out, the speed into it cut by the mass ratio) and lets presents fly (the
+  server corrects). The parity vectors run without loose props (`NoLooseProps`).
+- **Validator rule "no ghost prop"** (`RallyLooseProps.Ghosts`, test `No_trail_prop_on_drivable_ground_is_a_ghost`): every trail prop on ground a
+  kart can reach is a collider (fences, marker poles), a loose body (logs, stones) or soft (reeds), and no loose prop rests inside a fixed solid.
+- **Determinism**: fixed order everywhere (props by index, pairs after the kart pairs, awake props kept sorted), no RNG, the same float order; two
+  runs of a race with bots and shoves give bit-identical frames (`Repeated_runs_are_bit_identical`).
+- **Shared module** (`Common/LooseBodies.cs`, for Rally and Jingle Pop): the bodies themselves (`LooseShape`: collider, mass, friction along /
+  across, bounce, rolls; `LooseBodies`: spots, states, the sorted awake list, `Step` with the game's ground callback, `Body` / `Take` for the
+  game's contact solver, `Touch` for any other body, `PushOut`, `Home`, `Wire`, a grid of the spots). Rally keeps only its own: the ground of its
+  road pieces, the fixed solids, the reset policy, critters, items, bots and the showcase.
+- **Shared contact** (`KartContact.ResolvePair`): one contact between two bodies with the solver's impulses (mass, yaw inertia, friction,
+  restitution) and projection, for anything outside the kart solver; `JingleRally.PropsTouchBody(ref body, y, bottom, top)` resolves any body
+  against the loose props round it (the critters use it; a dynamic critter can keep its own side of the contact).
 
 ## Port notes (shortcuts, heights, elements: what `web/play` must port)
 

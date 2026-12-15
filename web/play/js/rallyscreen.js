@@ -167,6 +167,7 @@ export function makeDrive(mg, helpers = {}) {
         st.predictor.rttMs = (S.conn && S.conn.rtt) || 40;
         if (!env.qs.has('nobump')) st.predictor.rivals = st.others;
         st.predictor.identity(full.sd ?? 0, S.playerId);
+        st.predictor.setLoose(st.model.loose);
         makeRenderer();
         if (st.pending) { const m = st.pending; st.pending = null; ctl.driveView(m); }
         changed();
@@ -254,6 +255,7 @@ export function makeDrive(mg, helpers = {}) {
       st.serverMe = v.me;
       st.cel = v.cel != null && v.cel >= 0 ? v.cel : -1; st.win = v.w != null ? v.w : -1;
       st.ib = v.ib; st.pj = v.pj;
+      st.model.loose.apply(v.loose, now);      // the loose props where the server has them (rallyloose.js)
       itemFeedback(v.me, st.prevMe, now); st.prevMe = v.me;
       st.others.feed(v, now);
       st.predictor.rttMs = (S.conn && S.conn.rtt) || st.predictor.rttMs;
