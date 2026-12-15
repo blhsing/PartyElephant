@@ -282,6 +282,8 @@ public sealed class CamRigs
     /// <summary>How long (s of the shot) a close framing holds before it eases out to the wide one over about a second (<see cref="RigIn.Close"/>; the
     /// live highlight and inset rigs: the close-up is for the moment, then the picture opens up again). Infinite: the whole shot (a replay, built round its peak).</summary>
     public double CloseHold = double.PositiveInfinity;
+    /// <summary>How long the ease from the close (or medium) framing out to the wide one takes (s).</summary>
+    public double EaseSeconds = 1.2;
 
     /// <summary>1 while the shot is on its close framing, easing to 0 (the wide framing) after <see cref="CloseHold"/>; 0 for a shot without a reason for one.</summary>
     public float CloseWeight(in RigIn r)
@@ -289,7 +291,7 @@ public sealed class CamRigs
         // a medium framing is a little under half way from the wide framing to the close one
         float peak = r.Close ? 1f : r.Medium ? MediumPeak : 0f;
         if (peak <= 0f) return 0f;
-        float u = (float)Math.Clamp((r.Age - CloseHold) / 1.2, 0, 1);
+        float u = (float)Math.Clamp((r.Age - CloseHold) / Math.Max(EaseSeconds, 0.05), 0, 1);
         return peak * (1f - u * u * (3f - 2f * u));
     }
 
