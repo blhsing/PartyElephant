@@ -298,4 +298,46 @@ public class RallyLoosePropTests(ITestOutputHelper output)
         _out.WriteLine(a);
         Assert.Equal(a, b);
     }
+
+    /// <summary>Critters and props both ways: the log put in a herd's way is shoved when the herd walks into it, and the beings that
+    /// meet it are knocked (the critter physics' side, <c>RallyFrame.Cr</c>), with the kart parked far away.</summary>
+    [Theory]
+    [InlineData(RallyElementKind.ReindeerCrossing)]
+    [InlineData(RallyElementKind.PenguinParade)]
+    public void A_herd_and_a_prop_shove_each_other(RallyElementKind kind)
+    {
+        var g = Race();
+        var e = g.Pieces.SelectMany(pc => pc.Elements).FirstOrDefault(x => x.Critter?.Kind == kind);
+        Assert.NotNull(e);
+        var c = e!.Critter!;
+        int p = LogIndex(g);         // heavy enough to knock a being over (a present only nudges a reindeer: by the masses)
+        g.DebugPlace(100, g.Model.RelToStart(g.Model.WrapS(e.Smid + 200f)), 0f, 0f);
+        // wait for a being on the move, then put the log 0.7 m in front of it, on its way (a prop's reset rests 3 s first: they meet before)
+        var bodies = new CritterBody[8];
+        float px = 0f, pz = 0f;
+        for (int t = 0; t < 60 * 60; t++)
+        {
+            Drive(g, 1, gas: false);
+            int n = RallyCritters.Bodies(c, g.ElementClock, bodies);
+            int k = -1;
+            for (int j = 0; j < n; j++) if (bodies[j].Vx * bodies[j].Vx + bodies[j].Vz * bodies[j].Vz > 0.09f) { k = j; break; }
+            if (k < 0) continue;
+            var bd = bodies[k]; float v = MathF.Sqrt(bd.Vx * bd.Vx + bd.Vz * bd.Vz);
+            px = bd.X + bd.Vx / v * (bd.R + 0.7f); pz = bd.Z + bd.Vz / v * (bd.R + 0.7f);
+            g.DebugPlaceProp(p, px, pz, MathF.Atan2(bd.Vx, -bd.Vz) + MathF.PI / 2f);       // the log square across its way
+            break;
+        }
+        Assert.True(px != 0f || pz != 0f, "a being on the move");
+        bool knocked = false; float moved = 0f;
+        for (int t = 0; t < 3 * 60 && !(knocked && moved > 0.5f); t++)
+        {
+            Drive(g, 1, gas: false);
+            var q = g.LoosePose(p);
+            if (q.Moved) moved = MathF.Max(moved, MathF.Sqrt((q.X - px) * (q.X - px) + (q.Z - pz) * (q.Z - pz)));
+            if (((RallyFrame)g.Snapshot()).Cr is { Length: > 0 }) knocked = true;
+        }
+        _out.WriteLine($"{kind}: the log moved {moved:F2} m, beings knocked: {knocked}");
+        Assert.True(moved > 0.5f, "the herd shoved the log");
+        Assert.True(knocked, "and the log knocked the beings that met it");
+    }
 }
