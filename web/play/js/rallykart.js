@@ -9,7 +9,7 @@ import { touching, TAKE_COOLDOWN } from './santa.js';
 import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF, VERGE, MOUTH_LENGTH, OBSTACLE_BELOW, ROCK_BELOW, ROCK_CORNER, ROCK_PASSES, ROCK_BORE_REACH } from './rallytrack.js';
 import { KartBody, shapeFor, collideOwn, KB, bodyKart, bodyCircle, bodyKinematic, manifold } from './kartbody.js';
 import { inZone, inCircle, discVelocity, platformCentre, platformVelocity, armAngle, armRadius, armLength, armRate, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
-import { critterBodies, inSnow, HARM, CRIT_HIT } from './rallycritters.js';
+import { critterBodies, critterBeings, inSnow, HARM, CRIT_HIT, STANDING } from './rallycritters.js';
 /** RallyLooseProps.Bounce of a log or stones, and the mass under which the predictor lets a loose prop fly off (JingleRally.Props.cs). */
 const LOOSE_BOUNCE = 0.12, LOOSE_LIGHT = 0.6;
 
@@ -55,6 +55,7 @@ const ticksOf = (s) => Math.floor(s * HZ + 1e-6);
 const hitKeep = (car, keep) => 1 - (1 - keep) / Math.sqrt(car.mass);
 const hitSpinTicks = (car, s) => Math.trunc(s / Math.sqrt(car.mass) * HZ);
 const _critBodies = [];                       // scratch for the critter bodies of one element
+const _critBeings = [];                       // scratch for the beings of one critter (the standing ones' bodies)
 
 export class KartSim {
   constructor(model, car = 0) {
@@ -550,16 +551,42 @@ export class KartSim {
    *  bodies (rallycritters.js) spin out or slow a kart that touches them (the dodge and telegraph events are the server's). */
   _critterTouch(e, tp, t, above) {
     const c = e.critter;
+    const vx0 = this.vx, vz0 = this.vz;
     if (c.kind === 'yeti') {
       if (this.grounded && inSnow(c, t, tp.s, tp.d, tp.half) && stripTouch(this, CRIT_HIT.yetiSnowMult, K.speedScale)) this.stripCd = STRIP.eventCd;
+      this._standingContact(c, t, above, vx0, vz0, false);
       return;
     }
     const bodies = critterBodies(c, t, _critBodies);
+    let hitNow = false;
     for (const b of bodies) {
       if (above >= b.top || above + CRIT_HIT.kartHeight <= b.bottom) continue;
       const dx = this.x - b.x, dz = this.z - b.z, r = b.r + K.kartRadius;
-      if (dx * dx + dz * dz < r * r) { if (this.hazardCd === 0 && this.state === 'racing') this._critterHit(b, dx, dz); return; }
+      if (dx * dx + dz * dz < r * r) { if (this.hazardCd === 0 && this.state === 'racing') { this._critterHit(b, dx, dz); hitNow = true; } break; }
     }
+    this._standingContact(c, t, above, vx0, vz0, hitNow);
+  }
+
+  /** JingleRally.PushByKart for the standing critters (StandsSolid: the snowman, the elf, the yeti): out of the being by the masses, and the kart's
+   *  side of the impulse while it closes on it (the server's knock of the being itself comes in the frames). */
+  _standingContact(c, t, above, vx, vz, hitNow) {
+    const sp = STANDING[c.kind];
+    if (!sp || above > sp.top || above + 1.3 < 0) return;
+    const b = critterBeings(c, t, _critBeings)[0];
+    if (!b) return;
+    const dx = b.x - this.x, dz = b.z - this.z, rr = K.kartRadius + sp.r, d2 = dx * dx + dz * dz;
+    if (d2 >= rr * rr) return;
+    const d = Math.sqrt(d2);
+    let nx, nz;
+    if (d < 1e-3) { const l = Math.hypot(vx, vz); if (l < 1e-3) { nx = c.nx; nz = c.nz; } else { nx = vx / l; nz = vz / l; } }
+    else { nx = dx / d; nz = dz / d; }
+    const mk = Math.max(this.car.mass, 0.05), mb = sp.mass, sep = rr - d, shareK = mb / (mk + mb);
+    this.x -= nx * sep * shareK; this.z -= nz * sep * shareK;
+    const vrel = vx * nx + vz * nz;
+    if (vrel <= 0 || hitNow) return;
+    const j = 1.3 * vrel / (1 / mk + 1 / mb);
+    this.vx -= nx * j / mk; this.vz -= nz * j / mk;
+    if (j * j > 64 && this.drifting) this._endDrift(false);
   }
 
   /** JingleRally.CritterHit: spin (reindeer, snowball, bauble, present: 0.9 s, x0.55, knocked along by the being and away from it, capped at

@@ -105,6 +105,7 @@ public class RallyCritterTests
             foreach (var (x, z, r) in RallyCritters.Footprint(e.Critter!))
                 foreach (var o in obs.Items)
                 {
+                    if (o.Kind == RallyObstacleKind.CritterFixture) continue;           // the critter's own fixed parts (gate posts, the yeti's boulder, the elf's presents)
                     float dx = o.X - x, dz = o.Z - z;
                     Assert.True(dx * dx + dz * dz >= (r + o.R) * (r + o.R) - 1e-3f, $"{o.Kind} at ({o.X:F1}, {o.Z:F1}) stands in the way of {e.Data.Id}");
                 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Godot;
 using PartyElephant.Core.Minigames;
 
@@ -137,6 +138,7 @@ public partial class RallyView
     {
         if (k is null || _knockShot is not null || _model is null || Args.Value("rally-knock-shots") is not { } dir) return;
         int max = Args.Int("rally-knock-shots-max") ?? 2;
+        if (Args.Value("rally-knock-shots-only") is { } only && !only.Split(',').Any(o => ((RallyElementKind)kind).ToString().Contains(o.Trim(), StringComparison.OrdinalIgnoreCase))) return;
         _knockShotCount.TryGetValue(kind, out int n);
         if (n >= max) return;
         RallyCritter? c = null;

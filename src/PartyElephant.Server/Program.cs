@@ -17,6 +17,8 @@ if (PartyElephant.Net.Setup.NetworkSetupCli.TryRun(args) is int setupExit) Envir
 var options = ServerOptions.Parse(args);
 // dev only: --rally-propshow S drives a kart into Jingle Rally's log S seconds into a race (screenshots; JingleRally.Props.cs reads RALLY_PROP_SHOW)
 { int at = Array.IndexOf(args, "--rally-propshow"); if (at >= 0 && at + 1 < args.Length) Environment.SetEnvironmentVariable("RALLY_PROP_SHOW", args[at + 1]); }
+// dev only: --rally-critshow S drives a kart into the snowman S seconds into a race (screenshots; JingleRally.CritterPhysics.cs reads RALLY_CRIT_SHOW)
+{ int at = Array.IndexOf(args, "--rally-critshow"); if (at >= 0 && at + 1 < args.Length) Environment.SetEnvironmentVariable("RALLY_CRIT_SHOW", args[at + 1]); }
 
 // One real (non-dev) server per machine: two would fight over the hotspot, port 80 and the display port.
 // Dev/test servers (--dev) are excluded; they use their own data folders and ports and never touch the hotspot.

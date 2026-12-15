@@ -386,7 +386,7 @@ public sealed partial class RallyTrackScene
         // solid props on ground a kart can reach are the sim's (RallyObstacles, drawn by PlaceObstacles): leave those spots to it
         if (RallyObstacles.IsSolidKind(kind))
         {
-            if (RallyObstacles.OnAnyDrivable(Model, pos.X, pos.Y, pos.Z)) return;
+            if (RallyObstacles.OnAnyDrivable(Model, pos.X, pos.Y, pos.Z, RallyObstacles.DrawClear(kind))) return;
         }
         // snow-coloured low shapes (banks, rocks, ponds, lips) never lie on the drivable ground: a kart would plough through them
         if (onDeck && !LegacyGround && kind is "snowBank" or "rocks" or "iceShore" or "cliffLip") return;
