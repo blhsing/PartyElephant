@@ -22,12 +22,10 @@ import { CARS } from './rallykart.js';
 import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial } from './rallydrive.js';
 import { LIGHTS_ON } from './rallydusk.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
-import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN } from './rallyitems.js';
+import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN, ITEM_IDS } from './rallyitems.js';
 import { talentKey } from './popdrive.js';
+import { icon3d, preload, TALENT_IDS, TALENT_COLOR } from './icons3d.js';      // items and talents: the Blender renders shared with the TV
 import { createSpeedLines } from './rallyspeedlines.js';
-
-/** Talent glyphs (KartTalents order), the same as Jingle Pop's. */
-const TALENT_ICON = ['bolt', 'heart', 'puff', 'steal', 'cloud', 'swap'];
 
 const DATA = (id) => new URL('../data/rally/' + id + '.json', import.meta.url).href;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -344,7 +342,8 @@ export function makeDrive(mg, helpers = {}) {
   }
 
   // ------------------------------------------------------------ HUD
-  const glyph = (name, bg) => h('span.po-ic', { style: { background: bg } }, icon(name));
+  const itemPic = (i) => icon3d('rally', ITEM_IDS[i] || ITEM_IDS[0], 'item');
+  preload('rally', ITEM_IDS);          // the roulette cycles through all of them
   function paintSlots(sm, now) {
     const spinning = sm.it[2] > 0 || sm.it[5] > 0;
     const key = sm.it.join(',') + '|' + getLang();
@@ -354,11 +353,11 @@ export function makeDrive(mg, helpers = {}) {
       const sl = items.slots[n], L = slotLook(sm.it, n, now);
       if (L.empty) { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
       else {
-        const g = glyph(L.icon, L.bg); if (L.spin) g.classList.add('spin');
+        const g = itemPic(L.item); if (L.spin) g.classList.add('spin');
         sl.glyph.replaceChildren(g); sl.name.textContent = L.spin ? '?' : t(L.key);
       }
       sl.charge.textContent = L.charge;
-      sl.el.classList.toggle('empty', L.empty); sl.el.classList.toggle('dim', L.dim && !L.empty);
+      sl.el.classList.toggle('empty', L.empty); sl.el.classList.toggle('has3d', !L.empty); sl.el.classList.toggle('dim', L.dim && !L.empty);
       const rl = sm.it[n * 3 + 2], was = sl.rl || 0; sl.rl = rl;
       if (was > 0 && rl <= 0 && !L.empty) { sl.el.classList.remove('land'); void sl.el.offsetWidth; sl.el.classList.add('land'); setTimeout(() => sl.el.classList.remove('land'), 450); }   // the roulette stopped: a pop
     }
@@ -408,11 +407,11 @@ export function makeDrive(mg, helpers = {}) {
     if (warnEl.dataset.k !== wk + getLang()) {
       warnEl.dataset.k = wk + getLang(); warnEl.hidden = !wk;
       warnEl.className = 'ri-warn' + (wk === 'star' ? ' soft' : '');
-      if (wk) warnEl.replaceChildren(h('span.po-ic', { style: { background: wk === 'owl' ? '#C6B0FB' : wk === 'robin' ? '#FFE59A' : '#E24BD6' } }, icon(wk === 'star' ? 'star' : wk)), h('b', t(wk === 'owl' ? 'rally.warnOwl' : wk === 'robin' ? 'rally.warnRobin' : 'rally.warnStar')));
+      if (wk) warnEl.replaceChildren(icon3d('rally', wk === 'owl' ? 'snowOwl' : wk === 'robin' ? 'robin' : 'shootingStar', 'warn'), h('b', t(wk === 'owl' ? 'rally.warnOwl' : wk === 'robin' ? 'rally.warnRobin' : 'rally.warnStar')));
     }
     root.classList.toggle('ri-danger', (sm.wn & (WN.robin | WN.owl)) !== 0);
     // the talent button follows the view's tal / tc (the same talents as Jingle Pop)
-    paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(h('span.po-ic', { style: { background: '#FF6FA3' } }, icon(TALENT_ICON[id] || 'star'))); items.talent.name.textContent = t(talentKey(id)); }, getLang());
+    paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(icon3d('talent', TALENT_IDS[id] || TALENT_IDS[0])); items.talent.el.style.setProperty('--tc', TALENT_COLOR[id] || TALENT_COLOR[0]); items.talent.name.textContent = t(talentKey(id)); }, getLang());
   }
 
   // ------------------------------------------------------------ overlay: kart tags, speed lines (no minimap on the phone: the TV has it)
