@@ -97,28 +97,28 @@ The three gusts use the existing `conveyor` motion on outdoor snow or ice. Draw 
 
 ## Speed strips
 
-The 18 placements below are in the JSON as `boostStrip` (mult 1.3, 1.25 within 60 m of a jump) and `slowStrip` (mult 0.65) elements, each 12 m long from the listed u0 (the validator needs 6 m or more; the route ones are in the route's own units). Lateral limits are fractions of half width and mirror with the track.
+The 18 placements below are in the JSON as `boostStrip` (mult 1.3, 1.25 within 60 m of a jump) and `slowStrip` (mult 0.65) elements, each 12 m long from the listed u0 (the validator needs 6 m or more; the route ones are in the route's own units). Lateral limits are fractions of half width and mirror with the track. Each strip covers 35 to 45 % of the road's width (a lateral span of 0.7 to 0.9) and leaves at least a quarter of the road plain beside it, so driving over it or round it is a choice (`RallySantaLayoutTests`).
 
 | road | u0 | u1 | latMin | latMax | kind | why |
 |---|---:|---:|---:|---:|---|---|
 | main | 12.4 | 12.9 | −0.35 | 0.55 | speed-up | Pull out of the glen onto the glacier climb. |
-| veil | 1.15 | 1.45 | −0.65 | −0.05 | speed-up | Reward an early line toward the dry side of the cave. |
+| veil | 1.15 | 1.45 | −0.75 | −0.05 | speed-up | Reward an early line toward the dry side of the cave. |
 | main | 25.1 | 25.55 | 0.1 | 0.95 | slow-down | Ease the outside line before the icicle and hairpin. |
 | main | 33.1 | 33.6 | −0.55 | 0.25 | speed-up | Carry the hairpin exit uphill toward the herd. |
 | main | 51.4 | 51.9 | −0.55 | 0.35 | speed-up | Build momentum into the fir climb. |
-| main | 56.8 | 57.2 | 0.35 | 1 | slow-down | Give the outside line time to read the spinner. |
+| main | 56.8 | 57.2 | 0.3 | 1 | slow-down | Give the outside line time to read the spinner. |
 | main | 70.25 | 70.75 | −0.95 | −0.05 | slow-down | Settle the snow dive as the crest drops away. |
-| main | 75.4 | 75.9 | −0.55 | 0.55 | speed-up | Reward a straight approach to the rocket pad. |
-| floe | 1.1 | 1.4 | −0.55 | 0.1 | speed-up | Set up the jump cut before the right-side slush. |
-| main | 86.7 | 87.1 | −1 | −0.4 | slow-down | Ease the outside approach to cracking ice. |
+| main | 75.4 | 75.9 | −0.4 | 0.4 | speed-up | Reward a straight approach to the rocket pad. |
+| floe | 0.9 | 1.2 | −0.6 | 0.1 | speed-up | Set up the jump cut before the right-side slush. |
+| main | 86.7 | 87.1 | 0.3 | 1 | slow-down | Ease the outside approach to cracking ice. |
 | main | 93.25 | 93.65 | −0.35 | 0.55 | speed-up | Recover after the mitten before the buckle ramp. |
-| sugar | 1.15 | 1.45 | 0.05 | 0.65 | speed-up | Commit to the clean alley entry. |
+| sugar | 1.15 | 1.45 | −0.05 | 0.65 | speed-up | Commit to the clean alley entry. |
 | main | 109.3 | 109.8 | −0.5 | 0.25 | speed-up | Climb from the market toward the orchard. |
-| main | 116.5 | 117.2 | −0.5 | 0.1 | speed-up | Launch down the sleigh bell straight. |
+| main | 116.5 | 117.2 | −0.55 | 0.15 | speed-up | Launch down the sleigh bell straight. |
 | main | 148.7 | 149.3 | −0.2 | 0.5 | speed-up | Carry the sweep up onto the ridge. |
-| main | 160.5 | 161.1 | −1 | −0.45 | slow-down | Deep powder on the ridge's inside. |
-| main | 165.9 | 166.6 | 0 | 0.6 | speed-up | Into the parade avenue. |
-| main | 189.6 | 190.3 | −0.4 | 0.2 | speed-up | Past the windmill toward the elf. |
+| main | 160.5 | 161.1 | −1 | −0.3 | slow-down | Deep powder on the ridge's inside. |
+| main | 165.9 | 166.6 | −0.05 | 0.65 | speed-up | Into the parade avenue. |
+| main | 189.6 | 190.3 | −0.45 | 0.25 | speed-up | Past the windmill toward the elf. |
 
 ## Race check
 

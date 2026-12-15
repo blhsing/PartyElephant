@@ -553,15 +553,16 @@ export class KartSim {
   }
 
   _land(m, tp, gy) {
-    const impact = -this.vy, airS = this.airTicks * DT / 2;
+    // airS in float32 as the C# (AirTicks * Dt / 2f): 27 ticks of air is 0.45000002 there, just over the landing boost's 0.45
+    const impact = -this.vy, airS = Math.fround(Math.fround(this.airTicks * Math.fround(DT)) / 2);
     this.y = gy; this.grounded = true;
     const slope = m.slope(tp), v = Math.hypot(this.vx, this.vz);
     this.vyG = slope * v; this.vy = 0;
-    if (airS > 0.3) {
+    if (airS > Math.fround(0.3)) {
       const flightAngle = Math.atan2(-impact, Math.max(v, 1));
       const flat = Math.abs(Math.atan(slope) - flightAngle) < 0.3 && impact < 12;
-      if (flat && airS > 0.45 && this.trickCharge >= K.trickMin) { this._boost(1.1, 0.85); this.events.push('trick'); this.events.push('boost'); }
-      else if (flat && airS > 0.45) { this._boost(0.7, 0.5); this.events.push('boost'); }
+      if (flat && airS > Math.fround(0.45) && this.trickCharge >= K.trickMin) { this._boost(1.1, 0.85); this.events.push('trick'); this.events.push('boost'); }
+      else if (flat && airS > Math.fround(0.45)) { this._boost(0.7, 0.5); this.events.push('boost'); }
       this.events.push('land');
       if (impact > 18) { const lose = Math.min(0.3, Math.max(0, (impact - 18) * 0.02)); this.vx *= 1 - lose; this.vz *= 1 - lose; }
     }
