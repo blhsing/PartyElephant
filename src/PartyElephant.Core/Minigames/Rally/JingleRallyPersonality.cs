@@ -86,7 +86,7 @@ public partial class JingleRally
         int behind = -1; float behindDs = 99f;
         int side = -1; float sideDd = 99f;
         bool alongAhead = false;
-        float look = 8f + 12f * pr.Aggression;
+        float look = 14f + 22f * pr.Aggression;
         for (int j = 0; j < N; j++)
         {
             if (j == i) continue;
@@ -96,9 +96,9 @@ public partial class JingleRally
             if (!m.IsOpen) ds -= MathF.Round(ds / m.Length) * m.Length;
             float dd = o.Tp.D - myD;
             if (ds > 0.5f && ds < look && MathF.Abs(dd) < 1.9f && ds < aheadDs) { aheadDs = ds; ahead = j; }
-            else if (ds < -0.5f && ds > -10f && MathF.Abs(dd) < 3.2f && -ds < behindDs) { behindDs = -ds; behind = j; }
+            else if (ds < -0.5f && ds > -18f && MathF.Abs(dd) < 3.2f && -ds < behindDs) { behindDs = -ds; behind = j; }
             else if (MathF.Abs(ds) <= 2.5f && MathF.Abs(dd) is > 1.5f and < 3.4f && MathF.Abs(dd) < sideDd) { sideDd = MathF.Abs(dd); side = j; }
-            if (ds is > 0f and < 6f && MathF.Abs(dd) is > 0.8f and < 3.4f) alongAhead = true;
+            if (ds is > 0f and < 11f && MathF.Abs(dd) is > 0.8f and < 3.4f) alongAhead = true;
         }
 
         if (ahead >= 0) k.BotBehind++; else k.BotBehind = Math.Max(0, k.BotBehind - 3);
@@ -110,15 +110,15 @@ public partial class JingleRally
             var o = _k[j];
             float ds = o.Tp.S - s;
             if (!m.IsOpen) ds -= MathF.Round(ds / m.Length) * m.Length;
-            if (o.M != m || ds < -4f || ds > 30f) k.BotPassTicks = 0;
+            if (o.M != m || ds < -4f || ds > 54f) k.BotPassTicks = 0;
             else want = o.Tp.D + k.BotPassSide * PassGap - m.LineOffset(s);
         }
-        else if (ahead >= 0 && !k.Drifting && (k.BotBehind > patience || Speed(_k[ahead]) < Speed(k) - 2f))
+        else if (ahead >= 0 && !k.Drifting && (k.BotBehind > patience || Speed(_k[ahead]) < Speed(k) - 3.6f))
         {
             var o = _k[ahead];
             var (lo, hi, _) = m.LineBand(o.Tp.S);
             float roomL = (o.Tp.D - PassGap) - lo, roomR = hi - (o.Tp.D + PassGap);
-            float kNext = m.LineCurvature(o.Tp.S + 25f);
+            float kNext = m.LineCurvature(o.Tp.S + 45f);
             float inside = Math.Clamp(kNext * 80f, -1f, 1f);     // + = the next corner turns right: the inside is right
             float score = (roomR - roomL) * 0.5f + pr.PassSide * 0.5f + inside * pr.Aggression * 1.5f;
             int sideP = score >= 0f ? 1 : -1;
@@ -132,7 +132,7 @@ public partial class JingleRally
                 want = o.Tp.D + k.BotPassSide * PassGap - m.LineOffset(s);
             }
         }
-        else if (level != BotSkill.Easy && pr.Aggression > 0.6f && behind >= 0 && MathF.Abs(m.LineCurvature(s + 10f)) < 1f / 120f)
+        else if (level != BotSkill.Easy && pr.Aggression > 0.6f && behind >= 0 && MathF.Abs(m.LineCurvature(s + 18f)) < 1f / 120f)
         {
             // cover the line: drift toward the kart behind, a little
             float dd = _k[behind].Tp.D - myD;
@@ -149,7 +149,7 @@ public partial class JingleRally
             if (rng.NextDouble() < rate * (1.3 - pr.Consistency) && TickNo > 6 * Hz)
             {
                 int kind = rng.Next(3);
-                float kap = m.LineCurvature(s + 20f);
+                float kap = m.LineCurvature(s + 36f);
                 if (kind == 1 && MathF.Abs(kap) < 1f / 150f) kind = 0;
                 k.BotMistakeKind = kind;
                 k.BotMistake = kind == 2 ? 18 + rng.Next(20) : 45 + rng.Next(50);
@@ -182,13 +182,13 @@ public partial class JingleRally
     /// <summary>
     /// The speed (m/s) this bot can carry now for the line it actually drives ahead: where its own path (lane, apex, pass) bends tighter than the racing
     /// line there (both measured the same way, over 14 m), the grip-limited corner speed of its path there (the surface counted), plus what it can
-    /// brake off on the way. 99 when its path is nowhere tighter.
+    /// brake off on the way. 199 when its path is nowhere tighter.
     /// </summary>
     private float OwnPathSpeed(Kart k, RallyTrackModel m, float s, float gripUse)
     {
-        if (k.M != m) return 99f;
+        if (k.M != m) return 199f;
         float aLat = TyreGrip * k.Car.Grip * gripUse * gripUse * 0.92f;          // as the speed profile (ProfileFor)
-        float best = 99f;
+        float best = 199f;
         foreach (float d in OwnPathLook)
         {
             float sm = s + d;
@@ -199,7 +199,7 @@ public partial class JingleRally
             if (kap <= kLine * 1.08f + 0.0015f) continue;
             var tp = m.Project(b2.X, b2.Z, -1);
             float vc = MathF.Sqrt(aLat * RallyTrackModel.SurfaceGrip(m.SurfaceAt(tp)) / kap);
-            best = MathF.Min(best, MathF.Sqrt(vc * vc + 2f * 13f * MathF.Max(0f, d - 4f)));
+            best = MathF.Min(best, MathF.Sqrt(vc * vc + 2f * BotBrake * MathF.Max(0f, d - 4f)));
         }
         return best;
     }
@@ -212,7 +212,7 @@ public partial class JingleRally
         return den < 1e-4f ? 0f : 2f * MathF.Abs(abx * bcz - abz * bcx) / den;
     }
 
-    private static readonly float[] OwnPathLook = [4f, 10f, 17f, 25f, 34f, 45f];
+    private static readonly float[] OwnPathLook = [7f, 18f, 31f, 45f, 61f, 81f];
 
     private static float Speed(Kart k) => MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
 

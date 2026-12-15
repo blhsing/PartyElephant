@@ -15,9 +15,9 @@ namespace PartyElephant.Core.Minigames;
 public partial class JingleRally
 {
     public const float RinkRadius = 4.5f, RinkBack = 5f, RinkSeconds = 8f, RinkGrip = 0.25f;
-    public const float TowRange = 60f, TowSeconds = 1.2f, TowHold = 0.75f, TowPull = 9f, SlingshotSeconds = 0.8f, SlingshotStrength = 0.9f;
-    public const float SwitchRange = 30f;
-    public const float ShoveSpeed = 7f, ShoveMinInto = 2f;
+    public const float TowRange = 100f, TowSeconds = 1.2f, TowHold = 0.75f, TowPull = 23f, SlingshotSeconds = 0.8f, SlingshotStrength = 0.9f;
+    public const float SwitchRange = 50f;
+    public const float ShoveSpeed = 12.6f, ShoveMinInto = 3.6f;
     public const int ShoveCooldownTicks = 30;
     /// <summary>Group Hug never steers a kart off the road: within this many metres of an edge the driver (or bot) keeps the wheel.</summary>
     public const float HugEdgeMargin = 2.5f, HugLookAhead = 1f;
@@ -60,7 +60,7 @@ public partial class JingleRally
         if (k.SpinTicks > 0 || k.B.Tumbling || (k.Love <= 0 && k.Wobble <= 0)) return;
         // never over the side (bridges, drops): near an edge, or heading for one within a second, the driver (or bot) keeps the wheel
         float room = k.Tp.Half - HugEdgeMargin;
-        if (MathF.Abs(k.Tp.D) > room || MathF.Abs(k.Tp.D + Math.Clamp(rate, -15f, 15f) * HugLookAhead) > room) return;
+        if (MathF.Abs(k.Tp.D) > room || MathF.Abs(k.Tp.D + Math.Clamp(rate, -27f, 27f) * HugLookAhead) > room) return;
         if (k.Love > 0)
         {
             int pj = k.Wobble > 0 ? -1 : HugPartner(i);
@@ -219,7 +219,7 @@ public partial class JingleRally
             if (hold)
             {
                 float dx = o!.X - k.X, dz = o.Z - k.Z, d = MathF.Sqrt(dx * dx + dz * dz);
-                if (d > TowRange + 15f) hold = false;
+                if (d > TowRange + 27f) hold = false;
                 else
                 {
                     // the target is held back to a share of its speed when hooked (on the ground only: a kart in the air keeps the speed
@@ -261,12 +261,13 @@ public partial class JingleRally
         if (ka.RamTicks > 0 && c.AInto > ShoveMinInto && kb.ShoveCd == 0) Shove(a, b, -c.Nx, -c.Nz, c.Closing);
         else if (kb.RamTicks > 0 && c.BInto > ShoveMinInto && ka.ShoveCd == 0) Shove(b, a, c.Nx, c.Nz, c.Closing);
         // Group Hug: two karts of the same hug knock each other off their line
-        if (ka.Love > 0 && kb.Love > 0 && ka.HugBy == kb.HugBy && ka.HugBy >= 0 && c.Closing > KartTalents.HugKnockMin && ka.HugKnockCd == 0 && kb.HugKnockCd == 0)
+        if (ka.Love > 0 && kb.Love > 0 && ka.HugBy == kb.HugBy && ka.HugBy >= 0 && c.Closing > KartTalents.HugKnockMin * SpeedScale && ka.HugKnockCd == 0 && kb.HugKnockCd == 0)
         {
             ka.HugKnockCd = kb.HugKnockCd = KartTalents.HugKnockCooldown;
             ka.Wobble = kb.Wobble = KartTalents.HugWobbleTicks;
-            ka.Vx += c.Nx * KartTalents.HugShove; ka.Vz += c.Nz * KartTalents.HugShove;
-            kb.Vx -= c.Nx * KartTalents.HugShove; kb.Vz -= c.Nz * KartTalents.HugShove;
+            float hs = KartTalents.HugShove * SpeedScale;      // the arena shove, at rally speed
+            ka.Vx += c.Nx * hs; ka.Vz += c.Nz * hs;
+            kb.Vx -= c.Nx * hs; kb.Vz -= c.Nz * hs;
             if (ka.Drifting) EndDrift(a, false);
             if (kb.Drifting) EndDrift(b, false);
             Emit2("hugBump", a, b);
@@ -327,14 +328,14 @@ public partial class JingleRally
         switch (k.Talent)
         {
             case KartTalents.SugarRush:
-                return sp > 14f && MathF.Abs(k.M.LineCurvature(k.Tp.S + 25f)) < 1f / 220f && MathF.Abs(k.M.LineCurvature(k.Tp.S + 50f)) < 1f / 220f;
+                return sp > 25f && MathF.Abs(k.M.LineCurvature(k.Tp.S + 45f)) < 1f / 220f && MathF.Abs(k.M.LineCurvature(k.Tp.S + 90f)) < 1f / 220f;
             case KartTalents.GroupHug: return Near(KartTalents.HugRange - 1f) >= 2;
             case KartTalents.IceRink:
-                for (int j = 0; j < N; j++) { var o = _k[j]; if (j != i && Targetable(o) && k.Tot - o.Tot is > 2f and < 16f) return true; }
+                for (int j = 0; j < N; j++) { var o = _k[j]; if (j != i && Targetable(o) && k.Tot - o.Tot is > 2f and < 29f) return true; }
                 return false;
-            case KartTalents.TowHook: { int t = KartAhead(i, TowRange - 5f); return t >= 0 && _k[t].Tot - k.Tot > 10f && _k[t].TowedBy < 0; }
+            case KartTalents.TowHook: { int t = KartAhead(i, TowRange - 5f); return t >= 0 && _k[t].Tot - k.Tot > 18f && _k[t].TowedBy < 0; }
             case KartTalents.SootCloud: return Near(KartTalents.SootRange - 1f) >= 2;
-            case KartTalents.Switcheroo: { int t = KartAhead(i, SwitchRange - 2f); return t >= 0 && _k[t].Tot - k.Tot > 8f; }
+            case KartTalents.Switcheroo: { int t = KartAhead(i, SwitchRange - 2f); return t >= 0 && _k[t].Tot - k.Tot > 14f; }
         }
         return false;
     }

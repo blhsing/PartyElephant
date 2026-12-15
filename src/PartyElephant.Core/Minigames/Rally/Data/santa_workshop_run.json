@@ -3899,7 +3899,7 @@
       "latMin": -1,
       "latMax": 1,
       "values": {
-        "vy": 16,
+        "vy": 29,
         "boost": 1,
         "boostSec": 1.3
       }
@@ -4677,8 +4677,8 @@
       "fromU": 21,
       "toU": 36,
       "risk": 0.98,
-      "gainMin": 1,
-      "gainMax": 4
+      "gainMin": 0.55,
+      "gainMax": 2.2
     },
     {
       "points": [
@@ -4878,8 +4878,8 @@
       "fromU": 79,
       "toU": 88,
       "risk": 0.96,
-      "gainMin": 1,
-      "gainMax": 4
+      "gainMin": 0.55,
+      "gainMax": 2.2
     },
     {
       "points": [
@@ -5153,8 +5153,8 @@
       "fromU": 98,
       "toU": 108,
       "risk": 0.87,
-      "gainMin": 1,
-      "gainMax": 4
+      "gainMin": 0.55,
+      "gainMax": 2.2
     }
   ],
   "landmarks": [

@@ -86,7 +86,8 @@ public partial class JinglePop : SimBase, IKartGround
 
     // ---------------- tuning ----------------
     public const float Gravity = 22f, ShakeGravity = 0.35f, ShakeGrip = 0.5f, ShakePull = 2.5f;
-    public const float TyreGrip = JingleRally.TyreGrip, KartRadius = 0.85f, GremlinRadius = 0.5f;
+    // the arena karts keep the grip and boost push the shared driving model was tuned with (Jingle Rally runs faster and has its own)
+    public const float TyreGrip = 18f, BoostAccel = 22f, KartRadius = 0.85f, GremlinRadius = 0.5f;
     public const float BrakeDecel = 24f, ReverseAccel = 10f, ReverseMax = 9f, YawResponse = 14f, WalkSpeed = 3f;
     public const float DriftMinSpeed = 10f, DriftEndSpeed = 7f;
     public const int InvulnTicks = 90, PopSpinTicks = 30, FallTicks = 50, CarryTicks = 90, KnockedTicks = 120, GremDeadTicks = 240, GremKilledTicks = 360;
@@ -704,7 +705,7 @@ public partial class JinglePop : SimBase, IKartGround
                 if (acc || boosting)
                 {
                     float r = Math.Clamp(vf / topNow, 0f, 1f);
-                    float a = vf < 0 ? car.Acc * 1.2f : (car.Acc + (boosting ? JingleRally.BoostAccel * boostStr : 0f)) * (1f - r * r);
+                    float a = vf < 0 ? car.Acc * 1.2f : (car.Acc + (boosting ? BoostAccel * boostStr : 0f)) * (1f - r * r);
                     vf += MathF.Max(0f, a) * dt;
                 }
                 else if (br)
@@ -889,7 +890,7 @@ public partial class JinglePop : SimBase, IKartGround
         if (acc || boosting)
         {
             float r = Math.Clamp(v / topD, 0f, 1f);
-            v += MathF.Max(0f, (car.Acc + (boosting ? JingleRally.BoostAccel * boostStr : 0f)) * 0.8f * (1f - r * r)) * dt;
+            v += MathF.Max(0f, (car.Acc + (boosting ? BoostAccel * boostStr : 0f)) * 0.8f * (1f - r * r)) * dt;
         }
         v -= 1.2f * dt + pull * dt;
         if (v > topD) v -= (v - topD) * MathF.Min(1f, 2.4f * dt);

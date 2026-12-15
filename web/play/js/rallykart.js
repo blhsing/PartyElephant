@@ -19,23 +19,26 @@ export const STEP_UP = 0.42;
 const ARM_RESTITUTION = 0;
 
 export const K = {
-  gravity: 22, tyreGrip: 18, kartRadius: 0.85, brakeDecel: 24, reverseAccel: 10, reverseMax: 9, yawResponse: 14,
-  driftMinSpeed: 10, driftEndSpeed: 7, driftTierSeconds: [0.8, 1.6, 2.6], driftBoostSeconds: [0.55, 1.0, 1.6],
-  driftBoostStrength: [0.7, 0.85, 1.0], boostTopFactor: 0.3, boostAccel: 22, slopePull: 0.6, bankGrip: 1.1, trickMin: 0.35, hazardCooldown: 75,
+  gravity: 71.3, tyreGrip: 58.3, kartRadius: 0.85, brakeDecel: 66, reverseAccel: 10, reverseMax: 9, yawResponse: 14,
+  driftMinSpeed: 18, driftEndSpeed: 13, driftTierSeconds: [0.8, 1.6, 2.6], driftBoostSeconds: [0.55, 1.0, 1.6],
+  driftBoostStrength: [0.7, 0.85, 1.0], boostTopFactor: 0.3, boostAccel: 53, slopePull: 0.6, bankGrip: 1.1, trickMin: 0.2, hazardCooldown: 75,
+  airDrag: 0.144,     // RallyJump.AirDrag
+  yawFloor: 0.54,     // JingleRally.YawFloor
+  speedScale: 1.8,    // JingleRally.SpeedScale: the kart body is fed speeds / this, accelerations / this squared; strip afterglows are this much shorter
 };
 
-// RallyCar stat tables (1..5 -> physics)
-const TOP = [22, 24, 26, 28, 30], ACC = [9.5, 11.5, 13.5, 16, 18.5], YAW = [1.9, 2.1, 2.3, 2.5, 2.7], GRIP = [0.84, 0.92, 1, 1.09, 1.18];
+// RallyCar stat tables (1..5 -> physics); top/acc are the arena karts' (Jingle Pop), rallyTop/rallyAcc Jingle Rally's own (RallyCar.RallyTopSpeed, RallyAcceleration)
+const TOP = [22, 24, 26, 28, 30], ACC = [9.5, 11.5, 13.5, 16, 18.5], RTOP = [42.5, 44.5, 46.5, 48.5, 50.5], RACC = [27.5, 30, 32.5, 35.5, 38.5], YAW = [1.9, 2.1, 2.3, 2.5, 2.7], GRIP = [0.84, 0.92, 1, 1.09, 1.18];
 const DRIFT = [0.6, 0.8, 1, 1.4, 2.2], IGN = [0, 0.15, 0.3, 0.55, 1], MASS = [0.7, 0.85, 1, 1.25, 1.6];
 export const BUMP_RESTITUTION = 0.38;     // KartContact.Restitution (kartbody.js KC)
 const at = (t, s) => t[Math.min(5, Math.max(1, s)) - 1];
-const mk = (id, sp, ac, ha, we, dr, off, ice = 1, lift = 1) => ({
-  id, top: at(TOP, sp), acc: at(ACC, ac), yaw: at(YAW, ha), grip: at(GRIP, ha), driftRate: at(DRIFT, dr), ignore: at(IGN, off), mass: at(MASS, we), iceGrip: ice, jumpLift: lift, stats: [sp, ac, ha, we, dr, off],
+const mk = (id, sp, ac, ha, we, dr, off, ice = 1, lift = 1, accScale = 1, rallyIce = 1) => ({
+  id, top: at(TOP, sp), acc: at(ACC, ac), rallyTop: at(RTOP, sp), rallyAcc: at(RACC, ac) * accScale, yaw: at(YAW, ha), grip: at(GRIP, ha), driftRate: at(DRIFT, dr), ignore: at(IGN, off), mass: at(MASS, we), iceGrip: ice, rallyIceGrip: ice * rallyIce, jumpLift: lift, stats: [sp, ac, ha, we, dr, off],
 });
 /** Index = the `car` field of the phone view. */
 export const CARS = [
-  mk('dasher', 3, 3, 3, 3, 3, 3), mk('gingersnap', 3, 5, 4, 1, 3, 2), mk('snowplow', 2, 2, 2, 5, 2, 5),
-  mk('cometsled', 5, 2, 2, 2, 2, 1, 0.7), mk('windup', 2, 4, 5, 2, 5, 2), mk('bigstocking', 3, 3, 2, 4, 3, 4, 1, 1.15),
+  mk('dasher', 3, 3, 3, 3, 3, 3), mk('gingersnap', 3, 5, 4, 1, 3, 2, 1, 1, 0.95), mk('snowplow', 2, 2, 2, 5, 2, 5, 1, 1, 1.12, 1.3),
+  mk('cometsled', 5, 2, 2, 2, 2, 1, 0.7, 1, 0.85), mk('windup', 2, 4, 5, 2, 5, 2), mk('bigstocking', 3, 3, 2, 4, 3, 4, 1, 1.15),
 ];
 
 /** SimBase.Trait: a deterministic 0..1 value per (match seed, player id, salt); gift boxes use it for their surprise. */
@@ -46,6 +49,9 @@ export function trait(seed, playerId, salt) {
 }
 
 const ticksOf = (s) => Math.floor(s * HZ + 1e-6);
+/** JingleRally.HitKeep / HitSpinTicks: a heavy kart keeps more speed and spins for less when a critter or a hazard hits it. */
+const hitKeep = (car, keep) => 1 - (1 - keep) / Math.sqrt(car.mass);
+const hitSpinTicks = (car, s) => Math.trunc(s / Math.sqrt(car.mass) * HZ);
 const _critBodies = [];                       // scratch for the critter bodies of one element
 
 export class KartSim {
@@ -134,8 +140,25 @@ export class KartSim {
     }
     const dt = DT / 2;
     for (let i = 0; i < 2 && this.state === 'racing'; i++) { this._step(dt); if (this.rivals && !this.ghost && this.state === 'racing') this._collide(this.rivals(i)); }
+    if (this.state === 'racing' && this.spinTicks > 0 && this.grounded) this._keepOnRoad();
     if (this.state === 'racing') this._updatePiece();
     if (this.state === 'racing' && this.santa && this.santa.length && this.clock >= this.santaNext) this._santaPickup();
+  }
+
+  /** JingleRally.KeepOnRoad (after the substeps, while a hazard or a critter has the kart spun out): its path eases toward the road's direction and off
+   *  the edges, so it slides on along the road instead of being flung off it at rally speed. */
+  _keepOnRoad() {
+    const tp = this.tp; if (!tp) return;
+    let sp = Math.hypot(this.vx, this.vz);
+    if (sp < 0.5) return;
+    const sg = this.vx * tp.tx + this.vz * tp.tz >= 0 ? 1 : -1, wx = tp.tx * sg, wz = tp.tz * sg;
+    const a = Math.min(1, 10 * DT);
+    const nx = this.vx / sp + (wx - this.vx / sp) * a, nz = this.vz / sp + (wz - this.vz / sp) * a;
+    const nl = Math.hypot(nx, nz);
+    if (nl < 1e-3) return;
+    sp *= 1 - 0.5 * DT;
+    this.vx = nx / nl * sp; this.vz = nz / nl * sp;
+    if (Math.abs(tp.d) > tp.half - 1.2) { const sgD = Math.sign(tp.d); this.vx -= tp.nx * sgD * 7.2 * DT * 10; this.vz -= tp.nz * sgD * 7.2 * DT * 10; }
   }
 
   /** JingleRally.SantaPickups for this kart: a landed gift it drives through gives the gift box boost (after the substeps, as on the server). */
@@ -159,7 +182,7 @@ export class KartSim {
     const dvx = self.vx - this.vx, dvz = self.vz - this.vz, moved = self.x !== this.x || self.z !== this.z;
     this.x = self.x; this.z = self.z; this.vx = self.vx; this.vz = self.vz;
     this.om = b.addContactYaw(this.om, self.w - w0);
-    if (self.jx !== 0 || self.jz !== 0) b.kick(dvx, dvz, this.psi, this.grounded);
+    if (self.jx !== 0 || self.jz !== 0) b.kick(dvx / K.speedScale, dvz / K.speedScale, this.psi, this.grounded);
     if (moved) { const tp = this.m.project(this.x, this.z, this.seg); this.seg = tp.seg; if (this.grounded || this.y < this.m.groundHeight(tp) + 1.5) this._wall(tp); this._trunks(tp); this._rocks(tp); this._arms(tp, this.clock * DT); this.tp = tp; }
     for (const c of cs) {
       const closing = c.closing;
@@ -203,14 +226,14 @@ export class KartSim {
     if (surf === SURF.snow || surf === SURF.deepSnow) { capMul = 1 - (1 - capMul) * (1 - car.ignore); gripS = 1 - (1 - gripS) * (1 - 0.5 * car.ignore); }
     if (surf === SURF.verge) { capMul = 1 - (1 - capMul) * (1 - 0.5 * car.ignore); gripS = 1 - (1 - gripS) * (1 - 0.25 * car.ignore); }
     if (surf === SURF.mud || surf === SURF.slush || surf === SURF.jelly || surf === SURF.trail) { capMul = 1 - (1 - capMul) * (1 - 0.5 * car.ignore); gripS = 1 - (1 - gripS) * (1 - 0.25 * car.ignore); }
-    if (surf === SURF.ice || surf === SURF.icing || surf === SURF.oil) gripS *= car.iceGrip;
+    if (surf === SURF.ice || surf === SURF.icing || surf === SURF.oil) gripS *= car.rallyIceGrip;
     if (surf === SURF.boost && this.grounded && this.boostTicks < 20) {
       if (this.boostTicks === 0) this.events.push('boost');
       this._boost(0.9, 0.8);
     }
     if (this.stickyTicks > 0) capMul *= 0.55;
     const boosting = this.boostTicks > 0;
-    const topBase = car.top * capMul * (boosting ? 1 + K.boostTopFactor * this.boostStr : 1);
+    const topBase = car.rallyTop * capMul * (boosting ? 1 + K.boostTopFactor * this.boostStr : 1);
     const topNow = topBase * (this.stripTicks > 0 ? this.stripMult : 1);
     const stripBoost = this.stripTicks > 0 && this.stripMult > 1 && !this.brake;      // a boost strip pushes without the throttle (not against the brake)
     const acc = this.accel, br = this.brake;
@@ -220,26 +243,26 @@ export class KartSim {
     if (this.grounded) {
       if (this.drifting) this._driftStep(car, dt, gripS, topNow, acc, boosting || stripBoost, pull, topBase);
       else {
-        if (acc || boosting || stripBoost) {
+        if ((acc || boosting || stripBoost) && !(br && !acc)) {     // braking (without the throttle) holds a boost back
           const r = Math.min(1, Math.max(0, vf / topNow));
-          const a = vf < 0 ? car.acc * 1.2 : (car.acc + (boosting ? K.boostAccel * this.boostStr : 0)) * (1 - r * r);
+          const a = vf < 0 ? car.rallyAcc * 1.2 : (car.rallyAcc + (boosting ? K.boostAccel * this.boostStr : 0)) * (1 - r * r);
           vf += Math.max(0, a) * dt;
         } else if (br) {
           if (vf > 0.5) vf = Math.max(0, vf - K.brakeDecel * dt);
           else vf = Math.max(vf - K.reverseAccel * dt, -K.reverseMax);
         } else if (vf !== 0) {
-          const c = (1.8 + 0.0025 * vf * vf) * dt;
+          const c = (4.3 + 0.0025 * vf * vf) * dt;
           vf = Math.abs(vf) <= c ? 0 : vf - Math.sign(vf) * c;
         }
         // gravity along the road: uphill slows, downhill speeds up (a kart at rest does not roll away)
         if (pull !== 0) vf -= pull * dt * Math.min(1, Math.max(0, Math.abs(vf) / 2 + (acc ? 1 : 0)));
         vf = stripStepSpeed(this, vf, topBase, dt);
-        if (vf > topNow) vf -= (vf - topNow) * Math.min(1, (slope < -0.03 ? 1.3 : 2.4) * dt);
+        if (vf > topNow) vf -= (vf - topNow) * Math.min(1, (slope < -0.03 ? 1.3 : 2.4) / car.mass * dt);     // a heavy kart carries its momentum
 
-        const ramp = Math.min(1, Math.max(0, Math.abs(vf) / 5));
+        const ramp = Math.min(1, Math.max(0, Math.abs(vf) / 9));
         const aGrip = gripS * K.tyreGrip * car.grip * this._bankFactor(tp);
-        let yawMax = Math.min(car.yaw * ramp, 1.3 * aGrip / Math.max(Math.abs(vf), 5));
-        yawMax = Math.max(yawMax, 0.3 * car.yaw * ramp);
+        let yawMax = Math.min(car.yaw * ramp, 1.3 * aGrip / Math.max(Math.abs(vf), 9));
+        yawMax = Math.max(yawMax, K.yawFloor * car.yaw * ramp);     // JingleRally.YawFloor: on ice the kart slides
         const target = this.spinTicks > 0 ? this.spinRate : this.steer * yawMax * (vf < -0.5 ? -1 : 1);
         this.om += (target - this.om) * Math.min(1, K.yawResponse * dt);
         this.psi += this.om * dt;
@@ -261,7 +284,7 @@ export class KartSim {
       const target = this.steer * 0.55 * car.yaw;
       this.om += (target - this.om) * Math.min(1, 3 * dt);
       this.psi += this.om * dt;
-      const ad = 1 - 0.08 * dt; this.vx *= ad; this.vz *= ad;
+      const ad = 1 - K.airDrag * dt; this.vx *= ad; this.vz *= ad;
       if (br && this.airTicks > 6) this.trickCharge = Math.min(1.5, this.trickCharge + dt);
     }
     // yaw from kart contacts (the tyres take it out)
@@ -334,15 +357,16 @@ export class KartSim {
     const b = this.body, sp = Math.hypot(this.vx, this.vz);
     if (this.grounded) {
       const ax = (this.vx - vx0) / dt, az = (this.vz - vz0) / dt, fx = Math.sin(this.psi), fz = -Math.cos(this.psi);
-      const r = b.groundStep(this._ground, this.x, this.y, this.z, this.psi, sp, ax * -fz + az * fx, ax * fx + az * fz, dt);
+      const S = K.speedScale, s2 = S * S;
+      const r = b.groundStep(this._ground, this.x, this.y, this.z, this.psi, sp / S, (ax * -fz + az * fx) / s2, (ax * fx + az * fz) / s2, dt);
       if (r === 2) this._tumble();
       else if (r === 1) {
-        this.grounded = false; this.vy = Math.min(this.vyG, vyG0) + b.hopVy; this.airTicks = 0; this.trickCharge = 0; b.takeOff();
+        this.grounded = false; this.vy = Math.min(this.vyG, vyG0) + b.hopVy * K.speedScale; this.airTicks = 0; this.trickCharge = 0; b.takeOff();
         if (this.drifting) this._endDrift(false);
       }
     } else {
       if (wasGrounded) b.takeOff();
-      b.airStep(this._ground, this.x, this.y, this.z, this.psi, sp, this.vy, dt, true);
+      b.airStep(this._ground, this.x, this.y, this.z, this.psi, sp / K.speedScale, this.vy / K.speedScale, dt, true);
     }
   }
 
@@ -481,7 +505,7 @@ export class KartSim {
           break;
         case 'boostStrip':
         case 'slowStrip':
-          if (this.grounded && inZone(e, tp.s, tp.d, tp.half) && stripDirMatches(e.dir, this.vx, this.vz, tp.tx, tp.tz) && stripTouch(this, e.mult)) {
+          if (this.grounded && inZone(e, tp.s, tp.d, tp.half) && stripDirMatches(e.dir, this.vx, this.vz, tp.tx, tp.tz) && stripTouch(this, e.mult, K.speedScale)) {
             this.stripCd = STRIP.eventCd; this.events.push('strip');
           }
           break;
@@ -509,8 +533,9 @@ export class KartSim {
 
   _hit() {
     this.hazardCd = K.hazardCooldown;
-    this.spinTicks = ticksOf(0.9); this.spinRate = this.om >= 0 ? 9 : -9;
-    this.vx *= 0.55; this.vz *= 0.55; this.boostTicks = 0; this.boostStr = 0;
+    this.spinTicks = hitSpinTicks(this.car, 0.9); this.spinRate = this.om >= 0 ? 9 : -9;
+    const keep = hitKeep(this.car, 0.55);
+    this.vx *= keep; this.vz *= keep; this.boostTicks = 0; this.boostStr = 0;
     if (this.drifting) this._endDrift(false);
     this.events.push('hit');
   }
@@ -520,7 +545,7 @@ export class KartSim {
   _critterTouch(e, tp, t, above) {
     const c = e.critter;
     if (c.kind === 'yeti') {
-      if (this.grounded && inSnow(c, t, tp.s, tp.d, tp.half) && stripTouch(this, CRIT_HIT.yetiSnowMult)) this.stripCd = STRIP.eventCd;
+      if (this.grounded && inSnow(c, t, tp.s, tp.d, tp.half) && stripTouch(this, CRIT_HIT.yetiSnowMult, K.speedScale)) this.stripCd = STRIP.eventCd;
       return;
     }
     const bodies = critterBodies(c, t, _critBodies);
@@ -537,16 +562,18 @@ export class KartSim {
     this.hazardCd = K.hazardCooldown;
     const d = Math.max(Math.sqrt(dx * dx + dz * dz), 0.01);
     if (b.harm === HARM.spin) {
-      this.spinTicks = ticksOf(0.9); this.spinRate = this.om >= 0 ? 9 : -9;
-      this.vx *= 0.55; this.vz *= 0.55; this.boostTicks = 0; this.boostStr = 0;
-      let kx = b.vx * 0.45 + dx / d * 2.5, kz = b.vz * 0.45 + dz / d * 2.5;
+      this.spinTicks = hitSpinTicks(this.car, 0.9); this.spinRate = this.om >= 0 ? 9 : -9;
+      const keep = hitKeep(this.car, 0.55);
+      this.vx *= keep; this.vz *= keep; this.boostTicks = 0; this.boostStr = 0;
+      let kx = b.vx * 0.45 + dx / d * 4.5, kz = b.vz * 0.45 + dz / d * 4.5;
       const kl = Math.sqrt(kx * kx + kz * kz);
       if (kl > CRIT_HIT.maxKnock) { kx *= CRIT_HIT.maxKnock / kl; kz *= CRIT_HIT.maxKnock / kl; }
       this.vx += kx; this.vz += kz;
     } else {
-      this.spinTicks = ticksOf(0.3); this.spinRate = this.om >= 0 ? 4.5 : -4.5;
-      this.vx *= 0.68; this.vz *= 0.68;
-      this.vx += dx / d * 1.2; this.vz += dz / d * 1.2;
+      this.spinTicks = hitSpinTicks(this.car, 0.3); this.spinRate = this.om >= 0 ? 4.5 : -4.5;
+      const keep = hitKeep(this.car, 0.68);
+      this.vx *= keep; this.vz *= keep;
+      this.vx += dx / d * 2.2; this.vz += dz / d * 2.2;
     }
     if (this.drifting) this._endDrift(false);
     this.events.push('hit');
@@ -557,16 +584,16 @@ export class KartSim {
     this.y = gy; this.grounded = true;
     const slope = m.slope(tp), v = Math.hypot(this.vx, this.vz);
     this.vyG = slope * v; this.vy = 0;
-    if (airS > 0.3) {
+    if (airS > 0.17) {
       const flightAngle = Math.atan2(-impact, Math.max(v, 1));
-      const flat = Math.abs(Math.atan(slope) - flightAngle) < 0.3 && impact < 12;
-      if (flat && airS > 0.45 && this.trickCharge >= K.trickMin) { this._boost(1.1, 0.85); this.events.push('trick'); this.events.push('boost'); }
-      else if (flat && airS > 0.45) { this._boost(0.7, 0.5); this.events.push('boost'); }
+      const flat = Math.abs(Math.atan(slope) - flightAngle) < 0.3 && impact < 21;
+      if (flat && airS > 0.25 && this.trickCharge >= K.trickMin) { this._boost(1.1, 0.85); this.events.push('trick'); this.events.push('boost'); }
+      else if (flat && airS > 0.25) { this._boost(0.7, 0.5); this.events.push('boost'); }
       this.events.push('land');
-      if (impact > 18) { const lose = Math.min(0.3, Math.max(0, (impact - 18) * 0.02)); this.vx *= 1 - lose; this.vz *= 1 - lose; }
+      if (impact > 32) { const lose = Math.min(0.3, Math.max(0, (impact - 32) * 0.011)); this.vx *= 1 - lose; this.vz *= 1 - lose; }
     }
     this.airTicks = 0; this.trickCharge = 0; this.roofBumped = false;
-    if (this.body.land(this._ground, this.x, this.y, this.z, this.psi, Math.max(0, impact + this.vyG))) this._tumble();
+    if (this.body.land(this._ground, this.x, this.y, this.z, this.psi, Math.max(0, impact + this.vyG) / K.speedScale)) this._tumble();
   }
 
   _fall() { this.state = 'lost'; this.drifting = false; this.boostTicks = 0; this.trickCharge = 0; this.stripMult = 1; this.stripTicks = 0; this.events.push('fell'); }
@@ -591,7 +618,7 @@ export class KartSim {
     const dir = this.driftDir, sIn = this.steer * dir;
     const kf = 0.75 + 0.45 * sIn;
     const aDrift = (0.5 + 0.5 * gripS) * K.tyreGrip * car.grip;
-    const wv = dir * kf * Math.min(1.35 * aDrift / Math.max(v, 6), car.yaw * 1.1);
+    const wv = dir * kf * Math.min(1.35 * aDrift / Math.max(v, 11), car.yaw * 1.1);
     psiV += wv * dt;
     const beta = dir * (0.28 + 0.26 * (0.5 + 0.5 * sIn));
     const oldPsi = this.psi;
@@ -600,9 +627,9 @@ export class KartSim {
     const topD = topNow * 0.97;
     if (acc || boosting) {
       const r = Math.min(1, Math.max(0, v / topD));
-      v += Math.max(0, (car.acc + (boosting ? K.boostAccel * this.boostStr : 0)) * 0.8 * (1 - r * r)) * dt;
+      v += Math.max(0, (car.rallyAcc + (boosting ? K.boostAccel * this.boostStr : 0)) * 0.8 * (1 - r * r)) * dt;
     }
-    v -= 1.2 * dt + pull * dt;
+    v -= 2.9 * dt + pull * dt;
     v = stripStepSpeed(this, v, topBase * 0.97, dt);
     if (v > topD) v -= (v - topD) * Math.min(1, 2.4 * dt);
     v = Math.max(v, 0);
@@ -726,12 +753,12 @@ export class KartSim {
     const into = -vn;
     this.vx -= nx * vn * 1.2; this.vz -= nz * vn * 1.2;
     const tx = -nz, tz = nx, vt = this.vx * tx + this.vz * tz;
-    const loss = Math.min(0.4, 0.02 * into + 0.004);
+    const loss = Math.min(0.4, 0.011 * into + 0.004);
     this.vx -= tx * vt * loss; this.vz -= tz * vt * loss;
     const heading = Math.atan2(this.vx, -this.vz);
-    if (into > 1.5 && !this.drifting) this.psi += 0.125 * Math.sin(2 * wrapAngle(heading - this.psi));
-    if (into > 5 && this.drifting) this._endDrift(false);
-    if (into >= 9) this.events.push('crash');
+    if (into > 2.7 && !this.drifting) this.psi += 0.125 * Math.sin(2 * wrapAngle(heading - this.psi));
+    if (into > 9 && this.drifting) this._endDrift(false);
+    if (into >= 14) this.events.push('crash');
   }
 
   /** Own-kart view fields (as the server's `me`), for comparing and for the HUD. */

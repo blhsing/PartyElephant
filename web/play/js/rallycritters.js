@@ -25,7 +25,7 @@ export const CR = {
   gatePostOut: 1.8, kartTop: 1.45,
 };
 /** JingleRally.Critters.cs constants: the yeti's snow strip, the knock cap, the kart's height against a body. */
-export const CRIT_HIT = { yetiSnowMult: 0.55, maxKnock: 4, kartHeight: 1.3 };
+export const CRIT_HIT = { yetiSnowMult: 0.55, maxKnock: 7.2, kartHeight: 1.3 };
 
 export const defaultPeriod = (k) => ({ reindeerCrossing: 11, penguinParade: 17, toySoldiers: 16, snowmanRoller: 5.5, pendulumGate: 3.6, elfThrower: 3.4, yeti: 13 }[k] ?? 8);
 export const defaultWarn = (k) => ({ snowmanRoller: 1.3, elfThrower: 1.25, yeti: 1.7, penguinParade: 1.5 }[k] ?? 1.6);
