@@ -421,6 +421,54 @@ public class PopRulesTests(ITestOutputHelper output)
     // ---------------- items ----------------
 
     [Fact]
+    public void A_kart_driving_between_two_boxes_takes_neither_but_one_driving_into_a_box_takes_only_that_one()
+    {
+        // the user saw a kart take both boxes of a pair it drove between without touching either: a box is taken only by the kart's body,
+        // not by a 1.9 m circle round its centre
+        var boxes = new Rig(1).G.Model.Boxes;
+        // the closest pair of still boxes on one floor with room for a kart between them
+        int a = -1, b = -1; float best = float.MaxValue;
+        for (int i = 0; i < boxes.Length; i++)
+            for (int j = i + 1; j < boxes.Length; j++)
+            {
+                var (p, q) = (boxes[i], boxes[j]);
+                if (p.Spin != 0f || q.Spin != 0f || MathF.Abs(p.Y - q.Y) > 0.3f) continue;
+                float gap = MathF.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Z - q.Z) * (p.Z - q.Z));
+                if (gap > 3.2f && gap < best) { best = gap; a = i; b = j; }
+            }
+        Assert.True(a >= 0 && best < 4.5f, "two boxes side by side with room for a kart between them");
+        _out.WriteLine($"boxes {boxes[a].Id} and {boxes[b].Id}, {best:F2} m apart");
+        var (A, B) = (boxes[a], boxes[b]);
+        float ux = (B.X - A.X) / best, uz = (B.Z - A.Z) / best;     // along the pair
+        float px = -uz, pz = ux;                                    // across it: the way the kart drives
+        float psi = MathF.Atan2(px, -pz);                           // forward is (sin psi, -cos psi)
+
+        bool Up(Rig r, int i) => r.Frame.Bx[i] != 0;
+        Rig Drive(float along)
+        {
+            var r = new Rig(1);
+            float x = A.X + ux * along, z = A.Z + uz * along;
+            r.G.DebugPlace(r.Id(0), x - px * 5f, z - pz * 5f, psi, 12f, y: A.Y);
+            for (int t = 0; t < 50; t++) { r.Press(0, Buttons.A); r.Tick(); }
+            return r;
+        }
+
+        // 1. between the two, its centre 1.75 m from one box (inside the old 1.9 m reach) and its side clear of both: neither box is taken
+        var r1 = Drive(1.75f);
+        Assert.True(Up(r1, a) && Up(r1, b), "a box between which the kart drove was taken");
+        r1 = Drive(best * 0.5f);
+        Assert.True(Up(r1, a) && Up(r1, b), "a box was taken by a kart down the middle between the two");
+
+        // 2. straight at one of them: that one is taken, its neighbour is not
+        var r2 = Drive(0f);
+        Assert.False(Up(r2, a), "the box the kart drove into was not taken");
+        Assert.True(Up(r2, b), "the neighbouring box was taken too");
+        // 3. a glancing touch with the kart's side takes it too
+        var r3 = Drive(1.3f);
+        Assert.False(Up(r3, a), "the box the kart's side brushed was not taken");
+    }
+
+    [Fact]
     public void The_odds_table_has_seventeen_items_and_the_wind_up_key_needs_a_gremlin()
     {
         Assert.Equal(17, PopItems.Names.Length);

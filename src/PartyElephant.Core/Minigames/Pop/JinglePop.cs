@@ -128,6 +128,9 @@ public partial class JinglePop : SimBase, IKartGround
         // bots
         // victory cruise (autopilot once the match is decided): the circle it drives round
         public bool CelSet; public float CelX, CelZ, CelR; public int CelDir, CelSlow, CelPicks; public float CelAvoid = float.NaN;
+        // a circle beyond a wall: the local grid's distance field (origin CelGx, CelGz) to the point where it joins the circle (CelEx, CelEz; CelGoal its
+        // cell, -1 when the circle is in plain sight) and the heading it drives meanwhile
+        public int[]? CelDist; public int CelGoal = -1; public float CelEx, CelEz, CelGx, CelGz, CelAim;
         public int BotMode, BotStuck, BotGoalTick = -9999, BotNode = -1, BotLapse, BotUseCd, BotTarget = -1, BotPhase, BotSlow;
         public float BotNoise; public int[]? BotDist; public int BotDistGoal = -1; public int BotDistTick = -9999;
         public string BotGoal = ""; public int BotBox = -1;
@@ -458,10 +461,11 @@ public partial class JinglePop : SimBase, IKartGround
         }
         bool grounded = k.SpinTicks == 0 && k.Grounded && !k.B.Tumbling;
         k.CelSlow = v < 1.5f && grounded ? k.CelSlow + 1 : 0;
-        if (grounded && v < 1.2f && (k.CelSlow > 40 || (k.CelSlow > 6 && CruiseRay(k.X, k.Z, k.Y, k.Psi, 2) < 2)))
+        // stalled: slow for long, or its nose against something (not merely a wall beside it as it pulls away from a turn)
+        if (grounded && v < 1.2f && (k.CelSlow > 40 || (k.CelSlow > 6 && NoseBlocked(k))))
         {
             // the clearest way out (weighted toward where it wants to go), then turn to face it
-            float want0 = MathF.Atan2(k.CelX - k.X, -(k.CelZ - k.Z)), bestScore = float.MinValue; k.CelAvoid = float.NaN;
+            float want0 = k.CelGoal >= 0 ? k.CelAim : MathF.Atan2(k.CelX - k.X, -(k.CelZ - k.Z)), bestScore = float.MinValue; k.CelAvoid = float.NaN;
             for (int a = 0; a < 24; a++)
             {
                 float h = k.Psi + (a + 1) * MathF.Tau / 25f;
@@ -471,11 +475,18 @@ public partial class JinglePop : SimBase, IKartGround
             k.CelSlow = 0; k.TurnTicks = 48; k.Steer = 0; k.Accel = false; k.Brake = false;
             return;
         }
-        float dx = k.X - k.CelX, dz = k.Z - k.CelZ;
-        float th = MathF.Atan2(dx, -dz) + k.CelDir * 0.75f;           // pure pursuit: a point a little further round the circle
-        float tx = k.CelX + MathF.Sin(th) * k.CelR, tz = k.CelZ - MathF.Cos(th) * k.CelR;
-        float desired = MathF.Atan2(tx - k.X, -(tz - k.Z));
-        if ((TickNo + i) % 10 == 0)
+        float desired;
+        if (k.CelGoal >= 0 && (TickNo + i) % 6 == 0) CruiseNavAim(k);
+        if (k.CelGoal >= 0) desired = k.CelAim;                       // the circle is beyond a wall: along the nav grid to where it joins it
+        else
+        {
+            float dx = k.X - k.CelX, dz = k.Z - k.CelZ;
+            float th = MathF.Atan2(dx, -dz) + k.CelDir * 0.75f;       // pure pursuit: a point a little further round the circle
+            float tx = k.CelX + MathF.Sin(th) * k.CelR, tz = k.CelZ - MathF.Cos(th) * k.CelR;
+            desired = MathF.Atan2(tx - k.X, -(tz - k.Z));
+        }
+        if (k.CelGoal >= 0) k.CelAvoid = float.NaN;
+        else if ((TickNo + i) % 10 == 0)
         {
             // a prop, a carousel horse or a bank in the way: the clearest heading near the wanted one until the way is open
             k.CelAvoid = float.NaN;
@@ -501,17 +512,20 @@ public partial class JinglePop : SimBase, IKartGround
     }
 
     /// <summary>Chooses the cruise circle: the clear circle nearest to the kart (one through the kart first, turning the way it already turns), a relaxed
-    /// test when nothing is clear, then a ring round the middle of the arena. After a stall the next pick skips the circle that failed.</summary>
+    /// test when nothing is clear, then a ring round the middle of the arena. After a stall the next pick skips the circle that failed.
+    /// A circle the kart cannot drive to in a straight line (a wall of a maze pocket between them) counts only if the local grid
+    /// (<see cref="CruiseGrid"/>) finds a way there round the solids, at the length of that way; the kart then follows it (<see cref="CruiseNavAim"/>).</summary>
     private void PickCruiseCircle(int i, Kart k)
     {
-        k.CelSet = true; k.CelSlow = 0; k.CelAvoid = float.NaN;
+        k.CelSet = true; k.CelSlow = 0; k.CelAvoid = float.NaN; k.CelGoal = -1;
         float px = k.X, pz = k.Z, py = k.Y;
         int first = k.Om >= 0 ? 1 : -1;                               // keep turning the way it already turns
         float oldX = k.CelX, oldZ = k.CelZ; bool retry = k.CelPicks++ > 0;
+        bool grid = false;
         for (int pass = 0; pass < 2; pass++)
         {
             float clear = pass == 0 ? 1.8f : 1.1f, dy = pass == 0 ? 0.6f : 1.1f;
-            float best = float.MaxValue; float bx = 0, bz = 0, br = 0; int bd = first;
+            float best = float.MaxValue; float bx = 0, bz = 0, br = 0; int bd = first, bgoal = -1;
             foreach (float r in (ReadOnlySpan<float>)[9f, 7f, 5.5f, 4.5f])
                 for (int ring = 0; ring < 12 && ring * 2f < best; ring++)
                 {
@@ -523,20 +537,182 @@ public partial class JinglePop : SimBase, IKartGround
                         if (retry && (cx - oldX) * (cx - oldX) + (cz - oldZ) * (cz - oldZ) < 4f) continue;
                         float cost = (dist - r) + (a == 0 ? 0f : 0.6f) + (9f - r) * 0.3f;
                         if (cost >= best || !CircleClear(cx, cz, r, py, clear, dy)) continue;
+                        // the way there: where the circle is nearest the kart, straight or round the solids
+                        int goal = -1;
+                        float ex = cx - MathF.Sin(an) * r, ez = cz + MathF.Cos(an) * r;
+                        if (ring > 0 && !SegmentClear(px, pz, py, ex, ez))
+                        {
+                            if (!grid) { CruiseGrid(k); grid = true; }
+                            goal = GridCell(k, ex, ez);
+                            if (goal < 0 || _celFrom[goal] == int.MaxValue) continue;
+                            cost += _celFrom[goal] * CelCell - (dist - r) + 2f;   // the length of the way round, and a little more
+                            if (cost >= best) continue;
+                        }
                         // which way round: the side the kart is already heading
                         float hx = MathF.Sin(k.Psi), hz = -MathF.Cos(k.Psi);
                         float cross = (px - cx) * hz - (pz - cz) * hx;
-                        best = cost; bx = cx; bz = cz; br = r; bd = cross >= 0 ? 1 : -1;
+                        best = cost; bx = cx; bz = cz; br = r; bd = cross >= 0 ? 1 : -1; bgoal = goal;
+                        if (goal >= 0) { k.CelEx = ex; k.CelEz = ez; }
                     }
                     if (best < float.MaxValue && ring == 0) break;
                 }
-            if (best < float.MaxValue) { k.CelX = bx; k.CelZ = bz; k.CelR = br; k.CelDir = bd; return; }
+            if (best < float.MaxValue)
+            {
+                k.CelX = bx; k.CelZ = bz; k.CelR = br; k.CelDir = bd;
+                if (bgoal >= 0) StartCruiseNav(k, bgoal);
+                return;
+            }
         }
         // nothing clear near the kart: a ring round the middle of the arena, the clearest radius
         float lim = _m.Radius - 3f;                                    // the closing zone does not count: nothing pops during the celebration
         for (float r = MathF.Min(lim - 1f, MathF.Max(8f, MathF.Sqrt(px * px + pz * pz))); r >= 4f; r -= 1.5f)
             if (CircleClear(0, 0, r, py, 1.1f, 1.1f)) { k.CelX = 0; k.CelZ = 0; k.CelR = r; k.CelDir = first; return; }
         k.CelX = px; k.CelZ = pz; k.CelR = 0.01f; k.CelDir = first;   // nowhere to go: it eases to a stop where it is
+    }
+
+    // ---- the victory cruise's local grid: a way round the solids to a circle beyond a wall ----
+
+    /// <summary>Cell size (m) and half extent (cells) of the cruise's local grid, centred on the kart when it picks a circle.</summary>
+    public const float CelCell = 1f;
+    public const int CelHalf = 24, CelSide = 2 * CelHalf + 1;
+    /// <summary>Clearance (m) of a cell's centre from solids, props and raised ground for the kart to drive through it (a little over half its width: a 3 m gap between two walls stays open on the 1 m grid).</summary>
+    public const float CelClear = 0.9f;
+    private bool[] _celFree = [];
+    private float[] _celY = [];
+    private int[] _celFrom = [], _celQueue = [];
+
+    /// <summary>The cell of the kart's grid at a point (-1 outside it).</summary>
+    private static int GridCell(Kart k, float x, float z)
+    {
+        int cx = (int)MathF.Round((x - k.CelGx) / CelCell), cz = (int)MathF.Round((z - k.CelGz) / CelCell);
+        return cx < 0 || cz < 0 || cx >= CelSide || cz >= CelSide ? -1 : cz * CelSide + cx;
+    }
+
+    /// <summary>Lays the local grid round the kart (each cell free when it has ground near the kart's height and is clear of what stops a kart,
+    /// <see cref="PlaceFree"/>) and the drive distance in cells from the kart to every cell (<see cref="_celFrom"/>; int.MaxValue unreachable).</summary>
+    private void CruiseGrid(Kart k)
+    {
+        const int n = CelSide * CelSide;
+        if (_celFree.Length < n) { _celFree = new bool[n]; _celY = new float[n]; _celFrom = new int[n]; _celQueue = new int[n]; }
+        k.CelGx = MathF.Round(k.X) - CelHalf * CelCell; k.CelGz = MathF.Round(k.Z) - CelHalf * CelCell;
+        float lim = _m.Radius - 2f;
+        for (int c = 0; c < n; c++)
+        {
+            float x = k.CelGx + c % CelSide * CelCell, z = k.CelGz + c / CelSide * CelCell;
+            var g = _m.GroundAt(x, z, k.Y + 1.5f, _dyn);
+            _celFree[c] = x * x + z * z < lim * lim && g.Has && MathF.Abs(g.Y - k.Y) < 1.5f && PlaceFree(x, z, g.Y, CelClear);
+            _celY[c] = g.Has ? g.Y : k.Y;
+        }
+        int start = GridCell(k, k.X, k.Z);
+        _celFree[start] = true; _celY[start] = k.Y;                  // (the kart may stand closer than the clearance to a wall)
+        GridDistances(start, _celFrom);
+    }
+
+    /// <summary>Breadth-first drive distances (cells) from <paramref name="from"/> over the free cells: eight neighbours, a diagonal only past two free
+    /// sides, and no step taller than a kart drives up or down.</summary>
+    private void GridDistances(int from, int[] dist)
+    {
+        Array.Fill(dist, int.MaxValue, 0, CelSide * CelSide);
+        int head = 0, tail = 0;
+        dist[from] = 0; _celQueue[tail++] = from;
+        while (head < tail)
+        {
+            int c = _celQueue[head++], cx = c % CelSide, cz = c / CelSide;
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = cx + dx, nz = cz + dz;
+                    if ((dx == 0 && dz == 0) || nx < 0 || nz < 0 || nx >= CelSide || nz >= CelSide) continue;
+                    int q = nz * CelSide + nx;
+                    if (dist[q] != int.MaxValue || !_celFree[q] || MathF.Abs(_celY[q] - _celY[c]) > PopArenaModel.StepUp) continue;
+                    if (dx != 0 && dz != 0 && (!_celFree[cz * CelSide + nx] || !_celFree[nz * CelSide + cx])) continue;
+                    dist[q] = dist[c] + 1; _celQueue[tail++] = q;
+                }
+        }
+    }
+
+    /// <summary>The kart drives round a wall to its circle: the distance field to the cell where it joins the circle, and a first aim.</summary>
+    private void StartCruiseNav(Kart k, int goal)
+    {
+        k.CelDist ??= new int[CelSide * CelSide];
+        GridDistances(goal, k.CelDist);
+        k.CelGoal = goal;
+        CruiseNavAim(k);
+    }
+
+    /// <summary>The heading toward the circle beyond the wall: the furthest cell down the distance field (eight steps at most) the kart sees in a
+    /// straight line; once the point where it joins the circle is in sight, back to pure pursuit (<see cref="Kart.CelGoal"/> -1).</summary>
+    private void CruiseNavAim(Kart k)
+    {
+        if (SegmentClear(k.X, k.Z, k.Y, k.CelEx, k.CelEz)) { k.CelGoal = -1; return; }
+        var dist = k.CelDist!;
+        int c = GridCell(k, k.X, k.Z);
+        float ax = k.CelEx, az = k.CelEz;
+        if (c >= 0 && dist[c] == int.MaxValue)
+        {
+            // off the way (pushed, or it stands closer than the clearance to a wall): the nearest cell on it
+            int bestC = -1, bd = int.MaxValue;
+            for (int dz = -2; dz <= 2; dz++)
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    int nx = c % CelSide + dx, nz = c / CelSide + dz;
+                    if (nx < 0 || nz < 0 || nx >= CelSide || nz >= CelSide) continue;
+                    int q = nz * CelSide + nx;
+                    if (dist[q] < bd) { bd = dist[q]; bestC = q; }
+                }
+            c = bestC;
+            if (c >= 0) { ax = k.CelGx + c % CelSide * CelCell; az = k.CelGz + c / CelSide * CelCell; }
+        }
+        if (c >= 0 && dist[c] != int.MaxValue)
+        {
+            for (int step = 0; step < 8 && dist[c] > 0; step++)
+            {
+                int cx = c % CelSide, cz = c / CelSide, next = -1, nd = dist[c];
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = cx + dx, nz = cz + dz;
+                        if (nx < 0 || nz < 0 || nx >= CelSide || nz >= CelSide) continue;
+                        int q = nz * CelSide + nx;
+                        if (dist[q] < nd) { nd = dist[q]; next = q; }
+                    }
+                if (next < 0) break;
+                float qx = k.CelGx + next % CelSide * CelCell, qz = k.CelGz + next / CelSide * CelCell;
+                if (step > 0 && !SegmentClear(k.X, k.Z, k.Y, qx, qz)) break;
+                c = next; ax = qx; az = qz;
+            }
+        }
+        k.CelAim = MathF.Atan2(ax - k.X, -(az - k.Z));
+    }
+
+    /// <summary>True when a kart drives straight from (x0, z0) to (x1, z1): ground at about its height every half metre, clear of what stops a kart by
+    /// <see cref="CelClear"/> (the same solids, props and raised ground as <see cref="PlaceFree"/>).</summary>
+    private bool SegmentClear(float x0, float z0, float y, float x1, float z1)
+    {
+        float dx = x1 - x0, dz = z1 - z0;
+        int n = Math.Max(1, (int)MathF.Ceiling(MathF.Sqrt(dx * dx + dz * dz) / 0.5f));
+        for (int s = 1; s <= n; s++)
+        {
+            float x = x0 + dx * s / n, z = z0 + dz * s / n;
+            var g = _m.GroundAt(x, z, y + 0.8f, _dyn);
+            if (!g.Has || MathF.Abs(g.Y - y) > 0.7f || !PlaceFree(x, z, g.Y, CelClear)) return false;
+            y = g.Y;
+        }
+        return true;
+    }
+
+    /// <summary>True when something stops the kart's nose: a solid, a prop or raised ground just ahead of its front corners or the middle of its front,
+    /// or a step too tall to drive up (a wall merely beside the kart does not count).</summary>
+    private bool NoseBlocked(Kart k)
+    {
+        float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi), rx = -fz, rz = fx;
+        float ahead = k.B.Shape.HalfLength + 0.35f, side = k.B.Shape.HalfWidth * 0.8f;
+        for (int s = -1; s <= 1; s++)
+        {
+            float x = k.X + fx * ahead + rx * side * s, z = k.Z + fz * ahead + rz * side * s;
+            if (!PlaceFree(x, z, k.Y, 0.2f) || _m.Blocks(k.X, k.Z, k.Y, x, z, true, _dyn)) return true;
+        }
+        return false;
     }
 
     /// <summary>Metres (whole, up to <paramref name="max"/>) a kart can drive along heading <paramref name="h"/>: ground at about its height, free of props and solids.</summary>
