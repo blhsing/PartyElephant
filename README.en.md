@@ -45,8 +45,9 @@ and in the installer.
 - **Four original minigames**: Sizzle Cube (36-way split screen), Glide Academy, Trapdoor Twirl and Bumper Bash,
   with lively bots, physics pop-ups, trapdoors that really open, and splashes.
 - **Two 3D kart games** for up to 36 players: **Jingle Rally**, a race over two snowy tracks with off-road shortcut
-  trails, and **Jingle Pop**, a balloon battle in an outdoor winter arena. Each phone shows its own **3D chase view**
-  and is the steering wheel.
+  trails, critters that get bowled over and logs you can shove, and **Jingle Pop**, a balloon battle in an outdoor
+  winter arena. Both have Christmas items (18 in Rally, 17 in Pop) with textured 3D models, and talents. Each phone shows its own **3D
+  chase view** and is the steering wheel.
 - **Live broadcast on the TV** for the kart games: an automatic director cuts between the fights, plays **replays**
   with the live race in a corner inset, calls out overtakes and lead changes, and ends on a reel of the best moments.
 - **Practice before every round.** Each game first runs as a no-score sandbox while the rules are shown on the TV
@@ -250,18 +251,27 @@ comfortably.
 
 **Kart games on the phone**: the phone draws its own **3D chase view** behind your kart, with the track, the scenery,
 the nearest rivals and Santa's sleigh overhead, and it predicts your kart's movement so steering feels immediate even
-over Wi-Fi. The HUD shows your place, lap or balloons, speed and the boost meter. In Jingle Pop it also shows your item
-slots and talent, status chips (shield, mirror, holly, invulnerable), a radar ring with the rivals' bearing and
-balloons, the closing-zone timer, and banners for item hits, the blizzard and Santa's presents. When you are knocked
+over Wi-Fi. The HUD shows your place, lap or balloons, speed and the boost meter, your two item slots and your talent,
+all with the same 3D-rendered icons as the TV. In Jingle Rally the phone draws the items, the critters and the loose
+props in step with the TV, and on High and Standard the scenery is textured: the TV's rolling terrain with mountains,
+a sky for the time of day and the roadside props. In Jingle Pop it also shows status chips (shield, mirror, holly,
+invulnerable), a radar ring with the rivals' bearing and balloons, the closing-zone timer, and banners for item hits,
+the blizzard and Santa's presents. When you are knocked
 out you keep playing as a gremlin. After the race the phone follows the winner's victory lap. On every graphics level
 but Basic each kart carries its player's real avatar, with hair, face and hat, posed holding the wheel. Low draws
 simpler, untextured cars and lighter avatars that keep their faces, and on High and Standard distant rivals use those
 Low models too. Basic draws boxy karts with blob drivers.
 
 <p align="center">
-  <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone: 3D chase view in the pack just after the start, the players' avatars in the karts, name labels over the rivals ahead, place 9 of 12, speed and boost meter">
-  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone: three balloons, the radar ring, the closing-zone timer and the rivals' name labels with their balloon dots, a few seconds after the start">
+  <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone: the 3D chase view on the textured road beside a frozen lake, a rival and a rolling snowball just ahead, an item box on the road, name labels, the talent and two item slots with their 3D icons (Tow Hook, Golden Bell, Mistletoe Magnet)">
+  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone: rivals with their balloons and balloon dots close ahead, the radar ring, the closing-zone timer, the train and item boxes, and the talent and item slots with their 3D icons">
 </p>
+
+In Jingle Rally the phone draws the same critters and items as the TV (from the phone test pages in `web/test/`):
+
+| A penguin parade crossing the road | Bauble Shield and Snowball Trio |
+|---|---|
+| ![The phone's chase view: five penguins in red hats crossing the road ahead of the kart](docs/media/phone-rally-critter.jpg) | ![The phone's chase view: the own kart inside the blue bauble shield with snowballs orbiting it, and the two item slots](docs/media/phone-rally-item-shield.jpg) |
 
 **Graphics and settings in the kart games**: the gear button opens the settings sheet with the driving options
 (steering sensitivity, auto-accelerate, touch steering) on top. **Graphics** can be Auto, High, Standard, Low or
@@ -382,7 +392,7 @@ Players rank in reverse order of falling off.
 
 ### Jingle Rally 叮噹飆車
 
-![Jingle Rally on Santa's Workshop Run: the chase cam on a lead change on lap 2, with name labels over both karts, a LEAD CHANGE lower third and inset, the standings tower on the left and the minimap of tagged badges on the right](docs/media/en/rally-race.jpg)
+![Jingle Rally on Santa's Workshop Run: the director's wide shot of the pack, a kart spinning out in an eggnog slick, another with a boost plume, the item ticker with its 3D icons, the standings tower, the minimap of tagged badges and the inset](docs/media/en/rally-race.jpg)
 
 A 3D kart race for up to 36 players, two to five laps (three by default) of **Santa's Workshop Run** or **Toyland
 Circuit**, by day, by night or as a sunset run, sometimes mirrored. There are six festive cars with different speed, acceleration,
@@ -392,6 +402,12 @@ corners for a boost, take the boost pads and the jumps, and stay on the road: th
 is slow, and a kart that drives off the edge or into a ravine is carried back by an elf. Whoever finishes first starts
 a 30-second countdown for everyone else. The grid is the reverse of the overall ranking, so the last-placed player
 starts on pole.
+
+<!-- TODO(rally-pace): race length and kart speeds per class, once the Rally speed and class balance retune is final. -->
+
+**Boost strips and item rows.** Green boost strips and red slow strips cover 35–45 % of the road on Santa's Workshop
+Run, so picking a line is part of the race. The item boxes stand in rows of five or six across the road and come back
+1 second after a kart takes one; the gift boxes built into the track come back after 1 second too.
 
 - **Off-road shortcut trails.** Santa's Workshop Run forks three times onto an unpaved trail: a **frozen creek** bed
   that runs into an ice cave, a **snowmobile track** with marker poles out to a jetty jump, and a rutted **dirt track**
@@ -409,18 +425,34 @@ starts on pole.
   blades shove a kart aside. Karts are rigid bodies that bump and shove without damage; their bodies squat and bob on
   the suspension after a jump or a hit, a hard T-bone can roll a light car over, and the exhaust is a short, subtle
   flame. Gift and item boxes sit on the road; they vanish when a kart takes one and pop back a second later.
-- **Critter Country.** Santa's Workshop Run is 60 % longer (about 3.4 km a lap): its second half adds long straights,
-  hairpins, S-bends and a ridge climb, and seven living hazards: a **reindeer herd** crossing the road, a waddling
+- **Things you can shove.** The fallen log on the dirt trail, the field stones and the single presents by the road
+  are loose bodies with their own weight: a kart barges a light present away, shoulders a stone aside and rolls the
+  heavy log (losing speed by how much heavier it is), and items and critters push them too. A prop left on the road
+  goes back to its spot within a few seconds, so a lane is never blocked for long.
+- **Critter Country.** Santa's Workshop Run is longer: seven new sections (Sleigh Bell Straight, Penguin Point,
+  Snowman Sweep, Yeti Ridge, Toy Soldier Parade, Elf Workshop and Last Light Hairpin) bring long straights, hairpins,
+  S-bends and a ridge climb, and seven critters on their own timing: a **reindeer herd** crossing the road, a waddling
   **penguin parade**, a **snowman** bowling snowballs, a **yeti** whose roar slides snow across half the road, a giant
   **bauble** swinging under a candy-cane gate, **toy soldiers** marching over at the drum roll and an **elf** lobbing
-  presents. Each one warns first (blinking lamps, a wind-up, a target ring, a roar); a hit spins the kart, the snow slows
-  it. Bots dodge them too, worse the lower their skill, and the phone shows them in step with the TV.
+  presents. There are no warning signs: you read the critters themselves (the herd gathering, the snowman's wind-up,
+  the yeti rearing up). They are rigged, textured models that walk, wind up and react, and they are real bodies: a
+  kart, an item or another critter knocks them about by weight, and they tumble with a comic hit reaction (hats and
+  rifles fly off, the snowman loses his head, the elf's present its lid, with dizzy stars, feathers and confetti)
+  before they pick themselves up and walk back to their route. Hitting
+  one still spins the kart, and the yeti's snow slows it. Bots dodge them, worse the lower their skill, and the phone
+  shows them in step with the TV.
+
+| A kart shoves the fallen log | Reindeer knocked aside | Toy soldiers bowled over |
+|---|---|---|
+| ![A green kart shoulders the fallen log on the dirt trail, turning it on the snow](docs/media/rally-log.jpg) | ![A kart ploughs into the reindeer herd: one reindeer is knocked aside with dizzy stars and a shock ring on the road, the rest of the herd still crossing](docs/media/rally-critter-reindeer.jpg) | ![Toy soldiers after a kart went through the parade: two tumble across the road, their bearskin hats and rifles flying, while three others march on](docs/media/rally-critter-soldiers.jpg) |
 - **Santa's flyover.** Two or three times a race Santa's sleigh flies over the track, the reindeer following one
   another round the turns like a real team, and drops presents on the road ahead; whoever picks one up gets a boost.
 - **Sunset run.** Besides plain day and night races, the light can follow the race: lap 1 is a sunny afternoon, the
   middle laps run through the golden hour (a low orange sun, long shadows, a pink sky, warm haze), and early in the final
   lap the sun goes down, the stars come out, and the lamps, lanterns and kart headlights switch on, so the last lap is a
-  night race. The hosts call it when the lights come on. The light follows the leader and never goes back. The host
+  night race. The hosts call it when the lights come on. At night each kart's headlights throw two soft beams in a V
+  that lie on the road ahead, over crests, dips, banking and the snow past a bend, and fade out before the edges.
+  The light follows the leader and never goes back. The host
   setting **Time of day** picks Random (the default: day, sunset run or night with equal odds), Day, Sunset run or Night.
 - **Talents.** Every kart has the talent its player picked before practice (see "Kart pick and talents"
   below): a turbo that shoves, a hug that swerves rivals into each other, an ice patch, a tow hook with a slingshot, a
@@ -433,6 +465,18 @@ starts on pole.
   back of the field the big catch-up items, and the Snow Owl, which hunts the leader, is rare and never goes to the top
   four. A hit spins a kart out or slows it, then it is safe from items for a little over a second; a kart in the air,
   or about to take a jump, is only slowed so nobody is knocked into a ravine. Bots use their items too. All 18 are in the table under "Kart pick and talents" below.
+  Every item, kart effect and talent is a textured 3D model (the snowballs, the curling stone, the robin and the owl,
+  the bauble shield, the golden bell...), and the gift boxes are real cartons standing on the road. **Boosts show**:
+  a turbo plume from the tailpipe in the colour of its source (lime for a strip, blue, gold or scarlet for the drift
+  tiers, caramel with steam for Cocoa Turbo, pink for Sugar Rush), a flash and shock ring as it kicks in, sparks, wind
+  streaks and snow spray; the split-screen chase cameras punch their field of view and show speed lines, and the
+  phone shows the speed lines too.
+
+| Bauble Shield | Snowball Trio | Prank Present | Jack-in-the-Box |
+|---|---|---|---|
+| ![A kart inside the bauble shield, a glass bubble with snowflakes](docs/media/rally-item-shield.jpg) | ![Three snowballs orbiting a kart](docs/media/rally-item-orbit.jpg) | ![The Prank Present on the road: a fake gift box with a wicked grin](docs/media/rally-item-prank.jpg) | ![The Jack-in-the-Box trap sprung on the road inside a tunnel](docs/media/rally-item-jack.jpg) |
+
+*Item close-ups from the TV's item showcase (`--rally-itemshots`), cropped.*
 
 | Ice patch with a natural edge | Tunnel portal under a hill |
 |---|---|
@@ -440,18 +484,22 @@ starts on pole.
 
 | Santa's sleigh team over the track | The winner's face cam |
 |---|---|
-| ![Santa's sleigh and reindeer flying over the track as a chain, with the "Ho ho ho!" banner, a lead-change lower third and the drivers' tagged badges on the minimap](docs/media/en/rally-santa.jpg) | ![Victory lap: the camera faces the winner in the car under the finish arch, right after the line](docs/media/en/rally-victory.jpg) |
+| ![Santa's sleigh and reindeer flying over the track as a chain past the star of the giant Christmas tree, with "Ho ho ho! Santa drops presents on the track!" in the ticker](docs/media/en/rally-santa.jpg) | ![Victory lap: the camera faces the winner in the car under the finish arch, right after the line](docs/media/en/rally-victory.jpg) |
 
-![Toyland Circuit: a replay of an overtake in the pack, the live race in the corner inset](docs/media/en/rally-toyland.jpg)
+![A night race under the aurora: the headlights throw their beams on the road ahead of a kart, past a red slow strip](docs/media/en/rally-night.jpg)
 
-*Toyland Circuit, in a replay: a boost pad with its chevrons, and the live race in the corner inset.*
+*At night the headlights lie on the road as two soft beams in a V.*
+
+![Toyland Circuit: a replay of a direct hit on Tin Can as Signal takes the lead, a boost pad, the LEAD CHANGE lower third and the live race in the corner inset](docs/media/en/rally-toyland.jpg)
+
+*Toyland Circuit, in a replay: a direct hit on Tin Can just as Signal takes the lead, a boost pad with its chevrons, and the live race in the corner inset.*
 
 With one to four human players (and the setting on), the TV splits into a chase camera per player instead of the
 broadcast.
 
 ### Jingle Pop 叮噹爆爆樂
 
-![Jingle Pop: the chase cam on two karts with their balloons and a "Disky STEALS" lower third; on the left the balloon list, which is the ranking, with a knocked-out player as a gremlin at the bottom; on the right the arena radar and a DIRECT HIT inset](docs/media/en/pop-battle.jpg)
+![Jingle Pop: the chase cam on karts with their balloons by the train track, item boxes and a boost strip; on the left the balloon list, which is the ranking, with the gremlins at the bottom; on the right the snow-globe radar with every driver's initials badge](docs/media/en/pop-battle.jpg)
 
 A balloon battle on the same karts, in an outdoor winter arena late on a winter afternoon: a hill with ramps, ice
 patches, a turning **carousel** round a giant Christmas tree, a **train** circling on its track, gift stacks, snowmen
@@ -486,8 +534,9 @@ up to 8, 20 and 36). Every kart carries **three balloons** (four at most).
   the Mirror Star (sends thrown and fired attacks back) and the Spare Balloon (an extra balloon if you finish blowing it
   up). After any pop you blink for 1.5 s and cannot be hit.
 
-**Items.** Gift boxes stand in short rows across the main lanes and come back 2 seconds after they are taken. A box
-fills one of two item slots; what you get depends on how many balloons you have: karts that are ahead get more
+**Items.** Gift boxes stand in short rows across the main lanes and come back 2 seconds after they are taken. A kart
+takes a box only when its body touches it, and always breaks it: with both slots full it gets nothing, but the karts
+behind lose the box for 2 seconds too. A box fills one of two item slots; what you get depends on how many balloons you have: karts that are ahead get more
 attacking items, karts down to their last balloon get more defence and comeback items.
 
 | Item | What it does | Who tends to get it |
@@ -512,7 +561,11 @@ attacking items, karts down to their last balloon get more defence and comeback 
 
 Each kart also has a **talent** (see "Kart pick and talents" below).
 
-**Seeing what happened.** When a kart uses an item or a talent, its name pops up over the kart in the item's colour.
+**Seeing what happened.** Every item, guard and talent piece is a textured 3D model (the snowball, the robin, the
+present bomb, the fruitcake, the firecrackers, the jack-in-the-box, the eggnog bottle, the bauble shield, the mirror
+star...), and the debris is rendered from Blender models too, on the TV and on the phones. The eggnog bottle, and an
+unarmed present bomb or jack-in-the-box, can be shoved about by karts and snowballs.
+When a kart uses an item or a talent, its name pops up over the kart in the item's colour.
 A hit flashes the kart white, squashes it flat for a moment and throws the item's own debris (robin feathers, gift
 paper, fruitcake crumbs, eggnog, firecracker sparks, cannon snow) over a shock ring on the ground. Guards answer in
 kind: an orbiting snowball bursts, the Bauble Shield shatters into glass and the Mirror Star flashes and sends a line
@@ -527,17 +580,25 @@ their split-screen cell, soot darkens the picture, a hug glows pink with hearts 
 - **The winner** is the last kart with balloons, or the one with the most balloons when time runs out (3½ minutes by
   default, 2 to 5 in the settings). The winner then cruises a victory circle on the TV and on every phone.
 
-| A balloon pop | Blizzard whirlwind |
+| Items in play | Blizzard whirlwind |
 |---|---|
-| ![A balloon pop at the reindeer carousel: "Disky loses a balloon", the BALLOON POP tag and its inset, karts with their balloons on the turning carousel](docs/media/en/pop-items.jpg) | ![The BLIZZARD WHIRLWIND banner as the white-out sweeps over a boost strip and a kart beside a cracked ice patch with a natural, lobed edge](docs/media/en/pop-blizzard.jpg) |
+| ![Early in a match: Switch is caught by a blast ring (DIRECT HIT), Pixel and Turbo drive past rows of textured gift boxes, and the ticker shows Cubix stealing balloons from Turbo and Wrench](docs/media/en/pop-items.jpg) | ![The BLIZZARD WHIRLWIND banner as the white-out sweeps over a boost strip and a kart beside a cracked ice patch with a natural, lobed edge](docs/media/en/pop-blizzard.jpg) |
 
 ### Kart pick and talents (Jingle Rally and Jingle Pop)
 
 Before the practice of either kart game, every phone shows a **kart pick**: choose your kart's colour (every player's
-colour is unique; colours others have taken are crossed out) and one of six talents, then tap Ready. The TV shows
-everyone's colour, talent and who is ready. Practice starts when everyone is ready, after 40 seconds, or when the host
+colour is unique; colours others have taken are crossed out) and one of six talents, then tap Ready. The phone shows
+your own kart in real-time 3D, repainted as you pick (a rendered picture on a phone without WebGL). The TV shows a
+card for every player with their real 3D race car in the colour they chose, their talent and whether they are
+ready. Practice starts when everyone is ready, after 40 seconds, or when the host
 starts it; anyone who does not choose keeps the colour and talent they were given, and the picks carry over to the next
 round. Press the talent button to use it; it then recharges for 40 seconds.
+
+![The kart pick on the TV: a card per player with their avatar, their real 3D race car in the colour they picked, their talent and a tick once they are ready; the talents with their 3D icons on the right, Ready 8 / 12 and Start now at the bottom](docs/media/en/tv-pick.jpg)
+
+<p align="center">
+  <img src="docs/media/en/phone-pick.jpg" width="260" alt="The kart pick on the phone: the player's own kart in live 3D above the colour grid (taken colours crossed out), the chosen talent, the countdown and the Ready button">
+</p>
 
 | Talent | In Jingle Pop | In Jingle Rally | Recharge |
 |---|---|---|---|
@@ -578,7 +639,7 @@ the talent keeps its own button beside them:
 
 In the kart games the TV is a live sports broadcast rather than a fixed camera.
 
-![A replay of a big hit on the TV: the REPLAY stamp with the move and the driver, the live race in the corner inset](docs/media/en/tv-replay.jpg)
+![A replay on the TV: the REPLAY stamp with the move (a lead change) and the driver, Tin Can fighting for the lead side by side in a pack of karts past loose presents, the LEAD CHANGE lower third, and the live race in the corner inset](docs/media/en/tv-replay.jpg)
 
 - **The director** picks the shots by itself: the start-grid sweep, the leader, the closest battle, a helicopter view,
   trackside and long-lens cameras for big air, a crash camera, the finish line and the winner. In Jingle Pop it goes to
@@ -591,9 +652,18 @@ In the kart games the TV is a live sports broadcast rather than a fixed camera.
 - **Callouts.** A REPLAY stamp with the move, the driver and the speed, an event bug in the corner, lower thirds for
   lead changes, a last-lap lead change and the finish, a ticker of race events, the standings tower and the minimap,
   where every driver is their own tagged badge (the replay inset sits under it). In Jingle Pop the balloon list on the
-  left is the ranking, and the arena radar on the right is a snow globe: the centre tree, the gingerbread house, the
-  train tunnels, the cannons and the workshop as small icons, the train's track, the gift boxes, the closing cocoa, and
-  every driver as their badge (a gremlin's dimmed, a knocked-out kart gone).
+  left is the ranking, and the arena radar on the right is a snow globe rendered in Blender (a snowy floor under glass,
+  a brass rim with a star, a turned walnut base with a brass plaque, holly sprigs): the centre tree, the gingerbread
+  house, the train tunnels, the cannons and the workshop as small icons, the train's track, the gift boxes, the rising
+  cocoa, and every driver as their badge with their initials (a gremlin's dimmed, a knocked-out kart gone). The
+  minigame badges, talents, items and ticker events of both kart games use 3D icons rendered from the same models.
+- **The subject stays in view.** Karts are never faded or hidden. When another kart or the scenery would block the
+  kart a shot is about, the camera swings round to a clear angle (or stands back with a longer lens) instead, and no
+  lens ever goes under the road or into a hill.
+- **Wide by default.** Most shots show a kart with the road, the karts round it and the scenery, about an eighth of
+  the picture high. Hits, pops, steals, landings and the finish line get a medium framing; only a crash, a fall, the
+  eliminating pop, a photo finish and the winner get a brief close-up. No camera looks down on a kart from more than
+  40 degrees, comes nearer than 5 m, or crops the kart.
 - **Jumps.** The cameras don't ride up with a flying kart: they hold near take-off height, so the kart visibly rises
   and drops through the frame, with a small dip as it lands.
 - **The reel.** Before the results the three best moments of the race play once more.
