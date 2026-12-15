@@ -46,6 +46,18 @@ public static class MomentPlans
     public static bool UsesWriter(MomentKind k) => k is not MomentKind.GiftPicker;
 
     /// <summary>
+    /// The same plan with the hosts' seats swapped when needed so that <paramref name="lead"/> (the host whose turn it is,
+    /// <see cref="Airtime.Lead"/>) speaks its first line: either host may open a moment, and the other answers.
+    /// </summary>
+    public static MomentPlan Orient(MomentPlan plan, HostSeat lead)
+    {
+        var first = plan.Key.Count > 0 ? plan.Key[0] : plan.Fallback.Count > 0 ? plan.Fallback[0] : null;
+        if (first is null || first.Seat == lead) return plan;
+        static IReadOnlyList<BanterLine> Swap(IReadOnlyList<BanterLine> lines) => lines.Select(l => l with { Seat = Airtime.Other(l.Seat) }).ToList();
+        return plan with { Key = Swap(plan.Key), Fallback = Swap(plan.Fallback) };
+    }
+
+    /// <summary>
     /// The plan for one moment. <paramref name="daysToChristmas"/> comes from <see cref="FactsSheet.DaysToChristmas"/>; <paramref name="seasonalFact"/>
     /// is a fact of the research sheet (never a date) that the lobby greeting mentions, in the writer's exchange and in the template fallback.
     /// </summary>
@@ -112,8 +124,14 @@ public static class MomentPlans
                     F((K("說明", "note"), K("回顧這一局：誰贏、有沒有逆轉或意外、排名變化", "recap the round: who took it, any comeback or surprise, how the standings moved"))));
             }
             case MomentKind.GiftPicker:
-                return new(m.Kind, [P(en ? $"{who}, you're up to pick a gift!" : $"輪到{who}挑禮物了！", Delivery.Lively)],
-                    [C(en ? $"Take your time {who}, and watch out for thieves!" : $"{who}慢慢選，小心被偷喔！", Delivery.Lively)], false, 0, 15, "gift picker", facts);
+            {
+                // every turn of a long exchange gets its call, the other host's answer only now and then (not wall-to-wall)
+                string call = Pick(en ? new[] { $"{who}, you're up to pick a gift!", $"Over to {who}, which gift will it be?", $"{who}'s turn! Unwrap or steal?" }
+                                      : new[] { $"輪到{who}挑禮物了！", $"換{who}上場，要選哪一份？", $"{who}的回合！要拆新的還是搶別人的？" }, rng);
+                string answer = Pick(en ? new[] { $"Take your time {who}, and watch out for thieves!", "Ooh, I've had my eye on that big box all night.", "Choose wisely, everyone is watching!" }
+                                        : new[] { $"{who}慢慢選，小心被偷喔！", "我從剛剛就一直在偷看那個大盒子。", "選好一點，大家都在看喔！" }, rng);
+                return new(m.Kind, [P(call, Delivery.Lively)], rng.NextDouble() < 0.5 ? [C(answer, Delivery.Lively)] : [], false, 0, 15, "gift picker", facts);
+            }
             case MomentKind.GiftSteal:
             {
                 string other = m.Other ?? (en ? "a player" : "某位玩家");

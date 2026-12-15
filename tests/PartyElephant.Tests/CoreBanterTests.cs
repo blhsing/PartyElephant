@@ -389,8 +389,18 @@ public sealed class CoreBanterTests : IDisposable
         Assert.Equal("一", q.Next(1, false, true)!.Text);
         Assert.Null(q.Next(1.1, false, true));                    // the gap after a line
         Assert.Null(q.Next(2, speaking: true, true));             // still speaking
-        Assert.Equal("二", q.Next(2, false, true)!.Text);
+        Assert.True(q.Busy);                                      // an exchange is half spoken: the director holds its calls
+        Assert.Null(q.Next(2.1, false, false));                   // a short breath after the line ends
+        Assert.Equal("二", q.Next(2.1 + LineQueue.LineGap, false, false)!.Text);    // the exchange runs on once started
         Assert.Equal(0, q.Count);
+        Assert.False(q.Busy);
+
+        // a new exchange waits a little longer after the last line
+        q.AddBanter([new(HostSeat.Colour, "三")], 3);
+        Assert.Null(q.Next(3, speaking: true, true));
+        Assert.Null(q.Next(3.1, false, true));
+        Assert.Null(q.Next(3.1 + LineQueue.LineGap + 0.1, false, true));
+        Assert.Equal("三", q.Next(3.1 + LineQueue.ItemGap + 0.05, false, true)!.Text);
     }
 
     [Fact]

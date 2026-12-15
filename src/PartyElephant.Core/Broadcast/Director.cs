@@ -1,52 +1,112 @@
 namespace PartyElephant.Core.Broadcast;
 
 /// <summary>
-/// The live broadcast's state machine (plan 4.5). No model decides timing: events come in, speech requests come out.
-/// Time is seconds on any steady clock the caller keeps (game time, so a pause stops it).
+/// The live broadcast's state machine (plan 4.5), shared by every minigame and the party framing. No model decides timing:
+/// events come in, speech requests come out. Time is seconds on any steady clock the caller keeps (a pause stops it).
+/// <para><b>Pacing</b> (2026-12-15: the hosts called nearly every event, leaving no silence and no room for banter):</para>
 /// <list type="bullet">
-/// <item>Play-by-play beats banter: a significant event may cut a banter line at once (with a short interruption phrase).</item>
-/// <item>A play-by-play line that would start more than <see cref="StaleSeconds"/> after its event is dropped; play-by-play lines are never queued behind each other.</item>
+/// <item><b>Tiers.</b> Only the big events cut through (<see cref="TierOf"/>): a <see cref="CallTier.Key"/> event (the start, the
+/// winner, a finish for first, the last-call countdown, anything at 0.9 or more) may cut banter; a <see cref="CallTier.Major"/> one
+/// (a lead change, a big crash, a fall, an elimination, the first final lap, a big good play) is called only after a short silence,
+/// within the talk budget, never twice of a kind within <see cref="KindCooldown"/> nor for the same player within
+/// <see cref="SameEventCooldown"/>, and at most one per <see cref="CallGapSeconds"/>. <see cref="CallTier.Routine"/> events (hits and
+/// overtakes in the pack, item uses, boosts) are not called one by one: they are counted, and a busy stretch gets an occasional
+/// summary line (<c>*.summary</c>); a stronger one may be called alone in a long quiet spell.</item>
+/// <item><b>Priority and staleness.</b> When several events compete only the best is called and the rest are dropped; a call that
+/// cannot start within <see cref="StaleSeconds"/> of its event is dropped, never queued up late.</item>
+/// <item><b>Budget and silence.</b> <see cref="Airtime.Share"/> of the last minute: event calls stop at <see cref="BudgetMax"/>,
+/// banter starts only under <see cref="BanterStartShare"/> after <see cref="QuietSeconds"/> of silence.</item>
+/// <item><b>Banter.</b> In the quiet stretches the hosts talk: the live writer's exchange when one is on (<see cref="WantsBanter"/>),
+/// otherwise a two-person exchange from <see cref="BanterPool"/> (a tip asked and answered, a joke, chat about the game).</item>
+/// <item><b>Equal turns.</b> Either host may call an event: the one with less airtime (<see cref="Airtime.Lead"/>) takes it, the
+/// other answers (reactions, reviews); banter exchanges are opened by the host whose turn it is.</item>
 /// <item>The excitement level (0..1, decays) picks the delivery: lively, shouting, or dramatic for a winner call.</item>
-/// <item>Dead air: after <see cref="QuietSeconds"/> of silence the colour host says a tip (or the writer is asked for banter).</item>
-/// <item>Talk budget: speech never fills more than <see cref="BudgetMax"/> of the last minute for banter.</item>
 /// <item>Memory: a line said recently is not said again; a validator rejects bad lines and the next candidate is used.</item>
 /// </list>
 /// </summary>
 public sealed class Director
 {
+    public enum CallTier { Routine, Major, Key }
+
     public const double StaleSeconds = 1.5;
     public const double MinGapSeconds = 0.7;
-    public const double SameEventCooldown = 2.5;
-    public const double QuietSeconds = 4.0;
-    public const double BudgetWindow = 60.0, BudgetMax = 0.65;
+    /// <summary>The same kind for the same player is not called again within this many seconds.</summary>
+    public const double SameEventCooldown = 30;
+    /// <summary>The same kind (any player) is not called again within this many seconds (a key event: <see cref="KeyKindCooldown"/>).</summary>
+    public const double KindCooldown = 18, KeyKindCooldown = 4;
+    /// <summary>Two major event calls start at least this far apart.</summary>
+    public const double CallGapSeconds = 10;
+    /// <summary>Silence after any line before a major call may start (a key call: <see cref="KeySilence"/>).</summary>
+    public const double CallSilence = 1.0, KeySilence = 0.3;
+    /// <summary>Silence before banter (or a summary) may start.</summary>
+    public const double QuietSeconds = 3.5;
+    /// <summary>After a burst of talk the rest before banter grows with it: at least this share of the burst's length (an eight-second exchange is followed by about seven seconds of quiet).</summary>
+    public const double RestFactor = 0.9;
+    /// <summary>The rest after a burst is never longer than this (no dead air after a long stretch of talk).</summary>
+    public const double MaxRest = 8;
+    /// <summary>The pause between two lines of one exchange (a quick back-and-forth).</summary>
+    public const double ExchangeGap = 0.4;
+    /// <summary>An exchange whose next line cannot start within this many seconds of the last one is dropped.</summary>
+    public const double ExchangePatience = 12;
+    /// <summary>The talk budget over <see cref="Airtime.Window"/>: event calls and reactions stop at <see cref="BudgetMax"/>, banter and summaries only start under <see cref="BanterStartShare"/> (an exchange then fills up to the budget), key calls go on up to <see cref="KeyBudget"/>.</summary>
+    public const double BudgetWindow = Airtime.Window, BudgetMax = 0.48, BanterStartShare = 0.38, KeyBudget = 0.65;
+    /// <summary>After a major or key call, banter waits this long (the other host may react first).</summary>
+    public const double AfterCallHold = 3.0;
+    /// <summary>A routine event is called alone only when it is at least this significant, after <see cref="RoutineQuiet"/> s of silence and <see cref="RoutineGap"/> s since the last one.</summary>
+    public const float RoutineCallMin = 0.45f;
+    public const double RoutineQuiet = 6, RoutineGap = 40;
+    /// <summary>A summary of a busy stretch: at least <see cref="SummaryMinEvents"/> routine events in the last <see cref="SummaryWindow"/> s, at most one per <see cref="SummaryGap"/> s.</summary>
+    public const int SummaryMinEvents = 6;
+    public const double SummaryWindow = 20, SummaryGap = 45;
+    /// <summary>At this significance an event is a key event (cuts banter).</summary>
+    public const float KeyAt = 0.9f;
     public const double ExcitementHalfLife = 4.0;
     public const double ReactDelay = 1.4, ReactPatience = 1.5;
     public const double ReviewPatience = 6.0;
     private const int MemorySize = 12;
     /// <summary>A template is never used again within this many lines (whatever name fills it): no phrase twice in a row.</summary>
     public const int NoRepeatLines = 2;
-    /// <summary>Seconds before the same tip, reaction or review template may come back (calls only follow the line rule).</summary>
-    public const double IdleRepeatSeconds = 120, ColourRepeatSeconds = 30;
+    /// <summary>Seconds before the same reaction or review template may come back (calls only follow the line rule); a banter exchange waits <see cref="BanterRepeatSeconds"/>.</summary>
+    public const double IdleRepeatSeconds = 120, ColourRepeatSeconds = 30, BanterRepeatSeconds = 240;
     /// <summary>Good plays (<see cref="PlayJudge"/>): at most one call per <see cref="PlayGapSeconds"/> (<see cref="PlayGapBig"/> for a big one), so the hosts pick the good ones.</summary>
-    public const double PlayGapSeconds = 8, PlayGapBig = 3;
-    /// <summary>The colour host follows a play call with a short review this often.</summary>
-    public const double PlayReviewChance = 0.5;
-    /// <summary>A wasted item is teased by the colour host now and then: this often, at most once per <see cref="TeaseGapSeconds"/>, and only within <see cref="TeasePatience"/> s of it.</summary>
-    public const double TeaseChance = 0.4, TeaseGapSeconds = 45, TeasePatience = 4;
+    public const double PlayGapSeconds = 20, PlayGapBig = 8;
+    /// <summary>A good play scored at least this is a major call (within <see cref="PlayGapSeconds"/>, or <see cref="PlayGapBig"/> for a big one); a lesser one counts as routine.</summary>
+    public const float PlayMajorAt = 0.6f;
+    /// <summary>The other host follows a play call with a short review this often.</summary>
+    public const double PlayReviewChance = 0.35;
+    /// <summary>The other host reacts to a big call this often.</summary>
+    public const double ReactChance = 0.25;
+    /// <summary>A wasted item is teased now and then: this often, at most once per <see cref="TeaseGapSeconds"/>, and only within <see cref="TeasePatience"/> s of it.</summary>
+    public const double TeaseChance = 0.3, TeaseGapSeconds = 60, TeasePatience = 4;
+
+    /// <summary>Kinds that are major whatever their score (elimination, a dropped steak, the first final lap ...).</summary>
+    private static readonly HashSet<(string Game, string Kind)> MajorKinds =
+    [
+        ("pop", "elim"), ("pop", "shake"), ("pop", "santaStart"), ("sizzle", "lost"), ("rally", "lastLap"), ("rally", "lightsOn"),
+        ("rally", "santaStart"), ("rally", "fell"), ("trapdoor", "freeze"),
+    ];
+    /// <summary>Kinds that only count as major the first time in a game (every kart starts its final lap; only the first one is news).</summary>
+    private static readonly HashSet<(string Game, string Kind)> FirstOnly = [("rally", "lastLap"), ("rally", "lightsOn"), ("pop", "zone")];
 
     private readonly string _lang;
     private readonly Random _rng;
     private readonly LineValidator _validator;
-    private readonly List<(BroadcastEvent E, double At)> _pending = [];
+    private readonly List<(BroadcastEvent E, double At, CallTier Tier)> _pending = [];
     private readonly List<(double At, float Sig)> _recent = [];
+    private readonly List<double> _routine = [];
     private readonly List<string> _memory = [];
     private readonly List<string> _recentTemplates = [];
     private readonly Dictionary<string, double> _templateUsedAt = [];
-    private readonly List<(double Start, double Duration)> _spoken = [];
     private readonly Dictionary<(string Kind, int Player), double> _lastCall = [];
+    private readonly Dictionary<string, double> _lastKind = [];
+    private readonly HashSet<string> _seenOnce = [];
+    private readonly Queue<(HostSeat Seat, string Text, bool Laugh)> _exchange = new();
+    private double _exchangeLast = double.NegativeInfinity;
     private double _lastSpeechEnd = double.NegativeInfinity;
-    private double _lastCallStart = double.NegativeInfinity;
+    private double _lastCallStart = double.NegativeInfinity, _lastBigCall = double.NegativeInfinity;
+    private double _lastRoutineCall = double.NegativeInfinity, _lastSummary = double.NegativeInfinity;
     private double _reactAt = -1;
+    private HostSeat _callSeat = HostSeat.PlayByPlay, _requestSeat = HostSeat.PlayByPlay;
     private bool _replayActive;
     private string? _reviewKind;
     private double _reviewAt = -1, _reviewExpires = -1;
@@ -63,8 +123,23 @@ public sealed class Director
     /// <summary>The minigame being called (picks its templates and tips).</summary>
     public string GameId { get; set; } = "";
 
-    /// <summary>True when a live writer supplies banter: then dead air returns nothing here and <see cref="WantsBanter"/> says when to ask.</summary>
+    /// <summary>True when a live writer supplies banter: then the fallback exchanges stay off and <see cref="WantsBanter"/> says when to ask.</summary>
     public bool UseWriter { get; set; }
+
+    /// <summary>Banter is wanted in this phase at all (the caller turns it off for the podium, the gift exchange ...).</summary>
+    public bool BanterOn { get; set; } = true;
+
+    /// <summary>What the fallback banter talks about: the game being played, or the party between rounds.</summary>
+    public BanterPool.Setting BanterSetting { get; set; } = BanterPool.Setting.Round;
+
+    /// <summary>The caller's own queue is busy (a moment waiting, or an exchange half spoken): major calls wait for it and no banter starts; key calls still go.</summary>
+    public bool QueueBusy { get; set; }
+
+    /// <summary>Who talked when (shared over the party): the talk budget and the host balance.</summary>
+    public Airtime Air { get; } = new();
+
+    /// <summary>What became of each event (<c>called</c>, <c>dropped:stale</c>, <c>dropped:cooldown</c>, <c>dropped:budget</c>, <c>dropped:priority</c>, <c>batched</c> ...), for the stats.</summary>
+    public Action<string>? Outcome { get; set; }
 
     public IReadOnlyList<string> Memory => _memory;
 
@@ -74,17 +149,34 @@ public sealed class Director
     /// <summary>Review kinds with a template (<c>*.review.kind</c>).</summary>
     public static readonly string[] ReviewKinds = ["overtake", "crash", "jump", "fell", "item", "boost", "steal", "pop", "finish"];
 
-    /// <summary>Forget everything about the last game (the memory of used lines stays across games).</summary>
+    /// <summary>Forget everything about the last game (the memory of used lines and the airtime stay across games).</summary>
     public void ResetGame(string gameId, double now)
     {
         GameId = gameId;
-        _pending.Clear(); _recent.Clear(); _lastCall.Clear();
+        _pending.Clear(); _recent.Clear(); _lastCall.Clear(); _lastKind.Clear(); _seenOnce.Clear(); _routine.Clear(); _exchange.Clear();
         _replayActive = false; _reviewKind = null; _reviewAt = -1;
         _reactAt = -1;
         _playReview = null; _tease = null;
-        _lastPlayCall = _lastTease = double.NegativeInfinity;
+        _lastPlayCall = _lastTease = _lastRoutineCall = _lastSummary = _lastBigCall = double.NegativeInfinity;
         _lastSpeechEnd = now;       // the first banter waits for a quiet spell, not for the game start
     }
+
+    /// <summary>The screen changed under the hosts (the ranking screen, the podium): whatever was waiting (calls, answers, the rest of an exchange) is dropped.</summary>
+    public void Hush()
+    {
+        _pending.Clear(); _exchange.Clear();
+        _reactAt = -1; _playReview = null; _tease = null; _reviewKind = null;
+    }
+
+    /// <summary>How an event is treated: key (cuts through), major (called when there is room) or routine (counted, summarised).</summary>
+    public static CallTier TierOf(BroadcastEvent e)
+    {
+        if (e.Kind is "start" or "winner" || e.Significance >= KeyAt) return CallTier.Key;
+        if (e.Big || e.Kind == "replay" || MajorKinds.Contains((e.GameId, e.Kind))) return CallTier.Major;
+        return CallTier.Routine;
+    }
+
+    private void Count(string outcome) => Outcome?.Invoke(outcome);
 
     /// <summary>
     /// Counts an event towards the excitement level only: no speech request follows. The crowd uses this when the hosts
@@ -97,20 +189,21 @@ public sealed class Director
     }
 
     /// <summary>
-    /// An instant replay starts (highlight layer): the play-by-play host calls it ("and here is the replay"), and while it runs live calls that are
-    /// not big are dropped. <paramref name="reviewKind"/> (one of <see cref="ReviewKinds"/>, or null for none) is what the colour host reviews after it.
+    /// An instant replay starts (highlight layer): a host calls it ("and here is the replay"), and while it runs live calls that are
+    /// not big are dropped. <paramref name="reviewKind"/> (one of <see cref="ReviewKinds"/>, or null for none) is what the other host reviews after it.
     /// </summary>
     public void ReplayStarted(string? reviewKind, int playerId, string? name, double now)
     {
         _replayActive = true;
         _reviewKind = reviewKind is not null && Array.IndexOf(ReviewKinds, reviewKind) >= 0 ? reviewKind : null;
         _reviewAt = -1;
-        _playReview = null; _tease = null;          // no colour talk over the replay
+        _playReview = null; _tease = null;          // no talk over the replay
         _pending.RemoveAll(p => !p.E.Big && p.E.Kind != "replay");
-        _pending.Add((new BroadcastEvent(GameId, "replay", 0, playerId, name, null, 0.6f), now));
+        var e = new BroadcastEvent(GameId, "replay", 0, playerId, name, null, 0.6f);
+        _pending.Add((e, now, CallTier.Major));
     }
 
-    /// <summary>The replay is over: the colour host reviews it (a short analysis) once the line before it has ended, if the talk budget allows.</summary>
+    /// <summary>The replay is over: the other host reviews it (a short analysis) once the line before it has ended, if the talk budget allows.</summary>
     public void ReplayEnded(double now)
     {
         _replayActive = false;
@@ -121,13 +214,28 @@ public sealed class Director
     {
         if (e.IsPlay) { PushPlay(e, now); return; }
         Observe(e, now);
-        if (e.Significance >= EventFeed.MinSignificance || e.Kind is "start" or "winner") _pending.Add((e, now));
+        var tier = TierOf(e);
+        if (FirstOnly.Contains((e.GameId, e.Kind)) && !_seenOnce.Add(e.Kind)) tier = CallTier.Routine;
+        if (tier == CallTier.Routine)
+        {
+            _routine.Add(now);
+            // a stronger routine event may be called alone in a long quiet spell; the rest only count towards a summary
+            if (e.Significance >= RoutineCallMin && RoutineOpen(now)) _pending.Add((e, now, tier));
+            else Count("batched");
+            return;
+        }
+        if (e.Significance >= EventFeed.MinSignificance || e.Kind is "start" or "winner") _pending.Add((e, now, tier));
+        else Count("batched");
     }
+
+    private bool RoutineOpen(double now) =>
+        now - _lastSpeechEnd >= RoutineQuiet && now - _lastRoutineCall >= RoutineGap && now - _lastCallStart >= CallGapSeconds;
 
     /// <summary>
     /// A good play (<see cref="PlayJudge"/>, kind <c>play.*</c>): it replaces the plain calls of the same moment (the pop, the
-    /// steal, the block of the players involved) and is called by the play-by-play host, at most one per <see cref="PlayGapSeconds"/>.
-    /// A waste is not called: the colour host may tease it lightly when things are quiet.
+    /// steal, the block of the players involved). A strong one (<see cref="PlayMajorAt"/>) is a major call (at most one per <see cref="PlayGapSeconds"/>, <see cref="PlayGapBig"/> for a big one); the others
+    /// count as routine (at most one per <see cref="PlayGapSeconds"/>, and only in a quiet spell). A waste is not called: the other
+    /// host may tease it lightly when things are quiet.
     /// </summary>
     private void PushPlay(BroadcastEvent e, double now)
     {
@@ -137,12 +245,14 @@ public sealed class Director
             _tease = (e, now);
             return;
         }
+        var tier = e.Significance >= PlayMajorAt ? CallTier.Major : CallTier.Routine;
         // rate limit: too soon after the last play call, the plain calls stay (the excitement already counted the raw events)
-        if (e.Significance < EventFeed.MinSignificance || now - _lastPlayCall < (e.Big ? PlayGapBig : PlayGapSeconds)) return;
+        if (e.Significance < EventFeed.MinSignificance || now - _lastPlayCall < (e.Big ? PlayGapBig : PlayGapSeconds)
+            || (tier == CallTier.Routine && !RoutineOpen(now))) { Count("batched"); return; }
         int other = e.Play?.OtherId ?? -1;
         _pending.RemoveAll(p => !p.E.IsPlay && p.E.Kind is not ("start" or "winner" or "replay") && Math.Abs(p.E.Tick - e.Tick) <= 2
             && (p.E.PlayerId == e.PlayerId || (other >= 0 && p.E.PlayerId == other)));
-        _pending.Add((e, now));
+        _pending.Add((e, now, tier));
     }
 
     /// <summary>0..1, recent significance summed with an exponential fade.</summary>
@@ -161,72 +271,58 @@ public sealed class Director
         return ex >= 0.4 || (e?.Big ?? false) ? Delivery.Shouting : Delivery.Lively;
     }
 
-    /// <summary>Report that a line was spoken (start time and length in seconds), for the talk budget and dead-air timer.</summary>
-    public void Spoken(double start, double duration)
+    /// <summary>Report that a line was heard (start time and length in seconds) and by which host (default: the host of the last request), for the talk budget, the balance and the quiet timer.</summary>
+    public void Spoken(double start, double duration, HostSeat? seat = null)
     {
-        _spoken.Add((start, duration));
-        _spoken.RemoveAll(s => s.Start + s.Duration < start - BudgetWindow);
+        Air.Spoken(start, duration, seat ?? _requestSeat);
         _lastSpeechEnd = Math.Max(_lastSpeechEnd, start + duration);
+        if (_exchange.Count > 0) _exchangeLast = start + duration;
     }
 
     /// <summary>Fraction of the last minute that speech filled.</summary>
-    public double TalkShare(double now)
-    {
-        double lo = now - BudgetWindow, used = 0;
-        foreach (var (s, d) in _spoken) used += Math.Max(0, Math.Min(s + d, now) - Math.Max(s, lo));
-        return used / BudgetWindow;
-    }
+    public double TalkShare(double now) => Air.Share(now);
 
-    /// <summary>The writer should be asked for banter now: quiet long enough, calm, and under the talk budget.</summary>
-    public bool WantsBanter(double now, bool speaking) =>
-        UseWriter && !speaking && !_replayActive && _reviewKind is null && _playReview is null && _tease is null && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
-        && Excitement(now) < 0.6 && TalkShare(now) < BudgetMax;
+    /// <summary>Nothing else wants the air and it has been quiet long enough, under the budget, for banter to start.</summary>
+    private bool BanterReady(double now, bool speaking) =>
+        BanterOn && !speaking && !QueueBusy && !_replayActive && _reviewKind is null && _playReview is null && _tease is null && _reactAt < 0
+        && _exchange.Count == 0 && !_pending.Any(p => p.Tier != CallTier.Routine)
+        && now - _lastSpeechEnd >= Math.Clamp(RestFactor * Air.LastBurst, QuietSeconds, MaxRest) && now - _lastBigCall >= AfterCallHold && Air.Share(now) < BanterStartShare;
+
+    /// <summary>The writer should be asked for banter now: quiet long enough and under the talk budget (busy races included: banter is what fills their quiet stretches).</summary>
+    public bool WantsBanter(double now, bool speaking) => UseWriter && BanterReady(now, speaking);
 
     /// <summary>
     /// Ask what to say now. <paramref name="speaking"/>: a line is being spoken; <paramref name="speakingBanter"/>: it is
-    /// banter (so play-by-play may cut it). Returns null when there is nothing to say yet.
+    /// banter (so a key call may cut it). Returns null when there is nothing to say yet.
     /// </summary>
     public SpeechRequest? Poll(double now, bool speaking, bool speakingBanter)
     {
         if (double.IsNegativeInfinity(_lastSpeechEnd)) _lastSpeechEnd = now;      // the quiet timer starts at the first poll
+        int before = _pending.Count;
         _pending.RemoveAll(p => now - p.At > StaleSeconds);
-        if (_replayActive) _pending.RemoveAll(p => !p.E.Big && p.E.Kind != "replay");     // a live call would talk over the replay
-
-        if (_pending.Count > 0 && !(speaking && !speakingBanter) && now - _lastCallStart >= MinGapSeconds)
+        for (int i = _pending.Count; i < before; i++) Count("dropped:stale");
+        if (_replayActive)
         {
-            foreach (var p in _pending.OrderByDescending(p => p.E.Significance).ThenByDescending(p => p.At).ToList())
-            {
-                var e = p.E;
-                if (speaking && !(e.Big || e.Significance >= 0.5f)) continue;          // a small call waits for the banter to end
-                if (_lastCall.TryGetValue((e.Kind, e.PlayerId), out double last) && now - last < SameEventCooldown
-                    && e.Kind is not ("start" or "winner")) { _pending.Remove(p); continue; }
-                if (e.IsPlay && now - _lastPlayCall < (e.Big ? PlayGapBig : PlayGapSeconds)) { _pending.Remove(p); continue; }
-                string? text = null;
-                for (int attempt = 0; attempt < 3 && text is null; attempt++)
-                {
-                    var t = PickFresh(e.GameId, e.Kind, e.Name, now, 0, e.Item);
-                    if (t is not null && _validator.Check(t, playByPlay: true).Ok) text = t;
-                }
-                _pending.Remove(p);
-                if (text is null) continue;
-                var delivery = DeliveryFor(e, now);
-                Remember(text);
-                _lastCall[(e.Kind, e.PlayerId)] = now;
-                _lastCallStart = now;
-                _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
-                if (e.IsPlay)
-                {
-                    _lastPlayCall = now;
-                    // the colour host may add a short review of the play (instead of the generic reaction)
-                    if (_rng.NextDouble() < PlayReviewChance) _playReview = (e, now + ReactDelay);
-                }
-                else if (e.Big && _rng.NextDouble() < 0.5) _reactAt = now + ReactDelay;
-                string? phrase = speaking ? PickFresh(e.GameId, "interrupt", null, now, 0) : null;
-                return new SpeechRequest(HostSeat.PlayByPlay, text, delivery, true, speaking, phrase) { CreatedAt = p.At };
-            }
+            before = _pending.Count;
+            _pending.RemoveAll(p => !p.E.Big && p.E.Kind != "replay");     // a live call would talk over the replay
+            for (int i = _pending.Count; i < before; i++) Count("dropped:replay");
         }
 
+        if (_pending.Count > 0 && TryCall(now, speaking, speakingBanter) is { } call) return call;
         if (speaking) return null;
+
+        // the rest of an exchange: a quick back-and-forth, nothing cuts in but a key call
+        if (_exchange.Count > 0)
+        {
+            if (now - _exchangeLast > ExchangePatience) _exchange.Clear();
+            else if (now - _lastSpeechEnd >= ExchangeGap)
+            {
+                var (seat, text, laugh) = _exchange.Dequeue();
+                _exchangeLast = now;
+                return Request(seat, text, Delivery.Lively, LineKind.Banter, now, laugh);
+            }
+            else return null;
+        }
 
         if (_reviewKind is not null && !_replayActive)
         {
@@ -235,15 +331,11 @@ public sealed class Director
             {
                 string kind = _reviewKind;
                 _reviewKind = null;
-                if (TalkShare(now) < BudgetMax)
+                if (Air.Share(now) < BudgetMax)
                 {
                     var t = PickFresh(GameId, "review." + kind, null, now, ColourRepeatSeconds);
                     if (t is not null && _validator.Check(t, playByPlay: false).Ok)
-                    {
-                        Remember(t);
-                        _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
-                        return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now };
-                    }
+                        return Request(Airtime.Other(_callSeat), t, Delivery.Lively, LineKind.Reaction, now);
                 }
             }
         }
@@ -254,12 +346,9 @@ public sealed class Director
             else if (now >= _reactAt)
             {
                 _reactAt = -1;
-                var t = PickFresh(GameId, "react", null, now, ColourRepeatSeconds);
+                var t = Air.Share(now) < BudgetMax ? PickFresh(GameId, "react", null, now, ColourRepeatSeconds) : null;
                 if (t is not null && _validator.Check(t, playByPlay: false).Ok)
-                {
-                    Remember(t);
-                    return new SpeechRequest(HostSeat.Colour, t, DeliveryFor(null, now), false) { CreatedAt = now };
-                }
+                    return Request(Airtime.Other(_callSeat), t, DeliveryFor(null, now), LineKind.Reaction, now);
             }
         }
 
@@ -269,49 +358,161 @@ public sealed class Director
             else if (now >= pr.At && _pending.Count == 0)
             {
                 _playReview = null;
-                if (TalkShare(now) < BudgetMax)
+                if (Air.Share(now) < BudgetMax)
                 {
                     var t = PickFresh(GameId, "review." + pr.E.Kind, pr.E.Name, now, ColourRepeatSeconds, pr.E.Item);
                     if (t is not null && _validator.Check(t, playByPlay: false).Ok)
-                    {
-                        Remember(t);
-                        _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
-                        return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now };
-                    }
+                        return Request(Airtime.Other(_callSeat), t, Delivery.Lively, LineKind.Reaction, now);
                 }
             }
         }
 
-        // a wasted item: a light tease by the colour host, only in a calm moment
+        // a wasted item: a light tease, only in a calm moment
         if (_tease is { } tz)
         {
             if (_replayActive || now > tz.At + TeasePatience) _tease = null;
-            else if (_pending.Count == 0 && _playReview is null && _reviewKind is null && TalkShare(now) < BudgetMax)
+            else if (_pending.Count == 0 && _playReview is null && _reviewKind is null && now - _lastSpeechEnd >= CallSilence && Air.Share(now) < BanterStartShare)
             {
                 _tease = null;
                 var t = PickFresh(GameId, tz.E.Kind, tz.E.Name, now, ColourRepeatSeconds, tz.E.Item);
                 if (t is not null && _validator.Check(t, playByPlay: false).Ok)
                 {
                     _lastTease = now;
-                    Remember(t);
-                    _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
-                    return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now, Laugh = true };
+                    return Request(Air.Lead(), t, Delivery.Lively, LineKind.Reaction, now, laugh: true);
                 }
             }
         }
 
-        if (!UseWriter && !_replayActive && _reviewKind is null && _pending.Count == 0 && now - _lastSpeechEnd >= QuietSeconds
-            && Excitement(now) < 0.6 && TalkShare(now) < BudgetMax)
+        if (!BanterReady(now, speaking)) return null;
+
+        // a busy stretch that was not called event by event: one summary line now and then
+        _routine.RemoveAll(t => now - t > SummaryWindow);
+        if (_routine.Count >= SummaryMinEvents && now - _lastSummary >= SummaryGap && BanterSetting == BanterPool.Setting.Round)
         {
-            var t = PickFresh(GameId, "idle", null, now, IdleRepeatSeconds);
+            var t = PickFresh(GameId, "summary", null, now, IdleRepeatSeconds);
             if (t is not null && _validator.Check(t, playByPlay: false).Ok)
             {
-                Remember(t);
-                _lastSpeechEnd = now;       // a tip counts as speech from now, so the next one waits too
-                return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now };
+                _lastSummary = now;
+                _routine.Clear();
+                return Request(Air.Lead(), t, DeliveryFor(null, now), LineKind.Summary, now);
             }
         }
+
+        // banter: the writer's (asked for by the caller) or the hosts' own exchange
+        if (!UseWriter && NextExchange(now) is { } first) return first;
         return null;
+    }
+
+    /// <summary>The best pending event, if one may be called now: see the tiers in the class summary.</summary>
+    private SpeechRequest? TryCall(double now, bool speaking, bool speakingBanter)
+    {
+        double share = Air.Share(now), silence = Air.Silence(now);      // silence since the last line was heard (infinite before the first)
+        bool hold = QueueBusy || _exchange.Count > 0;
+        foreach (var p in _pending.OrderByDescending(p => p.Tier).ThenByDescending(p => p.E.Significance).ThenByDescending(p => p.At).ToList())
+        {
+            var e = p.E;
+            bool fixedCall = e.Kind is "start" or "winner";
+            string? drop = null;
+            bool wait = false;
+            switch (p.Tier)
+            {
+                case CallTier.Key:
+                    if (speaking && !speakingBanter) wait = true;                  // never over another call
+                    else if (!speaking && silence < KeySilence) wait = true;
+                    else if (now - _lastCallStart < MinGapSeconds) wait = true;
+                    else if (!fixedCall && share >= KeyBudget) drop = "budget";
+                    else if (!fixedCall && Cooling(e, now, KeyKindCooldown)) drop = "cooldown";
+                    break;
+                case CallTier.Major:
+                    if (speaking || hold || silence < CallSilence) wait = true;     // a major call waits for a free moment (and goes stale if there is none)
+                    else if (share >= BudgetMax) drop = "budget";
+                    else if (now - _lastCallStart < CallGapSeconds) drop = "gap";
+                    else if (Cooling(e, now, KindCooldown)) drop = "cooldown";
+                    else if (e.IsPlay && now - _lastPlayCall < PlayGapBig) drop = "gap";
+                    break;
+                default:
+                    if (speaking || hold || silence < RoutineQuiet) wait = true;
+                    else if (share >= BanterStartShare) drop = "budget";
+                    else if (now - _lastRoutineCall < RoutineGap || now - _lastCallStart < CallGapSeconds) drop = "gap";
+                    else if (Cooling(e, now, KindCooldown)) drop = "cooldown";
+                    else if (e.IsPlay && now - _lastPlayCall < PlayGapSeconds) drop = "gap";
+                    break;
+            }
+            if (wait) return null;          // the best one waits, and nothing lesser jumps ahead of it
+            if (drop is not null) { _pending.Remove(p); Count("dropped:" + drop); continue; }
+
+            string? text = null;
+            for (int attempt = 0; attempt < 3 && text is null; attempt++)
+            {
+                var t = PickFresh(e.GameId, e.Kind, e.Name, now, 0, e.Item);
+                if (t is not null && _validator.Check(t, playByPlay: true).Ok) text = t;
+            }
+            _pending.Remove(p);
+            if (text is null) { Count("dropped:no-line"); continue; }
+
+            // only the best: whatever else was waiting is dropped (a key event keeps its place)
+            int others = _pending.RemoveAll(q => q.Tier != CallTier.Key);
+            for (int i = 0; i < others; i++) Count("dropped:priority");
+            Count("called");
+
+            var delivery = DeliveryFor(e, now);
+            bool cut = speaking;
+            if (cut) _exchange.Clear();                                         // the rest of the banter is gone
+            _lastCall[(e.Kind, e.PlayerId)] = now;
+            _lastKind[e.Kind] = now;
+            _lastCallStart = now;
+            if (p.Tier == CallTier.Routine) _lastRoutineCall = now; else _lastBigCall = now;
+            var seat = Air.Lead();
+            _callSeat = seat;
+            if (e.IsPlay)
+            {
+                _lastPlayCall = now;
+                // the other host may add a short review of the play (instead of the generic reaction)
+                if (_rng.NextDouble() < PlayReviewChance) _playReview = (e, now + ReactDelay);
+            }
+            else if (e.Big && e.Kind is not ("start" or "replay") && _rng.NextDouble() < ReactChance) _reactAt = now + ReactDelay;
+            string? phrase = cut ? PickFresh(e.GameId, "interrupt", null, now, 0) : null;
+            var req = Request(seat, text, delivery, LineKind.Call, now, pbp: true, interrupt: cut, phrase: phrase);
+            return req with { CreatedAt = p.At };
+        }
+        return null;
+    }
+
+    private bool Cooling(BroadcastEvent e, double now, double kindCooldown) =>
+        (_lastCall.TryGetValue((e.Kind, e.PlayerId), out double last) && now - last < SameEventCooldown)
+        || (_lastKind.TryGetValue(e.Kind, out double k) && now - k < kindCooldown);
+
+    /// <summary>Starts a fallback exchange (two hosts, the one whose turn it is opens) and returns its first line.</summary>
+    private SpeechRequest? NextExchange(double now)
+    {
+        var pool = BanterPool.Exchanges(_lang, GameId, BanterSetting);
+        if (pool.Count == 0) return null;
+        string Key(BanterPool.Line[] ex) => "banter:" + ex[0].Text;
+        bool Fresh(BanterPool.Line[] ex) => !(_templateUsedAt.TryGetValue(Key(ex), out double at) && now - at < BanterRepeatSeconds);
+        var fresh = pool.Where(Fresh).ToList();
+        if (fresh.Count == 0) return null;
+        double Last(BanterPool.Line[] ex) => _templateUsedAt.TryGetValue(Key(ex), out double at) ? at : double.NegativeInfinity;
+        double oldest = fresh.Min(Last);
+        var best = fresh.Where(ex => Last(ex) == oldest).ToList();
+        var pick = best[_rng.Next(best.Count)];
+        if (pick.Any(l => !_validator.Check(l.Text, playByPlay: false).Ok)) { _templateUsedAt[Key(pick)] = now; return null; }
+        _templateUsedAt[Key(pick)] = now;
+        var lead = Air.Lead();
+        _exchange.Clear();
+        foreach (var l in pick.Skip(1)) _exchange.Enqueue((l.Role == BanterPool.Role.A ? lead : Airtime.Other(lead), l.Text, l.Laugh));
+        _exchangeLast = now;
+        var f = pick[0];
+        return Request(f.Role == BanterPool.Role.A ? lead : Airtime.Other(lead), f.Text, Delivery.Lively, LineKind.Banter, now, f.Laugh);
+    }
+
+    private SpeechRequest Request(HostSeat seat, string text, Delivery delivery, LineKind kind, double now, bool laugh = false,
+        bool pbp = false, bool interrupt = false, string? phrase = null)
+    {
+        Remember(text);
+        _requestSeat = seat;
+        Air.Starting(seat);
+        _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
+        return new SpeechRequest(seat, text, delivery, pbp, interrupt, phrase) { CreatedAt = now, Kind = kind, Laugh = laugh };
     }
 
     /// <summary>

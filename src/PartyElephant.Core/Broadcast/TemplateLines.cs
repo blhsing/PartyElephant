@@ -119,6 +119,10 @@ public static class TemplateLines
         ["*.review.play.talent"] = ["絕招不是亂開，要等對的時機。", "這個絕招配這個時機，剛剛好。", "算準了才出手，這次用得很值得。"],
         ["*.review.play.ram"] = ["加速撞人最直接，氣球就這樣搶來了。", "看準對手才加速，不是亂衝。"],
         ["*.review.play.escape"] = ["被追的時候加速最有用，聰明。", "追的人只能在後面乾瞪眼了。", "逃得好，保住氣球比什麼都重要。"],
+        // a busy stretch summed up in one line (the routine events are not called one by one)
+        ["rally.summary"] = ["後面的車陣好熱鬧，一直有人在換位置！", "道具滿天飛，整條賽道都在打雪仗！", "大家你來我往，每個彎都有人在拚！"],
+        ["pop.summary"] = ["雪花球裡亂成一團，氣球一顆接一顆破！", "到處都在撞來撞去，大家都殺紅眼了！", "道具滿場飛，誰都不安全！"],
+        ["*.summary"] = ["場上亂成一團，大家都在互相找麻煩！", "好熱鬧，每個人都拚得好認真！", "你來我往，誰都不讓誰！"],
         ["*.interrupt"] = ["等等！", "哇！", "快看！"],
         ["*.idle"] = ["各位加油喔，好戲還在後面！", "大家玩得開心嗎？"],
     };
@@ -230,6 +234,9 @@ public static class TemplateLines
         ["*.review.play.talent"] = ["Talents are all about timing, and that was spot on.", "Right talent, right moment.", "Saved it for the right chance, and it paid off."],
         ["*.review.play.ram"] = ["Boost straight into them, the simplest plan works.", "Picked the target first, then hit the gas."],
         ["*.review.play.escape"] = ["Using it to get away was the smart move.", "The chaser is left in a cloud of snow.", "Keeping your balloons is half the game."],
+        ["rally.summary"] = ["It's busy back in the pack, places changing all the time!", "Items flying everywhere, it's a snowball fight out there!", "Every corner has a battle going on!"],
+        ["pop.summary"] = ["It's chaos in the snow globe, balloons going pop pop pop!", "Bumping everywhere, nobody is holding back!", "Items all over the arena, nobody is safe!"],
+        ["*.summary"] = ["It's all kicking off out there!", "So much going on, everyone is giving it everything!", "Back and forth, nobody is giving an inch!"],
         ["*.interrupt"] = ["Hold on!", "Wow!", "Look!"],
         ["*.idle"] = ["Keep going everyone, the best is yet to come!", "Everyone having fun?"],
     };

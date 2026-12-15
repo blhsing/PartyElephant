@@ -35,4 +35,7 @@ public sealed record SpeechRequest(
 
     /// <summary>The writer marked this line as a joke: the crowd laughs once it has been spoken (plan 4.10).</summary>
     public bool Laugh { get; init; }
+
+    /// <summary>What kind of line this is (a canned call, a reaction, banter, a moment), for the airtime budget and the stats.</summary>
+    public LineKind Kind { get; init; } = LineKind.Call;
 }

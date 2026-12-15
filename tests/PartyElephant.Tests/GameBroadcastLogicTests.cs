@@ -314,8 +314,8 @@ public class GameBroadcastLogicTests
         v.SetRoster(["Ada", "Tom"]);
         var d = new Director("en", new Random(2), v) { GameId = "pop" };
         d.ResetGame("pop", 0);
-        foreach (var e in events) d.Push(e, 2.2);
-        var r = d.Poll(2.25, false, false);
+        foreach (var e in events) d.Push(e, 8.2);
+        var r = d.Poll(8.25, false, false);
         Assert.NotNull(r);
         Assert.Contains("Ada", r!.Text);
         Assert.Contains("Snowball", r.Text);

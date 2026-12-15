@@ -164,9 +164,11 @@ screenshot helpers from the screen modules: `--mg-end-shot=DIR`, `--menu-tab=…
 `--ui-click=…`, `--net-wifi`, `--net-wifi-demo`, `--dev-names` (TV shows worst-case player names for layout checks).
 Live broadcast (docs/KART_BROADCAST_PLAN.md 4.5, 4.9; code in `game/src/Broadcast`): `--broadcast-url=URL` (overrides the settings address for this run),
 `--broadcast-sample-at=S[,S…]` (speaks a voice sample), `--broadcast-cancel-at=S` (cancels it), `--broadcast-caption-at=S` (shows a long caption),
+`--commentary-stats` (logs the hosts' airtime per phase: each minigame round, its ranking screen, the framing before a round, the podium, the gift exchange: talk time, silence share, longest silence, canned lines against banter, each host's time and line count, and what became of the events; `[commentary] stats ...` lines, `CommentaryStats`),
 the crowd: `--crowd-event-at=S[,S…]` (fires the next of eight feed events through the crowd: overtake, crash, fell, steal, done, hit, steal, winner), `--crowd-voice-at=S[,S…]` (plays a spoken sample on the Commentary bus, so the ducking reacts to its real level),
 `--settings-page=game|display|hosts` (host menu settings: opens that page), `--settings-scroll=PX` (host menu settings, 9999 = bottom), `--settings-sample-at=S[,S…]` (presses the Sample buttons), `--settings-pick=pbp|col` (opens a voice picker);
-the speech service key, if it needs one, is read from the environment variable `PE_BROADCAST_KEY` (never stored or logged).
+the speech service key, if it needs one, is read from the environment variable `PE_BROADCAST_KEY` (never stored or logged),
+or for test runs on the machine that hosts the service from `--broadcast-key-file=PATH` (a `PE_KEY=...` line or the key alone; never logged).
 Speech clip cache and prefetch (plan 4.9; `SpeechClipCache`, `ClipKey`, `PrefetchPlanner`, `PrefetchScheduler` in Core, `SpeechCacheService`, `BroadcastClient.Cache.cs`, `PrefetchService` in `game/src/Broadcast`):
 clips are PCM files in `<data>\speech_cache` (cap 512 MB, `PE_SPEECH_CACHE_MB` overrides; least recently used go first), keyed by sha256 of voice, level, language, exact text and the voice description version;
 `BroadcastClient.Speak` plays a hit from disk without a request and caches every completed live stream; the prefetch renders the planned clips two at a time and stops while a live line uses the server.
@@ -268,7 +270,12 @@ public partial class BumperView : MinigameViewBase
   `EventFeed` (minigame `FrameEvent` → `BroadcastEvent` with a significance score), `TemplateLines` (checked zh-TW and
   English lines per game and event kind), `LineValidator` (no Latin letters or digits in zh-TW lines except roster
   names, length budgets, unkind-word and Hokkien-spelling blocklist) and `Director` (priority, staleness, excitement →
-  delivery, dead air, talk budget, repeat memory; time is the caller's clock); `PlayJudge` (good use of items and talents from the frame events: `play.*` calls, colour reviews, light teasing of a wasted item; docs/BROADCAST_HIGHLIGHTS.md "Good plays"). The TV game plays the speech, the
+  delivery, dead air, talk budget, repeat memory; time is the caller's clock; one director paces every minigame and the
+  framing between them: call tiers key / major / routine with cooldowns and summaries, `Airtime` for the budget, the rest
+  after a burst and the host balance (either host calls, the other answers), `BanterPool` exchanges in the quiet stretches
+  without a writer; docs/KART_BROADCAST_PLAN.md §4.5); `RankingLines` (the ranking screen's quick exchange, planned by
+  estimated speech length to end before its countdown) and `PodiumShow` (build-up, reveal, reaction with a session stat,
+  banter and a celebration on the final podium; `PodiumScreen` holds each reveal until its build-up has been said); `PlayJudge` (good use of items and talents from the frame events: `play.*` calls, colour reviews, light teasing of a wasted item; docs/BROADCAST_HIGHLIGHTS.md "Good plays"). The TV game plays the speech, the
   speech comes from `tools/broadcast-service/` (a small HTTP service next to Qwen3-TTS on a GPU server; outside the
   installer). Nothing is generated or sent while `commentaryOn` is false or no `broadcastUrl` is set.
   Banter and moments (built): server `PlayerHistoryStore` (`playerhistory.json`, updated on game end, host commands `playerHistory`/`clearPlayerHistory`);

@@ -241,15 +241,12 @@ public class CorePlayJudgeTests
         d.Push(Play("far", 10), 10);
         Assert.NotNull(d.Poll(10.05, false, false));
         d.Spoken(10.05, 1.5);
-        // three seconds later: too soon for another play, the plain pop is called instead
+        // three seconds later: too soon for another play, and the plain pop is routine (counted, not called)
         d.Push(Raw("pop", 13, 3, "Tom", 0.4f), 13);
         d.Push(Play("leader", 13, name: "Tom", player: 3), 13);
-        var second = d.Poll(13.05, false, false);
-        Assert.NotNull(second);
-        Assert.Contains(TemplateLines.Candidates("en", "pop", "pop"), t => t.Replace("{name}", "Tom") == second!.Text);
-        d.Spoken(13.05, 1.2);
-        // past the gap a play is called again
-        double t2 = 10.05 + Director.PlayGapSeconds + 0.5;
+        Assert.Null(d.Poll(13.05, false, false));
+        // past the gaps a play is called again
+        double t2 = 10.05 + Math.Max(Director.PlayGapSeconds, Director.CallGapSeconds) + 0.5;
         d.Push(Play("leader", t2, name: "Tom", player: 3), t2);
         var third = d.Poll(t2 + 0.05, false, false);
         Assert.NotNull(third);
@@ -270,7 +267,7 @@ public class CorePlayJudgeTests
             if (call is { IsPlayByPlay: true }) said.Add(call.Text);
             d.Spoken(t + 0.05, 1.5);
             for (double u = t + 1.6; u < t + 4; u += 0.5) d.Poll(u, false, false);      // let any colour review pass
-            t += Director.PlayGapSeconds + 1;
+            t += Director.RoutineGap + 1;
         }
         Assert.True(said.Count >= 4);
         for (int i = 1; i < said.Count; i++) Assert.NotEqual(said[i - 1], said[i]);
@@ -311,7 +308,7 @@ public class CorePlayJudgeTests
     }
 
     [Fact]
-    public void A_wasted_item_is_teased_lightly_by_the_colour_host_now_and_then_never_called()
+    public void A_wasted_item_is_teased_lightly_now_and_then_never_called()
     {
         int teased = 0;
         var teases = TemplateLines.Candidates("en", "pop", "play.waste").Select(x => x.Replace("{name}", "Ada").Replace("{item}", "Snowball")).ToHashSet();
@@ -322,8 +319,8 @@ public class CorePlayJudgeTests
             d.Push(waste, 10);
             var r = d.Poll(10.1, false, false);
             if (r is null || !teases.Contains(r.Text)) continue;     // not teased this time (an idle tip may come instead)
-            Assert.Equal(HostSeat.Colour, r.Seat);
-            Assert.False(r.IsPlayByPlay);
+            Assert.False(r.IsPlayByPlay);                           // a tease, by whichever host has the turn
+            Assert.Equal(LineKind.Reaction, r.Kind);
             Assert.Contains("Ada", r.Text);
             teased++;
             // another waste soon after is left alone

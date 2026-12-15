@@ -9,7 +9,7 @@ public class CoreReplayCommentaryTests
     {
         var v = new LineValidator(lang);
         v.SetRoster(["小明", "Ada"]);
-        var d = new Director(lang, new Random(seed), v) { GameId = "rally" };
+        var d = new Director(lang, new Random(seed), v) { GameId = "rally", BanterOn = false };      // the replay calls alone (banter is in CoreCommentaryPacingTests)
         d.ResetGame("rally", 0);
         return d;
     }
@@ -17,7 +17,7 @@ public class CoreReplayCommentaryTests
     private static BroadcastEvent Ev(string kind, double at, int player = 1, string name = "小明", float sig = 0.45f) => new("rally", kind, (int)(at * 60), player, name, null, sig);
 
     [Fact]
-    public void A_replay_is_called_by_the_play_by_play_host_and_reviewed_by_the_colour_host_after_it()
+    public void A_replay_is_called_by_one_host_and_reviewed_by_the_other_after_it()
     {
         foreach (var lang in new[] { "zh-TW", "en" })
         {
@@ -76,10 +76,11 @@ public class CoreReplayCommentaryTests
         d.ReplayEnded(14);
         d.Push(Ev("finish", 14.1, 2, "Ada", 0.95f), 14.1);       // a live call arrives first
         var first = d.Poll(14.2, false, false);
-        Assert.Equal(HostSeat.PlayByPlay, first!.Seat);
+        Assert.NotNull(first);
+        Assert.True(first!.IsPlayByPlay);
         Assert.Null(d.Poll(14.5, true, false));                  // while it is spoken the review stays quiet
         d.Spoken(14.2, 2);
-        Assert.Equal(HostSeat.Colour, d.Poll(17, false, false)!.Seat);
+        Assert.NotEqual(first.Seat, d.Poll(17, false, false)!.Seat);      // the other host reviews
 
         // a late review: past its patience nothing is said
         var d2 = NewDirector();
@@ -104,6 +105,7 @@ public class CoreReplayCommentaryTests
     {
         var d = NewDirector();
         d.UseWriter = true;
+        d.BanterOn = true;
         d.Poll(10, false, false);
         Assert.True(d.WantsBanter(20, false));
         d.ReplayStarted("crash", 1, "小明", 20);
