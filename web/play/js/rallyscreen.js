@@ -19,7 +19,7 @@ import { play, vibrate, flash, confetti } from './fx.js';
 import { onGraphicsChange } from './gpucaps.js';
 import { TrackModel, mirrorTrack, SURF } from './rallytrack.js';
 import { CARS } from './rallykart.js';
-import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial } from './rallydrive.js';
+import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial, KnockStream } from './rallydrive.js';
 import { LIGHTS_ON } from './rallydusk.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
 import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN, ITEM_IDS } from './rallyitems.js';
@@ -58,7 +58,7 @@ export function makeDrive(mg, helpers = {}) {
     lastDraw: 0, lastHud: 0, fps: 60, frames: 0, t0: 0, pitch: 0, shown: null, lastView: 0, pending: null,
     sens: prefs.rallySens ?? 1, auto: !!prefs.rallyAuto,
     lastPlace: 0, lastLap: 0, finishedShown: false, flashLap: 0, viewCount: 0, serverMe: null,
-    santa: new SantaState(), santaAt: -1e9, giftAt: -1e9,
+    santa: new SantaState(), santaAt: -1e9, giftAt: -1e9, knocks: new KnockStream(),
   };
   // ------------------------------------------------------------ DOM
   const stage = h('div.ra-stage');
@@ -252,7 +252,7 @@ export function makeDrive(mg, helpers = {}) {
       if (!st.full && S.st && S.st.minigame) { /* first message was missed: ask nothing, the server resends on reconnect */ }
       st.serverMe = v.me;
       st.cel = v.cel != null && v.cel >= 0 ? v.cel : -1; st.win = v.w != null ? v.w : -1;
-      st.ib = v.ib; st.pj = v.pj; st.cr = v.cr;
+      st.ib = v.ib; st.pj = v.pj; st.cr = v.cr; st.knocks.feed(v.cr, v.k, now);
       st.model.loose.apply(v.loose, now);      // the loose props where the server has them (rallyloose.js)
       itemFeedback(v.me, st.prevMe, now); st.prevMe = v.me;
       st.others.feed(v, now);
@@ -516,7 +516,7 @@ export function makeDrive(mg, helpers = {}) {
     st.ownSlot = myslot;
     const roll = touchMode() ? 0 : lands.rollRad();     // the world turns back by the wheel angle: its horizon stays level with the real one
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk, ib: st.ib, pj: st.pj, cr: st.cr }, dt);
+    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk, ib: st.ib, pj: st.pj, cr: st.knocks.at(now) }, dt);
     drawOverlay(now, om);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

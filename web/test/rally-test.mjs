@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { TrackModel, mirrorTrack, wrapAngle } from '../play/js/rallytrack.js';
 import { KartSim, K, CARS } from '../play/js/rallykart.js';
 import { stripTouch, stripStepSpeed, stripDirMatches, stripCode, STRIP } from '../play/js/rallyelements.js';
-import { Steering, TouchSteer, steerFromDegrees, planeFromOrientation, packButtons, BTN, parseView, OthersStream, Predictor, UiPose, GravitySource, rotVec, deviceToUi, uiTransform, uiXOf, G, talentDial } from '../play/js/rallydrive.js';
+import { Steering, TouchSteer, steerFromDegrees, planeFromOrientation, packButtons, BTN, parseView, OthersStream, Predictor, UiPose, GravitySource, rotVec, deviceToUi, uiTransform, uiXOf, G, talentDial, KnockStream } from '../play/js/rallydrive.js';
 import { critterPhase, critterBeings, critterBodies, snowCover, present, snowball, elfTarget } from '../play/js/rallycritters.js';
 import { duskLook, lampLevel, headLevel, DuskEase, LIGHTS_ON } from '../play/js/rallydusk.js';
 import { hex as hexC } from '../play/js/gl3d.js';
@@ -182,6 +182,37 @@ test('parseView', () => {
   const v = parseView(mkView(5, [{ id: 7, x: 1, y: 0, z: 1, h: 0, sp: 3, s: 0 }], { trk: 'toyland', laps: 3, night: true, mir: false }));
   assert.equal(v.near[0].id, 7); assert.equal(v.full.laps, 3); assert.equal(v.full.night, true); assert.equal(v.far, null);
   assert.equal(parseView(mkView(6)).full, null);
+});
+test('parseView: the knocked critter beings cr (RallyCritKnock, camelCase on the wire), sanitised; null when none', () => {
+  assert.equal(parseView(mkView(5)).cr, null);
+  assert.equal(parseView(mkView(5, [], { cr: [] })).cr, null);
+  assert.equal(parseView(mkView(5, [], { cr: 'x' })).cr, null);
+  const v = parseView(mkView(5, [], { cr: [{ p: 1, e: 12, b: 3, dx: 1.25, dz: -0.5, dy: 0.3, ta: 1.2, th: -2.1, s: 0.42, bk: 0, v: 2 }, null, { p: 1, b: 0 },
+    { p: 0, e: 4, b: 0, dx: 'x', dz: NaN, dy: Infinity, ta: 0.1, th: 0, s: -1, bk: 1, v: 0 }] }));
+  assert.equal(v.cr.length, 2);
+  assert.deepEqual(v.cr[0], { p: 1, e: 12, b: 3, dx: 1.25, dz: -0.5, dy: 0.3, ta: 1.2, th: -2.1, s: 0.42, bk: 0, v: 2 });
+  assert.deepEqual(v.cr[1], { p: 0, e: 4, b: 0, dx: 0, dz: 0, dy: 0, ta: 0.1, th: 0, s: 0, bk: 1, v: 0 });
+  // the renderer's key (rally3d.js) and rallyworld.js critterDraws' lookup
+  assert.equal(`${v.cr[0].p}:${v.cr[0].e}:${v.cr[0].b}`, '1:12:3');
+});
+test('KnockStream: knocked beings eased between views, the clip time running on, gone with the view', () => {
+  const ks = new KnockStream();
+  assert.equal(ks.at(0), null);
+  const rec = (dx, s, extra = {}) => ({ p: 0, e: 9, b: 2, dx, dz: 0, dy: 0, ta: dx, th: 0.5, s, bk: 0, v: 0, ...extra });
+  ks.feed([rec(1, 0.1)], 600, 1000);                             // a fresh knock eases out of the route position
+  near(ks.at(1000)[0].dx, 0, 1e-9); near(ks.at(1025)[0].dx, 0.5, 1e-9);
+  ks.feed([rec(2, 0.15)], 603, 1050);                            // 3 ticks = 50 ms later: from where it was drawn to the new record
+  near(ks.span, 50, 1e-9);
+  near(ks.at(1050)[0].dx, 1, 1e-9); near(ks.at(1075)[0].dx, 1.5, 1e-9); near(ks.at(1100)[0].dx, 2, 1e-9); near(ks.at(1200)[0].dx, 2, 1e-9);
+  // the clip time: one span behind the record, continuous across views, capped 0.15 s past it
+  near(ks.at(1050)[0].s, 0.1, 1e-9); near(ks.at(1075)[0].s, 0.125, 1e-9); near(ks.at(1400)[0].s, 0.3, 1e-9);
+  const a = ks.at(1075)[0]; assert.equal(`${a.p}:${a.e}:${a.b}`, '0:9:2'); near(a.th, 0.5, 1e-9);
+  ks.feed([rec(2.2, 0.03)], 606, 1100);                          // hit again: the clip restarts, the place stays continuous
+  near(ks.at(1100)[0].dx, 2, 1e-9); near(ks.at(1100)[0].s, 0, 1e-9);
+  ks.feed(null, 609, 1150); assert.equal(ks.at(1150), null);    // back on its route
+  // the heading eases the short way round
+  const k2 = new KnockStream(); k2.feed([rec(0, 0.2, { th: 3.1 })], 10, 0); k2.feed([rec(0, 0.25, { th: -3.1 })], 13, 50);
+  near(Math.abs(k2.at(75)[0].th), Math.PI, 0.05);
 });
 test('parseView: the sunset run light dk (full marks the run, partial = unchanged when absent)', () => {
   const f = parseView(mkView(5, [], { trk: 'toyland', laps: 3, night: false, mir: false, dk: 0 }));
