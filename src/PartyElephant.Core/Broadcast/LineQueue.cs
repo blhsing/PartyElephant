@@ -29,6 +29,9 @@ public sealed class LineQueue
     public int Count => _items.Count;
     public bool MomentWaiting => _items.Any(i => i.Kind == ItemKind.Moment);
 
+    /// <summary>The kind of item the last line <see cref="Next"/> gave came from.</summary>
+    public ItemKind LastKind { get; private set; }
+
     /// <summary>Queues a banter exchange written for now; it goes stale after <paramref name="expiresIn"/> seconds.</summary>
     public void AddBanter(IReadOnlyList<BanterLine> lines, double now, double expiresIn = 45)
     {
@@ -82,6 +85,7 @@ public sealed class LineQueue
             if (it.Kind == ItemKind.Banter && !banterAllowed) continue;
             var line = it.Lines[0];
             it.Lines.RemoveAt(0);
+            LastKind = it.Kind;
             if (it.Lines.Count == 0) _items.Remove(it);
             _notBefore = now + LineGap;
             return line;

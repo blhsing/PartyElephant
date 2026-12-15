@@ -242,7 +242,7 @@ public sealed class Director
                     {
                         Remember(t);
                         _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
-                        return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now };
+                        return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now, Kind = LineKind.Reaction };
                     }
                 }
             }
@@ -258,7 +258,7 @@ public sealed class Director
                 if (t is not null && _validator.Check(t, playByPlay: false).Ok)
                 {
                     Remember(t);
-                    return new SpeechRequest(HostSeat.Colour, t, DeliveryFor(null, now), false) { CreatedAt = now };
+                    return new SpeechRequest(HostSeat.Colour, t, DeliveryFor(null, now), false) { CreatedAt = now, Kind = LineKind.Reaction };
                 }
             }
         }
@@ -276,7 +276,7 @@ public sealed class Director
                     {
                         Remember(t);
                         _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
-                        return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now };
+                        return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now, Kind = LineKind.Reaction };
                     }
                 }
             }
@@ -295,7 +295,7 @@ public sealed class Director
                     _lastTease = now;
                     Remember(t);
                     _lastSpeechEnd = Math.Max(_lastSpeechEnd, now);
-                    return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now, Laugh = true };
+                    return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now, Laugh = true, Kind = LineKind.Reaction };
                 }
             }
         }
@@ -308,7 +308,7 @@ public sealed class Director
             {
                 Remember(t);
                 _lastSpeechEnd = now;       // a tip counts as speech from now, so the next one waits too
-                return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now };
+                return new SpeechRequest(HostSeat.Colour, t, Delivery.Lively, false) { CreatedAt = now, Kind = LineKind.Banter };
             }
         }
         return null;

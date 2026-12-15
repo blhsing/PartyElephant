@@ -111,7 +111,7 @@ public partial class BroadcastController
     {
         if (_validator is null || !_validator.Check(line.Text, playByPlay: false).Ok) { Log.Info("broadcast", "a queued line failed the check and was skipped"); return; }
         _director?.Remember(line.Text);
-        Say(new SpeechRequest(line.Seat, line.Text, line.Delivery ?? Delivery.Lively, false) { CreatedAt = _clock.Now, Laugh = line.Laugh });
+        Say(new SpeechRequest(line.Seat, line.Text, line.Delivery ?? Delivery.Lively, false) { CreatedAt = _clock.Now, Laugh = line.Laugh, Kind = _queue.LastKind == LineQueue.ItemKind.Moment ? LineKind.Moment : LineKind.Banter });
     }
 
     // ------------------------------------------------------------------ banter (layer B)

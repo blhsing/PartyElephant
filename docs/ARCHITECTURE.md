@@ -164,6 +164,7 @@ screenshot helpers from the screen modules: `--mg-end-shot=DIR`, `--menu-tab=…
 `--ui-click=…`, `--net-wifi`, `--net-wifi-demo`, `--dev-names` (TV shows worst-case player names for layout checks).
 Live broadcast (docs/KART_BROADCAST_PLAN.md 4.5, 4.9; code in `game/src/Broadcast`): `--broadcast-url=URL` (overrides the settings address for this run),
 `--broadcast-sample-at=S[,S…]` (speaks a voice sample), `--broadcast-cancel-at=S` (cancels it), `--broadcast-caption-at=S` (shows a long caption),
+`--commentary-stats` (logs the hosts' airtime per minigame round and per stretch of the party framing: talk time, silence share, longest silence, canned lines against banter, each host's time and line count, and what became of the events; `[commentary] stats ...` lines, `CommentaryStats`),
 the crowd: `--crowd-event-at=S[,S…]` (fires the next of eight feed events through the crowd: overtake, crash, fell, steal, done, hit, steal, winner), `--crowd-voice-at=S[,S…]` (plays a spoken sample on the Commentary bus, so the ducking reacts to its real level),
 `--settings-page=game|display|hosts` (host menu settings: opens that page), `--settings-scroll=PX` (host menu settings, 9999 = bottom), `--settings-sample-at=S[,S…]` (presses the Sample buttons), `--settings-pick=pbp|col` (opens a voice picker);
 the speech service key, if it needs one, is read from the environment variable `PE_BROADCAST_KEY` (never stored or logged).

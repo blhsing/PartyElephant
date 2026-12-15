@@ -107,6 +107,7 @@ public partial class BroadcastController : Node
 
     public override void _ExitTree()
     {
+        StatsQuit();
         if (GameClient.Instance is { } c) { c.SessionChanged -= OnSession; c.FrameReceived -= OnFrame; }
         I18n.LanguageChanged -= OnLanguage;
         if (Instance == this) Instance = null;
@@ -223,6 +224,7 @@ public partial class BroadcastController : Node
         _director.ResetGame(gameId, _clock.Now);
         Crowd.NewRound();
         if (Allowed()) _director.Push(EventFeed.Start(gameId, 0), _clock.Now);
+        StatsRunBegin($"{gameId} round {_s?.Round ?? 0} {_s?.Players.Count(p => !p.Left && !p.Hidden) ?? 0}p");
         Log.Info("broadcast", $"run {key} ({Lang}); hosts {_pbp?.Id}/{_col?.Id}; server {Client.State}");
     }
 
@@ -232,6 +234,7 @@ public partial class BroadcastController : Node
         Log.Info("broadcast", $"run {_runKey} over");
         _runKey = null; _runGame = null;
         CancelCommentary();
+        StatsRunEnd();
     }
 
     private void PushWinner(SessionView s)
@@ -265,6 +268,7 @@ public partial class BroadcastController : Node
         foreach (var e in events)
             if (e.Play is { } gp) Log.Info("broadcast", $"play {gp.Kind} {e.Name} item={e.Item ?? "-"} other={e.OtherName ?? "-"} score={gp.Score:0.00}{(gp.Range is { } r ? $" range={r:0}m" : "")}");
         foreach (var e in events) _story.Push(e);
+        StatsEvent("offered", events.Count);
         bool crowd = CrowdOn(s);
         if (crowd) foreach (var e in events) Crowd.Event(e);
         if (!Allowed())
@@ -283,7 +287,7 @@ public partial class BroadcastController : Node
         TestHooks();
         if (_s is not { } s) return;
         var st = s.Settings;
-        _clock.Advance(delta, _runKey is not null && !s.Paused);
+        _clock.Advance(delta, !s.Paused);      // the show clock: runs through the whole party (the pacing spans the framing too), stops while paused
         DriveCrowd(s, delta);
 
         // /health: only while commentary is on and an address is set
@@ -360,7 +364,7 @@ public partial class BroadcastController : Node
                     case LineStatus.Cancelled: t.Cancel(l.AudioSeconds); break;
                     default: t.Fail(); break;
                 }
-                if (t.WasHeard) _director?.Spoken(t.StartedAt, t.Duration);
+                if (t.WasHeard) { _director?.Spoken(t.StartedAt, t.Duration); StatsLine(t.StartedAt, t.Duration, req.Seat, req.Kind); }
             }
             if (l.Status == LineStatus.Finished && req.Laugh && _s is { } cs && CrowdOn(cs)) Crowd.JokeTag();      // the writer tagged this line as a joke
             if (_current == l) { _current = null; _speakingBanter = false; _lastLineEnd = Log.Now; CapEnded(); }
