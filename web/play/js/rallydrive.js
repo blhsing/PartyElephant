@@ -10,6 +10,7 @@ import { KartSim, HZ, CARS } from './rallykart.js';
 import { wrapAngle } from './rallytrack.js';
 import { parseSanta } from './santa.js';
 import { parseItemsMe, parsePj, FX_SERVER_OWNED } from './rallyitems.js';
+import { parseLp } from './rallyloose.js';
 
 const DEG = Math.PI / 180;
 
@@ -195,6 +196,7 @@ export function parseView(m) {
     cel: typeof m.cel === 'number' ? m.cel : -1,            // seconds left of the victory lap (-1 while racing): every phone follows the winner
     ib: Array.isArray(m.ib) ? m.ib.map(n) : null,           // item boxes that are down (30-bit words, rallyboxes.js boxDown); null = all up
     pj: parsePj(m.pj),                                      // items in play within 90 m (rallyitems.js parsePj); null = none
+    loose: parseLp(m.lp),                                   // loose props away from their spots (rallyloose.js: six ints each); null = all home
   };
 }
 
@@ -296,6 +298,8 @@ export class Predictor {
   /** The match seed (full view `sd`) and our player id: the gift box surprise of the kart port is Trait(seed, id, salt). */
   /** Santa's gifts on the road (santa.js SantaState.gifts): the kart ports pick them up as the server does. */
   setSanta(gifts) { this.santaGifts = gifts || null; for (const k of [this.kart, this.shadow, this.scratch, this.probe]) if (k) k.santa = this.santaGifts; }
+  /** The loose props (rallyloose.js LooseProps, fed with the views' `lp`): the kart ports meet the heavy ones where the server has them. */
+  setLoose(loose) { this.loose = loose || null; for (const k of [this.kart, this.shadow, this.scratch, this.probe]) if (k) k.loose = this.loose; }
   identity(seed, playerId) { for (const k of [this.kart, this.shadow, this.scratch, this.probe]) if (k) { k.seed = seed | 0; k.playerId = playerId | 0; } this.seed = seed | 0; this.playerId = playerId | 0; }
   reset() { this.followUntil = 0; this.snapTicks = []; this.have = false; this.hist.length = 0; this.ring.length = 0; this.serverOwned = false; this.acc = 0; this.lastNow = 0; }
   /** Seconds on the server's element clock of the shown kart (the clock its inputs are applied at): for drawing the moving parts of the track. */

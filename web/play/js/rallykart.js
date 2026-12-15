@@ -10,6 +10,8 @@ import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF, VERGE, MOUTH_LEN
 import { KartBody, shapeFor, collideOwn, KB, bodyKart, bodyCircle, bodyKinematic, manifold } from './kartbody.js';
 import { inZone, inCircle, discVelocity, platformCentre, platformVelocity, armAngle, armRadius, armLength, armRate, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
 import { critterBodies, inSnow, HARM, CRIT_HIT } from './rallycritters.js';
+/** RallyLooseProps.Bounce of a log or stones, and the mass under which the predictor lets a loose prop fly off (JingleRally.Props.cs). */
+const LOOSE_BOUNCE = 0.12, LOOSE_LIGHT = 0.6;
 
 export const HZ = 60;
 export const DT = 1 / HZ;
@@ -67,6 +69,7 @@ export class KartSim {
     this.contactMinClosing = 0;                // m/s: slower contacts are left to the server (estimated rivals make them noise)
     this.contactMargin = 0;                    // metres the rivals must overlap before it counts (their positions are estimates)
     this.ghost = false;                        // ghost karts (start, just respawned) pass through the others
+    this.loose = null;                         // rallyloose.js LooseProps: the heavy loose props are solid where the server last had them (null = off)
     this.seed = 0; this.playerId = 0;          // the match seed (full view `sd`) and our player id: the gift box surprise is Trait(seed, id, salt)
     this.giftCount = 0; this.giftReady = {}; this.stickyTicks = 0;   // gifts opened (view `gc`), per-box respawn clock (own opens only), slow-down after a sticky gift
     this.santa = null; this.santaTaken = {}; this.santaNext = 0;   // Santa's gifts on the road (santa.js parseSanta().g, shared), the ids this kart took (clock of the take), no take before this clock
@@ -274,6 +277,7 @@ export class KartSim {
     if (this.grounded || this.y < m.groundHeight(tp2) + 1.5) this._wall(tp2);
     this._trunks(tp2);
     this._rocks(tp2);
+    this._loose(tp2);
     this._arms(tp2, t);
 
     let hasG = m.hasGroundAt(tp2, t);
@@ -652,6 +656,34 @@ export class KartSim {
       this.x += mf.nx * mf.depth; this.z += mf.nz * mf.depth;
       tp.d += (mf.nx * tp.nx + mf.nz * tp.nz) * mf.depth;
       this._wallResponse(mf.nx, mf.nz);
+    }
+  }
+
+  /** JingleRally.Props.cs, as far as a predictor can: the logs and stones where the server last had them (rallyloose.js) are solid, and a kart
+   *  driven into one loses the speed into it by the mass ratio (the server also moves the prop; its next views show where). Presents and other
+   *  light props (under 0.6 kart units) fly off: the kart drives on, as it does on the server. */
+  _loose(tp) {
+    const lp = this.loose;
+    if (!lp || !lp.items.length) return;
+    const shape = this.body.shape;
+    for (let i = 0; i < lp.items.length; i++) {
+      const it = lp.items[i];
+      if (it.mass < LOOSE_LIGHT) continue;
+      const o = lp.solid(i);
+      if (this.y < o.y - 1 || this.y > o.y + o.height) continue;
+      const dx = this.x - o.x, dz = this.z - o.z, br = o.bound + shape.bound;
+      if (dx * dx + dz * dz >= br * br) continue;
+      const ob = bodyKinematic(o.hl + o.r, o.hw + o.r, o.x, o.z, o.psi, 0, 0, 0);
+      ob.r = o.r; ob.il = o.hl; ob.iw = o.hw; ob.bound = o.bound;
+      const mf = manifold(bodyKart(shape, 1, this.x, this.z, this.psi, 0, 0, 0), ob);
+      if (!mf) continue;
+      this.x += mf.nx * mf.depth; this.z += mf.nz * mf.depth;
+      tp.d += (mf.nx * tp.nx + mf.nz * tp.nz) * mf.depth;
+      const vn = this.vx * mf.nx + this.vz * mf.nz;
+      if (vn >= 0) continue;
+      const k = (1 + LOOSE_BOUNCE) * o.mass / (this.car.mass + o.mass);
+      this.vx -= mf.nx * vn * k; this.vz -= mf.nz * vn * k;
+      if (-vn > 2.5) this.events.push('bump');
     }
   }
 

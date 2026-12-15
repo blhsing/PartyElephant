@@ -205,6 +205,7 @@ public partial class RallyView : MgView
         bool night = tod == PartyElephant.Core.RallyTimeOfDay.Night;
         _scene = new RallyTrackScene(_model, night, N);
         _world.AddChild(_scene.Root);
+        LooseInit();                 // the loose props at their sim poses (RallyView.Loose.cs)
         _scene.UpdateLanguage();
         _atmos = new RallyAtmosphere(_scene, tod);
         _atmos.Attach(_world);
@@ -319,6 +320,7 @@ public partial class RallyView : MgView
             _cur = f;
             HlRecord(f);
             ItemsRecord(f);            // the items in play and the kart effects (RallyView.Items.cs)
+            LooseRecord(f);            // the loose props (RallyView.Loose.cs)
             _placeOwner.Clear();
             foreach (var k in _list) _placeOwner[k.Place] = k.Id;       // the standings before this frame
             foreach (var rk in f.K)
@@ -341,6 +343,7 @@ public partial class RallyView : MgView
     {
         HlOnEvent(e, f);
         ItemsOnEvent(e, f);
+        LooseOnEvent(e);
         var k = Find(e.P);
         var up = Vector3.Up;
         float v = e.V ?? 0;
@@ -482,6 +485,7 @@ public partial class RallyView : MgView
         _scene.ApplyBoxDown(BoxIb(f), Age, Fx);
         _scene.AnimateBoxes(Age);
         _scene.UpdateElements((float)(Clock.RenderTick / 60.0));
+        LooseDraw();
         UpdateLamps(f);
         var order = _list.OrderBy(k => k.Place).ToList();
 
