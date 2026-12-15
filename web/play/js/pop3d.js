@@ -22,7 +22,7 @@ import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, build
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
 import { PopDebris, PopDecals, DECAL_RING } from './popart.js';
 import { renderDpr, onResolutionChange } from './gpucaps.js';
-import { MAT, matCol, createPopScenery, createGroundPass, createBackdrop } from './popscenery.js';
+import { MAT, matCol, createPopScenery, createGroundPass, createBackdrop, plateCracksGeo, CRACK_ORIGIN } from './popscenery.js';
 
 // a surprise gift a kart drives through is gone in a blink and pops back when it respawns (the TV does the same)
 let kartsNow = [];
@@ -625,6 +625,8 @@ export function createPop3D(opts) {
   const groundPass = textured && !nosc.includes('ground') ? createGroundPass(gl, { size: level === 'high' ? 512 : 256, lite: level === 'low', rimRadius: model.rimRadius, log: slog }) : null;
   const backdrop = textured && !nosc.includes('band') ? createBackdrop(gl, { level, log: slog }) : null;
   meshes.kitProps = chunkGeo(gl, built.kit, POP_CELL);
+  // a shattered plate's crack network (PopIceShapes.Cracks), on every level
+  meshes.cracks = mk(plateCracksGeo(new Geo(), popOutline, PLATE_SEED));
   if (textured) {
     // the ice plates in the ground materials: a clear top with a frosted lip, and once shattered frosted all over
     const plate = (topPrm, rimPrm) => { const g = ipGeo(); for (let v = 0; v < g.count; v++) { const top = g.nrm[v * 3 + 1] > 0.99, centre = Math.hypot(g.pos[v * 3], g.pos[v * 3 + 2]) < 0.01; const c = matCol(top ? P.ice : hex('B9E6F7'), MAT.ice, top ? (centre ? topPrm : rimPrm) : 1); g.col.splice(v * 4, 4, ...c); } return mk(g); };
@@ -716,6 +718,11 @@ export function createPop3D(opts) {
           if (!vis(p.cx, p.y, p.cz, r + 1)) break;
           // the natural outline turned per plate as on the TV (plateYaw); shattered: frosted ice on solid ground, never a hole
           const yaw = plateYaw(p.cx, p.cz), rr = r + 0.3;
+          if (dyn.plateBroken[i]) {
+            // the cracks from their off-centre origin, turned with the plate (TV: PopElementsScene, fully spread)
+            const c = Math.cos(yaw), s = Math.sin(yaw), ox = CRACK_ORIGIN[0] * rr, oz = CRACK_ORIGIN[1] * rr;
+            drawAt(meshes.cracks, [p.cx + ox * c - oz * s, p.y + 0.075, p.cz + ox * s + oz * c], yaw, 0, [rr, 1, rr], NEUTRAL);
+          }
           if (groundPass && groundPass.ready) {
             const br = dyn.plateBroken[i];
             mTRS(model4, [p.cx, p.y + (br ? 0.02 : 0.12), p.cz], qAxis(0, 1, 0, -yaw), [rr, br ? 0.4 : 1, rr]);

@@ -62,8 +62,10 @@ if (game === 'rally') {
   const { createPop3D } = await import('/js/pop3d.js');
   const json = await (await fetch('/data/pop/snow-globe.json')).json();
   const { model, dyn } = makePopWorld(json, +q.get('players') || 12);
+  // ?broken=1: every ice plate shattered (the crack network)
+  if (q.has('broken')) dyn.plateBroken.fill(true);
   view = createPop3D({ model, dyn, avatarOf });
-  const train = model.elements.find((e) => e.data.kind === 'train');
+  const train = model.elements.find((e) => e.data.kind === 'train') || { data: { kind: 'train', values: {} } };
   const gy = (x, z) => { const g = model.groundAt(x, z, 30, dyn); return g.has ? g.y : 0; };
   const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   // look at the locomotive from inside the ring: T0 = a fixed element clock, the camera ~17 m from the engine

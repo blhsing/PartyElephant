@@ -36,6 +36,70 @@ export class DotNetRandom {
   next(max) { return Math.floor(this.sample() * max); }
 }
 
+// ---------------------------------------------------------------- a shattered ice plate's cracks (PopIceShapes.Cracks)
+/** The crack origin on a plate (unit radius, plate space): PopIceShapes.CrackOrigin. */
+export const CRACK_ORIGIN = [0.22, 0.12];
+/**
+ * PopIceShapes.Cracks ported: the crack network of a unit plate relative to CRACK_ORIGIN (x, z = plate x, y), clipped to the outline: dark
+ * fissures with pale frosted lips (flat quads, the fissure 4 mm above its lip). `outline(seed, a)` = popOutline. Same Random(31) sequence.
+ */
+export function plateCracksGeo(geo, outline, seed = 7.3, rngSeed = 31) {
+  const rnd = new DotNetRandom(rngSeed), TAU = Math.PI * 2;
+  const DARK = [0.0069, 0.0212, 0.0395, 1], PALE = [0.686, 0.833, 0.939, 1];       // #142838, #D8ECF8 in linear
+  const [ox, oy] = CRACK_ORIGIN;
+  const inside = (p) => Math.hypot(p[0], p[1]) < 0.95 * outline(seed, Math.atan2(p[0], -p[1]));
+  const quad = (pts, y, c) => {
+    const b = geo.count;
+    for (const p of pts) { geo.pos.push(p[0] - ox, y, p[1] - oy); geo.nrm.push(0, 1, 0); geo.col.push(...c); }
+    geo.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  };
+  const seg = (a, b, w0, w1) => {
+    let dx = b[0] - a[0], dy = b[1] - a[1]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const sx = -dy, sy = dx;
+    const at = (p, k) => [p[0] + sx * k, p[1] + sy * k];
+    quad([at(a, -w0 * 2), at(a, w0 * 2), at(b, w1 * 2), at(b, -w1 * 2)], 0, PALE);
+    quad([at(a, -w0), at(a, w0), at(b, w1), at(b, -w1)], 0.004, DARK);
+  };
+  const walk = (p, h, len, w, wander, depth) => {
+    const pts = [p];
+    let done = 0;
+    const step = 0.07;
+    while (done < len) {
+      const r1 = rnd.nextDouble(), kink = rnd.nextDouble() < 0.08 ? (rnd.nextDouble() - 0.5) * 1.1 : 0;
+      h += (r1 - 0.5) * wander + kink;
+      const q = [p[0] + Math.sin(h) * step, p[1] - Math.cos(h) * step];
+      if (!inside(q)) break;
+      const t0 = done / len, t1 = (done + step) / len;
+      seg(p, q, w * (1 - 0.75 * t0), w * (1 - 0.75 * t1));
+      p = q; done += step; pts.push(p);
+      if (depth < 2 && rnd.nextDouble() < (depth === 0 ? 0.16 : 0.08)) {
+        const side = rnd.nextDouble() < 0.5 ? -1 : 1;
+        const hh = h + side * (0.45 + 0.5 * rnd.nextDouble()), ll = (0.12 + 0.3 * rnd.nextDouble()) * (depth === 0 ? 1 : 0.6);
+        walk(p, hh, ll, w * 0.55 * (1 - 0.75 * t1), wander * 1.2, depth + 1);
+      }
+    }
+    return pts;
+  };
+  const n = 6, prim = [], h0 = rnd.nextDouble() * TAU;
+  for (let i = 0; i < n; i++) {
+    const h = h0 + TAU * i / n + (rnd.nextDouble() - 0.5) * 0.8, len = 0.8 + 0.9 * rnd.nextDouble(), w = 0.02 + 0.008 * rnd.nextDouble();
+    prim.push({ pts: walk(CRACK_ORIGIN.slice(), h, len, w, 0.3, 0), h });
+  }
+  for (let k = 0; k < 5; k++) {
+    const { pts, h } = prim[rnd.next(n)];
+    if (pts.length < 4) continue;
+    const p0 = pts[2 + rnd.next(Math.min(pts.length - 2, 8))];
+    const side = rnd.nextDouble() < 0.5 ? -1 : 1, hh = h + side * (1.3 + 0.4 * rnd.nextDouble()), len = 0.12 + 0.22 * rnd.nextDouble();
+    walk(p0, hh, len, 0.011, 0.6, 2);
+  }
+  for (let k = 0; k < 2; k++) {
+    const a = rnd.nextDouble() * TAU, sc = 0.85 * outline(seed, a), start = [Math.sin(a) * sc, -Math.cos(a) * sc];
+    const h = a + Math.PI + (rnd.nextDouble() - 0.5), len = 0.5 + 0.4 * rnd.nextDouble();
+    walk(start, h, len, 0.016, 0.7, 1);
+  }
+  return geo;
+}
+
 // ---------------------------------------------------------------- the TV's aliases (ModelRegistry.Aliases) and where each lands
 /** Pop names -> the fit of the TV (height: uniform scale to it; fit: [x, y, z] box, footprint centred; neither: the model's own size). */
 export const ALIAS_FIT = {
