@@ -91,10 +91,17 @@ public sealed class RallyLooseProps
     /// <summary>Friction factors of a kind along its long axis and across it: a log slides along its length but rolls across it.</summary>
     public static (float Along, float Across) KindFriction(RallyLooseKind k) => k switch
     {
-        RallyLooseKind.Log => (1f, 0.2f),
+        RallyLooseKind.Log => (1f, 0.3f),
         RallyLooseKind.Stones => (1.3f, 1.3f),
         _ => (0.9f, 0.9f),
     };
+
+    /// <summary>The shared body shape (<see cref="LooseBodies"/>) of a prop: its collider, mass, friction factors and bounce; a log rolls.</summary>
+    public static LooseShape ShapeOf(RallyLooseProp p)
+    {
+        var (along, across) = KindFriction(p.Kind);
+        return new LooseShape(p.HalfLength, p.HalfWidth, p.Radius, p.Height, p.Mass, along, across, Bounce(p.Kind), p.Kind == RallyLooseKind.Log);
+    }
 
     /// <summary>Restitution of a contact with a loose prop (a dull knock: logs and stones barely bounce).</summary>
     public static float Bounce(RallyLooseKind k) => k == RallyLooseKind.Present ? 0.25f : 0.12f;

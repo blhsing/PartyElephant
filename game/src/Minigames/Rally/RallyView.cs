@@ -503,6 +503,7 @@ public partial class RallyView : MgView
         TourUpdate();
         BoxShotsUpdate();
         SpotsUpdate(started);
+        LooseShotsUpdate(started);        // dev: --rally-propshots (RallyView.Loose.cs)
         DuskUpdate(dt);
         CarShotsUpdate(started);
         _atmos?.Update(_split && _cells.Count > 0 ? _cells[0].Cam.GlobalPosition : _cam.GlobalPosition, Age);

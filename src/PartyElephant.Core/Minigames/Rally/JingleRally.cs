@@ -430,6 +430,7 @@ public partial class JingleRally : SimBase, IKartGround
     protected override void OnTick(PlayerInput[] inputs)
     {
         _t = TickNo * Dt;
+        PropShowcase(inputs);          // dev only (RALLY_PROP_SHOW): a kart driven into the log for screenshots
         ItemsBeforeInput(inputs);
         for (int i = 0; i < N; i++) ReadInput(i, inputs[i]);
 

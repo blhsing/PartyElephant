@@ -260,9 +260,9 @@ public class RallyLoosePropTests(ITestOutputHelper output)
         Assert.Equal(6, f.Lp!.Length);
         Assert.Equal(p, f.Lp[0]);
         var q = g.LoosePose(p); var d = g.Loose.Items[p];
-        Assert.Equal(q.X - d.X, f.Lp[1] / 100f, 1);
-        Assert.Equal(q.Z - d.Z, f.Lp[2] / 100f, 1);
-        Assert.Equal(RallyTrackModel.Wrap(q.Yaw - d.Yaw), f.Lp[4] / 1000f, 2);
+        Assert.InRange(MathF.Abs(q.X - d.X - f.Lp[1] / 100f), 0f, 0.006f);
+        Assert.InRange(MathF.Abs(q.Z - d.Z - f.Lp[2] / 100f), 0f, 0.006f);
+        Assert.InRange(MathF.Abs(RallyTrackModel.Wrap(q.Yaw - d.Yaw) - f.Lp[4] / 1000f), 0f, 0.0006f);
         var v = (RallyView)g.PhoneView(100, false)!;
         Assert.Equal(f.Lp, v.Lp);
         string json = PartyElephant.Core.CoreJson.Serialize(f);

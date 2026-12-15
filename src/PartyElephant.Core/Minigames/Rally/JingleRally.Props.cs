@@ -16,23 +16,17 @@ public partial class JingleRally
     public const float PropBlockSeconds = 3f;
     /// <summary>Seconds after which any moved prop at rest is put back (its spot and where it lies clear of karts).</summary>
     public const float PropMaxAwaySeconds = 25f;
-    /// <summary>A prop below these (m/s, rad/s) for <see cref="PropSleepSeconds"/> sleeps.</summary>
-    public const float PropSleepSpeed = 0.2f, PropSleepSpin = 0.08f, PropSleepSeconds = 0.35f;
+    /// <summary>A prop below these (m/s, rad/s) for <see cref="PropSleepSeconds"/> sleeps (<see cref="LooseBodies"/>).</summary>
+    public const float PropSleepSpeed = LooseBodies.SleepSpeed, PropSleepSpin = LooseBodies.SleepSpin, PropSleepSeconds = LooseBodies.SleepSeconds;
 
     private RallyLooseProps _loose = RallyLooseProps.Empty;
     /// <summary>The loose props of this race (their spots; <see cref="LoosePose"/> says where each is now).</summary>
     public RallyLooseProps Loose => _loose;
 
-    private sealed class LBody
-    {
-        public float X, Z, Y, Psi, Vx, Vz, W, Roll, YOff;
-        public bool Awake, Moved, HasGround = true;
-        public int Calm, Rest, Seg = -1;
-        public RallyTrackModel M = null!;
-    }
-
-    private LBody[] _lb = [];
-    private readonly List<int> _awake = new();                 // ascending
+    /// <summary>The bodies (the shared <see cref="LooseBodies"/>: motion, friction, sleep, wire); each state's Tag is its road piece.</summary>
+    private LooseBodies _lbs = new([], []);
+    private LooseBodies.State[] _lb => _lbs.S;
+    private static RallyTrackModel PieceOf(LooseBodies.State b) => (RallyTrackModel)b.Tag!;
     private readonly List<(int A, int B)> _propCand = new();
     private readonly List<(int A, int B)> _allPairs = new();
     private int[] _slotOf = [], _propOfSlot = [];
@@ -44,17 +38,14 @@ public partial class JingleRally
         var o = Options;
         _loose = o.NoObstacles || o.NoLooseProps ? RallyLooseProps.Empty : RallyLooseProps.Of(_m);
         var items = _loose.Items;
-        _lb = new LBody[items.Length];
+        _lbs = new LooseBodies(items.Select(RallyLooseProps.ShapeOf).ToArray(), items.Select(d => (d.X, d.Y, d.Z, d.Psi)).ToArray(), RallyLooseProps.Reach);
         for (int p = 0; p < items.Length; p++)
         {
-            var d = items[p];
-            var b = new LBody { X = d.X, Z = d.Z, Y = d.Y, Psi = d.Psi, M = d.Piece >= 0 && d.Piece < _pieces.Length ? _pieces[d.Piece] : _m };
+            var d = items[p]; var b = _lb[p];
+            b.Tag = d.Piece >= 0 && d.Piece < _pieces.Length ? _pieces[d.Piece] : _m;
             float g = PropGround(b);
             b.YOff = float.IsNaN(g) ? 0f : d.Y - g;
-            b.HasGround = !float.IsNaN(g);
-            _lb[p] = b;
         }
-        _awake.Clear();
         _slotOf = new int[items.Length];
         Array.Fill(_slotOf, -1);
         _propOfSlot = new int[items.Length];
@@ -88,74 +79,36 @@ public partial class JingleRally
         b.Moved = true; b.Rest = 0;
     }
 
-    private float PropGround(LBody b)
+    private float PropGround(LooseBodies.State b)
     {
-        var tp = b.M.Project(b.X, b.Z, b.Seg, b.Y);
+        var m = PieceOf(b);
+        var tp = m.Project(b.X, b.Z, b.Seg, b.Y);
         b.Seg = tp.Seg;
-        if (!b.M.HasGroundAt(tp, _t)) return float.NaN;
-        return b.M.GroundHeight(tp);
+        if (!m.HasGroundAt(tp, _t)) return float.NaN;
+        return m.GroundHeight(tp);
     }
 
-    private void Wake(int p)
+    /// <summary>The ground under a prop for <see cref="LooseBodies.Step"/>: its road piece's ground and the friction share of the surface there.</summary>
+    private bool PropGroundFn(int p, LooseBodies.State b, out float gy, out float friction)
     {
-        var b = _lb[p];
-        b.Calm = 0; b.Rest = 0; b.Moved = true;
-        if (b.Awake) return;
-        b.Awake = true;
-        int at = _awake.BinarySearch(p);
-        if (at < 0) _awake.Insert(~at, p);
+        var m = PieceOf(b);
+        var tp = m.Project(b.X, b.Z, b.Seg, b.Y);
+        b.Seg = tp.Seg;
+        gy = 0f; friction = 0f;
+        if (!m.HasGroundAt(tp, _t)) return false;
+        gy = m.GroundHeight(tp);
+        friction = RallyLooseProps.GroundFriction(m.SurfaceAt(tp));
+        return true;
     }
 
-    private void Sleep(int p)
-    {
-        var b = _lb[p];
-        b.Awake = false; b.Vx = b.Vz = b.W = 0f; b.Calm = 0;
-        int at = _awake.BinarySearch(p);
-        if (at >= 0) _awake.RemoveAt(at);
-    }
+    private void Wake(int p) => _lbs.Wake(p);
+    private KartContact.Body PropBody(int p) => _lbs.Body(p);
 
-    private static float Toward0(float v, float d) => MathF.Abs(v) <= d ? 0f : v - MathF.Sign(v) * d;
-
-    private KartContact.Body PropBody(int p)
-    {
-        var d = _loose.Items[p]; var b = _lb[p];
-        float l = 2f * (d.HalfLength + d.Radius), w = 2f * (d.HalfWidth + d.Radius);
-        return new KartContact.Body
-        {
-            X = b.X, Z = b.Z, Vx = b.Vx, Vz = b.Vz, W = b.W, Fx = MathF.Sin(b.Psi), Fz = -MathF.Cos(b.Psi),
-            InvM = 1f / d.Mass, InvI = 12f / (d.Mass * (l * l + w * w)), R = d.Radius, Il = d.HalfLength, Iw = d.HalfWidth, Bound = d.Bound,
-            E = RallyLooseProps.Bounce(d.Kind),
-        };
-    }
-
-    /// <summary>One substep of the awake props: move, ground friction (a log rolls across its length, slides along it), the ground under them,
-    /// sleep. A prop with no ground under it (pushed off an edge) goes straight back to its spot.</summary>
+    /// <summary>One substep of the awake props (<see cref="LooseBodies.Step"/>): move, ground friction (a log rolls across its length, slides along
+    /// it), the ground under them, sleep. A prop with no ground under it (pushed off an edge) goes straight back to its spot.</summary>
     private void PropsStep(float dt)
     {
-        if (_awake.Count == 0) return;
-        for (int n = _awake.Count - 1; n >= 0; n--)
-        {
-            int p = _awake[n];
-            var b = _lb[p]; var d = _loose.Items[p];
-            b.X += b.Vx * dt; b.Z += b.Vz * dt; b.Psi = RallyTrackModel.Wrap(b.Psi + b.W * dt);
-            var tp = b.M.Project(b.X, b.Z, b.Seg, b.Y);
-            b.Seg = tp.Seg;
-            if (!b.M.HasGroundAt(tp, _t)) { PropHome(p); continue; }
-            b.Y = b.M.GroundHeight(tp) + b.YOff;
-            float mu = RallyLooseProps.GroundFriction(b.M.SurfaceAt(tp)) * Gravity * dt;
-            var (fa, fc) = RallyLooseProps.KindFriction(d.Kind);
-            float ax = MathF.Sin(b.Psi), az = -MathF.Cos(b.Psi), rx = -az, rz = ax;
-            float va = b.Vx * ax + b.Vz * az, vc = b.Vx * rx + b.Vz * rz;
-            if (d.Kind == RallyLooseKind.Log) b.Roll = RallyTrackModel.Wrap(b.Roll + vc * dt / MathF.Max(0.1f, d.Radius));
-            va = Toward0(va, mu * fa); vc = Toward0(vc, mu * fc);
-            b.Vx = ax * va + rx * vc; b.Vz = az * va + rz * vc;
-            b.W = Toward0(b.W, mu * fa * 1.5f / MathF.Max(0.3f, d.HalfLength + d.Radius));
-            if (b.Vx * b.Vx + b.Vz * b.Vz < PropSleepSpeed * PropSleepSpeed && MathF.Abs(b.W) < PropSleepSpin)
-            {
-                if (++b.Calm >= (int)(PropSleepSeconds * Hz * 2)) Sleep(p);
-            }
-            else b.Calm = 0;
-        }
+        if (_lbs.Awake.Count > 0) _lbs.Step(dt, Gravity, PropGroundFn, PropHome);
     }
 
     /// <summary>The kart and prop pairs of this substep (after the kart pairs in <see cref="Collide"/>): every racing kart against the props
@@ -181,7 +134,7 @@ public partial class JingleRally
                 _propCand.Add((i, Slot(p)));
             }
         }
-        foreach (int p in _awake)
+        foreach (int p in _lbs.Awake)
         {
             var b = _lb[p]; var d = items[p];
             foreach (int q in _loose.Near(b.X, b.Z))
@@ -212,12 +165,7 @@ public partial class JingleRally
         {
             int p = _propOfSlot[s];
             _slotOf[p] = -1;
-            ref var o = ref cb[N + s];
-            var b = _lb[p];
-            if (o.X == b.X && o.Z == b.Z && o.Vx == b.Vx && o.Vz == b.Vz && o.W == b.W) continue;
-            b.X = o.X; b.Z = o.Z; b.Vx = o.Vx; b.Vz = o.Vz; b.W = o.W;
-            Wake(p);
-            PropFixed(p);
+            if (_lbs.Take(p, cb[N + s])) PropFixed(p);
         }
         _slots = 0;
     }
@@ -237,22 +185,15 @@ public partial class JingleRally
                 ref readonly var o = ref _obs.Items[n];
                 if (b.Y + d.Height < o.Y - RallyObstacles.BelowReach || b.Y > o.Top) continue;
                 var ob = KartContact.Body.Circle(o.R, 1f, o.X, o.Z, 0f, 0f);
-                if (KartContact.Manifold(me, ob, out float nx, out float nz, out float depth, out _, out _)) { PushOut(b, nx, nz, depth); me = PropBody(p); }
+                if (KartContact.Manifold(me, ob, out float nx, out float nz, out float depth, out _, out _)) { _lbs.PushOut(p, nx, nz, depth); me = PropBody(p); }
             }
             foreach (int n in _rock.Near(lx, lz))
             {
                 ref readonly var o = ref _rock.Items[n];
                 if (b.Y + d.Height < o.Y0 - RallyTunnelRock.BelowReach || b.Y > o.Top) continue;
-                if (KartContact.Manifold(me, RallyTunnelRock.Body(o), out float nx, out float nz, out float depth, out _, out _)) { PushOut(b, nx, nz, depth); me = PropBody(p); }
+                if (KartContact.Manifold(me, RallyTunnelRock.Body(o), out float nx, out float nz, out float depth, out _, out _)) { _lbs.PushOut(p, nx, nz, depth); me = PropBody(p); }
             }
         }
-    }
-
-    private static void PushOut(LBody b, float nx, float nz, float depth)
-    {
-        b.X += nx * depth; b.Z += nz * depth;
-        float vn = b.Vx * nx + b.Vz * nz;
-        if (vn < 0f) { b.Vx -= nx * vn * 1.2f; b.Vz -= nz * vn * 1.2f; b.W *= 0.7f; }
     }
 
     /// <summary>A kart against a prop in the solver: the haptics and the event (the solver already moved both by their masses).</summary>
@@ -291,8 +232,8 @@ public partial class JingleRally
             if (!b.Moved || b.Awake) continue;
             var d = items[p];
             b.Rest++;
-            float hx = b.X - d.X, hz = b.Z - d.Z, dpsi = RallyTrackModel.Wrap(b.Psi - d.Psi);
-            if (hx * hx + hz * hz < 0.05f * 0.05f && MathF.Abs(dpsi) < 0.02f) { PropHome(p); continue; }
+            float hx = b.X - d.X, hz = b.Z - d.Z;
+            if (_lbs.NearHome(p)) { PropHome(p); continue; }
             if (b.Rest < (int)(PropBlockSeconds * Hz)) continue;
             bool strayed = hx * hx + hz * hz > RallyLooseProps.Reach * RallyLooseProps.Reach;
             bool block = PropOnRoad(p);
@@ -333,13 +274,7 @@ public partial class JingleRally
     }
 
     /// <summary>Puts a prop back on its spot, at rest.</summary>
-    private void PropHome(int p)
-    {
-        var b = _lb[p]; var d = _loose.Items[p];
-        if (b.Awake) Sleep(p);
-        b.X = d.X; b.Z = d.Z; b.Y = d.Y; b.Psi = d.Psi; b.Roll = 0f; b.Vx = b.Vz = b.W = 0f;
-        b.Moved = false; b.Rest = 0; b.Calm = 0; b.Seg = -1;
-    }
+    private void PropHome(int p) => _lbs.Home(p);
 
     /// <summary>The critters shove the props in their way, by their masses (<see cref="PropCritterMass"/>). The critters themselves keep to their paths
     /// for now (their side of the contact is dropped); see <see cref="PropsTouchBody"/>.</summary>
@@ -368,27 +303,8 @@ public partial class JingleRally
     /// unpushable). Touched props wake up; <paramref name="body"/> comes back with its own push, position and velocity. Returns the number of props
     /// touched. Call it once per tick (or substep) per body, after the bodies moved.
     /// </summary>
-    internal int PropsTouchBody(ref KartContact.Body body, float y, float bottom, float top)
-    {
-        if (_lb.Length == 0) return 0;
-        var items = _loose.Items;
-        int touched = 0;
-        foreach (int p in _loose.Near(body.X, body.Z))
-        {
-            var d = items[p]; var b = _lb[p];
-            if (bottom >= d.Height || top <= 0f) continue;
-            if (!float.IsNaN(y) && MathF.Abs(y - b.Y) > 1.5f) continue;
-            float dx = b.X - body.X, dz = b.Z - body.Z, br = d.Bound + body.Bound;
-            if (dx * dx + dz * dz >= br * br) continue;
-            var pb = PropBody(p);
-            if (!KartContact.ResolvePair(ref pb, ref body, out _)) continue;
-            b.X = pb.X; b.Z = pb.Z; b.Vx = pb.Vx; b.Vz = pb.Vz; b.W = pb.W;
-            Wake(p);
-            PropFixed(p);
-            touched++;
-        }
-        return touched;
-    }
+    internal int PropsTouchBody(ref KartContact.Body body, float y, float bottom, float top) =>
+        _lb.Length == 0 ? 0 : _lbs.Touch(ref body, y, bottom, top, PropFixed);
 
     /// <summary>A thrown item (snowball, curling stone...) against the props: true when it hit one, which takes the item's momentum by the masses.</summary>
     private bool ItemHitsProp(Proj pj)
@@ -420,23 +336,52 @@ public partial class JingleRally
 
     /// <summary>The moved props on the wire (<see cref="RallyFrame.Lp"/>): six integers each, [index, dx cm, dz cm, dy cm, art yaw change mrad, roll
     /// crad], the change of the collider centre and of the art's yaw from the spot; null when every prop is on its spot.</summary>
-    private int[]? LooseWire()
+    private int[]? LooseWire() => _lbs.Wire();
+
+    // ---------------- dev: the shove showcase ----------------
+
+    /// <summary>Dev only (screenshots: the TV's <c>--rally-propshots</c>): environment variable <c>RALLY_PROP_SHOW</c> = seconds into a race at which the
+    /// lightest kart is put on the road at 7 m/s 4.5 m from the first log's free half (the half away from the hill its other end lies against), facing
+    /// it, and driven into it for 0.4 s, steering at it against the Sugar lane's conveyor, then coasts (four seconds in all). Unset (every real game): nothing.</summary>
+    private static readonly float PropShowAt = float.TryParse(Environment.GetEnvironmentVariable("RALLY_PROP_SHOW"), System.Globalization.NumberStyles.Float,
+        System.Globalization.CultureInfo.InvariantCulture, out float ps) ? ps : -1f;
+    private int _showKart = -1, _showUntil;
+    private float _showAx, _showAz;
+
+    private void PropShowcase(PlayerInput[] inputs)
     {
-        List<int>? w = null;
-        var items = _loose.Items;
-        for (int p = 0; p < _lb.Length; p++)
+        if (PropShowAt < 0f || Practice || _lb.Length == 0) return;
+        if (TickNo == (int)(PropShowAt * Hz))
         {
-            var b = _lb[p];
-            if (!b.Moved) continue;
-            var d = items[p];
-            (w ??= new()).Add(p);
-            w.Add((int)MathF.Round((b.X - d.X) * 100f));
-            w.Add((int)MathF.Round((b.Z - d.Z) * 100f));
-            w.Add((int)MathF.Round((b.Y - d.Y) * 100f));
-            w.Add((int)MathF.Round(-RallyTrackModel.Wrap(b.Psi - d.Psi) * 1000f));
-            w.Add((int)MathF.Round(b.Roll * 100f));
+            int p = Array.FindIndex(_loose.Items, x => x.Kind == RallyLooseKind.Log);
+            if (p < 0) return;
+            var d = _loose.Items[p];
+            var m = _pieces[Math.Max(0, d.Piece)];
+            float ax = MathF.Sin(d.Psi), az = -MathF.Cos(d.Psi);
+            var tc = m.Project(d.X, d.Z, -1, d.Y);
+            float rx = -tc.Nx * MathF.Sign(tc.D), rz = -tc.Nz * MathF.Sign(tc.D);            // towards the road
+            _showAx = d.X - ax * 0.9f; _showAz = d.Z - az * 0.9f;                              // the free half
+            float sx = _showAx + rx * 4.5f, sz = _showAz + rz * 4.5f;
+            var tp = m.Project(sx, sz, -1, d.Y);
+            float sd = tp.D;
+            var pl = m.PositionAt(tp.S, sd);
+            _showAx -= rx * 3f; _showAz -= rz * 3f;                                             // aim through it: on into the verge
+            float want = MathF.Atan2(_showAx - pl.X, -(_showAz - pl.Z)), road = MathF.Atan2(pl.Tx, -pl.Tz);
+            int i = 0;                                                                         // the lightest car (the same shove every run)
+            for (int j = 1; j < N; j++) if (_k[j].Car.Weight_ < _k[i].Car.Weight_) i = j;
+            if (m.Parent is null) DebugPlace(P[i].PlayerId, m.RelToStart(tp.S), sd, 7f, RallyTrackModel.Wrap(want - road));
+            else DebugPlaceOnRoute(P[i].PlayerId, m.RouteId, tp.S, sd, 7f, RallyTrackModel.Wrap(want - road));
+            _showKart = i; _showUntil = TickNo + 4 * Hz;
         }
-        return w?.ToArray();
+        if (_showKart >= 0 && TickNo < _showUntil)
+        {
+            var k = _k[_showKart];
+            float err = RallyTrackModel.Wrap(MathF.Atan2(_showAx - k.X, -(_showAz - k.Z)) - k.Psi);
+            float dx = _showAx - k.X, dz = _showAz - k.Z;
+            if (dx * dx + dz * dz < 9f) err *= 0.3f;        // at the log: on, pushing
+            bool gas = TickNo < _showUntil - 4 * Hz + 24;          // 0.4 s of gas (it shoves the log), then it coasts
+            inputs[_showKart] = new PlayerInput(Math.Clamp(err * 2f, -1f, 1f), 0f, gas ? Buttons.A : Buttons.None, 0f, 0f, 0f, inputs[_showKart].Seq);
+        }
     }
 
     // ---------------- bots ----------------
