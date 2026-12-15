@@ -882,9 +882,10 @@ public partial class RallyView : MgView
         bool cutBefore = cut;
         var (eye, lookOut) = Continuity(hlNow, ref cut, dt, _cPos, _cLook);
         if (cut && !cutBefore) { _cPos = eye = pos; _cLook = lookOut = look; _cFov = fov; }       // a jump too big to glide became a cut: the lens takes its new place at once
+        if (!_split && !cut && _scene.MassFloor(eye, 0.3f) > eye.Y) { CamCut(ref cut, "glide-through-hill"); _cPos = eye = pos; _cLook = lookOut = look; _cFov = fov; }       // a glide whose path runs through a tunnel hill is a cut instead (RallyView.Sight.cs)
         LimitPan(hlNow, cut, dt, eye, ref lookOut);
         if (!_split) { float dip = LandingDip(hlNow, cut, dt); eye.Y += dip; lookOut.Y += dip * 0.6f; }       // the landing thump
-        if (!_split) eye.Y = Math.Max(eye.Y, Math.Max(RoadFloor(eye, 0.7f), _scene.Terrain.Height(eye.X, eye.Z) + 0.7f));       // the glide and the dip never take the lens under the surface
+        if (!_split) eye.Y = Math.Max(eye.Y, Math.Max(Math.Max(RoadFloor(eye, 0.7f), _scene.MassFloor(eye, 0.7f)), _scene.Terrain.Height(eye.X, eye.Z) + 0.7f));       // the glide and the dip never take the lens under the surface
         _cEye = eye; _cAim = lookOut;
         var shake = ShakeOffset((eye - lookOut).Length(), _cFov);
         if (!OldCam) { shake *= 0.2f; if (shake.Length() > 0.03f) shake = shake.Normalized() * 0.03f; }       // a few centimetres at most
