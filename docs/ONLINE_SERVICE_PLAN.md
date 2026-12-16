@@ -122,6 +122,35 @@ about each player's record. The user (employee 902216, ben_hsing@tmcnet.com.tw) 
   and the DirectoryLookup clients.
 - **Azure:** permission to redeploy `/PartyElephant` with the tunnel front built in (the relay and laptop rooms keep working).
 
+## Deploy (aiservices, set up 2026-12-16)
+- **Service:** Windows service `PartyElephantOnline` (virtual account `NT SERVICE\PartyElephantOnline`, automatic, restart on failure after 5 s, 5 s,
+  30 s). Self-contained `win-x64` build in `D:\PartyElephantOnline\app\PartyElephant.Online.exe`.
+  - **Environment** (service registry key): `ASPNETCORE_URLS=http://127.0.0.1:18130`, `PE_ONLINE_DATA=C:\ProgramData\AIServices\PartyElephantOnline`,
+    `DOTNET_ENVIRONMENT=Production`. The app uses path base `/PartyElephant` and must answer `GET /PartyElephant/api/health` (the installer's check).
+  - **Data:** `C:\ProgramData\AIServices\PartyElephantOnline\` (Administrators and SYSTEM full control, the service may modify: SQLite, `logs\`).
+  - **Secrets:** `secrets.json` there, readable only by Administrators, SYSTEM and the service; the app loads it as configuration. Sections and
+    their credential inventory rows (room b `D:\source\credentials\README.md`):
+    - `Directory:Key`: "aiservices directory lookup key (partyelephant)" (DirectoryLookup `http://127.0.0.1:18700`, a `/verify` client);
+    - `Tts:Key`: "Qwen3-TTS speech service key (PartyElephant)" (aiml03 `http://172.16.6.62:8190/v1/audio/speech` only; `/speak` takes the
+      service's own `PE_KEY`, which is not given to the online service);
+    - `Internet:Key`: "PartyElephant prod internet tunnel key";
+    - `Host:Key`: "PartyElephant online host key";
+    - `Cookie:Key`: "PartyElephant online cookie key".
+    - Other sections already in the file (`Writer:*`) are kept on reinstall.
+- **Port 18130:** loopback only, so no firewall rule. It was free, outside every Kubernetes NodePort (the NodePort range 5514–32767 covers it, so
+  it is listed with the host ports in AIServicesPortal `docs/ARCHITECTURE.md`).
+- **Intranet entry:** IIS application `Default Web Site/PartyElephant` (pool `PartyElephant-front`, `D:\iis\wwwroot\PartyElephant`), the
+  AppFront proxy as an `AnonymousApp` with the WebSocket bridge, to `http://127.0.0.1:18130/PartyElephant/`. Entry `PartyElephant` in
+  AIServicesPortal `deploy\app-front\Install-AppFront.ps1` (production only). Not listed in the aiservices portal.
+- **Install** (from this laptop; publishing needs the .NET 10 SDK here, and the inventory and the route to aiservices are on room b, reached
+  through the git-ignored `.local\roomb.ps1`):
+  - `deploy\online\Install-Online.ps1`: publishes `src/PartyElephant.Online`, copies it, (re)registers the service, writes `secrets.json`,
+    starts it and checks health. `-Placeholder` installs `deploy/online/placeholder` (health plus a WebSocket echo at `online/ws`, under the
+    same exe name); `-Package <zip>` installs a prebuilt publish; `-Uninstall [-RemoveData]` removes it.
+  - `deploy\online\Install-OnlineFront.ps1 [-EchoTest]`: runs AIServicesPortal's `Install-AppFront.ps1 -App PartyElephant -Environment
+    production` on room b, then checks `http://aiservices/PartyElephant/api/health` (and the echo) from there. `-CheckOnly` only checks.
+- **Change log** with an undo for every step on aiservices and aiml03: `C:\Users\blhsi\AppData\Local\AshenAbyssTools\voice_pe\aiservices_changes.md`.
+
 ## Verification
 - **Core tests:** a disconnect mid-round means removal with no pause; a rejoin is Late until the next round; a timed podium and reset follow each rotation;
   graphics and settings holds still work; departed players are pruned.
