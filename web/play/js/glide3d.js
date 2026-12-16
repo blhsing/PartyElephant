@@ -824,12 +824,20 @@ export async function createGlide3D(opts = {}) {
   }
 
   const drawnAt = new Map();
+  let ownHook = null;   // { own(now, streamMe) -> {x, y, rl, pt, s} | null, clock(now) -> server tick | null } (setOwn)
   function frame(now, dt) {
     if (!W) resize();
     counters.draws = 0;
-    scene = stream.sample(now);
+    // own-avatar prediction (glidescreen.js): the swarms on the predicted glider's clock, the own glider where the phone flies it
+    const ownT = ownHook && ownHook.clock ? ownHook.clock(now) : null;
+    scene = stream.sample(now, ownT);
     const t = (now / 1000) % 600;
     if (!scene) { clearOnly(); return; }
+    if (ownHook) {
+      const gi = scene.gliders.findIndex((g) => g.me);
+      const o = ownHook.own(now, gi >= 0 ? scene.gliders[gi] : null);
+      if (o && gi >= 0) scene.gliders[gi] = { ...scene.gliders[gi], ...o };
+    }
     dbg.renderT = scene.t; dbg.swarms = scene.swarms.length; dbg.gliders = scene.gliders.length;
     // view-side glider state (knock-outs, wobble, trails)
     for (const g of scene.gliders) {
@@ -1208,6 +1216,9 @@ export async function createGlide3D(opts = {}) {
     get level() { return level; },
     feed(m) { const s = stream.feed(m, performance.now()); if (s && s.ro) for (const r2 of s.ro) { const g = gl3.get(r2.id); if (g) g.name = ''; } return !!s; },
     resetStream() { stream.reset(); gl3.clear(); seenPatterns.clear(); seenSwarms.clear(); bannerQ.length = 0; banner = null; winner = null; livesShown = -1; },
+    /** Own-avatar prediction hook (glidescreen.js): own(now, streamMe) returns the own glider's fields to draw instead of the stream's
+     *  (null: the stream's); clock(now) the server tick the swarms are drawn at (null: the stream's playback point). */
+    setOwn(hook) { ownHook = hook || null; },
     /** practice: respawns instead of "out"; fb: the server's cue state ('won' shows the win line). */
     setState(st = {}) {
       if (st.practice != null) practice = !!st.practice;

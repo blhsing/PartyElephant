@@ -56,8 +56,13 @@ public readonly record struct GlideMove(string P, float Ph, float W, float A, fl
 /// <param name="Ev">Recent events of the whole flock (each stays 20 ticks, as in the TV frame), null when none.</param>
 /// <param name="Ro">Roster (full views only): the participants in the order of <paramref name="G"/>.</param>
 /// <param name="R0">Starting tunnel radius (cm), full views only.</param>
+/// <param name="Ak">Own-avatar prediction (PROTOCOL "Own-avatar prediction"; null for a spectator): the <c>seq</c> of this player's
+/// <c>in</c> packet that tick <paramref name="Tk"/> ran on (0 = none yet).</param>
+/// <param name="An">How many ticks in a row, up to and including <paramref name="Tk"/>, the sim ran on that packet.</param>
+/// <param name="Mv">This player's glider velocity at <paramref name="Tk"/>: [vx, vy] in cm/s (exact; roll / pitch in
+/// <paramref name="G"/> are rounded).</param>
 public sealed record GlidePhoneView(int Tk, int Me, int R, int V, int Dz, int[] G, GlideViewSwarm[] Sw, int[] Cam, int Al,
-    FrameEvent[]? Ev, GlideViewPlayer[]? Ro = null, int? R0 = null);
+    FrameEvent[]? Ev, GlideViewPlayer[]? Ro = null, int? R0 = null, int? Ak = null, int? An = null, int[]? Mv = null);
 
 /// <summary>A swarm in the phone view: as <see cref="GlideSwarm"/> with integers (cm, centiseconds). <paramref name="G"/> /
 /// <paramref name="B"/> are flat [x, y, r, ...]; <paramref name="M"/>, <paramref name="G0"/>, <paramref name="B0"/> only for
@@ -108,6 +113,9 @@ public sealed class GlideAcademy : SimBase
     public bool Invincible { get; set; }
 
     public IReadOnlyList<GlideSwarmLog> SwarmLog => _log;
+
+    /// <summary>Dev/test only: a glider's exact position and velocity (the phone's prediction parity test).</summary>
+    public (Vector2 Pos, Vector2 Vel) DebugGlider(int playerId) { int i = Index[playerId]; return (_pos[i], _vel[i]); }
 
     private enum St { Fly, Fall, Out }
 
@@ -660,6 +668,7 @@ public sealed class GlideAcademy : SimBase
     private int[] _viewCam = [];
     private int _viewAl;
     private FrameEvent[]? _viewEv;
+    private int[] _viewAk = [], _viewAn = [], _viewMv = [];   // per player: applied input seq / run, velocity (cm/s) at _viewTick
 
     private static int Cm(float v) => (int)MathF.Round(v * 100f);
     private static int[] CmFlat(IReadOnlyList<Vector3> l)
@@ -678,8 +687,11 @@ public sealed class GlideAcademy : SimBase
         var g = new int[N * 8];
         int alive = 0;
         Vector2 c = Vector2.Zero;
+        if (_viewAk.Length != N) { _viewAk = new int[N]; _viewAn = new int[N]; _viewMv = new int[N * 2]; }
         for (int i = 0; i < N; i++)
         {
+            _viewAk[i] = AppliedSeq(i); _viewAn[i] = AppliedRun(i);
+            _viewMv[i * 2] = Cm(_vel[i].X); _viewMv[i * 2 + 1] = Cm(_vel[i].Y);
             int s = _st[i] == St.Fall ? 2 : Gone[i] || _st[i] == St.Out ? 3 : _invuln[i] > 0 ? 1 : 0;
             float roll = Math.Clamp(_vel[i].X / LatSpeed, -1, 1) * 0.7f, pitch = Math.Clamp(_vel[i].Y / LatSpeed, -1, 1) * 0.5f;
             int o = i * 8;
@@ -718,10 +730,11 @@ public sealed class GlideAcademy : SimBase
     {
         if (N == 0 || !(PhoneViews ?? PhoneViewEnabled)) return null;
         RefreshView();
-        int me = Index.ContainsKey(playerId) ? playerId : -1;
+        int me = Index.TryGetValue(playerId, out int mi) ? playerId : -1;
         GlideViewPlayer[]? ro = full ? P.Select(p => new GlideViewPlayer(p.PlayerId, p.Slot, p.Name, p.AvatarId, p.IsBot)).ToArray() : null;
         return new GlidePhoneView(_viewTick, me, _viewR, _viewV, _viewDz, _viewG, _viewSw, _viewCam,
-            _viewAl, _viewEv, ro, full ? Cm(_r0) : null);
+            _viewAl, _viewEv, ro, full ? Cm(_r0) : null,
+            me >= 0 ? _viewAk[mi] : null, me >= 0 ? _viewAn[mi] : null, me >= 0 ? [_viewMv[mi * 2], _viewMv[mi * 2 + 1]] : null);
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)

@@ -52,7 +52,7 @@ public abstract class SimBase : IMinigame
     private List<Placement> _results = new();
     private readonly List<FrameEvent> _events = new();
     private Buttons[] _prevButtons = [];
-    private int[] _lastSeq = [];
+    private int[] _lastSeq = [], _seqRun = [];
     private int[] _hapticTick = [];
     private string?[] _hapticName = [];
     private float[] _hapticStrength = [];
@@ -78,6 +78,7 @@ public abstract class SimBase : IMinigame
         VibrateTick = Enumerable.Repeat(int.MinValue / 2, N).ToArray();
         _prevButtons = new Buttons[N];
         _lastSeq = Enumerable.Repeat(int.MinValue, N).ToArray();
+        _seqRun = new int[N];
         _hapticTick = Enumerable.Repeat(-1, N).ToArray();
         _hapticName = new string?[N];
         _hapticStrength = new float[N];
@@ -96,9 +97,20 @@ public abstract class SimBase : IMinigame
         for (int i = 0; i < N; i++)
         {
             _prevButtons[i] = inp[i].Buttons;
+            _seqRun[i] = inp[i].Seq == _lastSeq[i] ? _seqRun[i] + 1 : 1;
             _lastSeq[i] = inp[i].Seq;
         }
     }
+
+    /// <summary>
+    /// Client-side prediction (PROTOCOL "Own-avatar prediction"): the <see cref="PlayerInput.Seq"/> of the input this player's last
+    /// tick ran on, and on how many ticks in a row it has run (1 = it arrived for that tick). A phone that remembers which input it
+    /// sent on which of its own ticks finds the tick the server's sample was taken at, and replays the inputs sent after it.
+    /// 0 / 0 before the first tick.
+    /// </summary>
+    protected int AppliedSeq(int i) => _lastSeq[i] == int.MinValue ? 0 : _lastSeq[i];
+    /// <inheritdoc cref="AppliedSeq"/>
+    protected int AppliedRun(int i) => _lastSeq[i] == int.MinValue ? 0 : Math.Min(_seqRun[i], 9999);
 
     public void Eliminate(int playerId)
     {
