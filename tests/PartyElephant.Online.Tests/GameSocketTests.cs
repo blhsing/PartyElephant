@@ -31,7 +31,7 @@ public class GameSocketTests
         // the rotation starts by itself with one human; Easy filler bots fill up to the minimum
         var started = await phone.WaitForAsync(m => S(m, "t") == "state" && S(m, "phase") != "lobby"
             && m.GetProperty("players").GetArrayLength() >= 4);
-        Assert.NotNull(started.GetProperty("perpetual").GetProperty("rotation").GetInt32());
+        Assert.True(started.GetProperty("perpetual").GetProperty("rotation").GetInt32() >= 1);
         Assert.True(await server.Host.Query(s => s.Player(pid) is { Connected: true, Late: false } && s.State.Participants.Contains(pid)));
 
         // play: input and ready are taken
@@ -94,6 +94,7 @@ public class GameSocketTests
         Assert.Contains("sizzle", hello.GetProperty("minigames").EnumerateArray().Select(e => e.GetString()));
         var session = await tv.WaitForAsync(m => S(m, "t") == "tv" && S(m, "kind") == "session");
         Assert.Equal("", session.GetProperty("view").GetProperty("settings").GetProperty("hotspotPassword").GetString());
+        await tv.WaitForAsync(m => S(m, "t") == "tv" && S(m, "kind") == "standings", 10000);
 
         var (_, token) = await server.SignInAsync("902216");
         var phone = await WsClient.ConnectAsync(server.WsUri("?auth=" + Uri.EscapeDataString(token)));
@@ -105,7 +106,6 @@ public class GameSocketTests
         Assert.True(views.GetProperty("views").GetArrayLength() >= 3);
         Assert.Equal(JsonValueKind.Number, views.GetProperty("cam").GetProperty("focus").ValueKind);
         await tv.WaitForAsync(m => S(m, "t") == "tv" && S(m, "kind") == "frame", 10000);
-        await tv.WaitForAsync(m => S(m, "t") == "tv" && S(m, "kind") == "standings", 10000);
 
         // the phone switches to watching, then back to playing
         await phone.SendAsync(new { t = "watch", on = true });

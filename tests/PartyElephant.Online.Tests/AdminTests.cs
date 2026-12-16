@@ -45,13 +45,13 @@ public class AdminTests
         var s = await admin.GetFromJsonAsync<JsonElement>("api/online/admin/settings");
         Assert.Equal(12, s.GetProperty("minPlayers").GetInt32());
         Assert.Equal(600, s.GetProperty("podiumSeconds").GetDouble());      // clamped
-        Assert.Equal(["rally"], s.GetProperty("minigames").EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Equal(["rally"], s.GetProperty("minigames").EnumerateArray().Select(e => e.GetString()!).ToArray());
         Assert.True(s.GetProperty("writerEnabled").GetBoolean());
         Assert.Equal(12, await server.Host.Query(x => x.Perpetual!.MinPlayers));
         Assert.Equal(2, await server.Host.Query(x => x.Settings.RallyLaps));
         Assert.Contains("\"minPlayers\": 12", File.ReadAllText(Path.Combine(server.DataDir, "online-settings.json")));
         var cfg = await server.Client().GetFromJsonAsync<JsonElement>("api/online/config");
-        Assert.Equal(["rally"], cfg.GetProperty("minigames").EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Equal(["rally"], cfg.GetProperty("minigames").EnumerateArray().Select(e => e.GetString()!).ToArray());
         Assert.True(cfg.GetProperty("tmcAuth").GetBoolean());
         // controls answer (nothing to skip in the idle lobby)
         Assert.False((await (await admin.PostAsync("api/online/admin/skip", null)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ok").GetBoolean());
