@@ -9,7 +9,7 @@ import { createController, needsMotion } from './controllers.js';
 import { openBrowserSheet, portalCard } from './screens-join.js';
 import { makeDrive } from './rallyscreen.js';
 import { makePop } from './popscreen.js';
-import { icon3d } from './icons3d.js';
+import { badgeImg } from './icons3d.js';
 import { GRAPHICS, graphicsPref, setGraphicsPref, graphicsStatus, probeModels, RESOLUTIONS, resolutionPref, setResolutionPref } from './gpucaps.js';
 
 import { noteGfxAdjust, myGfxHold, sendGfxReady, gfxReadyCard } from './gfxready.js';
@@ -389,11 +389,13 @@ export function openRules(mg, onDone) {
     s.close();
   }
   const s = sheet([
-    h('div.rules-head', KART_GAMES.has(mg.id) && icon3d('badge', mg.id, 'rules-badge'), toyTitle(mgName(mg)), pictogram(sc)),
+    // the head row stays at the top of the scrolling sheet: badge, title, the main button (turn on motion / got it: always in view,
+    // left of the tilting-phone pictogram) and the pictogram
+    h('div.rules-head', KART_GAMES.has(mg.id) && badgeImg(mg.id, 56, 'rules-badge'), toyTitle(mgName(mg)), h('div.rules-cta', primary), pictogram(sc)),
     h('p.rules-text', t(mg.rulesKey || `mg.${mg.id}.rules`)),
     h('div.howto', h('b', t('rules.controls')), h('p', t(`mg.${mg.id}.controls`))),
     choice && choice.el,
-    status, primary, skip,
+    status, skip,
   ].filter(Boolean), { title: t('rules.title'), tab: 'green', cls: 'rules', onClose: () => { stage = 'closed'; savePrefs({ seenRules: { ...prefs.seenRules, [mg.id]: true } }); onDone && onDone(); } });
   paint();
   return s;
@@ -439,7 +441,7 @@ export function playScreen() {
   const motionBtn = btn({ icon: 'phone', label: t('motion.enable'), kind: 'gold', small: true, block: false, onclick: async () => { await requestMotion(); if (motion.status === 'granted') calibrate(); changed(); } });
   motionBtn.hidden = true;
   const el = h('div.screen.play', { 'data-scheme': sc },
-    h('div.play-top', KART_GAMES.has(mg.id) ? icon3d('badge', mg.id, 'mg-badge3d') : h('span.mg-badge.' + mg.id, icon({ sizzle: 'flame', glide: 'glider', trapdoor: 'trapdoor', bumper: 'bumper' }[mg.id] || 'star')),
+    h('div.play-top', KART_GAMES.has(mg.id) ? badgeImg(mg.id, 44, 'mg-badge3d') : h('span.mg-badge.' + mg.id, icon({ sizzle: 'flame', glide: 'glider', trapdoor: 'trapdoor', bumper: 'bumper' }[mg.id] || 'star')),
       h('div.mg-title', h('b', mgName(mg)), h('span', roundLabel())), phaseTag),
     hint, motionBtn, ctl.el, bottom, count, over);
   let rules = null, lastPhase = '', lastCount = null, lastState = '', lastHint = '', goTimer = null, lastReady = null;

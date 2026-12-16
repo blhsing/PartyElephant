@@ -44,6 +44,12 @@ const PHONES = {
   iphone: { ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1', w: 667, h: 375, dpr: 2 },
   // held sideways with the browser still upright (orientation lock): the drive screens turn their UI 90 degrees (html.rot90 / rot270)
   iphoneLocked: { ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1', w: 375, h: 667, dpr: 2, portrait: true },
+  // Android landscape, edge to edge, with the 3-button navigation bar on the right (a 48 px safe-area inset) and a short screen
+  androidNav: { ua: 'Mozilla/5.0 (Linux; Android 15; SM-A256E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36', w: 800, h: 340, dpr: 2.625, insets: { top: 0, left: 0, bottom: 0, right: 48 } },
+  // the Wi-Fi sign-in popup (Android's captive portal app: a WebView, "; wv)"; restricted: no motion, no camera)
+  androidPortal: { ua: 'Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/AP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36', w: 740, h: 360, dpr: 2.625 },
+  // Brave with Shields up: storage may throw (blocked localStorage / sessionStorage); the page must still run
+  braveNoStorage: { ua: 'Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36', w: 740, h: 360, dpr: 2.625, noStorage: true },
 };
 let passed = 0, failed = 0;
 const check = (ok, what) => { if (ok) passed++; else { failed++; console.log('FAIL  ' + what); } };
@@ -58,6 +64,9 @@ for (const game of games) for (const [phone, P] of Object.entries(PHONES)) {
   await call('Emulation.setUserAgentOverride', { userAgent: P.ua, platform: phone === 'iphone' ? 'iPhone' : 'Linux armv8l' }, sessionId);
   await call('Emulation.setDeviceMetricsOverride', { width: P.w, height: P.h, deviceScaleFactor: P.dpr, mobile: true, screenOrientation: P.portrait ? { type: 'portraitPrimary', angle: 0 } : { type: 'landscapePrimary', angle: 90 } }, sessionId);
   await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, sessionId);
+  let insetsOk = true;
+  if (P.insets) await call('Emulation.setSafeAreaInsetsOverride', { insets: P.insets }, sessionId).catch(() => { insetsOk = false; });
+  if (P.noStorage) await call('Page.addScriptToEvaluateOnNewDocument', { source: "for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('blocked', 'SecurityError'); } });" }, sessionId);
   await call('Page.navigate', { url: `http://127.0.0.1:${srvPort}/test/rules-view.html?game=${game}` }, sessionId);
   const tap = async (x, y) => {
     await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }, sessionId);
@@ -75,15 +84,23 @@ for (const game of games) for (const [phone, P] of Object.entries(PHONES)) {
   }
   check(open, `${tag}: the rules sheet opens`);
   if (!open) { await call('Target.closeTarget', { targetId }); continue; }
-  await sleep(400);         // the sheet's slide-in
+  await sleep(800);         // the sheet's slide-in (its pop overshoot settles)
   const fit = await ev(`(() => {
     const w = __rules.sheet(), card = w.querySelector('.sheet'), x = w.querySelector('.sheet-x'), badge = w.querySelector('.rules-badge');
     const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
-    return { rot: document.documentElement.className, vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, card: r(card), x: x && r(x), badge: badge && r(badge) };
+    const body = w.querySelector('.sheet-body'), cta = w.querySelector('.rules-cta .btn');
+    const before = body.scrollTop; body.scrollTop = 1e6; const scrolled = body.scrollTop; body.scrollTop = before;
+    return { rot: document.documentElement.className, vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, card: r(card), x: x && r(x), badge: badge && r(badge),
+      cta: cta && r(cta), over: body.scrollHeight - body.clientHeight, scrolled };
   })()`);
-  const inside = (b) => b && b.l >= -1 && b.t >= -1 && b.r <= fit.vw + 1 && b.b <= fit.vh + 1;
+  // the safe area: Android's navigation bar on the right edge
+  const ins = P.insets && insetsOk ? P.insets : { top: 0, left: 0, bottom: 0, right: 0 };
+  const inside = (b) => b && b.l >= ins.left - 1 && b.t >= -1 && b.r <= fit.vw - ins.right + 1 && b.b <= fit.vh + 1;
+  check(inside(fit.cta), `${tag}: the main button (turn on motion / got it) is in view without scrolling (${JSON.stringify(fit.cta)})`);
+  check(fit.over <= 1 || fit.scrolled >= fit.over - 1, `${tag}: the rules scroll inside the sheet (${fit.over} px more, scrolled ${fit.scrolled})`);
   if (process.env.VERBOSE) console.log(tag, JSON.stringify(fit));
-  check(inside(fit.card), `${tag}: the sheet fits the screen (${JSON.stringify(fit.card)} in ${fit.vw} x ${fit.vh})`);
+  if (P.insets && !insetsOk) console.log(`  ${tag}: this browser cannot emulate safe-area insets (Emulation.setSafeAreaInsetsOverride); checked without`);
+  check(fit.card.l >= -1 && fit.card.t >= -1 && fit.card.r <= fit.vw + 1 && fit.card.b <= fit.vh + 1, `${tag}: the sheet fits the screen (${JSON.stringify(fit.card)} in ${fit.vw} x ${fit.vh})`);
   check(inside(fit.x), `${tag}: the close button is on the screen (${JSON.stringify(fit.x)})`);
   check(fit.sw <= fit.vw + 1, `${tag}: the page is not wider than the screen (${fit.sw} > ${fit.vw})`);
   check(!fit.badge || (fit.badge.w <= 80 && fit.badge.h <= 80), `${tag}: the badge stays small (${fit.badge && fit.badge.w} x ${fit.badge && fit.badge.h})`);
@@ -102,6 +119,23 @@ for (const game of games) for (const [phone, P] of Object.entries(PHONES)) {
     if (xb) { await tap(xb[0], xb[1]); check(!(await ev('!!__rules.sheet()')), `${tag}: a tap on the close button closes it`); }
   } else check(false, `${tag}: no Rules button on the page`);
   check(errors.length === 0, `${tag}: no page errors (${errors.slice(0, 2).join(' | ')})`);
+  await call('Target.closeTarget', { targetId });
+}
+// the real page (index.html with its version stamp and import map: web/play/_tools/stamp.mjs) boots, and loads its modules versioned
+{
+  errors.length = 0;
+  const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
+  const ev = (expression) => call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, sessionId).then((r) => r.result.value);
+  await call('Page.enable', {}, sessionId); await call('Runtime.enable', {}, sessionId);
+  await call('Emulation.setUserAgentOverride', { userAgent: PHONES.androidPortal.ua }, sessionId);
+  await call('Page.navigate', { url: `http://127.0.0.1:${srvPort}/index.html?room=TEST&nodev` }, sessionId);
+  let booted = false;
+  for (let i = 0; i < 50 && !booted; i++) { await sleep(200); booted = await ev("document.querySelector('#screen') && document.querySelector('#screen').children.length > 0").catch(() => false); }
+  check(booted, 'index.html: the page boots (with the import map)');
+  const res = await ev("performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\\/js\\/(base|widgets)\\.js|\\/css\\/app\\.css/.test(n))");
+  check(res.length >= 3 && res.every((n) => /\?v=[0-9a-f]+/.test(n)), `index.html: css and modules load versioned (${res.join(', ')})`);
+  check(errors.length === 0, `index.html: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await call('Target.closeTarget', { targetId });
 }
 console.log(`rules-sheet: ${passed} passed, ${failed} failed`);

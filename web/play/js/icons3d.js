@@ -16,6 +16,17 @@ export function icon3d(set, id, cls = '') {
   return h('img.ic3d' + (cls ? '.' + cls : ''), { src: icon3dUrl(set, id), alt: '', draggable: 'false', decoding: 'async' });
 }
 
+/**
+ * A minigame's badge (badge set) at a fixed size in CSS px. The size is in the img's width / height attributes AND its inline style,
+ * so it holds whatever the stylesheet does (a stale cached app.css, a WebView that drops a rule): a badge must never blow up to the page's width.
+ */
+export function badgeImg(id, px, cls = '') {
+  const el = icon3d('badge', id, cls);
+  el.width = px; el.height = px;
+  el.style.width = px + 'px'; el.style.height = px + 'px'; el.style.maxWidth = px + 'px'; el.style.flex = 'none';
+  return el;
+}
+
 /** A talent's disc in its colour with the render of its piece on it (index into TALENT_IDS, or the id). */
 export function talentDisc(talent, cls = '') {
   const i = typeof talent === 'number' ? talent : TALENT_IDS.indexOf(talent);
