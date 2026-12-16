@@ -614,7 +614,7 @@ export function createPop3D(opts) {
   // the latex balloons (popballoons.js) where the full models are drawn (WebGL2), Standard and High; Low and Basic keep the light faceted bunch
   let latex = null;
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
-  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: () => { lowerDpr(); if (opts.onDemote) opts.onDemote(); }, onSlow: opts.onSlow });
+  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, decision: opts.decision, onDemote: () => { lowerDpr(); if (opts.onDemote) opts.onDemote(); }, onSlow: opts.onSlow });
   if (full) { try { latex = createPopBalloons(gl); } catch (e) { console.warn('pop balloons', e); } }
   // the TV's textured Pop item / guard models (models3d MODEL_SPECS pop*) where this phone draws full models; false: draw the light mesh
   const fit = (key, pos, yaw, pitch, scale, o) => !!full && full.fit(key, pos, yaw, pitch, scale, o);
@@ -666,7 +666,7 @@ export function createPop3D(opts) {
 
   const FOG = hex('DCE4F0');
   const LIGHT = v3.norm([0.45, 0.85, 0.35]);
-  const fogFar = [120, 150, 190][detail] ?? 150;
+  const fogFar = opts.fogFar || ([120, 150, 190][detail] ?? 150);         // opts.fogFar: the TV view's far levels (tv/gfx.js)
   const noCull = opts.noCull ?? (typeof location !== 'undefined' && /[?&]nocull\b/.test(location.search));
   const planes = new Float32Array(24);
   const ident = mIdent(), VP = new Float32Array(16), view = new Float32Array(16), proj = new Float32Array(16), model4 = new Float32Array(16);
@@ -675,14 +675,14 @@ export function createPop3D(opts) {
   const cam = { yaw: 0, y: 0, init: false, fov: 64 * DEG, dist: 6.6 };
   const tags = [];
   const inflateT = new Map();             // a rival's spare balloon: when it started to blow up (the wire has only the bit)
-  let W = 0, H = 0, dprCap = opts.weak || (full && full.lite) ? LOW_DPR : 2, res = 1, destroyed = false, lost = false, sweepT = 0;
+  let W = 0, H = 0, dprCap = opts.dprCap || (opts.weak || (full && full.lite) ? LOW_DPR : 2), res = 1, destroyed = false, lost = false, sweepT = 0;
   const perf = { frames: 0, slow: 0, fast: 0, last: 0, avgInterval: 16.7, drawMs: 0, jsMs: 0 };
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (opts.onLost) opts.onLost(); });
   function resize() {
     // layout size (before the drive screen's CSS rotation of its landscape UI; a bounding rect would be turned)
     const r = { width: canvas.clientWidth, height: canvas.clientHeight };
     if (!r.width || !r.height) return;
-    const dpr = renderDpr(dprCap, res);
+    const dpr = opts.pixelRatio ? opts.pixelRatio(dprCap, res) : renderDpr(dprCap, res);     // opts.pixelRatio: the TV view's own resolution choice
     const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
     if (w !== W || h !== H) { W = w; H = h; canvas.width = w; canvas.height = h; }
   }
@@ -1158,6 +1158,8 @@ export function createPop3D(opts) {
       if (g2.has && camPos[1] < g2.y + 0.9) camPos[1] = g2.y + 0.9;
     }
     const at = [me.x + fx * 5, cam.y + 1.3 + (me.pitch || 0) * 3, me.z + fz * 5];
+    // a camera the caller places (state.cam {eye, at, fov}: the browser TV view's broadcast director) instead of the own-kart chase
+    if (state.cam) { for (let i = 0; i < 3; i++) { camPos[i] = state.cam.eye[i]; at[i] = state.cam.at[i]; } cam.fov = state.cam.fov; }
     // stable horizon: roll the camera by the phone's wheel angle (clockwise positive), so the picture turns back by exactly that
     // angle about the screen centre and its horizon stays level with the real one (the HUD is not part of this canvas)
     const roll = state.horizon === false ? 0 : Math.max(-Math.PI, Math.min(Math.PI, state.roll || 0));
@@ -1363,7 +1365,7 @@ export function createPop3D(opts) {
     };
     shadows.begin();
     if (latex) latex.begin();
-    const maxOthers = [6, 10, 14][detail] ?? 10;
+    const maxOthers = opts.maxOthers || ([6, 10, 14][detail] ?? 10);
     let n = 0;
     for (const o of state.others) {
       const d = Math.hypot(o.x - me.x, o.z - me.z);
@@ -1445,6 +1447,7 @@ export function createPop3D(opts) {
   function framePacing(dt) {
     perf.frames++;
     perf.avgInterval += (dt * 1000 - perf.avgInterval) * 0.05;
+    if (opts.adaptive === false) return;           // a fixed resolution (the TV view's own resolution and fps monitor, tv/gfx.js)
     const target = opts.targetMs || 33.3;
     if (perf.avgInterval > target * 1.4 && perf.frames > 45) { perf.slow++; perf.fast = 0; } else if (perf.avgInterval < target * 1.1) { perf.fast++; perf.slow = 0; } else { perf.slow = perf.fast = 0; }
     if (perf.slow > 30 && res > 0.55) { res = Math.max(0.55, res - 0.1); perf.slow = 0; perf.frames = 0; resize(); }
@@ -1456,6 +1459,8 @@ export function createPop3D(opts) {
     el: canvas, tags, kind: 'webgl',
     render,
     resetCamera() { cam.init = false; },
+    /** The ground (terrain or a solid's top) under (x, z) below y: { has, y } (the TV view's lens floor). */
+    groundAt: (x, z, y) => model.groundAt(x, z, y, dyn),
     /** draws / verts / tris of the last frame (static chunks drawn + the dynamic meshes), the JS time of the last render call. */
     stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), jsMs: +perf.jsMs.toFixed(2), draws: seen.draws, staticDraws: seen.staticDraws, dynDraws: seen.dyn, verts: seen.verts, tris: seen.tris,
       chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, vertsTotal: meshes.track.verts + meshes.props.verts, trisTotal: meshes.track.tris + meshes.props.tris, spray: spray.drawn, cull: !noCull, frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),

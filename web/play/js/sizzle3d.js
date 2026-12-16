@@ -967,12 +967,13 @@ export async function createSizzle3D(opts = {}) {
 
   // ---- sizing, frame pacing, visibility ----
   // pixel-ratio cap and shader detail from the Graphics choice (auto: lower on weak phones); a change applies at once
-  let { dprCap, detail } = sizzleQuality();
-  const offGfx = onGraphicsChange(() => { ({ dprCap, detail } = sizzleQuality()); slowFrames = 0; resize(); });
+  // opts.quality {dprCap, detail}: the TV view's own graphics level (tv/gfx.js) instead of the phone's choice
+  let { dprCap, detail } = opts.quality || sizzleQuality();
+  const offGfx = opts.quality ? () => {} : onGraphicsChange(() => { ({ dprCap, detail } = sizzleQuality()); slowFrames = 0; resize(); });
   let W = 0, H = 0;
   function resize() {
     const r = canvas.getBoundingClientRect();
-    const dpr = renderDpr(dprCap);
+    const dpr = opts.pixelRatio ? opts.pixelRatio(dprCap, 1) : renderDpr(dprCap);       // opts.pixelRatio: the TV view's own resolution choice
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
     if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; }
     W = w; H = h;
@@ -996,7 +997,7 @@ export async function createSizzle3D(opts = {}) {
     drawMs = drawMs * 0.9 + ms * 0.1;
     frames++;
     if (dt > 0.05) slowFrames++; else slowFrames = Math.max(0, slowFrames - 1);
-    if (slowFrames > 45) {
+    if (slowFrames > 45 && opts.adaptive !== false) {
       slowFrames = 0;
       if (dprCap > 1) { dprCap = Math.max(1, dprCap - 0.5); resize(); }
       else if (detail > 0) detail = 0;
