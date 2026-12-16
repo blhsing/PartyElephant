@@ -227,6 +227,26 @@ public class CorePerpetualTests
     }
 
     [Fact]
+    public void A_hidden_page_drops_its_last_input_until_the_phone_sends_again()
+    {
+        // perpetual play does not pause for a hidden page: the phone's last packet (gas held) must not drive the kart on while the screen is off
+        var s = New(Po(min: 3), duration: 100_000);
+        var a = s.Join("A");
+        s.Join("B");
+        ToPlaying(s);
+        var gas = new PlayerInput(0.4f, 0, Buttons.A, 0.4f, 0, 0, 7);
+        s.SetInput(a.Id, gas);
+        Assert.Equal(gas, s.InputOf(a.Id));
+        s.SetVisible(a.Id, false);
+        Assert.Equal(PlayerInput.Idle, s.InputOf(a.Id));
+        Ticks(s, 30);
+        Assert.Equal(PlayerInput.Idle, s.InputOf(a.Id));
+        s.SetVisible(a.Id, true);
+        s.SetInput(a.Id, gas with { Seq = 8 });
+        Assert.Equal(Buttons.A, s.InputOf(a.Id).Buttons);
+    }
+
+    [Fact]
     public void A_disconnect_mid_round_removes_the_player_from_the_round_unscored()
     {
         var s = New(Po(min: 3), duration: 300);

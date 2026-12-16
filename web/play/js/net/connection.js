@@ -26,6 +26,7 @@ const DC_PING_MS = 3000;            // data-channel keepalive / RTT probe
 const DC_DEAD_MS = 8000;            // no pong for this long → the direct path is considered lost
 const DIRECT_OPEN_TIMEOUT_MS = 12000;
 const RELAY_INPUT_MIN_GAP_MS = 33;  // ≤ 30 input packets/s through Azure
+const RTT_MAX_MS = 3000;            // a longer "round trip" is a ping that waited out a frozen page (screen off), not the link
 const QUEUE_MAX = 64;               // messages kept while no path is up
 const QUEUE_MAX_AGE_MS = 15000;
 
@@ -84,7 +85,8 @@ class Connection {
     this._lastRelayInputAt = 0;
     this._pendingInput = null;
     this._pendingInputTimer = null;
-    this._onVisible = () => { if (document.visibilityState === 'visible') this._nudge(); };
+    this._wakeAt = 0;          // performance.now() when the page last came back (pings sent before it measure the freeze, not the link)
+    this._onVisible = () => { if (document.visibilityState === 'visible') { this._woke(); this._nudge(); } };
     this._onOnline = () => this._netChanged();
     this._onNetChange = () => this._netChanged();
   }
@@ -366,7 +368,7 @@ class Connection {
         else if (m.reason === 'noHost' || m.reason === 'badRoom') this.detail = { reason: m.reason };
         break; // the close code that follows decides what happens
       case 'pong':
-        if (typeof m.at === 'number' && this.active === 'relay') this.rtt = Math.round(performance.now() - m.at);
+        if (typeof m.at === 'number' && this.active === 'relay') this._rttSample(m.at);
         break;
     }
   }
@@ -448,10 +450,15 @@ class Connection {
     r.open = true;
     clearTimeout(r.timer);
     this._rtcAttempt = 0;
-    r.lastPong = performance.now();
+    r.lastPong = performance.now(); r.lastBeat = r.lastPong;
     r.ping = setInterval(() => {
       if (this._rtc !== r) return;
-      if (performance.now() - r.lastPong > DC_DEAD_MS) { this._directFailed(r); return; }
+      const now = performance.now();
+      // the timer itself ran this late: the page was frozen (screen off) and its pongs could not be read meanwhile; the channel gets a fresh
+      // DC_DEAD_MS to answer instead of being dropped at once (a live channel would be torn down and the phone sent through the relay)
+      if (now - r.lastBeat > DC_PING_MS * 2) this._woke();
+      r.lastBeat = now;
+      if (now - r.lastPong > DC_DEAD_MS) { this._directFailed(r); return; }
       try { r.msg.send(JSON.stringify({ t: '_ping', n: performance.now() })); } catch { }
     }, DC_PING_MS);
     this._pathUp('direct');
@@ -459,10 +466,28 @@ class Connection {
     setTimeout(() => { if (this._rtc === r && this.active === 'direct' && !r.gotFirst) { r.gotFirst = true; this._detachRelay(); } }, 5000);
   }
 
+  /** A round trip measured by a ping sent at `sentAt` (performance.now()). Not one sent before the page last came back (it waited out the
+   *  freeze: the drive screens' prediction took seconds of "latency" and fought the server's kart), nor one longer than RTT_MAX_MS. */
+  _rttSample(sentAt) {
+    const v = performance.now() - sentAt;
+    if (sentAt < this._wakeAt || !(v >= 0) || v > RTT_MAX_MS) return;
+    this.rtt = Math.round(v);
+  }
+
+  /** The page came back (or its timers ran late: it was frozen): older pings no longer measure the link; the direct channel gets a fresh
+   *  wait for its pong and a ping now, the relay a ping now, so the round trip is measured again at once. */
+  _woke() {
+    const now = performance.now();
+    this._wakeAt = now;
+    const r = this._rtc;
+    if (r && r.open) { r.lastPong = now; r.lastBeat = now; try { r.msg.send(JSON.stringify({ t: '_ping', n: now })); } catch { } }
+    if (this.active === 'relay' && this._ws && (!this.dev || this.online)) this._wsSend({ t: 'ping', at: now });
+  }
+
   _onDirectControl(r, m) {
     if (m.t === '_pong') {
       r.lastPong = performance.now();
-      if (typeof m.n === 'number' && this.active === 'direct') { this.rtt = Math.round(performance.now() - m.n); }
+      if (typeof m.n === 'number' && this.active === 'direct') this._rttSample(m.n);
     } else if (m.t === '_bye') {
       this._pathClosedByGame('direct');
     }

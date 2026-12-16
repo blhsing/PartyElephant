@@ -781,17 +781,20 @@ html.drive-on body { background: #CFE6FF; }
 .ra-zone { position: absolute; top: 0; bottom: 0; width: 50%; z-index: 3; touch-action: none; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; color: rgba(255, 255, 255, .55); font: 700 15px/1 var(--font); letter-spacing: 2px; text-shadow: 0 2px 0 rgba(58, 35, 72, .55); }
 .ra-zone.left { left: 0; } .ra-zone.right { right: 0; }
 .ra-zone.on { background: linear-gradient(to top, rgba(255, 255, 255, .22), transparent 55%); color: #fff; }
-.ra-hud { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
-.ra-pos { position: absolute; left: 12px; top: 4px; color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; font-weight: 700; line-height: 1; text-shadow: 0 4px 0 var(--ink); }
+/* The right thumb holds the gas: the tap targets it would have to let go for (the item slots and the talent) sit top LEFT, for the left
+   thumb; the place, the lap, the settings gear (and Pop's balloons and status chips) sit top right. Both sides clear the safe area (the
+   Android 3-button navigation bar, a notch) in the UI's own axes: --ul / --ur / --ut (drivepad.js makeLandscape) */
+.ra-hud { position: absolute; inset: 0; z-index: 4; pointer-events: none; --hl: calc(var(--ul, 0px) + 12px); --hr: calc(var(--ur, 0px) + 12px); --ht: var(--ut, 0px); }
+.ra-pos { position: absolute; right: var(--hr); top: calc(var(--ht) + 4px); text-align: right; color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; font-weight: 700; line-height: 1; text-shadow: 0 4px 0 var(--ink); }
 .ra-pos b { font-size: 52px; } .ra-pos span { font-size: 24px; margin-left: 2px; }
-.ra-lap { position: absolute; left: 12px; top: 64px; padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; }
+.ra-lap { position: absolute; right: var(--hr); top: calc(var(--ht) + 64px); padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; }
 .ra-lap.last { background: var(--red); }
-.ra-topbtns { position: absolute; left: 10px; top: 98px; display: flex; gap: 8px; pointer-events: auto; }
+.ra-topbtns { position: absolute; right: calc(var(--hr) - 2px); top: calc(var(--ht) + 98px); display: flex; flex-direction: row-reverse; gap: 8px; pointer-events: auto; }
 .ra-mini { display: inline-flex; align-items: center; gap: 6px; height: 38px; min-width: 38px; padding: 0 8px; border-radius: 19px; border: 3px solid var(--ink); background: var(--cream); color: var(--ink); font-weight: 600; font-size: 13px; box-shadow: inset 0 -4px 0 rgba(58, 35, 72, .16); }
 .ra-mini .ic { width: 22px; height: 22px; }
-/* top middle: the banner with the practice buttons under it, in the gap between the left HUD and the top-right item cluster (never over the slots or the talent dial) */
-.ra-topmid { position: absolute; top: 8px; left: var(--mid-l, 128px); right: var(--mid-r, 178px); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-.ra-topmid.po-mid { --mid-l: 162px; --mid-r: 244px; }
+/* top middle: the banner with the practice buttons under it, in the gap between the top-left item cluster and the right HUD (never over the slots or the talent dial) */
+.ra-topmid { position: absolute; top: calc(var(--ht) + 8px); left: calc(var(--ul, 0px) + var(--mid-l, 178px)); right: calc(var(--ur, 0px) + var(--mid-r, 128px)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.ra-hud:has(.dr-talent:not([hidden])) .ra-topmid, .ra-topmid.po-mid { --mid-l: 244px; } .ra-topmid.po-mid { --mid-r: 162px; }   /* with the talent beside the slots */
 .ra-banner { max-width: 100%; padding: 4px 14px; border-radius: 20px; border: 3px solid var(--ink); background: var(--ink); color: #fff; font-weight: 700; font-size: 17px; text-align: center; line-height: 1.2; display: none; }
 .ra-banner .ban-ic { display: inline-block; vertical-align: middle; width: 30px; height: 30px; margin: -7px 4px -6px -6px; }
 .ra-banner.show { display: block; }
@@ -812,8 +815,9 @@ html.drive-on body { background: #CFE6FF; }
 .ra-spark.s1.on { background: #38B6FF; } .ra-spark.s2.on { background: #FFC93C; } .ra-spark.s3.on { background: #F2364B; }
 .ra-speed { color: #fff; font-weight: 700; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; line-height: 1; }
 .ra-speed b { font-size: 26px; } .ra-speed span { font-size: 12px; margin-left: 4px; }
-/* top right (drivepad.js makeItemCluster): Jingle Pop's talent (small, only while ready) and the two item slots; a touch there is never gas or brake */
-.dr-items { position: absolute; right: 12px; top: 8px; display: flex; align-items: flex-start; gap: 10px; pointer-events: none; }
+/* top left, for the left thumb (drivepad.js makeItemCluster): the mirror of the old top-right cluster, slot 2 at the edge, slot 1, then
+   the talent (smaller; hidden without one) toward the middle; a touch there is never gas or brake */
+.dr-items { position: absolute; left: var(--hl, 12px); top: calc(var(--ht, 0px) + 8px); display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 10px; pointer-events: none; }
 .dr-slot { position: relative; width: 70px; height: 70px; border-radius: 50%; border: 4px solid var(--ink); background: var(--gold); display: grid; place-items: center; color: var(--ink); pointer-events: auto; touch-action: none; box-shadow: inset 0 -6px 0 rgba(58, 35, 72, .2); }
 .dr-slot.empty { background: rgba(255, 255, 255, .55); box-shadow: inset 0 -6px 0 rgba(58, 35, 72, .12); }
 /* a held item (and the roulette): the 3D render on a dark plum field with a gold inner ring (icons3d.js) */
@@ -851,18 +855,18 @@ html.rot270 #sheets, html.rot270 #pause, html.rot270 #link { position: fixed; le
 html.rot180 #sheets, html.rot180 #pause, html.rot180 #link { transform: rotate(180deg); }
 html.rot90 .sheet, html.rot270 .sheet { max-height: calc(100dvw - var(--sat) - 34px); }
 /* Jingle Pop (popscreen.js): balloons, item and talent buttons, radar ring overlay, zone arrow, Shake, knock-out */
-.po-balbox { position: absolute; left: 12px; top: 6px; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border-radius: 26px; border: 3px solid var(--ink); background: rgba(255, 255, 255, .78); }
+.po-balbox { position: absolute; right: var(--hr); top: calc(var(--ht) + 6px); display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border-radius: 26px; border: 3px solid var(--ink); background: rgba(255, 255, 255, .78); }
 .po-balbox.hide { display: none; } .po-bals { display: flex; gap: 4px; } .po-balcount { font-size: 22px; color: var(--ink); }
 .po-balloon { display: block; width: 24px; height: 30px; border-radius: 50% 50% 48% 48% / 56% 56% 44% 44%; border: 3px solid var(--ink); position: relative; }
 .po-balloon::after { content: ""; position: absolute; left: 4px; top: 4px; width: 6px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .6); }
 .po-balbox.last { animation: ra-blink .4s steps(2) infinite; border-color: var(--red); }
-.po-place { position: absolute; left: 12px; top: 62px; color: #fff; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; font-weight: 700; line-height: 1; } .po-place b { font-size: 34px; } .po-place span { font-size: 14px; margin-left: 6px; }
-.po-time { position: absolute; right: 12px; top: 104px; padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; } .po-time:empty { display: none; }
-.po-zonechip { position: absolute; right: 12px; top: 136px; padding: 3px 12px; border-radius: 14px; background: var(--orange); color: var(--ink); font-weight: 700; font-size: 14px; } .po-zonechip.soon { background: var(--red); color: #fff; }
+.po-place { position: absolute; right: var(--hr); top: calc(var(--ht) + 62px); text-align: right; color: #fff; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; font-weight: 700; line-height: 1; } .po-place b { font-size: 34px; } .po-place span { font-size: 14px; margin-left: 6px; }
+.po-time { position: absolute; left: var(--hl); top: calc(var(--ht) + 104px); padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; } .po-time:empty { display: none; }
+.po-zonechip { position: absolute; left: var(--hl); top: calc(var(--ht) + 136px); padding: 3px 12px; border-radius: 14px; background: var(--orange); color: var(--ink); font-weight: 700; font-size: 14px; } .po-zonechip.soon { background: var(--red); color: #fff; }
 .po-zonearrow { position: absolute; left: 50%; top: 22%; width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%; border: 4px solid var(--ink); background: var(--red); color: #fff; z-index: 5; }
 .po-zonearrow .ic { width: 30px; height: 30px; } .po-zonearrow[hidden] { display: none; }
-.po-topbtns { top: 98px; }
-.po-fx { position: absolute; left: 12px; top: 148px; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.po-topbtns { top: calc(var(--ht) + 98px); }
+.po-fx { position: absolute; right: var(--hr); top: calc(var(--ht) + 148px); display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
 .po-chip { padding: 1px 9px; border-radius: 12px; border: 2px solid var(--ink); background: #fff; font-size: 12px; font-weight: 700; } .po-chip.shield { background: #A5DDFF; } .po-chip.mirror { background: #D9DEE8; } .po-chip.holly { background: #8FE0B4; } .po-chip.soot, .po-chip.love { background: #FFB1C9; } .po-chip.magnet { background: #B9E8A8; } .po-chip.inv { background: #FFE59A; }
 .po-chip:has(.chip-ic) { display: inline-flex; align-items: center; gap: 3px; padding-left: 2px; } .po-chip .chip-ic { flex: none; width: 22px; height: 22px; margin: -3px 0; }
 .po-inflate { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); width: 120px; height: 10px; border-radius: 6px; border: 2px solid var(--ink); background: rgba(58, 35, 72, .5); overflow: hidden; } .po-inflate i { display: block; height: 100%; background: var(--pink); transform-origin: 0 50%; }
