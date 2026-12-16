@@ -28,7 +28,13 @@ export function holdArea(el, { down, move, up } = {}) {
   const ids = new Set();
   const start = (id, x, y) => { if (ids.has(id)) return; ids.add(id); el.classList.add('on'); if (down) down(id, x, y, ids.size); };
   const end = (id) => { if (!ids.delete(id)) return; if (!ids.size) el.classList.remove('on'); if (up) up(id, ids.size); };
-  el.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) start('t' + t.identifier, t.clientX, t.clientY); }, { passive: false });
+  el.addEventListener('touchstart', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    // a touch whose end never came here (the browser took the gesture, its target left the page) is no longer on the screen: let it go,
+    // or the area stays held and a tap there never makes a new press edge
+    if (e.touches) for (const id of [...ids]) if (id[0] === 't' && ![...e.touches].some((t) => 't' + t.identifier === id)) end(id);
+    for (const t of e.changedTouches) start('t' + t.identifier, t.clientX, t.clientY);
+  }, { passive: false });
   el.addEventListener('touchmove', (e) => { e.preventDefault(); if (move) for (const t of e.changedTouches) if (ids.has('t' + t.identifier)) move('t' + t.identifier, t.clientX, t.clientY); }, { passive: false });
   const tend = (e) => { for (const t of e.changedTouches) end('t' + t.identifier); };
   el.addEventListener('touchend', tend); el.addEventListener('touchcancel', tend);
@@ -49,13 +55,20 @@ export function holdArea(el, { down, move, up } = {}) {
 }
 
 /**
- * A tap target that holds its button bit while a finger is on it and for at least 110 ms (the server reads the press edge).
- * `onTap()` runs on every new touch.
+ * A tap target that holds its button bit while a finger is on it, and after a tap for at least 110 ms AND until 3 input samples
+ * carried it: the screen's `sample()` calls `sent()` after reading `on`. The server reads the press edge between two of its ticks;
+ * on 110 ms of wall clock alone a quick tap followed by one long frame (a phone busy drawing the 3D view) ran out before any input
+ * sample read it, and the item was never used. `onTap()` runs on every new touch.
  */
 export function tapArea(el, onTap) {
-  const hold = { until: 0 };
-  const area = holdArea(el, { down: () => { hold.until = performance.now() + 110; if (onTap) onTap(); } });
-  return { get on() { return area.held || performance.now() < hold.until; }, area };
+  const hold = { until: 0, owed: 0 };
+  const area = holdArea(el, { down: () => { hold.until = performance.now() + 110; hold.owed = 3; if (onTap) onTap(); } });
+  return {
+    get on() { return area.held || performance.now() < hold.until || hold.owed > 0; },
+    /** One input sample went out with `on` read: counts down the samples a tap is owed. */
+    sent() { if (hold.owed > 0) hold.owed--; },
+    area,
+  };
 }
 
 /**
@@ -75,7 +88,7 @@ export function makeItemCluster({ labels, onTap } = {}) {
   tel.hidden = true;
   const tal = { el: tel, glyph: tglyph, name: tname, ready: false };
   const tt = tapArea(tel, () => { if (tal.ready && onTap) onTap(); });
-  tal.tap = { get on() { return tal.ready && !tel.hidden && tt.on; } };
+  tal.tap = { get on() { return tal.ready && !tel.hidden && tt.on; }, sent: () => tt.sent() };
   const el = h('div.dr-items', tel, slots[0].el, slots[1].el);
   return { el, slots, talent: tal };
 }

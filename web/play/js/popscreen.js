@@ -267,7 +267,11 @@ export function makePop(mg, helpers = {}) {
   // ------------------------------------------------------------ the controller the page calls
   const ctl = {
     el,
-    sample() { updatePad(performance.now()); return st.hold ? { sx: 0, sy: 0, b: 0, tx: 0, ty: 0, f: 0 } : { sx: 0, sy: 0, b: pad.b, tx: pad.steer, ty: 0, f: 0 }; },
+    sample() {
+      updatePad(performance.now());
+      for (const s of slotTap) s.sent(); items.talent.tap.sent();      // a tap stays pressed until it went out (drivepad.js tapArea)
+      return st.hold ? { sx: 0, sy: 0, b: 0, tx: 0, ty: 0, f: 0 } : { sx: 0, sy: 0, b: pad.b, tx: pad.steer, ty: 0, f: 0 };
+    },
     feedback(fb) { onFb(fb); },
     driveView(m) {
       const v = parsePopView(m);
