@@ -21,7 +21,7 @@ import { TrackModel, mirrorTrack, SURF } from './rallytrack.js';
 import { CARS } from './rallykart.js';
 import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial, KnockStream } from './rallydrive.js';
 import { LIGHTS_ON } from './rallydusk.js';
-import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent, resumeWatch } from './drivepad.js';
+import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent, setItemName, resumeWatch } from './drivepad.js';
 import { turnPrompt } from './turnprompt.js';
 import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN, ITEM_IDS } from './rallyitems.js';
 import { talentKey } from './popdrive.js';
@@ -399,10 +399,10 @@ export function makeDrive(mg, helpers = {}) {
     items.el.dataset.k = key;
     for (let n = 0; n < 2; n++) {
       const sl = items.slots[n], L = slotLook(sm.it, n, now);
-      if (L.empty) { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
+      if (L.empty) { sl.glyph.replaceChildren(); setItemName(sl.name, ''); }
       else {
         const g = itemPic(L.item); if (L.spin) g.classList.add('spin');
-        sl.glyph.replaceChildren(g); sl.name.textContent = L.spin ? '?' : t(L.key);
+        sl.glyph.replaceChildren(g); setItemName(sl.name, L.spin ? '?' : t(L.key));
       }
       sl.charge.textContent = L.charge;
       sl.el.classList.toggle('empty', L.empty); sl.el.classList.toggle('has3d', !L.empty); sl.el.classList.toggle('dim', L.dim && !L.empty);
@@ -459,7 +459,7 @@ export function makeDrive(mg, helpers = {}) {
     }
     root.classList.toggle('ri-danger', (sm.wn & (WN.robin | WN.owl)) !== 0);
     // the talent button follows the view's tal / tc (the same talents as Jingle Pop)
-    paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(icon3d('talent', TALENT_IDS[id] || TALENT_IDS[0])); items.talent.el.style.setProperty('--tc', TALENT_COLOR[id] || TALENT_COLOR[0]); items.talent.name.textContent = t(talentKey(id)); }, getLang());
+    paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(icon3d('talent', TALENT_IDS[id] || TALENT_IDS[0])); items.talent.el.style.setProperty('--tc', TALENT_COLOR[id] || TALENT_COLOR[0]); setItemName(items.talent.name, t(talentKey(id))); }, getLang());
   }
 
   // ------------------------------------------------------------ overlay: kart tags, speed lines (no minimap on the phone: the TV has it)

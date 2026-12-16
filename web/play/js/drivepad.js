@@ -106,6 +106,23 @@ export function makeItemCluster({ labels, onTap } = {}) {
 }
 
 /**
+ * Sets the name under an item slot or the talent (app.css .po-itemname: centred, capped at the slot pitch, wrapping onto two lines).
+ * A name that would still need a third line goes a size smaller (.tight). Measures only when the text changes.
+ */
+export function setItemName(el, text) {
+  text = text || '';
+  if (el.textContent === text && el.dataset.fit === '1') return;
+  el.textContent = text;
+  el.classList.remove('tight');
+  el.dataset.fit = '0';
+  if (!text) return;
+  const lh = parseFloat(getComputedStyle(el).lineHeight) || 12;
+  if (!el.offsetHeight) return;                               // not laid out (hidden): measured on the next change
+  el.dataset.fit = '1';
+  if (el.offsetHeight > lh * 2.5) el.classList.add('tight');
+}
+
+/**
  * Paints the talent button from `dial` (rallydrive.js talentDial: null = no talent, the button is hidden and leaves no gap).
  * While it recharges it stays in place, dimmed, taps ignored, its border filling clockwise from 12 o'clock like a dial
  * (`--p` = recharge done 0..1); a full ring is ready: the normal look. `paint(id)` fills the glyph and the name when the talent changes.

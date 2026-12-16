@@ -5,7 +5,9 @@
 //   - the settings gear and the place / lap (Rally) or the balloons / place / status chips (Pop) are in the gas (right) half;
 //   - all of it inside the safe area (the Android 3-button navigation bar on either side, an iPhone's notch) and the viewport, on phones
 //     held either way and with the browser upright (orientation lock: the UI turned 90 / -90 degrees);
-//   - nothing overlaps: the cluster, the banner and the practice buttons between them, the right column.
+//   - nothing overlaps: the cluster, the banner and the practice buttons between them, the right column;
+//   - the item and talent names under the slots, every one in en and zh-TW at 844x390 and 740x360 (a navigation bar on either side or
+//     none): never overlapping, on screen, inside the safe area, on at most two lines (--label-shots <dir>: pictures of the longest).
 //   node web/test/drive-hud-test.mjs [--shots <dir>]   (--shots: also 844x390 pictures of both screens at High graphics, plain and with a
 //                                                        48 px navigation bar on the left and on the right; PHONES=a,b runs only those)
 import { PHONES, startBrowser, sleep } from './ctl-harness.mjs';
@@ -37,7 +39,7 @@ const feed = (game, phase) => `(async () => {
     ? { ...row0, vx: 0, vy: 0, vz: 0, om: 0, s: 0, lp: 2, pl: 1, car: 0, it, tal: 1, tc: 0 }
     : { x: 0, y: 0, z: 29, h: 4.712, vx: 0, vy: 0, vz: 0, om: 0, gr: 1, s: 0, b: 3, pl: 2, al: 6, left: 150, it, tal: 1, tc: 0, sh: 4, car: 0 };
   const full = ${JSON.stringify(game)} === 'rally' ? { trk: 'santa-workshop-run', laps: 3 } : { arena: 'snow-globe', pc: 8 };
-  let k = 0;
+  let k = 0; globalThis.__me = me;   // the label checks below change its items and talent
   clearInterval(globalThis.__feed); globalThis.__feed = setInterval(() => { k += 2; ctl.driveView({ k, me, near: [], ...(k <= 4 ? full : {}) }); }, 33);
   S.phase = ${JSON.stringify(phase)}; S.st.phase = ${JSON.stringify(phase)};
   for (let i = 0; i < 60 && !(ctl.predictor && ctl.predictor.have && document.querySelector('.dr-talent:not([hidden])')); i++) await new Promise((r) => setTimeout(r, 100));
@@ -100,6 +102,72 @@ for (const game of ['rally', 'pop']) {
       await page.close();
     }
   }
+}
+
+// ---------------------------------------------------------------- the item and talent names under the slots
+// Every item name of the game, in en and zh-TW, held in both slots at once (so each label meets the longest neighbour there is: itself and
+// every other name pass through both slots), with every talent: the three labels (slot 2, slot 1, talent; left to right) never overlap
+// each other, stay inside the viewport and the safe area (a 48 px navigation bar on the left or on the right), clear of the banner strip,
+// on at most two lines and at a readable size. --label-shots <dir>: a picture of the longest pair (Candy Cane Boomerang / Eggnog Slick).
+const labelShots = argv.includes('--label-shots') ? argv[argv.indexOf('--label-shots') + 1] : null;
+const LABEL_PHONES = {
+  '844': { ...PHONES.android, w: 844, h: 390 },
+  '844navR': { ...PHONES.android, w: 844, h: 390, insets: { top: 0, left: 0, bottom: 0, right: 48 } },
+  '844navL': { ...PHONES.android, w: 844, h: 390, angle: 270, type: 'landscapeSecondary', insets: { top: 0, left: 48, bottom: 0, right: 0 } },
+  '740': { ...PHONES.android, w: 740, h: 360 },
+  '740navR': { ...PHONES.android, w: 740, h: 360, insets: { top: 0, left: 0, bottom: 0, right: 48 } },
+  '740navL': { ...PHONES.android, w: 740, h: 360, angle: 270, type: 'landscapeSecondary', insets: { top: 0, left: 48, bottom: 0, right: 0 } },
+};
+const labelMeasure = `(() => {
+  const R = (e) => { if (!e || !e.textContent) return null; const r = e.getBoundingClientRect(); return r.width ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+  const lines = (e) => { if (!e || !e.firstChild) return 0; const rg = document.createRange(); rg.selectNodeContents(e); return new Set([...rg.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size; };
+  const els = [...document.querySelectorAll('.dr-slot .po-itemname')].reverse();   // slot 2 is leftmost (row-reverse)
+  const tal = document.querySelector('.dr-talent:not([hidden]) .po-itemname'); if (tal) els.push(tal);
+  return { labels: els.map((e) => ({ text: e.textContent, r: R(e), lines: lines(e), fs: parseFloat(getComputedStyle(e).fontSize) })), topmid: document.querySelector('.ra-topmid').getBoundingClientRect().toJSON(), clock: R(document.querySelector('.po-time')) };
+})()`;
+const pairOver = (a, b) => a && b && a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
+for (const game of ['rally', 'pop']) for (const lang of ['en', 'zh-TW']) for (const [ph, P] of Object.entries(LABEL_PHONES)) {
+  if (only && !only.includes(ph)) continue;
+  const tag = `labels ${game}/${lang}/${ph}`;
+  const page = await B.open(P, `/test/rules-view.html?game=${game}&no3d&lang=${lang}`, { readyExpr: '!!(globalThis.__rules && __rules.ready && document.querySelector(".dr-slot"))' });
+  if (!page.ready) { check(false, `${tag}: the page is up`); await page.close(); continue; }
+  if (P.insets) check(page.insetsOk, `${tag}: the safe-area insets are emulated`);
+  await page.holdSensors();
+  check(await page.ev(feed(game, 'playing')), `${tag}: the screen has a kart`);
+  const n = await page.ev(`import('/js/${game === 'rally' ? 'rallyitems' : 'popdrive'}.js').then((m) => m.ITEM_IDS.length)`);
+  let checked = 0, prev = '';
+  for (let i = 0; i < n; i++) {
+    await page.ev(`(() => { const me = globalThis.__me; me.it = [${i}, 1, 0, ${i}, 1, 0]; me.tal = ${i % 6}; })()`);
+    let m = null;
+    for (let k = 0; k < 20; k++) { await sleep(60); m = await page.ev(labelMeasure); if (m.labels.length === 3 && m.labels.every((x) => x.r && x.text !== '?') && m.labels.map((x) => x.text).join('|') !== prev) break; }
+    const L = m.labels, names = L.map((x) => x.text).join(' / ');
+    prev = L.map((x) => x.text).join('|');
+    if (!(L.length === 3 && L.every((x) => x.r))) { check(false, `${tag}: item ${i}: three labels shown (${names})`); continue; }
+    checked++;
+    for (let a = 0; a < 3; a++) {
+      check(inside(L[a].r, P), `${tag}: "${L[a].text}" inside the screen and the safe area (${fmt(L[a].r)})`);
+      check(L[a].lines >= 1 && L[a].lines <= 2, `${tag}: "${L[a].text}" on one or two lines (${L[a].lines})`);
+      check(L[a].fs >= 9, `${tag}: "${L[a].text}" at a readable size (${L[a].fs}px)`);
+      check(!pairOver(L[a].r, m.topmid && { l: m.topmid.left, t: m.topmid.top, r: m.topmid.right, b: m.topmid.bottom }), `${tag}: "${L[a].text}" clear of the banner strip`);
+      check(!pairOver(L[a].r, m.clock), `${tag}: "${L[a].text}" (${fmt(L[a].r)}) clear of the Pop clock (${fmt(m.clock)})`);
+      for (let b = a + 1; b < 3; b++) check(!pairOver(L[a].r, L[b].r), `${tag}: "${L[a].text}" (${fmt(L[a].r)}) clear of "${L[b].text}" (${fmt(L[b].r)})`);
+    }
+  }
+  check(checked === n, `${tag}: all ${n} item names measured (${checked})`);
+  if (labelShots && game === 'rally' && (ph === '844' || ph === '740navL')) {
+    const path = await import('node:path');
+    await page.ev(`(() => { const me = globalThis.__me; me.it = [5, 1, 0, 8, 1, 0]; me.tal = 4; })()`);   // Candy Cane Boomerang, Eggnog Slick, Soot Cloud
+    await sleep(500);
+    await page.shot(path.join(labelShots, `labels-${game}-${lang}-${ph}.png`));
+  }
+  if (labelShots && game === 'pop' && ph === '844') {
+    const path = await import('node:path');
+    await page.ev(`(() => { const me = globalThis.__me; me.it = [13, 1, 0, 6, 1, 0]; me.tal = 0; })()`);   // Mistletoe Magnet, Fruitcake, Sugar Rush
+    await sleep(500);
+    await page.shot(path.join(labelShots, `labels-${game}-${lang}-${ph}.png`));
+  }
+  check(page.errors.length === 0, `${tag}: no page errors (${page.errors.slice(0, 2).join(' | ')})`);
+  await page.close();
 }
 
 // ---------------------------------------------------------------- pictures: 844 x 390 at High graphics

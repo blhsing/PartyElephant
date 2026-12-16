@@ -16,7 +16,7 @@ import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 import { onGraphicsChange } from './gpucaps.js';
 import { TouchSteer, packButtons, BTN } from './rallydrive.js';
-import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent, resumeWatch } from './drivepad.js';
+import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent, setItemName, resumeWatch } from './drivepad.js';
 import { turnPrompt } from './turnprompt.js';
 import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, ITEM_IDS, meStatus, rivalState, slotButtons, popTalent } from './popdrive.js';
 import { PopScreenFx } from './popfx.js';
@@ -386,9 +386,9 @@ export function makePop(mg, helpers = {}) {
   function paintItem(slotEl, nameEl, id, roulette, charges) {
     const box = slotEl.closest('.dr-slot');
     if (box) box.classList.toggle('has3d', id >= 0);
-    if (id < 0) { slotEl.replaceChildren(); nameEl.textContent = ''; return; }
-    if (roulette > 0) { const g = itemPic(Math.floor(performance.now() / 90) % ITEM_IDS.length); g.classList.add('spin'); slotEl.replaceChildren(g); nameEl.textContent = '?'; return; }
-    slotEl.replaceChildren(itemPic(id)); nameEl.textContent = t(itemKey(id));
+    if (id < 0) { slotEl.replaceChildren(); setItemName(nameEl, ''); return; }
+    if (roulette > 0) { const g = itemPic(Math.floor(performance.now() / 90) % ITEM_IDS.length); g.classList.add('spin'); slotEl.replaceChildren(g); setItemName(nameEl, '?'); return; }
+    slotEl.replaceChildren(itemPic(id)); setItemName(nameEl, t(itemKey(id)));
     void charges;
   }
   let balKey = '';
@@ -437,7 +437,7 @@ export function makePop(mg, helpers = {}) {
       for (let n = 0; n < 2; n++) {
         const sl = items.slots[n];
         if (grem) {
-          if (n === 0) { sl.glyph.replaceChildren(icon3d('event', 'boost', 'item')); sl.name.textContent = t('pop.dash'); } else { sl.glyph.replaceChildren(); sl.name.textContent = ''; }
+          if (n === 0) { sl.glyph.replaceChildren(icon3d('event', 'boost', 'item')); setItemName(sl.name, t('pop.dash')); } else { sl.glyph.replaceChildren(); setItemName(sl.name, ''); }
           sl.el.classList.toggle('has3d', n === 0);
           sl.charge.textContent = '';
           sl.el.classList.toggle('empty', n === 1); sl.el.classList.toggle('dim', n === 1); continue;
@@ -449,7 +449,7 @@ export function makePop(mg, helpers = {}) {
       }
     }
     // the talent: dimmed with a filling dial while it recharges, normal when ready, hidden (no gap) without one (a gremlin has none)
-    paintTalent(items.talent, popTalent(sm), (id) => { items.talent.glyph.replaceChildren(icon3d('talent', TALENT_IDS[id] || TALENT_IDS[0])); items.talent.el.style.setProperty('--tc', TALENT_COLOR[id] || TALENT_COLOR[0]); items.talent.name.textContent = t(talentKey(id)); }, getLang());
+    paintTalent(items.talent, popTalent(sm), (id) => { items.talent.glyph.replaceChildren(icon3d('talent', TALENT_IDS[id] || TALENT_IDS[0])); items.talent.el.style.setProperty('--tc', TALENT_COLOR[id] || TALENT_COLOR[0]); setItemName(items.talent.name, t(talentKey(id))); }, getLang());
     // status chips (guards, effects)
     const chips = [];
     if (sm.sh > 0) chips.push(['shield', sm.sh]); if (sm.mi > 0) chips.push(['mirror', sm.mi]); if (sm.ho > 0) chips.push(['holly', sm.ho]); if (sm.or > 0) chips.push(['orbit', sm.or]);

@@ -907,7 +907,7 @@ html.turn-up:is(.rot90, .rot270, .rot180) .sheet-body, html.turn-up:is(.rot90, .
 .po-balloon::after { content: ""; position: absolute; left: 4px; top: 4px; width: 6px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .6); }
 .po-balbox.last { animation: ra-blink .4s steps(2) infinite; border-color: var(--red); }
 .po-place { position: absolute; right: var(--hr); top: calc(var(--ht) + 62px); text-align: right; color: #fff; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; font-weight: 700; line-height: 1; } .po-place b { font-size: 34px; } .po-place span { font-size: 14px; margin-left: 6px; }
-.po-time { position: absolute; left: var(--hl); top: calc(var(--ht) + 104px); padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; } .po-time:empty { display: none; }
+.po-time { position: absolute; left: var(--hl); top: calc(var(--ht) + 114px); padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; } .po-time:empty { display: none; }
 .po-zonechip { position: absolute; left: var(--hl); top: calc(var(--ht) + 136px); padding: 3px 12px; border-radius: 14px; background: var(--orange); color: var(--ink); font-weight: 700; font-size: 14px; } .po-zonechip.soon { background: var(--red); color: #fff; }
 .po-zonearrow { position: absolute; left: 50%; top: 22%; width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%; border: 4px solid var(--ink); background: var(--red); color: #fff; z-index: 5; }
 .po-zonearrow .ic { width: 30px; height: 30px; } .po-zonearrow[hidden] { display: none; }
@@ -917,7 +917,12 @@ html.turn-up:is(.rot90, .rot270, .rot180) .sheet-body, html.turn-up:is(.rot90, .
 .po-chip:has(.chip-ic) { display: inline-flex; align-items: center; gap: 3px; padding-left: 2px; } .po-chip .chip-ic { flex: none; width: 22px; height: 22px; margin: -3px 0; }
 .po-inflate { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); width: 120px; height: 10px; border-radius: 6px; border: 2px solid var(--ink); background: rgba(58, 35, 72, .5); overflow: hidden; } .po-inflate i { display: block; height: 100%; background: var(--pink); transform-origin: 0 50%; }
 .po-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--ink); } .po-ic .ic { width: 24px; height: 24px; } .po-ic.spin { animation: ra-blink .18s steps(2) infinite; }
-.po-itemname { position: absolute; left: 50%; bottom: -17px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 700; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+/* the name under an item slot / the talent: centred, at most as wide as the slot pitch (70 px slot + 10 px gap, less the stroke) so two
+   neighbours never meet, wrapped onto a second line (Candy Cane / Boomerang), a size smaller when it would still need a third
+   (drivepad.js setItemName: .tight) */
+.po-itemname { position: absolute; left: 50%; top: calc(100% + 2px); transform: translateX(-50%); width: max-content; max-width: 76px; white-space: normal; overflow-wrap: break-word; text-align: center; line-height: 1.08; font-size: 11px; font-weight: 700; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+.po-itemname.tight { font-size: 9.5px; -webkit-text-stroke-width: 2.5px; }
+.dr-talent .po-itemname { max-width: 66px; }   /* 73 px from slot 1's centre: half of slot 1's 76 px label and half of this */
 .po-charge { position: absolute; right: -2px; top: -4px; font-size: 15px; color: #fff; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
 .po-shake { position: absolute; inset: 0; box-shadow: inset 0 0 0 6px var(--orange); pointer-events: none; } .po-shake[hidden] { display: none; }
 .po-root.shaking .ra-stage { animation: po-shake .14s linear infinite; } @keyframes po-shake { 0% { transform: translate(2px, 1px); } 50% { transform: translate(-2px, -1px); } 100% { transform: translate(1px, -2px); } }
