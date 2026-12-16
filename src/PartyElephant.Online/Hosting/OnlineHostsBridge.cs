@@ -25,7 +25,7 @@ public sealed class OnlineHostsBridge(IOnlineHosts hosts) : IHostsBridge, IDispo
     private double Now => _clock.Elapsed.TotalSeconds;
 
     public void Attach(IHostsBridgeContext context) =>
-        hosts.Say += s => context.Say(new SayLine(s.Seat, s.Clip, s.Text, s.Ms, s.Lang, s.Cut));
+        hosts.Say += s => context.Say(new SayLine(s.Seat, s.Clip, s.Text, s.Ms, s.Lang, s.Cut, s.Name));
 
     public void Configure(bool voiceEnabled, bool writerEnabled, IReadOnlyList<string>? languages = null) =>
         hosts.Configure(new HostsSettings(voiceEnabled, writerEnabled, languages));

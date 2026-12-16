@@ -875,7 +875,7 @@
   color: var(--slot-text);
   background: var(--slot);
   min-height: calc(52 * var(--u));
-  max-width: calc(180 * var(--u));
+  max-width: calc(236 * var(--u));
   padding: calc(7 * var(--u)) calc(13 * var(--u));
   border: calc(3 * var(--u)) solid var(--ink);
   border-radius: calc(20 * var(--u));
@@ -883,8 +883,17 @@
   font-weight: 700;
 }
 
+/* The host's name (its voice's label: Hot-blooded Rookie, 熱血少年): one line or two, centred; tv.js fitSpeaker shrinks it (--fit)
+   until no word sticks out, and only then the second line ends in an ellipsis. */
 .tv .tv-speaker .tv-name {
   --fs: 25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: normal;
+  text-align: center;
+  line-height: 1.06;
 }
 
 .tv .tv-caption-copy {
@@ -2917,7 +2926,7 @@
 }
 
 .tv[data-compact="1"] .tv-speaker {
-  max-width: calc(185 * var(--u));
+  max-width: calc(250 * var(--u));
 }
 
 .tv[data-compact="1"] .tv-speaker .tv-name {

@@ -173,9 +173,13 @@ function mount(opts) {
     if (!line) return;
     const seat = line.seat === 'col' ? 'col' : 'pbp';
     const copy = h('p.tv-caption-copy'); copy.textContent = line.text;
-    capEl = h('div.tv-caption-line', { 'data-host': seat, style: colors(HOSTS[seat]) }, h('span.tv-speaker', nameEl(line.name || t('tv.host.' + seat))), copy);
+    // the host's display name (the online service sends its voice's label from voices.json), else the seat
+    const who = nameEl(line.name || t('tv.host.' + seat));
+    capEl = h('div.tv-caption-line', { 'data-host': seat, style: colors(HOSTS[seat]) }, h('span.tv-speaker', who), copy);
     caption.append(capEl);
     requestAnimationFrame(() => {
+      // the name on one line or two (tv.css .tv-speaker .tv-name), a size smaller until no word sticks out of the chip
+      for (const sc of [1, 0.92, 0.84, 0.76, 0.68, 0.6]) { who.style.setProperty('--fit', String(sc)); const lh = parseFloat(getComputedStyle(who).lineHeight) || 20; if (who.scrollWidth <= who.clientWidth + 1 && who.scrollHeight <= lh * 2 + 2) break; }
       for (const sc of [1, 0.94, 0.88, 0.82]) { copy.style.setProperty('--fit', String(sc)); const lh = parseFloat(getComputedStyle(copy).lineHeight) || 30; if (copy.scrollHeight <= lh * 2 + 2) break; }
     });
   }

@@ -73,11 +73,12 @@ public sealed record HostsRound(string GameId, int Round, IReadOnlyList<HostsSta
 
 public sealed record HostsStanding(int PlayerId, string Name, int Rank, int Points, bool IsBot = false, bool Filler = false);
 
-/// <summary>A line to send: <c>{t:'say', seat:'pbp'|'col', clip, text, ms, lang}</c>. <paramref name="Cut"/>: it cuts the line before it.</summary>
-public sealed record HostsSay(string Lang, string Seat, string Clip, string Text, int Ms, bool Cut = false)
+/// <summary>A line to send: <c>{t:'say', seat:'pbp'|'col', clip, text, ms, lang, name}</c>. <paramref name="Cut"/>: it cuts the line before it.
+/// <paramref name="Name"/>: the speaking host's display name in <paramref name="Lang"/> (its voice's label in voices.json), for the TV view's caption chip.</summary>
+public sealed record HostsSay(string Lang, string Seat, string Clip, string Text, int Ms, bool Cut = false, string? Name = null)
 {
     /// <summary>The wire message (the transport serialises it as is).</summary>
-    public object Message => new { t = "say", seat = Seat, clip = Clip, text = Text, ms = Ms, lang = Lang, cut = Cut ? true : (bool?)null };
+    public object Message => new { t = "say", seat = Seat, clip = Clip, text = Text, ms = Ms, lang = Lang, cut = Cut ? true : (bool?)null, name = Name };
 }
 
 public sealed record HostsHealth(

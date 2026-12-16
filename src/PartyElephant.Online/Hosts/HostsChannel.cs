@@ -119,7 +119,8 @@ internal sealed class HostsChannel
         l.Pending = null;
         l.Start = now;
         l.Seconds = clip.Ms / 1000.0;
-        ctx.Emit(new HostsSay(Lang, l.Seat == HostSeat.PlayByPlay ? "pbp" : "col", clip.Id, text, clip.Ms, l.Cut));
+        var voice = l.Seat == HostSeat.PlayByPlay ? ctx.PlayByPlay : ctx.Colour;   // its label names the host on the TV view's caption
+        ctx.Emit(new HostsSay(Lang, l.Seat == HostSeat.PlayByPlay ? "pbp" : "col", clip.Id, text, clip.Ms, l.Cut, voice.Label(Lang)));
     }
 
     private void Heard(Line l, double seconds)

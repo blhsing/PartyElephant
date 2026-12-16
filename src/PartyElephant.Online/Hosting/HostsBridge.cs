@@ -2,11 +2,11 @@ using PartyElephant.Core;
 
 namespace PartyElephant.Online.Hosting;
 
-/// <summary>A host line for phones and the TV view (contract: <c>{t:'say', seat:'pbp'|'col', clip, text, ms, lang}</c>).
+/// <summary>A host line for phones and the TV view (contract: <c>{t:'say', seat:'pbp'|'col', clip, text, ms, lang, name}</c>).
 /// <see cref="Clip"/> is served at <c>/api/online/speech/{clip}.ogg</c> (null: caption only). <see cref="Lang"/> (<c>zh-TW</c> |
 /// <c>en</c>; null = everyone): only listeners with that language get the line. <see cref="Cut"/>: the line cuts the one
-/// playing (clients stop it).</summary>
-public sealed record SayLine(string Seat, string? Clip, string Text, int Ms, string? Lang = null, bool Cut = false);
+/// playing (clients stop it). <see cref="Name"/>: the host's display name (its voice's label; null: the TV shows the seat).</summary>
+public sealed record SayLine(string Seat, string? Clip, string Text, int Ms, string? Lang = null, bool Cut = false, string? Name = null);
 
 /// <summary>What the game host gives the hosts bridge.</summary>
 public interface IHostsBridgeContext

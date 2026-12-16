@@ -51,13 +51,14 @@ public class HostsBridgeTests
         Assert.Contains(fake.Calls, c => c.StartsWith("round trapdoor 1 3"));
         Assert.Contains("phase Results trapdoor", fake.Calls);
 
-        fake.Raise(new HostsSay("zh-TW", "pbp", "abc", "開始了！", 1200, Cut: true));
+        fake.Raise(new HostsSay("zh-TW", "pbp", "abc", "開始了！", 1200, Cut: true, Name: "熱血少年"));
         fake.Raise(new HostsSay("en", "pbp", "def", "Here we go!", 1000));
         host.Step(1);
         var say = Assert.Single(link.OfType("say"));
         Assert.Equal("開始了！", say.GetProperty("text").GetString());
         Assert.True(say.GetProperty("cut").GetBoolean());
         Assert.Equal("zh-TW", say.GetProperty("lang").GetString());
+        Assert.Equal("熱血少年", say.GetProperty("name").GetString());   // the host's display name, for the TV view's caption chip
     }
 
     [Fact]

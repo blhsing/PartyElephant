@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="/css/app.css">
 <!-- Dev harness (web/test/models-serve.mjs, web/test/tv-shots.mjs): the browser TV view (web/play/js/tv/) fed with synthetic `tv` frames
      (web/test/tv-synth.mjs) instead of the online service. ?scene=lobby|pick|practice|countdown|rally|pop|sizzle|glide|trapdoor|bumper|results|ranking|podium
-     ?n=36 players  ?tvgfx=basic|low|standard|high|ultra  ?lang=en|zh-TW  ?say=1 a host caption  ?t0=30 seconds into the race
+     ?n=36 players  ?tvgfx=basic|low|standard|high|ultra  ?lang=en|zh-TW  ?say=1 a host caption (?sayname= ?sayseat=col)  ?t0=30 seconds into the race
      ?admin=1 signed in as an admin (the Admin button)  ?panel=1 the graphics panel open  ?burn=30 ms of busy work per frame (a weak GPU: the fps monitor steps the level down)
      window.__result: { ready, stats } once the scene has been up for ?settle seconds (default 6) -->
 <body>
@@ -49,7 +49,11 @@ const tick = () => {
 };
 const timer = setInterval(tick, 33);
 tick();
-if (q.has('say')) setTimeout(() => tv.ingest({ t: 'say', seat: 'pbp', clip: '', text: q.get('lang') === 'zh-TW' ? '王小明 在最後一個彎道超越了 WilliamWWW，取得領先！' : 'Wang Xiaoming slips past WilliamWWW at the last bend and takes the lead!', ms: 60000 }), 800);
+// the host's name as the online service sends it (its voice's label in game/data/voices.json: the default pair, or ?sayname=; ?sayname= with
+// nothing after it: no name, the seat's placeholder); ?sayseat=col: the colour host
+const zh = q.get('lang') === 'zh-TW', sayCol = q.get('sayseat') === 'col';
+const sayName = q.has('sayname') ? q.get('sayname') : sayCol ? (zh ? '爽朗大姐' : 'Hearty Auntie') : (zh ? '熱血少年' : 'Hot-blooded Rookie');
+if (q.has('say')) setTimeout(() => tv.ingest({ t: 'say', seat: sayCol ? 'col' : 'pbp', clip: '', text: zh ? '王小明 在最後一個彎道超越了 WilliamWWW，取得領先！' : 'Wang Xiaoming slips past WilliamWWW at the last bend and takes the lead!', ms: 60000, ...(sayName ? { name: sayName } : {}) }), 800);
 if (scene === 'countdown') setTimeout(() => tv.ingest({ t: 'tv', s: { ...session, phaseEndsIn: 2 } }), 1200);
 if (q.has('panel')) setTimeout(() => document.querySelector('.tv-tool[data-action=graphics]').click(), Math.max(0, settle * 1000 - 1500));
 if (q.get('burn')) { const ms = +q.get('burn'); const levels = []; const burn = () => { const e = performance.now() + ms; while (performance.now() < e) { /* a slow frame */ } requestAnimationFrame(burn); }; requestAnimationFrame(burn); setInterval(() => { const l = tv.gfx.level; if (levels.at(-1) !== l) levels.push(l); R.levels = levels; }, 200); }

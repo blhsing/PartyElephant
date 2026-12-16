@@ -2,7 +2,7 @@
 // with headless Chrome or Edge over the DevTools protocol (no library). Needs web/test/models-serve.mjs running.
 //   node web/test/tv-shots.mjs [outDir=.local/tv-shots] [base=http://127.0.0.1:47831] [cases...]
 //   A case is scene[,key=value...]: scene lobby|pick|practice|countdown|rally|pop|sizzle|glide|trapdoor|bumper|results|ranking|podium;
-//   keys: gfx=basic|low|standard|high|ultra, w=, h= (CSS px, default 1600x900), dpr= (default 1), lang=en|zh-TW, n= players, say=1, settle= s,
+//   keys: gfx=basic|low|standard|high|ultra, w=, h= (CSS px, default 1600x900), dpr= (default 1), lang=en|zh-TW, n= players, say=1 (sayname=Big_Voice: the host's name, _ for a space, empty: none; sayseat=col), settle= s,
 //   admin=1 (signed in as an admin: the Admin button), panel=1 (the graphics panel open), burn=ms (busy work per frame: the fps monitor's step-down, with its toast).
 //   e.g.  rally,gfx=high,say=1   lobby,w=844,h=390,dpr=3   ranking,lang=zh-TW
 // Prints per case the page's stats (screen, graphics level, fps, the game view's renderer stats) and every page exception; writes results.json.
@@ -47,7 +47,7 @@ for (const c of cases) {
   const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
   await call('Page.enable', {}, sessionId); await call('Runtime.enable', {}, sessionId);
   await call('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: dpr, mobile: !!o.mobile }, sessionId);
-  const qs = new URLSearchParams({ scene, ...(o.gfx ? { tvgfx: o.gfx } : {}), ...(o.lang ? { lang: o.lang } : {}), ...(o.n ? { n: o.n } : {}), ...(o.say ? { say: '1' } : {}), ...(o.panel ? { panel: '1' } : {}), ...(o.admin ? { admin: '1' } : {}), ...(o.burn ? { burn: o.burn } : {}), settle: o.settle || (['rally', 'pop', 'practice', 'countdown'].includes(scene) ? '9' : scene === 'sizzle' ? '8' : '5') });
+  const qs = new URLSearchParams({ scene, ...(o.gfx ? { tvgfx: o.gfx } : {}), ...(o.lang ? { lang: o.lang } : {}), ...(o.n ? { n: o.n } : {}), ...(o.say ? { say: '1' } : {}), ...(o.sayname !== undefined ? { sayname: o.sayname.replace(/_/g, ' ') } : {}), ...(o.sayseat ? { sayseat: o.sayseat } : {}), ...(o.panel ? { panel: '1' } : {}), ...(o.admin ? { admin: '1' } : {}), ...(o.burn ? { burn: o.burn } : {}), settle: o.settle || (['rally', 'pop', 'practice', 'countdown'].includes(scene) ? '9' : scene === 'sizzle' ? '8' : '5') });
   await call('Page.navigate', { url: `${base}/test/tv-view.html?${qs}` }, sessionId);
   let r = null;
   for (let i = 0; i < 120; i++) {

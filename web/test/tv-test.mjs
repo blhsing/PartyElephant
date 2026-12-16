@@ -70,6 +70,9 @@ await test('say lines: seat, cut, clamped length, language', () => {
   const s = feedM.partsOf({ t: 'say', seat: 'pbp', clip: 'c1', text: 'Go!', ms: 99999, lang: 'zh-TW', cut: true })[0].say;
   assert.equal(s.seat, 'pbp'); assert.equal(s.clip, 'c1'); assert.equal(s.cut, true); assert.equal(s.lang, 'zh-TW'); assert.equal(s.ms, 20000);
   assert.equal(feedM.partsOf({ t: 'say', seat: 'x', text: 'a' })[0].say.seat, 'pbp');
+  // the host's display name (the online service sends its voice's label from voices.json) reaches the caption chip; none: the seat's
+  assert.equal(feedM.partsOf({ t: 'say', seat: 'col', text: 'a', name: '爽朗大姐' })[0].say.name, '爽朗大姐');
+  assert.equal(feedM.partsOf({ t: 'say', seat: 'col', text: 'a' })[0].say.name, '');
 });
 await test('the socket address next to the page, with the language and the auth token', () => {
   assert.equal(feedM.tvSocketUrl({ search: '', pathname: '/PartyElephant/', host: 'aiservices', protocol: 'http:' }), 'ws://aiservices/PartyElephant/online/ws?role=tv');
