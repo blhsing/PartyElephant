@@ -65,7 +65,7 @@ const NAVS = [
   { name: 'locked', portrait: true, angle: 0, type: 'portraitPrimary', insets: { top: 24, left: 0, bottom: BAR, right: 0 }, guard: { l: 0, r: 0, t: 24, b: BAR }, turns: true },
   { name: 'locked-no-inset', portrait: true, angle: 0, type: 'portraitPrimary', insets: null, guard: { l: 0, r: 0, t: 0, b: BAR }, turns: true, one: true },
 ];
-const TURNS = new Set(['rally', 'pop']);     // the screens that turn their UI in a portrait browser without a motion reading
+const TURNS = new Set(['rally', 'pop']);     // the screens that turn their UI in a portrait browser held sideways
 let passed = 0, failed = 0;
 const check = (ok, what) => { if (ok) passed++; else { failed++; console.log('FAIL  ' + what); } };
 
@@ -98,6 +98,11 @@ for (const game of games) for (const S of SCREENS) for (const N of NAVS) {
   for (let i = 0; i < 150 && !ready; i++) { await sleep(200); ready = await ev('!!(globalThis.__set && __set.ready && __set.gear())').catch(() => false); }
   check(ready, `${tag}: the screen is up with a settings gear`);
   if (!ready) { await call('Target.closeTarget', { targetId }); continue; }
+  // held sideways: the motion sensors say so (the right edge up: html.rot90). Without a reading the page could not tell it from an upright
+  // phone, and the "Turn your phone sideways" prompt (turnprompt.js; web/test/turn-prompt-test.mjs) would cover the screen
+  if (N.portrait) await ev(`(async () => { const { motion } = await import('/js/sensors.js'); motion.status = 'granted';
+    const feed = () => { const now = performance.now(); motion.raw.beta = 0; motion.raw.gamma = -90; motion.rawAt = now; motion.acc = [9.8, 0, 0]; motion.accAt = now; };
+    feed(); clearInterval(globalThis.__gt); globalThis.__gt = setInterval(feed, 30); })()`);
   // the drive screens open the rules sheet by themselves while motion is undecided: closed first
   await sleep(1200);
   await ev(`document.querySelectorAll('#sheets .sheet-wrap .sheet-x .btn').forEach((b) => b.click())`);
