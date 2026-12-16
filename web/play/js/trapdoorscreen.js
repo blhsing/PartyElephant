@@ -9,6 +9,7 @@ import { btn, icon } from './widgets.js';
 import { S, send, playerById } from './store.js';
 import { controllerOverlay, orientUi } from './controlleroverlay.js';
 import { play, vibrate, flash, confetti } from './fx.js';
+import { trapdoorOwnPredictor } from './trapdoorpredict.js';
 
 /** Online play (and `?land3d` for testing): Trapdoor gets the landscape game view instead of the portrait controller. */
 export const landscapeView = (mgId) => mgId === 'trapdoor' && (!!S.online || env.qs.has('land3d'));
@@ -63,6 +64,9 @@ export function makeTrapdoorLand(mg, helpers = {}) {
   const el = h('div.screen.play.td-screen', { 'data-scheme': 'stickdash' },
     stage, h('div.td-top', h('span.mg-badge.trapdoor', icon('trapdoor')), phaseTag), hint, over, pre, why, ov.el, side);
   const turn = orientUi(el, { onChange: () => ov.relayout() });
+  // own-avatar prediction: the player walks and lunges at once on the stick (?nopredict: the server's player only, for comparing)
+  const own = trapdoorOwnPredictor({ meId: S.playerId, running: () => (S.phase === 'playing' || S.phase === 'practice') && !(S.st && (S.st.paused || S.st.resumeIn)) });
+  globalThis.__peTrapPredict = own;
 
   // the 3D view: loads in the background; the controls work from the start
   import('./trapdoor3d.js')
@@ -76,9 +80,10 @@ export function makeTrapdoorLand(mg, helpers = {}) {
     .then((v) => {
       if (dead) { v.destroy(); return; }
       view = v;
+      if (!env.qs.has('nopredict')) v.setOwn(own);
       stage.append(v.el);
       v.setLink(S.link === 'direct' ? 'direct' : 'relay');
-      if (S.fullView && Array.isArray(S.fullView.ids)) { v.feed(S.fullView); S.fullView = null; }
+      if (S.fullView && Array.isArray(S.fullView.ids)) { own.view(S.fullView, performance.now()); v.feed(S.fullView); S.fullView = null; }
       for (const m of pending) v.feed(m);
       pending = [];
     })
@@ -89,7 +94,9 @@ export function makeTrapdoorLand(mg, helpers = {}) {
     sample: () => ov.sample(),
     feedback: (fb) => ov.feedback(fb),
     /** The `view` stream (TrapdoorView). */
-    driveView(m) { if (view) view.feed(m); else { pending.push(m); if (pending.length > 30) pending.shift(); } },
+    driveView(m) { own.setMe(S.playerId); own.view(m, performance.now()); if (view) view.feed(m); else { pending.push(m); if (pending.length > 30) pending.shift(); } },
+    /** Every `in` packet app.js sends: the own player moves on it at once. */
+    onSent(seq, pkt) { own.input(seq, pkt); },
     get view3d() { return view; },
     destroy() { dead = true; ov.destroy(); turn.destroy(); if (view) view.destroy(); if (rules) { rules.close(); rules = null; } },
   };

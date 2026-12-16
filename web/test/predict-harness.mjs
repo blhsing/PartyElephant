@@ -77,7 +77,8 @@ export function runLatency(o) {
     // phone frame: input loop, then the drawing (as the rAF callbacks)
     if (now >= nextFrame) {
       nextFrame += frameMs + (R() * 2 - 1) * 1.2;
-      const last = drawn.length ? drawn[drawn.length - 1].d : null;
+      const rf = o.reactFrames ?? 9;   // the player reacts to what was on screen ~150 ms ago (a human's reaction time)
+      const last = drawn.length ? drawn[Math.max(0, drawn.length - 1 - rf)].d : null;
       const pkt = o.script(now, last);
       const r3 = (v) => Math.round(v * 1000) / 1000;
       const body = [r3(pkt.sx || 0), r3(pkt.sy || 0), pkt.b | 0, r3(pkt.tx || 0), r3(pkt.ty || 0)].join(',');
@@ -86,25 +87,31 @@ export function runLatency(o) {
         upQ.push({ at: upAt(now), pkt: p });
         cl.input(p.seq, p);
         lastBody = body; lastSent = now;
-        for (const st of steps) if (st.sentSeq == null && now >= st.t) { st.sentSeq = p.seq; st.sentAt = now; st.want = Math.sign(o.axisIn(p) - o.axisIn(prevPkt || p)); }
+        for (const st of steps) if (st.sentSeq == null && now >= st.t) { st.sentSeq = p.seq; st.sentAt = now; st.want = Math.sign(o.axisIn(p) - o.axisIn(prevPkt || p)); st.din = Math.abs(o.axisIn(p) - o.axisIn(prevPkt || p)); }
         prevPkt = p;
       }
       const d = cl.frame(now);
-      drawn.push({ t: now, d: d ? { ...d } : null });
+      drawn.push({ t: now, d: d ? { ...d } : null, ap: cl.applied ? cl.applied() : null });
     }
   }
-  // response: frames from the step's packet to the first drawn frame whose axis moved toward the new input
-  const response = [];
+  // response: frames from the step's packet to the first drawn frame made with it (the drawn avatar ran a tick on the new packet);
+  // responseAxis (large input steps only): to the first drawn frame whose axis moved toward the new input (a dash or a lunge that
+  // carries the avatar the other way can hide it for a while)
+  const response = [], responseAxis = [];
   for (const st of steps) {
     const i0 = drawn.findIndex((f) => f.t >= st.sentAt);
     if (i0 < 1 || !drawn[i0 - 1].d) { response.push(null); continue; }
+    let ka = null;
+    for (let i = i0; i < Math.min(drawn.length, i0 + 60); i++) if (drawn[i].d && drawn[i].ap != null && drawn[i].ap >= st.sentSeq) { ka = i - i0; break; }
+    response.push(ka);
+    if (!(st.din >= 0.4)) continue;
     const base = o.axis(drawn[i0 - 1].d), want = st.want || 1;
     let k = null;
     for (let i = i0; i < Math.min(drawn.length, i0 + 60); i++) {
       const d = drawn[i].d; if (!d) continue;
       if ((o.axis(d) - base) * want > (o.respEps ?? 0.02)) { k = i - i0; break; }
     }
-    response.push(k);
+    responseAxis.push(k);
   }
   // smoothness: the drawn avatar's frame-to-frame step against its own velocity (pops show as a large excess)
   let jump = 0;
@@ -116,7 +123,7 @@ export function runLatency(o) {
     jump = Math.max(jump, ex);
   }
   return {
-    response, err: cl.stats(), jump,
+    response, responseAxis, err: cl.stats(), jump,
     serverAnswerMs: steps.map((s) => (s.seenAt != null ? Math.round(s.seenAt - s.sentAt) : null)),
     frames: drawn.length,
   };

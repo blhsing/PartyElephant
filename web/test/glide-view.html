@@ -6,6 +6,8 @@
      server's ~12 Hz, with the landscape controller overlay over it as on the phone. Screenshots: web/test/glide-shots.mjs.
      ?models=full|low|light  ?tex=1024 (High)  ?n=12 gliders  ?me=1 (the player's glider)  ?at=1500 (start tick)  ?spectator=1 (broadcast view, no controls)
      ?ctl=stick|tilt  ?practice=1  ?w=&h= (CSS px; default the window)  ?freeze=1 (the clock stops at ?at after 2 s: identical shots)
+     ?screen&predict[=rtt ms, default 250]&jitter=60: own-glider prediction against a JS stand-in server (glidephys.js) behind the
+     simulated round trip, the player's tilt scripted (or the arrow keys); window.__predict = the predictor's correction stats.
      window.__result: { ready, level, stats } once the view has drawn with its avatars loaded (or 8 s passed). -->
 <link rel="stylesheet" href="/css/app.css">
 <style>html, body { margin: 0; background: #000; height: 100%; overflow: hidden; } #stage { position: relative; } #dbg { position: fixed; right: 4px; bottom: 4px; font: 11px monospace; color: #fff; background: #0008; padding: 2px 4px; white-space: pre; z-index: 50; display: none; }</style>
@@ -43,6 +45,41 @@ if (q.has('screen')) {
   view = globalThis.__peGlide;
   const tick = () => { scr.ctl.sample(); requestAnimationFrame(tick); };
   tick();
+  if (q.has('predict')) {
+    const { glideStep } = await import('/js/glidephys.js');
+    const rtt = +q.get('predict') || 250, jit = +q.get('jitter') || 0;
+    const srv = { st: { x: 0, y: 0, vx: 0, vy: 0 }, inp: null, seq: 0, last: null, run: 0 };
+    let seq = 0, upLast = 0, downLast = 0;
+    const keys = new Set();
+    addEventListener('keydown', (e) => keys.add(e.key)); addEventListener('keyup', (e) => keys.delete(e.key));
+    const later = (laneLast, fn) => { const now = performance.now(), at = Math.max(laneLast, now + rtt / 2 + (Math.random() * 2 - 1) * jit); setTimeout(fn, at - now); return at; };
+    const send = () => {
+      const t = performance.now();
+      const kx = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0), ky = (keys.has('ArrowUp') ? 1 : 0) - (keys.has('ArrowDown') ? 1 : 0);
+      const tx = keys.size ? kx * 0.6 : Math.round(500 * Math.sin(t / 700)) / 1000, ty = keys.size ? ky * 0.6 : Math.round(400 * Math.sin(t / 1100)) / 1000;
+      const pkt = { t: 'in', sx: 0, sy: 0, b: 0, tx, ty, f: 0, seq: ++seq };
+      scr.ctl.onSent(pkt.seq, pkt, t);
+      upLast = later(upLast, () => { if (pkt.seq > srv.seq) { srv.inp = pkt; srv.seq = pkt.seq; } });
+      requestAnimationFrame(send);
+    };
+    send();
+    // the stand-in server: 60 ticks a second on the newest packet, a view every 5 ticks with the own glider replaced by its state
+    const t0s = performance.now(); let k0 = at;
+    setInterval(() => {
+      const want = at + Math.floor((performance.now() - t0s) / (1000 / 60));
+      while (k0 < want) {
+        k0++;
+        const s = srv.inp ? srv.seq : 0; srv.run = s === srv.last ? srv.run + 1 : 1; srv.last = s;
+        const m0 = sy.view(k0 - (k0 % 5), false, false);
+        glideStep(srv.st, srv.inp || { tx: 0, ty: 0 }, (m0.r || 450) / 100);
+        if (k0 % 5) continue;
+        const m = { ...m0, g: m0.g.slice(), ak: s, an: srv.run, mv: [Math.round(srv.st.vx * 100), Math.round(srv.st.vy * 100)] };
+        for (let i = 0; i + 7 < m.g.length; i += 8) if (m.g[i] === m.me) { m.g[i + 1] = Math.round(srv.st.x * 100); m.g[i + 2] = Math.round(srv.st.y * 100); m.g[i + 7] = 0; }
+        downLast = later(downLast, () => scr.ctl.driveView(m));
+      }
+      globalThis.__predict = globalThis.__peGlidePredict && globalThis.__peGlidePredict.stats();
+    }, 8);
+  }
 } else view = await createGlide3D({ spectator, practice: q.has('practice'), i18n: T });
 if (!q.has('screen')) root.append(view.el);
 if (!spectator && !q.has('screen')) {
@@ -59,7 +96,7 @@ function pump() {
   const el = (performance.now() - t0) / 1000;
   const tick = Math.round(at + (freeze ? Math.min(el, 2) : el) * 60);
   const k = tick - (tick % 5);
-  if (k !== last) { last = k; view.feed(sy.view(k, full, spectator)); full = false; }
+  if (k !== last && !q.has('predict')) { last = k; view.feed(sy.view(k, full, spectator)); full = false; }
   dbg.textContent = JSON.stringify(view.stats());
   requestAnimationFrame(pump);
 }
