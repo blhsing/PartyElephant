@@ -107,8 +107,10 @@ const server = http.createServer(async (req, res) => {
   if (!url.pathname.startsWith(BASE)) { res.writeHead(404); res.end(); return; }
   let rel = decodeURIComponent(url.pathname.slice(BASE.length)) || 'index.html';
   if (rel.endsWith('/')) rel += 'index.html';
-  const file = path.join(play, rel);
-  if (!file.startsWith(play) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+  // online mode's game audio: web/online-audio at play/audio/online/ (as the service publish and the Azure deploy place it)
+  const onlineAudio = path.resolve(play, '..', 'online-audio');
+  const file = rel.startsWith('audio/online/') ? path.join(onlineAudio, rel.slice(13)) : path.join(play, rel);
+  if (!(file.startsWith(play) || file.startsWith(onlineAudio)) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
   const type = TYPES[path.extname(file).toLowerCase()];
   if (!type) { res.writeHead(404); res.end(); return; }
   const b = fs.readFileSync(file);

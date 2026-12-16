@@ -134,6 +134,8 @@ public class GameSocketTests
     public async Task Say_lines_reach_listeners_of_their_language()
     {
         await using var server = await TestServer.StartAsync();
+        // hosts in both languages: each listener hears their own
+        await server.Host.ApplySettingsAsync(server.Host.Settings with { HostLanguages = ["zh-TW", "en"] });
         var tvEn = await WsClient.ConnectAsync(server.WsUri("?role=tv&lang=en"));
         var tvZh = await WsClient.ConnectAsync(server.WsUri("?role=tv&lang=zh-TW"));
         await tvEn.WaitForAsync(m => S(m, "kind") == "hello");
@@ -143,6 +145,10 @@ public class GameSocketTests
         Assert.Equal("Hello!", S(await tvEn.WaitForTypeAsync("say"), "text"));
         Assert.Equal("大家好", S(await tvZh.WaitForTypeAsync("say"), "text"));
         await Assert.ThrowsAsync<TimeoutException>(() => tvEn.WaitForAsync(m => S(m, "text") == "大家好", 500));
+        // zh-TW hosts only (the default): the English listener hears them rather than nothing
+        await server.Host.ApplySettingsAsync(server.Host.Settings with { HostLanguages = null });
+        ((IHostsBridgeContext)server.Host).Say(new SayLine("col", "clip2", "開始囉", 800, "zh-TW"));
+        Assert.Equal("開始囉", S(await tvEn.WaitForAsync(m => S(m, "text") == "開始囉"), "text"));
         await tvEn.DisposeAsync();
         await tvZh.DisposeAsync();
     }

@@ -201,7 +201,7 @@ export function openSettings(opts = {}) {
     ...(S.online && hooks.settingsRows ? hooks.settingsRows(row, toggle, slider) : []), // online: Host voice, the signed-in account
     row('volume', t('settings.sfx'), toggle(prefs.sfxOn, (v) => { savePrefs({ sfxOn: v }); applyVolumes(); if (v) play('ready'); }, t('settings.sfx')),
       slider(prefs.sfxVol, (v) => { savePrefs({ sfxVol: v }); applyVolumes(); }, t('settings.sfxVol'))),
-    audioInfo.hasMusic && row('music', t('settings.music'), toggle(prefs.musicOn, (v) => { savePrefs({ musicOn: v }); applyVolumes(); }, t('settings.music')),
+    (audioInfo.hasMusic || S.online) && row('music', t('settings.music'), toggle(prefs.musicOn, (v) => { savePrefs({ musicOn: v }); applyVolumes(); }, t('settings.music')),
       slider(prefs.musicVol, (v) => { savePrefs({ musicVol: v }); applyVolumes(); }, t('settings.musicVol'))),
     row('vibrate', t('settings.vibration'), toggle(prefs.vibration, (v) => {
       savePrefs({ vibration: v }); send({ t: 'prefs', vibration: v });

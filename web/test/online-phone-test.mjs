@@ -91,6 +91,11 @@ try {
     check(!log.wsUrls.some((u) => u.includes('online/ws')), 'laptop mode: never the online socket', log.wsUrls);
     check(!(await p.eval("document.body.classList.contains('online')")), 'laptop mode: body is not .online');
     check(!(await p.eval("!!document.querySelector('.ol-admin-link')")), 'laptop mode: no Admin control');
+    await p.eval("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+    await sleep(400);
+    const log2 = await ctl('log');
+    check(!log2.requests.some((r) => r.includes('/audio/online/')), 'laptop mode: no online game audio request (music, crowd, effects)', log2.requests.filter((r) => r.includes('/audio/')));
+    check(!(await p.eval("!!globalThis.__peGameAudio")), 'laptop mode: the game audio is never switched on');
     await p.close();
     await ctl('reset');
   }
