@@ -5,7 +5,7 @@
 //   bumperLandscapeOn()           online mode (S.online) or ?land3d=1, with WebGL2, and not ?no3d: the laptop party keeps the portrait controller
 //   makeBumper(mg, helpers)       -> { el, ctl, onFb, update, destroy } (the play screen object, screens-game.js playScreen)
 // The `view` stream (app.js) goes to ctl.driveView; a full first message that beat the screen waits in S.fullView.
-import { h, t, env } from './base.js';
+import { h, t, env, prefs } from './base.js';
 import { icon, btn, slotInfo } from './widgets.js';
 import { S, send, slotOf, playerById, players } from './store.js';
 import { play, vibrate, flash, confetti } from './fx.js';
@@ -156,7 +156,9 @@ export function makeBumper(mg, helpers = {}) {
       practiceEl.hidden = phase !== 'practice';
       title.querySelector('.bb-round').textContent = roundText();
       if (phase !== 'practice' && rules) { rules.close(); rules = null; }
-      if (phase === 'practice' && helpers.openRules && !S.seenBumperRules) { S.seenBumperRules = true; }
+      // the rules sheet once per player (as the portrait play screen: openRules marks it seen when closed)
+      const key = mg.id + ':' + (S.st && S.st.round);
+      if (phase === 'practice' && helpers.openRules && S.rulesShownFor !== key && !(prefs.seenRules || {})[mg.id]) { S.rulesShownFor = key; rules = helpers.openRules(mg); }
       if (phase === 'playing' && lastPhase === 'countdown') {
         count.className = 'countdown bb-count go show'; count.textContent = t('play.go');
         play('go'); flash('#27B36A', 1);
