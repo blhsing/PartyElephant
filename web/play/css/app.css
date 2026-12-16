@@ -850,6 +850,32 @@ html.rot90 #sheets, html.rot90 #pause, html.rot90 #link { position: fixed; left:
 html.rot270 #sheets, html.rot270 #pause, html.rot270 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateY(100vh) rotate(-90deg); }
 html.rot180 #sheets, html.rot180 #pause, html.rot180 #link { transform: rotate(180deg); }
 html.rot90 .sheet, html.rot270 .sheet { max-height: calc(100dvw - var(--sat) - 34px); }
+/* ---------- "Turn your phone sideways" (turnprompt.js): one full-screen prompt for every landscape screen held upright (Rally, Pop, the
+   online Glide / Trapdoor / Bumper screens, the TV broadcast on a phone). Above the screen and the header, under the pause / link veils
+   and the sheets; the phone icon turns the other way round from Sizzle's "hold it upright" card (@keyframes upright). ---------- */
+.turn-prompt { position: fixed; inset: 0; z-index: 35; display: grid; place-items: center; padding: calc(var(--sat) + 70px) calc(var(--sar) + 20px) calc(var(--sab) + 24px) calc(var(--sal) + 20px);
+  background: radial-gradient(ellipse at 50% 22%, #6553A3 0%, transparent 66%), linear-gradient(165deg, var(--twilight), var(--night) 82%);
+  font: 500 17px/1.35 var(--font); color: var(--ink); touch-action: none; animation: fade 200ms ease-out; }
+.turn-prompt[hidden] { display: none; }
+html.tv-on body > div.turn-prompt.turn-prompt { z-index: 120; visibility: visible; }      /* over the TV view (tv.css hides the page under it) */
+.turn-card { width: min(100%, 340px); display: grid; justify-items: center; gap: 8px; padding: 18px 20px 22px; text-align: center; background: var(--cream); border: var(--bw) solid var(--ink); border-radius: 26px; box-shadow: 0 8px 0 rgba(58, 35, 72, .35); }
+.turn-phone { position: relative; width: 120px; height: 120px; display: grid; place-items: center; transform: translateX(8px); }     /* the arrow and the phone centred together */
+.turn-phone > .ic { width: 84px; height: 84px; animation: turn-side 2.4s ease-in-out infinite; }
+.turn-arc { position: absolute; inset: 0; animation: turn-arc 2.4s ease-in-out infinite; }
+.turn-arc svg { width: 100%; height: 100%; overflow: visible; }
+@keyframes turn-side { 0%, 25% { transform: rotate(0deg); } 60%, 100% { transform: rotate(-90deg); } }
+@keyframes turn-arc { 0%, 10% { opacity: 0; } 25%, 55% { opacity: 1; } 70%, 100% { opacity: 0; } }
+.turn-title { font-size: 25px; font-weight: 700; line-height: 1.2; }
+.turn-tip { margin: 0; font-size: 16.5px; font-weight: 600; }
+.turn-fine { margin: 6px 0 0; font-size: 14px; font-weight: 600; opacity: .78; }
+.turn-card .btn.turn-motion { min-height: 52px; font-size: 18px; }
+.turn-card .btn.turn-motion .ic { width: 28px; height: 28px; }
+@media (prefers-reduced-motion: reduce) { .turn-phone > .ic { animation: none; transform: rotate(-90deg); } .turn-arc { animation: none; } }
+/* while the prompt is up the sheets and veils stand upright with it (the drive screens turn them with html.rot90 / rot270): the rules
+   sheet and its "Turn on motion" read normally over the prompt */
+html.turn-up:is(.rot90, .rot270, .rot180) #sheets { position: relative; left: auto; top: auto; width: auto; height: auto; transform: none; }
+html.turn-up:is(.rot90, .rot270, .rot180) #pause, html.turn-up:is(.rot90, .rot270, .rot180) #link { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: auto; height: auto; transform: none; }
+html.turn-up:is(.rot90, .rot270) .sheet { max-height: calc(100dvh - var(--sat) - 34px); }
 /* Jingle Pop (popscreen.js): balloons, item and talent buttons, radar ring overlay, zone arrow, Shake, knock-out */
 .po-balbox { position: absolute; left: 12px; top: 6px; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border-radius: 26px; border: 3px solid var(--ink); background: rgba(255, 255, 255, .78); }
 .po-balbox.hide { display: none; } .po-bals { display: flex; gap: 4px; } .po-balcount { font-size: 22px; color: var(--ink); }

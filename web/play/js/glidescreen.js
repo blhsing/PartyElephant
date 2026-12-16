@@ -10,6 +10,7 @@ import { S, send, players } from './store.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 import { motion, probeMotion } from './sensors.js';
 import { controllerOverlay, orientUi } from './controlleroverlay.js';
+import { turnPrompt, NEUTRAL } from './turnprompt.js';
 
 /**
  * Whether this phone plays Glide in the landscape 3D view: Party Elephant Online (S.online, set by the online flow; `?glide3d=1` forces it
@@ -40,9 +41,11 @@ export function makeGlide3D(mg, helpers = {}) {
   const pending = [];
   if (S.fullView && S.fullView.ro) { pending.push(S.fullView); S.fullView = null; }
 
-  // landscape: the browser's own, or turned by us; no turn from gravity while the phone's tilt steers the glider
-  const lands = orientUi(root, { canTurn: () => overlay.mode !== 'tilt', onChange: () => { overlay.relayout(); if (view) view.relayout(); } });
+  // landscape: the browser's own, or turned by us; no turn from gravity while the phone's tilt steers the glider (but out of the portrait
+  // layout, the turn prompt's, it always turns)
+  const lands = orientUi(root, { canTurn: () => overlay.mode !== 'tilt' || !lands.land, onChange: () => { overlay.relayout(); if (view) view.relayout(); } });
   document.documentElement.classList.add('gl3-on');
+  const turnUp = turnPrompt({ kind: 'game', upright: () => !lands.land });     // "Turn your phone sideways" while the portrait layout shows (turnprompt.js): inputs neutral meanwhile
 
   import('./glide3d.js')
     .then((m) => m.createGlide3D({ practice: S.phase === 'practice', i18n: T, onLost: () => drop('context lost') }))
@@ -77,7 +80,7 @@ export function makeGlide3D(mg, helpers = {}) {
   const ctl = {
     el: overlay.el,
     get mode() { return overlay.mode; },
-    sample: () => overlay.sample(),
+    sample: () => (turnUp.shown ? { ...NEUTRAL } : overlay.sample()),
     feedback: (fb) => overlay.feedback(fb),
     /** The server's `view` messages (app.js): straight to the 3D view. */
     driveView(m) { if (view) view.feed(m); else if (!dead) { pending.push(m); if (pending.length > 30) pending.splice(1, pending.length - 20); } },
@@ -136,7 +139,7 @@ export function makeGlide3D(mg, helpers = {}) {
       clearTimeout(goTimer);
       if (rules) rules.close();
       ctl.destroy();
-      lands.destroy();
+      lands.destroy(); turnUp.destroy();
       if (view) view.destroy();
       if (globalThis.__peGlide === view) globalThis.__peGlide = null;
       document.documentElement.classList.remove('gl3-on');

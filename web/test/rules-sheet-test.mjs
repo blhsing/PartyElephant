@@ -77,6 +77,14 @@ for (const game of games) for (const [phone, P] of Object.entries(PHONES)) {
   // the sheet opens by itself on a fresh phone (the rules were never seen); the Rules button otherwise
   let open = false;
   for (let i = 0; i < 60 && !open; i++) { await sleep(200); open = await ev('!!(globalThis.__rules && __rules.ready && __rules.sheet())').catch(() => false); }
+  // the locked phone is held sideways: its motion sensors say so (the right edge up). Without them the page could not tell it from an upright
+  // phone, and the "Turn your phone sideways" prompt (turnprompt.js; web/test/turn-prompt-test.mjs) would cover the screen
+  if (P.portrait && open) {
+    await ev(`(async () => { const { motion } = await import('/js/sensors.js'); motion.status = 'granted';
+      const feed = () => { const now = performance.now(); motion.raw.beta = 0; motion.raw.gamma = -90; motion.rawAt = now; motion.acc = [9.8, 0, 0]; motion.accAt = now; };
+      feed(); clearInterval(globalThis.__gt); globalThis.__gt = setInterval(feed, 30); })()`);
+    await sleep(500);
+  }
   if (!open) {
     const b = await ev(`(() => { const b = [...document.querySelectorAll('.btn')].find((x) => /rules|how to play/i.test(x.textContent)); if (!b) return null; const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     if (b) await tap(b[0], b[1]);

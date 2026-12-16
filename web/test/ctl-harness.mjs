@@ -55,7 +55,8 @@ export async function startBrowser(tag = 'ctl') {
   });
   const call = (method, params = {}, sessionId) => new Promise((res, rej) => { const i = ++id; pend.set(i, (m) => (m.error ? rej(new Error(method + ': ' + m.error.message)) : res(m.result))); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
 
-  async function open(P, url, { gfx = 'high' } = {}) {
+  /** `ready`: the page's ready expression (default: controller-view.html's __ctl.ready). */
+  async function open(P, url, { gfx = 'high', ready: readyJs = '!!(globalThis.__ctl && __ctl.ready)' } = {}) {
     const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
     const errors = []; errorsOf.set(sessionId, errors);
@@ -73,7 +74,7 @@ export async function startBrowser(tag = 'ctl') {
     await call('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('pe.gfx', ${JSON.stringify(gfx)}); } catch {}` }, sessionId);
     await call('Page.navigate', { url: `http://127.0.0.1:${srvPort}${url}` }, sessionId);
     let ready = false;
-    for (let i = 0; i < 80 && !ready; i++) { await sleep(150); ready = await ev('!!(globalThis.__ctl && __ctl.ready)').catch(() => false); }
+    for (let i = 0; i < 80 && !ready; i++) { await sleep(150); ready = await ev(readyJs).catch(() => false); }
     const touch = (type, pts) => call('Input.dispatchTouchEvent', { type, touchPoints: pts }, sessionId);
     /** A phone with motion sensors held as P says: both readings the UI takes (deviceorientation, then accelerationIncludingGravity)
      *  agree, every 30 ms (as web/test/item-slot-test.mjs). */

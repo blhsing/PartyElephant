@@ -18,6 +18,8 @@ import { GAMES, KART_GAMES, colors, setColors, nameEl, gameName, wipe, leave, rn
 import { connectingScreen, lobbyScreen, pickScreen, resultsScreen, podiumScreen, fillConfetti } from './screens.js';
 import { kartHud, sizzleWall, scoreStage } from './hud.js';
 import { tvWanted as tvWantedAt } from './entry.js';
+import { turnPrompt, promptable } from '../turnprompt.js';
+import { uiTransform } from '../rallydrive.js';
 
 const CSS = new URL('../../css/tv.css', import.meta.url);
 const HOSTS = { pbp: 2, col: 4 };            // the hosts' chip colours: slot 2 (ice) and 4 (pine)
@@ -59,8 +61,16 @@ function mount(opts) {
   const root = h('div.tv', { lang: getLang() === 'zh-TW' ? 'zh-Hant' : 'en', 'data-screen': 'connecting', 'data-compact': '0', 'data-effects': 'normal', 'data-toast': '0' },
     stage, festoon, tagCanvas, hud, screenEl, confetti, caption, shell, toast, wipeEl, panel);
   document.body.append(root);
+  // a phone held sideways with the rotation lock on (a portrait viewport, gravity sideways: turnprompt.js): the broadcast turns to the phone,
+  // as the drive screens do (90: the phone's right edge is up)
+  let turnRot = 0;
   const resize = () => {
-    const w = innerWidth, hh = innerHeight;
+    let w = innerWidth, hh = innerHeight;
+    const tr = turnRot ? uiTransform(turnRot, w, hh) : null;
+    Object.assign(root.style, tr ? { right: 'auto', bottom: 'auto', width: tr.width + 'px', height: tr.height + 'px', transformOrigin: '0 0', transform: tr.transform }
+      : { right: '', bottom: '', width: '', height: '', transformOrigin: '', transform: '' });
+    root.dataset.turned = turnRot ? String(turnRot) : '';
+    if (tr) { w = tr.width; hh = tr.height; }
     root.style.setProperty('--u', Math.min(w / 1920, hh / 1080) + 'px');
     root.dataset.compact = hh <= 540 || w <= 1000 ? '1' : '0';
   };
@@ -134,6 +144,13 @@ function mount(opts) {
   // sees nothing and is never asked to sign in. It sits in the corner cluster beside the gear, never over the picture.
   import('../online/adminlink.js').then((m) => m.adminButton({ className: 'tv-tool', icon: icon('lock'), label: t('tv.admin'), fetch: opts.adminFetch }))
     .then((a) => { if (a && !T.destroyed) shell.insertBefore(a, gearBtn); }).catch(() => {});
+  // a phone held upright: "Turn your phone sideways" over the broadcast (turnprompt.js), with the ways out that are in the shell (online/screens.js
+  // "Back to playing", the Admin link when it shows). The feed and the renderers keep running under it: turning the phone shows the live picture
+  const turnUp = promptable() ? turnPrompt({
+    kind: 'tv',
+    exits: () => ({ back: shell.querySelector('.ol-tv-back'), admin: (shell.querySelector('a[data-action="admin"]') || {}).href || null }),
+    onChange: ({ rot }) => { if (rot !== turnRot) { turnRot = rot; resize(); } },
+  }) : null;
 
   // ---------------------------------------------------------------- captions
   let capEl = null;
@@ -354,9 +371,11 @@ function mount(opts) {
     get screen() { return root.dataset.screen; },
     get fps() { return fpsShown; },
     fpsMonitor: fps,
+    /** The turn prompt is up (a phone held upright). */
+    get turnPrompt() { return !!(turnUp && turnUp.shown); },
     stats: () => ({ screen: root.dataset.screen, key: T.screenKey, gfx: { level: gfx.level, res: gfx.res }, fps: +fpsShown.toFixed(1), link: T.link, game: T.game && T.game.view ? T.game.view.stats() : null }),
     exit() {
-      T.destroyed = true; cancelAnimationFrame(raf); feed.close(); voice.destroy(); offGfx();
+      T.destroyed = true; cancelAnimationFrame(raf); feed.close(); voice.destroy(); offGfx(); if (turnUp) turnUp.destroy();
       removeEventListener('resize', resize); removeEventListener('keydown', onKey); removeEventListener('pointerdown', onDown, true);
       if (T.screen) T.screen.destroy();
       root.remove(); document.documentElement.classList.remove('tv-on'); active = null;

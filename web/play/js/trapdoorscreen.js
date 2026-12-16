@@ -8,6 +8,7 @@ import { h, t, env, prefs } from './base.js';
 import { btn, icon } from './widgets.js';
 import { S, send, playerById } from './store.js';
 import { controllerOverlay, orientUi } from './controlleroverlay.js';
+import { turnPrompt, NEUTRAL } from './turnprompt.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 
 /** Online play (and `?land3d` for testing): Trapdoor gets the landscape game view instead of the portrait controller. */
@@ -58,6 +59,7 @@ export function makeTrapdoorLand(mg, helpers = {}) {
   const el = h('div.screen.play.td-screen', { 'data-scheme': 'stickdash' },
     stage, h('div.td-top', h('span.mg-badge.trapdoor', icon('trapdoor')), phaseTag), hint, over, pre, why, ov.el, side);
   const turn = orientUi(el, { onChange: () => ov.relayout() });
+  const turnUp = turnPrompt({ kind: 'game', upright: () => !turn.land });     // "Turn your phone sideways" while the portrait layout shows (turnprompt.js): inputs neutral meanwhile
 
   // the 3D view: loads in the background; the controls work from the start
   import('./trapdoor3d.js')
@@ -81,12 +83,12 @@ export function makeTrapdoorLand(mg, helpers = {}) {
 
   const ctl = {
     el: ov.el,
-    sample: () => ov.sample(),
+    sample: () => (turnUp.shown ? { ...NEUTRAL } : ov.sample()),
     feedback: (fb) => ov.feedback(fb),
     /** The `view` stream (TrapdoorView). */
     driveView(m) { if (view) view.feed(m); else { pending.push(m); if (pending.length > 30) pending.shift(); } },
     get view3d() { return view; },
-    destroy() { dead = true; ov.destroy(); turn.destroy(); if (view) view.destroy(); if (rules) { rules.close(); rules = null; } },
+    destroy() { dead = true; ov.destroy(); turn.destroy(); turnUp.destroy(); if (view) view.destroy(); if (rules) { rules.close(); rules = null; } },
   };
 
   function onFb(fb) {
