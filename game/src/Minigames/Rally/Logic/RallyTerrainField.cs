@@ -18,7 +18,7 @@ public sealed class RallyTerrainField
     public const float Cornice = 1.3f;
     public const byte KSnow = 0, KGrass = 1, KFrozen = 2, KRock = 3;
 
-    private struct Sample { public float X, Y, Z, Lim, Half, Tx, Tz, Bank; public byte Kind; public bool Ground; }
+    private struct Sample { public float X, Y, Z, Lim, LimL, LimR, Half, Tx, Tz, Bank; public byte Kind; public bool Ground; }
     private struct Pit { public float Cx, Cz, Tx, Tz, HL, HW, Floor; }
 
     private readonly bool _legacy, _noEmbank;
@@ -44,11 +44,14 @@ public sealed class RallyTerrainField
             {
                 int sec = piece.SectionAt(i);
                 float lim = piece.VergeLimit(sec, piece.Half[i]);
+                // the drivable ground beside a verge ends at the land's end (RallyLand): the cornice drops there, on each side its own
+                float limL = piece.GroundLimitAt(i, -1), limR = piece.GroundLimitAt(i, 1);
                 var sc = piece.Data.Sections[sec];
                 byte kind = sc.VergeGround switch { "grass" => KGrass, "frozen" => KFrozen, "rock" => KRock, _ => KSnow };
                 bool ground = piece.HasGroundAtU(piece.U[i]);
-                var smp = new Sample { X = piece.X[i], Y = piece.Y[i], Z = piece.Z[i], Lim = lim, Half = piece.Half[i], Tx = piece.Tx[i], Tz = piece.Tz[i], Bank = piece.Bank[i], Kind = kind, Ground = ground };
+                var smp = new Sample { X = piece.X[i], Y = piece.Y[i], Z = piece.Z[i], Lim = MathF.Max(limL, limR), LimL = limL, LimR = limR, Half = piece.Half[i], Tx = piece.Tx[i], Tz = piece.Tz[i], Bank = piece.Bank[i], Kind = kind, Ground = ground };
                 _s.Add(smp);
+                // the box of the drawn grid stays the verge's (the land lies well inside the rim)
                 MinX = Math.Min(MinX, smp.X - lim); MaxX = Math.Max(MaxX, smp.X + lim);
                 MinZ = Math.Min(MinZ, smp.Z - lim); MaxZ = Math.Max(MaxZ, smp.Z + lim);
             }
@@ -144,12 +147,13 @@ public sealed class RallyTerrainField
                     float dx = x - s.X, dz = z - s.Z;
                     float d = MathF.Sqrt(dx * dx + dz * dz);
                     if (d > s.Lim + 40f) continue;
-                    float e = Math.Max(0, d - s.Lim);
+                    float sLim = -dx * s.Tz + dz * s.Tx < 0f ? s.LimL : s.LimR;      // the side the point is on: its verge and land
+                    float e = Math.Max(0, d - sLim);
                     float ry = RefY(s, x, z);                   // the drivable surface here: banked plane, then flat; the snow stays below it
                     float cap = ry - Cornice + 0.38f * e;
                     if (cap < h) { h = cap; capped = true; }
-                    if (s.Ground && d <= s.Lim) drive = Math.Min(drive, ry - 0.3f);
-                    if (s.Ground && d <= s.Lim + 60f)
+                    if (s.Ground && d <= sLim) drive = Math.Min(drive, ry - 0.3f);
+                    if (s.Ground && d <= sLim + 60f)
                     {
                         // embankment: the ground climbs to the road edge in a rounded 1 : 1.6 slope, so a raised road sits on solid snow, not on legs
                         float ey = ry - Cornice - 0.62f * e - 0.0035f * e * e;

@@ -273,7 +273,7 @@ public sealed partial class RallyTrackScene
                 float e0 = h0, e1 = h1;
                 if (edge == RallyEdge.Verge && !tunnel)
                 {
-                    float lim0 = m.VergeLimit(secIx, h0), lim1 = m.VergeLimit(secIx, h1);
+                    float lim0 = m.VergeLimit(secIx, h0) + m.LandAt(i, side), lim1 = m.VergeLimit(secIx, h1) + m.LandAt(i + 1, side);      // the verge and the land beyond it (RallyLand)
                     var dl = side < 0 ? drawL : drawR;
                     lim0 = Math.Min(lim0, dl[i]); lim1 = Math.Min(lim1, dl[(i + 1) % m.Count]);
                     var vc = Verge(sec.VergeGround, i);

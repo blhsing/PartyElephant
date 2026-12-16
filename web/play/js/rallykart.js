@@ -296,6 +296,8 @@ export class KartSim {
           if (this.drifting) this._endDrift(false);
         } else { this.vyG = (gy - this.y) / dt; this.y = gy; }
       } else {
+        // driven past the land beside the verge: out of bounds, the server picks the kart up and puts it back (JingleRally.OutOfBoundsReset)
+        if (m.outOfBounds(tp2) && !this._otherGroundNear(m, t)) { this._fall(); return; }
         this.grounded = false; this.vy = this.vyG * car.jumpLift; this.airTicks = 0; this.trickCharge = 0;
         if (this.drifting) this._endDrift(false);
       }
@@ -313,6 +315,8 @@ export class KartSim {
         else groundBelow = groundBelow || this._lastBelow;
       }
       if (!landed) {
+        // came down beyond the land beside the verge: out of bounds
+        if (!hasG && this.vy <= 0 && !groundBelow && m.outOfBounds(tp2) && this.y <= m.groundHeight(tp2) && !this._anotherPieceBelow(m, t)) { this._fall(); return; }
         if ((this.y < m.baseHeight(tp2) - 5 && !groundBelow && !this._anotherPieceBelow(m, t)) || this.airTicks > 6 * HZ) { this._fall(); return; }
       }
       // tunnel roof: a jump under a ceiling bumps the roof
@@ -375,6 +379,19 @@ export class KartSim {
       const tp = p.project(this.x, this.z, -1, this.y);
       if (tp.dist > p.maxVerge + 2 || !p.hasGroundAt(tp, t)) continue;
       if (p.groundHeight(tp) < this.y) return true;
+    }
+    return false;
+  }
+
+  /** JingleRally.OtherGroundNear: another road piece has ground under the kart at about its height (leaving one piece's ground beside another's drives on). */
+  _otherGroundNear(cur, t) {
+    const pcs = this.main.pieces;
+    if (pcs.length < 2) return false;
+    for (const p of pcs) {
+      if (p === cur) continue;
+      const tp = p.project(this.x, this.z, -1, this.y);
+      if (tp.dist > p.maxVerge + 2 || !p.hasGroundAt(tp, t)) continue;
+      if (Math.abs(p.groundHeight(tp) - this.y) <= STEP_UP + 0.3) return true;
     }
     return false;
   }

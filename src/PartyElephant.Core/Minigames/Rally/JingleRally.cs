@@ -10,6 +10,9 @@ public sealed record RallyOptions
     public int Laps { get; init; } = 3;
     /// <summary>Seconds the others get after the first kart finishes (0 = the race ends at once).</summary>
     public float FinishCountdownSeconds { get; init; } = 30f;
+    /// <summary>Seconds the last kart still racing gets once every other kart of the race (two or more) has finished or left: the countdown is
+    /// cut to this (never lengthened), and the race ends with that kart placed by its distance, as the countdown places every unfinished kart.</summary>
+    public float LastKartSeconds { get; init; } = 10f;
     /// <summary>Karts pass through each other this long at the start (race only).</summary>
     public float GhostSeconds { get; init; } = 5f;
     /// <summary>Hard time limit of a race in seconds.</summary>
@@ -64,7 +67,7 @@ public readonly record struct RallyKartInfo(
 /// <param name="K">Karts, in the order given to Start.</param>
 /// <param name="Ev">Recent events: "lap" (V = laps done), "lastLap", "finish" (V = place), "overtake" (V = new place),
 /// "crash" (wall, V = impact m/s), "bump" (V = closing m/s), "boost" (V = drift tier 1..3, 0 = pad or landing),
-/// "fell", "respawn", "jump" (V = air time s, on landing), "landHard" (V = impact m/s), "lastCall" (V = seconds), "quit", "end",
+/// "fell", "respawn", "jump" (V = air time s, on landing), "landHard" (V = impact m/s), "lastCall" (V = seconds), "lastKart" (P = the one kart still racing, V = seconds: the countdown was cut to that), "quit", "end",
 /// "hit" (V = element kind code: a blade, arm, snowball or icicle spun the kart out), "pad" (a launch pad), "ring" (a boost ring), "trick" (V = trick seconds, landed with a trick),
 /// "gift" (V = 1 boost, 2 spin, 3 sticky: a gift box opened), "roof" (a jump bumped the tunnel ceiling), "route" (V = route index 1.. entered, 0 = back on the main road),
 /// "santaStart" (V = pass), "giftDrop" (V = gift id), "santaEnd" (V = pass), "santaGift" (P = the kart that took it, V = gift id), "lightsOn" (sunset run: the lamps come on, P = the leader, V = the lap).</param>
@@ -711,6 +714,8 @@ public partial class JingleRally : SimBase, IKartGround
             }
             else
             {
+                // driven past the land beside the verge: out of bounds, picked up and put back on the road (no fall through the snow)
+                if (m.OutOfBounds(tp2) && !OtherGroundNear(k, m)) { OutOfBoundsReset(i, k); return; }
                 k.Grounded = false; k.Vy = k.VyG * car.JumpLift; k.AirTicks = 0; k.TrickCharge = 0;
                 if (k.Drifting) EndDrift(i, false);
             }
@@ -727,6 +732,8 @@ public partial class JingleRally : SimBase, IKartGround
             if (!landed && k.Vy <= 0.5f && TryLandOnOtherPiece(i, k, ref m, ref tp2, out float gy2, out groundBelow)) { Land(i, k, m, tp2, gy2); gy = gy2; hasG = true; landed = true; }
             if (!landed)
             {
+                // came down beyond the land beside the verge: out of bounds (the snow there is not the sim's ground)
+                if (!hasG && k.Vy <= 0f && !groundBelow && m.OutOfBounds(tp2) && k.Y <= m.GroundHeight(tp2) && !AnotherPieceBelow(k, m)) { OutOfBoundsReset(i, k); return; }
                 if (k.Y < m.BaseHeight(tp2) - 5f && !groundBelow && !AnotherPieceBelow(k, m) || k.AirTicks > 6 * Hz) { StartFall(i, k, tp2); return; }
             }
             // tunnel roof: a jump under a ceiling bumps the roof
@@ -809,6 +816,7 @@ public partial class JingleRally : SimBase, IKartGround
         k.Seg = tp.Seg; k.Tp = tp;
         if (righting && k.State == KS.Racing) Emit("righting", i);
         bool hasG = m.HasGroundAt(tp, _t);
+        if (!hasG && k.State == KS.Racing && m.OutOfBounds(tp) && k.Y <= m.GroundHeight(tp) + 0.3f && !OtherGroundNear(k, m)) { b.Tumbling = false; OutOfBoundsReset(i, k); return; }
         if (r == 2 || !hasG && k.Y < m.BaseHeight(tp) - 4f)
         {
             if (k.State == KS.Racing) { b.Tumbling = false; StartFall(i, k, tp); return; }
@@ -928,13 +936,35 @@ public partial class JingleRally : SimBase, IKartGround
         if (k.B.Land(this, i, k.X, k.Y, k.Z, k.Psi, MathF.Max(0f, impact + k.VyG))) StartTumble(i, k, gy);     // came down on its side or roof
     }
 
-    private void StartFall(int i, Kart k, in TrackPos tp)
+    /// <summary>True when another road piece has ground under the kart at about its height (a kart leaving one piece's ground beside another's drives on).</summary>
+    private bool OtherGroundNear(Kart k, RallyTrackModel cur)
+    {
+        if (_pieces.Length < 2) return false;
+        foreach (var p in _pieces)
+        {
+            if (p == cur) continue;
+            var tp = p.Project(k.X, k.Z, -1, k.Y);
+            if (tp.Dist > p.MaxVerge + 2f || !p.HasGroundAt(tp, _t)) continue;
+            if (MathF.Abs(p.GroundHeight(tp) - k.Y) <= StepUp + 0.3f) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Out of bounds (past the land beside a verge, <see cref="RallyTrackModel.OutOfBounds"/>): an elf picks the kart up where it is and
+    /// carries it back to the road at once (the "fell" event with V = 1); no fall through the snow first.</summary>
+    private void OutOfBoundsReset(int i, Kart k)
+    {
+        StartFall(i, k, k.Tp, outOfBounds: true);
+        StartCarry(i, k);
+    }
+
+    private void StartFall(int i, Kart k, in TrackPos tp, bool outOfBounds = false)
     {
         k.State = KS.Falling; k.StateTicks = 0;
         k.Drifting = false; k.DriftCharge = 0; k.DriftTier = 0;
         k.Grounded = false; k.BoostTicks = 0; k.BoostStr = 0; k.SpinTicks = 0; k.TrickCharge = 0; k.Strip.Clear();
         k.FromX = k.X; k.FromY = k.Y; k.FromZ = k.Z;
-        Emit("fell", i);
+        Emit("fell", i, outOfBounds ? 1f : null);
         Haptic(i, Haptics.Hit, 0.6f);
         if (k.Vy > 0) k.Vy = 0;
     }
@@ -1360,12 +1390,24 @@ public partial class JingleRally : SimBase, IKartGround
         if (Practice || IsFinished) return;
         if (_celebEnd >= 0) { if (TickNo >= _celebEnd) Finish(_pending!); return; }       // the victory lap is on: the results wait for it
         bool anyActive = false, allDone = true;
+        int racers = 0, left = 0, last = -1;
         for (int i = 0; i < N; i++)
         {
             var k = _k[i];
+            if (k.FinishMs >= 0 || k.State != KS.Gone) racers++;      // finished, or still in the race (a kart that quit before the line does not count)
             if (k.State == KS.Gone) continue;
             anyActive = true;
-            if (k.FinishMs < 0) allDone = false;
+            if (k.FinishMs < 0) { allDone = false; left++; last = i; }
+        }
+        // the last one keeps everybody waiting: once every other kart (two or more in the race) is over the line, it gets LastKartSeconds
+        if (racers >= 2 && left == 1 && Options.LastKartSeconds > 0f)
+        {
+            int cut = TickNo + (int)(Options.LastKartSeconds * Hz);
+            if (_endTick < 0 || cut < _endTick)
+            {
+                _endTick = cut;
+                Emit("lastKart", last, Options.LastKartSeconds);
+            }
         }
         if (!anyActive || allDone || (_endTick >= 0 && TickNo >= _endTick) || TickNo >= _capTick) EndRace();
     }

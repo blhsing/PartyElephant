@@ -99,7 +99,7 @@ public class RallyCritterPhysicsTests(ITestOutputHelper log)
     [InlineData(true, 36)]
     public void Knocked_beings_stay_on_their_ground_and_always_recover(bool mirrored, int bots)
     {
-        var g = new JingleRally { Options = new RallyOptions { Track = mirrored ? Santa.Mirrored() : Santa, Laps = 1, FinishCountdownSeconds = 60f, Santa = false } };
+        var g = new JingleRally { Options = new RallyOptions { Track = mirrored ? Santa.Mirrored() : Santa, Laps = 1, FinishCountdownSeconds = 60f, LastKartSeconds = 60f, Santa = false } };
         var players = MinigameSimTests.MakePlayers(bots);
         g.Start(players, 9, false);
         var m = g.Model;

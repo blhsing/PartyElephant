@@ -291,6 +291,14 @@ public sealed class RallyObstacles
         ("sack", -15.42f, 52.85f, 30.84f, 32.36f), ("sleeve", -15.35f, 2.32f, 26.23f, 41.92f), ("wave", 10.51f, 0.24f, 15.22f, 12.58f), ("belt", -9.00f, -45.00f, 19.63f, 123.00f),
     ];
 
+    /// <summary>The landmarks' footprints as circles (x, z, radius): nothing stands inside them, and the land beyond the verge (<see cref="RallyLand"/>) stops short of them.</summary>
+    public static List<(float X, float Z, float R)> LandmarkFootprints(RallyTrackModel main)
+    {
+        var c = new Ctx { Main = main };
+        LandmarkZones(c);
+        return c.Zones;
+    }
+
     private static void LandmarkZones(Ctx c)
     {
         var main = c.Main;

@@ -166,7 +166,7 @@ public sealed partial class RallyTrackScene
             {
                 if (!piece.HasGroundAtU(piece.U[i])) continue;
                 int sec = piece.SectionAt(i);
-                float reach = piece.VergeLimit(sec, piece.Half[i]) + 1.2f;
+                float reach = MathF.Max(piece.GroundLimitAt(i, -1), piece.GroundLimitAt(i, 1)) + 1.2f;      // the verge and the land beyond it (RallyLand)
                 long k = ((long)(int)MathF.Floor(piece.X[i] / 24f) << 32) ^ (uint)(int)MathF.Floor(piece.Z[i] / 24f);
                 if (!_roadGrid.TryGetValue(k, out var l)) _roadGrid[k] = l = new();
                 l.Add((piece.X[i], piece.Y[i], piece.Z[i], reach));
@@ -354,7 +354,7 @@ public sealed partial class RallyTrackScene
     {
         var pl = m.PositionAt(s, 0);
         tx = pl.Tx; tz = pl.Tz; half = pl.Half; roadY = pl.Y;
-        float lim = m.VergeLimit(si, half);
+        float lim = m.VergeLimit(si, half) + m.LandAtS(s, sgn);      // the drivable ground: the verge and the land beyond it (RallyLand)
         float lat = half + dist;
         var p = m.PositionAt(s, sgn * lat);
         pos = new Vector3(p.X, p.Y, p.Z);
@@ -382,7 +382,7 @@ public sealed partial class RallyTrackScene
         float yawFace = MathF.Atan2(toRoad.X, toRoad.Z);               // local +Z toward the road
         float yawRnd = Rand(rng, 0, Mathf.Tau);
         _putOnDeck = onDeck;
-        _putBeyond = onDeck ? -1f : half + dist - m.VergeLimit(si, half);      // how far the spot is past the end of the drivable verge
+        _putBeyond = onDeck ? -1f : half + dist - (m.VergeLimit(si, half) + m.LandAtS(s, sgn));     // how far the spot is past the end of the drivable verge
         // solid props on ground a kart can reach are the sim's (RallyObstacles, drawn by PlaceObstacles): leave those spots to it
         if (RallyObstacles.IsSolidKind(kind))
         {

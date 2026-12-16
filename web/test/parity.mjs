@@ -148,6 +148,7 @@ export function runDuels(suite, withBumps = true) {
       bumps += kart.events.filter((e) => e === 'bump').length; kart.events.length = 0;
       if (kart.state !== 'racing') break;
       const r = rows[t + 1];
+      if (r.s >= 3) break;      // the server owns the kart now (fell, or out of bounds and carried back): nothing to predict
       const e = Math.hypot(kart.x - r.x, kart.z - r.z);
       max = Math.max(max, e); sum += e; n++; endErr = e;
       srvMin = Math.min(srvMin, Math.hypot(r.x - rr[t + 1].x, r.z - rr[t + 1].z));

@@ -25,7 +25,7 @@ any track back out, which is the quickest way to see a complete real file.
 | `version` | always `1` |
 | `id`, `nameZh`, `nameEn` | `id`: letters, digits, `-`, `_`. Names are for the UI |
 | `points[]` | the centreline: `x`, `y` (height, default 0), `z`, `w` (full road width, default 12), `bank` (radians, positive raises the right edge; the TV tilts the road with it, the physics ignores it) |
-| `vergeMaxDistance` | distance from the centreline (m) where every verge ends (default 18, 8 to 40); past it the kart falls and is carried back |
+| `vergeMaxDistance` | distance from the centreline (m) where every verge ends (default 18, 8 to 40); beyond it the land (`RallyLand`, up to 10 m, baked, not data), past that the kart is out of bounds and carried back |
 | `sections[]` | consecutive pieces of the lap: `id`, `nameZh`, `nameEn`, `u0`, `u1`, `surface` (default `road`), `leftEdge`, `rightEdge` (**`verge` default**, `open`, and the old `wall`, `shoulder`), `vergeLimit` (m from the centreline; overrides `vergeMaxDistance` for the section), `vergeGround` (`snow` default, `grass`, `frozen`, `rock`: for the renderer), `dressing[]` (scenery hints, below), `shoulderWidth` (default 6 m, only for the old `shoulder` edge) |
 | `surfaceZones[]` | patches that override the section surface: `u0`, `u1`, `surface`, `latMin`, `latMax` (default -1..1); none may close the whole road (rule 27) |
 | `startU`, `grid` | the start/finish line, and the grid behind it: `columns` (1..4, default 3), `rowSpacing` (7.5), `columnSpacing` (5.5), `firstRowGap` (6) |
@@ -41,8 +41,8 @@ softens both), `ice` (0.28 grip), `icing` (0.4 grip, a slick puddle; cap 0.95), 
 grass verge up to `vergeLimit` (or `vergeMaxDistance`) metres from the centreline, never less than 6 m beyond the road edge. The
 verge has the surface `verge` (grip 0.55, top speed 0.62 of the road, extra drag 0.6 per second; the car's off-road stat gives back half
 of the loss), so a kart that leaves the road settles at about 12 m/s (a Dasher) instead of stopping, and cutting a corner across it is
-always slower than the road line. Past the end of the verge the ground ends: the kart falls (event `fell`) and the elf carries it back to the
-last respawn, exactly like a fall into a ravine, with no crash. Ravines (`gaps[]`) span the whole width including the verge. An
+always slower than the road line. Beyond the verge the land (`RallyLand`) goes on where the scenery is open snow; past the verge and its land the kart is out of bounds (event `fell`, V = 1): the elf picks it up at once and carries it back to the
+last respawn (no fall first), with no crash. Ravines (`gaps[]`) span the whole width including the verge. An
 `open` edge is a real drop right at the road edge (Avalanche Pass keeps one on its right). The old edges still work: a `wall` edge is
 solid at the road edge, a `shoulder` edge is deep snow for `shoulderWidth` metres and then a wall (Toyland no longer uses them).
 Ramps, gaps and the surface of each section belong to the **centreline**: a gap spans the whole road width.

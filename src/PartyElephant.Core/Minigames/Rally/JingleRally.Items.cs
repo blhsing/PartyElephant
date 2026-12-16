@@ -258,10 +258,12 @@ public partial class JingleRally
                 }
             case RallyItems.Robin:
                 {
+                    // the kart one place ahead when it is within reach; otherwise (the leader's robin, a rival far ahead or already over the
+                    // line) the robin still goes: it flies on along the road and homes in on the first rival it sees ahead (RobinSeek)
                     target = AheadByPlace(i, 1, 200f);
-                    if (target < 0) return false;
                     var p = Spawn(RallyItems.PjRobin, item, i, k.X + fx * 1.5f, k.Y + 1.6f, k.Z + fz * 1.5f, MathF.Max(44f, vf + 14f), k.Psi, 7 * Hz);
                     p.Target = target;
+                    p.Phase = target >= 0 ? 0 : RobinSeeking;
                     return true;
                 }
             case RallyItems.SnowOwl:
@@ -677,6 +679,23 @@ public partial class JingleRally
             case RallyItems.PjRobin:
                 {
                     int t = p.Target;
+                    if (p.Phase == RobinSeeking)
+                    {
+                        // no kart to chase yet: along the road, ahead of the thrower, until a rival comes into sight
+                        t = RobinSeek(p);
+                        if (t < 0)
+                        {
+                            var tp = p.M.Project(p.X, p.Z, p.Seg); p.Seg = tp.Seg;
+                            var aim = p.M.PositionAt(tp.S + 14f, tp.D * 0.6f);
+                            float want = MathF.Atan2(aim.X - p.X, -(aim.Z - p.Z)), cur = MathF.Atan2(p.Vx, -p.Vz);
+                            cur += Math.Clamp(RallyTrackModel.Wrap(want - cur), -4f * dt, 4f * dt);
+                            p.Vx = MathF.Sin(cur) * p.Speed; p.Vz = -MathF.Cos(cur) * p.Speed;
+                            p.X += p.Vx * dt; p.Z += p.Vz * dt;
+                            FollowGround(p, 1.6f, true);
+                            return true;
+                        }
+                        p.Target = t; p.Phase = 0;
+                    }
                     if (t < 0 || _k[t].State != KS.Racing) { p.Target = -1; p.X += p.Vx * dt; p.Z += p.Vz * dt; return ++p.Hits < 50; }     // lost its kart: flies on a little, then gone
                     var o = _k[t];
                     float sp = MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz);
@@ -794,6 +813,28 @@ public partial class JingleRally
                 }
         }
         return false;
+    }
+
+    /// <summary><see cref="Proj.Phase"/> of a robin launched with no kart to chase: it flies along the road until it sees one (<see cref="RobinSeek"/>).</summary>
+    private const int RobinSeeking = 1;
+
+    /// <summary>The rival a seeking robin homes in on: a racing kart (not the thrower) within 45 m in front of it, at about its height; -1 none.</summary>
+    private int RobinSeek(Proj p)
+    {
+        float sp = MathF.Sqrt(p.Vx * p.Vx + p.Vz * p.Vz);
+        if (sp < 1e-3f) return -1;
+        float fx = p.Vx / sp, fz = p.Vz / sp;
+        int best = -1; float bd = float.MaxValue;
+        for (int j = 0; j < N; j++)
+        {
+            if (j == p.Owner) continue;
+            var o = _k[j];
+            if (o.State != KS.Racing || MathF.Abs(o.Y + 1.3f - p.Y) > 5f) continue;
+            float dx = o.X - p.X, dz = o.Z - p.Z, d = MathF.Sqrt(dx * dx + dz * dz);
+            if (d > 45f || d < 0.5f || (dx * fx + dz * fz) < 0.5f * d) continue;
+            if (d < bd) { bd = d; best = j; }
+        }
+        return best;
     }
 
     /// <summary>Turns a flying item toward a kart at most <paramref name="rate"/> rad/s, keeping its speed.</summary>
