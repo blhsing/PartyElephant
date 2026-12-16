@@ -51,9 +51,12 @@ public class TrapdoorPhoneViewTests
     {
         var r = new Rig(6);
         r.Tick(3);
-        var a = CoreJson.Serialize(r.View(0));
-        Assert.Equal(a, CoreJson.Serialize(r.View(5)));
+        // the same stage; only a player's own input acknowledgement and movement state (own-avatar prediction) differ
+        static string Stage(TrapdoorView v) => CoreJson.Serialize(v with { Ak = null, An = null, Mx = null });
+        var a = Stage(r.View(0));
+        Assert.Equal(a, Stage(r.View(5)));
         Assert.Equal(a, CoreJson.Serialize((TrapdoorView)r.G.PhoneView(-1, false)!));
+        Assert.NotNull(r.View(0).Mx);
         Assert.Equal(6 * 5, r.View().P.Length);
     }
 
@@ -105,7 +108,9 @@ public class TrapdoorPhoneViewTests
         // between samples the very same object comes back (so the serialized body is unchanged and the host skips it)
         var v1 = r.View();
         Assert.Same(v1, r.View());
-        Assert.Same(v1, r.View(2));
+        var v2 = r.View(2);
+        Assert.Same(v2, r.View(2));
+        Assert.Same(v1.P, v2.P);                 // one stage, a per-player copy with its own input acknowledgement
     }
 
     [Fact]

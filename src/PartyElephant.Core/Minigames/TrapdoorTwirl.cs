@@ -650,6 +650,7 @@ public sealed class TrapdoorTwirl : SimBase
     public bool PhoneViews { get; set; } = DefaultPhoneViews;
     private TrapdoorView? _view;
     private int[][] _viewMe = [];   // per player at the view's tick: [ak, an, Mx...]
+    private TrapdoorView?[] _viewFor = [];
     private Phase _viewPhase;
     private bool _viewFinished;
 
@@ -669,8 +670,14 @@ public sealed class TrapdoorTwirl : SimBase
         var v = _view;
         if (Index.TryGetValue(playerId, out int me) && me < _viewMe.Length)
         {
-            var m = _viewMe[me];
-            v = v with { Ak = m[0], An = m[1], Mx = m[2..] };
+            // the player's own copy (the input acknowledgement and movement state), made once per sample
+            if (_viewFor.Length != N) _viewFor = new TrapdoorView?[N];
+            if (_viewFor[me] is not { } mine || mine.N != v.N || !ReferenceEquals(mine.P, v.P))
+            {
+                var m = _viewMe[me];
+                _viewFor[me] = mine = v with { Ak = m[0], An = m[1], Mx = m[2..] };
+            }
+            v = mine;
         }
         if (!full) return v;
         var ids = new int[N]; var sl = new int[N];

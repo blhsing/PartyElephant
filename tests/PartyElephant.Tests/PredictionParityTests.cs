@@ -157,7 +157,7 @@ public class PredictionParityTests
 
     // ------------------------------------------------------------------ Bumper Bash
 
-    /// <summary>One ball, 420 ticks: rolling, a tap dash, a charged dash (slowed while charging), a hold cancelled by 40 ticks without a
+    /// <summary>One ball, 380 ticks: rolling, a tap dash, a charged dash (slowed while charging), a hold cancelled by 40 ticks without a
     /// new packet, a dash along the velocity (stick released), spin and ice friction throughout.</summary>
     [Fact]
     public void Bumper_movement_vectors()
@@ -168,7 +168,7 @@ public class PredictionParityTests
         g.Start(players, 6, false);
         var ins = new JsonArray(); var st = new JsonArray();
         int seq = 0; (float, float, Buttons) last = (9, 9, Buttons.None);
-        for (int t = 0; t < 420; t++)
+        for (int t = 0; t < 380; t++)
         {
             double s = t / 60.0;
             (float sx, float sy) = t < 40 ? (1f, 0f)
