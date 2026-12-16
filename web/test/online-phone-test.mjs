@@ -137,7 +137,7 @@ try {
     check(await p.eval("(document.querySelector('.hdr-name b.name') || {}).textContent") === 'Ben Hsing', 'the real name in the header', await p.eval("(document.querySelector('.hdr') || {}).textContent"));
     // a running rotation, late joiner
     const me = (await ctl('log')).players.find((x) => x.key === 'tmc:902216');
-    await ctl('state', { phase: 'playing', round: 2, rounds: 3, minigame: { id: 'pop', nameEn: 'Jingle Pop', nameZh: '叮噹氣球', controls: 'drive' }, phaseEndsIn: 74, players: PLAYERS({ ...me, late: true, playing: false, rank: 4, points: 0 }) });
+    await ctl('state', { phase: 'playing', round: 2, rounds: 3, minigame: { id: 'pop', nameEn: 'Jingle Pop', nameZh: '叮噹爆爆樂', controls: 'drive' }, phaseEndsIn: 74, players: PLAYERS({ ...me, late: true, playing: false, rank: 4, points: 0 }) });
     await p.wait("document.querySelector('.ol-lobby[data-variant=late]')");
     check(await p.eval("document.querySelectorAll('.ol-rot-item').length") === 3, 'lobby: the rotation strip has the 3 games');
     check(await p.eval("!!document.querySelector('.ol-rot-item.ol-now')"), 'lobby: the current game is marked');
