@@ -18,6 +18,8 @@ small benchmark compares luna low with luna medium and `gpt-6.1-terra` low (§3)
 5. Benchmark `gpt-6.1-terra` low (there is no `gpt-6-terra`).
 6. Benchmark size: 10 gifts × 3 settings ≈ 30 calls; the extra arms are dropped.
 7. A gift can hold several items: one entry per item plus a total.
+8. Exact figures: the model's low and high prices are shown as returned (to the dollar), with no rounding, widening or
+   capping; the total is their exact sum.
 
 ## 1. The flow today
 
@@ -116,8 +118,9 @@ Post-check in `price.mjs` (the model never computes the total):
 
 - Drop an item if `confidence < 0.5`, `lowTwd < 10`, `highTwd > 30000` or `highTwd < lowTwd`; keep the count of
   dropped items.
-- Widen ranges narrower than ±15 %, cap `high/low` at 3; round to NT$10 under 300, NT$50 under 1 000, NT$100 above.
-- **Total** = Σ `quantity × low` to Σ `quantity × high` over the kept items, rounded the same way.
+- Prices are shown exactly as returned (whole NT$, thousands separators only): no rounding, widening or capping.
+  When `lowTwd == highTwd` a single price is shown instead of a range.
+- **Total** = Σ `quantity × low` to Σ `quantity × high` over the kept items, exact.
 - **Zero kept items → no tag** (nothing shown, not an error). Dropped items alongside kept ones → the total is shown
   as "≥ NT$…" for the low end and the list gets a line "+ N 項未估價 / + N not priced".
 - `sources` is gone: search is off (luna low with web search took 45 to 56 s in the 2026-12-07 research evaluation,
@@ -248,14 +251,14 @@ tools/gift-price/
 | Server | `Game/GameHost.cs`, `GameHost.Phone.cs`, `GameHost.Display.cs` | enqueue after `CompletePhoto` / `StubPhoto`, post results to the game loop, late results into history via `UpdateHistoryGift`, host `giftPriceHide` and toggle messages |
 | TV | `Ui/GiftFrame.cs`, `Screens/WhiteElephantScreen.cs`, `Screens/SettingsPanel.cs` | tag + count chip, shimmer, preview list with "+N", Hide button, toggle |
 | Phone | `web/play/js/screens-we.js`, `photos.js`, CSS, strings | tile total, viewer list with "+N" |
-| Tests | `tests/PartyElephant.Tests` | totals and rounding, dropped items, empty list → no tag, truncation, stale version, late result after a steal and after the game, hide; fake pricer for the server; autoplay screenshot with a fake 3-item price |
+| Tests | `tests/PartyElephant.Tests` | exact totals and formatting, dropped items, empty list → no tag, truncation, stale version, late result after a steal and after the game, hide; fake pricer for the server; autoplay screenshot with a fake 3-item price |
 
 ## 6. Risks
 
 | Risk | Mitigation |
 |---|---|
 | Photos show people | auto-crop or centre crop, downscaled; the prompt ignores people (decision 3) |
-| Wrong or embarrassing price | ranges, coarse rounding, confidence gate, "AI estimate" note, per-gift Hide, global toggle |
+| Wrong or embarrassing price | ranges, confidence gate, "AI estimate" note, per-gift Hide, global toggle |
 | Wrong item split (a set counted as 3, wrapping counted as an item) | the set / multipack / accessory rules in the prompt; item count metric; the total still makes sense when a set is split |
 | On by default but broken at the venue (network, gateway, Codex login) | self-test at the start, shimmer fades on failure, the game never waits |
 | Queue falls behind on a fast exchange | 2 in flight, results land late by design; median ≤ 20 s in the eligibility rule |
