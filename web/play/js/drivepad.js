@@ -3,7 +3,7 @@
 //     long edge (gravity), whatever the browser's own orientation is (no orientation lock needed).
 //   - The wheel: the angle of gravity in the UI plane, level = straight ahead (Steering, rallydrive.js). The world view turns back by
 //     the same angle (`rollRad()`), so its horizon stays level with the real one; the HUD and the touch areas stay put.
-//   - Hold areas (gas = right half, brake = left half, the two item slots and the talent in the top-right corner): multi-touch, each
+//   - Hold areas (gas = right half, brake = left half, the two item slots and the talent in the top-left corner, for the left thumb while the right one holds the gas): multi-touch, each
 //     finger is counted on the area it went down on (touch events, so a finger on an item slot is never gas or brake); mouse and pen
 //     through pointer events (desktop tests).
 import { env, h } from './base.js';
@@ -24,19 +24,29 @@ const touchEvents = typeof window !== 'undefined' && 'ontouchstart' in window;
  * Touches come through touch events (bound to the element they started on, as many as there are fingers); pointer events only for
  * mouse and pen (and for touch on browsers without touch events).
  */
-export function holdArea(el, { down, move, up } = {}) {
+export function holdArea(el, { down, move, up, adopt = true } = {}) {
   const ids = new Set();
   const start = (id, x, y) => { if (ids.has(id)) return; ids.add(id); el.classList.add('on'); if (down) down(id, x, y, ids.size); };
   const end = (id) => { if (!ids.delete(id)) return; if (!ids.size) el.classList.remove('on'); if (up) up(id, ids.size); };
+  // a touch whose end never came here (the browser took the gesture, its target left the page, the screen went off under the thumb) is no
+  // longer on the screen: let it go, or the area stays held (a pedal pressed with no thumb on it) and a tap there never makes a new press edge
+  const prune = (e) => { if (e.touches) for (const id of [...ids]) if (id[0] === 't' && ![...e.touches].some((t) => 't' + t.identifier === id)) end(id); };
   el.addEventListener('touchstart', (e) => {
     e.preventDefault(); e.stopPropagation();
-    // a touch whose end never came here (the browser took the gesture, its target left the page) is no longer on the screen: let it go,
-    // or the area stays held and a tap there never makes a new press edge
-    if (e.touches) for (const id of [...ids]) if (id[0] === 't' && ![...e.touches].some((t) => 't' + t.identifier === id)) end(id);
+    prune(e);
     for (const t of e.changedTouches) start('t' + t.identifier, t.clientX, t.clientY);
   }, { passive: false });
-  el.addEventListener('touchmove', (e) => { e.preventDefault(); if (move) for (const t of e.changedTouches) if (ids.has('t' + t.identifier)) move('t' + t.identifier, t.clientX, t.clientY); }, { passive: false });
-  const tend = (e) => { for (const t of e.changedTouches) end('t' + t.identifier); };
+  el.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    prune(e);
+    for (const t of e.changedTouches) {
+      const id = 't' + t.identifier;
+      // a finger that went down here and is still on the screen after release() (the page came back with the thumb on the pedal): held again
+      if (!ids.has(id)) { if (adopt && t.target instanceof Node && el.contains(t.target)) start(id, t.clientX, t.clientY); continue; }
+      if (move) move(id, t.clientX, t.clientY);
+    }
+  }, { passive: false });
+  const tend = (e) => { for (const t of e.changedTouches) end('t' + t.identifier); prune(e); };
   el.addEventListener('touchend', tend); el.addEventListener('touchcancel', tend);
   const mine = (e) => e.pointerType !== 'touch' || !touchEvents;
   el.addEventListener('pointerdown', (e) => {
@@ -62,17 +72,19 @@ export function holdArea(el, { down, move, up } = {}) {
  */
 export function tapArea(el, onTap) {
   const hold = { until: 0, owed: 0 };
-  const area = holdArea(el, { down: () => { hold.until = performance.now() + 110; hold.owed = 3; if (onTap) onTap(); } });
+  const area = holdArea(el, { adopt: false, down: () => { hold.until = performance.now() + 110; hold.owed = 3; if (onTap) onTap(); } });
   return {
     get on() { return area.held || performance.now() < hold.until || hold.owed > 0; },
     /** One input sample went out with `on` read: counts down the samples a tap is owed. */
     sent() { if (hold.owed > 0) hold.owed--; },
+    /** Lets go of every finger and of a tap not yet sent (the page was away: a stale press must not fire on the way back). */
+    release() { area.release(); hold.until = 0; hold.owed = 0; },
     area,
   };
 }
 
 /**
- * The top-right cluster: the talent (smaller, left of the slots; hidden until a view carries a talent) and the two item slots.
+ * The top-left cluster (app.css .dr-items): the two item slots and the talent (smaller, right of the slots; hidden until a view carries a talent).
  * Returns { el, slots: [{el, glyph, charge, name}], talent: {el, glyph, name, tap} }; `talent.tap.on` is the talent bit (D) and is
  * only true while the talent is ready (paintTalent).
  */
@@ -88,7 +100,7 @@ export function makeItemCluster({ labels, onTap } = {}) {
   tel.hidden = true;
   const tal = { el: tel, glyph: tglyph, name: tname, ready: false };
   const tt = tapArea(tel, () => { if (tal.ready && onTap) onTap(); });
-  tal.tap = { get on() { return tal.ready && !tel.hidden && tt.on; }, sent: () => tt.sent() };
+  tal.tap = { get on() { return tal.ready && !tel.hidden && tt.on; }, sent: () => tt.sent(), release: () => tt.release() };
   const el = h('div.dr-items', tel, slots[0].el, slots[1].el);
   return { el, slots, talent: tal };
 }
@@ -136,6 +148,10 @@ export function makeLandscape(root, over) {
       const html = document.documentElement;
       html.classList.toggle('rot90', rot === 90); html.classList.toggle('rot270', rot === -90); html.classList.toggle('rot180', rot === 180);
       root.classList.toggle('rot', rot !== 0);
+      // the safe-area insets (a notch, the Android 3-button navigation bar) in the UI's own axes, for the HUD (--ul / --ur / --ut / --ub, as
+      // controlleroverlay.js): turned clockwise, the UI's left side is the screen's top
+      const ins = rot === 90 ? ['--sat', '--sab', '--sar', '--sal'] : rot === -90 ? ['--sab', '--sat', '--sal', '--sar'] : rot === 180 ? ['--sar', '--sal', '--sab', '--sat'] : ['--sal', '--sar', '--sat', '--sab'];
+      ['--ul', '--ur', '--ut', '--ub'].forEach((v, i) => root.style.setProperty(v, `var(${ins[i]})`));
       root.classList.toggle('narrow', t.width < 760);          // small phones (667x375): smaller banner and practice buttons
       const dpr = Math.min(devicePixelRatio || 1, 2);
       const cw = Math.round(over.clientWidth * dpr), ch = Math.round(over.clientHeight * dpr);
@@ -166,4 +182,36 @@ export function makeLandscape(root, over) {
     destroy() { document.documentElement.classList.remove('rot90', 'rot270', 'rot180'); },
   };
   return api;
+}
+
+/** A frame this much later than the one before (ms) means the page was frozen (screen off, another app) even without a visibility event. */
+export const RESUME_GAP_MS = 1000;
+
+/**
+ * Calls `onResume(now, wasAway)` when the drive screen comes back after being away: the page hidden then shown again (screen off and on,
+ * another app) or shown from the back/forward cache (`wasAway` true: fingers that were on the screen may never send their touchend), or a
+ * frame gap over RESUME_GAP_MS (a frozen page that got no visibility event, or a long stall such as building a track: `wasAway` false, the
+ * touches' events only queued). `onAway()` runs when it goes (let go of everything held). Call `frame(now)` once per animation frame.
+ * Returns { frame, destroy }.
+ */
+export function resumeWatch(onResume, onAway) {
+  let away = false, last = 0;
+  const back = () => { const now = performance.now(); last = now; away = false; onResume(now, true); };
+  const onVis = () => {
+    if (document.visibilityState === 'hidden') { away = true; if (onAway) onAway(); }
+    else if (away) back();
+  };
+  const onShow = (e) => { if (e && e.persisted) back(); };
+  const onHide = () => { away = true; if (onAway) onAway(); };
+  document.addEventListener('visibilitychange', onVis);
+  addEventListener('pageshow', onShow); addEventListener('pagehide', onHide);
+  return {
+    /** Per animation frame (while visible). */
+    frame(now) {
+      if (away && !document.hidden) { back(); return; }
+      if (last && now - last > RESUME_GAP_MS) { last = now; onResume(now, false); return; }
+      last = now;
+    },
+    destroy() { document.removeEventListener('visibilitychange', onVis); removeEventListener('pageshow', onShow); removeEventListener('pagehide', onHide); },
+  };
 }

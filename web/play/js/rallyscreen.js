@@ -2,7 +2,7 @@
 // lock: the screen is turned to however the phone is held, drivepad.js, so it also works in the Wi-Fi sign-in popup).
 //   - input (drivepad.js): turn the phone like a steering wheel (level = straight ahead; the world view turns back by the same
 //     angle, so the horizon stays level), hold the right half for gas and the left half for brake (both while steering: drift),
-//     two item slots top right (slot 1 sends C: the first ready item; slot 2 sends E), auto-accelerate, touch-steer
+//     two item slots top left, for the left thumb (slot 1 sends C: the first ready item; slot 2 sends E), auto-accelerate, touch-steer
 //     fallback only without motion sensors, keyboard
 //   - view: the server's `view` stream -> own-kart prediction + interpolated rivals -> chase camera (rally3d.js) or the
 //     2D fallback (rally2d.js), HUD (place, lap, speed / boost meter, drift sparks, wrong way, respawn)
@@ -21,7 +21,7 @@ import { TrackModel, mirrorTrack, SURF } from './rallytrack.js';
 import { CARS } from './rallykart.js';
 import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial, KnockStream } from './rallydrive.js';
 import { LIGHTS_ON } from './rallydusk.js';
-import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
+import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent, resumeWatch } from './drivepad.js';
 import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN, ITEM_IDS } from './rallyitems.js';
 import { talentKey } from './popdrive.js';
 import { icon3d, preload, TALENT_IDS, TALENT_COLOR, iconKey, CHIP_ICON } from './icons3d.js';      // items and talents: the Blender renders shared with the TV
@@ -73,7 +73,7 @@ export function makeDrive(mg, helpers = {}) {
   const fill = h('i.ra-fill'), boostFill = h('i.ra-boostfill');
   const sparks = [0, 1, 2].map((i) => h('i.ra-spark.s' + (i + 1)));
   const meter = h('div.ra-meter', h('div.ra-bar', fill, boostFill), h('div.ra-sparks', sparks), h('div.ra-speed', speedNum, speedUnit));
-  // the same top-right cluster as Jingle Pop's: two item slots (rallyitems.js slotLook) and the talent (hidden: the view has no talent yet)
+  // the same top-left cluster as Jingle Pop's (the right thumb holds the gas; place, lap and the gear are top right): two item slots (rallyitems.js slotLook) and the talent (hidden: the view has no talent yet)
   const items = makeItemCluster({ labels: { item: t('rally.item'), talent: t('rally.talent') }, onTap: () => vibrate('tap', 0.5) });
   const gearBtn = h('button.ra-mini.gear', { type: 'button', 'aria-label': t('rally.menu.title') }, icon('gear'));
   // FrameWatch with a manual Graphics choice: a small hint (tap: settings), never a forced change
@@ -113,6 +113,21 @@ export function makeDrive(mg, helpers = {}) {
     up: (id) => { if (id === steerId) { steerId = null; touch.up(); } },
   });
   const slotTap = items.slots.map((sl) => tapArea(sl.el, () => vibrate('tap', 0.5)));
+
+  // ------------------------------------------------------------ away and back (screen off and on, another app): nothing held, a fresh prediction
+  // Fingers on the screen when it went off never send their touchend: every hold is let go (a thumb still on the gas is taken again on its
+  // next move, drivepad.js holdArea). The prediction starts over from the server's newest kart (rallydrive.js Predictor.resume): its inputs,
+  // time alignment and stream clock are from before, and a socket's backlog of views comes in a burst.
+  function releaseAll() {
+    zL.release(); zR.release(); for (const s of slotTap) s.release(); items.talent.tap.release();
+    steerId = null; touch.up(); keys.clear(); keySteer = 0;
+  }
+  const away = resumeWatch((now, wasAway) => {
+    if (wasAway) releaseAll();
+    lastNow = 0;
+    if (st.predictor) st.predictor.resume(now);
+    st.others.reset();
+  }, releaseAll);
 
   // ------------------------------------------------------------ settings sheet
   const tgl = (on, onchange, label) => { const i = h('input', { type: 'checkbox', checked: !!on, 'aria-label': label, onchange: () => { play('tap', 0.6); onchange(i.checked); } }); if (env.isIOS) i.setAttribute('switch', ''); return h('label.tgl', i, h('i')); };
@@ -303,7 +318,7 @@ export function makeDrive(mg, helpers = {}) {
     get predictor() { return st.predictor; },
     get state() { return st; },
     destroy() {
-      st.destroyed = true; cancelAnimationFrame(raf); offGfx(); clearTimeout(showSlowHint.t);
+      st.destroyed = true; cancelAnimationFrame(raf); offGfx(); away.destroy(); clearTimeout(showSlowHint.t);
       removeEventListener('resize', layout); removeEventListener('keydown', onKeyDown); removeEventListener('keyup', onKeyUp); removeEventListener('blur', onBlur);
       if (screen.orientation && screen.orientation.removeEventListener) screen.orientation.removeEventListener('change', layout);
       document.documentElement.classList.remove('drive-on'); lands.destroy();
@@ -481,6 +496,7 @@ export function makeDrive(mg, helpers = {}) {
   function frame(now) {
     raf = requestAnimationFrame(frame);
     if (document.hidden || st.destroyed) return;
+    away.frame(now);
     const dtMs = lastNow ? Math.min(100, now - lastNow) : 16.7; lastNow = now;
     updatePad(now);
     const pr = st.predictor;
