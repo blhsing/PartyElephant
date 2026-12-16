@@ -27,7 +27,7 @@ public static class RallyCarSheet
     public static Sheet For(RallyCar c, string game)
     {
         bool rally = game == "rally";
-        float speed = Place(RallyCar.TopSpeed, c.Top);
+        float speed = Place(RallyCar.TopSpeed, rally ? c.RallyTop : c.Top);
         float accel = Place(RallyCar.Acceleration, rally ? c.RallyAcc : c.Acc);
         float handling = Place(RallyCar.YawRate, c.Yaw);
         float weight = Place(RallyCar.Mass, c.Weight_);

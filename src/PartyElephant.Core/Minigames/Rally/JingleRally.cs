@@ -610,7 +610,7 @@ public partial class JingleRally : SimBase, IKartGround
         }
 
         bool boosting = k.BoostTicks > 0;
-        float topBase = car.Top * capMul * (boosting ? 1f + BoostTopFactor * k.BoostStr : 1f);
+        float topBase = car.RallyTop * capMul * (boosting ? 1f + BoostTopFactor * k.BoostStr : 1f);
         float topNow = topBase * k.Strip.Cap;
         bool stripBoost = k.Strip.Boosting && !k.Brake;
         bool acc = k.Accel, br = k.Brake;
@@ -1515,7 +1515,7 @@ public partial class JingleRally : SimBase, IKartGround
         float sp = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
         return fb with
         {
-            Level = Math.Clamp(sp / k.Car.Top, 0f, 1.6f),
+            Level = Math.Clamp(sp / k.Car.RallyTop, 0f, 1.6f),
             Detail = [k.Place, Math.Min(k.LapsDone + 1, _laps), _laps, k.Drifting ? k.DriftTier * k.DriftDir : 0, k.BoostTicks > 0 ? 1 : 0, k.WrongWay > 45 ? 1 : 0],
         };
     }

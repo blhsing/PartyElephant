@@ -53,7 +53,7 @@
       "zh": "鏟雪霸王",
       "en": "Snowplow",
       "bars": [
-        2,
+        2.5,
         3.4,
         2,
         5,
@@ -67,8 +67,8 @@
         "weight"
       ],
       "cons": [
-        "speed",
-        "handling"
+        "handling",
+        "drift"
       ]
     },
     {

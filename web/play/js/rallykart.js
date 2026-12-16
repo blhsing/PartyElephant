@@ -31,13 +31,13 @@ const TOP = [22, 24, 26, 28, 30], ACC = [9.5, 11.5, 13.5, 16, 18.5], YAW = [1.9,
 const DRIFT = [0.6, 0.8, 1, 1.4, 2.2], IGN = [0, 0.15, 0.3, 0.55, 1], MASS = [0.7, 0.85, 1, 1.25, 1.6];
 export const BUMP_RESTITUTION = 0.38;     // KartContact.Restitution (kartbody.js KC)
 const at = (t, s) => t[Math.min(5, Math.max(1, s)) - 1];
-// accScale, iceScale: RallyCar.RallyAccScale / RallyIceScale (Rally only)
-const mk = (id, sp, ac, ha, we, dr, off, ice = 1, lift = 1, accScale = 1, iceScale = 1) => ({
-  id, top: at(TOP, sp), acc: Math.fround(at(ACC, ac) * Math.fround(accScale)), yaw: at(YAW, ha), grip: at(GRIP, ha), driftRate: at(DRIFT, dr), ignore: at(IGN, off), mass: at(MASS, we), iceGrip: Math.fround(Math.fround(ice) * Math.fround(iceScale)), jumpLift: lift, stats: [sp, ac, ha, we, dr, off],
+// accScale, iceScale, topScale: RallyCar.RallyAccScale / RallyIceScale / RallyTopScale (Rally only)
+const mk = (id, sp, ac, ha, we, dr, off, ice = 1, lift = 1, accScale = 1, iceScale = 1, topScale = 1) => ({
+  id, top: Math.fround(at(TOP, sp) * Math.fround(topScale)), acc: Math.fround(at(ACC, ac) * Math.fround(accScale)), yaw: at(YAW, ha), grip: at(GRIP, ha), driftRate: at(DRIFT, dr), ignore: at(IGN, off), mass: at(MASS, we), iceGrip: Math.fround(Math.fround(ice) * Math.fround(iceScale)), jumpLift: lift, stats: [sp, ac, ha, we, dr, off],
 });
 /** Index = the `car` field of the phone view. */
 export const CARS = [
-  mk('dasher', 3, 3, 3, 3, 3, 3), mk('gingersnap', 3, 5, 4, 1, 3, 2, 1, 1, 0.88), mk('snowplow', 2, 2, 2, 5, 2, 5, 1, 1, 1.25, 1.3),
+  mk('dasher', 3, 3, 3, 3, 3, 3), mk('gingersnap', 3, 5, 4, 1, 3, 2, 1, 1, 0.88), mk('snowplow', 2, 2, 2, 5, 2, 5, 1, 1, 1.25, 1.3, 1.04),
   mk('cometsled', 5, 2, 2, 2, 2, 1, 0.7, 1, 0.85), mk('windup', 2, 4, 5, 2, 5, 2, 1, 1, 1.06), mk('bigstocking', 3, 3, 2, 4, 3, 4, 1, 1.15),
 ];
 

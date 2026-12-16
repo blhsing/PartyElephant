@@ -18,7 +18,7 @@ public partial class JingleRally
     {
         float g = MathF.Round(gripUse * 25f) / 25f;
         float aLat = TyreGrip * k.Car.Grip * g * g * 0.92f;
-        float vTop = MathF.Round(k.Car.Top * topFrac * 50f) / 50f;
+        float vTop = MathF.Round(k.Car.RallyTop * topFrac * 50f) / 50f;
         return m.SpeedProfile(aLat, vTop, BotBrake, 6f);
     }
 
@@ -485,7 +485,7 @@ public partial class JingleRally
         {
             float rel = js - s;
             if (!m.IsOpen) rel -= MathF.Round(rel / L) * L;
-            if (rel > -6f && rel < 55f) return MathF.Min(k.Car.Top * 0.97f, 23.5f);
+            if (rel > -6f && rel < 55f) return MathF.Min(k.Car.RallyTop * 0.97f, 23.5f);
         }
         return 0f;
     }
