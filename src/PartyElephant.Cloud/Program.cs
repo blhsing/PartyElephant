@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using PartyElephant.Cloud;
+using PartyElephant.Cloud.Tunnel;
 
 // The phone page (web/play) is copied into "play" of the build/publish output. When run from the source tree
 // (dotnet run), fall back to the repo's web/play so edits show up without a rebuild.
@@ -60,6 +61,8 @@ if (builder.Configuration["PE_PATH_BASE"] is { } pb) options.PathBase = pb;
 
 builder.Services.AddSingleton(options);
 builder.Services.AddSingleton<RoomRegistry>();
+// Party Elephant Online: the tunnel listener and the forwarding of /online, /api/online and /admin (Tunnel/TunnelFront.cs).
+builder.AddTunnelFront();
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
@@ -83,6 +86,8 @@ app.Use(async (ctx, next) =>
     await next();
 });
 app.UseWebSockets();
+// Before the compression, the static files and the local endpoints: forwarded responses go out as the online service sent them.
+app.UseTunnelFront();
 app.UseResponseCompression();
 
 // Model textures carry a content hash in their names (textures/lib/paint_d_f3e63bae.jpg, lib_512/ the same at half size): cached for good. Everything else revalidates (ETag).

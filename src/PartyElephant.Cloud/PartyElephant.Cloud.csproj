@@ -12,6 +12,11 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
 
+  <!-- The internet front of Party Elephant Online (Tunnel/TunnelFront.cs): YARP forwards over the tunnel's HTTP/2 connections. -->
+  <ItemGroup>
+    <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
+  </ItemGroup>
+
   <!-- The phone page (web/play) is copied to "play" in the build/publish output and served from there. Not "wwwroot":
        that would run the static-web-assets pipeline (fingerprinting, .gz copies) over every image and sound. -->
   <ItemGroup>

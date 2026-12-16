@@ -128,5 +128,6 @@ public static class CloseCodes
     public const int HostLeft = 4410;       // the laptop disconnected; phone retries
     public const int TooBig = 4413;         // message over the size limit
     public const int RateLimited = 4429;    // too many messages or bytes
+    public const int Offline = 4502;        // online paths (/online/ws): the online service is not connected through the tunnel; retry later
     public const int Overloaded = 4503;     // queue overflow or server/room full
 }

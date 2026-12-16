@@ -244,10 +244,21 @@ closed (4503) rather than silently losing frames. Any socket that sends nothing 
 **Close codes** (both endpoints): 4000 closed by the game (kick: the phone must not reconnect by itself), 4400 bad
 room / request, 4401 host key, 4404 no host for this room, 4408 idle, 4409 host replaced / room taken, 4410 the
 host left (phones retry), 4413 frame too big, 4429 rate limit, 4503 overloaded / room full (64 phone sockets) /
-too many phone sockets from one IP (120; every phone on the hotspot shares the laptop's public IP).
+too many phone sockets from one IP (120; every phone on the hotspot shares the laptop's public IP). 4502 (online
+paths only, below): the online service is not reachable through the tunnel; retry later.
 
 **HTTP**: `GET …/PartyElephant/api/health` → `{ok, app, version, rooms, phones}`; `GET …/api/room/{code}` →
 `{live}` (whether a laptop hosts it now; lets a page say "game not running" before connecting).
+
+**Party Elephant Online** (`src/PartyElephant.Cloud/Tunnel/TunnelFront.cs`; docs/ONLINE_CONTRACT.md "Cloud routing"): the
+same app is the internet front of the online service on aiservices, which keeps InternetTunnel connections open to
+`…/PartyElephant/_tunnel/connect` (`X-Tunnel-Key` = `Tunnel:Key`). `…/online/*` (WebSocket `/online/ws`), `…/api/online/*`
+and `…/admin/*` are forwarded to it whole (path base included, query unchanged); every other path stays here.
+`GET …/_tunnel/status` → `{connected, connections}`. While no tunnel is open (after a wait of `Tunnel:WaitSeconds`,
+default 3 s) a forwarded request answers **503** `{"error":"offline"}` (`Retry-After: 10`), and a forwarded WebSocket is
+accepted and closed with **4502 `offline`**; an open one is closed with 4502 too when the tunnel or the service goes
+away. A WebSocket the service itself refuses with a 4xx is closed with 4000 + that status (e.g. 4401, 4404), reason
+`refused`. Close codes the service sends pass through unchanged. Tested by `deploy/tunnel-harness`.
 
 **Laptop behaviour** (`CloudHostLink`): connects when a room is set (`SetRoom`), reconnects with exponential
 backoff 1 s → 30 s (±25 % jitter; 30 s after a 401/409), pings every 20 s and reconnects after 65 s without any
