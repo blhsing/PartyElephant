@@ -51,15 +51,27 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
 3. **Gas and brake.** Hold the right half of the screen for gas (A), the left half for brake (B; at a standstill it keeps reversing), both
    while steering for the drift (A + B). Multi-touch through touch events: each finger counts on the area it went down on (`holdArea`), so
    gas can be held with one thumb while the other taps an item; mouse and pen use pointer events (desktop tests).
-4. **Items.** Two item slots in the top-right corner (`makeItemCluster`): slot 1 sends C, slot 2 sends E (`Buttons.E` = 16). A touch on a
-   slot (or on the talent) is never gas or brake. In Rally the slots show the held items (glyph, name, charges, the roulette
-   spinning: `rallyitems.js slotLook`; see "Items on the phone" under "Phone side"). The **talent** (D) is a smaller button left of the slots, mode-agnostic (`talentDial`: the view's
+4. **Items.** Two item slots in the top-left corner (`makeItemCluster`; the right thumb holds the gas, so the tap targets are for the left
+   thumb, December 2026): slot 1 sends C, slot 2 sends E (`Buttons.E` = 16); slot 2 sits at the edge, slot 1 next to it. A touch on a
+   slot (or on the talent) is never gas or brake. The place, the lap and the settings gear sit top right; both sides keep clear of the safe
+   area (a notch, the Android 3-button navigation bar) through `--ul` / `--ur` / `--ut`, the insets in the UI's own axes (`makeLandscape`). In Rally the slots show the held items (glyph, name, charges, the roulette
+   spinning: `rallyitems.js slotLook`; see "Items on the phone" under "Phone side"). The **talent** (D) is a smaller button right of the slots (toward the middle), mode-agnostic (`talentDial`: the view's
    `tal` / `tc`): hidden (no gap) when there is no talent (a Pop gremlin or knocked-out kart), otherwise shown with the talent's icon and name;
    while it recharges it is dimmed, taps are ignored and its border fills clockwise from 12 o'clock like a dial; a full ring is ready.
 5. **Removed:** the bottom ITEM / TALENT buttons, the calibration card and Re-centre button, the "Keep the horizon level" and
    "Touch steering" settings. **Kept:** the keyboard dev controls (arrows / WASD, Shift drift, Z slot 1, C slot 2, X talent),
    auto-accelerate (setting), the sensitivity setting, and the touch-steer fallback (slide the first gas thumb) only when the phone has no
    usable motion sensors (none, denied, or not yet allowed on iOS).
+6. **Screen off and on** (`drivepad.js resumeWatch`; fixed December 2026: the kart "stuck, moving back and forth, shaking, with the gas
+   pressed" after the phone's screen was turned off and on). When the page comes back (hidden then visible, shown from the back/forward
+   cache, or a frame more than 1 s after the last), every hold is let go (fingers on the screen when it went off never send their touchend;
+   a thumb still on the gas is held again on its next move) and the prediction starts over from the server's newest kart
+   (`Predictor.resume`: the views that piled up in the socket come in a burst, the last one wins). The connection no longer takes a ping
+   sent before the page came back (or any round trip over 3 s) for the link's round trip (`connection.js _rttSample`): such a "round trip"
+   was the freeze, seconds long, and the prediction ran its shadow kart that far behind the server's, so every view missed by metres (snap,
+   replay, snap back). The predictor also caps the round trip it believes at 600 ms. The server drops a hidden phone's last input
+   (`Session.SetVisible`): online play does not pause for a hidden page, and the kart no longer drives on with the gas the screen went off
+   with. Tests: `web/test/drive-resume-test.mjs`.
 
 ## Rules as built
 
@@ -296,7 +308,7 @@ mirrored on the phone when `mir` is set). Regenerate it and the parity vectors w
 `cd tools/rally-phone && dotnet run -- ../..` after any track change.
 
 There is no minimap on the phone drive screen (decision): the HUD is place, lap, speed/boost meter, drift sparks, wrong-way
-and respawn messages, the two item slots top right and the talent button (the kart's talent from the view's `tal` / `tc`); the other racers show only as the nearest 12 in the 3D view (kart tags with
+and respawn messages, the two item slots top left and the talent button (the kart's talent from the view's `tal` / `tc`); the other racers show only as the nearest 12 in the 3D view (kart tags with
 slot colour, shape and number). The TV broadcast keeps its minimap.
 
 Items on the phone: `rallyitems.js` (no DOM: item ids and i18n keys `rally.items.<id>`, slot glyphs and colours, the wire `me.it` / `fx` /

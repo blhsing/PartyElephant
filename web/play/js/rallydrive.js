@@ -334,6 +334,10 @@ const INPUT_HISTORY = 90;
 const RING = 90;
 /** A view later than the stream clock expects by more than this (ms) is not used to correct the kart (Predictor.onServer). */
 const STALE_MS = 300;
+/** The longest round trip the prediction believes (ms): a bad relay is about 250. */
+export const MAX_RTT_MS = 600;
+/** After a resume, the server views arriving within this long (ms) are taken as they are (the burst that piled up while the page was away). */
+const RESYNC_MS = 120;
 const snapOf = (k, tick) => ({ tick, x: k.x, y: k.y, z: k.z, psi: k.psi, vx: k.vx, vy: k.vy, vz: k.vz, om: k.om, gr: k.grounded ? 1 : 0, dr: k.drifting ? k.driftTier * k.driftDir : 0, df: k.drifting ? 1 : 0, bo: k.boostTicks > 0 ? 1 : 0 });
 export class Predictor {
   /** @param model TrackModel */
@@ -360,7 +364,22 @@ export class Predictor {
   reset() { this.followUntil = 0; this.snapTicks = []; this.have = false; this.hist.length = 0; this.ring.length = 0; this.serverOwned = false; this.acc = 0; this.lastNow = 0; }
   /** Seconds on the server's element clock of the shown kart (the clock its inputs are applied at): for drawing the moving parts of the track. */
   elementClock() { return Math.max(0, this.ticks + this.clockOff + this.oneWayTicks) / HZ; }
-  get oneWayTicks() { return Math.max(0, Math.round(this.rttMs * 0.5 / (1000 / HZ))); }
+  /** The trip one way in ticks. The round trip is capped at MAX_RTT_MS: a measurement that spans a page freeze (screen off) is seconds long, and
+   *  a shadow kart that many ticks behind (with only INPUT_HISTORY inputs kept) made every server view a miss: snap, replay, snap back. */
+  get oneWayTicks() { return Math.max(0, Math.round(Math.min(MAX_RTT_MS, this.rttMs || 0) * 0.5 / (1000 / HZ))); }
+
+  /**
+   * The page was away (screen off, another app, the tab frozen): no ticks ran, the server's views may have piled up in the socket and come
+   * now in a burst, and the inputs, the time alignment and the stream clock are all from before. Start over like a new game: the shown kart
+   * is the server's newest kart (every view in the next RESYNC_MS is taken as it is, so the last of a burst wins), then predicted from there.
+   */
+  resume(nowMs = 0) {
+    this.reset();
+    this._recent = null; this._base = null; this._offs = null; this._mis = null;
+    this.lastNow = nowMs; this.acc = 0;
+    this._resyncUntil = nowMs + RESYNC_MS;
+    this.stats.resumes = (this.stats.resumes || 0) + 1;
+  }
 
   /**
    * The game is paused or counting down to resume (state `paused` / `resumeIn`): the server does not tick, so neither does the
@@ -456,7 +475,7 @@ export class Predictor {
     this._sync(serverTick, nowMs);
     const k = this.kart;
     if (this.owned(me.s) || me.tb || me.ap) { this._own(me, serverTick); return; }          // falling, carried, finished, gone, rolling over, on the victory autopilot: the server owns the kart
-    if (!this.have || this.serverOwned) {
+    if (!this.have || this.serverOwned || nowMs <= (this._resyncUntil ?? -1)) {
       k.load(me, serverTick); this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.have = true; this.serverOwned = false; this.hist.length = 0; this.ring.length = 0; this.acc = 0; return;
     }
     if (this.ticks < this.followUntil) { if (this.ticks >= this.followMin && Math.hypot(me.vx, me.vz) > 3) this.followUntil = 0; k.load(me, serverTick); this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.ring.length = 0; this.stats.follow = (this.stats.follow || 0) + 1; return; }
