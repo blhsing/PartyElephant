@@ -1,4 +1,5 @@
 using System.Text.Json;
+using PartyElephant.Core;
 using PartyElephant.Core.Minigames;
 using PartyElephant.Online.Auth;
 using PartyElephant.Online.Hosting;
@@ -67,5 +68,42 @@ public class HostsBridgeTests
         Assert.Equal([ev], OnlineHostsBridge.EventsOf(frame));
         Assert.Empty(OnlineHostsBridge.EventsOf(new { X = 1 }));
         Assert.Empty(OnlineHostsBridge.EventsOf(null));
+    }
+}
+
+public class TvFeedTests
+{
+    [Fact]
+    public void Landscape_games_send_one_shared_spectator_view()
+    {
+        PartyElephant.Core.Minigames.GlideAcademy.PhoneViewEnabled = true;
+        PartyElephant.Core.Minigames.TrapdoorTwirl.DefaultPhoneViews = true;
+        PartyElephant.Core.Minigames.BumperBash.DefaultPhoneViews = true;
+        var (host, _, _) = HostFactory.Create("""{"minPlayers": 4, "minigames": ["glide", "trapdoor", "bumper"], "practiceCapSeconds": 0}""");
+        var tv = new RecordingLink();
+        host.Connect(tv, new OnlineConnInfo(OnlineRole.Tv, "127.0.0.1", "tv"));
+        var phone = new RecordingLink();
+        var conn = host.Connect(phone, new OnlineConnInfo(OnlineRole.Phone, "127.0.0.1", "test", new TmcIdentity("100001", "王小明")))!;
+        host.OnMessage(conn, JsonDocument.Parse("""{"t":"hello","playerKey":"x","avatarId":"elf_01","lang":"en"}""").RootElement);
+
+        var seen = new Dictionary<string, JsonElement>();
+        for (int i = 0; i < 300 && seen.Count < 3; i++)
+        {
+            host.Step(30);
+            foreach (var m in tv.Messages.Where(m => m.GetProperty("t").GetString() == "tv" && m.GetProperty("kind").GetString() == "views"))
+                seen.TryAdd(m.GetProperty("game").GetString()!, m);
+            tv.Sent.Clear();
+            if (host.Session.Phase == Phase.Playing && host.Session.State.Order[host.Session.State.RoundIndex] is var g && seen.ContainsKey(g)) host.Session.Skip();
+        }
+        Assert.Equal(["bumper", "glide", "trapdoor"], seen.Keys.Order().ToArray());
+        foreach (var (game, m) in seen)
+        {
+            var v = Assert.Single(m.GetProperty("views").EnumerateArray());
+            Assert.Equal(-1, v.GetProperty("id").GetInt32());
+            Assert.Equal("view", v.GetProperty("t").GetString());
+            Assert.True(v.EnumerateObject().Count() > 3, game + " view has its scene");
+        }
+        // the phones of these games get their own view stream too
+        Assert.Contains(phone.Messages, m => m.GetProperty("t").GetString() == "view");
     }
 }

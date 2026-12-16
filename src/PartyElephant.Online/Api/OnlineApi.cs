@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using PartyElephant.Core;
 using PartyElephant.Online.Auth;
@@ -10,10 +11,6 @@ namespace PartyElephant.Online.Api;
 
 public sealed record Credentials(string? Account, string? Password);
 
-/// <summary>A party game's results uploaded by the laptop (<c>POST /api/online/host/results</c>).</summary>
-public sealed record PartyResults(string? GameId, List<PartyRound>? Rounds);
-public sealed record PartyRound(int Index, string? Minigame, DateTimeOffset? At, int? Field, List<PartyPlacement>? Results);
-public sealed record PartyPlacement(string? EmployeeId, int Place, int Points);
 
 /// <summary>
 /// The player-facing HTTP API under <c>/api/online</c> (contract "HTTP API"): sign-in, profile, config, speech, the TV state and the
@@ -113,9 +110,10 @@ public static class OnlineApi
             return Results.Json(state, CoreJson.Options);
         });
 
-        // ------------------------------------------------------------------ the party laptop (X-PE-Host-Key)
+        // ------------------------------------------------------------------ the party laptop (X-PE-Host-Key; shapes: docs/TMC_LAPTOP_MODE.md)
+        // a wrong or missing key is 403 with no JSON body (the laptop tells it from a wrong password, which is 401 {ok:false})
         var hostApi = api.MapGroup("/host").AddEndpointFilter(async (ctx, next) =>
-            HostKeyOk(ctx.HttpContext) ? await next(ctx) : Error(403, "hostKey"));
+            HostKeyOk(ctx.HttpContext) ? await next(ctx) : Results.StatusCode(403));
 
         hostApi.MapGet("/players", (string? ids, PlayerStore store) =>
         {
@@ -123,24 +121,28 @@ public static class OnlineApi
             var players = list.Select(id => store.GetPlayer(id) is { } p ? new
             {
                 employeeId = p.EmployeeId, name = p.Name, department = p.Department, prefs = p.Prefs, banned = p.Banned,
-                summary = store.Summary(p.EmployeeId), rounds = store.Rounds(p.EmployeeId, 30),
+                history = store.Rounds(p.EmployeeId, 200).Select(r => new { game = r.Minigame, place = r.Place, points = r.Points, field = r.Field, at = r.At, source = r.Source }),
+                summary = store.Summary(p.EmployeeId),
             } : null).Where(x => x is not null).ToList();
             return Results.Ok(new { ok = true, players });
         });
 
-        hostApi.MapPost("/results", (PartyResults input, PlayerStore store) =>
+        hostApi.MapPost("/results", async (HttpContext http, PlayerStore store) =>
         {
-            if (string.IsNullOrWhiteSpace(input.GameId) || input.GameId.Length > 64 || input.Rounds is null) return Error(400, "invalid");
-            int added = 0;
-            foreach (var r in input.Rounds.Take(100))
+            JsonElement body;
+            try { body = await JsonSerializer.DeserializeAsync<JsonElement>(http.Request.Body); }
+            catch (JsonException) { return Error(400, "invalid"); }
+            var rounds = PartyResults.Parse(body);
+            if (rounds is null) return Error(400, "invalid");
+            int added = 0, valid = 0;
+            foreach (var r in rounds.Take(100))
             {
-                if (string.IsNullOrWhiteSpace(r.Minigame) || r.Results is null) continue;
-                var entries = r.Results.Where(p => IsEmployeeId(p.EmployeeId)).Select(p => new RoundEntry(p.EmployeeId!.Trim(), p.Place, p.Points)).ToList();
-                if (entries.Count == 0) continue;
-                added += store.RecordRound("party", input.GameId, r.Index, 0, r.Minigame, r.Field ?? r.Results.Count,
-                    r.At ?? DateTimeOffset.UtcNow, entries);
+                if (r.Players.Count == 0) continue;
+                valid++;
+                added += store.RecordRound("party", r.GameId, r.Round, 0, r.Game, r.Field, r.At, r.Players);
             }
-            return Results.Ok(new { ok = true, added });
+            if (valid == 0) return Error(400, "invalid");
+            return added == 0 ? Results.Json(new { ok = true, added, duplicate = true }, statusCode: 409) : Results.Ok(new { ok = true, added });
         });
 
         hostApi.MapPost("/auth/verify", async (HttpContext http, Credentials input, IDirectoryClient directory, SignInThrottle throttle,

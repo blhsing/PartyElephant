@@ -29,7 +29,7 @@ public sealed record StoredPlayer(string EmployeeId, string Name, string? Mail, 
 public sealed record StoredRound(string EmployeeId, string GameId, int RoundIndex, int Rotation, string Minigame, int Place,
     int Points, int Field, DateTimeOffset At, string Source);
 
-public sealed record RoundEntry(string EmployeeId, int Place, int Points);
+public sealed record RoundEntry(string EmployeeId, int Place, int Points, string? Name = null);
 
 public sealed record RotationEntry(string EmployeeId, int Place, int Points, int RoundsPlayed);
 
@@ -218,7 +218,7 @@ public sealed class PlayerStore : Hosts.IHostsHistory
         int added = 0;
         foreach (var e in entries)
         {
-            EnsurePlayer(c, tx, e.EmployeeId, at);
+            EnsurePlayer(c, tx, e.EmployeeId, at, e.Name);
             using var cmd = Cmd(c, """
                 INSERT OR IGNORE INTO rounds(employee_id, game_id, round_index, rotation, minigame, place, points, field, at, source)
                 VALUES($id, $g, $i, $rot, $mg, $place, $pts, $field, $at, $src)
@@ -262,10 +262,10 @@ public sealed class PlayerStore : Hosts.IHostsHistory
     }
 
     /// <summary>Results may name someone who never signed in here (party uploads): keep a placeholder row.</summary>
-    private static void EnsurePlayer(SqliteConnection c, SqliteTransaction tx, string employeeId, DateTimeOffset at)
+    private static void EnsurePlayer(SqliteConnection c, SqliteTransaction tx, string employeeId, DateTimeOffset at, string? name = null)
     {
-        using var cmd = Cmd(c, "INSERT OR IGNORE INTO players(employee_id, name, first_seen, last_seen) VALUES($id, $id, $t, $t)",
-            ("$id", employeeId), ("$t", Iso(at)));
+        using var cmd = Cmd(c, "INSERT OR IGNORE INTO players(employee_id, name, first_seen, last_seen) VALUES($id, $name, $t, $t)",
+            ("$id", employeeId), ("$name", string.IsNullOrWhiteSpace(name) ? employeeId : name.Trim()), ("$t", Iso(at)));
         cmd.Transaction = tx;
         cmd.ExecuteNonQuery();
     }

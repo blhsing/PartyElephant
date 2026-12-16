@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using PartyElephant.Core;
+using PartyElephant.Core.Contracts;
 
 namespace PartyElephant.Online.Hosting;
 
@@ -107,9 +108,43 @@ public sealed partial class OnlineGameHost
         }
     }
 
+    /// <summary>
+    /// The spectator view of a game whose phones all see one shared scene (Glide <c>PhoneView(-1)</c>, Trapdoor <c>PhoneView(-1)</c>, Bumper
+    /// <c>SpectatorView</c>, which unlike its PhoneView is never throttled between samples): one entry with id -1, not one per player.
+    /// Null for the games with per-player views (Sizzle, Rally, Pop).
+    /// </summary>
+    internal static object? SharedSpectatorView(IMinigame? game, bool full)
+    {
+        try
+        {
+            return game switch
+            {
+                PartyElephant.Core.Minigames.BumperBash b => b.SpectatorView(full),
+                PartyElephant.Core.Minigames.GlideAcademy or PartyElephant.Core.Minigames.TrapdoorTwirl => game.PhoneView(-1, full),
+                _ => null,
+            };
+        }
+        catch (Exception) { return null; }
+    }
+
     private StringBuilder BuildViews(IReadOnlyList<int> parts, bool full, ref string? gameId, ref long tick, ref bool practice)
     {
         var sb = new StringBuilder();
+        var st = Session.State;
+        if (Session.CurrentMinigame is { } game && game is PartyElephant.Core.Minigames.BumperBash or PartyElephant.Core.Minigames.GlideAcademy
+                or PartyElephant.Core.Minigames.TrapdoorTwirl)
+        {
+            if (!Session.IsMinigamePhase(st.Phase) || st.RoundIndex < 0 || st.RoundIndex >= st.Order.Count) return sb;
+            if (SharedSpectatorView(game, full) is not { } shared) return sb;
+            string body;
+            try { body = JsonSerializer.Serialize(shared, shared.GetType(), CoreJson.Options); }
+            catch (Exception) { return sb; }
+            if (body.Length < 2 || body[0] != '{') return sb;
+            gameId = st.Order[st.RoundIndex]; tick = st.PhaseElapsed; practice = Session.CurrentMinigameIsPractice;
+            sb.Append("{\"id\":-1,\"t\":\"view\"");
+            if (body.Length > 2) sb.Append(',').Append(body, 1, body.Length - 1); else sb.Append('}');
+            return sb;
+        }
         foreach (var id in parts)
         {
             if (Session.PhoneView(id, full) is not { } v) continue;
