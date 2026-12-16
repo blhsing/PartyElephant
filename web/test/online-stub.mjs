@@ -58,19 +58,19 @@ async function api(req, res, p) {
   if (p === 'auth/signin' && req.method === 'POST') {
     const b = await body(req) || {};
     log.signins.push({ account: b.account, hasPassword: !!b.password });
-    if (fails >= 5) return json(res, 429, { ok: false, reason: 'throttled', retryAfter: 300 }, { 'Retry-After': '300' });
+    if (fails >= 5) return json(res, 429, { ok: false, error: 'throttled' }, { 'Retry-After': '300' });
     const acct = String(b.account || '').trim().toLowerCase().replace(/@tmcnet\.com\.tw$/, '');
     const u = USERS[acct];
-    if (!u || u.pw !== b.password) { fails++; return json(res, 401, { ok: false, reason: 'bad' }); }
+    if (!u || u.pw !== b.password) { fails++; return json(res, 401, { ok: false, error: 'wrongPassword' }); }
     const id = u.id || acct, token = 'tok-' + id + '-' + crypto.randomBytes(4).toString('hex');
     sessions.set(token, id);
     return json(res, 200, { ok: true, employeeId: id, name: u.name, token }, { 'Set-Cookie': `pe_auth=${token}; Path=/PartyElephant; HttpOnly; SameSite=Lax; Max-Age=5184000` });
   }
   if (p === 'auth/me') {
     const id = userOf(req);
-    if (!id) return json(res, 401, { ok: false });
+    if (!id) return json(res, 200, { ok: true, signedIn: false });
     const u = Object.entries(USERS).find(([k, v]) => (v.id || k) === id)[1];
-    return json(res, 200, { ok: true, employeeId: id, name: u.name, token: cookieOf(req) });
+    return json(res, 200, { ok: true, signedIn: true, employeeId: id, name: u.name, admin: id === '902216', prefs: prefs.get(id) || {}, token: cookieOf(req) });
   }
   if (p === 'auth/signout' && req.method === 'POST') { const tk = cookieOf(req); if (tk) sessions.delete(tk); return json(res, 200, { ok: true }, { 'Set-Cookie': 'pe_auth=; Path=/PartyElephant; Max-Age=0' }); }
   if (p === 'me/prefs') {
@@ -134,7 +134,7 @@ server.on('upgrade', (req, sock) => {
   const ph = { sock, emp: userOf(req, url.searchParams.get('auth')), cookieAuth: !!cookieOf(req), queryAuth: url.searchParams.get('auth'), pid: null, buf: Buffer.alloc(0) };
   ph.send = (m) => { try { sock.write(wsFrame(JSON.stringify(m))); } catch { } };
   ph.close = (code) => { try { sock.write(wsFrame('', 8, code)); sock.end(); } catch { } };
-  if (TMC && !ph.emp) { ph.close(4401); return; }
+  if (url.searchParams.get('auth') === 'expired') { ph.close(4401); return; }   // the front door refusing a stale session
   phones.add(ph);
   sock.on('data', (d) => {
     ph.buf = Buffer.concat([ph.buf, d]);
@@ -165,13 +165,16 @@ function you(ph) { return game.players.find((p) => p.id === ph.pid); }
 const registered = (p) => !!(p && p.name && p.avatarId);
 function welcome(ph) {
   const p = you(ph);
-  ph.send({ t: 'welcome', playerId: p.id, you: p, registered: registered(p), canEdit: true, taken: game.players.filter((x) => x.id !== p.id && x.avatarId).map((x) => x.avatarId), phase: game.state.phase, lang: p.lang, room: null, nameBudget: 10, demo: false });
+  ph.send({ t: 'welcome', playerId: p.id, you: p, registered: registered(p), canEdit: true, taken: game.players.filter((x) => x.id !== p.id && x.avatarId).map((x) => x.avatarId), phase: game.state.phase, lang: p.lang, room: null, nameBudget: 10, demo: false,
+    online: true, tmc: ph.emp ? { employeeId: ph.emp, name: p.name } : null, prefs: ph.emp ? prefs.get(ph.emp) || {} : null });
   pushState(ph);
 }
 function pushState(ph) {
   const p = you(ph);
   if (!p) return;
-  ph.send({ t: 'state', ...game.state, you: p, registered: registered(p), canEdit: true, playing: !!p.playing, players: game.players.filter(registered), paused: false, pauseReasons: [],
+  const standings = game.players.filter((x) => registered(x) && (x.points || x.rank)).sort((a, b) => (a.rank || 99) - (b.rank || 99)).map((x, i) => ({ place: x.rank || i + 1, playerId: x.id, name: x.name, avatarId: x.avatarId, isBot: !!x.isBot, points: x.points || 0, roundsPlayed: 1 }));
+  const perpetual = { rotation: 3, idle: game.state.phase === 'lobby', minPlayers: 8, practiceCapSeconds: 60, podiumSeconds: 20, minigames: game.state.minigameOrder, standings };
+  ph.send({ t: 'state', ...game.state, perpetual, you: p, registered: registered(p), canEdit: true, playing: !!p.playing, players: game.players.filter(registered), paused: false, pauseReasons: [],
     taken: game.players.filter((x) => x.id !== p.id && x.avatarId).map((x) => x.avatarId), room: null, demo: false });
 }
 function onPhone(ph, m) {
@@ -179,11 +182,14 @@ function onPhone(ph, m) {
   switch (m.t) {
     case 'hello': {
       log.hellos.push({ emp: ph.emp, auth: m.auth || null, playerKey: m.playerKey, lang: m.lang, cookieAuth: ph.cookieAuth, queryAuth: ph.queryAuth });
+      if (!ph.emp && m.auth) ph.emp = userOf({ headers: {} }, m.auth);
+      if (TMC && !ph.emp) { ph.send({ t: 'reject', reason: 'invalid', detail: 'auth' }); break; }   // the page shows the sign-in form
+      ph.lastHello = m;
       const key = ph.emp ? 'tmc:' + ph.emp : m.playerKey;
       let p = game.players.find((x) => x.key === key);
       if (!p) {
         const u = ph.emp && Object.entries(USERS).find(([k, v]) => (v.id || k) === ph.emp);
-        p = player({ key, name: u ? u[1].name : '', lang: m.lang || 'en' });
+        p = player({ key, name: u ? u[1].name : '', lang: m.lang || 'en', avatarId: (ph.emp && (prefs.get(ph.emp) || {}).avatar) || null }); // the service joins with the stored avatar
         game.players.push(p);
         if (game.players.filter((x) => x.isBot).length === 0) for (let i = 0; i < 3; i++) game.players.push(player({ name: ['Bot Holly', 'Bot Ivy', 'Bot Noel'][i], avatarId: AVATARS[i + 1], isBot: true, botSkill: 'Easy' }));
       }
@@ -192,7 +198,7 @@ function onPhone(ph, m) {
       welcome(ph);
       break;
     }
-    case 'setName': { const p = you(ph); if (p && !ph.emp) p.name = String(m.name || '').slice(0, 32); welcome(ph); break; }
+    case 'setName': { const p = you(ph); if (ph.emp) ph.send({ t: 'reject', reason: 'locked', detail: 'name' }); else if (p) p.name = String(m.name || '').slice(0, 32); welcome(ph); break; }
     case 'setAvatar': {
       const p = you(ph); if (!p) break;
       if (game.players.some((x) => x.id !== p.id && !x.isBot && x.avatarId === m.avatarId)) { ph.send({ t: 'reject', reason: 'avatarTaken', detail: 'avatar' }); welcome(ph); break; }
@@ -202,7 +208,12 @@ function onPhone(ph, m) {
       phones.forEach(pushState);
       break;
     }
-    case 'watch': { const p = you(ph); if (p) p.watching = !!m.on; break; }
+    case 'watch': {
+      // on: the player leaves the game and this socket becomes a TV feed; off: the service replays the hello (back at the next minigame)
+      if (m.on) { const p = you(ph); if (p) { p.connected = false; p.watching = true; } ph.pid = null; ph.send({ t: 'tv', kind: 'hello', online: true, tmcAuth: TMC, minigames: game.state.minigameOrder }); }
+      else if (ph.lastHello) { const p = game.players.find((x) => x.key === (ph.emp ? 'tmc:' + ph.emp : ph.lastHello.playerKey)); if (p) { p.watching = false; p.connected = true; ph.pid = p.id; welcome(ph); } }
+      break;
+    }
     case 'pick': { const p = you(ph); if (p) { if (Number.isInteger(m.paint)) p.paint = m.paint; if (m.talent) p.talent = m.talent; if (m.car) p.car = m.car; } phones.forEach(pushState); break; }
     case 'prefs': { const p = you(ph); if (p && m.lang) p.lang = m.lang; break; }
     case 'ping': ph.send({ t: 'pong' }); break;

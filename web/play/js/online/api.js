@@ -58,20 +58,27 @@ export function wantsTvView(nav = navigator, qs = new URLSearchParams(location.s
 }
 
 // ---------------------------------------------------------------- auth
-/** → { ok, employeeId, name, token } | { ok:false, reason: 'bad'|'throttled'|'network'|'server'|'missing', retryAfter } */
+/** → { ok, employeeId, name, token } | { ok:false, reason: 'bad'|'throttled'|'banned'|'network'|'server'|'missing', retryAfter }
+ *  (the service answers 401 wrongPassword, 403 banned, 429 throttled, 503 unavailable as {ok:false, error}) */
 export async function signIn(account, password) {
   account = String(account || '').trim();
   if (!account || !password) return { ok: false, reason: 'missing' };
   const r = await call('POST', 'api/online/auth/signin', { account, password });
   if (r.ok && r.data && r.data.ok !== false && r.data.employeeId) return { ok: true, employeeId: String(r.data.employeeId), name: r.data.name || '', token: r.data.token || null };
-  if (r.status === 429) return { ok: false, reason: 'throttled', retryAfter: (r.data && r.data.retryAfter) || r.retryAfter };
-  if (r.status === 401 || r.status === 403 || (r.ok && r.data && r.data.ok === false)) return { ok: false, reason: (r.data && r.data.reason === 'throttled') ? 'throttled' : 'bad', retryAfter: r.data && r.data.retryAfter };
+  const err = (r.data && (r.data.error || r.data.reason)) || '';
+  const retryAfter = (r.data && (r.data.retryAfter || (r.data.extra && r.data.extra.retryAfter))) || r.retryAfter || null;
+  if (r.status === 429 || err === 'throttled') return { ok: false, reason: 'throttled', retryAfter };
+  if (err === 'banned') return { ok: false, reason: 'banned' };
+  if (r.status === 401 || r.status === 403 || (r.ok && r.data && r.data.ok === false)) return { ok: false, reason: 'bad' };
   return { ok: false, reason: r.status === 0 ? 'network' : 'server' };
 }
-/** The cookie's session → { ok, employeeId, name, token? } or null (signed out / unreachable). */
+/** The cookie's session ({signedIn, employeeId, name, admin, prefs, token}) → { ok, employeeId, name, token, prefs } or null (signed out /
+ *  unreachable). */
 export async function whoAmI() {
   const r = await call('GET', 'api/online/auth/me');
-  return r.ok && r.data && r.data.employeeId && r.data.ok !== false ? { ok: true, employeeId: String(r.data.employeeId), name: r.data.name || '', token: r.data.token || null } : null;
+  const d = r.data;
+  if (!r.ok || !d || d.ok === false || d.signedIn === false || !d.employeeId) return null;
+  return { ok: true, employeeId: String(d.employeeId), name: d.name || '', token: d.token || null, prefs: d.prefs && typeof d.prefs === 'object' ? d.prefs : null };
 }
 export const signOut = () => call('POST', 'api/online/auth/signout', {});
 

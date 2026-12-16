@@ -7,26 +7,33 @@
 //   - the phone connects to online/ws (net/connection.js `online`), sending the auth token in hello and as the `auth=` query;
 //   - lobby and wait become the online lobby (rotation strip, "you'll join at the next minigame", the rotation's ranking, the
 //     "Watch the TV view" switch), the podium becomes the rotation podium; there is no White Elephant;
-//   - the hosts speak: `say` → voice.js (its own audio channel, muteable in the settings).
+//   - the hosts speak: `say` → voice.js (its own audio channel, muteable in the settings), with a caption.
+// The service (src/PartyElephant.Online): `welcome` adds {online, tmc:{employeeId, name}, prefs}, `state` adds `perpetual` (rotation, idle,
+// minigames, standings), a hello without a sign-in gets reject{invalid, auth}, `watch {on}` turns this socket into a TV feed ({t:'tv'}
+// frames, handed to the TV view) and back (the service replays the hello: the player returns at the next minigame).
 // Laptop mode (`?room=`) never runs any of it: app.js calls initOnline only without a room code, and it returns false unless the service
 // answers.
 import { env, prefs, savePrefs } from '../base.js';
 import { S, hooks, changed, onChange, send, avatarTaken } from '../store.js';
 import { detectOnline, wantsTvView, whoAmI, signIn, signOut, speechUrl } from './api.js';
-import { startPrefs, presetPick, notePref, flushPrefs } from './prefs.js';
-import { enableVoice, onSay, unlockVoice, setVoiceMuted, setVoiceVolume, voiceVolume } from './voice.js';
-import { settingsRows } from './screens.js';
+import { startPrefs, presetPick, notePref, flushPrefs, adoptPrefs } from './prefs.js';
+import { enableVoice, onSay, unlockVoice, setVoiceMuted, setVoiceVolume, voiceVolume, stopVoice } from './voice.js';
+import { settingsRows, syncCaptionSlot } from './screens.js';
 
 export const O = {
   config: null,
   auth: null,            // { employeeId, name, token }
-  tv: false,             // desktop: the TV view instead of the controller (or the fallback screen when it cannot load)
-  watching: false,       // phone: "Watch the TV view" is on
+  tv: false,             // the TV view instead of the controller: a desktop, or a phone that chose to watch before joining
+  tvByChoice: false,     // …that phone (it gets "Back to sign-in" / "Back to playing")
+  watching: false,       // a joined phone's "Watch the TV view" switch is on (the socket is a TV feed now)
   started: false,        // the phone socket was opened
   autoJoined: false,
   start: null,           // app.js start()
+  feed: new Set(),       // TV view listeners for the socket's {t:'tv'} frames while watching
 };
 const TOKEN_KEY = 'onlineAuth';  // in the page's prefs (localStorage): { employeeId, name, token } for the WebSocket fallback
+export const SIGNIN_DWELL_MS = 850;  // the sign-in screen shows "Signed in as …" this long before it moves on
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Boot (app.js, only without a room code). Resolves true in online mode, after the first screen is known. */
 export async function initOnline({ start, detect = detectOnline } = {}) {
@@ -40,12 +47,16 @@ export async function initOnline({ start, detect = detectOnline } = {}) {
   hooks.settingsRows = settingsRows;
   hooks.signOut = doSignOut;
   hooks.enterTvView = enterTvView;
-  onChange(() => { if (S.phase === 'pick') presetPick(send); }); // a kart pick starts: ask for the saved car, talent and colour
   hooks.setVoiceMuted = (m) => { setVoiceMuted(m); notePref('voiceMute', !!m); };
   hooks.setVoiceVolume = setVoiceVolume;
   hooks.voiceVolume = voiceVolume;
-  if (typeof addEventListener === 'function') addEventListener('pointerdown', unlockVoice, { capture: true, passive: true });
-  if (typeof addEventListener === 'function') addEventListener('pagehide', () => { flushPrefs(); });
+  hooks.screenMounted = syncCaptionSlot;
+  onChange(() => { if (S.phase === 'pick') presetPick(send); }); // a kart pick starts: ask for the saved car, talent and colour
+  if (typeof addEventListener === 'function') {
+    // iOS starts audio inside touchend / click, Android inside pointerdown: listen to all three
+    for (const k of ['pointerdown', 'touchend', 'click']) addEventListener(k, unlockVoice, { capture: true, passive: true });
+    addEventListener('pagehide', () => { flushPrefs(); });
+  }
   if (wantsTvView()) { O.tv = true; return true; }   // no sign-in needed to watch
   await resumeSession();
   return true;
@@ -57,16 +68,16 @@ async function resumeSession() {
   const me = await whoAmI();
   const kept = prefs[TOKEN_KEY];
   if (me) setAuth({ ...me, token: me.token || (kept && kept.employeeId === me.employeeId ? kept.token : null) });
-  else if (kept && kept.token && kept.employeeId) setAuth(kept);   // the socket checks it (4401 → sign in again)
-  if (O.auth) await afterSignIn();
+  else if (kept && kept.token && kept.employeeId) setAuth(kept);   // the socket checks it (reject auth / 4401 → sign in again)
+  if (O.auth) await afterSignIn(me && me.prefs);
 }
 function setAuth(a) {
   O.auth = { employeeId: String(a.employeeId), name: a.name || '', token: a.token || null };
   S.tmcName = O.auth.name || null;
   savePrefs({ [TOKEN_KEY]: O.auth });
 }
-async function afterSignIn() {
-  try { await startPrefs(); } catch (e) { console.warn('prefs', e); }
+async function afterSignIn(known) {
+  try { await startPrefs(known ? { loader: async () => known } : undefined); } catch (e) { console.warn('prefs', e); }
   begin();
 }
 function begin() {
@@ -75,14 +86,20 @@ function begin() {
   O.start();
 }
 
-/** The sign-in form (screens.js) → { ok } or { ok:false, reason, retryAfter }. On success the page moves on by itself. */
-export async function submitSignIn(account, password) {
+/**
+ * The sign-in form (screens.js) → { ok, name } or { ok:false, reason, retryAfter }. On success the form shows "Signed in as …" for
+ * SIGNIN_DWELL_MS, then the page moves on by itself (prefs, socket, join or the lobby).
+ */
+export async function submitSignIn(account, password, dwell = SIGNIN_DWELL_MS) {
   const r = await signIn(account, password);
   if (!r.ok) return r;
-  setAuth(r);
-  changed();
-  await afterSignIn();
-  changed();
+  (async () => {
+    await sleep(dwell);
+    setAuth(r);
+    changed();
+    await afterSignIn();
+    changed();
+  })();
   return r;
 }
 async function doSignOut() {
@@ -91,39 +108,53 @@ async function doSignOut() {
   savePrefs({ [TOKEN_KEY]: null });
   location.reload();
 }
+/** The session is gone (reject auth, close 4401): forget it and show the sign-in form. */
+function signedOut() {
+  if (!O.config || !O.config.tmcAuth) return;
+  O.auth = null; S.tmcName = null; O.started = false; O.autoJoined = false;
+  savePrefs({ [TOKEN_KEY]: null });
+  if (S.conn) S.conn.close();
+  S.welcomed = false; S.registered = false;
+  changed();
+}
 
 /** connection.js options for the online socket. */
 export function onlineConnectOptions() {
   return { online: { url: 'online/ws', auth: () => (O.auth && O.auth.token) || null } };
 }
-/** app.js hello(): the auth token rides along (the server keys the player as tmc:<employeeId>). */
+/** app.js hello(): the auth token rides along (the service keys the player as tmc:<employeeId>). */
 export function onlineHello(m) {
   if (O.auth && O.auth.token) m.auth = O.auth.token;
   return m;
 }
-/** app.js onMessage: online-only messages. Returns true when handled. */
+/** app.js onMessage: online-only messages. Returns true when handled (app.js then stops). */
 export function onlineMessage(m) {
-  if (m.t === 'say') { onSay(m); return true; }
-  if (m.t === 'welcome') {
-    if (O.watching) send({ t: 'watch', on: true });   // a new connection: still watching
-    queueMicrotask(autoJoin);
+  switch (m.t) {
+    case 'say': onSay(m); return true;
+    case 'tv': O.feed.forEach((f) => { try { f(m); } catch (e) { console.error(e); } }); return true;
+    case 'reject':
+      if (m.detail === 'auth') { signedOut(); return true; }
+      if (m.reason === 'locked' && m.detail === 'name' && S.tmcName) return true; // TMC: the name is the directory's (never a toast)
+      return false;
+    case 'welcome':
+      if (m.tmc && m.tmc.name) { S.tmcName = m.tmc.name; if (O.auth && !O.auth.name) O.auth.name = m.tmc.name; }
+      if (m.prefs && typeof m.prefs === 'object') adoptPrefs(m.prefs);
+      if (O.watching) send({ t: 'watch', on: true, lang: prefs.lang }); // a new connection while watching: still watching
+      queueMicrotask(autoJoin);
+      return false;
   }
   return false;
 }
 /** TMC: the name is known and the saved avatar is free: join straight away (the join screen shows only when the avatar is taken). */
 function autoJoin() {
-  if (O.autoJoined || !O.auth || S.registered || !S.welcomed || !prefs.avatarId) return;
+  if (O.autoJoined || !O.auth || S.registered || !S.welcomed || !prefs.avatarId || O.watching) return;
   if (avatarTaken(prefs.avatarId)) return;
   O.autoJoined = true;
-  if (!S.you || !S.you.name) send({ t: 'setName', name: O.auth.name });
   send({ t: 'setAvatar', avatarId: prefs.avatarId });
 }
 /** The socket closed with 4401: the session is gone, sign in again. */
 export function onlineLinkState(state, detail) {
-  if (state === 'offline' && detail && detail.reason === 'auth' && O.config && O.config.tmcAuth) {
-    O.auth = null; S.tmcName = null; O.started = false;
-    savePrefs({ [TOKEN_KEY]: null });
-  }
+  if (state === 'offline' && detail && detail.reason === 'auth') signedOut();
 }
 
 /** Screen routing (app.js pickScreen): a screen that comes before the game's own, or null. */
@@ -143,19 +174,24 @@ export function onlineScreenKey(key) {
 }
 
 /**
- * The TV broadcast view: on a desktop (no sign-in), or a phone's "Watch the TV view" switch (`watch {on}` tells the server this player
- * sits out; it rejoins at the next minigame). The view itself is built in js/tv/ (screens.js tvScreen mounts it).
+ * The TV broadcast view: a desktop (no sign-in), a phone before joining, or a joined phone's "Watch the TV view" switch (`watch {on}`:
+ * the service takes the player out and feeds this socket the TV frames; `watch {on:false}` brings the player back at the next
+ * minigame). The view itself is built in js/tv/ (screens.js tvScreen mounts it).
  */
 export function enterTvView() {
   if (O.tv || O.watching) return;
-  if (S.welcomed) { O.watching = true; send({ t: 'watch', on: true }); }
-  else O.tv = true;
+  if (S.welcomed && S.conn) { O.watching = true; send({ t: 'watch', on: true, lang: prefs.lang }); }
+  else { O.tv = true; O.tvByChoice = true; }
+  stopVoice();
   changed();
 }
 export function leaveTvView() {
   if (O.watching) { O.watching = false; send({ t: 'watch', on: false }); }
-  if (O.tv) { O.tv = false; resumeSession(); }
+  if (O.tv) { O.tv = false; O.tvByChoice = false; if (!O.started) resumeSession(); }
   changed();
 }
-export const isDesktopTv = () => O.tv;
+/** The TV view runs on a phone (it shows the way back), not as a desktop's own view. */
+export const tvOnPhone = () => O.watching || O.tvByChoice;
+/** The TV view's feed while a joined phone watches: the socket's {t:'tv'} frames. Returns an unsubscribe function. */
+export function subscribeTvFeed(f) { O.feed.add(f); return () => O.feed.delete(f); }
 if (env.dev) globalThis.__peOnline = O;

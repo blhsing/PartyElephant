@@ -2,7 +2,7 @@
 import { connect } from './net/connection.js';
 import { h, t, env, prefs, savePrefs, loadI18n, getLang, setLang, setNameRules } from './base.js';
 import { loadAvatars, toast, watchNames } from './widgets.js';
-import { S, send, changed, onChange, inMinigame, isMe } from './store.js';
+import { S, send, changed, onChange, inMinigame, isMe, hooks } from './store.js';
 import { play, haptic, flash, keepAwake, stopVibration, unlockAudio } from './fx.js';
 import { initPhotos, onPhotoChunk, onPhotoAck, resetPhotoTransfers } from './photos.js';
 import { joinScreen, roomScreen, connectScreen, handoffScreen, byeScreen, openBrowserSheet } from './screens-join.js';
@@ -78,6 +78,7 @@ function render() {
     host.dataset.screen = name;
     document.body.dataset.screen = name;
     if (name !== 'play') stopVibration();
+    if (S.online && hooks.screenMounted) hooks.screenMounted(cur); // the hosts' caption slot of this screen (online/screens.js)
   }
   try { cur.update(); } catch (e) { console.error(e); }
   header.update();

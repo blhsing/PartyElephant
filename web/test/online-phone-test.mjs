@@ -113,7 +113,8 @@ try {
     await p.shot('signin');
     const fill = (a, pw) => p.eval(`(() => { const f = document.querySelector('form.ol-signin-form'); f.querySelector('#ol-account').value = ${JSON.stringify(a)}; f.querySelector('#ol-password').value = ${JSON.stringify(pw)}; f.requestSubmit(); return true; })()`, true);
     await fill('902216', 'nope');
-    check(await p.wait("document.querySelector('.ol-signin-msg.bad')"), 'sign-in: a wrong password shows the message');
+    check(await p.wait("(document.querySelector('#ol-signin-error') || {}).textContent"), 'sign-in: a wrong password shows the message in the form');
+    check(await p.eval("document.activeElement && document.activeElement.id") === 'ol-password' && await p.eval("document.querySelector('#ol-account').value") === '902216', 'sign-in: account kept, password focused');
     await p.shot('signin-wrong');
     let log = await ctl('log');
     check(log.signins.length === 1 && log.signins[0].account === '902216', 'sign-in: posted the account', log.signins);
@@ -124,7 +125,8 @@ try {
     check(hello && /^tok-902216-/.test(hello.auth || ''), 'hello carries the auth token', hello);
     check(hello && /^tok-902216-/.test(hello.queryAuth || ''), 'the socket URL carries auth=', log.wsUrls);
     check(hello && hello.lang === 'en', 'prefs: the saved language (en) is used before connecting', hello);
-    check(log.msgs.some((m) => m.t === 'setAvatar' && m.avatarId === 'm-cool-02'), 'prefs: the saved avatar joins at once', log.msgs.filter((m) => m.t === 'setAvatar'));
+    check(log.players.some((x) => x.key === 'tmc:902216' && x.avatarId === 'm-cool-02'), 'prefs: the stored avatar joins at once (no join screen)', log.players);
+    check(!log.msgs.some((m) => m.t === 'setName'), 'TMC: the phone never sends a name');
     check(await p.eval("document.documentElement.lang") === 'en', 'prefs: page language en');
     check(await p.eval("(document.querySelector('.hdr-name b.name') || {}).textContent") === 'Ben Hsing', 'the real name in the header', await p.eval("(document.querySelector('.hdr') || {}).textContent"));
     // a running rotation, late joiner
@@ -132,7 +134,7 @@ try {
     await ctl('state', { phase: 'playing', round: 2, rounds: 3, minigame: { id: 'pop', nameEn: 'Jingle Pop', nameZh: '叮噹氣球', controls: 'drive' }, phaseEndsIn: 74, players: PLAYERS({ ...me, late: true, playing: false, rank: 4, points: 0 }) });
     await p.wait("document.querySelector('.ol-lobby[data-variant=late]')");
     check(await p.eval("document.querySelectorAll('.ol-rot-item').length") === 3, 'lobby: the rotation strip has the 3 games');
-    check(await p.eval("!!document.querySelector('.ol-rot-item.now')"), 'lobby: the current game is marked');
+    check(await p.eval("!!document.querySelector('.ol-rot-item.ol-now')"), 'lobby: the current game is marked');
     check(await p.eval("!!document.querySelector('.ol-watch input')"), 'lobby: the watch switch');
     await sleep(500);
     await p.shot('lobby-late');
@@ -140,7 +142,7 @@ try {
     await p.eval("document.querySelector('.ol-rot').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), true", true);
     await sleep(200);
     await ctl('send', { t: 'say', seat: 'pbp', clip: 'line-001', text: 'Chen Mei takes the lead in Jingle Pop!', ms: 2400 });
-    check(await p.wait("document.querySelector('.ol-cap.on')"), 'voice: the caption shows');
+    check(await p.wait("document.querySelector('.ol-page-slot .ol-cap.ol-on')"), 'voice: the caption shows in the lobby band');
     check(await p.wait("(window.__peVoice && window.__peVoice.log || []).some((x) => x.k === 'play' && x.clip === 'line-001')", 4000), 'voice: the clip played', await p.eval("window.__peVoice && window.__peVoice.log"));
     await p.shot('caption-lobby');
     // mute in the settings → the next line is a caption only; the mute is saved to the prefs
@@ -170,6 +172,37 @@ try {
     await sleep(1600);
     log = await ctl('log');
     check(log.prefsPuts.some((x) => x.prefs.paint === 11), 'prefs: a new colour is saved', log.prefsPuts.map((x) => x.prefs.paint));
+    // the portrait controller (Sizzle Cube): the caption has its own band above the title row, the controls do not move
+    await ctl('state', { phase: 'practice', round: 3, minigame: { id: 'sizzle', nameEn: 'Sizzle Cube', nameZh: '滋滋骰子牛', controls: 'panflick' }, phaseEndsIn: 40, players: PLAYERS({ ...me, late: false, playing: true }) });
+    check(await p.wait(`${screen} === 'play'`), 'sizzle: the controller', await p.eval(screen));
+    await sleep(600);
+    await p.eval("(() => { const x = document.querySelector('.sheet-x button, .sheet-x label'); if (x) x.click(); return true; })()", true);
+    await sleep(300);
+    const ctlBefore = await p.eval("JSON.stringify(document.querySelector('.ctl').getBoundingClientRect())");
+    await ctl('send', { t: 'say', seat: 'pbp', clip: 'line-010', text: 'Flip it now, Ben! The cube is golden.', ms: 4000 });
+    check(await p.wait("document.querySelector('.ol-play-slot .ol-cap.ol-on')"), 'controller: the caption in its band above the title');
+    await sleep(400);
+    check(await p.eval("JSON.stringify(document.querySelector('.ctl').getBoundingClientRect())") === ctlBefore, 'controller: a caption never moves the controls');
+    await p.shot('caption-controller');
+    // Jingle Rally, landscape: the caption sits in the gap between the HUD clusters (hidden while the banner or a button is in the way)
+    await call('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } }, p.sessionId);
+    await ctl('state', { phase: 'practice', round: 1, minigame: { id: 'rally', nameEn: 'Jingle Rally', nameZh: '叮噹飆車', controls: 'drive' }, phaseEndsIn: 50, players: PLAYERS({ ...me, late: false, playing: true }) });
+    check(await p.wait("document.querySelector('.ra-topmid .ol-drive-slot')"), 'drive: a caption slot inside the HUD gap');
+    await sleep(800);
+    await p.eval("(() => { const x = document.querySelector('.sheet-x button, .sheet-x label'); if (x) x.click(); return true; })()", true);
+    await sleep(300);
+    await ctl('send', { t: 'say', seat: 'col', clip: 'line-011', text: 'Three laps of Santa\'s Workshop Run. Mind the ice!', ms: 5000 });
+    check(await p.wait("document.querySelector('.ol-drive-slot .ol-cap.ol-on')"), 'drive: the caption shows in the slot');
+    await sleep(700);
+    check(await p.eval("document.querySelector('.ol-drive-slot').classList.contains('ol-blocked')"), 'drive: practice — the Rules / Ready buttons own the gap, the caption steps aside');
+    // the race: the gap is free, the caption shows
+    await ctl('state', { phase: 'playing', phaseEndsIn: null });
+    await sleep(500);
+    await ctl('send', { t: 'say', seat: 'pbp', clip: 'line-012', text: 'Ben slides past two karts into third!', ms: 5000 });
+    await sleep(900);
+    check(await p.eval("!document.querySelector('.ol-drive-slot').classList.contains('ol-blocked') && !!document.querySelector('.ol-drive-slot .ol-cap.ol-on')"), 'drive: racing — the caption shows in the HUD gap');
+    await p.shot('caption-drive');
+    await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'portraitPrimary', angle: 0 } }, p.sessionId);
     // the rotation podium
     await ctl('state', { phase: 'podium', phaseEndsIn: 18, players: PLAYERS({ ...me, playing: false, rank: 4, points: 9 }) });
     check(await p.wait(`${screen} === 'opodium'`), 'the rotation podium', await p.eval(screen));
@@ -187,13 +220,48 @@ try {
     log = await ctl('log');
     check(log.msgs.some((m) => m.t === 'watch' && m.on === true), 'watch: {t:watch, on:true} sent', log.msgs.filter((m) => m.t === 'watch'));
     await p.shot('watch-tv');
-    await p.eval("(document.querySelector('.ol-tv-back') || document.querySelector('.ol-tv .btn')).click(), true", true);
+    await p.eval("(document.querySelector('.ol-tv-back') || document.querySelector('.ol-tv-missing .btn')).click(), true", true);
     check(await p.wait(`${screen} === 'olobby'`), 'watch: back to playing');
     log = await ctl('log');
     check(log.msgs.some((m) => m.t === 'watch' && m.on === false), 'watch: {t:watch, on:false} sent');
     // a reload goes straight in (the cookie is remembered)
     await call('Page.reload', {}, p.sessionId);
     check(await p.wait(`${screen} === 'olobby'`, 10000), 'reload: signed in by the cookie, back in the lobby', await p.eval(screen).catch(() => null));
+    await p.close();
+  }
+  // ---------------------------------------------------------------- 5. a guest watches from the sign-in screen (Chinese), and comes back
+  {
+    await ctl('reset');
+    const p = await open(`${base}/PartyElephant/?profile=guest`, { w: 360, hgt: 780 });
+    await p.wait(`${screen} === 'signin'`);
+    await p.eval("localStorage.setItem('pe.v1.guest', JSON.stringify({ ...JSON.parse(localStorage.getItem('pe.v1.guest') || '{}'), lang: 'zh-TW' })), true");
+    await call('Page.reload', {}, p.sessionId);
+    check(await p.wait(`${screen} === 'signin' && document.documentElement.lang === 'zh-TW'`), 'zh-TW: the sign-in screen');
+    await sleep(500);
+    await p.shot('signin-zh');
+    await p.eval("document.querySelector('.ol-signin-watch').click(), true", true);
+    check(await p.wait(`${screen} === 'tv'`), 'guest: the TV view without signing in');
+    await sleep(500);
+    check((await p.eval("(document.querySelector('.ol-tv-missing .btn, .ol-tv-back') || {}).textContent")) === '回到登入畫面', 'guest: the way back says Back to sign-in', await p.eval("(document.querySelector('.ol-tv-missing .btn, .ol-tv-back') || {}).textContent"));
+    await p.shot('tv-fallback-zh');
+    await p.eval("document.querySelector('.ol-tv-missing .btn, .ol-tv-back').click(), true", true);
+    check(await p.wait(`${screen} === 'signin'`), 'guest: back to sign-in');
+    const log = await ctl('log');
+    check(!log.msgs.some((m) => m.t === 'watch'), 'guest: no watch message (never joined)', log.msgs);
+    await p.close();
+  }
+  // ---------------------------------------------------------------- 6. a stale token (cookies dropped): the socket closes 4401 → sign in again
+  {
+    await ctl('reset');
+    const p = await open(`${base}/PartyElephant/?profile=stale`);
+    await p.wait(`${screen} === 'signin'`);
+    await p.eval("localStorage.setItem('pe.v1.stale', JSON.stringify({ ...JSON.parse(localStorage.getItem('pe.v1.stale') || '{}'), onlineAuth: { employeeId: '902216', name: 'Ben Hsing', token: 'expired' } })), document.cookie = 'pe_auth=; Path=/PartyElephant; Max-Age=0', true");
+    await call('Page.reload', {}, p.sessionId);
+    await sleep(1500);
+    check(await p.wait(`${screen} === 'signin'`, 8000), '4401: back to the sign-in screen', await p.eval(screen).catch(() => null));
+    const log = await ctl('log');
+    check(log.wsUrls.some((u) => u.includes('auth=expired')), '4401: the remembered token was tried on the socket', log.wsUrls);
+    check(await p.eval("!JSON.parse(localStorage.getItem('pe.v1.stale')).onlineAuth"), '4401: the stale token is forgotten');
     await p.close();
   }
   // ---------------------------------------------------------------- 4. the join screen in TMC mode (no prefs: Ada picks an avatar; no name box)

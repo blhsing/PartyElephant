@@ -15,6 +15,7 @@ const stub = () => new Proxy(function () { }, {
   apply: () => stub(), construct: () => stub(),
 });
 /** Just enough DOM for h(): elements with children, classes, attributes, dataset. */
+globalThis.Node = function Node() { };
 function el(tag) {
   const e = {
     tagName: String(tag).toUpperCase(), children: [], attrs: {}, style: { setProperty() { } }, dataset: {}, className: '', hidden: false, isConnected: true, textContent: '',
@@ -23,7 +24,7 @@ function el(tag) {
     addEventListener() { }, append(...k) { e.children.push(...k); }, replaceChildren(...k) { e.children = k; }, remove() { }, querySelector: () => null, querySelectorAll: () => [],
     get offsetWidth() { return 1; },
   };
-  return e;
+  return Object.setPrototypeOf(e, globalThis.Node.prototype); // h() tells children from props by instanceof Node
 }
 const docListeners = {};
 const body = el('body');
@@ -33,7 +34,6 @@ const doc = Object.assign(stub(), {
   addEventListener: (k, f) => { (docListeners[k] ||= []).push(f); }, removeEventListener() { },
   getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
 });
-globalThis.Node = function Node() { };
 const mem = new Map();
 const loc = { search: '', hash: '', href: 'https://test-officialwebsite.azurewebsites.net/PartyElephant/', pathname: '/PartyElephant/', origin: 'https://test-officialwebsite.azurewebsites.net', host: 'test-officialwebsite.azurewebsites.net', hostname: 'test-officialwebsite.azurewebsites.net', port: '', protocol: 'https:' };
 Object.assign(globalThis, {
@@ -129,7 +129,8 @@ const net = await import('../play/js/net/connection.js');
       if (method !== 'POST' || (init.headers || {})['X-PE'] !== '1') return { status: 400, body: { ok: false } };
       if (throttled) return { status: 429, body: { ok: false, reason: 'throttled', retryAfter: 300 } };
       if (b.account === '902216' && b.password === 'pw') return { status: 200, body: { ok: true, employeeId: '902216', name: 'Ben Hsing', token: 'tok1' } };
-      return { status: 401, body: { ok: false } };
+      if (b.account === 'banned') return { status: 403, body: { ok: false, error: 'banned' } };
+      return { status: 401, body: { ok: false, error: 'wrongPassword' } };
     }
     return { status: 404 };
   };
@@ -138,8 +139,9 @@ const net = await import('../play/js/net/connection.js');
   check(ok.ok && ok.employeeId === '902216' && ok.name === 'Ben Hsing' && ok.token === 'tok1', 'sign-in ok → id, real name, token', ok);
   const c = calls[0];
   check(c.method === 'POST' && c.headers['X-PE'] === '1' && c.credentials === 'same-origin' && c.body.account === '902216', 'sign-in: POST, X-PE: 1, same-origin cookie, trimmed account', c);
-  check((await api.signIn('902216', 'no')).reason === 'bad', 'sign-in: a wrong password → bad');
-  check((await api.signIn('', 'x')).reason === 'missing' && calls.length === 2, 'sign-in: an empty account is not sent');
+  check((await api.signIn('902216', 'no')).reason === 'bad', 'sign-in: a wrong password (401 wrongPassword) → bad');
+  check((await api.signIn('banned', 'pw')).reason === 'banned', 'sign-in: 403 banned → banned');
+  check((await api.signIn('', 'x')).reason === 'missing' && calls.length === 3, 'sign-in: an empty account is not sent');
   throttled = true;
   const th = await api.signIn('902216', 'pw');
   check(th.reason === 'throttled' && th.retryAfter === 300, 'sign-in: 429 → throttled with the wait', th);
@@ -150,8 +152,11 @@ const net = await import('../play/js/net/connection.js');
   server = async (m, p) => (p === 'api/online/auth/me' ? { status: 200, body: { ok: true, employeeId: '902216', name: 'Ben Hsing' } } : { status: 404 });
   const me = await api.whoAmI();
   check(me && me.name === 'Ben Hsing', 'whoAmI: the cookie session', me);
-  server = async () => ({ status: 401, body: { ok: false } });
-  check(await api.whoAmI() === null, 'whoAmI: signed out → null');
+  server = async () => ({ status: 200, body: { ok: true, signedIn: false } });
+  check(await api.whoAmI() === null, 'whoAmI: signedIn false → null');
+  server = async () => ({ status: 200, body: { ok: true, signedIn: true, employeeId: '902216', name: 'Ben Hsing', token: 't', prefs: { avatar: 'a1' } } });
+  const me2 = await api.whoAmI();
+  check(me2 && me2.token === 't' && me2.prefs.avatar === 'a1', 'whoAmI: token and prefs from the service', me2);
   calls.length = 0; server = async () => ({ status: 200, body: { ok: true } });
   await api.signOut();
   check(calls[0].method === 'POST' && calls[0].headers['X-PE'] === '1' && calls[0].path === 'api/online/auth/signout', 'sign-out: POST with X-PE', calls[0]);
@@ -218,7 +223,7 @@ const net = await import('../play/js/net/connection.js');
   check(voice.onSay({ t: 'say', seat: 'pbp', clip: 'line-1', text: 'Hello!', ms: 1000 }) === 'queued', 'online: say is queued for playing');
   await settle(40);
   check(audio.contexts === 1 && audio.starts === 1 && calls.some((c) => c.path === 'api/online/speech/line-1.ogg'), 'online: the clip is fetched from api/online/speech/{clip}.ogg and played', { audio, calls: calls.map((c) => c.path) });
-  check(body.children.some((e) => e.className && e.className.includes('ol-cap')), 'online: a caption is shown');
+  check(voice.voiceState.captionItem && voice.voiceState.captionItem.text === 'Hello!', 'online: the caption is up');
   check(voice.onSay({ t: 'say', seat: 'pbp', clip: 'line-1', text: 'Hello!', ms: 1000 }) === 'dup', 'online: the same clip twice (socket + TV feed) plays once');
   voice.setVoiceMuted(true);
   const starts = audio.starts;
@@ -230,6 +235,13 @@ const net = await import('../play/js/net/connection.js');
   doc.hidden = true;
   check(voice.onSay({ t: 'say', seat: 'col', clip: 'line-3', text: 'Hidden', ms: 1000 }) === 'caption', 'a hidden page: caption only');
   doc.hidden = false;
+  // cut: the new line stops the one playing
+  let stops = 0;
+  voice.voiceState.playing = { item: {}, src: { stop() { stops++; } } };
+  voice.onSay({ t: 'say', seat: 'pbp', clip: 'line-4', text: 'Cut in', ms: 800, cut: true });
+  check(stops === 1, 'cut: the line before stops at once');
+  // the service with the voice off: clip-less lines are captions
+  check(voice.onSay({ t: 'say', seat: 'pbp', clip: null, text: 'No clip', ms: 800 }) === 'caption', 'a line without a clip: caption only');
 }
 
 // ---------------------------------------------------------------- connection: laptop mode vs online

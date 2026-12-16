@@ -6,7 +6,8 @@ import { S, inMinigame, onChange } from './store.js';
 // ---------------------------------------------------------------- audio
 // The phone is silent except on Sizzle Cube's play screen (its sizzle loops and cues): every sound path below (play,
 // loopSound, preloadSound, unlockAudio, the music element) asks this first, so nothing is loaded, decoded or played elsewhere.
-// Haptics and the screen glow are not affected.
+// Haptics and the screen glow are not affected. The one exception is online mode's host voice (js/online/voice.js): its own
+// channel and mute, never this module's buses, so soundAllowed() itself is the same in both modes.
 export function soundAllowed() {
   const st = S.st;
   return !!(st && st.playing && st.minigame && st.minigame.id === 'sizzle' && inMinigame() && !S.bye && !S.handoff && !(S.you && S.you.left));

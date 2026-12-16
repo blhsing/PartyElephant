@@ -17,6 +17,7 @@ const P = {
   timer: 0,
   enabled: false,        // signed in (TMC): prefs live on the server
   presetFor: null,       // pick round already preset
+  loaded: false,         // the service's prefs were loaded (or adopted from welcome)
   saves: 0,              // tests
   saver: savePrefsRemote,
 };
@@ -54,11 +55,22 @@ export async function flushPrefs() {
 export async function startPrefs({ loader = loadPrefs } = {}) {
   P.enabled = true;
   const r = await loader();
+  take(r);
+  return r;
+}
+function take(r) {
+  P.loaded = !!r;
   P.remote = r ? { ...r } : null;
   if (r) applyPrefs(r);
   P.cur = { avatar: r && r.avatar ? r.avatar : null, car: r && r.car != null ? r.car : null, paint: r && Number.isInteger(r.paint) ? r.paint : null, talent: r && r.talent != null ? r.talent : null };
   if (P.remote) P.remote = { ...current(), ...P.remote };   // fields the service had no value for are not a change
-  return r;
+}
+/** The service's copy in `welcome.prefs`: used when this page has none yet (the prefs request failed or was never made). */
+export function adoptPrefs(r) {
+  if (P.loaded || !r || typeof r !== 'object') return false;
+  P.enabled = true;
+  take(Object.fromEntries(PREF_KEYS.filter((k) => r[k] !== undefined && r[k] !== null).map((k) => [k, r[k]])));
+  return true;
 }
 export function applyPrefs(r) {
   if (r.lang === 'en' || r.lang === 'zh-TW') { if (r.lang !== getLang()) { setLang(r.lang); S.langRev = (S.langRev || 0) + 1; } }

@@ -697,7 +697,7 @@ export function makeOverlays(pauseEl, linkEl) {
           const r = S.linkDetail.reason;
           linkEl.replaceChildren(h('div.link-card', h('div.dots', h('i'), h('i'), h('i')),
             h('b', t(S.link === 'offline' ? 'conn.lost' : 'conn.reconnecting')),
-            h('span', S.link === 'offline' ? t('conn.offline.' + (['noHost', 'hostLeft', 'busy', 'full', 'badRoom'].includes(r) ? r : 'network')) : t('conn.reconnectingText')),
+            h('span', S.link === 'offline' ? t('conn.offline.' + (['noHost', 'hostLeft', 'busy', 'full', 'badRoom', 'serviceDown', 'refused'].includes(r) ? r : 'network')) : t('conn.reconnectingText')),
             btn({ label: t('conn.retry'), kind: 'cream', small: true, block: false, onclick: () => S.conn && S.conn.reconnect() })));
         }
       }

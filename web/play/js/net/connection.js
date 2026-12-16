@@ -15,7 +15,8 @@
 //
 // Online mode (docs/ONLINE_CONTRACT.md, js/online/): connect('ONLINE', handlers, { online: { url: 'online/ws', auth: () => token } })
 // speaks the phone protocol bare over one WebSocket to the online service (no relay envelopes, no WebRTC), with the auth token as the
-// `auth=` query fallback, a keep-alive ping, and close code 4401 (signed out) ending it with reason 'auth'. Without `online` nothing changes.
+// `auth=` query fallback and a keep-alive ping. Close codes: 4401 (not signed in) ends it with reason 'auth'; 4502 (the online game or its
+// tunnel is down) and other 4xxx refusals retry slowly with reason 'serviceDown' / 'refused'. Without `online` nothing changes.
 
 const STATES = Object.freeze(['connecting', 'direct', 'relay', 'offline']);
 const DEFAULT_ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
@@ -200,7 +201,7 @@ class Connection {
     let s;
     if (this.active === 'direct') s = 'direct';
     else if (this.active === 'relay') s = 'relay';
-    else if (this._stopped || ['noHost', 'badRoom', 'full', 'auth'].includes(this.detail.reason)) s = 'offline';
+    else if (this._stopped || ['noHost', 'badRoom', 'full', 'auth', 'serviceDown'].includes(this.detail.reason)) s = 'offline';
     else s = Date.now() - this._lostAt >= OFFLINE_AFTER_MS ? 'offline' : 'connecting';
     if (s === 'connecting') {
       clearTimeout(this._offlineTimer);
@@ -301,9 +302,18 @@ class Connection {
       clearInterval(this._wsPing);
       // A direct attempt still negotiating needs this socket; an open channel does not.
       if (this._rtc && !this._rtc.open) this._closeRtc(true);
+      if (this.online && ev.code >= 4400 && ev.code < 4600) {
+        // online (the Azure front door / the service): 4401 not signed in → stop (the page shows the sign-in form); 4502 the online
+        // game or its tunnel is down, and any other 4000 + HTTP status the service refused: retry with the slow backoff
+        if (ev.code === 4401) { this._pathDown('relay'); this._stop('auth', true); return; }
+        this.detail = { reason: ev.code >= 4500 ? 'serviceDown' : 'refused' };
+        this._pathDown('relay');
+        this._setState();
+        this._scheduleWs(true);
+        return;
+      }
       switch (ev.code) {
         case 4000: this._pathDown('relay'); this._stop('closed', true); return;             // closed by the game
-        case 4401: if (this.online) { this._pathDown('relay'); this._stop('auth', true); return; } break; // online: signed out
         case 4400: this._pathDown('relay'); this._stop('badRoom', true); return;
         case 4404: this.detail = { reason: 'noHost' }; break;                                // laptop not hosting (yet)
         case 4410: this.detail = { reason: 'hostLeft' }; break;                              // laptop dropped; it comes back

@@ -80,6 +80,12 @@ function claimSheet(p, hinted) {
 }
 
 // ---------------------------------------------------------------- join / edit
+/** Online with TMC sign-in: the real name (read-only, shortened only visually) and "Not you? Sign out" instead of the name box. */
+function signedInNameCard(realName) {
+  return h('section.giftbox.card.ol-name', h('h2.tab.red', t('join.name')),
+    h('div.ol-name-row', h('span.ol-name-lock', { 'aria-hidden': 'true' }, icon('lock')), h('b.name.ol-realname', { title: realName, dir: 'auto' }, realName)),
+    h('button.linkbtn.ol-notyou', { type: 'button', onclick: () => hooks.signOut && hooks.signOut() }, t('online.join.notYou')));
+}
 export function joinScreen() {
   const editing = S.registered;
   // online with TMC sign-in: the name is the person's real name (read-only; the server sets it), only the avatar is picked
@@ -147,14 +153,12 @@ export function joinScreen() {
   const preview = h('div.bar-who');
   const go = btn({ label: t(editing ? 'join.done' : 'join.go'), kind: 'green', icon: 'check', sound: 'ready', onclick: submit });
   const claimBox = h('div.claim-box');
-  const el = h('div.screen.join',
+  const el = h('div.screen.join' + (tmc ? '.ol-join' : ''),
     h('div.scroll',
-      !editing && h('div.hero', garland(), pao('bob'), heroTitle()),
-      editing && h('h2.title', t('join.editTitle')),
+      !editing && h('div.hero' + (tmc ? '.ol-hero' : ''), garland(), pao('bob'), heroTitle()),
+      editing && h('h2.title', t(tmc ? 'online.lobby.editAvatar' : 'join.editTitle')),
       claimBox,
-      tmc ? h('section.giftbox.card.ol-name', h('div.tab.red', t('join.name')), h('div.ol-name-row', icon('lock'), h('b.name.ol-realname', name)),
-        h('button.linkbtn.ol-notyou', { type: 'button', onclick: () => hooks.signOut && hooks.signOut() }, t('online.join.notYou')))
-        : h('section.giftbox.card', h('div.tab.red', t('join.name')), h('div.name-row', input), meter, nameMsg),
+      tmc ? signedInNameCard(name) : h('section.giftbox.card', h('div.tab.red', t('join.name')), h('div.name-row', input), meter, nameMsg),
       h('section.giftbox.card.avcard', h('div.tab.green', t('join.avatar')), chips, grid),
       h('div.bar-space')),
     h('div.bottombar', preview, go));
@@ -228,7 +232,7 @@ export function joinScreen() {
     if (!c || !avatarId) return;
     joining = true; sentName = c; S.nameError = null; S.avatarError = false;
     savePrefs({ name: c, avatarId });
-    if (tmc ? !S.you || !S.you.name : !S.you || S.you.name !== c) send({ t: 'setName', name: c });
+    if (!tmc && (!S.you || S.you.name !== c)) send({ t: 'setName', name: c }); // TMC: the service sets the directory name
     send({ t: 'setAvatar', avatarId });
     refreshBar();
     setTimeout(() => { if (joining) { joining = false; refreshBar(); } }, 2500);
@@ -291,7 +295,7 @@ export function connectScreen() {
   scr.update = () => {
     const off = S.link === 'offline';
     const r = S.linkDetail.reason;
-    msg.textContent = off ? t('conn.offline.' + (['noHost', 'badRoom', 'full', 'hostLeft', 'busy'].includes(r) ? r : 'network')) : t('conn.connecting');
+    msg.textContent = off ? t('conn.offline.' + (['noHost', 'badRoom', 'full', 'hostLeft', 'busy', 'serviceDown', 'refused'].includes(r) ? r : 'network')) : t('conn.connecting');
     sub.textContent = S.room ? t('common.room') + ' ' + S.room : '';
     retry.hidden = !off || r === 'badRoom';
     scr.el.classList.toggle('off', off);
