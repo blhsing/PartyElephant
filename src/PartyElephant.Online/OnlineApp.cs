@@ -11,8 +11,19 @@ using PartyElephant.Online.Auth;
 using PartyElephant.Online.Hosting;
 using PartyElephant.Online.Store;
 using PartyElephant.Online.Transport;
+using Tmc.InternetTunnel;
 
 namespace PartyElephant.Online;
+
+/// <summary>Admin health line "tunnel": disabled without Internet:FrontUrl/Key, else ok while a tunnel connection is open.</summary>
+public sealed class TunnelHealthProbe(TunnelOptions options) : IOnlineHealthProbe
+{
+    public string Name => "tunnel";
+    public Task<HealthCheck> CheckAsync(CancellationToken ct) => Task.FromResult(
+        !options.Enabled ? HealthCheck.Disabled("Internet:FrontUrl / Internet:Key not set")
+        : TunnelListener.Live > 0 ? HealthCheck.Ok(detail: $"{TunnelListener.Live} of {Math.Max(1, options.Connections)} connections")
+        : HealthCheck.Down(TunnelListener.LastError ?? "connecting"));
+}
 
 /// <summary>
 /// Builds the online service (docs/ONLINE_CONTRACT.md): Kestrel on 127.0.0.1:18130 under the path base <c>/PartyElephant</c>, as a
@@ -82,6 +93,12 @@ public static class OnlineApp
         builder.WebHost.UseUrls(url);
         // each browser WebSocket through the internet tunnel is one HTTP/2 stream on a tunnel connection (default limit 100)
         builder.WebHost.ConfigureKestrel(k => k.Limits.Http2.MaxStreamsPerConnection = 1000);
+        // the internet entry: this process keeps tunnel connections open to the Azure front (Internet:FrontUrl, Internet:Key, Internet:Proxy)
+        builder.AddInternetTunnel();
+        services.AddSingleton<IOnlineHealthProbe, TunnelHealthProbe>();
+        // the online landscape views (Glide, Trapdoor) send the whole scene to phones and the TV view; off in the party laptop build
+        PartyElephant.Core.Minigames.GlideAcademy.PhoneViewEnabled = true;
+        PartyElephant.Core.Minigames.TrapdoorTwirl.DefaultPhoneViews = true;
 
         var app = builder.Build();
         Configure(app);
@@ -91,6 +108,7 @@ public static class OnlineApp
     private static void Configure(WebApplication app)
     {
         var options = app.Services.GetRequiredService<IOptions<OnlineOptions>>().Value;
+        app.UseInternetTunnelOrigin();
         if (!string.IsNullOrEmpty(options.PathBase)) app.UsePathBase(options.PathBase);
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 
