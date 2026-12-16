@@ -7,9 +7,9 @@ namespace PartyElephant.Online.Hosts;
 /// Where the online hosts get their voice and words. Read from the service's configuration and the ProgramData
 /// <c>secrets.json</c> (<c>Tts:Key</c>, <c>Writer:*</c>; never DPAPI, never shown or logged):
 /// <list type="bullet">
-/// <item><c>Tts:Url</c> (default <see cref="DefaultTtsUrl"/>), <c>Tts:Key</c>;</item>
+/// <item><c>Tts:Url</c> (default <see cref="DefaultTtsUrl"/>), <c>Tts:Key</c> (the "Qwen3-TTS speech service key (PartyElephant)" for <c>/v1/audio/speech</c>);</item>
 /// <item><c>Hosts:CacheDir</c> (default <c>{data}\speech</c>), <c>Hosts:CacheMaxMb</c>, <c>Hosts:VoicesPath</c>, <c>Hosts:EvergreenPath</c>
-/// (default <c>{app}\data\voices.json</c> and <c>evergreen.json</c>, copies of <c>game/data</c>), <c>Hosts:Voice:PlayByPlay</c>,
+/// (default <c>{app}\data\voices.json</c>, <c>evergreen.json</c> and <c>refs\</c>: copies of <c>game/data</c> and <c>tools/broadcast-service/refs</c>, shipped by this project), <c>Hosts:Voice:PlayByPlay</c>,
 /// <c>Hosts:Voice:Colour</c> (default: the catalogue's), <c>Hosts:CallDeadline</c>, <c>Hosts:LineDeadline</c> (seconds);</item>
 /// <item><c>Writer:Provider</c> (<c>openai</c> or <c>anthropic</c>), <c>Writer:Address</c>, <c>Writer:Model</c>, <c>Writer:Reasoning</c>,
 /// <c>Writer:Key</c>, <c>Writer:Proxy</c> (default <see cref="DefaultProxy"/>; empty = direct).</item>
@@ -26,6 +26,8 @@ public sealed record HostsOptions
     public long CacheMaxBytes { get; init; } = 2L << 30;
     public string VoicesPath { get; init; } = "";
     public string EvergreenPath { get; init; } = "";
+    /// <summary>The hosts' reference clips and <c>manifest.json</c> (the clone route needs them with every request).</summary>
+    public string RefsDir { get; init; } = "";
     public string? PlayByPlayVoice { get; init; }
     public string? ColourVoice { get; init; }
 
@@ -63,6 +65,7 @@ public sealed record HostsOptions
             CacheMaxBytes = (long)(D("Hosts:CacheMaxMb", 2048) * 1024 * 1024),
             VoicesPath = S("Hosts:VoicesPath") ?? Path.Combine(appDir, "data", "voices.json"),
             EvergreenPath = S("Hosts:EvergreenPath") ?? Path.Combine(appDir, "data", "evergreen.json"),
+            RefsDir = S("Hosts:RefsDir") ?? Path.Combine(appDir, "data", "refs"),
             PlayByPlayVoice = S("Hosts:Voice:PlayByPlay"),
             ColourVoice = S("Hosts:Voice:Colour"),
             CallDeadline = D("Hosts:CallDeadline", 2.5),
