@@ -374,3 +374,4 @@ export function watchNames(root = document.body) {
   if (document.fonts) { document.fonts.ready.then(() => queueFit(true)); document.fonts.addEventListener('loadingdone', () => queueFit(true)); }
   queueFit();
 }
+if (globalThis.__peBoot && globalThis.__peBoot.mod) globalThis.__peBoot.mod('widgets.js'); // boot status line (index.html)

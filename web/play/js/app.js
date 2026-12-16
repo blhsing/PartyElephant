@@ -11,6 +11,9 @@ import { weScreen, giftGrid } from './screens-we.js';
 import { kartPickScreen } from './pickscreen.js';
 
 const $ = (id) => document.getElementById(id);
+/** The boot status line (index.html's classic script; absent in tests): stage(key, detail), fail(msg, where), done(). */
+const bootStatus = (fn, ...args) => { const b = globalThis.__peBoot; if (b && typeof b[fn] === 'function') try { b[fn](...args); } catch { } };
+bootStatus('mod', 'app.js');
 let header, overlays, cur = null, curKey = '';
 
 // ---------------------------------------------------------------- screens
@@ -109,6 +112,7 @@ function onWe(view) {
 function onMessage(m) {
   switch (m.t) {
     case 'welcome':
+      bootStatus('done');
       S.welcomed = true; S.playerId = m.playerId; S.bye = null;
       if (settingsIsOpen()) tellSettings(true, true); // a new connection: the open settings sheet says so again (the server cleared it on the drop)
       setNameRules(m.nameBudget, m.nameUnits);
@@ -273,9 +277,11 @@ function pinRootScroll() {
 
 // ---------------------------------------------------------------- boot
 async function boot() {
+  bootStatus('stage', 'boot');
   header = makeHeader($('hdr'));
   overlays = makeOverlays($('pause'), $('link'));
   await Promise.all([loadI18n(), loadAvatars()]);
+  if (!S.room && !env.dev) bootStatus('stage', 'room'); // waits for the player: no timeout
   watchNames();
   if (!prefs.lang) setLang(getLang());
   document.title = t('app.title');
@@ -295,7 +301,11 @@ async function boot() {
   // full or light 3D models for this phone (gpucaps.js): the GPU benchmark runs once while the player joins, its result is kept
   setTimeout(() => { import('./gpucaps.js').then((m) => m.probeModels()).catch((e) => console.warn('models probe', e)); }, 1500);
 }
-boot().catch((e) => { console.error(e); const b = $('boot'); if (b) b.textContent = getLang() === 'zh-TW' ? '無法啟動，請重新整理。' : 'Could not start. Please reload.'; });
+boot().catch((e) => {
+  console.error(e);
+  const m = e && e.stack ? /([\w.\/-]+\.m?js):(\d+):(\d+)/.exec(String(e.stack)) : null;
+  bootStatus('fail', (e && e.message) || String(e), m ? m[1].replace(/^.*\/play\//, '') + ':' + m[2] + ':' + m[3] : '');
+  const b = $('boot'); if (b) b.textContent = getLang() === 'zh-TW' ? '無法啟動，請重新整理。' : 'Could not start. Please reload.'; });
 void rankList;
 // test hook (dev server only): lets an automated browser inspect and poke the page
 if (env.dev) globalThis.__pe = { S, send, changed, onMessage };

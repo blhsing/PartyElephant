@@ -203,3 +203,4 @@ function add(el, kids) {
 }
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (globalThis.__peBoot && globalThis.__peBoot.mod) globalThis.__peBoot.mod('base.js'); // boot status line (index.html)
