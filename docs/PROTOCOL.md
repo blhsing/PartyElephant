@@ -34,7 +34,8 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 ### 2.1 Phone → server
 | t | fields | when |
 |---|---|---|
-| `hello` | `playerKey`, `name?`, `avatarId?`, `lang`, `client` (`portal`\|`browser`), `ua`, `vibration?` (bool) | on every (re)connect; nothing else is accepted before it |
+| `hello` | `playerKey`, `name?`, `avatarId?`, `lang`, `client` (`portal`\|`browser`), `ua`, `vibration?` (bool), `auth?` (TMC mode: the laptop's sign-in token; ignored with TMC sign-in off) | on every (re)connect; nothing else is accepted before it (except `tmcSignin`) |
+| `tmcSignin` | `account` (employee ID or e-mail), `password` | TMC mode only (docs/TMC_LAPTOP_MODE.md), after `tmcNeeded`: the laptop checks it through the online service; answered with `tmcSignin` |
 | `claim` | `playerId` | "That's me" after a portal→browser switch (target must be disconnected; the requesting phone must not be registered yet) |
 | `setName` | `name` | lobby, waiting late joiner, or before first registering; must fit the width budget (below) |
 | `setAvatar` | `avatarId` | same (ids starting `bot:` are reserved for bots) |
@@ -57,7 +58,10 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 ### 2.2 Server → phone
 | t | fields |
 |---|---|
-| `welcome` | `playerId`, `you` (PlayerView), `registered` (name and avatar set), `canEdit` (may rename / re-pick now), `taken` (avatarIds held by humans; bot-held ones are free to pick), `phase`, `lang`, `room`, `demo`, `nameBudget` (10.0), `nameWidth` (width of your current name), `nameUnits` (the width table, below) |
+| `welcome` | `playerId`, `you` (PlayerView), `registered` (name and avatar set), `canEdit` (may rename / re-pick now), `taken` (avatarIds held by humans; bot-held ones are free to pick), `phase`, `lang`, `room`, `demo`, `nameBudget` (10.0), `nameWidth` (width of your current name), `nameUnits` (the width table, below), `tmc?` (true: a TMC player, whose name is the AD name and is not typed) |
+| `tmcNeeded` | `expired?` (true: the token sent was not valid). TMC mode: sign in first (no `welcome` until then) |
+| `tmcSignin` | `ok`, `token?` (keep it; send it as `auth` in every `hello`), `name?` (the AD name as shown), `error?` (`badLogin`\|`unreachable`\|`notConfigured`\|`hostKey`\|`throttled`\|`invalid`\|`busy`\|`off`) |
+| `tmcOff` | the host turned TMC sign-in off: the phone's waiting `hello` has been let in (a `welcome` follows) |
 | `reject` | `reason` (`nameTaken`\|`avatarTaken`\|`kicked`\|`full`\|`locked`\|`invalid`\|`nameTooLong`), `detail?` (`name`\|`avatar`\|`claim`\|`playerKey`). `kicked`/`full` are followed by the connection closing. A `hello` whose name/avatar is taken still gets `welcome` (unregistered) followed by the `reject`s |
 | `state` | `phase`, `you`, `registered`, `canEdit`, `labelStyle` (host setting: `name`\|`badge`, what the kart and avatar labels of the drive views show), `playing` (you take part in the current minigame), `players` (PlayerView[]), `minigame?` (MinigameInfo + `rulesKey` = `mg.<id>.rules`), `paused`, `pauseReason?`, `pauseReasons` ([{`reason`, `playerId?`, `secondsLeft?`, `canSkip?`}]; `secondsLeft` for `phoneSettings` and `graphicsAdjust`: seconds until the game goes on by itself; `canSkip` only for `phoneSettings`: whether `skipWait` is allowed yet), `resumeIn?` (whole seconds), `round`, `rounds`, `lastRound`, `phaseEndsIn?` (whole seconds: kart pick, countdown, round results), `lastResults?` (during `roundResults`), `taken`, `room`, `demo` (every player is a bot: the game plays itself). Sent only when changed (≤ 10/s) |
 | `fb` | `state?`, `progress?`, `lives?`, `hint?` — the current minigame cue (an `fb` with none of them = clear); `haptic?`, `strength?` (0..1). Cue fields ≤ 20/s, on change. **Haptics are one-shot events**: never coalesced away, at most one per `fb`, at most one per 66 ms per phone (later ones queue), not sent to players with vibration off |
@@ -145,7 +149,7 @@ GameSettings: `minigames`, `rounds`, `timeLimitMinutes?`, `timeLimitMode` (`abor
 `partyCity?`, `partyGroup?`, `partyGroupSpelling?` (free text, at most 40 characters, one line; city and group are never defaulted, the spelling is what the speech model says instead of the group name), `nameJokes` (default true: gentle name jokes by the hosts), `partySetupDone` (the first-time party-setup step was answered), `sfxVolume`, `hotspotName`, `hotspotPassword`, `roomCode`, `uplink?`, `display` ({string: string}, free-form
 window/display preferences owned by the Godot game).
 
-Events (`event.name` → `data`): `phase` {phase, round}, `gameStarted` {order}, `roundStarting` {round, minigame,
+Events (`event.name` → `data`): TMC mode only: `tmcProblem` {kind: `unreachable`\|`hostKey`\|`notConfigured`} (phones cannot sign in), `onlineHistory` {employeeId} (an online record arrived). `phase` {phase, round}, `gameStarted` {order}, `roundStarting` {round, minigame,
 restart}, `roundResults` (RoundResultView), `ready` {playerId, ready}, `pick` {playerId, paint, talent, car, ready}, `pickDone` {picks: [{playerId, paint, talent, car}]} (the kart pick ended, practice begins), `playerJoined` {playerId, late},
 `playerUpdated`, `playerLeft` {playerId, removed}, `playerReturned`, `playerKicked`, `playerClaimed`,
 `playerConnected`, `playerDisconnected`, `eliminated` {playerId, quit}, `paused` {reasons}, `resuming` {seconds},
@@ -173,6 +177,9 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `history` / `historyGet` | — / `gameId` | `data`: [HistorySummary {gameId, finishedAt, players, rounds, winner}] / HistoryRecord |
 | `playerHistory` | `names` (up to 64) | `data`: {players: [PlayerRecord {name, gamesPlayed, wins, podiums, bestRank, bestRankField, bestPoints, avatars, lastSeen}] for the names that have a record (exact match), known: how many players the file holds}. The local file `playerhistory.json` (next to settings.json) is updated when a game ends (bots, kicked players and demo games do not count; a game counts once) |
 | `clearPlayerHistory` | - | forgets every player and deletes the file (host menu "clear history") |
+| `onlineStatus` | - | TMC mode (docs/TMC_LAPTOP_MODE.md): `data` {keySet, keySource (`env`\|`stored`), url, pending (round results waiting to upload), lastError}. A TMC player's `playerHistory` record also carries `online` (OnlineRecord) |
+| `onlineKey` | `key` (empty = remove) | stores the online host key (DPAPI, never shown again); `data` as `onlineStatus` |
+| `onlineTest` | - | asks the online service a harmless `players` query with the key; `ok` false with `unreachable` or `notConfigured` |
 | `retake` | `giftId` (null cancels) | the next photo from any phone replaces it |
 | `giftCrop` | `giftId`, `use` (bool), `gameId?` | host only: show the auto-crop (`true`) or the original (`false`); `error: "noCrop"` when the gift has no crop. A gift of the current game changes live (and its history file, if the game has finished); a gift of an earlier game (`gameId`, or derived from the gift id `<gameId>-<n>`) is changed in `history<gameId>.json` (event `historyChanged` {gameId, giftId, cropped}). Logged (`cropOn`/`cropOff`) and in history (`gifts[].cropped`, `crop`). A crop that finishes after the game ended is written into its history record too |
 | `weCancelTurn` | — | awaiting photo → back to choosing; jump-in window → same as `weSkipCountdown`; otherwise skip the current player to the end of the queue |

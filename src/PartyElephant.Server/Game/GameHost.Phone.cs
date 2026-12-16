@@ -285,7 +285,12 @@ public sealed partial class GameHost
         c.Tmc = null;
         if (Session.Settings.RequireTmcAuth)
         {
-            if (TmcHello(c, key, m) is not { } th) return;
+            if (TmcHello(c, key, m) is not { } th)
+            {
+                // asked to sign in: a not-yet-registered player this phone held is let go (as on a disconnect)
+                if (c.PlayerId is { } held) { c.PlayerId = null; if (!_connByPlayer.ContainsKey(held)) Session.SetConnected(held, false); }
+                return;
+            }
             (helloKey, tmc) = th;
             c.Key = helloKey;
         }

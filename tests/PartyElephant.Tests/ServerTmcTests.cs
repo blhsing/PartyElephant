@@ -212,6 +212,21 @@ public sealed class ServerTmcTests : IDisposable
     }
 
     [Fact]
+    public void Reset_to_defaults_turns_tmc_off_and_the_seed_does_not_come_back()
+    {
+        _host.Outbox.Dispose();
+        File.WriteAllText(Path.Combine(_dir, SettingsSeeds.TmcAuthMarkerFile), "");
+        _host = NewHost();
+        Assert.True(_host.Session.Settings.RequireTmcAuth);
+        Host(new { t = "host", cmd = "resetSettings" });
+        Assert.False(_host.Session.Settings.RequireTmcAuth);
+        Assert.True(_data.LoadSettings()!.TmcAuthSeeded);
+        _host.Outbox.Dispose();
+        _host = NewHost();
+        Assert.False(_host.Session.Settings.RequireTmcAuth);
+    }
+
+    [Fact]
     public void Seed_reads_the_environment_marker_and_ignores_other_values()
     {
         Assert.True(SettingsSeeds.TmcAuthMarked(null, n => n == SettingsSeeds.TmcAuthEnv ? "1" : null));
