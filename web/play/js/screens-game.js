@@ -9,6 +9,7 @@ import { createController, needsMotion } from './controllers.js';
 import { openBrowserSheet, portalCard } from './screens-join.js';
 import { makeDrive } from './rallyscreen.js';
 import { makePop } from './popscreen.js';
+import { makeBumper, bumperLandscapeOn } from './bumperscreen.js';
 import { badgeImg } from './icons3d.js';
 import { GRAPHICS, graphicsPref, setGraphicsPref, graphicsStatus, probeModels, RESOLUTIONS, resolutionPref, setResolutionPref } from './gpucaps.js';
 
@@ -427,6 +428,8 @@ export function playScreen() {
   const mg = S.st.minigame;
   const sc = scheme(mg);
   if (sc === 'drive') return mg.id === 'pop' ? makePop(mg, { openRules, openSettings }) : makeDrive(mg, { openRules, openSettings });   // Jingle Rally: its own landscape screen
+  // Bumper Bash in online play: the TV's rink redrawn in landscape under the overlay controls (bumperscreen.js); the party keeps the portrait pad
+  if (mg.id === 'bumper' && bumperLandscapeOn()) return makeBumper(mg, { openRules, openSettings, mgName });
   const ctl = createController(sc, mg.id);
   if (mg.id === 'sizzle') { preloadSound('sizzle_loop'); preloadSound('sizzle_burn'); }
   const hint = h('div.hintline');

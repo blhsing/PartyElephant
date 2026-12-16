@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>bumper harness</title>
+<!-- Dev harness (web/test/models-serve.mjs): Bumper Bash's landscape view (bumperscreen.js + bumper3d.js) fed by a stand-in sim (bumper-fake.mjs)
+     at 15 Hz, for screenshots and frame timing without a game.
+     ?models=full|low|light (omit: auto)  ?tex=1024 High / 512 Standard  ?n=12 players  ?t=30 seconds into the round (the ice has shrunk)
+     ?spectator=1 the bare view in spectator mode (the browser TV view; ?zoom=0.4 closer)  ?practice=1  ?phase=practice|countdown|playing  ?lang=zh-TW
+     window.__result: { ready, stats, timing: { meanMs, p95Ms, fps } } once the models are in and 3 s were timed. -->
+<link rel="stylesheet" href="/css/app.css">
+<style>html, body { margin: 0; background: #000; overflow: hidden; } #app { position: fixed; inset: 0; }</style>
+<div id="app"></div>
+<script type="module">
+globalThis.__peShots = true;
+const q = new URLSearchParams(location.search);
+const R = (globalThis.__result = { ready: false });
+const { loadI18n, setLang } = await import('/js/base.js');
+if (q.get('lang')) setLang(q.get('lang'));
+await loadI18n();
+const { loadAvatars } = await import('/js/widgets.js');
+await loadAvatars().catch(() => {});
+const { S } = await import('/js/store.js');
+const { FakeBumper } = await import('/test/bumper-fake.mjs');
+const n = +q.get('n') || 12, practice = q.has('practice');
+const AV = ['f-cute-03', 'm-cool-05', 'f-evil-02', 'm-cute-08', 'f-cool-11', 'm-evil-04', 'f-cute-07', 'm-cool-02', 'f-evil-09', 'm-cute-01', 'f-cool-05', 'm-evil-10'];
+const NAMES = ['Ben', '小美', 'Alex', '阿傑', 'Maya', 'Chris', '怡君', 'Sam', 'Leo', '志明', 'Ivy', 'Noah', 'Tina', 'Kai', 'Lulu', 'Rex'];
+const ids = Array.from({ length: n }, (_, i) => 101 + i);
+S.playerId = ids[0];
+S.st = { phase: q.get('phase') || (practice ? 'practice' : 'playing'), round: 2, rounds: 6, minigame: { id: 'bumper', nameEn: 'Bumper Bash', nameZh: '碰碰大亂鬥', controls: 'stickDash' },
+  players: ids.map((id, i) => ({ id, name: NAMES[i % NAMES.length] + (i >= NAMES.length ? i : ''), avatarId: AV[i % AV.length], slot: i, playing: true, ready: i % 3 === 0 })) };
+S.phase = S.st.phase; S.you = S.st.players[0];
+const sim = new FakeBumper({ n, ids, practice, seed: +q.get('seed') || 3 });
+const t0 = +q.get('t') || 0;
+while (sim.tick < t0 * 60) sim.step();
+let view, scr;
+if (q.has('spectator')) {
+  const { createBumper3D } = await import('/js/bumper3d.js');
+  const p = (id) => S.st.players.find((x) => x.id === id) || {};
+  view = createBumper3D({ spectator: true, avatarOf: (id) => p(id).avatarId, slotOf: (id) => (p(id).slot ?? 0) + 1, nameOf: (id) => p(id).name, models: q.get('models') === 'light' ? 'light' : undefined, zoom: q.has('zoom') ? +q.get('zoom') : undefined, debug: q.get('debug') });
+  document.getElementById('app').append(view.el);
+  view.el.style.position = 'absolute'; view.el.style.inset = '0';
+} else {
+  globalThis.__peOnline = true;
+  const { makeBumper } = await import('/js/bumperscreen.js');
+  const { mgName } = await import('/js/screens-game.js');
+  scr = makeBumper(S.st.minigame, { mgName });
+  document.getElementById('app').append(scr.el);
+  scr.update();
+  scr.onFb({ state: 'rolling', progress: 0.6, hint: 'mg.bumper.hint' });
+  view = scr.ctl.view3d;
+}
+globalThis.__bb = { view, scr, sim };
+const feed = (m) => (scr ? scr.ctl.driveView(m) : view.feed(m));
+feed(sim.view(true));
+let ticks = 0;
+setInterval(() => { for (let i = 0; i < 4; i++) sim.step(); feed(sim.view(false)); ticks += 4; }, 1000 / 15);
+// timing once the scenery and models are in (or after 14 s)
+const started = performance.now();
+const iv = setInterval(() => {
+  const st = view ? view.stats() : null;
+  R.stats = st;
+  const modelsDone = !st || !st.models || st.models.queued === 0;
+  const ok = st && (st.level === 'light' || (st.scenery && modelsDone)) && performance.now() - started > 3000;
+  if (!ok && performance.now() - started < 14000) return;
+  clearInterval(iv);
+  const times = [];
+  let last = performance.now();
+  const tick = (now) => { times.push(now - last); last = now; if (times.length < 180) requestAnimationFrame(tick); else { times.sort((a, b) => a - b); R.timing = { meanMs: +(times.reduce((a, b) => a + b, 0) / times.length).toFixed(2), p95Ms: +times[Math.floor(times.length * 0.95)].toFixed(2), fps: Math.round(1000 / (times.reduce((a, b) => a + b, 0) / times.length)) }; R.stats = view.stats(); R.ready = true; } };
+  requestAnimationFrame(tick);
+}, 250);
+</script>
