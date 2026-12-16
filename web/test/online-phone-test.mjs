@@ -212,10 +212,28 @@ try {
     check(await p.eval("!document.querySelector('.ol-drive-slot').classList.contains('ol-blocked') && !!document.querySelector('.ol-drive-slot .ol-cap.ol-on')"), 'drive: racing — the caption shows in the HUD gap');
     await p.shot('caption-drive');
     await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'portraitPrimary', angle: 0 } }, p.sessionId);
-    // the rotation podium
-    await ctl('state', { phase: 'podium', phaseEndsIn: 18, players: PLAYERS({ ...me, playing: false, rank: 4, points: 9 }) });
+    // the round results: "Next round in 14 s" counts down on the phone itself. The server sends the state once (it resends only on a
+    // change), with phaseEndsMs, the exact time left; the number must keep falling with no new message (it stood at 14 on a real phone).
+    const secondsIn = (sel) => `(() => { const m = /(\\d+)/.exec((document.querySelector(${JSON.stringify(sel)}) || {}).textContent || ''); return m ? +m[1] : null; })()`;
+    await ctl('state', { phase: 'roundResults', round: 2, rounds: 3, lastRound: false, phaseEndsIn: 14, phaseEndsMs: 13950,
+      lastResults: { round: 2, minigameId: 'rally', placements: [{ playerId: 5, place: 1, points: 10 }, { playerId: me.id, place: 2, points: 7 }] },
+      players: PLAYERS({ ...me, playing: true, rank: 3, points: 16 }) });
+    check(await p.wait(`${screen} === 'results'`), 'round results: the results screen', await p.eval(screen));
+    const statesBefore = (await ctl('log')).msgs.length;
+    const r0 = await p.eval(secondsIn('.screen.results p.next'));
+    await sleep(2300);
+    const r1 = await p.eval(secondsIn('.screen.results p.next'));
+    await sleep(1000);
+    const r2 = await p.eval(secondsIn('.screen.results p.next'));
+    check(r0 === 14 && r1 >= 11 && r1 <= 12 && r2 === r1 - 1, 'round results: "next round in" counts down every second without a new state (14 → 12 → 11)', [r0, r1, r2]);
+    check((await ctl('log')).msgs.length === statesBefore, 'round results: the countdown needs nothing from the phone either');
+    // the rotation podium: an older server without phaseEndsMs (whole seconds only) still counts down
+    await ctl('state', { phase: 'podium', phaseEndsIn: 18, phaseEndsMs: null, lastResults: null, players: PLAYERS({ ...me, playing: false, rank: 4, points: 9 }) });
     check(await p.wait(`${screen} === 'opodium'`), 'the rotation podium', await p.eval(screen));
-    await sleep(700);
+    const q0 = await p.eval(secondsIn('.ol-podium-next'));
+    await sleep(2200);
+    const q1 = await p.eval(secondsIn('.ol-podium-next'));
+    check(q0 === 18 && q1 >= 15 && q1 <= 16, 'podium: "next rotation starts in" counts down on the phone (18 → 16)', [q0, q1]);
     await p.shot('podium');
     // watch the TV view
     await ctl('state', { phase: 'lobby', round: 0, minigame: null, phaseEndsIn: null, players: PLAYERS({ ...me, rank: 0, points: 0 }) });

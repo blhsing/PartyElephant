@@ -6,7 +6,7 @@
 // server answers with the next state (or a toast: toast.pickTaken / toast.pickInvalid).
 import { h, t, getLang } from './base.js';
 import { btn, icon, slotInfo, avatarTile, garland } from './widgets.js';
-import { S, send, players, isMe } from './store.js';
+import { S, send, players, isMe, phaseSecondsLeft } from './store.js';
 import { play, vibrate } from './fx.js';
 import { TALENT_IDS, TALENT_COLOR, icon3d, talentDisc, badgeImg } from './icons3d.js';
 import { mgName } from './screens-game.js';
@@ -161,7 +161,7 @@ export function kartPickScreen() {
   return {
     el,
     update() {
-      const n = S.st && S.st.phaseEndsIn != null ? Math.max(0, Math.ceil(S.st.phaseEndsIn)) : null;
+      const n = phaseSecondsLeft(); // counted down on the phone between states
       if (n !== lastClock) {
         lastClock = n;
         clock.textContent = n == null ? '' : t('pick.seconds', { n });

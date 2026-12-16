@@ -7,7 +7,7 @@
 //   syncCaptionSlot  gives every mounted screen its host-caption slot (voice.js setCaptionSlot)
 import { h, t, env, getLang, prefs } from '../base.js';
 import { btn, icon, garland, pao, toyTitle, toast, avatarTile, slotMarker, slotInfo } from '../widgets.js';
-import { S, changed, players, hooks, slotOf, isMe } from '../store.js';
+import { S, changed, players, hooks, slotOf, isMe, phaseSecondsLeft } from '../store.js';
 import { badgeImg } from '../icons3d.js';
 import { rankList, podiumScreen, mgName, botMark } from '../screens-game.js';
 import { wantsTvView } from './api.js';
@@ -228,8 +228,8 @@ export function olobbyScreen() {
       const you = S.you || {};
       const running = S.phase !== 'lobby' && !!mg && !(perp() && perp().idle);
       const variant = !running ? 'idle' : you.playing && !you.late ? 'soon' : 'late';
-      const n = S.st && S.st.phaseEndsIn;
-      const seconds = variant === 'late' && S.phase === 'playing' && n != null && Number.isFinite(Number(n)) ? Math.max(0, Math.ceil(Number(n))) : null;
+      const n = phaseSecondsLeft(); // counted down on the phone between states
+      const seconds = variant === 'late' && S.phase === 'playing' && n != null ? Math.max(0, n) : null;
       const people = players();
       const humans = people.filter((p) => !p.isBot && !p.left && p.connected).length;
       const game = mg ? (mg.nameEn || mg.nameZh ? mgName(mg) : t('online.mg.' + mg.id)) : '';
@@ -279,8 +279,7 @@ export function opodiumScreen() {
   if (title.parentNode) title.after(next);
   let last = '';
   const updateCountdown = () => {
-    const rem = S.st && S.st.phaseEndsIn;
-    const n = rem != null && Number.isFinite(Number(rem)) ? Math.max(0, Math.ceil(Number(rem))) : null;
+    const n = phaseSecondsLeft(); // counted down on the phone (the server does not resend the state every second on the podium)
     const s = sigOf(n, getLang());
     if (s === last) return;
     last = s;

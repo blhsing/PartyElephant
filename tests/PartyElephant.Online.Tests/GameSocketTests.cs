@@ -32,6 +32,11 @@ public class GameSocketTests
         var started = await phone.WaitForAsync(m => S(m, "t") == "state" && S(m, "phase") != "lobby"
             && m.GetProperty("players").GetArrayLength() >= 4);
         Assert.True(started.GetProperty("perpetual").GetProperty("rotation").GetInt32() >= 1);
+        // the phase clock (kart pick / capped practice / countdown): whole seconds and the exact time left, which the phone counts
+        // down from between states (the state is resent only on a change)
+        double endsIn = started.GetProperty("phaseEndsIn").GetDouble();
+        Assert.True(started.TryGetProperty("phaseEndsMs", out var endsMs), "phaseEndsMs in the state");
+        Assert.InRange(endsMs.GetDouble(), Math.Max(0, (endsIn - 1) * 1000), endsIn * 1000);
         Assert.True(await server.Host.Query(s => s.Player(pid) is { Connected: true, Late: false } && s.State.Participants.Contains(pid)));
 
         // play: input and ready are taken

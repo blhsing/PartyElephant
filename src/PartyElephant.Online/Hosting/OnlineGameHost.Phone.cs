@@ -526,7 +526,7 @@ public sealed partial class OnlineGameHost
             if (json != c.LastStateJson)
             {
                 c.LastStateJson = json;
-                SendRaw(c, json);
+                SendRaw(c, PhoneStateClock.Stamp(json, view.PhaseEndsIn)); // + the exact time left (not part of the change check)
             }
         }
     }

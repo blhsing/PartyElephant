@@ -16,6 +16,7 @@ export const S = {
   canEdit: true,
   phase: 'lobby',
   st: null,                 // latest `state` message
+  stAt: 0,                  // performance.now() when it came (phaseLeft counts down from there)
   we: null,                 // latest WhiteElephantView
   fb: {},                   // latest minigame cue
   taken: [],
@@ -56,6 +57,26 @@ export function setBusy(on, ms = 120000) { S.busyUntil = on ? Date.now() + ms : 
 export function players() {
   const list = (S.st && S.st.players) || [];
   return list.filter((p) => p.name && p.avatarId).sort((a, b) => a.joinSeq - b.joinSeq);
+}
+/**
+ * Seconds left in the current timed phase (round results, podium, kart pick, countdown, the online practice cap), or null.
+ * The server resends `state` only when something in it changes, and in several timed phases that is not every second, so the
+ * phone counts down itself from the last state: `phaseEndsMs` (the exact time left when it was sent; `phaseEndsIn`, whole
+ * seconds, from an older server) minus the time since it came, the way the TV view counts down (tv/tv.js phaseLeft). The clock
+ * stands still while the game is paused (the server's phase timer does too; the next state brings the new value).
+ */
+export function phaseLeft() {
+  const st = S.st;
+  if (!st || st.phaseEndsIn == null) return null;
+  const base = typeof st.phaseEndsMs === 'number' && Number.isFinite(st.phaseEndsMs) ? st.phaseEndsMs / 1000 : Number(st.phaseEndsIn);
+  if (!Number.isFinite(base)) return null;
+  if (st.paused || st.resumeIn != null) return Math.max(0, base);
+  return Math.max(0, base - Math.max(0, performance.now() - (S.stAt || 0)) / 1000);
+}
+/** phaseLeft() in whole seconds as shown (rounded up like the server's `phaseEndsIn`), or null. */
+export function phaseSecondsLeft() {
+  const n = phaseLeft();
+  return n == null ? null : Math.ceil(n - 1e-6);
 }
 export function playerById(id) { return ((S.st && S.st.players) || []).find((p) => p.id === id) || null; }
 export const isMe = (id) => id != null && id === S.playerId;
