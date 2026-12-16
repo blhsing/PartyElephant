@@ -17,7 +17,7 @@ const html = fs.readFileSync(path.join(here, '../play/index.html'), 'utf8');
 const m = /<script>\s*([\s\S]*?__peBoot[\s\S]*?)<\/script>/.exec(html);
 if (!m) { console.error('boot-status: no inline boot script in index.html'); process.exit(1); }
 const code = m[1];
-if (!/<script type="module" src="js\/app\.js" onerror=/.test(html)) { console.error('boot-status: the module script has no onerror'); process.exit(1); }
+if (!/<script type="module" src="js\/app\.js(\?v=[^"]*)?" onerror=/.test(html)) { console.error('boot-status: the module script has no onerror'); process.exit(1); }
 if (html.indexOf(code) > html.indexOf('type="module"')) { console.error('boot-status: the boot script must come before the module script'); process.exit(1); }
 
 let failures = 0;

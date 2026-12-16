@@ -24,8 +24,9 @@ export function stamped(html, v = codeHash()) {
   const nl = html.includes('\r\n') ? '\r\n' : '\n';
   html = html.replace(/<link rel="stylesheet" href="css\/app\.css(\?v=[^"]*)?">/, `<link rel="stylesheet" href="css/app.css?v=${v}">`);
   html = html.replace(/<script type="importmap"[^>]*>[\s\S]*?<\/script>\r?\n/, '');
-  html = html.replace(/<script type="module" src="js\/app\.js(\?v=[^"]*)?"><\/script>/,
-    `<script type="importmap" data-v="${v}">${JSON.stringify(map)}</script>${nl}<script type="module" src="js/app.js?v=${v}"></script>`);
+  // the main script keeps whatever attributes follow its src (the boot status's onerror hook)
+  html = html.replace(/<script type="module" src="js\/app\.js(\?v=[^"]*)?"([^>]*)><\/script>/,
+    (m, q, rest) => `<script type="importmap" data-v="${v}">${JSON.stringify(map)}</script>${nl}<script type="module" src="js/app.js?v=${v}"${rest}></script>`);
   return html;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
