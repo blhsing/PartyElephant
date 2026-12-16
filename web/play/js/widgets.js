@@ -359,6 +359,37 @@ export function turnedScroll(body) {
   body.addEventListener('touchend', end);
   body.addEventListener('touchcancel', end);
 }
+// The taps on the same turned sheets and veils: after a few drags on a turned sheet Chrome can stop turning a tap into a click (the touch
+// and pointer events still come, the click never does: web/test/settings-sheet-test.mjs saw a third of the close taps lost on a
+// rotation-locked phone held sideways). There a tap (a short touch that hardly moved) is clicked here on its touchend, and the browser's own
+// click is cancelled with it (preventDefault on the touchend), so every tap clicks exactly once. Upright pages keep the browser's taps.
+const TAP_SLOP = 10, TAP_MS = 600;
+export function turnedTaps(el) {
+  let id = null, x0 = 0, y0 = 0, t0 = 0, target = null;
+  el.addEventListener('touchstart', (e) => {
+    id = null;
+    if (!uiTurn() || e.touches.length > 1) return;
+    const p = e.changedTouches[0];
+    id = p.identifier; x0 = p.clientX; y0 = p.clientY; t0 = performance.now(); target = e.target;
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (id === null) return;
+    for (const p of e.changedTouches) if (p.identifier === id && Math.hypot(p.clientX - x0, p.clientY - y0) > TAP_SLOP) id = null;
+  }, { passive: true });
+  el.addEventListener('touchcancel', () => { id = null; });
+  el.addEventListener('touchend', (e) => {
+    if (id === null) return;
+    let p = null; for (const q of e.changedTouches) if (q.identifier === id) p = q;
+    id = null;
+    if (!p || !e.cancelable || performance.now() - t0 > TAP_MS || Math.hypot(p.clientX - x0, p.clientY - y0) > TAP_SLOP) return;
+    // the nearest HTML element (an icon's <svg> / <path> has no click()); text fields and sliders keep the browser's own handling
+    let t = target;
+    while (t && !(t instanceof HTMLElement)) t = t.parentElement;
+    if (!t || !t.isConnected || !el.contains(t) || t.closest('input[type=range], input[type=text], input[type=number], input[type=search], textarea, select, [contenteditable]')) return;
+    e.preventDefault();
+    t.click();
+  });
+}
 /** Opens a bottom sheet. Returns {el, body, close()}. opts: {title, tab: ribbon colour, onClose, locked, cls} */
 export function sheet(content, opts = {}) {
   let closed = false;
@@ -376,6 +407,7 @@ export function sheet(content, opts = {}) {
     !opts.locked && h('div.sheet-x', iconBtn('close', close, t('common.close'))),
     body);
   const wrap = h('div.sheet-wrap', { style: { pointerEvents: 'auto' }, onclick: (e) => { if (e.target === wrap && !opts.locked) close(); } }, card);
+  turnedTaps(wrap);         // its taps on a turned screen (the backdrop, the close button, the controls)
   root().append(wrap);
   return { el: wrap, body, close, get closed() { return closed; } };
 }
