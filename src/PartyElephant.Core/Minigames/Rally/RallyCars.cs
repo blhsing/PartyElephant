@@ -7,7 +7,7 @@ namespace PartyElephant.Core.Minigames;
 public sealed record RallyCar(
     string Id, string NameZh, string NameEn,
     int Speed, int Accel, int Handling, int Weight, int Drift, int OffRoad,
-    float IceGrip = 1f, float JumpLift = 1f, float RallyAccScale = 1f, float RallyIceScale = 1f, float RallyTopScale = 1f)
+    float IceGrip = 1f, float JumpLift = 1f, float RallyAccScale = 1f, float RallyIceScale = 1f, float RallyTopScale = 1f, float RallyGripScale = 1f)
 {
     // stat 1..5 → physics value
     public static readonly float[] TopSpeed = [22f, 24f, 26f, 28f, 30f];            // m/s
@@ -27,6 +27,8 @@ public sealed record RallyCar(
     public float RallyAcc => Acc * RallyAccScale;
     /// <summary>Top speed in Jingle Rally (m/s): the table's, times the car's Rally scale (the Snowplow's heavy momentum). Pop uses <see cref="Top"/>.</summary>
     public float RallyTop => Top * RallyTopScale;
+    /// <summary>Tyre grip share in Jingle Rally (cornering, drifting, the bots' speed plans): the table's, times the car's Rally scale. Pop uses <see cref="Grip"/>.</summary>
+    public float RallyGrip => Grip * RallyGripScale;
     /// <summary>Grip share on ice, icing and oil in Jingle Rally (the Snowplow's studded tyres grip better there).</summary>
     public float RallyIceGrip => IceGrip * RallyIceScale;
     public float Yaw => At(YawRate, Handling);

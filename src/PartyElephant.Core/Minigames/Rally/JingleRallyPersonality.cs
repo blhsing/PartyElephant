@@ -201,7 +201,7 @@ public partial class JingleRally
     private float OwnPathSpeed(Kart k, RallyTrackModel m, float s, float gripUse)
     {
         if (k.M != m) return 99f;
-        float aLat = TyreGrip * k.Car.Grip * gripUse * gripUse * 0.92f;          // as the speed profile (ProfileFor)
+        float aLat = TyreGrip * k.Car.RallyGrip * gripUse * gripUse * 0.92f;          // as the speed profile (ProfileFor)
         float best = 99f;
         foreach (float d in OwnPathLook)
         {

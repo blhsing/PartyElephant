@@ -31,7 +31,7 @@ public static class RallyTiming
     public static float DriveTime(RallyTrackModel m, float s0, float s1, float gripUse, float topFrac, RallyCar car)
     {
         float g = gripUse;
-        float aLat = JingleRally.TyreGrip * car.Grip * g * g * 0.92f;
+        float aLat = JingleRally.TyreGrip * car.RallyGrip * g * g * 0.92f;
         float vTop = car.Top * topFrac;
         var prof = m.SpeedProfile(aLat, vTop, 13f, 6f);
         float t = 0, ds = 1.5f;

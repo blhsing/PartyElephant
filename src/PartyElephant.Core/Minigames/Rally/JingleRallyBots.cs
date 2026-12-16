@@ -17,7 +17,7 @@ public partial class JingleRally
     private float[] ProfileFor(RallyTrackModel m, Kart k, float gripUse, float topFrac)
     {
         float g = MathF.Round(gripUse * 25f) / 25f;
-        float aLat = TyreGrip * k.Car.Grip * g * g * 0.92f;
+        float aLat = TyreGrip * k.Car.RallyGrip * g * g * 0.92f;
         float vTop = MathF.Round(k.Car.RallyTop * topFrac * 50f) / 50f;
         return m.SpeedProfile(aLat, vTop, BotBrake, 6f);
     }
@@ -122,7 +122,7 @@ public partial class JingleRally
 
         // steering: feed-forward for the line's curvature, plus a correction for what the aim point says beyond that
         float gripS = RallyTrackModel.SurfaceGrip(k.Surface) * (k.Surface is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil ? k.Car.RallyIceGrip : 1f);
-        float aGrip = gripS * TyreGrip * k.Car.Grip;
+        float aGrip = gripS * TyreGrip * k.Car.RallyGrip;
         float yawMax = MathF.Max(MathF.Min(k.Car.Yaw * Math.Clamp(MathF.Abs(vf) / 5f, 0f, 1f), 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 5f)), 0.3f * k.Car.Yaw);
         float kappa = m.LineCurvature(s + 0.2f * MathF.Max(speed, 6f));
         float ff = Math.Clamp(kappa * MathF.Max(vf, 0f) / yawMax, -1f, 1f);
@@ -210,7 +210,7 @@ public partial class JingleRally
                 return Drive(steer, true, false);     // let go of the brake thumb: the boost
             }
             // in a drift the path turns at dir * kf * wBase (kf 0.3..1.2 from the steering input): pick kf to match the line
-            float aD = (0.5f + 0.5f * gripS) * TyreGrip * k.Car.Grip;
+            float aD = (0.5f + 0.5f * gripS) * TyreGrip * k.Car.RallyGrip;
             float wBase = MathF.Min(1.35f * aD / MathF.Max(speed, 6f), k.Car.Yaw * 1.1f);
             float kfWant = MathF.Abs(kappa) * speed / MathF.Max(wBase, 0.1f);
             float sIn = Math.Clamp((kfWant - 0.75f) / 0.45f - dev * k.DriftDir * 0.3f, -1f, 1f);
@@ -454,7 +454,7 @@ public partial class JingleRally
         if (d2 < 1f || v < 1f) return float.MaxValue;
         float off = MathF.Abs(k.Vx / v * dz - k.Vz / v * dx);
         if (off < 0.05f) return float.MaxValue;
-        return MathF.Sqrt(0.8f * TyreGrip * k.Car.Grip * d2 / (2f * off));
+        return MathF.Sqrt(0.8f * TyreGrip * k.Car.RallyGrip * d2 / (2f * off));
     }
 
     private readonly Dictionary<RallyTrackModel, float[]> _jumpS = new();

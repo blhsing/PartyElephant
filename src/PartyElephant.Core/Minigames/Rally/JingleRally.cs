@@ -625,8 +625,8 @@ public partial class JingleRally : SimBase, IKartGround
             }
             else
             {
-                // longitudinal
-                if (acc || boosting || stripBoost)
+                // longitudinal: braking (without the throttle) holds a boost back, so a boosted kart can still slow for a corner
+                if ((acc || boosting || stripBoost) && !(br && !acc))
                 {
                     float r = Math.Clamp(vf / topNow, 0f, 1f);
                     float a = vf < 0 ? car.RallyAcc * 1.2f : (car.RallyAcc + (boosting ? BoostAccel * k.BoostStr : 0f)) * (1f - r * r);
@@ -649,7 +649,7 @@ public partial class JingleRally : SimBase, IKartGround
 
                 // yaw
                 float ramp = Math.Clamp(MathF.Abs(vf) / 5f, 0f, 1f);
-                float aGrip = gripS * TyreGrip * car.Grip * BankFactor(k, tp);
+                float aGrip = gripS * TyreGrip * car.RallyGrip * BankFactor(k, tp);
                 float yawMax = MathF.Min(car.Yaw * ramp, 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 5f));
                 yawMax = MathF.Max(yawMax, 0.3f * car.Yaw * ramp);
                 float target = k.SpinTicks > 0 ? k.SpinRate : k.Steer * yawMax * (vf < -0.5f ? -1f : 1f);
@@ -681,7 +681,7 @@ public partial class JingleRally : SimBase, IKartGround
             if (br && k.AirTicks > 6) k.TrickCharge = MathF.Min(1.5f, k.TrickCharge + dt);
         }
         // yaw from kart contacts (the tyres take it out)
-        k.Psi += k.B.YawStep(dt, gripS * TyreGrip * car.Grip, k.Grounded);
+        k.Psi += k.B.YawStep(dt, gripS * TyreGrip * car.RallyGrip, k.Grounded);
 
         // move
         k.X += k.Vx * dt; k.Z += k.Vz * dt;
@@ -995,7 +995,7 @@ public partial class JingleRally : SimBase, IKartGround
         int dir = k.DriftDir;
         float sIn = k.Steer * dir;
         float kf = 0.75f + 0.45f * sIn;                              // 0.3 (wide) .. 1.2 (tight)
-        float aDrift = (0.5f + 0.5f * gripS) * TyreGrip * car.Grip;
+        float aDrift = (0.5f + 0.5f * gripS) * TyreGrip * car.RallyGrip;
         float wv = dir * kf * MathF.Min(1.35f * aDrift / MathF.Max(v, 6f), car.Yaw * 1.1f);
         psiV += wv * dt;
         float beta = dir * (0.28f + 0.26f * (0.5f + 0.5f * sIn));

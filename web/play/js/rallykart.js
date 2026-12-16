@@ -31,9 +31,9 @@ const TOP = [22, 24, 26, 28, 30], ACC = [9.5, 11.5, 13.5, 16, 18.5], YAW = [1.9,
 const DRIFT = [0.6, 0.8, 1, 1.4, 2.2], IGN = [0, 0.15, 0.3, 0.55, 1], MASS = [0.7, 0.85, 1, 1.25, 1.6];
 export const BUMP_RESTITUTION = 0.38;     // KartContact.Restitution (kartbody.js KC)
 const at = (t, s) => t[Math.min(5, Math.max(1, s)) - 1];
-// accScale, iceScale, topScale: RallyCar.RallyAccScale / RallyIceScale / RallyTopScale (Rally only)
-const mk = (id, sp, ac, ha, we, dr, off, ice = 1, lift = 1, accScale = 1, iceScale = 1, topScale = 1) => ({
-  id, top: Math.fround(at(TOP, sp) * Math.fround(topScale)), acc: Math.fround(at(ACC, ac) * Math.fround(accScale)), yaw: at(YAW, ha), grip: at(GRIP, ha), driftRate: at(DRIFT, dr), ignore: at(IGN, off), mass: at(MASS, we), iceGrip: Math.fround(Math.fround(ice) * Math.fround(iceScale)), jumpLift: lift, stats: [sp, ac, ha, we, dr, off],
+// accScale, iceScale, topScale, gripScale: RallyCar.RallyAccScale / RallyIceScale / RallyTopScale / RallyGripScale (Rally only)
+const mk = (id, sp, ac, ha, we, dr, off, ice = 1, lift = 1, accScale = 1, iceScale = 1, topScale = 1, gripScale = 1) => ({
+  id, top: Math.fround(at(TOP, sp) * Math.fround(topScale)), acc: Math.fround(at(ACC, ac) * Math.fround(accScale)), yaw: at(YAW, ha), grip: Math.fround(at(GRIP, ha) * Math.fround(gripScale)), driftRate: at(DRIFT, dr), ignore: at(IGN, off), mass: at(MASS, we), iceGrip: Math.fround(Math.fround(ice) * Math.fround(iceScale)), jumpLift: lift, stats: [sp, ac, ha, we, dr, off],
 });
 /** Index = the `car` field of the phone view. */
 export const CARS = [
@@ -226,7 +226,7 @@ export class KartSim {
     if (this.grounded) {
       if (this.drifting) this._driftStep(car, dt, gripS, topNow, acc, boosting || stripBoost, pull, topBase);
       else {
-        if (acc || boosting || stripBoost) {
+        if ((acc || boosting || stripBoost) && !(br && !acc)) {     // braking (without the throttle) holds a boost back
           const r = Math.min(1, Math.max(0, vf / topNow));
           const a = vf < 0 ? car.acc * 1.2 : (car.acc + (boosting ? K.boostAccel * this.boostStr : 0)) * (1 - r * r);
           vf += Math.max(0, a) * dt;
